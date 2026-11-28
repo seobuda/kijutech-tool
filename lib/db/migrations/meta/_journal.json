@@ -603,6 +603,13 @@
       "when": 1797200000000,
       "tag": "0085_ads_auditoria",
       "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1797300000000,
+      "tag": "0086_ads_terminos",
+      "breakpoints": true
     }
   ]
 }

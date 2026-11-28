@@ -5808,3 +5808,213 @@ export const adsClientFacts = pgTable(
     check('ads_client_facts_fact_check', sql`${table.fact} IN ('marca', 'zona', 'telefono', 'horario', 'competidores', 'sector', 'servicios')`)
   ]
 );
+
+// --- Google Ads · paso 4: lote de términos (28 nov 2026; docs/ads/DISENO-TECNICO-ADS.md §14). Todo es lectura. ----------
+
+/** Términos de búsqueda por día (search_term_view y, aparte, los de Performance Max). Se guardan 400 días. */
+export const adsTermDaily = pgTable(
+  'ads_term_daily',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    source: varchar('source', { length: 10 }).notNull().default('busqueda'),
+    campaignNativeId: varchar('campaign_native_id', { length: 24 }).notNull(),
+    adGroupNativeId: varchar('ad_group_native_id', { length: 24 }).notNull().default(''),
+    term: varchar('term', { length: 300 }).notNull(),
+    termNorm: varchar('term_norm', { length: 300 }).notNull(),
+    day: date('day').notNull(),
+    status: varchar('status', { length: 20 }),
+    impressions: integer('impressions').notNull().default(0),
+    clicks: integer('clicks').notNull().default(0),
+    cost: decimal('cost', { precision: 14, scale: 2 }).notNull().default('0'),
+    conversions: decimal('conversions', { precision: 14, scale: 4 }).notNull().default('0'),
+    syncedAt: timestamp('synced_at').notNull().defaultNow()
+  },
+  (table) => [
+    unique('ads_term_daily_unique').on(table.accountId, table.source, table.campaignNativeId, table.adGroupNativeId, table.term, table.day),
+    index('ads_term_daily_account_idx').on(table.accountId, table.day),
+    index('ads_term_daily_norm_idx').on(table.accountId, table.termNorm),
+    check('ads_term_daily_source_check', sql`${table.source} IN ('busqueda', 'pmax')`)
+  ]
+);
+
+/** Un término normalizado de una cuenta: su clasificación (motivo, protegido, juez, estadística). */
+export const adsTerms = pgTable(
+  'ads_terms',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    termNorm: varchar('term_norm', { length: 300 }).notNull(),
+    firstSeenDay: date('first_seen_day'),
+    lastSeenDay: date('last_seen_day'),
+    matchSources: jsonb('match_sources').$type<string[]>().notNull().default([]),
+    excluded: boolean('excluded').notNull().default(false),
+    motive: varchar('motive', { length: 24 }),
+    motiveMethod: varchar('motive_method', { length: 12 }),
+    protected: boolean('protected').notNull().default(false),
+    protectedReason: varchar('protected_reason', { length: 200 }),
+    similarity: decimal('similarity', { precision: 6, scale: 4 }),
+    similarityRef: varchar('similarity_ref', { length: 64 }),
+    judge: jsonb('judge').$type<Record<string, unknown> | null>(),
+    stats: jsonb('stats').$type<Record<string, unknown>>().notNull().default({}),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [unique('ads_terms_unique').on(table.accountId, table.termNorm), index('ads_terms_tenant_idx').on(table.tenantId, table.accountId)]
+);
+export type AdsTermRow = typeof adsTerms.$inferSelect;
+
+/** Caché del juez de términos (IA pequeña): por término normalizado y huella del contexto que vio. Caduca a 90 días. */
+export const adsTermJudgments = pgTable(
+  'ads_term_judgments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    contextHash: varchar('context_hash', { length: 64 }).notNull(),
+    termNorm: varchar('term_norm', { length: 300 }).notNull(),
+    verdict: varchar('verdict', { length: 12 }).notNull(),
+    motive: varchar('motive', { length: 24 }),
+    confidence: decimal('confidence', { precision: 4, scale: 3 }).notNull().default('0'),
+    reason: varchar('reason', { length: 300 }),
+    model: varchar('model', { length: 100 }),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (table) => [
+    unique('ads_term_judgments_unique').on(table.tenantId, table.contextHash, table.termNorm),
+    check('ads_term_judgments_verdict_check', sql`${table.verdict} IN ('relacionado', 'ajeno', 'dudoso')`)
+  ]
+);
+
+/** Lote de términos de una cuenta (TER-01): se crea según la cadencia del nivel del cliente y se cierra al decidirlo todo. */
+export const adsTermBatches = pgTable(
+  'ads_term_batches',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+    periodFrom: date('period_from').notNull(),
+    periodTo: date('period_to').notNull(),
+    status: varchar('status', { length: 12 }).notNull().default('abierto'),
+    summary: jsonb('summary').$type<Record<string, unknown>>().notNull().default({}),
+    calibration: jsonb('calibration').$type<Record<string, unknown>>().notNull().default({}),
+    closedAt: timestamp('closed_at')
+  },
+  (table) => [
+    index('ads_term_batches_account_idx').on(table.tenantId, table.accountId, table.createdAt),
+    check('ads_term_batches_status_check', sql`${table.status} IN ('abierto', 'cerrado', 'sustituido')`)
+  ]
+);
+export type AdsTermBatchRow = typeof adsTermBatches.$inferSelect;
+
+/** Propuesta de un lote: una negativa (texto, concordancia y nivel) con su decisión y su cierre por el historial. */
+export const adsTermProposals = pgTable(
+  'ads_term_proposals',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    batchId: uuid('batch_id')
+      .notNull()
+      .references(() => adsTermBatches.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    kind: varchar('kind', { length: 20 }).notNull().default('negativa'),
+    motive: varchar('motive', { length: 24 }).notNull(),
+    risk: varchar('risk', { length: 4 }).notNull().default('R1'),
+    text: varchar('text', { length: 300 }).notNull(),
+    matchType: varchar('match_type', { length: 8 }).notNull(),
+    level: varchar('level', { length: 10 }).notNull().default('campana'),
+    campaignNativeId: varchar('campaign_native_id', { length: 24 }),
+    termNorms: jsonb('term_norms').$type<string[]>().notNull().default([]),
+    cost: decimal('cost', { precision: 14, scale: 2 }).notNull().default('0'),
+    clicks: integer('clicks').notNull().default(0),
+    conversions: decimal('conversions', { precision: 14, scale: 4 }).notNull().default('0'),
+    currency: varchar('currency', { length: 3 }),
+    evidence: jsonb('evidence').$type<Record<string, unknown>>().notNull().default({}),
+    decision: varchar('decision', { length: 12 }).notNull().default('pendiente'),
+    decidedBy: integer('decided_by').references(() => users.id, { onDelete: 'set null' }),
+    decidedAt: timestamp('decided_at'),
+    decisionReason: varchar('decision_reason', { length: 300 }),
+    appliedAt: timestamp('applied_at'),
+    appliedEvent: varchar('applied_event', { length: 300 }),
+    appliedByEmail: varchar('applied_by_email', { length: 255 }),
+    reviewOn: date('review_on'),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (table) => [
+    index('ads_term_proposals_batch_idx').on(table.batchId),
+    index('ads_term_proposals_account_idx').on(table.tenantId, table.accountId, table.decision),
+    check('ads_term_proposals_kind_check', sql`${table.kind} IN ('negativa', 'revisar_negativa')`),
+    check('ads_term_proposals_match_check', sql`${table.matchType} IN ('EXACT', 'PHRASE')`),
+    check('ads_term_proposals_level_check', sql`${table.level} IN ('campana', 'grupo', 'cuenta')`),
+    check('ads_term_proposals_decision_check', sql`${table.decision} IN ('pendiente', 'aprobada', 'excluida')`)
+  ]
+);
+export type AdsTermProposalRow = typeof adsTermProposals.$inferSelect;
+
+/** Listas de la cuenta que mantiene el gestor: lo que el cliente no ofrece y los términos protegidos a mano. */
+export const adsTermRules = pgTable(
+  'ads_term_rules',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    kind: varchar('kind', { length: 12 }).notNull(),
+    value: varchar('value', { length: 200 }).notNull(),
+    valueNorm: varchar('value_norm', { length: 200 }).notNull(),
+    createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (table) => [unique('ads_term_rules_unique').on(table.accountId, table.kind, table.valueNorm), check('ads_term_rules_kind_check', sql`${table.kind} IN ('no_ofrece', 'protegido')`)]
+);
+
+/** Estado de los términos de cada cuenta: la fuente (MED-00 de términos), la simulación previa y la cadencia del lote. */
+export const adsTermAccounts = pgTable(
+  'ads_term_accounts',
+  {
+    accountId: uuid('account_id')
+      .primaryKey()
+      .references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    lastOkAt: timestamp('last_ok_at'),
+    lastAttemptAt: timestamp('last_attempt_at'),
+    lastError: text('last_error'),
+    consecutiveFailures: integer('consecutive_failures').notNull().default(0),
+    lastDataDate: date('last_data_date'),
+    historyFrom: date('history_from'),
+    extraOkAt: jsonb('extra_ok_at').$type<Record<string, string>>().notNull().default({}),
+    extraErrors: jsonb('extra_errors').$type<Record<string, string>>().notNull().default({}),
+    calibration: jsonb('calibration').$type<Record<string, unknown>>().notNull().default({}),
+    calibratedAt: timestamp('calibrated_at'),
+    nextBatchOn: date('next_batch_on'),
+    lastBatchAt: timestamp('last_batch_at'),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [index('ads_term_accounts_tenant_idx').on(table.tenantId)]
+);
+export type AdsTermAccountRow = typeof adsTermAccounts.$inferSelect;
