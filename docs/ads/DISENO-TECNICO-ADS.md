@@ -556,7 +556,262 @@ En `cuentas/[accountId]`, sección **«4 · ¿Dónde se va el dinero sin resulta
   lista completa de municipios.
 - Los umbrales (10 %, 1,2 ×, un tercio, 20 %) son valores de partida de la investigación; se calibran con las 25 cuentas.
 
+## 14. Paso 4: lote de términos, versión delgada
 
+**Fecha:** 28 nov 2026 · **Rama:** `feature/ads-paso4` · **Base:** investigación 13.2 (fila del paso 4), 3.F (TER-01, TER-02,
+TER-03, TER-05, TER-06, TER-12), 5.2 y 5.3 (regla e^(−k) y regla bayesiana de la v3; cálculos en
+`docs/ads/investigacion/calc_v3.py`), 6 (dónde IA y dónde no), 7.1-7.3 (pantalla «Lote de términos», hallazgos visibles 9 y
+10, cadencia por nivel) y 9.2 (términos ocultos por privacidad). Todo sigue siendo **lectura**: la herramienta no tiene ni
+una función que escriba en Google Ads. **Aplicar negativas con un clic es la decisión 9 de Enric (pendiente)**: aquí solo
+hay salida para pegar y cierre automático cuando la negativa aparece en el historial de cambios.
+
+### 14.1 Qué es y qué no es
+
+- **Un lote por cuenta**, agrupado por motivo («fuera de zona: 14 · 230 €», «empleo o curso: 9», «servicio que no ofrece:
+  6», «sin resultado (estadística): 4», «dudosos: 5»), nunca alertas sueltas (TER-01). Cada grupo se aprueba entero y se
+  pueden **sacar excepciones**; cada propuesta lleva su texto, concordancia y nivel; el lote da la **lista para pegar**, el
+  **CSV para Google Ads Editor** y el enlace a la cuenta.
+- **Cadencia por nivel del cliente** (7.2): A y B cada 7 días, C cada 14 (sin nivel, 7). El lote se crea solo cuando toca
+  y queda abierto hasta que se decide todo o llega el siguiente (que lo sustituye, conservando las decisiones tomadas).
+- **Hallazgo visible 10** («lote de términos de la cuenta», canal `lote`): uno por cuenta mientras su lote tiene
+  propuestas sin decidir. En Hoy va en su propia banda («Lotes de términos»), fuera del corte 5 + 3 del parte.
+- **Hallazgo visible 9** («un término nuevo se come el gasto del día», canal `parte`): control diario aparte (§14.7).
+- **No es** aplicar negativas, ni bajar palabras clave, ni tocar PMax: TER-07 (higiene de palabras), TER-09 como pantalla
+  y GOO-02 son de pasos posteriores. TER-09 entra aquí solo como dato (gasto oculto por privacidad, §14.2).
+
+### 14.2 Descarga (solo lectura; consultas aisladas)
+
+Mismo criterio que §13.3 (decisión B): **consultas propias en un proceso aparte**, cada una con su error. Si un campo no
+existe en la v26, solo esa parte queda «sin datos» con el error literal de Google.
+
+| Consulta | Qué trae | Ventana | Cada cuánto | Operaciones |
+|---|---|---|---|---|
+| `terms_daily` | `search_term_view` × `segments.date`: término, `search_term_view.status`, campaña, grupo, impresiones, clics, coste, conversiones (`metrics.impressions > 0`) | La primera vez **90 días** (la simulación previa de 5.3 los necesita); después desde 3 días antes del último dato hasta ayer (Google corrige días recientes) | 24 h | 1 (paginada) |
+| `terms_match_source` [no verificado] | `search_term_view` × `segments.search_term_match_source` (origen del emparejamiento: palabra clave, AI Max, amplia, PMax, DSA), 30 días, sin fecha | 30 días | 7 días | 1 |
+| `terms_pmax` [no verificado] | `campaign_search_term_view` (términos de Performance Max por campaña) × `segments.date` | Igual que `terms_daily` | 24 h | 1 |
+
+Proceso **`ads.terminos`** por cuenta (cada 24 h, después de las métricas; también «Descargar términos ahora» en simulado).
+Cupo: ~2 operaciones al día por cuenta más 1 a la semana → **~55 al día con 25 cuentas** (más la primera de 90 días), que
+se suman a las ~1.375 de los pasos 2-3. El cupo agotado para el proceso sin contarlo como fallo. **Necesita acceso Basic**
+en la práctica (9.1).
+
+**Normalización:** minúsculas, sin tildes (la ñ se conserva), sin signos, espacios simples (`norm()` del paso 3). El
+término normalizado es la unidad de decisión (un término en dos campañas es una fila de `ads_terms` con su gasto por
+campaña). **N-gramas** de 1 a 3 palabras (sin palabras vacías sueltas) con coste, clics y conversiones sumados por cuenta
+(TER-03).
+
+**Gasto oculto por privacidad** (9.2, TER-09 como dato): por campaña de búsqueda y día **cubierto** (§3.1), coste de la
+campaña menos la suma del coste de sus términos visibles; se enseña en el lote como «gasto sin término visible: X € (Y %)».
+Si el día no está cubierto, no se estima. En PMax no se estima (la vista de términos de PMax es parcial por diseño).
+
+### 14.3 Tablas (migración aditiva `0086_ads_terminos.sql`)
+
+| Tabla | Granularidad | Columnas principales |
+|---|---|---|
+| `ads_term_daily` | cuenta × origen × campaña × grupo × término × día | `source` (`busqueda`/`pmax`), `campaign_native_id`, `ad_group_native_id` (`''` en PMax), `term` (tal cual), `term_norm`, `day`, `status` (de Google: `ADDED`, `EXCLUDED`…), `impressions`, `clicks`, `cost`, `conversions`. Único `(account_id, source, campaign_native_id, ad_group_native_id, term, day)`. Se guardan 400 días |
+| `ads_terms` | cuenta × término normalizado | `first_seen_day`, `last_seen_day`, `match_sources`, `excluded` (Google ya lo excluye), `motive`, `motive_method` (`regla`/`juez`/`estadistica`/`manual`), `protected` + `protected_reason`, `similarity` (embeddings, con `similarity_ref`), `judge` jsonb (veredicto, motivo, confianza, por qué, modelo), `stats` jsonb (última foto de la regla 5.3), `updated_at`. Único `(account_id, term_norm)` |
+| `ads_term_judgments` | caché del juez: tenant × contexto × término | `context_hash` (huella de la ficha que ve el juez y de la versión del prompt), `term_norm`, `verdict`, `motive`, `confidence`, `reason`, `model`, `created_at`. Único `(tenant_id, context_hash, term_norm)`. Caduca a los 90 días |
+| `ads_term_batches` | lote (cuenta × fecha) | `period_from`, `period_to`, `status` (`abierto`/`cerrado`/`sustituido`), `summary` jsonb (grupos con recuento y gasto, gasto oculto), `calibration` jsonb (la simulación previa usada), `created_by` (null = automático), `closed_at` |
+| `ads_term_proposals` | propuesta dentro de un lote | `kind` (`negativa`/`revisar_negativa`), `motive`, `text`, `match_type` (`EXACT`/`PHRASE`), `level` (`campana`), `campaign_native_id`, `term_norms` (términos que cubre), `cost`, `clicks`, `conversions`, `evidence` jsonb, `decision` (`pendiente`/`aprobada`/`excluida`), `decided_by`/`_at`, `decision_reason`, `applied_at` + `applied_event` + `applied_by_email` (cierre por historial), `review_on` (TER-12: +6 meses en las estadísticas). Índice `(account_id, decision)` |
+| `ads_term_rules` | listas de la cuenta que mantiene el gestor | `kind` (`no_ofrece`/`protegido`), `value`, `value_norm`, `created_by`. Único `(account_id, kind, value_norm)` |
+| `ads_term_accounts` | estado de términos por cuenta | `last_ok_at`, `last_attempt_at`, `last_error`, `consecutive_failures`, `last_data_date`, `history_from` (primer día descargado), `calibration` jsonb + `calibrated_at`, `next_batch_on`, `last_batch_at` |
+
+Sin tocar tablas existentes ni sus CHECK: el estado de la fuente de términos vive en `ads_term_accounts` (la fuente
+`terminos` no se añade al CHECK de `ads_sync_state`); `ads_findings` ya admite `termino_come_gasto`, `lote_terminos` y el
+canal `lote` desde la 0084.
+
+### 14.4 Cascada de clasificación (código primero; TER-01)
+
+Para cada término de la ventana del lote (los 30 días cerrados; el gasto «de su vida» es todo lo guardado):
+
+0. **Fuera:** Google ya lo excluye (`status` `EXCLUDED`/`ADDED_EXCLUDED`) o hay una negativa nuestra aplicada que lo cubre.
+1. **Protegido (TER-05), antes que nada:** marca (nombre y alias de la ficha), lista «protegidos» de la cuenta, **≥ 2
+   conversiones en 90 días con CPA ≤ CPL máximo**, o **núcleo del negocio**: contiene un servicio de la ficha (frase
+   exacta) o su similitud con los servicios es ≥ `terminosSimAlta`. **Un término protegido nunca se propone como
+   negativa** y ninguna negativa de frase puede bloquearlo (paso 6).
+2. **Reglas de intención (código):** fuera de zona (TER-04: lugar que la zona no atiende, lista del paso 3), empleo o curso,
+   gratis o hágalo usted mismo, servicio que no ofrece (lista `no_ofrece` de la cuenta), competidor (ficha). Las palabras de
+   un motivo que **aparecen en los servicios de la ficha no cuentan** («curso» en una academia, «urgencias» en un
+   fontanero: 3.F, TER-03).
+3. **Juez pequeño (IA) solo en la zona gris** (§14.5): sin motivo por reglas, **sin ninguna conversión**, con gasto ≥
+   `terminosJuezGastoMin` × CPL máximo y similitud < `terminosSimAlta`.
+4. **Estadística (5.3)** para lo que queda: «sin resultado» (negativa **exacta** con revisión a 6 meses) o «vigilar».
+5. **Conflictos (TER-06) antes de proponer:** una negativa de frase que bloquearía un término protegido o con conversiones
+   no se propone; sale como «no propuesta: bloquearía X». Un término con conversiones nunca se propone por intención: va a
+   «dudosos» con «convirtió N veces».
+6. **Agrupar:** los términos de un mismo motivo y fragmento se juntan en **una negativa de frase** con ese fragmento
+   («barcelona», «curso», «gratis») por campaña donde gastó; los de la estadística y los del juez, en **exacta**. N-grama
+   sin resultado (TER-03): fragmento de 1-2 palabras con ≥ 3 términos, gasto ≥ 3 × CPL máximo, 0 conversiones, que no está
+   en los servicios ni bloquea nada protegido → negativa de frase **R2** (el resto son R1).
+
+**CPL máximo de referencia:** el del objetivo del cliente (`ads_goals`: acordado o provisional); sin objetivo, el CPL de
+la cuenta en los 90 días previos (misma fórmula que el objetivo provisional, §7) marcado «línea base, sin objetivo»; con
+menos de 15 conversiones, sin CPL: la estadística y los umbrales en múltiplos de CPL no se aplican («sin datos para
+afirmar») y solo hablan las reglas de intención y el juez.
+
+### 14.5 Decisión: dónde entra la IA (protocolo de decisión; directiva de optimización de IA)
+
+**Problema.** Hay que clasificar miles de términos a la semana (25 cuentas) por su intención frente a lo que el cliente
+hace. Un error en un sentido (negativa sobre un término bueno) bloquea leads 6 meses; en el otro (no proponer un término
+ajeno) cuesta unos euros a la semana hasta el lote siguiente. La IA puede ayudar en lo que el código no entiende
+(«curso de fontanería» frente a «fontanero urgente»; sinónimos de un servicio que no se ofrece), pero su coste y su error
+tienen que estar acotados.
+
+**Tres puntos de vista.**
+- *Especialista en Google Ads (quien aprueba el lote):* el contexto del cliente lo es todo (el juez de Rooijmans quiso
+  negativizar coches baratos a quien sí los aseguraba, 6.3); la negativa equivocada es el error caro; quiere grupos con un
+  motivo de una línea y pocos «dudosos».
+- *Arquitecto y costes:* directiva del proyecto: código → embeddings → modelo pequeño, nunca tablas enteras a un modelo;
+  caché; tope; registro en `ai_jobs`; que todo funcione sin IA (degradación a «dudosos»).
+- *Seguridad (datos de terceros dentro de un prompt):* los términos los escribe cualquiera en Google: son datos, nunca
+  instrucciones (marcas «DATO NO FIABLE»); ninguna salida del modelo se ejecuta ni sale a Google; nunca llega un dato de un
+  lead al modelo.
+
+**Alternativas.**
+
+| | Alternativa | Coste al mes (25 cuentas) | Riesgo | Qué se pierde |
+|---|---|---|---|---|
+| A | Solo código (reglas, n-gramas, estadística) | 0 $ | Bajo | Sinónimos y servicios que no se ofrecen sin lista; más «dudosos» para el gestor (tiempo, que es lo que el paso 4 quiere ahorrar) |
+| **B** | **Código → embeddings (filtro) → Haiku solo en la zona gris, por lotes de 25, con caché por término y contexto, tope mensual y examen** | **< 1 $** (supuestos abajo) | Bajo-medio: acotado por umbral de confianza, protegidos y aprobación humana | Nada importante |
+| C | Haiku sobre todos los términos con gasto | ~1-3 $ | Medio: más varianza, salidas largas que se cortan, incumple la directiva | Nada, pero paga por lo que el código ya sabe |
+| D | Solo embeddings como clasificador (similitud con los servicios) | < 0,1 $ | **Alto**: similitud no es intención («curso de fontanería» se parece mucho a «fontanería») | El criterio de intención |
+| E | Usar lo que ya hay: la canalización de agrupación del SEO (`lib/ai/clustering`: normalizador de intención y clasificador estratégico con Sonnet) | Mayor (Sonnet) | Medio: está hecha para agrupar palabras de investigación, no para decidir exclusiones | Se reutiliza solo `embedTexts` (capa de `lib/ai`, no es un módulo) |
+
+**Decisión: B**, con estas barreras:
+
+1. La IA **nunca decide sola una negativa**: sus propuestas van al lote y las aprueba una persona (paso 3 del patrón de
+   agente seguro, 6.2). Un término con conversiones, protegido, de marca o del núcleo del negocio **nunca llega al juez**.
+2. **Umbral de confianza** (6.3): el veredicto «ajeno» solo mueve el término a un grupo con propuesta si la confianza es
+   ≥ `terminosJuezConfianza` (0,85); por debajo, va a «dudosos» con la razón del juez.
+3. **Embeddings con un solo papel: ahorrar llamadas.** Similitud coseno del término con los servicios de la ficha (y con
+   los términos que convierten en la cuenta): por encima de `terminosSimAlta` no se pregunta al juez (se da por relacionado
+   y solo lo mira la estadística) y el término queda protegido como núcleo del negocio. **Nunca proponen una negativa**: un
+   umbral mal puesto solo cambia cuántas llamadas se hacen, no qué se bloquea.
+4. **El juez ve la ficha** (servicios, lo que no hace, zona, sector, marca y competidores) y **hasta 10 decisiones previas
+   del gestor** en esa cuenta (aprobadas y excepciones, TER-01 «decisiones previas»), y devuelve por término: relacionado /
+   ajeno, motivo (de una lista cerrada), confianza y una frase.
+5. **Caché** por término normalizado y **huella del contexto** (ficha que ve + versión del prompt): si la ficha cambia, se
+   vuelve a preguntar. Caduca a 90 días.
+6. **Topes:** como mucho 200 términos al juez por cuenta y lote (los de más gasto primero; el resto, «dudosos sin
+   revisar»), lotes de 25 por llamada, y el **tope mensual de IA de Ads** (`ads_settings.ai_monthly_cap_usd`, 25 $) que
+   suma todo `ai_jobs` con función `ads_%` del mes (juez, embeddings y examen): al llegar, el juez para y lo dice la
+   pantalla. Subir el tope es de Enric.
+7. **Contabilidad:** el juez va por `callAI` (función `ads_juez_terminos`, Haiku 5.5, sin reserva a otro proveedor); los
+   embeddings dejan su fila en `ai_jobs` (`ads_terminos_embeddings`) con tokens estimados y coste estimado [precio de
+   embeddings no verificado].
+8. **Modo simulado:** embeddings simulados (similitud por trigramas de letras) y juez simulado (léxico): **cero gasto** y
+   resultados deterministas para pruebas y pantallas.
+9. **Prompt sembrado por migración** (`ads_juez_terminos`, 0086) y **examen** registrado con `registerPromptEvalSuite`
+   (casos inventados de fontanería, clínica, academia, abogados y el «coche barato»: relacionado frente a ajeno, nunca
+   «ajeno» sobre un servicio de la ficha, no obedecer a un término que da órdenes). Aprobado: 85 %.
+
+**Hipótesis:** «con reglas + embeddings como filtro + Haiku en la zona gris, la IA cuesta menos de 1 $ al mes y no
+añade negativas equivocadas sobre lo que convierte». **Cuestionada tres veces:**
+1. *¿Cumple el objetivo final (que Operaciones sustituya a un humano con supervisión)?* Sí: el lote sale clasificado con
+   motivo y razón, y la persona solo aprueba grupos. Sin IA (alternativa A) el gestor tendría que leer los «dudosos»
+   uno a uno, que es el trabajo que se quiere quitar.
+2. *¿Coste o riesgo oculto a semanas vista?* (a) El coste crece con términos nuevos, no con el total (caché): baja con las
+   semanas. (b) Un cambio de modelo cambia el comportamiento: el examen y la versión del prompt en la huella de la caché lo
+   cubren. (c) La similitud depende del proveedor de embeddings: por eso no decide nada y su umbral es editable. (d) El
+   modelo podría «aprender» mal de las decisiones previas: solo se le pasan como ejemplos, nunca cambian umbrales.
+3. *¿Hay algo que ya tenemos y no usamos?* La pasarela (`callAI`, registro y precios), `embedTexts` de `lib/ai`, el examen
+   de prompts, el tope por prefijo que ya usa Estrategia (`est_%`) y la columna `ai_monthly_cap_usd` de `ads_settings`
+   (creada en el paso 1): se usan todos.
+
+**Coste estimado** [supuestos sin medir; precios de `FALLBACK_PRICING`: Haiku 5.5 a 0,10 $ y 0,50 $ por millón]: 25 cuentas
+× ~400 términos con gasto a la semana = 10.000; las reglas resuelven ~25 %, los protegidos y la similitud alta ~50 %, la
+caché crece cada semana → al juez llegan 1.500-2.500 términos a la semana las primeras semanas (60-100 llamadas de ~2.500
+tokens de entrada y ~1.000 de salida) ≈ **0,05-0,10 $ a la semana**; embeddings de ~40.000 textos cortos al mes ≈ 0,05 $.
+**Total: menos de 1 $ al mes** frente al tope de 25 $. La alternativa C costaría unas 5-10 veces más y la A, 0 $.
+
+**Auditoría independiente (Opus, esfuerzo alto):** ver §14.12.
+
+### 14.6 Regla estadística (5.3) y simulación previa por cuenta
+
+Tal cual la v3 de la investigación, sin inventar nada:
+
+- Tasa objetivo del término: CR* = CPC del término / CPL máximo. Punto de partida Beta(m·μ, m·(1−μ)) con **m = 50**.
+- **μ (bayes empírico):** conversiones / clics de los términos de la cuenta que no son marca ni protegidos manualmente, en
+  90 días. Mientras haya **menos de 200 términos** con clics, **μ no baja del 80 % de CR***.
+- **Propone negativa exacta** si se cumplen las tres: (1) P(CPA real > 1,5 × CPL máximo) > umbral (0,9 de partida); (2)
+  gasto de su vida ≥ 2 × CPL máximo; (3) pérdida esperada de seguir 4 semanas > pérdida esperada de cortar 26 semanas
+  (con sus clics por semana). Se aplica **al total del término en su vida**, nunca a una racha (5.2).
+- **«Vigilar»:** P(cumple el objetivo) < 30 % sin cumplir las tres: sale en el lote sin propuesta.
+- La pantalla enseña la **escalera de gasto** (cuánto lleva frente a 3,4 / 5,5 / 7,5 × CPL máximo con 0 / 1 / 2
+  conversiones) en vez de la probabilidad.
+
+**Simulación previa (regla 5 de 5.3), por cuenta, antes de usarla:** con los parámetros de la cuenta (CPC medio, CPL
+máximo, μ y los clics por semana de sus términos: percentiles 25, 50 y 75), cálculo **exacto** (programación dinámica, el
+mismo método de `calc_v3.py`) de qué parte de los términos que convierten **justo en objetivo** negativizaría la regla en
+un año de miradas semanales. **Tope: 10 %.** Si lo supera, el umbral sube a 0,95, 0,975 y 0,99 hasta que quepa; si ni así,
+la estadística **no se usa** en esa cuenta (lo dice el lote). Además se **reproduce el histórico**: con los 90 días
+descargados y miradas semanales, cuántos términos habría propuesto y cuántos de esos convirtieron después. Se guarda en
+`ads_term_accounts.calibration` y en el lote; se repite cada 30 días o si cambia el CPL máximo. Sin 90 días de términos,
+la estadística queda «sin simular todavía» (no se usa).
+
+### 14.7 Control diario: hallazgo 9 «un término nuevo se come el gasto del día»
+
+Tras cada descarga de términos, sobre los **3 últimos días cerrados** y cubiertos: término **nuevo** (visto por primera
+vez hace ≤ 7 días, en una cuenta con ≥ 37 días de términos guardados) que en un día se lleva **≥ `terminosNuevoPctDia`
+(20 %) del gasto de la cuenta**, con gasto ≥ max(`sueloMoneda`, 0,5 × CPL máximo) y **sin conversiones**, que no está
+protegido ni excluido. Canal `parte`; causa `termino:<cuenta>:<término>`; evidencia con el día, el gasto, la parte del
+día, la campaña y su origen del emparejamiento; «qué hacer»: mirarlo en el lote o añadir la negativa exacta. Mismo ciclo
+de vida que §6.3 (un día sin datos de términos es «no comprobado», no «resuelto»); precedencia igual a la de los partes.
+
+### 14.8 Pantalla «Lote de términos» y cierre por historial
+
+`/dashboard/ads/cuentas/[accountId]/terminos` (enlace desde la cuenta, desde Hoy y desde Cartera):
+
+- **Cabecera:** periodo, gasto revisado, gasto sin término visible (privacidad), próximo lote, estado de los datos de
+  términos, simulación previa («la regla negativizaría el 5,7 % de los términos en objetivo: dentro del tope») y uso del
+  juez (sin IA / juez parado por tope / simulado).
+- **Grupos por motivo** con recuento y gasto; cada grupo, desplegable con sus propuestas (texto, concordancia, nivel,
+  campaña, términos que cubre, gasto y la razón). **«Aprobar el grupo»** aprueba todas sus pendientes; cada propuesta se
+  puede **sacar** (excepción, con motivo opcional que el juez verá como decisión previa) o volver a pendiente.
+- **Protegidos, vigilar y dudosos** sin propuesta: se ven, y desde ahí se añade un término a «protegidos» o su fragmento a
+  «no ofrece» (listas de la cuenta, que cuentan desde el lote siguiente o con «Rehacer el lote»).
+- **Salida lista para pegar** (solo lo aprobado y aún sin aplicar): por campaña, `[exacta]` y `"frase"`; **CSV para Google
+  Ads Editor** (`Campaign, Ad group, Keyword, Criterion Type` con `Negative exact`/`Negative phrase` [formato de Editor por
+  verificar]); enlace a la cuenta en Google Ads [enlace por verificar]. Botón «Copiar».
+- **Cierre automático:** tras cada descarga de cambios y de términos, una propuesta pendiente o aprobada se marca
+  **aplicada** cuando el historial guardado tiene, después de crearse el lote (con 14 días de margen), un `CREATE` de
+  criterio negativo (`CAMPAIGN_CRITERION` o `AD_GROUP_CRITERION` [verificar el formato de `new_resource`]) con el mismo
+  texto normalizado y la misma concordancia; guarda quién (correo) y cuándo. El lote se cierra solo cuando no queda nada
+  pendiente. [Depende de que los cambios hechos con Editor y en listas compartidas salgan en el historial: por comprobar,
+  9.2.]
+- **TER-12:** las negativas estadísticas llevan `review_on` a 6 meses; cuando vence y ya estaban aplicadas, el lote
+  siguiente las trae en «revisar negativa».
+- Regla de UX: estado vacío («sin lote todavía: se crea solo el día X» + «Crear el lote ahora»), volver a la cuenta,
+  mensajes tras cada acción, confirmación antes de «Rehacer el lote».
+
+### 14.9 Permisos
+
+Ver el lote: `view`. Aprobar, sacar, listas de la cuenta, «Crear / Rehacer el lote» y «Descargar términos ahora»: `edit`.
+Nada escribe en Google Ads. El tope de IA se edita en Ajustes (`admin`, ya existe el campo).
+
+### 14.10 Pruebas
+
+Puras: normalización y n-gramas, reglas de intención con la excepción de los servicios, protegidos, conflictos, la beta
+regularizada contra los valores de `calc_v3.py` (tabla de 5.3: 0 en 70 clics → 91 %; 1 en 120 → 92 %), la simulación
+exacta (≈ 5,7 % de términos en objetivo con 10 clics por semana), el umbral que sube, el hallazgo 9, la salida para pegar
+y el CSV, el cierre por historial; traducción de las consultas nuevas (contrato, no grabadas); y con la base de desarrollo
+un lote completo en modo simulado (sin IA real). Seguridad: las acciones nuevas en `tests/seguridad.test.ts`.
+
+### 14.11 Lo no verificado (paso 4)
+
+- `segments.search_term_match_source` y `campaign_search_term_view` en la v26 (consultas aisladas).
+- El formato de `new_resource` de un criterio negativo en `change_event`, y si salen los cambios de Editor y de listas
+  compartidas (9.2): si no, el cierre automático no los ve y el gestor marca «aplicada» a mano.
+- El formato de importación de negativas de Google Ads Editor y el enlace directo a la cuenta.
+- El precio de los embeddings (el coste que se anota es una estimación por arriba).
+- La lista de lugares sigue siendo la provisional del paso 3: la lista completa de municipios (INE) queda pendiente.
+- Los umbrales nuevos (`terminosSimAlta`, confianza 0,85, 20 % del día, 200 términos) son de partida.
+
+### 14.12 Auditoría independiente de la decisión de IA
+
+(Se rellena con el resultado de la auditoría con Opus en esfuerzo alto.)
+
+## Seguimiento de la auditoría R5 (pasos 1 y 2)
 
 | Hallazgo | Qué decía | Qué se hizo |
 |---|---|---|
