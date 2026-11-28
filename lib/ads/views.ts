@@ -115,6 +115,8 @@ export type TodayView = {
   overdue: FindingView[];
   following: FindingView[];
   technical: FindingView[];
+  /** Paso 4: lotes de términos con propuestas por decidir (hallazgo 10). */
+  lots: FindingView[];
 };
 
 export async function todayView(tenantId: string, now: Date = new Date()): Promise<TodayView> {
@@ -130,7 +132,9 @@ export async function todayView(tenantId: string, now: Date = new Date()): Promi
   const notOverdue = gestor.filter((f) => !f.overdue);
   const open = notOverdue.filter((f) => f.status === 'abierto');
   const urgent = open.filter((f) => f.channel === 'interrupcion');
-  const parte = open.filter((f) => f.channel !== 'interrupcion');
+  // Paso 4: el lote de términos (hallazgo 10, canal «lote») va en su propia banda, fuera del corte 5 + 3 del parte.
+  const lots = open.filter((f) => f.channel === 'lote');
+  const parte = open.filter((f) => f.channel !== 'interrupcion' && f.channel !== 'lote');
   const cut = morningCut(parte.map((f) => ({ ...f, firstSeenAt: new Date(f.firstSeenAt) })));
   const back = (list: { id: string }[]) => list.map((x) => parte.find((f) => f.id === x.id)!);
   const silenced = notOverdue.filter((f) => f.status === 'silenciado');
@@ -155,7 +159,8 @@ export async function todayView(tenantId: string, now: Date = new Date()): Promi
     waiting,
     overdue,
     following,
-    technical
+    technical,
+    lots
   };
 }
 

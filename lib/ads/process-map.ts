@@ -211,6 +211,46 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     tables: ['ads_audits', 'ads_audit_items', 'ads_client_facts']
   },
   {
+    id: 'ads-terminos-datos',
+    lane: 'Descargar',
+    name: 'Términos de búsqueda (lote de términos, paso 4)',
+    description:
+      'Trabajo «ads.terminos», primera parte: términos de búsqueda por día (90 días la primera vez; después desde 3 días antes del último dato, porque Google corrige días recientes), los de Performance Max y el origen del emparejamiento (palabra clave, AI Max, amplia) en consultas aisladas, y las palabras clave positivas activas para no proponer negativas que las bloqueen. Normaliza cada término (sin tildes, conservando la ñ) y estima el gasto oculto por privacidad (coste de la campaña menos el de sus términos visibles, solo en días completos). Se guardan 400 días.',
+    status: 'built',
+    file: 'lib/ads/term-queries.ts',
+    when: 'Cada 24 h por cuenta, y con «Descargar términos ahora» en la pantalla del lote.',
+    ai: 'Nada.',
+    code: '~2 operaciones al día por cuenta más 1 a la semana (≈ 55 al día con 25 cuentas). El cupo agotado para sin contar fallo. Si Google rechaza los campos sin verificar (origen, PMax), solo esa parte queda sin datos con su error literal. Necesita acceso Basic en la práctica.',
+    tables: ['ads_term_daily', 'ads_term_accounts', 'ads_audit_data']
+  },
+  {
+    id: 'ads-terminos-lote',
+    lane: 'Vigilar',
+    name: 'Lote de términos: cascada, estadística, juez y hallazgos 9 y 10',
+    description:
+      'Trabajo «ads.terminos», segunda parte. Cascada (TER-01): fuera lo que ya es palabra clave o Google excluye; protección DURA (marca, lista «protegidos», ≥ 2 conversiones con CPA dentro del objetivo) que nada puede tocar; reglas de intención (fuera de zona, empleo o curso, gratis, lo que no ofrece, solo información, competidor; una palabra que está en los servicios no cuenta); protección BLANDA (contiene un servicio o se parece mucho) que solo evita el juez y la negativa estadística; juez pequeño en la zona gris; regla estadística 5.3 (negativa exacta con revisión a 6 meses o «vigilar»), activada en cada cuenta solo si su simulación previa cabe en el tope del 10 % de términos buenos negativizados. Propuestas por motivo con conflictos (TER-06: nunca bloquear un protegido, un término con conversiones ni una palabra clave activa), fragmentos sin resultado (TER-03, R2) y negativas a revisar (TER-12). Hallazgo 9 «termino_come_gasto» (un término nuevo se lleva ≥ 20 % del gasto del día sin convertir) y hallazgo 10 «lote_terminos» (mientras el lote tiene propuestas por decidir; canal «lote»). Cierre automático: una negativa que aparece en el historial de cambios queda «aplicada» (también tras «ads.cambios»).',
+    status: 'built',
+    file: 'lib/ads/terms.ts',
+    when: 'Tras cada descarga de términos; el lote, cuando toca por el nivel del cliente (A y B cada 7 días, C cada 14) o con «Crear / Rehacer el lote».',
+    ai: 'Embeddings (capa de lib/ai) solo para no preguntar al juez lo claramente relacionado, con un umbral relativo a la cuenta; juez Haiku 5.5 (prompt «ads_juez_terminos») solo para términos sin conversiones, sin protección y con gasto mínimo, por lotes de 25, con caché por término y huella de la ficha, confianza mínima 0,85 y sus propuestas en un grupo propio («según el juez»), siempre en exacta. Solo trabaja con el examen aprobado y sin críticas falladas, y bajo el tope mensual de IA de Ads (todo ai_jobs «ads_…»). En simulado, juez y similitud simulados: cero gasto. La IA nunca decide sola: el lote lo aprueba una persona.',
+    code: 'Reglas puras en lib/ads/term-rules.ts y estadística en lib/ads/term-stats.ts (mismas cifras que calc_v3.py). Con la medición rota (hallazgo 12) no hay propuestas del juez ni de la estadística. Umbrales editables en Ajustes (gasto mínimo y confianza del juez, tope por lote, 20 % del día, fragmentos, suelo de similitud).',
+    tables: ['ads_terms', 'ads_term_judgments', 'ads_term_batches', 'ads_term_proposals', 'ads_term_rules', 'ads_findings', 'ads_rule_runs'],
+    prompts: ['ads_juez_terminos']
+  },
+  {
+    id: 'ads-terminos-pantalla',
+    lane: 'Decidir',
+    name: 'Pantalla «Lote de términos»',
+    description:
+      'Por cuenta (botón «Lote de términos» en la cuenta y banda «Lotes de términos» en Hoy): estado del lote (gasto revisado, gasto oculto por privacidad, simulación previa, juez y embeddings, medición), grupos por motivo con recuento y gasto, «Aprobar el grupo», sacar excepciones con motivo (el juez lo verá como criterio y no se vuelve a proponer en 90 días), dudosos / vigilar / protegidos con «Proteger», listas «no ofrece» y «protegidos», y la salida lista para pegar ([exacta] y "frase" por campaña), el CSV para Google Ads Editor y el enlace a Google Ads. Nada escribe en Google Ads: aplicar con un clic es la decisión 9 de Enric.',
+    status: 'built',
+    file: 'lib/ads/term-views.ts',
+    when: 'Al abrirla y al pulsar los botones.',
+    ai: 'Nada (enseña lo que decidió el juez y por qué).',
+    code: 'Ver con «view»; aprobar, sacar, listas y crear el lote con «edit». Lo aprobado sigue en el lote siguiente hasta que aparece en el historial.',
+    tables: ['ads_term_batches', 'ads_term_proposals', 'ads_term_rules', 'ads_term_accounts']
+  },
+  {
     id: 'ads-pantallas',
     lane: 'Ver',
     name: 'Pantallas: Hoy, Cartera, Cuenta y Ajustes',

@@ -1,0 +1,41 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { ArrowLeft, Megaphone } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { PageContainer, PageHeader } from '@/components/ui/page';
+import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
+import { termBatchView } from '@/lib/ads/term-views';
+import { TermBatch } from './term-batch';
+
+export const dynamic = 'force-dynamic';
+
+// Google Ads · Lote de términos de una cuenta (paso 4; diseño §14.8): agrupado por motivo con recuento y gasto, aprobar el
+// grupo, sacar excepciones, salida lista para pegar y CSV para Editor. Sin llamadas a Google; nada escribe en Google Ads.
+export default async function AdsTermsPage({ params }: { params: Promise<{ accountId: string }> }) {
+  const user = await requirePagePermission('view');
+  const { accountId } = await params;
+  const [view, canEdit] = await Promise.all([termBatchView(user.tenantId, accountId), checkPermission('edit').then((r) => r.ok)]);
+  if (!view) notFound();
+  return (
+    <PageContainer className="space-y-6">
+      <PageHeader
+        icon={Megaphone}
+        title={`Lote de términos · ${view.account.name}`}
+        description={`Cuenta ${view.account.customerIdLabel}${view.account.level ? ` · nivel ${view.account.level}` : ''}. Los términos de búsqueda agrupados por motivo: aprueba el grupo, saca las excepciones y pega lo aprobado en Google Ads.`}
+        actions={
+          <Button asChild variant="outline" size="sm">
+            <Link href={`/dashboard/ads/cuentas/${view.account.id}`}>
+              <ArrowLeft aria-hidden /> Volver a la cuenta
+            </Link>
+          </Button>
+        }
+      />
+      {view.account.simulated && (
+        <div role="status" className="rounded-xl border bg-warning-soft px-4 py-3 text-sm text-warning-strong">
+          <strong>SIMULADO.</strong> Términos inventados para desarrollo y pruebas; el juez y los embeddings también son simulados (sin gasto de IA).
+        </div>
+      )}
+      <TermBatch view={view} canEdit={canEdit} />
+    </PageContainer>
+  );
+}

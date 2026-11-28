@@ -16,6 +16,8 @@ import { closeAccountFindings, latestGoal } from '@/lib/ads/findings-store';
 import { clientBelongs, getAccount, setClientLevel, updateAccount } from '@/lib/ads/store';
 import { ADS_JOB, enqueueAccountSyncs, syncSchedules } from '@/lib/ads/sync';
 import { enqueueJob } from '@/lib/core/jobs';
+import { AdsTermError, addTermListValue, buildBatch, decideProposals, removeTermListValue, syncTerms } from '@/lib/ads/terms';
+import { batchProposals, getBatch as getTermBatch } from '@/lib/ads/term-store';
 
 type Ok<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 const fail = (e: unknown, fallback: string): { ok: false; error: string } => ({
@@ -308,5 +310,100 @@ export async function runAdsAuditNowAction(accountId: string, fresh = false): Pr
     return { ok: true, message: 'Auditoría en marcha: recarga la página en un par de minutos.' };
   } catch (e) {
     return fail3(e, 'No se pudo pasar la auditoría');
+  }
+}
+
+// --- Paso 4: lote de términos (diseño §14.8-14.9). Aprobar, sacar, listas de la cuenta y crear el lote: «edit». ---------
+// Nada escribe en Google Ads: lo aprobado sale como texto para pegar y CSV para Editor; aplicar con un clic es la
+// decisión 9 de Enric (pendiente).
+
+const fail4 = (e: unknown, fallback: string): { ok: false; error: string } => (e instanceof AdsTermError ? { ok: false, error: e.userMessage } : fail(e, fallback));
+const refreshTerms = (accountId: string) => {
+  refresh2(accountId);
+  revalidatePath(`/dashboard/ads/cuentas/${accountId}/terminos`);
+};
+
+/** Aprobar, sacar (con motivo opcional) o volver a pendiente unas propuestas del lote abierto. */
+export async function decideAdsTermsAction(ids: string[], decision: string, reason: string | null = null): Promise<Ok<{ message: string }>> {
+  try {
+    const user = await requirePermission('edit');
+    if (decision !== 'aprobada' && decision !== 'excluida' && decision !== 'pendiente') return { ok: false, error: 'Esa decisión no existe.' };
+    const list = (Array.isArray(ids) ? ids : []).map((x) => String(x)).filter((x) => /^[0-9a-f-]{36}$/i.test(x));
+    if (!list.length) return { ok: false, error: 'No hay propuestas elegidas.' };
+    const r = await decideProposals(user.tenantId, user, list, decision, reason === null || reason === undefined ? null : String(reason).slice(0, 300));
+    const b = await getTermBatch(user.tenantId, r.batchId);
+    if (b) refreshTerms(b.accountId);
+    return { ok: true, message: r.message };
+  } catch (e) {
+    return fail4(e, 'No se pudo guardar la decisión');
+  }
+}
+
+/** «Aprobar el grupo»: todas las pendientes de un motivo en el lote abierto. */
+export async function approveAdsTermGroupAction(batchId: string, motive: string): Promise<Ok<{ message: string }>> {
+  try {
+    const user = await requirePermission('edit');
+    const b = await getTermBatch(user.tenantId, String(batchId ?? ''));
+    if (!b || b.status !== 'abierto') return { ok: false, error: 'Ese lote ya no está abierto.' };
+    const ids = (await batchProposals(user.tenantId, b.id)).filter((p) => p.motive === String(motive) && p.decision === 'pendiente').map((p) => p.id);
+    if (!ids.length) return { ok: false, error: 'Ese grupo no tiene nada pendiente.' };
+    const r = await decideProposals(user.tenantId, user, ids, 'aprobada', null);
+    refreshTerms(b.accountId);
+    return { ok: true, message: r.message };
+  } catch (e) {
+    return fail4(e, 'No se pudo aprobar el grupo');
+  }
+}
+
+/** Añadir a la lista «no ofrece» o «protegidos» de la cuenta. */
+export async function addAdsTermListAction(accountId: string, kind: string, value: string): Promise<Ok<{ message: string }>> {
+  try {
+    const user = await requirePermission('edit');
+    const r = await addTermListValue(user.tenantId, user, String(accountId ?? ''), String(kind ?? ''), String(value ?? ''));
+    refreshTerms(String(accountId));
+    return { ok: true, message: r.message };
+  } catch (e) {
+    return fail4(e, 'No se pudo guardar');
+  }
+}
+
+/** Quitar un valor de una lista de la cuenta. */
+export async function removeAdsTermListAction(accountId: string, id: string): Promise<Ok> {
+  try {
+    const user = await requirePermission('edit');
+    await removeTermListValue(user.tenantId, String(id ?? ''));
+    refreshTerms(String(accountId ?? ''));
+    return { ok: true };
+  } catch (e) {
+    return fail4(e, 'No se pudo quitar');
+  }
+}
+
+/**
+ * «Crear el lote ahora» / «Rehacer el lote» (con los términos ya descargados) o «Descargar términos ahora». En simulado
+ * se hace al momento; con la cuenta real, la descarga se encola (unas 3 operaciones de lectura).
+ */
+export async function runAdsTermsNowAction(accountId: string, mode: string): Promise<Ok<{ message: string }>> {
+  try {
+    const user = await requirePermission('edit');
+    const acc = await getAccount(user.tenantId, String(accountId ?? ''));
+    if (!acc) return { ok: false, error: 'Esa cuenta no existe.' };
+    if (mode === 'lote') {
+      const r = await buildBatch(user.tenantId, acc.id, { userId: user.id });
+      refreshTerms(acc.id);
+      if ('skipped' in r) return { ok: false, error: `No se pudo crear el lote: ${r.skipped}.` };
+      return { ok: true, message: `Lote creado con ${r.proposals} propuesta${r.proposals === 1 ? '' : 's'}.` };
+    }
+    if (acc.simulated) {
+      const r = await syncTerms(user.tenantId, acc.id, { forceBatch: true });
+      refreshTerms(acc.id);
+      if ('skipped' in r) return { ok: false, error: `No se pudo descargar: ${r.skipped}.` };
+      return { ok: true, message: `Términos descargados (${r.rows} filas) y lote al día.` };
+    }
+    await enqueueJob({ tenantId: user.tenantId, kind: ADS_JOB.terminos, payload: { accountId: acc.id, forceBatch: true }, scopeType: 'cuenta', scopeId: acc.id, priority: 4, dedupeKey: `${ADS_JOB.terminos}:${acc.id}:ahora` });
+    refreshTerms(acc.id);
+    return { ok: true, message: 'Descarga de términos en marcha: recarga la página en un par de minutos.' };
+  } catch (e) {
+    return fail4(e, 'No se pudo poner en marcha');
   }
 }

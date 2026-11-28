@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, Briefcase, ClipboardCheck, History, Inbox, ListChecks, Megaphone, Target } from 'lucide-react';
+import { ArrowLeft, Briefcase, ClipboardCheck, History, Inbox, ListChecks, ListFilter, Megaphone, Target } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge, EmptyState, PageContainer, PageHeader, Section, StatCard } from '@/components/ui/page';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
@@ -56,6 +56,11 @@ export default async function AdsAccountPage({ params }: { params: Promise<{ acc
             <Button asChild variant="outline" size="sm">
               <Link href="/dashboard/ads/cartera">
                 <Briefcase aria-hidden /> Cartera
+              </Link>
+            </Button>
+            <Button asChild size="sm">
+              <Link href={`/dashboard/ads/cuentas/${a.id}/terminos`}>
+                <ListFilter aria-hidden /> Lote de términos
               </Link>
             </Button>
           </div>

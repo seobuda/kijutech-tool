@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Activity, BellOff, Briefcase, CircleCheck, CircleDashed, Gauge, Hourglass, Inbox, Megaphone, Settings, TriangleAlert, Wrench } from 'lucide-react';
+import { Activity, BellOff, Briefcase, CircleCheck, CircleDashed, Gauge, Hourglass, Inbox, ListFilter, Megaphone, Settings, TriangleAlert, Wrench } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge, EmptyState, PageContainer, PageHeader, Section, StatCard } from '@/components/ui/page';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
@@ -22,7 +22,7 @@ export default async function AdsHomePage() {
   const user = await requirePagePermission('view');
   const [view, isAdmin, canEdit] = await Promise.all([todayView(user.tenantId), checkPermission('admin').then((r) => r.ok), checkPermission('edit').then((r) => r.ok)]);
   const { coverage, accounts, changes } = view;
-  const totalFindings = view.urgent.length + view.decide.decisions.length + view.decide.fyi.length + view.decide.below.length + view.waiting.length + view.overdue.length + view.following.length + view.technical.length;
+  const totalFindings = view.urgent.length + view.decide.decisions.length + view.decide.fyi.length + view.decide.below.length + view.waiting.length + view.overdue.length + view.following.length + view.technical.length + view.lots.length;
   const actions = (
     <div className="flex flex-wrap gap-2">
       <Button asChild variant="outline" size="sm">
@@ -168,6 +168,27 @@ export default async function AdsHomePage() {
                   </details>
                 )}
               </div>
+            </Section>
+          )}
+
+          {view.lots.length > 0 && (
+            <Section title={`Lotes de términos (${view.lots.length})`} description="Un lote por cuenta con negativas por decidir, agrupadas por motivo (semanal en A y B, quincenal en C). Se cierra solo cuando todo está decidido y lo aprobado aparece en el historial de Google Ads.">
+              <ul className="-m-5 divide-y text-sm">
+                {view.lots.map((f) => (
+                  <li key={f.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5">
+                    <span>
+                      <ListFilter className="mr-1 inline size-3.5 text-muted-foreground" aria-hidden />
+                      {f.title}
+                      {f.lines.length > 0 && <span className="block text-xs text-muted-foreground">{f.lines.slice(0, 4).join(' · ')}</span>}
+                    </span>
+                    {f.accountId && (
+                      <Button asChild size="sm" variant="outline">
+                        <Link href={`/dashboard/ads/cuentas/${f.accountId}/terminos`}>Abrir el lote</Link>
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
             </Section>
           )}
 

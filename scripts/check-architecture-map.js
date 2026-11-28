@@ -175,6 +175,16 @@ if (auditControls.length < 15) fail('No se encuentran los controles de la audito
 const controlLabels = uniq(all(/^\s+(\w+): \{ tanda: \d, label: '([^']+)'/gm, auditLabels));
 for (const c of auditControls) if (!controlLabels.includes(c)) fail(`El control «${c}» de la auditoría no tiene su texto en CONTROL_INFO.`);
 if (!/registerAdsCapabilities\(\)/.test(read('lib/app-wiring.ts'))) fail('El módulo Google Ads no se conecta en wireApp() (lib/app-wiring.ts).');
+// Paso 4 (lote de términos, 28 nov 2026): sus piezas, los hallazgos 9 y 10, y todo prompt de IA que usa lib/ads
+// (`*_PROMPT = 'ads_…'`) en `prompts: [...]` del mapa de Google Ads, con su examen registrado.
+for (const f of ['lib/ads/terms.ts', 'lib/ads/term-queries.ts', 'lib/ads/term-views.ts']) if (!adsSrc.includes(`'${f}'`)) fail(`La pieza ${f} (paso 4 de Google Ads) no aparece en el mapa de Google Ads.`);
+for (const k of ['termino_come_gasto', 'lote_terminos']) if (!adsSrc.includes(`«${k}»`)) fail(`El hallazgo «${k}» (paso 4) no aparece en el mapa de Google Ads.`);
+const adsCode = fs.readdirSync(path.join(root, 'lib/ads')).filter((f) => f.endsWith('.ts')).map((f) => read(`lib/ads/${f}`)).join('\n');
+const adsPrompts = uniq(all(/_PROMPT = '(ads_[a-z_]+)'/g, adsCode));
+const adsMappedPrompts = listOf(/prompts: \[([^\]]*)\]/g, adsSrc);
+for (const k of adsPrompts) if (!adsMappedPrompts.includes(k)) fail(`Prompt de IA «${k}» (Google Ads) sin entrada en el mapa: añade prompts: ['${k}'] al paso que lo usa.`);
+for (const k of adsMappedPrompts) if (!adsPrompts.includes(k)) fail(`El mapa de Google Ads cita el prompt «${k}», que no se usa en lib/ads.`);
+if (adsPrompts.length && !adsCode.includes('registerPromptEvalSuite(')) fail('Los prompts de Google Ads no tienen su examen registrado (registerPromptEvalSuite en lib/ads).');
 
 function schemaSrcForAgt() {
   return read('lib/db/schema.ts');
