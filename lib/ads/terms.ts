@@ -1,0 +1,512 @@
+import 'server-only';
+
+// Módulo Google Ads · lote de términos (paso 4; diseño §14 con los cambios de la auditoría de §14.12). SOLO LECTURA de
+// Google Ads: nada de aquí escribe en ninguna cuenta. Aplicar negativas con un clic es la decisión 9 de Enric (pendiente).
+//
+//  1. Descarga (trabajo «ads.terminos», 24 h por cuenta): términos por día (90 días la primera vez; después desde 3 días
+//     antes del último dato), los de PMax y el origen del emparejamiento (aislados) y las palabras clave activas.
+//  2. Cierre automático: una negativa del lote que aparece en el historial de cambios queda «aplicada».
+//  3. Hallazgo 9 (control diario): un término nuevo que se lleva una parte grande del gasto del día sin convertir.
+//  4. Lote (según el nivel del cliente: A y B cada 7 días, C cada 14): cascada de clasificación, simulación previa de la
+//     estadística, propuestas con conflictos, y el hallazgo 10 mientras queden propuestas sin decidir.
+import { AdsApiError, runQuery, type AdsConnection } from '@/lib/ads/client';
+import { connectionFor } from '@/lib/ads/settings';
+import { thresholdsOf, applyRuleResults } from '@/lib/ads/findings';
+import { fichaFor } from '@/lib/ads/audit';
+import { saveAuditData, auditDataRows } from '@/lib/ads/audit-store';
+import { SIM_FICHAS } from '@/lib/ads/sim';
+import { addDays, zonedParts } from '@/lib/ads/rules';
+import { provisionalGoal, type FindingKind, type RuleResult } from '@/lib/ads/finding-rules';
+import * as store from '@/lib/ads/store';
+import * as fs from '@/lib/ads/findings-store';
+import * as ts from '@/lib/ads/term-store';
+import { TQ, parseKeywords, parseMatchSources, parseTermsDaily, parseTermsPmax, type KeywordRow } from '@/lib/ads/term-queries';
+import { aggregateTerms, batchCadenceDays, buildProposals, classify, hardProtection, hiddenSpend, matchApplied, normTerm, proposalKey, ruleNewTermEatsSpend, serviceParts, type JudgeVerdict, type ProposalDraft, type TermAgg, type TermClass, type TermCtx, type TermFicha } from '@/lib/ads/term-rules';
+import { calibrate, replayHistory, type Calibration } from '@/lib/ads/term-stats';
+import { JUDGE_MODEL, judgeGate, judgeTerms, relativeSimHigh, similarities, type JudgeGate } from '@/lib/ads/term-ai';
+import { MOTIVE_INFO, type TermMotive } from '@/lib/ads/term-labels';
+import { reportError } from '@/lib/core/errors';
+import type { AdsAccount } from '@/lib/db/schema';
+
+const DEFAULT_TZ = 'Europe/Madrid';
+const KEYWORDS_KIND = 'palabras_clave';
+const FIRST_DAYS = 90;
+const KEEP_DAYS = 400;
+const WINDOW_DAYS = 30;
+
+export class AdsTermError extends Error {
+  constructor(public readonly userMessage: string) {
+    super(userMessage);
+    this.name = 'AdsTermError';
+  }
+}
+
+const todayOf = (acc: AdsAccount, now: Date) => zonedParts(now, acc.timeZone || DEFAULT_TZ).date;
+const errMsg = (e: unknown) => (e instanceof AdsApiError ? e.message : 'Error interno (detalle en el registro de errores).');
+const isQuota = (e: unknown) => e instanceof AdsApiError && (e.code === 'cupo_dia' || e.code === 'cupo_propio');
+
+// --- 1. Descarga --------------------------------------------------------------------------------------------------------
+
+export type TermSyncSummary = { accountId: string; from: string; to: string; rows: number; pmax: number | string; keywords: number | string; matchSource: string; applied: number; batch: string | null; finding9: string };
+
+/** Descarga de términos de una cuenta y lo que va detrás (cierre, hallazgo 9 y lote si toca). */
+export async function syncTerms(tenantId: string, accountId: string, opts: { now?: Date; signal?: AbortSignal; forceBatch?: boolean } = {}): Promise<TermSyncSummary | { skipped: string }> {
+  const now = opts.now ?? new Date();
+  const { conn, reason, row } = await connectionFor(tenantId);
+  if (!conn) return { skipped: reason ?? 'Google Ads no está configurado' };
+  const acc = await store.getAccount(tenantId, accountId);
+  if (!acc) return { skipped: 'esa cuenta ya no existe' };
+  if (!acc.tracked) return { skipped: 'la cuenta no se sigue' };
+  if (acc.simulated !== (row?.authMode === 'sim')) return { skipped: 'cuenta de otro modo (simulado o real)' };
+  const today = todayOf(acc, now);
+  const state = await ts.termAccount(tenantId, acc.id);
+  const to = addDays(today, -1);
+  const from = state?.lastDataDate ? addDays(state.lastDataDate, -3) : addDays(today, -FIRST_DAYS);
+  const run = (q: Parameters<typeof runQuery>[2]) => runQuery(conn, acc.customerId, q, { now, signal: opts.signal });
+  await ts.patchTermAccount(tenantId, acc.id, { lastAttemptAt: now });
+  let rows = 0;
+  try {
+    const daily = parseTermsDaily(await run(TQ.daily(from, to)));
+    rows = await ts.replaceTermDays(tenantId, acc.id, 'busqueda', from, to, daily);
+  } catch (e) {
+    if (isQuota(e)) return { skipped: errMsg(e) };
+    if (!(e instanceof AdsApiError)) reportError({ source: 'ads', area: 'terminos', tenantId, message: 'Google Ads: error interno al descargar términos', error: e, severity: 'error' });
+    await ts.patchTermAccount(tenantId, acc.id, { lastError: errMsg(e).slice(0, 1000), consecutiveFailures: (state?.consecutiveFailures ?? 0) + 1 });
+    throw e;
+  }
+  const extraOk: Record<string, string> = { ...(state?.extraOkAt ?? {}) };
+  const extraErr: Record<string, string> = { ...(state?.extraErrors ?? {}) };
+  const isolated = async <T,>(key: string, fn: () => Promise<T>): Promise<T | string> => {
+    try {
+      const r = await fn();
+      extraOk[key] = now.toISOString();
+      delete extraErr[key];
+      return r;
+    } catch (e) {
+      if (isQuota(e)) return 'cupo';
+      extraErr[key] = errMsg(e).slice(0, 500);
+      return `error: ${extraErr[key]}`;
+    }
+  };
+  const pmax = await isolated('pmax', async () => ts.replaceTermDays(tenantId, acc.id, 'pmax', from, to, parseTermsPmax(await run(TQ.pmax(from, to)))));
+  const keywords = await isolated('palabras', async () => {
+    const list = parseKeywords(await run(TQ.keywords()));
+    await saveAuditData(tenantId, acc.id, KEYWORDS_KIND, { ok: true, from: null, to: null, data: list }, now);
+    return list.length;
+  });
+  let matchSource = 'al día';
+  const lastMs = extraOk.origen ? Date.parse(extraOk.origen) : 0;
+  if (now.getTime() - lastMs > 7 * 86_400_000) {
+    const r = await isolated('origen', async () => {
+      const map = parseMatchSources(await run(TQ.matchSource(addDays(today, -30), to)));
+      await ts.setMatchSources(tenantId, acc.id, map);
+      return map.size;
+    });
+    matchSource = typeof r === 'number' ? `${r} términos` : r;
+  }
+  await ts.purgeTermDays(tenantId, acc.id, addDays(today, -KEEP_DAYS));
+  await ts.patchTermAccount(tenantId, acc.id, { lastOkAt: now, lastError: null, consecutiveFailures: 0, lastDataDate: to, historyFrom: state?.historyFrom ?? from, extraOkAt: extraOk, extraErrors: extraErr });
+
+  const applied = await closeByHistory(tenantId, acc.id, now);
+  const f9 = await evaluateNewTerms(tenantId, acc, now);
+  let batch: string | null = null;
+  if (opts.forceBatch || (await batchDue(tenantId, acc, today))) {
+    const b = await buildBatch(tenantId, acc.id, { now });
+    batch = 'batchId' in b ? `lote ${b.proposals} propuestas` : b.skipped;
+  }
+  return { accountId: acc.id, from, to, rows, pmax: typeof pmax === 'number' ? pmax : pmax, keywords: typeof keywords === 'number' ? keywords : keywords, matchSource, applied, batch, finding9: f9 };
+}
+
+async function batchDue(tenantId: string, acc: AdsAccount, today: string): Promise<boolean> {
+  const st = await ts.termAccount(tenantId, acc.id);
+  if (!st?.lastBatchAt) return true;
+  return Boolean(st.nextBatchOn && st.nextBatchOn <= today);
+}
+
+// --- 2. Cierre automático por el historial de cambios -------------------------------------------------------------------
+
+/** Marca «aplicada» cada negativa pendiente o aprobada que ya aparece en el historial (desde 14 días antes del lote). */
+export async function closeByHistory(tenantId: string, accountId: string, now = new Date()): Promise<number> {
+  const open = await ts.unappliedProposals(tenantId, accountId);
+  if (!open.length) return 0;
+  const since = new Date(Math.min(...open.map((p) => p.createdAt.getTime())) - 14 * 86_400_000);
+  const events = await ts.criterionEventsSince(tenantId, accountId, since);
+  const hits = matchApplied(
+    open.map((p) => ({ id: p.id, textNorm: normTerm(p.text), matchType: p.matchType, campaignNativeId: p.campaignNativeId, since: new Date(p.createdAt.getTime() - 14 * 86_400_000) })),
+    events
+  );
+  for (const [id, e] of hits) await ts.updateProposals(tenantId, [id], { appliedAt: e.changeAt, appliedEvent: e.eventResourceName.slice(0, 300), appliedByEmail: e.userEmail?.slice(0, 255) ?? null });
+  if (hits.size) {
+    const batches = new Set(open.filter((p) => hits.has(p.id)).map((p) => p.batchId));
+    for (const b of batches) await maybeCloseBatch(tenantId, b, now);
+  }
+  return hits.size;
+}
+
+/** Un lote se cierra solo cuando no queda nada pendiente ni aprobado sin aplicar. */
+async function maybeCloseBatch(tenantId: string, batchId: string, now: Date): Promise<void> {
+  const b = await ts.getBatch(tenantId, batchId);
+  if (!b || b.status !== 'abierto') return;
+  const props = await ts.batchProposals(tenantId, batchId);
+  const pending = props.filter((p) => p.decision === 'pendiente' || (p.decision === 'aprobada' && !p.appliedAt && p.kind === 'negativa'));
+  if (!pending.length) await ts.updateBatch(tenantId, batchId, { status: 'cerrado', closedAt: now });
+  const acc = await store.getAccount(tenantId, b.accountId);
+  if (acc) await refreshLotFinding(tenantId, acc, now);
+}
+
+// --- Contexto de la cuenta ------------------------------------------------------------------------------------------------
+
+type Cpl = { value: number | null; source: Calibration['cplSource']; note: string };
+
+async function cplOf(tenantId: string, acc: AdsAccount, today: string): Promise<Cpl> {
+  const goal = acc.clientId ? await fs.latestGoal(tenantId, acc.clientId) : null;
+  if (goal?.cplMax && Number(goal.cplMax) > 0) return { value: Number(goal.cplMax), source: goal.kind === 'acordado' ? 'acordado' : 'provisional', note: goal.kind === 'acordado' ? 'objetivo acordado' : 'objetivo provisional (supuesto)' };
+  const rows = await fs.dailyTotalsByAccount([acc.id], addDays(today, -110), today);
+  const g = provisionalGoal(rows, today);
+  if (g.ok) return { value: g.cpl, source: 'linea_base', note: 'línea base de la cuenta (90 días), sin objetivo de negocio' };
+  return { value: null, source: null, note: g.error };
+}
+
+async function termFicha(tenantId: string, acc: AdsAccount, now: Date): Promise<{ ficha: TermFicha | null; noOfrece: string[]; protegidos: string[]; rules: Awaited<ReturnType<typeof ts.termRules>> }> {
+  const f = await fichaFor(tenantId, acc, now);
+  const rules = await ts.termRules(tenantId, acc.id);
+  const simNo = acc.simulated ? (SIM_FICHAS[acc.customerId]?.notOffered ?? []) : [];
+  const noOfrece = [...new Set([...rules.filter((r) => r.kind === 'no_ofrece').map((r) => r.valueNorm), ...simNo.map((x) => normTerm(x))])].filter(Boolean);
+  const protegidos = rules.filter((r) => r.kind === 'protegido').map((r) => r.valueNorm).filter(Boolean);
+  return { ficha: f ? { brands: f.brands, competitors: f.competitors, zoneText: f.zoneText, services: f.services, sector: f.sector } : null, noOfrece, protegidos, rules };
+}
+
+async function keywordsOf(tenantId: string, accountId: string): Promise<Map<string, { text: string; match: string }[]>> {
+  const r = (await auditDataRows(tenantId, accountId)).find((x) => x.kind === KEYWORDS_KIND);
+  const list = (r?.ok ? (r.data as KeywordRow[]) : []) ?? [];
+  const m = new Map<string, { text: string; match: string }[]>();
+  for (const k of list) (m.get(k.campaignNativeId) ?? m.set(k.campaignNativeId, []).get(k.campaignNativeId)!).push({ text: k.text, match: k.match });
+  return m;
+}
+
+async function measurementBroken(tenantId: string, accountId: string): Promise<boolean> {
+  return (await fs.liveFindings(tenantId, accountId)).some((f) => f.kind === 'medicion_rota' && f.status === 'abierto');
+}
+
+// --- 3. Hallazgo 9 --------------------------------------------------------------------------------------------------------
+
+export async function evaluateNewTerms(tenantId: string, acc: AdsAccount, now = new Date()): Promise<string> {
+  const today = todayOf(acc, now);
+  const settings = await store.getSettingsRow(tenantId);
+  const t = thresholdsOf(settings);
+  const st = await ts.termAccount(tenantId, acc.id);
+  const rows = await ts.termRows(tenantId, acc.id, addDays(today, -4));
+  const daily = await ts.campaignDaily(tenantId, acc.id, addDays(today, -4));
+  const accountCost = new Map<string, number>();
+  for (const d of daily) accountCost.set(d.day, (accountCost.get(d.day) ?? 0) + d.cost);
+  const covered = (await fs.coveredDaysByAccount([acc.id], addDays(today, -4), today)).get(acc.id) ?? new Set<string>();
+  const { ficha, protegidos } = await termFicha(tenantId, acc, now);
+  const cpl = await cplOf(tenantId, acc, today);
+  const recent = aggregateTerms(rows, { from: addDays(today, -3), to: addDays(today, -1) }, today);
+  const all90 = aggregateTerms(await ts.termRows(tenantId, acc.id, addDays(today, -90)), { from: addDays(today, -90), to: today }, today);
+  const prot = new Set<string>();
+  for (const a of recent.values()) if (hardProtection(all90.get(a.termNorm) ?? a, ficha, protegidos, cpl.value)) prot.add(a.termNorm);
+  const campaigns = await ts.campaignInfo(tenantId, acc.id);
+  const sourceOk = Boolean(st?.lastOkAt && now.getTime() - st.lastOkAt.getTime() < 48 * 3_600_000);
+  const result: RuleResult = ruleNewTermEatsSpend({ accountId: acc.id, currency: acc.currency, today, rows, accountCost, covered, firstSeen: await ts.firstSeenMap(tenantId, acc.id), protectedTerms: prot, historyFrom: st?.historyFrom ?? null, cpl: cpl.value, sourceOk, campaignNames: new Map([...campaigns].map(([k, v]) => [k, v.name ?? k])), t });
+  await fs.upsertRuleRun(tenantId, acc.id, 'termino_come_gasto', result.outcome, result.reason, result.dataThrough, now);
+  await applyRuleResults(tenantId, acc, new Map<FindingKind, RuleResult>([['termino_come_gasto', result]]), now);
+  return `${result.outcome}${result.findings.length ? ` (${result.findings.length})` : ''}`;
+}
+
+// --- 4. El lote ------------------------------------------------------------------------------------------------------------
+
+export type BatchSummary = {
+  groups: { motive: TermMotive; count: number; cost: number }[];
+  info: Record<'protegido' | 'dudoso' | 'vigilar', { count: number; cost: number; items: { term: string; cost: number; clicks: number; conv: number; reason: string }[] }>;
+  reviewedCost: number;
+  reviewedTerms: number;
+  hidden: ReturnType<typeof hiddenSpend>;
+  blocked: { text: string; campaign: string; by: string }[];
+  skipped: number;
+  cpl: { value: number | null; source: string | null; note: string };
+  judge: { mode: string; reason: string | null; asked: number; cached: number; calls: number; failed: number; wanted: number; capped: number };
+  embeddings: { used: boolean; simHigh: number | null; error: string | null; embedded: number };
+  measurementBroken: boolean;
+  stat: { enabled: boolean; reason: string | null; threshold: number | null; falsePositive: number | null };
+  sources: Record<string, string | null>;
+};
+
+const r2 = (v: number) => Math.round(v * 100) / 100;
+
+/**
+ * Crea el lote de la cuenta (y deja el anterior abierto como sustituido, conservando lo aprobado sin aplicar). Sin términos
+ * descargados todavía no se crea.
+ */
+export async function buildBatch(tenantId: string, accountId: string, opts: { now?: Date; userId?: number | null } = {}): Promise<{ batchId: string; proposals: number } | { skipped: string }> {
+  const now = opts.now ?? new Date();
+  const acc = await store.getAccount(tenantId, accountId);
+  if (!acc) return { skipped: 'esa cuenta ya no existe' };
+  const settings = await store.getSettingsRow(tenantId);
+  if (!settings || settings.authMode === 'none') return { skipped: 'Google Ads no está configurado' };
+  const t = thresholdsOf(settings);
+  const st = await ts.termAccount(tenantId, acc.id);
+  if (!st?.lastOkAt) return { skipped: 'todavía no se han descargado los términos de esta cuenta' };
+  const today = todayOf(acc, now);
+  const win = { from: addDays(today, -WINDOW_DAYS), to: addDays(today, -1) };
+  const rows = await ts.termRows(tenantId, acc.id);
+  const aggs = aggregateTerms(rows, win, today);
+  const { ficha, noOfrece, protegidos } = await termFicha(tenantId, acc, now);
+  const cpl = await cplOf(tenantId, acc, today);
+  const broken = await measurementBroken(tenantId, acc.id);
+  const historyDays = st.historyFrom ? Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${st.historyFrom}T12:00:00Z`)) / 86_400_000) : 0;
+
+  // Simulación previa (regla 5 de 5.3): cada 30 días o si cambia el CPL máximo.
+  let cal = st.calibration as unknown as Calibration | Record<string, never>;
+  const stale = !st.calibratedAt || now.getTime() - st.calibratedAt.getTime() > 30 * 86_400_000 || (cal as Calibration).cpl !== cpl.value;
+  if (stale) {
+    cal = calibrateAccount(aggs, ficha, protegidos, cpl, historyDays, today, rows);
+    await ts.patchTermAccount(tenantId, acc.id, { calibration: cal as unknown as Record<string, unknown>, calibratedAt: now });
+  }
+  const c = cal as Calibration;
+  const statOn = Boolean(c.enabled && c.rho && c.threshold && cpl.value);
+
+  // Embeddings: similitud con los servicios (solo evita el juez); umbral relativo a los protegidos duros de la cuenta.
+  const services = serviceParts(ficha?.services);
+  const candidates = [...aggs.values()].filter((a) => a.win.cost > 0 && !a.googleStatus);
+  const known = await ts.termStates(tenantId, acc.id);
+  const simRun = services.length ? await similarities(tenantId, Boolean(acc.simulated), services, candidates.map((a) => ({ termNorm: a.termNorm, display: a.display, known: known.get(a.termNorm)?.similarity !== null && known.get(a.termNorm) ? { value: known.get(a.termNorm)!.similarity!, ref: known.get(a.termNorm)!.similarityRef } : null }))) : { values: new Map<string, number>(), ref: null, error: null, embedded: 0 };
+  const hardSims = candidates.filter((a) => hardProtection(a, ficha, protegidos, cpl.value)).map((a) => simRun.values.get(a.termNorm)).filter((x): x is number => typeof x === 'number');
+  const simHigh = simRun.values.size ? relativeSimHigh(hardSims, t.terminosSimSuelo) : null;
+
+  const gate: JudgeGate = await judgeGate(tenantId, Boolean(acc.simulated), Number(settings.aiMonthlyCapUsd), now);
+  const ctx: TermCtx = { ficha, noOfrece, protegidos, cpl: cpl.value, t, stat: statOn ? { rho: c.rho!.rho, threshold: c.threshold! } : null, historyFrom: st.historyFrom, measurementBroken: broken, judgeAllowed: gate.mode !== 'apagado', simHigh };
+  const sim = (a: TermAgg) => simRun.values.get(a.termNorm) ?? null;
+
+  // Pasada 1 sin juez: quién lo querría. Los de más gasto primero, con tope por lote.
+  const first = candidates.map((a) => classify(a, ctx, null, sim(a)));
+  const wanted = first.filter((x) => x.wantsJudge).map((x) => aggs.get(x.termNorm)!).sort((x, y) => y.win.cost - x.win.cost);
+  const toJudge = wanted.slice(0, t.terminosJuezMaxPorLote);
+  const campaigns = await ts.campaignInfo(tenantId, acc.id);
+  const decisions = (await ts.recentProposals(tenantId, acc.id, new Date(now.getTime() - 180 * 86_400_000)))
+    .filter((p) => p.decision !== 'pendiente')
+    .slice(0, 10)
+    .map((p) => `«${p.text}» → ${p.decision === 'aprobada' ? `negativa aprobada (${MOTIVE_INFO[p.motive as TermMotive]?.label ?? p.motive})` : `el gestor la sacó${p.decisionReason ? `: ${p.decisionReason}` : ''}`}`);
+  const jr = await judgeTerms(
+    tenantId,
+    gate,
+    ficha,
+    noOfrece,
+    decisions,
+    toJudge.map((a) => ({ termNorm: a.termNorm, display: a.display, campaign: campaigns.get([...a.byCampaign.keys()][0] ?? '')?.name ?? '' })),
+    Number(settings.aiMonthlyCapUsd),
+    now
+  );
+  // Las decisiones del gestor mandan sobre la caché (I8): lo sacado no se vuelve a proponer (skipKeys, abajo).
+  const classes: TermClass[] = candidates.map((a) => classify(a, ctx, jr.verdicts.get(a.termNorm) ?? null, sim(a)));
+
+  // Lo aplicado y lo sacado en 90 días no se repite; lo aprobado sin aplicar del lote anterior se conserva.
+  const prev = await ts.recentProposals(tenantId, acc.id, new Date(now.getTime() - 90 * 86_400_000));
+  const applied = await ts.appliedProposals(tenantId, acc.id);
+  const skipKeys = new Set<string>([...prev.filter((p) => p.decision === 'excluida').map((p) => proposalKey({ text: p.text, matchType: p.matchType, campaignNativeId: p.campaignNativeId })), ...applied.map((p) => proposalKey({ text: p.text, matchType: p.matchType, campaignNativeId: p.campaignNativeId }))]);
+  const built = buildProposals(classes, aggs, { keywords: await keywordsOf(tenantId, acc.id), skipKeys, cpl: cpl.value, ficha }, t);
+
+  // TER-12: negativas estadísticas o del juez aplicadas cuya revisión a 6 meses ya venció.
+  const reviews: ProposalDraft[] = applied
+    .filter((p) => p.kind === 'negativa' && p.reviewOn && p.reviewOn <= today && !prev.some((q) => q.kind === 'revisar_negativa' && q.text === p.text && q.campaignNativeId === p.campaignNativeId))
+    .map((p) => ({ kind: 'revisar_negativa', motive: 'revisar_negativa', risk: 'R1', text: p.text, textNorm: normTerm(p.text), matchType: p.matchType as 'EXACT' | 'PHRASE', level: 'campana', campaignNativeId: p.campaignNativeId, termNorms: p.termNorms, cost: 0, clicks: 0, conversions: 0, reviewMonths: null, evidence: { reason: `aplicada el ${p.appliedAt?.toISOString().slice(0, 10)} por ${MOTIVE_INFO[p.motive as TermMotive]?.label ?? p.motive}; revisión a 6 meses (TER-12)`, terms: [] } }));
+  const drafts = [...built.proposals, ...reviews];
+
+  // Lote anterior abierto: lo aprobado sin aplicar pasa al nuevo (con su decisión); el anterior queda sustituido.
+  const old = await ts.openBatch(tenantId, acc.id);
+  const carried = old ? (await ts.batchProposals(tenantId, old.id)).filter((p) => p.decision === 'aprobada' && !p.appliedAt) : [];
+  const carriedKeys = new Map(carried.map((p) => [proposalKey({ text: p.text, matchType: p.matchType, campaignNativeId: p.campaignNativeId }), p]));
+
+  const summary = summarize(classes, aggs, drafts, built, cpl, gate, jr, wanted.length, simRun, simHigh, broken, c, st, campaigns, rows, today, acc, win);
+  summary.hidden = hiddenSpend(await ts.campaignDaily(tenantId, acc.id, win.from), rows, (await fs.coveredDaysByAccount([acc.id], win.from, win.to)).get(acc.id) ?? new Set(), win);
+  const batchId = await ts.insertBatch({ tenantId, accountId: acc.id, createdAt: now, createdBy: opts.userId ?? null, periodFrom: win.from, periodTo: win.to, status: 'abierto', summary: summary as unknown as Record<string, unknown>, calibration: c as unknown as Record<string, unknown> });
+  if (old) await ts.updateBatch(tenantId, old.id, { status: 'sustituido', closedAt: now });
+  const reviewOn = (m: number | null) => (m ? addDays(today, Math.round(m * 30.4)) : null);
+  const newRows: Parameters<typeof ts.insertProposals>[0] = drafts.map((d) => {
+    const keep = carriedKeys.get(proposalKey(d));
+    if (keep) carriedKeys.delete(proposalKey(d));
+    return {
+      tenantId,
+      batchId,
+      accountId: acc.id,
+      kind: d.kind,
+      motive: d.motive,
+      risk: d.risk,
+      text: d.text.slice(0, 300),
+      matchType: d.matchType,
+      level: d.level,
+      campaignNativeId: d.campaignNativeId,
+      termNorms: d.termNorms.slice(0, 200),
+      cost: d.cost.toFixed(2),
+      clicks: d.clicks,
+      conversions: d.conversions.toFixed(4),
+      currency: acc.currency,
+      evidence: { ...d.evidence, campaignName: d.campaignNativeId ? (campaigns.get(d.campaignNativeId)?.name ?? null) : null } as Record<string, unknown>,
+      decision: keep ? 'aprobada' : 'pendiente',
+      decidedBy: keep?.decidedBy ?? null,
+      decidedAt: keep?.decidedAt ?? null,
+      reviewOn: reviewOn(d.reviewMonths),
+      createdAt: now
+    };
+  });
+  // Lo aprobado sin aplicar que esta vez no salió (p. ej. el término dejó de gastar) sigue pendiente de aplicar.
+  for (const p of carriedKeys.values()) newRows.push({ tenantId, batchId, accountId: acc.id, kind: p.kind, motive: p.motive, risk: p.risk, text: p.text, matchType: p.matchType, level: p.level, campaignNativeId: p.campaignNativeId, termNorms: p.termNorms, cost: p.cost, clicks: p.clicks, conversions: p.conversions, currency: p.currency, evidence: p.evidence, decision: 'aprobada', decidedBy: p.decidedBy, decidedAt: p.decidedAt, reviewOn: p.reviewOn, createdAt: now });
+  await ts.insertProposals(newRows);
+
+  // Clasificación por término (para la pantalla y el siguiente lote).
+  const ms = await ts.matchSourcesOf(tenantId, acc.id);
+  await ts.upsertTerms(
+    classes.map((x) => {
+      const a = aggs.get(x.termNorm)!;
+      const s = simRun.values.get(x.termNorm);
+      return {
+        tenantId,
+        accountId: acc.id,
+        termNorm: x.termNorm,
+        firstSeenDay: a.firstSeen,
+        lastSeenDay: a.lastSeen,
+        matchSources: ms.get(x.termNorm) ?? [],
+        excluded: Boolean(a.googleStatus),
+        motive: x.group,
+        motiveMethod: x.method === 'proteccion' ? 'regla' : x.method === 'ninguno' ? null : x.method,
+        protected: x.group === 'protegido',
+        protectedReason: x.protectedReason?.slice(0, 200) ?? null,
+        similarity: typeof s === 'number' ? s.toFixed(4) : null,
+        similarityRef: typeof s === 'number' ? simRun.ref : null,
+        judge: x.judge ? (x.judge as unknown as Record<string, unknown>) : null,
+        stats: x.stat ? (x.stat as unknown as Record<string, unknown>) : {}
+      };
+    })
+  );
+  const level = acc.clientId ? ((await store.clientLevels(tenantId)).get(acc.clientId) ?? null) : null;
+  await ts.patchTermAccount(tenantId, acc.id, { lastBatchAt: now, nextBatchOn: addDays(today, batchCadenceDays(level)) });
+  if (!newRows.some((r) => r.decision === 'pendiente' || (r.decision === 'aprobada' && r.kind === 'negativa'))) await ts.updateBatch(tenantId, batchId, { status: 'cerrado', closedAt: now });
+  await closeByHistory(tenantId, acc.id, now);
+  await refreshLotFinding(tenantId, acc, now);
+  return { batchId, proposals: newRows.length };
+}
+
+function calibrateAccount(aggs: Map<string, TermAgg>, ficha: TermFicha | null, protegidos: string[], cpl: Cpl, historyDays: number, today: string, rows: Awaited<ReturnType<typeof ts.termRows>>): Calibration {
+  // Pool de ρ: términos de Búsqueda sin marca ni protegidos a mano (los de PMax tienen métricas parciales).
+  const pool = [...aggs.values()].filter((a) => a.lifeMature.searchOnly && a.lifeMature.clicks > 0 && !(ficha && hardProtection({ termNorm: a.termNorm, win90: { cost: 0, clicks: 0, conv: 0 } }, ficha, protegidos, null)));
+  const cal = calibrate({ cpl: cpl.value, cplSource: cpl.source, pool: pool.map((a) => ({ cost: a.lifeMature.cost, clicks: a.lifeMature.clicks, conversions: a.lifeMature.conv })), termCpcs: pool.map((a) => a.lifeMature.cost / a.lifeMature.clicks), weeklyClicks: pool.map((a) => a.weeklyClicks), historyDays });
+  if (cal.enabled && cal.rho && cal.threshold && cpl.value) {
+    // Reproducción indicativa: miradas semanales sobre lo guardado.
+    const start = addDays(today, -historyDays);
+    const weeks = Math.max(1, Math.floor(historyDays / 7));
+    const byTerm = new Map<string, { day: string; clicks: number; conv: number; cost: number }[]>();
+    for (const r of rows) if (r.source === 'busqueda') (byTerm.get(r.termNorm) ?? byTerm.set(r.termNorm, []).get(r.termNorm)!).push({ day: r.day, clicks: r.clicks, conv: r.conversions, cost: r.cost });
+    const terms = [...byTerm].map(([term, list]) => {
+      const cum = Array.from({ length: weeks }, (_, w) => {
+        const until = addDays(start, (w + 1) * 7);
+        const xs = list.filter((x) => x.day < until);
+        return { n: xs.reduce((s, x) => s + x.clicks, 0), c: xs.reduce((s, x) => s + x.conv, 0), cost: xs.reduce((s, x) => s + x.cost, 0) };
+      });
+      return { term, weeks: cum, convertedAfter: (w: number) => list.some((x) => x.day >= addDays(start, (w + 1) * 7) && x.conv > 0) };
+    });
+    cal.replay = replayHistory(cal.rho.rho, cpl.value, cal.threshold, terms);
+  }
+  return cal;
+}
+
+function summarize(classes: TermClass[], aggs: Map<string, TermAgg>, drafts: ProposalDraft[], built: ReturnType<typeof buildProposals>, cpl: Cpl, gate: JudgeGate, jr: Awaited<ReturnType<typeof judgeTerms>>, wanted: number, simRun: Awaited<ReturnType<typeof similarities>>, simHigh: number | null, broken: boolean, cal: Calibration, st: NonNullable<Awaited<ReturnType<typeof ts.termAccount>>>, campaigns: Map<string, { name: string | null }>, _rows: unknown, _today: string, _acc: AdsAccount, _win: unknown): BatchSummary {
+  const groups = new Map<TermMotive, { count: number; cost: number }>();
+  for (const d of drafts) {
+    const g = groups.get(d.motive) ?? groups.set(d.motive, { count: 0, cost: 0 }).get(d.motive)!;
+    g.count++;
+    g.cost = r2(g.cost + d.cost);
+  }
+  const info = { protegido: { count: 0, cost: 0, items: [] as BatchSummary['info']['protegido']['items'] }, dudoso: { count: 0, cost: 0, items: [] as BatchSummary['info']['dudoso']['items'] }, vigilar: { count: 0, cost: 0, items: [] as BatchSummary['info']['vigilar']['items'] } };
+  for (const c of classes) {
+    if (c.group !== 'protegido' && c.group !== 'dudoso' && c.group !== 'vigilar') continue;
+    const a = aggs.get(c.termNorm)!;
+    const g = info[c.group];
+    g.count++;
+    g.cost = r2(g.cost + a.win.cost);
+    g.items.push({ term: a.display, cost: r2(a.win.cost), clicks: a.win.clicks, conv: r2(a.life.conv), reason: c.reason });
+  }
+  for (const g of Object.values(info)) g.items = g.items.sort((x, y) => y.cost - x.cost).slice(0, 60);
+  const reviewed = classes.filter((c) => c.group !== 'fuera');
+  return {
+    groups: [...groups].map(([motive, v]) => ({ motive, ...v })),
+    info,
+    reviewedCost: r2(reviewed.reduce((s, c) => s + (aggs.get(c.termNorm)?.win.cost ?? 0), 0)),
+    reviewedTerms: reviewed.length,
+    hidden: { total: 0, hidden: 0, share: null, byCampaign: [] },
+    blocked: built.blocked.slice(0, 30).map((b) => ({ text: b.text, campaign: campaigns.get(b.campaignNativeId)?.name ?? b.campaignNativeId, by: b.by })),
+    skipped: built.skipped,
+    cpl: { value: cpl.value, source: cpl.source, note: cpl.note },
+    judge: { mode: gate.mode, reason: gate.reason, asked: jr.asked, cached: jr.cached, calls: jr.calls, failed: jr.failed, wanted, capped: Math.max(0, wanted - jr.asked - jr.cached) },
+    embeddings: { used: simRun.values.size > 0, simHigh, error: simRun.error, embedded: simRun.embedded },
+    measurementBroken: broken,
+    stat: { enabled: Boolean(cal.enabled), reason: cal.reason, threshold: cal.threshold, falsePositive: cal.falsePositive },
+    sources: { terminos: st.lastError, pmax: st.extraErrors?.pmax ?? null, origen: st.extraErrors?.origen ?? null, palabras: st.extraErrors?.palabras ?? null }
+  };
+}
+
+// --- Hallazgo 10 --------------------------------------------------------------------------------------------------------
+
+/** Un hallazgo «lote de términos» por cuenta mientras su lote abierto tiene propuestas sin decidir; si no, se resuelve. */
+export async function refreshLotFinding(tenantId: string, acc: AdsAccount, now = new Date()): Promise<void> {
+  const batch = await ts.openBatch(tenantId, acc.id);
+  const pending = batch ? await ts.countPending(tenantId, batch.id) : 0;
+  const live = (await fs.liveFindings(tenantId, acc.id)).filter((f) => f.kind === 'lote_terminos');
+  const causeKey = `lote:${acc.id}`;
+  if (!batch || pending === 0) {
+    for (const f of live) await fs.updateFinding(tenantId, f.id, { status: 'resuelto', resolvedAt: now, lastCheckedAt: now });
+    await fs.upsertRuleRun(tenantId, acc.id, 'lote_terminos', 'ok', batch ? null : 'sin lote abierto', null, now);
+    return;
+  }
+  const s = batch.summary as unknown as BatchSummary;
+  const cost = (s.groups ?? []).reduce((x, g) => x + g.cost, 0);
+  const title = `Lote de términos de ${acc.name ?? acc.customerId}: ${pending} propuesta${pending === 1 ? '' : 's'} por decidir`;
+  const lines = [...(s.groups ?? []).map((g) => `${MOTIVE_INFO[g.motive]?.label ?? g.motive}: ${g.count} · ${r2(g.cost)} ${acc.currency ?? ''}`.trim()), `Periodo: ${batch.periodFrom} a ${batch.periodTo}.`];
+  const evidence = { lines, data: { batchId: batch.id, pending, href: `/dashboard/ads/cuentas/${acc.id}/terminos` }, fyi: false, campaignNativeId: null };
+  const f = live.find((x) => x.causeKey === causeKey);
+  if (f) await fs.updateFinding(tenantId, f.id, { title: title.slice(0, 300), evidence, exposure: cost.toFixed(2), lastSeenAt: now, lastCheckedAt: now });
+  else await fs.insertFinding({ tenantId, accountId: acc.id, scope: 'cuenta', kind: 'lote_terminos', causeKey, episodeStartedAt: now, channel: 'lote', recipient: 'gestor', severity: 'baja', title: title.slice(0, 300), evidence, exposure: cost.toFixed(2), currency: acc.currency, confidence: 'alta', status: 'abierto', firstSeenAt: now, lastSeenAt: now, lastCheckedAt: now });
+  await fs.upsertRuleRun(tenantId, acc.id, 'lote_terminos', 'hallazgo', null, batch.periodTo, now);
+}
+
+// --- Decisiones del gestor --------------------------------------------------------------------------------------------
+
+type Who = { id: number };
+
+/** Aprobar, sacar (excepción) o volver a pendiente. Solo propuestas de un lote abierto de la cuenta de la herramienta. */
+export async function decideProposals(tenantId: string, user: Who, ids: string[], decision: 'aprobada' | 'excluida' | 'pendiente', reason: string | null, now = new Date()): Promise<{ message: string; batchId: string }> {
+  const list = await ts.proposalsByIds(tenantId, [...new Set(ids)].slice(0, 500));
+  if (!list.length) throw new AdsTermError('Esas propuestas no existen.');
+  const batchIds = new Set(list.map((p) => p.batchId));
+  if (batchIds.size !== 1) throw new AdsTermError('Las propuestas son de lotes distintos.');
+  const batch = await ts.getBatch(tenantId, [...batchIds][0]);
+  if (!batch || batch.status !== 'abierto') throw new AdsTermError('Ese lote ya está cerrado o sustituido: abre el lote vigente.');
+  const editable = list.filter((p) => !p.appliedAt);
+  if (!editable.length) throw new AdsTermError('Ya están aplicadas en Google Ads: no cambian.');
+  await ts.updateProposals(
+    tenantId,
+    editable.map((p) => p.id),
+    decision === 'pendiente' ? { decision, decidedBy: null, decidedAt: null, decisionReason: null } : { decision, decidedBy: user.id, decidedAt: now, decisionReason: reason?.trim().slice(0, 300) || null }
+  );
+  await maybeCloseBatch(tenantId, batch.id, now);
+  const n = editable.length;
+  const msg = decision === 'aprobada' ? `${n} aprobada${n === 1 ? '' : 's'}: cópialas abajo y pégalas en Google Ads; se marcarán «aplicadas» solas cuando salgan en el historial.` : decision === 'excluida' ? `${n} sacada${n === 1 ? '' : 's'} del lote: no se volverá${n === 1 ? '' : 'n'} a proponer en 90 días.` : `${n} de vuelta a pendiente.`;
+  return { message: msg, batchId: batch.id };
+}
+
+/** Lista de la cuenta: «no ofrece» o «protegido». Cuenta desde el lote siguiente (o «Rehacer el lote»). */
+export async function addTermListValue(tenantId: string, user: Who, accountId: string, kind: string, value: string): Promise<{ message: string }> {
+  if (kind !== 'no_ofrece' && kind !== 'protegido') throw new AdsTermError('Esa lista no existe.');
+  const acc = await store.getAccount(tenantId, accountId);
+  if (!acc) throw new AdsTermError('Esa cuenta no existe.');
+  const v = String(value ?? '').trim().slice(0, 120);
+  const vn = normTerm(v);
+  if (vn.length < 3) throw new AdsTermError('Escribe al menos 3 letras.');
+  await ts.addTermRule({ tenantId, accountId: acc.id, kind, value: v, valueNorm: vn.slice(0, 200), createdBy: user.id });
+  return { message: kind === 'no_ofrece' ? `«${v}» añadido a lo que no ofrece: cuenta desde el próximo lote (o «Rehacer el lote»).` : `«${v}» protegido: ninguna negativa lo tocará desde el próximo lote.` };
+}
+
+export async function removeTermListValue(tenantId: string, id: string): Promise<void> {
+  if (!(await ts.deleteTermRule(tenantId, id))) throw new AdsTermError('Ese valor ya no está en la lista.');
+}
+
+export type { JudgeVerdict };

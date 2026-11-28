@@ -1,0 +1,238 @@
+import 'server-only';
+
+// Módulo Google Ads · lote de términos: lectura y escritura de las tablas ads_term* (paso 4; sin lógica de negocio).
+// Todas las consultas filtran por tenant (defensa en profundidad, como el resto del módulo).
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, sql } from 'drizzle-orm';
+import { db } from '@/lib/db/drizzle';
+import { adsCampaigns, adsChangeEvents, adsDailyCampaign, adsTermAccounts, adsTermBatches, adsTermDaily, adsTermProposals, adsTermRules, adsTerms, users, type AdsTermAccountRow, type AdsTermBatchRow, type AdsTermProposalRow } from '@/lib/db/schema';
+import type { TermDayRow } from '@/lib/ads/term-rules';
+
+const n = (v: unknown) => Number(v ?? 0);
+
+// --- Estado por cuenta ------------------------------------------------------------------------------------------------
+
+export async function termAccount(tenantId: string, accountId: string): Promise<AdsTermAccountRow | null> {
+  const [r] = await db.select().from(adsTermAccounts).where(and(eq(adsTermAccounts.tenantId, tenantId), eq(adsTermAccounts.accountId, accountId))).limit(1);
+  return r ?? null;
+}
+
+export async function patchTermAccount(tenantId: string, accountId: string, patch: Partial<typeof adsTermAccounts.$inferInsert>): Promise<void> {
+  await db
+    .insert(adsTermAccounts)
+    .values({ tenantId, accountId, ...patch, updatedAt: new Date() })
+    .onConflictDoUpdate({ target: adsTermAccounts.accountId, set: { ...patch, updatedAt: new Date() } });
+}
+
+// --- Filas diarias ----------------------------------------------------------------------------------------------------
+
+/** Sustituye las filas de un origen en un rango de días (Google corrige días recientes: lo que ya no está, se va). */
+export async function replaceTermDays(tenantId: string, accountId: string, source: 'busqueda' | 'pmax', from: string, to: string, rows: TermDayRow[]): Promise<number> {
+  await db.delete(adsTermDaily).where(and(eq(adsTermDaily.tenantId, tenantId), eq(adsTermDaily.accountId, accountId), eq(adsTermDaily.source, source), gte(adsTermDaily.day, from), lte(adsTermDaily.day, to)));
+  // Una fila por clave única (la API puede repetir término × grupo × día si cambia el estado): se suman.
+  const byKey = new Map<string, TermDayRow>();
+  for (const r of rows) {
+    const k = `${r.campaignNativeId}|${r.adGroupNativeId}|${r.term}|${r.day}`;
+    const e = byKey.get(k);
+    if (e) {
+      e.impressions += r.impressions;
+      e.clicks += r.clicks;
+      e.cost += r.cost;
+      e.conversions += r.conversions;
+    } else byKey.set(k, { ...r });
+  }
+  const list = [...byKey.values()];
+  for (let i = 0; i < list.length; i += 500) {
+    await db.insert(adsTermDaily).values(
+      list.slice(i, i + 500).map((r) => ({ tenantId, accountId, source, campaignNativeId: r.campaignNativeId.slice(0, 24), adGroupNativeId: r.adGroupNativeId.slice(0, 24), term: r.term.slice(0, 300), termNorm: r.termNorm.slice(0, 300), day: r.day, status: r.status?.slice(0, 20) ?? null, impressions: Math.round(r.impressions), clicks: Math.round(r.clicks), cost: r.cost.toFixed(2), conversions: r.conversions.toFixed(4) }))
+    );
+  }
+  return list.length;
+}
+
+export async function termRows(tenantId: string, accountId: string, from?: string): Promise<TermDayRow[]> {
+  const rows = await db
+    .select()
+    .from(adsTermDaily)
+    .where(and(eq(adsTermDaily.tenantId, tenantId), eq(adsTermDaily.accountId, accountId), from ? gte(adsTermDaily.day, from) : undefined));
+  return rows.map((r) => ({ source: r.source as 'busqueda' | 'pmax', campaignNativeId: r.campaignNativeId, adGroupNativeId: r.adGroupNativeId, term: r.term, termNorm: r.termNorm, day: r.day, status: r.status, impressions: r.impressions, clicks: r.clicks, cost: n(r.cost), conversions: n(r.conversions) }));
+}
+
+export async function purgeTermDays(tenantId: string, accountId: string, before: string): Promise<void> {
+  await db.delete(adsTermDaily).where(and(eq(adsTermDaily.tenantId, tenantId), eq(adsTermDaily.accountId, accountId), sql`${adsTermDaily.day} < ${before}`));
+}
+
+/** Primer día en que se vio cada término (lo guardado). */
+export async function firstSeenMap(tenantId: string, accountId: string): Promise<Map<string, string>> {
+  const rows = await db
+    .select({ t: adsTermDaily.termNorm, d: sql<string>`min(${adsTermDaily.day})::text` })
+    .from(adsTermDaily)
+    .where(and(eq(adsTermDaily.tenantId, tenantId), eq(adsTermDaily.accountId, accountId)))
+    .groupBy(adsTermDaily.termNorm);
+  return new Map(rows.map((r) => [r.t, r.d]));
+}
+
+// --- Campañas y gasto de la cuenta --------------------------------------------------------------------------------------
+
+export async function campaignInfo(tenantId: string, accountId: string): Promise<Map<string, { name: string | null; channelType: string | null }>> {
+  const rows = await db.select({ id: adsCampaigns.nativeId, name: adsCampaigns.name, ch: adsCampaigns.channelType }).from(adsCampaigns).where(and(eq(adsCampaigns.tenantId, tenantId), eq(adsCampaigns.accountId, accountId)));
+  return new Map(rows.map((r) => [r.id, { name: r.name, channelType: r.ch }]));
+}
+
+export async function campaignDaily(tenantId: string, accountId: string, from: string): Promise<{ campaignNativeId: string; day: string; cost: number; conversions: number; clicks: number; channelType: string | null }[]> {
+  const rows = await db
+    .select({ id: adsCampaigns.nativeId, ch: adsCampaigns.channelType, day: adsDailyCampaign.day, cost: adsDailyCampaign.cost, conv: adsDailyCampaign.conversions, clicks: adsDailyCampaign.clicks })
+    .from(adsDailyCampaign)
+    .innerJoin(adsCampaigns, eq(adsCampaigns.id, adsDailyCampaign.campaignId))
+    .where(and(eq(adsDailyCampaign.tenantId, tenantId), eq(adsDailyCampaign.accountId, accountId), gte(adsDailyCampaign.day, from)));
+  return rows.map((r) => ({ campaignNativeId: r.id, day: r.day, cost: n(r.cost), conversions: n(r.conv), clicks: n(r.clicks), channelType: r.ch }));
+}
+
+// --- Términos (clasificación) -------------------------------------------------------------------------------------------
+
+export async function termStates(tenantId: string, accountId: string): Promise<Map<string, { similarity: number | null; similarityRef: string | null }>> {
+  const rows = await db.select({ t: adsTerms.termNorm, s: adsTerms.similarity, r: adsTerms.similarityRef }).from(adsTerms).where(and(eq(adsTerms.tenantId, tenantId), eq(adsTerms.accountId, accountId)));
+  return new Map(rows.map((r) => [r.t, { similarity: r.s === null ? null : n(r.s), similarityRef: r.r }]));
+}
+
+export async function upsertTerms(rows: (typeof adsTerms.$inferInsert)[]): Promise<void> {
+  for (let i = 0; i < rows.length; i += 300) {
+    await db
+      .insert(adsTerms)
+      .values(rows.slice(i, i + 300))
+      .onConflictDoUpdate({
+        target: [adsTerms.accountId, adsTerms.termNorm],
+        set: {
+          firstSeenDay: sql`excluded.first_seen_day`,
+          lastSeenDay: sql`excluded.last_seen_day`,
+          matchSources: sql`CASE WHEN jsonb_array_length(excluded.match_sources) > 0 THEN excluded.match_sources ELSE ${adsTerms.matchSources} END`,
+          excluded: sql`excluded.excluded`,
+          motive: sql`excluded.motive`,
+          motiveMethod: sql`excluded.motive_method`,
+          protected: sql`excluded.protected`,
+          protectedReason: sql`excluded.protected_reason`,
+          similarity: sql`coalesce(excluded.similarity, ${adsTerms.similarity})`,
+          similarityRef: sql`coalesce(excluded.similarity_ref, ${adsTerms.similarityRef})`,
+          judge: sql`coalesce(excluded.judge, ${adsTerms.judge})`,
+          stats: sql`excluded.stats`,
+          updatedAt: sql`now()`
+        }
+      });
+  }
+}
+
+export async function setMatchSources(tenantId: string, accountId: string, map: Map<string, string[]>): Promise<void> {
+  for (const [t, s] of map) await db.update(adsTerms).set({ matchSources: s.slice(0, 5) }).where(and(eq(adsTerms.tenantId, tenantId), eq(adsTerms.accountId, accountId), eq(adsTerms.termNorm, t)));
+}
+
+export async function matchSourcesOf(tenantId: string, accountId: string): Promise<Map<string, string[]>> {
+  const rows = await db.select({ t: adsTerms.termNorm, s: adsTerms.matchSources }).from(adsTerms).where(and(eq(adsTerms.tenantId, tenantId), eq(adsTerms.accountId, accountId)));
+  return new Map(rows.map((r) => [r.t, r.s ?? []]));
+}
+
+// --- Listas de la cuenta ----------------------------------------------------------------------------------------------
+
+export async function termRules(tenantId: string, accountId: string): Promise<{ id: string; kind: string; value: string; valueNorm: string }[]> {
+  return db.select({ id: adsTermRules.id, kind: adsTermRules.kind, value: adsTermRules.value, valueNorm: adsTermRules.valueNorm }).from(adsTermRules).where(and(eq(adsTermRules.tenantId, tenantId), eq(adsTermRules.accountId, accountId))).orderBy(asc(adsTermRules.value));
+}
+
+export async function addTermRule(values: typeof adsTermRules.$inferInsert): Promise<void> {
+  await db.insert(adsTermRules).values(values).onConflictDoNothing();
+}
+
+export async function deleteTermRule(tenantId: string, id: string): Promise<boolean> {
+  const r = await db.delete(adsTermRules).where(and(eq(adsTermRules.tenantId, tenantId), eq(adsTermRules.id, id))).returning({ id: adsTermRules.id });
+  return r.length > 0;
+}
+
+// --- Lotes y propuestas -------------------------------------------------------------------------------------------------
+
+export async function openBatch(tenantId: string, accountId: string): Promise<AdsTermBatchRow | null> {
+  const [r] = await db.select().from(adsTermBatches).where(and(eq(adsTermBatches.tenantId, tenantId), eq(adsTermBatches.accountId, accountId), eq(adsTermBatches.status, 'abierto'))).orderBy(desc(adsTermBatches.createdAt)).limit(1);
+  return r ?? null;
+}
+
+export async function lastBatch(tenantId: string, accountId: string): Promise<AdsTermBatchRow | null> {
+  const [r] = await db.select().from(adsTermBatches).where(and(eq(adsTermBatches.tenantId, tenantId), eq(adsTermBatches.accountId, accountId))).orderBy(desc(adsTermBatches.createdAt)).limit(1);
+  return r ?? null;
+}
+
+export async function getBatch(tenantId: string, id: string): Promise<AdsTermBatchRow | null> {
+  const [r] = await db.select().from(adsTermBatches).where(and(eq(adsTermBatches.tenantId, tenantId), eq(adsTermBatches.id, id))).limit(1);
+  return r ?? null;
+}
+
+export async function insertBatch(values: typeof adsTermBatches.$inferInsert): Promise<string> {
+  const [r] = await db.insert(adsTermBatches).values(values).returning({ id: adsTermBatches.id });
+  return r.id;
+}
+
+export async function updateBatch(tenantId: string, id: string, patch: Partial<typeof adsTermBatches.$inferInsert>): Promise<void> {
+  await db.update(adsTermBatches).set(patch).where(and(eq(adsTermBatches.tenantId, tenantId), eq(adsTermBatches.id, id)));
+}
+
+export async function insertProposals(rows: (typeof adsTermProposals.$inferInsert)[]): Promise<void> {
+  for (let i = 0; i < rows.length; i += 300) await db.insert(adsTermProposals).values(rows.slice(i, i + 300));
+}
+
+export type ProposalRow = AdsTermProposalRow & { decidedByName?: string | null };
+export async function batchProposals(tenantId: string, batchId: string): Promise<ProposalRow[]> {
+  const rows = await db
+    .select({ p: adsTermProposals, who: sql<string | null>`coalesce(${users.name}, ${users.email})` })
+    .from(adsTermProposals)
+    .leftJoin(users, eq(users.id, adsTermProposals.decidedBy))
+    .where(and(eq(adsTermProposals.tenantId, tenantId), eq(adsTermProposals.batchId, batchId)))
+    .orderBy(desc(adsTermProposals.cost));
+  return rows.map((r) => ({ ...r.p, decidedByName: r.who }));
+}
+
+export async function proposalsByIds(tenantId: string, ids: string[]): Promise<AdsTermProposalRow[]> {
+  if (!ids.length) return [];
+  return db.select().from(adsTermProposals).where(and(eq(adsTermProposals.tenantId, tenantId), inArray(adsTermProposals.id, ids)));
+}
+
+export async function updateProposals(tenantId: string, ids: string[], patch: Partial<typeof adsTermProposals.$inferInsert>): Promise<void> {
+  if (!ids.length) return;
+  await db.update(adsTermProposals).set(patch).where(and(eq(adsTermProposals.tenantId, tenantId), inArray(adsTermProposals.id, ids)));
+}
+
+/** Propuestas de la cuenta de los últimos `days` días (sacadas, aplicadas y decididas: memoria del lote y del juez). */
+export async function recentProposals(tenantId: string, accountId: string, since: Date): Promise<AdsTermProposalRow[]> {
+  return db.select().from(adsTermProposals).where(and(eq(adsTermProposals.tenantId, tenantId), eq(adsTermProposals.accountId, accountId), gte(adsTermProposals.createdAt, since))).orderBy(desc(adsTermProposals.createdAt));
+}
+
+/** Negativas aplicadas de la cuenta (cualquier fecha): no se vuelven a proponer y las de revisión a 6 meses vuelven. */
+export async function appliedProposals(tenantId: string, accountId: string): Promise<AdsTermProposalRow[]> {
+  return db.select().from(adsTermProposals).where(and(eq(adsTermProposals.tenantId, tenantId), eq(adsTermProposals.accountId, accountId), isNotNull(adsTermProposals.appliedAt)));
+}
+
+/** Pendientes o aprobadas sin aplicar (para el cierre por historial). */
+export async function unappliedProposals(tenantId: string, accountId: string): Promise<AdsTermProposalRow[]> {
+  return db
+    .select()
+    .from(adsTermProposals)
+    .innerJoin(adsTermBatches, eq(adsTermBatches.id, adsTermProposals.batchId))
+    .where(and(eq(adsTermProposals.tenantId, tenantId), eq(adsTermProposals.accountId, accountId), isNull(adsTermProposals.appliedAt), inArray(adsTermProposals.decision, ['pendiente', 'aprobada']), eq(adsTermProposals.kind, 'negativa'), inArray(adsTermBatches.status, ['abierto', 'cerrado'])))
+    .then((rows) => rows.map((r) => r.ads_term_proposals));
+}
+
+export async function countPending(tenantId: string, batchId: string): Promise<number> {
+  const [r] = await db.select({ c: sql<number>`count(*)::int` }).from(adsTermProposals).where(and(eq(adsTermProposals.tenantId, tenantId), eq(adsTermProposals.batchId, batchId), eq(adsTermProposals.decision, 'pendiente')));
+  return r?.c ?? 0;
+}
+
+/** Cambios del historial de una cuenta desde una fecha que crean criterios (para el cierre automático). */
+export async function criterionEventsSince(tenantId: string, accountId: string, since: Date): Promise<{ eventResourceName: string; changeAt: Date; userEmail: string | null; resourceType: string | null; operation: string | null; campaignNativeId: string | null; newValue: Record<string, unknown> | null }[]> {
+  return db
+    .select({ eventResourceName: adsChangeEvents.eventResourceName, changeAt: adsChangeEvents.changeAt, userEmail: adsChangeEvents.userEmail, resourceType: adsChangeEvents.resourceType, operation: adsChangeEvents.operation, campaignNativeId: adsChangeEvents.campaignNativeId, newValue: adsChangeEvents.newValue })
+    .from(adsChangeEvents)
+    .where(and(eq(adsChangeEvents.tenantId, tenantId), eq(adsChangeEvents.accountId, accountId), gte(adsChangeEvents.changeAt, since), inArray(adsChangeEvents.resourceType, ['CAMPAIGN_CRITERION', 'AD_GROUP_CRITERION']), eq(adsChangeEvents.operation, 'CREATE')));
+}
+
+/** Lotes abiertos de todas las cuentas (para Hoy y Cartera). */
+export async function openBatchesSummary(tenantId: string): Promise<Map<string, { batchId: string; pending: number; createdAt: Date }>> {
+  const rows = await db
+    .select({ accountId: adsTermBatches.accountId, batchId: adsTermBatches.id, createdAt: adsTermBatches.createdAt, pending: sql<number>`(SELECT count(*)::int FROM ads_term_proposals p WHERE p.batch_id = ${adsTermBatches.id} AND p.decision = 'pendiente')` })
+    .from(adsTermBatches)
+    .where(and(eq(adsTermBatches.tenantId, tenantId), eq(adsTermBatches.status, 'abierto')));
+  return new Map(rows.map((r) => [r.accountId, { batchId: r.batchId, pending: r.pending, createdAt: r.createdAt }]));
+}

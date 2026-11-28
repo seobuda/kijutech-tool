@@ -1,0 +1,31 @@
+// Módulo Google Ads · textos del lote de términos (paso 4; diseño §14). Sin importaciones: lo usa también el navegador.
+
+export const TERM_MOTIVES = ['fuera_zona', 'empleo_curso', 'gratis', 'no_ofrece', 'informativo', 'competidor', 'juez', 'ngrama', 'sin_resultado', 'revisar_negativa'] as const;
+export type TermMotive = (typeof TERM_MOTIVES)[number];
+
+/** Grupos con propuesta del lote, en este orden. «juez»: lo que decidió la IA (grupo aparte, auditoría I3). */
+export const MOTIVE_INFO: Record<TermMotive, { label: string; hint: string }> = {
+  fuera_zona: { label: 'Fuera de zona', hint: 'Nombran un lugar que la zona de la ficha no atiende (TER-04). Negativa de frase con el lugar.' },
+  empleo_curso: { label: 'Empleo o curso', hint: 'Buscan trabajo o formación para trabajar en el oficio. Negativa de frase con la palabra, o exacta si la palabra es ambigua.' },
+  gratis: { label: 'Gratis o hágalo usted mismo', hint: 'Buscan algo gratis, casero, de segunda mano o un tutorial.' },
+  no_ofrece: { label: 'Servicio que no ofrece', hint: 'Piden algo de la lista «no ofrece» de la cuenta.' },
+  informativo: { label: 'Solo información', hint: 'Definiciones o noticias, sin intención de contratar.' },
+  competidor: { label: 'Competidor', hint: 'Buscan a un competidor de la ficha por su nombre. Decide si se puja por él (TER-11).' },
+  juez: { label: 'Según el juez (IA)', hint: 'El juez pequeño los ve ajenos con confianza alta. Siempre en exacta y con revisión a 6 meses: mira la razón de cada uno antes de aprobar.' },
+  ngrama: { label: 'Fragmento sin resultado', hint: 'Una palabra que se repite en varios términos que suman gasto sin ninguna conversión (TER-03). Negativa de frase: riesgo R2.' },
+  sin_resultado: { label: 'Sin resultado (estadística)', hint: 'Llevan gastado mucho más que el CPL máximo sin convertir lo que deberían (regla 5.3). Exacta, con revisión a 6 meses.' },
+  revisar_negativa: { label: 'Revisar negativa (6 meses)', hint: 'Negativas estadísticas o del juez aplicadas hace 6 meses: decide si se mantienen (TER-12).' }
+};
+
+/** Grupos sin propuesta (se ven, no se aprueban). */
+export const INFO_GROUPS = { protegido: 'Protegidos', dudoso: 'Dudosos (decide tú)', vigilar: 'Vigilar' } as const;
+export type InfoGroup = keyof typeof INFO_GROUPS;
+
+export const DECISION_LABEL: Record<string, string> = { pendiente: 'pendiente', aprobada: 'aprobada', excluida: 'sacada' };
+
+export const MATCH_LABEL: Record<string, string> = { EXACT: 'exacta', PHRASE: 'frase' };
+
+/** Texto para pegar en Google Ads: [exacta] y "frase". */
+export function pasteSyntax(text: string, match: string): string {
+  return match === 'EXACT' ? `[${text}]` : `"${text}"`;
+}

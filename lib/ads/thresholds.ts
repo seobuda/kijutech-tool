@@ -43,6 +43,18 @@ export type Thresholds = {
   auditLineaBaseMinDias: number;
   /** NEG-07: meses desde la última confirmación de un dato de la ficha para darlo por bueno. */
   fichaMesesFrescura: number;
+  /** Paso 4 (lote de términos, diseño §14): gasto mínimo para preguntar al juez (× CPL máximo) y su confianza mínima. */
+  terminosJuezGastoMin: number;
+  terminosJuezConfianza: number;
+  /** Paso 4: como mucho tantos términos al juez por cuenta y lote (los de más gasto primero). */
+  terminosJuezMaxPorLote: number;
+  /** Paso 4: hallazgo 9, parte del gasto del día que se lleva un término nuevo. */
+  terminosNuevoPctDia: number;
+  /** Paso 4: n-grama sin resultado (TER-03): términos mínimos y gasto mínimo (× CPL máximo). */
+  terminosNgramaMinTerminos: number;
+  terminosNgramaFactorCpl: number;
+  /** Paso 4: suelo de la similitud «alta» de embeddings (el umbral real es relativo a la cuenta). */
+  terminosSimSuelo: number;
 };
 
 export const DEFAULT_THRESHOLDS: Thresholds = {
@@ -71,7 +83,14 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
   auditPaginasPct: 0.2,
   auditAiMaxFactorCpl: 1.3,
   auditLineaBaseMinDias: 80,
-  fichaMesesFrescura: 6
+  fichaMesesFrescura: 6,
+  terminosJuezGastoMin: 0.25,
+  terminosJuezConfianza: 0.85,
+  terminosJuezMaxPorLote: 200,
+  terminosNuevoPctDia: 0.2,
+  terminosNgramaMinTerminos: 3,
+  terminosNgramaFactorCpl: 3,
+  terminosSimSuelo: 0.5
 };
 
 /** Límites de cada umbral editable en Ajustes (min, max) y su texto. */
@@ -101,7 +120,14 @@ export const THRESHOLD_LIMITS: Record<keyof Thresholds, { min: number; max: numb
   auditPaginasPct: { min: 0.01, max: 1, label: 'Auditoría · páginas: parte del gasto en páginas que nadie eligió' },
   auditAiMaxFactorCpl: { min: 1, max: 5, label: 'Auditoría · AI Max: CPL después de la migración frente al de antes' },
   auditLineaBaseMinDias: { min: 30, max: 90, label: 'Auditoría · línea base: días cubiertos mínimos de 90' },
-  fichaMesesFrescura: { min: 1, max: 24, label: 'Ficha: meses desde la última confirmación de un dato (NEG-07)' }
+  fichaMesesFrescura: { min: 1, max: 24, label: 'Ficha: meses desde la última confirmación de un dato (NEG-07)' },
+  terminosJuezGastoMin: { min: 0, max: 5, label: 'Términos · juez: gasto mínimo del término para preguntarle (× CPL máximo)' },
+  terminosJuezConfianza: { min: 0.5, max: 0.99, label: 'Términos · juez: confianza mínima para proponer (0,85 = 85 %)' },
+  terminosJuezMaxPorLote: { min: 0, max: 1000, label: 'Términos · juez: como mucho tantos términos por cuenta y lote' },
+  terminosNuevoPctDia: { min: 0.05, max: 1, label: 'Términos · hallazgo 9: parte del gasto del día que se lleva un término nuevo' },
+  terminosNgramaMinTerminos: { min: 2, max: 50, label: 'Términos · fragmento sin resultado: términos mínimos' },
+  terminosNgramaFactorCpl: { min: 1, max: 20, label: 'Términos · fragmento sin resultado: gasto mínimo (× CPL máximo)' },
+  terminosSimSuelo: { min: 0, max: 0.95, label: 'Términos · embeddings: suelo de la similitud «alta» (solo evita el juez)' }
 };
 
 /** Umbrales guardados (parciales y quizá mal formados) → umbrales completos dentro de sus límites. */

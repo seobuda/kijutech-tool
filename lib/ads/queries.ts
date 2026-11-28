@@ -27,7 +27,11 @@ export type QueryKey =
   | 'campaign_hourly'
   | 'change_events'
   // Paso 3: auditoría de higiene (consultas aisladas, lib/ads/audit-queries.ts).
-  | AuditQueryKey;
+  | AuditQueryKey
+  // Paso 4: lote de términos (consultas aisladas, lib/ads/term-queries.ts).
+  | TermQueryKey;
+
+export type TermQueryKey = 'terms_daily' | 'terms_match_source' | 'terms_pmax' | 'terms_keywords';
 
 export type AuditQueryKey =
   | 'audit_campaigns'
@@ -53,6 +57,8 @@ export type ApiRow = Record<string, unknown>;
 const q = (key: QueryKey, gaql: string, params: Record<string, string | number> = {}): AdsQuery => ({ key, gaql: gaql.replace(/\s+/g, ' ').trim(), params });
 /** Constructor para las consultas de la auditoría (paso 3), que viven en audit-queries.ts. */
 export const audq = (key: AuditQueryKey, gaql: string, params: Record<string, string | number> = {}): AdsQuery => q(key, gaql, params);
+/** Constructor para las consultas del lote de términos (paso 4), que viven en term-queries.ts. */
+export const termq = (key: TermQueryKey, gaql: string, params: Record<string, string | number> = {}): AdsQuery => q(key, gaql, params);
 const assertYmd = (v: string) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new Error(`Fecha no válida para GAQL: ${v}`);
   return v;
@@ -208,7 +214,7 @@ export const Q = {
 };
 
 /** Qué fuente de MED-00 alimenta cada consulta (para el Mapa Visual y la documentación). */
-export const QUERY_SOURCE: Record<Exclude<QueryKey, AuditQueryKey>, AdsSource> = {
+export const QUERY_SOURCE: Record<Exclude<QueryKey, AuditQueryKey | TermQueryKey>, AdsSource> = {
   customer_clients: 'descubrir',
   customer: 'estructura',
   campaigns: 'estructura',

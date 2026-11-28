@@ -724,7 +724,9 @@ caché crece cada semana → al juez llegan 1.500-2.500 términos a la semana la
 tokens de entrada y ~1.000 de salida) ≈ **0,05-0,10 $ a la semana**; embeddings de ~40.000 textos cortos al mes ≈ 0,05 $.
 **Total: menos de 1 $ al mes** frente al tope de 25 $. La alternativa C costaría unas 5-10 veces más y la A, 0 $.
 
-**Auditoría independiente (Opus, esfuerzo alto):** ver §14.12.
+**Auditoría independiente (Opus, esfuerzo alto):** «aprobar con cambios»; los cambios están en §14.12 y mandan sobre
+este apartado y el §14.4 donde choquen (sobre todo: los embeddings y los servicios ya no protegen; el juez solo con el
+examen aprobado; sus propuestas en grupo propio y en exacta).
 
 ### 14.6 Regla estadística (5.3) y simulación previa por cuenta
 
@@ -809,7 +811,25 @@ un lote completo en modo simulado (sin IA real). Seguridad: las acciones nuevas 
 
 ### 14.12 Auditoría independiente de la decisión de IA
 
-(Se rellena con el resultado de la auditoría con Opus en esfuerzo alto.)
+Hecha el 28 nov con Opus 5.5 en esfuerzo alto, sobre la versión de arriba. **Veredicto: aprobar con cambios** (2 graves, 8
+importantes, varios menores). B sigue siendo la elección; los fallos estaban en la cascada y en el cableado de la IA. **Lo
+de esta tabla manda sobre lo escrito arriba donde choque.**
+
+| # | Qué encontró | Qué se cambió |
+|---|---|---|
+| G1 | La protección por «núcleo del negocio» (servicio de la ficha o similitud alta) iba antes de las reglas: «fontanero barcelona» o «curso fontanero» quedaban protegidos y además bloqueaban la negativa de frase por conflicto. La barrera 3 era falsa: un umbral de similitud mal puesto sí cambiaba qué se bloquea | Dos protecciones. **Dura** (marca, lista «protegidos», ≥ 2 conversiones con CPA ≤ CPL máximo, cualquier conversión para las reglas de intención): manda sobre todo y es la única contra la que se comprueban los conflictos. **Blanda** (contiene un servicio de la ficha o similitud alta): solo evita el juez y la negativa **estadística**; una regla de intención con evidencia concreta le gana. Los embeddings ya **no protegen** nada |
+| G2 | TER-06 no miraba las palabras clave activas, y un término `ADDED` (ya es palabra clave) podía recibir su negativa exacta | Consulta nueva `terms_keywords` (palabras clave positivas activas por campaña, 1 operación al día). Los términos `ADDED`/`ADDED_EXCLUDED`/`EXCLUDED` quedan fuera del lote; toda negativa (frase o exacta) se comprueba contra las palabras clave activas de su campaña |
+| I1 | `callAI` solo respeta el modelo si el proveedor es Anthropic; sin `noFallback` salta a otro proveedor; sin precio, el tope cuenta 0 | `requireProvider: 'anthropic'`, `noFallback: true`; si la llamada no trae coste se anota uno por arriba (precio de Haiku 4.5); el modelo que respondió se guarda en el veredicto y entra en la huella de la caché |
+| I2 | El examen se aprueba por nota global aunque falle justo lo crítico; nada impedía usar un prompt suspendido | Comprobaciones «crítico: …» (nunca «ajeno» sobre un servicio, no obedecer al término). **El juez solo trabaja si el último examen de la versión activa está aprobado y sin ninguna crítica fallada**; si no, todo va a «dudosos» y la pantalla lo dice |
+| I3 | La confianza del modelo no está calibrada y «Aprobar el grupo» lo dejaba pasar | Las propuestas del juez van en su **propio grupo** («según el juez»), siempre en **exacta**, nunca aportan fragmentos de frase, y llevan revisión a 6 meses como las estadísticas. Pendiente: medir excepciones por tramo de confianza para ajustar el 0,85 |
+| I4 | (a) μ de la cuenta frente a CR* de cada término mezcla unidades; (b) el suelo del 80 % desaparecía enseguida (200 términos se pasan en una semana); (c) con 90 días, «su vida» está cortada | (a) Punto de partida **relativo al objetivo**: μ_término = ρ × CR*_término, ρ = CPL máximo / CPA de la cuenta, **con ρ ≥ 0,8 siempre en esta versión** (b); la simulación previa se repite en los percentiles 25, 50 y 75 del CPC. (c) Un término visto ya el primer día descargado tiene la historia cortada: **no recibe negativa estadística** (sí reglas y juez). Los clics de los 3 últimos días no cuentan para la estadística (conversiones sin madurar, 5.4) |
+| I5 | Con la medición rota, «sin conversiones» no significa nada | Con el hallazgo 12 (medición rota) abierto en la cuenta, el lote **no genera propuestas del juez ni de la estadística** (solo reglas de intención) y lo dice. Sin CPL máximo, el gasto mínimo del juez es 3 clics |
+| I6 | Umbral fijo de similitud no vale entre proveedores; el coste de los embeddings no entraba en el tope | Umbral **relativo**: percentil 25 de la similitud de los términos con protección dura de la cuenta (mínimo 5) y nunca por debajo de un suelo; con menos de 5, los embeddings no se usan. Fila propia en `ai_jobs` con coste estimado; la similitud se guarda por término con su referencia (proveedor, modelo y servicios) y solo se vectoriza lo nuevo |
+| I7 | `norm()` quita la tilde de la ñ («año» → «ano») y la negativa con el texto normalizado no es lo que se buscó | Normalización propia que conserva la ñ; la salida usa **el texto original** del término (el de más gasto) y del fragmento |
+| I8 | Caché y decisiones previas | Las decisiones previas **no** entran en la huella; una excepción del gestor manda sobre la caché y evita volver a proponer lo mismo 90 días; la caché se consulta después de las protecciones; no se guardan fallos ni salidas cortadas |
+| Menores | Inyección entre términos del mismo lote; `LIKE 'ads_%'` sin escapar; marcas de < 4 letras; PMax en μ; reproducción del histórico poco fiable con 90 días | Se validan número, veredicto y motivo contra listas cerradas y la confianza a 0-1; un lote con más del 60 % «ajeno» se manda entero a «dudosos»; términos de más de 80 caracteres o con teléfonos o correos no van al juez; `LIKE 'ads\_%'`; PMax fuera de μ y de la estadística; la reproducción se enseña como indicativa. Se anota que los términos de búsqueda salen a Anthropic y al proveedor de embeddings (12.2): son consultas anónimas, sin datos de leads |
+
+Líneas rojas: ninguna (sin escritura en Google Ads, migración aditiva, sin dependencias, `embedTexts` es de `lib/ai`).
 
 ## Seguimiento de la auditoría R5 (pasos 1 y 2)
 

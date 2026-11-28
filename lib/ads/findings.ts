@@ -98,7 +98,7 @@ function dailyDue(last: fs.RuleRunRow | undefined, now: Date, tz: string, source
 }
 
 /** Aplica el resultado de las reglas evaluadas a los hallazgos de la cuenta (ciclo de vida, §6.3). */
-async function applyResults(tenantId: string, acc: AdsAccount | null, results: Map<FindingKind, RuleResult>, now: Date): Promise<Pick<EvalSummary, 'opened' | 'updated' | 'resolved' | 'suppressed'>> {
+export async function applyRuleResults(tenantId: string, acc: AdsAccount | null, results: Map<FindingKind, RuleResult>, now: Date): Promise<Pick<EvalSummary, 'opened' | 'updated' | 'resolved' | 'suppressed'>> {
   const accountId = acc?.id ?? null;
   const live = await fs.liveFindings(tenantId, accountId);
   const campaignIds = accountId ? await fs.campaignInternalIds(accountId) : new Map<string, string>();
@@ -219,7 +219,7 @@ export async function evaluateAccount(tenantId: string, accountId: string, opts:
     }
   }
   for (const [kind, r] of results) await fs.upsertRuleRun(tenantId, acc.id, kind, r.outcome, r.reason, r.dataThrough, now);
-  const stats = await applyResults(tenantId, acc, results, now);
+  const stats = await applyRuleResults(tenantId, acc, results, now);
   return { accountId: acc.id, evaluated: [...results.keys()], outcomes: Object.fromEntries([...results].map(([k, v]) => [k, v.outcome])), ...stats };
 }
 
@@ -258,7 +258,7 @@ export async function evaluateAgency(tenantId: string, now: Date = new Date()): 
           ]
         };
   await fs.upsertRuleRun(tenantId, null, 'fuente_sin_datos', result.outcome, result.reason, null, now);
-  await applyResults(tenantId, null, new Map([['fuente_sin_datos', result]]), now);
+  await applyRuleResults(tenantId, null, new Map([['fuente_sin_datos', result]]), now);
 }
 
 /** Todas las cuentas que tocan (las seguidas del modo actual y las que Google suspendió con gasto reciente). */

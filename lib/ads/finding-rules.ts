@@ -19,7 +19,10 @@ export type FindingKind =
   | 'medicion_rota'
   | 'ritmo_gasto'
   | 'pausado_aportaba'
-  | 'cambio_ajeno';
+  | 'cambio_ajeno'
+  // Paso 4 (lote de términos, lib/ads/terms.ts): hallazgos visibles 9 y 10.
+  | 'termino_come_gasto'
+  | 'lote_terminos';
 
 /** Número de la lista cerrada (investigación 7.1) y texto corto para la pantalla. */
 export const KIND_INFO: Record<FindingKind, { n: number; label: string }> = {
@@ -29,6 +32,8 @@ export const KIND_INFO: Record<FindingKind, { n: number; label: string }> = {
   campana_parada_desbocada: { n: 4, label: 'Campaña parada o gasto desbocado' },
   pausado_aportaba: { n: 6, label: 'Algo pausado que aportaba leads' },
   ritmo_gasto: { n: 8, label: 'Ritmo de gasto fuera de banda' },
+  termino_come_gasto: { n: 9, label: 'Un término nuevo se come el gasto del día' },
+  lote_terminos: { n: 10, label: 'Lote de términos de la cuenta' },
   cambio_ajeno: { n: 11, label: 'Cambio ajeno en algo con gasto' },
   medicion_rota: { n: 12, label: 'Medición rota' },
   fuente_sin_datos: { n: 15, label: 'Nuestra fuente está sin datos' }
@@ -44,11 +49,14 @@ export const PRECEDENCE: Record<FindingKind, number> = {
   medicion_rota: 5,
   ritmo_gasto: 6,
   pausado_aportaba: 6,
-  cambio_ajeno: 6
+  cambio_ajeno: 6,
+  termino_come_gasto: 6,
+  // El lote es una rutina semanal, no una causa: nunca tapa a otro (lo gestiona lib/ads/terms.ts directamente).
+  lote_terminos: 7
 };
 
 export type Outcome = 'ok' | 'hallazgo' | 'no_comprobado';
-export type Channel = 'interrupcion' | 'parte';
+export type Channel = 'interrupcion' | 'parte' | 'lote';
 export type Severity = 'alta' | 'media' | 'baja';
 
 export type FindingDraft = {

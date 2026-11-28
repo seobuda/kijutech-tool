@@ -440,11 +440,32 @@ function rowsFor(acc: SimAccount, query: AdsQuery, now: Date): ApiRow[] {
           }
         });
       }
+      // Paso 4 (cierre del lote por el historial): la agencia añadió ayer la negativa de frase «barcelona» en Urgencias.
+      if (acc.id === '9990000002') {
+        const d = addDays(today, -1);
+        const local = `${d} 12:30:00.000000`;
+        if (local.slice(0, 19) >= String(p.from) && local.slice(0, 19) <= String(p.to)) {
+          out.push({
+            changeEvent: {
+              resourceName: `customers/${acc.id}/changeEvents/${Date.parse(`${d}T00:00:00Z`) * 1000 + 777}~0~0`,
+              changeDateTime: local,
+              userEmail: 'gestor@kijutech.com',
+              clientType: 'GOOGLE_ADS_WEB_CLIENT',
+              changeResourceType: 'CAMPAIGN_CRITERION',
+              changeResourceName: `customers/${acc.id}/campaignCriteria/2200001~880001`,
+              campaign: `customers/${acc.id}/campaigns/2200001`,
+              resourceChangeOperation: 'CREATE',
+              changedFields: 'keyword.text,keyword.matchType,negative',
+              newResource: { campaignCriterion: { negative: true, keyword: { text: 'barcelona', matchType: 'PHRASE' } } }
+            }
+          });
+        }
+      }
       out.sort((a, b) => String((a.changeEvent as { changeDateTime: string }).changeDateTime).localeCompare(String((b.changeEvent as { changeDateTime: string }).changeDateTime)));
       return out.slice(0, Number(p.limit ?? 10_000));
     }
     default:
-      return auditRows(acc, query, now) ?? [];
+      return auditRows(acc, query, now) ?? termRows(acc, query, now) ?? [];
   }
 }
 
@@ -460,14 +481,14 @@ function rowsFor(acc: SimAccount, query: AdsQuery, now: Date): ApiRow[] {
 // paso 1). Academia: migrada a AI Max por Google hace 40 días, sin recurso de llamada y la ficha nunca confirmada.
 
 /** Ficha simulada de cada cuenta (las simuladas nunca se vinculan a clientes reales), con fechas de confirmación. */
-export type SimFicha = { brands: string[]; competitors: string[]; zoneText: string; phones: string[]; hours: string; sector: string; services: string; confirmedDaysAgo: Partial<Record<'marca' | 'zona' | 'telefono' | 'horario' | 'competidores' | 'sector' | 'servicios', number>> };
+export type SimFicha = { brands: string[]; competitors: string[]; zoneText: string; phones: string[]; hours: string; sector: string; services: string; confirmedDaysAgo: Partial<Record<'marca' | 'zona' | 'telefono' | 'horario' | 'competidores' | 'sector' | 'servicios', number>>; notOffered?: string[] };
 const all = (d: number) => ({ marca: d, zona: d, telefono: d, horario: d, competidores: d, sector: d, servicios: d });
 export const SIM_FICHAS: Record<string, SimFicha> = {
-  '9990000001': { brands: ['Clínica Dental Norte', 'Dental Norte'], competitors: ['Sonrisas Bilbao'], zoneText: 'Bilbao, Getxo y Barakaldo (Bizkaia)', phones: ['944 000 001'], hours: 'L-V 9:00-20:00', sector: 'Clínica dental (sanidad)', services: 'Implantes, ortodoncia, limpieza', confirmedDaysAgo: all(40) },
-  '9990000002': { brands: ['Fontanería Rápida'], competitors: ['Fontaneros Express'], zoneText: 'Madrid capital y Alcobendas', phones: ['910 000 002'], hours: 'Todos los días, 24 h', sector: 'Fontanería', services: 'Urgencias, desatascos, reformas de baño', confirmedDaysAgo: all(20) },
-  '9990000003': { brands: ['Abogados Laboral'], competitors: [], zoneText: 'Sevilla y provincia', phones: ['954 000 003'], hours: 'L-V 9:00-18:00', sector: 'Abogados (laboral)', services: 'Despidos, accidentes laborales', confirmedDaysAgo: { ...all(60), zona: 200 } },
-  '9990000004': { brands: ['Reformas Integrales Levante'], competitors: [], zoneText: 'Valencia y área metropolitana', phones: ['960 000 004'], hours: 'L-S 8:00-20:00', sector: 'Reformas', services: 'Reformas de cocina y baño', confirmedDaysAgo: all(10) },
-  '9990000005': { brands: ['Academia Centro'], competitors: [], zoneText: 'Zaragoza', phones: ['976 000 005'], hours: 'L-V 10:00-21:00', sector: 'Academia de idiomas', services: 'Inglés para adultos y niños', confirmedDaysAgo: {} }
+  '9990000001': { brands: ['Clínica Dental Norte', 'Dental Norte'], competitors: ['Sonrisas Bilbao'], zoneText: 'Bilbao, Getxo y Barakaldo (Bizkaia)', phones: ['944 000 001'], hours: 'L-V 9:00-20:00', sector: 'Clínica dental (sanidad)', services: 'Implantes, ortodoncia, limpieza', confirmedDaysAgo: all(40), notOffered: ['blanqueamiento'] },
+  '9990000002': { brands: ['Fontanería Rápida'], competitors: ['Fontaneros Express'], zoneText: 'Madrid capital y Alcobendas', phones: ['910 000 002'], hours: 'Todos los días, 24 h', sector: 'Fontanería', services: 'Urgencias, desatascos, reformas de baño', confirmedDaysAgo: all(20), notOffered: ['caldera', 'calderas', 'electricista'] },
+  '9990000003': { brands: ['Abogados Laboral'], competitors: [], zoneText: 'Sevilla y provincia', phones: ['954 000 003'], hours: 'L-V 9:00-18:00', sector: 'Abogados (laboral)', services: 'Despidos, accidentes laborales', confirmedDaysAgo: { ...all(60), zona: 200 }, notOffered: ['divorcio'] },
+  '9990000004': { brands: ['Reformas Integrales Levante'], competitors: [], zoneText: 'Valencia y área metropolitana', phones: ['960 000 004'], hours: 'L-S 8:00-20:00', sector: 'Reformas', services: 'Reformas de cocina y baño', confirmedDaysAgo: all(10), notOffered: ['piscina', 'piscinas'] },
+  '9990000005': { brands: ['Academia Centro'], competitors: [], zoneText: 'Zaragoza', phones: ['976 000 005'], hours: 'L-V 10:00-21:00', sector: 'Academia de idiomas', services: 'Inglés para adultos y niños', confirmedDaysAgo: {}, notOffered: ['frances', 'aleman'] }
 };
 
 /** Coste, clics y conversiones de una campaña en un periodo. */
@@ -625,6 +646,117 @@ function auditRows(acc: SimAccount, query: AdsQuery, now: Date): ApiRow[] | null
           : [];
     case 'audit_optimization_score':
       return [{ customer: { id: acc.id, optimizationScore: acc.id === '9990000002' ? 0.64 : 0.81 } }];
+    default:
+      return null;
+  }
+}
+
+// --- Paso 4: términos de búsqueda por día (lote de términos) ------------------------------------------------------------
+// [término, parte del gasto diario de la campaña, parte de sus conversiones, opciones]. Un caso de cada motivo por sector:
+// buenos (con conversiones), marca, fuera de zona, empleo o curso, gratis o casero, servicio que no ofrece, competidor,
+// dudosos para el juez, un término «sin resultado» para la estadística (aparece después del primer día descargado), un
+// fragmento repetido sin resultado («ikea»), uno ya excluido por Google y un término nuevo que se come el gasto de los dos
+// últimos días en Fontanería (hallazgo 9). Lo que no suma 1 es gasto en términos ocultos por privacidad.
+type SimTerm = [string, number, number, { from?: number; status?: string }?];
+const SIM_TERMS: Record<string, SimTerm[]> = {
+  '1100001': [['implantes dentales bilbao', 0.3, 0.45], ['clinica dental norte', 0.08, 0.15], ['dental norte opiniones', 0.04, 0.05], ['precio implante dental', 0.18, 0.2], ['implante dental getxo', 0.06, 0.1], ['sonrisas bilbao implantes', 0.04, 0], ['implantes dentales madrid', 0.04, 0], ['curso de higienista dental', 0.03, 0], ['trabajo auxiliar clinica dental bilbao', 0.02, 0], ['blanqueamiento dental casero', 0.03, 0], ['implantes dentales turquia', 0.03, 0], ['dentista barato bizkaia', 0.05, 0, { from: 75 }]],
+  '1100002': [['clinica dental bilbao', 0.2, 0.3], ['ortodoncia invisible precio', 0.1, 0.1], ['dentista urgencias', 0.05, 0]],
+  '2200001': [['fontanero urgente madrid', 0.28, 0.4], ['fontanero alcobendas', 0.1, 0.15], ['desatascos 24 horas', 0.18, 0.25], ['fontanero barcelona', 0.04, 0], ['curso de fontanero', 0.03, 0], ['trabajo de fontanero madrid', 0.02, 0], ['como desatascar un fregadero', 0.03, 0], ['reparar caldera madrid', 0.04, 0], ['fontaneros express', 0.03, 0], ['fontaneria rapida telefono', 0.02, 0.05], ['fontanero precio hora', 0.04, 0.05], ['tuberia de cobre leroy merlin', 0.02, 0], ['fontanero gratis', 0.01, 0, { status: 'EXCLUDED' }], ['electricista urgente madrid', 0.5, 0, { from: 2 }]],
+  '2200002': [['reforma baño madrid', 0.6, 0.8], ['plato de ducha precio', 0.2, 0.2], ['mampara ducha ikea', 0.05, 0]],
+  '3300001': [['abogado despido sevilla', 0.45, 0.6], ['indemnizacion por despido', 0.2, 0.3], ['abogado laboral malaga', 0.06, 0], ['calcular indemnizacion despido gratis', 0.04, 0], ['abogado divorcio sevilla', 0.05, 0], ['oposiciones justicia', 0.02, 0], ['modelo carta despido pdf', 0.03, 0]],
+  '3300002': [['abogado accidente laboral', 0.7, 0.9], ['abogados laboral sevilla opiniones', 0.15, 0.1], ['baja por accidente laboral cuanto cobro', 0.05, 0]],
+  '4400001': [['reformas valencia', 0.4, 0.55], ['reforma cocina precio', 0.25, 0.45], ['reformas madrid', 0.04, 0], ['empresa de reformas trabajo', 0.03, 0], ['construccion de piscinas valencia', 0.05, 0], ['reformas low cost', 0.1, 0, { from: 80 }], ['cocinas ikea valencia', 0.05, 0], ['muebles ikea montaje', 0.05, 0], ['ikea armarios a medida', 0.05, 0], ['azulejos leroy merlin', 0.03, 0]],
+  '4400002': [['reformas integrales levante', 0.3, 0.4], ['muebles de cocina', 0.1, 0]],
+  '5500001': [['academia ingles zaragoza', 0.4, 0.55], ['curso de ingles zaragoza', 0.15, 0.2], ['clases de ingles online', 0.1, 0.05], ['trabajo profesor de ingles', 0.04, 0], ['clases de frances zaragoza', 0.05, 0], ['ingles gratis', 0.04, 0], ['academia centro opiniones', 0.03, 0.03]]
+};
+/** Palabras clave positivas activas simuladas (TER-06). */
+const SIM_KEYWORDS: Record<string, [string, string][]> = {
+  '1100001': [['implantes dentales', 'PHRASE'], ['clinica dental', 'BROAD']],
+  '2200001': [['fontanero urgente', 'PHRASE'], ['desatascos', 'BROAD'], ['fontanero', 'BROAD']],
+  '2200002': [['reforma baño', 'PHRASE']],
+  '3300001': [['abogado despido', 'PHRASE'], ['indemnizacion despido', 'BROAD']],
+  '3300002': [['abogado accidente laboral', 'EXACT']],
+  '4400001': [['reformas', 'BROAD'], ['reforma cocina', 'PHRASE']],
+  '5500001': [['academia ingles', 'PHRASE'], ['curso ingles', 'BROAD']]
+};
+
+function termDays(acc: SimAccount, c: SimCampaign, from: string, to: string, now: Date): ApiRow[] {
+  const list = SIM_TERMS[c.id];
+  if (!list) return [];
+  const today = zonedParts(now, TZ).date;
+  const out: ApiRow[] = [];
+  for (const d of eachDay(from, to)) {
+    if (d >= today) continue;
+    const m = observedDay(acc, c, d, now);
+    if (!m) continue;
+    const live = list.filter(([, , , o]) => o?.from === undefined || d >= addDays(today, -o.from));
+    // Conversiones del día repartidas entre los términos según su parte (determinista).
+    const conv = new Map<string, number>();
+    const rnd = seeded('terminos', acc.id, c.id, d);
+    const weights = live.filter(([, , cs]) => cs > 0);
+    const wsum = weights.reduce((s, [, , cs]) => s + cs, 0);
+    for (let k = 0; k < m.form + m.call + m.mcc; k++) {
+      let x = rnd() * Math.max(1, wsum);
+      for (const [t, , cs] of weights) {
+        x -= cs;
+        if (x <= 0) {
+          conv.set(t, (conv.get(t) ?? 0) + 1);
+          break;
+        }
+      }
+    }
+    for (const [t, share, , o] of live) {
+      const j = 0.6 + 0.8 * seeded('termino', acc.id, c.id, t, d)();
+      const clicks = Math.round(m.clicks * share * j);
+      if (clicks <= 0) continue;
+      const cost = Math.round(m.cost * share * j * 100) / 100;
+      out.push({ t, d, clicks, cost, conv: conv.get(t) ?? 0, status: o?.status ?? 'NONE', ag: `${c.id}1` } as unknown as ApiRow);
+    }
+  }
+  return out;
+}
+
+function termRows(acc: SimAccount, query: AdsQuery, now: Date): ApiRow[] | null {
+  const p = query.params;
+  const live = acc.campaigns.filter((c) => c.removedDaysAgo === undefined);
+  type Raw = { t: string; d: string; clicks: number; cost: number; conv: number; status: string; ag: string };
+  switch (query.key) {
+    case 'terms_daily':
+      return live
+        .filter((c) => c.type === 'SEARCH')
+        .flatMap((c) =>
+          (termDays(acc, c, String(p.from), String(p.to), now) as unknown as Raw[]).map((r) => ({
+            searchTermView: { searchTerm: r.t, status: r.status },
+            campaign: { id: c.id },
+            adGroup: { id: r.ag },
+            segments: { date: r.d },
+            metrics: { impressions: String(r.clicks * 9), clicks: String(r.clicks), costMicros: micros(r.cost), conversions: r.conv }
+          }))
+        );
+    case 'terms_pmax':
+      return live
+        .filter((c) => c.type === 'PERFORMANCE_MAX')
+        .flatMap((c) =>
+          (termDays(acc, c, String(p.from), String(p.to), now) as unknown as Raw[]).map((r) => ({
+            campaignSearchTermView: { searchTerm: r.t },
+            campaign: { id: c.id },
+            segments: { date: r.d },
+            metrics: { impressions: String(r.clicks * 9), clicks: String(r.clicks), costMicros: micros(r.cost), conversions: r.conv }
+          }))
+        );
+    case 'terms_match_source':
+      return live
+        .filter((c) => c.type === 'SEARCH')
+        .flatMap((c) =>
+          (SIM_TERMS[c.id] ?? []).map(([t], i) => ({
+            searchTermView: { searchTerm: t },
+            campaign: { id: c.id },
+            segments: { searchTermMatchSource: (c.id === '5500001' || c.id === '1100001') && i % 3 === 2 ? 'AI_MAX_KEYWORDLESS' : 'ADVERTISER_PROVIDED_KEYWORD' },
+            metrics: { clicks: '10', costMicros: micros(10) }
+          }))
+        );
+    case 'terms_keywords':
+      return live.flatMap((c) => (SIM_KEYWORDS[c.id] ?? []).map(([text, matchType]) => ({ campaign: { id: c.id }, adGroup: { id: `${c.id}1` }, adGroupCriterion: { keyword: { text, matchType } } })));
     default:
       return null;
   }

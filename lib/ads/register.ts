@@ -15,6 +15,8 @@ import { ADS_ALERTS_TASK, runAdsAlerts } from '@/lib/ads/alerts';
 import { evaluateAccount, evaluateAgency } from '@/lib/ads/findings';
 import { checkLandings } from '@/lib/ads/landing';
 import { runAudit } from '@/lib/ads/audit';
+import { closeByHistory, syncTerms } from '@/lib/ads/terms';
+import { registerAdsTermEvals } from '@/lib/ads/term-evals';
 import { patchSettingsState } from '@/lib/ads/findings-store';
 import { getSettingsRow } from '@/lib/ads/store';
 import { zonedParts } from '@/lib/ads/rules';
@@ -44,7 +46,20 @@ export function registerAdsCapabilities(): void {
     }
   };
   registerJobKind({ kind: ADS_JOB.sincronizar, timeoutS: 300, maxConcurrent: 2, maxAttempts: 3, run: async (ctx, p) => summary(await thenEvaluate(ctx.tenantId, accountOf(p), () => syncMetrics(ctx.tenantId, accountOf(p), { signal: ctx.signal, heartbeat: ctx.heartbeat }))) });
-  registerJobKind({ kind: ADS_JOB.cambios, timeoutS: 300, maxConcurrent: 2, maxAttempts: 3, run: async (ctx, p) => summary(await syncChanges(ctx.tenantId, accountOf(p), { signal: ctx.signal, heartbeat: ctx.heartbeat })) });
+  // Paso 4: tras el historial de cambios, las negativas del lote que ya aparecen en él quedan «aplicadas» (sin red).
+  registerJobKind({
+    kind: ADS_JOB.cambios,
+    timeoutS: 300,
+    maxConcurrent: 2,
+    maxAttempts: 3,
+    run: async (ctx, p) => {
+      const r = summary(await syncChanges(ctx.tenantId, accountOf(p), { signal: ctx.signal, heartbeat: ctx.heartbeat }));
+      const applied = await closeByHistory(ctx.tenantId, accountOf(p)).catch(() => 0);
+      return { ...r, negativasAplicadas: applied };
+    }
+  });
+  // Paso 4: lote de términos. Un solo intento y de uno en uno: un reintento no debe duplicar el lote.
+  registerJobKind({ kind: ADS_JOB.terminos, timeoutS: 600, maxConcurrent: 1, maxAttempts: 1, run: async (ctx, p) => summary(await syncTerms(ctx.tenantId, accountOf(p), { signal: ctx.signal, forceBatch: p.forceBatch === true })) });
   registerJobKind({ kind: ADS_JOB.latido, timeoutS: 120, maxConcurrent: 3, maxAttempts: 2, run: async (ctx, p) => summary(await thenEvaluate(ctx.tenantId, accountOf(p), () => syncHourly(ctx.tenantId, accountOf(p), { signal: ctx.signal, heartbeat: ctx.heartbeat }))) });
   registerJobKind({ kind: ADS_JOB.landing, timeoutS: 300, maxConcurrent: 2, maxAttempts: 1, run: async (ctx, p) => summary(await thenEvaluate(ctx.tenantId, accountOf(p), () => checkLandings(ctx.tenantId, accountOf(p)))) });
   // Paso 3: auditoría de higiene (la primera vez crea la de entrada; después, vigilancia diaria). `fresh` = «Repetir». Un solo intento y de uno en uno: un reintento de «Repetir» no debe crear otra auditoría.
@@ -106,4 +121,6 @@ export function registerAdsCapabilities(): void {
   });
 
   registerHealthCheck('ads', adsHealth);
+  // Paso 4: examen del prompt del juez de términos (IA → Prompts).
+  registerAdsTermEvals();
 }
