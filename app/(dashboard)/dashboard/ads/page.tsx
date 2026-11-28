@@ -95,6 +95,12 @@ export default async function AdsHomePage() {
                 </ul>
               </details>
             )}
+            {view.afterClick.total > 0 && (
+              <p className="mt-3 text-sm text-muted-foreground">
+                <strong className="text-foreground">Después del clic:</strong> entrega del lead comprobada en {view.afterClick.lead} de {view.afterClick.total} cuentas y llamadas en {view.afterClick.calls} de {view.afterClick.total}.
+                {view.afterClick.lead < view.afterClick.total ? ' En las demás falta el CRM (GoHighLevel en la ficha del cliente) o sus datos no están al día: eso no es «todo bien».' : ''}
+              </p>
+            )}
             <p className="mt-3 text-xs text-muted-foreground">{view.evaluatedAt ? `Última evaluación de las reglas: ${fmtWhen(view.evaluatedAt)}.` : 'Las reglas aún no se han evaluado: se evalúan solas al terminar cada descarga.'}</p>
           </Section>
 
