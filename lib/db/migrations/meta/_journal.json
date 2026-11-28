@@ -610,6 +610,13 @@
       "when": 1797300000000,
       "tag": "0086_ads_terminos",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1797400000000,
+      "tag": "0087_ads_senales",
+      "breakpoints": true
     }
   ]
 }
