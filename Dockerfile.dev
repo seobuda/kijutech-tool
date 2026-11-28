@@ -14,7 +14,8 @@ RUN pnpm rebuild
 
 COPY . .
 
-RUN POSTGRES_URL=postgresql://build:build@localhost:5432/build pnpm build
+# Más memoria solo para la construcción: la comprobación de tipos del proyecto entero pasa de 1,7 GB (29 nov 2026, OK de Enric).
+RUN POSTGRES_URL=postgresql://build:build@localhost:5432/build NODE_OPTIONS=--max-old-space-size=3072 pnpm build
 
 EXPOSE 3000
 
