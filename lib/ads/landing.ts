@@ -3,34 +3,112 @@ import 'server-only';
 // Módulo Google Ads · comprobación de las páginas de destino con gasto (regla 3; diseño §6 y §6.5). Usa el `safeFetcher`
 // del rastreador del núcleo (solo direcciones públicas, sin seguir redirecciones, con tope de tamaño). Una página cuenta
 // como caída cuando falla en DOS comprobaciones seguidas con al menos 10 minutos entre ellas (un fallo suelto no avisa).
-// 403/429 → «no comprobable» (cortafuegos ante un bot). Las cuentas simuladas NUNCA salen a internet: responden «200».
+// 403/429 → «no comprobable» (cortafuegos ante un bot). Las cuentas simuladas NUNCA salen a internet.
 // Solo lectura: una petición GET a la web del cliente, como haría un visitante.
+//
+// Paso 5 (MED-18 y MED-16, diseño §15.3): una vez al día (cada hora si la última falló) se lee además el formulario de la
+// página, SIN ENVIAR NADA: si existe, a dónde envía, qué campos tiene (su huella) y si el nombre de su destino se resuelve
+// (DNS; al destino no se le pide nada: un GET a un receptor de formularios podría tomarse como un envío).
 import { safeFetcher, type Fetcher } from '@/lib/core/crawler';
+import { normalizeUrl } from '@/lib/core/crawl-extract';
+import { resolvesPublic } from '@/lib/core/net';
 import { classifyLanding } from '@/lib/ads/finding-rules';
+import { detectForms, formCheckDue } from '@/lib/ads/form-check';
 import { SERVICE_HOURS, zonedParts } from '@/lib/ads/rules';
 import { landingToCheck, updateLanding } from '@/lib/ads/findings-store';
+import { simLandingHtml } from '@/lib/ads/sim';
 import { getAccount, markSyncFail, markSyncOk } from '@/lib/ads/store';
+import type { adsLandingUrls } from '@/lib/db/schema';
 
 export const LANDING_MIN_GAP_MS = 10 * 60_000;
-const simFetcher: Fetcher = async () => ({ status: 200, location: null, contentType: 'text/html', xRobots: null, body: null, bytes: 0, ms: 1 });
 
-export async function checkLandings(tenantId: string, accountId: string, opts: { fetcher?: Fetcher; now?: Date; force?: boolean } = {}): Promise<{ checked: number; down: number; skipped?: string }> {
+/** Página simulada (nunca sale a internet). `past`: cómo era antes del escenario del paso 5 (formulario aún presente). */
+const simFetcherAt =
+  (past: boolean): Fetcher =>
+  async (url) => {
+    const body = simLandingHtml(url, past);
+    return { status: 200, location: null, contentType: 'text/html; charset=utf-8', xRobots: null, body, bytes: body.length, ms: 1 };
+  };
+
+type LandingRow = typeof adsLandingUrls.$inferSelect;
+
+/** HTML de la página siguiendo hasta 3 redirecciones (cada salto pasa otra vez por el filtro de direcciones públicas). */
+async function pageHtml(fetcher: Fetcher, url: string, first: Awaited<ReturnType<Fetcher>>): Promise<{ html: string | null; finalUrl: string }> {
+  let r = first;
+  let current = url;
+  for (let hop = 0; hop < 3 && r.status >= 300 && r.status < 400 && r.location; hop++) {
+    const next = normalizeUrl(r.location, current);
+    if (!next) break;
+    current = next;
+    r = await fetcher(current);
+  }
+  return { html: r.status >= 200 && r.status < 300 ? r.body : null, finalUrl: current };
+}
+
+/** Prueba del formulario de una página (sin envío) y su guardado. */
+async function checkForm(u: LandingRow, fetcher: Fetcher, first: Awaited<ReturnType<Fetcher>>, now: Date, simulated: boolean): Promise<void> {
+  const { html, finalUrl } = await pageHtml(fetcher, u.url, first);
+  const det = detectForms(html, finalUrl);
+  const pageHost = (() => {
+    try {
+      return new URL(finalUrl).host.toLowerCase();
+    } catch {
+      return '';
+    }
+  })();
+  let endpointOk: boolean | null = null;
+  if (det.status === 'con_formulario') {
+    const others = det.summary.actionHosts.filter((h) => h !== pageHost);
+    endpointOk = true;
+    // Solo el nombre (DNS), nunca una petición al destino. Las simuladas no salen a internet.
+    if (!simulated) for (const h of others) if (!(await resolvesPublic(`https://${h}/`))) endpointOk = false;
+  }
+  const failed = det.status === 'sin_formulario' || endpointOk === false;
+  const changed = det.fingerprint && u.formFingerprint && det.fingerprint !== u.formFingerprint;
+  await updateLanding(u.id, {
+    formStatus: det.status,
+    formFingerprint: det.fingerprint ?? u.formFingerprint,
+    formSummary: { ...det.summary, endpointOk, finalUrl: finalUrl !== u.url ? finalUrl.slice(0, 500) : null },
+    formCheckedAt: now,
+    ...(det.status === 'con_formulario' && endpointOk ? { formSeenAt: now } : {}),
+    ...(changed ? { formChangedAt: now } : {}),
+    formFailures: det.status === 'no_comprobable' ? u.formFailures : failed ? u.formFailures + 1 : 0
+  });
+}
+
+export async function checkLandings(tenantId: string, accountId: string, opts: { fetcher?: Fetcher; now?: Date; force?: boolean } = {}): Promise<{ checked: number; down: number; forms: number; skipped?: string }> {
   const acc = await getAccount(tenantId, accountId);
-  if (!acc) return { checked: 0, down: 0, skipped: 'esa cuenta ya no existe' };
+  if (!acc) return { checked: 0, down: 0, forms: 0, skipped: 'esa cuenta ya no existe' };
   const now = opts.now ?? new Date();
   const local = zonedParts(now, acc.timeZone || 'Europe/Madrid');
-  if (!opts.force && (local.hour < SERVICE_HOURS.from || local.hour >= SERVICE_HOURS.to)) return { checked: 0, down: 0, skipped: 'fuera del horario de servicio de la cuenta' };
-  const fetcher = acc.simulated ? simFetcher : (opts.fetcher ?? safeFetcher);
+  if (!opts.force && (local.hour < SERVICE_HOURS.from || local.hour >= SERVICE_HOURS.to)) return { checked: 0, down: 0, forms: 0, skipped: 'fuera del horario de servicio de la cuenta' };
+  const fetcher = acc.simulated ? simFetcherAt(false) : (opts.fetcher ?? safeFetcher);
   let checked = 0;
   let down = 0;
+  let forms = 0;
   try {
-    for (const u of await landingToCheck(accountId)) {
+    let rows = await landingToCheck(accountId);
+    // Simulado: la primera vez se reproduce el pasado del escenario (formulario visto ayer y ausente hace un rato) para que
+    // el modo simulado enseñe el caso «formulario caído» sin esperar dos días. Solo cuentas simuladas.
+    if (acc.simulated && rows.length && rows.every((r) => !r.formCheckedAt)) {
+      for (const [ms, past] of [[26 * 3_600_000, true], [15 * 60_000, false]] as const) {
+        const at = new Date(now.getTime() - ms);
+        const f = simFetcherAt(past);
+        for (const u of rows) await checkForm(u, f, await f(u.url), at, true);
+        rows = await landingToCheck(accountId);
+      }
+    }
+    for (const u of rows) {
       const r = await fetcher(u.url);
       const verdict = classifyLanding({ status: r.status, error: r.error ?? null });
       const label = r.status ? String(r.status) : (r.error ?? 'error de red').slice(0, 30);
       checked++;
       if (verdict === 'ok') {
         await updateLanding(u.id, { lastCheckAt: now, lastCheckStatus: label, lastCheckOk: true, consecutiveFailures: 0 });
+        if (formCheckDue({ formCheckedAt: u.formCheckedAt, formFailures: u.formFailures }, now, LANDING_MIN_GAP_MS)) {
+          await checkForm(u, fetcher, r, now, acc.simulated);
+          forms++;
+        }
       } else if (verdict === 'no_comprobable') {
         await updateLanding(u.id, { lastCheckAt: now, lastCheckStatus: `${label} (no comprobable)`.slice(0, 40), lastCheckOk: null, consecutiveFailures: 0 });
       } else {
@@ -47,5 +125,5 @@ export async function checkLandings(tenantId: string, accountId: string, opts: {
     await markSyncFail(tenantId, accountId, 'landing', 'Error interno al comprobar las páginas de destino.');
     throw e;
   }
-  return { checked, down };
+  return { checked, down, forms };
 }

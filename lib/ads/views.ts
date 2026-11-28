@@ -117,6 +117,8 @@ export type TodayView = {
   technical: FindingView[];
   /** Paso 4: lotes de términos con propuestas por decidir (hallazgo 10). */
   lots: FindingView[];
+  /** Paso 5: en cuántas cuentas seguidas se pudo comprobar lo de después del clic (entrega del lead y llamadas). */
+  afterClick: { total: number; lead: number; calls: number };
 };
 
 export async function todayView(tenantId: string, now: Date = new Date()): Promise<TodayView> {
@@ -146,6 +148,7 @@ export async function todayView(tenantId: string, now: Date = new Date()): Promi
   const blind = new Map<string, string[]>();
   for (const r of runs) if (r.outcome === 'no_comprobado' && r.accountId && tracked.has(r.accountId)) blind.set(r.accountId, [...(blind.get(r.accountId) ?? []), `${KIND_INFO[r.rule as FindingKind]?.label ?? r.rule}: ${r.reason ?? 'sin motivo'}`]);
   const lastEval = runs.map((r) => r.evaluatedAt.getTime()).sort((a, b) => b - a)[0];
+  const checkedBy = (rule: string) => runs.filter((r) => r.rule === rule && r.accountId && tracked.has(r.accountId) && r.outcome !== 'no_comprobado').length;
   const names = new Map(accounts.map((a) => [a.id, a.name ?? a.customerIdLabel]));
   return {
     coverage,
@@ -154,6 +157,7 @@ export async function todayView(tenantId: string, now: Date = new Date()): Promi
     shadow: !settings?.alertsEnabled,
     evaluatedAt: lastEval ? new Date(lastEval).toISOString() : null,
     unchecked: { accounts: blind.size, lines: [...blind].flatMap(([id, l]) => l.slice(0, 3).map((x) => `${names.get(id) ?? id} · ${x}`)).slice(0, 12) },
+    afterClick: { total: tracked.size, lead: checkedBy('lead_no_llega'), calls: checkedBy('llamadas') },
     urgent,
     decide: { decisions: back(cut.decisions), fyi: back(cut.fyi), below: back(cut.below) },
     waiting,

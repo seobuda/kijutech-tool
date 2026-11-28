@@ -324,9 +324,10 @@ describe('ads paso 3: auditoría en modo simulado (base de datos real, cuenta de
     const { runFullSync, syncSchedules } = await import('@/lib/ads/sync');
     const { runAuditAll } = await import('@/lib/ads/audit');
     await saveCredentials(tid, 'SIM', 'prueba');
-    await saveGeneral(tid, { syncEnabled: true, historyMonths: 4, agencyEmailDomains: ['kijutech.com'] }, 'prueba');
+    // Sin encender la descarga (29 nov, paso 5): con ella encendida, el trabajador de la app encolaba el histórico y, al
+    // terminarlo, su propia auditoría a la vez que esta (6 auditorías en vez de 5 cuando las pruebas van en paralelo).
+    await saveGeneral(tid, { historyMonths: 4, agencyEmailDomains: ['kijutech.com'] }, 'prueba');
     expect((await runFullSync(tid)).errors).toEqual([]);
-    await saveGeneral(tid, { syncEnabled: false }, 'prueba');
     await syncSchedules(tid);
     const findingsBefore = (await db.select().from(adsFindings).where(eq(adsFindings.tenantId, tid))).length;
     const r = await runAuditAll(tid);

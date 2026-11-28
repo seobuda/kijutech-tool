@@ -73,10 +73,10 @@ export async function loadAccountRaw(accountId: string, from: string, hourlyFrom
     covered: new Set(cov.map((c) => c.day)),
     hourly: hourly.map((h) => ({ campaignNativeId: nativeOf.get(h.campaignId) ?? h.campaignId, day: h.day, hour: h.hour, impressions: n(h.impressions), clicks: n(h.clicks), cost: n(h.cost), conversions: n(h.conversions) })),
     policies: policies.map((p) => ({ campaignNativeId: p.campaignId ? (nativeOf.get(p.campaignId) ?? null) : null, adGroupNativeId: p.adGroupNativeId, name: p.name, status: p.adGroupStatus, entityKind: p.entityKind, adsTotal: p.adsTotal, adsApproved: p.adsApproved, adsDisapproved: p.adsDisapproved, keywordsDisapproved: p.keywordsDisapproved })),
-    landing: landing.map((l) => ({ url: l.url, urlNormalized: l.urlNormalized, cost7d: n(l.cost7d), clicks7d: n(l.clicks7d), lastCheckAt: l.lastCheckAt, lastCheckStatus: l.lastCheckStatus, lastCheckOk: l.lastCheckOk, consecutiveFailures: l.consecutiveFailures, campaignNativeIds: l.campaignNativeIds ?? [] })),
+    landing: landing.map((l) => ({ url: l.url, urlNormalized: l.urlNormalized, cost7d: n(l.cost7d), clicks7d: n(l.clicks7d), lastCheckAt: l.lastCheckAt, lastCheckStatus: l.lastCheckStatus, lastCheckOk: l.lastCheckOk, consecutiveFailures: l.consecutiveFailures, campaignNativeIds: l.campaignNativeIds ?? [], formStatus: l.formStatus, formSeenAt: l.formSeenAt, formChangedAt: l.formChangedAt, formFailures: l.formFailures, formSummary: l.formSummary ?? {} })),
     changes: changes.map((c) => ({ changeAt: c.changeAt, userEmail: c.userEmail, actorClass: c.actorClass, clientType: c.clientType, resourceType: c.resourceType, campaignNativeId: c.campaignNativeId, operation: c.operation, changedFields: c.changedFields ?? [], newValue: c.newValue ?? null })),
     conversions: conv.map((c) => ({ conversionAction: c.action, day: c.day, conversionsByConvDate: n(c.v) })),
-    actions: actions.map((a) => ({ resourceName: a.resourceName, name: a.name, primaryForGoal: a.primaryForGoal, includeInConversions: a.includeInConversions, status: a.status }))
+    actions: actions.map((a) => ({ resourceName: a.resourceName, name: a.name, primaryForGoal: a.primaryForGoal, includeInConversions: a.includeInConversions, status: a.status, category: a.category, type: a.type }))
   };
 }
 

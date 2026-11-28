@@ -82,7 +82,7 @@ import { pinMoneyPageAction, unpinMoneyPageAction } from '@/lib/seo/cambios-acti
 import { generateIdeasAction, runDemandNowAction, setIdeaStatusAction } from '@/lib/seo/demanda-actions';
 import { briefToTaskAction, markBriefUsedAction, requestBriefAction, retryBriefAction, setBriefStatusAction } from '@/lib/seo/contenido-actions';
 import { checkOldPhonesNowAction } from '@/lib/seo/local-actions';
-import { addAdsTermListAction, approveAdsTermGroupAction, decideAdsTermsAction, removeAdsTermListAction, runAdsTermsNowAction, confirmAdsFichaFactAction, markAdsAuditReadAction, respondAdsAuditItemAction, runAdsAuditNowAction, evaluateAdsNowAction, linkAdsAccountAction, removeAdsCredentialsAction, respondAdsFindingAction, reviewAdsAccountAction, saveAdsAlertSettingsAction, saveAdsCredentialsAction, saveAdsDeveloperTokenAction, saveAdsSettingsAction, setAdsAccountTrackedAction, setAdsClientLevelAction, setAdsProvisionalGoalAction, startAdsSyncNowAction, testAdsConnectionAction } from '@/lib/ads/actions';
+import { addAdsClosureAction, deleteAdsClosureAction, saveAdsGoldenCaseAction, addAdsTermListAction, approveAdsTermGroupAction, decideAdsTermsAction, removeAdsTermListAction, runAdsTermsNowAction, confirmAdsFichaFactAction, markAdsAuditReadAction, respondAdsAuditItemAction, runAdsAuditNowAction, evaluateAdsNowAction, linkAdsAccountAction, removeAdsCredentialsAction, respondAdsFindingAction, reviewAdsAccountAction, saveAdsAlertSettingsAction, saveAdsCredentialsAction, saveAdsDeveloperTokenAction, saveAdsSettingsAction, setAdsAccountTrackedAction, setAdsClientLevelAction, setAdsProvisionalGoalAction, startAdsSyncNowAction, testAdsConnectionAction } from '@/lib/ads/actions';
 import ProjectsPage from '@/app/(dashboard)/dashboard/projects/page';
 import ArchivedProjectsPage from '@/app/(dashboard)/dashboard/projects/archived/page';
 import NewProjectPage from '@/app/(dashboard)/dashboard/projects/new/page';
@@ -371,7 +371,11 @@ const ACCIONES_EDITOR: [string, () => unknown][] = [
   ['approveAdsTermGroupAction (Google Ads: aprobar grupo de términos)', () => approveAdsTermGroupAction(ZERO, 'fuera_zona')],
   ['addAdsTermListAction (Google Ads: lista de términos)', () => addAdsTermListAction(ZERO, 'no_ofrece', 'calderas')],
   ['removeAdsTermListAction (Google Ads: quitar de la lista)', () => removeAdsTermListAction(ZERO, ZERO)],
-  ['runAdsTermsNowAction (Google Ads: crear el lote)', () => runAdsTermsNowAction(ZERO, 'lote')]
+  ['runAdsTermsNowAction (Google Ads: crear el lote)', () => runAdsTermsNowAction(ZERO, 'lote')],
+  // Google Ads (paso 5): cierres del cliente y casos de oro, de edición.
+  ['addAdsClosureAction (Google Ads: apuntar cierre)', () => addAdsClosureAction(ZERO, { startsOn: '2026-12-01', endsOn: '2026-12-05', reason: 'prueba', plan: 'pausar' })],
+  ['deleteAdsClosureAction (Google Ads: quitar cierre)', () => deleteAdsClosureAction(ZERO)],
+  ['saveAdsGoldenCaseAction (Google Ads: caso de oro)', () => saveAdsGoldenCaseAction({ caseType: 'se_escapo', outcome: 'prueba de permisos', title: 'prueba', occurredOn: '2026-11-01' })]
 ];
 
 describe('sin sesión no se accede a nada privado', () => {

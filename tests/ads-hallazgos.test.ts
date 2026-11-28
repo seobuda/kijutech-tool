@@ -474,7 +474,8 @@ describe('ads paso 2: evaluación completa en modo simulado (base de datos real,
       expect(runs.filter((x) => x.rule === 'medicion_rota').every((x) => x.outcome === 'no_comprobado')).toBe(true);
     }
     // Ninguna otra cosa: sin fuentes caídas, sin ritmo, sin pausas, sin páginas caídas.
-    expect(f.filter((x) => ['fuente_sin_datos', 'ritmo_gasto', 'pausado_aportaba', 'landing_caida', 'cuenta_no_sirve'].includes(x.kind))).toEqual([]);
+    // (Los casos del paso 5 en Academia, cierre sin pausar y formulario caído, los comprueba tests/ads-senales.test.ts.)
+    expect(f.filter((x) => ['fuente_sin_datos', 'ritmo_gasto', 'pausado_aportaba', 'landing_caida', 'cuenta_no_sirve'].includes(x.kind) && !/^(cierre|formulario):/.test(x.causeKey))).toEqual([]);
     expect(f.every((x) => x.status === 'abierto' && x.notifyState === null)).toBe(true);
   }, 300_000);
 

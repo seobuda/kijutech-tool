@@ -29,7 +29,11 @@ export type QueryKey =
   // Paso 3: auditoría de higiene (consultas aisladas, lib/ads/audit-queries.ts).
   | AuditQueryKey
   // Paso 4: lote de términos (consultas aisladas, lib/ads/term-queries.ts).
-  | TermQueryKey;
+  | TermQueryKey
+  // Paso 5: llamadas y formularios de Google (consultas aisladas, lib/ads/signal-queries.ts).
+  | SignalQueryKey;
+
+export type SignalQueryKey = 'signal_calls' | 'signal_lead_forms';
 
 export type TermQueryKey = 'terms_daily' | 'terms_match_source' | 'terms_pmax' | 'terms_keywords';
 
@@ -59,6 +63,8 @@ const q = (key: QueryKey, gaql: string, params: Record<string, string | number> 
 export const audq = (key: AuditQueryKey, gaql: string, params: Record<string, string | number> = {}): AdsQuery => q(key, gaql, params);
 /** Constructor para las consultas del lote de términos (paso 4), que viven en term-queries.ts. */
 export const termq = (key: TermQueryKey, gaql: string, params: Record<string, string | number> = {}): AdsQuery => q(key, gaql, params);
+/** Constructor para las consultas del paso 5 (llamadas y formularios de Google), que viven en signal-queries.ts. */
+export const sigq = (key: SignalQueryKey, gaql: string, params: Record<string, string | number> = {}): AdsQuery => q(key, gaql, params);
 const assertYmd = (v: string) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new Error(`Fecha no válida para GAQL: ${v}`);
   return v;
@@ -214,7 +220,7 @@ export const Q = {
 };
 
 /** Qué fuente de MED-00 alimenta cada consulta (para el Mapa Visual y la documentación). */
-export const QUERY_SOURCE: Record<Exclude<QueryKey, AuditQueryKey | TermQueryKey>, AdsSource> = {
+export const QUERY_SOURCE: Record<Exclude<QueryKey, AuditQueryKey | TermQueryKey | SignalQueryKey>, AdsSource> = {
   customer_clients: 'descubrir',
   customer: 'estructura',
   campaigns: 'estructura',
