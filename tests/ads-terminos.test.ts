@@ -104,7 +104,7 @@ describe('Google Ads · lote de términos: reglas puras', () => {
     const rows = [row('fontanero barcelona', '2026-11-20'), row('fontanero barcelona centro', '2026-11-21'), row('fontanero urgente', '2026-11-21', { conversions: 3, cost: 50 })];
     const aggs = aggOf(rows);
     const classes = [...aggs.values()].map((a) => classify(a, ctxOf()));
-    const base = { keywords: new Map(), skipKeys: new Set<string>(), cpl: 40, ficha: FONTA };
+    const base = { keywords: new Map(), skipKeys: new Set<string>(), cpl: 40, ficha: FONTA, protegidos: [] as string[], keywordsKnown: true };
     const r = buildProposals(classes, aggs, base, T);
     expect(r.proposals).toHaveLength(1);
     expect(r.proposals[0]).toMatchObject({ text: 'barcelona', matchType: 'PHRASE', motive: 'fuera_zona', termNorms: ['fontanero barcelona', 'fontanero barcelona centro'] });
@@ -115,6 +115,23 @@ describe('Google Ads · lote de términos: reglas puras', () => {
     const skip = buildProposals(classes, aggs, { ...base, skipKeys: new Set(['barcelona|PHRASE|c1']) }, T);
     expect(skip.proposals).toHaveLength(0);
     expect(skip.skipped).toBe(1);
+    // Sin palabras clave al día, solo exactas (revisor, 5).
+    expect(buildProposals(classes, aggs, { ...base, keywordsKnown: false }, T).proposals.every((p) => p.matchType === 'EXACT')).toBe(true);
+  });
+  it('revisor, grave 1: un término con conversiones fuera de la ventana sigue siendo intocable', () => {
+    const rows = [row('fontanero barcelona', '2026-11-20'), row('fontanero barcelona urgente', '2026-09-10', { conversions: 1, cost: 30 })];
+    const aggs = aggOf(rows);
+    const classes = [...aggs.values()].filter((a) => a.win.cost > 0).map((a) => classify(a, ctxOf()));
+    const r = buildProposals(classes, aggs, { keywords: new Map(), skipKeys: new Set<string>(), cpl: 40, ficha: FONTA, protegidos: [], keywordsKnown: true }, T);
+    expect(r.proposals.some((p) => p.matchType === 'PHRASE')).toBe(false);
+    expect(r.blocked.some((b) => b.by.includes('fontanero barcelona urgente'))).toBe(true);
+  });
+  it('revisor, grave 2: la estadística nunca propone negativa sobre un término que convirtió', () => {
+    const rows = Array.from({ length: 40 }, (_, i) => row('fontanero low cost', `2026-10-${String(10 + (i % 18)).padStart(2, '0')}`, { clicks: 3, cost: 6 }));
+    rows.push(row('fontanero low cost', '2026-11-27', { clicks: 1, cost: 2, conversions: 1 }));
+    const a = aggOf(rows).get('fontanero low cost')!;
+    const c = classify(a, ctxOf({ stat: { rho: 0.8, threshold: 0.9 } }), { verdict: 'relacionado', motive: null, confidence: 0.9, reason: '', model: 'x' });
+    expect(c.group).toBe('vigilar');
   });
   it('hallazgo 9: un término nuevo con una parte grande del gasto del día', () => {
     const rows = [row('electricista urgente', '2026-11-27', { cost: 30 }), row('fontanero urgente', '2026-11-27', { cost: 40 })];

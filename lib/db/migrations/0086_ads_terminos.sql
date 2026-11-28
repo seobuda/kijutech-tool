@@ -74,6 +74,8 @@ CREATE TABLE IF NOT EXISTS "ads_term_batches" (
   CONSTRAINT "ads_term_batches_status_check" CHECK ("status" IN ('abierto', 'cerrado', 'sustituido'))
 );
 CREATE INDEX IF NOT EXISTS "ads_term_batches_account_idx" ON "ads_term_batches" ("tenant_id", "account_id", "created_at");
+-- Un solo lote abierto por cuenta (revisor de código: un doble clic o el trabajo y la acción a la vez no crean dos).
+CREATE UNIQUE INDEX IF NOT EXISTS "ads_term_batches_one_open" ON "ads_term_batches" ("account_id") WHERE "status" = 'abierto';
 
 CREATE TABLE IF NOT EXISTS "ads_term_proposals" (
   "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,

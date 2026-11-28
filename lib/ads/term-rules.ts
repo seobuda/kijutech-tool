@@ -290,8 +290,13 @@ export function classify(a: TermAgg, ctx: TermCtx, judge?: JudgeVerdict | null, 
   // Estadística (5.3): solo Búsqueda, con la historia completa, con la medición sana y con la regla habilitada por la simulación.
   let stat: StatVerdict | null = null;
   const cut = ctx.historyFrom !== null && a.firstSeen <= ctx.historyFrom;
-  if (ctx.stat && ctx.cpl && !ctx.measurementBroken && a.lifeMature.searchOnly && !cut) stat = termVerdict(ctx.stat.rho, ctx.cpl, ctx.stat.threshold, a.lifeMature.clicks, a.lifeMature.conv, a.lifeMature.cost);
+  if (ctx.stat && ctx.cpl && !ctx.measurementBroken && a.lifeMature.searchOnly && !cut) {
+    stat = termVerdict(ctx.stat.rho, ctx.cpl, ctx.stat.threshold, a.lifeMature.clicks, a.lifeMature.conv, a.lifeMature.cost);
+    // La escalera de gasto (cara de calcular) solo para lo que se enseña: negativa o vigilar.
+    if (stat && stat.action !== 'nada') stat = termVerdict(ctx.stat.rho, ctx.cpl, ctx.stat.threshold, a.lifeMature.clicks, a.lifeMature.conv, a.lifeMature.cost, true);
+  }
   const common = { judge: judged, stat, soft, wantsJudge };
+  if (stat?.action === 'negativa' && a.life.conv > 0) return { ...base, ...common, group: 'vigilar', method: 'estadistica', reason: `la estadística lo cortaría (${stat.spendX} × CPL con ${Math.round(a.life.conv * 10) / 10} conversiones), pero lo que convierte nunca se propone como negativa: decide tú` };
   if (stat?.action === 'negativa') {
     if (soft) return { ...base, ...common, group: 'vigilar', method: 'estadistica', reason: `la estadística lo cortaría (${stat.spendX} × CPL sin resultado), pero ${soft}: no se propone` };
     return { ...base, ...common, group: 'sin_resultado', method: 'estadistica', reason: `${stat.spendX} × el CPL máximo con ${Math.round(a.lifeMature.conv * 10) / 10} conversiones: P(CPA > 1,5 × objetivo) = ${Math.round(stat.pBad * 100)} %` };
@@ -328,6 +333,10 @@ export type BuildCtx = {
   skipKeys: Set<string>;
   cpl: number | null;
   ficha: TermFicha | null;
+  /** Lista «protegidos» de la cuenta (protección dura). */
+  protegidos: string[];
+  /** ¿Hay palabras clave activas descargadas y al día? Sin ellas no se proponen frases ni fragmentos (revisor, 5). */
+  keywordsKnown: boolean;
 };
 
 export type BuildResult = { proposals: ProposalDraft[]; blocked: { text: string; campaignNativeId: string; by: string }[]; skipped: number };
@@ -359,7 +368,10 @@ const r2 = (v: number) => Math.round(v * 100) / 100;
  * estadística, competidor y las palabras ambiguas), n-gramas sin resultado (R2). Cada una pasa por los conflictos.
  */
 export function buildProposals(classes: TermClass[], aggs: Map<string, TermAgg>, ctx: BuildCtx, t: Thresholds): BuildResult {
-  const untouchable = classes.filter((c) => c.group === 'protegido' || (aggs.get(c.termNorm)?.life.conv ?? 0) > 0).map((c) => c.termNorm);
+  // Intocables (TER-06): TODOS los términos guardados con conversiones o protección dura, gasten o no en la ventana y
+  // aunque Google ya los marque como palabra clave o excluidos (revisor, grave 1).
+  const untouchable = [...aggs.values()].filter((a) => a.life.conv > 0 || hardProtection(a, ctx.ficha, ctx.protegidos, ctx.cpl)).map((a) => a.termNorm);
+  const untouchableSet = new Set(untouchable);
   const proposals: ProposalDraft[] = [];
   const blocked: BuildResult['blocked'] = [];
   let skipped = 0;
@@ -379,7 +391,7 @@ export function buildProposals(classes: TermClass[], aggs: Map<string, TermAgg>,
   // 1. Frases por motivo y fragmento.
   const phraseGroups = new Map<string, { motive: TermMotive; frag: string; items: TermClass[] }>();
   for (const c of classes) {
-    if (!c.hit || !c.hit.phrase || c.group !== c.hit.motive) continue;
+    if (!c.hit || !c.hit.phrase || c.group !== c.hit.motive || !ctx.keywordsKnown) continue;
     const k = `${c.hit.motive}|${c.hit.fragment}`;
     (phraseGroups.get(k) ?? phraseGroups.set(k, { motive: c.hit.motive, frag: c.hit.fragment, items: [] }).get(k)!).items.push(c);
   }
@@ -405,10 +417,11 @@ export function buildProposals(classes: TermClass[], aggs: Map<string, TermAgg>,
 
   // 2. Exactas por término y campaña.
   const exactMotives = new Set<string>(['juez', 'sin_resultado', 'competidor', 'informativo', 'empleo_curso', 'gratis', 'no_ofrece', 'fuera_zona']);
-  const exactCandidates = [...classes.filter((c) => exactMotives.has(c.group) && !(c.hit?.phrase && c.group === c.hit.motive)), ...exactQueue];
+  const exactCandidates = [...classes.filter((c) => exactMotives.has(c.group) && !(c.hit?.phrase && c.group === c.hit.motive && ctx.keywordsKnown)), ...exactQueue];
   for (const c of exactCandidates) {
     const a = aggs.get(c.termNorm);
-    if (!a) continue;
+    // Segunda barrera (revisor, grave 2): nunca una exacta sobre un término con conversiones o protegido.
+    if (!a || untouchableSet.has(a.termNorm)) continue;
     for (const [camp, s] of a.byCampaign) {
       if (s.cost <= 0 || covered.has(`${c.termNorm}|${camp}`)) continue;
       const why = conflict(a.termNorm, 'EXACT', camp, untouchable.filter((u) => u !== a.termNorm), ctx);
@@ -424,7 +437,7 @@ export function buildProposals(classes: TermClass[], aggs: Map<string, TermAgg>,
 
   // 3. N-gramas sin resultado (TER-03): fragmento con ≥ 3 términos, gasto ≥ k × CPL, ninguna conversión en ningún término
   //    que lo contenga, que no está en los servicios, ni en la marca o la zona, ni bloquea nada intocable. R2.
-  if (ctx.cpl) {
+  if (ctx.cpl && ctx.keywordsKnown) {
     const servicesN = ` ${normTerm(ctx.ficha?.services)} ${normTerm(ctx.ficha?.brands.join(' '))} ${normTerm(ctx.ficha?.zoneText)} `;
     const frag = new Map<string, { terms: Set<string>; cost: number; clicks: number; conv: number }>();
     for (const a of aggs.values()) {

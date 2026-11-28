@@ -388,6 +388,7 @@ export async function runAdsTermsNowAction(accountId: string, mode: string): Pro
     const user = await requirePermission('edit');
     const acc = await getAccount(user.tenantId, String(accountId ?? ''));
     if (!acc) return { ok: false, error: 'Esa cuenta no existe.' };
+    if (!acc.tracked) return { ok: false, error: 'Esa cuenta no se sigue: actívala en Ajustes.' };
     if (mode === 'lote') {
       const r = await buildBatch(user.tenantId, acc.id, { userId: user.id });
       refreshTerms(acc.id);

@@ -121,7 +121,7 @@ export type StatVerdict = {
 };
 
 /** Veredicto completo de un término (para la pantalla y el lote). */
-export function statVerdict(sp: StatParams, n: number, c: number, cost: number): StatVerdict | null {
+export function statVerdict(sp: StatParams, n: number, c: number, cost: number, withLadder = true): StatVerdict | null {
   if (n <= 0 || !(sp.cpl > 0) || !(cost > 0)) return null;
   const cpc = cost / n;
   const crt = cpc / sp.cpl;
@@ -133,7 +133,7 @@ export function statVerdict(sp: StatParams, n: number, c: number, cost: number):
     pBad: round4(pBadMargin(sp.prior, n, c, crt, sp.margin)),
     crTarget: round4(crt),
     spendX: Math.round(((n * cpc) / sp.cpl) * 10) / 10,
-    ladder: spendLadder(sp, cpc)
+    ladder: withLadder ? spendLadder(sp, cpc) : []
   };
 }
 
@@ -190,9 +190,9 @@ export function paramsFor(rho: number, cpl: number, threshold: number, cpc: numb
 }
 
 /** Veredicto de un término con el ρ de la cuenta. */
-export function termVerdict(rho: number, cpl: number, threshold: number, n: number, c: number, cost: number): StatVerdict | null {
+export function termVerdict(rho: number, cpl: number, threshold: number, n: number, c: number, cost: number, withLadder = false): StatVerdict | null {
   if (n <= 0 || !(cost > 0) || !(cpl > 0)) return null;
-  return statVerdict(paramsFor(rho, cpl, threshold, cost / n), n, c, cost);
+  return statVerdict(paramsFor(rho, cpl, threshold, cost / n), n, c, cost, withLadder);
 }
 
 // --- Simulación exacta con miradas semanales (regla 5) ------------------------------------------------------------------

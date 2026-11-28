@@ -27,7 +27,10 @@ export async function patchTermAccount(tenantId: string, accountId: string, patc
 
 /** Sustituye las filas de un origen en un rango de días (Google corrige días recientes: lo que ya no está, se va). */
 export async function replaceTermDays(tenantId: string, accountId: string, source: 'busqueda' | 'pmax', from: string, to: string, rows: TermDayRow[]): Promise<number> {
-  await db.delete(adsTermDaily).where(and(eq(adsTermDaily.tenantId, tenantId), eq(adsTermDaily.accountId, accountId), eq(adsTermDaily.source, source), gte(adsTermDaily.day, from), lte(adsTermDaily.day, to)));
+  return db.transaction(async (tx) => {
+  // En una transacción con candado por cuenta (revisor, importante 4): nadie lee días a medio sustituir.
+  await lockAccount(tx, accountId);
+  await tx.delete(adsTermDaily).where(and(eq(adsTermDaily.tenantId, tenantId), eq(adsTermDaily.accountId, accountId), eq(adsTermDaily.source, source), gte(adsTermDaily.day, from), lte(adsTermDaily.day, to)));
   // Una fila por clave única (la API puede repetir término × grupo × día si cambia el estado): se suman.
   const byKey = new Map<string, TermDayRow>();
   for (const r of rows) {
@@ -42,18 +45,26 @@ export async function replaceTermDays(tenantId: string, accountId: string, sourc
   }
   const list = [...byKey.values()];
   for (let i = 0; i < list.length; i += 500) {
-    await db.insert(adsTermDaily).values(
+    await tx.insert(adsTermDaily).values(
       list.slice(i, i + 500).map((r) => ({ tenantId, accountId, source, campaignNativeId: r.campaignNativeId.slice(0, 24), adGroupNativeId: r.adGroupNativeId.slice(0, 24), term: r.term.slice(0, 300), termNorm: r.termNorm.slice(0, 300), day: r.day, status: r.status?.slice(0, 20) ?? null, impressions: Math.round(r.impressions), clicks: Math.round(r.clicks), cost: r.cost.toFixed(2), conversions: r.conversions.toFixed(4) }))
-    );
+    ).onConflictDoNothing();
   }
   return list.length;
+  });
 }
 
-export async function termRows(tenantId: string, accountId: string, from?: string): Promise<TermDayRow[]> {
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+/** Candado de transacción por cuenta para los términos (descarga y lote no se pisan). */
+async function lockAccount(tx: Tx, accountId: string): Promise<void> {
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'ads_terminos:' + accountId}))`);
+}
+
+export async function termRows(tenantId: string, accountId: string, from?: string, termNorms?: string[]): Promise<TermDayRow[]> {
+  if (termNorms && !termNorms.length) return [];
   const rows = await db
     .select()
     .from(adsTermDaily)
-    .where(and(eq(adsTermDaily.tenantId, tenantId), eq(adsTermDaily.accountId, accountId), from ? gte(adsTermDaily.day, from) : undefined));
+    .where(and(eq(adsTermDaily.tenantId, tenantId), eq(adsTermDaily.accountId, accountId), from ? gte(adsTermDaily.day, from) : undefined, termNorms ? inArray(adsTermDaily.termNorm, termNorms.slice(0, 5000)) : undefined));
   return rows.map((r) => ({ source: r.source as 'busqueda' | 'pmax', campaignNativeId: r.campaignNativeId, adGroupNativeId: r.adGroupNativeId, term: r.term, termNorm: r.termNorm, day: r.day, status: r.status, impressions: r.impressions, clicks: r.clicks, cost: n(r.cost), conversions: n(r.conversions) }));
 }
 
@@ -216,7 +227,7 @@ export async function unappliedProposals(tenantId: string, accountId: string): P
 }
 
 export async function countPending(tenantId: string, batchId: string): Promise<number> {
-  const [r] = await db.select({ c: sql<number>`count(*)::int` }).from(adsTermProposals).where(and(eq(adsTermProposals.tenantId, tenantId), eq(adsTermProposals.batchId, batchId), eq(adsTermProposals.decision, 'pendiente')));
+  const [r] = await db.select({ c: sql<number>`count(*)::int` }).from(adsTermProposals).where(and(eq(adsTermProposals.tenantId, tenantId), eq(adsTermProposals.batchId, batchId), eq(adsTermProposals.decision, 'pendiente'), isNull(adsTermProposals.appliedAt)));
   return r?.c ?? 0;
 }
 
@@ -231,8 +242,25 @@ export async function criterionEventsSince(tenantId: string, accountId: string, 
 /** Lotes abiertos de todas las cuentas (para Hoy y Cartera). */
 export async function openBatchesSummary(tenantId: string): Promise<Map<string, { batchId: string; pending: number; createdAt: Date }>> {
   const rows = await db
-    .select({ accountId: adsTermBatches.accountId, batchId: adsTermBatches.id, createdAt: adsTermBatches.createdAt, pending: sql<number>`(SELECT count(*)::int FROM ads_term_proposals p WHERE p.batch_id = ${adsTermBatches.id} AND p.decision = 'pendiente')` })
+    .select({ accountId: adsTermBatches.accountId, batchId: adsTermBatches.id, createdAt: adsTermBatches.createdAt, pending: sql<number>`(SELECT count(*)::int FROM ads_term_proposals p WHERE p.batch_id = ${adsTermBatches.id} AND p.decision = 'pendiente' AND p.applied_at IS NULL)` })
     .from(adsTermBatches)
     .where(and(eq(adsTermBatches.tenantId, tenantId), eq(adsTermBatches.status, 'abierto')));
   return new Map(rows.map((r) => [r.accountId, { batchId: r.batchId, pending: r.pending, createdAt: r.createdAt }]));
+}
+
+/**
+ * Crea el lote nuevo, deja el abierto como sustituido e inserta las propuestas, todo o nada y con candado por cuenta
+ * (revisor, importante 3). «build» recibe lo aprobado sin aplicar del lote abierto, leído DENTRO de la transacción.
+ */
+export async function commitBatch(tenantId: string, accountId: string, values: typeof adsTermBatches.$inferInsert, now: Date, build: (batchId: string, carried: AdsTermProposalRow[]) => (typeof adsTermProposals.$inferInsert)[]): Promise<{ batchId: string; rows: (typeof adsTermProposals.$inferInsert)[] }> {
+  return db.transaction(async (tx) => {
+    await lockAccount(tx, accountId);
+    const [old] = await tx.select().from(adsTermBatches).where(and(eq(adsTermBatches.tenantId, tenantId), eq(adsTermBatches.accountId, accountId), eq(adsTermBatches.status, 'abierto')));
+    const carried = old ? await tx.select().from(adsTermProposals).where(and(eq(adsTermProposals.batchId, old.id), eq(adsTermProposals.decision, 'aprobada'), isNull(adsTermProposals.appliedAt))) : [];
+    if (old) await tx.update(adsTermBatches).set({ status: 'sustituido', closedAt: now }).where(and(eq(adsTermBatches.tenantId, tenantId), eq(adsTermBatches.status, 'abierto'), eq(adsTermBatches.accountId, accountId)));
+    const [b] = await tx.insert(adsTermBatches).values(values).returning({ id: adsTermBatches.id });
+    const rows = build(b.id, carried);
+    for (let i = 0; i < rows.length; i += 300) await tx.insert(adsTermProposals).values(rows.slice(i, i + 300));
+    return { batchId: b.id, rows };
+  });
 }

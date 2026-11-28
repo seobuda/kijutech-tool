@@ -5918,6 +5918,7 @@ export const adsTermBatches = pgTable(
   },
   (table) => [
     index('ads_term_batches_account_idx').on(table.tenantId, table.accountId, table.createdAt),
+    uniqueIndex('ads_term_batches_one_open').on(table.accountId).where(sql`${table.status} = 'abierto'`),
     check('ads_term_batches_status_check', sql`${table.status} IN ('abierto', 'cerrado', 'sustituido')`)
   ]
 );
