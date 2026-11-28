@@ -390,6 +390,20 @@ describe('ads paso 2: precedencia, tope de atención, horario y respuestas', () 
     expect(g).toMatchObject({ ok: true, to: addDays(TODAY, -8), conversions: 90, cpl: 10 });
   });
 
+  it('regla diaria: cuándo toca (reloj inyectado, independiente de la hora real)', async () => {
+    const { dailyDue } = await import('@/lib/ads/findings');
+    const at = (iso: string) => new Date(iso);
+    const ok = (iso: string) => ({ outcome: 'ok', evaluatedAt: at(iso) });
+    const tz = 'Europe/Madrid';
+    expect(dailyDue(undefined, at('2026-11-25T10:00:00Z'), tz, null)).toBe(true); // nunca evaluada
+    expect(dailyDue({ outcome: 'no_comprobado', evaluatedAt: at('2026-11-25T10:00:00Z') }, at('2026-11-25T10:00:01Z'), tz, null)).toBe(true);
+    expect(dailyDue(ok('2026-11-25T10:00:00Z'), at('2026-11-25T10:00:01Z'), tz, at('2026-11-25T09:00:00Z'))).toBe(false); // nada nuevo
+    expect(dailyDue(ok('2026-11-25T10:00:00Z'), at('2026-11-25T10:00:01Z'), tz, at('2026-11-25T10:00:00.500Z'))).toBe(true); // datos nuevos
+    expect(dailyDue(ok('2026-11-25T22:50:00Z'), at('2026-11-25T23:10:00Z'), tz, null)).toBe(true); // medianoche de Madrid
+    expect(dailyDue(ok('2026-11-25T04:50:00Z'), at('2026-11-25T05:10:00Z'), tz, null)).toBe(true); // pasa las 06:00 de Madrid
+    expect(dailyDue(ok('2026-11-25T05:10:00Z'), at('2026-11-25T05:20:00Z'), tz, null)).toBe(false);
+  });
+
   it('umbrales guardados fuera de límites se ignoran', () => {
     expect(mergeThresholds({ ritmoBanda: 5, sueloMoneda: 7, x: 1 })).toMatchObject({ ritmoBanda: DEFAULT_THRESHOLDS.ritmoBanda, sueloMoneda: 7 });
   });
@@ -474,13 +488,19 @@ describe('ads paso 2: evaluación completa en modo simulado (base de datos real,
   it('las reglas diarias solo se repiten cuando sus fuentes traen datos nuevos', async () => {
     const store = await import('@/lib/ads/store');
     const { evaluateAccount } = await import('@/lib/ads/findings');
+    const fsx = await import('@/lib/ads/findings-store');
     const acc5 = await accountId('9990000005');
-    await evaluateAccount(tid, acc5);
-    const first = (await evaluateAccount(tid, acc5)) as { evaluated: string[] };
+    // Reloj y estado fijados: antes de las 04:00 de Madrid «medicion_rota» sale «no comprobado» (ayer aún no está cerrado)
+    // y una regla sin comprobar se repite en cada pasada a propósito; la prueba fallaba de madrugada (29 nov, 00:30).
+    // Se deja su última evaluación como firme en t0 y se evalúa un segundo después, sin depender de la hora real.
+    const t0 = new Date();
+    await fsx.upsertRuleRun(tid, acc5, 'medicion_rota', 'ok', null, null, t0);
+    const first = (await evaluateAccount(tid, acc5, { now: new Date(t0.getTime() + 1000) })) as { evaluated: string[] };
     expect(first.evaluated).toContain('rechazo_con_gasto'); // horaria: siempre
     expect(first.evaluated).not.toContain('medicion_rota'); // diaria: nada nuevo desde la última
-    await store.markSyncOk(tid, acc5, 'metricas');
-    const second = (await evaluateAccount(tid, acc5)) as { evaluated: string[] };
+    await new Promise((r) => setTimeout(r, 5));
+    await store.markSyncOk(tid, acc5, 'metricas'); // lastOkAt = ahora real > t0
+    const second = (await evaluateAccount(tid, acc5, { now: new Date(t0.getTime() + 2000) })) as { evaluated: string[] };
     expect(second.evaluated).toContain('medicion_rota');
   }, 60_000);
 

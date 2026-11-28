@@ -87,7 +87,7 @@ export async function buildAccountInput(tenantId: string, acc: AdsAccount, now: 
  * alguna de sus fuentes trajo datos después de la última evaluación (si no, una evaluación encolada por otra fuente,
  * p. ej. las páginas, la dejaría calculada con los datos de ayer todo el día).
  */
-function dailyDue(last: fs.RuleRunRow | undefined, now: Date, tz: string, sourcesOkAt: Date | null): boolean {
+export function dailyDue(last: Pick<fs.RuleRunRow, 'outcome' | 'evaluatedAt'> | undefined, now: Date, tz: string, sourcesOkAt: Date | null): boolean {
   if (!last) return true;
   if (last.outcome === 'no_comprobado') return true;
   if (sourcesOkAt && sourcesOkAt > last.evaluatedAt) return true;
