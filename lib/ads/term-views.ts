@@ -8,6 +8,7 @@ import { editorCsv, pasteText, type OutputItem } from '@/lib/ads/term-rules';
 import { MOTIVE_INFO, TERM_MOTIVES, type TermMotive } from '@/lib/ads/term-labels';
 import type { BatchSummary } from '@/lib/ads/terms';
 import type { Calibration } from '@/lib/ads/term-stats';
+import { adsDeepLink } from '@/lib/ads/links';
 
 export type ProposalView = {
   id: string;
@@ -88,9 +89,9 @@ export async function termBatchView(tenantId: string, accountId: string): Promis
     calibration: st?.calibratedAt ? (st.calibration as unknown as Calibration) : null,
     output: { count: out.length, paste: pasteText(out), csv: editorCsv(out) },
     lists: rules.map((r) => ({ id: r.id, kind: r.kind, value: r.value })),
-    // [por verificar, G4] URL fija: Google Ads abre la ÚLTIMA cuenta usada, no esta. La pantalla pide comprobar el número
-    // arriba en Google Ads y lo deja copiable (U5). No se añade `ocid`/`__c`/`__e` hasta probarlos con una sesión real.
-    googleAdsUrl: 'https://ads.google.com/aw/keywords/negative'
+    // G4: el enlace sale de lib/ads/links.ts (único sitio). Sin verificar con una sesión real, Google abre la ÚLTIMA cuenta
+    // usada: la pantalla pide comprobar el número arriba y lo deja copiable (U5).
+    googleAdsUrl: adsDeepLink({ customerId: acc.customerId, view: 'negativas' }).url
   };
 }
 

@@ -1,0 +1,189 @@
+// Google Ads · lote 4A de la revisión del 29 nov (docs/ads/REVISION-FABLE-29NOV.md §3.2-3.4 y G4): funciones puras de
+// presentación de Hoy (U6), la tarjeta (U8), Cartera (U9, U12), el resumen semanal por cuenta (P3) y el enlace a Google
+// Ads (G4, aún sin verificar). Sin base de datos.
+import { describe, expect, it } from 'vitest';
+import { activeFilters, coverageLine, dataFreshness, EMPTY_FILTER, filterPortfolio, normalizeSearch, RESPONSE_OPTIONS, TODAY_ORDER, todayCounts, todayHeadline, weekSummaryRows, whenEs } from '@/lib/ads/hoy-cartera';
+import { adsDeepLink, customerIdLabel, DEEP_LINK_VERIFIED } from '@/lib/ads/links';
+import { weeklyLines, type WeekAccount } from '@/lib/ads/revision-rules';
+
+const L = (n: number) => Array.from({ length: n }, (_, i) => ({ id: String(i) }));
+const view = (o: Partial<Record<'urgent' | 'overdue' | 'decisions' | 'fyi' | 'below' | 'lots' | 'waiting' | 'following', number>>) => ({
+  urgent: L(o.urgent ?? 0),
+  overdue: L(o.overdue ?? 0),
+  decide: { decisions: L(o.decisions ?? 0), fyi: L(o.fyi ?? 0), below: L(o.below ?? 0) },
+  lots: L(o.lots ?? 0),
+  waiting: L(o.waiting ?? 0),
+  following: L(o.following ?? 0)
+});
+
+describe('U6: Hoy en treinta segundos', () => {
+  it('el orden de las bandas es Urgente → Vencido → Por decidir → Tareas → Lotes → Esperando → Seguimiento', () => {
+    expect([...TODAY_ORDER]).toEqual(['urgente', 'vencido', 'por_decidir', 'tareas', 'lotes', 'esperando', 'seguimiento']);
+  });
+  it('cuenta cada banda (Por decidir suma decisiones, «para que lo sepas» y lo de menor prioridad)', () => {
+    const c = todayCounts(view({ urgent: 2, overdue: 1, decisions: 5, fyi: 3, below: 4, lots: 1, waiting: 2, following: 6 }), 3);
+    expect(c).toEqual({ urgente: 2, vencido: 1, por_decidir: 12, tareas: 3, lotes: 1, esperando: 2, seguimiento: 6 });
+  });
+  it('con urgentes, la línea lo dice primero y en rojo; las bandas van en orden y sin «seguimiento»', () => {
+    const h = todayHeadline(todayCounts(view({ urgent: 2, waiting: 1, decisions: 1, following: 3 }), 0));
+    expect(h.tone).toBe('danger');
+    expect(h.text).toMatch(/^2 urgentes/);
+    expect(h.bands.map((b) => b.band)).toEqual(['urgente', 'por_decidir', 'esperando']);
+    expect(h.bands[0].label).toBe('2 urgentes');
+  });
+  it('sin urgentes pero con cosas por decidir: aviso amable; sin nada: verde', () => {
+    const a = todayHeadline(todayCounts(view({ overdue: 1 }), 1));
+    expect(a.tone).toBe('warning');
+    expect(a.bands.map((b) => b.label)).toEqual(['1 vencido', '1 tarea por aprobar']);
+    const b = todayHeadline(todayCounts(view({ following: 2 }), 0));
+    expect(b.tone).toBe('success');
+    expect(b.bands).toEqual([]);
+  });
+  it('cero frente a sin dato: sin evaluación o con cuentas sin comprobar, «nada pendiente» nunca es verde', () => {
+    const empty = todayCounts(view({}), 0);
+    const blind = todayHeadline(empty, { checked: 20, total: 25, evaluated: true });
+    expect(blind.tone).toBe('warning');
+    expect(blind.text).toBe('Sin hallazgos en las 20 cuentas comprobadas; 5 no se pudieron comprobar.');
+    const notEval = todayHeadline(empty, { checked: 25, total: 25, evaluated: false });
+    expect(notEval.tone).toBe('warning');
+    expect(notEval.text).toMatch(/aún no se han evaluado/);
+    expect(todayHeadline(empty, { checked: 0, total: 3, evaluated: true }).tone).toBe('warning');
+    expect(todayHeadline(empty, { checked: 25, total: 25, evaluated: true }).tone).toBe('success');
+    expect(todayHeadline(todayCounts(view({ decisions: 1 }), 0), { checked: 2, total: 3, evaluated: true }).text).toMatch(/^Nada urgente en las 2 cuentas comprobadas/);
+  });
+  it('solo «esperando a terceros» no es algo por decidir: tono verde', () => {
+    expect(todayHeadline(todayCounts(view({ waiting: 2 }), 0)).tone).toBe('success');
+  });
+  it('línea de cobertura con la hora de evaluación (o «aún sin evaluar»)', () => {
+    const now = new Date('2026-11-29T10:00:00Z');
+    expect(coverageLine({ checked: 23, total: 25 }, '2026-11-29T08:12:00Z', now)).toBe('23 de 25 cuentas comprobadas · evaluado hoy 09:12');
+    expect(coverageLine({ checked: 1, total: 1 }, null, now)).toBe('1 de 1 cuenta comprobada · aún sin evaluar');
+  });
+  it('fechas para la gestora: hoy, ayer o el día', () => {
+    const now = new Date('2026-11-29T10:00:00Z');
+    expect(whenEs('2026-11-29T05:30:00Z', now)).toBe('hoy 06:30');
+    expect(whenEs('2026-11-28T05:30:00Z', now)).toBe('ayer 06:30');
+    expect(whenEs('2026-11-20T05:30:00Z', now)).toMatch(/^20 nov\.? 06:30$/);
+  });
+});
+
+describe('U12: de cuándo son los datos', () => {
+  const now = new Date('2026-11-29T10:00:00Z');
+  it('día completo más reciente, última descarga y cuántas cuentas van por detrás', () => {
+    const f = dataFreshness({ lastComplete: ['2026-11-28', '2026-11-28', '2026-11-26', null], lastDownloads: ['2026-11-29T05:30:00Z', '2026-11-29T05:20:00Z', null] }, now);
+    expect(f.completeUntil).toBe('2026-11-28');
+    expect(f.behind).toBe(2);
+    expect(f.lastDownload).toBe('2026-11-29T05:30:00Z');
+    expect(f.text).toMatch(/^Datos completos hasta el 28 nov\.? · última descarga hoy 06:30 · 2 cuentas van más atrasadas$/);
+  });
+  it('sin ningún día completo ni descarga no inventa fechas', () => {
+    const f = dataFreshness({ lastComplete: [null, null], lastDownloads: [null] }, now);
+    expect(f.completeUntil).toBeNull();
+    expect(f.lastDownload).toBeNull();
+    expect(f.text).toBe('Aún no hay ningún día completo descargado · sin ninguna descarga correcta');
+  });
+  it('todas al día: sin coletilla de atrasadas', () => {
+    expect(dataFreshness({ lastComplete: ['2026-11-28'], lastDownloads: ['2026-11-29T05:30:00Z'] }, now).text).not.toMatch(/atrasada/);
+  });
+});
+
+describe('U8: tres respuestas a la vista y el resto en «Más»', () => {
+  it('las tres primeras son «Ya está arreglado», «Lo arreglo yo» y «Esperando al cliente…»', () => {
+    expect(RESPONSE_OPTIONS.filter((o) => o.primary).map((o) => [o.key, o.label])).toEqual([
+      ['hecho', 'Ya está arreglado'],
+      ['lo_hago_yo', 'Lo arreglo yo'],
+      ['esperando_cliente', 'Esperando al cliente…']
+    ]);
+  });
+  it('están las ocho respuestas del motor, una vez cada una, y todas con su explicación', () => {
+    const keys = RESPONSE_OPTIONS.map((o) => o.key);
+    expect(new Set(keys).size).toBe(8);
+    expect([...keys].sort()).toEqual(['cliente_lo_quiere', 'encargar', 'esperando_cliente', 'hecho', 'lo_hago_yo', 'no_es_problema', 'posponer', 'ya_lo_sabia']);
+    for (const o of RESPONSE_OPTIONS) expect(o.hint.length).toBeGreaterThan(20);
+  });
+});
+
+describe('U9: buscar y filtrar en Cartera', () => {
+  const rows = [
+    { name: 'Clínica Dental Norte', customerIdLabel: '123-456-7890', clientName: 'Clínica Norte SL', level: 'A', checked: true, urgentFindings: 1, reviewOverdue: false },
+    { name: 'Fontanería Pérez', customerIdLabel: '222-333-4444', clientName: null, level: 'B', checked: false, urgentFindings: 0, reviewOverdue: true },
+    { name: 'Abogados Ruiz', customerIdLabel: '555-666-7777', clientName: 'Ruiz y asociados', level: 'C', checked: true, urgentFindings: 0, reviewOverdue: false },
+    { name: 'Sin nivel', customerIdLabel: '888-999-0000', clientName: null, level: null, checked: true, urgentFindings: 2, reviewOverdue: true }
+  ];
+  const names = (f: Partial<typeof EMPTY_FILTER>) => filterPortfolio(rows, { ...EMPTY_FILTER, ...f }).map((r) => r.name);
+  it('sin filtros, todas', () => expect(names({})).toHaveLength(4));
+  it('busca sin tildes ni mayúsculas en cuenta y cliente', () => {
+    expect(normalizeSearch('  Fontanería ')).toBe('fontaneria');
+    expect(names({ q: 'fontaneria' })).toEqual(['Fontanería Pérez']);
+    expect(names({ q: 'ASOCIADOS' })).toEqual(['Abogados Ruiz']);
+    expect(names({ q: 'clinica' })).toEqual(['Clínica Dental Norte']);
+  });
+  it('busca por número con o sin guiones', () => {
+    expect(names({ q: '1234567890' })).toEqual(['Clínica Dental Norte']);
+    expect(names({ q: '222-333' })).toEqual(['Fontanería Pérez']);
+  });
+  it('filtros rápidos combinados con «y» y niveles con «o»', () => {
+    expect(names({ urgent: true })).toEqual(['Clínica Dental Norte', 'Sin nivel']);
+    expect(names({ reviewOverdue: true })).toEqual(['Fontanería Pérez', 'Sin nivel']);
+    expect(names({ unchecked: true })).toEqual(['Fontanería Pérez']);
+    expect(names({ levels: ['A', 'C'] })).toEqual(['Clínica Dental Norte', 'Abogados Ruiz']);
+    expect(names({ urgent: true, reviewOverdue: true })).toEqual(['Sin nivel']);
+    expect(names({ q: 'zzz' })).toEqual([]);
+  });
+  it('cuenta los filtros activos (para «Quitar filtros»)', () => {
+    expect(activeFilters(EMPTY_FILTER)).toBe(0);
+    expect(activeFilters({ ...EMPTY_FILTER, q: ' x ', urgent: true, levels: ['A', 'B'] })).toBe(4);
+  });
+});
+
+describe('P3: el resumen semanal no casa cuentas por prefijo del nombre', () => {
+  const base: WeekAccount = { name: 'Clínica', currency: 'EUR', cost: 100, conversions: 5, prevConversions: 5, changes: { agencia: 0, cliente: 0, google: 0 }, openFindings: 0, urgent: 0, overduePendings: 0, churn: 'verde' };
+  it('dos cuentas con el mismo prefijo (o el mismo nombre) llevan cada una su texto', () => {
+    const accounts = [
+      { ...base, accountId: 'a', name: 'Clínica', urgent: 1 },
+      { ...base, accountId: 'b', name: 'Clínica: Norte', changes: { agencia: 0, cliente: 2, google: 0 } },
+      { ...base, accountId: 'c', name: 'Clínica', overduePendings: 1 },
+      { ...base, accountId: 'd', name: 'Tranquila' }
+    ];
+    const w = weekSummaryRows(accounts);
+    expect(w.quiet).toBe(1);
+    expect(w.rows.map((r) => r.accountId)).toEqual(['a', 'b', 'c']);
+    expect(w.rows[0].text).toMatch(/1 urgente/);
+    expect(w.rows[0].text).not.toMatch(/cliente/);
+    expect(w.rows[1].text).toMatch(/2 del cliente/);
+    expect(w.rows[1].text).not.toMatch(/urgente/);
+    expect(w.rows[2].text).toMatch(/petición/);
+  });
+  it('las líneas del informe de Operaciones no cambian', () => {
+    const w = weeklyLines([{ ...base, urgent: 1 }, base]);
+    expect(w.quiet).toBe(1);
+    expect(w.lines).toHaveLength(1);
+    expect(w.lines[0]).toMatch(/^Clínica: .*1 urgente\(s\)$/);
+  });
+  it('riesgo de baja por cuenta', () => {
+    const w = weekSummaryRows([{ ...base, accountId: 'x', churn: 'ambar' }, { ...base, accountId: 'y' }]);
+    expect(w.risky).toEqual([{ accountId: 'x', name: 'Clínica' }]);
+  });
+});
+
+describe('G4: enlace a Google Ads (sin verificar con una sesión real)', () => {
+  it('mientras no se verifique, degrada: URL genérica, sin parámetros inventados y con el número para comprobar', () => {
+    expect(DEEP_LINK_VERIFIED).toBe(false);
+    const l = adsDeepLink({ customerId: '1234567890', campaignNativeId: '987', view: 'campanas' });
+    expect(l.deep).toBe(false);
+    expect(l.checkAccount).toBe('123-456-7890');
+    expect(l.url).toBe('https://ads.google.com/aw/campaigns');
+    expect(l.url).not.toMatch(/[?&](ocid|__c|__u|__e|campaignId)=/);
+  });
+  it('cada vista a su pantalla y sin cuenta no hay número', () => {
+    expect(adsDeepLink({ customerId: '1234567890', view: 'negativas' }).url).toBe('https://ads.google.com/aw/keywords/negative');
+    expect(adsDeepLink({ customerId: '1234567890', view: 'historial' }).url).toBe('https://ads.google.com/aw/changehistory');
+    expect(adsDeepLink({ customerId: '1234567890' }).url).toBe('https://ads.google.com/aw/overview');
+    expect(adsDeepLink({ customerId: null }).checkAccount).toBeNull();
+  });
+  it('número de cuenta con guiones', () => {
+    expect(customerIdLabel('1234567890')).toBe('123-456-7890');
+    expect(customerIdLabel('123-456-7890')).toBe('123-456-7890');
+    expect(customerIdLabel('')).toBeNull();
+  });
+});

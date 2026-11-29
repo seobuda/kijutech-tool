@@ -3,28 +3,22 @@
 // Un hallazgo de Google Ads con su evidencia, los días que lleva abierto y las respuestas del gestor (investigación 7.4).
 // Las respuestas que lo necesitan piden motivo, fecha o días antes de guardar; después se dice qué pasa con el hallazgo
 // y la página se recarga. Quien solo puede ver (lector) ve el hallazgo sin botones.
+// U8 (revisión del 29 nov): tres respuestas a la vista y las demás en «Más», con su explicación en texto (no solo al pasar
+// el ratón). «Guardar como caso de oro» solo en los cerrados. G4: enlace a Google Ads desde lib/ads/links.ts, con el número
+// para comprobar arriba mientras el enlace profundo no se verifique con una sesión real (U5).
 import Link from 'next/link';
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { CircleCheck, Clock, RotateCcw, TriangleAlert } from 'lucide-react';
+import { ChevronDown, CircleCheck, Clock, ExternalLink, RotateCcw, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/page';
 import { reopenAdsFindingAction, respondAdsFindingAction } from '@/lib/ads/actions';
 import type { FindingView } from '@/lib/ads/views';
+import { RESPONSE_OPTIONS as OPTIONS, type ResponseKey } from '@/lib/ads/hoy-cartera';
+import { adsDeepLink } from '@/lib/ads/links';
+import { AccountIdCopy } from './account-id-copy';
 import { GoldenFromFinding } from './golden-cases';
-
-type ResponseKey = 'hecho' | 'lo_hago_yo' | 'esperando_cliente' | 'cliente_lo_quiere' | 'ya_lo_sabia' | 'no_es_problema' | 'posponer' | 'encargar';
-const OPTIONS: { key: ResponseKey; label: string; needs?: 'reason' | 'until' | 'days' | 'untilOptional'; hint: string }[] = [
-  { key: 'hecho', label: 'Hecho', hint: 'Ya está arreglado: se comprueba solo y se cierra cuando deje de verse.' },
-  { key: 'lo_hago_yo', label: 'Lo hago yo', hint: 'Lo arreglas tú en Google Ads; se comprueba solo.' },
-  { key: 'esperando_cliente', label: 'Esperando al cliente', needs: 'until', hint: 'Pasa a «esperando a terceros» hasta la fecha que pongas.' },
-  { key: 'encargar', label: 'Encargar', needs: 'untilOptional', hint: 'Crea un encargo para el cliente (si la cuenta tiene cliente vinculado) y lo silencia hasta su entrega.' },
-  { key: 'cliente_lo_quiere', label: 'El cliente lo quiere así', needs: 'reason', hint: 'Escribe en una frase qué quiere el cliente: no se vuelve a avisar de esta causa en un año.' },
-  { key: 'no_es_problema', label: 'No es un problema', needs: 'reason', hint: 'Explica por qué: no se vuelve a avisar de esta causa en 90 días.' },
-  { key: 'ya_lo_sabia', label: 'Ya lo sabía', hint: 'No cambia ningún umbral; se silencia 7 días.' },
-  { key: 'posponer', label: 'Posponer', needs: 'days', hint: '1, 7 o 28 días; como mucho dos veces.' }
-];
 
 const SEVERITY_TONE = { alta: 'danger', media: 'warning', baja: 'neutral' } as const;
 const fmtDate = (iso: string) => new Date(iso).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -41,12 +35,16 @@ export function FindingCard({ f, canEdit, showAccount = true, canGolden }: { f: 
   const router = useRouter();
   const [pending, start] = useTransition();
   const [open, setOpen] = useState<ResponseKey | null>(null);
+  const [more, setMore] = useState(false);
   const [reason, setReason] = useState('');
   const [until, setUntil] = useState('');
   const [days, setDays] = useState('7');
   const [msg, setMsg] = useState<{ ok: boolean; text: string; url?: string | null } | null>(null);
   const live = f.status === 'abierto' || f.status === 'silenciado';
   const option = OPTIONS.find((o) => o.key === open);
+  // Revisor: una cuenta simulada no existe en Google Ads: sin enlace.
+  const link = f.customerId && !f.simulated ? adsDeepLink({ customerId: f.customerId, view: f.campaignName ? 'campanas' : 'resumen' }) : null;
+  const noPostpones = (k: ResponseKey) => k === 'posponer' && f.postponesLeft === 0;
 
   const send = (key: ResponseKey) =>
     start(async () => {
@@ -84,16 +82,14 @@ export function FindingCard({ f, canEdit, showAccount = true, canGolden }: { f: 
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
-            <Badge tone={SEVERITY_TONE[f.severity as keyof typeof SEVERITY_TONE] ?? 'neutral'}>
-              {f.kindN}. {f.kindLabel}
-            </Badge>
+            <Badge tone={SEVERITY_TONE[f.severity as keyof typeof SEVERITY_TONE] ?? 'neutral'}>{f.kindLabel}</Badge>
             {f.fyi && <Badge tone="info">Para que lo sepas</Badge>}
             {f.recipient === 'tecnico' && <Badge tone="outline">Responsable técnico</Badge>}
             {f.overdue && <Badge tone="danger">Vencido</Badge>}
             {f.status === 'resuelto' && <Badge tone="success">Resuelto{f.resolvedAt ? ` el ${fmtDay(f.resolvedAt)}` : ''}</Badge>}
             {f.status === 'descartado' && <Badge tone="neutral">Descartado</Badge>}
             {f.status === 'silenciado' && !f.overdue && f.silencedUntil && <Badge tone="neutral">Silenciado hasta el {fmtDay(f.silencedUntil)}</Badge>}
-            {f.uncheckedSince && live && <Badge tone="warning" title="La regla no se pudo comprobar (fuente sin datos o día sin completar): no se cierra a ciegas.">Sin comprobar desde {fmtDate(f.uncheckedSince)}</Badge>}
+            {f.uncheckedSince && live && <Badge tone="warning">No comprobado desde {fmtDate(f.uncheckedSince)}: no se cierra a ciegas</Badge>}
           </div>
           <h3 className="text-sm font-semibold text-pretty">{f.title}</h3>
           {showAccount && (f.accountName || f.campaignName) && (
@@ -113,7 +109,7 @@ export function FindingCard({ f, canEdit, showAccount = true, canGolden }: { f: 
           <span className="inline-flex items-center gap-1">
             <Clock className="size-3" aria-hidden /> {f.daysOpen === 0 ? 'abierto hoy' : `${f.daysOpen} día${f.daysOpen > 1 ? 's' : ''} abierto`}
           </span>
-          {f.exposure !== null && <span>{money(f.exposure, f.currency)} expuestos al día</span>}
+          {f.exposure !== null && <span>{money(f.exposure, f.currency)} al día en riesgo</span>}
           {/* Paso 6: la pantalla Hallazgo (evidencia, lo descartado, lo no comprobado y enlace a Google Ads). */}
           <Link className="underline underline-offset-2" href={`/dashboard/ads/hallazgos/${f.id}`}>
             Abrir el hallazgo
@@ -129,6 +125,21 @@ export function FindingCard({ f, canEdit, showAccount = true, canGolden }: { f: 
         </ul>
       )}
       {f.related.length > 0 && <p className="mt-2 text-xs text-muted-foreground">También visto (queda dentro de este, que manda): {f.related.join(' · ')}</p>}
+
+      {link && (
+        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+          <a className="inline-flex items-center gap-1 font-medium text-foreground underline underline-offset-2" href={link.url} target="_blank" rel="noreferrer noopener">
+            {link.label}
+            {f.campaignName && !link.deep ? ` (busca la campaña «${f.campaignName}»)` : ''} <ExternalLink className="size-3" aria-hidden />
+          </a>
+          {!link.deep && link.checkAccount && (
+            <>
+              <span>comprueba arriba que estás en</span>
+              <AccountIdCopy label={link.checkAccount} />
+            </>
+          )}
+        </div>
+      )}
 
       {(f.responses.length > 0 || f.reopened.length > 0) && (
         <ul className="mt-2 space-y-0.5 text-xs text-muted-foreground">
@@ -158,12 +169,27 @@ export function FindingCard({ f, canEdit, showAccount = true, canGolden }: { f: 
       {canEdit && live && (
         <div className="mt-3 space-y-2">
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Responder al hallazgo">
-            {OPTIONS.map((o) => (
-              <Button key={o.key} size="sm" variant={open === o.key ? 'default' : 'outline'} disabled={pending || (o.key === 'posponer' && f.postponesLeft === 0)} title={o.key === 'posponer' && f.postponesLeft === 0 ? 'Ya se pospuso dos veces: decide o descártalo con un motivo.' : o.hint} onClick={() => choose(o.key)}>
+            {OPTIONS.filter((o) => o.primary).map((o) => (
+              <Button key={o.key} size="sm" variant={open === o.key ? 'default' : 'outline'} disabled={pending} onClick={() => choose(o.key)}>
                 {o.label}
               </Button>
             ))}
+            <Button size="sm" variant={more ? 'secondary' : 'ghost'} aria-expanded={more} onClick={() => setMore(!more)}>
+              Más <ChevronDown className={more ? 'rotate-180 transition-transform' : 'transition-transform'} aria-hidden />
+            </Button>
           </div>
+          {more && (
+            <ul className="space-y-1.5 rounded-md border p-2" aria-label="Otras respuestas">
+              {OPTIONS.filter((o) => !o.primary).map((o) => (
+                <li key={o.key} className="flex flex-wrap items-center gap-2 text-xs">
+                  <Button size="sm" variant={open === o.key ? 'default' : 'outline'} className="min-w-44 justify-start" disabled={pending || noPostpones(o.key)} onClick={() => choose(o.key)}>
+                    {o.label}
+                  </Button>
+                  <span className="min-w-0 flex-1 text-muted-foreground">{noPostpones(o.key) ? 'Ya se pospuso dos veces: decide o descártalo con un motivo.' : o.hint}</span>
+                </li>
+              ))}
+            </ul>
+          )}
           {option && (
             <form
               className="flex flex-wrap items-end gap-2 rounded-md border bg-muted/40 p-3"
@@ -197,7 +223,7 @@ export function FindingCard({ f, canEdit, showAccount = true, canGolden }: { f: 
                 </label>
               )}
               <Button type="submit" size="sm" disabled={pending}>
-                Guardar «{option.label}»
+                Guardar «{option.label.replace(/…$/, '')}»
               </Button>
               <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(null)}>
                 Cancelar
@@ -206,7 +232,8 @@ export function FindingCard({ f, canEdit, showAccount = true, canGolden }: { f: 
           )}
         </div>
       )}
-      {(canGolden ?? canEdit) && <GoldenFromFinding findingId={f.id} kind={f.kind} />}
+      {/* U8: el caso de oro necesita un desenlace: solo en los cerrados. */}
+      {!live && (canGolden ?? canEdit) && <GoldenFromFinding findingId={f.id} kind={f.kind} />}
       {msg && (
         <p role="status" className={msg.ok ? 'mt-2 flex items-start gap-1.5 text-sm text-success' : 'mt-2 flex items-start gap-1.5 text-sm text-destructive'}>
           {msg.ok ? <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden /> : <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />}
