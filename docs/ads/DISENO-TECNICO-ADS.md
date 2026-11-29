@@ -2530,3 +2530,37 @@ dos veces», con una línea para el caso legítimo (WhatsApp) y `data.newActions
 **Sin verificar.** Ningún umbral está calibrado todavía con cuentas reales: eso es justo lo que hará esta repetición el
 día de la cuenta real (lista del día, punto 16). Los límites de «ruidosa» (1 al mes, 1 a la semana por regla) salen del
 objetivo del plan, no de datos. Los 2 días de retraso de las importadas son un supuesto.
+
+## Mejora U6 U8 U9 U12 G4 P3 · «Hoy, Cartera y tarjeta» (tanda 4, lote 4A, 29 nov 2026)
+
+Solo pantallas: ninguna regla, aviso ni cupo cambia. La presentación pura vive en `lib/ads/hoy-cartera.ts` (sin
+dependencias de servidor; la usan Hoy, la tarjeta, Cartera y las pruebas).
+
+- **U6 · Hoy en treinta segundos.** Arriba, un bloque con el tono de lo peor que hay (rojo si hay urgentes): «2 urgentes:
+  empieza por ahí», enlaces a cada banda con su número (`todayHeadline`), «Datos completos hasta el 28 nov · última descarga
+  hoy 06:30» y la cobertura plegada («23 de 25 cuentas comprobadas · evaluado hoy 09:12 · ver cuáles no», con las cuentas sin
+  comprobar y sus fuentes, las reglas ciegas y «después del clic»). Orden de las bandas (`TODAY_ORDER`): Urgente → Vencido →
+  Por decidir → Tareas por aprobar → Lotes → Esperando → En seguimiento. Después, el diagnóstico en sombra y los últimos
+  cambios. Lo técnico (descarga, MCC, cupo de la API y los hallazgos del responsable técnico) va al final, plegado y solo para
+  administración. Se quita la tabla «Descarga por cuenta»: duplicaba Cartera y Ajustes.
+- **U8 · Tarjeta.** Tres respuestas a la vista («Ya está arreglado», «Lo arreglo yo», «Esperando al cliente…») y «Más» con
+  las otras cinco y su explicación en texto (no en `title`). Mismas claves del motor (`RESPONSE_OPTIONS`); solo cambian los
+  textos. «Guardar como caso de oro» solo en los cerrados (necesita desenlace). Sin el número del catálogo en la insignia y
+  «X € al día en riesgo» (U10).
+- **U9 · Cartera.** Buscador (cuenta, cliente sin tildes; número con o sin guiones) y filtros «Con urgentes», «Revisión
+  vencida», «Sin comprobar» y nivel (los niveles entre sí con «o», el resto con «y»), con recuento, «Quitar filtros» y estado
+  vacío propio. Primera columna fija al desplazar. P3: las columnas de texto se ordenan de la A a la Z al primer clic.
+- **U12 · Cartera.** Bajo el título, la misma línea de frescura que Hoy (`dataFreshness`): día completo más reciente entre las
+  cuentas, última descarga de métricas que fue bien y cuántas cuentas van más atrasadas. Sin ningún día completo lo dice; no
+  inventa fechas. `portfolioView` devuelve `freshness` y cada fila `lastComplete` (la ficha, lote 4B, puede usarlos).
+- **G4 · Enlace a Google Ads.** `lib/ads/links.ts` es el único sitio que construye un enlace a la interfaz
+  (`adsDeepLink`); lo usan la tarjeta, el lote de términos y la pantalla Hallazgo. `DEEP_LINK_VERIFIED = false`: URL genérica
+  de la vista, sin parámetros de cuenta ni de campaña, y cada botón dice «comprueba arriba que estás en 123-456-7890» con el
+  número copiable (degradación de U5). La pantalla Hallazgo llevaba `__e` y `campaignId` sin verificar: se quitan. **Por
+  verificar el día de la cuenta real** (lista en la cabecera de `links.ts`): qué parámetro elige la cuenta (¿`ocid`, un id
+  interno que la API no da?) y cuál la campaña; que cambie de cuenta de verdad con otra abierta antes; entonces rellenar los
+  parámetros, poner `DEEP_LINK_VERIFIED = true` y cubrirlo con una prueba. Las rutas `/aw/overview`, `/aw/campaigns` y
+  `/aw/changehistory` tampoco están comprobadas (la de negativas ya se usaba).
+- **P3 · Resumen semanal.** `weeklyAccountText` (en `revision-rules.ts`) da el texto de UNA cuenta; `weeklyLines` lo usa sin
+  cambiar sus líneas (informe de Operaciones) y la pantalla usa `weekSummaryRows`, que casa por identificador: dos cuentas con
+  el mismo nombre o prefijo ya no se mezclan.

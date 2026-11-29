@@ -87,10 +87,21 @@ export function todayCounts(v: TodayCountsInput, proposals: number): Record<Toda
 }
 
 /** Las bandas con algo, en el orden de Hoy, para la línea de arriba («2 urgentes · 1 vencido · 4 por decidir»). */
-export function todayHeadline(c: Record<TodayBand, number>): { tone: 'danger' | 'warning' | 'success'; text: string; bands: { band: TodayBand; count: number; label: string }[] } {
+export function todayHeadline(
+  c: Record<TodayBand, number>,
+  cov: { checked: number; total: number; evaluated: boolean } = { checked: 1, total: 1, evaluated: true }
+): { tone: 'danger' | 'warning' | 'success'; text: string; bands: { band: TodayBand; count: number; label: string }[] } {
   const bands = TODAY_ORDER.filter((b) => c[b] > 0 && b !== 'seguimiento').map((b) => ({ band: b, count: c[b], label: `${c[b]} ${bandWord(b, c[b])}` }));
-  const tone = c.urgente > 0 ? 'danger' : c.vencido + c.por_decidir + c.tareas + c.lotes > 0 ? 'warning' : 'success';
-  const text = c.urgente > 0 ? `${c.urgente} urgente${c.urgente > 1 ? 's' : ''}: empieza por ahí.` : bands.length ? 'Nada urgente. Lo demás puede esperar a que lo mires con calma.' : 'Nada pendiente hoy en las cuentas comprobadas.';
+  const pending = c.vencido + c.por_decidir + c.tareas + c.lotes > 0;
+  // «Cero frente a sin dato»: sin evaluación o con cuentas sin comprobar, «nada pendiente» nunca sale en verde.
+  const blind = !cov.evaluated || cov.checked < cov.total;
+  const tone = c.urgente > 0 ? 'danger' : pending || blind ? 'warning' : 'success';
+  let text: string;
+  if (c.urgente > 0) text = `${c.urgente} urgente${c.urgente > 1 ? 's' : ''}: empieza por ahí.`;
+  else if (!cov.evaluated) text = 'Las reglas aún no se han evaluado: que no haya nada no significa que todo esté bien.';
+  else if (bands.length) text = `Nada urgente${blind ? ` en las ${cov.checked} cuentas comprobadas` : ''}. Lo demás puede esperar a que lo mires con calma.`;
+  else if (blind) text = `Sin hallazgos en ${cov.checked === 1 ? 'la cuenta comprobada' : `las ${cov.checked} cuentas comprobadas`}; ${cov.total - cov.checked} no se ${cov.total - cov.checked === 1 ? 'pudo' : 'pudieron'} comprobar.`;
+  else text = 'Nada pendiente hoy: todas las cuentas comprobadas y sin hallazgos.';
   return { tone, text, bands };
 }
 

@@ -42,7 +42,8 @@ export function FindingCard({ f, canEdit, showAccount = true, canGolden }: { f: 
   const [msg, setMsg] = useState<{ ok: boolean; text: string; url?: string | null } | null>(null);
   const live = f.status === 'abierto' || f.status === 'silenciado';
   const option = OPTIONS.find((o) => o.key === open);
-  const link = f.customerId ? adsDeepLink({ customerId: f.customerId, view: f.campaignName ? 'campanas' : 'resumen' }) : null;
+  // Revisor: una cuenta simulada no existe en Google Ads: sin enlace.
+  const link = f.customerId && !f.simulated ? adsDeepLink({ customerId: f.customerId, view: f.campaignName ? 'campanas' : 'resumen' }) : null;
   const noPostpones = (k: ResponseKey) => k === 'posponer' && f.postponesLeft === 0;
 
   const send = (key: ResponseKey) =>

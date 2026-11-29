@@ -39,6 +39,18 @@ describe('U6: Hoy en treinta segundos', () => {
     expect(b.tone).toBe('success');
     expect(b.bands).toEqual([]);
   });
+  it('cero frente a sin dato: sin evaluación o con cuentas sin comprobar, «nada pendiente» nunca es verde', () => {
+    const empty = todayCounts(view({}), 0);
+    const blind = todayHeadline(empty, { checked: 20, total: 25, evaluated: true });
+    expect(blind.tone).toBe('warning');
+    expect(blind.text).toBe('Sin hallazgos en las 20 cuentas comprobadas; 5 no se pudieron comprobar.');
+    const notEval = todayHeadline(empty, { checked: 25, total: 25, evaluated: false });
+    expect(notEval.tone).toBe('warning');
+    expect(notEval.text).toMatch(/aún no se han evaluado/);
+    expect(todayHeadline(empty, { checked: 0, total: 3, evaluated: true }).tone).toBe('warning');
+    expect(todayHeadline(empty, { checked: 25, total: 25, evaluated: true }).tone).toBe('success');
+    expect(todayHeadline(todayCounts(view({ decisions: 1 }), 0), { checked: 2, total: 3, evaluated: true }).text).toMatch(/^Nada urgente en las 2 cuentas comprobadas/);
+  });
   it('solo «esperando a terceros» no es algo por decidir: tono verde', () => {
     expect(todayHeadline(todayCounts(view({ waiting: 2 }), 0)).tone).toBe('success');
   });

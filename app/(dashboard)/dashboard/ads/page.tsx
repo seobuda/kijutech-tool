@@ -42,7 +42,7 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
   // Paso 6: diagnóstico de caídas en sombra (lo que habría avisado y lo que te falta puntuar).
   const diag = await shadowBadge(user.tenantId, user.id).catch(() => null);
   const counts = todayCounts(view, proposals.length);
-  const headline = todayHeadline(counts);
+  const headline = todayHeadline(counts, { checked: coverage.checked, total: coverage.total, evaluated: Boolean(view.evaluatedAt) });
   const queueTotal = Object.values(counts).reduce((s, n) => s + n, 0);
   const unchecked = coverage.accounts.filter((a) => !a.checked);
   const actions = (
@@ -110,6 +110,19 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
                 </nav>
               )}
               <p className="text-xs text-muted-foreground">{view.freshness.text}.</p>
+              {/* Revisor: quien no es admin no ve el bloque técnico, pero tiene que saber que hay cuentas sin vigilar. */}
+              {view.technical.length > 0 && (
+                <p className="text-xs font-medium text-warning-strong">
+                  {view.technical.length} fuente{view.technical.length > 1 ? 's' : ''} de datos propia{view.technical.length > 1 ? 's' : ''} sin datos: esas cuentas no se vigilan mientras tanto.{' '}
+                  {isAdmin ? (
+                    <a className="underline" href="#tecnico">
+                      Ver el detalle técnico
+                    </a>
+                  ) : (
+                    'Avisa a administración.'
+                  )}
+                </p>
+              )}
               <details className="text-xs text-muted-foreground">
                 <summary className={`cursor-pointer ${unchecked.length ? 'font-medium text-warning-strong' : ''}`}>
                   {coverageLine(coverage, view.evaluatedAt)}
@@ -341,7 +354,7 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
 
           {/* U6: lo técnico, solo administración y al final (la descarga por cuenta está en Cartera y en Ajustes). */}
           {isAdmin && (
-            <details className="rounded-xl border bg-card p-4 shadow-xs" open={view.technical.length > 0}>
+            <details id="tecnico" className="scroll-mt-20 rounded-xl border bg-card p-4 shadow-xs" open={view.technical.length > 0}>
               <summary className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
                 <Wrench className="size-4" aria-hidden /> Técnico (solo administración){view.technical.length ? `: ${view.technical.length} fuente${view.technical.length > 1 ? 's' : ''} sin datos` : ''}
               </summary>
