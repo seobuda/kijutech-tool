@@ -82,7 +82,13 @@ export type AuditQueryKey =
   | 'audit_geo_names'
   | 'audit_search_terms'
   | 'audit_recommendations'
-  | 'audit_optimization_score';
+  | 'audit_optimization_score'
+  // Lote 6C (G6): negativas ya puestas y enlaces de sitio (consultas aisladas, lib/ads/audit-queries.ts).
+  | 'audit_negatives_campaign'
+  | 'audit_negative_list_links'
+  | 'audit_negative_list_items'
+  | 'audit_sitelinks_campaign'
+  | 'audit_sitelinks_customer';
 
 /** Mejora D2: las dos formas conocidas de las fechas de la campaña [sin verificar cuál vale en v26]. */
 export type CampaignDatesVariant = 'date' | 'date_time';

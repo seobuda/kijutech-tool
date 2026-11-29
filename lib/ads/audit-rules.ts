@@ -9,9 +9,9 @@
 import { addDays } from '@/lib/ads/rules';
 import { CITIES, NATIONAL_WORDS, PROVINCES } from '@/lib/ads/places-es';
 import { AUDIT_CONTROLS, AUDIT_RESPONSE_LABEL, AUDIT_STATUS_LABEL, CONTROL_INFO, FICHA_FACT_LABEL, TANDA_LABEL, type AuditControl, type AuditResponse, type AuditStatus, type FichaFact, type Risk } from '@/lib/ads/audit-labels';
-import type { AdTypeRow, AuditCampaign, AutomationRow, CallAssetRow, ExclusionRow, GeoNameRow, GeoTargetRow, MigrationRow, NetworkRow, RecommendationRow, RecSubscriptionRow, SearchTermRow, UserLocationRow } from '@/lib/ads/audit-queries';
+import type { AdTypeRow, AuditCampaign, AutomationRow, CallAssetRow, ExclusionRow, GeoNameRow, GeoTargetRow, MigrationRow, NegativeRow, NegativesData, NetworkRow, RecommendationRow, RecSubscriptionRow, SearchTermRow, SitelinkRow, UserLocationRow } from '@/lib/ads/audit-queries';
 import type { Thresholds } from '@/lib/ads/thresholds';
-import { countsMany } from '@/lib/ads/finding-rules';
+import { classifyLanding, countsMany } from '@/lib/ads/finding-rules';
 
 export { AUDIT_CONTROLS, CONTROL_INFO, type AuditControl, type AuditStatus, type FichaFact };
 
@@ -30,7 +30,10 @@ export const AUDIT_DATA_KINDS = {
   ubicacion_usuario: { refreshDays: 7 },
   objetivos_geo: { refreshDays: 7 },
   terminos: { refreshDays: 7 },
-  recomendaciones: { refreshDays: 7 }
+  recomendaciones: { refreshDays: 7 },
+  // Lote 6C (G6): negativas ya puestas (semanal: cambian poco) y enlaces de sitio (diario: una web se cae cualquier día).
+  negativas: { refreshDays: 7 },
+  enlaces_sitio: { refreshDays: 1 }
 } as const;
 export type AuditDataKind = keyof typeof AUDIT_DATA_KINDS;
 
@@ -47,6 +50,9 @@ export type AuditData = {
   objetivos_geo: { targets: GeoTargetRow[]; names: GeoNameRow[] };
   terminos: SearchTermRow[];
   recomendaciones: { list: RecommendationRow[]; score: number | null };
+  negativas: NegativesData;
+  /** `checks`: última comprobación de cada página (se arrastra entre pasadas para contar fallos seguidos). */
+  enlaces_sitio: { links: SitelinkRow[]; checks: SitelinkCheck[]; capped: number };
 };
 export type DataSlot<K extends AuditDataKind> = { ok: boolean; error: string | null; syncedAt: Date | null; from: string | null; to: string | null; rows: AuditData[K] | null };
 
@@ -162,6 +168,8 @@ export type AuditInput = {
   t: Thresholds;
   /** D13 (lote 5B): CPL máximo del objetivo del cliente (null o ausente si no hay), para el «gasto insignificante». */
   cplMax?: number | null;
+  /** Lote 6C (G6): términos con conversiones en 90 días por campaña (del lote de términos). null = sin términos descargados. */
+  convertingTerms?: { campaignNativeId: string; termNorm: string; term: string; conversions: number }[] | null;
 };
 
 export type Prediction = { hipotesis: string; metrica: string; esperado: string; ventanaDias: number; vueltaAtras: string };
@@ -905,6 +913,147 @@ export function ctlCallAsset(a: AuditInput): AuditResult {
   return withFicha(result('recurso_llamada', 'mal', 'El recurso de llamada no cuadra con el negocio', { lines: problems, todo, data: { assets: calls.rows.length, wrong: wrong.length } }), ['telefono', ...(noSchedule.length ? (['horario'] as FichaFact[]) : [])], a);
 }
 
+// --- Lote 6C (G6): negativas que bloquean y enlaces de sitio rotos ------------------------------------------------------
+
+/**
+ * ¿Bloquea esta negativa este texto (palabra clave o término)? Textos ya normalizados. Exacta: igual. Frase: las palabras
+ * seguidas dentro. Amplia: todas sus palabras, en cualquier orden. Aproximado: Google añade variantes cercanas que aquí no
+ * se ven (lo dice el control).
+ */
+export function negativeHits(neg: string, match: 'EXACT' | 'PHRASE' | 'BROAD', text: string): boolean {
+  if (!neg || !text) return false;
+  if (match === 'EXACT') return neg === text;
+  if (match === 'PHRASE') return ` ${text} `.includes(` ${neg} `);
+  const words = new Set(text.split(' '));
+  return neg.split(' ').every((w) => words.has(w));
+}
+
+type NegIndex = { exact: Map<string, NegativeRow>; phrase: Map<string, NegativeRow>; broad: NegativeRow[] };
+function negIndex(list: NegativeRow[]): NegIndex {
+  const ix: NegIndex = { exact: new Map(), phrase: new Map(), broad: [] };
+  for (const n of list) {
+    if (n.match === 'EXACT') ix.exact.set(n.text, ix.exact.get(n.text) ?? n);
+    else if (n.match === 'PHRASE') ix.phrase.set(n.text, ix.phrase.get(n.text) ?? n);
+    else ix.broad.push(n);
+  }
+  return ix;
+}
+/** La primera negativa del índice que bloquea el texto (frase: por cada trozo seguido del texto, sin recorrer las 20.000). */
+function blockedBy(ix: NegIndex, text: string): NegativeRow | null {
+  const exact = ix.exact.get(text);
+  if (exact) return exact;
+  const w = text.split(' ');
+  for (let i = 0; i < w.length; i++) for (let j = i + 1; j <= w.length; j++) {
+    const hit = ix.phrase.get(w.slice(i, j).join(' '));
+    if (hit) return hit;
+  }
+  return ix.broad.find((n) => negativeHits(n.text, 'BROAD', text)) ?? null;
+}
+
+export type NegativeConflict = { campaignNativeId: string; neg: NegativeRow; what: 'palabra_clave' | 'termino'; text: string; conversions: number | null };
+
+/** Cruza las negativas de cada campaña (las suyas y las de sus listas) con sus palabras clave activas y sus términos que convirtieron. */
+export function negativeConflicts(data: NegativesData, convertingTerms: { campaignNativeId: string; termNorm: string; conversions: number }[] | null): NegativeConflict[] {
+  const byList = new Map<string, NegativeRow[]>();
+  for (const n of data.negatives) if (n.level === 'lista' && n.listId) byList.set(n.listId, [...(byList.get(n.listId) ?? []), n]);
+  const campaigns = new Set([...data.keywords.map((k) => k.campaignNativeId), ...(convertingTerms ?? []).map((t) => t.campaignNativeId)]);
+  const out: NegativeConflict[] = [];
+  const seen = new Set<string>();
+  for (const c of campaigns) {
+    const own = data.negatives.filter((n) => n.level === 'campana' && n.campaignNativeId === c);
+    const lists = data.links.filter((l) => l.campaignNativeId === c).flatMap((l) => byList.get(l.listId) ?? []);
+    if (!own.length && !lists.length) continue;
+    const ix = negIndex([...own, ...lists]);
+    const check = (what: NegativeConflict['what'], text: string, conversions: number | null) => {
+      const neg = blockedBy(ix, text);
+      const key = `${c}|${text}`;
+      if (!neg || seen.has(key)) return;
+      seen.add(key);
+      out.push({ campaignNativeId: c, neg, what, text, conversions });
+    };
+    for (const k of data.keywords) if (k.campaignNativeId === c) check('palabra_clave', k.text, null);
+    for (const t of convertingTerms ?? []) if (t.campaignNativeId === c) check('termino', t.termNorm, t.conversions);
+  }
+  return out.sort((x, y) => (y.conversions ?? 0) - (x.conversions ?? 0) || (x.what === y.what ? x.text.localeCompare(y.text, 'es') : x.what === 'palabra_clave' ? -1 : 1));
+}
+
+const matchLabel = (m: string) => (m === 'EXACT' ? 'exacta' : m === 'PHRASE' ? 'de frase' : 'amplia');
+
+export function ctlNegativeConflicts(a: AuditInput): AuditResult {
+  const d = need(a, 'negativas_bloquean', 'negativas');
+  if (!d.ok) return d.res;
+  const conv = a.convertingTerms ?? null;
+  const conflicts = negativeConflicts(d.rows, conv);
+  const notes = [
+    `${plural(d.rows.negatives.length, 'negativa revisada', 'negativas revisadas')} (de campaña y de ${plural(new Set(d.rows.links.map((l) => l.listId)).size, 'lista', 'listas')}) frente a ${plural(d.rows.keywords.length, 'palabra clave activa', 'palabras clave activas')}${conv === null ? '; los términos que convirtieron no se pudieron cruzar (todavía no hay términos descargados)' : ` y ${plural(conv.length, 'término que convirtió', 'términos que convirtieron')} en 90 días`}.`,
+    'Comprobación aproximada: Google también bloquea variantes cercanas que aquí no se ven. Las negativas de grupo de anuncios no se miran.'
+  ];
+  if (!conflicts.length) return result('negativas_bloquean', 'bien', 'Ninguna negativa bloquea una palabra clave activa ni un término que convertía', { lines: notes });
+  const where = (n: NegativeRow) => (n.level === 'lista' ? `la lista «${n.listName ?? n.listId}»` : 'la campaña');
+  const kw = conflicts.filter((c) => c.what === 'palabra_clave').length;
+  const terms = conflicts.filter((c) => c.what === 'termino');
+  return result('negativas_bloquean', 'mal', terms.length ? `Hay negativas que bloquean términos que traían conversiones${kw ? ' y palabras clave activas' : ''}` : `${plural(kw, 'palabra clave activa bloqueada', 'palabras clave activas bloqueadas')} por una negativa`, {
+    lines: [
+      ...conflicts.slice(0, 10).map((c) => `${cname(a, c.campaignNativeId)}: la negativa ${matchLabel(c.neg.match)} «${c.neg.text}» (en ${where(c.neg)}) bloquea ${c.what === 'palabra_clave' ? `la palabra clave «${c.text}»` : `el término «${c.text}», que trajo ${(Math.round((c.conversions ?? 0) * 10) / 10).toLocaleString('es-ES')} conversiones en 90 días`}.`),
+      ...(conflicts.length > 10 ? [`…y ${conflicts.length - 10} más.`] : []),
+      ...notes
+    ],
+    todo: [...new Set(conflicts.slice(0, 10).map((c) => (c.neg.level === 'lista' ? `Herramientas → Biblioteca compartida → Listas de palabras clave negativas → «${c.neg.listName ?? c.neg.listId}»: quitar «${c.neg.text}» o pasarla a exacta.` : `${cname(a, c.campaignNativeId)} → Palabras clave negativas: quitar «${c.neg.text}» o pasarla a exacta.`)))],
+    campaignNativeIds: [...new Set(conflicts.map((c) => c.campaignNativeId))],
+    data: { conflicts: conflicts.length, keywords: kw, terms: terms.length }
+  });
+}
+
+/** Una comprobación de un enlace de sitio. `failures`: fallos seguidos (al menos 10 minutos entre uno y otro). */
+export type SitelinkCheck = { url: string; status: string; verdict: 'ok' | 'caida' | 'no_comprobable'; failures: number; checkedAt: string; definitive: boolean };
+export const SITELINK_MIN_GAP_MS = 10 * 60_000;
+
+/**
+ * Paso de la comprobación de un enlace (puro). 404 y 410 son definitivos a la primera (la página no existe); un 5xx o un
+ * fallo de red necesitan dos fallos seguidos con 10 minutos entre ellos, como las páginas de destino; 401/403/429 =
+ * «no comprobable» (cortafuegos ante un bot), nunca «roto».
+ */
+export function sitelinkStep(prev: SitelinkCheck | undefined, url: string, res: { status: number; error?: string | null }, now: Date): SitelinkCheck {
+  const verdict = classifyLanding({ status: res.status, error: res.error ?? null });
+  const label = res.status ? String(res.status) : (res.error ?? 'error de red').slice(0, 40);
+  if (verdict !== 'caida') return { url, status: label, verdict, failures: 0, checkedAt: now.toISOString(), definitive: false };
+  const definitive = res.status === 404 || res.status === 410;
+  const tooSoon = prev?.verdict === 'caida' && now.getTime() - new Date(prev.checkedAt).getTime() < SITELINK_MIN_GAP_MS;
+  if (tooSoon && prev) return { ...prev, definitive: prev.definitive || definitive };
+  return { url, status: label, verdict, failures: prev?.verdict === 'caida' ? prev.failures + 1 : 1, checkedAt: now.toISOString(), definitive };
+}
+export const sitelinkBroken = (c: SitelinkCheck) => c.verdict === 'caida' && (c.definitive || c.failures >= 2);
+
+export function ctlSitelinks(a: AuditInput): AuditResult {
+  const d = need(a, 'enlaces_sitio', 'enlaces_sitio');
+  if (!d.ok) return d.res;
+  const { links, checks, capped } = d.rows;
+  if (!links.length) return result('enlaces_sitio', 'bien', 'Sin enlaces de sitio activos que comprobar', { lines: ['La cuenta no tiene enlaces de sitio activos de cuenta ni de campaña.'] });
+  const byUrl = new Map(checks.map((c) => [c.url, c]));
+  const urls = [...new Set(links.map((l) => l.url))];
+  const broken = urls.filter((u) => byUrl.get(u) && sitelinkBroken(byUrl.get(u)!));
+  const pending = urls.filter((u) => byUrl.get(u)?.verdict === 'caida' && !sitelinkBroken(byUrl.get(u)!));
+  const blocked = urls.filter((u) => byUrl.get(u)?.verdict === 'no_comprobable');
+  const unseen = urls.filter((u) => !byUrl.get(u));
+  const notes = [
+    ...(pending.length ? [`${plural(pending.length, 'página falló', 'páginas fallaron')} una vez; se vuelve a mirar en la próxima pasada antes de llamarla rota.`] : []),
+    ...(blocked.length ? [`${plural(blocked.length, 'página no se pudo', 'páginas no se pudieron')} comprobar (la web rechaza a los robots): míralas a mano.`] : []),
+    ...(unseen.length || capped ? [`${plural(unseen.length, 'página sin comprobar', 'páginas sin comprobar')} todavía${capped ? ` (se comprueban ${urls.length - capped} por pasada)` : ''}.`] : [])
+  ];
+  if (!broken.length) {
+    if (unseen.length + blocked.length === urls.length) return unchecked('enlaces_sitio', 'no se pudo comprobar ninguna de las páginas de los enlaces de sitio', notes);
+    return result('enlaces_sitio', 'bien', `${plural(urls.length, 'enlace de sitio responde', 'enlaces de sitio responden')} bien`, { lines: notes });
+  }
+  const bad = links.filter((l) => broken.includes(l.url));
+  const ids = [...new Set(bad.map((l) => l.campaignNativeId).filter((x): x is string => Boolean(x)))];
+  return result('enlaces_sitio', 'mal', `${plural(broken.length, 'enlace de sitio lleva', 'enlaces de sitio llevan')} a una página rota`, {
+    lines: [...bad.slice(0, 8).map((l) => `«${l.text ?? 'sin texto'}» → ${l.url} (${byUrl.get(l.url)?.status ?? 'error'}) · ${l.level === 'cuenta' ? 'de cuenta' : cname(a, l.campaignNativeId)}.`), ...notes],
+    todo: [...new Set(bad.slice(0, 8).map((l) => `Recursos → Enlaces de sitio: corregir la URL de «${l.text ?? 'sin texto'}» o quitar el enlace (${l.level === 'cuenta' ? 'de la cuenta' : cname(a, l.campaignNativeId)}).`))],
+    campaignNativeIds: ids,
+    data: { broken: broken.length, links: urls.length }
+  });
+}
+
 // --- Todos los controles ------------------------------------------------------------------------------------------------
 
 const RUNNERS: Record<AuditControl, (a: AuditInput) => AuditResult> = {
@@ -925,7 +1074,9 @@ const RUNNERS: Record<AuditControl, (a: AuditInput) => AuditResult> = {
   paginas_elegidas: ctlChosenPages,
   autoaplicadas: ctlAutoApplied,
   recomendaciones: ctlRecommendations,
-  recurso_llamada: ctlCallAsset
+  recurso_llamada: ctlCallAsset,
+  negativas_bloquean: ctlNegativeConflicts,
+  enlaces_sitio: ctlSitelinks
 };
 
 /** Pasa todos los controles. Un fallo de código en uno no tumba los demás: ese queda «no comprobado». */

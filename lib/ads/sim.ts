@@ -156,6 +156,31 @@ const ACCOUNTS: SimAccount[] = [
 
 export const SIM_ACCOUNT_IDS = ACCOUNTS.map((a) => a.id);
 
+// --- Lote 6C (R10): modo de carga -----------------------------------------------------------------------------------------
+// Cuentas de relleno SIN escenario (gasto normal, dos campañas) para medir Hoy, Cartera, la ficha y la evaluación con 25
+// cuentas. APAGADO por defecto: solo lo enciende la prueba de carga (tests/ads-carga.test.ts) en su propio proceso; las
+// cuentas y escenarios de siempre no cambian. Ids «99920000NN» (no chocan con los de siempre).
+let LOAD_ACCOUNTS: SimAccount[] = [];
+export function simSetLoadAccounts(n: number): void {
+  const k = Math.max(0, Math.min(99, Math.floor(n)));
+  LOAD_ACCOUNTS = Array.from({ length: k }, (_, i) => {
+    const nn = String(i + 1).padStart(2, '0');
+    return {
+      id: `99920000${nn}`,
+      name: `SIM · Carga ${nn}`,
+      status: 'ENABLED',
+      startDaysAgo: 500,
+      autoTagging: true,
+      campaigns: [
+        { id: `77${nn}001`, name: `Búsqueda · Servicio ${nn}`, type: 'SEARCH', daily: 25 + (i % 5) * 8, cpc: 1.2 + (i % 4) * 0.4, cr: 0.05 + (i % 3) * 0.01 },
+        { id: `77${nn}002`, name: `PMax · Servicio ${nn}`, type: 'PERFORMANCE_MAX', daily: 15 + (i % 3) * 5, cpc: 0.8, cr: 0.03 }
+      ]
+    } satisfies SimAccount;
+  });
+}
+/** Las cuentas simuladas: las de siempre y, solo en el modo de carga, las de relleno. */
+const allAccounts = (): SimAccount[] => (LOAD_ACCOUNTS.length ? [...ACCOUNTS, ...LOAD_ACCOUNTS] : ACCOUNTS);
+
 // --- Azar determinista ------------------------------------------------------------------------------------------------
 
 function seeded(...parts: string[]): () => number {
@@ -688,7 +713,7 @@ function planCtx(acc: SimAccount, now: Date): SimPlanCtx {
 
 /** Contexto simulado de planificación de una cuenta (para las fuentes que no son de Google Ads). null si no existe. */
 export function simPlanContext(customerId: string, now: Date = new Date()): SimPlanCtx | null {
-  const acc = ACCOUNTS.find((a) => a.id === customerId);
+  const acc = allAccounts().find((a) => a.id === customerId);
   return acc ? planCtx(acc, now) : null;
 }
 
@@ -869,9 +894,32 @@ function auditRows(acc: SimAccount, query: AdsQuery, now: Date): ApiRow[] | null
           : [];
     case 'audit_optimization_score':
       return [{ customer: { id: acc.id, optimizationScore: acc.id === '9990000002' ? 0.64 : 0.81 } }];
+    // Lote 6C (G6). Abogados: la negativa de frase «laboral» de «Accidentes» bloquea su palabra clave «abogado accidente
+    // laboral», y su lista «Negativas generales» (con «gratis») no bloquea nada. Fontanería: un enlace de sitio de campaña
+    // lleva a una página que ya no existe (404). El resto, sin conflictos y con enlaces que responden.
+    case 'audit_negatives_campaign':
+      return acc.id === '9990000003' ? [{ campaign: { id: '3300002' }, campaignCriterion: { keyword: { text: 'laboral', matchType: 'PHRASE' } } }, { campaign: { id: '3300001' }, campaignCriterion: { keyword: { text: 'curso', matchType: 'BROAD' } } }] : [];
+    case 'audit_negative_list_links':
+      return acc.id === '9990000003' ? search.map((c) => ({ campaign: { id: c.id }, sharedSet: { id: '3390001', name: 'Negativas generales' }, campaignSharedSet: { status: 'ENABLED' } })) : [];
+    case 'audit_negative_list_items':
+      return acc.id === '9990000003' ? [{ sharedSet: { id: '3390001' }, sharedCriterion: { keyword: { text: 'gratis', matchType: 'PHRASE' } } }] : [];
+    case 'audit_sitelinks_campaign':
+      return acc.id === '9990000002'
+        ? [
+            { campaign: { id: '2200001' }, asset: { id: '7700021', sitelinkAsset: { linkText: 'Contacto' }, finalUrls: ['https://sim2.example/contacto'] } },
+            { campaign: { id: '2200001' }, asset: { id: '7700022', sitelinkAsset: { linkText: 'Ofertas de verano' }, finalUrls: ['https://sim2.example/ofertas-verano'] } }
+          ]
+        : [];
+    case 'audit_sitelinks_customer':
+      return acc.id === '9990000001' ? [{ asset: { id: '7700011', sitelinkAsset: { linkText: 'Pide cita' }, finalUrls: ['https://sim1.example/cita'] } }] : [];
     default:
       return null;
   }
+}
+
+/** Lote 6C: estado HTTP simulado de la página de un enlace de sitio (las cuentas simuladas nunca salen a internet). */
+export function simSitelinkStatus(url: string): number {
+  return /\/ofertas-verano(\/|$|\?)/.test(url) ? 404 : 200;
 }
 
 // --- Paso 4: términos de búsqueda por día (lote de términos) ------------------------------------------------------------
@@ -1032,12 +1080,12 @@ export function simQuery(customerId: string, query: AdsQuery, now: Date = new Da
     if (query.key !== 'customer_clients') return [];
     return [
       { customerClient: { id: SIM_MCC, descriptiveName: 'SIM · MCC de la agencia', currencyCode: 'EUR', timeZone: TZ, status: 'ENABLED', manager: true, testAccount: false, level: '0' } },
-      ...ACCOUNTS.map((a) => ({ customerClient: { id: a.id, descriptiveName: a.name, currencyCode: 'EUR', timeZone: TZ, status: a.status, manager: false, testAccount: false, level: '1' } })),
+      ...allAccounts().map((a) => ({ customerClient: { id: a.id, descriptiveName: a.name, currencyCode: 'EUR', timeZone: TZ, status: a.status, manager: false, testAccount: false, level: '1' } })),
       { customerClient: { id: '9990000099', descriptiveName: 'SIM · Sub-MCC', currencyCode: 'EUR', timeZone: TZ, status: 'ENABLED', manager: true, testAccount: false, level: '1' } },
       { customerClient: { id: '9990000098', descriptiveName: 'SIM · Cuenta de prueba', currencyCode: 'EUR', timeZone: TZ, status: 'ENABLED', manager: false, testAccount: true, level: '1' } }
     ];
   }
-  const acc = ACCOUNTS.find((a) => a.id === customerId);
+  const acc = allAccounts().find((a) => a.id === customerId);
   return acc ? rowsFor(acc, query, now) : [];
 }
 
@@ -1096,7 +1144,7 @@ function signalRows(acc: SimAccount, query: AdsQuery, now: Date): ApiRow[] | nul
 
 /** Leads simulados del CRM de una cuenta (las simuladas nunca se vinculan a clientes ni leen el CRM real). */
 export function simCrm(customerId: string, now: Date = new Date()): { dataFrom: string; completeThrough: string; days: { day: string; total: number; paid: number; google: number }[]; utmCampaigns: { name: string; n: number }[] } | null {
-  const acc = ACCOUNTS.find((a) => a.id === customerId);
+  const acc = allAccounts().find((a) => a.id === customerId);
   if (!acc) return null;
   const today = zonedParts(now, TZ).date;
   const dataFrom = addDays(today, -130);
@@ -1126,7 +1174,7 @@ export function simCrm(customerId: string, now: Date = new Date()): { dataFrom: 
 
 /** Cierre que se siembra en modo simulado (EST-10), en días desde hoy. */
 export function simClosure(customerId: string): { fromDays: number; toDays: number; reason: string } | null {
-  return ACCOUNTS.find((a) => a.id === customerId)?.closure ?? null;
+  return allAccounts().find((a) => a.id === customerId)?.closure ?? null;
 }
 
 /** HTML simulado de una página de destino (MED-18). `past`: antes del escenario (el formulario aún estaba). */

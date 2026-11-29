@@ -99,7 +99,44 @@ export const AQ = {
       { from, to, limit }
     ),
   recommendations: (): AdsQuery => audq('audit_recommendations', `SELECT recommendation.resource_name, recommendation.type, recommendation.campaign FROM recommendation`),
-  optimizationScore: (): AdsQuery => audq('audit_optimization_score', `SELECT customer.id, customer.optimization_score FROM customer`)
+  optimizationScore: (): AdsQuery => audq('audit_optimization_score', `SELECT customer.id, customer.optimization_score FROM customer`),
+  // --- Lote 6C (G6): negativas ya puestas y enlaces de sitio. [no verificado en v26] Aisladas como las demás: si Google
+  // rechaza una, solo su control queda «no comprobado». Solo lectura.
+  /** Negativas de palabra clave a nivel de campaña. */
+  negativesCampaign: (): AdsQuery =>
+    audq(
+      'audit_negatives_campaign',
+      `SELECT campaign.id, campaign_criterion.keyword.text, campaign_criterion.keyword.match_type FROM campaign_criterion
+       WHERE campaign_criterion.negative = TRUE AND campaign_criterion.type = 'KEYWORD' AND campaign.status = 'ENABLED'`
+    ),
+  /** Qué listas de negativas tiene cada campaña activa. */
+  negativeListLinks: (): AdsQuery =>
+    audq(
+      'audit_negative_list_links',
+      `SELECT campaign.id, shared_set.id, shared_set.name FROM campaign_shared_set
+       WHERE shared_set.type = 'NEGATIVE_KEYWORDS' AND campaign_shared_set.status = 'ENABLED' AND campaign.status = 'ENABLED'`
+    ),
+  /** Las negativas de esas listas (tope de 20.000: una lista de negativas admite hasta 5.000 y una cuenta, 20). */
+  negativeListItems: (): AdsQuery =>
+    audq(
+      'audit_negative_list_items',
+      `SELECT shared_set.id, shared_criterion.keyword.text, shared_criterion.keyword.match_type FROM shared_criterion
+       WHERE shared_set.type = 'NEGATIVE_KEYWORDS' AND shared_criterion.type = 'KEYWORD' LIMIT 20000`
+    ),
+  /** Enlaces de sitio activos de campaña (texto y URL final). */
+  sitelinksCampaign: (): AdsQuery =>
+    audq(
+      'audit_sitelinks_campaign',
+      `SELECT campaign.id, asset.id, asset.sitelink_asset.link_text, asset.final_urls FROM campaign_asset
+       WHERE campaign_asset.field_type = 'SITELINK' AND campaign_asset.status = 'ENABLED' AND campaign.status = 'ENABLED'`
+    ),
+  /** Enlaces de sitio activos de cuenta. */
+  sitelinksCustomer: (): AdsQuery =>
+    audq(
+      'audit_sitelinks_customer',
+      `SELECT asset.id, asset.sitelink_asset.link_text, asset.final_urls FROM customer_asset
+       WHERE customer_asset.field_type = 'SITELINK' AND customer_asset.status = 'ENABLED'`
+    )
 };
 
 // --- Traducción -------------------------------------------------------------------------------------------------------
@@ -284,4 +321,66 @@ export function parseRecommendations(rows: ApiRow[]): RecommendationRow[] {
 
 export function parseOptimizationScore(rows: ApiRow[]): number | null {
   return num(obj(rows[0]?.customer).optimizationScore);
+}
+
+// --- Lote 6C (G6): negativas existentes y enlaces de sitio ---------------------------------------------------------------
+
+/** Igual que `normTerm` de term-rules.ts (aquí sin importarlo: term-rules importa audit-rules y se haría un ciclo). */
+export function normKw(s: string | null | undefined): string {
+  return String(s ?? '')
+    .toLowerCase()
+    .replace(/ñ/g, '\u0001')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/\u0001/g, 'ñ')
+    .replace(/[^a-z0-9ñ]+/g, ' ')
+    .trim()
+    .slice(0, 300);
+}
+const matchOf = (v: unknown): 'EXACT' | 'PHRASE' | 'BROAD' | null => (v === 'EXACT' || v === 'PHRASE' || v === 'BROAD' ? v : null);
+
+export type NegativeRow = { level: 'campana' | 'lista'; campaignNativeId: string | null; listId: string | null; listName: string | null; text: string; match: 'EXACT' | 'PHRASE' | 'BROAD' };
+export type NegativesData = { negatives: NegativeRow[]; links: { campaignNativeId: string; listId: string; listName: string | null }[]; keywords: { campaignNativeId: string; text: string; match: string }[] };
+
+export function parseCampaignNegatives(rows: ApiRow[]): NegativeRow[] {
+  return rows
+    .map((r): NegativeRow | null => {
+      const k = obj(obj(r.campaignCriterion).keyword);
+      const match = matchOf(k.matchType);
+      const text = normKw(str(k.text));
+      const id = str(obj(r.campaign).id);
+      return match && text && id ? { level: 'campana', campaignNativeId: id, listId: null, listName: null, text, match } : null;
+    })
+    .filter((x): x is NegativeRow => x !== null);
+}
+
+export function parseNegativeListLinks(rows: ApiRow[]): NegativesData['links'] {
+  return rows
+    .map((r) => ({ campaignNativeId: str(obj(r.campaign).id) ?? '', listId: str(obj(r.sharedSet).id) ?? '', listName: str(obj(r.sharedSet).name) }))
+    .filter((l) => l.campaignNativeId && l.listId);
+}
+
+export function parseNegativeListItems(rows: ApiRow[], names: Map<string, string | null>): NegativeRow[] {
+  return rows
+    .map((r): NegativeRow | null => {
+      const k = obj(obj(r.sharedCriterion).keyword);
+      const match = matchOf(k.matchType);
+      const text = normKw(str(k.text));
+      const id = str(obj(r.sharedSet).id);
+      return match && text && id ? { level: 'lista', campaignNativeId: null, listId: id, listName: names.get(id) ?? null, text, match } : null;
+    })
+    .filter((x): x is NegativeRow => x !== null);
+}
+
+export type SitelinkRow = { level: 'cuenta' | 'campana'; campaignNativeId: string | null; assetId: string; text: string | null; url: string };
+
+export function parseSitelinks(campaignRows: ApiRow[], customerRows: ApiRow[]): SitelinkRow[] {
+  const one = (r: ApiRow, level: SitelinkRow['level']): SitelinkRow[] => {
+    const a = obj(r.asset);
+    const urls = Array.isArray(a.finalUrls) ? a.finalUrls.map((u) => String(u)) : [];
+    const id = str(a.id);
+    if (!id) return [];
+    return urls.filter((u) => /^https?:\/\//i.test(u)).slice(0, 1).map((url) => ({ level, campaignNativeId: level === 'campana' ? str(obj(r.campaign).id) : null, assetId: id, text: str(obj(a.sitelinkAsset).linkText), url }));
+  };
+  return [...customerRows.flatMap((r) => one(r, 'cuenta')), ...campaignRows.flatMap((r) => one(r, 'campana'))];
 }
