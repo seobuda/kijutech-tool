@@ -159,7 +159,7 @@ export async function judgeTerms(tenantId: string, gate: JudgeGate, ficha: TermF
     run.asked += batch.length;
     try {
       const res = await callAI({ tenantId, function: 'ads_juez_terminos', promptKey: JUDGE_PROMPT, model: JUDGE_MODEL, preferredProvider: 'anthropic', requireProvider: 'anthropic', noFallback: true, maxTokens: 4000, timeoutMs: 120_000, messages: [{ role: 'system', content: prompt.system_prompt }, { role: 'user', content: user }] });
-      await ensureCost(res.jobId, res.input_tokens, res.output_tokens);
+      run.costUsd += await ensureCost(res.jobId, res.input_tokens, res.output_tokens);
       // Una salida cortada no es JSON válido: no se guarda nada de ese lote.
       const parsed = parseJudgeResponse(res.content, batch.map((b) => b.termNorm), res.model || JUDGE_MODEL);
       if (!parsed) {
@@ -181,9 +181,12 @@ export async function judgeTerms(tenantId: string, gate: JudgeGate, ficha: TermF
 }
 
 /** Si la pasarela no puso coste (modelo sin precio), se anota uno por arriba para que el tope lo cuente (I1). */
-async function ensureCost(jobId: string, input: number, output: number): Promise<void> {
+async function ensureCost(jobId: string, input: number, output: number): Promise<number> {
   const [j] = await db.select({ c: aiJobs.estimatedCost }).from(aiJobs).where(eq(aiJobs.id, jobId)).limit(1);
-  if (j && j.c === null) await db.update(aiJobs).set({ estimatedCost: ((input / 1000) * FALLBACK_USD_PER_1K.input + (output / 1000) * FALLBACK_USD_PER_1K.output).toFixed(6) }).where(eq(aiJobs.id, jobId));
+  if (j && j.c !== null) return Number(j.c);
+  const usd = (input / 1000) * FALLBACK_USD_PER_1K.input + (output / 1000) * FALLBACK_USD_PER_1K.output;
+  if (j) await db.update(aiJobs).set({ estimatedCost: usd.toFixed(6) }).where(eq(aiJobs.id, jobId));
+  return usd;
 }
 
 // --- Similitud (embeddings) -----------------------------------------------------------------------------------------------

@@ -659,6 +659,13 @@
       "when": 1799300000000,
       "tag": "0093_ads_avisos_tareas",
       "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1799400000000,
+      "tag": "0094_ads_juez_terminos_v2",
+      "breakpoints": true
     }
   ]
 }

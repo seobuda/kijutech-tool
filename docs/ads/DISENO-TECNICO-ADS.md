@@ -2182,3 +2182,59 @@ Google está sin comprobar). Queda anotado: el «sube de verdad según el CRM» 
 que en una conexión real podrían incluir llamadas (en el simulado son solo formularios); y la alarma, como la de D1, es
 estadística sin segunda señal: un cambio de oferta que duplique la tasa de conversión de verdad avisaría con confianza alta
 si no hay CRM que lo confirme.
+
+## Mejora D7 y D8: el lote de términos no bloquea lo que vende y ve la cola larga (revisión del 29 nov, P1)
+
+**Problema.** D7: el léxico proponía como negativa de frase, con riesgo R1 (aplicable con un clic), palabras que en
+captación local son intención de compra («presupuesto gratis», «primera consulta gratuita»), que para ciertos sectores son
+el servicio («salario» para un laboralista, «casero» para un abogado o una inmobiliaria, «segunda mano» para un
+concesionario), calles con nombre de ciudad («calle Valencia») y, por n-grama, «precio» u «opiniones». Una conversión
+fraccionada (0,08, atribución basada en datos) blindaba un término y frenaba frases útiles. D8: el juez solo veía términos
+con gasto ≥ 0,25 × CPL; la cola larga (1-3 clics), que es donde está el gasto ajeno, no se proponía nunca, y lo que el juez
+veía iba siempre en exacta (vuelve con otra redacción).
+
+**Qué cambia (código, `lib/ads/term-rules.ts`):**
+- `freeIsPurchaseIntent`: «gratis/gratuito» a 3 palabras o menos de presupuesto, consulta, visita, valoración, diagnóstico,
+  estudio, revisión, desplazamiento, envío, prueba, sesión, clase, tasación o medición no cuenta como «gratis».
+- `LEXICON_OFF` + `lexiconSector` (amplía `regulatedSector` de plan-rules, sin importarlo para no crear un ciclo): legal y
+  asesoría sin «sueldo», «salario», «casero», «casera»; inmobiliaria sin «casero», «casera»; motor sin «segunda mano».
+- `placeCounts`: un lugar no cuenta si la palabra anterior (saltando «de», «la»…) es una vía o sitio (calle, avenida,
+  plaza, paseo, puerta, metro…); seis topónimos ambiguos (León, Santander, Ibiza, Jerez, Torrent, Dos Hermanas) solo cuentan
+  con preposición delante. Se hace en el llamador, no en `placesIn` (audit-rules), para no cambiar la auditoría en esta tanda.
+- `PURCHASE_INTENT`: precio, presupuesto, opiniones, tarifa, barato, urgente, cita, teléfono, servicio… nunca son
+  fragmento de n-grama ni de frase del juez.
+- `MIN_REAL_CONVERSION = 0,5` en la protección (intocables), en la regla de intención («dudoso»), en el juez, en la
+  estadística y en los n-gramas. Lo que toca un término con 0 < conversiones < 0,5 se propone, pero con riesgo **R2**.
+- Juez: `judgeEligible` admite ≥ 1 clic; `terminosJuezGastoMin` pasa a 0 por defecto. `lowSimilarityCut` (percentil 10 de la
+  similitud de la cuenta, con 20 valores o más) ordena primero lo muy poco parecido a los servicios; dentro, por gasto; el
+  tope de 200 por lote y la caché siguen igual.
+- Frase del juez (D8.2): si 3 o más términos ajenos comparten un n-grama de 1-2 palabras «puro» (todo término de la cuenta
+  que lo contiene es ajeno o ya va como negativa; ni servicio, ni marca, ni zona, ni intención de compra), una frase R2 con
+  todos como evidencia; si choca, exactas como antes.
+
+**Paquete C: nada nuevo se aplica con un clic.** R2 = se revisa y se pega a mano: `checkApplyRequest` rechaza toda R2 en el
+servidor y la pantalla la saca del botón y lo explica. Son R2: las frases de «gratis» o «curso» con menos de 3 términos
+distintos o con un servicio en alguno; las frases de regla que también bloquearían un término de la cuenta que no parece
+ajeno; las exactas del juez de la cola larga (< 0,25 × CPL, o < 3 clics sin CPL: el umbral de antes de D8); las frases del
+juez; lo que toca una conversión fraccionada; y los n-gramas (que ya eran R2 y hasta ahora sí se podían aplicar con un clic:
+esto **reduce** lo que se aplica con un clic).
+
+**Decisiones tomadas (protocolo de decisión, versión corta: todo es código reversible).**
+1. *Fragmento culpable con código, no con la IA* (Fable pedía pedírselo al juez). Puntos de vista: coste (pedirlo añade
+   tokens de salida en cada término), datos (la caché `ads_term_judgments` no tiene dónde guardarlo sin una migración de
+   esquema, que esta tanda no tiene), dominio (lo que de verdad importa es que la frase no bloquee nada bueno). Alternativas:
+   (a) pedirlo a la IA y guardarlo codificado en `reason`: frágil; (b) columna nueva: migración de esquema; (c) n-gramas
+   sobre lo que el juez ya llama ajeno, con la condición de «pureza»: cero coste, comprobable, determinista. Elegida (c). Lo
+   que se pierde: el juez podría señalar un fragmento que solo aparece en 1-2 términos; con 3 como mínimo da igual.
+2. *R2 fuera del clic* (también los n-gramas, que hoy se podían aplicar). Coherente con lo que Fable define como R2 y con
+   «solo reducir»; Eury los pega desde la lista. Si Enric quiere la cola larga del juez con un clic, es un cambio de una
+   línea (`JUDGE_ONE_CLICK_MIN_CPL_X`).
+3. *Prompt v2* (migración de datos 0094, solo si sigue en la v1): dice expresamente que pedir presupuesto o consulta gratis
+   es intención de compra, que reclamar un salario es servicio para un abogado, y lo de «casero» y las calles. El examen
+   lleva 12 términos nuevos (2 fichas), 7 de ellos críticos. Sin cambio de modelo (Haiku 5.5).
+
+**Coste (D8.4) [supuesto, por medir en el primer lote real].** Un lote de 25 términos ≈ 1.500 tokens de entrada y 1.300 de
+salida: unos 0,009 $ con el precio de reserva que anota la herramienta (1 $ / 5 $ por millón). 200 términos = 8 llamadas ≈
+0,07 $ por cuenta y lote, y solo la primera vez: la caché de 90 días evita repetir. 25 cuentas × 4 lotes al mes, todo
+nuevo, ≈ 7 $; en régimen, mucho menos. El tope mensual de IA de Ads se comprueba antes de cada llamada como hasta ahora, y
+el lote enseña ya lo gastado por el juez («… $ de IA»).

@@ -69,7 +69,7 @@ function ProposalRow({ p, cur, canEdit, open }: { p: ProposalView; cur: string |
         <div className="min-w-0">
           <code className="rounded bg-muted px-1.5 py-0.5 text-sm">{pasteSyntax(p.text, p.matchType)}</code>{' '}
           <span className="text-xs text-muted-foreground">
-            {MATCH_LABEL[p.matchType] ?? p.matchType} · campaña {p.campaignName ?? '—'} · {money(p.cost, cur)} · {p.clicks} clics{p.risk === 'R2' ? ' · R2 (mueve volumen)' : ''}
+            {MATCH_LABEL[p.matchType] ?? p.matchType} · campaña {p.campaignName ?? '—'} · {money(p.cost, cur)} · {p.clicks} clics{p.risk === 'R2' ? ' · revisar con calma: se pega a mano' : ''}
             {p.reviewOn ? ` · revisar el ${fmtDay(p.reviewOn)}` : ''}
           </span>
           {p.reason && <p className="text-sm text-muted-foreground">{p.reason}</p>}
@@ -167,7 +167,7 @@ function Header({ view, canEdit }: { view: TermBatchView; canEdit: boolean }) {
         {s && (
           <p className="text-muted-foreground">
             Juez (IA pequeña):{' '}
-            {s.judge.mode === 'simulado' ? 'simulado (sin gasto)' : s.judge.mode === 'real' ? `${s.judge.asked} preguntados en ${s.judge.calls} llamadas, ${s.judge.cached} de la caché${s.judge.failed ? `, ${s.judge.failed} llamadas fallidas` : ''}` : `apagado (${s.judge.reason})`}
+            {s.judge.mode === 'simulado' ? 'simulado (sin gasto)' : s.judge.mode === 'real' ? `${s.judge.asked} preguntados en ${s.judge.calls} llamadas, ${s.judge.cached} de la caché${s.judge.failed ? `, ${s.judge.failed} llamadas fallidas` : ''}${typeof s.judge.costUsd === 'number' ? `, ${s.judge.costUsd.toLocaleString('es-ES', { maximumFractionDigits: 3 })} $ de IA` : ''}` : `apagado (${s.judge.reason})`}
             {s.judge.capped > 0 ? `; ${s.judge.capped} sin revisar por el tope del lote` : ''}. Embeddings: {s.embeddings.used ? (s.embeddings.simHigh !== null ? `umbral de la cuenta ${s.embeddings.simHigh.toFixed(2)}` : 'sin umbral (pocos protegidos para calcularlo)') : s.embeddings.error ? `no disponibles (${s.embeddings.error})` : 'no usados'}.
           </p>
         )}

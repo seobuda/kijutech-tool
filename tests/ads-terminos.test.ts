@@ -235,7 +235,12 @@ describe('Google Ads · lote de términos con la base de datos (modo simulado, s
     expect((await of('9990000005')).some((p) => p.motive === 'no_ofrece' && p.text === 'frances')).toBe(true);
     // Reformas: el juez (simulado) y el fragmento repetido sin resultado.
     const ref = await of('9990000004');
-    expect(ref.some((p) => p.motive === 'juez' && p.text === 'azulejos leroy merlin' && p.reviewOn)).toBe(true);
+    // Mejora D8: los tres «leroy merlin» que el juez ve ajenos van juntos en una frase R2 (antes, una exacta por término).
+    expect(ref.some((p) => p.motive === 'juez' && p.text === 'leroy merlin' && p.matchType === 'PHRASE' && p.risk === 'R2' && p.reviewOn && p.termNorms.includes('azulejos leroy merlin'))).toBe(true);
+    // Mejora D7: lo que vende no se propone; «madrid» fuera de zona va R2 porque también bloquearía una calle.
+    expect(ref.some((p) => p.termNorms.includes('presupuesto gratis reforma baño') || p.termNorms.includes('reformas calle madrid valencia'))).toBe(false);
+    expect(ref.find((p) => p.text === 'madrid' && p.matchType === 'PHRASE')?.risk).toBe('R2');
+    expect((await of('9990000003')).some((p) => p.termNorms.some((t) => t.includes('primera consulta gratuita') || t.includes('salario impagado')))).toBe(false);
     expect(ref.some((p) => p.motive === 'ngrama' && p.text === 'ikea' && p.risk === 'R2')).toBe(true);
     // Hallazgo 9 en Fontanería («electricista urgente madrid») y hallazgo 10 en las cuentas con algo por decidir.
     const f = await db.select().from(adsFindings).where(eq(adsFindings.tenantId, tid));
