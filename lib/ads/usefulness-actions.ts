@@ -11,8 +11,9 @@ import { saveAlertSettings } from '@/lib/ads/settings';
 
 type Ok<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
-async function decide(kind: string, decision: 'aprobada' | 'descartada', expect: { key: string; to: number }, note: string | null): Promise<Ok<{ message: string }>> {
-  const user = await requirePermission('admin');
+type AdminUser = Awaited<ReturnType<typeof requirePermission>>;
+
+async function decide(user: AdminUser, kind: string, decision: 'aprobada' | 'descartada', expect: { key: string; to: number }, note: string | null): Promise<Ok<{ message: string }>> {
   const k = String(kind ?? '');
   if (!Object.hasOwn(KIND_INFO, k)) return { ok: false, error: 'Ese aviso no existe.' };
   const key = String(expect?.key ?? '');
@@ -34,7 +35,8 @@ async function decide(kind: string, decision: 'aprobada' | 'descartada', expect:
 /** Aprueba la propuesta de umbral de un aviso (la que vio la persona: `key` y `to`). */
 export async function approveAdsThresholdProposalAction(kind: string, expect: { key: string; to: number }): Promise<Ok<{ message: string }>> {
   try {
-    return await decide(kind, 'aprobada', expect, null);
+    const user = await requirePermission('admin');
+    return await decide(user, kind, 'aprobada', expect, null);
   } catch (e) {
     return { ok: false, error: e instanceof UsefulnessError ? e.userMessage : publicError(e, 'No se pudo cambiar el umbral') };
   }
@@ -43,7 +45,8 @@ export async function approveAdsThresholdProposalAction(kind: string, expect: { 
 /** Descarta la propuesta (con un motivo opcional): el umbral no cambia y la tasa vuelve a contar. */
 export async function dismissAdsThresholdProposalAction(kind: string, expect: { key: string; to: number }, note?: string | null): Promise<Ok<{ message: string }>> {
   try {
-    return await decide(kind, 'descartada', expect, note ?? null);
+    const user = await requirePermission('admin');
+    return await decide(user, kind, 'descartada', expect, note ?? null);
   } catch (e) {
     return { ok: false, error: e instanceof UsefulnessError ? e.userMessage : publicError(e, 'No se pudo descartar la propuesta') };
   }
