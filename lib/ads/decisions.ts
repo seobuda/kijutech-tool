@@ -5,9 +5,9 @@ import 'server-only';
 // provisional congelado (2.2, §7). Nada de esto escribe en Google Ads.
 import { telegramOutbound, workSource } from '@/lib/core/capabilities';
 import type { AdsTaskProposalRow } from '@/lib/db/schema';
-import { OPEN_PROPOSAL } from '@/lib/ads/avisos-rules';
-import { claimProposal, insertProposal, proposalOfFinding, setProposal } from '@/lib/ads/avisos-store';
-import { nextReviewDate, provisionalGoal, reopenEffect, responseEffect } from '@/lib/ads/finding-rules';
+import { findingUrl, OPEN_PROPOSAL, taskDescription } from '@/lib/ads/avisos-rules';
+import { claimProposal, insertProposal, proposalOfFinding, setProposal, telegramKeysOfFinding } from '@/lib/ads/avisos-store';
+import { KIND_INFO, nextReviewDate, provisionalGoal, RESPONSE_LABEL, reopenEffect, responseEffect, type FindingKind, type ResponseKind } from '@/lib/ads/finding-rules';
 import * as fs from '@/lib/ads/findings-store';
 import { addDays, zonedParts } from '@/lib/ads/rules';
 import { clientLevels, getAccount, getSettingsRow } from '@/lib/ads/store';
@@ -68,11 +68,20 @@ export async function respondToFinding(
       const ws = workSource();
       if (acc?.clientId && !acc.simulated && ws?.createTask) {
         const n = await fs.countResponses(f.id, 'encargar');
-        const lines = ((f.evidence as { lines?: string[] }).lines ?? []).map((l) => `- ${l}`).join('\n');
+        // A7: la tarea llega con contexto: cuenta y su número, campaña, enlace al hallazgo, evidencia y «Qué hacer».
+        const campaignName = (await fs.listFindings(tenantId, { id: f.id }))[0]?.campaignName ?? null;
         const res = await ws.createTask(tenantId, {
           clientId: acc.clientId,
           title: `Google Ads: ${f.title}`.slice(0, 200),
-          description: `${f.title}\n\n${lines}\n\nHallazgo de Google Ads (la herramienta no cambia nada en Google Ads: el cambio se hace a mano).`,
+          description: taskDescription({
+            title: f.title,
+            kindLabel: KIND_INFO[f.kind as FindingKind]?.label ?? f.kind,
+            accountName: acc.name,
+            customerId: acc.customerId,
+            campaignName,
+            lines: (f.evidence as { lines?: string[] }).lines ?? [],
+            url: findingUrl(process.env.BASE_URL, f.id)
+          }),
           workType: null,
           requestedBy: user.name || user.email || 'Google Ads',
           dueDate: r.effect.until,
@@ -123,7 +132,17 @@ export async function respondToFinding(
     if (proposal) await setProposal(tenantId, proposal.id, { status: 'fallida', taskRef, taskUrl, message: 'El encargo se pidió, pero no se pudo guardar la respuesta: reinténtalo (no se duplica).' }).catch(() => undefined);
     throw e;
   }
+  // A3: respondido por cualquier vía (Hoy, Para ti o un botón), los avisos de Telegram de este hallazgo pierden los botones.
+  await closeFindingNotices(tenantId, f.id, `${RESPONSE_LABEL[kind as ResponseKind] ?? kind} · ${user.name || user.email || 'alguien'}`);
   return { message, taskUrl, taskRef };
+}
+
+/** Quita los botones de los avisos de un hallazgo ya respondido y dice quién respondió. Nunca hace fallar la respuesta. */
+async function closeFindingNotices(tenantId: string, findingId: string, line: string): Promise<void> {
+  const out = telegramOutbound();
+  if (!out?.closeNotice) return;
+  const keys = await telegramKeysOfFinding(tenantId, findingId).catch(() => [] as string[]);
+  for (const key of keys) await out.closeNotice(tenantId, key, line).catch(() => undefined);
 }
 
 /**

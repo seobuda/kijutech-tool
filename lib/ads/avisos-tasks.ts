@@ -12,13 +12,14 @@ import 'server-only';
 //  - Aprobar = reclamar la propuesta (UPDATE … WHERE status pendiente RETURNING) y ejecutar «Encargar»
 //    (lib/ads/decisions.ts): respuesta, silencio hasta la entrega y referencia. Una que se quede «creando» no se reintenta.
 //  - Si el hallazgo se cierra antes de decidir, la propuesta caduca sola.
-import { registerModuleButtons, telegramOutbound, workSource, type ModuleCallbackResult } from '@/lib/core/capabilities';
+import { getTenantRoleNames, roleAllows } from '@/lib/auth/permissions';
+import { registerModuleButtons, teamDirectory, telegramOutbound, workSource, type ModuleCallbackResult } from '@/lib/core/capabilities';
 import { KIND_INFO, type FindingKind } from '@/lib/ads/finding-rules';
 import { listFindings } from '@/lib/ads/findings-store';
 import { addDays, zonedParts } from '@/lib/ads/rules';
 import { getSettingsRow } from '@/lib/ads/store';
-import { dueDays, OPEN_PROPOSAL, taskDecision } from '@/lib/ads/avisos-rules';
-import { claimProposal, expireProposals, getProposal, insertProposal, lastTaskOfCause, pendingAutomatic, proposalFindingIds, setProposal } from '@/lib/ads/avisos-store';
+import { dueDays, OPEN_PROPOSAL, resolvedTaskComment, RESPONSE_BUTTON_RE, RESPONSE_BUTTONS, taskDecision } from '@/lib/ads/avisos-rules';
+import { claimProposal, expireProposals, getProposal, insertProposal, lastTaskOfCause, markFindingTaskNoted, pendingAutomatic, proposalFindingIds, setProposal, tasksToNote } from '@/lib/ads/avisos-store';
 import { routingContext, type RoutingContext } from '@/lib/ads/avisos';
 import { AdsDecisionError, respondToFinding } from '@/lib/ads/decisions';
 
@@ -36,7 +37,7 @@ function assigneeFor(rule: { assignee: string | null }, ctx: RoutingContext, opt
   return m ? { id: m.id, name: m.name } : { id: null, name: null };
 }
 
-export async function runAdsTasks(tenantId: string, now: Date = new Date()): Promise<{ proposed: number; linked: number; auto: number; expired: number; reason?: string }> {
+export async function runAdsTasks(tenantId: string, now: Date = new Date()): Promise<{ proposed: number; linked: number; auto: number; expired: number; noted?: number; reason?: string }> {
   const settings = await getSettingsRow(tenantId);
   if (!settings || settings.authMode === 'none') return { proposed: 0, linked: 0, auto: 0, expired: 0, reason: 'sin configurar' };
   const out = telegramOutbound();
@@ -103,7 +104,32 @@ Reinténtala en Google Ads → Hoy («Tareas por aprobar»).`).catch(() => undef
       }
     }
   }
-  return { proposed, linked, auto, expired: expired.length };
+  const noted = settings.authMode === 'sim' ? 0 : await noteResolvedTasks(tenantId, now);
+  return { proposed, linked, auto, expired: expired.length, noted };
+}
+
+/**
+ * A7 · tarea huérfana: si los datos dejan de ver el hallazgo con la tarea aún abierta, se deja un comentario en ella por la
+ * bandeja de salida («la herramienta ya no lo ve desde el día D; comprueba y cierra»). Nunca se cierra la tarea. Una vez por
+ * hallazgo (`evidence.taskNotedAt`); si la tarea aún no está en ClickUp, se reintenta en la pasada siguiente.
+ */
+export async function noteResolvedTasks(tenantId: string, now: Date = new Date()): Promise<number> {
+  const ws = workSource();
+  if (!ws?.commentTask) return 0;
+  let n = 0;
+  for (const t of await tasksToNote(tenantId, now)) {
+    const [st] = ws.requestStatus ? await ws.requestStatus(tenantId, [t.taskRef]).catch(() => []) : [];
+    if (st && (st.doneAt || st.cancelled)) {
+      await markFindingTaskNoted(tenantId, t.findingId, now, 'la tarea ya estaba cerrada');
+      continue;
+    }
+    const day = zonedParts(t.resolvedAt ?? now, 'Europe/Madrid').date;
+    if (await ws.commentTask(tenantId, t.taskRef, resolvedTaskComment(day), `ads:resuelto:${t.findingId}`).catch(() => false)) {
+      await markFindingTaskNoted(tenantId, t.findingId, now, 'comentario en la tarea');
+      n++;
+    }
+  }
+  return n;
 }
 
 export type Approver = { id: number | null; name: string | null; email: string };
@@ -162,10 +188,48 @@ export async function discardProposal(tenantId: string, id: string, who: Approve
   if (claimed.noticeKey) await telegramOutbound()?.closeNotice?.(tenantId, claimed.noticeKey, `✖️ Descartada por ${name}.`).catch(() => undefined);
 }
 
-/** Botones x:ads:ok:<id> y x:ads:no:<id> del Telegram del dueño (solo el dueño los puede pulsar). */
+/**
+ * A3 · quién pulsó un botón de respuesta de un aviso, como usuario de la herramienta con permiso de edición. El dueño, por
+ * su usuario enlazado; una persona, por su miembro de ClickUp y su ficha. null = no puede responder en su nombre.
+ */
+async function buttonUser(i: { tenantId: string; isOwner: boolean; clickupUserId?: string | null; by: string }): Promise<{ id: number; name: string } | null> {
+  const dir = teamDirectory();
+  if (!dir) return null;
+  let userId: number | null = null;
+  let name = i.by;
+  if (i.isOwner) {
+    const o = await dir.owner(i.tenantId).catch(() => null);
+    userId = o?.userId ?? null;
+    name = o?.name ?? name;
+  } else if (i.clickupUserId) {
+    const p = (await dir.people(i.tenantId).catch(() => [])).find((x) => x.clickupUserId === i.clickupUserId && !x.userDeleted);
+    userId = p?.userId ?? null;
+    name = p?.name ?? name;
+  }
+  if (!userId || !roleAllows(await getTenantRoleNames(userId), 'edit')) return null;
+  return { id: userId, name };
+}
+
+/**
+ * Botones x:ads:… del Telegram:
+ *  - ok:<id> y no:<id>, de las propuestas de tarea (solo el dueño);
+ *  - r:<h|y|m>:<hallazgo>, de los avisos (A3): «Ya está», «Lo hago yo» y «Mañana», con el permiso de quien pulsa.
+ */
 export function registerAdsTaskButtons(): void {
   registerModuleButtons('ads', {
     async callback(i): Promise<ModuleCallbackResult> {
+      const rb = i.data.match(RESPONSE_BUTTON_RE);
+      if (rb) {
+        const u = await buttonUser(i);
+        if (!u) return { answer: 'No puedes responder desde aquí: hace falta tu usuario con permiso de edición. Hazlo en Google Ads → Hoy.', alert: true };
+        const b = RESPONSE_BUTTONS.find((x) => x.code === rb[1])!;
+        try {
+          const r = await respondToFinding(i.tenantId, { id: u.id, name: u.name, email: '' }, rb[2], b.response, b.response === 'posponer' ? { days: 1 } : {});
+          return { answer: 'Hecho.', keyboard: null, reply: esc(r.message) };
+        } catch (e) {
+          return { answer: e instanceof AdsDecisionError ? e.userMessage : 'No se pudo: inténtalo en Google Ads → Hoy.', alert: true, keyboard: e instanceof AdsDecisionError ? null : undefined };
+        }
+      }
       if (!i.isOwner) return { answer: 'Este botón es solo de quien lleva las operaciones.', alert: true };
       const m = i.data.match(/^(ok|no):([0-9a-f-]{36})$/);
       if (!m) return { answer: 'Botón no válido.', alert: true };

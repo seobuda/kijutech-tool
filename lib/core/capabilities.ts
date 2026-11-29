@@ -475,6 +475,12 @@ export type WorkSource = {
   workload: (tenantId: string, clientId: string) => Promise<ClientWorkload | null>;
   /** Pregunta a quien hizo el encargo (Telegram, con botones «Escribir» y «No aplica»); la respuesta va al manejador «kind». */
   askAboutTask: (tenantId: string, ref: string, kind: string, html: string) => Promise<boolean>;
+  /**
+   * Comentario en un encargo ya creado (tanda 3B de Google Ads, 29 nov 2026): Operaciones lo manda por su bandeja de salida
+   * (clave única, reintentos y el cliente con contador). `key` = clave de idempotencia. false = el encargo no existe o aún
+   * no está en la herramienta externa (quien llama lo reintenta más tarde).
+   */
+  commentTask?: (tenantId: string, ref: string, text: string, key: string) => Promise<boolean>;
   /** Encargos abiertos de un cliente (para no proponer lo que ya está pedido). Fase 2 de Estrategia (16 nov 2026). */
   clientOpen?: (tenantId: string, clientId: string) => Promise<OpenWorkItem[]>;
   /** Lo que suele tardar el equipo por tipo de trabajo (mediana de minutos trabajados y número de encargos). */
@@ -587,7 +593,11 @@ export async function externalEvents(tenantId: string, from: string, to: string)
 // El bot es de Operaciones. Otro módulo (Estrategia: propuestas del estratega) manda mensajes con botones cuyo dato
 // empieza por «x:<módulo>:» y registra aquí quién los atiende; si necesita un texto («¿qué ajustas?»), lo pide con
 // awaitText y Operaciones le entrega el siguiente mensaje de ese chat.
-export type ModuleCallbackInput = { tenantId: string; data: string; chatId: string; by: string; isOwner: boolean };
+/**
+ * `clickupUserId`: el miembro que pulsó (opcional; tanda 3B de Google Ads, 29 nov 2026). Con él, el módulo comprueba el
+ * permiso de esa persona en la herramienta antes de hacer nada en su nombre.
+ */
+export type ModuleCallbackInput = { tenantId: string; data: string; chatId: string; by: string; isOwner: boolean; clickupUserId?: string | null };
 export type ModuleCallbackResult = {
   /** Texto corto del aviso del botón. */
   answer?: string;

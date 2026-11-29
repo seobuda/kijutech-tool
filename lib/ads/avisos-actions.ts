@@ -8,6 +8,7 @@ import { publicError } from '@/lib/errors';
 import { teamDirectory } from '@/lib/core/capabilities';
 import { autoBlockedReason, isChannelsText, isKind, isPersonTarget, isTarget, isTaskMode, TECH_KINDS, type ChannelsText } from '@/lib/ads/avisos-rules';
 import { saveRouting, type RoutingConfig } from '@/lib/ads/avisos-store';
+import { patchSettingsState } from '@/lib/ads/findings-store';
 import { canApproveAdsTasks } from '@/lib/ads/avisos-views';
 import { approveProposal, discardProposal } from '@/lib/ads/avisos-tasks';
 import { sendSelfTest } from '@/lib/ads/alerts';
@@ -23,6 +24,8 @@ export type AdsRoutingInput = {
   routes: { kind: string; target: string; channels: string }[];
   people: { target: string; parteChannels: string }[];
   tasks: { kind: string; mode: string; assignee: string | null; dueDays: number | null }[];
+  /** Personas (p:<ficha>) que reciben el parte también sin nada que decidir. */
+  emptyParte?: string[];
 };
 
 /** Guarda el reparto entero (matriz de avisos, parte por persona y tareas). Solo admin. */
@@ -56,7 +59,13 @@ export async function saveAdsRoutingAction(input: AdsRoutingInput): Promise<Ok> 
       if (cfg.tasks.some((x) => x.kind === t.kind)) continue;
       cfg.tasks.push({ kind: t.kind, mode: t.mode, assignee, dueDays: due });
     }
+    const emptyParte: string[] = [];
+    for (const t of Array.isArray(input?.emptyParte) ? input.emptyParte.slice(0, 200) : []) {
+      if (typeof t !== 'string' || !t.startsWith('p:') || !isPersonTarget(t) || !known(t)) return { ok: false, error: 'El parte de una persona no es válido.' };
+      if (!emptyParte.includes(t)) emptyParte.push(t);
+    }
     await saveRouting(user.tenantId, cfg, who(user));
+    await patchSettingsState(user.tenantId, { avisosParteVacio: emptyParte });
     refresh();
     return { ok: true };
   } catch (e) {

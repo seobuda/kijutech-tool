@@ -7,7 +7,7 @@ import { getTenantRoleNames, roleAllows } from '@/lib/auth/permissions';
 import { teamDirectory } from '@/lib/core/capabilities';
 import { KIND_INFO, type FindingKind } from '@/lib/ads/finding-rules';
 import { listFindings } from '@/lib/ads/findings-store';
-import { getSettingsRow } from '@/lib/ads/store';
+import { clientNames, getSettingsRow, listAccounts } from '@/lib/ads/store';
 import {
   autoBlockedReason,
   channelsText,
@@ -45,6 +45,10 @@ export type AvisosAdminView = {
   assignees: { value: string; label: string }[];
   preview: { target: string; name: string; interrupciones: number; correos: number; parte: number; fellBack: number; sent: number; failed: number }[];
   me: { target: string; name: string } | null;
+  /** Personas que reciben el parte también sin nada que decidir (el dueño lo recibe siempre). */
+  emptyParte: string[];
+  /** A9: cuentas seguidas cuyo «gestor de la cuenta» no se puede resolver (sin cliente o sin responsable del servicio). */
+  noGestor: { accountId: string; name: string; clientId: string | null; clientName: string | null; reason: string }[];
 };
 
 export async function avisosAdminView(tenantId: string, userId: number): Promise<AvisosAdminView> {
@@ -123,7 +127,20 @@ export async function avisosAdminView(tenantId: string, userId: number): Promise
     if (d.status === 'fallido') e.failed++;
   }
   const me = await targetOfUser(tenantId, userId, ctx);
-  return { hasDirectory: Boolean(dir), shadow: !settings?.alertsEnabled, simulated, columns, groups, routes, parte, tasks, assignees, preview: [...acc.values()], me };
+  const st = (settings?.state ?? {}) as { avisosParteVacio?: unknown };
+  const emptyParte = (Array.isArray(st.avisosParteVacio) ? st.avisosParteVacio : []).filter((t): t is string => typeof t === 'string' && peopleCols.some((p) => `p:${p.profileId}` === t));
+  // A9: sin gestor, lo que va al «gestor de la cuenta» cae al dueño. Se dice cuenta por cuenta, con el motivo (de la caché).
+  const accounts = (await listAccounts(tenantId, { trackedOnly: true, simulated })).filter((a) => a.simulated === simulated);
+  const names = await clientNames(tenantId, accounts.map((a) => a.clientId).filter((x): x is string => Boolean(x)));
+  const noGestor: AvisosAdminView['noGestor'] = [];
+  if (!simulated) {
+    for (const a of accounts) {
+      const opts = await ctx.options(a.clientId);
+      if (opts?.defaults.assigneeId) continue;
+      noGestor.push({ accountId: a.id, name: a.name ?? a.customerId, clientId: a.clientId, clientName: a.clientId ? (names.get(a.clientId) ?? null) : null, reason: !a.clientId ? 'sin cliente vinculado' : 'su servicio de Google Ads no tiene responsable' });
+    }
+  }
+  return { hasDirectory: Boolean(dir), shadow: !settings?.alertsEnabled, simulated, columns, groups, routes, parte, tasks, assignees, preview: [...acc.values()], me, emptyParte, noGestor };
 }
 
 export type TaskProposalView = {

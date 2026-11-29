@@ -17,6 +17,7 @@ import { getPrompt } from '@/lib/ai/gateway';
 import { publicError } from '@/lib/errors';
 import { clientDeliveryDays, getLevels, listClients } from '@/lib/operaciones/clients';
 import { enqueueNotification } from '@/lib/operaciones/notifications';
+import { enqueueOutbox } from '@/lib/operaciones/outbox';
 import { NOTE_PROMPT_KEY, proposeRequests } from '@/lib/operaciones/request-proposer';
 import { getStructure, selectedSpaces, validClient } from '@/lib/operaciones/structure';
 import { syncToClickUp } from '@/lib/operaciones/sync';
@@ -129,6 +130,18 @@ async function askAboutTask(tenantId: string, ref: string, kind: string, html: s
       buttons: [[{ text: '✍️ Escribir', data: `mq:w:${kind}:${r.id}` }, { text: 'No aplica', data: `mq:n:${kind}:${r.id}` }]]
     }
   });
+}
+
+/**
+ * Comentario en un encargo (tanda 3B de Google Ads, 29 nov 2026): por la bandeja de salida, nunca directo a ClickUp. false si
+ * el encargo no es de esta cuenta o aún no tiene tarea en ClickUp (quien llama lo reintenta).
+ */
+async function commentTask(tenantId: string, ref: string, text: string, key: string): Promise<boolean> {
+  if (!/^[0-9a-f-]{36}$/.test(ref)) return false;
+  const [r] = await db.select({ taskId: opsRequests.clickupTaskId }).from(opsRequests).where(and(eq(opsRequests.tenantId, tenantId), eq(opsRequests.id, ref))).limit(1);
+  if (!r?.taskId) return false;
+  await enqueueOutbox({ tenantId, requestId: ref, action: 'comment', payload: { taskId: r.taskId, text: text.slice(0, 4000) }, dedupeKey: key.slice(0, 200) });
+  return true;
 }
 
 async function clientOpen(tenantId: string, clientId: string): Promise<OpenWorkItem[]> {
@@ -401,4 +414,4 @@ async function requestStatus(tenantId: string, refs: string[], opts?: { checkDel
   ];
 }
 
-export const OPS_WORK_SOURCE: WorkSource = { completedSince, clientCompleted, workload, askAboutTask, clientOpen, effortByType, workTypes, createTask, taskOptions, requestStatus };
+export const OPS_WORK_SOURCE: WorkSource = { completedSince, clientCompleted, workload, askAboutTask, commentTask, clientOpen, effortByType, workTypes, createTask, taskOptions, requestStatus };

@@ -93,6 +93,85 @@ export async function telegramSentToday(tenantId: string, day: string): Promise<
   return new Map(rows.map((r) => [r.target, Number(r.n)]));
 }
 
+/**
+ * A1: interrupciones por Telegram ya enviadas hoy, con lo necesario para saber si eran urgentes (los urgentes no cuentan
+ * para el tope; se decide al contar, con la regla de hoy, sin otra columna).
+ */
+export async function telegramInterruptionsToday(tenantId: string, day: string): Promise<{ target: string; kind: string; causeKey: string; channel: string; confidence: string | null; evidence: Record<string, unknown> }[]> {
+  return db
+    .select({ target: adsAlertDeliveries.target, kind: adsFindings.kind, causeKey: adsFindings.causeKey, channel: adsFindings.channel, confidence: adsFindings.confidence, evidence: adsFindings.evidence })
+    .from(adsAlertDeliveries)
+    .innerJoin(adsFindings, eq(adsFindings.id, adsAlertDeliveries.findingId))
+    .where(and(eq(adsAlertDeliveries.tenantId, tenantId), eq(adsAlertDeliveries.day, day), eq(adsAlertDeliveries.channel, 'telegram'), eq(adsAlertDeliveries.sort, 'interrupcion'), eq(adsAlertDeliveries.fellBack, false)));
+}
+
+/** Último envío agrupado de cada destino por un canal en las últimas 24 h (A1: Telegram cada 2 h; A6: correo). */
+export async function lastGroupedAt(tenantId: string, channel: 'telegram' | 'email', now: Date): Promise<Map<string, Date>> {
+  const rows = await db
+    .select({ target: adsAlertDeliveries.target, at: sql<Date>`max(${adsAlertDeliveries.createdAt})` })
+    .from(adsAlertDeliveries)
+    .where(and(eq(adsAlertDeliveries.tenantId, tenantId), eq(adsAlertDeliveries.channel, channel), eq(adsAlertDeliveries.sort, 'agrupado'), gte(adsAlertDeliveries.createdAt, new Date(now.getTime() - 86_400_000))))
+    .groupBy(adsAlertDeliveries.target);
+  return new Map(rows.map((r) => [r.target, new Date(r.at)]));
+}
+
+/** A6: correos agrupados enviados hoy a cada destino (filas del mismo minuto = el mismo correo). */
+export async function groupedMailsToday(tenantId: string, day: string): Promise<Map<string, number>> {
+  const rows = await db
+    .select({ target: adsAlertDeliveries.target, n: sql<number>`count(DISTINCT date_trunc('minute', ${adsAlertDeliveries.createdAt}))::int` })
+    .from(adsAlertDeliveries)
+    .where(and(eq(adsAlertDeliveries.tenantId, tenantId), eq(adsAlertDeliveries.day, day), eq(adsAlertDeliveries.channel, 'email'), eq(adsAlertDeliveries.sort, 'agrupado')))
+    .groupBy(adsAlertDeliveries.target);
+  return new Map(rows.map((r) => [r.target, Number(r.n)]));
+}
+
+/** Entregas que ya existen de estos hallazgos («<hallazgo>|<destino>|<canal>»): lo ya reclamado no se vuelve a planificar. */
+export async function deliveredSet(tenantId: string, findingIds: string[]): Promise<Set<string>> {
+  if (!findingIds.length) return new Set();
+  const rows = await db
+    .select({ f: adsAlertDeliveries.findingId, target: adsAlertDeliveries.target, channel: adsAlertDeliveries.channel, status: adsAlertDeliveries.status })
+    .from(adsAlertDeliveries)
+    .where(and(eq(adsAlertDeliveries.tenantId, tenantId), inArray(adsAlertDeliveries.findingId, findingIds)));
+  // Una entrega «pendiente» se retoma (el proceso cayó a mitad): no cuenta como hecha.
+  return new Set(rows.filter((r) => r.status !== 'pendiente').map((r) => `${r.f}|${r.target}|${r.channel}`));
+}
+
+/** Claves de los avisos por Telegram de un hallazgo (A3: al responder por cualquier vía, pierden los botones). */
+export async function telegramKeysOfFinding(tenantId: string, findingId: string): Promise<string[]> {
+  const rows = await db
+    .select({ key: adsAlertDeliveries.key })
+    .from(adsAlertDeliveries)
+    .where(and(eq(adsAlertDeliveries.tenantId, tenantId), eq(adsAlertDeliveries.findingId, findingId), eq(adsAlertDeliveries.channel, 'telegram'), eq(adsAlertDeliveries.sort, 'interrupcion')));
+  return rows.map((r) => r.key);
+}
+
+/**
+ * A7: tareas creadas o enlazadas cuyo hallazgo resolvieron los datos (no una persona) en los últimos 7 días y aún sin nota
+ * en la tarea (`evidence.taskNotedAt`).
+ */
+export async function tasksToNote(tenantId: string, now: Date): Promise<{ proposalId: string; findingId: string; taskRef: string; resolvedAt: Date | null }[]> {
+  const rows = await db
+    .select({ proposalId: adsTaskProposals.id, findingId: adsTaskProposals.findingId, taskRef: adsTaskProposals.taskRef, resolvedAt: adsFindings.resolvedAt })
+    .from(adsTaskProposals)
+    .innerJoin(adsFindings, eq(adsFindings.id, adsTaskProposals.findingId))
+    .where(
+      and(
+        eq(adsTaskProposals.tenantId, tenantId),
+        inArray(adsTaskProposals.status, ['creada', 'enlazada']),
+        sql`${adsTaskProposals.taskRef} IS NOT NULL`,
+        eq(adsTaskProposals.simulated, false),
+        eq(adsFindings.status, 'resuelto'),
+        gte(adsFindings.resolvedAt, new Date(now.getTime() - 7 * 86_400_000)),
+        sql`NOT (${adsFindings.evidence} ? 'taskNotedAt')`
+      )
+    )
+    .limit(10);
+  return rows.map((r) => ({ ...r, taskRef: r.taskRef as string }));
+}
+export async function markFindingTaskNoted(tenantId: string, findingId: string, at: Date, how: string): Promise<void> {
+  await db.execute(sql`UPDATE ads_findings SET evidence = coalesce(evidence, '{}'::jsonb) || ${JSON.stringify({ taskNotedAt: at.toISOString(), taskNote: how })}::jsonb WHERE tenant_id = ${tenantId} AND id = ${findingId}`);
+}
+
 export async function deliveryExists(tenantId: string, key: string): Promise<{ id: string; status: string; attempts: number; nextAttemptAt: Date | null } | null> {
   const [r] = await db
     .select({ id: adsAlertDeliveries.id, status: adsAlertDeliveries.status, attempts: adsAlertDeliveries.attempts, nextAttemptAt: adsAlertDeliveries.nextAttemptAt })

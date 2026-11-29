@@ -53,6 +53,7 @@ export function AvisosTareasView({ view }: { view: AvisosAdminView }) {
   const [routes, setRoutes] = useState(view.routes);
   const [parte, setParte] = useState(view.parte);
   const [tasks, setTasks] = useState(view.tasks);
+  const [emptyParte, setEmptyParte] = useState<string[]>(view.emptyParte);
   const [dirty, setDirty] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
   const [testMsg, setTestMsg] = useState<Msg>(null);
@@ -96,7 +97,8 @@ export function AvisosTareasView({ view }: { view: AvisosAdminView }) {
       const r = await saveAdsRoutingAction({
         routes: Object.entries(routes).flatMap(([kind, cols]) => Object.entries(cols).map(([target, channels]) => ({ kind, target, channels }))),
         people: Object.entries(parte).map(([target, parteChannels]) => ({ target, parteChannels })),
-        tasks: Object.entries(tasks).map(([kind, t]) => ({ kind, mode: t.mode, assignee: t.assignee || null, dueDays: t.dueDays ? Number(t.dueDays) : null }))
+        tasks: Object.entries(tasks).map(([kind, t]) => ({ kind, mode: t.mode, assignee: t.assignee || null, dueDays: t.dueDays ? Number(t.dueDays) : null })),
+        emptyParte
       });
       if (r.ok) {
         setDirty(false);
@@ -157,6 +159,31 @@ export function AvisosTareasView({ view }: { view: AvisosAdminView }) {
         )}
       </Section>
 
+      {view.noGestor.length > 0 && (
+        <Section title={`Cuentas sin gestor de Google Ads: ${view.noGestor.length}`} description="Lo que repartas al «gestor de la cuenta» de estas cuentas le llega al dueño. El gestor es el responsable del servicio de Google Ads en la ficha del cliente." actions={<TriangleAlert className="size-4 text-warning-strong" aria-hidden />}>
+          <ul className="-m-5 divide-y text-sm">
+            {view.noGestor.map((a) => (
+              <li key={a.accountId} className="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5">
+                <span>
+                  <span className="font-medium">{a.name}</span>
+                  {a.clientName && <span className="text-muted-foreground"> · {a.clientName}</span>}
+                  <span className="text-xs text-muted-foreground"> · {a.reason}</span>
+                </span>
+                {a.clientId ? (
+                  <Link className="text-sm underline" href={`/dashboard/clientes/${a.clientId}`}>
+                    Abrir la ficha del cliente
+                  </Link>
+                ) : (
+                  <Link className="text-sm underline" href="/dashboard/ads/ajustes">
+                    Vincular el cliente en Ajustes
+                  </Link>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+
       <Section title="Quién recibe cada aviso" description="Por defecto, todo al dueño por Telegram. Un aviso que nadie pueda recibir (casillas vacías o personas sin el canal) va siempre al dueño. El correo no cuenta para el tope de interrupciones al día.">
         <div className="mb-4 flex flex-wrap items-end gap-2 text-sm">
           <span className="text-muted-foreground">Copiar todas las casillas de</span>
@@ -199,7 +226,7 @@ export function AvisosTareasView({ view }: { view: AvisosAdminView }) {
               <tr className="border-t bg-muted/40">
                 <td className="px-5 py-2.5">
                   <div className="font-medium">Parte de la mañana</div>
-                  <div className="text-xs text-muted-foreground">Uno al día, a la hora de inicio de cada persona en su zona (el dueño, al empezar el horario de avisos), con solo los tipos que le tocan.</div>
+                  <div className="text-xs text-muted-foreground">Uno al día, a la hora de inicio de cada persona en su zona (el dueño, al empezar el horario de avisos), con solo los tipos que le tocan. El del dueño sale siempre, también sin nada que decidir, con el estado de la herramienta (cuentas comprobadas y cupo).</div>
                 </td>
                 {view.columns.map((c) =>
                   c.type === 'gestor' ? (
@@ -215,6 +242,17 @@ export function AvisosTareasView({ view }: { view: AvisosAdminView }) {
                           </option>
                         ))}
                       </select>
+                      {c.type === 'persona' && (
+                        <label className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                          <input
+                            type="checkbox"
+                            checked={emptyParte.includes(c.target)}
+                            disabled={pending}
+                            onChange={(e) => change(setEmptyParte, (prev) => (e.target.checked ? [...prev, c.target] : prev.filter((t) => t !== c.target)))}
+                          />
+                          También sin nada que decidir
+                        </label>
+                      )}
                     </td>
                   )
                 )}

@@ -20,6 +20,8 @@ import { recentRegressions } from '@/lib/ads/audit-store';
 import { allRuleDefs } from '@/lib/ads/signal-rules';
 import { loadCalls, loadClosures, loadCrm, loadLeadForms } from '@/lib/ads/signals';
 import { calendarFor } from '@/lib/ads/diagnosis-store';
+import { commonCauseEligible, commonCauseGroups, commonCauseKey, commonCauseThreshold } from '@/lib/ads/avisos-rules';
+import { KIND_INFO } from '@/lib/ads/finding-rules';
 import type { AdsAccount, AdsSettingsRow, AdsSyncStateRow } from '@/lib/db/schema';
 
 const DEFAULT_TZ = 'Europe/Madrid';
@@ -288,7 +290,71 @@ export async function evaluateAll(tenantId: string, opts: { mode?: EvalMode; now
     const r = await evaluateAccount(tenantId, a.id, opts);
     if ('accountId' in r) out.push(r);
   }
+  await evaluateCommonCause(tenantId, opts.now);
   return out;
+}
+
+/**
+ * G8 (requisito de A6, plan del 29 nov): causa común entre cuentas. Si 3 o más cuentas (o el 20 % de las seguidas, lo que
+ * sea mayor) abren el mismo tipo de hallazgo de entrega o de medición en 6 horas, se abre UN hallazgo de agencia («posible
+ * incidencia de Google: N cuentas a la vez») y los individuales quedan como evidencia suya: siguen en Hoy, pero no
+ * interrumpen por separado (`notifyState` «agrupado» si aún no habían salido). Se cierra solo cuando bajan del umbral.
+ * Sin red: lo llama la evaluación de todas las cuentas y, cada 30 s, la tarea de avisos (las cuentas se evalúan sueltas).
+ */
+export async function evaluateCommonCause(tenantId: string, now: Date = new Date()): Promise<{ open: string[] }> {
+  const settings = await getSettingsRow(tenantId);
+  if (!settings || settings.authMode === 'none') return { open: [] };
+  const sim = settings.authMode === 'sim';
+  const accounts = (await listAccounts(tenantId, { simulated: sim, trackedOnly: true })).filter((a) => a.simulated === sim);
+  const ids = new Set(accounts.map((a) => a.id));
+  const names = new Map(accounts.map((a) => [a.id, a.name ?? a.customerId]));
+  const all = await fs.listFindings(tenantId);
+  const live = all.filter((f) => f.status === 'abierto' && f.accountId && ids.has(f.accountId) && commonCauseEligible(f));
+  const agency = all.filter((f) => f.accountId === null && f.causeKey.startsWith('comun:'));
+  const openSince = new Map(agency.filter((f) => f.status === 'abierto' || f.status === 'silenciado').map((f) => [f.kind, f.episodeStartedAt]));
+  const groups = commonCauseGroups(live, accounts.length, now, openSince);
+  const kinds = new Set([...openSince.keys(), ...groups.keys()]);
+  for (const kind of kinds) {
+    const members = groups.get(kind) ?? [];
+    const accs = [...new Set(members.map((m) => m.accountId as string))];
+    const label = KIND_INFO[kind as FindingKind]?.label ?? kind;
+    const result: RuleResult = members.length
+      ? {
+          outcome: 'hallazgo',
+          reason: null,
+          dataThrough: null,
+          findings: [
+            {
+              kind: kind as FindingKind,
+              scope: 'agencia',
+              campaignNativeId: null,
+              causeKey: commonCauseKey(kind),
+              channel: 'interrupcion',
+              recipient: 'gestor',
+              severity: 'alta',
+              fyi: false,
+              title: `Posible incidencia de Google: ${accs.length} cuentas con «${label}» a la vez`,
+              lines: [
+                `${accs.length} cuentas lo han abierto en menos de 6 horas (umbral: ${commonCauseThreshold(accounts.length)} de ${accounts.length}): ${accs.slice(0, 10).map((a) => names.get(a) ?? a).join(', ')}${accs.length > 10 ? '…' : ''}.`,
+                'Cuando pasa en tantas cuentas a la vez, lo normal es una incidencia de Google (informes o entrega), no un problema de cada cuenta.',
+                'Mira el panel de estado de Google Ads y espera antes de tocar las cuentas una a una. Cada cuenta sigue en Hoy con su detalle.'
+              ],
+              data: { members: members.map((m) => m.id), accounts: accs },
+              exposure: null,
+              confidence: 'media'
+            }
+          ]
+        }
+      : { outcome: 'ok', reason: null, findings: [], dataThrough: null };
+    await applyRuleResults(tenantId, null, new Map([[kind as FindingKind, result]]), now);
+    // Los individuales: evidencia del común y sin interrupción propia si aún no habían salido.
+    for (const m of members) {
+      const ev = m.evidence as Record<string, unknown>;
+      if (ev.commonCause === commonCauseKey(kind) && m.notifyState) continue;
+      await fs.updateFinding(tenantId, m.id, { evidence: { ...ev, commonCause: commonCauseKey(kind) }, ...(m.notifyState ? {} : { notifyState: 'agrupado' }) });
+    }
+  }
+  return { open: [...groups.keys()] };
 }
 
 async function recentlySpent(tenantId: string, accountId: string, now: Date): Promise<boolean> {
