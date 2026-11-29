@@ -35,7 +35,9 @@ export type QueryKey =
   // Escritura (paquete C): lecturas en vivo antes y después de escribir (lib/ads/write-queries.ts).
   | WriteQueryKey
   // Paso 10: planificación (consultas aisladas, lib/ads/plan-queries.ts).
-  | PlanQueryKey;
+  | PlanQueryKey
+  // Paso 6: diagnóstico (consulta aislada, lib/ads/diagnosis-queries.ts).
+  | DiagQueryKey;
 
 export type SignalQueryKey = 'signal_calls' | 'signal_lead_forms';
 export type WriteQueryKey = 'write_campaigns' | 'write_campaign_changes' | 'write_shared_sets' | 'write_campaign_shared_sets' | 'write_shared_criteria' | 'write_negative_lists' | 'write_ad_urls';
@@ -53,6 +55,8 @@ export type PlanQueryKey =
   | 'plan_geo_names'
   | 'plan_landing'
   | 'plan_bid_caps';
+
+export type DiagQueryKey = 'diag_conversion_lag';
 
 export type TermQueryKey = 'terms_daily' | 'terms_match_source' | 'terms_pmax' | 'terms_keywords';
 
@@ -88,6 +92,8 @@ export const sigq = (key: SignalQueryKey, gaql: string, params: Record<string, s
 export const writeq = (key: WriteQueryKey, gaql: string, params: Record<string, string | number> = {}): AdsQuery => q(key, gaql, params);
 /** Constructor para las consultas de planificación (paso 10), que viven en plan-queries.ts. */
 export const planq = (key: PlanQueryKey, gaql: string, params: Record<string, string | number> = {}): AdsQuery => q(key, gaql, params);
+/** Constructor para la consulta del diagnóstico (paso 6), que vive en diagnosis-queries.ts. */
+export const diagq = (key: DiagQueryKey, gaql: string, params: Record<string, string | number> = {}): AdsQuery => q(key, gaql, params);
 const assertYmd = (v: string) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new Error(`Fecha no válida para GAQL: ${v}`);
   return v;
@@ -190,7 +196,8 @@ export const Q = {
       `SELECT campaign.id, campaign.name, campaign.status, campaign.advertising_channel_type, segments.date,
        metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions, metrics.conversions_value,
        metrics.all_conversions, metrics.conversions_by_conversion_date, metrics.search_impression_share,
-       metrics.search_budget_lost_impression_share, metrics.search_rank_lost_impression_share
+       metrics.search_budget_lost_impression_share, metrics.search_rank_lost_impression_share,
+       metrics.search_top_impression_share
        FROM campaign WHERE segments.date BETWEEN '${assertYmd(from)}' AND '${assertYmd(to)}'`,
       { from, to }
     ),
@@ -243,7 +250,7 @@ export const Q = {
 };
 
 /** Qué fuente de MED-00 alimenta cada consulta (para el Mapa Visual y la documentación). */
-export const QUERY_SOURCE: Record<Exclude<QueryKey, AuditQueryKey | TermQueryKey | SignalQueryKey | WriteQueryKey | PlanQueryKey>, AdsSource> = {
+export const QUERY_SOURCE: Record<Exclude<QueryKey, AuditQueryKey | TermQueryKey | SignalQueryKey | WriteQueryKey | PlanQueryKey | DiagQueryKey>, AdsSource> = {
   customer_clients: 'descubrir',
   customer: 'estructura',
   campaigns: 'estructura',
@@ -484,7 +491,7 @@ export function parseCampaignDaily(rows: ApiRow[]): DailyCampaignRow[] {
       const c = obj(r.campaign);
       const m = obj(r.metrics);
       const ext: Record<string, number> = {};
-      for (const k of ['searchImpressionShare', 'searchBudgetLostImpressionShare', 'searchRankLostImpressionShare']) {
+      for (const k of ['searchImpressionShare', 'searchBudgetLostImpressionShare', 'searchRankLostImpressionShare', 'searchTopImpressionShare']) {
         const v = num(m[k]);
         if (v !== null) ext[k] = v;
       }

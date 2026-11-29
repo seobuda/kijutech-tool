@@ -26,7 +26,9 @@ export type FindingKind =
   // Paso 5 (lo que no se ve desde las métricas de campaña, lib/ads/signal-rules.ts): hallazgos visibles 5, 7 y 14.
   | 'lead_no_llega'
   | 'llamadas'
-  | 'lanzamiento';
+  | 'lanzamiento'
+  // Paso 6 (diagnóstico con el porqué, lib/ads/diagnostics.ts): hallazgo visible 13, solo con el interruptor encendido.
+  | 'caida_leads';
 
 /** Número de la lista cerrada (investigación 7.1) y texto corto para la pantalla. */
 export const KIND_INFO: Record<FindingKind, { n: number; label: string }> = {
@@ -42,6 +44,7 @@ export const KIND_INFO: Record<FindingKind, { n: number; label: string }> = {
   lote_terminos: { n: 10, label: 'Lote de términos de la cuenta' },
   cambio_ajeno: { n: 11, label: 'Cambio ajeno en algo con gasto' },
   medicion_rota: { n: 12, label: 'Medición rota' },
+  caida_leads: { n: 13, label: 'Caída de leads o subida de CPL, con su porqué' },
   lanzamiento: { n: 14, label: 'Lanzamiento de campaña que no arranca' },
   fuente_sin_datos: { n: 15, label: 'Nuestra fuente está sin datos' }
 };
@@ -65,6 +68,8 @@ export const PRECEDENCE: Record<FindingKind, number> = {
   pausado_aportaba: 6,
   cambio_ajeno: 6,
   termino_come_gasto: 6,
+  // Paso 6: la caída con su porqué va detrás de las causas concretas (si una de ellas está abierta, es evidencia dentro).
+  caida_leads: 6,
   // El lote es una rutina semanal, no una causa: nunca tapa a otro (lo gestiona lib/ads/terms.ts directamente).
   lote_terminos: 7
 };

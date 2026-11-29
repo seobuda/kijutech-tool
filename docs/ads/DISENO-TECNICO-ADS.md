@@ -1675,3 +1675,149 @@ las acciones nuevas en `tests/seguridad.test.ts`.
 - El valor del lead por servicio (NEG-01) no existe: PUJ-05 iguala el CPA marginal y EST-03 no comprueba la mezcla de servicios.
 - Precios de embeddings y de Sonnet 5.5 sin medir (se anota un coste por arriba si la pasarela no lo trae).
 - Los umbrales nuevos (`plan*`, `evalVentanaDias`) son de partida; se calibran con las 25 cuentas.
+## Paso diagnostico
+
+**Paso 6 del orden de construcción (investigación 13.2): diagnóstico con el porqué, en modo sombra** (29 nov 2026, rama
+`feature/ads-diagnostico`, migración `0088_ads_diagnostico.sql`). Capacidades: DIA-01, DIA-03, DIA-04 (como «no pude
+mirar»), DIA-05, DIA-06 (con plantillas, sin IA), DIA-07; PRO-02, PRO-03, PRO-09; PUJ-01, PUJ-03; CUO-01, CUO-03, CUO-05,
+CUO-07; GOO-04; APR-07, APR-08. Hallazgo visible 13 «caída de leads o subida de CPL, con su porqué» (la lista de 15 no
+crece). Todo es lectura de Google Ads.
+
+### D.1 Piezas
+
+| Archivo | Qué hace |
+|---|---|
+| `lib/ads/diagnosis.ts` | Motor **puro** (sin base de datos, red ni IA): serie de la cuenta con madurez y cuota, línea base, detección, árbol, descomposición, mezcla frente a tasa, contexto (PUJ-01, PUJ-03, CUO-01, CUO-03, EST-10), las cuatro líneas de 4.7 y la calibración con 90 días |
+| `lib/ads/diagnosis-calendar.ts` | GOO-04: los cambios de Google de 9.5 (el 17 ago 2026 solo afecta a CPA o ROAS objetivo y nunca pasa de «posible»), periodos especiales (Black Friday a Reyes, Semana Santa con la Pascua calculada, agosto) y APR-08 (prácticas obsoletas que ningún texto puede recomendar) |
+| `lib/ads/diagnosis-queries.ts` | Consulta aislada `diag_conversion_lag` (`segments.conversion_lag_bucket`, **sin verificar en v26**): si Google la rechaza, la curva queda «sin medir» |
+| `lib/ads/diagnosis-store.ts` | Lectura y escritura de `ads_diagnoses`, `ads_diagnosis_scores`, `ads_diag_events`, `ads_conversion_lag` y la foto de la cuenta (métricas con `ext`, conversiones por acción, cambios, estados) |
+| `lib/ads/diagnostics.ts` | Orquestación (`server-only`): trabajo `ads.diagnostico`, PRO-09, interruptor, hallazgo 13 por `applyRuleResults`, calibración semanal |
+| `lib/ads/diagnosis-views.ts`, `diagnosis-actions.ts` | Datos de las pantallas y acciones con guard |
+| `app/(dashboard)/dashboard/ads/hallazgos/` | «Diagnóstico en sombra» (lista, estadísticas, calibración, interruptor, calendario) |
+| `app/(dashboard)/dashboard/ads/hallazgos/[findingId]/` | «Hallazgo»: cualquier hallazgo (id de `ads_findings`) o diagnóstico en sombra (id de `ads_diagnoses`) |
+
+### D.2 Tablas (`0088_ads_diagnostico.sql`, aditiva)
+
+| Tabla | Para qué |
+|---|---|
+| `ads_diagnoses` | Un diagnóstico por cuenta y día (`as_of`): estado (`sin_anomalia`/`anotado`/`diagnosticado`/`no_concluyente`/`no_comprobado`), KPI, `would_alert`, `fyi`, confianza, causa principal, exposición, el diagnóstico entero en `jsonb` y `finding_id` cuando el interruptor está encendido |
+| `ads_diagnosis_scores` | «Acertado / no acertado / no sé» con nota; una por persona y diagnóstico |
+| `ads_diag_events` | Calendario del equipo: cambios de Google que se añadan (con «medido en leads»), festivos, cierres del cliente y su negocio (DIA-07: otro canal, precio, otro). `account_id` nulo = toda la agencia |
+| `ads_conversion_lag` | Reparto por tramos de retraso de cada acción (curva de madurez, 5.4) |
+
+El interruptor, la última pasada y la calibración viven en `ads_settings.state.diagnosis` (jsonb, sin columna nueva). La
+cuota de la parte superior se añade a `ext` de `ads_daily_campaign` (`metrics.search_top_impression_share`).
+
+### D.3 Detección (PRO-02, PRO-03; 5.1 y 5.5)
+
+- Ventana: los 7 días completos que terminan en el último día cubierto (ayer, o anteayer si ayer aún no ha cerrado).
+- Línea base: 8 semanas antes de la ventana, **sin** periodos especiales, festivos y cierres apuntados ni días ya marcados
+  por un diagnóstico anterior; si quedan menos de 40 días válidos, hasta 26 semanas atrás. Menos de 28 → «no comprobado».
+- Esperado de cada día: media del mismo día de la semana en la base. Dispersión: 1,4826 × MAD del mismo día, con el
+  suelo de Poisson (√media) para recuentos bajos.
+- Pruebas, en este orden (la primera que salta manda): **leads** de los días maduros frente a lo esperado por su volumen
+  (binomial negativa, k de la cuenta con `estimateK` o el de partida); **CPL** (leads frente a lo esperado por el gasto de
+  la semana); **clics de la semana** (z de la suma); **clics de ayer** (z robusto). Además del estadístico: cambio relativo
+  mínimo (`diagMinCambio`, 30 %), leads perdidos mínimos (`diagMinLeads`, 2) o euros (suelo × 7). α = 0,01 y z = 3,5 de
+  partida, en Ajustes, y calibrados (D.7).
+- Madurez (5.4): F(d) por acción desde `ads_conversion_lag`; la madurez de un día es la media de F pesada por la parte de
+  cada acción primaria. Días con F < 0,85: no se puntúan; el resto se corrige (observado / F). Si sin corregir habría
+  hablado y corregido no, se **anota** («datos inmaduros»).
+
+### D.4 El árbol (4.2)
+
+1. **Sin métricas sanas** (MED-00): `no_comprobado`, con la línea «esto no es todo bien» (caso 27).
+2. **Hechos duros** (A): los hallazgos abiertos de las otras reglas (1, 2, 3, 4, 5, 6, 7, 9, 12, 14) se citan; si hay caída,
+   el hecho es la causa principal con confianza alta y **el 13 no avisa** (ya avisó su regla: una alerta por causa).
+3. **¿Es real?**: festivo o cierre en la ventana → se repite la prueba sin esos días; si deja de ser anómalo, se **anota**.
+   EST-10: gasto en días de cierre → línea de contexto (es el hallazgo 6, paso 5). Periodo especial → «para que lo sepas».
+4. **Medición**: un cambio en una acción de conversión (historial) → `definicion`; una acción primaria con ≥ 30 % de los
+   leads que cae a ≤ 10 % de lo esperado con los clics en banda → `medicion_accion` (alta si las demás siguen contando).
+5. **Cambios** (con filtro de peso): los de los 14 días previos (+ 1 de retraso de conversión) que pueden bajar el volumen
+   (presupuesto, objetivo, pausa, estrategia, palabras, negativas, segmentación, anuncios), agrupados por efecto, autor y
+   campaña; solo cuentan si tocan ≥ `diagPesoCambio` (20 %) del gasto. Autor: agencia o herramienta → `cambio_propio`;
+   cliente → `cambio_cliente`; Google (recomendación aplicada sola) → `cambio_google`. **Smart Bidding** (PUJ-01) en la
+   ventana. **Calendario de Google** (DIA-05): con efecto sin medir en leads, como mucho «posible».
+6. **Negocio del cliente** (DIA-07): lo apuntado en la cuenta; si no hay nada, «pregunta al responsable» en lo no mirado.
+7. **PRO-09**: con ≥ 6 cuentas y ≥ 3 (y ≥ `diagComunPct`) con anomalía sin hecho duro propio, «causa común» y las causas
+   propias pierden el contraste.
+8. **Descomposición** (4.3): LMDI con volumen; **aditiva** con cero leads (faltaron clics frente a los clics no
+   convirtieron); **solo el orden** con < 30 conversiones en la base. Un factor solo cuenta si su cambio supera 2 × su
+   ruido (Poisson en CTR y tasa; variación diaria en cuota y CPC). La cuota se usa si cubre ≥ 30 % de las impresiones de
+   la base (con PMax cubre solo Búsqueda). Ramas: presupuesto, **competencia** (ranking + CPC ≥ +10 % + parte superior
+   −5 puntos; tope de confianza media, CUO-05), ranking frente a su línea base (CUO-03), **demanda** (elegibles bajan con
+   la cuota estable, CUO-07; DIA-04 con Search Console queda «no pude mirar»), CTR, CPC (Geddes) y conversión.
+9. **¿Dónde?** (DIA-03): campañas que concentran lo que falta (≤ 3 con ≥ 60 %); mezcla frente a tasa solo con ≥ 15 leads
+   al mes (regla 2 del apartado 3).
+10. **Confianza** (4.5): fecha (± 2 días del inicio, + retraso), magnitud (≥ 50 %) y contraste: ≥ 4 puntos alta, ≥ 2,5
+    media; topes de competencia y de Google. El inicio se estima con un CUSUM de un solo cambio sobre los residuos
+    tipificados de 21 días. Gana la de más confianza y, a igual confianza, la del paso anterior del árbol. Sin ninguna
+    ≥ «posible»: **no concluyente**, siempre con comprobaciones guiadas (dónde mirar y qué esperar).
+11. **Silencios de 7.3** que no ocultan: periodo especial, causa de fuera, cambio propio de < 14 días (manos quietas) y
+    caída de un solo día van como «para que lo sepas»; cuenta en alta (< 4 semanas, solo reales) no avisa.
+
+### D.5 Hallazgo 13, sombra e interruptor
+
+- **Sombra** (por defecto): cada pasada guarda `ads_diagnoses`; **no** crea hallazgo ni toca `ads_rule_runs`; en Hoy solo
+  sale la banda «diagnóstico en sombra: N por puntuar».
+- **Encendido** (admin, en la pantalla de sombra): `applyRuleResults` con `caida_leads` (canal parte, precedencia como
+  8/6/11: los de rango superior de la cuenta lo tapan); causa = `diagnostico:<cuenta>` (uno vivo por cuenta: si el porqué cambia de un día a otro, se actualiza el mismo); el diagnóstico
+  queda enlazado (`finding_id`). Apagarlo cierra los 13 abiertos. Telegram sigue el interruptor general de avisos.
+- **Puntuar**: «acertado», «no acertado» (pide qué era) y «no sé»; una por persona. La pantalla propone encender con ≥ 14
+  días de sombra, ≥ 10 puntuados, ≥ 70 % de acierto y los avisos al día dentro del tope [valores de partida]. Las
+  puntuaciones no cambian ningún umbral (APR-07).
+
+### D.6 Proceso
+
+`ads.diagnostico` (scopeId «», toda la agencia: PRO-09 necesita todas las cuentas), cada 120 min, alta y baja con la
+descarga en `syncSchedules`. Solo rehace las cuentas sin diagnóstico de hoy o con «no comprobado» (o todas con
+«Diagnosticar ahora»). Coste: 0 operaciones salvo la curva de madurez (1 por cuenta y semana). Sin IA.
+
+Una pasada rehace una cuenta si no tiene diagnóstico de hoy, si quedó «no comprobado» o si las métricas se descargaron
+después del último; si no hay nada que rehacer ni calibrar, sale enseguida (con el interruptor encendido, pone el 13 al
+día con el diagnóstico guardado). El interruptor se relee en cada cuenta y `state.diagnosis` se fusiona clave a clave en
+la base (`jsonb_set`), para que apagarlo durante una pasada no se pierda (revisor). Si la consulta de la curva falla, se
+anota el intento y no se repite en 7 días.
+
+### D.7 Calibración (5.1 punto 5, 13.2)
+
+Una vez por semana (y con «Diagnosticar ahora»): para cada cuenta y cada uno de los últimos 90 días como si fuera hoy, la
+detección con cinco parejas (α, z) de 0,05 · 2,5 a 0,001 · 5. Propone la menos estricta cuyos avisos al día (toda la
+agencia) caben en `diagMaxPorDia` (1). Es una **propuesta**: la aplica un administrador con un botón (APR-07). La
+repetición deja fuera los 2 días más recientes (sus conversiones aún no han llegado y se repiten sin corregir madurez).
+Límite conocido: «Diagnosticar ahora» rehace el diagnóstico del día y conserva las puntuaciones ya dadas a ese día.
+
+### D.8 Decisiones (protocolo de decisión)
+
+**¿IA para redactar el porqué (DIA-06)?** Puntos de vista: (1) gestor que lo lee: cuatro líneas claras y fiables, mejor
+fijas que creativas; (2) arquitecto y costes: el contenido ya está calculado; una llamada por diagnóstico son céntimos
+pero añade prompt, examen, tope y un punto de fallo; (3) riesgo: la IA puede reformular una cifra o una causa (4.1 regla
+1). Alternativas: (a) plantillas en código (elegida); (b) Haiku sobre el diagnóstico calculado con examen (DIA-06 tal
+cual); (c) Sonnet; (d) IA solo para «no concluyente». Se elige (a): la plantilla ya cumple 4.7 con las cifras exactas,
+coste 0, sin examen que mantener, y el brief deja la IA como opcional. Se revisa en la sombra: si se marca a menudo «no lo
+entiendo», se pasa a (b) con prompt por migración y examen. Reversible y barato: sin auditoría Opus.
+
+**¿Dónde vive la sombra?** (a) Tabla propia `ads_diagnoses` (elegida): guarda también «sin anomalía», «anotado» y «no
+comprobado» (lo que se miró), una fila por día que se puede puntuar; (b) `ads_findings` con una marca de sombra: obliga a
+filtrar en Hoy, Cartera, Para ti y avisos (código compartido) y mezcla lo nunca avisado con el ciclo de vida; (c) solo en
+el registro: no se puede puntuar. (a) no toca el núcleo ni las pantallas de los pasos 2-4.
+
+**Hechos duros**: se leen de los hallazgos abiertos de las otras reglas (no se recalculan): una sola fuente de verdad y una
+alerta por causa. Riesgo: si una regla no se evaluó, su hecho no está; el árbol lo cubre con sus propias ramas.
+
+**Lo no verificado (paso 6)**: `segments.conversion_lag_bucket` con `metrics.conversions` en `campaign` y sus nombres de
+tramo en v26; `metrics.search_top_impression_share` (documentado, sin probar con cuenta real); formato de los enlaces a
+Google Ads (`/aw/overview?__e=`, `/aw/adgroups?campaignId=`, `/aw/changehistory`); los pesos de la confianza, los topes de
+«listo para encender» y todos los umbrales de partida (se calibran en la sombra); el efecto del 17 ago 2026 en leads.
+
+### D.9 Pruebas
+
+`tests/ads-diagnostico.test.ts`: estadística (binomial negativa y el 9,5 % de 4.7, z robusto de 5.5, LMDI del ejemplo de
+4.3, curva de madurez, Pascua y Black Friday, APR-08), cuenta sana sin falsas alarmas y calibración, **los 27 casos de
+4.8** (16 automáticos con su criterio; 11 pendientes con su motivo: 2, 4, 11, 12, 13, 14, 15, 16, 17, 22 y 23, que
+necesitan CRM, llamadas, formularios de Google, subastas o el historial de la web), reglas del árbol (peso, 17 ago
+«posible», madurez, PRO-09, no concluyente guiado, orden con pocos datos, cuatro líneas) y, con la base de datos, el modo
+simulado: competidor (clínica), bajada de presupuesto propia (abogados), medición rota como hecho (fontanería), PUJ-03
+(reformas), festivo y curva medida (academia), sombra sin hallazgo, puntuación, interruptor, pantallas y calendario. **El
+aprobado de 4.8 (≥ 25 detectados y ≥ 21 explicados) no se alcanza todavía**: hoy 16 de 27; los 11 restantes dependen de
+datos que no existen (paso 5, paquete D, historial de la web del SEO).

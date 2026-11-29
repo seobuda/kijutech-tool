@@ -90,6 +90,21 @@ export type Thresholds = {
   planCapacidadPct: number;
   /** Paso final: días de la ventana de evaluación de una propuesta aplicada (APR-02). */
   evalVentanaDias: number;
+  // --- Paso 6 (diagnóstico con el porqué, diseño «Paso diagnostico») ---
+  /** Probabilidad máxima (binomial negativa) de ver tan pocos leads si nada hubiera cambiado. La propone la calibración. */
+  diagAlfa: number;
+  /** z robusto (mediana y MAD del mismo día de la semana) a partir del que una caída de clics es anomalía. */
+  diagZ: number;
+  /** Cambio relativo mínimo (0,30 = −30 % de leads o +30 % de CPL) además del estadístico. */
+  diagMinCambio: number;
+  /** Leads perdidos mínimos en la semana (frente a lo esperado) para hablar. */
+  diagMinLeads: number;
+  /** Peso de un cambio: parte del gasto que tocan las entidades cambiadas para ser causa candidata (4.2, paso 3). */
+  diagPesoCambio: number;
+  /** Presupuesto de atención del hallazgo 13: avisos al día en toda la agencia (calibración con 90 días). */
+  diagMaxPorDia: number;
+  /** PRO-09: parte de las cuentas con anomalía el mismo día para hablar de causa común. */
+  diagComunPct: number;
 };
 
 export const DEFAULT_THRESHOLDS: Thresholds = {
@@ -146,7 +161,14 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
   planCambioGrandePct: 0.2,
   planRedesPct: 0.1,
   planCapacidadPct: 0.9,
-  evalVentanaDias: 28
+  evalVentanaDias: 28,
+  diagAlfa: 0.01,
+  diagZ: 3.5,
+  diagMinCambio: 0.3,
+  diagMinLeads: 2,
+  diagPesoCambio: 0.2,
+  diagMaxPorDia: 1,
+  diagComunPct: 0.3
 };
 
 /** Límites de cada umbral editable en Ajustes (min, max) y su texto. */
@@ -204,7 +226,14 @@ export const THRESHOLD_LIMITS: Record<keyof Thresholds, { min: number; max: numb
   planCambioGrandePct: { min: 0.05, max: 1, label: 'Planificación · manos quietas: cambio grande de presupuesto u objetivo (0,20 = ±20 %)' },
   planRedesPct: { min: 0.02, max: 1, label: 'Planificación · redes: parte del gasto de búsqueda en socios o Display' },
   planCapacidadPct: { min: 0.5, max: 1.5, label: 'Planificación · capacidad: leads de la semana ÷ capacidad para darla por llena' },
-  evalVentanaDias: { min: 7, max: 90, label: 'Aprendizaje: días de la ventana de evaluación de una propuesta aplicada' }
+  evalVentanaDias: { min: 7, max: 90, label: 'Aprendizaje: días de la ventana de evaluación de una propuesta aplicada' },
+  diagAlfa: { min: 0.0001, max: 0.1, label: 'Diagnóstico · probabilidad máxima de una caída de leads así por azar (α)' },
+  diagZ: { min: 2, max: 10, label: 'Diagnóstico · z robusto de una caída de clics (mediana y MAD del mismo día)' },
+  diagMinCambio: { min: 0.1, max: 0.9, label: 'Diagnóstico · cambio relativo mínimo (0,30 = −30 % de leads o +30 % de CPL)' },
+  diagMinLeads: { min: 1, max: 100, label: 'Diagnóstico · leads perdidos mínimos en la semana' },
+  diagPesoCambio: { min: 0.05, max: 1, label: 'Diagnóstico · parte del gasto que debe tocar un cambio para ser causa' },
+  diagMaxPorDia: { min: 0.2, max: 20, label: 'Diagnóstico · avisos de caída al día en toda la agencia (presupuesto de atención)' },
+  diagComunPct: { min: 0.1, max: 1, label: 'Diagnóstico · parte de las cuentas con anomalía el mismo día para «causa común»' }
 };
 
 /** Umbrales guardados (parciales y quizá mal formados) → umbrales completos dentro de sus límites. */

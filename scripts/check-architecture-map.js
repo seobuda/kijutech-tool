@@ -208,6 +208,9 @@ for (const f of ['lib/ads/plan.ts', 'lib/ads/plan-rules.ts', 'lib/ads/plan-views
 for (const k of adsPrompts) if (!new RegExp(`promptKey: (${k.toUpperCase()}|[A-Z_]+_PROMPT)`).test(adsCode) || !adsCode.includes(`'${k}'`)) fail(`El prompt «${k}» de Google Ads no tiene su examen (PromptEvalSuite con su promptKey).`);
 if (!/registerAdsPlanEvals\(\)/.test(read('lib/ads/register.ts'))) fail('El examen del redactor de anuncios no se registra (registerAdsPlanEvals en lib/ads/register.ts).');
 if (!/registerAdsAgentTools\(\)/.test(read('lib/ads/register.ts')) || !/risk: 'lectura'/.test(read('lib/ads/plan-tool.ts'))) fail('La herramienta «ads_preguntar_cuenta» (INF-06) no está registrada o no es de solo lectura.');
+// Paso 6 (diagnóstico con el porqué, 29 nov 2026): sus piezas y el hallazgo 13 en el mapa de Google Ads.
+for (const f of ['lib/ads/diagnostics.ts', 'lib/ads/diagnosis-queries.ts', 'lib/ads/diagnosis-views.ts']) if (!adsSrc.includes(`'${f}'`)) fail(`La pieza ${f} (paso 6 de Google Ads) no aparece en el mapa de Google Ads.`);
+if (!adsSrc.includes('«caida_leads»')) fail('El hallazgo «caida_leads» (paso 6) no aparece en el mapa de Google Ads.');
 
 function schemaSrcForAgt() {
   return read('lib/db/schema.ts');

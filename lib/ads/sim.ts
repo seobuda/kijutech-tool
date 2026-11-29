@@ -192,8 +192,10 @@ function fullDay(acc: SimAccount, c: SimCampaign, day: string, today: string): D
   if (c.weekdaysOnly && (wd === 0 || wd === 6)) return null;
   const rnd = seeded('sim', acc.id, c.id, day);
   const weekFactor = wd === 0 ? 0.55 : wd === 6 ? 0.7 : wd === 1 ? 1.15 : 1;
-  const cost = Math.round(c.daily * weekFactor * (0.75 + 0.5 * rnd()) * 100) / 100;
-  const clicks = Math.max(1, Math.round(cost / c.cpc));
+  // Paso 6: escenarios del diagnóstico (gasto, coste por clic e impresiones de ese día; sin escenario, todo a 1).
+  const sc = diagScenario(acc.id, c.id, day, today);
+  const cost = Math.round(c.daily * weekFactor * (0.75 + 0.5 * rnd()) * sc.cost * 100) / 100;
+  const clicks = Math.max(1, Math.round(cost / (c.cpc * sc.cpc)));
   const impressions = clicks * (12 + Math.floor(rnd() * 25));
   const conv = poisson(clicks * c.cr, rnd);
   const callBase = Math.floor(conv * (acc.callShare ?? 0.4));
@@ -239,6 +241,66 @@ function hourly(acc: SimAccount, c: SimCampaign, now: Date): { hour: number; m: 
       return { hour: h, m };
     })
     .filter((x) => x.m.impressions > 0);
+}
+
+// --- Paso 6: escenarios que el árbol del diagnóstico debe explicar (diseño «Paso diagnostico») ---------------------------
+//
+// Clínica: entra un competidor hace 9 días (pierde cuota por ranking, sube el CPC, baja la parte superior; sus dos
+// campañas). Sus campañas no están limitadas por presupuesto: el CPC sube y el gasto lo acompaña, con los mismos clics.
+// Así no se pisa con «llamadas a cero» del paso 5 (también hace 9 días), que necesita los clics normales para afirmar
+// el cero (con menos clics se esperan menos llamadas y el cero deja de ser raro). Abogados: la agencia baja el presupuesto compartido hace 10 días (cuota perdida por presupuesto). Reformas:
+// «Búsqueda · Reformas» tiene CPA objetivo y desde el 17 ago 2026 CPC +16 % y cuota perdida por presupuesto 4 % → 33 %
+// (cambio de Google). Academia: festivo local simulado ayer (clics a una cuarta parte) y una acción de conversión
+// importada de la MCC que madura despacio. Fontanería ya traía la medición rota del paso 2.
+const DIAG_AUG17 = '2026-08-17';
+const COMPETITOR_DAYS = 9;
+const BUDGET_CUT_DAYS = 10;
+
+function diagScenario(acc: string, campaign: string, day: string, today: string): { cost: number; cpc: number } {
+  if (acc === '9990000001' && day >= addDays(today, -COMPETITOR_DAYS)) return campaign === '1100001' ? { cost: 1.5, cpc: 1.5 } : { cost: 1.35, cpc: 1.35 };
+  if (acc === '9990000003' && day >= addDays(today, -BUDGET_CUT_DAYS)) return { cost: 0.45, cpc: 1 };
+  if (acc === '9990000004' && campaign === '4400001' && day >= DIAG_AUG17) return { cost: 1, cpc: 1.16 };
+  if (acc === '9990000005' && day === addDays(today, -1)) return { cost: 0.25, cpc: 1 };
+  return { cost: 1, cpc: 1 };
+}
+
+/** Cuota de impresiones de Búsqueda simulada (suma 1 con sus pérdidas) y parte superior, con un poco de ruido diario. */
+function simShare(acc: string, c: SimCampaign, day: string, today: string): { is: number; bl: number; rl: number; top: number } {
+  const rnd = seeded('cuota', acc, c.id, day);
+  const noise = (rnd() - 0.5) * 0.04;
+  let is = 0.42 + noise;
+  let bl = c.limited ? 0.31 : 0.05;
+  let top = 0.62 + noise;
+  if (acc === '9990000001' && day >= addDays(today, -COMPETITOR_DAYS)) {
+    is = 0.26 + noise;
+    top = 0.38 + noise;
+  }
+  if (acc === '9990000003' && day >= addDays(today, -BUDGET_CUT_DAYS)) {
+    is = 0.22 + noise;
+    bl = 0.45;
+  }
+  if (acc === '9990000004' && c.id === '4400001') {
+    is = (day >= DIAG_AUG17 ? 0.31 : 0.4) + noise;
+    bl = day >= DIAG_AUG17 ? 0.33 : 0.04;
+  }
+  return { is, bl, rl: Math.max(0, 1 - is - bl), top: Math.min(is, top) };
+}
+
+/** Curva de retraso simulada: casi todo el mismo día, salvo la acción de la MCC de la Academia (lead importado). */
+const FAST_LAG: [string, number][] = [['LESS_THAN_ONE_DAY', 0.9], ['ONE_TO_TWO_DAYS', 0.07], ['TWO_TO_THREE_DAYS', 0.03]];
+const SLOW_LAG: [string, number][] = [['LESS_THAN_ONE_DAY', 0.4], ['ONE_TO_TWO_DAYS', 0.25], ['TWO_TO_THREE_DAYS', 0.15], ['THREE_TO_FOUR_DAYS', 0.08], ['FOUR_TO_FIVE_DAYS', 0.07], ['SEVEN_TO_EIGHT_DAYS', 0.05]];
+const SLOW_F = [0, 0.4, 0.65, 0.8, 0.88, 0.95, 0.95, 0.95, 1];
+
+/** Lo que se ve hoy de las conversiones por fecha de clic de la acción que madura despacio (5.4). */
+function matured(acc: SimAccount, v: number, day: string, today: string): number {
+  if (acc.id !== '9990000005') return v;
+  const age = Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${day}T12:00:00Z`)) / 86_400_000);
+  return age >= SLOW_F.length ? v : Math.round(v * SLOW_F[Math.max(0, age)] * 100) / 100;
+}
+
+/** Calendario simulado de cada cuenta (el festivo de la Academia): el diagnóstico lo lee en modo simulado. */
+export function simDiagEvents(customerId: string, today: string): { day: string; endDay: string | null; kind: 'festivo'; title: string }[] {
+  return customerId === '9990000005' ? [{ day: addDays(today, -1), endDay: null, kind: 'festivo', title: 'Festivo local (simulado)' }] : [];
 }
 
 function eachDay(from: string, to: string): string[] {
@@ -355,6 +417,9 @@ function rowsFor(acc: SimAccount, query: AdsQuery, now: Date): ApiRow[] {
           const m = observedDay(acc, c, d, now);
           if (!m) return [];
           const conv = m.form + m.call + m.mcc;
+          // Paso 6: por fecha de clic, la acción que madura despacio aún no ha llegado entera; por fecha de conversión, sí.
+          const convByClick = m.form + m.call + matured(acc, m.mcc, d, today);
+          const sh = simShare(acc.id, c, d, today);
           return [
             {
               campaign: { id: c.id, name: c.name, status: campaignStatus(c), advertisingChannelType: channel(c) },
@@ -363,11 +428,11 @@ function rowsFor(acc: SimAccount, query: AdsQuery, now: Date): ApiRow[] {
                 costMicros: micros(m.cost),
                 impressions: String(m.impressions),
                 clicks: String(m.clicks),
-                conversions: conv,
+                conversions: convByClick,
                 conversionsValue: 0,
                 allConversions: conv + m.whatsapp,
                 conversionsByConversionDate: conv,
-                ...(c.type === 'SEARCH' ? { searchImpressionShare: 0.42, searchBudgetLostImpressionShare: c.limited ? 0.31 : 0.05, searchRankLostImpressionShare: 0.2 } : {})
+                ...(c.type === 'SEARCH' ? { searchImpressionShare: sh.is, searchBudgetLostImpressionShare: sh.bl, searchRankLostImpressionShare: sh.rl, searchTopImpressionShare: sh.top } : {})
               }
             }
           ];
@@ -389,10 +454,21 @@ function rowsFor(acc: SimAccount, query: AdsQuery, now: Date): ApiRow[] {
             .map(([action, v, primary]) => ({
               campaign: { id: c.id },
               segments: { date: d, conversionAction: action },
-              metrics: { conversions: primary ? v : 0, allConversions: v, conversionsValue: 0, conversionsByConversionDate: primary ? v : 0, allConversionsByConversionDate: v }
+              metrics: { conversions: primary ? (action === MCC_ACTION ? matured(acc, v, d, today) : v) : 0, allConversions: v, conversionsValue: 0, conversionsByConversionDate: primary ? v : 0, allConversionsByConversionDate: v }
             }));
         })
       );
+    // Paso 6 (5.4): reparto de las conversiones por días entre el clic y la conversión, por acción.
+    case 'diag_conversion_lag': {
+      const total = (action: string) => (action === MCC_ACTION ? 60 : 200);
+      const actions = [actionRes(acc.id, 1), actionRes(acc.id, 2), ...(acc.mccAction ? [MCC_ACTION] : [])];
+      return actions.flatMap((action) =>
+        (action === MCC_ACTION ? SLOW_LAG : FAST_LAG).map(([bucket, share]) => ({
+          segments: { conversionAction: action, conversionLagBucket: bucket },
+          metrics: { conversions: Math.round(total(action) * share * 100) / 100 }
+        }))
+      );
+    }
     case 'customer_daily':
       return eachDay(String(p.from), String(p.to)).flatMap((d) => {
         let cost = 0;
@@ -475,6 +551,28 @@ function rowsFor(acc: SimAccount, query: AdsQuery, now: Date): ApiRow[] {
             newResource: { campaignBudget: { amountMicros: micros(70) } }
           }
         });
+      }
+      // Paso 6 (diagnóstico): la agencia bajó hace 10 días el presupuesto compartido de Abogados (66 → 30 al día).
+      if (acc.id === '9990000003') {
+        const d = addDays(today, -BUDGET_CUT_DAYS);
+        const local = `${d} 10:15:00.000000`;
+        if (local.slice(0, 19) >= String(p.from) && local.slice(0, 19) <= String(p.to)) {
+          out.push({
+            changeEvent: {
+              resourceName: `customers/${acc.id}/changeEvents/${Date.parse(`${d}T00:00:00Z`) * 1000 + 555}~0~0`,
+              changeDateTime: local,
+              userEmail: 'gestor@kijutech.com',
+              clientType: 'GOOGLE_ADS_WEB_CLIENT',
+              changeResourceType: 'CAMPAIGN_BUDGET',
+              changeResourceName: `customers/${acc.id}/campaignBudgets/3309999`,
+              campaign: `customers/${acc.id}/campaigns/3300001`,
+              resourceChangeOperation: 'UPDATE',
+              changedFields: 'amountMicros',
+              oldResource: { campaignBudget: { amountMicros: micros(66) } },
+              newResource: { campaignBudget: { amountMicros: micros(30) } }
+            }
+          });
+        }
       }
       // Paso 4 (cierre del lote por el historial): la agencia añadió ayer la negativa de frase «barcelona» en Urgencias.
       if (acc.id === '9990000002') {

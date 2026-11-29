@@ -334,3 +334,13 @@ export async function accountDetail(tenantId: string, accountId: string, now: Da
     suggestedNextReview: nextReviewDate(today, account.level)
   };
 }
+
+// --- Paso 6: un hallazgo suelto para la pantalla Hallazgo (app/(dashboard)/dashboard/ads/hallazgos/[findingId]) --------
+
+export async function findingViewById(tenantId: string, id: string, now: Date = new Date()): Promise<FindingView | null> {
+  const f = await fs.getFinding(tenantId, id);
+  if (!f) return null;
+  const [row] = await fs.listFindings(tenantId, { id });
+  if (!row) return null;
+  return toView(row, await fs.responsesFor(tenantId, [id]), now);
+}

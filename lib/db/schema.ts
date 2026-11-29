@@ -6927,3 +6927,105 @@ export const adsSectorReference = pgTable(
   (table) => [unique('ads_sector_reference_unique').on(table.tenantId, table.sectorKey, table.campaignType, table.simulated)]
 );
 export type AdsSectorReferenceRow = typeof adsSectorReference.$inferSelect;
+
+// --- Google Ads · paso 6: diagnóstico con el porqué, en modo sombra (29 nov 2026, migración 0088;
+// docs/ads/DISENO-TECNICO-ADS.md «Paso diagnostico»). Todo es lectura de Google Ads. ------------------------------------
+
+/** Un diagnóstico por cuenta y día: lo que habría avisado (sombra) o lo que avisó (interruptor encendido). */
+export const adsDiagnoses = pgTable(
+  'ads_diagnoses',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    asOf: date('as_of').notNull(),
+    status: varchar('status', { length: 20 }).notNull(),
+    kpi: varchar('kpi', { length: 12 }),
+    wouldAlert: boolean('would_alert').notNull().default(false),
+    fyi: boolean('fyi').notNull().default(false),
+    confidence: varchar('confidence', { length: 10 }),
+    causeKind: varchar('cause_kind', { length: 40 }),
+    title: varchar('title', { length: 300 }).notNull(),
+    exposure: decimal('exposure', { precision: 14, scale: 2 }),
+    currency: varchar('currency', { length: 3 }),
+    diagnosis: jsonb('diagnosis').$type<Record<string, unknown>>().notNull().default({}),
+    findingId: uuid('finding_id').references(() => adsFindings.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [
+    unique('ads_diagnoses_unique').on(table.accountId, table.asOf),
+    index('ads_diagnoses_tenant_idx').on(table.tenantId, table.asOf),
+    check('ads_diagnoses_status_check', sql`${table.status} IN ('sin_anomalia', 'anotado', 'diagnosticado', 'no_concluyente', 'no_comprobado')`)
+  ]
+);
+export type AdsDiagnosisRow = typeof adsDiagnoses.$inferSelect;
+
+/** Puntuación de cada persona sobre un diagnóstico (acertado / no acertado / no sé). */
+export const adsDiagnosisScores = pgTable(
+  'ads_diagnosis_scores',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    diagnosisId: uuid('diagnosis_id')
+      .notNull()
+      .references(() => adsDiagnoses.id, { onDelete: 'cascade' }),
+    userId: integer('user_id').references(() => users.id, { onDelete: 'set null' }),
+    score: varchar('score', { length: 12 }).notNull(),
+    note: varchar('note', { length: 500 }),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [
+    unique('ads_diagnosis_scores_unique').on(table.diagnosisId, table.userId),
+    index('ads_diagnosis_scores_tenant_idx').on(table.tenantId, table.createdAt),
+    check('ads_diagnosis_scores_check', sql`${table.score} IN ('acertado', 'no_acertado', 'no_se')`)
+  ]
+);
+
+/** Calendario del diagnóstico: cambios de plataforma del equipo (GOO-04), festivos, cierres y negocio del cliente (DIA-07). */
+export const adsDiagEvents = pgTable(
+  'ads_diag_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id').references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    kind: varchar('kind', { length: 12 }).notNull(),
+    day: date('day').notNull(),
+    endDay: date('end_day'),
+    title: varchar('title', { length: 300 }).notNull(),
+    measuredForLeads: boolean('measured_for_leads').notNull().default(false),
+    createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (table) => [
+    index('ads_diag_events_tenant_idx').on(table.tenantId, table.day),
+    check('ads_diag_events_kind_check', sql`${table.kind} IN ('plataforma', 'festivo', 'cierre', 'marketing', 'precio', 'otro')`)
+  ]
+);
+
+/** Curva de madurez de las conversiones por cuenta y acción (5.4): reparto de días entre el clic y la conversión. */
+export const adsConversionLag = pgTable(
+  'ads_conversion_lag',
+  {
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    conversionAction: varchar('conversion_action', { length: 200 }).notNull(),
+    buckets: jsonb('buckets').$type<Record<string, number>>().notNull().default({}),
+    total: decimal('total', { precision: 14, scale: 4 }).notNull().default('0'),
+    computedAt: timestamp('computed_at').notNull().defaultNow()
+  },
+  (table) => [primaryKey({ name: 'ads_conversion_lag_pk', columns: [table.accountId, table.conversionAction] }), index('ads_conversion_lag_tenant_idx').on(table.tenantId)]
+);
