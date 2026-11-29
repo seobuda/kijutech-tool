@@ -9,6 +9,7 @@ import { auditView } from '@/lib/ads/audit-views';
 import { accountSignalsView } from '@/lib/ads/signals';
 import { zonedParts } from '@/lib/ads/rules';
 import { REVIEW_DAYS, REVIEW_DAYS_NO_LEVEL } from '@/lib/ads/finding-rules';
+import { checkedCount, cplCell, cplText } from '@/lib/ads/cpl-display';
 import { FindingCard } from '../../finding-card';
 import { ProvisionalGoalButton } from './account-actions';
 import { AuditSection } from './audit-section';
@@ -53,6 +54,10 @@ export default async function AdsAccountPage({ params }: { params: Promise<{ acc
   const r = d.row;
   const live = d.findings.filter((f) => f.status === 'abierto' || f.status === 'silenciado');
   const closed = d.findings.filter((f) => f.status !== 'abierto' && f.status !== 'silenciado');
+  // U4: «sin leads · 800 € gastados» frente a «sin datos» y «no comprobado» (cero frente a sin dato).
+  const cpl = r ? cplText(cplCell(r), (v) => money(v, r.currency)) : null;
+  const spent = r ? checkedCount(r.spentMonth, r.checked, (v) => money(v, r.currency)) : null;
+  const conv7 = r ? checkedCount(r.conv7, r.checked, (v) => v.toLocaleString('es-ES', { maximumFractionDigits: 1 })) : null;
   const levelLabel = a.level ? `nivel ${a.level}: cada ${REVIEW_DAYS[a.level]} días` : `sin nivel: cada ${REVIEW_DAYS_NO_LEVEL} días`;
 
   return (
@@ -105,9 +110,9 @@ export default async function AdsAccountPage({ params }: { params: Promise<{ acc
 
       {r && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard label="Gasto del mes" value={money(r.spentMonth, r.currency)} hint={r.paceRatio !== null && r.reference ? `Proyección ${money(r.projection, r.currency)} (${r.paceRatio >= 1 ? '+' : ''}${Math.round((r.paceRatio - 1) * 100)} % frente a ${r.reference.mode === 'acuerdo' ? 'lo acordado' : 'la suma de presupuestos'})` : 'Sin presupuesto de referencia'} />
-          <StatCard label="CPL 30 días" value={money(r.cpl30, r.currency)} hint={r.target ? (r.target.kind === 'linea_base' ? `Frente a su línea base ${money(r.target.value, r.currency)}, sin objetivo de negocio` : `Objetivo ${r.target.kind === 'provisional' ? 'provisional ' : ''}${money(r.target.value, r.currency)}`) : 'Sin referencia'} />
-          <StatCard label="Conversiones 7 días" value={r.conv7.toLocaleString('es-ES', { maximumFractionDigits: 1 })} hint={`${r.conv30.toLocaleString('es-ES', { maximumFractionDigits: 1 })} en 30 días`} />
+          <StatCard label="Gasto del mes" value={spent?.text} tone={spent?.note ? 'warning' : 'neutral'} hint={spent?.note ? `${spent.note}: la cifra puede estar atrasada` : r.paceRatio !== null && r.reference ? `Proyección ${money(r.projection, r.currency)} (${r.paceRatio >= 1 ? '+' : ''}${Math.round((r.paceRatio - 1) * 100)} % frente a ${r.reference.mode === 'acuerdo' ? 'lo acordado' : 'la suma de presupuestos'})` : 'Sin presupuesto de referencia'} />
+          <StatCard label="CPL 30 días" value={cpl?.text} tone={cpl?.tone === 'danger' ? 'danger' : cpl?.note ? 'warning' : 'neutral'} hint={cpl?.note ? cpl.note : r.target ? (r.target.kind === 'linea_base' ? `Frente a su línea base ${money(r.target.value, r.currency)}, sin objetivo de negocio` : `Objetivo ${r.target.kind === 'provisional' ? 'provisional ' : ''}${money(r.target.value, r.currency)}`) : 'Sin referencia'} />
+          <StatCard label="Conversiones 7 días" value={conv7?.text} tone={conv7?.note ? 'warning' : 'neutral'} hint={conv7?.note ? conv7.note : `${r.conv30.toLocaleString('es-ES', { maximumFractionDigits: 1 })} en 30 días`} />
           <StatCard label="Medición" value={r.measurement === 'rota' ? 'Rota' : r.measurement === 'sana' ? 'Sana' : r.measurement === 'sin_datos' ? 'Sin datos' : r.measurement === 'no_comprobado' ? 'No comprobada' : 'Sin evaluar'} tone={r.measurement === 'rota' ? 'danger' : r.measurement === 'sana' ? 'success' : 'neutral'} hint={r.measurementNote ?? undefined} />
         </div>
       )}

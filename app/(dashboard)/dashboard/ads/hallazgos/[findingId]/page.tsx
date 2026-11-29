@@ -7,6 +7,7 @@ import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { hallazgoView } from '@/lib/ads/diagnosis-views';
 import { FindingCard } from '../../finding-card';
 import { EventForm, ScoreButtons } from '../diagnosis-ui';
+import { AccountIdCopy } from '../../account-id-copy';
 
 export const dynamic = 'force-dynamic';
 
@@ -259,7 +260,12 @@ export default async function AdsFindingPage({ params }: { params: Promise<{ fin
       )}
 
       {view.links.length > 0 && (
-        <Section title="En Google Ads" description="Enlaces directos (solo para mirar; la herramienta no cambia nada en Google Ads).">
+        <Section title="En Google Ads" description="Solo para mirar; la herramienta no cambia nada en Google Ads. Google puede abrir la última cuenta que usaste: comprueba arriba el número antes de tocar nada.">
+          {view.account && (
+            <p className="mb-3 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+              Número de esta cuenta: <AccountIdCopy label={view.account.customerIdLabel} />
+            </p>
+          )}
           <ul className="flex flex-wrap gap-2">
             {view.links.map((l) => (
               <li key={l.url}>

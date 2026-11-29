@@ -6,6 +6,7 @@ import { AlertTriangle, CalendarClock, FileText, Gauge, History, Sprout, Users }
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/page';
 import type { AccountDetail } from '@/lib/ads/views';
+import { cplCell, cplText } from '@/lib/ads/cpl-display';
 import type { ScriptView } from '@/lib/ads/revision-views';
 import { AddPendingForm, CloseReviewForm, NoticeDraft, PendingButtons } from './revision-ui';
 
@@ -76,7 +77,17 @@ export function ScriptTop({ s, d }: { s: ScriptView; d: AccountDetail }) {
               )}
             </p>
             <p>
-              CPL 30 días: <strong>{money(r.cpl30, cur)}</strong>{' '}
+              CPL 30 días:{' '}
+              {(() => {
+                // U4: gastar sin leads, en rojo; «sin datos» y «no comprobado» no son un CPL vacío.
+                const c = cplText(cplCell(r), (v) => money(v, cur));
+                return (
+                  <>
+                    <strong className={c.tone === 'danger' ? 'text-destructive' : ''}>{c.text}</strong>
+                    {c.note && <span className="text-xs text-warning-strong"> ({c.note})</span>}
+                  </>
+                );
+              })()}{' '}
               {r.target ? (r.target.kind === 'linea_base' ? `frente a su línea base ${money(r.target.value, cur)} (sin objetivo de negocio)` : `frente a ${money(r.target.value, cur)} ${r.target.kind === 'provisional' ? 'provisional (supuesto)' : 'pactado'}`) : '(sin referencia)'}
               {s.goal.quality && r.target?.kind !== 'linea_base' && <span className="text-xs text-muted-foreground"> · {QUALITY[s.goal.quality] ?? s.goal.quality}</span>}
             </p>

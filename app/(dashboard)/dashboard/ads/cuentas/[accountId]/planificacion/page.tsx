@@ -71,7 +71,7 @@ export default async function AdsPlanPage({ params }: { params: Promise<{ accoun
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard label="Gasto 30 días (sin marca)" value={money(s.spend30, cur)} hint={`Marca aparte: ${money(s.brandSpend30, cur)}`} />
             <StatCard label="Leads 30 días" value={s.leadsMonth.toLocaleString('es-ES', { maximumFractionDigits: 1 })} hint={`${s.leadsWeek} a la semana`} />
-            <StatCard label="CPL 30 días" value={money(s.cpl30, cur)} hint={s.cplMax.value ? `Máximo ${money(s.cplMax.value, cur)} (${s.cplMax.note})` : `Sin CPL máximo: ${s.cplMax.note}`} />
+            <StatCard label="CPL 30 días" value={s.cpl30 === null && s.spend30 > 0 ? `sin leads · ${money(s.spend30, cur)} gastados` : s.cpl30 === null ? 'sin datos' : money(s.cpl30, cur)} tone={s.cpl30 === null && s.spend30 > 0 ? 'danger' : 'neutral'} hint={s.cplMax.value ? `Máximo ${money(s.cplMax.value, cur)} (${s.cplMax.note})` : `Sin CPL máximo: ${s.cplMax.note}`} />
             <StatCard label="Lead adicional" value={money(s.marginalCpl, cur)} hint={s.curve ? `Curva ${s.curve.source}: b = ${s.curve.b}` : 'Sin curva estimable'} />
           </div>
 
