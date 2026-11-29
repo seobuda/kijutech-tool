@@ -142,7 +142,8 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
   auditAiMaxFactorCpl: 1.3,
   auditLineaBaseMinDias: 80,
   fichaMesesFrescura: 6,
-  terminosJuezGastoMin: 0.25,
+  // Mejora D8: 0 (antes 0,25 × CPL): la cola larga también va al juez; lo de poco gasto sale R2 (a mano).
+  terminosJuezGastoMin: 0,
   terminosJuezConfianza: 0.85,
   terminosJuezMaxPorLote: 200,
   terminosNuevoPctDia: 0.2,

@@ -21,7 +21,7 @@ const STATUS: Record<string, { label: string; tone: 'success' | 'warning' | 'neu
   incierta: { label: 'incierta: compruébala en la cuenta', tone: 'warning' }
 };
 
-export function ApplySection({ write, approvedIds, canEdit }: { write: AccountWriteView; approvedIds: string[]; canEdit: boolean }) {
+export function ApplySection({ write, approvedIds, manualOnly = 0, canEdit }: { write: AccountWriteView; approvedIds: string[]; manualOnly?: number; canEdit: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<Msg>(null);
@@ -51,6 +51,11 @@ export function ApplySection({ write, approvedIds, canEdit }: { write: AccountWr
           </div>
         ) : (
           <p className="text-muted-foreground">Aplicar con un clic no está disponible{write.reason ? `: ${write.reason}` : ''}. Usa la lista para pegar de abajo.</p>
+        )}
+        {manualOnly > 0 && (
+          <p className="text-muted-foreground">
+            {manualOnly} aprobada{manualOnly === 1 ? '' : 's'} de las que se revisan con calma (frases que a veces venden, términos de poco gasto o fragmentos) no se aplica{manualOnly === 1 ? '' : 'n'} con un clic: pégala{manualOnly === 1 ? '' : 's'} a mano desde la lista de abajo.
+          </p>
         )}
         {msg && (
           <p role="status" className={msg.ok ? 'flex items-start gap-1.5 text-success' : 'flex items-start gap-1.5 text-destructive'}>

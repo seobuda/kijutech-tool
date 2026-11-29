@@ -20,7 +20,10 @@ export default async function AdsTermsPage({ params }: { params: Promise<{ accou
   if (!view) notFound();
   // Escritura (paquete C, decisión 9): aplicar lo aprobado con un clic y deshacer.
   const write = await accountWriteView(user.tenantId, view.account.id, user.id);
-  const approvedIds = view.groups.flatMap((g) => g.proposals).filter((p) => p.kind === 'negativa' && p.decision === 'aprobada' && !p.appliedAt).map((p) => p.id);
+  // Mejora D7/D8: las de riesgo R2 (frases que a veces venden, cola larga del juez, n-gramas) se pegan a mano.
+  const approved = view.groups.flatMap((g) => g.proposals).filter((p) => p.kind === 'negativa' && p.decision === 'aprobada' && !p.appliedAt);
+  const approvedIds = approved.filter((p) => p.risk !== 'R2' && p.risk !== 'R3').map((p) => p.id);
+  const manualOnly = approved.length - approvedIds.length;
   return (
     <PageContainer className="space-y-6">
       <PageHeader
@@ -40,7 +43,7 @@ export default async function AdsTermsPage({ params }: { params: Promise<{ accou
           <strong>SIMULADO.</strong> Términos inventados para desarrollo y pruebas; el juez y los embeddings también son simulados (sin gasto de IA).
         </div>
       )}
-      {view.batch && <ApplySection write={write} approvedIds={approvedIds} canEdit={canEdit} />}
+      {view.batch && <ApplySection write={write} approvedIds={approvedIds} manualOnly={manualOnly} canEdit={canEdit} />}
       <TermBatch view={view} canEdit={canEdit} />
     </PageContainer>
   );

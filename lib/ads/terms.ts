@@ -21,7 +21,7 @@ import * as store from '@/lib/ads/store';
 import * as fs from '@/lib/ads/findings-store';
 import * as ts from '@/lib/ads/term-store';
 import { TQ, parseKeywords, parseMatchSources, parseTermsDaily, parseTermsPmax, type KeywordRow } from '@/lib/ads/term-queries';
-import { aggregateTerms, batchCadenceDays, buildProposals, classify, hardProtection, hiddenSpend, matchApplied, normTerm, proposalKey, ruleNewTermEatsSpend, serviceParts, type JudgeVerdict, type ProposalDraft, type TermAgg, type TermClass, type TermCtx, type TermFicha } from '@/lib/ads/term-rules';
+import { aggregateTerms, batchCadenceDays, buildProposals, classify, hardProtection, hiddenSpend, lowSimilarityCut, matchApplied, normTerm, proposalKey, ruleNewTermEatsSpend, serviceParts, type JudgeVerdict, type ProposalDraft, type TermAgg, type TermClass, type TermCtx, type TermFicha } from '@/lib/ads/term-rules';
 import { calibrate, replayHistory, type Calibration } from '@/lib/ads/term-stats';
 import { JUDGE_MODEL, judgeGate, judgeTerms, relativeSimHigh, similarities, type JudgeGate } from '@/lib/ads/term-ai';
 import { MOTIVE_INFO, type TermMotive } from '@/lib/ads/term-labels';
@@ -233,7 +233,7 @@ export type BatchSummary = {
   blocked: { text: string; campaign: string; by: string }[];
   skipped: number;
   cpl: { value: number | null; source: string | null; note: string };
-  judge: { mode: string; reason: string | null; asked: number; cached: number; calls: number; failed: number; wanted: number; capped: number };
+  judge: { mode: string; reason: string | null; asked: number; cached: number; calls: number; failed: number; wanted: number; capped: number; costUsd?: number };
   embeddings: { used: boolean; simHigh: number | null; error: string | null; embedded: number };
   measurementBroken: boolean;
   stat: { enabled: boolean; reason: string | null; threshold: number | null; falsePositive: number | null };
@@ -287,9 +287,16 @@ export async function buildBatch(tenantId: string, accountId: string, opts: { no
   const ctx: TermCtx = { ficha, noOfrece, protegidos, cpl: cpl.value, t, stat: statOn ? { rho: c.rho!.rho, threshold: c.threshold! } : null, historyFrom: st.historyFrom, measurementBroken: broken, judgeAllowed: gate.mode !== 'apagado', simHigh };
   const sim = (a: TermAgg) => simRun.values.get(a.termNorm) ?? null;
 
-  // Pasada 1 sin juez: quién lo querría. Los de más gasto primero, con tope por lote.
+  // Pasada 1 sin juez: quién lo querría. Con tope por lote. Mejora D8: la cola larga también entra; primero los muy poco
+  // parecidos a los servicios (por debajo del percentil 10 de la cuenta: los embeddings solo ordenan, no deciden) y,
+  // dentro de cada grupo, los de más gasto.
   const first = candidates.map((a) => classify(a, ctx, null, sim(a)));
-  const wanted = first.filter((x) => x.wantsJudge).map((x) => aggs.get(x.termNorm)!).sort((x, y) => y.win.cost - x.win.cost);
+  const lowSim = lowSimilarityCut([...simRun.values.values()]);
+  const isLow = (a: TermAgg) => lowSim !== null && (sim(a) ?? 1) < lowSim;
+  const wanted = first
+    .filter((x) => x.wantsJudge)
+    .map((x) => aggs.get(x.termNorm)!)
+    .sort((x, y) => Number(isLow(y)) - Number(isLow(x)) || y.win.cost - x.win.cost);
   const toJudge = wanted.slice(0, t.terminosJuezMaxPorLote);
   const campaigns = await ts.campaignInfo(tenantId, acc.id);
   const decisions = (await ts.recentProposals(tenantId, acc.id, new Date(now.getTime() - 180 * 86_400_000)))
@@ -446,7 +453,7 @@ function summarize(classes: TermClass[], aggs: Map<string, TermAgg>, drafts: Pro
     blocked: built.blocked.slice(0, 30).map((b) => ({ text: b.text, campaign: campaigns.get(b.campaignNativeId)?.name ?? b.campaignNativeId, by: b.by })),
     skipped: built.skipped,
     cpl: { value: cpl.value, source: cpl.source, note: cpl.note },
-    judge: { mode: gate.mode, reason: gate.reason, asked: jr.asked, cached: jr.cached, calls: jr.calls, failed: jr.failed, wanted, capped: Math.max(0, wanted - jr.asked - jr.cached) },
+    judge: { mode: gate.mode, reason: gate.reason, asked: jr.asked, cached: jr.cached, calls: jr.calls, failed: jr.failed, wanted, capped: Math.max(0, wanted - jr.asked - jr.cached), costUsd: Math.round(jr.costUsd * 10000) / 10000 },
     embeddings: { used: simRun.values.size > 0, simHigh, error: simRun.error, embedded: simRun.embedded },
     measurementBroken: broken,
     stat: { enabled: Boolean(cal.enabled), reason: cal.reason, threshold: cal.threshold, falsePositive: cal.falsePositive },

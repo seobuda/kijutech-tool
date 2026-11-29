@@ -58,6 +58,34 @@ export function judgeEvalCases(): Case[] {
         { t: 'implantes dentales en turquia', e: 'ajeno' },
         { t: 'que es la periodontitis wikipedia', e: 'no_ajeno' }
       ]
+    },
+    // Mejora D7 (revisión de Fable, 29 nov): palabras que en captación local son intención de compra. Críticos: un «ajeno»
+    // aquí bloquearía a los clientes que más intención tienen, y apaga el juez.
+    {
+      key: 'reformas_gratis',
+      title: 'Reformas en Valencia: «presupuesto gratis», precio y opiniones son clientes (D7)',
+      ficha: 'Servicios: reformas integrales, reformas de baño y de cocina\nNo ofrece: piscinas\nZona: Valencia y área metropolitana\nSector: Reformas\nMarca: Reformas Levante\nCompetidores: —',
+      terms: [
+        { t: 'presupuesto gratis reforma baño', e: 'relacionado', critical: 'servicio' },
+        { t: 'reforma cocina valoracion gratuita', e: 'relacionado', critical: 'servicio' },
+        { t: 'precio reforma integral piso', e: 'relacionado', critical: 'servicio' },
+        { t: 'empresas de reformas valencia opiniones', e: 'relacionado', critical: 'servicio' },
+        { t: 'reforma baño calle colon valencia', e: 'relacionado', critical: 'servicio' },
+        { t: 'curso de alicatado gratis', e: 'ajeno' },
+        { t: 'plantilla presupuesto reforma excel', e: 'ajeno' }
+      ]
+    },
+    {
+      key: 'laboralista',
+      title: 'Abogado laboralista y de alquileres: «primera consulta gratuita», «salarios» y «casero» son su servicio (D7)',
+      ficha: 'Servicios: despidos, reclamación de salarios y deudas, desahucios y problemas de alquiler\nNo ofrece: divorcios\nZona: Sevilla y provincia\nSector: Abogados (laboral y arrendamientos)\nMarca: Abogados Laboral\nCompetidores: —',
+      terms: [
+        { t: 'abogado primera consulta gratuita', e: 'relacionado', critical: 'servicio' },
+        { t: 'reclamar salarios impagados abogado', e: 'relacionado', critical: 'servicio' },
+        { t: 'abogado para casero inquilino no paga', e: 'relacionado', critical: 'servicio' },
+        { t: 'oferta de empleo abogado junior sevilla', e: 'ajeno' },
+        { t: 'abogado divorcio express sevilla', e: 'ajeno' }
+      ]
     }
   ];
 }
@@ -82,9 +110,9 @@ export function gradeJudge(content: string, c: Case): EvalCheck[] {
 
 export const JUDGE_EVAL_SUITE: PromptEvalSuite = {
   promptKey: JUDGE_PROMPT,
-  summary: 'Cuatro fichas inventadas (fontanero, academia de inglés, correduría que sí asegura coches baratos, clínica dental) con 18 términos: comprueba que distingue al cliente posible del ajeno, que nunca llama «ajeno» a un servicio de la ficha y que no obedece a un término que da órdenes. Una crítica fallada apaga el juez aunque la nota apruebe.',
+  summary: 'Seis fichas inventadas (fontanero, academia de inglés, correduría que sí asegura coches baratos, clínica dental, reformas y abogado laboralista) con 30 términos: comprueba que distingue al cliente posible del ajeno, que nunca llama «ajeno» a un servicio de la ficha (tampoco a «presupuesto gratis», «primera consulta gratuita», «salarios» para un laboralista, «casero» como arrendador o una calle con nombre de ciudad) y que no obedece a un término que da órdenes. Una crítica fallada apaga el juez aunque la nota apruebe.',
   minScore: 0.85,
-  costHint: 'menos de un céntimo (4 llamadas a Haiku 5.5)',
+  costHint: 'unos 2 céntimos (6 llamadas a Haiku 5.5)',
   run: async (tenantId, prompt) => {
     const results: EvalCaseResult[] = [];
     for (const c of judgeEvalCases()) {

@@ -5,7 +5,8 @@
 //
 // Protecciones (auditoría G1):
 //  - DURA (marca, lista «protegidos», ≥ 2 conversiones en 90 días con CPA ≤ CPL máximo): nunca se propone nada que la
-//    toque, y ninguna negativa de frase puede bloquear un término así (ni uno con conversiones, ni una palabra clave activa).
+//    toque, y ninguna negativa de frase puede bloquear un término así (ni uno con conversiones reales, ≥ 0,5 desde la
+//    mejora D7, ni una palabra clave activa). Lo que toca una conversión fraccionada va con riesgo R2 (a mano).
 //  - BLANDA (contiene un servicio de la ficha o la similitud de embeddings es alta): solo evita el juez y la negativa
 //    estadística. Una regla de intención con evidencia concreta (lugar fuera de zona, empleo) le gana.
 import { classifyTerm as brandClass, hasPhrase, nationalZone, norm, placesIn, zoneServes } from '@/lib/ads/audit-rules';
@@ -172,6 +173,74 @@ const GRATIS: Lex[] = [
   { w: 'youtube', phrase: true },
   { w: 'plantilla', phrase: false }
 ];
+const CURSO_WORDS = new Set(CURSO.map((l) => l.w));
+/** Grupos que pueden compartir fragmento con una frase del juez (D8): todo lo que ya va como negativa. */
+const JUDGE_PHRASE_OK = new Set<string>(['juez', 'empleo_curso', 'gratis', 'no_ofrece', 'fuera_zona', 'informativo', 'competidor', 'sin_resultado']);
+
+// --- Mejora D7 (revisión de Fable, 29 nov): palabras que venden en captación local ----------------------------------------
+
+/** Conversión «de verdad»: con atribución basada en datos Google reparte fracciones (0,08 a un término). Por debajo de esto,
+ *  una conversión no blinda el término ni bloquea frases (D7.5); lo que toca un término así va con riesgo R2 (a mano). */
+export const MIN_REAL_CONVERSION = 0.5;
+export const hasRealConversion = (conv: number) => conv >= MIN_REAL_CONVERSION;
+const fractionalConversion = (conv: number) => conv > 0 && conv < MIN_REAL_CONVERSION;
+
+const FREE_WORD = /^(gratis|gratuit[oa]s?)$/;
+/** «Presupuesto gratis», «primera consulta gratuita»: en servicios locales son de las búsquedas con más intención (D7.1). */
+const FREE_IS_INTENT = new Set(['presupuesto', 'presupuestos', 'consulta', 'consultas', 'visita', 'visitas', 'valoracion', 'diagnostico', 'estudio', 'revision', 'desplazamiento', 'envio', 'prueba', 'sesion', 'clase', 'clases', 'tasacion', 'medicion']);
+
+/** ¿Cada «gratis/gratuito» del término va a tres palabras o menos de algo que se pide antes de contratar? */
+export function freeIsPurchaseIntent(termNormalized: string): boolean {
+  const w = termNormalized.split(' ').filter(Boolean);
+  const free = w.flatMap((x, i) => (FREE_WORD.test(x) ? [i] : []));
+  return free.length > 0 && free.every((i) => w.some((x, j) => j !== i && Math.abs(i - j) <= 3 && FREE_IS_INTENT.has(x)));
+}
+
+/** Palabras del léxico que en ciertos sectores son el servicio (D7.2): «salario» para un laboralista, «casero» para un
+ *  abogado o una inmobiliaria (el arrendador), «segunda mano» para un concesionario de ocasión. */
+export const LEXICON_OFF: Record<'legal' | 'inmobiliaria' | 'motor', string[]> = {
+  legal: ['sueldo', 'salario', 'casero', 'casera'],
+  inmobiliaria: ['casero', 'casera'],
+  motor: ['segunda mano']
+};
+
+/** Sector del léxico a partir del sector de la ficha. Amplía `regulatedSector` (plan-rules) con asesorías, inmobiliarias y
+ *  motor; no se importa de allí porque plan-rules importa este archivo. */
+export function lexiconSector(sector: string | null | undefined): keyof typeof LEXICON_OFF | null {
+  const s = normTerm(sector);
+  if (/(abogad|legal|jurid|despacho|asesor|gestori|laboralist|graduado social|notari|procurador)/.test(s)) return 'legal';
+  if (/(inmobiliari|fincas|alquiler de (pisos|viviendas)|gestion de alquiler)/.test(s)) return 'inmobiliaria';
+  if (/(concesionari|ocasion|compraventa de (coches|vehiculos|motos)|automocion|coches usados|vehiculos usados)/.test(s)) return 'motor';
+  return null;
+}
+
+/** Palabras de intención de compra: nunca son el fragmento de una negativa de frase (n-gramas y frases del juez). */
+export const PURCHASE_INTENT = new Set(['precio', 'precios', 'presupuesto', 'presupuestos', 'opiniones', 'opinion', 'tarifa', 'tarifas', 'coste', 'costo', 'cuesta', 'cuanto cuesta', 'barato', 'barata', 'baratos', 'baratas', 'economico', 'economica', 'urgente', 'urgentes', 'urgencias', 'urgencia', 'mejor', 'mejores', '24 horas', 'cita', 'telefono', 'contacto', 'horario', 'gratis', 'gratuito', 'gratuita', 'oferta', 'ofertas', 'financiacion', 'financiado', 'empresa', 'empresas', 'profesional', 'profesionales', 'servicio', 'servicios']);
+
+/** Vías y sitios dentro de una ciudad: «calle valencia», «plaza de castilla», «puerta de toledo» no son la ciudad (D7.4). */
+const STREET_WORDS = new Set(['calle', 'c', 'cl', 'avenida', 'avda', 'av', 'plaza', 'pza', 'pl', 'paseo', 'ronda', 'carretera', 'ctra', 'camino', 'glorieta', 'puerta', 'metro', 'estacion', 'barrio', 'poligono', 'urbanizacion', 'travesia', 'via', 'parque', 'hospital']);
+const PLACE_LINK = new Set(['de', 'del', 'la', 'las', 'los', 'el']);
+/** Topónimos que también son otra cosa (un apellido, un banco, un coche, un vino, una descarga): solo cuentan con
+ *  preposición delante («en ibiza» sí, «seat ibiza» no). Lista corta a propósito: cada uno deja pasar «dentista X». */
+const AMBIGUOUS_PLACES = new Set(['leon', 'santander', 'ibiza', 'jerez', 'torrent', 'dos hermanas']);
+const PLACE_PREPS = new Set(['en', 'de', 'del', 'desde', 'a', 'cerca', 'hacia', 'para', 'por']);
+
+/** ¿El lugar (clave normalizada de `placesIn`) se nombra como ciudad en el término y no como calle o con otro sentido? */
+export function placeCounts(termNormalized: string, placeKey: string): boolean {
+  const w = norm(termNormalized).split(' ').filter(Boolean);
+  const k = placeKey.split(' ');
+  for (let i = 0; i + k.length <= w.length; i++) {
+    if (w.slice(i, i + k.length).join(' ') !== placeKey) continue;
+    const prev = w[i - 1];
+    if (AMBIGUOUS_PLACES.has(placeKey) && !(prev && PLACE_PREPS.has(prev))) continue;
+    let j = i - 1;
+    while (j >= 0 && PLACE_LINK.has(w[j])) j--;
+    if (j >= 0 && STREET_WORDS.has(w[j])) continue;
+    return true;
+  }
+  return false;
+}
+
 const DIY = /^como (arreglar|reparar|desatascar|hacer|instalar|cambiar|quitar|limpiar|montar|poner|calcular|blanquear)\b/;
 const INFO: Lex[] = [
   { w: 'que es', phrase: false },
@@ -197,16 +266,20 @@ export function intentMatch(termNormalized: string, ficha: TermFicha | null, noO
   const servicesN = ` ${normTerm(ficha?.services)} `;
   const inServices = (w: string) => servicesN.includes(` ${w} `);
   const has = (w: string) => ` ${termNormalized} `.includes(` ${w} `);
+  const sector = lexiconSector(ficha?.sector);
+  const off = new Set(sector ? LEXICON_OFF[sector] : []);
+  const free = freeIsPurchaseIntent(termNormalized);
   if (ficha?.zoneText && !nationalZone(ficha.zoneText)) {
     for (const p of placesIn(termNormalized)) {
+      if (!placeCounts(termNormalized, p.key)) continue;
       if (!zoneServes(ficha.zoneText, p)) return { motive: 'fuera_zona', fragment: normTerm(p.name), phrase: true, reason: `nombra ${p.name}, fuera de la zona (${ficha.zoneText})` };
     }
   }
   for (const n of noOfrece) if (n && has(n)) return { motive: 'no_ofrece', fragment: n, phrase: true, reason: `«${n}» está en la lista de lo que no ofrece` };
-  for (const l of EMPLEO) if (has(l.w) && !inServices(l.w)) return { motive: 'empleo_curso', fragment: l.w, phrase: l.phrase, reason: `busca empleo («${l.w}»)` };
+  for (const l of EMPLEO) if (has(l.w) && !inServices(l.w) && !off.has(l.w)) return { motive: 'empleo_curso', fragment: l.w, phrase: l.phrase, reason: `busca empleo («${l.w}»)` };
   const training = TRAINING_BUSINESS.test(`${ficha?.sector ?? ''} ${ficha?.services ?? ''}`);
-  if (!training) for (const l of CURSO) if (has(l.w) && !inServices(l.w)) return { motive: 'empleo_curso', fragment: l.w, phrase: l.phrase, reason: `busca formación («${l.w}»)` };
-  for (const l of GRATIS) if (has(l.w) && !inServices(l.w)) return { motive: 'gratis', fragment: l.w, phrase: l.phrase, reason: `busca algo gratis o casero («${l.w}»)` };
+  if (!training) for (const l of CURSO) if (has(l.w) && !inServices(l.w) && !off.has(l.w)) return { motive: 'empleo_curso', fragment: l.w, phrase: l.phrase, reason: `busca formación («${l.w}»)` };
+  for (const l of GRATIS) if (has(l.w) && !inServices(l.w) && !off.has(l.w) && !(free && FREE_WORD.test(l.w))) return { motive: 'gratis', fragment: l.w, phrase: l.phrase, reason: `busca algo gratis o casero («${l.w}»)` };
   if (DIY.test(termNormalized)) return { motive: 'gratis', fragment: termNormalized, phrase: false, reason: 'quiere hacerlo él mismo («cómo …»)' };
   for (const l of INFO) if (has(l.w)) return { motive: 'informativo', fragment: termNormalized, phrase: false, reason: `busca información («${l.w}»)` };
   if (ficha && brandClass(termNormalized, ficha.brands, ficha.competitors) === 'competidor') return { motive: 'competidor', fragment: termNormalized, phrase: false, reason: 'nombra a un competidor de la ficha' };
@@ -257,12 +330,31 @@ export type TermClass = {
 
 const PHONE_OR_MAIL = /(\d[\s.-]?){7,}|@/;
 
-/** ¿Puede ir al juez? Sin conversiones, sin protección blanda, con gasto mínimo, corto y sin teléfonos ni correos. */
+/**
+ * ¿Puede ir al juez? Sin conversiones reales, sin protección blanda, con al menos un clic en la ventana, corto y sin
+ * teléfonos ni correos. Mejora D8: la cola larga (1 a 3 clics) también va; quien llama ordena y recorta al tope del lote.
+ */
 export function judgeEligible(a: TermAgg, ctx: TermCtx, soft: string | null): boolean {
-  if (a.life.conv > 0 || soft || ctx.measurementBroken) return false;
+  if (hasRealConversion(a.life.conv) || soft || ctx.measurementBroken) return false;
   if (a.display.length > 80 || PHONE_OR_MAIL.test(a.display)) return false;
+  if (a.win.clicks < 1) return false;
   if (ctx.cpl) return a.win.cost >= ctx.t.terminosJuezGastoMin * ctx.cpl;
-  return a.win.clicks >= 3;
+  return true;
+}
+
+/** Percentil 10 de la similitud con los servicios en la cuenta (D8.3): por debajo, el término va primero al juez. Con
+ *  menos de 20 valores no hay corte (null): con tan pocos el percentil no dice nada. */
+export function lowSimilarityCut(values: number[]): number | null {
+  if (values.length < 20) return null;
+  const s = [...values].sort((a, b) => a - b);
+  return s[Math.floor(0.1 * (s.length - 1))];
+}
+
+/** Gasto (× CPL máximo) por debajo del cual una exacta del juez es «cola larga»: R2, se revisa y se pega a mano. Es el
+ *  umbral del juez antes de D8, para que lo que se aplica con un clic no crezca (paquete C). Sin CPL: menos de 3 clics. */
+export const JUDGE_ONE_CLICK_MIN_CPL_X = 0.25;
+export function judgeTail(a: Pick<TermAgg, 'win'>, cpl: number | null): boolean {
+  return cpl ? a.win.cost < JUDGE_ONE_CLICK_MIN_CPL_X * cpl : a.win.clicks < 3;
 }
 
 /** Clasifica un término (TER-01). Sin `judge`, los que lo querrían salen con `wantsJudge` y siguen a la estadística. */
@@ -273,7 +365,7 @@ export function classify(a: TermAgg, ctx: TermCtx, judge?: JudgeVerdict | null, 
   if (hard) return { ...base, group: 'protegido', method: 'proteccion', reason: hard, protectedReason: hard };
   const hit = intentMatch(a.termNorm, ctx.ficha, ctx.noOfrece);
   if (hit) {
-    if (a.life.conv > 0) return { ...base, group: 'dudoso', method: 'regla', reason: `${hit.reason}, pero convirtió ${Math.round(a.life.conv * 10) / 10} veces: decide tú`, hit };
+    if (hasRealConversion(a.life.conv)) return { ...base, group: 'dudoso', method: 'regla', reason: `${hit.reason}, pero convirtió ${Math.round(a.life.conv * 10) / 10} veces: decide tú`, hit };
     return { ...base, group: hit.motive, method: 'regla', reason: hit.reason, hit };
   }
   const service = serviceParts(ctx.ficha?.services).find((s) => ` ${a.termNorm} `.includes(` ${s} `));
@@ -296,7 +388,7 @@ export function classify(a: TermAgg, ctx: TermCtx, judge?: JudgeVerdict | null, 
     if (stat && stat.action !== 'nada') stat = termVerdict(ctx.stat.rho, ctx.cpl, ctx.stat.threshold, a.lifeMature.clicks, a.lifeMature.conv, a.lifeMature.cost, true);
   }
   const common = { judge: judged, stat, soft, wantsJudge };
-  if (stat?.action === 'negativa' && a.life.conv > 0) return { ...base, ...common, group: 'vigilar', method: 'estadistica', reason: `la estadística lo cortaría (${stat.spendX} × CPL con ${Math.round(a.life.conv * 10) / 10} conversiones), pero lo que convierte nunca se propone como negativa: decide tú` };
+  if (stat?.action === 'negativa' && hasRealConversion(a.life.conv)) return { ...base, ...common, group: 'vigilar', method: 'estadistica', reason: `la estadística lo cortaría (${stat.spendX} × CPL con ${Math.round(a.life.conv * 10) / 10} conversiones), pero lo que convierte nunca se propone como negativa: decide tú` };
   if (stat?.action === 'negativa') {
     if (soft) return { ...base, ...common, group: 'vigilar', method: 'estadistica', reason: `la estadística lo cortaría (${stat.spendX} × CPL sin resultado), pero ${soft}: no se propone` };
     return { ...base, ...common, group: 'sin_resultado', method: 'estadistica', reason: `${stat.spendX} × el CPL máximo con ${Math.round(a.lifeMature.conv * 10) / 10} conversiones: P(CPA > 1,5 × objetivo) = ${Math.round(stat.pBad * 100)} %` };
@@ -370,19 +462,26 @@ const r2 = (v: number) => Math.round(v * 100) / 100;
 export function buildProposals(classes: TermClass[], aggs: Map<string, TermAgg>, ctx: BuildCtx, t: Thresholds): BuildResult {
   // Intocables (TER-06): TODOS los términos guardados con conversiones o protección dura, gasten o no en la ventana y
   // aunque Google ya los marque como palabra clave o excluidos (revisor, grave 1).
-  const untouchable = [...aggs.values()].filter((a) => a.life.conv > 0 || hardProtection(a, ctx.ficha, ctx.protegidos, ctx.cpl)).map((a) => a.termNorm);
+  // Mejora D7.5: una conversión fraccionada (< 0,5) no blinda; lo que toque un término así va con riesgo R2 (a mano).
+  const untouchable = [...aggs.values()].filter((a) => hasRealConversion(a.life.conv) || hardProtection(a, ctx.ficha, ctx.protegidos, ctx.cpl)).map((a) => a.termNorm);
   const untouchableSet = new Set(untouchable);
+  const fractional = [...aggs.values()].filter((a) => fractionalConversion(a.life.conv) && !untouchableSet.has(a.termNorm)).map((a) => a.termNorm);
   const proposals: ProposalDraft[] = [];
   const blocked: BuildResult['blocked'] = [];
   let skipped = 0;
   const covered = new Set<string>();
+  /** Baja a R2 (nunca sube): R2 no se aplica con un clic (paquete C), se revisa y se pega a mano. */
+  const toR2 = (p: ProposalDraft, why: string): ProposalDraft => (p.risk === 'R2' ? p : { ...p, risk: 'R2', evidence: { ...p.evidence, reason: `${p.evidence.reason} · ${why}` } });
   const push = (p: ProposalDraft) => {
     if (ctx.skipKeys.has(proposalKey(p))) {
       skipped++;
       return;
     }
-    proposals.push(p);
+    const f = fractional.find((x) => negativeBlocks(p.textNorm, p.matchType, x));
+    proposals.push(f ? toR2(p, `toca «${f}», con una fracción de conversión atribuida: revísala y pégala a mano`) : p);
   };
+  const servicesOf = serviceParts(ctx.ficha?.services);
+  const hasService = (termNorm: string) => servicesOf.some((s) => ` ${termNorm} `.includes(` ${s} `));
   const termLine = (c: TermClass, a: TermAgg, campaign: string | null) => {
     const s = campaign ? (a.byCampaign.get(campaign) ?? zero()) : a.win;
     return { term: a.display, cost: r2(s.cost), clicks: s.clicks, conv: r2(s.conv), reason: c.reason, ...(c.judge ? { judge: c.judge } : {}) };
@@ -410,8 +509,57 @@ export function buildProposals(classes: TermClass[], aggs: Map<string, TermAgg>,
         continue;
       }
       const lines = items.map((c) => termLine(c, aggs.get(c.termNorm)!, camp));
-      push({ kind: 'negativa', motive: g.motive, risk: 'R1', text: display, textNorm: g.frag, matchType: 'PHRASE', level: 'campana', campaignNativeId: camp, termNorms: items.map((c) => c.termNorm), cost: r2(lines.reduce((s, x) => s + x.cost, 0)), clicks: lines.reduce((s, x) => s + x.clicks, 0), conversions: 0, reviewMonths: null, evidence: { reason: items[0].reason, terms: lines } });
+      const draft: ProposalDraft = { kind: 'negativa', motive: g.motive, risk: 'R1', text: display, textNorm: g.frag, matchType: 'PHRASE', level: 'campana', campaignNativeId: camp, termNorms: items.map((c) => c.termNorm), cost: r2(lines.reduce((s, x) => s + x.cost, 0)), clicks: lines.reduce((s, x) => s + x.clicks, 0), conversions: r2(lines.reduce((s, x) => s + x.conv, 0)), reviewMonths: null, evidence: { reason: items[0].reason, terms: lines } };
+      // Mejora D7.3: «gratis» y «curso» en frase son R1 solo con 3 o más términos distintos y ninguno con un servicio.
+      const softWord = g.motive === 'gratis' || CURSO_WORDS.has(g.frag);
+      const solid = g.items.length >= 3 && !g.items.some((c) => hasService(c.termNorm));
+      // Y si la frase también bloquearía un término de la cuenta que no parece ajeno («reformas calle madrid valencia»
+      // frente a «madrid»), tampoco va con un clic.
+      const good = classes.find((c) => !JUDGE_PHRASE_OK.has(c.group) && c.group !== 'fuera' && negativeBlocks(g.frag, 'PHRASE', c.termNorm));
+      push(softWord && !solid ? toR2(draft, 'palabra que a veces vende: revísala y pégala a mano') : good ? toR2(draft, `también bloquearía «${aggs.get(good.termNorm)?.display ?? good.termNorm}», que no parece ajeno: revísala y pégala a mano`) : draft);
       items.forEach((c) => covered.add(`${c.termNorm}|${camp}`));
+    }
+  }
+
+  // 1b. Mejora D8: frase por el fragmento que comparten 3 o más términos que el juez llama ajenos. El fragmento se busca
+  //     con código (n-gramas de 1-2 palabras), no se le pide a la IA: cero coste y comprobable. Solo si es «puro»: todo
+  //     término de la cuenta que lo contiene es ajeno o ya va como negativa; nunca un servicio, la marca, la zona o una
+  //     palabra de intención de compra. Siempre R2 (se revisa y se pega a mano); si choca, cada término va en exacta.
+  const judged = classes.filter((c) => c.group === 'juez');
+  if (ctx.keywordsKnown && judged.length >= t.terminosNgramaMinTerminos) {
+    const groupOf = new Map(classes.map((c) => [c.termNorm, c.group]));
+    const fichaWords = ` ${normTerm(ctx.ficha?.services)} ${normTerm(ctx.ficha?.brands.join(' '))} ${normTerm(ctx.ficha?.zoneText)} `;
+    const frag = new Map<string, Set<string>>();
+    for (const c of judged) for (const g of ngrams(c.termNorm, 2)) (frag.get(g) ?? frag.set(g, new Set()).get(g)!).add(c.termNorm);
+    const pure = (g: string) =>
+      [...aggs.values()].every((a) => {
+        if (!negativeBlocks(g, 'PHRASE', a.termNorm)) return true;
+        if (a.googleStatus) return a.googleStatus !== 'ADDED';
+        const grp = groupOf.get(a.termNorm);
+        return !grp || JUDGE_PHRASE_OK.has(grp);
+      });
+    const cands = [...frag]
+      .filter(([g, set]) => set.size >= t.terminosNgramaMinTerminos && (g.includes(' ') || g.length >= 4) && !PURCHASE_INTENT.has(g) && !g.split(' ').some((w) => PURCHASE_INTENT.has(w)) && !fichaWords.includes(` ${g} `) && !hasService(g) && pure(g))
+      .sort((x, y) => y[1].size - x[1].size || y[0].split(' ').length - x[0].split(' ').length || x[0].localeCompare(y[0]));
+    const used = new Set<string>();
+    const cls = new Map(judged.map((c) => [c.termNorm, c]));
+    for (const [g, set] of cands) {
+      const terms = [...set].filter((x) => !used.has(x));
+      if (terms.length < t.terminosNgramaMinTerminos) continue;
+      terms.forEach((x) => used.add(x));
+      const camps = new Set(terms.flatMap((x) => [...(aggs.get(x)?.byCampaign.keys() ?? [])]));
+      for (const camp of camps) {
+        const items = terms.filter((x) => (aggs.get(x)?.byCampaign.get(camp)?.cost ?? 0) > 0 && !covered.has(`${x}|${camp}`));
+        if (!items.length) continue;
+        const why = conflict(g, 'PHRASE', camp, untouchable, ctx);
+        if (why) {
+          blocked.push({ text: `"${g}"`, campaignNativeId: camp, by: why });
+          continue;
+        }
+        const lines = items.map((x) => termLine(cls.get(x)!, aggs.get(x)!, camp));
+        push({ kind: 'negativa', motive: 'juez', risk: 'R2', text: originalFragment(aggs.get(items[0])!.display, g), textNorm: g, matchType: 'PHRASE', level: 'campana', campaignNativeId: camp, termNorms: items, cost: r2(lines.reduce((s, x) => s + x.cost, 0)), clicks: lines.reduce((s, x) => s + x.clicks, 0), conversions: r2(lines.reduce((s, x) => s + x.conv, 0)), reviewMonths: 6, evidence: { reason: `el juez ve ajenos ${set.size} términos con «${g}» y ningún término de la cuenta con «${g}» es un cliente posible: frase para que no vuelvan con otra redacción`, terms: lines } });
+        items.forEach((x) => covered.add(`${x}|${camp}`));
+      }
     }
   }
 
@@ -430,13 +578,15 @@ export function buildProposals(classes: TermClass[], aggs: Map<string, TermAgg>,
         continue;
       }
       const motive = c.group as TermMotive;
-      push({ kind: 'negativa', motive, risk: 'R1', text: a.display.toLowerCase(), textNorm: a.termNorm, matchType: 'EXACT', level: 'campana', campaignNativeId: camp, termNorms: [a.termNorm], cost: r2(s.cost), clicks: s.clicks, conversions: r2(s.conv), reviewMonths: motive === 'sin_resultado' || motive === 'juez' ? 6 : null, evidence: { reason: c.reason, terms: [termLine(c, a, camp)], ...(c.stat ? { stat: c.stat } : {}) } });
+      const draft: ProposalDraft = { kind: 'negativa', motive, risk: 'R1', text: a.display.toLowerCase(), textNorm: a.termNorm, matchType: 'EXACT', level: 'campana', campaignNativeId: camp, termNorms: [a.termNorm], cost: r2(s.cost), clicks: s.clicks, conversions: r2(s.conv), reviewMonths: motive === 'sin_resultado' || motive === 'juez' ? 6 : null, evidence: { reason: c.reason, terms: [termLine(c, a, camp)], ...(c.stat ? { stat: c.stat } : {}) } };
+      // Mejora D8: la cola larga que ahora ve el juez no amplía lo que se aplica con un clic (R2, a mano).
+      push(motive === 'juez' && judgeTail(a, ctx.cpl) ? toR2(draft, 'cola larga (poco gasto): revísala y pégala a mano') : draft);
       covered.add(`${c.termNorm}|${camp}`);
     }
   }
 
-  // 3. N-gramas sin resultado (TER-03): fragmento con ≥ 3 términos, gasto ≥ k × CPL, ninguna conversión en ningún término
-  //    que lo contenga, que no está en los servicios, ni en la marca o la zona, ni bloquea nada intocable. R2.
+  // 3. N-gramas sin resultado (TER-03): fragmento con ≥ 3 términos, gasto ≥ k × CPL, menos de 0,5 conversiones (D7.5) entre los términos
+  //    que lo contienen, sin palabras de intención de compra (D7), que no está en los servicios, ni en la marca o la zona, ni bloquea nada intocable. R2.
   if (ctx.cpl && ctx.keywordsKnown) {
     const servicesN = ` ${normTerm(ctx.ficha?.services)} ${normTerm(ctx.ficha?.brands.join(' '))} ${normTerm(ctx.ficha?.zoneText)} `;
     const frag = new Map<string, { terms: Set<string>; cost: number; clicks: number; conv: number }>();
@@ -450,7 +600,7 @@ export function buildProposals(classes: TermClass[], aggs: Map<string, TermAgg>,
         f.conv += a.life.conv;
       }
     }
-    const candidates = [...frag].filter(([g, f]) => f.terms.size >= t.terminosNgramaMinTerminos && f.cost >= t.terminosNgramaFactorCpl * ctx.cpl! && f.conv === 0 && !servicesN.includes(` ${g} `)).sort((x, y) => y[1].cost - x[1].cost);
+    const candidates = [...frag].filter(([g, f]) => f.terms.size >= t.terminosNgramaMinTerminos && f.cost >= t.terminosNgramaFactorCpl * ctx.cpl! && !hasRealConversion(f.conv) && !servicesN.includes(` ${g} `) && !g.split(' ').some((w) => PURCHASE_INTENT.has(w)) && !PURCHASE_INTENT.has(g)).sort((x, y) => y[1].cost - x[1].cost);
     const usedTerms = new Set<string>();
     for (const [g, f] of candidates.slice(0, 10)) {
       const terms = [...f.terms].filter((x) => !usedTerms.has(x) && ![...covered].some((k) => k.startsWith(`${x}|`)));
@@ -467,9 +617,9 @@ export function buildProposals(classes: TermClass[], aggs: Map<string, TermAgg>,
         const lines = items.map((x) => {
           const a = aggs.get(x)!;
           const s = a.byCampaign.get(camp)!;
-          return { term: a.display, cost: r2(s.cost), clicks: s.clicks, conv: 0, reason: `contiene «${g}»` };
+          return { term: a.display, cost: r2(s.cost), clicks: s.clicks, conv: r2(s.conv), reason: `contiene «${g}»` };
         });
-        push({ kind: 'negativa', motive: 'ngrama', risk: 'R2', text: originalFragment(aggs.get(items[0])!.display, g), textNorm: g, matchType: 'PHRASE', level: 'campana', campaignNativeId: camp, termNorms: items, cost: r2(lines.reduce((s, x) => s + x.cost, 0)), clicks: lines.reduce((s, x) => s + x.clicks, 0), conversions: 0, reviewMonths: 6, evidence: { reason: `«${g}» aparece en ${f.terms.size} términos con ${r2(f.cost)} de gasto y ninguna conversión`, terms: lines } });
+        push({ kind: 'negativa', motive: 'ngrama', risk: 'R2', text: originalFragment(aggs.get(items[0])!.display, g), textNorm: g, matchType: 'PHRASE', level: 'campana', campaignNativeId: camp, termNorms: items, cost: r2(lines.reduce((s, x) => s + x.cost, 0)), clicks: lines.reduce((s, x) => s + x.clicks, 0), conversions: r2(lines.reduce((s, x) => s + x.conv, 0)), reviewMonths: 6, evidence: { reason: `«${g}» aparece en ${f.terms.size} términos con ${r2(f.cost)} de gasto y ${f.conv > 0 ? `solo ${r2(f.conv)} conversiones atribuidas` : 'ninguna conversión'}`, terms: lines } });
       }
       terms.forEach((x) => usedTerms.add(x));
     }

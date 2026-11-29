@@ -141,6 +141,8 @@ export type ApplyCandidate = {
   decidedAt: Date | null;
   appliedAt: Date | null;
   batchStatus: string;
+  /** Riesgo de la propuesta: R2 (frases que a veces venden, cola larga del juez, n-gramas) nunca va con un clic (D7, D8). */
+  risk?: string | null;
   text: string;
   matchType: string;
   campaignNativeId: string | null;
@@ -148,7 +150,7 @@ export type ApplyCandidate = {
 
 export const APPROVAL_MAX_DAYS = 14;
 
-/** Barreras de forma de la petición «aplicar»: una sola cuenta, todo aprobado por una persona hace ≤ 14 días, sin aplicar y vigente. */
+/** Barreras de forma de la petición «aplicar»: una sola cuenta, todo aprobado por una persona hace ≤ 14 días, sin aplicar, vigente y de riesgo bajo (R2 se pega a mano). */
 export function checkApplyRequest(requested: string[], found: ApplyCandidate[], maxPerClick: number, now: Date): { ok: true; accountId: string } | { ok: false; error: string } {
   const ids = [...new Set(requested)];
   if (!ids.length) return { ok: false, error: 'No hay negativas elegidas.' };
@@ -158,6 +160,7 @@ export function checkApplyRequest(requested: string[], found: ApplyCandidate[], 
   if (accounts.size !== 1) return { ok: false, error: 'Las negativas son de más de una cuenta: se aplican cuenta a cuenta.' };
   for (const p of found) {
     if (p.kind !== 'negativa') return { ok: false, error: `«${p.text}» no es una negativa nueva (las revisiones se deciden a mano).` };
+    if (p.risk && p.risk !== 'R0' && p.risk !== 'R1') return { ok: false, error: `«${p.text}» es de las que se revisan con calma: pégala a mano desde la lista de abajo.` };
     if (p.decision !== 'aprobada' || p.decidedBy === null || !p.decidedAt) return { ok: false, error: `«${p.text}» no está aprobada por una persona.` };
     if (now.getTime() - p.decidedAt.getTime() > APPROVAL_MAX_DAYS * 86_400_000) return { ok: false, error: `«${p.text}» se aprobó hace más de ${APPROVAL_MAX_DAYS} días: vuelve a aprobarla.` };
     if (p.appliedAt) return { ok: false, error: `«${p.text}» ya está aplicada.` };
