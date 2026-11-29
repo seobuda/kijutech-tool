@@ -125,7 +125,7 @@ export function SignalsSection({ accountId, view, canEdit, today }: { accountId:
             leadForms.ok ? (
               <p className="text-sm">
                 Formularios de Google (MED-13): <strong>{leadForms.n7}</strong> en 7 días, {leadForms.n30} en 30.{' '}
-                {leadForms.n30 > 0 ? <span className="text-muted-foreground">Comprueba que alguien los descarga o que llegan al CRM: a los 30 días ya no se pueden descargar [según la investigación; comprobar en la ayuda de Google].</span> : null}
+                {leadForms.n30 > 0 ? <span className="text-muted-foreground">Comprueba que alguien los descarga o que llegan al CRM: Google no los guarda indefinidamente, así que conviene descargarlos pronto.</span> : null}
               </p>
             ) : (
               <p className="text-sm text-muted-foreground">Formularios de Google: no disponible ({leadForms.error ?? 'sin detalle'}).</p>

@@ -176,8 +176,8 @@ export async function agencyView(tenantId: string, isAdmin: boolean, now: Date =
 }
 
 /** «5 · ¿Dónde hay margen?» del expediente de la cuenta: los 3 primeros y si hay revisión. */
-export async function marginView(tenantId: string, accountId: string): Promise<{ reviewAt: string | null; top: PlanItemView[]; lights: PlanSummary['lights'] | null; counts: PlanView['counts'] } | null> {
+export async function marginView(tenantId: string, accountId: string): Promise<{ reviewAt: string | null; reviewReadAt: string | null; top: PlanItemView[]; lights: PlanSummary['lights'] | null; counts: PlanView['counts'] } | null> {
   const v = await planView(tenantId, accountId);
   if (!v) return null;
-  return { reviewAt: v.review?.createdAt ?? null, top: v.top, lights: v.summary?.lights ?? null, counts: v.counts };
+  return { reviewAt: v.review?.createdAt ?? null, reviewReadAt: v.review?.readAt ?? null, top: v.top, lights: v.summary?.lights ?? null, counts: v.counts };
 }

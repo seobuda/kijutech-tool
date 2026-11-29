@@ -36,7 +36,7 @@ export default async function AdsAjustesPage() {
       <PageHeader
         icon={Settings}
         title="Ajustes de Google Ads"
-        description="Conexión con la MCC de la agencia (solo lectura), descarga de los datos, cuentas que se siguen, avisos y umbrales de las reglas, y las escrituras acotadas del paquete C (apagadas por defecto)."
+        description="Conexión con la MCC de la agencia (solo lectura), descarga de los datos, cuentas que se siguen, avisos y umbrales de las reglas, y las pocas escrituras permitidas en Google Ads (apagadas por defecto)."
         actions={
           <div className="flex flex-wrap gap-2">
             {/* Avisos y tareas (29 nov 2026): quién recibe cada aviso, por dónde, y las tareas con aprobación. */}

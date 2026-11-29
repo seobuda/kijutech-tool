@@ -1,8 +1,9 @@
-// Google Ads · Cuenta · guion de revisión (investigación 7.1; paso 7): los 7 puntos que el gestor necesita el día de la
-// revisión profunda en vez de abrir ocho tableros. 1-3 arriba (medición, ritmo y CPL, qué cambió), el 4 es la auditoría
-// (paso 3, en la página), y 5-7 abajo (margen, terceros, cerrar). Lo que aún no existe dice en qué paso llega.
+// Google Ads · Cuenta · guion de revisión (investigación 7.1): los 7 puntos que el gestor necesita el día de la revisión
+// profunda en vez de abrir ocho tableros. 1-3 arriba (medición, ritmo y CPL, qué cambió); el 4 es la auditoría y el 5 el
+// margen (secciones propias de la ficha: U7 fusionó los dos «5»), y 6-7 abajo (terceros y cerrar). Los textos remiten a la
+// sección de la ficha donde está cada cosa, nunca a un paso del plan de trabajo (U11).
 import Link from 'next/link';
-import { AlertTriangle, CalendarClock, FileText, Gauge, History, Sprout, Users } from 'lucide-react';
+import { AlertTriangle, CalendarClock, FileText, Gauge, History, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/page';
 import type { AccountDetail } from '@/lib/ads/views';
@@ -58,7 +59,13 @@ export function ScriptTop({ s, d }: { s: ScriptView; d: AccountDetail }) {
             <Badge tone="neutral">{r.measurement === 'sin_datos' ? 'Sin datos para afirmar' : r.measurement === 'no_comprobado' ? 'No comprobada' : 'Sin evaluar'}</Badge> {r.measurementNote ?? ''}
           </p>
         )}
-        <p className="text-xs text-muted-foreground">Conciliación con el CRM y entrega del lead: llegan en el paso 5.</p>
+        <p className="text-xs text-muted-foreground">
+          Conciliación con el CRM y entrega del lead: en{' '}
+          <a className="underline underline-offset-2" href="#despues-del-clic">
+            Después del clic
+          </a>
+          .
+        </p>
       </Point>
       <Point n={2} title="¿Vamos en ritmo de gasto y en objetivo de CPL?" icon={CalendarClock}>
         {r ? (
@@ -126,37 +133,48 @@ export function ScriptTop({ s, d }: { s: ScriptView; d: AccountDetail }) {
             ))}
           </ul>
         )}
-        <p className="text-xs text-muted-foreground">La línea de tiempo completa está al final. Cambios de la web y sucesos del cliente: paso 5.</p>
+        <p className="text-xs text-muted-foreground">
+          La{' '}
+          <a className="underline underline-offset-2" href="#cambios">
+            línea de tiempo completa
+          </a>{' '}
+          está al final. Formularios de la web y cierres del cliente: en{' '}
+          <a className="underline underline-offset-2" href="#despues-del-clic">
+            Después del clic
+          </a>
+          .
+        </p>
       </Point>
     </div>
   );
 }
 
-export function ScriptBottom({ s, d, canEdit, levelLabel }: { s: ScriptView; d: AccountDetail; canEdit: boolean; levelLabel: string }) {
+/** Punto 5 del guion (escalar lo limitado por presupuesto con el CPL en objetivo), dentro de la sección «5 · margen». */
+export function ScriptMargin({ s }: { s: ScriptView }) {
+  return s.margin.blocked ? (
+    <p className="text-sm">
+      <AlertTriangle className="mr-1 inline size-4 text-warning-strong" aria-hidden />
+      {s.margin.blocked}
+    </p>
+  ) : s.margin.items.length ? (
+    <ul className="space-y-1 text-sm">
+      {s.margin.items.map((m, i) => (
+        <li key={i}>
+          <strong>{m.name}:</strong> {m.line}
+        </li>
+      ))}
+    </ul>
+  ) : (
+    <p className="text-sm text-muted-foreground">Ninguna campaña limitada por presupuesto con el CPL dentro del objetivo. Nada que escalar ahora.</p>
+  );
+}
+
+export function ScriptBottom({ s, d, canEdit, levelLabel, unread }: { s: ScriptView; d: AccountDetail; canEdit: boolean; levelLabel: string; unread: { audit: boolean; plan: boolean } }) {
   const a = d.account;
   const canSend = !a.simulated && Boolean(a.clientId);
   const cannotSend = a.simulated ? 'Cuenta simulada: el aviso es de muestra y no se envía a nadie.' : !a.clientId ? 'La cuenta no tiene cliente vinculado.' : null;
   return (
     <div className="space-y-3">
-      <Point n={5} title="¿Dónde hay margen?" icon={Sprout} later="propuestas de planificación, en la sección de arriba">
-        {s.margin.blocked ? (
-          <p>
-            <AlertTriangle className="mr-1 inline size-4 text-warning-strong" aria-hidden />
-            {s.margin.blocked}
-          </p>
-        ) : s.margin.items.length ? (
-          <ul className="space-y-1">
-            {s.margin.items.map((m, i) => (
-              <li key={i}>
-                <strong>{m.name}:</strong> {m.line}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-muted-foreground">Ninguna campaña limitada por presupuesto con el CPL dentro del objetivo. Nada que escalar ahora.</p>
-        )}
-      </Point>
-
       <Point n={6} title="¿Qué se espera de terceros?" icon={Users}>
         {s.thirdParties.pendings.length === 0 && s.thirdParties.waiting.length === 0 ? (
           <p className="text-muted-foreground">Nada pendiente del cliente, de web ni de SEO.</p>
@@ -215,7 +233,7 @@ export function ScriptBottom({ s, d, canEdit, levelLabel }: { s: ScriptView; d: 
             <span className="text-xs text-muted-foreground"> · Este mes: {Math.round(s.minutesMonth / 6) / 10} h registradas.</span>
           </p>
         )}
-        {canEdit ? <CloseReviewForm accountId={a.id} suggestedNext={d.suggestedNextReview} levelLabel={levelLabel} /> : <p className="text-xs text-muted-foreground">Hace falta permiso de edición para marcarla revisada.</p>}
+        {canEdit ? <CloseReviewForm accountId={a.id} suggestedNext={d.suggestedNextReview} levelLabel={levelLabel} unread={unread} /> : <p className="text-xs text-muted-foreground">Hace falta permiso de edición para marcarla revisada.</p>}
         <div className="flex flex-wrap gap-2">
           <Button asChild size="sm" variant="outline">
             <Link href={`/dashboard/ads/cuentas/${a.id}/mes`}>Mes, cierre e informe al cliente</Link>

@@ -1,14 +1,13 @@
 'use client';
 
-// Botones del expediente de una cuenta: «Marcar revisada» (nota de una línea; la próxima revisión sale del nivel del
-// cliente) y «Fijar objetivo provisional» (congelado; se explica por qué no se puede cuando no se puede). Después de
-// guardar se dice qué ha pasado y la página se recarga.
+// Botón de la ficha de una cuenta: «Fijar objetivo provisional» (congelado; se explica por qué no se puede cuando no se
+// puede). Después de guardar se dice qué ha pasado y la página se recarga. «Marcar revisada» vive en el guion de revisión
+// (CloseReviewForm, punto 7): el formulario antiguo de aquí era código muerto y se quitó (P3 de la revisión del 29 nov).
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { CircleCheck, Target, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { reviewAdsAccountAction, setAdsProvisionalGoalAction } from '@/lib/ads/actions';
+import { setAdsProvisionalGoalAction } from '@/lib/ads/actions';
 
 type Msg = { ok: boolean; text: string } | null;
 function Flash({ msg }: { msg: Msg }) {
@@ -18,41 +17,6 @@ function Flash({ msg }: { msg: Msg }) {
       {msg.ok ? <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden /> : <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />}
       <span>{msg.text}</span>
     </p>
-  );
-}
-
-export function ReviewForm({ accountId, suggestedNext, levelLabel }: { accountId: string; suggestedNext: string; levelLabel: string }) {
-  const router = useRouter();
-  const [pending, start] = useTransition();
-  const [note, setNote] = useState('');
-  const [msg, setMsg] = useState<Msg>(null);
-  return (
-    <form
-      className="space-y-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        start(async () => {
-          const r = await reviewAdsAccountAction(accountId, note);
-          if (r.ok) {
-            setMsg({ ok: true, text: `Revisión guardada. La próxima toca el ${r.next}.` });
-            setNote('');
-            router.refresh();
-          } else setMsg({ ok: false, text: r.error });
-        });
-      }}
-    >
-      <label className="flex flex-col gap-1 text-sm">
-        Nota de la revisión *
-        <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} required placeholder="Qué viste o qué decidiste, en una línea" />
-      </label>
-      <p className="text-xs text-muted-foreground">
-        La próxima revisión quedará para el {suggestedNext} ({levelLabel}).
-      </p>
-      <Button type="submit" size="sm" disabled={pending || note.trim().length < 3}>
-        Marcar revisada
-      </Button>
-      <Flash msg={msg} />
-    </form>
   );
 }
 

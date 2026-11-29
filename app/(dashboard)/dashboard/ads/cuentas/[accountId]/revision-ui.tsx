@@ -55,22 +55,29 @@ export function CopyButton({ text, label = 'Copiar' }: { text: string; label?: s
   );
 }
 
-/** Punto 7 del guion: «revisada» con nota de una línea, próxima fecha (por nivel) y minutos opcionales. */
-export function CloseReviewForm({ accountId, suggestedNext, levelLabel }: { accountId: string; suggestedNext: string; levelLabel: string }) {
+/**
+ * Punto 7 del guion: «revisada» con nota de una línea, próxima fecha (por nivel) y minutos opcionales. U14: es la única
+ * forma de decir «ya lo he mirado»: con la casilla (marcada por defecto) da también por leídas la auditoría y la revisión
+ * de planificación que estén sin leer, para que Cartera no siga diciendo «pendiente».
+ */
+export function CloseReviewForm({ accountId, suggestedNext, levelLabel, unread = { audit: false, plan: false } }: { accountId: string; suggestedNext: string; levelLabel: string; unread?: { audit: boolean; plan: boolean } }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [note, setNote] = useState('');
   const [minutes, setMinutes] = useState('');
+  const [alsoRead, setAlsoRead] = useState(true);
   const [msg, setMsg] = useState<Msg>(null);
+  const unreadLabel = unread.audit && unread.plan ? 'la auditoría y la planificación' : unread.audit ? 'la auditoría' : unread.plan ? 'la planificación' : null;
   return (
     <form
       className="space-y-2"
       onSubmit={(e) => {
         e.preventDefault();
         start(async () => {
-          const r = await closeAdsReviewAction(accountId, note, minutes.trim() ? Number(minutes) : null);
+          const r = await closeAdsReviewAction(accountId, note, minutes.trim() ? Number(minutes) : null, Boolean(unreadLabel) && alsoRead);
           if (r.ok) {
-            setMsg({ ok: true, text: `Revisión guardada${minutes.trim() ? ` con ${minutes} min` : ''}. La próxima toca el ${r.next}.` });
+            const read = r.marked.audit && r.marked.plan ? ' Auditoría y planificación dadas por leídas.' : r.marked.audit ? ' Auditoría dada por leída.' : r.marked.plan ? ' Planificación dada por leída.' : '';
+            setMsg({ ok: true, text: `Revisión guardada${minutes.trim() ? ` con ${minutes} min` : ''}.${read} La próxima toca el ${r.next}.` });
             setNote('');
             setMinutes('');
             router.refresh();
@@ -88,6 +95,12 @@ export function CloseReviewForm({ accountId, suggestedNext, levelLabel }: { acco
           <Input value={minutes} onChange={(e) => setMinutes(e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" placeholder="p. ej. 25" />
         </label>
       </div>
+      {unreadLabel && (
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-1" checked={alsoRead} onChange={(e) => setAlsoRead(e.target.checked)} />
+          <span>Dar también por leída{unread.audit && unread.plan ? 's' : ''} {unreadLabel} (ahora sin leer: en Cartera sale «pendiente»).</span>
+        </label>
+      )}
       <p className="text-xs text-muted-foreground">
         La próxima revisión quedará para el {suggestedNext} ({levelLabel}). Los minutos sirven para saber cuánto cuesta cada cuenta (horas por cuenta).
       </p>

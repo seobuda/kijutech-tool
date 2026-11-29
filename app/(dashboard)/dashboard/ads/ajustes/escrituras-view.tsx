@@ -49,7 +49,7 @@ export function EscriturasView({ view, simulated }: { view: WritesAdminView; sim
   const active = view.pauses.filter((p) => p.status === 'activa');
   return (
     <Section
-      title="Escrituras en Google Ads (paquete C)"
+      title="Escrituras en Google Ads"
       description="Lo único que la herramienta puede cambiar en cuentas reales, aprobado por Enric el 29 nov: negativas aprobadas con un clic (en listas «[Kijutech] Negativas») y la pausa de emergencia por página caída. Todo apagado por defecto. Va con otra cuenta de servicio, distinta de la de lectura."
     >
       <div className="space-y-5 text-sm">
