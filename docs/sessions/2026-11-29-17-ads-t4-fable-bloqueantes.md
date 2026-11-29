@@ -1,7 +1,7 @@
 # Google Ads · tanda 4: bloqueantes de Fable (B1-B3), restos de integración y F1
 **Fecha:** 2026-11-29  
 **Rama:** feature/ads-fable-tanda4  
-**Commit:** se rellena en el commit del código (ver `git log`)
+**Commit:** 989b4984
 
 Arreglos de la revisión de Fable de la tanda 4 (`docs/ads/REVISION-FABLE-TANDA4.md`): solo pantallas y textos. Nada de
 reglas, avisos, cupo ni esquema. **Las claves que se envían al servidor no cambian** (`encargar` sigue siendo `encargar`).
@@ -31,7 +31,10 @@ reglas, avisos, cupo ni esquema. **Las claves que se envían al servidor no camb
 - Documentación: `docs/ads/DISENO-TECNICO-ADS.md` (U17) y `docs/sessions/2026-11-29-16-ads-t4-ficha.md` ya no dicen que
   las pruebas `pantallas-*` cuenten la redirección en streaming como «ok»: resuelto en `49506f29` y `9fdb03ad`
   (`streamedNavigation`).
-- `tests/ads-hoy-cartera.test.ts`: 7 pruebas nuevas (B1 ×3, B2 ×2, B3 ×2).
+- `tests/ads-hoy-cartera.test.ts`: 7 pruebas nuevas (B1 ×3, B2 ×2, B3 ×2); `tests/ads-ficha.test.ts`: frescura con `dataFreshness` y F1.
+
+## Pruebas
+- En serie: `tests/ads*`, `seguridad`, `arquitectura-guardrails` y `pantallas*`: 26 archivos, 593 pruebas (11 por hacer). `ads-auditoria` y `ads-terminos` fallaron una vez cada uno en vueltas distintas y pasan solos (intermitentes por la base compartida). tsc sin errores. `node scripts/check-architecture-map.js`: OK (Mapa Visual actualizado).
 
 ## Migraciones aplicadas
 Ninguna.
