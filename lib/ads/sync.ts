@@ -162,7 +162,7 @@ export async function discoverAccounts(tenantId: string, ctx: SyncCtx = {}): Pro
     await syncSchedules(tenantId);
     // Mejora D2: con la primera cuenta (o tras cambiar la versión de la API), la sonda de compatibilidad. Nunca tumba el
     // descubrimiento: su fallo queda en su propio resultado.
-    await maybeProbeAfterDiscover(tenantId, conn, list.map((c) => c.customerId), ctx);
+    await maybeProbeAfterDiscover(tenantId, conn, [...list].sort((a, b) => Number(b.status === 'ENABLED') - Number(a.status === 'ENABLED')).map((c) => c.customerId), ctx);
     return { found: list.length, added, linked };
   });
 }

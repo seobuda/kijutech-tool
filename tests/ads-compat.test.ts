@@ -21,7 +21,7 @@ import { addDays, pacificDay, SOURCES, type AdsSource, type SourceHealth } from 
 import { SIM_UNRECOGNIZED_FIELDS } from '@/lib/ads/sim';
 import { connectionFor, saveCredentials, saveGeneral } from '@/lib/ads/settings';
 import { discoverAccounts, syncMetrics, syncStructure } from '@/lib/ads/sync';
-import { loadAccountRaw } from '@/lib/ads/findings-store';
+import { loadAccountRaw, patchSettingsState } from '@/lib/ads/findings-store';
 import * as store from '@/lib/ads/store';
 
 const fixture = (name: string) => JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'ads', name), 'utf8'));
@@ -144,6 +144,11 @@ describe('ads D2: con el simulador y la base de datos real (cuenta de prueba)', 
     await saveGeneral(tid, { syncEnabled: true, historyMonths: 1 }, 'prueba');
   });
   afterAll(cleanup);
+  /** La sonda no se repite en menos de un minuto: las pruebas envejecen la anterior. */
+  const ageCompat = async () => {
+    const c = readCompat((await store.getSettingsRow(tid))?.state);
+    if (c) await patchSettingsState(tid, { compat: { ...c, at: '2000-01-01T00:00:00.000Z' } });
+  };
   const usage = async () => (await db.select().from(adsApiUsage).where(and(eq(adsApiUsage.tenantId, tid), eq(adsApiUsage.day, pacificDay()))))[0]?.operations ?? 0;
 
   it('al descubrir la primera cuenta se pasa la sonda: la rama de error guarda el error literal y la variante de respaldo pasa', async () => {
@@ -200,7 +205,10 @@ describe('ads D2: con el simulador y la base de datos real (cuenta de prueba)', 
       const statuses = await db.select().from(adsCampaignStatusDaily).where(eq(adsCampaignStatusDaily.accountId, acc.id));
       expect(statuses.length).toBeGreaterThan(0);
 
-      // Bajo demanda (lo que hace el botón de Ajustes): la tabla dice qué falla y la variante preferida desaparece.
+      // Bajo demanda (lo que hace el botón de Ajustes): un clic justo después de otra sonda no lanza otra.
+      expect(await runProbeNow(tid, acc.id, 'prueba')).toMatchObject({ ok: false, error: expect.stringMatching(/espera un minuto/) });
+      await ageCompat();
+      // La tabla dice qué falla y la variante preferida desaparece.
       const r = await runProbeNow(tid, acc.id, 'prueba');
       expect(r.ok).toBe(true);
       if (r.ok) {
@@ -221,6 +229,7 @@ describe('ads D2: con el simulador y la base de datos real (cuenta de prueba)', 
     const day = pacificDay();
     await db.update(adsApiUsage).set({ operations: 100_000 }).where(and(eq(adsApiUsage.tenantId, tid), eq(adsApiUsage.day, day)));
     try {
+      await ageCompat();
       const r = await runProbeNow(tid, null, 'prueba');
       expect(r.ok).toBe(true);
       if (r.ok) {

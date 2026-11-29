@@ -166,11 +166,13 @@ export function summarizeProbe(results: CompatResult[]): Pick<CompatState, 'quer
  * Ejecuta la sonda contra una cuenta y la guarda en `ads_settings.state.compat`. Un error de Google en una consulta se
  * apunta literal y se sigue con la siguiente; el cupo agotado para todo (lo que falta queda sin probar).
  */
-export async function runCompatProbe(tenantId: string, conn: AdsConnection, customerId: string, opts: { by: string; now?: Date; signal?: AbortSignal; timeZone?: string } = { by: 'sistema' }): Promise<CompatState> {
+export async function runCompatProbe(tenantId: string, conn: AdsConnection, customerId: string, opts: { by: string; now?: Date; signal?: AbortSignal; timeZone?: string; heartbeat?: () => Promise<void> } = { by: 'sistema' }): Promise<CompatState> {
   const now = opts.now ?? new Date();
   const results: CompatResult[] = [];
   let stoppedReason: string | null = null;
   for (const e of probeEntries(customerId, now, opts.timeZone)) {
+    // Dentro del trabajo «descubrir», el latido evita que la cola lo dé por colgado (revisor, 29 nov).
+    await opts.heartbeat?.();
     const base = { id: e.id, key: e.key, family: e.family, affects: e.affects, critical: e.critical };
     if (stoppedReason) {
       results.push({ ...base, ok: null, rows: false, error: null, googleCode: null });
@@ -198,12 +200,12 @@ export async function runCompatProbe(tenantId: string, conn: AdsConnection, cust
  * Tras descubrir las cuentas: si nunca se pasó la sonda con esta versión de la API y este modo, se pasa contra la primera
  * cuenta. Nunca lanza: un fallo interno va al registro de errores y el descubrimiento sigue.
  */
-export async function maybeProbeAfterDiscover(tenantId: string, conn: AdsConnection, customerIds: string[], ctx: { now?: Date; signal?: AbortSignal } = {}): Promise<CompatState | null> {
+export async function maybeProbeAfterDiscover(tenantId: string, conn: AdsConnection, customerIds: string[], ctx: { now?: Date; signal?: AbortSignal; heartbeat?: () => Promise<void> } = {}): Promise<CompatState | null> {
   try {
     if (!customerIds.length) return null;
     const prev = readCompat((await getSettingsRow(tenantId))?.state);
     if (prev && prev.apiVersion === conn.apiVersion && prev.mode === conn.mode && prev.complete) return null;
-    return await runCompatProbe(tenantId, conn, customerIds[0], { by: 'sistema (primera cuenta o versión nueva)', now: ctx.now, signal: ctx.signal });
+    return await runCompatProbe(tenantId, conn, customerIds[0], { by: 'sistema (primera cuenta o versión nueva)', now: ctx.now, signal: ctx.signal, heartbeat: ctx.heartbeat });
   } catch (e) {
     reportError({ source: 'ads', area: 'compat', tenantId, message: 'Google Ads: no se pudo pasar la sonda de compatibilidad', error: e, severity: 'aviso' });
     return null;
@@ -217,6 +219,9 @@ export async function maybeProbeAfterDiscover(tenantId: string, conn: AdsConnect
 export async function runProbeNow(tenantId: string, accountId: string | null, by: string): Promise<{ ok: true; state: CompatState } | { ok: false; error: string }> {
   const { conn, reason } = await connectionFor(tenantId);
   if (!conn) return { ok: false, error: reason ?? 'Google Ads no está configurado.' };
+  // Un clic repetido (o mientras corre otra) no lanza una segunda sonda de ~65 operaciones (revisor, 29 nov).
+  const last = readCompat((await getSettingsRow(tenantId))?.state);
+  if (last && Date.now() - Date.parse(last.at) < 60_000) return { ok: false, error: 'La sonda se acaba de pasar: espera un minuto antes de repetirla.' };
   const simulated = conn.mode === 'sim';
   const acc = accountId
     ? await getAccount(tenantId, accountId)

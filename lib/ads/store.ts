@@ -541,7 +541,8 @@ export async function upsertStatusDaily(tenantId: string, accountId: string, day
           primaryStatus: sql`excluded.primary_status`,
           primaryStatusReasons: sql`excluded.primary_status_reasons`,
           servingStatus: sql`excluded.serving_status`,
-          biddingStatus: sql`excluded.bidding_status`,
+          // Mejora D2: si la consulta aislada de Smart Bidding falló (null), se conserva lo ya visto hoy.
+          biddingStatus: sql`coalesce(excluded.bidding_status, ${adsCampaignStatusDaily.biddingStatus})`,
           budgetAmount: sql`excluded.budget_amount`,
           observations: sql`${adsCampaignStatusDaily.observations} + 1`,
           worstPrimaryStatus: sql`excluded.worst_primary_status`,
