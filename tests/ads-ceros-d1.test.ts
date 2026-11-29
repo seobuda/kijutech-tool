@@ -260,6 +260,20 @@ describe('mejora D1: latido de leads con la esperanza de cada día de la semana'
   });
 });
 
+describe('mejora D1: el diagnóstico no trata una sospecha como hecho firme', () => {
+  it('medición rota en nivel sospecha → confianza media; alarma y otros hechos → alta', async () => {
+    const { factConfidence } = await import('@/lib/ads/diagnosis');
+    expect(factConfidence({ kind: 'medicion_rota', evidence: { data: { level: 'sospecha' } } })).toBe('media');
+    expect(factConfidence({ kind: 'medicion_rota', evidence: { data: { level: 'alarma' } } })).toBe('alta');
+    expect(factConfidence({ kind: 'medicion_rota', evidence: { data: {} } })).toBe('alta'); // hallazgos de antes de D1
+    expect(factConfidence({ kind: 'landing_caida', evidence: null })).toBe('alta');
+  });
+
+  it('el diagnóstico conserva su k de partida (2): su α se calibró con ella', () => {
+    expect(DEFAULT_THRESHOLDS.diagKDefecto).toBe(2);
+  });
+});
+
 describe('mejora D1: llamadas a cero día a día', () => {
   it('la probabilidad de la evidencia es el producto por días con la k de partida si hay pocos datos', () => {
     const F = act(1);

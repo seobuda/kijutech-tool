@@ -12,7 +12,7 @@ import 'server-only';
 //      hallazgo 13 «caida_leads» con su ciclo de vida normal (findings.applyRuleResults).
 //   5. Una vez por semana, la calibración con 90 días de histórico (propuesta de umbral, nunca automática).
 import { addDays, sourceHealth, zonedParts, type SourceHealth } from '@/lib/ads/rules';
-import { calibrateDiagnosis, detect, diagnose, HARD_FACT_KINDS, lagCurve, type Calibration, type DiagEvent, type DiagInput, type Diagnosis } from '@/lib/ads/diagnosis';
+import { calibrateDiagnosis, detect, diagnose, factConfidence, HARD_FACT_KINDS, lagCurve, type Calibration, type DiagEvent, type DiagInput, type Diagnosis } from '@/lib/ads/diagnosis';
 import { DQ, parseConversionLag } from '@/lib/ads/diagnosis-queries';
 import * as ds from '@/lib/ads/diagnosis-store';
 import * as fs from '@/lib/ads/findings-store';
@@ -109,7 +109,7 @@ export async function buildDiagInput(tenantId: string, acc: AdsAccount, now: Dat
   if (acc.simulated) for (const e of simDiagEvents(acc.customerId, today)) events.push({ ...e, measuredForLeads: false, scope: 'cuenta' });
   const facts = (await fs.liveFindings(tenantId, acc.id))
     .filter((f) => f.status === 'abierto' && f.kind !== 'caida_leads' && f.kind !== 'lote_terminos')
-    .map((f) => ({ kind: f.kind, title: f.title, campaignNativeId: ((f.evidence as { campaignNativeId?: string | null }).campaignNativeId ?? null) as string | null, since: zonedParts(f.episodeStartedAt, tz).date }));
+    .map((f) => ({ kind: f.kind, title: f.title, campaignNativeId: ((f.evidence as { campaignNativeId?: string | null }).campaignNativeId ?? null) as string | null, since: zonedParts(f.episodeStartedAt, tz).date, confidence: factConfidence(f) }));
   const flagged = new Set<string>();
   for (const w of await ds.flaggedWindows(acc.id, addDays(today, -HISTORY_DAYS))) for (let d = w.from; d <= w.to && d < addDays(today, -7); d = addDays(d, 1)) flagged.add(d);
   const lag = (await ds.lagRows(acc.id)).map((r) => ({ action: r.conversionAction, F: lagCurve(r.buckets ?? {}) })).filter((x): x is { action: string; F: number[] } => x.F !== null);
@@ -170,7 +170,7 @@ export async function runDiagnosis(tenantId: string, opts: { now?: Date; force?:
   }
   // PRO-09: anomalías del día en todas las cuentas (detección barata), antes del árbol de cada una.
   // Las que ya tienen un hecho duro propio (página caída, cuenta que no sirve…) no cuentan para la causa común.
-  const anomalous = inputs.filter((x) => detect(x.input).anomaly && !x.input.facts.some((f) => HARD_FACT_KINDS.has(f.kind) || f.kind === 'medicion_rota')).length;
+  const anomalous = inputs.filter((x) => detect(x.input).anomaly && !x.input.facts.some((f) => HARD_FACT_KINDS.has(f.kind) || (f.kind === 'medicion_rota' && f.confidence !== 'media'))).length;
   summary.anomalous = anomalous;
   for (const { acc, input, redo, prev } of inputs) {
     if (!redo) {
