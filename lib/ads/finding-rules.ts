@@ -1334,7 +1334,7 @@ function measurementInflated(a: AccountInput, primary: ActionIn[], convIdx: Map<
         ],
         data: { branch: 'inflada', action: whole ? null : acts[0].resourceName, ...(whole ? { actions: acts.map((x) => x.resourceName) } : {}), level: lone ? 'alarma_sola' : alarm ? 'alarma' : 'sospecha', from: z.from, to: z.to, obs: round2(z.obs), mu: round2(z.mu), p: z.p, ratio: round2(z.ratio), k: round2(z.ki.k), kSource: z.ki.source, clicks: z.clicks, rate: z.rate, rateBase: z.rateBase, secondSignals: sig.second },
         exposure: null,
-        confidence: alarm && !lone ? 'alta' : 'media'
+        confidence: alarm && !lone && proven ? 'alta' : 'media'
       })
     );
   };
@@ -1621,7 +1621,12 @@ export function rulePacing(a: AccountInput, changeDayOf: (d: Date) => string = u
   if (!pace.complete) return { outcome: 'no_comprobado', reason: 'faltan días completos del mes en curso', findings: [], dataThrough: null };
   const band = paceBand(dayOfMonth, a.t);
   const paceKey = `ritmo:${a.accountId}:${a.today.slice(0, 7)}`;
-  if (pace.pending && dayOfMonth >= a.t.ritmoDesdeDia) {
+  if ((a.health.cambios ?? 'sin_datos') !== 'sana' && dayOfMonth >= a.t.ritmoDesdeDia) {
+    // Revisor de la tanda 2: sin el historial de cambios al día no se ve una bajada de presupuesto reciente y el nivel
+    // mezclaría gasto viejo y nuevo (lo que B1 quería evitar). Igual que el presupuesto agotado.
+    notes.push('ritmo del mes: el historial de cambios no está al día, no se mira');
+    unchecked.push(paceKey);
+  } else if (pace.pending && dayOfMonth >= a.t.ritmoDesdeDia) {
     // B1: tras un cambio de presupuesto con menos de 3 días completos, ni se avisa ni se resuelve a ciegas un aviso vivo.
     notes.push(pace.pending);
     unchecked.push(paceKey);
