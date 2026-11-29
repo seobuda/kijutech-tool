@@ -9,7 +9,7 @@
 // Sin importaciones (salvo lib/ads/medicion-rama.ts, que tampoco tiene): el formulario del acuerdo lo usa también en el
 // navegador (cálculo en vivo del CPL máximo), y lib/ads/rules.ts usa node:crypto. Las tres utilidades de fechas son las
 // mismas que allí.
-import { isInflatedMeasurement } from '@/lib/ads/medicion-rama';
+import { isInflatedMeasurement, isTentativeMeasurement } from '@/lib/ads/medicion-rama';
 function addDays(ymd: string, n: number): string {
   const d = new Date(`${ymd}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + n);
@@ -586,17 +586,24 @@ export function clientReportText(r: ReportInput): { subject: string; body: strin
 
 /** Kinds de hallazgo que suelen ser «algo suyo está roto» (su web, su formulario, su forma de pago). */
 export const CLIENT_NOTICE_KINDS = new Set(['landing_caida', 'medicion_rota', 'cuenta_no_sirve']);
-export function clientNoticeText(x: { clientName: string; kind: string; title: string; lines: string[]; data?: unknown; evidence?: unknown }): { subject: string; body: string } | null {
+export function clientNoticeText(x: { clientName: string; kind: string; title: string; lines: string[]; data?: unknown; evidence?: unknown; confidence?: string | null }):{ subject: string; body: string } | null {
   if (!CLIENT_NOTICE_KINDS.has(x.kind)) return null;
   // Mejora D9: la medición inflada es lo contrario de la rota (se cuentan contactos de más), con su propio texto.
   const inflated = isInflatedMeasurement(x);
+  // Mejora N5 (tanda 3): una sospecha, una alarma sin segunda señal o la etiqueta que desaparece no son un fallo seguro:
+  // el borrador lo dice como posibilidad («puede que»), no como hecho.
+  const soft = x.kind === 'medicion_rota' && isTentativeMeasurement(x);
   const what =
     x.kind === 'landing_caida'
       ? 'una de las páginas de tu web a la que llevan los anuncios no carga. Mientras siga así, los anuncios gastan y los clientes no pueden contactar'
       : inflated
-        ? 'Google está contando más contactos de los que llegan de verdad (por ejemplo, el mismo formulario contado varias veces). Así la puja persigue contactos que no existen; necesitamos revisar contigo la web o la página de gracias'
+        ? soft
+          ? 'puede que Google esté contando más contactos de los que llegan de verdad (por ejemplo, el mismo formulario contado varias veces). Aún no es seguro; nos gustaría revisarlo contigo'
+          : 'Google está contando más contactos de los que llegan de verdad (por ejemplo, el mismo formulario contado varias veces). Así la puja persigue contactos que no existen; necesitamos revisar contigo la web o la página de gracias'
         : x.kind === 'medicion_rota'
-        ? 'los contactos que llegan desde la web han dejado de registrarse como antes. Puede ser un cambio en el formulario o en la web; necesitamos comprobarlo contigo'
+        ? soft
+          ? 'puede que los contactos que llegan desde la web hayan dejado de registrarse como antes (por ejemplo, tras un cambio en la web o en el formulario). Aún no es seguro; nos gustaría comprobarlo contigo'
+          : 'los contactos que llegan desde la web han dejado de registrarse como antes. Puede ser un cambio en el formulario o en la web; necesitamos comprobarlo contigo'
         : 'Google ha dejado de mostrar los anuncios de la cuenta. Suele deberse a un problema con el pago o con una verificación de Google';
   const detail = x.lines.filter((l) => !/\b(cuota|ctr|impresiones)\b/i.test(l)).slice(0, 2);
   const body = [
@@ -610,7 +617,7 @@ export function clientNoticeText(x: { clientName: string; kind: string; title: s
     'Un saludo,',
     'El equipo de Kijutech'
   ];
-  return { subject: `${x.clientName}: ${x.kind === 'landing_caida' ? 'una página de la web no carga' : inflated ? 'se están contando contactos de más' : x.kind === 'medicion_rota' ? 'no se están registrando los contactos' : 'los anuncios no se están mostrando'}`, body: body.join('\n') };
+  return { subject: `${x.clientName}: ${x.kind === 'landing_caida' ? 'una página de la web no carga' : inflated ? (soft ? 'puede que se cuenten contactos de más' : 'se están contando contactos de más') : x.kind === 'medicion_rota' ? (soft ? 'puede que no se estén registrando los contactos' : 'no se están registrando los contactos') : 'los anuncios no se están mostrando'}`, body: body.join('\n') };
 }
 
 // --- INF-08: ficha de reunión ----------------------------------------------------------------------------------------

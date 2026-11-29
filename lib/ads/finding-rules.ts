@@ -174,6 +174,7 @@ import type { Thresholds } from '@/lib/ads/thresholds';
 import type { CallsIn, ClosureIn, CrmIn, LeadFormsIn } from '@/lib/ads/signal-rules';
 export { isInflatedMeasurement } from '@/lib/ads/medicion-rama';
 import { biddingStatusText, learnsFromConversionChange, summarizeBidding, type BiddingDay, type BiddingSummary } from '@/lib/ads/bidding-status';
+import { tagKindLabel, tagLosses, type TagLoss } from '@/lib/ads/tag-check';
 
 /** Foto de una cuenta para evaluar sus reglas. */
 export type AccountInput = {
@@ -955,22 +956,37 @@ export type ZeroRunTest =
   | { status: 'pocos'; convBase: number }
   | { status: 'sin_racha' }
   | { status: 'fuera_banda' }
-  | { status: 'probada'; run: number; runFrom: string; clicksRun: number; rate: number; mu: number; ki: KInfo; p0: number };
+  | { status: 'probada'; run: number; runFrom: string; runTo: string; clicksRun: number; rate: number; mu: number; ki: KInfo; p0: number; lagDays: number; highClicks: boolean };
+
+/**
+ * Mejora N2 (tanda 3): días con que llegan tarde las conversiones de una acción. Las importadas de Analytics y las subidas
+ * (desde el CRM o un archivo) aparecen con 24-48 h de retraso [supuesto de la revisión, sin medir]: sus dos últimos días
+ * están casi siempre a cero y la racha no debe empezar en ellos. Las de etiqueta web (y las desconocidas), 0.
+ * No se usa `ads_conversion_lag`: mide el tiempo entre el clic y la conversión, no lo que tarda en aparecer, y esta
+ * prueba cuenta por fecha de conversión (ese retraso no le afecta).
+ */
+export const IMPORT_LAG_DAYS = 2;
+export function reportingLagDays(x: Pick<ActionIn, 'type'>): number {
+  return /^(GOOGLE_ANALYTICS|UNIVERSAL_ANALYTICS|FIREBASE|UPLOAD|SALESFORCE|STORE_SALES|THIRD_PARTY_APP)/.test(String(x.type ?? '')) ? IMPORT_LAG_DAYS : 0;
+}
 
 /**
  * Días seguidos a cero hasta ayer (solo días cubiertos: uno sin cubrir corta la racha), su base de 8 semanas por fecha de
  * conversión y la probabilidad de ese cero DÍA A DÍA (mejora D1): la esperanza de cada día de la racha son sus clics por
- * la tasa de la base. Solo si los clics están en su banda habitual: si no, la causa es de entrega (reglas 1 y 4).
+ * la tasa de la base. Mejora N2: con `lagDays` > 0 la racha termina `lagDays` días antes de ayer (esos días aún no han
+ * llegado). Si los clics se hunden (menos de la mitad de lo normal) la causa es de entrega (reglas 1 y 4): «fuera de
+ * banda». Mejora N5: con más del doble de clics sí se prueba (lo esperado es mayor y un cero, más raro), marcado
+ * `highClicks`: el doble de clics sin ninguna conversión es tráfico raro o una medición rota, no algo que callar.
  */
-export function zeroRunTest(a: AccountInput, conv: (day: string) => number, clicksOn: (day: string) => number, minConv: number): ZeroRunTest {
-  const yesterday = addDays(a.today, -1);
-  let start = yesterday;
+export function zeroRunTest(a: AccountInput, conv: (day: string) => number, clicksOn: (day: string) => number, minConv: number, lagDays = 0): ZeroRunTest {
+  const end = addDays(a.today, -1 - Math.max(0, lagDays));
+  let start = end;
   let run = 0;
   while (run < 90 && a.covered.has(start) && conv(start) === 0) {
     run++;
     start = addDays(start, -1);
   }
-  const runFrom = addDays(yesterday, -(run - 1));
+  const runFrom = addDays(end, -(run - 1));
   const baseTo = addDays(runFrom, -1);
   const baseFrom = addDays(baseTo, -55);
   const baseDays: string[] = [];
@@ -981,14 +997,14 @@ export function zeroRunTest(a: AccountInput, conv: (day: string) => number, clic
   if (run === 0) return { status: 'sin_racha' };
   const rate = convBase / clicksBase;
   const runDays: string[] = [];
-  for (let d = runFrom; d <= yesterday; d = addDays(d, 1)) runDays.push(d);
+  for (let d = runFrom; d <= end; d = addDays(d, 1)) runDays.push(d);
   const clicksRun = runDays.reduce((s, d) => s + clicksOn(d), 0);
   const meanRun = clicksRun / run;
   const meanBase = clicksBase / baseDays.length;
-  if (meanRun < meanBase * 0.5 || meanRun > meanBase * 2) return { status: 'fuera_banda' };
+  if (meanRun < meanBase * 0.5) return { status: 'fuera_banda' };
   const ki = estimateKInfo(baseDays.map((d) => ({ x: conv(d), e: clicksOn(d) * rate })), a.t.medicionKDefecto);
   const p0 = nbZeroRunProbability(runDays.map((d) => ({ e: clicksOn(d) * rate })), ki.k);
-  return { status: 'probada', run, runFrom, clicksRun, rate, mu: clicksRun * rate, ki, p0 };
+  return { status: 'probada', run, runFrom, runTo: end, clicksRun, rate, mu: clicksRun * rate, ki, p0, lagDays: Math.max(0, lagDays), highClicks: meanRun > meanBase * 2 };
 }
 
 /**
@@ -1068,6 +1084,9 @@ export const LEAD_CATEGORIES = new Set(['SUBMIT_LEAD_FORM', 'IMPORTED_LEAD', 'QU
 /** ¿Acción de lead que cuenta «todas» las conversiones de cada clic? (mejora D9; también la mira la auditoría). */
 export const countsMany = (x: { countingType?: string | null; category?: string | null }) => x.countingType === 'MANY_PER_CLICK' && LEAD_CATEGORIES.has(String(x.category ?? ''));
 
+/** D9-2: clics mínimos de un día para que «más conversiones que clics» cuente como señal. */
+export const MAS_QUE_CLICS_MIN_CLICKS = 10;
+
 /**
  * Señales que acompañan a una medición inflada (mejora D9). `second`: las que cuentan como segunda señal para el nivel
  * de sospecha. `real`: el CRM recibió casi tantos leads de Google como conversiones cuenta Google: es una subida de
@@ -1086,7 +1105,9 @@ export function inflationSignals(a: Pick<AccountInput, 'crm' | 'changes'>, from:
   for (let d = from; d <= to; d = addDays(d, 1)) {
     const c = conv(d);
     const k = clicksOn(d);
-    if (k > 0 && c > k) over.push(`el ${d} (${round2(c)} conversiones con ${Math.round(k)} clics)`);
+    // D9-2 (tanda 3): las conversiones van por fecha de conversión y los clics son los de ese día: un domingo con 3 clics
+    // puede tener 4 conversiones de clics de días anteriores. Solo cuenta con al menos 10 clics ese día.
+    if (k >= MAS_QUE_CLICS_MIN_CLICKS && c > k) over.push(`el ${d} (${round2(c)} conversiones con ${Math.round(k)} clics)`);
   }
   if (over.length) {
     lines.push(`Más conversiones que clics ${over.slice(0, 2).join(' y ')}: no cuadra si cada clic cuenta una vez.`);
@@ -1121,11 +1142,15 @@ const dec1 = (v: number) => v.toFixed(1).replace('.', ',');
 
 /**
  * Regla 12 con dos niveles (mejora D1). Alarma: p < `medicionAlfa`, como siempre. Sospecha: p < `medicionAlfaSospecha`,
- * al menos 2 días y una segunda señal independiente (el CRM sí recibió leads de Google, el formulario cambió o la prueba
- * del formulario falla); va con confianza «media». Sin segunda señal, la sospecha solo queda en el motivo y su hallazgo
- * vivo no se resuelve a ciegas. Además de cada acción primaria (sin las de llamada), una prueba de la cuenta entera con
- * la suma de todas ellas y su propio mínimo (`medicionMinConversionesCuenta`): así una cuenta con 20 formularios en 8
- * semanas también se comprueba. Si alguna acción ya avisa, la de la cuenta calla (es la misma causa).
+ * al menos 2 días y una segunda señal independiente (el CRM sí recibió leads de Google, el formulario cambió, la prueba
+ * del formulario falla o, mejora N3, la etiqueta de la página desapareció); va con confianza «media» (con la etiqueta
+ * desaparecida y 2 días a cero, «alta»). Sin segunda señal, la sospecha solo queda en el motivo y su hallazgo vivo no se
+ * resuelve a ciegas. Además de cada acción primaria (sin las de llamada), una prueba de la cuenta entera con la suma de
+ * todas ellas y su propio mínimo (`medicionMinConversionesCuenta`): así una cuenta con 20 formularios en 8 semanas también
+ * se comprueba. Si alguna acción ya avisa, la de la cuenta calla (es la misma causa). Mejora N2: las acciones importadas
+ * o subidas no cuentan sus 2 últimos días. Mejora N3: la etiqueta desaparecida sin racha a cero es un hallazgo propio
+ * del parte (rama «etiqueta»). Mejora N5: si ninguna serie se pudo probar porque los clics se hundieron, la regla dice
+ * «no comprobado» con el motivo, no «bien».
  */
 export function ruleMeasurementBroken(a: AccountInput): RuleResult {
   const yesterday = addDays(a.today, -1);
@@ -1143,6 +1168,8 @@ export function ruleMeasurementBroken(a: AccountInput): RuleResult {
   const offBand: string[] = [];
   const suspectAlone: string[] = [];
   const unchecked: string[] = [];
+  // N5: series que sí se pudieron probar (con racha o sin ella).
+  let probed = 0;
 
   const judge = (z: Extract<ZeroRunTest, { status: 'probada' }>, label: string, causeKey: string, scope: { action: string | null; actions?: string[] }) => {
     const alarm = z.p0 < a.t.medicionAlfa;
@@ -1157,6 +1184,8 @@ export function ruleMeasurementBroken(a: AccountInput): RuleResult {
     }
     const whole = scope.action === null;
     const what = whole ? `ninguna acción principal de la cuenta (${label})` : `«${label}»`;
+    const tagGone = signals.second.includes('etiqueta_desaparecida');
+    const head = alarm ? 'Medición rota' : 'Posible medición rota';
     findings.push(
       draft({
         kind: 'medicion_rota',
@@ -1165,19 +1194,22 @@ export function ruleMeasurementBroken(a: AccountInput): RuleResult {
         causeKey,
         channel: 'parte',
         severity: 'media',
-        title: `${alarm ? 'Medición rota' : 'Posible medición rota'}: ${what} lleva ${z.run} días a cero con los clics de siempre`,
+        title: z.highClicks ? `${head}: ${what} lleva ${z.run} días a cero con más del doble de clics de lo normal` : `${head}: ${what} lleva ${z.run} días a cero con los clics de siempre`,
         lines: [
           `Última conversión antes del ${z.runFrom} (contadas por fecha de conversión).`,
+          ...(z.lagDays ? [`Se ignoran los últimos ${z.lagDays} días: esta acción llega con retraso (importada de Analytics o subida desde fuera).`] : []),
           `Con ${Math.round(z.clicksRun)} clics y su tasa de las 8 semanas previas (${(z.rate * 100).toFixed(2)} %), lo esperado eran ${z.mu.toFixed(1)} conversiones.`,
           `Probabilidad de un cero así en una cuenta sana: ${pctText(z.p0)} (binomial negativa día a día, ${kText(z.ki)}).`,
+          ...(z.highClicks ? ['Los clics de estos días son más del doble de lo normal: además de la etiqueta, mira si es tráfico basura (una palabra clave muy amplia, la red de display) o si los anuncios llevan a una página equivocada.'] : []),
           ...(whole ? [`Prueba de la cuenta entera: suma todas sus acciones principales salvo las de llamada (basta con ${a.t.medicionMinConversionesCuenta} conversiones en 8 semanas aunque ninguna acción llegue sola a ${a.t.medicionMinConversiones}).`] : []),
           ...(alarm ? [] : [`Es una sospecha, no una alarma: por debajo del ${pctText(a.t.medicionAlfaSospecha)} pero no del ${pctText(a.t.medicionAlfa)}. Se avisa porque hay una segunda señal (abajo).`]),
           ...signals.lines,
           'Mira la etiqueta o la importación de esa acción antes de tocar pujas o presupuestos.'
         ],
-        data: { branch: 'cero', action: scope.action, ...(scope.actions ? { actions: scope.actions } : {}), level: alarm ? 'alarma' : 'sospecha', run: z.run, mu: round2(z.mu), p0: z.p0, k: round2(z.ki.k), kSource: z.ki.source, clicks: z.clicksRun, rate: z.rate, secondSignals: signals.second },
+        data: { branch: 'cero', action: scope.action, ...(scope.actions ? { actions: scope.actions } : {}), level: alarm ? 'alarma' : 'sospecha', run: z.run, mu: round2(z.mu), p0: z.p0, k: round2(z.ki.k), kSource: z.ki.source, clicks: z.clicksRun, rate: z.rate, secondSignals: signals.second, ...(z.lagDays ? { lagDays: z.lagDays } : {}), ...(z.highClicks ? { highClicks: true } : {}) },
         exposure: null,
-        confidence: alarm && z.run >= 3 ? 'alta' : 'media'
+        // N3: la etiqueta desaparecida explica el cero; con 2 días ya es firme.
+        confidence: (alarm && z.run >= 3) || (tagGone && z.run >= 2) ? 'alta' : 'media'
       })
     );
   };
@@ -1186,41 +1218,57 @@ export function ruleMeasurementBroken(a: AccountInput): RuleResult {
     const conv = (day: string) => convIdx.get(`${act.resourceName}|${day}`) ?? 0;
     const label = act.name ?? act.resourceName;
     const causeKey = `medicion:${a.accountId}:${act.resourceName}`.slice(0, 300);
-    const z = zeroRunTest(a, conv, clicksOn, a.t.medicionMinConversiones);
+    const z = zeroRunTest(a, conv, clicksOn, a.t.medicionMinConversiones, reportingLagDays(act));
     if (z.status === 'pocos') {
       thin.push(`${label} (${Math.round(z.convBase)} en 8 semanas)`);
       unchecked.push(causeKey);
     } else if (z.status === 'fuera_banda') {
       offBand.push(label);
       unchecked.push(causeKey);
-    } else if (z.status === 'probada') judge(z, label, causeKey, { action: act.resourceName });
+    } else {
+      probed++;
+      if (z.status === 'probada') judge(z, label, causeKey, { action: act.resourceName });
+    }
   }
 
   // Prueba de la cuenta entera. Con una sola acción que ya se probó sola sería la misma serie: se omite.
   const wholeKey = `medicion:${a.accountId}:cuenta`;
   let wholeThin = false;
   let wholeNote = '';
+  let wholeOffBand = false;
   if (findings.length) {
     // Alguna acción ya avisa: el agregado sería la misma causa; su hallazgo vivo (si lo hay) queda sustituido.
   } else if (primary.length > 1 || thin.length === 1) {
     const sum = (day: string) => primary.reduce((s, act) => s + (convIdx.get(`${act.resourceName}|${day}`) ?? 0), 0);
     const names = primary.map((x) => x.name ?? x.resourceName);
     const label = names.length > 3 ? `${names.slice(0, 3).join(', ')} y ${names.length - 3} más` : names.join(', ');
-    const z = zeroRunTest(a, sum, clicksOn, a.t.medicionMinConversionesCuenta);
+    // N2: la suma espera a la más lenta (prudente: retrasa la alarma, nunca la adelanta).
+    const z = zeroRunTest(a, sum, clicksOn, a.t.medicionMinConversionesCuenta, Math.max(0, ...primary.map(reportingLagDays)));
     if (z.status === 'pocos') {
       wholeThin = true;
       unchecked.push(wholeKey);
     } else if (z.status === 'fuera_banda') {
+      wholeOffBand = true;
       unchecked.push(wholeKey);
     } else if (z.status === 'probada') {
+      probed++;
       judge(z, label, wholeKey, { action: null, actions: primary.map((x) => x.resourceName) });
       if (!findings.length && thin.length) wholeNote = 'la cuenta entera sí se comprobó (suma de sus acciones principales)';
-    } else if (thin.length) wholeNote = 'la cuenta entera sí se comprobó (suma de sus acciones principales)';
+    } else {
+      probed++;
+      if (thin.length) wholeNote = 'la cuenta entera sí se comprobó (suma de sus acciones principales)';
+    }
   }
 
   // Mejora D9: la otra mitad, conversiones de más (cola superior). Misma estructura: alarma, o sospecha con segunda señal.
   const inflated = measurementInflated(a, primary, convIdx, clicksOn, unchecked);
   findings.push(...inflated.findings);
+
+  // Mejora N3: la etiqueta desapareció de una página con gasto y no hay racha a cero que la lleve como señal (aún no hay
+  // racha, o la acción no se puede probar): hallazgo propio del parte, por página. Si una racha ya la lleva, es la misma causa.
+  const zeroWithTag = findings.some((f) => f.data.branch === 'cero' && Array.isArray(f.data.secondSignals) && (f.data.secondSignals as string[]).includes('etiqueta_desaparecida'));
+  if (!zeroWithTag) findings.push(...tagLossFindings(a, yesterday));
+  else for (const f of tagLossFindings(a, yesterday)) unchecked.push(f.causeKey);
 
   const notes = [
     thin.length ? `sin datos para afirmar: ${thin.join(', ')}` : '',
@@ -1232,7 +1280,39 @@ export function ruleMeasurementBroken(a: AccountInput): RuleResult {
   if (!findings.length && thin.length === primary.length && wholeThin) {
     return { outcome: 'ok', reason: `sin datos para afirmar: menos de ${a.t.medicionMinConversiones} conversiones en 8 semanas por acción y menos de ${a.t.medicionMinConversionesCuenta} en la cuenta`, findings: [], dataThrough: yesterday, uncheckedCauses: unchecked };
   }
+  // N5: nada se pudo probar y algo quedó fuera por clics hundidos: no se dice «bien».
+  if (!findings.length && probed === 0 && (offBand.length || wholeOffBand)) {
+    return { outcome: 'no_comprobado', reason: notes.join('; ') || 'clics fuera de su banda (causa de entrega)', findings: [], dataThrough: yesterday, uncheckedCauses: unchecked };
+  }
   return { outcome: findings.length ? 'hallazgo' : 'ok', reason: notes.join('; ') || null, findings, dataThrough: yesterday, uncheckedCauses: unchecked };
+}
+
+/** Mejora N3: hallazgos «la página X ya no carga la etiqueta Y desde el día D» (rama «etiqueta» del 12, parte, media). */
+export function tagLossFindings(a: Pick<AccountInput, 'accountId' | 'landing' | 'currency'>, asOf: string): FindingDraft[] {
+  const byUrl = new Map<string, TagLoss[]>();
+  for (const l of tagLosses(a.landing, asOf)) byUrl.set(l.url, [...(byUrl.get(l.url) ?? []), l]);
+  return [...byUrl].map(([url, ls]) => {
+    const host = url.replace(/^https?:\/\//, '').slice(0, 60);
+    const first = ls[0];
+    const ids = ls.map((l) => l.id);
+    return draft({
+      kind: 'medicion_rota',
+      scope: 'cuenta',
+      campaignNativeId: null,
+      causeKey: `medicion:${a.accountId}:etiqueta:${url}`.slice(0, 300),
+      channel: 'parte',
+      severity: 'media',
+      title: `La página ${host} ya no carga ${tagKindLabel(first.id)} ${first.id} desde el ${first.goneDay}`,
+      lines: [
+        `${ids.length > 1 ? `Ya no aparecen ${ids.join(', ')}` : `${first.id} ya no aparece`} en el HTML de la página (estaba desde el ${first.firstDay}; dos comprobaciones seguidas sin verlo).`,
+        `La página tiene gasto: ${money(first.cost7d, a.currency)} en 7 días. Si la web se ha rehecho, las conversiones de Google Ads pueden dejar de contarse.`,
+        'Solo se mira el HTML que sirve la página: si la etiqueta se carga desde otro sitio, puede ser una falsa alarma. Comprueba con Tag Assistant que la conversión sigue disparándose.'
+      ],
+      data: { branch: 'etiqueta', url, ids, goneDay: first.goneDay, secondSignals: ['etiqueta_desaparecida'] },
+      exposure: null,
+      confidence: 'media'
+    });
+  });
 }
 
 /**
@@ -1298,10 +1378,9 @@ function measurementInflated(a: AccountInput, primary: ActionIn[], convIdx: Map<
     // más conversiones que clics o el CRM muy por debajo); un cambio de acción solo apunta, no prueba.
     const lone = alarm && !sig.second.length;
     const proven = sig.second.some((x) => x === 'recuento_todas' || x === 'mas_que_clics' || x === 'crm');
-    const title = lone
-      ? `Conversiones muy por encima de lo normal: comprueba que no se cuentan de más (${what}, ${dec1(z.ratio)} veces más conversiones por clic que en sus 8 semanas)`
-      : `${alarm && proven ? 'Medición inflada' : 'Posible medición inflada'}: ${what} cuenta ${dec1(z.ratio)} veces más conversiones por clic que en sus 8 semanas`;
     const perAction: string[] = [];
+    // D9-3 (tanda 3): acciones principales nuevas (no contaron nada en las 8 semanas previas y ahora sí).
+    const fresh: string[] = [];
     if (whole) {
       for (const x of acts) {
         const c = convOf([x]);
@@ -1309,9 +1388,18 @@ function measurementInflated(a: AccountInput, primary: ActionIn[], convIdx: Map<
         for (let d = z.from; d <= z.to; d = addDays(d, 1)) obs += c(d);
         let base = 0;
         for (let d = addDays(z.from, -56); d < z.from; d = addDays(d, 1)) if (a.covered.has(d)) base += c(d);
+        if (base === 0 && obs > 0) fresh.push(x.name ?? x.resourceName);
         if (obs > 0 || base > 0) perAction.push(`«${x.name ?? x.resourceName}» ${round2(obs)}${base === 0 && obs > 0 ? ' (nueva: no contó nada en las 8 semanas previas)' : ''}`);
       }
     }
+    // D9-3: una acción nueva y legítima (se añade WhatsApp) sube la tasa sin que nada esté roto: el título no dice
+    // «inflada», dice qué cambió y qué comprobar.
+    const freshName = fresh.length ? `«${fresh[0]}»${fresh.length > 1 ? ` y ${fresh.length - 1} más` : ''}` : '';
+    const title = fresh.length
+      ? `Las conversiones se han ${z.ratio < 2.5 ? 'duplicado' : `multiplicado por ${dec1(z.ratio)}`} desde que cuenta ${freshName}: comprueba que no es el mismo contacto dos veces`
+      : lone
+        ? `Conversiones muy por encima de lo normal: comprueba que no se cuentan de más (${what}, ${dec1(z.ratio)} veces más conversiones por clic que en sus 8 semanas)`
+        : `${alarm && proven ? 'Medición inflada' : 'Posible medición inflada'}: ${what} cuenta ${dec1(z.ratio)} veces más conversiones por clic que en sus 8 semanas`;
     findings.push(
       draft({
         kind: 'medicion_rota',
@@ -1326,13 +1414,14 @@ function measurementInflated(a: AccountInput, primary: ActionIn[], convIdx: Map<
           `Probabilidad de tantas en una cuenta sana: ${pctText(z.p)} (binomial negativa, ${kText(z.ki)}).`,
           ...(perAction.length ? [`Por acción en esos 7 días: ${perAction.join('; ')}.`] : []),
           ...(alarm ? [] : [`Es una sospecha, no una alarma: por debajo del ${pctText(a.t.medicionAlfaSospecha)} pero no del ${pctText(a.t.medicionAlfa)}. Se avisa porque hay una segunda señal (abajo).`]),
-          ...(lone ? ['No hay otra señal de fallo de medición: puede ser una subida real (temporada, una oferta, una página nueva). Compruébalo antes de dar las conversiones por buenas.'] : []),
+          ...(fresh.length ? [`Si ${freshName} es un contacto nuevo de verdad (por ejemplo, WhatsApp), no es un fallo: confirma solo que no cuenta el mismo envío que otra acción.`] : []),
+          ...(lone && !fresh.length ? ['No hay otra señal de fallo de medición: puede ser una subida real (temporada, una oferta, una página nueva). Compruébalo antes de dar las conversiones por buenas.'] : []),
           ...sig.lines,
           lone
             ? 'Revisa el recuento de la acción («una» en leads), si la etiqueta salta al recargar la página de gracias y si dos acciones cuentan el mismo envío. Hasta saberlo, no subas pujas ni presupuesto por este CPL.'
             : 'Revisa el recuento de la acción («una» en leads), si la etiqueta salta al recargar la página de gracias y si dos acciones cuentan el mismo envío. Mientras tanto Smart Bidding puja hacia conversiones que no existen: no subas pujas ni presupuesto por este CPL.'
         ],
-        data: { branch: 'inflada', action: whole ? null : acts[0].resourceName, ...(whole ? { actions: acts.map((x) => x.resourceName) } : {}), level: lone ? 'alarma_sola' : alarm ? 'alarma' : 'sospecha', from: z.from, to: z.to, obs: round2(z.obs), mu: round2(z.mu), p: z.p, ratio: round2(z.ratio), k: round2(z.ki.k), kSource: z.ki.source, clicks: z.clicks, rate: z.rate, rateBase: z.rateBase, secondSignals: sig.second },
+        data: { branch: 'inflada', action: whole ? null : acts[0].resourceName, ...(whole ? { actions: acts.map((x) => x.resourceName) } : {}), level: lone ? 'alarma_sola' : alarm ? 'alarma' : 'sospecha', from: z.from, to: z.to, obs: round2(z.obs), mu: round2(z.mu), p: z.p, ratio: round2(z.ratio), k: round2(z.ki.k), kSource: z.ki.source, clicks: z.clicks, rate: z.rate, rateBase: z.rateBase, secondSignals: sig.second, ...(fresh.length ? { newActions: fresh } : {}) },
         exposure: null,
         confidence: alarm && !lone && proven ? 'alta' : 'media'
       })
@@ -1406,6 +1495,14 @@ export function measurementSignals(a: Pick<AccountInput, 'crm' | 'landing'>, fro
   if (failing.length) {
     out.push(`La prueba sin envío falla en ${failing.length === 1 ? failing[0].urlNormalized.replace(/^https?:\/\//, '').slice(0, 60) : `${failing.length} páginas con gasto`}: no encuentra el formulario o su destino no existe (MED-18).`);
     second.push('prueba_formulario');
+  }
+  // Mejora N3: una etiqueta de Google (contenedor GTM, Google Ads o Analytics) que llevaba 7 días en una página con gasto
+  // dejó de verse en esos días (o justo antes). Se mira «a fecha de» `to`, así la repetición de 90 días también la ve.
+  const lost = tagLosses(a.landing, to).filter((l) => l.goneDay >= addDays(from, -2));
+  if (lost.length) {
+    const l = lost[0];
+    out.push(`La página ${l.url.replace(/^https?:\/\//, '').slice(0, 60)} ya no carga ${tagKindLabel(l.id)} ${l.id} desde el ${l.goneDay}${lost.length > 1 ? ` (y ${lost.length - 1} etiqueta${lost.length > 2 ? 's' : ''} más)` : ''}: si la web se ha rehecho, es la causa más probable.`);
+    second.push('etiqueta_desaparecida');
   }
   return { lines: out, second };
 }

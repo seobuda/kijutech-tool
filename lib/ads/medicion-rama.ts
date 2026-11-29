@@ -12,3 +12,16 @@ export function isInflatedMeasurement(f: { kind: string; title?: string | null; 
   if (branch !== undefined && branch !== null) return branch === 'inflada';
   return /medición inflada/i.test(f.title ?? '');
 }
+
+/**
+ * Mejora N5 (tanda 3): ¿es un aviso de medición sin certeza? Sospecha (con segunda señal pero p por encima de la alarma),
+ * alarma sin segunda señal («alarma_sola») o la etiqueta que desaparece de la página (rama «etiqueta»). Los textos al
+ * cliente lo dicen como posibilidad. Sin los datos del hallazgo (solo la vista), vale su confianza «media».
+ */
+export function isTentativeMeasurement(f: { kind: string; data?: unknown; evidence?: unknown; confidence?: string | null }): boolean {
+  if (f.kind !== 'medicion_rota') return false;
+  const ev = (f.evidence ?? {}) as { data?: { level?: unknown; branch?: unknown } };
+  const d = (f.data as { level?: unknown; branch?: unknown } | undefined) ?? ev.data;
+  if (!d) return f.confidence === 'media';
+  return d.level === 'sospecha' || d.level === 'alarma_sola' || d.branch === 'etiqueta';
+}
