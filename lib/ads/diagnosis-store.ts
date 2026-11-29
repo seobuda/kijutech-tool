@@ -7,6 +7,7 @@ import { and, desc, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import {
   adsAccounts,
+  adsAuditData,
   adsCampaignStatusDaily,
   adsCampaigns,
   adsChangeEvents,
@@ -18,12 +19,14 @@ import {
   adsDiagEvents,
   adsDiagnoses,
   adsDiagnosisScores,
+  clientLocations,
   users,
   type AdsDiagnosisRow
 } from '@/lib/db/schema';
 import type { DiagAction, DiagActionDay, DiagCampaign, DiagCampaignDay, DiagChange, DiagEvent, DiagStatusDay } from '@/lib/ads/diagnosis';
 import { externalEvents } from '@/lib/core/capabilities';
 import { simDiagEvents } from '@/lib/ads/sim';
+import { festivosCargados, festivosFor, guessRegion, type RegionGuess } from '@/lib/ads/festivos-es';
 
 const n = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
 const share = (v: unknown) => {
@@ -117,11 +120,47 @@ export async function eventsFor(tenantId: string, accountId: string | null, from
     );
 }
 /**
+ * Tanda 3 (D4-1): comunidad autónoma de la cuenta para los festivos precargados. Primero la ficha del cliente
+ * (client_locations, del núcleo: solo se lee) y, si no, las ubicaciones a las que apuntan sus campañas (lo último que
+ * descargó la auditoría de higiene, `objetivos_geo`). Si falla la lectura, sin comunidad: solo los nacionales.
+ */
+export async function holidayRegionFor(tenantId: string, acc: { id: string; clientId?: string | null }): Promise<RegionGuess> {
+  try {
+    const locs = acc.clientId
+      ? await db
+          .select({ postalCode: clientLocations.postalCode, region: clientLocations.region, city: clientLocations.city, country: clientLocations.country, isPrimary: clientLocations.isPrimary })
+          .from(clientLocations)
+          .where(and(eq(clientLocations.tenantId, tenantId), eq(clientLocations.clientId, acc.clientId)))
+      : [];
+    const [geo] = await db
+      .select({ ok: adsAuditData.ok, data: adsAuditData.data })
+      .from(adsAuditData)
+      .where(and(eq(adsAuditData.tenantId, tenantId), eq(adsAuditData.accountId, acc.id), eq(adsAuditData.kind, 'objetivos_geo')))
+      .limit(1);
+    const g = (geo?.ok ? geo.data : null) as { targets?: { negative?: boolean; geoId?: string | null; city?: string | null }[]; names?: { id: string; canonicalName?: string | null; name?: string | null }[] } | null;
+    const names = new Map((g?.names ?? []).map((x) => [x.id, x.canonicalName ?? x.name ?? '']));
+    const geoTexts = (g?.targets ?? [])
+      .filter((t) => !t.negative)
+      .map((t) => (t.geoId ? (names.get(t.geoId) ?? '') : (t.city ?? '')))
+      .filter(Boolean);
+    return guessRegion(locs, geoTexts);
+  } catch (e) {
+    console.error('[ads] comunidad de la cuenta para los festivos', e);
+    return { region: null, source: 'no se pudo leer la ficha del cliente' };
+  }
+}
+
+/**
  * Calendario completo de una cuenta (lo que mira el diagnóstico y, desde la mejora D4, las alarmas de «parada»): lo
  * apuntado en ads_diag_events (de la cuenta y de toda la agencia), el calendario del núcleo (actualizaciones de Google y
- * festivos de la agencia, desde `coreFrom`) y, en simulado, el de sim.ts. Un fallo del calendario del núcleo no rompe nada.
+ * festivos de la agencia, desde `coreFrom`), los festivos nacionales y autonómicos precargados (tanda 3, D4-1;
+ * lib/ads/festivos-es.ts) y, en simulado, el de sim.ts. Un fallo del calendario del núcleo no rompe nada.
+ *
+ * Lo apuntado a mano manda: un festivo precargado no se añade un día que ya tiene un festivo apuntado (en la cuenta, en la
+ * agencia o en el calendario del núcleo). Las cuentas simuladas no llevan los precargados: sus fechas se mueven con hoy y
+ * un festivo real que cayera dentro cambiaría sus escenarios según el día en que se mire.
  */
-export async function calendarFor(tenantId: string, acc: { id: string; customerId: string; simulated: boolean }, from: string, to: string, coreFrom: string = from): Promise<DiagEvent[]> {
+export async function calendarFor(tenantId: string, acc: { id: string; customerId: string; simulated: boolean; clientId?: string | null }, from: string, to: string, coreFrom: string = from): Promise<DiagEvent[]> {
   const events: DiagEvent[] = [];
   for (const e of await eventsFor(tenantId, acc.id, from, to)) events.push({ day: e.day, endDay: e.endDay, kind: e.kind as DiagEvent['kind'], title: e.title, measuredForLeads: e.measuredForLeads, scope: e.accountId ? 'cuenta' : 'agencia' });
   for (const e of await externalEvents(tenantId, coreFrom, to).catch(() => [])) {
@@ -129,6 +168,17 @@ export async function calendarFor(tenantId: string, acc: { id: string; customerI
     else if (e.kind === 'google') events.push({ day: e.date, endDay: e.endDate, kind: 'google', title: e.title, measuredForLeads: false, scope: 'agencia' });
   }
   if (acc.simulated) for (const e of simDiagEvents(acc.customerId, to)) events.push({ ...e, measuredForLeads: false, scope: 'cuenta' });
+  else {
+    const missing = festivosCargados(from, to);
+    if (missing.length) console.warn(`[ads] festivos de España sin cargar para ${missing.join(', ')} (lib/ads/festivos-es.ts)`);
+    const guess = await holidayRegionFor(tenantId, acc);
+    const marked = events.filter((e) => e.kind === 'festivo');
+    const covered = (day: string) => marked.some((e) => day >= e.day && day <= (e.endDay ?? e.day));
+    // El título dice si es nacional o de la comunidad y de dónde salió esta; sin comunidad, por qué solo van los nacionales.
+    for (const f of festivosFor(guess.region, from, to, guess.source)) {
+      if (!covered(f.day)) events.push({ day: f.day, endDay: null, kind: 'festivo', title: f.title, measuredForLeads: false, scope: 'agencia' });
+    }
+  }
   return events;
 }
 
