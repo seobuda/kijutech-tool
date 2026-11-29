@@ -46,6 +46,17 @@ describe('pantallas: reglas', () => {
     expect(failedDigest('<template data-dgst="BAILOUT_TO_CLIENT_SIDE_RENDERING"></template>')).toBeNull();
     expect(failedDigest('<p>nada</p>')).toBeNull();
   });
+
+  it('con loading.tsx (respuesta por partes, 200) la redirección o el «no encontrado» del guard siguen siendo «sin acceso»', () => {
+    const v = (body: string) => judgePage({ route: '/dashboard/ads/ajustes', status: 200, location: null, body });
+    expect(v('<template data-dgst="NEXT_REDIRECT;replace;/dashboard/ads;307;"></template>')).toMatchObject({ outcome: 'sin-acceso', detail: 'redirige a /dashboard/ads' });
+    expect(v('<template data-dgst="NEXT_HTTP_ERROR_FALLBACK;404"></template>').outcome).toBe('sin-acceso');
+    expect(v('<template data-dgst="NEXT_NOT_FOUND"></template>').outcome).toBe('sin-acceso');
+    // Si el guard manda a iniciar sesión, la sesión de prueba se rechazó: es fallo.
+    expect(v('<template data-dgst="NEXT_REDIRECT;replace;/sign-in;307;"></template>').outcome).toBe('fallo');
+    // Pintar en el navegador sigue siendo «ok».
+    expect(v('<template data-dgst="BAILOUT_TO_CLIENT_SIDE_RENDERING"></template>').outcome).toBe('ok');
+  });
 });
 
 describe('registro de errores: cuenta de cada petición', () => {

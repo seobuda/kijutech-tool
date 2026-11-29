@@ -35,6 +35,20 @@ export function failedDigest(body: string): string | null {
   return null;
 }
 
+/**
+ * Redirección o «no encontrado» que llegan dentro del HTML: con `loading.tsx` la respuesta sale por partes con 200 y el
+ * `redirect()` o `notFound()` del guard viaja como marca (`data-dgst="NEXT_REDIRECT;replace;/ruta;307;"`). Devuelve la
+ * ruta de destino, «404» o null.
+ */
+export function streamedNavigation(body: string): string | null {
+  for (const m of body.matchAll(/data-dgst="([^"]*)"/g)) {
+    const d = m[1] ?? '';
+    if (d.startsWith('NEXT_REDIRECT')) return d.split(';')[2] || '¿?';
+    if (d === 'NEXT_NOT_FOUND' || d.startsWith('NEXT_HTTP_ERROR_FALLBACK;404')) return '404';
+  }
+  return null;
+}
+
 /** Veredicto de una visita: fallo (5xx, sesión rechazada, página de error o trozo roto), sin acceso (su rol no la ve) u ok. */
 export function judgePage(v: PageVisit): PageVerdict {
   const at = (outcome: PageOutcome, detail: string): PageVerdict => ({ route: v.route, outcome, detail });
@@ -47,6 +61,12 @@ export function judgePage(v: PageVisit): PageVerdict {
   if (v.status === 404) return at('sin-acceso', 'no encontrada para este rol');
   if (v.status !== 200) return at('fallo', `respondió ${v.status}`);
   if (v.body.includes(ERROR_PAGE_TEXT)) return at('fallo', 'muestra la página de error');
+  const nav = streamedNavigation(v.body);
+  if (nav === '404') return at('sin-acceso', 'no encontrada para este rol');
+  if (nav) {
+    if (/\/sign-in\b/.test(nav)) return at('fallo', 'rechazó la sesión de prueba (mandó a iniciar sesión)');
+    return at('sin-acceso', `redirige a ${nav}`);
+  }
   const dg = failedDigest(v.body);
   if (dg) return at('fallo', `una parte de la pantalla falló en el servidor (código ${dg})`);
   return at('ok', '200');
