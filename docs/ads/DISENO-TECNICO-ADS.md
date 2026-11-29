@@ -1879,9 +1879,12 @@ Sin auditoría Opus aparte: es reversible (código puro, sin migración ni efect
 
 **Qué cambia en lo que ya había.** Cualquier consumidor de `medicion_rota` (revisión de cuenta, valor «gasto evitado»,
 borrador de aviso al cliente, diagnóstico) recibe ahora también hallazgos de nivel sospecha; todos llevan una segunda señal
-independiente y la confianza «media» queda guardada en el hallazgo. El diagnóstico usa `medicionKDefecto` como k de partida
-de su prueba de caída: pasa de 2 a 5 solo cuando una cuenta tiene menos de 28 días con esperanza (las pruebas del
-diagnóstico siguen en verde).
+independiente y la confianza «media» queda guardada en el hallazgo. El diagnóstico sí distingue (arreglo del revisor):
+`DiagFact.confidence` (`factConfidence` en `lib/ads/diagnosis.ts`) hace que una sospecha entre en el árbol con confianza
+«media» y no cuente como hecho firme al contar las cuentas con anomalía (`lib/ads/diagnostics.ts`). Además el diagnóstico
+usaba `medicionKDefecto` como k de partida de su prueba de caída de leads y su α se calibró con 2: ahora tiene su propio
+umbral `diagKDefecto` = 2 y no cambia. Pendiente: el borrador de aviso al cliente y el informe mensual no suavizan el texto
+para una sospecha (el borrador nunca se envía solo).
 
 **Sin verificar.** Nada está calibrado con cuentas reales: k = 5, α de sospecha = 2 % y Σe² ≥ 50 son valores de partida
 razonados, no medidos. Queda fuera (punto 6 de la revisión): repetir 90 días de histórico por cuenta y contar cuántas veces
