@@ -312,7 +312,8 @@ export async function enqueueAccountSyncs(tenantId: string, kinds: string[] = [A
     if (acc.simulated !== simulatedMode) continue;
     for (const kind of kinds) {
       // E8 (P1-2): lo que pide una persona («Descargar ahora», tag «ahora») lleva `manual` en el trabajo para que no gaste
-      // de la reserva de vigilancia (lo lee el registro de trabajos: `quota: { cls: 'diaria' }`).
+      // de la reserva de vigilancia. PENDIENTE: lo tiene que leer el registro de trabajos (lib/ads/register.ts, fuera de este
+      // lote): `quota: p.manual ? { cls: 'diaria' } : undefined` en métricas, cambios y latido. Hasta entonces no tiene efecto.
       const r = await enqueueJob({ tenantId, kind, payload: { accountId: acc.id, ...(tag === 'ahora' ? { manual: true } : {}) }, scopeType: 'cuenta', scopeId: acc.id, priority: 5, dedupeKey: `${kind}:${acc.id}:${tag}` });
       if (r.created) n++;
     }
