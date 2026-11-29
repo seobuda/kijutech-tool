@@ -101,20 +101,21 @@ describe('ads paso 2: comprobación previa (MED-00) y cero frente a «sin dato»
   });
 
   it('un día cubierto sin fila es un cero (campaña parada); sin cubrir no se sabe', () => {
-    const daily = [row('1', addDays(YESTERDAY, -7), { impressions: 600 })];
-    const found = ruleCampaignStoppedOrRunaway(input({ campaigns: [camp('1')], daily, covered: cover(10) }));
+    // Mejora D4: la referencia es la mediana de al menos 2 semanas (antes, un solo día de la semana anterior).
+    const daily = [row('1', addDays(YESTERDAY, -7), { impressions: 600 }), row('1', addDays(YESTERDAY, -14), { impressions: 600 })];
+    const found = ruleCampaignStoppedOrRunaway(input({ campaigns: [camp('1')], daily, covered: cover(20) }));
     expect(found.findings).toHaveLength(1);
     expect(found.findings[0]).toMatchObject({ kind: 'campana_parada_desbocada', channel: 'interrupcion', causeKey: 'parada:acc:1' });
     expect(found.findings[0].title).toMatch(/ni una impresión ayer/);
-    const covered = cover(10);
+    const covered = cover(20);
     covered.delete(YESTERDAY);
     expect(ruleCampaignStoppedOrRunaway(input({ campaigns: [camp('1')], daily, covered })).findings).toHaveLength(0);
     expect(runRule(defOf('campana_parada_desbocada'), input({ campaigns: [camp('1')], daily, covered })).outcome).toBe('no_comprobado');
   });
 
   it('una caída por debajo del suelo de impresiones no es «parada»', () => {
-    const daily = [row('1', addDays(YESTERDAY, -7), { impressions: 40 })];
-    expect(ruleCampaignStoppedOrRunaway(input({ campaigns: [camp('1')], daily, covered: cover(10) })).findings).toHaveLength(0);
+    const daily = [row('1', addDays(YESTERDAY, -7), { impressions: 40 }), row('1', addDays(YESTERDAY, -14), { impressions: 40 })];
+    expect(ruleCampaignStoppedOrRunaway(input({ campaigns: [camp('1')], daily, covered: cover(20) })).findings).toHaveLength(0);
   });
 });
 
@@ -163,15 +164,16 @@ describe('ads paso 2: programación de anuncios', () => {
 });
 
 describe('ads paso 2: gasto desbocado, rechazos y páginas caídas', () => {
-  it('desbocada: 3 días por encima de 1,3 × su presupuesto (los compartidos cuentan una vez)', () => {
+  it('desbocada: un día por encima de 2 × su presupuesto (los compartidos cuentan una vez); 1,5 × tres días es normal', () => {
+    // Mejora D3: antes, 3 días a 1,5 × el presupuesto eran «desbocada»; Google puede gastar hasta el doble cualquier día.
     const budgets = [{ nativeId: 'shared', amount: 10, period: 'DAILY', status: 'ENABLED' }];
     const campaigns = [camp('1', { budgetNativeId: 'shared' }), camp('2', { budgetNativeId: 'shared' })];
-    const daily = lastDays(3).flatMap((d) => [row('1', d, { cost: 9 }), row('2', d, { cost: 6 })]);
+    const normal = lastDays(3).flatMap((d) => [row('1', d, { cost: 9 }), row('2', d, { cost: 6 })]);
+    expect(ruleCampaignStoppedOrRunaway(input({ campaigns, budgets, daily: normal, covered: cover(10) })).findings).toHaveLength(0);
+    const daily = [...normal.filter((d) => d.day !== YESTERDAY), row('1', YESTERDAY, { cost: 14 }), row('2', YESTERDAY, { cost: 7 })];
     const r = ruleCampaignStoppedOrRunaway(input({ campaigns, budgets, daily, covered: cover(10) }));
-    expect(r.findings.map((f) => f.causeKey)).toEqual(['desbocada3d:acc:shared']);
+    expect(r.findings.map((f) => f.causeKey)).toEqual(['desbocadadia:acc:shared']);
     expect(r.findings[0].campaignNativeId).toBe('1');
-    const calm = lastDays(3).flatMap((d) => [row('1', d, { cost: 6 }), row('2', d, { cost: 6 })]);
-    expect(ruleCampaignStoppedOrRunaway(input({ campaigns, budgets, daily: calm, covered: cover(10) })).findings).toHaveLength(0);
   });
 
   it('rechazo: interrupción si es lo que más gasta; si no, parte', () => {
@@ -289,9 +291,15 @@ describe('ads paso 2: ritmo, pausas y cambios ajenos', () => {
     expect(early.reason).toMatch(/antes del día 5/);
   });
 
-  it('presupuesto agotado antes de las 14:00', () => {
-    const hourly = [9, 10, 11, 12].map((hour) => ({ campaignNativeId: '1', day: day20, hour, impressions: 10, clicks: 1, cost: 2.6, conversions: 0 }));
-    const r = rulePacing({ ...base(10), hourly, hourlyThrough: 13 });
+  it('presupuesto agotado antes de las 14:00 (mejora D6: 3 de 7 días y confirmado por la cuota perdida)', () => {
+    const days = [day20, addDays(day20, -2), addDays(day20, -4)];
+    const hourly = days.flatMap((day) => [9, 10, 11, 12].map((hour) => ({ campaignNativeId: '1', day, hour, impressions: 10, clicks: 1, cost: 2.6, conversions: 0 })));
+    // Un solo día ya no es un patrón.
+    const one = rulePacing({ ...base(10), hourly: hourly.filter((h) => h.day === day20), hourlyDays: new Set([day20]), hourlyThrough: 13 });
+    expect(one.findings.some((f) => f.causeKey === 'agotado:acc:b1')).toBe(false);
+    const b = base(10);
+    const daily = b.daily.map((d) => (d.day >= addDays(day20, -7) ? { ...d, is: 0.5, budgetLost: 0.3 } : d));
+    const r = rulePacing({ ...b, daily, hourly, hourlyDays: new Set(days), hourlyThrough: 13 });
     expect(r.findings.some((f) => f.causeKey === 'agotado:acc:b1')).toBe(true);
   });
 
@@ -466,6 +474,12 @@ describe('ads paso 2: evaluación completa en modo simulado (base de datos real,
       expect(by('rechazo_con_gasto', acc2)[0].channel).toBe('interrupcion');
       // «PMax · Reformas» parada desde ayer: el día cubierto sin fila es un cero.
       expect(by('campana_parada_desbocada', acc4).map((x) => x.causeKey)).toEqual([`parada:${acc4}:4400002`]);
+      // Mejora D4: ayer fue festivo en la Academia (calendario simulado del diagnóstico): su caída va al parte, no interrumpe.
+      const acc5 = await accountId('9990000005');
+      for (const p of by('campana_parada_desbocada', acc5).filter((x) => x.causeKey.startsWith('parada:'))) {
+        expect(p.channel).toBe('parte');
+        expect(p.confidence).toBe('media');
+      }
       // El formulario de Fontanería lleva 8 días sin contar con los clics de siempre.
       const med = by('medicion_rota', acc2);
       expect(med).toHaveLength(1);

@@ -20,8 +20,6 @@ import { applyRuleResults, thresholdsOf } from '@/lib/ads/findings';
 import { getSettingsRow, listAccounts, listSyncStates } from '@/lib/ads/store';
 import { connectionFor } from '@/lib/ads/settings';
 import { AdsApiError, runQuery } from '@/lib/ads/client';
-import { simDiagEvents } from '@/lib/ads/sim';
-import { externalEvents } from '@/lib/core/capabilities';
 import { reportError } from '@/lib/core/errors';
 import type { FindingDraft, RuleResult } from '@/lib/ads/finding-rules';
 import type { AdsAccount, AdsSettingsRow, AdsSyncStateRow } from '@/lib/db/schema';
@@ -99,14 +97,9 @@ export async function buildDiagInput(tenantId: string, acc: AdsAccount, now: Dat
   const today = local.date;
   const from = addDays(today, -HISTORY_DAYS);
   const raw = await ds.loadDiagRaw(acc.id, from, (d) => zonedParts(d, tz).date);
-  const events: DiagEvent[] = [];
-  for (const e of await ds.eventsFor(tenantId, acc.id, from, today)) events.push({ day: e.day, endDay: e.endDay, kind: e.kind as DiagEvent['kind'], title: e.title, measuredForLeads: e.measuredForLeads, scope: e.accountId ? 'cuenta' : 'agencia' });
-  // Calendario del núcleo (Estrategia: actualizaciones de Google y festivos de la agencia). Un fallo no rompe nada.
-  for (const e of await externalEvents(tenantId, addDays(today, -60), today).catch(() => [])) {
-    if (e.kind === 'festivo') events.push({ day: e.date, endDay: e.endDate, kind: 'festivo', title: e.title, measuredForLeads: false, scope: 'agencia' });
-    else if (e.kind === 'google') events.push({ day: e.date, endDay: e.endDate, kind: 'google', title: e.title, measuredForLeads: false, scope: 'agencia' });
-  }
-  if (acc.simulated) for (const e of simDiagEvents(acc.customerId, today)) events.push({ ...e, measuredForLeads: false, scope: 'cuenta' });
+  // Calendario (ads_diag_events, el del núcleo desde hace 60 días y, en simulado, el de sim.ts): lo comparte con las
+  // alarmas de «parada» (mejora D4, ds.calendarFor).
+  const events: DiagEvent[] = await ds.calendarFor(tenantId, acc, from, today, addDays(today, -60));
   const facts = (await fs.liveFindings(tenantId, acc.id))
     .filter((f) => f.status === 'abierto' && f.kind !== 'caida_leads' && f.kind !== 'lote_terminos')
     .map((f) => ({ kind: f.kind, title: f.title, campaignNativeId: ((f.evidence as { campaignNativeId?: string | null }).campaignNativeId ?? null) as string | null, since: zonedParts(f.episodeStartedAt, tz).date, confidence: factConfidence(f) }));

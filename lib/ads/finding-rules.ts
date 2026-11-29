@@ -115,9 +115,22 @@ export type CampaignIn = {
   adSchedule: ScheduleSlot[] | null;
   /** Mejora D2: la consulta aislada de fechas falló (error literal); las fechas son las últimas guardadas o ninguna. */
   datesError?: string | null;
+  /** Mejora D6: estrategia de puja y si lleva CPA o ROAS objetivo (maximizar conversiones sin objetivo = limitada por diseño). */
+  biddingStrategyType?: string | null;
+  hasTarget?: boolean;
 };
 export type BudgetIn = { nativeId: string; amount: number | null; period: string | null; status: string | null };
-export type DailyIn = { campaignNativeId: string; day: string; cost: number; impressions: number; clicks: number; conversions: number };
+export type DailyIn = {
+  campaignNativeId: string;
+  day: string;
+  cost: number;
+  impressions: number;
+  clicks: number;
+  conversions: number;
+  /** Mejora D6: cuota de impresiones de Búsqueda y la perdida por presupuesto de ese día (null = Google no la da). */
+  is?: number | null;
+  budgetLost?: number | null;
+};
 export type HourlyIn = { campaignNativeId: string; day: string; hour: number; impressions: number; clicks: number; cost: number; conversions: number };
 export type PolicyIn = { campaignNativeId: string | null; adGroupNativeId: string; name: string | null; status: string | null; entityKind: string; adsTotal: number; adsApproved: number; adsDisapproved: number; keywordsDisapproved: number };
 export type LandingIn = {
@@ -137,7 +150,21 @@ export type LandingIn = {
   formFailures?: number;
   formSummary?: Record<string, unknown>;
 };
-export type ChangeIn = { changeAt: Date; userEmail: string | null; actorClass: string; clientType: string | null; resourceType: string | null; campaignNativeId: string | null; operation: string | null; changedFields: string[]; newValue: Record<string, unknown> | null };
+export type ChangeIn = {
+  changeAt: Date;
+  userEmail: string | null;
+  actorClass: string;
+  clientType: string | null;
+  resourceType: string | null;
+  campaignNativeId: string | null;
+  operation: string | null;
+  changedFields: string[];
+  newValue: Record<string, unknown> | null;
+  /** Mejora D3: recurso cambiado (customers/…/campaignBudgets/ID en un cambio de presupuesto). */
+  changedResource?: string | null;
+};
+/** Mejora D4: festivo del calendario del diagnóstico (ads_diag_events de la cuenta o de la agencia y el calendario del núcleo). */
+export type HolidayIn = { day: string; endDay: string | null; title: string };
 export type ConversionIn = { conversionAction: string; day: string; conversionsByConvDate: number };
 export type ActionIn = { resourceName: string; name: string | null; primaryForGoal: boolean | null; includeInConversions: boolean | null; status: string | null; category?: string | null; type?: string | null };
 export type GoalIn = { kind: 'provisional' | 'acordado'; cplMax: number | null; budgetUsual: number | null } | null;
@@ -184,6 +211,8 @@ export type AccountInput = {
   calls?: CallsIn | null;
   leadForms?: LeadFormsIn | null;
   closures?: ClosureIn[];
+  /** Mejora D4: festivos del calendario del diagnóstico de las últimas 5 semanas (sin calendario: ninguno). */
+  holidays?: HolidayIn[];
   t: Thresholds;
 };
 
@@ -289,10 +318,105 @@ export function hourSum(hourly: HourlyIn[], day: string, hours: number[], campai
   return s;
 }
 
-/** Mismo día de la semana de las 4 semanas anteriores con latido guardado. */
-function refWeeks(a: AccountInput): string[] {
-  return [7, 14, 21, 28].map((n) => addDays(a.today, -n)).filter((d) => a.hourlyDays.has(d));
+/** Mismo día de la semana de las 4 semanas anteriores con latido guardado (mejora D4: sin los festivos). */
+function refWeeks(a: AccountInput, day: string = a.today): string[] {
+  return [7, 14, 21, 28].map((n) => addDays(day, -n)).filter((d) => a.hourlyDays.has(d) && !holidayOn(a, d));
 }
+
+// --- Mejora D3, D4, D6 y D10: ayudantes de las reglas horarias y diarias ------------------------------------------------
+
+/** D4: festivo del calendario que cae ese día (o null). */
+export function holidayOn(a: Pick<AccountInput, 'holidays'>, day: string): HolidayIn | null {
+  return (a.holidays ?? []).find((h) => day >= h.day && day <= (h.endDay ?? h.day)) ?? null;
+}
+
+/**
+ * D4: si hoy o ayer es festivo, una «parada» no es un hecho seguro: va al parte (no interrumpe), con confianza media y el
+ * festivo en la evidencia. Sin festivo, el borrador tal cual.
+ */
+export function softenForHoliday(a: Pick<AccountInput, 'holidays' | 'today'>, f: FindingDraft): FindingDraft {
+  const today = holidayOn(a, a.today);
+  const h = today ?? holidayOn(a, addDays(a.today, -1));
+  if (!h) return f;
+  return {
+    ...f,
+    channel: 'parte',
+    severity: 'media',
+    confidence: 'media',
+    lines: [...f.lines, `${today ? 'Hoy es' : 'Ayer fue'} festivo según el calendario («${h.title}»): puede explicarlo. Va en el parte, no como aviso urgente.`],
+    data: { ...f.data, holiday: h.title }
+  };
+}
+
+/** Las últimas `n` horas de hoy hasta `through` (incluida) en que se sirve según `serves`. */
+function serviceHoursBack(serves: (h: number) => boolean, through: number, n: number): number[] {
+  const out: number[] = [];
+  for (let h = through; h >= 0 && out.length < n; h--) if (serves(h)) out.push(h);
+  return out.reverse();
+}
+
+export type StoppedWindow = { hours: number[]; expected: number; today: number };
+/**
+ * D4: tramo de hoy para decidir «parada». Empieza con las 3 últimas horas de servicio y se alarga hacia atrás (como mucho
+ * `paradaMaxHoras`) hasta que las impresiones esperadas (media del mismo tramo en las semanas de referencia) lleguen a
+ * `paradaMinImpresiones`. Si hoy hubo alguna impresión en el tramo, se para ahí: no está parada. null = aún no hay 3 horas.
+ */
+export function stoppedWindow(a: AccountInput, serves: (h: number) => boolean, campaign: string | null, refs: string[]): StoppedWindow | null {
+  if (a.hourlyThrough === null || !refs.length) return null;
+  let last: StoppedWindow | null = null;
+  for (let n = 3; n <= Math.max(3, a.t.paradaMaxHoras); n++) {
+    const hours = serviceHoursBack(serves, a.hourlyThrough, n);
+    if (hours.length < n) break;
+    const expected = refs.reduce((s, d) => s + hourSum(a.hourly, d, hours, campaign, 'impressions'), 0) / refs.length;
+    const today = hourSum(a.hourly, a.today, hours, campaign, 'impressions');
+    last = { hours, expected, today };
+    if (today > 0 || expected >= a.t.paradaMinImpresiones) break;
+  }
+  return last;
+}
+
+/** Presupuesto diario de una campaña (null si no tiene o es de periodo total). */
+function dailyBudgetOf(a: Pick<AccountInput, 'budgets'>, c: CampaignIn): BudgetIn | null {
+  const b = c.budgetNativeId ? a.budgets.find((x) => x.nativeId === c.budgetNativeId) : undefined;
+  return b && b.period !== 'CUSTOM_PERIOD' && b.amount ? b : null;
+}
+
+/**
+ * D4: parte del presupuesto diario de la campaña ya gastada hoy (con todas las campañas del presupuesto si es compartido).
+ * null = sin presupuesto diario o sin latido.
+ */
+export function budgetSpentToday(a: AccountInput, c: CampaignIn): { pct: number; cost: number; amount: number } | null {
+  const b = dailyBudgetOf(a, c);
+  if (!b || a.hourlyThrough === null) return null;
+  const hours = Array.from({ length: a.hourlyThrough + 1 }, (_, h) => h);
+  const ids = a.campaigns.filter((x) => x.budgetNativeId === b.nativeId).map((x) => x.nativeId);
+  const cost = ids.reduce((s, id) => s + hourSum(a.hourly, a.today, hours, id, 'cost'), 0);
+  return { pct: cost / b.amount!, cost: round2(cost), amount: b.amount! };
+}
+
+/** Mediana de una lista (vacía → null). */
+export function median(values: number[]): number | null {
+  if (!values.length) return null;
+  const v = [...values].sort((x, y) => x - y);
+  const m = Math.floor(v.length / 2);
+  return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
+}
+
+/**
+ * D3: días con un cambio de importe de ese presupuesto en el historial (por su recurso, o por una campaña que lo usa si el
+ * recurso no viene). Un cambio de nombre no cuenta.
+ */
+export function budgetChangeDays(a: Pick<AccountInput, 'changes'>, budgetNativeId: string, campaignIds: Set<string>, changeDayOf: (d: Date) => string): string[] {
+  return a.changes
+    .filter((ch) => (ch.resourceType ?? '').toUpperCase() === 'CAMPAIGN_BUDGET')
+    .filter((ch) => (ch.changedResource ? ch.changedResource.endsWith(`/campaignBudgets/${budgetNativeId}`) : false) || (ch.campaignNativeId !== null && campaignIds.has(ch.campaignNativeId)))
+    .filter((ch) => !ch.changedFields.length || ch.changedFields.some((f) => /amount/i.test(f)))
+    .map((ch) => changeDayOf(ch.changeAt))
+    .sort();
+}
+
+/** Día UTC de una fecha (lo que usan las reglas cuando no se les da la zona de la cuenta). */
+const utcDay = (d: Date) => d.toISOString().slice(0, 10);
 
 export const draft = (d: Omit<FindingDraft, 'fyi' | 'recipient' | 'confidence'> & Partial<Pick<FindingDraft, 'fyi' | 'recipient' | 'confidence'>>): FindingDraft => ({ fyi: false, recipient: 'gestor', confidence: 'alta', ...d });
 
@@ -442,35 +566,39 @@ export function ruleAccountCannotServe(a: AccountInput): RuleResult {
       findings: [draft({ kind: 'cuenta_no_sirve', scope: 'cuenta', campaignNativeId: null, causeKey: `cuenta:${a.accountId}:suspendidas`, channel: 'interrupcion', severity: 'alta', title: `${a.name}: todas las campañas activas están suspendidas`, lines: [`${active.length} campaña(s) activas con estado de publicación «suspendida».`], data: { campaigns: active.map((c) => c.nativeId) }, exposure: null })]
     };
   }
-  // (b) Cero impresiones en las últimas 3 horas de servicio de toda la cuenta, cuando el mismo tramo solía tener ≥ N.
+  // (b) Cero impresiones en las últimas horas de servicio de toda la cuenta, cuando en ese tramo se esperaban ≥ N
+  // (mejora D4: impresiones esperadas, tramo que se alarga hasta 8 horas, sin festivos en la referencia).
   if (a.hourlyThrough === null) return { outcome: 'ok', reason: 'sin latido de hoy todavía: solo se comprobó el estado', findings: [], dataThrough: a.today };
   const wd = weekdayOf(a.today);
-  const hours: number[] = [];
-  for (let h = a.hourlyThrough; h >= 0 && hours.length < 3; h--) if (active.some((c) => servesAt(c.adSchedule, wd, h))) hours.push(h);
-  hours.reverse();
   const refs = refWeeks(a);
-  if (hours.length < 3 || refs.length < 2) return { outcome: 'ok', reason: hours.length < 3 ? 'aún no hay 3 horas de servicio hoy' : 'sin 2 semanas de horas de referencia: solo se comprobó el estado', findings: [], dataThrough: a.today };
-  const todayImpr = hourSum(a.hourly, a.today, hours, null, 'impressions');
-  const base = (refs.reduce((s, d) => s + hourSum(a.hourly, d, hours, null, 'impressions'), 0) * 4) / refs.length;
-  if (todayImpr === 0 && base >= a.t.paradaMinImpresiones) {
+  const win = refs.length >= 2 ? stoppedWindow(a, (h) => active.some((c) => servesAt(c.adSchedule, wd, h)), null, refs) : null;
+  if (!win) return { outcome: 'ok', reason: refs.length < 2 ? 'sin 2 semanas de horas de referencia: solo se comprobó el estado' : 'aún no hay 3 horas de servicio hoy', findings: [], dataThrough: a.today };
+  if (win.today === 0 && win.expected >= a.t.paradaMinImpresiones) {
+    // D4: si todas las campañas activas ya gastaron su presupuesto de hoy, el cero es presupuesto agotado (regla 8).
+    const spent = active.map((c) => budgetSpentToday(a, c));
+    if (spent.every((s) => s !== null && s.pct >= a.t.paradaAgotadoPct)) return { outcome: 'ok', reason: 'sin impresiones, pero todas las campañas ya gastaron su presupuesto de hoy: es presupuesto agotado', findings: [], dataThrough: a.today };
+    const hours = win.hours;
     return {
       outcome: 'hallazgo',
       reason: null,
       dataThrough: a.today,
       findings: [
-        draft({
-          kind: 'cuenta_no_sirve',
-          scope: 'cuenta',
-          campaignNativeId: null,
-          causeKey: `cuenta:${a.accountId}:sin_impresiones`,
-          channel: 'interrupcion',
-          severity: 'alta',
-          title: `${a.name}: ninguna campaña tiene impresiones desde las ${String(hours[0]).padStart(2, '0')}:00`,
-          lines: [`0 impresiones de ${hours[0]}:00 a ${hours[hours.length - 1] + 1}:00 en las ${active.length} campañas activas.`, `El mismo tramo de las 4 semanas anteriores (mismo día de la semana) sumó ${Math.round(base)} impresiones.`, 'Mira en Google Ads el estado de pago y los avisos de la cuenta.'],
-          data: { hours, base: Math.round(base), refs },
-          exposure: null,
-          confidence: refs.length >= 3 ? 'alta' : 'media'
-        })
+        softenForHoliday(
+          a,
+          draft({
+            kind: 'cuenta_no_sirve',
+            scope: 'cuenta',
+            campaignNativeId: null,
+            causeKey: `cuenta:${a.accountId}:sin_impresiones`,
+            channel: 'interrupcion',
+            severity: 'alta',
+            title: `${a.name}: ninguna campaña tiene impresiones desde las ${String(hours[0]).padStart(2, '0')}:00`,
+            lines: [`0 impresiones de ${hours[0]}:00 a ${hours[hours.length - 1] + 1}:00 en las ${active.length} campañas activas.`, `En ese tramo se esperaban unas ${Math.round(win.expected)} impresiones (media del mismo día de la semana de ${refs.length} semanas anteriores).`, 'Mira en Google Ads el estado de pago y los avisos de la cuenta.'],
+            data: { hours, expected: round2(win.expected), refs },
+            exposure: null,
+            confidence: refs.length >= 3 ? 'alta' : 'media'
+          })
+        )
       ]
     };
   }
@@ -479,28 +607,33 @@ export function ruleAccountCannotServe(a: AccountInput): RuleResult {
 
 // --- Regla 4: campaña parada o gasto desbocado -------------------------------------------------------------------------
 
-export function ruleCampaignStoppedOrRunaway(a: AccountInput): RuleResult {
+/** Mejora D3: el límite de Google es mensual: 30,4 × el presupuesto diario. */
+export const MONTH_BUDGET_DAYS = 30.4;
+
+export function ruleCampaignStoppedOrRunaway(a: AccountInput, changeDayOf: (d: Date) => string = utcDay): RuleResult {
   const idx = dailyIndex(a.daily);
   const yesterday = addDays(a.today, -1);
-  const weekAgo = addDays(yesterday, -7);
   const wd = weekdayOf(a.today);
   const refs = refWeeks(a);
   const findings: FindingDraft[] = [];
   const notes: string[] = [];
-  const budgets = new Map(a.budgets.map((b) => [b.nativeId, b]));
+  const unchecked: string[] = [];
   const byId = new Map(a.campaigns.map((c) => [c.nativeId, c]));
 
   for (const c of a.campaigns.filter((x) => campaignActiveOn(x, a.today))) {
-    const budget = c.budgetNativeId ? budgets.get(c.budgetNativeId) : undefined;
-    const dailyBudget = budget && budget.period !== 'CUSTOM_PERIOD' && budget.amount ? budget.amount : null;
-    // Parada A (latido): 0 impresiones en las últimas 3 horas de servicio frente al mismo tramo de 4 semanas.
+    const budget = dailyBudgetOf(a, c);
+    const dailyBudget = budget ? budget.amount : null;
+    // Parada A (latido): 0 impresiones en las últimas horas de servicio, cuando en ese tramo se esperaban ≥ N (D4: lo
+    // esperado es la media de las semanas de referencia sin festivos, y el tramo se alarga hasta 8 horas de servicio).
     let stopped: FindingDraft | null = null;
     if (a.hourlyThrough !== null) {
-      const hours = lastServiceHours(c.adSchedule, wd, a.hourlyThrough, 3);
-      if (hours.length === 3 && refs.length >= 2) {
-        const now = hourSum(a.hourly, a.today, hours, c.nativeId, 'impressions');
-        const base = (refs.reduce((s, d) => s + hourSum(a.hourly, d, hours, c.nativeId, 'impressions'), 0) * 4) / refs.length;
-        if (now === 0 && base >= a.t.paradaMinImpresiones) {
+      const win = refs.length >= 2 ? stoppedWindow(a, (h) => servesAt(c.adSchedule, wd, h), c.nativeId, refs) : null;
+      if (win && win.today === 0 && win.expected >= a.t.paradaMinImpresiones) {
+        const spent = budgetSpentToday(a, c);
+        // D4: con el presupuesto de hoy ya gastado, el cero es «presupuesto agotado» (regla 8), no una parada.
+        if (spent && spent.pct >= a.t.paradaAgotadoPct) notes.push(`${c.name ?? c.nativeId}: sin impresiones, pero hoy ya gastó el ${Math.round(spent.pct * 100)} % de su presupuesto (presupuesto agotado)`);
+        else {
+          const hours = win.hours;
           stopped = draft({
             kind: 'campana_parada_desbocada',
             scope: 'campana',
@@ -509,18 +642,21 @@ export function ruleCampaignStoppedOrRunaway(a: AccountInput): RuleResult {
             channel: 'interrupcion',
             severity: 'alta',
             title: `${cname(c, c.nativeId)} está parada: 0 impresiones desde las ${String(hours[0]).padStart(2, '0')}:00`,
-            lines: [`0 impresiones de ${hours[0]}:00 a ${hours[2] + 1}:00, dentro de su horario programado.`, `El mismo tramo de las 4 semanas anteriores sumó ${Math.round(base)} impresiones.`],
-            data: { branch: 'horas', hours, base: Math.round(base) },
+            lines: [`0 impresiones de ${hours[0]}:00 a ${hours[hours.length - 1] + 1}:00, dentro de su horario programado.`, `En ese tramo se esperaban unas ${Math.round(win.expected)} impresiones (media del mismo día de la semana de ${refs.length} semanas anteriores).`],
+            data: { branch: 'horas', hours, expected: round2(win.expected) },
             exposure: null,
             confidence: refs.length >= 3 ? 'alta' : 'media'
           });
         }
-      } else if (hours.length === 3) notes.push('sin 2 semanas de horas de referencia');
+      } else if (refs.length < 2 && serviceHoursBack((h) => servesAt(c.adSchedule, wd, h), a.hourlyThrough, 3).length === 3) notes.push('sin 2 semanas de horas de referencia');
     }
-    // Parada B (diario): ayer −70 % de impresiones frente al mismo día de la semana anterior, con suelo.
-    if (!stopped && campaignActiveOn(c, yesterday) && servesOnDay(c.adSchedule, weekdayOf(yesterday)) && (!c.startDate || c.startDate <= weekAgo)) {
+    // Parada B (diario): ayer −70 % de impresiones frente a la MEDIANA del mismo día de la semana de las 4 semanas
+    // anteriores (D4: no frente a un solo día; sin festivos y sin días anteriores al inicio de la campaña), con suelo.
+    if (!stopped && campaignActiveOn(c, yesterday) && servesOnDay(c.adSchedule, weekdayOf(yesterday))) {
       const y = dayValue(idx, a.covered, c.nativeId, yesterday, 'impressions');
-      const w = dayValue(idx, a.covered, c.nativeId, weekAgo, 'impressions');
+      const refDays = [7, 14, 21, 28].map((n) => addDays(yesterday, -n)).filter((d) => (!c.startDate || c.startDate <= d) && !holidayOn(a, d));
+      const refVals = refDays.map((d) => ({ d, v: dayValue(idx, a.covered, c.nativeId, d, 'impressions') })).filter((x): x is { d: string; v: number } => x.v !== null);
+      const w = refVals.length >= 2 ? median(refVals.map((x) => x.v)) : null;
       if (y !== null && w !== null && w >= a.t.caidaSueloImpresiones && y <= w * (1 - a.t.caidaPct)) {
         stopped = draft({
           kind: 'campana_parada_desbocada',
@@ -530,13 +666,18 @@ export function ruleCampaignStoppedOrRunaway(a: AccountInput): RuleResult {
           channel: 'interrupcion',
           severity: 'alta',
           title: y === 0 ? `${cname(c, c.nativeId)} no tuvo ni una impresión ayer` : `${cname(c, c.nativeId)} cayó un ${Math.round((1 - y / w) * 100)} % de impresiones ayer`,
-          lines: [`Ayer (${yesterday}): ${y} impresiones${y === 0 && !idx.has(`${c.nativeId}|${yesterday}`) ? ' (día completo y sin fila: es un cero de verdad)' : ''}.`, `El mismo día de la semana anterior (${weekAgo}): ${w}.`, 'Sigue activa y dentro de su horario: mira estado, presupuesto, pujas y rechazos.'],
-          data: { branch: 'dia', yesterday: y, weekAgo: w },
-          exposure: null
+          lines: [
+            `Ayer (${yesterday}): ${y} impresiones${y === 0 && !idx.has(`${c.nativeId}|${yesterday}`) ? ' (día completo y sin fila: es un cero de verdad)' : ''}.`,
+            `Lo normal ese día de la semana (mediana de ${refVals.length} semanas anteriores): ${Math.round(w)} (${refVals.map((x) => `${x.d}: ${x.v}`).join(', ')}).`,
+            'Sigue activa y dentro de su horario: mira estado, presupuesto, pujas y rechazos.'
+          ],
+          data: { branch: 'dia', yesterday: y, median: w, refs: refVals.map((x) => x.d) },
+          exposure: null,
+          confidence: refVals.length >= 3 ? 'alta' : 'media'
         });
       }
     }
-    if (stopped) findings.push(stopped);
+    if (stopped) findings.push(softenForHoliday(a, stopped));
 
     // Desbocada A (latido): hoy hasta esta hora > 1,5 × lo típico, ≥ 1,5 × presupuesto diario y sin conversiones esperadas.
     if (!stopped && dailyBudget && a.hourlyThrough !== null && refs.length >= 2) {
@@ -564,37 +705,122 @@ export function ruleCampaignStoppedOrRunaway(a: AccountInput): RuleResult {
     }
   }
 
-  // Desbocada B (diario, por presupuesto: los compartidos cuentan una vez): 3 días > 1,3 × 3 × presupuesto diario.
-  const d3from = addDays(a.today, -3);
-  const daysOk = [0, 1, 2].every((i) => a.covered.has(addDays(yesterday, -i)));
-  if (daysOk) {
-    for (const b of a.budgets) {
-      if (!b.amount || b.period === 'CUSTOM_PERIOD') continue;
-      const camps = a.campaigns.filter((c) => c.budgetNativeId === b.nativeId && campaignActiveOn(c, yesterday));
-      if (!camps.length) continue;
-      const ids = new Set(camps.map((c) => c.nativeId));
-      const cost = sumCost(a.daily, d3from, yesterday, (d) => ids.has(d.campaignNativeId));
-      if (cost >= a.t.sueloMoneda * 3 && cost > a.t.desbocadaFactor3Dias * 3 * b.amount) {
-        const top = [...camps].sort((x, y) => sumCost(a.daily, d3from, yesterday, (d) => d.campaignNativeId === y.nativeId) - sumCost(a.daily, d3from, yesterday, (d) => d.campaignNativeId === x.nativeId))[0];
-        if (findings.some((f) => f.campaignNativeId === top.nativeId && f.causeKey.startsWith('parada:'))) continue;
-        findings.push(
-          draft({
-            kind: 'campana_parada_desbocada',
-            scope: 'campana',
-            campaignNativeId: top.nativeId,
-            causeKey: `desbocada3d:${a.accountId}:${b.nativeId}`,
-            channel: 'interrupcion',
-            severity: 'alta',
-            title: `${camps.length > 1 ? 'Presupuesto compartido' : cname(byId.get(top.nativeId), top.nativeId)}: ${money(cost, a.currency)} en 3 días con ${money(b.amount, a.currency)}/día`,
-            lines: [`Gasto de ${d3from} a ${yesterday}: ${money(cost, a.currency)} (${(cost / (3 * b.amount)).toFixed(2)} × tres días de presupuesto).`, camps.length > 1 ? `Campañas que lo usan: ${camps.map((c) => c.name ?? c.nativeId).join(', ')}.` : 'Google puede gastar hasta 2 × un día, pero no tres días seguidos por encima.'],
-            data: { branch: '3dias', cost, budget: b.amount, budgetId: b.nativeId },
-            exposure: round2(cost - 3 * b.amount)
-          })
-        );
+  // Desbocada B (diario, por presupuesto: los compartidos cuentan una vez). Mejora D3: Google puede gastar hasta el doble
+  // del presupuesto diario cualquier día, varios días seguidos; lo que limita es el mes (30,4 × el diario). Se avisa solo
+  // de dos hechos que sí son anomalías: (a) un día de los 3 últimos por encima de 2 × su presupuesto, y (b) el gasto del mes
+  // hasta ayer por encima de lo que el presupuesto permite a estas alturas (× 1,15). Con un cambio del importe dentro de la
+  // ventana no se evalúa (el presupuesto de esos días no es el de hoy): «sin comprobar», con el motivo.
+  const first = `${a.today.slice(0, 8)}01`;
+  const dayOfMonth = Number(a.today.slice(8, 10));
+  const elapsed = daysBetween(first, a.today);
+  const dim = daysInMonth(a.today);
+  for (const b of a.budgets) {
+    if (!b.amount || b.period === 'CUSTOM_PERIOD') continue;
+    const camps = a.campaigns.filter((c) => c.budgetNativeId === b.nativeId && campaignActiveOn(c, yesterday));
+    if (!camps.length) continue;
+    const ids = new Set(camps.map((c) => c.nativeId));
+    const label = camps.length > 1 ? `Presupuesto compartido (${camps.length} campañas)` : cname(byId.get(camps[0].nativeId), camps[0].nativeId);
+    const sharedLine = camps.length > 1 ? [`Campañas que lo usan: ${camps.map((c) => c.name ?? c.nativeId).join(', ')}.`] : [];
+    const changes = budgetChangeDays(a, b.nativeId, ids, changeDayOf);
+    // Sin historial de cambios al día no se sabe si cambió el presupuesto: no se afirma (revisor, 29 nov).
+    const changesOk = (a.health.cambios ?? 'sin_datos') === 'sana';
+    const keyDay = `desbocadadia:${a.accountId}:${b.nativeId}`;
+    const keyMonth = `desbocadames:${a.accountId}:${b.nativeId}`;
+    const topOf = (from: string, to: string) => [...camps].sort((x, y) => sumCost(a.daily, from, to, (d) => d.campaignNativeId === y.nativeId) - sumCost(a.daily, from, to, (d) => d.campaignNativeId === x.nativeId))[0];
+    const stoppedTop = (id: string) => findings.some((f) => f.campaignNativeId === id && f.causeKey.startsWith('parada:'));
+
+    // (a) Un día por encima de 2 × el presupuesto de ese día.
+    let dayFired = false;
+    const d3from = addDays(a.today, -3);
+    const changedIn3 = changes.filter((d) => d >= d3from);
+    if (!changesOk) {
+      notes.push(`${label}: el historial de cambios no está al día, no se mira el gasto diario ni el del mes`);
+      unchecked.push(keyDay, keyMonth);
+      continue;
+    }
+    if (changedIn3.length) {
+      notes.push(`${label}: cambio de presupuesto el ${changedIn3[changedIn3.length - 1]}, no se mira el gasto diario`);
+      unchecked.push(keyDay);
+    } else {
+      let worst: { day: string; cost: number } | null = null;
+      for (const d of [yesterday, addDays(a.today, -2), d3from]) {
+        if (!a.covered.has(d)) continue;
+        const cost = sumCost(a.daily, d, d, (x) => ids.has(x.campaignNativeId));
+        if (cost >= a.t.sueloMoneda && cost > a.t.desbocadaDiaFactor * b.amount && (!worst || cost > worst.cost)) worst = { day: d, cost };
+      }
+      if (worst) {
+        const top = topOf(worst.day, worst.day);
+        if (!stoppedTop(top.nativeId)) {
+          dayFired = true;
+          const urgent = worst.cost >= 3 * a.t.sueloMoneda;
+          findings.push(
+            draft({
+              kind: 'campana_parada_desbocada',
+              scope: 'campana',
+              campaignNativeId: top.nativeId,
+              causeKey: keyDay,
+              channel: urgent ? 'interrupcion' : 'parte',
+              severity: urgent ? 'alta' : 'media',
+              title: `${label}: ${money(worst.cost, a.currency)} el ${worst.day} con ${money(b.amount, a.currency)}/día (${(worst.cost / b.amount).toFixed(1)} × su presupuesto)`,
+              lines: [
+                `Gasto del ${worst.day}: ${money(worst.cost, a.currency)}, ${(worst.cost / b.amount).toFixed(2)} × el presupuesto diario de ${money(b.amount, a.currency)} (sin cambios de presupuesto esos días).`,
+                'Google puede gastar hasta el doble del presupuesto diario cualquier día; el límite es mensual (30,4 × el diario). Pasar del doble en un día no debería ocurrir: revisa en Google Ads el gasto de ese día y la facturación.',
+                ...sharedLine
+              ],
+              data: { branch: 'dia', day: worst.day, cost: worst.cost, budget: b.amount, budgetId: b.nativeId },
+              exposure: round2(worst.cost - 2 * b.amount)
+            })
+          );
+        }
       }
     }
+
+    // (b) El mes va por encima de lo que permite el presupuesto (desde el día `desbocadaMesDesdeDia`).
+    if (dayFired) {
+      // El aviso del mes, si estaba vivo, no se resuelve a ciegas mientras manda el del día (revisor, 29 nov).
+      unchecked.push(keyMonth);
+      continue;
+    }
+    if (dayOfMonth < a.t.desbocadaMesDesdeDia) continue;
+    const changedInMonth = changes.filter((d) => d >= first);
+    if (changedInMonth.length) {
+      notes.push(`${label}: cambio de presupuesto el ${changedInMonth[changedInMonth.length - 1]}, no se mira el gasto del mes`);
+      unchecked.push(keyMonth);
+      continue;
+    }
+    let monthCovered = true;
+    for (let d = first; d <= yesterday; d = addDays(d, 1)) if (!a.covered.has(d)) monthCovered = false;
+    if (!monthCovered) {
+      notes.push(`${label}: faltan días del mes para mirar su gasto`);
+      unchecked.push(keyMonth);
+      continue;
+    }
+    const spent = sumCost(a.daily, first, yesterday, (x) => ids.has(x.campaignNativeId));
+    const allowed = round2((MONTH_BUDGET_DAYS * b.amount * elapsed) / dim);
+    if (spent > allowed * a.t.desbocadaMesFactor && spent - allowed >= a.t.sueloMoneda) {
+      const top = topOf(first, yesterday);
+      if (stoppedTop(top.nativeId)) continue;
+      findings.push(
+        draft({
+          kind: 'campana_parada_desbocada',
+          scope: 'campana',
+          campaignNativeId: top.nativeId,
+          causeKey: keyMonth,
+          channel: 'parte',
+          severity: 'media',
+          title: `${label}: ${money(spent, a.currency)} este mes con ${money(b.amount, a.currency)}/día (+${Math.round((spent / allowed - 1) * 100)} % sobre lo que permite el presupuesto)`,
+          lines: [
+            `Del ${first} al ${yesterday}: ${money(spent, a.currency)}. Lo que permite el presupuesto en ${elapsed} días: ${money(allowed, a.currency)} (30,4 × ${money(b.amount, a.currency)} × ${elapsed}/${dim}).`,
+            'Google puede gastar hasta el doble del presupuesto diario cualquier día; el límite es mensual (30,4 × el diario). Ir por encima a estas alturas quiere decir que gastará menos al final del mes o que algo no cuadra (un cambio de presupuesto que no está en el historial, una campaña nueva en este presupuesto).',
+            ...sharedLine
+          ],
+          data: { branch: 'mes', spent, allowed, budget: b.amount, budgetId: b.nativeId, elapsed },
+          exposure: round2(spent - allowed)
+        })
+      );
+    }
   }
-  return { outcome: findings.length ? 'hallazgo' : 'ok', reason: notes.length ? [...new Set(notes)].join('; ') : null, findings, dataThrough: yesterday };
+  return { outcome: findings.length ? 'hallazgo' : 'ok', reason: notes.length ? [...new Set(notes)].join('; ') : null, findings, dataThrough: yesterday, uncheckedCauses: unchecked };
 }
 
 // --- Regla 3: página de destino caída con gasto ------------------------------------------------------------------------
@@ -952,31 +1178,137 @@ export function monthReference(a: Pick<AccountInput, 'goal' | 'budgets' | 'campa
   return total > 0 ? { amount: round2(total), mode: 'presupuestos' } : null;
 }
 
-/** Ritmo del mes: gasto hasta ayer, proyección a fin de mes y su relación con la referencia. */
-export function monthPace(a: Pick<AccountInput, 'goal' | 'budgets' | 'campaigns' | 'today' | 'daily' | 'covered'>): { spent: number; projection: number; reference: { amount: number; mode: 'acuerdo' | 'presupuestos' } | null; ratio: number | null; elapsed: number; complete: boolean } {
+/**
+ * Mejora D10: gasto medio de la cuenta por día de la semana (0 = domingo) en las 4 semanas que terminan ayer, solo con
+ * días completos. Un día de la semana con menos de 2 días completos usa la media de todos los días completos de esas 4
+ * semanas; sin ninguno, null (la proyección vuelve a ser lineal).
+ */
+export function weekdaySpend(a: Pick<AccountInput, 'today' | 'daily' | 'covered'>): { byWeekday: number[]; days: number } | null {
+  const sums = Array(7).fill(0) as number[];
+  const counts = Array(7).fill(0) as number[];
+  let total = 0;
+  let days = 0;
+  for (let i = 1; i <= 28; i++) {
+    const d = addDays(a.today, -i);
+    if (!a.covered.has(d)) continue;
+    const cost = sumCost(a.daily, d, d);
+    const w = weekdayOf(d);
+    sums[w] += cost;
+    counts[w]++;
+    total += cost;
+    days++;
+  }
+  if (!days) return null;
+  const all = total / days;
+  return { byWeekday: sums.map((s, w) => (counts[w] >= 2 ? s / counts[w] : all)), days };
+}
+
+/**
+ * Ritmo del mes: gasto hasta ayer, proyección a fin de mes y su relación con la referencia. Mejora D10: los días que
+ * faltan (hoy incluido) se proyectan con el gasto medio de su día de la semana de las 4 últimas semanas (un negocio que
+ * gasta menos el fin de semana no se «desboca» por empezar el mes en lunes); sin esas semanas, lineal como antes.
+ */
+export function monthPace(a: Pick<AccountInput, 'goal' | 'budgets' | 'campaigns' | 'today' | 'daily' | 'covered'>): { spent: number; projection: number; reference: { amount: number; mode: 'acuerdo' | 'presupuestos' } | null; ratio: number | null; elapsed: number; complete: boolean; method: 'dia_semana' | 'lineal' } {
   const first = `${a.today.slice(0, 8)}01`;
   const yesterday = addDays(a.today, -1);
   const elapsed = daysBetween(first, a.today);
   const spent = elapsed > 0 ? sumCost(a.daily, first, yesterday) : 0;
   let complete = true;
   for (let d = first; d <= yesterday; d = addDays(d, 1)) if (!a.covered.has(d)) complete = false;
-  const projection = elapsed > 0 ? round2((spent / elapsed) * daysInMonth(a.today)) : 0;
+  const dim = daysInMonth(a.today);
+  const ws = weekdaySpend(a);
+  let projection: number;
+  let method: 'dia_semana' | 'lineal';
+  if (ws) {
+    let rest = 0;
+    for (let i = elapsed; i < dim; i++) rest += ws.byWeekday[weekdayOf(addDays(first, i))];
+    projection = round2(spent + rest);
+    method = 'dia_semana';
+  } else {
+    projection = elapsed > 0 ? round2((spent / elapsed) * dim) : 0;
+    method = 'lineal';
+  }
   const reference = monthReference(a);
-  return { spent, projection, reference, ratio: reference && elapsed > 0 ? projection / reference.amount : null, elapsed, complete };
+  return { spent, projection, reference, ratio: reference && elapsed > 0 ? projection / reference.amount : null, elapsed, complete, method };
 }
 
-export function rulePacing(a: AccountInput): RuleResult {
+/** Mejora D10: banda del ritmo que se estrecha con el mes (±20 % hasta el día 10, ±15 % hasta el 15, ±10 % después). */
+export function paceBand(dayOfMonth: number, t: Pick<Thresholds, 'ritmoBanda' | 'ritmoBandaInicio' | 'ritmoBandaMedia'>): number {
+  return dayOfMonth <= 10 ? t.ritmoBandaInicio : dayOfMonth <= 15 ? t.ritmoBandaMedia : t.ritmoBanda;
+}
+
+/** Suma de los presupuestos diarios activos hoy (un compartido cuenta una vez). */
+function activeDailyBudgets(a: Pick<AccountInput, 'budgets' | 'campaigns' | 'today'>): number {
+  let total = 0;
+  for (const b of a.budgets) {
+    if (!b.amount || b.period === 'CUSTOM_PERIOD' || (b.status && b.status !== 'ENABLED')) continue;
+    if (a.campaigns.some((c) => c.budgetNativeId === b.nativeId && campaignActiveOn(c, a.today))) total += b.amount;
+  }
+  return round2(total);
+}
+
+/**
+ * Mejora D10: el presupuesto diario que haría acabar el mes en la referencia (la cifra que da Optmyzr): suma de
+ * presupuestos × lo que falta de la referencia ÷ lo que falta de la proyección. Supone que el gasto sigue al presupuesto.
+ */
+export function recommendedDailyBudget(pace: { spent: number; projection: number; reference: { amount: number } | null }, budgetsNow: number): { kind: 'cifra'; amount: number } | { kind: 'agotado' } | null {
+  if (!pace.reference || budgetsNow <= 0) return null;
+  const left = pace.reference.amount - pace.spent;
+  if (left <= 0) return { kind: 'agotado' };
+  const projected = pace.projection - pace.spent;
+  if (projected <= 0) return null;
+  return { kind: 'cifra', amount: round2((budgetsNow * left) / projected) };
+}
+
+/**
+ * Mejora D6: cuota perdida por presupuesto de los 7 días que terminan ayer, ponderada por las impresiones ELEGIBLES
+ * (impresiones ÷ cuota), no por las conseguidas. null si Google no la da en al menos 3 de esos días.
+ */
+export function budgetLostShare7(a: Pick<AccountInput, 'daily' | 'today'>, ids: Set<string>): number | null {
+  const from = addDays(a.today, -7);
+  const to = addDays(a.today, -1);
+  let elig = 0;
+  let lost = 0;
+  const days = new Set<string>();
+  for (const d of a.daily) {
+    if (d.day < from || d.day > to || !ids.has(d.campaignNativeId)) continue;
+    if (d.is === null || d.is === undefined || d.budgetLost === null || d.budgetLost === undefined || d.is <= 0 || d.is > 1 || d.impressions <= 0) continue;
+    const e = d.impressions / d.is;
+    elig += e;
+    lost += d.budgetLost * e;
+    days.add(d.day);
+  }
+  return days.size >= 3 && elig > 0 ? lost / elig : null;
+}
+
+/** Hora (fin de la hora, 1-24) en que el gasto acumulado del día llegó al 98 % del presupuesto antes de `untilHour`; null si no llegó. */
+export function exhaustedAt(a: Pick<AccountInput, 'hourly'>, day: string, ids: Set<string>, amount: number, untilHour: number, minCost: number): number | null {
+  const byHour = Array(24).fill(0) as number[];
+  for (const x of a.hourly) if (x.day === day && x.hour >= 0 && x.hour < 24 && ids.has(x.campaignNativeId)) byHour[x.hour] += x.cost;
+  let cum = 0;
+  for (let h = 0; h < Math.min(untilHour, 24); h++) {
+    cum += byHour[h];
+    if (cum >= amount * 0.98 && cum >= minCost) return h + 1;
+  }
+  return null;
+}
+
+export function rulePacing(a: AccountInput, changeDayOf: (d: Date) => string = utcDay): RuleResult {
   const findings: FindingDraft[] = [];
+  const notes: string[] = [];
+  const unchecked: string[] = [];
   const pace = monthPace(a);
   const dayOfMonth = Number(a.today.slice(8, 10));
-  let reason: string | null = null;
   if (!pace.complete) return { outcome: 'no_comprobado', reason: 'faltan días completos del mes en curso', findings: [], dataThrough: null };
+  const band = paceBand(dayOfMonth, a.t);
   if (pace.reference && pace.ratio !== null && dayOfMonth >= a.t.ritmoDesdeDia) {
-    const over = pace.ratio > 1 + a.t.ritmoBanda;
-    const under = pace.ratio < 1 - a.t.ritmoBanda;
+    const over = pace.ratio > 1 + band;
+    const under = pace.ratio < 1 - band;
     // Sin acuerdo, la suma de presupuestos es un techo, no un objetivo: solo se avisa de pasarse (desviación justificada en
     // el documento de sesión; con acuerdo de negocio, en los dos sentidos como dice PRO-07).
     if (over || (under && pace.reference.mode === 'acuerdo')) {
+      const budgetsNow = activeDailyBudgets(a);
+      const rec = recommendedDailyBudget(pace, budgetsNow);
       findings.push(
         draft({
           kind: 'ritmo_gasto',
@@ -986,42 +1318,118 @@ export function rulePacing(a: AccountInput): RuleResult {
           channel: 'parte',
           severity: 'media',
           title: `${a.name}: el mes acabará en ${money(pace.projection, a.currency)} (${over ? '+' : ''}${Math.round((pace.ratio - 1) * 100)} % frente a ${pace.reference.mode === 'acuerdo' ? 'lo acordado' : 'la suma de presupuestos'})`,
-          lines: [`Gastado hasta ayer: ${money(pace.spent, a.currency)} en ${pace.elapsed} días.`, `${pace.reference.mode === 'acuerdo' ? 'Presupuesto mensual del acuerdo' : 'Suma de presupuestos diarios por los días activos del mes'}: ${money(pace.reference.amount, a.currency)}.`, `Banda: ±${Math.round(a.t.ritmoBanda * 100)} %.`],
-          data: { projection: pace.projection, reference: pace.reference, ratio: round2(pace.ratio) },
+          lines: [
+            `Gastado hasta ayer: ${money(pace.spent, a.currency)} en ${pace.elapsed} días.`,
+            pace.method === 'dia_semana' ? 'Lo que falta del mes se proyecta con el gasto medio de cada día de la semana de las 4 últimas semanas.' : 'Proyección lineal (aún no hay 4 semanas de días completos).',
+            `${pace.reference.mode === 'acuerdo' ? 'Presupuesto mensual del acuerdo' : 'Suma de presupuestos diarios por los días activos del mes'}: ${money(pace.reference.amount, a.currency)}.`,
+            ...(rec?.kind === 'cifra'
+              ? [`Para acabar el mes en ${money(pace.reference.amount, a.currency)}, la suma de presupuestos diarios debería pasar de ${money(budgetsNow, a.currency)} a unos ${money(rec.amount, a.currency)} (supone que el gasto sigue al presupuesto; en campañas que no lo agotan, cambiarlo mueve menos).`]
+              : rec?.kind === 'agotado'
+                ? [`Ya se ha gastado ${money(pace.spent, a.currency)} de ${money(pace.reference.amount, a.currency)}: lo del mes está gastado.`]
+                : []),
+            `Banda de hoy: ±${Math.round(band * 100)} % (se estrecha con el mes: ±${Math.round(a.t.ritmoBandaInicio * 100)} % hasta el día 10, ±${Math.round(a.t.ritmoBandaMedia * 100)} % hasta el 15 y ±${Math.round(a.t.ritmoBanda * 100)} % después).`
+          ],
+          data: { projection: pace.projection, reference: pace.reference, ratio: round2(pace.ratio), band, method: pace.method, budgetsNow, recommendedDaily: rec?.kind === 'cifra' ? rec.amount : null },
           exposure: round2(Math.abs(pace.projection - pace.reference.amount))
         })
       );
     }
-  } else if (dayOfMonth < a.t.ritmoDesdeDia) reason = `antes del día ${a.t.ritmoDesdeDia} solo se mira el presupuesto agotado`;
-  else if (!pace.reference) reason = 'sin presupuesto de referencia';
-  // Presupuesto agotado antes de las 14:00 (por presupuesto; los compartidos, con todas sus campañas).
-  if (a.hourlyThrough !== null) {
-    const through = Math.min(a.hourlyThrough, a.t.agotadoHora - 1);
-    const hours = Array.from({ length: through + 1 }, (_, h) => h);
-    for (const b of a.budgets) {
-      if (!b.amount || b.period === 'CUSTOM_PERIOD') continue;
-      const camps = a.campaigns.filter((c) => c.budgetNativeId === b.nativeId && campaignActiveOn(c, a.today));
-      if (!camps.length) continue;
-      const cost = camps.reduce((s, c) => s + hourSum(a.hourly, a.today, hours, c.nativeId, 'cost'), 0);
-      if (cost >= b.amount * 0.98 && cost >= a.t.sueloMoneda) {
-        findings.push(
-          draft({
-            kind: 'ritmo_gasto',
-            scope: camps.length === 1 ? 'campana' : 'cuenta',
-            campaignNativeId: camps.length === 1 ? camps[0].nativeId : null,
-            causeKey: `agotado:${a.accountId}:${b.nativeId}`,
-            channel: 'parte',
-            severity: 'media',
-            title: `Presupuesto agotado antes de las ${a.t.agotadoHora}:00: ${camps.length === 1 ? cname(camps[0], camps[0].nativeId) : `${camps.length} campañas con presupuesto compartido`}`,
-            lines: [`Hoy hasta las ${through + 1}:00: ${money(cost, a.currency)} de ${money(b.amount, a.currency)} al día.`, 'El resto del día la campaña sale poco o nada: valora subir el presupuesto o repartirlo.'],
-            data: { budgetId: b.nativeId, cost: round2(cost), amount: b.amount },
-            exposure: null
-          })
-        );
-      }
+  } else if (dayOfMonth < a.t.ritmoDesdeDia) notes.push(`antes del día ${a.t.ritmoDesdeDia} solo se mira el presupuesto agotado`);
+  else if (!pace.reference) notes.push('sin presupuesto de referencia');
+
+  // Presupuesto agotado antes de las 14:00 (por presupuesto; los compartidos, con todas sus campañas). Mejora D6: llegar al
+  // presupuesto a mediodía no prueba que la campaña se pare (Google puede gastar hasta el doble) y un día no es un patrón.
+  // Hace falta (a) que pase en `agotadoMinDias` de los últimos 7 días con latido guardado, y (b) una confirmación: cuota
+  // perdida por presupuesto de 7 días ≥ 10 %, o impresiones de la tarde por debajo del 40 % de las de sus semanas de
+  // referencia. Con maximizar conversiones sin objetivo, estar limitada es el diseño: «para que lo sepas».
+  const H = a.t.agotadoHora;
+  const from7 = addDays(a.today, -6);
+  for (const b of a.budgets) {
+    if (!b.amount || b.period === 'CUSTOM_PERIOD') continue;
+    const camps = a.campaigns.filter((c) => c.budgetNativeId === b.nativeId && campaignActiveOn(c, a.today));
+    if (!camps.length) continue;
+    const ids = new Set(camps.map((c) => c.nativeId));
+    const key = `agotado:${a.accountId}:${b.nativeId}`;
+    const label = camps.length === 1 ? cname(camps[0], camps[0].nativeId) : `${camps.length} campañas con presupuesto compartido`;
+    if ((a.health.cambios ?? 'sin_datos') !== 'sana') {
+      notes.push(`${label}: el historial de cambios no está al día, no se mira el presupuesto agotado`);
+      unchecked.push(key);
+      continue;
     }
+    // Tras un cambio del importe, solo cuentan los días siguientes (antes el presupuesto era otro).
+    const lastChange = budgetChangeDays(a, b.nativeId, ids, changeDayOf).filter((d) => d >= from7).pop() ?? null;
+    const hits: { day: string; hour: number }[] = [];
+    let unknown = 0;
+    for (let i = 6; i >= 0; i--) {
+      const d = addDays(a.today, -i);
+      if (lastChange && d <= lastChange) continue;
+      if (d === a.today ? a.hourlyThrough === null : !a.hourlyDays.has(d)) {
+        unknown++;
+        continue;
+      }
+      const until = d === a.today ? Math.min(a.hourlyThrough! + 1, H) : H;
+      const hour = exhaustedAt(a, d, ids, b.amount, until, a.t.sueloMoneda);
+      if (hour !== null) hits.push({ day: d, hour });
+    }
+    if (hits.length < a.t.agotadoMinDias) {
+      // Con días sin latido que podrían completar el patrón, no se resuelve a ciegas un aviso vivo (revisor, 29 nov).
+      if (hits.length + unknown >= a.t.agotadoMinDias && hits.length > 0) {
+        notes.push(`${label}: presupuesto agotado ${hits.length} de 7 días y ${unknown} sin latido guardado`);
+        unchecked.push(key);
+      }
+      continue;
+    }
+    // Confirmaciones.
+    const lost = budgetLostShare7(a, ids);
+    const pmHours = Array.from({ length: Math.max(0, 20 - H) }, (_, i) => H + i);
+    let pm = 0;
+    let pmRef = 0;
+    for (const h of hits) {
+      // Límite conocido (revisor, 29 nov): de un día pasado no se guarda hasta qué hora llegó el latido, y un día agotado
+      // tampoco tiene filas por la tarde (sin impresiones no hay fila); un latido cortado a mediodía contaría como tarde baja.
+      if (!pmHours.length || (h.day === a.today && (a.hourlyThrough ?? -1) < 19)) continue;
+      const refs = refWeeks(a, h.day);
+      if (!refs.length) continue;
+      pm += [...ids].reduce((s, id) => s + hourSum(a.hourly, h.day, pmHours, id, 'impressions'), 0);
+      pmRef += [...ids].reduce((s, id) => s + refs.reduce((x, r) => x + hourSum(a.hourly, r, pmHours, id, 'impressions'), 0) / refs.length, 0);
+    }
+    const pmKnown = pmRef >= a.t.paradaMinImpresiones;
+    const byLost = lost !== null && lost >= a.t.agotadoCuotaPerdida;
+    const byPm = pmKnown && pm < a.t.agotadoTardePct * pmRef;
+    if (!byLost && !byPm) {
+      if (lost === null && !pmKnown) {
+        notes.push(`${label}: presupuesto agotado ${hits.length} de 7 días, sin cuota ni horas de referencia para confirmarlo`);
+        unchecked.push(key);
+      }
+      continue;
+    }
+    const design = camps.every((c) => /MAXIMIZE_CONVERSION/.test(c.biddingStrategyType ?? '') && c.hasTarget === false);
+    const last = hits[hits.length - 1];
+    const hh = (n: number) => `${String(n).padStart(2, '0')}:00`;
+    findings.push(
+      draft({
+        kind: 'ritmo_gasto',
+        scope: camps.length === 1 ? 'campana' : 'cuenta',
+        campaignNativeId: camps.length === 1 ? camps[0].nativeId : null,
+        causeKey: key,
+        channel: 'parte',
+        severity: design ? 'baja' : 'media',
+        fyi: design,
+        title: design ? `${label}: limitada por presupuesto por diseño (lo agota antes de las ${H}:00 ${hits.length} de 7 días)` : `Presupuesto agotado antes de las ${H}:00 ${hits.length} de los últimos 7 días: ${label}`,
+        lines: [
+          `${last.day === a.today ? 'Hoy' : `El ${last.day}`} alcanzó su presupuesto a las ${hh(last.hour)}; en los últimos 7 días ha pasado ${hits.length} veces (${hits.map((h) => `${h.day} a las ${hh(h.hour)}`).join(', ')}).`,
+          ...(lost !== null ? [`Cuota de impresiones perdida por presupuesto en 7 días: ${Math.round(lost * 100)} %.`] : []),
+          ...(pmKnown ? [`De ${H}:00 a 20:00, esos días tuvo ${Math.round(pm)} impresiones frente a unas ${Math.round(pmRef)} de sus semanas de referencia.`] : []),
+          design
+            ? 'Limitada por presupuesto por diseño (maximizar conversiones sin objetivo de CPA ni de ROAS): solo importa si el CPL está dentro del máximo.'
+            : `Presupuesto de ${money(b.amount, a.currency)} al día. Valora subirlo o repartirlo: Google puede seguir gastando algo por la tarde, pero sale menos.`
+        ],
+        data: { budgetId: b.nativeId, amount: b.amount, hits, budgetLost: lost === null ? null : round2(lost), afternoon: pmKnown ? { impressions: Math.round(pm), reference: Math.round(pmRef) } : null, byDesign: design },
+        exposure: null
+      })
+    );
   }
-  return { outcome: findings.length ? 'hallazgo' : 'ok', reason, findings, dataThrough: addDays(a.today, -1) };
+  return { outcome: findings.length ? 'hallazgo' : 'ok', reason: notes.length ? notes.join('; ') : null, findings, dataThrough: addDays(a.today, -1), uncheckedCauses: unchecked };
 }
 
 // --- Regla 6: algo pausado que aportaba leads (PRO-13) -----------------------------------------------------------------
@@ -1157,11 +1565,11 @@ export function ruleForeignChange(a: AccountInput, changeDayOf: (d: Date) => str
 export function ruleDefs(changeDayOf: (d: Date) => string): RuleDef[] {
   return [
     { kind: 'cuenta_no_sirve', sources: ['estructura', 'latido'], windowDays: 0, cadence: 'horaria', run: ruleAccountCannotServe },
-    { kind: 'campana_parada_desbocada', sources: ['estructura', 'latido', 'metricas'], windowDays: 8, cadence: 'horaria', run: ruleCampaignStoppedOrRunaway },
+    { kind: 'campana_parada_desbocada', sources: ['estructura', 'latido', 'metricas'], windowDays: 8, cadence: 'horaria', run: (x) => ruleCampaignStoppedOrRunaway(x, changeDayOf) },
     { kind: 'landing_caida', sources: ['landing', 'estructura'], windowDays: 0, cadence: 'horaria', run: ruleLandingDown },
     { kind: 'rechazo_con_gasto', sources: ['estructura', 'metricas'], windowDays: 14, cadence: 'horaria', run: ruleDisapprovedWithSpend },
     { kind: 'medicion_rota', sources: ['metricas', 'estructura'], windowDays: 0, cadence: 'diaria', run: ruleMeasurementBroken },
-    { kind: 'ritmo_gasto', sources: ['metricas', 'estructura'], windowDays: 0, cadence: 'diaria', run: rulePacing },
+    { kind: 'ritmo_gasto', sources: ['metricas', 'estructura'], windowDays: 0, cadence: 'diaria', run: (x) => rulePacing(x, changeDayOf) },
     { kind: 'pausado_aportaba', sources: ['cambios', 'metricas', 'estructura'], windowDays: 0, cadence: 'diaria', run: (x) => rulePausedContributor(x, changeDayOf) },
     { kind: 'cambio_ajeno', sources: ['cambios', 'metricas'], windowDays: 14, cadence: 'diaria', run: (x) => ruleForeignChange(x, changeDayOf) }
   ];

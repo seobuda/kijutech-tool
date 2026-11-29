@@ -45,12 +45,19 @@ export type AccountRaw = {
 };
 
 /** Todo lo que necesitan las reglas de una cuenta, desde `from` (días) y desde `hourlyFrom` (horas). */
+/** Mejora D6: una cuota de la columna `ext` (número entre 0 y 1) o null si Google no la dio. */
+function shareOf(ext: unknown, key: string): number | null {
+  const v = (ext as Record<string, unknown> | null)?.[key];
+  const x = typeof v === 'number' ? v : typeof v === 'string' ? Number(v) : NaN;
+  return Number.isFinite(x) ? x : null;
+}
+
 export async function loadAccountRaw(accountId: string, from: string, hourlyFrom: string, changesSince: Date): Promise<AccountRaw> {
   const camps = await db.select().from(adsCampaigns).where(eq(adsCampaigns.accountId, accountId));
   const nativeOf = new Map(camps.map((c) => [c.id, c.nativeId]));
   const budgets = await db.select().from(adsBudgets).where(eq(adsBudgets.accountId, accountId));
   const daily = await db
-    .select({ campaignId: adsDailyCampaign.campaignId, day: adsDailyCampaign.day, cost: adsDailyCampaign.cost, impressions: adsDailyCampaign.impressions, clicks: adsDailyCampaign.clicks, conversions: adsDailyCampaign.conversions })
+    .select({ campaignId: adsDailyCampaign.campaignId, day: adsDailyCampaign.day, cost: adsDailyCampaign.cost, impressions: adsDailyCampaign.impressions, clicks: adsDailyCampaign.clicks, conversions: adsDailyCampaign.conversions, ext: adsDailyCampaign.ext })
     .from(adsDailyCampaign)
     .where(and(eq(adsDailyCampaign.accountId, accountId), gte(adsDailyCampaign.day, from)));
   const cov = await db.select({ day: adsDailyCoverage.day }).from(adsDailyCoverage).where(and(eq(adsDailyCoverage.accountId, accountId), gte(adsDailyCoverage.day, from), eq(adsDailyCoverage.complete, true)));
@@ -67,14 +74,14 @@ export async function loadAccountRaw(accountId: string, from: string, hourlyFrom
     .groupBy(adsDailyConversion.conversionAction, adsDailyConversion.day);
   const actions = await db.select().from(adsConversionActions).where(eq(adsConversionActions.accountId, accountId));
   return {
-    campaigns: camps.map((c) => ({ nativeId: c.nativeId, name: c.name, status: c.status, servingStatus: c.servingStatus, channelType: c.channelType, budgetNativeId: c.budgetNativeId, startDate: c.startDate, endDate: c.endDate, adSchedule: c.adSchedule ?? null, datesError: typeof c.attrs?.datesError === 'string' ? c.attrs.datesError : null })),
+    campaigns: camps.map((c) => ({ nativeId: c.nativeId, name: c.name, status: c.status, servingStatus: c.servingStatus, channelType: c.channelType, budgetNativeId: c.budgetNativeId, startDate: c.startDate, endDate: c.endDate, adSchedule: c.adSchedule ?? null, datesError: typeof c.attrs?.datesError === 'string' ? c.attrs.datesError : null, biddingStrategyType: c.biddingStrategyType, hasTarget: c.targetCpa !== null || c.targetRoas !== null })),
     budgets: budgets.map((b) => ({ nativeId: b.nativeId, amount: nOrNull(b.amount), period: b.period, status: b.status })),
-    daily: daily.map((d) => ({ campaignNativeId: nativeOf.get(d.campaignId) ?? d.campaignId, day: d.day, cost: n(d.cost), impressions: n(d.impressions), clicks: n(d.clicks), conversions: n(d.conversions) })),
+    daily: daily.map((d) => ({ campaignNativeId: nativeOf.get(d.campaignId) ?? d.campaignId, day: d.day, cost: n(d.cost), impressions: n(d.impressions), clicks: n(d.clicks), conversions: n(d.conversions), is: shareOf(d.ext, 'searchImpressionShare'), budgetLost: shareOf(d.ext, 'searchBudgetLostImpressionShare') })),
     covered: new Set(cov.map((c) => c.day)),
     hourly: hourly.map((h) => ({ campaignNativeId: nativeOf.get(h.campaignId) ?? h.campaignId, day: h.day, hour: h.hour, impressions: n(h.impressions), clicks: n(h.clicks), cost: n(h.cost), conversions: n(h.conversions) })),
     policies: policies.map((p) => ({ campaignNativeId: p.campaignId ? (nativeOf.get(p.campaignId) ?? null) : null, adGroupNativeId: p.adGroupNativeId, name: p.name, status: p.adGroupStatus, entityKind: p.entityKind, adsTotal: p.adsTotal, adsApproved: p.adsApproved, adsDisapproved: p.adsDisapproved, keywordsDisapproved: p.keywordsDisapproved })),
     landing: landing.map((l) => ({ url: l.url, urlNormalized: l.urlNormalized, cost7d: n(l.cost7d), clicks7d: n(l.clicks7d), lastCheckAt: l.lastCheckAt, lastCheckStatus: l.lastCheckStatus, lastCheckOk: l.lastCheckOk, consecutiveFailures: l.consecutiveFailures, campaignNativeIds: l.campaignNativeIds ?? [], formStatus: l.formStatus, formSeenAt: l.formSeenAt, formChangedAt: l.formChangedAt, formFailures: l.formFailures, formSummary: l.formSummary ?? {} })),
-    changes: changes.map((c) => ({ changeAt: c.changeAt, userEmail: c.userEmail, actorClass: c.actorClass, clientType: c.clientType, resourceType: c.resourceType, campaignNativeId: c.campaignNativeId, operation: c.operation, changedFields: c.changedFields ?? [], newValue: c.newValue ?? null })),
+    changes: changes.map((c) => ({ changeAt: c.changeAt, userEmail: c.userEmail, actorClass: c.actorClass, clientType: c.clientType, resourceType: c.resourceType, campaignNativeId: c.campaignNativeId, operation: c.operation, changedFields: c.changedFields ?? [], newValue: c.newValue ?? null, changedResource: c.changedResource })),
     conversions: conv.map((c) => ({ conversionAction: c.action, day: c.day, conversionsByConvDate: n(c.v) })),
     actions: actions.map((a) => ({ resourceName: a.resourceName, name: a.name, primaryForGoal: a.primaryForGoal, includeInConversions: a.includeInConversions, status: a.status, category: a.category, type: a.type }))
   };
