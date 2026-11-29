@@ -7,11 +7,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { adsAccounts, adsCampaigns, adsDailyCampaign, adsDailyCoverage, adsHourlyCampaign, tenants } from '@/lib/db/schema';
+import { adsAccounts, adsCampaigns, adsChangeEvents, adsDailyCampaign, adsDailyCoverage, adsHourlyCampaign, tenants } from '@/lib/db/schema';
 import {
   actionLag,
   actionPivot,
   buildDays,
+  changeActorLabel,
   compareTotals,
   datosHref,
   deltaOf,
@@ -88,8 +89,8 @@ describe('Datos · cifras con valores a mano', () => {
       [TODAY, S({ cost: 5, impressions: 40, clicks: 2 })]
     ]),
     shareRows: [
-      { campaignNativeId: '1', day: '2026-11-24', impressions: 900, is: 0.9, budgetLost: 0.05 },
-      { campaignNativeId: '1', day: '2026-11-25', impressions: 100, is: 0.2, budgetLost: 0.7 }
+      { campaignNativeId: '1', day: '2026-11-24', impressions: 900, is: 0.9, budgetLost: 0.05, rankLost: 0.05 },
+      { campaignNativeId: '1', day: '2026-11-25', impressions: 100, is: 0.2, budgetLost: 0.7, rankLost: 0.1 }
     ],
     // 24 y 25 confirmados; 26 confirmado sin filas (0 de verdad); 27 a medias; 28 sin descargar.
     coverage: new Map([
@@ -114,11 +115,16 @@ describe('Datos · cifras con valores a mano', () => {
   });
 
   it('totales del periodo: suman los días con cifra y la cuota se pondera por elegibles (1.000 ÷ 1.500, no la media 55 %)', () => {
-    const t = totalsOf(days, [{ campaignNativeId: '1', day: '2026-11-24', impressions: 900, is: 0.9, budgetLost: 0.05 }, { campaignNativeId: '1', day: '2026-11-25', impressions: 100, is: 0.2, budgetLost: 0.7 }], '2026-11-24', TODAY);
+    const t = totalsOf(days, [{ campaignNativeId: '1', day: '2026-11-24', impressions: 900, is: 0.9, budgetLost: 0.05, rankLost: 0.05 }, { campaignNativeId: '1', day: '2026-11-25', impressions: 100, is: 0.2, budgetLost: 0.7, rankLost: 0.1 }], '2026-11-24', TODAY);
     expect(t.m).toMatchObject({ cost: 175, impressions: 1640, clicks: 87, conversions: 6 });
     close(t.m!.cpl, 175 / 6);
     close(t.m!.cpc, 175 / 87);
     close(t.m!.share, 1000 / 1500);
+    // Fable: perdida por presupuesto y por ranking, ponderadas igual (0,05 × 1.000 + 0,7 × 500) ÷ 1.500 y (0,05 × 1.000 + 0,1 × 500) ÷ 1.500.
+    close(t.m!.budgetLost, 400 / 1500);
+    close(t.m!.rankLost, 100 / 1500);
+    // Tasa de conversión: 6 conversiones ÷ 87 clics (no la media de las tasas de cada día).
+    close(t.m!.convRate, 6 / 87);
     expect(t.daysWithData).toBe(5);
     expect(t.daysNotComplete).toBe(3); // 27 a medias, 28 sin datos, hoy en curso
     close(days.find((d) => d.day === '2026-11-25')!.m!.share, 0.2);
@@ -133,6 +139,22 @@ describe('Datos · cifras con valores a mano', () => {
     expect(empty.m).toBeNull();
     const cmp = compareTotals(cur, empty);
     expect(cmp.cost).toMatchObject({ cur: 175, prev: null, diff: null });
+  });
+
+  it('Fable: con hoy en curso o días sin datos en un lado, las sumas no se restan; los cocientes sí', () => {
+    const mk = (cost: number, clicks: number, conv: number, status: 'completo' | 'sin_datos' | 'en_curso' = 'completo') => ({ m: derive(S({ cost, clicks, impressions: clicks * 10, conversions: conv })), daysWithData: 7, daysNotComplete: status === 'completo' ? 0 : 1, daysGap: status === 'completo' ? 0 : 1, days: 7 });
+    const ok = compareTotals(mk(200, 100, 10), mk(100, 50, 4));
+    expect(ok.cost).toMatchObject({ diff: 100, ratio: 1 });
+    // El periodo actual incluye hoy (en curso): gasto, impresiones, clics y conversiones sin diferencia.
+    const live = compareTotals(mk(120, 60, 3, 'en_curso'), mk(200, 100, 10));
+    for (const k of ['cost', 'impressions', 'clicks', 'conversions'] as const) expect(live[k]).toMatchObject({ diff: null, ratio: null, withheld: true, prev: expect.any(Number) });
+    close(live.cpc.diff, 0);
+    close(live.cpl.diff, 40 - 20);
+    close(live.convRate.diff, 0.05 - 0.1);
+    // Días sin datos en el anterior: lo mismo.
+    expect(compareTotals(mk(200, 100, 10), mk(100, 50, 4, 'sin_datos')).clicks.withheld).toBe(true);
+    // A medias o sin confirmar no cuenta como hueco (la marca ya lo dice): daysGap 0.
+    expect(compareTotals({ ...mk(200, 100, 10), daysNotComplete: 2 }, mk(100, 50, 4)).cost.diff).toBe(100);
   });
 
   it('cuota: «menos del 10 %» en todas las filas no es «—»; Google sin cuota sí', () => {
@@ -217,9 +239,25 @@ describe('Datos · enlace desde un hallazgo', () => {
   it('usa from/to y la campaña de la evidencia; una fecha suelta, 10 días antes y 3 después; sin fechas, los últimos 14', () => {
     expect(findingDatosHref('acc', { campaignNativeId: '555', data: { from: '2026-11-01', to: '2026-11-20' } }, TODAY)).toBe('/dashboard/ads/cuentas/acc/datos?desde=2026-11-01&hasta=2026-11-20&campana=555');
     expect(findingDatosHref('acc', { data: { pauseDay: '2026-11-27' } }, TODAY)).toBe(`/dashboard/ads/cuentas/acc/datos?desde=2026-11-17&hasta=${TODAY}`);
-    expect(findingDatosHref('acc', { data: {} }, TODAY)).toBe('/dashboard/ads/cuentas/acc/datos');
-    expect(findingDatosHref('acc', { campaignNativeId: 'x"><script>', data: { from: 'mal', to: '2026-11-20' } }, TODAY)).toBe('/dashboard/ads/cuentas/acc/datos');
+    expect(findingDatosHref('acc', { data: {} }, TODAY)).toBe(`/dashboard/ads/cuentas/acc/datos?desde=2026-11-16&hasta=${TODAY}`);
+    expect(findingDatosHref('acc', { campaignNativeId: 'x"><script>', data: { from: 'mal', to: '2026-11-20' } }, TODAY)).toBe(`/dashboard/ads/cuentas/acc/datos?desde=2026-11-16&hasta=${TODAY}`);
     expect(findingDatosHref(null, { data: { from: '2026-11-01', to: '2026-11-20' } }, TODAY)).toBeNull();
+  });
+  it('Fable: sin fechas, los 14 días que acaban el día en que se vio por última vez (no hoy); nunca después de hoy', () => {
+    expect(findingDatosHref('acc', { campaignNativeId: '7', data: { budgetId: '1' } }, TODAY, '2026-11-10')).toBe('/dashboard/ads/cuentas/acc/datos?desde=2026-10-28&hasta=2026-11-10&campana=7');
+    expect(findingDatosHref('acc', { data: {} }, TODAY, '2026-12-05')).toBe(`/dashboard/ads/cuentas/acc/datos?desde=2026-11-16&hasta=${TODAY}`);
+  });
+  it('Fable: las reglas por horas abren «Por horas» en ese día y la de conversiones a cero, «Por acción de conversión»', () => {
+    // Cuenta sin impresiones desde las HH (data.hours sin branch), parada horaria y gasto desbocado (branch «horas»).
+    expect(findingDatosHref('acc', { data: { hours: [9, 10, 11], expected: 40 } }, TODAY, '2026-11-27')).toBe('/dashboard/ads/cuentas/acc/datos?vista=horas&desde=2026-11-14&hasta=2026-11-27&dia=2026-11-27');
+    expect(findingDatosHref('acc', { campaignNativeId: '9', data: { branch: 'horas', cost: 40 } }, TODAY, TODAY)).toBe(`/dashboard/ads/cuentas/acc/datos?vista=horas&desde=2026-11-16&hasta=${TODAY}&campana=9&dia=${TODAY}`);
+    expect(findingDatosHref('acc', { data: { branch: 'cero', run: 5 } }, TODAY, '2026-11-28')).toBe('/dashboard/ads/cuentas/acc/datos?vista=conversiones&desde=2026-11-15&hasta=2026-11-28');
+    // La rama «inflada» lleva sus fechas y no cambia de vista.
+    expect(findingDatosHref('acc', { data: { branch: 'inflada', from: '2026-11-01', to: '2026-11-14' } }, TODAY, TODAY)).toBe('/dashboard/ads/cuentas/acc/datos?desde=2026-11-01&hasta=2026-11-14');
+  });
+  it('Fable: los cambios se etiquetan con sus cinco autores (ninguno sale como «de la agencia» si no lo es)', () => {
+    expect(['agencia', 'cliente', 'google', 'herramienta', 'desconocido'].map((a) => changeActorLabel(a).label)).toEqual(['de la agencia', 'del cliente', 'de Google', 'de una herramienta', 'de autor desconocido']);
+    expect(changeActorLabel('raro').label).toBe('de autor desconocido');
   });
 });
 
@@ -351,6 +389,25 @@ describe('Datos · lecturas con la base en modo simulado', () => {
     // Un día fuera de los 60 se cambia por uno válido (no se consulta).
     const old = (await datosView(tid, acc.id, { vista: 'horas', dia: addDays(today, -200) }))!;
     expect(old.hourly!.day >= old.hourly!.minDay).toBe(true);
+  }, 60_000);
+
+  it('Fable: los cambios de Google, de una herramienta y de autor desconocido también marcan el día', async () => {
+    const { datosView } = await import('@/lib/ads/datos-views');
+    const acc = await account('9990000002');
+    const today = zonedParts(new Date(), acc.timeZone || 'Europe/Madrid').date;
+    const day = addDays(today, -40); // fuera de los cambios que inventa el simulador (25 días)
+    await db.insert(adsChangeEvents).values(
+      (['google', 'herramienta', 'desconocido', 'herramienta'] as const).map((actorClass, i) => ({ tenantId: tid, accountId: acc.id, eventResourceName: `prueba-datos/${i}`, changeAt: new Date(`${day}T10:0${i}:00Z`), changeAtLocal: `${day} 11:0${i}:00.000`, actorClass }))
+    );
+    const v = (await datosView(tid, acc.id, { desde: addDays(day, -1), hasta: addDays(day, 1), comparar: '0' }))!;
+    const marks = v.days.find((d) => d.day === day)!.changes;
+    expect(marks).toEqual(expect.arrayContaining([{ actor: 'google', n: 1 }, { actor: 'herramienta', n: 2 }, { actor: 'desconocido', n: 1 }]));
+    // Tasa de conversión y pérdidas también en la tabla de campañas y en los totales.
+    const camp = (await datosView(tid, acc.id, { p: '30', vista: 'campanas' }))!;
+    const search = camp.byCampaign!.find((r) => r.channel === 'SEARCH' && r.m && r.m.clicks > 0)!;
+    close(search.m!.convRate, search.m!.conversions / search.m!.clicks);
+    expect(search.m).toHaveProperty('budgetLost');
+    expect(camp.totals.m).toHaveProperty('rankLost');
   }, 60_000);
 
   it('los hallazgos de una cuenta llevan «Ver estos datos» a la pestaña Datos de esa cuenta', async () => {

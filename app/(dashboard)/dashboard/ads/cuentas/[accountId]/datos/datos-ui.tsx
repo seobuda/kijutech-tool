@@ -8,9 +8,9 @@ import { useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { day as fmtDay, money, NONE, num, pct } from '@/lib/ads/format';
-import { shareShort, sortByMetric, toCsv, type CsvValue } from '@/lib/ads/datos-csv';
+import { lostShort, shareShort, sortByMetric, toCsv, type CsvValue } from '@/lib/ads/datos-csv';
 
-type MetricKey = 'cost' | 'impressions' | 'clicks' | 'ctr' | 'cpc' | 'conversions' | 'cpl' | 'share';
+type MetricKey = 'cost' | 'impressions' | 'clicks' | 'ctr' | 'cpc' | 'conversions' | 'convRate' | 'cpl' | 'share' | 'budgetLost' | 'rankLost';
 type MetricValues = Partial<Record<MetricKey, number | null>>;
 
 export function CsvButton({ filename, headers, rows, decimals }: { filename: string; headers: string[]; rows: CsvValue[][]; decimals?: number[] }) {
@@ -41,16 +41,20 @@ const CHART_METRICS: { key: MetricKey; label: string }[] = [
   { key: 'cost', label: 'Gasto' },
   { key: 'clicks', label: 'Clics' },
   { key: 'conversions', label: 'Conversiones' },
+  { key: 'convRate', label: 'Tasa de conversión' },
   { key: 'cpl', label: 'CPL' },
   { key: 'impressions', label: 'Impresiones' },
   { key: 'ctr', label: 'CTR' },
   { key: 'cpc', label: 'CPC' },
-  { key: 'share', label: 'Cuota' }
+  { key: 'share', label: 'Cuota' },
+  { key: 'budgetLost', label: 'Perdida presupuesto' },
+  { key: 'rankLost', label: 'Perdida ranking' }
 ];
 
 function formatter(key: MetricKey, currency: string | null): (v: number | null) => string {
   if (key === 'cost' || key === 'cpc' || key === 'cpl') return (v) => money(v, currency);
-  if (key === 'ctr') return (v) => pct(v, 1);
+  if (key === 'ctr' || key === 'convRate') return (v) => pct(v, 1);
+  if (key === 'budgetLost' || key === 'rankLost') return (v) => lostShort(v);
   if (key === 'share') return (v) => shareShort(v);
   if (key === 'conversions') return (v) => num(v, 1);
   return (v) => num(v, 0);
@@ -66,7 +70,7 @@ export function DailyChart({ days, currency, compare }: { days: ChartDay[]; curr
   const pts = days.map((d) => ({ day: d.day, value: d.v ? (d.v[key] ?? null) : null, prevDay: d.prevDay, prev: compare && d.p ? (d.p[key] ?? null) : null, marked: d.marked }));
   const hasPrev = pts.some((p) => p.prev !== null);
   const vals = pts.flatMap((p) => [p.value, p.prev]).filter((v): v is number => v !== null);
-  const max = Math.max(key === 'ctr' || key === 'share' ? 0.01 : 1, ...vals) * 1.08;
+  const max = Math.max(['ctr', 'convRate', 'share', 'budgetLost', 'rankLost'].includes(key) ? 0.01 : 1, ...vals) * 1.08;
   const n = pts.length;
   const x = (i: number) => (n <= 1 ? 50 : (i / (n - 1)) * 100);
   const y = (v: number) => 100 - (v / max) * 100;
@@ -175,8 +179,11 @@ const COLS: { key: SortKey; label: string; num: boolean }[] = [
   { key: 'ctr', label: 'CTR', num: true },
   { key: 'cpc', label: 'CPC', num: true },
   { key: 'conversions', label: 'Conversiones', num: true },
+  { key: 'convRate', label: 'Tasa conv.', num: true },
   { key: 'cpl', label: 'CPL', num: true },
-  { key: 'share', label: 'Cuota', num: true }
+  { key: 'share', label: 'Cuota', num: true },
+  { key: 'budgetLost', label: 'Perdida presup.', num: true },
+  { key: 'rankLost', label: 'Perdida ranking', num: true }
 ];
 const CHANNEL: Record<string, string> = { SEARCH: 'Búsqueda', PERFORMANCE_MAX: 'Máximo rendimiento', DISPLAY: 'Display', VIDEO: 'Vídeo', SHOPPING: 'Shopping', DEMAND_GEN: 'Demand Gen' };
 const STATUS: Record<string, string> = { ENABLED: 'activa', PAUSED: 'pausada', REMOVED: 'quitada' };
@@ -185,11 +192,11 @@ export function CampaignTable({ rows, currency, filename }: { rows: CampaignTabl
   const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: 'cost', dir: 'desc' });
   const sorted = useMemo(() => sortByMetric(rows, sort.key, sort.dir), [rows, sort]);
   const f = (k: MetricKey) => formatter(k, currency);
-  const csvRows: CsvValue[][] = sorted.map((r) => [r.name, r.nativeId, CHANNEL[r.channel ?? ''] ?? r.channel, STATUS[r.status ?? ''] ?? r.status, r.m?.cost, r.m?.impressions, r.m?.clicks, r.m?.ctr, r.m?.cpc, r.m?.conversions, r.m?.cpl, r.m?.share]);
+  const csvRows: CsvValue[][] = sorted.map((r) => [r.name, r.nativeId, CHANNEL[r.channel ?? ''] ?? r.channel, STATUS[r.status ?? ''] ?? r.status, r.m?.cost, r.m?.impressions, r.m?.clicks, r.m?.ctr, r.m?.cpc, r.m?.conversions, r.m?.convRate, r.m?.cpl, r.m?.share, r.m?.budgetLost, r.m?.rankLost]);
   return (
     <div className="space-y-2">
       <div className="flex justify-end">
-        <CsvButton filename={filename} headers={['Campaña', 'Id', 'Tipo', 'Estado', 'Gasto', 'Impresiones', 'Clics', 'CTR', 'CPC', 'Conversiones', 'CPL', 'Cuota de impresiones']} rows={csvRows} decimals={[0, 0, 0, 0, 2, 0, 0, 4, 2, 2, 2, 4]} />
+        <CsvButton filename={filename} headers={['Campaña', 'Id', 'Tipo', 'Estado', 'Gasto', 'Impresiones', 'Clics', 'CTR', 'CPC', 'Conversiones', 'Tasa de conversión', 'CPL', 'Cuota de impresiones', 'Perdida por presupuesto', 'Perdida por ranking']} rows={csvRows} decimals={[0, 0, 0, 0, 2, 0, 0, 4, 2, 2, 4, 2, 4, 4, 4]} />
       </div>
       <div className="overflow-x-auto rounded-lg border">
         <table className="w-full text-sm">
@@ -221,7 +228,7 @@ export function CampaignTable({ rows, currency, filename }: { rows: CampaignTabl
                 </th>
                 {COLS.slice(1).map((c) => (
                   <td key={c.key} className="px-3 py-1.5 text-right tabular-nums">
-                    {r.m ? (c.key === 'share' && r.channel !== 'SEARCH' ? <span className="text-muted-foreground" title="Google solo da la cuota de las campañas de Búsqueda">{NONE}</span> : f(c.key as MetricKey)(r.m[c.key as MetricKey])) : NONE}
+                    {r.m ? ((c.key === 'share' || c.key === 'budgetLost' || c.key === 'rankLost') && r.channel !== 'SEARCH' ? <span className="text-muted-foreground" title="Google solo da la cuota de las campañas de Búsqueda">{NONE}</span> : f(c.key as MetricKey)(r.m[c.key as MetricKey])) : NONE}
                   </td>
                 ))}
               </tr>

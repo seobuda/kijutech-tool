@@ -137,7 +137,6 @@ export async function datosView(tenantId: string, accountId: string, q: DatosQue
         and(
           eq(adsChangeEvents.tenantId, tenantId),
           eq(adsChangeEvents.accountId, accountId),
-          inArray(adsChangeEvents.actorClass, ['agencia', 'cliente']),
           sql`left(${adsChangeEvents.changeAtLocal}, 10) >= ${loadFrom}`,
           sql`left(${adsChangeEvents.changeAtLocal}, 10) <= ${period.to}`,
           chosen ? or(eq(adsChangeEvents.campaignNativeId, chosen.nativeId), isNull(adsChangeEvents.campaignNativeId)) : undefined
@@ -184,10 +183,10 @@ export async function datosView(tenantId: string, accountId: string, q: DatosQue
       ? allSearch.length
         ? (
             await db
-              .select({ campaignId: adsDailyCampaign.campaignId, day: adsDailyCampaign.day, impressions: adsDailyCampaign.impressions, is: sql<string | null>`${adsDailyCampaign.ext} ->> 'searchImpressionShare'` })
+              .select({ campaignId: adsDailyCampaign.campaignId, day: adsDailyCampaign.day, impressions: adsDailyCampaign.impressions, is: sql<string | null>`${adsDailyCampaign.ext} ->> 'searchImpressionShare'`, budgetLost: sql<string | null>`${adsDailyCampaign.ext} ->> 'searchBudgetLostImpressionShare'`, rankLost: sql<string | null>`${adsDailyCampaign.ext} ->> 'searchRankLostImpressionShare'` })
               .from(adsDailyCampaign)
               .where(and(eq(adsDailyCampaign.tenantId, tenantId), eq(adsDailyCampaign.accountId, accountId), gte(adsDailyCampaign.day, period.from), lte(adsDailyCampaign.day, period.to), inArray(adsDailyCampaign.campaignId, allSearch)))
-          ).map((r) => ({ campaignNativeId: nativeOf.get(r.campaignId) ?? r.campaignId, day: r.day, impressions: num(r.impressions), is: share(r.is), budgetLost: null }))
+          ).map((r) => ({ campaignNativeId: nativeOf.get(r.campaignId) ?? r.campaignId, day: r.day, impressions: num(r.impressions), is: share(r.is), budgetLost: share(r.budgetLost), rankLost: share(r.rankLost) }))
         : []
       : shareRows;
     const anyComplete = days.some((d) => d.status === 'completo');

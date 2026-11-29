@@ -102,7 +102,7 @@ function toView(f: fs.FindingListRow, responses: fs.ResponseRow[], now: Date): F
     lastResponse: last,
     postponesLeft: Math.max(0, MAX_POSTPONES - mine.filter((r) => r.response === 'posponer').length),
     reopened: Array.isArray(ev.reopened) ? ev.reopened.filter((x) => x && typeof x.at === 'string').map((x) => ({ at: String(x.at), by: String(x.by ?? ''), undid: x.undid ? responseLabel(String(x.undid)) : null })) : [],
-    datosHref: findingDatosHref(f.accountId, f.evidence, zonedParts(now, DEFAULT_TZ).date)
+    datosHref: findingDatosHref(f.accountId, f.evidence, zonedParts(now, DEFAULT_TZ).date, zonedParts(f.lastSeenAt, DEFAULT_TZ).date)
   };
 }
 

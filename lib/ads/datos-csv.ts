@@ -34,6 +34,13 @@ export function shareShort(v: number | null | undefined): string {
   return `${Math.round(Math.min(1, v) * 100)} %`;
 }
 
+/** Cuota perdida (presupuesto o ranking) en texto corto: «12 %», «más del 90 %» o «—». Por debajo del 10 % Google sí da la cifra. */
+export function lostShort(v: number | null | undefined): string {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return '—';
+  if (Math.abs(v - 0.9001) < 5e-5) return 'más del 90 %';
+  return `${Math.round(Math.max(0, Math.min(1, v)) * 100)} %`;
+}
+
 /**
  * Orden de la tabla de campañas (pantalla Datos): por nombre o por una cifra; los «sin datos» siempre al final, en
  * cualquier sentido, y a igualdad por nombre.

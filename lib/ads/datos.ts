@@ -126,7 +126,15 @@ export type Metrics = Sums & {
   cpl: number | null;
   /** Cuota de impresiones de Búsqueda, ponderada por las elegibles (lib/ads/share.ts); null si Google no la da o no cubre. */
   share: number | null;
+  /** Conversiones ÷ clics; null sin clics. */
+  convRate: number | null;
+  /** Parte de las búsquedas elegibles perdida por presupuesto y por ranking (Búsqueda, ponderada por elegibles). */
+  budgetLost: number | null;
+  rankLost: number | null;
 };
+
+/** Cuota y pérdidas de un conjunto de filas (la de `windowShare`). */
+export type ShareTriple = { is: number | null; budgetLost: number | null; rankLost: number | null };
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const r4 = (v: number) => Math.round(v * 10_000) / 10_000;
@@ -136,18 +144,33 @@ export function addSums(a: Sums, b: Sums): Sums {
 }
 
 /** CTR, CPC y CPL a partir de las sumas (nunca la media de los días: se divide lo sumado). */
-export function derive(s: Sums, share: number | null = null): Metrics {
+export function derive(s: Sums, share: ShareTriple | number | null = null): Metrics {
   const out: Sums = { cost: r2(s.cost), impressions: s.impressions, clicks: s.clicks, conversions: r4(s.conversions), convByConvDate: r4(s.convByConvDate), allConversions: r4(s.allConversions), value: r2(s.value) };
-  return { ...out, ctr: s.impressions > 0 ? s.clicks / s.impressions : null, cpc: s.clicks > 0 ? s.cost / s.clicks : null, cpl: s.conversions > 0 ? s.cost / s.conversions : null, share };
+  const sh: ShareTriple = typeof share === 'number' ? { is: share, budgetLost: null, rankLost: null } : (share ?? { is: null, budgetLost: null, rankLost: null });
+  return {
+    ...out,
+    ctr: s.impressions > 0 ? s.clicks / s.impressions : null,
+    cpc: s.clicks > 0 ? s.cost / s.clicks : null,
+    cpl: s.conversions > 0 ? s.cost / s.conversions : null,
+    share: sh.is,
+    convRate: s.clicks > 0 ? s.conversions / s.clicks : null,
+    budgetLost: sh.budgetLost,
+    rankLost: sh.rankLost
+  };
 }
 
-/** Cuota de un conjunto de filas campaña-día de Búsqueda (cualquier periodo o un solo día). */
-export function shareOf(rows: ShareDayRow[], from: string, to: string): number | null {
+/** Cuota y pérdidas (presupuesto y ranking) de filas campaña-día de Búsqueda, ponderadas por elegibles (D5). */
+export function shareTriple(rows: ShareDayRow[], from: string, to: string): ShareTriple | null {
   const w = windowShare(rows, from, to);
-  if (w) return w.is;
+  if (w) return { is: w.is, budgetLost: w.budgetLost, rankLost: w.rankLost };
   // Todas las filas con impresiones en «menos del 10 %»: no hay cifra, pero sí se sabe que es menos del 10 % (no «—»).
   const live = rows.filter((r) => r.day >= from && r.day <= to && r.impressions > 0);
-  return live.length && live.every((r) => isShareFloor(r.is)) ? SHARE_FLOOR : null;
+  return live.length && live.every((r) => isShareFloor(r.is)) ? { is: SHARE_FLOOR, budgetLost: null, rankLost: null } : null;
+}
+
+/** Solo la cuota (lo mismo que `shareTriple`). */
+export function shareOf(rows: ShareDayRow[], from: string, to: string): number | null {
+  return shareTriple(rows, from, to)?.is ?? null;
 }
 
 // --- Por días ----------------------------------------------------------------------------------------------------------
@@ -166,7 +189,23 @@ export const DAY_STATUS_LABEL: Record<DayStatus, string> = {
   en_curso: 'hoy, en curso'
 };
 
-export type DayEvent = { day: string; endDay: string | null; kind: string; title: string };
+/**
+ * Quién hizo los cambios de un día (las cinco clases de `ads_change_events.actor_class`). Fable: todos cuentan para
+ * comprobar un hallazgo, también los de Google, los de una herramienta (reglas automáticas, scripts, la API: por ejemplo la
+ * pausa por landing caída de esta herramienta) y los de autor desconocido.
+ */
+export const CHANGE_ACTOR_LABEL: Record<string, { label: string; hint: string }> = {
+  agencia: { label: 'de la agencia', hint: 'Hechos por alguien de la agencia.' },
+  cliente: { label: 'del cliente', hint: 'Hechos por el cliente u otra persona ajena a la agencia.' },
+  google: { label: 'de Google', hint: 'Hechos por Google (recomendaciones aplicadas solas, ajustes automáticos).' },
+  herramienta: { label: 'de una herramienta', hint: 'Reglas automáticas, scripts o la API (también esta herramienta, p. ej. una pausa por landing caída).' },
+  desconocido: { label: 'de autor desconocido', hint: 'El historial no dice quién los hizo.' }
+};
+export function changeActorLabel(actor: string): { label: string; hint: string } {
+  return CHANGE_ACTOR_LABEL[actor] ?? CHANGE_ACTOR_LABEL.desconocido;
+}
+
+export type DayEvent ={ day: string; endDay: string | null; kind: string; title: string };
 export type DayChange = { day: string; actor: string; n: number };
 
 export type DayRow = {
@@ -213,7 +252,7 @@ export function buildDays(x: BuildDaysInput): DayRow[] {
     const status = dayStatus(day, x.today, x.coverage.get(day), Boolean(s));
     // Un 0 solo si la descarga confirmó el día; si no, sin dato.
     const sums = s ?? (status === 'completo' ? ZERO_SUMS : null);
-    const m = sums ? derive(sums, shareOf(shareByDay.get(day) ?? [], day, day)) : null;
+    const m = sums ? derive(sums, shareTriple(shareByDay.get(day) ?? [], day, day)) : null;
     return {
       day,
       weekday: new Date(`${day}T12:00:00Z`).getUTCDay(),
@@ -232,6 +271,8 @@ export type Totals = {
   daysWithData: number;
   /** Días que no son «completo» (sin datos, incompletos, sin confirmar o en curso): el total puede quedarse corto. */
   daysNotComplete: number;
+  /** Días «sin datos» o «en curso» (hoy): con alguno, las sumas no se comparan con otro periodo (Fable). */
+  daysGap: number;
   days: number;
 };
 
@@ -244,14 +285,29 @@ export function totalsOf(rows: DayRow[], shareRows: ShareDayRow[], from: string,
     withData++;
     sum = addSums(sum ?? ZERO_SUMS, r.m);
   }
-  return { m: sum ? derive(sum, shareOf(shareRows, from, to)) : null, daysWithData: withData, daysNotComplete: rows.filter((r) => r.status !== 'completo').length, days: rows.length };
+  return { m: sum ? derive(sum, shareTriple(shareRows, from, to)) : null, daysWithData: withData, daysNotComplete: rows.filter((r) => r.status !== 'completo').length, daysGap: rows.filter((r) => r.status === 'sin_datos' || r.status === 'en_curso').length, days: rows.length };
 }
 
-export type MetricKey = 'cost' | 'impressions' | 'clicks' | 'ctr' | 'cpc' | 'conversions' | 'cpl' | 'share';
-export const METRIC_KEYS: MetricKey[] = ['cost', 'impressions', 'clicks', 'ctr', 'cpc', 'conversions', 'cpl', 'share'];
-export const METRIC_LABEL: Record<MetricKey, string> = { cost: 'Gasto', impressions: 'Impresiones', clicks: 'Clics', ctr: 'CTR', cpc: 'CPC', conversions: 'Conversiones', cpl: 'CPL', share: 'Cuota de impresiones' };
+export type MetricKey = 'cost' | 'impressions' | 'clicks' | 'ctr' | 'cpc' | 'conversions' | 'convRate' | 'cpl' | 'share' | 'budgetLost' | 'rankLost';
+export const METRIC_KEYS: MetricKey[] = ['cost', 'impressions', 'clicks', 'ctr', 'cpc', 'conversions', 'convRate', 'cpl', 'share', 'budgetLost', 'rankLost'];
+export const METRIC_LABEL: Record<MetricKey, string> = {
+  cost: 'Gasto',
+  impressions: 'Impresiones',
+  clicks: 'Clics',
+  ctr: 'CTR',
+  cpc: 'CPC',
+  conversions: 'Conversiones',
+  convRate: 'Tasa de conversión',
+  cpl: 'CPL',
+  share: 'Cuota de impresiones',
+  budgetLost: 'Perdida por presupuesto',
+  rankLost: 'Perdida por ranking'
+};
+/** Cifras que se suman: con días sin datos o en curso en un lado, su diferencia engaña. Los cocientes sí se comparan. */
+export const ADDITIVE_KEYS: MetricKey[] = ['cost', 'impressions', 'clicks', 'conversions'];
 
-export type Delta = { cur: number | null; prev: number | null; diff: number | null; ratio: number | null };
+/** `withheld`: la diferencia se calla porque un lado tiene días sin datos o en curso (las sumas no son comparables). */
+export type Delta = { cur: number | null; prev: number | null; diff: number | null; ratio: number | null; withheld?: boolean };
 
 /** Diferencia frente al periodo anterior: absoluta y relativa (null si falta un lado o el anterior es 0). */
 export function deltaOf(cur: number | null | undefined, prev: number | null | undefined): Delta {
@@ -261,9 +317,18 @@ export function deltaOf(cur: number | null | undefined, prev: number | null | un
   return { cur: c, prev: p, diff: c - p, ratio: p !== 0 ? c / p - 1 : null };
 }
 
+/**
+ * Comparación de los totales. Fable: con hoy en curso o con días sin datos en cualquiera de los dos lados, gasto,
+ * impresiones, clics y conversiones no se restan (un «−40 %» saldría solo de los días que faltan); CTR, CPC, CPL, tasa y
+ * cuotas sí, porque son cocientes de lo que hay.
+ */
 export function compareTotals(cur: Totals, prev: Totals | null): Record<MetricKey, Delta> {
+  const gap = cur.daysGap > 0 || (prev?.daysGap ?? 0) > 0;
   const out = {} as Record<MetricKey, Delta>;
-  for (const k of METRIC_KEYS) out[k] = deltaOf(cur.m?.[k], prev?.m?.[k]);
+  for (const k of METRIC_KEYS) {
+    const d = deltaOf(cur.m?.[k], prev?.m?.[k]);
+    out[k] = gap && ADDITIVE_KEYS.includes(k) && d.cur !== null && d.prev !== null ? { ...d, diff: null, ratio: null, withheld: true } : d;
+  }
   return out;
 }
 
@@ -297,7 +362,7 @@ export function campaignRows(camps: CampaignInfo[], sums: Map<string, Sums>, sha
     const s = sums.get(c.nativeId);
     if (!s && c.status === 'REMOVED') continue;
     const base = s ?? (anyComplete ? ZERO_SUMS : null);
-    out.push({ nativeId: c.nativeId, name: c.name ?? c.nativeId, channel: c.channelType, status: c.status, m: base ? derive(base, c.channelType === 'SEARCH' ? shareOf(shareBy.get(c.nativeId) ?? [], from, to) : null) : null });
+    out.push({ nativeId: c.nativeId, name: c.name ?? c.nativeId, channel: c.channelType, status: c.status, m: base ? derive(base, c.channelType === 'SEARCH' ? shareTriple(shareBy.get(c.nativeId) ?? [], from, to) : null) : null });
   }
   return out;
 }
@@ -417,14 +482,18 @@ export function hourlyDay(rows: HourSums[], o: { day: string; today: string; las
 
 /**
  * «Ver estos datos» desde un hallazgo: las fechas de su evidencia (`data.from`/`data.to`), o la fecha concreta que cite
- * (`day`, `pauseDay`, `goneDay`: 10 días antes y 3 después), y su campaña. Si no tiene fechas, los últimos 14 días.
+ * (`day`, `pauseDay`, `goneDay`: 10 días antes y 3 después), y su campaña. Sin fechas (la mayoría de las reglas), los 14
+ * días que acaban el día en que se vio el hallazgo por última vez (`anchor`, día local de `lastSeenAt`; Fable), no «hoy».
+ * Las reglas por horas (parada horaria, cuenta sin impresiones desde las HH, gasto desbocado de hoy) abren «Por horas» en
+ * ese día; la de conversiones a cero (medición), «Por acción de conversión».
  */
-export function findingDatosHref(accountId: string | null, evidence: unknown, today: string): string | null {
+export function findingDatosHref(accountId: string | null, evidence: unknown, today: string, anchor: string | null = null): string | null {
   if (!accountId) return null;
   const ev = (evidence && typeof evidence === 'object' ? evidence : {}) as { campaignNativeId?: unknown; data?: Record<string, unknown> };
   const data = ev.data && typeof ev.data === 'object' ? ev.data : {};
   const campaign = typeof ev.campaignNativeId === 'string' && /^\d{1,24}$/.test(ev.campaignNativeId) ? ev.campaignNativeId : null;
   const clamp = (d: string) => (d > today ? today : d);
+  const seen = isYmd(anchor) ? clamp(anchor) : today;
   let from: string | null = null;
   let to: string | null = null;
   if (isYmd(data.from) && isYmd(data.to) && data.from <= data.to) {
@@ -435,9 +504,14 @@ export function findingDatosHref(accountId: string | null, evidence: unknown, to
     if (one) {
       from = addDays(one, -10);
       to = clamp(addDays(one, 3));
+    } else {
+      to = seen;
+      from = addDays(to, -(DATOS_DEFAULT_DAYS - 1));
     }
   }
-  if (from && to && from > to) from = to;
-  if (from && to && daysBetween(from, to) + 1 > DATOS_MAX_DAYS) from = addDays(to, -(DATOS_MAX_DAYS - 1));
-  return datosHref(accountId, { from, to, campaign });
+  if (from > to) from = to;
+  if (daysBetween(from, to) + 1 > DATOS_MAX_DAYS) from = addDays(to, -(DATOS_MAX_DAYS - 1));
+  const hourly = data.branch === 'horas' || Array.isArray(data.hours);
+  const vista: DatosVista | null = hourly ? 'horas' : data.branch === 'cero' ? 'conversiones' : null;
+  return datosHref(accountId, { from, to, campaign, vista, dia: hourly ? seen : null });
 }

@@ -5,8 +5,8 @@ import { Button } from '@/components/ui/button';
 import { Badge, EmptyState, PageContainer, PageHeader, Section, StatCard } from '@/components/ui/page';
 import { requirePagePermission } from '@/lib/auth/permissions';
 import { datosView, type DatosView } from '@/lib/ads/datos-views';
-import { DATOS_PRESETS, DAY_STATUS_LABEL, datosHref, METRIC_LABEL, type DatosQuery, type DatosVista, type Delta, type DayRow, type MetricKey } from '@/lib/ads/datos';
-import { shareShort, type CsvValue } from '@/lib/ads/datos-csv';
+import { changeActorLabel, DATOS_PRESETS, DAY_STATUS_LABEL, datosHref, METRIC_LABEL, type DatosQuery, type DatosVista, type Delta, type DayRow, type MetricKey } from '@/lib/ads/datos';
+import { lostShort, shareShort, type CsvValue } from '@/lib/ads/datos-csv';
 import { day as fmtDay, dayRange, money, NONE, num, pct } from '@/lib/ads/format';
 import { CampaignTable, CsvButton, DailyChart, type CampaignTableRow, type ChartDay } from './datos-ui';
 
@@ -24,14 +24,15 @@ const VISTAS: { key: DatosVista; label: string }[] = [
   { key: 'conversiones', label: 'Por acción de conversión' },
   { key: 'horas', label: 'Por horas' }
 ];
-const ACTOR: Record<string, string> = { agencia: 'agencia', cliente: 'cliente' };
 const STATUS_TONE: Record<string, 'warning' | 'neutral' | 'info'> = { incompleto: 'warning', sin_confirmar: 'neutral', sin_datos: 'neutral', en_curso: 'info' };
+const RATIO_KEYS: MetricKey[] = ['ctr', 'convRate', 'share', 'budgetLost', 'rankLost'];
 
 function fmtMetric(key: MetricKey, v: number | null | undefined, cur: string | null): string {
   if (v === null || v === undefined) return NONE;
   if (key === 'cost' || key === 'cpc' || key === 'cpl') return money(v, cur);
-  if (key === 'ctr') return pct(v, 1);
+  if (key === 'ctr' || key === 'convRate') return pct(v, 1);
   if (key === 'share') return shareShort(v);
+  if (key === 'budgetLost' || key === 'rankLost') return lostShort(v);
   if (key === 'conversions') return num(v, 1);
   return num(v, 0);
 }
@@ -39,11 +40,14 @@ function fmtMetric(key: MetricKey, v: number | null | undefined, cur: string | n
 /** «+120 € (+15 %) frente a 800 €», «+1,2 puntos (antes 4,1 %)» o «sin datos del periodo anterior». Sin juicio de bueno o malo. */
 function deltaText(key: MetricKey, d: Delta, cur: string | null): string {
   if (d.prev === null) return 'sin datos del periodo anterior';
+  // Fable: con días sin datos o hoy en curso en un lado, las sumas no se restan.
+  if (d.withheld) return `antes ${fmtMetric(key, d.prev, cur)} · sin diferencia: hay días sin datos o en curso`;
   // «Menos del 10 %» o «más del 90 %» no son cifras exactas: sin diferencia numérica (revisor).
-  if (d.cur === null || d.diff === null || (key === 'share' && [d.cur, d.prev].some((x) => x <= 0.1 || Math.abs(x - 0.9001) < 5e-5))) return `antes ${fmtMetric(key, d.prev, cur)}`;
+  const inexact = (x: number) => (key === 'share' && x <= 0.1) || ((key === 'share' || key === 'budgetLost' || key === 'rankLost') && Math.abs(x - 0.9001) < 5e-5);
+  if (d.cur === null || d.diff === null || inexact(d.cur) || inexact(d.prev)) return `antes ${fmtMetric(key, d.prev, cur)}`;
   if (d.diff === 0) return `igual que antes (${fmtMetric(key, d.prev, cur)})`;
   const sign = d.diff > 0 ? '+' : '−';
-  if (key === 'ctr' || key === 'share') return `${sign}${num(Math.abs(d.diff) * 100, 1)} puntos (antes ${fmtMetric(key, d.prev, cur)})`;
+  if (RATIO_KEYS.includes(key)) return `${sign}${num(Math.abs(d.diff) * 100, 1)} puntos (antes ${fmtMetric(key, d.prev, cur)})`;
   const abs = key === 'cost' || key === 'cpc' || key === 'cpl' ? money(Math.abs(d.diff), cur) : num(Math.abs(d.diff), key === 'conversions' ? 1 : 0);
   return `${sign}${abs}${d.ratio !== null ? ` (${sign}${pct(Math.abs(d.ratio))})` : ''} frente a ${fmtMetric(key, d.prev, cur)}`;
 }
@@ -62,8 +66,8 @@ function DayMarks({ r }: { r: DayRow }) {
         </Badge>
       ))}
       {r.changes.map((c) => (
-        <Badge key={c.actor} tone="warning" title="Cambios en Google Ads ese día (historial de cambios). Míralos en la ficha de la cuenta o en Google Ads.">
-          {c.n} cambio{c.n > 1 ? 's' : ''} {ACTOR[c.actor] === 'cliente' ? 'del cliente' : 'de la agencia'}
+        <Badge key={c.actor} tone="warning" title={`${changeActorLabel(c.actor).hint} Míralos en la ficha de la cuenta o en Google Ads.`}>
+          {c.n} cambio{c.n > 1 ? 's' : ''} {changeActorLabel(c.actor).label}
         </Badge>
       ))}
       {r.campaignOff && <Badge tone="neutral">campaña {r.campaignOff}</Badge>}
@@ -181,12 +185,20 @@ export default async function AdsDatosPage({ params, searchParams }: { params: P
 
 // --- Por días ------------------------------------------------------------------------------------------------------------
 
-const DAY_COLS: MetricKey[] = ['cost', 'impressions', 'clicks', 'ctr', 'cpc', 'conversions', 'cpl', 'share'];
+const DAY_COLS: MetricKey[] = ['cost', 'impressions', 'clicks', 'ctr', 'cpc', 'conversions', 'convRate', 'cpl', 'share', 'budgetLost', 'rankLost'];
+const SHORT: Partial<Record<MetricKey, string>> = { convRate: 'Tasa conv.', share: 'Cuota', budgetLost: 'Perdida presup.', rankLost: 'Perdida ranking' };
+const HINT: Partial<Record<MetricKey, string>> = {
+  convRate: 'Conversiones ÷ clics',
+  share: 'Cuota de impresiones de Búsqueda, ponderada por las búsquedas en las que se podía salir',
+  budgetLost: 'Parte de esas búsquedas perdida porque se acabó el presupuesto del día',
+  rankLost: 'Parte de esas búsquedas perdida por falta de fuerza del anuncio (puja o calidad)'
+};
+const DECIMALS: Partial<Record<MetricKey, number>> = { impressions: 0, clicks: 0, ctr: 4, convRate: 4, share: 4, budgetLost: 4, rankLost: 4 };
 
 function DaysView({ v, slug }: { v: DatosView; slug: string }) {
   const cur = v.currency;
   const t = v.totals;
-  const cards: MetricKey[] = ['cost', 'clicks', 'conversions', 'cpl', 'impressions', 'ctr', 'cpc', 'share'];
+  const cards: MetricKey[] = ['cost', 'clicks', 'conversions', 'cpl', 'impressions', 'ctr', 'convRate', 'cpc', 'share', 'budgetLost', 'rankLost'];
   const chart: ChartDay[] = v.days.map((d, i) => {
     const prev = v.prevDays?.[i] ?? null;
     return { day: d.day, v: d.m, prevDay: prev?.day ?? null, p: prev?.m ?? null, marked: d.events.length > 0 || d.changes.length > 0 };
@@ -194,22 +206,17 @@ function DaysView({ v, slug }: { v: DatosView; slug: string }) {
   const csvRows: CsvValue[][] = v.days.map((d) => [
     d.day,
     DAY_STATUS_LABEL[d.status],
-    d.m?.cost,
-    d.m?.impressions,
-    d.m?.clicks,
-    d.m?.ctr,
-    d.m?.cpc,
-    d.m?.conversions,
+    ...DAY_COLS.map((k) => d.m?.[k]),
     d.m?.convByConvDate,
-    d.m?.cpl,
-    d.m?.share,
-    [...d.events.map((e) => e.title), ...d.changes.map((c) => `${c.n} cambio(s) ${c.actor === 'cliente' ? 'del cliente' : 'de la agencia'}`), ...(d.campaignOff ? [`campaña ${d.campaignOff}`] : [])].join(' · ')
+    [...d.events.map((e) => e.title), ...d.changes.map((c) => `${c.n} cambio(s) ${changeActorLabel(c.actor).label}`), ...(d.campaignOff ? [`campaña ${d.campaignOff}`] : [])].join(' · ')
   ]);
-  if (t.m) csvRows.push(['Total', `${t.daysWithData} de ${t.days} días con cifra`, t.m.cost, t.m.impressions, t.m.clicks, t.m.ctr, t.m.cpc, t.m.conversions, t.m.convByConvDate, t.m.cpl, t.m.share, '']);
+  if (t.m) csvRows.push(['Total', `${t.daysWithData} de ${t.days} días con cifra`, ...DAY_COLS.map((k) => t.m![k]), t.m.convByConvDate, '']);
   if (v.prevTotals?.m) {
     const m = v.prevTotals.m;
-    csvRows.push([`Periodo anterior (${v.period.prevFrom} a ${v.period.prevTo})`, `${v.prevTotals.daysWithData} de ${v.prevTotals.days} días con cifra`, m.cost, m.impressions, m.clicks, m.ctr, m.cpc, m.conversions, m.convByConvDate, m.cpl, m.share, '']);
+    csvRows.push([`Periodo anterior (${v.period.prevFrom} a ${v.period.prevTo})`, `${v.prevTotals.daysWithData} de ${v.prevTotals.days} días con cifra`, ...DAY_COLS.map((k) => m[k]), m.convByConvDate, '']);
   }
+  const csvHeaders = ['Día', 'Estado', ...DAY_COLS.map((k) => METRIC_LABEL[k]), 'Conversiones por día de conversión', 'Marcas'];
+  const csvDecimals = [0, 0, ...DAY_COLS.map((k) => DECIMALS[k] ?? 2), 2, 0];
   return (
     <div className="space-y-6">
       {!t.m ? (
@@ -218,7 +225,7 @@ function DaysView({ v, slug }: { v: DatosView; slug: string }) {
         <>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {cards.map((k) => (
-              <StatCard key={k} label={k === 'share' ? 'Cuota de impresiones (Búsqueda)' : k === 'conversions' ? 'Conversiones (día del clic)' : METRIC_LABEL[k]} value={fmtMetric(k, t.m![k], cur)} hint={v.deltas ? deltaText(k, v.deltas[k], cur) : undefined} />
+              <StatCard key={k} label={k === 'share' ? 'Cuota de impresiones (Búsqueda)' : k === 'conversions' ? 'Conversiones (día del clic)' : k === 'budgetLost' || k === 'rankLost' ? `${METRIC_LABEL[k]} (Búsqueda)` : METRIC_LABEL[k]} value={fmtMetric(k, t.m![k], cur)} hint={v.deltas ? deltaText(k, v.deltas[k], cur) : undefined} />
             ))}
           </div>
           {t.daysNotComplete > 0 && (
@@ -235,8 +242,8 @@ function DaysView({ v, slug }: { v: DatosView; slug: string }) {
       )}
       <Section
         title="Día a día"
-        description={`Conversiones por día del clic (como Google Ads) y, aparte, por día de la conversión. La cuota es la de las campañas de Búsqueda, ponderada por las búsquedas en las que se podía salir.${!v.eventsKnown ? ' No se pudo leer el calendario: faltan las marcas de festivos.' : ''}${!v.changesKnown ? ' No se pudo leer el historial de cambios: faltan sus marcas (no quiere decir que no los hubiera).' : ''}`}
-        actions={<CsvButton filename={`datos_dias_${slug}.csv`} headers={['Día', 'Estado', 'Gasto', 'Impresiones', 'Clics', 'CTR', 'CPC', 'Conversiones', 'Conversiones por día de conversión', 'CPL', 'Cuota de impresiones', 'Marcas']} rows={csvRows} decimals={[0, 0, 2, 0, 0, 4, 2, 2, 2, 2, 4, 0]} />}
+        description={`Conversiones por día del clic (como Google Ads) y, aparte, por día de la conversión. La cuota y lo perdido por presupuesto y por ranking son de las campañas de Búsqueda, ponderados por las búsquedas en las que se podía salir. Los cambios cuentan todos: de la agencia, del cliente, de Google, de una herramienta y de autor desconocido.${!v.eventsKnown ? ' No se pudo leer el calendario: faltan las marcas de festivos.' : ''}${!v.changesKnown ? ' No se pudo leer el historial de cambios: faltan sus marcas (no quiere decir que no los hubiera).' : ''}`}
+        actions={<CsvButton filename={`datos_dias_${slug}.csv`} headers={csvHeaders} rows={csvRows} decimals={csvDecimals} />}
       >
         <div className="overflow-x-auto rounded-lg border">
           <table className="w-full text-sm">
@@ -246,8 +253,8 @@ function DaysView({ v, slug }: { v: DatosView; slug: string }) {
                   Día
                 </th>
                 {DAY_COLS.map((k) => (
-                  <th key={k} scope="col" className="px-3 py-2 text-right font-medium">
-                    {k === 'share' ? 'Cuota' : METRIC_LABEL[k]}
+                  <th key={k} scope="col" className="px-3 py-2 text-right font-medium" title={HINT[k]}>
+                    {SHORT[k] ?? METRIC_LABEL[k]}
                   </th>
                 ))}
                 <th scope="col" className="px-3 py-2 text-right font-medium" title="Conversiones contadas el día en que ocurrieron (no el del clic)">
