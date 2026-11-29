@@ -31,7 +31,8 @@ const money = (v: number | null | undefined, cur: string | null) => {
 // Google Ads · Cuenta (paso 2; diseño §2 y §7): expediente mínimo de una cuenta. Objetivo (provisional congelado o
 // acordado), resumen de la cartera, hallazgos (vivos y cerrados en 30 días), estado de cada regla, línea de tiempo de
 // cambios con su autor y revisiones con «Marcar revisada». Paso 3: auditoría de higiene como paso 4 del guion («¿dónde se
-// va el dinero sin resultado?»). Sin llamadas a Google.
+// va el dinero sin resultado?»). Paso 7: acuerdo de objetivos y guion de revisión de 7 puntos (el expediente como documento
+// de traspaso), con pendientes del cliente, avisos al cliente (a aprobación), riesgo de baja y minutos. Sin llamadas a Google.
 export default async function AdsAccountPage({ params }: { params: Promise<{ accountId: string }> }) {
   const user = await requirePagePermission('view');
   const { accountId } = await params;
