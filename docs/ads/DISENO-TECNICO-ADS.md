@@ -3152,3 +3152,18 @@ vista acotada y de solo lectura sobre lo ya guardado. Sin migración, sin llamad
   para «sin datos» y 0 para el cero; los textos que empiezan por `= + - @` se neutralizan.
 - **Gráfico**: SVG propio con la misma convención que el de Rendimiento (una escala, 2 px, comparación discontinua,
   detalle al pasar el ratón o con las flechas, líneas verticales en festivos y días con cambios). Sin dependencias.
+
+### Segunda vuelta tras la revisión de Fable (29 nov 2026)
+- **Cambios de los cinco autores**: ya no se filtra `actor_class` a agencia y cliente. Google, una herramienta (reglas
+  automáticas, scripts, la API: también la pausa por landing caída de esta herramienta) y autor desconocido marcan el día
+  con su etiqueta (`CHANGE_ACTOR_LABEL` en `lib/ads/datos.ts`).
+- **«Ver estos datos» anclado al hallazgo**: `findingDatosHref(accountId, evidence, today, anchor)` con `anchor` = día de
+  `lastSeenAt` (hora de Madrid). Sin fechas en la evidencia (18 de 22 reglas), los 14 días que acaban ese día, no hoy. Las
+  reglas por horas (`data.branch === 'horas'` o `data.hours`: cuenta sin impresiones desde las HH, parada horaria, gasto
+  desbocado de hoy) abren `vista=horas&dia=<ese día>`; la de conversiones a cero (`branch: 'cero'`), `vista=conversiones`.
+- **Comparación honesta**: `Totals.daysGap` cuenta los días «sin datos» y «en curso». Con alguno en cualquiera de los dos
+  lados, gasto, impresiones, clics y conversiones salen sin diferencia (`Delta.withheld`, «sin diferencia: hay días sin
+  datos o en curso»); CTR, CPC, CPL, tasa de conversión y cuotas sí se comparan (son cocientes de lo que hay). Los días a
+  medias o sin confirmar no cuentan como hueco: su marca ya lo dice.
+- **Cuota perdida por presupuesto y por ranking** (`windowShare`, ponderadas por elegibles; «más del 90 %» se escribe así)
+  y **tasa de conversión** (conversiones ÷ clics, sobre lo sumado) en días, campaña, totales, gráfico y CSV.

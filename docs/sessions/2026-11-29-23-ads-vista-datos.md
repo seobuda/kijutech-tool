@@ -1,7 +1,9 @@
 # Google Ads · pestaña «Datos» de la cuenta (por días, campaña, acción y hora)
 **Fecha:** 2026-11-29  
 **Rama:** feature/ads-vista-datos (sale de main `469bc4c7`)  
-**Commit:** adf1bd83
+**Commit:** 73eee4a4
+
+> Segunda vuelta (revisión de Fable, «desplegable tras 3 arreglos»), al final del documento.
 
 ## Qué se construyó
 Petición de Enric: Eury tiene que poder ver los datos por días y por horas desde la herramienta para comprobar lo que dicen los
@@ -68,3 +70,26 @@ Ninguna.
   tras los arreglos del revisor, de nuevo `ads-datos`, `ads-hallazgos`, auditoría y guardas: 98 de 98. `tsc` sin errores.
 - Carga (25 cuentas, 13 meses): Datos 90 días con comparación, mediana 7 ms; 400 días, 10 ms; por campaña con 400 días,
   10 ms; por acción con 90 días, 11 ms (objetivo: menos de 800 ms).
+
+## Segunda vuelta: revisión de Fable (commit 73eee4a4)
+Fable: «desplegable tras 3 arreglos». Hechos los tres y lo primero de «después»:
+1. **Cambios** (`lib/ads/datos-views.ts`, `datos/page.tsx`): se quitó el filtro a agencia y cliente. Los cambios de Google,
+   de una herramienta (reglas, scripts, la API, también nuestra pausa por landing caída) y de autor desconocido marcan el día
+   con su etiqueta (`CHANGE_ACTOR_LABEL`); antes todo lo que no era «cliente» salía como «de la agencia».
+2. **«Ver estos datos»** (`findingDatosHref`, `lib/ads/views.ts`): se pasa el día de `lastSeenAt` como ancla; sin fechas en
+   la evidencia, los 14 días que acaban ese día (no hoy). Reglas por horas → «Por horas» en ese día; conversiones a cero →
+   «Por acción de conversión».
+3. **Comparación** (`compareTotals`): con días «sin datos» o «en curso» en cualquiera de los dos lados, gasto, impresiones,
+   clics y conversiones salen sin diferencia («sin diferencia: hay días sin datos o en curso»); CTR, CPC, CPL, tasa de
+   conversión y cuotas conservan la suya.
+4. **Perdida por presupuesto y por ranking** (Búsqueda, ponderadas por elegibles) en días, campaña, totales, gráfico y CSV.
+5. **Tasa de conversión** (conversiones ÷ clics, sobre lo sumado) en días, campaña, totales, gráfico y CSV.
+
+Decisión: los días «a medias» o «sin confirmar» no callan la diferencia (tienen cifras y su marca lo dice); solo los
+«sin datos» y «en curso», como pidió Fable. El ancla usa la hora de Madrid (la de las vistas de hallazgos), no la de cada
+cuenta: con cuentas en otra zona podría desviarse un día.
+
+Pruebas de esta vuelta: `tests/ads-datos.test.ts` 27 de 27 (una por punto: cinco autores con la base, enlace anclado,
+por horas y por acción, comparación con hoy en curso y sin datos, pérdidas y tasa con valores a mano). Batería del brief en
+serie: 37 archivos, 818 pruebas pasadas (11 «todo»); `tsc` sin errores; Mapa Visual actualizado y la comprobación pasa.
+Carga: Datos 90 días 8 ms, 400 días 10 ms, por campaña 11 ms, por acción 6 ms (medianas).
