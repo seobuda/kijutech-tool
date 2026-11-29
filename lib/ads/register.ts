@@ -8,7 +8,7 @@ import 'server-only';
 //    paso 2 depende de esta).
 //  - Comprobación de Salud del sistema (MED-00).
 // Todo es lectura de Google Ads.
-import { registerHealthCheck, registerReportSection, registerScheduled } from '@/lib/core/capabilities';
+import { registerHealthCheck, registerReportSection, registerRetention, registerScheduled } from '@/lib/core/capabilities';
 import { enqueueJob, registerJobKind, registerProcess } from '@/lib/core/jobs';
 import { adsHealth } from '@/lib/ads/health';
 import { ADS_ALERTS_TASK, runAdsAlerts } from '@/lib/ads/alerts';
@@ -27,8 +27,9 @@ import { registerAdsPlanEvals } from '@/lib/ads/plan-evals';
 import { registerAdsAgentTools } from '@/lib/ads/plan-tool';
 import { runDiagnosis } from '@/lib/ads/diagnostics';
 import { patchSettingsState } from '@/lib/ads/findings-store';
-import { getSettingsRow } from '@/lib/ads/store';
-import { zonedParts } from '@/lib/ads/rules';
+import { getSettingsRow, POLICY_KEEP_DAYS, purgePolicyDays } from '@/lib/ads/store';
+import { DELIVERY_KEEP_DAYS, purgeDeliveries } from '@/lib/ads/avisos-store';
+import { addDays, zonedParts } from '@/lib/ads/rules';
 import { ADS_CALIBRATION_TASK, CALIBRATION_JOB, runCalibration, weeklyCalibration } from '@/lib/ads/replay';
 // Paso 7 (revisión, cierre de mes, previsión e informe al cliente).
 import { runRevisionDaily, weeklyReportLines } from '@/lib/ads/revision';
@@ -243,6 +244,12 @@ export function registerAdsCapabilities(): void {
     }
   });
   // --- fin calibración
+
+  // --- Lote 6C (R11): purga de las dos tablas que crecían sin fin, en la limpieza semanal del núcleo. Ventanas propias
+  // (no las del panel): políticas por grupo y día a 180 días; entregas de avisos a 400 (nunca las «pendientes»).
+  registerRetention('ads: políticas por grupo y día (180 días)', (tenantId) => purgePolicyDays(tenantId, addDays(zonedParts(new Date(), 'Europe/Madrid').date, -POLICY_KEEP_DAYS)));
+  registerRetention('ads: entregas de avisos (400 días)', (tenantId) => purgeDeliveries(tenantId, new Date(Date.now() - DELIVERY_KEEP_DAYS * 86_400_000)));
+  // --- fin lote 6C
 
   registerHealthCheck('ads', adsHealth);
   // Paso 7: resumen de la semana de Google Ads en el informe semanal de Operaciones (INF-02; nunca con datos simulados).

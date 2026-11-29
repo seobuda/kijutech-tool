@@ -622,6 +622,16 @@ export async function upsertHourly(tenantId: string, accountId: string, day: str
   return values.length;
 }
 
+/**
+ * Lote 6C (R11): las políticas por grupo y día se guardan 180 días (las reglas miran los últimos días; sin purga crecían sin
+ * fin). La registra la limpieza semanal del núcleo (registerRetention en register.ts). Devuelve las filas borradas.
+ */
+export const POLICY_KEEP_DAYS = 180;
+export async function purgePolicyDays(tenantId: string, before: string): Promise<number> {
+  const r = await db.delete(adsAdGroupPolicyDaily).where(and(eq(adsAdGroupPolicyDaily.tenantId, tenantId), lt(adsAdGroupPolicyDaily.day, before))).returning({ id: adsAdGroupPolicyDaily.id });
+  return r.length;
+}
+
 /** El dato horario se guarda 60 días. */
 export async function purgeHourly(accountId: string, before: string): Promise<void> {
   await db.delete(adsHourlyCampaign).where(and(eq(adsHourlyCampaign.accountId, accountId), lt(adsHourlyCampaign.day, before)));
