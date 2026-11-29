@@ -273,7 +273,7 @@ describe('Avisos y tareas con la base de datos (fuente de trabajo falsa)', () =>
     const res = await Promise.allSettled([approveProposal(tid, p.id, { ...who, name: 'Web' }, 'web'), approveProposal(tid, p.id, { ...who, name: 'Telegram' }, 'telegram')]);
     expect(res.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
     expect(calls).toHaveLength(1);
-    expect(calls[0]).toMatchObject({ listId: 'L1', assigneeId: 'M1', dedupeKey: `ads:f:${ids.f2}:0` });
+    expect(calls[0]).toMatchObject({ listId: 'L1', assigneeId: 'M1', dedupeKey: `ads:p:${p.id}` });
     const after = await proposal(ids.f2);
     expect(after.status).toBe('creada');
     expect(after.taskRef).toBeTruthy();
@@ -290,7 +290,7 @@ describe('Avisos y tareas con la base de datos (fuente de trabajo falsa)', () =>
     const { respondToFinding } = await import('@/lib/ads/decisions');
     await respondToFinding(tid, who, ids.f4, 'encargar', {});
     expect(calls).toHaveLength(2);
-    expect(calls[1]).toMatchObject({ listId: 'L1', dedupeKey: `ads:f:${ids.f4}:0` });
+    expect(calls[1]).toMatchObject({ listId: 'L1', dedupeKey: expect.stringMatching(/^ads:p:/) });
     expect(await proposal(ids.f4)).toMatchObject({ status: 'creada', decidedVia: 'encargar' });
   });
 

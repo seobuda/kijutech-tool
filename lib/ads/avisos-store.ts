@@ -60,6 +60,11 @@ export async function markDelivery(id: string, ok: boolean, error?: string | nul
     .where(eq(adsAlertDeliveries.id, id));
 }
 
+/** Entrega que ya no se reintenta («omitido»): hallazgo cerrado, o el aviso fue al dueño por otra vía. */
+export async function skipDelivery(id: string, reason: string, fellBack = false): Promise<void> {
+  await db.update(adsAlertDeliveries).set({ status: 'omitido', lastError: reason.slice(0, 500), nextAttemptAt: null, ...(fellBack ? { fellBack: true } : {}) }).where(eq(adsAlertDeliveries.id, id));
+}
+
 /** Correos fallidos que toca reintentar (como mucho 5 intentos). */
 export async function dueRetries(tenantId: string, now: Date): Promise<(typeof adsAlertDeliveries.$inferSelect)[]> {
   return db

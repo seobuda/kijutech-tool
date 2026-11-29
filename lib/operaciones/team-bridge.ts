@@ -104,11 +104,18 @@ export async function notifyMember(tenantId: string, clickupUserId: string, key:
 
 export const closeNotice = (tenantId: string, key: string, line: string) => closeDecidedNotice(tenantId, key.slice(0, 200), line);
 
-/** Direcciones a las que se puede escribir: usuarios de la cuenta sin borrar y miembros de ClickUp. */
+/**
+ * Direcciones a las que se puede escribir: usuarios de la cuenta sin borrar y miembros de ClickUp CON ficha de equipo
+ * activa (un invitado de ClickUp, p. ej. un cliente, no tiene ficha: nunca recibe un correo interno).
+ */
 async function teamEmails(tenantId: string): Promise<Set<string>> {
   const [u, m] = await Promise.all([
     db.select({ email: users.email }).from(users).where(and(eq(users.tenantId, tenantId), isNull(users.deletedAt))),
-    db.select({ email: opsClickupMembers.email }).from(opsClickupMembers).where(eq(opsClickupMembers.tenantId, tenantId))
+    db
+      .select({ email: opsClickupMembers.email })
+      .from(opsClickupMembers)
+      .innerJoin(opsTeamProfiles, and(eq(opsTeamProfiles.tenantId, opsClickupMembers.tenantId), eq(opsTeamProfiles.clickupUserId, opsClickupMembers.clickupUserId), eq(opsTeamProfiles.active, true)))
+      .where(eq(opsClickupMembers.tenantId, tenantId))
   ]);
   return new Set([...u, ...m].map((r) => (r.email ?? '').trim().toLowerCase()).filter(Boolean));
 }

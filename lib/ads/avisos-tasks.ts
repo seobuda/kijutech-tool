@@ -95,6 +95,10 @@ export async function runAdsTasks(tenantId: string, now: Date = new Date()): Pro
         auto++;
       } catch (e) {
         if (!(e instanceof AdsDecisionError)) console.error('[ads] tarea automática:', e instanceof Error ? e.message : e);
+        // No se reintenta sola (no duplicar en ClickUp): se avisa al dueño para que la reintente en Hoy.
+        await out?.notifyOwner(tenantId, `ads:tarea-fallida:${p.id}`, `⚠️ <b>Google Ads · no se pudo crear una tarea automática</b>
+${esc(e instanceof AdsDecisionError ? e.userMessage : 'Error al crearla.')}
+Reinténtala en Google Ads → Hoy («Tareas por aprobar»).`).catch(() => undefined);
       }
     }
   }

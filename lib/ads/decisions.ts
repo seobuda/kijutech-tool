@@ -80,7 +80,8 @@ export async function respondToFinding(
           // Lista y responsable elegidos en la propuesta (sin IA); sin propuesta, como siempre.
           listId: proposal?.listId ?? null,
           assigneeId: proposal?.assigneeId ?? null,
-          dedupeKey: `ads:f:${f.id}:${n}`
+          // Con propuesta, la clave es la de la propuesta: reintentar tras un fallo reutiliza el mismo encargo.
+          dedupeKey: proposal ? `ads:p:${proposal.id}` : `ads:f:${f.id}:${n}`
         });
         if (!res.ok) throw new AdsDecisionError(res.message || 'No se pudo crear el encargo.');
         taskUrl = res.url;
@@ -91,10 +92,11 @@ export async function respondToFinding(
         message = `${acc?.simulated ? 'Cuenta simulada: no se crea un encargo real.' : !acc?.clientId ? 'La cuenta no tiene cliente vinculado: no se crea el encargo.' : 'No hay fuente de encargos conectada.'} Queda anotado. ${message}`;
       }
     } catch (e) {
-      if (proposal) await setProposal(tenantId, proposal.id, { status: 'fallida', message: e instanceof AdsDecisionError ? e.userMessage : 'No se pudo crear el encargo.' });
+      if (proposal) await setProposal(tenantId, proposal.id, { status: 'fallida', message: e instanceof AdsDecisionError ? e.userMessage : 'No se pudo crear el encargo.' }).catch(() => undefined);
       throw e;
     }
   }
+  try {
   await fs.insertResponse({ tenantId, findingId: f.id, userId: user.id, response: kind, reason, until: r.effect.until });
   await fs.updateFinding(tenantId, f.id, { status: r.effect.status, silencedUntil: r.effect.silencedUntil, ...(r.effect.status === 'descartado' ? { resolvedAt: now } : {}) });
   if (kind === 'encargar') {
@@ -104,8 +106,22 @@ export async function respondToFinding(
       if (proposal.noticeKey) await telegramOutbound()?.closeNotice?.(tenantId, proposal.noticeKey, taskRef ? '✅ Tarea creada.' : 'Anotado sin tarea.').catch(() => undefined);
     } else if (taskRef) {
       // Sin propuesta: queda registrada para no volver a proponer mientras la tarea de la misma causa siga abierta.
-      await insertProposal({ tenantId, findingId: f.id, accountId: f.accountId, clientId: acc?.clientId ?? null, kind: f.kind, causeKey: f.causeKey, mode: 'aprobacion', status: 'creada', taskRef, taskUrl, message, decidedBy: user.id, decidedByName: (user.name || user.email || '').slice(0, 120), decidedVia: 'encargar', decidedAt: now });
+      const ins = await insertProposal({ tenantId, findingId: f.id, accountId: f.accountId, clientId: acc?.clientId ?? null, kind: f.kind, causeKey: f.causeKey, mode: 'aprobacion', status: 'creada', taskRef, taskUrl, message, decidedBy: user.id, decidedByName: (user.name || user.email || '').slice(0, 120), decidedVia: 'encargar', decidedAt: now });
+      // El planificador propuso a la vez: esa propuesta queda enlazada a este encargo (aprobarla no crearía otro).
+      if (!ins) {
+        const other = await proposalOfFinding(tenantId, f.id);
+        if (other && (OPEN_PROPOSAL as readonly string[]).includes(other.status)) {
+          const won = await claimProposal(tenantId, other.id, [...OPEN_PROPOSAL], { userId: user.id, name: user.name || user.email || 'Alguien', via: 'encargar' });
+          if (won) await setProposal(tenantId, other.id, { status: 'enlazada', taskRef, taskUrl, message: 'Encargado a mano a la vez: enlazada a ese encargo.' });
+        }
+      }
     }
+  }
+  } catch (e) {
+    // Lo que falle después de crear el encargo (guardar la respuesta, el silencio…) deja la propuesta «fallida» con la
+    // referencia, nunca «creando»: reintentar usa la misma clave y no crea otra tarea.
+    if (proposal) await setProposal(tenantId, proposal.id, { status: 'fallida', taskRef, taskUrl, message: 'El encargo se pidió, pero no se pudo guardar la respuesta: reinténtalo (no se duplica).' }).catch(() => undefined);
+    throw e;
   }
   return { message, taskUrl, taskRef };
 }

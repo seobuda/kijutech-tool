@@ -22,8 +22,8 @@ import { alertPlan, inAlertWindow, KIND_INFO, morningCut, parseAlertDays, parseA
 import { listFindings, pendingInterruptions, updateFinding, type FindingRow } from '@/lib/ads/findings-store';
 import { zonedParts } from '@/lib/ads/rules';
 import { getSettingsRow } from '@/lib/ads/store';
-import { deliveryKey, isUrgentKind, parteChannels, parteDue, type Channels, type PersonTarget, type Recipient } from '@/lib/ads/avisos-rules';
-import { bumpAttempt, claimDelivery, deliveryExists, dueRetries, markDelivery, telegramSentToday, type DeliveryInsert } from '@/lib/ads/avisos-store';
+import { deliveryKey, isUrgentKind, parteChannels, parteDue, type Channels, type PersonTarget, type Recipient, type Resolution } from '@/lib/ads/avisos-rules';
+import { bumpAttempt, claimDelivery, deliveryExists, dueRetries, markDelivery, skipDelivery, telegramSentToday, type DeliveryInsert } from '@/lib/ads/avisos-store';
 import { routingContext, targetOfUser, type RoutingContext } from '@/lib/ads/avisos';
 
 export const ADS_ALERTS_TASK = 'ads avisos';
@@ -87,7 +87,7 @@ export async function runAdsAlerts(tenantId: string, now: Date = new Date()): Pr
     const techSend = agencyDown ? tech.filter((f) => f.causeKey === 'fuente:mcc') : tech;
     const techSkip = tech.filter((f) => !techSend.includes(f));
     if (techSend.length) {
-      const res = await ctx.resolve({ kind: 'fuente_sin_datos', clientId: null });
+      const res = ownerIfNobody(await ctx.resolve({ kind: 'fuente_sin_datos', clientId: null }));
       const html =
         techSend.length === 1
           ? alertHtml(techSend[0])
@@ -115,7 +115,7 @@ export async function runAdsAlerts(tenantId: string, now: Date = new Date()): Pr
     const queue = new Map<PersonTarget, { r: Recipient; items: { f: Pending; fellBack: boolean }[] }>();
     const mails: { f: Pending; r: Recipient; fellBack: boolean }[] = [];
     for (const f of gestor) {
-      const res = await ctx.resolve({ kind: f.kind, clientId: clientOf.get(f.id) ?? null });
+      const res = ownerIfNobody(await ctx.resolve({ kind: f.kind, clientId: clientOf.get(f.id) ?? null }));
       for (const r of res.recipients) {
         if (r.channels.telegram) {
           const q = queue.get(r.target) ?? { r, items: [] };
@@ -141,7 +141,8 @@ export async function runAdsAlerts(tenantId: string, now: Date = new Date()): Pr
       if (plan.group.length) {
         const ids: string[] = [];
         for (const { f, fellBack } of plan.group) {
-          const id = await claimDelivery({ tenantId, findingId: f.id, target, channel: 'telegram', sort: 'agrupado', key: deliveryKey(f, target, 'telegram'), day: today, status: 'enviado', fellBack });
+          // Se reclama «pendiente» y se marca al encolar: si el proceso cae a mitad, la pasada siguiente lo retoma.
+          const id = await claimOrResume({ tenantId, findingId: f.id, target, channel: 'telegram', sort: 'agrupado', key: deliveryKey(f, target, 'telegram'), day: today, fellBack });
           if (id) ids.push(id);
         }
         if (ids.length) {
@@ -151,7 +152,8 @@ export async function runAdsAlerts(tenantId: string, now: Date = new Date()): Pr
             .slice(0, 10)
             .map(({ f }) => `• ${esc(f.accountName ?? '')}: ${esc(f.title)}`)
             .join('\n')}${items.length > 10 ? `\n…y ${items.length - 10} más` : ''}\nTodos en Google Ads → Hoy.`;
-          await telegramTo(out, tenantId, q.r, `ads:agrupado:${target}:${today}:${ids[0]}`, html, {});
+          const res = await telegramTo(out, tenantId, q.r, `ads:agrupado:${target}:${today}:${ids[0]}`, html, {});
+          for (const id of ids) await markDelivery(id, res.ok, null, { fellBack: res.fellBack });
         }
       }
     }
@@ -167,21 +169,39 @@ export async function runAdsAlerts(tenantId: string, now: Date = new Date()): Pr
     for (const f of gestor) await updateFinding(tenantId, f.id, { notifiedAt: now, notifyState: alone.has(f.id) ? 'encolado' : 'agrupado' });
   }
 
-  // Reintentos de correo (los de Telegram los hace la cola del núcleo).
+  // Reintentos de correo (los de Telegram los hace la cola del núcleo). Al quinto fallo, o si el destinatario ya no
+  // existe, el aviso va al dueño por Telegram (regla dura: nunca se pierde). Un hallazgo ya cerrado no se reenvía.
   for (const d of await dueRetries(tenantId, now)) {
     if (!d.findingId || !(await bumpAttempt(d.id))) continue;
     const f = (await listFindings(tenantId, { id: d.findingId }))[0];
-    const r = f ? await recipientFor(ctx, d.target as PersonTarget, f) : null;
-    if (!f || !r) {
-      await markDelivery(d.id, false, 'el destinatario ya no existe');
+    if (!f || (f.status !== 'abierto' && f.status !== 'silenciado')) {
+      await skipDelivery(d.id, 'el hallazgo ya está cerrado');
       continue;
     }
-    const res = await emailTo(tenantId, r.email, d.key, mailSubject(f), alertHtml(f));
-    await markDelivery(d.id, res.ok, res.error);
+    const r = await recipientFor(ctx, d.target as PersonTarget, f);
+    const res = r ? await emailTo(tenantId, r.email, d.key, mailSubject(f), alertHtml(f)) : { ok: false, error: 'el destinatario ya no existe' };
+    if (res.ok) {
+      await markDelivery(d.id, true);
+      continue;
+    }
+    if (!r || d.attempts + 1 >= 5) {
+      await out.notifyOwner(tenantId, `${d.key}:dueno`, `<i>Iba por correo para ${esc(r?.name ?? 'otra persona')} y no se pudo enviar.</i>
+${alertHtml(f)}`);
+      await skipDelivery(d.id, `correo fallido: ${res.error ?? 'error'}; enviado al dueño por Telegram`, true);
+    } else await markDelivery(d.id, false, res.error);
   }
 
   const parte = await runPartes(tenantId, now, ctx, settings, out);
   return { sent, grouped, parte, emails };
+}
+
+/**
+ * Regla dura también cuando no se pudo leer el equipo (directorio caído o dueño sin configurar): sin ningún destinatario,
+ * el aviso va al dueño por notifyOwner (Operaciones lo resuelve por su cuenta), como antes de esta pantalla.
+ */
+function ownerIfNobody(res: Resolution): Resolution {
+  if (res.recipients.length) return res;
+  return { ...res, fellBack: true, recipients: [{ target: 'dueno', name: 'Dueño', clickupUserId: null, email: null, channels: { telegram: true, email: false } }] };
 }
 
 /** El destinatario de un destino ya guardado (para reintentar un correo). */
@@ -197,7 +217,7 @@ async function runPartes(tenantId: string, now: Date, ctx: RoutingContext, setti
   // Destinatarios de cada hallazgo del parte.
   const perTarget = new Map<PersonTarget, { r: Recipient; items: typeof open }>();
   for (const f of open) {
-    const res = await ctx.resolve({ kind: f.kind, clientId: f.clientId });
+    const res = ownerIfNobody(await ctx.resolve({ kind: f.kind, clientId: f.clientId }));
     for (const r of res.recipients) {
       const e = perTarget.get(r.target) ?? { r, items: [] };
       e.items.push(f);
@@ -230,10 +250,11 @@ async function runPartes(tenantId: string, now: Date, ctx: RoutingContext, setti
       if (!can[ch]) continue;
       const key = `ads:parte:${target}:${local.date}:${ch}`;
       const prev = await deliveryExists(tenantId, key);
-      if (prev && !(prev.status === 'fallido' && prev.attempts < 3 && (!prev.nextAttemptAt || prev.nextAttemptAt <= now))) continue;
+      // Se retoma un parte que se quedó a medias («pendiente», el proceso cayó) o un correo fallido que toca reintentar.
+      if (prev && prev.status !== 'pendiente' && !(prev.status === 'fallido' && prev.attempts < 3 && (!prev.nextAttemptAt || prev.nextAttemptAt <= now))) continue;
       const id = prev?.id ?? (await claimDelivery({ tenantId, findingId: null, target, channel: ch, sort: 'parte', key, day: local.date }));
       if (!id) continue;
-      if (prev && !(await bumpAttempt(prev.id))) continue;
+      if (prev?.status === 'fallido' && !(await bumpAttempt(prev.id))) continue;
       const res = ch === 'telegram' ? await telegramTo(out, tenantId, { ...r, channels: { telegram: true, email: false } }, key, html, {}) : await emailTo(tenantId, r.email, key, `Google Ads · parte de hoy (${local.date})`, html);
       await markDelivery(id, res.ok, 'error' in res ? res.error : null, { fellBack: 'fellBack' in res ? res.fellBack : false });
       any = true;
