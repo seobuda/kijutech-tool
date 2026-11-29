@@ -44,8 +44,8 @@ describe('Para ti: tipos, filtros y recuentos', () => {
     expect(c.correos.oldest).toBeNull();
   });
 
-  it('las decisiones del dueño (revisiones, bloqueos, correos y agente) están marcadas como tales', () => {
-    expect(KIND_ORDER.filter((k) => KINDS[k].ownerOnly).sort()).toEqual(['agente', 'bloqueos', 'correos', 'revisiones']);
+  it('las decisiones del dueño (revisiones, bloqueos, correos, agente y tareas de Google Ads) están marcadas como tales', () => {
+    expect(KIND_ORDER.filter((k) => KINDS[k].ownerOnly).sort()).toEqual(['adsTareas', 'agente', 'bloqueos', 'correos', 'revisiones']);
   });
 });
 

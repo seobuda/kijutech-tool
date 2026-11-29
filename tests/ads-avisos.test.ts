@@ -226,7 +226,9 @@ describe('Avisos y tareas con la base de datos (fuente de trabajo falsa)', () =>
     registerWorkSource(fake);
   }, 60_000);
   afterAll(async () => {
-    if (prev) registerWorkSource(prev);
+    // Deja el registro global como estaba, también si no había fuente: si no, las pruebas que se ejecutan después en el
+    // mismo proceso (p. ej. seo-hito1, que parte de la fuente registrada) heredan esta falsa.
+    registerWorkSource(prev as WorkSource);
     await cleanup();
   });
 

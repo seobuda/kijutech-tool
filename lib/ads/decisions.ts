@@ -131,7 +131,7 @@ export async function respondToFinding(
  * deja de contar como descarte activo de su causa) y deja rastro de quién y cuándo en la evidencia. La respuesta original
  * se conserva en su historial.
  */
-export async function reopenFinding(tenantId: string, user: Who, findingId: string, now: Date = new Date()): Promise<{ message: string }> {
+export async function reopenFinding(tenantId: string, user: Who & { id: number }, findingId: string, now: Date = new Date()): Promise<{ message: string }> {
   const f = await fs.getFinding(tenantId, findingId);
   if (!f) throw new AdsDecisionError('Ese hallazgo ya no existe.');
   const responses = await fs.responsesFor(tenantId, [f.id]);

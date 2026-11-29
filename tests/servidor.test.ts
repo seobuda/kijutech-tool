@@ -84,7 +84,7 @@ describe('variables de entorno de producción (D7)', () => {
   it('toda variable que lee el código está en docker-compose.prod.yml (o es solo de desarrollo)', async () => {
     const { readFileSync, readdirSync, statSync } = await import('node:fs');
     const { join } = await import('node:path');
-    const ONLY_DEV = new Set(['NEXT_RUNTIME', 'SEED_ADMIN_EMAIL', 'SEED_ADMIN_PASSWORD', 'OPS_SIMULATE_FAILURE', 'OPS_DEV_REMINDER_MINUTES', 'NODE_ENV']);
+    const ONLY_DEV = new Set(['NEXT_RUNTIME', 'SEED_ADMIN_EMAIL', 'SEED_ADMIN_PASSWORD', 'OPS_SIMULATE_FAILURE', 'OPS_DEV_REMINDER_MINUTES', 'NODE_ENV', 'OPS_TEST_EMAIL']);
     const used = new Set<string>();
     const walk = (dir: string) => {
       for (const f of readdirSync(dir)) {
