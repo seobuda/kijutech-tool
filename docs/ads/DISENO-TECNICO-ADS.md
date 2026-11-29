@@ -3108,3 +3108,47 @@ Fable §1.2 y §4, y el punto medio del revisor de la tanda 5). Sin migración.
   como marcas (misma cuenta y causa, de −1 a +3 días; la calibración manda).
 - **G7 por regla**: tras decidir el umbral de una regla, solo esa regla vuelve a contar (`threshold_key` → regla con
   `ruleOfThreshold`); las decisiones antiguas sin regla reinician el tipo entero, como antes.
+
+## Mejora «Datos» · Pestaña de datos por días, campaña, acción y hora (feature/ads-vista-datos, 29 nov 2026)
+
+Petición de Enric: quien gestiona las cuentas (Eury) tiene que poder ver los datos por días y por horas desde la
+herramienta, para comprobar lo que dicen los hallazgos y diagnosticar por su cuenta. **No replica Google Ads**: es una
+vista acotada y de solo lectura sobre lo ya guardado. Sin migración, sin llamadas a Google y sin acciones de servidor.
+
+- **Ruta**: `cuentas/[accountId]/datos`, sub-pestaña «Datos» entre Resumen y Términos (`ads-tabs.tsx`). Permiso `view`
+  con `requirePagePermission`. El estado va en la URL: `p` (7, 14, 30, 90; por defecto 14) o `desde`/`hasta`,
+  `comparar=0`, `campana` (id de Google de la campaña), `vista` (`dias`, `campanas`, `conversiones`, `horas`) y `dia`.
+  Los controles son enlaces y un formulario GET: la URL se puede enlazar.
+- **Puro** (`lib/ads/datos.ts`): `parsePeriod` (los «últimos N» acaban ayer, como Google Ads; con fechas a mano se puede
+  incluir hoy; fechas al revés, futuro y más de 400 días se corrigen y se dice), `buildDays`, `totalsOf`,
+  `compareTotals`, `campaignRows`, `actionPivot`, `hourlyDay` y `findingDatosHref`. `lib/ads/datos-csv.ts` (sin
+  importaciones, también en el navegador): CSV y orden de la tabla de campañas.
+- **«Sin datos» frente a 0**: un día con la cobertura confirmada (`ads_daily_coverage.complete`) y sin filas es un 0; sin
+  fila de cobertura y sin filas, «sin datos» (null, «—»); a medias o sin confirmar, sus cifras con la marca; hoy, «en
+  curso». Los totales suman solo los días con cifra y dicen cuántos no están completos. Por acción, una celda es 0 si el
+  día tiene cifra y la acción no convirtió.
+- **Cifras**: CTR, CPC y CPL se calculan sobre lo sumado (nunca la media de los días); sin conversiones no hay CPL. La
+  cuota se pondera por las impresiones elegibles con `windowShare` (D5), por día y por periodo, solo con las campañas de
+  Búsqueda (las de otros tipos no tienen cuota y bajarían la cobertura); si todas las filas son «menos del 10 %», se dice
+  así en vez de «—».
+- **Marcas de cada día**: festivos y fechas del calendario (`calendarFor`), cambios de la agencia y del cliente del
+  historial (`ads_change_events`, por día local de la cuenta; con una campaña elegida, los suyos y los de toda la cuenta) y,
+  con una campaña elegida, los días en que no estaba activa (`ads_campaign_status_daily`). Si el calendario o el historial
+  no se pueden leer, la pantalla lo dice (no es «no hubo»).
+- **Por acción**: principal (cuenta en «Conversiones») o secundaria (se enseña «Todas las conversiones»); las importadas
+  (`reportingLagDays`, 2 días) y las subidas (`isBatchUpload`, hasta 10) llevan aviso y sus últimos días van con «*».
+- **Por horas**: el latido solo descarga el día en curso, de 7 a 23, con unas 2 h de retraso, y se guardan 60 días. Hasta
+  la última hora buena (última descarga del día − `HOURLY_LAG_HOURS`), una hora sin filas es 0; después, «—». Sin filas,
+  el porqué: más de 60 días, antes de que se siguiera la cuenta, hoy aún nada o un día sin latido. Se enseña también el
+  total de la descarga diaria de ese día para ver lo que el latido no llegó a ver.
+- **Consultas** (`lib/ads/datos-views.ts`): todas por tenant y cuenta y con el periodo acotado. Sumas en SQL por día (el
+  periodo y el anterior en una sola), por campaña, por día y acción y por hora; la cuota se lee a nivel campaña-día solo de
+  Búsqueda y solo los tres campos de `ext` que hacen falta. Carga (25 cuentas, 13 meses): ver el documento de sesión.
+- **Enlace desde los hallazgos**: `FindingView.datosHref` (de `findingDatosHref`): `data.from`/`data.to` de la evidencia,
+  o una fecha suelta (`day`, `pauseDay`, `goneDay`) con 10 días antes y 3 después, y `campaignNativeId`; sin fechas, los
+  últimos 14 días. En la tarjeta del hallazgo y en la cabecera de la pantalla Hallazgo (un diagnóstico en sombra: los 14
+  días que acaban en su fecha). Los hallazgos de toda la agencia no llevan enlace.
+- **CSV**: de la tabla visible, armado en el navegador; punto y coma y coma decimal (Excel en español), BOM, celda vacía
+  para «sin datos» y 0 para el cero; los textos que empiezan por `= + - @` se neutralizan.
+- **Gráfico**: SVG propio con la misma convención que el de Rendimiento (una escala, 2 px, comparación discontinua,
+  detalle al pasar el ratón o con las flechas, líneas verticales en festivos y días con cambios). Sin dependencias.

@@ -918,5 +918,19 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     ai: 'Nada.',
     code: 'simSetLoadAccounts (apagado por defecto; solo lo enciende la prueba en su proceso). purgePolicyDays (lib/ads/store.ts) y purgeDeliveries (lib/ads/avisos-store.ts) con ventanas propias, no las del panel, detrás de adsPurgeOn (lib/ads/dia-cero.ts; apagada por defecto). Interruptor: setAdsPurgeEnabledAction (lib/ads/previa-actions.ts, solo admin).',
     tables: ['ads_ad_group_policy_daily', 'ads_alert_deliveries']
+  },
+  // --- Pestaña «Datos» de una cuenta (29 nov 2026, petición de Enric para Eury) ---
+  {
+    id: 'ads-vista-datos',
+    lane: 'Ver',
+    name: 'Pestaña «Datos»: por días, por campaña, por acción de conversión y por horas',
+    description:
+      'Sub-pestaña de cada cuenta (Resumen · Datos · Términos…) para comprobar lo que dicen los hallazgos y diagnosticar sin abrir Google Ads. No replica Google Ads: vista acotada y de solo lectura sobre lo ya descargado. Periodo en la URL (últimos 7, 14, 30 o 90 días, que acaban ayer, o desde/hasta, con tope de 400 días) y comparación con el periodo anterior de la misma duración, que se puede quitar; filtro por campaña. Por días: gasto, impresiones, clics, CTR, CPC, conversiones (por día del clic y por día de la conversión), CPL y cuota (ponderada por elegibles, lib/ads/share.ts), con la fila marcada si es festivo, si el día está incompleto, sin confirmar o sin datos («sin datos» nunca es 0; un día confirmado sin filas sí lo es), si es hoy y si hubo cambios de la agencia o del cliente; totales y diferencia con el anterior, y gráfico propio (SVG, sin librería). Por campaña: tabla ordenable. Por acción: principal o secundaria y aviso de las importadas y subidas que llegan con retraso (N2/E6). Por horas: un día de los últimos 60, con el porqué si no hay (solo existen desde que se sigue la cuenta; el latido solo descarga el día en curso). Descargar CSV de la tabla visible (en el navegador). Desde cada hallazgo y desde la pantalla Hallazgo, «Ver estos datos» abre la pestaña con las fechas y la campaña de la evidencia (o los últimos 14 días).',
+    status: 'built',
+    file: 'lib/ads/datos-views.ts',
+    when: 'Al abrir la pestaña o cambiar el periodo, la campaña o la vista.',
+    ai: 'Nada.',
+    code: 'Puro en lib/ads/datos.ts (periodo, agregación, comparación, marcas, enlace desde el hallazgo) y lib/ads/datos-csv.ts (CSV y orden, también en el navegador). Lecturas agregadas en SQL por tenant y cuenta (por día, por campaña, por día y acción, por hora); la cuota se lee por campaña y día solo de Búsqueda. Ver con «view»; sin acciones de servidor ni llamadas a Google.',
+    tables: ['ads_daily_campaign', 'ads_daily_conversion', 'ads_daily_coverage', 'ads_hourly_campaign', 'ads_campaign_status_daily', 'ads_change_events', 'ads_conversion_actions', 'ads_campaigns']
   }
 ];
