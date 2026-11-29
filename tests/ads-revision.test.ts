@@ -267,7 +267,9 @@ describe('Google Ads · revisión con la base de datos (modo simulado y una cuen
     const { monthView, scriptView, agreementView } = await import('@/lib/ads/revision-views');
     const { accountDetail } = await import('@/lib/ads/views');
     await saveCredentials(tid, 'SIM', 'prueba');
-    await saveGeneral(tid, { syncEnabled: true, historyMonths: 9, agencyEmailDomains: ['kijutech.com'] }, 'prueba');
+    // Descarga sin encender la descarga: así el planificador de la app local (con la imagen anterior y la misma base)
+    // no recoge trabajos de esta cuenta de prueba mientras corre la prueba (causa de fallos intermitentes).
+    await saveGeneral(tid, { syncEnabled: false, historyMonths: 9, agencyEmailDomains: ['kijutech.com'] }, 'prueba');
     expect((await runFullSync(tid)).errors).toEqual([]);
     await saveGeneral(tid, { syncEnabled: false }, 'prueba');
     await syncSchedules(tid);

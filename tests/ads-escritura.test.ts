@@ -153,7 +153,9 @@ describe('Google Ads · escritura con la base de datos (modo simulado)', () => {
     const { syncTerms, decideProposals, addTermListValue, removeTermListValue } = await import('@/lib/ads/terms');
     const w = await import('@/lib/ads/writes');
     await saveCredentials(tid, 'SIM', 'prueba');
-    await saveGeneral(tid, { syncEnabled: true, historyMonths: 4, agencyEmailDomains: ['kijutech.com'] }, 'prueba');
+    // Descarga sin encender la descarga: así el planificador de la app local (con la imagen anterior y la misma base)
+    // no recoge trabajos de esta cuenta de prueba mientras corre la prueba (causa de fallos intermitentes).
+    await saveGeneral(tid, { syncEnabled: false, historyMonths: 4, agencyEmailDomains: ['kijutech.com'] }, 'prueba');
     expect((await runFullSync(tid)).errors).toEqual([]);
     await saveGeneral(tid, { syncEnabled: false }, 'prueba');
     await syncSchedules(tid);
