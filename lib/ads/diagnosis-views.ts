@@ -84,7 +84,10 @@ export async function shadowView(tenantId: string, userId: number, now: Date = n
   const t = thresholdsOf(settings);
   const today = zonedParts(now, TZ).date;
   const since = addDays(today, -28);
-  const rows = (await ds.listDiagnoses(tenantId, { since, onlyInteresting: true })).filter((r) => Boolean(r.simulated) === sim);
+  // Lo que habría avisado se lee aparte (sin el límite de la lista): de ahí salen las estadísticas y «listo para encender».
+  const alertRows = (await ds.listDiagnoses(tenantId, { since, onlyAlert: true, limit: 5000 })).filter((r) => Boolean(r.simulated) === sim);
+  const quietRows = (await ds.listDiagnoses(tenantId, { since, onlyInteresting: true, limit: 300 })).filter((r) => Boolean(r.simulated) === sim && !r.wouldAlert);
+  const rows = [...alertRows, ...quietRows];
   const scores = await ds.scoresFor(tenantId, rows.map((r) => r.id));
   const items = rows.map((r) => toItem(r, scores, userId));
   const alerting = items.filter((i) => i.wouldAlert);
@@ -133,7 +136,7 @@ export async function shadowBadge(tenantId: string, userId: number, now: Date = 
   const settings = await getSettingsRow(tenantId);
   if (!settings || settings.authMode === 'none') return null;
   const sim = settings.authMode === 'sim';
-  const rows = (await ds.listDiagnoses(tenantId, { since: addDays(zonedParts(now, TZ).date, -14), onlyInteresting: true })).filter((r) => Boolean(r.simulated) === sim && r.wouldAlert);
+  const rows = (await ds.listDiagnoses(tenantId, { since: addDays(zonedParts(now, TZ).date, -14), onlyAlert: true, limit: 5000 })).filter((r) => Boolean(r.simulated) === sim);
   const scores = await ds.scoresFor(tenantId, rows.map((r) => r.id));
   const mine = new Set(scores.filter((s) => s.userId === userId).map((s) => s.diagnosisId));
   return { enabled: Boolean(diagnosisState(settings).enabled), pending: rows.filter((r) => !mine.has(r.id)).length, wouldAlert: rows.length };

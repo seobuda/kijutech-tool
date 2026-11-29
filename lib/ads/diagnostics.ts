@@ -25,6 +25,8 @@ import { externalEvents } from '@/lib/core/capabilities';
 import { reportError } from '@/lib/core/errors';
 import type { FindingDraft, RuleResult } from '@/lib/ads/finding-rules';
 import type { AdsAccount, AdsSettingsRow, AdsSyncStateRow } from '@/lib/db/schema';
+import { sql } from 'drizzle-orm';
+import { db } from '@/lib/db/drizzle';
 
 const DEFAULT_TZ = 'Europe/Madrid';
 /** Días de historia que se cargan: 90 de calibración + hasta 26 semanas de línea base + la semana. */
@@ -41,23 +43,26 @@ export type DiagnosisState = {
 };
 export const diagnosisState = (row: AdsSettingsRow | null): DiagnosisState => ((row?.state as { diagnosis?: DiagnosisState } | undefined)?.diagnosis ?? {}) as DiagnosisState;
 
-async function patchDiagnosisState(tenantId: string, row: AdsSettingsRow | null, patch: Partial<DiagnosisState>): Promise<void> {
-  await fs.patchSettingsState(tenantId, { diagnosis: { ...diagnosisState(row), ...patch } });
+/** Fusiona solo las claves dadas dentro de state.diagnosis, en la base (sin pisar lo que otra pasada o el interruptor escribió). */
+async function patchDiagnosisState(tenantId: string, patch: Partial<DiagnosisState>): Promise<void> {
+  await db.execute(sql`UPDATE ads_settings SET state = jsonb_set(coalesce(state, '{}'::jsonb), '{diagnosis}', coalesce(state->'diagnosis', '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb), updated_at = now() WHERE tenant_id = ${tenantId}`);
+}
+/** ¿Está encendido el hallazgo 13 ahora mismo? (se relee en cada cuenta: el interruptor puede cambiar durante la pasada). */
+async function enabledNow(tenantId: string): Promise<boolean> {
+  return Boolean(diagnosisState(await getSettingsRow(tenantId)).enabled);
 }
 
 /** Enciende o apaga el hallazgo 13 (admin). Al apagarlo, los hallazgos 13 vivos se cierran: vuelve a la sombra. */
 export async function setDiagnosisEnabled(tenantId: string, on: boolean, who: string): Promise<void> {
-  const row = await getSettingsRow(tenantId);
-  await patchDiagnosisState(tenantId, row, { enabled: on, enabledAt: new Date().toISOString(), enabledBy: who });
+  await patchDiagnosisState(tenantId, { enabled: on, enabledAt: new Date().toISOString(), enabledBy: who });
   if (!on) {
     for (const f of await fs.listFindings(tenantId)) if (f.kind === 'caida_leads' && (f.status === 'abierto' || f.status === 'silenciado')) await fs.updateFinding(tenantId, f.id, { status: 'resuelto', resolvedAt: new Date() });
   }
 }
 
-/** Guarda la calibración de umbral propuesta como los umbrales de partida (admin, APR-07: la aprueba una persona). */
+/** Guarda la última calibración (con su propuesta; la aplica un administrador, APR-07). */
 export async function saveCalibration(tenantId: string, calibration: Calibration): Promise<void> {
-  const row = await getSettingsRow(tenantId);
-  await patchDiagnosisState(tenantId, row, { calibration });
+  await patchDiagnosisState(tenantId, { calibration });
 }
 
 const healthOf = (states: AdsSyncStateRow[], accountId: string, now: Date, hour: number): DiagInput['health'] => {
@@ -82,6 +87,8 @@ async function refreshLag(tenantId: string, acc: AdsAccount, today: string, now:
   } catch (e) {
     // La consulta está sin verificar contra la v26: si Google la rechaza, la curva queda sin medir y se dice.
     if (!(e instanceof AdsApiError)) reportError({ source: 'ads', area: 'diagnostico', tenantId, message: 'Google Ads: error interno al pedir la curva de madurez', error: e, severity: 'aviso' });
+    // Se anota el intento: no se vuelve a pedir hasta dentro de una semana (sin curva, se supone plana y se dice).
+    await ds.saveLag(tenantId, acc.id, new Map([['__sin_medir__', {}]]), now).catch(() => undefined);
   }
 }
 
@@ -139,20 +146,38 @@ export async function runDiagnosis(tenantId: string, opts: { now?: Date; force?:
   const state = diagnosisState(settings);
   const states = await listSyncStates(tenantId);
   const accounts = (await listAccounts(tenantId, { simulated: sim })).filter((a) => a.tracked);
-  const inputs: { acc: AdsAccount; input: DiagInput; redo: boolean }[] = [];
+  const calibrationDue = Boolean(opts.calibrate) || now.getTime() - (state.calibration?.at ? Date.parse(state.calibration.at) : 0) > CALIBRATE_EVERY_DAYS * 86_400_000;
+  // ¿Qué cuentas hay que rehacer? Sin diagnóstico de hoy, «no comprobado», o con métricas descargadas después del último.
+  const plan: { acc: AdsAccount; today: string; prev: Awaited<ReturnType<typeof ds.diagnosisOn>>; redo: boolean }[] = [];
   for (const acc of accounts) {
     const today = zonedParts(now, acc.timeZone || DEFAULT_TZ).date;
     const prev = await ds.diagnosisOn(acc.id, today);
-    const redo = opts.force || !prev || prev.status === 'no_comprobado';
-    if (redo) await refreshLag(tenantId, acc, today, now);
-    inputs.push({ acc, input: await buildDiagInput(tenantId, acc, now, settings, states), redo });
+    const metricsAt = states.find((s) => s.scopeKey === acc.id && s.source === 'metricas')?.lastOkAt ?? null;
+    const redo = Boolean(opts.force) || !prev || prev.status === 'no_comprobado' || Boolean(metricsAt && metricsAt > prev.updatedAt);
+    plan.push({ acc, today, prev, redo });
+  }
+  const summary: DiagnosisRunSummary = { accounts: accounts.length, anomalous: 0, wouldAlert: 0, findings: 0 };
+  // Nada que rehacer ni que calibrar: solo, con el interruptor encendido, el hallazgo 13 al día con lo ya diagnosticado.
+  if (!plan.some((x) => x.redo) && !calibrationDue) {
+    if (await enabledNow(tenantId)) for (const x of plan) if (x.prev && (await applyFinding(tenantId, x.acc, x.prev.diagnosis as unknown as Diagnosis, x.prev.id, now))) summary.findings++;
+    await patchDiagnosisState(tenantId, { lastRunAt: now.toISOString() });
+    return summary;
+  }
+  const inputs: { acc: AdsAccount; input: DiagInput; redo: boolean; prev: (typeof plan)[number]['prev'] }[] = [];
+  for (const x of plan) {
+    if (x.redo) await refreshLag(tenantId, x.acc, x.today, now);
+    inputs.push({ acc: x.acc, input: await buildDiagInput(tenantId, x.acc, now, settings, states), redo: x.redo, prev: x.prev });
   }
   // PRO-09: anomalías del día en todas las cuentas (detección barata), antes del árbol de cada una.
   // Las que ya tienen un hecho duro propio (página caída, cuenta que no sirve…) no cuentan para la causa común.
   const anomalous = inputs.filter((x) => detect(x.input).anomaly && !x.input.facts.some((f) => HARD_FACT_KINDS.has(f.kind) || f.kind === 'medicion_rota')).length;
-  const summary: DiagnosisRunSummary = { accounts: inputs.length, anomalous, wouldAlert: 0, findings: 0 };
-  for (const { acc, input, redo } of inputs) {
-    if (!redo) continue;
+  summary.anomalous = anomalous;
+  for (const { acc, input, redo, prev } of inputs) {
+    if (!redo) {
+      // Sin rehacer el árbol: con el interruptor encendido (releído ahora), el 13 se pone al día con el de hoy.
+      if (prev && (await enabledNow(tenantId)) && (await applyFinding(tenantId, acc, prev.diagnosis as unknown as Diagnosis, prev.id, now))) summary.findings++;
+      continue;
+    }
     input.peers = { anomalous, total: inputs.length };
     const d = diagnose(input);
     // Cuenta en alta (7.3): las primeras 4 semanas solo interrupciones; lo demás va a la auditoría de entrada.
@@ -162,15 +187,15 @@ export async function runDiagnosis(tenantId: string, opts: { now?: Date; force?:
     }
     if (d.wouldAlert) summary.wouldAlert++;
     const id = await ds.upsertDiagnosis({ tenantId, accountId: acc.id, asOf: d.asOf, status: d.status, kpi: d.kpi, wouldAlert: d.wouldAlert, fyi: d.fyi, confidence: d.confidence, causeKind: d.causes[0]?.kind ?? null, title: d.title.slice(0, 300), exposure: d.exposure === null ? null : d.exposure.toFixed(2), currency: acc.currency, diagnosis: d as unknown as Record<string, unknown>, findingId: null });
-    if (state.enabled) {
+    // El interruptor se relee en cada cuenta: si un administrador lo apaga durante la pasada, no se abre ningún 13.
+    if (await enabledNow(tenantId)) {
       const fid = await applyFinding(tenantId, acc, d, id, now);
       if (fid) summary.findings++;
     }
   }
-  await patchDiagnosisState(tenantId, settings, { lastRunAt: now.toISOString() });
+  await patchDiagnosisState(tenantId, { lastRunAt: now.toISOString() });
   // Calibración semanal (o a petición) con 90 días de histórico.
-  const last = state.calibration?.at ? Date.parse(state.calibration.at) : 0;
-  if (inputs.length && (opts.calibrate || now.getTime() - last > CALIBRATE_EVERY_DAYS * 86_400_000)) {
+  if (inputs.length && calibrationDue) {
     await saveCalibration(tenantId, calibrateDiagnosis(inputs.map((x) => x.input), now));
     summary.calibrated = true;
   }

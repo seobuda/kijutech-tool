@@ -336,7 +336,7 @@ export async function accountDetail(tenantId: string, accountId: string, now: Da
 export async function findingViewById(tenantId: string, id: string, now: Date = new Date()): Promise<FindingView | null> {
   const f = await fs.getFinding(tenantId, id);
   if (!f) return null;
-  const row = (await fs.listFindings(tenantId, { accountId: f.accountId ?? undefined, includeClosedDays: 3650 })).find((r) => r.id === id);
+  const [row] = await fs.listFindings(tenantId, { id });
   if (!row) return null;
   return toView(row, await fs.responsesFor(tenantId, [id]), now);
 }

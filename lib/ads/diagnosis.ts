@@ -957,7 +957,8 @@ export function diagnose(a: DiagInput): Diagnosis {
     observations,
     coverage: { checked: checkedBranches, total: totalBranches },
     exposure: exposure > 0 ? exposure : null,
-    causeKey: `diagnostico:${a.accountId}:${winner?.kind ?? 'no_concluyente'}`
+    // Una causa viva por cuenta: si el porqué cambia de un día a otro, el mismo hallazgo se actualiza (no abre otro).
+    causeKey: `diagnostico:${a.accountId}`
   };
   if (where.length && top3 >= 0.6) d.observations = [`Dónde: ${where.slice(0, 3).map((w) => `«${w.name}» (${pctAbs(w.share)})`).join(', ')} concentran el ${pctAbs(Math.min(1, top3))} de lo que falta.`, ...d.observations];
   d.lines = {
@@ -1335,7 +1336,8 @@ export function calibrateDiagnosis(inputs: DiagInput[], at: Date, days = 90): Ca
   const grid = CALIBRATION_GRID.map((g) => ({ ...g, alerts: 0, perDay: 0 }));
   for (const a of inputs) {
     const series = buildSeries(a, { correctMaturity: false });
-    for (let i = 1; i <= days; i++) {
+    // Sin los 2 días más recientes: sus conversiones aún no han llegado enteras y sesgarían el recuento (sin corregir madurez).
+    for (let i = 3; i < days + 3; i++) {
       const asOf = addDays(a.today, -i);
       const ai = { ...a, today: asOf };
       for (const g of grid) if (detect(ai, { series, alfa: g.alfa, z: g.z }).anomaly) g.alerts++;

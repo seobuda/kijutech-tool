@@ -953,7 +953,7 @@ cuota de la parte superior se añade a `ext` de `ads_daily_campaign` (`metrics.s
 - **Sombra** (por defecto): cada pasada guarda `ads_diagnoses`; **no** crea hallazgo ni toca `ads_rule_runs`; en Hoy solo
   sale la banda «diagnóstico en sombra: N por puntuar».
 - **Encendido** (admin, en la pantalla de sombra): `applyRuleResults` con `caida_leads` (canal parte, precedencia como
-  8/6/11: los de rango superior de la cuenta lo tapan); causa = `diagnostico:<cuenta>:<tipo de causa>`; el diagnóstico
+  8/6/11: los de rango superior de la cuenta lo tapan); causa = `diagnostico:<cuenta>` (uno vivo por cuenta: si el porqué cambia de un día a otro, se actualiza el mismo); el diagnóstico
   queda enlazado (`finding_id`). Apagarlo cierra los 13 abiertos. Telegram sigue el interruptor general de avisos.
 - **Puntuar**: «acertado», «no acertado» (pide qué era) y «no sé»; una por persona. La pantalla propone encender con ≥ 14
   días de sombra, ≥ 10 puntuados, ≥ 70 % de acierto y los avisos al día dentro del tope [valores de partida]. Las
@@ -965,11 +965,19 @@ cuota de la parte superior se añade a `ext` de `ads_daily_campaign` (`metrics.s
 descarga en `syncSchedules`. Solo rehace las cuentas sin diagnóstico de hoy o con «no comprobado» (o todas con
 «Diagnosticar ahora»). Coste: 0 operaciones salvo la curva de madurez (1 por cuenta y semana). Sin IA.
 
+Una pasada rehace una cuenta si no tiene diagnóstico de hoy, si quedó «no comprobado» o si las métricas se descargaron
+después del último; si no hay nada que rehacer ni calibrar, sale enseguida (con el interruptor encendido, pone el 13 al
+día con el diagnóstico guardado). El interruptor se relee en cada cuenta y `state.diagnosis` se fusiona clave a clave en
+la base (`jsonb_set`), para que apagarlo durante una pasada no se pierda (revisor). Si la consulta de la curva falla, se
+anota el intento y no se repite en 7 días.
+
 ### D.7 Calibración (5.1 punto 5, 13.2)
 
 Una vez por semana (y con «Diagnosticar ahora»): para cada cuenta y cada uno de los últimos 90 días como si fuera hoy, la
 detección con cinco parejas (α, z) de 0,05 · 2,5 a 0,001 · 5. Propone la menos estricta cuyos avisos al día (toda la
-agencia) caben en `diagMaxPorDia` (1). Es una **propuesta**: la aplica un administrador con un botón (APR-07).
+agencia) caben en `diagMaxPorDia` (1). Es una **propuesta**: la aplica un administrador con un botón (APR-07). La
+repetición deja fuera los 2 días más recientes (sus conversiones aún no han llegado y se repiten sin corregir madurez).
+Límite conocido: «Diagnosticar ahora» rehace el diagnóstico del día y conserva las puntuaciones ya dadas a ese día.
 
 ### D.8 Decisiones (protocolo de decisión)
 

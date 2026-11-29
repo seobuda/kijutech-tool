@@ -168,7 +168,7 @@ export async function diagnosisOfFinding(tenantId: string, findingId: string): P
   return r ?? null;
 }
 export type DiagnosisListRow = AdsDiagnosisRow & { accountName: string | null; simulated: boolean | null };
-export async function listDiagnoses(tenantId: string, opts: { since: string; onlyInteresting?: boolean; accountId?: string; limit?: number }): Promise<DiagnosisListRow[]> {
+export async function listDiagnoses(tenantId: string, opts: { since: string; onlyInteresting?: boolean; onlyAlert?: boolean; accountId?: string; limit?: number }): Promise<DiagnosisListRow[]> {
   const rows = await db
     .select({ d: adsDiagnoses, accountName: adsAccounts.name, simulated: adsAccounts.simulated })
     .from(adsDiagnoses)
@@ -178,7 +178,8 @@ export async function listDiagnoses(tenantId: string, opts: { since: string; onl
         eq(adsDiagnoses.tenantId, tenantId),
         gte(adsDiagnoses.asOf, opts.since),
         opts.accountId ? eq(adsDiagnoses.accountId, opts.accountId) : sql`true`,
-        opts.onlyInteresting ? inArray(adsDiagnoses.status, ['anotado', 'diagnosticado', 'no_concluyente', 'no_comprobado']) : sql`true`
+        opts.onlyInteresting ? inArray(adsDiagnoses.status, ['anotado', 'diagnosticado', 'no_concluyente', 'no_comprobado']) : sql`true`,
+        opts.onlyAlert ? eq(adsDiagnoses.wouldAlert, true) : sql`true`
       )
     )
     .orderBy(desc(adsDiagnoses.asOf), desc(adsDiagnoses.wouldAlert))

@@ -24,7 +24,7 @@ export default async function AdsHomePage() {
   const [view, isAdmin, canEdit] = await Promise.all([todayView(user.tenantId), checkPermission('admin').then((r) => r.ok), checkPermission('edit').then((r) => r.ok)]);
   const { coverage, accounts, changes } = view;
   // Paso 6: diagnóstico de caídas en sombra (lo que habría avisado y lo que te falta puntuar).
-  const diag = await shadowBadge(user.tenantId, user.id);
+  const diag = await shadowBadge(user.tenantId, user.id).catch(() => null);
   const totalFindings = view.urgent.length + view.decide.decisions.length + view.decide.fyi.length + view.decide.below.length + view.waiting.length + view.overdue.length + view.following.length + view.technical.length + view.lots.length;
   const actions = (
     <div className="flex flex-wrap gap-2">

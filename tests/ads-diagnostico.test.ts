@@ -548,5 +548,15 @@ describe('Google Ads · diagnóstico con la base de datos (modo simulado)', () =
     await setDiagnosisEnabled(tid, false, 'prueba');
     const after = await db.select().from(adsFindings).where(and(eq(adsFindings.tenantId, tid), eq(adsFindings.kind, 'caida_leads'), eq(adsFindings.status, 'abierto')));
     expect(after).toHaveLength(0);
+    // Encenderlo otra vez sin rehacer el árbol (ya hay diagnóstico de hoy): la pasada normal pone el 13 al día.
+    await setDiagnosisEnabled(tid, true, 'prueba');
+    const again = await runDiagnosis(tid);
+    expect(again.findings).toBeGreaterThan(0);
+    await setDiagnosisEnabled(tid, false, 'prueba');
+    // El interruptor y la calibración conviven en state.diagnosis sin pisarse.
+    const { getSettingsRow } = await import('@/lib/ads/store');
+    const st = ((await getSettingsRow(tid))?.state as { diagnosis?: { enabled?: boolean; calibration?: unknown } }).diagnosis;
+    expect(st?.enabled).toBe(false);
+    expect(st?.calibration).toBeTruthy();
   }, 240_000);
 });
