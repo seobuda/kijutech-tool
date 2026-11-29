@@ -272,6 +272,12 @@ describe('Calibración en tabla propia y G7 de extremo a extremo (con la base)',
     // Nunca cambia solo: hasta aquí el umbral sigue igual.
     const [s0] = await db.select().from(adsSettings).where(eq(adsSettings.tenantId, tid));
     expect(thresholdsOf(s0).ritmoBanda).toBe(0.1);
+    // Fable (tanda 5, B1): con datos simulados no se cambia ningún umbral de verdad.
+    await expect(decideThresholdProposal(tid, 'ritmo_gasto', 'aprobada', { key: 'ritmoBanda', to: 0.15 }, { id: null as unknown as number, name: 'Prueba' }, null, apply)).rejects.toThrow(/modo simulado/);
+    expect(await db.select().from(adsThresholdDecisions).where(eq(adsThresholdDecisions.tenantId, tid))).toHaveLength(0);
+    // Para probar la aprobación, la agencia pasa a modo real con esas mismas cuentas como reales (solo en la prueba).
+    await db.execute(sql`UPDATE ads_settings SET auth_mode = 'service_account' WHERE tenant_id = ${tid}`);
+    await db.execute(sql`UPDATE ads_accounts SET simulated = false WHERE tenant_id = ${tid}`);
     // users.id 0 no existe: la decisión se guarda sin usuario (prueba sin sesión), con su nombre.
     await decideThresholdProposal(tid, 'ritmo_gasto', 'aprobada', { key: 'ritmoBanda', to: 0.15 }, { id: null as unknown as number, name: 'Prueba' }, null, apply);
     const [s1] = await db.select().from(adsSettings).where(eq(adsSettings.tenantId, tid));
@@ -283,6 +289,9 @@ describe('Calibración en tabla propia y G7 de extremo a extremo (con la base)',
     const after = (await usefulnessView(tid)).kinds.find((k) => k.kind === 'ritmo_gasto')!;
     expect(after).toMatchObject({ decided: 0, verdict: 'sin_datos', proposal: null, sinceDecision: true });
     await expect(decideThresholdProposal(tid, 'ritmo_gasto', 'descartada', { key: 'ritmoBanda', to: 0.15 }, { id: null as unknown as number, name: 'Prueba' }, null, apply)).rejects.toThrow(/Ya no hay ninguna propuesta/);
+    // Vuelta al modo simulado para la prueba siguiente.
+    await db.execute(sql`UPDATE ads_settings SET auth_mode = 'sim' WHERE tenant_id = ${tid}`);
+    await db.execute(sql`UPDATE ads_accounts SET simulated = true WHERE tenant_id = ${tid}`);
   });
 
   it('las cuentas del otro modo (reales con el modo simulado puesto) no cuentan', async () => {

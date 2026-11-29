@@ -135,9 +135,13 @@ export function UsefulnessView({ view, isAdmin }: { view: View; isAdmin: boolean
                                   </div>
                                 ) : (
                                   <div className="mt-2 flex flex-wrap gap-2">
-                                    <Button size="sm" disabled={pending} onClick={() => approve(k.kind, k.proposal!.key, k.proposal!.to)}>
-                                      Cambiar a {numEs(k.proposal.to)}
-                                    </Button>
+                                    {view.simulated ? (
+                                      <span className="text-sm text-muted-foreground">Modo simulado: con cuentas de prueba no se cambia ningún umbral de verdad.</span>
+                                    ) : (
+                                      <Button size="sm" disabled={pending} onClick={() => approve(k.kind, k.proposal!.key, k.proposal!.to)}>
+                                        Cambiar a {numEs(k.proposal.to)}
+                                      </Button>
+                                    )}
                                     <Button size="sm" variant="outline" disabled={pending} onClick={() => setDismissing(k.kind)}>
                                       Dejarlo como está
                                     </Button>

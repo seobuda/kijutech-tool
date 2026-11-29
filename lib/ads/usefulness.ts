@@ -361,6 +361,8 @@ export async function decideThresholdProposal(
     const p = k?.proposal;
     if (!k || !p) throw new UsefulnessError('Ya no hay ninguna propuesta para ese aviso: recarga la página.');
     if (p.key !== expect.key || p.to !== expect.to) throw new UsefulnessError('La propuesta ha cambiado desde que abriste la página: recarga y vuelve a mirarla.');
+    // Fable (tanda 5, B1): los umbrales son de toda la agencia. Con datos simulados no se cambia ninguno de verdad.
+    if (decision === 'aprobada' && view.simulated) throw new UsefulnessError('En modo simulado no se cambian los umbrales de verdad: las cifras son de cuentas de prueba.');
     await tx.insert(adsThresholdDecisions).values({
       tenantId,
       kind,
