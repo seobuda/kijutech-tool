@@ -14,7 +14,7 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/ads/client.ts',
     when: 'Al guardar la credencial y en cada consulta de la descarga.',
     ai: 'Nada.',
-    code: 'JWT RS256 firmado con node:crypto (sin dependencias) → token de 1 h en memoria. Cabeceras login-customer-id (la MCC) y developer-token si está guardado. Único archivo con la dirección de la API (barrera en las pruebas). Cada consulta suma una operación al día del Pacífico; al llegar al tope propio no se pide más hasta el día siguiente. «RESOURCE_EXHAUSTED» (cupo del día) no se reintenta; «RESOURCE_TEMPORARILY_EXHAUSTED», 429 y 5xx sí. No existe ninguna función que cambie una cuenta.',
+    code: 'JWT RS256 firmado con node:crypto (sin dependencias) → token de 1 h en memoria. Cabeceras login-customer-id (la MCC) y developer-token si está guardado. Único archivo con la dirección de la API (barrera en las pruebas). Cada consulta suma una operación al día del Pacífico, solo si cabe en el techo de su clase (lote 3A); al llegar al tope propio no se pide más hasta el día siguiente. «RESOURCE_EXHAUSTED» (cupo del día) no se reintenta; «RESOURCE_TEMPORARILY_EXHAUSTED», 429 y 5xx sí. No existe ninguna función que cambie una cuenta.',
     tables: ['ads_settings', 'ads_api_usage']
   },
   {
@@ -51,9 +51,9 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
       'Trabajo «ads.sincronizar»: los últimos 10 días por campaña (Google corrige días recientes) y por acción de conversión (por fecha de clic y por fecha de conversión), una consulta de control con el total de la cuenta y la foto de estado del día. Un día queda «completo» solo si ya cerró en la zona de la cuenta (más 3 h) y el total de la cuenta cuadra con la suma de campañas: solo entonces una campaña sin fila cuenta como 0.',
     status: 'built',
     file: 'lib/ads/sync.ts',
-    when: 'Cada 6 h por cuenta y a las 06:30 de Madrid (tarea del planificador «google ads»).',
+    when: 'Tres veces al día por reloj de Madrid: 06:30, 13:00 y 19:00 (tarea del planificador «google ads»; lote 3A, antes cada 6 h). El latido cubre el día en curso.',
     ai: 'Nada.',
-    code: '4 operaciones por cuenta. Las campañas eliminadas que salen en las métricas se dan de alta (el histórico no pierde nada). Las acciones de la MCC se guardan por su nombre de recurso. La foto de estado guarda la peor del día.',
+    code: '5 operaciones por cuenta y pasada, clase de cupo «vigilancia». Lote 3A: la consulta por campaña y la de conversiones tienen versión mínima de respaldo (solo coste, impresiones, clics y conversiones): si Google rechaza un campo de la completa, entra la mínima, lo que no trae queda «sin dato» y se anota (Ajustes lo enseña); al día siguiente se vuelve a probar la completa. La fuente se da por atrasada a las 16 h. Las campañas eliminadas que salen en las métricas se dan de alta (el histórico no pierde nada). Las acciones de la MCC se guardan por su nombre de recurso. La foto de estado guarda la peor del día.',
     tables: ['ads_daily_campaign', 'ads_daily_conversion', 'ads_daily_coverage', 'ads_campaign_status_daily']
   },
   {
@@ -65,7 +65,7 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/ads/sync.ts',
     when: 'Una vez por cuenta nueva; cada trabajo baja tramos durante 4 minutos y deja encolada la continuación.',
     ai: 'Nada.',
-    code: 'No se para en un tramo vacío (un cliente de temporada puede tener meses parados). El cursor va en ads_sync_state.',
+    code: 'No se para en un tramo vacío (un cliente de temporada puede tener meses parados). El cursor va en ads_sync_state y solo avanza con el tramo entero. Lote 3A: los últimos 180 días bajan al momento (clase «diaria»); el resto, de fondo y con su tope de operaciones al día (Ajustes, 300 de partida): si no cabe, se aplaza y el tramo cortado se repite entero, sin duplicar filas.',
     tables: ['ads_daily_campaign', 'ads_daily_conversion', 'ads_daily_coverage', 'ads_sync_state']
   },
   {
@@ -643,10 +643,37 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
       'Cada consulta GAQL de la herramienta (descarga diaria, auditoría, términos, llamadas y formularios, planificación, diagnóstico y lecturas de la escritura) con LIMIT 1 contra una cuenta: qué pasa, qué falla con el error literal de Google y qué deja sin comprobar. La tabla está en Google Ads → Ajustes → «Compatibilidad de las consultas». Solo lectura.',
     status: 'built',
     file: 'lib/ads/compat.ts',
-    when: 'Sola al descubrir la primera cuenta (o al cambiar la versión de la API o el modo, o si la anterior quedó incompleta), y con «Pasar la sonda» en Ajustes (admin).',
+    when: 'Trabajo propio «ads.sonda» (lote 3A, 600 s, un intento): se encola al descubrir la primera cuenta (o al cambiar la versión de la API o el modo, o si la anterior quedó incompleta) y con «Pasar la sonda» en Ajustes (admin).',
     ai: 'Nada.',
-    code: 'Unas 65 operaciones del cupo (cuentan en el contador de siempre); el cupo agotado la deja «incompleta». La lista sale de un registro con una entrada por cada clave de consulta: una consulta nueva sin su entrada no compila. Con «SIM» responde el simulador, que «no reconoce» campaign.start_date a propósito para ejercitar la rama de error y la variante de respaldo.',
+    code: 'Unas 65 operaciones del cupo, clase «fondo»; el cupo agotado la deja «incompleta». Progreso guardado cada 10 consultas: la siguiente sigue desde donde se quedó (misma versión, modo y cuentas, en 24 h). Dos cuentas: la de más gasto en Búsqueda y la de más gasto en Performance Max, que solo repite lo que pasó sin filas («pasa con datos» frente a «pasa, sin filas: lectura sin probar»). La lista sale de un registro con una entrada por cada clave de consulta: una consulta nueva sin su entrada no compila. Con «SIM» responde el simulador, que «no reconoce» campaign.start_date a propósito para ejercitar la rama de error y la variante de respaldo.',
     tables: ['ads_settings', 'ads_api_usage']
+  },
+  // --- Lote 3A «Cupo y descarga» (29 nov 2026): clases de cupo y repaso de conversiones tardías ---
+  {
+    id: 'ads-cupo-clases',
+    lane: 'Conectar',
+    name: 'Cupo por clases: la vigilancia de la mañana nunca se queda ciega (lote 3A)',
+    description:
+      'El día del cupo de Google acaba a las 09:00 de Madrid (08:00 unas semanas al año), justo después de la descarga de la mañana. Cada consulta tiene su clase con su techo sobre el tope propio: de fondo (histórico antiguo, sonda, «Repetir») hasta el 60 %, diaria (estructura, auditoría, términos, señales, planificación, diagnóstico, repaso) hasta el 85 %, vigilancia (latido, métricas, cambios, lista de cuentas y lecturas de la escritura) hasta el 100 %. Ajustes enseña lo gastado por clase y tipo de trabajo, lo aplazado y la previsión del día. Con la conexión real, las cuentas nuevas llegan sin seguir y al activarlas se avisa de lo que cuestan.',
+    status: 'built',
+    file: 'lib/ads/quota.ts',
+    when: 'En cada consulta a Google Ads (cliente) y al abrir Ajustes.',
+    ai: 'Nada.',
+    code: 'Una sola sentencia suma la operación al total y a su clase y tipo solo si cabe (un rechazo no cuenta; se anota como aplazada). El histórico antiguo tiene además su tope por día. Cada petición tiene su tiempo máximo (2 min) aunque el trabajo pase su señal. La auditoría, los términos, las señales, la planificación y el repaso arrancan por primera vez en las 3 horas que siguen al reinicio del cupo (09:15-12:15). Las cifras de consumo por cuenta son estimaciones del plan; lo medido está al lado.',
+    tables: ['ads_api_usage', 'ads_settings', 'ads_accounts']
+  },
+  {
+    id: 'ads-repaso',
+    lane: 'Descargar',
+    name: 'Repaso de conversiones tardías (lote 3A)',
+    description:
+      'Trabajo semanal «ads.repaso» por cuenta: vuelve a pedir los días −45 a −11 y, una vez al mes, −90 a −46. Google atribuye la conversión al día del clic y la sigue corrigiendo (y las subidas del CRM llegan días después): sin esto, el cierre de mes y el CPL de 30 días quedarían por debajo de Google Ads.',
+    status: 'built',
+    file: 'lib/ads/sync.ts',
+    when: 'Cada 7 días por cuenta; la primera vez, en la ventana que sigue al reinicio del cupo.',
+    ai: 'Nada.',
+    code: '3 operaciones por tramo, clase «diaria». Guarda en el cursor de «métricas» cuánto cambiaron conversiones y coste en cada tramo (para saber si hay que alargar la ventana). No toca la salud de la fuente; el cupo agotado lo aplaza.',
+    tables: ['ads_daily_campaign', 'ads_daily_conversion', 'ads_daily_coverage', 'ads_sync_state']
   },
   // --- Mejoras D9 y G3 (29 nov 2026): medición inflada y estado de Smart Bidding ---
   {

@@ -29,7 +29,7 @@ export function CompatView({ compat, accounts, simulated }: { compat: CompatStat
   const rows = useMemo(() => (compat?.results ?? []).filter((r) => !onlyFailed || r.ok !== true), [compat, onlyFailed]);
 
   const probe = () => {
-    if (!window.confirm(`¿Pasar la sonda? Son unas ${compat?.results.length ?? 65} consultas de solo lectura que cuentan en el cupo diario de operaciones.`)) return;
+    if (!window.confirm(`¿Pasar la sonda? Son unas ${compat?.results.length ?? 65} consultas de solo lectura (y algunas más en una segunda cuenta para lo que salga sin filas) que cuentan en el cupo diario de operaciones, como trabajo de fondo: si el cupo va justo, espera al día siguiente.`)) return;
     start(async () => {
       const r = await runAdsCompatProbeAction(accountId || null);
       setMsg(r.ok ? { ok: true, text: r.message } : { ok: false, text: r.error });
@@ -42,12 +42,12 @@ export function CompatView({ compat, accounts, simulated }: { compat: CompatStat
   return (
     <Section
       title="Compatibilidad de las consultas"
-      description={`Cada consulta de la herramienta, con LIMIT 1, contra una cuenta: si Google no reconoce un campo, rechaza la consulta entera y deja sin comprobar lo que dependa de ella. Se pasa sola con la primera cuenta y al cambiar la versión de la API; aquí, cuando quieras (unas 65 operaciones del cupo).${simulated ? ' En modo simulado responde el simulador, que «no reconoce» las fechas de campaña con su nombre corto a propósito.' : ''}`}
+      description={`Cada consulta de la herramienta, con LIMIT 1, contra la cuenta con más gasto en Búsqueda: si Google no reconoce un campo, rechaza la consulta entera y deja sin comprobar lo que dependa de ella. Lo que pasa sin filas se repite en la cuenta con más gasto en Performance Max. Se pasa sola con la primera cuenta y al cambiar la versión de la API; aquí, cuando quieras (unas 65 operaciones del cupo). Corre en segundo plano y guarda el progreso cada 10 consultas.${simulated ? ' En modo simulado responde el simulador, que «no reconoce» las fechas de campaña con su nombre corto a propósito.' : ''}`}
     >
       <div className="flex flex-wrap items-end gap-3 px-5 py-4">
         {accounts.length > 0 && (
           <label className="text-sm">
-            <span className="mb-1 block text-xs text-muted-foreground">Cuenta para la sonda</span>
+            <span className="mb-1 block text-xs text-muted-foreground">Primera cuenta para la sonda (la segunda la elige la herramienta)</span>
             <select aria-label="Cuenta para la sonda" className="w-full max-w-72 rounded-md border bg-background px-2 py-1.5" value={accountId} disabled={pending} onChange={(e) => setAccountId(e.target.value)}>
               {accounts.map((a) => (
                 <option key={a.id} value={a.id}>
@@ -57,8 +57,8 @@ export function CompatView({ compat, accounts, simulated }: { compat: CompatStat
             </select>
           </label>
         )}
-        <Button variant="outline" onClick={probe} disabled={pending || accounts.length === 0}>
-          <FlaskConical aria-hidden /> {pending ? 'Pasando la sonda…' : 'Pasar la sonda'}
+        <Button variant="outline" onClick={probe} disabled={pending || accounts.length === 0 || Boolean(compat?.inProgress)}>
+          <FlaskConical aria-hidden /> {compat?.inProgress ? 'Sonda en marcha…' : pending ? 'Encolando…' : 'Pasar la sonda'}
         </Button>
         {compat && compat.results.some((r) => r.ok === true) && (
           <label className="flex items-center gap-2 text-sm">
@@ -82,7 +82,8 @@ export function CompatView({ compat, accounts, simulated }: { compat: CompatStat
       ) : (
         <>
           <div className="border-t px-5 py-3 text-sm">
-            Última sonda: {new Date(compat.at).toLocaleString('es-ES')} · cuenta {compat.customerId} · API {compat.apiVersion}
+            {compat.inProgress ? 'Sonda en marcha (progreso guardado)' : 'Última sonda'}: {new Date(compat.at).toLocaleString('es-ES')} · cuenta {compat.customerId}
+            {compat.secondCustomerId ? ` y ${compat.secondCustomerId}` : ''} · API {compat.apiVersion}
             {compat.mode === 'sim' ? ' (simulada)' : ''} · por {compat.by}. <strong>{compat.passed}</strong> de {compat.queries} pasan
             {compat.failed ? (
               <>
@@ -90,7 +91,12 @@ export function CompatView({ compat, accounts, simulated }: { compat: CompatStat
               </>
             ) : null}
             .{compat.preferred.campaign_dates && <> Fechas de campaña: variante «{compat.preferred.campaign_dates === 'date' ? 'start_date' : 'start_date_time'}».</>}
-            {!compat.complete && <span className="block text-warning-strong">Incompleta: {compat.stoppedReason}</span>}
+            {!compat.complete && !compat.inProgress && <span className="block text-warning-strong">Incompleta: {compat.stoppedReason ?? 'se cortó a mitad'}. La próxima sigue desde donde se quedó.</span>}
+            {compat.results.some((r) => r.ok === true && !r.rows) && (
+              <span className="block text-muted-foreground">
+                {compat.results.filter((r) => r.ok === true && !r.rows).length} consulta(s) pasan pero sin filas en ninguna cuenta: Google las acepta, pero cómo se leen sus datos aún no está probado.
+              </span>
+            )}
             {criticalFailed.length > 0 && (
               <span className="block text-destructive">
                 {criticalFailed.length} consulta(s) de la descarga diaria fallan: su fuente queda sin datos y sus reglas dicen «no comprobado» hasta corregir el campo.
@@ -118,7 +124,11 @@ export function CompatView({ compat, accounts, simulated }: { compat: CompatStat
                       </td>
                       <td className="px-3 py-2.5">
                         {r.ok === true ? (
-                          <Badge tone="success">pasa{r.rows ? '' : ' (sin filas)'}</Badge>
+                          r.rows ? (
+                            <Badge tone="success">pasa con datos</Badge>
+                          ) : (
+                            <Badge tone="neutral">pasa, sin filas: lectura sin probar</Badge>
+                          )
                         ) : r.ok === false ? (
                           <Badge tone={r.critical ? 'danger' : 'warning'}>{r.critical ? 'falla · crítica' : 'falla'}</Badge>
                         ) : (

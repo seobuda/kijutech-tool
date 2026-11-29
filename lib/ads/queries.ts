@@ -83,6 +83,10 @@ export type AuditQueryKey =
 
 /** Mejora D2: las dos formas conocidas de las fechas de la campaña [sin verificar cuál vale en v26]. */
 export type CampaignDatesVariant = 'date' | 'date_time';
+/** Lote 3A (R7): variante completa o mínima de las consultas críticas (métricas diarias, conversiones y latido). */
+export type CriticalVariant = 'full' | 'min';
+export const CRITICAL_VARIANT_KEYS = ['campaign_daily', 'conversion_daily', 'campaign_hourly'] as const;
+export type CriticalKey = (typeof CRITICAL_VARIANT_KEYS)[number];
 export const CAMPAIGN_DATES_VARIANTS: CampaignDatesVariant[] = ['date', 'date_time'];
 
 export type AdsQuery = { key: QueryKey; gaql: string; params: Record<string, string | number> };
@@ -217,26 +221,36 @@ export const Q = {
        FROM expanded_landing_page_view WHERE segments.date BETWEEN '${assertYmd(from)}' AND '${assertYmd(to)}' AND metrics.impressions > 0`,
       { from, to }
     ),
-  /** Métricas por campaña y día, con los campos de la campaña: da de alta las eliminadas (R5 I10). Sin filtrar REMOVED. */
-  campaignDaily: (from: string, to: string) =>
+  /** Métricas por campaña y día, con los campos de la campaña: da de alta las eliminadas (R5 I10). Sin filtrar REMOVED.
+   *  Lote 3A (R7): variante «min» de respaldo, solo con coste, impresiones, clics y conversiones (sin cuotas ni conversiones
+   *  por fecha de conversión, que quedan en null = «sin dato»). */
+  campaignDaily: (from: string, to: string, variant: CriticalVariant = 'full') =>
     q(
       'campaign_daily',
-      `SELECT campaign.id, campaign.name, campaign.status, campaign.advertising_channel_type, segments.date,
+      variant === 'min'
+        ? `SELECT campaign.id, campaign.name, campaign.status, campaign.advertising_channel_type, segments.date,
+       metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions
+       FROM campaign WHERE segments.date BETWEEN '${assertYmd(from)}' AND '${assertYmd(to)}'`
+        : `SELECT campaign.id, campaign.name, campaign.status, campaign.advertising_channel_type, segments.date,
        metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions, metrics.conversions_value,
        metrics.all_conversions, metrics.conversions_by_conversion_date, metrics.search_impression_share,
        metrics.search_budget_lost_impression_share, metrics.search_rank_lost_impression_share,
        metrics.search_top_impression_share
        FROM campaign WHERE segments.date BETWEEN '${assertYmd(from)}' AND '${assertYmd(to)}'`,
-      { from, to }
+      { from, to, variant }
     ),
-  /** Conversiones por acción (fecha de clic y fecha de conversión). Incluye las acciones de la MCC (R5 I5). */
-  conversionDaily: (from: string, to: string) =>
+  /** Conversiones por acción (fecha de clic y fecha de conversión). Incluye las acciones de la MCC (R5 I5).
+   *  Lote 3A (R7): variante «min» solo con las conversiones por fecha de clic. */
+  conversionDaily: (from: string, to: string, variant: CriticalVariant = 'full') =>
     q(
       'conversion_daily',
-      `SELECT campaign.id, segments.date, segments.conversion_action, metrics.conversions, metrics.all_conversions,
+      variant === 'min'
+        ? `SELECT campaign.id, segments.date, segments.conversion_action, metrics.conversions
+       FROM campaign WHERE segments.date BETWEEN '${assertYmd(from)}' AND '${assertYmd(to)}'`
+        : `SELECT campaign.id, segments.date, segments.conversion_action, metrics.conversions, metrics.all_conversions,
        metrics.conversions_value, metrics.conversions_by_conversion_date, metrics.all_conversions_by_conversion_date
        FROM campaign WHERE segments.date BETWEEN '${assertYmd(from)}' AND '${assertYmd(to)}'`,
-      { from, to }
+      { from, to, variant }
     ),
   /** Consulta de control: el total de la cuenta por día, sin segmentar por campaña (R5 G1). */
   customerDaily: (from: string, to: string) =>
@@ -257,14 +271,18 @@ export const Q = {
   /** Mejora D2: estado de Smart Bidding, aparte de la foto de estado (si el campo falla, `metricas` sigue sana). */
   campaignBiddingStatus: () =>
     q('campaign_bidding_status', `SELECT campaign.id, campaign.bidding_strategy_system_status FROM campaign WHERE campaign.status != 'REMOVED'`),
-  /** Latido: hoy por horas (R5 G3). `day` es «hoy» en la zona de la cuenta. */
-  campaignHourly: (day: string) =>
+  /** Latido: hoy por horas (R5 G3). `day` es «hoy» en la zona de la cuenta. Lote 3A (R7): variante «min» sin los campos
+   *  descriptivos de la campaña (id, hora y las cuatro métricas básicas). */
+  campaignHourly: (day: string, variant: CriticalVariant = 'full') =>
     q(
       'campaign_hourly',
-      `SELECT campaign.id, campaign.name, campaign.status, campaign.advertising_channel_type, segments.hour,
+      variant === 'min'
+        ? `SELECT campaign.id, segments.hour, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions
+       FROM campaign WHERE segments.date = '${assertYmd(day)}'`
+        : `SELECT campaign.id, campaign.name, campaign.status, campaign.advertising_channel_type, segments.hour,
        metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions
        FROM campaign WHERE segments.date = '${assertYmd(day)}'`,
-      { day }
+      { day, variant }
     ),
   /** Historial de cambios desde el cursor (hora local de la cuenta), ordenado y con LIMIT 10.000 (R5 I6). */
   changeEvents: (fromLocal: string, toLocal: string, limit = 10_000) =>

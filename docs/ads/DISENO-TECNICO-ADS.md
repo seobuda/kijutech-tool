@@ -2302,3 +2302,73 @@ mencionan el estado de la puja y dicen que no los hace menos ciertos, sin bajar 
    parecidos (lo vio la prueba: un lote salía con 25 de 25).
 4. Cartera carga los cambios de presupuesto para que su previsión coincida con la regla (consulta pequeña: 9 días,
    solo `CAMPAIGN_BUDGET`).
+
+## Mejora R1 R2 R3 R5 R7 R8 N4 · Lote 3A «Cupo y descarga» (29 nov 2026)
+
+Origen: `docs/ads/PLAN-HASTA-CUENTA-REAL.md` §1 (R1-R8) y §2.1 (N4). Requisito duro para conectar la primera cuenta real.
+Objetivo: con 25 cuentas y el cupo del nivel Explorer (2.880 operaciones al día **[supuesto]**), la vigilancia de la mañana
+nunca se queda ciega.
+
+**Clases de cupo (R1, `lib/ads/quota.ts`).** Cada consulta lleva clase y tipo de trabajo. Techos sobre el tope propio:
+fondo 60 % (histórico antiguo, sonda, «Repetir» de auditoría y «Rehacer» de planificación), diaria 85 % (estructura,
+auditoría, términos, señales, planificación, diagnóstico, repaso, histórico de 180 días), vigilancia 100 % (latido,
+métricas, cambios, lista de cuentas, lecturas de la escritura). El tipo se deduce de la clave de la consulta, así que
+auditoría, términos, señales, planificación, diagnóstico y escritura no cambian su código; el histórico, el repaso y la
+sonda lo dicen ellos. Las lecturas de la escritura son vigilancia: con la reserva de la pausa de emergencia
+(`budget × 1,1 + 50`) su techo sigue siendo el de antes.
+
+**Admisión atómica y rechazos que no cuentan (R8, `store.admitUsage`).** Un `INSERT … ON CONFLICT DO UPDATE … WHERE
+operations < techo AND by_kind[clase][tipo] < tope_del_tipo RETURNING`: suma al total y a `by_kind` solo si cabe. Sin
+fila devuelta, `cupo_propio` (el mensaje dice si fue el techo de la clase o el tope del tipo) y la operación se anota en
+`by_kind.aplazadas`. Migración **0095** (aditiva): `ads_api_usage.by_kind jsonb NOT NULL DEFAULT '{}'`. Las escrituras
+siguen sumando por su vía (`bumpUsageBy`): en Ajustes salen como «Escrituras y sin clase».
+
+**Calendario (R1.4 y R2).** Métricas en tres pasadas por reloj de Madrid (06:30, 13:00 y 19:00; `dueMetricSlot`, solo la
+última vencida si el servidor estuvo parado); la programación periódica de `ads.sincronizar` se apaga «por el sistema».
+Con la noche de 11,5 h, la fuente «métricas» se da por atrasada a las 16 h (`expectedEveryMinutes` 480). Auditoría,
+términos, señales, planificación y repaso tienen su primera ejecución en las 3 horas que siguen al reinicio del cupo
+(medianoche del Pacífico + 15 min, con su desfase estable por cuenta), y la auditoría que encola el fin del histórico,
+también. Con la credencial real, las cuentas nuevas llegan **sin seguir**; al activar una, Ajustes avisa del coste
+estimado (régimen + primer día) y de lo que queda hoy. Una cuenta real que vuelve a estar activa tampoco se sigue sola.
+
+**Histórico en dos fases (R2.2).** Los tramos cuyo final está en los últimos 180 días (más los 10 de las métricas) van
+como «diaria»; los demás, como «fondo» con `historyOpsPerDay` (300 de partida, `ads_settings.state`, editable en Ajustes
+de 30 a 5.000). El cursor solo avanza con el tramo entero: un tramo cortado se repite entero y, como todo es «guardar
+encima», sin duplicar filas.
+
+**Tiempo máximo por petición (R3).** `requestSignal(señal, ms)` = `AbortSignal.any([señal, timeout])` en el token (20 s),
+la consulta (120 s) y la escritura (60 s).
+
+**Repaso de conversiones tardías (R5).** Trabajo `ads.repaso` cada 7 días por cuenta: `pullRange` de −45 a −11 y, si no se
+hizo este mes, de −90 a −46 (3 operaciones por tramo, «diaria»). Antes y después suma conversiones y coste guardados del
+tramo y lo deja en el cursor de «métricas» (`repaso`), sin tocar la salud de la fuente. Decisión: el cursor de «métricas»
+en vez de una fuente nueva, porque `ads_sync_state.source` tiene un CHECK con la lista cerrada y ampliarlo exige quitarlo y
+volverlo a poner (línea roja de migraciones destructivas).
+
+**Respaldo mínimo de las consultas críticas (R7).** `campaign_daily`, `conversion_daily` y `campaign_hourly` tienen variante
+`min` (coste, impresiones, clics y conversiones). `criticalRows` prueba la completa y solo con «campo no reconocido» pasa
+a la mínima; lo que no trae queda en null (= «sin dato», nunca 0). Se anota en `ads_settings.state.minimalQueries`
+(clave → día del Pacífico) y en el cursor de la fuente de la cuenta (`minimal_<clave>`); el resto del día se pide primero
+la mínima (no se gasta una operación por pasada) y al día siguiente se vuelve a probar la completa. Ajustes lo enseña.
+Cero operaciones de más cuando todo va bien. **[supuesto]** Que los nombres de la mínima existan en v26: son los mismos de
+la completa, que ya prueba la sonda.
+
+**Sonda como trabajo propio (N4).** `ads.sonda` (600 s, un intento, «fondo»). «Descubrir» y el botón la encolan (clave
+única: nunca dos a la vez). Guarda el progreso cada 10 consultas y, si la anterior quedó a medias (tiempo o cupo) con la
+misma versión, modo y cuentas en las últimas 24 h, sigue desde ahí. Dos cuentas: la de más gasto en Búsqueda (o la
+elegida) y la de más gasto en PMax; la segunda solo repite lo que pasó sin filas. La tabla distingue «pasa con datos» de
+«pasa, sin filas: lectura sin probar». Sin gasto todavía (conexión recién hecha) va con una sola cuenta.
+
+**Consumo estimado [estimación, no medido].** Régimen por cuenta y día: 67 operaciones (estructura 14, métricas 15,
+cambios 5, latido 16, auditoría 7, términos 4, señales 2, planificación 3, repaso 1). Primer día: +23 (histórico de 180
+días, primera auditoría y planificación) y unas 33 de histórico antiguo aplazable con 37 meses. 25 cuentas en régimen ≈
+1.675 (67 % de 2.500). El primer día con las 25 sigue sin caber entero (plan R2): ahora lo que no cabe es lo aplazable.
+
+**Pruebas (`tests/ads-cupo.test.ts`).** Primer día simulado con 25 cuentas: ninguna consulta de vigilancia rechazada,
+tampoco la mañana siguiente; el histórico antiguo para en 300 y un bucle de 400 reintentos de noche se corta entero; el
+desglose cuadra con el total. Corte a mitad del histórico y reanudación: las filas guardadas son exactamente las del
+simulador para el tramo y cada día tiene una sola cobertura. Sonda cortada por el cupo que sigue sin repetir. Cambio de
+hora: medianoche del Pacífico a las 09:00 o a las 08:00 de Madrid según la semana, día de 23 h, y las tres pasadas de
+métricas una vez al día también los domingos del cambio.
+
+**Fuera de este lote.** R4 (núcleo, pendiente de Enric), R6 (lote 3B), R9-R12.

@@ -8,8 +8,9 @@ import 'server-only';
 //  - Autenticación con cuenta de servicio: JWT RS256 firmado con node:crypto (sin dependencias), cambiado por un token de
 //    acceso que se guarda en memoria hasta 60 s antes de caducar. Cabeceras: Authorization, login-customer-id (la MCC) y
 //    developer-token si está guardado (diseño §1).
-//  - Cupo: cada consulta suma una operación al día del Pacífico en ads_api_usage; al llegar al tope propio
-//    (daily_ops_budget) no se pide nada más hasta el día siguiente.
+//  - Cupo: cada consulta suma una operación al día del Pacífico en ads_api_usage. Lote 3A (R1, R8): cada consulta lleva
+//    una clase (vigilancia 100 %, diaria 85 %, fondo 60 % del tope propio, lib/ads/quota.ts) y solo sale si cabe en el
+//    techo de su clase; un rechazo no cuenta. R3: cada petición tiene su propio tiempo máximo aunque el trabajo pase su señal.
 //  - Errores: `AdsApiError` con un mensaje en español y el código literal de Google (sin secretos). RESOURCE_EXHAUSTED
 //    (cupo del día) no se reintenta; RESOURCE_TEMPORARILY_EXHAUSTED, 429 y 5xx sí, con la espera que trae el error.
 //  - Modo simulado (credencial «SIM»): responde sim.ts y nunca sale a internet.
@@ -18,7 +19,8 @@ import { pacificDay, retryDelayMs, type ServiceAccountKey } from '@/lib/ads/rule
 import { SimApiFailure, simMutate, simQuery, SIM_MCC } from '@/lib/ads/sim';
 import { checkMutateOperations, type MutateOperation } from '@/lib/ads/write-rules';
 import type { AdsQuery, ApiRow } from '@/lib/ads/queries';
-import { bumpUsage, recordUsageError } from '@/lib/ads/store';
+import { admitUsage, getUsage, recordDeferred, recordUsageError } from '@/lib/ads/store';
+import { classCap, KIND_CLASS, kindForQuery, rejectionMessage, type QuotaClass, type QuotaKind } from '@/lib/ads/quota';
 
 const API_HOST = 'https://googleads.googleapis.com';
 const SCOPE = 'https://www.googleapis.com/auth/adwords';
@@ -72,6 +74,12 @@ export function forgetAdsToken(key?: ServiceAccountKey | null): void {
   else tokens().clear();
 }
 
+/** R3: el tiempo máximo de cada petición vale también cuando el trabajo pasa su propia señal (antes solo sin señal). */
+export function requestSignal(signal: AbortSignal | undefined, ms: number): AbortSignal {
+  const own = AbortSignal.timeout(ms);
+  return signal ? AbortSignal.any([signal, own]) : own;
+}
+
 async function accessToken(key: ServiceAccountKey, signal?: AbortSignal): Promise<string> {
   const cacheKey = `${key.clientEmail}:${key.privateKeyId}`;
   const hit = tokens().get(cacheKey);
@@ -82,7 +90,7 @@ async function accessToken(key: ServiceAccountKey, signal?: AbortSignal): Promis
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: signServiceAccountJwt(key) }).toString(),
-      signal: signal ?? AbortSignal.timeout(20_000)
+      signal: requestSignal(signal, 20_000)
     });
   } catch {
     throw new AdsApiError('red', 'No se pudo contactar con Google para pedir el token de acceso.');
@@ -127,13 +135,28 @@ export function translateApiError(status: number, raw: unknown): AdsApiError {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Una consulta GAQL a una cuenta (todas las filas). Cuenta una operación del cupo por intento. */
-export async function runQuery(conn: AdsConnection, customerId: string, query: AdsQuery, opts: { signal?: AbortSignal; now?: Date } = {}): Promise<ApiRow[]> {
+/**
+ * Lote 3A: clase de cupo y tipo de trabajo de una consulta. Por defecto el tipo sale de la clave de la consulta y la clase,
+ * del tipo; `kindCap` es el tope propio del tipo en el día (el histórico antiguo).
+ */
+export type QuotaOpts = { cls?: QuotaClass; kind?: QuotaKind; kindCap?: number | null };
+export type QueryOpts = { signal?: AbortSignal; now?: Date } & QuotaOpts;
+
+/** Una consulta GAQL a una cuenta (todas las filas). Cuenta una operación del cupo por intento, solo si cabe en su clase. */
+export async function runQuery(conn: AdsConnection, customerId: string, query: AdsQuery, opts: QueryOpts = {}): Promise<ApiRow[]> {
   if (!/^\d{10}$/.test(customerId)) throw new AdsApiError('consulta', 'El id de la cuenta de Google Ads no es válido (10 dígitos).');
   const day = pacificDay(opts.now ?? new Date());
+  const kind = opts.kind ?? kindForQuery(query.key);
+  const cls = opts.cls ?? KIND_CLASS[kind];
+  const kindCap = opts.kindCap ?? null;
   for (let attempt = 1; ; attempt++) {
-    const used = await bumpUsage(conn.tenantId, day);
-    if (used > conn.dailyOpsBudget) throw new AdsApiError('cupo_propio', `Se ha llegado al tope propio de ${conn.dailyOpsBudget} operaciones al día; la descarga sigue mañana (se puede subir en Ajustes).`);
+    const used = await admitUsage(conn.tenantId, day, { cls, kind, cap: classCap(conn.dailyOpsBudget, cls), kindCap });
+    if (used === null) {
+      await recordDeferred(conn.tenantId, day, kind).catch(() => undefined);
+      // ¿Lo frenó el tope del tipo o el techo de la clase? (solo se mira al rechazar, que es raro).
+      const byKindCap = kindCap !== null && ((await getUsage(conn.tenantId, day).catch(() => null))?.byKind[cls]?.[kind] ?? 0) >= kindCap;
+      throw new AdsApiError('cupo_propio', rejectionMessage(conn.dailyOpsBudget, cls, byKindCap ? { kind, cap: kindCap! } : null));
+    }
     try {
       if (conn.mode === 'sim') {
         try {
@@ -167,7 +190,7 @@ export function isUnrecognizedFieldError(e: unknown): boolean {
  * Prueba en orden y pasa a la siguiente SOLO si Google dice «campo no reconocido»; cualquier otro error sale tal cual.
  * Cada intento cuenta en el cupo como una consulta normal. Devuelve las filas y el índice de la variante que pasó.
  */
-export async function runQueryVariants(conn: AdsConnection, customerId: string, variants: AdsQuery[], opts: { signal?: AbortSignal; now?: Date } = {}): Promise<{ rows: ApiRow[]; variant: number }> {
+export async function runQueryVariants(conn: AdsConnection, customerId: string, variants: AdsQuery[], opts: QueryOpts = {}): Promise<{ rows: ApiRow[]; variant: number }> {
   if (!variants.length) throw new AdsApiError('consulta', 'No hay ninguna variante de la consulta.');
   let last: unknown = null;
   for (let i = 0; i < variants.length; i++) {
@@ -192,7 +215,7 @@ async function callApi(conn: AdsConnection, customerId: string, query: AdsQuery,
       method: 'POST',
       headers,
       body: JSON.stringify({ query: query.gaql }),
-      signal: signal ?? AbortSignal.timeout(120_000)
+      signal: requestSignal(signal, 120_000)
     });
   } catch {
     throw new AdsApiError('red', 'No se pudo contactar con la API de Google Ads.');
@@ -266,7 +289,7 @@ async function callMutate(conn: AdsConnection, writeKey: ServiceAccountKey | nul
       method: 'POST',
       headers,
       body: JSON.stringify({ mutateOperations, partialFailure: false, validateOnly }),
-      signal: signal ?? AbortSignal.timeout(60_000)
+      signal: requestSignal(signal, 60_000)
     });
   } catch {
     throw new AdsApiError('red', 'No se pudo contactar con la API de Google Ads para escribir.');

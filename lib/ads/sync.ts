@@ -11,7 +11,16 @@ import 'server-only';
 //  - latido (cada hora, 07:00-23:00 de la cuenta): hoy por horas (R5 G3).
 //  - histórico: tramos de 90 días hacia atrás hasta `history_months`, sin parar en un tramo vacío.
 // Cada fuente deja su estado en ads_sync_state (MED-00).
-import { addDays, classifyActor, coverageVerdict, gaqlDateTime, historyChunks, localToUtc, normalizeCustomerId, normalizeLandingUrl, SERVICE_HOURS, zonedParts, type AdsSource } from '@/lib/ads/rules';
+//
+// Lote 3A «Cupo y descarga» (29 nov 2026; plan R1, R2, R5, R7 y N4):
+//  - cada consulta lleva su clase de cupo (lib/ads/quota.ts); el histórico de los últimos 180 días baja como «diaria» y el
+//    antiguo como «fondo», con su propio tope de operaciones al día (aplazable: sigue cuando se reinicie el cupo);
+//  - métricas en 3 pasadas por reloj de Madrid (06:30, 13:00 y 19:00) en vez de cada 6 h;
+//  - lo diario pesado (auditoría, términos, señales, planificación y repaso) arranca en la ventana tras el reinicio del cupo;
+//  - repaso semanal de conversiones tardías (días −45 a −11; una vez al mes, −90 a −46);
+//  - consultas críticas con versión mínima de respaldo (sin cuotas ni conversiones por fecha de conversión);
+//  - la sonda de compatibilidad es un trabajo propio (lib/ads/compat.ts), no va dentro de «descubrir».
+import { addDays, classifyActor, coverageVerdict, gaqlDateTime, historyChunks, localToUtc, normalizeCustomerId, normalizeLandingUrl, pacificDay, SERVICE_HOURS, zonedParts, type AdsSource } from '@/lib/ads/rules';
 import {
   CAMPAIGN_DATES_VARIANTS,
   followableAccounts,
@@ -36,10 +45,15 @@ import {
   parseCustomerDaily,
   parseLandingPages,
   Q,
-  STRUCTURE_RESOURCE_TYPES
+  STRUCTURE_RESOURCE_TYPES,
+  type AdsQuery,
+  type ApiRow,
+  type CriticalKey,
+  type CriticalVariant
 } from '@/lib/ads/queries';
-import { AdsApiError, runQuery, runQueryVariants, type AdsConnection } from '@/lib/ads/client';
-import { maybeProbeAfterDiscover, preferredDatesVariant } from '@/lib/ads/compat';
+import { AdsApiError, runQuery, runQueryVariants, type AdsConnection, type QuotaOpts } from '@/lib/ads/client';
+import { maybeProbeAfterDiscover, preferredDatesVariant, PROBE_JOB } from '@/lib/ads/compat';
+import { DEFAULT_HISTORY_OPS_PER_DAY, firstRunInQuotaWindow, QUOTA_WINDOW, RECENT_HISTORY_DAYS } from '@/lib/ads/quota';
 import { connectionFor } from '@/lib/ads/settings';
 import { checkLandings } from '@/lib/ads/landing';
 import { syncSignals } from '@/lib/ads/signals';
@@ -68,25 +82,67 @@ export const ADS_JOB = {
   // Paso 10 y final: planificación, aprendizaje y referencia del sector (lib/ads/plan.ts).
   planificar: 'ads.planificar',
   // Paso 6: diagnóstico con el porqué en modo sombra (lib/ads/diagnostics.ts), de toda la agencia a la vez.
-  diagnostico: 'ads.diagnostico'
+  diagnostico: 'ads.diagnostico',
+  // Lote 3A: repaso semanal de conversiones tardías (R5) y sonda de compatibilidad como trabajo propio (N4).
+  repaso: 'ads.repaso',
+  sonda: PROBE_JOB
 } as const;
 
 /** Procesos periódicos por cuenta de Ads (scopeType «cuenta», scopeId = id de ads_accounts) y su frecuencia. */
-export const ACCOUNT_PROCESSES: { key: string; every: number; label: string }[] = [
+/** `clock`: el proceso no va por la cola periódica sino por reloj (métricas: 06:30, 13:00 y 19:00 de Madrid, lote 3A);
+ *  su programación periódica, si existía, se apaga «por el sistema». `window`: su primera ejecución cae en la ventana
+ *  que sigue al reinicio del cupo (09:15-12:15 de Madrid), nunca junto a la descarga de la mañana (R2). */
+export const ACCOUNT_PROCESSES: { key: string; every: number; label: string; clock?: boolean; window?: boolean }[] = [
   { key: ADS_JOB.estructura, every: 1440, label: 'Google Ads: estructura, configuración, políticas y URL (diaria)' },
-  { key: ADS_JOB.sincronizar, every: 360, label: 'Google Ads: métricas de 10 días, cobertura y foto de estado' },
+  { key: ADS_JOB.sincronizar, every: 360, clock: true, label: 'Google Ads: métricas de 10 días, cobertura y foto de estado (06:30, 13:00 y 19:00)' },
   { key: ADS_JOB.cambios, every: 360, label: 'Google Ads: historial de cambios' },
   { key: ADS_JOB.latido, every: 60, label: 'Google Ads: latido horario (07:00-23:00 de la cuenta)' },
   { key: ADS_JOB.landing, every: 60, label: 'Google Ads: páginas de destino con gasto (07:00-23:00 de la cuenta)' },
-  { key: ADS_JOB.auditar, every: 1440, label: 'Google Ads: auditoría de higiene (la de entrada y su vigilancia diaria)' },
-  { key: ADS_JOB.terminos, every: 1440, label: 'Google Ads: términos de búsqueda, hallazgo 9 y lote de términos (según el nivel)' },
-  { key: ADS_JOB.senales, every: 1440, label: 'Google Ads: detalle de llamadas y formularios de Google (paso 5, diaria)' },
-  { key: ADS_JOB.planificar, every: 1440, label: 'Google Ads: planificación, nivel de calidad diario, simulaciones y aprendizaje (revisión según el nivel)' }
+  { key: ADS_JOB.auditar, every: 1440, window: true, label: 'Google Ads: auditoría de higiene (la de entrada y su vigilancia diaria)' },
+  { key: ADS_JOB.terminos, every: 1440, window: true, label: 'Google Ads: términos de búsqueda, hallazgo 9 y lote de términos (según el nivel)' },
+  { key: ADS_JOB.senales, every: 1440, window: true, label: 'Google Ads: detalle de llamadas y formularios de Google (paso 5, diaria)' },
+  { key: ADS_JOB.planificar, every: 1440, window: true, label: 'Google Ads: planificación, nivel de calidad diario, simulaciones y aprendizaje (revisión según el nivel)' },
+  { key: ADS_JOB.repaso, every: 10080, window: true, label: 'Google Ads: repaso semanal de conversiones tardías (días −45 a −11; una vez al mes, −90 a −46)' }
 ];
 
 /** `noFollowUp`: no encolar la estructura tras un cambio estructural (la descarga completa ya la hace en la misma pasada;
  *  así un trabajador en marcha no la repite con su propio reloj mientras se descarga con uno fijo, paso 5). */
-export type SyncCtx = { now?: Date; signal?: AbortSignal; heartbeat?: () => Promise<void>; noFollowUp?: boolean };
+export type SyncCtx = { now?: Date; signal?: AbortSignal; heartbeat?: () => Promise<void>; noFollowUp?: boolean; quota?: QuotaOpts };
+
+/** Opciones de runQuery con la clase de cupo que traiga el contexto (lote 3A). */
+const qopts = (ctx: SyncCtx) => ({ now: ctx.now, signal: ctx.signal, ...(ctx.quota ?? {}) });
+
+/** Lote 3A: tope de operaciones al día del histórico antiguo (ads_settings.state.historyOpsPerDay). */
+export function historyOpsPerDay(state: Record<string, unknown>): number {
+  const n = Number(state.historyOpsPerDay);
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : DEFAULT_HISTORY_OPS_PER_DAY;
+}
+
+/**
+ * Lote 3A (R7): consulta crítica con su versión mínima de respaldo. Prueba primero la completa (o la mínima si la completa
+ * ya falló hoy, para no gastar una operación por pasada); pasa a la otra solo si Google dice «campo no reconocido». Con la
+ * mínima, lo que no trae queda en null («sin dato») y se anota: en `ads_settings.state.minimalQueries` (lo enseña la
+ * sonda en Ajustes) y en el cursor de la fuente de la cuenta. Cero operaciones de más cuando todo va bien.
+ */
+async function criticalRows(tenantId: string, acc: AdsAccount, conn: AdsConnection, key: CriticalKey, build: (v: CriticalVariant) => AdsQuery, ctx: SyncCtx, state: Record<string, unknown>): Promise<{ rows: ApiRow[]; minimal: boolean }> {
+  const day = pacificDay(ctx.now ?? new Date());
+  const flags = { ...((state.minimalQueries ?? {}) as Record<string, string>) };
+  const order: CriticalVariant[] = flags[key] === day ? ['min', 'full'] : ['full', 'min'];
+  const r = await runQueryVariants(conn, acc.customerId, order.map(build), qopts(ctx));
+  const used = order[r.variant];
+  const source: AdsSource = key === 'campaign_hourly' ? 'latido' : 'metricas';
+  // La marca va por clave y de forma atómica (dos cuentas a la vez no se pisan; revisor, 29 nov).
+  if (used === 'min' && flags[key] !== day) {
+    await store.setMinimalQueryFlag(tenantId, key, day);
+    state.minimalQueries = { ...flags, [key]: day };
+  } else if (used === 'full' && flags[key]) {
+    await store.setMinimalQueryFlag(tenantId, key, null);
+    delete flags[key];
+    state.minimalQueries = flags;
+  }
+  await store.mergeSyncCursor(tenantId, acc.id, source, { [`minimal_${key}`]: used === 'min' ? day : null });
+  return { rows: r.rows, minimal: used === 'min' };
+}
 
 const DEFAULT_TZ = 'Europe/Madrid';
 const tzOf = (a: AdsAccount) => a.timeZone || DEFAULT_TZ;
@@ -150,7 +206,7 @@ async function tracked<T>(tenantId: string, accountId: string | null, source: Ad
 export async function discoverAccounts(tenantId: string, ctx: SyncCtx = {}): Promise<{ found: number; added: number; linked: number } | { skipped: string }> {
   return tracked(tenantId, null, 'descubrir', async () => {
     const { conn } = await needConn(tenantId);
-    const all = parseCustomerClients(await runQuery(conn, conn.mccId, Q.customerClients(), ctx));
+    const all = parseCustomerClients(await runQuery(conn, conn.mccId, Q.customerClients(), qopts(ctx)));
     const list = followableAccounts(all).filter((c) => c.customerId !== conn.mccId);
     let added = 0;
     for (const c of list) {
@@ -160,9 +216,9 @@ export async function discoverAccounts(tenantId: string, ctx: SyncCtx = {}): Pro
     const linked = conn.mode === 'sim' ? 0 : await linkAccountsToClients(tenantId);
     await store.markSyncOk(tenantId, null, 'descubrir');
     await syncSchedules(tenantId);
-    // Mejora D2: con la primera cuenta (o tras cambiar la versión de la API), la sonda de compatibilidad. Nunca tumba el
-    // descubrimiento: su fallo queda en su propio resultado.
-    await maybeProbeAfterDiscover(tenantId, conn, [...list].sort((a, b) => Number(b.status === 'ENABLED') - Number(a.status === 'ENABLED')).map((c) => c.customerId), ctx);
+    // Mejora D2: con la primera cuenta (o tras cambiar la versión de la API), la sonda de compatibilidad. Lote 3A (N4): ya
+    // no corre aquí dentro (65 consultas en un trabajo de 180 s): se encola como trabajo propio. Nunca tumba el descubrimiento.
+    await maybeProbeAfterDiscover(tenantId, conn, list.length);
     return { found: list.length, added, linked };
   });
 }
@@ -208,24 +264,33 @@ export async function syncSchedules(tenantId: string): Promise<void> {
   // Paso 6: el diagnóstico es de toda la agencia (PRO-09 mira todas las cuentas a la vez): un proceso con scopeId «».
   if (on) await ensureScheduleIfMissing(tenantId, ADS_JOB.diagnostico, '', 120, new Date());
   else await disableSchedule(tenantId, ADS_JOB.diagnostico, '', true);
+  let usageToday: Awaited<ReturnType<typeof store.getUsage>> | undefined;
   for (const acc of await store.listAccounts(tenantId)) {
     // En modo simulado solo se siguen las simuladas; con la credencial real, nunca las simuladas.
     const follow = on && acc.tracked && acc.simulated === simulatedMode;
     const existing = new Map((await listSchedulesForScope(tenantId, acc.id)).map((s) => [s.processKey, s]));
     for (const p of ACCOUNT_PROCESSES) {
       const s = existing.get(p.key);
-      if (!follow) {
+      // Lote 3A: las métricas van por reloj (register.ts); la programación periódica que hubiera se apaga.
+      if (!follow || p.clock) {
         if (s?.enabled) await disableSchedule(tenantId, p.key, acc.id, true);
         continue;
       }
-      const offset = stableOffsetMinutes(`${p.key}:${acc.id}`, Math.min(p.every, 60));
-      if (!s) await ensureScheduleIfMissing(tenantId, p.key, acc.id, p.every, new Date(Date.now() + offset * 60_000));
+      const first = p.window ? firstRunInQuotaWindow(new Date(), stableOffsetMinutes(`${p.key}:${acc.id}`, QUOTA_WINDOW.lengthMinutes)) : new Date(Date.now() + stableOffsetMinutes(`${p.key}:${acc.id}`, Math.min(p.every, 60)) * 60_000);
+      if (!s) await ensureScheduleIfMissing(tenantId, p.key, acc.id, p.every, first);
       else if (!s.enabled && s.lastStatus === 'apagado') await pauseSchedule(tenantId, p.key, acc.id, { enabled: true });
     }
     if (follow) {
+      // Lote 3A (revisor): una cuenta recién seguida no espera a la próxima pasada por reloj para tener sus métricas.
+      const est = existing.get(ADS_JOB.estructura);
+      if (!est || (!est.enabled && est.lastStatus === 'apagado')) {
+        await enqueueJob({ tenantId, kind: ADS_JOB.sincronizar, payload: { accountId: acc.id }, scopeType: 'cuenta', scopeId: acc.id, priority: 5, dedupeKey: `${ADS_JOB.sincronizar}:${acc.id}:alta` });
+      }
       const h = await store.getSyncState(tenantId, acc.id, 'historico');
       const cur = (h?.cursor ?? {}) as { done?: boolean; months?: number };
-      if (!cur.done || (row?.historyMonths ?? 37) > (cur.months ?? 0)) await enqueueHistory(tenantId, acc.id);
+      // Con el tope del histórico antiguo ya gastado hoy, no se encola cada hora para que lo rechacen (revisor, 29 nov).
+      const oldDone = ((usageToday ??= await store.getUsage(tenantId, pacificDay())).byKind.fondo?.historico ?? 0) >= historyOpsPerDay((row?.state ?? {}) as Record<string, unknown>);
+      if ((!cur.done || (row?.historyMonths ?? 37) > (cur.months ?? 0)) && !oldDone) await enqueueHistory(tenantId, acc.id);
     }
   }
 }
@@ -258,7 +323,7 @@ export async function syncStructure(tenantId: string, accountId: string, ctx: Sy
     const { conn, state } = await needConn(tenantId);
     const acc = await needAccount(tenantId, accountId);
     const cid = acc.customerId;
-    const run = (q: Parameters<typeof runQuery>[2]) => runQuery(conn, cid, q, ctx);
+    const run = (q: Parameters<typeof runQuery>[2]) => runQuery(conn, cid, q, qopts(ctx));
     const now = ctx.now ?? new Date();
 
     const customer = parseCustomer(await run(Q.customer()));
@@ -279,7 +344,7 @@ export async function syncStructure(tenantId: string, accountId: string, ctx: Sy
     const base = parseCampaigns(await run(Q.campaigns()));
     const preferred = preferredDatesVariant(state);
     const order = [preferred, ...CAMPAIGN_DATES_VARIANTS.filter((v) => v !== preferred)];
-    const dates = await isolated(async () => parseCampaignDates((await runQueryVariants(conn, cid, order.map((v) => Q.campaignDates(v)), ctx)).rows));
+    const dates = await isolated(async () => parseCampaignDates((await runQueryVariants(conn, cid, order.map((v) => Q.campaignDates(v)), qopts(ctx))).rows));
     const targets = await isolated(async () => parseCampaignTargets(await run(Q.campaignTargets())));
     const previous = dates.ok && targets.ok ? undefined : await store.knownCampaignExtras(accountId);
     const campaigns = mergeCampaignExtras(base, { dates: dates.ok ? dates.data : null, datesError: dates.ok ? null : dates.error, targets: targets.ok ? targets.data : null }, previous);
@@ -319,15 +384,19 @@ export async function syncStructure(tenantId: string, accountId: string, ctx: Sy
 
 // --- Métricas, conversiones y cobertura -------------------------------------------------------------------------------
 
-/** Tres consultas (campaña × día, conversiones por acción y control) y la cobertura de cada día del tramo. */
-async function pullRange(tenantId: string, acc: AdsAccount, conn: AdsConnection, from: string, to: string, ctx: SyncCtx): Promise<{ rows: number; complete: string[] }> {
-  const run = (q: Parameters<typeof runQuery>[2]) => runQuery(conn, acc.customerId, q, ctx);
-  const daily = parseCampaignDaily(await run(Q.campaignDaily(from, to)));
+/** Tres consultas (campaña × día, conversiones por acción y control) y la cobertura de cada día del tramo. Las dos primeras,
+ *  con su versión mínima de respaldo (lote 3A, R7). */
+async function pullRange(tenantId: string, acc: AdsAccount, conn: AdsConnection, from: string, to: string, ctx: SyncCtx, state: Record<string, unknown>): Promise<{ rows: number; complete: string[] }> {
+  const run = (q: Parameters<typeof runQuery>[2]) => runQuery(conn, acc.customerId, q, qopts(ctx));
+  const dailyRes = await criticalRows(tenantId, acc, conn, 'campaign_daily', (v) => Q.campaignDaily(from, to, v), ctx, state);
+  const daily = parseCampaignDaily(dailyRes.rows);
   const ids = await store.ensureCampaignStubs(tenantId, acc.id, daily);
-  await store.upsertDailyCampaign(tenantId, acc.id, daily, ids);
-  const conv = parseConversionDaily(await run(Q.conversionDaily(from, to)));
+  // Con la variante mínima, lo que no trae no pisa lo guardado (revisor, 29 nov): solo un día nuevo queda «sin dato».
+  await store.upsertDailyCampaign(tenantId, acc.id, daily, ids, dailyRes.minimal);
+  const convRes = await criticalRows(tenantId, acc, conn, 'conversion_daily', (v) => Q.conversionDaily(from, to, v), ctx, state);
+  const conv = parseConversionDaily(convRes.rows);
   await store.ensureConversionActionStubs(tenantId, acc.id, conv.map((c) => c.conversionAction));
-  await store.upsertDailyConversion(tenantId, acc.id, conv, ids);
+  await store.upsertDailyConversion(tenantId, acc.id, conv, ids, convRes.minimal);
   const control = parseCustomerDaily(await run(Q.customerDaily(from, to)));
   const syncedAt = ctx.now ?? new Date();
   const tz = tzOf(acc);
@@ -363,17 +432,18 @@ async function pullRange(tenantId: string, acc: AdsAccount, conn: AdsConnection,
 /** Métricas de los últimos 10 días (Google corrige días recientes), cobertura y foto de estado del día. */
 export async function syncMetrics(tenantId: string, accountId: string, ctx: SyncCtx = {}) {
   return tracked(tenantId, accountId, 'metricas', async () => {
-    const { conn } = await needConn(tenantId);
+    const { conn, state } = await needConn(tenantId);
     const acc = await needAccount(tenantId, accountId);
     const today = zonedParts(ctx.now ?? new Date(), tzOf(acc)).date;
-    const r = await pullRange(tenantId, acc, conn, addDays(today, -9), today, ctx);
+    const r = await pullRange(tenantId, acc, conn, addDays(today, -9), today, ctx, state);
     // Mejora D2: el estado de Smart Bidding va aparte; si su campo falla, la foto de estado se guarda sin él.
-    const bidding = await isolated(async () => parseBiddingStatus(await runQuery(conn, acc.customerId, Q.campaignBiddingStatus(), ctx)));
-    const status = mergeBiddingStatus(parseCampaignStatus(await runQuery(conn, acc.customerId, Q.campaignStatus(), ctx)), bidding.ok ? bidding.data : null);
+    const bidding = await isolated(async () => parseBiddingStatus(await runQuery(conn, acc.customerId, Q.campaignBiddingStatus(), qopts(ctx))));
+    const status = mergeBiddingStatus(parseCampaignStatus(await runQuery(conn, acc.customerId, Q.campaignStatus(), qopts(ctx))), bidding.ok ? bidding.data : null);
     const ids = await store.ensureCampaignStubs(tenantId, accountId, status);
     await store.upsertStatusDaily(tenantId, accountId, today, status, ids);
     const lastComplete = r.complete.sort().pop() ?? null;
-    await store.markSyncOk(tenantId, accountId, 'metricas', { lastDataDate: lastComplete });
+    // Lote 3A: tres pasadas al día (la noche deja un hueco de 11,5 h): la fuente se da por atrasada a las 16 h, no a las 12.
+    await store.markSyncOk(tenantId, accountId, 'metricas', { lastDataDate: lastComplete, expectedEveryMinutes: METRICS_EXPECTED_MINUTES });
     return { rows: r.rows, completeDays: r.complete.length, campaignsWithStatus: status.length };
   });
 }
@@ -381,7 +451,7 @@ export async function syncMetrics(tenantId: string, accountId: string, ctx: Sync
 /** Un tramo del histórico (90 días hacia atrás). Devuelve si ya terminó. */
 export async function syncHistoryChunk(tenantId: string, accountId: string, ctx: SyncCtx = {}) {
   return tracked(tenantId, accountId, 'historico', async () => {
-    const { conn, historyMonths } = await needConn(tenantId);
+    const { conn, historyMonths, state: settingsState } = await needConn(tenantId);
     const acc = await needAccount(tenantId, accountId);
     const state = await store.getSyncState(tenantId, accountId, 'historico');
     let cursor = (state?.cursor ?? {}) as { nextTo?: string; done?: boolean; oldest?: string; chunks?: number; months?: number };
@@ -398,13 +468,68 @@ export async function syncHistoryChunk(tenantId: string, accountId: string, ctx:
       return { done: true, chunks: cursor.chunks ?? 0 };
     }
     const from = addDays(latest, -89) < oldest ? oldest : addDays(latest, -89);
-    const r = await pullRange(tenantId, acc, conn, from, latest, ctx);
+    // Lote 3A (R2): los 180 días más recientes bajan al momento («diaria»: los necesitan las reglas y la línea base); el
+    // resto, «de fondo» y con su tope de operaciones al día: si no cabe, se aplaza sin mover el cursor.
+    const recent = latest > addDays(today, -10 - RECENT_HISTORY_DAYS);
+    const quota: QuotaOpts = recent ? { kind: 'historico_reciente' } : { kind: 'historico', kindCap: historyOpsPerDay(settingsState) };
+    const r = await pullRange(tenantId, acc, conn, from, latest, { ...ctx, quota }, settingsState);
     // No se para en un tramo vacío (un cliente de temporada puede tener meses parados): solo al llegar a history_months.
     const done = from <= oldest;
     const next = { nextTo: addDays(from, -1), done, oldest, chunks: (cursor.chunks ?? 0) + 1, months: historyMonths };
     await store.markSyncOk(tenantId, accountId, 'historico', { cursor: next, lastDataDate: from });
     return { done, chunks: next.chunks, rows: r.rows };
   });
+}
+
+// --- Repaso de conversiones tardías (lote 3A, R5) ---------------------------------------------------------------------
+
+/** Lote 3A: con 3 pasadas al día, la fuente «métricas» se da por atrasada pasadas 16 h (2 × 480 min). */
+export const METRICS_EXPECTED_MINUTES = 480;
+/** Tramos del repaso: el semanal (−45 a −11) y el mensual (−90 a −46), este si aún no se hizo este mes. Puro. */
+export function repasoRanges(today: string, deepDoneMonth: string | null): { weekly: { from: string; to: string }; deep: { from: string; to: string } | null; month: string } {
+  const month = today.slice(0, 7);
+  return { weekly: { from: addDays(today, -45), to: addDays(today, -11) }, deep: deepDoneMonth === month ? null : { from: addDays(today, -90), to: addDays(today, -46) }, month };
+}
+
+/**
+ * Google atribuye la conversión al día del clic y la sigue corrigiendo durante la ventana de conversión (y las subidas del
+ * CRM llegan días después). Las pasadas diarias piden 10 días y el histórico cada tramo una vez: sin esto, el cierre de mes
+ * y el CPL de 30 días quedan por debajo de Google Ads. Vuelve a pedir los días −45 a −11 cada semana y, una vez al mes,
+ * −90 a −46 (3 operaciones por tramo, clase «diaria»). Guarda en el cursor de «métricas» cuánto cambió (para saber si hay
+ * que alargar la ventana). No toca la salud de la fuente: un fallo hace fallar el trabajo, no «métricas».
+ */
+export async function syncRepaso(tenantId: string, accountId: string, ctx: SyncCtx = {}) {
+  const { conn, state } = await needConn(tenantId);
+  const acc = await needAccount(tenantId, accountId);
+  const today = zonedParts(ctx.now ?? new Date(), tzOf(acc)).date;
+  const prev = ((await store.getSyncState(tenantId, accountId, 'metricas'))?.cursor ?? {}) as { repaso?: { deepMonth?: string | null } };
+  const plan = repasoRanges(today, prev.repaso?.deepMonth ?? null);
+  const q: SyncCtx = { ...ctx, quota: { kind: 'repaso' } };
+  const out: { from: string; to: string; convBefore: number; convAfter: number; costBefore: number; costAfter: number }[] = [];
+  let skipped: string | null = null;
+  try {
+    for (const range of [plan.weekly, ...(plan.deep ? [plan.deep] : [])]) {
+      const before = await store.sumDaily(accountId, range.from, range.to);
+      await pullRange(tenantId, acc, conn, range.from, range.to, q, state);
+      const after = await store.sumDaily(accountId, range.from, range.to);
+      out.push({ ...range, convBefore: before.conversions, convAfter: after.conversions, costBefore: before.cost, costAfter: after.cost });
+      await ctx.heartbeat?.();
+    }
+  } catch (e) {
+    if (!(e instanceof AdsApiError && (e.code === 'cupo_dia' || e.code === 'cupo_propio'))) throw e;
+    skipped = e.message;
+    // Aplazado por cupo: se vuelve a intentar en la ventana del próximo reinicio, no dentro de una semana (revisor, 29 nov).
+    const runAt = firstRunInQuotaWindow(new Date((ctx.now ?? new Date()).getTime() + 4 * 3_600_000), stableOffsetMinutes(`${ADS_JOB.repaso}:${accountId}`, QUOTA_WINDOW.lengthMinutes));
+    await enqueueJob({ tenantId, kind: ADS_JOB.repaso, payload: { accountId }, scopeType: 'cuenta', scopeId: accountId, priority: 7, runAt, dedupeKey: `${ADS_JOB.repaso}:${accountId}:aplazado` }).catch(() => undefined);
+  }
+  if (out.length) {
+    const deepDone = Boolean(plan.deep) && out.length === 2;
+    await store.mergeSyncCursor(tenantId, accountId, 'metricas', {
+      repaso: { at: (ctx.now ?? new Date()).toISOString(), ranges: out, deepMonth: deepDone ? plan.month : (prev.repaso?.deepMonth ?? null) }
+    });
+  }
+  const convDelta = Math.round(out.reduce((a, r) => a + r.convAfter - r.convBefore, 0) * 100) / 100;
+  return skipped ? { skipped, ranges: out.length, convDelta } : { ranges: out.length, convDelta };
 }
 
 // --- Historial de cambios ---------------------------------------------------------------------------------------------
@@ -426,7 +551,7 @@ export async function syncChanges(tenantId: string, accountId: string, ctx: Sync
     let lastLocal = cursor.lastLocal ?? null;
     let structural = false;
     for (let page = 0; page < 10; page++) {
-      const rows = parseChangeEvents(await runQuery(conn, acc.customerId, Q.changeEvents(from, to), ctx));
+      const rows = parseChangeEvents(await runQuery(conn, acc.customerId, Q.changeEvents(from, to), qopts(ctx)));
       const values = rows.flatMap((e) => {
         const at = localToUtc(e.changeAtLocal, tz);
         if (!at) return [];
@@ -471,8 +596,8 @@ export async function syncHourly(tenantId: string, accountId: string, ctx: SyncC
     const acc = await needAccount(tenantId, accountId);
     const local = zonedParts(ctx.now ?? new Date(), tzOf(acc));
     if (!ctx.force && (local.hour < SERVICE_HOURS.from || local.hour >= SERVICE_HOURS.to)) return { skipped: 'fuera del horario de servicio de la cuenta' };
-    const { conn } = await needConn(tenantId);
-    const rows = parseCampaignHourly(await runQuery(conn, acc.customerId, Q.campaignHourly(local.date), ctx));
+    const { conn, state } = await needConn(tenantId);
+    const rows = parseCampaignHourly((await criticalRows(tenantId, acc, conn, 'campaign_hourly', (v) => Q.campaignHourly(local.date, v), ctx, state)).rows);
     const ids = await store.ensureCampaignStubs(tenantId, accountId, rows);
     const n = await store.upsertHourly(tenantId, accountId, local.date, rows, ids);
     await store.purgeHourly(accountId, addDays(local.date, -60));

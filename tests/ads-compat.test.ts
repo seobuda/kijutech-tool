@@ -11,10 +11,10 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { adsApiUsage, adsCampaigns, adsCampaignStatusDaily, adsSyncState, tenants } from '@/lib/db/schema';
+import { adsApiUsage, adsCampaigns, adsCampaignStatusDaily, adsSyncState, jobs, tenants } from '@/lib/db/schema';
 import { CAMPAIGN_DATES_VARIANTS, mergeBiddingStatus, mergeCampaignExtras, parseCampaignDates, parseCampaignTargets, Q, type CampaignInfo, type StatusRow } from '@/lib/ads/queries';
 import { AdsApiError, isUnrecognizedFieldError, runQueryVariants, translateApiError } from '@/lib/ads/client';
-import { probeEntries, preferredDatesVariant, readCompat, runProbeNow, summarizeProbe, withLimit1, type CompatResult } from '@/lib/ads/compat';
+import { PROBE_JOB, probeEntries, preferredDatesVariant, queueProbeNow, readCompat, runProbeNow, summarizeProbe, withLimit1, type CompatResult } from '@/lib/ads/compat';
 import { DEFAULT_THRESHOLDS, type AccountInput, type CampaignIn } from '@/lib/ads/finding-rules';
 import { ruleLaunch } from '@/lib/ads/signal-rules';
 import { addDays, pacificDay, SOURCES, type AdsSource, type SourceHealth } from '@/lib/ads/rules';
@@ -151,9 +151,17 @@ describe('ads D2: con el simulador y la base de datos real (cuenta de prueba)', 
   };
   const usage = async () => (await db.select().from(adsApiUsage).where(and(eq(adsApiUsage.tenantId, tid), eq(adsApiUsage.day, pacificDay()))))[0]?.operations ?? 0;
 
-  it('al descubrir la primera cuenta se pasa la sonda: la rama de error guarda el error literal y la variante de respaldo pasa', async () => {
+  const probeJobs = async () => db.select().from(jobs).where(and(eq(jobs.tenantId, tid), eq(jobs.kind, PROBE_JOB)));
+
+  it('al descubrir la primera cuenta se encola la sonda (lote 3A): la rama de error guarda el error literal y la variante de respaldo pasa', async () => {
     const before = await usage();
     await discoverAccounts(tid);
+    // Ya no corre dentro de «descubrir»: queda un trabajo «ads.sonda» en la cola, y lo ejecuta el trabajador.
+    expect((await probeJobs()).filter((j) => j.status === 'pendiente')).toHaveLength(1);
+    expect(readCompat((await store.getSettingsRow(tid))?.state)).toBeNull();
+    await db.delete(jobs).where(and(eq(jobs.tenantId, tid), eq(jobs.kind, PROBE_JOB)));
+    const run = await runProbeNow(tid, null, 'sistema (primera cuenta o versión nueva)');
+    expect(run.ok).toBe(true);
     const compat = readCompat((await store.getSettingsRow(tid))?.state);
     expect(compat).not.toBeNull();
     expect(compat!).toMatchObject({ mode: 'sim', apiVersion: 'v26', complete: true, preferred: { campaign_dates: 'date_time' } });
@@ -164,10 +172,11 @@ describe('ads D2: con el simulador y la base de datos real (cuenta de prueba)', 
     expect(compat!.failed).toBe(1);
     // Cada consulta cuenta en el cupo (más la lista de cuentas del descubrimiento).
     expect((await usage()) - before).toBeGreaterThanOrEqual(compat!.queries + 1);
-    // Un segundo descubrimiento con la misma versión no la repite.
-    const at = compat!.at;
+    // Dos cuentas: la segunda (la de PMax) solo repite lo que pasó sin filas en la primera.
+    expect(compat!.inProgress).toBe(false);
+    // Un segundo descubrimiento con la misma versión no la vuelve a encolar.
     await discoverAccounts(tid);
-    expect(readCompat((await store.getSettingsRow(tid))?.state)?.at).toBe(at);
+    expect(await probeJobs()).toHaveLength(0);
   });
 
   it('la descarga usa la variante que pasó: estructura sana y fechas guardadas', async () => {
@@ -206,8 +215,13 @@ describe('ads D2: con el simulador y la base de datos real (cuenta de prueba)', 
       expect(statuses.length).toBeGreaterThan(0);
 
       // Bajo demanda (lo que hace el botón de Ajustes): un clic justo después de otra sonda no lanza otra.
-      expect(await runProbeNow(tid, acc.id, 'prueba')).toMatchObject({ ok: false, error: expect.stringMatching(/espera un minuto/) });
+      await runProbeNow(tid, acc.id, 'prueba');
+      expect(await queueProbeNow(tid, acc.id, 'prueba')).toMatchObject({ ok: false, error: expect.stringMatching(/espera un minuto/) });
       await ageCompat();
+      // El botón la encola; un segundo clic con una en cola no encola otra.
+      expect(await queueProbeNow(tid, acc.id, 'prueba')).toMatchObject({ ok: true });
+      expect(await queueProbeNow(tid, acc.id, 'prueba')).toMatchObject({ ok: false, error: expect.stringMatching(/en cola o en marcha/) });
+      await db.delete(jobs).where(and(eq(jobs.tenantId, tid), eq(jobs.kind, PROBE_JOB)));
       // La tabla dice qué falla y la variante preferida desaparece.
       const r = await runProbeNow(tid, acc.id, 'prueba');
       expect(r.ok).toBe(true);

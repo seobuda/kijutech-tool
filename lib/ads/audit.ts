@@ -62,7 +62,8 @@ export async function refreshAuditData(tenantId: string, acc: AdsAccount, conn: 
   const today = zonedParts(now, acc.timeZone || DEFAULT_TZ).date;
   const period = { from: addDays(today, -30), to: addDays(today, -1) };
   const last = new Map((await aud.auditDataRows(tenantId, acc.id)).map((r) => [r.kind, r]));
-  const run: Run = (q) => runQuery(conn, acc.customerId, q, { now, signal: ctx.signal });
+  // Lote 3A: «Repetir» (todo de nuevo) es aplazable: clase de cupo «fondo»; la vigilancia diaria, «diaria».
+  const run: Run = (q) => runQuery(conn, acc.customerId, q, { now, signal: ctx.signal, ...(ctx.all ? { cls: 'fondo' as const } : {}) });
   const fetched: string[] = [];
   const failed: string[] = [];
   for (const kind of Object.keys(AUDIT_DATA_KINDS) as AuditDataKind[]) {

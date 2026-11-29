@@ -30,6 +30,7 @@ import {
   type AdsSyncStateRow
 } from '@/lib/db/schema';
 import { EXPECTED_MINUTES, snapshotHash, type AdsSource } from '@/lib/ads/rules';
+import { readByKind, type QuotaClass, type QuotaKind, type UsageByKind } from '@/lib/ads/quota';
 import type { AdGroupPolicy, BudgetInfo, CampaignDates, CampaignInfo, CampaignTargets, CampaignStub, ConversionActionInfo, DailyCampaignRow, DailyConversionRow, HourlyRow, ScheduleSlot, StatusRow } from '@/lib/ads/queries';
 
 const money = (v: number | null | undefined) => (v === null || v === undefined ? null : v.toFixed(2));
@@ -56,7 +57,7 @@ export async function tenantsWithAds(): Promise<string[]> {
 
 // --- Cupo de la API ---------------------------------------------------------------------------------------------------
 
-/** Suma una operación al día (del Pacífico) y devuelve cuántas van. */
+/** Suma una operación al día (del Pacífico) y devuelve cuántas van (sin comprobar tope: la usa quien no tiene clase). */
 export async function bumpUsage(tenantId: string, day: string): Promise<number> {
   const rows = await db.execute<{ operations: number }>(sql`
     INSERT INTO ads_api_usage (tenant_id, day, operations, updated_at) VALUES (${tenantId}, ${day}, 1, now())
@@ -65,15 +66,64 @@ export async function bumpUsage(tenantId: string, day: string): Promise<number> 
   return Number([...rows][0]?.operations ?? 0);
 }
 
+/**
+ * Lote 3A (R1 y R8): admite UNA operación solo si cabe. En una sola sentencia: suma uno al total y a `by_kind[clase][tipo]`
+ * únicamente si el total del día está por debajo del techo de la clase (`cap`) y, si lo hay, el tipo por debajo de su tope
+ * propio (`kindCap`, el histórico antiguo). Devuelve el total tras sumar, o null si no cabía: un rechazo NO cuenta (antes
+ * la pantalla podía decir «3.100 de 2.500»). Dos procesos a la vez no se pasan del techo: la fila queda bloqueada.
+ */
+export async function admitUsage(tenantId: string, day: string, q: { cls: QuotaClass; kind: QuotaKind; cap: number; kindCap: number | null }): Promise<number | null> {
+  if (q.cap < 1 || (q.kindCap !== null && q.kindCap < 1)) return null;
+  const kindCap = q.kindCap ?? 2147483647;
+  const rows = await db.execute<{ operations: number }>(sql`
+    INSERT INTO ads_api_usage (tenant_id, day, operations, by_kind, updated_at)
+    VALUES (${tenantId}, ${day}, 1, jsonb_build_object(${q.cls}::text, jsonb_build_object(${q.kind}::text, 1)), now())
+    ON CONFLICT (tenant_id, day) DO UPDATE SET
+      operations = ads_api_usage.operations + 1,
+      by_kind = jsonb_set(
+        coalesce(ads_api_usage.by_kind, '{}'::jsonb),
+        ARRAY[${q.cls}::text],
+        coalesce(ads_api_usage.by_kind -> ${q.cls}::text, '{}'::jsonb)
+          || jsonb_build_object(${q.kind}::text, coalesce((ads_api_usage.by_kind -> ${q.cls}::text ->> ${q.kind}::text)::int, 0) + 1)
+      ),
+      updated_at = now()
+    WHERE ads_api_usage.operations < ${q.cap}
+      AND coalesce((ads_api_usage.by_kind -> ${q.cls}::text ->> ${q.kind}::text)::int, 0) < ${kindCap}
+    RETURNING operations`);
+  const r = [...rows][0];
+  return r ? Number(r.operations) : null;
+}
+
+/** Anota una operación aplazada (rechazada por su techo) en `by_kind.aplazadas[tipo]`: no suma al total. */
+export async function recordDeferred(tenantId: string, day: string, kind: QuotaKind): Promise<void> {
+  await db.execute(sql`
+    INSERT INTO ads_api_usage (tenant_id, day, by_kind, updated_at)
+    VALUES (${tenantId}, ${day}, jsonb_build_object('aplazadas', jsonb_build_object(${kind}::text, 1)), now())
+    ON CONFLICT (tenant_id, day) DO UPDATE SET
+      by_kind = jsonb_set(
+        coalesce(ads_api_usage.by_kind, '{}'::jsonb),
+        ARRAY['aplazadas'],
+        coalesce(ads_api_usage.by_kind -> 'aplazadas', '{}'::jsonb)
+          || jsonb_build_object(${kind}::text, coalesce((ads_api_usage.by_kind -> 'aplazadas' ->> ${kind}::text)::int, 0) + 1)
+      ),
+      updated_at = now()`);
+}
+
 export async function recordUsageError(tenantId: string, day: string, message: string): Promise<void> {
   await db.execute(sql`
     INSERT INTO ads_api_usage (tenant_id, day, errors, last_error, updated_at) VALUES (${tenantId}, ${day}, 1, ${message.slice(0, 500)}, now())
     ON CONFLICT (tenant_id, day) DO UPDATE SET errors = ads_api_usage.errors + 1, last_error = ${message.slice(0, 500)}, updated_at = now()`);
 }
 
-export async function getUsage(tenantId: string, day: string): Promise<{ operations: number; errors: number; lastError: string | null }> {
+export async function getUsage(tenantId: string, day: string): Promise<{ operations: number; errors: number; lastError: string | null; byKind: UsageByKind }> {
   const [row] = await db.select().from(adsApiUsage).where(and(eq(adsApiUsage.tenantId, tenantId), eq(adsApiUsage.day, day))).limit(1);
-  return { operations: row?.operations ?? 0, errors: row?.errors ?? 0, lastError: row?.lastError ?? null };
+  return { operations: row?.operations ?? 0, errors: row?.errors ?? 0, lastError: row?.lastError ?? null, byKind: readByKind(row?.byKind) };
+}
+
+/** Uso de los últimos días (para la tendencia de Ajustes). */
+export async function usageHistory(tenantId: string, fromDay: string): Promise<{ day: string; operations: number; byKind: UsageByKind }[]> {
+  const rows = await db.select().from(adsApiUsage).where(and(eq(adsApiUsage.tenantId, tenantId), gte(adsApiUsage.day, fromDay))).orderBy(desc(adsApiUsage.day));
+  return rows.map((r) => ({ day: r.day, operations: r.operations, byKind: readByKind(r.byKind) }));
 }
 
 // --- Cuentas ----------------------------------------------------------------------------------------------------------
@@ -91,7 +141,12 @@ export async function getAccount(tenantId: string, id: string): Promise<AdsAccou
   return row ?? null;
 }
 
-/** Alta o actualización de una cuenta vista en la MCC. Una cuenta nueva se sigue si está activa. */
+/**
+ * Alta o actualización de una cuenta vista en la MCC. Lote 3A (R2): con la credencial REAL una cuenta nueva queda SIN
+ * seguir (se activa en Ajustes, que avisa de lo que cuesta en operaciones): 25 cuentas a la vez no caben el primer día en
+ * el cupo del nivel Explorer. En modo simulado se siguen las activas, como antes. Una cuenta real que vuelve a estar activa
+ * tampoco se reactiva sola.
+ */
 export async function upsertAccount(
   tenantId: string,
   a: { customerId: string; name: string | null; currency: string | null; timeZone: string | null; status: string | null; isTest: boolean; simulated: boolean }
@@ -104,14 +159,14 @@ export async function upsertAccount(
   if (existing) {
     const [row] = await db
       .update(adsAccounts)
-      .set({ name: a.name, currency: a.currency, timeZone: a.timeZone, status: a.status, isTest: a.isTest, simulated: a.simulated, lastSeenAt: new Date(), updatedAt: new Date(), ...(a.status !== 'ENABLED' ? { tracked: false } : existing.status !== 'ENABLED' ? { tracked: true } : {}) })
+      .set({ name: a.name, currency: a.currency, timeZone: a.timeZone, status: a.status, isTest: a.isTest, simulated: a.simulated, lastSeenAt: new Date(), updatedAt: new Date(), ...(a.status !== 'ENABLED' ? { tracked: false } : existing.status !== 'ENABLED' && a.simulated ? { tracked: true } : {}) })
       .where(eq(adsAccounts.id, existing.id))
       .returning();
     return { account: row, created: false };
   }
   const [row] = await db
     .insert(adsAccounts)
-    .values({ tenantId, customerId: a.customerId, name: a.name, currency: a.currency, timeZone: a.timeZone, status: a.status, isTest: a.isTest, simulated: a.simulated, tracked: a.status === 'ENABLED' })
+    .values({ tenantId, customerId: a.customerId, name: a.name, currency: a.currency, timeZone: a.timeZone, status: a.status, isTest: a.isTest, simulated: a.simulated, tracked: a.status === 'ENABLED' && a.simulated })
     .returning();
   return { account: row, created: true };
 }
@@ -193,7 +248,7 @@ async function upsertSync(tenantId: string, accountId: string | null, source: Ad
     .onConflictDoUpdate({ target: [adsSyncState.tenantId, adsSyncState.scopeKey, adsSyncState.source], set: { ...set, updatedAt: new Date() } });
 }
 
-export async function markSyncOk(tenantId: string, accountId: string | null, source: AdsSource, extra: { lastDataDate?: string | null; cursor?: Record<string, unknown> } = {}): Promise<void> {
+export async function markSyncOk(tenantId: string, accountId: string | null, source: AdsSource, extra: { lastDataDate?: string | null; cursor?: Record<string, unknown>; expectedEveryMinutes?: number } = {}): Promise<void> {
   const now = new Date();
   await upsertSync(tenantId, accountId, source, {
     lastOkAt: now,
@@ -201,7 +256,8 @@ export async function markSyncOk(tenantId: string, accountId: string | null, sou
     consecutiveFailures: 0,
     lastError: null,
     ...(extra.lastDataDate !== undefined ? { lastDataDate: extra.lastDataDate } : {}),
-    ...(extra.cursor !== undefined ? { cursor: extra.cursor } : {})
+    ...(extra.cursor !== undefined ? { cursor: extra.cursor } : {}),
+    ...(extra.expectedEveryMinutes !== undefined ? { expectedEveryMinutes: extra.expectedEveryMinutes } : {})
   });
 }
 
@@ -225,6 +281,41 @@ export async function hasOpenJob(tenantId: string, kind: string, scopeId: string
 
 export async function setSyncCursor(tenantId: string, accountId: string, source: AdsSource, cursor: Record<string, unknown>): Promise<void> {
   await upsertSync(tenantId, accountId, source, { cursor });
+}
+
+/** Lote 3A (R7): pone o quita, por clave y de forma atómica, la marca «hoy va con la versión mínima» en ads_settings.state. */
+export async function setMinimalQueryFlag(tenantId: string, key: string, day: string | null): Promise<void> {
+  if (day)
+    await db.execute(sql`UPDATE ads_settings SET state = jsonb_set(coalesce(state, '{}'::jsonb), '{minimalQueries}', coalesce(state -> 'minimalQueries', '{}'::jsonb) || jsonb_build_object(${key}::text, ${day}::text)), updated_at = now() WHERE tenant_id = ${tenantId}`);
+  else await db.execute(sql`UPDATE ads_settings SET state = jsonb_set(coalesce(state, '{}'::jsonb), '{minimalQueries}', coalesce(state -> 'minimalQueries', '{}'::jsonb) - ${key}::text), updated_at = now() WHERE tenant_id = ${tenantId}`);
+}
+
+/** Lote 3A: fusiona claves en el cursor (jsonb ||) sin tocar la salud de la fuente (ni lastOkAt ni fallos). Para notas de
+ *  «métricas» y «latido», cuyo cursor no se usa para otra cosa (repaso de conversiones tardías y consulta mínima). */
+export async function mergeSyncCursor(tenantId: string, accountId: string, source: AdsSource, patch: Record<string, unknown>): Promise<void> {
+  await db
+    .insert(adsSyncState)
+    .values({ tenantId, scopeKey: accountId, accountId, source, expectedEveryMinutes: EXPECTED_MINUTES[source] || 360, cursor: patch, updatedAt: new Date() })
+    .onConflictDoUpdate({ target: [adsSyncState.tenantId, adsSyncState.scopeKey, adsSyncState.source], set: { cursor: sql`coalesce(${adsSyncState.cursor}, '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb`, updatedAt: new Date() } });
+}
+
+/** Lote 3A (R5): totales guardados de una cuenta en un tramo (para medir cuánto cambia el repaso). */
+export async function sumDaily(accountId: string, from: string, to: string): Promise<{ cost: number; conversions: number; clicks: number }> {
+  const rows = await db.execute<{ cost: string | null; conv: string | null; clicks: string | null }>(sql`
+    SELECT sum(cost) AS cost, sum(conversions) AS conv, sum(clicks) AS clicks FROM ads_daily_campaign
+    WHERE account_id = ${accountId} AND day BETWEEN ${from} AND ${to}`);
+  const r = [...rows][0];
+  return { cost: Math.round(Number(r?.cost ?? 0) * 100) / 100, conversions: Math.round(Number(r?.conv ?? 0) * 100) / 100, clicks: Number(r?.clicks ?? 0) };
+}
+
+/** Lote 3A (N4): gasto de 30 días por cuenta y tipo de campaña (para elegir las dos cuentas de la sonda). */
+export async function spendByChannel(tenantId: string, simulated: boolean, fromDay: string): Promise<{ accountId: string; channel: string | null; cost: number }[]> {
+  const rows = await db.execute<{ account_id: string; channel_type: string | null; cost: string | null }>(sql`
+    SELECT d.account_id, c.channel_type, sum(d.cost) AS cost
+    FROM ads_daily_campaign d JOIN ads_campaigns c ON c.id = d.campaign_id JOIN ads_accounts a ON a.id = d.account_id
+    WHERE d.tenant_id = ${tenantId} AND a.simulated = ${simulated} AND a.status = 'ENABLED' AND d.day >= ${fromDay}
+    GROUP BY d.account_id, c.channel_type`);
+  return [...rows].map((r) => ({ accountId: r.account_id, channel: r.channel_type, cost: Number(r.cost ?? 0) }));
 }
 
 // --- Estructura -------------------------------------------------------------------------------------------------------
@@ -376,7 +467,9 @@ export async function saveConfigVersion(tenantId: string, accountId: string, ent
 
 // --- Métricas ---------------------------------------------------------------------------------------------------------
 
-export async function upsertDailyCampaign(tenantId: string, accountId: string, rows: DailyCampaignRow[], ids: Map<string, string>): Promise<number> {
+/** `partial` (lote 3A, R7): las filas vienen de la variante mínima: lo que no trae (null) NO pisa lo ya guardado y `ext` se
+ *  fusiona (un repaso o un tramo del histórico con la mínima no borra el valor de conversión ni las cuotas buenas). */
+export async function upsertDailyCampaign(tenantId: string, accountId: string, rows: DailyCampaignRow[], ids: Map<string, string>, partial = false): Promise<number> {
   const now = new Date();
   const values = rows
     .filter((r) => ids.has(r.nativeId))
@@ -401,7 +494,19 @@ export async function upsertDailyCampaign(tenantId: string, accountId: string, r
       .values(part)
       .onConflictDoUpdate({
         target: [adsDailyCampaign.campaignId, adsDailyCampaign.day],
-        set: { cost: sql`excluded.cost`, impressions: sql`excluded.impressions`, clicks: sql`excluded.clicks`, conversions: sql`excluded.conversions`, conversionsValue: sql`excluded.conversions_value`, allConversions: sql`excluded.all_conversions`, conversionsByConvDate: sql`excluded.conversions_by_conv_date`, ext: sql`excluded.ext`, syncedAt: sql`excluded.synced_at` }
+        set: partial
+          ? {
+              cost: sql`excluded.cost`,
+              impressions: sql`excluded.impressions`,
+              clicks: sql`excluded.clicks`,
+              conversions: sql`coalesce(excluded.conversions, ${adsDailyCampaign.conversions})`,
+              conversionsValue: sql`coalesce(excluded.conversions_value, ${adsDailyCampaign.conversionsValue})`,
+              allConversions: sql`coalesce(excluded.all_conversions, ${adsDailyCampaign.allConversions})`,
+              conversionsByConvDate: sql`coalesce(excluded.conversions_by_conv_date, ${adsDailyCampaign.conversionsByConvDate})`,
+              ext: sql`coalesce(${adsDailyCampaign.ext}, '{}'::jsonb) || excluded.ext`,
+              syncedAt: sql`excluded.synced_at`
+            }
+          : { cost: sql`excluded.cost`, impressions: sql`excluded.impressions`, clicks: sql`excluded.clicks`, conversions: sql`excluded.conversions`, conversionsValue: sql`excluded.conversions_value`, allConversions: sql`excluded.all_conversions`, conversionsByConvDate: sql`excluded.conversions_by_conv_date`, ext: sql`excluded.ext`, syncedAt: sql`excluded.synced_at` }
       });
   }
   return values.length;
@@ -437,7 +542,7 @@ export async function clearMissingConversions(accountId: string, days: string[],
   for (const part of chunk(stale)) await db.delete(adsDailyConversion).where(inArray(adsDailyConversion.id, part));
 }
 
-export async function upsertDailyConversion(tenantId: string, accountId: string, rows: DailyConversionRow[], ids: Map<string, string>): Promise<number> {
+export async function upsertDailyConversion(tenantId: string, accountId: string, rows: DailyConversionRow[], ids: Map<string, string>, partial = false): Promise<number> {
   const now = new Date();
   const values = rows
     .filter((r) => ids.has(r.campaignNativeId))
@@ -460,7 +565,16 @@ export async function upsertDailyConversion(tenantId: string, accountId: string,
       .values(part)
       .onConflictDoUpdate({
         target: [adsDailyConversion.campaignId, adsDailyConversion.conversionAction, adsDailyConversion.day],
-        set: { conversions: sql`excluded.conversions`, allConversions: sql`excluded.all_conversions`, conversionsValue: sql`excluded.conversions_value`, conversionsByConvDate: sql`excluded.conversions_by_conv_date`, allConversionsByConvDate: sql`excluded.all_conversions_by_conv_date`, syncedAt: sql`excluded.synced_at` }
+        set: partial
+          ? {
+              conversions: sql`coalesce(excluded.conversions, ${adsDailyConversion.conversions})`,
+              allConversions: sql`coalesce(excluded.all_conversions, ${adsDailyConversion.allConversions})`,
+              conversionsValue: sql`coalesce(excluded.conversions_value, ${adsDailyConversion.conversionsValue})`,
+              conversionsByConvDate: sql`coalesce(excluded.conversions_by_conv_date, ${adsDailyConversion.conversionsByConvDate})`,
+              allConversionsByConvDate: sql`coalesce(excluded.all_conversions_by_conv_date, ${adsDailyConversion.allConversionsByConvDate})`,
+              syncedAt: sql`excluded.synced_at`
+            }
+          : { conversions: sql`excluded.conversions`, allConversions: sql`excluded.all_conversions`, conversionsValue: sql`excluded.conversions_value`, conversionsByConvDate: sql`excluded.conversions_by_conv_date`, allConversionsByConvDate: sql`excluded.all_conversions_by_conv_date`, syncedAt: sql`excluded.synced_at` }
       });
   }
   return values.length;

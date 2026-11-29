@@ -9,6 +9,9 @@ import 'server-only';
 // conectar la primera cuenta (o al cambiar la versión de la API o el modo) y bajo demanda desde Ajustes (admin).
 // Cada consulta cuenta en el cupo como una normal (~65 operaciones una vez). El cupo agotado para la sonda (queda
 // «incompleta»). Con la credencial «SIM» responde el simulador, que tiene un campo «no reconocido» a propósito.
+// Lote 3A (N4, 29 nov 2026): trabajo propio «ads.sonda» (600 s, un intento, clase de cupo «fondo»), progreso guardado cada
+// 10 consultas y reanudable, el botón la encola, y dos cuentas (Búsqueda y PMax) para distinguir «pasa con datos» de
+// «pasa, sin filas: el traductor no está probado».
 import { AdsApiError, runQuery, type AdsConnection } from '@/lib/ads/client';
 import { AQ } from '@/lib/ads/audit-queries';
 import { DQ } from '@/lib/ads/diagnosis-queries';
@@ -18,7 +21,9 @@ import { addDays, formatCustomerId, gaqlDateTime, SOURCE_LABEL, zonedParts } fro
 import { SQ } from '@/lib/ads/signal-queries';
 import { TQ } from '@/lib/ads/term-queries';
 import { WQ } from '@/lib/ads/write-queries';
-import { getAccount, getSettingsRow, listAccounts } from '@/lib/ads/store';
+import { getAccount, getSettingsRow, listAccounts, spendByChannel } from '@/lib/ads/store';
+import { enqueueJob } from '@/lib/core/jobs';
+import type { AdsAccount } from '@/lib/db/schema';
 import { connectionFor } from '@/lib/ads/settings';
 import { patchSettingsState } from '@/lib/ads/findings-store';
 import { reportError } from '@/lib/core/errors';
@@ -122,15 +127,23 @@ export function probeEntries(customerId: string, now: Date, timeZone = 'Europe/M
   );
 }
 
-export type CompatResult = { id: string; key: string; family: ProbeFamily; affects: string; critical: boolean; ok: boolean | null; rows: boolean; error: string | null; googleCode: string | null };
+/** `rows`: la consulta devolvió filas en alguna de las dos cuentas (su traductor está probado con datos reales).
+ *  `second`: se volvió a probar en la segunda cuenta porque en la primera pasó sin filas (lote 3A, N4). */
+export type CompatResult = { id: string; key: string; family: ProbeFamily; affects: string; critical: boolean; ok: boolean | null; rows: boolean; error: string | null; googleCode: string | null; second?: boolean };
 export type CompatState = {
+  /** Última vez que se guardó (al terminar o cada 10 consultas mientras corre). */
   at: string;
+  startedAt?: string;
   by: string;
   apiVersion: string;
   mode: 'sim' | 'service_account';
   customerId: string;
-  /** false si el cupo cortó la sonda (lo que falta queda con ok = null). */
+  /** Lote 3A (N4): segunda cuenta (la de más gasto en Performance Max, o en Búsqueda si la primera es de PMax). */
+  secondCustomerId?: string | null;
+  /** false si el cupo cortó la sonda o aún está en marcha (lo que falta queda con ok = null). */
   complete: boolean;
+  /** Lote 3A: true mientras el trabajo «ads.sonda» la está pasando (progreso guardado cada 10 consultas). */
+  inProgress?: boolean;
   stoppedReason: string | null;
   queries: number;
   passed: number;
@@ -162,75 +175,205 @@ export function summarizeProbe(results: CompatResult[]): Pick<CompatState, 'quer
   };
 }
 
+/** Lote 3A (N4): trabajo de la cola que pasa la sonda (600 s, un intento, clase de cupo «fondo»). */
+export const PROBE_JOB = 'ads.sonda';
+/** Cada cuántas consultas se guarda el progreso (si el trabajo agota su tiempo, lo hecho no se pierde). */
+export const PROBE_SAVE_EVERY = 10;
+const RESUME_MS = 24 * 3_600_000;
+
+type ProbeTarget = { customerId: string; timeZone?: string };
+type ProbeOpts = { by: string; now?: Date; signal?: AbortSignal; heartbeat?: () => Promise<void>; second?: ProbeTarget | null; timeZone?: string };
+
 /**
- * Ejecuta la sonda contra una cuenta y la guarda en `ads_settings.state.compat`. Un error de Google en una consulta se
- * apunta literal y se sigue con la siguiente; el cupo agotado para todo (lo que falta queda sin probar).
+ * Ejecuta la sonda y la guarda en `ads_settings.state.compat`. Un error de Google en una consulta se apunta literal y se
+ * sigue con la siguiente; el cupo agotado para todo (lo que falta queda sin probar). Lote 3A (N4):
+ *  - clase de cupo «fondo» (nunca se come la vigilancia de la mañana);
+ *  - guarda el progreso cada 10 consultas y, si la anterior quedó a medias (tiempo o cupo) con la misma versión, modo y
+ *    cuenta, hace de las últimas 24 h, sigue desde donde se quedó sin repetir lo ya probado;
+ *  - lo que pasa sin filas en la primera cuenta se vuelve a probar en la segunda (otro tipo de campaña): «pasa, sin filas»
+ *    solo queda cuando ninguna de las dos tenía datos, y entonces el traductor de esa consulta no está probado.
  */
-export async function runCompatProbe(tenantId: string, conn: AdsConnection, customerId: string, opts: { by: string; now?: Date; signal?: AbortSignal; timeZone?: string; heartbeat?: () => Promise<void> } = { by: 'sistema' }): Promise<CompatState> {
+export async function runCompatProbe(tenantId: string, conn: AdsConnection, customerId: string, opts: ProbeOpts = { by: 'sistema' }): Promise<CompatState> {
   const now = opts.now ?? new Date();
-  const results: CompatResult[] = [];
+  const entries = probeEntries(customerId, now, opts.timeZone);
+  const prev = readCompat((await getSettingsRow(tenantId))?.state);
+  const label = formatCustomerId(customerId);
+  const secondLabel = opts.second ? formatCustomerId(opts.second.customerId) : null;
+  const resume =
+    prev && !prev.complete && prev.apiVersion === conn.apiVersion && prev.mode === conn.mode && prev.customerId === label && (prev.secondCustomerId ?? null) === secondLabel && now.getTime() - Date.parse(prev.startedAt ?? prev.at) < RESUME_MS;
+  // Un fallo de red sin código de Google (p. ej. de una sonda anterior cortada) no se da por hecho: se repite.
+  const done = new Map<string, CompatResult>(resume ? prev.results.filter((r) => r.ok === true || (r.ok === false && r.googleCode)).map((r) => [r.id, r]) : []);
+  const startedAt = resume ? (prev.startedAt ?? prev.at) : now.toISOString();
+  const results = new Map<string, CompatResult>();
   let stoppedReason: string | null = null;
-  for (const e of probeEntries(customerId, now, opts.timeZone)) {
-    // Dentro del trabajo «descubrir», el latido evita que la cola lo dé por colgado (revisor, 29 nov).
+  let executed = 0;
+  const snapshot = (inProgress: boolean): CompatState => {
+    const list = entries.map((e) => results.get(e.id) ?? { id: e.id, key: e.key, family: e.family, affects: e.affects, critical: e.critical, ok: null, rows: false, error: null, googleCode: null });
+    return {
+      at: new Date().toISOString(),
+      startedAt,
+      by: opts.by.slice(0, 120),
+      apiVersion: conn.apiVersion,
+      mode: conn.mode,
+      customerId: label,
+      secondCustomerId: secondLabel,
+      complete: !inProgress && !stoppedReason,
+      inProgress,
+      stoppedReason,
+      ...summarizeProbe(list),
+      results: list
+    };
+  };
+  const save = async (inProgress: boolean) => {
+    if (await getSettingsRow(tenantId)) await patchSettingsState(tenantId, { compat: snapshot(inProgress) });
+  };
+  const tick = async () => {
+    executed++;
+    if (executed % PROBE_SAVE_EVERY === 0) await save(true);
+  };
+  const quota = { now, signal: opts.signal, cls: 'fondo' as const, kind: 'sonda' as const };
+
+  // Primera cuenta: todas las consultas.
+  for (const e of entries) {
     await opts.heartbeat?.();
     const base = { id: e.id, key: e.key, family: e.family, affects: e.affects, critical: e.critical };
-    if (stoppedReason) {
-      results.push({ ...base, ok: null, rows: false, error: null, googleCode: null });
+    const already = done.get(e.id);
+    if (already) {
+      results.set(e.id, already);
       continue;
     }
+    if (stoppedReason || opts.signal?.aborted) continue;
     try {
-      const rows = await runQuery(conn, e.target === 'mcc' ? conn.mccId : customerId, e.query, { now, signal: opts.signal });
-      results.push({ ...base, ok: true, rows: rows.length > 0, error: null, googleCode: null });
+      const rows = await runQuery(conn, e.target === 'mcc' ? conn.mccId : customerId, e.query, quota);
+      results.set(e.id, { ...base, ok: true, rows: rows.length > 0, error: null, googleCode: null });
     } catch (err) {
       if (err instanceof AdsApiError && (err.code === 'cupo_dia' || err.code === 'cupo_propio')) {
         stoppedReason = err.message;
-        results.push({ ...base, ok: null, rows: false, error: null, googleCode: null });
         continue;
       }
+      // Cortada por el tiempo máximo del trabajo: no es «falla» (queda sin probar y la reanudación la repite; revisor).
+      if (opts.signal?.aborted) continue;
       if (!(err instanceof AdsApiError)) reportError({ source: 'ads', area: 'compat', tenantId, message: `Google Ads: error interno en la sonda («${e.id}»)`, error: err, severity: 'error' });
-      results.push({ ...base, ok: false, rows: false, error: err instanceof AdsApiError ? err.message.slice(0, 500) : 'Error interno (detalle en el registro de errores).', googleCode: err instanceof AdsApiError ? err.googleCode : null });
+      results.set(e.id, { ...base, ok: false, rows: false, error: err instanceof AdsApiError ? err.message.slice(0, 500) : 'Error interno (detalle en el registro de errores).', googleCode: err instanceof AdsApiError ? err.googleCode : null });
+    }
+    await tick();
+  }
+
+  // Segunda cuenta: solo lo que pasó sin filas (cero operaciones de más si todo tenía datos).
+  if (opts.second) {
+    const secondQueries = probeEntries(opts.second.customerId, now, opts.second.timeZone ?? opts.timeZone);
+    const byId = new Map(secondQueries.map((e) => [e.id, e]));
+    for (const e of entries) {
+      const r = results.get(e.id);
+      if (!r || r.ok !== true || r.rows || r.second || e.target === 'mcc') continue;
+      if (stoppedReason || opts.signal?.aborted) break;
+      await opts.heartbeat?.();
+      try {
+        const rows = await runQuery(conn, opts.second.customerId, byId.get(e.id)!.query, quota);
+        results.set(e.id, { ...r, rows: rows.length > 0, second: true });
+      } catch (err) {
+        if (err instanceof AdsApiError && (err.code === 'cupo_dia' || err.code === 'cupo_propio')) {
+          stoppedReason = err.message;
+          break;
+        }
+        if (opts.signal?.aborted) break;
+        // Pasó en la primera: un fallo aquí (permiso, red) no la convierte en «falla»; sigue «sin filas».
+        results.set(e.id, { ...r, second: true });
+      }
+      await tick();
     }
   }
-  const state: CompatState = { at: now.toISOString(), by: opts.by.slice(0, 120), apiVersion: conn.apiVersion, mode: conn.mode, customerId: formatCustomerId(customerId), complete: !stoppedReason, stoppedReason, ...summarizeProbe(results), results };
+  if (opts.signal?.aborted && !stoppedReason) stoppedReason = 'La sonda agotó su tiempo; sigue desde donde se quedó la próxima vez.';
+  const state = snapshot(false);
   if (await getSettingsRow(tenantId)) await patchSettingsState(tenantId, { compat: state });
   return state;
 }
 
 /**
- * Tras descubrir las cuentas: si nunca se pasó la sonda con esta versión de la API y este modo, se pasa contra la primera
- * cuenta. Nunca lanza: un fallo interno va al registro de errores y el descubrimiento sigue.
+ * Las dos cuentas de la sonda: la de más gasto en Búsqueda (o la elegida) y la de más gasto en Performance Max (si la
+ * primera es de PMax, la de más gasto en Búsqueda). Sin gasto aún (conexión recién hecha): la primera seguida o activa, sola.
  */
-export async function maybeProbeAfterDiscover(tenantId: string, conn: AdsConnection, customerIds: string[], ctx: { now?: Date; signal?: AbortSignal; heartbeat?: () => Promise<void> } = {}): Promise<CompatState | null> {
+export async function pickProbeAccounts(tenantId: string, simulated: boolean, accountId: string | null, now = new Date()): Promise<{ first: AdsAccount; second: AdsAccount | null } | null> {
+  const all = (await listAccounts(tenantId, { simulated })).filter((a) => a.simulated === simulated);
+  const usable = all.filter((a) => a.status === 'ENABLED').sort((a, b) => Number(b.tracked) - Number(a.tracked));
+  const spend = await spendByChannel(tenantId, simulated, addDays(zonedParts(now, 'Europe/Madrid').date, -30));
+  const top = (channel: string, not: string | null) =>
+    [...spend]
+      .filter((s) => s.channel === channel && s.accountId !== not && s.cost > 0)
+      .sort((a, b) => b.cost - a.cost)
+      .map((s) => all.find((a) => a.id === s.accountId))
+      .find(Boolean) ?? null;
+  const chosen = accountId ? (all.find((a) => a.id === accountId) ?? null) : null;
+  if (accountId && !chosen) return null;
+  const first = chosen ?? top('SEARCH', null) ?? usable[0] ?? null;
+  if (!first) return null;
+  const second = top('PERFORMANCE_MAX', first.id) ?? top('SEARCH', first.id);
+  return { first, second };
+}
+
+/**
+ * Tras descubrir las cuentas: si nunca se pasó la sonda con esta versión de la API y este modo (o quedó a medias), se
+ * encola el trabajo «ads.sonda» (lote 3A, N4: antes corría dentro de «descubrir»). Nunca lanza.
+ */
+export async function maybeProbeAfterDiscover(tenantId: string, conn: AdsConnection, accounts: number): Promise<boolean> {
   try {
-    if (!customerIds.length) return null;
+    if (!accounts) return false;
     const prev = readCompat((await getSettingsRow(tenantId))?.state);
-    if (prev && prev.apiVersion === conn.apiVersion && prev.mode === conn.mode && prev.complete) return null;
-    return await runCompatProbe(tenantId, conn, customerIds[0], { by: 'sistema (primera cuenta o versión nueva)', now: ctx.now, signal: ctx.signal, heartbeat: ctx.heartbeat });
+    if (prev && prev.apiVersion === conn.apiVersion && prev.mode === conn.mode && prev.complete) return false;
+    const r = await enqueueJob({ tenantId, kind: PROBE_JOB, payload: { by: 'sistema (primera cuenta o versión nueva)' }, scopeType: 'cuenta', scopeId: null, priority: 7, dedupeKey: PROBE_JOB });
+    return r.created;
   } catch (e) {
-    reportError({ source: 'ads', area: 'compat', tenantId, message: 'Google Ads: no se pudo pasar la sonda de compatibilidad', error: e, severity: 'aviso' });
-    return null;
+    reportError({ source: 'ads', area: 'compat', tenantId, message: 'Google Ads: no se pudo encolar la sonda de compatibilidad', error: e, severity: 'aviso' });
+    return false;
   }
 }
 
 /**
- * «Pasar la sonda» desde Ajustes (quien llama ya comprobó el permiso admin). Contra la cuenta elegida o, si no, la primera
- * seguida del modo actual (simuladas en «SIM», reales con la clave). Solo lectura.
+ * Ejecuta la sonda (lo llama el trabajo «ads.sonda»; quien la pide ya comprobó el permiso). Contra la cuenta elegida o,
+ * si no, la de más gasto en Búsqueda, y la de más gasto en PMax como segunda. Solo lectura.
  */
-export async function runProbeNow(tenantId: string, accountId: string | null, by: string): Promise<{ ok: true; state: CompatState } | { ok: false; error: string }> {
+export async function runProbeNow(tenantId: string, accountId: string | null, by: string, ctx: { now?: Date; signal?: AbortSignal; heartbeat?: () => Promise<void> } = {}): Promise<{ ok: true; state: CompatState } | { ok: false; error: string }> {
   const { conn, reason } = await connectionFor(tenantId);
   if (!conn) return { ok: false, error: reason ?? 'Google Ads no está configurado.' };
-  // Un clic repetido (o mientras corre otra) no lanza una segunda sonda de ~65 operaciones (revisor, 29 nov).
-  const last = readCompat((await getSettingsRow(tenantId))?.state);
-  if (last && Date.now() - Date.parse(last.at) < 60_000) return { ok: false, error: 'La sonda se acaba de pasar: espera un minuto antes de repetirla.' };
-  const simulated = conn.mode === 'sim';
-  const acc = accountId
-    ? await getAccount(tenantId, accountId)
-    : ((await listAccounts(tenantId, { simulated })).sort((a, b) => Number(b.tracked) - Number(a.tracked))[0] ?? null);
-  if (!acc || acc.simulated !== simulated) return { ok: false, error: 'No hay ninguna cuenta para la sonda: descarga antes la lista de cuentas de la MCC.' };
-  return { ok: true, state: await runCompatProbe(tenantId, conn, acc.customerId, { by, timeZone: acc.timeZone || undefined }) };
+  let pick = await pickProbeAccounts(tenantId, conn.mode === 'sim', accountId, ctx.now);
+  // Si la anterior quedó a medias, se sigue con las MISMAS cuentas aunque el gasto haya cambiado (revisor, 29 nov).
+  const prev = readCompat((await getSettingsRow(tenantId))?.state);
+  if (!accountId && prev && !prev.complete && prev.apiVersion === conn.apiVersion && prev.mode === conn.mode && Date.now() - Date.parse(prev.startedAt ?? prev.at) < RESUME_MS) {
+    const accounts = await listAccounts(tenantId, { simulated: conn.mode === 'sim' });
+    const byLabel = (label: string | null | undefined) => (label ? (accounts.find((a) => formatCustomerId(a.customerId) === label && a.status === 'ENABLED') ?? null) : null);
+    const first = byLabel(prev.customerId);
+    if (first) pick = { first, second: prev.secondCustomerId ? byLabel(prev.secondCustomerId) : null };
+  }
+  if (!pick) return { ok: false, error: 'No hay ninguna cuenta para la sonda: descarga antes la lista de cuentas de la MCC.' };
+  const second = pick.second ? { customerId: pick.second.customerId, timeZone: pick.second.timeZone || undefined } : null;
+  return { ok: true, state: await runCompatProbe(tenantId, conn, pick.first.customerId, { by, now: ctx.now, signal: ctx.signal, heartbeat: ctx.heartbeat, timeZone: pick.first.timeZone || undefined, second }) };
 }
 
-/** Lo que enseña Ajustes: lo guardado de la última sonda (o null). */
+/**
+ * «Pasar la sonda» desde Ajustes (quien llama ya comprobó el permiso admin): la encola. Un clic repetido justo después de
+ * otra, o con una ya en cola o en marcha, no lanza otra (65-130 operaciones).
+ */
+export async function queueProbeNow(tenantId: string, accountId: string | null, by: string): Promise<{ ok: true; message: string } | { ok: false; error: string }> {
+  const { conn, reason } = await connectionFor(tenantId);
+  if (!conn) return { ok: false, error: reason ?? 'Google Ads no está configurado.' };
+  const last = readCompat((await getSettingsRow(tenantId))?.state);
+  if (last && !last.inProgress && last.complete && Date.now() - Date.parse(last.at) < 60_000) return { ok: false, error: 'La sonda se acaba de pasar: espera un minuto antes de repetirla.' };
+  if (accountId) {
+    const acc = await getAccount(tenantId, accountId);
+    if (!acc || acc.simulated !== (conn.mode === 'sim')) return { ok: false, error: 'Esa cuenta no existe en el modo actual.' };
+  }
+  const r = await enqueueJob({ tenantId, kind: PROBE_JOB, payload: { accountId, by: by.slice(0, 120) }, scopeType: 'cuenta', scopeId: null, priority: 5, dedupeKey: PROBE_JOB });
+  if (!r.created) return { ok: false, error: 'Ya hay una sonda en cola o en marcha: el resultado aparecerá aquí en unos minutos.' };
+  return { ok: true, message: 'Sonda en cola: tarda unos minutos. Recarga la página para ver el progreso (se guarda cada 10 consultas).' };
+}
+
+/** Lo que enseña Ajustes: lo guardado de la última sonda (o null) y las consultas críticas en su versión mínima. */
 export async function compatView(tenantId: string): Promise<CompatState | null> {
   return readCompat((await getSettingsRow(tenantId))?.state);
+}
+
+/** Lote 3A (R7): consultas críticas que hoy van con su versión mínima (clave → día del Pacífico en que la completa falló). */
+export async function minimalQueriesView(tenantId: string): Promise<Record<string, string>> {
+  const st = ((await getSettingsRow(tenantId))?.state ?? {}) as { minimalQueries?: Record<string, string> };
+  return { ...(st.minimalQueries ?? {}) };
 }
