@@ -1280,8 +1280,11 @@ export function ruleMeasurementBroken(a: AccountInput): RuleResult {
   if (!findings.length && thin.length === primary.length && wholeThin) {
     return { outcome: 'ok', reason: `sin datos para afirmar: menos de ${a.t.medicionMinConversiones} conversiones en 8 semanas por acción y menos de ${a.t.medicionMinConversionesCuenta} en la cuenta`, findings: [], dataThrough: yesterday, uncheckedCauses: unchecked };
   }
-  // N5: nada se pudo probar y algo quedó fuera por clics hundidos: no se dice «bien».
-  if (!findings.length && probed === 0 && (offBand.length || wholeOffBand)) {
+  // N5: nada se pudo probar y algo quedó fuera por clics hundidos: no se dice «bien». Si la inflada sí se comprobó en
+  // alguna serie, el resultado sigue siendo firme (solo esas causas quedan sin comprobar), para no dejar vivo a ciegas lo
+  // que sí se comprobó (revisor).
+  const inflatedChecked = primary.some((x) => !unchecked.includes(`medicion:${a.accountId}:${x.resourceName}:inflada`.slice(0, 300)));
+  if (!findings.length && probed === 0 && !inflatedChecked && (offBand.length || wholeOffBand)) {
     return { outcome: 'no_comprobado', reason: notes.join('; ') || 'clics fuera de su banda (causa de entrega)', findings: [], dataThrough: yesterday, uncheckedCauses: unchecked };
   }
   return { outcome: findings.length ? 'hallazgo' : 'ok', reason: notes.join('; ') || null, findings, dataThrough: yesterday, uncheckedCauses: unchecked };
@@ -1292,7 +1295,7 @@ export function tagLossFindings(a: Pick<AccountInput, 'accountId' | 'landing' | 
   const byUrl = new Map<string, TagLoss[]>();
   for (const l of tagLosses(a.landing, asOf)) byUrl.set(l.url, [...(byUrl.get(l.url) ?? []), l]);
   return [...byUrl].map(([url, ls]) => {
-    const host = url.replace(/^https?:\/\//, '').slice(0, 60);
+    const host = url.replace(/^https?:\/\//, '').replace(/\/$/, '').slice(0, 60);
     const first = ls[0];
     const ids = ls.map((l) => l.id);
     return draft({
@@ -1396,7 +1399,7 @@ function measurementInflated(a: AccountInput, primary: ActionIn[], convIdx: Map<
     // «inflada», dice qué cambió y qué comprobar.
     const freshName = fresh.length ? `«${fresh[0]}»${fresh.length > 1 ? ` y ${fresh.length - 1} más` : ''}` : '';
     const title = fresh.length
-      ? `Las conversiones se han ${z.ratio < 2.5 ? 'duplicado' : `multiplicado por ${dec1(z.ratio)}`} desde que cuenta ${freshName}: comprueba que no es el mismo contacto dos veces`
+      ? `Las conversiones ${z.ratio < 1.8 ? `han subido un ${Math.round((z.ratio - 1) * 100)} %` : z.ratio < 2.5 ? 'se han duplicado' : `se han multiplicado por ${dec1(z.ratio)}`} desde que cuenta ${freshName}: comprueba que no es el mismo contacto dos veces`
       : lone
         ? `Conversiones muy por encima de lo normal: comprueba que no se cuentan de más (${what}, ${dec1(z.ratio)} veces más conversiones por clic que en sus 8 semanas)`
         : `${alarm && proven ? 'Medición inflada' : 'Posible medición inflada'}: ${what} cuenta ${dec1(z.ratio)} veces más conversiones por clic que en sus 8 semanas`;

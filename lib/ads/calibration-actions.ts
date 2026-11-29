@@ -5,7 +5,7 @@
 import { revalidatePath } from 'next/cache';
 import { requirePermission } from '@/lib/auth/permissions';
 import { publicError } from '@/lib/errors';
-import { enqueueCalibration, markCalibrationExample } from '@/lib/ads/replay';
+import { CalibrationError, enqueueCalibration, markCalibrationExample } from '@/lib/ads/replay';
 import { getSettingsRow } from '@/lib/ads/store';
 
 type Ok<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -30,12 +30,12 @@ export async function markAdsCalibrationAction(id: string, mark: 'real' | 'falsa
   try {
     const user = await requirePermission('admin');
     const key = String(id ?? '');
-    if (!key || key.length > 340) return { ok: false, error: 'Ejemplo no encontrado.' };
+    if (!/^[A-Za-z0-9_-]{16}$/.test(key)) return { ok: false, error: 'Ejemplo no encontrado.' };
     if (mark !== null && mark !== 'real' && mark !== 'falsa') return { ok: false, error: 'Marca no válida.' };
     await markCalibrationExample(user.tenantId, key, mark);
     revalidatePath(PATH);
     return { ok: true };
   } catch (e) {
-    return { ok: false, error: publicError(e, 'No se pudo guardar la marca') };
+    return { ok: false, error: e instanceof CalibrationError ? e.userMessage : publicError(e, 'No se pudo guardar la marca') };
   }
 }

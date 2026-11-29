@@ -208,7 +208,7 @@ export function CalibracionView({ view }: { view: View }) {
                 </li>
               ))}
               <li>
-                <span className="text-foreground">Límite general:</span> el estado de cada campaña y los presupuestos de entonces se reconstruyen con el historial de cambios guardado desde que se conectó la cuenta; antes de eso se usa el de hoy. Si un presupuesto cambió después de un día, ese día no se mira su gasto.
+                <span className="text-foreground">Límite general:</span> el estado de cada campaña y los presupuestos de entonces se reconstruyen con el historial de cambios guardado desde que se conectó la cuenta; antes de eso se usa el de hoy. Si un presupuesto cambió después de un día, ese día no se mira su gasto. Los avisos que no se pueden repetir (página caída, cuenta que no sirve, fuente sin datos) no tapan aquí a los demás como en la evaluación real: las cifras son un techo, algo por encima de lo que llegaría.
               </li>
             </ul>
           </div>

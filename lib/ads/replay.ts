@@ -19,6 +19,7 @@ import { thresholdsOf } from '@/lib/ads/findings';
 import { getSettingsRow, listAccounts } from '@/lib/ads/store';
 import { loadCalls, loadClosures, loadCrm, loadLeadForms } from '@/lib/ads/signals';
 import { calendarFor } from '@/lib/ads/diagnosis-store';
+import { createHash } from 'node:crypto';
 import { enqueueJob } from '@/lib/core/jobs';
 import type { AdsAccount } from '@/lib/db/schema';
 
@@ -34,7 +35,7 @@ const EXAMPLES_PER_RULE = 3;
 /** Reglas que se repiten, con lo que hay que saber de cada una (límite de la repetición). */
 export const REPLAYABLE: Partial<Record<FindingKind, string>> = {
   campana_parada_desbocada: 'Solo la parte diaria (caída de impresiones de ayer y gasto por encima del presupuesto). La parte por horas no se puede repetir: el dato horario solo se guarda 4 semanas.',
-  medicion_rota: 'Completa (cero, inflada y etiqueta desaparecida). La prueba del formulario y la etiqueta usan lo último guardado de la página.',
+  medicion_rota: 'Cero e inflada, completas. La prueba del formulario y la etiqueta usan lo último guardado de la página, con su gasto de 7 días de hoy, y el historial de etiquetas solo guarda 45 días.',
   ritmo_gasto: 'Sin «presupuesto agotado antes de las 14:00», que necesita el dato horario.',
   pausado_aportaba: 'Con el historial de cambios guardado desde que se conectó la cuenta.',
   cambio_ajeno: 'Con el historial de cambios guardado; sin las reapariciones de la auditoría.',
@@ -146,6 +147,17 @@ export function inputAt(h: AccountInput, day: string, changeDayOf: (d: Date) => 
 
 // --- Repetición de una cuenta (puro) ------------------------------------------------------------------------------------
 
+/** Id corto y estable de un ejemplo (para las marcas): huella de la causa y el día. */
+export function exampleId(causeKey: string, day: string): string {
+  return createHash('sha256').update(`${causeKey}|${day}`).digest('base64url').slice(0, 16);
+}
+
+/**
+ * «Bien» que en realidad es «sin datos para afirmar» de la regla entera (todas las series con pocas conversiones, o sin
+ * acciones principales). Si solo algunas acciones van cortas y la cuenta entera sí se probó, el día cuenta como comprobado.
+ */
+const NO_DATA_OK = /^sin datos para afirmar: (menos de|la cuenta no tiene)/;
+
 const emptyTally = (): RuleTally => ({ checked: 0, unchecked: 0, findingDays: 0, episodes: 0, interrupciones: 0, parte: 0, levels: {}, examples: [], lastUnchecked: null });
 
 /** Rama y nivel de un borrador, para contar por separado (p. ej. «cero · sospecha»). */
@@ -174,7 +186,12 @@ export function replayAccount(h: AccountInput, defs: RuleDef[], from: string, to
       const t = rules[kind]!;
       if (r.outcome === 'no_comprobado') {
         t.unchecked++;
-        t.lastUnchecked = r.reason ? r.reason.slice(0, 200) : null;
+        t.lastUnchecked = r.reason ? r.reason.slice(0, 120) : null;
+      } else if (r.outcome === 'ok' && NO_DATA_OK.test(r.reason ?? '')) {
+        // Revisor: «bien, pero sin datos para afirmar» no es un día comprobado (si no, una cuenta con pocas conversiones
+        // daría 90 días «comprobados» y la regla saldría «lista» sin haber probado nada).
+        t.unchecked++;
+        t.lastUnchecked = (r.reason ?? '').slice(0, 120);
       } else t.checked++;
       if (r.findings.length) t.findingDays++;
     }
@@ -190,7 +207,7 @@ export function replayAccount(h: AccountInput, defs: RuleDef[], from: string, to
       else if (d.channel === 'parte') t.parte++;
       const level = levelOf(d);
       t.levels[level] = (t.levels[level] ?? 0) + 1;
-      t.examples.push({ id: `${d.causeKey}|${day}`.slice(0, 340), day, title: d.title.slice(0, 200), channel: d.channel, level, confidence: d.confidence });
+      t.examples.push({ id: exampleId(d.causeKey, day), day, title: d.title.slice(0, 140), channel: d.channel, level, confidence: d.confidence });
       if (t.examples.length > EXAMPLES_PER_RULE) t.examples.shift();
     }
     // Lo tapado por precedencia que ya estaba vivo sigue vivo (como en la evaluación real).
@@ -370,15 +387,25 @@ export async function weeklyCalibration(tenantId: string, now: Date = new Date()
   await enqueueCalibration(tenantId, 'semanal');
 }
 
+/** Error con un mensaje para el usuario (el resto, genérico). */
+export class CalibrationError extends Error {
+  constructor(public userMessage: string) {
+    super(userMessage);
+  }
+}
+
 /** Marca un ejemplo como «era real» o «falsa» (null la quita). Se guarda aparte: repetir no borra las marcas. */
 export async function markCalibrationExample(tenantId: string, id: string, mark: CalibrationMark | null): Promise<void> {
   const settings = await getSettingsRow(tenantId);
+  // Revisor: solo ids de ejemplos de la repetición guardada (nada de claves inventadas en el estado).
+  const known = new Set((readCalibration(settings?.state)?.accounts ?? []).flatMap((a) => Object.values(a.rules).flatMap((t) => (t?.examples ?? []).map((e) => e.id))));
+  if (!known.has(id)) throw new CalibrationError('Ese ejemplo ya no está en la última repetición: recarga la página.');
   const marks = readMarks(settings?.state);
+  delete marks[id];
   if (mark) marks[id] = mark;
-  else delete marks[id];
-  // Tope: las 500 últimas (el orden de inserción de un objeto se conserva).
+  // Tope: las 150 últimas (el orden de inserción de un objeto se conserva; la que se toca pasa al final).
   const keys = Object.keys(marks);
-  const kept = Object.fromEntries(keys.slice(Math.max(0, keys.length - 500)).map((k) => [k, marks[k]]));
+  const kept = Object.fromEntries(keys.slice(Math.max(0, keys.length - 150)).map((k) => [k, marks[k]]));
   await fs.patchSettingsState(tenantId, { calibrationMarks: kept });
 }
 

@@ -660,7 +660,7 @@ export async function sendNoticeToApproval(tenantId: string, user: Who, findingI
   if (acc.simulated) throw new AdsRevisionError('Cuenta simulada: el aviso es de muestra y no se envía a nadie.');
   if (!acc.clientId) throw new AdsRevisionError('La cuenta no tiene cliente vinculado: no hay a quién avisar.');
   const name = await clientNameOf(tenantId, acc, now);
-  const draft = clientNoticeText({ clientName: name, kind: f.kind, title: f.title, lines: ((f.evidence as { lines?: string[] })?.lines ?? []).map(String), evidence: f.evidence });
+  const draft = clientNoticeText({ clientName: name, kind: f.kind, title: f.title, lines: ((f.evidence as { lines?: string[] })?.lines ?? []).map(String), evidence: f.evidence, confidence: f.confidence });
   if (!draft) throw new AdsRevisionError('Este hallazgo no es de los que se avisan al cliente.');
   const text = (body ?? '').trim().length >= 20 ? body!.trim().slice(0, 20000) : draft.body;
   const res = await createClientMessage({ tenantId, clientId: acc.clientId, kind: 'avisos', subject: draft.subject, body: text, author: { kind: 'persona', name: user.name || user.email, userId: user.id }, dedupeKey: `ads-aviso:${f.id}:${f.episodeStartedAt.toISOString().slice(0, 10)}`, forceApproval: true });

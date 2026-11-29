@@ -2302,3 +2302,74 @@ mencionan el estado de la puja y dicen que no los hace menos ciertos, sin bajar 
    parecidos (lo vio la prueba: un lote salía con 25 de 25).
 4. Cartera carga los cambios de presupuesto para que su previsión coincida con la regla (consulta pequeña: 9 días,
    solo `CAMPAIGN_BUDGET`).
+
+## Mejora N1, N2, N3, N5, D9-2 y D9-3: calibración y medición (tanda 3, lote 3C)
+
+Plan: `docs/ads/PLAN-HASTA-CUENTA-REAL.md` §2.1 (N1, N2, N3, N5) y `docs/ads/REVISION-FABLE-TANDA2.md` (D9-2, D9-3).
+
+**N1 · Repetición de 90 días (`lib/ads/replay.ts`).** Es la puerta de salida antes de encender los avisos con cuentas
+reales. Para cada cuenta seguida del modo actual se carga una vez la foto con todo el histórico (90 días + 130 de base,
+historial de cambios desde 32 días antes, CRM, llamadas, cierres y festivos) y, para cada día X de los últimos 90,
+`inputAt(h, X)` construye la foto «como si hoy fuera X»: solo los días anteriores a X (130 de base), los cambios de los 32
+días previos, el estado de cada campaña de entonces (si el historial guardado tiene un cambio de estado posterior, lo
+contrario de lo que dejó el primero), los presupuestos que cambiaron de importe después de X sin importe (ese día no se
+mira su gasto), el CRM y las llamadas hasta X−1, y sin lo que es en vivo (dato horario, políticas, comprobaciones de la
+página; la etiqueta y el formulario con lo último guardado, «a fecha de» X). Las fuentes se dan por sanas: se repiten
+las reglas, no las descargas; la cobertura de días sigue mandando. Se pasan las reglas de `allRuleDefs` que se pueden
+repetir (4 solo diaria, 5, 6, 7, 8, 11, 12, 14) con la misma precedencia, y se cuenta como `applyRuleResults`: un
+hallazgo cuenta una vez al aparecer, sigue vivo mientras su regla lo vea o no pueda comprobarlo, y se cierra con un
+resultado firme que ya no lo ve (sin descartes ni silencios: se mide la regla, no al gestor). Por regla y cuenta: días
+comprobados y sin comprobar, días con el aviso abierto, veces (por canal y por rama · nivel) y los 3 últimos ejemplos.
+No se pueden repetir 1, 2, 3, 9, 10, 13 y 15 (se dice por qué en pantalla).
+
+Un día en que la regla 12 entera dice «bien, pero sin datos para afirmar» cuenta como «sin comprobar», no como
+comprobado (revisor). Sin las reglas que no se repiten (página caída, cuenta que no sirve, fuente sin datos) no hay
+quien tape a las demás: las cifras son un techo, y la pantalla lo dice. Las marcas usan un id corto (huella de causa y
+día), solo de ejemplos guardados, con tope de 150; los títulos van recortados a 140 caracteres para que el estado (se
+lee a menudo) no crezca.
+
+Veredicto por regla (`ruleVerdict`): «sin datos» con menos de 28 días-cuenta comprobados; «demasiado ruidosa» con ≥ 1
+interrupción por cuenta y mes, ≥ 1 aviso del parte por cuenta y semana, o la mayoría de los ejemplos marcados como falsos
+(al menos 2); si no, «lista para encender» (y, si no saltó nunca, lo dice: no hay prueba de que detecte). Carga por
+cuenta (`accountLoad`): objetivo del plan, < 1 interrupción al mes y < 4 avisos del parte a la semana.
+
+Guardado en `ads_settings.state.calibration` (sin migración, como la sonda de compatibilidad) y las marcas «era real» /
+«falsa» aparte, en `calibrationMarks` (tope 150), para que repetir no las borre. Trabajo `ads.calibrar` (600 s, un
+intento, de uno en uno, un solo trabajo abierto) que encolan «Repetir 90 días» (admin) y la tarea `ads calibracion` (los
+lunes desde las 05:00 de Madrid si la última tiene más de 6 días). Sin red: no gasta cupo.
+
+**N2 · Retraso de las acciones importadas.** `reportingLagDays`: 2 días para tipos de importación o subida
+(`GOOGLE_ANALYTICS*`, `UNIVERSAL_ANALYTICS*`, `FIREBASE*`, `UPLOAD*`, `SALESFORCE`, `STORE_SALES*`, `THIRD_PARTY_APP*`),
+0 para el resto. `zeroRunTest(…, lagDays)` termina la racha en ayer − retraso; la prueba de la cuenta entera usa el mayor
+(prudente). La evidencia dice «se ignoran los últimos 2 días: esta acción llega con retraso». **Decisión:** no se usa
+`ads_conversion_lag` (el percentil 90 que proponía el plan): mide el tiempo entre clic y conversión, no lo que tarda la
+conversión en aparecer, y esta prueba cuenta por fecha de conversión, que no depende de ese retraso. El 2 es un supuesto
+de la revisión, sin medir.
+
+**N3 · Etiqueta desaparecida (`lib/ads/tag-check.ts`).** La prueba diaria del formulario (mismo HTML, sin petición
+nueva) guarda en `formSummary.tags` cada identificador `GTM-`, `AW-` y `G-` (este solo si la página carga algo de Google)
+con primera y última vez, comprobaciones seguidas sin verlo y cuándo dejó de verse (se olvida a los 45 días). Pérdida
+(`tagLosses`, «a fecha de» un día): llevaba ≥ 7 días, dos comprobaciones sin verla separadas al menos 12 h (una página de desafío o de cookies pasa en minutos), no queda otro del mismo tipo (cambiar
+de contenedor no es pérdida) y la página tiene gasto. Es la cuarta segunda señal de la medición rota
+(`etiqueta_desaparecida`; con 2 días a cero, confianza alta) y, sin racha a cero que la recoja, un hallazgo propio del
+parte dentro del 12 (rama «etiqueta», causa por página, confianza media): «la página X ya no carga el contenedor de
+etiquetas GTM-ABC desde el día D». Límite: solo ve el HTML servido; una etiqueta rota dentro del gestor no se ve.
+Simulado: todas las páginas llevan `GTM-SIM000N`; Fontanería la pierde (la siembra del simulado añade una comprobación
+de hace 8 días para que lleve 7 estable).
+
+**N5 · Detalles.** (a) `zeroRunTest` ya no devuelve «fuera de banda» con más del doble de clics: lo prueba y lo marca
+(`highClicks`; el título dice «con más del doble de clics de lo normal» y la evidencia apunta a tráfico basura o página
+equivocada). Con los clics por debajo de la mitad sigue «fuera de banda» (su causa queda «sin comprobar») y, si ninguna serie se pudo
+probar y tampoco la inflada, la regla entera dice «no comprobado» con el motivo (antes «bien»). Si la inflada sí se
+comprobó, el resultado sigue firme para no dejar vivo a ciegas lo que sí se comprobó (revisor). (b) El borrador de aviso al cliente de una sospecha, una alarma sin segunda
+señal o una etiqueta desaparecida lo dice como posibilidad («puede que…») (`isTentativeMeasurement`; desde la vista, la
+confianza «media»). (c) U5: sigue pendiente de G4.
+
+**D9-2.** «Más conversiones que clics» exige al menos 10 clics ese día (`MAS_QUE_CLICS_MIN_CLICKS`). **D9-3.** Si en la
+prueba de la cuenta entera hay una acción principal nueva (nada en las 8 semanas previas y algo en la ventana), el título
+es «Las conversiones se han duplicado (o multiplicado por N) desde que cuenta «X»: comprueba que no es el mismo contacto
+dos veces», con una línea para el caso legítimo (WhatsApp) y `data.newActions`.
+
+**Sin verificar.** Ningún umbral está calibrado todavía con cuentas reales: eso es justo lo que hará esta repetición el
+día de la cuenta real (lista del día, punto 16). Los límites de «ruidosa» (1 al mes, 1 a la semana por regla) salen del
+objetivo del plan, no de datos. Los 2 días de retraso de las importadas son un supuesto.

@@ -93,12 +93,12 @@ describe('N3: huella de etiquetas de la página', () => {
     let h: TagHistory = {};
     h = updateTagHistory(h, ['GTM-ABC123'], new Date('2026-11-01T10:00:00Z'));
     h = updateTagHistory(h, ['GTM-ABC123'], new Date('2026-11-15T10:00:00Z'));
-    expect(h['GTM-ABC123']).toEqual({ first: '2026-11-01T10:00:00.000Z', last: '2026-11-15T10:00:00.000Z', misses: 0, goneAt: null });
+    expect(h['GTM-ABC123']).toEqual({ first: '2026-11-01T10:00:00.000Z', last: '2026-11-15T10:00:00.000Z', misses: 0, goneAt: null, missAt: null });
     h = updateTagHistory(h, [], new Date('2026-11-20T10:00:00Z'));
     h = updateTagHistory(h, null, new Date('2026-11-20T12:00:00Z'));
     expect(h['GTM-ABC123']).toMatchObject({ misses: 1, goneAt: '2026-11-20T10:00:00.000Z' });
     h = updateTagHistory(h, [], new Date('2026-11-21T10:00:00Z'));
-    expect(h['GTM-ABC123']).toMatchObject({ misses: 2, goneAt: '2026-11-20T10:00:00.000Z' });
+    expect(h['GTM-ABC123']).toMatchObject({ misses: 2, goneAt: '2026-11-20T10:00:00.000Z', missAt: '2026-11-21T10:00:00.000Z' });
     // Vuelve: se limpia.
     expect(updateTagHistory(h, ['GTM-ABC123'], new Date('2026-11-22T10:00:00Z'))['GTM-ABC123']).toMatchObject({ misses: 0, goneAt: null, first: '2026-11-01T10:00:00.000Z' });
     // Se olvida a los 45 días.
@@ -108,13 +108,15 @@ describe('N3: huella de etiquetas de la página', () => {
   });
 
   it('pérdida: 7 días estable, dos comprobaciones sin verla, sin otra del mismo tipo y con gasto; «a fecha de»', () => {
-    const gone: TagHistory = { 'GTM-ABC123': { first: '2026-11-01T10:00:00Z', last: '2026-11-19T10:00:00Z', misses: 2, goneAt: '2026-11-20T10:00:00Z' } };
+    const gone: TagHistory = { 'GTM-ABC123': { first: '2026-11-01T10:00:00Z', last: '2026-11-19T10:00:00Z', misses: 2, goneAt: '2026-11-20T10:00:00Z', missAt: '2026-11-21T10:00:00Z' } };
     const l = (tags: TagHistory, over: Partial<LandingIn> = {}) => landing({ formSummary: { tags }, ...over });
     expect(tagLosses([l(gone)], '2026-11-24')).toEqual([{ url: 'https://web.example/', id: 'GTM-ABC123', goneDay: '2026-11-20', firstDay: '2026-11-01', cost7d: 120 }]);
     // Antes de desaparecer (la repetición de 90 días mira días pasados), no hay pérdida.
     expect(tagLosses([l(gone)], '2026-11-19')).toEqual([]);
     // Una sola comprobación sin verla, poco tiempo en la página, sin gasto o con otro contenedor nuevo: nada.
     expect(tagLosses([l({ 'GTM-ABC123': { ...gone['GTM-ABC123'], misses: 1 } })], '2026-11-24')).toEqual([]);
+    // Dos comprobaciones sin verla a menos de 12 h (una página de desafío o de cookies): todavía no.
+    expect(tagLosses([l({ 'GTM-ABC123': { ...gone['GTM-ABC123'], missAt: '2026-11-20T11:00:00Z' } })], '2026-11-24')).toEqual([]);
     expect(tagLosses([l({ 'GTM-ABC123': { ...gone['GTM-ABC123'], first: '2026-11-16T10:00:00Z' } })], '2026-11-24')).toEqual([]);
     expect(tagLosses([l(gone, { cost7d: 0 })], '2026-11-24')).toEqual([]);
     expect(tagLosses([l({ ...gone, 'GTM-NEW999': { first: '2026-11-20T10:00:00Z', last: '2026-11-24T10:00:00Z', misses: 0, goneAt: null } })], '2026-11-24')).toEqual([]);
@@ -130,7 +132,7 @@ describe('N3: huella de etiquetas de la página', () => {
 // --- N3 en la regla 12 ---------------------------------------------------------------------------------------------------
 
 describe('N3: la etiqueta desaparecida en la medición rota', () => {
-  const tags: TagHistory = { 'GTM-ABC123': { first: '2026-10-01T10:00:00Z', last: '2026-11-21T10:00:00Z', misses: 2, goneAt: '2026-11-22T10:00:00Z' } };
+  const tags: TagHistory = { 'GTM-ABC123': { first: '2026-10-01T10:00:00Z', last: '2026-11-21T10:00:00Z', misses: 2, goneAt: '2026-11-22T10:00:00Z', missAt: '2026-11-23T10:00:00Z' } };
   const withTag = landing({ formSummary: { tags } });
 
   it('es segunda señal: con 2 días a cero, sospecha con confianza alta', () => {
@@ -153,7 +155,7 @@ describe('N3: la etiqueta desaparecida en la medición rota', () => {
     const r = ruleMeasurementBroken(input({ ...s, landing: [withTag] }));
     const f = r.findings.find((x) => x.data.branch === 'etiqueta');
     expect(f).toMatchObject({ kind: 'medicion_rota', channel: 'parte', confidence: 'media', causeKey: 'medicion:acc:etiqueta:https://web.example/' });
-    expect(f!.title).toBe('La página web.example/ ya no carga el contenedor de etiquetas GTM-ABC123 desde el 2026-11-22');
+    expect(f!.title).toBe('La página web.example ya no carga el contenedor de etiquetas GTM-ABC123 desde el 2026-11-22');
     expect(ruleMeasurementBroken(input({ ...s, landing: [landing()] })).findings).toEqual([]);
   });
 });
@@ -200,12 +202,19 @@ describe('N5: clics fuera de su banda', () => {
     expect(f!.lines.join(' ')).toMatch(/tráfico basura/);
   });
 
-  it('clics hundidos: la regla dice «no comprobado» con el motivo, no «bien»', () => {
+  it('clics hundidos: la causa de cero queda «sin comprobar» con el motivo; la regla entera, solo si nada se comprobó', () => {
     const s = series(120, (d) => (d >= '2026-11-17' ? 5 : 40), (_a, d) => (d >= '2026-11-17' ? 0 : 2));
+    // La inflada sí se comprobó (firme): resultado «bien» con la causa de cero sin comprobar (no se resuelve a ciegas).
     const r = ruleMeasurementBroken(input(s));
     expect(r.findings).toEqual([]);
-    expect(r.outcome).toBe('no_comprobado');
+    expect(r.outcome).toBe('ok');
     expect(r.reason).toMatch(/fuera de su banda/);
+    expect(r.uncheckedCauses).toContain(`medicion:acc:${act(1).resourceName}`);
+    // Sin la ventana de 7 días completa la inflada tampoco se comprueba: entonces la regla entera, «no comprobado».
+    const covered = new Set([...days(240)].filter((d) => d !== '2026-11-20'));
+    const r2 = ruleMeasurementBroken(input({ ...s, covered }));
+    expect(r2.outcome).toBe('no_comprobado');
+    expect(r2.reason).toMatch(/fuera de su banda/);
   });
 
   it('borrador al cliente: una sospecha o la etiqueta se dicen como posibilidad; una alarma, como hecho', () => {
@@ -298,6 +307,12 @@ describe('N1: foto «como si hoy fuera el día X»', () => {
     // Sin días comprobados → sin datos; las de en vivo → no se puede repetir.
     expect(ruleVerdict('llamadas', [acc({ llamadas: tally({ checked: 0, unchecked: 90, lastUnchecked: 'sin llamadas' }) })], {}).verdict).toBe('sin_datos');
     expect(ruleVerdict('landing_caida', [], {}).verdict).toBe('no_se_puede');
+    // Revisor: los días «sin datos para afirmar» no cuentan como comprobados en la repetición.
+    const thin = series(240, () => 40, () => 0.2);
+    const rt = replayAccount(input(thin), replayDefs(utcDay).filter((d) => d.kind === 'medicion_rota'), addDays(TODAY, -30), YESTERDAY, utcDay).rules.medicion_rota!;
+    expect(rt.checked).toBe(0);
+    expect(rt.unchecked).toBe(30);
+    expect(rt.lastUnchecked).toMatch(/^sin datos para afirmar/);
     // Carga: 2 interrupciones y 20 del parte en 90 días → 0,67 al mes y 1,56 a la semana: dentro del objetivo.
     const load = accountLoad(acc({ campana_parada_desbocada: tally({ interrupciones: 2 }), medicion_rota: tally({ parte: 20 }) }));
     expect(load.interruptionsPerMonth).toBeCloseTo(2 / 3, 6);
@@ -357,7 +372,9 @@ describe('N1 en modo simulado: salta donde hay escenario y no donde no lo hay', 
     for (const id of ['9990000001', '9990000003', '9990000005']) {
       const t = run(id).rules.medicion_rota!;
       expect(t.episodes, `${id}: ${JSON.stringify(t.examples)}`).toBe(0);
-      expect(t.checked).toBeGreaterThan(0);
+      // Cada día, o comprobado o «sin comprobar» (con pocas conversiones, «sin datos para afirmar» no cuenta como comprobado).
+      expect(t.checked + t.unchecked).toBe(90);
+      if (id !== '9990000005') expect(t.checked, id).toBeGreaterThan(0);
     }
   });
 });

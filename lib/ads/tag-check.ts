@@ -9,13 +9,15 @@
 // etiquetas, o cargada después por otro script, no se ve.
 
 /** Una etiqueta vista en la página: primera y última vez (ISO), comprobaciones seguidas sin verla y cuándo dejó de verse. */
-export type TagSeen = { first: string; last: string; misses: number; goneAt: string | null };
+export type TagSeen = { first: string; last: string; misses: number; goneAt: string | null; /** Última comprobación sin verla. */ missAt?: string | null };
 export type TagHistory = Record<string, TagSeen>;
 
 /** Días que una etiqueta tiene que llevar en la página para que su desaparición cuente. */
 export const TAG_STABLE_DAYS = 7;
 /** Comprobaciones seguidas sin la etiqueta para darla por desaparecida (una sola puede ser una variante de la página). */
 export const TAG_MIN_MISSES = 2;
+/** Horas mínimas entre la primera y la última comprobación sin verla (una página de desafío o de cookies pasa en minutos). */
+export const TAG_MIN_GONE_HOURS = 12;
 /** Días que se guarda una etiqueta desaparecida (después se olvida y su hallazgo se resuelve). */
 export const TAG_FORGET_DAYS = 45;
 const MAX_TAGS = 20;
@@ -48,7 +50,7 @@ export function readTagHistory(summary: Record<string, unknown> | null | undefin
   for (const [id, v] of Object.entries(raw as Record<string, unknown>)) {
     const e = v as Partial<TagSeen> | null;
     if (!e || typeof e.first !== 'string' || typeof e.last !== 'string') continue;
-    out[id] = { first: e.first, last: e.last, misses: typeof e.misses === 'number' ? e.misses : 0, goneAt: typeof e.goneAt === 'string' ? e.goneAt : null };
+    out[id] = { first: e.first, last: e.last, misses: typeof e.misses === 'number' ? e.misses : 0, goneAt: typeof e.goneAt === 'string' ? e.goneAt : null, missAt: typeof e.missAt === 'string' ? e.missAt : null };
   }
   return out;
 }
@@ -65,13 +67,13 @@ export function updateTagHistory(prev: TagHistory, found: string[] | null, now: 
   const seen = new Set(found);
   for (const id of found) {
     const p = prev[id];
-    next[id] = { first: p?.first ?? at, last: at, misses: 0, goneAt: null };
+    next[id] = { first: p?.first ?? at, last: at, misses: 0, goneAt: null, missAt: null };
   }
   for (const [id, p] of Object.entries(prev)) {
     if (seen.has(id)) continue;
     const goneAt = p.goneAt ?? at;
     if (daysApart(goneAt, at) > TAG_FORGET_DAYS) continue;
-    next[id] = { ...p, misses: p.misses + 1, goneAt };
+    next[id] = { ...p, misses: p.misses + 1, goneAt, missAt: at };
   }
   // Tope de tamaño: primero las que siguen en la página, luego las desaparecidas más recientes.
   const ids = Object.keys(next).sort((x, y) => Number(next[x].goneAt !== null) - Number(next[y].goneAt !== null) || (next[y].goneAt ?? '').localeCompare(next[x].goneAt ?? ''));
@@ -97,6 +99,7 @@ export function tagLosses(landing: { urlNormalized: string; cost7d: number; form
     for (const [id, e] of entries) {
       if (!e.goneAt || dayOf(e.goneAt) > asOf || e.misses < TAG_MIN_MISSES) continue;
       if (daysApart(e.first, e.goneAt) < TAG_STABLE_DAYS) continue;
+      if (!e.missAt || Date.parse(e.missAt) - Date.parse(e.goneAt) < TAG_MIN_GONE_HOURS * 3_600_000) continue;
       if (present.has(prefixOf(id))) continue;
       out.push({ url: l.urlNormalized, id, goneDay: dayOf(e.goneAt), firstDay: dayOf(e.first), cost7d: l.cost7d });
     }
