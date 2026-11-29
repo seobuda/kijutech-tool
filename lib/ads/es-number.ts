@@ -9,7 +9,8 @@
 // Ambigüedad conocida: «1.500» es mil quinientos (no 1,5) y «1,500» es uno coma cinco. Por eso los formularios enseñan
 // debajo del campo el valor interpretado («= 1.500,00 €»).
 
-const THOUSANDS = /^\d{1,3}(\.\d{3})+(,\d+)?$/;
+// Un primer grupo que empieza por 0 nunca es un millar: «0.500» = 0,5 (copiado de una hoja en inglés), no 500.
+const THOUSANDS = /^[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/;
 const COMMA_DECIMAL = /^\d*,\d+$|^\d+,?$/;
 const DOT_DECIMAL = /^\d*\.\d+$|^\d+\.?$/;
 

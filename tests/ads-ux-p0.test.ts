@@ -28,6 +28,8 @@ describe('U1: parseEsNumber', () => {
     expect(parseEsNumber('1500.25')).toBe(1500.25);
     expect(parseEsNumber('1.5')).toBe(1.5);
     expect(parseEsNumber('1.50')).toBe(1.5);
+    expect(parseEsNumber('0.500')).toBe(0.5);
+    expect(parseEsNumber('0.125')).toBe(0.125);
   });
   it('vacío o basura es null (nunca NaN ni 0)', () => {
     for (const v of ['', '   ', 'abc', '1.500.25', '1,500,000', '1.5.5', '.', ',', '1e3', '--1', null, undefined]) expect(parseEsNumber(v as string)).toBeNull();

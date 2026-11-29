@@ -360,7 +360,7 @@ function LeadRow({ l, canEdit, isAdmin, pending, run }: { l: ClientLeadsView['li
       <td className="py-1.5 pr-2 text-xs">
         <div className="flex gap-1">
           {canEdit && dirty && (
-            <Button size="sm" disabled={pending || (stage === 'venta' && value.trim() !== '' && parseEsNumber(value) === null)} onClick={() => run(() => markLeadAction(l.id, { stage, invalidReason: stage === 'no_valido' ? reason : null, value: value.trim() === '' ? null : parseEsNumber(value), service: service || null }), 'Marcado.')}>
+            <Button size="sm" disabled={pending || (value.trim() !== '' && parseEsNumber(value) === null)} onClick={() => run(() => markLeadAction(l.id, { stage, invalidReason: stage === 'no_valido' ? reason : null, value: value.trim() === '' ? null : parseEsNumber(value), service: service || null }), 'Marcado.')}>
               Guardar
             </Button>
           )}
