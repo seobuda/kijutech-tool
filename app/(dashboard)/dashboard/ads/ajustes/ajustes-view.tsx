@@ -24,6 +24,7 @@ import {
 import type { AdsAccountView } from '@/lib/ads/access';
 import type { PublicAdsSettings } from '@/lib/ads/settings';
 import type { QuotaView } from '@/lib/ads/quota-view';
+import { day, when } from '@/lib/ads/format';
 
 type Msg = { ok: boolean; text: string } | null;
 
@@ -253,7 +254,7 @@ export function AjustesView({ settings, accounts, clients, quota }: { settings: 
               ) : (
                 <Badge tone="warning">sin credencial</Badge>
               )}{' '}
-              {settings.credentialsAddedAt && <span>desde el {new Date(settings.credentialsAddedAt).toLocaleDateString('es-ES')}</span>}
+              {settings.credentialsAddedAt && <span>desde el {day(settings.credentialsAddedAt, { year: true })}</span>}
             </p>
             <textarea
               id="ads-key"
@@ -315,7 +316,7 @@ export function AjustesView({ settings, accounts, clients, quota }: { settings: 
           <Flash msg={testMsg} />
           {!testMsg && settings.lastTest && (
             <p className="text-xs text-muted-foreground">
-              Última prueba ({new Date(settings.lastTest.at).toLocaleString('es-ES')}): {settings.lastTest.ok ? 'bien' : 'falló'} — {settings.lastTest.message}
+              Última prueba ({when(settings.lastTest.at)}): {settings.lastTest.ok ? 'bien' : 'falló'} — {settings.lastTest.message}
             </p>
           )}
           {testAccounts.length > 0 && (
