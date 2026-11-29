@@ -12,6 +12,7 @@ import { registerHealthCheck, registerReportSection, registerScheduled } from '@
 import { enqueueJob, registerJobKind, registerProcess } from '@/lib/core/jobs';
 import { adsHealth } from '@/lib/ads/health';
 import { ADS_ALERTS_TASK, runAdsAlerts } from '@/lib/ads/alerts';
+import { ADS_TASKS_TASK, registerAdsTaskButtons, runAdsTasks } from '@/lib/ads/avisos-tasks';
 import { evaluateAccount, evaluateAgency } from '@/lib/ads/findings';
 import { checkLandings } from '@/lib/ads/landing';
 import { syncSignals } from '@/lib/ads/signals';
@@ -37,7 +38,7 @@ const summary = (r: unknown) => (r && typeof r === 'object' ? (r as Record<strin
 
 export const ADS_SCHEDULED_TASK = 'google ads';
 
-const G = globalThis as unknown as { __kijuAdsHour?: Map<string, number>; __kijuAdsWired?: boolean; __kijuAdsPause?: Map<string, number> };
+const G = globalThis as unknown as { __kijuAdsHour?: Map<string, number>; __kijuAdsWired?: boolean; __kijuAdsPause?: Map<string, number>; __kijuAdsTasks?: Map<string, number> };
 /** Tarea del planificador de la pausa de emergencia (paquete C, decisión 10a). */
 export const ADS_PAUSE_TASK = 'ads pausa de emergencia';
 
@@ -169,6 +170,22 @@ export function registerAdsCapabilities(): void {
   registerScheduled(ADS_ALERTS_TASK, async (tenantId) => {
     await runAdsAlerts(tenantId);
   });
+
+  // --- Avisos y tareas (29 nov 2026): propuestas de tarea por hallazgo, las automáticas y su caducidad, en una tarea
+  // propia (no dentro del bucle de avisos). Cada 30 s el líder; trabaja cada minuto. Botones x:ads:… del dueño.
+  registerScheduled(ADS_TASKS_TASK, async (tenantId) => {
+    const seen = (G.__kijuAdsTasks ??= new Map());
+    const slot = Math.floor(Date.now() / 60_000);
+    if (seen.get(tenantId) === slot) return;
+    seen.set(tenantId, slot);
+    try {
+      await runAdsTasks(tenantId);
+    } catch (e) {
+      reportError({ source: 'ads', area: 'tareas', tenantId, message: 'Google Ads: fallo en las tareas de los avisos', error: e, severity: 'error' });
+    }
+  });
+  registerAdsTaskButtons();
+  // --- fin Avisos y tareas
 
   // --- Escritura (paquete C, decisión 10a): pausa de emergencia por página caída y su reanudación. Solo hace algo con
   // «escrituras» y «pausa de emergencia» encendidas (apagadas por defecto). Cada 30 s el líder; trabaja cada 5 min.

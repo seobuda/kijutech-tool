@@ -57,7 +57,7 @@ export function AlertasView({ settings }: { settings: PublicAdsSettings }) {
   const saveAlerts = (enabled?: boolean) =>
     run(async () => {
       const r = await saveAdsAlertSettingsAction({ ...(enabled !== undefined ? { alertsEnabled: enabled } : {}), alertHours: hours, alertDays: days, maxInterruptionsPerDay: Number(max) });
-      setAlertMsg(r.ok ? { ok: true, text: enabled === true ? 'Avisos encendidos: las interrupciones salen por Telegram (al dueño) en horario laboral, con el tope del día.' : enabled === false ? 'Avisos apagados: vuelve el modo sombra (se guardan y se ven en Hoy, sin enviar).' : 'Horario, días y tope guardados.' } : { ok: false, text: r.error });
+      setAlertMsg(r.ok ? { ok: true, text: enabled === true ? 'Avisos encendidos: las interrupciones salen según el reparto de «Avisos y tareas» (por defecto, al dueño por Telegram) en horario laboral, con el tope del día.' : enabled === false ? 'Avisos apagados: vuelve el modo sombra (se guardan y se ven en Hoy, sin enviar).' : 'Horario, días y tope guardados.' } : { ok: false, text: r.error });
     });
   const saveThresholds = (reset = false) =>
     run(async () => {
@@ -76,7 +76,7 @@ export function AlertasView({ settings }: { settings: PublicAdsSettings }) {
     <div id="avisos" className="space-y-6">
       <Section
         title="Avisos (paso 2)"
-        description="Por defecto en modo sombra: los hallazgos se guardan y se ven en Hoy, pero no se envía nada. Encendidos, las interrupciones salen por la cola de avisos al dueño, solo en horario laboral y con un tope al día (lo demás va junto en un mensaje), y por la mañana un parte con 5 decisiones y 3 «para que lo sepas»."
+        description="Por defecto en modo sombra: los hallazgos se guardan y se ven en Hoy, pero no se envía nada. Encendidos, las interrupciones salen a quien toque según «Avisos y tareas» (por defecto, al dueño por Telegram), solo en horario laboral y con un tope al día (lo demás va junto en un mensaje), y por la mañana un parte con 5 decisiones y 3 «para que lo sepas»."
         actions={<BellRing className="size-4 text-muted-foreground" aria-hidden />}
       >
         <div className="space-y-4">

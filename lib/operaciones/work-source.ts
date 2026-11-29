@@ -215,8 +215,17 @@ async function taskOptions(tenantId: string, clientId: string, serviceKey: strin
  * responsable, la fecha y la prioridad que lleguen, sin IA. Si no, la IA de notas elige lista, responsable y fecha con
  * las fichas (como «crear_encargo»). El título, la descripción y el tipo son los que llegan. Se sube a ClickUp con reintentos.
  */
+/** Encargo ya creado con esa clave de idempotencia (NewTaskInput.dedupeKey, 29 nov 2026). */
+async function existingByKey(tenantId: string, key: string | null | undefined): Promise<{ ok: boolean; ref: string | null; url: string | null; message: string } | null> {
+  if (!key) return null;
+  const [r] = await db.select({ id: opsRequests.id, url: opsRequests.clickupTaskUrl }).from(opsRequests).where(and(eq(opsRequests.tenantId, tenantId), eq(opsRequests.sourceKey, key.slice(0, 200)))).limit(1);
+  return r ? { ok: true, ref: r.id, url: r.url ?? null, message: 'Ese encargo ya estaba creado.' } : null;
+}
+
 async function createTask(tenantId: string, input: NewTaskInput): Promise<{ ok: boolean; ref: string | null; url: string | null; message: string }> {
   try {
+    const dup = await existingByKey(tenantId, input.dedupeKey);
+    if (dup) return dup;
     const client = (await listClients(tenantId)).find((c) => c.id === input.clientId);
     if (!client) return { ok: false, ref: null, url: null, message: 'El cliente no está en Operaciones.' };
     const structure = await getStructure(tenantId);
@@ -252,9 +261,13 @@ async function createTask(tenantId: string, input: NewTaskInput): Promise<{ ok: 
         ...clientFields,
         // Proyecto del que nace (cimientos, 23 nov 2026): el estratega o el plan de mejora de un proyecto.
         projectId: input.projectId ?? null,
+        sourceKey: input.dedupeKey ? input.dedupeKey.slice(0, 200) : null,
         status: 'pendiente_clickup'
       })
+      .onConflictDoNothing()
       .returning({ id: opsRequests.id });
+    // Otra vía creó el mismo encargo a la vez (misma clave): se devuelve ese.
+    if (!row) return (await existingByKey(tenantId, input.dedupeKey)) ?? { ok: false, ref: null, url: null, message: 'No se pudo crear el encargo.' };
     const res = await syncToClickUp(row.id, tenantId, false);
     return {
       ok: true,
@@ -299,9 +312,13 @@ async function createChosenTask(
       workTypeKey: await validWorkTypeKey(tenantId, input.workType ?? null),
       ...validClient(structure, input.listId!, client.clickupOptionId ?? ''),
       projectId: input.projectId ?? null,
+      sourceKey: input.dedupeKey ? input.dedupeKey.slice(0, 200) : null,
       status: 'pendiente_clickup'
     })
+    .onConflictDoNothing()
     .returning({ id: opsRequests.id });
+  // Otra vía creó el mismo encargo a la vez (misma clave): se devuelve ese.
+  if (!row) return (await existingByKey(tenantId, input.dedupeKey)) ?? { ok: false, ref: null, url: null, message: 'No se pudo crear el encargo.' };
   const res = await syncToClickUp(row.id, tenantId, false);
   return {
     ok: true,

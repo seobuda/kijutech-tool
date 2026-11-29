@@ -3,7 +3,10 @@ import 'server-only';
 // Módulo Google Ads · lo que decide el gestor en el paso 2 (funciones internas; las acciones 'use server' comprueban el
 // permiso antes de llamarlas): responder a un hallazgo (7.4), marcar una cuenta como revisada y fijar el objetivo
 // provisional congelado (2.2, §7). Nada de esto escribe en Google Ads.
-import { workSource } from '@/lib/core/capabilities';
+import { telegramOutbound, workSource } from '@/lib/core/capabilities';
+import type { AdsTaskProposalRow } from '@/lib/db/schema';
+import { OPEN_PROPOSAL } from '@/lib/ads/avisos-rules';
+import { claimProposal, insertProposal, proposalOfFinding, setProposal } from '@/lib/ads/avisos-store';
 import { nextReviewDate, provisionalGoal, reopenEffect, responseEffect } from '@/lib/ads/finding-rules';
 import * as fs from '@/lib/ads/findings-store';
 import { addDays, zonedParts } from '@/lib/ads/rules';
@@ -16,11 +19,27 @@ export class AdsDecisionError extends Error {
   }
 }
 
-type Who = { id: number; name: string | null; email: string };
+// Quién responde. `id` null: la aprobación llegó por Telegram (botón del dueño) o fue automática.
+type Who = { id: number | null; name: string | null; email: string };
 const today = (now: Date) => zonedParts(now, 'Europe/Madrid').date;
 
-/** Responder a un hallazgo. Devuelve el mensaje de «qué pasa ahora». */
-export async function respondToFinding(tenantId: string, user: Who, findingId: string, kind: string, input: { reason?: string | null; until?: string | null; days?: number | null }, now: Date = new Date()): Promise<{ message: string; taskUrl?: string | null }> {
+/**
+ * Responder a un hallazgo. Devuelve el mensaje de «qué pasa ahora».
+ *
+ * «Encargar» es el ÚNICO camino que crea la tarea de un hallazgo (Avisos y tareas v2, punto 5): aprobar una propuesta de
+ * tarea llama aquí con la propuesta ya reclamada (`opts.proposal`); pulsar «Encargar» a mano reclama y cierra la propuesta
+ * pendiente. El encargo lleva una clave de idempotencia por hallazgo y número de encargo, así que dos vías a la vez no
+ * crean dos tareas.
+ */
+export async function respondToFinding(
+  tenantId: string,
+  user: Who,
+  findingId: string,
+  kind: string,
+  input: { reason?: string | null; until?: string | null; days?: number | null },
+  now: Date = new Date(),
+  opts: { proposal?: AdsTaskProposalRow | null } = {}
+): Promise<{ message: string; taskUrl?: string | null; taskRef?: string | null }> {
   const f = await fs.getFinding(tenantId, findingId);
   if (!f) throw new AdsDecisionError('Ese hallazgo ya no existe.');
   if (f.status !== 'abierto' && f.status !== 'silenciado') throw new AdsDecisionError('Ese hallazgo ya está cerrado.');
@@ -29,25 +48,82 @@ export async function respondToFinding(tenantId: string, user: Who, findingId: s
   if (!r.ok) throw new AdsDecisionError(r.error);
   let message = r.effect.message;
   let taskUrl: string | null = null;
+  let taskRef: string | null = null;
   let reason = r.effect.reason;
   // «Encargar»: si la cuenta tiene cliente y hay fuente de trabajo, se crea el encargo; si no, queda anotado.
+  let proposal: AdsTaskProposalRow | null = null;
   if (kind === 'encargar') {
-    const acc = f.accountId ? await getAccount(tenantId, f.accountId) : null;
-    const ws = workSource();
-    if (acc?.clientId && !acc.simulated && ws?.createTask) {
-      const lines = ((f.evidence as { lines?: string[] }).lines ?? []).map((l) => `- ${l}`).join('\n');
-      const res = await ws.createTask(tenantId, { clientId: acc.clientId, title: `Google Ads: ${f.title}`.slice(0, 200), description: `${f.title}\n\n${lines}\n\nHallazgo de Google Ads (la herramienta no cambia nada en Google Ads: el cambio se hace a mano).`, workType: null, requestedBy: user.name || user.email, dueDate: r.effect.until, origin: 'Hallazgo de Google Ads' });
-      if (!res.ok) throw new AdsDecisionError(res.message || 'No se pudo crear el encargo.');
-      taskUrl = res.url;
-      reason = [reason, res.ref ? `encargo ${res.ref}` : null].filter(Boolean).join(' · ') || null;
-      message = `Encargo creado. ${message}`;
-    } else {
-      message = `${acc?.simulated ? 'Cuenta simulada: no se crea un encargo real.' : !acc?.clientId ? 'La cuenta no tiene cliente vinculado: no se crea el encargo.' : 'No hay fuente de encargos conectada.'} Queda anotado. ${message}`;
+    const who = { userId: user.id, name: user.name || user.email || 'Alguien', via: 'encargar' };
+    proposal = opts.proposal ?? null;
+    if (!proposal) {
+      const p = await proposalOfFinding(tenantId, f.id);
+      if (p?.status === 'creando') throw new AdsDecisionError('La tarea de este hallazgo se está creando ahora mismo: espera un momento.');
+      if (p && (OPEN_PROPOSAL as readonly string[]).includes(p.status)) {
+        proposal = await claimProposal(tenantId, p.id, [...OPEN_PROPOSAL], who);
+        if (!proposal) throw new AdsDecisionError('Otra persona acaba de decidir la tarea de este hallazgo.');
+      }
+    }
+    try {
+      const acc = f.accountId ? await getAccount(tenantId, f.accountId) : null;
+      const ws = workSource();
+      if (acc?.clientId && !acc.simulated && ws?.createTask) {
+        const n = await fs.countResponses(f.id, 'encargar');
+        const lines = ((f.evidence as { lines?: string[] }).lines ?? []).map((l) => `- ${l}`).join('\n');
+        const res = await ws.createTask(tenantId, {
+          clientId: acc.clientId,
+          title: `Google Ads: ${f.title}`.slice(0, 200),
+          description: `${f.title}\n\n${lines}\n\nHallazgo de Google Ads (la herramienta no cambia nada en Google Ads: el cambio se hace a mano).`,
+          workType: null,
+          requestedBy: user.name || user.email || 'Google Ads',
+          dueDate: r.effect.until,
+          origin: 'Hallazgo de Google Ads',
+          // Lista y responsable elegidos en la propuesta (sin IA); sin propuesta, como siempre.
+          listId: proposal?.listId ?? null,
+          assigneeId: proposal?.assigneeId ?? null,
+          // Con propuesta, la clave es la de la propuesta: reintentar tras un fallo reutiliza el mismo encargo.
+          dedupeKey: proposal ? `ads:p:${proposal.id}` : `ads:f:${f.id}:${n}`
+        });
+        if (!res.ok) throw new AdsDecisionError(res.message || 'No se pudo crear el encargo.');
+        taskUrl = res.url;
+        taskRef = res.ref;
+        reason = [reason, res.ref ? `encargo ${res.ref}` : null].filter(Boolean).join(' · ') || null;
+        message = `Encargo creado. ${message}`;
+      } else {
+        message = `${acc?.simulated ? 'Cuenta simulada: no se crea un encargo real.' : !acc?.clientId ? 'La cuenta no tiene cliente vinculado: no se crea el encargo.' : 'No hay fuente de encargos conectada.'} Queda anotado. ${message}`;
+      }
+    } catch (e) {
+      if (proposal) await setProposal(tenantId, proposal.id, { status: 'fallida', message: e instanceof AdsDecisionError ? e.userMessage : 'No se pudo crear el encargo.' }).catch(() => undefined);
+      throw e;
     }
   }
+  try {
   await fs.insertResponse({ tenantId, findingId: f.id, userId: user.id, response: kind, reason, until: r.effect.until });
   await fs.updateFinding(tenantId, f.id, { status: r.effect.status, silencedUntil: r.effect.silencedUntil, ...(r.effect.status === 'descartado' ? { resolvedAt: now } : {}) });
-  return { message, taskUrl };
+  if (kind === 'encargar') {
+    const acc = f.accountId ? await getAccount(tenantId, f.accountId) : null;
+    if (proposal) {
+      await setProposal(tenantId, proposal.id, { status: taskRef ? 'creada' : 'anotada', taskRef, taskUrl, message });
+      if (proposal.noticeKey) await telegramOutbound()?.closeNotice?.(tenantId, proposal.noticeKey, taskRef ? '✅ Tarea creada.' : 'Anotado sin tarea.').catch(() => undefined);
+    } else if (taskRef) {
+      // Sin propuesta: queda registrada para no volver a proponer mientras la tarea de la misma causa siga abierta.
+      const ins = await insertProposal({ tenantId, findingId: f.id, accountId: f.accountId, clientId: acc?.clientId ?? null, kind: f.kind, causeKey: f.causeKey, mode: 'aprobacion', status: 'creada', taskRef, taskUrl, message, decidedBy: user.id, decidedByName: (user.name || user.email || '').slice(0, 120), decidedVia: 'encargar', decidedAt: now });
+      // El planificador propuso a la vez: esa propuesta queda enlazada a este encargo (aprobarla no crearía otro).
+      if (!ins) {
+        const other = await proposalOfFinding(tenantId, f.id);
+        if (other && (OPEN_PROPOSAL as readonly string[]).includes(other.status)) {
+          const won = await claimProposal(tenantId, other.id, [...OPEN_PROPOSAL], { userId: user.id, name: user.name || user.email || 'Alguien', via: 'encargar' });
+          if (won) await setProposal(tenantId, other.id, { status: 'enlazada', taskRef, taskUrl, message: 'Encargado a mano a la vez: enlazada a ese encargo.' });
+        }
+      }
+    }
+  }
+  } catch (e) {
+    // Lo que falle después de crear el encargo (guardar la respuesta, el silencio…) deja la propuesta «fallida» con la
+    // referencia, nunca «creando»: reintentar usa la misma clave y no crea otra tarea.
+    if (proposal) await setProposal(tenantId, proposal.id, { status: 'fallida', taskRef, taskUrl, message: 'El encargo se pidió, pero no se pudo guardar la respuesta: reinténtalo (no se duplica).' }).catch(() => undefined);
+    throw e;
+  }
+  return { message, taskUrl, taskRef };
 }
 
 /**

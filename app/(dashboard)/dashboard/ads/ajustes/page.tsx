@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowLeft, Medal, Settings } from 'lucide-react';
+import { ArrowLeft, BellRing, Medal, Settings } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { EmptyState, PageContainer, PageHeader, Section } from '@/components/ui/page';
 import { requirePagePermission } from '@/lib/auth/permissions';
@@ -33,11 +33,19 @@ export default async function AdsAjustesPage() {
         title="Ajustes de Google Ads"
         description="Conexión con la MCC de la agencia (solo lectura), descarga de los datos, cuentas que se siguen, avisos y umbrales de las reglas, y las escrituras acotadas del paquete C (apagadas por defecto)."
         actions={
-          <Button asChild variant="outline" size="sm">
-            <Link href="/dashboard/ads">
-              <ArrowLeft aria-hidden /> Volver a Google Ads
-            </Link>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {/* Avisos y tareas (29 nov 2026): quién recibe cada aviso, por dónde, y las tareas con aprobación. */}
+            <Button asChild variant="outline" size="sm">
+              <Link href="/dashboard/ads/ajustes/avisos">
+                <BellRing aria-hidden /> Avisos y tareas
+              </Link>
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <Link href="/dashboard/ads">
+                <ArrowLeft aria-hidden /> Volver a Google Ads
+              </Link>
+            </Button>
+          </div>
         }
       />
       <AjustesView settings={view.settings} accounts={view.accounts} clients={view.clients} />

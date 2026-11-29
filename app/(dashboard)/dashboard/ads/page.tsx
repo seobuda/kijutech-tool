@@ -1,11 +1,13 @@
 import Link from 'next/link';
-import { Activity, BellOff, Briefcase, CircleCheck, CircleDashed, Gauge, Hourglass, Inbox, ListFilter, Megaphone, Settings, Stethoscope, TriangleAlert, Wrench } from 'lucide-react';
+import { Activity, BellOff, Briefcase, CircleCheck, CircleDashed, Gauge, Hourglass, Inbox, ListFilter, Megaphone, Settings, Stethoscope, TriangleAlert, UserRound, Wrench } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge, EmptyState, PageContainer, PageHeader, Section, StatCard } from '@/components/ui/page';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { todayView } from '@/lib/ads/views';
 import { shadowBadge } from '@/lib/ads/diagnosis-views';
 import { FindingCard } from './finding-card';
+import { canApproveAdsTasks, filterTodayView, myFindingIds, tasksTodayView } from '@/lib/ads/avisos-views';
+import { TaskProposals } from './task-proposals';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,15 +21,27 @@ const fmtWhen = (iso: string) => new Date(iso).toLocaleString('es-ES', { timeZon
 // Google Ads · Hoy (paso 2; diseño §6-7 e investigación 7.2-7.3): la cabecera de cobertura REAL de MED-00, la bandeja
 // (urgente, por decidir con el corte 5 + 3, esperando a terceros y vencido) con las respuestas del gestor, el estado de la
 // descarga de cada cuenta y los últimos cambios. Sin llamadas a Google: todo sale de lo guardado.
-export default async function AdsHomePage() {
+export default async function AdsHomePage({ searchParams }: { searchParams?: Promise<{ mio?: string }> }) {
   const user = await requirePagePermission('view');
-  const [view, isAdmin, canEdit] = await Promise.all([todayView(user.tenantId), checkPermission('admin').then((r) => r.ok), checkPermission('edit').then((r) => r.ok)]);
+  const [full, isAdmin, canEdit] = await Promise.all([todayView(user.tenantId), checkPermission('admin').then((r) => r.ok), checkPermission('edit').then((r) => r.ok)]);
+  // --- Avisos y tareas (29 nov 2026): filtro «lo mío» (los hallazgos cuyo aviso te toca) y «Tareas por aprobar».
+  const mio = (await searchParams)?.mio === '1';
+  const mine = mio ? await myFindingIds(user.tenantId, user.id) : null;
+  const view = mine ? filterTodayView(full, mine.ids) : full;
+  const [proposals, canApprove] = await Promise.all([tasksTodayView(user.tenantId), canEdit ? canApproveAdsTasks(user) : Promise.resolve(false)]);
+  // --- fin Avisos y tareas
   const { coverage, accounts, changes } = view;
   // Paso 6: diagnóstico de caídas en sombra (lo que habría avisado y lo que te falta puntuar).
   const diag = await shadowBadge(user.tenantId, user.id).catch(() => null);
   const totalFindings = view.urgent.length + view.decide.decisions.length + view.decide.fyi.length + view.decide.below.length + view.waiting.length + view.overdue.length + view.following.length + view.technical.length + view.lots.length;
   const actions = (
     <div className="flex flex-wrap gap-2">
+      {/* Avisos y tareas: «lo mío» = los hallazgos cuyo aviso te toca con el reparto actual. */}
+      <Button asChild variant={mio ? 'default' : 'outline'} size="sm">
+        <Link href={mio ? '/dashboard/ads' : '/dashboard/ads?mio=1'} aria-pressed={mio}>
+          <UserRound aria-hidden /> {mio ? 'Viendo lo mío · ver todo' : 'Solo lo mío'}
+        </Link>
+      </Button>
       <Button asChild variant="outline" size="sm">
         <Link href="/dashboard/ads/cartera">
           <Briefcase aria-hidden /> Cartera
@@ -144,6 +158,21 @@ export default async function AdsHomePage() {
               }
             />
           )}
+
+          {/* --- Avisos y tareas (29 nov 2026) --- */}
+          {mine && (
+            <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-brand-soft px-4 py-3 text-sm">
+              <span>
+                <strong>Solo lo tuyo{mine.name ? ` (${mine.name})` : ''}:</strong>{' '}
+                {mine.target ? `los hallazgos cuyo aviso te toca con el reparto actual (${mine.ids.size}).` : 'tu usuario no tiene ficha de equipo enlazada, así que no te toca ningún aviso. Pide que la enlacen en Operaciones → Equipo.'}
+              </span>
+              <Button asChild size="sm" variant="outline">
+                <Link href="/dashboard/ads">Ver todo</Link>
+              </Button>
+            </div>
+          )}
+          {proposals.length > 0 && <TaskProposals proposals={proposals} canApprove={canApprove} />}
+          {/* --- fin Avisos y tareas --- */}
 
           {view.technical.length > 0 && (
             <Section title={`Responsable técnico (${view.technical.length})`} description="Nuestras propias fuentes sin datos: mientras tanto, esas cuentas no se vigilan y sus reglas dicen «no comprobado».">

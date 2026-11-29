@@ -1,0 +1,408 @@
+'use client';
+
+// Google Ads · Avisos y tareas (solo admin). Una matriz: filas = tipos de aviso agrupados (hechos, estadísticos, técnicos),
+// columnas = dueño, gestor de la cuenta y cada persona con ficha; en cada casilla «nada / Telegram / correo / los dos».
+// Debajo, el parte de cada persona, las tareas por tipo, la vista previa de la última semana y la prueba a uno mismo.
+// Se guarda todo junto; si sales con cambios sin guardar, el navegador avisa.
+import { useEffect, useMemo, useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { CircleCheck, Copy, Eye, Save, Send, TriangleAlert, Users } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Badge, Section } from '@/components/ui/page';
+import { saveAdsRoutingAction, sendAdsSelfTestAction } from '@/lib/ads/avisos-actions';
+import type { AvisosAdminView } from '@/lib/ads/avisos-views';
+
+type Msg = { ok: boolean; text: string } | null;
+type Ch = '' | 'telegram' | 'email' | 'telegram,email';
+const OPTIONS: { value: Ch; label: string }[] = [
+  { value: '', label: 'Nada' },
+  { value: 'telegram', label: 'Telegram' },
+  { value: 'email', label: 'Correo' },
+  { value: 'telegram,email', label: 'Los dos' }
+];
+const MODES = [
+  { value: 'no', label: 'No' },
+  { value: 'aprobacion', label: 'Con aprobación' },
+  { value: 'automatica', label: 'Automática' }
+];
+const sel = 'h-8 w-full min-w-28 rounded-md border bg-background px-1.5 text-sm disabled:opacity-60';
+
+function Flash({ msg }: { msg: Msg }) {
+  if (!msg) return null;
+  return (
+    <p role="status" className={msg.ok ? 'flex items-start gap-1.5 text-sm text-success' : 'flex items-start gap-1.5 text-sm text-destructive'}>
+      {msg.ok ? <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden /> : <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />}
+      <span>{msg.text}</span>
+    </p>
+  );
+}
+
+/** Opciones de canal que esa columna puede recibir (las demás se ven, deshabilitadas, con su motivo). */
+function allowed(can: { telegram: boolean; email: boolean }, v: Ch): boolean {
+  if (v === 'telegram') return can.telegram;
+  if (v === 'email') return can.email;
+  if (v === 'telegram,email') return can.telegram && can.email;
+  return true;
+}
+
+export function AvisosTareasView({ view }: { view: AvisosAdminView }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [routes, setRoutes] = useState(view.routes);
+  const [parte, setParte] = useState(view.parte);
+  const [tasks, setTasks] = useState(view.tasks);
+  const [dirty, setDirty] = useState(false);
+  const [msg, setMsg] = useState<Msg>(null);
+  const [testMsg, setTestMsg] = useState<Msg>(null);
+  const [copyFrom, setCopyFrom] = useState(view.columns[0]?.target ?? 'dueno');
+  const [copyTo, setCopyTo] = useState(view.columns[2]?.target ?? '');
+  const people = view.columns.filter((c) => c.type !== 'gestor');
+
+  // Aviso del navegador al salir con cambios sin guardar.
+  useEffect(() => {
+    if (!dirty) return;
+    const h = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+    };
+    window.addEventListener('beforeunload', h);
+    return () => window.removeEventListener('beforeunload', h);
+  }, [dirty]);
+
+  const change = <T,>(set: (fn: (prev: T) => T) => void, fn: (prev: T) => T) => {
+    set(fn);
+    setDirty(true);
+    setMsg(null);
+  };
+
+  const copyColumn = () => {
+    if (!copyFrom || !copyTo || copyFrom === copyTo) return;
+    const to = view.columns.find((c) => c.target === copyTo);
+    if (!to) return;
+    change(setRoutes, (prev) => {
+      const next = { ...prev };
+      for (const k of Object.keys(next)) {
+        const v = (next[k][copyFrom] ?? '') as Ch;
+        // Lo que la persona de destino no puede recibir no se copia (quedaría «sin destinatario»).
+        next[k] = { ...next[k], [copyTo]: allowed(to.can, v) ? v : v.includes('email') && to.can.email ? 'email' : v.includes('telegram') && to.can.telegram ? 'telegram' : '' };
+      }
+      return next;
+    });
+  };
+
+  const save = () =>
+    start(async () => {
+      const r = await saveAdsRoutingAction({
+        routes: Object.entries(routes).flatMap(([kind, cols]) => Object.entries(cols).map(([target, channels]) => ({ kind, target, channels }))),
+        people: Object.entries(parte).map(([target, parteChannels]) => ({ target, parteChannels })),
+        tasks: Object.entries(tasks).map(([kind, t]) => ({ kind, mode: t.mode, assignee: t.assignee || null, dueDays: t.dueDays ? Number(t.dueDays) : null }))
+      });
+      if (r.ok) {
+        setDirty(false);
+        setMsg({ ok: true, text: 'Reparto guardado. Se aplica a los próximos avisos (y a las tareas del próximo minuto).' });
+        router.refresh();
+      } else setMsg({ ok: false, text: r.error });
+    });
+
+  const sendTest = () =>
+    start(async () => {
+      const r = await sendAdsSelfTestAction();
+      setTestMsg(r.ok ? { ok: true, text: r.message } : { ok: false, text: r.error });
+    });
+
+  const missingAny = useMemo(() => people.some((c) => c.missing.length > 0), [people]);
+
+  return (
+    <div className="space-y-6">
+      {(view.shadow || view.simulated) && (
+        <div role="status" className="rounded-xl border bg-muted/50 px-4 py-3 text-sm text-muted-foreground">
+          {view.simulated ? (
+            <>
+              <strong className="text-foreground">Modo simulado.</strong> Nunca se envía nada ni se crea ninguna tarea real; la vista previa usa los hallazgos simulados.
+            </>
+          ) : (
+            <>
+              <strong className="text-foreground">Modo sombra.</strong> Los avisos están apagados: no se envía nada y no se crea ninguna tarea sola. Las propuestas de tarea sí salen en Hoy para aprobarlas a mano. Se encienden en <Link className="underline" href="/dashboard/ads/ajustes#avisos">Ajustes → Avisos</Link>.
+            </>
+          )}
+        </div>
+      )}
+
+      <Section title="Personas" description="Columnas de la matriz: el dueño, el gestor de cada cuenta (el responsable del servicio de Google Ads del cliente, en su ficha de Operaciones) y cada persona con ficha de equipo. Lo que le falta a cada una para recibir avisos:" actions={<Users className="size-4 text-muted-foreground" aria-hidden />}>
+        <ul className="-m-5 divide-y text-sm">
+          {view.columns.map((c) => (
+            <li key={c.target} className="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5">
+              <span className="font-medium">{c.name}</span>
+              <span className="flex flex-wrap gap-1">
+                {c.type === 'gestor' ? (
+                  <span className="text-xs text-muted-foreground">Cambia según la cuenta; si la cuenta no tiene responsable, ese aviso va al dueño.</span>
+                ) : c.missing.length ? (
+                  c.missing.map((m) => (
+                    <Badge key={m} tone="warning">
+                      {m}
+                    </Badge>
+                  ))
+                ) : (
+                  <Badge tone="success">Telegram y correo listos</Badge>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {missingAny && (
+          <p className="mt-4 text-xs text-muted-foreground">
+            El usuario y el correo se enlazan en <Link className="underline" href="/dashboard/operaciones/equipo">Operaciones → Equipo</Link>; el Telegram, en <Link className="underline" href="/dashboard/operaciones/telegram">Operaciones → Telegram</Link>. Fuera de las columnas quedan el usuario de pruebas de desarrollo y los usuarios borrados.
+          </p>
+        )}
+      </Section>
+
+      <Section title="Quién recibe cada aviso" description="Por defecto, todo al dueño por Telegram. Un aviso que nadie pueda recibir (casillas vacías o personas sin el canal) va siempre al dueño. El correo no cuenta para el tope de interrupciones al día.">
+        <div className="mb-4 flex flex-wrap items-end gap-2 text-sm">
+          <span className="text-muted-foreground">Copiar todas las casillas de</span>
+          <select aria-label="Copiar de" className={`${sel} w-auto`} value={copyFrom} onChange={(e) => setCopyFrom(e.target.value)}>
+            {view.columns.map((c) => (
+              <option key={c.target} value={c.target}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <span className="text-muted-foreground">a</span>
+          <select aria-label="Copiar a" className={`${sel} w-auto`} value={copyTo} onChange={(e) => setCopyTo(e.target.value)}>
+            <option value="">— elige —</option>
+            {view.columns.map((c) => (
+              <option key={c.target} value={c.target}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <Button type="button" size="sm" variant="outline" onClick={copyColumn} disabled={!copyTo || copyTo === copyFrom}>
+            <Copy aria-hidden /> Copiar
+          </Button>
+        </div>
+        <div className="-mx-5 overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-left text-xs text-muted-foreground">
+              <tr className="border-b">
+                <th className="px-5 py-2 font-medium">Tipo de aviso</th>
+                {view.columns.map((c) => (
+                  <th key={c.target} className="px-2 py-2 font-medium">
+                    {c.name}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {view.groups.map((g) => (
+                <GroupRows key={g.key} group={g} columns={view.columns} routes={routes} disabled={pending} onChange={(kind, target, v) => change(setRoutes, (prev) => ({ ...prev, [kind]: { ...prev[kind], [target]: v } }))} />
+              ))}
+              <tr className="border-t bg-muted/40">
+                <td className="px-5 py-2.5">
+                  <div className="font-medium">Parte de la mañana</div>
+                  <div className="text-xs text-muted-foreground">Uno al día, a la hora de inicio de cada persona en su zona (el dueño, al empezar el horario de avisos), con solo los tipos que le tocan.</div>
+                </td>
+                {view.columns.map((c) =>
+                  c.type === 'gestor' ? (
+                    <td key={c.target} className="px-2 py-2.5 text-xs text-muted-foreground">
+                      Lo recibe cada gestor
+                    </td>
+                  ) : (
+                    <td key={c.target} className="px-2 py-2.5">
+                      <select aria-label={`Parte de ${c.name}`} className={sel} value={parte[c.target] ?? ''} disabled={pending} onChange={(e) => change(setParte, (prev) => ({ ...prev, [c.target]: e.target.value as Ch }))}>
+                        {OPTIONS.map((o) => (
+                          <option key={o.value} value={o.value} disabled={!allowed(c.can, o.value)}>
+                            {o.label}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                  )
+                )}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </Section>
+
+      <Section
+        title="Tareas"
+        description="Si el aviso pide una acción, se puede crear la tarea en ClickUp con la lista habitual del cliente, el responsable y la fecha (sin IA). «Con aprobación»: sale en Google Ads → Hoy («Tareas por aprobar»), en Para ti y en tu Telegram. «Automática»: solo en los hechos, con lista habitual y avisos encendidos. Nunca en cuentas sin cliente ni simuladas, y nunca dos tareas de la misma causa."
+      >
+        <div className="-mx-5 overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-left text-xs text-muted-foreground">
+              <tr className="border-b">
+                <th className="px-5 py-2 font-medium">Tipo de aviso</th>
+                <th className="px-2 py-2 font-medium">Crear tarea</th>
+                <th className="px-2 py-2 font-medium">Para</th>
+                <th className="px-2 py-2 font-medium">Plazo (días)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {view.groups.map((g) => (
+                <TaskRows key={g.key} group={g} tasks={tasks} assignees={view.assignees} disabled={pending} onChange={(kind, patch) => change(setTasks, (prev) => ({ ...prev, [kind]: { ...prev[kind], ...patch } }))} />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Section>
+
+      <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3 shadow-sm">
+        <Button type="button" onClick={save} disabled={pending || !dirty}>
+          <Save aria-hidden /> Guardar el reparto
+        </Button>
+        {dirty ? <span className="text-sm text-warning-strong">Hay cambios sin guardar.</span> : <span className="text-sm text-muted-foreground">Todo guardado.</span>}
+        <Flash msg={msg} />
+      </div>
+
+      <Section title="Vista previa de la última semana" description="Qué le habría llegado a cada persona con el reparto GUARDADO, contando los hallazgos de los últimos 7 días (sin enviar nada), y lo que de verdad salió. Antes del tope de interrupciones al día." actions={<Eye className="size-4 text-muted-foreground" aria-hidden />}>
+        <div className="-m-5 overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-left text-xs text-muted-foreground">
+              <tr className="border-b">
+                <th className="px-5 py-2 font-medium">Persona</th>
+                <th className="px-3 py-2 text-right font-medium">Interrupciones (Telegram)</th>
+                <th className="px-3 py-2 text-right font-medium">Correos</th>
+                <th className="px-3 py-2 text-right font-medium">En el parte</th>
+                <th className="px-3 py-2 text-right font-medium">Le llegan por no tener destinatario</th>
+                <th className="px-5 py-2 text-right font-medium">Enviados de verdad / fallidos</th>
+              </tr>
+            </thead>
+            <tbody>
+              {view.preview.map((p) => (
+                <tr key={p.target} className="border-b">
+                  <td className="px-5 py-2">{p.name}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{p.interrupciones}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{p.correos}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{p.parte}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{p.fellBack || '—'}</td>
+                  <td className="px-5 py-2 text-right tabular-nums">
+                    {p.sent} / {p.failed ? <span className="text-destructive">{p.failed}</span> : 0}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {dirty && <p className="mt-4 text-xs text-warning-strong">Guarda el reparto para ver la vista previa con tus cambios.</p>}
+      </Section>
+
+      <Section title="Enviarme una prueba" description="Un aviso de prueba solo a ti, por Telegram y por correo si los tienes. Nunca a otra persona." actions={<Send className="size-4 text-muted-foreground" aria-hidden />}>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="button" variant="outline" onClick={sendTest} disabled={pending || !view.me}>
+            <Send aria-hidden /> Enviarme una prueba
+          </Button>
+          {!view.me && <span className="text-sm text-muted-foreground">Tu usuario no tiene ficha de equipo enlazada: enlázala en Operaciones → Equipo.</span>}
+          <Flash msg={testMsg} />
+        </div>
+      </Section>
+    </div>
+  );
+}
+
+function GroupRows({
+  group,
+  columns,
+  routes,
+  disabled,
+  onChange
+}: {
+  group: AvisosAdminView['groups'][number];
+  columns: AvisosAdminView['columns'];
+  routes: AvisosAdminView['routes'];
+  disabled: boolean;
+  onChange: (kind: string, target: string, v: Ch) => void;
+}) {
+  return (
+    <>
+      <tr className="border-b bg-muted/40">
+        <td colSpan={columns.length + 1} className="px-5 py-2">
+          <span className="font-semibold">{group.label}</span> <span className="text-xs text-muted-foreground">· {group.help}</span>
+        </td>
+      </tr>
+      {group.kinds.map((k) => (
+        <tr key={k.kind} className="border-b align-top">
+          <td className="px-5 py-2">
+            <div>{k.label}</div>
+            {k.warning && <div className="mt-0.5 text-xs text-warning-strong">{k.warning}</div>}
+          </td>
+          {columns.map((c) => (
+            <td key={c.target} className="px-2 py-2">
+              <select aria-label={`${k.label} · ${c.name}`} className={sel} value={routes[k.kind]?.[c.target] ?? ''} disabled={disabled} onChange={(e) => onChange(k.kind, c.target, e.target.value as Ch)}>
+                {OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value} disabled={!allowed(c.can, o.value)}>
+                    {o.label}
+                    {!allowed(c.can, o.value) ? ' (no disponible)' : ''}
+                  </option>
+                ))}
+              </select>
+            </td>
+          ))}
+        </tr>
+      ))}
+    </>
+  );
+}
+
+function TaskRows({
+  group,
+  tasks,
+  assignees,
+  disabled,
+  onChange
+}: {
+  group: AvisosAdminView['groups'][number];
+  tasks: AvisosAdminView['tasks'];
+  assignees: AvisosAdminView['assignees'];
+  disabled: boolean;
+  onChange: (kind: string, patch: Partial<AvisosAdminView['tasks'][string]>) => void;
+}) {
+  return (
+    <>
+      <tr className="border-b bg-muted/40">
+        <td colSpan={4} className="px-5 py-2 font-semibold">
+          {group.label}
+        </td>
+      </tr>
+      {group.kinds.map((k) => {
+        const t = tasks[k.kind] ?? { mode: 'no', assignee: 'gestor', dueDays: '' };
+        const tech = group.key === 'tecnicos';
+        return (
+          <tr key={k.kind} className="border-b align-top">
+            <td className="px-5 py-2">
+              <div>{k.label}</div>
+              {k.autoBlocked && !tech && <div className="mt-0.5 text-xs text-muted-foreground">Automática no disponible: {k.autoBlocked}</div>}
+            </td>
+            <td className="px-2 py-2">
+              {tech ? (
+                <span className="text-xs text-muted-foreground">{k.autoBlocked}</span>
+              ) : (
+                <select aria-label={`Tarea · ${k.label}`} className={sel} value={t.mode} disabled={disabled} onChange={(e) => onChange(k.kind, { mode: e.target.value })}>
+                  {MODES.map((m) => (
+                    <option key={m.value} value={m.value} disabled={m.value === 'automatica' && Boolean(k.autoBlocked)}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </td>
+            <td className="px-2 py-2">
+              {!tech && (
+                <select aria-label={`Responsable · ${k.label}`} className={sel} value={t.assignee} disabled={disabled || t.mode === 'no'} onChange={(e) => onChange(k.kind, { assignee: e.target.value })}>
+                  {assignees.map((a) => (
+                    <option key={a.value} value={a.value}>
+                      {a.label}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </td>
+            <td className="px-2 py-2">
+              {!tech && <Input aria-label={`Plazo · ${k.label}`} className="h-8 w-20" inputMode="numeric" placeholder="del cliente" value={t.dueDays} disabled={disabled || t.mode === 'no'} onChange={(e) => onChange(k.kind, { dueDays: e.target.value.replace(/[^0-9]/g, '').slice(0, 2) })} />}
+            </td>
+          </tr>
+        );
+      })}
+    </>
+  );
+}

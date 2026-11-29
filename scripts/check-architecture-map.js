@@ -211,6 +211,10 @@ if (!/registerAdsAgentTools\(\)/.test(read('lib/ads/register.ts')) || !/risk: 'l
 // Paso 6 (diagnóstico con el porqué, 29 nov 2026): sus piezas y el hallazgo 13 en el mapa de Google Ads.
 for (const f of ['lib/ads/diagnostics.ts', 'lib/ads/diagnosis-queries.ts', 'lib/ads/diagnosis-views.ts']) if (!adsSrc.includes(`'${f}'`)) fail(`La pieza ${f} (paso 6 de Google Ads) no aparece en el mapa de Google Ads.`);
 if (!adsSrc.includes('«caida_leads»')) fail('El hallazgo «caida_leads» (paso 6) no aparece en el mapa de Google Ads.');
+// Avisos y tareas (29 nov 2026): la tarea «ads tareas» registrada y en el mapa, y su pieza principal.
+if (!/registerScheduled\(ADS_TASKS_TASK/.test(read('lib/ads/register.ts')) || !/ADS_TASKS_TASK = 'ads tareas'/.test(read('lib/ads/avisos-tasks.ts'))) fail('La tarea de las tareas de los avisos de Google Ads no está registrada (lib/ads/register.ts y lib/ads/avisos-tasks.ts).');
+if (!adsSrc.includes('planificador «ads tareas»')) fail('La tarea del planificador «ads tareas» no aparece en el mapa de Google Ads.');
+for (const f of ['lib/ads/avisos-tasks.ts']) if (!adsSrc.includes(`'${f}'`)) fail(`La pieza ${f} (Avisos y tareas de Google Ads) no aparece en el mapa de Google Ads.`);
 
 function schemaSrcForAgt() {
   return read('lib/db/schema.ts');
