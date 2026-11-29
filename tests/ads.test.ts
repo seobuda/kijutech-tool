@@ -143,6 +143,10 @@ describe('ads: cálculos puros', () => {
     expect(classifyActor('', 'GOOGLE_ADS_RECOMMENDATIONS_SUBSCRIPTION', agency)).toBe('google');
     expect(classifyActor('gestor@kijutech.com', 'GOOGLE_ADS_SCRIPTS', agency)).toBe('herramienta');
     expect(classifyActor(null, null, agency)).toBe('desconocido');
+    // D11 (lote 5B): sin correo y sin un client_type de Google, no se acusa a Google.
+    expect(classifyActor(null, 'GOOGLE_ADS_WEB_CLIENT', agency)).toBe('desconocido');
+    expect(classifyActor('', 'GOOGLE_ADS_EDITOR', agency)).toBe('desconocido');
+    expect(classifyActor(null, 'INTERNAL_TOOL', agency)).toBe('google');
   });
 
   it('URL de destino normalizada y tramos del histórico', () => {

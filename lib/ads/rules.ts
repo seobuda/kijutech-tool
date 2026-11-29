@@ -219,14 +219,17 @@ export type ActorClass = 'agencia' | 'cliente' | 'google' | 'herramienta' | 'des
 /**
  * Quién hizo un cambio. `client_type` se guarda tal cual; aquí solo se clasifica [valores por comprobar en v26]:
  * recomendaciones aplicadas solas o herramientas internas de Google → google; reglas, scripts, API y SA360 → herramienta;
- * con correo, agencia si es de sus dominios o de su lista de personas (hay quien usa su gmail), si no, cliente.
+ * con correo, agencia si es de sus dominios o de su lista de personas (hay quien usa su gmail), si no, cliente; sin
+ * correo y sin nada de lo anterior → desconocido (D11).
  */
 export function classifyActor(email: string | null | undefined, clientType: string | null | undefined, agency: { domains: string[]; emails: string[] }): ActorClass {
   const ct = String(clientType ?? '').toUpperCase();
   if (/RECOMMENDATIONS_SUBSCRIPTION|INTERNAL_TOOL/.test(ct)) return 'google';
   if (/AUTOMATED_RULE|SCRIPTS|GOOGLE_ADS_API|SEARCH_ADS_360/.test(ct)) return 'herramienta';
   const e = String(email ?? '').trim().toLowerCase();
-  if (!e || !e.includes('@')) return ct ? 'google' : 'desconocido';
+  // D11 (lote 5B): sin correo y sin un `client_type` de Google, no se sabe quién fue (un cambio desde la interfaz cuyo
+  // correo no llega a la MCC, o desde Editor): «desconocido», nunca «google» (antes acusaba a Google sin serlo).
+  if (!e || !e.includes('@')) return 'desconocido';
   if (agency.emails.map((x) => x.toLowerCase()).includes(e)) return 'agencia';
   const domain = e.split('@')[1];
   if (agency.domains.map((x) => x.toLowerCase().replace(/^@/, '')).some((d) => domain === d || domain.endsWith(`.${d}`))) return 'agencia';

@@ -12,6 +12,7 @@ import 'server-only';
 import { AdsApiError, runQuery, type AdsConnection } from '@/lib/ads/client';
 import { connectionFor } from '@/lib/ads/settings';
 import { thresholdsOf } from '@/lib/ads/findings';
+import { latestGoal } from '@/lib/ads/findings-store';
 import { addDays, zonedParts } from '@/lib/ads/rules';
 import { SIM_FICHAS } from '@/lib/ads/sim';
 import * as store from '@/lib/ads/store';
@@ -149,7 +150,10 @@ export async function buildAuditInput(tenantId: string, acc: AdsAccount, now: Da
     (data as Record<string, DataSlot<AuditDataKind>>)[r.kind] = { ok: r.ok, error: r.error, syncedAt: r.syncedAt, from: r.dataFrom, to: r.dataTo, rows: (r.data ?? null) as AuditData[AuditDataKind] | null };
   }
   const settings = await store.getSettingsRow(tenantId);
-  return { accountId: acc.id, name: acc.name ?? acc.customerId, currency: acc.currency, today, now, autoTagging: acc.autoTagging, ...base, data, ficha: await fichaFor(tenantId, acc, now), t: thresholdsOf(settings) };
+  // D13 (lote 5B): el CPL máximo del objetivo, para no llamar «mal» a unos euros de socios de búsqueda.
+  const goal = acc.clientId ? await latestGoal(tenantId, acc.clientId).catch(() => null) : null;
+  const cplMax = goal?.cplMax ? Number(goal.cplMax) : null;
+  return { accountId: acc.id, name: acc.name ?? acc.customerId, currency: acc.currency, today, now, autoTagging: acc.autoTagging, ...base, data, ficha: await fichaFor(tenantId, acc, now), t: thresholdsOf(settings), cplMax };
 }
 
 // --- 3. Auditoría de entrada y vigilancia --------------------------------------------------------------------------------

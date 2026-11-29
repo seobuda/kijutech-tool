@@ -2114,10 +2114,11 @@ export function ruleForeignChange(a: AccountInput, changeDayOf: (d: Date) => str
   const groups = new Map<string, ChangeIn[]>();
   for (const ch of a.changes) {
     if (ch.changeAt < since) continue;
-    if (ch.actorClass !== 'cliente' && ch.actorClass !== 'google') continue;
+    // D11 (lote 5B): también los de autor desconocido (sin correo ni `client_type` de Google), con su propio título.
+    if (ch.actorClass !== 'cliente' && ch.actorClass !== 'google' && ch.actorClass !== 'desconocido') continue;
     const spent = ch.campaignNativeId ? (cost14.get(ch.campaignNativeId) ?? 0) : accountCost;
     if (spent <= 0) continue;
-    const key = ch.actorClass === 'google' ? 'google' : (ch.userEmail ?? 'cliente').toLowerCase();
+    const key = ch.actorClass === 'google' ? 'google' : ch.actorClass === 'desconocido' ? 'desconocido' : (ch.userEmail ?? 'cliente').toLowerCase();
     groups.set(key, [...(groups.get(key) ?? []), ch]);
   }
   const findings: FindingDraft[] = [];
@@ -2126,8 +2127,10 @@ export function ruleForeignChange(a: AccountInput, changeDayOf: (d: Date) => str
     const perDay = new Map<string, number>();
     for (const ch of list) perDay.set(changeDayOf(ch.changeAt), (perDay.get(changeDayOf(ch.changeAt)) ?? 0) + 1);
     const burst = Math.max(...perDay.values()) >= 10;
-    const older = a.changes.some((ch) => ch.changeAt < since && (key === 'google' ? ch.actorClass === 'google' : (ch.userEmail ?? '').toLowerCase() === key));
     const google = key === 'google';
+    const unknown = key === 'desconocido';
+    const older = a.changes.some((ch) => ch.changeAt < since && (google || unknown ? ch.actorClass === key : (ch.userEmail ?? '').toLowerCase() === key));
+    const n = `${list.length} cosa${list.length > 1 ? 's' : ''}`;
     const camps = [...new Set(list.map((ch) => ch.campaignNativeId).filter((x): x is string => Boolean(x)))];
     findings.push(
       draft({
@@ -2137,17 +2140,18 @@ export function ruleForeignChange(a: AccountInput, changeDayOf: (d: Date) => str
         causeKey: `cambio:${a.accountId}:${key}`.slice(0, 300),
         channel: 'parte',
         severity: 'media',
-        title: google ? `Google cambió ${list.length} cosa${list.length > 1 ? 's' : ''} en ${a.name} (recomendaciones aplicadas solas)` : `${key} (cliente) cambió ${list.length} cosa${list.length > 1 ? 's' : ''} en ${a.name}`,
+        title: google ? `Google cambió ${n} en ${a.name} (recomendaciones aplicadas solas)` : unknown ? `Cambio de autor desconocido en ${a.name}: ${n}` : `${key} (cliente) cambió ${n} en ${a.name}`,
         lines: [
           ...list.slice(0, 6).map((ch) => `${changeDayOf(ch.changeAt)} · ${ch.resourceType ?? 'cambio'}${ch.operation ? ` (${ch.operation.toLowerCase()})` : ''}${ch.campaignNativeId ? ` en ${cname(byId.get(ch.campaignNativeId), ch.campaignNativeId)}` : ''}${ch.changedFields.length ? `: ${ch.changedFields.slice(0, 3).join(', ')}` : ''}`),
           ...(list.length > 6 ? [`…y ${list.length - 6} más.`] : []),
           ...(burst ? ['Ráfaga: 10 o más cambios en un mismo día.'] : []),
-          ...(!google && !older ? ['Usuario nuevo: no aparece en el historial anterior.'] : []),
+          ...(unknown ? ['Google no dice quién lo hizo (sin correo): puede ser alguien desde Editor, desde la interfaz con un usuario que la MCC no ve, o Google. No se le atribuye a nadie.'] : []),
+          ...(!google && !unknown && !older ? ['Usuario nuevo: no aparece en el historial anterior.'] : []),
           // Paso 3 (EST-06): lo que este autor deshizo de la auditoría de higiene va aquí como evidencia, no como aviso aparte.
           ...(a.auditRegressions ?? []).filter((r) => r.actor === key && r.at >= since).map((r) => `Deshace una corrección de la auditoría de higiene: «${r.title}» volvió a fallar.`),
-          google ? 'Revisa si encajan con la estrategia; si no, desactiva la aplicación automática de recomendaciones.' : 'Pregunta al cliente qué buscaba antes de deshacer nada.'
+          google ? 'Revisa si encajan con la estrategia; si no, desactiva la aplicación automática de recomendaciones.' : unknown ? 'Abre el historial de cambios en Google Ads para ver quién fue; si fue alguien de la agencia, añade su correo en Ajustes.' : 'Pregunta al cliente qué buscaba antes de deshacer nada.'
         ],
-        data: { actor: key, changes: list.length, burst, newUser: !google && !older, auditRegressions: (a.auditRegressions ?? []).filter((r) => r.actor === key && r.at >= since).map((r) => r.control) },
+        data: { actor: key, changes: list.length, burst, newUser: !google && !unknown && !older, auditRegressions: (a.auditRegressions ?? []).filter((r) => r.actor === key && r.at >= since).map((r) => r.control) },
         exposure: null
       })
     );
