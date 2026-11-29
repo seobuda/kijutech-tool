@@ -360,13 +360,14 @@ export async function confirmListMarks(tenantId: string, listId: string, marks: 
     if (m.stage === 'nuevo') {
       const [link] = await db.select({ id: adsLeadLinks.id, stage: adsLeadLinks.stage, stageSource: adsLeadLinks.stageSource }).from(adsLeadLinks).where(and(eq(adsLeadLinks.tenantId, tenantId), eq(adsLeadLinks.leadId, item.leadId))).limit(1);
       if (!link || link.stage === 'nuevo' || link.stageSource !== 'lista') continue;
-      const [up] = await db.select({ id: adsLeadUploads.id }).from(adsLeadUploads).where(and(eq(adsLeadUploads.tenantId, tenantId), eq(adsLeadUploads.linkId, link.id))).limit(1);
-      if (up) {
-        kept++;
-        continue;
-      }
-      await db.update(adsLeadLinks).set({ stage: 'nuevo', invalidReason: null, stageSource: 'lista', stageBy: by.slice(0, 120), stageAt: new Date() }).where(and(eq(adsLeadLinks.id, link.id), eq(adsLeadLinks.stageSource, 'lista')));
-      reverted++;
+      // Revisor: una sola sentencia (si entre medias se crea una subida, no se revierte).
+      const done = await db
+        .update(adsLeadLinks)
+        .set({ stage: 'nuevo', invalidReason: null, stageSource: 'lista', stageBy: by.slice(0, 120), stageAt: new Date() })
+        .where(and(eq(adsLeadLinks.id, link.id), eq(adsLeadLinks.stageSource, 'lista'), sql`NOT EXISTS (SELECT 1 FROM ${adsLeadUploads} WHERE ${adsLeadUploads.linkId} = ${link.id})`))
+        .returning({ id: adsLeadLinks.id });
+      if (done.length) reverted++;
+      else kept++;
       continue;
     }
     const v = cleanMark({ stage: m.stage, invalidReason: m.invalidReason ?? null });

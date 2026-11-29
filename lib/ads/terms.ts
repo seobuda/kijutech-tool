@@ -573,12 +573,12 @@ export async function markPastedByHand(tenantId: string, user: Who & { label: st
 export async function unmarkPastedByHand(tenantId: string, batchId: string, now = new Date()): Promise<{ message: string; accountId: string; ids: string[] }> {
   const batch = await ts.getBatch(tenantId, batchId);
   if (!batch || (batch.status !== 'abierto' && batch.status !== 'cerrado')) throw new AdsTermError('Ese lote ya está sustituido: abre el lote vigente.');
-  const last = await ts.lastBatch(tenantId, batch.accountId);
-  if (!last || last.id !== batch.id) throw new AdsTermError('Ya hay un lote más reciente: la marca de este ya no se puede quitar.');
-  const ids = (await ts.batchProposals(tenantId, batch.id)).filter((p) => p.kind === 'negativa' && p.appliedAt && isByHand(p.appliedEvent)).map((p) => p.id);
-  if (!ids.length) throw new AdsTermError('No hay nada marcado a mano en este lote.');
-  await ts.updateProposals(tenantId, ids, { appliedAt: null, appliedEvent: null, appliedByEmail: null });
-  if (batch.status === 'cerrado') await ts.updateBatch(tenantId, batch.id, { status: 'abierto', closedAt: null });
+  // Revisor: la comprobación de «lote vigente», el desmarcado y la reapertura van juntos con el candado de la cuenta.
+  const r = await ts.unmarkByHandInBatch(tenantId, batch.accountId, batch.id, BY_HAND_PREFIX);
+  if (r.reason === 'sustituido') throw new AdsTermError('Ese lote ya está sustituido: abre el lote vigente.');
+  if (r.reason === 'no_vigente') throw new AdsTermError('Ya hay un lote más reciente: la marca de este ya no se puede quitar.');
+  if (r.reason === 'nada') throw new AdsTermError('No hay nada marcado a mano en este lote.');
+  const ids = r.ids;
   const acc = await store.getAccount(tenantId, batch.accountId);
   if (acc) await refreshLotFinding(tenantId, acc, now);
   const n = ids.length;

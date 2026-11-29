@@ -291,3 +291,26 @@ export async function commitBatch(tenantId: string, accountId: string, values: t
     return { batchId: b.id, rows };
   });
 }
+
+/**
+ * Lote final (revisor): «Quitar la marca» de lo pegado a mano, todo o nada y con el mismo candado por cuenta que
+ * `commitBatch`. Dentro de la transacción relee el último lote de la cuenta: si ya no es este (o está sustituido), no hace
+ * nada y lo dice; si estaba cerrado, lo reabre. Devuelve los ids desmarcados, o el motivo para no hacerlo.
+ */
+export async function unmarkByHandInBatch(tenantId: string, accountId: string, batchId: string, prefix: string): Promise<{ ids: string[]; reason: 'no_vigente' | 'sustituido' | 'nada' | null }> {
+  return db.transaction(async (tx) => {
+    await lockAccount(tx, accountId);
+    const [last] = await tx.select().from(adsTermBatches).where(and(eq(adsTermBatches.tenantId, tenantId), eq(adsTermBatches.accountId, accountId))).orderBy(desc(adsTermBatches.createdAt)).limit(1);
+    if (!last || last.id !== batchId) return { ids: [], reason: 'no_vigente' as const };
+    if (last.status !== 'abierto' && last.status !== 'cerrado') return { ids: [], reason: 'sustituido' as const };
+    const rows = await tx
+      .select({ id: adsTermProposals.id })
+      .from(adsTermProposals)
+      .where(and(eq(adsTermProposals.tenantId, tenantId), eq(adsTermProposals.batchId, batchId), eq(adsTermProposals.kind, 'negativa'), isNotNull(adsTermProposals.appliedAt), sql`left(${adsTermProposals.appliedEvent}, ${prefix.length}) = ${prefix}`));
+    if (!rows.length) return { ids: [], reason: 'nada' as const };
+    const ids = rows.map((r) => r.id);
+    await tx.update(adsTermProposals).set({ appliedAt: null, appliedEvent: null, appliedByEmail: null }).where(and(eq(adsTermProposals.tenantId, tenantId), inArray(adsTermProposals.id, ids)));
+    if (last.status === 'cerrado') await tx.update(adsTermBatches).set({ status: 'abierto', closedAt: null }).where(eq(adsTermBatches.id, batchId));
+    return { ids, reason: null };
+  });
+}
