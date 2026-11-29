@@ -53,7 +53,6 @@ import {
 } from '@/lib/ads/queries';
 import { AdsApiError, runQuery, runQueryVariants, type AdsConnection, type QuotaOpts } from '@/lib/ads/client';
 import { maybeProbeAfterDiscover, preferredDatesVariant, PROBE_JOB } from '@/lib/ads/compat';
-import { patchSettingsState } from '@/lib/ads/findings-store';
 import { DEFAULT_HISTORY_OPS_PER_DAY, firstRunInQuotaWindow, QUOTA_WINDOW, RECENT_HISTORY_DAYS } from '@/lib/ads/quota';
 import { connectionFor } from '@/lib/ads/settings';
 import { checkLandings } from '@/lib/ads/landing';
@@ -125,24 +124,24 @@ export function historyOpsPerDay(state: Record<string, unknown>): number {
  * mínima, lo que no trae queda en null («sin dato») y se anota: en `ads_settings.state.minimalQueries` (lo enseña la
  * sonda en Ajustes) y en el cursor de la fuente de la cuenta. Cero operaciones de más cuando todo va bien.
  */
-async function criticalRows(tenantId: string, acc: AdsAccount, conn: AdsConnection, key: CriticalKey, build: (v: CriticalVariant) => AdsQuery, ctx: SyncCtx, state: Record<string, unknown>): Promise<ApiRow[]> {
+async function criticalRows(tenantId: string, acc: AdsAccount, conn: AdsConnection, key: CriticalKey, build: (v: CriticalVariant) => AdsQuery, ctx: SyncCtx, state: Record<string, unknown>): Promise<{ rows: ApiRow[]; minimal: boolean }> {
   const day = pacificDay(ctx.now ?? new Date());
   const flags = { ...((state.minimalQueries ?? {}) as Record<string, string>) };
   const order: CriticalVariant[] = flags[key] === day ? ['min', 'full'] : ['full', 'min'];
   const r = await runQueryVariants(conn, acc.customerId, order.map(build), qopts(ctx));
   const used = order[r.variant];
   const source: AdsSource = key === 'campaign_hourly' ? 'latido' : 'metricas';
+  // La marca va por clave y de forma atómica (dos cuentas a la vez no se pisan; revisor, 29 nov).
   if (used === 'min' && flags[key] !== day) {
-    flags[key] = day;
-    await patchSettingsState(tenantId, { minimalQueries: flags });
-    state.minimalQueries = flags;
+    await store.setMinimalQueryFlag(tenantId, key, day);
+    state.minimalQueries = { ...flags, [key]: day };
   } else if (used === 'full' && flags[key]) {
+    await store.setMinimalQueryFlag(tenantId, key, null);
     delete flags[key];
-    await patchSettingsState(tenantId, { minimalQueries: flags });
     state.minimalQueries = flags;
   }
   await store.mergeSyncCursor(tenantId, acc.id, source, { [`minimal_${key}`]: used === 'min' ? day : null });
-  return r.rows;
+  return { rows: r.rows, minimal: used === 'min' };
 }
 
 const DEFAULT_TZ = 'Europe/Madrid';
@@ -265,6 +264,7 @@ export async function syncSchedules(tenantId: string): Promise<void> {
   // Paso 6: el diagnóstico es de toda la agencia (PRO-09 mira todas las cuentas a la vez): un proceso con scopeId «».
   if (on) await ensureScheduleIfMissing(tenantId, ADS_JOB.diagnostico, '', 120, new Date());
   else await disableSchedule(tenantId, ADS_JOB.diagnostico, '', true);
+  let usageToday: Awaited<ReturnType<typeof store.getUsage>> | undefined;
   for (const acc of await store.listAccounts(tenantId)) {
     // En modo simulado solo se siguen las simuladas; con la credencial real, nunca las simuladas.
     const follow = on && acc.tracked && acc.simulated === simulatedMode;
@@ -281,9 +281,16 @@ export async function syncSchedules(tenantId: string): Promise<void> {
       else if (!s.enabled && s.lastStatus === 'apagado') await pauseSchedule(tenantId, p.key, acc.id, { enabled: true });
     }
     if (follow) {
+      // Lote 3A (revisor): una cuenta recién seguida no espera a la próxima pasada por reloj para tener sus métricas.
+      const est = existing.get(ADS_JOB.estructura);
+      if (!est || (!est.enabled && est.lastStatus === 'apagado')) {
+        await enqueueJob({ tenantId, kind: ADS_JOB.sincronizar, payload: { accountId: acc.id }, scopeType: 'cuenta', scopeId: acc.id, priority: 5, dedupeKey: `${ADS_JOB.sincronizar}:${acc.id}:alta` });
+      }
       const h = await store.getSyncState(tenantId, acc.id, 'historico');
       const cur = (h?.cursor ?? {}) as { done?: boolean; months?: number };
-      if (!cur.done || (row?.historyMonths ?? 37) > (cur.months ?? 0)) await enqueueHistory(tenantId, acc.id);
+      // Con el tope del histórico antiguo ya gastado hoy, no se encola cada hora para que lo rechacen (revisor, 29 nov).
+      const oldDone = ((usageToday ??= await store.getUsage(tenantId, pacificDay())).byKind.fondo?.historico ?? 0) >= historyOpsPerDay((row?.state ?? {}) as Record<string, unknown>);
+      if ((!cur.done || (row?.historyMonths ?? 37) > (cur.months ?? 0)) && !oldDone) await enqueueHistory(tenantId, acc.id);
     }
   }
 }
@@ -381,12 +388,15 @@ export async function syncStructure(tenantId: string, accountId: string, ctx: Sy
  *  con su versión mínima de respaldo (lote 3A, R7). */
 async function pullRange(tenantId: string, acc: AdsAccount, conn: AdsConnection, from: string, to: string, ctx: SyncCtx, state: Record<string, unknown>): Promise<{ rows: number; complete: string[] }> {
   const run = (q: Parameters<typeof runQuery>[2]) => runQuery(conn, acc.customerId, q, qopts(ctx));
-  const daily = parseCampaignDaily(await criticalRows(tenantId, acc, conn, 'campaign_daily', (v) => Q.campaignDaily(from, to, v), ctx, state));
+  const dailyRes = await criticalRows(tenantId, acc, conn, 'campaign_daily', (v) => Q.campaignDaily(from, to, v), ctx, state);
+  const daily = parseCampaignDaily(dailyRes.rows);
   const ids = await store.ensureCampaignStubs(tenantId, acc.id, daily);
-  await store.upsertDailyCampaign(tenantId, acc.id, daily, ids);
-  const conv = parseConversionDaily(await criticalRows(tenantId, acc, conn, 'conversion_daily', (v) => Q.conversionDaily(from, to, v), ctx, state));
+  // Con la variante mínima, lo que no trae no pisa lo guardado (revisor, 29 nov): solo un día nuevo queda «sin dato».
+  await store.upsertDailyCampaign(tenantId, acc.id, daily, ids, dailyRes.minimal);
+  const convRes = await criticalRows(tenantId, acc, conn, 'conversion_daily', (v) => Q.conversionDaily(from, to, v), ctx, state);
+  const conv = parseConversionDaily(convRes.rows);
   await store.ensureConversionActionStubs(tenantId, acc.id, conv.map((c) => c.conversionAction));
-  await store.upsertDailyConversion(tenantId, acc.id, conv, ids);
+  await store.upsertDailyConversion(tenantId, acc.id, conv, ids, convRes.minimal);
   const control = parseCustomerDaily(await run(Q.customerDaily(from, to)));
   const syncedAt = ctx.now ?? new Date();
   const tz = tzOf(acc);
@@ -508,6 +518,9 @@ export async function syncRepaso(tenantId: string, accountId: string, ctx: SyncC
   } catch (e) {
     if (!(e instanceof AdsApiError && (e.code === 'cupo_dia' || e.code === 'cupo_propio'))) throw e;
     skipped = e.message;
+    // Aplazado por cupo: se vuelve a intentar en la ventana del próximo reinicio, no dentro de una semana (revisor, 29 nov).
+    const runAt = firstRunInQuotaWindow(new Date((ctx.now ?? new Date()).getTime() + 4 * 3_600_000), stableOffsetMinutes(`${ADS_JOB.repaso}:${accountId}`, QUOTA_WINDOW.lengthMinutes));
+    await enqueueJob({ tenantId, kind: ADS_JOB.repaso, payload: { accountId }, scopeType: 'cuenta', scopeId: accountId, priority: 7, runAt, dedupeKey: `${ADS_JOB.repaso}:${accountId}:aplazado` }).catch(() => undefined);
   }
   if (out.length) {
     const deepDone = Boolean(plan.deep) && out.length === 2;
@@ -584,7 +597,7 @@ export async function syncHourly(tenantId: string, accountId: string, ctx: SyncC
     const local = zonedParts(ctx.now ?? new Date(), tzOf(acc));
     if (!ctx.force && (local.hour < SERVICE_HOURS.from || local.hour >= SERVICE_HOURS.to)) return { skipped: 'fuera del horario de servicio de la cuenta' };
     const { conn, state } = await needConn(tenantId);
-    const rows = parseCampaignHourly(await criticalRows(tenantId, acc, conn, 'campaign_hourly', (v) => Q.campaignHourly(local.date, v), ctx, state));
+    const rows = parseCampaignHourly((await criticalRows(tenantId, acc, conn, 'campaign_hourly', (v) => Q.campaignHourly(local.date, v), ctx, state)).rows);
     const ids = await store.ensureCampaignStubs(tenantId, accountId, rows);
     const n = await store.upsertHourly(tenantId, accountId, local.date, rows, ids);
     await store.purgeHourly(accountId, addDays(local.date, -60));

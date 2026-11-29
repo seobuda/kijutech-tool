@@ -11,7 +11,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, between, eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { adsApiUsage, adsDailyCampaign, adsDailyCoverage, jobs, jobSchedules, tenants } from '@/lib/db/schema';
+import { adsApiUsage, adsCampaigns, adsDailyCampaign, adsDailyCoverage, jobs, jobSchedules, tenants } from '@/lib/db/schema';
 import { AdsApiError, requestSignal, runQuery, type AdsConnection, type QueryOpts } from '@/lib/ads/client';
 import {
   activationCost,
@@ -338,6 +338,15 @@ describe('ads 3A: con el simulador y la base de datos real', () => {
     expect((await store.getSyncState(tid, accountId, 'metricas'))!.cursor).toMatchObject({ minimal_campaign_daily: null });
     // Tres pasadas al día: la fuente se da por atrasada a las 16 h.
     expect((await store.getSyncState(tid, accountId, 'metricas'))!.expectedEveryMinutes).toBe(480);
+    // Con la variante mínima, lo que no trae (null) no borra lo ya guardado y las cuotas se fusionan (revisor).
+    const [row] = await db.select().from(adsDailyCampaign).where(eq(adsDailyCampaign.accountId, accountId)).limit(1);
+    const ids = new Map([[(await db.select().from(adsCampaigns).where(eq(adsCampaigns.id, row.campaignId)))[0].nativeId, row.campaignId]]);
+    const nativeId = [...ids.keys()][0];
+    const base = { nativeId, name: null, status: null, channelType: null, day: row.day, cost: 1, impressions: 10, clicks: 2, ext: {} };
+    await store.upsertDailyCampaign(tid, accountId, [{ ...base, conversions: 1, conversionsValue: 50, allConversions: 2, conversionsByConvDate: 1, ext: { searchImpressionShare: 0.4 } }], ids);
+    await store.upsertDailyCampaign(tid, accountId, [{ ...base, cost: 3, conversions: 2, conversionsValue: null, allConversions: null, conversionsByConvDate: null }], ids, true);
+    const [after] = await db.select().from(adsDailyCampaign).where(eq(adsDailyCampaign.id, row.id));
+    expect(after).toMatchObject({ cost: '3.00', conversions: '2.0000', conversionsValue: '50.00', allConversions: '2.0000', conversionsByConvDate: '1.0000', ext: { searchImpressionShare: 0.4 } });
   }, 60_000);
 
   it('R5: el repaso vuelve a pedir −45 a −11 (y una vez al mes −90 a −46) como «diaria» y guarda cuánto cambió', async () => {
@@ -352,6 +361,19 @@ describe('ads 3A: con el simulador y la base de datos real', () => {
     const cur = (await store.getSyncState(tid, accountId, 'metricas'))!.cursor as { repaso?: { deepMonth: string; ranges: unknown[] } };
     expect(cur.repaso?.deepMonth).toBe(zonedParts(new Date(), 'Europe/Madrid').date.slice(0, 7));
     expect(cur.repaso?.ranges).toHaveLength(1);
+    // Aplazado por cupo: no espera una semana, se reprograma para la ventana del próximo reinicio (revisor).
+    const [u] = await db.select().from(adsApiUsage).where(and(eq(adsApiUsage.tenantId, tid), eq(adsApiUsage.day, day)));
+    await db.update(adsApiUsage).set({ operations: 100_000 }).where(and(eq(adsApiUsage.tenantId, tid), eq(adsApiUsage.day, day)));
+    try {
+      const r3 = (await syncRepaso(tid, accountId)) as { skipped?: string; ranges: number };
+      expect(r3).toMatchObject({ ranges: 0, skipped: expect.stringMatching(/tope propio/) });
+      const queued = await db.select().from(jobs).where(and(eq(jobs.tenantId, tid), eq(jobs.dedupeKey, `${ADS_JOB.repaso}:${accountId}:aplazado`)));
+      expect(queued).toHaveLength(1);
+      expect(queued[0].runAt.getTime()).toBeGreaterThan(Date.now());
+    } finally {
+      await db.update(adsApiUsage).set({ operations: u.operations }).where(and(eq(adsApiUsage.tenantId, tid), eq(adsApiUsage.day, day)));
+      await db.delete(jobs).where(eq(jobs.tenantId, tid));
+    }
   }, 60_000);
 
   it('procesos: las métricas van por reloj (sin programación periódica) y lo diario pesado arranca en la ventana del cupo', async () => {
@@ -368,6 +390,8 @@ describe('ads 3A: con el simulador y la base de datos real', () => {
         const minutes = (next.getTime() - quotaDayBounds(next).start.getTime()) / 60_000;
         expect(minutes >= 15 && minutes < 195, `${k} ${next.toISOString()}`).toBe(true);
       }
+      // Una cuenta recién seguida tiene su pasada de métricas ya, sin esperar al reloj (revisor).
+      expect(await db.select().from(jobs).where(and(eq(jobs.tenantId, tid), eq(jobs.dedupeKey, `${ADS_JOB.sincronizar}:${accountId}:alta`)))).toHaveLength(1);
       // La estructura no espera a la ventana (la necesita todo lo demás).
       expect(by.get(ADS_JOB.estructura)!.nextRunAt.getTime()).toBeLessThan(Date.now() + 61 * 60_000);
     } finally {

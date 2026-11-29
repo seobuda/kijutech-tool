@@ -283,6 +283,13 @@ export async function setSyncCursor(tenantId: string, accountId: string, source:
   await upsertSync(tenantId, accountId, source, { cursor });
 }
 
+/** Lote 3A (R7): pone o quita, por clave y de forma atómica, la marca «hoy va con la versión mínima» en ads_settings.state. */
+export async function setMinimalQueryFlag(tenantId: string, key: string, day: string | null): Promise<void> {
+  if (day)
+    await db.execute(sql`UPDATE ads_settings SET state = jsonb_set(coalesce(state, '{}'::jsonb), '{minimalQueries}', coalesce(state -> 'minimalQueries', '{}'::jsonb) || jsonb_build_object(${key}::text, ${day}::text)), updated_at = now() WHERE tenant_id = ${tenantId}`);
+  else await db.execute(sql`UPDATE ads_settings SET state = jsonb_set(coalesce(state, '{}'::jsonb), '{minimalQueries}', coalesce(state -> 'minimalQueries', '{}'::jsonb) - ${key}::text), updated_at = now() WHERE tenant_id = ${tenantId}`);
+}
+
 /** Lote 3A: fusiona claves en el cursor (jsonb ||) sin tocar la salud de la fuente (ni lastOkAt ni fallos). Para notas de
  *  «métricas» y «latido», cuyo cursor no se usa para otra cosa (repaso de conversiones tardías y consulta mínima). */
 export async function mergeSyncCursor(tenantId: string, accountId: string, source: AdsSource, patch: Record<string, unknown>): Promise<void> {
@@ -460,7 +467,9 @@ export async function saveConfigVersion(tenantId: string, accountId: string, ent
 
 // --- Métricas ---------------------------------------------------------------------------------------------------------
 
-export async function upsertDailyCampaign(tenantId: string, accountId: string, rows: DailyCampaignRow[], ids: Map<string, string>): Promise<number> {
+/** `partial` (lote 3A, R7): las filas vienen de la variante mínima: lo que no trae (null) NO pisa lo ya guardado y `ext` se
+ *  fusiona (un repaso o un tramo del histórico con la mínima no borra el valor de conversión ni las cuotas buenas). */
+export async function upsertDailyCampaign(tenantId: string, accountId: string, rows: DailyCampaignRow[], ids: Map<string, string>, partial = false): Promise<number> {
   const now = new Date();
   const values = rows
     .filter((r) => ids.has(r.nativeId))
@@ -485,7 +494,19 @@ export async function upsertDailyCampaign(tenantId: string, accountId: string, r
       .values(part)
       .onConflictDoUpdate({
         target: [adsDailyCampaign.campaignId, adsDailyCampaign.day],
-        set: { cost: sql`excluded.cost`, impressions: sql`excluded.impressions`, clicks: sql`excluded.clicks`, conversions: sql`excluded.conversions`, conversionsValue: sql`excluded.conversions_value`, allConversions: sql`excluded.all_conversions`, conversionsByConvDate: sql`excluded.conversions_by_conv_date`, ext: sql`excluded.ext`, syncedAt: sql`excluded.synced_at` }
+        set: partial
+          ? {
+              cost: sql`excluded.cost`,
+              impressions: sql`excluded.impressions`,
+              clicks: sql`excluded.clicks`,
+              conversions: sql`coalesce(excluded.conversions, ${adsDailyCampaign.conversions})`,
+              conversionsValue: sql`coalesce(excluded.conversions_value, ${adsDailyCampaign.conversionsValue})`,
+              allConversions: sql`coalesce(excluded.all_conversions, ${adsDailyCampaign.allConversions})`,
+              conversionsByConvDate: sql`coalesce(excluded.conversions_by_conv_date, ${adsDailyCampaign.conversionsByConvDate})`,
+              ext: sql`coalesce(${adsDailyCampaign.ext}, '{}'::jsonb) || excluded.ext`,
+              syncedAt: sql`excluded.synced_at`
+            }
+          : { cost: sql`excluded.cost`, impressions: sql`excluded.impressions`, clicks: sql`excluded.clicks`, conversions: sql`excluded.conversions`, conversionsValue: sql`excluded.conversions_value`, allConversions: sql`excluded.all_conversions`, conversionsByConvDate: sql`excluded.conversions_by_conv_date`, ext: sql`excluded.ext`, syncedAt: sql`excluded.synced_at` }
       });
   }
   return values.length;
@@ -521,7 +542,7 @@ export async function clearMissingConversions(accountId: string, days: string[],
   for (const part of chunk(stale)) await db.delete(adsDailyConversion).where(inArray(adsDailyConversion.id, part));
 }
 
-export async function upsertDailyConversion(tenantId: string, accountId: string, rows: DailyConversionRow[], ids: Map<string, string>): Promise<number> {
+export async function upsertDailyConversion(tenantId: string, accountId: string, rows: DailyConversionRow[], ids: Map<string, string>, partial = false): Promise<number> {
   const now = new Date();
   const values = rows
     .filter((r) => ids.has(r.campaignNativeId))
@@ -544,7 +565,16 @@ export async function upsertDailyConversion(tenantId: string, accountId: string,
       .values(part)
       .onConflictDoUpdate({
         target: [adsDailyConversion.campaignId, adsDailyConversion.conversionAction, adsDailyConversion.day],
-        set: { conversions: sql`excluded.conversions`, allConversions: sql`excluded.all_conversions`, conversionsValue: sql`excluded.conversions_value`, conversionsByConvDate: sql`excluded.conversions_by_conv_date`, allConversionsByConvDate: sql`excluded.all_conversions_by_conv_date`, syncedAt: sql`excluded.synced_at` }
+        set: partial
+          ? {
+              conversions: sql`coalesce(excluded.conversions, ${adsDailyConversion.conversions})`,
+              allConversions: sql`coalesce(excluded.all_conversions, ${adsDailyConversion.allConversions})`,
+              conversionsValue: sql`coalesce(excluded.conversions_value, ${adsDailyConversion.conversionsValue})`,
+              conversionsByConvDate: sql`coalesce(excluded.conversions_by_conv_date, ${adsDailyConversion.conversionsByConvDate})`,
+              allConversionsByConvDate: sql`coalesce(excluded.all_conversions_by_conv_date, ${adsDailyConversion.allConversionsByConvDate})`,
+              syncedAt: sql`excluded.synced_at`
+            }
+          : { conversions: sql`excluded.conversions`, allConversions: sql`excluded.all_conversions`, conversionsValue: sql`excluded.conversions_value`, conversionsByConvDate: sql`excluded.conversions_by_conv_date`, allConversionsByConvDate: sql`excluded.all_conversions_by_conv_date`, syncedAt: sql`excluded.synced_at` }
       });
   }
   return values.length;

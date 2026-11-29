@@ -201,7 +201,8 @@ export async function runCompatProbe(tenantId: string, conn: AdsConnection, cust
   const secondLabel = opts.second ? formatCustomerId(opts.second.customerId) : null;
   const resume =
     prev && !prev.complete && prev.apiVersion === conn.apiVersion && prev.mode === conn.mode && prev.customerId === label && (prev.secondCustomerId ?? null) === secondLabel && now.getTime() - Date.parse(prev.startedAt ?? prev.at) < RESUME_MS;
-  const done = new Map<string, CompatResult>(resume ? prev.results.filter((r) => r.ok !== null).map((r) => [r.id, r]) : []);
+  // Un fallo de red sin código de Google (p. ej. de una sonda anterior cortada) no se da por hecho: se repite.
+  const done = new Map<string, CompatResult>(resume ? prev.results.filter((r) => r.ok === true || (r.ok === false && r.googleCode)).map((r) => [r.id, r]) : []);
   const startedAt = resume ? (prev.startedAt ?? prev.at) : now.toISOString();
   const results = new Map<string, CompatResult>();
   let stoppedReason: string | null = null;
@@ -250,6 +251,8 @@ export async function runCompatProbe(tenantId: string, conn: AdsConnection, cust
         stoppedReason = err.message;
         continue;
       }
+      // Cortada por el tiempo máximo del trabajo: no es «falla» (queda sin probar y la reanudación la repite; revisor).
+      if (opts.signal?.aborted) continue;
       if (!(err instanceof AdsApiError)) reportError({ source: 'ads', area: 'compat', tenantId, message: `Google Ads: error interno en la sonda («${e.id}»)`, error: err, severity: 'error' });
       results.set(e.id, { ...base, ok: false, rows: false, error: err instanceof AdsApiError ? err.message.slice(0, 500) : 'Error interno (detalle en el registro de errores).', googleCode: err instanceof AdsApiError ? err.googleCode : null });
     }
@@ -273,6 +276,7 @@ export async function runCompatProbe(tenantId: string, conn: AdsConnection, cust
           stoppedReason = err.message;
           break;
         }
+        if (opts.signal?.aborted) break;
         // Pasó en la primera: un fallo aquí (permiso, red) no la convierte en «falla»; sigue «sin filas».
         results.set(e.id, { ...r, second: true });
       }
@@ -331,7 +335,15 @@ export async function maybeProbeAfterDiscover(tenantId: string, conn: AdsConnect
 export async function runProbeNow(tenantId: string, accountId: string | null, by: string, ctx: { now?: Date; signal?: AbortSignal; heartbeat?: () => Promise<void> } = {}): Promise<{ ok: true; state: CompatState } | { ok: false; error: string }> {
   const { conn, reason } = await connectionFor(tenantId);
   if (!conn) return { ok: false, error: reason ?? 'Google Ads no está configurado.' };
-  const pick = await pickProbeAccounts(tenantId, conn.mode === 'sim', accountId, ctx.now);
+  let pick = await pickProbeAccounts(tenantId, conn.mode === 'sim', accountId, ctx.now);
+  // Si la anterior quedó a medias, se sigue con las MISMAS cuentas aunque el gasto haya cambiado (revisor, 29 nov).
+  const prev = readCompat((await getSettingsRow(tenantId))?.state);
+  if (!accountId && prev && !prev.complete && prev.apiVersion === conn.apiVersion && prev.mode === conn.mode && Date.now() - Date.parse(prev.startedAt ?? prev.at) < RESUME_MS) {
+    const accounts = await listAccounts(tenantId, { simulated: conn.mode === 'sim' });
+    const byLabel = (label: string | null | undefined) => (label ? (accounts.find((a) => formatCustomerId(a.customerId) === label && a.status === 'ENABLED') ?? null) : null);
+    const first = byLabel(prev.customerId);
+    if (first) pick = { first, second: prev.secondCustomerId ? byLabel(prev.secondCustomerId) : null };
+  }
   if (!pick) return { ok: false, error: 'No hay ninguna cuenta para la sonda: descarga antes la lista de cuentas de la MCC.' };
   const second = pick.second ? { customerId: pick.second.customerId, timeZone: pick.second.timeZone || undefined } : null;
   return { ok: true, state: await runCompatProbe(tenantId, conn, pick.first.customerId, { by, now: ctx.now, signal: ctx.signal, heartbeat: ctx.heartbeat, timeZone: pick.first.timeZone || undefined, second }) };
