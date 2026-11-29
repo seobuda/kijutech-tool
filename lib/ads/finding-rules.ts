@@ -7,6 +7,7 @@
 // «no_comprobado». Antes de evaluarla, `gateRule` mira que sus fuentes estén sanas (MED-00) y su ventana de días cubierta
 // (cero frente a «sin dato», §3.1): si no, la regla NO afirma nada. Todo va en la moneda de la cuenta.
 import { addDays, CORE_SOURCES, daysBetween, SOURCE_LABEL, type AdsSource, type SourceHealth } from '@/lib/ads/rules';
+import { SHARE_FLOOR } from '@/lib/ads/share';
 
 // --- Tipos ------------------------------------------------------------------------------------------------------------
 
@@ -1846,6 +1847,9 @@ export function recommendedDailyBudget(pace: { spent: number; projection: number
 /**
  * Mejora D6: cuota perdida por presupuesto de los 7 días que terminan ayer, ponderada por las impresiones ELEGIBLES
  * (impresiones ÷ cuota), no por las conseguidas. null si Google no la da en al menos 3 de esos días.
+ * Tanda 6 (Fable R5): un día con cuota «menos del 10 %» ya no se excluye (era justo el día más limitado y la pérdida salía
+ * más baja en la campaña que más pierde): pesa impresiones ÷ 0,0999, sus elegibles mínimas. La pérdida resultante es un
+ * suelo, que es lo que la regla necesita para confirmar.
  */
 export function budgetLostShare7(a: Pick<AccountInput, 'daily' | 'today'>, ids: Set<string>): number | null {
   const from = addDays(a.today, -7);
@@ -1856,7 +1860,7 @@ export function budgetLostShare7(a: Pick<AccountInput, 'daily' | 'today'>, ids: 
   for (const d of a.daily) {
     if (d.day < from || d.day > to || !ids.has(d.campaignNativeId)) continue;
     if (d.is === null || d.is === undefined || d.budgetLost === null || d.budgetLost === undefined || d.is <= 0 || d.is > 1 || d.impressions <= 0) continue;
-    const e = d.impressions / d.is;
+    const e = d.impressions / (d.is <= 0.1 ? SHARE_FLOOR : d.is);
     elig += e;
     lost += d.budgetLost * e;
     days.add(d.day);
