@@ -41,6 +41,11 @@ describe('G7: clasificación de las respuestas', () => {
     // «No es un problema» deshecho (reabierto) y luego «Lo hago yo»: útil.
     const rs = [{ response: 'no_es_problema', createdAt: at('2026-11-01T10:00:00Z') }, { response: 'lo_hago_yo', createdAt: at('2026-11-03T10:00:00Z') }];
     expect(classifyFinding(rs, [at('2026-11-02T10:00:00Z')])).toBe('util');
+    // «Visto» (ya_lo_sabia) en un aviso «Para que lo sepas» es acuse de recibo: ni útil ni ruido. En uno normal, ruido.
+    const visto = [{ response: 'ya_lo_sabia', createdAt: at('2026-11-01T10:00:00Z') }];
+    expect(classifyFinding(visto, [], true)).toBe('criterio');
+    expect(classifyFinding(visto, [], false)).toBe('ruido');
+    expect(classifyFinding([{ response: 'no_es_problema', createdAt: at('2026-11-01T10:00:00Z') }], [], true)).toBe('ruido');
     // Reabierto después de la única respuesta: vuelve a «sin respuesta».
     expect(classifyFinding([{ response: 'no_es_problema', createdAt: at('2026-11-01T10:00:00Z') }], [at('2026-11-02T10:00:00Z')])).toBe('sin_respuesta');
     // Una respuesta desconocida no cuenta.

@@ -23,9 +23,11 @@ import { findExample, loadCalibration, loadMarkRows } from '@/lib/ads/calibratio
 export type UsefulClass = 'util' | 'ruido' | 'criterio' | 'aplazado' | 'sin_respuesta';
 
 /**
- * Qué dice cada respuesta del aviso (no de la persona):
- *  - útil: «Hecho», «Lo hago yo», «Encargar» (había que hacer algo) y «Esperando al cliente» (era real; falta un tercero);
- *  - ruido: «No es un problema» y «Ya lo sabía» (el aviso no hacía falta);
+ * Qué dice cada respuesta del aviso (no de la persona), con los nombres del glosario:
+ *  - útil: «Ya está arreglado», «Lo arreglo yo», «Crear tarea» (había que hacer algo) y «Esperando al cliente» (era real;
+ *    falta un tercero);
+ *  - ruido: «Falsa alarma» y «Ya lo sabía» (el aviso no hacía falta). Pero «Visto» (también `ya_lo_sabia`) en un aviso
+ *    «Para que lo sepas» (`fyi`) es solo acuse de recibo: cuenta como criterio, ni útil ni ruido (revisor de la tanda 5);
  *  - criterio: «El cliente lo quiere así» (el aviso era correcto, la decisión es del cliente: ni útil ni ruido);
  *  - aplazado: «Posponer» (aún no se sabe).
  */
@@ -44,11 +46,14 @@ export const RESPONSE_CLASS: Record<ResponseKind, Exclude<UsefulClass, 'sin_resp
  * Lo que dijo la gente de un hallazgo: cuenta la última respuesta que no sea «Posponer», después de la última reapertura
  * (reabrir deshace la respuesta anterior). Solo aplazamientos → aplazado; nada → sin respuesta.
  */
-export function classifyFinding(responses: { response: string; createdAt: Date }[], reopenedAt: Date[] = []): UsefulClass {
+export function classifyFinding(responses: { response: string; createdAt: Date }[], reopenedAt: Date[] = [], fyi = false): UsefulClass {
   const cut = reopenedAt.reduce((m, d) => Math.max(m, d.getTime()), -Infinity);
   const live = responses.filter((r) => r.createdAt.getTime() > cut && (RESPONSES as readonly string[]).includes(r.response)).sort((x, y) => x.createdAt.getTime() - y.createdAt.getTime());
   const decisive = live.filter((r) => r.response !== 'posponer');
-  if (decisive.length) return RESPONSE_CLASS[decisive[decisive.length - 1].response as ResponseKind];
+  if (decisive.length) {
+    const last = decisive[decisive.length - 1].response as ResponseKind;
+    return fyi && last === 'ya_lo_sabia' ? 'criterio' : RESPONSE_CLASS[last];
+  }
   return live.length ? 'aplazado' : 'sin_respuesta';
 }
 
@@ -270,7 +275,7 @@ async function loadFacts(tenantId: string, simulated: boolean, from: Date): Prom
     .map((r) => {
       const rs = byFinding.get(r.id) ?? [];
       const first = rs.reduce<Date | null>((m, x) => (!m || x.createdAt < m ? x.createdAt : m), null);
-      const cls = classifyFinding(rs, reopenDates(r.evidence));
+      const cls = classifyFinding(rs, reopenDates(r.evidence), (r.evidence as { fyi?: unknown } | null)?.fyi === true);
       return { kind: r.kind as FindingKind, accountId: r.accountId!, cls, startedAt: r.startedAt, resolvedAlone: cls === 'sin_respuesta' && r.status === 'resuelto', hours: first ? Math.max(0, (first.getTime() - r.startedAt.getTime()) / 3_600_000) : null };
     });
 }

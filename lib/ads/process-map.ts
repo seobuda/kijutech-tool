@@ -764,7 +764,7 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     lane: 'Aprender',
     name: 'Avisos útiles que recalibran con una persona (G7, APR-07)',
     description:
-      'Con lo que la gente responde a cada hallazgo y las marcas «era real» / «falsa» de la calibración, qué parte de cada aviso sirvió, por regla y por cuenta, en los últimos 90 días (o desde la última decisión sobre su umbral). Útil: «Hecho», «Lo hago yo», «Encargar», «Esperando al cliente» y «Era real»; ruido: «No es un problema», «Ya lo sabía» y «Falsa»; no cuentan «El cliente lo quiere así», «Posponer» ni los avisos sin respuesta. Si una regla es ruidosa, propone un paso de su umbral hacia «más callado»; lo aprueba o lo descarta una persona de administración en Google Ads → Aprendizaje, nunca cambia solo. Dice si el ruido viene casi todo de una cuenta y la mediana de horas hasta la primera respuesta.',
+      'Con lo que la gente responde a cada hallazgo y las marcas «era real» / «falsa» de la calibración, qué parte de cada aviso sirvió, por regla y por cuenta, en los últimos 90 días (o desde la última decisión sobre su umbral). Útil: «Ya está arreglado», «Lo arreglo yo», «Crear tarea», «Esperando al cliente» y «Era real»; ruido: «Falsa alarma», «Ya lo sabía» y «Falsa»; no cuentan «El cliente lo quiere así», «Posponer» ni los avisos sin respuesta. Si una regla es ruidosa, propone un paso de su umbral hacia «más callado»; lo aprueba o lo descarta una persona de administración en Google Ads → Aprendizaje, nunca cambia solo. Dice si el ruido viene casi todo de una cuenta y la mediana de horas hasta la primera respuesta.',
     status: 'built',
     file: 'lib/ads/usefulness.ts',
     when: 'Al abrir Aprendizaje o Ajustes → Calibración (se calcula al vuelo, sin tarea del planificador).',
