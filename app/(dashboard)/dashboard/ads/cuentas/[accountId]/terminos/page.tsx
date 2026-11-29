@@ -13,6 +13,8 @@ export const dynamic = 'force-dynamic';
 
 // Google Ads · Lote de términos de una cuenta (paso 4; diseño §14.8): agrupado por motivo con recuento y gasto, aprobar el
 // grupo, sacar excepciones, salida lista para pegar y CSV para Editor, y (paquete C) aplicar lo aprobado con un clic y deshacer.
+// Lote 6A (U13, G6): en el orden de trabajo, confirmación y «Deshacer» en los grupos delicados, «Marcar como pegadas a mano»
+// (solo anota), desglose por campaña al aplicar y vista de fragmentos.
 export default async function AdsTermsPage({ params }: { params: Promise<{ accountId: string }> }) {
   const user = await requirePagePermission('view');
   const { accountId } = await params;
@@ -43,8 +45,9 @@ export default async function AdsTermsPage({ params }: { params: Promise<{ accou
           <strong>SIMULADO.</strong> Términos inventados para desarrollo y pruebas; el juez y los embeddings también son simulados (sin gasto de IA).
         </div>
       )}
-      {view.batch && <ApplySection write={write} approvedIds={approvedIds} manualOnly={manualOnly} canEdit={canEdit} />}
-      <TermBatch view={view} canEdit={canEdit} />
+      {/* Lote 6A (U13): el orden en que se trabaja. Propuestas → lista para pegar y «Aplicar» → sin propuesta → fragmentos →
+          listas → estado del lote (plegado). «Aplicar» va junto a la lista para pegar, después de aprobar. */}
+      <TermBatch view={view} canEdit={canEdit} apply={view.batch ? <ApplySection write={write} approvedIds={approvedIds} manualOnly={manualOnly} canEdit={canEdit} breakdown={view.applyBreakdown} /> : null} />
     </PageContainer>
   );
 }

@@ -6,13 +6,18 @@
 // solo puede ver, ve sin botones. Nada escribe en Google Ads.
 // 5C: formato común, sin códigos del catálogo a la vista; lo técnico del lote (estadística, IA, embeddings) va plegado
 // en «Detalles técnicos del lote».
-import { useState, useTransition } from 'react';
+// Lote 6A (U13, G6): en el orden de trabajo (propuestas → lista para pegar y «Aplicar» → sin propuesta → fragmentos → listas
+// → estado plegado); el botón del grupo fuera del `<summary>`; los grupos delicados (juez e IA, y los que llevan frases que a
+// veces venden) piden confirmación, y todo grupo aprobado se puede deshacer durante 10 s; «Marcar como pegadas a mano»
+// (solo anota la fecha y quién: no escribe en Google Ads); y la tabla de fragmentos de 1 y 2 palabras, ordenable.
+import { useEffect, useState, useTransition, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { CircleCheck, ClipboardCopy, Download, ExternalLink, ListFilter, RefreshCw, ShieldCheck, TriangleAlert, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, CircleCheck, ClipboardCheck, ClipboardCopy, Download, ExternalLink, ListFilter, RefreshCw, ShieldCheck, TriangleAlert, Undo2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge, EmptyState, Section } from '@/components/ui/page';
-import { addAdsTermListAction, approveAdsTermGroupAction, decideAdsTermsAction, removeAdsTermListAction, runAdsTermsNowAction } from '@/lib/ads/actions';
+import { addAdsTermListAction, approveAdsTermGroupAction, decideAdsTermsAction, markAdsTermsPastedAction, removeAdsTermListAction, runAdsTermsNowAction } from '@/lib/ads/actions';
+import { sortFragments, type FragmentSort } from '@/lib/ads/fragment-sort';
 import { DECISION_LABEL, INFO_GROUPS, MATCH_LABEL, pasteSyntax, type InfoGroup } from '@/lib/ads/term-labels';
 import type { ProposalView, TermBatchView } from '@/lib/ads/term-views';
 import { AccountIdCopy } from '../../../account-id-copy';
@@ -37,11 +42,12 @@ function useAct() {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<Msg>(null);
-  const run = (fn: () => Promise<{ ok: true; message?: string } | { ok: false; error: string }>, okText?: string) =>
+  const run = <T extends object>(fn: () => Promise<({ ok: true; message?: string } & T) | { ok: false; error: string }>, okText?: string, onOk?: (r: { ok: true; message?: string } & T) => void) =>
     start(async () => {
       const r = await fn();
       if (r.ok) {
         setMsg({ ok: true, text: ('message' in r && r.message) || okText || 'Hecho.' });
+        onOk?.(r);
         router.refresh();
       } else setMsg({ ok: false, text: r.error });
     });
@@ -123,15 +129,14 @@ function ProposalRow({ p, cur, canEdit, open }: { p: ProposalView; cur: string |
   );
 }
 
-function Header({ view, canEdit }: { view: TermBatchView; canEdit: boolean }) {
+function Header({ view, canEdit, folded = false }: { view: TermBatchView; canEdit: boolean; folded?: boolean }) {
   const { pending, msg, run } = useAct();
   const b = view.batch;
   const s = b?.summary;
   const c = view.calibration;
   const cur = view.account.currency;
   const errs = Object.entries(view.source.extraErrors ?? {});
-  return (
-    <Section title="Estado del lote" description="Qué se revisó, con qué datos y qué no se pudo mirar. Nada de esto toca Google Ads.">
+  const body = (
       <div className="space-y-2 text-sm">
         {b ? (
           <p>
@@ -201,12 +206,103 @@ function Header({ view, canEdit }: { view: TermBatchView; canEdit: boolean }) {
         )}
         <Flash msg={msg} />
       </div>
+  );
+  // Lote 6A (U13): con lote, el estado va al final y plegado (abierto si la descarga falla, para que se vea el error).
+  if (folded)
+    return (
+      <details className="rounded-xl border bg-card shadow-xs" open={Boolean(view.source.lastError)}>
+        <summary className="cursor-pointer px-5 py-4 text-[15px] font-semibold">
+          Estado del lote, descarga y «Rehacer el lote»{' '}
+          {view.source.lastError ? <Badge tone="danger">error en la descarga</Badge> : b ? <span className="text-sm font-normal text-muted-foreground">· lote del {fmtWhen(b.createdAt)}</span> : null}
+        </summary>
+        <div className="border-t p-5">{body}</div>
+      </details>
+    );
+  return (
+    <Section title="Estado del lote" description="Qué se revisó, con qué datos y qué no se pudo mirar. Nada de esto toca Google Ads.">
+      {body}
     </Section>
   );
 }
 
-function Groups({ view, canEdit }: { view: TermBatchView; canEdit: boolean }) {
+/** Un grupo «delicado» pide confirmación antes de aprobarlo entero: lo del juez (IA) y lo que lleva frases que a veces venden. */
+const delicateGroup = (g: TermBatchView['groups'][number]) => g.motive === 'juez' || g.proposals.some((p) => p.decision === 'pendiente' && (p.risk === 'R2' || p.risk === 'R3'));
+const UNDO_SECONDS = 10;
+
+function GroupBlock({ g, view, canEdit, open, batchId }: { g: TermBatchView['groups'][number]; view: TermBatchView; canEdit: boolean; open: boolean; batchId: string }) {
   const { pending, msg, run } = useAct();
+  const [ask, setAsk] = useState(false);
+  const [undo, setUndo] = useState<{ ids: string[]; secs: number } | null>(null);
+  useEffect(() => {
+    if (!undo) return;
+    const t = setTimeout(() => setUndo((u) => (u && u.secs > 1 ? { ...u, secs: u.secs - 1 } : null)), 1000);
+    return () => clearTimeout(t);
+  }, [undo]);
+  const delicate = delicateGroup(g);
+  const approve = () => {
+    setAsk(false);
+    run(() => approveAdsTermGroupAction(batchId, g.motive), undefined, (r) => setUndo({ ids: r.ids, secs: UNDO_SECONDS }));
+  };
+  return (
+    <div className="space-y-1.5">
+      <details open={g.pending > 0} className="rounded-lg border">
+        <summary className="cursor-pointer px-4 py-3">
+          <strong>{g.label}</strong> <span className="text-sm text-muted-foreground">· {g.proposals.length} · {money(g.cost, view.account.currency)}</span>{' '}
+          {g.pending > 0 && <Badge tone="warning">{g.pending} pendiente{g.pending === 1 ? '' : 's'}</Badge>}
+        </summary>
+        <div className="space-y-2 px-4 pb-3">
+          <p className="text-xs text-muted-foreground">{g.hint}</p>
+          {canEdit && open && g.pending > 0 && !ask && (
+            <Button size="sm" disabled={pending} onClick={() => (delicate ? setAsk(true) : approve())}>
+              Aprobar el grupo ({g.pending}){delicate ? '…' : ''}
+            </Button>
+          )}
+          {ask && (
+            <div role="group" aria-label="Confirmar el grupo" className="space-y-2 rounded-lg border bg-warning-soft p-3 text-sm">
+              <p className="text-warning-strong">
+                {g.motive === 'juez' ? 'Los propone la IA: lee la razón de cada término («términos que cubre») antes de aprobar ' : 'Aquí hay frases que a veces venden: mira cada una antes de aprobar '}
+                las {g.pending} pendiente{g.pending === 1 ? '' : 's'}. Podrás deshacerlo durante {UNDO_SECONDS} segundos.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" disabled={pending} onClick={approve}>
+                  Sí, aprobar las {g.pending}
+                </Button>
+                <Button size="sm" variant="outline" disabled={pending} onClick={() => setAsk(false)}>
+                  Cancelar
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+        <ul className="divide-y border-t">
+          {g.proposals.map((p) => (
+            <ProposalRow key={p.id} p={p} cur={view.account.currency} canEdit={canEdit} open={open} />
+          ))}
+        </ul>
+      </details>
+      {/* Fuera del <details>: al aprobarlo todo, el grupo se pliega y el «Deshacer» tiene que seguir a la vista. */}
+      <div className="flex flex-wrap items-center gap-2">
+        <Flash msg={msg} />
+        {undo && undo.ids.length > 0 && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={pending}
+            onClick={() => {
+              const ids = undo.ids;
+              setUndo(null);
+              run(() => decideAdsTermsAction(ids, 'pendiente'), 'Deshecho: vuelven a pendiente.');
+            }}
+          >
+            <Undo2 aria-hidden /> Deshacer ({undo.secs} s)
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Groups({ view, canEdit }: { view: TermBatchView; canEdit: boolean }) {
   const b = view.batch;
   const open = b?.status === 'abierto';
   if (!b) return null;
@@ -217,37 +313,11 @@ function Groups({ view, canEdit }: { view: TermBatchView; canEdit: boolean }) {
       </Section>
     );
   return (
-    <Section title="Propuestas por motivo" description="Aprueba el grupo entero o saca las excepciones una a una. Lo aprobado sale abajo, listo para pegar en Google Ads; se marca «aplicada» sola cuando aparece en el historial de cambios.">
+    <Section title="Propuestas por motivo" description="Aprueba el grupo entero o saca las excepciones una a una. Lo aprobado sale abajo, listo para pegar en Google Ads; se marca «aplicada» sola cuando aparece en el historial de cambios (o con «Marcar como pegadas a mano»).">
       <div className="space-y-3">
         {view.groups.map((g) => (
-          <details key={g.motive} open={g.pending > 0} className="rounded-lg border">
-            <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-4 py-3">
-              <span>
-                <strong>{g.label}</strong> <span className="text-sm text-muted-foreground">· {g.proposals.length} · {money(g.cost, view.account.currency)}</span>{' '}
-                {g.pending > 0 && <Badge tone="warning">{g.pending} pendiente{g.pending === 1 ? '' : 's'}</Badge>}
-              </span>
-              {canEdit && open && g.pending > 0 && (
-                <Button
-                  size="sm"
-                  disabled={pending}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    run(() => approveAdsTermGroupAction(b.id, g.motive));
-                  }}
-                >
-                  Aprobar el grupo ({g.pending})
-                </Button>
-              )}
-            </summary>
-            <p className="px-4 pb-2 text-xs text-muted-foreground">{g.hint}</p>
-            <ul className="divide-y border-t">
-              {g.proposals.map((p) => (
-                <ProposalRow key={p.id} p={p} cur={view.account.currency} canEdit={canEdit} open={open} />
-              ))}
-            </ul>
-          </details>
+          <GroupBlock key={g.motive} g={g} view={view} canEdit={canEdit} open={open} batchId={b.id} />
         ))}
-        <Flash msg={msg} />
         {(b.summary?.blocked?.length ?? 0) > 0 && (
           <details className="text-sm">
             <summary className="cursor-pointer text-muted-foreground">No propuestas porque bloquearían algo bueno ({b.summary.blocked.length})</summary>
@@ -305,8 +375,12 @@ function InfoLists({ view, canEdit }: { view: TermBatchView; canEdit: boolean })
   );
 }
 
-function Output({ view }: { view: TermBatchView }) {
+function Output({ view, canEdit, apply }: { view: TermBatchView; canEdit: boolean; apply?: ReactNode }) {
   const [copied, setCopied] = useState<string | null>(null);
+  const { pending, msg, run } = useAct();
+  const [ask, setAsk] = useState(false);
+  const b = view.batch;
+  const canMark = canEdit && b?.status === 'abierto' && view.output.count > 0;
   const copy = async (text: string, what: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -324,6 +398,7 @@ function Output({ view }: { view: TermBatchView }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   return (
+    <>
     <Section title="Lista para pegar" description="Lo aprobado y aún sin aplicar, por campaña. Pégalo en Google Ads (Palabras clave → Palabras clave negativas de cada campaña) o importa el CSV en Google Ads Editor.">
       {view.output.count ? (
         <div className="space-y-2">
@@ -343,10 +418,150 @@ function Output({ view }: { view: TermBatchView }) {
             <AccountIdCopy label={view.account.customerIdLabel} />
           </div>
           {copied && <p className="text-sm text-muted-foreground">{copied === 'error' ? 'No se pudo copiar: selecciona el texto y cópialo a mano.' : 'Copiado.'}</p>}
-          <p className="text-xs text-muted-foreground">Formato del CSV y enlace por verificar con Google Ads Editor y una cuenta real. Si una negativa no se cierra sola en un par de días, puede que el historial no recoja ese tipo de cambio.</p>
+          <p className="text-xs text-muted-foreground">Formato del CSV y enlace por verificar con Google Ads Editor y una cuenta real. Si una negativa no se cierra sola en un par de días, puede que el historial no recoja ese tipo de cambio: márcalas tú con el botón de abajo.</p>
+          {canMark && !ask && (
+            <Button size="sm" variant="outline" disabled={pending} onClick={() => setAsk(true)}>
+              <ClipboardCheck aria-hidden /> Marcar como pegadas a mano…
+            </Button>
+          )}
+          {ask && (
+            <div role="group" aria-label="Confirmar pegadas a mano" className="space-y-2 rounded-lg border bg-muted/40 p-3 text-sm">
+              <p>
+                ¿Ya pegaste en Google Ads las {view.output.count} de la lista? Quedarán como «aplicadas a mano» con la fecha de hoy y tu nombre, y el lote se cerrará si no queda nada pendiente. <strong>No se escribe nada en Google Ads.</strong>
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  disabled={pending}
+                  onClick={() => {
+                    setAsk(false);
+                    if (b) run(() => markAdsTermsPastedAction(b.id));
+                  }}
+                >
+                  Sí, ya están pegadas
+                </Button>
+                <Button size="sm" variant="outline" disabled={pending} onClick={() => setAsk(false)}>
+                  Cancelar
+                </Button>
+              </div>
+            </div>
+          )}
+          <Flash msg={msg} />
         </div>
       ) : (
-        <p className="text-sm text-muted-foreground">Nada aprobado pendiente de pegar. Aprueba propuestas arriba y aparecerán aquí.</p>
+        <div className="space-y-2">
+          <p className="text-sm text-muted-foreground">Nada aprobado pendiente de pegar. Aprueba propuestas arriba y aparecerán aquí.</p>
+          <Flash msg={msg} />
+        </div>
+      )}
+    </Section>
+    {apply}
+    </>
+  );
+}
+
+const SORT_LABEL: Record<FragmentSort, string> = { fragment: 'Fragmento', terms: 'Términos', cost: 'Gasto', clicks: 'Clics', conversions: 'Conv.', cpl: 'Coste/conv.' };
+
+/** Lote 6A (G6): fragmentos de 1 y 2 palabras del periodo del lote, ordenables. Añadir a una lista no toca Google Ads. */
+function Fragments({ view, canEdit }: { view: TermBatchView; canEdit: boolean }) {
+  const { pending, msg, run } = useAct();
+  const [by, setBy] = useState<FragmentSort>('cost');
+  const [dir, setDir] = useState<'asc' | 'desc'>('desc');
+  const [words, setWords] = useState<0 | 1 | 2>(0);
+  const [all, setAll] = useState(false);
+  const f = view.fragments;
+  if (!f) return null;
+  const cur = view.account.currency;
+  const sorted = sortFragments(f.rows.filter((r) => !words || r.words === words), by, dir);
+  const rows = all ? sorted : sorted.slice(0, 40);
+  const head = (k: FragmentSort, right = true) => (
+    <th className={`py-1 pr-2 font-medium ${right ? 'text-right' : ''}`} aria-sort={by === k ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+      <button
+        type="button"
+        className="inline-flex items-center gap-0.5 hover:underline"
+        onClick={() => {
+          if (by === k) setDir(dir === 'asc' ? 'desc' : 'asc');
+          else {
+            setBy(k);
+            setDir(k === 'fragment' || k === 'cpl' ? 'asc' : 'desc');
+          }
+        }}
+      >
+        {SORT_LABEL[k]}
+        {by === k && (dir === 'asc' ? <ArrowUp className="size-3" aria-hidden /> : <ArrowDown className="size-3" aria-hidden />)}
+      </button>
+    </th>
+  );
+  return (
+    <Section
+      title="Fragmentos de los términos"
+      description={`Palabras y pares de palabras que se repiten en los términos del ${fmtDay(f.from)} al ${fmtDay(f.to)}, con su gasto, clics y conversiones. Aquí se ven patrones que la regla no propone (solo propone los que pasan su umbral). Añadir a una lista no toca Google Ads: cuenta desde el próximo lote o con «Rehacer el lote».`}
+    >
+      {!f.rows.length ? (
+        <p className="text-sm text-muted-foreground">Ningún fragmento se repite en dos o más términos de este periodo ({f.termCount} términos).</p>
+      ) : (
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-muted-foreground">Mostrar:</span>
+            {([0, 1, 2] as const).map((w) => (
+              <Button key={w} size="sm" variant={words === w ? 'default' : 'outline'} onClick={() => setWords(w)} aria-pressed={words === w}>
+                {w === 0 ? 'Todos' : w === 1 ? 'Una palabra' : 'Dos palabras'}
+              </Button>
+            ))}
+            <span className="text-xs text-muted-foreground">
+              {f.total > f.shown ? `Los ${f.shown} de más gasto de ${f.total} fragmentos` : `${f.total} fragmento${f.total === 1 ? '' : 's'}`} en {f.termCount} términos.
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-left text-sm">
+              <thead className="text-xs text-muted-foreground">
+                <tr>
+                  {head('fragment', false)}
+                  {head('terms')}
+                  {head('cost')}
+                  {head('clicks')}
+                  {head('conversions')}
+                  {head('cpl')}
+                  <th className="py-1 font-medium">
+                    <span className="sr-only">Acciones</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.fragment} className="border-t">
+                    <td className="py-1.5 pr-2">
+                      «{r.fragment}» {r.list && <Badge tone="outline">{r.list === 'no_ofrece' ? 'en «no ofrece»' : 'protegido'}</Badge>}
+                    </td>
+                    <td className="py-1.5 pr-2 text-right tabular-nums">{r.terms}</td>
+                    <td className="py-1.5 pr-2 text-right tabular-nums">{money(r.cost, cur)}</td>
+                    <td className="py-1.5 pr-2 text-right tabular-nums">{num(r.clicks)}</td>
+                    <td className="py-1.5 pr-2 text-right tabular-nums">{num(r.conversions, 1)}</td>
+                    <td className="py-1.5 pr-2 text-right tabular-nums">{r.conversions > 0 ? money(r.cost / r.conversions, cur) : <span className="text-muted-foreground">sin conv.</span>}</td>
+                    <td className="py-1.5 text-right">
+                      {canEdit && !r.list && (
+                        <span className="inline-flex gap-1">
+                          <Button size="sm" variant="ghost" disabled={pending} onClick={() => run(() => addAdsTermListAction(view.account.id, 'no_ofrece', r.fragment))}>
+                            No ofrece
+                          </Button>
+                          <Button size="sm" variant="ghost" disabled={pending} onClick={() => run(() => addAdsTermListAction(view.account.id, 'protegido', r.fragment))}>
+                            <ShieldCheck aria-hidden /> Proteger
+                          </Button>
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {sorted.length > rows.length && (
+            <Button size="sm" variant="outline" onClick={() => setAll(true)}>
+              Ver los {sorted.length}
+            </Button>
+          )}
+          <Flash msg={msg} />
+        </div>
       )}
     </Section>
   );
@@ -410,25 +625,29 @@ function Lists({ view, canEdit }: { view: TermBatchView; canEdit: boolean }) {
   );
 }
 
-export function TermBatch({ view, canEdit }: { view: TermBatchView; canEdit: boolean }) {
-  return (
-    <div className="space-y-6">
-      <Header view={view} canEdit={canEdit} />
-      {!view.batch ? (
+export function TermBatch({ view, canEdit, apply = null }: { view: TermBatchView; canEdit: boolean; apply?: ReactNode }) {
+  if (!view.batch)
+    return (
+      <div className="space-y-6">
+        <Header view={view} canEdit={canEdit} />
         <EmptyState
           icon={ListFilter}
           title="Sin lote todavía"
           description={view.source.lastOkAt ? 'Los términos ya están descargados: crea el lote con el botón de arriba o espera a que se cree solo.' : 'El lote se crea solo cuando se descargan los términos (cada día). Puedes descargarlos ahora con el botón de arriba.'}
           className="py-8"
         />
-      ) : (
-        <>
-          <Groups view={view} canEdit={canEdit} />
-          <Output view={view} />
-          <InfoLists view={view} canEdit={canEdit} />
-        </>
-      )}
+        <Lists view={view} canEdit={canEdit} />
+      </div>
+    );
+  // Lote 6A (U13): el orden en que se trabaja; el estado del lote, al final y plegado.
+  return (
+    <div className="space-y-6">
+      <Groups view={view} canEdit={canEdit} />
+      <Output view={view} canEdit={canEdit} apply={apply} />
+      <InfoLists view={view} canEdit={canEdit} />
+      <Fragments view={view} canEdit={canEdit} />
       <Lists view={view} canEdit={canEdit} />
+      <Header view={view} canEdit={canEdit} folded />
     </div>
   );
 }

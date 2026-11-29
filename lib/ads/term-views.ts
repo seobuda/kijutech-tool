@@ -9,6 +9,7 @@ import { MOTIVE_INFO, TERM_MOTIVES, type TermMotive } from '@/lib/ads/term-label
 import type { BatchSummary } from '@/lib/ads/terms';
 import type { Calibration } from '@/lib/ads/term-stats';
 import { adsDeepLink } from '@/lib/ads/links';
+import { fragmentTable, type FragmentTable } from '@/lib/ads/term-fragments';
 
 export type ProposalView = {
   id: string;
@@ -40,6 +41,10 @@ export type TermBatchView = {
   output: { count: number; paste: string; csv: string };
   lists: { id: string; kind: string; value: string }[];
   googleAdsUrl: string;
+  /** Lote 6A (G6): fragmentos de 1 y 2 palabras del periodo del lote (null sin lote). */
+  fragments: (FragmentTable & { from: string; to: string }) | null;
+  /** Lote 6A (U13): lo que se aplicaría con un clic, campaña por campaña (para la confirmación de «Aplicar»). */
+  applyBreakdown: { campaign: string; count: number; texts: string[] }[];
 };
 
 const label = (id: string) => (id.length === 10 ? `${id.slice(0, 3)}-${id.slice(3, 6)}-${id.slice(6)}` : id);
@@ -81,6 +86,16 @@ export async function termBatchView(tenantId: string, accountId: string): Promis
   // Salida: lo aprobado y aún sin aplicar (las «revisar negativa» aprobadas = mantener: no se pegan).
   const out: OutputItem[] = views.filter((v) => v.decision === 'aprobada' && !v.appliedAt && v.kind === 'negativa').map((v) => ({ text: v.text, matchType: v.matchType, campaignNativeId: null, campaignName: v.campaignName }));
   const rules = await ts.termRules(tenantId, acc.id);
+  // Lote 6A (G6): fragmentos del periodo del lote, de lo guardado (una consulta agrupada; sin Google).
+  const fragments = batch ? { ...fragmentTable(await ts.termTotals(tenantId, acc.id, batch.periodFrom, batch.periodTo), rules), from: batch.periodFrom, to: batch.periodTo } : null;
+  // Lote 6A (U13): desglose por campaña de lo que se aplicaría con un clic (las de riesgo R2/R3 se pegan a mano).
+  const byCampaign = new Map<string, string[]>();
+  for (const v of views) {
+    if (v.kind !== 'negativa' || v.decision !== 'aprobada' || v.appliedAt || v.risk === 'R2' || v.risk === 'R3') continue;
+    const k = v.campaignName ?? 'campaña sin nombre';
+    byCampaign.set(k, [...(byCampaign.get(k) ?? []), v.text]);
+  }
+  const applyBreakdown = [...byCampaign.entries()].map(([campaign, texts]) => ({ campaign, count: texts.length, texts: texts.slice(0, 20) })).sort((a, b) => b.count - a.count || a.campaign.localeCompare(b.campaign, 'es'));
   return {
     account: { id: acc.id, name: acc.name ?? label(acc.customerId), customerIdLabel: label(acc.customerId), simulated: acc.simulated, currency: acc.currency, level },
     source: { lastOkAt: st?.lastOkAt?.toISOString() ?? null, lastError: st?.lastError ?? null, extraErrors: st?.extraErrors ?? {}, historyFrom: st?.historyFrom ?? null, nextBatchOn: st?.nextBatchOn ?? null, lastBatchAt: st?.lastBatchAt?.toISOString() ?? null },
@@ -91,7 +106,9 @@ export async function termBatchView(tenantId: string, accountId: string): Promis
     lists: rules.map((r) => ({ id: r.id, kind: r.kind, value: r.value })),
     // G4: el enlace sale de lib/ads/links.ts (único sitio). Sin verificar con una sesión real, Google abre la ÚLTIMA cuenta
     // usada: la pantalla pide comprobar el número arriba y lo deja copiable (U5).
-    googleAdsUrl: adsDeepLink({ customerId: acc.customerId, view: 'negativas' }).url
+    googleAdsUrl: adsDeepLink({ customerId: acc.customerId, view: 'negativas' }).url,
+    fragments,
+    applyBreakdown
   };
 }
 

@@ -542,6 +542,25 @@ export async function decideProposals(tenantId: string, user: Who, ids: string[]
   return { message: msg, batchId: batch.id };
 }
 
+/**
+ * Lote 6A (U13): «Marcar como pegadas a mano». Lo aprobado y sin aplicar del lote (negativas, también las que solo se pegan
+ * a mano) queda «aplicada» con la fecha y quien lo marca, para que el lote no se quede abierto para siempre cuando el
+ * historial de cambios no recoge la negativa. SOLO ANOTA: no escribe nada en Google Ads. Si después el historial la ve, no
+ * cambia nada (ya no está sin aplicar).
+ */
+export async function markPastedByHand(tenantId: string, user: Who & { label: string }, batchId: string, now = new Date()): Promise<{ message: string; accountId: string; ids: string[] }> {
+  const batch = await ts.getBatch(tenantId, batchId);
+  if (!batch || batch.status !== 'abierto') throw new AdsTermError('Ese lote ya está cerrado o sustituido: abre el lote vigente.');
+  const props = await ts.batchProposals(tenantId, batch.id);
+  const applying = await inflightProposalIds(tenantId, [batch.accountId]);
+  const ids = props.filter((p) => p.kind === 'negativa' && p.decision === 'aprobada' && !p.appliedAt && !applying.has(p.id)).map((p) => p.id);
+  if (!ids.length) throw new AdsTermError(applying.size ? 'Lo aprobado se está aplicando en Google Ads ahora mismo: espera un momento.' : 'No hay nada aprobado pendiente de pegar.');
+  await ts.updateProposals(tenantId, ids, { appliedAt: now, appliedEvent: `a_mano:${user.id}`.slice(0, 300), appliedByEmail: `a mano (${user.label})`.slice(0, 255) });
+  await maybeCloseBatch(tenantId, batch.id, now);
+  const n = ids.length;
+  return { message: `${n} negativa${n === 1 ? '' : 's'} marcada${n === 1 ? '' : 's'} como pegada${n === 1 ? '' : 's'} a mano (no se ha escrito nada en Google Ads).`, accountId: batch.accountId, ids };
+}
+
 /** Lista de la cuenta: «no ofrece» o «protegido». Cuenta desde el lote siguiente (o «Rehacer el lote»). */
 export async function addTermListValue(tenantId: string, user: Who, accountId: string, kind: string, value: string): Promise<{ message: string }> {
   if (kind !== 'no_ofrece' && kind !== 'protegido') throw new AdsTermError('Esa lista no existe.');

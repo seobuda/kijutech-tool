@@ -16,7 +16,7 @@ import { closeAccountFindings, latestGoal } from '@/lib/ads/findings-store';
 import { clientBelongs, getAccount, setClientLevel, updateAccount } from '@/lib/ads/store';
 import { ADS_JOB, enqueueAccountSyncs, syncSchedules } from '@/lib/ads/sync';
 import { enqueueJob } from '@/lib/core/jobs';
-import { AdsTermError, addTermListValue, buildBatch, decideProposals, removeTermListValue, syncTerms } from '@/lib/ads/terms';
+import { AdsTermError, addTermListValue, buildBatch, decideProposals, markPastedByHand, removeTermListValue, syncTerms } from '@/lib/ads/terms';
 import { batchProposals, getBatch as getTermBatch } from '@/lib/ads/term-store';
 import { addClosure, AdsSignalError, deleteClosure, saveGoldenCase } from '@/lib/ads/signals';
 import { zonedParts } from '@/lib/ads/rules';
@@ -372,8 +372,8 @@ export async function decideAdsTermsAction(ids: string[], decision: string, reas
   }
 }
 
-/** «Aprobar el grupo»: todas las pendientes de un motivo en el lote abierto. */
-export async function approveAdsTermGroupAction(batchId: string, motive: string): Promise<Ok<{ message: string }>> {
+/** «Aprobar el grupo»: todas las pendientes de un motivo en el lote abierto. Devuelve las aprobadas (lote 6A: «Deshacer»). */
+export async function approveAdsTermGroupAction(batchId: string, motive: string): Promise<Ok<{ message: string; ids: string[] }>> {
   try {
     const user = await requirePermission('edit');
     const b = await getTermBatch(user.tenantId, String(batchId ?? ''));
@@ -382,11 +382,26 @@ export async function approveAdsTermGroupAction(batchId: string, motive: string)
     if (!ids.length) return { ok: false, error: 'Ese grupo no tiene nada pendiente.' };
     const r = await decideProposals(user.tenantId, user, ids, 'aprobada', null);
     refreshTerms(b.accountId);
-    return { ok: true, message: r.message };
+    return { ok: true, message: r.message, ids };
   } catch (e) {
     return fail4(e, 'No se pudo aprobar el grupo');
   }
 }
+
+// --- Lote 6A (U13): «Marcar como pegadas a mano». Solo anota (fecha y quién): no escribe nada en Google Ads. -------------
+export async function markAdsTermsPastedAction(batchId: string): Promise<Ok<{ message: string }>> {
+  try {
+    const user = await requirePermission('edit');
+    const id = String(batchId ?? '');
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: false, error: 'Ese lote no existe.' };
+    const r = await markPastedByHand(user.tenantId, { id: user.id, label: who(user) }, id);
+    refreshTerms(r.accountId);
+    return { ok: true, message: r.message };
+  } catch (e) {
+    return fail4(e, 'No se pudo marcar');
+  }
+}
+// --- fin lote 6A
 
 /** Añadir a la lista «no ofrece» o «protegidos» de la cuenta. */
 export async function addAdsTermListAction(accountId: string, kind: string, value: string): Promise<Ok<{ message: string }>> {
