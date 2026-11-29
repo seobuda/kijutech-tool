@@ -149,6 +149,10 @@ export async function reopenFinding(tenantId: string, user: Who & { id: number }
     throw e;
   }
   if (!done) throw new AdsDecisionError('El hallazgo cambió mientras tanto: recarga la página.');
+  // Revisión de la integración (tanda 1): la propuesta de tarea que caducó al cerrarse el hallazgo vuelve a «pendiente».
+  // Si no, al ser única por hallazgo, el reabierto ya no podría proponer ni crear su tarea.
+  const prop = await proposalOfFinding(tenantId, f.id);
+  if (prop?.status === 'caducada') await setProposal(tenantId, prop.id, { status: 'pendiente', decidedVia: null, decidedAt: null, message: null });
   return { message: r.message };
 }
 

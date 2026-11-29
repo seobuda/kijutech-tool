@@ -267,6 +267,7 @@ async function createTask(tenantId: string, input: NewTaskInput): Promise<{ ok: 
       .onConflictDoNothing()
       .returning({ id: opsRequests.id });
     // Otra vía creó el mismo encargo a la vez (misma clave): se devuelve ese.
+    if (!row && !input.dedupeKey) console.error('[operaciones] crear encargo: conflicto único inesperado en ops_requests (sin clave de idempotencia).');
     if (!row) return (await existingByKey(tenantId, input.dedupeKey)) ?? { ok: false, ref: null, url: null, message: 'No se pudo crear el encargo.' };
     const res = await syncToClickUp(row.id, tenantId, false);
     return {
@@ -318,6 +319,7 @@ async function createChosenTask(
     .onConflictDoNothing()
     .returning({ id: opsRequests.id });
   // Otra vía creó el mismo encargo a la vez (misma clave): se devuelve ese.
+  if (!row && !input.dedupeKey) console.error('[operaciones] crear encargo: conflicto único inesperado en ops_requests (sin clave de idempotencia).');
   if (!row) return (await existingByKey(tenantId, input.dedupeKey)) ?? { ok: false, ref: null, url: null, message: 'No se pudo crear el encargo.' };
   const res = await syncToClickUp(row.id, tenantId, false);
   return {
