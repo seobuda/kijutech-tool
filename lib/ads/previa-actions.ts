@@ -8,7 +8,7 @@ import { requirePermission } from '@/lib/auth/permissions';
 import { publicError } from '@/lib/errors';
 import { KIND_INFO, type FindingKind } from '@/lib/ads/finding-rules';
 import { computeWhatIf, PreviewError, type WhatIfResult } from '@/lib/ads/previa';
-import { DayZeroError, markDayZeroStep } from '@/lib/ads/dia-cero';
+import { DayZeroError, markDayZeroStep, setPurgeEnabled } from '@/lib/ads/dia-cero';
 
 type Ok<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -17,7 +17,7 @@ export async function computeAdsWhatIfAction(kind: string, rule: string, to: num
   try {
     const user = await requirePermission('admin');
     const k = String(kind ?? '');
-    if (!(k in KIND_INFO)) return { ok: false, error: 'Aviso no encontrado.' };
+    if (!Object.hasOwn(KIND_INFO, k)) return { ok: false, error: 'Aviso no encontrado.' };
     const v = Number(to);
     if (!Number.isFinite(v)) return { ok: false, error: 'Escribe un valor (p. ej. 0,8).' };
     const r = String(rule ?? '');
@@ -39,5 +39,20 @@ export async function markAdsDayZeroStepAction(stepId: string, done: boolean): P
     return { ok: true };
   } catch (e) {
     return { ok: false, error: e instanceof DayZeroError ? e.userMessage : publicError(e, 'No se pudo guardar el paso') };
+  }
+}
+
+/**
+ * Lote final: enciende o apaga las dos purgas semanales (borran filas de políticas y de entregas de avisos). Apagadas por
+ * defecto, hasta el OK de Enric; solo un administrador.
+ */
+export async function setAdsPurgeEnabledAction(on: boolean): Promise<Ok> {
+  try {
+    const user = await requirePermission('admin');
+    await setPurgeEnabled(user.tenantId, on === true, (user.name || user.email).slice(0, 120));
+    revalidatePath('/dashboard/ads/ajustes/dia-cero');
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof DayZeroError ? e.userMessage : publicError(e, 'No se pudo cambiar la purga') };
   }
 }

@@ -19,7 +19,7 @@ export default async function AdsDiaCeroPage() {
       <PageHeader
         icon={ListChecks}
         title="Google Ads · Día de la cuenta real"
-        description="La lista del día en que se conecta la primera cuenta real: cada paso con su estado, lo que comprueba la herramienta sola y lo que es solo de Enric. Para seguirla ese día sin documentos sueltos."
+        description="La lista del día en que se conecta la primera cuenta real, hasta las dos semanas en sombra y cuándo se enciende cada cosa: cada paso con su estado, lo que comprueba la herramienta sola y lo que es solo de Enric. Para seguirla sin documentos sueltos."
         actions={
           <Button asChild variant="outline" size="sm">
             <Link href="/dashboard/ads/ajustes">

@@ -24,7 +24,7 @@ import { TQ, parseKeywords, parseMatchSources, parseTermsDaily, parseTermsPmax, 
 import { aggregateTerms, batchCadenceDays, buildProposals, classify, hardProtection, hiddenSpend, judgeOrder, lowSimilarityCut, matchApplied, normTerm, proposalKey, ruleNewTermEatsSpend, serviceParts, type JudgeVerdict, type ProposalDraft, type TermAgg, type TermClass, type TermCtx, type TermFicha } from '@/lib/ads/term-rules';
 import { calibrate, replayHistory, type Calibration } from '@/lib/ads/term-stats';
 import { JUDGE_MODEL, judgeGate, judgeTerms, relativeSimHigh, similarities, type JudgeGate } from '@/lib/ads/term-ai';
-import { MOTIVE_INFO, type TermMotive } from '@/lib/ads/term-labels';
+import { BY_HAND_PREFIX, isByHand, MOTIVE_INFO, type TermMotive } from '@/lib/ads/term-labels';
 import { reportError } from '@/lib/core/errors';
 import { inflightProposalIds, ourResources } from '@/lib/ads/write-store';
 import type { AdsAccount } from '@/lib/db/schema';
@@ -126,9 +126,13 @@ async function batchDue(tenantId: string, acc: AdsAccount, today: string): Promi
 
 // --- 2. Cierre automático por el historial de cambios -------------------------------------------------------------------
 
-/** Marca «aplicada» cada negativa pendiente o aprobada que ya aparece en el historial (desde 14 días antes del lote). */
+/**
+ * Marca «aplicada» cada negativa pendiente o aprobada que ya aparece en el historial (desde 14 días antes del lote). Lote
+ * final: las marcadas «a mano, sin verificar» también se buscan; si el historial las ve, pasan a verificadas (evento de Google).
+ */
 export async function closeByHistory(tenantId: string, accountId: string, now = new Date()): Promise<number> {
-  const open = await ts.unappliedProposals(tenantId, accountId);
+  const byHand = (await ts.appliedProposals(tenantId, accountId)).filter((p) => p.kind === 'negativa' && isByHand(p.appliedEvent));
+  const open = [...(await ts.unappliedProposals(tenantId, accountId)), ...byHand];
   if (!open.length) return 0;
   const since = new Date(Math.min(...open.map((p) => p.createdAt.getTime())) - 14 * 86_400_000);
   // Escritura (paquete C): lo que creó o quitó la herramienta lo sabe su propio registro; esos eventos no cierran nada aquí
@@ -555,10 +559,30 @@ export async function markPastedByHand(tenantId: string, user: Who & { label: st
   const applying = await inflightProposalIds(tenantId, [batch.accountId]);
   const ids = props.filter((p) => p.kind === 'negativa' && p.decision === 'aprobada' && !p.appliedAt && !applying.has(p.id)).map((p) => p.id);
   if (!ids.length) throw new AdsTermError(applying.size ? 'Lo aprobado se está aplicando en Google Ads ahora mismo: espera un momento.' : 'No hay nada aprobado pendiente de pegar.');
-  await ts.updateProposals(tenantId, ids, { appliedAt: now, appliedEvent: `a_mano:${user.id}`.slice(0, 300), appliedByEmail: `a mano (${user.label})`.slice(0, 255) });
+  await ts.updateProposals(tenantId, ids, { appliedAt: now, appliedEvent: `${BY_HAND_PREFIX}${user.id}`.slice(0, 300), appliedByEmail: `a mano, sin verificar (${user.label})`.slice(0, 255) });
   await maybeCloseBatch(tenantId, batch.id, now);
   const n = ids.length;
-  return { message: `${n} negativa${n === 1 ? '' : 's'} marcada${n === 1 ? '' : 's'} como pegada${n === 1 ? '' : 's'} a mano (no se ha escrito nada en Google Ads).`, accountId: batch.accountId, ids };
+  return { message: `${n} negativa${n === 1 ? '' : 's'} marcada${n === 1 ? '' : 's'} como pegada${n === 1 ? '' : 's'} a mano, sin verificar (no se ha escrito nada en Google Ads; si el historial de cambios las ve, se verifican solas).`, accountId: batch.accountId, ids };
+}
+
+/**
+ * Lote final (revisor de la tanda 6, MEDIO): «Quitar la marca». Lo marcado «a mano, sin verificar» en el lote vuelve a
+ * «aprobada · por pegar». Solo en el lote vigente de la cuenta (abierto, o cerrado por la propia marca y sin otro después):
+ * si estaba cerrado, se reabre. Lo verificado por el historial o aplicado por la herramienta no se toca. SOLO ANOTA.
+ */
+export async function unmarkPastedByHand(tenantId: string, batchId: string, now = new Date()): Promise<{ message: string; accountId: string; ids: string[] }> {
+  const batch = await ts.getBatch(tenantId, batchId);
+  if (!batch || (batch.status !== 'abierto' && batch.status !== 'cerrado')) throw new AdsTermError('Ese lote ya está sustituido: abre el lote vigente.');
+  // Revisor: la comprobación de «lote vigente», el desmarcado y la reapertura van juntos con el candado de la cuenta.
+  const r = await ts.unmarkByHandInBatch(tenantId, batch.accountId, batch.id, BY_HAND_PREFIX);
+  if (r.reason === 'sustituido') throw new AdsTermError('Ese lote ya está sustituido: abre el lote vigente.');
+  if (r.reason === 'no_vigente') throw new AdsTermError('Ya hay un lote más reciente: la marca de este ya no se puede quitar.');
+  if (r.reason === 'nada') throw new AdsTermError('No hay nada marcado a mano en este lote.');
+  const ids = r.ids;
+  const acc = await store.getAccount(tenantId, batch.accountId);
+  if (acc) await refreshLotFinding(tenantId, acc, now);
+  const n = ids.length;
+  return { message: `Marca quitada: ${n} negativa${n === 1 ? '' : 's'} vuelve${n === 1 ? '' : 'n'} a «por pegar».`, accountId: batch.accountId, ids };
 }
 
 /** Lista de la cuenta: «no ofrece» o «protegido». Cuenta desde el lote siguiente (o «Rehacer el lote»). */

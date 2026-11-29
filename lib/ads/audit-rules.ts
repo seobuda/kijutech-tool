@@ -964,14 +964,18 @@ export function negativeConflicts(data: NegativesData, convertingTerms: { campai
     const lists = data.links.filter((l) => l.campaignNativeId === c).flatMap((l) => byList.get(l.listId) ?? []);
     if (!own.length && !lists.length) continue;
     const ix = negIndex([...own, ...lists]);
-    const check = (what: NegativeConflict['what'], text: string, conversions: number | null) => {
-      const neg = blockedBy(ix, text);
+    // Lote final (Fable N1): una negativa exacta frente a una palabra clave de frase o amplia es casi siempre a propósito
+    // (manda esa búsqueda a otra campaña) y la palabra clave sigue sirviendo para todo lo demás: no bloquea. Frente a una
+    // palabra clave exacta o a un término que convirtió, sí.
+    const ixNoExact = negIndex([...own, ...lists].filter((n) => n.match !== 'EXACT'));
+    const check = (what: NegativeConflict['what'], text: string, conversions: number | null, kwMatch?: string) => {
+      const neg = blockedBy(what === 'palabra_clave' && kwMatch !== 'EXACT' ? ixNoExact : ix, text);
       const key = `${c}|${text}`;
       if (!neg || seen.has(key)) return;
       seen.add(key);
       out.push({ campaignNativeId: c, neg, what, text, conversions });
     };
-    for (const k of data.keywords) if (k.campaignNativeId === c) check('palabra_clave', k.text, null);
+    for (const k of data.keywords) if (k.campaignNativeId === c) check('palabra_clave', k.text, null, k.match);
     for (const t of convertingTerms ?? []) if (t.campaignNativeId === c) check('termino', t.termNorm, t.conversions);
   }
   return out.sort((x, y) => (y.conversions ?? 0) - (x.conversions ?? 0) || (x.what === y.what ? x.text.localeCompare(y.text, 'es') : x.what === 'palabra_clave' ? -1 : 1));
@@ -986,9 +990,16 @@ export function ctlNegativeConflicts(a: AuditInput): AuditResult {
   const conflicts = negativeConflicts(d.rows, conv);
   const notes = [
     `${plural(d.rows.negatives.length, 'negativa revisada', 'negativas revisadas')} (de campaña y de ${plural(new Set(d.rows.links.map((l) => l.listId)).size, 'lista', 'listas')}) frente a ${plural(d.rows.keywords.length, 'palabra clave activa', 'palabras clave activas')}${conv === null ? '; los términos que convirtieron no se pudieron cruzar (todavía no hay términos descargados)' : ` y ${plural(conv.length, 'término que convirtió', 'términos que convirtieron')} en 90 días`}.`,
-    'Comprobación aproximada: Google también bloquea variantes cercanas que aquí no se ven. Las negativas de grupo de anuncios no se miran.'
+    'Comprobación aproximada: Google también bloquea variantes cercanas que aquí no se ven. Las negativas de grupo de anuncios y las de la cuenta no se miran.',
+    'Una negativa exacta igual a una palabra clave de frase o amplia no cuenta: suele ser a propósito (manda esa búsqueda a otra campaña).'
   ];
-  if (!conflicts.length) return result('negativas_bloquean', 'bien', 'Ninguna negativa bloquea una palabra clave activa ni un término que convertía', { lines: notes });
+  const empty = d.rows.emptyLists ?? [];
+  if (empty.length) notes.push(`${plural(empty.length, 'lista enlazada llegó', 'listas enlazadas llegaron')} sin negativas: ${empty.slice(0, 5).map((x) => `«${x}»`).join(', ')}${empty.length > 5 ? '…' : ''}.`);
+  if (!conflicts.length) {
+    // Lote final (Fable N2): sin ver las negativas de una lista enlazada, «bien» sería falso.
+    if (empty.length) return unchecked('negativas_bloquean', `${plural(empty.length, 'lista enlazada llegó', 'listas enlazadas llegaron')} sin negativas (pueden ser de la MCC): míralas a mano`, notes);
+    return result('negativas_bloquean', 'bien', 'Ninguna negativa bloquea una palabra clave activa ni un término que convertía', { lines: notes });
+  }
   const where = (n: NegativeRow) => (n.level === 'lista' ? `la lista «${n.listName ?? n.listId}»` : 'la campaña');
   const kw = conflicts.filter((c) => c.what === 'palabra_clave').length;
   const terms = conflicts.filter((c) => c.what === 'termino');

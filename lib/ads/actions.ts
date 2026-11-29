@@ -16,7 +16,7 @@ import { closeAccountFindings, latestGoal } from '@/lib/ads/findings-store';
 import { clientBelongs, getAccount, setClientLevel, updateAccount } from '@/lib/ads/store';
 import { ADS_JOB, enqueueAccountSyncs, syncSchedules } from '@/lib/ads/sync';
 import { enqueueJob } from '@/lib/core/jobs';
-import { AdsTermError, addTermListValue, buildBatch, decideProposals, markPastedByHand, removeTermListValue, syncTerms } from '@/lib/ads/terms';
+import { AdsTermError, addTermListValue, buildBatch, decideProposals, markPastedByHand, removeTermListValue, syncTerms, unmarkPastedByHand } from '@/lib/ads/terms';
 import { batchProposals, getBatch as getTermBatch } from '@/lib/ads/term-store';
 import { addClosure, AdsSignalError, deleteClosure, saveGoldenCase, updateClosure } from '@/lib/ads/signals';
 import { zonedParts } from '@/lib/ads/rules';
@@ -399,6 +399,20 @@ export async function markAdsTermsPastedAction(batchId: string): Promise<Ok<{ me
     return { ok: true, message: r.message };
   } catch (e) {
     return fail4(e, 'No se pudo marcar');
+  }
+}
+
+/** Lote final: «Quitar la marca» de lo pegado a mano (solo anota; vuelve a «por pegar»). */
+export async function unmarkAdsTermsPastedAction(batchId: string): Promise<Ok<{ message: string }>> {
+  try {
+    const user = await requirePermission('edit');
+    const id = String(batchId ?? '');
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: false, error: 'Ese lote no existe.' };
+    const r = await unmarkPastedByHand(user.tenantId, id);
+    refreshTerms(r.accountId);
+    return { ok: true, message: r.message };
+  } catch (e) {
+    return fail4(e, 'No se pudo quitar la marca');
   }
 }
 // --- fin lote 6A

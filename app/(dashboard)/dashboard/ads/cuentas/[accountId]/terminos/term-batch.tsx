@@ -10,13 +10,15 @@
 // → estado plegado); el botón del grupo fuera del `<summary>`; los grupos delicados (juez e IA, y los que llevan frases que a
 // veces venden) piden confirmación, y todo grupo aprobado se puede deshacer durante 10 s; «Marcar como pegadas a mano»
 // (solo anota la fecha y quién: no escribe en Google Ads); y la tabla de fragmentos de 1 y 2 palabras, ordenable.
+// Lote final: lo marcado a mano sale como «a mano, sin verificar» hasta que el historial lo vea, y «Quitar la marca» lo
+// devuelve a «por pegar» mientras el lote sea el vigente.
 import { useEffect, useState, useTransition, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowDown, ArrowUp, CircleCheck, ClipboardCheck, ClipboardCopy, Download, ExternalLink, ListFilter, RefreshCw, ShieldCheck, TriangleAlert, Undo2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge, EmptyState, Section } from '@/components/ui/page';
-import { addAdsTermListAction, approveAdsTermGroupAction, decideAdsTermsAction, markAdsTermsPastedAction, removeAdsTermListAction, runAdsTermsNowAction } from '@/lib/ads/actions';
+import { addAdsTermListAction, approveAdsTermGroupAction, decideAdsTermsAction, markAdsTermsPastedAction, removeAdsTermListAction, runAdsTermsNowAction, unmarkAdsTermsPastedAction } from '@/lib/ads/actions';
 import { sortFragments, type FragmentSort } from '@/lib/ads/fragment-sort';
 import { DECISION_LABEL, INFO_GROUPS, MATCH_LABEL, pasteSyntax, type InfoGroup } from '@/lib/ads/term-labels';
 import type { ProposalView, TermBatchView } from '@/lib/ads/term-views';
@@ -55,6 +57,7 @@ function useAct() {
 }
 
 function DecisionBadge({ p }: { p: ProposalView }) {
+  if (p.appliedAt && p.byHand) return <Badge tone="warning">pegada a mano {fmtDay(p.appliedAt)} · sin verificar</Badge>;
   if (p.appliedAt) return <Badge tone="success">aplicada {fmtDay(p.appliedAt)}{p.appliedBy ? ` · ${p.appliedBy}` : ''}</Badge>;
   if (p.decision === 'aprobada') return <Badge tone="info">aprobada · por pegar</Badge>;
   if (p.decision === 'excluida') return <Badge tone="neutral">sacada</Badge>;
@@ -382,6 +385,19 @@ function Output({ view, canEdit, apply }: { view: TermBatchView; canEdit: boolea
   const [ask, setAsk] = useState(false);
   const b = view.batch;
   const canMark = canEdit && b?.status === 'abierto' && view.output.count > 0;
+  // Lote final: lo marcado a mano en el lote vigente (abierto, o cerrado por la propia marca) se puede desmarcar.
+  const byHand = view.groups.reduce((n, g) => n + g.proposals.filter((p) => p.byHand).length, 0);
+  const canUnmark = canEdit && byHand > 0 && (b?.status === 'abierto' || b?.status === 'cerrado');
+  const unmark = canUnmark ? (
+    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+      <span>
+        {byHand} marcada{byHand === 1 ? '' : 's'} a mano, sin verificar: no cuenta{byHand === 1 ? '' : 'n'} en el informe al cliente ni en lo medible hasta que el historial de cambios la{byHand === 1 ? '' : 's'} vea.
+      </span>
+      <Button size="sm" variant="ghost" disabled={pending} onClick={() => b && run(() => unmarkAdsTermsPastedAction(b.id))}>
+        <Undo2 aria-hidden /> Quitar la marca
+      </Button>
+    </div>
+  ) : null;
   const copy = async (text: string, what: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -428,7 +444,7 @@ function Output({ view, canEdit, apply }: { view: TermBatchView; canEdit: boolea
           {ask && (
             <div role="group" aria-label="Confirmar pegadas a mano" className="space-y-2 rounded-lg border bg-muted/40 p-3 text-sm">
               <p>
-                ¿Ya pegaste en Google Ads las {view.output.count} de la lista? Quedarán como «aplicadas a mano» con la fecha de hoy y tu nombre, y el lote se cerrará si no queda nada pendiente. <strong>No se escribe nada en Google Ads.</strong>
+                ¿Ya pegaste en Google Ads las {view.output.count} de la lista? Quedarán como «pegadas a mano, sin verificar» con la fecha de hoy y tu nombre, y el lote se cerrará si no queda nada pendiente. Se podrá quitar la marca mientras este sea el lote vigente. <strong>No se escribe nada en Google Ads.</strong>
               </p>
               <div className="flex flex-wrap gap-2">
                 <Button
@@ -447,11 +463,13 @@ function Output({ view, canEdit, apply }: { view: TermBatchView; canEdit: boolea
               </div>
             </div>
           )}
+          {unmark}
           <Flash msg={msg} />
         </div>
       ) : (
         <div className="space-y-2">
           <p className="text-sm text-muted-foreground">Nada aprobado pendiente de pegar. Aprueba propuestas arriba y aparecerán aquí.</p>
+          {unmark}
           <Flash msg={msg} />
         </div>
       )}

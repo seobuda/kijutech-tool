@@ -6,7 +6,7 @@ import type { InvalidReason, LeadStage } from '@/lib/ads/lead-rules';
 
 export type ListMark = { stage: LeadStage | ''; reason: InvalidReason | '' };
 type Suggestion = { good?: number[]; bad?: number[]; sale?: number[]; outOfZone?: number[]; ambiguous?: number[] };
-type Item = { n: number; saved: { stage: LeadStage; invalidReason: InvalidReason | null } | null };
+type Item = { n: number; saved: { stage: LeadStage; invalidReason: InvalidReason | null; fromList?: boolean } | null };
 
 export function initialMarks(items: Item[], suggestion: Record<string, number[]>): Record<number, ListMark> {
   const sug = suggestion as Suggestion;
@@ -20,9 +20,14 @@ export function unmarkedCount(items: { n: number }[], marks: Record<number, List
   return items.filter((i) => !marks[i.n]?.stage).length;
 }
 
-/** Lo que se manda al servidor: solo los contactos con etapa elegida. */
-export function pickedMarks(marks: Record<number, ListMark>): { n: number; stage: string; invalidReason: string | null }[] {
-  return Object.entries(marks)
+/**
+ * Lo que se manda al servidor: los contactos con etapa elegida y, lote final, «nuevo» para los que tenían una marca guardada
+ * desde una lista y se han dejado «Sin marcar» (el servidor la quita; una marca a mano en el lead no se toca).
+ */
+export function pickedMarks(marks: Record<number, ListMark>, items: Item[] = []): { n: number; stage: string; invalidReason: string | null }[] {
+  const picked = Object.entries(marks)
     .filter(([, m]) => m.stage)
     .map(([n, m]) => ({ n: Number(n), stage: m.stage as string, invalidReason: m.stage === 'no_valido' ? m.reason || 'otro' : null }));
+  const cleared = items.filter((i) => i.saved?.fromList && !marks[i.n]?.stage).map((i) => ({ n: i.n, stage: 'nuevo', invalidReason: null }));
+  return [...picked, ...cleared];
 }

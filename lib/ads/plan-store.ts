@@ -371,13 +371,13 @@ export async function listOutcomes(tenantId: string, accountId?: string): Promis
 }
 
 /** Propuestas de la auditoría (paso 3) y de términos (paso 4) que ya tienen predicción aprobada o están aplicadas. */
-export async function applicableFromOtherSteps(tenantId: string): Promise<{ audit: { id: string; accountId: string; control: string; risk: string; title: string; prediction: Record<string, unknown> | null; respondedAt: Date | null; campaignNativeIds: string[] }[]; terms: { id: string; accountId: string; motive: string; risk: string; text: string; campaignNativeId: string | null; appliedAt: Date | null; cost: number }[] }> {
+export async function applicableFromOtherSteps(tenantId: string): Promise<{ audit: { id: string; accountId: string; control: string; risk: string; title: string; prediction: Record<string, unknown> | null; respondedAt: Date | null; campaignNativeIds: string[] }[]; terms: { id: string; accountId: string; motive: string; risk: string; text: string; campaignNativeId: string | null; appliedAt: Date | null; appliedEvent: string | null; cost: number }[] }> {
   const audit = await db
     .select({ id: adsAuditItems.id, accountId: adsAuditItems.accountId, control: adsAuditItems.control, risk: adsAuditItems.risk, title: adsAuditItems.title, prediction: adsAuditItems.prediction, respondedAt: adsAuditItems.respondedAt, evidence: adsAuditItems.evidence })
     .from(adsAuditItems)
     .where(and(eq(adsAuditItems.tenantId, tenantId), eq(adsAuditItems.response, 'hecho'), inArray(adsAuditItems.risk, ['R2', 'R3'])));
   const terms = await db
-    .select({ id: adsTermProposals.id, accountId: adsTermProposals.accountId, motive: adsTermProposals.motive, risk: adsTermProposals.risk, text: adsTermProposals.text, campaignNativeId: adsTermProposals.campaignNativeId, appliedAt: adsTermProposals.appliedAt, cost: adsTermProposals.cost })
+    .select({ id: adsTermProposals.id, accountId: adsTermProposals.accountId, motive: adsTermProposals.motive, risk: adsTermProposals.risk, text: adsTermProposals.text, campaignNativeId: adsTermProposals.campaignNativeId, appliedAt: adsTermProposals.appliedAt, appliedEvent: adsTermProposals.appliedEvent, cost: adsTermProposals.cost })
     .from(adsTermProposals)
     .where(and(eq(adsTermProposals.tenantId, tenantId), eq(adsTermProposals.risk, 'R2'), sql`${adsTermProposals.appliedAt} IS NOT NULL`));
   return {

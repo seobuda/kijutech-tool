@@ -350,7 +350,13 @@ export function normKw(s: string | null | undefined): string {
 const matchOf = (v: unknown): 'EXACT' | 'PHRASE' | 'BROAD' | null => (v === 'EXACT' || v === 'PHRASE' || v === 'BROAD' ? v : null);
 
 export type NegativeRow = { level: 'campana' | 'lista'; campaignNativeId: string | null; listId: string | null; listName: string | null; text: string; match: 'EXACT' | 'PHRASE' | 'BROAD' };
-export type NegativesData = { negatives: NegativeRow[]; links: { campaignNativeId: string; listId: string; listName: string | null }[]; keywords: { campaignNativeId: string; text: string; match: string }[] };
+export type NegativesData = {
+  negatives: NegativeRow[];
+  links: { campaignNativeId: string; listId: string; listName: string | null }[];
+  keywords: { campaignNativeId: string; text: string; match: string }[];
+  /** Lote final (Fable N2): listas enlazadas que llegaron sin ninguna negativa (pueden ser de la MCC). Opcional en lo guardado antes. */
+  emptyLists?: string[];
+};
 
 export function parseCampaignNegatives(rows: ApiRow[]): NegativeRow[] {
   return rows

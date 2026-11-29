@@ -3,20 +3,22 @@
 // Google Ads · Día de la cuenta real (tanda 6, punto 6.3). Resumen arriba (cuántos pasos, qué bloquea y lo que es solo de
 // Enric), y los pasos por fase con su estado, su criterio de «aceptable», lo que ve la herramienta y, en los que no puede
 // ver, «Marcar hecho» (con quién y cuándo) y «Desmarcar».
+// Lote final: llega hasta el final del plan (días 3 a 7, sombra y «cuándo se enciende cada cosa») y el paso de las purgas
+// lleva su interruptor (apagado hasta el OK de Enric; encenderlas pide confirmación).
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CircleCheck, CircleDashed, FlaskConical, RefreshCw, TriangleAlert, UserRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge, Section } from '@/components/ui/page';
-import { markAdsDayZeroStepAction } from '@/lib/ads/previa-actions';
-import { OWNER_LABEL, PHASE_LABEL, STATUS_LABEL, type DayZeroStep, type StepPhase, type StepStatus } from '@/lib/ads/dia-cero-rules';
+import { markAdsDayZeroStepAction, setAdsPurgeEnabledAction } from '@/lib/ads/previa-actions';
+import { OWNER_LABEL, PHASE_LABEL, PHASE_NOTE, STATUS_LABEL, type DayZeroStep, type StepPhase, type StepStatus } from '@/lib/ads/dia-cero-rules';
 import type { DayZeroView } from '@/lib/ads/dia-cero';
 import { when } from '@/lib/ads/format';
 
 const TONE: Record<StepStatus, 'success' | 'danger' | 'neutral' | 'warning' | 'info'> = { ok: 'success', hecho: 'success', pendiente: 'neutral', revisar: 'danger', simulado: 'info' };
 const ICON: Record<StepStatus, typeof CircleCheck> = { ok: CircleCheck, hecho: CircleCheck, pendiente: CircleDashed, revisar: TriangleAlert, simulado: FlaskConical };
-const PHASES: StepPhase[] = ['antes', 'dia0', 'dias1a3'];
+const PHASES: StepPhase[] = ['antes', 'dia0', 'dias1a3', 'dias3a7', 'sombra', 'encendido'];
 
 export function DiaCeroView({ view }: { view: DayZeroView }) {
   const router = useRouter();
@@ -70,7 +72,7 @@ export function DiaCeroView({ view }: { view: DayZeroView }) {
         </div>
       </Section>
       {PHASES.map((ph) => (
-        <Section key={ph} title={PHASE_LABEL[ph]}>
+        <Section key={ph} title={PHASE_LABEL[ph]} description={PHASE_NOTE[ph]}>
           <ol className="-m-5 divide-y">
             {view.steps
               .filter((x) => x.phase === ph)
@@ -88,6 +90,7 @@ function StepRow({ step, disabled }: { step: DayZeroStep; disabled: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [err, setErr] = useState<string | null>(null);
+  const [askPurge, setAskPurge] = useState(false);
   const Icon = ICON[step.status];
   const mark = (done: boolean) =>
     start(async () => {
@@ -96,6 +99,15 @@ function StepRow({ step, disabled }: { step: DayZeroStep; disabled: boolean }) {
       if (r.ok) router.refresh();
       else setErr(r.error);
     });
+  const purge = (on: boolean) =>
+    start(async () => {
+      setErr(null);
+      setAskPurge(false);
+      const r = await setAdsPurgeEnabledAction(on);
+      if (r.ok) router.refresh();
+      else setErr(r.error);
+    });
+  const purgeOn = step.id === 'purgas' && step.status === 'ok';
   return (
     <li className="space-y-1.5 px-5 py-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -141,8 +153,35 @@ function StepRow({ step, disabled }: { step: DayZeroStep; disabled: boolean }) {
               <CircleCheck aria-hidden /> Marcar hecho
             </Button>
           ))}
-        {step.auto && <span className="text-muted-foreground">Lo comprueba la herramienta cada vez que abres la página.</span>}
+        {step.auto && step.id !== 'purgas' && <span className="text-muted-foreground">Lo comprueba la herramienta cada vez que abres la página.</span>}
+        {step.id === 'purgas' &&
+          (purgeOn ? (
+            <Button size="sm" variant="outline" disabled={disabled || pending} onClick={() => purge(false)}>
+              Apagar las purgas
+            </Button>
+          ) : (
+            !askPurge && (
+              <Button size="sm" variant="outline" disabled={disabled || pending} onClick={() => setAskPurge(true)}>
+                Encender las purgas…
+              </Button>
+            )
+          ))}
       </div>
+      {askPurge && !purgeOn && (
+        <div role="group" aria-label="Confirmar encender las purgas" className="ml-6 space-y-2 rounded-lg border bg-muted/40 p-3 text-xs">
+          <p>
+            Cada semana se borrarán las políticas por grupo y día de más de 180 días y las entregas de avisos de más de 400 (nunca las pendientes ni las de hallazgos abiertos). <strong>Lo borrado no se recupera.</strong> Enciéndelas solo con el OK de Enric.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="destructive" disabled={pending} onClick={() => purge(true)}>
+              Sí, Enric ha dado el OK
+            </Button>
+            <Button size="sm" variant="outline" disabled={pending} onClick={() => setAskPurge(false)}>
+              Cancelar
+            </Button>
+          </div>
+        </div>
+      )}
       {err && <p className="ml-6 text-xs text-destructive">{err}</p>}
     </li>
   );

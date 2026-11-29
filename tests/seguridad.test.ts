@@ -82,7 +82,7 @@ import { pinMoneyPageAction, unpinMoneyPageAction } from '@/lib/seo/cambios-acti
 import { generateIdeasAction, runDemandNowAction, setIdeaStatusAction } from '@/lib/seo/demanda-actions';
 import { briefToTaskAction, markBriefUsedAction, requestBriefAction, retryBriefAction, setBriefStatusAction } from '@/lib/seo/contenido-actions';
 import { checkOldPhonesNowAction } from '@/lib/seo/local-actions';
-import { addAdsClosureAction, deleteAdsClosureAction, saveAdsGoldenCaseAction, addAdsTermListAction, approveAdsTermGroupAction, decideAdsTermsAction, markAdsTermsPastedAction, removeAdsTermListAction, runAdsTermsNowAction, confirmAdsFichaFactAction, markAdsAuditReadAction, respondAdsAuditItemAction, runAdsAuditNowAction, evaluateAdsNowAction, linkAdsAccountAction, removeAdsCredentialsAction, respondAdsFindingAction, reopenAdsFindingAction, reviewAdsAccountAction, saveAdsAlertSettingsAction, saveAdsCredentialsAction, saveAdsDeveloperTokenAction, saveAdsSettingsAction, setAdsAccountTrackedAction, setAdsClientLevelAction, setAdsProvisionalGoalAction, startAdsSyncNowAction, testAdsConnectionAction, runAdsCompatProbeAction } from '@/lib/ads/actions';
+import { addAdsClosureAction, deleteAdsClosureAction, saveAdsGoldenCaseAction, addAdsTermListAction, approveAdsTermGroupAction, decideAdsTermsAction, markAdsTermsPastedAction, unmarkAdsTermsPastedAction, removeAdsTermListAction, runAdsTermsNowAction, confirmAdsFichaFactAction, markAdsAuditReadAction, respondAdsAuditItemAction, runAdsAuditNowAction, evaluateAdsNowAction, linkAdsAccountAction, removeAdsCredentialsAction, respondAdsFindingAction, reopenAdsFindingAction, reviewAdsAccountAction, saveAdsAlertSettingsAction, saveAdsCredentialsAction, saveAdsDeveloperTokenAction, saveAdsSettingsAction, setAdsAccountTrackedAction, setAdsClientLevelAction, setAdsProvisionalGoalAction, startAdsSyncNowAction, testAdsConnectionAction, runAdsCompatProbeAction } from '@/lib/ads/actions';
 // Google Ads (paso 7): revisión, acuerdo, cierre de mes, informe al cliente, pendientes y minutos.
 import { addAdsPendingAction, closeAdsMonthAction, closeAdsReviewAction, logAdsTimeAction, refreshAdsRevisionAction, saveAdsAgreementAction, saveAdsReportAction, sendAdsNoticeAction, sendAdsReportAction, setAdsPendingStatusAction } from '@/lib/ads/revision-actions';
 // Google Ads · escritura (paquete C, 29 nov 2026).
@@ -98,7 +98,7 @@ import { markAdsCalibrationAction, runAdsCalibrationAction } from '@/lib/ads/cal
 import { approveAdsThresholdProposalAction, dismissAdsThresholdProposalAction } from '@/lib/ads/usefulness-actions';
 // Google Ads · tanda 6 (6.1, 6.3 y U24): vista previa «qué habrías perdido» y día de la cuenta real (admin); editar cierres
 // y pendientes del cliente (edición).
-import { computeAdsWhatIfAction, markAdsDayZeroStepAction } from '@/lib/ads/previa-actions';
+import { computeAdsWhatIfAction, markAdsDayZeroStepAction, setAdsPurgeEnabledAction } from '@/lib/ads/previa-actions';
 import { updateAdsClosureAction } from '@/lib/ads/actions';
 import { updateAdsPendingAction } from '@/lib/ads/revision-actions';
 import ProjectsPage from '@/app/(dashboard)/dashboard/projects/page';
@@ -320,7 +320,9 @@ const ACCIONES_ADMIN: [string, () => unknown][] = [
   ['dismissAdsThresholdProposalAction (Google Ads: descartar umbral propuesto)', () => dismissAdsThresholdProposalAction('ritmo_gasto', { key: 'ritmoBanda', to: 0.15 }, 'motivo')],
   // Google Ads · tanda 6 (6.1 y 6.3): «qué habrías perdido» y marcar un paso del día de la cuenta real, de administración.
   ['computeAdsWhatIfAction (Google Ads: qué habrías perdido)', () => computeAdsWhatIfAction('medicion_rota', 'racha', 0.0001)],
-  ['markAdsDayZeroStepAction (Google Ads: marcar paso del día 0)', () => markAdsDayZeroStepAction('copia', true)]
+  ['markAdsDayZeroStepAction (Google Ads: marcar paso del día 0)', () => markAdsDayZeroStepAction('copia', true)],
+  // Google Ads · lote final: encender o apagar las purgas semanales (borran filas), de administración.
+  ['setAdsPurgeEnabledAction (Google Ads: purgas semanales)', () => setAdsPurgeEnabledAction(true)]
 ];
 const ACCIONES_EDITOR: [string, () => unknown][] = [
   ['requestBriefAction (SEO: preparar brief)', () => requestBriefAction(ZERO, 'reforma cocina', null, null)],
@@ -430,6 +432,8 @@ const ACCIONES_EDITOR: [string, () => unknown][] = [
   ['decideAdsTermsAction (Google Ads: decidir términos)', () => decideAdsTermsAction([ZERO], 'aprobada')],
   ['approveAdsTermGroupAction (Google Ads: aprobar grupo de términos)', () => approveAdsTermGroupAction(ZERO, 'fuera_zona')],
   ['markAdsTermsPastedAction (Google Ads: marcar negativas pegadas a mano)', () => markAdsTermsPastedAction(ZERO)],
+  // Google Ads · lote final: quitar la marca de lo pegado a mano, de edición.
+  ['unmarkAdsTermsPastedAction (Google Ads: quitar la marca de pegadas a mano)', () => unmarkAdsTermsPastedAction(ZERO)],
   ['addAdsTermListAction (Google Ads: lista de términos)', () => addAdsTermListAction(ZERO, 'no_ofrece', 'calderas')],
   ['removeAdsTermListAction (Google Ads: quitar de la lista)', () => removeAdsTermListAction(ZERO, ZERO)],
   ['runAdsTermsNowAction (Google Ads: crear el lote)', () => runAdsTermsNowAction(ZERO, 'lote')],

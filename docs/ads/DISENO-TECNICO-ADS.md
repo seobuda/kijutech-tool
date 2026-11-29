@@ -3034,3 +3034,42 @@ clic (paquete C): «Marcar como pegadas a mano» solo anota y los controles nuev
   con estas cifras no compensa tocar el bucle de avisos.
 - Purga semanal (`registerRetention`, ventanas propias): `ads_ad_group_policy_daily` a 180 días y `ads_alert_deliveries` a
   400 (nunca las «pendiente», que se retoman, ni las de un hallazgo aún abierto o silenciado).
+
+## Mejora a1-a4 D3 D4 R11 · Lote final «Antes de conectar la primera cuenta real» (29 nov 2026)
+
+Sale del veredicto final de Fable (§5 a1-a4 y b7) y de la revisión de código de la tanda 6. Sin migración.
+
+- **Purgas apagadas (R11).** Las dos purgas semanales (`purgePolicyDays`, `purgeDeliveries`) siguen registradas en la
+  limpieza del núcleo, pero cada pasada relee `ads_settings.state.purgeEnabled` (`adsPurgeOn`, `lib/ads/dia-cero.ts`) y,
+  si no es `true`, devuelve 0 sin borrar nada. Apagadas por defecto: borran filas y eso espera el OK de Enric. Las
+  enciende o apaga un admin en Ajustes → Día de la cuenta real (paso 9, con confirmación; `setAdsPurgeEnabledAction`),
+  que guarda también `purgeChanged` (quién y cuándo).
+- **a1 · cupo del día 0 sin «fondo».** `DayZeroFacts.usage` gana `todayRegimeOps` (clases distintas de «fondo») y
+  `yesterdayRegimeOps` (vigilancia + diaria del día anterior). El paso 6 ya no da «Comprobado» por tener histórico
+  pendiente, y el 8 y el 18 proyectan a 25 cuentas solo con el régimen; el histórico y la sonda se dicen aparte.
+- **a2 · negativa exacta frente a frase o amplia.** En `negativeConflicts`, una palabra clave que no es exacta se cruza con
+  un índice sin las negativas exactas (es una práctica deliberada: manda esa búsqueda a otra campaña). Frente a una palabra
+  clave exacta o a un término que convirtió, la exacta sigue bloqueando.
+- **a3 · lista enlazada vacía.** `NegativesData.emptyLists` (opcional: lo guardado antes no lo tiene) lista las listas
+  enlazadas que llegaron sin negativas (pueden ser de la MCC). Sin conflictos, el control queda «sin comprobar» con su
+  nombre; con un conflicto real sigue «mal» y la lista vacía se anota. Simulado: Abogados enlaza «Negativas de la MCC» vacía.
+- **a4 · paso 1 y prueba de conexión.** El paso 1 habla del «nivel de acceso Basic del proyecto de Google Cloud o del token,
+  según lo que muestre Google», dice que no está verificado cuál vale y qué comprobar en cada caso. `lastTest` guarda
+  `mode` (`lib/ads/access.ts`); el paso «Probar conexión» exige que coincida con la credencial de ahora.
+- **D3 · la lista hasta el final del plan.** Fases nuevas `dias3a7`, `sombra` y `encendido` con los pasos del plan §4
+  (ampliar a 5 con la proyección al 70 % del cupo Explorer, el resto, carga, auditoría a mano; marcas de Hoy por tipo,
+  términos, coste de IA; prueba a Eury y una fila por cada «cuándo se enciende»). Automáticas: técnico (siempre), hechos
+  al dueño (cero falsos y al menos una respuesta, con `usefulnessView`), parte a Eury (60 % útiles; un tipo por debajo del
+  40 % no entra), tareas con aprobación (reparto de los tres hechos y gestor). Las demás son manuales y salen «Revisar» si
+  su interruptor ya está encendido sin que nadie haya marcado la condición. En esa fase «Comprobado» quiere decir «se
+  cumple la condición», no «encendido». Más los pasos que faltaban: festivos, hora de conexión, enlace a Google Ads.
+- **D4.** El último paso de los días 1 a 3 pasa a «17b». Con la repetición real hecha, `dos_cuentas` e `interruptores` no
+  salen en rojo por haber ampliado o encendido según el plan.
+- **«Pegadas a mano» sin verificar (revisor, MEDIO).** `applied_event = a_mano:<usuario>` (`isByHand`, `term-labels.ts`)
+  queda fuera del informe al cliente (`revision.ts`) y de lo medible (`plan.ts`; `applicableFromOtherSteps` devuelve ahora
+  `appliedEvent`). `closeByHistory` también las busca: si el historial de cambios las ve, pasan a verificadas con el evento
+  de Google. «Quitar la marca» (`unmarkPastedByHand`) las devuelve a «aprobada · por pegar» si el lote es el vigente de la
+  cuenta (abierto o cerrado por la propia marca; si estaba cerrado, se reabre).
+- **Lista de leads (revisor, BAJO).** «Sin marcar» en un contacto marcado desde una lista manda «nuevo» y el servidor quita
+  la marca, salvo que ya tenga una subida a Google (se cuenta en `kept` y se dice) o se haya marcado a mano en el lead.
+- **`previa-actions.ts` (revisor, BAJO):** `Object.hasOwn(KIND_INFO, k)`.

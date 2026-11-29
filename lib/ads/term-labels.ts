@@ -30,3 +30,13 @@ export const MATCH_LABEL: Record<string, string> = { EXACT: 'exacta', PHRASE: 'f
 export function pasteSyntax(text: string, match: string): string {
   return match === 'EXACT' ? `[${text}]` : `"${text}"`;
 }
+
+// --- Lote final (revisor de la tanda 6, MEDIO): «pegadas a mano» -------------------------------------------------------------
+
+/** Prefijo de `applied_event` de lo marcado con «Marcar como pegadas a mano»: aplicada según una persona, sin verificar. */
+export const BY_HAND_PREFIX = 'a_mano:';
+/**
+ * ¿Es una marca «a mano, sin verificar»? No se ha visto en el historial de cambios de Google Ads: no cuenta para el informe
+ * al cliente ni para lo medible hasta que el historial la confirme (entonces su evento pasa a ser el de Google).
+ */
+export const isByHand = (appliedEvent: string | null | undefined): boolean => typeof appliedEvent === 'string' && appliedEvent.startsWith(BY_HAND_PREFIX);

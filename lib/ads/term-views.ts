@@ -5,7 +5,7 @@ import 'server-only';
 import * as store from '@/lib/ads/store';
 import * as ts from '@/lib/ads/term-store';
 import { editorCsv, pasteText, type OutputItem } from '@/lib/ads/term-rules';
-import { MOTIVE_INFO, TERM_MOTIVES, type TermMotive } from '@/lib/ads/term-labels';
+import { isByHand, MOTIVE_INFO, TERM_MOTIVES, type TermMotive } from '@/lib/ads/term-labels';
 import type { BatchSummary } from '@/lib/ads/terms';
 import type { Calibration } from '@/lib/ads/term-stats';
 import { adsDeepLink } from '@/lib/ads/links';
@@ -27,6 +27,8 @@ export type ProposalView = {
   decisionReason: string | null;
   appliedAt: string | null;
   appliedBy: string | null;
+  /** Lote final: marcada «a mano, sin verificar» (el historial de cambios aún no la ha visto). */
+  byHand: boolean;
   reviewOn: string | null;
   reason: string;
   terms: { term: string; cost: number; clicks: number; conv: number; reason: string; judge?: { reason: string; confidence: number } | null }[];
@@ -74,6 +76,7 @@ export async function termBatchView(tenantId: string, accountId: string): Promis
       decisionReason: p.decisionReason,
       appliedAt: p.appliedAt?.toISOString() ?? null,
       appliedBy: p.appliedByEmail,
+      byHand: Boolean(p.appliedAt) && isByHand(p.appliedEvent),
       reviewOn: p.reviewOn,
       reason: ev.reason ?? '',
       terms: (ev.terms ?? []).slice(0, 30).map((t) => ({ term: t.term, cost: t.cost, clicks: t.clicks, conv: t.conv, reason: t.reason, judge: t.judge ? { reason: t.judge.reason, confidence: t.judge.confidence } : null }))

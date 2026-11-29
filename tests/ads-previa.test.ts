@@ -239,7 +239,7 @@ function facts(over: Partial<DayZeroFacts> = {}): DayZeroFacts {
     hasCredentials: true,
     hasDeveloperToken: true,
     baseUrlHost: 'herramienta.kijutech.test',
-    lastTest: { at: '2026-12-01T09:00:00Z', ok: true, message: 'la MCC responde y ve 25 cuenta(s).' },
+    lastTest: { at: '2026-12-01T09:00:00Z', ok: true, message: 'la MCC responde y ve 25 cuenta(s).', mode: 'service_account' },
     accounts: { total: 25, tracked: 2, missingCurrencyOrTz: 0 },
     tracked: [
       { name: 'Clínica', hasClient: true, hasGestor: true, hasCpl: true, region: 'madrid', regionFromFicha: true },
@@ -251,7 +251,7 @@ function facts(over: Partial<DayZeroFacts> = {}): DayZeroFacts {
     people: [{ name: 'Eury', missing: [] }],
     compat: { at: '2026-12-01T09:10:00Z', mode: 'service_account', complete: true, critical: 20, criticalFailed: [], failed: [], passedNoRows: 0, datesVariant: 'date', inProgress: false },
     firstPass: { withStructure: 2, withMetrics: 2 },
-    usage: { todayOps: 100, todayTop: [{ label: 'Estructura', n: 24 }], yesterdayOps: 170 },
+    usage: { todayOps: 100, todayRegimeOps: 100, todayTop: [{ label: 'Estructura', n: 24 }], yesterdayOps: 170, yesterdayRegimeOps: 170 },
     historyPending: 0,
     coverage: [
       { name: 'Clínica', incomplete: 0, days: 14 },
@@ -259,6 +259,10 @@ function facts(over: Partial<DayZeroFacts> = {}): DayZeroFacts {
     ],
     calibration: { at: '2026-12-03T05:00:00Z', mode: 'real', accounts: 2, withinTarget: 2 },
     marks: {},
+    purge: { enabled: false, at: null, by: null },
+    deepLinkVerified: false,
+    routing: { routedKinds: [], taskModes: {} },
+    shadow: [],
     ...over
   };
 }
@@ -271,13 +275,14 @@ describe('6.3 · lista del día de la cuenta real', () => {
     for (const id of MANUAL_STEP_IDS) expect(step(s, id).status, id).toBe('pendiente');
     const sum = dayZeroSummary(s);
     expect(sum.blocking).toBeNull();
-    // Lo que es solo de Enric y no está hecho: Basic, Eury, copia, auditoría.
-    expect(sum.enricPending.map((x) => x.id).sort()).toEqual(['auditoria', 'basic', 'copia', 'eury']);
+    // Lo que es solo de Enric y no está hecho: Basic, festivos, Eury, copia, purgas (su OK), auditoría y, más adelante,
+    // la auditoría a mano, encender los hechos y el parte (sin respuestas en sombra todavía) y la pausa.
+    expect(sum.enricPending.map((x) => x.id).sort()).toEqual(['auditoria', 'auditoria_manual', 'basic', 'copia', 'encender_hechos_dueno', 'encender_parte_eury', 'encender_pausa', 'eury', 'festivos', 'purgas', 'sombra_marcas'].sort());
     expect(dayZeroSteps(facts())).toEqual(s);
   });
 
   it('una marca hace «hecho» un paso manual; en uno automático no tapa lo que ve la herramienta', () => {
-    const s = dayZeroSteps(facts({ marks: { copia: { at: '2026-12-01T08:00:00Z', by: 'Enric' }, interruptores: { at: 'x', by: 'y' } }, switches: { ...facts().switches, alertsEnabled: true } }));
+    const s = dayZeroSteps(facts({ calibration: null, marks: { copia: { at: '2026-12-01T08:00:00Z', by: 'Enric' }, interruptores: { at: 'x', by: 'y' } }, switches: { ...facts().switches, alertsEnabled: true } }));
     expect(step(s, 'copia').status).toBe('hecho');
     expect(step(s, 'copia').mark?.by).toBe('Enric');
     expect(step(s, 'interruptores').status).toBe('revisar');
@@ -292,13 +297,13 @@ describe('6.3 · lista del día de la cuenta real', () => {
   });
 
   it('en modo simulado se ensaya entero: lo que depende de la cuenta real dice «simulado»', () => {
-    const s = dayZeroSteps(facts({ simulated: true, authMode: 'sim', compat: { ...facts().compat!, mode: 'sim' }, calibration: { ...facts().calibration!, mode: 'sim' }, tracked: facts().tracked.map((t) => ({ ...t, hasGestor: null })), accounts: { total: 5, tracked: 5, missingCurrencyOrTz: 0 } }));
+    const s = dayZeroSteps(facts({ simulated: true, authMode: 'sim', lastTest: { ...facts().lastTest!, mode: 'sim' }, compat: { ...facts().compat!, mode: 'sim' }, calibration: { ...facts().calibration!, mode: 'sim' }, tracked: facts().tracked.map((t) => ({ ...t, hasGestor: null })), accounts: { total: 5, tracked: 5, missingCurrencyOrTz: 0 } }));
     for (const id of ['credencial', 'fichas', 'codigos_postales', 'dos_cuentas', 'probar', 'sonda', 'calibracion']) expect(step(s, id).status, id).toBe('simulado');
     expect(dayZeroSummary(s).simulated).toBeGreaterThan(5);
   });
 
   it('pendientes y avisos: sin conexión, sin BASE_URL, más de dos cuentas, cobertura floja, coste alto', () => {
-    const s = dayZeroSteps(facts({ authMode: 'none', hasCredentials: false, lastTest: null, baseUrlHost: null, accounts: { total: 25, tracked: 6, missingCurrencyOrTz: 1 }, coverage: [{ name: 'A', incomplete: 3, days: 14 }], usage: { todayOps: 0, todayTop: [], yesterdayOps: 6 * 120 } }));
+    const s = dayZeroSteps(facts({ calibration: null, authMode: 'none', hasCredentials: false, lastTest: null, baseUrlHost: null, accounts: { total: 25, tracked: 6, missingCurrencyOrTz: 1 }, coverage: [{ name: 'A', incomplete: 3, days: 14 }], usage: { todayOps: 0, todayRegimeOps: 0, todayTop: [], yesterdayOps: 6 * 120, yesterdayRegimeOps: 6 * 120 } }));
     expect(step(s, 'credencial').status).toBe('pendiente');
     expect(step(s, 'probar').status).toBe('pendiente');
     expect(step(s, 'base_url').status).toBe('pendiente');

@@ -341,15 +341,35 @@ export async function pasteReply(tenantId: string, listId: string, text: string)
  * para no subir a Google como cualificado un «bueno» de un correo); «venta» = venta. Cierra la lista.
  */
 /** Lote 6A (U22): `close` = false guarda las marcas sin cerrar la lista («Guardar marcas»); true las guarda y la cierra. */
-export async function confirmListMarks(tenantId: string, listId: string, marks: { n: number; stage: LeadStage; invalidReason?: InvalidReason | null }[], by: string, opts: { close?: boolean } = {}): Promise<{ marked: number; closed: boolean }> {
+/**
+ * Guarda las marcas de la lista (y la cierra con `close`). Lote final (revisor de la tanda 6, BAJO): «nuevo» en un contacto
+ * ya marcado desde una lista quita esa marca (vuelve a «nuevo»), salvo que ya tenga una subida a Google (allí no se retira):
+ * esos se cuentan en `kept`. Una marca puesta a mano en el lead (no desde una lista) no se toca.
+ */
+export async function confirmListMarks(tenantId: string, listId: string, marks: { n: number; stage: LeadStage; invalidReason?: InvalidReason | null }[], by: string, opts: { close?: boolean } = {}): Promise<{ marked: number; closed: boolean; reverted: number; kept: number }> {
   const l = await getList(tenantId, listId);
   if (!l || l.status === 'cerrada' || l.status === 'descartada') throw new AdsLeadError('Esta lista ya está cerrada.');
   const [s, c] = await Promise.all([getLeadSettings(tenantId), getLeadClient(tenantId, l.clientId)]);
   if (!leadGate(legalOf(s), switchesOf(c)).quality) throw new AdsLeadError('Este cliente no tiene los leads activados.');
   let marked = 0;
+  let reverted = 0;
+  let kept = 0;
   for (const m of marks.slice(0, LIST_MAX)) {
     const item = l.items.find((i) => i.n === Number(m.n));
-    if (!item || m.stage === 'nuevo') continue;
+    if (!item) continue;
+    if (m.stage === 'nuevo') {
+      const [link] = await db.select({ id: adsLeadLinks.id, stage: adsLeadLinks.stage, stageSource: adsLeadLinks.stageSource }).from(adsLeadLinks).where(and(eq(adsLeadLinks.tenantId, tenantId), eq(adsLeadLinks.leadId, item.leadId))).limit(1);
+      if (!link || link.stage === 'nuevo' || link.stageSource !== 'lista') continue;
+      // Revisor: una sola sentencia (si entre medias se crea una subida, no se revierte).
+      const done = await db
+        .update(adsLeadLinks)
+        .set({ stage: 'nuevo', invalidReason: null, stageSource: 'lista', stageBy: by.slice(0, 120), stageAt: new Date() })
+        .where(and(eq(adsLeadLinks.id, link.id), eq(adsLeadLinks.stageSource, 'lista'), sql`NOT EXISTS (SELECT 1 FROM ${adsLeadUploads} WHERE ${adsLeadUploads.linkId} = ${link.id})`))
+        .returning({ id: adsLeadLinks.id });
+      if (done.length) reverted++;
+      else kept++;
+      continue;
+    }
     const v = cleanMark({ stage: m.stage, invalidReason: m.invalidReason ?? null });
     const linkId = await ensureLink(tenantId, l.clientId, item.leadId, s?.retentionMonths ?? RETENTION.default);
     if (!linkId) continue;
@@ -359,7 +379,7 @@ export async function confirmListMarks(tenantId: string, listId: string, marks: 
   const close = opts.close !== false;
   if (close) await db.update(adsLeadLists).set({ status: 'cerrada', confirmedBy: by.slice(0, 120), confirmedAt: new Date(), updatedAt: new Date() }).where(eq(adsLeadLists.id, l.id));
   else await db.update(adsLeadLists).set({ updatedAt: new Date() }).where(eq(adsLeadLists.id, l.id));
-  return { marked, closed: close };
+  return { marked, closed: close, reverted, kept };
 }
 
 // --- Captura: MED-05 y MED-15 (L.3) -----------------------------------------------------------------------------------

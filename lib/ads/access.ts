@@ -100,7 +100,8 @@ export async function testConnection(tenantId: string): Promise<{ ok: boolean; m
       result = { ok: false, message: msg, accounts: [] };
     }
   }
-  // Fusiona en el estado (jsonb ||) para no pisar otras claves (umbrales, avisos) escritas a la vez.
-  if (await getSettingsRow(tenantId)) await patchSettingsState(tenantId, { lastTest: { at: new Date().toISOString(), ok: result.ok, message: result.message.slice(0, 500), accounts: result.accounts.length } });
+  // Fusiona en el estado (jsonb ||) para no pisar otras claves (umbrales, avisos) escritas a la vez. Lote final (Fable D4):
+  // guarda el modo, para que el día 0 no dé por buena una prueba del simulado tras pegar la clave real.
+  if (await getSettingsRow(tenantId)) await patchSettingsState(tenantId, { lastTest: { at: new Date().toISOString(), ok: result.ok, message: result.message.slice(0, 500), accounts: result.accounts.length, mode: conn?.mode ?? null } });
   return result;
 }
