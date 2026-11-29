@@ -134,7 +134,7 @@ export function CarteraTable({ rows }: { rows: PortfolioRow[] }) {
                       {pct} %
                     </span>
                   )}
-                  <div className="text-xs text-muted-foreground">{r.reference ? (r.reference.mode === 'acuerdo' ? 'vs. acordado' : 'vs. presupuestos') : ''}{!r.paceComplete ? ' · faltan días' : ''}</div>
+                  <div className="text-xs text-muted-foreground">{r.reference ? (r.reference.mode === 'acuerdo' ? 'vs. acordado' : 'vs. presupuestos') : ''}{!r.paceComplete ? ' · faltan días' : r.pacePending ? ' · presupuesto recién cambiado' : ''}</div>
                 </td>
                 <td className="px-3 py-2.5 text-right tabular-nums">
                   <span className={cpl.tone === 'danger' ? 'font-medium text-destructive' : cpl.tone === 'muted' ? 'text-muted-foreground' : ''}>{cpl.text}</span>

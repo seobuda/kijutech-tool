@@ -757,7 +757,9 @@ export function ruleCampaignStoppedOrRunaway(a: AccountInput, changeDayOf: (d: D
         const top = topOf(worst.day, worst.day);
         if (!stoppedTop(top.nativeId)) {
           dayFired = true;
-          const urgent = worst.cost >= 3 * a.t.sueloMoneda;
+          // B6 (revisión de la tanda 2): interrumpe el EXCESO sobre el umbral, no el gasto total. Con 10 €/día, 21,40 € es
+          // parte (0,40 € de más); 40 €, interrupción (19 € de más ≥ 3 × el suelo).
+          const urgent = worst.cost - a.t.desbocadaDiaFactor * b.amount >= 3 * a.t.sueloMoneda;
           findings.push(
             draft({
               kind: 'campana_parada_desbocada',
@@ -1071,7 +1073,7 @@ export const countsMany = (x: { countingType?: string | null; category?: string 
  * de sospecha. `real`: el CRM recibió casi tantos leads de Google como conversiones cuenta Google: es una subida de
  * verdad, no una medición inflada (no se avisa).
  */
-export function inflationSignals(a: Pick<AccountInput, 'crm' | 'changes'>, from: string, to: string, obs: number, acts: ActionIn[], conv: (day: string) => number, clicksOn: (day: string) => number): { lines: string[]; second: string[]; real: boolean } {
+export function inflationSignals(a: Pick<AccountInput, 'crm' | 'changes'>, from: string, to: string, obs: number, acts: ActionIn[], conv: (day: string) => number, clicksOn: (day: string) => number, obsAll: number = obs): { lines: string[]; second: string[]; real: boolean } {
   const lines: string[] = [];
   const second: string[] = [];
   let real = false;
@@ -1101,11 +1103,14 @@ export function inflationSignals(a: Pick<AccountInput, 'crm' | 'changes'>, from:
   if (crm && crm.health === 'sana' && crm.completeThrough && crm.dataFrom && crm.dataFrom <= from && crm.completeThrough >= to) {
     let google = 0;
     for (const d of crm.days) if (d.day >= from && d.day <= to) google += d.google;
-    if (google >= obs * 0.7) {
+    // B2 (revisión de la tanda 2): el CRM recibe los leads de TODAS las acciones, así que se compara con la suma de todas
+    // las principales sin llamada (`obsAll`), no con las de una sola: con el formulario inflado (30 contadas, 10 reales) y
+    // otra acción con 15, el CRM tiene 25, que es ≥ 0,7 × 30 pero no ≥ 0,7 × 45.
+    if (google >= obsAll * 0.7) {
       lines.push(`El CRM recibió ${google} lead${google === 1 ? '' : 's'} de anuncios de Google en esos días, parecido a lo que cuenta Google: parece una subida de verdad.`);
       real = true;
     } else {
-      lines.push(`Google Ads cuenta ${round2(obs)} conversiones y al CRM solo llegaron ${google} lead${google === 1 ? '' : 's'} de anuncios de Google en esos días: cuenta de más (o el CRM pierde leads).`);
+      lines.push(`Google Ads cuenta ${round2(obsAll)} conversiones y al CRM solo llegaron ${google} lead${google === 1 ? '' : 's'} de anuncios de Google en esos días: cuenta de más (o el CRM pierde leads).`);
       second.push('crm');
     }
   } else lines.push('Sin CRM con datos al día: no se puede contrastar cuántos leads llegaron de verdad.');
@@ -1244,6 +1249,17 @@ function measurementInflated(a: AccountInput, primary: ActionIn[], convIdx: Map<
   const realUp: string[] = [];
   const alone: string[] = [];
   const convOf = (acts: ActionIn[]) => (day: string) => acts.reduce((s, x) => s + (convIdx.get(`${x.resourceName}|${day}`) ?? 0), 0);
+  // B2: conversiones de todas las acciones principales sin llamada en la ventana (lo que se compara con el CRM).
+  const convAll = convOf(primary);
+  const obsAllOf = (from: string, to: string) => {
+    let n = 0;
+    for (let d = from; d <= to; d = addDays(d, 1)) n += convAll(d);
+    return n;
+  };
+  const signalsOf = (z: { from: string; to: string; obs: number }, acts: ActionIn[]) => inflationSignals(a, z.from, z.to, z.obs, acts, convOf(acts), clicksOn, obsAllOf(z.from, z.to));
+  /** B2: con una segunda señal basta 1,5 veces la tasa (dos acciones que cuentan el mismo envío dan 2,0 y el ruido de 7 días
+   *  la baja de 2 la mitad de las veces); sin ella se sigue pidiendo `medicionInfladaRatio` (2). */
+  const minRatio = (second: string[]) => (second.length ? a.t.medicionInfladaRatioSenal : a.t.medicionInfladaRatio);
 
   /**
    * Revisor: la base de 8 semanas va justo antes de la ventana, así que una inflación que dura se mete en ella y a las dos
@@ -1256,17 +1272,17 @@ function measurementInflated(a: AccountInput, primary: ActionIn[], convIdx: Map<
       return;
     }
     const old = inflationTest(a, convOf(acts), clicksOn, minConv, 28);
-    if (old.status === 'probada' && old.ratio >= a.t.medicionInfladaRatio && old.p < a.t.medicionAlfaSospecha) unchecked.push(causeKey);
+    if (old.status === 'probada' && old.p < a.t.medicionAlfaSospecha && old.ratio >= minRatio(signalsOf(old, acts).second)) unchecked.push(causeKey);
   };
 
   const judge = (z: Extract<InflationTest, { status: 'probada' }>, label: string, causeKey: string, acts: ActionIn[], whole: boolean, minConv: number) => {
-    if (z.ratio < a.t.medicionInfladaRatio || z.p >= a.t.medicionAlfaSospecha) {
+    // B2: las señales se calculan antes del filtro de la tasa, que depende de ellas.
+    const sig = signalsOf(z, acts);
+    if (z.ratio < minRatio(sig.second) || z.p >= a.t.medicionAlfaSospecha) {
       keepAlive(causeKey, acts, minConv);
       return;
     }
     const alarm = z.p < a.t.medicionAlfa;
-    const conv = convOf(acts);
-    const sig = inflationSignals(a, z.from, z.to, z.obs, acts, conv, clicksOn);
     if (sig.real) {
       realUp.push(label);
       return;
@@ -1277,6 +1293,14 @@ function measurementInflated(a: AccountInput, primary: ActionIn[], convIdx: Map<
       return;
     }
     const what = whole ? `la cuenta entera (${label})` : `«${label}»`;
+    // B2: la alarma sola (sin segunda señal) no afirma «inflada»: una subida real (ola de calor, oferta, landing nueva) es
+    // más probable que un fallo de medición. «Medición inflada» a secas solo con una señal que lo prueba (recuento «todas»,
+    // más conversiones que clics o el CRM muy por debajo); un cambio de acción solo apunta, no prueba.
+    const lone = alarm && !sig.second.length;
+    const proven = sig.second.some((x) => x === 'recuento_todas' || x === 'mas_que_clics' || x === 'crm');
+    const title = lone
+      ? `Conversiones muy por encima de lo normal: comprueba que no se cuentan de más (${what}, ${dec1(z.ratio)} veces más conversiones por clic que en sus 8 semanas)`
+      : `${alarm && proven ? 'Medición inflada' : 'Posible medición inflada'}: ${what} cuenta ${dec1(z.ratio)} veces más conversiones por clic que en sus 8 semanas`;
     const perAction: string[] = [];
     if (whole) {
       for (const x of acts) {
@@ -1296,18 +1320,21 @@ function measurementInflated(a: AccountInput, primary: ActionIn[], convIdx: Map<
         causeKey,
         channel: 'parte',
         severity: 'media',
-        title: `${alarm ? 'Medición inflada' : 'Posible medición inflada'}: ${what} cuenta ${dec1(z.ratio)} veces más conversiones por clic que en sus 8 semanas`,
+        title,
         lines: [
           `Del ${z.from} al ${z.to}: ${round2(z.obs)} conversiones con ${Math.round(z.clicks)} clics (${(z.rate * 100).toFixed(2)} %); en las 8 semanas previas convertía el ${(z.rateBase * 100).toFixed(2)} %. Con esa tasa lo esperado eran ${z.mu.toFixed(1)}.`,
           `Probabilidad de tantas en una cuenta sana: ${pctText(z.p)} (binomial negativa, ${kText(z.ki)}).`,
           ...(perAction.length ? [`Por acción en esos 7 días: ${perAction.join('; ')}.`] : []),
           ...(alarm ? [] : [`Es una sospecha, no una alarma: por debajo del ${pctText(a.t.medicionAlfaSospecha)} pero no del ${pctText(a.t.medicionAlfa)}. Se avisa porque hay una segunda señal (abajo).`]),
+          ...(lone ? ['No hay otra señal de fallo de medición: puede ser una subida real (temporada, una oferta, una página nueva). Compruébalo antes de dar las conversiones por buenas.'] : []),
           ...sig.lines,
-          'Revisa el recuento de la acción («una» en leads), si la etiqueta salta al recargar la página de gracias y si dos acciones cuentan el mismo envío. Mientras tanto Smart Bidding puja hacia conversiones que no existen: no subas pujas ni presupuesto por este CPL.'
+          lone
+            ? 'Revisa el recuento de la acción («una» en leads), si la etiqueta salta al recargar la página de gracias y si dos acciones cuentan el mismo envío. Hasta saberlo, no subas pujas ni presupuesto por este CPL.'
+            : 'Revisa el recuento de la acción («una» en leads), si la etiqueta salta al recargar la página de gracias y si dos acciones cuentan el mismo envío. Mientras tanto Smart Bidding puja hacia conversiones que no existen: no subas pujas ni presupuesto por este CPL.'
         ],
-        data: { branch: 'inflada', action: whole ? null : acts[0].resourceName, ...(whole ? { actions: acts.map((x) => x.resourceName) } : {}), level: alarm ? 'alarma' : 'sospecha', from: z.from, to: z.to, obs: round2(z.obs), mu: round2(z.mu), p: z.p, ratio: round2(z.ratio), k: round2(z.ki.k), kSource: z.ki.source, clicks: z.clicks, rate: z.rate, rateBase: z.rateBase, secondSignals: sig.second },
+        data: { branch: 'inflada', action: whole ? null : acts[0].resourceName, ...(whole ? { actions: acts.map((x) => x.resourceName) } : {}), level: lone ? 'alarma_sola' : alarm ? 'alarma' : 'sospecha', from: z.from, to: z.to, obs: round2(z.obs), mu: round2(z.mu), p: z.p, ratio: round2(z.ratio), k: round2(z.ki.k), kSource: z.ki.source, clicks: z.clicks, rate: z.rate, rateBase: z.rateBase, secondSignals: sig.second },
         exposure: null,
-        confidence: alarm ? 'alta' : 'media'
+        confidence: alarm && !lone ? 'alta' : 'media'
       })
     );
   };
@@ -1424,15 +1451,26 @@ export function monthReference(a: Pick<AccountInput, 'goal' | 'budgets' | 'campa
  * Mejora D10: gasto medio de la cuenta por día de la semana (0 = domingo) en las 4 semanas que terminan ayer, solo con
  * días completos. Un día de la semana con menos de 2 días completos usa la media de todos los días completos de esas 4
  * semanas; sin ninguno, null (la proyección vuelve a ser lineal).
+ * B1 (revisión de la tanda 2): solo cuentan los días desde el primero con gasto de la ventana (una cuenta que empezó hace
+ * 10 días no arrastra 18 ceros), y `shape` es la FORMA: el gasto de cada día de la semana ÷ la media de los 7 (null si la
+ * media es 0). El nivel lo pone `monthPace` con los últimos días.
  */
-export function weekdaySpend(a: Pick<AccountInput, 'today' | 'daily' | 'covered'>): { byWeekday: number[]; days: number } | null {
+export function weekdaySpend(a: Pick<AccountInput, 'today' | 'daily' | 'covered'>): { byWeekday: number[]; shape: number[] | null; days: number } | null {
   const sums = Array(7).fill(0) as number[];
   const counts = Array(7).fill(0) as number[];
   let total = 0;
   let days = 0;
+  let firstSpend: string | null = null;
+  for (let i = 28; i >= 1; i--) {
+    const d = addDays(a.today, -i);
+    if (a.covered.has(d) && sumCost(a.daily, d, d) > 0) {
+      firstSpend = d;
+      break;
+    }
+  }
   for (let i = 1; i <= 28; i++) {
     const d = addDays(a.today, -i);
-    if (!a.covered.has(d)) continue;
+    if (!a.covered.has(d) || (firstSpend !== null && d < firstSpend)) continue;
     const cost = sumCost(a.daily, d, d);
     const w = weekdayOf(d);
     sums[w] += cost;
@@ -1442,15 +1480,40 @@ export function weekdaySpend(a: Pick<AccountInput, 'today' | 'daily' | 'covered'
   }
   if (!days) return null;
   const all = total / days;
-  return { byWeekday: sums.map((s, w) => (counts[w] >= 2 ? s / counts[w] : all)), days };
+  const byWeekday = sums.map((s, w) => (counts[w] >= 2 ? s / counts[w] : all));
+  const mean = byWeekday.reduce((x, v) => x + v, 0) / 7;
+  return { byWeekday, shape: mean > 0 ? byWeekday.map((v) => v / mean) : null, days };
+}
+
+/**
+ * B1: días con un cambio del importe de algún presupuesto activo de la cuenta (los compartidos, una vez), ordenados.
+ * El ritmo del mes necesita saber desde cuándo el gasto refleja los presupuestos de hoy.
+ */
+export function accountBudgetChangeDays(a: Pick<AccountInput, 'budgets' | 'campaigns' | 'today' | 'changes'>, changeDayOf: (d: Date) => string = utcDay): string[] {
+  const out: string[] = [];
+  for (const b of a.budgets) {
+    if (!b.amount || b.period === 'CUSTOM_PERIOD') continue;
+    const ids = new Set(a.campaigns.filter((c) => c.budgetNativeId === b.nativeId && campaignActiveOn(c, a.today)).map((c) => c.nativeId));
+    if (!ids.size) continue;
+    out.push(...budgetChangeDays(a, b.nativeId, ids, changeDayOf));
+  }
+  return [...new Set(out)].sort();
 }
 
 /**
  * Ritmo del mes: gasto hasta ayer, proyección a fin de mes y su relación con la referencia. Mejora D10: los días que
- * faltan (hoy incluido) se proyectan con el gasto medio de su día de la semana de las 4 últimas semanas (un negocio que
- * gasta menos el fin de semana no se «desboca» por empezar el mes en lunes); sin esas semanas, lineal como antes.
+ * faltan (hoy incluido) se proyectan con la FORMA de las 4 últimas semanas (un negocio que gasta menos el fin de semana no
+ * se «desboca» por empezar el mes en lunes); sin esas semanas, lineal como antes.
+ * B1 (revisión de la tanda 2): el NIVEL sale de los 7 últimos días completos, no de las 4 semanas: tras bajar el
+ * presupuesto el día 1, lo que falta se proyecta con el gasto nuevo, no con el de antes. Si en esos 7 días cambió el
+ * importe de un presupuesto, solo cuentan los días posteriores al cambio; con menos de 3, el ritmo no se afirma
+ * (`pending`, con el motivo). nivel = Σ coste de esos días ÷ Σ forma de su día de la semana; resto = Σ forma × nivel.
+ * Sin `changes` (Cartera los pasa cuando los tiene) no se sabe de cambios y el nivel son los 7 días.
  */
-export function monthPace(a: Pick<AccountInput, 'goal' | 'budgets' | 'campaigns' | 'today' | 'daily' | 'covered'>): { spent: number; projection: number; reference: { amount: number; mode: 'acuerdo' | 'presupuestos' } | null; ratio: number | null; elapsed: number; complete: boolean; method: 'dia_semana' | 'lineal' } {
+export function monthPace(
+  a: Pick<AccountInput, 'goal' | 'budgets' | 'campaigns' | 'today' | 'daily' | 'covered'> & Partial<Pick<AccountInput, 'changes'>>,
+  changeDayOf: (d: Date) => string = utcDay
+): { spent: number; projection: number; reference: { amount: number; mode: 'acuerdo' | 'presupuestos' } | null; ratio: number | null; elapsed: number; complete: boolean; method: 'dia_semana' | 'lineal'; level: number | null; levelDays: number; lastChange: string | null; pending: string | null } {
   const first = `${a.today.slice(0, 8)}01`;
   const yesterday = addDays(a.today, -1);
   const elapsed = daysBetween(first, a.today);
@@ -1459,11 +1522,25 @@ export function monthPace(a: Pick<AccountInput, 'goal' | 'budgets' | 'campaigns'
   for (let d = first; d <= yesterday; d = addDays(d, 1)) if (!a.covered.has(d)) complete = false;
   const dim = daysInMonth(a.today);
   const ws = weekdaySpend(a);
+  // B1: días de nivel: los 7 últimos días completos; tras un cambio de importe en ellos, solo los posteriores.
+  const changeDays = a.changes ? accountBudgetChangeDays({ ...a, changes: a.changes }, changeDayOf) : [];
+  const from7 = addDays(a.today, -7);
+  const lastChange = changeDays.filter((d) => d >= from7 && d <= a.today).pop() ?? null;
+  const levelDays: string[] = [];
+  for (let i = 7; i >= 1; i--) {
+    const d = addDays(a.today, -i);
+    if (a.covered.has(d) && (!lastChange || d > lastChange)) levelDays.push(d);
+  }
+  let pending: string | null = null;
+  if (lastChange && levelDays.length < 3) pending = `cambio de presupuesto el ${lastChange}: el ritmo se recalcula con 3 días completos después del cambio`;
   let projection: number;
   let method: 'dia_semana' | 'lineal';
-  if (ws) {
+  let level: number | null = null;
+  const shapeSum = ws?.shape ? levelDays.reduce((x, d) => x + ws.shape![weekdayOf(d)], 0) : 0;
+  if (ws?.shape && levelDays.length && shapeSum > 0) {
+    level = levelDays.reduce((x, d) => x + sumCost(a.daily, d, d), 0) / shapeSum;
     let rest = 0;
-    for (let i = elapsed; i < dim; i++) rest += ws.byWeekday[weekdayOf(addDays(first, i))];
+    for (let i = elapsed; i < dim; i++) rest += ws.shape[weekdayOf(addDays(first, i))] * level;
     projection = round2(spent + rest);
     method = 'dia_semana';
   } else {
@@ -1471,7 +1548,7 @@ export function monthPace(a: Pick<AccountInput, 'goal' | 'budgets' | 'campaigns'
     method = 'lineal';
   }
   const reference = monthReference(a);
-  return { spent, projection, reference, ratio: reference && elapsed > 0 ? projection / reference.amount : null, elapsed, complete, method };
+  return { spent, projection, reference, ratio: reference && elapsed > 0 ? projection / reference.amount : null, elapsed, complete, method, level: level === null ? null : round2(level), levelDays: levelDays.length, lastChange, pending };
 }
 
 /** Mejora D10: banda del ritmo que se estrecha con el mes (±20 % hasta el día 10, ±15 % hasta el 15, ±10 % después). */
@@ -1539,11 +1616,16 @@ export function rulePacing(a: AccountInput, changeDayOf: (d: Date) => string = u
   const findings: FindingDraft[] = [];
   const notes: string[] = [];
   const unchecked: string[] = [];
-  const pace = monthPace(a);
+  const pace = monthPace(a, changeDayOf);
   const dayOfMonth = Number(a.today.slice(8, 10));
   if (!pace.complete) return { outcome: 'no_comprobado', reason: 'faltan días completos del mes en curso', findings: [], dataThrough: null };
   const band = paceBand(dayOfMonth, a.t);
-  if (pace.reference && pace.ratio !== null && dayOfMonth >= a.t.ritmoDesdeDia) {
+  const paceKey = `ritmo:${a.accountId}:${a.today.slice(0, 7)}`;
+  if (pace.pending && dayOfMonth >= a.t.ritmoDesdeDia) {
+    // B1: tras un cambio de presupuesto con menos de 3 días completos, ni se avisa ni se resuelve a ciegas un aviso vivo.
+    notes.push(pace.pending);
+    unchecked.push(paceKey);
+  } else if (pace.reference && pace.ratio !== null && dayOfMonth >= a.t.ritmoDesdeDia) {
     const over = pace.ratio > 1 + band;
     const under = pace.ratio < 1 - band;
     // Sin acuerdo, la suma de presupuestos es un techo, no un objetivo: solo se avisa de pasarse (desviación justificada en
@@ -1556,13 +1638,15 @@ export function rulePacing(a: AccountInput, changeDayOf: (d: Date) => string = u
           kind: 'ritmo_gasto',
           scope: 'cuenta',
           campaignNativeId: null,
-          causeKey: `ritmo:${a.accountId}:${a.today.slice(0, 7)}`,
+          causeKey: paceKey,
           channel: 'parte',
           severity: 'media',
           title: `${a.name}: el mes acabará en ${money(pace.projection, a.currency)} (${over ? '+' : ''}${Math.round((pace.ratio - 1) * 100)} % frente a ${pace.reference.mode === 'acuerdo' ? 'lo acordado' : 'la suma de presupuestos'})`,
           lines: [
             `Gastado hasta ayer: ${money(pace.spent, a.currency)} en ${pace.elapsed} días.`,
-            pace.method === 'dia_semana' ? 'Lo que falta del mes se proyecta con el gasto medio de cada día de la semana de las 4 últimas semanas.' : 'Proyección lineal (aún no hay 4 semanas de días completos).',
+            pace.method === 'dia_semana'
+              ? `Lo que falta del mes se proyecta con el gasto medio de ${pace.lastChange ? `los ${pace.levelDays} días desde el cambio de presupuesto del ${pace.lastChange}` : `los últimos ${pace.levelDays} días`}, repartido según cada día de la semana de las 4 últimas semanas.`
+              : 'Proyección lineal (aún no hay 4 semanas de días completos).',
             `${pace.reference.mode === 'acuerdo' ? 'Presupuesto mensual del acuerdo' : 'Suma de presupuestos diarios por los días activos del mes'}: ${money(pace.reference.amount, a.currency)}.`,
             ...(rec?.kind === 'cifra'
               ? [`Para acabar el mes en ${money(pace.reference.amount, a.currency)}, la suma de presupuestos diarios debería pasar de ${money(budgetsNow, a.currency)} a unos ${money(rec.amount, a.currency)} (supone que el gasto sigue al presupuesto; en campañas que no lo agotan, cambiarlo mueve menos).`]
@@ -1571,7 +1655,7 @@ export function rulePacing(a: AccountInput, changeDayOf: (d: Date) => string = u
                 : []),
             `Banda de hoy: ±${Math.round(band * 100)} % (se estrecha con el mes: ±${Math.round(a.t.ritmoBandaInicio * 100)} % hasta el día 10, ±${Math.round(a.t.ritmoBandaMedia * 100)} % hasta el 15 y ±${Math.round(a.t.ritmoBanda * 100)} % después).`
           ],
-          data: { projection: pace.projection, reference: pace.reference, ratio: round2(pace.ratio), band, method: pace.method, budgetsNow, recommendedDaily: rec?.kind === 'cifra' ? rec.amount : null },
+          data: { projection: pace.projection, reference: pace.reference, ratio: round2(pace.ratio), band, method: pace.method, level: pace.level, levelDays: pace.levelDays, lastChange: pace.lastChange, budgetsNow, recommendedDaily: rec?.kind === 'cifra' ? rec.amount : null },
           exposure: round2(Math.abs(pace.projection - pace.reference.amount))
         })
       );
@@ -1840,6 +1924,12 @@ export const BIDDING_MENTION_SHARE = 0.1;
  */
 const BIDDING_CAMPAIGN_KINDS = new Set<FindingKind>(['campana_parada_desbocada']);
 const BIDDING_ACCOUNT_KINDS = new Set<FindingKind>(['medicion_rota', 'llamadas', 'ritmo_gasto']);
+/**
+ * Revisor de la tanda 2: causas que comparan el gasto con el PRESUPUESTO (aritmética, no historia): que la puja aprenda no
+ * las hace menos ciertas. Se menciona el estado de la puja, pero no se rebaja: el día por encima de 2,1 × el presupuesto,
+ * el mes por encima de lo que permite y el presupuesto agotado antes de la hora, de cualquier ámbito.
+ */
+const BIDDING_BUDGET_MATH = /^(desbocadadia|desbocadames|agotado):/;
 
 /** Estados actuales (de los últimos días) que mueven los datos, por campaña. */
 export function currentBidding(a: Pick<AccountInput, 'bidding' | 'today'>): Map<string, BiddingSummary> {
@@ -1884,8 +1974,15 @@ export function applyBiddingContext(r: RuleResult, a: AccountInput): RuleResult 
     // Una medición rota con la puja aprendiendo por un cambio de conversiones, o limitada por pocos datos (consecuencia
     // típica de que las conversiones se cayeron), no baja: sería un razonamiento circular (revisor).
     const reinforce = d.kind === 'medicion_rota' && states.every((s) => learnsFromConversionChange(s.last.biddingStatus) || /LIMITED_BY_DATA/.test(s.last.biddingStatus ?? ''));
-    const lowered = !reinforce && d.confidence === 'alta' && (share === null || share >= BIDDING_ACCOUNT_SHARE);
-    const tail = reinforce ? 'Ese estado de la puja es más bien una consecuencia o un cambio de la medición: refuerza este aviso, no lo rebaja.' : lowered ? 'Por eso la confianza de este aviso baja a media.' : '';
+    const budgetMath = BIDDING_BUDGET_MATH.test(d.causeKey);
+    const lowered = !reinforce && !budgetMath && d.confidence === 'alta' && (share === null || share >= BIDDING_ACCOUNT_SHARE);
+    const tail = reinforce
+      ? 'Ese estado de la puja es más bien una consecuencia o un cambio de la medición: refuerza este aviso, no lo rebaja.'
+      : budgetMath
+        ? 'Este aviso compara el gasto con el presupuesto: el estado de la puja no lo hace menos cierto.'
+        : lowered
+          ? 'Por eso la confianza de este aviso baja a media.'
+          : '';
     return {
       ...d,
       confidence: lowered ? 'media' : d.confidence,
@@ -1895,7 +1992,9 @@ export function applyBiddingContext(r: RuleResult, a: AccountInput): RuleResult 
   };
   const findings = r.findings.map((d) => {
     // De la regla 4 solo la desbocada (gasto frente a lo típico): una campaña parada es un cero duro, no una comparación.
-    if (BIDDING_CAMPAIGN_KINDS.has(d.kind) && d.scope === 'campana' && d.campaignNativeId && d.causeKey.startsWith('desbocada')) {
+    // Revisor de la tanda 2: `desbocada:` (la del latido) se rebaja; `desbocadadia:`/`desbocadames:` comparan con el
+    // presupuesto y solo se mencionan (`BIDDING_BUDGET_MATH`, dentro de `lower`).
+    if (BIDDING_CAMPAIGN_KINDS.has(d.kind) && d.scope === 'campana' && d.campaignNativeId && /^desbocada(dia|mes)?:/.test(d.causeKey)) {
       const s = ctx.get(d.campaignNativeId);
       return s ? lower(d, [s], [biddingLine(s, camp(s.campaign))], null) : d;
     }

@@ -56,7 +56,8 @@ export type DiagFact = { kind: string; title: string; campaignNativeId: string |
 /** Mejora D1: una medición rota en nivel «sospecha» entra en el árbol con confianza «media», no como hecho firme. */
 export function factConfidence(f: { kind: string; evidence: unknown }): 'alta' | 'media' {
   const level = (f.evidence as { data?: { level?: unknown } } | null)?.data?.level;
-  return f.kind === 'medicion_rota' && level === 'sospecha' ? 'media' : 'alta';
+  // B2 (tanda 2): la alarma sin segunda señal de la rama inflada tampoco es un hecho firme.
+  return f.kind === 'medicion_rota' && (level === 'sospecha' || level === 'alarma_sola') ? 'media' : 'alta';
 }
 /** Curva de madurez de una acción: F[edad en días] = parte de las conversiones ya registradas (5.4). */
 export type LagCurve = { action: string; F: number[] };

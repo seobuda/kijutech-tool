@@ -319,6 +319,22 @@ export async function lastChangeByAccount(tenantId: string): Promise<Map<string,
   return new Map([...rows].map((r) => [r.account_id, { changeAt: new Date(r.change_at), userEmail: r.user_email, actorClass: r.actor_class, resourceType: r.resource_type }]));
 }
 
+/** B1: cambios de presupuesto (recurso CAMPAIGN_BUDGET) por cuenta desde `since`, con la forma que leen las reglas. */
+export async function budgetChangesByAccount(tenantId: string, accountIds: string[], since: Date): Promise<Map<string, ChangeIn[]>> {
+  const out = new Map<string, ChangeIn[]>();
+  if (!accountIds.length) return out;
+  const rows = await db
+    .select()
+    .from(adsChangeEvents)
+    .where(and(eq(adsChangeEvents.tenantId, tenantId), inArray(adsChangeEvents.accountId, accountIds), gte(adsChangeEvents.changeAt, since), sql`upper(${adsChangeEvents.resourceType}) = 'CAMPAIGN_BUDGET'`));
+  for (const c of rows) {
+    const list = out.get(c.accountId) ?? [];
+    list.push({ changeAt: c.changeAt, userEmail: c.userEmail, actorClass: c.actorClass, clientType: c.clientType, resourceType: c.resourceType, campaignNativeId: c.campaignNativeId, operation: c.operation, changedFields: c.changedFields ?? [], newValue: c.newValue ?? null, changedResource: c.changedResource });
+    out.set(c.accountId, list);
+  }
+  return out;
+}
+
 /** Cambios de una cuenta (línea de tiempo del expediente). */
 export async function changesOf(accountId: string, limit = 60): Promise<{ changeAt: Date; userEmail: string | null; actorClass: string; resourceType: string | null; operation: string | null; campaignNativeId: string | null; changedFields: string[] }[]> {
   const rows = await db

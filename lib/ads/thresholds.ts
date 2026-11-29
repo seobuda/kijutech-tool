@@ -35,6 +35,8 @@ export type Thresholds = {
   medicionMinConversionesCuenta: number;
   /** Mejora D9: medición inflada si la tasa de conversión de 7 días es al menos estas veces la de las 8 semanas previas. */
   medicionInfladaRatio: number;
+  /** B2 (tanda 2): la misma tasa cuando hay una segunda señal (recuento «todas», más conversiones que clics, acción cambiada o CRM). */
+  medicionInfladaRatioSenal: number;
   /** Paso 3 (auditoría de higiene, diseño §13.2): socios de búsqueda avalados (conversiones y CPL frente a Google). */
   auditSociosMinConv: number;
   auditSociosFactorCpl: number;
@@ -53,7 +55,7 @@ export type Thresholds = {
   /** Paso 4 (lote de términos, diseño §14): gasto mínimo para preguntar al juez (× CPL máximo) y su confianza mínima. */
   terminosJuezGastoMin: number;
   terminosJuezConfianza: number;
-  /** Paso 4: como mucho tantos términos al juez por cuenta y lote (los de más gasto primero). */
+  /** Paso 4 (B4 de la tanda 2): como mucho tantas preguntas NUEVAS al juez por cuenta y lote; lo que ya está en caché no cuenta. */
   terminosJuezMaxPorLote: number;
   /** Paso 4: hallazgo 9, parte del gasto del día que se lleva un término nuevo. */
   terminosNuevoPctDia: number;
@@ -119,7 +121,7 @@ export type Thresholds = {
   paradaMaxHoras: number;
   /** D4: si hoy ya gastó esta parte del presupuesto diario, el cero no es «parada» sino presupuesto agotado (regla 8). */
   paradaAgotadoPct: number;
-  /** D3: un día con gasto por encima de estas veces el presupuesto de ese día (Google no debería pasar de 2). */
+  /** D3: un día con gasto por encima de estas veces el presupuesto de ese día (Google no debería pasar de 2; 2,1 por el margen del informe). */
   desbocadaDiaFactor: number;
   /** D3: gasto del mes hasta ayer frente a 30,4 × presupuesto × parte del mes transcurrida, y día desde el que se mira. */
   desbocadaMesFactor: number;
@@ -156,6 +158,7 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
   medicionAlfaSospecha: 0.02,
   medicionMinConversionesCuenta: 15,
   medicionInfladaRatio: 2,
+  medicionInfladaRatioSenal: 1.5,
   auditSociosMinConv: 3,
   auditSociosFactorCpl: 1.2,
   auditZonaFueraPct: 0.1,
@@ -205,7 +208,9 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
   // --- Mejora D3, D4, D6 y D10 ---
   paradaMaxHoras: 8,
   paradaAgotadoPct: 0.9,
-  desbocadaDiaFactor: 2,
+  // B6: 2,1 y no 2: el gasto de un día que da la API puede quedar un poco por encima del doble (clics que llegan tarde;
+  // Google abona el exceso en la factura, no en el informe). Margen del 5 % hasta calibrarlo con una cuenta real.
+  desbocadaDiaFactor: 2.1,
   desbocadaMesFactor: 1.15,
   desbocadaMesDesdeDia: 8,
   ritmoBandaInicio: 0.2,
@@ -236,6 +241,7 @@ export const THRESHOLD_LIMITS: Record<keyof Thresholds, { min: number; max: numb
   medicionAlfaSospecha: { min: 0.0001, max: 0.1, label: 'Medición: umbral de sospecha (solo avisa con una segunda señal: CRM, formulario cambiado o prueba del formulario)' },
   medicionMinConversionesCuenta: { min: 5, max: 1000, label: 'Medición: conversiones mínimas en 8 semanas de la cuenta entera (suma de acciones)' },
   medicionInfladaRatio: { min: 1.2, max: 10, label: 'Medición inflada: tasa de conversión de 7 días frente a la de 8 semanas (2 = el doble)' },
+  medicionInfladaRatioSenal: { min: 1.2, max: 10, label: 'Medición inflada: tasa de 7 días frente a la de 8 semanas cuando hay una segunda señal' },
   auditSociosMinConv: { min: 1, max: 100, label: 'Auditoría · socios: conversiones mínimas de socios en 30 días para avalarlos' },
   auditSociosFactorCpl: { min: 1, max: 5, label: 'Auditoría · socios: CPL de socios como mucho estas veces el de Google' },
   auditZonaFueraPct: { min: 0.01, max: 1, label: 'Auditoría · zona: parte del gasto fuera de la zona segmentada (0,10 = 10 %)' },
@@ -247,7 +253,7 @@ export const THRESHOLD_LIMITS: Record<keyof Thresholds, { min: number; max: numb
   fichaMesesFrescura: { min: 1, max: 24, label: 'Ficha: meses desde la última confirmación de un dato (NEG-07)' },
   terminosJuezGastoMin: { min: 0, max: 5, label: 'Términos · juez: gasto mínimo del término para preguntarle (× CPL máximo)' },
   terminosJuezConfianza: { min: 0.5, max: 0.99, label: 'Términos · juez: confianza mínima para proponer (0,85 = 85 %)' },
-  terminosJuezMaxPorLote: { min: 0, max: 1000, label: 'Términos · juez: como mucho tantos términos por cuenta y lote' },
+  terminosJuezMaxPorLote: { min: 0, max: 1000, label: 'Términos · juez: como mucho tantas preguntas nuevas por cuenta y lote (lo que ya está en la caché no cuenta)' },
   terminosNuevoPctDia: { min: 0.05, max: 1, label: 'Términos · hallazgo 9: parte del gasto del día que se lleva un término nuevo' },
   terminosNgramaMinTerminos: { min: 2, max: 50, label: 'Términos · fragmento sin resultado: términos mínimos' },
   terminosNgramaFactorCpl: { min: 1, max: 20, label: 'Términos · fragmento sin resultado: gasto mínimo (× CPL máximo)' },

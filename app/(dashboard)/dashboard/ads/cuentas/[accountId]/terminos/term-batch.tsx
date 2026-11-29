@@ -168,7 +168,7 @@ function Header({ view, canEdit }: { view: TermBatchView; canEdit: boolean }) {
           <p className="text-muted-foreground">
             Juez (IA pequeña):{' '}
             {s.judge.mode === 'simulado' ? 'simulado (sin gasto)' : s.judge.mode === 'real' ? `${s.judge.asked} preguntados en ${s.judge.calls} llamadas, ${s.judge.cached} de la caché${s.judge.failed ? `, ${s.judge.failed} llamadas fallidas` : ''}${typeof s.judge.costUsd === 'number' ? `, ${s.judge.costUsd.toLocaleString('es-ES', { maximumFractionDigits: 3 })} $ de IA` : ''}` : `apagado (${s.judge.reason})`}
-            {s.judge.capped > 0 ? `; ${s.judge.capped} sin revisar por el tope del lote` : ''}. Embeddings: {s.embeddings.used ? (s.embeddings.simHigh !== null ? `umbral de la cuenta ${s.embeddings.simHigh.toFixed(2)}` : 'sin umbral (pocos protegidos para calcularlo)') : s.embeddings.error ? `no disponibles (${s.embeddings.error})` : 'no usados'}.
+            {s.judge.capped > 0 ? `; quedan ${s.judge.capped} términos de la cola por juzgar: entran en el siguiente lote` : ''}. Embeddings: {s.embeddings.used ? (s.embeddings.simHigh !== null ? `umbral de la cuenta ${s.embeddings.simHigh.toFixed(2)}` : 'sin umbral (pocos protegidos para calcularlo)') : s.embeddings.error ? `no disponibles (${s.embeddings.error})` : 'no usados'}.
           </p>
         )}
         {canEdit && (

@@ -36,7 +36,7 @@ vi.mock('@/lib/ai/gateway', () => {
   };
 });
 
-import { aggregateTerms, buildProposals, classify, freeIsPurchaseIntent, intentMatch, judgeEligible, lowSimilarityCut, MIN_REAL_CONVERSION, normTerm, placeCounts, type JudgeVerdict, type TermCtx, type TermDayRow, type TermFicha } from '@/lib/ads/term-rules';
+import { aggregateTerms, buildProposals, classify, fnv1a32, freeIsPurchaseIntent, intentMatch, judgeEligible, judgeOrder, judgeQueue, JUDGE_SELECT_MAX, lowSimilarityCut, MIN_REAL_CONVERSION, normTerm, placeCounts, type JudgeVerdict, type TermCtx, type TermDayRow, type TermFicha } from '@/lib/ads/term-rules';
 import { JUDGE_EVAL_SUITE, judgeEvalCases } from '@/lib/ads/term-evals';
 import { checkApplyRequest, type ApplyCandidate } from '@/lib/ads/write-rules';
 import { scoreOf } from '@/lib/ai/prompt-evals';
@@ -64,6 +64,8 @@ describe('Google Ads · D7: palabras que venden en captación local', () => {
     expect(freeIsPurchaseIntent('presupuesto gratis reforma baño')).toBe(true);
     expect(freeIsPurchaseIntent('presupuesto reforma baño cocina gratis')).toBe(false); // a 4 palabras
     expect(freeIsPurchaseIntent('fontanero gratis')).toBe(false);
+    // B5: cuatro palabras más que, con «gratis», son compra en captación local.
+    for (const t of ['instalacion gratis aire acondicionado', 'primera cita gratis', 'asesoramiento gratuito', 'informacion gratis reforma']) expect(freeIsPurchaseIntent(t)).toBe(true);
     expect(intentMatch('presupuesto gratis reforma baño', REF, [])).toBeNull();
     expect(intentMatch('reforma cocina valoracion gratuita', REF, [])).toBeNull();
     expect(intentMatch('abogado primera consulta gratuita', LAB, [])).toBeNull();
@@ -110,8 +112,15 @@ describe('Google Ads · D7: palabras que venden en captación local', () => {
   it('«gratis» y «curso» en frase: R1 solo con 3 términos distintos sin servicios; si bloquea algo bueno, R2', () => {
     const two = run([row('tuberia gratis', '2026-11-20'), row('grifo gratis', '2026-11-20')], FONTA);
     expect(two.proposals.find((p) => p.text === 'gratis')).toMatchObject({ risk: 'R2', matchType: 'PHRASE' });
+    // B5 (revisión de la tanda 2): «gratis» sola nunca con un clic, ni con 3 términos sin servicio; la palabra bloquearía
+    // también «presupuesto gratis fontanero», que aún no ha salido. Las exactas de cada término no cambian.
     const three = run([row('tuberia gratis', '2026-11-20'), row('grifo gratis', '2026-11-20'), row('fontanero gratis', '2026-11-20')], FONTA);
-    expect(three.proposals.find((p) => p.text === 'gratis')).toMatchObject({ risk: 'R1' });
+    const freePhrase = three.proposals.find((p) => p.text === 'gratis');
+    expect(freePhrase).toMatchObject({ risk: 'R2', matchType: 'PHRASE' });
+    expect(freePhrase!.evidence.reason).toMatch(/presupuesto gratis/);
+    // «curso» con 3 términos distintos sin servicio sí sigue en R1 (no es la palabra «gratis»).
+    const curso = run([row('curso tuberia', '2026-11-20'), row('curso grifo', '2026-11-20'), row('curso fontanero', '2026-11-20')], FONTA);
+    expect(curso.proposals.find((p) => p.text === 'curso')).toMatchObject({ risk: 'R1', matchType: 'PHRASE' });
     const service = run([row('tuberia gratis', '2026-11-20'), row('grifo gratis', '2026-11-20'), row('desatascos gratis', '2026-11-20')], FONTA);
     expect(service.proposals.find((p) => p.text === 'gratis')).toMatchObject({ risk: 'R2' });
     // «madrid» fuera de zona para Valencia, pero también bloquearía «reformas calle madrid valencia» (relacionado).
@@ -169,6 +178,51 @@ describe('Google Ads · D8: el juez ve la cola larga', () => {
     expect(lowSimilarityCut([0.5, 0.6])).toBeNull();
     const v = Array.from({ length: 30 }, (_, i) => i / 30);
     expect(lowSimilarityCut(v)).toBeCloseTo(2 / 30, 5);
+  });
+});
+
+describe('Google Ads · tanda 2, B3 y B4: qué se pregunta al juez y con quién va', () => {
+  // 100 «poco parecidos» (low-*) y 100 de gasto (high-*), con el gasto descendente en el mismo orden.
+  const low = Array.from({ length: 100 }, (_, i) => ({ termNorm: `low ${i}`, low: true }));
+  const high = Array.from({ length: 100 }, (_, i) => ({ termNorm: `high ${i}`, low: false }));
+  const SEED = 'cuenta-1|2026-11-28';
+
+  it('FNV-1a de 32 bits: valores de referencia («» = 0x811c9dc5, «a» = 0xe40c292c)', () => {
+    expect(fnv1a32('')).toBe(0x811c9dc5);
+    expect(fnv1a32('a')).toBe(0xe40c292c);
+  });
+
+  it('B3: sin mezclar, los 4 primeros lotes de 25 serían todo «poco parecidos»; mezclados, ningún lote pasa de 18 (media 12,5)', () => {
+    const ordered = judgeOrder([...low, ...high], (x) => x.low, 200);
+    // Orden de prioridad: los 100 poco parecidos (media plaza del tope de 200) y luego los de gasto.
+    expect(ordered.slice(0, 100).every((x) => x.low)).toBe(true);
+    const q = judgeQueue(ordered, () => false, 200, SEED);
+    expect(q).toHaveLength(200);
+    const perBatch = Array.from({ length: 8 }, (_, b) => q.slice(b * 25, b * 25 + 25).filter((x) => x.low).length);
+    expect(perBatch.reduce((s, n) => s + n, 0)).toBe(100);
+    expect(Math.max(...perBatch)).toBeLessThanOrEqual(18);
+    // Con esta semilla: 9, 11, 13, 16, 14, 12, 12 y 13 (antes de mezclar: 25, 25, 25, 25, 0, 0, 0, 0).
+    expect(perBatch).toEqual([9, 11, 13, 16, 14, 12, 12, 13]);
+    // Determinista: misma semilla, mismo orden; otro día, otro reparto (pero los mismos términos).
+    expect(judgeQueue(ordered, () => false, 200, SEED)).toEqual(q);
+    const other = judgeQueue(ordered, () => false, 200, 'cuenta-1|2026-11-29');
+    expect(other).not.toEqual(q);
+    expect(new Set(other.map((x) => x.termNorm))).toEqual(new Set(q.map((x) => x.termNorm)));
+  });
+
+  it('B4: el tope cuenta solo las preguntas nuevas; con los 200 primeros en caché entran los 100 siguientes de la cola', () => {
+    const tail = Array.from({ length: 300 }, (_, i) => ({ termNorm: `t${String(i).padStart(3, '0')}`, low: false }));
+    const ordered = judgeOrder(tail, () => false, 200);
+    expect(ordered).toHaveLength(300); // antes se cortaba a 200: el resto no entraba nunca
+    const cached = new Set(ordered.slice(0, 200).map((x) => x.termNorm));
+    const q = judgeQueue(ordered, (n) => cached.has(n), 200, SEED);
+    expect(q).toHaveLength(100);
+    expect(q.every((x) => !cached.has(x.termNorm))).toBe(true);
+    // Con 50 plazas, los 50 primeros sin veredicto según la prioridad (t200…t249), en otro orden.
+    const q50 = judgeQueue(ordered, (n) => cached.has(n), 50, SEED);
+    expect(q50.map((x) => x.termNorm).sort()).toEqual(Array.from({ length: 50 }, (_, i) => `t${200 + i}`));
+    // Tope de seguridad de la consulta de caché.
+    expect(judgeOrder(Array.from({ length: 2500 }, (_, i) => i), () => false, 200)).toHaveLength(JUDGE_SELECT_MAX);
   });
 });
 

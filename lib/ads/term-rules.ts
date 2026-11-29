@@ -187,7 +187,7 @@ const fractionalConversion = (conv: number) => conv > 0 && conv < MIN_REAL_CONVE
 
 const FREE_WORD = /^(gratis|gratuit[oa]s?)$/;
 /** «Presupuesto gratis», «primera consulta gratuita»: en servicios locales son de las búsquedas con más intención (D7.1). */
-const FREE_IS_INTENT = new Set(['presupuesto', 'presupuestos', 'consulta', 'consultas', 'visita', 'visitas', 'valoracion', 'diagnostico', 'estudio', 'revision', 'desplazamiento', 'envio', 'prueba', 'tasacion', 'medicion']);
+const FREE_IS_INTENT = new Set(['presupuesto', 'presupuestos', 'consulta', 'consultas', 'visita', 'visitas', 'valoracion', 'diagnostico', 'estudio', 'revision', 'desplazamiento', 'envio', 'prueba', 'tasacion', 'medicion', 'cita', 'citas', 'instalacion', 'asesoramiento', 'informacion']);
 
 /** ¿Cada «gratis/gratuito» del término va a tres palabras o menos de algo que se pide antes de contratar? */
 export function freeIsPurchaseIntent(termNormalized: string): boolean {
@@ -348,6 +348,63 @@ export function lowSimilarityCut(values: number[]): number | null {
   if (values.length < 20) return null;
   const s = [...values].sort((a, b) => a - b);
   return s[Math.floor(0.1 * (s.length - 1))];
+}
+
+/** B4 (revisión de la tanda 2): máximo de términos de la cola que se miran en la caché del juez en cada lote (seguridad de la
+ *  consulta). El tope `terminosJuezMaxPorLote` ya no corta esta lista: limita solo las preguntas NUEVAS al juez. */
+export const JUDGE_SELECT_MAX = 2000;
+
+/**
+ * Orden de prioridad de la cola del juez (D8): primero los muy poco parecidos a los servicios, con media plaza del tope como
+ * mucho para no desplazar a los de más gasto, y luego el resto por gasto. `wanted` llega ordenado por gasto. Es la lista
+ * entera (hasta `JUDGE_SELECT_MAX`), no los `max` primeros: lo ya juzgado está en caché y no gasta plaza (B4).
+ */
+export function judgeOrder<T>(wanted: T[], isLow: (x: T) => boolean, max: number): T[] {
+  const lowFirst = wanted.filter(isLow).slice(0, Math.floor(max / 2));
+  const lowSet = new Set(lowFirst);
+  return [...lowFirst, ...wanted.filter((a) => !lowSet.has(a))].slice(0, JUDGE_SELECT_MAX);
+}
+
+/** FNV-1a de 32 bits: huella estable y sin dependencias para repartir términos entre lotes. */
+export function fnv1a32(s: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
+/**
+ * Huella para mezclar: FNV-1a con el remate de MurmurHash3 (fmix32). Sin el remate, términos que solo difieren en la última
+ * letra («low 12», «low 13») caen juntos al ordenar (la última letra apenas mueve los bits altos) y los lotes no se mezclan.
+ */
+export function mixHash(s: string): number {
+  let h = fnv1a32(s);
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35);
+  h ^= h >>> 16;
+  return h >>> 0;
+}
+
+/**
+ * B3 y B4 (revisión de la tanda 2): qué se pregunta al juez en este lote y en qué orden.
+ * - De la cola ordenada por prioridad, solo lo que no tiene veredicto en caché, y como mucho `maxNew` (el tope cuenta las
+ *   preguntas nuevas; así la cola larga va entrando lote a lote en vez de elegir siempre los mismos 200).
+ * - La prioridad decide QUIÉN entra, no CON QUIÉN va: se mezcla con una huella de `semilla|término` antes de partir en
+ *   lotes de 25, para que la guarda de lote anómalo (> 60 % «ajeno», `parseJudgeResponse`) vea lotes mezclados y no
+ *   anule los de «poco parecidos». La semilla es la cuenta y el día: el mismo lote repetido da el mismo orden (pruebas y
+ *   caché estables) y cada día se reparte distinto.
+ */
+export function judgeQueue<T extends { termNorm: string }>(ordered: T[], judged: (termNorm: string) => boolean, maxNew: number, seed: string): T[] {
+  return ordered
+    .filter((t) => !judged(t.termNorm))
+    .slice(0, Math.max(0, maxNew))
+    .map((t) => ({ t, h: mixHash(`${seed}|${t.termNorm}`) }))
+    .sort((x, y) => x.h - y.h || (x.t.termNorm < y.t.termNorm ? -1 : x.t.termNorm > y.t.termNorm ? 1 : 0))
+    .map((x) => x.t);
 }
 
 /** Gasto (× CPL máximo) por debajo del cual una exacta del juez es «cola larga»: R2, se revisa y se pega a mano. Es el
@@ -512,13 +569,16 @@ export function buildProposals(classes: TermClass[], aggs: Map<string, TermAgg>,
       }
       const lines = items.map((c) => termLine(c, aggs.get(c.termNorm)!, camp));
       const draft: ProposalDraft = { kind: 'negativa', motive: g.motive, risk: 'R1', text: display, textNorm: g.frag, matchType: 'PHRASE', level: 'campana', campaignNativeId: camp, termNorms: items.map((c) => c.termNorm), cost: r2(lines.reduce((s, x) => s + x.cost, 0)), clicks: lines.reduce((s, x) => s + x.clicks, 0), conversions: r2(lines.reduce((s, x) => s + x.conv, 0)), reviewMonths: null, evidence: { reason: items[0].reason, terms: lines } };
+      // B5 (revisión de la tanda 2): la palabra «gratis/gratuito» sola en frase bloquearía también «presupuesto gratis» o
+      // «consulta gratuita» que aún no han aparecido en la cuenta (conflict() y `good` solo ven lo que ya salió): nunca R1.
+      const freeAlone = FREE_WORD.test(g.frag);
       // Mejora D7.3: «gratis» y «curso» en frase son R1 solo con 3 o más términos distintos y ninguno con un servicio.
       const softWord = g.motive === 'gratis' || CURSO_WORDS.has(g.frag);
       const solid = g.items.length >= 3 && !g.items.some((c) => hasService(c.termNorm));
       // Y si la frase también bloquearía un término de la cuenta que no parece ajeno («reformas calle madrid valencia»
       // frente a «madrid»), tampoco va con un clic.
       const good = classes.find((c) => !JUDGE_PHRASE_OK.has(c.group) && c.group !== 'fuera' && negativeBlocks(g.frag, 'PHRASE', c.termNorm));
-      push(softWord && !solid ? toR2(draft, 'palabra que a veces vende: revísala y pégala a mano') : good ? toR2(draft, `también bloquearía «${aggs.get(good.termNorm)?.display ?? good.termNorm}», que no parece ajeno: revísala y pégala a mano`) : draft);
+      push(freeAlone ? toR2(draft, '«gratis» sola bloquearía también búsquedas como «presupuesto gratis» que aún no han salido: revísala y pégala a mano') : softWord && !solid ? toR2(draft, 'palabra que a veces vende: revísala y pégala a mano') : good ? toR2(draft, `también bloquearía «${aggs.get(good.termNorm)?.display ?? good.termNorm}», que no parece ajeno: revísala y pégala a mano`) : draft);
       items.forEach((c) => covered.add(`${c.termNorm}|${camp}`));
     }
   }

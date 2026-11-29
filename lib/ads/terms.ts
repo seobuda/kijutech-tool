@@ -21,7 +21,7 @@ import * as store from '@/lib/ads/store';
 import * as fs from '@/lib/ads/findings-store';
 import * as ts from '@/lib/ads/term-store';
 import { TQ, parseKeywords, parseMatchSources, parseTermsDaily, parseTermsPmax, type KeywordRow } from '@/lib/ads/term-queries';
-import { aggregateTerms, batchCadenceDays, buildProposals, classify, hardProtection, hiddenSpend, lowSimilarityCut, matchApplied, normTerm, proposalKey, ruleNewTermEatsSpend, serviceParts, type JudgeVerdict, type ProposalDraft, type TermAgg, type TermClass, type TermCtx, type TermFicha } from '@/lib/ads/term-rules';
+import { aggregateTerms, batchCadenceDays, buildProposals, classify, hardProtection, hiddenSpend, judgeOrder, lowSimilarityCut, matchApplied, normTerm, proposalKey, ruleNewTermEatsSpend, serviceParts, type JudgeVerdict, type ProposalDraft, type TermAgg, type TermClass, type TermCtx, type TermFicha } from '@/lib/ads/term-rules';
 import { calibrate, replayHistory, type Calibration } from '@/lib/ads/term-stats';
 import { JUDGE_MODEL, judgeGate, judgeTerms, relativeSimHigh, similarities, type JudgeGate } from '@/lib/ads/term-ai';
 import { MOTIVE_INFO, type TermMotive } from '@/lib/ads/term-labels';
@@ -298,9 +298,9 @@ export async function buildBatch(tenantId: string, accountId: string, opts: { no
     .map((x) => aggs.get(x.termNorm)!)
     .sort((x, y) => y.win.cost - x.win.cost);
   // Revisor: los poco parecidos van primero, pero con media plaza del tope como mucho, para no desplazar a los de más gasto.
-  const lowFirst = wanted.filter(isLow).slice(0, Math.floor(t.terminosJuezMaxPorLote / 2));
-  const lowSet = new Set(lowFirst);
-  const toJudge = [...lowFirst, ...wanted.filter((a) => !lowSet.has(a))].slice(0, t.terminosJuezMaxPorLote);
+  // B4: la cola va entera (lo juzgado está en caché y no ocupa plaza); el tope limita solo las preguntas nuevas, y B3 las
+  // mezcla con una semilla de cuenta y día antes de partirlas en lotes (`judgeQueue`).
+  const toJudge = judgeOrder(wanted, isLow, t.terminosJuezMaxPorLote);
   const campaigns = await ts.campaignInfo(tenantId, acc.id);
   const decisions = (await ts.recentProposals(tenantId, acc.id, new Date(now.getTime() - 180 * 86_400_000)))
     .filter((p) => p.decision !== 'pendiente')
@@ -314,6 +314,8 @@ export async function buildBatch(tenantId: string, accountId: string, opts: { no
     decisions,
     toJudge.map((a) => ({ termNorm: a.termNorm, display: a.display, campaign: campaigns.get([...a.byCampaign.keys()][0] ?? '')?.name ?? '' })),
     Number(settings.aiMonthlyCapUsd),
+    t.terminosJuezMaxPorLote,
+    `${acc.id}|${today}`,
     now
   );
   // Las decisiones del gestor mandan sobre la caché (I8): lo sacado no se vuelve a proponer (skipKeys, abajo).
@@ -456,7 +458,7 @@ function summarize(classes: TermClass[], aggs: Map<string, TermAgg>, drafts: Pro
     blocked: built.blocked.slice(0, 30).map((b) => ({ text: b.text, campaign: campaigns.get(b.campaignNativeId)?.name ?? b.campaignNativeId, by: b.by })),
     skipped: built.skipped,
     cpl: { value: cpl.value, source: cpl.source, note: cpl.note },
-    judge: { mode: gate.mode, reason: gate.reason, asked: jr.asked, cached: jr.cached, calls: jr.calls, failed: jr.failed, wanted, capped: Math.max(0, wanted - jr.asked - jr.cached), costUsd: Math.round(jr.costUsd * 10000) / 10000 },
+    judge: { mode: gate.mode, reason: gate.reason, asked: jr.asked, cached: jr.cached, calls: jr.calls, failed: jr.failed, wanted, capped: Math.max(0, wanted - jr.verdicts.size), costUsd: Math.round(jr.costUsd * 10000) / 10000 },
     embeddings: { used: simRun.values.size > 0, simHigh, error: simRun.error, embedded: simRun.embedded },
     measurementBroken: broken,
     stat: { enabled: Boolean(cal.enabled), reason: cal.reason, threshold: cal.threshold, falsePositive: cal.falsePositive },

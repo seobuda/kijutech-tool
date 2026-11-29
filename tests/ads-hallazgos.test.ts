@@ -164,13 +164,13 @@ describe('ads paso 2: programación de anuncios', () => {
 });
 
 describe('ads paso 2: gasto desbocado, rechazos y páginas caídas', () => {
-  it('desbocada: un día por encima de 2 × su presupuesto (los compartidos cuentan una vez); 1,5 × tres días es normal', () => {
+  it('desbocada: un día por encima de 2,1 × su presupuesto (14 + 8 = 22 € > 21 €) (los compartidos cuentan una vez); 1,5 × tres días es normal', () => {
     // Mejora D3: antes, 3 días a 1,5 × el presupuesto eran «desbocada»; Google puede gastar hasta el doble cualquier día.
     const budgets = [{ nativeId: 'shared', amount: 10, period: 'DAILY', status: 'ENABLED' }];
     const campaigns = [camp('1', { budgetNativeId: 'shared' }), camp('2', { budgetNativeId: 'shared' })];
     const normal = lastDays(3).flatMap((d) => [row('1', d, { cost: 9 }), row('2', d, { cost: 6 })]);
     expect(ruleCampaignStoppedOrRunaway(input({ campaigns, budgets, daily: normal, covered: cover(10) })).findings).toHaveLength(0);
-    const daily = [...normal.filter((d) => d.day !== YESTERDAY), row('1', YESTERDAY, { cost: 14 }), row('2', YESTERDAY, { cost: 7 })];
+    const daily = [...normal.filter((d) => d.day !== YESTERDAY), row('1', YESTERDAY, { cost: 14 }), row('2', YESTERDAY, { cost: 8 })];
     const r = ruleCampaignStoppedOrRunaway(input({ campaigns, budgets, daily, covered: cover(10) }));
     expect(r.findings.map((f) => f.causeKey)).toEqual(['desbocadadia:acc:shared']);
     expect(r.findings[0].campaignNativeId).toBe('1');

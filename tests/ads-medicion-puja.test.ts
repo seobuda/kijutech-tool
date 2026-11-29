@@ -114,15 +114,25 @@ describe('mejora D9: medición inflada dentro del hallazgo 12', () => {
   const A = act(1);
   const KEY = `medicion:acc:${A.resourceName}:inflada`;
 
-  it('el triple de conversiones con los mismos clics: alarma, confianza alta, rama «inflada» en la evidencia', () => {
+  it('B2: el triple sin segunda señal es una alarma que no afirma «inflada»: confianza media y sin hablar de Smart Bidding', () => {
     const r = ruleMeasurementBroken(input({ ...series([A], () => 1, () => 3), actions: [A] }));
     expect(r.outcome).toBe('hallazgo');
     expect(r.findings).toHaveLength(1);
     const f = r.findings[0];
-    expect(f).toMatchObject({ kind: 'medicion_rota', causeKey: KEY, confidence: 'alta', channel: 'parte', severity: 'media', scope: 'cuenta' });
-    expect(f.title).toMatch(/^Medición inflada: «Acción 1» cuenta 3,0 veces más conversiones/);
-    expect(f.data).toMatchObject({ branch: 'inflada', level: 'alarma', action: A.resourceName, obs: 21, mu: 7 });
+    expect(f).toMatchObject({ kind: 'medicion_rota', causeKey: KEY, confidence: 'media', channel: 'parte', severity: 'media', scope: 'cuenta' });
+    expect(f.title).toMatch(/^Conversiones muy por encima de lo normal: comprueba que no se cuentan de más \(«Acción 1», 3,0 veces/);
+    expect(f.data).toMatchObject({ branch: 'inflada', level: 'alarma_sola', action: A.resourceName, obs: 21, mu: 7 });
     expect(Number(f.data.p)).toBeLessThan(DEFAULT_THRESHOLDS.medicionAlfa);
+    expect(f.lines.join(' ')).toMatch(/puede ser una subida real/);
+    expect(f.lines.join(' ')).not.toMatch(/Smart Bidding puja hacia conversiones que no existen/);
+  });
+
+  it('B2: el triple con el recuento «todas» sí es «Medición inflada», confianza alta', () => {
+    const many = act(1, { countingType: 'MANY_PER_CLICK' });
+    const [f] = ruleMeasurementBroken(input({ ...series([many], () => 1, () => 3), actions: [many] })).findings;
+    expect(f).toMatchObject({ causeKey: KEY, confidence: 'alta' });
+    expect(f.title).toMatch(/^Medición inflada: «Acción 1» cuenta 3,0 veces más conversiones/);
+    expect(f.data).toMatchObject({ level: 'alarma', secondSignals: ['recuento_todas'] });
     expect(f.lines.join(' ')).toMatch(/Smart Bidding puja hacia conversiones que no existen/);
   });
 
@@ -136,6 +146,38 @@ describe('mejora D9: medición inflada dentro del hallazgo 12', () => {
     // 1,7 veces con mucho volumen: muy improbable, pero puede ser una mejora real (landing, temporada).
     const r = ruleMeasurementBroken(input({ ...series([A], () => 4, () => 6.8), actions: [A] }));
     expect(r.findings).toEqual([]);
+    // B2: la misma tasa (1,7 ≥ 1,5) con el recuento «todas» como segunda señal sí avisa.
+    const many = act(1, { countingType: 'MANY_PER_CLICK' });
+    const [f] = ruleMeasurementBroken(input({ ...series([many], () => 4, () => 6.8), actions: [many] })).findings;
+    expect(f.data).toMatchObject({ branch: 'inflada', ratio: 1.7, secondSignals: ['recuento_todas'] });
+  });
+
+  it('B2: acción nueva que duplica a la de siempre con 1,93 veces: con un cambio de acción avisa; sin señal, nada', () => {
+    const B = act(2, { name: 'Formulario (etiqueta nueva)' });
+    // A, 2 al día siempre; B, nueva, cuenta 13 en la ventana (2 × 6 + 1). Cuenta entera: 27 frente a μ = 14 → 1,93 veces.
+    const s = series([A, B], (a) => (a === A ? 2 : 0), (a, i) => (a === A ? 2 : i < 119 ? 2 : 1));
+    expect(ruleMeasurementBroken(input({ ...s, actions: [A, B] })).findings).toEqual([]);
+    const changes = [{ changeAt: new Date(`${addDays(YESTERDAY, -6)}T10:00:00Z`), userEmail: 'alguien@cliente.es', actorClass: 'cliente', clientType: 'GOOGLE_ADS_WEB_CLIENT', resourceType: 'CONVERSION_ACTION', campaignNativeId: null, operation: 'CREATE', changedFields: [], newValue: null }];
+    const r = ruleMeasurementBroken(input({ ...s, actions: [A, B], changes }));
+    expect(r.findings).toHaveLength(1);
+    expect(r.findings[0]).toMatchObject({ causeKey: 'medicion:acc:cuenta:inflada' });
+    expect(r.findings[0].data).toMatchObject({ branch: 'inflada', obs: 27, mu: 14, ratio: 1.93, secondSignals: ['cambio_conversion'] });
+    // Un cambio de acción apunta pero no prueba: «Posible medición inflada».
+    expect(r.findings[0].title).toMatch(/^Posible medición inflada: la cuenta entera/);
+  });
+
+  it('B2: el CRM se compara con la suma de las acciones, no con una sola', () => {
+    // Formulario A inflado: 30 en la ventana (5 + 5 + 4 × 5) frente a 1 al día de base; B, 2 al día siempre (14).
+    // CRM: 25 leads de Google en la ventana (4 × 4 + 3 × 3). Antes: 25 ≥ 0,7 × 30 = 21 → «subida de verdad» y callaba.
+    // Ahora: 25 < 0,7 × (30 + 14) = 30,8 → segunda señal «crm».
+    const B = act(2, { name: 'WhatsApp', category: 'CONTACT' });
+    const s = series([A, B], (a) => (a === A ? 1 : 2), (a, i) => (a === A ? (i < 115 ? 5 : 4) : 2));
+    const w = days(7);
+    const r = ruleMeasurementBroken(input({ ...s, actions: [A, B], crm: crm((d) => ({ day: d, total: 5, paid: 4, google: w.includes(d) ? (w.indexOf(d) < 4 ? 4 : 3) : 1 })) }));
+    const f = r.findings.find((x) => x.causeKey === KEY);
+    expect(f, JSON.stringify([r.reason, r.findings.map((x) => x.title)])).toBeTruthy();
+    expect(f!.data).toMatchObject({ obs: 30, secondSignals: ['crm'] });
+    expect(f!.lines.join(' ')).toMatch(/Google Ads cuenta 44 conversiones y al CRM solo llegaron 25 leads/);
   });
 
   it('sospecha sin segunda señal: no avisa, lo dice y no resuelve a ciegas; con el recuento «todas», avisa con «media»', () => {
@@ -186,8 +228,9 @@ describe('mejora D9: medición inflada dentro del hallazgo 12', () => {
     const s = series([A, B], (a) => (a === A ? 2 : 0), () => 2);
     const r = ruleMeasurementBroken(input({ ...s, actions: [A, B] }));
     expect(r.findings).toHaveLength(1);
-    expect(r.findings[0]).toMatchObject({ causeKey: 'medicion:acc:cuenta:inflada', confidence: 'alta' });
-    expect(r.findings[0].data).toMatchObject({ branch: 'inflada', action: null, actions: [A.resourceName, B.resourceName] });
+    // B2: sin segunda señal es la alarma sola (confianza media); el título «es una acción nueva» va a la tanda 3 (D9-3).
+    expect(r.findings[0]).toMatchObject({ causeKey: 'medicion:acc:cuenta:inflada', confidence: 'media' });
+    expect(r.findings[0].data).toMatchObject({ branch: 'inflada', level: 'alarma_sola', action: null, actions: [A.resourceName, B.resourceName] });
     expect(r.findings[0].lines.join(' ')).toMatch(/«Formulario \(etiqueta nueva\)» 14 \(nueva: no contó nada en las 8 semanas previas\)/);
     expect(r.uncheckedCauses).toContain(`medicion:acc:${B.resourceName}:inflada`);
   });
@@ -338,10 +381,26 @@ describe('mejora G3: rebaja a «media» los hallazgos estadísticos de esa campa
     expect(applyBiddingContext(res(parada('1')), input({ daily, bidding: run('1', 'LIMITED_BY_BUDGET') })).findings[0].confidence).toBe('alta');
   });
 
-  it('una campaña parada (cero duro) no se rebaja aunque aprenda; la desbocada de 3 días sí', () => {
+  it('una campaña parada (cero duro) no se rebaja aunque aprenda; la desbocada del latido sí', () => {
     const stopped = parada('1', 'alta', 'parada');
     expect(applyBiddingContext(res(stopped), input({ daily, bidding: run('1', 'LEARNING_NEW') })).findings[0]).toEqual(stopped);
-    expect(applyBiddingContext(res(parada('1', 'alta', 'desbocada3d')), input({ daily, bidding: run('1', 'LEARNING_NEW') })).findings[0].confidence).toBe('media');
+    expect(applyBiddingContext(res(parada('1', 'alta', 'desbocada')), input({ daily, bidding: run('1', 'LEARNING_NEW') })).findings[0].confidence).toBe('media');
+  });
+
+  it('revisor de la tanda 2: el día y el mes desbocados y el «agotado» comparan con el presupuesto: se mencionan, no se rebajan', () => {
+    for (const cause of ['desbocadadia', 'desbocadames']) {
+      const [f] = applyBiddingContext(res(parada('1', 'alta', cause)), input({ daily, bidding: run('1', 'LEARNING_NEW') })).findings;
+      expect(f.confidence, cause).toBe('alta');
+      expect(f.data).toMatchObject({ biddingLowered: false });
+      expect(f.lines.join(' ')).toMatch(/Smart Bidding de «Campaña 1».*compara el gasto con el presupuesto/);
+    }
+    // «Agotado» de un presupuesto compartido (ámbito cuenta, regla 8) con el 75 % de los clics aprendiendo: tampoco baja.
+    const agotado = draft({ kind: 'ritmo_gasto', scope: 'cuenta', campaignNativeId: null, causeKey: 'agotado:acc:b1', channel: 'parte', severity: 'media', title: 'agotado', lines: ['l'], data: {}, exposure: null });
+    const [g] = applyBiddingContext(res(agotado), input({ daily, bidding: run('1', 'LEARNING_NEW') })).findings;
+    expect(g).toMatchObject({ confidence: 'alta' });
+    expect(g.data).toMatchObject({ biddingShare: 0.75, biddingLowered: false });
+    // El ritmo del mes (no «agotado») con el mismo 75 % sí baja, como hasta ahora (la tanda 3 lo revisa).
+    expect(applyBiddingContext(res(cuenta('ritmo_gasto')), input({ daily, bidding: run('1', 'LEARNING_NEW') })).findings[0].confidence).toBe('media');
   });
 
   it('un día sin estado guardado no borra el aprendizaje de los días anteriores', () => {
@@ -380,7 +439,7 @@ describe('mejora G3: rebaja a «media» los hallazgos estadísticos de esa campa
   });
 
   it('runRule lo aplica a la salida de la regla', () => {
-    const A = act(1);
+    const A = act(1, { countingType: 'MANY_PER_CLICK' }); // B2: con segunda señal, confianza alta de partida
     const s = series([A], () => 1, () => 3);
     const def = { kind: 'medicion_rota' as const, sources: ['metricas' as AdsSource], windowDays: 0, cadence: 'diaria' as const, run: ruleMeasurementBroken };
     const r = runRule(def, input({ ...s, actions: [A], bidding: run('1', 'LEARNING_SETTING_CHANGE') }));

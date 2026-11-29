@@ -51,7 +51,8 @@ export async function buildAccountInput(tenantId: string, acc: AdsAccount, now: 
   const tz = acc.timeZone || DEFAULT_TZ;
   const local = zonedParts(now, tz);
   const today = local.date;
-  const raw = await fs.loadAccountRaw(acc.id, addDays(today, -130), addDays(today, -29), new Date(now.getTime() - 30 * 86_400_000));
+  // 32 días de cambios (no 30): la desbocada del mes mira desde el día 1, y el día 31 a 30 días se queda una hora corto.
+  const raw = await fs.loadAccountRaw(acc.id, addDays(today, -130), addDays(today, -29), new Date(now.getTime() - 32 * 86_400_000));
   const st = states ?? (await listSyncStates(tenantId));
   const { health, detail } = healthOf(st, acc.id, now, local.hour);
   // Última hora del día cuyo dato horario se da por bueno: la del último latido de hoy menos el margen.

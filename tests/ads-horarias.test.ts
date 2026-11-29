@@ -175,14 +175,20 @@ describe('D4 · «parada» diaria: mediana de 4 semanas, no un solo día', () =>
 describe('D3 · «desbocada»: un día por encima del doble o el mes por encima de 30,4 × el diario', () => {
   const days3 = [1, 2, 3].map((n) => addDays(TODAY, -n));
 
-  it('un día a 21 € con 10 €/día (2,1 ×): interrupción (21 ≥ 3 × 5 €), exceso 1 €', () => {
-    const daily = days3.map((d) => row('1', d, { cost: d === YESTERDAY ? 21 : 10 }));
-    const [f] = ruleCampaignStoppedOrRunaway(input({ campaigns: [camp('1')], budgets: [budget('b1', 10)], daily, covered: cover(10) }), dayOf).findings;
-    expect(f).toMatchObject({ causeKey: 'desbocadadia:acc:b1', channel: 'interrupcion', severity: 'alta', exposure: 1 });
+  it('B6: con 10 €/día el umbral es 2,1 × 10 = 21 €; 20,40 € nada, 22 € parte (1 € de exceso), 40 € interrupción (19 € ≥ 3 × 5 €)', () => {
+    const run = (cost: number) => ruleCampaignStoppedOrRunaway(input({ campaigns: [camp('1')], budgets: [budget('b1', 10)], daily: days3.map((d) => row('1', d, { cost: d === YESTERDAY ? cost : 10 })), covered: cover(10) }), dayOf).findings;
+    expect(DEFAULT_THRESHOLDS.desbocadaDiaFactor).toBe(2.1);
+    // 20,40 € = 2,04 × < 2,1 ×: nada.
+    expect(run(20.4)).toHaveLength(0);
+    // 22 € > 21 €: exceso sobre el umbral 22 − 21 = 1 € < 15 € → parte. La exposición sigue siendo lo que pasa del doble: 22 − 20 = 2 €.
+    expect(run(22)[0]).toMatchObject({ causeKey: 'desbocadadia:acc:b1', channel: 'parte', severity: 'media', exposure: 2 });
+    // 40 €: exceso 40 − 21 = 19 € ≥ 15 € → interrupción; exposición 40 − 20 = 20 €.
+    const [f] = run(40);
+    expect(f).toMatchObject({ causeKey: 'desbocadadia:acc:b1', channel: 'interrupcion', severity: 'alta', exposure: 20 });
     expect(f.lines.join(' ')).toMatch(/hasta el doble del presupuesto diario cualquier día; el límite es mensual \(30,4 × el diario\)/);
   });
 
-  it('un día a 12 € con 5 €/día (2,4 ×) pero menos de 15 €: parte', () => {
+  it('un día a 12 € con 5 €/día (2,4 ×): exceso 12 − 10,5 = 1,5 € < 15 €: parte', () => {
     const daily = days3.map((d) => row('1', d, { cost: d === YESTERDAY ? 12 : 5 }));
     expect(ruleCampaignStoppedOrRunaway(input({ campaigns: [camp('1')], budgets: [budget('b1', 5)], daily, covered: cover(10) }), dayOf).findings[0]).toMatchObject({ causeKey: 'desbocadadia:acc:b1', channel: 'parte', severity: 'media' });
   });
@@ -193,7 +199,7 @@ describe('D3 · «desbocada»: un día por encima del doble o el mes por encima 
   });
 
   it('con un cambio del importe en la ventana no se evalúa: «sin comprobar», con el motivo', () => {
-    const daily = days3.map((d) => row('1', d, { cost: d === YESTERDAY ? 21 : 10 }));
+    const daily = days3.map((d) => row('1', d, { cost: d === YESTERDAY ? 40 : 10 }));
     const change: ChangeIn = { changeAt: new Date(`${YESTERDAY}T10:00:00Z`), userEmail: 'gestor@kijutech.com', actorClass: 'agencia', clientType: 'GOOGLE_ADS_WEB_CLIENT', resourceType: 'CAMPAIGN_BUDGET', campaignNativeId: null, operation: 'UPDATE', changedFields: ['amount_micros'], newValue: null, changedResource: 'customers/1/campaignBudgets/b1' };
     const r = ruleCampaignStoppedOrRunaway(input({ campaigns: [camp('1')], budgets: [budget('b1', 10)], daily, covered: cover(10), changes: [change] }), dayOf);
     expect(r.findings).toHaveLength(0);
@@ -205,7 +211,7 @@ describe('D3 · «desbocada»: un día por encima del doble o el mes por encima 
   });
 
   it('con el historial de cambios caído no afirma «sin cambios de presupuesto»: sin comprobar día y mes', () => {
-    const daily = days3.map((d) => row('1', d, { cost: d === YESTERDAY ? 21 : 10 }));
+    const daily = days3.map((d) => row('1', d, { cost: d === YESTERDAY ? 40 : 10 }));
     const r = ruleCampaignStoppedOrRunaway(input({ campaigns: [camp('1')], budgets: [budget('b1', 10)], daily, covered: cover(10), health: { ...SANA, cambios: 'atrasada' } }), dayOf);
     expect(r.findings).toHaveLength(0);
     expect(r.uncheckedCauses).toEqual(expect.arrayContaining(['desbocadadia:acc:b1', 'desbocadames:acc:b1']));
@@ -256,6 +262,70 @@ describe('D10 · ritmo del mes: proyección por día de la semana, banda que se 
     // Los días completos del mes también cuentan en las 4 semanas: aún hay media (85 ÷ 5 = 17 € al día).
     expect(monthPace(a).method).toBe('dia_semana');
     expect(monthPace({ ...a, daily: [], covered: new Set() })).toMatchObject({ projection: 0, method: 'lineal' });
+  });
+
+  // --- B1 (revisión de la tanda 2): la forma sale de las 4 semanas; el nivel, de los últimos 7 días ---------------------
+  const series = (from: string, to: string, cost: (d: string) => number) => {
+    const out: DailyIn[] = [];
+    for (let d = from; d <= to; d = addDays(d, 1)) out.push(row('1', d, { cost: cost(d) }));
+    return out;
+  };
+  const budgetChange = (day: string): ChangeIn => ({ changeAt: new Date(`${day}T10:00:00Z`), userEmail: 'gestor@kijutech.com', actorClass: 'agencia', clientType: 'GOOGLE_ADS_WEB_CLIENT', resourceType: 'CAMPAIGN_BUDGET', campaignNativeId: null, operation: 'UPDATE', changedFields: ['amount_micros'], newValue: null, changedResource: 'customers/1/campaignBudgets/b1' });
+
+  it('B1: la forma es el gasto de cada día de la semana ÷ la media de los 7 (20 € laborables y 5 € el fin de semana)', () => {
+    const p = monthPace(at('2026-11-06'));
+    // Media de los 7: (5 × 20 + 2 × 5) ÷ 7 = 15,714; forma laborable 20 ÷ 15,714 = 1,2727. Nivel de los 7 últimos días:
+    // 110 € ÷ Σ forma (7) = 15,71. La proyección no cambia: 465 €.
+    expect(p).toMatchObject({ projection: 465, levelDays: 7, lastChange: null, pending: null });
+    expect(p.level).toBeCloseTo(110 / 7, 2);
+  });
+
+  it('B1: presupuesto bajado de 50 a 35 €/día el día 1; el día 6 se proyecta con el gasto nuevo y no avisa', () => {
+    const a = input({ today: '2026-11-06', campaigns: [camp('1')], budgets: [budget('b1', 35)], daily: series('2026-10-01', '2026-11-05', (d) => (d >= '2026-11-01' ? 35 : 50)), covered: cover(40, '2026-11-06'), changes: [budgetChange('2026-11-01')] });
+    const p = monthPace(a, dayOf);
+    // Forma (28 días, 9 oct – 5 nov): de domingo a jueves (3 × 50 + 35) ÷ 4 = 46,25; viernes y sábado, 50.
+    // Nivel: solo los días después del cambio (2-5 nov, lunes a jueves): 140 € ÷ (4 × forma de 46,25).
+    // Resto (6-30 nov): 17 días de domingo a jueves y 8 viernes o sábado → 140 × (17 × 46,25 + 8 × 50) ÷ (4 × 46,25)
+    // = 140 × 1186,25 ÷ 185 = 897,70. Gastado 5 × 35 = 175. Proyección 1072,70 frente a 35 × 30 = 1050 (+2 %).
+    expect(p).toMatchObject({ spent: 175, projection: 1072.7, lastChange: '2026-11-01', levelDays: 4, pending: null, method: 'dia_semana' });
+    expect(rulePacing(a, dayOf).findings).toHaveLength(0);
+    // Con el nivel de las 4 semanas (lo de antes) habría salido ~175 + 25 × 47 ≈ 1350 (+29 %) y bajar el presupuesto otra vez.
+  });
+
+  it('B1: subida a 50 €/día el día 1 con 1.500 € acordados: no avisa «por debajo»', () => {
+    const goal = { kind: 'acordado' as const, cplMax: null, budgetUsual: 1500 };
+    const a = input({ today: '2026-11-06', goal, campaigns: [camp('1')], budgets: [budget('b1', 50)], daily: series('2026-10-01', '2026-11-05', (d) => (d >= '2026-11-01' ? 50 : 35)), covered: cover(40, '2026-11-06'), changes: [budgetChange('2026-11-01')] });
+    const p = monthPace(a, dayOf);
+    // Forma: domingo a jueves (3 × 35 + 50) ÷ 4 = 38,75; viernes y sábado, 35. Nivel con 2-5 nov: 200 €.
+    // Resto = 200 × (17 × 38,75 + 8 × 35) ÷ (4 × 38,75) = 200 × 938,75 ÷ 155 = 1211,29. Proyección 250 + 1211,29 = 1461,29
+    // frente a 1.500 (−2,6 %). Con el nivel de antes, ~250 + 25 × 37 ≈ 1175 (−22 %): «por debajo de lo acordado».
+    expect(p).toMatchObject({ spent: 250, projection: 1461.29, reference: { amount: 1500, mode: 'acuerdo' } });
+    expect(rulePacing(a, dayOf).findings).toHaveLength(0);
+  });
+
+  it('B1: cuenta que empezó a gastar hace 10 días: proyecta con su nivel real (sin los ceros de antes) y avisa', () => {
+    // Desde el 10 de noviembre, 30 € al día; antes, días cubiertos a 0 €. Hoy, 20 de noviembre.
+    const a = input({ today: '2026-11-20', campaigns: [camp('1')], budgets: [budget('b1', 15)], daily: series('2026-11-10', '2026-11-19', () => 30), covered: cover(40, '2026-11-20') });
+    const p = monthPace(a, dayOf);
+    // Solo cuentan los 10 días desde el primero con gasto: forma plana, nivel 30. Gastado 300 + 11 días × 30 = 630 frente a
+    // 15 × 30 = 450 (+40 %). Con los 18 ceros en la media habría salido 300 + 11 × 10,71 ≈ 418 (−7 %): falso negativo.
+    expect(p).toMatchObject({ spent: 300, projection: 630, level: 30 });
+    const [f] = rulePacing(a, dayOf).findings;
+    expect(f).toMatchObject({ causeKey: 'ritmo:acc:2026-11' });
+    expect(f.data).toMatchObject({ projection: 630, level: 30, levelDays: 7 });
+    expect(f.lines.join(' ')).toMatch(/gasto medio de los últimos 7 días, repartido según cada día de la semana de las 4 últimas semanas/);
+  });
+
+  it('B1: cambio de presupuesto hace 1 día: sin comprobar (no avisa ni resuelve a ciegas); con 3 días detrás, ya se mira', () => {
+    const base = { today: '2026-11-20', campaigns: [camp('1')], budgets: [budget('b1', 15)], daily: series('2026-11-10', '2026-11-19', () => 30), covered: cover(40, '2026-11-20') };
+    const r = rulePacing(input({ ...base, changes: [budgetChange('2026-11-19')] }), dayOf);
+    expect(r.findings).toHaveLength(0);
+    expect(r.uncheckedCauses).toContain('ritmo:acc:2026-11');
+    expect(r.reason).toMatch(/cambio de presupuesto el 2026-11-19: el ritmo se recalcula con 3 días completos/);
+    // Cambio el 16: quedan 17, 18 y 19 (3 días): se proyecta con ellos y lo dice.
+    const [f] = rulePacing(input({ ...base, changes: [budgetChange('2026-11-16')] }), dayOf).findings;
+    expect(f.data).toMatchObject({ levelDays: 3, lastChange: '2026-11-16', projection: 630 });
+    expect(f.lines.join(' ')).toMatch(/los 3 días desde el cambio de presupuesto del 2026-11-16/);
   });
 
   it('banda: ±20 % hasta el día 10, ±15 % del 11 al 15, ±10 % desde el 16', () => {

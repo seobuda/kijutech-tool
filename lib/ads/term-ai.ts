@@ -17,7 +17,7 @@ import { adsTermJudgments, aiJobs, aiPromptEvals, aiPrompts } from '@/lib/db/sch
 import { callAI, getEmbeddingConfig, getPrompt, resolveActiveProvider } from '@/lib/ai/gateway';
 import { embedTexts } from '@/lib/ai/clustering/layers/1-embeddings';
 import { evalState } from '@/lib/ai/prompt-evals';
-import { normTerm, type JudgeVerdict, type TermFicha } from '@/lib/ads/term-rules';
+import { judgeQueue, normTerm, type JudgeVerdict, type TermFicha } from '@/lib/ads/term-rules';
 
 export const JUDGE_PROMPT = 'ads_juez_terminos';
 export const JUDGE_MODEL = 'claude-haiku-5-5';
@@ -131,11 +131,16 @@ export type JudgeRun = { verdicts: Map<string, JudgeVerdict>; cached: number; as
  * Juzga los términos (los de más gasto primero, ya recortados por quien llama). Caché primero; el resto por lotes de 25.
  * Para si el gasto del mes llega al tope a mitad. No guarda en caché ni fallos ni respuestas cortadas.
  */
-export async function judgeTerms(tenantId: string, gate: JudgeGate, ficha: TermFicha | null, noOfrece: string[], decisions: string[], terms: JudgeInput[], capUsd: number, now = new Date()): Promise<JudgeRun> {
+/**
+ * `terms` es la cola entera por prioridad (`judgeOrder`); `maxNew` limita solo las preguntas nuevas (B4) y `seed` (cuenta y
+ * día) mezcla lo que se pregunta antes de partirlo en lotes (B3, `judgeQueue`).
+ */
+export async function judgeTerms(tenantId: string, gate: JudgeGate, ficha: TermFicha | null, noOfrece: string[], decisions: string[], terms: JudgeInput[], capUsd: number, maxNew: number, seed: string, now = new Date()): Promise<JudgeRun> {
   const run: JudgeRun = { verdicts: new Map(), cached: 0, asked: 0, calls: 0, failed: 0, costUsd: 0 };
   if (gate.mode === 'apagado' || !terms.length) return run;
   if (gate.mode === 'simulado') {
-    for (const t of terms) run.verdicts.set(t.termNorm, simJudge(t.termNorm));
+    // Sin caché en simulado: se «pregunta» lo mismo que en real el primer lote (los `maxNew` primeros de la cola).
+    for (const t of judgeQueue(terms, () => false, maxNew, seed)) run.verdicts.set(t.termNorm, simJudge(t.termNorm));
     return run;
   }
   const hash = contextHash(ficha, noOfrece, gate.promptVersion, JUDGE_MODEL);
@@ -146,7 +151,7 @@ export async function judgeTerms(tenantId: string, gate: JudgeGate, ficha: TermF
     .where(and(eq(adsTermJudgments.tenantId, tenantId), eq(adsTermJudgments.contextHash, hash), inArray(adsTermJudgments.termNorm, terms.map((t) => t.termNorm)), gte(adsTermJudgments.createdAt, since)));
   for (const h of hits) run.verdicts.set(h.termNorm, { verdict: h.verdict as JudgeVerdict['verdict'], motive: h.motive, confidence: Number(h.confidence), reason: h.reason ?? '', model: h.model });
   run.cached = hits.length;
-  const todo = terms.filter((t) => !run.verdicts.has(t.termNorm));
+  const todo = judgeQueue(terms, (n) => run.verdicts.has(n), maxNew, seed);
   const prompt = await getPrompt(JUDGE_PROMPT);
   if (!prompt || !todo.length) return run;
   const decText = decisions.length ? decisions.map((d) => `- ${bound(d, 160)}`).join('\n') : 'Ninguna todavía.';

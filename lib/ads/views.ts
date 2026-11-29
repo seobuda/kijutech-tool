@@ -190,6 +190,8 @@ export type PortfolioRow = {
   reference: { amount: number; mode: 'acuerdo' | 'presupuestos' } | null;
   paceRatio: number | null;
   paceComplete: boolean;
+  /** B1: el ritmo no se afirma (cambio de presupuesto con menos de 3 días completos detrás). */
+  pacePending: boolean;
   cpl30: number | null;
   /** U4: gasto de los mismos 30 días del CPL (para «sin leads · 800 € gastados»). */
   cost30: number;
@@ -224,6 +226,8 @@ export async function portfolioView(tenantId: string, now: Date = new Date(), on
   const runs = await fs.listRuleRuns(tenantId);
   const findings = await findingViews(tenantId, {}, sim, now);
   const changes = await fs.lastChangeByAccount(tenantId);
+  // B1: cambios de importe de presupuestos de los últimos días: el nivel del ritmo empieza después del último.
+  const budgetChanges = await fs.budgetChangesByAccount(tenantId, ids, new Date(now.getTime() - 9 * 86_400_000));
   const reviews = await fs.lastReviews(tenantId);
   const audits = await auditStatusByAccount(tenantId, ids);
   const rows: PortfolioRow[] = accounts.map((a) => {
@@ -241,8 +245,9 @@ export async function portfolioView(tenantId: string, now: Date = new Date(), on
       daily: mine.map((d) => ({ campaignNativeId: '', day: d.day, cost: d.cost, impressions: 0, clicks: d.clicks, conversions: d.conversions })),
       goal: goal ? { kind: goal.kind as 'provisional' | 'acordado', cplMax: goal.cplMax ? Number(goal.cplMax) : null, budgetUsual: goal.budgetUsual ? Number(goal.budgetUsual) : null } : null,
       budgets: budgets.filter((b) => b.accountId === a.id).map((b) => ({ nativeId: b.nativeId, amount: b.amount ? Number(b.amount) : null, period: b.period, status: b.status })),
-      campaigns: camps.filter((c) => c.accountId === a.id).map((c) => ({ nativeId: c.nativeId, name: c.name, status: c.status, servingStatus: c.servingStatus, channelType: c.channelType, budgetNativeId: c.budgetNativeId, startDate: c.startDate, endDate: c.endDate, adSchedule: c.adSchedule ?? null }))
-    });
+      campaigns: camps.filter((c) => c.accountId === a.id).map((c) => ({ nativeId: c.nativeId, name: c.name, status: c.status, servingStatus: c.servingStatus, channelType: c.channelType, budgetNativeId: c.budgetNativeId, startDate: c.startDate, endDate: c.endDate, adSchedule: c.adSchedule ?? null })),
+      changes: budgetChanges.get(a.id) ?? []
+    }, (d) => zonedParts(d, tz).date);
     const sum = (from: string, to: string, f: 'cost' | 'conversions') => mine.filter((d) => d.day >= from && d.day <= to).reduce((s, d) => s + d[f], 0);
     const cost30 = sum(addDays(today, -30), yesterday, 'cost');
     const conv30 = sum(addDays(today, -30), yesterday, 'conversions');
@@ -271,6 +276,7 @@ export async function portfolioView(tenantId: string, now: Date = new Date(), on
       reference: pace.reference,
       paceRatio: pace.ratio === null ? null : round2(pace.ratio),
       paceComplete: pace.complete,
+      pacePending: pace.pending !== null,
       cpl30: conv30 > 0 ? round2(cost30 / conv30) : null,
       cost30: round2(cost30),
       conv30: round2(conv30),
