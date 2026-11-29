@@ -14,6 +14,7 @@ import { adsHealth } from '@/lib/ads/health';
 import { ADS_ALERTS_TASK, runAdsAlerts } from '@/lib/ads/alerts';
 import { evaluateAccount, evaluateAgency } from '@/lib/ads/findings';
 import { checkLandings } from '@/lib/ads/landing';
+import { syncSignals } from '@/lib/ads/signals';
 import { runAudit } from '@/lib/ads/audit';
 import { closeByHistory, syncTerms } from '@/lib/ads/terms';
 import { registerAdsTermEvals } from '@/lib/ads/term-evals';
@@ -60,6 +61,8 @@ export function registerAdsCapabilities(): void {
   });
   // Paso 4: lote de términos. Un solo intento y de uno en uno: un reintento no debe duplicar el lote.
   registerJobKind({ kind: ADS_JOB.terminos, timeoutS: 600, maxConcurrent: 1, maxAttempts: 1, run: async (ctx, p) => summary(await syncTerms(ctx.tenantId, accountOf(p), { signal: ctx.signal, forceBatch: p.forceBatch === true })) });
+  // Paso 5: llamadas y formularios de Google, una vez al día; después se evalúan las reglas de esa cuenta.
+  registerJobKind({ kind: ADS_JOB.senales, timeoutS: 300, maxConcurrent: 2, maxAttempts: 2, run: async (ctx, p) => summary(await thenEvaluate(ctx.tenantId, accountOf(p), () => syncSignals(ctx.tenantId, accountOf(p), { signal: ctx.signal }))) });
   registerJobKind({ kind: ADS_JOB.latido, timeoutS: 120, maxConcurrent: 3, maxAttempts: 2, run: async (ctx, p) => summary(await thenEvaluate(ctx.tenantId, accountOf(p), () => syncHourly(ctx.tenantId, accountOf(p), { signal: ctx.signal, heartbeat: ctx.heartbeat }))) });
   registerJobKind({ kind: ADS_JOB.landing, timeoutS: 300, maxConcurrent: 2, maxAttempts: 1, run: async (ctx, p) => summary(await thenEvaluate(ctx.tenantId, accountOf(p), () => checkLandings(ctx.tenantId, accountOf(p)))) });
   // Paso 3: auditoría de higiene (la primera vez crea la de entrada; después, vigilancia diaria). `fresh` = «Repetir». Un solo intento y de uno en uno: un reintento de «Repetir» no debe crear otra auditoría.

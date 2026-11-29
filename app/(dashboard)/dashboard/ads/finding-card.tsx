@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/page';
 import { respondAdsFindingAction } from '@/lib/ads/actions';
 import type { FindingView } from '@/lib/ads/views';
+import { GoldenFromFinding } from './golden-cases';
 
 type ResponseKey = 'hecho' | 'lo_hago_yo' | 'esperando_cliente' | 'cliente_lo_quiere' | 'ya_lo_sabia' | 'no_es_problema' | 'posponer' | 'encargar';
 const OPTIONS: { key: ResponseKey; label: string; needs?: 'reason' | 'until' | 'days' | 'untilOptional'; hint: string }[] = [
@@ -36,7 +37,7 @@ const money = (v: number, cur: string | null) => {
   }
 };
 
-export function FindingCard({ f, canEdit, showAccount = true }: { f: FindingView; canEdit: boolean; showAccount?: boolean }) {
+export function FindingCard({ f, canEdit, showAccount = true, canGolden }: { f: FindingView; canEdit: boolean; showAccount?: boolean; /** Paso 5: «Guardar como caso de oro» (también en los cerrados, que ya tienen desenlace). */ canGolden?: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [open, setOpen] = useState<ResponseKey | null>(null);
@@ -177,6 +178,7 @@ export function FindingCard({ f, canEdit, showAccount = true }: { f: FindingView
           )}
         </div>
       )}
+      {(canGolden ?? canEdit) && <GoldenFromFinding findingId={f.id} kind={f.kind} />}
       {msg && (
         <p role="status" className={msg.ok ? 'mt-2 flex items-start gap-1.5 text-sm text-success' : 'mt-2 flex items-start gap-1.5 text-sm text-destructive'}>
           {msg.ok ? <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden /> : <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />}

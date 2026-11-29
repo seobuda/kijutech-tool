@@ -6,10 +6,14 @@ import { Badge, EmptyState, PageContainer, PageHeader, Section, StatCard } from 
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { accountDetail } from '@/lib/ads/views';
 import { auditView } from '@/lib/ads/audit-views';
+import { accountSignalsView } from '@/lib/ads/signals';
+import { zonedParts } from '@/lib/ads/rules';
 import { REVIEW_DAYS, REVIEW_DAYS_NO_LEVEL } from '@/lib/ads/finding-rules';
 import { FindingCard } from '../../finding-card';
 import { ProvisionalGoalButton, ReviewForm } from './account-actions';
 import { AuditSection } from './audit-section';
+import { SignalsSection } from './signals-section';
+import { GoldenCasesList } from '../../golden-cases';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,8 +36,9 @@ const money = (v: number | null, cur: string | null) => {
 export default async function AdsAccountPage({ params }: { params: Promise<{ accountId: string }> }) {
   const user = await requirePagePermission('view');
   const { accountId } = await params;
-  const [d, audit, canEdit] = await Promise.all([accountDetail(user.tenantId, accountId), auditView(user.tenantId, accountId), checkPermission('edit').then((r) => r.ok)]);
-  if (!d || !audit) notFound();
+  const [d, audit, signals, canEdit] = await Promise.all([accountDetail(user.tenantId, accountId), auditView(user.tenantId, accountId), accountSignalsView(user.tenantId, accountId), checkPermission('edit').then((r) => r.ok)]);
+  if (!d || !audit || !signals) notFound();
+  const today = zonedParts(new Date(), 'Europe/Madrid').date;
   const a = d.account;
   const r = d.row;
   const live = d.findings.filter((f) => f.status === 'abierto' || f.status === 'silenciado');
@@ -137,6 +142,13 @@ export default async function AdsAccountPage({ params }: { params: Promise<{ acc
         <AuditSection accountId={a.id} view={audit} canEdit={canEdit} />
       </Section>
 
+      <Section
+        title="Después del clic: leads, formularios, llamadas y cierres"
+        description="Lo que no se ve desde las métricas de campaña (paso 6 del guion: ¿qué se espera de terceros?). Evidencia para la revisión; los avisos salen solos como hallazgos 3, 5, 6, 7 y 14."
+      >
+        <SignalsSection accountId={a.id} view={signals} canEdit={canEdit} today={today} />
+      </Section>
+
       <Section title={`Hallazgos abiertos (${live.length})`} description="Los vivos de esta cuenta, con su evidencia y las respuestas del gestor.">
         {live.length ? (
           <div className="space-y-3">
@@ -147,12 +159,20 @@ export default async function AdsAccountPage({ params }: { params: Promise<{ acc
         ) : (
           <EmptyState icon={Inbox} title="Ningún hallazgo abierto" description="Las reglas no ven nada en esta cuenta. Mira abajo si alguna regla quedó sin comprobar: eso no es «todo bien»." className="py-8" />
         )}
+        {signals.golden.length > 0 && (
+          <details className="mt-4">
+            <summary className="cursor-pointer text-sm text-muted-foreground">Casos de oro de esta cuenta ({signals.golden.length})</summary>
+            <div className="mt-3">
+              <GoldenCasesList cases={signals.golden} />
+            </div>
+          </details>
+        )}
         {closed.length > 0 && (
           <details className="mt-4">
             <summary className="cursor-pointer text-sm text-muted-foreground">Cerrados en los últimos 30 días ({closed.length})</summary>
             <div className="mt-3 space-y-3">
               {closed.map((f) => (
-                <FindingCard key={f.id} f={f} canEdit={false} showAccount={false} />
+                <FindingCard key={f.id} f={f} canEdit={false} canGolden={canEdit} showAccount={false} />
               ))}
             </div>
           </details>

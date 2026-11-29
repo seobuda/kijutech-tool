@@ -13,10 +13,12 @@ import 'server-only';
 //      emite mientras haya uno superior. Un descarte vigente («el cliente lo quiere así», «no es un problema») no vuelve a
 //      abrir esa causa. Un silencio vencido vuelve a «abierto» (vencido) si la regla lo sigue viendo.
 import { addDays, CORE_SOURCES, SOURCES, sourceHealth, zonedParts, type AdsSource, type SourceHealth } from '@/lib/ads/rules';
-import { applyPrecedence, mergeThresholds, ruleDefs, runRule, ruleAccountCannotServe, ruleSourceHealth, type AccountInput, type FindingDraft, type FindingKind, type RuleResult } from '@/lib/ads/finding-rules';
+import { applyPrecedence, mergeThresholds, runRule, ruleAccountCannotServe, ruleSourceHealth, type AccountInput, type FindingDraft, type FindingKind, type RuleResult } from '@/lib/ads/finding-rules';
 import * as fs from '@/lib/ads/findings-store';
 import { getSettingsRow, listAccounts, listSyncStates } from '@/lib/ads/store';
 import { recentRegressions } from '@/lib/ads/audit-store';
+import { allRuleDefs } from '@/lib/ads/signal-rules';
+import { loadCalls, loadClosures, loadCrm, loadLeadForms } from '@/lib/ads/signals';
 import type { AdsAccount, AdsSettingsRow, AdsSyncStateRow } from '@/lib/db/schema';
 
 const DEFAULT_TZ = 'Europe/Madrid';
@@ -62,6 +64,8 @@ export async function buildAccountInput(tenantId: string, acc: AdsAccount, now: 
   const t = thresholdsOf(settings);
   // Paso 3: lo que reapareció de la auditoría de higiene en los días que mira el hallazgo 11 (evidencia dentro de él).
   const regressions = await recentRegressions(acc.id, new Date(now.getTime() - t.cambioDias * 86_400_000));
+  // Paso 5: leads del CRM (del núcleo; simulados en las cuentas simuladas), llamadas, formularios de Google y cierres.
+  const [crm, calls, leadForms, closures] = await Promise.all([loadCrm(tenantId, acc, now), loadCalls(acc.id), loadLeadForms(acc.id), loadClosures(tenantId, acc.id, today)]);
   return {
     accountId: acc.id,
     name: acc.name ?? acc.customerId,
@@ -78,6 +82,10 @@ export async function buildAccountInput(tenantId: string, acc: AdsAccount, now: 
     sourceDetail: detail,
     firstSeenAt: acc.firstSeenAt,
     auditRegressions: regressions.map((r) => ({ control: r.control, title: r.title, actor: r.actor, at: r.at })),
+    crm,
+    calls,
+    leadForms,
+    closures,
     t
   };
 }
@@ -87,7 +95,7 @@ export async function buildAccountInput(tenantId: string, acc: AdsAccount, now: 
  * alguna de sus fuentes trajo datos después de la última evaluación (si no, una evaluación encolada por otra fuente,
  * p. ej. las páginas, la dejaría calculada con los datos de ayer todo el día).
  */
-function dailyDue(last: fs.RuleRunRow | undefined, now: Date, tz: string, sourcesOkAt: Date | null): boolean {
+export function dailyDue(last: Pick<fs.RuleRunRow, 'outcome' | 'evaluatedAt'> | undefined, now: Date, tz: string, sourcesOkAt: Date | null): boolean {
   if (!last) return true;
   if (last.outcome === 'no_comprobado') return true;
   if (sourcesOkAt && sourcesOkAt > last.evaluatedAt) return true;
@@ -210,7 +218,7 @@ export async function evaluateAccount(tenantId: string, accountId: string, opts:
   } else {
     results.set('fuente_sin_datos', ruleSourceHealth(input));
     const changeDayOf = (d: Date) => zonedParts(d, tz).date;
-    for (const def of ruleDefs(changeDayOf)) {
+    for (const def of allRuleDefs(changeDayOf)) {
       if (opts.mode !== 'todas' && def.cadence === 'diaria') {
         const okAt = states.filter((s) => s.scopeKey === acc.id && def.sources.includes(s.source as AdsSource) && s.lastOkAt).map((s) => s.lastOkAt!.getTime());
         if (!dailyDue(runs.get(def.kind), now, tz, okAt.length ? new Date(Math.max(...okAt)) : null)) continue;

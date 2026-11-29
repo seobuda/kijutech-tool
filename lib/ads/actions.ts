@@ -18,6 +18,8 @@ import { ADS_JOB, enqueueAccountSyncs, syncSchedules } from '@/lib/ads/sync';
 import { enqueueJob } from '@/lib/core/jobs';
 import { AdsTermError, addTermListValue, buildBatch, decideProposals, removeTermListValue, syncTerms } from '@/lib/ads/terms';
 import { batchProposals, getBatch as getTermBatch } from '@/lib/ads/term-store';
+import { addClosure, AdsSignalError, deleteClosure, saveGoldenCase } from '@/lib/ads/signals';
+import { zonedParts } from '@/lib/ads/rules';
 
 type Ok<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 const fail = (e: unknown, fallback: string): { ok: false; error: string } => ({
@@ -406,5 +408,54 @@ export async function runAdsTermsNowAction(accountId: string, mode: string): Pro
     return { ok: true, message: 'Descarga de términos en marcha: recarga la página en un par de minutos.' };
   } catch (e) {
     return fail4(e, 'No se pudo poner en marcha');
+  }
+}
+
+// --- Paso 5: cierres del cliente (EST-10) y casos de oro (APR-06) -----------------------------------------------------
+// Apuntar o quitar un cierre y guardar un caso de oro: «edit». Nada escribe en Google Ads: pausar o reactivar las
+// campañas se hace a mano; el cierre solo silencia alarmas y vigila que no sigan gastando.
+
+const fail5 = (e: unknown, fallback: string): { ok: false; error: string } => (e instanceof AdsSignalError ? { ok: false, error: e.userMessage } : fail(e, fallback));
+const madridToday = () => zonedParts(new Date(), 'Europe/Madrid').date;
+
+/** «Apuntar cierre»: del día al día, motivo y qué se hace con los anuncios (pausar, solo formulario o seguir). */
+export async function addAdsClosureAction(accountId: string, input: { startsOn: string; endsOn: string; reason: string; plan: string }): Promise<Ok<{ message: string }>> {
+  try {
+    const user = await requirePermission('edit');
+    const clean = { startsOn: String(input?.startsOn ?? '').slice(0, 10), endsOn: String(input?.endsOn ?? '').slice(0, 10), reason: String(input?.reason ?? '').slice(0, 200), plan: String(input?.plan ?? '') };
+    await addClosure(user.tenantId, user.id, String(accountId ?? ''), clean, madridToday());
+    refresh2(String(accountId));
+    return { ok: true, message: 'Cierre apuntado. Mientras dure, las alarmas de esta cuenta quedan en silencio y se vigila que los anuncios no sigan gastando.' };
+  } catch (e) {
+    return fail5(e, 'No se pudo apuntar el cierre');
+  }
+}
+
+/** «Quitar» un cierre (apuntado por error o cancelado). */
+export async function deleteAdsClosureAction(closureId: string): Promise<Ok> {
+  try {
+    const user = await requirePermission('edit');
+    const r = await deleteClosure(user.tenantId, String(closureId ?? ''));
+    refresh2(r.accountId);
+    return { ok: true };
+  } catch (e) {
+    return fail5(e, 'No se pudo quitar el cierre');
+  }
+}
+
+/**
+ * Guardar un caso de oro: desde un hallazgo (acierto o falsa alarma, con su foto) o a mano (lo que se escapó). El desenlace
+ * es obligatorio: un caso sin desenlace conocido no sirve para examinar al motor.
+ */
+export async function saveAdsGoldenCaseAction(input: { findingId?: string | null; accountId?: string | null; caseType: string; outcome: string; title?: string | null; occurredOn?: string | null; catalogRef?: string | null; expectedKind?: string | null }): Promise<Ok<{ message: string }>> {
+  try {
+    const user = await requirePermission('edit');
+    const s = (v: unknown, n: number) => (v === null || v === undefined || v === '' ? null : String(v).slice(0, n));
+    const clean = { findingId: s(input?.findingId, 36), accountId: s(input?.accountId, 36), caseType: String(input?.caseType ?? ''), outcome: String(input?.outcome ?? '').slice(0, 2000), title: s(input?.title, 300), occurredOn: s(input?.occurredOn, 10), catalogRef: s(input?.catalogRef, 40), expectedKind: s(input?.expectedKind, 32) };
+    await saveGoldenCase(user.tenantId, user.id, clean, madridToday());
+    refresh2(clean.accountId);
+    return { ok: true, message: 'Caso de oro guardado: entra en el examen del motor antes de enviar avisos.' };
+  } catch (e) {
+    return fail5(e, 'No se pudo guardar el caso');
   }
 }

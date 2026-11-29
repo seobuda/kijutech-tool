@@ -185,6 +185,9 @@ const adsMappedPrompts = listOf(/prompts: \[([^\]]*)\]/g, adsSrc);
 for (const k of adsPrompts) if (!adsMappedPrompts.includes(k)) fail(`Prompt de IA «${k}» (Google Ads) sin entrada en el mapa: añade prompts: ['${k}'] al paso que lo usa.`);
 for (const k of adsMappedPrompts) if (!adsPrompts.includes(k)) fail(`El mapa de Google Ads cita el prompt «${k}», que no se usa en lib/ads.`);
 if (adsPrompts.length && !adsCode.includes('registerPromptEvalSuite(')) fail('Los prompts de Google Ads no tienen su examen registrado (registerPromptEvalSuite en lib/ads).');
+// Paso 5 (lo que no se ve desde las métricas, 29 nov 2026): sus piezas y sus reglas (allRuleDefs en signal-rules.ts).
+for (const f of ['lib/ads/signals.ts', 'lib/ads/signal-rules.ts', 'lib/ads/golden-labels.ts']) if (!adsSrc.includes(`'${f}'`)) fail(`La pieza ${f} (paso 5 de Google Ads) no aparece en el mapa de Google Ads.`);
+for (const k of uniq(all(/kind: '([a-z_]+)', sources:/g, read('lib/ads/signal-rules.ts')))) if (!adsSrc.includes(`«${k}»`)) fail(`La regla «${k}» (paso 5 de Google Ads) no aparece en el mapa de Google Ads.`);
 
 function schemaSrcForAgt() {
   return read('lib/db/schema.ts');

@@ -30,6 +30,9 @@ type SimCampaign = {
   limited?: boolean;
   /** Paso 2 (escenario «campaña parada»): sin impresiones desde hace N días (ayer y hoy si N = 1), aunque sigue activa. */
   stoppedDaysAgo?: number;
+  /** Paso 5 (escenario «lanzamiento que no arranca»): empezó hace N días y no ha tenido ni una impresión. */
+  launchDaysAgo?: number;
+  noServe?: boolean;
 };
 type SimAccount = {
   id: string;
@@ -40,6 +43,22 @@ type SimAccount = {
   mccAction?: boolean;
   /** Paso 2 (escenario «medición rota»): la acción «Formulario» deja de contar desde hace N días con los clics de siempre. */
   brokenFormDaysAgo?: number;
+  /** Paso 5: parte de las conversiones que son llamadas (0,4 si no se dice). */
+  callShare?: number;
+  /** Paso 5 (LLA-03): las llamadas dejan de llegar desde hace N días (número de seguimiento caducado); los formularios no. */
+  callsStoppedDaysAgo?: number;
+  /** Paso 5 (LLA-01): desde hace N días se pierde más de la mitad de las llamadas de los anuncios. */
+  missedCallsDaysAgo?: number;
+  /** Paso 5 (MED-17, firma b): al CRM no llega ningún lead (de ningún canal) desde hace N días; Google Ads sí los cuenta. */
+  crmBrokenDaysAgo?: number;
+  /** Paso 5 (EST-12): leads de anuncios de Google con una campaña que no es de esta cuenta (la agencia anterior). */
+  foreignUtmCampaign?: string;
+  /** Paso 5 (MED-13): envíos diarios de formularios de Google en la primera campaña. */
+  leadFormsPerDay?: number;
+  /** Paso 5 (EST-10): cierre del cliente que se siembra en modo simulado (días desde hoy) con los anuncios activos. */
+  closure?: { fromDays: number; toDays: number; reason: string };
+  /** Paso 5 (MED-18): ruta de la página de destino cuyo formulario ha desaparecido (antes estaba). */
+  formGonePath?: string;
   campaigns: SimCampaign[];
 };
 
@@ -50,6 +69,9 @@ const ACCOUNTS: SimAccount[] = [
     status: 'ENABLED',
     startDaysAgo: 900,
     autoTagging: true,
+    callShare: 0.6,
+    callsStoppedDaysAgo: 9,
+    foreignUtmCampaign: 'promo-blackfriday',
     campaigns: [
       { id: '1100001', name: 'Búsqueda · Implantes', type: 'SEARCH', daily: 45, cpc: 1.9, cr: 0.06, weekdaysOnly: true },
       { id: '1100002', name: 'PMax · Clínica', type: 'PERFORMANCE_MAX', daily: 30, cpc: 0.9, cr: 0.03 },
@@ -63,6 +85,7 @@ const ACCOUNTS: SimAccount[] = [
     startDaysAgo: 500,
     autoTagging: true,
     brokenFormDaysAgo: 8,
+    leadFormsPerDay: 0.7,
     campaigns: [
       { id: '2200001', name: 'Búsqueda · Urgencias', type: 'SEARCH', daily: 60, cpc: 2.6, cr: 0.11 },
       { id: '2200002', name: 'Búsqueda · Reformas de baño', type: 'SEARCH', daily: 25, cpc: 1.7, cr: 0.05 }
@@ -74,9 +97,12 @@ const ACCOUNTS: SimAccount[] = [
     status: 'ENABLED',
     startDaysAgo: 700,
     autoTagging: true,
+    missedCallsDaysAgo: 14,
     campaigns: [
       { id: '3300001', name: 'Búsqueda · Despidos', type: 'SEARCH', daily: 35, cpc: 3.1, cr: 0.07, sharedBudget: '3309999' },
-      { id: '3300002', name: 'Búsqueda · Accidentes', type: 'SEARCH', daily: 20, cpc: 2.8, cr: 0.05, sharedBudget: '3309999', limited: true }
+      { id: '3300002', name: 'Búsqueda · Accidentes', type: 'SEARCH', daily: 20, cpc: 2.8, cr: 0.05, sharedBudget: '3309999', limited: true },
+      // Paso 5 (EST-11): campaña nueva de hace 4 días que no ha tenido ni una impresión.
+      { id: '3300003', name: 'Búsqueda · Laboral online (nueva)', type: 'SEARCH', daily: 15, cpc: 2.5, cr: 0.05, launchDaysAgo: 4, noServe: true }
     ]
   },
   {
@@ -85,6 +111,7 @@ const ACCOUNTS: SimAccount[] = [
     status: 'ENABLED',
     startDaysAgo: 300,
     autoTagging: false,
+    crmBrokenDaysAgo: 4,
     campaigns: [
       { id: '4400001', name: 'Búsqueda · Reformas', type: 'SEARCH', daily: 40, cpc: 1.4, cr: 0.03 },
       { id: '4400002', name: 'PMax · Reformas', type: 'PERFORMANCE_MAX', daily: 25, cpc: 0.7, cr: 0.02, stoppedDaysAgo: 1 }
@@ -97,6 +124,8 @@ const ACCOUNTS: SimAccount[] = [
     startDaysAgo: 420,
     autoTagging: true,
     mccAction: true,
+    closure: { fromDays: -1, toDays: 6, reason: 'Vacaciones de Navidad (simulado)' },
+    formGonePath: '/5500001',
     campaigns: [{ id: '5500001', name: 'Búsqueda · Cursos', type: 'SEARCH', daily: 15, cpc: 0.8, cr: 0.04 }]
   },
   {
@@ -136,7 +165,8 @@ const micros = (v: number) => String(Math.round(v * 1_000_000));
 
 // --- Métricas de un día -----------------------------------------------------------------------------------------------
 
-type DayMetrics = { cost: number; impressions: number; clicks: number; form: number; call: number; whatsapp: number; mcc: number; conv: number };
+/** `realForm`: formularios que de verdad se enviaron (llegan al CRM aunque la etiqueta de Google no los cuente). */
+type DayMetrics = { cost: number; impressions: number; clicks: number; form: number; call: number; whatsapp: number; mcc: number; conv: number; realForm?: number };
 
 /** Peso de cada hora del día (más de 9 a 20). */
 const HOUR_WEIGHT = Array.from({ length: 24 }, (_, h) => (h < 7 ? 0.15 : h < 9 ? 0.6 : h < 21 ? 1.4 : 0.5));
@@ -155,6 +185,8 @@ function fullDay(acc: SimAccount, c: SimCampaign, day: string, today: string): D
   if (day < addDays(today, -acc.startDaysAgo)) return null;
   if (c.removedDaysAgo !== undefined && day > addDays(today, -c.removedDaysAgo)) return null;
   if (c.stoppedDaysAgo !== undefined && day >= addDays(today, -c.stoppedDaysAgo)) return null;
+  if (c.noServe) return null;
+  if (c.launchDaysAgo !== undefined && day < addDays(today, -c.launchDaysAgo)) return null;
   const wd = weekday(day);
   if (c.weekdaysOnly && (wd === 0 || wd === 6)) return null;
   const rnd = seeded('sim', acc.id, c.id, day);
@@ -163,13 +195,16 @@ function fullDay(acc: SimAccount, c: SimCampaign, day: string, today: string): D
   const clicks = Math.max(1, Math.round(cost / c.cpc));
   const impressions = clicks * (12 + Math.floor(rnd() * 25));
   const conv = poisson(clicks * c.cr, rnd);
-  const call = Math.floor(conv * 0.4);
+  const callBase = Math.floor(conv * (acc.callShare ?? 0.4));
   const mcc = acc.mccAction && conv > 0 ? 1 : 0;
   // Medición rota: el formulario deja de contar (las llamadas siguen); los clics no cambian.
   const broken = acc.brokenFormDaysAgo !== undefined && day >= addDays(today, -acc.brokenFormDaysAgo);
-  const form = broken ? 0 : conv - call - mcc;
+  const realForm = Math.max(0, conv - callBase - mcc);
+  const form = broken ? 0 : realForm;
+  // Paso 5 (LLA-03): número de seguimiento caducado: las llamadas desaparecen, los formularios siguen.
+  const call = acc.callsStoppedDaysAgo !== undefined && day >= addDays(today, -acc.callsStoppedDaysAgo) ? 0 : callBase;
   const whatsapp = poisson(clicks * 0.02, rnd);
-  return { cost, impressions, clicks, form, call, whatsapp, mcc, conv: form + call + mcc };
+  return { cost, impressions, clicks, form, call, whatsapp, mcc, conv: form + call + mcc, realForm };
 }
 
 /** Lo que se ve de un día: hoy, solo las horas ya pasadas. */
@@ -233,7 +268,7 @@ function campaignRow(acc: SimAccount, c: SimCampaign, today: string): ApiRow {
       ...(acc.id === '9990000004' && c.type === 'SEARCH' ? { biddingStrategy: `customers/${acc.id}/biddingStrategies/4440001` } : {}),
       campaignBudget: `customers/${acc.id}/campaignBudgets/${c.sharedBudget ?? `${c.id}9`}`,
       ...(c.type === 'PERFORMANCE_MAX' ? { maximizeConversions: { targetCpaMicros: micros(40) } } : {}),
-      startDate: addDays(today, -acc.startDaysAgo)
+      startDate: addDays(today, -(c.launchDaysAgo ?? acc.startDaysAgo))
     }
   };
 }
@@ -465,7 +500,7 @@ function rowsFor(acc: SimAccount, query: AdsQuery, now: Date): ApiRow[] {
       return out.slice(0, Number(p.limit ?? 10_000));
     }
     default:
-      return auditRows(acc, query, now) ?? termRows(acc, query, now) ?? [];
+      return auditRows(acc, query, now) ?? termRows(acc, query, now) ?? signalRows(acc, query, now) ?? [];
   }
 }
 
@@ -775,4 +810,105 @@ export function simQuery(customerId: string, query: AdsQuery, now: Date = new Da
   }
   const acc = ACCOUNTS.find((a) => a.id === customerId);
   return acc ? rowsFor(acc, query, now) : [];
+}
+
+// --- Paso 5: lo que no se ve desde las métricas de campaña (diseño §15.6) ----------------------------------------------
+//
+// Un caso de cada cosa. Clínica: llamadas a cero desde hace 9 días con los formularios normales (LLA-03) y leads de una
+// campaña que no es de la cuenta (EST-12). Fontanería: el CRM sigue recibiendo los formularios que la etiqueta ya no cuenta
+// (firma a de la medición rota) y formularios de Google (MED-13). Abogados: desde hace 14 días se pierden más de la mitad
+// de las llamadas (LLA-01, NEG-03) y una campaña nueva no arranca (EST-11). Reformas: al CRM no llega ningún lead desde
+// hace 4 días y Google Ads sí los cuenta (MED-17, firma b). Academia: cierre de Navidad con los anuncios activos (EST-10;
+// sus alarmas callan) y el formulario de su página de búsqueda desaparecido (MED-18).
+
+const SIM_LOCAL = (day: string, hour: number, min: number) => `${day} ${String(hour).padStart(2, '0')}:${String(min).padStart(2, '0')}:00`;
+
+function signalRows(acc: SimAccount, query: AdsQuery, now: Date): ApiRow[] | null {
+  const today = zonedParts(now, TZ).date;
+  const p = query.params;
+  const from = String(p.from ?? '').slice(0, 10);
+  const to = String(p.to ?? '').slice(0, 10);
+  const days = from && to ? eachDay(from, to < today ? to : addDays(today, -1)) : [];
+  switch (query.key) {
+    case 'signal_calls': {
+      const out: ApiRow[] = [];
+      for (const c of acc.campaigns.filter((x) => x.type === 'SEARCH')) {
+        for (const d of days) {
+          const m = fullDay(acc, c, d, today);
+          if (!m) continue;
+          if (acc.callsStoppedDaysAgo !== undefined && d >= addDays(today, -acc.callsStoppedDaysAgo)) continue;
+          const rnd = seeded('llamadas', acc.id, c.id, d);
+          const n = poisson(m.clicks * 0.08, rnd);
+          const missRate = acc.missedCallsDaysAgo !== undefined && d >= addDays(today, -acc.missedCallsDaysAgo) ? 0.6 : 0.1;
+          for (let i = 0; i < n; i++) {
+            const hour = c.weekdaysOnly ? 9 + Math.floor(rnd() * 10) : 8 + Math.floor(rnd() * 13);
+            const missed = rnd() < missRate;
+            out.push({ callView: { callStatus: missed ? 'MISSED' : 'RECEIVED', callDurationSeconds: missed ? '0' : String(20 + Math.floor(rnd() * 280)), startCallDateTime: SIM_LOCAL(d, hour, Math.floor(rnd() * 60)) }, campaign: { id: c.id } });
+          }
+        }
+      }
+      return out;
+    }
+    case 'signal_lead_forms': {
+      if (!acc.leadFormsPerDay) return [];
+      const c = acc.campaigns[0];
+      const out: ApiRow[] = [];
+      for (const d of days) {
+        const rnd = seeded('formularios_google', acc.id, d);
+        const n = poisson(acc.leadFormsPerDay, rnd);
+        for (let i = 0; i < n; i++) out.push({ leadFormSubmissionData: { submissionDateTime: SIM_LOCAL(d, 9 + Math.floor(rnd() * 10), Math.floor(rnd() * 60)), campaign: `customers/${acc.id}/campaigns/${c.id}` } });
+      }
+      return out;
+    }
+    default:
+      return null;
+  }
+}
+
+/** Leads simulados del CRM de una cuenta (las simuladas nunca se vinculan a clientes ni leen el CRM real). */
+export function simCrm(customerId: string, now: Date = new Date()): { dataFrom: string; completeThrough: string; days: { day: string; total: number; paid: number; google: number }[]; utmCampaigns: { name: string; n: number }[] } | null {
+  const acc = ACCOUNTS.find((a) => a.id === customerId);
+  if (!acc) return null;
+  const today = zonedParts(now, TZ).date;
+  const dataFrom = addDays(today, -130);
+  const days: { day: string; total: number; paid: number; google: number }[] = [];
+  const foreign = new Map<string, number>();
+  for (const d of eachDay(dataFrom, addDays(today, -1))) {
+    if (acc.crmBrokenDaysAgo !== undefined && d >= addDays(today, -acc.crmBrokenDaysAgo)) {
+      days.push({ day: d, total: 0, paid: 0, google: 0 });
+      continue;
+    }
+    const rnd = seeded('crm', acc.id, d);
+    let forms = 0;
+    for (const c of acc.campaigns) forms += fullDay(acc, c, d, today)?.realForm ?? 0;
+    // Casi todos los formularios de los anuncios llegan (alguno sin UTM cae en «otros»); y los de los otros canales.
+    const google = forms - (forms > 0 && rnd() < 0.15 ? 1 : 0);
+    const organic = poisson(1.2, rnd);
+    const direct = poisson(0.3, rnd);
+    let extra = 0;
+    if (acc.foreignUtmCampaign && d >= addDays(today, -20)) {
+      extra = poisson(0.35, rnd);
+      if (extra) foreign.set(acc.foreignUtmCampaign, (foreign.get(acc.foreignUtmCampaign) ?? 0) + extra);
+    }
+    days.push({ day: d, total: forms + organic + direct + extra, paid: google + extra, google: google + extra });
+  }
+  return { dataFrom, completeThrough: addDays(today, -1), days, utmCampaigns: [...foreign].map(([name, n]) => ({ name, n })) };
+}
+
+/** Cierre que se siembra en modo simulado (EST-10), en días desde hoy. */
+export function simClosure(customerId: string): { fromDays: number; toDays: number; reason: string } | null {
+  return ACCOUNTS.find((a) => a.id === customerId)?.closure ?? null;
+}
+
+/** HTML simulado de una página de destino (MED-18). `past`: antes del escenario (el formulario aún estaba). */
+export function simLandingHtml(url: string, past = false): string {
+  const m = url.match(/^https?:\/\/sim(\d)\.example(\/[^?#]*)?/);
+  const acc = m ? ACCOUNTS.find((a) => a.id === `999000000${m[1]}`) : undefined;
+  const path = m?.[2] ?? '/';
+  const gone = !past && acc?.formGonePath !== undefined && path === acc.formGonePath;
+  const form =
+    acc?.id === '9990000001'
+      ? '<iframe src="https://api.leadconnectorhq.com/widget/form/sim-clinica" title="Formulario"></iframe>'
+      : '<form action="/enviar" method="post"><input name="nombre" required><input type="tel" name="telefono" required><textarea name="mensaje"></textarea><input type="hidden" name="origen" value="ads"><button type="submit">Enviar</button></form>';
+  return `<!doctype html><html lang="es"><head><title>${acc?.name ?? 'SIM'}</title></head><body><h1>${acc?.name ?? 'SIM'}</h1><p>Página simulada.</p>${gone ? '<p>Llámanos o escríbenos.</p>' : form}<a href="tel:+34900000000">Llamar</a></body></html>`;
 }

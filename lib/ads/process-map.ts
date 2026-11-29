@@ -116,7 +116,7 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/ads/landing.ts',
     when: 'Cada hora por cuenta, de 07:00 a 23:00 de la zona de la cuenta; al terminar encola la evaluación.',
     ai: 'Nada.',
-    code: 'Un fallo suelto no avisa: hacen falta dos seguidos con al menos 10 minutos entre ellos (un fallo a menos de 10 min del anterior no suma). Solo lectura (GET, sin seguir redirecciones, solo direcciones públicas).',
+    code: 'Un fallo suelto no avisa: hacen falta dos seguidos con al menos 10 minutos entre ellos (un fallo a menos de 10 min del anterior no suma). Solo lectura (GET, sin seguir redirecciones, solo direcciones públicas). Paso 5 (MED-18 y MED-16): una vez al día (cada hora si falló) lee además el formulario de la página SIN ENVIAR NADA (lib/ads/form-check.ts): <form> con sus campos, formularios incrustados de GoHighLevel, HubSpot, Typeform… y teléfono; huella de su estructura (un cambio queda fechado para la medición rota) y el nombre de su destino resuelto por DNS (al destino no se le pide nada). Sigue hasta 3 redirecciones solo para leer el formulario. El envío real de un lead de prueba es la decisión 15 de Enric (línea roja).',
     tables: ['ads_landing_urls', 'ads_sync_state']
   },
   {
@@ -124,7 +124,7 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     lane: 'Vigilar',
     name: 'Reglas de los hallazgos (lista cerrada)',
     description:
-      'Cálculos puros, uno por hallazgo de la lista cerrada: «cuenta_no_sirve» (1: estado o 0 impresiones en 3 horas de servicio), «rechazo_con_gasto» (2: grupo sin anuncio aprobado o palabras rechazadas en campaña con gasto de 14 días), «landing_caida» (3), «campana_parada_desbocada» (4: parada por horas o ayer −70 %, desbocada frente a lo típico y a su presupuesto), «pausado_aportaba» (6: pausada que daba > 10 % de los leads, con quién la pausó), «ritmo_gasto» (8: proyección del mes ±10 % y presupuesto agotado antes de las 14:00), «cambio_ajeno» (11: del cliente o de Google en algo con gasto), «medicion_rota» (12: binomial negativa por acción primaria) y «fuente_sin_datos» (15: MED-00).',
+      'Cálculos puros, uno por hallazgo de la lista cerrada: «cuenta_no_sirve» (1: estado o 0 impresiones en 3 horas de servicio), «rechazo_con_gasto» (2: grupo sin anuncio aprobado o palabras rechazadas en campaña con gasto de 14 días), «landing_caida» (3), «campana_parada_desbocada» (4: parada por horas o ayer −70 %, desbocada frente a lo típico y a su presupuesto), «pausado_aportaba» (6: pausada que daba > 10 % de los leads, con quién la pausó), «ritmo_gasto» (8: proyección del mes ±10 % y presupuesto agotado antes de las 14:00), «cambio_ajeno» (11: del cliente o de Google en algo con gasto), «medicion_rota» (12: binomial negativa por acción primaria, sin las de llamada; con la firma (a) del CRM y el cambio de formulario en la evidencia) y «fuente_sin_datos» (15: MED-00). La 3 incluye desde el paso 5 el formulario desaparecido o con destino inexistente (tres comprobaciones con una hora entre ellas), y la 6 el cierre del cliente sin pausar y la reactivación tras el cierre (EST-10). Las del paso 5 (5, 7 y 14) están en lib/ads/signal-rules.ts.',
     status: 'built',
     file: 'lib/ads/finding-rules.ts',
     when: 'Dentro de cada evaluación.',
@@ -142,7 +142,7 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/ads/findings.ts',
     when: 'Al terminar cada descarga de métricas, latido o páginas (encolada, una abierta por cuenta); «Evaluar ahora» en Ajustes. La MCC entera (hallazgo 15 de agencia), cada hora desde el planificador «google ads».',
     ai: 'Nada.',
-    code: 'Una causa = un hallazgo vivo (índice único); cada aparición nueva es un episodio. Precedencia 15 > 1 > 4 > 3 > 2 > 12 > 8/6/11: lo inferior sobre la misma cuenta o campaña queda como evidencia del superior. Solo se resuelve si la regla se evaluó con fuentes sanas y ya no lo ve; con «no comprobado» queda «sin comprobar desde…». Un descarte vigente no reabre la causa; un silencio vencido vuelve como «vencido». Las cuentas simuladas se evalúan (para Hoy) pero nunca avisan.',
+    code: 'Una causa = un hallazgo vivo (índice único); cada aparición nueva es un episodio. Precedencia 15 > 1 > 4 > 3 > 2 > 5 > 12 > 8/6/11/7/14: lo inferior sobre la misma cuenta o campaña queda como evidencia del superior. Solo se resuelve si la regla se evaluó con fuentes sanas y ya no lo ve; con «no comprobado» queda «sin comprobar desde…». Un descarte vigente no reabre la causa; un silencio vencido vuelve como «vencido». Las cuentas simuladas se evalúan (para Hoy) pero nunca avisan.',
     tables: ['ads_findings', 'ads_rule_runs', 'ads_goals']
   },
   {
@@ -251,11 +251,63 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     tables: ['ads_term_batches', 'ads_term_proposals', 'ads_term_rules', 'ads_term_accounts']
   },
   {
+    id: 'ads-senales-datos',
+    lane: 'Descargar',
+    name: 'Después del clic: leads del CRM, llamadas y formularios de Google',
+    description:
+      'Paso 5. Trabajo «ads.senales» por cuenta: 70 días de detalle de llamadas de los anuncios (estado, duración, hora y campaña; nunca el prefijo de quien llama) y 30 de envíos de formularios de Google (solo fecha y campaña; nunca sus campos). Las dos consultas [sin probar en v26] van aisladas: si Google rechaza una, su error literal queda guardado y su parte dice «no comprobado». Los leads del CRM NO se descargan aquí: se leen del núcleo (client_leads y client_connections, que llena la conexión con GoHighLevel de la ficha del cliente); el SEO no se toca. Las cuentas simuladas usan leads, llamadas y páginas simuladas (nunca el CRM real).',
+    status: 'built',
+    file: 'lib/ads/signals.ts',
+    when: 'Cada 24 h por cuenta (y en la descarga completa del modo simulado); al terminar encola la evaluación. Los leads del CRM, en cada evaluación.',
+    ai: 'Nada.',
+    code: '2 operaciones por cuenta y día (lib/ads/signal-queries.ts). Guardado en ads_audit_data con los tipos «senal_llamadas» y «senal_formularios» (sin tocar su esquema). Salud del CRM: «caído» si la conexión dio error, «atrasado» con más de 2 días sin descargar; el primer día con datos es el de la conexión menos 35 días (antes no es «cero», es «sin dato»).',
+    tables: ['ads_audit_data', 'client_leads', 'client_connections']
+  },
+  {
+    id: 'ads-senales-reglas',
+    lane: 'Vigilar',
+    name: 'Reglas del paso 5: el lead que no llega, llamadas y lanzamientos',
+    description:
+      '«lead_no_llega» (5): latido de leads de TODOS los canales en el CRM (MED-17) con la binomial negativa frente a sus 8 semanas; si Google Ads sí contó formularios esos días, la entrega está rota (firma b, interrupción); si tampoco, el formulario o la web (firma c). Si el latido está bien, conciliación de 7 días de formularios de Google Ads frente a leads de anuncios de Google en el CRM con la proporción de sus 8 semanas (MED-02, prueba de recuento). «llamadas» (7): acción de llamada a cero con los clics de siempre y formularios normales (LLA-03: número de seguimiento) y más del 25 % de llamadas perdidas en 14 días con sus franjas (LLA-01 y NEG-03). «lanzamiento» (14): campaña en sus primeros 14 días con menos de 50 impresiones o con 2 × el CPL de referencia gastado sin lead (EST-11). Sin CRM, sin detalle de llamadas o con el CRM atrasado: «no comprobado» (MED-00).',
+    status: 'built',
+    file: 'lib/ads/signal-rules.ts',
+    when: 'Dentro de cada evaluación (diarias: cuando las métricas traen datos nuevos o cambia el día).',
+    ai: 'Nada (son cálculos).',
+    code: 'La lista cerrada de 15 no crece: el paso 5 llena los huecos 5, 7 y 14 y amplía la 3, la 6 y la 12. Durante un cierre del cliente, parada, medición, leads, llamadas y lanzamiento dicen «no comprobado» (silencio). Lo que no es aviso va al expediente: duración de las llamadas (MED-08), formularios de Google (MED-13), leads de campañas que no son de la cuenta (EST-12) y respuesta al lead (los minutos hasta el primer contacto no se pueden medir con la conexión actual). Umbrales editables en Ajustes.',
+    tables: ['ads_rule_runs', 'ads_findings']
+  },
+  {
+    id: 'ads-cierres',
+    lane: 'Decidir',
+    name: 'Cierres del cliente (vacaciones, fiestas, baja)',
+    description:
+      'En la cuenta, «Apuntar un cierre»: del día al día, motivo y qué se hace con los anuncios (pausar, solo formulario o seguir). Desde 2 días antes hasta el último día, si sigue habiendo campañas activas y el plan es pausar, sale «cierre sin pausar» (hallazgo 6); en los 7 días siguientes, las que gastaban antes y siguen pausadas, «reactívalas». Mientras dura, las alarmas de esa cuenta callan. En modo simulado se siembra uno de ejemplo.',
+    status: 'built',
+    file: 'lib/ads/signals.ts',
+    when: 'Al apuntarlo o quitarlo, y en cada evaluación.',
+    ai: 'Nada.',
+    code: 'Apuntar y quitar con «edit». Como mucho 3 meses; no se apuntan cierres ya terminados. Pausar y reactivar se hace a mano en Google Ads: la herramienta no cambia nada. Candidata al núcleo (calendario comercial del acuerdo, NEG-01).',
+    tables: ['ads_closures']
+  },
+  {
+    id: 'ads-casos-oro',
+    lane: 'Decidir',
+    name: 'Casos de oro (examen del motor)',
+    description:
+      'Incidentes con desenlace conocido para examinar al motor antes de enviar avisos (APR-06): desde un hallazgo, «Guardar como caso de oro» (acierto o falsa alarma, con la foto del hallazgo y el desenlace obligatorio); en Ajustes, «se escapó» (lo que el motor no vio y debía ver). Cada caso puede apuntar a uno de los 27 del examen de la investigación (4.8).',
+    status: 'built',
+    file: 'lib/ads/golden-labels.ts',
+    when: 'Al guardarlos. El examen automático con ellos es un paso posterior.',
+    ai: 'Nada.',
+    code: 'Guardar con «edit». Un hallazgo, un caso (se actualiza, no se duplica). El desenlace es obligatorio: sin desenlace conocido no sirve para examinar.',
+    tables: ['ads_golden_cases']
+  },
+  {
     id: 'ads-pantallas',
     lane: 'Ver',
     name: 'Pantallas: Hoy, Cartera, Cuenta y Ajustes',
     description:
-      'Hoy (Clientes → Google Ads): cobertura real, modo sombra, bandejas urgente / vencido / por decidir (5 + 3 y «N más por debajo del corte») / esperando a terceros / en seguimiento, con evidencia, días abierto y respuestas; descarga por cuenta y últimos cambios. Cartera: una fila por cuenta (cliente y nivel, gasto y ritmo, CPL 30 días frente a objetivo o línea base, conversiones 7 días, medición, hallazgos, último cambio, revisiones), gris lo no comprobado, ordenable. Cuenta: expediente mínimo. Ajustes (admin): conexión, descarga, cuentas, avisos y umbrales. Los hallazgos urgentes y vencidos de cuentas reales salen también en «Para ti».',
+      'Hoy (Clientes → Google Ads): cobertura real, modo sombra, bandejas urgente / vencido / por decidir (5 + 3 y «N más por debajo del corte») / esperando a terceros / en seguimiento, con evidencia, días abierto y respuestas; descarga por cuenta y últimos cambios. Cartera: una fila por cuenta (cliente y nivel, gasto y ritmo, CPL 30 días frente a objetivo o línea base, conversiones 7 días, medición, hallazgos, último cambio, revisiones), gris lo no comprobado, ordenable. Cuenta: expediente mínimo y, desde el paso 5, «Después del clic» (leads del CRM frente a Google, formularios de las páginas, llamadas, formularios de Google, otra cuenta anunciando, respuesta al lead y cierres). Hoy cuenta en cuántas cuentas se comprobó lo de después del clic. Ajustes (admin): conexión, descarga, cuentas, avisos, umbrales y casos de oro. Los hallazgos urgentes y vencidos de cuentas reales salen también en «Para ti».',
     status: 'built',
     file: 'lib/ads/views.ts',
     when: 'Al abrirlas.',

@@ -5552,7 +5552,16 @@ export const adsLandingUrls = pgTable(
     lastCheckAt: timestamp('last_check_at'),
     lastCheckStatus: varchar('last_check_status', { length: 40 }),
     lastCheckOk: boolean('last_check_ok'),
-    consecutiveFailures: integer('consecutive_failures').notNull().default(0)
+    consecutiveFailures: integer('consecutive_failures').notNull().default(0),
+    // Paso 5 (migración 0087): prueba activa del formulario SIN envío (MED-18) y su huella (MED-16). form_status:
+    // con_formulario | sin_formulario | no_comprobable.
+    formStatus: varchar('form_status', { length: 20 }),
+    formFingerprint: varchar('form_fingerprint', { length: 64 }),
+    formSummary: jsonb('form_summary').$type<Record<string, unknown>>().notNull().default({}),
+    formCheckedAt: timestamp('form_checked_at'),
+    formSeenAt: timestamp('form_seen_at'),
+    formChangedAt: timestamp('form_changed_at'),
+    formFailures: integer('form_failures').notNull().default(0)
   },
   (table) => [unique('ads_landing_urls_unique').on(table.accountId, table.urlNormalized)]
 );
@@ -6019,3 +6028,62 @@ export const adsTermAccounts = pgTable(
   (table) => [index('ads_term_accounts_tenant_idx').on(table.tenantId)]
 );
 export type AdsTermAccountRow = typeof adsTermAccounts.$inferSelect;
+
+// --- Google Ads, paso 5 (29 nov 2026, migración 0087; docs/ads/DISENO-TECNICO-ADS.md §15): lo que no se ve desde las
+// métricas de campaña. Cierres del cliente (EST-10) y casos de oro (APR-06). Candidatas al núcleo, como ads_client_facts.
+
+/** Cierre del cliente (vacaciones, fiestas, baja): silencia alarmas y vigila que los anuncios no sigan gastando. */
+export const adsClosures = pgTable(
+  'ads_closures',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    startsOn: date('starts_on').notNull(),
+    endsOn: date('ends_on').notNull(),
+    reason: varchar('reason', { length: 200 }).notNull(),
+    // pausar | solo_formulario | seguir (el cliente quiere seguir anunciando: no se avisa)
+    plan: varchar('plan', { length: 16 }).notNull().default('pausar'),
+    createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (table) => [
+    index('ads_closures_account_idx').on(table.accountId, table.endsOn),
+    check('ads_closures_plan_check', sql`${table.plan} IN ('pausar', 'solo_formulario', 'seguir')`),
+    check('ads_closures_dates_check', sql`${table.endsOn} >= ${table.startsOn}`)
+  ]
+);
+export type AdsClosureRow = typeof adsClosures.$inferSelect;
+
+/** Caso de oro (APR-06): incidente con desenlace conocido, para examinar al motor antes de enviar avisos. */
+export const adsGoldenCases = pgTable(
+  'ads_golden_cases',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id').references(() => adsAccounts.id, { onDelete: 'set null' }),
+    findingId: uuid('finding_id').references(() => adsFindings.id, { onDelete: 'set null' }),
+    catalogRef: varchar('catalog_ref', { length: 40 }),
+    expectedKind: varchar('expected_kind', { length: 32 }),
+    // acierto | falsa_alarma | se_escapo
+    caseType: varchar('case_type', { length: 14 }).notNull(),
+    title: varchar('title', { length: 300 }).notNull(),
+    occurredOn: date('occurred_on').notNull(),
+    outcome: text('outcome').notNull(),
+    snapshot: jsonb('snapshot').$type<Record<string, unknown>>().notNull().default({}),
+    createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (table) => [
+    index('ads_golden_cases_tenant_idx').on(table.tenantId, table.createdAt),
+    uniqueIndex('ads_golden_cases_finding_unique').on(table.findingId).where(sql`${table.findingId} IS NOT NULL`),
+    check('ads_golden_cases_type_check', sql`${table.caseType} IN ('acierto', 'falsa_alarma', 'se_escapo')`)
+  ]
+);
+export type AdsGoldenCaseRow = typeof adsGoldenCases.$inferSelect;

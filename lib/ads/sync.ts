@@ -35,6 +35,7 @@ import {
 import { AdsApiError, runQuery, type AdsConnection } from '@/lib/ads/client';
 import { connectionFor } from '@/lib/ads/settings';
 import { checkLandings } from '@/lib/ads/landing';
+import { syncSignals } from '@/lib/ads/signals';
 import * as store from '@/lib/ads/store';
 import { reportError } from '@/lib/core/errors';
 import { disableSchedule, enqueueJob, ensureScheduleIfMissing, listSchedulesForScope, pauseSchedule, stableOffsetMinutes } from '@/lib/core/jobs';
@@ -53,7 +54,9 @@ export const ADS_JOB = {
   // Paso 3: auditoría de higiene de entrada y su vigilancia diaria (lib/ads/audit.ts).
   auditar: 'ads.auditar',
   // Paso 4: lote de términos (descarga, cierre por historial, hallazgo 9 y lote; lib/ads/terms.ts).
-  terminos: 'ads.terminos'
+  terminos: 'ads.terminos',
+  // Paso 5: detalle de llamadas y formularios de Google (lib/ads/signals.ts).
+  senales: 'ads.senales'
 } as const;
 
 /** Procesos periódicos por cuenta de Ads (scopeType «cuenta», scopeId = id de ads_accounts) y su frecuencia. */
@@ -64,10 +67,13 @@ export const ACCOUNT_PROCESSES: { key: string; every: number; label: string }[] 
   { key: ADS_JOB.latido, every: 60, label: 'Google Ads: latido horario (07:00-23:00 de la cuenta)' },
   { key: ADS_JOB.landing, every: 60, label: 'Google Ads: páginas de destino con gasto (07:00-23:00 de la cuenta)' },
   { key: ADS_JOB.auditar, every: 1440, label: 'Google Ads: auditoría de higiene (la de entrada y su vigilancia diaria)' },
-  { key: ADS_JOB.terminos, every: 1440, label: 'Google Ads: términos de búsqueda, hallazgo 9 y lote de términos (según el nivel)' }
+  { key: ADS_JOB.terminos, every: 1440, label: 'Google Ads: términos de búsqueda, hallazgo 9 y lote de términos (según el nivel)' },
+  { key: ADS_JOB.senales, every: 1440, label: 'Google Ads: detalle de llamadas y formularios de Google (paso 5, diaria)' }
 ];
 
-export type SyncCtx = { now?: Date; signal?: AbortSignal; heartbeat?: () => Promise<void> };
+/** `noFollowUp`: no encolar la estructura tras un cambio estructural (la descarga completa ya la hace en la misma pasada;
+ *  así un trabajador en marcha no la repite con su propio reloj mientras se descarga con uno fijo, paso 5). */
+export type SyncCtx = { now?: Date; signal?: AbortSignal; heartbeat?: () => Promise<void>; noFollowUp?: boolean };
 
 const DEFAULT_TZ = 'Europe/Madrid';
 const tzOf = (a: AdsAccount) => a.timeZone || DEFAULT_TZ;
@@ -407,7 +413,7 @@ export async function syncChanges(tenantId: string, accountId: string, ctx: Sync
       if (rows.length < 10_000 || !last || last <= from) break;
       from = last;
     }
-    if (structural && inserted > 0) await enqueueJob({ tenantId, kind: ADS_JOB.estructura, payload: { accountId }, scopeType: 'cuenta', scopeId: accountId, priority: 6, dedupeKey: `${ADS_JOB.estructura}:${accountId}:cambio` });
+    if (structural && inserted > 0 && !ctx.noFollowUp) await enqueueJob({ tenantId, kind: ADS_JOB.estructura, payload: { accountId }, scopeType: 'cuenta', scopeId: accountId, priority: 6, dedupeKey: `${ADS_JOB.estructura}:${accountId}:cambio` });
     await store.markSyncOk(tenantId, accountId, 'cambios', { cursor: { lastLocal: lastLocal ?? to }, lastDataDate: (lastLocal ?? to).slice(0, 10) });
     return { inserted };
   });
@@ -448,10 +454,12 @@ export async function runFullSync(tenantId: string, ctx: SyncCtx = {}): Promise<
     for (const [name, fn] of [
       ['estructura', () => syncStructure(tenantId, a.id, ctx)],
       ['metricas', () => syncMetrics(tenantId, a.id, ctx)],
-      ['cambios', () => syncChanges(tenantId, a.id, ctx)],
+      ['cambios', () => syncChanges(tenantId, a.id, { ...ctx, noFollowUp: true })],
       ['latido', () => syncHourly(tenantId, a.id, { ...ctx, force: true })],
       // Paso 2: páginas de destino (las simuladas nunca salen a internet).
-      ['landing', () => checkLandings(tenantId, a.id, { force: true, now: ctx.now })]
+      ['landing', () => checkLandings(tenantId, a.id, { force: true, now: ctx.now })],
+      // Paso 5: llamadas y formularios de Google (y, en simulado, el cierre de ejemplo).
+      ['senales', () => syncSignals(tenantId, a.id, ctx)]
     ] as const) {
       await (fn as () => Promise<unknown>)().catch((e) => errors.push(`${a.name ?? a.customerId} · ${name}: ${e instanceof Error ? e.message : e}`));
     }

@@ -55,6 +55,22 @@ export type Thresholds = {
   terminosNgramaFactorCpl: number;
   /** Paso 4: suelo de la similitud «alta» de embeddings (el umbral real es relativo a la cuenta). */
   terminosSimSuelo: number;
+  /** Paso 5 (diseño §15): latido de leads de todos los canales (MED-17): leads mínimos en 8 semanas y umbral α. */
+  leadsMinBase: number;
+  leadsAlfa: number;
+  /** Paso 5: conciliación Google Ads ↔ CRM (MED-02): umbral de la prueba de recuento. */
+  conciliacionAlfa: number;
+  /** Paso 5: llamadas a cero (LLA-03): llamadas mínimas en 8 semanas y umbral α. */
+  llamadasMinConversiones: number;
+  llamadasAlfa: number;
+  /** Paso 5: llamadas perdidas (LLA-01): llamadas mínimas en 14 días y parte perdida para avisar. */
+  llamadasMinPerdidas: number;
+  llamadasPerdidasPct: number;
+  /** Paso 5: lanzamiento (EST-11): impresiones mínimas desde el inicio y gasto sin lead (× CPL de referencia). */
+  lanzamientoMinImpresiones: number;
+  lanzamientoFactorCpa: number;
+  /** Paso 5: cierre del cliente (EST-10): días antes del cierre en que se avisa de pausar. */
+  cierreAvisoDias: number;
 };
 
 export const DEFAULT_THRESHOLDS: Thresholds = {
@@ -90,7 +106,17 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
   terminosNuevoPctDia: 0.2,
   terminosNgramaMinTerminos: 3,
   terminosNgramaFactorCpl: 3,
-  terminosSimSuelo: 0.5
+  terminosSimSuelo: 0.5,
+  leadsMinBase: 20,
+  leadsAlfa: 0.001,
+  conciliacionAlfa: 0.01,
+  llamadasMinConversiones: 15,
+  llamadasAlfa: 0.005,
+  llamadasMinPerdidas: 10,
+  llamadasPerdidasPct: 0.25,
+  lanzamientoMinImpresiones: 50,
+  lanzamientoFactorCpa: 2,
+  cierreAvisoDias: 2
 };
 
 /** Límites de cada umbral editable en Ajustes (min, max) y su texto. */
@@ -127,7 +153,17 @@ export const THRESHOLD_LIMITS: Record<keyof Thresholds, { min: number; max: numb
   terminosNuevoPctDia: { min: 0.05, max: 1, label: 'Términos · hallazgo 9: parte del gasto del día que se lleva un término nuevo' },
   terminosNgramaMinTerminos: { min: 2, max: 50, label: 'Términos · fragmento sin resultado: términos mínimos' },
   terminosNgramaFactorCpl: { min: 1, max: 20, label: 'Términos · fragmento sin resultado: gasto mínimo (× CPL máximo)' },
-  terminosSimSuelo: { min: 0, max: 0.95, label: 'Términos · embeddings: suelo de la similitud «alta» (solo evita el juez)' }
+  terminosSimSuelo: { min: 0, max: 0.95, label: 'Términos · embeddings: suelo de la similitud «alta» (solo evita el juez)' },
+  leadsMinBase: { min: 5, max: 1000, label: 'Leads · latido: leads mínimos de todos los canales en 8 semanas para afirmar' },
+  leadsAlfa: { min: 0.00001, max: 0.05, label: 'Leads · latido: umbral α (probabilidad de tantos días sin leads en una web sana)' },
+  conciliacionAlfa: { min: 0.0001, max: 0.1, label: 'Leads · conciliación Google Ads ↔ CRM: umbral de la prueba de recuento' },
+  llamadasMinConversiones: { min: 5, max: 1000, label: 'Llamadas a cero: llamadas mínimas en 8 semanas para afirmar' },
+  llamadasAlfa: { min: 0.00001, max: 0.05, label: 'Llamadas a cero: umbral α' },
+  llamadasMinPerdidas: { min: 3, max: 500, label: 'Llamadas perdidas: llamadas mínimas en 14 días para afirmar' },
+  llamadasPerdidasPct: { min: 0.05, max: 0.95, label: 'Llamadas perdidas: parte perdida para avisar (0,25 = 25 %)' },
+  lanzamientoMinImpresiones: { min: 1, max: 100_000, label: 'Lanzamiento: impresiones mínimas desde el inicio («no arranca»)' },
+  lanzamientoFactorCpa: { min: 1, max: 10, label: 'Lanzamiento: gasto sin el primer lead (× CPL de referencia)' },
+  cierreAvisoDias: { min: 0, max: 14, label: 'Cierre del cliente: días antes en que se avisa de pausar' }
 };
 
 /** Umbrales guardados (parciales y quizá mal formados) → umbrales completos dentro de sus límites. */

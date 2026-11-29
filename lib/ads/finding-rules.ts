@@ -22,7 +22,11 @@ export type FindingKind =
   | 'cambio_ajeno'
   // Paso 4 (lote de términos, lib/ads/terms.ts): hallazgos visibles 9 y 10.
   | 'termino_come_gasto'
-  | 'lote_terminos';
+  | 'lote_terminos'
+  // Paso 5 (lo que no se ve desde las métricas de campaña, lib/ads/signal-rules.ts): hallazgos visibles 5, 7 y 14.
+  | 'lead_no_llega'
+  | 'llamadas'
+  | 'lanzamiento';
 
 /** Número de la lista cerrada (investigación 7.1) y texto corto para la pantalla. */
 export const KIND_INFO: Record<FindingKind, { n: number; label: string }> = {
@@ -30,23 +34,33 @@ export const KIND_INFO: Record<FindingKind, { n: number; label: string }> = {
   rechazo_con_gasto: { n: 2, label: 'Anuncio rechazado con gasto' },
   landing_caida: { n: 3, label: 'Página de destino caída con gasto' },
   campana_parada_desbocada: { n: 4, label: 'Campaña parada o gasto desbocado' },
-  pausado_aportaba: { n: 6, label: 'Algo pausado que aportaba leads' },
+  lead_no_llega: { n: 5, label: 'El lead no llega al cliente' },
+  pausado_aportaba: { n: 6, label: 'Algo pausado que aportaba leads, o cierre sin pausar' },
+  llamadas: { n: 7, label: 'Llamadas a cero o que nadie coge' },
   ritmo_gasto: { n: 8, label: 'Ritmo de gasto fuera de banda' },
   termino_come_gasto: { n: 9, label: 'Un término nuevo se come el gasto del día' },
   lote_terminos: { n: 10, label: 'Lote de términos de la cuenta' },
   cambio_ajeno: { n: 11, label: 'Cambio ajeno en algo con gasto' },
   medicion_rota: { n: 12, label: 'Medición rota' },
+  lanzamiento: { n: 14, label: 'Lanzamiento de campaña que no arranca' },
   fuente_sin_datos: { n: 15, label: 'Nuestra fuente está sin datos' }
 };
 
-/** Precedencia de causas (§6.2): 15 > 1 > 4 > 3 > 2 > 12 > 8 / 6 / 11. Menor número = manda más. */
+/**
+ * Precedencia de causas (§6.2): 15 > 1 > 4 > 3 > 2 > 12 > 8 / 6 / 11. Menor número = manda más. Paso 5 (§15.4): el lead
+ * que no llega (5) va entre el rechazo y la medición (si no llega ningún lead, eso explica una medición «rota»); las
+ * llamadas (7) y el lanzamiento (14), con los partes (8 / 6 / 11): no tapan a esos ni esos a ellas.
+ */
 export const PRECEDENCE: Record<FindingKind, number> = {
   fuente_sin_datos: 0,
   cuenta_no_sirve: 1,
   campana_parada_desbocada: 2,
   landing_caida: 3,
   rechazo_con_gasto: 4,
+  lead_no_llega: 4.5,
   medicion_rota: 5,
+  llamadas: 6,
+  lanzamiento: 6,
   ritmo_gasto: 6,
   pausado_aportaba: 6,
   cambio_ajeno: 6,
@@ -99,14 +113,31 @@ export type BudgetIn = { nativeId: string; amount: number | null; period: string
 export type DailyIn = { campaignNativeId: string; day: string; cost: number; impressions: number; clicks: number; conversions: number };
 export type HourlyIn = { campaignNativeId: string; day: string; hour: number; impressions: number; clicks: number; cost: number; conversions: number };
 export type PolicyIn = { campaignNativeId: string | null; adGroupNativeId: string; name: string | null; status: string | null; entityKind: string; adsTotal: number; adsApproved: number; adsDisapproved: number; keywordsDisapproved: number };
-export type LandingIn = { url: string; urlNormalized: string; cost7d: number; clicks7d: number; lastCheckAt: Date | null; lastCheckStatus: string | null; lastCheckOk: boolean | null; consecutiveFailures: number; campaignNativeIds: string[] };
+export type LandingIn = {
+  url: string;
+  urlNormalized: string;
+  cost7d: number;
+  clicks7d: number;
+  lastCheckAt: Date | null;
+  lastCheckStatus: string | null;
+  lastCheckOk: boolean | null;
+  consecutiveFailures: number;
+  campaignNativeIds: string[];
+  /** Paso 5 (MED-18, MED-16): prueba activa del formulario sin envío. */
+  formStatus?: string | null;
+  formSeenAt?: Date | null;
+  formChangedAt?: Date | null;
+  formFailures?: number;
+  formSummary?: Record<string, unknown>;
+};
 export type ChangeIn = { changeAt: Date; userEmail: string | null; actorClass: string; clientType: string | null; resourceType: string | null; campaignNativeId: string | null; operation: string | null; changedFields: string[]; newValue: Record<string, unknown> | null };
 export type ConversionIn = { conversionAction: string; day: string; conversionsByConvDate: number };
-export type ActionIn = { resourceName: string; name: string | null; primaryForGoal: boolean | null; includeInConversions: boolean | null; status: string | null };
+export type ActionIn = { resourceName: string; name: string | null; primaryForGoal: boolean | null; includeInConversions: boolean | null; status: string | null; category?: string | null; type?: string | null };
 export type GoalIn = { kind: 'provisional' | 'acordado'; cplMax: number | null; budgetUsual: number | null } | null;
 
 export { DEFAULT_THRESHOLDS, mergeThresholds, THRESHOLD_LIMITS, type Thresholds } from '@/lib/ads/thresholds';
 import type { Thresholds } from '@/lib/ads/thresholds';
+import type { CallsIn, ClosureIn, CrmIn, LeadFormsIn } from '@/lib/ads/signal-rules';
 
 /** Foto de una cuenta para evaluar sus reglas. */
 export type AccountInput = {
@@ -141,6 +172,11 @@ export type AccountInput = {
   firstSeenAt?: Date | null;
   /** Paso 3 (EST-06): controles de la auditoría de higiene que reaparecieron hace poco, con el autor del cambio que lo explica. */
   auditRegressions?: { control: string; title: string; actor: string | null; at: Date }[];
+  /** Paso 5 (lib/ads/signal-rules.ts): leads del CRM (núcleo o simulado), llamadas, formularios de Google y cierres. */
+  crm?: CrmIn | null;
+  calls?: CallsIn | null;
+  leadForms?: LeadFormsIn | null;
+  closures?: ClosureIn[];
   t: Thresholds;
 };
 
@@ -213,7 +249,7 @@ export function dayValue(rows: Map<string, DailyIn>, covered: Set<string>, campa
 }
 
 const dailyIndex = (daily: DailyIn[]) => new Map(daily.map((d) => [`${d.campaignNativeId}|${d.day}`, d]));
-const round2 = (v: number) => Math.round(v * 100) / 100;
+export const round2 = (v: number) => Math.round(v * 100) / 100;
 export function money(v: number, currency: string | null): string {
   try {
     return v.toLocaleString('es-ES', { style: 'currency', currency: currency || 'EUR', maximumFractionDigits: v >= 100 ? 0 : 2 });
@@ -221,7 +257,7 @@ export function money(v: number, currency: string | null): string {
     return `${v.toFixed(2)} ${currency ?? ''}`.trim();
   }
 }
-const cname = (c: CampaignIn | undefined, id: string | null) => (c?.name ? `«${c.name}»` : id ? `la campaña ${id}` : 'la cuenta');
+export const cname = (c: CampaignIn | undefined, id: string | null) => (c?.name ? `«${c.name}»` : id ? `la campaña ${id}` : 'la cuenta');
 
 function sumCost(daily: DailyIn[], from: string, to: string, filter?: (d: DailyIn) => boolean): number {
   let s = 0;
@@ -239,7 +275,7 @@ function costByCampaign(daily: DailyIn[], today: string, days: number): Map<stri
 }
 
 /** Suma horaria de una campaña (o de todas si `campaign` es null) en un día y unas horas. */
-function hourSum(hourly: HourlyIn[], day: string, hours: number[], campaign: string | null, field: 'impressions' | 'cost' | 'conversions' | 'clicks'): number {
+export function hourSum(hourly: HourlyIn[], day: string, hours: number[], campaign: string | null, field: 'impressions' | 'cost' | 'conversions' | 'clicks'): number {
   const set = new Set(hours);
   let s = 0;
   for (const h of hourly) if (h.day === day && set.has(h.hour) && (campaign === null || h.campaignNativeId === campaign)) s += h[field];
@@ -251,7 +287,7 @@ function refWeeks(a: AccountInput): string[] {
   return [7, 14, 21, 28].map((n) => addDays(a.today, -n)).filter((d) => a.hourlyDays.has(d));
 }
 
-const draft = (d: Omit<FindingDraft, 'fyi' | 'recipient' | 'confidence'> & Partial<Pick<FindingDraft, 'fyi' | 'recipient' | 'confidence'>>): FindingDraft => ({ fyi: false, recipient: 'gestor', confidence: 'alta', ...d });
+export const draft = (d: Omit<FindingDraft, 'fyi' | 'recipient' | 'confidence'> & Partial<Pick<FindingDraft, 'fyi' | 'recipient' | 'confidence'>>): FindingDraft => ({ fyi: false, recipient: 'gestor', confidence: 'alta', ...d });
 
 // --- Binomial negativa (regla 12, 5.1) ---------------------------------------------------------------------------------
 
@@ -540,6 +576,36 @@ export function ruleLandingDown(a: AccountInput): RuleResult {
       );
     }
   }
+  // Paso 5 (MED-18): el formulario de una página con gasto que lo tenía y ya no lo tiene (o envía a una dirección que no
+  // existe), visto en tres comprobaciones con al menos una hora entre ellas. Sin envío: solo se lee la página (diseño §15.3).
+  const down = new Set(findings.map((f) => (f.data as { url?: string }).url));
+  for (const l of spending) {
+    // Tres comprobaciones seguidas con al menos una hora entre ellas (un formulario que se pinta con JavaScript o una página
+    // de desafío anti-bot no deben avisar a la primera; revisor, 29 nov).
+    if (down.has(l.url) || !l.formSeenAt || (l.formFailures ?? 0) < 3) continue;
+    const s = l.formSummary ?? {};
+    const gone = l.formStatus === 'sin_formulario';
+    const badEndpoint = l.formStatus === 'con_formulario' && s.endpointOk === false;
+    if (!gone && !badEndpoint) continue;
+    findings.push(
+      draft({
+        kind: 'landing_caida',
+        scope: l.campaignNativeIds.length === 1 ? 'campana' : 'cuenta',
+        campaignNativeId: l.campaignNativeIds.length === 1 ? l.campaignNativeIds[0] : null,
+        causeKey: `formulario:${a.accountId}:${l.urlNormalized}`.slice(0, 300),
+        channel: 'interrupcion',
+        severity: 'alta',
+        title: gone ? `El formulario ha desaparecido de la página de destino: ${l.urlNormalized.replace(/^https?:\/\//, '').slice(0, 70)}` : `El formulario envía a una dirección que no existe: ${l.urlNormalized.replace(/^https?:\/\//, '').slice(0, 70)}`,
+        lines: [
+          gone ? `La página carga, pero en ${l.formFailures} comprobaciones seguidas no tiene formulario (lo tenía el ${l.formSeenAt.toISOString().slice(0, 10)}).` : `El destino del formulario (${String((s.actionHosts as string[] | undefined)?.join(', ') ?? '¿?')}) no se resuelve en ${l.formFailures} comprobaciones seguidas.`,
+          `Gasto de 7 días hacia esa página: ${money(l.cost7d, a.currency)}.`,
+          'Comprobación sin enviar nada: se lee la página como un visitante. Prueba tú el formulario antes de tocar la campaña.'
+        ],
+        data: { url: l.url, branch: gone ? 'sin_formulario' : 'destino', failures: l.formFailures },
+        exposure: round2(l.cost7d / 7)
+      })
+    );
+  }
   if (!findings.length && spending.length && unchecked === spending.length) return { outcome: 'no_comprobado', reason: 'las páginas con gasto aún no se han comprobado', findings: [], dataThrough: null };
   return { outcome: findings.length ? 'hallazgo' : 'ok', reason: unchecked ? `${unchecked} página(s) sin comprobar todavía` : null, findings, dataThrough: a.today };
 }
@@ -597,7 +663,8 @@ export function ruleMeasurementBroken(a: AccountInput): RuleResult {
   const clicksByDay = new Map<string, number>();
   for (const d of a.daily) clicksByDay.set(d.day, (clicksByDay.get(d.day) ?? 0) + d.clicks);
   const clicksOn = (day: string) => clicksByDay.get(day) ?? 0;
-  const primary = a.actions.filter((x) => x.primaryForGoal && x.includeInConversions !== false && x.status !== 'REMOVED');
+  // Las acciones de llamada las mira la regla 7 (LLA-03, paso 5) con su propio cruce con los formularios.
+  const primary = a.actions.filter((x) => x.primaryForGoal && x.includeInConversions !== false && x.status !== 'REMOVED' && !isCallAction(x));
   if (!primary.length) return { outcome: 'ok', reason: 'sin datos para afirmar: la cuenta no tiene acciones primarias', findings: [], dataThrough: yesterday };
   const convIdx = new Map<string, number>();
   for (const c of a.conversions) convIdx.set(`${c.conversionAction}|${c.day}`, (convIdx.get(`${c.conversionAction}|${c.day}`) ?? 0) + c.conversionsByConvDate);
@@ -657,6 +724,7 @@ export function ruleMeasurementBroken(a: AccountInput): RuleResult {
             `Última conversión antes del ${runFrom} (contadas por fecha de conversión).`,
             `Con ${Math.round(clicksRun)} clics y su tasa de las 8 semanas previas (${(rate * 100).toFixed(2)} %), lo esperado eran ${mu.toFixed(1)} conversiones.`,
             `Probabilidad de un cero así en una cuenta sana: ${p0 < 0.0001 ? '< 0,01 %' : `${(p0 * 100).toFixed(2)} %`} (binomial negativa, k = ${k.toFixed(1)}).`,
+            ...measurementCrossCheck(a, runFrom, yesterday),
             'Mira la etiqueta o la importación de esa acción antes de tocar pujas o presupuestos.'
           ],
           data: { action: act.resourceName, run, mu: round2(mu), p0, k: round2(k), clicks: clicksRun, rate },
@@ -669,6 +737,39 @@ export function ruleMeasurementBroken(a: AccountInput): RuleResult {
   const notes = [thin.length ? `sin datos para afirmar: ${thin.join(', ')}` : '', offBand.length ? `clics fuera de su banda (causa de entrega): ${offBand.join(', ')}` : ''].filter(Boolean);
   if (!findings.length && thin.length === primary.length) return { outcome: 'ok', reason: `sin datos para afirmar: menos de ${a.t.medicionMinConversiones} conversiones en 8 semanas`, findings: [], dataThrough: yesterday, uncheckedCauses: unchecked };
   return { outcome: findings.length ? 'hallazgo' : 'ok', reason: notes.join('; ') || null, findings, dataThrough: yesterday, uncheckedCauses: unchecked };
+}
+
+/** ¿Es una acción de llamada? (LLA-03 la mira aparte; la medición rota mira las demás). */
+export function isCallAction(x: Pick<ActionIn, 'category' | 'type' | 'name'>): boolean {
+  if (x.category === 'PHONE_CALL_LEAD') return true;
+  return /^(AD_CALL|WEBSITE_CALL|CLICK_TO_CALL|STORE_CALL|GOOGLE_HOSTED_CALL)/.test(String(x.type ?? ''));
+}
+
+/**
+ * MED-03 firma (a) y MED-16 en la evidencia de la medición rota: qué dice el CRM de esos mismos días (si sigue recibiendo
+ * leads de anuncios, falla la etiqueta y no la entrega) y si el formulario de alguna página con gasto cambió entonces.
+ */
+export function measurementCrossCheck(a: Pick<AccountInput, 'crm' | 'landing'>, from: string, to: string): string[] {
+  const out: string[] = [];
+  const crm = a.crm;
+  if (crm && crm.health === 'sana' && crm.completeThrough && crm.dataFrom && crm.dataFrom <= from) {
+    const until = crm.completeThrough < to ? crm.completeThrough : to;
+    let paid = 0;
+    let all = 0;
+    for (const d of crm.days) {
+      if (d.day < from || d.day > until) continue;
+      paid += d.google;
+      all += d.total;
+    }
+    if (until >= from) {
+      if (paid > 0) out.push(`En esos días el CRM sí recibió ${paid} lead${paid > 1 ? 's' : ''} de anuncios de Google: falla la etiqueta de conversión, no la entrega (firma a).`);
+      else if (all > 0) out.push(`El CRM recibió ${all} lead${all > 1 ? 's' : ''} en esos días, ninguno de anuncios: mira también la entrega (hallazgo 5) y los UTM.`);
+      else out.push('El CRM tampoco recibió ningún lead en esos días: puede ser el formulario o la entrega (hallazgo 5).');
+    }
+  } else out.push('Sin CRM con datos al día: no se puede saber si es la etiqueta o la entrega del lead.');
+  const changed = a.landing.filter((l) => l.cost7d > 0 && l.formChangedAt && l.formChangedAt.toISOString().slice(0, 10) >= addDays(from, -2));
+  if (changed.length) out.push(`El formulario de ${changed.length === 1 ? changed[0].urlNormalized.replace(/^https?:\/\//, '').slice(0, 60) : `${changed.length} páginas con gasto`} cambió el ${changed[0].formChangedAt!.toISOString().slice(0, 10)}: es la causa nº 1 de una medición rota (MED-16).`);
+  return out;
 }
 
 // --- Regla 8: ritmo de gasto -------------------------------------------------------------------------------------------
