@@ -375,10 +375,22 @@ describe('mejora G3: rebaja a «media» los hallazgos estadísticos de esa campa
     expect(b).toEqual(parada('2')); // la otra campaña, intacta
   });
 
-  it('limitada por datos y mal configurada también rebajan; limitada por presupuesto no', () => {
-    expect(applyBiddingContext(res(parada('1')), input({ daily, bidding: run('1', 'LIMITED_BY_DATA') })).findings[0].confidence).toBe('media');
-    expect(applyBiddingContext(res(parada('1')), input({ daily, bidding: run('1', 'MISCONFIGURED_CONVERSION_TYPES') })).findings[0].lines.join(' ')).toMatch(/arréglala antes/);
-    expect(applyBiddingContext(res(parada('1')), input({ daily, bidding: run('1', 'LIMITED_BY_BUDGET') })).findings[0].confidence).toBe('alta');
+  it('tanda 3 (G3-2): limitada y mal configurada se mencionan sin rebajar; limitada por presupuesto ni se menciona', () => {
+    const lim = applyBiddingContext(res(parada('1')), input({ daily, bidding: run('1', 'LIMITED_BY_DATA') })).findings[0];
+    expect(lim.confidence).toBe('alta');
+    expect(lim.data).toMatchObject({ biddingLowered: false });
+    expect(lim.lines.join(' ')).toMatch(/limitada por pocos datos.*limitada o mal configurada no hace este aviso menos cierto/);
+    const mal = applyBiddingContext(res(parada('1')), input({ daily, bidding: run('1', 'MISCONFIGURED_CONVERSION_TYPES') })).findings[0];
+    expect(mal.confidence).toBe('alta');
+    expect(mal.lines.join(' ')).toMatch(/arréglala antes/);
+    expect(applyBiddingContext(res(parada('1')), input({ daily, bidding: run('1', 'LIMITED_BY_BUDGET') })).findings[0]).toEqual(parada('1'));
+  });
+
+  it('tanda 3 (G3-3): con 21 días aprendiendo rebaja; con 22 ya no (es el problema en sí) y lo dice', () => {
+    expect(applyBiddingContext(res(parada('1')), input({ daily, bidding: run('1', 'LEARNING_NEW', 21) })).findings[0].confidence).toBe('media');
+    const long = applyBiddingContext(res(parada('1')), input({ daily, bidding: run('1', 'LEARNING_NEW', 22) })).findings[0];
+    expect(long.confidence).toBe('alta');
+    expect(long.lines.join(' ')).toMatch(/\(22 días\).*Lleva más de 21 días aprendiendo/);
   });
 
   it('una campaña parada (cero duro) no se rebaja aunque aprenda; la desbocada del latido sí', () => {
@@ -399,8 +411,10 @@ describe('mejora G3: rebaja a «media» los hallazgos estadísticos de esa campa
     const [g] = applyBiddingContext(res(agotado), input({ daily, bidding: run('1', 'LEARNING_NEW') })).findings;
     expect(g).toMatchObject({ confidence: 'alta' });
     expect(g.data).toMatchObject({ biddingShare: 0.75, biddingLowered: false });
-    // El ritmo del mes (no «agotado») con el mismo 75 % sí baja, como hasta ahora (la tanda 3 lo revisa).
-    expect(applyBiddingContext(res(cuenta('ritmo_gasto')), input({ daily, bidding: run('1', 'LEARNING_NEW') })).findings[0].confidence).toBe('media');
+    // Tanda 3 (G3-1): el ritmo del mes tampoco baja (es aritmética de gasto contra presupuesto); se menciona.
+    const ritmo = applyBiddingContext(res(cuenta('ritmo_gasto')), input({ daily, bidding: run('1', 'LEARNING_NEW') })).findings[0];
+    expect(ritmo.confidence).toBe('alta');
+    expect(ritmo.lines.join(' ')).toMatch(/75 % de los clics.*compara el gasto con el presupuesto/);
   });
 
   it('un día sin estado guardado no borra el aprendizaje de los días anteriores', () => {
@@ -413,7 +427,7 @@ describe('mejora G3: rebaja a «media» los hallazgos estadísticos de esa campa
     expect(big.findings[0]).toMatchObject({ confidence: 'media' });
     expect(big.findings[0].lines.join(' ')).toMatch(/75 % de los clics de 7 días/);
     expect(big.findings[0].data).toMatchObject({ branch: 'cero', biddingShare: 0.75, biddingLowered: true });
-    const small = applyBiddingContext(res(cuenta('ritmo_gasto')), input({ daily, bidding: run('2', 'LEARNING_NEW') }));
+    const small = applyBiddingContext(res(cuenta('llamadas')), input({ daily, bidding: run('2', 'LEARNING_NEW') }));
     expect(small.findings[0].confidence).toBe('alta');
     expect(small.findings[0].lines.join(' ')).toMatch(/25 % de los clics/);
     expect(small.findings[0].data.biddingLowered).toBe(false);
