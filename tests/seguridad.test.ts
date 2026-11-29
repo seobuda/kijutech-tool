@@ -82,7 +82,7 @@ import { pinMoneyPageAction, unpinMoneyPageAction } from '@/lib/seo/cambios-acti
 import { generateIdeasAction, runDemandNowAction, setIdeaStatusAction } from '@/lib/seo/demanda-actions';
 import { briefToTaskAction, markBriefUsedAction, requestBriefAction, retryBriefAction, setBriefStatusAction } from '@/lib/seo/contenido-actions';
 import { checkOldPhonesNowAction } from '@/lib/seo/local-actions';
-import { addAdsClosureAction, deleteAdsClosureAction, saveAdsGoldenCaseAction, addAdsTermListAction, approveAdsTermGroupAction, decideAdsTermsAction, removeAdsTermListAction, runAdsTermsNowAction, confirmAdsFichaFactAction, markAdsAuditReadAction, respondAdsAuditItemAction, runAdsAuditNowAction, evaluateAdsNowAction, linkAdsAccountAction, removeAdsCredentialsAction, respondAdsFindingAction, reviewAdsAccountAction, saveAdsAlertSettingsAction, saveAdsCredentialsAction, saveAdsDeveloperTokenAction, saveAdsSettingsAction, setAdsAccountTrackedAction, setAdsClientLevelAction, setAdsProvisionalGoalAction, startAdsSyncNowAction, testAdsConnectionAction, runAdsCompatProbeAction } from '@/lib/ads/actions';
+import { addAdsClosureAction, deleteAdsClosureAction, saveAdsGoldenCaseAction, addAdsTermListAction, approveAdsTermGroupAction, decideAdsTermsAction, removeAdsTermListAction, runAdsTermsNowAction, confirmAdsFichaFactAction, markAdsAuditReadAction, respondAdsAuditItemAction, runAdsAuditNowAction, evaluateAdsNowAction, linkAdsAccountAction, removeAdsCredentialsAction, respondAdsFindingAction, reopenAdsFindingAction, reviewAdsAccountAction, saveAdsAlertSettingsAction, saveAdsCredentialsAction, saveAdsDeveloperTokenAction, saveAdsSettingsAction, setAdsAccountTrackedAction, setAdsClientLevelAction, setAdsProvisionalGoalAction, startAdsSyncNowAction, testAdsConnectionAction, runAdsCompatProbeAction } from '@/lib/ads/actions';
 // Google Ads (paso 7): revisión, acuerdo, cierre de mes, informe al cliente, pendientes y minutos.
 import { addAdsPendingAction, closeAdsMonthAction, closeAdsReviewAction, logAdsTimeAction, refreshAdsRevisionAction, saveAdsAgreementAction, saveAdsReportAction, sendAdsNoticeAction, sendAdsReportAction, setAdsPendingStatusAction } from '@/lib/ads/revision-actions';
 // Google Ads · escritura (paquete C, 29 nov 2026).
@@ -396,6 +396,8 @@ const ACCIONES_EDITOR: [string, () => unknown][] = [
   // Google Ads (paso 2): responder a un hallazgo, marcar revisada y fijar objetivo provisional, de edición.
   ['respondAdsFindingAction (Google Ads: responder hallazgo)', () => respondAdsFindingAction(ZERO, 'hecho')],
   ['reviewAdsAccountAction (Google Ads: marcar revisada)', () => reviewAdsAccountAction(ZERO, 'nota')],
+  // Google Ads (U3, revisión del 29 nov): deshacer una respuesta o reabrir un descartado, de edición.
+  ['reopenAdsFindingAction (Google Ads: reabrir hallazgo)', () => reopenAdsFindingAction(ZERO)],
   ['setAdsProvisionalGoalAction (Google Ads: objetivo provisional)', () => setAdsProvisionalGoalAction(ZERO)],
   // Google Ads (paso 3): auditoría de higiene (responder, confirmar la ficha, marcarla leída y pasarla), de edición.
   ['respondAdsAuditItemAction (Google Ads: responder a un control)', () => respondAdsAuditItemAction(ZERO, 'hecho')],

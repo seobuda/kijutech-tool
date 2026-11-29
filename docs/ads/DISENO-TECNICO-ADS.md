@@ -1957,3 +1957,55 @@ ambos códigos: con ~0,5 llamadas al día, la binomial negativa día a día con 
 antes (k estimada = 50). Lo que gana D1 ahí es que k ya no salta con el ruido (siempre ≤ 5 con tan pocos datos). Subir
 `callShare` a 0,8 lo hacía robusto todos los días, pero rompía el escenario del diagnóstico (`tests/ads-diagnostico.test.ts`),
 así que no se tocó. La prueba con base de datos del paso 5 usa el reloj fijo del 25 nov y es determinista.
+
+## Mejora UX P0
+
+Cinco fallos de la revisión independiente del 29 nov (`docs/ads/REVISION-FABLE-29NOV.md` §3.1) que hacían ver o guardar un
+dato erróneo. Rama `feature/ads-fable-ux-p0`, sin migración.
+
+**U1 · Cifras a la española.** `lib/ads/es-number.ts` (puro): `parseEsNumber` lee «1.500» = 1500, «1.500,25», «23,5»,
+«0,5», «1500», «1500.25»; vacío o basura → `null` (nunca NaN ni 0). Un único punto que no forma grupos de tres cifras es
+decimal («1.5» = 1,5). `toEsInput` devuelve un número al campo con coma (1,255 no se relee como 1255) y `esEcho` escribe
+el valor interpretado bajo el campo («= 1.500,00 €», con punto de millar también en cuatro cifras, que `es-ES` no agrupa).
+Se usa en el acuerdo (todos los campos numéricos: un componente `NumInput` que guarda el texto escrito y solo envía el
+número; antes el campo se re-pintaba desde el número y no dejaba escribir «1.500» ni decimales), en la factura del cierre
+de mes (la confirmación dice el importe interpretado; uno que no se entiende no se envía) y en el valor de una venta de
+Leads. Los minutos aceptan solo dígitos y los umbrales de Ajustes son `type="number"`: no tenían el fallo.
+
+**U2 · Motivo de campaña separada.** El campo arranca con el motivo guardado de la campaña elegida y se rellena al cambiar
+de campaña; «Guardar» no envía nunca vacío (no borra); «Quitar el motivo» es un botón aparte, solo si hay motivo, con
+confirmación. La acción de servidor no cambia (`null` sigue siendo quitar).
+
+**U3 · Deshacer y reabrir hallazgos.** Acción `reopenAdsFindingAction` (`lib/ads/actions.ts`, guard `edit`, prueba en
+`tests/seguridad.test.ts`) → `reopenFinding` (`lib/ads/decisions.ts`) → regla pura `reopenEffect` (`finding-rules.ts`).
+Solo se reabre lo que cerró o silenció una persona (`silenciado` o `descartado`); lo `resuelto` por la herramienta no (si
+vuelve a pasar, se abre solo). Reabrir deja el hallazgo `abierto`, sin `silenced_until` ni `resolved_at`: con eso deja de
+contar como descarte activo de su causa (`activeDiscard`). Si ya hay otro vivo con la misma causa (índice único), no se
+reabre y se dice. La escritura es condicional al estado leído (dos clics o una evaluación a la vez no se pisan).
+- **Rastro sin migración:** `evidence.reopened` = `[{ at, userId, by, from, undid }]` (máx. 20). La evaluación refresca la
+  evidencia en cada pasada; `applyRuleResults` conserva ahora la clave `reopened`. La respuesta original sigue en
+  `ads_finding_responses`. Alternativas descartadas: (a) añadir «reabrir» a `ads_finding_responses` exige cambiar su
+  `CHECK` (migración que toca una restricción, fuera de lo pedido); (b) columnas nuevas `reopened_at/by` (migración aditiva
+  para un dato que solo se lee en la tarjeta); (c) `activity_logs` del starter (atado a `teams`, no a la cuenta). Si un día
+  se necesita consultar reaperturas en SQL, se pasa a (b).
+- **Pantalla:** en la tarjeta, si el hallazgo está silenciado o descartado por una respuesta posterior a la última
+  reapertura, «Marcado como X por Y el … · Deshacer» (o «Reabrir» con confirmación si está descartado). Es persistente (sale
+  de los datos, no del estado del componente), así que sigue ahí aunque la tarjeta cambie de sección tras recargar. Los
+  cerrados de la ficha reciben `canEdit` para enseñar «Reabrir» en los descartados. El historial mezcla respuestas y
+  reaperturas por fecha. Deshacer «Encargar» avisa de que el encargo sigue existiendo; deshacer «Posponer» no devuelve el
+  aplazamiento (sigue contando para el máximo de dos).
+
+**U4 · Cero frente a sin dato.** `lib/ads/cpl-display.ts` (puro): `cplCell` distingue `cpl`, `sin_leads` (gasto en 30 días
+y 0 conversiones), `sin_datos` (ni gasto ni conversiones) y `no_comprobado` (cuenta sin comprobar y sin conversiones);
+`cplSortValue` pone «sin leads» como lo peor (por gasto) y «sin datos» / «no comprobado» al final; `checkedCount` convierte
+un 0 de una cuenta sin comprobar en «—» con «no comprobado» visible. `PortfolioRow` gana `cost30`. Se aplica en Cartera
+(gasto, CPL, conversiones y hallazgos), en las cifras de la ficha, en el punto 2 del guion, en la Planificación (CPL) y en
+la tabla de descarga de Hoy.
+
+**U5 · Abrir Google Ads.** Mientras el enlace profundo (G4) no se pruebe con una sesión real, los botones con URL fija dicen
+«Abrir Google Ads (comprueba arriba que estás en 123-456-7890)» y llevan el número copiable al lado
+(`ADS/account-id-copy.tsx`): lote de términos y enlaces del hallazgo (que usan `__e=`, sin verificar). No se ha añadido
+`ocid`/`__c`: su formato no está documentado.
+
+**Pruebas:** `tests/ads-ux-p0.test.ts` (U1, U4, regla pura de U3 y, con la base de datos, descartar → reabrir → deshacer →
+la evaluación conserva el rastro → no se reabre con otro vivo de la misma causa ni lo resuelto).

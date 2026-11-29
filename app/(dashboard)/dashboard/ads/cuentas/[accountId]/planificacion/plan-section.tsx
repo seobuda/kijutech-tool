@@ -232,7 +232,10 @@ export function AccountSettings({ v, canEdit }: { v: PlanView; canEdit: boolean 
   const [sector, setSector] = useState(v.settings.sectorKey ?? '');
   const [group, setGroup] = useState(v.adGroups[0]?.id ?? '');
   const [camp, setCamp] = useState(v.campaigns[0]?.id ?? '');
-  const [reason, setReason] = useState('');
+  // U2: el campo arranca con el motivo guardado de la campaña elegida y se rellena al cambiar de campaña; «Guardar»
+  // nunca borra (vacío no se envía); quitar el motivo es un botón aparte con confirmación.
+  const [reason, setReason] = useState(v.settings.separation[v.campaigns[0]?.id ?? ''] ?? '');
+  const savedReason = v.settings.separation[camp] ?? '';
   const lq = v.settings.leadQuality;
   return (
     <div className="space-y-4 text-sm">
@@ -319,12 +322,20 @@ export function AccountSettings({ v, canEdit }: { v: PlanView; canEdit: boolean 
               className="flex flex-wrap items-end gap-2 sm:col-span-2"
               onSubmit={(e) => {
                 e.preventDefault();
-                run(() => setAdsSeparationReasonAction(v.account.id, camp, reason.trim() || null), reason.trim() ? 'Motivo guardado: esa campaña deja de salir en «demasiado partida».' : 'Motivo quitado.');
+                if (!reason.trim()) return;
+                run(() => setAdsSeparationReasonAction(v.account.id, camp, reason.trim()), 'Motivo guardado: esa campaña deja de salir en «demasiado partida».');
               }}
             >
               <label className="flex flex-col gap-1 text-xs">
                 Campaña separada a propósito (EST-03)
-                <select className="h-9 rounded-md border bg-background px-2 text-sm" value={camp} onChange={(e) => setCamp(e.target.value)}>
+                <select
+                  className="h-9 rounded-md border bg-background px-2 text-sm"
+                  value={camp}
+                  onChange={(e) => {
+                    setCamp(e.target.value);
+                    setReason(v.settings.separation[e.target.value] ?? '');
+                  }}
+                >
                   {v.campaigns.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
@@ -334,12 +345,27 @@ export function AccountSettings({ v, canEdit }: { v: PlanView; canEdit: boolean 
                 </select>
               </label>
               <label className="flex min-w-56 flex-1 flex-col gap-1 text-xs">
-                Motivo de negocio (vacío = quitarlo)
+                Motivo de negocio *{savedReason ? ' (guardado)' : ' (sin motivo guardado)'}
                 <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder="El cliente quiere presupuesto propio por sede" />
               </label>
-              <Button type="submit" size="sm" variant="outline" disabled={pending}>
+              <Button type="submit" size="sm" variant="outline" disabled={pending || !reason.trim() || reason.trim() === savedReason}>
                 Guardar
               </Button>
+              {savedReason && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={pending}
+                  onClick={() => {
+                    if (!confirm('Se quitará el motivo y esta campaña volverá a contar en «demasiado partida». ¿Quitar el motivo?')) return;
+                    setReason('');
+                    run(() => setAdsSeparationReasonAction(v.account.id, camp, null), 'Motivo quitado: la campaña vuelve a contar en «demasiado partida».');
+                  }}
+                >
+                  Quitar el motivo
+                </Button>
+              )}
             </form>
           )}
         </div>

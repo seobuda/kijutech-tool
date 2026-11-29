@@ -8,24 +8,48 @@ import { useRouter } from 'next/navigation';
 import { CircleCheck, Plus, Save, Trash2, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { esEcho, parseEsNumber, toEsInput } from '@/lib/ads/es-number';
 import { saveAdsAgreementAction } from '@/lib/ads/revision-actions';
 import { agreementCpl, CALENDAR_KIND_LABEL, OUTCOME_LABEL, OUTCOMES, QUALITY, QUALITY_LABEL, type AgreementForm, type CalendarEntry, type Quality, type ServiceEconomy } from '@/lib/ads/revision-rules';
 
 type Msg = { ok: boolean; text: string } | null;
 const area = 'w-full rounded-md border bg-transparent p-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50';
 const sel = 'h-9 rounded-md border bg-transparent px-2 text-sm';
-const toNum = (v: string): number | null => {
-  const t = v.replace(',', '.').trim();
-  if (!t) return null;
-  const n = Number(t);
-  return Number.isFinite(n) ? n : null;
-};
-const pctIn = (v: number | null) => (v === null ? '' : String(Math.round(v * 1000) / 10));
-const pctOut = (v: string) => {
-  const n = toNum(v);
-  return n === null ? null : n / 100;
-};
-const numIn = (v: number | null) => (v === null ? '' : String(v));
+
+/**
+ * U1: campo numérico que guarda el texto tal como se escribe y lo lee con `parseEsNumber` («1.500» = 1500, «23,5» = 23,5).
+ * Debajo enseña el valor interpretado («= 1.500,00 €») o, si no se entiende, lo dice en rojo. `pct` guarda la fracción
+ * (12 % → 0,12) y enseña el porcentaje. Si el valor cambia desde fuera (p. ej. se quita un servicio), el texto se rehace.
+ */
+function NumInput({ value, onChange, kind, currency, label }: { value: number | null; onChange: (v: number | null) => void; kind: 'money' | 'pct' | 'num'; currency?: string | null; label?: string }) {
+  const scale = kind === 'pct' ? 100 : 1;
+  const shown = (v: number | null) => (v === null ? null : Math.round(v * scale * 10000) / 10000);
+  const [text, setText] = useState(toEsInput(shown(value)));
+  const parsed = parseEsNumber(text);
+  useEffect(() => {
+    const p = parseEsNumber(text);
+    if (shown(p === null ? null : p / scale) !== shown(value)) setText(toEsInput(shown(value)));
+  }, [value]);
+  return (
+    <>
+      <Input
+        value={text}
+        aria-label={label}
+        onChange={(e) => {
+          setText(e.target.value);
+          const p = parseEsNumber(e.target.value);
+          onChange(p === null ? null : p / scale);
+        }}
+        inputMode="decimal"
+      />
+      {text.trim() !== '' && (
+        <span className={parsed === null ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}>
+          {parsed === null ? 'No se entiende la cifra (p. ej. 1.500 o 23,5)' : esEcho(parsed, kind, currency)}
+        </span>
+      )}
+    </>
+  );
+}
 const money = (v: number | null, cur: string | null) => {
   if (v === null) return '—';
   try {
@@ -154,22 +178,22 @@ export function AgreementFormView({
                 <Input value={s.name} onChange={(e) => setSvc(i, { name: e.target.value })} maxLength={120} />
               </Field>
               <Field label="Ticket medio" required>
-                <Input value={numIn(s.ticket)} onChange={(e) => setSvc(i, { ticket: toNum(e.target.value) })} inputMode="decimal" />
+                <NumInput kind="money" currency={currency} value={s.ticket} onChange={(v) => setSvc(i, { ticket: v })} />
               </Field>
               <Field label="Margen %" required>
-                <Input value={pctIn(s.margin)} onChange={(e) => setSvc(i, { margin: pctOut(e.target.value) })} inputMode="decimal" />
+                <NumInput kind="pct" value={s.margin} onChange={(v) => setSvc(i, { margin: v })} />
               </Field>
               <Field label="Cierre %" required>
-                <Input value={pctIn(s.closeRate)} onChange={(e) => setSvc(i, { closeRate: pctOut(e.target.value) })} inputMode="decimal" />
+                <NumInput kind="pct" value={s.closeRate} onChange={(v) => setSvc(i, { closeRate: v })} />
               </Field>
               <Field label="Recurrencia ×" hint="1 = sin">
-                <Input value={numIn(s.recurrence)} onChange={(e) => setSvc(i, { recurrence: toNum(e.target.value) })} inputMode="decimal" />
+                <NumInput kind="num" value={s.recurrence} onChange={(v) => setSvc(i, { recurrence: v })} />
               </Field>
               <Field label="Parte de leads %">
-                <Input value={pctIn(s.share)} onChange={(e) => setSvc(i, { share: pctOut(e.target.value) })} inputMode="decimal" />
+                <NumInput kind="pct" value={s.share} onChange={(v) => setSvc(i, { share: v })} />
               </Field>
               <Field label="Capacidad/sem.">
-                <Input value={numIn(s.capacityPerWeek)} onChange={(e) => setSvc(i, { capacityPerWeek: toNum(e.target.value) })} inputMode="numeric" />
+                <NumInput kind="num" value={s.capacityPerWeek} onChange={(v) => setSvc(i, { capacityPerWeek: v })} />
               </Field>
               <Field label="Calidad">
                 <QualitySelect label={`Calidad de los datos de ${s.name || 'este servicio'}`} value={svcQuality(s)} onChange={(q) => setSvc(i, { quality: { ticket: q, margin: q, closeRate: q, recurrence: q } })} />
@@ -194,7 +218,7 @@ export function AgreementFormView({
       <fieldset className="grid gap-3 sm:grid-cols-3">
         <legend className="mb-2 text-sm font-semibold">Cuánto se invierte</legend>
         <Field label="% del margen que acepta invertir en captar" required>
-          <Input value={pctIn(f.investShare)} onChange={(e) => set('investShare', pctOut(e.target.value))} inputMode="decimal" />
+          <NumInput kind="pct" value={f.investShare} onChange={(v) => set('investShare', v)} />
         </Field>
         <Field label="Calidad de ese %">
           <QualitySelect label="Calidad del porcentaje que se invierte" value={f.investShareQuality} onChange={(q) => set('investShareQuality', q)} />
@@ -203,20 +227,20 @@ export function AgreementFormView({
           <div className="text-xs text-muted-foreground sm:pt-6">La cuota de agencia la ven solo administradores; al guardar se conserva la que haya y el CPL máximo la descuenta.</div>
         ) : (
           <Field label="Cuota de agencia al mes" hint="Solo administradores. Se reparte por lead con el volumen de 90 días.">
-            <Input value={numIn(f.agencyFeeMonthly)} onChange={(e) => set('agencyFeeMonthly', toNum(e.target.value))} inputMode="decimal" />
+            <NumInput kind="money" currency={currency} value={f.agencyFeeMonthly} onChange={(v) => set('agencyFeeMonthly', v)} />
           </Field>
         )}
         <Field label="Presupuesto de medios mínimo">
-          <Input value={numIn(f.budgetMin)} onChange={(e) => set('budgetMin', toNum(e.target.value))} inputMode="decimal" />
+          <NumInput kind="money" currency={currency} value={f.budgetMin} onChange={(v) => set('budgetMin', v)} />
         </Field>
         <Field label="Habitual (al mes)" required>
-          <Input value={numIn(f.budgetUsual)} onChange={(e) => set('budgetUsual', toNum(e.target.value))} inputMode="decimal" />
+          <NumInput kind="money" currency={currency} value={f.budgetUsual} onChange={(v) => set('budgetUsual', v)} />
         </Field>
         <Field label="Máximo sin preguntar">
-          <Input value={numIn(f.budgetMax)} onChange={(e) => set('budgetMax', toNum(e.target.value))} inputMode="decimal" />
+          <NumInput kind="money" currency={currency} value={f.budgetMax} onChange={(v) => set('budgetMax', v)} />
         </Field>
         <Field label="Capacidad total (leads o citas por semana)" hint="Con la agenda llena no se propone subir.">
-          <Input value={numIn(f.capacityPerWeek)} onChange={(e) => set('capacityPerWeek', toNum(e.target.value))} inputMode="numeric" />
+          <NumInput kind="num" value={f.capacityPerWeek} onChange={(v) => set('capacityPerWeek', v)} />
         </Field>
       </fieldset>
 

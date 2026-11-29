@@ -170,9 +170,12 @@ export async function hallazgoView(tenantId: string, id: string, userId: number,
   const links: { label: string; url: string }[] = [];
   if (acc) {
     const cid = acc.customerId;
-    links.push({ label: 'Abrir la cuenta en Google Ads', url: `https://ads.google.com/aw/overview?__e=${cid}` });
-    for (const w of d?.where?.slice(0, 3) ?? []) links.push({ label: `Campaña «${w.name}» en Google Ads`, url: `https://ads.google.com/aw/adgroups?campaignId=${encodeURIComponent(w.campaign)}&__e=${cid}` });
-    links.push({ label: 'Historial de cambios', url: `https://ads.google.com/aw/changehistory?__e=${cid}` });
+    // U5: `__e` no está probado con una sesión real (G4): Google puede abrir la última cuenta usada. Las etiquetas lo dicen
+    // y la pantalla enseña el número copiable al lado.
+    const check = `comprueba arriba que estás en ${formatCustomerId(cid)}`;
+    links.push({ label: `Abrir Google Ads (${check})`, url: `https://ads.google.com/aw/overview?__e=${cid}` });
+    for (const w of d?.where?.slice(0, 3) ?? []) links.push({ label: `Campaña «${w.name}» en Google Ads (${check})`, url: `https://ads.google.com/aw/adgroups?campaignId=${encodeURIComponent(w.campaign)}&__e=${cid}` });
+    links.push({ label: `Historial de cambios (${check})`, url: `https://ads.google.com/aw/changehistory?__e=${cid}` });
   }
   return {
     finding,

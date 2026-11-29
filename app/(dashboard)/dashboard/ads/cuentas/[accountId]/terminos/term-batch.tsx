@@ -13,6 +13,7 @@ import { Badge, EmptyState, Section } from '@/components/ui/page';
 import { addAdsTermListAction, approveAdsTermGroupAction, decideAdsTermsAction, removeAdsTermListAction, runAdsTermsNowAction } from '@/lib/ads/actions';
 import { DECISION_LABEL, INFO_GROUPS, MATCH_LABEL, pasteSyntax, type InfoGroup } from '@/lib/ads/term-labels';
 import type { ProposalView, TermBatchView } from '@/lib/ads/term-views';
+import { AccountIdCopy } from '../../../account-id-copy';
 
 type Msg = { ok: boolean; text: string } | null;
 const money = (v: number, cur: string | null) => {
@@ -327,9 +328,10 @@ function Output({ view }: { view: TermBatchView }) {
             </Button>
             <Button asChild size="sm" variant="outline">
               <a href={view.googleAdsUrl} target="_blank" rel="noreferrer noopener">
-                <ExternalLink aria-hidden /> Abrir Google Ads (cuenta {view.account.customerIdLabel})
+                <ExternalLink aria-hidden /> Abrir Google Ads (comprueba arriba que estás en {view.account.customerIdLabel})
               </a>
             </Button>
+            <AccountIdCopy label={view.account.customerIdLabel} />
           </div>
           {copied && <p className="text-sm text-muted-foreground">{copied === 'error' ? 'No se pudo copiar: selecciona el texto y cópialo a mano.' : 'Copiado.'}</p>}
           <p className="text-xs text-muted-foreground">Formato del CSV y enlace por verificar con Google Ads Editor y una cuenta real. Si una negativa no se cierra sola en un par de días, puede que el historial no recoja ese tipo de cambio.</p>

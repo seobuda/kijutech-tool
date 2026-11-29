@@ -134,6 +134,26 @@ export async function updateFinding(tenantId: string, id: string, patch: Partial
   await db.update(adsFindings).set(patch).where(and(eq(adsFindings.tenantId, tenantId), eq(adsFindings.id, id)));
 }
 
+/** U3: ¿hay otro hallazgo vivo con la misma causa? (el índice único solo deja uno vivo por causa). */
+export async function liveByCause(tenantId: string, causeKey: string, exceptId: string): Promise<boolean> {
+  const [r] = await db
+    .select({ id: adsFindings.id })
+    .from(adsFindings)
+    .where(and(eq(adsFindings.tenantId, tenantId), eq(adsFindings.causeKey, causeKey), inArray(adsFindings.status, ['abierto', 'silenciado']), sql`${adsFindings.id} <> ${exceptId}`))
+    .limit(1);
+  return Boolean(r);
+}
+
+/** U3: reabrir solo si sigue en el estado que se leyó (dos clics a la vez no pisan una evaluación). */
+export async function reopenFindingRow(tenantId: string, id: string, fromStatus: string, evidence: Record<string, unknown>): Promise<boolean> {
+  const r = await db
+    .update(adsFindings)
+    .set({ status: 'abierto', silencedUntil: null, resolvedAt: null, evidence })
+    .where(and(eq(adsFindings.tenantId, tenantId), eq(adsFindings.id, id), eq(adsFindings.status, fromStatus)))
+    .returning({ id: adsFindings.id });
+  return r.length > 0;
+}
+
 export async function getFinding(tenantId: string, id: string): Promise<FindingRow | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const [r] = await db.select().from(adsFindings).where(and(eq(adsFindings.tenantId, tenantId), eq(adsFindings.id, id))).limit(1);

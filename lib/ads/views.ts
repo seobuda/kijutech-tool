@@ -52,10 +52,12 @@ export type FindingView = {
   responses: FindingResponseView[];
   lastResponse: string | null;
   postponesLeft: number;
+  /** U3: reaperturas (quién y cuándo deshizo una respuesta o reabrió un descartado). */
+  reopened: { at: string; by: string; undid: string | null }[];
 };
 
 function toView(f: fs.FindingListRow, responses: fs.ResponseRow[], now: Date): FindingView {
-  const ev = (f.evidence ?? {}) as { lines?: string[]; related?: string[]; fyi?: boolean; vencido?: boolean };
+  const ev = (f.evidence ?? {}) as { lines?: string[]; related?: string[]; fyi?: boolean; vencido?: boolean; reopened?: { at?: string; by?: string; undid?: string | null }[] };
   const mine = responses.filter((r) => r.findingId === f.id);
   const last = mine[mine.length - 1]?.response ?? null;
   const info = KIND_INFO[f.kind as FindingKind];
@@ -90,7 +92,8 @@ function toView(f: fs.FindingListRow, responses: fs.ResponseRow[], now: Date): F
     resolvedAt: f.resolvedAt?.toISOString() ?? null,
     responses: mine.map((r) => ({ response: r.response, label: RESPONSE_LABEL[r.response as ResponseKind] ?? r.response, reason: r.reason, until: r.until, at: r.createdAt.toISOString(), user: r.userName })),
     lastResponse: last,
-    postponesLeft: Math.max(0, MAX_POSTPONES - mine.filter((r) => r.response === 'posponer').length)
+    postponesLeft: Math.max(0, MAX_POSTPONES - mine.filter((r) => r.response === 'posponer').length),
+    reopened: Array.isArray(ev.reopened) ? ev.reopened.filter((x) => x && typeof x.at === 'string').map((x) => ({ at: String(x.at), by: String(x.by ?? ''), undid: x.undid ? (RESPONSE_LABEL[x.undid as ResponseKind] ?? String(x.undid)) : null })) : []
   };
 }
 
@@ -188,6 +191,8 @@ export type PortfolioRow = {
   paceRatio: number | null;
   paceComplete: boolean;
   cpl30: number | null;
+  /** U4: gasto de los mismos 30 días del CPL (para «sin leads · 800 € gastados»). */
+  cost30: number;
   conv30: number;
   target: { value: number; kind: 'acordado' | 'provisional' | 'linea_base' } | null;
   conv7: number;
@@ -267,6 +272,7 @@ export async function portfolioView(tenantId: string, now: Date = new Date(), on
       paceRatio: pace.ratio === null ? null : round2(pace.ratio),
       paceComplete: pace.complete,
       cpl30: conv30 > 0 ? round2(cost30 / conv30) : null,
+      cost30: round2(cost30),
       conv30: round2(conv30),
       target,
       conv7: round2(sum(addDays(today, -7), yesterday, 'conversions')),

@@ -7,6 +7,7 @@ import { useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import { Badge } from '@/components/ui/page';
 import type { PortfolioRow } from '@/lib/ads/views';
+import { checkedCount, cplCell, cplSortValue, cplText } from '@/lib/ads/cpl-display';
 
 type Key = 'name' | 'client' | 'spent' | 'pace' | 'cpl' | 'conv7' | 'measurement' | 'findings' | 'audit' | 'change' | 'review' | 'next';
 
@@ -40,7 +41,8 @@ function value(r: PortfolioRow, k: Key): string | number {
     case 'pace':
       return r.paceRatio ?? -1;
     case 'cpl':
-      return r.cpl30 !== null && r.target ? r.cpl30 / r.target.value : (r.cpl30 ?? -1);
+      // U4: gastar sin leads es lo peor (va primero al ordenar de peor a mejor); sin datos y sin comprobar, al final.
+      return cplSortValue(cplCell(r));
     case 'conv7':
       return r.conv7;
     case 'measurement':
@@ -101,6 +103,11 @@ export function CarteraTable({ rows }: { rows: PortfolioRow[] }) {
           {sorted.map((r) => {
             const gray = !r.checked;
             const pct = r.paceRatio !== null ? Math.round((r.paceRatio - 1) * 100) : null;
+            const fmt = (v: number) => money(v, r.currency);
+            const cpl = cplText(cplCell(r), fmt);
+            const spent = checkedCount(r.spentMonth, r.checked, fmt);
+            const conv7 = checkedCount(r.conv7, r.checked, (v) => v.toLocaleString('es-ES', { maximumFractionDigits: 1 }));
+            const found = checkedCount(r.openFindings, r.checked);
             return (
               <tr key={r.accountId} className={gray ? 'border-b bg-muted/40 text-muted-foreground' : 'border-b'} title={gray ? `Sin comprobar: ${r.problems.join(', ')}` : undefined}>
                 <td className="px-3 py-2.5">
@@ -116,7 +123,10 @@ export function CarteraTable({ rows }: { rows: PortfolioRow[] }) {
                   {r.clientName ? <span>{r.clientName}</span> : <span className="text-muted-foreground">{r.simulated ? 'simulada' : 'sin vincular'}</span>}
                   {r.level ? <Badge className="ml-1.5" tone="outline">Nivel {r.level}</Badge> : r.clientName ? <span className="ml-1.5 text-xs text-muted-foreground">sin nivel</span> : null}
                 </td>
-                <td className="px-3 py-2.5 text-right tabular-nums">{money(r.spentMonth, r.currency)}</td>
+                <td className="px-3 py-2.5 text-right tabular-nums">
+                  {spent.text}
+                  {spent.note && <div className="text-xs text-warning-strong">{spent.note}</div>}
+                </td>
                 <td className="px-3 py-2.5 text-right tabular-nums" title={r.reference ? `Proyección ${money(r.projection, r.currency)} frente a ${money(r.reference.amount, r.currency)} (${r.reference.mode === 'acuerdo' ? 'presupuesto acordado' : 'suma de presupuestos'})` : 'Sin presupuesto de referencia'}>
                   {pct === null ? '—' : (
                     <span className={Math.abs(pct) > 10 ? 'font-medium text-warning-strong' : ''}>
@@ -127,19 +137,28 @@ export function CarteraTable({ rows }: { rows: PortfolioRow[] }) {
                   <div className="text-xs text-muted-foreground">{r.reference ? (r.reference.mode === 'acuerdo' ? 'vs. acordado' : 'vs. presupuestos') : ''}{!r.paceComplete ? ' · faltan días' : ''}</div>
                 </td>
                 <td className="px-3 py-2.5 text-right tabular-nums">
-                  {money(r.cpl30, r.currency)}
+                  <span className={cpl.tone === 'danger' ? 'font-medium text-destructive' : cpl.tone === 'muted' ? 'text-muted-foreground' : ''}>{cpl.text}</span>
+                  {cpl.note && <div className="text-xs text-warning-strong">{cpl.note}</div>}
                   <div className="text-xs text-muted-foreground">
                     {r.target ? (r.target.kind === 'linea_base' ? `frente a su línea base ${money(r.target.value, r.currency)}, sin objetivo de negocio` : `objetivo ${r.target.kind === 'provisional' ? 'provisional ' : ''}${money(r.target.value, r.currency)}`) : 'sin referencia'}
                   </div>
                 </td>
-                <td className="px-3 py-2.5 text-right tabular-nums">{r.conv7.toLocaleString('es-ES', { maximumFractionDigits: 1 })}</td>
+                <td className="px-3 py-2.5 text-right tabular-nums">
+                  {conv7.text}
+                  {conv7.note && <div className="text-xs text-warning-strong">{conv7.note}</div>}
+                </td>
                 <td className="px-3 py-2.5">
                   <Badge tone={MEAS[r.measurement].tone} title={r.measurementNote ?? undefined}>
                     {MEAS[r.measurement].label}
                   </Badge>
                 </td>
                 <td className="px-3 py-2.5 text-right tabular-nums">
-                  {r.openFindings === 0 ? '0' : (
+                  {r.openFindings === 0 ? (
+                    <>
+                      {found.text}
+                      {found.note && <div className="text-xs text-warning-strong">{found.note}</div>}
+                    </>
+                  ) : (
                     <span>
                       {r.openFindings}
                       {r.urgentFindings > 0 && <Badge className="ml-1" tone="danger">{r.urgentFindings} urgente{r.urgentFindings > 1 ? 's' : ''}</Badge>}

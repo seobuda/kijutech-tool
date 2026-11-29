@@ -295,7 +295,11 @@ export default async function AdsHomePage() {
                           </td>
                           <td className="px-3 py-2.5 tabular-nums">{a.days ? `${a.days} días desde ${fmtDay(a.firstDay)}` : '—'}</td>
                           <td className="px-3 py-2.5">{fmtDay(a.lastCoverage)}</td>
-                          <td className="px-5 py-2.5 text-right tabular-nums">{fmtMoney(a.cost30, a.currency)}</td>
+                          <td className="px-5 py-2.5 text-right tabular-nums">
+                            {/* U4: un 0 de una cuenta sin comprobar no es un 0. */}
+                            {cov && !cov.checked && a.cost30 === 0 ? '—' : fmtMoney(a.cost30, a.currency)}
+                            {cov && !cov.checked && <div className="text-xs text-warning-strong">no comprobado</div>}
+                          </td>
                         </tr>
                       );
                     })}

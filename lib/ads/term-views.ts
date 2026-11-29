@@ -88,7 +88,8 @@ export async function termBatchView(tenantId: string, accountId: string): Promis
     calibration: st?.calibratedAt ? (st.calibration as unknown as Calibration) : null,
     output: { count: out.length, paste: pasteText(out), csv: editorCsv(out) },
     lists: rules.map((r) => ({ id: r.id, kind: r.kind, value: r.value })),
-    // [por verificar] Google Ads abre la última cuenta usada: el gestor elige la cuenta por su número.
+    // [por verificar, G4] URL fija: Google Ads abre la ÚLTIMA cuenta usada, no esta. La pantalla pide comprobar el número
+    // arriba en Google Ads y lo deja copiable (U5). No se añade `ocid`/`__c`/`__e` hasta probarlos con una sesión real.
     googleAdsUrl: 'https://ads.google.com/aw/keywords/negative'
   };
 }
