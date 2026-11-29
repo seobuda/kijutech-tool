@@ -2,29 +2,16 @@
 // U6, U8, U9, U12 y el P3 del resumen semanal). Funciones puras, sin dependencias de servidor: las usan las pantallas
 // (también componentes de cliente) y las pruebas. No deciden nada del motor: solo ordenan, cuentan, filtran y redactan.
 import { weeklyAccountText, type WeekAccount } from '@/lib/ads/revision-rules';
+import { day, when } from '@/lib/ads/format';
+import { RESPONSE_BUTTON } from '@/lib/ads/glossary';
 
-const TZ = 'Europe/Madrid';
-
-// --- Fechas para la gestora -----------------------------------------------------------------------------------------
-
-const ymdIn = (d: Date, tz = TZ) => d.toLocaleDateString('sv-SE', { timeZone: tz });
+// --- Fechas para la gestora (5C: salen de lib/ads/format.ts, el formato común del módulo) --------------------------
 
 /** «28 nov» para un día AAAA-MM-DD. */
-export function dayEs(ymd: string): string {
-  return new Date(`${ymd}T12:00:00Z`).toLocaleDateString('es-ES', { timeZone: 'UTC', day: 'numeric', month: 'short' });
-}
+export const dayEs = (ymd: string): string => day(ymd);
 
 /** «hoy 06:30», «ayer 06:30» o «27 nov 06:30» (hora de Madrid). */
-export function whenEs(iso: string, now: Date = new Date()): string {
-  const d = new Date(iso);
-  const hm = d.toLocaleTimeString('es-ES', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
-  const day = ymdIn(d);
-  const today = ymdIn(now);
-  const yesterday = ymdIn(new Date(now.getTime() - 86_400_000));
-  if (day === today) return `hoy ${hm}`;
-  if (day === yesterday) return `ayer ${hm}`;
-  return `${dayEs(day)} ${hm}`;
-}
+export const whenEs = (iso: string, now: Date = new Date()): string => when(iso, now);
 
 // --- U12: de cuándo son los datos -----------------------------------------------------------------------------------
 
@@ -91,13 +78,16 @@ export function todayCounts(v: TodayCountsInput, proposals: number): Record<Toda
  * `mine`: la vista está filtrada con «Solo lo mío» (nunca verde: puede haber hallazgos de otras personas).
  * `blindRules`: cuentas con alguna regla «no comprobado» aunque sus fuentes estén sanas (el verde no afirma «todas
  * comprobadas» si las hay; el tono sigue verde porque «el lead no llega» sale «no comprobado» en toda cuenta sin CRM).
+ * `canApprove: false` (5C): quien no puede aprobar tareas las ve como «esperando aprobación», y no cuentan como pendiente
+ * suyo (no le ponen la cabecera en ámbar). Sin el campo, como siempre.
  */
 export function todayHeadline(
   c: Record<TodayBand, number>,
-  cov: { checked: number; total: number; evaluated: boolean; mine?: boolean; blindRules?: number } = { checked: 1, total: 1, evaluated: true }
+  cov: { checked: number; total: number; evaluated: boolean; mine?: boolean; blindRules?: number; canApprove?: boolean } = { checked: 1, total: 1, evaluated: true }
 ): { tone: 'danger' | 'warning' | 'success'; text: string; bands: { band: TodayBand; count: number; label: string }[] } {
-  const bands = TODAY_ORDER.filter((b) => c[b] > 0 && b !== 'seguimiento').map((b) => ({ band: b, count: c[b], label: `${c[b]} ${bandWord(b, c[b])}` }));
-  const pending = c.vencido + c.por_decidir + c.tareas + c.lotes > 0;
+  const waitApproval = cov.canApprove === false;
+  const bands = TODAY_ORDER.filter((b) => c[b] > 0 && b !== 'seguimiento').map((b) => ({ band: b, count: c[b], label: `${c[b]} ${bandWord(b, c[b], waitApproval)}` }));
+  const pending = c.vencido + c.por_decidir + (waitApproval ? 0 : c.tareas) + c.lotes > 0;
   // «Cero frente a sin dato»: sin evaluación o con cuentas sin comprobar, «nada pendiente» nunca sale en verde.
   const blind = !cov.evaluated || cov.checked < cov.total;
   const tone = c.urgente > 0 ? 'danger' : pending || blind || cov.mine ? 'warning' : 'success';
@@ -113,7 +103,7 @@ export function todayHeadline(
   return { tone, text, bands };
 }
 
-function bandWord(b: TodayBand, n: number): string {
+function bandWord(b: TodayBand, n: number, waitApproval = false): string {
   const pl = n > 1;
   switch (b) {
     case 'urgente':
@@ -123,6 +113,7 @@ function bandWord(b: TodayBand, n: number): string {
     case 'por_decidir':
       return 'por decidir';
     case 'tareas':
+      if (waitApproval) return pl ? 'tareas esperando aprobación' : 'tarea esperando aprobación';
       return pl ? 'tareas por aprobar' : 'tarea por aprobar';
     case 'lotes':
       return pl ? 'lotes de términos' : 'lote de términos';
@@ -144,17 +135,28 @@ export function coverageLine(c: { checked: number; total: number }, evaluatedAt:
 export type ResponseKey = 'hecho' | 'lo_hago_yo' | 'esperando_cliente' | 'cliente_lo_quiere' | 'ya_lo_sabia' | 'no_es_problema' | 'posponer' | 'encargar';
 export type ResponseOption = { key: ResponseKey; label: string; needs?: 'reason' | 'until' | 'days' | 'untilOptional'; hint: string; primary: boolean };
 
-/** Las ocho respuestas (las mismas claves que el motor; solo cambian los textos de los botones). */
+/**
+ * Las ocho respuestas (las mismas claves que el motor; solo cambian los textos, que salen del glosario). Las
+ * explicaciones dicen lo que pasa de verdad (`responseEffect` de finding-rules.ts).
+ */
 export const RESPONSE_OPTIONS: ResponseOption[] = [
-  { key: 'hecho', label: 'Ya está arreglado', primary: true, hint: 'Ya lo has arreglado en Google Ads. La herramienta lo comprueba sola: si deja de verlo, lo cierra; si a los 2 días sigue ahí, vuelve como vencido.' },
-  { key: 'lo_hago_yo', label: 'Lo arreglo yo', primary: true, hint: 'Te lo quedas tú: tienes 2 días para arreglarlo en Google Ads. Si deja de verlo, lo cierra sola; si no, vuelve como vencido.' },
-  { key: 'esperando_cliente', label: 'Esperando al cliente…', needs: 'until', primary: true, hint: 'Pasa a «Esperando a terceros» hasta la fecha que pongas; si sigue ahí ese día, vuelve como vencido.' },
-  { key: 'encargar', label: 'Crear tarea…', needs: 'untilOptional', primary: false, hint: 'Crea una tarea en ClickUp para el equipo (en la lista de ese cliente) con el hallazgo dentro. No vuelve a pedir atención hasta la entrega (7 días si no pones fecha). Si la cuenta no tiene cliente vinculado, solo queda anotado.' },
-  { key: 'posponer', label: 'Posponer', needs: 'days', primary: false, hint: 'Vuelve dentro de 1, 7 o 28 días. Se puede posponer como mucho dos veces.' },
-  { key: 'ya_lo_sabia', label: 'Ya lo sabía', primary: false, hint: 'Se guarda sin cambiar nada y no vuelve a salir en 7 días.' },
-  { key: 'cliente_lo_quiere', label: 'El cliente lo quiere así', needs: 'reason', primary: false, hint: 'Escribe en una frase qué quiere el cliente: no se vuelve a avisar de esta causa en un año.' },
-  { key: 'no_es_problema', label: 'No es un problema', needs: 'reason', primary: false, hint: 'Explica por qué: no se vuelve a avisar de esta causa en 90 días.' }
+  { key: 'hecho', label: RESPONSE_BUTTON.hecho, primary: true, hint: 'Ya lo has arreglado en Google Ads. La herramienta lo comprueba sola: si deja de verlo, lo cierra; si a los 2 días sigue ahí, vuelve como vencido.' },
+  { key: 'lo_hago_yo', label: RESPONSE_BUTTON.lo_hago_yo, primary: true, hint: 'Te lo quedas tú: tienes 2 días para arreglarlo en Google Ads. Si deja de verlo, lo cierra sola; si no, vuelve como vencido.' },
+  { key: 'esperando_cliente', label: RESPONSE_BUTTON.esperando_cliente, needs: 'until', primary: true, hint: 'Pasa a «Esperando a terceros» hasta la fecha que pongas; si sigue ahí ese día, vuelve como vencido.' },
+  { key: 'encargar', label: RESPONSE_BUTTON.encargar, needs: 'untilOptional', primary: false, hint: 'Crea una tarea en ClickUp para el equipo (en la lista de ese cliente) con el hallazgo dentro. No vuelve a pedir atención hasta la entrega (7 días si no pones fecha). Si la cuenta no tiene cliente vinculado, solo queda anotado.' },
+  { key: 'posponer', label: RESPONSE_BUTTON.posponer, needs: 'days', primary: false, hint: 'Vuelve dentro de 1, 7 o 28 días. Se puede posponer como mucho dos veces.' },
+  { key: 'ya_lo_sabia', label: RESPONSE_BUTTON.ya_lo_sabia, primary: false, hint: 'No hace falta hacer nada ahora. Se guarda y no vuelve a salir en 7 días.' },
+  { key: 'cliente_lo_quiere', label: RESPONSE_BUTTON.cliente_lo_quiere, needs: 'reason', primary: false, hint: 'Escribe en una frase qué quiere el cliente: no se vuelve a avisar de esta causa en un año.' },
+  { key: 'no_es_problema', label: RESPONSE_BUTTON.no_es_problema, needs: 'reason', primary: false, hint: 'No era un problema de verdad. Explica por qué: no se vuelve a avisar de esta causa en 90 días.' }
 ];
+
+/**
+ * T2 (Fable, tanda 4): las tarjetas «Para que lo sepas» no tienen nada que arreglar. Un solo botón a la vista, «Visto»
+ * (clave `ya_lo_sabia`, la que ya existe: no hace falta otra respuesta en el servidor), y el resto en «Otra respuesta».
+ */
+export function primaryResponses(fyi: boolean): ResponseKey[] {
+  return fyi ? ['ya_lo_sabia'] : RESPONSE_OPTIONS.filter((o) => o.primary).map((o) => o.key);
+}
 
 // --- U9: buscar y filtrar en Cartera ----------------------------------------------------------------------------------
 
@@ -190,6 +192,50 @@ export function filterPortfolio<T extends FilterableRow>(rows: T[], f: CarteraFi
     if (f.levels.length && !f.levels.includes(r.level ?? '')) return false;
     return true;
   });
+}
+
+// --- F2 (Fable, tanda 4): filtros y orden de Cartera en la URL, para volver de una cuenta y encontrarlos igual --------
+
+export const CARTERA_SORT_KEYS = ['name', 'client', 'spent', 'pace', 'cpl', 'conv7', 'measurement', 'findings', 'audit', 'change', 'review', 'next'] as const;
+export type CarteraSortKey = (typeof CARTERA_SORT_KEYS)[number];
+export type CarteraSort = { key: CarteraSortKey; dir: 1 | -1 };
+export const DEFAULT_SORT: CarteraSort = { key: 'findings', dir: -1 };
+const FLAG_PARAM = { urgent: 'urgentes', reviewOverdue: 'vencida', unchecked: 'sin_comprobar' } as const;
+/** Las columnas de texto se ordenan de la A a la Z al primer clic; las de cifras, de peor (mayor) a mejor. */
+export const TEXT_SORT_KEYS: readonly CarteraSortKey[] = ['name', 'client'];
+
+/** `?q=clinica&f=urgentes,vencida&n=A,B&o=cpl&d=asc` → filtro y orden. Lo que no se entiende se ignora. */
+export function carteraFromQuery(p: { get(name: string): string | null }): { filter: CarteraFilter; sort: CarteraSort } {
+  const list = (k: string) => (p.get(k) ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+  const flags = list('f');
+  const o = p.get('o');
+  const key = (CARTERA_SORT_KEYS as readonly string[]).includes(o ?? '') ? (o as CarteraSortKey) : DEFAULT_SORT.key;
+  const d = p.get('d');
+  const firstDir: 1 | -1 = key === DEFAULT_SORT.key ? DEFAULT_SORT.dir : TEXT_SORT_KEYS.includes(key) ? 1 : -1;
+  return {
+    filter: {
+      q: (p.get('q') ?? '').slice(0, 100),
+      urgent: flags.includes(FLAG_PARAM.urgent),
+      reviewOverdue: flags.includes(FLAG_PARAM.reviewOverdue),
+      unchecked: flags.includes(FLAG_PARAM.unchecked),
+      levels: list('n').filter((l) => /^[A-Za-z0-9]{1,3}$/.test(l))
+    },
+    sort: { key, dir: d === 'asc' ? 1 : d === 'desc' ? -1 : firstDir }
+  };
+}
+
+/** Filtro y orden → cadena de búsqueda («q=…&f=…»), vacía con lo de por defecto. */
+export function carteraToQuery(filter: CarteraFilter, sort: CarteraSort): string {
+  const p = new URLSearchParams();
+  if (filter.q.trim()) p.set('q', filter.q.trim());
+  const flags = (Object.keys(FLAG_PARAM) as (keyof typeof FLAG_PARAM)[]).filter((k) => filter[k]).map((k) => FLAG_PARAM[k]);
+  if (flags.length) p.set('f', flags.join(','));
+  if (filter.levels.length) p.set('n', filter.levels.join(','));
+  if (sort.key !== DEFAULT_SORT.key || sort.dir !== DEFAULT_SORT.dir) {
+    p.set('o', sort.key);
+    p.set('d', sort.dir === 1 ? 'asc' : 'desc');
+  }
+  return p.toString();
 }
 
 export function activeFilters(f: CarteraFilter): number {

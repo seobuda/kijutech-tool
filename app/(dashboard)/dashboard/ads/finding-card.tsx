@@ -15,23 +15,33 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/page';
 import { reopenAdsFindingAction, respondAdsFindingAction } from '@/lib/ads/actions';
 import type { FindingView } from '@/lib/ads/views';
-import { RESPONSE_OPTIONS as OPTIONS, type ResponseKey } from '@/lib/ads/hoy-cartera';
+import { primaryResponses, RESPONSE_OPTIONS as OPTIONS, type ResponseKey } from '@/lib/ads/hoy-cartera';
 import { adsDeepLink } from '@/lib/ads/links';
+import { day as fmtDay, money, when as fmtDate } from '@/lib/ads/format';
+import { FYI_SEEN_BUTTON, FYI_SEEN_HINT } from '@/lib/ads/glossary';
 import { AccountIdCopy } from './account-id-copy';
 import { GoldenFromFinding } from './golden-cases';
 
 const SEVERITY_TONE = { alta: 'danger', media: 'warning', baja: 'neutral' } as const;
-const fmtDate = (iso: string) => new Date(iso).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const fmtDay = (iso: string) => new Date(iso).toLocaleDateString('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'short' });
-const money = (v: number, cur: string | null) => {
-  try {
-    return v.toLocaleString('es-ES', { style: 'currency', currency: cur || 'EUR', maximumFractionDigits: v >= 100 ? 0 : 2 });
-  } catch {
-    return v.toFixed(2);
-  }
-};
 
-export function FindingCard({ f, canEdit, showAccount = true, canGolden }: { f: FindingView; canEdit: boolean; showAccount?: boolean; /** Paso 5: «Guardar como caso de oro» (también en los cerrados, que ya tienen desenlace). */ canGolden?: boolean }) {
+// 5C (glosario y formato comunes): fechas, importes y nombres de las respuestas salen de lib/ads/format.ts y
+// lib/ads/glossary.ts. «Para que lo sepas» lleva un solo botón, «Visto» (T2); si el hallazgo ya tiene una tarea propuesta
+// esperando aprobación, la tarjeta lo dice y enlaza a ella.
+export function FindingCard({
+  f,
+  canEdit,
+  showAccount = true,
+  canGolden,
+  proposal = null
+}: {
+  f: FindingView;
+  canEdit: boolean;
+  showAccount?: boolean;
+  /** Paso 5: «Guardar como caso de oro» (también en los cerrados, que ya tienen desenlace). */
+  canGolden?: boolean;
+  /** 5C: tarea propuesta pendiente de aprobar para este hallazgo (`href` lleva a «Tareas por aprobar»). */
+  proposal?: { href: string } | null;
+}) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [open, setOpen] = useState<ResponseKey | null>(null);
@@ -45,6 +55,8 @@ export function FindingCard({ f, canEdit, showAccount = true, canGolden }: { f: 
   // Revisor: una cuenta simulada no existe en Google Ads: sin enlace.
   const link = f.customerId && !f.simulated ? adsDeepLink({ customerId: f.customerId, view: f.campaignName ? 'campanas' : 'resumen' }) : null;
   const noPostpones = (k: ResponseKey) => k === 'posponer' && f.postponesLeft === 0;
+  const primary = primaryResponses(f.fyi);
+  const buttonLabel = (k: ResponseKey) => (f.fyi && k === 'ya_lo_sabia' ? FYI_SEEN_BUTTON : OPTIONS.find((o) => o.key === k)!.label);
 
   const send = (key: ResponseKey) =>
     start(async () => {
@@ -125,6 +137,14 @@ export function FindingCard({ f, canEdit, showAccount = true, canGolden }: { f: 
         </ul>
       )}
       {f.related.length > 0 && <p className="mt-2 text-xs text-muted-foreground">También visto (queda dentro de este, que manda): {f.related.join(' · ')}</p>}
+      {proposal && live && (
+        <p className="mt-2 text-xs">
+          <a className="font-medium text-foreground underline underline-offset-2" href={proposal.href}>
+            Tarea propuesta, pendiente de aprobar ↓
+          </a>{' '}
+          <span className="text-muted-foreground">(al aprobarla se crea en ClickUp; no hace falta «Crear tarea…» otra vez)</span>
+        </p>
+      )}
 
       {link && (
         <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
@@ -169,18 +189,20 @@ export function FindingCard({ f, canEdit, showAccount = true, canGolden }: { f: 
       {canEdit && live && (
         <div className="mt-3 space-y-2">
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Responder al hallazgo">
-            {OPTIONS.filter((o) => o.primary).map((o) => (
-              <Button key={o.key} size="sm" variant={open === o.key ? 'default' : 'outline'} disabled={pending} onClick={() => choose(o.key)}>
-                {o.label}
+            {primary.map((k) => (
+              <Button key={k} size="sm" variant={open === k ? 'default' : 'outline'} disabled={pending} onClick={() => choose(k)}>
+                {buttonLabel(k)}
               </Button>
             ))}
             <Button size="sm" variant={more ? 'secondary' : 'ghost'} aria-expanded={more} onClick={() => setMore(!more)}>
               Otra respuesta <ChevronDown className={more ? 'rotate-180 transition-transform' : 'transition-transform'} aria-hidden />
             </Button>
           </div>
+          {/* U26: la explicación del botón a la vista, no solo al pasar el ratón. */}
+          {f.fyi && <p className="text-xs text-muted-foreground">«{FYI_SEEN_BUTTON}»: {FYI_SEEN_HINT}</p>}
           {more && (
             <ul className="space-y-1.5 rounded-md border p-2" aria-label="Otras respuestas">
-              {OPTIONS.filter((o) => !o.primary).map((o) => (
+              {OPTIONS.filter((o) => !primary.includes(o.key)).map((o) => (
                 <li key={o.key} className="flex flex-wrap items-center gap-2 text-xs">
                   <Button size="sm" variant={open === o.key ? 'default' : 'outline'} className="min-w-44 justify-start" disabled={pending || noPostpones(o.key)} onClick={() => choose(o.key)}>
                     {o.label}
@@ -243,7 +265,7 @@ export function FindingCard({ f, canEdit, showAccount = true, canGolden }: { f: 
               <>
                 {' '}
                 <a className="underline" href={msg.url} target="_blank" rel="noreferrer">
-                  Abrir el encargo
+                  Abrir la tarea
                 </a>
               </>
             )}

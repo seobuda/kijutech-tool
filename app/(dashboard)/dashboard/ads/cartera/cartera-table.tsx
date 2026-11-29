@@ -1,41 +1,30 @@
 'use client';
 
 // Tabla de la Cartera de Google Ads: una fila por cuenta seguida, ordenable por cualquier columna. En gris lo que no se
-// pudo comprobar (MED-00). Las cifras van en la moneda de cada cuenta: nunca se suman entre monedas.
+// pudo comprobar. Las cifras van en la moneda de cada cuenta: nunca se suman entre monedas.
 // U9 (revisión del 29 nov): buscador por cuenta, número o cliente, filtros rápidos y la primera columna fija al desplazar.
+// 5C: formato y glosario comunes (lib/ads/format.ts y glossary.ts); dos carencias, «sin datos» y «no comprobado»;
+// las explicaciones en un desplegable accesible (no solo al pasar el ratón); ayer y la tendencia de 7 días (F4); los
+// filtros y el orden viven en la URL (F2), así que al volver de una cuenta siguen puestos.
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { ArrowDown, ArrowUp, ArrowUpDown, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/page';
 import type { PortfolioRow } from '@/lib/ads/views';
 import { checkedCount, cplCell, cplSortValue, cplText } from '@/lib/ads/cpl-display';
-import { activeFilters, EMPTY_FILTER, filterPortfolio, type CarteraFilter } from '@/lib/ads/hoy-cartera';
+import { activeFilters, carteraFromQuery, carteraToQuery, EMPTY_FILTER, filterPortfolio, TEXT_SORT_KEYS, type CarteraFilter, type CarteraSort, type CarteraSortKey } from '@/lib/ads/hoy-cartera';
+import { day, money as fmtMoney, NONE, num, trend } from '@/lib/ads/format';
+import { MEASUREMENT_LABEL, UNCHECKED } from '@/lib/ads/glossary';
+import { Explain } from '../explain';
 
-/** P3: las columnas de texto se ordenan de la A a la Z al primer clic; las de cifras, de peor (mayor) a mejor. */
-const TEXT_KEYS = new Set<Key>(['name', 'client']);
+type Key = CarteraSortKey;
 
-type Key = 'name' | 'client' | 'spent' | 'pace' | 'cpl' | 'conv7' | 'measurement' | 'findings' | 'audit' | 'change' | 'review' | 'next';
-
-const ACTOR: Record<string, string> = { agencia: 'agencia', cliente: 'cliente', google: 'Google', herramienta: 'herramienta', desconocido: '—' };
-const MEAS: Record<PortfolioRow['measurement'], { label: string; tone: 'success' | 'danger' | 'neutral' | 'warning' }> = {
-  sana: { label: 'sana', tone: 'success' },
-  rota: { label: 'rota', tone: 'danger' },
-  sin_datos: { label: 'sin datos para afirmar', tone: 'neutral' },
-  no_comprobado: { label: 'no comprobada', tone: 'warning' },
-  sin_evaluar: { label: 'sin evaluar', tone: 'neutral' }
-};
+const ACTOR: Record<string, string> = { agencia: 'agencia', cliente: 'cliente', google: 'Google', herramienta: 'herramienta', desconocido: NONE };
 const MEAS_ORDER: Record<PortfolioRow['measurement'], number> = { rota: 0, no_comprobado: 1, sin_evaluar: 2, sin_datos: 3, sana: 4 };
-const money = (v: number | null, cur: string | null) => {
-  if (v === null) return '—';
-  try {
-    return v.toLocaleString('es-ES', { style: 'currency', currency: cur || 'EUR', maximumFractionDigits: v >= 100 ? 0 : 2 });
-  } catch {
-    return v.toFixed(2);
-  }
-};
-const day = (iso: string | null) => (iso ? new Date(iso.length === 10 ? `${iso}T12:00:00Z` : iso).toLocaleDateString('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'short' }) : '—');
+const money = (v: number | null, cur: string | null) => fmtMoney(v, cur);
 
 function value(r: PortfolioRow, k: Key): string | number {
   switch (k) {
@@ -57,7 +46,7 @@ function value(r: PortfolioRow, k: Key): string | number {
     case 'findings':
       return r.urgentFindings * 1000 + r.openFindings;
     case 'audit':
-      // Primero lo que reapareció, luego lo pendiente (sin auditar o por leer) con más «mal».
+      // Primero lo que reapareció, luego lo pendiente (sin auditar o por leer) con más «a corregir».
       return r.audit.regressed * 10_000 + (r.audit.state === 'leida' ? 0 : 1000) + (r.audit.state === 'sin_auditar' ? 500 : 0) + r.audit.pending;
     case 'change':
       return r.lastChange?.at ?? '';
@@ -69,8 +58,30 @@ function value(r: PortfolioRow, k: Key): string | number {
 }
 
 export function CarteraTable({ rows }: { rows: PortfolioRow[] }) {
-  const [sort, setSort] = useState<{ key: Key; dir: 1 | -1 }>({ key: 'findings', dir: -1 });
-  const [filter, setFilter] = useState<CarteraFilter>(EMPTY_FILTER);
+  const pathname = usePathname();
+  const params = useSearchParams();
+  // F2: el filtro y el orden arrancan de la URL y se apuntan en ella al cambiar (sin volver a pedir la página al
+  // servidor: `history.replaceState`), así que al volver de una cuenta con «atrás» siguen puestos.
+  const [initial] = useState(() => carteraFromQuery(params));
+  const [filter, setFilterState] = useState<CarteraFilter>(initial.filter);
+  const [sort, setSortState] = useState<CarteraSort>(initial.sort);
+  const remember = (f: CarteraFilter, s: CarteraSort) => {
+    try {
+      const q = carteraToQuery(f, s);
+      window.history.replaceState(null, '', q ? `${pathname}?${q}` : pathname);
+    } catch {
+      // Sin historial (vista previa, navegador raro): el filtro funciona igual, solo no se recuerda.
+    }
+  };
+  const setFilter = (f: CarteraFilter) => {
+    setFilterState(f);
+    remember(f, sort);
+  };
+  const setSort = (s: CarteraSort) => {
+    setSortState(s);
+    remember(filter, s);
+  };
+
   const levels = useMemo(() => [...new Set(rows.map((r) => r.level).filter((l): l is string => Boolean(l)))].sort(), [rows]);
   const counts = useMemo(
     () => ({
@@ -92,14 +103,14 @@ export function CarteraTable({ rows }: { rows: PortfolioRow[] }) {
     const first = k === 'name';
     return (
       <th className={`px-3 py-2 font-medium ${right ? 'text-right' : ''} ${first ? 'sticky left-0 z-10 bg-card' : ''}`} aria-sort={active ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
-        <button type="button" className="inline-flex items-center gap-1 hover:text-foreground" onClick={() => setSort({ key: k, dir: active ? (sort.dir === 1 ? -1 : 1) : TEXT_KEYS.has(k) ? 1 : -1 })}>
+        <button type="button" className="inline-flex items-center gap-1 hover:text-foreground" onClick={() => setSort({ key: k, dir: active ? (sort.dir === 1 ? -1 : 1) : TEXT_SORT_KEYS.includes(k) ? 1 : -1 })}>
           {label} <Icon className="size-3" aria-hidden />
         </button>
       </th>
     );
   };
   const chip = (on: boolean, label: string, toggle: () => void) => (
-    <Button type="button" size="sm" variant={on ? 'default' : 'outline'} aria-pressed={on} className="h-7 rounded-full px-3" onClick={toggle}>
+    <Button key={label} type="button" size="sm" variant={on ? 'default' : 'outline'} aria-pressed={on} className="h-7 rounded-full px-3" onClick={toggle}>
       {label}
     </Button>
   );
@@ -114,7 +125,7 @@ export function CarteraTable({ rows }: { rows: PortfolioRow[] }) {
         </label>
         {chip(filter.urgent, `Con urgentes (${counts.urgent})`, () => setFilter({ ...filter, urgent: !filter.urgent }))}
         {chip(filter.reviewOverdue, `Revisión vencida (${counts.reviewOverdue})`, () => setFilter({ ...filter, reviewOverdue: !filter.reviewOverdue }))}
-        {chip(filter.unchecked, `Sin comprobar (${counts.unchecked})`, () => setFilter({ ...filter, unchecked: !filter.unchecked }))}
+        {chip(filter.unchecked, `No comprobadas (${counts.unchecked})`, () => setFilter({ ...filter, unchecked: !filter.unchecked }))}
         {levels.map((l) =>
           chip(filter.levels.includes(l), `Nivel ${l}`, () => setFilter({ ...filter, levels: filter.levels.includes(l) ? filter.levels.filter((x) => x !== l) : [...filter.levels, l] }))
         )}
@@ -160,18 +171,22 @@ export function CarteraTable({ rows }: { rows: PortfolioRow[] }) {
             const fmt = (v: number) => money(v, r.currency);
             const cpl = cplText(cplCell(r), fmt);
             const spent = checkedCount(r.spentMonth, r.checked, fmt);
-            const conv7 = checkedCount(r.conv7, r.checked, (v) => v.toLocaleString('es-ES', { maximumFractionDigits: 1 }));
+            const conv7 = checkedCount(r.conv7, r.checked, (v) => num(v));
             const found = checkedCount(r.openFindings, r.checked);
+            const tr7 = r.checked ? trend(r.conv7, r.conv7Prev) : null;
+            const meas = MEASUREMENT_LABEL[r.measurement];
             return (
-              <tr key={r.accountId} className={gray ? 'border-b bg-muted/40 text-muted-foreground' : 'border-b'} title={gray ? `Sin comprobar: ${r.problems.join(', ')}` : undefined}>
+              <tr key={r.accountId} className={gray ? 'border-b bg-muted/40 text-muted-foreground' : 'border-b'}>
                 <td className={`sticky left-0 z-10 border-r px-3 py-2.5 ${gray ? 'bg-muted' : 'bg-card'}`}>
                   <Link href={`/dashboard/ads/cuentas/${r.accountId}`} className="font-medium text-foreground underline-offset-2 hover:underline">
                     {r.name}
                   </Link>
-                  <div className="text-xs text-muted-foreground tabular-nums">
-                    {r.customerIdLabel}
-                    {gray && <span className="ml-1">· sin comprobar</span>}
-                  </div>
+                  <div className="text-xs text-muted-foreground tabular-nums">{r.customerIdLabel}</div>
+                  {gray && (
+                    <Explain label={UNCHECKED} className="text-warning-strong">
+                      {r.problems.length ? `Faltan datos al día: ${r.problems.join(', ')}.` : 'Faltan datos al día.'} Sus cifras pueden estar atrasadas y un 0 no es un 0.
+                    </Explain>
+                  )}
                 </td>
                 <td className="px-3 py-2.5">
                   {r.clientName ? <span>{r.clientName}</span> : <span className="text-muted-foreground">{r.simulated ? 'simulada' : 'sin vincular'}</span>}
@@ -180,15 +195,20 @@ export function CarteraTable({ rows }: { rows: PortfolioRow[] }) {
                 <td className="px-3 py-2.5 text-right tabular-nums">
                   {spent.text}
                   {spent.note && <div className="text-xs text-warning-strong">{spent.note}</div>}
+                  {/* F4: ayer, solo si el día está completo (nunca un 0 que no es). */}
+                  <div className="text-xs text-muted-foreground">{r.yesterday ? `ayer ${money(r.yesterday.cost, r.currency)} · ${num(r.yesterday.conv)} conv.` : 'ayer: sin datos aún'}</div>
                 </td>
-                <td className="px-3 py-2.5 text-right tabular-nums" title={r.reference ? `Proyección ${money(r.projection, r.currency)} frente a ${money(r.reference.amount, r.currency)} (${r.reference.mode === 'acuerdo' ? 'presupuesto acordado' : 'suma de presupuestos'})` : 'Sin presupuesto de referencia'}>
-                  {pct === null ? '—' : (
+                <td className="px-3 py-2.5 text-right tabular-nums">
+                  {pct === null ? NONE : (
                     <span className={Math.abs(pct) > 10 ? 'font-medium text-warning-strong' : ''}>
                       {pct > 0 ? '+' : ''}
                       {pct} %
                     </span>
                   )}
                   <div className="text-xs text-muted-foreground">{r.reference ? (r.reference.mode === 'acuerdo' ? 'vs. acordado' : 'vs. presupuestos') : ''}{!r.paceComplete ? ' · faltan días' : r.pacePending ? ' · presupuesto recién cambiado' : ''}</div>
+                  <Explain className="ml-auto w-fit">
+                    {r.reference ? `Proyección a fin de mes ${money(r.projection, r.currency)} frente a ${money(r.reference.amount, r.currency)} (${r.reference.mode === 'acuerdo' ? 'presupuesto acordado' : 'suma de presupuestos diarios'}).` : 'Sin presupuesto de referencia: ni acuerdo ni presupuestos diarios.'}
+                  </Explain>
                 </td>
                 <td className="px-3 py-2.5 text-right tabular-nums">
                   <span className={cpl.tone === 'danger' ? 'font-medium text-destructive' : cpl.tone === 'muted' ? 'text-muted-foreground' : ''}>{cpl.text}</span>
@@ -200,11 +220,16 @@ export function CarteraTable({ rows }: { rows: PortfolioRow[] }) {
                 <td className="px-3 py-2.5 text-right tabular-nums">
                   {conv7.text}
                   {conv7.note && <div className="text-xs text-warning-strong">{conv7.note}</div>}
+                  {/* F4: tendencia en cifras, no en porcentaje (con pocos leads, el porcentaje engaña). */}
+                  {tr7 && (
+                    <div className={`text-xs ${tr7.dir === 'down' ? 'text-warning-strong' : 'text-muted-foreground'}`}>
+                      {tr7.dir === 'none' ? tr7.text : `${tr7.dir === 'up' ? '▲' : tr7.dir === 'down' ? '▼' : '='} ${tr7.text}`}
+                    </div>
+                  )}
                 </td>
                 <td className="px-3 py-2.5">
-                  <Badge tone={MEAS[r.measurement].tone} title={r.measurementNote ?? undefined}>
-                    {MEAS[r.measurement].label}
-                  </Badge>
+                  <Badge tone={meas.tone}>{meas.label}</Badge>
+                  <Explain>{r.measurementNote ? `${meas.why} ${r.measurementNote}` : meas.why}</Explain>
                 </td>
                 <td className="px-3 py-2.5 text-right tabular-nums">
                   {r.openFindings === 0 ? (
@@ -221,16 +246,25 @@ export function CarteraTable({ rows }: { rows: PortfolioRow[] }) {
                 </td>
                 <td className="px-3 py-2.5 text-xs">
                   {r.audit.state === 'sin_auditar' ? (
-                    <Badge tone="neutral" title="La auditoría de higiene se hace sola cuando la cuenta tiene sus datos; también desde la cuenta.">pendiente · sin auditar</Badge>
+                    <>
+                      <Badge tone="neutral">pendiente · sin auditar</Badge>
+                      <Explain>La auditoría de higiene se hace sola cuando la cuenta tiene sus datos; también se puede pasar desde la cuenta.</Explain>
+                    </>
                   ) : r.audit.state === 'por_leer' ? (
-                    <Badge tone="warning" title={`Auditoría del ${day(r.audit.at)}: falta leerla`}>pendiente · {r.audit.pending} mal</Badge>
+                    <>
+                      <Badge tone="warning">pendiente · {r.audit.pending} a corregir</Badge>
+                      <div className="mt-0.5 text-muted-foreground">auditoría del {day(r.audit.at)}, sin leer</div>
+                    </>
                   ) : (
-                    <Badge tone={r.audit.pending ? 'outline' : 'success'} title={`Auditoría del ${day(r.audit.at)}, leída`}>hecha{r.audit.pending ? ` · ${r.audit.pending} abiertos` : ''}</Badge>
+                    <>
+                      <Badge tone={r.audit.pending ? 'outline' : 'success'}>hecha{r.audit.pending ? ` · ${r.audit.pending} a corregir` : ''}</Badge>
+                      <div className="mt-0.5 text-muted-foreground">auditoría del {day(r.audit.at)}, leída</div>
+                    </>
                   )}
                   {r.audit.regressed > 0 && <Badge className="ml-1" tone="danger">{r.audit.regressed} reapareció</Badge>}
                   {r.audit.confirmar > 0 && <div className="mt-0.5 text-muted-foreground">{r.audit.confirmar} por confirmar en la ficha</div>}
                 </td>
-                <td className="px-3 py-2.5 text-xs">{r.lastChange ? `${day(r.lastChange.at)} · ${ACTOR[r.lastChange.actor] ?? r.lastChange.actor}${r.lastChange.email ? ` (${r.lastChange.email})` : ''}` : '—'}</td>
+                <td className="px-3 py-2.5 text-xs">{r.lastChange ? `${day(r.lastChange.at)} · ${ACTOR[r.lastChange.actor] ?? r.lastChange.actor}${r.lastChange.email ? ` (${r.lastChange.email})` : ''}` : NONE}</td>
                 <td className="px-3 py-2.5 text-xs">{r.lastReview ? `${day(r.lastReview.at)}${r.lastReview.by ? ` · ${r.lastReview.by}` : ''}` : <span className="text-muted-foreground">nunca</span>}</td>
                 <td className="px-3 py-2.5 text-xs">{r.reviewOverdue ? <Badge tone="warning">{r.nextReview ? `vencida (${day(r.nextReview)})` : 'pendiente'}</Badge> : day(r.nextReview)}</td>
               </tr>

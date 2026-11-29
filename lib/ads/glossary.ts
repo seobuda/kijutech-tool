@@ -1,0 +1,155 @@
+// Módulo Google Ads · glosario único (lote 5C «Un solo idioma», U10 y U19 de la revisión del 29 nov). Una palabra para
+// cada cosa en todo lo que lee la gestora:
+//  - «hallazgo»: lo que la herramienta detecta en una cuenta (no «control», «alarma», «señal» ni «interrupción»);
+//  - «aviso»: SOLO el mensaje interno (Telegram) al equipo;
+//  - «mensaje al cliente»: lo que sale hacia el cliente (siempre lo aprueba y lo envía una persona);
+//  - «tarea»: la tarea de ClickUp para el equipo; «tarea propuesta»: la que propone la herramienta y espera aprobación
+//    (ya no «encargo» ni «propuesta» a secas);
+//  - las dos carencias: «sin datos» (no hay datos: pocas conversiones, nada descargado aún) y «no comprobado» (no se
+//    pudo mirar: una fuente caída, una regla que no se evaluó). Un cero de verdad es un 0, nunca una de estas dos.
+// Sin importaciones ni servidor: lo usan las pantallas (también de cliente), los textos y las pruebas. Las CLAVES que se
+// guardan o se envían al servidor no cambian: aquí solo están los textos.
+
+// --- Palabras ---------------------------------------------------------------------------------------------------------
+
+export const WORD = {
+  finding: 'hallazgo',
+  findings: 'hallazgos',
+  notice: 'aviso',
+  notices: 'avisos',
+  clientMessage: 'mensaje al cliente',
+  task: 'tarea',
+  proposedTask: 'tarea propuesta',
+  noData: 'sin datos',
+  unchecked: 'no comprobado',
+  account: 'cuenta'
+} as const;
+
+/** Lo que se enseña en «Palabras de esta pantalla» (Hoy) y lo que comprueban las pruebas. */
+export const GLOSSARY: { term: string; meaning: string }[] = [
+  { term: 'Hallazgo', meaning: 'Algo que la herramienta ha visto en una cuenta y pide atención (una campaña parada, una página caída, gasto sin leads…). Se responde desde su tarjeta.' },
+  { term: 'Aviso', meaning: 'Mensaje interno por Telegram a quien lleva la cuenta. Nunca le llega al cliente.' },
+  { term: 'Mensaje al cliente', meaning: 'Lo que sale hacia el cliente (un correo, el informe del mes). Siempre lo revisa y lo aprueba una persona: la herramienta no envía nada sola.' },
+  { term: 'Tarea', meaning: 'Una tarea en ClickUp para el equipo, en la lista del cliente, con el hallazgo dentro.' },
+  { term: 'Tarea propuesta', meaning: 'Una tarea que la herramienta propone y espera a que la apruebe quien lleva las operaciones o un administrador.' },
+  { term: 'Sin datos', meaning: 'No hay datos con los que decir nada (pocas conversiones, nada descargado todavía). No es un cero.' },
+  { term: 'No comprobado', meaning: 'No se pudo mirar (una descarga falló, una regla no se evaluó). No significa «todo bien».' },
+  { term: 'Avisos apagados (modo sombra)', meaning: 'Los hallazgos se ven en Hoy, pero no se avisa a nadie por Telegram hasta que un administrador encienda los avisos.' },
+  { term: 'Diagnóstico de caídas: en pruebas', meaning: 'El porqué de una caída de leads se calcula y se puntúa aquí antes de usarlo en los avisos.' },
+  { term: 'Vencido', meaning: 'Algo que se dio por arreglado, se pospuso o se esperaba del cliente, y la fecha ya pasó sin que desaparezca.' }
+];
+
+// --- Las dos carencias ------------------------------------------------------------------------------------------------
+
+export const NO_DATA = 'sin datos';
+export const UNCHECKED = 'no comprobado';
+
+/** Estado de la medición en Cartera: una sola palabra por carencia (antes, tres en la misma columna). */
+export const MEASUREMENT_LABEL: Record<'sana' | 'rota' | 'sin_datos' | 'no_comprobado' | 'sin_evaluar', { label: string; tone: 'success' | 'danger' | 'neutral' | 'warning'; why: string }> = {
+  sana: { label: 'sana', tone: 'success', why: 'Las conversiones cuentan lo que deben.' },
+  rota: { label: 'rota', tone: 'danger', why: 'Las conversiones han dejado de contar o cuentan de más: mira el hallazgo de la cuenta.' },
+  sin_datos: { label: NO_DATA, tone: 'neutral', why: 'Pocas conversiones para afirmar si la medición está bien o mal.' },
+  no_comprobado: { label: UNCHECKED, tone: 'warning', why: 'No se pudo mirar: faltan los datos de la cuenta al día.' },
+  sin_evaluar: { label: UNCHECKED, tone: 'neutral', why: 'Las reglas aún no se han evaluado en esta cuenta.' }
+};
+
+/** Salud de una fuente de datos (antes salía la clave en crudo: «caida»). */
+export const HEALTH_LABEL: Record<string, string> = { sana: 'al día', atrasada: 'atrasada', caida: 'caída', sin_datos: NO_DATA };
+
+/** Semáforo (antes salía «ambar», «gris»). */
+export const LIGHT_LABEL: Record<string, string> = { verde: 'verde', ambar: 'ámbar', rojo: 'rojo', gris: NO_DATA };
+
+// --- Riesgo de un cambio (sin los códigos R0-R3) ----------------------------------------------------------------------
+
+export const RISK_LABEL: Record<string, string> = { R0: 'sin riesgo', R1: 'riesgo bajo', R2: 'riesgo medio', R3: 'riesgo alto' };
+export const riskLabel = (r: string | null | undefined): string => (r ? (RISK_LABEL[r] ?? 'riesgo sin clasificar') : 'riesgo sin clasificar');
+
+// --- Respuestas a un hallazgo (claves del motor; solo cambian los textos) ---------------------------------------------
+
+export type FindingResponseKey = 'hecho' | 'lo_hago_yo' | 'esperando_cliente' | 'cliente_lo_quiere' | 'ya_lo_sabia' | 'no_es_problema' | 'posponer' | 'encargar';
+
+/** Texto del botón. «encargar» es «Crear tarea…» (antes «Encargar», que se leía como «encargárselo al cliente»). */
+export const RESPONSE_BUTTON: Record<FindingResponseKey, string> = {
+  hecho: 'Ya está arreglado',
+  lo_hago_yo: 'Lo arreglo yo',
+  esperando_cliente: 'Esperando al cliente…',
+  encargar: 'Crear tarea…',
+  posponer: 'Posponer',
+  ya_lo_sabia: 'Ya lo sabía',
+  cliente_lo_quiere: 'El cliente lo quiere así',
+  no_es_problema: 'Falsa alarma'
+};
+
+/** Botón único de las tarjetas «Para que lo sepas»: no hay nada que arreglar. Guarda «ya lo sabía». */
+export const FYI_SEEN_BUTTON = 'Visto';
+export const FYI_SEEN_HINT = 'No hay nada que arreglar: se guarda como visto y no vuelve a salir en 7 días.';
+
+/** Texto en el historial de la tarjeta («28 nov 09:12 · Crear tarea (Eury)»): el mismo que el botón, sin puntos suspensivos. */
+export const RESPONSE_HISTORY: Record<FindingResponseKey, string> = Object.fromEntries(
+  Object.entries(RESPONSE_BUTTON).map(([k, v]) => [k, v.replace(/…$/, '')])
+) as Record<FindingResponseKey, string>;
+
+export function responseLabel(key: string | null | undefined): string {
+  if (!key) return '';
+  return RESPONSE_HISTORY[key as FindingResponseKey] ?? key.replace(/_/g, ' ');
+}
+
+// --- Hoy ---------------------------------------------------------------------------------------------------------------
+
+/** Las dos «sombras» de Hoy, con nombres distintos (antes las dos se llamaban «sombra»). */
+export const SHADOW = {
+  notices: 'Avisos apagados (modo sombra)',
+  noticesText: 'los hallazgos se ven aquí, pero no se avisa a nadie por Telegram hasta que un administrador encienda los avisos',
+  diagnosisTesting: 'Diagnóstico de caídas: en pruebas',
+  diagnosisOn: 'Diagnóstico de caídas: encendido'
+} as const;
+
+/** T6: cuentas sin vigilar porque falló NUESTRA descarga (antes «fuentes de datos propias»). */
+export function ownSourcesDownText(n: number): string {
+  return `${n} cuenta${n === 1 ? '' : 's'} sin vigilar porque falló nuestra descarga de datos.`;
+}
+
+// --- Historial de cambios de Google Ads (U18: antes «CAMPAIGN_BUDGET (update)») ---------------------------------------
+
+const CHANGE_RESOURCE: Record<string, string> = {
+  CAMPAIGN: 'campaña',
+  CAMPAIGN_BUDGET: 'presupuesto',
+  CAMPAIGN_CRITERION: 'segmentación de la campaña',
+  AD_GROUP: 'grupo de anuncios',
+  AD_GROUP_AD: 'anuncio',
+  AD_GROUP_CRITERION: 'palabra clave o segmentación del grupo',
+  AD_GROUP_BID_MODIFIER: 'ajuste de puja',
+  BIDDING_STRATEGY: 'estrategia de puja',
+  ASSET: 'recurso (texto, imagen o extensión)',
+  CAMPAIGN_ASSET: 'recurso de la campaña',
+  AD_GROUP_ASSET: 'recurso del grupo',
+  CUSTOMER_ASSET: 'recurso de la cuenta',
+  FEED: 'feed',
+  CONVERSION_ACTION: 'acción de conversión'
+};
+const CHANGE_OPERATION: Record<string, string> = { CREATE: 'creado', UPDATE: 'cambiado', REMOVE: 'quitado' };
+
+/** «presupuesto · cambiado» para una fila del historial de cambios. Lo desconocido, en minúsculas y sin guiones bajos. */
+export function changeLabel(resourceType: string | null | undefined, operation: string | null | undefined): string {
+  const r = resourceType ? (CHANGE_RESOURCE[resourceType] ?? resourceType.toLowerCase().replace(/_/g, ' ')) : 'cambio';
+  const o = operation ? (CHANGE_OPERATION[operation.toUpperCase()] ?? operation.toLowerCase().replace(/_/g, ' ')) : null;
+  return o ? `${r} · ${o}` : r;
+}
+
+// --- Códigos del catálogo ---------------------------------------------------------------------------------------------
+
+/**
+ * Códigos internos del catálogo de la investigación (EST-01, MED-08, LEAD-01, R2, P10-P90, «(5.3)»…). No deben salir en lo
+ * que lee la gestora: si hacen falta, van dentro de «Detalles técnicos». Lo usan las pruebas y `withoutCodes`.
+ */
+export const CATALOG_CODE = /\b(?:[A-Z]{2,5}-\d{2}|R[0-3]|P(?:10|50|90))\b|\(\d\.\d\)/;
+
+/** Quita los códigos del catálogo de un texto heredado: «Duración (MED-08), 30 días» → «Duración, 30 días». */
+export function withoutCodes(text: string): string {
+  return text
+    .replace(/\s*\((?:[^()]*?\b(?:[A-Z]{2,5}-\d{2}|R[0-3])\b[^()]*?)\)/g, '')
+    .replace(/\s*\(\d\.\d\)/g, '')
+    .replace(/\s*·?\s*\b[A-Z]{2,5}-\d{2}\b(?:\s*[·,]\s*\b[A-Z]{2,5}-\d{2}\b)*/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
