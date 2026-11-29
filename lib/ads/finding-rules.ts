@@ -577,7 +577,7 @@ export function ruleLandingDown(a: AccountInput): RuleResult {
     }
   }
   // Paso 5 (MED-18): el formulario de una página con gasto que lo tenía y ya no lo tiene (o envía a una dirección que no
-  // existe), visto en dos comprobaciones seguidas. Sin envío: solo se lee la página (diseño §15.3).
+  // existe), visto en tres comprobaciones con al menos una hora entre ellas. Sin envío: solo se lee la página (diseño §15.3).
   const down = new Set(findings.map((f) => (f.data as { url?: string }).url));
   for (const l of spending) {
     // Tres comprobaciones seguidas con al menos una hora entre ellas (un formulario que se pinta con JavaScript o una página
