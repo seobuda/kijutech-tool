@@ -115,6 +115,38 @@ describe('ads paso 3: controles puros', () => {
     expect(ctlSearchPartners(input({ data: { campanas: slot<'campanas'>([camp('1')]) } })).status).toBe('bien');
   });
 
+  it('D13 (lote 5B): unos euros de socios no son «mal» (gasto insignificante: medio CPL máximo, o 3 × el suelo sin objetivo)', () => {
+    const campanas = slot<'campanas'>([camp('1', { targetSearchNetwork: true })]);
+    const redes = (partners: number) => slot<'redes'>([{ campaignNativeId: '1', channelType: 'SEARCH', network: 'SEARCH', cost: 900, clicks: 300, conversions: 30 }, { campaignNativeId: '1', channelType: 'SEARCH', network: 'SEARCH_PARTNERS', cost: partners, clicks: 3, conversions: 0 }]);
+    // Sin objetivo: suelo 5 € × 3 = 15 €.
+    const tiny = ctlSearchPartners(input({ data: { campanas, redes: redes(4) } }));
+    expect(tiny.status).toBe('bien');
+    expect(tiny.title).toMatch(/insignificante/);
+    expect(tiny.lines.join(' ')).toMatch(/nada que decidir/);
+    expect(ctlSearchPartners(input({ data: { campanas, redes: redes(20) } })).status).toBe('mal');
+    // Con CPL máximo de 60 €: por debajo de 30 €, insignificante; desde 30 €, se decide.
+    expect(ctlSearchPartners(input({ cplMax: 60, data: { campanas, redes: redes(20) } })).status).toBe('bien');
+    expect(ctlSearchPartners(input({ cplMax: 60, data: { campanas, redes: redes(30) } })).status).toBe('mal');
+  });
+
+  it('D13: las redes de PMax que no se conocen se enseñan aparte, sin contarlas como Display', () => {
+    const campanas = slot<'campanas'>([camp('9', { channelType: 'PERFORMANCE_MAX' })]);
+    const r = ctlPmaxNetworks(
+      input({
+        data: {
+          campanas,
+          redes: slot<'redes'>([
+            { campaignNativeId: '9', channelType: 'PERFORMANCE_MAX', network: 'SEARCH', cost: 300, clicks: 100, conversions: 10 },
+            { campaignNativeId: '9', channelType: 'PERFORMANCE_MAX', network: 'CONTENT', cost: 50, clicks: 30, conversions: 1 },
+            { campaignNativeId: '9', channelType: 'PERFORMANCE_MAX', network: 'GMAIL_NUEVA', cost: 40, clicks: 10, conversions: 0 }
+          ])
+        }
+      })
+    );
+    expect(r.lines.join(' ')).toMatch(/aún no reconoce.*GMAIL_NUEVA 40/);
+    expect(r.status).toBe('bien');
+  });
+
   it('presencia o interés: «mal» en negocio local; con la zona de la ficha vieja, «confirmar con el responsable»', () => {
     const campanas = slot<'campanas'>([camp('1', { positiveGeoType: 'PRESENCE_OR_INTEREST' })]);
     const r = ctlPresenceOrInterest(input({ data: { campanas } }));

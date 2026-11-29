@@ -2694,3 +2694,42 @@ trabajo «ads.sonda». Sirve para el paso 3 del día 0: la sonda contra las dos 
   cada semana. Lo que evita la alarma falsa semanal es el tope de «sospecha». Para medir el retraso real hace falta
   guardar cuándo aparece cada día (pendiente, como E9).
 - Que 0,34 y 60 sean los cortes buenos: salen del plan de encendido, no de datos.
+
+## Mejora G7, D11 y D13 · Lote 5B «Avisos útiles y reglas pendientes» (tanda 5, 29 nov 2026)
+
+**G7 (APR-07): tasa de avisos útiles que recalibra con una persona.** `lib/ads/usefulness.ts`, al vuelo (sin tarea del
+planificador): por regla y por cuenta, en los últimos 90 días o desde la última decisión sobre su umbral.
+
+- Clase de cada respuesta (`RESPONSE_CLASS`): útil = «Hecho», «Lo hago yo», «Encargar», «Esperando al cliente»; ruido =
+  «No es un problema», «Ya lo sabía»; criterio = «El cliente lo quiere así» (aviso correcto, decisión del cliente: no
+  cuenta); aplazado = «Posponer». De cada hallazgo cuenta la última respuesta que no sea «Posponer» después de la última
+  reapertura (`evidence.reopened`). Las marcas de la calibración suman: «Era real» como útil y «Falsa» como ruido.
+- Veredicto: sin datos con menos de 5 útiles + ruido; útil desde el 60 % (la condición del día 17 del encendido);
+  ruidosa si el techo del intervalo de Wilson al 95 % queda por debajo del 60 %; dudosa entre medias.
+- Propuesta (`KNOBS`): un paso del umbral de la regla hacia «más callado», dentro de `THRESHOLD_LIMITS`. Los hechos (1, 3,
+  15), el cambio ajeno y el lote no tienen umbral y se dice por qué. Si el 60 % o más del ruido viene de una cuenta, se
+  avisa (quizá es la cuenta y no la regla).
+- Aprobar o descartar: acciones de administración (`usefulness-actions.ts`); se recalcula en el servidor y debe coincidir
+  con la cifra que vio la persona. Aprobar aplica el umbral con `saveAlertSettings`. Las dos dejan fila en
+  `ads_threshold_decisions` y reinician la cuenta de esa regla. Nunca cambia solo.
+- Pantalla: Aprendizaje → «Avisos útiles» (primera sección) y, en Ajustes → Calibración, «En la vida real: N de M».
+- Lo que no mide: lo que no se avisó y luego fue un problema (lo dicen la repetición y los casos de oro); los avisos sin
+  respuesta no cuentan ni como útiles ni como ruido.
+
+**Calibración en tabla propia (migración 0096, aditiva).** `ads_calibration_runs` (una fila por agencia) y
+`ads_calibration_marks` (una por ejemplo, con su regla y cuenta), en `lib/ads/calibration-store.ts`. La migración copia
+`ads_settings.state.calibration` y `calibrationMarks` y no los borra (se dejan de usar). Marcar es un `INSERT … ON
+CONFLICT` o un `DELETE`: dos marcas a la vez ya no se pisan. `replayAccount` es ahora un generador; `runCalibration`
+usa `replayAccountYielding`, que cede el bucle cada 7 días repetidos.
+
+**D11.** `classifyActor`: sin correo y sin un `client_type` de Google → «desconocido» (antes «google»). La regla 11 los
+vigila con causa `cambio:<cuenta>:desconocido` y título «Cambio de autor desconocido en X: N cosas»; `regressionCause`
+de la auditoría usa el mismo actor. Los cambios ya guardados no se reclasifican.
+
+**D13.** Socios de búsqueda: con gasto de socios en 30 días por debajo de medio CPL máximo del objetivo (o de 3 × el
+suelo sin objetivo; `partnersNegligible`), «bien» con «gasto insignificante: nada que decidir». PMax: las redes que el
+control no conoce se enseñan aparte con su gasto (`otherNetworks`), sin contarlas como Display; se añadirán al conjunto
+cuando la primera respuesta real diga sus nombres.
+
+**No verificado:** los nombres del enum de las redes de PMax nuevas; que el 60 % y el mínimo de 5 sean buenos cortes
+(salen del plan de encendido, no de datos); qué devuelve `user_email` en cambios desde Editor (prueba 7 de la revisión).

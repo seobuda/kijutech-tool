@@ -673,6 +673,13 @@
       "when": 1799500000000,
       "tag": "0095_ads_cupo_clases",
       "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1799600000000,
+      "tag": "0096_ads_avisos_utiles",
+      "breakpoints": true
     }
   ]
 }

@@ -32,7 +32,7 @@ export async function markAdsCalibrationAction(id: string, mark: 'real' | 'falsa
     const key = String(id ?? '');
     if (!/^[A-Za-z0-9_-]{16}$/.test(key)) return { ok: false, error: 'Ejemplo no encontrado.' };
     if (mark !== null && mark !== 'real' && mark !== 'falsa') return { ok: false, error: 'Marca no válida.' };
-    await markCalibrationExample(user.tenantId, key, mark);
+    await markCalibrationExample(user.tenantId, key, mark, user.id);
     revalidatePath(PATH);
     return { ok: true };
   } catch (e) {

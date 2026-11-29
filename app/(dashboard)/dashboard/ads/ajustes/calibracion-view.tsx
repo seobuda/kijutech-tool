@@ -4,6 +4,7 @@
 // las reglas de hoy, sin avisar ni gastar cupo: cuántas veces habría saltado cada aviso, con qué nivel y ejemplos, y una
 // recomendación por regla. Es la puerta de salida antes de encender los avisos con cuentas reales.
 import { Fragment, useState, useTransition } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ChevronDown, ChevronRight, CircleCheck, Gauge, RotateCcw, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -119,6 +120,14 @@ export function CalibracionView({ view }: { view: View }) {
                         <td className="px-3 py-2.5">
                           <Badge tone={VERDICT[v.verdict].tone}>{VERDICT[v.verdict].label}</Badge>
                           <div className="mt-1 max-w-md text-xs text-muted-foreground">{v.text}</div>
+                          {v.useful && v.useful.decided > 0 && (
+                            <div className="mt-1 max-w-md text-xs">
+                              Con las respuestas a los avisos y estas marcas: {v.useful.useful} de {v.useful.decided} útiles{v.useful.verdict === 'ruidosa' ? ' (ruidosa)' : ''}.{' '}
+                              <Link href="/dashboard/ads/aprendizaje" className="underline">
+                                {v.useful.proposal ? 'Ver la propuesta de umbral' : 'Ver en Aprendizaje'}
+                              </Link>
+                            </div>
+                          )}
                         </td>
                         <td className="px-3 py-2.5 text-right tabular-nums">{v.episodes}</td>
                         <td className="px-3 py-2.5 text-right tabular-nums">{num(v.interruptionsPerAccountMonth)}</td>

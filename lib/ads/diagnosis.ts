@@ -500,6 +500,8 @@ export type CauseKind =
   | 'cambio_propio'
   | 'cambio_cliente'
   | 'cambio_google'
+  // D11 (lote 5B): sin correo ni tipo de cliente de Google no se sabe quién fue; antes caía en «cambio nuestro».
+  | 'cambio_desconocido'
   | 'smart_bidding'
   | 'plataforma'
   | 'externa'
@@ -570,6 +572,7 @@ const ACTION_BY_CAUSE: Record<CauseKind, string> = {
   cambio_propio: 'Evalúa el cambio como «efecto de un cambio»: revertir, esperar a que pase el aprendizaje o ajustarlo. No añadas otro cambio encima hasta decidir.',
   cambio_cliente: 'Habla con el cliente antes de tocar nada: pregúntale qué cambió y por qué, y decidid juntos si se deshace.',
   cambio_google: 'Revisa la recomendación que Google aplicó sola y desactiva su aplicación automática si no encaja con el objetivo del cliente.',
+  cambio_desconocido: 'Mira en el historial de cambios de Google Ads quién lo hizo antes de decidir: si fue la agencia, evalúalo como un cambio propio; si fue el cliente, habla con él primero.',
   smart_bidding: 'No toques objetivo ni presupuesto mientras la estrategia aprende (manos quietas); si está mal configurada, corrige la conversión que usa.',
   plataforma: 'Puede ser el cambio de Google, no un fallo nuestro. Antes de tocar pujas: acercar el objetivo al CPA real, redistribuir presupuesto o pasar a maximizar conversiones, y medirlo.',
   externa: 'No toques la cuenta: la causa viene de fuera. Anótalo en la cuenta y vuelve a mirarlo cuando pase.',
@@ -592,6 +595,7 @@ const CAUSE_LABEL: Record<CauseKind, string> = {
   cambio_propio: 'Un cambio nuestro en la cuenta',
   cambio_cliente: 'Un cambio del cliente en la cuenta',
   cambio_google: 'Un cambio aplicado por Google',
+  cambio_desconocido: 'Un cambio en la cuenta de autor desconocido',
   smart_bidding: 'La estrategia de puja está aprendiendo o mal configurada',
   plataforma: 'Un cambio de la plataforma de Google',
   externa: 'Algo cambió fuera de la cuenta (negocio o marketing del cliente)',
@@ -828,7 +832,7 @@ export function diagnose(a: DiagInput): Diagnosis {
       if (weight < t.diagPesoCambio) continue;
       weighed++;
       const day = g.days.sort().find((d) => dateNear(d)) ?? g.days[g.days.length - 1];
-      const kind: CauseKind = g.actor === 'cliente' ? 'cambio_cliente' : g.actor === 'google' ? 'cambio_google' : 'cambio_propio';
+      const kind: CauseKind = g.actor === 'cliente' ? 'cambio_cliente' : g.actor === 'google' ? 'cambio_google' : g.actor === 'desconocido' ? 'cambio_desconocido' : 'cambio_propio';
       const ids = g.ids;
       const explains = ids.length ? shareOf(ids) : 1;
       const cause: Cause = {

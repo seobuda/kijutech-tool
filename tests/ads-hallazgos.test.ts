@@ -329,6 +329,18 @@ describe('ads paso 2: ritmo, pausas y cambios ajenos', () => {
     expect(noSpend.findings).toHaveLength(0);
   });
 
+  it('D11 (lote 5B): un cambio sin autor conocido no acusa a Google: «Cambio de autor desconocido»', () => {
+    const daily = lastDays(14).map((d) => row('1', d));
+    const ch = { changeAt: new Date(`${YESTERDAY}T10:00:00Z`), userEmail: null, actorClass: 'desconocido', clientType: 'GOOGLE_ADS_EDITOR', resourceType: 'CAMPAIGN_BUDGET', campaignNativeId: '1', operation: 'UPDATE', changedFields: ['amountMicros'], newValue: null };
+    const r = ruleForeignChange(input({ campaigns: [camp('1')], daily, covered: cover(14), changes: [ch] }), dayOf);
+    expect(r.findings).toHaveLength(1);
+    expect(r.findings[0].causeKey).toBe('cambio:acc:desconocido');
+    expect(r.findings[0].title).toMatch(/^Cambio de autor desconocido en /);
+    expect(r.findings[0].title).not.toMatch(/Google/);
+    expect(r.findings[0].lines.join(' ')).toMatch(/No se le atribuye a nadie/);
+    expect(r.findings[0].lines.join(' ')).not.toMatch(/Usuario nuevo/);
+  });
+
   it('nuestra fuente sin datos va al responsable técnico', () => {
     const r = ruleSourceHealth(input({ health: { ...SANA, latido: 'caida' } }));
     expect(r.findings[0]).toMatchObject({ kind: 'fuente_sin_datos', recipient: 'tecnico', channel: 'interrupcion' });

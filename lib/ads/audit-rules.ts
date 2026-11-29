@@ -160,6 +160,8 @@ export type AuditInput = {
   data: { [K in AuditDataKind]?: DataSlot<K> };
   ficha: Ficha | null;
   t: Thresholds;
+  /** D13 (lote 5B): CPL máximo del objetivo del cliente (null o ausente si no hay), para el «gasto insignificante». */
+  cplMax?: number | null;
 };
 
 export type Prediction = { hipotesis: string; metrica: string; esperado: string; ventanaDias: number; vueltaAtras: string };
@@ -471,6 +473,29 @@ export function ctlTextAutomation(a: AuditInput): AuditResult {
 // --- Tanda 2 ----------------------------------------------------------------------------------------------------------
 
 const DISPLAY_VIDEO = new Set(['CONTENT', 'YOUTUBE', 'YOUTUBE_SEARCH', 'YOUTUBE_WATCH', 'GOOGLE_TV']);
+/**
+ * D13 (lote 5B): redes que el control conoce. Google ha ido separando dentro de PMax otras (Gmail, Discover, Maps…) con
+ * nombres del enum que no se han comprobado: las que lleguen y no estén aquí se enseñan aparte, con su gasto, para
+ * añadirlas cuando la primera respuesta real diga cuáles son. No se cuentan como Display ni como búsqueda.
+ */
+const KNOWN_NETWORKS = new Set(['SEARCH', 'SEARCH_PARTNERS', 'MIXED', 'UNKNOWN', 'UNSPECIFIED', ...DISPLAY_VIDEO]);
+export function otherNetworks(rows: NetworkRow[], id: string): { network: string; cost: number; conversions: number }[] {
+  const m = new Map<string, { cost: number; conversions: number }>();
+  for (const r of rows) {
+    if (r.campaignNativeId !== id || KNOWN_NETWORKS.has(r.network)) continue;
+    const x = m.get(r.network) ?? { cost: 0, conversions: 0 };
+    m.set(r.network, { cost: x.cost + r.cost, conversions: x.conversions + r.conversions });
+  }
+  return [...m].map(([network, v]) => ({ network, ...v })).sort((x, y) => y.cost - x.cost);
+}
+
+/**
+ * D13: gasto de socios en 30 días por debajo del cual no hay nada que decidir: medio CPL máximo si el cliente tiene
+ * objetivo; si no, 3 veces el suelo de gasto por día.
+ */
+export function partnersNegligible(a: Pick<AuditInput, 't' | 'cplMax'>): number {
+  return a.cplMax && a.cplMax > 0 ? 0.5 * a.cplMax : 3 * a.t.sueloMoneda;
+}
 
 function networkOf(rows: NetworkRow[], id: string) {
   const pick = (f: (n: string) => boolean) => rows.filter((r) => r.campaignNativeId === id && f(r.network)).reduce((s, r) => ({ cost: s.cost + r.cost, clicks: s.clicks + r.clicks, conversions: s.conversions + r.conversions }), { cost: 0, clicks: 0, conversions: 0 });
@@ -487,15 +512,20 @@ export function ctlSearchPartners(a: AuditInput): AuditResult {
   if (!net.ok) return { ...net.res, lines: [`Activos en ${on.map((c) => `«${c.name ?? c.nativeId}»`).join(', ')}; sin el reparto por redes no se sabe si se justifican.`] };
   const lines: string[] = [];
   const bad: { id: string; cost: number; conv: number }[] = [];
+  const floor = partnersNegligible(a);
+  let negligible = 0;
   for (const c of on) {
     const n = networkOf(net.rows, c.nativeId);
     const p = n.partners;
     const s = n.search;
     const ok = p.conversions >= a.t.auditSociosMinConv && cplOf(p) !== null && (cplOf(s) === null || cplOf(p)! <= cplOf(s)! * a.t.auditSociosFactorCpl);
-    lines.push(`«${c.name ?? c.nativeId}»: socios ${money(p.cost, a.currency)} y ${round2(p.conversions)} conversiones (CPL ${cplOf(p) === null ? '—' : money(cplOf(p)!, a.currency)}); Google ${money(s.cost, a.currency)} y ${round2(s.conversions)} (CPL ${cplOf(s) === null ? '—' : money(cplOf(s)!, a.currency)}).${ok ? ' Se justifican.' : ''}`);
-    if (!ok) bad.push({ id: c.nativeId, cost: p.cost, conv: p.conversions });
+    // D13: unos euros de socios en un mes no son un «mal» (ruido en la lista): se dice y no se pide nada.
+    const tiny = !ok && p.cost < floor;
+    if (tiny) negligible++;
+    lines.push(`«${c.name ?? c.nativeId}»: socios ${money(p.cost, a.currency)} y ${round2(p.conversions)} conversiones (CPL ${cplOf(p) === null ? '—' : money(cplOf(p)!, a.currency)}); Google ${money(s.cost, a.currency)} y ${round2(s.conversions)} (CPL ${cplOf(s) === null ? '—' : money(cplOf(s)!, a.currency)}).${ok ? ' Se justifican.' : tiny ? ` Gasto insignificante (menos de ${money(floor, a.currency)}): nada que decidir.` : ''}`);
+    if (!ok && !tiny) bad.push({ id: c.nativeId, cost: p.cost, conv: p.conversions });
   }
-  if (!bad.length) return result('socios_busqueda', 'bien', 'Socios de búsqueda activos y avalados por sus datos', { lines });
+  if (!bad.length) return result('socios_busqueda', 'bien', negligible ? 'Socios de búsqueda activos con un gasto insignificante' : 'Socios de búsqueda activos y avalados por sus datos', { lines });
   const exposure = round2(bad.reduce((s, b) => s + b.cost, 0));
   const lost = round2(bad.reduce((s, b) => s + b.conv, 0));
   return result('socios_busqueda', 'mal', `Socios de búsqueda activos sin datos que los avalen (${money(exposure, a.currency)} en 30 días)`, {
@@ -743,6 +773,8 @@ export function ctlPmaxNetworks(a: AuditInput): AuditResult {
     const share = n.display.cost / n.all.cost;
     const convShare = n.all.conversions > 0 ? n.display.conversions / n.all.conversions : 0;
     lines.push(`«${c.name ?? c.nativeId}»: Display y vídeo ${pct(share)} del gasto (${money(n.display.cost, a.currency)}) y ${pct(convShare)} de las conversiones.`);
+    const other = otherNetworks(net.rows, c.nativeId).filter((o) => o.cost > 0);
+    if (other.length) lines.push(`Otras redes que esta herramienta aún no reconoce (no se cuentan como Display ni como búsqueda): ${other.map((o) => `${o.network} ${money(o.cost, a.currency)} y ${round2(o.conversions)} conversiones`).join('; ')}.`);
     if (share >= a.t.auditPmaxRedesPct && convShare < share / 2) bad.push({ id: c.nativeId, cost: n.display.cost, share });
   }
   if (mixedOnly && !lines.length) return unchecked('pmax_redes', 'Google no separa las redes de Performance Max en esta cuenta (todo «mixto»)');
@@ -943,13 +975,15 @@ export function vigilanceStep(prev: VigilanceState, next: AuditStatus, now: Date
 /** Si un cambio del cliente o de Google en las campañas afectadas (o en la cuenta) explica que algo reapareciera. */
 export function regressionCause(campaignNativeIds: string[], changes: AuditInput['changes'], since: Date): { actor: string; text: string } | null {
   const hits = changes
-    .filter((c) => c.changeAt >= since && (c.actorClass === 'cliente' || c.actorClass === 'google'))
+    .filter((c) => c.changeAt >= since && (c.actorClass === 'cliente' || c.actorClass === 'google' || c.actorClass === 'desconocido'))
     .filter((c) => !campaignNativeIds.length || !c.campaignNativeId || campaignNativeIds.includes(c.campaignNativeId))
     .sort((x, y) => y.changeAt.getTime() - x.changeAt.getTime());
   const h = hits[0];
   if (!h) return null;
-  const actor = h.actorClass === 'google' ? 'google' : (h.userEmail ?? 'cliente').toLowerCase();
-  return { actor, text: `${h.actorClass === 'google' ? 'Google' : (h.userEmail ?? 'el cliente')} cambió ${h.resourceType ?? 'algo'} el ${h.changeAt.toISOString().slice(0, 10)}` };
+  // D11: un cambio sin autor conocido se dice así (mismo actor que la regla 11, para ir como evidencia suya).
+  const actor = h.actorClass === 'google' ? 'google' : h.actorClass === 'desconocido' ? 'desconocido' : (h.userEmail ?? 'cliente').toLowerCase();
+  const who = h.actorClass === 'google' ? 'Google' : h.actorClass === 'desconocido' ? 'Alguien sin identificar' : (h.userEmail ?? 'el cliente');
+  return { actor, text: `${who} cambió ${h.resourceType ?? 'algo'} el ${h.changeAt.toISOString().slice(0, 10)}` };
 }
 
 // --- Los 3 del guion y el informe ---------------------------------------------------------------------------------------
