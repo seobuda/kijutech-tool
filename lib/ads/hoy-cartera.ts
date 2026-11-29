@@ -86,21 +86,29 @@ export function todayCounts(v: TodayCountsInput, proposals: number): Record<Toda
   };
 }
 
-/** Las bandas con algo, en el orden de Hoy, para la línea de arriba («2 urgentes · 1 vencido · 4 por decidir»). */
+/**
+ * Las bandas con algo, en el orden de Hoy, para la línea de arriba («2 urgentes · 1 vencido · 4 por decidir»).
+ * `mine`: la vista está filtrada con «Solo lo mío» (nunca verde: puede haber hallazgos de otras personas).
+ * `blindRules`: cuentas con alguna regla «no comprobado» aunque sus fuentes estén sanas (el verde no afirma «todas
+ * comprobadas» si las hay; el tono sigue verde porque «el lead no llega» sale «no comprobado» en toda cuenta sin CRM).
+ */
 export function todayHeadline(
   c: Record<TodayBand, number>,
-  cov: { checked: number; total: number; evaluated: boolean } = { checked: 1, total: 1, evaluated: true }
+  cov: { checked: number; total: number; evaluated: boolean; mine?: boolean; blindRules?: number } = { checked: 1, total: 1, evaluated: true }
 ): { tone: 'danger' | 'warning' | 'success'; text: string; bands: { band: TodayBand; count: number; label: string }[] } {
   const bands = TODAY_ORDER.filter((b) => c[b] > 0 && b !== 'seguimiento').map((b) => ({ band: b, count: c[b], label: `${c[b]} ${bandWord(b, c[b])}` }));
   const pending = c.vencido + c.por_decidir + c.tareas + c.lotes > 0;
   // «Cero frente a sin dato»: sin evaluación o con cuentas sin comprobar, «nada pendiente» nunca sale en verde.
   const blind = !cov.evaluated || cov.checked < cov.total;
-  const tone = c.urgente > 0 ? 'danger' : pending || blind ? 'warning' : 'success';
+  const tone = c.urgente > 0 ? 'danger' : pending || blind || cov.mine ? 'warning' : 'success';
+  const rest = c.vencido > 0 ? `Empieza por lo vencido (${c.vencido}): ya pasó su fecha.` : 'Lo demás puede esperar a que lo mires con calma.';
   let text: string;
-  if (c.urgente > 0) text = `${c.urgente} urgente${c.urgente > 1 ? 's' : ''}: empieza por ahí.`;
+  if (c.urgente > 0) text = cov.mine ? `${c.urgente} urgente${c.urgente > 1 ? 's' : ''} tuyo${c.urgente > 1 ? 's' : ''}: empieza por ahí.` : `${c.urgente} urgente${c.urgente > 1 ? 's' : ''}: empieza por ahí.`;
   else if (!cov.evaluated) text = 'Las reglas aún no se han evaluado: que no haya nada no significa que todo esté bien.';
-  else if (bands.length) text = `Nada urgente${blind ? ` en las ${cov.checked} cuentas comprobadas` : ''}. Lo demás puede esperar a que lo mires con calma.`;
+  else if (bands.length) text = cov.mine ? `Nada urgente tuyo. ${rest}` : `Nada urgente${blind ? ` en las ${cov.checked} cuentas comprobadas` : ''}. ${rest}`;
+  else if (cov.mine) text = 'Nada tuyo pendiente hoy. Estás viendo solo lo tuyo: puede haber hallazgos de otras personas.';
   else if (blind) text = `Sin hallazgos en ${cov.checked === 1 ? 'la cuenta comprobada' : `las ${cov.checked} cuentas comprobadas`}; ${cov.total - cov.checked} no se ${cov.total - cov.checked === 1 ? 'pudo' : 'pudieron'} comprobar.`;
+  else if (cov.blindRules) text = `Nada pendiente hoy. En ${cov.blindRules} cuenta${cov.blindRules > 1 ? 's' : ''} alguna regla quedó sin comprobar (mira «ver cuáles no»).`;
   else text = 'Nada pendiente hoy: todas las cuentas comprobadas y sin hallazgos.';
   return { tone, text, bands };
 }
@@ -131,17 +139,17 @@ export function coverageLine(c: { checked: number; total: number }, evaluatedAt:
   return `${acc} · ${evaluatedAt ? `evaluado ${whenEs(evaluatedAt, now)}` : 'aún sin evaluar'}`;
 }
 
-// --- U8: respuestas del hallazgo, tres a la vista y el resto en «Más» -------------------------------------------------
+// --- U8: respuestas del hallazgo, tres a la vista y el resto en «Otra respuesta» -------------------------------------------------
 
 export type ResponseKey = 'hecho' | 'lo_hago_yo' | 'esperando_cliente' | 'cliente_lo_quiere' | 'ya_lo_sabia' | 'no_es_problema' | 'posponer' | 'encargar';
 export type ResponseOption = { key: ResponseKey; label: string; needs?: 'reason' | 'until' | 'days' | 'untilOptional'; hint: string; primary: boolean };
 
 /** Las ocho respuestas (las mismas claves que el motor; solo cambian los textos de los botones). */
 export const RESPONSE_OPTIONS: ResponseOption[] = [
-  { key: 'hecho', label: 'Ya está arreglado', primary: true, hint: 'Ya está arreglado: la herramienta lo comprueba sola y lo cierra cuando deje de verlo.' },
-  { key: 'lo_hago_yo', label: 'Lo arreglo yo', primary: true, hint: 'Lo arreglas tú en Google Ads; la herramienta lo comprueba sola.' },
+  { key: 'hecho', label: 'Ya está arreglado', primary: true, hint: 'Ya lo has arreglado en Google Ads. La herramienta lo comprueba sola: si deja de verlo, lo cierra; si a los 2 días sigue ahí, vuelve como vencido.' },
+  { key: 'lo_hago_yo', label: 'Lo arreglo yo', primary: true, hint: 'Te lo quedas tú: tienes 2 días para arreglarlo en Google Ads. Si deja de verlo, lo cierra sola; si no, vuelve como vencido.' },
   { key: 'esperando_cliente', label: 'Esperando al cliente…', needs: 'until', primary: true, hint: 'Pasa a «Esperando a terceros» hasta la fecha que pongas; si sigue ahí ese día, vuelve como vencido.' },
-  { key: 'encargar', label: 'Encargar', needs: 'untilOptional', primary: false, hint: 'Crea un encargo para el cliente (si la cuenta tiene cliente vinculado) y no vuelve a pedir atención hasta su entrega.' },
+  { key: 'encargar', label: 'Crear tarea…', needs: 'untilOptional', primary: false, hint: 'Crea una tarea en ClickUp para el equipo (en la lista de ese cliente) con el hallazgo dentro. No vuelve a pedir atención hasta la entrega (7 días si no pones fecha). Si la cuenta no tiene cliente vinculado, solo queda anotado.' },
   { key: 'posponer', label: 'Posponer', needs: 'days', primary: false, hint: 'Vuelve dentro de 1, 7 o 28 días. Se puede posponer como mucho dos veces.' },
   { key: 'ya_lo_sabia', label: 'Ya lo sabía', primary: false, hint: 'Se guarda sin cambiar nada y no vuelve a salir en 7 días.' },
   { key: 'cliente_lo_quiere', label: 'El cliente lo quiere así', needs: 'reason', primary: false, hint: 'Escribe en una frase qué quiere el cliente: no se vuelve a avisar de esta causa en un año.' },

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { Activity, BellOff, Briefcase, CircleCheck, CircleDashed, Gauge, Hourglass, Inbox, ListFilter, Megaphone, Settings, Stethoscope, TriangleAlert, UserRound, Wrench } from 'lucide-react';
+import { Activity, BellOff, CircleCheck, CircleDashed, Gauge, Hourglass, Inbox, ListFilter, Megaphone, Stethoscope, TriangleAlert, UserRound, Wrench } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge, EmptyState, PageContainer, PageHeader, Section, StatCard } from '@/components/ui/page';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
@@ -41,8 +41,10 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
   const { coverage, accounts, changes } = view;
   // Paso 6: diagnóstico de caídas en sombra (lo que habría avisado y lo que te falta puntuar).
   const diag = await shadowBadge(user.tenantId, user.id).catch(() => null);
-  const counts = todayCounts(view, proposals.length);
-  const headline = todayHeadline(counts, { checked: coverage.checked, total: coverage.total, evaluated: Boolean(view.evaluatedAt) });
+  // B1 (Fable, tanda 4): con «Solo lo mío» las tareas por aprobar (que son de todos) no cuentan ni se pintan, y la
+  // cabecera nunca sale en verde. B2: las cuentas con alguna regla «no comprobado» no se dan por comprobadas.
+  const counts = todayCounts(view, mine ? 0 : proposals.length);
+  const headline = todayHeadline(counts, { checked: coverage.checked, total: coverage.total, evaluated: Boolean(view.evaluatedAt), mine: Boolean(mine), blindRules: view.unchecked.accounts });
   const queueTotal = Object.values(counts).reduce((s, n) => s + n, 0);
   const unchecked = coverage.accounts.filter((a) => !a.checked);
   const actions = (
@@ -53,24 +55,7 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
           <UserRound aria-hidden /> {mio ? 'Viendo lo mío · ver todo' : 'Solo lo mío'}
         </Link>
       </Button>
-      <Button asChild variant="outline" size="sm">
-        <Link href="/dashboard/ads/cartera">
-          <Briefcase aria-hidden /> Cartera
-        </Link>
-      </Button>
-      {/* Paso leads (paquete D): leads y medición. */}
-      <Button asChild variant="outline" size="sm">
-        <Link href="/dashboard/ads/leads">
-          <Briefcase aria-hidden /> Leads y medición
-        </Link>
-      </Button>
-      {isAdmin && (
-        <Button asChild variant="outline" size="sm">
-          <Link href="/dashboard/ads/ajustes">
-            <Settings aria-hidden /> Ajustes
-          </Link>
-        </Button>
-      )}
+      {/* Cartera, Leads y Ajustes van en las pestañas del módulo (layout), no se repiten aquí. */}
     </div>
   );
 
@@ -124,7 +109,7 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
                 </p>
               )}
               <details className="text-xs text-muted-foreground">
-                <summary className={`cursor-pointer ${unchecked.length ? 'font-medium text-warning-strong' : ''}`}>
+                <summary className={`cursor-pointer ${unchecked.length || view.unchecked.lines.length ? 'font-medium text-warning-strong' : ''}`}>
                   {coverageLine(coverage, view.evaluatedAt)}
                   {unchecked.length || view.unchecked.lines.length ? ' · ver cuáles no' : ' · ver detalle'}
                 </summary>
@@ -264,7 +249,7 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
             </Band>
           )}
 
-          {proposals.length > 0 && (
+          {proposals.length > 0 && !mine && (
             <Band id="tareas">
               <TaskProposals proposals={proposals} canApprove={canApprove} />
             </Band>

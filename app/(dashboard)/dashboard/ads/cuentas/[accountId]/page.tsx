@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ChevronDown, ClipboardCheck, Compass, History, IdCard, Inbox, ListChecks, Megaphone, Target, UserRoundCheck } from 'lucide-react';
+import { ChevronDown, ClipboardCheck, Compass, ExternalLink, History, IdCard, Inbox, ListChecks, Megaphone, Target, UserRoundCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge, EmptyState, PageContainer, PageHeader, Section, StatCard } from '@/components/ui/page';
 import { CrumbLabel } from '@/components/app-shell/crumb-label';
@@ -13,6 +13,9 @@ import { REVIEW_DAYS, REVIEW_DAYS_NO_LEVEL } from '@/lib/ads/finding-rules';
 import { checkedCount, cplCell, cplText } from '@/lib/ads/cpl-display';
 import { LIGHT_LABEL } from '@/lib/ads/plan-labels';
 import { FindingCard } from '../../finding-card';
+import { AccountIdCopy } from '../../account-id-copy';
+import { dataFreshness } from '@/lib/ads/hoy-cartera';
+import { adsDeepLink } from '@/lib/ads/links';
 import { OpenFoldOnHash, ProvisionalGoalButton } from './account-actions';
 import { AuditSection } from './audit-section';
 import { SignalsSection } from './signals-section';
@@ -39,21 +42,13 @@ const money = (v: number | null | undefined, cur: string | null) => {
 };
 
 /**
- * U12: de cuándo son los datos de la ficha. «Completos hasta» es el último día con todas las fuentes descargadas
- * (`ads_daily_coverage`); «última descarga» es la más reciente que terminó bien de cualquier fuente de la cuenta.
+ * U12: de cuándo son los datos de la ficha, con la misma fuente y el mismo formato que Hoy y Cartera (`dataFreshness`):
+ * el último día completo de la cuenta y la última descarga correcta de MÉTRICAS (no de cualquier fuente: el historial
+ * de cambios puede ir al día con las métricas caídas).
  */
 function freshnessLine(d: AccountDetail, now: Date): string {
-  const dayLabel = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('es-ES', { timeZone: 'UTC', day: 'numeric', month: 'short' });
-  const complete = d.account.lastCoverage ? `Datos completos hasta el ${dayLabel(d.account.lastCoverage)}` : 'Aún sin ningún día completo descargado';
-  const oks = (d.coverage?.sources ?? []).map((s) => s.lastOkAt).filter((x): x is string => Boolean(x));
-  if (!oks.length) return `${complete} · sin fecha de la última descarga`;
-  const last = new Date(oks.reduce((a, b) => (a > b ? a : b)));
-  const lastDay = zonedParts(last, TZ).date;
-  const today = zonedParts(now, TZ).date;
-  const yesterday = zonedParts(new Date(now.getTime() - 86_400_000), TZ).date;
-  const hour = last.toLocaleTimeString('es-ES', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
-  const day = lastDay === today ? 'hoy' : lastDay === yesterday ? 'ayer' : `el ${dayLabel(lastDay)}`;
-  return `${complete} · última descarga ${day} a las ${hour}`;
+  const metricas = d.coverage?.sources.find((x) => x.source === 'metricas')?.lastOkAt ?? null;
+  return dataFreshness({ lastComplete: [d.account.lastCoverage], lastDownloads: [metricas] }, now).text;
 }
 
 /** Sección plegada por defecto (U7): lo que se consulta de vez en cuando, no en cada revisión. */
@@ -98,6 +93,8 @@ export default async function AdsAccountPage({ params }: { params: Promise<{ acc
   if (!script) notFound();
   const a = d.account;
   const r = d.row;
+  // Las cuentas simuladas no existen en Google Ads: sin enlace.
+  const gads = a.simulated ? null : adsDeepLink({ customerId: a.customerId, view: 'resumen' });
   const live = d.findings.filter((f) => f.status === 'abierto' || f.status === 'silenciado');
   const closed = d.findings.filter((f) => f.status !== 'abierto' && f.status !== 'silenciado');
   // U4: «sin leads · 800 € gastados» frente a «sin datos» y «no comprobado» (cero frente a sin dato).
@@ -133,14 +130,28 @@ export default async function AdsAccountPage({ params }: { params: Promise<{ acc
           </>
         }
         actions={
-          a.clientId ? (
-            <div className="flex flex-wrap gap-2">
-              <Button asChild variant="outline" size="sm">
-                <Link href={`/dashboard/ads/leads/${a.clientId}`}>
-                  <UserRoundCheck aria-hidden /> Leads del cliente
-                </Link>
-              </Button>
-              {canEdit && (
+          gads || a.clientId ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {/* F1 (Fable, tanda 4): abrir Google Ads y copiar el número desde la cabecera. Mientras el enlace profundo no
+                  esté verificado (lib/ads/links.ts), Google abre la última cuenta usada: hay que comprobar el número. */}
+              {gads && (
+                <>
+                  <Button asChild variant="outline" size="sm">
+                    <a href={gads.url} target="_blank" rel="noreferrer noopener">
+                      <ExternalLink aria-hidden /> {gads.label}
+                    </a>
+                  </Button>
+                  {gads.checkAccount && <AccountIdCopy label={gads.checkAccount} />}
+                </>
+              )}
+              {a.clientId && (
+                <Button asChild variant="outline" size="sm">
+                  <Link href={`/dashboard/ads/leads/${a.clientId}`}>
+                    <UserRoundCheck aria-hidden /> Leads del cliente
+                  </Link>
+                </Button>
+              )}
+              {a.clientId && canEdit && (
                 <Button asChild variant="outline" size="sm">
                   <Link href={`/dashboard/clientes/${a.clientId}`}>
                     <IdCard aria-hidden /> Ficha del cliente

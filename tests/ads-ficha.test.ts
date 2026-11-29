@@ -115,9 +115,15 @@ describe('Google Ads · ficha de cuenta (U7, U11, U12)', () => {
     expect(read('cuentas', '[accountId]', 'review-script.tsx')).not.toContain('<Point n={5}');
     expect((page.match(/5 · ¿Dónde hay margen\?/g) ?? []).length).toBe(1);
   });
-  it('fecha de los datos bajo el título', () => {
-    expect(page).toContain('Datos completos hasta el');
-    expect(page).toContain('última descarga');
+  // Tanda 4 (Fable): la ficha usa la misma función, la misma fuente (métricas) y el mismo formato que Hoy y Cartera.
+  it('fecha de los datos bajo el título, con dataFreshness y la fuente de métricas', () => {
+    expect(page).toContain('dataFreshness(');
+    expect(page).toContain("x.source === 'metricas'");
+    expect(page).toContain('{freshnessLine(d, now)}');
+  });
+  it('F1: «Abrir Google Ads» y el número copiable en la cabecera, salvo en cuentas simuladas', () => {
+    expect(page).toMatch(/a\.simulated \? null : adsDeepLink\(/);
+    expect(page).toContain('<AccountIdCopy label={gads.checkAccount} />');
   });
   it('sin textos caducados del plan de trabajo ni notas de trabajo en pantalla', () => {
     const files = [

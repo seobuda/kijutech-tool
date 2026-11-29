@@ -3,7 +3,7 @@
 // Un hallazgo de Google Ads con su evidencia, los días que lleva abierto y las respuestas del gestor (investigación 7.4).
 // Las respuestas que lo necesitan piden motivo, fecha o días antes de guardar; después se dice qué pasa con el hallazgo
 // y la página se recarga. Quien solo puede ver (lector) ve el hallazgo sin botones.
-// U8 (revisión del 29 nov): tres respuestas a la vista y las demás en «Más», con su explicación en texto (no solo al pasar
+// U8 (revisión del 29 nov): tres respuestas a la vista y las demás en «Otra respuesta», con su explicación en texto (no solo al pasar
 // el ratón). «Guardar como caso de oro» solo en los cerrados. G4: enlace a Google Ads desde lib/ads/links.ts, con el número
 // para comprobar arriba mientras el enlace profundo no se verifique con una sesión real (U5).
 import Link from 'next/link';
@@ -175,7 +175,7 @@ export function FindingCard({ f, canEdit, showAccount = true, canGolden }: { f: 
               </Button>
             ))}
             <Button size="sm" variant={more ? 'secondary' : 'ghost'} aria-expanded={more} onClick={() => setMore(!more)}>
-              Más <ChevronDown className={more ? 'rotate-180 transition-transform' : 'transition-transform'} aria-hidden />
+              Otra respuesta <ChevronDown className={more ? 'rotate-180 transition-transform' : 'transition-transform'} aria-hidden />
             </Button>
           </div>
           {more && (

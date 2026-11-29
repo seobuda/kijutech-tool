@@ -298,6 +298,13 @@ const SEGMENT_LABELS: Record<string, string> = {
   projects: 'Proyectos SEO',
   ads: 'Google Ads',
   cartera: 'Cartera',
+  // Google Ads: sub-pantallas de la cuenta y del módulo (solo existen en ads; ninguna clave choca con otro módulo).
+  terminos: 'Términos',
+  planificacion: 'Planificación',
+  mes: 'Mes e informe',
+  acuerdo: 'Acuerdo',
+  leads: 'Leads',
+  aprendizaje: 'Aprendizaje',
   cuentas: 'Cuentas',
   ajustes: 'Ajustes',
   preguntas: 'Banco de preguntas',

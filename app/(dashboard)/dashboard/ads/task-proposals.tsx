@@ -2,7 +2,7 @@
 
 // Google Ads · Hoy → «Tareas por aprobar» (Avisos y tareas, 29 nov 2026). Cada propuesta con su hallazgo, la lista de
 // ClickUp, el responsable y la fecha (editables antes de aprobar) y «Crear tarea» / «Descartar». Aprobar ejecuta
-// «Encargar» del hallazgo. Solo el dueño o un administrador deciden (comprobado también en el servidor).
+// «Crear tarea…» (clave `encargar`) del hallazgo. Solo el dueño o un administrador deciden (comprobado también en el servidor).
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -17,11 +17,12 @@ type Msg = { ok: boolean; text: string; url?: string | null } | null;
 const sel = 'h-8 w-full max-w-64 rounded-md border bg-background px-1.5 text-sm';
 
 export function TaskProposals({ proposals, canApprove }: { proposals: TaskProposalView[]; canApprove: boolean }) {
+  // El ancla «tareas» la pone la banda de Hoy (`Band`), no este componente: un solo `id` por página.
   return (
-    <div id="tareas">
+    <>
       <Section
         title={`Tareas por aprobar (${proposals.length})`}
-        description={canApprove ? 'Avisos que piden una acción: al aprobar se crea la tarea en ClickUp (como «Encargar») y el hallazgo queda en espera hasta la fecha de entrega. Si el hallazgo se cierra antes, la propuesta caduca sola.' : 'Avisos que piden una acción. Las aprueba quien lleva las operaciones o un administrador.'}
+        description={canApprove ? 'Avisos que piden una acción: al aprobar se crea la tarea en ClickUp (como «Crear tarea…» del hallazgo) y el hallazgo queda en espera hasta la fecha de entrega. Si el hallazgo se cierra antes, la propuesta caduca sola.' : 'Avisos que piden una acción. Las aprueba quien lleva las operaciones o un administrador.'}
       >
         <ul className="-m-5 divide-y">
           {proposals.map((p) => (
@@ -29,7 +30,7 @@ export function TaskProposals({ proposals, canApprove }: { proposals: TaskPropos
           ))}
         </ul>
       </Section>
-    </div>
+    </>
   );
 }
 

@@ -2606,8 +2606,10 @@ El guard sigue siendo `requirePermission('edit')` al principio de la acción. `m
 `aria-busy`). `ADS/error.tsx`: mensaje genérico, «Reintentar» (`router.refresh()` + `reset()` en una transición, para que
 vuelva a pedir los datos al servidor) e «Ir a Hoy»; lleva `data-pagina-error`, la marca que buscan las pruebas
 `pantallas-*`. Con `loading.tsx` la respuesta sale en streaming: un fallo de la página llega como `data-dgst` (que
-`failedDigest` ya trata como fallo) y una redirección por permiso, como redirección en el cuerpo (200) en vez de 307: las
-pruebas `pantallas-*` lo cuentan como «ok» en vez de «sin acceso», sin dejar de detectar los fallos.
+`failedDigest` ya trata como fallo) y una redirección por permiso, como redirección en el cuerpo (200) en vez de 307. **Resuelto en `49506f29` y `9fdb03ad`:**
+`lib/operaciones/sim/pantallas-rules.ts` (`streamedNavigation`) cuenta como «sin acceso» la redirección o el «no
+encontrado» que llegan dentro del HTML (y un 401/403 del guard), salvo la redirección a `/sign-in`, que es fallo; lo roto
+(`data-dgst`, `data-pagina-error`) se mira antes que la redirección.
 
 **Textos (U11).** Sin «paso N» ni «paquete C» en pantalla: el guion remite a sus secciones con anclas («Después del clic»,
 «línea de tiempo completa»); «o llegue el CRM, paso 9» → «o los marque en Leads»; la nota «[según la investigación;

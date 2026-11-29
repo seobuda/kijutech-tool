@@ -54,6 +54,41 @@ describe('U6: Hoy en treinta segundos', () => {
   it('solo «esperando a terceros» no es algo por decidir: tono verde', () => {
     expect(todayHeadline(todayCounts(view({ waiting: 2 }), 0)).tone).toBe('success');
   });
+  // B1 (Fable, tanda 4): con «Solo lo mío» la vista está filtrada; que no haya nada tuyo no dice nada de los demás.
+  it('B1: con «Solo lo mío» y nada tuyo, nunca verde ni «todas las cuentas»', () => {
+    const empty = todayCounts(view({}), 0);
+    const h = todayHeadline(empty, { checked: 25, total: 25, evaluated: true, mine: true });
+    expect(h.tone).not.toBe('success');
+    expect(h.text).not.toMatch(/todas las cuentas/);
+    expect(h.text).toBe('Nada tuyo pendiente hoy. Estás viendo solo lo tuyo: puede haber hallazgos de otras personas.');
+  });
+  it('B1: con «Solo lo mío», los textos hablan de lo tuyo (urgentes y resto)', () => {
+    expect(todayHeadline(todayCounts(view({ urgent: 1 }), 0), { checked: 25, total: 25, evaluated: true, mine: true }).text).toBe('1 urgente tuyo: empieza por ahí.');
+    expect(todayHeadline(todayCounts(view({ urgent: 3 }), 0), { checked: 25, total: 25, evaluated: true, mine: true }).text).toBe('3 urgentes tuyos: empieza por ahí.');
+    const rest = todayHeadline(todayCounts(view({ waiting: 1 }), 0), { checked: 25, total: 25, evaluated: true, mine: true });
+    expect(rest.text).toMatch(/^Nada urgente tuyo\./);
+    expect(rest.tone).toBe('warning');
+  });
+  it('B1: la página no cuenta las tareas por aprobar (de todos) con «Solo lo mío»: con 0 no hay ficha de tareas', () => {
+    const h = todayHeadline(todayCounts(view({ decisions: 1 }), 0), { checked: 25, total: 25, evaluated: true, mine: true });
+    expect(h.bands.map((b) => b.band)).toEqual(['por_decidir']);
+  });
+  // B2: lo vencido no «puede esperar», y el verde no afirma «todas comprobadas» con reglas ciegas.
+  it('B2: con vencidos y sin urgentes, la frase manda empezar por lo vencido', () => {
+    const h = todayHeadline(todayCounts(view({ overdue: 2, decisions: 1 }), 0));
+    expect(h.text).not.toMatch(/puede esperar/);
+    expect(h.text).toBe('Nada urgente. Empieza por lo vencido (2): ya pasó su fecha.');
+    expect(todayHeadline(todayCounts(view({ overdue: 1 }), 0), { checked: 25, total: 25, evaluated: true, mine: true }).text).toMatch(/Empieza por lo vencido \(1\)/);
+    expect(todayHeadline(todayCounts(view({ decisions: 1 }), 0)).text).toMatch(/puede esperar/);
+  });
+  it('B2: con reglas «no comprobado» en alguna cuenta, no dice «todas las cuentas comprobadas»', () => {
+    const empty = todayCounts(view({}), 0);
+    const two = todayHeadline(empty, { checked: 25, total: 25, evaluated: true, blindRules: 2 });
+    expect(two.text).not.toMatch(/todas las cuentas comprobadas/);
+    expect(two.text).toBe('Nada pendiente hoy. En 2 cuentas alguna regla quedó sin comprobar (mira «ver cuáles no»).');
+    expect(todayHeadline(empty, { checked: 25, total: 25, evaluated: true, blindRules: 1 }).text).toMatch(/En 1 cuenta alguna regla/);
+    expect(todayHeadline(empty, { checked: 25, total: 25, evaluated: true, blindRules: 0 }).text).toBe('Nada pendiente hoy: todas las cuentas comprobadas y sin hallazgos.');
+  });
   it('línea de cobertura con la hora de evaluación (o «aún sin evaluar»)', () => {
     const now = new Date('2026-11-29T10:00:00Z');
     expect(coverageLine({ checked: 23, total: 25 }, '2026-11-29T08:12:00Z', now)).toBe('23 de 25 cuentas comprobadas · evaluado hoy 09:12');
@@ -87,7 +122,7 @@ describe('U12: de cuándo son los datos', () => {
   });
 });
 
-describe('U8: tres respuestas a la vista y el resto en «Más»', () => {
+describe('U8: tres respuestas a la vista y el resto en «Otra respuesta»', () => {
   it('las tres primeras son «Ya está arreglado», «Lo arreglo yo» y «Esperando al cliente…»', () => {
     expect(RESPONSE_OPTIONS.filter((o) => o.primary).map((o) => [o.key, o.label])).toEqual([
       ['hecho', 'Ya está arreglado'],
@@ -100,6 +135,23 @@ describe('U8: tres respuestas a la vista y el resto en «Más»', () => {
     expect(new Set(keys).size).toBe(8);
     expect([...keys].sort()).toEqual(['cliente_lo_quiere', 'encargar', 'esperando_cliente', 'hecho', 'lo_hago_yo', 'no_es_problema', 'posponer', 'ya_lo_sabia']);
     for (const o of RESPONSE_OPTIONS) expect(o.hint.length).toBeGreaterThan(20);
+  });
+  // B3: las explicaciones dicen lo que hace el motor (finding-rules.ts: 2 días en seguimiento; encargar = tarea en ClickUp).
+  it('B3: «Ya está arreglado» y «Lo arreglo yo» dicen el plazo de 2 días y que vuelve como vencido', () => {
+    const hint = (k: string) => RESPONSE_OPTIONS.find((o) => o.key === k)!.hint;
+    for (const k of ['hecho', 'lo_hago_yo']) {
+      expect(hint(k)).toMatch(/2 días/);
+      expect(hint(k)).toMatch(/vencido/);
+    }
+  });
+  it('B3: «encargar» se llama «Crear tarea…», va al equipo en ClickUp y no al cliente; la clave no cambia', () => {
+    const o = RESPONSE_OPTIONS.find((x) => x.key === 'encargar')!;
+    expect(o.label).toBe('Crear tarea…');
+    expect(o.hint).toMatch(/ClickUp/);
+    expect(o.hint).toMatch(/equipo/);
+    expect(o.hint).not.toMatch(/encargo para el cliente/);
+    expect(o.hint).toMatch(/7 días/);
+    expect(RESPONSE_OPTIONS.some((x) => x.label === 'Encargar')).toBe(false);
   });
 });
 

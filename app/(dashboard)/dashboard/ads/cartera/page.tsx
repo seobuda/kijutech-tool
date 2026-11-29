@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowLeft, Briefcase, Megaphone } from 'lucide-react';
+import { Briefcase, Megaphone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { EmptyState, PageContainer, PageHeader, Section } from '@/components/ui/page';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
@@ -26,13 +26,6 @@ export default async function AdsCarteraPage() {
             {/* U12: de cuándo son los datos. */}
             {rows.length > 0 && <span className="mt-1 block font-medium text-foreground">{freshness.text}.</span>}
           </>
-        }
-        actions={
-          <Button asChild variant="outline" size="sm">
-            <Link href="/dashboard/ads">
-              <ArrowLeft aria-hidden /> Volver a Hoy
-            </Link>
-          </Button>
         }
       />
       {coverage.mode === 'sim' && (
