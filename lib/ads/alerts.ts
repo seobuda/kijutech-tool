@@ -22,7 +22,7 @@ import { alertPlan, inAlertWindow, KIND_INFO, morningCut, parseAlertDays, parseA
 import { listFindings, pendingInterruptions, updateFinding, type FindingRow } from '@/lib/ads/findings-store';
 import { zonedParts } from '@/lib/ads/rules';
 import { getSettingsRow } from '@/lib/ads/store';
-import { deliveryKey, isUrgentKind, parteChannels, parteDue, type Channels, type PersonTarget, type Recipient, type Resolution } from '@/lib/ads/avisos-rules';
+import { deliveryKey, isUrgentFinding, parteChannels, parteDue, type Channels, type PersonTarget, type Recipient, type Resolution } from '@/lib/ads/avisos-rules';
 import { bumpAttempt, claimDelivery, deliveryExists, dueRetries, markDelivery, skipDelivery, telegramSentToday, type DeliveryInsert } from '@/lib/ads/avisos-store';
 import { routingContext, targetOfUser, type RoutingContext } from '@/lib/ads/avisos';
 
@@ -134,7 +134,7 @@ export async function runAdsAlerts(tenantId: string, now: Date = new Date()): Pr
         const key = deliveryKey(f, target, 'telegram');
         const id = await claimOrResume({ tenantId, findingId: f.id, target, channel: 'telegram', sort: 'interrupcion', key, day: today, fellBack });
         if (!id) continue;
-        const res = await telegramTo(out, tenantId, q.r, key, alertHtml(f), { urgent: isUrgentKind(f.kind) });
+        const res = await telegramTo(out, tenantId, q.r, key, alertHtml(f), { urgent: isUrgentFinding(f) });
         await markDelivery(id, res.ok, null, { fellBack: res.fellBack });
         sent++;
       }

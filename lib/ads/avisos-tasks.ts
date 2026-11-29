@@ -57,7 +57,8 @@ export async function runAdsTasks(tenantId: string, now: Date = new Date()): Pro
     for (const f of open.filter((x) => !has.has(x.id))) {
       const rule = rules.get(f.kind) ?? null;
       const opts = await ctx.options(f.clientId);
-      const d = taskDecision({ kind: f.kind, rule, simulated: Boolean(f.simulated), hasClient: Boolean(f.clientId), shadow, hasUsualList: Boolean(opts?.defaults.listId) });
+      // A2 y revisor de la tanda 2: la automática depende también del canal, la confianza y la evidencia del hallazgo.
+      const d = taskDecision({ kind: f.kind, rule, simulated: Boolean(f.simulated), hasClient: Boolean(f.clientId), shadow, hasUsualList: Boolean(opts?.defaults.listId), channel: f.channel, confidence: f.confidence, causeKey: f.causeKey, evidence: f.evidence });
       if (!d.propose) continue;
       const base = { tenantId, findingId: f.id, accountId: f.accountId, clientId: f.clientId, kind: f.kind, causeKey: f.causeKey, simulated: Boolean(f.simulated) };
       // ¿Hay ya una tarea abierta de la misma causa? Se enlaza en vez de proponer otra.

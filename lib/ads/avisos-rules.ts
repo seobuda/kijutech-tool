@@ -32,23 +32,57 @@ export const profileTarget = (profileId: string): PersonTarget => `p:${profileId
 
 // --- Grupos de tipos (filas de la matriz) --------------------------------------------------------------------------------
 
-/** Hechos: la cuenta no sirve, rechazo con gasto, página caída, campaña parada o desbocada y lanzamiento que no arranca. */
-export const FACT_KINDS: FindingKind[] = ['cuenta_no_sirve', 'rechazo_con_gasto', 'landing_caida', 'campana_parada_desbocada', 'lanzamiento'];
+/**
+ * Tipos que pueden ser un HECHO (pasa o no pasa): la cuenta no sirve, rechazo con gasto, página caída y, del 4, solo el cero
+ * de verdad (A2, plan del 29 nov: lo deducido de impresiones o de gasto es estadística sin calibrar). Que un hallazgo concreto
+ * lo sea lo decide `isFactFinding` con su canal, su confianza y su evidencia.
+ */
+export const FACT_KINDS: FindingKind[] = ['cuenta_no_sirve', 'rechazo_con_gasto', 'landing_caida', 'campana_parada_desbocada'];
+/** Urgentes sin ser hechos: el lanzamiento que no arranca sigue urgente, pero su tarea pasa por aprobación hasta calibrar. */
+export const URGENT_ONLY_KINDS: FindingKind[] = ['lanzamiento'];
 export const TECH_KINDS: FindingKind[] = ['fuente_sin_datos'];
 export const KIND_GROUPS: { key: 'hechos' | 'estadisticos' | 'tecnicos'; label: string; help: string; kinds: FindingKind[] }[] = [
-  { key: 'hechos', label: 'Hechos', help: 'Pasa o no pasa (1, 2, 3, 4 y 14): salen como urgentes y son los únicos que admiten tarea automática.', kinds: FACT_KINDS },
+  {
+    key: 'hechos',
+    label: 'Hechos',
+    help: 'Pasa o no pasa (1, 2, 3 y, del 4, solo una campaña con cero impresiones de verdad): salen como urgentes y son los únicos que admiten tarea automática. Lo rebajado (festivo, confianza media o al parte) pasa por aprobación.',
+    kinds: FACT_KINDS
+  },
   {
     key: 'estadisticos',
     label: 'Estadísticos y de revisión',
-    help: 'Dependen de umbrales y pueden ser falsas alarmas: tarea solo con aprobación hasta que la tasa de avisos útiles lo avale.',
+    help: 'Dependen de umbrales y pueden ser falsas alarmas: tarea solo con aprobación hasta que la tasa de avisos útiles lo avale. El 14 (lanzamiento) sale urgente igualmente.',
     kinds: (Object.keys(KIND_INFO) as FindingKind[]).filter((k) => !FACT_KINDS.includes(k) && !TECH_KINDS.includes(k)).sort((a, b) => KIND_INFO[a].n - KIND_INFO[b].n)
   },
-  { key: 'tecnicos', label: 'Técnicos', help: 'Nuestra fuente sin datos: al dueño va por el bot de Sistema. Nunca tarea.', kinds: TECH_KINDS }
+  { key: 'tecnicos', label: 'Técnicos', help: 'Nuestra fuente sin datos: al dueño va por el bot de Sistema, también en modo sombra. Nunca tarea.', kinds: TECH_KINDS }
 ];
 export const ALL_KINDS: FindingKind[] = KIND_GROUPS.flatMap((g) => g.kinds);
 export const isKind = (v: unknown): v is FindingKind => typeof v === 'string' && (ALL_KINDS as string[]).includes(v);
-/** Avisos de hechos: urgentes (no esperan a «Empiezo» ni a la comida). */
-export const isUrgentKind = (k: string) => (FACT_KINDS as string[]).includes(k);
+
+/** Lo que hace falta de un hallazgo para saber si es un hecho y si es urgente. */
+export type FactInput = { kind: string; causeKey: string; channel: string; confidence: string | null; evidence?: Record<string, unknown> | null };
+
+/** Del 4, el cero de verdad: ayer, día completo, ni una impresión (rama «dia» de la parada con 0). */
+export function isTrueZero(f: Pick<FactInput, 'kind' | 'causeKey' | 'evidence'>): boolean {
+  if (f.kind !== 'campana_parada_desbocada' || !f.causeKey.startsWith('parada:')) return false;
+  const d = ((f.evidence as { data?: { branch?: unknown; yesterday?: unknown } } | null | undefined)?.data ?? {}) as { branch?: unknown; yesterday?: unknown };
+  return d.branch === 'dia' && d.yesterday === 0;
+}
+
+/**
+ * ¿Es un HECHO? Tipo que puede serlo, canal «interrupción» y confianza alta (lo rebajado por festivo, con pocas semanas de
+ * referencia o al parte no lo es). Del 4, solo el cero de verdad. Los hechos no cuentan para el tope ni se agrupan nunca.
+ */
+export function isFactFinding(f: FactInput): boolean {
+  if (f.channel !== 'interrupcion' || f.confidence !== 'alta') return false;
+  if (f.kind === 'campana_parada_desbocada') return isTrueZero(f);
+  return (FACT_KINDS as string[]).includes(f.kind);
+}
+/** Urgente (no espera a «Empiezo» ni a la comida): los hechos y el lanzamiento con canal «interrupción» y confianza alta. */
+export function isUrgentFinding(f: FactInput): boolean {
+  if (isFactFinding(f)) return true;
+  return (URGENT_ONLY_KINDS as string[]).includes(f.kind) && f.channel === 'interrupcion' && f.confidence === 'alta';
+}
 
 // --- Personas ------------------------------------------------------------------------------------------------------------
 
@@ -203,27 +237,49 @@ export const TASK_MODES: { value: TaskMode; label: string }[] = [
 ];
 export const isTaskMode = (v: unknown): v is TaskMode => v === 'no' || v === 'aprobacion' || v === 'automatica';
 
-/** Por qué un tipo no admite la tarea automática (null = la admite). */
-export function autoBlockedReason(kind: string): string | null {
+/**
+ * Por qué un tipo (o un hallazgo concreto, si se pasa) no admite la tarea automática; null = la admite. Además del tipo
+ * (A2), cuentan el canal y la confianza del hallazgo (revisor de la tanda 2): lo que va al parte o con confianza media
+ * (festivo, pocas semanas de referencia, la desbocada del mes) nunca se crea solo. Del 4, solo el cero de verdad.
+ */
+export function autoBlockedReason(kind: string, f?: Omit<FactInput, 'kind'> | null): string | null {
   if ((TECH_KINDS as string[]).includes(kind)) return 'Técnico: nunca crea tarea.';
-  if (!isUrgentKind(kind)) return 'Solo los hechos (1, 2, 3, 4 y 14): los estadísticos esperan a que la tasa de avisos útiles lo avale.';
+  if (!(FACT_KINDS as string[]).includes(kind)) return 'Solo los hechos (1, 2, 3 y el cero de verdad del 4): los estadísticos esperan a que la tasa de avisos útiles lo avale.';
+  if (!f) return null;
+  if (f.channel !== 'interrupcion' || f.confidence !== 'alta') return 'no es un aviso urgente';
+  if (!isFactFinding({ kind, ...f })) return 'estadístico: del 4 solo es un hecho una campaña con cero impresiones de verdad';
   return null;
 }
 
 export type TaskRuleLite = { mode: string; assignee: string | null; dueDays: number | null };
-export type TaskCase = { kind: string; rule: TaskRuleLite | null; simulated: boolean; hasClient: boolean; shadow: boolean; hasUsualList: boolean };
+export type TaskCase = {
+  kind: string;
+  rule: TaskRuleLite | null;
+  simulated: boolean;
+  hasClient: boolean;
+  shadow: boolean;
+  hasUsualList: boolean;
+  /** Del hallazgo: sin ellos se trata como no urgente (nunca automática). */
+  channel?: string | null;
+  confidence?: string | null;
+  causeKey?: string;
+  evidence?: Record<string, unknown> | null;
+};
 export type TaskDecision = { propose: false; reason: string } | { propose: true; mode: 'aprobacion' | 'automatica'; note: string | null };
 
 /**
  * ¿Este hallazgo tiene propuesta de tarea, y en qué modo? Nunca con el tipo 15 ni sin cliente. La automática solo en los
- * hechos, con cuenta real, fuera del modo sombra y con lista habitual del cliente (si no, pasa a «con aprobación»).
+ * hechos (canal «interrupción», confianza alta y, del 4, el cero de verdad), con cuenta real, fuera del modo sombra y con
+ * lista habitual del cliente; si no, pasa a «con aprobación» con el motivo.
  */
 export function taskDecision(c: TaskCase): TaskDecision {
   if (!c.rule || c.rule.mode === 'no' || !isTaskMode(c.rule.mode)) return { propose: false, reason: 'sin tarea para este tipo' };
   if ((TECH_KINDS as string[]).includes(c.kind)) return { propose: false, reason: 'técnico: nunca tarea' };
   if (!c.hasClient) return { propose: false, reason: 'la cuenta no tiene cliente: vincula el cliente o crea la tarea a mano' };
   if (c.rule.mode === 'aprobacion') return { propose: true, mode: 'aprobacion', note: c.simulated ? 'cuenta simulada: al aprobar no se crea nada real' : null };
-  const why = c.simulated ? 'cuenta simulada' : c.shadow ? 'modo sombra' : autoBlockedReason(c.kind) ? 'tipo estadístico' : !c.hasUsualList ? 'el cliente no tiene lista habitual' : null;
+  const blocked = autoBlockedReason(c.kind, { channel: c.channel ?? '', confidence: c.confidence ?? null, causeKey: c.causeKey ?? '', evidence: c.evidence ?? null });
+  const kindBlocked = autoBlockedReason(c.kind);
+  const why = c.simulated ? 'cuenta simulada' : c.shadow ? 'modo sombra' : kindBlocked ? 'tipo estadístico' : blocked ? blocked : !c.hasUsualList ? 'el cliente no tiene lista habitual' : null;
   return why ? { propose: true, mode: 'aprobacion', note: `pasa por aprobación: ${why}` } : { propose: true, mode: 'automatica', note: null };
 }
 
@@ -245,3 +301,174 @@ export const PROPOSAL_LABEL: Record<string, string> = {
   caducada: 'Caducada (el hallazgo se cerró)',
   fallida: 'Falló al crearla'
 };
+
+// --- Tanda 3B «Avisos que llegan bien» (29 nov 2026; docs/ads/PLAN-HASTA-CUENTA-REAL.md §2.2 y R6) -------------------------
+
+const SEV_RANK: Record<string, number> = { alta: 0, media: 1, baja: 2 };
+/** Orden antes de cortar por el tope (A1): gravedad, dinero expuesto y antigüedad. */
+export function rankForCap<T extends { severity: string; exposure: number | null; firstSeenAt: Date }>(xs: T[]): T[] {
+  return [...xs].sort((x, y) => (SEV_RANK[x.severity] ?? 1) - (SEV_RANK[y.severity] ?? 1) || (y.exposure ?? 0) - (x.exposure ?? 0) || x.firstSeenAt.getTime() - y.firstSeenAt.getTime());
+}
+
+/** ¿Han pasado `minutes` desde el último envío agrupado? (sin envío previo, sí). */
+export function groupDue(lastAt: Date | null, now: Date, minutes: number): boolean {
+  return !lastAt || now.getTime() - lastAt.getTime() >= minutes * 60_000;
+}
+
+export const GROUP_EVERY_MINUTES = 120;
+export type PlanItem = { severity: string; exposure: number | null; firstSeenAt: Date; urgent: boolean };
+
+/**
+ * A1 · Plan de Telegram de UNA persona. Lo urgente (hechos y lanzamiento) sale siempre, solo y con su detalle: no cuenta
+ * para el tope ni se agrupa. El resto se ordena por gravedad y exposición y salen los que quepan en el tope del día; los
+ * demás van juntos en un mensaje como mucho cada 2 horas (`hold`: esperan al siguiente tramo y se acumulan).
+ */
+export function interruptionPlan<T extends PlanItem>(items: T[], o: { sentToday: number; max: number; lastGroupAt: Date | null; now: Date; groupEveryMinutes?: number }): { send: T[]; group: T[]; hold: T[] } {
+  const urgent = items.filter((x) => x.urgent);
+  const rest = rankForCap(items.filter((x) => !x.urgent));
+  const room = Math.max(0, o.max - o.sentToday);
+  const over = rest.slice(room);
+  const due = groupDue(o.lastGroupAt, o.now, o.groupEveryMinutes ?? GROUP_EVERY_MINUTES);
+  return { send: [...urgent, ...rest.slice(0, room)], group: due ? over : [], hold: due ? [] : over };
+}
+
+export const MAIL_WINDOW_MINUTES = 15;
+export const MAIL_CAP_PER_DAY = 6;
+/**
+ * A6 · Plan de correo de UNA persona. Lo urgente va en su propio correo al momento. El resto, juntos en un correo como
+ * mucho cada 15 minutos; pasado el tope de correos del día, como mucho cada 2 horas (nada se pierde: solo se espacia).
+ */
+export function mailPlan<T extends { urgent: boolean }>(items: T[], o: { lastMailAt: Date | null; mailsToday: number; now: Date }): { single: T[]; group: T[]; hold: T[]; windowMinutes: number } {
+  const windowMinutes = o.mailsToday >= MAIL_CAP_PER_DAY ? GROUP_EVERY_MINUTES : MAIL_WINDOW_MINUTES;
+  const rest = items.filter((x) => !x.urgent);
+  const due = groupDue(o.lastMailAt, o.now, windowMinutes);
+  return { single: items.filter((x) => x.urgent), group: due ? rest : [], hold: due ? [] : rest, windowMinutes };
+}
+
+// --- G8 · causa común entre cuentas ---------------------------------------------------------------------------------------
+
+export const COMMON_CAUSE_WINDOW_HOURS = 6;
+/** Minutos que espera un aviso que podría ser de causa común antes de salir (para que dé tiempo a juntarlo). */
+export const COMMON_CAUSE_HOLD_MINUTES = 10;
+/** Lo que puede ser una incidencia de Google (entrega o medición): cuenta sin impresiones, campaña parada, medición rota. */
+export function commonCauseEligible(f: { kind: string; causeKey: string }): boolean {
+  if (f.kind === 'cuenta_no_sirve') return f.causeKey.endsWith(':sin_impresiones');
+  if (f.kind === 'campana_parada_desbocada') return f.causeKey.startsWith('parada:');
+  return f.kind === 'medicion_rota';
+}
+/** Cuántas cuentas a la vez hacen sospechar de Google: 3 o el 20 % de las seguidas, lo que sea mayor. */
+export const commonCauseThreshold = (tracked: number) => Math.max(3, Math.ceil(0.2 * Math.max(0, tracked)));
+export const commonCauseKey = (kind: string) => `comun:${kind}`;
+
+/**
+ * Grupos de causa común: por tipo, los hallazgos vivos de cuenta que empezaron dentro de la ventana (desde el inicio del
+ * episodio común ya abierto menos 6 h, o desde ahora menos 6 h) y que suman al menos el umbral de cuentas distintas.
+ * Devuelve solo los tipos que llegan.
+ */
+export function commonCauseGroups<T extends { kind: string; causeKey: string; accountId: string | null; episodeStartedAt: Date }>(live: T[], tracked: number, now: Date, openSince: Map<string, Date> = new Map()): Map<string, T[]> {
+  const out = new Map<string, T[]>();
+  const need = commonCauseThreshold(tracked);
+  const byKind = new Map<string, T[]>();
+  for (const f of live) {
+    if (!f.accountId || !commonCauseEligible(f)) continue;
+    const from = new Date((openSince.get(f.kind) ?? now).getTime() - COMMON_CAUSE_WINDOW_HOURS * 3_600_000);
+    if (f.episodeStartedAt < from) continue;
+    byKind.set(f.kind, [...(byKind.get(f.kind) ?? []), f]);
+  }
+  for (const [kind, xs] of byKind) if (new Set(xs.map((x) => x.accountId)).size >= need) out.set(kind, xs);
+  return out;
+}
+
+// --- R6 · lo que ve el dueño si algo se rompe ------------------------------------------------------------------------------
+
+/** ¿El error es de credencial, permiso o token? (R6c: todas las cuentas quedan ciegas a la vez). */
+export function isCredentialError(msg: string | null | undefined): boolean {
+  return /UNAUTHENTICATED|PERMISSION_DENIED|AUTHENTICATION_ERROR|AUTHORIZATION_ERROR|invalid_grant|invalid_client|unauthori[sz]ed|developer[ _-]?token|credencial|credential|\btoken\b/i.test(String(msg ?? ''));
+}
+
+/**
+ * R6d · desde cuándo lleva cada regla sin poder comprobarse (`<cuenta>|<regla>` → día). Se borra la que ya se comprobó y
+ * se añade con el día de hoy la que acaba de quedarse ciega.
+ */
+export function updateBlindSince(prev: Record<string, string>, runs: { key: string; outcome: string }[], today: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const r of runs) if (r.outcome === 'no_comprobado') out[r.key] = prev[r.key] ?? today;
+  return out;
+}
+/** Reglas que llevan más de `days` días ciegas, y en cuántas cuentas. */
+export function blindSummary(since: Record<string, string>, today: string, days = 7): { rules: number; accounts: number } {
+  const old = Object.entries(since)
+    .filter(([, d]) => daysBetweenYmd(d, today) > days)
+    .map(([k]) => k);
+  return { rules: new Set(old.map((k) => k.split('|')[1])).size, accounts: new Set(old.map((k) => k.split('|')[0])).size };
+}
+function daysBetweenYmd(a: string, b: string): number {
+  return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
+}
+
+/** R6a · primera línea fija del parte del dueño: cuántas cuentas se comprobaron, si los datos están completos y el cupo. */
+export function statusLine(s: { syncEnabled: boolean; total: number; checked: number; completeYesterday: number; opsPct: number }): string {
+  if (!s.syncEnabled) return 'La descarga está apagada: no se comprueba ninguna cuenta.';
+  if (!s.total) return 'Aún no hay cuentas descargadas de la MCC.';
+  const data = s.completeYesterday >= s.total ? 'datos completos hasta ayer' : `datos completos hasta ayer en ${s.completeYesterday} de ${s.total}`;
+  return `Comprobadas ${s.checked} de ${s.total} cuentas · ${data} · cupo al ${Math.round(s.opsPct)} %`;
+}
+
+// --- A3 y A7 · enlaces, botones y contexto ---------------------------------------------------------------------------------
+
+/** 1234567890 → 123-456-7890 (como lo enseña Google Ads, para buscar la cuenta en la MCC). */
+export function formatCustomerId(id: string | null | undefined): string | null {
+  const d = String(id ?? '').replace(/\D/g, '');
+  return d.length === 10 ? `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}` : d || null;
+}
+/** Enlace al hallazgo en la herramienta (null si no hay dirección pública configurada). */
+export function findingUrl(baseUrl: string | null | undefined, id: string): string | null {
+  const b = String(baseUrl ?? '').replace(/\/+$/, '');
+  return b && /^https?:\/\//.test(b) ? `${b}/dashboard/ads/hallazgos/${id}` : null;
+}
+
+/** Botones de respuesta rápida de un aviso: «Ya está», «Lo hago yo» y «Mañana» (x:ads:r:<h|y|m>:<hallazgo>). */
+export const RESPONSE_BUTTONS: { code: 'h' | 'y' | 'm'; text: string; response: 'hecho' | 'lo_hago_yo' | 'posponer' }[] = [
+  { code: 'h', text: '✅ Ya está', response: 'hecho' },
+  { code: 'y', text: '🙋 Lo hago yo', response: 'lo_hago_yo' },
+  { code: 'm', text: '⏰ Mañana', response: 'posponer' }
+];
+export const RESPONSE_BUTTON_RE = /^r:(h|y|m):([0-9a-f-]{36})$/;
+export function responseButtons(findingId: string): { text: string; data: string }[][] {
+  return [RESPONSE_BUTTONS.map((b) => ({ text: b.text, data: `x:ads:r:${b.code}:${findingId}` }))];
+}
+
+const TODO_RE = /^(Mira|Revisa|Abre|Comprueba|Pide|Pon|Quita|Sube|Baja|Cambia|Añade|Vincula|Llama|Habla|Confirma|Corrige|Activa|Desactiva|Espera)\b/;
+/** Separa la evidencia de lo que la regla dice que hay que hacer (líneas en imperativo). */
+export function splitTodo(lines: string[]): { evidence: string[]; todo: string[] } {
+  return { evidence: lines.filter((l) => !TODO_RE.test(l.trim())), todo: lines.filter((l) => TODO_RE.test(l.trim())) };
+}
+
+/** A7 · descripción de la tarea en ClickUp: cuenta, campaña, enlace al hallazgo, evidencia y «Qué hacer». */
+export function taskDescription(x: { title: string; kindLabel: string; accountName: string | null; customerId: string | null; campaignName: string | null; lines: string[]; url: string | null }): string {
+  const { evidence, todo } = splitTodo(x.lines);
+  const cid = formatCustomerId(x.customerId);
+  const account = [x.accountName, cid ? `(${cid})` : null].filter(Boolean).join(' ');
+  return [
+    x.title,
+    '',
+    `Tipo: ${x.kindLabel}`,
+    account ? `Cuenta: ${account}` : null,
+    x.campaignName ? `Campaña: ${x.campaignName}` : null,
+    x.url ? `Hallazgo en la herramienta: ${x.url}` : null,
+    '',
+    ...(evidence.length ? ['Lo que ve la herramienta:', ...evidence.map((l) => `- ${l}`), ''] : []),
+    'Qué hacer:',
+    ...(todo.length ? todo.map((l) => `- ${l}`) : ['- Revisa la cuenta en Google Ads con lo de arriba y corrígelo allí.']),
+    '- Cuando esté, márcalo en la herramienta («Ya está») o cierra esta tarea.',
+    '',
+    'La herramienta no cambia nada en Google Ads: el cambio se hace a mano.'
+  ]
+    .filter((l): l is string => l !== null)
+    .join('\n');
+}
+
+/** A7 · comentario en la tarea cuando los datos ya no ven el hallazgo (nunca se cierra la tarea sola). */
+export function resolvedTaskComment(day: string): string {
+  return `La herramienta ya no ve este problema desde el ${day}. Comprueba en Google Ads que está bien y cierra la tarea.`;
+}
