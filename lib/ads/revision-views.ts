@@ -92,7 +92,7 @@ export async function scriptView(tenantId: string, accountId: string, detail: Ac
   const notices = detail.findings
     .filter((f) => (f.status === 'abierto' || f.status === 'silenciado') && CLIENT_NOTICE_KINDS.has(f.kind))
     .map((f) => {
-      const t = clientNoticeText({ clientName: name, kind: f.kind, title: f.title, lines: f.lines })!;
+      const t = clientNoticeText({ clientName: name, kind: f.kind, title: f.title, lines: f.lines, confidence: f.confidence })!;
       return { findingId: f.id, kind: f.kind, title: f.title, subject: t.subject, body: t.body };
     });
   return {

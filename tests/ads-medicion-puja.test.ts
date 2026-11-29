@@ -162,8 +162,9 @@ describe('mejora D9: medición inflada dentro del hallazgo 12', () => {
     expect(r.findings).toHaveLength(1);
     expect(r.findings[0]).toMatchObject({ causeKey: 'medicion:acc:cuenta:inflada' });
     expect(r.findings[0].data).toMatchObject({ branch: 'inflada', obs: 27, mu: 14, ratio: 1.93, secondSignals: ['cambio_conversion'] });
-    // Un cambio de acción apunta pero no prueba: «Posible medición inflada».
-    expect(r.findings[0].title).toMatch(/^Posible medición inflada: la cuenta entera/);
+    // D9-3 (tanda 3): con una acción nueva, el título dice desde cuándo cuenta (no «inflada»).
+    expect(r.findings[0].title).toBe('Las conversiones se han duplicado desde que cuenta «Formulario (etiqueta nueva)»: comprueba que no es el mismo contacto dos veces');
+    expect(r.findings[0].data.newActions).toEqual(['Formulario (etiqueta nueva)']);
   });
 
   it('B2: el CRM se compara con la suma de las acciones, no con una sola', () => {
@@ -202,7 +203,9 @@ describe('mejora D9: medición inflada dentro del hallazgo 12', () => {
 
   it('más conversiones que clics en un día y acción de conversión cambiada: segundas señales', () => {
     const s = series([A], () => 1, () => 2);
-    s.daily = s.daily.map((d) => (d.day === YESTERDAY ? { ...d, clicks: 1 } : d));
+    // D9-2 (tanda 3): solo cuenta un día con al menos 10 clics (12 conversiones con 10 clics).
+    s.daily = s.daily.map((d) => (d.day === YESTERDAY ? { ...d, clicks: 10 } : d));
+    s.conversions = s.conversions.map((c) => (c.day === YESTERDAY ? { ...c, conversionsByConvDate: 12 } : c));
     const changes = [{ changeAt: new Date(`${addDays(YESTERDAY, -5)}T10:00:00Z`), userEmail: 'alguien@cliente.es', actorClass: 'cliente', clientType: 'GOOGLE_ADS_WEB_CLIENT', resourceType: 'CONVERSION_ACTION', campaignNativeId: null, operation: 'UPDATE', changedFields: ['counting_type'], newValue: null }];
     const r = ruleMeasurementBroken(input({ ...s, actions: [A], changes }));
     expect(r.findings[0]?.data.secondSignals).toEqual(expect.arrayContaining(['mas_que_clics', 'cambio_conversion']));
@@ -228,8 +231,9 @@ describe('mejora D9: medición inflada dentro del hallazgo 12', () => {
     const s = series([A, B], (a) => (a === A ? 2 : 0), () => 2);
     const r = ruleMeasurementBroken(input({ ...s, actions: [A, B] }));
     expect(r.findings).toHaveLength(1);
-    // B2: sin segunda señal es la alarma sola (confianza media); el título «es una acción nueva» va a la tanda 3 (D9-3).
+    // B2: sin segunda señal es la alarma sola (confianza media); D9-3: el título dice que hay una acción nueva.
     expect(r.findings[0]).toMatchObject({ causeKey: 'medicion:acc:cuenta:inflada', confidence: 'media' });
+    expect(r.findings[0].title).toMatch(/^Las conversiones se han duplicado desde que cuenta «Formulario \(etiqueta nueva\)»/);
     expect(r.findings[0].data).toMatchObject({ branch: 'inflada', level: 'alarma_sola', action: null, actions: [A.resourceName, B.resourceName] });
     expect(r.findings[0].lines.join(' ')).toMatch(/«Formulario \(etiqueta nueva\)» 14 \(nueva: no contó nada en las 8 semanas previas\)/);
     expect(r.uncheckedCauses).toContain(`medicion:acc:${B.resourceName}:inflada`);

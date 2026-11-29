@@ -14,6 +14,7 @@ import { normalizeUrl } from '@/lib/core/crawl-extract';
 import { resolvesPublic } from '@/lib/core/net';
 import { classifyLanding } from '@/lib/ads/finding-rules';
 import { detectForms, formCheckDue, FORM_FAIL_GAP_MS } from '@/lib/ads/form-check';
+import { extractTagIds, readTagHistory, updateTagHistory } from '@/lib/ads/tag-check';
 import { SERVICE_HOURS, zonedParts } from '@/lib/ads/rules';
 import { landingToCheck, updateLanding } from '@/lib/ads/findings-store';
 import { simLandingHtml } from '@/lib/ads/sim';
@@ -65,10 +66,12 @@ async function checkForm(u: LandingRow, fetcher: Fetcher, first: Awaited<ReturnT
   }
   const failed = det.status === 'sin_formulario' || endpointOk === false;
   const changed = det.fingerprint && u.formFingerprint && det.fingerprint !== u.formFingerprint;
+  // Mejora N3: huella de etiquetas (GTM-, AW-, G-) con el mismo HTML; sin HTML que leer, el historial queda como estaba.
+  const tags = updateTagHistory(readTagHistory(u.formSummary as Record<string, unknown> | null), extractTagIds(html), now);
   await updateLanding(u.id, {
     formStatus: det.status,
     formFingerprint: det.fingerprint ?? u.formFingerprint,
-    formSummary: { ...det.summary, endpointOk, finalUrl: finalUrl !== u.url ? finalUrl.slice(0, 500) : null },
+    formSummary: { ...det.summary, endpointOk, finalUrl: finalUrl !== u.url ? finalUrl.slice(0, 500) : null, tags },
     formCheckedAt: now,
     ...(det.status === 'con_formulario' && endpointOk ? { formSeenAt: now } : {}),
     ...(changed ? { formChangedAt: now } : {}),
@@ -91,7 +94,8 @@ export async function checkLandings(tenantId: string, accountId: string, opts: {
     // Simulado: la primera vez se reproduce el pasado del escenario (formulario visto ayer y ausente hace un rato) para que
     // el modo simulado enseñe el caso «formulario caído» sin esperar dos días. Solo cuentas simuladas.
     if (acc.simulated && rows.length && rows.every((r) => !r.formCheckedAt)) {
-      for (const [ms, past] of [[26 * 3_600_000, true], [2 * FORM_FAIL_GAP_MS, false], [FORM_FAIL_GAP_MS, false]] as const) {
+      // Mejora N3: también hace 8 días (pasado), para que la etiqueta que desaparece en el escenario lleve 7 días estable.
+      for (const [ms, past] of [[8 * 24 * 3_600_000, true], [26 * 3_600_000, true], [2 * FORM_FAIL_GAP_MS, false], [FORM_FAIL_GAP_MS, false]] as const) {
         const at = new Date(now.getTime() - ms);
         const f = simFetcherAt(past);
         for (const u of rows) await checkForm(u, f, await f(u.url), at, true);

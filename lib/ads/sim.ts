@@ -65,6 +65,11 @@ type SimAccount = {
   closure?: { fromDays: number; toDays: number; reason: string };
   /** Paso 5 (MED-18): ruta de la página de destino cuyo formulario ha desaparecido (antes estaba). */
   formGonePath?: string;
+  /**
+   * Mejora N3 (tanda 3): la web se rehízo y ya no carga el contenedor de etiquetas (todas las páginas llevan uno simulado,
+   * «GTM-SIM000N»). Va en Fontanería, la de la medición rota, que es justo lo que suele pasar en la realidad.
+   */
+  tagGone?: boolean;
   campaigns: SimCampaign[];
 };
 
@@ -92,6 +97,7 @@ const ACCOUNTS: SimAccount[] = [
     autoTagging: true,
     brokenFormDaysAgo: 8,
     leadFormsPerDay: 0.7,
+    tagGone: true,
     campaigns: [
       { id: '2200001', name: 'Búsqueda · Urgencias', type: 'SEARCH', daily: 60, cpc: 2.6, cr: 0.11 },
       { id: '2200002', name: 'Búsqueda · Reformas de baño', type: 'SEARCH', daily: 25, cpc: 1.7, cr: 0.05 }
@@ -1089,7 +1095,9 @@ export function simLandingHtml(url: string, past = false): string {
     acc?.id === '9990000001'
       ? '<iframe src="https://api.leadconnectorhq.com/widget/form/sim-clinica" title="Formulario"></iframe>'
       : '<form action="/enviar" method="post"><input name="nombre" required><input type="tel" name="telefono" required><textarea name="mensaje"></textarea><input type="hidden" name="origen" value="ads"><button type="submit">Enviar</button></form>';
-  return `<!doctype html><html lang="es"><head><title>${acc?.name ?? 'SIM'}</title></head><body><h1>${acc?.name ?? 'SIM'}</h1><p>Página simulada.</p>${gone ? '<p>Llámanos o escríbenos.</p>' : form}<a href="tel:+34900000000">Llamar</a></body></html>`;
+  // Mejora N3: contenedor de etiquetas simulado; en el escenario «tagGone» ya no está (ahora), pero sí estaba (pasado).
+  const gtm = acc && !(acc.tagGone && !past) ? `<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-SIM000${acc.id.slice(-1)}"></script>` : '';
+  return `<!doctype html><html lang="es"><head><title>${acc?.name ?? 'SIM'}</title>${gtm}</head><body><h1>${acc?.name ?? 'SIM'}</h1><p>Página simulada.</p>${gone ? '<p>Llámanos o escríbenos.</p>' : form}<a href="tel:+34900000000">Llamar</a></body></html>`;
 }
 
 // --- Paso 7: acuerdo de objetivos simulado (las cuentas simuladas no tienen cliente, así que su acuerdo vive aquí) ------
