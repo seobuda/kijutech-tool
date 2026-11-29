@@ -24,6 +24,7 @@ import { simDiagEvents } from '@/lib/ads/sim';
 import { externalEvents } from '@/lib/core/capabilities';
 import { reportError } from '@/lib/core/errors';
 import type { FindingDraft, RuleResult } from '@/lib/ads/finding-rules';
+import { isInflatedMeasurement } from '@/lib/ads/medicion-rama';
 import type { AdsAccount, AdsSettingsRow, AdsSyncStateRow } from '@/lib/db/schema';
 import { sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
@@ -108,7 +109,8 @@ export async function buildDiagInput(tenantId: string, acc: AdsAccount, now: Dat
   }
   if (acc.simulated) for (const e of simDiagEvents(acc.customerId, today)) events.push({ ...e, measuredForLeads: false, scope: 'cuenta' });
   const facts = (await fs.liveFindings(tenantId, acc.id))
-    .filter((f) => f.status === 'abierto' && f.kind !== 'caida_leads' && f.kind !== 'lote_terminos')
+    // Mejora D9: la medición inflada (contactos de más) no explica una caída de leads: no entra como hecho del árbol.
+    .filter((f) => f.status === 'abierto' && f.kind !== 'caida_leads' && f.kind !== 'lote_terminos' && !isInflatedMeasurement(f))
     .map((f) => ({ kind: f.kind, title: f.title, campaignNativeId: ((f.evidence as { campaignNativeId?: string | null }).campaignNativeId ?? null) as string | null, since: zonedParts(f.episodeStartedAt, tz).date, confidence: factConfidence(f) }));
   const flagged = new Set<string>();
   for (const w of await ds.flaggedWindows(acc.id, addDays(today, -HISTORY_DAYS))) for (let d = w.from; d <= w.to && d < addDays(today, -7); d = addDays(d, 1)) flagged.add(d);

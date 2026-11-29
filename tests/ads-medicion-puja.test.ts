@@ -199,6 +199,38 @@ describe('mejora D9: medición inflada dentro del hallazgo 12', () => {
     expect(r.reason).toMatch(/^sin datos para afirmar/);
     expect(r.uncheckedCauses).toEqual(expect.arrayContaining([KEY, 'medicion:acc:cuenta:inflada']));
   });
+
+  it('una inflación que dura no se resuelve sola cuando entra en la base (revisor)', () => {
+    // Triple desde hace 25 días: la base de las 8 semanas previas ya lleva 18 días inflados y la tasa se queda por debajo
+    // del doble. Frente a la base 4 semanas más antigua sigue siendo rara: la causa queda «sin comprobar».
+    const start = addDays(YESTERDAY, -24);
+    const s = series([A], () => 1, () => 3);
+    s.conversions = s.conversions.map((c) => ({ ...c, conversionsByConvDate: c.day >= start ? 3 : 1 }));
+    const r = ruleMeasurementBroken(input({ ...s, actions: [A] }));
+    expect(r.findings.filter((f) => f.data.branch === 'inflada')).toEqual([]);
+    expect(r.uncheckedCauses).toContain(KEY);
+    // Con el recuento «todas», igual aunque la base antigua ya no lo vea.
+    const many = act(1, { countingType: 'MANY_PER_CLICK' });
+    const sm = series([many], () => 1, () => 1);
+    expect(ruleMeasurementBroken(input({ ...sm, actions: [many] })).uncheckedCauses).toContain(KEY);
+    // Una cuenta normal no deja la causa sin comprobar (se puede resolver).
+    expect(ruleMeasurementBroken(input({ ...series([A], () => 1, () => 1), actions: [A] })).uncheckedCauses ?? []).not.toContain(KEY);
+  });
+});
+
+describe('mejora D9: textos de la rama inflada (aviso al cliente)', () => {
+  it('el aviso al cliente dice «contactos de más», no «dejaron de registrarse»', async () => {
+    const { clientNoticeText } = await import('@/lib/ads/revision-rules');
+    const { isInflatedMeasurement } = await import('@/lib/ads/medicion-rama');
+    const inflada = clientNoticeText({ clientName: 'X', kind: 'medicion_rota', title: 'Medición inflada: «F» cuenta 3,0 veces…', lines: [], evidence: { data: { branch: 'inflada' } } })!;
+    expect(inflada.subject).toBe('X: se están contando contactos de más');
+    expect(inflada.body).toMatch(/más contactos de los que llegan de verdad/);
+    const cero = clientNoticeText({ clientName: 'X', kind: 'medicion_rota', title: 'Medición rota: …', lines: [] })!;
+    expect(cero.subject).toBe('X: no se están registrando los contactos');
+    expect(isInflatedMeasurement({ kind: 'medicion_rota', title: 'Posible medición inflada: …' })).toBe(true);
+    expect(isInflatedMeasurement({ kind: 'medicion_rota', title: 'Medición inflada', data: { branch: 'cero' } })).toBe(false);
+    expect(isInflatedMeasurement({ kind: 'landing_caida', title: 'Medición inflada' })).toBe(false);
+  });
 });
 
 describe('mejora D9: control de la auditoría «un lead que cuenta todas»', () => {
@@ -281,8 +313,8 @@ describe('mejora G3: estado de Smart Bidding compartido con el diagnóstico', ()
 
 describe('mejora G3: rebaja a «media» los hallazgos estadísticos de esa campaña', () => {
   const run = (campaign: string, status: string, n = 5): BiddingDay[] => Array.from({ length: n }, (_, i) => ({ campaign, day: addDays(YESTERDAY, -i), biddingStatus: status }));
-  const parada = (campaign: string, confidence: FindingDraft['confidence'] = 'alta') =>
-    draft({ kind: 'campana_parada_desbocada', scope: 'campana', campaignNativeId: campaign, causeKey: `parada:acc:${campaign}`, channel: 'interrupcion', severity: 'alta', title: 'parada', lines: ['l'], data: {}, exposure: null, confidence });
+  const parada = (campaign: string, confidence: FindingDraft['confidence'] = 'alta', cause = 'desbocada') =>
+    draft({ kind: 'campana_parada_desbocada', scope: 'campana', campaignNativeId: campaign, causeKey: `${cause}:acc:${campaign}`, channel: 'interrupcion', severity: 'alta', title: 'parada', lines: ['l'], data: {}, exposure: null, confidence });
   const cuenta = (kind: FindingDraft['kind']) => draft({ kind, scope: 'cuenta', campaignNativeId: null, causeKey: `${kind}:acc`, channel: 'parte', severity: 'media', title: kind, lines: ['l'], data: { branch: 'cero' }, exposure: null });
   const res = (...findings: FindingDraft[]): RuleResult => ({ outcome: 'hallazgo', reason: null, findings, dataThrough: YESTERDAY });
   // Clics de 7 días: campaña 1, 30 al día; campaña 2, 10 al día (75 % frente a 25 %).
@@ -306,6 +338,17 @@ describe('mejora G3: rebaja a «media» los hallazgos estadísticos de esa campa
     expect(applyBiddingContext(res(parada('1')), input({ daily, bidding: run('1', 'LIMITED_BY_BUDGET') })).findings[0].confidence).toBe('alta');
   });
 
+  it('una campaña parada (cero duro) no se rebaja aunque aprenda; la desbocada de 3 días sí', () => {
+    const stopped = parada('1', 'alta', 'parada');
+    expect(applyBiddingContext(res(stopped), input({ daily, bidding: run('1', 'LEARNING_NEW') })).findings[0]).toEqual(stopped);
+    expect(applyBiddingContext(res(parada('1', 'alta', 'desbocada3d')), input({ daily, bidding: run('1', 'LEARNING_NEW') })).findings[0].confidence).toBe('media');
+  });
+
+  it('un día sin estado guardado no borra el aprendizaje de los días anteriores', () => {
+    const rows: BiddingDay[] = [...run('1', 'LEARNING_NEW', 3).slice(1), { campaign: '1', day: YESTERDAY, biddingStatus: null }];
+    expect(summarizeBidding(rows).get('1')).toMatchObject({ kind: 'aprendiendo', learningDays: 2 });
+  });
+
   it('de cuenta: rebaja si esas campañas llevan al menos la mitad de los clics; si menos, solo lo menciona', () => {
     const big = applyBiddingContext(res(cuenta('llamadas')), input({ daily, bidding: run('1', 'LEARNING_NEW') }));
     expect(big.findings[0]).toMatchObject({ confidence: 'media' });
@@ -321,6 +364,8 @@ describe('mejora G3: rebaja a «media» los hallazgos estadísticos de esa campa
     const r = applyBiddingContext(res(cuenta('medicion_rota')), input({ daily, bidding: run('1', 'LEARNING_CONVERSION_TYPE_CHANGE') }));
     expect(r.findings[0].confidence).toBe('alta');
     expect(r.findings[0].lines.join(' ')).toMatch(/refuerza este aviso/);
+    // Limitada por pocos datos suele ser consecuencia de la medición rota: tampoco baja.
+    expect(applyBiddingContext(res(cuenta('medicion_rota')), input({ daily, bidding: run('1', 'LIMITED_BY_DATA') })).findings[0].confidence).toBe('alta');
     // La misma medición con otro aprendizaje sí baja.
     expect(applyBiddingContext(res(cuenta('medicion_rota')), input({ daily, bidding: run('1', 'LEARNING_NEW') })).findings[0].confidence).toBe('media');
   });

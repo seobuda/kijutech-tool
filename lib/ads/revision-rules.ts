@@ -6,8 +6,10 @@
 //  - INF-02/03/04/08: textos (resumen de la semana, informe mensual, aviso al cliente y ficha de reunión), todo por
 //    código y sin IA: son borradores que revisa y envía una persona.
 // Todo en la moneda de la cuenta. Nada de esto escribe en Google Ads.
-// Sin importaciones: el formulario del acuerdo lo usa también en el navegador (cálculo en vivo del CPL máximo), y
-// lib/ads/rules.ts usa node:crypto. Las tres utilidades de fechas son las mismas que allí.
+// Sin importaciones (salvo lib/ads/medicion-rama.ts, que tampoco tiene): el formulario del acuerdo lo usa también en el
+// navegador (cálculo en vivo del CPL máximo), y lib/ads/rules.ts usa node:crypto. Las tres utilidades de fechas son las
+// mismas que allí.
+import { isInflatedMeasurement } from '@/lib/ads/medicion-rama';
 function addDays(ymd: string, n: number): string {
   const d = new Date(`${ymd}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + n);
@@ -556,7 +558,7 @@ export function clientReportText(r: ReportInput): { subject: string; body: strin
   else L.push('- Aún no tenemos un objetivo pactado contigo. Nos gustaría fijarlo juntos.');
   L.push(`- Este mes: ${n1(r.close.conversions)} ${w} con ${money(r.close.spend, r.currency)} invertidos${r.close.cpl !== null ? ` (${money(r.close.cpl, r.currency)} cada uno)` : ''}${r.prevMonth ? `; el mes anterior, ${n1(r.prevMonth.conversions)} con ${money(r.prevMonth.spend, r.currency)}` : ''}.`);
   if (r.goal?.cpl && r.close.cpl !== null) L.push(`- ${r.close.cpl <= r.goal.cpl ? 'Dentro del objetivo.' : `Por encima del objetivo (${pct(r.close.cpl / r.goal.cpl - 1)}).`}`);
-  if (r.measurementBroken) L.push('- Ojo: este mes la medición de contactos ha fallado algunos días; las cifras se quedan cortas y lo estamos corrigiendo.');
+  if (r.measurementBroken) L.push('- Ojo: este mes la medición de contactos ha fallado algunos días; las cifras no son del todo fiables y lo estamos corrigiendo.');
   if (!r.close.complete && r.close.missingDays) L.push(`- Faltan ${r.close.missingDays} día(s) por confirmar en los datos de Google: las cifras pueden moverse un poco.`);
   L.push('', '2. DE DÓNDE VIENEN LOS CONTACTOS');
   if (r.split.termsAvailable) {
@@ -584,12 +586,16 @@ export function clientReportText(r: ReportInput): { subject: string; body: strin
 
 /** Kinds de hallazgo que suelen ser «algo suyo está roto» (su web, su formulario, su forma de pago). */
 export const CLIENT_NOTICE_KINDS = new Set(['landing_caida', 'medicion_rota', 'cuenta_no_sirve']);
-export function clientNoticeText(x: { clientName: string; kind: string; title: string; lines: string[] }): { subject: string; body: string } | null {
+export function clientNoticeText(x: { clientName: string; kind: string; title: string; lines: string[]; data?: unknown; evidence?: unknown }): { subject: string; body: string } | null {
   if (!CLIENT_NOTICE_KINDS.has(x.kind)) return null;
+  // Mejora D9: la medición inflada es lo contrario de la rota (se cuentan contactos de más), con su propio texto.
+  const inflated = isInflatedMeasurement(x);
   const what =
     x.kind === 'landing_caida'
       ? 'una de las páginas de tu web a la que llevan los anuncios no carga. Mientras siga así, los anuncios gastan y los clientes no pueden contactar'
-      : x.kind === 'medicion_rota'
+      : inflated
+        ? 'Google está contando más contactos de los que llegan de verdad (por ejemplo, el mismo formulario contado varias veces). Así la puja persigue contactos que no existen; necesitamos revisar contigo la web o la página de gracias'
+        : x.kind === 'medicion_rota'
         ? 'los contactos que llegan desde la web han dejado de registrarse como antes. Puede ser un cambio en el formulario o en la web; necesitamos comprobarlo contigo'
         : 'Google ha dejado de mostrar los anuncios de la cuenta. Suele deberse a un problema con el pago o con una verificación de Google';
   const detail = x.lines.filter((l) => !/\b(cuota|ctr|impresiones)\b/i.test(l)).slice(0, 2);
@@ -604,7 +610,7 @@ export function clientNoticeText(x: { clientName: string; kind: string; title: s
     'Un saludo,',
     'El equipo de Kijutech'
   ];
-  return { subject: `${x.clientName}: ${x.kind === 'landing_caida' ? 'una página de la web no carga' : x.kind === 'medicion_rota' ? 'no se están registrando los contactos' : 'los anuncios no se están mostrando'}`, body: body.join('\n') };
+  return { subject: `${x.clientName}: ${x.kind === 'landing_caida' ? 'una página de la web no carga' : inflated ? 'se están contando contactos de más' : x.kind === 'medicion_rota' ? 'no se están registrando los contactos' : 'los anuncios no se están mostrando'}`, body: body.join('\n') };
 }
 
 // --- INF-08: ficha de reunión ----------------------------------------------------------------------------------------

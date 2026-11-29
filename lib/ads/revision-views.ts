@@ -28,6 +28,7 @@ import {
   type AgreementForm,
   type CplBreakdown
 } from '@/lib/ads/revision-rules';
+import { isInflatedMeasurement } from '@/lib/ads/medicion-rama';
 import { asksFor, churnFor, computeMonth, loadAccountData, parseAgreementForm, syncReportStatus, type AccountData, type MonthComputed } from '@/lib/ads/revision';
 
 const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number.isFinite(Number(v)) ? Number(v) : null);
@@ -227,7 +228,8 @@ export async function monthView(tenantId: string, accountId: string, monthParam:
   const diag: string[] = [];
   if (p30 >= 5 && s30 < p30 * 0.8) {
     if (live.some((f) => f.kind === 'landing_caida')) diag.push('Una página de la web a la que llevan los anuncios ha fallado: los clics llegaban y no podían contactar.');
-    if (live.some((f) => f.kind === 'medicion_rota')) diag.push('Los contactos de la web han dejado de registrarse bien: puede que haya más contactos de los que vemos.');
+    // Mejora D9: solo la rama de cero explica una caída; la inflada es lo contrario (contactos contados de más).
+    if (live.some((f) => f.kind === 'medicion_rota' && !isInflatedMeasurement(f))) diag.push('Los contactos de la web han dejado de registrarse bien: puede que haya más contactos de los que vemos.');
     const sp30 = d.daily.filter((x) => x.day >= addDays(d.today, -30) && x.day <= yesterday).reduce((s, x) => s + x.cost, 0);
     const spP = d.daily.filter((x) => x.day >= addDays(d.today, -60) && x.day <= addDays(d.today, -31)).reduce((s, x) => s + x.cost, 0);
     if (spP > 0 && sp30 < spP * 0.85) diag.push(`Se ha invertido menos que el mes anterior (${money(sp30, acc.currency)} frente a ${money(spP, acc.currency)}).`);

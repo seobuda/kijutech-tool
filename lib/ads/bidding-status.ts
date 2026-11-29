@@ -66,7 +66,8 @@ export type BiddingSummary = {
 /** Resumen por campaña de sus días guardados: el último estado, desde cuándo y cuántos días lleva aprendiendo. */
 export function summarizeBidding(rows: BiddingDay[]): Map<string, BiddingSummary> {
   const byCamp = new Map<string, BiddingDay[]>();
-  for (const r of rows) (byCamp.get(r.campaign) ?? byCamp.set(r.campaign, []).get(r.campaign)!).push(r);
+  // Los días sin estado (falló su consulta aislada, mejora D2) no cuentan: «sin dato» no es «ya no aprende» (revisor).
+  for (const r of rows) if (r.biddingStatus) (byCamp.get(r.campaign) ?? byCamp.set(r.campaign, []).get(r.campaign)!).push(r);
   const out = new Map<string, BiddingSummary>();
   for (const [campaign, list] of byCamp) {
     list.sort((x, y) => x.day.localeCompare(y.day));
