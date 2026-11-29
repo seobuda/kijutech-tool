@@ -344,7 +344,7 @@ describe('Avisos que llegan bien con la base de datos (salidas falsas)', () => {
     const [still] = await db.select().from(adsFindings).where(eq(adsFindings.id, ids.land));
     expect(still.status).toBe('abierto');
     await respondToFinding(tid, { id: null, name: 'Prueba', email: 'prueba@kijutech.com' }, ids.land, 'hecho', {});
-    expect(closed.some((c) => c.key.includes(':p:') && c.line.startsWith('Hecho'))).toBe(true);
+    expect(closed.some((c) => c.key.includes(':p:') && c.line.startsWith('Ya está arreglado'))).toBe(true);
   }, 60_000);
 
   it('«nuestra fuente sin datos» se avisa también en modo sombra, solo al dueño y por el bot de Sistema; lo demás no sale', async () => {

@@ -66,7 +66,7 @@ export default async function AdsAjustesPage() {
       <div id="casos-de-oro">
       <Section
         title={`Casos de oro (${summary.total})`}
-        description={`Incidentes con desenlace conocido para examinar al motor antes de enviar avisos (APR-06): ${summary.byType.acierto} aciertos, ${summary.byType.falsa_alarma} falsas alarmas y ${summary.byType.se_escapo} que se escaparon; ${summary.catalogCovered} de los ${summary.catalogTotal} casos del examen tienen al menos uno. Desde un hallazgo se guardan con «Guardar como caso de oro»; aquí, lo que el motor no vio.`}
+        description={`Incidentes con desenlace conocido para examinar al motor antes de enviar avisos: ${summary.byType.acierto} aciertos, ${summary.byType.falsa_alarma} falsas alarmas y ${summary.byType.se_escapo} que se escaparon; ${summary.catalogCovered} de los ${summary.catalogTotal} casos del examen tienen al menos uno. Desde un hallazgo se guardan con «Guardar como caso de oro»; aquí, lo que el motor no vio.`}
       >
         <div className="space-y-4">
           <GoldenManualForm accounts={view.accounts.map((a) => ({ id: a.id, name: a.name ?? a.customerIdLabel }))} kinds={kinds} today={zonedParts(new Date(), 'Europe/Madrid').date} />

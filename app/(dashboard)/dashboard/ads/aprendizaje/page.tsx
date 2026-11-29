@@ -56,7 +56,7 @@ export default async function AdsLearningPage() {
       )}
 
       <Section
-        title="Avisos útiles (APR-07)"
+        title="Avisos útiles"
         description="Qué parte de cada aviso sirvió de verdad, según lo que respondió la gente. Si un aviso es ruidoso, se propone un umbral más callado; lo aprueba una persona de administración, nunca cambia solo."
       >
         {useful ? <UsefulnessView view={useful} isAdmin={isAdmin} /> : <p className="text-sm text-destructive">No se pudo calcular la tasa de avisos útiles ahora mismo (detalle en el registro). Recarga en un momento.</p>}
@@ -89,7 +89,7 @@ export default async function AdsLearningPage() {
         )}
       </Section>
 
-      <Section title="Referencia del sector (APR-04 y APR-05)" description="Medianas por cuenta de búsqueda sin marca (90 días) y punto de partida bayesiano de la tasa de conversión. Solo celdas con 3 o más cuentas: con una o dos no hay benchmark.">
+      <Section title="Referencia del sector" description="Medianas por cuenta de búsqueda sin marca (90 días) y punto de partida bayesiano de la tasa de conversión. Solo celdas con 3 o más cuentas: con una o dos no hay benchmark.">
         {v.sectors.length ? (
           <table className="w-full text-sm">
             <thead>
@@ -127,7 +127,7 @@ export default async function AdsLearningPage() {
         )}
       </Section>
 
-      <Section title="Lo aplicado y su resultado (APR-02)" description="De planificación, de la auditoría y del lote de términos. Control: experimento, campañas no tocadas de la cuenta o, si no hay, antes y después.">
+      <Section title="Lo aplicado y su resultado" description="De planificación, de la auditoría y del lote de términos. Control: experimento, campañas no tocadas de la cuenta o, si no hay, antes y después.">
         {v.outcomes.length ? (
           <ul className="-m-5 divide-y text-sm">
             {v.outcomes.map((o) => (
@@ -149,7 +149,7 @@ export default async function AdsLearningPage() {
         )}
       </Section>
 
-      <Section title="Experimentos (APR-03)" description="Siempre dentro de una cuenta: entre cuentas no hay potencia y no se puede explicar a un cliente por qué no recibió una mejora.">
+      <Section title="Experimentos" description="Siempre dentro de una cuenta: entre cuentas no hay potencia y no se puede explicar a un cliente por qué no recibió una mejora.">
         {v.experiments.length ? (
           <ul className="-m-5 divide-y text-sm">
             {v.experiments.map((e) => (

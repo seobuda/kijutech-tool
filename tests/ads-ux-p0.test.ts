@@ -100,9 +100,9 @@ describe('U3: reabrir (regla pura)', () => {
     expect(r.evidence.lines).toEqual(['a']);
     expect(r.evidence.reopened).toHaveLength(2);
     expect(r.entry).toEqual({ at: now.toISOString(), userId: 7, by: 'Eury', from: 'descartado', undid: 'no_es_problema' });
-    expect(r.message).toMatch(/No es un problema/);
+    expect(r.message).toMatch(/Falsa alarma/);
     const enc = reopenEffect({ status: 'silenciado', evidence: {} }, { now, user, lastResponse: 'encargar', liveDuplicate: false });
-    expect(enc.ok && enc.message).toMatch(/encargo/);
+    expect(enc.ok && enc.message).toMatch(/tarea que se creó/);
   });
 });
 

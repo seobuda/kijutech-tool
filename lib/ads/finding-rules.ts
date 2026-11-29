@@ -2372,15 +2372,17 @@ export function alertPlan<T>(pending: T[], sentToday: number, max: number): { se
 
 export const RESPONSES = ['hecho', 'lo_hago_yo', 'esperando_cliente', 'cliente_lo_quiere', 'ya_lo_sabia', 'no_es_problema', 'posponer', 'encargar'] as const;
 export type ResponseKind = (typeof RESPONSES)[number];
+// Los mismos nombres que el botón y el historial (glosario, lib/ads/glossary.ts RESPONSE_HISTORY): lo usan el cierre del
+// aviso de Telegram y el mensaje de «Deshacer». Las claves no cambian.
 export const RESPONSE_LABEL: Record<ResponseKind, string> = {
-  hecho: 'Hecho',
-  lo_hago_yo: 'Lo hago yo',
+  hecho: 'Ya está arreglado',
+  lo_hago_yo: 'Lo arreglo yo',
   esperando_cliente: 'Esperando al cliente',
   cliente_lo_quiere: 'El cliente lo quiere así',
   ya_lo_sabia: 'Ya lo sabía',
-  no_es_problema: 'No es un problema',
+  no_es_problema: 'Falsa alarma',
   posponer: 'Posponer',
-  encargar: 'Encargar'
+  encargar: 'Crear tarea'
 };
 export const MAX_POSTPONES = 2;
 
@@ -2427,7 +2429,7 @@ export function responseEffect(kind: string, input: { reason?: string | null; un
     }
     case 'encargar': {
       const u = input.until && /^\d{4}-\d{2}-\d{2}$/.test(input.until) && input.until >= ctx.today ? input.until : addDays(ctx.today, 7);
-      return { ok: true, effect: { status: 'silenciado', silencedUntil: endOf(u), until: u, reason, message: `Silenciado mientras está el encargo (hasta el ${u}).` } };
+      return { ok: true, effect: { status: 'silenciado', silencedUntil: endOf(u), until: u, reason, message: `Silenciado mientras está la tarea (hasta el ${u}).` } };
     }
   }
 }
@@ -2456,7 +2458,7 @@ export function reopenEffect(
   const undid = ctx.lastResponse;
   const entry: ReopenEntry = { at: ctx.now.toISOString(), userId: ctx.user.id, by: ctx.user.name || ctx.user.email, from: f.status, undid };
   const label = undid && (RESPONSES as readonly string[]).includes(undid) ? RESPONSE_LABEL[undid as ResponseKind] : null;
-  const extra = undid === 'encargar' ? ' El encargo que se creó sigue existiendo: anúlalo a mano si ya no hace falta.' : undid === 'posponer' ? ' El aplazamiento sigue contando para el máximo de dos.' : '';
+  const extra = undid === 'encargar' ? ' La tarea que se creó sigue existiendo: anúlala a mano en ClickUp si ya no hace falta.' : undid === 'posponer' ? ' El aplazamiento sigue contando para el máximo de dos.' : '';
   return {
     ok: true,
     status: 'abierto',
