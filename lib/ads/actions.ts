@@ -18,7 +18,7 @@ import { ADS_JOB, enqueueAccountSyncs, syncSchedules } from '@/lib/ads/sync';
 import { enqueueJob } from '@/lib/core/jobs';
 import { AdsTermError, addTermListValue, buildBatch, decideProposals, removeTermListValue, syncTerms } from '@/lib/ads/terms';
 import { batchProposals, getBatch as getTermBatch } from '@/lib/ads/term-store';
-import { addClosure, AdsSignalError, deleteClosure, saveGoldenCase } from '@/lib/ads/signals';
+import { addClosure, AdsSignalError, deleteClosure, saveGoldenCase, updateClosure } from '@/lib/ads/signals';
 import { zonedParts } from '@/lib/ads/rules';
 import { queueProbeNow } from '@/lib/ads/compat';
 
@@ -459,6 +459,19 @@ export async function addAdsClosureAction(accountId: string, input: { startsOn: 
     return { ok: true, message: 'Cierre apuntado. Mientras dure, las alarmas de esta cuenta quedan en silencio y se vigila que los anuncios no sigan gastando.' };
   } catch (e) {
     return fail5(e, 'No se pudo apuntar el cierre');
+  }
+}
+
+/** U24 (tanda 6): «Editar» un cierre (fechas, motivo o plan) sin quitarlo. */
+export async function updateAdsClosureAction(closureId: string, input: { startsOn: string; endsOn: string; reason: string; plan: string }): Promise<Ok<{ message: string }>> {
+  try {
+    const user = await requirePermission('edit');
+    const clean = { startsOn: String(input?.startsOn ?? '').slice(0, 10), endsOn: String(input?.endsOn ?? '').slice(0, 10), reason: String(input?.reason ?? '').slice(0, 200), plan: String(input?.plan ?? '') };
+    const r = await updateClosure(user.tenantId, String(closureId ?? ''), clean, madridToday());
+    refresh2(r.accountId);
+    return { ok: true, message: 'Cierre cambiado.' };
+  } catch (e) {
+    return fail5(e, 'No se pudo cambiar el cierre');
   }
 }
 

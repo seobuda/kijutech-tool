@@ -4,7 +4,7 @@
 // anotar y resolver lo que se pidió al cliente, aviso al cliente (borrador que pasa a aprobación, nunca sale solo), copiar
 // textos, registrar minutos, cerrar el mes, editar el informe y pasarlo a aprobación. Tras cada acción se dice qué pasó.
 import { esEcho, formatEs, parseEsNumber } from '@/lib/ads/es-number';
-import { useState, useTransition } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { CircleCheck, ClipboardCopy, Clock, Lock, RefreshCw, Save, Send, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -18,7 +18,8 @@ import {
   saveAdsReportAction,
   sendAdsNoticeAction,
   sendAdsReportAction,
-  setAdsPendingStatusAction
+  setAdsPendingStatusAction,
+  updateAdsPendingAction
 } from '@/lib/ads/revision-actions';
 
 type Msg = { ok: boolean; text: string } | null;
@@ -32,6 +33,16 @@ export function Flash({ msg }: { msg: Msg }) {
   );
 }
 const area = 'w-full rounded-md border bg-transparent p-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50';
+
+/** Aviso del navegador al salir con algo escrito sin guardar (tanda 6, U21). */
+function useBeforeUnload(on: boolean) {
+  useEffect(() => {
+    if (!on) return;
+    const h = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', h);
+    return () => window.removeEventListener('beforeunload', h);
+  }, [on]);
+}
 
 export function CopyButton({ text, label = 'Copiar' }: { text: string; label?: string }) {
   const [done, setDone] = useState(false);
@@ -196,10 +207,16 @@ export function AddPendingForm({ accountId }: { accountId: string }) {
   );
 }
 
-export function PendingButtons({ id }: { id: string }) {
+/** «Hecho», «Descartar» y (U24, tanda 6) «Editar» lo que se pidió al cliente, si se pasa `item`. */
+export function PendingButtons({ id, item }: { id: string; item?: { kind: string; title: string; askedTo: string | null; dueOn: string | null } }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<Msg>(null);
+  const [editing, setEditing] = useState(false);
+  const [kind, setKind] = useState(item?.kind ?? 'otro');
+  const [title, setTitle] = useState(item?.title ?? '');
+  const [askedTo, setAskedTo] = useState(item?.askedTo ?? '');
+  const [dueOn, setDueOn] = useState(item?.dueOn ?? '');
   const set = (s: 'hecho' | 'descartado') =>
     start(async () => {
       if (s === 'descartado' && !confirm('¿Descartar este pendiente? Dejará de salir en el informe.')) return;
@@ -207,11 +224,67 @@ export function PendingButtons({ id }: { id: string }) {
       if (r.ok) router.refresh();
       else setMsg({ ok: false, text: r.error });
     });
+  if (editing && item)
+    return (
+      <form
+        className="w-full space-y-2 rounded-lg border p-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          start(async () => {
+            const r = await updateAdsPendingAction(id, { kind, title, askedTo: askedTo || null, dueOn: dueOn || null });
+            if (r.ok) {
+              setEditing(false);
+              setMsg({ ok: true, text: 'Pendiente cambiado.' });
+              router.refresh();
+            } else setMsg({ ok: false, text: r.error });
+          });
+        }}
+      >
+        <div className="grid gap-2 sm:grid-cols-2">
+          <label className="flex flex-col gap-1 text-sm">
+            Qué es *
+            <select className="h-9 rounded-md border bg-transparent px-2 text-sm" value={kind} onChange={(e) => setKind(e.target.value)}>
+              {PENDING_KINDS.map(([v, l]) => (
+                <option key={v} value={v}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            A quién (opcional)
+            <Input value={askedTo} onChange={(e) => setAskedTo(e.target.value)} maxLength={120} />
+          </label>
+        </div>
+        <label className="flex flex-col gap-1 text-sm">
+          Qué se le pidió *
+          <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={300} required />
+        </label>
+        <label className="flex flex-col gap-1 text-sm sm:w-48">
+          Para cuándo (opcional)
+          <Input type="date" value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
+        </label>
+        <div className="flex gap-2">
+          <Button type="submit" size="sm" disabled={pending || title.trim().length < 3}>
+            <Save aria-hidden /> Guardar los cambios
+          </Button>
+          <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>
+            Cancelar
+          </Button>
+        </div>
+        <Flash msg={msg} />
+      </form>
+    );
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
       <Button size="sm" variant="outline" disabled={pending} onClick={() => set('hecho')}>
         Hecho
       </Button>
+      {item && (
+        <Button size="sm" variant="ghost" disabled={pending} onClick={() => setEditing(true)}>
+          Editar
+        </Button>
+      )}
       <Button size="sm" variant="ghost" disabled={pending} onClick={() => set('descartado')}>
         Descartar
       </Button>
@@ -343,6 +416,9 @@ export function CloseMonthForm({ accountId, month, spend, currency }: { accountI
   const invoiceNum = parseEsNumber(invoice);
   const [notes, setNotes] = useState('');
   const [msg, setMsg] = useState<Msg>(null);
+  const [closed, setClosed] = useState(false);
+  // U21 (tanda 6): la factura o la nota escritas y sin cerrar el mes avisan al salir.
+  useBeforeUnload(!closed && (invoice.trim() !== '' || notes.trim() !== ''));
   return (
     <form
       className="space-y-2"
@@ -350,10 +426,14 @@ export function CloseMonthForm({ accountId, month, spend, currency }: { accountI
         e.preventDefault();
         start(async () => {
           if (invoice.trim() && invoiceNum === null) return setMsg({ ok: false, text: 'No se entiende el importe de la factura (p. ej. 1.500,25).' });
-          if (!confirm(`Se congelarán las cifras del mes (ya no se recalcularán)${invoiceNum !== null ? ` con la factura ${esEcho(invoiceNum, 'money', currency).slice(2)}` : ''}. ¿Cerrar el mes?`)) return;
+          // U21 (tanda 6): cerrar el mes no tiene vuelta atrás, y se dice antes de confirmar.
+          if (!confirm(`Se congelarán las cifras del mes${invoiceNum !== null ? ` con la factura ${esEcho(invoiceNum, 'money', currency).slice(2)}` : ''}: ya no se recalcularán y el cierre NO se puede reabrir (ni la factura cambiar después). ¿Cerrar el mes?`)) return;
           const r = await closeAdsMonthAction(accountId, month, invoiceNum, notes || null);
           setMsg(r.ok ? { ok: true, text: r.message } : { ok: false, text: r.error });
-          if (r.ok) router.refresh();
+          if (r.ok) {
+            setClosed(true);
+            router.refresh();
+          }
         });
       }}
     >
@@ -371,6 +451,7 @@ export function CloseMonthForm({ accountId, month, spend, currency }: { accountI
       <Button type="submit" size="sm" disabled={pending}>
         <Lock aria-hidden /> Cerrar el mes
       </Button>
+      <p className="text-xs text-muted-foreground">No se puede reabrir: comprueba la factura antes de cerrar.</p>
       <Flash msg={msg} />
     </form>
   );
@@ -385,6 +466,8 @@ export function ReportEditor({ accountId, month, subject, body, status, canSend,
   const [msg, setMsg] = useState<Msg>(null);
   const dirty = s !== subject || b !== body;
   const locked = status === 'en_aprobacion';
+  // U21 (tanda 6): aviso del navegador al salir con el informe editado sin guardar.
+  useBeforeUnload(dirty && !locked);
   return (
     <div className="space-y-2">
       <label className="flex flex-col gap-1 text-sm">

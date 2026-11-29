@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { CircleCheck, Copy, Eye, Save, Send, TriangleAlert, Users } from 'lucide-react';
+import { CircleCheck, Copy, Eye, Save, Send, TriangleAlert, Users, Wand2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge, Section } from '@/components/ui/page';
@@ -90,6 +90,32 @@ export function AvisosTareasView({ view }: { view: AvisosAdminView }) {
       }
       return next;
     });
+  };
+
+  /**
+   * A8 (plan §2.2): punto de partida en vez de 40 casillas en frío. Hechos al gestor por Telegram y al dueño por correo;
+   * estadísticos y de revisión, al gestor (salen en su parte o le interrumpen según la regla); técnicos, al dueño por
+   * Telegram. Las demás columnas quedan vacías. No guarda: hay que pulsar «Guardar el reparto».
+   */
+  const recommended = () => {
+    if (dirty && !window.confirm('Se sustituyen todas las casillas de «Quién recibe cada aviso» por el reparto recomendado (las tareas y el parte no cambian). Tus cambios sin guardar en esas casillas se pierden. ¿Seguir?')) return;
+    const owner = view.columns.find((c) => c.type === 'dueno');
+    change(setRoutes, (prev) => {
+      const next = { ...prev };
+      for (const g of view.groups) {
+        for (const k of g.kinds) {
+          const row: Record<string, Ch> = Object.fromEntries(view.columns.map((c) => [c.target, '' as Ch]));
+          if (g.key === 'hechos') {
+            row.gestor = 'telegram';
+            if (owner) row[owner.target] = owner.can.email ? 'email' : '';
+          } else if (g.key === 'estadisticos') row.gestor = 'telegram';
+          else if (owner) row[owner.target] = 'telegram';
+          next[k.kind] = row;
+        }
+      }
+      return next;
+    });
+    setMsg({ ok: true, text: 'Reparto recomendado puesto en la tabla. Revísalo y pulsa «Guardar el reparto» para aplicarlo.' });
   };
 
   const save = () =>
@@ -206,6 +232,11 @@ export function AvisosTareasView({ view }: { view: AvisosAdminView }) {
           <Button type="button" size="sm" variant="outline" onClick={copyColumn} disabled={!copyTo || copyTo === copyFrom}>
             <Copy aria-hidden /> Copiar
           </Button>
+          <span className="text-muted-foreground">o</span>
+          <Button type="button" size="sm" variant="outline" onClick={recommended} disabled={pending}>
+            <Wand2 aria-hidden /> Reparto recomendado
+          </Button>
+          <span className="basis-full text-xs text-muted-foreground">Recomendado: los hechos al gestor de la cuenta por Telegram y al dueño por correo; los estadísticos y de revisión, al gestor; los técnicos, al dueño por Telegram. No se guarda hasta pulsar «Guardar el reparto».</span>
         </div>
         <div className="-mx-5 overflow-x-auto">
           <table className="w-full text-sm">
@@ -264,7 +295,7 @@ export function AvisosTareasView({ view }: { view: AvisosAdminView }) {
 
       <Section
         title="Tareas"
-        description="Si el aviso pide una acción, se puede crear la tarea en ClickUp con la lista habitual del cliente, el responsable y la fecha (sin IA). «Con aprobación»: sale en Google Ads → Hoy («Tareas por aprobar»), en Para ti y en tu Telegram. «Automática»: solo en los hechos, con lista habitual y avisos encendidos. Nunca en cuentas sin cliente ni simuladas, y nunca dos tareas de la misma causa."
+        description="Si el aviso pide una acción, se puede crear la tarea en ClickUp con la lista habitual del cliente, el responsable y la fecha (sin IA). «Con aprobación»: sale en Google Ads → Hoy («Tareas por aprobar»), en Para ti y en tu Telegram. «Automática»: solo en los hechos, con lista habitual y avisos encendidos. Nunca en cuentas sin cliente ni simuladas, y nunca dos tareas de la misma causa. Ojo (A10): «Encargar» desde el hallazgo también resuelve la propuesta y lo puede pulsar cualquiera con permiso de edición; una propuesta sin decidir no caduca (las de más de 24 h salen en la Vista previa de los avisos)."
       >
         <div className="-mx-5 overflow-x-auto">
           <table className="w-full text-sm">
@@ -323,6 +354,9 @@ export function AvisosTareasView({ view }: { view: AvisosAdminView }) {
           </table>
         </div>
         {dirty && <p className="mt-4 text-xs text-warning-strong">Guarda el reparto para ver la vista previa con tus cambios.</p>}
+        <p className="mt-4 text-xs text-muted-foreground">
+          Para los últimos 90 días (con la repetición de Calibración) y para ver qué perderías al cambiar un umbral: <Link className="underline" href="/dashboard/ads/ajustes/previa">Vista previa de los avisos</Link>. Mírala antes de encender los avisos.
+        </p>
       </Section>
 
       <Section title="Enviarme una prueba" description="Un aviso de prueba solo a ti, por Telegram y por correo si los tienes. Nunca a otra persona." actions={<Send className="size-4 text-muted-foreground" aria-hidden />}>

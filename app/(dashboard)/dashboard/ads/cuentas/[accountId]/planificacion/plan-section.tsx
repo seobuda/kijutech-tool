@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/page';
 import { createAdsExperimentAction, markAdsPlanReadAction, refreshAdsPlanSourcesAction, requestAdsAdDraftAction, respondAdsPlanItemAction, runAdsPlanNowAction, setAdsLeadQualityAction, setAdsLowVolumeCapAction, setAdsPlanSectorAction, setAdsSeparationReasonAction } from '@/lib/ads/plan-actions';
 import { PLAN_RESPONSES, PLAN_RESPONSE_LABEL, PLAN_RESPONSE_NEEDS_REASON, type PlanResponse } from '@/lib/ads/plan-labels';
 import type { PlanItemView, PlanView } from '@/lib/ads/plan-views';
+import { SECTOR_OPTIONS, sectorKeyFromText, sectorLabel } from '@/lib/ads/sector-options';
 
 type Msg = { ok: boolean; text: string } | null;
 const money = (v: number, cur: string | null) => {
@@ -232,7 +233,12 @@ export function PlanHeaderActions({ v, canEdit }: { v: PlanView; canEdit: boolea
 export function AccountSettings({ v, canEdit }: { v: PlanView; canEdit: boolean }) {
   const { pending, msg, run } = useAction();
   const [note, setNote] = useState(v.settings.leadQuality?.note ?? '');
-  const [sector, setSector] = useState(v.settings.sectorKey ?? '');
+  // U31 (tanda 6): el sector se elige de la lista (las claves del benchmark); «Otro» abre un campo y se guarda sin tildes.
+  const saved = v.settings.sectorKey ?? '';
+  const known = SECTOR_OPTIONS.some((o) => o.key === saved);
+  const [sectorSel, setSectorSel] = useState(saved ? (known ? saved : '__otro') : '');
+  const [sectorOther, setSectorOther] = useState(known ? '' : saved.replace(/_/g, ' '));
+  const sector = sectorSel === '__otro' ? (sectorKeyFromText(sectorOther) ?? '') : sectorSel;
   const [group, setGroup] = useState(v.adGroups[0]?.id ?? '');
   const [camp, setCamp] = useState(v.campaigns[0]?.id ?? '');
   // U2: el campo arranca con el motivo guardado de la campaña elegida y se rellena al cambiar de campaña; «Guardar»
@@ -286,14 +292,28 @@ export function AccountSettings({ v, canEdit }: { v: PlanView; canEdit: boolean 
             className="flex items-end gap-2"
             onSubmit={(e) => {
               e.preventDefault();
-              run(() => setAdsPlanSectorAction(v.account.id, sector.trim() || null), 'Sector guardado: cuenta para el benchmark en el próximo cálculo.');
+              run(() => setAdsPlanSectorAction(v.account.id, sector || null), sector ? 'Sector guardado: cuenta para el benchmark en el próximo cálculo.' : 'Vuelve al sector de la ficha del cliente desde el próximo cálculo.');
             }}
           >
             <label className="flex flex-1 flex-col gap-1 text-xs">
-              Sector para el benchmark (vacío = el de la ficha)
-              <Input value={sector} onChange={(e) => setSector(e.target.value)} maxLength={40} placeholder="dental, fontaneria, abogados…" />
+              Sector para el benchmark
+              <select className="h-9 rounded-md border bg-background px-2 text-sm" value={sectorSel} onChange={(e) => setSectorSel(e.target.value)}>
+                <option value="">El de la ficha del cliente</option>
+                {SECTOR_OPTIONS.map((o) => (
+                  <option key={o.key} value={o.key}>
+                    {o.label}
+                  </option>
+                ))}
+                <option value="__otro">Otro…</option>
+              </select>
+              {sectorSel === '__otro' && (
+                <>
+                  <Input value={sectorOther} onChange={(e) => setSectorOther(e.target.value)} maxLength={40} placeholder="p. ej. veterinaria" aria-label="Otro sector" />
+                  <span className="text-muted-foreground">{sector ? `Se guarda como «${sectorLabel(sector)}»: junta las cuentas que digan lo mismo, con o sin tilde.` : 'Escribe el sector.'}</span>
+                </>
+              )}
             </label>
-            <Button type="submit" size="sm" variant="outline" disabled={pending}>
+            <Button type="submit" size="sm" variant="outline" disabled={pending || (sectorSel === '__otro' && !sector) || sector === saved}>
               Guardar
             </Button>
           </form>
