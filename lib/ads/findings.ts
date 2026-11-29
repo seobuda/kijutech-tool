@@ -322,9 +322,10 @@ export async function evaluateAll(tenantId: string, opts: { mode?: EvalMode; now
 
 /**
  * G8 (requisito de A6, plan del 29 nov): causa común entre cuentas. Si 3 o más cuentas (o el 20 % de las seguidas, lo que
- * sea mayor) abren el mismo tipo de hallazgo de entrega o de medición en 6 horas, se abre UN hallazgo de agencia («posible
- * incidencia de Google: N cuentas a la vez») y los individuales quedan como evidencia suya: siguen en Hoy, pero no
- * interrumpen por separado (`notifyState` «comun» si aún no habían salido). Se cierra solo cuando bajan del umbral, y entonces
+ * sea mayor) abren el mismo tipo de hallazgo de entrega o de medición en 6 horas, se abre UN hallazgo de agencia («N cuentas
+ * a la vez: causa común probable») y los individuales quedan como evidencia suya: siguen en Hoy, pero no interrumpen por
+ * separado (`notifyState` «comun» si aún no habían salido). E4: solo se juntan los que empiezan hasta 24 h después de
+ * abrirse, no cuentan las cuentas vistas hace menos de 48 h y a las 48 h se cierra. Se cierra cuando bajan del umbral, y entonces
  * los que sigan abiertos vuelven a avisar por su cuenta.
  * Sin red: lo llama la evaluación de todas las cuentas y, cada 30 s, la tarea de avisos (las cuentas se evalúan sueltas).
  */
@@ -339,7 +340,8 @@ export async function evaluateCommonCause(tenantId: string, now: Date = new Date
   const live = all.filter((f) => f.status === 'abierto' && f.accountId && ids.has(f.accountId) && commonCauseEligible(f));
   const agency = all.filter((f) => f.accountId === null && f.causeKey.startsWith('comun:'));
   const openSince = new Map(agency.filter((f) => f.status === 'abierto' || f.status === 'silenciado').map((f) => [f.kind, f.episodeStartedAt]));
-  const groups = commonCauseGroups(live, accounts.length, now, openSince);
+  // E4: las cuentas con menos de 48 h desde que se vieron no cuentan (abren de golpe sus hallazgos viejos).
+  const groups = commonCauseGroups(live, accounts.length, now, openSince, new Map(accounts.map((a) => [a.id, a.firstSeenAt ?? null])));
   const kinds = new Set([...openSince.keys(), ...groups.keys()]);
   for (const kind of kinds) {
     const members = groups.get(kind) ?? [];
@@ -360,11 +362,14 @@ export async function evaluateCommonCause(tenantId: string, now: Date = new Date
               recipient: 'gestor',
               severity: 'alta',
               fyi: false,
-              title: `Posible incidencia de Google: ${accs.length} cuentas con «${label}» a la vez`,
+              // E4 (revisión de la tanda 3): no tranquiliza de más. Cuando muchas cuentas de una agencia caen a la vez, lo
+              // primero a descartar es la facturación compartida, después un proveedor común y después Google.
+              title: `${accs.length} cuentas con «${label}» a la vez: causa común probable`,
               lines: [
                 `${accs.length} cuentas lo han abierto en menos de 6 horas (umbral: ${commonCauseThreshold(accounts.length)} de ${accounts.length}): ${accs.slice(0, 10).map((a) => names.get(a) ?? a).join(', ')}${accs.length > 10 ? '…' : ''}.`,
-                'Cuando pasa en tantas cuentas a la vez, lo normal es una incidencia de Google (informes o entrega), no un problema de cada cuenta.',
-                'Mira el panel de estado de Google Ads y espera antes de tocar las cuentas una a una. Cada cuenta sigue en Hoy con su detalle.'
+                '1) Si pagáis vosotros varias de estas cuentas, mira primero la facturación (perfil de pagos o tarjeta de la agencia).',
+                '2) Mira el panel de estado de Google Ads.',
+                '3) Si comparten web, formulario o centralita, pruébalo. Cada cuenta sigue en Hoy con su detalle.'
               ],
               data: { members: members.map((m) => m.id), accounts: accs },
               exposure: null,

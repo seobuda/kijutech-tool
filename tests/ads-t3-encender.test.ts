@@ -219,10 +219,12 @@ describe('D4-4 · «parada» con un cambio propio reciente', () => {
   const ref = (n: number) => addDays(YESTERDAY, -n);
   const daily = [7, 14, 21, 28].map((n) => row('1', ref(n), { impressions: 1000 }));
 
-  it('cambio de estado de la agencia anteayer: al parte, confianza media, y lo cita', () => {
-    const [f] = ruleCampaignStoppedOrRunaway(input({ campaigns: [camp('1')], daily, covered: cover(35), changes: [change()] }), dayOf).findings;
+  // E1 (feature/ads-final-avisos2): un cambio de ESTADO ya no va al parte: no se afirma (tests/ads-final-avisos.test.ts).
+  // Aquí, un cambio de la estrategia de puja de la campaña.
+  it('cambio de puja de la agencia anteayer: al parte, confianza media, y lo cita', () => {
+    const [f] = ruleCampaignStoppedOrRunaway(input({ campaigns: [camp('1')], daily, covered: cover(35), changes: [change({ changedFields: ['bidding_strategy_type'] })] }), dayOf).findings;
     expect(f).toMatchObject({ causeKey: 'parada:acc:1', channel: 'parte', severity: 'media', confidence: 'media' });
-    expect(f.lines.join(' ')).toMatch(/El 2026-11-23 gestor@kijutech.com cambió CAMPAIGN \(status\): puede explicarlo/);
+    expect(f.lines.join(' ')).toMatch(/El 2026-11-23 gestor@kijutech.com cambió CAMPAIGN \(bidding_strategy_type\): puede explicarlo/);
     expect(f.data).toMatchObject({ ownChange: { day: '2026-11-23', resourceType: 'CAMPAIGN' } });
   });
 
@@ -240,7 +242,7 @@ describe('D4-4 · «parada» con un cambio propio reciente', () => {
     const b = change({ actorClass: 'herramienta', resourceType: 'CAMPAIGN_BUDGET', campaignNativeId: null, changedFields: ['amount_micros'], changedResource: 'customers/1/campaignBudgets/b1' });
     expect(recentOwnChange(a(b), c, YESTERDAY, dayOf)).toBe(b);
     // Con el cambio del cliente la parada sigue interrumpiendo.
-    expect(ruleCampaignStoppedOrRunaway(input({ campaigns: [c], daily, covered: cover(35), changes: [change({ actorClass: 'cliente' })] }), dayOf).findings[0].channel).toBe('interrupcion');
+    expect(ruleCampaignStoppedOrRunaway(input({ campaigns: [c], daily, covered: cover(35), changes: [change({ actorClass: 'cliente', changedFields: ['bidding_strategy_type'] })] }), dayOf).findings[0].channel).toBe('interrupcion');
   });
 
   it('por horas: un cambio de puja de hoy también la manda al parte', () => {

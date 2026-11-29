@@ -101,6 +101,9 @@ export function tagLosses(landing: { urlNormalized: string; cost7d: number; form
       if (daysApart(e.first, e.goneAt) < TAG_STABLE_DAYS) continue;
       if (!e.missAt || Date.parse(e.missAt) - Date.parse(e.goneAt) < TAG_MIN_GONE_HOURS * 3_600_000) continue;
       if (present.has(prefixOf(id))) continue;
+      // E5 (revisión de la tanda 3): pasar AW- o G- del HTML al gestor de etiquetas (lo habitual al ordenar una web) hace
+      // desaparecer el identificador mientras hay un contenedor GTM- en la página: entonces no se afirma la pérdida.
+      if (!id.startsWith('GTM-') && present.has('GTM-')) continue;
       out.push({ url: l.urlNormalized, id, goneDay: dayOf(e.goneAt), firstDay: dayOf(e.first), cost7d: l.cost7d });
     }
   }

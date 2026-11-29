@@ -203,7 +203,12 @@ export type MeasurementGate = { broken: boolean; branch: 'cero' | 'inflada' | 'a
  * El lote dice siempre qué rama está abierta.
  */
 export function measurementGateOf(rows: { kind: string; status: string; title?: string | null; evidence?: unknown }[]): MeasurementGate {
-  const open = rows.filter((f) => f.kind === 'medicion_rota' && f.status === 'abierto');
+  // --- E5 (feature/ads-final-avisos2): la rama «etiqueta» no apaga el juez ni la estadística ----------------------------
+  // «La página ya no carga la etiqueta» es una sospecha del HTML (confianza media, sin racha a cero): sola no dice que los
+  // contactos dejaran de contarse, y antes apagaba el juez de términos hasta 45 días.
+  const isTagBranch = (f: { evidence?: unknown }) => ((f.evidence as { data?: { branch?: unknown } } | null | undefined)?.data?.branch ?? null) === 'etiqueta';
+  const open = rows.filter((f) => f.kind === 'medicion_rota' && f.status === 'abierto' && !isTagBranch(f));
+  // --- fin E5 --------------------------------------------------------------------------------------------------------------
   if (!open.length) return { broken: false, branch: null, judgeOff: false, statOff: false };
   const inflated = open.filter((f) => isInflatedMeasurement(f)).length;
   const branch = inflated === open.length ? 'inflada' : inflated ? 'ambas' : 'cero';
