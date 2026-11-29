@@ -21,7 +21,9 @@ import {
   users,
   type AdsDiagnosisRow
 } from '@/lib/db/schema';
-import type { DiagAction, DiagActionDay, DiagCampaign, DiagCampaignDay, DiagChange, DiagStatusDay } from '@/lib/ads/diagnosis';
+import type { DiagAction, DiagActionDay, DiagCampaign, DiagCampaignDay, DiagChange, DiagEvent, DiagStatusDay } from '@/lib/ads/diagnosis';
+import { externalEvents } from '@/lib/core/capabilities';
+import { simDiagEvents } from '@/lib/ads/sim';
 
 const n = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
 const share = (v: unknown) => {
@@ -114,6 +116,22 @@ export async function eventsFor(tenantId: string, accountId: string | null, from
       )
     );
 }
+/**
+ * Calendario completo de una cuenta (lo que mira el diagnóstico y, desde la mejora D4, las alarmas de «parada»): lo
+ * apuntado en ads_diag_events (de la cuenta y de toda la agencia), el calendario del núcleo (actualizaciones de Google y
+ * festivos de la agencia, desde `coreFrom`) y, en simulado, el de sim.ts. Un fallo del calendario del núcleo no rompe nada.
+ */
+export async function calendarFor(tenantId: string, acc: { id: string; customerId: string; simulated: boolean }, from: string, to: string, coreFrom: string = from): Promise<DiagEvent[]> {
+  const events: DiagEvent[] = [];
+  for (const e of await eventsFor(tenantId, acc.id, from, to)) events.push({ day: e.day, endDay: e.endDay, kind: e.kind as DiagEvent['kind'], title: e.title, measuredForLeads: e.measuredForLeads, scope: e.accountId ? 'cuenta' : 'agencia' });
+  for (const e of await externalEvents(tenantId, coreFrom, to).catch(() => [])) {
+    if (e.kind === 'festivo') events.push({ day: e.date, endDay: e.endDate, kind: 'festivo', title: e.title, measuredForLeads: false, scope: 'agencia' });
+    else if (e.kind === 'google') events.push({ day: e.date, endDay: e.endDate, kind: 'google', title: e.title, measuredForLeads: false, scope: 'agencia' });
+  }
+  if (acc.simulated) for (const e of simDiagEvents(acc.customerId, to)) events.push({ ...e, measuredForLeads: false, scope: 'cuenta' });
+  return events;
+}
+
 export type DiagEventListRow = DiagEventRow & { accountName: string | null; userName: string | null };
 export async function listEvents(tenantId: string, limit = 200): Promise<DiagEventListRow[]> {
   const rows = await db

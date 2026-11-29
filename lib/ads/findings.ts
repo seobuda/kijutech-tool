@@ -19,6 +19,7 @@ import { getSettingsRow, listAccounts, listSyncStates } from '@/lib/ads/store';
 import { recentRegressions } from '@/lib/ads/audit-store';
 import { allRuleDefs } from '@/lib/ads/signal-rules';
 import { loadCalls, loadClosures, loadCrm, loadLeadForms } from '@/lib/ads/signals';
+import { calendarFor } from '@/lib/ads/diagnosis-store';
 import type { AdsAccount, AdsSettingsRow, AdsSyncStateRow } from '@/lib/db/schema';
 
 const DEFAULT_TZ = 'Europe/Madrid';
@@ -66,6 +67,9 @@ export async function buildAccountInput(tenantId: string, acc: AdsAccount, now: 
   const regressions = await recentRegressions(acc.id, new Date(now.getTime() - t.cambioDias * 86_400_000));
   // Paso 5: leads del CRM (del núcleo; simulados en las cuentas simuladas), llamadas, formularios de Google y cierres.
   const [crm, calls, leadForms, closures] = await Promise.all([loadCrm(tenantId, acc, now), loadCalls(acc.id), loadLeadForms(acc.id), loadClosures(tenantId, acc.id, today)]);
+  // Mejora D4: festivos del calendario del diagnóstico (el mismo, sin otro aparte) de las semanas que miran las alarmas.
+  // Si el calendario falla, las alarmas siguen sin festivos (como antes): no se deja de vigilar por él.
+  const holidays = (await calendarFor(tenantId, acc, addDays(today, -35), today).catch(() => [])).filter((e) => e.kind === 'festivo').map((e) => ({ day: e.day, endDay: e.endDay, title: e.title }));
   return {
     accountId: acc.id,
     name: acc.name ?? acc.customerId,
@@ -86,6 +90,7 @@ export async function buildAccountInput(tenantId: string, acc: AdsAccount, now: 
     calls,
     leadForms,
     closures,
+    holidays,
     t
   };
 }

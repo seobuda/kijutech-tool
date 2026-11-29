@@ -2,15 +2,17 @@
 // navegador, que no pueden cargar node:crypto). Editables en Ajustes dentro de sus límites; se guardan en ads_settings.state.
 
 export type Thresholds = {
-  /** Reglas 1 y 4: impresiones mínimas del mismo tramo en las 4 semanas anteriores para llamar «parada» a un cero. */
+  /**
+   * Reglas 1 y 4: impresiones ESPERADAS en el tramo de hoy (media del mismo tramo de las semanas de referencia) para llamar
+   * «parada» a un cero. Mejora D4: antes era la suma de 4 semanas (20 = 5 esperadas).
+   */
   paradaMinImpresiones: number;
   /** Regla 4: caída de impresiones frente al mismo día de la semana anterior (0,70 = −70 %) y suelo de impresiones. */
   caidaPct: number;
   caidaSueloImpresiones: number;
-  /** Regla 4 desbocada: factor sobre lo típico a esta hora, sobre el presupuesto diario y acumulado de 3 días. */
+  /** Regla 4 desbocada: factor sobre lo típico a esta hora y sobre el presupuesto diario (por horas). */
   desbocadaFactorTipico: number;
   desbocadaFactorPresupuesto: number;
-  desbocadaFactor3Dias: number;
   /** Suelo en moneda de la cuenta (por día) para no avisar de céntimos. */
   sueloMoneda: number;
   /** Regla 2: parte del gasto de la cuenta a partir de la cual un rechazo es interrupción. */
@@ -110,15 +112,33 @@ export type Thresholds = {
   diagMaxPorDia: number;
   /** PRO-09: parte de las cuentas con anomalía el mismo día para hablar de causa común. */
   diagComunPct: number;
+  // --- Mejora D3, D4, D6 y D10 (reglas horarias y diarias de parada, desbocada, agotado y ritmo; revisión del 29 nov) ---
+  /** D4: horas de servicio como mucho hacia atrás para que lo esperado llegue a `paradaMinImpresiones` (ventana que se alarga). */
+  paradaMaxHoras: number;
+  /** D4: si hoy ya gastó esta parte del presupuesto diario, el cero no es «parada» sino presupuesto agotado (regla 8). */
+  paradaAgotadoPct: number;
+  /** D3: un día con gasto por encima de estas veces el presupuesto de ese día (Google no debería pasar de 2). */
+  desbocadaDiaFactor: number;
+  /** D3: gasto del mes hasta ayer frente a 30,4 × presupuesto × parte del mes transcurrida, y día desde el que se mira. */
+  desbocadaMesFactor: number;
+  desbocadaMesDesdeDia: number;
+  /** D10: banda del ritmo del día `ritmoDesdeDia` al 10 y del 11 al 15 (desde el 16, `ritmoBanda`). */
+  ritmoBandaInicio: number;
+  ritmoBandaMedia: number;
+  /** D6: días de los últimos 7 con el presupuesto agotado antes de la hora para avisar. */
+  agotadoMinDias: number;
+  /** D6: confirmaciones: cuota perdida por presupuesto de 7 días, o impresiones de la tarde frente a las de referencia. */
+  agotadoCuotaPerdida: number;
+  agotadoTardePct: number;
 };
 
 export const DEFAULT_THRESHOLDS: Thresholds = {
-  paradaMinImpresiones: 20,
+  // Mejora D4: impresiones esperadas en el tramo de hoy (con 12, P(0) en Poisson es 6 en un millón).
+  paradaMinImpresiones: 12,
   caidaPct: 0.7,
   caidaSueloImpresiones: 100,
   desbocadaFactorTipico: 1.5,
   desbocadaFactorPresupuesto: 1.5,
-  desbocadaFactor3Dias: 1.3,
   sueloMoneda: 5,
   rechazoPctInterrupcion: 0.2,
   pausadoPct: 0.1,
@@ -177,17 +197,27 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
   diagMinLeads: 2,
   diagPesoCambio: 0.2,
   diagMaxPorDia: 1,
-  diagComunPct: 0.3
+  diagComunPct: 0.3,
+  // --- Mejora D3, D4, D6 y D10 ---
+  paradaMaxHoras: 8,
+  paradaAgotadoPct: 0.9,
+  desbocadaDiaFactor: 2,
+  desbocadaMesFactor: 1.15,
+  desbocadaMesDesdeDia: 8,
+  ritmoBandaInicio: 0.2,
+  ritmoBandaMedia: 0.15,
+  agotadoMinDias: 3,
+  agotadoCuotaPerdida: 0.1,
+  agotadoTardePct: 0.4
 };
 
 /** Límites de cada umbral editable en Ajustes (min, max) y su texto. */
 export const THRESHOLD_LIMITS: Record<keyof Thresholds, { min: number; max: number; label: string }> = {
-  paradaMinImpresiones: { min: 1, max: 10_000, label: 'Parada: impresiones mínimas del mismo tramo en 4 semanas' },
+  paradaMinImpresiones: { min: 1, max: 10_000, label: 'Parada: impresiones que se esperaban en el tramo de hoy para llamar «parada» a un cero' },
   caidaPct: { min: 0.3, max: 0.99, label: 'Parada: caída frente a la semana anterior (0,70 = −70 %)' },
   caidaSueloImpresiones: { min: 1, max: 100_000, label: 'Parada: suelo de impresiones de la semana anterior' },
   desbocadaFactorTipico: { min: 1.1, max: 10, label: 'Desbocada: veces lo típico a esta hora' },
   desbocadaFactorPresupuesto: { min: 1, max: 2, label: 'Desbocada: veces el presupuesto diario (sin conversiones)' },
-  desbocadaFactor3Dias: { min: 1, max: 2, label: 'Desbocada: veces 3 días de presupuesto' },
   sueloMoneda: { min: 0, max: 10_000, label: 'Suelo de gasto por día (moneda de la cuenta)' },
   rechazoPctInterrupcion: { min: 0.01, max: 1, label: 'Rechazo: parte del gasto para avisar al momento' },
   pausadoPct: { min: 0.01, max: 1, label: 'Pausado: parte de los leads que aportaba' },
@@ -245,7 +275,18 @@ export const THRESHOLD_LIMITS: Record<keyof Thresholds, { min: number; max: numb
   diagMinLeads: { min: 1, max: 100, label: 'Diagnóstico · leads perdidos mínimos en la semana' },
   diagPesoCambio: { min: 0.05, max: 1, label: 'Diagnóstico · parte del gasto que debe tocar un cambio para ser causa' },
   diagMaxPorDia: { min: 0.2, max: 20, label: 'Diagnóstico · avisos de caída al día en toda la agencia (presupuesto de atención)' },
-  diagComunPct: { min: 0.1, max: 1, label: 'Diagnóstico · parte de las cuentas con anomalía el mismo día para «causa común»' }
+  diagComunPct: { min: 0.1, max: 1, label: 'Diagnóstico · parte de las cuentas con anomalía el mismo día para «causa común»' },
+  // --- Mejora D3, D4, D6 y D10 ---
+  paradaMaxHoras: { min: 3, max: 12, label: 'Parada: horas de servicio como mucho hacia atrás para tener bastantes impresiones esperadas' },
+  paradaAgotadoPct: { min: 0.5, max: 1, label: 'Parada: parte del presupuesto de hoy ya gastada a partir de la cual el cero es «presupuesto agotado»' },
+  desbocadaDiaFactor: { min: 1.2, max: 5, label: 'Desbocada: un día con gasto por encima de estas veces su presupuesto diario' },
+  desbocadaMesFactor: { min: 1.01, max: 2, label: 'Desbocada: gasto del mes frente a lo que permite el presupuesto (1,15 = +15 %)' },
+  desbocadaMesDesdeDia: { min: 2, max: 28, label: 'Desbocada: día del mes desde el que se compara el gasto del mes' },
+  ritmoBandaInicio: { min: 0.02, max: 1, label: 'Ritmo: banda hasta el día 10 (0,20 = ±20 %)' },
+  ritmoBandaMedia: { min: 0.02, max: 1, label: 'Ritmo: banda del día 11 al 15 (0,15 = ±15 %)' },
+  agotadoMinDias: { min: 1, max: 7, label: 'Agotado: días de los últimos 7 con el presupuesto agotado antes de la hora' },
+  agotadoCuotaPerdida: { min: 0.01, max: 0.9, label: 'Agotado: cuota perdida por presupuesto en 7 días que lo confirma (0,10 = 10 %)' },
+  agotadoTardePct: { min: 0.05, max: 1, label: 'Agotado: impresiones de la tarde por debajo de esta parte de las habituales lo confirman' }
 };
 
 /** Umbrales guardados (parciales y quizá mal formados) → umbrales completos dentro de sus límites. */
