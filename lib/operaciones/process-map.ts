@@ -1139,6 +1139,18 @@ const OPS_AUTONOMIA: ProcessStep[] = [
     tables: ['ops_agent_actions', 'ops_requests', 'ops_clickup_outbox', 'ops_settings', 'ops_notifications', 'clients', 'ops_clients', 'ops_client_services', 'client_contacts', 'client_locations', 'client_assets', 'client_competitors', 'client_memory'],
     runs: ['runScheduled'],
   },
+  {
+    id: 'ops-au-equipo-avisos',
+    lane: 'Vigía de IA',
+    name: 'Equipo, avisos a una persona y correo interno para otros módulos',
+    description: 'Avisos y tareas de Google Ads (29 nov 2026): Operaciones publica en el núcleo el directorio del equipo (fichas activas con su usuario, miembro de ClickUp, correo, Telegram vinculado, zona y horario, y quién es el dueño), el aviso por Telegram a UNA persona (notifyMember), cerrar un aviso con botones ya decidido por otra vía (closeNotice) y el correo interno a una persona del equipo (teamMail). Los encargos pedidos desde otro módulo admiten una clave de idempotencia (dedupeKey): con la misma clave no se crea otro.',
+    status: 'built',
+    file: 'lib/operaciones/team-bridge.ts',
+    when: 'Al arrancar (registro); cada vez que un módulo reparte un aviso o pide un encargo.',
+    ai: 'Nada.',
+    code: 'notifyMember encola en ops_notifications como cualquier aviso (clave única, reintentos, comida y jornada; los urgentes con el tipo urgente que ya existe) y devuelve false si la persona no tiene Telegram vinculado, para que quien llama se lo dé al dueño. teamMail usa sendInternalEmail (buzón del agente, clave de idempotencia) solo a direcciones del equipo (usuarios sin borrar o miembros de ClickUp), nunca a un cliente; en modo pruebas va a la copia oculta. ops_notifications y sendOne no cambian. dedupeKey se guarda en ops_requests.source_key (índice único parcial; migración 0093).',
+    tables: ['ops_team_profiles', 'ops_telegram_members', 'ops_clickup_members', 'ops_notifications', 'ops_requests'],
+  },
 ];
 
 const OPS_TIEMPOS: ProcessStep[] = [

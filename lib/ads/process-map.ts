@@ -148,15 +148,28 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
   {
     id: 'ads-avisos',
     lane: 'Avisar',
-    name: 'Avisos (modo sombra por defecto)',
+    name: 'Avisos por persona y canal (modo sombra por defecto)',
     description:
-      'Tarea del planificador «ads avisos»: con los avisos apagados (modo sombra, por defecto) no envía nada. Encendidos en Ajustes, manda las interrupciones abiertas no avisadas por la cola de avisos del núcleo (al dueño), solo en horario laboral, con un tope de interrupciones al día (las demás, juntas en un mensaje), y un parte de la mañana con 5 decisiones + 3 «para que lo sepas» y «N más por debajo del corte».',
+      'Tarea del planificador «ads avisos»: con los avisos apagados (modo sombra, por defecto) no envía nada. Encendidos en Ajustes, manda cada interrupción abierta no avisada a quien toque según Ajustes → Avisos y tareas (el dueño, el gestor de la cuenta o una persona con ficha) y por su canal (Telegram, correo o los dos); sin reparto, al dueño por Telegram como antes. Interrupciones solo en horario laboral de la cuenta, con un tope por persona al día por Telegram (las demás, juntas en un mensaje; el correo no cuenta). Parte de la mañana por persona, con solo sus tipos, a su hora de inicio en su zona (el dueño, al empezar el horario de avisos): 5 decisiones + 3 «para que lo sepas» y «N más por debajo del corte».',
     status: 'built',
     file: 'lib/ads/alerts.ts',
-    when: 'Cada 30 s (solo el proceso líder); solo actúa en el horario y los días de Ajustes (hora de Madrid).',
+    when: 'Cada 30 s (solo el proceso líder). Interrupciones en el horario y los días de Ajustes (hora de Madrid); el parte de cada persona desde su hora de inicio y hasta 6 horas después, en sus días.',
     ai: 'Nada.',
-    code: 'Solo telegramOutbound().notifyOwner (nunca Telegram directo); clave con el episodio (ads:<tipo>:<causa>:<inicio>), estado «encolado». «Nuestra fuente sin datos» con el bot de Sistema y fuera del tope del gestor. Nunca en modo simulado. Un hallazgo abierto no se reenvía. Pendiente: avisar a Eury necesita notifyMember en el núcleo (decisión de Enric) y descontar los festivos de la agencia.',
-    tables: ['ads_findings', 'ads_settings']
+    code: 'Reparto puro en lib/ads/avisos-rules.ts (resolveRecipients): un aviso sin nadie que lo pueda recibir va al dueño (regla dura). Telegram solo por la cola del núcleo (notifyOwner / notifyMember; los hechos 1-4 y 14, urgentes); correo por teamMail (buzón del agente, clave de idempotencia; en modo pruebas, a la copia oculta). Una entrega por hallazgo, destino y canal en ads_alert_deliveries (índice único; clave con el hash de la causa y el episodio); los correos fallidos se reintentan hasta 5 veces. «Nuestra fuente sin datos» al dueño con el bot de Sistema y fuera del tope. Nunca en modo simulado. Contexto del reparto (equipo por teamDirectory, gestor por taskOptions con el servicio google_ads) en lib/ads/avisos.ts. Pendiente: descontar los festivos de la agencia.',
+    tables: ['ads_findings', 'ads_settings', 'ads_alert_routes', 'ads_alert_people', 'ads_alert_deliveries']
+  },
+  {
+    id: 'ads-avisos-tareas',
+    lane: 'Avisar',
+    name: 'Tareas de los avisos (con aprobación o automáticas)',
+    description:
+      'Tarea del planificador «ads tareas»: por cada hallazgo abierto de un tipo con tarea en Ajustes → Avisos y tareas, UNA propuesta con la lista habitual del cliente, el responsable (gestor de la cuenta, dueño o una persona) y la fecha, sin IA. «Con aprobación»: sale en Google Ads → Hoy («Tareas por aprobar», con lista, responsable y fecha editables), en Para ti (solo el dueño) y, con los avisos encendidos, en el Telegram del dueño con ✅ / ✖️. «Automática»: solo en los hechos (1, 2, 3, 4 y 14), con lista habitual y avisos encendidos. Aprobar ejecuta «Encargar» del hallazgo. Si ya hay una tarea abierta de la misma causa, se enlaza; si el hallazgo se cierra antes, caduca.',
+    status: 'built',
+    file: 'lib/ads/avisos-tasks.ts',
+    when: 'Cada 30 s (solo el proceso líder); trabaja cada minuto. Aprobar o descartar, al pulsar en Hoy o en Telegram.',
+    ai: 'Nada (la lista, el responsable y la fecha salen de taskOptions y se pasan explícitos).',
+    code: 'Nunca tarea con el tipo 15, en cuentas sin cliente ni simuladas; nada automático en modo sombra. Reclamación atómica (UPDATE … WHERE status pendiente RETURNING): web, Para ti y Telegram a la vez crean una sola tarea, y el encargo lleva la clave de idempotencia ads:f:<hallazgo>:<n> (NewTaskInput.dedupeKey; Operaciones no crea otro con la misma clave). Una propuesta que se quede «creando» no se reintenta sola. Aprobar: el dueño o un admin, comprobado en el servidor (canApproveAdsTasks). Quién aprobó, cuándo, por qué vía y con qué resultado queda en la propuesta. Decidida por otra vía, el aviso de Telegram pierde los botones (closeNotice). Pantalla de reparto (admin): matriz agrupada en hechos, estadísticos y técnicos, «copiar de…», qué tramo le falta a cada persona, vista previa de la última semana sin enviar nada y «Enviarme una prueba» solo a uno mismo (lib/ads/avisos-views.ts). En Hoy, filtro «lo mío».',
+    tables: ['ads_task_rules', 'ads_task_proposals', 'ads_finding_responses', 'ads_alert_routes']
   },
   {
     id: 'ads-decisiones',
@@ -168,7 +181,7 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/ads/decisions.ts',
     when: 'Al pulsar los botones de Hoy y del expediente de la cuenta.',
     ai: 'Nada.',
-    code: 'Las respuestas ajustan presentación y silencios, nunca la detección ni los umbrales (investigación 7.4). «Encargar» crea el encargo por la fuente de trabajo del núcleo si la cuenta tiene cliente. Permisos: responder, revisar y fijar objetivo con «edit»; avisos, umbrales y «Evaluar ahora» con «admin». Nada escribe en Google Ads.',
+    code: 'Las respuestas ajustan presentación y silencios, nunca la detección ni los umbrales (investigación 7.4). «Encargar» crea el encargo por la fuente de trabajo del núcleo si la cuenta tiene cliente; es el único camino que crea la tarea de un hallazgo (aprobar una propuesta de «Avisos y tareas» lo ejecuta, y pulsarlo a mano cierra la propuesta pendiente). Permisos: responder, revisar y fijar objetivo con «edit»; avisos, umbrales y «Evaluar ahora» con «admin». Nada escribe en Google Ads.',
     tables: ['ads_finding_responses', 'ads_account_reviews', 'ads_goals', 'ads_clients']
   },
   {
@@ -402,7 +415,7 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     lane: 'Ver',
     name: 'Pantallas: Hoy, Cartera, Cuenta y Ajustes',
     description:
-      'Hoy (Clientes → Google Ads): cobertura real, modo sombra, bandejas urgente / vencido / por decidir (5 + 3 y «N más por debajo del corte») / esperando a terceros / en seguimiento, con evidencia, días abierto y respuestas; descarga por cuenta y últimos cambios. Cartera: una fila por cuenta (cliente y nivel, gasto y ritmo, CPL 30 días frente a objetivo o línea base, conversiones 7 días, medición, hallazgos, último cambio, revisiones), gris lo no comprobado, ordenable. Cuenta: expediente mínimo y, desde el paso 5, «Después del clic» (leads del CRM frente a Google, formularios de las páginas, llamadas, formularios de Google, otra cuenta anunciando, respuesta al lead y cierres). Hoy cuenta en cuántas cuentas se comprobó lo de después del clic. Ajustes (admin): conexión, descarga, cuentas, avisos, umbrales y casos de oro. Los hallazgos urgentes y vencidos de cuentas reales salen también en «Para ti».',
+      'Hoy (Clientes → Google Ads): cobertura real, modo sombra, bandejas urgente / vencido / por decidir (5 + 3 y «N más por debajo del corte») / esperando a terceros / en seguimiento, con evidencia, días abierto y respuestas; descarga por cuenta y últimos cambios. Cartera: una fila por cuenta (cliente y nivel, gasto y ritmo, CPL 30 días frente a objetivo o línea base, conversiones 7 días, medición, hallazgos, último cambio, revisiones), gris lo no comprobado, ordenable. Cuenta: expediente mínimo y, desde el paso 5, «Después del clic» (leads del CRM frente a Google, formularios de las páginas, llamadas, formularios de Google, otra cuenta anunciando, respuesta al lead y cierres). Hoy cuenta en cuántas cuentas se comprobó lo de después del clic. Ajustes (admin): conexión, descarga, cuentas, avisos, umbrales y casos de oro; y Ajustes → Avisos y tareas (quién recibe cada aviso, por dónde, y las tareas). Hoy lleva además «Tareas por aprobar» y el filtro «lo mío». Los hallazgos urgentes y vencidos de cuentas reales salen también en «Para ti».',
     status: 'built',
     file: 'lib/ads/views.ts',
     when: 'Al abrirlas.',

@@ -1821,3 +1821,29 @@ simulado: competidor (clínica), bajada de presupuesto propia (abogados), medici
 (reformas), festivo y curva medida (academia), sombra sin hallazgo, puntuación, interruptor, pantallas y calendario. **El
 aprobado de 4.8 (≥ 25 detectados y ≥ 21 explicados) no se alcanza todavía**: hoy 16 de 27; los 11 restantes dependen de
 datos que no existen (paso 5, paquete D, historial de la web del SEO).
+
+## Paso avisos-tareas: quién recibe cada aviso, por dónde, y las tareas con aprobación
+
+Diseño, alternativas y auditoría en `docs/ads/DISENO-AVISOS-TAREAS.md` (manda su «Decisión final (v2)»). Lo construido
+(29 nov 2026, rama `feature/ads-avisos-tareas`, migración 0093):
+
+- **Núcleo (aditivo):** `TelegramOutbound.notifyMember` y `closeNotice` (opcionales), `teamDirectory()` (equipo: ficha,
+  usuario, miembro de ClickUp, correo, Telegram vinculado, zona, horario y dueño; no estaba en la lista del OK y se añade
+  porque la v2 dice «persona = ficha de equipo» y Ads no puede leer las tablas de Operaciones), `teamMail()` y
+  `NewTaskInput.dedupeKey`. Operaciones los implementa en `lib/operaciones/team-bridge.ts` y `work-source.ts`
+  (`ops_requests.source_key` con índice único parcial). `ops_notifications` y `sendOne` no cambian; el aviso urgente usa
+  el tipo urgente que ya existe (`block_alert`).
+- **Reparto** (`ads_alert_routes`, `ads_alert_people`): destino «dueno», «gestor» (responsable del servicio
+  `google_ads` del cliente, por `taskOptions`) o «p:<ficha>»; canales «telegram», «email», los dos o ninguno. Sin filas,
+  al dueño por Telegram. Regla dura en `resolveRecipients` (`lib/ads/avisos-rules.ts`): sin nadie que lo pueda recibir,
+  al dueño.
+- **Entregas** (`ads_alert_deliveries`): una por hallazgo, destino y canal (índice único), clave con el hash de la causa y
+  el episodio; tope de interrupciones por persona y día solo por Telegram; correos fallidos reintentados hasta 5 veces;
+  parte por persona a su hora y en su zona.
+- **Tareas** (`ads_task_rules`, `ads_task_proposals`): tarea propia del planificador «ads tareas»
+  (`lib/ads/avisos-tasks.ts`); una propuesta por hallazgo; reclamación atómica; aprobar = «Encargar»
+  (`lib/ads/decisions.ts`) con clave de idempotencia `ads:f:<hallazgo>:<n>`; automática solo en hechos (1, 2, 3, 4 y 14)
+  con lista habitual y avisos encendidos; enlazar si la tarea de la misma causa sigue abierta; caducar si el hallazgo se
+  cierra.
+- **Pantallas:** Google Ads → Ajustes → Avisos y tareas (admin); en Hoy, «Tareas por aprobar» y «Solo lo mío»; en Para ti,
+  «Google Ads: tareas por aprobar» (`ownerOnly`).

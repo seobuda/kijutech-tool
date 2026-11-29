@@ -13,7 +13,7 @@ import { and, desc, eq, notInArray } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { opsRequests, opsSettings, roles, userRoles, users } from '@/lib/db/schema';
 import { getPrompt } from '@/lib/ai/gateway';
-import { changeExecutor, registerClientDeleteGuard, registerTools, registerWorkSource, setChangeProposer, setClientServicesSource, setEmailOutbound, setTelegramOutbound, type AgentTool, type ToolContext, type ToolResult } from '@/lib/core/capabilities';
+import { changeExecutor, registerClientDeleteGuard, registerTools, registerWorkSource, setChangeProposer, setClientServicesSource, setEmailOutbound, setTeamDirectory, setTeamMail, setTelegramOutbound, type AgentTool, type ToolContext, type ToolResult } from '@/lib/core/capabilities';
 import { decideAction, getAction, recordAction, type Autonomy } from '@/lib/operaciones/agent-actions';
 import { OPS_WORK_SOURCE } from '@/lib/operaciones/work-source';
 import { getCalendar, saveCalendar, validateEntry, KIND_LABEL, type CalendarEntry } from '@/lib/operaciones/calendar';
@@ -30,6 +30,7 @@ import { getStructure, selectedSpaces, validClient, type CachedStructure } from 
 import { syncToClickUp } from '@/lib/operaciones/sync';
 import { decodeBotToken, getOwnerMember, getTelegramConfig } from '@/lib/operaciones/telegram-config';
 import { registerCommsBridge } from '@/lib/operaciones/comms-bridge';
+import { closeNotice, notifyMember, OPS_TEAM_DIRECTORY, OPS_TEAM_MAIL } from '@/lib/operaciones/team-bridge';
 import { clampMessage, escapeHtml, htmlToPlain, tg, tgSendVoice } from '@/lib/operaciones/telegram';
 import { readyDeptBotToken } from '@/lib/operaciones/dept-bots';
 import { estadoSistemaTool } from '@/lib/operaciones/system-report';
@@ -817,8 +818,14 @@ export function registerOperacionesCapabilities(): void {
         forName: owner.username,
         payload: { text: clampMessage(html), toOwner: true, buttons: buttons?.length ? buttons : undefined, ...(opts?.bot ? { bot: opts.bot } : {}), ...(opts?.silent ? { silent: true } : {}) }
       });
-    }
+    },
+    // Avisos y tareas de Google Ads (29 nov 2026): aviso a una persona y cierre de un aviso ya decidido.
+    notifyMember,
+    closeNotice
   });
+  // Avisos y tareas de Google Ads (29 nov 2026): quién es quién en el equipo y correo interno a una persona.
+  setTeamDirectory(OPS_TEAM_DIRECTORY);
+  setTeamMail(OPS_TEAM_MAIL);
 }
 
 // Para las pruebas: lista de herramientas por nombre.

@@ -1426,9 +1426,13 @@ export const opsRequests = pgTable(
     candidateIds: jsonb('candidate_ids').$type<string[]>().notNull().default([]),
     remindedAt: timestamp('reminded_at'),
     unansweredListedAt: timestamp('unanswered_listed_at'),
+    // Clave de idempotencia del encargo pedido desde otro módulo (0093, 29 nov 2026; NewTaskInput.dedupeKey): con la misma
+    // clave no se crea otro encargo. null = sin clave (lo normal).
+    sourceKey: varchar('source_key', { length: 200 }),
   },
   (table) => [
     index('ops_requests_note_idx').on(table.noteId),
+    uniqueIndex('ops_requests_source_key_unique').on(table.tenantId, table.sourceKey).where(sql`${table.sourceKey} IS NOT NULL`),
     check('ops_requests_origin_check', sql`${table.origin} IN ('herramienta', 'clickup')`),
     check(
       'ops_requests_work_status_check',
@@ -7029,3 +7033,141 @@ export const adsConversionLag = pgTable(
   },
   (table) => [primaryKey({ name: 'ads_conversion_lag_pk', columns: [table.accountId, table.conversionAction] }), index('ads_conversion_lag_tenant_idx').on(table.tenantId)]
 );
+
+// --- Google Ads · Avisos y tareas (29 nov 2026, migración 0093; docs/ads/DISENO-AVISOS-TAREAS.md, «Decisión final (v2)»):
+// quién recibe cada aviso y por dónde, el parte por persona, el estado de cada entrega y las tareas con aprobación. Sin
+// filas, todo sigue como antes (al dueño por Telegram; ninguna tarea).
+
+/** Destino «dueno», «gestor» o «p:<ficha>»; canales «», «telegram», «email» o «telegram,email». */
+export const adsAlertRoutes = pgTable(
+  'ads_alert_routes',
+  {
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    kind: varchar('kind', { length: 32 }).notNull(),
+    target: varchar('target', { length: 60 }).notNull(),
+    channels: varchar('channels', { length: 20 }).notNull().default(''),
+    updatedBy: varchar('updated_by', { length: 120 }),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [
+    primaryKey({ name: 'ads_alert_routes_pk', columns: [table.tenantId, table.kind, table.target] }),
+    check('ads_alert_routes_target_check', sql`${table.target} IN ('dueno', 'gestor') OR ${table.target} ~ '^p:[0-9a-f-]{36}$'`),
+    check('ads_alert_routes_channels_check', sql`${table.channels} IN ('', 'telegram', 'email', 'telegram,email')`)
+  ]
+);
+
+export const adsAlertPeople = pgTable(
+  'ads_alert_people',
+  {
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    target: varchar('target', { length: 60 }).notNull(),
+    parteChannels: varchar('parte_channels', { length: 20 }).notNull().default('telegram'),
+    updatedBy: varchar('updated_by', { length: 120 }),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [
+    primaryKey({ name: 'ads_alert_people_pk', columns: [table.tenantId, table.target] }),
+    check('ads_alert_people_target_check', sql`${table.target} = 'dueno' OR ${table.target} ~ '^p:[0-9a-f-]{36}$'`),
+    check('ads_alert_people_channels_check', sql`${table.parteChannels} IN ('', 'telegram', 'email', 'telegram,email')`)
+  ]
+);
+
+export const adsAlertDeliveries = pgTable(
+  'ads_alert_deliveries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    findingId: uuid('finding_id').references(() => adsFindings.id, { onDelete: 'cascade' }),
+    target: varchar('target', { length: 60 }).notNull(),
+    channel: varchar('channel', { length: 10 }).notNull(),
+    sort: varchar('sort', { length: 12 }).notNull(),
+    key: varchar('key', { length: 200 }).notNull(),
+    day: date('day').notNull(),
+    status: varchar('status', { length: 10 }).notNull().default('pendiente'),
+    attempts: integer('attempts').notNull().default(0),
+    lastError: text('last_error'),
+    nextAttemptAt: timestamp('next_attempt_at'),
+    fellBack: boolean('fell_back').notNull().default(false),
+    sentAt: timestamp('sent_at'),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (table) => [
+    unique('ads_alert_deliveries_key_unique').on(table.tenantId, table.key),
+    uniqueIndex('ads_alert_deliveries_finding_unique').on(table.findingId, table.target, table.channel).where(sql`${table.findingId} IS NOT NULL`),
+    index('ads_alert_deliveries_tenant_idx').on(table.tenantId, table.target, table.day),
+    index('ads_alert_deliveries_retry_idx').on(table.tenantId, table.status).where(sql`${table.status} = 'fallido'`),
+    check('ads_alert_deliveries_channel_check', sql`${table.channel} IN ('telegram', 'email')`),
+    check('ads_alert_deliveries_sort_check', sql`${table.sort} IN ('interrupcion', 'agrupado', 'parte', 'tecnico', 'prueba')`),
+    check('ads_alert_deliveries_status_check', sql`${table.status} IN ('pendiente', 'enviado', 'fallido', 'omitido')`)
+  ]
+);
+
+export const adsTaskRules = pgTable(
+  'ads_task_rules',
+  {
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    kind: varchar('kind', { length: 32 }).notNull(),
+    mode: varchar('mode', { length: 12 }).notNull().default('no'),
+    assignee: varchar('assignee', { length: 60 }),
+    dueDays: integer('due_days'),
+    updatedBy: varchar('updated_by', { length: 120 }),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [
+    primaryKey({ name: 'ads_task_rules_pk', columns: [table.tenantId, table.kind] }),
+    check('ads_task_rules_mode_check', sql`${table.mode} IN ('no', 'aprobacion', 'automatica')`),
+    check('ads_task_rules_assignee_check', sql`${table.assignee} IS NULL OR ${table.assignee} IN ('gestor', 'dueno') OR ${table.assignee} ~ '^p:[0-9a-f-]{36}$'`),
+    check('ads_task_rules_due_check', sql`${table.dueDays} IS NULL OR ${table.dueDays} BETWEEN 1 AND 60`)
+  ]
+);
+
+export const adsTaskProposals = pgTable(
+  'ads_task_proposals',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    findingId: uuid('finding_id')
+      .notNull()
+      .references(() => adsFindings.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id').references(() => adsAccounts.id, { onDelete: 'set null' }),
+    clientId: uuid('client_id'),
+    kind: varchar('kind', { length: 32 }).notNull(),
+    causeKey: varchar('cause_key', { length: 300 }).notNull(),
+    mode: varchar('mode', { length: 12 }).notNull(),
+    status: varchar('status', { length: 12 }).notNull().default('pendiente'),
+    simulated: boolean('simulated').notNull().default(false),
+    listId: varchar('list_id', { length: 50 }),
+    assigneeId: varchar('assignee_id', { length: 50 }),
+    assigneeName: varchar('assignee_name', { length: 255 }),
+    dueDate: date('due_date'),
+    taskRef: varchar('task_ref', { length: 64 }),
+    taskUrl: text('task_url'),
+    message: text('message'),
+    noticeKey: varchar('notice_key', { length: 200 }),
+    decidedBy: integer('decided_by').references(() => users.id, { onDelete: 'set null' }),
+    decidedByName: varchar('decided_by_name', { length: 120 }),
+    decidedVia: varchar('decided_via', { length: 12 }),
+    decidedAt: timestamp('decided_at'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [
+    unique('ads_task_proposals_finding_unique').on(table.findingId),
+    index('ads_task_proposals_status_idx').on(table.tenantId, table.status),
+    index('ads_task_proposals_cause_idx').on(table.tenantId, table.causeKey),
+    check('ads_task_proposals_mode_check', sql`${table.mode} IN ('aprobacion', 'automatica')`),
+    check('ads_task_proposals_status_check', sql`${table.status} IN ('pendiente', 'creando', 'creada', 'anotada', 'enlazada', 'descartada', 'caducada', 'fallida')`),
+    check('ads_task_proposals_via_check', sql`${table.decidedVia} IS NULL OR ${table.decidedVia} IN ('web', 'para_ti', 'telegram', 'automatica', 'encargar', 'sistema')`)
+  ]
+);
+export type AdsTaskProposalRow = typeof adsTaskProposals.$inferSelect;

@@ -93,7 +93,64 @@ export type TelegramOutbound = {
   sendTyping: (tenantId: string, chatId: string, action: 'typing' | 'record_voice', opts?: OutboundOptions) => Promise<void>;
   /** Aviso fiable al dueño por la cola de avisos (para resultados que llegan más tarde, como un trabajo de subagente). */
   notifyOwner: (tenantId: string, key: string, html: string, buttons?: OutboundButton[][], opts?: OutboundOptions) => Promise<void>;
+  /**
+   * Aviso fiable a UNA persona del equipo (por su miembro de ClickUp) por la misma cola de avisos (Avisos y tareas de
+   * Google Ads, 29 nov 2026). Devuelve false si no se puede entregar (sin Telegram configurado o la persona sin vincular):
+   * quien llama decide a quién se lo da en su lugar. `urgent`: no espera a «Empiezo» ni a la comida (hechos graves).
+   */
+  notifyMember?: (tenantId: string, clickupUserId: string, key: string, html: string, buttons?: OutboundButton[][], opts?: OutboundOptions & { urgent?: boolean }) => Promise<boolean>;
+  /** Un aviso con botones ya decidido por otra vía: pierde los botones y dice qué se hizo (`line`). */
+  closeNotice?: (tenantId: string, key: string, line: string) => Promise<void>;
 };
+
+// --- Equipo: quién es quién y correo interno (Avisos y tareas de Google Ads, 29 nov 2026) ---------------------------
+// Las fichas de equipo son de Operaciones. Un módulo que reparte avisos (Ads) necesita saber, de cada persona, su usuario,
+// su miembro de ClickUp, su correo, si tiene Telegram vinculado y su zona horaria, sin leer las tablas de Operaciones.
+export type TeamPerson = {
+  /** Ficha de equipo (ops_team_profiles.id). */
+  profileId: string;
+  name: string;
+  userId: number | null;
+  userEmail: string | null;
+  /** El usuario enlazado está borrado. */
+  userDeleted: boolean;
+  clickupUserId: string | null;
+  /** Correo de trabajo (el del miembro de ClickUp, como la jornada; si no, el del usuario). */
+  email: string | null;
+  telegramLinked: boolean;
+  timezone: string;
+  /** HH:MM en su zona. */
+  workStart: string;
+  /** 1 = lunes … 7 = domingo. */
+  workDays: number[];
+  isOwner: boolean;
+};
+export type TeamOwner = { name: string; clickupUserId: string; email: string | null; telegramLinked: boolean; userId: number | null };
+export type TeamDirectory = {
+  /** Fichas activas del equipo. */
+  people: (tenantId: string) => Promise<TeamPerson[]>;
+  /** Quien lleva las operaciones (dueño del token de la fuente de trabajo), o null si no está configurado. */
+  owner: (tenantId: string) => Promise<TeamOwner | null>;
+  /** ¿Este usuario es el dueño? (misma regla que «Mi bandeja»). */
+  isOwnerUser: (tenantId: string, userId: number) => Promise<boolean>;
+};
+/** Correo interno a una persona del equipo, nunca a un cliente. Clave de idempotencia obligatoria. */
+export type TeamMail = {
+  send: (tenantId: string, input: { email: string; key: string; subject: string; html: string }) => Promise<{ ok: boolean; error?: string }>;
+};
+const GT = globalThis as unknown as { __kijuTeamDirectory?: TeamDirectory | null; __kijuTeamMail?: TeamMail | null };
+export function setTeamDirectory(d: TeamDirectory): void {
+  GT.__kijuTeamDirectory = d;
+}
+export function teamDirectory(): TeamDirectory | null {
+  return GT.__kijuTeamDirectory ?? null;
+}
+export function setTeamMail(m: TeamMail): void {
+  GT.__kijuTeamMail = m;
+}
+export function teamMail(): TeamMail | null {
+  return GT.__kijuTeamMail ?? null;
+}
 
 type Registry = {
   tools: Map<string, AgentTool>;
@@ -461,6 +518,11 @@ export type NewTaskInput = {
   priority?: number | null;
   /** De dónde sale el encargo, para el equipo («Plan de mejora SEO de …»). */
   origin?: string | null;
+  /**
+   * Clave de idempotencia (29 nov 2026, Avisos y tareas de Google Ads): si ya hay un encargo con esta clave, no se crea
+   * otro y se devuelve ese. Sirve cuando el mismo encargo se puede pedir por varias vías a la vez.
+   */
+  dedupeKey?: string | null;
 };
 export type TaskOptions = {
   lists: { id: string; name: string }[];

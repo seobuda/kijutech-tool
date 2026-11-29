@@ -91,6 +91,8 @@ import { applyAdsNegativesAction, removeAdsWriteCredentialsAction, resumeAdsPaus
 import { closeMeasurementStepAction, confirmLeadListAction, deleteClientLeadDataAction, discardLeadListAction, markLeadAction, markLeadListSentElsewhereAction, markMeasurementChangeAction, pasteLeadReplyAction, prepareLeadListNowAction, refreshMeasurementPlanAction, runCaptureCheckAction, runLeadUploadsNowAction, saveLeadValuesAction, saveLeadsDmKeyAction, sendLeadListAction, sendMeasurementNoticeAction, setLeadClientAuthAction, setLeadPurgeHoldAction, setLeadSensitiveAction, setLeadSensitiveCaptureAction, setLeadTestConsentAction, setLeadUploadAction, setLeadUploadConfigAction, setLeadWeeklyListAction, setLeadsLegalAction, suppressLeadAction } from '@/lib/ads/lead-actions';
 import { createAdsExperimentAction, markAdsPlanReadAction, refreshAdsPlanSourcesAction, requestAdsAdDraftAction, respondAdsPlanItemAction, runAdsPlanNowAction, setAdsLeadQualityAction, setAdsLowVolumeCapAction, setAdsPlanSectorAction, setAdsSeparationReasonAction } from '@/lib/ads/plan-actions';
 import { addAdsDiagEventAction, applyAdsDiagCalibrationAction, removeAdsDiagEventAction, runAdsDiagnosisNowAction, scoreAdsDiagnosisAction, setAdsDiagnosisEnabledAction } from '@/lib/ads/diagnosis-actions';
+// Google Ads · Avisos y tareas (29 nov 2026): reparto y prueba (admin); aprobar o descartar tareas (dueño o admin).
+import { approveAdsTaskAction, discardAdsTaskAction, saveAdsRoutingAction, sendAdsSelfTestAction } from '@/lib/ads/avisos-actions';
 import ProjectsPage from '@/app/(dashboard)/dashboard/projects/page';
 import ArchivedProjectsPage from '@/app/(dashboard)/dashboard/projects/archived/page';
 import NewProjectPage from '@/app/(dashboard)/dashboard/projects/new/page';
@@ -296,7 +298,10 @@ const ACCIONES_ADMIN: [string, () => unknown][] = [
   // Google Ads (paso 6): interruptor del hallazgo 13, diagnosticar ahora y aplicar el umbral de la calibración, de administración.
   ['setAdsDiagnosisEnabledAction (Google Ads: encender el diagnóstico)', () => setAdsDiagnosisEnabledAction(true)],
   ['runAdsDiagnosisNowAction (Google Ads: diagnosticar ahora)', () => runAdsDiagnosisNowAction()],
-  ['applyAdsDiagCalibrationAction (Google Ads: aplicar el umbral)', () => applyAdsDiagCalibrationAction()]
+  ['applyAdsDiagCalibrationAction (Google Ads: aplicar el umbral)', () => applyAdsDiagCalibrationAction()],
+  // Google Ads · Avisos y tareas (29 nov 2026): el reparto (entrada no válida: nunca llega a guardar) y la prueba, de administración.
+  ['saveAdsRoutingAction (Google Ads: reparto de avisos)', () => saveAdsRoutingAction({ routes: [{ kind: 'x', target: 'y', channels: 'z' }], people: [], tasks: [] })],
+  ['sendAdsSelfTestAction (Google Ads: enviarme una prueba)', () => sendAdsSelfTestAction()]
 ];
 const ACCIONES_EDITOR: [string, () => unknown][] = [
   ['requestBriefAction (SEO: preparar brief)', () => requestBriefAction(ZERO, 'reforma cocina', null, null)],
@@ -452,7 +457,10 @@ const ACCIONES_EDITOR: [string, () => unknown][] = [
   // Google Ads (paso 6): puntuar un diagnóstico y el calendario del diagnóstico, de edición.
   ['scoreAdsDiagnosisAction (Google Ads: puntuar diagnóstico)', () => scoreAdsDiagnosisAction(ZERO, 'acertado')],
   ['addAdsDiagEventAction (Google Ads: apuntar en el calendario)', () => addAdsDiagEventAction({ accountId: ZERO, kind: 'cierre', day: '2026-08-01', title: 'Vacaciones' })],
-  ['removeAdsDiagEventAction (Google Ads: quitar del calendario)', () => removeAdsDiagEventAction(ZERO)]
+  ['removeAdsDiagEventAction (Google Ads: quitar del calendario)', () => removeAdsDiagEventAction(ZERO)],
+  // Google Ads · Avisos y tareas (29 nov 2026): aprobar o descartar una tarea exige edición (y además ser el dueño o admin).
+  ['approveAdsTaskAction (Google Ads: aprobar tarea)', () => approveAdsTaskAction(ZERO)],
+  ['discardAdsTaskAction (Google Ads: descartar tarea)', () => discardAdsTaskAction(ZERO)]
 ];
 
 describe('sin sesión no se accede a nada privado', () => {
@@ -599,6 +607,9 @@ describe('un editor no puede tocar tokens, automatizaciones ni usuarios', () => 
     expect(await outcome(() => inboxRejectProposal(ZERO))).toBe('denegado');
     expect(await outcome(() => approveEmailReplyAction(ZERO))).toBe('denegado');
     expect(await outcome(() => rejectEmailReplyAction(ZERO))).toBe('denegado');
+    // Google Ads · Avisos y tareas: un editor que no es el dueño no aprueba ni descarta tareas (comprobado en el servidor).
+    expect(await outcome(() => approveAdsTaskAction(ZERO))).toBe('denegado');
+    expect(await outcome(() => discardAdsTaskAction(ZERO))).toBe('denegado');
     // Para ti: tampoco decide las propuestas de los agentes (✅ Hacerlo / ✖️ Descartar).
     expect(await outcome(() => decideAgentToolAction(ZERO, true))).toBe('denegado');
     expect(await outcome(() => decideAgentToolAction(ZERO, false))).toBe('denegado');

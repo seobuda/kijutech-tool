@@ -652,6 +652,13 @@
       "when": 1799200000000,
       "tag": "0092_ads_planificacion",
       "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1799300000000,
+      "tag": "0093_ads_avisos_tareas",
+      "breakpoints": true
     }
   ]
 }

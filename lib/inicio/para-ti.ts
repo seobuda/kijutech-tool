@@ -6,14 +6,14 @@
 import 'server-only';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { adsAccounts, adsFindings, agtDepartments, agtTeamQuestions, clientMemory, clients, estSuggestions, findings, kbArticles, opsAgentActions, opsInboundEmails, projects, seoLocalPlaces, seoPlanItems, type AgtTeamQuestion } from '@/lib/db/schema';
+import { adsAccounts, adsFindings, adsTaskProposals, agtDepartments, agtTeamQuestions, clientMemory, clients, estSuggestions, findings, kbArticles, opsAgentActions, opsInboundEmails, projects, seoLocalPlaces, seoPlanItems, type AgtTeamQuestion } from '@/lib/db/schema';
 import { listErrorGroups } from '@/lib/core/errors';
 import { getInbox, type InboxItem } from '@/lib/operaciones/inbox';
 import { getPendingEmailProposals, type PendingEmail } from '@/lib/operaciones/owner-queue';
 import { pendingEmailProposal } from '@/lib/operaciones/email-agent';
 import { pendingClientMessages, type PendingMessage } from '@/lib/core/comms';
 
-export type KindKey = 'bloqueos' | 'revisiones' | 'correos' | 'mensajes' | 'dudas' | 'agente' | 'estratega' | 'seo' | 'ads' | 'fichas' | 'base' | 'errores';
+export type KindKey = 'bloqueos' | 'revisiones' | 'correos' | 'mensajes' | 'dudas' | 'agente' | 'estratega' | 'seo' | 'ads' | 'adsTareas' | 'fichas' | 'base' | 'errores';
 export type DeptKey = 'operaciones' | 'cuentas' | 'sistema';
 
 export const KINDS: Record<KindKey, { label: string; dept: DeptKey; urgent: boolean; ownerOnly: boolean }> = {
@@ -30,6 +30,8 @@ export const KINDS: Record<KindKey, { label: string; dept: DeptKey; urgent: bool
   seo: { label: 'Plan de mejora SEO por aprobar', dept: 'cuentas', urgent: false, ownerOnly: false },
   // Google Ads paso 2 (28 nov 2026): interrupciones abiertas y hallazgos vencidos de cuentas reales (nunca las simuladas).
   ads: { label: 'Google Ads: urgente o vencido', dept: 'cuentas', urgent: true, ownerOnly: false },
+  // Avisos y tareas de Google Ads (29 nov 2026): propuestas de tarea por aprobar; las decide el dueño (o un admin, en Hoy).
+  adsTareas: { label: 'Google Ads: tareas por aprobar', dept: 'cuentas', urgent: false, ownerOnly: true },
   fichas: { label: 'Cambios propuestos en fichas', dept: 'cuentas', urgent: false, ownerOnly: false },
   base: { label: 'Entradas de la base por revisar', dept: 'operaciones', urgent: false, ownerOnly: false }
 };
@@ -146,6 +148,7 @@ export async function getParaTi(tenantId: string): Promise<ParaTi> {
     if (Number(e.crit) > 0) push({ key: `se-${e.projectId}-critico`, kind: 'seo', title: `${Number(e.crit)} problema(s) crítico(s) en ${e.project}`, detail: 'Mira el Resumen del proyecto', clientName: e.client, since: new Date(e.since), href: `/dashboard/projects/${e.projectId}/resumen`, urgent: true });
   }
   for (const a of await adsAttention(tenantId)) push({ key: `ads-${a.accountId}`, kind: 'ads', title: `${Number(a.n)} hallazgo(s) de Google Ads en ${a.account ?? 'una cuenta'}`, detail: clip(a.title, 140), clientName: a.client, since: new Date(a.since), href: `/dashboard/ads/cuentas/${a.accountId}` });
+  for (const t of await adsTaskProposalsPending(tenantId)) push({ key: `adst-${t.id}`, kind: 'adsTareas', title: `Tarea propuesta: ${clip(t.title, 120)}`, detail: t.account ? `Google Ads · ${t.account}` : 'Google Ads', clientName: t.client, since: t.createdAt, href: '/dashboard/ads#tareas' });
   for (const pl of seoPlaces) push({ key: `sf-${pl.clientId}`, kind: 'seo', title: `Confirmar su ficha de Google: ${pl.title}`, detail: 'Sin confirmar no se vigila la ficha ni se mide el mapa', clientName: pl.client, since: pl.since, href: pl.projectId ? `/dashboard/projects/${pl.projectId}/local` : '/dashboard/projects' });
   for (const m of memory) push({ key: `m-${m.id}`, kind: 'fichas', title: clip(m.text, 140) ?? '', detail: m.kind, clientName: m.client, since: m.createdAt, href: `/dashboard/clientes/${m.clientId}?tab=memoria` });
   for (const g of errors) push({ key: `e-${g.id}`, kind: 'errores', title: g.title, detail: `${g.source}${g.area ? ` · ${g.area}` : ''} · ${g.occurrences} vez/veces`, clientName: null, since: g.firstSeen, href: `/dashboard/errores?id=${g.id}` });
@@ -287,4 +290,17 @@ async function adsAttention(tenantId: string): Promise<{ accountId: string; acco
     .groupBy(adsAccounts.id, adsAccounts.name, clients.name)
     .limit(LIMIT);
   return rows.map((r) => ({ ...r, n: Number(r.n), since: new Date(r.since) }));
+}
+
+/** Avisos y tareas de Google Ads (29 nov 2026): propuestas de tarea por aprobar de cuentas reales (lectura; capa de aplicación). */
+async function adsTaskProposalsPending(tenantId: string): Promise<{ id: string; title: string; account: string | null; client: string | null; createdAt: Date }[]> {
+  return db
+    .select({ id: adsTaskProposals.id, title: adsFindings.title, account: adsAccounts.name, client: clients.name, createdAt: adsTaskProposals.createdAt })
+    .from(adsTaskProposals)
+    .innerJoin(adsFindings, eq(adsFindings.id, adsTaskProposals.findingId))
+    .leftJoin(adsAccounts, eq(adsAccounts.id, adsTaskProposals.accountId))
+    .leftJoin(clients, eq(clients.id, adsTaskProposals.clientId))
+    .where(and(eq(adsTaskProposals.tenantId, tenantId), eq(adsTaskProposals.simulated, false), inArray(adsTaskProposals.status, ['pendiente', 'fallida'])))
+    .orderBy(asc(adsTaskProposals.createdAt))
+    .limit(LIMIT);
 }
