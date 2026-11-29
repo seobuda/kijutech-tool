@@ -11,6 +11,7 @@ import {
   adsAdGroupPolicyDaily,
   adsBudgets,
   adsCampaigns,
+  adsCampaignStatusDaily,
   adsChangeEvents,
   adsConversionActions,
   adsDailyCampaign,
@@ -25,6 +26,7 @@ import {
   users
 } from '@/lib/db/schema';
 import type { ActionIn, BudgetIn, CampaignIn, ChangeIn, ConversionIn, DailyIn, HourlyIn, LandingIn, PolicyIn } from '@/lib/ads/finding-rules';
+import type { BiddingDay } from '@/lib/ads/bidding-status';
 
 const n = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
 const nOrNull = (v: unknown) => (v === null || v === undefined ? null : Number(v));
@@ -42,6 +44,8 @@ export type AccountRaw = {
   changes: ChangeIn[];
   conversions: ConversionIn[];
   actions: ActionIn[];
+  /** Mejora G3: estado de Smart Bidding por campaña y día (id nativo). */
+  bidding: BiddingDay[];
 };
 
 /** Todo lo que necesitan las reglas de una cuenta, desde `from` (días) y desde `hourlyFrom` (horas). */
@@ -66,6 +70,10 @@ export async function loadAccountRaw(accountId: string, from: string, hourlyFrom
     .where(and(eq(adsDailyConversion.accountId, accountId), gte(adsDailyConversion.day, from)))
     .groupBy(adsDailyConversion.conversionAction, adsDailyConversion.day);
   const actions = await db.select().from(adsConversionActions).where(eq(adsConversionActions.accountId, accountId));
+  const bidding = await db
+    .select({ campaignId: adsCampaignStatusDaily.campaignId, day: adsCampaignStatusDaily.day, biddingStatus: adsCampaignStatusDaily.biddingStatus })
+    .from(adsCampaignStatusDaily)
+    .where(and(eq(adsCampaignStatusDaily.accountId, accountId), gte(adsCampaignStatusDaily.day, from)));
   return {
     campaigns: camps.map((c) => ({ nativeId: c.nativeId, name: c.name, status: c.status, servingStatus: c.servingStatus, channelType: c.channelType, budgetNativeId: c.budgetNativeId, startDate: c.startDate, endDate: c.endDate, adSchedule: c.adSchedule ?? null, datesError: typeof c.attrs?.datesError === 'string' ? c.attrs.datesError : null })),
     budgets: budgets.map((b) => ({ nativeId: b.nativeId, amount: nOrNull(b.amount), period: b.period, status: b.status })),
@@ -76,7 +84,8 @@ export async function loadAccountRaw(accountId: string, from: string, hourlyFrom
     landing: landing.map((l) => ({ url: l.url, urlNormalized: l.urlNormalized, cost7d: n(l.cost7d), clicks7d: n(l.clicks7d), lastCheckAt: l.lastCheckAt, lastCheckStatus: l.lastCheckStatus, lastCheckOk: l.lastCheckOk, consecutiveFailures: l.consecutiveFailures, campaignNativeIds: l.campaignNativeIds ?? [], formStatus: l.formStatus, formSeenAt: l.formSeenAt, formChangedAt: l.formChangedAt, formFailures: l.formFailures, formSummary: l.formSummary ?? {} })),
     changes: changes.map((c) => ({ changeAt: c.changeAt, userEmail: c.userEmail, actorClass: c.actorClass, clientType: c.clientType, resourceType: c.resourceType, campaignNativeId: c.campaignNativeId, operation: c.operation, changedFields: c.changedFields ?? [], newValue: c.newValue ?? null })),
     conversions: conv.map((c) => ({ conversionAction: c.action, day: c.day, conversionsByConvDate: n(c.v) })),
-    actions: actions.map((a) => ({ resourceName: a.resourceName, name: a.name, primaryForGoal: a.primaryForGoal, includeInConversions: a.includeInConversions, status: a.status, category: a.category, type: a.type }))
+    actions: actions.map((a) => ({ resourceName: a.resourceName, name: a.name, primaryForGoal: a.primaryForGoal, includeInConversions: a.includeInConversions, status: a.status, category: a.category, type: a.type, countingType: a.countingType })),
+    bidding: bidding.map((b) => ({ campaign: nativeOf.get(b.campaignId) ?? b.campaignId, day: b.day, biddingStatus: b.biddingStatus }))
   };
 }
 

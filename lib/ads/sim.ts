@@ -44,6 +44,11 @@ type SimAccount = {
   mccAction?: boolean;
   /** Paso 2 (escenario «medición rota»): la acción «Formulario» deja de contar desde hace N días con los clics de siempre. */
   brokenFormDaysAgo?: number;
+  /**
+   * Mejora D9 (escenario «medición inflada»): desde hace N días la etiqueta del formulario salta en cada recarga de la
+   * página de gracias y la acción cuenta «todas»: Google cuenta `factor` veces cada envío; al CRM llegan los de verdad.
+   */
+  inflatedForm?: { daysAgo: number; factor: number };
   /** Paso 5: parte de las conversiones que son llamadas (0,4 si no se dice). */
   callShare?: number;
   /** Paso 5 (LLA-03): las llamadas dejan de llegar desde hace N días (número de seguimiento caducado); los formularios no. */
@@ -113,6 +118,10 @@ const ACCOUNTS: SimAccount[] = [
     startDaysAgo: 300,
     autoTagging: false,
     crmBrokenDaysAgo: 4,
+    // Mejora D9: formulario contado 3 veces desde hace 7 días (toda la ventana de la prueba). Va en Reformas porque es la
+    // única cuenta cuyos escenarios no dependen de sus conversiones (PMax parada, CPC del 17 ago, CRM caído); como el
+    // CRM caído (hallazgo 5) manda sobre la medición (12), aquí la medición inflada queda como evidencia del 5.
+    inflatedForm: { daysAgo: 7, factor: 3 },
     campaigns: [
       { id: '4400001', name: 'Búsqueda · Reformas', type: 'SEARCH', daily: 40, cpc: 1.4, cr: 0.03 },
       { id: '4400002', name: 'PMax · Reformas', type: 'PERFORMANCE_MAX', daily: 25, cpc: 0.7, cr: 0.02, stoppedDaysAgo: 1 }
@@ -203,7 +212,8 @@ function fullDay(acc: SimAccount, c: SimCampaign, day: string, today: string): D
   // Medición rota: el formulario deja de contar (las llamadas siguen); los clics no cambian.
   const broken = acc.brokenFormDaysAgo !== undefined && day >= addDays(today, -acc.brokenFormDaysAgo);
   const realForm = Math.max(0, conv - callBase - mcc);
-  const form = broken ? 0 : realForm;
+  const inflated = acc.inflatedForm !== undefined && day >= addDays(today, -acc.inflatedForm.daysAgo);
+  const form = broken ? 0 : inflated ? realForm * acc.inflatedForm!.factor : realForm;
   // Paso 5 (LLA-03): número de seguimiento caducado: las llamadas desaparecen, los formularios siguen.
   const call = acc.callsStoppedDaysAgo !== undefined && day >= addDays(today, -acc.callsStoppedDaysAgo) ? 0 : callBase;
   const whatsapp = poisson(clicks * 0.02, rnd);
@@ -374,7 +384,7 @@ function rowsFor(acc: SimAccount, query: AdsQuery, now: Date): ApiRow[] {
         );
     case 'conversion_actions': {
       const base = [
-        { n: 1, name: 'Formulario de contacto', category: 'SUBMIT_LEAD_FORM', type: 'WEBPAGE', primary: true, include: true, counting: 'ONE_PER_CLICK' },
+        { n: 1, name: 'Formulario de contacto', category: 'SUBMIT_LEAD_FORM', type: 'WEBPAGE', primary: true, include: true, counting: acc.inflatedForm ? 'MANY_PER_CLICK' : 'ONE_PER_CLICK' },
         { n: 2, name: 'Llamada desde el anuncio', category: 'PHONE_CALL_LEAD', type: 'AD_CALL', primary: true, include: true, counting: 'ONE_PER_CLICK' },
         { n: 3, name: 'Clic en WhatsApp', category: 'CONTACT', type: 'WEBPAGE', primary: false, include: false, counting: 'MANY_PER_CLICK' }
       ];
