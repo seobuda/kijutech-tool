@@ -16,7 +16,7 @@ import { fichaFor } from '@/lib/ads/audit';
 import { saveAuditData, auditDataRows } from '@/lib/ads/audit-store';
 import { SIM_FICHAS } from '@/lib/ads/sim';
 import { addDays, zonedParts } from '@/lib/ads/rules';
-import { provisionalGoal, type FindingKind, type RuleResult } from '@/lib/ads/finding-rules';
+import { isInflatedMeasurement, provisionalGoal, type FindingKind, type RuleResult } from '@/lib/ads/finding-rules';
 import * as store from '@/lib/ads/store';
 import * as fs from '@/lib/ads/findings-store';
 import * as ts from '@/lib/ads/term-store';
@@ -191,8 +191,27 @@ async function keywordsOf(tenantId: string, accountId: string, st: { extraErrors
   return { map: m, known };
 }
 
-async function measurementBroken(tenantId: string, accountId: string): Promise<boolean> {
-  return (await fs.liveFindings(tenantId, accountId)).some((f) => f.kind === 'medicion_rota' && f.status === 'abierto');
+/** Rama de la medición rota abierta de la cuenta (hallazgo 12): «cero», «inflada», las dos o ninguna. */
+export type MeasurementGate = { broken: boolean; branch: 'cero' | 'inflada' | 'ambas' | null; judgeOff: boolean; statOff: boolean };
+
+/**
+ * Tanda 3 (M7 de la revisión experta de la tanda 2): qué apaga en el lote una medición rota abierta.
+ * - Rama «cero» (los contactos dejaron de contarse): juez y estadística apagados. Un término que sí convierte parecería
+ *   no convertir y se propondría como negativa.
+ * - Rama «inflada» (se cuentan de más): la estadística sigue apagada (la tasa de la cuenta está inflada y cortaría antes
+ *   de tiempo), pero el juez sigue: contar de más nunca crea un falso «sin conversiones», solo protege de más.
+ * El lote dice siempre qué rama está abierta.
+ */
+export function measurementGateOf(rows: { kind: string; status: string; title?: string | null; evidence?: unknown }[]): MeasurementGate {
+  const open = rows.filter((f) => f.kind === 'medicion_rota' && f.status === 'abierto');
+  if (!open.length) return { broken: false, branch: null, judgeOff: false, statOff: false };
+  const inflated = open.filter((f) => isInflatedMeasurement(f)).length;
+  const branch = inflated === open.length ? 'inflada' : inflated ? 'ambas' : 'cero';
+  return { broken: true, branch, judgeOff: branch !== 'inflada', statOff: true };
+}
+
+async function measurementGate(tenantId: string, accountId: string): Promise<MeasurementGate> {
+  return measurementGateOf(await fs.liveFindings(tenantId, accountId));
 }
 
 // --- 3. Hallazgo 9 --------------------------------------------------------------------------------------------------------
@@ -236,6 +255,8 @@ export type BatchSummary = {
   judge: { mode: string; reason: string | null; asked: number; cached: number; calls: number; failed: number; wanted: number; capped: number; costUsd?: number };
   embeddings: { used: boolean; simHigh: number | null; error: string | null; embedded: number };
   measurementBroken: boolean;
+  /** Tanda 3 (M7): rama de la medición rota abierta y qué apagó (sin campo en los lotes anteriores). */
+  measurement?: MeasurementGate;
   stat: { enabled: boolean; reason: string | null; threshold: number | null; falsePositive: number | null };
   sources: Record<string, string | null>;
 };
@@ -262,7 +283,7 @@ export async function buildBatch(tenantId: string, accountId: string, opts: { no
   const aggs = aggregateTerms(rows, win, today);
   const { ficha, noOfrece, protegidos } = await termFicha(tenantId, acc, now);
   const cpl = await cplOf(tenantId, acc, today);
-  const broken = await measurementBroken(tenantId, acc.id);
+  const measurement = await measurementGate(tenantId, acc.id);
   const historyDays = st.historyFrom ? Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${st.historyFrom}T12:00:00Z`)) / 86_400_000) : 0;
 
   // Simulación previa (regla 5 de 5.3): cada 30 días o si cambia el CPL máximo.
@@ -284,7 +305,7 @@ export async function buildBatch(tenantId: string, accountId: string, opts: { no
   const simHigh = simRun.values.size ? relativeSimHigh(hardSims, t.terminosSimSuelo) : null;
 
   const gate: JudgeGate = await judgeGate(tenantId, Boolean(acc.simulated), Number(settings.aiMonthlyCapUsd), now);
-  const ctx: TermCtx = { ficha, noOfrece, protegidos, cpl: cpl.value, t, stat: statOn ? { rho: c.rho!.rho, threshold: c.threshold! } : null, historyFrom: st.historyFrom, measurementBroken: broken, judgeAllowed: gate.mode !== 'apagado', simHigh };
+  const ctx: TermCtx = { ficha, noOfrece, protegidos, cpl: cpl.value, t, stat: statOn && !measurement.statOff ? { rho: c.rho!.rho, threshold: c.threshold! } : null, historyFrom: st.historyFrom, measurementBroken: measurement.judgeOff, judgeAllowed: gate.mode !== 'apagado', simHigh };
   const sim = (a: TermAgg) => simRun.values.get(a.termNorm) ?? null;
 
   // Pasada 1 sin juez: quién lo querría. Con tope por lote. Mejora D8: la cola larga también entra; primero los muy poco
@@ -336,7 +357,7 @@ export async function buildBatch(tenantId: string, accountId: string, opts: { no
 
   // Lote anterior abierto: lo aprobado sin aplicar pasa al nuevo (con su decisión); el anterior queda sustituido. Todo en
   // una transacción con candado por cuenta (revisor, importante 3): o se hace entero o no se hace, y dos lotes a la vez no.
-  const summary = summarize(classes, aggs, drafts, built, cpl, gate, jr, wanted.length, simRun, simHigh, broken, c, st, campaigns);
+  const summary = summarize(classes, aggs, drafts, built, cpl, gate, jr, wanted.length, simRun, simHigh, measurement, c, st, campaigns);
   summary.hidden = hiddenSpend(await ts.campaignDaily(tenantId, acc.id, win.from), rows, (await fs.coveredDaysByAccount([acc.id], win.from, win.to)).get(acc.id) ?? new Set(), win);
   if (!kw.known) summary.blocked.unshift({ text: 'frases y fragmentos', campaign: 'todas', by: 'sin palabras clave activas al día: solo se proponen exactas' });
   const reviewOn = (m: number | null) => (m ? addDays(today, Math.round(m * 30.4)) : null);
@@ -431,7 +452,7 @@ function calibrateAccount(aggs: Map<string, TermAgg>, ficha: TermFicha | null, p
   return cal;
 }
 
-function summarize(classes: TermClass[], aggs: Map<string, TermAgg>, drafts: ProposalDraft[], built: ReturnType<typeof buildProposals>, cpl: Cpl, gate: JudgeGate, jr: Awaited<ReturnType<typeof judgeTerms>>, wanted: number, simRun: Awaited<ReturnType<typeof similarities>>, simHigh: number | null, broken: boolean, cal: Calibration, st: NonNullable<Awaited<ReturnType<typeof ts.termAccount>>>, campaigns: Map<string, { name: string | null }>): BatchSummary {
+function summarize(classes: TermClass[], aggs: Map<string, TermAgg>, drafts: ProposalDraft[], built: ReturnType<typeof buildProposals>, cpl: Cpl, gate: JudgeGate, jr: Awaited<ReturnType<typeof judgeTerms>>, wanted: number, simRun: Awaited<ReturnType<typeof similarities>>, simHigh: number | null, measurement: MeasurementGate, cal: Calibration, st: NonNullable<Awaited<ReturnType<typeof ts.termAccount>>>, campaigns: Map<string, { name: string | null }>): BatchSummary {
   const groups = new Map<TermMotive, { count: number; cost: number }>();
   for (const d of drafts) {
     const g = groups.get(d.motive) ?? groups.set(d.motive, { count: 0, cost: 0 }).get(d.motive)!;
@@ -460,7 +481,8 @@ function summarize(classes: TermClass[], aggs: Map<string, TermAgg>, drafts: Pro
     cpl: { value: cpl.value, source: cpl.source, note: cpl.note },
     judge: { mode: gate.mode, reason: gate.reason, asked: jr.asked, cached: jr.cached, calls: jr.calls, failed: jr.failed, wanted, capped: Math.max(0, wanted - jr.verdicts.size), costUsd: Math.round(jr.costUsd * 10000) / 10000 },
     embeddings: { used: simRun.values.size > 0, simHigh, error: simRun.error, embedded: simRun.embedded },
-    measurementBroken: broken,
+    measurementBroken: measurement.broken,
+    measurement,
     stat: { enabled: Boolean(cal.enabled), reason: cal.reason, threshold: cal.threshold, falsePositive: cal.falsePositive },
     sources: { terminos: st.lastError, pmax: st.extraErrors?.pmax ?? null, origen: st.extraErrors?.origen ?? null, palabras: st.extraErrors?.palabras ?? null }
   };

@@ -2414,3 +2414,48 @@ Fuente: `docs/ads/PLAN-HASTA-CUENTA-REAL.md` §2.2 y R6. Sin migración: se usan
 - **Encaje de A4 y A5 (esperan a Enric):** la guardia fuera de horario y el escalado se apoyan en `isFactFinding` (qué es
   urgente), en `ads_alert_deliveries` (quién lo recibió y cuándo) y en los botones de respuesta (primera respuesta), sin
   rehacer nada de esto.
+
+## Mejora tanda 3 (encender): festivos, guardas de la parada, desbocada por días de servicio, G3 y M7
+
+Lo que `docs/ads/REVISION-FABLE-TANDA2.md` manda hacer «antes de encender cada aviso en una cuenta real» (§4, puntos 1-6;
+D4, D3 y G3 del §2), salvo D9-2 y D9-3 (otro desarrollador). Sin migración.
+
+**Festivos (D4-1).** `lib/ads/festivos-es.ts`: nacionales y autonómicos de 2026 y 2027 copiados de los anexos del BOE
+(resoluciones de la Dirección General de Trabajo de 17 oct 2025 y 8 oct 2026), con un festivo por fila y dónde lo es.
+Comunidad (`guessRegion`): local principal de la ficha (código postal → provincia → comunidad; si no, región o ciudad
+escritas), si no todos los locales cuando coinciden, si no las ubicaciones positivas de las campañas (`objetivos_geo`
+de la auditoría, `canonical_name` de Google). Sin comunidad: solo los nacionales (los 19 territorios), y el título del
+festivo dice por qué. `calendarFor` los suma como `festivo` de ámbito agencia; un día ya cubierto por un festivo apuntado
+(cuenta, agencia o núcleo) no se duplica: lo apuntado manda. Las cuentas simuladas no los llevan. No están: fiestas
+insulares de Canarias, Arán y locales. El 15 ago 2027 (domingo) se incluye aunque el BOE no lo liste.
+
+**Guardas de la parada.**
+- D4-3: `stoppedWindow` alarga el tramo mientras alguna semana de referencia esté a cero en él; si al tope sigue,
+  `refZero` y ni la regla 1 ni la 4 afirman (la causa queda en `uncheckedCauses`). En la diaria, un cero ayer con alguna
+  semana de referencia también a cero ese día, lo mismo.
+- D4-2: `monthLimitReached`: gasto del mes del presupuesto (compartido entero; hasta ayer en la diaria, más lo de hoy del
+  latido en la horaria) ≥ `paradaLimiteMesPct` (0,97, editable) × 30,4 × diario → nota, no parada. Con días sin cubrir la
+  suma es un mínimo (si no llega, no se presume).
+- D4-4: `recentOwnChange`: cambio de la agencia o de su herramienta en la campaña o su presupuesto (CAMPAIGN,
+  CAMPAIGN_BUDGET, BIDDING_STRATEGY, AD_GROUP, AD_GROUP_CRITERION; campos de importe, puja, objetivo o estado) el día
+  evaluado o los 2 anteriores → parte, gravedad y confianza media, y lo cita. En las dos ramas de la parada.
+
+**Desbocada del mes (D3 b).** `serviceDaysOfMonth`: permitido = 30,4 × diario × días de servicio transcurridos ÷ días de
+servicio del mes, según la programación semanal de las campañas del presupuesto (sin programación sale lo de antes).
+
+**G3.** Solo rebaja «aprendiendo» con ≤ 21 días seguidos (`biddingLowers`); de cuenta, con la parte de clics de esas
+campañas. Limitada, mal configurada y > 21 días: se mencionan, con su motivo, sin rebajar. `ritmo_gasto` pasa a
+«aritmética de presupuesto»: se menciona y no se rebaja.
+
+**M7.** `measurementGateOf` (lib/ads/terms.ts): rama inflada → estadística apagada, juez encendido; rama cero o las dos →
+ambos apagados. El resumen del lote guarda `measurement` y la pantalla dice la rama.
+
+**Decisiones** (protocolo abreviado: datos y reglas puras, fáciles de deshacer; sin auditoría Opus aparte):
+1. Festivos como datos del módulo y no tabla del núcleo: si otro módulo los necesita, se mueven al núcleo (pendiente).
+2. Comunidad por código postal antes que por texto (es inequívoco); con locales en varias comunidades sin principal, solo
+   nacionales (cargar los de una sola sería inventar).
+3. Cuentas simuladas sin festivos reales: sus escenarios dependen de «hoy».
+4. «Cambio propio» = agencia o herramienta, como pide D4-4; el cambio del cliente o de Google sigue interrumpiendo (y ya
+   sale en «cambio ajeno»).
+5. Días de servicio solo por la programación semanal, no por fechas de inicio y fin (cómo reparte Google el límite de un
+   mes empezado a medias no está comprobado).

@@ -134,6 +134,9 @@ export type Thresholds = {
   /** D6: confirmaciones: cuota perdida por presupuesto de 7 días, o impresiones de la tarde frente a las de referencia. */
   agotadoCuotaPerdida: number;
   agotadoTardePct: number;
+  // --- Tanda 3 (guardas de «parada» antes de encenderla en una cuenta real; revisión experta de la tanda 2, D4-2) ---
+  /** D4-2: parte del límite mensual (30,4 × el diario) gastada a partir de la cual un cero no es «parada». */
+  paradaLimiteMesPct: number;
 };
 
 export const DEFAULT_THRESHOLDS: Thresholds = {
@@ -217,7 +220,10 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
   ritmoBandaMedia: 0.15,
   agotadoMinDias: 3,
   agotadoCuotaPerdida: 0.1,
-  agotadoTardePct: 0.4
+  agotadoTardePct: 0.4,
+  // --- Tanda 3 ---
+  // 0,97 y no 1: Google suele repartir antes de cortar en seco [sin comprobar con una cuenta real].
+  paradaLimiteMesPct: 0.97
 };
 
 /** Límites de cada umbral editable en Ajustes (min, max) y su texto. */
@@ -297,7 +303,9 @@ export const THRESHOLD_LIMITS: Record<keyof Thresholds, { min: number; max: numb
   ritmoBandaMedia: { min: 0.02, max: 1, label: 'Ritmo: banda del día 11 al 15 (0,15 = ±15 %)' },
   agotadoMinDias: { min: 1, max: 7, label: 'Agotado: días de los últimos 7 con el presupuesto agotado antes de la hora' },
   agotadoCuotaPerdida: { min: 0.01, max: 0.9, label: 'Agotado: cuota perdida por presupuesto en 7 días que lo confirma (0,10 = 10 %)' },
-  agotadoTardePct: { min: 0.05, max: 1, label: 'Agotado: impresiones de la tarde por debajo de esta parte de las habituales lo confirman' }
+  agotadoTardePct: { min: 0.05, max: 1, label: 'Agotado: impresiones de la tarde por debajo de esta parte de las habituales lo confirman' },
+  // --- Tanda 3 ---
+  paradaLimiteMesPct: { min: 0.5, max: 1.1, label: 'Parada: parte del límite mensual del presupuesto (30,4 × el diario) ya gastada a partir de la cual un cero no es «parada»' }
 };
 
 /** Umbrales guardados (parciales y quizá mal formados) → umbrales completos dentro de sus límites. */

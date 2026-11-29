@@ -360,11 +360,15 @@ function serviceHoursBack(serves: (h: number) => boolean, through: number, n: nu
   return out.reverse();
 }
 
-export type StoppedWindow = { hours: number[]; expected: number; today: number };
+export type StoppedWindow = { hours: number[]; expected: number; today: number; /** Tanda 3 (D4-3): alguna semana de referencia también tuvo 0 en el tramo. */ refZero?: boolean };
 /**
  * D4: tramo de hoy para decidir «parada». Empieza con las 3 últimas horas de servicio y se alarga hacia atrás (como mucho
  * `paradaMaxHoras`) hasta que las impresiones esperadas (media del mismo tramo en las semanas de referencia) lleguen a
  * `paradaMinImpresiones`. Si hoy hubo alguna impresión en el tramo, se para ahí: no está parada. null = aún no hay 3 horas.
+ *
+ * Tanda 3 (D4-3): Poisson es optimista si las impresiones van a rachas. Guarda sin distribución: si alguna semana de
+ * referencia también tuvo 0 impresiones en el tramo, se sigue alargando como si lo esperado no llegara; si al final del
+ * tramo máximo alguna sigue a cero, `refZero` y quien llama no afirma «parada».
  */
 export function stoppedWindow(a: AccountInput, serves: (h: number) => boolean, campaign: string | null, refs: string[]): StoppedWindow | null {
   if (a.hourlyThrough === null || !refs.length) return null;
@@ -372,12 +376,75 @@ export function stoppedWindow(a: AccountInput, serves: (h: number) => boolean, c
   for (let n = 3; n <= Math.max(3, a.t.paradaMaxHoras); n++) {
     const hours = serviceHoursBack(serves, a.hourlyThrough, n);
     if (hours.length < n) break;
-    const expected = refs.reduce((s, d) => s + hourSum(a.hourly, d, hours, campaign, 'impressions'), 0) / refs.length;
+    const perRef = refs.map((d) => hourSum(a.hourly, d, hours, campaign, 'impressions'));
+    const expected = perRef.reduce((s, v) => s + v, 0) / refs.length;
     const today = hourSum(a.hourly, a.today, hours, campaign, 'impressions');
-    last = { hours, expected, today };
-    if (today > 0 || expected >= a.t.paradaMinImpresiones) break;
+    const refZero = perRef.some((v) => v === 0);
+    last = refZero ? { hours, expected, today, refZero } : { hours, expected, today };
+    if (today > 0 || (expected >= a.t.paradaMinImpresiones && !refZero)) break;
   }
   return last;
+}
+
+/**
+ * Tanda 3 (D4-2): gasto del mes del presupuesto de la campaña (todas las que lo comparten), de los días cubiertos hasta
+ * ayer y, si hay latido, lo de hoy, frente al límite mensual de Google (30,4 × el diario). Si llega a `paradaLimiteMesPct`
+ * de ese límite, Google puede dejar de servir hasta fin de mes: un cero no es una «parada». Con días sin cubrir, la suma es
+ * un mínimo: si ya pasa, pasa; si no, no se puede decir que lo alcanzó (null). null también sin presupuesto diario.
+ */
+export function monthLimitReached(a: AccountInput, c: CampaignIn, through: string): { spent: number; limit: number } | null {
+  const b = dailyBudgetOf(a, c);
+  if (!b) return null;
+  const ids = new Set(a.campaigns.filter((x) => x.budgetNativeId === b.nativeId).map((x) => x.nativeId));
+  const first = `${through.slice(0, 8)}01`;
+  let spent = sumCost(a.daily, first, through < a.today ? through : addDays(a.today, -1), (d) => ids.has(d.campaignNativeId));
+  if (through >= a.today && a.hourlyThrough !== null) {
+    const hours = Array.from({ length: a.hourlyThrough + 1 }, (_, h) => h);
+    for (const id of ids) spent += hourSum(a.hourly, a.today, hours, id, 'cost');
+  }
+  const limit = MONTH_BUDGET_DAYS * b.amount!;
+  return spent >= a.t.paradaLimiteMesPct * limit ? { spent: round2(spent), limit: round2(limit) } : null;
+}
+
+/** Campos de un cambio que tocan presupuesto, puja o estado (un cambio de nombre o de anuncio no cuenta). */
+const OWN_CHANGE_FIELDS = /amount|budget|bid|cpc|cpa|roas|target|status|bidding|strategy/i;
+const OWN_CHANGE_TYPES = new Set(['CAMPAIGN', 'CAMPAIGN_BUDGET', 'BIDDING_STRATEGY', 'AD_GROUP', 'AD_GROUP_CRITERION']);
+
+/**
+ * Tanda 3 (D4-4): el último cambio PROPIO (de la agencia o de su herramienta) de presupuesto, puja o estado de esa campaña
+ * (o de su presupuesto) del día `day` o de los 2 anteriores. Explica una caída: la «parada» va al parte y lo cita.
+ */
+export function recentOwnChange(a: AccountInput, c: CampaignIn, day: string, changeDayOf: (d: Date) => string): ChangeIn | null {
+  const from = addDays(day, -2);
+  const budget = c.budgetNativeId;
+  const hits = a.changes.filter((ch) => {
+    if (ch.actorClass !== 'agencia' && ch.actorClass !== 'herramienta') return false;
+    const d = changeDayOf(ch.changeAt);
+    if (d < from || d > day) return false;
+    const rt = (ch.resourceType ?? '').toUpperCase();
+    if (!OWN_CHANGE_TYPES.has(rt)) return false;
+    const mine = ch.campaignNativeId === c.nativeId || (rt === 'CAMPAIGN_BUDGET' && Boolean(budget) && Boolean(ch.changedResource?.endsWith(`/campaignBudgets/${budget}`)));
+    if (!mine) return false;
+    // Revisor (tanda 3): sin lista de campos solo cuenta en la campaña o su presupuesto (un alta de palabra clave o de grupo
+    // sin campos no explica una parada).
+    if (!ch.changedFields.length) return rt === 'CAMPAIGN' || rt === 'CAMPAIGN_BUDGET';
+    return ch.changedFields.some((f) => OWN_CHANGE_FIELDS.test(f));
+  });
+  return hits.sort((x, y) => y.changeAt.getTime() - x.changeAt.getTime())[0] ?? null;
+}
+
+/** D4-4: la «parada» con un cambio propio reciente va al parte, con confianza media, y cita el cambio. */
+function softenForOwnChange(f: FindingDraft, ch: ChangeIn | null, changeDayOf: (d: Date) => string): FindingDraft {
+  if (!ch) return f;
+  const what = ch.changedFields.length ? ch.changedFields.slice(0, 3).join(', ') : 'sin detalle de campos';
+  return {
+    ...f,
+    channel: 'parte',
+    severity: 'media',
+    confidence: 'media',
+    lines: [...f.lines, `El ${changeDayOf(ch.changeAt)} ${ch.userEmail ?? 'la agencia'} cambió ${ch.resourceType ?? 'la campaña'} (${what}): puede explicarlo. Va en el parte, no como aviso urgente.`],
+    data: { ...f.data, ownChange: { day: changeDayOf(ch.changeAt), by: ch.userEmail, resourceType: ch.resourceType, fields: ch.changedFields.slice(0, 5) } }
+  };
 }
 
 /** Presupuesto diario de una campaña (null si no tiene o es de periodo total). */
@@ -579,9 +646,14 @@ export function ruleAccountCannotServe(a: AccountInput): RuleResult {
   const win = refs.length >= 2 ? stoppedWindow(a, (h) => active.some((c) => servesAt(c.adSchedule, wd, h)), null, refs) : null;
   if (!win) return { outcome: 'ok', reason: refs.length < 2 ? 'sin 2 semanas de horas de referencia: solo se comprobó el estado' : 'aún no hay 3 horas de servicio hoy', findings: [], dataThrough: a.today };
   if (win.today === 0 && win.expected >= a.t.paradaMinImpresiones) {
+    const key = `cuenta:${a.accountId}:sin_impresiones`;
+    // Tanda 3 (D4-3): si alguna semana de referencia también tuvo 0 en el tramo, no se afirma (ni se resuelve a ciegas).
+    if (win.refZero) return { outcome: 'ok', reason: 'sin impresiones, pero alguna semana de referencia también tuvo 0 en ese tramo: no se afirma', findings: [], dataThrough: a.today, uncheckedCauses: [key] };
     // D4: si todas las campañas activas ya gastaron su presupuesto de hoy, el cero es presupuesto agotado (regla 8).
+    // Tanda 3 (D4-2): o su límite mensual (30,4 × el diario).
     const spent = active.map((c) => budgetSpentToday(a, c));
     if (spent.every((s) => s !== null && s.pct >= a.t.paradaAgotadoPct)) return { outcome: 'ok', reason: 'sin impresiones, pero todas las campañas ya gastaron su presupuesto de hoy: es presupuesto agotado', findings: [], dataThrough: a.today };
+    if (active.every((c, i) => (spent[i] !== null && spent[i]!.pct >= a.t.paradaAgotadoPct) || monthLimitReached(a, c, a.today) !== null)) return { outcome: 'ok', reason: 'sin impresiones, pero todas las campañas ya gastaron su presupuesto de hoy o alcanzaron su límite mensual', findings: [], dataThrough: a.today };
     const hours = win.hours;
     return {
       outcome: 'hallazgo',
@@ -594,7 +666,7 @@ export function ruleAccountCannotServe(a: AccountInput): RuleResult {
             kind: 'cuenta_no_sirve',
             scope: 'cuenta',
             campaignNativeId: null,
-            causeKey: `cuenta:${a.accountId}:sin_impresiones`,
+            causeKey: key,
             channel: 'interrupcion',
             severity: 'alta',
             title: `${a.name}: ninguna campaña tiene impresiones desde las ${String(hours[0]).padStart(2, '0')}:00`,
@@ -632,11 +704,24 @@ export function ruleCampaignStoppedOrRunaway(a: AccountInput, changeDayOf: (d: D
     // esperado es la media de las semanas de referencia sin festivos, y el tramo se alarga hasta 8 horas de servicio).
     let stopped: FindingDraft | null = null;
     if (a.hourlyThrough !== null) {
-      const win = refs.length >= 2 ? stoppedWindow(a, (h) => servesAt(c.adSchedule, wd, h), c.nativeId, refs) : null;
+      // Revisor (tanda 3): sin las semanas anteriores al inicio de la campaña, que darían un cero de referencia falso.
+      const campRefs = refs.filter((d) => !c.startDate || c.startDate <= d);
+      const win = campRefs.length >= 2 ? stoppedWindow(a, (h) => servesAt(c.adSchedule, wd, h), c.nativeId, campRefs) : null;
       if (win && win.today === 0 && win.expected >= a.t.paradaMinImpresiones) {
         const spent = budgetSpentToday(a, c);
+        const capped = monthLimitReached(a, c, a.today);
         // D4: con el presupuesto de hoy ya gastado, el cero es «presupuesto agotado» (regla 8), no una parada.
         if (spent && spent.pct >= a.t.paradaAgotadoPct) notes.push(`${c.name ?? c.nativeId}: sin impresiones, pero hoy ya gastó el ${Math.round(spent.pct * 100)} % de su presupuesto (presupuesto agotado)`);
+        // Tanda 3 (D4-3): una semana de referencia también a cero en el tramo: no se afirma ni se resuelve a ciegas.
+        else if (win.refZero) {
+          notes.push(`${c.name ?? c.nativeId}: sin impresiones, pero alguna semana de referencia también tuvo 0 en ese tramo`);
+          unchecked.push(`parada:${a.accountId}:${c.nativeId}`);
+        }
+        // Tanda 3 (D4-2): alcanzó el límite mensual (30,4 × el diario): Google puede no servir hasta fin de mes.
+        else if (capped) {
+          notes.push(`${c.name ?? c.nativeId}: sin impresiones, pero alcanzó el límite mensual de su presupuesto (${money(capped.spent, a.currency)} de ${money(capped.limit, a.currency)})`);
+          unchecked.push(`parada:${a.accountId}:${c.nativeId}`);
+        }
         else {
           const hours = win.hours;
           stopped = draft({
@@ -647,13 +732,14 @@ export function ruleCampaignStoppedOrRunaway(a: AccountInput, changeDayOf: (d: D
             channel: 'interrupcion',
             severity: 'alta',
             title: `${cname(c, c.nativeId)} está parada: 0 impresiones desde las ${String(hours[0]).padStart(2, '0')}:00`,
-            lines: [`0 impresiones de ${hours[0]}:00 a ${hours[hours.length - 1] + 1}:00, dentro de su horario programado.`, `En ese tramo se esperaban unas ${Math.round(win.expected)} impresiones (media del mismo día de la semana de ${refs.length} semanas anteriores).`],
+            lines: [`0 impresiones de ${hours[0]}:00 a ${hours[hours.length - 1] + 1}:00, dentro de su horario programado.`, `En ese tramo se esperaban unas ${Math.round(win.expected)} impresiones (media del mismo día de la semana de ${campRefs.length} semanas anteriores).`],
             data: { branch: 'horas', hours, expected: round2(win.expected) },
             exposure: null,
-            confidence: refs.length >= 3 ? 'alta' : 'media'
+            confidence: campRefs.length >= 3 ? 'alta' : 'media'
           });
+          stopped = softenForOwnChange(stopped, recentOwnChange(a, c, a.today, changeDayOf), changeDayOf);
         }
-      } else if (refs.length < 2 && serviceHoursBack((h) => servesAt(c.adSchedule, wd, h), a.hourlyThrough, 3).length === 3) notes.push('sin 2 semanas de horas de referencia');
+      } else if (campRefs.length < 2 && serviceHoursBack((h) => servesAt(c.adSchedule, wd, h), a.hourlyThrough, 3).length === 3) notes.push('sin 2 semanas de horas de referencia');
     }
     // Parada B (diario): ayer −70 % de impresiones frente a la MEDIANA del mismo día de la semana de las 4 semanas
     // anteriores (D4: no frente a un solo día; sin festivos y sin días anteriores al inicio de la campaña), con suelo.
@@ -662,7 +748,16 @@ export function ruleCampaignStoppedOrRunaway(a: AccountInput, changeDayOf: (d: D
       const refDays = [7, 14, 21, 28].map((n) => addDays(yesterday, -n)).filter((d) => (!c.startDate || c.startDate <= d) && !holidayOn(a, d));
       const refVals = refDays.map((d) => ({ d, v: dayValue(idx, a.covered, c.nativeId, d, 'impressions') })).filter((x): x is { d: string; v: number } => x.v !== null);
       const w = refVals.length >= 2 ? median(refVals.map((x) => x.v)) : null;
-      if (y !== null && w !== null && w >= a.t.caidaSueloImpresiones && y <= w * (1 - a.t.caidaPct)) {
+      const capped = monthLimitReached(a, c, yesterday);
+      const dropped = y !== null && w !== null && w >= a.t.caidaSueloImpresiones && y <= w * (1 - a.t.caidaPct);
+      // Tanda 3 (D4-3): un cero ayer con alguna semana de referencia también a cero ese día: no se afirma.
+      if (dropped && y === 0 && refVals.some((x) => x.v === 0)) {
+        notes.push(`${c.name ?? c.nativeId}: 0 impresiones ayer, pero alguna semana de referencia también tuvo 0 ese día`);
+        unchecked.push(`parada:${a.accountId}:${c.nativeId}`);
+      } else if (dropped && capped) {
+        notes.push(`${c.name ?? c.nativeId}: cayó ayer, pero alcanzó el límite mensual de su presupuesto (${money(capped.spent, a.currency)} de ${money(capped.limit, a.currency)})`);
+        unchecked.push(`parada:${a.accountId}:${c.nativeId}`);
+      } else if (dropped && y !== null && w !== null) {
         stopped = draft({
           kind: 'campana_parada_desbocada',
           scope: 'campana',
@@ -680,6 +775,8 @@ export function ruleCampaignStoppedOrRunaway(a: AccountInput, changeDayOf: (d: D
           exposure: null,
           confidence: refVals.length >= 3 ? 'alta' : 'media'
         });
+        // Tanda 3 (D4-4): un cambio propio de presupuesto, puja o estado ayer o los 2 días anteriores lo puede explicar.
+        stopped = softenForOwnChange(stopped, recentOwnChange(a, c, yesterday, changeDayOf), changeDayOf);
       }
     }
     if (stopped) findings.push(softenForHoliday(a, stopped));
@@ -803,7 +900,17 @@ export function ruleCampaignStoppedOrRunaway(a: AccountInput, changeDayOf: (d: D
       continue;
     }
     const spent = sumCost(a.daily, first, yesterday, (x) => ids.has(x.campaignNativeId));
-    const allowed = round2((MONTH_BUDGET_DAYS * b.amount * elapsed) / dim);
+    // Tanda 3 (D3 b): la parte del mes transcurrida se cuenta en DÍAS DE SERVICIO del presupuesto (algún día en que alguna
+    // de sus campañas sirve según su programación semanal). Una campaña de lunes a viernes que gasta su media en los
+    // laborables no da un falso «por encima» (7 × 10 ÷ (12 × 5) = 1,167 con el mes empezando en lunes). Sin programación,
+    // todos los días sirven y sale lo de antes (días naturales).
+    const service = serviceDaysOfMonth(camps, first, yesterday, dim);
+    if (!service.month) {
+      unchecked.push(keyMonth);
+      continue;
+    }
+    const allowed = round2((MONTH_BUDGET_DAYS * b.amount * service.elapsed) / service.month);
+    const natural = service.month === dim && service.elapsed === elapsed;
     if (spent > allowed * a.t.desbocadaMesFactor && spent - allowed >= a.t.sueloMoneda) {
       const top = topOf(first, yesterday);
       if (stoppedTop(top.nativeId)) continue;
@@ -817,17 +924,38 @@ export function ruleCampaignStoppedOrRunaway(a: AccountInput, changeDayOf: (d: D
           severity: 'media',
           title: `${label}: ${money(spent, a.currency)} este mes con ${money(b.amount, a.currency)}/día (+${Math.round((spent / allowed - 1) * 100)} % sobre lo que permite el presupuesto)`,
           lines: [
-            `Del ${first} al ${yesterday}: ${money(spent, a.currency)}. Lo que permite el presupuesto en ${elapsed} días: ${money(allowed, a.currency)} (30,4 × ${money(b.amount, a.currency)} × ${elapsed}/${dim}).`,
+            natural
+              ? `Del ${first} al ${yesterday}: ${money(spent, a.currency)}. Lo que permite el presupuesto en ${elapsed} días: ${money(allowed, a.currency)} (30,4 × ${money(b.amount, a.currency)} × ${elapsed}/${dim}).`
+              : `Del ${first} al ${yesterday}: ${money(spent, a.currency)}. Lo que permite el presupuesto en ${service.elapsed} días de servicio: ${money(allowed, a.currency)} (30,4 × ${money(b.amount, a.currency)} × ${service.elapsed}/${service.month} días de servicio del mes, según su programación).`,
             'Google puede gastar hasta el doble del presupuesto diario cualquier día; el límite es mensual (30,4 × el diario). Ir por encima a estas alturas quiere decir que gastará menos al final del mes o que algo no cuadra (un cambio de presupuesto que no está en el historial, una campaña nueva en este presupuesto).',
             ...sharedLine
           ],
-          data: { branch: 'mes', spent, allowed, budget: b.amount, budgetId: b.nativeId, elapsed },
+          data: { branch: 'mes', spent, allowed, budget: b.amount, budgetId: b.nativeId, elapsed, serviceElapsed: service.elapsed, serviceMonth: service.month },
           exposure: round2(spent - allowed)
         })
       );
     }
   }
   return { outcome: findings.length ? 'hallazgo' : 'ok', reason: notes.length ? [...new Set(notes)].join('; ') : null, findings, dataThrough: yesterday, uncheckedCauses: unchecked };
+}
+
+/**
+ * Tanda 3 (D3 b): días de servicio de un presupuesto en el mes (del día 1 al último) y hasta `through` (incluido): días
+ * en que alguna de sus campañas sirve ese día de la semana según su programación. Las fechas de inicio y fin no cuentan
+ * (cómo reparte Google el límite de un mes empezado a medias no está comprobado): solo el horario semanal.
+ */
+export function serviceDaysOfMonth(camps: CampaignIn[], first: string, through: string, dim: number): { elapsed: number; month: number } {
+  let elapsed = 0;
+  let month = 0;
+  for (let i = 0; i < dim; i++) {
+    const d = addDays(first, i);
+    const wd = weekdayOf(d);
+    const serves = camps.some((c) => servesOnDay(c.adSchedule, wd));
+    if (!serves) continue;
+    month++;
+    if (d <= through) elapsed++;
+  }
+  return { elapsed, month };
 }
 
 // --- Regla 3: página de destino caída con gasto ------------------------------------------------------------------------
@@ -1917,8 +2045,10 @@ export function runRule(def: RuleDef, a: AccountInput): RuleResult {
 
 /** Días como mucho desde el último estado guardado para darlo por actual. */
 export const BIDDING_FRESH_DAYS = 3;
-/** Parte de los clics de 7 días en campañas con la puja «aprendiendo / limitada / mal configurada» para rebajar uno de cuenta. */
+/** Parte de los clics de 7 días en campañas con la puja «aprendiendo» (21 días o menos) para rebajar uno de cuenta. */
 export const BIDDING_ACCOUNT_SHARE = 0.5;
+/** Tanda 3 (G3-3): con más días seguidos aprendiendo ya no se rebaja: eso es el problema en sí (PUJ-01). */
+export const BIDDING_LEARNING_MAX_DAYS = 21;
 /** Por debajo de esta parte ni se menciona en uno de cuenta. */
 export const BIDDING_MENTION_SHARE = 0.1;
 /**
@@ -1935,6 +2065,12 @@ const BIDDING_ACCOUNT_KINDS = new Set<FindingKind>(['medicion_rota', 'llamadas',
  * el mes por encima de lo que permite y el presupuesto agotado antes de la hora, de cualquier ámbito.
  */
 const BIDDING_BUDGET_MATH = /^(desbocadadia|desbocadames|agotado):/;
+/**
+ * Tanda 3 (G3-1, G3-2 y G3-3 de la revisión experta de la tanda 2): solo rebaja la puja «aprendiendo» de 21 días o
+ * menos. «Limitada» puede ser crónica en cuentas pequeñas (dejaría todo en «media» para siempre) y «mal configurada» hace
+ * el aviso más grave, no menos: se mencionan sin rebajar. Más de 21 días aprendiendo ya es el problema (PUJ-01).
+ */
+export const biddingLowers = (s: BiddingSummary) => s.kind === 'aprendiendo' && s.learningDays <= BIDDING_LEARNING_MAX_DAYS;
 
 /** Estados actuales (de los últimos días) que mueven los datos, por campaña. */
 export function currentBidding(a: Pick<AccountInput, 'bidding' | 'today'>): Map<string, BiddingSummary> {
@@ -1957,10 +2093,12 @@ function biddingLine(s: BiddingSummary, name: string): string {
 }
 
 /**
- * Mejora G3 (PUJ-01): con la puja aprendiendo, limitada o mal configurada, la confianza de los hallazgos estadísticos
- * de esa campaña baja a «media» y la evidencia dice por qué. Uno de cuenta solo baja si esas campañas llevan al menos la
- * mitad de los clics de 7 días (si llevan menos, solo se menciona). Excepción: una medición rota con la puja aprendiendo
- * porque cambiaron las conversiones no baja: ese cambio la refuerza. No cambia el título, la gravedad ni el canal.
+ * Mejora G3 (PUJ-01): con la puja aprendiendo, limitada o mal configurada, la evidencia de los hallazgos estadísticos
+ * de esa campaña lo dice. Tanda 3: la confianza solo baja a «media» con «aprendiendo» de 21 días o menos (`biddingLowers`);
+ * el ritmo del mes (aritmética de gasto contra presupuesto, como el día y el mes desbocados) solo lo menciona. Uno de
+ * cuenta solo baja si las campañas que aprenden llevan al menos la mitad de los clics de 7 días (si llevan menos, o si el
+ * estado es otro, solo se menciona). Excepción: una medición rota con la puja aprendiendo porque cambiaron las conversiones
+ * no baja: ese cambio la refuerza. No cambia el título, la gravedad ni el canal.
  */
 export function applyBiddingContext(r: RuleResult, a: AccountInput): RuleResult {
   if (!r.findings.length) return r;
@@ -1975,24 +2113,33 @@ export function applyBiddingContext(r: RuleResult, a: AccountInput): RuleResult 
     clicks.set(d.campaignNativeId, (clicks.get(d.campaignNativeId) ?? 0) + d.clicks);
     total += d.clicks;
   }
-  const lower = (d: FindingDraft, states: BiddingSummary[], lines: string[], share: number | null): FindingDraft => {
+  const lower = (d: FindingDraft, states: BiddingSummary[], lines: string[], share: number | null, lowerShare: number | null): FindingDraft => {
     // Una medición rota con la puja aprendiendo por un cambio de conversiones, o limitada por pocos datos (consecuencia
     // típica de que las conversiones se cayeron), no baja: sería un razonamiento circular (revisor).
     const reinforce = d.kind === 'medicion_rota' && states.every((s) => learnsFromConversionChange(s.last.biddingStatus) || /LIMITED_BY_DATA/.test(s.last.biddingStatus ?? ''));
-    const budgetMath = BIDDING_BUDGET_MATH.test(d.causeKey);
-    const lowered = !reinforce && !budgetMath && d.confidence === 'alta' && (share === null || share >= BIDDING_ACCOUNT_SHARE);
+    // G3-1 (tanda 3): el ritmo del mes también es aritmética de gasto contra presupuesto.
+    const budgetMath = BIDDING_BUDGET_MATH.test(d.causeKey) || d.kind === 'ritmo_gasto';
+    // G3-2 y G3-3: solo rebaja «aprendiendo» de 21 días o menos (de campaña: la suya; de cuenta: su parte de los clics).
+    const learning = states.filter(biddingLowers);
+    const enough = share === null ? learning.length > 0 : (lowerShare ?? 0) >= BIDDING_ACCOUNT_SHARE;
+    const lowered = !reinforce && !budgetMath && d.confidence === 'alta' && enough;
+    const longLearning = states.some((s) => s.kind === 'aprendiendo' && s.learningDays > BIDDING_LEARNING_MAX_DAYS);
     const tail = reinforce
       ? 'Ese estado de la puja es más bien una consecuencia o un cambio de la medición: refuerza este aviso, no lo rebaja.'
       : budgetMath
         ? 'Este aviso compara el gasto con el presupuesto: el estado de la puja no lo hace menos cierto.'
         : lowered
           ? 'Por eso la confianza de este aviso baja a media.'
-          : '';
+          : !learning.length && longLearning
+            ? `Lleva más de ${BIDDING_LEARNING_MAX_DAYS} días aprendiendo: eso ya es un problema en sí (le faltan conversiones o se tocó demasiado), no una razón para fiarse menos de este aviso.`
+            : !learning.length && states.some((s) => s.kind === 'limitada' || s.kind === 'mal_configurada')
+              ? 'Una puja limitada o mal configurada no hace este aviso menos cierto: se menciona, pero la confianza no baja.'
+              : '';
     return {
       ...d,
       confidence: lowered ? 'media' : d.confidence,
       lines: [...d.lines, ...lines, ...(tail ? [tail] : [])],
-      data: { ...d.data, bidding: states.map((s) => ({ campaign: s.campaign, status: s.last.biddingStatus, kind: s.kind, since: s.since, learningDays: s.learningDays })), biddingShare: share === null ? null : round2(share), biddingLowered: lowered }
+      data: { ...d.data, bidding: states.map((s) => ({ campaign: s.campaign, status: s.last.biddingStatus, kind: s.kind, since: s.since, learningDays: s.learningDays })), biddingShare: share === null ? null : round2(share), biddingLearningShare: lowerShare === null ? null : round2(lowerShare), biddingLowered: lowered }
     };
   };
   const findings = r.findings.map((d) => {
@@ -2001,14 +2148,15 @@ export function applyBiddingContext(r: RuleResult, a: AccountInput): RuleResult 
     // presupuesto y solo se mencionan (`BIDDING_BUDGET_MATH`, dentro de `lower`).
     if (BIDDING_CAMPAIGN_KINDS.has(d.kind) && d.scope === 'campana' && d.campaignNativeId && /^desbocada(dia|mes)?:/.test(d.causeKey)) {
       const s = ctx.get(d.campaignNativeId);
-      return s ? lower(d, [s], [biddingLine(s, camp(s.campaign))], null) : d;
+      return s ? lower(d, [s], [biddingLine(s, camp(s.campaign))], null, null) : d;
     }
     if (BIDDING_ACCOUNT_KINDS.has(d.kind) && d.scope === 'cuenta' && total > 0) {
       const states = [...ctx.values()].filter((s) => (clicks.get(s.campaign) ?? 0) > 0);
       const share = states.reduce((x, s) => x + (clicks.get(s.campaign) ?? 0), 0) / total;
       if (!states.length || share < BIDDING_MENTION_SHARE) return d;
+      const lowerShare = states.filter(biddingLowers).reduce((x, s) => x + (clicks.get(s.campaign) ?? 0), 0) / total;
       const lines = [`Campañas con la puja en un estado que mueve los datos: ${Math.round(share * 100)} % de los clics de 7 días.`, ...states.slice(0, 3).map((s) => biddingLine(s, camp(s.campaign)))];
-      return lower(d, states, lines, share);
+      return lower(d, states, lines, share, lowerShare);
     }
     return d;
   });

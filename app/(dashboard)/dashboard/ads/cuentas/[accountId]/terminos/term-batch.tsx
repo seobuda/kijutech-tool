@@ -157,7 +157,12 @@ function Header({ view, canEdit }: { view: TermBatchView; canEdit: boolean }) {
             Gasto sin término visible (privacidad de Google): {money(s.hidden.hidden, cur)} de {money(s.hidden.total, cur)} en Búsqueda ({pct(s.hidden.share)}). Esos términos no se pueden revisar.
           </p>
         )}
-        {s?.measurementBroken && <p className="text-warning-strong">La medición de la cuenta está rota (hallazgo 12): este lote no trae propuestas del juez ni de la estadística, solo las de intención.</p>}
+        {s?.measurementBroken &&
+          (s.measurement?.branch === 'inflada' ? (
+            <p className="text-warning-strong">La cuenta cuenta conversiones de más (medición inflada, hallazgo 12): este lote no trae propuestas de la estadística, pero sí las del juez y las de intención (contar de más no hace que un término parezca sin resultados).</p>
+          ) : (
+            <p className="text-warning-strong">La medición de la cuenta está rota ({s.measurement?.branch === 'ambas' ? 'hay acciones que no cuentan y otras que cuentan de más' : 'los contactos han dejado de contarse'}, hallazgo 12): este lote no trae propuestas del juez ni de la estadística, solo las de intención.</p>
+          ))}
         {s && (
           <p className="text-muted-foreground">
             CPL máximo de referencia: {s.cpl.value !== null ? `${money(s.cpl.value, cur)} (${s.cpl.note})` : `sin CPL (${s.cpl.note}): no hay estadística`}. Estadística (5.3):{' '}

@@ -157,7 +157,8 @@ describe('D4 · «parada» diaria: mediana de 4 semanas, no un solo día', () =>
 
   it('ayer festivo: parte, confianza media', () => {
     const daily = [row('1', ref(7), { impressions: 1000 }), row('1', ref(14), { impressions: 1000 })];
-    const [f] = ruleCampaignStoppedOrRunaway(input({ campaigns: [camp('1')], daily, covered: cover(35), holidays: [{ day: YESTERDAY, endDay: null, title: 'San Andrés' }] }), dayOf).findings;
+    // Tanda 3 (D4-3): solo las 2 semanas con dato están cubiertas (con las otras 2 cubiertas y a cero, un cero ayer no se afirmaría).
+    const [f] = ruleCampaignStoppedOrRunaway(input({ campaigns: [camp('1')], daily, covered: cover(20), holidays: [{ day: YESTERDAY, endDay: null, title: 'San Andrés' }] }), dayOf).findings;
     expect(f).toMatchObject({ channel: 'parte', confidence: 'media' });
     expect(f.lines.join(' ')).toMatch(/Ayer fue festivo/);
   });
