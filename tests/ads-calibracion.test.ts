@@ -1,0 +1,363 @@
+// Módulo Google Ads · tanda 3, lote 3C «Calibración y medición» (docs/ads/PLAN-HASTA-CUENTA-REAL.md §2.1 N1, N2, N3, N5 y
+// docs/ads/REVISION-FABLE-TANDA2.md D9-2 y D9-3; diseño: «Mejora N1, N2, N3, N5, D9-2 y D9-3» en DISENO-TECNICO-ADS.md):
+//  - N1: repetición de 90 días (foto «como si hoy fuera el día X», recuento por episodios, veredicto por regla) y el modo
+//    simulado: salta donde hay escenario y no donde no lo hay, y siempre igual;
+//  - N2: las acciones importadas o subidas no cuentan sus 2 últimos días;
+//  - N3: huella de etiquetas de la página y su desaparición (señal y hallazgo propio);
+//  - N5: clics por encima del doble sí se prueban; por debajo de la mitad, «no comprobado»; borrador al cliente suavizado;
+//  - D9-2: «más conversiones que clics» solo con 10 clics ese día; D9-3: acción nueva y legítima.
+// Reglas puras y el simulador (sin red; la base solo la carga el módulo).
+import { describe, expect, it } from 'vitest';
+import {
+  DEFAULT_THRESHOLDS,
+  inflationSignals,
+  measurementSignals,
+  reportingLagDays,
+  ruleMeasurementBroken,
+  zeroRunTest,
+  type AccountInput,
+  type ActionIn,
+  type ChangeIn,
+  type ConversionIn,
+  type DailyIn,
+  type LandingIn
+} from '@/lib/ads/finding-rules';
+import { extractTagIds, readTagHistory, tagLosses, updateTagHistory, type TagHistory } from '@/lib/ads/tag-check';
+import { accountLoad, inputAt, replayAccount, replayDefs, ruleVerdict, statusAt, type AccountReplay } from '@/lib/ads/replay';
+import { clientNoticeText } from '@/lib/ads/revision-rules';
+import { addDays, SOURCES, zonedParts, type AdsSource, type SourceHealth } from '@/lib/ads/rules';
+import { simCrm, simLandingHtml, simQuery } from '@/lib/ads/sim';
+import type { AdsQuery } from '@/lib/ads/queries';
+
+const TODAY = '2026-11-25';
+const YESTERDAY = '2026-11-24';
+const SANA = Object.fromEntries(SOURCES.map((s) => [s, 'sana'])) as Record<AdsSource, SourceHealth>;
+const days = (n: number, to = YESTERDAY) => Array.from({ length: n }, (_, i) => addDays(to, -i)).reverse();
+const act = (n: number, over: Partial<ActionIn> = {}): ActionIn => ({ resourceName: `customers/1/conversionActions/${n}`, name: `Acción ${n}`, primaryForGoal: true, includeInConversions: true, status: 'ENABLED', category: 'SUBMIT_LEAD_FORM', type: 'WEBPAGE', countingType: 'ONE_PER_CLICK', ...over });
+const utcDay = (d: Date) => d.toISOString().slice(0, 10);
+
+function input(over: Partial<AccountInput> = {}): AccountInput {
+  return {
+    accountId: 'acc',
+    name: 'Cuenta',
+    status: 'ENABLED',
+    currency: 'EUR',
+    today: TODAY,
+    hour: 12,
+    now: new Date(`${TODAY}T11:00:00Z`),
+    campaigns: [{ nativeId: '1', name: 'Campaña 1', status: 'ENABLED', servingStatus: 'SERVING', channelType: 'SEARCH', budgetNativeId: 'b1', startDate: '2025-01-01', endDate: null, adSchedule: null }],
+    budgets: [{ nativeId: 'b1', amount: 50, period: 'DAILY', status: 'ENABLED' }],
+    daily: [],
+    covered: new Set(days(240)),
+    hourly: [],
+    hourlyDays: new Set(),
+    hourlyThrough: null,
+    policies: [],
+    landing: [],
+    changes: [],
+    conversions: [],
+    actions: [act(1)],
+    goal: null,
+    health: { ...SANA },
+    t: { ...DEFAULT_THRESHOLDS },
+    ...over
+  };
+}
+
+/** `n` días hasta ayer con `clicks(d)` clics y `conv(d)` conversiones de la acción 1 (o de las que se den). */
+function series(n: number, clicks: (d: string) => number, conv: (a: ActionIn, d: string) => number, actions: ActionIn[] = [act(1)]): { daily: DailyIn[]; conversions: ConversionIn[] } {
+  const ds = days(n);
+  return {
+    daily: ds.map((d) => ({ campaignNativeId: '1', day: d, cost: 50, impressions: 1000, clicks: clicks(d), conversions: 0 })),
+    conversions: ds.flatMap((d) => actions.map((a) => ({ conversionAction: a.resourceName, day: d, conversionsByConvDate: conv(a, d) })))
+  };
+}
+
+const landing = (over: Partial<LandingIn> = {}): LandingIn => ({ url: 'https://web.example/', urlNormalized: 'https://web.example/', cost7d: 120, clicks7d: 60, lastCheckAt: null, lastCheckStatus: null, lastCheckOk: true, consecutiveFailures: 0, campaignNativeIds: ['1'], formStatus: 'con_formulario', formSummary: {}, ...over });
+const GTM = '<html><head><script async src="https://www.googletagmanager.com/gtm.js?id=GTM-ABC123"></script></head><body>Hola</body></html>';
+const NO_GTM = '<html><head></head><body>Hola, web nueva</body></html>';
+
+// --- N3: huella de etiquetas ---------------------------------------------------------------------------------------------
+
+describe('N3: huella de etiquetas de la página', () => {
+  it('lee GTM-, AW- y G- (este último solo si la página carga algo de Google); sin HTML, null', () => {
+    expect(extractTagIds(GTM)).toEqual(['GTM-ABC123']);
+    expect(extractTagIds('<html><body><script>gtag("config","AW-123456789");gtag("config","G-ABCDEF12")</script></body></html>')).toEqual(['AW-123456789', 'G-ABCDEF12']);
+    // «G-…» suelto en una página sin Google no cuenta (puede ser cualquier texto); un comentario tampoco.
+    expect(extractTagIds('<html><body>Modelo G-ABCDEF12 <!-- GTM-OLD123 --></body></html>')).toEqual([]);
+    expect(extractTagIds(null)).toBeNull();
+    expect(extractTagIds('Forbidden')).toBeNull();
+  });
+
+  it('historial: lo visto se renueva; lo que falta suma comprobaciones y apunta cuándo dejó de verse; sin HTML no cambia', () => {
+    let h: TagHistory = {};
+    h = updateTagHistory(h, ['GTM-ABC123'], new Date('2026-11-01T10:00:00Z'));
+    h = updateTagHistory(h, ['GTM-ABC123'], new Date('2026-11-15T10:00:00Z'));
+    expect(h['GTM-ABC123']).toEqual({ first: '2026-11-01T10:00:00.000Z', last: '2026-11-15T10:00:00.000Z', misses: 0, goneAt: null });
+    h = updateTagHistory(h, [], new Date('2026-11-20T10:00:00Z'));
+    h = updateTagHistory(h, null, new Date('2026-11-20T12:00:00Z'));
+    expect(h['GTM-ABC123']).toMatchObject({ misses: 1, goneAt: '2026-11-20T10:00:00.000Z' });
+    h = updateTagHistory(h, [], new Date('2026-11-21T10:00:00Z'));
+    expect(h['GTM-ABC123']).toMatchObject({ misses: 2, goneAt: '2026-11-20T10:00:00.000Z' });
+    // Vuelve: se limpia.
+    expect(updateTagHistory(h, ['GTM-ABC123'], new Date('2026-11-22T10:00:00Z'))['GTM-ABC123']).toMatchObject({ misses: 0, goneAt: null, first: '2026-11-01T10:00:00.000Z' });
+    // Se olvida a los 45 días.
+    expect(updateTagHistory(h, [], new Date('2027-01-10T10:00:00Z'))['GTM-ABC123']).toBeUndefined();
+    expect(readTagHistory({ tags: h })).toEqual(h);
+    expect(readTagHistory({ tags: 'basura' })).toEqual({});
+  });
+
+  it('pérdida: 7 días estable, dos comprobaciones sin verla, sin otra del mismo tipo y con gasto; «a fecha de»', () => {
+    const gone: TagHistory = { 'GTM-ABC123': { first: '2026-11-01T10:00:00Z', last: '2026-11-19T10:00:00Z', misses: 2, goneAt: '2026-11-20T10:00:00Z' } };
+    const l = (tags: TagHistory, over: Partial<LandingIn> = {}) => landing({ formSummary: { tags }, ...over });
+    expect(tagLosses([l(gone)], '2026-11-24')).toEqual([{ url: 'https://web.example/', id: 'GTM-ABC123', goneDay: '2026-11-20', firstDay: '2026-11-01', cost7d: 120 }]);
+    // Antes de desaparecer (la repetición de 90 días mira días pasados), no hay pérdida.
+    expect(tagLosses([l(gone)], '2026-11-19')).toEqual([]);
+    // Una sola comprobación sin verla, poco tiempo en la página, sin gasto o con otro contenedor nuevo: nada.
+    expect(tagLosses([l({ 'GTM-ABC123': { ...gone['GTM-ABC123'], misses: 1 } })], '2026-11-24')).toEqual([]);
+    expect(tagLosses([l({ 'GTM-ABC123': { ...gone['GTM-ABC123'], first: '2026-11-16T10:00:00Z' } })], '2026-11-24')).toEqual([]);
+    expect(tagLosses([l(gone, { cost7d: 0 })], '2026-11-24')).toEqual([]);
+    expect(tagLosses([l({ ...gone, 'GTM-NEW999': { first: '2026-11-20T10:00:00Z', last: '2026-11-24T10:00:00Z', misses: 0, goneAt: null } })], '2026-11-24')).toEqual([]);
+  });
+
+  it('simulador: Fontanería pierde su contenedor (ahora no, antes sí); las demás lo siguen cargando', () => {
+    expect(extractTagIds(simLandingHtml('https://sim2.example/2200001', true))).toEqual(['GTM-SIM0002']);
+    expect(extractTagIds(simLandingHtml('https://sim2.example/2200001', false))).toEqual([]);
+    expect(extractTagIds(simLandingHtml('https://sim1.example/1100001', false))).toEqual(['GTM-SIM0001']);
+  });
+});
+
+// --- N3 en la regla 12 ---------------------------------------------------------------------------------------------------
+
+describe('N3: la etiqueta desaparecida en la medición rota', () => {
+  const tags: TagHistory = { 'GTM-ABC123': { first: '2026-10-01T10:00:00Z', last: '2026-11-21T10:00:00Z', misses: 2, goneAt: '2026-11-22T10:00:00Z' } };
+  const withTag = landing({ formSummary: { tags } });
+
+  it('es segunda señal: con 2 días a cero, sospecha con confianza alta', () => {
+    const sig = measurementSignals(input({ landing: [withTag] }), '2026-11-23', YESTERDAY);
+    expect(sig.second).toContain('etiqueta_desaparecida');
+    expect(sig.lines.join(' ')).toMatch(/ya no carga el contenedor de etiquetas GTM-ABC123 desde el 2026-11-22/);
+    // 2 conversiones al día con 40 clics; los dos últimos días a cero: no llega a alarma, sí a sospecha con la señal.
+    const s = series(120, () => 40, (_a, d) => (d >= '2026-11-23' ? 0 : 3));
+    const r = ruleMeasurementBroken(input({ ...s, landing: [withTag] }));
+    const f = r.findings.find((x) => x.data.branch === 'cero');
+    expect(f, JSON.stringify(r)).toBeTruthy();
+    expect(f!.data.secondSignals).toContain('etiqueta_desaparecida');
+    expect(f!.confidence).toBe('alta');
+    // La misma causa: no sale además el hallazgo propio de la etiqueta.
+    expect(r.findings.filter((x) => x.data.branch === 'etiqueta')).toEqual([]);
+  });
+
+  it('sin racha a cero: hallazgo propio del parte, por página; sin etiqueta perdida, nada', () => {
+    const s = series(120, () => 40, () => 3);
+    const r = ruleMeasurementBroken(input({ ...s, landing: [withTag] }));
+    const f = r.findings.find((x) => x.data.branch === 'etiqueta');
+    expect(f).toMatchObject({ kind: 'medicion_rota', channel: 'parte', confidence: 'media', causeKey: 'medicion:acc:etiqueta:https://web.example/' });
+    expect(f!.title).toBe('La página web.example/ ya no carga el contenedor de etiquetas GTM-ABC123 desde el 2026-11-22');
+    expect(ruleMeasurementBroken(input({ ...s, landing: [landing()] })).findings).toEqual([]);
+  });
+});
+
+// --- N2: retraso de las acciones importadas ------------------------------------------------------------------------------
+
+describe('N2: las acciones importadas o subidas no cuentan sus dos últimos días', () => {
+  it('tipo de acción → días de retraso', () => {
+    expect(reportingLagDays({ type: 'GOOGLE_ANALYTICS_4_CUSTOM' })).toBe(2);
+    expect(reportingLagDays({ type: 'UPLOAD_CLICKS' })).toBe(2);
+    expect(reportingLagDays({ type: 'WEBPAGE' })).toBe(0);
+    expect(reportingLagDays({ type: null })).toBe(0);
+  });
+
+  it('dos últimos días a cero en una importada de Analytics: no hay racha; en una de etiqueta web, sí', () => {
+    const s = series(120, () => 40, (_a, d) => (d >= '2026-11-23' ? 0 : 3));
+    const a = input(s);
+    const conv = (d: string) => s.conversions.find((c) => c.day === d)?.conversionsByConvDate ?? 0;
+    expect(zeroRunTest(a, conv, () => 40, 30, 2)).toEqual({ status: 'sin_racha' });
+    expect(zeroRunTest(a, conv, () => 40, 30, 0)).toMatchObject({ status: 'probada', run: 2, runTo: YESTERDAY });
+  });
+
+  it('cinco días a cero en una importada: la racha son 3 (termina anteayer menos uno) y lo dice en la evidencia', () => {
+    const GA4 = act(1, { type: 'GOOGLE_ANALYTICS_4_CUSTOM', name: 'Formulario (Analytics)' });
+    const s = series(120, () => 40, (_a, d) => (d >= '2026-11-20' ? 0 : 3), [GA4]);
+    const r = ruleMeasurementBroken(input({ ...s, actions: [GA4] }));
+    const f = r.findings.find((x) => x.data.branch === 'cero');
+    expect(f, JSON.stringify(r.reason)).toBeTruthy();
+    expect(f!.data).toMatchObject({ run: 3, lagDays: 2 });
+    expect(f!.lines.join(' ')).toMatch(/Se ignoran los últimos 2 días: esta acción llega con retraso/);
+  });
+});
+
+// --- N5: clics fuera de banda ---------------------------------------------------------------------------------------------
+
+describe('N5: clics fuera de su banda', () => {
+  it('más del doble de clics y ninguna conversión: se prueba y lo dice («tráfico raro o medición rota»)', () => {
+    const s = series(120, (d) => (d >= '2026-11-19' ? 100 : 40), (_a, d) => (d >= '2026-11-19' ? 0 : 2));
+    const r = ruleMeasurementBroken(input(s));
+    const f = r.findings.find((x) => x.data.branch === 'cero');
+    expect(f, JSON.stringify(r.reason)).toBeTruthy();
+    expect(f!.data.highClicks).toBe(true);
+    expect(f!.title).toMatch(/con más del doble de clics de lo normal$/);
+    expect(f!.lines.join(' ')).toMatch(/tráfico basura/);
+  });
+
+  it('clics hundidos: la regla dice «no comprobado» con el motivo, no «bien»', () => {
+    const s = series(120, (d) => (d >= '2026-11-17' ? 5 : 40), (_a, d) => (d >= '2026-11-17' ? 0 : 2));
+    const r = ruleMeasurementBroken(input(s));
+    expect(r.findings).toEqual([]);
+    expect(r.outcome).toBe('no_comprobado');
+    expect(r.reason).toMatch(/fuera de su banda/);
+  });
+
+  it('borrador al cliente: una sospecha o la etiqueta se dicen como posibilidad; una alarma, como hecho', () => {
+    const base = { clientName: 'Clínica', kind: 'medicion_rota', title: 'Posible medición rota', lines: [] as string[] };
+    expect(clientNoticeText({ ...base, data: { branch: 'cero', level: 'sospecha' } })!.body).toMatch(/puede que los contactos/);
+    expect(clientNoticeText({ ...base, data: { branch: 'etiqueta' } })!.subject).toBe('Clínica: puede que no se estén registrando los contactos');
+    expect(clientNoticeText({ ...base, data: { branch: 'inflada', level: 'alarma_sola' } })!.body).toMatch(/puede que Google esté contando más contactos/);
+    expect(clientNoticeText({ ...base, data: { branch: 'cero', level: 'alarma' } })!.body).toMatch(/han dejado de registrarse como antes/);
+    // Desde la vista (sin datos del hallazgo), vale su confianza.
+    expect(clientNoticeText({ ...base, confidence: 'media' })!.subject).toMatch(/puede que/);
+  });
+});
+
+// --- D9-2 y D9-3 --------------------------------------------------------------------------------------------------------
+
+describe('D9-2 y D9-3: medición inflada', () => {
+  it('D9-2: «más conversiones que clics» solo con al menos 10 clics ese día', () => {
+    const a = input();
+    const sig = (clicks: number, conv: number) => inflationSignals(a, YESTERDAY, YESTERDAY, conv, [act(1)], () => conv, () => clicks).second;
+    expect(sig(3, 4)).not.toContain('mas_que_clics');
+    expect(sig(9, 12)).not.toContain('mas_que_clics');
+    expect(sig(10, 11)).toContain('mas_que_clics');
+    expect(sig(12, 13)).toContain('mas_que_clics');
+  });
+
+  it('D9-3: una acción principal nueva que duplica la tasa: el título dice desde cuándo cuenta, no «inflada»', () => {
+    const A = act(1, { name: 'Formulario' });
+    const W = act(2, { name: 'WhatsApp', category: 'CONTACT', type: 'WEBPAGE' });
+    const from = addDays(YESTERDAY, -6);
+    const s = series(120, () => 40, (x, d) => (x === A ? 2 : d >= from ? 2.4 : 0), [A, W]);
+    const r = ruleMeasurementBroken(input({ ...s, actions: [A, W] }));
+    const f = r.findings.find((x) => x.data.branch === 'inflada');
+    expect(f, JSON.stringify(r.reason)).toBeTruthy();
+    expect(f!.title).toBe('Las conversiones se han duplicado desde que cuenta «WhatsApp»: comprueba que no es el mismo contacto dos veces');
+    expect(f!.data.newActions).toEqual(['WhatsApp']);
+    expect(f!.lines.join(' ')).toMatch(/Si «WhatsApp» es un contacto nuevo de verdad/);
+  });
+});
+
+// --- N1: repetición de 90 días --------------------------------------------------------------------------------------------
+
+describe('N1: foto «como si hoy fuera el día X»', () => {
+  it('solo días anteriores, sin lo que es en vivo, y el estado de la campaña de entonces', () => {
+    const s = series(240, () => 40, () => 2);
+    const paused: ChangeIn = { changeAt: new Date('2026-11-10T08:00:00Z'), userEmail: 'x@cliente.es', actorClass: 'cliente', clientType: null, resourceType: 'CAMPAIGN', campaignNativeId: '1', operation: 'UPDATE', changedFields: ['campaign.status'], newValue: { campaign: { status: 'ENABLED' } } };
+    const h = input({ ...s, changes: [paused], hourlyThrough: 10, landing: [landing({ lastCheckOk: false, consecutiveFailures: 3 })] });
+    const x = inputAt(h, '2026-11-01', utcDay);
+    expect(x.today).toBe('2026-11-01');
+    expect(x.daily.every((d) => d.day < '2026-11-01' && d.day >= addDays('2026-11-01', -130))).toBe(true);
+    expect([...x.covered].every((d) => d < '2026-11-01')).toBe(true);
+    expect(x.hourlyThrough).toBeNull();
+    expect(x.landing[0]).toMatchObject({ lastCheckOk: null, consecutiveFailures: 0 });
+    expect(x.changes).toEqual([]);
+    // La activaron el 10/11: el 1/11 estaba pausada.
+    expect(x.campaigns[0].status).toBe('PAUSED');
+    expect(statusAt({ nativeId: '1', status: 'ENABLED' }, [])).toBe('ENABLED');
+    expect(inputAt(h, '2026-11-20', utcDay).campaigns[0].status).toBe('ENABLED');
+  });
+
+  it('una racha a cero cuenta una vez (no cada día que sigue), con su ejemplo; siempre igual', () => {
+    const s = series(240, () => 40, (_a, d) => (d >= '2026-11-10' ? 0 : 2));
+    const h = input(s);
+    const defs = replayDefs(utcDay).filter((d) => d.kind === 'medicion_rota');
+    const r = replayAccount(h, defs, addDays(TODAY, -90), YESTERDAY, utcDay);
+    const t = r.rules.medicion_rota!;
+    expect(r.days).toBe(90);
+    expect(t.episodes).toBe(1);
+    expect(t.parte).toBe(1);
+    expect(t.interrupciones).toBe(0);
+    expect(t.examples).toHaveLength(1);
+    expect(t.examples[0].day > '2026-11-10').toBe(true);
+    expect(t.findingDays).toBeGreaterThan(5);
+    expect(replayAccount(h, defs, addDays(TODAY, -90), YESTERDAY, utcDay)).toEqual(r);
+  });
+
+  it('veredicto por regla y carga por cuenta, con valores a mano', () => {
+    const tally = (o: Partial<NonNullable<AccountReplay['rules']['medicion_rota']>>) => ({ checked: 90, unchecked: 0, findingDays: 0, episodes: 0, interrupciones: 0, parte: 0, levels: {}, examples: [], lastUnchecked: null, ...o });
+    const acc = (rules: AccountReplay['rules']): AccountReplay => ({ accountId: 'a', name: 'A', from: '2026-08-27', to: YESTERDAY, days: 90, rules });
+    // 3 interrupciones en 90 días de 1 cuenta = 1 al mes → ruidosa.
+    expect(ruleVerdict('campana_parada_desbocada', [acc({ campana_parada_desbocada: tally({ episodes: 3, interrupciones: 3 }) })], {}).verdict).toBe('ruidosa');
+    // 2 en 90 días = 0,67 al mes → lista.
+    const ok = ruleVerdict('campana_parada_desbocada', [acc({ campana_parada_desbocada: tally({ episodes: 2, interrupciones: 2 }) })], {});
+    expect(ok.verdict).toBe('lista');
+    expect(ok.interruptionsPerAccountMonth).toBeCloseTo(2 / 3, 6);
+    // 13 del parte en 90 días = 1,01 a la semana → ruidosa.
+    expect(ruleVerdict('medicion_rota', [acc({ medicion_rota: tally({ episodes: 13, parte: 13 }) })], {}).verdict).toBe('ruidosa');
+    // Marcas: 2 falsas de 2 → ruidosa aunque salte poco.
+    const ex = [{ id: 'x|1', day: '2026-11-01', title: 't', channel: 'parte' as const, level: 'cero', confidence: 'alta' }, { id: 'x|2', day: '2026-11-02', title: 't', channel: 'parte' as const, level: 'cero', confidence: 'alta' }];
+    expect(ruleVerdict('medicion_rota', [acc({ medicion_rota: tally({ episodes: 2, parte: 2, examples: ex }) })], { 'x|1': 'falsa', 'x|2': 'falsa' }).verdict).toBe('ruidosa');
+    // Sin días comprobados → sin datos; las de en vivo → no se puede repetir.
+    expect(ruleVerdict('llamadas', [acc({ llamadas: tally({ checked: 0, unchecked: 90, lastUnchecked: 'sin llamadas' }) })], {}).verdict).toBe('sin_datos');
+    expect(ruleVerdict('landing_caida', [], {}).verdict).toBe('no_se_puede');
+    // Carga: 2 interrupciones y 20 del parte en 90 días → 0,67 al mes y 1,56 a la semana: dentro del objetivo.
+    const load = accountLoad(acc({ campana_parada_desbocada: tally({ interrupciones: 2 }), medicion_rota: tally({ parte: 20 }) }));
+    expect(load.interruptionsPerMonth).toBeCloseTo(2 / 3, 6);
+    expect(load.partePerWeek).toBeCloseTo(20 / (90 / 7), 6);
+    expect(load.ok).toBe(true);
+  });
+});
+
+describe('N1 en modo simulado: salta donde hay escenario y no donde no lo hay', () => {
+  // Foto de la cuenta simulada con 220 días (90 repetidos + 130 de base) a partir de las respuestas del simulador.
+  const NOW = new Date('2026-11-25T12:00:00Z');
+  const today = zonedParts(NOW, 'Europe/Madrid').date;
+  const from = addDays(today, -220);
+  const to = addDays(today, -1);
+  const q = (key: string): AdsQuery => ({ key: key as AdsQuery['key'], gaql: key, params: { from, to } });
+  function simHistory(customerId: string): AccountInput {
+    const daily: DailyIn[] = simQuery(customerId, q('campaign_daily'), NOW).map((r) => {
+      const m = r.metrics as { costMicros: string; impressions: string; clicks: string; conversions: number };
+      return { campaignNativeId: (r.campaign as { id: string }).id, day: (r.segments as { date: string }).date, cost: Number(m.costMicros) / 1e6, impressions: Number(m.impressions), clicks: Number(m.clicks), conversions: m.conversions };
+    });
+    const conv = new Map<string, number>();
+    for (const r of simQuery(customerId, q('conversion_daily'), NOW)) {
+      const s = r.segments as { date: string; conversionAction: string };
+      const k = `${s.conversionAction}|${s.date}`;
+      conv.set(k, (conv.get(k) ?? 0) + Number((r.metrics as { conversionsByConversionDate: number }).conversionsByConversionDate));
+    }
+    const conversions: ConversionIn[] = [...conv].map(([k, v]) => ({ conversionAction: k.split('|')[0], day: k.split('|')[1], conversionsByConvDate: v }));
+    const actions: ActionIn[] = simQuery(customerId, q('conversion_actions'), NOW).map((r) => {
+      const a = r.conversionAction as { resourceName: string; name: string; category: string; type: string; status: string; primaryForGoal: boolean; includeInConversionsMetric: boolean; countingType: string };
+      return { resourceName: a.resourceName, name: a.name, category: a.category, type: a.type, status: a.status, primaryForGoal: a.primaryForGoal, includeInConversions: a.includeInConversionsMetric, countingType: a.countingType };
+    });
+    const c = simCrm(customerId, NOW);
+    const covered = new Set<string>();
+    for (let d = from; d <= to; d = addDays(d, 1)) covered.add(d);
+    return input({ accountId: customerId, name: customerId, today, now: NOW, daily, conversions, actions, covered, crm: c ? { provider: 'simulado', health: 'sana', lastOkAt: NOW, lastError: null, dataFrom: c.dataFrom, completeThrough: c.completeThrough, days: c.days } : null });
+  }
+  const defs = replayDefs(utcDay).filter((d) => d.kind === 'medicion_rota');
+  const run = (id: string) => replayAccount(simHistory(id), defs, addDays(today, -90), to, utcDay);
+
+  it('Fontanería (formulario sin contar desde hace 8 días): salta la medición a cero, solo al final, y siempre igual', () => {
+    const r = run('9990000002');
+    const t = r.rules.medicion_rota!;
+    const zero = t.examples.filter((e) => e.level.startsWith('cero'));
+    expect(zero.length, JSON.stringify(t)).toBeGreaterThanOrEqual(1);
+    for (const e of zero) expect(e.day >= addDays(today, -8)).toBe(true);
+    expect(run('9990000002')).toEqual(r);
+  });
+
+  it('Reformas (formulario contado tres veces desde hace 7 días): salta la inflada, solo al final', () => {
+    const t = run('9990000004').rules.medicion_rota!;
+    const inflated = t.examples.filter((e) => e.level.startsWith('inflada'));
+    expect(inflated.length, JSON.stringify(t)).toBeGreaterThanOrEqual(1);
+    for (const e of t.examples) expect(e.day >= addDays(today, -8)).toBe(true);
+  });
+
+  it('las cuentas sin escenario de medición no saltan en 90 días', () => {
+    for (const id of ['9990000001', '9990000003', '9990000005']) {
+      const t = run(id).rules.medicion_rota!;
+      expect(t.episodes, `${id}: ${JSON.stringify(t.examples)}`).toBe(0);
+      expect(t.checked).toBeGreaterThan(0);
+    }
+  });
+});

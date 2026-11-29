@@ -674,5 +674,45 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     ai: 'Nada.',
     code: 'Estado del último día guardado (de los 3 últimos como mucho). No cambia título, gravedad ni canal. No se aplica al lanzamiento (una campaña nueva siempre aprende) ni a la caída de leads (el diagnóstico ya pesa Smart Bidding como causa). Una medición rota con la puja aprendiendo porque cambiaron las conversiones no baja: ese cambio la refuerza.',
     tables: ['ads_campaign_status_daily']
+  },
+  // --- Tanda 3 · lote 3C «Calibración y medición» (29 nov 2026): N1, N2, N3, N5, D9-2 y D9-3 ---
+  {
+    id: 'ads-calibracion',
+    lane: 'Vigilar',
+    name: 'Calibración: repetición de 90 días (mejora N1)',
+    description:
+      'La puerta de salida antes de encender los avisos con cuentas reales. Trabajo «ads.calibrar»: repite los últimos 90 días de cada cuenta seguida con las reglas de hoy, día a día («como si hoy fuera el día X»), sin crear hallazgos ni avisar y sin llamar a Google (no gasta cupo). Cuenta por regla y cuenta cuántas veces habría saltado (un hallazgo nuevo; los días siguientes del mismo no cuentan), por canal y por nivel, con los 3 últimos ejemplos, y lo enseña en Google Ads → Ajustes → «Calibración» con una recomendación por regla («lista para encender», «demasiado ruidosa», «sin datos» o «no se puede repetir») y la carga de cada cuenta (objetivo: menos de 1 interrupción al mes y menos de 4 avisos del parte a la semana). Cada ejemplo se marca «era real» o «falsa».',
+    status: 'built',
+    file: 'lib/ads/replay.ts',
+    when: 'Los lunes desde las 05:00 de Madrid si la última tiene más de 6 días (planificador «ads calibracion», que lo mira una vez por hora), y con «Repetir 90 días» en Ajustes (admin). Un solo trabajo abierto a la vez.',
+    ai: 'Nada (son cálculos).',
+    code: 'Foto de cada día: solo los días anteriores (130 de base), el historial de cambios de los 32 días previos, el estado de cada campaña de entonces (lo contrario del primer cambio de estado posterior guardado) y, si un presupuesto cambió de importe después, ese día no se mira su gasto. Sin lo que es en vivo: dato horario, políticas, comprobaciones de la página (la etiqueta y el formulario, con lo último guardado). Se repiten la 4 (solo la parte diaria), 5, 6, 7, 8, 11, 12 y 14 con la misma precedencia que la evaluación real; no se pueden repetir la 1, 2, 3, 9, 10, 13 y 15 (y se dice por qué). Ruidosa: ≥ 1 interrupción por cuenta y mes, ≥ 1 aviso del parte por cuenta y semana, o la mayoría de los ejemplos marcados como falsos (con al menos 2). Sin datos: menos de 28 días-cuenta comprobados. El resultado va a ads_settings.state (calibration y, aparte, calibrationMarks: repetir no borra las marcas).',
+    tables: ['ads_settings', 'ads_daily_campaign', 'ads_daily_conversion', 'ads_daily_coverage', 'ads_change_events', 'ads_campaigns', 'ads_budgets', 'ads_landing_urls']
+  },
+  {
+    id: 'ads-calibracion-pantalla',
+    lane: 'Vigilar',
+    name: 'Ajustes → Calibración (pantalla)',
+    description:
+      'Tabla por aviso con su recomendación, las veces, las interrupciones por cuenta y mes y los avisos del parte por cuenta y semana; al abrir una fila, cada cuenta con sus niveles y ejemplos y los botones «Era real» / «Falsa». Debajo, la carga de cada cuenta y lo que no se puede repetir con su motivo. Con datos simulados lo avisa (no sirve para decidir con cuentas reales).',
+    status: 'built',
+    file: 'app/(dashboard)/dashboard/ads/ajustes/calibracion-view.tsx',
+    when: 'Al abrir Google Ads → Ajustes (solo admin).',
+    ai: 'Nada.',
+    code: 'Acciones de administración con guard en el servidor (lib/ads/calibration-actions.ts): encolar la repetición y guardar la marca de un ejemplo.',
+    tables: ['ads_settings']
+  },
+  {
+    id: 'ads-medicion-retraso-etiqueta',
+    lane: 'Vigilar',
+    name: 'Medición rota: retraso, etiqueta desaparecida y clics fuera de banda (mejoras N2, N3, N5, D9-2 y D9-3)',
+    description:
+      'Dentro del hallazgo 12. N2: las acciones importadas de Analytics o subidas no cuentan sus 2 últimos días (llegan tarde) y la evidencia lo dice. N3: la comprobación diaria del formulario guarda la huella de etiquetas de la página (contenedor GTM-, Google Ads AW-, Analytics G-) y desde cuándo; si una que llevaba 7 días desaparece de una página con gasto (dos comprobaciones sin verla y sin otra del mismo tipo), es segunda señal de la medición rota (con 2 días a cero, confianza alta) o, sola, un aviso del parte «la página X ya no carga el contenedor Y desde el día D» (rama «etiqueta»). N5: con más del doble de clics y cero conversiones sí se prueba (tráfico raro o medición rota); con los clics hundidos, la regla dice «no comprobado»; el borrador al cliente de una sospecha lo dice como posibilidad. D9-2: «más conversiones que clics» solo con 10 clics ese día. D9-3: con una acción principal nueva, el título dice «las conversiones se han duplicado desde que cuenta X».',
+    status: 'built',
+    file: 'lib/ads/tag-check.ts',
+    when: 'La huella, con la prueba diaria del formulario (ads.landing); lo demás, con la regla 12.',
+    ai: 'Nada.',
+    code: 'Sin petición nueva: usa el mismo HTML que ya descarga la prueba del formulario. Límite: solo ve lo que está en el HTML servido; una etiqueta rota dentro del gestor de etiquetas no se ve. El retraso no usa ads_conversion_lag: mide el tiempo entre el clic y la conversión, no lo que tarda en aparecer, y la regla cuenta por fecha de conversión.',
+    tables: ['ads_landing_urls', 'ads_daily_conversion', 'ads_conversion_actions']
   }
 ];

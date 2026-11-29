@@ -215,6 +215,13 @@ if (!adsSrc.includes('«caida_leads»')) fail('El hallazgo «caida_leads» (paso
 if (!/registerScheduled\(ADS_TASKS_TASK/.test(read('lib/ads/register.ts')) || !/ADS_TASKS_TASK = 'ads tareas'/.test(read('lib/ads/avisos-tasks.ts'))) fail('La tarea de las tareas de los avisos de Google Ads no está registrada (lib/ads/register.ts y lib/ads/avisos-tasks.ts).');
 if (!adsSrc.includes('planificador «ads tareas»')) fail('La tarea del planificador «ads tareas» no aparece en el mapa de Google Ads.');
 for (const f of ['lib/ads/avisos-tasks.ts']) if (!adsSrc.includes(`'${f}'`)) fail(`La pieza ${f} (Avisos y tareas de Google Ads) no aparece en el mapa de Google Ads.`);
+// Tanda 3 · lote 3C (calibración y medición, 29 nov 2026): la repetición de 90 días, su trabajo «ads.calibrar», la tarea
+// semanal «ads calibracion» registrada y en el mapa, y sus piezas.
+if (!/CALIBRATION_JOB = 'ads\.calibrar'/.test(read('lib/ads/replay.ts')) || !/ADS_CALIBRATION_TASK = 'ads calibracion'/.test(read('lib/ads/replay.ts'))) fail('No se encuentran el trabajo y la tarea de la calibración de Google Ads (lib/ads/replay.ts).');
+if (!/registerJobKind\(\{ kind: CALIBRATION_JOB/.test(read('lib/ads/register.ts')) || !/registerScheduled\(ADS_CALIBRATION_TASK/.test(read('lib/ads/register.ts'))) fail('La calibración de Google Ads no está registrada (lib/ads/register.ts).');
+if (!adsSrc.includes('«ads.calibrar»')) fail('El trabajo «ads.calibrar» de la cola no aparece en el mapa de Google Ads.');
+if (!adsSrc.includes('planificador «ads calibracion»')) fail('La tarea del planificador «ads calibracion» no aparece en el mapa de Google Ads.');
+for (const f of ['lib/ads/replay.ts', 'lib/ads/tag-check.ts', 'app/(dashboard)/dashboard/ads/ajustes/calibracion-view.tsx']) if (!adsSrc.includes(`'${f}'`)) fail(`La pieza ${f} (calibración de Google Ads) no aparece en el mapa de Google Ads.`);
 
 function schemaSrcForAgt() {
   return read('lib/db/schema.ts');

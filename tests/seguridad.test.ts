@@ -93,6 +93,8 @@ import { createAdsExperimentAction, markAdsPlanReadAction, refreshAdsPlanSources
 import { addAdsDiagEventAction, applyAdsDiagCalibrationAction, removeAdsDiagEventAction, runAdsDiagnosisNowAction, scoreAdsDiagnosisAction, setAdsDiagnosisEnabledAction } from '@/lib/ads/diagnosis-actions';
 // Google Ads · Avisos y tareas (29 nov 2026): reparto y prueba (admin); aprobar o descartar tareas (dueño o admin).
 import { approveAdsTaskAction, discardAdsTaskAction, saveAdsRoutingAction, sendAdsSelfTestAction } from '@/lib/ads/avisos-actions';
+// Google Ads · tanda 3, lote 3C (calibración): repetir 90 días y marcar ejemplos, de administración.
+import { markAdsCalibrationAction, runAdsCalibrationAction } from '@/lib/ads/calibration-actions';
 import ProjectsPage from '@/app/(dashboard)/dashboard/projects/page';
 import ArchivedProjectsPage from '@/app/(dashboard)/dashboard/projects/archived/page';
 import NewProjectPage from '@/app/(dashboard)/dashboard/projects/new/page';
@@ -303,7 +305,10 @@ const ACCIONES_ADMIN: [string, () => unknown][] = [
   ['applyAdsDiagCalibrationAction (Google Ads: aplicar el umbral)', () => applyAdsDiagCalibrationAction()],
   // Google Ads · Avisos y tareas (29 nov 2026): el reparto (entrada no válida: nunca llega a guardar) y la prueba, de administración.
   ['saveAdsRoutingAction (Google Ads: reparto de avisos)', () => saveAdsRoutingAction({ routes: [{ kind: 'x', target: 'y', channels: 'z' }], people: [], tasks: [] })],
-  ['sendAdsSelfTestAction (Google Ads: enviarme una prueba)', () => sendAdsSelfTestAction()]
+  ['sendAdsSelfTestAction (Google Ads: enviarme una prueba)', () => sendAdsSelfTestAction()],
+  // Google Ads · tanda 3, lote 3C: calibración (repetición de 90 días y marcas «era real» / «falsa»), de administración.
+  ['runAdsCalibrationAction (Google Ads: repetir 90 días)', () => runAdsCalibrationAction()],
+  ['markAdsCalibrationAction (Google Ads: marcar ejemplo de la calibración)', () => markAdsCalibrationAction('x|2026-11-01', 'falsa')]
 ];
 const ACCIONES_EDITOR: [string, () => unknown][] = [
   ['requestBriefAction (SEO: preparar brief)', () => requestBriefAction(ZERO, 'reforma cocina', null, null)],

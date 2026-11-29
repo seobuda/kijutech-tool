@@ -14,6 +14,9 @@ import { EscriturasView } from './escrituras-view';
 import { writesAdminView } from '@/lib/ads/writes';
 import { compatView } from '@/lib/ads/compat';
 import { CompatView } from './compat-view';
+// Tanda 3 · 3C: calibración (repetición de 90 días).
+import { calibrationView } from '@/lib/ads/replay';
+import { CalibracionView } from './calibracion-view';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,6 +26,7 @@ export const dynamic = 'force-dynamic';
 export default async function AdsAjustesPage() {
   const user = await requirePagePermission('admin');
   const [view, golden, summary, writes, compat] = await Promise.all([settingsView(user.tenantId), listGoldenCases(user.tenantId, { limit: 50 }), goldenSummary(user.tenantId), writesAdminView(user.tenantId), compatView(user.tenantId)]);
+  const calibration = await calibrationView(user.tenantId);
   const kinds = Object.entries(KIND_INFO)
     .sort((a, b) => a[1].n - b[1].n)
     .map(([key, v]) => ({ key, label: `${v.n}. ${v.label}` }));
@@ -55,6 +59,9 @@ export default async function AdsAjustesPage() {
         accounts={[...view.accounts].sort((a, b) => Number(b.tracked) - Number(a.tracked)).map((a) => ({ id: a.id, label: `${a.name ?? a.customerIdLabel} (${a.customerIdLabel})` }))}
       />
       <AlertasView settings={view.settings} />
+      <div id="calibracion">
+        <CalibracionView view={calibration} />
+      </div>
       <div id="casos-de-oro">
       <Section
         title={`Casos de oro (${summary.total})`}

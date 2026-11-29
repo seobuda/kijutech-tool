@@ -29,6 +29,7 @@ import { runDiagnosis } from '@/lib/ads/diagnostics';
 import { patchSettingsState } from '@/lib/ads/findings-store';
 import { getSettingsRow } from '@/lib/ads/store';
 import { zonedParts } from '@/lib/ads/rules';
+import { ADS_CALIBRATION_TASK, CALIBRATION_JOB, runCalibration, weeklyCalibration } from '@/lib/ads/replay';
 // Paso 7 (revisión, cierre de mes, previsión e informe al cliente).
 import { runRevisionDaily, weeklyReportLines } from '@/lib/ads/revision';
 import { ACCOUNT_PROCESSES, ADS_JOB, discoverAccounts, enqueueAccountSyncs, syncChanges, syncHistoryChunk, syncHourly, syncMetrics, syncSchedules, syncStructure } from '@/lib/ads/sync';
@@ -200,6 +201,18 @@ export function registerAdsCapabilities(): void {
       reportError({ source: 'ads', area: 'escritura', tenantId, message: 'Google Ads: fallo en la pausa de emergencia', error: e, severity: 'error' });
     }
   });
+
+  // --- Tanda 3 · lote 3C (calibración, mejora N1): repetición de los últimos 90 días con las reglas de hoy, sin red ni
+  // avisos. Trabajo propio (un intento, de uno en uno) que encolan «Repetir 90 días» y, los lunes, la tarea semanal.
+  registerJobKind({ kind: CALIBRATION_JOB, timeoutS: 600, maxConcurrent: 1, maxAttempts: 1, run: async (ctx, p) => summary(await runCalibration(ctx.tenantId, { by: typeof p.by === 'string' ? p.by : 'semanal' })) });
+  registerScheduled(ADS_CALIBRATION_TASK, async (tenantId) => {
+    try {
+      await weeklyCalibration(tenantId);
+    } catch (e) {
+      reportError({ source: 'ads', area: 'calibracion', tenantId, message: 'Google Ads: fallo al encolar la calibración semanal', error: e, severity: 'aviso' });
+    }
+  });
+  // --- fin calibración
 
   registerHealthCheck('ads', adsHealth);
   // Paso 7: resumen de la semana de Google Ads en el informe semanal de Operaciones (INF-02; nunca con datos simulados).
