@@ -39,8 +39,11 @@ import { CrmLine, FlashAt, NoteAsk, QualityPanel, SimBanner, money, pct, type Ms
 import { when } from '@/lib/ads/format';
 import { initialMarks, pickedMarks, unmarkedCount, type ListMark } from '@/lib/ads/lead-list-marks';
 
-type Res = { ok: boolean; error?: string };
-type Run = (fn: () => Promise<Res>, ok: string, at: string) => void;
+type Res = { ok: boolean; error?: string; kept?: number; reverted?: number };
+type Run = (fn: () => Promise<Res>, ok: string | ((r: Res) => string), at: string) => void;
+/** Lote final: lo que pasó con las marcas quitadas («Sin marcar» en un contacto ya marcado desde una lista). */
+const listMarkNote = (r: Res): string =>
+  `${r.reverted ? ` ${r.reverted} marca${r.reverted === 1 ? '' : 's'} quitada${r.reverted === 1 ? '' : 's'}.` : ''}${r.kept ? ` ${r.kept} no se ha${r.kept === 1 ? '' : 'n'} podido quitar: ya se subi${r.kept === 1 ? 'ó' : 'eron'} a Google (márcalo en el lead si cambia).` : ''}`;
 /** U23: qué acción espera su motivo (se pide junto a su botón). */
 type Ask = 'autorizar' | 'conservar' | 'sensible' | 'no_sensible' | 'captura_sensible' | null;
 
@@ -55,7 +58,7 @@ export function ClientLeads({ view, canEdit, isSuper }: { view: ClientLeadsView;
   const run: Run = (fn, okText, at) =>
     start(async () => {
       const r = await fn();
-      setMsg(r.ok ? { ok: true, text: okText, at } : { ok: false, text: r.error ?? 'Error', at });
+      setMsg(r.ok ? { ok: true, text: typeof okText === 'function' ? okText(r) : okText, at } : { ok: false, text: r.error ?? 'Error', at });
       if (r.ok) {
         setAsk(null);
         router.refresh();
@@ -343,8 +346,8 @@ function ListCard({ l, canEdit, pending, run, msg }: { l: ListView; canEdit: boo
                   {when(i.at)} · {i.formName ?? 'formulario'}
                 </span>
                 <select className="rounded border bg-background p-1" value={marks[i.n]?.stage ?? ''} onChange={(e) => setMarks({ ...marks, [i.n]: { ...marks[i.n], stage: e.target.value as LeadStage } })} aria-label={`Etapa del ${i.n}`}>
-                  <option value="" disabled={Boolean(i.saved)}>
-                    Sin marcar
+                  <option value="" disabled={Boolean(i.saved && !i.saved.fromList)}>
+                    {i.saved?.fromList ? 'Sin marcar (quita la marca)' : 'Sin marcar'}
                   </option>
                   <option value="valido">Bueno (válido)</option>
                   <option value="cualificado">Cualificado</option>
@@ -365,7 +368,7 @@ function ListCard({ l, canEdit, pending, run, msg }: { l: ListView; canEdit: boo
             ))}
           </ul>
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => confirmLeadListAction(l.id, pickedMarks(marks), false), 'Marcas guardadas. La lista sigue abierta.', at)}>
+            <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => confirmLeadListAction(l.id, pickedMarks(marks, l.items), false), (r) => `Marcas guardadas. La lista sigue abierta.${listMarkNote(r)}`, at)}>
               Guardar marcas
             </Button>
             <Button
@@ -373,7 +376,7 @@ function ListCard({ l, canEdit, pending, run, msg }: { l: ListView; canEdit: boo
               disabled={pending}
               onClick={() => {
                 if (unmarked > 0 && !window.confirm(`Quedan ${unmarked} contacto${unmarked === 1 ? '' : 's'} sin marcar. ¿Cerrar la lista igualmente? Se guardan las marcas puestas.`)) return;
-                run(() => confirmLeadListAction(l.id, pickedMarks(marks), true), 'Marcas guardadas y lista cerrada.', at);
+                run(() => confirmLeadListAction(l.id, pickedMarks(marks, l.items), true), (r) => `Marcas guardadas y lista cerrada.${listMarkNote(r)}`, at);
               }}
             >
               {unmarked > 0 ? `Cerrar la lista (quedan ${unmarked} sin marcar)` : 'Cerrar la lista'}

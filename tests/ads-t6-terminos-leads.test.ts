@@ -284,7 +284,7 @@ describe('6A y 6C con la base de datos (modo simulado)', () => {
     expect(m.message).toMatch(/no se ha escrito nada en Google Ads/);
     const after = await db.select().from(adsTermProposals).where(eq(adsTermProposals.batchId, batch.id));
     const marked = after.filter((p) => m.ids.includes(p.id));
-    expect(marked.every((p) => p.appliedAt && p.appliedByEmail === 'a mano (Prueba)' && p.appliedEvent === `a_mano:${userId}`)).toBe(true);
+    expect(marked.every((p) => p.appliedAt && p.appliedByEmail === 'a mano, sin verificar (Prueba)' && p.appliedEvent === `a_mano:${userId}`)).toBe(true);
     const [b2] = await db.select().from(adsTermBatches).where(eq(adsTermBatches.id, batch.id));
     const stillPending = after.filter((p) => !p.appliedAt && p.decision === 'pendiente').length;
     expect(b2.status).toBe(stillPending ? 'abierto' : 'cerrado');
@@ -327,12 +327,12 @@ describe('6A y 6C con la base de datos (modo simulado)', () => {
     const [list] = await db.select().from(adsLeadLists).where(eq(adsLeadLists.clientId, c.id));
     await markListSentElsewhere(tid, list.id, 'prueba');
     const r1 = await confirmListMarks(tid, list.id, [{ n: 1, stage: 'valido' }, { n: 2, stage: 'no_valido', invalidReason: 'spam' }], 'prueba', { close: false });
-    expect(r1).toEqual({ marked: 2, closed: false });
+    expect(r1).toEqual({ marked: 2, closed: false, reverted: 0, kept: 0 });
     expect((await db.select().from(adsLeadLists).where(eq(adsLeadLists.id, list.id)))[0].status).toBe('enviada');
     const view = (await clientLeadsView(tid, c.id, true, new Date('2026-11-25T10:00:00Z')))!;
     const items = view.lists.find((l) => l.id === list.id)!.items;
-    expect(items.find((i) => i.n === 1)?.saved).toEqual({ stage: 'valido', invalidReason: null });
-    expect(items.find((i) => i.n === 2)?.saved).toEqual({ stage: 'no_valido', invalidReason: 'spam' });
+    expect(items.find((i) => i.n === 1)?.saved).toEqual({ stage: 'valido', invalidReason: null, fromList: true });
+    expect(items.find((i) => i.n === 2)?.saved).toEqual({ stage: 'no_valido', invalidReason: 'spam', fromList: true });
     expect(items.find((i) => i.n === 3)?.saved).toBeNull();
     expect(view.crm).toBeNull(); // sin GoHighLevel conectado
     expect(view.simulated).toBe(true);

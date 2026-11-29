@@ -27,6 +27,7 @@ import * as fs from '@/lib/ads/findings-store';
 import * as ps from '@/lib/ads/plan-store';
 import { termRules } from '@/lib/ads/term-store';
 import { normTerm } from '@/lib/ads/term-rules';
+import { isByHand } from '@/lib/ads/term-labels';
 import { provisionalGoal, REVIEW_DAYS, REVIEW_DAYS_NO_LEVEL } from '@/lib/ads/finding-rules';
 import { PQ, parseAds, parseAssetCoverage, parseAssetPerf, parseAudiences, parseBidCaps, parseGeo, parseKeywordPerf, parseLandingPerf, parsePlanGeoNames, parseQuality, parseSegments, parseSimulations, type AdRow, type AssetPerfRow, type QualityRow, type SimulationRow } from '@/lib/ads/plan-queries';
 import { runPlan, type CampaignIn, type PlanInput, type PlanItemDraft, type PlanSummary } from '@/lib/ads/plan-rules';
@@ -461,7 +462,8 @@ export async function collectApplied(tenantId: string, acc: AdsAccount, now: Dat
   for (const a of other.audit.filter((x) => x.accountId === acc.id && x.prediction && x.respondedAt)) {
     if (await registerOutcome(tenantId, { accountId: acc.id, sourceKind: 'auditoria', sourceId: a.id, capability: `auditoria:${a.control}`.slice(0, 16), actionKey: `auditoria_${a.control}`, risk: a.risk, title: a.title, campaignNativeIds: a.campaignNativeIds, prediction: a.prediction!, appliedOn: zonedParts(a.respondedAt!, tz).date, windowDays: Number((a.prediction as { ventanaDias?: number }).ventanaDias ?? 28) || 28 })) n++;
   }
-  for (const p of other.terms.filter((x) => x.accountId === acc.id && x.appliedAt)) {
+  // Lote final: lo marcado «a mano, sin verificar» no se mide (la fecha la puso una persona, no Google).
+  for (const p of other.terms.filter((x) => x.accountId === acc.id && x.appliedAt && !isByHand(x.appliedEvent))) {
     const prediction = { hipotesis: 'Una negativa de frase sobre un fragmento sin resultado recorta gasto sin perder leads.', metrica: 'Coste de la campaña', esperado: 'coste −30 % a 0 %; conversiones sin cambio', ventanaDias: 28, vueltaAtras: 'Si las conversiones caen más de un 10 %, quitar la negativa.', expect: { metric: 'coste', low: -0.3, high: 0 } };
     if (await registerOutcome(tenantId, { accountId: acc.id, sourceKind: 'terminos', sourceId: p.id, capability: 'TER-03', actionKey: 'negativa_frase_ngrama', risk: p.risk, title: `Negativa de frase «${p.text}»`, campaignNativeIds: p.campaignNativeId ? [p.campaignNativeId] : [], prediction, appliedOn: zonedParts(p.appliedAt!, tz).date, windowDays: 28 })) n++;
   }

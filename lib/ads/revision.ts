@@ -17,6 +17,7 @@ import { auditDataRows, currentAudit, listItems, updateAudit } from '@/lib/ads/a
 import { currentReview as currentPlanReview, updateReview as updatePlanReview } from '@/lib/ads/plan-store';
 import { fichaFor } from '@/lib/ads/audit';
 import { appliedProposals, termRows } from '@/lib/ads/term-store';
+import { isByHand } from '@/lib/ads/term-labels';
 import { SIM_AGREEMENTS } from '@/lib/ads/sim';
 import {
   agreementCpl,
@@ -366,7 +367,8 @@ export async function valueFor(tenantId: string, d: AccountData, month: string):
   const incidents = findings
     .filter((f) => f.kind !== 'lote_terminos' && f.kind !== 'fuente_sin_datos' && f.status !== 'descartado')
     .map((f) => ({ kind: f.kind, label: KIND_INFO[f.kind as FindingKind]?.label ?? f.kind, title: f.title, firstSeenAt: f.firstSeenAt.toISOString(), resolvedAt: f.resolvedAt?.toISOString() ?? null, exposure: num(f.exposure) }));
-  const applied = (await appliedProposals(tenantId, d.acc.id)).filter((p) => p.appliedAt && p.appliedAt >= from && p.appliedAt <= to);
+  // Lote final: lo marcado «a mano, sin verificar» no va al informe del cliente hasta que el historial lo confirme.
+  const applied = (await appliedProposals(tenantId, d.acc.id)).filter((p) => p.appliedAt && p.appliedAt >= from && p.appliedAt <= to && !isByHand(p.appliedEvent));
   let costBefore = 0;
   if (applied.length) {
     const norms = [...new Set(applied.flatMap((p) => (Array.isArray(p.termNorms) ? (p.termNorms as string[]) : [])))];

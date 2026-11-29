@@ -148,7 +148,7 @@ export async function leadsOverview(tenantId: string, now = new Date()): Promise
 
 export type LinkView = { id: string; submittedAt: string; campaign: string | null; platform: string; hasClickId: boolean; storedClickId: boolean; consent: string; stage: LeadStage; invalidReason: InvalidReason | null; stageSource: string | null; value: number | null; service: string | null; isTest: boolean; formName: string | null };
 // Lote 6A (U22): `saved` = la marca ya guardada de ese contacto (para «Guardar marcas» sin cerrar la lista).
-export type ListView = { id: string; week: string; status: string; subject: string; body: string; items: { n: number; at: string; formName: string | null; page: string | null; channel: string; saved: { stage: LeadStage; invalidReason: InvalidReason | null } | null }[]; omitted: number; replyText: string | null; repliedAt: string | null; suggestion: Record<string, number[]>; sentBy: string | null };
+export type ListView = { id: string; week: string; status: string; subject: string; body: string; items: { n: number; at: string; formName: string | null; page: string | null; channel: string; saved: { stage: LeadStage; invalidReason: InvalidReason | null; fromList: boolean } | null }[]; omitted: number; replyText: string | null; repliedAt: string | null; suggestion: Record<string, number[]>; sentBy: string | null };
 
 export type ClientLeadsView = {
   client: { id: string; name: string };
@@ -214,7 +214,8 @@ export async function clientLeadsView(tenantId: string, clientId: string, isAdmi
 
   const lists = gate.quality ? await listsFor(tenantId, clientId) : [];
   // Lote 6A (U22): la marca guardada de cada contacto de las listas (el identificador del lead no sale de aquí).
-  const savedMark = new Map(links.filter((l) => l.stage !== 'nuevo').map((l) => [l.leadId, { stage: l.stage as LeadStage, invalidReason: (l.invalidReason ?? null) as InvalidReason | null }]));
+  // Lote final: `fromList` = la puso una lista (se puede quitar desde la lista); una marca a mano en el lead, no.
+  const savedMark = new Map(links.filter((l) => l.stage !== 'nuevo').map((l) => [l.leadId, { stage: l.stage as LeadStage, invalidReason: (l.invalidReason ?? null) as InvalidReason | null, fromList: l.stageSource === 'lista' }]));
   let uploads: ClientLeadsView['uploads'] = null;
   if (isAdmin && sw) {
     const counts = Object.fromEntries((await db.select({ st: adsLeadUploads.status, n: sql<number>`count(*)::int` }).from(adsLeadUploads).where(and(eq(adsLeadUploads.tenantId, tenantId), eq(adsLeadUploads.clientId, clientId))).groupBy(adsLeadUploads.status)).map((r) => [r.st, Number(r.n)]));
