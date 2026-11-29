@@ -2837,3 +2837,71 @@ el histórico de la cuenta»; títulos de la planificación sin códigos del cat
 - Que la API entregue «< 10 %» como 0,0999 y «> 90 %» como 0,9001 (lo dice la investigación).
 - Los umbrales del árbol: criterio propuesto, se ajustan con la repetición de 90 días.
 - La columna «Sale en» de Cartera (propuesta de G1) no se ha hecho: `cartera-table.tsx` es del lote 5C.
+
+## Mejora U13 U15 U22 U23 U28 U32 G6 R10 R11 · Lotes 6A «Términos y Leads» y 6C «Auditoría y carga» (tanda 6, 29 nov 2026)
+
+Rama `feature/ads-t6-terminos-leads` (desde `fbeb28e0`). Sin migración ni prompts. Nada amplía lo que se aplica con un
+clic (paquete C): «Marcar como pegadas a mano» solo anota y los controles nuevos son de solo lectura.
+
+**Lote de términos (U13, G6).**
+- Orden de trabajo: propuestas → lista para pegar y «Aplicar» (juntos) → sin propuesta → fragmentos → listas → estado del
+  lote plegado (abierto si la descarga de términos falla). Sin lote, el estado sigue arriba (tiene «Crear el lote»).
+- «Aprobar el grupo» sale del `<summary>`. Los grupos «delicados» (motivo `juez`, o con alguna pendiente R2/R3) piden
+  confirmación en línea; cualquier grupo aprobado enseña «Deshacer (10 s)», que vuelve a pendiente exactamente las que
+  aprobó (`approveAdsTermGroupAction` devuelve sus `ids`). El «Deshacer» va fuera del `<details>` porque el grupo se pliega.
+- «Marcar como pegadas a mano» (`markPastedByHand`, acción `markAdsTermsPastedAction`, «edit»): lo aprobado sin aplicar del
+  lote (también lo R2/R3) queda `applied_at` = ahora, `applied_event` = `a_mano:<usuario>`, `applied_by_email` =
+  «a mano (nombre)», y el lote se cierra si no queda nada pendiente. Lo que se está aplicando con un clic en ese momento no
+  se toca. Si después el historial de cambios la ve, no cambia nada (ya no está sin aplicar).
+- La confirmación de «Aplicar» enseña campaña por campaña (`applyBreakdown`) lo que se escribe; los ids aplicados son los
+  mismos de antes.
+- Fragmentos (`lib/ads/term-fragments.ts`, puro): una consulta agrupada por término del periodo del lote
+  (`termTotals`), n-gramas de 1 y 2 palabras con `ngrams` (sin palabras vacías en los bordes), cada término una vez por
+  fragmento, solo los que se repiten en 2 o más términos, los 200 de más gasto. Orden en el navegador
+  (`lib/ads/fragment-sort.ts`, sin importaciones; «coste por conversión» deja lo que no convierte al final, no a cero).
+  «No ofrece» y «Proteger» añaden el fragmento a la lista de la cuenta (cuenta desde el próximo lote).
+
+**Leads (U15, U22, U23, U28, U32, «SIMULADO»).**
+- Mensaje junto al botón: `Msg` lleva `at` y `FlashAt` lo pinta en su bloque o en su fila (interruptores, sector, captura,
+  cada lista, cada lead, subida, plan de saneamiento, configuración).
+- Motivo junto al botón (`NoteAsk`): autorizar (obligatorio), conservar datos (obligatorio), sensible (opcional), no
+  sensible (obligatorio) y captura en sector sensible (obligatorio). Retirar la autorización pide confirmación. El
+  servidor vuelve a exigir el motivo como antes.
+- Lista semanal: `confirmListMarks(..., { close })`; «Guardar marcas» no cierra; la vista trae la marca guardada de cada
+  contacto (`items[].saved`, de `ads_lead_links`) y manda sobre la propuesta de la respuesta (`lib/ads/lead-list-marks.ts`).
+  «Cerrar la lista (quedan N sin marcar)» confirma si quedan; «Descartar» confirma; «Copiar texto» dice «Copiado».
+- «Leads y medición»: una línea con el estado de la consulta legal, clientes y saneamiento arriba; consulta legal,
+  credencial y valores plegados en «Configuración (administración)» (abierto para un super_admin mientras la consulta no
+  esté hecha). Aviso «SIMULADO» en las dos pantallas.
+- CRM al día (`lib/ads/lead-freshness.ts`, puro, misma vara que `signals.loadCrm`): atrasado si la última descarga tiene
+  más de 48 h, caído si la conexión está en error; el texto es «Datos del {fecha}: pueden faltar leads». Sale en la tabla
+  de clientes y en «Leads de los últimos 90 días». **Pendiente:** el bloque «Leads del CRM» de la ficha de la cuenta vive en
+  `signals-section.tsx` (de otro lote); basta con usar `crmFreshness` allí.
+- Arreglo encontrado por las pruebas: `monthlyArbiter` usaba un `Date` suelto en `sql```; con postgres 3.4.9 la página de
+  leads del cliente fallaba en cuanto tenía la calidad activada. Ahora `lt(columna, fecha)`.
+
+**Auditoría (G6): dos controles, solo lectura.**
+- `negativas_bloquean` (bloque 2, R1): grupo de datos `negativas` (semanal) con negativas de campaña
+  (`audit_negatives_campaign`), listas de cada campaña (`audit_negative_list_links`) y sus negativas
+  (`audit_negative_list_items`, solo las listas enlazadas, de 4 en 4; un trozo que llega a 20.000 filas deja el control «no comprobado»), más las palabras clave activas (`terms_keywords`, la del lote). Cruce por
+  campaña (las suyas y las de sus listas) con las palabras clave y con los términos que convirtieron en 90 días (de
+  `ads_term_daily`; sin términos descargados, lo dice). Exacta = igual; frase = palabras seguidas; amplia = todas las
+  palabras. Índice por campaña para no recorrer 20.000 negativas por texto. Aproximado (variantes cercanas) y sin las
+  negativas de grupo: lo dice el control.
+- `enlaces_sitio` (bloque 3, R1): grupo `enlaces_sitio` (diario) con los enlaces de sitio activos de cuenta y de campaña
+  y una petición GET a cada página como un visitante (`safeFetcher`: solo direcciones públicas, tope de tamaño, 20 s;
+  hasta 3 redirecciones, cada salto filtrado). 15 páginas por pasada de 5 en 5 (primero las nunca vistas y las que
+  fallaron). 404/410 rota a la primera; 5xx o red, dos fallos seguidos con 10 minutos o más; 401/403/429 «no comprobable».
+  El estado anterior se arrastra en el propio dato. Plazo global de 90 s por pasada. «Bien» solo si respondieron todas; si queda alguna sin comprobar, «no comprobado» con el recuento. Las cuentas simuladas responden desde `simSitelinkStatus`.
+- Las 5 consultas nuevas están en la sonda (`compat.ts`) y van con la clase de cupo «diaria» (prefijo `audit_`).
+- Un control nuevo entra en la auditoría vigente con su primer resultado (`addItems`), sin «Repetir».
+
+**Carga y crecimiento (R10, R11).**
+- Modo de carga del simulador (`simSetLoadAccounts`, apagado por defecto): cuentas `99920000NN` sin escenario.
+  `tests/ads-carga.test.ts` con 25 cuentas y 13 meses: descarga completa 39 s; evaluación de las 25 cuentas 1,7 s (la
+  peor 178 ms; objetivo < 30 s por cuenta y < 5 min la agencia); Hoy 53 ms, Cartera 124 ms, ficha 74 ms (objetivo
+  < 800 ms); bucle de avisos 1-2 ms (sin el directorio real del equipo, que en el proceso de pruebas no está conectado).
+  La ficha ya pedía la cartera de una sola cuenta (`onlyAccountId`), y la salida temprana de `runAdsAlerts` no se hace:
+  con estas cifras no compensa tocar el bucle de avisos.
+- Purga semanal (`registerRetention`, ventanas propias): `ads_ad_group_policy_daily` a 180 días y `ads_alert_deliveries` a
+  400 (nunca las «pendiente», que se retoman, ni las de un hallazgo aún abierto o silenciado).
