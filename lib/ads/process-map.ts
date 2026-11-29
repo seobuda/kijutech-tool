@@ -667,12 +667,26 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     lane: 'Vigilar',
     name: 'Estado de Smart Bidding en los hallazgos (mejora G3)',
     description:
-      'Con la puja de una campaña aprendiendo, limitada (pocos datos, poco inventario, gasto de baja prioridad) o mal configurada, los hallazgos estadísticos de esa campaña bajan a confianza «media» y la evidencia dice por qué: desbocada (4; la parada es un cero duro y no se rebaja); de la cuenta, medición (12), llamadas (7) y ritmo (8) si esas campañas llevan al menos la mitad de los clics de 7 días (si llevan menos, solo se menciona). Solo la desbocada del latido baja: el día y el mes por encima del presupuesto y el presupuesto agotado comparan con el presupuesto y solo se mencionan. Las mismas reglas dan las observaciones PUJ-01 del diagnóstico.',
+      'Con la puja de una campaña aprendiendo, limitada (pocos datos, poco inventario, gasto de baja prioridad) o mal configurada, la evidencia de los hallazgos estadísticos de esa campaña lo dice. Desde la tanda 3 solo «aprendiendo» de 21 días o menos baja la confianza a «media»: «limitada» puede ser crónica, «mal configurada» hace el aviso más grave y con más de 21 días aprendiendo eso ya es el problema (PUJ-01); se mencionan sin rebajar. Afecta a la desbocada del latido (4; la parada es un cero duro y no se rebaja) y, de la cuenta, a medición (12) y llamadas (7) si las campañas que aprenden llevan al menos la mitad de los clics de 7 días (si llevan menos, solo se menciona). El ritmo del mes (8), el día y el mes por encima del presupuesto y el presupuesto agotado comparan con el presupuesto y solo se mencionan. Las mismas reglas dan las observaciones PUJ-01 del diagnóstico.',
     status: 'built',
     file: 'lib/ads/bidding-status.ts',
     when: 'Después de cada regla, dentro de cada evaluación.',
     ai: 'Nada.',
     code: 'Estado del último día guardado (de los 3 últimos como mucho). No cambia título, gravedad ni canal. No se aplica al lanzamiento (una campaña nueva siempre aprende) ni a la caída de leads (el diagnóstico ya pesa Smart Bidding como causa). Una medición rota con la puja aprendiendo porque cambiaron las conversiones no baja: ese cambio la refuerza.',
     tables: ['ads_campaign_status_daily']
+  },
+  // --- Tanda 3: antes de encender cada aviso en una cuenta real (revisión experta de la tanda 2, D4, D3 y M7) ---
+  {
+    id: 'ads-festivos-guardas',
+    lane: 'Vigilar',
+    name: 'Festivos de España y guardas de la «parada» (tanda 3)',
+    description:
+      'Festivos nacionales y autonómicos de 2026 y 2027 precargados (BOE) que el calendario de la cuenta suma a lo apuntado a mano, que manda. La comunidad sale del local principal de la ficha del cliente (código postal, región o ciudad), de todos sus locales si coinciden o de la ubicación a la que apuntan las campañas; si no se sabe, solo los nacionales, y el título del festivo lo dice. Antes de llamar «parada» a un cero: ninguna semana de referencia a cero en ese tramo (si alguna lo estuvo, no se afirma ni se resuelve a ciegas), límite mensual del presupuesto no alcanzado (97 % de 30,4 × el diario) y, con un cambio propio de presupuesto, puja o estado en los 2 días anteriores, al parte con confianza media citando el cambio. La desbocada del mes cuenta la parte del mes en días de servicio según la programación (una campaña de lunes a viernes no da un falso aviso). En el lote de términos, la medición inflada apaga la estadística pero no el juez; la rama «cero» apaga los dos; el lote dice qué rama está abierta.',
+    status: 'built',
+    file: 'lib/ads/festivos-es.ts',
+    when: 'Al construir la foto de cada evaluación y de cada diagnóstico (festivos) y dentro de las reglas 1 y 4; el lote de términos, al prepararlo.',
+    ai: 'Nada (datos y cálculos).',
+    code: 'Festivos: tabla del módulo con su fuente (resoluciones de la Dirección General de Trabajo), sin migración; las cuentas simuladas no los llevan (sus fechas se mueven con hoy). Sin las fiestas insulares de Canarias, la de Arán ni las locales. 2028 hay que añadirlo cuando salga su resolución (octubre de 2027): hasta entonces el registro avisa. Guardas en lib/ads/finding-rules.ts (stoppedWindow, monthLimitReached, recentOwnChange, serviceDaysOfMonth); umbral editable «parte del límite mensual» en Ajustes. Lote: measurementGateOf en lib/ads/terms.ts. Ningún umbral está calibrado: lo decide la repetición de 90 días.',
+    tables: ['ads_diag_events', 'ads_audit_data', 'client_locations', 'ads_findings']
   }
 ];
