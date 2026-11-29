@@ -105,8 +105,10 @@ export function detectForms(html: string | null | undefined, pageUrl: string): F
   return { status: 'con_formulario', fingerprint, summary };
 }
 
+/** Separación mínima entre dos fallos del formulario que cuentan (un formulario que se pinta tarde no avisa a la primera). */
+export const FORM_FAIL_GAP_MS = 60 * 60_000;
 /** ¿Toca la prueba del formulario? Una vez al día; si la última falló (sin formulario o destino sin resolver), cada hora. */
-export function formCheckDue(last: { formCheckedAt: Date | null; formFailures: number }, now: Date, gapMs = 10 * 60_000): boolean {
+export function formCheckDue(last: { formCheckedAt: Date | null; formFailures: number }, now: Date, gapMs = FORM_FAIL_GAP_MS): boolean {
   if (!last.formCheckedAt) return true;
   const age = now.getTime() - last.formCheckedAt.getTime();
   if (last.formFailures > 0) return age >= gapMs;

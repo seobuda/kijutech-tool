@@ -580,7 +580,9 @@ export function ruleLandingDown(a: AccountInput): RuleResult {
   // existe), visto en dos comprobaciones seguidas. Sin envío: solo se lee la página (diseño §15.3).
   const down = new Set(findings.map((f) => (f.data as { url?: string }).url));
   for (const l of spending) {
-    if (down.has(l.url) || !l.formSeenAt || (l.formFailures ?? 0) < 2) continue;
+    // Tres comprobaciones seguidas con al menos una hora entre ellas (un formulario que se pinta con JavaScript o una página
+    // de desafío anti-bot no deben avisar a la primera; revisor, 29 nov).
+    if (down.has(l.url) || !l.formSeenAt || (l.formFailures ?? 0) < 3) continue;
     const s = l.formSummary ?? {};
     const gone = l.formStatus === 'sin_formulario';
     const badEndpoint = l.formStatus === 'con_formulario' && s.endpointOk === false;

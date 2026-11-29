@@ -49,7 +49,10 @@ export function parseCalls(rows: ApiRow[]): CallRowIn[] {
     if (!at) continue;
     const camp = (r.campaign ?? {}) as Record<string, unknown>;
     const campaignNativeId = camp.id ? String(camp.id) : null;
-    const status: CallRowIn['status'] = String(cv.callStatus ?? '').toUpperCase() === 'RECEIVED' ? 'atendida' : 'perdida';
+    // Solo RECEIVED y MISSED cuentan; UNKNOWN o UNSPECIFIED no son «perdidas» (revisor, 29 nov): fuera.
+    const raw = String(cv.callStatus ?? '').toUpperCase();
+    if (raw !== 'RECEIVED' && raw !== 'MISSED') continue;
+    const status: CallRowIn['status'] = raw === 'RECEIVED' ? 'atendida' : 'perdida';
     const dur = num(cv.callDurationSeconds) ?? 0;
     const key = `${at.day}|${at.hour}|${campaignNativeId ?? ''}|${status}`;
     const cur = agg.get(key) ?? { day: at.day, hour: at.hour, campaignNativeId, status, n: 0, long: 0, durSum: 0 };

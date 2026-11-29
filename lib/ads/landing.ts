@@ -6,14 +6,14 @@ import 'server-only';
 // 403/429 → «no comprobable» (cortafuegos ante un bot). Las cuentas simuladas NUNCA salen a internet.
 // Solo lectura: una petición GET a la web del cliente, como haría un visitante.
 //
-// Paso 5 (MED-18 y MED-16, diseño §15.3): una vez al día (cada hora si la última falló) se lee además el formulario de la
+// Paso 5 (MED-18 y MED-16, diseño §15.3): una vez al día (cada hora si la última falló; avisa a los 3 fallos) se lee el formulario de la
 // página, SIN ENVIAR NADA: si existe, a dónde envía, qué campos tiene (su huella) y si el nombre de su destino se resuelve
 // (DNS; al destino no se le pide nada: un GET a un receptor de formularios podría tomarse como un envío).
 import { safeFetcher, type Fetcher } from '@/lib/core/crawler';
 import { normalizeUrl } from '@/lib/core/crawl-extract';
 import { resolvesPublic } from '@/lib/core/net';
 import { classifyLanding } from '@/lib/ads/finding-rules';
-import { detectForms, formCheckDue } from '@/lib/ads/form-check';
+import { detectForms, formCheckDue, FORM_FAIL_GAP_MS } from '@/lib/ads/form-check';
 import { SERVICE_HOURS, zonedParts } from '@/lib/ads/rules';
 import { landingToCheck, updateLanding } from '@/lib/ads/findings-store';
 import { simLandingHtml } from '@/lib/ads/sim';
@@ -91,7 +91,7 @@ export async function checkLandings(tenantId: string, accountId: string, opts: {
     // Simulado: la primera vez se reproduce el pasado del escenario (formulario visto ayer y ausente hace un rato) para que
     // el modo simulado enseñe el caso «formulario caído» sin esperar dos días. Solo cuentas simuladas.
     if (acc.simulated && rows.length && rows.every((r) => !r.formCheckedAt)) {
-      for (const [ms, past] of [[26 * 3_600_000, true], [15 * 60_000, false]] as const) {
+      for (const [ms, past] of [[26 * 3_600_000, true], [2 * FORM_FAIL_GAP_MS, false], [FORM_FAIL_GAP_MS, false]] as const) {
         const at = new Date(now.getTime() - ms);
         const f = simFetcherAt(past);
         for (const u of rows) await checkForm(u, f, await f(u.url), at, true);
@@ -105,7 +105,7 @@ export async function checkLandings(tenantId: string, accountId: string, opts: {
       checked++;
       if (verdict === 'ok') {
         await updateLanding(u.id, { lastCheckAt: now, lastCheckStatus: label, lastCheckOk: true, consecutiveFailures: 0 });
-        if (formCheckDue({ formCheckedAt: u.formCheckedAt, formFailures: u.formFailures }, now, LANDING_MIN_GAP_MS)) {
+        if (formCheckDue({ formCheckedAt: u.formCheckedAt, formFailures: u.formFailures }, now)) {
           await checkForm(u, fetcher, r, now, acc.simulated);
           forms++;
         }

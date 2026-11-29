@@ -124,6 +124,8 @@ export function ruleLeadDelivery(a: AccountInput): RuleResult {
   const ads = (d: string) => adsForms.get(d) ?? 0;
   const findings: FindingDraft[] = [];
   const notes: string[] = [];
+  // Causas que esta vez no se pudieron afirmar: su hallazgo vivo no se resuelve a ciegas (revisor, 29 nov).
+  const unchecked: string[] = [];
 
   // 1. Latido de todos los canales.
   let run = 0;
@@ -175,7 +177,10 @@ export function ruleLeadDelivery(a: AccountInput): RuleResult {
         })
       );
     }
-  } else if (baseTotal < a.t.leadsMinBase) notes.push(`latido: menos de ${a.t.leadsMinBase} leads en 8 semanas, sin datos para afirmar`);
+  } else if (run >= 2) {
+    notes.push(`latido: menos de ${a.t.leadsMinBase} leads o de 14 días de base, sin datos para afirmar`);
+    unchecked.push(`entrega:${a.accountId}:latido`);
+  }
 
   // 2. Conciliación de lo de Google (solo si el latido no saltó: si no llega nada, ya está dicho).
   if (!heartbeat && forms.length) {
@@ -197,8 +202,10 @@ export function ruleLeadDelivery(a: AccountInput): RuleResult {
       aB += ads(d);
       cB += google(d);
     }
-    if (!complete) notes.push('conciliación: faltan días completos de Google Ads');
-    else if (aB < 10 || cB < 5) notes.push('conciliación: pocos formularios en 8 semanas para comparar');
+    if (!complete || aB < 10 || cB < 5) {
+      notes.push(!complete ? 'conciliación: faltan días completos de Google Ads' : 'conciliación: pocos formularios en 8 semanas para comparar');
+      unchecked.push(`entrega:${a.accountId}:google`);
+    }
     else {
       const ratio = cB / aB;
       const expected = a7 * ratio;
@@ -227,7 +234,7 @@ export function ruleLeadDelivery(a: AccountInput): RuleResult {
       } else if (c7 > a7 * 1.5 && c7 - a7 >= 5) notes.push('el CRM recibe bastantes más leads de Google que los que cuenta Google Ads: consentimiento o etiqueta (mira la medición)');
     }
   }
-  return { outcome: findings.length ? 'hallazgo' : 'ok', reason: notes.length ? notes.join('; ') : null, findings, dataThrough: through };
+  return { outcome: findings.length ? 'hallazgo' : 'ok', reason: notes.length ? notes.join('; ') : null, findings, dataThrough: through, uncheckedCauses: unchecked };
 }
 
 // --- Regla 7: llamadas a cero o que nadie coge (LLA-03, LLA-01, NEG-03) ------------------------------------------------
@@ -279,6 +286,7 @@ export function ruleCalls(a: AccountInput): RuleResult {
   let tracked = false;
 
   // LLA-03: llamadas a cero con formularios normales.
+  if (callActs.length && !a.covered.has(yesterday)) unchecked.push(`llamadas_cero:${a.accountId}`);
   if (callActs.length && a.covered.has(yesterday)) {
     tracked = true;
     const calls = convByDay(a, callActs);
@@ -339,12 +347,17 @@ export function ruleCalls(a: AccountInput): RuleResult {
 
   // LLA-01 y NEG-03: llamadas perdidas (detalle de llamadas).
   const causeMissed = `llamadas_perdidas:${a.accountId}`;
-  if (a.calls?.ok) {
+  // Detalle atrasado (más de 2 días sin llegar hasta ayer): no se afirma con él.
+  const callsFresh = Boolean(a.calls?.ok && a.calls.to && a.calls.to >= addDays(yesterday, -1));
+  if (a.calls?.ok && callsFresh) {
     tracked = true;
     const from = addDays(a.today, -14);
     const s = callStats(a.calls.rows, from, yesterday);
     const base = callStats(a.calls.rows, addDays(from, -56), addDays(from, -1));
-    if (s.n < a.t.llamadasMinPerdidas) notes.push(`llamadas perdidas: ${s.n} llamadas en 14 días, pocas para afirmar`);
+    if (s.n < a.t.llamadasMinPerdidas) {
+      notes.push(`llamadas perdidas: ${s.n} llamadas en 14 días, pocas para afirmar`);
+      unchecked.push(causeMissed);
+    }
     else {
       const pct = s.missed / s.n;
       if (pct >= a.t.llamadasPerdidasPct) {
@@ -374,7 +387,7 @@ export function ruleCalls(a: AccountInput): RuleResult {
     }
   } else {
     unchecked.push(causeMissed);
-    notes.push(a.calls ? `detalle de llamadas no disponible${a.calls.error ? `: ${a.calls.error.slice(0, 100)}` : ''}` : 'detalle de llamadas aún sin descargar');
+    notes.push(a.calls?.ok ? 'detalle de llamadas atrasado' : a.calls ? `detalle de llamadas no disponible${a.calls.error ? `: ${a.calls.error.slice(0, 100)}` : ''}` : 'detalle de llamadas aún sin descargar');
   }
   if (!tracked) return { outcome: callActs.length ? 'no_comprobado' : 'ok', reason: callActs.length ? notes.join('; ') || 'faltan días completos' : 'la cuenta no mide llamadas (ni acción de llamada ni detalle)', findings: [], dataThrough: null, uncheckedCauses: unchecked };
   return { outcome: findings.length ? 'hallazgo' : 'ok', reason: notes.length ? notes.join('; ') : null, findings, dataThrough: yesterday, uncheckedCauses: unchecked };
@@ -574,7 +587,8 @@ function quiet(def: RuleDef): RuleDef {
     ...def,
     run: (a) => {
       const cl = activeClosure(a);
-      if (cl && QUIET_IN_CLOSURE.includes(def.kind)) return { outcome: 'no_comprobado', reason: `cierre del cliente del ${cl.startsOn} al ${cl.endsOn} (${cl.reason}): alarmas en silencio`, findings: [], dataThrough: null };
+      // Con «solo formulario» los formularios siguen llegando: su entrega no se calla (revisor, 29 nov).
+      if (cl && QUIET_IN_CLOSURE.includes(def.kind) && !(cl.plan === 'solo_formulario' && def.kind === 'lead_no_llega')) return { outcome: 'no_comprobado', reason: `cierre del cliente del ${cl.startsOn} al ${cl.endsOn} (${cl.reason}): alarmas en silencio`, findings: [], dataThrough: null };
       return def.run(a);
     }
   };

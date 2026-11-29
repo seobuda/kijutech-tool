@@ -110,6 +110,10 @@ describe('ads paso 5: el lead no llega (MED-17, MED-02, firmas b y c)', () => {
     const r = ruleLeadDelivery(input({ ...s, crm: crm((d) => ({ day: d, total: d >= from7 ? 2 : 5, paid: d >= from7 ? 0 : 4, google: d >= from7 ? 0 : 4 })) }));
     const f = r.findings.find((x) => x.causeKey === 'entrega:acc:google');
     expect(f).toMatchObject({ channel: 'parte', kind: 'lead_no_llega' });
+    // Con un día de Google Ads sin completar, la conciliación no se afirma y su hallazgo vivo no se resuelve.
+    const covered = new Set(days(120));
+    covered.delete(addDays(YESTERDAY, -2));
+    expect(ruleLeadDelivery(input({ ...s, covered, crm: crm((d) => ({ day: d, total: 5, paid: 4, google: 4 })) })).uncheckedCauses).toContain('entrega:acc:google');
   });
 
   it('prueba de recuento: P(X ≤ c) de una Poisson', () => {
@@ -141,7 +145,11 @@ describe('ads paso 5: llamadas (LLA-03, LLA-01, NEG-03)', () => {
       { day: d, hour: 10, campaignNativeId: '1', status: 'atendida' as const, n: 1, long: 1, durSum: 120 },
       { day: d, hour: 16, campaignNativeId: '1', status: 'perdida' as const, n: 1, long: 0, durSum: 0 }
     ]);
-    const r = ruleCalls(input({ ...series(() => 3, () => 2), calls: { ok: true, error: null, syncedAt: null, from: null, to: null, rows } }));
+    const r = ruleCalls(input({ ...series(() => 3, () => 2), calls: { ok: true, error: null, syncedAt: null, from: null, to: YESTERDAY, rows } }));
+    const few = ruleCalls(input({ ...series(() => 3, () => 2), calls: { ok: true, error: null, syncedAt: null, from: null, to: YESTERDAY, rows: rows.slice(0, 4) } }));
+    expect(few.uncheckedCauses).toContain('llamadas_perdidas:acc'); // pocas llamadas: no se resuelve a ciegas
+    const stale = ruleCalls(input({ ...series(() => 3, () => 2), calls: { ok: true, error: null, syncedAt: null, from: null, to: addDays(YESTERDAY, -5), rows } }));
+    expect(stale.reason).toMatch(/atrasado/);
     const f = r.findings.find((x) => x.causeKey === 'llamadas_perdidas:acc')!;
     expect(f.title).toMatch(/14 de 28/);
     expect(f.lines.join(' ')).toMatch(/de 14 a 20: 14 de 14/);
@@ -169,10 +177,10 @@ describe('ads paso 5: medición rota con el CRM (firma a) y el formulario (MED-1
   });
 
   it('formulario que desaparece de una página con gasto (dos comprobaciones) → página de destino caída', () => {
-    const l = { url: 'https://x.es/a', urlNormalized: 'https://x.es/a', cost7d: 70, clicks7d: 30, lastCheckAt: new Date(), lastCheckStatus: '200', lastCheckOk: true, consecutiveFailures: 0, campaignNativeIds: ['1'], formStatus: 'sin_formulario', formSeenAt: new Date('2026-11-23T10:00:00Z'), formFailures: 2, formSummary: {} };
+    const l = { url: 'https://x.es/a', urlNormalized: 'https://x.es/a', cost7d: 70, clicks7d: 30, lastCheckAt: new Date(), lastCheckStatus: '200', lastCheckOk: true, consecutiveFailures: 0, campaignNativeIds: ['1'], formStatus: 'sin_formulario', formSeenAt: new Date('2026-11-23T10:00:00Z'), formFailures: 3, formSummary: {} };
     const r = ruleLandingDown(input({ landing: [l] }));
     expect(r.findings[0]).toMatchObject({ kind: 'landing_caida', causeKey: 'formulario:acc:https://x.es/a', channel: 'interrupcion' });
-    expect(ruleLandingDown(input({ landing: [{ ...l, formFailures: 1 }] })).findings).toEqual([]);
+    expect(ruleLandingDown(input({ landing: [{ ...l, formFailures: 2 }] })).findings).toEqual([]);
     expect(ruleLandingDown(input({ landing: [{ ...l, formSeenAt: null }] })).findings).toEqual([]); // nunca tuvo: no es «caído»
   });
 
@@ -192,8 +200,8 @@ describe('ads paso 5: medición rota con el CRM (firma a) y el formulario (MED-1
     const now = new Date('2026-11-25T12:00:00Z');
     expect(formCheckDue({ formCheckedAt: null, formFailures: 0 }, now)).toBe(true);
     expect(formCheckDue({ formCheckedAt: new Date('2026-11-25T06:00:00Z'), formFailures: 0 }, now)).toBe(false);
-    expect(formCheckDue({ formCheckedAt: new Date('2026-11-25T11:30:00Z'), formFailures: 1 }, now)).toBe(true);
-    expect(formCheckDue({ formCheckedAt: new Date('2026-11-25T11:55:00Z'), formFailures: 1 }, now)).toBe(false);
+    expect(formCheckDue({ formCheckedAt: new Date('2026-11-25T10:59:00Z'), formFailures: 1 }, now)).toBe(true);
+    expect(formCheckDue({ formCheckedAt: new Date('2026-11-25T11:30:00Z'), formFailures: 1 }, now)).toBe(false);
   });
 });
 
@@ -231,6 +239,9 @@ describe('ads paso 5: lanzamiento (EST-11) y cierres (EST-10)', () => {
       expect(r.reason, k).toMatch(/cierre del cliente/);
     }
     expect(defs.find((d) => d.kind === 'pausado_aportaba')!.run(a).findings[0].causeKey).toBe('cierre:acc:c1');
+    // «Solo formulario»: los formularios siguen, así que su entrega no se calla.
+    const solo = input({ closures: [{ ...cl, plan: 'solo_formulario' }], crm: crm((d) => ({ day: d, total: 0, paid: 0, google: 0 })) });
+    expect(defs.find((d) => d.kind === 'lead_no_llega')!.run(solo).reason ?? '').not.toMatch(/cierre del cliente/);
   });
 });
 
@@ -262,7 +273,8 @@ describe('ads paso 5: piezas puras', () => {
     expect(() => SQ.calls("2026-11-01' OR 1=1", '2026-11-24 23:59:59')).toThrow();
     const calls = parseCalls([
       { callView: { callStatus: 'RECEIVED', callDurationSeconds: '75', startCallDateTime: '2026-11-20 10:31:00' }, campaign: { id: '1' } },
-      { callView: { callStatus: 'MISSED', callDurationSeconds: '0', startCallDateTime: '2026-11-20 10:50:00' }, campaign: { id: '1' } }
+      { callView: { callStatus: 'MISSED', callDurationSeconds: '0', startCallDateTime: '2026-11-20 10:50:00' }, campaign: { id: '1' } },
+      { callView: { callStatus: 'UNKNOWN', callDurationSeconds: '0', startCallDateTime: '2026-11-20 10:55:00' }, campaign: { id: '1' } }
     ]);
     expect(calls).toEqual([
       { day: '2026-11-20', hour: 10, campaignNativeId: '1', status: 'atendida', n: 1, long: 1, durSum: 75 },
