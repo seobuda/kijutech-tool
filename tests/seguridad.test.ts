@@ -100,6 +100,8 @@ import { approveAdsThresholdProposalAction, dismissAdsThresholdProposalAction } 
 // y pendientes del cliente (edición).
 import { computeAdsWhatIfAction, markAdsDayZeroStepAction, setAdsPurgeEnabledAction } from '@/lib/ads/previa-actions';
 import { updateAdsClosureAction } from '@/lib/ads/actions';
+// feature/ads-final-avisos2: el resumen antes de encender los avisos (admin).
+import { previewAdsAlertsSwitchOnAction } from '@/lib/ads/actions';
 import { updateAdsPendingAction } from '@/lib/ads/revision-actions';
 import ProjectsPage from '@/app/(dashboard)/dashboard/projects/page';
 import ArchivedProjectsPage from '@/app/(dashboard)/dashboard/projects/archived/page';
@@ -322,7 +324,9 @@ const ACCIONES_ADMIN: [string, () => unknown][] = [
   ['computeAdsWhatIfAction (Google Ads: qué habrías perdido)', () => computeAdsWhatIfAction('medicion_rota', 'racha', 0.0001)],
   ['markAdsDayZeroStepAction (Google Ads: marcar paso del día 0)', () => markAdsDayZeroStepAction('copia', true)],
   // Google Ads · lote final: encender o apagar las purgas semanales (borran filas), de administración.
-  ['setAdsPurgeEnabledAction (Google Ads: purgas semanales)', () => setAdsPurgeEnabledAction(true)]
+  ['setAdsPurgeEnabledAction (Google Ads: purgas semanales)', () => setAdsPurgeEnabledAction(true)],
+  // Google Ads · lote final de avisos: el resumen que se confirma antes de encender, de administración.
+  ['previewAdsAlertsSwitchOnAction (Google Ads: resumen antes de encender los avisos)', () => previewAdsAlertsSwitchOnAction()]
 ];
 const ACCIONES_EDITOR: [string, () => unknown][] = [
   ['requestBriefAction (SEO: preparar brief)', () => requestBriefAction(ZERO, 'reforma cocina', null, null)],

@@ -435,6 +435,24 @@ export function recentOwnChange(a: AccountInput, c: CampaignIn, day: string, cha
   return hits.sort((x, y) => y.changeAt.getTime() - x.changeAt.getTime())[0] ?? null;
 }
 
+/**
+ * E1 (revisión de la tanda 3): ¿cambió el ESTADO de la campaña (pausar, activar, quitar), de quien sea, entre `fromDay` y
+ * ahora? `campaignActiveOn` mira el estado de hoy: una campaña pausada hace 4-6 días y reactivada hoy tiene «0 impresiones
+ * ayer» porque estaba pausada, no porque esté parada. Un cambio de la campaña sin lista de campos también cuenta (no se
+ * puede descartar que fuera el estado).
+ */
+export function recentStatusChange(a: Pick<AccountInput, 'changes'>, c: CampaignIn, fromDay: string, changeDayOf: (d: Date) => string): ChangeIn | null {
+  const hits = a.changes.filter((ch) => {
+    if (ch.campaignNativeId !== c.nativeId || (ch.resourceType ?? '').toUpperCase() !== 'CAMPAIGN') return false;
+    if (changeDayOf(ch.changeAt) < fromDay) return false;
+    if (!ch.changedFields.length) return (ch.operation ?? '').toUpperCase() !== 'CREATE';
+    return ch.changedFields.some((f) => /(^|\.)status$/i.test(f));
+  });
+  return hits.sort((x, y) => y.changeAt.getTime() - x.changeAt.getTime())[0] ?? null;
+}
+/** Días hacia atrás desde ayer en los que un cambio de estado de la campaña impide afirmar el cero del día (E1). */
+export const STATUS_CHANGE_DAYS = 6;
+
 /** D4-4: la «parada» con un cambio propio reciente va al parte, con confianza media, y cita el cambio. */
 function softenForOwnChange(f: FindingDraft, ch: ChangeIn | null, changeDayOf: (d: Date) => string): FindingDraft {
   if (!ch) return f;
@@ -727,6 +745,11 @@ export function ruleCampaignStoppedOrRunaway(a: AccountInput, changeDayOf: (d: D
           notes.push(`${c.name ?? c.nativeId}: sin impresiones, pero alcanzó el límite mensual de su presupuesto (${money(capped.spent, a.currency)} de ${money(capped.limit, a.currency)})`);
           unchecked.push(`parada:${a.accountId}:${c.nativeId}`);
         }
+        // E1: pausada o reactivada hoy (por quien sea): el cero del tramo puede ser de cuando estaba pausada.
+        else if (recentStatusChange(a, c, a.today, changeDayOf)) {
+          notes.push(`${c.name ?? c.nativeId}: sin impresiones, pero hoy se pausó o se reactivó: no se afirma`);
+          unchecked.push(`parada:${a.accountId}:${c.nativeId}`);
+        }
         else {
           const hours = win.hours;
           stopped = draft({
@@ -761,6 +784,11 @@ export function ruleCampaignStoppedOrRunaway(a: AccountInput, changeDayOf: (d: D
         unchecked.push(`parada:${a.accountId}:${c.nativeId}`);
       } else if (dropped && capped) {
         notes.push(`${c.name ?? c.nativeId}: cayó ayer, pero alcanzó el límite mensual de su presupuesto (${money(capped.spent, a.currency)} de ${money(capped.limit, a.currency)})`);
+        unchecked.push(`parada:${a.accountId}:${c.nativeId}`);
+      } else if (dropped && recentStatusChange(a, c, addDays(yesterday, -STATUS_CHANGE_DAYS), changeDayOf)) {
+        // E1: estuvo pausada o se reactivó entre ayer −6 días y ahora (de quien sea): «activa» es el estado de HOY, así
+        // que el cero de ayer puede ser de cuando estaba pausada. No se afirma (ni se resuelve a ciegas).
+        notes.push(`${c.name ?? c.nativeId}: cayó ayer, pero estuvo pausada o se reactivó en los últimos días: no se afirma`);
         unchecked.push(`parada:${a.accountId}:${c.nativeId}`);
       } else if (dropped && y !== null && w !== null) {
         stopped = draft({

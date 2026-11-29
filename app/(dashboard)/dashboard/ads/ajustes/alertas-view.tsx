@@ -11,7 +11,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Badge, Section } from '@/components/ui/page';
-import { evaluateAdsNowAction, saveAdsAlertSettingsAction } from '@/lib/ads/actions';
+import { evaluateAdsNowAction, previewAdsAlertsSwitchOnAction, saveAdsAlertSettingsAction } from '@/lib/ads/actions';
+import type { SwitchOnPreview } from '@/lib/ads/encender';
 import { DEFAULT_THRESHOLDS, THRESHOLD_LIMITS, type Thresholds } from '@/lib/ads/thresholds';
 import { thresholdFamilies } from '@/lib/ads/threshold-families';
 import type { PublicAdsSettings } from '@/lib/ads/settings';
@@ -43,6 +44,9 @@ export function AlertasView({ settings }: { settings: PublicAdsSettings }) {
   const [alertMsg, setAlertMsg] = useState<Msg>(null);
   const [thrMsg, setThrMsg] = useState<Msg>(null);
   const [evalMsg, setEvalMsg] = useState<Msg>(null);
+  // Huecos 2 y 3 (Fable): encender pasa por la vista previa. Al pulsar, se pide el resumen y se confirma aquí.
+  const [confirm, setConfirm] = useState<SwitchOnPreview | null>(null);
+  const [loadingConfirm, setLoadingConfirm] = useState(false);
   const [hours, setHours] = useState(settings.alertHours);
   const [days, setDays] = useState<number[]>(settings.alertDays.split(',').map(Number).filter(Boolean));
   const [max, setMax] = useState(String(settings.maxInterruptionsPerDay));
@@ -78,8 +82,17 @@ export function AlertasView({ settings }: { settings: PublicAdsSettings }) {
   const saveAlerts = (enabled?: boolean) =>
     run(async () => {
       const r = await saveAdsAlertSettingsAction({ ...(enabled !== undefined ? { alertsEnabled: enabled } : {}), alertHours: hours, alertDays: days, maxInterruptionsPerDay: Number(max) });
-      setAlertMsg(r.ok ? { ok: true, text: enabled === true ? 'Avisos encendidos: las interrupciones salen según el reparto de «Avisos y tareas» (por defecto, al dueño por Telegram) en horario laboral, con el tope del día.' : enabled === false ? 'Avisos apagados: vuelve el modo sombra (se guardan y se ven en Hoy, sin enviar).' : 'Horario, días y tope guardados.' } : { ok: false, text: r.error });
+      if (r.ok) setConfirm(null);
+      setAlertMsg(r.ok ? { ok: true, text: enabled === true ? 'Avisos encendidos: solo sale lo nuevo desde ahora (lo acumulado sigue en Hoy y el dueño ha recibido el resumen). Las interrupciones salen según «Avisos y tareas», en horario laboral y con el tope del día.' : enabled === false ? 'Avisos apagados: vuelve el modo sombra (se guardan y se ven en Hoy, sin enviar).' : 'Horario, días y tope guardados.' } : { ok: false, text: r.error });
     });
+  const askSwitchOn = async () => {
+    setLoadingConfirm(true);
+    setAlertMsg(null);
+    const r = await previewAdsAlertsSwitchOnAction();
+    setLoadingConfirm(false);
+    if (r.ok) setConfirm(r.preview);
+    else setAlertMsg({ ok: false, text: r.error });
+  };
   const saveThresholds = (reset = false) =>
     run(async () => {
       const values = reset ? DEFAULT_THRESHOLDS : Object.fromEntries(Object.entries(thr).map(([k, v]) => [k, Number(String(v).replace(',', '.'))]));
@@ -97,16 +110,18 @@ export function AlertasView({ settings }: { settings: PublicAdsSettings }) {
     <div id="avisos" className="space-y-6">
       <Section
         title="Avisos"
-        description="Por defecto en modo sombra: los hallazgos se guardan y se ven en Hoy, pero no se envía nada. Encendidos, las interrupciones salen a quien toque según «Avisos y tareas» (por defecto, al dueño por Telegram), solo en horario laboral y con un tope al día (lo demás va junto en un mensaje), y por la mañana un parte con 5 decisiones y 3 «para que lo sepas»."
+        description="Por defecto en modo sombra: los hallazgos se guardan y se ven en Hoy, pero no se envía nada. Encendidos, sale solo lo nuevo desde ese momento, a quien toque según «Avisos y tareas» (sin reparto guardado, los hechos al dueño por Telegram y los estadísticos solo en Hoy), solo en horario laboral y con un tope al día (lo demás va junto en un mensaje), y por la mañana un parte con 5 decisiones y 3 «para que lo sepas»."
         actions={<BellRing className="size-4 text-muted-foreground" aria-hidden />}
       >
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-3">
-            <Switch aria-label="Encender los avisos" checked={settings.alertsEnabled} disabled={pending || isSim || !connected} onCheckedChange={(v) => saveAlerts(v)} />
+            <Switch aria-label="Encender los avisos" checked={settings.alertsEnabled} disabled={pending || isSim || !connected} onCheckedChange={(v) => (v ? void askSwitchOn() : saveAlerts(false))} />
             <span className="text-sm">{settings.alertsEnabled ? 'Avisos encendidos' : 'Modo sombra (no se envía nada)'}</span>
             {isSim && <span className="text-xs text-muted-foreground">En modo simulado no se encienden: las cuentas son inventadas.</span>}
             {!connected && <span className="text-xs text-muted-foreground">Conecta antes Google Ads.</span>}
+            {loadingConfirm && <span className="text-xs text-muted-foreground">Preparando el resumen…</span>}
           </div>
+          {confirm && !settings.alertsEnabled && <SwitchOnConfirm p={confirm} pending={pending} onCancel={() => setConfirm(null)} onConfirm={() => saveAlerts(true)} />}
           {!settings.alertsEnabled && (
             <p className="text-xs text-muted-foreground">
               Antes de encenderlos, mira la{' '}
@@ -218,6 +233,55 @@ export function AlertasView({ settings }: { settings: PublicAdsSettings }) {
           <Flash msg={evalMsg} />
         </div>
       </Section>
+    </div>
+  );
+}
+
+/** Huecos 2 y 3 (Fable): el resumen de lo que pasará al encender, y confirmar o cancelar. */
+function SwitchOnConfirm({ p, pending, onCancel, onConfirm }: { p: SwitchOnPreview; pending: boolean; onCancel: () => void; onConfirm: () => void }) {
+  const notReady = p.kinds.filter((k) => k.ready === 'no_listo');
+  const noData = p.kinds.filter((k) => k.ready === 'sin_datos');
+  return (
+    <div role="alertdialog" aria-labelledby="encender-titulo" className="space-y-3 rounded-lg border border-warning bg-warning-soft p-4 text-sm">
+      <p id="encender-titulo" className="font-medium">
+        Antes de encender: se encienden todos los tipos que no estén en «Nada» en Avisos y tareas.
+      </p>
+      <ul className="list-disc space-y-1 pl-5">
+        <li>
+          {p.backlog.marked
+            ? `${p.backlog.marked} aviso${p.backlog.marked === 1 ? '' : 's'} acumulado${p.backlog.marked === 1 ? '' : 's'} en modo sombra no se enviará${p.backlog.marked === 1 ? '' : 'n'}: siguen en Hoy.`
+            : 'No hay avisos acumulados en modo sombra.'}
+          {p.backlog.kept ? ` ${p.backlog.kept} urgente${p.backlog.kept === 1 ? '' : 's'} de las últimas 24 h saldrá${p.backlog.kept === 1 ? '' : 'n'} enseguida.` : ''}
+          {p.backlog.oldUrgent.length ? ` ${p.backlog.oldUrgent.length} urgente${p.backlog.oldUrgent.length === 1 ? '' : 's'} más antiguo${p.backlog.oldUrgent.length === 1 ? '' : 's'} irá${p.backlog.oldUrgent.length === 1 ? '' : 'n'} nombrado${p.backlog.oldUrgent.length === 1 ? '' : 's'} en un único mensaje al dueño.` : ''}
+        </li>
+        <li>
+          {p.people === null
+            ? 'Interrupciones al mes por persona: sin repetición de 90 días todavía (Ajustes → Calibración).'
+            : p.people.length
+              ? `Interrupciones al mes (de la repetición de 90 días): ${p.people.map((x) => `${x.name} ${String(x.perMonth).replace('.', ',')}`).join(' · ')}.`
+              : 'Con el reparto actual, la repetición de 90 días no habría interrumpido a nadie.'}
+        </li>
+        <li>
+          Avisan: {p.kinds.length ? p.kinds.map((k) => `${k.label} → ${k.to}`).join('; ') : 'ningún tipo'}.
+        </li>
+        {p.muted.length > 0 && <li>En «Nada» (solo en Hoy): {p.muted.join(', ')}.</li>}
+        {p.noRecipient.length > 0 && <li className="text-destructive">Sin destinatario: {p.noRecipient.join(', ')}. Configura el dueño (conexión de ClickUp).</li>}
+        <li className={notReady.length ? 'text-destructive' : ''}>
+          {notReady.length ? `No están listos (las respuestas de Hoy dicen que avisan de más): ${notReady.map((k) => `${k.label} (${k.readyText})`).join(', ')}. Ponlos en «Nada» o ajusta su umbral antes.` : 'Ningún tipo de los que avisan sale «no listo» por las respuestas de Hoy.'}
+          {noData.length ? ` Sin respuestas suficientes para saberlo: ${noData.length} tipo${noData.length === 1 ? '' : 's'}.` : ''}
+        </li>
+      </ul>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" onClick={onConfirm} disabled={pending}>
+          Encender los avisos
+        </Button>
+        <Button size="sm" variant="outline" onClick={onCancel} disabled={pending}>
+          Cancelar
+        </Button>
+        <Button asChild size="sm" variant="ghost">
+          <Link href="/dashboard/ads/ajustes/avisos">Cambiar el reparto</Link>
+        </Button>
+      </div>
     </div>
   );
 }

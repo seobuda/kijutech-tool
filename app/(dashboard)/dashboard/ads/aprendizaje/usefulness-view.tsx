@@ -101,7 +101,12 @@ export function UsefulnessView({ view, isAdmin }: { view: View; isAdmin: boolean
                           {isOpen ? <ChevronDown className="mt-0.5 size-4 shrink-0" aria-hidden /> : <ChevronRight className="mt-0.5 size-4 shrink-0" aria-hidden />}
                           {k.n}. {k.label}
                         </button>
-                        {k.sinceDecision && <div className="mt-1 pl-5 text-xs text-muted-foreground">Cuenta desde la última decisión sobre su umbral ({dayEs(k.since)}).</div>}
+                        {k.sinceDecision && !k.ruleSince?.length && <div className="mt-1 pl-5 text-xs text-muted-foreground">Cuenta desde la última decisión sobre su umbral ({dayEs(k.since)}).</div>}
+                        {k.ruleSince?.map((r) => (
+                          <div key={r.rule} className="mt-1 pl-5 text-xs text-muted-foreground">
+                            «{r.label}» cuenta desde la decisión sobre su umbral ({dayEs(r.since)}); las demás reglas de este aviso siguen con su recuento.
+                          </div>
+                        ))}
                       </td>
                       <td className="px-3 py-2.5">
                         <Badge tone={VERDICT[k.verdict].tone}>

@@ -12,6 +12,7 @@ import { listRuleRuns, patchSettingsState } from '@/lib/ads/findings-store';
 import { blindSummary, credentialScope, isHalfBlind, statusLine, updateBlindSince } from '@/lib/ads/avisos-rules';
 import { enqueueJob } from '@/lib/core/jobs';
 import type { AdsSyncStateRow } from '@/lib/db/schema';
+import type { UsageByKind } from '@/lib/ads/quota';
 
 export type SourceStatus = { source: AdsSource; label: string; health: SourceHealth; critical: boolean; ageMinutes: number | null; lastOkAt: string | null; lastError: string | null };
 export type AccountCoverage = {
@@ -32,7 +33,7 @@ export type CoverageSummary = {
   checked: number;
   accounts: AccountCoverage[];
   mcc: SourceStatus | null;
-  usage: { operations: number; budget: number; errors: number; lastError: string | null };
+  usage: { operations: number; budget: number; errors: number; lastError: string | null; byKind?: UsageByKind };
   headline: string;
 };
 
@@ -129,7 +130,17 @@ export async function adsHealth(tenantId: string): Promise<ModuleCheck[]> {
     recommendation: mccDown || s.checked < s.total || credential ? 'Abre Google Ads → Ajustes y pulsa «Probar conexión»: el mensaje de Google dice si es la clave, el acceso a la MCC o el cupo.' : ''
   });
   const used = s.usage.operations / Math.max(1, s.usage.budget);
-  if (used >= 0.8) checks.push({ key: 'ads-cupo', label: 'Google Ads: cupo de la API', status: used >= 1 ? 'critico' : 'aviso', detail: `${s.usage.operations} de ${s.usage.budget} operaciones hoy (día del Pacífico).`, recommendation: 'Si se repite, sube el tope en Ajustes de Google Ads o pide el acceso Basic (los pasos 3-4 lo necesitan).' });
+  // E8 (P1-3 de la revisión de la tanda 3): una operación de vigilancia aplazada hoy (latido, métricas o cambios) es el
+  // fallo que las clases de cupo existen para evitar: la herramienta se queda ciega. Crítico aunque el total no llegue al 80 %.
+  const watchDeferred = WATCH_KINDS.reduce((n, k) => n + (s.usage.byKind?.aplazadas?.[k] ?? 0), 0);
+  if (used >= 0.8 || watchDeferred > 0)
+    checks.push({
+      key: 'ads-cupo',
+      label: 'Google Ads: cupo de la API',
+      status: used >= 1 || watchDeferred > 0 ? 'critico' : 'aviso',
+      detail: `${s.usage.operations} de ${s.usage.budget} operaciones hoy (día del Pacífico).${watchDeferred ? ` ${watchDeferred} operación${watchDeferred === 1 ? '' : 'es'} de vigilancia (latido, métricas o cambios) aplazada${watchDeferred === 1 ? '' : 's'} por cupo: la vigilancia va con retraso.` : ''}`,
+      recommendation: watchDeferred ? 'Mira en Ajustes de Google Ads qué gastó el cupo hoy (pulsar «Descargar ahora» varias veces lo gasta); si se repite, sube el tope o pide el acceso Basic.' : 'Si se repite, sube el tope en Ajustes de Google Ads o pide el acceso Basic (los pasos 3-4 lo necesitan).'
+    });
   if (settings.authMode === 'service_account' && settings.credentialsAddedAt) {
     const age = Math.floor((now.getTime() - settings.credentialsAddedAt.getTime()) / 86_400_000);
     if (age >= 300) checks.push({ key: 'ads-clave', label: 'Google Ads: clave de la cuenta de servicio', status: 'aviso', detail: `La clave tiene ${age} días.`, recommendation: 'Crea una clave nueva en Google Cloud, pégala en Ajustes de Google Ads y borra la antigua en la consola.' });

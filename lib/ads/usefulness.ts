@@ -230,6 +230,14 @@ export const KNOBS: Record<string, { key: keyof Thresholds; step: (v: number) =>
   termino_come_gasto: { key: 'terminosNuevoPctDia', step: (v) => v * 1.5, why: 'pide que el término nuevo se lleve más parte del gasto del día' },
   caida_leads: { key: 'diagMinCambio', step: (v) => v + 0.1, why: 'pide un cambio mayor de leads o de CPL' }
 };
+/**
+ * La regla de un aviso que gobierna un umbral (`ads_threshold_decisions.threshold_key`); null si ninguna regla de ese
+ * aviso tiene ese umbral (decisiones de antes de la tanda 6 o umbrales que se cambian a mano).
+ */
+export function ruleOfThreshold(kind: FindingKind, key: string): string | null {
+  return (SUB_RULES[kind] ?? [kind]).find((r) => KNOBS[r]?.key === key) ?? null;
+}
+
 /** Por qué no hay umbral que tocar en los tipos sin ninguno. */
 export const NO_KNOB: Partial<Record<FindingKind, string>> = {
   cuenta_no_sirve: 'Es un hecho comprobado, no un umbral: si avisa de más, falla la comprobación (díselo al técnico).',
@@ -297,6 +305,8 @@ export type FindingFact = {
   rule?: string;
   /** Tanda 6 (R3b): la respuesta que cuenta es «Ya lo sabía» en un aviso que no es «Para que lo sepas». */
   known?: boolean;
+  /** Para casar con los episodios de la vista previa (hueco 1 de Fable). */
+  causeKey?: string;
 };
 /** Una marca de la calibración ya resuelta (regla y cuenta). */
 export type MarkFact = { kind: FindingKind; accountId: string; mark: 'real' | 'falsa'; at: Date };
@@ -321,6 +331,8 @@ export type KindUsefulness = UsefulCounts & {
   /** Desde cuándo cuenta (la última decisión sobre su umbral o el inicio de la ventana). */
   since: string;
   sinceDecision: boolean;
+  /** Revisor de la tanda 5: en un aviso de varias reglas, desde cuándo cuenta cada regla con una decisión de umbral. */
+  ruleSince?: { rule: string; label: string; since: string }[];
   accounts: AccountUsefulness[];
   /** Tanda 6 (R3): de qué regla viene el ruido (solo si hay ruido), de más a menos. */
   noiseByRule: RuleNoise[];
@@ -385,14 +397,24 @@ function proposalFor(kind: FindingKind, t: Thresholds, noiseByRule: RuleNoise[],
 export function tallyUsefulness(
   facts: FindingFact[],
   marks: MarkFact[],
-  opts: { from: Date; decidedAt: Partial<Record<FindingKind, Date>>; names: Map<string, string>; t: Thresholds }
+  opts: { from: Date; decidedAt: Partial<Record<FindingKind, Date>>; names: Map<string, string>; t: Thresholds; decidedAtByRule?: Record<string, Date> }
 ): Record<FindingKind, KindUsefulness> {
   const out = {} as Record<FindingKind, KindUsefulness>;
+  const later = (a: Date, b: Date | undefined) => (b && b > a ? b : a);
   for (const kind of Object.keys(KIND_INFO) as FindingKind[]) {
-    const dec = opts.decidedAt[kind];
-    const since = dec && dec > opts.from ? dec : opts.from;
-    const fs = facts.filter((f) => f.kind === kind && f.startedAt >= since);
-    const ms = marks.filter((m) => m.kind === kind && m.at >= since);
+    // Revisor de la tanda 5 (punto medio): tras decidir el umbral de UNA regla, solo esa regla vuelve a contar desde cero;
+    // las demás reglas del mismo aviso siguen con su recuento. `decidedAt` (por tipo) queda para las decisiones antiguas
+    // cuyo umbral no corresponde a ninguna regla: esas reinician el tipo entero, como antes.
+    const kindDec = opts.decidedAt[kind];
+    const rules = SUB_RULES[kind] ?? [kind];
+    const ruleDecs = rules.map((r) => opts.decidedAtByRule?.[r]).filter((d): d is Date => Boolean(d));
+    const sinceOfRule = (rule: string | undefined) => later(later(opts.from, kindDec), opts.decidedAtByRule?.[rule ?? kind]);
+    // Las marcas de un aviso de varias reglas no dicen de cuál son: cuentan desde la decisión más reciente del aviso (prudente).
+    const sinceMarks = ruleDecs.reduce((m, d) => later(m, d), later(opts.from, kindDec));
+    const since = sinceMarks;
+    const dec = since > opts.from ? since : undefined;
+    const fs = facts.filter((f) => f.kind === kind && f.startedAt >= sinceOfRule(f.rule));
+    const ms = marks.filter((m) => m.kind === kind && m.at >= sinceMarks);
     const c = emptyCounts();
     const per = new Map<string, UsefulCounts>();
     const of = (id: string) => per.get(id) ?? (per.set(id, emptyCounts()), per.get(id)!);
@@ -440,6 +462,7 @@ export function tallyUsefulness(
       medianHours: median(fs.map((f) => f.hours).filter((h): h is number => h !== null)),
       since: since.toISOString(),
       sinceDecision: Boolean(dec && dec > opts.from),
+      ruleSince: SUB_RULES[kind] ? rules.filter((r) => opts.decidedAtByRule?.[r] && opts.decidedAtByRule[r] > opts.from).map((r) => ({ rule: r, label: ruleLabel(r), since: opts.decidedAtByRule![r].toISOString() })) : [],
       accounts,
       noiseByRule,
       concentration,
@@ -497,9 +520,18 @@ async function loadFacts(tenantId: string, simulated: boolean, from: Date): Prom
         hours: first ? Math.max(0, (first.getTime() - r.startedAt.getTime()) / 3_600_000) : null,
         // Tanda 6 (R3): la regla dentro del tipo; (R3b) «Ya lo sabía» fuera de los avisos «Para que lo sepas».
         rule: ruleOf(kind, r.causeKey, ev?.data),
+        causeKey: r.causeKey,
         known: last === 'ya_lo_sabia' && ev?.fyi !== true
       };
     });
+}
+
+/**
+ * Hueco 1 (Fable, veredicto final): las respuestas reales de Hoy (útil o falsa alarma) de los hallazgos de la ventana, para
+ * que «qué habrías perdido» no dé un visto verde sin saber. Quien llama ya comprobó el permiso.
+ */
+export async function loadAnswerFacts(tenantId: string, simulated: boolean, from: Date): Promise<{ accountId: string; causeKey: string; day: string; cls: UsefulClass }[]> {
+  return (await loadFacts(tenantId, simulated, from)).filter((f) => f.cls === 'util' || f.cls === 'ruido').map((f) => ({ accountId: f.accountId, causeKey: f.causeKey ?? '', day: f.startedAt.toISOString().slice(0, 10), cls: f.cls }));
 }
 
 /** Las marcas de la calibración, con su regla y su cuenta (las copiadas de antes se buscan en la repetición guardada). */
@@ -538,8 +570,15 @@ export async function usefulnessView(tenantId: string, now: Date = new Date()): 
   const names = new Map(accounts.map((a) => [a.id, a.name ?? a.customerId]));
   const [facts, marks, decisions] = await Promise.all([loadFacts(tenantId, simulated, from), loadMarkFacts(tenantId, new Set(names.keys()), from), loadDecisions(tenantId)]);
   const decidedAt: Partial<Record<FindingKind, Date>> = {};
-  for (const d of decisions) if (!decidedAt[d.kind]) decidedAt[d.kind] = new Date(d.at);
-  const byKind = tallyUsefulness(facts, marks, { from, decidedAt, names, t: mergeThresholds((settings?.state as { thresholds?: unknown } | undefined)?.thresholds) });
+  const decidedAtByRule: Record<string, Date> = {};
+  // Las decisiones vienen de la más reciente a la más antigua: la primera de cada regla (o de cada tipo) es la que cuenta.
+  for (const d of decisions) {
+    const rule = ruleOfThreshold(d.kind, d.thresholdKey);
+    if (rule) {
+      if (!decidedAtByRule[rule]) decidedAtByRule[rule] = new Date(d.at);
+    } else if (!decidedAt[d.kind]) decidedAt[d.kind] = new Date(d.at);
+  }
+  const byKind = tallyUsefulness(facts, marks, { from, decidedAt, decidedAtByRule, names, t: mergeThresholds((settings?.state as { thresholds?: unknown } | undefined)?.thresholds) });
   const kinds = Object.values(byKind).sort((x, y) => x.n - y.n);
   const decided = kinds.reduce((s, k) => s + k.decided, 0);
   const useful = kinds.reduce((s, k) => s + k.useful, 0);

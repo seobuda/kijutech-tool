@@ -383,6 +383,8 @@ describe('Avisos que llegan bien con la base de datos (salidas falsas)', () => {
   it('causa común: 3 cuentas sin impresiones a la vez abren UN aviso de agencia; al bajar del umbral, cada una vuelve a avisar', async () => {
     const { evaluateCommonCause } = await import('@/lib/ads/findings');
     const ms: string[] = [];
+    // E4 (feature/ads-final-avisos2): las cuentas vistas hace menos de 48 h no cuentan para la causa común.
+    for (const n of [1, 2, 3]) await db.update(adsAccounts).set({ firstSeenAt: new Date(Date.now() - 72 * 3_600_000) }).where(eq(adsAccounts.id, ids[`a${n}`]));
     for (const n of [1, 2, 3]) {
       const [f] = await db
         .insert(adsFindings)

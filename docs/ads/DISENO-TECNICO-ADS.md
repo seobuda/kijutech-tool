@@ -3073,3 +3073,38 @@ Sale del veredicto final de Fable (§5 a1-a4 y b7) y de la revisión de código 
 - **Lista de leads (revisor, BAJO).** «Sin marcar» en un contacto marcado desde una lista manda «nuevo» y el servidor quita
   la marca, salvo que ya tenga una subida a Google (se cuenta en `kept` y se dice) o se haya marcado a mano en el lead.
 - **`previa-actions.ts` (revisor, BAJO):** `Object.hasOwn(KIND_INFO, k)`.
+
+## Mejora E1-E5, E8, E9 y encendido de avisos (feature/ads-final-avisos2, 29 nov 2026)
+
+Lo que hace seguro encender los avisos a una gestora con cuentas reales (revisión de la tanda 3 §3, veredicto final de
+Fable §1.2 y §4, y el punto medio del revisor de la tanda 5). Sin migración.
+
+- **E3 · al encender solo sale lo nuevo** (`lib/ads/encender.ts`). El interruptor pasa de falso a verdadero en una
+  transacción (`UPDATE … WHERE alerts_enabled = false RETURNING`): solo marca quien lo cambia. Lo acumulado en sombra
+  (interrupciones de gestor, abiertas o silenciadas, sin estado o retenidas por la causa común) pasa a
+  `notify_state = 'sombra'`: sigue en Hoy y no se envía nunca. Salvo lo urgente (hechos, lanzamiento y el aviso común) de
+  las últimas 24 h. Un único mensaje al dueño con la cifra y los urgentes antiguos uno a uno. Lo de «sombra» no crea tarea
+  automática ni avisa de su propuesta por Telegram (`avisos-tasks.ts`).
+- **Diálogo antes de encender** (`alertas-view.tsx`, `switchOnPreview`): lo que no saldrá, lo que sí, qué tipos avisan y a
+  quién, los que están en «Nada», interrupciones al mes por persona (repetición de 90 días) y los tipos «no listos» por la
+  tasa de útiles de Hoy. Hay que confirmar.
+- **Reparto** (`avisos-rules.ts`): sin fila, los hechos, el lanzamiento y el técnico al dueño; los estadísticos, solo en
+  Hoy. Un estadístico en «Nada» se calla (`muted`, estado «silencio», línea en el parte del dueño, visible para el dueño
+  en «lo mío», contado aparte en la vista previa). Los protegidos nunca se callan. La regla dura sigue para «había
+  destinatario y no se le puede entregar».
+- **E1**: con un cambio de estado de la campaña (de quien sea) entre ayer −6 días y ahora, la parada diaria no se afirma;
+  la horaria, con uno de hoy (`recentStatusChange`).
+- **E2**: «sin impresiones desde las HH:00» es urgente pero no hecho (sin tarea automática).
+- **E4**: texto de la causa común (facturación primero); solo se junta lo que empieza hasta 24 h después de abrirse; a las
+  48 h se cierra; no cuentan las cuentas vistas hace menos de 48 h.
+- **E5**: una etiqueta AW-/G- que desaparece con un GTM- en la página no es pérdida; la rama «etiqueta» no apaga el juez ni
+  la estadística de términos (bloque delimitado en `terms.ts`).
+- **E8**: una operación de vigilancia aplazada hoy es «crítico» en Salud. «Descargar ahora» lleva `manual: true` en el
+  trabajo; **falta** la línea del registro de trabajos (`register.ts`, fuera de este lote):
+  `quota: p.manual ? { cls: 'diaria' } : undefined` en los trabajos de métricas, cambios y latido.
+- **E9**: cada latido guarda en el cursor de «latido» la hora de la consulta y la última hora con impresiones (7 días;
+  `hourly-lag.ts`); Ajustes enseña mediana, p90 y máximo frente al margen de 2 h.
+- **Vista previa (hueco 1)**: tono «peligro / no se sabe / bien» y «N sin marcar»; las respuestas reales de Hoy cuentan
+  como marcas (misma cuenta y causa, de −1 a +3 días; la calibración manda).
+- **G7 por regla**: tras decidir el umbral de una regla, solo esa regla vuelve a contar (`threshold_key` → regla con
+  `ruleOfThreshold`); las decisiones antiguas sin regla reinician el tipo entero, como antes.

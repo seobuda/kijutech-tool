@@ -199,9 +199,12 @@ export async function saveAlertSettings(tenantId: string, input: AlertInput, by:
   const row = await getSettingsRow(tenantId);
   if (!row) throw new AdsSettingsError('Conecta antes Google Ads (credencial o «SIM»).');
   const patch: Parameters<typeof upsertSettings>[1] = { updatedBy: by };
+  // E3: encender (de falso a verdadero) va aparte, al final, con `switchAlertsOn` (transacción y lo acumulado a «sombra»).
+  let switchOn = false;
   if (input.alertsEnabled !== undefined) {
     if (input.alertsEnabled && row.authMode === 'sim') throw new AdsSettingsError('En modo simulado los avisos no se encienden: las cuentas son inventadas.');
-    patch.alertsEnabled = Boolean(input.alertsEnabled);
+    if (input.alertsEnabled && !row.alertsEnabled) switchOn = true;
+    else if (!input.alertsEnabled) patch.alertsEnabled = false;
   }
   if (input.alertHours !== undefined) {
     const m = String(input.alertHours).trim().match(/^(\d{2}):(\d{2})-(\d{2}):(\d{2})$/);
@@ -235,6 +238,8 @@ export async function saveAlertSettings(tenantId: string, input: AlertInput, by:
   }
   await upsertSettings(tenantId, patch);
   if (thresholds) await patchSettingsState(tenantId, { thresholds });
+  // Import dinámico: encender.ts lee la vista previa y el reparto, que a su vez leen los ajustes (sin ciclo al cargar).
+  if (switchOn) await (await import('@/lib/ads/encender')).switchAlertsOn(tenantId, by);
 }
 
 /** Conexión lista para usar (descifra la clave). null + motivo si falta algo. Solo servidor. */
