@@ -3,6 +3,7 @@ import 'server-only';
 // Módulo Google Ads · paso 6: datos de las pantallas del diagnóstico (Diagnóstico en sombra y Hallazgo). Funciones
 // internas (no se exportan desde 'use server'): quien las llama ya comprobó el permiso. Sin llamadas a Google.
 import { addDays, formatCustomerId, zonedParts } from '@/lib/ads/rules';
+import { adsDeepLink } from '@/lib/ads/links';
 import { CAUSE_LABELS, CONFIDENCE_LABELS, type Diagnosis } from '@/lib/ads/diagnosis';
 import { PLATFORM_CHANGES } from '@/lib/ads/diagnosis-calendar';
 import * as ds from '@/lib/ads/diagnosis-store';
@@ -170,12 +171,13 @@ export async function hallazgoView(tenantId: string, id: string, userId: number,
   const links: { label: string; url: string }[] = [];
   if (acc) {
     const cid = acc.customerId;
-    // U5: `__e` no está probado con una sesión real (G4): Google puede abrir la última cuenta usada. Las etiquetas lo dicen
-    // y la pantalla enseña el número copiable al lado.
+    // G4: los enlaces salen de lib/ads/links.ts (único sitio). Sin verificar con una sesión real no llevan parámetros de
+    // cuenta ni de campaña (antes `__e` y `campaignId`, inventados): Google abre la última cuenta usada. Las etiquetas lo
+    // dicen y la pantalla enseña el número copiable al lado (U5).
     const check = `comprueba arriba que estás en ${formatCustomerId(cid)}`;
-    links.push({ label: `Abrir Google Ads (${check})`, url: `https://ads.google.com/aw/overview?__e=${cid}` });
-    for (const w of d?.where?.slice(0, 3) ?? []) links.push({ label: `Campaña «${w.name}» en Google Ads (${check})`, url: `https://ads.google.com/aw/adgroups?campaignId=${encodeURIComponent(w.campaign)}&__e=${cid}` });
-    links.push({ label: `Historial de cambios (${check})`, url: `https://ads.google.com/aw/changehistory?__e=${cid}` });
+    links.push({ label: `Abrir Google Ads (${check})`, url: adsDeepLink({ customerId: cid, view: 'resumen' }).url });
+    for (const w of d?.where?.slice(0, 3) ?? []) links.push({ label: `Campañas en Google Ads: busca «${w.name}» (${check})`, url: adsDeepLink({ customerId: cid, campaignNativeId: w.campaign, view: 'campanas' }).url });
+    links.push({ label: `Historial de cambios (${check})`, url: adsDeepLink({ customerId: cid, view: 'historial' }).url });
   }
   return {
     finding,

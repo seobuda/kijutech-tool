@@ -13,6 +13,7 @@ import * as fs from '@/lib/ads/findings-store';
 import { addDays, zonedParts } from '@/lib/ads/rules';
 import { getSettingsRow, lastChangeEvents } from '@/lib/ads/store';
 import { auditStatusByAccount } from '@/lib/ads/audit-store';
+import { dataFreshness, type DataFreshness } from '@/lib/ads/hoy-cartera';
 
 const DEFAULT_TZ = 'Europe/Madrid';
 const round2 = (v: number) => Math.round(v * 100) / 100;
@@ -30,6 +31,8 @@ export type FindingView = {
   related: string[];
   accountId: string | null;
   accountName: string | null;
+  /** G4/U5: número de la cuenta de Google Ads (sin guiones) para el enlace y «comprueba arriba que estás en…». */
+  customerId: string | null;
   campaignName: string | null;
   simulated: boolean;
   channel: string;
@@ -72,6 +75,7 @@ function toView(f: fs.FindingListRow, responses: fs.ResponseRow[], now: Date): F
     related: Array.isArray(ev.related) ? ev.related.map(String) : [],
     accountId: f.accountId,
     accountName: f.accountName,
+    customerId: f.customerId,
     campaignName: f.campaignName,
     simulated: Boolean(f.simulated),
     channel: f.channel,
@@ -122,7 +126,14 @@ export type TodayView = {
   lots: FindingView[];
   /** Paso 5: en cuántas cuentas seguidas se pudo comprobar lo de después del clic (entrega del lead y llamadas). */
   afterClick: { total: number; lead: number; calls: number };
+  /** U12: de cuándo son los datos («completos hasta el 28 nov · última descarga hoy 06:30»). */
+  freshness: DataFreshness;
 };
+
+/** U12: último día completo de cada cuenta y la última descarga de métricas que fue bien. */
+function freshnessOf(accounts: { lastCoverage: string | null }[], coverage: CoverageSummary, now: Date): DataFreshness {
+  return dataFreshness({ lastComplete: accounts.map((a) => a.lastCoverage), lastDownloads: coverage.accounts.map((c) => c.sources.find((x) => x.source === 'metricas')?.lastOkAt ?? null) }, now);
+}
 
 export async function todayView(tenantId: string, now: Date = new Date()): Promise<TodayView> {
   const settings = await getSettingsRow(tenantId);
@@ -161,6 +172,7 @@ export async function todayView(tenantId: string, now: Date = new Date()): Promi
     evaluatedAt: lastEval ? new Date(lastEval).toISOString() : null,
     unchecked: { accounts: blind.size, lines: [...blind].flatMap(([id, l]) => l.slice(0, 3).map((x) => `${names.get(id) ?? id} · ${x}`)).slice(0, 12) },
     afterClick: { total: tracked.size, lead: checkedBy('lead_no_llega'), calls: checkedBy('llamadas') },
+    freshness: freshnessOf(accounts, coverage, now),
     urgent,
     decide: { decisions: back(cut.decisions), fyi: back(cut.fyi), below: back(cut.below) },
     waiting,
@@ -185,6 +197,8 @@ export type PortfolioRow = {
   currency: string | null;
   checked: boolean;
   problems: string[];
+  /** U12: último día con datos completos de la cuenta (AAAA-MM-DD). */
+  lastComplete: string | null;
   spentMonth: number;
   projection: number;
   reference: { amount: number; mode: 'acuerdo' | 'presupuestos' } | null;
@@ -211,7 +225,7 @@ export type PortfolioRow = {
   audit: { state: 'sin_auditar' | 'por_leer' | 'leida'; at: string | null; mal: number; confirmar: number; regressed: number; pending: number };
 };
 
-export async function portfolioView(tenantId: string, now: Date = new Date(), onlyAccountId?: string): Promise<{ rows: PortfolioRow[]; coverage: CoverageSummary; currencies: string[] }> {
+export async function portfolioView(tenantId: string, now: Date = new Date(), onlyAccountId?: string): Promise<{ rows: PortfolioRow[]; coverage: CoverageSummary; currencies: string[]; freshness: DataFreshness }> {
   const settings = await getSettingsRow(tenantId);
   const sim = settings?.authMode === 'sim';
   const coverage = await coverageSummary(tenantId, now);
@@ -271,6 +285,7 @@ export async function portfolioView(tenantId: string, now: Date = new Date(), on
       currency: a.currency,
       checked: acc?.checked ?? false,
       problems: (acc?.problems ?? []).map((p) => `${p.label}: ${p.health}`),
+      lastComplete: a.lastCoverage,
       spentMonth: round2(sum(`${today.slice(0, 8)}01`, today, 'cost')),
       projection: pace.projection,
       reference: pace.reference,
@@ -298,7 +313,7 @@ export async function portfolioView(tenantId: string, now: Date = new Date(), on
       })()
     };
   });
-  return { rows, coverage, currencies: [...new Set(rows.map((r) => r.currency).filter((c): c is string => Boolean(c)))] };
+  return { rows, coverage, currencies: [...new Set(rows.map((r) => r.currency).filter((c): c is string => Boolean(c)))], freshness: freshnessOf(accounts, coverage, now) };
 }
 
 // --- Cuenta (expediente mínimo) ----------------------------------------------------------------------------------------

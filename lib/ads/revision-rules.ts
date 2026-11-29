@@ -655,24 +655,35 @@ export function meetingSheet(x: {
 // --- INF-02: resumen de la semana ------------------------------------------------------------------------------------
 
 export type WeekAccount = { name: string; currency: string | null; cost: number; conversions: number; prevConversions: number; changes: { agencia: number; cliente: number; google: number }; openFindings: number; urgent: number; overduePendings: number; churn: 'verde' | 'ambar' | 'rojo' };
+/**
+ * Lo que dice el resumen de UNA cuenta («800 €, 4 leads · 1 urgente(s) · …»), sin el nombre; `null` si no tiene novedad.
+ * La pantalla lo usa por cuenta (P3 de la revisión del 29 nov: antes casaba la línea por prefijo del nombre y dos cuentas
+ * con el mismo prefijo se mezclaban).
+ */
+export function weeklyAccountText(a: WeekAccount): string | null {
+  const bits: string[] = [];
+  if (a.urgent) bits.push(`${a.urgent} urgente(s)`);
+  if (a.churn === 'rojo') bits.push('riesgo de baja');
+  const delta = a.prevConversions >= 3 ? a.conversions / a.prevConversions - 1 : null;
+  if (delta !== null && Math.abs(delta) >= 0.3) bits.push(`leads ${pct(delta)} (${n1(a.conversions)} frente a ${n1(a.prevConversions)})`);
+  if (a.changes.cliente || a.changes.google) bits.push(`cambios ajenos: ${[a.changes.cliente ? `${a.changes.cliente} del cliente` : '', a.changes.google ? `${a.changes.google} de Google` : ''].filter(Boolean).join(', ')}`);
+  if (a.overduePendings) bits.push(`${a.overduePendings} petición(es) al cliente vencida(s)`);
+  if (a.openFindings && !a.urgent) bits.push(`${a.openFindings} hallazgo(s) abiertos`);
+  if (!bits.length) return null;
+  return `${money(a.cost, a.currency)}, ${n1(a.conversions)} leads · ${bits.join(' · ')}`;
+}
+
 /** Solo las cuentas con algo que decir; el resto, en una línea («N cuentas sin novedad»). */
 export function weeklyLines(accounts: WeekAccount[]): { lines: string[]; quiet: number } {
   const lines: string[] = [];
   let quiet = 0;
   for (const a of accounts) {
-    const bits: string[] = [];
-    if (a.urgent) bits.push(`${a.urgent} urgente(s)`);
-    if (a.churn === 'rojo') bits.push('riesgo de baja');
-    const delta = a.prevConversions >= 3 ? a.conversions / a.prevConversions - 1 : null;
-    if (delta !== null && Math.abs(delta) >= 0.3) bits.push(`leads ${pct(delta)} (${n1(a.conversions)} frente a ${n1(a.prevConversions)})`);
-    if (a.changes.cliente || a.changes.google) bits.push(`cambios ajenos: ${[a.changes.cliente ? `${a.changes.cliente} del cliente` : '', a.changes.google ? `${a.changes.google} de Google` : ''].filter(Boolean).join(', ')}`);
-    if (a.overduePendings) bits.push(`${a.overduePendings} petición(es) al cliente vencida(s)`);
-    if (a.openFindings && !a.urgent) bits.push(`${a.openFindings} hallazgo(s) abiertos`);
-    if (!bits.length) {
+    const text = weeklyAccountText(a);
+    if (text === null) {
       quiet++;
       continue;
     }
-    lines.push(`${a.name}: ${money(a.cost, a.currency)}, ${n1(a.conversions)} leads · ${bits.join(' · ')}`);
+    lines.push(`${a.name}: ${text}`);
   }
   return { lines, quiet };
 }
