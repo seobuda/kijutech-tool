@@ -157,13 +157,15 @@ type Ctx = { conn: AdsConnection; key: ServiceAccountKey | null; writerEmail: st
 /** Comprueba los interruptores y devuelve la conexión de escritura. `capability` null = solo el general y la cuenta. */
 async function writeContext(tenantId: string, accountId: string, capability: 'negativas' | 'pausa' | null, opts: { ignoreMaster?: boolean } = {}): Promise<Ctx> {
   const settings = await ws.getWriteSettings(tenantId);
+  // `ignoreMaster` (solo para REANUDAR lo que pausó la herramienta: E.11 I8 y revisor): no exige ningún interruptor, para
+  // que apagar nunca deje una campaña parada sin forma de volver.
   if (!settings || (!settings.writesEnabled && !opts.ignoreMaster)) throw new AdsWriteError('Las escrituras en Google Ads están apagadas (Ajustes de Google Ads → Escrituras).');
-  if (capability === 'negativas' && !settings.negativesEnabled) throw new AdsWriteError('«Negativas con un clic» está apagado (Ajustes → Escrituras).');
-  if (capability === 'pausa' && !settings.pauseEnabled) throw new AdsWriteError('«Pausa de emergencia» está apagada (Ajustes → Escrituras).');
+  if (!opts.ignoreMaster && capability === 'negativas' && !settings.negativesEnabled) throw new AdsWriteError('«Negativas con un clic» está apagado (Ajustes → Escrituras).');
+  if (!opts.ignoreMaster && capability === 'pausa' && !settings.pauseEnabled) throw new AdsWriteError('«Pausa de emergencia» está apagada (Ajustes → Escrituras).');
   const acc = await store.getAccount(tenantId, accountId);
   if (!acc) throw new AdsWriteError('Esa cuenta no existe.');
   const sw = (await ws.writeAccounts(tenantId)).get(acc.id);
-  if (!sw?.enabled) throw new AdsWriteError('Las escrituras están apagadas en esta cuenta (Ajustes → Escrituras → cuentas).');
+  if (!sw?.enabled && !opts.ignoreMaster) throw new AdsWriteError('Las escrituras están apagadas en esta cuenta (Ajustes → Escrituras → cuentas).');
   const { conn, reason } = await connectionFor(tenantId);
   if (!conn) throw new AdsWriteError(reason ?? 'Google Ads no está configurado.');
   if (acc.simulated !== (conn.mode === 'sim')) throw new AdsWriteError('Cuenta de otro modo (simulado o real).');
@@ -227,6 +229,13 @@ export async function applyNegatives(tenantId: string, user: Who, proposalIds: s
     terms: await ws.untouchableTerms(tenantId, ctx.acc.id),
     keywords
   };
+  // Dos propuestas iguales (texto, concordancia y campaña) en un clic harían fallar la petición entera (revisor, menor).
+  const keysSeen = new Set<string>();
+  for (const p of found) {
+    const k = proposalKey({ text: p.text, matchType: p.matchType, campaignNativeId: p.campaignNativeId });
+    if (keysSeen.has(k)) throw new AdsWriteError(`«${p.text}» está repetida en la selección: aplícala una sola vez.`);
+    keysSeen.add(k);
+  }
   const conflicts = found.map((p) => ({ p, why: negativeConflicts(p, prot) })).filter((x) => x.why);
   if (conflicts.length) throw new AdsWriteError(`No se aplica nada: ${conflicts.slice(0, 3).map((x) => `«${x.p.text}» ${x.why}`).join('; ')}${conflicts.length > 3 ? ` y ${conflicts.length - 3} más` : ''}. Sácalas del lote o revísalas.`);
 
@@ -334,7 +343,9 @@ export async function undoNegatives(tenantId: string, user: Who, writeId: string
     }
   }
   await ws.finishWrite(tenantId, w.id, { undoneAt: now, undoneBy: user.id, finishedAt: w.finishedAt ?? now });
-  await ws.updateProposalsById(tenantId, w.proposalIds, { appliedAt: null, appliedEvent: null, appliedByEmail: null, decision: 'excluida', decidedBy: user.id, decidedAt: now, decisionReason: `deshecha en Google Ads por ${who(user)}`.slice(0, 300) });
+  // También las copias «gemelas» de otro lote que se marcaron con esta misma aplicación (revisor, menor).
+  const twins = await ws.proposalsAppliedBy(tenantId, w.accountId, `herramienta:${w.id}`);
+  await ws.updateProposalsById(tenantId, [...new Set([...w.proposalIds, ...twins])], { appliedAt: null, appliedEvent: null, appliedByEmail: null, decision: 'excluida', decidedBy: user.id, decidedAt: now, decisionReason: `deshecha en Google Ads por ${who(user)}`.slice(0, 300) });
   const gone = created.length - toRemove.length;
   return { message: `${ctx.conn.mode === 'sim' ? 'SIMULADO: ' : ''}${toRemove.length} negativa${toRemove.length === 1 ? '' : 's'} quitada${toRemove.length === 1 ? '' : 's'}${gone ? `; ${gone} ya no estaba${gone === 1 ? '' : 'n'} (alguien la${gone === 1 ? '' : 's'} quitó antes)` : ''}. No se volverán a proponer en 90 días.` };
 }
@@ -366,13 +377,13 @@ export async function runEmergencyPauses(tenantId: string, opts: { now?: Date; f
   const out: PauseRunResult = { paused: 0, resumed: 0, closed: 0, skipped: [] };
   await ws.markStaleInflight(tenantId, now);
   const settings = await ws.getWriteSettings(tenantId);
-  if (!settings?.writesEnabled || !settings.pauseEnabled) return { ...out, skipped: ['escrituras o pausa de emergencia apagadas'] };
   const { conn } = await connectionFor(tenantId);
   if (!conn) return { ...out, skipped: ['Google Ads no está configurado'] };
   const sim = conn.mode === 'sim';
   const fetcher = opts.fetcher ?? (sim ? simOk : safeFetcher);
   const probe = opts.probe ?? (sim ? simProbe : browserProbe);
 
+  // Reanudar lo que pausó la herramienta va SIEMPRE, aunque se hayan apagado los interruptores (revisor, importante 1).
   for (const p of await ws.pausesOf(tenantId, { status: ['activa'] })) {
     try {
       const r = await checkResume(tenantId, p.id, { now, fetcher, probe });
@@ -380,8 +391,10 @@ export async function runEmergencyPauses(tenantId: string, opts: { now?: Date; f
       else if (r !== 'esperar') out.closed++;
     } catch (e) {
       out.skipped.push(`reanudar ${p.campaignName ?? p.campaignNativeId}: ${errMsg(e)}`);
+      await notify(tenantId, sim, `ads:pausa-atascada:${p.id}:${zonedParts(now, 'Europe/Madrid').date}`, `<b>Google Ads · campaña pausada por la herramienta que no se puede reanudar sola</b>\n«${esc(p.campaignName ?? p.campaignNativeId)}»: ${esc(errMsg(e))}\nReanúdala a mano en Google Ads si la página ya funciona.`);
     }
   }
+  if (!settings?.writesEnabled || !settings.pauseEnabled) return { ...out, skipped: [...out.skipped, 'escrituras o pausa de emergencia apagadas: no se pausa nada nuevo'] };
 
   // ¿Somos nosotros los caídos? (MED-00): muchas páginas fallando a la vez o la URL de control sin responder.
   const tracker = trackerHealthy(await ws.recentLandingChecks(tenantId, new Date(now.getTime() - 2 * 3_600_000)));
@@ -390,7 +403,7 @@ export async function runEmergencyPauses(tenantId: string, opts: { now?: Date; f
   if (!control.status) return { ...out, skipped: [...out.skipped, `la URL de control no responde (${control.error ?? 'sin respuesta'}): nuestro rastreador no está sano`] };
 
   const todayMadrid = zonedParts(now, 'Europe/Madrid').date;
-  const pausedToday = (await ws.pausesOf(tenantId, { since: new Date(now.getTime() - 26 * 3_600_000) })).filter((x) => zonedParts(x.pausedAt, 'Europe/Madrid').date === todayMadrid && x.pauseWriteId).length;
+  const pausedToday = (await ws.pausesOf(tenantId, { since: new Date(now.getTime() - 26 * 3_600_000) })).filter((x) => zonedParts(x.pausedAt, 'Europe/Madrid').date === todayMadrid && (x.pauseWriteId || x.status !== 'no_reanudada')).length;
   let left = settings.maxPausesPerDay - pausedToday;
   const switches = await ws.writeAccounts(tenantId);
   for (const acc of await store.listAccounts(tenantId, { trackedOnly: true, simulated: sim })) {
@@ -467,10 +480,9 @@ async function pauseOne(tenantId: string, acc: AdsAccount, pick: ReturnType<type
     await ws.updatePause(tenantId, pauseId, { status: 'no_reanudada', closedReason: 'otra escritura de pausa en marcha en la cuenta: no se pausó' });
     return false;
   }
+  let r: Awaited<ReturnType<typeof mutate>>;
   try {
-    const r = await mutate(ctx, ops, o.now, true);
-    await ws.finishWrite(tenantId, writeId, { status: r.simulated ? 'simulada' : 'aplicada', responses: r.results, resources: { campana: res }, undo: [{ service: 'googleAds', operations: [{ campaignOperation: { update: { resourceName: res, status: 'ENABLED' }, updateMask: 'status' } }] }] });
-    await ws.updatePause(tenantId, pauseId, { pauseWriteId: writeId });
+    r = await mutate(ctx, ops, o.now, true);
   } catch (e) {
     const uncertain = e instanceof AdsApiError && e.code === 'red';
     await ws.finishWrite(tenantId, writeId, { status: uncertain ? 'incierta' : 'fallida', error: errMsg(e).slice(0, 1000) });
@@ -478,6 +490,14 @@ async function pauseOne(tenantId: string, acc: AdsAccount, pick: ReturnType<type
     if (!uncertain) await ws.updatePause(tenantId, pauseId, { status: 'no_reanudada', closedReason: `no se pudo pausar: ${errMsg(e)}`.slice(0, 300) });
     else await ws.updatePause(tenantId, pauseId, { pauseWriteId: writeId });
     throw e;
+  }
+  // Google ya pausó: si el guardado falla, la pausa sigue «activa» (la reanudación la encuentra) y la escritura queda
+  // «incierta» al cabo de 10 min, nunca «fallida» (revisor, importante 2).
+  try {
+    await ws.finishWrite(tenantId, writeId, { status: r.simulated ? 'simulada' : 'aplicada', responses: r.results, resources: { campana: res }, undo: [{ service: 'googleAds', operations: [{ campaignOperation: { update: { resourceName: res, status: 'ENABLED' }, updateMask: 'status' } }] }] });
+    await ws.updatePause(tenantId, pauseId, { pauseWriteId: writeId });
+  } catch (e) {
+    reportError({ source: 'ads', area: 'escritura', tenantId, message: 'Google Ads: la campaña se pausó pero no se pudo guardar el registro', error: e, severity: 'error' });
   }
   await notify(
     tenantId,
@@ -492,7 +512,7 @@ async function pauseOne(tenantId: string, acc: AdsAccount, pick: ReturnType<type
 async function checkResume(tenantId: string, pauseId: string, o: { now: Date; fetcher: Fetcher; probe: Probe }): Promise<'esperar' | 'reanudada' | 'cerrada'> {
   const p = (await ws.pausesOf(tenantId, { status: ['activa'] })).find((x) => x.id === pauseId);
   if (!p) return 'esperar';
-  const ctx = await writeContext(tenantId, p.accountId, 'pausa');
+  const ctx = await writeContext(tenantId, p.accountId, 'pausa', { ignoreMaster: true });
   const landings = (await ws.landingsOf(p.accountId)).filter((l) => p.landingIds.includes(l.id));
   const okChecks = nextOkChecks(p.okChecks ?? {}, landings);
   await ws.updatePause(tenantId, p.id, { okChecks });
@@ -560,14 +580,14 @@ export async function resumePauseManually(tenantId: string, user: Who, pauseId: 
 export type WriteLogItem = { id: string; accountId: string; origin: string; status: string; simulated: boolean; summary: string; approval: string; error: string | null; requestedBy: string | null; createdAt: string; undoneAt: string | null; proposalIds: string[]; canUndo: boolean };
 const item = (w: ws.WriteLogView): WriteLogItem => ({ id: w.id, accountId: w.accountId, origin: w.origin, status: w.status, simulated: w.simulated, summary: w.summary, approval: w.approval, error: w.error, requestedBy: w.requestedByName, createdAt: w.createdAt.toISOString(), undoneAt: w.undoneAt?.toISOString() ?? null, proposalIds: w.proposalIds, canUndo: w.origin === 'negativas' && (w.status === 'aplicada' || w.status === 'simulada') && !w.undoneAt });
 
-export type AccountWriteView = { enabled: boolean; settings: PublicWriteSettings; canWrite: boolean; reason: string | null; writes: WriteLogItem[] };
+export type AccountWriteView = { enabled: boolean; settings: { maxNegativesPerClick: number }; canWrite: boolean; reason: string | null; writes: WriteLogItem[] };
 
 /** Lo que ve la pantalla del lote: si se puede aplicar con un clic (y por qué no) y las aplicaciones de la herramienta. */
 export async function accountWriteView(tenantId: string, accountId: string, userId: number): Promise<AccountWriteView> {
   const s = await ws.getWriteSettings(tenantId);
   const sw = (await ws.writeAccounts(tenantId)).get(accountId);
   const reason = !s?.writesEnabled ? 'las escrituras están apagadas (Ajustes → Escrituras)' : !s.negativesEnabled ? '«negativas con un clic» está apagado' : !sw?.enabled ? 'las escrituras están apagadas en esta cuenta' : !s.writerUserIds.includes(userId) ? 'no estás en la lista de personas que pueden escribir en Google Ads' : null;
-  return { enabled: Boolean(sw?.enabled), settings: publicWriteSettings(s), canWrite: reason === null, reason, writes: (await ws.listWrites(tenantId, { accountId, limit: 20 })).filter((w) => w.origin === 'negativas' || w.origin === 'deshacer').map(item) };
+  return { enabled: Boolean(sw?.enabled), settings: { maxNegativesPerClick: s?.maxNegativesPerClick ?? 100 }, canWrite: reason === null, reason, writes: (await ws.listWrites(tenantId, { accountId, limit: 20 })).filter((w) => w.origin === 'negativas' || w.origin === 'deshacer').map(item) };
 }
 
 export type WritesAdminView = { settings: PublicWriteSettings; accounts: { id: string; name: string; customerIdLabel: string; simulated: boolean; enabled: boolean; clientNotifiedOn: string | null }[]; pauses: { id: string; accountName: string; campaign: string; status: string; pausedAt: string; urls: string[]; reason: string | null }[]; writes: WriteLogItem[]; users: { id: number; name: string }[] };

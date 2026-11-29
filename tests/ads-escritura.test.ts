@@ -243,12 +243,15 @@ describe('Google Ads · escritura con la base de datos (modo simulado)', () => {
     // La página vuelve: dos comprobaciones buenas seguidas (cada hora) y se reanuda sola.
     const ok200 = async () => ({ status: 200, location: null, contentType: 'text/html', xRobots: null, body: 'ok', bytes: 2, ms: 1 });
     const probe200 = async () => ({ status: 200, body: 'ok' });
+    // Apagar todo no deja la campaña parada: la reanudación de lo nuestro sigue (revisor, importante 1).
+    await w.saveWriteSettings(tid, { writesEnabled: false }, user);
     for (const [i, h] of [1, 2].entries()) {
       for (const l of urg) await db.update(adsLandingUrls).set({ lastCheckAt: new Date(t0.getTime() + h * 3_600_000), lastCheckOk: true, lastCheckStatus: '200', consecutiveFailures: 0 }).where(eq(adsLandingUrls.id, l.id));
       const rr = await w.runEmergencyPauses(tid, { now: new Date(t0.getTime() + h * 3_600_000 + 60_000), fetcher: ok200, probe: probe200 });
       expect(rr.resumed).toBe(i === 1 ? 1 : 0);
     }
     expect((await db.select().from(adsEmergencyPauses).where(eq(adsEmergencyPauses.id, p.id)))[0].status).toBe('reanudada');
+    await w.saveWriteSettings(tid, { writesEnabled: true }, user);
 
     // Otra caída; esta vez una persona reactiva la campaña: queda «anulada» y no se vuelve a pausar.
     // (Hora real: la salud de la comprobación de páginas de la cuenta se mide contra «ahora».)

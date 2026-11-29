@@ -119,6 +119,12 @@ export async function approvedTwins(tenantId: string, accountId: string): Promis
   return db.select().from(adsTermProposals).where(and(eq(adsTermProposals.tenantId, tenantId), eq(adsTermProposals.accountId, accountId), eq(adsTermProposals.decision, 'aprobada'), isNull(adsTermProposals.appliedAt), eq(adsTermProposals.kind, 'negativa')));
 }
 
+/** Ids de las propuestas marcadas como aplicadas por una escritura concreta de la herramienta. */
+export async function proposalsAppliedBy(tenantId: string, accountId: string, event: string): Promise<string[]> {
+  const rows = await db.select({ id: adsTermProposals.id }).from(adsTermProposals).where(and(eq(adsTermProposals.tenantId, tenantId), eq(adsTermProposals.accountId, accountId), eq(adsTermProposals.appliedEvent, event)));
+  return rows.map((r) => r.id);
+}
+
 export async function updateProposalsById(tenantId: string, ids: string[], patch: Partial<typeof adsTermProposals.$inferInsert>): Promise<void> {
   if (!ids.length) return;
   await db.update(adsTermProposals).set(patch).where(and(eq(adsTermProposals.tenantId, tenantId), inArray(adsTermProposals.id, ids)));
