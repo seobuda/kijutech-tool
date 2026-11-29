@@ -866,3 +866,151 @@ Líneas rojas: ninguna (sin escritura en Google Ads, migración aditiva, sin dep
 | M14 | Copia antes de migrar | §11 (hecha) |
 | M15 | Foto de estado | `observations` + `worst_primary_status`; políticas: la peor del día |
 | M16 | Pruebas de contrato | §9: no cuentan como GOO-07 hasta sustituirlas por la primera respuesta real |
+
+## Paso planificacion
+
+**Fecha:** 29 nov 2026 · **Rama:** `feature/ads-planificacion` (desde `feature/ads-paso4`) · **Migración:** `0092_ads_planificacion.sql`
+(su `when` es 1799200000000, no la fórmula del brief: el coordinador renumera al fusionar) · **Base:** investigación 13.2
+(filas «10» y «Final»), 2.3, 3 (las capacidades de abajo), 4.3, 5.3, 5.5-5.8, 6, 7, 8 y 9.2. Todo sigue siendo **lectura de
+Google Ads**: cada «qué hacer» es texto para aplicarlo a mano; las únicas escrituras aprobadas (paquete C) las construye otra
+rama.
+
+### P.1 Qué es y qué no es
+
+- **Una revisión de planificación por cuenta** (`ads_plan_reviews` + `ads_plan_items`), con la cadencia del nivel del cliente
+  (A cada 7 días, B 14, C 30; sin nivel, 14) o con «Hacer la revisión ahora» / «Rehacer». Vive en el **guion de revisión de
+  cuenta** (7.1): sección «5 · ¿Dónde hay margen?» en la pantalla Cuenta (los 3 primeros) y la pantalla
+  `/dashboard/ads/cuentas/[id]/planificacion` con las secciones del guion (5 margen, 4 dinero como complemento de la
+  auditoría, anuncios, planificación, 6 terceros). **No crea hallazgos visibles**: la lista cerrada de 15 no crece.
+- Cada elemento es una **propuesta** (R1-R3, las R2/R3 con predicción previa numérica), **evidencia** (R0), **oportunidad**,
+  **argumento para el cliente** (RC: el presupuesto es suyo, no hay botón), **tarea para terceros** (web, SEO) o **borrador**
+  de anuncio. También se guarda lo que está **bien**, lo **no comprobado** (con su motivo) y lo **apagado por volumen**.
+- Respuestas: hecho (aplicado a mano), el cliente lo quiere así y no aplica (con motivo), más tarde; en borradores, aprobado o
+  descartado. Se conservan al rehacer la revisión (misma capacidad, entidad y título).
+
+### P.2 Capacidades y dónde está cada una
+
+| Sección | Capacidades | Notas |
+|---|---|---|
+| Semáforo y escenarios | ESC-03 (tres luces), NEG-02, PLAN-02, PLAN-03, ESC-04, CUO-02, PUJ-05 | Ver P.4 |
+| Pujas | PUJ-02, 04, 06, 07, 08, 10, 11 (PUJ-09 fuera del catálogo) | PUJ-06 marca `blockedUntil` y las R2/R3 de esa campaña esperan (6.2 paso 2) |
+| Marca | CUO-06, PUJ-11 | Marca aparte siempre; prueba por semanas alternas solo con ≥ 10 leads de marca a la semana |
+| Landing | LAN-01 (foto diaria del nivel de calidad), LAN-02 (sintonía con embeddings), LAN-03, LAN-05, LAN-07 | LAN-07 queda «sin comprobar»: la fuente de Analytics del núcleo solo da totales por canal, no por página |
+| Anuncios | ANU-01, 02, 04, 05 (borrador a petición), 06, 07 | Vetos de 06 a validar con asesoría; faltas de ortografía de 07 sin comprobar (necesitaría IA) |
+| Términos y palabras | TER-07, TER-09, TER-10 | TER-07 usa las palabras activas del paso 4 para «90 días sin impresiones» |
+| Protección y estructura | PRO-04 (CUSUM), PRO-10 (Analytics), EST-03, EST-05, EST-09 | EST-03 «mezcla servicios de valor distinto» sin comprobar hasta que exista la economía por servicio (NEG-01) |
+| Google | GOO-02, GOO-05 | GOO-05 usa el reparto por redes de la auditoría (paso 3) |
+| Escalado y SEO | ESC-01, 02 (Search Console), 05 (índice propio), 06 (zonas y servicios), PLAN-04, AGE-03 | Search Console no dice qué consulta trae leads: se usan clics como señal, y se dice |
+| Revisión trimestral | PLAN-05 | Texto con guion fijo calculado por el código (copiar) |
+| Agentes | INF-06 | Herramienta `ads_preguntar_cuenta` de solo lectura en el registro del núcleo |
+| Agencia | AGE-01 | Solo administradores, en `/dashboard/ads/aprendizaje` (la cuota no puede salir en elementos que ve un lector) |
+| Paso final | APR-02, 03, 04, 05, DIA-02 completa, PUJ-05 | Ver P.5 |
+
+**Apagadas por defecto con menos de `planLeadsMesMin` (15) leads al mes** (3, regla 2): PRO-04, los porcentajes de DIA-02,
+TER-09, TER-10, PUJ-05, PUJ-07, LAN-02, LAN-07, ANU-02, ANU-04, GOO-02, ESC-06 y APR-05. Se encienden por cuenta en
+«Ajustes de planificación de esta cuenta» (`ads_plan_accounts.low_volume_on`). DIA-03 no es de este paso.
+
+### P.3 Datos (consultas aisladas, como §13.3)
+
+Proceso `ads.planificar` por cuenta, cada 24 h. Cada grupo con su error: si un campo no existe en la v26, solo ese grupo queda
+«sin comprobar» con el error literal. Simulaciones y nivel de calidad, diarios (y se guardan día a día en
+`ads_simulation_daily` y `ads_quality_daily`, porque Google solo da lo de hoy, 8.3); el resto, semanal. Cupo ≈ 2 operaciones al
+día por cuenta más ~12 a la semana (**≈ 90 al día con 25 cuentas**). Fuentes del núcleo: Analytics y Search Console por
+`registerMetricSource` (propiedad de la ficha), velocidad por `speedSource`, texto de las páginas con gasto por `safeFetcher`.
+**[no verificado en v26]**: `campaign_simulation` y sus puntos, `quality_info`, `ad_group_ad_asset_view.performance_label`,
+`targeting_setting.target_restrictions`, `segments.geo_target_city` y los topes de CPC de las estrategias.
+
+### P.4 Semáforo, escenarios y reducción (2.3, 5.7)
+
+- **Semáforo** (ESC-03): medición (hallazgo 12 abierto → rojo; auditoría con huecos de conversión → ámbar; regla sana →
+  verde; si no, gris), calidad del lead (lo que el cliente dice, anotado por el gestor, caduca a 90 días; el CRM llega en el
+  paso 9) y capacidad (`ads_goals.capacity_per_week` frente a los leads de la semana; llena con ≥ `planCapacidadPct`). Sin
+  las tres en verde, **no se propone escalar**; con la capacidad llena, NEG-02 propone bajar (R2, nunca subir).
+- **Curva** Conv = a·gasto^b: media de las b de los **simuladores de Google** ponderada por leads si cubren ≥ 60 % del gasto
+  sin marca; si no, ajuste del **histórico semanal** (26 semanas) con su advertencia; si el gasto apenas varió, **no hay curva
+  y no se inventa escenario**. Escenarios −20 %, igual y +20 %: rango que junta la incertidumbre de b y Poisson (80 %), coste
+  del lead **adicional** frente al CPL máximo, tope de capacidad. CPL máximo: el acuerdo; si no, el provisional; si no, la
+  línea base de 90 días (marcada «sin objetivo de negocio»).
+- **Reducción honesta** (PLAN-03) cuando el lead adicional supera el máximo, la capacidad está llena o la temporada baja (índice
+  propio < 0,8 con ≥ 2 años): cuánto se ahorra y cuántos leads se pierden.
+
+### P.5 Paso final: estadística entre cuentas y aprendizaje (5.3, 6.2, 8)
+
+- **Referencia del sector** (`ads_sector_reference`): búsqueda **sin marca**, 90 días, **solo celdas con 3 o más cuentas**,
+  sin partir por provincia. Medianas por cuenta (CPC, CTR, tasa, CPL) y punto de partida Beta(m·μ, m·(1−μ)) por bayes empírico
+  (momentos entre cuentas, m entre 50 y 500). Encogimiento campaña → cuenta → sector (APR-05). Benchmark **solo interno**
+  (decisión 22). Sector: el ajuste de la cuenta o una familia derivada del sector de la ficha. Se recalcula cada 7 días.
+- **Lo aplicado frente a su predicción** (`ads_outcomes`, APR-02): propuestas R2/R3 de planificación respondidas «hecho» o
+  vistas en el historial de cambios de la agencia (recurso esperado sobre las campañas afectadas), controles de la auditoría
+  respondidos «hecho» con predicción y negativas R2 del lote aplicadas. Al cerrar la ventana (28 días + 3 de madurez): antes y
+  después de lo tocado con el mejor control disponible (experimento → campañas no tocadas de la cuenta con ≥ 10 conversiones →
+  antes y después), diferencias en diferencias sobre logaritmos, varianza de Poisson (+0,5), rango al 90 %. Veredicto:
+  funcionó, no concluyente o perjudicó; con ventanas sin cubrir, «sin datos» (no se inventa).
+- **Memoria de resultados medidos** por tipo de acción, con caducidad de 12 meses: se enseña junto a cada propuesta y en la
+  pantalla «Aprendizaje»; **nunca calla una propuesta** (mínimo de exploración: siempre se sigue proponiendo).
+- **Experimentos dentro de una cuenta** (`ads_experiments`, APR-03): una propuesta R0/R1 que aplica a ≥ 4 campañas se puede
+  «probar en la mitad»; mitades al azar con semilla reproducible; 2-4 semanas; el resultado entra en la memoria.
+- **DIA-02 completa**: LMDI con elegibles y cuota (solo si la cuota cubre ≥ 80 % de las impresiones; si no, impresiones), CTR y
+  tasa; un factor entra solo si supera su ruido (máximo entre Poisson y la variación semanal de 8 semanas); con < 30
+  conversiones, el orden; con cero, aditiva sobre lo esperado; mezcla frente a tasa entre campañas.
+- **PUJ-05**: retorno marginal (valor ÷ CPA marginal) por pasos del 5 %, ±20 % por campaña, sin pasar la capacidad; sin
+  valor del lead por servicio se iguala el CPA marginal y se dice.
+
+### P.6 Decisión: dónde entra la IA (protocolo de decisión; directiva de optimización de IA)
+
+**Tres puntos de vista.** *Especialista en Google Ads:* lo que más vale aquí es el criterio de negocio (capacidad, lead
+adicional, marca) y eso son fórmulas; los anuncios generados por IA son lo que Google ya hace gratis y lo que más riesgo legal
+tiene en sanidad y abogados. *Arquitecto y costes:* directiva del proyecto (código → embeddings → modelo pequeño), tope de 25 $
+de Ads compartido con el juez de términos, examen antes de activar, todo funciona sin IA. *Producto (Eury):* quiere textos
+listos para copiar y saber por qué, no prosa.
+
+| | Alternativa | Coste al mes (25 cuentas) | Riesgo | Qué se pierde |
+|---|---|---|---|---|
+| **A** | **Código para todo; embeddings solo en la sintonía (LAN-02); Sonnet solo para el borrador de anuncio a petición, con anclaje por código** | **< 1 $** (embeddings ~30 términos + textos por cuenta y semana) + ~0,02 $ por borrador pedido [precios de `FALLBACK_PRICING`, sin medir] | Bajo | La redacción en prosa del informe trimestral y la explicación en lenguaje natural de los peores casos de sintonía |
+| B | Lo de la investigación: Haiku explica la sintonía, Haiku veta textos (ANU-06/07), Sonnet → juez Sonnet en anuncios, Opus/Fable para la revisión trimestral y EST-03/PLAN-04 | 5-10 $ | Medio: más superficie de prompts y exámenes; prosa cara | Nada, pero paga por lo que el código ya dice |
+| C | Sin IA (también sin borrador ni embeddings) | 0 $ | Bajo | La sintonía (no hay similitud léxica fiable entre «fontanero urgente» y un titular) y el borrador anclado |
+
+**Decisión: A.** Hipótesis: «el valor de planificación está en las cifras; donde la IA no decide nada, no hace falta». Tres
+preguntas: (1) *¿cumple el objetivo final?* Sí: cada elemento sale con su porqué calculado y «qué hacer»; la revisión trimestral
+sale con guion fijo para copiar. (2) *¿Coste oculto?* El borrador es lo único caro y solo existe a petición, con examen y tope;
+la sintonía, semanal y solo lo nuevo. (3) *¿Hay algo que ya tenemos?* `embedTexts` de `lib/ai`, `callAI` con
+`requireProvider`/`noFallback`, el examen de prompts y el tope `ads_%`: se usan todos. Reversible: añadir un prompt es una
+migración aditiva. **Sin auditoría con Opus** (la regla del brief la pide solo para lo caro de deshacer): ninguna decisión de
+este paso es cara de deshacer ni escribe en Google Ads.
+
+**Barreras del redactor** (`ads_redactor_anuncios`, Sonnet 5.5): solo bajo petición de una persona; solo con el examen de la
+versión activa aprobado y **sin ninguna comprobación «crítico» fallada** (no inventar cifras ni promesas, vetos del sector,
+no obedecer a la página); bajo el tope mensual de Ads; la ficha y la página van marcadas «DATO NO FIABLE»; el código marca
+longitudes, superlativos, vetos y lo que no está en la ficha ni en la página; nunca se publica. En simulado, borrador
+determinista sin gasto.
+
+### P.7 Modo simulado
+
+`lib/ads/sim-plan.ts` responde a las consultas `plan_*` y a las fuentes externas, con un caso de cada cosa (ver su cabecera):
+capacidad llena en Abogados (NEG-02 → PLAN-03), «Ganamos tu despido» y Cádiz fuera de zona; móvil caro, palabra amplia sin
+conversiones, anuncio con 4 titulares y «calderas» en Fontanería; superlativos y «sin dolor garantizado», audiencia en
+segmentación y una página del blog con gasto en la Clínica; tope de CPC por debajo y madrugada sin conversiones, oferta caducada
+y página lenta en Reformas; acuerdo simulado con CPL holgado (ESC-04 cuando el semáforo está en verde) y consultas orgánicas sin
+cobertura en la Academia. **Referencia del sector:** en vez de añadir cuentas simuladas a la MCC (cambiaría los recuentos de las
+pruebas de los pasos 1-4 y chocaría con las otras ramas), `SIM_SECTOR_PEERS` aporta **dos «pares» por sector (dental y
+fontanería) como cifras agregadas** de búsqueda sin marca: así esas celdas llegan a 3 cuentas y abogados, reformas y academia
+se quedan sin benchmark, como debe ser. La agregación real (cuentas de la base) es la misma función.
+
+### P.8 Permisos, pantallas y pruebas
+
+Ver: `view`. Responder, calidad del lead, capacidades de volumen, sector, motivos de negocio, borrador, experimento, «Rehacer» y
+«Refrescar textos y sintonía»: `edit`. AGE-01: solo `admin` (pantalla «Aprendizaje»). Pruebas en `tests/ads-planificacion.test.ts`
+(estadística con las cifras de 4.3 y 5.3, reglas, examen del redactor, contrato de consultas y una revisión completa simulada) y
+las acciones nuevas en `tests/seguridad.test.ts`.
+
+### P.9 Lo no verificado y pendiente
+
+- Todos los campos marcados en P.3; la cobertura real de `campaign_simulation` en cuentas pequeñas (si no hay simulación, la
+  curva sale del histórico o no sale).
+- LAN-07 y la parte por página de PRO-10 necesitan ampliar la fuente de Analytics del núcleo (por página de destino y por hora):
+  tocar el núcleo, protocolo propio.
+- APR-05 para **términos**: la referencia del sector como punto de partida de la regla 5.3 del lote (paso 4) no está
+  conectada; hacerlo obliga a repetir la simulación previa de cada cuenta. Pendiente de decidir.
+- El valor del lead por servicio (NEG-01) no existe: PUJ-05 iguala el CPA marginal y EST-03 no comprueba la mezcla de servicios.
+- Precios de embeddings y de Sonnet 5.5 sin medir (se anota un coste por arriba si la pasarela no lo trae).
+- Los umbrales nuevos (`plan*`, `evalVentanaDias`) son de partida; se calibran con las 25 cuentas.
