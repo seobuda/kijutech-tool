@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowLeft, BellRing, Medal, Settings } from 'lucide-react';
+import { ArrowLeft, BellRing, Eye, ListChecks, Medal, Settings } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { EmptyState, PageContainer, PageHeader, Section } from '@/components/ui/page';
 import { requirePagePermission } from '@/lib/auth/permissions';
@@ -45,6 +45,17 @@ export default async function AdsAjustesPage() {
                 <BellRing aria-hidden /> Avisos y tareas
               </Link>
             </Button>
+            {/* Tanda 6 (6.1 y 6.3): la vista previa antes de encender avisos y la lista del día de la cuenta real. */}
+            <Button asChild variant="outline" size="sm">
+              <Link href="/dashboard/ads/ajustes/previa">
+                <Eye aria-hidden /> Vista previa de los avisos
+              </Link>
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <Link href="/dashboard/ads/ajustes/dia-cero">
+                <ListChecks aria-hidden /> Día de la cuenta real
+              </Link>
+            </Button>
             <Button asChild variant="outline" size="sm">
               <Link href="/dashboard/ads">
                 <ArrowLeft aria-hidden /> Volver a Google Ads
@@ -53,12 +64,32 @@ export default async function AdsAjustesPage() {
           </div>
         }
       />
-      <AjustesView settings={view.settings} accounts={view.accounts} clients={view.clients} quota={quota} />
-      <CompatView
-        compat={compat}
-        simulated={view.settings.authMode === 'sim'}
-        accounts={[...view.accounts].sort((a, b) => Number(b.tracked) - Number(a.tracked)).map((a) => ({ id: a.id, label: `${a.name ?? a.customerIdLabel} (${a.customerIdLabel})` }))}
-      />
+      {/* U29 (tanda 6): índice de la página, que es larga; cada bloque tiene su ancla. */}
+      <nav aria-label="Secciones de Ajustes" className="flex flex-wrap gap-x-4 gap-y-1 rounded-xl border bg-muted/40 px-4 py-2.5 text-sm">
+        <span className="text-muted-foreground">Ir a:</span>
+        {[
+          ['#conexion', 'Conexión, descarga y cuentas'],
+          ['#sonda', 'Sonda'],
+          ['#avisos', 'Avisos y umbrales'],
+          ['#calibracion', 'Calibración'],
+          ['#casos-de-oro', 'Casos de oro'],
+          ['#escrituras', 'Escrituras']
+        ].map(([href, label]) => (
+          <a key={href} href={href} className="underline underline-offset-2 hover:text-foreground">
+            {label}
+          </a>
+        ))}
+      </nav>
+      <div id="conexion" className="scroll-mt-4">
+        <AjustesView settings={view.settings} accounts={view.accounts} clients={view.clients} quota={quota} />
+      </div>
+      <div id="sonda" className="scroll-mt-4">
+        <CompatView
+          compat={compat}
+          simulated={view.settings.authMode === 'sim'}
+          accounts={[...view.accounts].sort((a, b) => Number(b.tracked) - Number(a.tracked)).map((a) => ({ id: a.id, label: `${a.name ?? a.customerIdLabel} (${a.customerIdLabel})` }))}
+        />
+      </div>
       <AlertasView settings={view.settings} />
       <div id="calibracion">
         <CalibracionView view={calibration} />
@@ -74,7 +105,9 @@ export default async function AdsAjustesPage() {
         </div>
       </Section>
       </div>
-      <EscriturasView view={writes} simulated={view.settings.authMode === 'sim'} />
+      <div id="escrituras" className="scroll-mt-4">
+        <EscriturasView view={writes} simulated={view.settings.authMode === 'sim'} />
+      </div>
     </PageContainer>
   );
 }

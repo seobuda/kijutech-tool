@@ -197,8 +197,9 @@ export async function replayAccountYielding(h: AccountInput, defs: RuleDef[], fr
   }
 }
 
-/** El recorrido día a día de `replayAccount`, como generador: cede después de cada día repetido. */
-function* replaySteps(h: AccountInput, defs: RuleDef[], from: string, to: string, changeDayOf: (d: Date) => string): Generator<void, AccountReplay, void> {
+/** El recorrido día a día de `replayAccount`, como generador: cede después de cada día repetido. `sink` (tanda 6, vista
+ *  previa): recibe cada episodio nuevo y cada escalada a interrupción, para quien necesita la lista entera (no 3 ejemplos). */
+function* replaySteps(h: AccountInput, defs: RuleDef[], from: string, to: string, changeDayOf: (d: Date) => string, sink?: (e: ReplayEpisode) => void): Generator<void, AccountReplay, void> {
   const rules: Partial<Record<FindingKind, RuleTally>> = {};
   for (const d of defs) rules[d.kind] = emptyTally();
   // Por causa viva: su regla y el canal con el que salió (B1: si escala del parte a interrupción, esa interrupción cuenta).
@@ -239,6 +240,7 @@ function* replaySteps(h: AccountInput, defs: RuleDef[], from: string, to: string
           t.levels[level] = (t.levels[level] ?? 0) + 1;
           t.examples.push({ id: exampleId(d.causeKey, day), day, title: d.title.slice(0, 140), channel: d.channel, level, confidence: d.confidence });
           if (t.examples.length > EXAMPLES_PER_RULE) t.examples.shift();
+          sink?.({ id: exampleId(d.causeKey, day), kind: d.kind, causeKey: d.causeKey, day, channel: d.channel, escalated: true, title: d.title.slice(0, 140) });
         }
         continue;
       }
@@ -252,6 +254,7 @@ function* replaySteps(h: AccountInput, defs: RuleDef[], from: string, to: string
       t.levels[level] = (t.levels[level] ?? 0) + 1;
       t.examples.push({ id: exampleId(d.causeKey, day), day, title: d.title.slice(0, 140), channel: d.channel, level, confidence: d.confidence });
       if (t.examples.length > EXAMPLES_PER_RULE) t.examples.shift();
+      sink?.({ id: exampleId(d.causeKey, day), kind: d.kind, causeKey: d.causeKey, day, channel: d.channel, escalated: false, title: d.title.slice(0, 140) });
     }
     // Lo tapado por precedencia que ya estaba vivo sigue vivo (como en la evaluación real).
     const seen = new Set([...emit.map((d) => d.causeKey), ...suppressed.map((s) => s.draft.causeKey)]);
@@ -263,6 +266,23 @@ function* replaySteps(h: AccountInput, defs: RuleDef[], from: string, to: string
     yield;
   }
   return { accountId: h.accountId, name: h.name, from, to, days, rules };
+}
+
+/** Un episodio de la repetición (tanda 6): cuando aparece, o cuando un episodio vivo escala del parte a interrupción. */
+export type ReplayEpisode = { id: string; kind: FindingKind; causeKey: string; day: string; channel: Channel; escalated: boolean; title: string };
+
+/**
+ * Tanda 6 (vista previa «qué habrías perdido»): la misma repetición que `replayAccountYielding`, pero devolviendo además la
+ * lista entera de episodios (no solo los 3 últimos ejemplos). Mismo recuento, mismo ciclo de vida.
+ */
+export async function replayEpisodes(h: AccountInput, defs: RuleDef[], from: string, to: string, changeDayOf: (d: Date) => string, every = REPLAY_YIELD_DAYS): Promise<{ replay: AccountReplay; episodes: ReplayEpisode[] }> {
+  const episodes: ReplayEpisode[] = [];
+  const it = replaySteps(h, defs, from, to, changeDayOf, (e) => episodes.push(e));
+  for (let n = 1; ; n++) {
+    const r = it.next();
+    if (r.done) return { replay: r.value, episodes };
+    if (n % Math.max(1, every) === 0) await new Promise<void>((res) => setImmediate(res));
+  }
 }
 
 /** Las reglas que se repiten (las de la evaluación real, filtradas). */
@@ -383,6 +403,11 @@ async function historyInput(tenantId: string, acc: AdsAccount, now: Date, t: Acc
     t
   };
   return { h, today };
+}
+
+/** Tanda 6 (vista previa): la foto con todo el histórico de una cuenta, la misma que usa la repetición semanal. */
+export async function replayHistory(tenantId: string, acc: AdsAccount, now: Date, t: AccountInput['t']): Promise<{ h: AccountInput; today: string }> {
+  return historyInput(tenantId, acc, now, t);
 }
 
 /**

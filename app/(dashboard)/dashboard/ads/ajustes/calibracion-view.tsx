@@ -74,6 +74,10 @@ export function CalibracionView({ view }: { view: View }) {
             {st.mode === 'sim' ? ' · datos simulados' : ''}
           </span>
         )}
+        {/* Tanda 6 (6.1): la repetición repartida por persona y «qué habrías perdido» con cada cambio de umbral. */}
+        <Link href="/dashboard/ads/ajustes/previa" className="text-sm underline">
+          Vista previa: qué le llegaría a cada persona y qué perderías al cambiar un umbral
+        </Link>
       </div>
       {msg && (
         <p role="status" className={`flex items-start gap-1.5 px-5 pb-3 text-sm ${msg.ok ? 'text-success' : 'text-destructive'}`}>
