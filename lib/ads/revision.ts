@@ -13,7 +13,8 @@ import * as rs from '@/lib/ads/revision-store';
 import { addDays, daysBetween, zonedParts } from '@/lib/ads/rules';
 import { getAccount, getSettingsRow } from '@/lib/ads/store';
 import { classifyTerm } from '@/lib/ads/audit-rules';
-import { auditDataRows, currentAudit, listItems } from '@/lib/ads/audit-store';
+import { auditDataRows, currentAudit, listItems, updateAudit } from '@/lib/ads/audit-store';
+import { currentReview as currentPlanReview, updateReview as updatePlanReview } from '@/lib/ads/plan-store';
 import { fichaFor } from '@/lib/ads/audit';
 import { appliedProposals, termRows } from '@/lib/ads/term-store';
 import { SIM_AGREEMENTS } from '@/lib/ads/sim';
@@ -769,6 +770,23 @@ export async function weeklyReportLines(tenantId: string): Promise<string[] | nu
   const lines = w.lines.slice(0, 15).map((l) => `• ${escHtml(l)}`);
   if (w.quiet) lines.push(`• ${w.quiet} cuenta(s) sin novedad.`);
   return lines;
+}
+
+// --- U14: «Marcar revisada» da por leídas la auditoría y la planificación ---------------------------------------------
+
+/**
+ * Al cerrar la revisión de una cuenta, deja leídas la auditoría vigente y la revisión de planificación abierta (si no lo
+ * estaban), con la misma fecha y persona. Así Cartera no sigue diciendo «pendiente» tras revisar la cuenta. Devuelve qué
+ * marcó. Una ya leída no se toca (conserva quién y cuándo la leyó).
+ */
+export async function markReadOnReview(tenantId: string, user: Who, accountId: string, now: Date = new Date()): Promise<{ audit: boolean; plan: boolean }> {
+  const audit = await currentAudit(tenantId, accountId);
+  const plan = await currentPlanReview(tenantId, accountId);
+  const markAudit = Boolean(audit && !audit.readAt);
+  const markPlan = Boolean(plan && !plan.readAt);
+  if (audit && markAudit) await updateAudit(tenantId, audit.id, { readAt: now, readBy: user.id });
+  if (plan && markPlan) await updatePlanReview(tenantId, plan.id, { readAt: now, readBy: user.id });
+  return { audit: markAudit, plan: markPlan };
 }
 
 // --- Etiquetas para las pantallas ---------------------------------------------------------------------------------------

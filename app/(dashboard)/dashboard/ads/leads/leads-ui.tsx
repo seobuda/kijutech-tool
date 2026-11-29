@@ -160,7 +160,7 @@ export function PlanPanel({ rows, standing, canEdit }: { rows: PlanView[]; stand
   const weeks = [...new Set(rows.map((r) => r.week))];
   return (
     <Section
-      title="Saneamiento de la medición (paso 8)"
+      title="Saneamiento de la medición"
       description="Cuentas con algo que arreglar en la medición, por tandas: 2-3 por semana, por nivel de cliente, una acción cada vez. Antes de cambiar algo que hará caer las conversiones del informe, un aviso al cliente que envía una persona. Después, las dos series en paralelo 4-6 semanas. La herramienta no cambia nada en Google Ads."
       actions={
         canEdit ? (

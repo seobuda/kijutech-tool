@@ -2564,3 +2564,58 @@ dependencias de servidor; la usan Hoy, la tarjeta, Cartera y las pruebas).
 - **P3 · Resumen semanal.** `weeklyAccountText` (en `revision-rules.ts`) da el texto de UNA cuenta; `weeklyLines` lo usa sin
   cambiar sus líneas (informe de Operaciones) y la pantalla usa `weekSummaryRows`, que casa por identificador: dos cuentas con
   el mismo nombre o prefijo ya no se mezclan.
+
+## Mejora U7 U11 U12 U14 U16 U17 · Lote 4B «Ficha de cuenta y navegación» (tanda 4, 29 nov 2026)
+
+**Qué resuelve.** La ficha de la cuenta tenía diez secciones seguidas con los hallazgos abiertos en octavo lugar y dos
+«5»; el módulo no tenía navegación propia («Aprendizaje» solo se alcanzaba desde la Planificación de una cuenta); no había
+carga ni error propios; tres botones distintos para decir «ya lo he mirado»; y quedaban en pantalla textos del plan de
+trabajo («llegan en el paso 5», «paso 9», «paquete C») y una nota de trabajo entre corchetes.
+
+**Navegación (U16).**
+- `ADS/layout.tsx`: pestañas Hoy · Cartera · Leads · Aprendizaje · Ajustes. «Ajustes» solo si `checkPermission('admin')`
+  (su página ya exige admin). El layout no sustituye al permiso de cada página. Un hallazgo cuelga de Hoy y una cuenta de
+  Cartera.
+- `ADS/cuentas/[accountId]/layout.tsx`: sub-pestañas Resumen · Términos · Planificación · Mes e informe · Acuerdo, sin
+  consultas (solo valida la forma del identificador; la página dice «no encontrada» si la cuenta no existe).
+- Las pestañas son un componente de cliente (`ADS/ads-tabs.tsx`) con `usePathname`; las rutas existentes no cambian.
+- `components/app-shell/nav.ts`: una sola línea, las palabras clave de la entrada «Google Ads» (la paleta encuentra Hoy,
+  Cartera, Leads, Aprendizaje, hallazgos, términos y planificación).
+- La ficha enlaza a «Leads del cliente» (`/dashboard/ads/leads/[clientId]`) y, con permiso de edición, a «Ficha del
+  cliente». La miga muestra el nombre de la cuenta (`CrumbLabel`) en vez de «Detalle».
+
+**Ficha (U7, U12).** Orden: cifras → hallazgos abiertos (cerrados y casos de oro plegados) → acuerdo → 1-3 → 4 auditoría →
+**un solo 5** (`ScriptMargin` del guion + los 3 primeros de la planificación) → después del clic → 6-7 → «Reglas» y «Línea
+de tiempo de cambios» plegadas (`<details>`). «Datos de la ficha» ya iba plegado dentro de la auditoría. Índice fijo
+(`sticky top-14`, bajo la cabecera de la aplicación) con anclas y `scroll-mt-32`; en pantallas estrechas se desplaza en
+horizontal dentro de su caja. Bajo el título: «Datos completos hasta el {último día con cobertura completa} · última
+descarga {hoy/ayer/el día} a las {hora}», con `lastCoverage` (`ads_daily_coverage`) y el `lastOkAt` más reciente de las
+fuentes de la cuenta; sin datos, lo dice («Aún sin ningún día completo descargado», «sin descargas todavía»). El semáforo
+de escalado de la sección 5 pasa por `LIGHT_LABEL` (ámbar, sin dato).
+
+**Una forma de decir «ya lo he mirado» (U14).** `closeAdsReviewAction(accountId, note, minutes, alsoMarkRead)`: con
+`alsoMarkRead === true`, `markReadOnReview` (en `lib/ads/revision.ts`) deja leídas la auditoría vigente
+(`supersededAt IS NULL`) y la revisión de planificación abierta si no lo estaban, con la fecha y la persona de la revisión.
+Las ya leídas conservan quién y cuándo; las sustituidas no se tocan. En la pantalla, casilla «Dar también por leída(s)…»
+marcada por defecto, que solo aparece si hay algo sin leer; el mensaje dice qué se marcó. «Marcar auditoría leída» y
+«Marcar leída» de la planificación se quedan (sirven sin cerrar la revisión) con una línea que remite a «Marcar revisada».
+El guard sigue siendo `requirePermission('edit')` al principio de la acción. `marginView` devuelve además
+`reviewReadAt` para saber si la planificación está sin leer.
+
+**Carga y error (U17).** `loading.tsx` en `ADS/` y en `ADS/cuentas/[accountId]/` (esqueleto con la forma de la pantalla,
+`aria-busy`). `ADS/error.tsx`: mensaje genérico, «Reintentar» (`router.refresh()` + `reset()` en una transición, para que
+vuelva a pedir los datos al servidor) e «Ir a Hoy»; lleva `data-pagina-error`, la marca que buscan las pruebas
+`pantallas-*`. Con `loading.tsx` la respuesta sale en streaming: un fallo de la página llega como `data-dgst` (que
+`failedDigest` ya trata como fallo) y una redirección por permiso, como redirección en el cuerpo (200) en vez de 307: las
+pruebas `pantallas-*` lo cuentan como «ok» en vez de «sin acceso», sin dejar de detectar los fallos.
+
+**Textos (U11).** Sin «paso N» ni «paquete C» en pantalla: el guion remite a sus secciones con anclas («Después del clic»,
+«línea de tiempo completa»); «o llegue el CRM, paso 9» → «o los marque en Leads»; la nota «[según la investigación;
+comprobar en la ayuda de Google]» se quita y la frase deja de afirmar un plazo no comprobado; títulos «Avisos», «Escrituras
+en Google Ads» y «Saneamiento de la medición» sin el paso; la descripción de Ajustes habla de «las pocas escrituras
+permitidas». La descripción de «Después del clic» ya no cita números del catálogo de hallazgos.
+
+**Código muerto.** `ReviewForm` de `account-actions.tsx` (P3) se quitó; la acción `reviewAdsAccountAction` sigue
+(guard y prueba de seguridad intactos).
+
+**Sin cambios** en reglas, avisos, cupo ni esquema. Pruebas: `tests/ads-ficha.test.ts`.

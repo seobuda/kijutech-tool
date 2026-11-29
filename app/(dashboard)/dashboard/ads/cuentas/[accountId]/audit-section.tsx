@@ -343,7 +343,7 @@ export function AuditSection({ accountId, view, canEdit }: { accountId: string; 
             <Badge tone="success">{view.counts.bien} bien</Badge>
             <Badge tone="neutral">{view.counts.noComprobado} sin comprobar</Badge>
           </p>
-          <p className="text-xs text-muted-foreground">{a.readAt ? `Leída el ${fmtDay(a.readAt)}${a.readBy ? ` por ${a.readBy}` : ''}.` : 'Sin leer todavía: en Cartera sale «pendiente».'}</p>
+          <p className="text-xs text-muted-foreground">{a.readAt ? `Leída el ${fmtDay(a.readAt)}${a.readBy ? ` por ${a.readBy}` : ''}.` : 'Sin leer todavía: en Cartera sale «pendiente». «Marcar revisada», al cerrar la revisión de la cuenta, también la da por leída.'}</p>
         </div>
         <div className="flex flex-wrap items-start gap-2">
           {canEdit && !a.readAt && <ReadButton auditId={a.id} />}

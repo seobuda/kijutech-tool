@@ -1,0 +1,63 @@
+'use client';
+
+// Google Ads · navegación propia del módulo (U16). Pestañas del módulo (Hoy · Cartera · Leads · Aprendizaje · Ajustes) y,
+// dentro de una cuenta, sus sub-pestañas (Resumen · Términos · Planificación · Mes · Acuerdo). Solo enlaces: los permisos
+// los sigue comprobando cada página en el servidor; «Ajustes» se enseña solo a un administrador porque su página lo exige.
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { BookOpenCheck, Briefcase, CalendarRange, Compass, Handshake, Inbox, LayoutDashboard, ListFilter, Settings2, UserRoundCheck } from 'lucide-react';
+import { cn } from '@/lib/utils';
+
+const BASE = '/dashboard/ads';
+type Tab = { href: string; label: string; icon: typeof Inbox; active: (path: string) => boolean };
+const under = (path: string, href: string) => path === href || path.startsWith(`${href}/`);
+
+function Tabs({ tabs, label, small }: { tabs: Tab[]; label: string; small?: boolean }) {
+  const path = usePathname() ?? '';
+  return (
+    <nav aria-label={label} className="-mx-1 flex gap-1 overflow-x-auto border-b px-1">
+      {tabs.map((t) => {
+        const active = t.active(path);
+        return (
+          <Link
+            key={t.href}
+            href={t.href}
+            aria-current={active ? 'page' : undefined}
+            className={cn(
+              '-mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-3 whitespace-nowrap',
+              small ? 'py-1.5 text-[13px]' : 'py-2 text-sm',
+              active ? 'border-primary font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
+            )}
+          >
+            <t.icon className="size-4" aria-hidden /> {t.label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** Pestañas del módulo. Una cuenta y sus pantallas cuelgan de Cartera; un hallazgo, de Hoy. */
+export function AdsModuleTabs({ isAdmin }: { isAdmin: boolean }) {
+  const tabs: Tab[] = [
+    { href: BASE, label: 'Hoy', icon: Inbox, active: (p) => p === BASE || under(p, `${BASE}/hallazgos`) },
+    { href: `${BASE}/cartera`, label: 'Cartera', icon: Briefcase, active: (p) => under(p, `${BASE}/cartera`) || under(p, `${BASE}/cuentas`) },
+    { href: `${BASE}/leads`, label: 'Leads', icon: UserRoundCheck, active: (p) => under(p, `${BASE}/leads`) },
+    { href: `${BASE}/aprendizaje`, label: 'Aprendizaje', icon: BookOpenCheck, active: (p) => under(p, `${BASE}/aprendizaje`) }
+  ];
+  if (isAdmin) tabs.push({ href: `${BASE}/ajustes`, label: 'Ajustes', icon: Settings2, active: (p) => under(p, `${BASE}/ajustes`) });
+  return <Tabs tabs={tabs} label="Secciones de Google Ads" />;
+}
+
+/** Sub-pestañas de una cuenta. «Resumen» es la ficha; el resto, sus pantallas propias. */
+export function AdsAccountTabs({ accountId }: { accountId: string }) {
+  const root = `${BASE}/cuentas/${accountId}`;
+  const tabs: Tab[] = [
+    { href: root, label: 'Resumen', icon: LayoutDashboard, active: (p) => p === root },
+    { href: `${root}/terminos`, label: 'Términos', icon: ListFilter, active: (p) => under(p, `${root}/terminos`) },
+    { href: `${root}/planificacion`, label: 'Planificación', icon: Compass, active: (p) => under(p, `${root}/planificacion`) },
+    { href: `${root}/mes`, label: 'Mes e informe', icon: CalendarRange, active: (p) => under(p, `${root}/mes`) },
+    { href: `${root}/acuerdo`, label: 'Acuerdo', icon: Handshake, active: (p) => under(p, `${root}/acuerdo`) }
+  ];
+  return <Tabs tabs={tabs} label="Pantallas de la cuenta" small />;
+}

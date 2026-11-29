@@ -199,9 +199,12 @@ export function PlanHeaderActions({ v, canEdit }: { v: PlanView; canEdit: boolea
           </Button>
         )}
         {canEdit && v.review && !v.review.readAt && (
-          <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => run(() => markAdsPlanReadAction(v.review!.id), 'Marcada como leída.')}>
-            <Eye aria-hidden /> Marcar leída
-          </Button>
+          <>
+            <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => run(() => markAdsPlanReadAction(v.review!.id), 'Marcada como leída.')}>
+              <Eye aria-hidden /> Marcar leída
+            </Button>
+            <span className="self-center text-xs text-muted-foreground">(o «Marcar revisada» en el resumen de la cuenta, que también la da por leída)</span>
+          </>
         )}
         {canEdit && (
           <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => run(() => refreshAdsPlanSourcesAction(v.account.id))}>
@@ -242,7 +245,7 @@ export function AccountSettings({ v, canEdit }: { v: PlanView; canEdit: boolean 
       <div className="space-y-2">
         <p className="font-medium">Calidad del lead (luz 2 del semáforo)</p>
         <p className="text-xs text-muted-foreground">
-          {lq ? `El cliente dijo «${lq.status === 'ok' ? 'son buenos' : 'no son buenos'}» el ${lq.at.slice(0, 10)}${lq.by ? ` (anotado por ${lq.by})` : ''}${lq.note ? `: ${lq.note}` : ''}. Caduca a los 90 días.` : 'Sin dato: hasta que el cliente diga qué leads eran buenos (o llegue el CRM, paso 9), no se propone escalar.'}
+          {lq ? `El cliente dijo «${lq.status === 'ok' ? 'son buenos' : 'no son buenos'}» el ${lq.at.slice(0, 10)}${lq.by ? ` (anotado por ${lq.by})` : ''}${lq.note ? `: ${lq.note}` : ''}. Caduca a los 90 días.` : 'Sin dato: hasta que el cliente diga qué leads eran buenos (o los marque en Leads), no se propone escalar.'}
         </p>
         {canEdit && (
           <div className="flex flex-wrap items-end gap-2">

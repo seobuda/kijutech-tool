@@ -75,7 +75,7 @@ export function AlertasView({ settings }: { settings: PublicAdsSettings }) {
   return (
     <div id="avisos" className="space-y-6">
       <Section
-        title="Avisos (paso 2)"
+        title="Avisos"
         description="Por defecto en modo sombra: los hallazgos se guardan y se ven en Hoy, pero no se envía nada. Encendidos, las interrupciones salen a quien toque según «Avisos y tareas» (por defecto, al dueño por Telegram), solo en horario laboral y con un tope al día (lo demás va junto en un mensaje), y por la mañana un parte con 5 decisiones y 3 «para que lo sepas»."
         actions={<BellRing className="size-4 text-muted-foreground" aria-hidden />}
       >

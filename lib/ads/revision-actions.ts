@@ -8,7 +8,7 @@ import { revalidatePath } from 'next/cache';
 import { checkPermission, requirePermission } from '@/lib/auth/permissions';
 import { publicError } from '@/lib/errors';
 import { AdsDecisionError, reviewAccount } from '@/lib/ads/decisions';
-import { addPending, AdsRevisionError, closeMonthFinal, logTime, refreshNow, saveAgreement, saveReportDraft, sendNoticeToApproval, sendReportToApproval, setPendingStatus } from '@/lib/ads/revision';
+import { addPending, AdsRevisionError, closeMonthFinal, logTime, markReadOnReview, refreshNow, saveAgreement, saveReportDraft, sendNoticeToApproval, sendReportToApproval, setPendingStatus } from '@/lib/ads/revision';
 
 type Ok<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 const fail = (e: unknown, fallback: string): { ok: false; error: string } => ({
@@ -136,7 +136,7 @@ export async function logAdsTimeAction(accountId: string, minutes: number, kind:
 }
 
 /** Punto 7 del guion: «revisada», nota de una línea, próxima fecha y, si se dice, los minutos que llevó. */
-export async function closeAdsReviewAction(accountId: string, note: string, minutes: number | null): Promise<Ok<{ next: string }>> {
+export async function closeAdsReviewAction(accountId: string, note: string, minutes: number | null, alsoMarkRead = false): Promise<Ok<{ next: string; marked: { audit: boolean; plan: boolean } }>> {
   try {
     const user = await requirePermission('edit');
     const id = str(accountId, 40);
@@ -144,8 +144,19 @@ export async function closeAdsReviewAction(accountId: string, note: string, minu
     if (m !== null && (!Number.isFinite(m) || m < 1 || m > 600)) return { ok: false, error: 'Los minutos van de 1 a 600 (o déjalo vacío).' };
     const r = await reviewAccount(user.tenantId, user, id, str(note, 200));
     if (m !== null) await logTime(user.tenantId, user, id, m, 'revision', str(note, 200));
+    // U14: una sola forma de decir «ya lo he mirado»: la revisión da también por leídas auditoría y planificación.
+    let marked = { audit: false, plan: false };
+    if (alsoMarkRead === true) {
+      try {
+        marked = await markReadOnReview(user.tenantId, user, id);
+      } catch (e) {
+        // La revisión ya está guardada: reintentar duplicaría la nota y los minutos. Se registra y se sigue.
+        console.error('[ads] Marcar revisada: no se pudieron dar por leídas la auditoría y la planificación:', e);
+      }
+    }
     refresh(id);
-    return { ok: true, next: r.next };
+    if (marked.plan && /^[0-9a-f-]{36}$/i.test(id)) revalidatePath(`/dashboard/ads/cuentas/${id}/planificacion`);
+    return { ok: true, next: r.next, marked };
   } catch (e) {
     return fail(e, 'No se pudo cerrar la revisión');
   }

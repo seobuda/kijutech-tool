@@ -1,0 +1,136 @@
+// Módulo Google Ads · lote 4B «Ficha de cuenta y navegación» (29 nov 2026; revisión de Fable U7, U11, U12, U14, U16, U17).
+//  - Con la base de datos (tenant de prueba propio que se borra al terminar): «Marcar revisada» da por leídas la auditoría
+//    vigente y la revisión de planificación abierta (U14), sin tocar las ya leídas ni las sustituidas.
+//  - Sobre el código: pestañas del módulo y de la cuenta, carga y error con «Reintentar», índice con anclas, y que no
+//    vuelvan los textos caducados del plan de trabajo («llegan en el paso 5», «paquete C»…).
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { eq, sql } from 'drizzle-orm';
+import { db } from '@/lib/db/drizzle';
+import { adsAccounts, adsAudits, adsPlanReviews, tenants } from '@/lib/db/schema';
+
+const ADS = join(process.cwd(), 'app', '(dashboard)', 'dashboard', 'ads');
+const read = (...p: string[]) => readFileSync(join(ADS, ...p), 'utf8');
+
+describe('Google Ads · «Marcar revisada» da por leídas auditoría y planificación (U14)', () => {
+  const SLUG = 'prueba-ads-ficha-4b';
+  let tid = '';
+  let acc = '';
+  let user = { id: 0, name: 'Prueba' as string | null, email: 'prueba@kijutech.com' };
+  const cleanup = async () => {
+    await db.delete(tenants).where(eq(tenants.slug, SLUG));
+  };
+  beforeAll(async () => {
+    await cleanup();
+    const [t] = await db.insert(tenants).values({ name: 'Prueba Google Ads ficha', slug: SLUG }).returning();
+    tid = t.id;
+    const [u] = [...(await db.execute<{ id: number }>(sql`SELECT id FROM users ORDER BY id LIMIT 1`))];
+    user = { ...user, id: Number(u?.id ?? 0) };
+    const [a] = await db.insert(adsAccounts).values({ tenantId: tid, customerId: '9994440001', name: 'Ficha 4B', simulated: true }).returning();
+    acc = a.id;
+  });
+  afterAll(cleanup);
+
+  it('marca las dos sin leer, conserva quién y cuándo en las leídas y no toca las sustituidas', async () => {
+    const { markReadOnReview } = await import('@/lib/ads/revision');
+    const old = new Date('2026-11-01T10:00:00Z');
+    const [sup] = await db.insert(adsAudits).values({ tenantId: tid, accountId: acc, createdAt: old, supersededAt: new Date('2026-11-10T10:00:00Z') }).returning();
+    const [aud] = await db.insert(adsAudits).values({ tenantId: tid, accountId: acc }).returning();
+    const [oldPlan] = await db.insert(adsPlanReviews).values({ tenantId: tid, accountId: acc, periodFrom: '2026-08-01', periodTo: '2026-10-31', status: 'sustituida', createdAt: old }).returning();
+    const [plan] = await db.insert(adsPlanReviews).values({ tenantId: tid, accountId: acc, periodFrom: '2026-09-01', periodTo: '2026-11-28' }).returning();
+
+    const now = new Date('2026-11-29T09:00:00Z');
+    expect(await markReadOnReview(tid, user, acc, now)).toEqual({ audit: true, plan: true });
+    const [a1] = await db.select().from(adsAudits).where(eq(adsAudits.id, aud.id));
+    const [p1] = await db.select().from(adsPlanReviews).where(eq(adsPlanReviews.id, plan.id));
+    expect(a1.readAt?.toISOString()).toBe(now.toISOString());
+    expect(a1.readBy).toBe(user.id);
+    expect(p1.readAt?.toISOString()).toBe(now.toISOString());
+    // Las sustituidas siguen sin leer: no son las vigentes.
+    expect((await db.select().from(adsAudits).where(eq(adsAudits.id, sup.id)))[0].readAt).toBeNull();
+    expect((await db.select().from(adsPlanReviews).where(eq(adsPlanReviews.id, oldPlan.id)))[0].readAt).toBeNull();
+
+    // Segunda vez: nada que marcar y la fecha de lectura no cambia.
+    expect(await markReadOnReview(tid, user, acc, new Date('2026-11-30T09:00:00Z'))).toEqual({ audit: false, plan: false });
+    expect((await db.select().from(adsAudits).where(eq(adsAudits.id, aud.id)))[0].readAt?.toISOString()).toBe(now.toISOString());
+  });
+
+  it('una cuenta sin auditoría ni planificación no falla', async () => {
+    const { markReadOnReview } = await import('@/lib/ads/revision');
+    const [b] = await db.insert(adsAccounts).values({ tenantId: tid, customerId: '9994440002', name: 'Ficha 4B vacía', simulated: true }).returning();
+    expect(await markReadOnReview(tid, user, b.id)).toEqual({ audit: false, plan: false });
+  });
+
+  it('otra cuenta del mismo tenant no se ve afectada', async () => {
+    const { markReadOnReview } = await import('@/lib/ads/revision');
+    const [c] = await db.insert(adsAccounts).values({ tenantId: tid, customerId: '9994440003', name: 'Ficha 4B otra', simulated: true }).returning();
+    const [aud] = await db.insert(adsAudits).values({ tenantId: tid, accountId: c.id }).returning();
+    await markReadOnReview(tid, user, acc);
+    expect((await db.select().from(adsAudits).where(eq(adsAudits.id, aud.id)))[0].readAt).toBeNull();
+  });
+});
+
+describe('Google Ads · navegación, carga y error del módulo (U16, U17)', () => {
+  it('pestañas del módulo: Hoy · Cartera · Leads · Aprendizaje y Ajustes solo para admin', () => {
+    const tabs = read('ads-tabs.tsx');
+    for (const label of ["'Hoy'", "'Cartera'", "'Leads'", "'Aprendizaje'", "'Ajustes'"]) expect(tabs).toContain(`label: ${label}`);
+    expect(tabs).toMatch(/if \(isAdmin\) tabs\.push\(\{ href: `\$\{BASE\}\/ajustes`/);
+    const layout = read('layout.tsx');
+    expect(layout).toContain("checkPermission('admin')");
+    expect(layout).toContain('<AdsModuleTabs');
+  });
+  it('sub-pestañas de la cuenta: Resumen · Términos · Planificación · Mes · Acuerdo', () => {
+    const tabs = read('ads-tabs.tsx');
+    for (const p of ['/terminos', '/planificacion', '/mes', '/acuerdo']) expect(tabs).toContain(`\${root}${p}`);
+    expect(tabs).toContain("label: 'Resumen'");
+    expect(read('cuentas', '[accountId]', 'layout.tsx')).toContain('<AdsAccountTabs');
+  });
+  it('carga con esqueleto y error con «Reintentar» que vuelve a pedir los datos', () => {
+    expect(read('loading.tsx')).toContain('aria-busy');
+    expect(read('cuentas', '[accountId]', 'loading.tsx')).toContain('aria-busy');
+    const err = read('error.tsx');
+    expect(err).toMatch(/^'use client'/);
+    expect(err).toContain('Reintentar');
+    expect(err).toContain('router.refresh()');
+    // Las pruebas «pantallas-*» del despliegue reconocen la página de error por esta marca.
+    expect(err).toContain('data-pagina-error=""');
+    // Y manda el fallo al registro central de errores, como app/error.tsx.
+    expect(err).toContain('sendClientError(');
+  });
+});
+
+describe('Google Ads · ficha de cuenta (U7, U11, U12)', () => {
+  const page = read('cuentas', '[accountId]', 'page.tsx');
+  it('hallazgos abiertos justo después de las cifras, índice con anclas y Reglas y Cambios plegadas', () => {
+    const order = ['id="hallazgos"', 'id="acuerdo"', 'id="guion"', 'id="dinero"', 'id="margen"', 'id="despues-del-clic"', 'id="cierre"', 'id="reglas"', 'id="cambios"'].map((x) => page.indexOf(x));
+    expect(order.every((i) => i > 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(page.indexOf('<StatCard')).toBeLessThan(order[0]);
+    expect(page).toContain('aria-label="Índice de la ficha"');
+    expect(page).toMatch(/<Fold id="reglas"/);
+    expect(page).toMatch(/<Fold id="cambios"/);
+  });
+  it('un solo punto 5 (el guion ya no pinta su propio «¿Dónde hay margen?»)', () => {
+    expect(read('cuentas', '[accountId]', 'review-script.tsx')).not.toContain('<Point n={5}');
+    expect((page.match(/5 · ¿Dónde hay margen\?/g) ?? []).length).toBe(1);
+  });
+  it('fecha de los datos bajo el título', () => {
+    expect(page).toContain('Datos completos hasta el');
+    expect(page).toContain('última descarga');
+  });
+  it('sin textos caducados del plan de trabajo ni notas de trabajo en pantalla', () => {
+    const files = [
+      ['cuentas', '[accountId]', 'review-script.tsx'],
+      ['cuentas', '[accountId]', 'signals-section.tsx'],
+      ['cuentas', '[accountId]', 'planificacion', 'plan-section.tsx'],
+      ['ajustes', 'alertas-view.tsx'],
+      ['ajustes', 'escrituras-view.tsx'],
+      ['leads', 'leads-ui.tsx']
+    ].map((p) => read(...p));
+    for (const src of files) {
+      expect(src).not.toMatch(/llegan en el paso|: paso 5\.|, paso 9\)|\[según la investigación|\(paso 2\)"|\(paquete C\)"|\(paso 8\)"/);
+    }
+    expect(page).not.toMatch(/hallazgos 3, 5, 6, 7 y 14/);
+  });
+});
