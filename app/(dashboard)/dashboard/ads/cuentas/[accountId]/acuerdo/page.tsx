@@ -51,7 +51,7 @@ export default async function AdsAgreementPage({ params }: { params: Promise<{ a
         title={v.hasCurrent ? `Acuerdo vigente${v.currentKind === 'provisional' ? ' (provisional)' : ''}` : 'Pactar el acuerdo'}
         description={
           v.hasCurrent
-            ? 'Cambia lo que haga falta y guárdalo: queda como versión nueva y la anterior se conserva.'
+            ? 'Cambia lo que haga falta. «Guardar borrador» no toca el acuerdo vigente; «Pactar y activar» lo deja como versión nueva y la anterior se conserva.'
             : v.currentKind === 'provisional'
               ? 'Hoy rige un objetivo provisional (supuesto congelado). Al guardar el acuerdo real, lo sustituye.'
               : 'Sin acuerdo: el CPL de la cuenta se compara con su propia línea base. Rellena lo que el cliente sepa y marca la calidad de cada dato.'

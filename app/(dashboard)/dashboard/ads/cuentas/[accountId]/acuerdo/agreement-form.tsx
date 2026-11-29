@@ -3,15 +3,16 @@
 // Google Ads · acuerdo de objetivos por cliente (NEG-01, investigación 2.2). El CPL máximo se calcula en vivo con la
 // fórmula (nunca se escribe a mano); cada cifra lleva su calidad; la cuota de agencia solo la ve y la cambia un
 // administrador. Guardar crea una versión nueva (las anteriores se conservan). Si se sale con cambios sin guardar, avisa.
-import { useEffect, useMemo, useState, useTransition } from 'react';
+import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { CircleCheck, Plus, Save, Trash2, TriangleAlert } from 'lucide-react';
+import { CircleCheck, FileText, Plus, Save, Trash2, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { esEcho, parseEsNumber, toEsInput } from '@/lib/ads/es-number';
 import { saveAdsAgreementAction } from '@/lib/ads/revision-actions';
 import { agreementCpl, CALENDAR_KIND_LABEL, OUTCOME_LABEL, OUTCOMES, QUALITY, QUALITY_LABEL, type AgreementForm, type CalendarEntry, type Quality, type ServiceEconomy } from '@/lib/ads/revision-rules';
-import { money as fmtMoney } from '@/lib/ads/format';
+import { money as fmtMoney, when as fmtWhen } from '@/lib/ads/format';
+import { draftKey, missingAgreementFields, missingSentence, parseDraft, type AgreementDraft } from './agreement-check';
 
 type Msg = { ok: boolean; text: string } | null;
 const area = 'w-full rounded-md border bg-transparent p-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50';
@@ -22,7 +23,7 @@ const sel = 'h-9 rounded-md border bg-transparent px-2 text-sm';
  * Debajo enseña el valor interpretado («= 1.500,00 €») o, si no se entiende, lo dice en rojo. `pct` guarda la fracción
  * (12 % → 0,12) y enseña el porcentaje. Si el valor cambia desde fuera (p. ej. se quita un servicio), el texto se rehace.
  */
-function NumInput({ value, onChange, kind, currency, label }: { value: number | null; onChange: (v: number | null) => void; kind: 'money' | 'pct' | 'num'; currency?: string | null; label?: string }) {
+function NumInput({ value, onChange, kind, currency, label, invalid }: { value: number | null; onChange: (v: number | null) => void; kind: 'money' | 'pct' | 'num'; currency?: string | null; label?: string; invalid?: boolean }) {
   const scale = kind === 'pct' ? 100 : 1;
   const shown = (v: number | null) => (v === null ? null : Math.round(v * scale * 10000) / 10000);
   const [text, setText] = useState(toEsInput(shown(value)));
@@ -36,6 +37,7 @@ function NumInput({ value, onChange, kind, currency, label }: { value: number | 
       <Input
         value={text}
         aria-label={label}
+        aria-invalid={invalid || undefined}
         onChange={(e) => {
           setText(e.target.value);
           const p = parseEsNumber(e.target.value);
@@ -53,12 +55,13 @@ function NumInput({ value, onChange, kind, currency, label }: { value: number | 
 }
 const money = (v: number | null | undefined, cur: string | null) => fmtMoney(v, cur, { decimals: 2 });
 
-function Field({ label, children, hint, required }: { label: string; children: React.ReactNode; hint?: string; required?: boolean }) {
+function Field({ label, children, hint, required, invalid }: { label: string; children: React.ReactNode; hint?: string; required?: boolean; invalid?: boolean }) {
   return (
     <label className="flex flex-col gap-1 text-sm">
-      <span>
+      <span className={invalid ? 'text-destructive' : undefined}>
         {label}
         {required && ' *'}
+        {invalid && ' (falta)'}
       </span>
       {children}
       {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
@@ -104,16 +107,55 @@ export function AgreementFormView({
   const [f, setF] = useState<AgreementForm>(initial);
   const [reason, setReason] = useState('');
   const [msg, setMsg] = useState<Msg>(null);
-  const dirty = JSON.stringify(f) !== JSON.stringify(initial);
+  // U20 (tanda 6): borrador (en este navegador; no crea versión ni cambia el acuerdo vigente) frente a «Pactar y activar».
+  const [draft, setDraft] = useState<AgreementDraft | null>(null);
+  const [savedDraftJson, setSavedDraftJson] = useState<string | null>(null);
+  const [tried, setTried] = useState(false);
+  // Revisor de la tanda 6: el borrador se lee solo al montar (tras un `router.refresh()` `initial` cambia de identidad y el
+  // aviso volvería a salir después de «Recuperar»).
+  const initialRef = useRef(initial);
   useEffect(() => {
-    if (!dirty) return;
+    try {
+      const d = parseDraft(window.localStorage.getItem(draftKey(accountId)));
+      if (d && JSON.stringify(d.form) !== JSON.stringify(initialRef.current)) setDraft(d);
+    } catch {
+      // Sin acceso al almacenamiento del navegador: el formulario funciona igual, sin borrador.
+    }
+  }, [accountId]);
+  const current = JSON.stringify({ form: f, reason });
+  const dirty = JSON.stringify(f) !== JSON.stringify(initial) && current !== savedDraftJson;
+  // Sin aviso si no se puede guardar (cuenta simulada o sin cliente): no hay nada que perder.
+  useEffect(() => {
+    if (!dirty || !canSave) return;
     const h = (e: BeforeUnloadEvent) => {
       e.preventDefault();
     };
     window.addEventListener('beforeunload', h);
     return () => window.removeEventListener('beforeunload', h);
-  }, [dirty]);
+  }, [dirty, canSave]);
   const cpl = useMemo(() => agreementCpl(f, leadsPerMonth), [f, leadsPerMonth]);
+  const missing = useMemo(() => missingAgreementFields(f, { needsReason, reason }), [f, needsReason, reason]);
+  const bad = (k: string) => tried && missing.has(k);
+  const saveDraft = () => {
+    try {
+      const d: AgreementDraft = { at: new Date().toISOString(), form: f, reason };
+      window.localStorage.setItem(draftKey(accountId), JSON.stringify(d));
+      setSavedDraftJson(current);
+      setDraft(null);
+      setMsg({ ok: true, text: 'Borrador guardado en este navegador. No crea versión ni cambia el acuerdo vigente: cuando esté todo, «Pactar y activar».' });
+    } catch {
+      setMsg({ ok: false, text: 'Este navegador no deja guardar el borrador (modo privado o almacenamiento bloqueado). No cierres la página sin pactar.' });
+    }
+  };
+  const dropDraft = () => {
+    try {
+      window.localStorage.removeItem(draftKey(accountId));
+    } catch {
+      // nada que hacer
+    }
+    setDraft(null);
+    setSavedDraftJson(null);
+  };
   const set = <K extends keyof AgreementForm>(k: K, v: AgreementForm[K]) => setF((p) => ({ ...p, [k]: v }));
   const setSvc = (i: number, patch: Partial<ServiceEconomy>) => setF((p) => ({ ...p, services: p.services.map((s, j) => (j === i ? { ...s, ...patch } : s)) }));
   const setCal = (i: number, patch: Partial<CalendarEntry>) => setF((p) => ({ ...p, calendar: p.calendar.map((c, j) => (j === i ? { ...c, ...patch } : c)) }));
@@ -124,16 +166,50 @@ export function AgreementFormView({
       className="space-y-6"
       onSubmit={(e) => {
         e.preventDefault();
+        const miss = missingSentence(missing);
+        if (miss) {
+          setTried(true);
+          setMsg({ ok: false, text: miss });
+          return;
+        }
+        if (cpl.error && !feeHidden) {
+          setTried(true);
+          setMsg({ ok: false, text: cpl.error });
+          return;
+        }
         start(async () => {
           const r = await saveAdsAgreementAction(accountId, f, needsReason ? reason : null);
           if (r.ok) {
-            setMsg({ ok: true, text: `Acuerdo guardado como versión ${r.version}. CPL máximo de medios: ${money(r.cplMax, currency)}. Desde ahora, Cartera y las reglas lo usan en lugar del provisional.` });
+            setMsg({ ok: true, text: `Acuerdo pactado y activo como versión ${r.version}. CPL máximo de medios: ${money(r.cplMax, currency)}. Desde ahora, Cartera y las reglas lo usan en lugar del provisional.` });
             setReason('');
+            setTried(false);
+            dropDraft();
             router.refresh();
           } else setMsg({ ok: false, text: r.error });
         });
       }}
     >
+      {draft && (
+        <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg border bg-warning-soft px-3 py-2 text-sm text-warning-strong">
+          <span>Tienes un borrador guardado en este navegador ({fmtWhen(draft.at)}) distinto del acuerdo de la página.</span>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setF({ ...initial, ...draft.form });
+              setReason(draft.reason);
+              setSavedDraftJson(JSON.stringify({ form: { ...initial, ...draft.form }, reason: draft.reason }));
+              setDraft(null);
+            }}
+          >
+            Recuperar el borrador
+          </Button>
+          <Button type="button" size="sm" variant="ghost" onClick={() => window.confirm('¿Descartar el borrador guardado en este navegador?') && dropDraft()}>
+            Descartar
+          </Button>
+        </div>
+      )}
       <fieldset className="grid gap-3 sm:grid-cols-2">
         <legend className="mb-2 text-sm font-semibold">Qué compra el cliente</legend>
         <Field label="Resultado que compra" required hint="Lo más abajo del embudo que el cliente sea capaz de informar.">
@@ -168,17 +244,17 @@ export function AgreementFormView({
         <div className="space-y-3">
           {f.services.map((s, i) => (
             <div key={i} className="grid gap-2 rounded-lg border p-3 sm:grid-cols-4 lg:grid-cols-8">
-              <Field label="Servicio" required>
-                <Input value={s.name} onChange={(e) => setSvc(i, { name: e.target.value })} maxLength={120} />
+              <Field label="Servicio" required invalid={bad(`svc.${i}.name`)}>
+                <Input value={s.name} onChange={(e) => setSvc(i, { name: e.target.value })} maxLength={120} aria-invalid={bad(`svc.${i}.name`) || undefined} />
               </Field>
-              <Field label="Ticket medio" required>
-                <NumInput kind="money" currency={currency} value={s.ticket} onChange={(v) => setSvc(i, { ticket: v })} />
+              <Field label="Ticket medio" required invalid={bad(`svc.${i}.ticket`)}>
+                <NumInput kind="money" currency={currency} value={s.ticket} onChange={(v) => setSvc(i, { ticket: v })} invalid={bad(`svc.${i}.ticket`)} />
               </Field>
-              <Field label="Margen %" required>
-                <NumInput kind="pct" value={s.margin} onChange={(v) => setSvc(i, { margin: v })} />
+              <Field label="Margen %" required invalid={bad(`svc.${i}.margin`)}>
+                <NumInput kind="pct" value={s.margin} onChange={(v) => setSvc(i, { margin: v })} invalid={bad(`svc.${i}.margin`)} />
               </Field>
-              <Field label="Cierre %" required>
-                <NumInput kind="pct" value={s.closeRate} onChange={(v) => setSvc(i, { closeRate: v })} />
+              <Field label="Cierre %" required invalid={bad(`svc.${i}.closeRate`)}>
+                <NumInput kind="pct" value={s.closeRate} onChange={(v) => setSvc(i, { closeRate: v })} invalid={bad(`svc.${i}.closeRate`)} />
               </Field>
               <Field label="Recurrencia ×" hint="1 = sin">
                 <NumInput kind="num" value={s.recurrence} onChange={(v) => setSvc(i, { recurrence: v })} />
@@ -211,8 +287,8 @@ export function AgreementFormView({
 
       <fieldset className="grid gap-3 sm:grid-cols-3">
         <legend className="mb-2 text-sm font-semibold">Cuánto se invierte</legend>
-        <Field label="% del margen que acepta invertir en captar" required>
-          <NumInput kind="pct" value={f.investShare} onChange={(v) => set('investShare', v)} />
+        <Field label="% del margen que acepta invertir en captar" required invalid={bad('investShare')}>
+          <NumInput kind="pct" value={f.investShare} onChange={(v) => set('investShare', v)} invalid={bad('investShare')} />
         </Field>
         <Field label="Calidad de ese %">
           <QualitySelect label="Calidad del porcentaje que se invierte" value={f.investShareQuality} onChange={(q) => set('investShareQuality', q)} />
@@ -227,8 +303,8 @@ export function AgreementFormView({
         <Field label="Presupuesto de medios mínimo">
           <NumInput kind="money" currency={currency} value={f.budgetMin} onChange={(v) => set('budgetMin', v)} />
         </Field>
-        <Field label="Habitual (al mes)" required>
-          <NumInput kind="money" currency={currency} value={f.budgetUsual} onChange={(v) => set('budgetUsual', v)} />
+        <Field label="Habitual (al mes)" required invalid={bad('budgetUsual')}>
+          <NumInput kind="money" currency={currency} value={f.budgetUsual} onChange={(v) => set('budgetUsual', v)} invalid={bad('budgetUsual')} />
         </Field>
         <Field label="Máximo sin preguntar">
           <NumInput kind="money" currency={currency} value={f.budgetMax} onChange={(v) => set('budgetMax', v)} />
@@ -304,31 +380,38 @@ export function AgreementFormView({
 
       <fieldset className="grid gap-3 sm:grid-cols-3">
         <legend className="mb-2 text-sm font-semibold">Quién lo pactó</legend>
-        <Field label="Con quién (persona del cliente)" required>
-          <Input value={f.agreedWith} onChange={(e) => set('agreedWith', e.target.value)} maxLength={120} />
+        <Field label="Con quién (persona del cliente)" required invalid={bad('agreedWith')}>
+          <Input value={f.agreedWith} onChange={(e) => set('agreedWith', e.target.value)} maxLength={120} aria-invalid={bad('agreedWith') || undefined} />
         </Field>
-        <Field label="Fecha del acuerdo" required>
-          <Input type="date" value={f.agreedOn} onChange={(e) => set('agreedOn', e.target.value)} />
+        <Field label="Fecha del acuerdo" required invalid={bad('agreedOn')}>
+          <Input type="date" value={f.agreedOn} onChange={(e) => set('agreedOn', e.target.value)} aria-invalid={bad('agreedOn') || undefined} />
         </Field>
         <Field label="Notas">
           <Input value={f.notes} onChange={(e) => set('notes', e.target.value)} maxLength={2000} />
         </Field>
         {needsReason && (
           <div className="sm:col-span-3">
-            <Field label="Por qué cambia el acuerdo" required hint="Precios, equipo comercial, tasa de cierre que se desvía, dos meses fuera de banda, revisión de 6 meses…">
-              <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} />
+            <Field label="Por qué cambia el acuerdo" required invalid={bad('reason')} hint="Solo al pactar: precios, equipo comercial, tasa de cierre que se desvía, dos meses fuera de banda, revisión de 6 meses… Para corregir una errata sin crear versión, guarda el borrador y pacta cuando esté todo.">
+              <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} aria-invalid={bad('reason') || undefined} />
             </Field>
           </div>
         )}
       </fieldset>
 
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={pending || !canSave || Boolean(cpl.error && !feeHidden) || (needsReason && reason.trim().length < 3)} title={cannotSave ?? undefined}>
-          <Save aria-hidden /> {pending ? 'Guardando…' : 'Guardar como versión nueva'}
+        <Button type="button" variant="outline" disabled={pending || current === savedDraftJson} onClick={saveDraft}>
+          <FileText aria-hidden /> Guardar borrador
         </Button>
-        {dirty && <span className="text-xs text-warning-strong">Cambios sin guardar</span>}
+        <Button type="submit" disabled={pending || !canSave} title={cannotSave ?? undefined}>
+          <Save aria-hidden /> {pending ? 'Pactando…' : 'Pactar y activar (versión nueva)'}
+        </Button>
+        {dirty && canSave && <span className="text-xs text-warning-strong">Cambios sin guardar</span>}
+        {!dirty && savedDraftJson && current === savedDraftJson && <span className="text-xs text-muted-foreground">Borrador guardado en este navegador, sin pactar.</span>}
         {!canSave && cannotSave && <span className="text-xs text-muted-foreground">{cannotSave}</span>}
       </div>
+      <p className="text-xs text-muted-foreground">
+        «Guardar borrador» lo deja en este navegador sin tocar el acuerdo vigente (Cartera y las reglas siguen con el actual). «Pactar y activar» crea una versión nueva que se usa desde ese momento; las anteriores se conservan.
+      </p>
       {msg && (
         <p role="status" className={msg.ok ? 'flex items-start gap-1.5 text-sm text-success' : 'flex items-start gap-1.5 text-sm text-destructive'}>
           {msg.ok ? <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden /> : <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />}

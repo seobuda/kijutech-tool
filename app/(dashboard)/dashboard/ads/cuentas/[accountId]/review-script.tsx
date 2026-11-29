@@ -184,7 +184,7 @@ export function ScriptBottom({ s, d, canEdit, levelLabel, unread }: { s: ScriptV
                     {p.dueOn ? ` · para el ${p.dueOn}` : ''}
                   </span>
                 </span>
-                {canEdit && <PendingButtons id={p.id} />}
+                {canEdit && <PendingButtons id={p.id} item={p} />}
               </li>
             ))}
             {s.thirdParties.waiting.map((w) => (

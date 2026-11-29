@@ -194,6 +194,27 @@ export async function addClosure(tenantId: string, userId: number, accountId: st
   return { id: r.id };
 }
 
+/**
+ * U24 (tanda 6): «Editar» un cierre (fechas, motivo o plan) sin quitarlo y volverlo a apuntar: el id no cambia, así que el
+ * hallazgo que lo cita sigue siendo el mismo. Las mismas comprobaciones que al apuntarlo; un cierre que ya terminó se puede
+ * corregir (motivo o plan) si no se le cambian las fechas.
+ */
+export async function updateClosure(tenantId: string, id: string, input: { startsOn: string; endsOn: string; reason: string; plan: string }, today: string): Promise<{ accountId: string }> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new AdsSignalError('Cierre no encontrado.');
+  const [prev] = await db.select().from(adsClosures).where(and(eq(adsClosures.tenantId, tenantId), eq(adsClosures.id, id))).limit(1);
+  if (!prev) throw new AdsSignalError('Cierre no encontrado.');
+  const reason = String(input.reason ?? '').trim().slice(0, 200);
+  if (!isYmd(input.startsOn) || !isYmd(input.endsOn)) throw new AdsSignalError('Pon las dos fechas del cierre.');
+  if (input.endsOn < input.startsOn) throw new AdsSignalError('La vuelta no puede ser antes del cierre.');
+  const sameDates = input.startsOn === prev.startsOn && input.endsOn === prev.endsOn;
+  if (!sameDates && input.endsOn < today) throw new AdsSignalError('Con esas fechas el cierre ya terminó: solo se apuntan cierres de hoy en adelante.');
+  if (daysBetween(input.startsOn, input.endsOn) > 92) throw new AdsSignalError('Como mucho 3 meses: si es más, es una baja del cliente.');
+  if (reason.length < 3) throw new AdsSignalError('Escribe el motivo (vacaciones, fiestas, baja…).');
+  if (!(CLOSURE_PLANS as string[]).includes(input.plan)) throw new AdsSignalError('Elige qué se hace con los anuncios durante el cierre.');
+  await db.update(adsClosures).set({ startsOn: input.startsOn, endsOn: input.endsOn, reason, plan: input.plan }).where(and(eq(adsClosures.tenantId, tenantId), eq(adsClosures.id, id)));
+  return { accountId: prev.accountId };
+}
+
 export async function deleteClosure(tenantId: string, id: string): Promise<{ accountId: string }> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw new AdsSignalError('Cierre no encontrado.');
   const [r] = await db.delete(adsClosures).where(and(eq(adsClosures.tenantId, tenantId), eq(adsClosures.id, id))).returning({ accountId: adsClosures.accountId });

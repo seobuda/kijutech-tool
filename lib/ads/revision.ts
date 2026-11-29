@@ -684,6 +684,18 @@ export async function addPending(tenantId: string, user: Who, accountId: string,
   await rs.insertPending({ tenantId, accountId: acc.id, kind: input.kind, title, askedOn: todayOf(acc, now), askedTo: input.askedTo?.trim().slice(0, 120) || null, dueOn: due, createdBy: user.id });
 }
 
+/** U24 (tanda 6): «Editar» lo que se pidió al cliente (qué, a quién y para cuándo), con las mismas comprobaciones. */
+export async function editPending(tenantId: string, pendingId: string, input: { kind: string; title: string; askedTo: string | null; dueOn: string | null }): Promise<{ accountId: string }> {
+  const p = await rs.getPending(tenantId, pendingId);
+  if (!p) throw new AdsRevisionError('Ese pendiente ya no existe.');
+  if (!PENDING_KINDS.includes(input.kind as (typeof PENDING_KINDS)[number])) throw new AdsRevisionError('Elige qué se le pidió.');
+  const title = String(input.title ?? '').replace(/\s+/g, ' ').trim();
+  if (title.length < 3 || title.length > 300) throw new AdsRevisionError('Escribe qué se le pidió (3 a 300 caracteres).');
+  const due = input.dueOn && /^\d{4}-\d{2}-\d{2}$/.test(input.dueOn) ? input.dueOn : null;
+  await rs.updatePending(tenantId, p.id, { kind: input.kind, title, askedTo: input.askedTo?.trim().slice(0, 120) || null, dueOn: due });
+  return { accountId: p.accountId };
+}
+
 export async function setPendingStatus(tenantId: string, pendingId: string, status: string, now: Date = new Date()): Promise<void> {
   if (status !== 'hecho' && status !== 'descartado' && status !== 'abierto') throw new AdsRevisionError('Estado no válido.');
   const p = await rs.getPending(tenantId, pendingId);

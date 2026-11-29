@@ -37,11 +37,15 @@ export function EscriturasView({ view, simulated }: { view: WritesAdminView; sim
   const [limits, setLimits] = useState({ maxNegativesPerClick: String(s.maxNegativesPerClick), maxPausesPerDay: String(s.maxPausesPerDay), controlUrl: s.controlUrl });
   const [writers, setWriters] = useState<number[]>(s.writerUserIds);
   const [dates, setDates] = useState<Record<string, string>>(Object.fromEntries(view.accounts.map((a) => [a.id, a.clientNotifiedOn ?? ''])));
-  const act = (fn: () => Promise<{ ok: true; message?: string } | { ok: false; error: string }>, okText: string) =>
+  // U30 (tanda 6): lo escrito solo se vacía cuando el servidor confirma que se guardó (`onOk`); si falla, se queda.
+  const act = (fn: () => Promise<{ ok: true; message?: string } | { ok: false; error: string }>, okText: string, onOk?: () => void) =>
     start(async () => {
       const r = await fn();
       setMsg(r.ok ? { ok: true, text: ('message' in r && r.message) || okText } : { ok: false, text: r.error });
-      if (r.ok) router.refresh();
+      if (r.ok) {
+        onOk?.();
+        router.refresh();
+      }
     });
   const toggle = (field: 'writesEnabled' | 'negativesEnabled' | 'pauseEnabled', value: boolean, confirmText?: string) => {
     if (confirmText && !window.confirm(confirmText)) return;
@@ -76,10 +80,7 @@ export function EscriturasView({ view, simulated }: { view: WritesAdminView; sim
           {!simulated && (
             <div className="flex flex-wrap gap-2">
               <textarea className="h-16 w-full max-w-xl rounded-md border bg-background p-2 font-mono text-xs" placeholder="Clave JSON de la cuenta de servicio de ESCRITURA" value={key} onChange={(e) => setKey(e.target.value)} aria-label="Clave de escritura" />
-              <Button size="sm" disabled={pending || !key.trim()} onClick={() => {
-                  act(() => saveAdsWriteCredentialsAction(key), 'Credencial guardada.');
-                  setKey('');
-                }}>
+              <Button size="sm" disabled={pending || !key.trim()} onClick={() => act(() => saveAdsWriteCredentialsAction(key), 'Credencial guardada.', () => setKey(''))}>
                 Guardar clave
               </Button>
             </div>

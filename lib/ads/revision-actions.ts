@@ -8,7 +8,7 @@ import { revalidatePath } from 'next/cache';
 import { checkPermission, requirePermission } from '@/lib/auth/permissions';
 import { publicError } from '@/lib/errors';
 import { AdsDecisionError, reviewAccount } from '@/lib/ads/decisions';
-import { addPending, AdsRevisionError, closeMonthFinal, logTime, markReadOnReview, refreshNow, saveAgreement, saveReportDraft, sendNoticeToApproval, sendReportToApproval, setPendingStatus } from '@/lib/ads/revision';
+import { addPending, AdsRevisionError, closeMonthFinal, editPending, logTime, markReadOnReview, refreshNow, saveAgreement, saveReportDraft, sendNoticeToApproval, sendReportToApproval, setPendingStatus } from '@/lib/ads/revision';
 
 type Ok<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 const fail = (e: unknown, fallback: string): { ok: false; error: string } => ({
@@ -109,6 +109,18 @@ export async function addAdsPendingAction(accountId: string, input: { kind: stri
     return { ok: true };
   } catch (e) {
     return fail(e, 'No se pudo anotar el pendiente');
+  }
+}
+
+/** U24 (tanda 6): cambiar lo que se pidió al cliente (qué, a quién y para cuándo). */
+export async function updateAdsPendingAction(pendingId: string, input: { kind: string; title: string; askedTo?: string | null; dueOn?: string | null }): Promise<Ok> {
+  try {
+    const user = await requirePermission('edit');
+    const r = await editPending(user.tenantId, str(pendingId, 40), { kind: str(input?.kind, 20), title: str(input?.title, 300), askedTo: input?.askedTo ? str(input.askedTo, 120) : null, dueOn: input?.dueOn ? str(input.dueOn, 10) : null });
+    refresh(r.accountId);
+    return { ok: true };
+  } catch (e) {
+    return fail(e, 'No se pudo cambiar el pendiente');
   }
 }
 

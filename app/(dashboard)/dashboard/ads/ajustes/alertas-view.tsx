@@ -3,15 +3,17 @@
 // Ajustes del paso 2 de Google Ads (solo admin): avisos (modo sombra o encendidos), horario y días, tope de
 // interrupciones al día, umbrales de partida de las reglas y «Evaluar ahora». Cada bloque guarda por separado y dice qué
 // ha pasado. Los avisos salen solo por la cola de avisos del núcleo (al dueño) y nunca en modo simulado.
-import { useState, useTransition } from 'react';
+import { useEffect, useMemo, useState, useTransition } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { BellRing, CircleCheck, RefreshCw, SlidersHorizontal, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
-import { Section } from '@/components/ui/page';
+import { Badge, Section } from '@/components/ui/page';
 import { evaluateAdsNowAction, saveAdsAlertSettingsAction } from '@/lib/ads/actions';
 import { DEFAULT_THRESHOLDS, THRESHOLD_LIMITS, type Thresholds } from '@/lib/ads/thresholds';
+import { thresholdFamilies } from '@/lib/ads/threshold-families';
 import type { PublicAdsSettings } from '@/lib/ads/settings';
 
 type Msg = { ok: boolean; text: string } | null;
@@ -47,6 +49,25 @@ export function AlertasView({ settings }: { settings: PublicAdsSettings }) {
   const [thr, setThr] = useState<Record<string, string>>(Object.fromEntries(Object.entries(settings.thresholds).map(([k, v]) => [k, String(v)])));
   const isSim = settings.authMode === 'sim';
   const connected = settings.authMode !== 'none';
+  // U29 (tanda 6): umbrales por familia, plegables, con los cambiados (frente a los de partida) y los sin guardar marcados.
+  const families = useMemo(() => thresholdFamilies(), []);
+  const parse = (v: string | undefined) => Number(String(v ?? '').replace(',', '.'));
+  const isChanged = (k: keyof Thresholds) => parse(thr[k]) !== DEFAULT_THRESHOLDS[k];
+  const isUnsaved = (k: keyof Thresholds) => parse(thr[k]) !== settings.thresholds[k];
+  const changedTotal = (Object.keys(THRESHOLD_LIMITS) as (keyof Thresholds)[]).filter(isChanged).length;
+  const savedDays = settings.alertDays.split(',').map(Number).filter(Boolean);
+  const dirty =
+    (Object.keys(THRESHOLD_LIMITS) as (keyof Thresholds)[]).some(isUnsaved) ||
+    hours !== settings.alertHours ||
+    max !== String(settings.maxInterruptionsPerDay) ||
+    [...days].sort().join(',') !== [...savedDays].sort().join(',');
+  // Aviso del navegador al salir con cambios sin guardar.
+  useEffect(() => {
+    if (!dirty) return;
+    const h = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', h);
+    return () => window.removeEventListener('beforeunload', h);
+  }, [dirty]);
 
   const run = (fn: () => Promise<void>) =>
     start(async () => {
@@ -86,6 +107,19 @@ export function AlertasView({ settings }: { settings: PublicAdsSettings }) {
             {isSim && <span className="text-xs text-muted-foreground">En modo simulado no se encienden: las cuentas son inventadas.</span>}
             {!connected && <span className="text-xs text-muted-foreground">Conecta antes Google Ads.</span>}
           </div>
+          {!settings.alertsEnabled && (
+            <p className="text-xs text-muted-foreground">
+              Antes de encenderlos, mira la{' '}
+              <Link className="underline" href="/dashboard/ads/ajustes/previa">
+                Vista previa de los avisos
+              </Link>{' '}
+              (qué le llegaría a cada persona) y el{' '}
+              <Link className="underline" href="/dashboard/ads/ajustes/dia-cero">
+                Día de la cuenta real
+              </Link>
+              .
+            </p>
+          )}
           <div className="grid gap-4 sm:grid-cols-3">
             <label className="flex flex-col gap-1 text-sm">
               Horario *
@@ -116,19 +150,47 @@ export function AlertasView({ settings }: { settings: PublicAdsSettings }) {
         </div>
       </Section>
 
-      <Section title="Umbrales de las reglas" description="Valores de partida de la investigación. Se calibran en modo sombra antes de encender los avisos. Todo en la moneda de cada cuenta." actions={<SlidersHorizontal className="size-4 text-muted-foreground" aria-hidden />}>
+      <Section
+        title="Umbrales de las reglas"
+        description="Valores de partida de la investigación, agrupados por regla. Se calibran en modo sombra antes de encender los avisos (Calibración y Vista previa de los avisos dicen qué perderías con un cambio). Todo en la moneda de cada cuenta. Los cambiados respecto a los de partida van marcados."
+        actions={<SlidersHorizontal className="size-4 text-muted-foreground" aria-hidden />}
+      >
         <div className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {(Object.keys(THRESHOLD_LIMITS) as (keyof Thresholds)[]).map((k) => (
-              <label key={k} className="flex flex-col gap-1 text-sm">
-                <span>{THRESHOLD_LIMITS[k].label}</span>
-                <Input type="number" step="any" min={THRESHOLD_LIMITS[k].min} max={THRESHOLD_LIMITS[k].max} value={thr[k] ?? ''} onChange={(e) => setThr({ ...thr, [k]: e.target.value })} />
-                <span className="text-xs text-muted-foreground">
-                  De {THRESHOLD_LIMITS[k].min} a {THRESHOLD_LIMITS[k].max} · de partida {DEFAULT_THRESHOLDS[k]}
-                </span>
-              </label>
-            ))}
+          <p className="text-sm text-muted-foreground">
+            {changedTotal ? `${changedTotal} umbral${changedTotal === 1 ? '' : 'es'} distinto${changedTotal === 1 ? '' : 's'} de los de partida.` : 'Todos en los valores de partida.'}{' '}
+            <Link className="underline" href="/dashboard/ads/ajustes/previa">
+              Ver qué perderías con un cambio
+            </Link>
+          </p>
+          <div className="space-y-2">
+            {families.map((f) => {
+              const changed = f.keys.filter((k) => isChanged(k)).length;
+              const unsaved = f.keys.filter((k) => isUnsaved(k)).length;
+              return (
+                <details key={f.key} className="rounded-lg border" open={unsaved > 0 || undefined}>
+                  <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-3 py-2 text-sm font-medium">
+                    {f.label} <span className="text-xs font-normal text-muted-foreground">· {f.keys.length} umbral{f.keys.length === 1 ? '' : 'es'}</span>
+                    {changed > 0 && <Badge tone="info">{changed} cambiado{changed === 1 ? '' : 's'}</Badge>}
+                    {unsaved > 0 && <Badge tone="warning">{unsaved} sin guardar</Badge>}
+                  </summary>
+                  <div className="grid gap-3 border-t px-3 py-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {f.keys.map((k) => (
+                      <label key={k} className={`flex flex-col gap-1 rounded-md p-1.5 text-sm ${isUnsaved(k) ? 'bg-warning-soft' : isChanged(k) ? 'bg-info-soft' : ''}`}>
+                        <span>{THRESHOLD_LIMITS[k].label}</span>
+                        <Input type="number" step="any" min={THRESHOLD_LIMITS[k].min} max={THRESHOLD_LIMITS[k].max} value={thr[k] ?? ''} onChange={(e) => setThr({ ...thr, [k]: e.target.value })} />
+                        <span className="text-xs text-muted-foreground">
+                          De {THRESHOLD_LIMITS[k].min} a {THRESHOLD_LIMITS[k].max} · de partida {DEFAULT_THRESHOLDS[k]}
+                          {isChanged(k) && ' · cambiado'}
+                          {isUnsaved(k) && ' · sin guardar'}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </details>
+              );
+            })}
           </div>
+          {dirty && <p className="text-sm text-warning-strong">Hay cambios sin guardar: si sales de la página, el navegador te avisará.</p>}
           <div className="flex flex-wrap gap-2">
             <Button size="sm" onClick={() => saveThresholds()} disabled={pending || !connected}>
               Guardar umbrales

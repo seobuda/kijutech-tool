@@ -7,11 +7,11 @@
 // 5C: sin códigos del catálogo a la vista, fechas con el formato común (nada de AAAA-MM-DD) y «no comprobado».
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { CalendarOff, CircleCheck, Phone, Trash2, TriangleAlert, Users } from 'lucide-react';
+import { CalendarOff, CircleCheck, Pencil, Phone, Trash2, TriangleAlert, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge, EmptyState } from '@/components/ui/page';
-import { addAdsClosureAction, deleteAdsClosureAction } from '@/lib/ads/actions';
+import { addAdsClosureAction, deleteAdsClosureAction, updateAdsClosureAction } from '@/lib/ads/actions';
 import type { AccountSignalsView } from '@/lib/ads/signals';
 import { day as fmtDay, dayRange, pct, seconds, when as fmtWhen } from '@/lib/ads/format';
 import { UNCHECKED } from '@/lib/ads/glossary';
@@ -161,7 +161,7 @@ export function SignalsSection({ accountId, view, canEdit, today }: { accountId:
         {closures.length ? (
           <ul className="divide-y text-sm">
             {closures.map((c) => (
-              <ClosureRow key={c.id} c={c} canEdit={canEdit} />
+              <ClosureRow key={c.id} c={c} canEdit={canEdit} today={today} />
             ))}
           </ul>
         ) : (
@@ -173,11 +173,27 @@ export function SignalsSection({ accountId, view, canEdit, today }: { accountId:
   );
 }
 
-function ClosureRow({ c, canEdit }: { c: AccountSignalsView['closures'][number]; canEdit: boolean }) {
+function ClosureRow({ c, canEdit, today }: { c: AccountSignalsView['closures'][number]; canEdit: boolean; today: string }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [confirm, setConfirm] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
+  // U24 (tanda 6): «Editar» abre el mismo formulario con los datos del cierre (no hace falta quitarlo y volverlo a apuntar).
+  if (editing)
+    return (
+      <li className="py-2">
+        <ClosureForm
+          accountId=""
+          today={today}
+          edit={{ id: c.id, startsOn: c.startsOn, endsOn: c.endsOn, reason: c.reason, plan: c.plan }}
+          onDone={(text) => {
+            setEditing(false);
+            if (text) setMsg({ ok: true, text });
+          }}
+        />
+      </li>
+    );
   return (
     <li className="flex flex-wrap items-center justify-between gap-2 py-2">
       <span>
@@ -209,9 +225,14 @@ function ClosureRow({ c, canEdit }: { c: AccountSignalsView['closures'][number];
               </Button>
             </>
           ) : (
-            <Button size="sm" variant="ghost" onClick={() => setConfirm(true)} aria-label="Quitar el cierre">
-              <Trash2 aria-hidden /> Quitar
-            </Button>
+            <>
+              <Button size="sm" variant="ghost" onClick={() => setEditing(true)} aria-label="Editar el cierre">
+                <Pencil aria-hidden /> Editar
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setConfirm(true)} aria-label="Quitar el cierre">
+                <Trash2 aria-hidden /> Quitar
+              </Button>
+            </>
           )}
         </span>
       )}
@@ -220,15 +241,20 @@ function ClosureRow({ c, canEdit }: { c: AccountSignalsView['closures'][number];
   );
 }
 
-function ClosureForm({ accountId, today }: { accountId: string; today: string }) {
+/**
+ * Apuntar un cierre o, con `edit`, cambiar uno ya apuntado (U24, tanda 6). Se puede apuntar un cierre que ya empezó (el
+ * primer día puede ser anterior a hoy); el último día cerrado, de hoy en adelante.
+ */
+function ClosureForm({ accountId, today, edit, onDone }: { accountId: string; today: string; edit?: { id: string; startsOn: string; endsOn: string; reason: string; plan: string }; onDone?: (message: string | null) => void }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [open, setOpen] = useState(false);
-  const [startsOn, setStartsOn] = useState(today);
-  const [endsOn, setEndsOn] = useState(today);
-  const [reason, setReason] = useState('');
-  const [plan, setPlan] = useState('pausar');
+  const [open, setOpen] = useState(Boolean(edit));
+  const [startsOn, setStartsOn] = useState(edit?.startsOn ?? today);
+  const [endsOn, setEndsOn] = useState(edit?.endsOn ?? today);
+  const [reason, setReason] = useState(edit?.reason ?? '');
+  const [plan, setPlan] = useState(edit?.plan ?? 'pausar');
   const [msg, setMsg] = useState<Msg>(null);
+  const close = () => (edit ? onDone?.(null) : setOpen(false));
   if (!open)
     return (
       <div className="space-y-2">
@@ -244,11 +270,15 @@ function ClosureForm({ accountId, today }: { accountId: string; today: string })
       onSubmit={(e) => {
         e.preventDefault();
         start(async () => {
-          const r = await addAdsClosureAction(accountId, { startsOn, endsOn, reason, plan });
+          const input = { startsOn, endsOn, reason, plan };
+          const r = edit ? await updateAdsClosureAction(edit.id, input) : await addAdsClosureAction(accountId, input);
           if (r.ok) {
-            setMsg({ ok: true, text: r.message });
-            setOpen(false);
-            setReason('');
+            if (edit) onDone?.(r.message);
+            else {
+              setMsg({ ok: true, text: r.message });
+              setOpen(false);
+              setReason('');
+            }
             router.refresh();
           } else setMsg({ ok: false, text: r.error });
         });
@@ -256,11 +286,12 @@ function ClosureForm({ accountId, today }: { accountId: string; today: string })
     >
       <label className="flex flex-col gap-1 text-sm">
         Cierra el día *
-        <Input type="date" value={startsOn} min={today} onChange={(e) => setStartsOn(e.target.value)} required />
+        <Input type="date" value={startsOn} onChange={(e) => setStartsOn(e.target.value)} required />
+        <span className="text-xs text-muted-foreground">Puede ser un día pasado si el cierre ya empezó.</span>
       </label>
       <label className="flex flex-col gap-1 text-sm">
         Último día cerrado *
-        <Input type="date" value={endsOn} min={startsOn || today} onChange={(e) => setEndsOn(e.target.value)} required />
+        <Input type="date" value={endsOn} min={startsOn && startsOn > today ? startsOn : edit && edit.endsOn < today ? undefined : today} onChange={(e) => setEndsOn(e.target.value)} required />
       </label>
       <label className="flex flex-col gap-1 text-sm">
         Motivo *
@@ -278,9 +309,9 @@ function ClosureForm({ accountId, today }: { accountId: string; today: string })
       </label>
       <div className="flex flex-wrap gap-2 sm:col-span-2">
         <Button type="submit" size="sm" disabled={pending || reason.trim().length < 3}>
-          Guardar el cierre
+          {edit ? 'Guardar los cambios' : 'Guardar el cierre'}
         </Button>
-        <Button type="button" size="sm" variant="outline" onClick={() => setOpen(false)}>
+        <Button type="button" size="sm" variant="outline" onClick={close}>
           Cancelar
         </Button>
       </div>
