@@ -83,6 +83,8 @@ import { generateIdeasAction, runDemandNowAction, setIdeaStatusAction } from '@/
 import { briefToTaskAction, markBriefUsedAction, requestBriefAction, retryBriefAction, setBriefStatusAction } from '@/lib/seo/contenido-actions';
 import { checkOldPhonesNowAction } from '@/lib/seo/local-actions';
 import { addAdsClosureAction, deleteAdsClosureAction, saveAdsGoldenCaseAction, addAdsTermListAction, approveAdsTermGroupAction, decideAdsTermsAction, removeAdsTermListAction, runAdsTermsNowAction, confirmAdsFichaFactAction, markAdsAuditReadAction, respondAdsAuditItemAction, runAdsAuditNowAction, evaluateAdsNowAction, linkAdsAccountAction, removeAdsCredentialsAction, respondAdsFindingAction, reviewAdsAccountAction, saveAdsAlertSettingsAction, saveAdsCredentialsAction, saveAdsDeveloperTokenAction, saveAdsSettingsAction, setAdsAccountTrackedAction, setAdsClientLevelAction, setAdsProvisionalGoalAction, startAdsSyncNowAction, testAdsConnectionAction } from '@/lib/ads/actions';
+// Google Ads (paso 7): revisión, acuerdo, cierre de mes, informe al cliente, pendientes y minutos.
+import { addAdsPendingAction, closeAdsMonthAction, closeAdsReviewAction, logAdsTimeAction, refreshAdsRevisionAction, saveAdsAgreementAction, saveAdsReportAction, sendAdsNoticeAction, sendAdsReportAction, setAdsPendingStatusAction } from '@/lib/ads/revision-actions';
 import ProjectsPage from '@/app/(dashboard)/dashboard/projects/page';
 import ArchivedProjectsPage from '@/app/(dashboard)/dashboard/projects/archived/page';
 import NewProjectPage from '@/app/(dashboard)/dashboard/projects/new/page';
@@ -375,7 +377,19 @@ const ACCIONES_EDITOR: [string, () => unknown][] = [
   // Google Ads (paso 5): cierres del cliente y casos de oro, de edición.
   ['addAdsClosureAction (Google Ads: apuntar cierre)', () => addAdsClosureAction(ZERO, { startsOn: '2026-12-01', endsOn: '2026-12-05', reason: 'prueba', plan: 'pausar' })],
   ['deleteAdsClosureAction (Google Ads: quitar cierre)', () => deleteAdsClosureAction(ZERO)],
-  ['saveAdsGoldenCaseAction (Google Ads: caso de oro)', () => saveAdsGoldenCaseAction({ caseType: 'se_escapo', outcome: 'prueba de permisos', title: 'prueba', occurredOn: '2026-11-01' })]
+  ['saveAdsGoldenCaseAction (Google Ads: caso de oro)', () => saveAdsGoldenCaseAction({ caseType: 'se_escapo', outcome: 'prueba de permisos', title: 'prueba', occurredOn: '2026-11-01' })],
+  // Google Ads (paso 7): acuerdo de objetivos, cierre de mes, informe y aviso al cliente (a aprobación), pendientes del
+  // cliente, minutos y cerrar la revisión, de edición.
+  ['saveAdsAgreementAction (Google Ads: acuerdo de objetivos)', () => saveAdsAgreementAction(ZERO, {}, null)],
+  ['closeAdsMonthAction (Google Ads: cerrar el mes)', () => closeAdsMonthAction(ZERO, '2026-10-01', null, null)],
+  ['refreshAdsRevisionAction (Google Ads: recalcular el mes)', () => refreshAdsRevisionAction(ZERO)],
+  ['saveAdsReportAction (Google Ads: borrador del informe)', () => saveAdsReportAction(ZERO, '2026-10-01', 'x', 'x')],
+  ['sendAdsReportAction (Google Ads: informe a aprobación)', () => sendAdsReportAction(ZERO, '2026-10-01')],
+  ['sendAdsNoticeAction (Google Ads: aviso al cliente a aprobación)', () => sendAdsNoticeAction(ZERO, null)],
+  ['addAdsPendingAction (Google Ads: pendiente del cliente)', () => addAdsPendingAction(ZERO, { kind: 'otro', title: 'x' })],
+  ['setAdsPendingStatusAction (Google Ads: resolver pendiente)', () => setAdsPendingStatusAction(ZERO, 'hecho')],
+  ['logAdsTimeAction (Google Ads: registrar minutos)', () => logAdsTimeAction(ZERO, 10, 'otro', null)],
+  ['closeAdsReviewAction (Google Ads: cerrar la revisión)', () => closeAdsReviewAction(ZERO, 'nota', null)]
 ];
 
 describe('sin sesión no se accede a nada privado', () => {

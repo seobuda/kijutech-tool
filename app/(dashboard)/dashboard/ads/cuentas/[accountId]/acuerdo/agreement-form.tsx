@@ -1,0 +1,322 @@
+'use client';
+
+// Google Ads · acuerdo de objetivos por cliente (NEG-01, investigación 2.2). El CPL máximo se calcula en vivo con la
+// fórmula (nunca se escribe a mano); cada cifra lleva su calidad; la cuota de agencia solo la ve y la cambia un
+// administrador. Guardar crea una versión nueva (las anteriores se conservan). Si se sale con cambios sin guardar, avisa.
+import { useEffect, useMemo, useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
+import { CircleCheck, Plus, Save, Trash2, TriangleAlert } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { saveAdsAgreementAction } from '@/lib/ads/revision-actions';
+import { agreementCpl, CALENDAR_KIND_LABEL, OUTCOME_LABEL, OUTCOMES, QUALITY, QUALITY_LABEL, type AgreementForm, type CalendarEntry, type Quality, type ServiceEconomy } from '@/lib/ads/revision-rules';
+
+type Msg = { ok: boolean; text: string } | null;
+const area = 'w-full rounded-md border bg-transparent p-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50';
+const sel = 'h-9 rounded-md border bg-transparent px-2 text-sm';
+const toNum = (v: string): number | null => {
+  const t = v.replace(',', '.').trim();
+  if (!t) return null;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : null;
+};
+const pctIn = (v: number | null) => (v === null ? '' : String(Math.round(v * 1000) / 10));
+const pctOut = (v: string) => {
+  const n = toNum(v);
+  return n === null ? null : n / 100;
+};
+const numIn = (v: number | null) => (v === null ? '' : String(v));
+const money = (v: number | null, cur: string | null) => {
+  if (v === null) return '—';
+  try {
+    return v.toLocaleString('es-ES', { style: 'currency', currency: cur || 'EUR', maximumFractionDigits: 2 });
+  } catch {
+    return v.toFixed(2);
+  }
+};
+
+function Field({ label, children, hint, required }: { label: string; children: React.ReactNode; hint?: string; required?: boolean }) {
+  return (
+    <label className="flex flex-col gap-1 text-sm">
+      <span>
+        {label}
+        {required && ' *'}
+      </span>
+      {children}
+      {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
+    </label>
+  );
+}
+
+function QualitySelect({ value, onChange, label }: { value: Quality; onChange: (q: Quality) => void; label: string }) {
+  return (
+    <select className={sel} value={value} onChange={(e) => onChange(e.target.value as Quality)} aria-label={label}>
+      {QUALITY.map((q) => (
+        <option key={q} value={q}>
+          {QUALITY_LABEL[q]}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+export function AgreementFormView({
+  accountId,
+  initial,
+  currency,
+  leadsPerMonth,
+  canSave,
+  cannotSave,
+  feeHidden,
+  needsReason,
+  storedCplMax
+}: {
+  accountId: string;
+  initial: AgreementForm;
+  currency: string | null;
+  leadsPerMonth: number | null;
+  canSave: boolean;
+  cannotSave: string | null;
+  feeHidden: boolean;
+  needsReason: boolean;
+  storedCplMax: number | null;
+}) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [f, setF] = useState<AgreementForm>(initial);
+  const [reason, setReason] = useState('');
+  const [msg, setMsg] = useState<Msg>(null);
+  const dirty = JSON.stringify(f) !== JSON.stringify(initial);
+  useEffect(() => {
+    if (!dirty) return;
+    const h = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+    };
+    window.addEventListener('beforeunload', h);
+    return () => window.removeEventListener('beforeunload', h);
+  }, [dirty]);
+  const cpl = useMemo(() => agreementCpl(f, leadsPerMonth), [f, leadsPerMonth]);
+  const set = <K extends keyof AgreementForm>(k: K, v: AgreementForm[K]) => setF((p) => ({ ...p, [k]: v }));
+  const setSvc = (i: number, patch: Partial<ServiceEconomy>) => setF((p) => ({ ...p, services: p.services.map((s, j) => (j === i ? { ...s, ...patch } : s)) }));
+  const setCal = (i: number, patch: Partial<CalendarEntry>) => setF((p) => ({ ...p, calendar: p.calendar.map((c, j) => (j === i ? { ...c, ...patch } : c)) }));
+  const svcQuality = (s: ServiceEconomy): Quality => s.quality.ticket ?? 'sector';
+
+  return (
+    <form
+      className="space-y-6"
+      onSubmit={(e) => {
+        e.preventDefault();
+        start(async () => {
+          const r = await saveAdsAgreementAction(accountId, f, needsReason ? reason : null);
+          if (r.ok) {
+            setMsg({ ok: true, text: `Acuerdo guardado como versión ${r.version}. CPL máximo de medios: ${money(r.cplMax, currency)}. Desde ahora, Cartera y las reglas lo usan en lugar del provisional.` });
+            setReason('');
+            router.refresh();
+          } else setMsg({ ok: false, text: r.error });
+        });
+      }}
+    >
+      <fieldset className="grid gap-3 sm:grid-cols-2">
+        <legend className="mb-2 text-sm font-semibold">Qué compra el cliente</legend>
+        <Field label="Resultado que compra" required hint="Lo más abajo del embudo que el cliente sea capaz de informar.">
+          <select className={sel} value={f.outcome} onChange={(e) => set('outcome', e.target.value as AgreementForm['outcome'])}>
+            {OUTCOMES.map((o) => (
+              <option key={o} value={o}>
+                {OUTCOME_LABEL[o]}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="La tasa de cierre es de…" required hint="Tiene que ser del mismo tipo de lead que se cuenta.">
+          <select className={sel} value={f.leadType} onChange={(e) => set('leadType', e.target.value as AgreementForm['leadType'])}>
+            <option value="bruto">lead bruto a venta</option>
+            <option value="cualificado">lead cualificado a venta</option>
+          </select>
+        </Field>
+        <Field label="Qué es un lead válido">
+          <Input value={f.validLead} onChange={(e) => set('validLead', e.target.value)} maxLength={500} placeholder="p. ej. formulario o llamada de más de 30 s" />
+        </Field>
+        <Field label="Qué es un lead cualificado">
+          <Input value={f.qualifiedLead} onChange={(e) => set('qualifiedLead', e.target.value)} maxLength={500} placeholder="p. ej. pide presupuesto de un servicio que hacemos, en la zona" />
+        </Field>
+        <Field label="Quién lo marca">
+          <Input value={f.whoMarks} onChange={(e) => set('whoMarks', e.target.value)} maxLength={200} placeholder="p. ej. el cliente, en la lista semanal" />
+        </Field>
+      </fieldset>
+
+      <fieldset className="space-y-2">
+        <legend className="mb-2 text-sm font-semibold">Economía por servicio</legend>
+        <p className="text-xs text-muted-foreground">Valor del lead = ticket × margen × tasa de cierre × recurrencia. Si no se dice la parte de los leads de cada servicio, se reparten por igual.</p>
+        <div className="space-y-3">
+          {f.services.map((s, i) => (
+            <div key={i} className="grid gap-2 rounded-lg border p-3 sm:grid-cols-4 lg:grid-cols-8">
+              <Field label="Servicio" required>
+                <Input value={s.name} onChange={(e) => setSvc(i, { name: e.target.value })} maxLength={120} />
+              </Field>
+              <Field label="Ticket medio" required>
+                <Input value={numIn(s.ticket)} onChange={(e) => setSvc(i, { ticket: toNum(e.target.value) })} inputMode="decimal" />
+              </Field>
+              <Field label="Margen %" required>
+                <Input value={pctIn(s.margin)} onChange={(e) => setSvc(i, { margin: pctOut(e.target.value) })} inputMode="decimal" />
+              </Field>
+              <Field label="Cierre %" required>
+                <Input value={pctIn(s.closeRate)} onChange={(e) => setSvc(i, { closeRate: pctOut(e.target.value) })} inputMode="decimal" />
+              </Field>
+              <Field label="Recurrencia ×" hint="1 = sin">
+                <Input value={numIn(s.recurrence)} onChange={(e) => setSvc(i, { recurrence: toNum(e.target.value) })} inputMode="decimal" />
+              </Field>
+              <Field label="Parte de leads %">
+                <Input value={pctIn(s.share)} onChange={(e) => setSvc(i, { share: pctOut(e.target.value) })} inputMode="decimal" />
+              </Field>
+              <Field label="Capacidad/sem.">
+                <Input value={numIn(s.capacityPerWeek)} onChange={(e) => setSvc(i, { capacityPerWeek: toNum(e.target.value) })} inputMode="numeric" />
+              </Field>
+              <Field label="Calidad">
+                <QualitySelect label={`Calidad de los datos de ${s.name || 'este servicio'}`} value={svcQuality(s)} onChange={(q) => setSvc(i, { quality: { ticket: q, margin: q, closeRate: q, recurrence: q } })} />
+              </Field>
+              {f.services.length > 1 && (
+                <div className="sm:col-span-4 lg:col-span-8">
+                  <Button type="button" size="sm" variant="ghost" onClick={() => setF((p) => ({ ...p, services: p.services.filter((_, j) => j !== i) }))}>
+                    <Trash2 aria-hidden /> Quitar este servicio
+                  </Button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+        {f.services.length < 12 && (
+          <Button type="button" size="sm" variant="outline" onClick={() => setF((p) => ({ ...p, services: [...p.services, { name: '', ticket: null, margin: null, closeRate: null, recurrence: 1, share: null, capacityPerWeek: null, quality: {} }] }))}>
+            <Plus aria-hidden /> Añadir servicio
+          </Button>
+        )}
+      </fieldset>
+
+      <fieldset className="grid gap-3 sm:grid-cols-3">
+        <legend className="mb-2 text-sm font-semibold">Cuánto se invierte</legend>
+        <Field label="% del margen que acepta invertir en captar" required>
+          <Input value={pctIn(f.investShare)} onChange={(e) => set('investShare', pctOut(e.target.value))} inputMode="decimal" />
+        </Field>
+        <Field label="Calidad de ese %">
+          <QualitySelect label="Calidad del porcentaje que se invierte" value={f.investShareQuality} onChange={(q) => set('investShareQuality', q)} />
+        </Field>
+        {feeHidden ? (
+          <div className="text-xs text-muted-foreground sm:pt-6">La cuota de agencia la ven solo administradores; al guardar se conserva la que haya y el CPL máximo la descuenta.</div>
+        ) : (
+          <Field label="Cuota de agencia al mes" hint="Solo administradores. Se reparte por lead con el volumen de 90 días.">
+            <Input value={numIn(f.agencyFeeMonthly)} onChange={(e) => set('agencyFeeMonthly', toNum(e.target.value))} inputMode="decimal" />
+          </Field>
+        )}
+        <Field label="Presupuesto de medios mínimo">
+          <Input value={numIn(f.budgetMin)} onChange={(e) => set('budgetMin', toNum(e.target.value))} inputMode="decimal" />
+        </Field>
+        <Field label="Habitual (al mes)" required>
+          <Input value={numIn(f.budgetUsual)} onChange={(e) => set('budgetUsual', toNum(e.target.value))} inputMode="decimal" />
+        </Field>
+        <Field label="Máximo sin preguntar">
+          <Input value={numIn(f.budgetMax)} onChange={(e) => set('budgetMax', toNum(e.target.value))} inputMode="decimal" />
+        </Field>
+        <Field label="Capacidad total (leads o citas por semana)" hint="Con la agenda llena no se propone subir.">
+          <Input value={numIn(f.capacityPerWeek)} onChange={(e) => set('capacityPerWeek', toNum(e.target.value))} inputMode="numeric" />
+        </Field>
+      </fieldset>
+
+      <div className="rounded-lg border bg-muted/30 p-4 text-sm" aria-live="polite">
+        <p className="font-semibold">CPL máximo de medios (calculado)</p>
+        {cpl.services.length > 0 && (
+          <p className="text-muted-foreground">
+            Valor del lead: {cpl.services.map((s) => `${s.name} ${money(s.leadValue, currency)} (${Math.round(s.share * 100)} %)`).join(' · ')} → media <strong>{money(cpl.leadValue, currency)}</strong>
+          </p>
+        )}
+        {cpl.cplGross !== null && !feeHidden && (
+          <p className="text-muted-foreground">
+            × % invertido = {money(cpl.cplGross, currency)}
+            {!feeHidden && cpl.feePerLead !== null && ` − cuota por lead ${money(cpl.feePerLead, currency)} (con ${leadsPerMonth ?? 0} leads al mes de los últimos 90 días)`}
+          </p>
+        )}
+        {cpl.error && !(feeHidden && /cuota/.test(cpl.error)) ? (
+          <p className="text-warning-strong">{cpl.error}</p>
+        ) : feeHidden ? (
+          <p>
+            CPL máximo guardado ahora: <strong>{money(storedCplMax, currency)}</strong>. Al guardar se recalcula.
+          </p>
+        ) : (
+          <p className="text-lg">
+            <strong>{money(cpl.cplMax, currency)}</strong> <span className="text-xs text-muted-foreground">· calidad del dato: {QUALITY_LABEL[cpl.quality]}</span>
+          </p>
+        )}
+      </div>
+
+      <fieldset className="space-y-2">
+        <legend className="mb-2 text-sm font-semibold">Calendario comercial</legend>
+        <p className="text-xs text-muted-foreground">Cierres, picos, temporadas y servicios que se apagan. Los cierres reparten el presupuesto del mes y bajan la previsión.</p>
+        {f.calendar.map((c, i) => (
+          <div key={i} className="grid gap-2 sm:grid-cols-[9rem_9rem_12rem_1fr_auto]">
+            <Input type="date" value={c.from} onChange={(e) => setCal(i, { from: e.target.value })} aria-label="Desde" />
+            <Input type="date" value={c.to} onChange={(e) => setCal(i, { to: e.target.value })} aria-label="Hasta" />
+            <select className={sel} value={c.kind} onChange={(e) => setCal(i, { kind: e.target.value as CalendarEntry['kind'] })} aria-label="Tipo">
+              {Object.entries(CALENDAR_KIND_LABEL).map(([k, l]) => (
+                <option key={k} value={k}>
+                  {l}
+                </option>
+              ))}
+            </select>
+            <Input value={c.note} onChange={(e) => setCal(i, { note: e.target.value })} maxLength={120} placeholder="Nota" aria-label="Nota" />
+            <Button type="button" size="sm" variant="ghost" onClick={() => setF((p) => ({ ...p, calendar: p.calendar.filter((_, j) => j !== i) }))} aria-label="Quitar">
+              <Trash2 aria-hidden />
+            </Button>
+          </div>
+        ))}
+        <Button type="button" size="sm" variant="outline" onClick={() => setF((p) => ({ ...p, calendar: [...p.calendar, { from: p.agreedOn, to: p.agreedOn, kind: 'cierre', note: '' }] }))}>
+          <Plus aria-hidden /> Añadir fecha
+        </Button>
+      </fieldset>
+
+      <fieldset className="grid gap-3 sm:grid-cols-3">
+        <legend className="mb-2 text-sm font-semibold">Reglas del cliente</legend>
+        <Field label="Lo que no hace">
+          <textarea className={`${area} h-20`} value={f.rulesNoHace} onChange={(e) => set('rulesNoHace', e.target.value)} maxLength={1000} />
+        </Field>
+        <Field label="Términos y campañas que no se tocan">
+          <textarea className={`${area} h-20`} value={f.rulesNoTocar} onChange={(e) => set('rulesNoTocar', e.target.value)} maxLength={1000} />
+        </Field>
+        <Field label="Separaciones con motivo de negocio">
+          <textarea className={`${area} h-20`} value={f.rulesSeparaciones} onChange={(e) => set('rulesSeparaciones', e.target.value)} maxLength={1000} />
+        </Field>
+      </fieldset>
+
+      <fieldset className="grid gap-3 sm:grid-cols-3">
+        <legend className="mb-2 text-sm font-semibold">Quién lo pactó</legend>
+        <Field label="Con quién (persona del cliente)" required>
+          <Input value={f.agreedWith} onChange={(e) => set('agreedWith', e.target.value)} maxLength={120} />
+        </Field>
+        <Field label="Fecha del acuerdo" required>
+          <Input type="date" value={f.agreedOn} onChange={(e) => set('agreedOn', e.target.value)} />
+        </Field>
+        <Field label="Notas">
+          <Input value={f.notes} onChange={(e) => set('notes', e.target.value)} maxLength={2000} />
+        </Field>
+        {needsReason && (
+          <div className="sm:col-span-3">
+            <Field label="Por qué cambia el acuerdo" required hint="Precios, equipo comercial, tasa de cierre que se desvía, dos meses fuera de banda, revisión de 6 meses…">
+              <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} />
+            </Field>
+          </div>
+        )}
+      </fieldset>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="submit" disabled={pending || !canSave || Boolean(cpl.error && !feeHidden) || (needsReason && reason.trim().length < 3)} title={cannotSave ?? undefined}>
+          <Save aria-hidden /> {pending ? 'Guardando…' : 'Guardar como versión nueva'}
+        </Button>
+        {dirty && <span className="text-xs text-warning-strong">Cambios sin guardar</span>}
+        {!canSave && cannotSave && <span className="text-xs text-muted-foreground">{cannotSave}</span>}
+      </div>
+      {msg && (
+        <p role="status" className={msg.ok ? 'flex items-start gap-1.5 text-sm text-success' : 'flex items-start gap-1.5 text-sm text-destructive'}>
+          {msg.ok ? <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden /> : <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />}
+          <span>{msg.text}</span>
+        </p>
+      )}
+    </form>
+  );
+}

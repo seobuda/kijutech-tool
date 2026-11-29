@@ -5592,7 +5592,10 @@ export const adsGoals = pgTable(
     frozenBaselineTo: date('frozen_baseline_to'),
     notes: text('notes'),
     createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
-    createdAt: timestamp('created_at').notNull().defaultNow()
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    // Paso 7 (0089): el formulario completo del acuerdo (NEG-01) y el motivo de cada versión nueva.
+    agreement: jsonb('agreement').$type<Record<string, unknown>>().notNull().default({}),
+    changeReason: text('change_reason')
   },
   (table) => [unique('ads_goals_version_unique').on(table.clientId, table.version), check('ads_goals_kind_check', sql`${table.kind} IN ('provisional', 'acordado')`)]
 );
@@ -6087,3 +6090,172 @@ export const adsGoldenCases = pgTable(
   ]
 );
 export type AdsGoldenCaseRow = typeof adsGoldenCases.$inferSelect;
+
+// --- Google Ads · paso 7: revisión, cierre de mes, previsión e informe al cliente (29 nov 2026, migración 0089;
+// docs/ads/DISENO-TECNICO-ADS.md «Paso revision»). Nada escribe en Google Ads ni envía nada al cliente por sí solo.
+
+/** Cierre de mes por cuenta (INF-07): «previo» desde el día −5 con la proyección; «final» desde el día 1 del siguiente. */
+export const adsMonthCloses = pgTable(
+  'ads_month_closes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    month: date('month').notNull(),
+    stage: varchar('stage', { length: 10 }).notNull().default('previo'),
+    status: varchar('status', { length: 10 }).notNull().default('borrador'),
+    currency: varchar('currency', { length: 3 }),
+    spend: decimal('spend', { precision: 14, scale: 2 }).notNull().default('0'),
+    projection: decimal('projection', { precision: 14, scale: 2 }),
+    referenceAmount: decimal('reference_amount', { precision: 14, scale: 2 }),
+    referenceMode: varchar('reference_mode', { length: 12 }),
+    bandMin: decimal('band_min', { precision: 14, scale: 2 }),
+    bandMax: decimal('band_max', { precision: 14, scale: 2 }),
+    deviation: decimal('deviation', { precision: 8, scale: 4 }),
+    verdict: varchar('verdict', { length: 16 }),
+    conversions: decimal('conversions', { precision: 14, scale: 4 }).notNull().default('0'),
+    cpl: decimal('cpl', { precision: 14, scale: 2 }),
+    targetCpl: decimal('target_cpl', { precision: 14, scale: 2 }),
+    targetKind: varchar('target_kind', { length: 12 }),
+    complete: boolean('complete').notNull().default(false),
+    missingDays: integer('missing_days').notNull().default(0),
+    invoiceAmount: decimal('invoice_amount', { precision: 14, scale: 2 }),
+    proposal: jsonb('proposal').$type<Record<string, unknown>>().notNull().default({}),
+    valueLog: jsonb('value_log').$type<Record<string, unknown>>().notNull().default({}),
+    notes: text('notes'),
+    closedBy: integer('closed_by').references(() => users.id, { onDelete: 'set null' }),
+    closedAt: timestamp('closed_at'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [
+    unique('ads_month_closes_unique').on(table.accountId, table.month),
+    index('ads_month_closes_tenant_idx').on(table.tenantId, table.month),
+    check('ads_month_closes_stage_check', sql`${table.stage} IN ('previo', 'final')`),
+    check('ads_month_closes_status_check', sql`${table.status} IN ('borrador', 'cerrado')`),
+    check('ads_month_closes_verdict_check', sql`${table.verdict} IS NULL OR ${table.verdict} IN ('en_banda', 'por_encima', 'por_debajo', 'sin_referencia')`)
+  ]
+);
+export type AdsMonthCloseRow = typeof adsMonthCloses.$inferSelect;
+
+/** Previsión del mes por cuenta (PLAN-01): rango P10-P50-P90 y, cerrado el mes, su error publicado. */
+export const adsForecasts = pgTable(
+  'ads_forecasts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    month: date('month').notNull(),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    spendPlanned: decimal('spend_planned', { precision: 14, scale: 2 }),
+    p10: decimal('p10', { precision: 14, scale: 2 }),
+    p50: decimal('p50', { precision: 14, scale: 2 }),
+    p90: decimal('p90', { precision: 14, scale: 2 }),
+    method: varchar('method', { length: 40 }).notNull(),
+    inputs: jsonb('inputs').$type<Record<string, unknown>>().notNull().default({}),
+    note: text('note'),
+    actual: decimal('actual', { precision: 14, scale: 4 }),
+    actualSpend: decimal('actual_spend', { precision: 14, scale: 2 }),
+    errorPct: decimal('error_pct', { precision: 8, scale: 4 }),
+    inRange: boolean('in_range'),
+    scoredAt: timestamp('scored_at')
+  },
+  (table) => [unique('ads_forecasts_unique').on(table.accountId, table.month), index('ads_forecasts_tenant_idx').on(table.tenantId, table.month)]
+);
+export type AdsForecastRow = typeof adsForecasts.$inferSelect;
+
+/** Informe mensual al cliente (INF-03): borrador que revisa una persona; sale solo por la aprobación del núcleo. */
+export const adsClientReports = pgTable(
+  'ads_client_reports',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    clientId: uuid('client_id').references(() => clients.id, { onDelete: 'set null' }),
+    month: date('month').notNull(),
+    status: varchar('status', { length: 14 }).notNull().default('borrador'),
+    subject: varchar('subject', { length: 300 }).notNull(),
+    body: text('body').notNull(),
+    data: jsonb('data').$type<Record<string, unknown>>().notNull().default({}),
+    edited: boolean('edited').notNull().default(false),
+    generatedAt: timestamp('generated_at').notNull().defaultNow(),
+    editedBy: integer('edited_by').references(() => users.id, { onDelete: 'set null' }),
+    editedAt: timestamp('edited_at'),
+    messageId: uuid('message_id'),
+    sentToApprovalAt: timestamp('sent_to_approval_at'),
+    sentBy: integer('sent_by').references(() => users.id, { onDelete: 'set null' })
+  },
+  (table) => [
+    unique('ads_client_reports_unique').on(table.accountId, table.month),
+    index('ads_client_reports_tenant_idx').on(table.tenantId, table.month),
+    check('ads_client_reports_status_check', sql`${table.status} IN ('borrador', 'en_aprobacion', 'descartado')`)
+  ]
+);
+export type AdsClientReportRow = typeof adsClientReports.$inferSelect;
+
+/** Pendientes del cliente (7.7): qué se le pidió, cuándo y a quién. Salen en el guion (punto 6) y en el informe. */
+export const adsClientPendings = pgTable(
+  'ads_client_pendings',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    kind: varchar('kind', { length: 16 }).notNull(),
+    title: varchar('title', { length: 300 }).notNull(),
+    askedOn: date('asked_on').notNull(),
+    askedTo: varchar('asked_to', { length: 120 }),
+    dueOn: date('due_on'),
+    status: varchar('status', { length: 12 }).notNull().default('abierto'),
+    resolvedAt: timestamp('resolved_at'),
+    note: text('note'),
+    createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (table) => [
+    index('ads_client_pendings_account_idx').on(table.accountId, table.status),
+    check('ads_client_pendings_kind_check', sql`${table.kind} IN ('landing', 'acceso', 'marcar_leads', 'presupuesto', 'textos', 'datos', 'otro')`),
+    check('ads_client_pendings_status_check', sql`${table.status} IN ('abierto', 'hecho', 'descartado')`)
+  ]
+);
+export type AdsClientPendingRow = typeof adsClientPendings.$inferSelect;
+
+/** Minutos dedicados a cada cuenta (AGE-01/AGE-04): la revisión, el informe, el cierre, una reunión. */
+export const adsTimeLog = pgTable(
+  'ads_time_log',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    userId: integer('user_id').references(() => users.id, { onDelete: 'set null' }),
+    day: date('day').notNull(),
+    minutes: integer('minutes').notNull(),
+    kind: varchar('kind', { length: 12 }).notNull(),
+    note: varchar('note', { length: 200 }),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (table) => [
+    index('ads_time_log_account_idx').on(table.accountId, table.day),
+    check('ads_time_log_kind_check', sql`${table.kind} IN ('revision', 'informe', 'cierre', 'reunion', 'terminos', 'otro')`),
+    check('ads_time_log_minutes_check', sql`${table.minutes} > 0 AND ${table.minutes} <= 600`)
+  ]
+);

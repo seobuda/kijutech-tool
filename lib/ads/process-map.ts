@@ -314,5 +314,58 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     ai: 'Nada.',
     code: 'Sin llamadas a Google para pintarse (todo sale de lo guardado), salvo «Probar conexión» (1 operación). Las cifras en la moneda de cada cuenta, sin sumar monedas. Permisos: ver con «view».',
     tables: ['ads_accounts', 'ads_settings', 'ads_change_events', 'ads_findings', 'ads_rule_runs', 'ads_account_reviews']
+  },
+  // --- Paso 7: revisión, acuerdo de objetivos, cierre de mes, previsión e informe al cliente (29 nov 2026) -------------
+  {
+    id: 'ads-acuerdo',
+    lane: 'Decidir',
+    name: 'Acuerdo de objetivos por cliente (NEG-01)',
+    description:
+      'Pantalla «Acuerdo de objetivos» de la cuenta: resultado que compra el cliente, economía por servicio (ticket, margen, tasa de cierre del mismo tipo de lead, recurrencia, parte de los leads, capacidad), % del margen que acepta invertir, cuota de agencia (solo administradores), banda de presupuesto (mínimo, habitual, máximo), capacidad por semana, calendario comercial (cierres, picos, temporadas, servicios apagados), qué es un lead válido y quién lo marca, reglas del cliente, con quién y cuándo se pactó, y la calidad de cada dato («medido en CRM», «declarado por el cliente», «supuesto de sector»). Cada guardado es una versión nueva con su motivo. Disparadores de revisión: provisional de 90 días, 6 meses sin revisar, dos meses fuera de banda.',
+    status: 'built',
+    file: 'lib/ads/revision.ts',
+    when: 'Al pactarlo o revisarlo con el cliente; los disparadores se miran al abrir la cuenta.',
+    ai: 'Nada.',
+    code: 'Fórmula 2.2 en lib/ads/revision-rules.ts (agreementCpl): valor del lead = ticket × margen × cierre × recurrencia (ponderado por servicio); CPL máximo = valor × % invertido − cuota por lead (cuota / leads al mes de 90 días). Nunca se escribe a mano. El acordado sustituye al provisional en Cartera, en el ritmo de gasto (regla 8) y en el lote de términos. Ver con «view»; guardar con «edit»; la cuota la cambia «admin». En simulado, acuerdos de muestra que no se guardan.',
+    tables: ['ads_goals', 'ads_clients']
+  },
+  {
+    id: 'ads-revision-mes',
+    lane: 'Vigilar',
+    name: 'Cierre de mes, previsión y registro de valor (INF-07, PLAN-01, ESC-05, AGE-04)',
+    description:
+      'Una vez al día (tarea del planificador «google ads», desde las 07:00 de Madrid): desde el día −5, cierre previo del mes en curso con la proyección y la previsión del mes siguiente; desde el día 1, cierre final del mes pasado (cuadre frente a lo pactado y su banda, CPL, días sin confirmar) con la propuesta de presupuestos diarios del mes siguiente (R2, a mano), el registro de valor y el borrador del informe; el error de cada previsión pasada se publica. Las previsiones que faltan de los 6 meses anteriores se reconstruyen con los datos de antes de cada mes y su gasto real, marcadas «reconstruida». Riesgo de baja (AGE-02) con señales sencillas.',
+    status: 'built',
+    file: 'lib/ads/revision-rules.ts',
+    when: 'Cada día a partir de las 07:00 de Madrid (y con «Recalcular ahora» en la pantalla del mes). Un mes «cerrado» por una persona ya no se recalcula.',
+    ai: 'Nada: todo es código. Previsión: binomial negativa con la tasa leads/gasto de 90 días (sin los 7 últimos), el índice estacional propio (mismo mes de años anteriores frente a los 12 meses de alrededor, acotado 0,6-1,6) y la parte del mes que el cliente atiende; dispersión con la variación mensual (k = 2 si hay menos de 3 meses). Sin 5 conversiones de base, no hay cifra.',
+    code: 'Registro de valor con regla de honestidad: «gasto expuesto» solo de hallazgos que son hechos (página caída, medición rota, cuenta parada…); términos excluidos como rango «0 a X, no concluyente». La propuesta de presupuestos reparte lo pactado entre los presupuestos activos sobre los días que el cliente atiende, sin compensar la desviación. Sin red ni operaciones de Google.',
+    tables: ['ads_month_closes', 'ads_forecasts', 'ads_daily_campaign', 'ads_daily_coverage', 'ads_budgets', 'ads_term_proposals', 'ads_audit_items', 'ads_time_log']
+  },
+  {
+    id: 'ads-revision-informe',
+    lane: 'Avisar',
+    name: 'Informe mensual al cliente, aviso proactivo y ficha de reunión (INF-03, INF-04, INF-08)',
+    description:
+      'Pantalla «Mes e informe» de la cuenta: el informe del mes en una página y seis bloques (objetivo pactado frente a resultado; contactos sin marca aparte de los de marca y «automático sin desglose» de Performance Max y AI Max; qué hicimos y qué efecto tuvo; qué vimos fuera de los anuncios; previsión del mes próximo con el error de la anterior; lo que necesitamos de ti). Es un borrador: se edita, se copia y «Pasar a aprobación» lo crea en las comunicaciones del cliente con aprobación forzada (lo aprueba una persona en «Para ti»); la herramienta no envía nada sola. Desde el guion, el aviso al cliente de algo suyo roto (página caída, medición rota, cuenta sin servir) sigue el mismo camino. Ficha de reunión para copiar antes de cada llamada, con la respuesta sin jerga a «¿por qué han bajado los leads?».',
+    status: 'built',
+    file: 'lib/ads/revision-views.ts',
+    when: 'El borrador se genera el día 1 del mes siguiente (no pisa lo editado ni lo que ya pasó a aprobación); el aviso y la ficha, al abrir la cuenta o el mes.',
+    ai: 'Nada: textos por código. La redacción con IA no se ha puesto (decisión del paso 7: el código ya da las cifras y una persona revisa todo).',
+    code: 'createClientMessage del núcleo con forceApproval y clave única ads-informe:<cuenta>:<mes> o ads-aviso:<hallazgo>:<episodio>. Sin contacto que reciba «informes» o «avisos», lo dice y no crea nada. Nunca cuota de impresiones ni CTR en el informe. Cuentas simuladas: solo copiar.',
+    tables: ['ads_client_reports', 'ads_client_pendings', 'client_messages', 'client_contacts']
+  },
+  {
+    id: 'ads-revision-guion',
+    lane: 'Decidir',
+    name: 'Guion de revisión de 7 puntos y resumen de la semana (INF-02)',
+    description:
+      'En la cuenta, el expediente como documento de traspaso: 1 medición, 2 ritmo de gasto y CPL frente a objetivo (con la previsión del mes), 3 qué cambió desde la última revisión, 4 auditoría (paso 3), 5 dónde hay margen (campañas limitadas por presupuesto con CPL dentro del objetivo, con la puerta de medición y capacidad; los escenarios llegan en el paso 10), 6 qué se espera de terceros (pendientes del cliente con fecha y hallazgos esperando a cliente o encargados) y 7 cerrar con nota, minutos y próxima fecha, con el semáforo de riesgo de baja. En Cartera, el resumen de la semana: solo las cuentas con algo que decir; el mismo resumen entra en el informe semanal de Operaciones (registerReportSection, nunca con datos simulados).',
+    status: 'built',
+    file: 'lib/ads/revision-views.ts',
+    when: 'Al abrir la cuenta o Cartera; el resumen semanal, con el informe semanal de Operaciones.',
+    ai: 'Nada.',
+    code: 'Pendientes del cliente (7.7) en su tabla; minutos por cuenta con «Marcar revisada» o «Registrar» (horas por cuenta, AGE-01). Permisos: ver con «view»; anotar, cerrar, registrar y pasar a aprobación con «edit».',
+    tables: ['ads_client_pendings', 'ads_time_log', 'ads_account_reviews', 'ads_campaign_status_daily', 'ads_change_events']
   }
 ];

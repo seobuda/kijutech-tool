@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, Briefcase, ClipboardCheck, History, Inbox, ListChecks, ListFilter, Megaphone, Target } from 'lucide-react';
+import { ArrowLeft, Briefcase, CalendarRange, ClipboardCheck, History, Inbox, ListChecks, ListFilter, Megaphone, Target } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge, EmptyState, PageContainer, PageHeader, Section, StatCard } from '@/components/ui/page';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
@@ -10,17 +10,20 @@ import { accountSignalsView } from '@/lib/ads/signals';
 import { zonedParts } from '@/lib/ads/rules';
 import { REVIEW_DAYS, REVIEW_DAYS_NO_LEVEL } from '@/lib/ads/finding-rules';
 import { FindingCard } from '../../finding-card';
-import { ProvisionalGoalButton, ReviewForm } from './account-actions';
+import { ProvisionalGoalButton } from './account-actions';
 import { AuditSection } from './audit-section';
 import { SignalsSection } from './signals-section';
 import { GoldenCasesList } from '../../golden-cases';
+import { scriptView } from '@/lib/ads/revision-views';
+import { ScriptBottom, ScriptTop } from './review-script';
 
 export const dynamic = 'force-dynamic';
 
 const ACTOR: Record<string, string> = { agencia: 'agencia', cliente: 'cliente', google: 'Google', herramienta: 'herramienta', desconocido: '—' };
 const OUTCOME = { ok: { label: 'sin problemas', tone: 'success' }, hallazgo: { label: 'con hallazgo', tone: 'danger' }, no_comprobado: { label: 'no comprobada', tone: 'warning' } } as const;
 const when = (iso: string) => new Date(iso).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const money = (v: number | null, cur: string | null) => {
+const money = (v: number | null | undefined, cur: string | null) => {
+  if (v === undefined) return '—';
   if (v === null) return '—';
   try {
     return v.toLocaleString('es-ES', { style: 'currency', currency: cur || 'EUR', maximumFractionDigits: v >= 100 ? 0 : 2 });
@@ -32,13 +35,17 @@ const money = (v: number | null, cur: string | null) => {
 // Google Ads · Cuenta (paso 2; diseño §2 y §7): expediente mínimo de una cuenta. Objetivo (provisional congelado o
 // acordado), resumen de la cartera, hallazgos (vivos y cerrados en 30 días), estado de cada regla, línea de tiempo de
 // cambios con su autor y revisiones con «Marcar revisada». Paso 3: auditoría de higiene como paso 4 del guion («¿dónde se
-// va el dinero sin resultado?»). Sin llamadas a Google.
+// va el dinero sin resultado?»). Paso 7: acuerdo de objetivos y guion de revisión de 7 puntos (el expediente como documento
+// de traspaso), con pendientes del cliente, avisos al cliente (a aprobación), riesgo de baja y minutos. Sin llamadas a Google.
 export default async function AdsAccountPage({ params }: { params: Promise<{ accountId: string }> }) {
   const user = await requirePagePermission('view');
   const { accountId } = await params;
   const [d, audit, signals, canEdit] = await Promise.all([accountDetail(user.tenantId, accountId), auditView(user.tenantId, accountId), accountSignalsView(user.tenantId, accountId), checkPermission('edit').then((r) => r.ok)]);
   if (!d || !audit || !signals) notFound();
   const today = zonedParts(new Date(), 'Europe/Madrid').date;
+  // Paso 7: guion de revisión (7 puntos), acuerdo de objetivos, riesgo de baja y pendientes del cliente.
+  const script = await scriptView(user.tenantId, accountId, d);
+  if (!script) notFound();
   const a = d.account;
   const r = d.row;
   const live = d.findings.filter((f) => f.status === 'abierto' || f.status === 'silenciado');
@@ -61,6 +68,11 @@ export default async function AdsAccountPage({ params }: { params: Promise<{ acc
             <Button asChild variant="outline" size="sm">
               <Link href="/dashboard/ads/cartera">
                 <Briefcase aria-hidden /> Cartera
+              </Link>
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <Link href={`/dashboard/ads/cuentas/${a.id}/mes`}>
+                <CalendarRange aria-hidden /> Mes e informe
               </Link>
             </Button>
             <Button asChild size="sm">
@@ -91,49 +103,52 @@ export default async function AdsAccountPage({ params }: { params: Promise<{ acc
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Section title="Objetivo" description="Del cliente (no de la cuenta). Uno provisional es un supuesto congelado, no un objetivo de negocio.">
-          {d.goal ? (
-            <div className="space-y-1 text-sm">
-              <p>
-                <Badge tone={d.goal.kind === 'acordado' ? 'success' : 'warning'}>{d.goal.kind === 'acordado' ? 'Acordado' : 'Provisional (supuesto)'}</Badge> <span className="text-muted-foreground">versión {d.goal.version}, desde el {d.goal.validFrom}</span>
+      <Section
+        title="Acuerdo de objetivos"
+        description="Del cliente (no de la cuenta). Uno provisional es un supuesto congelado, no un objetivo de negocio. Junto a cada cifra, la calidad del dato."
+        actions={
+          <Button asChild size="sm" variant="outline">
+            <Link href={`/dashboard/ads/cuentas/${a.id}/acuerdo`}>
+              <Target aria-hidden /> {script.goal.kind === 'acordado' ? 'Ver o revisar el acuerdo' : 'Pactar el acuerdo'}
+            </Link>
+          </Button>
+        }
+      >
+        {script.goal.kind ? (
+          <div className="space-y-1 text-sm">
+            <p>
+              <Badge tone={script.goal.kind === 'acordado' ? 'success' : 'warning'}>{script.goal.kind === 'acordado' ? 'Acordado' : 'Provisional (supuesto)'}</Badge>{' '}
+              {script.goal.source === 'simulado' && <Badge tone="neutral">simulado</Badge>}{' '}
+              <span className="text-muted-foreground">
+                {script.goal.version ? `versión ${script.goal.version}, ` : ''}desde el {script.goal.validFrom}
+                {script.goal.agreedBy ? ` · ${script.goal.agreedBy}` : ''}
+              </span>
+            </p>
+            <p>
+              CPL máximo: <strong>{money(script.goal.cplMax, a.currency)}</strong>
+              {script.goal.quality && <span className="text-xs text-muted-foreground"> ({script.goal.quality === 'crm' ? 'medido en CRM' : script.goal.quality === 'cliente' ? 'declarado por el cliente' : 'supuesto de sector'})</span>} · Presupuesto mensual:{' '}
+              <strong>{money(script.goal.budgetUsual, a.currency)}</strong>
+              {script.goal.budgetMin !== null && script.goal.budgetMax !== null && <span className="text-muted-foreground"> (banda {money(script.goal.budgetMin, a.currency)} a {money(script.goal.budgetMax, a.currency)})</span>}
+              {script.goal.capacityPerWeek !== null && <> · Capacidad: <strong>{script.goal.capacityPerWeek}</strong>/semana</>}
+            </p>
+            {d.goal?.baselineFrom && <p className="text-xs text-muted-foreground">Línea base congelada: {d.goal.baselineFrom} a {d.goal.baselineTo}.</p>}
+            {script.triggers.map((t) => (
+              <p key={t.key} className="text-xs text-warning-strong">
+                Toca revisar: {t.label}
               </p>
-              <p>
-                CPL máximo: <strong>{money(d.goal.cplMax, a.currency)}</strong> · Presupuesto mensual: <strong>{money(d.goal.budgetUsual, a.currency)}</strong>
-              </p>
-              {d.goal.baselineFrom && <p className="text-xs text-muted-foreground">Línea base congelada: {d.goal.baselineFrom} a {d.goal.baselineTo}.</p>}
-              {d.goal.notes && <p className="text-xs text-muted-foreground">{d.goal.notes}</p>}
-            </div>
-          ) : (
-            <div className="space-y-3 text-sm">
-              <p className="text-muted-foreground">Sin objetivo. El CPL se compara con su línea base (los 90 días anteriores a los últimos 30), sin objetivo de negocio.</p>
-              {canEdit ? <ProvisionalGoalButton accountId={a.id} allowed={d.provisional.allowed} reason={d.provisional.reason} /> : <p className="text-xs text-muted-foreground">Hace falta permiso de edición para fijarlo.</p>}
-            </div>
-          )}
-        </Section>
-
-        <Section title="Revisión de cuenta" description={`Guion: medición, ritmo y CPL, qué cambió, dónde se va el dinero y qué se espera de terceros. Cadencia según el nivel del cliente (${levelLabel}).`}>
-          <div className="space-y-3">
-            {r && (
-              <p className="text-sm">
-                {r.lastReview ? `Última: ${when(r.lastReview.at)}${r.lastReview.by ? ` por ${r.lastReview.by}` : ''}.` : 'Nunca revisada.'} {r.nextReview ? `Próxima: ${r.nextReview}.` : ''}{' '}
-                {r.reviewOverdue && <Badge tone="warning">toca revisar</Badge>}
-              </p>
-            )}
-            {canEdit ? <ReviewForm accountId={a.id} suggestedNext={d.suggestedNextReview} levelLabel={levelLabel} /> : <p className="text-xs text-muted-foreground">Hace falta permiso de edición para marcarla revisada.</p>}
-            {d.reviews.length > 0 && (
-              <ul className="divide-y border-t pt-2 text-sm">
-                {d.reviews.map((rv, i) => (
-                  <li key={i} className="py-1.5">
-                    <span className="text-xs text-muted-foreground">{when(rv.at)}{rv.by ? ` · ${rv.by}` : ''}{rv.next ? ` · próxima ${rv.next}` : ''}</span>
-                    <div>{rv.note}</div>
-                  </li>
-                ))}
-              </ul>
-            )}
+            ))}
           </div>
-        </Section>
-      </div>
+        ) : (
+          <div className="space-y-3 text-sm">
+            <p className="text-muted-foreground">Sin objetivo. El CPL se compara con su línea base (los 90 días anteriores a los últimos 30), sin objetivo de negocio.</p>
+            {canEdit ? <ProvisionalGoalButton accountId={a.id} allowed={d.provisional.allowed} reason={d.provisional.reason} /> : <p className="text-xs text-muted-foreground">Hace falta permiso de edición para fijarlo.</p>}
+          </div>
+        )}
+      </Section>
+
+      <Section title="Guion de revisión" description={`Lo que hace falta el día de la revisión profunda, en 7 puntos. Cadencia según el nivel del cliente (${levelLabel}).`}>
+        <ScriptTop s={script} d={d} />
+      </Section>
 
       <Section
         title="4 · ¿Dónde se va el dinero sin resultado?"
@@ -149,6 +164,11 @@ export default async function AdsAccountPage({ params }: { params: Promise<{ acc
         <SignalsSection accountId={a.id} view={signals} canEdit={canEdit} today={today} />
       </Section>
 
+      <Section title="Guion de revisión · 5 a 7" description="Margen, lo que esperamos de terceros y cierre de la revisión.">
+        <ScriptBottom s={script} d={d} canEdit={canEdit} levelLabel={levelLabel} />
+      </Section>
+
+      <div id="hallazgos" />
       <Section title={`Hallazgos abiertos (${live.length})`} description="Los vivos de esta cuenta, con su evidencia y las respuestas del gestor.">
         {live.length ? (
           <div className="space-y-3">

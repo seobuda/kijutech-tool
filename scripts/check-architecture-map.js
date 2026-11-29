@@ -188,6 +188,11 @@ if (adsPrompts.length && !adsCode.includes('registerPromptEvalSuite(')) fail('Lo
 // Paso 5 (lo que no se ve desde las métricas, 29 nov 2026): sus piezas y sus reglas (allRuleDefs en signal-rules.ts).
 for (const f of ['lib/ads/signals.ts', 'lib/ads/signal-rules.ts', 'lib/ads/golden-labels.ts']) if (!adsSrc.includes(`'${f}'`)) fail(`La pieza ${f} (paso 5 de Google Ads) no aparece en el mapa de Google Ads.`);
 for (const k of uniq(all(/kind: '([a-z_]+)', sources:/g, read('lib/ads/signal-rules.ts')))) if (!adsSrc.includes(`«${k}»`)) fail(`La regla «${k}» (paso 5 de Google Ads) no aparece en el mapa de Google Ads.`);
+// Paso 7 (revisión, cierre de mes, previsión e informe al cliente, 29 nov 2026): sus piezas en el mapa, el apartado del
+// informe semanal registrado y la rutina diaria colgada de la tarea «google ads».
+for (const f of ['lib/ads/revision.ts', 'lib/ads/revision-rules.ts', 'lib/ads/revision-views.ts']) if (!adsSrc.includes(`'${f}'`)) fail(`La pieza ${f} (paso 7 de Google Ads) no aparece en el mapa de Google Ads.`);
+if (!/registerReportSection\('ads'/.test(read('lib/ads/register.ts'))) fail('El resumen semanal de Google Ads no está registrado en el informe semanal (registerReportSection en lib/ads/register.ts).');
+if (!/runRevisionDaily\(/.test(read('lib/ads/register.ts'))) fail('La rutina diaria del paso 7 de Google Ads (runRevisionDaily) no está colgada de la tarea del planificador.');
 
 function schemaSrcForAgt() {
   return read('lib/db/schema.ts');

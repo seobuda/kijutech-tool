@@ -1008,3 +1008,81 @@ con Opus; el revisor de código pasa sobre el diff.
 | M14 | Copia antes de migrar | §11 (hecha) |
 | M15 | Foto de estado | `observations` + `worst_primary_status`; políticas: la peor del día |
 | M16 | Pruebas de contrato | §9: no cuentan como GOO-07 hasta sustituirlas por la primera respuesta real |
+
+## Paso revision
+
+**Paso 7 del orden de construcción (investigación 13.2)** · **Fecha:** 29 nov 2026 · **Rama:** `feature/ads-revision` ·
+**Migración:** `0089_ads_revision.sql` · **Capacidades:** INF-02, INF-03, INF-04, INF-07, INF-08, PLAN-01, AGE-02, AGE-04,
+ESC-05 y NEG-01 completo (2.2). Todo por código, sin IA. Nada escribe en Google Ads y **nada sale hacia un cliente sin una
+persona**: el informe y los avisos entran en las comunicaciones del núcleo con `forceApproval`.
+
+### P7.1 Qué se construyó
+
+| Pieza | Dónde | Qué hace |
+|---|---|---|
+| Guion de revisión (7.1) | `cuentas/[accountId]` + `review-script.tsx` | 1 medición · 2 ritmo y CPL (con la previsión del mes) · 3 qué cambió desde la última revisión (por autor) · 4 auditoría (paso 3, sin cambios) · 5 dónde hay margen (campañas limitadas por presupuesto con CPL dentro del objetivo; cerrado si la medición está rota o la capacidad llena; escenarios en el paso 10) · 6 terceros (pendientes del cliente con fecha y vencidos, hallazgos esperando al cliente o encargados, avisos al cliente) · 7 cerrar (nota, minutos, próxima fecha, riesgo de baja). Lo que aún no existe dice en qué paso llega |
+| Acuerdo de objetivos (NEG-01) | `cuentas/[accountId]/acuerdo` | Formulario con versiones (`ads_goals` + columnas `agreement`, con el formulario entero, y `change_reason`). CPL máximo **calculado** con la fórmula 2.2 (nunca a mano), banda de presupuesto, capacidad total y por servicio, calendario comercial, lead válido / cualificado / quién lo marca, reglas del cliente, con quién y cuándo, calidad de cada dato. Disparadores: provisional ≥ 90 días, 6 meses, dos meses fuera de banda |
+| Cierre de mes (INF-07) | `cuentas/[accountId]/mes`, `ads_month_closes` | Día −5: cuadre previo con la proyección. Día 1: final (gasto, CPL, banda, días sin confirmar). «Cerrar el mes» congela, con la factura de Google (opcional) para cuadrar. Propuesta de presupuestos diarios del mes siguiente (R2, a mano) |
+| Previsión (PLAN-01 + ESC-05) | `ads_forecasts` | Rango P10-P50-P90 del mes siguiente; se guarda una vez y no se rehace; al cerrar el mes, su error se publica (pantalla e informe) |
+| Registro de valor (AGE-04) | cierre e informe | Regla de honestidad: gasto expuesto solo de hechos; términos excluidos como rango «0 a X, no concluyente»; nunca «te hemos ahorrado» |
+| Riesgo de baja (AGE-02) | guion (punto 7) y resumen semanal | Semáforo: CPL alto dos meses, leads −30 %, el cliente toca presupuestos, usuario nuevo, peticiones vencidas, informe sin pasar a envío. Sin renovación ni quejas (no hay dato; queda dicho) |
+| Informe mensual (INF-03) | `ads_client_reports` | Seis bloques; marca aparte; «automático sin desglose» (PMax y campañas con AI Max según la auditoría); previsión como rango con el error de la anterior; «lo que necesitamos de ti» (pendientes y hallazgos esperando al cliente). Nunca cuota de impresiones ni CTR |
+| Aviso al cliente (INF-04) | guion (punto 6) | Borrador sin jerga para página caída, medición rota o cuenta sin servir; «Pasar a aprobación» |
+| Ficha de reunión (INF-08) | pantalla Mes | Qué pasó, qué hicimos, qué funcionó, qué pedimos y no ha hecho, qué proponemos, y «¿por qué han bajado los leads?» en versión cliente |
+| Resumen de la semana (INF-02) | Cartera y `registerReportSection('ads')` | Solo las cuentas con algo que decir; el mismo texto va al informe semanal de Operaciones (nunca con datos simulados) |
+| Pendientes del cliente (7.7) | `ads_client_pendings` | Qué se pidió, a quién, cuándo y para cuándo; hecho / descartado |
+| Horas por cuenta (AGE-01) | `ads_time_log` | Minutos al cerrar la revisión o con «Registrar» en el mes |
+
+**Rutina diaria:** dentro de la tarea del planificador «google ads» (bloque horario), una vez al día desde las 07:00 de
+Madrid (`state.lastRevisionRun`), `runRevisionDaily`: previsiones que faltan (las de los 6 meses anteriores, reconstruidas y
+marcadas), error de las de meses cerrados, cierre final y borrador del informe del mes pasado, y desde el día −5 el cierre
+previo y la previsión del mes siguiente. Cero operaciones de Google, cero IA. No hay tarea ni tipo de trabajo nuevo (así no
+se toca `ADS_JOB`, compartido).
+
+### P7.2 Decisiones (protocolo de decisión, versión corta: todas reversibles y sin línea roja)
+
+**D1. El acuerdo vive en `ads_goals` ampliada (columna `agreement` jsonb), no en tabla nueva ni en el núcleo.**
+*Arquitecto:* las columnas que leen las reglas (CPL máximo, banda, capacidad) ya existen; lo demás es formulario.
+*Comercial (quien pacta con el cliente):* versiones con motivo y calidad del dato; la cuota no la ve el gestor.
+*Seguridad:* la cuota viaja al navegador solo si es administrador; si guarda un gestor, se conserva la anterior.
+Alternativas: tabla `ads_agreements` aparte (duplica versión y vigencia), núcleo (tocar el núcleo por un único usuario;
+descartado por la regla de CLAUDE.md), no hacer nada (el provisional seguiría siendo el único objetivo). Sigue siendo
+candidato al núcleo junto a `ads_clients` (§3.3). Matiz sin resolver: el gestor ve el CPL máximo y los datos del cliente, así
+que puede deducir la cuota **por lead**; la cuota mensual no se le enseña.
+
+**D2. Sin IA para redactar.** La directiva pide código primero; el informe sale de cifras ya calculadas y una persona lo
+revisa siempre. Redactar con Sonnet (INF-03 «C → So») añadiría coste, examen y riesgo de cifras alteradas para un texto que
+hoy es de plantilla. Se puede añadir después como «Mejorar el texto» (prompt por migración, examen y tope de Ads).
+
+**D3. El informe y el aviso salen por `createClientMessage` del núcleo con `forceApproval`.** Mismo camino que el informe
+del SEO (`lib/seo/vivo`): destinatarios por tipo (`informes`, `avisos`), aprobación del dueño en «Para ti», clave única
+(`ads-informe:<cuenta>:<mes>`, `ads-aviso:<hallazgo>:<episodio>`). Ads no importa ningún módulo. Alternativas: solo copiar
+(se pierde el registro de lo enviado) o un envío propio (incumpliría que todo lo que sale hacia un cliente pasa por el
+núcleo). Sin contacto que reciba ese tipo, no se crea nada y se dice.
+
+**D4. Previsión: binomial negativa sobre la tasa leads/gasto.** μ = gasto previsto × conversiones/coste de 90 días cerrados
+(sin los 7 últimos) × índice estacional propio × parte del mes que el cliente atiende; k = 1/CV² de la tasa mensual (12
+meses, acotado 2-200; k = 2 con menos de 3 meses). Sin 5 conversiones de base no hay cifra. Alternativas: Poisson (rango
+demasiado estrecho para estas cuentas, 5.1), media móvil sin rango (PLAN-01 pide rango), modelo con IA (no hace falta). Las
+previsiones de meses pasados se **reconstruyen** con los datos anteriores al mes y su **gasto real** (aíslan el error de la
+tasa) y se marcan «reconstruida»: no se presentan como publicadas en su momento.
+
+**D5. Estacionalidad (ESC-05) solo con el histórico propio de Ads.** Mismo mes de años anteriores frente a los 12 meses de
+alrededor, acotado 0,6-1,6; sin ese dato, 1, y se dice. Search Console, GBP y DataForSEO quedan fuera (Ads no los importa;
+habría que publicarlos por el núcleo).
+
+**D6. Pendientes del cliente en Ads** (`ads_client_pendings`). 7.7 los quiere como entidad propia; el núcleo no la tiene.
+Candidato al núcleo como «peticiones al cliente» compartidas con SEO.
+
+### P7.3 Lo no verificado y lo pendiente
+
+- **Número de la migración.** El brief daba `when = 1797000000000 + 89 × 1000000` (= 1797089000000), **menor** que el de la
+  0086 (1797300000000). El migrador de Drizzle solo aplica migraciones con `when` mayor que el de la última aplicada
+  (`pg-core/dialect.js`), así que se la saltaría. Se usa **1797600000000** (sigue la serie 0084-0086, de 100.000.000 en
+  100.000.000). Lo mismo afecta a 0087 y 0088 de las otras ramas: revisarlo al fusionar.
+- Cartera sigue leyendo el objetivo de `ads_goals` (`latestGoals`): en simulado, el acuerdo de muestra se ve en la cuenta,
+  pero Cartera compara con la línea base (las simuladas no tienen cliente).
+- La factura de Google no se descarga (9.2): se teclea al cerrar el mes.
+- Riesgo de baja sin renovación de contrato, quejas ni respuesta al lead del CRM (no hay dato).
+- Escenarios de presupuesto (PLAN-02), reducción honesta (PLAN-03) y revisión trimestral (PLAN-05): paso 10.
+- El informe es por cuenta: un cliente con dos cuentas recibe dos borradores (unificar si aparece el caso).
