@@ -3,7 +3,7 @@
 > **Documento vivo y de referencia.** Recoge todo lo que existe, cómo funciona, qué está decidido, qué se ha probado y qué falta. Se actualiza al cerrar cada paso de trabajo (junto al documento de sesión y al Mapa Visual).
 > **No contiene claves, contraseñas ni valores de `.env`** (solo sus nombres).
 
-**Fecha de esta versión:** 2026-11-29. **Último cambio (rama `feature/ads-fable-tanda1`, migración aditiva **0093**):** **Google Ads: tanda 1 de la revisión crítica y «Avisos y tareas»**. Primero, los 7 fallos P0 de `docs/ads/REVISION-FABLE-29NOV.md` (§6.82):
+**Fecha de esta versión:** 2026-11-29. **Último cambio (rama `feature/ads-fable-tanda2`, migración **0094** de solo datos):** **Google Ads: tanda 2 de la revisión crítica** (§6.84): reglas horarias (desbocada, parada con festivos, presupuesto agotado, ritmo del mes), medición inflada y estado de Smart Bidding, y lote de términos (léxico que no niega lo que vende, juez de la cola larga, R2 nunca con un clic, prompt del juez v2), con las seis correcciones de la revisión experta de Fable 5.2 y el plan hasta la cuenta real (`docs/ads/PLAN-HASTA-CUENTA-REAL.md`). **Antes (rama `feature/ads-fable-tanda1`, migración aditiva **0093**, desplegada el 29 nov en `bdbf5ccf`):** **Google Ads: tanda 1 de la revisión crítica y «Avisos y tareas»**. Primero, los 7 fallos P0 de `docs/ads/REVISION-FABLE-29NOV.md` (§6.82):
 - las alarmas de «cero» calculadas día a día, con dos niveles;
 - las consultas dudosas aisladas, con una sonda de compatibilidad de la API;
 - los importes con punto de millar, el motivo de separación que se borraba, «deshacer» y «reabrir» hallazgos, «sin leads» frente a «sin datos» y el enlace a Google Ads.
@@ -911,6 +911,67 @@ Diseño aprobado: `docs/DISENO-TECNICO-HITO2.md`. El proyecto tiene una pestaña
 **Sus webs frente a la del cliente (24 nov, rama `feature/seo-competencia-webs`, sin migración).** `lib/seo/competencia/compare.ts` (reglas puras) y `crawlCompetitors` / `competitorComparison` en `competencia.ts`. Al confirmar un competidor (o con «Rastrear sus webs» en Proyectos → Palabras) se rastrean 50 páginas de su web con el rastreador del núcleo (objetivo `competidor`), hasta 5 competidores directos y como mucho una vez por web cada 30 días. Se compara con el último rastreo de la web del cliente: servicios de la ficha con página propia (sin contar etiquetas, categorías ni autores), datos estructurados (los subtipos de LocalBusiness cuentan como LocalBusiness), mediana de respuesta del servidor y de palabras. Salen frases con lo que le falta al cliente. La búsqueda de competencia guarda además, por competidor, los **huecos**: búsquedas donde sale él y la web del cliente no (top 20); se ven en la lista de competidores. **Núcleo:** el rastreador ordena las URLs del sitemap por longitud de ruta (portada y secciones antes que el blog), para que un rastreo con tope vea primero las páginas principales.
 
 **Integración Google Places (25 nov, rama `feature/places-integracion`, sin migración).** Nuevo proveedor `places` en `lib/agentes/integrations.ts`: clave de API de «Places API (New)», cifrada en `agt_integrations`. Al guardarla se prueba con `testPlaces`, que pide solo el id de una ficha de ejemplo. Servirá para la nota, el número de reseñas y las últimas reseñas de la competencia; la descarga todavía no está hecha.
+
+### 6.84 Google Ads · Tanda 2 de la revisión crítica: reglas horarias, medición inflada, Smart Bidding y lote de términos (29 nov 2026, migración 0094 de solo datos)
+
+**Plan y revisiones:** `docs/ads/PLAN-HASTA-CUENTA-REAL.md` es el plan de Fable 5.2 hasta «listo para conectar una cuenta
+real». Recoge:
+- la robustez (§1, la §4 que faltaba en la revisión);
+- la revisión de la tanda 1 y de «Avisos y tareas»;
+- el backlog en las tandas 3 a 6;
+- la lista del día de la cuenta real;
+- las decisiones de Enric (E1-E8).
+
+`docs/ads/REVISION-FABLE-TANDA2.md` es su revisión experta de esta tanda: «desplegar con cambios», con seis bloqueantes, ya
+corregidos.
+
+**Ramas:** `feature/ads-t2-horarias`, `feature/ads-t2-medicion-puja` y `feature/ads-t2-terminos`, integradas en
+`feature/ads-fable-tanda2` junto con las correcciones. Cada parte tiene su apartado «Mejora …» y el de «Tanda 2: correcciones
+de la revisión experta» al final de `docs/ads/DISENO-TECNICO-ADS.md`.
+
+**Reglas horarias y del mes:**
+- **D4, parada:** se compara con lo esperado hoy en el tramo, que se alarga de 3 a 8 h si hace falta. Un presupuesto ya
+  gastado no es parada. La rama diaria usa la mediana del mismo día de la semana en 4 semanas.
+- **Festivos:** salen del calendario del diagnóstico (`calendarFor`) y llevan el aviso al parte con confianza media.
+- **D3, desbocada:** un día por encima de 2,1 × su presupuesto. Solo interrumpe si el exceso pasa del suelo. El mes, desde
+  el día 8. Se ha quitado el texto falso sobre Google.
+- **D6, presupuesto agotado:** 3 de 7 días, con confirmación por la cuota perdida o por la tarde.
+- **D10, ritmo del mes:**
+  - la forma sale de 4 semanas y el nivel, de los últimos 7 días;
+  - queda «sin comprobar» tras un cambio de presupuesto o con el historial de cambios sin sincronizar;
+  - la banda se estrecha según avanza el mes;
+  - recomienda el diario que cuadra con la referencia.
+
+**Medición y puja:**
+- **D9, medición inflada:** es una rama del hallazgo 12.
+  - Alarma: p < 0,1 % y el doble de la tasa.
+  - Con una segunda señal basta 1,5 veces la tasa. Las señales son: recuento «todas», más conversiones que clics, acción
+    cambiada o el CRM por debajo de la suma de acciones.
+  - Sin una señal que lo pruebe no afirma «inflada» y va con confianza media.
+  - La auditoría marca «todas» en una acción de lead.
+- **G3, Smart Bidding:** `lib/ads/bidding-status.ts`, compartido con el diagnóstico. Rebaja a confianza media los
+  hallazgos estadísticos de una campaña que está aprendiendo o limitada, pero no la parada, el agotado ni las desbocadas
+  del día y del mes.
+
+**Lote de términos:**
+- **D7, léxico:**
+  - «gratis» junto a presupuesto, consulta o cita es compra;
+  - hay excepciones por sector;
+  - las calles con nombre de ciudad no cuentan como otra ciudad;
+  - «precio», «opiniones» y «presupuesto» nunca se proponen como fragmento;
+  - «gratis» sola, siempre R2.
+- **D8, juez:**
+  - desde 1 clic;
+  - lo poco parecido va primero;
+  - la cola entra lote a lote: el tope cuenta solo las preguntas nuevas y se mezcla de forma determinista;
+  - el fragmento culpable lo busca el código.
+- **Paquete C:** `checkApplyRequest` rechaza en el servidor todo lo que no sea R0 o R1, así que las n-gramas R2 ya
+  aprobadas dejan de aplicarse con un clic.
+- **Prompt:** `ads_juez_terminos` v2 (migración **0094**, solo datos, idempotente y sin pisar un prompt editado). Su examen
+  pasa a 6 fichas y 30 términos. **Queda apagado hasta pasar el examen en producción.**
+
+**Pruebas:** `ads-horarias` (32), `ads-medicion-puja` (29), `ads-terminos-d7d8` (14) y las de las correcciones. Batería
+completa en serie: 105 archivos y 1384 pruebas.
 
 ### 6.83 Google Ads · Avisos y tareas: quién recibe qué, por dónde, y tareas con aprobación (29 nov 2026, migración aditiva 0093)
 
@@ -2039,7 +2100,7 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
 
 ## 10. Base de datos
 
-**Total: 241 tablas en el esquema, 70 `ads_*`** (contadas por `pgTable(` en `lib/db/schema.ts`; la cifra anterior, 202, se quedaba corta; la **0093** añade las 5 de avisos y tareas y la columna `ops_requests.source_key`, §6.83; la integración del 29 nov suma 30: la **0092** añade las 9 de planificación, §6.80; la **0091** las 7 de leads, §6.79; la **0090** las 5 de escritura, §6.78; la **0089** las 5 de revisión y dos columnas en `ads_goals`, §6.77; la **0088** las 4 del diagnóstico, §6.81. **Diario de Drizzle:** 0084-0086 con `when` 1797100000000-1797300000000; 0087 → 1797400000000; 0088 → 1797500000000; 0089 → 1797600000000; 0090 → 1797700000000; 0091 → 1797800000000; 0092 → 1799200000000; 0093 → 1799300000000. Drizzle salta en silencio una migración con `when` menor que la última aplicada: por eso la 0088 entra en la integración antes de desplegar. Antes: la **0087** añade `ads_closures` y `ads_golden_cases` y siete columnas `form_*` en `ads_landing_urls`, §6.76; la **0086** añade las 7 `ads_term*` del lote de términos, §6.75; la **0084** añade las 22 `ads_*` del módulo Google Ads, §6.72; la **0074** añade `seo_briefs`, §6.57; la **0073** añade `seo_demand` y la columna `seo_rank_checks.top10_urls`, §6.55; la **0072** añade `seo_change_log` y `seo_money_pages`, §6.54; la **0071** añade `seo_geogrid_runs` y `seo_geogrid_points`, §6.51; la **0070** añade `seo_local_places` y `seo_local_snapshots`, §6.50; la **0069** añade `seo_rank_keywords` y `seo_rank_checks`, §6.49; la **0067** añade `crawl_pages.facts`, §6.47; desde la **0066**, ver §6.46: `seo_speed_checks`; desde la **0065**, SEO parte 0, ver §6.44: `seo_data_spend`; desde la **0062**, Hito 2 SEO, ver §6.39: `seo_topics`, `seo_topic_queries` y `seo_text_embeddings`, y columnas nuevas en `client_competitors`, `est_analyses` y `est_suggestions`; desde la **0061**, Hito 1 SEO, ver §6.38: `interventions` y `kb_feed_items` del núcleo, `seo_dossier_facts`, `seo_plan_items` y `seo_reviews` del módulo SEO, y la columna `clients.business_type`; 16 del núcleo desde la **0060**, cimientos de la plataforma, ver §6.36: `project_assets`, `client_contact_subscriptions`, `client_messages`, `jobs`, `job_schedules`, `gsc_properties`, `gsc_queries`, `gsc_pages`, `gsc_daily` —particionada por mes—, `gsc_daily_totals`, `gsc_daily_country`, `gsc_monthly`, `crawl_runs`, `crawl_pages`, `crawl_links` y `findings`; además, columnas nuevas en `projects`, `clients`, `tenants` y `ops_requests`; `ops_team_avatars` y `agt_agent_avatars` desde la 0058, fotos del equipo, y la columna `ops_team_profiles.department_key`, ver §6.33; `agt_team_questions` desde la 0057, dudas del equipo al jefe de operaciones, ver §6.30; `kb_categories` y `kb_articles` desde la 0056, base de conocimiento del núcleo, ver §6.29; `ops_telegram_bots` y `agt_departments` desde la 0055, organigrama, ver §6.28; 18 núcleo —con `clients`, `client_contacts`, `client_locations`, `client_assets`, `client_competitors` y `client_memory` desde la 0048—, 15 SEO, 8 IA (`ai_prompt_evals` desde la 0059, examen de prompts, ver §8), **42 `ops_*`** (las 3 `ops_sim_*` de las pruebas simuladas desde la 0054, ver §6.27) y 6 `agt_*` del módulo Agentes 5 `perf_*` del módulo Rendimiento (0049, ver §6.23) y 15 `est_*` del módulo Estrategia (13 en la 0050 y `est_analyses` y `est_suggestions` en la 0051, ver §6.24 y §6.25) y 3 `sys_error_*` del registro de errores del núcleo (0052, ver §6.26); `ops_client_senders` se eliminó y `ops_client_memory` pasó a ser `client_memory`). Las últimas: `ops_agent_actions` (0040), `ops_health_incidents` (0043), `ops_work_events` (0044, jornada real; ver §6.18) y `ops_task_times` (0045, tiempos de tarea; ver §6.19). La revisión de autonomía no añade tablas: el calendario y la última copia diaria van en `ops_settings` (claves `calendar` y `backup_last_at`). Los conteos de filas de abajo son de la base local del 30 oct (orientativos).
+**Total: 241 tablas en el esquema, 70 `ads_*`** (contadas por `pgTable(` en `lib/db/schema.ts`; la cifra anterior, 202, se quedaba corta; la **0093** añade las 5 de avisos y tareas y la columna `ops_requests.source_key`, §6.83; la integración del 29 nov suma 30: la **0092** añade las 9 de planificación, §6.80; la **0091** las 7 de leads, §6.79; la **0090** las 5 de escritura, §6.78; la **0089** las 5 de revisión y dos columnas en `ads_goals`, §6.77; la **0088** las 4 del diagnóstico, §6.81. **Diario de Drizzle:** 0084-0086 con `when` 1797100000000-1797300000000; 0087 → 1797400000000; 0088 → 1797500000000; 0089 → 1797600000000; 0090 → 1797700000000; 0091 → 1797800000000; 0092 → 1799200000000; 0093 → 1799300000000; 0094 (solo datos, prompt del juez v2) → 1799400000000. Drizzle salta en silencio una migración con `when` menor que la última aplicada: por eso la 0088 entra en la integración antes de desplegar. Antes: la **0087** añade `ads_closures` y `ads_golden_cases` y siete columnas `form_*` en `ads_landing_urls`, §6.76; la **0086** añade las 7 `ads_term*` del lote de términos, §6.75; la **0084** añade las 22 `ads_*` del módulo Google Ads, §6.72; la **0074** añade `seo_briefs`, §6.57; la **0073** añade `seo_demand` y la columna `seo_rank_checks.top10_urls`, §6.55; la **0072** añade `seo_change_log` y `seo_money_pages`, §6.54; la **0071** añade `seo_geogrid_runs` y `seo_geogrid_points`, §6.51; la **0070** añade `seo_local_places` y `seo_local_snapshots`, §6.50; la **0069** añade `seo_rank_keywords` y `seo_rank_checks`, §6.49; la **0067** añade `crawl_pages.facts`, §6.47; desde la **0066**, ver §6.46: `seo_speed_checks`; desde la **0065**, SEO parte 0, ver §6.44: `seo_data_spend`; desde la **0062**, Hito 2 SEO, ver §6.39: `seo_topics`, `seo_topic_queries` y `seo_text_embeddings`, y columnas nuevas en `client_competitors`, `est_analyses` y `est_suggestions`; desde la **0061**, Hito 1 SEO, ver §6.38: `interventions` y `kb_feed_items` del núcleo, `seo_dossier_facts`, `seo_plan_items` y `seo_reviews` del módulo SEO, y la columna `clients.business_type`; 16 del núcleo desde la **0060**, cimientos de la plataforma, ver §6.36: `project_assets`, `client_contact_subscriptions`, `client_messages`, `jobs`, `job_schedules`, `gsc_properties`, `gsc_queries`, `gsc_pages`, `gsc_daily` —particionada por mes—, `gsc_daily_totals`, `gsc_daily_country`, `gsc_monthly`, `crawl_runs`, `crawl_pages`, `crawl_links` y `findings`; además, columnas nuevas en `projects`, `clients`, `tenants` y `ops_requests`; `ops_team_avatars` y `agt_agent_avatars` desde la 0058, fotos del equipo, y la columna `ops_team_profiles.department_key`, ver §6.33; `agt_team_questions` desde la 0057, dudas del equipo al jefe de operaciones, ver §6.30; `kb_categories` y `kb_articles` desde la 0056, base de conocimiento del núcleo, ver §6.29; `ops_telegram_bots` y `agt_departments` desde la 0055, organigrama, ver §6.28; 18 núcleo —con `clients`, `client_contacts`, `client_locations`, `client_assets`, `client_competitors` y `client_memory` desde la 0048—, 15 SEO, 8 IA (`ai_prompt_evals` desde la 0059, examen de prompts, ver §8), **42 `ops_*`** (las 3 `ops_sim_*` de las pruebas simuladas desde la 0054, ver §6.27) y 6 `agt_*` del módulo Agentes 5 `perf_*` del módulo Rendimiento (0049, ver §6.23) y 15 `est_*` del módulo Estrategia (13 en la 0050 y `est_analyses` y `est_suggestions` en la 0051, ver §6.24 y §6.25) y 3 `sys_error_*` del registro de errores del núcleo (0052, ver §6.26); `ops_client_senders` se eliminó y `ops_client_memory` pasó a ser `client_memory`). Las últimas: `ops_agent_actions` (0040), `ops_health_incidents` (0043), `ops_work_events` (0044, jornada real; ver §6.18) y `ops_task_times` (0045, tiempos de tarea; ver §6.19). La revisión de autonomía no añade tablas: el calendario y la última copia diaria van en `ops_settings` (claves `calendar` y `backup_last_at`). Los conteos de filas de abajo son de la base local del 30 oct (orientativos).
 
 **Núcleo / plantilla:** `tenants` 1 · `users` 2 · `roles` 4 · `user_roles` 1 · `projects` 1 · `modules` 1 · `project_modules` 0 · `teams` 2 · `team_members` 2 · `invitations` 0 · `activity_logs` 10 (`teams`, `team_members` e `invitations` son restos de la plantilla pendientes de limpieza).
 
@@ -2180,6 +2241,20 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
 **Google Ads, integración (29 nov, rama `feature/ads-integracion`):**
 - El diagnóstico (§6.81) está en sombra: encender el hallazgo 13 cuando la puntuación de la sombra lo avale.
 - Desplegada el 29 nov (`03ce4869`, 0084-0092).
+
+**Google Ads, tanda 2 (29 nov, §6.84):**
+- **Tras desplegar:** pasar en IA → Prompts el examen del juez de términos v2, que queda apagado hasta entonces. Comprobar
+  que `terminosJuezGastoMin` no esté guardado a 0,25 en `ads_settings.state.thresholds`.
+- **A la tanda 3** (revisión experta):
+  - festivos nacionales y autonómicos precargados, porque el calendario está vacío y diciembre es la peor fecha;
+  - guardas extra de la parada;
+  - la desbocada del mes por días de servicio;
+  - G3 solo con «aprendiendo»;
+  - el juez apagado con la medición inflada.
+- **Calibración:** calibrar 2,1, 1,5 y el 70 % del CRM con la repetición de 90 días (lote 3C). La causa `desbocada3d:` pasa a
+  `desbocadadia:` y `desbocadames:`, así que un aviso vivo al desplegar se cerrará y reabrirá una vez.
+- **Decisiones de Enric:** E1-E8 de `docs/ads/PLAN-HASTA-CUENTA-REAL.md` §3.3. La principal es el acceso Basic del token,
+  E1.
 
 **Google Ads, tanda 1 y avisos y tareas (29 nov, §6.82 y §6.83):**
 - **D1:** queda el punto 6 de la revisión: repetir 90 días de histórico de cada cuenta real y contar cuántas veces salta
@@ -2394,6 +2469,7 @@ Cada uno con su nodo en el nivel 1 del Mapa Visual:
 - **Deuda técnica:** ver §16 (nodo propio en el mapa con sus 4 partidas).
 
 ## 18. Cronología de la construcción
+- **29 nov, Google Ads: tanda 2 de la revisión crítica** (rama `feature/ads-fable-tanda2`, migración **0094** de solo datos): reglas horarias, medición inflada, Smart Bidding y lote de términos, con las correcciones de la revisión experta de Fable 5.2 y su plan hasta la cuenta real (§6.84). 1384 pruebas en serie. Ver `docs/sessions/2026-11-29-13-ads-*.md`, `2026-11-29-14-ads-tanda2-correcciones-fable.md` y `2026-11-29-15-ads-tanda2-integracion.md`.
 - **29 nov, Google Ads: tanda 1 de la revisión crítica y «Avisos y tareas»** (rama `feature/ads-fable-tanda1`, migración aditiva **0093**): D1, D2 y UX P0 (§6.82); reparto de avisos por persona y canal y tareas con aprobación (§6.83), con el diseño auditado por Opus 5.5. Batería completa en serie: 1297 pruebas. Ver los documentos de sesión `2026-11-29-11-ads-*` y `2026-11-29-12-ads-tanda1-integracion.md`.
 - **29 nov, Google Ads: despliegue de la integración** (`03ce4869`, migraciones 0084-0092): pasos 1-10 y diagnóstico en producción, todo en sombra o apagado.
 - **29 nov, Google Ads: integración del paso 6** (misma rama): fusión de `feature/ads-diagnostico` (0088, §6.81), con el simulador ajustado para que el competidor de la Clínica no tape las llamadas a cero del paso 5. 1233 pruebas en verde.
