@@ -456,7 +456,13 @@ export async function markCalibrationExample(tenantId: string, id: string, mark:
   // Revisor: solo ids de ejemplos de la repetición guardada (nada de claves inventadas).
   const where = findExample(await loadCalibration(tenantId), id);
   if (!where) throw new CalibrationError('Ese ejemplo ya no está en la última repetición: recarga la página.');
-  await setMark(tenantId, id, mark, where, userId);
+  try {
+    await setMark(tenantId, id, mark, where, userId);
+  } catch (e) {
+    // Revisor: la cuenta del ejemplo se borró después de la repetición (clave ajena de ads_accounts).
+    if ((e as { code?: string; cause?: { code?: string } })?.code === '23503' || (e as { cause?: { code?: string } })?.cause?.code === '23503') throw new CalibrationError('La cuenta de ese ejemplo ya no existe: repite los 90 días.');
+    throw e;
+  }
 }
 
 export type CalibrationView = {

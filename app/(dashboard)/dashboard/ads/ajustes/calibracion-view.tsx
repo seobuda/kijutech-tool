@@ -122,7 +122,7 @@ export function CalibracionView({ view }: { view: View }) {
                           <div className="mt-1 max-w-md text-xs text-muted-foreground">{v.text}</div>
                           {v.useful && v.useful.decided > 0 && (
                             <div className="mt-1 max-w-md text-xs">
-                              En la vida real: {v.useful.useful} de {v.useful.decided} avisos útiles{v.useful.verdict === 'ruidosa' ? ' (ruidosa)' : ''}.{' '}
+                              Con las respuestas a los avisos y estas marcas: {v.useful.useful} de {v.useful.decided} útiles{v.useful.verdict === 'ruidosa' ? ' (ruidosa)' : ''}.{' '}
                               <Link href="/dashboard/ads/aprendizaje" className="underline">
                                 {v.useful.proposal ? 'Ver la propuesta de umbral' : 'Ver en Aprendizaje'}
                               </Link>

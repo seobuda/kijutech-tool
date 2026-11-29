@@ -20,7 +20,14 @@ const eur = (v: number | null) => (v === null ? '—' : v.toLocaleString('es-ES'
 export default async function AdsLearningPage() {
   const user = await requirePagePermission('view');
   const isAdmin = (await checkPermission('admin')).ok;
-  const [v, useful] = await Promise.all([agencyView(user.tenantId, isAdmin), usefulnessView(user.tenantId)]);
+  // Revisor: si la tasa de útiles falla, el resto de Aprendizaje se enseña igual.
+  const [v, useful] = await Promise.all([
+    agencyView(user.tenantId, isAdmin),
+    usefulnessView(user.tenantId).catch((e) => {
+      console.error('[ads] tasa de avisos útiles:', e instanceof Error ? e.message : e);
+      return null;
+    })
+  ]);
   return (
     <PageContainer className="space-y-6">
       <PageHeader
@@ -52,7 +59,7 @@ export default async function AdsLearningPage() {
         title="Avisos útiles (APR-07)"
         description="Qué parte de cada aviso sirvió de verdad, según lo que respondió la gente. Si un aviso es ruidoso, se propone un umbral más callado; lo aprueba una persona de administración, nunca cambia solo."
       >
-        <UsefulnessView view={useful} isAdmin={isAdmin} />
+        {useful ? <UsefulnessView view={useful} isAdmin={isAdmin} /> : <p className="text-sm text-destructive">No se pudo calcular la tasa de avisos útiles ahora mismo (detalle en el registro). Recarga en un momento.</p>}
       </Section>
 
       <Section title="Memoria de resultados por tipo de acción" description="Solo resultados medidos de los últimos 12 meses. Con estos volúmenes, «no concluyente» será lo más frecuente, y se dice. Nunca deja de proponer algo por esto: solo lo enseña junto a la propuesta.">

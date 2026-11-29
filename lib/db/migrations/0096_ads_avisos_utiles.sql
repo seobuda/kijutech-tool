@@ -59,7 +59,7 @@ SELECT
   ((s."state"->'calibration'->>'at')::timestamptz AT TIME ZONE 'UTC'),
   left(coalesce(s."state"->'calibration'->>'by', 'semanal'), 120),
   CASE WHEN s."state"->'calibration'->>'mode' = 'real' THEN 'real' ELSE 'sim' END,
-  coalesce((s."state"->'calibration'->>'days')::integer, 90),
+  CASE WHEN s."state"->'calibration'->>'days' ~ '^\d{1,4}$' THEN (s."state"->'calibration'->>'days')::integer ELSE 90 END,
   s."state"->'calibration'->'accounts'
 FROM "ads_settings" s
 WHERE jsonb_typeof(s."state"->'calibration') = 'object'
@@ -67,7 +67,8 @@ WHERE jsonb_typeof(s."state"->'calibration') = 'object'
   AND s."state"->'calibration'->>'at' ~ '^\d{4}-\d{2}-\d{2}T'
 ON CONFLICT ("tenant_id") DO NOTHING;
 
--- Copia de las marcas (solo las válidas).
+-- Copia de las marcas (solo las válidas). El estado no guardaba cuándo se marcó cada una: quedan con la fecha de la
+-- migración (entran en la ventana de la tasa de avisos útiles como si fueran de hoy).
 INSERT INTO "ads_calibration_marks" ("tenant_id", "example_id", "mark")
 SELECT s."tenant_id", m.key, m.value
 FROM "ads_settings" s

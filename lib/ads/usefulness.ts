@@ -10,7 +10,7 @@ import 'server-only';
 //
 // Lo que NO mide (se dice en pantalla): lo que no se avisó y luego fue un problema (la otra mitad, con los casos de oro y
 // la repetición de 90 días), y los avisos que nadie respondió (no se cuentan ni como útiles ni como ruido).
-import { and, desc, eq, gte, inArray } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { adsAccounts, adsFindingResponses, adsFindings, adsThresholdDecisions } from '@/lib/db/schema';
 import { KIND_INFO, RESPONSES, type FindingKind, type ResponseKind } from '@/lib/ads/finding-rules';
@@ -97,7 +97,7 @@ export function usefulVerdict(c: UsefulCounts): { decided: number; useful: numbe
 /** El umbral que hace más callada cada regla y cómo se mueve un paso (siempre hacia avisar menos). */
 export const KNOBS: Partial<Record<FindingKind, { key: keyof Thresholds; step: (v: number) => number; why: string }>> = {
   campana_parada_desbocada: { key: 'caidaPct', step: (v) => v + 0.1, why: 'pide una caída de impresiones mayor frente a la semana anterior' },
-  ritmo_gasto: { key: 'ritmoBanda', step: (v) => v * 1.5, why: 'ensancha la banda del ritmo desde el día 16' },
+  ritmo_gasto: { key: 'ritmoBanda', step: (v) => v * 1.5, why: 'ensancha la banda del ritmo desde el día 16; si el ruido llega en la primera quincena, las bandas de los días 1 a 15 se cambian a mano en Ajustes' },
   pausado_aportaba: { key: 'pausadoPct', step: (v) => v * 2, why: 'solo avisa si lo pausado aportaba más parte de los leads' },
   medicion_rota: { key: 'medicionAlfa', step: (v) => v / 10, why: 'pide una racha a cero diez veces más improbable antes de llamarla rota' },
   lead_no_llega: { key: 'leadsAlfa', step: (v) => v / 10, why: 'pide un silencio de leads diez veces más improbable' },
@@ -277,7 +277,10 @@ async function loadFacts(tenantId: string, simulated: boolean, from: Date): Prom
 
 /** Las marcas de la calibración, con su regla y su cuenta (las copiadas de antes se buscan en la repetición guardada). */
 async function loadMarkFacts(tenantId: string, accountIds: Set<string>, from: Date): Promise<MarkFact[]> {
-  const [rows, st] = await Promise.all([loadMarkRows(tenantId), loadCalibration(tenantId)]);
+  const rows = (await loadMarkRows(tenantId)).filter((m) => m.markedAt >= from);
+  // Solo las marcas copiadas de antes (sin regla ni cuenta) necesitan la repetición guardada; las que ya no están en ella
+  // no se pueden atribuir y quedan fuera de la tasa.
+  const st = rows.some((m) => !m.kind || !m.accountId) ? await loadCalibration(tenantId) : null;
   const out: MarkFact[] = [];
   for (const m of rows) {
     if (m.markedAt < from) continue;
@@ -343,24 +346,30 @@ export async function decideThresholdProposal(
   note: string | null,
   apply: (key: keyof Thresholds, value: number) => Promise<void>
 ): Promise<ThresholdProposal> {
-  const view = await usefulnessView(tenantId);
-  const k = view.kinds.find((x) => x.kind === kind);
-  const p = k?.proposal;
-  if (!k || !p) throw new UsefulnessError('Ya no hay ninguna propuesta para ese aviso: recarga la página.');
-  if (p.key !== expect.key || p.to !== expect.to) throw new UsefulnessError('La propuesta ha cambiado desde que abriste la página: recarga y vuelve a mirarla.');
-  if (decision === 'aprobada') await apply(p.key, p.to);
-  await db.insert(adsThresholdDecisions).values({
-    tenantId,
-    kind,
-    thresholdKey: p.key,
-    fromValue: String(p.from),
-    toValue: String(p.to),
-    decision,
-    useful: k.useful,
-    noise: k.decided - k.useful,
-    note: note ? note.slice(0, 500) : null,
-    decidedBy: user.id,
-    decidedByName: user.name.slice(0, 120)
+  // Revisor: en una transacción con un candado por agencia y aviso. Dos personas aprobando a la vez: la segunda espera,
+  // recalcula, ve la decisión de la primera (la cuenta se reinició) y no encuentra propuesta. El rastro se escribe antes
+  // de cambiar el umbral: si el cambio falla, la transacción deshace el rastro; nunca queda un umbral movido sin rastro.
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`ads_umbral:${tenantId}:${kind}`}))`);
+    const view = await usefulnessView(tenantId);
+    const k = view.kinds.find((x) => x.kind === kind);
+    const p = k?.proposal;
+    if (!k || !p) throw new UsefulnessError('Ya no hay ninguna propuesta para ese aviso: recarga la página.');
+    if (p.key !== expect.key || p.to !== expect.to) throw new UsefulnessError('La propuesta ha cambiado desde que abriste la página: recarga y vuelve a mirarla.');
+    await tx.insert(adsThresholdDecisions).values({
+      tenantId,
+      kind,
+      thresholdKey: p.key,
+      fromValue: String(p.from),
+      toValue: String(p.to),
+      decision,
+      useful: k.useful,
+      noise: k.decided - k.useful,
+      note: note ? note.slice(0, 500) : null,
+      decidedBy: user.id,
+      decidedByName: user.name.slice(0, 120)
+    });
+    if (decision === 'aprobada') await apply(p.key, p.to);
+    return p;
   });
-  return p;
 }
