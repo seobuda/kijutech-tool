@@ -2035,3 +2035,61 @@ Diseño, alternativas y auditoría en `docs/ads/DISENO-AVISOS-TAREAS.md` (manda 
   cierra.
 - **Pantallas:** Google Ads → Ajustes → Avisos y tareas (admin); en Hoy, «Tareas por aprobar» y «Solo lo mío»; en Para ti,
   «Google Ads: tareas por aprobar» (`ownerOnly`).
+
+## Mejora D3, D4, D6 y D10: alarmas horarias y diarias de parada, desbocada, agotado y ritmo (revisión del 29 nov, §1, P1/P2)
+
+Rama `feature/ads-t2-horarias`. Sin migración. Reglas puras en `lib/ads/finding-rules.ts`; umbrales en el bloque
+«Mejora D3, D4, D6 y D10» de `lib/ads/thresholds.ts` (editables en Ajustes); pruebas con valores calculados a mano en
+`tests/ads-horarias.test.ts`.
+
+**D4 · «Parada» (reglas 1 y 4).**
+- Por horas: `paradaMinImpresiones` pasa a ser **impresiones esperadas** en el tramo de hoy (media del mismo tramo en las
+  semanas de referencia), de partida **12** (antes, 20 sumadas en 4 semanas = 5 esperadas). El tramo empieza en las 3
+  últimas horas de servicio y se alarga hacia atrás, como mucho `paradaMaxHoras` (8), hasta que lo esperado llegue a 12;
+  si hoy hubo alguna impresión en el tramo alargado, no está parada (`stoppedWindow`).
+- Si hoy la campaña (o todas las campañas del presupuesto compartido) ya gastó el `paradaAgotadoPct` (90 %) de su
+  presupuesto diario, el cero no es «parada»: se anota en el motivo y lo trata la regla 8. En la regla 1, solo si todas las
+  campañas activas lo han agotado.
+- Diaria: ayer frente a la **mediana** del mismo día de la semana de las 4 semanas anteriores (al menos 2 con dato, sin
+  festivos y sin días anteriores al inicio de la campaña), no frente a un solo día. Confianza alta con 3 o más semanas.
+- Festivos: el **mismo calendario del diagnóstico** (no hay otro): `calendarFor` en `lib/ads/diagnosis-store.ts` junta
+  `ads_diag_events` (de la cuenta y de la agencia), el calendario del núcleo (`externalEvents`) y, en simulado, el de
+  `sim.ts`; el diagnóstico pasa a usarlo también. `buildAccountInput` carga los festivos de las últimas 5 semanas. Si hoy o
+  ayer es festivo, la «parada» y «la cuenta no sirve por falta de impresiones» van al **parte** con confianza y gravedad
+  media y lo dicen en la evidencia; los festivos no entran en las semanas de referencia. Si el calendario falla, las reglas
+  siguen sin festivos (como antes).
+
+**D3 · «Desbocada» diaria.** Se quita «3 días > 1,3 × 3 × el presupuesto» y su umbral (`desbocadaFactor3Dias`): Google
+puede gastar hasta el doble del diario cualquier día; el límite es mensual (30,4 × el diario). Dos hechos que sí son
+anomalías, por presupuesto (los compartidos una vez):
+- (a) un día de los 3 últimos por encima de `desbocadaDiaFactor` (2) × su presupuesto: interrupción si ese día gastó ≥ 3 ×
+  el suelo; si no, parte. Causa `desbocadadia:<cuenta>:<presupuesto>`.
+- (b) desde el día `desbocadaMesDesdeDia` (8), el gasto del mes hasta ayer por encima de 30,4 × el diario × días
+  transcurridos ÷ días del mes × `desbocadaMesFactor` (1,15), con el mes completo. Parte. Causa `desbocadames:…`.
+- Con un cambio del importe de ese presupuesto dentro de la ventana (historial de cambios `CAMPAIGN_BUDGET`, por su
+  recurso o por una campaña que lo usa; un cambio de nombre no cuenta) no se evalúa: «sin comprobar» con el motivo
+  (`uncheckedCauses`), para no comparar el gasto de esos días con el presupuesto de hoy.
+
+**D6 · «Presupuesto agotado antes de las 14:00» (regla 8).** Hace falta (a) que el acumulado llegue al 98 % antes de la
+hora en `agotadoMinDias` (3) de los últimos 7 días con latido guardado (tras un cambio del importe, solo cuentan los días
+siguientes), y (b) una confirmación: cuota perdida por presupuesto de 7 días ≥ `agotadoCuotaPerdida` (10 %), **ponderada
+por impresiones elegibles** (impresiones ÷ cuota, al menos 3 días con dato), o impresiones de 14:00 a 20:00 de esos días
+por debajo del `agotadoTardePct` (40 %) de las de sus semanas de referencia. Sin ninguna de las dos medibles, «sin
+comprobar». Con maximizar conversiones sin objetivo de CPA ni de ROAS en todas sus campañas, «para que lo sepas» (gravedad
+baja) con el texto «limitada por presupuesto por diseño: solo importa si el CPL está dentro del máximo». La frase «el resto
+del día sale poco o nada» se sustituye por «Hoy (o el día D) alcanzó su presupuesto a las HH:00; en los últimos 7 días ha
+pasado N veces». La foto de la cuenta lleva ahora la cuota y la perdida por presupuesto de cada día (de `ext`), la
+estrategia de puja y si lleva objetivo.
+
+**D10 · Ritmo del mes.** `monthPace` proyecta lo que falta del mes (hoy incluido) con el gasto medio de la cuenta **por día
+de la semana** de las 4 semanas que terminan ayer (solo días completos; un día de la semana con menos de 2 usa la media de
+todos; sin ninguno, lineal como antes). La pantalla de Cartera usa la misma función. Banda que se estrecha (`paceBand`):
+±20 % hasta el día 10 (`ritmoBandaInicio`), ±15 % del 11 al 15 (`ritmoBandaMedia`) y ±10 % desde el 16 (`ritmoBanda`). La
+evidencia añade la cifra recomendada: «para acabar el mes en X, la suma de presupuestos diarios debería pasar de A a unos
+B» (B = A × lo que falta de la referencia ÷ lo que falta de la proyección; supone que el gasto sigue al presupuesto).
+
+**Lo que no está verificado.** Que Google no cobre más del doble del diario en un día ni más de 30,4 × en el mes es la regla
+publicada de Google, no comprobada con una cuenta real; el retraso del dato horario sigue en 2 h (prueba 4 de la sección 5
+de la revisión); la confirmación «por la tarde» no ve una campaña agotada **todos** los días (sus semanas de referencia
+también están agotadas): para ese caso está la cuota perdida. El modo sombra de 90 días (prueba 6) sigue siendo la puerta
+de salida de estas alarmas.
