@@ -28,6 +28,9 @@ export type Thresholds = {
   medicionMinConversiones: number;
   medicionAlfa: number;
   medicionKDefecto: number;
+  /** Mejora D1: sospecha de medición rota (solo con una segunda señal) y mínimo de la prueba de la cuenta entera. */
+  medicionAlfaSospecha: number;
+  medicionMinConversionesCuenta: number;
   /** Paso 3 (auditoría de higiene, diseño §13.2): socios de búsqueda avalados (conversiones y CPL frente a Google). */
   auditSociosMinConv: number;
   auditSociosFactorCpl: number;
@@ -124,7 +127,10 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
   cambioDias: 7,
   medicionMinConversiones: 30,
   medicionAlfa: 0.001,
-  medicionKDefecto: 2,
+  // Mejora D1: 5 hasta calibrar con 90 días de histórico (con 2 y la fórmula antigua, 1 lead al día tardaba 61 días en avisar).
+  medicionKDefecto: 5,
+  medicionAlfaSospecha: 0.02,
+  medicionMinConversionesCuenta: 15,
   auditSociosMinConv: 3,
   auditSociosFactorCpl: 1.2,
   auditZonaFueraPct: 0.1,
@@ -189,7 +195,9 @@ export const THRESHOLD_LIMITS: Record<keyof Thresholds, { min: number; max: numb
   cambioDias: { min: 1, max: 29, label: 'Cambio ajeno: días hacia atrás' },
   medicionMinConversiones: { min: 5, max: 1000, label: 'Medición: conversiones mínimas en 8 semanas' },
   medicionAlfa: { min: 0.00001, max: 0.05, label: 'Medición: umbral α (probabilidad de un cero así en una cuenta sana)' },
-  medicionKDefecto: { min: 0.5, max: 50, label: 'Medición: k por defecto (dispersión)' },
+  medicionKDefecto: { min: 0.5, max: 50, label: 'Medición, leads y llamadas: k por defecto (dispersión) cuando hay pocos datos para estimarla' },
+  medicionAlfaSospecha: { min: 0.0001, max: 0.1, label: 'Medición: umbral de sospecha (solo avisa con una segunda señal: CRM, formulario cambiado o prueba del formulario)' },
+  medicionMinConversionesCuenta: { min: 5, max: 1000, label: 'Medición: conversiones mínimas en 8 semanas de la cuenta entera (suma de acciones)' },
   auditSociosMinConv: { min: 1, max: 100, label: 'Auditoría · socios: conversiones mínimas de socios en 30 días para avalarlos' },
   auditSociosFactorCpl: { min: 1, max: 5, label: 'Auditoría · socios: CPL de socios como mucho estas veces el de Google' },
   auditZonaFueraPct: { min: 0.01, max: 1, label: 'Auditoría · zona: parte del gasto fuera de la zona segmentada (0,10 = 10 %)' },

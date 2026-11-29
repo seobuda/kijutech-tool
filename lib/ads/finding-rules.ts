@@ -303,7 +303,60 @@ export function nbZeroProbability(mu: number, k: number): number {
   return Math.pow(k / (k + mu), k);
 }
 
+/**
+ * Mejora D1 (revisión del 29 nov): P(N días seguidos a cero) si cada día es una binomial negativa independiente de
+ * esperanza e_d y dispersión k: Π (k / (k + e_d))^k. Es coherente con `estimateK`, que mide k con datos DIARIOS; aplicar
+ * la fórmula de una ventana a la suma de la racha supone que toda la racha comparte una sola «mala suerte» (lo más
+ * pesimista posible) y retrasaba la alarma semanas. Se suma en logaritmos para no perder precisión con rachas largas.
+ * Con k infinito o no válido, la de Poisson: e^(−Σe).
+ */
+export function nbZeroRunProbability(days: { e: number }[], k: number): number {
+  const poisson = !Number.isFinite(k) || k <= 0;
+  let log = 0;
+  for (const d of days) {
+    if (!(d.e > 0)) continue;
+    log += poisson ? -d.e : -k * Math.log1p(d.e / k);
+  }
+  return Math.exp(log);
+}
+
 export const K_MAX = 50;
+
+/**
+ * Mejora D1: suma mínima de e² de la base para fiarse de la k estimada. Con datos de Poisson, el error típico del
+ * estimador de 1/k es ≈ √(2 / Σe²): con Σe² ≥ 50 queda en ±0,2. Con 0,5 conversiones al día y 56 días (Σe² = 14) el
+ * estimador oscila entre k ≈ 2,5 y el tope, y la latencia de la alarma sería casi aleatoria.
+ */
+export const K_MIN_SUM_E2 = 50;
+
+export type KInfo = { k: number; source: 'datos' | 'defecto' | 'pocos_datos' };
+
+/**
+ * k con su procedencia. Con datos suficientes, la estimada. Con pocos, la de partida, salvo que los datos muestren MÁS
+ * dispersión que ella (k menor): entonces esa, que es la prudente. Así el ruido del estimador nunca hace la alarma más
+ * agresiva que el valor por defecto.
+ */
+export function estimateKInfo(days: { x: number; e: number }[], fallback: number): KInfo {
+  const useful = days.filter((d) => d.e > 0);
+  const sumE2 = useful.reduce((s, d) => s + d.e ** 2, 0);
+  const est = estimateK(days, fallback);
+  if (useful.length >= 28 && sumE2 >= K_MIN_SUM_E2) return { k: est, source: 'datos' };
+  if (useful.length >= 28 && est < fallback) return { k: est, source: 'pocos_datos' };
+  return { k: fallback, source: 'defecto' };
+}
+
+/** Texto de la evidencia: qué k se usó y de dónde sale. */
+export function kText(ki: KInfo): string {
+  const k = ki.k.toFixed(1);
+  if (ki.source === 'datos') return `k = ${k}, estimada con sus 8 semanas`;
+  if (ki.source === 'pocos_datos') return `k = ${k}: pocos datos para estimarla, se usa la dispersión que muestran porque es más prudente que la de partida`;
+  return `k = ${k} por defecto: pocos datos para estimarla`;
+}
+
+/** Probabilidad para la evidencia: «< 0,01 %» o con dos decimales. */
+export function pctText(p: number): string {
+  return p < 0.0001 ? '< 0,01 %' : `${(p * 100).toFixed(2)} %`;
+}
 
 /**
  * Dispersión k por momentos con la esperanza de cada día (clics × tasa): 1/k = Σ((x − e)² − x) / Σ e². Si no hay más
@@ -660,8 +713,57 @@ export function ruleDisapprovedWithSpend(a: AccountInput): RuleResult {
   return { outcome: findings.length ? 'hallazgo' : 'ok', reason: null, findings, dataThrough: addDays(a.today, -1) };
 }
 
-// --- Regla 12: medición rota (5.1; binomial negativa, R5 G2) -----------------------------------------------------------
+// --- Regla 12: medición rota (5.1; binomial negativa día a día, R5 G2, mejora D1) ---------------------------------------
 
+/** Resultado de la prueba de «racha a cero» de una serie de conversiones frente a sus 8 semanas previas. */
+export type ZeroRunTest =
+  | { status: 'pocos'; convBase: number }
+  | { status: 'sin_racha' }
+  | { status: 'fuera_banda' }
+  | { status: 'probada'; run: number; runFrom: string; clicksRun: number; rate: number; mu: number; ki: KInfo; p0: number };
+
+/**
+ * Días seguidos a cero hasta ayer (solo días cubiertos: uno sin cubrir corta la racha), su base de 8 semanas por fecha de
+ * conversión y la probabilidad de ese cero DÍA A DÍA (mejora D1): la esperanza de cada día de la racha son sus clics por
+ * la tasa de la base. Solo si los clics están en su banda habitual: si no, la causa es de entrega (reglas 1 y 4).
+ */
+export function zeroRunTest(a: AccountInput, conv: (day: string) => number, clicksOn: (day: string) => number, minConv: number): ZeroRunTest {
+  const yesterday = addDays(a.today, -1);
+  let start = yesterday;
+  let run = 0;
+  while (run < 90 && a.covered.has(start) && conv(start) === 0) {
+    run++;
+    start = addDays(start, -1);
+  }
+  const runFrom = addDays(yesterday, -(run - 1));
+  const baseTo = addDays(runFrom, -1);
+  const baseFrom = addDays(baseTo, -55);
+  const baseDays: string[] = [];
+  for (let d = baseFrom; d <= baseTo; d = addDays(d, 1)) if (a.covered.has(d)) baseDays.push(d);
+  const convBase = baseDays.reduce((s, d) => s + conv(d), 0);
+  const clicksBase = baseDays.reduce((s, d) => s + clicksOn(d), 0);
+  if (baseDays.length < 50 || convBase < minConv || clicksBase <= 0) return { status: 'pocos', convBase };
+  if (run === 0) return { status: 'sin_racha' };
+  const rate = convBase / clicksBase;
+  const runDays: string[] = [];
+  for (let d = runFrom; d <= yesterday; d = addDays(d, 1)) runDays.push(d);
+  const clicksRun = runDays.reduce((s, d) => s + clicksOn(d), 0);
+  const meanRun = clicksRun / run;
+  const meanBase = clicksBase / baseDays.length;
+  if (meanRun < meanBase * 0.5 || meanRun > meanBase * 2) return { status: 'fuera_banda' };
+  const ki = estimateKInfo(baseDays.map((d) => ({ x: conv(d), e: clicksOn(d) * rate })), a.t.medicionKDefecto);
+  const p0 = nbZeroRunProbability(runDays.map((d) => ({ e: clicksOn(d) * rate })), ki.k);
+  return { status: 'probada', run, runFrom, clicksRun, rate, mu: clicksRun * rate, ki, p0 };
+}
+
+/**
+ * Regla 12 con dos niveles (mejora D1). Alarma: p < `medicionAlfa`, como siempre. Sospecha: p < `medicionAlfaSospecha`,
+ * al menos 2 días y una segunda señal independiente (el CRM sí recibió leads de Google, el formulario cambió o la prueba
+ * del formulario falla); va con confianza «media». Sin segunda señal, la sospecha solo queda en el motivo y su hallazgo
+ * vivo no se resuelve a ciegas. Además de cada acción primaria (sin las de llamada), una prueba de la cuenta entera con
+ * la suma de todas ellas y su propio mínimo (`medicionMinConversionesCuenta`): así una cuenta con 20 formularios en 8
+ * semanas también se comprueba. Si alguna acción ya avisa, la de la cuenta calla (es la misma causa).
+ */
 export function ruleMeasurementBroken(a: AccountInput): RuleResult {
   const yesterday = addDays(a.today, -1);
   if (!a.covered.has(yesterday)) return { outcome: 'no_comprobado', reason: `ayer (${yesterday}) aún no está completo`, findings: [], dataThrough: null };
@@ -676,71 +778,92 @@ export function ruleMeasurementBroken(a: AccountInput): RuleResult {
   const findings: FindingDraft[] = [];
   const thin: string[] = [];
   const offBand: string[] = [];
+  const suspectAlone: string[] = [];
   const unchecked: string[] = [];
+
+  const judge = (z: Extract<ZeroRunTest, { status: 'probada' }>, label: string, causeKey: string, scope: { action: string | null; actions?: string[] }) => {
+    const alarm = z.p0 < a.t.medicionAlfa;
+    const signals = measurementSignals(a, z.runFrom, yesterday);
+    if (!alarm) {
+      if (z.p0 >= a.t.medicionAlfaSospecha || z.run < 2) return;
+      if (!signals.second.length) {
+        suspectAlone.push(`${label} (${pctText(z.p0)} en ${z.run} días)`);
+        unchecked.push(causeKey);
+        return;
+      }
+    }
+    const whole = scope.action === null;
+    const what = whole ? `ninguna acción principal de la cuenta (${label})` : `«${label}»`;
+    findings.push(
+      draft({
+        kind: 'medicion_rota',
+        scope: 'cuenta',
+        campaignNativeId: null,
+        causeKey,
+        channel: 'parte',
+        severity: 'media',
+        title: `${alarm ? 'Medición rota' : 'Posible medición rota'}: ${what} lleva ${z.run} días a cero con los clics de siempre`,
+        lines: [
+          `Última conversión antes del ${z.runFrom} (contadas por fecha de conversión).`,
+          `Con ${Math.round(z.clicksRun)} clics y su tasa de las 8 semanas previas (${(z.rate * 100).toFixed(2)} %), lo esperado eran ${z.mu.toFixed(1)} conversiones.`,
+          `Probabilidad de un cero así en una cuenta sana: ${pctText(z.p0)} (binomial negativa día a día, ${kText(z.ki)}).`,
+          ...(whole ? [`Prueba de la cuenta entera: suma todas sus acciones principales salvo las de llamada (basta con ${a.t.medicionMinConversionesCuenta} conversiones en 8 semanas aunque ninguna acción llegue sola a ${a.t.medicionMinConversiones}).`] : []),
+          ...(alarm ? [] : [`Es una sospecha, no una alarma: por debajo del ${pctText(a.t.medicionAlfaSospecha)} pero no del ${pctText(a.t.medicionAlfa)}. Se avisa porque hay una segunda señal (abajo).`]),
+          ...signals.lines,
+          'Mira la etiqueta o la importación de esa acción antes de tocar pujas o presupuestos.'
+        ],
+        data: { action: scope.action, ...(scope.actions ? { actions: scope.actions } : {}), level: alarm ? 'alarma' : 'sospecha', run: z.run, mu: round2(z.mu), p0: z.p0, k: round2(z.ki.k), kSource: z.ki.source, clicks: z.clicksRun, rate: z.rate, secondSignals: signals.second },
+        exposure: null,
+        confidence: alarm && z.run >= 3 ? 'alta' : 'media'
+      })
+    );
+  };
+
   for (const act of primary) {
     const conv = (day: string) => convIdx.get(`${act.resourceName}|${day}`) ?? 0;
-    // Días seguidos a cero hasta ayer (solo días cubiertos: un día sin cubrir corta la racha).
-    let start = yesterday;
-    let run = 0;
-    while (run < 90 && a.covered.has(start) && conv(start) === 0) {
-      run++;
-      start = addDays(start, -1);
-    }
-    const runFrom = addDays(yesterday, -(run - 1));
-    // 8 semanas previas a la racha (por fecha de conversión).
-    const baseTo = addDays(runFrom, -1);
-    const baseFrom = addDays(baseTo, -55);
-    const baseDays: string[] = [];
-    for (let d = baseFrom; d <= baseTo; d = addDays(d, 1)) if (a.covered.has(d)) baseDays.push(d);
-    const convBase = baseDays.reduce((s, d) => s + conv(d), 0);
-    const clicksBase = baseDays.reduce((s, d) => s + clicksOn(d), 0);
     const label = act.name ?? act.resourceName;
-    if (baseDays.length < 50 || convBase < a.t.medicionMinConversiones || clicksBase <= 0) {
-      thin.push(`${label} (${Math.round(convBase)} en 8 semanas)`);
-      unchecked.push(`medicion:${a.accountId}:${act.resourceName}`.slice(0, 300));
-      continue;
-    }
-    if (run === 0) continue;
-    const rate = convBase / clicksBase;
-    let clicksRun = 0;
-    for (let d = runFrom; d <= yesterday; d = addDays(d, 1)) clicksRun += clicksOn(d);
-    const meanRun = clicksRun / run;
-    const meanBase = clicksBase / baseDays.length;
-    // Solo si los clics están en su banda habitual: si no, la causa es de entrega (reglas 1 y 4), no de medición.
-    if (meanRun < meanBase * 0.5 || meanRun > meanBase * 2) {
+    const causeKey = `medicion:${a.accountId}:${act.resourceName}`.slice(0, 300);
+    const z = zeroRunTest(a, conv, clicksOn, a.t.medicionMinConversiones);
+    if (z.status === 'pocos') {
+      thin.push(`${label} (${Math.round(z.convBase)} en 8 semanas)`);
+      unchecked.push(causeKey);
+    } else if (z.status === 'fuera_banda') {
       offBand.push(label);
-      unchecked.push(`medicion:${a.accountId}:${act.resourceName}`.slice(0, 300));
-      continue;
-    }
-    const mu = clicksRun * rate;
-    const k = estimateK(baseDays.map((d) => ({ x: conv(d), e: clicksOn(d) * rate })), a.t.medicionKDefecto);
-    const p0 = nbZeroProbability(mu, k);
-    if (p0 < a.t.medicionAlfa) {
-      findings.push(
-        draft({
-          kind: 'medicion_rota',
-          scope: 'cuenta',
-          campaignNativeId: null,
-          causeKey: `medicion:${a.accountId}:${act.resourceName}`.slice(0, 300),
-          channel: 'parte',
-          severity: 'media',
-          title: `Medición rota: «${label}» lleva ${run} días a cero con los clics de siempre`,
-          lines: [
-            `Última conversión antes del ${runFrom} (contadas por fecha de conversión).`,
-            `Con ${Math.round(clicksRun)} clics y su tasa de las 8 semanas previas (${(rate * 100).toFixed(2)} %), lo esperado eran ${mu.toFixed(1)} conversiones.`,
-            `Probabilidad de un cero así en una cuenta sana: ${p0 < 0.0001 ? '< 0,01 %' : `${(p0 * 100).toFixed(2)} %`} (binomial negativa, k = ${k.toFixed(1)}).`,
-            ...measurementCrossCheck(a, runFrom, yesterday),
-            'Mira la etiqueta o la importación de esa acción antes de tocar pujas o presupuestos.'
-          ],
-          data: { action: act.resourceName, run, mu: round2(mu), p0, k: round2(k), clicks: clicksRun, rate },
-          exposure: null,
-          confidence: run >= 3 ? 'alta' : 'media'
-        })
-      );
-    }
+      unchecked.push(causeKey);
+    } else if (z.status === 'probada') judge(z, label, causeKey, { action: act.resourceName });
   }
-  const notes = [thin.length ? `sin datos para afirmar: ${thin.join(', ')}` : '', offBand.length ? `clics fuera de su banda (causa de entrega): ${offBand.join(', ')}` : ''].filter(Boolean);
-  if (!findings.length && thin.length === primary.length) return { outcome: 'ok', reason: `sin datos para afirmar: menos de ${a.t.medicionMinConversiones} conversiones en 8 semanas`, findings: [], dataThrough: yesterday, uncheckedCauses: unchecked };
+
+  // Prueba de la cuenta entera. Con una sola acción que ya se probó sola sería la misma serie: se omite.
+  const wholeKey = `medicion:${a.accountId}:cuenta`;
+  let wholeThin = false;
+  let wholeNote = '';
+  if (findings.length) {
+    // Alguna acción ya avisa: el agregado sería la misma causa; su hallazgo vivo (si lo hay) queda sustituido.
+  } else if (primary.length > 1 || thin.length === 1) {
+    const sum = (day: string) => primary.reduce((s, act) => s + (convIdx.get(`${act.resourceName}|${day}`) ?? 0), 0);
+    const names = primary.map((x) => x.name ?? x.resourceName);
+    const label = names.length > 3 ? `${names.slice(0, 3).join(', ')} y ${names.length - 3} más` : names.join(', ');
+    const z = zeroRunTest(a, sum, clicksOn, a.t.medicionMinConversionesCuenta);
+    if (z.status === 'pocos') {
+      wholeThin = true;
+      unchecked.push(wholeKey);
+    } else if (z.status === 'fuera_banda') {
+      unchecked.push(wholeKey);
+    } else if (z.status === 'probada') {
+      judge(z, label, wholeKey, { action: null, actions: primary.map((x) => x.resourceName) });
+      if (!findings.length && thin.length) wholeNote = 'la cuenta entera sí se comprobó (suma de sus acciones principales)';
+    } else if (thin.length) wholeNote = 'la cuenta entera sí se comprobó (suma de sus acciones principales)';
+  }
+
+  const notes = [
+    thin.length ? `sin datos para afirmar: ${thin.join(', ')}` : '',
+    wholeNote,
+    offBand.length ? `clics fuera de su banda (causa de entrega): ${offBand.join(', ')}` : '',
+    suspectAlone.length ? `sospecha sin segunda señal, no se avisa: ${suspectAlone.join(', ')}` : ''
+  ].filter(Boolean);
+  if (!findings.length && thin.length === primary.length && wholeThin) {
+    return { outcome: 'ok', reason: `sin datos para afirmar: menos de ${a.t.medicionMinConversiones} conversiones en 8 semanas por acción y menos de ${a.t.medicionMinConversionesCuenta} en la cuenta`, findings: [], dataThrough: yesterday, uncheckedCauses: unchecked };
+  }
   return { outcome: findings.length ? 'hallazgo' : 'ok', reason: notes.join('; ') || null, findings, dataThrough: yesterday, uncheckedCauses: unchecked };
 }
 
@@ -751,11 +874,13 @@ export function isCallAction(x: Pick<ActionIn, 'category' | 'type' | 'name'>): b
 }
 
 /**
- * MED-03 firma (a) y MED-16 en la evidencia de la medición rota: qué dice el CRM de esos mismos días (si sigue recibiendo
- * leads de anuncios, falla la etiqueta y no la entrega) y si el formulario de alguna página con gasto cambió entonces.
+ * MED-03 firma (a), MED-16 y MED-18 en la evidencia de la medición rota: qué dice el CRM de esos mismos días (si sigue
+ * recibiendo leads de anuncios, falla la etiqueta y no la entrega), si el formulario de alguna página con gasto cambió
+ * entonces y si la prueba sin envío deja de verlo. `second`: las que cuentan como segunda señal para la sospecha (D1).
  */
-export function measurementCrossCheck(a: Pick<AccountInput, 'crm' | 'landing'>, from: string, to: string): string[] {
+export function measurementSignals(a: Pick<AccountInput, 'crm' | 'landing'>, from: string, to: string): { lines: string[]; second: string[] } {
   const out: string[] = [];
+  const second: string[] = [];
   const crm = a.crm;
   if (crm && crm.health === 'sana' && crm.completeThrough && crm.dataFrom && crm.dataFrom <= from) {
     const until = crm.completeThrough < to ? crm.completeThrough : to;
@@ -767,14 +892,30 @@ export function measurementCrossCheck(a: Pick<AccountInput, 'crm' | 'landing'>, 
       all += d.total;
     }
     if (until >= from) {
-      if (paid > 0) out.push(`En esos días el CRM sí recibió ${paid} lead${paid > 1 ? 's' : ''} de anuncios de Google: falla la etiqueta de conversión, no la entrega (firma a).`);
-      else if (all > 0) out.push(`El CRM recibió ${all} lead${all > 1 ? 's' : ''} en esos días, ninguno de anuncios: mira también la entrega (hallazgo 5) y los UTM.`);
+      if (paid > 0) {
+        out.push(`En esos días el CRM sí recibió ${paid} lead${paid > 1 ? 's' : ''} de anuncios de Google: falla la etiqueta de conversión, no la entrega (firma a).`);
+        second.push('crm');
+      } else if (all > 0) out.push(`El CRM recibió ${all} lead${all > 1 ? 's' : ''} en esos días, ninguno de anuncios: mira también la entrega (hallazgo 5) y los UTM.`);
       else out.push('El CRM tampoco recibió ningún lead en esos días: puede ser el formulario o la entrega (hallazgo 5).');
     }
   } else out.push('Sin CRM con datos al día: no se puede saber si es la etiqueta o la entrega del lead.');
   const changed = a.landing.filter((l) => l.cost7d > 0 && l.formChangedAt && l.formChangedAt.toISOString().slice(0, 10) >= addDays(from, -2));
-  if (changed.length) out.push(`El formulario de ${changed.length === 1 ? changed[0].urlNormalized.replace(/^https?:\/\//, '').slice(0, 60) : `${changed.length} páginas con gasto`} cambió el ${changed[0].formChangedAt!.toISOString().slice(0, 10)}: es la causa nº 1 de una medición rota (MED-16).`);
-  return out;
+  if (changed.length) {
+    out.push(`El formulario de ${changed.length === 1 ? changed[0].urlNormalized.replace(/^https?:\/\//, '').slice(0, 60) : `${changed.length} páginas con gasto`} cambió el ${changed[0].formChangedAt!.toISOString().slice(0, 10)}: es la causa nº 1 de una medición rota (MED-16).`);
+    second.push('formulario_cambiado');
+  }
+  // La prueba sin envío deja de ver el formulario o su destino no existe (dos comprobaciones seguidas al menos).
+  const failing = a.landing.filter((l) => l.cost7d > 0 && (l.formFailures ?? 0) >= 2 && (l.formStatus === 'sin_formulario' || (l.formStatus === 'con_formulario' && (l.formSummary ?? {}).endpointOk === false)));
+  if (failing.length) {
+    out.push(`La prueba sin envío falla en ${failing.length === 1 ? failing[0].urlNormalized.replace(/^https?:\/\//, '').slice(0, 60) : `${failing.length} páginas con gasto`}: no encuentra el formulario o su destino no existe (MED-18).`);
+    second.push('prueba_formulario');
+  }
+  return { lines: out, second };
+}
+
+/** Las líneas de evidencia de `measurementSignals` (se mantiene por compatibilidad). */
+export function measurementCrossCheck(a: Pick<AccountInput, 'crm' | 'landing'>, from: string, to: string): string[] {
+  return measurementSignals(a, from, to).lines;
 }
 
 // --- Regla 8: ritmo de gasto -------------------------------------------------------------------------------------------
