@@ -10,6 +10,8 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/page';
 import { approveAdsThresholdProposalAction, dismissAdsThresholdProposalAction } from '@/lib/ads/usefulness-actions';
 import type { UsefulnessView as View, UsefulVerdict } from '@/lib/ads/usefulness';
+import { day, num } from '@/lib/ads/format';
+import { RESPONSE_HISTORY as R } from '@/lib/ads/glossary';
 
 const VERDICT: Record<UsefulVerdict, { label: string; tone: 'success' | 'danger' | 'warning' | 'neutral' }> = {
   util: { label: 'Útil', tone: 'success' },
@@ -19,8 +21,8 @@ const VERDICT: Record<UsefulVerdict, { label: string; tone: 'success' | 'danger'
 };
 const pct = (v: number | null) => (v === null ? '—' : `${Math.round(v * 100)} %`);
 const hours = (h: number | null) => (h === null ? '—' : h < 1 ? 'menos de 1 h' : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} días`);
-const dayEs = (iso: string) => new Date(iso).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
-const numEs = (v: number) => String(v).replace('.', ',');
+const dayEs = (iso: string) => day(iso);
+const numEs = (v: number) => num(v, 6);
 
 export function UsefulnessView({ view, isAdmin }: { view: View; isAdmin: boolean }) {
   const router = useRouter();
@@ -53,8 +55,10 @@ export function UsefulnessView({ view, isAdmin }: { view: View; isAdmin: boolean
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
-        Últimos 90 días (o desde la última decisión sobre el umbral de cada aviso). Útil: «Hecho», «Lo hago yo», «Encargar», «Esperando al cliente» y «Era real» en la calibración. Ruido: «No es un problema», «Ya lo sabía» y «Falsa». No cuentan
-        «El cliente lo quiere así» (el aviso era correcto), «Posponer» ni los avisos sin respuesta. Objetivo: al menos un 60 % útiles. Lo que no mide: lo que no se avisó y luego fue un problema (eso lo dicen la calibración y los casos de oro).
+        Últimos 90 días (o desde la última decisión sobre el umbral de cada aviso). Útil: «{R.hecho}», «{R.lo_hago_yo}», «{R.encargar}», «{R.esperando_cliente}» y «Era real» en la calibración. Ruido: «{R.no_es_problema}» y «Falsa» en la calibración. No
+        cuentan «{R.cliente_lo_quiere}» (el aviso era correcto), «{R.ya_lo_sabia}» (es un acuse, no un aviso que sobraba), «{R.posponer}» ni los avisos sin respuesta. Objetivo: al menos un 60 % útiles; en los cinco avisos críticos (medición, lead
+        que no llega, llamadas, campaña parada o desbocada y anuncio rechazado con gasto), un 40 %, porque perder uno de esos cuesta más que uno de sobra. Lo que no mide: lo que no se avisó y luego fue un problema (eso lo dicen la calibración y
+        los casos de oro).
       </p>
       {view.totals.decided > 0 && (
         <p className="text-sm">
@@ -71,7 +75,7 @@ export function UsefulnessView({ view, isAdmin }: { view: View; isAdmin: boolean
       {shown.length === 0 ? (
         <div className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
           <ThumbsUp className="mx-auto mb-2 size-5" aria-hidden />
-          Aún no hay avisos en estos 90 días. La tasa se llena sola con las respuestas de la tarjeta de cada hallazgo («Hecho», «No es un problema»…) y con las marcas de Ajustes → Calibración.
+          Aún no hay avisos en estos 90 días. La tasa se llena sola con las respuestas de la tarjeta de cada hallazgo («{R.hecho}», «{R.no_es_problema}»…) y con las marcas de Ajustes → Calibración.
         </div>
       ) : (
         <div className="-mx-5 overflow-x-auto">
@@ -112,13 +116,19 @@ export function UsefulnessView({ view, isAdmin }: { view: View; isAdmin: boolean
                       <td className="px-3 py-2.5 text-right tabular-nums">{k.sinRespuesta}</td>
                       <td className="px-3 py-2.5 text-right tabular-nums">{hours(k.medianHours)}</td>
                     </tr>
-                    {(k.proposal || k.noProposal || k.concentration) && (
+                    {(k.proposal || k.noProposal || k.concentration || k.knownHint || k.silenceHint) && (
                       <tr className="border-b">
                         <td colSpan={5} className="px-5 pb-3 pt-0">
                           {k.concentration && <p className="text-sm text-warning-strong">{k.concentration}</p>}
+                          {k.knownHint && <p className="mt-1 text-sm text-warning-strong">{k.knownHint}</p>}
+                          {k.silenceHint && <p className="mt-1 text-sm text-muted-foreground">{k.silenceHint}</p>}
                           {k.proposal && (
                             <div className="mt-1 rounded-lg border bg-muted/30 px-3 py-2 text-sm">
                               <p>{k.proposal.text}</p>
+                              <details className="mt-1 text-xs text-muted-foreground">
+                                <summary className="cursor-pointer">Detalles técnicos</summary>
+                                <p className="mt-1">{k.proposal.detail}</p>
+                              </details>
                               {isAdmin ? (
                                 dismissing === k.kind ? (
                                   <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -160,10 +170,14 @@ export function UsefulnessView({ view, isAdmin }: { view: View; isAdmin: boolean
                       <tr className="border-b bg-muted/30">
                         <td colSpan={5} className="px-5 py-3">
                           <p className="text-xs text-muted-foreground">
-                            Útiles {k.util} · ruido {k.ruido} · el cliente lo quiere así {k.criterio} · pospuestos {k.aplazado} · sin respuesta {k.sinRespuesta}
+                            Útiles {k.util} · ruido {k.ruido} · ni útil ni ruido {k.criterio}
+                            {(k.yaLoSabia ?? 0) > 0 && ` (de ellos, «${R.ya_lo_sabia}» ${k.yaLoSabia})`} · pospuestos {k.aplazado} · sin respuesta {k.sinRespuesta}
                             {k.resueltoSolo > 0 && ` (${k.resueltoSolo} se cerraron solos)`}
-                            {k.marcasReal + k.marcasFalsa > 0 && ` · calibración: ${k.marcasReal} reales y ${k.marcasFalsa} falsas`}
+                            {k.marcasReal + k.marcasFalsa > 0 && ` · calibración: ${k.marcasReal} reales y ${k.marcasFalsa} falsas`} · objetivo {pct(k.target)}
                           </p>
+                          {k.noiseByRule.length > 0 && (
+                            <p className="mt-1 text-xs text-muted-foreground">Ruido por regla: {k.noiseByRule.map((r) => `${r.label} ${r.noise}`).join(' · ')}.</p>
+                          )}
                           {k.accounts.length === 0 ? (
                             <p className="mt-1 text-sm text-muted-foreground">Ninguna cuenta.</p>
                           ) : (

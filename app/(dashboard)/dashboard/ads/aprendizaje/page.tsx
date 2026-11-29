@@ -85,7 +85,7 @@ export default async function AdsLearningPage() {
             </tbody>
           </table>
         ) : (
-          <p className="text-sm text-muted-foreground">Aún no hay nada medido. Cada propuesta R2/R3 aplicada se evalúa al cerrar su ventana (28 días por defecto, más 3 de madurez).</p>
+          <p className="text-sm text-muted-foreground">Aún no hay nada medido. Cada propuesta de riesgo medio o alto aplicada se evalúa al cerrar su ventana (28 días por defecto, más 3 de madurez).</p>
         )}
       </Section>
 
@@ -169,7 +169,7 @@ export default async function AdsLearningPage() {
       </Section>
 
       {v.profitability && (
-        <Section title="Horas y rentabilidad por cuenta (AGE-01, solo administradores)" description="Cuota del contrato frente a las horas del mes de los encargos del cliente. La línea base se mide antes de sacar conclusiones (13.2).">
+        <Section title="Horas y rentabilidad por cuenta (solo administradores)" description="Cuota del contrato frente a las horas del mes de los encargos del cliente. La línea base se mide antes de sacar conclusiones.">
           {v.profitability.length ? (
             <table className="w-full text-sm">
               <thead>
