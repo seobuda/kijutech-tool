@@ -203,6 +203,35 @@ describe('barreras de arquitectura: Google Ads', () => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------
+// 3c. Data Manager API: un solo cliente para subir conversiones de leads (29 nov 2026, paso leads)
+// ---------------------------------------------------------------------------------------------------------------
+
+const DM_CLIENT = 'lib/ads/datamanager.ts';
+
+describe('barreras de arquitectura: Data Manager API', () => {
+  it('solo lib/ads/datamanager.ts habla con datamanager.googleapis.com', () => {
+    // Es otra API (subida de conversiones; no puede tocar campañas). Su cliente lleva la credencial aparte, una cuenta por
+    // lote, el transactionId y el modo simulado sin red: cualquier otro camino se saltaría todo eso.
+    expect(read(path.join(ROOT, DM_CLIENT))).toMatch(/datamanager\.googleapis\.com/);
+    const fallos = appCode()
+      .filter((f) => rel(f) !== DM_CLIENT && /datamanager\.googleapis\.com/i.test(read(f)))
+      .map(rel);
+    expect(fallos).toEqual([]);
+  });
+
+  it('el cliente de la Data Manager API no sube correo ni teléfono (solo identificador de clic)', () => {
+    expect(read(path.join(ROOT, DM_CLIENT))).not.toMatch(/emailAddress|phoneNumber|hashedEmail|hashedPhone|userIdentifiers/);
+  });
+
+  it('solo la subida de leads usa el cliente de la Data Manager API', () => {
+    const fallos = appCode()
+      .filter((f) => ![DM_CLIENT, 'lib/ads/lead-upload.ts'].includes(rel(f)) && /from '@\/lib\/ads\/datamanager'/.test(read(f)))
+      .map(rel);
+    expect(fallos).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
 // 4. Archivos 'use server'
 // ---------------------------------------------------------------------------------------------------------------
 

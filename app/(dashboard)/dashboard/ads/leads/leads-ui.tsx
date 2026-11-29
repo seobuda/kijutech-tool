@@ -1,0 +1,292 @@
+'use client';
+
+// Piezas comunes de las pantallas de leads de Google Ads (paquete D): aviso de resultado, calidad del lead y plan de
+// saneamiento. Solo muestran lo que da el servidor (sin identificadores de clic).
+import { useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
+import { CircleCheck, TriangleAlert } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Badge, Section } from '@/components/ui/page';
+import { BAND_LABEL, GROUP_LABEL, MEAS_LABEL, type MeasIssue } from '@/lib/ads/lead-rules';
+import type { Quality } from '@/lib/ads/lead-views';
+import type { PlanView } from '@/lib/ads/lead-measure';
+import { closeMeasurementStepAction, markMeasurementChangeAction, refreshMeasurementPlanAction, sendMeasurementNoticeAction } from '@/lib/ads/lead-actions';
+
+export type Msg = { ok: boolean; text: string } | null;
+export function Flash({ msg }: { msg: Msg }) {
+  if (!msg) return null;
+  return (
+    <p role="status" className={msg.ok ? 'flex items-start gap-1.5 text-sm text-success' : 'flex items-start gap-1.5 text-sm text-destructive'}>
+      {msg.ok ? <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden /> : <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />}
+      <span>{msg.text}</span>
+    </p>
+  );
+}
+
+export const money = (n: number | null | undefined, cur = 'EUR') => (n === null || n === undefined ? '—' : new Intl.NumberFormat('es-ES', { style: 'currency', currency: cur, maximumFractionDigits: 0 }).format(n));
+export const pct = (n: number | null | undefined) => (n === null || n === undefined ? '—' : `${Math.round(n * 100)} %`);
+
+/** Calidad del lead (LEAD-01..06, LEAD-08, NEG-04, NEG-06). «Sin datos» cuando no alcanza. */
+export function QualityPanel({ q, currency = 'EUR' }: { q: Quality; currency?: string }) {
+  const acc = q.campaigns.account;
+  return (
+    <div className="space-y-5 text-sm">
+      {!q.campaigns.enough && (
+        <p className="rounded-lg border bg-muted/40 px-3 py-2 text-muted-foreground">
+          Sin datos suficientes: {acc.marked} de {acc.leads} leads marcados ({pct(acc.coverage)}). Hacen falta 10 marcados y al menos el 60 % de los leads marcados para que las tasas no engañen (los clientes marcan los que recuerdan).
+        </p>
+      )}
+      <div>
+        <h4 className="mb-2 font-medium">Árbitro: formularios del negocio frente a Google (NEG-06)</h4>
+        {q.arbiter.enough ? (
+          <>
+            <p className={q.arbiter.cannibalization ? 'text-warning-strong' : 'text-muted-foreground'}>{q.arbiter.cannibalization ? q.arbiter.detail : 'Sin señal de canibalización en los últimos 3 meses frente a los 3 anteriores.'}</p>
+          </>
+        ) : (
+          <p className="text-muted-foreground">Sin datos: hacen falta 6 meses con conversiones de formulario de Google.</p>
+        )}
+        <p className="mt-1 text-xs text-muted-foreground">Solo formularios (los leads del CRM no incluyen llamadas ni WhatsApp). {q.combinedCost !== null && `Coste de captación combinado (inversión + cuota de 90 días ÷ ventas): ${money(q.combinedCost, currency)}.`}</p>
+      </div>
+      <div>
+        <h4 className="mb-2 font-medium">Por grupo de campaña (LEAD-01)</h4>
+        <div className="grid gap-2 sm:grid-cols-3">
+          {(Object.keys(q.groups) as (keyof Quality['groups'])[]).map((g) => (
+            <div key={g} className="rounded-lg border p-3">
+              <div className="text-xs text-muted-foreground">{GROUP_LABEL[g]}</div>
+              <div className="mt-1 tabular-nums">
+                {q.groups[g].leads} leads · {q.groups[g].qualified} cualificados · {money(q.groups[g].costPerQualified, currency)} por cualificado
+              </div>
+              {g === 'automatico' && <div className="mt-1 text-xs text-muted-foreground">No probado como incremental.</div>}
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[640px] text-left">
+          <thead className="text-xs text-muted-foreground">
+            <tr>
+              <th className="py-1 pr-2 font-medium">Campaña</th>
+              <th className="py-1 pr-2 font-medium">Leads</th>
+              <th className="py-1 pr-2 font-medium">Marcados</th>
+              <th className="py-1 pr-2 font-medium">CPL</th>
+              <th className="py-1 pr-2 font-medium">Cualificación</th>
+              <th className="py-1 pr-2 font-medium">Coste por cualificado</th>
+              <th className="py-1 pr-2 font-medium">Cierre</th>
+            </tr>
+          </thead>
+          <tbody>
+            {q.campaigns.rows.map((r) => (
+              <tr key={r.nativeId ?? 'none'} className="border-t">
+                <td className="py-1.5 pr-2">
+                  {r.name} {r.cheapNotClosing && <Badge tone="warning">Barata pero no cierra (LEAD-02)</Badge>}
+                </td>
+                <td className="py-1.5 pr-2 tabular-nums">{r.leads}</td>
+                <td className="py-1.5 pr-2 tabular-nums">{r.marked}</td>
+                <td className="py-1.5 pr-2 tabular-nums">{money(r.cpl, currency)}</td>
+                <td className="py-1.5 pr-2 tabular-nums">{pct(r.qualRate)}</td>
+                <td className="py-1.5 pr-2 tabular-nums">{money(r.costPerQualified, currency)}</td>
+                <td className="py-1.5 pr-2 tabular-nums">{pct(r.closeRate)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {q.campaigns.rows.some((r) => r.cheapNotClosing) && <p className="mt-1 text-xs text-muted-foreground">Antes de culpar a la campaña: si la mezcla de términos no cambió, la causa puede ser comercial (NEG-04).</p>}
+      </div>
+      <div className="grid gap-4 md:grid-cols-2">
+        <div>
+          <h4 className="mb-1 font-medium">Qué optimizar (LEAD-05)</h4>
+          <p className="text-muted-foreground">{q.ladder.text}</p>
+        </div>
+        <div>
+          <h4 className="mb-1 font-medium">Tasa de cierre por trimestre (NEG-04)</h4>
+          <p className="text-muted-foreground">
+            {q.closeRate.enough ? `Último trimestre ${pct(q.closeRate.current.rate)} (${q.closeRate.current.sales} ventas) frente a ${pct(q.closeRate.previous.rate)}.${q.closeRate.drop ? ' Ha caído más de un tercio: si la mezcla de términos no cambió, la causa es comercial.' : ''}` : 'Sin datos: hacen falta 3 ventas en cada trimestre. Con 2 ventas al mes solo se ve a esta escala.'}
+          </p>
+        </div>
+        <div>
+          <h4 className="mb-1 font-medium">Spam por franja (LEAD-03)</h4>
+          {q.spam.enough ? (
+            <ul className="text-muted-foreground">
+              {q.spam.rows.map((r) => (
+                <li key={r.band}>
+                  {BAND_LABEL[r.band]}: {r.invalid} no válidos de {r.marked} ({pct(r.rate)}) {r.signal && <Badge tone="warning">señal</Badge>}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-muted-foreground">Sin datos: hacen falta 10 leads no válidos.</p>
+          )}
+        </div>
+        <div>
+          <h4 className="mb-1 font-medium">Fuera de zona (LEAD-06)</h4>
+          <p className="text-muted-foreground">{q.outOfZone.enough ? `${q.outOfZone.outside} de ${q.outOfZone.marked} (${pct(q.outOfZone.rate)})${q.outOfZone.signal ? ': más del 10 %, revisar la segmentación por ubicación («presencia»).' : '.'}` : 'Sin datos.'}</p>
+        </div>
+        <div>
+          <h4 className="mb-1 font-medium">Valor de cada etapa (LEAD-04)</h4>
+          <p className="text-muted-foreground">
+            {q.stageValues.enough ? q.stageValues.rows.map((r) => `${r.stage === 'valido' ? 'Válido' : 'Cualificado'}: ${pct(r.pSale)} de llegar a venta → ${money(r.value, currency)}`).join(' · ') + '. Es el punto de equilibrio, no lo máximo a pagar.' : 'Sin datos: hacen falta 3 ventas con valor.'}
+          </p>
+        </div>
+        <div>
+          <h4 className="mb-1 font-medium">Por vía de entrada (LEAD-08)</h4>
+          <p className="text-muted-foreground">{q.vias.length ? q.vias.map((v) => `${v.via}: ${pct(v.qualRate)} (${v.marked})`).join(' · ') : 'Sin datos (5 marcados por vía).'}</p>
+        </div>
+      </div>
+      {q.services.length > 0 && <p className="text-xs text-muted-foreground">Por servicio: {q.services.map((s) => `${s.service} ${pct(s.qualRate)} (${s.marked})`).join(' · ')}</p>}
+    </div>
+  );
+}
+
+const STATUS_LABEL: Record<string, string> = { propuesta: 'Propuesta', aviso_borrador: 'Aviso en aprobación', aviso_enviado: 'Aviso enviado', en_paralelo: 'Series en paralelo', hecho: 'Hecho', descartado: 'Descartado' };
+
+/** Plan de saneamiento de la medición por tandas (paso 8). */
+export function PlanPanel({ rows, standing, canEdit }: { rows: PlanView[]; standing: MeasIssue[]; canEdit: boolean }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [msg, setMsg] = useState<Msg>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const [subject, setSubject] = useState('');
+  const [body, setBody] = useState('');
+  const [oldA, setOldA] = useState('');
+  const [newA, setNewA] = useState('');
+  const [note, setNote] = useState('');
+  const run = (fn: () => Promise<{ ok: boolean; error?: string }>, okText: string) =>
+    start(async () => {
+      const r = await fn();
+      setMsg(r.ok ? { ok: true, text: okText } : { ok: false, text: r.error ?? 'Error' });
+      if (r.ok) router.refresh();
+    });
+  const weeks = [...new Set(rows.map((r) => r.week))];
+  return (
+    <Section
+      title="Saneamiento de la medición (paso 8)"
+      description="Cuentas con algo que arreglar en la medición, por tandas: 2-3 por semana, por nivel de cliente, una acción cada vez. Antes de cambiar algo que hará caer las conversiones del informe, un aviso al cliente que envía una persona. Después, las dos series en paralelo 4-6 semanas. La herramienta no cambia nada en Google Ads."
+      actions={
+        canEdit ? (
+          <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => refreshMeasurementPlanAction(), 'Plan recalculado.')}>
+            Recalcular el plan
+          </Button>
+        ) : undefined
+      }
+    >
+      <Flash msg={msg} />
+      {!rows.length ? (
+        <p className="text-sm text-muted-foreground">Nada que sanear ahora (o falta descargar las cuentas). El plan se recalcula cada día.</p>
+      ) : (
+        <div className="space-y-4">
+          {weeks.map((w) => (
+            <div key={w}>
+              <h4 className="mb-2 text-sm font-medium">Semana del {w}</h4>
+              <ul className="space-y-2">
+                {rows
+                  .filter((r) => r.week === w)
+                  .map((r) => (
+                    <li key={r.id} className="rounded-lg border p-3 text-sm">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <strong>{r.accountName}</strong>
+                        {r.clientName && <span className="text-muted-foreground">· {r.clientName}</span>}
+                        <Badge tone={r.status === 'hecho' ? 'success' : r.status === 'descartado' ? 'neutral' : 'info'}>{STATUS_LABEL[r.status] ?? r.status}</Badge>
+                        <Badge tone="neutral">{MEAS_LABEL[r.kind as keyof typeof MEAS_LABEL] ?? r.kind}</Badge>
+                        <Badge tone="neutral">Receta: {r.recipe === 'degradar' ? 'degradar una acción' : r.recipe === 'sustituir' ? 'nueva en secundaria y luego cambiar' : 'tarea'}</Badge>
+                      </div>
+                      <p className="mt-1">{r.title}</p>
+                      <p className="text-muted-foreground">{r.detail}</p>
+                      <p className="mt-1">
+                        <span className="font-medium">Una acción:</span> {r.oneAction}
+                      </p>
+                      {r.changesReport && r.status === 'propuesta' && <p className="mt-1 text-warning-strong">Este cambio hará caer las conversiones del informe del cliente: primero, el aviso.</p>}
+                      {r.series.length > 0 && (
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Series (antigua / nueva por semana, hasta {r.parallelUntil}): {r.series.map((s) => `${s.week}: ${s.old} / ${s.neu}`).join(' · ')}
+                        </p>
+                      )}
+                      {canEdit && !['hecho', 'descartado'].includes(r.status) && (
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          {r.status === 'propuesta' && r.clientName && (
+                            <Button size="sm" variant="outline" onClick={() => { setOpen(`aviso:${r.id}`); setSubject(''); setBody(''); }}>
+                              Enviar aviso al cliente…
+                            </Button>
+                          )}
+                          {(r.status === 'propuesta' || r.status === 'aviso_enviado') && (
+                            <Button size="sm" variant="outline" onClick={() => { setOpen(`cambio:${r.id}`); setOldA(''); setNewA(''); }}>
+                              Cambio hecho en Google Ads…
+                            </Button>
+                          )}
+                          <Button size="sm" variant="ghost" onClick={() => { setOpen(`cerrar:${r.id}`); setNote(''); }}>
+                            Cerrar o descartar…
+                          </Button>
+                        </div>
+                      )}
+                      {open === `aviso:${r.id}` && (
+                        <div className="mt-2 space-y-2">
+                          <p className="text-xs text-muted-foreground">Deja el asunto y el texto vacíos para usar el borrador. Se entrega a Comunicaciones con la política de aprobación del cliente; pasa a «aviso enviado» cuando sale de verdad.</p>
+                          <Input placeholder="Asunto (opcional)" value={subject} onChange={(e) => setSubject(e.target.value)} />
+                          <textarea className="min-h-24 w-full rounded-md border bg-background p-2 text-sm" placeholder="Texto (opcional; por defecto, el borrador)" value={body} onChange={(e) => setBody(e.target.value)} />
+                          <Button size="sm" disabled={pending} onClick={() => run(() => sendMeasurementNoticeAction(r.id, subject, body), 'Aviso entregado a Comunicaciones.')}>
+                            Enviar
+                          </Button>
+                        </div>
+                      )}
+                      {open === `cambio:${r.id}` && (
+                        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                          <label className="text-xs">
+                            {r.recipe === 'sustituir' ? 'Acción antigua (sigue de principal por ahora)' : 'Acción que pasó a secundaria'}
+                            <select className="mt-1 w-full rounded-md border bg-background p-1.5 text-sm" value={oldA} onChange={(e) => setOldA(e.target.value)}>
+                              <option value="">—</option>
+                              {r.actions.map((a) => (
+                                <option key={a.resourceName} value={a.resourceName}>
+                                  {a.name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <label className="text-xs">
+                            {r.recipe === 'sustituir' ? 'Acción nueva (en secundaria)' : 'Acción que queda de principal (opcional)'}
+                            <select className="mt-1 w-full rounded-md border bg-background p-1.5 text-sm" value={newA} onChange={(e) => setNewA(e.target.value)}>
+                              <option value="">—</option>
+                              {r.actions.map((a) => (
+                                <option key={a.resourceName} value={a.resourceName}>
+                                  {a.name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <div className="sm:col-span-2">
+                            <Button size="sm" disabled={pending} onClick={() => run(() => markMeasurementChangeAction(r.id, { oldAction: oldA || null, newAction: newA || null, weeks: 6 }), 'Series en paralelo durante 6 semanas.')}>
+                              Guardar
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                      {open === `cerrar:${r.id}` && (
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          <Input className="max-w-sm" placeholder="Nota (obligatoria para descartar)" value={note} onChange={(e) => setNote(e.target.value)} />
+                          <Button size="sm" disabled={pending} onClick={() => run(() => closeMeasurementStepAction(r.id, 'hecho', note), 'Cerrado.')}>
+                            Hecho
+                          </Button>
+                          <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => closeMeasurementStepAction(r.id, 'descartado', note), 'Descartado (no se vuelve a proponer en 90 días).')}>
+                            Descartar
+                          </Button>
+                        </div>
+                      )}
+                    </li>
+                  ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="mt-4 text-sm">
+        <h4 className="mb-1 font-medium">En cada cuenta de la tanda, además</h4>
+        <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
+          {standing.map((t) => (
+            <li key={t.kind}>
+              <span className="text-foreground">{t.title}.</span> {t.detail}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Section>
+  );
+}

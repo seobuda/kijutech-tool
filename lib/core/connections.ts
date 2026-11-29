@@ -9,14 +9,15 @@ import 'server-only';
 //   contraseña otra vez; solo se CREAN entradas en borrador, nunca se edita nada existente.
 // - GoHighLevel: host fijo, solo lectura (forms.readonly). De cada lead, lo mínimo (lib/core/leads-rules.ts).
 // - Nunca se registran cabeceras ni cuerpos de respuesta en los errores.
-import { and, desc, eq, gte, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { clientAssets, clientConnections, clientLeads, clients, type ClientConnection } from '@/lib/db/schema';
 import { decrypt, encrypt } from '@/lib/ai/encryption';
 import { publicFetch } from '@/lib/core/net';
 import { ensureScheduleIfMissing, registerJobKind, registerProcess } from '@/lib/core/jobs';
 import { maskTail, siteHost, wpBaseUrl, wpEditUrl, wpUserProblem } from '@/lib/core/connections-rules';
-import { parseGhlSubmission, type LeadChannel } from '@/lib/core/leads-rules';
+import { leadClickData, parseGhlSubmission, type LeadChannel } from '@/lib/core/leads-rules';
+import { leadSinks, type NewLeadClick } from '@/lib/core/capabilities';
 
 export class ConnectionError extends Error {
   constructor(public userMessage: string) {
@@ -194,6 +195,36 @@ export async function connectGoHighLevel(tenantId: string, clientId: string, inp
 
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 
+/**
+ * Pasa a los sumideros registrados los leads de una página con su identificador de clic (nunca se guarda aquí). Devuelve
+ * false si algún sumidero falló: entonces la descarga no avanza su fecha y la siguiente se los vuelve a pasar.
+ */
+async function notifyLeadSinks(tenantId: string, clientId: string, raws: unknown[]): Promise<boolean> {
+  const sinks = leadSinks();
+  if (!sinks.length) return true;
+  const parsed = raws.map((raw) => ({ l: parseGhlSubmission(raw), c: leadClickData(raw) })).filter((x): x is { l: NonNullable<ReturnType<typeof parseGhlSubmission>>; c: ReturnType<typeof leadClickData> } => Boolean(x.l));
+  if (!parsed.length) return true;
+  const ids = await db
+    .select({ id: clientLeads.id, externalId: clientLeads.externalId })
+    .from(clientLeads)
+    .where(and(eq(clientLeads.tenantId, tenantId), eq(clientLeads.clientId, clientId), eq(clientLeads.provider, 'gohighlevel'), inArray(clientLeads.externalId, parsed.map((p) => p.l.externalId))));
+  const byExt = new Map(ids.map((i) => [i.externalId, i.id]));
+  const items: NewLeadClick[] = parsed
+    .filter((p) => byExt.has(p.l.externalId))
+    .map(({ l, c }) => ({ leadId: byExt.get(l.externalId) as string, externalId: l.externalId, submittedAt: l.submittedAt, formId: l.formId, pageUrl: l.pageUrl, channel: l.channel, gclid: c.gclid, gbraid: c.gbraid, wbraid: c.wbraid, msclkid: c.msclkid, fbclid: c.fbclid, utm: c.utm, consent: c.consent, personalization: c.personalization, clickAt: c.clickAt }));
+  if (!items.length) return true;
+  let ok = true;
+  for (const [key, fn] of sinks) {
+    try {
+      await fn(tenantId, clientId, items);
+    } catch (e) {
+      ok = false;
+      console.error(`[núcleo] leads: sumidero ${key}:`, e instanceof Error ? e.message : 'error');
+    }
+  }
+  return ok;
+}
+
 /** Descarga los envíos nuevos de un cliente (desde la última vez − 2 días, o 35 días la primera). */
 export async function syncClientLeads(tenantId: string, clientId: string): Promise<{ added: number; pages: number }> {
   const c = await getConn(tenantId, clientId, 'gohighlevel');
@@ -205,10 +236,12 @@ export async function syncClientLeads(tenantId: string, clientId: string): Promi
     const forms = await ghlGet<{ forms?: { id: string; name: string }[] }>(token, `/forms/?locationId=${encodeURIComponent(c.externalId)}&limit=50`);
     const names = new Map((forms.forms ?? []).map((f) => [f.id, String(f.name).slice(0, 200)]));
     let added = 0;
+    let sinkFailed = false;
     let page = 1;
     for (; page <= 30; page++) {
       const r = await ghlGet<{ submissions?: unknown[]; meta?: { nextPage?: number | null } }>(token, `/forms/submissions?locationId=${encodeURIComponent(c.externalId)}&startAt=${ymd(from)}&endAt=${ymd(to)}&page=${page}&limit=100`);
-      const leads = (r.submissions ?? []).map(parseGhlSubmission).filter((x): x is NonNullable<typeof x> => Boolean(x));
+      const raws = r.submissions ?? [];
+      const leads = raws.map(parseGhlSubmission).filter((x): x is NonNullable<typeof x> => Boolean(x));
       if (leads.length) {
         const ins = await db
           .insert(clientLeads)
@@ -216,10 +249,15 @@ export async function syncClientLeads(tenantId: string, clientId: string): Promi
           .onConflictDoNothing()
           .returning({ id: clientLeads.id });
         added += ins.length;
+        // 29 nov 2026: sumideros de leads con su identificador de clic (lib/core/capabilities.ts, registerLeadSink). Se
+        // les pasan TODOS los leads de la página (también los ya guardados: la ventana se solapa 2 días), para que un
+        // sumidero que falló una vez los recoja en la siguiente; cada sumidero es idempotente. El núcleo no guarda nada de esto.
+        if (!(await notifyLeadSinks(tenantId, clientId, raws))) sinkFailed = true;
       }
       if (!r.meta?.nextPage) break;
     }
-    await db.update(clientConnections).set({ status: 'ok', lastOkAt: new Date(), lastSyncAt: new Date(), lastError: null, detail: { ...c.detail, forms: [...names].map(([id, name]) => ({ id, name })).slice(0, 50) }, updatedAt: new Date() }).where(eq(clientConnections.id, c.id));
+    // Si un sumidero falló, la próxima descarga vuelve a pedir desde la misma fecha (los sumideros son idempotentes).
+    await db.update(clientConnections).set({ status: 'ok', lastOkAt: new Date(), ...(sinkFailed ? {} : { lastSyncAt: new Date() }), lastError: null, detail: { ...c.detail, forms: [...names].map(([id, name]) => ({ id, name })).slice(0, 50) }, updatedAt: new Date() }).where(eq(clientConnections.id, c.id));
     // Retención: 25 meses (los leads de más de dos años ya no sirven para comparar con el año anterior).
     await db.delete(clientLeads).where(and(eq(clientLeads.clientId, clientId), lt(clientLeads.submittedAt, new Date(Date.now() - 25 * 31 * 86_400_000))));
     return { added, pages: page };

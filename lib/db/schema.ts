@@ -6400,3 +6400,264 @@ export const adsEmergencyPauses = pgTable(
   ]
 );
 export type AdsEmergencyPauseRow = typeof adsEmergencyPauses.$inferSelect;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Ads · leads (paquete D; pasos 0b, 8 y 9; 29 nov 2026; docs/ads/DISENO-TECNICO-ADS.md «Paso leads»). Migración 0091,
+// aditiva. Todo apagado por defecto: «consulta legal hecha» (cuenta) y «cliente autorizado» (por cliente); el sector
+// sensible bloquea la subida. Datos personales seudonimizados: identificadores de clic solo con consentimiento concedido,
+// plazo de conservación y supresión.
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Ajustes de leads de la cuenta: el interruptor legal, la credencial aparte de la Data Manager API (cifrada) y los valores. */
+export const adsLeadSettings = pgTable('ads_lead_settings', {
+  tenantId: uuid('tenant_id')
+    .primaryKey()
+    .references(() => tenants.id, { onDelete: 'cascade' }),
+  legalDone: boolean('legal_done').notNull().default(false),
+  legalBy: varchar('legal_by', { length: 120 }),
+  legalAt: timestamp('legal_at'),
+  legalNote: text('legal_note'),
+  dmKeyEncrypted: text('dm_key_encrypted'),
+  dmKeyIv: varchar('dm_key_iv', { length: 64 }),
+  dmKeyHint: varchar('dm_key_hint', { length: 200 }),
+  retentionMonths: integer('retention_months').notNull().default(13),
+  planPerWeek: integer('plan_per_week').notNull().default(2),
+  qualifiedValue: decimal('qualified_value', { precision: 14, scale: 2 }).notNull().default('1'),
+  currency: varchar('currency', { length: 3 }).notNull().default('EUR'),
+  updatedBy: varchar('updated_by', { length: 120 }),
+  updatedAt: timestamp('updated_at').notNull().defaultNow()
+});
+export type AdsLeadSettingsRow = typeof adsLeadSettings.$inferSelect;
+
+/** Interruptores por cliente: autorización, sector sensible, lista semanal y subida. */
+export const adsLeadClients = pgTable(
+  'ads_lead_clients',
+  {
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    clientId: uuid('client_id')
+      .notNull()
+      .references(() => clients.id, { onDelete: 'cascade' }),
+    authorized: boolean('authorized').notNull().default(false),
+    authorizedBy: varchar('authorized_by', { length: 120 }),
+    authorizedAt: timestamp('authorized_at'),
+    authorizationNote: text('authorization_note'),
+    revokedAt: timestamp('revoked_at'),
+    purgeHoldNote: text('purge_hold_note'),
+    sensitive: boolean('sensitive'),
+    sensitiveBy: varchar('sensitive_by', { length: 120 }),
+    sensitiveNote: text('sensitive_note'),
+    sensitiveCaptureAllowed: boolean('sensitive_capture_allowed').notNull().default(false),
+    weeklyList: boolean('weekly_list').notNull().default(false),
+    uploadEnabled: boolean('upload_enabled').notNull().default(false),
+    uploadEnabledBy: varchar('upload_enabled_by', { length: 120 }),
+    uploadEnabledAt: timestamp('upload_enabled_at'),
+    uploadAccountId: uuid('upload_account_id').references(() => adsAccounts.id, { onDelete: 'set null' }),
+    actionQualified: varchar('action_qualified', { length: 200 }),
+    actionSale: varchar('action_sale', { length: 200 }),
+    primaryConfirmedAt: timestamp('primary_confirmed_at'),
+    nativeOffConfirmed: boolean('native_off_confirmed').notNull().default(false),
+    testConsentAt: timestamp('test_consent_at'),
+    captureVerifiedAt: timestamp('capture_verified_at'),
+    captureCheck: jsonb('capture_check').$type<Record<string, unknown>>().notNull().default({}),
+    updatedBy: varchar('updated_by', { length: 120 }),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [primaryKey({ name: 'ads_lead_clients_pk', columns: [table.tenantId, table.clientId] })]
+);
+export type AdsLeadClientRow = typeof adsLeadClients.$inferSelect;
+
+/** Enlace lead ↔ clic (uno por lead de cliente autorizado). Se borra con el lead del núcleo (cascada). */
+export const adsLeadLinks = pgTable(
+  'ads_lead_links',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    clientId: uuid('client_id')
+      .notNull()
+      .references(() => clients.id, { onDelete: 'cascade' }),
+    leadId: uuid('lead_id')
+      .notNull()
+      .references(() => clientLeads.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id').references(() => adsAccounts.id, { onDelete: 'set null' }),
+    campaignNativeId: varchar('campaign_native_id', { length: 24 }),
+    campaignBy: varchar('campaign_by', { length: 8 }),
+    // google | microsoft | meta | ninguna
+    platform: varchar('platform', { length: 10 }).notNull().default('ninguna'),
+    hasClickId: boolean('has_click_id').notNull().default(false),
+    // Solo con consentimiento concedido y sin bloqueo de sector sensible.
+    gclid: varchar('gclid', { length: 300 }),
+    gbraid: varchar('gbraid', { length: 300 }),
+    wbraid: varchar('wbraid', { length: 300 }),
+    clickAt: timestamp('click_at'),
+    utm: jsonb('utm').$type<Record<string, string>>().notNull().default({}),
+    consent: varchar('consent', { length: 8 }).notNull().default('unknown'),
+    personalization: varchar('personalization', { length: 8 }).notNull().default('unknown'),
+    submittedAt: timestamp('submitted_at').notNull(),
+    stage: varchar('stage', { length: 12 }).notNull().default('nuevo'),
+    invalidReason: varchar('invalid_reason', { length: 12 }),
+    stageSource: varchar('stage_source', { length: 8 }),
+    stageBy: varchar('stage_by', { length: 120 }),
+    stageAt: timestamp('stage_at'),
+    value: decimal('value', { precision: 14, scale: 2 }),
+    currency: varchar('currency', { length: 3 }),
+    service: varchar('service', { length: 120 }),
+    isTest: boolean('is_test').notNull().default(false),
+    expiresAt: timestamp('expires_at').notNull(),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (table) => [
+    unique('ads_lead_links_lead_unique').on(table.leadId),
+    index('ads_lead_links_client_idx').on(table.clientId, table.submittedAt),
+    index('ads_lead_links_expires_idx').on(table.expiresAt),
+    check('ads_lead_links_stage_check', sql`${table.stage} IN ('nuevo', 'valido', 'cualificado', 'venta', 'no_valido')`),
+    check('ads_lead_links_consent_check', sql`${table.consent} IN ('granted', 'denied', 'unknown') AND ${table.personalization} IN ('granted', 'denied', 'unknown')`),
+    check('ads_lead_links_reason_check', sql`${table.invalidReason} IS NULL OR ${table.invalidReason} IN ('spam', 'fuera_zona', 'no_ofrece', 'duplicado', 'otro')`)
+  ]
+);
+export type AdsLeadLinkRow = typeof adsLeadLinks.$inferSelect;
+
+/** Lista semanal «¿cuáles eran buenos?» (NEG-05): borrador, envío por el núcleo, respuesta y marcas confirmadas. */
+export const adsLeadLists = pgTable(
+  'ads_lead_lists',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    clientId: uuid('client_id')
+      .notNull()
+      .references(() => clients.id, { onDelete: 'cascade' }),
+    week: date('week').notNull(),
+    // borrador | enviada | respondida | cerrada | descartada
+    status: varchar('status', { length: 12 }).notNull().default('borrador'),
+    items: jsonb('items').$type<{ n: number; leadId: string; at: string; formName: string | null; page: string | null; channel: string }[]>().notNull().default([]),
+    omitted: integer('omitted').notNull().default(0),
+    subject: varchar('subject', { length: 300 }).notNull(),
+    body: text('body').notNull(),
+    messageId: uuid('message_id'),
+    sentBy: varchar('sent_by', { length: 120 }),
+    sentAt: timestamp('sent_at'),
+    replyText: text('reply_text'),
+    repliedAt: timestamp('replied_at'),
+    suggestion: jsonb('suggestion').$type<Record<string, number[]>>().notNull().default({}),
+    confirmedBy: varchar('confirmed_by', { length: 120 }),
+    confirmedAt: timestamp('confirmed_at'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [
+    unique('ads_lead_lists_week_unique').on(table.clientId, table.week),
+    index('ads_lead_lists_message_idx').on(table.messageId),
+    check('ads_lead_lists_status_check', sql`${table.status} IN ('borrador', 'enviada', 'respondida', 'cerrada', 'descartada')`)
+  ]
+);
+export type AdsLeadListRow = typeof adsLeadLists.$inferSelect;
+
+/** Cada subida a Google (Data Manager API): idempotente por (enlace, tipo) y por transaction_id. */
+export const adsLeadUploads = pgTable(
+  'ads_lead_uploads',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    clientId: uuid('client_id')
+      .notNull()
+      .references(() => clients.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id').references(() => adsAccounts.id, { onDelete: 'set null' }),
+    linkId: uuid('link_id').references(() => adsLeadLinks.id, { onDelete: 'set null' }),
+    kind: varchar('kind', { length: 12 }).notNull(),
+    actionResource: varchar('action_resource', { length: 200 }),
+    transactionId: varchar('transaction_id', { length: 64 }).notNull(),
+    eventAt: timestamp('event_at'),
+    value: decimal('value', { precision: 14, scale: 2 }),
+    currency: varchar('currency', { length: 3 }),
+    // pendiente | enviada | confirmada | error | desconocido | simulada | rechazada_validacion | sin_consentimiento | filtrada_spam
+    status: varchar('status', { length: 22 }).notNull().default('pendiente'),
+    reason: text('reason'),
+    validateOnly: boolean('validate_only').notNull().default(false),
+    requestId: varchar('request_id', { length: 200 }),
+    batchKey: varchar('batch_key', { length: 80 }),
+    sentAt: timestamp('sent_at'),
+    confirmedAt: timestamp('confirmed_at'),
+    suppressedNote: text('suppressed_note'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [
+    unique('ads_lead_uploads_link_kind_unique').on(table.linkId, table.kind),
+    unique('ads_lead_uploads_tx_unique').on(table.tenantId, table.transactionId),
+    index('ads_lead_uploads_account_idx').on(table.accountId, table.eventAt),
+    check('ads_lead_uploads_kind_check', sql`${table.kind} IN ('cualificado', 'venta')`),
+    check('ads_lead_uploads_status_check', sql`${table.status} IN ('pendiente', 'enviada', 'confirmada', 'error', 'desconocido', 'simulada', 'rechazada_validacion', 'sin_consentimiento', 'filtrada_spam')`)
+  ]
+);
+export type AdsLeadUploadRow = typeof adsLeadUploads.$inferSelect;
+
+/** Conciliación diaria de lo subido frente a lo que cuenta Google, por cuenta y acción. */
+export const adsLeadReconciliations = pgTable(
+  'ads_lead_reconciliations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    actionResource: varchar('action_resource', { length: 200 }).notNull(),
+    day: date('day').notNull(),
+    windowFrom: date('window_from').notNull(),
+    windowTo: date('window_to').notNull(),
+    sent: integer('sent').notNull().default(0),
+    noConsent: integer('no_consent').notNull().default(0),
+    counted: decimal('counted', { precision: 14, scale: 4 }),
+    ratio: decimal('ratio', { precision: 8, scale: 4 }),
+    alert: varchar('alert', { length: 6 }),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (table) => [unique('ads_lead_reconciliations_unique').on(table.accountId, table.actionResource, table.day)]
+);
+
+/** Plan de saneamiento de la medición por tandas (paso 8; decisión 13). Una acción abierta por cuenta. */
+export const adsMeasurementPlan = pgTable(
+  'ads_measurement_plan',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    kind: varchar('kind', { length: 30 }).notNull(),
+    recipe: varchar('recipe', { length: 10 }).notNull(),
+    week: date('week').notNull(),
+    position: integer('position').notNull().default(1),
+    title: varchar('title', { length: 300 }).notNull(),
+    detail: text('detail').notNull(),
+    oneAction: text('one_action').notNull(),
+    changesReport: boolean('changes_report').notNull().default(false),
+    // propuesta | aviso_borrador | aviso_enviado | en_paralelo | hecho | descartado
+    status: varchar('status', { length: 16 }).notNull().default('propuesta'),
+    noticeMessageId: uuid('notice_message_id'),
+    oldAction: varchar('old_action', { length: 200 }),
+    newAction: varchar('new_action', { length: 200 }),
+    parallelFrom: date('parallel_from'),
+    parallelUntil: date('parallel_until'),
+    note: text('note'),
+    decidedBy: varchar('decided_by', { length: 120 }),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [
+    index('ads_measurement_plan_account_idx').on(table.accountId, table.status),
+    check('ads_measurement_plan_status_check', sql`${table.status} IN ('propuesta', 'aviso_borrador', 'aviso_enviado', 'en_paralelo', 'hecho', 'descartado')`),
+    check('ads_measurement_plan_recipe_check', sql`${table.recipe} IN ('degradar', 'sustituir', 'tarea')`)
+  ]
+);
+export type AdsMeasurementPlanRow = typeof adsMeasurementPlan.$inferSelect;

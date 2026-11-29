@@ -420,5 +420,97 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     ai: 'Nada.',
     code: 'Topes en una constante o en una hoja de la agencia (sin secretos); mínimo 5 €; solo cuentas EUR con tope.',
     tables: []
+  },
+  // --- Paso leads (paquete D; pasos 0b, 8 y 9; 29 nov 2026; diseño «Paso leads» con la auditoría Opus) -------------------
+  {
+    id: 'ads-leads-interruptores',
+    lane: 'Conectar',
+    name: 'Leads: interruptores (consulta legal, cliente autorizado, sector sensible)',
+    description:
+      'Todo el paquete D está apagado por defecto. «Consulta legal hecha» (cuenta, solo super_admin, con nota de la asesoría) y «cliente autorizado» (por cliente, admin, con nota del contrato de encargo) abren la lista semanal y la calidad del lead. El enlace lead ↔ clic exige además sector «no sensible» expreso (sin revisar = sensible) o el permiso aparte de un super_admin tras la asesoría. Retirar la autorización borra los datos del cliente a los 30 días salvo nota. La credencial de la Data Manager API es una cuenta de servicio aparte (cifrada).',
+    status: 'built',
+    file: 'lib/ads/lead-rules.ts',
+    when: 'En cada lectura, sumidero, trabajo y acción (una sola regla, leadGate).',
+    ai: 'Nada.',
+    code: 'leadGate decide captura, lista, calidad y subida con el motivo de cada «no». suggestSensitive sugiere «sensible» por el tipo de negocio o el sector de la ficha; lo decide una persona.',
+    tables: ['ads_lead_settings', 'ads_lead_clients', 'clients']
+  },
+  {
+    id: 'ads-leads-captura',
+    lane: 'Descargar',
+    name: 'Captura del identificador de clic (0b, MED-05, MED-15)',
+    description:
+      'Script para la web o el embudo del cliente (se copia desde la guía; no se sirve desde la herramienta): guarda gclid, gbraid y wbraid solo con consentimiento publicitario («consent update» de Google o el banner), y los pone con la hora del clic y el consentimiento en los formularios elegidos y en los iframes de GoHighLevel. El núcleo, al descargar los leads de GoHighLevel, NO guarda el identificador: lo pasa al sumidero de Ads (registerLeadSink), que lo descarta si el cliente no está autorizado. MED-05: % de leads de Google sin identificador en 30 días (> 20 % = fuga). MED-15: las 5 landings con más gasto, pedidas con un identificador de prueba siguiendo redirecciones, y la prueba de instalación con el código del cliente.',
+    status: 'built',
+    file: 'lib/ads/lead-capture-script.ts',
+    when: 'El sumidero, en cada descarga de leads del núcleo (cada 24 h); MED-15, los lunes en «ads.leads» y con «Comprobar ahora».',
+    ai: 'Nada.',
+    code: 'Identificadores solo con consentimiento concedido; sin consentimiento se guarda la campaña y «había identificador». Si el sumidero falla, el núcleo no avanza la fecha y se los vuelve a pasar (idempotente por lead). MED-15 usa el rastreador seguro del núcleo (sin red en simulado).',
+    tables: ['ads_lead_links', 'ads_lead_clients', 'client_leads', 'ads_landing_urls']
+  },
+  {
+    id: 'ads-leads-lista',
+    lane: 'Decidir',
+    name: 'Lista semanal «¿cuáles eran buenos?» (NEG-05)',
+    description:
+      'Los lunes, un borrador por cliente autorizado con la lista encendida: los contactos de la semana anterior (fecha, hora, formulario y página; como mucho 25). Una persona lo revisa y pulsa «Enviar» (se entrega a Comunicaciones con la política de aprobación del cliente) o lo copia para WhatsApp. La respuesta del cliente se une sola (oyente de respuestas del núcleo) y el código propone qué números eran buenos, malos, venta o fuera de zona; una persona confirma las marcas. «Bueno» = válido. El texto de la respuesta se borra a los 30 días.',
+    status: 'built',
+    file: 'lib/ads/lead-store.ts',
+    when: 'Borrador: lunes, en «ads.leads» (o «Preparar»). Envío y marcas: cuando una persona pulsa.',
+    ai: 'Nada (la propuesta de marcas es código y la confirma una persona).',
+    code: 'La herramienta nunca envía la lista sola. Sin contacto que reciba «preguntas», no se crea el mensaje y se dice.',
+    tables: ['ads_lead_lists', 'ads_lead_links', 'client_messages']
+  },
+  {
+    id: 'ads-leads-calidad',
+    lane: 'Vigilar',
+    name: 'Calidad del lead (LEAD-01..06, LEAD-08, NEG-04, NEG-06)',
+    description:
+      'Por cliente, 90 días: coste por lead cualificado por campaña en tres grupos (no marca · marca · automático sin desglose), «barata pero no cierra» (probabilidad a posteriori > 0,8 de cualificar por debajo del 60 % del resto de la cuenta), spam por franja horaria de Madrid, valor de cada etapa, escalera de qué optimizar, fuera de zona > 10 %, calidad por vía, tasa de cierre por trimestre y el árbitro: formularios recibidos por todas las vías frente a conversiones de formulario de Google (3 meses frente a 3). Sin marcar al menos el 60 % de los leads, no se calculan tasas. El coste combinado con la cuota, solo administradores.',
+    status: 'built',
+    file: 'lib/ads/lead-views.ts',
+    when: 'Al abrir la página de leads del cliente. En simulado, una demostración con datos inventados.',
+    ai: 'Nada: contar y dividir.',
+    code: 'Cálculos puros en lib/ads/lead-rules.ts; demostración en lib/ads/lead-sim.ts. Es evidencia en pantalla: la lista cerrada de hallazgos no crece.',
+    tables: ['ads_lead_links', 'client_leads', 'ads_daily_campaign', 'ads_daily_conversion', 'ads_conversion_actions']
+  },
+  {
+    id: 'ads-leads-saneamiento',
+    lane: 'Decidir',
+    name: 'Saneamiento de la medición por tandas (paso 8)',
+    description:
+      'Detecta con lo descargado (28 días) doble conteo (dos principales con correlación > 0,9 y cociente 0,8-1,25), conversiones ≈ clics, demasiadas principales y WhatsApp o clic de teléfono como única señal (MED-04, MED-09). Plan: 2-3 cuentas por semana por nivel y gasto, una acción cada vez, con dos recetas («degradar» y «sustituir»: la nueva entra como secundaria y solo después se cambia). Antes de un cambio que hace caer el informe, un aviso al cliente que envía una persona; «aviso enviado» sale del estado real del mensaje. Después, series en paralelo 4-6 semanas. Tareas fijas: consentimiento (MED-07) y prueba de punta a punta (MED-11).',
+    status: 'built',
+    file: 'lib/ads/lead-measure.ts',
+    when: 'Cada día en «ads.leads» y con «Recalcular el plan».',
+    ai: 'Nada.',
+    code: 'No cambia nada en Google Ads. No usa datos personales: corre aunque los leads estén apagados. Lo descartado no se vuelve a proponer en 90 días.',
+    tables: ['ads_measurement_plan', 'ads_conversion_actions', 'ads_daily_conversion', 'ads_daily_campaign', 'client_messages']
+  },
+  {
+    id: 'ads-leads-subida',
+    lane: 'Vigilar',
+    name: 'Subida de leads cualificados y ventas a Google (paso 9, MED-10)',
+    description:
+      'Trabajo «ads.leads»: solo clientes con todo encendido (consulta legal, autorizado, «no sensible» expreso, subida encendida por un super_admin, credencial aparte, cuenta y acción válidas, y GoHighLevel sin subir a la misma acción). Solo leads cualificados o ventas marcados hace ≥ 24 h, con identificador de Google y consentimiento concedido, dentro de la ventana de la acción contada desde el clic. Validación fila a fila, filtro de spam, una cuenta y una acción por lote, transactionId determinista, primera vez en validateOnly, nada desconocido se reenvía. La acción debe ser de subida, de esa cuenta y secundaria hasta confirmar «pasar a principal». Conciliación diaria: enviadas frente a contadas (< 85 % o > 115 %).',
+    status: 'built',
+    file: 'lib/ads/lead-upload.ts',
+    when: 'Cada 24 h en «ads.leads» y con «Subir ahora» (admin).',
+    ai: 'Nada.',
+    code: 'Cliente de la Data Manager API en lib/ads/datamanager.ts (único con esa dirección; barrera en las pruebas); sin correo ni teléfono; sin cuerpos en los registros; en simulado, sin red. API sin probar: forma de la petición según la documentación.',
+    tables: ['ads_lead_uploads', 'ads_lead_reconciliations', 'ads_lead_links', 'ads_lead_clients', 'ads_conversion_actions', 'ads_daily_conversion']
+  },
+  {
+    id: 'ads-leads-pantallas',
+    lane: 'Ver',
+    name: 'Pantallas: Leads y medición, leads del cliente y guía',
+    description:
+      'Leads y medición (Google Ads → Leads y medición): interruptor legal y credencial (super_admin), valores, clientes con autorización, sector, captura, fuga, lista y subida; plan de saneamiento; demostración en simulado. Leads del cliente: interruptores, captura y prueba de instalación, listas semanales, leads de 90 días con sus marcas y supresión, calidad y subida (admin). Guía: el script para copiar, cómo marcar los formularios, el sufijo de URL final y la comprobación.',
+    status: 'built',
+    file: 'app/(dashboard)/dashboard/ads/leads/page.tsx',
+    when: 'Al abrirlas y al pulsar los botones.',
+    ai: 'Nada.',
+    code: 'Ver con «view»; lista, marcas y plan con «edit»; autorización, sector, supresión y configuración con «admin»; consulta legal, credencial, sector sensible con captura y encender la subida con «users» (super_admin). El trabajo diario es «ads.leads». Los identificadores nunca llegan al navegador.',
+    tables: ['ads_lead_clients', 'ads_lead_links', 'ads_lead_lists', 'ads_measurement_plan', 'ads_lead_uploads']
   }
 ];

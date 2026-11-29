@@ -30,6 +30,12 @@ export default async function AdsHomePage() {
           <Briefcase aria-hidden /> Cartera
         </Link>
       </Button>
+      {/* Paso leads (paquete D): leads y medición. */}
+      <Button asChild variant="outline" size="sm">
+        <Link href="/dashboard/ads/leads">
+          <Briefcase aria-hidden /> Leads y medición
+        </Link>
+      </Button>
       {isAdmin && (
         <Button asChild variant="outline" size="sm">
           <Link href="/dashboard/ads/ajustes">

@@ -49,6 +49,89 @@ export function leadChannel(source: string | null, utm: Record<string, string>, 
   return 'otros';
 }
 
+// --- Identificador de clic (29 nov 2026; docs/ads/DISENO-TECNICO-ADS.md «Paso leads», L.3) ------------------------------
+// El núcleo NO guarda estos datos: solo los extrae para pasarlos a los sumideros registrados (registerLeadSink), que
+// deciden si el cliente está autorizado. Son datos personales seudonimizados (12.2 de la investigación).
+
+export type LeadConsent = 'granted' | 'denied' | 'unknown';
+export type LeadClickData = {
+  gclid: string | null;
+  gbraid: string | null;
+  wbraid: string | null;
+  msclkid: string | null;
+  fbclid: string | null;
+  /** utm_* y kj_cid (id de campaña del sufijo de URL final), ya validados. */
+  utm: Record<string, string>;
+  /** Consentimiento publicitario del visitante (kj_consent = ad_user_data; kj_cp = ad_personalization). */
+  consent: LeadConsent;
+  personalization: LeadConsent;
+  /** Hora del clic que guardó el script (kj_ct, milisegundos); null si no la hay. */
+  clickAt: Date | null;
+};
+
+const CLICK_ID = /^[A-Za-z0-9_\-.~]{6,300}$/;
+/** Un identificador de clic válido (caracteres seguros, longitud razonable) o null. */
+export function cleanClickId(v: unknown): string | null {
+  const s = typeof v === 'string' ? v.trim() : '';
+  return CLICK_ID.test(s) ? s : null;
+}
+
+function urlParamsOf(raw: string | null): Record<string, string> {
+  if (!raw) return {};
+  try {
+    const u = new URL(raw);
+    const out: Record<string, string> = {};
+    u.searchParams.forEach((v, k) => {
+      out[k.toLowerCase()] = v;
+    });
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Identificadores de clic, UTM y consentimiento de un envío de GoHighLevel. Busca, por este orden, en los parámetros que
+ * GoHighLevel guarda de la página (eventData.url_params), en la URL de la página y en los campos ocultos del formulario
+ * que rellena el script de captura (others.gclid, others.kj_consent…). Nunca devuelve nombre, correo, teléfono ni el id
+ * del contacto (decisión de privacidad del 27 nov).
+ */
+export function leadClickData(raw: unknown): LeadClickData {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const others = (r.others && typeof r.others === 'object' ? r.others : {}) as Record<string, unknown>;
+  const ev = (others.eventData && typeof others.eventData === 'object' ? others.eventData : {}) as Record<string, unknown>;
+  const page = (ev.page && typeof ev.page === 'object' ? ev.page : {}) as Record<string, unknown>;
+  const params = (ev.url_params && typeof ev.url_params === 'object' ? ev.url_params : {}) as Record<string, unknown>;
+  const fromUrl = urlParamsOf(str(page.url, 2000));
+  const pick = (k: string): unknown => params[k] ?? fromUrl[k] ?? others[k];
+  const utm: Record<string, string> = {};
+  for (const k of [...UTM_KEYS, 'kj_cid']) {
+    const v = str(pick(k), 120);
+    if (v && !/[<>"'`]/.test(v)) utm[k] = v;
+  }
+  // Consentimiento y hora del clic SOLO de los campos ocultos que rellena el script: un enlace con «?kj_consent=granted»
+  // no puede sustituir la decisión del visitante (revisor de código, 29 nov).
+  const cons = (k: string): LeadConsent => {
+    const c = String(others[k] ?? '').trim().toLowerCase();
+    return c === 'granted' ? 'granted' : c === 'denied' ? 'denied' : 'unknown';
+  };
+  const ct = Number(String(others.kj_ct ?? '').trim());
+  // Hora del clic plausible: no futura ni de hace más de 120 días respecto al envío.
+  const sub = Date.parse(String(r.createdAt ?? ''));
+  const clickAt = Number.isFinite(ct) && ct > 1_600_000_000_000 && (!Number.isFinite(sub) || (ct <= sub + 3_600_000 && ct >= sub - 120 * 86_400_000)) ? new Date(ct) : null;
+  return {
+    gclid: cleanClickId(pick('gclid')),
+    gbraid: cleanClickId(pick('gbraid')),
+    wbraid: cleanClickId(pick('wbraid')),
+    msclkid: cleanClickId(pick('msclkid')),
+    fbclid: cleanClickId(pick('fbclid')),
+    utm,
+    consent: cons('kj_consent'),
+    personalization: cons('kj_cp'),
+    clickAt
+  };
+}
+
 /** Lee un envío de /forms/submissions. Devuelve null si no tiene id o fecha. */
 export function parseGhlSubmission(raw: unknown): ParsedLead | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -69,7 +152,10 @@ export function parseGhlSubmission(raw: unknown): ParsedLead | null {
   let paidClick = ['gclid', 'gbraid', 'wbraid', 'msclkid', 'fbclid'].some((k) => str(params[k]));
   const rawUrl = str(page.url, 2000);
   if (rawUrl && /[?&](gclid|gbraid|wbraid|msclkid)=/i.test(rawUrl)) paidClick = true;
-  const hasGclid = Boolean(str(params.gclid) || (rawUrl && /[?&](gclid|gbraid|wbraid)=/i.test(rawUrl)));
+  // 29 nov 2026: también los campos ocultos que rellena el script de captura de Ads (others.gclid…).
+  const click = leadClickData(raw);
+  if (click.gclid || click.gbraid || click.wbraid || click.msclkid) paidClick = true;
+  const hasGclid = Boolean(str(params.gclid) || (rawUrl && /[?&](gclid|gbraid|wbraid)=/i.test(rawUrl)) || click.gclid || click.gbraid || click.wbraid);
   return {
     externalId: id,
     contactRef: str(r.contactId, 100),

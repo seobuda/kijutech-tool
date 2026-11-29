@@ -870,3 +870,35 @@ export function registerClientAnswerHandler(module: string, fn: (a: ModuleAnswer
 export function clientAnswerHandler(module: string): ((a: ModuleAnswer) => Promise<void>) | null {
   return GQ.__kijuAnswerHandlers?.get(module) ?? null;
 }
+
+// --- Leads nuevos con su identificador de clic (29 nov 2026; docs/ads/DISENO-TECNICO-ADS.md «Paso leads», L.3) --------
+// El núcleo descarga los leads de GoHighLevel y guarda lo mínimo (client_leads), NUNCA el identificador de clic. A los
+// sumideros registrados les pasa, de los leads recién insertados, los identificadores, la señal de consentimiento y la hora del
+// clic (nunca el contacto). Cada sumidero decide si puede guardarlos (Ads: solo clientes autorizados con la consulta legal hecha) y
+// debe ser idempotente (una descarga repetida puede volver a llamarle). Si un sumidero falla, la descarga no avanza su
+// fecha y la siguiente le vuelve a pasar esos leads.
+export type NewLeadClick = {
+  leadId: string;
+  externalId: string;
+  submittedAt: Date;
+  formId: string | null;
+  pageUrl: string | null;
+  channel: string;
+  gclid: string | null;
+  gbraid: string | null;
+  wbraid: string | null;
+  msclkid: string | null;
+  fbclid: string | null;
+  utm: Record<string, string>;
+  consent: 'granted' | 'denied' | 'unknown';
+  personalization: 'granted' | 'denied' | 'unknown';
+  clickAt: Date | null;
+};
+export type LeadSink = (tenantId: string, clientId: string, leads: NewLeadClick[]) => Promise<void>;
+const GLS = globalThis as unknown as { __kijuLeadSinks?: Map<string, LeadSink> };
+export function registerLeadSink(key: string, fn: LeadSink): void {
+  (GLS.__kijuLeadSinks ??= new Map()).set(key, fn);
+}
+export function leadSinks(): [string, LeadSink][] {
+  return [...(GLS.__kijuLeadSinks ?? new Map<string, LeadSink>()).entries()];
+}

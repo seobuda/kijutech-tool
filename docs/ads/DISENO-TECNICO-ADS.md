@@ -1272,3 +1272,256 @@ tabla manda sobre E.1-E.10 donde choque.**
 | I16 | Cualquier `edit` podría escribir en cuentas de clientes | Lista de **personas que pueden escribir** (admin) además de `edit` |
 | I17 | Pausar corta también las llamadas desde el anuncio | **Pendiente** (anotado): excluir campañas cuyas conversiones son sobre todo llamadas; hoy no se distingue |
 | Menores | Control con 302, etiqueta en la campaña pausada, guardarraíl, 80 caracteres, aprobaciones viejas, n-gramas R2, aviso al gestor, `pausado_aportaba`, simulado de escritura, acceso por cuenta | La URL de control vale con cualquier respuesta HTTP; guardarraíl sustituido con su motivo; texto validado en local; aprobaciones de más de 14 días se rechazan; en la pantalla de Ajustes se recomienda dar a la cuenta de escritura acceso **solo a las cuentas** que vayan a escribir. **Pendientes:** etiqueta «Kijutech pausa emergencia» en la campaña (añadiría operaciones de etiquetas a la lista blanca), doble confirmación para las n-gramas R2, aviso al gestor (hoy solo `notifyOwner`), enlazar el hallazgo `pausado_aportaba` con la pausa |
+## Paso leads: identificador de clic, calidad del lead, saneamiento de la medición y subida a Google (paquete D, pasos 0b, 8 y 9)
+
+Rama `feature/ads-leads`, migración `0091_ads_leads.sql`. Aprobado por Enric el 29 nov (paquete D con las recomendaciones de
+§13.1 de la investigación). **Todo apagado por defecto** detrás de dos interruptores y la lista de sector sensible.
+
+### L.1 Qué es y qué no es
+
+- **Es:** (1) un script de captura para las webs y embudos del cliente (gclid, gbraid, wbraid, UTM y señal de
+  consentimiento en el formulario) con su guía de instalación y las comprobaciones MED-05 y MED-15; (2) el enlace lead ↔ clic
+  solo de clientes autorizados; (3) la lista semanal «¿cuáles eran buenos?» (NEG-05) como borrador que revisa y envía una
+  persona por las comunicaciones del núcleo, y la recogida de la respuesta; (4) la calidad del lead (LEAD-01..06, LEAD-08,
+  NEG-04, NEG-06) donde haya datos; (5) el plan de saneamiento de la medición por tandas (paso 8: MED-04, 07, 09, 11;
+  decisión 13); (6) la subida de leads cualificados y ventas por la Data Manager API (paso 9, decisión 12, MED-10).
+- **No es:** escribir en la configuración de Google Ads (las acciones de conversión y los cambios de primaria las hace una
+  persona en Google Ads; el saneamiento solo planifica, redacta y compara series); enviar nada a un cliente sin una persona;
+  subir correo o teléfono con hash (conversiones mejoradas para leads): **no se guardan ni se suben** (minimización; ver L.3);
+  leer etapas del embudo de GoHighLevel (necesita otro permiso del token: pendiente, L.12); nuevos tipos de hallazgo (la
+  lista cerrada de 15 no crece: lo nuevo es evidencia en la pantalla de leads y en la cuenta).
+
+### L.2 Los dos interruptores y el sector sensible (límite duro en código)
+
+| Interruptor | Dónde | Quién | Qué abre |
+|---|---|---|---|
+| «Consulta legal hecha» | `ads_settings.state.leadsLegal` (`{done, by, at, note}`), cuenta | admin | Nada por sí solo; sin él, nada del paquete D funciona en ningún cliente |
+| «Cliente autorizado» | `ads_lead_clients.authorized` (+ quién, cuándo y nota: «contrato de encargo firmado el…») | admin | Guardar el enlace lead ↔ clic, la lista semanal y la calidad del lead de ese cliente |
+| «Sector sensible» | `ads_lead_clients.sensitive`: `null` = sin revisar, `true`, `false` | admin | La subida a Google exige `false` **explícito** (ante la duda, sensible, decisión 21). La pantalla sugiere «sensible» por el tipo de negocio de la ficha (dentista, clínica, fisioterapia, salud y belleza, abogado, servicios legales) o por palabras del sector (fertilidad, psicólogo, adicciones, estética, abogado…); desmarcar una sugerencia exige motivo |
+| «Subida a Google» | `ads_lead_clients.upload_enabled` + acciones de conversión elegidas | admin | Solo se puede encender con los dos interruptores, `sensitive = false`, cuenta de Ads vinculada y acción configurada |
+
+Una función pura `leadGate(legal, cliente)` decide `{captura, lista, calidad, subida}` con el motivo de cada «no», y la
+llaman el sumidero de leads, los trabajos, las acciones y las pantallas (una sola regla). Apagar el interruptor legal o la
+autorización **deja de guardar y de subir desde ese momento**; lo ya guardado se conserva hasta su plazo (o se suprime con
+«Borrar datos de este cliente», admin, que es borrado de datos propios del módulo, no del CRM).
+
+### L.3 Captura (paso 0b, MED-05, MED-15)
+
+**Contrato nuevo del núcleo (protocolo abajo, L.10).** La conexión con GoHighLevel vive en el **núcleo**
+(`lib/core/connections.ts`, `client_leads`), no en el SEO: Ads no necesita tocar `lib/seo`. El núcleo, por decisión de
+privacidad del 27 nov, guarda de cada lead lo mínimo y nunca el identificador de clic. Se mantiene: el núcleo **sigue sin
+guardarlo** y añade un sumidero (`registerLeadSink(key, fn)` en `lib/core/capabilities.ts`) al que `syncClientLeads` pasa, de
+los leads **recién insertados**, los identificadores de clic, la señal de consentimiento y el id del contacto (extraídos por la
+función pura `leadClickData` de `lib/core/leads-rules.ts`). El sumidero de Ads aplica `leadGate`: si el cliente no está
+autorizado, el dato se descarta y no queda en ningún sitio. Un fallo del sumidero no rompe la descarga de leads.
+*Afecta al SEO:* nada (el SEO solo lee `leadsSummary`; `parseGhlSubmission` conserva su salida y suma un campo).
+
+**Script de captura** (`lib/ads/lead-capture-script.ts`, texto que la pantalla «Guía» deja copiar; no se sirve desde
+nuestro servidor para que ningún visitante de la web del cliente toque nuestra herramienta: se pega en la web, en el
+contenedor de etiquetas o en el código de seguimiento del embudo de GoHighLevel):
+
+1. Lee de la URL `gclid`, `gbraid`, `wbraid` (Google), `msclkid`, `fbclid` y los `utm_*` (valores validados por formato y
+   longitud).
+2. **Consentimiento:** por defecto (`consent: 'require'`) solo los **guarda en el navegador** (localStorage, 90 días) cuando
+   hay consentimiento publicitario (`ad_storage` y `ad_user_data` concedidos en el modo de consentimiento de Google, leído de
+   `dataLayer`, o `KijuClick.consent(true)` desde el banner). Sin consentimiento, los usa **solo en la misma página** (no
+   persiste nada). Inyecta `kj_consent` = `granted | denied | unknown`.
+3. Rellena campos ocultos (`gclid`, `gbraid`, `wbraid`, `utm_*`, `kj_consent`) en cada formulario, también los que aparecen
+   después (MutationObserver), y añade los parámetros a la URL de los iframes de formularios de GoHighLevel (una sola vez).
+4. No envía nada a ningún sitio y no usa cookies.
+
+**Comprobaciones:**
+- **MED-05 (fuga del identificador):** por cliente, % de leads del canal «pago» de 30 días sin identificador (dato del
+  núcleo, `has_gclid`, sin datos personales: funciona aunque el cliente no esté autorizado). > 20 % → «fuga».
+- **MED-15 (sobrevive al viaje):** cada landing con gasto (`ads_landing_urls`) se pide con `?gclid=KJTEST…` siguiendo hasta
+  5 redirecciones con `safeFetcher` del núcleo; se comprueba que la URL final conserva el parámetro y si el HTML contiene el
+  marcador del script (`data-kj-click` / `KijuClick`; si va en el contenedor de etiquetas no se ve y se dice «no visible»).
+  Cuentas simuladas: sin red. Semanal, en el trabajo `ads.leads`.
+- **Prueba de instalación (MED-15 completa):** el equipo de web abre la landing con `?gclid=KJTEST-<código>` (lo da la
+  guía, uno por cliente) y envía el formulario; cuando llega a GoHighLevel un lead con ese identificador, la instalación
+  queda «verificada» con fecha. Ese lead se marca `is_test` y nunca cuenta ni se sube. Crea un contacto en el CRM del cliente:
+  la guía dice que solo con su permiso y que se borre después (decisión 15).
+
+### L.4 Enlace lead ↔ clic (`ads_lead_links`)
+
+Una fila por lead de cliente autorizado (FK a `client_leads` con borrado en cascada: la retención y el borrado del núcleo
+arrastran el enlace). Campos: plataforma (`google | microsoft | meta | ninguna`), `gclid`, `gbraid`, `wbraid`, otro
+identificador, UTM, cuenta y campaña resueltas, consentimiento (`granted | denied | unknown`), etapa
+(`nuevo | valido | cualificado | venta | no_valido`), motivo de no válido (`spam | fuera_zona | no_ofrece | duplicado | otro`),
+fuente de la etapa (`lista | manual`), quién y cuándo, valor y moneda, servicio (texto libre corto), `is_test`, id del
+contacto de GoHighLevel (para atender una supresión), **`expires_at`** y `suppressed_at`.
+
+- **Campaña:** por `utm_campaign` (o `kj_cid`) con el id numérico de la campaña (la guía pide el sufijo de URL final
+  `utm_campaign={campaignid}`) y, si no, por nombre exacto normalizado; si no, «sin campaña». `click_view` (gclid → campaña)
+  queda como mejora (una consulta por día, paso futuro).
+- **Conservación:** 13 meses desde el lead por defecto (editable 3-25 en Ajustes de leads); la purga diaria borra lo
+  caducado. **Supresión** (admin, por contacto de GoHighLevel o por lead): borra identificadores, UTM, contacto y valor,
+  deja la etapa sin vínculo y marca `suppressed_at`; si ya se subió a Google, se avisa de que la Data Manager API **no
+  permite retirarla** (12.2) y queda apuntado en la subida para la respuesta al interesado.
+
+### L.5 Lista semanal «¿cuáles eran buenos?» (NEG-05, decisión 11)
+
+- Los lunes, el trabajo `ads.leads` prepara para cada cliente autorizado con la lista encendida un **borrador** en
+  `ads_lead_lists` con los leads de la semana anterior (todas las vías, numerados, con fecha y hora, formulario y página; sin
+  nombre ni teléfono porque no los tenemos: el cliente los reconoce por fecha y formulario en su CRM). Máximo 25; si hay más,
+  los 25 más recientes y se dice.
+- Una persona (edit) lo revisa, corrige el texto y pulsa **«Enviar»**: se crea un mensaje del núcleo
+  (`createClientMessage`, tipo `preguntas`, autor la persona), que sigue la política de aprobación del cliente y la cuenta. La
+  herramienta **nunca** lo envía sola. Sin contacto que reciba «preguntas», se dice y no se crea.
+- **Respuesta:** `registerClientReplyListener('ads-leads')` une la respuesta del cliente a su lista (por el mensaje al que
+  responde), guarda el texto (truncado a 4.000) y propone con código los números que el cliente marcó como buenos o malos
+  («buenos: 1, 3 y 5», «el 2 no»). Una persona confirma las marcas en la pantalla (la herramienta no marca sola). Si la
+  respuesta llega por otro canal, la persona marca a mano.
+
+### L.6 Calidad del lead (LEAD-01..06, LEAD-08, NEG-04, NEG-06)
+
+Cálculos puros en `lib/ads/lead-rules.ts`, a 90 días salvo donde se dice, solo con leads no de prueba:
+
+| Código | Qué se calcula | Cuándo dice «sin datos» |
+|---|---|---|
+| LEAD-01 | Por campaña: leads, válidos, cualificados, ventas, coste, CPL bruto, tasa de cualificación, **coste por cualificado**, tasa de cierre y coste por venta (solo si el cliente informa ventas). Tres grupos: **no marca · marca · automático sin desglose** (PMax), este con la advertencia «no probado como incremental». Por servicio (texto que se pone al marcar) donde lo haya | < 10 leads marcados en 90 días |
+| LEAD-02 | «Barata pero no cierra»: CPL por debajo del de la cuenta y tasa de cualificación encogida (beta-binomial hacia la de la cuenta, fuerza 10) por debajo del 60 % de la de la cuenta. Nota: si la mezcla de términos no cambió, la causa puede ser comercial (NEG-04) | Campaña con < 8 leads marcados |
+| LEAD-03 | Spam por franja (madrugada 0-7, día, tarde-noche) y por vía: proporción de no válidos frente al resto | < 10 no válidos |
+| LEAD-04 | Probabilidad de venta desde cada etapa (empírica) × valor medio de venta = valor de la etapa (punto de equilibrio, no máximo a pagar), trimestral | < 3 ventas con valor |
+| LEAD-05 | Escalera: < 15 cualificados en 30 días → pujar a lead válido y medir cualificado como secundaria; ≥ 15 → cualificado como primaria; ≥ 15 ventas con valor variable → valor. Dice que en la mayoría el primer escalón es permanente | — |
+| LEAD-06 | Leads no válidos por «fuera de zona» > 10 % | < 10 marcados |
+| LEAD-08 | Tasa de cualificación por vía (formulario) | < 5 por vía |
+| NEG-04 | Tasa de cierre del último trimestre frente al anterior (con la advertencia de que con 2 ventas al mes solo se ve a esta escala) | < 3 ventas en alguno de los dos |
+| NEG-06 | **Leads totales del negocio** por mes, de todas las fuentes (`client_leads`, sin necesidad de autorización: no lleva datos personales), frente a conversiones de Google del mes; «canibalización posible» si Google sube ≥ 25 % y los totales no suben. Coste de captación combinado = (inversión + cuota) ÷ ventas: **solo administradores** (la cuota es del contrato) | < 2 meses |
+
+No hay IA (directiva de optimización: es contar y dividir).
+
+### L.7 Saneamiento de la medición (paso 8: MED-04, 07, 09, 11; decisión 13)
+
+- **Detección (código, sobre lo ya descargado):** MED-04 doble conteo (dos acciones primarias con correlación diaria > 0,9 y
+  cociente entre 0,8 y 1,25 en 28 días con ≥ 10 conversiones cada una; o conversiones ≥ 90 % de los clics en una campaña de
+  búsqueda que no es de marca con ≥ 30 clics); demasiadas primarias (> 4); MED-09 WhatsApp o clic de teléfono como única
+  primaria → «construir la señal mejor» (nunca «degradar» sin sustituto); MED-07 consentimiento: tarea informativa
+  (comprobar el modo y el banner; la decisión es del cliente); MED-11 prueba de punta a punta: tarea con lista de pasos en
+  cada cuenta de la tanda.
+- **Plan por tandas (`ads_measurement_plan`):** cuentas con algo que arreglar, ordenadas por nivel (A, B, C, sin nivel) y por
+  gasto; **2-3 por semana** (tope editable 1-3; por defecto 2); **una acción cada vez** por cuenta; estados
+  `propuesta → aviso_borrador → aviso_enviado → en_paralelo → hecho | descartado`. «Preparar aviso al cliente» crea un
+  borrador con el texto («a partir del día X verá menos conversiones porque dejamos de contar…») que una persona envía por las
+  comunicaciones del núcleo (tipo `avisos`). «Cambio hecho» abre la ventana de **series en paralelo 4-6 semanas** (por
+  defecto 6): la persona indica la acción antigua (que pasa a secundaria en Google Ads, a mano) y la nueva; la pantalla compara
+  sus conversiones semanales (`ads_daily_conversion`, todas las conversiones) hasta cerrar.
+- El plan se recalcula a diario sin pisar lo que una persona ya movió.
+
+### L.8 Subida a Google por Data Manager API (paso 9, decisión 12, MED-10)
+
+- **Cliente propio** `lib/ads/datamanager.ts`: único archivo con `datamanager.googleapis.com` (barrera nueva en
+  `tests/arquitectura-guardrails.test.ts`, como la de Google Ads); token de la misma cuenta de servicio con el alcance
+  `https://www.googleapis.com/auth/datamanager`; `events:ingest` y `requestStatus:retrieve`. **Modo simulado: nunca sale a
+  internet** (respuestas deterministas). En `validateOnly` primero la primera vez de cada acción.
+- **Qué se sube:** solo leads en etapa `cualificado` o `venta` marcados por una persona hace ≥ 24 h (margen para corregir;
+  no se puede retirar), con identificador de clic de Google, consentimiento `granted` (`denied` y `unknown` no se suben y se
+  cuentan aparte), no de prueba, no suprimidos, dentro de los 90 días del clic (63 por defecto para no rozar el límite;
+  editable), y como mucho una subida por lead y tipo (`unique(link_id, kind)`). **Solo identificador de clic: sin correo ni
+  teléfono** (no los tenemos ni los queremos).
+- **Validación fila a fila** antes de enviar (un registro malo tumba el lote): formato del identificador, fecha, valor ≥ 0,
+  moneda ISO, consentimiento, etapa. Lo que no pasa queda `rechazada_validacion` con su motivo y **no** se envía. **Filtro de
+  spam antes:** etapa `no_valido`, identificador repetido, y leads de la madrugada con la cuenta en «spam por franja» quedan
+  fuera.
+- **Una cuenta por lote** (por construcción: el lote es de una cuenta y una acción); `operatingAccount` = la cuenta,
+  `loginAccount` = la MCC. **Nombre de acción único por cuenta:** la acción elegida debe existir en `ads_conversion_actions`
+  de esa cuenta, ser del tipo de subida, ser propiedad de esa cuenta (`owner_customer_id`) y su nombre no repetirse en ninguna
+  otra cuenta del cliente ni de la MCC; si no, no se sube. **Primero como secundaria:** si la acción es primaria y nadie ha
+  confirmado «pasar a primaria» (admin, con fecha), no se sube.
+- **Conciliación diaria:** por cuenta y acción, enviadas por fecha del evento frente a contadas por Google
+  (`ads_daily_conversion.all_conversions_by_conv_date` de esa acción) en los 14 días previos con 3 de retraso; < 85 % →
+  aviso en la pantalla de leads y en la conciliación guardada (`ads_lead_reconciliations`). Rechazos por consentimiento
+  contados aparte.
+- **Apagada** salvo con los dos interruptores, `sensitive = false`, `upload_enabled`, acción válida y cuenta vinculada.
+
+### L.9 Datos (migración aditiva `0091_ads_leads.sql`)
+
+`ads_lead_clients` (interruptores por cliente), `ads_lead_links` (enlace), `ads_lead_lists` (listas semanales),
+`ads_lead_uploads` (cada envío, su lote y su estado), `ads_lead_reconciliations` (conciliación diaria por cuenta y acción),
+`ads_measurement_plan` (saneamiento). Todas con `tenant_id`, `CREATE TABLE IF NOT EXISTS`, CHECK de estados, FK con
+cascada al cliente o al lead. Trabajo nuevo `ads.leads` (diario: sumidero ya actuó; purga, MED-15 semanal, lista del lunes,
+plan, subida, estado de las subidas y conciliación).
+
+### L.10 Protocolo de decisión
+
+**Decisión A: cómo llega el identificador de clic a Ads sin importar el SEO (contrato del núcleo).**
+
+Tres puntos de vista:
+- *Arquitecto:* la conexión GoHighLevel ya es del núcleo; el núcleo no debe saber qué hace Ads con el dato (no importa a
+  módulos). Un sumidero registrable es el patrón de la casa (`registerClientReplyListener`, `registerEventSource`).
+- *Protección de datos (DPO):* el 27 nov se decidió no guardar identificadores en el núcleo. Guardarlos en
+  `client_leads` para todos los clientes rompería esa decisión y el «solo autorizados» de la investigación (12.2).
+- *Operativa:* lo que no se captura hoy no se recupera; el sumidero solo ve leads nuevos, así que el histórico empieza el día
+  de la autorización (aceptable: es la regla legal).
+
+| Alternativa | Coste | Riesgo | Se pierde |
+|---|---|---|---|
+| **Sumidero `registerLeadSink` (elegida)** | ~40 líneas en el núcleo | Bajo: si nadie lo registra, nada cambia; un fallo del sumidero no rompe la descarga | Leads anteriores a la autorización |
+| Columna `click_ids` en `client_leads` | Migración del núcleo | Guarda datos de todos los clientes, autorizados o no: contradice 12.2 y la decisión del 27 nov | Nada técnico; mucho legal |
+| Ads pide a GoHighLevel por su cuenta (función del núcleo que devuelve envíos crudos) | Duplicar paginación y token | Ads recibiría nombre, correo y teléfono crudos: peor | Nada |
+| No hacer nada (solo `has_gclid`) | 0 | — | LEAD-01 por campaña, MED-10 entero |
+
+Hipótesis cuestionada: (1) ¿objetivo final? Sí: el mismo sumidero servirá a «Webs» o a otra plataforma sin tocar el
+núcleo. (2) ¿Coste oculto? Si la descarga del núcleo se reintenta, el sumidero ya vio esos leads → el sumidero es
+idempotente (`unique(lead_id)`). (3) ¿Algo que ya tenemos? `client_leads.has_gclid` sirve para MED-05 sin autorización; se usa.
+
+**Decisión B: subir solo el identificador de clic, sin correo ni teléfono con hash.** DPO: el hash no es anonimización y
+obliga a guardar contacto; Paid media: con gclid capturado bien, la coincidencia es casi total en búsqueda; con gbraid/wbraid
+(iOS) también. Alternativas: con hash (más coincidencias, más datos y la sección de contrato); solo gclid (elegida); interfaz
+Data Manager leyendo PostgreSQL (expone la base a Google y pierde lo cualificado tras 14 días: descartada, §9.3). Se pierde:
+conversiones de leads sin identificador (se ven en la conciliación como «sin identificador»).
+
+**Decisión C: lista semanal por las comunicaciones del núcleo y no por un canal nuevo.** Producto: el cliente ya recibe
+correos de la agencia; un formulario con botones es un mensaje a un cliente real con diseño propio (decisión 11, más
+adelante). Alternativas: correo del núcleo (elegida: aprobación, hilo, respuesta unida al hilo); texto para copiar a
+WhatsApp (se ofrece también: botón «Copiar texto», la persona lo envía por su canal y marca a mano); botones al cliente
+(descartada ahora: línea roja y diseño propio).
+
+**Decisión D: sector sensible en la tabla de Ads y no en la ficha del núcleo.** La bandera la usarán más módulos (Clarity,
+redacción de anuncios): su sitio final es la ficha. Moverla al núcleo es una migración del núcleo con más usuarios: se deja
+como pendiente con el nombre de la columna futura (`clients.sensitive_sector`), y mientras, la de Ads manda solo en Ads y es
+conservadora (`null` = sensible para subir).
+
+### L.11 Permisos
+
+Ver (`view`): las pantallas. Editar (`edit`): lista semanal (preparar, editar, enviar, confirmar marcas), marcar leads,
+plan de saneamiento (avisos, estados, series). Administrar (`admin`): consulta legal, autorización y sector sensible,
+subida (encender, elegir acción, pasar a primaria, «Subir ahora»), conservación, supresión y borrado de datos del cliente.
+La cuota (NEG-06) solo para `admin`. Los identificadores de clic nunca llegan al navegador (se enseña «gclid ✓»).
+
+### L.12 Lo no verificado y pendientes
+
+- Data Manager API: forma exacta de `events:ingest` (`destinations`, `adIdentifiers`, `consent`), alcance OAuth y cuotas
+  según la documentación de oct-nov 2026, **sin probar**; el primer envío real va en `validateOnly`.
+- Que GoHighLevel guarde en `others` los campos ocultos con su nombre y en `eventData.url_params` los parámetros del iframe:
+  comprobado solo lo segundo (27 nov); lo primero, en la prueba de instalación.
+- Etapas desde GoHighLevel (oportunidades): necesita `opportunities.readonly` en el token; pendiente, decisión de Enric.
+- Sector sensible a la ficha del núcleo (Decisión D).
+- `click_view` para resolver gclid → campaña cuando falten los UTM.
+
+### L.13 Auditoría independiente (Opus, esfuerzo alto) y qué se cambió
+
+Se le pidió buscar fallos, no confirmar. Lo que encontró y cómo queda (lo anterior de L.1-L.12 se lee con estas correcciones):
+
+| # | Fallo | Qué se hizo |
+|---|---|---|
+| G1 | La cuenta de servicio de lectura no puede subir; subirle el permiso a la MCC daría escritura en todas las cuentas | Credencial **aparte** solo para la Data Manager API (`ads_lead_settings`, cifrada, la guarda un super_admin); `loginAccount` = la propia cuenta, no la MCC. Dar ese acceso es **decisión de Enric** |
+| G2 | El sumidero perdía leads para siempre si fallaba tras el insert | El núcleo pasa **todos** los leads de la página (no solo los nuevos) y, si un sumidero falla, **no avanza** `lastSyncAt`: la siguiente descarga se los vuelve a pasar. El sumidero es idempotente (`unique(lead_id)`) |
+| G3 | La ventana de 90 días se contaba desde el lead, no desde el clic | El script guarda la hora del clic (`kj_ct`); la subida exige `evento − clic ≤ ventana de la acción − 3 días` (por defecto 30 si no se conoce la de la acción). El evento es la hora de la cualificación |
+| G4 | Sin idempotencia en Google | `transactionId` determinista (hash enlace + tipo); fila reservada como `pendiente` antes de enviar; un resultado `desconocido` **no se reenvía solo** |
+| G5 | Doble conteo con la acción nativa de GoHighLevel; conciliación de un solo lado | Un admin confirma que GoHighLevel no sube a la acción (sin eso no sube); alerta también > 115 %; sin alerta con < 10 enviadas |
+| G6 | Consentimiento falso desde `dataLayer` | Solo cuentan los `update` sin `region`; `kj_consent` (ad_user_data) y `kj_cp` (ad_personalization) por separado; recalculado al enviar; se borra lo guardado si lo retira; sin modo «granted» por configuración |
+| I7 | Se guardaban identificadores sin consentimiento | Con `denied` o `unknown` solo se guarda la campaña y «había identificador»; msclkid y fbclid, solo la plataforma |
+| I8 | Supresión incompleta (queda `client_leads` en el núcleo y puede volver a entrar) | Pendiente: función del núcleo con lápida de `external_id` suprimidos (toca el núcleo; protocolo y OK). Hoy se borra el enlace de Ads y se anota lo ya subido |
+| I9 | Retirar la autorización no borraba | Borrado automático a los 30 días salvo nota de conservación de un admin |
+| I10 | Se capturaba en sector sensible | Sin `sensitive = false` expreso no se guarda el enlace, salvo permiso aparte de un super_admin tras la asesoría |
+| I11 | La respuesta del cliente puede traer nombres | El texto se borra a los 30 días; el oyente solo actúa con mensajes `preguntas` que sean de una lista |
+| I12 | MED-05 daba falsas fugas | El núcleo detecta también los campos ocultos (gbraid, wbraid); el denominador son leads con identificador de Google o `utm_source=google` |
+| I13 | «Todas las fuentes» no era cierto (solo formularios); +25 % mes a mes es ruido | Rotulado «formularios»; se comparan con conversiones de formulario de Google; 3 meses frente a 3 con ≥ 30 de base |
+| I14 | Sesgo de no respuesta y falsos positivos en LEAD-02 | Sin el 60 % de leads marcados no hay tasas; LEAD-02 con probabilidad a posteriori > 0,8 y la campaña fuera de la referencia; «bueno» de la lista = **válido** (no se sube como cualificado) |
+| I15 | Una sola receta de saneamiento | Recetas «degradar» y «sustituir» (la nueva entra como secundaria); «aviso enviado» sale del estado real del mensaje |
+| I16 | La regla de nombre único bloqueaba casi todo | Se comprueba id y dueño; el nombre repetido es solo un aviso |
+| Menores | Script, filtro de madrugada, prueba de instalación, id del contacto, `utm_campaign`, registros | Solo formularios marcados (`data-kj-click` o `KJ_CLICK.forms`) e iframes de dominios de GoHighLevel; valores con `.value`/`URLSearchParams`; fuera el filtro de madrugada en la subida; permiso de la prueba guardado como marca; **no** se guarda el id del contacto; sufijo solo con `kj_cid`; nunca cuerpos de petición en errores |
+
+Lo que pide a Enric: la credencial aparte y su acceso (G1); la primera subida real de cada cliente la enciende un
+super_admin (línea roja 2); la supresión en el núcleo (I8).
