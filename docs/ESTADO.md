@@ -3,7 +3,7 @@
 > **Documento vivo y de referencia.** Recoge todo lo que existe, cómo funciona, qué está decidido, qué se ha probado y qué falta. Se actualiza al cerrar cada paso de trabajo (junto al documento de sesión y al Mapa Visual).
 > **No contiene claves, contraseñas ni valores de `.env`** (solo sus nombres).
 
-**Fecha de esta versión:** 2026-11-29. **Último cambio (rama `feature/ads-fable-tanda3`, migración aditiva **0095**):** **Google Ads: tanda 3 «Que no falle ni calle»** (§6.85), el requisito para conectar la primera cuenta real según Fable 5.2: cupo por clases con reserva para la vigilancia, descarga escalonada y retomable, avisos que llegan bien (por hallazgo, botones en Telegram, causa común, parte siempre), repetición de 90 días para calibrar antes de encender, festivos de España 2026-2027 y guardas de la parada; con su lote 3.5 de bloqueantes. **Antes (rama `feature/ads-fable-tanda2`, migración **0094** de solo datos, desplegada el 29 nov en `8c1b4001`):** **Google Ads: tanda 2 de la revisión crítica** (§6.84): reglas horarias (desbocada, parada con festivos, presupuesto agotado, ritmo del mes), medición inflada y estado de Smart Bidding, y lote de términos (léxico que no niega lo que vende, juez de la cola larga, R2 nunca con un clic, prompt del juez v2), con las seis correcciones de la revisión experta de Fable 5.2 y el plan hasta la cuenta real (`docs/ads/PLAN-HASTA-CUENTA-REAL.md`). **Antes (rama `feature/ads-fable-tanda1`, migración aditiva **0093**, desplegada el 29 nov en `bdbf5ccf`):** **Google Ads: tanda 1 de la revisión crítica y «Avisos y tareas»**. Primero, los 7 fallos P0 de `docs/ads/REVISION-FABLE-29NOV.md` (§6.82):
+**Fecha de esta versión:** 2026-11-29. **Último cambio (rama `feature/ads-fable-tanda4`, sin migración):** **Google Ads: tanda 4 «Hoy en treinta segundos»** (§6.86): Hoy ordenado por urgencia con la fecha de los datos, tarjeta con tres respuestas y «Otra respuesta», Cartera con buscador y filtros, pestañas del módulo y de la cuenta, ficha con hallazgos arriba e índice, carga y error con «Reintentar», enlaces a Google Ads en un solo sitio; además, las pruebas de pantallas por rol entienden la redirección dentro del HTML y desaparece el intermitente de `ads-terminos`. **Antes (rama `feature/ads-fable-tanda3`, migración aditiva **0095**, desplegada el 29 nov en `e9f07a79`):** **Google Ads: tanda 3 «Que no falle ni calle»** (§6.85), el requisito para conectar la primera cuenta real según Fable 5.2: cupo por clases con reserva para la vigilancia, descarga escalonada y retomable, avisos que llegan bien (por hallazgo, botones en Telegram, causa común, parte siempre), repetición de 90 días para calibrar antes de encender, festivos de España 2026-2027 y guardas de la parada; con su lote 3.5 de bloqueantes. **Antes (rama `feature/ads-fable-tanda2`, migración **0094** de solo datos, desplegada el 29 nov en `8c1b4001`):** **Google Ads: tanda 2 de la revisión crítica** (§6.84): reglas horarias (desbocada, parada con festivos, presupuesto agotado, ritmo del mes), medición inflada y estado de Smart Bidding, y lote de términos (léxico que no niega lo que vende, juez de la cola larga, R2 nunca con un clic, prompt del juez v2), con las seis correcciones de la revisión experta de Fable 5.2 y el plan hasta la cuenta real (`docs/ads/PLAN-HASTA-CUENTA-REAL.md`). **Antes (rama `feature/ads-fable-tanda1`, migración aditiva **0093**, desplegada el 29 nov en `bdbf5ccf`):** **Google Ads: tanda 1 de la revisión crítica y «Avisos y tareas»**. Primero, los 7 fallos P0 de `docs/ads/REVISION-FABLE-29NOV.md` (§6.82):
 - las alarmas de «cero» calculadas día a día, con dos niveles;
 - las consultas dudosas aisladas, con una sonda de compatibilidad de la API;
 - los importes con punto de millar, el motivo de separación que se borraba, «deshacer» y «reabrir» hallazgos, «sin leads» frente a «sin datos» y el enlace a Google Ads.
@@ -911,6 +911,52 @@ Diseño aprobado: `docs/DISENO-TECNICO-HITO2.md`. El proyecto tiene una pestaña
 **Sus webs frente a la del cliente (24 nov, rama `feature/seo-competencia-webs`, sin migración).** `lib/seo/competencia/compare.ts` (reglas puras) y `crawlCompetitors` / `competitorComparison` en `competencia.ts`. Al confirmar un competidor (o con «Rastrear sus webs» en Proyectos → Palabras) se rastrean 50 páginas de su web con el rastreador del núcleo (objetivo `competidor`), hasta 5 competidores directos y como mucho una vez por web cada 30 días. Se compara con el último rastreo de la web del cliente: servicios de la ficha con página propia (sin contar etiquetas, categorías ni autores), datos estructurados (los subtipos de LocalBusiness cuentan como LocalBusiness), mediana de respuesta del servidor y de palabras. Salen frases con lo que le falta al cliente. La búsqueda de competencia guarda además, por competidor, los **huecos**: búsquedas donde sale él y la web del cliente no (top 20); se ven en la lista de competidores. **Núcleo:** el rastreador ordena las URLs del sitemap por longitud de ruta (portada y secciones antes que el blog), para que un rastreo con tope vea primero las páginas principales.
 
 **Integración Google Places (25 nov, rama `feature/places-integracion`, sin migración).** Nuevo proveedor `places` en `lib/agentes/integrations.ts`: clave de API de «Places API (New)», cifrada en `agt_integrations`. Al guardarla se prueba con `testPlaces`, que pide solo el id de una ficha de ejemplo. Servirá para la nota, el número de reseñas y las últimas reseñas de la competencia; la descarga todavía no está hecha.
+
+### 6.86 Google Ads · Tanda 4 «Hoy en treinta segundos»: Hoy, Cartera, tarjeta, ficha y navegación (29 nov 2026, sin migración)
+
+**Revisión:** `docs/ads/REVISION-FABLE-TANDA4.md`, con los ojos de Eury. Veredicto: «desplegar tras tres arreglos» (B1-B3),
+ya hechos. Ramas: `feature/ads-t4-hoy` (4A) y `feature/ads-t4-ficha` (4B), integradas en `feature/ads-fable-tanda4` junto
+con los arreglos. Apartados de cada lote al final de `docs/ads/DISENO-TECNICO-ADS.md`. **Solo pantallas y textos:** las
+reglas, los avisos, el cupo y el esquema no cambian.
+
+**Hoy:**
+- La cabecera va con el tono de lo peor: «N urgentes: empieza por ahí», «Empieza por lo vencido».
+- Con «Solo lo mío» nunca sale en verde y habla de lo «tuyo».
+- No afirma «todas comprobadas» si hay reglas sin comprobar (`blindRules`).
+- Muestra «Datos completos hasta el … · última descarga …».
+- Bandas: Urgente → Vencido → Por decidir → Tareas por aprobar → Lotes → Esperando → En seguimiento.
+- Lo técnico va plegado y solo lo ve administración.
+
+**Tarjeta:**
+- Tres respuestas a la vista («Ya está arreglado», «Lo arreglo yo», «Esperando al cliente…») y el resto en «Otra respuesta»,
+  cada una con su explicación: el plazo de 2 días y «Crear tarea…» en ClickUp.
+- Las claves enviadas al servidor son las de antes.
+
+**Cartera:** buscador por cuenta, cliente o número; filtros con recuento; primera columna fija; y la fecha de los datos.
+
+**Navegación:**
+- Pestañas del módulo (`ads/layout.tsx`) y de la cuenta (`cuentas/[accountId]/layout.tsx`).
+- La ficha lleva los hallazgos abiertos arriba, un índice con anclas, secciones plegadas y «Abrir Google Ads» con el número
+  copiable.
+- «Marcar revisada» da también por leídas la auditoría y la planificación (`alsoMarkRead`).
+- `loading.tsx` y `error.tsx` con «Reintentar».
+- Migas traducidas (`SEGMENT_LABELS`).
+- Fuera los textos caducados y `ReviewForm`.
+
+**Enlaces:** `lib/ads/links.ts` es el único constructor. Hasta verificarlo con una cuenta real (`DEEP_LINK_VERIFIED`) lleva a la
+pantalla general, junto a «comprueba arriba que estás en …».
+
+**Pruebas del despliegue:** `lib/operaciones/sim/pantallas-rules.ts`.
+- Con `loading.tsx` la respuesta llega por partes con 200. La redirección o el «no encontrado» del guard viajan dentro del HTML
+  (`streamedNavigation`) y cuentan como «sin acceso».
+- Lo roto se mira antes que la redirección.
+- 401 y 403 cuentan como «sin acceso».
+
+**Pruebas de Ads más estables:** `ads-escritura`, `ads-planificacion`, `ads-revision` y `ads-terminos` descargan sin encender
+la descarga. Así el planificador de la app local, con la imagen anterior y la misma base, no les pisa los datos: era la causa
+del intermitente de `ads-terminos`.
+
+**Pruebas:** `ads-hoy-cartera` (31), `ads-ficha` (11) y `pantallas` (12). Batería completa en serie: 112 archivos y 1509 pruebas.
 
 ### 6.85 Google Ads · Tanda 3 «Que no falle ni calle»: cupo, avisos, calibración y festivos (29 nov 2026, migración aditiva 0095)
 
@@ -2291,6 +2337,14 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
 - El diagnóstico (§6.81) está en sombra: encender el hallazgo 13 cuando la puntuación de la sombra lo avale.
 - Desplegada el 29 nov (`03ce4869`, 0084-0092).
 
+**Google Ads, tanda 4 (29 nov, §6.86):**
+- **El día de la cuenta real:** verificar G4. Hay que probar `__e` y las rutas `/aw/…` y poner `DEEP_LINK_VERIFIED = true` con
+  su prueba (lista en la cabecera de `lib/ads/links.ts`).
+- **Siguiente, tanda 5:** según Fable, G7 primero; luego 5A (la cuota y el profesor de subasta, con la tabla de campañas en la
+  ficha) y 5C (glosario, U10, «Visto», la tarea propuesta en la tarjeta, y el dato de ayer y su tendencia).
+- **Pruebas:** `ads-hallazgos` y `ads.test` aún encienden la descarga (la necesitan). Si vuelven a fallar a ratos, la
+  solución de fondo es una base de pruebas aislada.
+
 **Google Ads, tanda 3 (29 nov, §6.85), listo para conectar la primera cuenta:**
 - **Solo Enric** (`docs/ads/REVISION-FABLE-TANDA3.md`):
   - el acceso Basic del token;
@@ -2541,6 +2595,7 @@ Cada uno con su nodo en el nivel 1 del Mapa Visual:
 - **Deuda técnica:** ver §16 (nodo propio en el mapa con sus 4 partidas).
 
 ## 18. Cronología de la construcción
+- **29 nov, Google Ads: tanda 4 «Hoy en treinta segundos»** (rama `feature/ads-fable-tanda4`, sin migración): Hoy, Cartera, tarjeta, ficha y navegación con la revisión de Fable; pruebas de pantallas con streaming; adiós al intermitente de `ads-terminos` (§6.86). 1509 pruebas en serie. Ver `docs/sessions/2026-11-29-16-ads-t4-*.md`, `-17-ads-t4-fable-bloqueantes.md` y `-17-ads-tanda4-integracion.md`.
 - **29 nov, Google Ads: tanda 3 «Que no falle ni calle»** (rama `feature/ads-fable-tanda3`, migración aditiva **0095**): cupo y descarga, avisos que llegan bien, calibración de 90 días, festivos y guardas, y el lote 3.5 con los bloqueantes de Fable (§6.85). Ver `docs/sessions/2026-11-29-1[4-7]-ads-*.md`.
 - **29 nov, Google Ads: tanda 2 de la revisión crítica** (rama `feature/ads-fable-tanda2`, migración **0094** de solo datos): reglas horarias, medición inflada, Smart Bidding y lote de términos, con las correcciones de la revisión experta de Fable 5.2 y su plan hasta la cuenta real (§6.84). 1384 pruebas en serie. Ver `docs/sessions/2026-11-29-13-ads-*.md`, `2026-11-29-14-ads-tanda2-correcciones-fable.md` y `2026-11-29-15-ads-tanda2-integracion.md`.
 - **29 nov, Google Ads: tanda 1 de la revisión crítica y «Avisos y tareas»** (rama `feature/ads-fable-tanda1`, migración aditiva **0093**): D1, D2 y UX P0 (§6.82); reparto de avisos por persona y canal y tareas con aprobación (§6.83), con el diseño auditado por Opus 5.5. Batería completa en serie: 1297 pruebas. Ver los documentos de sesión `2026-11-29-11-ads-*` y `2026-11-29-12-ads-tanda1-integracion.md`.
