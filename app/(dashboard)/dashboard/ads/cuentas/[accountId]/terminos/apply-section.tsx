@@ -10,9 +10,10 @@ import { Button } from '@/components/ui/button';
 import { Badge, Section } from '@/components/ui/page';
 import { applyAdsNegativesAction, undoAdsNegativesAction } from '@/lib/ads/write-actions';
 import type { AccountWriteView } from '@/lib/ads/writes';
+import { when } from '@/lib/ads/format';
 
 type Msg = { ok: boolean; text: string } | null;
-const fmtWhen = (iso: string) => new Date(iso).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const fmtWhen = (iso: string) => when(iso);
 const STATUS: Record<string, { label: string; tone: 'success' | 'warning' | 'neutral' | 'info' }> = {
   aplicada: { label: 'aplicada', tone: 'success' },
   simulada: { label: 'simulada', tone: 'info' },

@@ -8,6 +8,7 @@ import { hallazgoView } from '@/lib/ads/diagnosis-views';
 import { FindingCard } from '../../finding-card';
 import { EventForm, ScoreButtons } from '../diagnosis-ui';
 import { AccountIdCopy } from '../../account-id-copy';
+import { day, num } from '@/lib/ads/format';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,9 +16,9 @@ const STATUS_LABEL: Record<string, string> = { diagnosticado: 'Con su porqué', 
 const CONF_TONE: Record<string, 'success' | 'info' | 'warning' | 'neutral'> = { alta: 'success', media: 'info', posible: 'warning', baja: 'neutral' };
 const SCORE_LABEL: Record<string, string> = { acertado: 'acertado', no_acertado: 'no acertado', no_se: 'no sé' };
 const METHOD_LABEL: Record<string, string> = { lmdi: 'Reparto exacto con logaritmos (LMDI): hay volumen para porcentajes.', aditiva: 'Cero leads: se reparte lo que falta entre «faltaron clics» y «los clics no convirtieron».', orden: 'Menos de 30 conversiones en la base: solo el orden de los factores, no porcentajes.', no_disponible: 'No hay volumen para repartir el cambio entre factores.' };
-const fmtDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
+const fmtDay = (d: string) => day(d, { year: true });
 const pctChange = (from: number | null, to: number | null) => (from && to ? `${to >= from ? '+' : '−'}${Math.abs(Math.round((to / from - 1) * 100))} %` : '—');
-const fmtNum = (v: number | null) => (v === null ? '—' : v.toLocaleString('es-ES', { maximumFractionDigits: v < 1 ? 3 : 1 }));
+const fmtNum = (v: number | null) => (v === null ? '—' : num(v, v < 1 ? 3 : 1));
 
 function Check3({ v, label }: { v: boolean | null; label: string }) {
   return (
@@ -48,7 +49,7 @@ export default async function AdsFindingPage({ params }: { params: Promise<{ fin
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline" size="sm">
               <Link href={f ? '/dashboard/ads' : '/dashboard/ads/hallazgos'}>
-                <ArrowLeft aria-hidden /> {f ? 'Volver a Hoy' : 'Volver a la sombra'}
+                <ArrowLeft aria-hidden /> {f ? 'Volver a Hoy' : 'Volver al diagnóstico'}
               </Link>
             </Button>
             {account && (
@@ -68,7 +69,7 @@ export default async function AdsFindingPage({ params }: { params: Promise<{ fin
         <div role="status" className="flex items-start gap-2 rounded-xl border bg-muted/50 px-4 py-3 text-sm text-muted-foreground">
           <BellOff className="mt-0.5 size-4 shrink-0" aria-hidden />
           <span>
-            <strong className="text-foreground">En sombra.</strong> {meta.wouldAlert ? 'Esto habría salido como hallazgo 13, pero no se ha avisado a nadie.' : 'Esto no habría avisado: se guarda para ver qué ha mirado el diagnóstico.'} Puntúalo abajo para decidir cuándo encenderlo.
+            <strong className="text-foreground">En pruebas.</strong> {meta.wouldAlert ? 'Esto habría salido como hallazgo «Caída de leads», pero no se ha avisado a nadie.' : 'Esto no habría avisado: se guarda para ver qué ha mirado el diagnóstico.'} Puntúalo abajo para decidir cuándo encenderlo.
           </span>
         </div>
       )}

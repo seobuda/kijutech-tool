@@ -5,6 +5,7 @@ import { Badge, EmptyState, PageContainer, PageHeader, Section, StatCard } from 
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { shadowView, READY } from '@/lib/ads/diagnosis-views';
 import { DiagnosisControls, EventForm, RemoveEventButton } from './diagnosis-ui';
+import { day, money as fmtMoney, when } from '@/lib/ads/format';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,15 +13,9 @@ const STATUS_LABEL: Record<string, string> = { diagnosticado: 'Con su porqué', 
 const STATUS_TONE: Record<string, 'success' | 'warning' | 'neutral' | 'info' | 'danger'> = { diagnosticado: 'info', no_concluyente: 'warning', anotado: 'neutral', no_comprobado: 'danger', sin_anomalia: 'neutral' };
 const SCORE_LABEL: Record<string, string> = { acertado: 'acertado', no_acertado: 'no acertado', no_se: 'no sé' };
 const KIND_LABEL: Record<string, string> = { cierre: 'Cierre', festivo: 'Festivo', marketing: 'Otro canal', precio: 'Precio u oferta', otro: 'Negocio', plataforma: 'Google' };
-const fmtDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
-const fmtWhen = (iso: string) => new Date(iso).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const money = (v: number, cur: string | null) => {
-  try {
-    return v.toLocaleString('es-ES', { style: 'currency', currency: cur || 'EUR', maximumFractionDigits: 0 });
-  } catch {
-    return v.toFixed(0);
-  }
-};
+const fmtDay = (d: string) => day(d, { year: true });
+const fmtWhen = (iso: string) => when(iso);
+const money = (v: number | null | undefined, cur: string | null) => fmtMoney(v, cur, { decimals: 0 });
 
 // Google Ads · Diagnóstico en sombra (paso 6; investigación 13.2 y 7.3): lo que habría avisado el hallazgo 13 «caída de
 // leads o subida de CPL, con su porqué», para que Enric y Eury lo puntúen antes de encenderlo; la calibración con 90
@@ -38,8 +33,8 @@ export default async function AdsShadowPage() {
     <PageContainer className="space-y-6">
       <PageHeader
         icon={Stethoscope}
-        title="Diagnóstico de caídas · modo sombra"
-        description="Cuando los leads caen o el CPL sube, el diagnóstico dice por qué (lo que encaja, lo descartado y lo que no ha podido mirar). Mientras está en sombra no avisa a nadie: se guarda lo que habría dicho para puntuarlo."
+        title="Diagnóstico de caídas: en pruebas"
+        description="Cuando los leads caen o el CPL sube, el diagnóstico dice por qué (lo que encaja, lo descartado y lo que no ha podido mirar). Mientras está en pruebas no avisa a nadie: se guarda lo que habría dicho para puntuarlo."
         actions={
           <Button asChild variant="outline" size="sm">
             <Link href="/dashboard/ads">
@@ -58,20 +53,20 @@ export default async function AdsShadowPage() {
       ) : (
         <>
           <Section
-            title={view.enabled ? 'Encendido: el hallazgo 13 sale en Hoy' : 'En sombra: no se avisa a nadie'}
+            title={view.enabled ? 'Encendido: la caída de leads sale en Hoy' : 'En pruebas: no se avisa a nadie'}
             description={
               view.enabled
                 ? `Encendido${view.state.enabledBy ? ` por ${view.state.enabledBy}` : ''}${view.state.enabledAt ? ` el ${fmtWhen(view.state.enabledAt)}` : ''}. Sigue guardándose cada diagnóstico para poder puntuarlo.`
-                : `Para encenderlo, la sombra debe justificarlo: al menos ${READY.days} días, ${READY.scored} diagnósticos puntuados, un ${READY.accuracy * 100} % de acierto y no más avisos al día que el presupuesto de atención.`
+                : `Para encenderlo, las pruebas deben justificarlo: al menos ${READY.days} días, ${READY.scored} diagnósticos puntuados, un ${READY.accuracy * 100} % de acierto y no más avisos al día que el presupuesto de atención.`
             }
           >
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <StatCard label="Días en sombra (28)" value={String(stats.days)} icon={BellOff} tone={stats.days >= READY.days ? 'success' : 'neutral'} hint="Días con diagnóstico guardado" />
+              <StatCard label="Días en pruebas (28)" value={String(stats.days)} icon={BellOff} tone={stats.days >= READY.days ? 'success' : 'neutral'} hint="Días con diagnóstico guardado" />
               <StatCard label="Habría avisado" value={`${stats.wouldAlert}`} icon={Gauge} tone={stats.perDay > stats.maxPerDay ? 'warning' : 'neutral'} hint={`${stats.perDay} al día · tope ${stats.maxPerDay}`} />
               <StatCard label="Puntuados" value={`${stats.scored} / ${stats.wouldAlert}`} icon={CircleCheck} tone={stats.scored >= READY.scored ? 'success' : 'neutral'} hint={`Te faltan ${stats.pendingScore} por puntuar`} />
               <StatCard label="Acierto" value={stats.accuracy === null ? '—' : `${Math.round(stats.accuracy * 100)} %`} icon={Target} tone={stats.accuracy === null ? 'neutral' : stats.accuracy >= READY.accuracy ? 'success' : 'warning'} hint={`${stats.acertado} acertados · ${stats.noAcertado} no · ${stats.noSe} no sé`} />
             </div>
-            <p className="mt-3 text-sm">{view.ready.ok ? 'La sombra ya lo justifica: se puede encender.' : `Todavía no: ${view.ready.reasons.join('; ')}.`}</p>
+            <p className="mt-3 text-sm">{view.ready.ok ? 'Las pruebas ya lo justifican: se puede encender.' : `Todavía no: ${view.ready.reasons.join('; ')}.`}</p>
             <p className="mt-1 text-xs text-muted-foreground">
               Las puntuaciones cambian el orden y la presentación, nunca la detección: ningún umbral se mueve solo (APR-07). {view.state.lastRunAt ? `Última pasada: ${fmtWhen(view.state.lastRunAt)}.` : 'Aún no ha pasado: se hace sola cada 2 horas con la descarga encendida.'}
             </p>

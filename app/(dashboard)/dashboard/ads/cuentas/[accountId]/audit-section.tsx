@@ -2,8 +2,9 @@
 
 // Google Ads · Cuenta · paso 4 del guion de revisión: «¿Dónde se va el dinero sin resultado?» (auditoría de higiene, paso 3;
 // diseño §13.7). Los 3 primeros controles en «mal» con su evidencia, qué hacer (a mano en Google Ads), la predicción si
-// es R2/R3 y las respuestas del gestor; la auditoría completa por tandas (también lo que está bien y lo no comprobado);
-// los datos de la ficha que usa, con su fecha de confirmación (NEG-07). Quien solo puede ver, ve sin botones.
+// es de riesgo medio o alto y las respuestas del gestor; la auditoría completa por bloques (también lo que está bien y lo
+// no comprobado); los datos de la ficha que usa, con su fecha de confirmación (NEG-07). Quien solo puede ver, ve sin
+// botones. 5C: sin códigos del catálogo a la vista (van en «Detalles técnicos»), riesgo en palabras, formato común.
 import Link from 'next/link';
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
@@ -12,18 +13,13 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge, EmptyState } from '@/components/ui/page';
 import { confirmAdsFichaFactAction, markAdsAuditReadAction, respondAdsAuditItemAction, runAdsAuditNowAction } from '@/lib/ads/actions';
-import { AUDIT_RESPONSES, AUDIT_RESPONSE_LABEL, AUDIT_RESPONSE_NEEDS_REASON, TANDA_LABEL, type AuditResponse } from '@/lib/ads/audit-labels';
+import { AUDIT_DATA_LABEL, AUDIT_RESPONSES, AUDIT_RESPONSE_LABEL, AUDIT_RESPONSE_NEEDS_REASON, AUDIT_STATUS_LABEL, TANDA_LABEL, type AuditResponse } from '@/lib/ads/audit-labels';
 import type { AuditItemView, AuditView } from '@/lib/ads/audit-views';
+import { day, money } from '@/lib/ads/format';
+import { riskLabel, UNCHECKED } from '@/lib/ads/glossary';
 
 type Msg = { ok: boolean; text: string } | null;
-const fmtDay = (iso: string | null) => (iso ? new Date(iso.length === 10 ? `${iso}T12:00:00Z` : iso).toLocaleDateString('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'short', year: 'numeric' }) : '—');
-const money = (v: number, cur: string | null) => {
-  try {
-    return v.toLocaleString('es-ES', { style: 'currency', currency: cur || 'EUR', maximumFractionDigits: v >= 100 ? 0 : 2 });
-  } catch {
-    return v.toFixed(2);
-  }
-};
+const fmtDay = (iso: string | null) => day(iso, { year: true });
 
 function Flash({ msg }: { msg: Msg }) {
   if (!msg) return null;
@@ -37,11 +33,11 @@ function Flash({ msg }: { msg: Msg }) {
 
 function StatusBadge({ i }: { i: AuditItemView }) {
   if (i.status === 'mal' && i.regressedAt) return <Badge tone="danger">reapareció</Badge>;
-  if (i.status === 'mal' && i.needsConfirmation) return <Badge tone="warning">mal · confirmar ficha</Badge>;
-  if (i.status === 'mal') return <Badge tone="danger">mal</Badge>;
+  if (i.status === 'mal' && i.needsConfirmation) return <Badge tone="warning">{AUDIT_STATUS_LABEL.mal} · confirmar ficha</Badge>;
+  if (i.status === 'mal') return <Badge tone="danger">{AUDIT_STATUS_LABEL.mal}</Badge>;
   if (i.status === 'bien') return <Badge tone="success">{i.fixedAt ? 'corregido' : 'bien'}</Badge>;
   if (i.control === 'propiedad_accesos' && i.response === 'hecho') return <Badge tone="success">comprobado a mano</Badge>;
-  return <Badge tone="neutral">no comprobado</Badge>;
+  return <Badge tone="neutral">{UNCHECKED}</Badge>;
 }
 
 function Responses({ i }: { i: AuditItemView }) {
@@ -108,13 +104,13 @@ function ItemCard({ i, canEdit, compact = false }: { i: AuditItemView; canEdit: 
           <div className="flex flex-wrap items-center gap-1.5">
             <StatusBadge i={i} />
             <span className="text-xs text-muted-foreground">
-              {i.label} · {i.capability} · {i.risk}
+              {i.label} · {riskLabel(i.risk)}
             </span>
           </div>
           <h4 className="mt-1 font-medium">{i.title}</h4>
         </div>
         <div className="text-right text-xs text-muted-foreground">
-          {i.exposure !== null && i.status === 'mal' && <div className="font-medium text-foreground">{money(i.exposure, i.currency)} expuestos</div>}
+          {i.exposure !== null && i.status === 'mal' && <div className="font-medium text-foreground">{money(i.exposure, i.currency)} en riesgo (30 días)</div>}
           {compact && (
             <button type="button" className="underline-offset-2 hover:underline" onClick={() => setOpen(!open)} aria-expanded={open}>
               {open ? 'Ocultar' : 'Ver detalle'}
@@ -159,7 +155,7 @@ function ItemCard({ i, canEdit, compact = false }: { i: AuditItemView; canEdit: 
           )}
           {i.prediction && i.status === 'mal' && (
             <div className="rounded-lg border bg-muted/40 px-3 py-2 text-xs">
-              <p className="font-medium">Predicción previa (se aprueba al responder «Hecho»)</p>
+              <p className="font-medium">Qué esperamos que pase (se da por buena al responder «Hecho»)</p>
               <p>{i.prediction.hipotesis}</p>
               <p>
                 <strong>Métrica:</strong> {i.prediction.metrica} · <strong>Esperado:</strong> {i.prediction.esperado} · <strong>Ventana:</strong> {i.prediction.ventanaDias} días
@@ -178,6 +174,12 @@ function ItemCard({ i, canEdit, compact = false }: { i: AuditItemView; canEdit: 
             </p>
           )}
           {canEdit && (i.status === 'mal' || i.control === 'propiedad_accesos') && <Responses i={i} />}
+          <details className="text-xs text-muted-foreground">
+            <summary className="cursor-pointer">Detalles técnicos</summary>
+            <p className="mt-1">
+              Referencia en el catálogo: {i.capability || 'sin código'} · riesgo {i.risk || 'sin clasificar'} · bloque {i.tanda + 1}
+            </p>
+          </details>
         </div>
       )}
     </article>
@@ -248,7 +250,7 @@ function CopyReport({ text }: { text: string }) {
         onClick={async () => {
           try {
             await navigator.clipboard.writeText(text);
-            setDone({ ok: true, text: 'Informe copiado (por tandas, con el gasto expuesto). No se envía a nadie.' });
+            setDone({ ok: true, text: 'Informe copiado (por bloques, con el gasto en riesgo). No se envía a nadie.' });
           } catch {
             setDone({ ok: false, text: 'El navegador no deja copiar: abre «Ver la auditoría completa».' });
           }
@@ -268,7 +270,7 @@ function FichaFacts({ accountId, ficha, canEdit }: { accountId: string; ficha: N
   return (
     <div className="space-y-2">
       <p className="text-xs text-muted-foreground">
-        {ficha.source === 'simulada' ? 'Ficha simulada (cuenta inventada): sus fechas de confirmación también lo son.' : `Un dato sin confirmar o confirmado hace más de ${ficha.months} meses no sirve para afirmar «mal»: el control queda «confirmar con el responsable».`}{' '}
+        {ficha.source === 'simulada' ? 'Ficha simulada (cuenta inventada): sus fechas de confirmación también lo son.' : `Un dato sin confirmar o confirmado hace más de ${ficha.months} meses no sirve para afirmar «a corregir»: ese punto queda «confirmar con el responsable».`}{' '}
         {ficha.clientId && (
           <Link href={`/dashboard/clientes/${ficha.clientId}`} className="underline underline-offset-2">
             Editar la ficha del cliente
@@ -337,11 +339,11 @@ export function AuditSection({ accountId, view, canEdit }: { accountId: string; 
             {a.previous > 0 ? ` · ${a.previous} anterior${a.previous > 1 ? 'es' : ''} sustituida${a.previous > 1 ? 's' : ''}` : ''}. La vigilancia la repasa cada día.
           </p>
           <p className="flex flex-wrap gap-1.5">
-            <Badge tone="danger">{view.counts.mal} mal</Badge>
+            <Badge tone="danger">{view.counts.mal} {AUDIT_STATUS_LABEL.mal}</Badge>
             {view.counts.regressed > 0 && <Badge tone="danger">{view.counts.regressed} reapareció</Badge>}
             {view.counts.confirmar > 0 && <Badge tone="warning">{view.counts.confirmar} por confirmar en la ficha</Badge>}
             <Badge tone="success">{view.counts.bien} bien</Badge>
-            <Badge tone="neutral">{view.counts.noComprobado} sin comprobar</Badge>
+            <Badge tone="neutral">{view.counts.noComprobado} {UNCHECKED}{view.counts.noComprobado === 1 ? '' : 's'}</Badge>
           </p>
           <p className="text-xs text-muted-foreground">{a.readAt ? `Leída el ${fmtDay(a.readAt)}${a.readBy ? ` por ${a.readBy}` : ''}.` : 'Sin leer todavía: en Cartera sale «pendiente». «Marcar revisada», al cerrar la revisión de la cuenta, también la da por leída.'}</p>
         </div>
@@ -354,7 +356,7 @@ export function AuditSection({ accountId, view, canEdit }: { accountId: string; 
 
       {view.ownershipPending && (
         <p className="rounded-lg border bg-warning-soft px-3 py-2 text-xs text-warning-strong">
-          Tanda 0: la propiedad y los accesos de la cuenta se comprueban a mano (la API no los da). Está en «Ver la auditoría completa».
+          Propiedad y accesos: se comprueban a mano (Google no los da a la herramienta). Está en «Ver la auditoría completa», bloque 1.
         </p>
       )}
 
@@ -365,12 +367,12 @@ export function AuditSection({ accountId, view, canEdit }: { accountId: string; 
           ))}
         </div>
       ) : (
-        <p className="rounded-lg border px-3 py-3 text-sm text-muted-foreground">Nada que recortar ahora: ningún control está «mal» con datos confirmados. Mira abajo lo que no se pudo comprobar: eso no es «todo bien».</p>
+        <p className="rounded-lg border px-3 py-3 text-sm text-muted-foreground">Nada que recortar ahora: nada está «a corregir» con datos confirmados. Mira abajo lo que no se pudo comprobar: eso no es «todo bien».</p>
       )}
-      {view.counts.mal > view.top.length && <p className="text-xs text-muted-foreground">Hay {view.counts.mal - view.top.length} más en «mal»: están en la auditoría completa (aquí solo 3).</p>}
+      {view.counts.mal > view.top.length && <p className="text-xs text-muted-foreground">Hay {view.counts.mal - view.top.length} más «a corregir»: están en la auditoría completa (aquí solo 3).</p>}
 
       <details className="rounded-xl border p-3">
-        <summary className="cursor-pointer text-sm font-medium">Ver la auditoría completa ({view.items.length} controles, por tandas)</summary>
+        <summary className="cursor-pointer text-sm font-medium">Ver la auditoría completa ({view.items.length} puntos, por bloques)</summary>
         <div className="mt-3 space-y-5">
           {byTanda.map(({ t, list }) => (
             <section key={t} className="space-y-2">
@@ -380,16 +382,15 @@ export function AuditSection({ accountId, view, canEdit }: { accountId: string; 
               ))}
             </section>
           ))}
-          <p className="text-xs text-muted-foreground">{TANDA_LABEL[4]}: sin controles en este paso.</p>
           {view.data.some((d) => !d.ok) && (
             <div className="text-xs text-muted-foreground">
-              <p className="font-medium">Datos que Google no devolvió (sus controles dicen «no comprobado»):</p>
+              <p className="font-medium">Datos que Google no devolvió (esos puntos dicen «no comprobado»):</p>
               <ul className="list-disc pl-5">
                 {view.data
                   .filter((d) => !d.ok)
                   .map((d) => (
                     <li key={d.kind}>
-                      {d.kind}: {d.error ?? 'sin detalle'}
+                      {AUDIT_DATA_LABEL[d.kind] ?? d.kind.replace(/_/g, ' ')}: {d.error ?? 'sin detalle'}
                     </li>
                   ))}
               </ul>

@@ -116,7 +116,7 @@ export function AlertasView({ settings }: { settings: PublicAdsSettings }) {
         </div>
       </Section>
 
-      <Section title="Umbrales de las reglas" description="Valores de partida de la investigación (PRO-01, 05, 07, 08, 13 y 5.1). Se calibran en modo sombra antes de encender los avisos. Todo en la moneda de cada cuenta." actions={<SlidersHorizontal className="size-4 text-muted-foreground" aria-hidden />}>
+      <Section title="Umbrales de las reglas" description="Valores de partida de la investigación. Se calibran en modo sombra antes de encender los avisos. Todo en la moneda de cada cuenta." actions={<SlidersHorizontal className="size-4 text-muted-foreground" aria-hidden />}>
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {(Object.keys(THRESHOLD_LIMITS) as (keyof Thresholds)[]).map((k) => (

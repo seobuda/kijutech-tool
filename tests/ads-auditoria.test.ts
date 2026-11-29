@@ -271,7 +271,8 @@ describe('ads paso 3: vigilancia, guion e informe', () => {
 
   it('informe por tandas y refresco de los datos por su edad', () => {
     const txt = auditReportText({ accountName: 'Cuenta', date: TODAY, currency: 'EUR', items: [{ control: 'socios_busqueda', status: 'mal', needsConfirmation: false, title: 'Socios', lines: [], todo: ['Desmarcar'], exposure: 120, response: null }] });
-    expect(txt).toContain('## Tanda 2');
+    expect(txt).toContain('## Bloque 3 · Gasto recortable sin riesgo');
+    expect(txt).not.toMatch(/Tanda|SIN COMPROBAR/);
     expect(txt).toContain('Qué hacer: Desmarcar');
     expect(dataDue('terminos', { ok: true, syncedAt: new Date(NOW.getTime() - 2 * 86_400_000) }, NOW)).toBe(false);
     expect(dataDue('campanas', { ok: true, syncedAt: new Date(NOW.getTime() - 2 * 86_400_000) }, NOW)).toBe(true);

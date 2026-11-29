@@ -6,19 +6,13 @@ import { Badge, EmptyState, PageContainer, PageHeader, Section } from '@/compone
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { agreementView } from '@/lib/ads/revision-views';
 import { AgreementFormView } from './agreement-form';
+import { day, money as fmtMoney } from '@/lib/ads/format';
 
 export const dynamic = 'force-dynamic';
 
 const QUALITY: Record<string, string> = { crm: 'medido en CRM', cliente: 'declarado por el cliente', sector: 'supuesto de sector' };
-const money = (v: number | null, cur: string | null) => {
-  if (v === null) return '—';
-  try {
-    return v.toLocaleString('es-ES', { style: 'currency', currency: cur || 'EUR', maximumFractionDigits: 2 });
-  } catch {
-    return v.toFixed(2);
-  }
-};
-const when = (iso: string) => new Date(iso).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'short', year: 'numeric' });
+const money = (v: number | null | undefined, cur: string | null) => fmtMoney(v, cur, { decimals: 2 });
+const when = (iso: string) => day(iso, { year: true });
 
 // Google Ads · acuerdo de objetivos por cliente (NEG-01; paso 7). Formulario con versiones: la fórmula del CPL máximo, la
 // banda de presupuesto, la capacidad, el calendario comercial, las reglas del cliente, la calidad de cada dato y quién lo

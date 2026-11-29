@@ -4,6 +4,8 @@
 // excepciones (con motivo opcional, que el juez verá como decisión previa), protegidos / dudosos / vigilar sin propuesta,
 // salida lista para pegar y CSV para Google Ads Editor, y las listas de la cuenta («no ofrece» y «protegidos»). Quien
 // solo puede ver, ve sin botones. Nada escribe en Google Ads.
+// 5C: formato común, sin códigos del catálogo a la vista; lo técnico del lote (estadística, IA, embeddings) va plegado
+// en «Detalles técnicos del lote».
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { CircleCheck, ClipboardCopy, Download, ExternalLink, ListFilter, RefreshCw, ShieldCheck, TriangleAlert, X } from 'lucide-react';
@@ -14,18 +16,12 @@ import { addAdsTermListAction, approveAdsTermGroupAction, decideAdsTermsAction, 
 import { DECISION_LABEL, INFO_GROUPS, MATCH_LABEL, pasteSyntax, type InfoGroup } from '@/lib/ads/term-labels';
 import type { ProposalView, TermBatchView } from '@/lib/ads/term-views';
 import { AccountIdCopy } from '../../../account-id-copy';
+import { day, money, num, pct as fmtPct, when } from '@/lib/ads/format';
 
 type Msg = { ok: boolean; text: string } | null;
-const money = (v: number, cur: string | null) => {
-  try {
-    return v.toLocaleString('es-ES', { style: 'currency', currency: cur || 'EUR', maximumFractionDigits: v >= 100 ? 0 : 2 });
-  } catch {
-    return v.toFixed(2);
-  }
-};
-const fmtDay = (iso: string | null) => (iso ? new Date(iso.length === 10 ? `${iso}T12:00:00Z` : iso).toLocaleDateString('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'short' }) : '—');
-const fmtWhen = (iso: string | null) => (iso ? new Date(iso).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
-const pct = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `${(v * 100).toLocaleString('es-ES', { maximumFractionDigits: 1 })} %`);
+const fmtDay = (iso: string | null) => day(iso);
+const fmtWhen = (iso: string | null) => when(iso);
+const pct = (v: number | null | undefined) => fmtPct(v, 1);
 
 function Flash({ msg }: { msg: Msg }) {
   if (!msg) return null;
@@ -69,7 +65,7 @@ function ProposalRow({ p, cur, canEdit, open }: { p: ProposalView; cur: string |
         <div className="min-w-0">
           <code className="rounded bg-muted px-1.5 py-0.5 text-sm">{pasteSyntax(p.text, p.matchType)}</code>{' '}
           <span className="text-xs text-muted-foreground">
-            {MATCH_LABEL[p.matchType] ?? p.matchType} · campaña {p.campaignName ?? '—'} · {money(p.cost, cur)} · {p.clicks} clics{p.risk === 'R2' ? ' · revisar con calma: se pega a mano' : ''}
+            {MATCH_LABEL[p.matchType] ?? p.matchType} · campaña {p.campaignName ?? '—'} · {money(p.cost, cur)} · {p.clicks} clics{p.risk === 'R2' || p.risk === 'R3' ? ' · puede quitar bastantes búsquedas: míralo con calma (se pega a mano)' : ''}
             {p.reviewOn ? ` · revisar el ${fmtDay(p.reviewOn)}` : ''}
           </span>
           {p.reason && <p className="text-sm text-muted-foreground">{p.reason}</p>}
@@ -85,7 +81,7 @@ function ProposalRow({ p, cur, canEdit, open }: { p: ProposalView; cur: string |
             {p.terms.map((t, i) => (
               <li key={i}>
                 «{t.term}» · {money(t.cost, cur)} · {t.clicks} clics{t.conv ? ` · ${t.conv} conv.` : ''}
-                {t.judge ? ` · juez ${Math.round(t.judge.confidence * 100)} %: ${t.judge.reason}` : ''}
+                {t.judge ? ` · según la IA (${fmtPct(t.judge.confidence)} segura): ${t.judge.reason}` : ''}
               </li>
             ))}
           </ul>
@@ -159,22 +155,30 @@ function Header({ view, canEdit }: { view: TermBatchView; canEdit: boolean }) {
         )}
         {s?.measurementBroken &&
           (s.measurement?.branch === 'inflada' ? (
-            <p className="text-warning-strong">La cuenta cuenta conversiones de más (medición inflada, hallazgo 12): este lote no trae propuestas de la estadística, pero sí las del juez y las de intención (contar de más no hace que un término parezca sin resultados).</p>
+            <p className="text-warning-strong">La cuenta cuenta conversiones de más (hallazgo «Medición rota»): este lote no trae propuestas por estadística, pero sí las de la IA y las de intención (contar de más no hace que un término parezca sin resultados).</p>
           ) : (
-            <p className="text-warning-strong">La medición de la cuenta está rota ({s.measurement?.branch === 'ambas' ? 'hay acciones que no cuentan y otras que cuentan de más' : 'los contactos han dejado de contarse'}, hallazgo 12): este lote no trae propuestas del juez ni de la estadística, solo las de intención.</p>
+            <p className="text-warning-strong">La medición de la cuenta está rota ({s.measurement?.branch === 'ambas' ? 'hay acciones que no cuentan y otras que cuentan de más' : 'los contactos han dejado de contarse'}; hallazgo «Medición rota»): este lote no trae propuestas de la IA ni por estadística, solo las de intención.</p>
           ))}
         {s && (
           <p className="text-muted-foreground">
-            CPL máximo de referencia: {s.cpl.value !== null ? `${money(s.cpl.value, cur)} (${s.cpl.note})` : `sin CPL (${s.cpl.note}): no hay estadística`}. Estadística (5.3):{' '}
-            {c?.enabled ? `activa con umbral ${c.threshold}; la simulación previa dice que negativizaría el ${pct(c.falsePositive)} de los términos que convierten justo en objetivo en un año (tope 10 %)${c.replay ? `; en los ${c.historyDays} días guardados habría propuesto ${c.replay.proposed} términos y ${c.replay.laterConverted} convirtieron después (indicativo)` : ''}` : `no se usa (${c?.reason ?? s.stat.reason ?? 'sin simular todavía'})`}.
+            CPL máximo de referencia: {s.cpl.value !== null ? `${money(s.cpl.value, cur)} (${s.cpl.note})` : `sin CPL (${s.cpl.note}): sin propuestas por estadística`}.
           </p>
         )}
         {s && (
-          <p className="text-muted-foreground">
-            Juez (IA pequeña):{' '}
-            {s.judge.mode === 'simulado' ? 'simulado (sin gasto)' : s.judge.mode === 'real' ? `${s.judge.asked} preguntados en ${s.judge.calls} llamadas, ${s.judge.cached} de la caché${s.judge.failed ? `, ${s.judge.failed} llamadas fallidas` : ''}${typeof s.judge.costUsd === 'number' ? `, ${s.judge.costUsd.toLocaleString('es-ES', { maximumFractionDigits: 3 })} $ de IA` : ''}` : `apagado (${s.judge.reason})`}
-            {s.judge.capped > 0 && s.judge.mode === 'real' ? `; quedan ${s.judge.capped} términos de la cola por juzgar: entran en el siguiente lote` : ''}. Embeddings: {s.embeddings.used ? (s.embeddings.simHigh !== null ? `umbral de la cuenta ${s.embeddings.simHigh.toFixed(2)}` : 'sin umbral (pocos protegidos para calcularlo)') : s.embeddings.error ? `no disponibles (${s.embeddings.error})` : 'no usados'}.
+          <details className="text-muted-foreground">
+            <summary className="cursor-pointer">Detalles técnicos del lote</summary>
+            <div className="mt-1 space-y-1">
+          <p>
+            Estadística:{' '}
+            {c?.enabled ? `activa con umbral ${c.threshold}; la simulación previa dice que negativizaría el ${pct(c.falsePositive)} de los términos que convierten justo en objetivo en un año (tope 10 %)${c.replay ? `; en los ${c.historyDays} días guardados habría propuesto ${c.replay.proposed} términos y ${c.replay.laterConverted} convirtieron después (indicativo)` : ''}` : `no se usa (${c?.reason ?? s.stat.reason ?? 'sin simular todavía'})`}.
           </p>
+          <p>
+            IA que juzga los términos (modelo pequeño):{' '}
+            {s.judge.mode === 'simulado' ? 'simulado (sin gasto)' : s.judge.mode === 'real' ? `${s.judge.asked} preguntados en ${s.judge.calls} llamadas, ${s.judge.cached} de la caché${s.judge.failed ? `, ${s.judge.failed} llamadas fallidas` : ''}${typeof s.judge.costUsd === 'number' ? `, ${num(s.judge.costUsd, 3)} $ de IA` : ''}` : `apagado (${s.judge.reason})`}
+            {s.judge.capped > 0 && s.judge.mode === 'real' ? `; quedan ${s.judge.capped} términos de la cola por juzgar: entran en el siguiente lote` : ''}. Parecido con los protegidos (embeddings): {s.embeddings.used ? (s.embeddings.simHigh !== null ? `umbral de la cuenta ${num(s.embeddings.simHigh, 2)}` : 'sin umbral (pocos protegidos para calcularlo)') : s.embeddings.error ? `no disponible (${s.embeddings.error})` : 'no usado'}.
+          </p>
+            </div>
+          </details>
         )}
         {canEdit && (
           <div className="flex flex-wrap gap-2 pt-1">

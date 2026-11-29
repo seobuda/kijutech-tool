@@ -100,7 +100,7 @@ export function ClientLeads({ view, canEdit, isSuper }: { view: ClientLeadsView;
         </div>
       </Section>
 
-      <Section title="Captura del identificador de clic (MED-05, MED-15)" description="El script de la guía guarda gclid, gbraid y wbraid con el consentimiento del visitante y los pone en el formulario.">
+      <Section title="Captura del identificador de clic" description="El script de la guía guarda gclid, gbraid y wbraid con el consentimiento del visitante y los pone en el formulario.">
         <div className="space-y-2 text-sm">
           <p>
             Fuga: {view.leak.enough ? <span className={view.leak.signal ? 'text-warning-strong' : ''}>{pct(view.leak.rate)} de {view.leak.google} leads de Google en 30 días llegan sin identificador{view.leak.signal ? ' (más del 20 %: revisar la instalación).' : '.'}</span> : 'pocos leads de Google en 30 días para medirla.'}

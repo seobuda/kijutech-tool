@@ -1,23 +1,20 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, CalendarRange, LineChart } from 'lucide-react';
+import { CalendarRange, LineChart } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge, EmptyState, PageContainer, PageHeader, Section, StatCard } from '@/components/ui/page';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { monthView } from '@/lib/ads/revision-views';
 import { CloseMonthForm, CopyButton, RefreshButton, ReportEditor, TimeLogForm } from '../revision-ui';
+import { day, hours, money as fmtMoney, month as fmtMonth, NONE, num, pct } from '@/lib/ads/format';
 
 export const dynamic = 'force-dynamic';
 
-const money = (v: number | null | undefined, cur: string | null) => {
-  if (v === null || v === undefined) return '—';
-  try {
-    return v.toLocaleString('es-ES', { style: 'currency', currency: cur || 'EUR', maximumFractionDigits: v >= 100 ? 0 : 2 });
-  } catch {
-    return v.toFixed(2);
-  }
-};
-const n1 = (v: number | null) => (v === null ? '—' : (Math.round(v * 10) / 10).toLocaleString('es-ES', { maximumFractionDigits: 1 }));
+// 5C: formato común (lib/ads/format.ts): «1.500 €», «12,5», «nov de 2026».
+const money = (v: number | null | undefined, cur: string | null) => fmtMoney(v, cur);
+const n1 = (v: number | null) => num(v, 1);
+/** Una previsión «8-15» sin la jerga P10-P90: el rango probable. */
+const range = (lo: number | null | undefined, hi: number | null | undefined) => (lo === null || lo === undefined || hi === null || hi === undefined ? NONE : `${num(lo, 0)}-${num(hi, 0)}`);
 const VERDICT: Record<string, { label: string; tone: 'success' | 'warning' | 'danger' | 'neutral' }> = {
   en_banda: { label: 'en banda', tone: 'success' },
   por_encima: { label: 'por encima de lo pactado', tone: 'danger' },
@@ -28,6 +25,7 @@ const VERDICT: Record<string, { label: string; tone: 'success' | 'warning' | 'da
 // Google Ads · mes de una cuenta (paso 7): cierre de mes con cuadre y propuesta de presupuestos (INF-07), previsión con
 // rango y el error publicado de las anteriores (PLAN-01), registro de valor (AGE-04), informe al cliente (INF-03: borrador
 // que revisa y pasa a aprobación una persona; la herramienta no envía nada), ficha de reunión (INF-08) y minutos.
+// 5C: sin «P10-P90» ni «Día −5» a la vista; formato común; sin «Volver a la cuenta» (lo hacen las sub-pestañas, F9).
 export default async function AdsMonthPage({ params, searchParams }: { params: Promise<{ accountId: string }>; searchParams: Promise<{ mes?: string }> }) {
   const user = await requirePagePermission('view');
   const { accountId } = await params;
@@ -48,14 +46,11 @@ export default async function AdsMonthPage({ params, searchParams }: { params: P
         title={`Mes e informe · ${v.monthLabel}`}
         description={`${v.accountName}. Cierre del mes, previsión con su error, lo que se hizo y el informe para el cliente (borrador: lo revisa y lo envía una persona).`}
         actions={
-          <div className="flex flex-wrap items-start gap-2">
-            <Button asChild variant="outline" size="sm">
-              <Link href={`/dashboard/ads/cuentas/${v.accountId}`}>
-                <ArrowLeft aria-hidden /> Volver a la cuenta
-              </Link>
-            </Button>
-            {canEdit && <RefreshButton accountId={v.accountId} />}
-          </div>
+          canEdit ? (
+            <div className="flex flex-wrap items-start gap-2">
+              <RefreshButton accountId={v.accountId} />
+            </div>
+          ) : undefined
         }
       />
       {v.simulated && (
@@ -75,24 +70,24 @@ export default async function AdsMonthPage({ params, searchParams }: { params: P
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label={c.stage === 'final' ? 'Gasto del mes' : 'Gasto hasta ayer'} value={money(c.spend, cur)} hint={c.stage === 'previo' ? `Proyección ${money(c.projection, cur)}` : c.complete ? 'Todos los días confirmados' : `${c.missingDays} día(s) sin confirmar`} />
-        <StatCard label="Frente a lo pactado" value={c.deviation === null ? '—' : `${c.deviation >= 0 ? '+' : ''}${Math.round(c.deviation * 100)} %`} tone={verdict.tone === 'success' ? 'success' : verdict.tone === 'danger' ? 'danger' : verdict.tone === 'warning' ? 'warning' : 'neutral'} hint={c.reference ? `${verdict.label}: ${money(c.reference.amount, cur)} ${c.reference.mode === 'acuerdo' ? 'pactados' : 'de presupuestos (sin acuerdo)'}${c.band ? `, banda ${money(c.band.min, cur)}-${money(c.band.max, cur)}` : ''}` : 'Sin acuerdo ni presupuestos'} />
+        <StatCard label="Frente a lo pactado" value={c.deviation === null ? NONE : `${c.deviation >= 0 ? '+' : ''}${pct(c.deviation)}`} tone={verdict.tone === 'success' ? 'success' : verdict.tone === 'danger' ? 'danger' : verdict.tone === 'warning' ? 'warning' : 'neutral'} hint={c.reference ? `${verdict.label}: ${money(c.reference.amount, cur)} ${c.reference.mode === 'acuerdo' ? 'pactados' : 'de presupuestos (sin acuerdo)'}${c.band ? `, banda ${money(c.band.min, cur)}-${money(c.band.max, cur)}` : ''}` : 'Sin acuerdo ni presupuestos'} />
         <StatCard label="Leads (conversiones)" value={n1(c.conversions)} hint={c.cpl !== null ? `CPL ${money(c.cpl, cur)}${v.computed.targetCpl ? ` frente a ${money(v.computed.targetCpl.value, cur)} ${v.computed.targetCpl.kind === 'linea_base' ? '(línea base)' : v.computed.targetCpl.kind === 'provisional' ? '(provisional)' : '(pactado)'}` : ''}` : 'Sin conversiones'} />
         <StatCard
           label="Previsión del mes"
-          value={v.forecastThis && v.forecastThis.p50 !== null ? `${v.forecastThis.p10}-${v.forecastThis.p90}` : '—'}
+          value={v.forecastThis && v.forecastThis.p50 !== null ? `${range(v.forecastThis.p10, v.forecastThis.p90)} leads` : NONE}
           hint={v.forecastThis ? (v.forecastThis.errorLine ?? `Lo más probable ${v.forecastThis.p50}${v.forecastThis.retro ? ' · reconstruida' : ''}`) : 'Sin previsión guardada para este mes'}
         />
       </div>
 
       <Section
         title="Cierre de mes"
-        description="Día −5: cuadre previo con la proyección. Día 1: cierre final. Cerrar congela las cifras; la factura (opcional) sirve para cuadrar con Google."
+        description="Cinco días antes de fin de mes: cuadre previo con la proyección. El día 1: cierre final. Cerrar congela las cifras; la factura (opcional) sirve para cuadrar con Google."
         actions={v.stored ? <Badge tone={v.stored.status === 'cerrado' ? 'success' : 'neutral'}>{v.stored.status === 'cerrado' ? 'cerrado' : `borrador ${v.stored.stage === 'final' ? 'final' : 'previo'}`}</Badge> : <Badge tone="neutral">sin guardar</Badge>}
       >
         <div className="space-y-4 text-sm">
           {v.stored?.status === 'cerrado' ? (
             <p>
-              Cerrado{v.stored.closedAt ? ` el ${new Date(v.stored.closedAt).toLocaleDateString('es-ES')}` : ''}. {v.stored.invoice !== null && `Factura: ${money(v.stored.invoice, cur)} (gasto ${money(c.spend, cur)}).`} {v.stored.notes}
+              Cerrado{v.stored.closedAt ? ` el ${day(v.stored.closedAt, { year: true })}` : ''}. {v.stored.invoice !== null && `Factura: ${money(v.stored.invoice, cur)} (gasto ${money(c.spend, cur)}).`} {v.stored.notes}
             </p>
           ) : v.finished ? (
             canEdit ? (
@@ -101,10 +96,10 @@ export default async function AdsMonthPage({ params, searchParams }: { params: P
               <p className="text-muted-foreground">Hace falta permiso de edición para cerrar el mes.</p>
             )
           ) : (
-            <p className="text-muted-foreground">El mes está en curso: se cierra a partir del día 1 del siguiente. Desde el día −5 se guarda solo el cuadre previo.</p>
+            <p className="text-muted-foreground">El mes está en curso: se cierra a partir del día 1 del siguiente. En los cinco últimos días se guarda solo el cuadre previo.</p>
           )}
           <div>
-            <h3 className="mb-1 font-semibold">Propuesta de presupuestos diarios para {p.month.slice(0, 7)} (se aplica a mano en Google Ads)</h3>
+            <h3 className="mb-1 font-semibold">Propuesta de presupuestos diarios para {fmtMonth(p.month)} (se aplica a mano en Google Ads)</h3>
             {p.lines.length ? (
               <ul className="divide-y rounded-lg border">
                 {p.lines.map((l) => (
@@ -130,12 +125,12 @@ export default async function AdsMonthPage({ params, searchParams }: { params: P
       </Section>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Section title="Previsión y su error" description="Siempre un rango (P10-P90). Cada mes se compara con lo que pasó y el error se publica, también en el informe.">
+        <Section title="Previsión y su error" description="Siempre un rango probable: 8 de cada 10 veces el mes cae dentro. Cada mes se compara con lo que pasó y el error se publica, también en el informe.">
           <div className="space-y-2 text-sm">
             {v.computed.next.ok ? (
               <p>
                 <LineChart className="mr-1 inline size-4 text-muted-foreground" aria-hidden />
-                {p.month.slice(0, 7)}: entre <strong>{v.computed.next.p10}</strong> y <strong>{v.computed.next.p90}</strong> leads (lo más probable {v.computed.next.p50}) con {money(v.computed.next.spendPlanned, cur)}.
+                {fmtMonth(p.month)}: entre <strong>{v.computed.next.p10}</strong> y <strong>{v.computed.next.p90}</strong> leads (lo más probable {v.computed.next.p50}) con {money(v.computed.next.spendPlanned, cur)}.
                 <span className="block text-xs text-muted-foreground">{v.computed.next.note}</span>
               </p>
             ) : (
@@ -150,9 +145,9 @@ export default async function AdsMonthPage({ params, searchParams }: { params: P
                       {f.retro && <Badge tone="neutral">reconstruida</Badge>}
                     </span>
                     <span className="text-xs">
-                      {f.p10}-{f.p90} (P50 {f.p50}) · real {f.actual === null ? 'pendiente' : n1(f.actual)}{' '}
+                      {range(f.p10, f.p90)} (lo más probable {f.p50 === null ? NONE : num(f.p50, 0)}) · real {f.actual === null ? 'pendiente' : n1(f.actual)}{' '}
                       {f.inRange !== null && <Badge tone={f.inRange ? 'success' : 'warning'}>{f.inRange ? 'dentro' : 'fuera'}</Badge>}
-                      {f.errorPct !== null && ` ${f.errorPct >= 0 ? '+' : ''}${Math.round(f.errorPct * 100)} %`}
+                      {f.errorPct !== null && ` ${f.errorPct >= 0 ? '+' : ''}${pct(f.errorPct)}`}
                     </span>
                   </li>
                 ))}
@@ -180,7 +175,7 @@ export default async function AdsMonthPage({ params, searchParams }: { params: P
             </>
           )}
           <div className="mt-4 border-t pt-3">
-            <p className="mb-2 text-sm">Tiempo registrado este mes: {Math.round(v.computed.value.minutes / 6) / 10} h.</p>
+            <p className="mb-2 text-sm">Tiempo registrado este mes: {hours(v.computed.value.minutes)}.</p>
             {canEdit && <TimeLogForm accountId={v.accountId} />}
           </div>
         </Section>
@@ -188,11 +183,11 @@ export default async function AdsMonthPage({ params, searchParams }: { params: P
 
       <Section
         title="De dónde vienen los leads"
-        description="Marca aparte (gasto de defensa), y lo automático de Google sin desglose (Performance Max y AI Max: no está probado que sea adicional)."
+        description="Marca aparte (gasto de defensa), y lo automático de Google sin desglose (Performance Max y AI Max): no está demostrado que sean leads que no habrían llegado igual."
       >
         <div className="grid gap-3 sm:grid-cols-3">
           <StatCard label="Sin marca (captación)" value={n1(v.computed.split.nonBrand.conversions)} hint={money(v.computed.split.nonBrand.cost, cur)} />
-          <StatCard label="Marca" value={v.computed.split.termsAvailable ? n1(v.computed.split.brand.conversions) : '—'} hint={v.computed.split.termsAvailable ? money(v.computed.split.brand.cost, cur) : `No separable: ${v.computed.split.note}`} />
+          <StatCard label="Marca" value={v.computed.split.termsAvailable ? n1(v.computed.split.brand.conversions) : NONE} hint={v.computed.split.termsAvailable ? money(v.computed.split.brand.cost, cur) : `No separable: ${v.computed.split.note}`} />
           <StatCard label="Automático sin desglose" value={n1(v.computed.split.automatic.conversions)} hint={`${money(v.computed.split.automatic.cost, cur)}${v.computed.split.automaticNames.length ? ` · ${v.computed.split.automaticNames.slice(0, 2).join(', ')}` : ''}`} />
         </div>
       </Section>
