@@ -4,12 +4,16 @@ import 'server-only';
 // docs/ads/REVISION-FABLE-29NOV.md G1 y F3 de REVISION-FABLE-TANDA4.md). Función interna: quien la llama ya comprobó el
 // permiso (la página, con `requirePagePermission('view')`). Sin llamadas a Google: lee la foto diaria de la cuota
 // (`ads_campaign_share`) y los días guardados. Nada sensible: cifras de campañas de la propia cuenta.
+import { and, eq, gte, inArray } from 'drizzle-orm';
+import { db } from '@/lib/db/drizzle';
+import { adsCampaignShare, adsCampaigns, adsDailyCampaign } from '@/lib/db/schema';
 import { addDays, zonedParts } from '@/lib/ads/rules';
-import { coverageRows, getAccount, getSyncState, latestShareSnapshots, shareDays } from '@/lib/ads/store';
+import { coverageRows, getAccount, getSyncState, latestShareSnapshots, listAccounts, shareDays } from '@/lib/ads/store';
 import * as ps from '@/lib/ads/plan-store';
 import { latestGoal } from '@/lib/ads/findings-store';
 import { isBrandCampaign } from '@/lib/ads/plan';
-import { bestShare, combineShares, formatShare, shareReading, shareSentence, snapshotWindow, weeklyShares, type ShareReading, type ShareWindow } from '@/lib/ads/share';
+import { fichaFor } from '@/lib/ads/audit';
+import { bestShare, combineShares, formatShare, isBrandName, ownChangesOf, shareReading, shareSentence, snapshotWindow, weeklyShares, type ChangeRow, type ShareDayRow, type ShareReading, type ShareSnapshot, type ShareWindow } from '@/lib/ads/share';
 
 export type CampaignRowView = {
   nativeId: string;
@@ -48,7 +52,10 @@ export type VisibilityView = {
   snapshotDay: string | null;
   snapshotError: string | null;
   cplMax: number | null;
-  account: { sentence: string; is: number | null; budgetLost: number | null; rankLost: number | null; campaigns: number } | null;
+  /** `campaigns`: campañas de Búsqueda activas con cifra; `searchTotal`: todas las de Búsqueda activas (tanda 6, Fable §1). */
+  account: { sentence: string; is: number | null; budgetLost: number | null; rankLost: number | null; campaigns: number; searchTotal: number } | null;
+  /** Tanda 6.2: si el historial de cambios se pudo leer (si no, los cambios propios «no se saben»). */
+  changesKnown: boolean;
   campaigns: VisibilityCampaign[];
   table: CampaignRowView[];
 };
@@ -63,7 +70,8 @@ export async function visibilityView(tenantId: string, accountId: string, now: D
   const from30 = addDays(today, -30);
   const from7 = addDays(today, -7);
   const from56 = addDays(today, -56);
-  const [camps, snap7, days, cov, metricas, review, qNow, qBefore] = await Promise.all([
+  const from14 = addDays(today, -14);
+  const [camps, snap7, days, cov, metricas, review, qNow, qBefore, changeRows, ficha] = await Promise.all([
     ps.campaignsOf(tenantId, accountId),
     latestShareSnapshots(tenantId, accountId, 7),
     shareDays(tenantId, accountId, from56, yesterday),
@@ -71,8 +79,22 @@ export async function visibilityView(tenantId: string, accountId: string, now: D
     getSyncState(tenantId, accountId, 'metricas'),
     ps.currentReview(tenantId, accountId),
     ps.qualityByCampaignOn(accountId, today),
-    ps.qualityByCampaignOn(accountId, addDays(today, -30))
+    ps.qualityByCampaignOn(accountId, addDays(today, -30)),
+    // Tanda 6.2: cambios propios de las 2 últimas semanas (antes de culpar a la competencia o al mercado). Si el historial
+    // no se puede leer, «no se sabe» (null), nunca «no hubo cambios».
+    ps.changesSince(accountId, new Date(`${addDays(from14, -1)}T00:00:00Z`)).catch((e) => {
+      console.error('[ads] visibilidad · historial de cambios:', e instanceof Error ? e.message : e);
+      return null;
+    }),
+    // Tanda 6.2: la marca de la ficha para reconocer las campañas de marca (además del nombre).
+    fichaFor(tenantId, acc, now).catch((e) => {
+      console.error('[ads] visibilidad · ficha (marca):', e instanceof Error ? e.message : e);
+      return null;
+    })
   ]);
+  const tz = acc.timeZone || 'Europe/Madrid';
+  const changes: ChangeRow[] | null = changeRows ? changeRows.map((c) => ({ day: zonedParts(c.changeAt, tz).date, actorClass: c.actorClass, userEmail: c.userEmail, resourceType: c.resourceType, campaignNativeId: c.campaignNativeId, changedFields: c.changedFields })) : null;
+  const brands = ficha?.brands ?? [];
   const complete = new Set(cov.filter((c) => c.complete).map((c) => c.day));
   const missing = (from: string) => {
     let n = 0;
@@ -117,10 +139,14 @@ export async function visibilityView(tenantId: string, accountId: string, now: D
     const s7 = snap7.get(c.nativeId);
     const w7 = bestShare(s7 ?? null, rows, from7, yesterday);
     const weeks = weeklyShares(rows, today);
+    const brand = isBrandName(c.name, brands, isBrandCampaign);
     const reading = shareReading({
       name: c.name ?? c.nativeId,
       window: w30,
       weeks,
+      days: rows,
+      brand,
+      changes: changes ? ownChangesOf(changes, c.nativeId, from14) : null,
       month: { cost: sum(rows, from30, (d) => d.cost), clicks: sum(rows, from30, (d) => d.clicks), conversions: sum(rows, from30, (d) => d.conversions) },
       hasTarget: c.targetCpa !== null || ['TARGET_CPA', 'TARGET_ROAS'].includes(c.biddingStrategyType ?? '') ? true : c.targetsUnknown ? null : false,
       maximize: /MAXIMIZE_CONVERSION/.test(c.biddingStrategyType ?? ''),
@@ -134,17 +160,20 @@ export async function visibilityView(tenantId: string, accountId: string, now: D
     return {
       nativeId: c.nativeId,
       name: c.name ?? c.nativeId,
-      brand: isBrandCampaign(c.name, []),
+      brand,
       reading,
       share30: full ? { is: formatShare(full.is), budgetLost: formatShare(full.budgetLost), rankLost: formatShare(full.rankLost), top: formatShare(full.top), absTop: full.absTop !== undefined ? formatShare(full.absTop) : null, exact: full.exact !== undefined ? formatShare(full.exact) : null, clickShare: full.clickShare !== undefined ? formatShare(full.clickShare) : null, source: full.source, from: full.from, to: full.to } : null,
       share7: w7 ? { is: formatShare(w7.is), budgetLost: formatShare(w7.budgetLost), rankLost: formatShare(w7.rankLost) } : null,
       weeks: weeks.map((x) => (x.is === null ? null : Math.round(x.is * 100)))
     };
   });
-  // Primero lo que pide una acción, luego por nombre.
-  campaigns.sort((a, b) => (a.reading.action ? 0 : 1) - (b.reading.action ? 0 : 1) || a.name.localeCompare(b.name, 'es'));
+  // Tanda 6 (Fable R2): primero la marca en apuros, luego lo que se queda sin presupuesto (también «menos del 10 %», que
+  // antes iba la última y sin acción), luego el resto con acción; dentro de cada grupo, por nombre.
+  campaigns.sort((a, b) => a.reading.priority - b.reading.priority || a.name.localeCompare(b.name, 'es'));
   const all = combineShares(windows);
-  const accountShare = all && all.is !== null ? { sentence: shareSentence({ is: all.is, budgetLost: all.budgetLost, rankLost: all.rankLost, top: null, impressions: all.impressions, eligible: all.eligible, source: 'dias', from: from30, to: yesterday }, 'cuenta'), is: all.is, budgetLost: all.budgetLost, rankLost: all.rankLost, campaigns: all.campaigns } : null;
+  // Fable (tanda 5 §1): las campañas sin cifra (p. ej. «menos del 10 %» de los días) no entran en la de la cuenta: se dice.
+  const partial = all && all.campaigns < search.length ? ` (con ${all.campaigns} de ${search.length} campañas de Búsqueda: las demás no tienen cifra)` : '';
+  const accountShare = all && all.is !== null ? { sentence: shareSentence({ is: all.is, budgetLost: all.budgetLost, rankLost: all.rankLost, top: null, impressions: all.impressions, eligible: all.eligible, source: 'dias', from: from30, to: yesterday }, 'cuenta').replace(/\.$/, `${partial}.`), is: all.is, budgetLost: all.budgetLost, rankLost: all.rankLost, campaigns: all.campaigns, searchTotal: search.length } : null;
   return {
     accountId,
     currency: acc.currency,
@@ -156,7 +185,96 @@ export async function visibilityView(tenantId: string, accountId: string, now: D
     snapshotError: shareCursor && shareCursor.ok === false ? (shareCursor.error ?? 'sin detalle') : null,
     cplMax,
     account: accountShare,
+    changesKnown: changes !== null,
     campaigns,
     table
   };
+}
+
+// --- Cartera · columna «Sale en» (tanda 6.2) -------------------------------------------------------------------------------
+
+/** La cuota de 30 días de una cuenta para la Cartera: sus campañas de Búsqueda activas, ponderadas por elegibles. */
+export type PortfolioShare = {
+  /** Fracción (null = sin cifra). */
+  is: number | null;
+  /** «62 %», «menos del 10 %», «sin cifra» o «sin Búsqueda». */
+  text: string;
+  budgetLost: number | null;
+  rankLost: number | null;
+  /** Campañas de Búsqueda activas con cifra y en total. */
+  withFigure: number;
+  search: number;
+  /** Explicación para el desplegable. */
+  note: string;
+};
+
+const dec = (v: string | null) => (v === null || v === undefined ? null : Number(v));
+
+/**
+ * «Sale en» de cada cuenta de la Cartera (tanda 6.2). Tres consultas para todas las cuentas a la vez (campañas de Búsqueda
+ * activas, fotos de Google de 30 días de la última semana y días de 30 días), sin llamadas a Google. Función interna: la
+ * página ya comprobó el permiso. Cuentas sin Búsqueda: «sin Búsqueda» (Google solo da la cuota ahí), nunca un cero.
+ */
+export async function portfolioShares(tenantId: string, accountIds: string[], now: Date = new Date()): Promise<Record<string, PortfolioShare>> {
+  if (!accountIds.length) return {};
+  const ids = new Set(accountIds);
+  const accs = (await listAccounts(tenantId)).filter((a) => ids.has(a.id));
+  if (!accs.length) return {};
+  const todayOf = new Map(accs.map((a) => [a.id, zonedParts(now, a.timeZone || 'Europe/Madrid').date]));
+  const minToday = [...todayOf.values()].sort()[0];
+  const accIds = accs.map((a) => a.id);
+  const [camps, snaps, days] = await Promise.all([
+    db
+      .select({ accountId: adsCampaigns.accountId, nativeId: adsCampaigns.nativeId })
+      .from(adsCampaigns)
+      .where(and(eq(adsCampaigns.tenantId, tenantId), inArray(adsCampaigns.accountId, accIds), eq(adsCampaigns.channelType, 'SEARCH'), eq(adsCampaigns.status, 'ENABLED'))),
+    db
+      .select()
+      .from(adsCampaignShare)
+      .where(and(eq(adsCampaignShare.tenantId, tenantId), inArray(adsCampaignShare.accountId, accIds), eq(adsCampaignShare.windowDays, 30), gte(adsCampaignShare.snapshotDay, addDays(minToday, -7)))),
+    db
+      .select({ accountId: adsDailyCampaign.accountId, nativeId: adsCampaigns.nativeId, day: adsDailyCampaign.day, impressions: adsDailyCampaign.impressions, ext: adsDailyCampaign.ext })
+      .from(adsDailyCampaign)
+      .innerJoin(adsCampaigns, eq(adsCampaigns.id, adsDailyCampaign.campaignId))
+      .where(and(eq(adsDailyCampaign.tenantId, tenantId), inArray(adsDailyCampaign.accountId, accIds), gte(adsDailyCampaign.day, addDays(minToday, -31)), eq(adsCampaigns.channelType, 'SEARCH'), eq(adsCampaigns.status, 'ENABLED')))
+  ]);
+  const key = (a: string, c: string) => `${a}|${c}`;
+  const latest = new Map<string, ShareSnapshot>();
+  for (const r of snaps) {
+    const k = key(r.accountId, r.campaignNativeId);
+    const prev = latest.get(k);
+    if (prev && prev.snapshotDay >= r.snapshotDay) continue;
+    latest.set(k, { campaignNativeId: r.campaignNativeId, snapshotDay: r.snapshotDay, windowDays: r.windowDays, from: r.windowFrom, to: r.windowTo, impressions: r.impressions, clicks: r.clicks, is: dec(r.impressionShare), budgetLost: dec(r.budgetLost), rankLost: dec(r.rankLost), top: dec(r.topShare), absTop: dec(r.absTopShare), exact: dec(r.exactMatchShare), clickShare: dec(r.clickShare) });
+  }
+  const f = (e: unknown, k: string) => {
+    const v = (e as Record<string, unknown> | null)?.[k];
+    const x = typeof v === 'number' ? v : typeof v === 'string' && v !== '' ? Number(v) : NaN;
+    return Number.isFinite(x) ? x : null;
+  };
+  const rowsOf = new Map<string, ShareDayRow[]>();
+  for (const d of days) {
+    const k = key(d.accountId, d.nativeId);
+    (rowsOf.get(k) ?? rowsOf.set(k, []).get(k)!).push({ day: d.day, impressions: Number(d.impressions ?? 0), is: f(d.ext, 'searchImpressionShare'), budgetLost: f(d.ext, 'searchBudgetLostImpressionShare'), rankLost: f(d.ext, 'searchRankLostImpressionShare'), top: f(d.ext, 'searchTopImpressionShare') });
+  }
+  const out: Record<string, PortfolioShare> = {};
+  for (const a of accs) {
+    const today = todayOf.get(a.id)!;
+    const yesterday = addDays(today, -1);
+    const from30 = addDays(today, -30);
+    const mine = camps.filter((c) => c.accountId === a.id);
+    if (!mine.length) {
+      out[a.id] = { is: null, text: 'sin Búsqueda', budgetLost: null, rankLost: null, withFigure: 0, search: 0, note: 'No tiene campañas de Búsqueda activas: Google solo da la cuota de impresiones en Búsqueda.' };
+      continue;
+    }
+    const windows = mine.map((c) => bestShare(latest.get(key(a.id, c.nativeId)) ?? null, rowsOf.get(key(a.id, c.nativeId)) ?? [], from30, yesterday)).filter((w): w is ShareWindow => w !== null);
+    const all = combineShares(windows);
+    if (!all || all.is === null) {
+      out[a.id] = { is: null, text: 'sin cifra', budgetLost: null, rankLost: null, withFigure: 0, search: mine.length, note: 'Ninguna campaña de Búsqueda tiene cuota de 30 días utilizable (poco volumen o «menos del 10 %» casi todos los días).' };
+      continue;
+    }
+    const part = all.campaigns < mine.length ? ` Con ${all.campaigns} de ${mine.length} campañas de Búsqueda: las demás no tienen cifra.` : '';
+    const sentence = shareSentence({ is: all.is, budgetLost: all.budgetLost, rankLost: all.rankLost, top: null, impressions: all.impressions, eligible: all.eligible, source: 'dias', from: from30, to: yesterday }, 'cuenta');
+    out[a.id] = { is: all.is, text: formatShare(all.is), budgetLost: all.budgetLost, rankLost: all.rankLost, withFigure: all.campaigns, search: mine.length, note: `Últimos 30 días cerrados. ${sentence}${part}` };
+  }
+  return out;
 }

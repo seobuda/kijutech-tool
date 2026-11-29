@@ -1,34 +1,19 @@
 import { Eye, Table2 } from 'lucide-react';
 import { Badge, EmptyState } from '@/components/ui/page';
 import { CONFIDENCE_LABEL } from '@/lib/ads/share';
+import { day, money, NONE, num, pct } from '@/lib/ads/format';
+import { NO_DATA, SHARE_GLOSSARY } from '@/lib/ads/glossary';
 import type { CampaignRowView, VisibilityCampaign, VisibilityView } from '@/lib/ads/share-views';
 
 // Google Ads · ficha de cuenta · «Visibilidad» (el profesor de subasta, G1) y la tabla de campañas (F3). Lote 5A, 29 nov 2026.
 // Componente de servidor sin interacción: los «¿qué significa?» son <details> (llegan a teclado y táctil, U26). Todo es
 // lectura: la herramienta no cambia nada en Google Ads; cada recomendación se aplica a mano.
+// Tanda 6 (Fable §4): cifras y fechas con el formato común (`lib/ads/format.ts`) y el glosario común (`SHARE_GLOSSARY`).
 
-const money = (v: number | null, cur: string | null) => {
-  if (v === null) return '—';
-  try {
-    return v.toLocaleString('es-ES', { style: 'currency', currency: cur || 'EUR', maximumFractionDigits: v >= 100 ? 0 : 2 });
-  } catch {
-    return v.toFixed(2);
-  }
-};
-const n1 = (v: number) => v.toLocaleString('es-ES', { maximumFractionDigits: 1 });
-const day = (ymd: string) => new Date(`${ymd}T12:00:00Z`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const n1 = (v: number) => num(v, 1);
 const STATUS: Record<string, string> = { ENABLED: 'Activa', PAUSED: 'En pausa', REMOVED: 'Eliminada' };
 const CHANNEL: Record<string, string> = { SEARCH: 'Búsqueda', PERFORMANCE_MAX: 'Performance Max', DISPLAY: 'Display', VIDEO: 'Vídeo', DEMAND_GEN: 'Demand Gen', SHOPPING: 'Shopping' };
 const TONE = { alta: 'success', media: 'warning', baja: 'neutral' } as const;
-
-/** Lo que significa cada cifra, con el mismo texto en toda la ficha [a unificar con el glosario del módulo, lote 5C]. */
-const MEANING: { term: string; text: string }[] = [
-  { term: 'Sale en (cuota de impresiones)', text: 'De todas las búsquedas en las que el anuncio podía salir (la palabra encaja, la zona y el horario también), en cuántas salió de verdad. Google solo la da en Búsqueda.' },
-  { term: 'Perdida por presupuesto', text: 'Búsquedas en las que no salió porque el presupuesto del día ya se había gastado. Se recupera con más presupuesto, pero los clics de más suelen salir más caros.' },
-  { term: 'Perdida por ranking', text: 'Búsquedas en las que otro anunciante quedó por delante: por puja o por la calidad del anuncio y la página. Con objetivo de CPA es normal perder bastante: Google no puja donde el lead saldría caro.' },
-  { term: 'Parte superior', text: 'De las veces que salió, cuántas lo hizo encima de los resultados normales. «Arriba del todo» es la primera posición.' },
-  { term: 'De dónde sale la cifra', text: 'Si pone «Google», es la cifra de 30 días que enseña Google Ads. Si pone «calculada», no la teníamos y se calcula de los días, ponderando cada día por las búsquedas en las que podía salir.' }
-];
 
 function Bar({ c }: { c: VisibilityCampaign }) {
   const b = c.reading.bar;
@@ -51,9 +36,9 @@ function Bar({ c }: { c: VisibilityCampaign }) {
         </span>
         <span>
           <span className="mr-1 inline-block size-2 rounded-full bg-muted-foreground/40" aria-hidden />
-          Otro por delante: {b.rank}
+          Por ranking: {b.rank}
         </span>
-        {b.approx && <span>(aproximado: Google solo dice «menos del 10 %» o «más del 90 %»)</span>}
+        {b.approx && <span>(aproximado: Google solo dice «menos del 10 %» o «más del 90 %», o no da la pérdida por presupuesto)</span>}
       </p>
     </div>
   );
@@ -122,7 +107,11 @@ function CampaignCard({ c, currency }: { c: VisibilityCampaign; currency: string
             {c.share30.clickShare !== null && <li>Cuota de clics: {c.share30.clickShare}</li>}
             {c.share7 && <li>Últimos 7 días: sale en {c.share7.is}; presupuesto {c.share7.budgetLost}; ranking {c.share7.rankLost}</li>}
           </ul>
-          {r.headroom && <p className="mt-1">Cota: como mucho +{Math.round(r.headroom.maxImpressionsUp * 100)} % de impresiones, hasta {money(r.headroom.maxExtraCost, currency)} más al mes y entre 0 y {n1(r.headroom.maxExtraLeads)} leads más.</p>}
+          {r.headroom && (
+            <p className="mt-1">
+              Lo esperable con más presupuesto: +{pct(r.headroom.impressionsUp)} de impresiones, unos {money(r.headroom.extraCost, currency)} más al mes y entre 0 y {n1(r.headroom.extraLeads)} leads más. Como mucho (techo teórico, si además mejorara el ranking): +{pct(r.headroom.ceilingImpressionsUp)}.
+            </p>
+          )}
         </details>
       )}
     </li>
@@ -139,7 +128,8 @@ export function VisibilitySection({ view }: { view: VisibilityView }) {
         {view.window30.missing > 0 ? ` · ${view.window30.missing} día(s) sin comprobar: la cifra puede cambiar` : ''}
         {view.snapshotDay ? ` · cifra de Google del ${day(view.snapshotDay)}` : ' · sin foto de Google todavía: calculada de los días'}
         {view.snapshotError ? ` · la última lectura de la cuota falló («${view.snapshotError}»): se calcula de los días` : ''}
-        {view.cplMax !== null ? ` · CPL máximo ${money(view.cplMax, view.currency)}` : ' · sin CPL máximo: no se puede decir si un lead de más compensa'}.
+        {view.cplMax !== null ? ` · CPL máximo ${money(view.cplMax, view.currency)}` : ' · sin CPL máximo: no se puede decir si un lead de más compensa'}
+        {view.changesKnown ? '' : ' · no se pudo leer el historial de cambios: no se descartan cambios propios'}.
       </p>
       {view.campaigns.length ? (
         <ul className="space-y-3">
@@ -153,10 +143,10 @@ export function VisibilitySection({ view }: { view: VisibilityView }) {
       <details className="rounded-lg border p-3 text-sm">
         <summary className="cursor-pointer font-medium">¿Qué significa cada cifra?</summary>
         <dl className="mt-2 space-y-2">
-          {MEANING.map((m) => (
+          {SHARE_GLOSSARY.map((m) => (
             <div key={m.term}>
               <dt className="font-medium">{m.term}</dt>
-              <dd className="text-muted-foreground">{m.text}</dd>
+              <dd className="text-muted-foreground">{m.meaning}</dd>
             </div>
           ))}
         </dl>
@@ -168,7 +158,7 @@ export function VisibilitySection({ view }: { view: VisibilityView }) {
 /** F3: las campañas de la cuenta (estado, presupuesto diario, gasto, leads y CPL de 7 y 30 días, y en cuántas búsquedas sale). */
 export function CampaignsTable({ view }: { view: VisibilityView }) {
   const cur = view.currency;
-  const cpl = (cost: number, conv: number, missing: number) => (conv > 0 ? money(cost / conv, cur) : cost > 0 ? `sin leads · ${money(cost, cur)}` : missing > 0 ? 'sin datos' : '—');
+  const cpl = (cost: number, conv: number, missing: number) => (conv > 0 ? money(cost / conv, cur) : cost > 0 ? `sin leads · ${money(cost, cur)}` : missing > 0 ? NO_DATA : NONE);
   if (!view.table.length) return <EmptyState icon={Table2} title="Sin campañas descargadas" description="Aparecerán tras la primera descarga de la estructura de la cuenta." className="py-8" />;
   return (
     <div className="space-y-2">

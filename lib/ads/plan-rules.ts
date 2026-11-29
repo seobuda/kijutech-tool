@@ -387,7 +387,8 @@ export function budgetBound(a: PlanInput): (BudgetHeadroom & { text: string; cam
   const h = budgetHeadroom({ is: all.is, budgetLost: all.budgetLost, rankLost: all.rankLost, top: null, impressions: all.impressions, eligible: all.eligible, source: 'dias', from, to }, { cost: t.cost, conversions: t.conversions });
   // Por debajo del 5 % no hay nada que contar: «como mucho +3 %» no es un argumento.
   if (!h || h.budgetLost < 0.05) return null;
-  const text = `La búsqueda sin marca ${budgetLostPhrase(h.budgetLost)}. Como mucho, +${Math.round(h.maxImpressionsUp * 100)} % de impresiones; con el CTR y la tasa de conversión actuales, entre 0 y ${h.maxExtraLeads} leads más al mes por hasta ${money(h.maxExtraCost, a.currency)} más, y normalmente más caros que los de ahora.`;
+  // Tanda 6 (Fable R1): lo esperable es X ÷ (1 − X); X ÷ S es el techo teórico (si además mejorara el ranking).
+  const text = `La búsqueda sin marca ${budgetLostPhrase(h.budgetLost)}. Con más presupuesto, lo esperable es +${Math.round(h.impressionsUp * 100)} % de impresiones (si las búsquedas recuperadas se ganan como las de ahora; como mucho +${Math.round(h.ceilingImpressionsUp * 100)} % si además mejorara el ranking); con el CTR y la tasa de conversión actuales, entre 0 y ${h.extraLeads} leads más al mes por unos ${money(h.extraCost, a.currency)} más, y normalmente más caros que los de ahora.`;
   return { ...h, text, campaigns: windows.length };
 }
 
@@ -528,7 +529,7 @@ function budgetLostShare(a: PlanInput, ctx: Ctx): PlanItemDraft[] {
     if (lost === null || lost < 0.1) continue;
     const t = totals(a.daily, from, to, (d) => d.campaignNativeId === c.nativeId);
     const head = budgetHeadroom(share, { cost: t.cost, conversions: t.conversions });
-    const headLine = head ? `Recuperar todo lo perdido costaría como mucho ${money(head.maxExtraCost, a.currency)} más al mes (+${Math.round(head.maxImpressionsUp * 100)} % de impresiones como mucho) y traería entre 0 y ${head.maxExtraLeads} leads más, normalmente más caros que los de ahora.` : null;
+    const headLine = head ? `Recuperar lo perdido costaría unos ${money(head.extraCost, a.currency)} más al mes (+${Math.round(head.impressionsUp * 100)} % de impresiones, si las búsquedas recuperadas se ganan como las de ahora) y traería entre 0 y ${head.extraLeads} leads más, normalmente más caros que los de ahora.` : null;
     // U10: «deja de salir en 1 de cada 3 búsquedas porque se le acaba el presupuesto del día» (no «pierde 34 % de cuota»).
     const says = budgetLostPhrase(lost);
     const ts = targetState(c);

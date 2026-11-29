@@ -2837,3 +2837,62 @@ el histórico de la cuenta»; títulos de la planificación sin códigos del cat
 - Que la API entregue «< 10 %» como 0,0999 y «> 90 %» como 0,9001 (lo dice la investigación).
 - Los umbrales del árbol: criterio propuesto, se ajustan con la repetición de 90 días.
 - La columna «Sale en» de Cartera (propuesta de G1) no se ha hecho: `cartera-table.tsx` es del lote 5C.
+
+
+## Mejora R1-R5 y 6.2 · Tanda 6 «Cierre de la tanda 5 y subasta, segunda vuelta» (29 nov 2026)
+
+Origen: `docs/ads/REVISION-FABLE-TANDA5.md`, puntos 6.0 (R1-R5 y los textos de §2 y §4) y 6.2 (marca, cambios propios,
+«Sale en» en Cartera). Sin migración: el rastro de G7 por regla sale de la clave del umbral (`threshold_key`), que ya
+identifica la regla.
+
+**R1 · Lo esperable y el techo (`budgetHeadroom`).** Lo que se enseña es X ÷ (1 − X): con más presupuesto la campaña entra
+en más subastas, pero sigue perdiendo por ranking la misma parte. X ÷ S (pérdida ÷ cuota) pasa a `ceilingImpressionsUp`,
+«como mucho, si además mejorara el ranking», en «Todas las cifras» y al final del coste. Campos renombrados:
+`impressionsUp`, `ceilingImpressionsUp`, `extraCost`, `extraLeads` (gasto y leads con lo esperable). La planificación
+(`budgetBound`, CUO-02) usa los mismos números. Ejemplo de Fable: S = 20 %, X = 30 % → +43 % esperable, +150 % de techo.
+
+**R2 · «Menos del 10 %».** Sin cifra para acotar, pero con acción: «reducir lo que cubre hasta salir en al menos 3 de cada
+10», coste «no se puede acotar», confianza baja. Cada lectura lleva `priority` (0 marca, 1 presupuesto, 2 otra acción,
+3 nada) y la ficha ordena por ella.
+
+**R3 · G7 por regla.** `ruleOf(kind, causeKey, evidence.data)` da la regla dentro del tipo (parada por horas o por día por
+la rama de la evidencia; desbocada, día y mes; ritmo y agotado; racha, etiqueta e inflada; latido y conciliación; llamadas
+a cero y perdidas; arranque y sin lead; pausado, cierre y reactivar). `KNOBS` va por regla. Hay propuesta solo si: el tipo
+es ruidoso frente a su objetivo (40 % en los cinco críticos, 60 % en el resto), el ruido sale de al menos 2 cuentas, no se
+concentra en una (≥ 60 %) y al menos el 80 % viene de una regla con umbral. Si no, `noProposal` dice por qué (una cuenta,
+concentración con qué responder allí, varias reglas con su recuento, o «se cambia a mano»). Las marcas de la calibración no
+dicen la regla: en un tipo de varias reglas cuentan como «desconocida» (en contra de la propuesta, por prudencia). Los α se
+mueven ÷ 3 y la propuesta lo dice en días de silencio (Poisson con 1 al día: −ln α); el valor va en «Detalles técnicos».
+
+**R3b · «Ya lo sabía».** Es criterio (ni útil ni ruido) siempre, como «Visto» en un aviso «Para que lo sepas» (89aefdf5).
+Si pasa de la mitad de las respuestas de un tipo (con al menos 3), se enseña «llega cuando ya se sabe», sin propuesta.
+También se avisa si más de la mitad de los hallazgos se quedan sin respuesta (cansancio).
+
+**R4 · Calidad antes que competencia.** Con el nivel de calidad bajando medio punto, la firma «ranking y CPC que suben,
+menos arriba» es calidad; la competencia exige `!qDrop`. La subida del ranking necesita 300 impresiones en 2 semanas.
+
+**R5 · Cobertura en elegibles.** `windowShare`: cobertura = elegibles con cuota ÷ (esas + mínimas de los días «menos del
+10 %», impresiones ÷ 0,0999, + las de los días sin cuota estimadas con la cuota media). Ejemplo de Fable: 71 % → sin cifra
+(antes, 93 % y un 50 % inflado). `budgetLostShare7` pesa los días «menos del 10 %» con sus elegibles mínimas en vez de
+excluirlos; `findings-store.ts` pasa la cuota cruda. La tendencia de 2 frente a 6 semanas se calcula con `windowShare` sobre
+los 14 y 42 días cuando hay días.
+
+**6.2 · Marca y cambios propios.** Marca por el nombre o por la marca de la ficha (`fichaFor`): perder por presupuesto desde
+el 5 % es urgente («dale presupuesto propio»); perder por ranking desde el 10 % no es normal (subasta de la marca,
+reclamación). `ownChangesOf` clasifica el historial de 2 semanas en puja (estrategia, objetivo, CPC, ajustes), cobertura
+(palabras, negativas, segmentación, grupos y listas compartidas) y presupuesto. Ranking que sube con un cambio de puja →
+«cambio propio» antes de competencia; competencia y mercado dicen si el historial está limpio o si no se pudo leer; mercado
+con cobertura tocada → confianza baja. Sin historial, «no se sabe», nunca «no hubo cambios». Por encima de 7 de cada 10 por
+ranking con objetivo: «objetivo demasiado exigente».
+
+**Cartera · «Sale en».** `portfolioShares`: tres consultas para todas las cuentas (campañas de Búsqueda activas, fotos de
+30 días de la última semana, días de 30 días), `bestShare` por campaña y `combineShares` por cuenta. Sin Búsqueda: «sin
+Búsqueda»; sin cifra: «sin cifra»; nunca un 0. Columna no ordenable (el orden vive en `hoy-cartera.ts`).
+
+**Textos.** Ranking: «al anuncio le faltó fuerza (puja o calidad)», no «otro anunciante quedó por delante». «Parte superior»:
+de las búsquedas en las que podía salir arriba, en cuántas salió arriba. Glosario de la cuota en `SHARE_GLOSSARY`; dinero y
+fechas con `lib/ads/format.ts`; tendencia en «N búsquedas más de cada 100». Sin CPL máximo: confianza baja y «fija antes el
+CPL máximo». Con objetivo de CPA y limitada: «alternativa sin coste: bajar el objetivo un 10 %».
+
+**Sin verificar:** cómo reparte Google la pérdida cuando faltan presupuesto y ranking a la vez; qué `changed_fields` exactos
+trae el historial para objetivos y pujas (el clasificador usa patrones amplios); la dispersión real de los días de silencio.

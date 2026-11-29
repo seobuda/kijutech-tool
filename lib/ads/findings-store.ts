@@ -27,7 +27,6 @@ import {
 } from '@/lib/db/schema';
 import type { ActionIn, BudgetIn, CampaignIn, ChangeIn, ConversionIn, DailyIn, HourlyIn, LandingIn, PolicyIn } from '@/lib/ads/finding-rules';
 import type { BiddingDay } from '@/lib/ads/bidding-status';
-import { usableShare } from '@/lib/ads/share';
 
 const n = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
 const nOrNull = (v: unknown) => (v === null || v === undefined ? null : Number(v));
@@ -94,8 +93,9 @@ export async function loadAccountRaw(accountId: string, from: string, hourlyFrom
   return {
     campaigns: camps.map((c) => ({ nativeId: c.nativeId, name: c.name, status: c.status, servingStatus: c.servingStatus, channelType: c.channelType, budgetNativeId: c.budgetNativeId, startDate: c.startDate, endDate: c.endDate, adSchedule: c.adSchedule ?? null, datesError: typeof c.attrs?.datesError === 'string' ? c.attrs.datesError : null, biddingStrategyType: c.biddingStrategyType, hasTarget: targetKnown(c) ? c.targetCpa !== null || c.targetRoas !== null : undefined })),
     budgets: budgets.map((b) => ({ nativeId: b.nativeId, amount: nOrNull(b.amount), period: b.period, status: b.status })),
-    // Lote 5A (Fable, tanda 2-3): «menos del 10 %» (0,0999) no sirve para calcular elegibles: esa cuota llega como null.
-    daily: daily.map((d) => ({ campaignNativeId: nativeOf.get(d.campaignId) ?? d.campaignId, day: d.day, cost: n(d.cost), impressions: n(d.impressions), clicks: n(d.clicks), conversions: n(d.conversions), is: usableShare(shareOf(d.ext, 'searchImpressionShare')), budgetLost: shareOf(d.ext, 'searchBudgetLostImpressionShare') })),
+    // Tanda 6 (Fable R5): la cuota llega cruda, también «menos del 10 %» (0,0999): `budgetLostShare7` pesa ese día con sus
+    // elegibles mínimas en vez de excluirlo (antes llegaba como null y la pérdida salía baja en la campaña más limitada).
+    daily: daily.map((d) => ({ campaignNativeId: nativeOf.get(d.campaignId) ?? d.campaignId, day: d.day, cost: n(d.cost), impressions: n(d.impressions), clicks: n(d.clicks), conversions: n(d.conversions), is: shareOf(d.ext, 'searchImpressionShare'), budgetLost: shareOf(d.ext, 'searchBudgetLostImpressionShare') })),
     covered: new Set(cov.map((c) => c.day)),
     hourly: hourly.map((h) => ({ campaignNativeId: nativeOf.get(h.campaignId) ?? h.campaignId, day: h.day, hour: h.hour, impressions: n(h.impressions), clicks: n(h.clicks), cost: n(h.cost), conversions: n(h.conversions) })),
     policies: policies.map((p) => ({ campaignNativeId: p.campaignId ? (nativeOf.get(p.campaignId) ?? null) : null, adGroupNativeId: p.adGroupNativeId, name: p.name, status: p.adGroupStatus, entityKind: p.entityKind, adsTotal: p.adsTotal, adsApproved: p.adsApproved, adsDisapproved: p.adsDisapproved, keywordsDisapproved: p.keywordsDisapproved })),

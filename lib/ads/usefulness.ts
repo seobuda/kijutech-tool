@@ -4,9 +4,20 @@ import 'server-only';
 // docs/ads/REVISION-FABLE-29NOV.md G7: «la única forma honesta de sostener la mejor herramienta del mundo con cifras».
 //
 // Con lo que la gente responde a cada hallazgo (y las marcas «era real» / «falsa» de la calibración) se calcula, por regla
-// y por cuenta, qué parte de los avisos sirvió. Si una regla es ruidosa (por debajo del 60 % de útiles y no por azar), se
-// propone mover su umbral hacia «más callado». La propuesta la aprueba o la descarta una persona de administración
+// y por cuenta, qué parte de los avisos sirvió. Si una regla es ruidosa (por debajo de su objetivo de útiles y no por
+// azar), se propone mover un umbral hacia «más callado». La propuesta la aprueba o la descarta una persona de administración
 // (Aprendizaje); nunca se cambia sola. Tras cada decisión la tasa de esa regla vuelve a contar desde cero.
+//
+// Tanda 6 (docs/ads/REVISION-FABLE-TANDA5.md, R3 y R3b):
+//  - un tipo de hallazgo agrupa varias reglas con umbrales distintos (parada por horas o por día, desbocada, gasto del día y
+//    del mes; ritmo y agotado; racha a cero, etiqueta e inflada…). La propuesta se hace POR REGLA: solo si al menos el 80 %
+//    del ruido viene de la regla que gobierna ese umbral; si no, se dice de dónde viene y no se propone nada;
+//  - el ruido tiene que salir en al menos 2 cuentas y no concentrarse en una (si no, quizá es la cuenta y no la regla);
+//  - objetivo por regla: 40 % de útiles en los cinco avisos críticos (un aviso perdido cuesta mucho más que uno de sobra) y
+//    60 % en el resto;
+//  - los umbrales α se mueven ÷ 3 (no ÷ 10) y la propuesta lo dice en días de silencio;
+//  - «Ya lo sabía» ya no cuenta como ruido (es un acuse: «no vuelve a salir en 7 días»). Si en una regla pasa de la mitad
+//    de las respuestas, se dice «llega cuando ya se sabe», sin propuesta: subir un umbral no cura un aviso que llega tarde.
 //
 // Lo que NO mide (se dice en pantalla): lo que no se avisó y luego fue un problema (la otra mitad, con los casos de oro y
 // la repetición de 90 días), y los avisos que nadie respondió (no se cuentan ni como útiles ni como ruido).
@@ -17,6 +28,8 @@ import { KIND_INFO, RESPONSES, type FindingKind, type ResponseKind } from '@/lib
 import { mergeThresholds, THRESHOLD_LIMITS, type Thresholds } from '@/lib/ads/thresholds';
 import { getSettingsRow, listAccounts } from '@/lib/ads/store';
 import { findExample, loadCalibration, loadMarkRows } from '@/lib/ads/calibration-store';
+import { num } from '@/lib/ads/format';
+import { RESPONSE_HISTORY } from '@/lib/ads/glossary';
 
 // --- Clasificación de las respuestas (puro) -----------------------------------------------------------------------------
 
@@ -26,9 +39,9 @@ export type UsefulClass = 'util' | 'ruido' | 'criterio' | 'aplazado' | 'sin_resp
  * Qué dice cada respuesta del aviso (no de la persona), con los nombres del glosario:
  *  - útil: «Ya está arreglado», «Lo arreglo yo», «Crear tarea» (había que hacer algo) y «Esperando al cliente» (era real;
  *    falta un tercero);
- *  - ruido: «Falsa alarma» y «Ya lo sabía» (el aviso no hacía falta). Pero «Visto» (también `ya_lo_sabia`) en un aviso
- *    «Para que lo sepas» (`fyi`) es solo acuse de recibo: cuenta como criterio, ni útil ni ruido (revisor de la tanda 5);
- *  - criterio: «El cliente lo quiere así» (el aviso era correcto, la decisión es del cliente: ni útil ni ruido);
+ *  - ruido: «Falsa alarma» (el aviso no hacía falta);
+ *  - criterio (ni útil ni ruido): «El cliente lo quiere así» (el aviso era correcto, la decisión es del cliente) y «Ya lo
+ *    sabía» (tanda 6, R3b: es un acuse, no «este aviso sobraba»; también «Visto» en un aviso «Para que lo sepas»);
  *  - aplazado: «Posponer» (aún no se sabe).
  */
 export const RESPONSE_CLASS: Record<ResponseKind, Exclude<UsefulClass, 'sin_respuesta'>> = {
@@ -37,34 +50,52 @@ export const RESPONSE_CLASS: Record<ResponseKind, Exclude<UsefulClass, 'sin_resp
   encargar: 'util',
   esperando_cliente: 'util',
   no_es_problema: 'ruido',
-  ya_lo_sabia: 'ruido',
+  ya_lo_sabia: 'criterio',
   cliente_lo_quiere: 'criterio',
   posponer: 'aplazado'
 };
 
 /**
- * Lo que dijo la gente de un hallazgo: cuenta la última respuesta que no sea «Posponer», después de la última reapertura
- * (reabrir deshace la respuesta anterior). Solo aplazamientos → aplazado; nada → sin respuesta.
+ * La última respuesta que cuenta: la última que no sea «Posponer», después de la última reapertura (reabrir deshace la
+ * respuesta anterior). null si no hay ninguna; «posponer» si solo hay aplazamientos.
  */
-export function classifyFinding(responses: { response: string; createdAt: Date }[], reopenedAt: Date[] = [], fyi = false): UsefulClass {
+export function lastResponse(responses: { response: string; createdAt: Date }[], reopenedAt: Date[] = []): ResponseKind | null {
   const cut = reopenedAt.reduce((m, d) => Math.max(m, d.getTime()), -Infinity);
   const live = responses.filter((r) => r.createdAt.getTime() > cut && (RESPONSES as readonly string[]).includes(r.response)).sort((x, y) => x.createdAt.getTime() - y.createdAt.getTime());
   const decisive = live.filter((r) => r.response !== 'posponer');
-  if (decisive.length) {
-    const last = decisive[decisive.length - 1].response as ResponseKind;
-    return fyi && last === 'ya_lo_sabia' ? 'criterio' : RESPONSE_CLASS[last];
-  }
-  return live.length ? 'aplazado' : 'sin_respuesta';
+  if (decisive.length) return decisive[decisive.length - 1].response as ResponseKind;
+  return live.length ? 'posponer' : null;
+}
+
+/**
+ * Lo que dijo la gente de un hallazgo (la clase de `lastResponse`). `fyi` se mantiene por compatibilidad: «Visto» en un
+ * aviso «Para que lo sepas» ya era criterio (commit 89aefdf5) y lo sigue siendo, igual que «Ya lo sabía» en cualquier aviso.
+ */
+export function classifyFinding(responses: { response: string; createdAt: Date }[], reopenedAt: Date[] = [], fyi = false): UsefulClass {
+  void fyi;
+  const last = lastResponse(responses, reopenedAt);
+  return last === null ? 'sin_respuesta' : RESPONSE_CLASS[last];
 }
 
 // --- Tasa y veredicto (puro) --------------------------------------------------------------------------------------------
 
 /** Parte de avisos útiles por debajo de la cual una regla es ruidosa (la condición del día 17 del encendido: 60 %). */
 export const USEFUL_TARGET = 0.6;
+/**
+ * Tanda 6 (Fable §3): en los cinco avisos críticos un aviso perdido cuesta mucho más que uno de sobra, así que se tolera
+ * más ruido antes de proponer callarlos: objetivo del 40 %.
+ */
+export const CRITICAL_KINDS: ReadonlySet<FindingKind> = new Set<FindingKind>(['medicion_rota', 'lead_no_llega', 'llamadas', 'campana_parada_desbocada', 'rechazo_con_gasto']);
+export const USEFUL_TARGET_CRITICAL = 0.4;
+export const usefulTarget = (kind: FindingKind): number => (CRITICAL_KINDS.has(kind) ? USEFUL_TARGET_CRITICAL : USEFUL_TARGET);
 /** Respuestas que dicen útil o ruido (con las marcas) por debajo de las que no se dice nada. */
 export const MIN_DECIDED = 5;
 /** Días hacia atrás que se miran. */
 export const USEFUL_WINDOW_DAYS = 90;
+/** Tanda 6 (R3): parte mínima del ruido que debe venir de la regla del umbral para proponer moverlo. */
+export const RULE_NOISE_SHARE = 0.8;
+/** Tanda 6 (Fable §3): cuentas distintas con ruido para proponer (con una sola, quizá es la cuenta y no la regla). */
+export const MIN_NOISE_ACCOUNTS = 2;
 
 /** Intervalo de Wilson al 95 % de una proporción (k de n). n = 0 → [0, 1]. */
 export function wilson(k: number, n: number, z = 1.96): { low: number; high: number } {
@@ -76,14 +107,14 @@ export function wilson(k: number, n: number, z = 1.96): { low: number; high: num
   return { low: Math.max(0, mid - half), high: Math.min(1, mid + half) };
 }
 
-export type UsefulCounts = { util: number; ruido: number; criterio: number; aplazado: number; sinRespuesta: number; resueltoSolo: number; marcasReal: number; marcasFalsa: number };
+export type UsefulCounts = { util: number; ruido: number; criterio: number; aplazado: number; sinRespuesta: number; resueltoSolo: number; marcasReal: number; marcasFalsa: number; /** Tanda 6 (R3b): respuestas «Ya lo sabía» (no «Visto» en un aviso informativo). */ yaLoSabia?: number };
 export type UsefulVerdict = 'sin_datos' | 'util' | 'dudosa' | 'ruidosa';
 
-const emptyCounts = (): UsefulCounts => ({ util: 0, ruido: 0, criterio: 0, aplazado: 0, sinRespuesta: 0, resueltoSolo: 0, marcasReal: 0, marcasFalsa: 0 });
+const emptyCounts = (): UsefulCounts => ({ util: 0, ruido: 0, criterio: 0, aplazado: 0, sinRespuesta: 0, resueltoSolo: 0, marcasReal: 0, marcasFalsa: 0, yaLoSabia: 0 });
 const pct = (v: number) => `${Math.round(v * 100)} %`;
 
-/** Útiles y ruido (respuestas y marcas) → tasa, intervalo y veredicto, con su texto. */
-export function usefulVerdict(c: UsefulCounts): { decided: number; useful: number; rate: number | null; low: number | null; high: number | null; verdict: UsefulVerdict; text: string } {
+/** Útiles y ruido (respuestas y marcas) → tasa, intervalo y veredicto frente a `target`, con su texto. */
+export function usefulVerdict(c: UsefulCounts, target: number = USEFUL_TARGET): { decided: number; useful: number; rate: number | null; low: number | null; high: number | null; verdict: UsefulVerdict; text: string } {
   const useful = c.util + c.marcasReal;
   const decided = useful + c.ruido + c.marcasFalsa;
   if (decided < MIN_DECIDED) {
@@ -92,27 +123,114 @@ export function usefulVerdict(c: UsefulCounts): { decided: number; useful: numbe
   const rate = useful / decided;
   const { low, high } = wilson(useful, decided);
   const base = { decided, useful, rate, low, high };
-  if (rate >= USEFUL_TARGET) return { ...base, verdict: 'util', text: `Útil: ${useful} de ${decided} avisos sirvieron (${pct(rate)}).` };
-  if (high < USEFUL_TARGET) return { ...base, verdict: 'ruidosa', text: `Ruidosa: solo ${useful} de ${decided} avisos sirvieron (${pct(rate)}; con estos datos, como mucho un ${pct(high)}, por debajo del ${pct(USEFUL_TARGET)}).` };
-  return { ...base, verdict: 'dudosa', text: `Por debajo del ${pct(USEFUL_TARGET)} (${useful} de ${decided}, ${pct(rate)}), pero con tan pocas respuestas puede ser azar: entre un ${pct(low)} y un ${pct(high)}.` };
+  if (rate >= target) return { ...base, verdict: 'util', text: `Útil: ${useful} de ${decided} avisos sirvieron (${pct(rate)}).` };
+  if (high < target) return { ...base, verdict: 'ruidosa', text: `Ruidosa: solo ${useful} de ${decided} avisos sirvieron (${pct(rate)}; con estos datos, como mucho un ${pct(high)}, por debajo del ${pct(target)}).` };
+  return { ...base, verdict: 'dudosa', text: `Por debajo del ${pct(target)} (${useful} de ${decided}, ${pct(rate)}), pero con tan pocas respuestas puede ser azar: entre un ${pct(low)} y un ${pct(high)}.` };
+}
+
+// --- Reglas dentro de un tipo de hallazgo (puro; tanda 6, R3) -----------------------------------------------------------
+
+/** Las reglas de cada tipo que agrupa varias (con umbrales distintos). Los demás tipos son una sola regla: su propio nombre. */
+export const SUB_RULES: Partial<Record<FindingKind, string[]>> = {
+  campana_parada_desbocada: ['parada_horas', 'parada_dia', 'desbocada', 'desbocada_dia', 'desbocada_mes'],
+  ritmo_gasto: ['ritmo', 'agotado'],
+  medicion_rota: ['racha', 'etiqueta', 'inflada'],
+  lead_no_llega: ['latido', 'conciliacion'],
+  llamadas: ['llamadas_cero', 'llamadas_perdidas'],
+  lanzamiento: ['arranque', 'sin_lead'],
+  pausado_aportaba: ['pausado', 'cierre', 'reactivar']
+};
+
+/** Regla de las marcas de la calibración de un tipo con varias reglas: la marca no dice de cuál es. */
+export const UNKNOWN_RULE = 'desconocida';
+
+export const RULE_LABEL: Record<string, string> = {
+  parada_horas: 'parada (horas sin impresiones)',
+  parada_dia: 'parada (caída del día)',
+  parada: 'parada',
+  desbocada: 'gasto desbocado de hoy',
+  desbocada_dia: 'gasto de un día por encima del presupuesto',
+  desbocada_mes: 'gasto del mes por encima del presupuesto',
+  ritmo: 'ritmo del mes',
+  agotado: 'presupuesto agotado antes de hora',
+  racha: 'conversiones a cero',
+  etiqueta: 'etiqueta de conversión perdida',
+  inflada: 'conversiones de más',
+  latido: 'ningún lead de ningún canal',
+  conciliacion: 'menos leads de los que cuenta Google',
+  llamadas_cero: 'llamadas a cero',
+  llamadas_perdidas: 'llamadas que nadie coge',
+  arranque: 'campaña que no arranca',
+  sin_lead: 'gasto sin el primer lead',
+  pausado: 'algo pausado que aportaba',
+  cierre: 'cierre del cliente sin pausar',
+  reactivar: 'reactivar tras el cierre',
+  [UNKNOWN_RULE]: 'marcas de la calibración (no dicen de qué regla son)',
+  otra: 'otra regla'
+};
+export const ruleLabel = (rule: string): string => RULE_LABEL[rule] ?? (rule in KIND_INFO ? KIND_INFO[rule as FindingKind].label.toLowerCase() : rule.replace(/_/g, ' '));
+
+/**
+ * La regla de un hallazgo dentro de su tipo, por su clave de causa (y, en la parada, por la rama guardada en la evidencia:
+ * por horas o por día comparten clave). Los tipos de una sola regla devuelven el propio tipo.
+ */
+export function ruleOf(kind: FindingKind, causeKey: string, data?: unknown): string {
+  const [p, ...rest] = String(causeKey ?? '').split(':');
+  const last = rest[rest.length - 1] ?? '';
+  switch (kind) {
+    case 'campana_parada_desbocada': {
+      if (p === 'parada') {
+        const b = (data as { branch?: unknown } | null | undefined)?.branch;
+        return b === 'dia' ? 'parada_dia' : b === 'horas' ? 'parada_horas' : 'parada';
+      }
+      if (p === 'desbocadadia') return 'desbocada_dia';
+      if (p === 'desbocadames') return 'desbocada_mes';
+      return p === 'desbocada' ? 'desbocada' : 'otra';
+    }
+    case 'ritmo_gasto':
+      return p === 'agotado' ? 'agotado' : 'ritmo';
+    case 'medicion_rota':
+      return causeKey.includes(':etiqueta:') ? 'etiqueta' : causeKey.endsWith(':inflada') ? 'inflada' : 'racha';
+    case 'lead_no_llega':
+      return last === 'google' ? 'conciliacion' : 'latido';
+    case 'llamadas':
+      return p === 'llamadas_perdidas' ? 'llamadas_perdidas' : 'llamadas_cero';
+    case 'lanzamiento':
+      return last === 'arranque' ? 'arranque' : 'sin_lead';
+    case 'pausado_aportaba':
+      return p === 'cierre' ? 'cierre' : p === 'reactivar' ? 'reactivar' : 'pausado';
+    default:
+      return kind;
+  }
 }
 
 // --- Propuesta de umbral (puro) -----------------------------------------------------------------------------------------
 
-/** El umbral que hace más callada cada regla y cómo se mueve un paso (siempre hacia avisar menos). */
-export const KNOBS: Partial<Record<FindingKind, { key: keyof Thresholds; step: (v: number) => number; why: string }>> = {
-  campana_parada_desbocada: { key: 'caidaPct', step: (v) => v + 0.1, why: 'pide una caída de impresiones mayor frente a la semana anterior' },
-  ritmo_gasto: { key: 'ritmoBanda', step: (v) => v * 1.5, why: 'ensancha la banda del ritmo desde el día 16; si el ruido llega en la primera quincena, las bandas de los días 1 a 15 se cambian a mano en Ajustes' },
-  pausado_aportaba: { key: 'pausadoPct', step: (v) => v * 2, why: 'solo avisa si lo pausado aportaba más parte de los leads' },
-  medicion_rota: { key: 'medicionAlfa', step: (v) => v / 10, why: 'pide una racha a cero diez veces más improbable antes de llamarla rota' },
-  lead_no_llega: { key: 'leadsAlfa', step: (v) => v / 10, why: 'pide un silencio de leads diez veces más improbable' },
-  llamadas: { key: 'llamadasAlfa', step: (v) => v / 10, why: 'pide un silencio de llamadas diez veces más improbable' },
-  lanzamiento: { key: 'lanzamientoFactorCpa', step: (v) => v + 1, why: 'espera a más gasto sin el primer lead' },
+/**
+ * El umbral que hace más callada cada REGLA (tanda 6, R3: antes uno por tipo) y cómo se mueve un paso (siempre hacia
+ * avisar menos). Los α se mueven ÷ 3 (Fable §3: ÷ 10 alargaba un 50 % los días de silencio antes de avisar; ÷ 3, un 24 %).
+ */
+export const KNOBS: Record<string, { key: keyof Thresholds; step: (v: number) => number; why: string }> = {
+  parada_horas: { key: 'paradaMinImpresiones', step: (v) => v * 1.5, why: 'pide más impresiones esperadas en el tramo antes de llamar «parada» a un cero' },
+  parada_dia: { key: 'caidaPct', step: (v) => v + 0.1, why: 'pide una caída de impresiones mayor frente a lo normal de ese día' },
+  desbocada: { key: 'desbocadaFactorTipico', step: (v) => v + 0.5, why: 'pide gastar más veces lo típico a esa hora antes de avisar' },
+  desbocada_dia: { key: 'desbocadaDiaFactor', step: (v) => v + 0.3, why: 'pide que el gasto de un día pase más veces su presupuesto' },
+  desbocada_mes: { key: 'desbocadaMesFactor', step: (v) => v + 0.05, why: 'pide que el gasto del mes pase más de lo que permite el presupuesto' },
+  ritmo: { key: 'ritmoBanda', step: (v) => v * 1.5, why: 'ensancha la banda del ritmo desde el día 16; si el ruido llega en la primera quincena, las bandas de los días 1 a 15 se cambian a mano en Ajustes' },
+  agotado: { key: 'agotadoMinDias', step: (v) => v + 1, why: 'pide más días de la semana con el presupuesto agotado antes de hora' },
+  racha: { key: 'medicionAlfa', step: (v) => v / 3, why: 'pide una racha a cero tres veces más improbable antes de llamarla rota' },
+  inflada: { key: 'medicionInfladaRatio', step: (v) => v + 0.5, why: 'pide que la tasa de conversión suba más veces antes de llamarla inflada' },
+  latido: { key: 'leadsAlfa', step: (v) => v / 3, why: 'pide un silencio de leads tres veces más improbable' },
+  conciliacion: { key: 'conciliacionAlfa', step: (v) => v / 3, why: 'pide una diferencia entre Google Ads y los leads recibidos tres veces más improbable' },
+  llamadas_cero: { key: 'llamadasAlfa', step: (v) => v / 3, why: 'pide un silencio de llamadas tres veces más improbable' },
+  llamadas_perdidas: { key: 'llamadasPerdidasPct', step: (v) => v + 0.1, why: 'pide que se pierda más parte de las llamadas' },
+  sin_lead: { key: 'lanzamientoFactorCpa', step: (v) => v + 1, why: 'espera a más gasto sin el primer lead' },
+  pausado: { key: 'pausadoPct', step: (v) => v * 2, why: 'solo avisa si lo pausado aportaba más parte de los leads' },
   rechazo_con_gasto: { key: 'rechazoPctInterrupcion', step: (v) => v * 2, why: 'interrumpe solo si el rechazo se lleva más parte del gasto (el resto va al parte)' },
   termino_come_gasto: { key: 'terminosNuevoPctDia', step: (v) => v * 1.5, why: 'pide que el término nuevo se lleve más parte del gasto del día' },
   caida_leads: { key: 'diagMinCambio', step: (v) => v + 0.1, why: 'pide un cambio mayor de leads o de CPL' }
 };
-/** Por qué no hay umbral que tocar en las demás. */
+/** Por qué no hay umbral que tocar en los tipos sin ninguno. */
 export const NO_KNOB: Partial<Record<FindingKind, string>> = {
   cuenta_no_sirve: 'Es un hecho comprobado, no un umbral: si avisa de más, falla la comprobación (díselo al técnico).',
   landing_caida: 'Es un hecho comprobado, no un umbral: si avisa de más, falla la comprobación de la página (díselo al técnico).',
@@ -123,32 +241,74 @@ export const NO_KNOB: Partial<Record<FindingKind, string>> = {
 
 /** Redondeo a 3 cifras significativas (0,15 y no 0,15000000000000002). */
 const nice = (v: number) => Number(v.toPrecision(3));
+const numEs = (v: number) => num(v, 6);
 
-export type ThresholdProposal = { key: keyof Thresholds; label: string; from: number; to: number; text: string };
+/** Los α de silencio: con qué ritmo se cuentan los días de silencio en la frase llana. */
+const SILENCE_UNIT: Partial<Record<keyof Thresholds, { per: string; none: string }>> = {
+  medicionAlfa: { per: '1 conversión al día', none: 'conversiones' },
+  leadsAlfa: { per: '1 lead al día', none: 'leads' },
+  llamadasAlfa: { per: '1 llamada al día', none: 'llamadas' }
+};
+/** Días de silencio para que un cero sea tan improbable como α con 1 al día (Poisson: e^−d = α). */
+export const silenceDays = (alpha: number): number => -Math.log(alpha);
 
-/** Un paso hacia «más callado» del umbral de la regla, dentro de sus límites; null + motivo si no hay propuesta. */
-export function proposeThreshold(kind: FindingKind, t: Thresholds): { proposal: ThresholdProposal | null; reason: string | null } {
-  const k = KNOBS[kind];
-  if (!k) return { proposal: null, reason: NO_KNOB[kind] ?? 'Sin umbral que ajustar.' };
+export type ThresholdProposal = {
+  key: keyof Thresholds;
+  label: string;
+  from: number;
+  to: number;
+  /** La propuesta en palabras llanas (para la gestora). */
+  text: string;
+  /** El umbral y sus valores (va en «Detalles técnicos»). */
+  detail: string;
+  /** La regla cuyo umbral se mueve. */
+  rule: string;
+};
+
+/** Un paso hacia «más callado» del umbral de una regla (o de un tipo de una sola regla), dentro de sus límites; null + motivo si no hay propuesta. */
+export function proposeThreshold(rule: string, t: Thresholds): { proposal: ThresholdProposal | null; reason: string | null } {
+  const k = KNOBS[rule];
+  if (!k) return { proposal: null, reason: NO_KNOB[rule as FindingKind] ?? `«${ruleLabel(rule)}» no tiene un umbral que se ajuste solo: se cambia a mano en Ajustes o se revisa con el técnico.` };
   const lim = THRESHOLD_LIMITS[k.key];
   const from = t[k.key];
   const to = nice(Math.min(lim.max, Math.max(lim.min, k.step(from))));
-  if (to === from) return { proposal: null, reason: `«${lim.label}» ya está en su límite (${from}): revisa la regla con el técnico.` };
-  return { proposal: { key: k.key, label: lim.label, from, to, text: `Propuesta: «${lim.label}» de ${String(from).replace('.', ',')} a ${String(to).replace('.', ',')} (${k.why}).` }, reason: null };
+  if (to === from) return { proposal: null, reason: `«${lim.label}» ya está en su límite (${numEs(from)}): revisa la regla con el técnico.` };
+  const detail = `«${lim.label}» de ${numEs(from)} a ${numEs(to)}.`;
+  const unit = SILENCE_UNIT[k.key];
+  // Fable (§4): «umbral α de 0,01 a 0,001» no se entiende. En palabras: días de silencio antes de avisar.
+  const text = unit
+    ? `Propuesta: esperar más días de silencio antes de avisar. En una cuenta de ${unit.per}, avisaría tras unos ${num(silenceDays(to), 1)} días sin ${unit.none} en vez de ${num(silenceDays(from), 1)} (cálculo sencillo; con la variación real de cada cuenta, algo más).`
+    : `Propuesta: avisar menos. El cambio ${k.why}.`;
+  return { proposal: { key: k.key, label: lim.label, from, to, text, detail, rule }, reason: null };
 }
 
 // --- Recuento por regla y por cuenta (puro) -----------------------------------------------------------------------------
 
 /** Un hallazgo ya clasificado. */
-export type FindingFact = { kind: FindingKind; accountId: string; cls: UsefulClass; startedAt: Date; resolvedAlone: boolean; /** Horas hasta la primera respuesta (null sin respuesta). */ hours: number | null };
+export type FindingFact = {
+  kind: FindingKind;
+  accountId: string;
+  cls: UsefulClass;
+  startedAt: Date;
+  resolvedAlone: boolean;
+  /** Horas hasta la primera respuesta (null sin respuesta). */
+  hours: number | null;
+  /** Tanda 6 (R3): la regla dentro del tipo (`ruleOf`); sin ella, el propio tipo. */
+  rule?: string;
+  /** Tanda 6 (R3b): la respuesta que cuenta es «Ya lo sabía» en un aviso que no es «Para que lo sepas». */
+  known?: boolean;
+};
 /** Una marca de la calibración ya resuelta (regla y cuenta). */
 export type MarkFact = { kind: FindingKind; accountId: string; mark: 'real' | 'falsa'; at: Date };
 
 export type AccountUsefulness = UsefulCounts & { accountId: string; name: string; decided: number; useful: number };
+export type RuleNoise = { rule: string; label: string; noise: number };
 export type KindUsefulness = UsefulCounts & {
   kind: FindingKind;
   label: string;
   n: number;
+  /** Objetivo de útiles de este tipo (40 % en los críticos, 60 % en el resto). */
+  target: number;
   decided: number;
   useful: number;
   rate: number | null;
@@ -162,8 +322,14 @@ export type KindUsefulness = UsefulCounts & {
   since: string;
   sinceDecision: boolean;
   accounts: AccountUsefulness[];
+  /** Tanda 6 (R3): de qué regla viene el ruido (solo si hay ruido), de más a menos. */
+  noiseByRule: RuleNoise[];
   /** Si el ruido viene casi todo de una cuenta, se dice (quizá es la cuenta y no la regla). */
   concentration: string | null;
+  /** Tanda 6 (R3b): «llega cuando ya se sabe» si «Ya lo sabía» pasa de la mitad de las respuestas. */
+  knownHint: string | null;
+  /** Tanda 6: más de la mitad sin respuesta (señal de cansancio). */
+  silenceHint: string | null;
   proposal: ThresholdProposal | null;
   /** Por qué no hay propuesta (solo si la regla es ruidosa). */
   noProposal: string | null;
@@ -179,17 +345,42 @@ const median = (xs: number[]) => {
 function add(c: UsefulCounts, f: FindingFact) {
   if (f.cls === 'util') c.util++;
   else if (f.cls === 'ruido') c.ruido++;
-  else if (f.cls === 'criterio') c.criterio++;
-  else if (f.cls === 'aplazado') c.aplazado++;
+  else if (f.cls === 'criterio') {
+    c.criterio++;
+    if (f.known) c.yaLoSabia = (c.yaLoSabia ?? 0) + 1;
+  } else if (f.cls === 'aplazado') c.aplazado++;
   else {
     c.sinRespuesta++;
     if (f.resolvedAlone) c.resueltoSolo++;
   }
 }
 
+/** Qué se responde en una cuenta concreta cuando el ruido es suyo (con los textos de los botones). */
+const ACCOUNT_ADVICE = `En esa cuenta, responde «${RESPONSE_HISTORY.cliente_lo_quiere}» si es una decisión del cliente, o «${RESPONSE_HISTORY.no_es_problema}» si el aviso sobra.`;
+
+/**
+ * Propuesta (o su motivo) de un tipo ruidoso (tanda 6, R3): ruido en al menos 2 cuentas y sin concentrarse en una; al
+ * menos el 80 % del ruido de una sola regla; y esa regla con un umbral que mover.
+ */
+function proposalFor(kind: FindingKind, t: Thresholds, noiseByRule: RuleNoise[], noise: number, noiseAccounts: AccountUsefulness[], concentration: string | null): { proposal: ThresholdProposal | null; reason: string | null } {
+  const rules = SUB_RULES[kind] ?? [kind];
+  if (!rules.some((r) => KNOBS[r])) return { proposal: null, reason: NO_KNOB[kind] ?? 'Sin umbral que ajustar.' };
+  if (noiseAccounts.length < MIN_NOISE_ACCOUNTS)
+    return { proposal: null, reason: `El ruido sale de una sola cuenta${noiseAccounts[0] ? ` («${noiseAccounts[0].name}»)` : ''}: no se cambia el umbral de todas. ${ACCOUNT_ADVICE}` };
+  if (concentration) return { proposal: null, reason: `No se propone cambiar el umbral de todas las cuentas. ${ACCOUNT_ADVICE}` };
+  const top = noiseByRule[0];
+  if (!top || noise <= 0 || top.noise / noise < RULE_NOISE_SHARE) {
+    const parts = noiseByRule.map((r) => `${r.label} ${r.noise}`).join(', ');
+    return { proposal: null, reason: `El ruido viene de varias reglas de este aviso (${parts}): ningún umbral solo lo arregla. Míralas a mano en Ajustes.` };
+  }
+  const p = proposeThreshold(top.rule, t);
+  if (!p.proposal && !KNOBS[top.rule]) return { proposal: null, reason: `El ruido viene de «${top.label}» (${top.noise} de ${noise}): su umbral se cambia a mano en Ajustes o se revisa con el técnico.` };
+  return p;
+}
+
 /**
  * Recuento por regla: los hallazgos y las marcas desde `sinceOf(kind)` (la última decisión sobre su umbral, o el inicio de
- * la ventana), su veredicto y, si es ruidosa, la propuesta de umbral con los umbrales de hoy.
+ * la ventana), su veredicto (con el objetivo del tipo) y, si es ruidosa, la propuesta de umbral con los umbrales de hoy.
  */
 export function tallyUsefulness(
   facts: FindingFact[],
@@ -205,9 +396,13 @@ export function tallyUsefulness(
     const c = emptyCounts();
     const per = new Map<string, UsefulCounts>();
     const of = (id: string) => per.get(id) ?? (per.set(id, emptyCounts()), per.get(id)!);
+    const multi = Boolean(SUB_RULES[kind]);
+    const byRule = new Map<string, number>();
+    const noiseIn = (rule: string) => byRule.set(rule, (byRule.get(rule) ?? 0) + 1);
     for (const f of fs) {
       add(c, f);
       add(of(f.accountId), f);
+      if (f.cls === 'ruido') noiseIn(f.rule ?? (multi ? UNKNOWN_RULE : kind));
     }
     for (const m of ms) {
       if (m.mark === 'real') {
@@ -216,26 +411,40 @@ export function tallyUsefulness(
       } else {
         c.marcasFalsa++;
         of(m.accountId).marcasFalsa++;
+        // Una marca no dice de qué regla es: en un tipo de varias reglas cuenta en contra de la propuesta (prudente).
+        noiseIn(multi ? UNKNOWN_RULE : kind);
       }
     }
-    const v = usefulVerdict(c);
+    const target = usefulTarget(kind);
+    const v = usefulVerdict(c, target);
     const accounts: AccountUsefulness[] = [...per].map(([accountId, a]) => ({ ...a, accountId, name: opts.names.get(accountId) ?? 'Cuenta', useful: a.util + a.marcasReal, decided: a.util + a.marcasReal + a.ruido + a.marcasFalsa })).sort((x, y) => y.ruido + y.marcasFalsa - (x.ruido + x.marcasFalsa) || x.name.localeCompare(y.name));
     const noise = c.ruido + c.marcasFalsa;
     const top = accounts[0];
     const topNoise = top ? top.ruido + top.marcasFalsa : 0;
     const concentration = accounts.length > 1 && noise >= 3 && topNoise / noise >= 0.6 ? `El ruido viene sobre todo de «${top.name}» (${topNoise} de ${noise}): quizá es esa cuenta y no la regla. Mírala antes de cambiar el umbral para todas.` : null;
-    const p = v.verdict === 'ruidosa' ? proposeThreshold(kind, opts.t) : { proposal: null, reason: null };
+    const noiseByRule: RuleNoise[] = [...byRule].map(([rule, n]) => ({ rule, label: ruleLabel(rule), noise: n })).sort((x, y) => y.noise - x.noise || x.label.localeCompare(y.label));
+    const noiseAccounts = accounts.filter((a) => a.ruido + a.marcasFalsa > 0);
+    const p = v.verdict === 'ruidosa' ? proposalFor(kind, opts.t, noiseByRule, noise, noiseAccounts, concentration) : { proposal: null, reason: null };
+    // R3b: «Ya lo sabía» en más de la mitad de las respuestas (con al menos 3) → llega tarde o avisa de cambios propios.
+    const answered = c.util + c.ruido + c.criterio;
+    const known = c.yaLoSabia ?? 0;
+    const knownHint = known >= 3 && known / answered > 0.5 ? `Llega cuando ya se sabe (${known} de ${answered} respuestas son «${RESPONSE_HISTORY.ya_lo_sabia}»): mira si llega tarde o si avisa de cambios propios. Subir un umbral no lo arregla.` : null;
+    const silenceHint = fs.length >= MIN_DECIDED && c.sinRespuesta / fs.length > 0.5 ? `Más de la mitad se quedaron sin respuesta (${c.sinRespuesta} de ${fs.length}): puede ser cansancio de avisos.` : null;
     out[kind] = {
       ...c,
       kind,
       label: KIND_INFO[kind].label,
       n: KIND_INFO[kind].n,
+      target,
       ...v,
       medianHours: median(fs.map((f) => f.hours).filter((h): h is number => h !== null)),
       since: since.toISOString(),
       sinceDecision: Boolean(dec && dec > opts.from),
       accounts,
+      noiseByRule,
       concentration,
+      knownHint,
+      silenceHint,
       proposal: p.proposal,
       noProposal: p.reason
     };
@@ -255,7 +464,7 @@ function reopenDates(evidence: unknown): Date[] {
 /** Hallazgos de la ventana (cuentas del modo actual) con sus respuestas, ya clasificados. */
 async function loadFacts(tenantId: string, simulated: boolean, from: Date): Promise<FindingFact[]> {
   const rows = await db
-    .select({ id: adsFindings.id, kind: adsFindings.kind, accountId: adsFindings.accountId, status: adsFindings.status, startedAt: adsFindings.episodeStartedAt, evidence: adsFindings.evidence })
+    .select({ id: adsFindings.id, kind: adsFindings.kind, causeKey: adsFindings.causeKey, accountId: adsFindings.accountId, status: adsFindings.status, startedAt: adsFindings.episodeStartedAt, evidence: adsFindings.evidence })
     .from(adsFindings)
     .innerJoin(adsAccounts, eq(adsAccounts.id, adsFindings.accountId))
     .where(and(eq(adsFindings.tenantId, tenantId), eq(adsAccounts.simulated, simulated), gte(adsFindings.episodeStartedAt, from)));
@@ -275,8 +484,21 @@ async function loadFacts(tenantId: string, simulated: boolean, from: Date): Prom
     .map((r) => {
       const rs = byFinding.get(r.id) ?? [];
       const first = rs.reduce<Date | null>((m, x) => (!m || x.createdAt < m ? x.createdAt : m), null);
-      const cls = classifyFinding(rs, reopenDates(r.evidence), (r.evidence as { fyi?: unknown } | null)?.fyi === true);
-      return { kind: r.kind as FindingKind, accountId: r.accountId!, cls, startedAt: r.startedAt, resolvedAlone: cls === 'sin_respuesta' && r.status === 'resuelto', hours: first ? Math.max(0, (first.getTime() - r.startedAt.getTime()) / 3_600_000) : null };
+      const ev = r.evidence as { fyi?: unknown; data?: unknown } | null;
+      const last = lastResponse(rs, reopenDates(r.evidence));
+      const cls: UsefulClass = last === null ? 'sin_respuesta' : RESPONSE_CLASS[last];
+      const kind = r.kind as FindingKind;
+      return {
+        kind,
+        accountId: r.accountId!,
+        cls,
+        startedAt: r.startedAt,
+        resolvedAlone: cls === 'sin_respuesta' && r.status === 'resuelto',
+        hours: first ? Math.max(0, (first.getTime() - r.startedAt.getTime()) / 3_600_000) : null,
+        // Tanda 6 (R3): la regla dentro del tipo; (R3b) «Ya lo sabía» fuera de los avisos «Para que lo sepas».
+        rule: ruleOf(kind, r.causeKey, ev?.data),
+        known: last === 'ya_lo_sabia' && ev?.fyi !== true
+      };
     });
 }
 

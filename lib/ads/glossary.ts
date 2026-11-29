@@ -153,3 +153,15 @@ export function withoutCodes(text: string): string {
     .replace(/\s{2,}/g, ' ')
     .trim();
 }
+
+// --- Visibilidad: la cuota de impresiones (tanda 6, Fable §4: antes, un glosario local en la sección) ----------------------
+
+/** Lo que significa cada cifra de la sección «Visibilidad» de la ficha y de la columna «Sale en» de la Cartera. */
+export const SHARE_GLOSSARY: { term: string; meaning: string }[] = [
+  { term: 'Sale en (cuota de impresiones)', meaning: 'De todas las búsquedas en las que el anuncio podía salir (la palabra encaja, la zona y el horario también), en cuántas salió de verdad. Google solo la da en Búsqueda.' },
+  { term: 'Perdida por presupuesto', meaning: 'Búsquedas en las que no salió porque el presupuesto del día ya se había gastado. Con más presupuesto se recupera una parte (la que se gana como las de ahora), y los clics de más suelen salir más caros.' },
+  { term: 'Perdida por ranking', meaning: 'Búsquedas en las que no salió porque al anuncio le faltó fuerza: la puja o la calidad del anuncio y de la página. No siempre hay otro anunciante por delante. Con objetivo de CPA es normal perder entre 4 y 7 de cada 10: Google no puja donde el lead saldría caro.' },
+  { term: 'Parte superior', meaning: 'De las búsquedas en las que el anuncio podía salir arriba (encima de los resultados normales), en cuántas salió arriba. «Arriba del todo» es lo mismo para la primera posición.' },
+  { term: 'De dónde sale la cifra', meaning: 'Si pone «cifra de Google», es la de 30 días que enseña Google Ads. Si pone «calculada de los días», no la teníamos y se calcula de los días, ponderando cada día por las búsquedas en las que podía salir.' },
+  { term: 'Lo esperable con más presupuesto', meaning: 'Lo que se recuperaría si las búsquedas que hoy se pierden por presupuesto se ganaran como las de ahora. El techo teórico (todas) solo se alcanza si además mejora el ranking.' }
+];

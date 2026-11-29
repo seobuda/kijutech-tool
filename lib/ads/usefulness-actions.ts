@@ -8,6 +8,7 @@ import { publicError } from '@/lib/errors';
 import { KIND_INFO, type FindingKind } from '@/lib/ads/finding-rules';
 import { decideThresholdProposal, UsefulnessError } from '@/lib/ads/usefulness';
 import { saveAlertSettings } from '@/lib/ads/settings';
+import { num } from '@/lib/ads/format';
 
 type Ok<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -27,7 +28,7 @@ async function decide(user: AdminUser, kind: string, decision: 'aprobada' | 'des
     ok: true,
     message:
       decision === 'aprobada'
-        ? `Umbral cambiado: «${p.label}» pasa de ${p.from} a ${p.to}. La tasa de este aviso vuelve a contar desde hoy.`
+        ? `Umbral cambiado: «${p.label}» pasa de ${num(p.from, 6)} a ${num(p.to, 6)}. La tasa de este aviso vuelve a contar desde hoy.`
         : 'Propuesta descartada: el umbral sigue igual y la tasa de este aviso vuelve a contar desde hoy.'
   };
 }

@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/page';
 import type { PortfolioRow } from '@/lib/ads/views';
+import type { PortfolioShare } from '@/lib/ads/share-views';
 import { checkedCount, cplCell, cplSortValue, cplText } from '@/lib/ads/cpl-display';
 import { activeFilters, carteraFromQuery, carteraToQuery, EMPTY_FILTER, filterPortfolio, TEXT_SORT_KEYS, type CarteraFilter, type CarteraSort, type CarteraSortKey } from '@/lib/ads/hoy-cartera';
 import { day, money as fmtMoney, NONE, num, trend } from '@/lib/ads/format';
@@ -57,7 +58,7 @@ function value(r: PortfolioRow, k: Key): string | number {
   }
 }
 
-export function CarteraTable({ rows }: { rows: PortfolioRow[] }) {
+export function CarteraTable({ rows, shares = {} }: { rows: PortfolioRow[]; /** Tanda 6.2: «Sale en» de cada cuenta (cuota de 30 días de Búsqueda). */ shares?: Record<string, PortfolioShare> }) {
   const pathname = usePathname();
   const params = useSearchParams();
   // F2: el filtro y el orden arrancan de la URL y se apuntan en ella al cambiar (sin volver a pedir la página al
@@ -147,7 +148,7 @@ export function CarteraTable({ rows }: { rows: PortfolioRow[] }) {
         </div>
       ) : (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[1220px] text-sm">
+      <table className="w-full min-w-[1320px] text-sm">
         <thead className="text-left text-xs text-muted-foreground">
           <tr className="border-b">
             {th('name', 'Cuenta')}
@@ -156,6 +157,7 @@ export function CarteraTable({ rows }: { rows: PortfolioRow[] }) {
             {th('pace', 'Ritmo', true)}
             {th('cpl', 'CPL 30 días', true)}
             {th('conv7', 'Conv. 7 días', true)}
+            <th className="px-3 py-2 text-right font-medium">Sale en</th>
             {th('measurement', 'Medición')}
             {th('findings', 'Hallazgos', true)}
             {th('audit', 'Auditoría')}
@@ -175,6 +177,7 @@ export function CarteraTable({ rows }: { rows: PortfolioRow[] }) {
             const found = checkedCount(r.openFindings, r.checked);
             const tr7 = r.checked ? trend(r.conv7, r.conv7Prev) : null;
             const meas = MEASUREMENT_LABEL[r.measurement];
+            const share = shares[r.accountId];
             return (
               <tr key={r.accountId} className={gray ? 'border-b bg-muted/40 text-muted-foreground' : 'border-b'}>
                 <td className={`sticky left-0 z-10 border-r px-3 py-2.5 ${gray ? 'bg-muted' : 'bg-card'}`}>
@@ -225,6 +228,18 @@ export function CarteraTable({ rows }: { rows: PortfolioRow[] }) {
                     <div className={`text-xs ${tr7.dir === 'down' ? 'text-warning-strong' : 'text-muted-foreground'}`}>
                       {tr7.dir === 'none' ? tr7.text : `${tr7.dir === 'up' ? '▲' : tr7.dir === 'down' ? '▼' : '='} ${tr7.text}`}
                     </div>
+                  )}
+                </td>
+                {/* Tanda 6.2: en cuántas búsquedas sale (30 días, Búsqueda); «sin cifra» o «sin Búsqueda», nunca un 0 inventado. */}
+                <td className="px-3 py-2.5 text-right tabular-nums">
+                  {share ? (
+                    <>
+                      <span className={share.is === null ? 'text-muted-foreground' : ''}>{share.text}</span>
+                      {share.budgetLost !== null && share.budgetLost >= 0.1 && <div className="text-xs text-warning-strong">sin presupuesto en {Math.round(share.budgetLost * 100)} de cada 100</div>}
+                      <Explain className="ml-auto w-fit">{share.note}</Explain>
+                    </>
+                  ) : (
+                    NONE
                   )}
                 </td>
                 <td className="px-3 py-2.5">

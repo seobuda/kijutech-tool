@@ -66,11 +66,15 @@ describe('ads 5A · D5: la cuota se agrega por impresiones elegibles (valores a 
     expect(w.budgetLost!).toBeGreaterThan(byImpressions);
   });
 
-  it('«menos del 10 %» (0,0999) no entra: inflaría las elegibles; con el 80 % cubierto, la cifra no cambia', () => {
-    const C = { day: '2026-11-03', impressions: 50, is: 0.0999, budgetLost: 0.6, rankLost: 0.3 };
+  it('«menos del 10 %» (0,0999) no entra en la cifra, pero sí en la cobertura con sus elegibles mínimas (tanda 6, R5)', () => {
+    // 5 impresiones al «menos del 10 %» = al menos 50,05 elegibles: cobertura 1.500 ÷ 1.550,05 = 96,8 %; la cifra no cambia.
+    const C = { day: '2026-11-03', impressions: 5, is: 0.0999, budgetLost: 0.6, rankLost: 0.3 };
     const w = windowShare([A, B, C], '2026-11-01', '2026-11-03')!;
     close(w.budgetLost, 400 / 1500);
-    close(w.coverage, 1000 / 1050);
+    close(w.coverage, 1500 / (1500 + 5 / 0.0999));
+    // Con 50 impresiones (500,5 elegibles) la cobertura en elegibles es el 75 %: sin cifra. Por impresiones habría sido el
+    // 95 % (1.000 ÷ 1.050) y habría dado una cifra inflada.
+    expect(windowShare([A, B, { ...C, impressions: 50 }], '2026-11-01', '2026-11-03')).toBeNull();
     expect(usableShare(0.0999)).toBeNull();
     expect(usableShare(0.1)).toBeNull();
     expect(usableShare(0.5)).toBe(0.5);
@@ -116,7 +120,7 @@ describe('ads 5A · textos para Eury (U10 y G1)', () => {
   });
   it('la frase de G1 y la barra de tres tramos (suma 100)', () => {
     const w: ShareWindow = { is: 0.62, budgetLost: 0.25, rankLost: 0.13, top: null, impressions: 1000, eligible: 1613, source: 'google', from: '', to: '' };
-    expect(shareSentence(w)).toBe('De cada 100 búsquedas en las que podías salir, saliste en 62. Perdiste 25 porque se acabó el presupuesto del día y 13 porque otro anunciante quedó por delante.');
+    expect(shareSentence(w)).toBe('De cada 100 búsquedas en las que podías salir, saliste en 62. Perdiste 25 porque se acabó el presupuesto del día y 13 porque al anuncio le faltó fuerza (puja o calidad).');
     expect(shareBar(w)).toEqual({ shown: 62, budget: 25, rank: 13, approx: false });
     expect(shareSentence({ ...w, is: 0.0999 })).toMatch(/menos de 10/);
     expect(shareBar({ ...w, is: 0.0999, budgetLost: 0.6 })).toMatchObject({ approx: true });
@@ -127,14 +131,21 @@ describe('ads 5A · textos para Eury (U10 y G1)', () => {
 
 // --- D12: la cota del presupuesto ------------------------------------------------------------------------------------------
 
-describe('ads 5A · D12: cota del presupuesto por la cuota perdida', () => {
-  it('pierde 30 % saliendo en el 50 %: como mucho +60 % de impresiones, gasto y leads', () => {
+describe('ads 5A · D12 y tanda 6 (R1): lo esperable con más presupuesto y el techo teórico', () => {
+  it('pierde 30 % saliendo en el 50 %: lo esperable +43 % (X ÷ (1 − X)); el techo, +60 % (X ÷ S)', () => {
     const w: ShareWindow = { is: 0.5, budgetLost: 0.3, rankLost: 0.2, top: null, impressions: 5000, eligible: 10000, source: 'google', from: '', to: '' };
     const h = budgetHeadroom(w, { cost: 1000, conversions: 20 })!;
-    close(h.maxImpressionsUp, 0.6);
-    expect(h).toMatchObject({ maxExtraCost: 600, maxExtraLeads: 12, budgetLost: 0.3 });
-    // Sin pérdida de ranking es X ÷ (1 − X) (la fórmula de la revisión): 0,3 ÷ 0,7.
-    close(budgetHeadroom({ ...w, is: 0.7, rankLost: 0 }, { cost: 700, conversions: 7 })!.maxImpressionsUp, 0.3 / 0.7);
+    close(h.impressionsUp, 0.3 / 0.7);
+    close(h.ceilingImpressionsUp, 0.6);
+    expect(h).toMatchObject({ extraCost: 428.57, extraLeads: 8.6, budgetLost: 0.3 });
+    // Sin pérdida de ranking las dos coinciden: 0,3 ÷ 0,7.
+    const noRank = budgetHeadroom({ ...w, is: 0.7, rankLost: 0 }, { cost: 700, conversions: 7 })!;
+    close(noRank.impressionsUp, 0.3 / 0.7);
+    close(noRank.ceilingImpressionsUp, 0.3 / 0.7);
+    // El ejemplo de Fable: S = 20 %, X = 30 %, ranking 50 % → +43 % esperable y +150 % de techo.
+    const fable = budgetHeadroom({ ...w, is: 0.2, budgetLost: 0.3, rankLost: 0.5 }, { cost: 1000, conversions: 10 })!;
+    expect(Math.round(fable.impressionsUp * 100)).toBe(43);
+    expect(Math.round(fable.ceilingImpressionsUp * 100)).toBe(150);
     expect(budgetHeadroom({ ...w, is: 0.0999 }, { cost: 1, conversions: 1 })).toBeNull();
     expect(budgetHeadroom({ ...w, budgetLost: 0 }, { cost: 1, conversions: 1 })).toBeNull();
     expect(budgetHeadroom(null, { cost: 1, conversions: 1 })).toBeNull();
@@ -159,10 +170,14 @@ describe('ads 5A · G1: el árbol del profesor de subasta', () => {
     expect(r.key).toBe('presupuesto');
     expect(r.explanation).toMatch(/deja de salir en 1 de cada 3 búsquedas/);
     expect(r.action?.what).toMatch(/subir el presupuesto diario de 50/);
-    expect(r.action?.cost).toMatch(/900/); // 1.500 € × 0,3 ÷ 0,5
-    expect(r.action?.cost).toMatch(/entre 0 y 18 leads/);
+    // Tanda 6 (R1): 1.500 € × 0,3 ÷ 0,7 = 643 €; leads 30 × 0,4286 = 12,9; el techo (+60 %) aparte.
+    expect(r.action?.cost).toMatch(/unos 643/);
+    expect(r.action?.cost).toMatch(/entre 0 y 12,9 leads/);
+    expect(r.action?.cost).toMatch(/Como mucho, si además mejorara el ranking: \+60 %/);
+    // Con objetivo de CPA, la palanca sin coste (Fable §2).
+    expect(r.action?.what).toMatch(/Alternativa sin coste: bajar el objetivo de CPA un 10 %/);
     expect(r.action?.confidence).toBe('alta');
-    expect(r.headroom?.maxExtraLeads).toBe(18);
+    expect(r.headroom?.extraLeads).toBe(12.9);
   });
   it('objetivo que no se sabe: lo dice; con pocos leads o la cifra calculada, menos confianza', () => {
     expect(reading({ hasTarget: null }).explanation).toMatch(/No sabemos si la campaña tiene objetivo/);
@@ -181,7 +196,9 @@ describe('ads 5A · G1: el árbol del profesor de subasta', () => {
     const r = reading({ window: { is: 0.5, budgetLost: 0.02, rankLost: 0.48, top: 0.45, impressions: 5000, eligible: 10000, source: 'google', from: '', to: '' }, weeks: weeks({ rankLost: 0.3, top: 0.6, cost: 100 }, { rankLost: 0.45, top: 0.45, cost: 130 }) });
     expect(r.key).toBe('competencia');
     expect(r.action?.what).toMatch(/compensa pagar más por clic/);
-    expect(r.trend).toMatch(/la pérdida por ranking sube 15 puntos/);
+    // Sin historial de cambios, pide comprobarlo antes (Fable §2).
+    expect(r.action?.what).toMatch(/^Comprueba antes que no se cambió el objetivo ni las pujas/);
+    expect(r.trend).toMatch(/pierde por ranking 15 búsquedas más de cada 100/);
   });
   it('calidad: ranking que sube y nivel de calidad que baja', () => {
     const r = reading({ window: { is: 0.5, budgetLost: 0.02, rankLost: 0.48, top: 0.6, impressions: 5000, eligible: 10000, source: 'google', from: '', to: '' }, weeks: weeks({ rankLost: 0.3 }, { rankLost: 0.45 }), qualityNow: 5, qualityBefore: 6.5 });
@@ -261,7 +278,7 @@ describe('ads 5A · planificación con la cuota bien agregada', () => {
     expect(w.budgetLost!).toBeLessThan(0.23);
     const it = runPlan(a).items.find((i) => i.capability === 'CUO-02' && i.entityKey === '1')!;
     expect(it.title).toBe('«Búsqueda · Urgencias» deja de salir en 1 de cada 5 búsquedas porque se le acaba el presupuesto del día');
-    expect(it.lines.join(' ')).toMatch(/como mucho .* más al mes .* entre 0 y/);
+    expect(it.lines.join(' ')).toMatch(/unos .* más al mes .* entre 0 y/);
   });
 
   it('objetivo que no se sabe: no afirma «por diseño»', () => {
@@ -288,7 +305,10 @@ describe('ads 5A · planificación con la cuota bien agregada', () => {
     expect(summary.marginalCpl).toBeNull();
     expect(summary.curveNote).toMatch(/simuladores de Google/);
     expect(summary.budgetBound?.text).toMatch(/^La búsqueda sin marca deja de salir en 1 de cada 5 búsquedas/);
-    expect(summary.budgetBound?.maxImpressionsUp).toBeCloseTo(0.4, 5); // 0,2 ÷ 0,5
+    // Tanda 6 (R1): lo esperable 0,2 ÷ 0,8; el techo 0,2 ÷ 0,5.
+    expect(summary.budgetBound?.impressionsUp).toBeCloseTo(0.25, 5);
+    expect(summary.budgetBound?.ceilingImpressionsUp).toBeCloseTo(0.4, 5);
+    expect(summary.budgetBound?.text).toMatch(/lo esperable es \+25 % de impresiones .*como mucho \+40 %/);
     expect(summary.budgetChanges?.[0]).toMatch(/se cambió un presupuesto de 40 EUR a 60 EUR al día \(\+50 %\): 14 días antes/);
     const plan02 = items.find((i) => i.capability === 'PLAN-02')!;
     expect(plan02).toMatchObject({ status: 'info', kind: 'argumento', title: 'Cuánto se podría crecer con más presupuesto (sin marca)' });
@@ -402,6 +422,17 @@ describe('ads 5A · foto diaria, ficha y foto de las reglas (simulado, base de d
     expect(acc2.weeks).toHaveLength(8);
     expect(v.account?.sentence).toMatch(/la búsqueda de esta cuenta podía salir/);
     expect(v.snapshotDay).toBe(day);
+    // Tanda 6: el historial de cambios se leyó (los cambios propios se saben) y las campañas van por prioridad.
+    expect(v.changesKnown).toBe(true);
+    expect(v.account?.searchTotal).toBe(v.campaigns.length);
+    expect(v.campaigns.map((c) => c.reading.priority)).toEqual([...v.campaigns.map((c) => c.reading.priority)].sort((a, b) => a - b));
+    // Tanda 6.2: la columna «Sale en» de la Cartera, con la misma cifra que la frase de la cuenta.
+    const { portfolioShares } = await import('@/lib/ads/share-views');
+    const ps = await portfolioShares(tid, [acc.id], noon);
+    expect(ps[acc.id]).toMatchObject({ search: v.account!.searchTotal, withFigure: v.account!.campaigns });
+    expect(ps[acc.id].is).toBeCloseTo(v.account!.is!, 9);
+    expect(ps[acc.id].text).toMatch(/ %$/);
+    expect(await portfolioShares(tid, [])).toEqual({});
   }, 120_000);
 
   it('objetivo no sabido: la foto de las reglas deja `hasTarget` sin definir (no «sin objetivo»)', async () => {
@@ -413,7 +444,7 @@ describe('ads 5A · foto diaria, ficha y foto de las reglas (simulado, base de d
     const raw = await loadAccountRaw(acc.id, addDays(TODAY, -40), addDays(TODAY, -2), new Date(Date.now() - 86_400_000));
     expect(raw.campaigns.find((x) => x.nativeId === '3300001')!.hasTarget).toBeUndefined();
     expect(raw.campaigns.find((x) => x.nativeId === '3300002')!.hasTarget).toBe(false);
-    // Las cuotas «menos del 10 %» llegan como «sin dato» a la regla de presupuesto agotado.
-    expect(raw.daily.every((d) => d.is === null || d.is === undefined || d.is > 0.1)).toBe(true);
+    // Tanda 6 (R5): la cuota llega cruda a la regla de presupuesto agotado (también «menos del 10 %»), nunca como 0 inventado.
+    expect(raw.daily.every((d) => d.is === null || d.is === undefined || (d.is > 0 && d.is <= 1))).toBe(true);
   });
 });

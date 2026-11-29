@@ -254,7 +254,7 @@ export default async function AdsAccountPage({ params }: { params: Promise<{ acc
             </Section>
           </Anchor>
           <Anchor id="visibilidad">
-            <Section title="Visibilidad: ¿en cuántas búsquedas salimos y por qué no en más?" description="Campaña a campaña: cuántas búsquedas se pierden por presupuesto y cuántas porque otro anunciante queda por delante, qué hacer, cuánto costaría y con qué confianza. Todo se aplica a mano.">
+            <Section title="Visibilidad: ¿en cuántas búsquedas salimos y por qué no en más?" description="Campaña a campaña: cuántas búsquedas se pierden por presupuesto y cuántas porque al anuncio le faltó fuerza (puja o calidad), qué hacer, cuánto costaría y con qué confianza. Todo se aplica a mano.">
               <VisibilitySection view={visibility} />
             </Section>
           </Anchor>
