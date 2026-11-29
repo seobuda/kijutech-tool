@@ -6019,3 +6019,269 @@ export const adsTermAccounts = pgTable(
   (table) => [index('ads_term_accounts_tenant_idx').on(table.tenantId)]
 );
 export type AdsTermAccountRow = typeof adsTermAccounts.$inferSelect;
+
+// --- Google Ads · paso 10 y paso final: planificación, landing, anuncios, propuestas R2, estadística entre cuentas y
+// aprendizaje (29 nov 2026, migración 0092; docs/ads/DISENO-TECNICO-ADS.md, «Paso planificacion»). Todo es lectura. -------
+
+/** Datos de planificación por cuenta y grupo (consultas aisladas). */
+export const adsPlanData = pgTable(
+  'ads_plan_data',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    kind: varchar('kind', { length: 30 }).notNull(),
+    ok: boolean('ok').notNull().default(false),
+    error: text('error'),
+    syncedAt: timestamp('synced_at').notNull().defaultNow(),
+    dataFrom: date('data_from'),
+    dataTo: date('data_to'),
+    data: jsonb('data').$type<unknown>().notNull().default([])
+  },
+  (table) => [unique('ads_plan_data_unique').on(table.accountId, table.kind), index('ads_plan_data_tenant_idx').on(table.tenantId, table.accountId)]
+);
+export type AdsPlanDataRow = typeof adsPlanData.$inferSelect;
+
+/** Nivel de calidad guardado a diario (LAN-01). */
+export const adsQualityDaily = pgTable(
+  'ads_quality_daily',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    day: date('day').notNull(),
+    campaignNativeId: varchar('campaign_native_id', { length: 24 }).notNull(),
+    adGroupNativeId: varchar('ad_group_native_id', { length: 24 }).notNull(),
+    criterionId: varchar('criterion_id', { length: 24 }).notNull(),
+    keywordText: varchar('keyword_text', { length: 300 }).notNull(),
+    matchType: varchar('match_type', { length: 12 }),
+    qualityScore: smallint('quality_score'),
+    creative: varchar('creative', { length: 24 }),
+    postClick: varchar('post_click', { length: 24 }),
+    predictedCtr: varchar('predicted_ctr', { length: 24 }),
+    impressions30d: integer('impressions_30d').notNull().default(0),
+    cost30d: decimal('cost_30d', { precision: 14, scale: 2 }).notNull().default('0')
+  },
+  (table) => [unique('ads_quality_daily_unique').on(table.accountId, table.adGroupNativeId, table.criterionId, table.day), index('ads_quality_daily_account_idx').on(table.accountId, table.day)]
+);
+
+/** Simulaciones de presupuesto y objetivo de Google, guardadas cada día. */
+export const adsSimulationDaily = pgTable(
+  'ads_simulation_daily',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    campaignNativeId: varchar('campaign_native_id', { length: 24 }).notNull(),
+    day: date('day').notNull(),
+    simType: varchar('sim_type', { length: 20 }).notNull(),
+    startDate: date('start_date'),
+    endDate: date('end_date'),
+    points: jsonb('points').$type<{ budget: number | null; target: number | null; cost: number; conversions: number; clicks: number; impressions: number }[]>().notNull().default([])
+  },
+  (table) => [unique('ads_simulation_daily_unique').on(table.accountId, table.campaignNativeId, table.simType, table.day), index('ads_simulation_daily_account_idx').on(table.accountId, table.day)]
+);
+
+/** Estado de planificación por cuenta. */
+export const adsPlanAccounts = pgTable(
+  'ads_plan_accounts',
+  {
+    accountId: uuid('account_id')
+      .primaryKey()
+      .references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    lastOkAt: timestamp('last_ok_at'),
+    lastAttemptAt: timestamp('last_attempt_at'),
+    lastError: text('last_error'),
+    consecutiveFailures: integer('consecutive_failures').notNull().default(0),
+    lowVolumeOn: jsonb('low_volume_on').$type<string[]>().notNull().default([]),
+    leadQuality: jsonb('lead_quality').$type<{ status: 'ok' | 'mal'; note: string | null; by: string | null; at: string } | null>(),
+    sectorKey: varchar('sector_key', { length: 40 }),
+    separationReasons: jsonb('separation_reasons').$type<Record<string, string>>().notNull().default({}),
+    state: jsonb('state').$type<Record<string, unknown>>().notNull().default({}),
+    nextReviewOn: date('next_review_on'),
+    lastReviewAt: timestamp('last_review_at'),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [index('ads_plan_accounts_tenant_idx').on(table.tenantId)]
+);
+export type AdsPlanAccountRow = typeof adsPlanAccounts.$inferSelect;
+
+/** Revisión de planificación (cuenta × fecha). */
+export const adsPlanReviews = pgTable(
+  'ads_plan_reviews',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+    periodFrom: date('period_from').notNull(),
+    periodTo: date('period_to').notNull(),
+    status: varchar('status', { length: 12 }).notNull().default('abierta'),
+    summary: jsonb('summary').$type<Record<string, unknown>>().notNull().default({}),
+    readAt: timestamp('read_at'),
+    readBy: integer('read_by').references(() => users.id, { onDelete: 'set null' })
+  },
+  (table) => [
+    index('ads_plan_reviews_account_idx').on(table.tenantId, table.accountId, table.createdAt),
+    uniqueIndex('ads_plan_reviews_one_open').on(table.accountId).where(sql`${table.status} = 'abierta'`),
+    check('ads_plan_reviews_status_check', sql`${table.status} IN ('abierta', 'sustituida')`)
+  ]
+);
+export type AdsPlanReviewRow = typeof adsPlanReviews.$inferSelect;
+
+/** Elemento de una revisión de planificación. */
+export const adsPlanItems = pgTable(
+  'ads_plan_items',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    reviewId: uuid('review_id')
+      .notNull()
+      .references(() => adsPlanReviews.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    capability: varchar('capability', { length: 10 }).notNull(),
+    section: varchar('section', { length: 14 }).notNull(),
+    kind: varchar('kind', { length: 12 }).notNull(),
+    status: varchar('status', { length: 14 }).notNull(),
+    risk: varchar('risk', { length: 4 }).notNull().default('R0'),
+    title: varchar('title', { length: 300 }).notNull(),
+    entityKey: varchar('entity_key', { length: 160 }).notNull().default(''),
+    evidence: jsonb('evidence').$type<Record<string, unknown>>().notNull().default({}),
+    exposure: decimal('exposure', { precision: 14, scale: 2 }),
+    currency: varchar('currency', { length: 3 }),
+    prediction: jsonb('prediction').$type<Record<string, unknown> | null>(),
+    priority: integer('priority').notNull().default(0),
+    response: varchar('response', { length: 20 }),
+    responseReason: varchar('response_reason', { length: 300 }),
+    respondedBy: integer('responded_by').references(() => users.id, { onDelete: 'set null' }),
+    respondedAt: timestamp('responded_at'),
+    appliedAt: timestamp('applied_at'),
+    appliedEvent: varchar('applied_event', { length: 300 }),
+    history: jsonb('history').$type<Record<string, unknown>[]>().notNull().default([]),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (table) => [
+    index('ads_plan_items_review_idx').on(table.reviewId),
+    index('ads_plan_items_account_idx').on(table.tenantId, table.accountId),
+    check('ads_plan_items_section_check', sql`${table.section} IN ('margen', 'dinero', 'anuncios', 'planificacion', 'terceros')`),
+    check('ads_plan_items_kind_check', sql`${table.kind} IN ('propuesta', 'evidencia', 'oportunidad', 'argumento', 'borrador', 'tarea')`),
+    check('ads_plan_items_status_check', sql`${table.status} IN ('mal', 'bien', 'no_comprobado', 'apagada', 'info')`),
+    check('ads_plan_items_response_check', sql`${table.response} IS NULL OR ${table.response} IN ('hecho', 'cliente_lo_quiere', 'no_aplica', 'mas_tarde', 'aprobado', 'descartado')`)
+  ]
+);
+export type AdsPlanItemRow = typeof adsPlanItems.$inferSelect;
+
+/** APR-02: propuestas aplicadas, su predicción previa y su resultado medido (memoria de resultados). */
+export const adsOutcomes = pgTable(
+  'ads_outcomes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    sourceKind: varchar('source_kind', { length: 12 }).notNull(),
+    sourceId: uuid('source_id').notNull(),
+    capability: varchar('capability', { length: 16 }).notNull(),
+    actionKey: varchar('action_key', { length: 60 }).notNull(),
+    risk: varchar('risk', { length: 4 }).notNull(),
+    title: varchar('title', { length: 300 }).notNull(),
+    campaignNativeIds: jsonb('campaign_native_ids').$type<string[]>().notNull().default([]),
+    prediction: jsonb('prediction').$type<Record<string, unknown>>().notNull(),
+    appliedOn: date('applied_on').notNull(),
+    windowDays: integer('window_days').notNull().default(28),
+    evalOn: date('eval_on').notNull(),
+    status: varchar('status', { length: 12 }).notNull().default('esperando'),
+    verdict: varchar('verdict', { length: 16 }),
+    controlKind: varchar('control_kind', { length: 16 }),
+    measured: jsonb('measured').$type<Record<string, unknown>>().notNull().default({}),
+    evaluatedAt: timestamp('evaluated_at'),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (table) => [
+    unique('ads_outcomes_source_unique').on(table.sourceKind, table.sourceId),
+    index('ads_outcomes_tenant_idx').on(table.tenantId, table.status, table.evalOn),
+    check('ads_outcomes_source_check', sql`${table.sourceKind} IN ('plan', 'auditoria', 'terminos', 'experimento')`),
+    check('ads_outcomes_status_check', sql`${table.status} IN ('esperando', 'evaluado', 'sin_datos')`),
+    check('ads_outcomes_verdict_check', sql`${table.verdict} IS NULL OR ${table.verdict} IN ('funciono', 'no_concluyente', 'perjudico')`)
+  ]
+);
+export type AdsOutcomeRow = typeof adsOutcomes.$inferSelect;
+
+/** APR-03: experimentos dentro de una cuenta. */
+export const adsExperiments = pgTable(
+  'ads_experiments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    planItemId: uuid('plan_item_id').references(() => adsPlanItems.id, { onDelete: 'set null' }),
+    capability: varchar('capability', { length: 10 }).notNull(),
+    title: varchar('title', { length: 300 }).notNull(),
+    metric: varchar('metric', { length: 40 }).notNull(),
+    unit: varchar('unit', { length: 12 }).notNull().default('campana'),
+    treated: jsonb('treated').$type<string[]>().notNull().default([]),
+    control: jsonb('control').$type<string[]>().notNull().default([]),
+    seed: varchar('seed', { length: 64 }).notNull(),
+    status: varchar('status', { length: 12 }).notNull().default('en_curso'),
+    startsOn: date('starts_on').notNull(),
+    endsOn: date('ends_on').notNull(),
+    result: jsonb('result').$type<Record<string, unknown> | null>(),
+    createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (table) => [index('ads_experiments_account_idx').on(table.tenantId, table.accountId, table.status), check('ads_experiments_status_check', sql`${table.status} IN ('en_curso', 'terminado', 'cancelado')`)]
+);
+export type AdsExperimentRow = typeof adsExperiments.$inferSelect;
+
+/** APR-04 y APR-05: referencia del sector (búsqueda de no marca, celdas con 3 o más cuentas). */
+export const adsSectorReference = pgTable(
+  'ads_sector_reference',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    sectorKey: varchar('sector_key', { length: 40 }).notNull(),
+    campaignType: varchar('campaign_type', { length: 24 }).notNull(),
+    simulated: boolean('simulated').notNull().default(false),
+    nAccounts: integer('n_accounts').notNull(),
+    periodFrom: date('period_from').notNull(),
+    periodTo: date('period_to').notNull(),
+    medians: jsonb('medians').$type<Record<string, number | null>>().notNull().default({}),
+    prior: jsonb('prior').$type<Record<string, number | null>>().notNull().default({}),
+    computedAt: timestamp('computed_at').notNull().defaultNow()
+  },
+  (table) => [unique('ads_sector_reference_unique').on(table.tenantId, table.sectorKey, table.campaignType, table.simulated)]
+);
+export type AdsSectorReferenceRow = typeof adsSectorReference.$inferSelect;
