@@ -4,8 +4,8 @@ import 'server-only';
 // Es la puerta de salida antes de encender cualquier aviso con cuentas reales: para cada cuenta seguida y cada día de los
 // últimos 90 se construye la foto de la cuenta «como si hoy fuera ese día» con lo YA descargado (sin llamar a Google: no
 // gasta cupo), se pasan las reglas de los hallazgos tal como están hoy y se cuenta cuántas veces habría saltado cada una,
-// con qué nivel y con qué ejemplos. No crea hallazgos ni avisa. El resultado va a `ads_settings.state.calibration` (sin
-// migración: el mismo sitio que la sonda de compatibilidad) y lo enseña Ajustes → «Calibración».
+// con qué nivel y con qué ejemplos. No crea hallazgos ni avisa. El resultado va a `ads_calibration_runs` y las marcas a
+// `ads_calibration_marks` (lote 5B, migración 0096; antes, `ads_settings.state`) y lo enseña Ajustes → «Calibración».
 //
 // Lo que NO se puede repetir hacia atrás (se dice en pantalla): lo que depende de datos en vivo (estado de la cuenta,
 // página caída, rechazos, nuestras fuentes), del dato horario (solo hay 4 semanas guardadas) o de la IA (lote de términos)
@@ -21,6 +21,8 @@ import { loadCalls, loadClosures, loadCrm, loadLeadForms } from '@/lib/ads/signa
 import { calendarFor } from '@/lib/ads/diagnosis-store';
 import { createHash } from 'node:crypto';
 import { enqueueJob } from '@/lib/core/jobs';
+import { findExample, loadCalibration, loadMarks, saveCalibration, setMark } from '@/lib/ads/calibration-store';
+import { usefulByKind, type KindUsefulness } from '@/lib/ads/usefulness';
 import type { AdsAccount } from '@/lib/db/schema';
 
 export const REPLAY_DAYS = 90;
@@ -173,6 +175,30 @@ export function levelOf(d: { channel: string; data: Record<string, unknown> }): 
  * sin descartes ni silencios: se mide la regla, no al gestor). La precedencia se aplica igual que en la evaluación real.
  */
 export function replayAccount(h: AccountInput, defs: RuleDef[], from: string, to: string, changeDayOf: (d: Date) => string): AccountReplay {
+  const it = replaySteps(h, defs, from, to, changeDayOf);
+  for (;;) {
+    const r = it.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** Días repetidos entre dos cesiones del bucle de eventos (menor de la tanda 3: 90 días seguidos lo bloqueaban). */
+export const REPLAY_YIELD_DAYS = 7;
+/**
+ * La misma repetición, cediendo el bucle de eventos cada `REPLAY_YIELD_DAYS` días: con 25 cuentas, 90 días y 8 reglas,
+ * las peticiones de la web y los avisos no esperan a que acabe una cuenta entera.
+ */
+export async function replayAccountYielding(h: AccountInput, defs: RuleDef[], from: string, to: string, changeDayOf: (d: Date) => string, every = REPLAY_YIELD_DAYS): Promise<AccountReplay> {
+  const it = replaySteps(h, defs, from, to, changeDayOf);
+  for (let n = 1; ; n++) {
+    const r = it.next();
+    if (r.done) return r.value;
+    if (n % Math.max(1, every) === 0) await new Promise<void>((res) => setImmediate(res));
+  }
+}
+
+/** El recorrido día a día de `replayAccount`, como generador: cede después de cada día repetido. */
+function* replaySteps(h: AccountInput, defs: RuleDef[], from: string, to: string, changeDayOf: (d: Date) => string): Generator<void, AccountReplay, void> {
   const rules: Partial<Record<FindingKind, RuleTally>> = {};
   for (const d of defs) rules[d.kind] = emptyTally();
   // Por causa viva: su regla y el canal con el que salió (B1: si escala del parte a interrupción, esa interrupción cuenta).
@@ -234,6 +260,7 @@ export function replayAccount(h: AccountInput, defs: RuleDef[], from: string, to
       if (!r || r.outcome === 'no_comprobado' || r.uncheckedCauses?.includes(cause)) continue;
       if (!seen.has(cause)) alive.delete(cause);
     }
+    yield;
   }
   return { accountId: h.accountId, name: h.name, from, to, days, rules };
 }
@@ -322,16 +349,7 @@ export function accountLoad(a: AccountReplay): AccountLoad {
 
 // --- Con la base de datos -----------------------------------------------------------------------------------------------
 
-/** Lee el estado guardado (tolerante con lo que no tenga la forma esperada). */
-export function readCalibration(state: unknown): CalibrationState | null {
-  const c = (state as { calibration?: unknown } | null | undefined)?.calibration as CalibrationState | undefined;
-  return c && typeof c.at === 'string' && Array.isArray(c.accounts) ? c : null;
-}
-export function readMarks(state: unknown): Record<string, CalibrationMark> {
-  const m = (state as { calibrationMarks?: unknown } | null | undefined)?.calibrationMarks;
-  if (!m || typeof m !== 'object' || Array.isArray(m)) return {};
-  return Object.fromEntries(Object.entries(m as Record<string, unknown>).filter((e): e is [string, CalibrationMark] => e[1] === 'real' || e[1] === 'falsa'));
-}
+// Lote 5B (tanda 5): la repetición y sus marcas se guardan en tablas propias (lib/ads/calibration-store.ts).
 
 /** Foto con todo el histórico que necesita la repetición de una cuenta (90 días + 130 de base), sin dato horario. */
 async function historyInput(tenantId: string, acc: AdsAccount, now: Date, t: AccountInput['t']): Promise<{ h: AccountInput; today: string }> {
@@ -384,7 +402,7 @@ export async function runCalibration(tenantId: string, opts: { now?: Date; by?: 
     const changeDayOf = (d: Date) => zonedParts(d, tz).date;
     try {
       const { h, today } = await historyInput(tenantId, acc, now, t);
-      out.push(replayAccount(h, replayDefs(changeDayOf), addDays(today, -REPLAY_DAYS), addDays(today, -1), changeDayOf));
+      out.push(await replayAccountYielding(h, replayDefs(changeDayOf), addDays(today, -REPLAY_DAYS), addDays(today, -1), changeDayOf));
     } catch (e) {
       errors++;
       console.error('[ads] calibración:', acc.id, e instanceof Error ? e.message : e);
@@ -394,7 +412,7 @@ export async function runCalibration(tenantId: string, opts: { now?: Date; by?: 
     await new Promise((r) => setTimeout(r, 0));
   }
   const state: CalibrationState = { at: now.toISOString(), by: (opts.by ?? 'semanal').slice(0, 120), mode: sim ? 'sim' : 'real', days: REPLAY_DAYS, accounts: out };
-  await fs.patchSettingsState(tenantId, { calibration: state });
+  await saveCalibration(tenantId, state);
   return { accounts: out.length, errors };
 }
 
@@ -418,7 +436,7 @@ export async function weeklyCalibration(tenantId: string, now: Date = new Date()
   if (!settings || settings.authMode === 'none') return;
   const md = zonedParts(now, DEFAULT_TZ);
   if (new Date(`${md.date}T12:00:00Z`).getUTCDay() !== 1 || md.hour < 5) return;
-  const last = readCalibration(settings.state);
+  const last = await loadCalibration(tenantId);
   if (last && now.getTime() - Date.parse(last.at) < 6 * 86_400_000) return;
   await enqueueCalibration(tenantId, 'semanal');
 }
@@ -430,36 +448,36 @@ export class CalibrationError extends Error {
   }
 }
 
-/** Marca un ejemplo como «era real» o «falsa» (null la quita). Se guarda aparte: repetir no borra las marcas. */
-export async function markCalibrationExample(tenantId: string, id: string, mark: CalibrationMark | null): Promise<void> {
-  const settings = await getSettingsRow(tenantId);
-  // Revisor: solo ids de ejemplos de la repetición guardada (nada de claves inventadas en el estado).
-  const known = new Set((readCalibration(settings?.state)?.accounts ?? []).flatMap((a) => Object.values(a.rules).flatMap((t) => (t?.examples ?? []).map((e) => e.id))));
-  if (!known.has(id)) throw new CalibrationError('Ese ejemplo ya no está en la última repetición: recarga la página.');
-  const marks = readMarks(settings?.state);
-  delete marks[id];
-  if (mark) marks[id] = mark;
-  // Tope: las 150 últimas (el orden de inserción de un objeto se conserva; la que se toca pasa al final).
-  const keys = Object.keys(marks);
-  const kept = Object.fromEntries(keys.slice(Math.max(0, keys.length - 150)).map((k) => [k, marks[k]]));
-  await fs.patchSettingsState(tenantId, { calibrationMarks: kept });
+/**
+ * Marca un ejemplo como «era real» o «falsa» (null la quita). Se guarda aparte: repetir no borra las marcas. Lote 5B: una
+ * sola sentencia por marca (insertar o actualizar, o borrar), sin leer y reescribir las demás.
+ */
+export async function markCalibrationExample(tenantId: string, id: string, mark: CalibrationMark | null, userId: number | null = null): Promise<void> {
+  // Revisor: solo ids de ejemplos de la repetición guardada (nada de claves inventadas).
+  const where = findExample(await loadCalibration(tenantId), id);
+  if (!where) throw new CalibrationError('Ese ejemplo ya no está en la última repetición: recarga la página.');
+  await setMark(tenantId, id, mark, where, userId);
 }
 
 export type CalibrationView = {
   state: Omit<CalibrationState, 'accounts'> | null;
   accounts: (AccountReplay & { load: AccountLoad })[];
-  verdicts: (RuleVerdict & { label: string; n: number; limit: string | null })[];
+  /** G7 (lote 5B): la tasa de avisos útiles de cada regla con las respuestas reales (null si no se pudo leer). */
+  verdicts: (RuleVerdict & { label: string; n: number; limit: string | null; useful: KindUsefulness | null })[];
   marks: Record<string, CalibrationMark>;
   simulated: boolean;
 };
 
 /** Lo que enseña Ajustes → Calibración. */
 export async function calibrationView(tenantId: string): Promise<CalibrationView> {
-  const settings = await getSettingsRow(tenantId);
-  const st = readCalibration(settings?.state);
-  const marks = readMarks(settings?.state);
+  const [settings, st, marks] = await Promise.all([getSettingsRow(tenantId), loadCalibration(tenantId), loadMarks(tenantId)]);
+  // La tasa de útiles es un añadido: si falla, la calibración se enseña igual.
+  const useful = await usefulByKind(tenantId).catch((e) => {
+    console.error('[ads] tasa de avisos útiles (calibración):', e instanceof Error ? e.message : e);
+    return null;
+  });
   const accounts = (st?.accounts ?? []).map((a) => ({ ...a, load: accountLoad(a) }));
   const kinds = (Object.keys(KIND_INFO) as FindingKind[]).sort((x, y) => KIND_INFO[x].n - KIND_INFO[y].n);
-  const verdicts = kinds.map((k) => ({ ...ruleVerdict(k, st?.accounts ?? [], marks), label: KIND_INFO[k].label, n: KIND_INFO[k].n, limit: REPLAYABLE[k] ?? null }));
+  const verdicts = kinds.map((k) => ({ ...ruleVerdict(k, st?.accounts ?? [], marks), label: KIND_INFO[k].label, n: KIND_INFO[k].n, limit: REPLAYABLE[k] ?? null, useful: useful?.[k] ?? null }));
   return { state: st ? { at: st.at, by: st.by, mode: st.mode, days: st.days } : null, accounts, verdicts, marks, simulated: settings?.authMode === 'sim' };
 }

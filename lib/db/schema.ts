@@ -7179,3 +7179,61 @@ export const adsTaskProposals = pgTable(
   ]
 );
 export type AdsTaskProposalRow = typeof adsTaskProposals.$inferSelect;
+
+// --- Google Ads · tanda 5, lote 5B «Avisos útiles y reglas pendientes» (migración 0096) ---------------------------------
+// La repetición de 90 días y sus marcas salen de ads_settings.state a tablas propias (antes de 25 cuentas), y el rastro de
+// las propuestas de umbral de la tasa de avisos útiles (G7, APR-07) que una persona aprobó o descartó.
+
+export const adsCalibrationRuns = pgTable(
+  'ads_calibration_runs',
+  {
+    tenantId: uuid('tenant_id')
+      .primaryKey()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    at: timestamp('at').notNull(),
+    by: varchar('by', { length: 120 }).notNull(),
+    mode: varchar('mode', { length: 4 }).notNull(),
+    days: integer('days').notNull(),
+    accounts: jsonb('accounts').$type<unknown[]>().notNull().default([]),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [check('ads_calibration_runs_mode_check', sql`${table.mode} IN ('sim', 'real')`)]
+);
+
+export const adsCalibrationMarks = pgTable(
+  'ads_calibration_marks',
+  {
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    exampleId: varchar('example_id', { length: 16 }).notNull(),
+    mark: varchar('mark', { length: 6 }).notNull(),
+    kind: varchar('kind', { length: 32 }),
+    accountId: uuid('account_id').references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    markedBy: integer('marked_by').references(() => users.id, { onDelete: 'set null' }),
+    markedAt: timestamp('marked_at').notNull().defaultNow()
+  },
+  (table) => [primaryKey({ name: 'ads_calibration_marks_pk', columns: [table.tenantId, table.exampleId] }), check('ads_calibration_marks_mark_check', sql`${table.mark} IN ('real', 'falsa')`)]
+);
+
+export const adsThresholdDecisions = pgTable(
+  'ads_threshold_decisions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    kind: varchar('kind', { length: 32 }).notNull(),
+    thresholdKey: varchar('threshold_key', { length: 40 }).notNull(),
+    fromValue: decimal('from_value', { precision: 14, scale: 6 }).notNull(),
+    toValue: decimal('to_value', { precision: 14, scale: 6 }).notNull(),
+    decision: varchar('decision', { length: 12 }).notNull(),
+    useful: integer('useful').notNull(),
+    noise: integer('noise').notNull(),
+    note: text('note'),
+    decidedBy: integer('decided_by').references(() => users.id, { onDelete: 'set null' }),
+    decidedByName: varchar('decided_by_name', { length: 120 }),
+    decidedAt: timestamp('decided_at').notNull().defaultNow()
+  },
+  (table) => [index('ads_threshold_decisions_kind_idx').on(table.tenantId, table.kind, table.decidedAt), check('ads_threshold_decisions_decision_check', sql`${table.decision} IN ('aprobada', 'descartada')`)]
+);
