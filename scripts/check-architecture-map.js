@@ -193,6 +193,10 @@ for (const k of uniq(all(/kind: '([a-z_]+)', sources:/g, read('lib/ads/signal-ru
 for (const f of ['lib/ads/revision.ts', 'lib/ads/revision-rules.ts', 'lib/ads/revision-views.ts']) if (!adsSrc.includes(`'${f}'`)) fail(`La pieza ${f} (paso 7 de Google Ads) no aparece en el mapa de Google Ads.`);
 if (!/registerReportSection\('ads'/.test(read('lib/ads/register.ts'))) fail('El resumen semanal de Google Ads no está registrado en el informe semanal (registerReportSection en lib/ads/register.ts).');
 if (!/runRevisionDaily\(/.test(read('lib/ads/register.ts'))) fail('La rutina diaria del paso 7 de Google Ads (runRevisionDaily) no está colgada de la tarea del planificador.');
+// Escritura (paquete C, 29 nov 2026): sus piezas, el script de la MCC y la tarea de la pausa de emergencia en el mapa.
+for (const f of ['lib/ads/write-rules.ts', 'lib/ads/writes.ts', 'scripts/google-ads/tope-gasto-mcc.js']) if (!adsSrc.includes(`'${f}'`)) fail(`La pieza ${f} (escritura de Google Ads) no aparece en el mapa de Google Ads.`);
+if (!/registerScheduled\(ADS_PAUSE_TASK/.test(read('lib/ads/register.ts')) || !/ADS_PAUSE_TASK = 'ads pausa de emergencia'/.test(read('lib/ads/register.ts'))) fail('La tarea de la pausa de emergencia de Google Ads no está registrada (lib/ads/register.ts).');
+if (!adsSrc.includes('planificador «ads pausa de emergencia»')) fail('La tarea del planificador «ads pausa de emergencia» no aparece en el mapa de Google Ads.');
 
 function schemaSrcForAgt() {
   return read('lib/db/schema.ts');

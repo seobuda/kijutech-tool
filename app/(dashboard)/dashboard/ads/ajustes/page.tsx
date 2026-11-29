@@ -10,6 +10,8 @@ import { GoldenCasesList, GoldenManualForm } from '../golden-cases';
 import { goldenSummary, listGoldenCases } from '@/lib/ads/signals';
 import { KIND_INFO } from '@/lib/ads/finding-rules';
 import { zonedParts } from '@/lib/ads/rules';
+import { EscriturasView } from './escrituras-view';
+import { writesAdminView } from '@/lib/ads/writes';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,7 +20,7 @@ export const dynamic = 'force-dynamic';
 // credenciales nunca llegan al navegador: solo si están guardadas y una pista enmascarada.
 export default async function AdsAjustesPage() {
   const user = await requirePagePermission('admin');
-  const [view, golden, summary] = await Promise.all([settingsView(user.tenantId), listGoldenCases(user.tenantId, { limit: 50 }), goldenSummary(user.tenantId)]);
+  const [view, golden, summary, writes] = await Promise.all([settingsView(user.tenantId), listGoldenCases(user.tenantId, { limit: 50 }), goldenSummary(user.tenantId), writesAdminView(user.tenantId)]);
   const kinds = Object.entries(KIND_INFO)
     .sort((a, b) => a[1].n - b[1].n)
     .map(([key, v]) => ({ key, label: `${v.n}. ${v.label}` }));
@@ -27,7 +29,7 @@ export default async function AdsAjustesPage() {
       <PageHeader
         icon={Settings}
         title="Ajustes de Google Ads"
-        description="Conexión con la MCC de la agencia (solo lectura), descarga de los datos, cuentas que se siguen, avisos y umbrales de las reglas. La herramienta no cambia nada en Google Ads."
+        description="Conexión con la MCC de la agencia (solo lectura), descarga de los datos, cuentas que se siguen, avisos y umbrales de las reglas, y las escrituras acotadas del paquete C (apagadas por defecto)."
         actions={
           <Button asChild variant="outline" size="sm">
             <Link href="/dashboard/ads">
@@ -49,6 +51,7 @@ export default async function AdsAjustesPage() {
         </div>
       </Section>
       </div>
+      <EscriturasView view={writes} simulated={view.settings.authMode === 'sim'} />
     </PageContainer>
   );
 }

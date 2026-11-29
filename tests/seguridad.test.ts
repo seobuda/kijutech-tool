@@ -85,6 +85,8 @@ import { checkOldPhonesNowAction } from '@/lib/seo/local-actions';
 import { addAdsClosureAction, deleteAdsClosureAction, saveAdsGoldenCaseAction, addAdsTermListAction, approveAdsTermGroupAction, decideAdsTermsAction, removeAdsTermListAction, runAdsTermsNowAction, confirmAdsFichaFactAction, markAdsAuditReadAction, respondAdsAuditItemAction, runAdsAuditNowAction, evaluateAdsNowAction, linkAdsAccountAction, removeAdsCredentialsAction, respondAdsFindingAction, reviewAdsAccountAction, saveAdsAlertSettingsAction, saveAdsCredentialsAction, saveAdsDeveloperTokenAction, saveAdsSettingsAction, setAdsAccountTrackedAction, setAdsClientLevelAction, setAdsProvisionalGoalAction, startAdsSyncNowAction, testAdsConnectionAction } from '@/lib/ads/actions';
 // Google Ads (paso 7): revisión, acuerdo, cierre de mes, informe al cliente, pendientes y minutos.
 import { addAdsPendingAction, closeAdsMonthAction, closeAdsReviewAction, logAdsTimeAction, refreshAdsRevisionAction, saveAdsAgreementAction, saveAdsReportAction, sendAdsNoticeAction, sendAdsReportAction, setAdsPendingStatusAction } from '@/lib/ads/revision-actions';
+// Google Ads · escritura (paquete C, 29 nov 2026).
+import { applyAdsNegativesAction, removeAdsWriteCredentialsAction, resumeAdsPauseAction, saveAdsWriteCredentialsAction, saveAdsWriteSettingsAction, setAdsAccountWritesAction, undoAdsNegativesAction } from '@/lib/ads/write-actions';
 import ProjectsPage from '@/app/(dashboard)/dashboard/projects/page';
 import ArchivedProjectsPage from '@/app/(dashboard)/dashboard/projects/archived/page';
 import NewProjectPage from '@/app/(dashboard)/dashboard/projects/new/page';
@@ -212,6 +214,12 @@ const ACCIONES_ADMIN: [string, () => unknown][] = [
   // Google Ads (paso 2): encender los avisos, umbrales y «Evaluar ahora», de administración.
   ['saveAdsAlertSettingsAction (Google Ads: avisos y umbrales)', () => saveAdsAlertSettingsAction({ alertsEnabled: true })],
   ['evaluateAdsNowAction (Google Ads: evaluar ahora)', () => evaluateAdsNowAction()],
+  // Google Ads · escritura (paquete C): interruptores, credencial de escritura, cuentas y reanudar a mano, de administración.
+  ['saveAdsWriteSettingsAction (Google Ads: activar escrituras)', () => saveAdsWriteSettingsAction({ writesEnabled: true })],
+  ['saveAdsWriteCredentialsAction (Google Ads: credencial de escritura)', () => saveAdsWriteCredentialsAction('')],
+  ['removeAdsWriteCredentialsAction (Google Ads: quitar credencial de escritura)', () => removeAdsWriteCredentialsAction()],
+  ['setAdsAccountWritesAction (Google Ads: escrituras por cuenta)', () => setAdsAccountWritesAction(ZERO, true, '2026-11-29')],
+  ['resumeAdsPauseAction (Google Ads: reanudar a mano)', () => resumeAdsPauseAction(ZERO)],
   ['setClientPlanAction (estrategia: plan del cliente)', () => setClientPlanAction(ZERO, null)],
   ['saveClientOverrideAction (estrategia: frecuencias del cliente)', () => saveClientOverrideAction(ZERO, 'salud', null)],
   ['pauseClientAction (estrategia: pausa)', () => pauseClientAction(ZERO, null)],
@@ -389,7 +397,10 @@ const ACCIONES_EDITOR: [string, () => unknown][] = [
   ['addAdsPendingAction (Google Ads: pendiente del cliente)', () => addAdsPendingAction(ZERO, { kind: 'otro', title: 'x' })],
   ['setAdsPendingStatusAction (Google Ads: resolver pendiente)', () => setAdsPendingStatusAction(ZERO, 'hecho')],
   ['logAdsTimeAction (Google Ads: registrar minutos)', () => logAdsTimeAction(ZERO, 10, 'otro', null)],
-  ['closeAdsReviewAction (Google Ads: cerrar la revisión)', () => closeAdsReviewAction(ZERO, 'nota', null)]
+  ['closeAdsReviewAction (Google Ads: cerrar la revisión)', () => closeAdsReviewAction(ZERO, 'nota', null)],
+  // Google Ads · escritura (paquete C): aplicar negativas aprobadas y deshacer, de edición (además, lista de personas).
+  ['applyAdsNegativesAction (Google Ads: aplicar negativas)', () => applyAdsNegativesAction([ZERO])],
+  ['undoAdsNegativesAction (Google Ads: deshacer negativas)', () => undoAdsNegativesAction(ZERO)]
 ];
 
 describe('sin sesión no se accede a nada privado', () => {
