@@ -29,6 +29,7 @@ import { runDiagnosis } from '@/lib/ads/diagnostics';
 import { patchSettingsState } from '@/lib/ads/findings-store';
 import { getSettingsRow, POLICY_KEEP_DAYS, purgePolicyDays } from '@/lib/ads/store';
 import { DELIVERY_KEEP_DAYS, purgeDeliveries } from '@/lib/ads/avisos-store';
+import { adsPurgeOn } from '@/lib/ads/dia-cero';
 import { addDays, zonedParts } from '@/lib/ads/rules';
 import { ADS_CALIBRATION_TASK, CALIBRATION_JOB, runCalibration, weeklyCalibration } from '@/lib/ads/replay';
 // Paso 7 (revisión, cierre de mes, previsión e informe al cliente).
@@ -247,8 +248,10 @@ export function registerAdsCapabilities(): void {
 
   // --- Lote 6C (R11): purga de las dos tablas que crecían sin fin, en la limpieza semanal del núcleo. Ventanas propias
   // (no las del panel): políticas por grupo y día a 180 días; entregas de avisos a 400 (nunca las «pendientes»).
-  registerRetention('ads: políticas por grupo y día (180 días)', (tenantId) => purgePolicyDays(tenantId, addDays(zonedParts(new Date(), 'Europe/Madrid').date, -POLICY_KEEP_DAYS)));
-  registerRetention('ads: entregas de avisos (400 días)', (tenantId) => purgeDeliveries(tenantId, new Date(Date.now() - DELIVERY_KEEP_DAYS * 86_400_000)));
+  // Lote final: APAGADAS por defecto (borran filas: línea roja hasta el OK de Enric). Cada pasada relee el interruptor
+  // `ads_settings.state.purgeEnabled` (lo enciende un admin en Ajustes → Día de la cuenta real); apagado, no borran nada.
+  registerRetention('ads: políticas por grupo y día (180 días)', async (tenantId) => ((await adsPurgeOn(tenantId)) ? purgePolicyDays(tenantId, addDays(zonedParts(new Date(), 'Europe/Madrid').date, -POLICY_KEEP_DAYS)) : 0));
+  registerRetention('ads: entregas de avisos (400 días)', async (tenantId) => ((await adsPurgeOn(tenantId)) ? purgeDeliveries(tenantId, new Date(Date.now() - DELIVERY_KEEP_DAYS * 86_400_000)) : 0));
   // --- fin lote 6C
 
   registerHealthCheck('ads', adsHealth);

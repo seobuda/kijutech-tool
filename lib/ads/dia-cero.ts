@@ -21,7 +21,9 @@ import { holidayRegionFor } from '@/lib/ads/diagnosis-store';
 import { routingContext } from '@/lib/ads/avisos';
 import { columnPeople, missingParts } from '@/lib/ads/avisos-rules';
 import { teamDirectory } from '@/lib/core/capabilities';
-import { ALL_STEP_IDS, dayZeroSteps, dayZeroSummary, MANUAL_STEP_IDS, type DayZeroFacts, type DayZeroStep, type DayZeroSummary } from '@/lib/ads/dia-cero-rules';
+import { usefulnessView } from '@/lib/ads/usefulness';
+import { DEEP_LINK_VERIFIED } from '@/lib/ads/links';
+import { ALL_STEP_IDS, dayZeroSteps, dayZeroSummary, MANUAL_STEP_IDS, purgeEnabledOf, type DayZeroFacts, type DayZeroStep, type DayZeroSummary } from '@/lib/ads/dia-cero-rules';
 
 type Marks = Record<string, { at: string; by: string }>;
 const stateKey = (simulated: boolean) => (simulated ? 'diaCeroSim' : 'diaCero');
@@ -65,7 +67,7 @@ export async function dayZeroFacts(tenantId: string, now: Date = new Date()): Pr
   const dir = teamDirectory();
   const people = ctx && dir ? columnPeople([...ctx.people.values()], process.env.OPS_TEST_EMAIL).map((p) => ({ name: p.name, missing: missingParts(p) })) : null;
   const write = await getWriteSettings(tenantId).catch(() => null);
-  const st = (row?.state ?? {}) as { lastTest?: { at?: string; ok?: boolean; message?: string } };
+  const st = (row?.state ?? {}) as { lastTest?: { at?: string; ok?: boolean; message?: string; mode?: unknown }; purgeChanged?: { at?: unknown; by?: unknown } };
   const compat = readCompat(row?.state);
   const results = compat?.results ?? [];
   const quota = await quotaView(tenantId, now).catch(() => null);
@@ -80,13 +82,19 @@ export async function dayZeroFacts(tenantId: string, now: Date = new Date()): Pr
   }
   const cal = await loadCalibration(tenantId).catch(() => null);
   const calOk = (cal?.accounts ?? []).filter((a) => !a.error);
+  // Lote final: respuestas de Hoy por tipo (sombra) para «cuándo se enciende cada cosa». Si falla, esos pasos quedan pendientes.
+  const useful = await usefulnessView(tenantId, now).catch(() => null);
+  const yRow = quota?.days.find((d) => d.day === yesterday);
   return {
     simulated,
     authMode: (row?.authMode as DayZeroFacts['authMode']) ?? 'none',
     hasCredentials: Boolean(row?.credentialsEncrypted) || simulated,
     hasDeveloperToken: Boolean(row?.developerTokenEncrypted),
     baseUrlHost: baseUrlHost(process.env.BASE_URL),
-    lastTest: st.lastTest && typeof st.lastTest.at === 'string' ? { at: st.lastTest.at, ok: Boolean(st.lastTest.ok), message: String(st.lastTest.message ?? '').slice(0, 300) } : null,
+    lastTest:
+      st.lastTest && typeof st.lastTest.at === 'string'
+        ? { at: st.lastTest.at, ok: Boolean(st.lastTest.ok), message: String(st.lastTest.message ?? '').slice(0, 300), mode: st.lastTest.mode === 'sim' || st.lastTest.mode === 'service_account' ? st.lastTest.mode : null }
+        : null,
     accounts: { total: all.length, tracked: tracked.length, missingCurrencyOrTz: all.filter((a) => !a.currency || !a.timeZone).length },
     tracked: trackedFacts,
     agencyDomains: (row?.agencyEmailDomains ?? []).length,
@@ -122,12 +130,19 @@ export async function dayZeroFacts(tenantId: string, now: Date = new Date()): Pr
         .sort((a, b) => b.n - a.n)
         .slice(0, 4)
         .map((k) => ({ label: k.label, n: k.n })),
-      yesterdayOps: quota?.days.find((d) => d.day === yesterday)?.operations ?? null
+      yesterdayOps: yRow?.operations ?? null,
+      // Fable D1: sin la clase «fondo» (histórico y sonda), que es lo que cuesta el día normal.
+      todayRegimeOps: (quota?.classes ?? []).filter((c) => c.cls !== 'fondo').reduce((s, c) => s + c.used, 0),
+      yesterdayRegimeOps: yRow ? yRow.vigilancia + yRow.diaria : null
     },
     historyPending: quota?.historyPending ?? 0,
     coverage,
     calibration: cal ? { at: cal.at, mode: cal.mode, accounts: calOk.length, withinTarget: calOk.filter((a) => accountLoad(a).ok).length } : null,
-    marks: readMarks(row?.state, simulated)
+    marks: readMarks(row?.state, simulated),
+    purge: { enabled: purgeEnabledOf(row?.state), at: typeof st.purgeChanged?.at === 'string' ? st.purgeChanged.at : null, by: typeof st.purgeChanged?.by === 'string' ? st.purgeChanged.by : null },
+    deepLinkVerified: DEEP_LINK_VERIFIED,
+    routing: ctx ? { routedKinds: [...new Set(ctx.cfg.routes.map((r) => r.kind))], taskModes: Object.fromEntries(ctx.cfg.tasks.map((t) => [t.kind, t.mode])) } : null,
+    shadow: useful ? useful.kinds.map((k) => ({ kind: k.kind, label: k.label, n: k.n, decided: k.decided, useful: k.useful, noise: k.ruido, sinRespuesta: k.sinRespuesta })) : null
   };
 }
 
@@ -160,5 +175,26 @@ export async function markDayZeroStep(tenantId: string, stepId: string, done: bo
     await db.execute(sql`UPDATE ads_settings SET state = jsonb_set(jsonb_set(coalesce(state, '{}'::jsonb), ${`{${key}}`}::text[], coalesce(state->${key}, '{}'::jsonb)), ${`{${key},${stepId}}`}::text[], ${mark}::jsonb), updated_at = now() WHERE tenant_id = ${tenantId}`);
   } else {
     await db.execute(sql`UPDATE ads_settings SET state = coalesce(state, '{}'::jsonb) #- ${`{${key},${stepId}}`}::text[], updated_at = now() WHERE tenant_id = ${tenantId}`);
+  }
+}
+
+/**
+ * Lote final (R11 de la tanda 6): enciende o apaga las dos purgas semanales (políticas por grupo y día y entregas de avisos).
+ * Apagadas por defecto: borran filas y eso es decisión de Enric. Solo guarda el interruptor y quién y cuándo (una sentencia,
+ * sin pisar otras claves del estado); la limpieza semanal lo relee cada vez (lib/ads/register.ts).
+ */
+export async function setPurgeEnabled(tenantId: string, on: boolean, by: string, now: Date = new Date()): Promise<void> {
+  const row = await getSettingsRow(tenantId);
+  if (!row) throw new DayZeroError('Primero conecta Google Ads (o el modo simulado) en Ajustes.');
+  const patch = JSON.stringify({ purgeEnabled: on, purgeChanged: { at: now.toISOString(), by: by.slice(0, 120) } });
+  await db.execute(sql`UPDATE ads_settings SET state = coalesce(state, '{}'::jsonb) || ${patch}::jsonb, updated_at = now() WHERE tenant_id = ${tenantId}`);
+}
+
+/** ¿Purga la limpieza semanal? Se relee en cada pasada (si no hay fila o falla la lectura, no se purga). */
+export async function adsPurgeOn(tenantId: string): Promise<boolean> {
+  try {
+    return purgeEnabledOf((await getSettingsRow(tenantId))?.state);
+  } catch {
+    return false;
   }
 }

@@ -7,12 +7,18 @@
 // marcó una persona: solo en los pasos que la herramienta no puede ver) y «simulado» (en modo simulado se ve que
 // funciona, pero con la cuenta real hay que repetirlo). Las cifras de «aceptable» del plan son criterio propuesto, no
 // medidas: se dicen como tal.
+//
+// Lote final antes de la cuenta real (29 nov 2026, veredicto de Fable §5 a1, a4 y b7): los pasos del cupo cuentan solo el
+// régimen (sin histórico ni sonda); el paso 1 vale tanto si el nivel de acceso es del token como del proyecto de Google
+// Cloud; la prueba de conexión guarda el modo; y la lista llega hasta el final del plan: días 3 a 7, las dos semanas en
+// sombra y «cuándo se enciende cada cosa» (la condición de cada fila; encender lo decide una persona).
 
 import { formatEs } from '@/lib/ads/es-number';
+import { KIND_INFO, type FindingKind } from '@/lib/ads/finding-rules';
 
 export type StepStatus ='ok' | 'pendiente' | 'revisar' | 'hecho' | 'simulado';
 export type StepOwner = 'enric' | 'enric_claude' | 'herramienta';
-export type StepPhase = 'antes' | 'dia0' | 'dias1a3';
+export type StepPhase = 'antes' | 'dia0' | 'dias1a3' | 'dias3a7' | 'sombra' | 'encendido';
 export type DayZeroStep = {
   id: string;
   phase: StepPhase;
@@ -29,7 +35,19 @@ export type DayZeroStep = {
   link: { href: string; label: string } | null;
 };
 
-export const PHASE_LABEL: Record<StepPhase, string> = { antes: 'Antes (la semana anterior)', dia0: 'Día 0 (unas dos horas, Enric con Claude)', dias1a3: 'Días 1 a 3' };
+export const PHASE_LABEL: Record<StepPhase, string> = {
+  antes: 'Antes (la semana anterior)',
+  dia0: 'Día 0 (unas dos horas, Enric con Claude)',
+  dias1a3: 'Días 1 a 3',
+  dias3a7: 'Días 3 a 7: de 2 a 25 cuentas',
+  sombra: 'Dos semanas en sombra (días 3 a 17)',
+  encendido: 'Cuándo se enciende cada cosa'
+};
+/** Lo que explica cada fase en pantalla (solo las que lo necesitan). */
+export const PHASE_NOTE: Partial<Record<StepPhase, string>> = {
+  sombra: 'Todo se calcula y se guarda; no se envía nada salvo el parte del dueño y lo técnico.',
+  encendido: '«Comprobado» quiere decir que se cumple la condición de la fila, no que esté encendido: encender lo decide una persona. Si algo se enciende antes de cumplirla, sale «Revisar».'
+};
 export const OWNER_LABEL: Record<StepOwner, string> = { enric: 'Solo Enric', enric_claude: 'Enric con Claude', herramienta: 'Lo comprueba la herramienta' };
 export const STATUS_LABEL: Record<StepStatus, string> = { ok: 'Comprobado', pendiente: 'Pendiente', revisar: 'Revisar', hecho: 'Hecho (marcado a mano)', simulado: 'Simulado: repetir con la cuenta real' };
 
@@ -41,7 +59,8 @@ export type DayZeroFacts = {
   hasDeveloperToken: boolean;
   /** Solo si `BASE_URL` es una dirección http(s) y su servidor (sin ruta). */
   baseUrlHost: string | null;
-  lastTest: { at: string; ok: boolean; message: string } | null;
+  /** `mode`: con qué credencial se hizo la prueba (null en las guardadas antes del lote final). */
+  lastTest: { at: string; ok: boolean; message: string; mode: 'sim' | 'service_account' | null } | null;
   accounts: { total: number; tracked: number; missingCurrencyOrTz: number };
   /** Cuentas seguidas (del modo actual) con lo que pide la ficha. `hasGestor` null en simulado (no hay fichas). */
   tracked: { name: string; hasClient: boolean; hasGestor: boolean | null; hasCpl: boolean; region: string | null; regionFromFicha: boolean }[];
@@ -52,12 +71,24 @@ export type DayZeroFacts = {
   people: { name: string; missing: string[] }[] | null;
   compat: { at: string; mode: 'sim' | 'service_account'; complete: boolean; critical: number; criticalFailed: string[]; failed: string[]; passedNoRows: number; datesVariant: string | null; inProgress: boolean } | null;
   firstPass: { withStructure: number; withMetrics: number };
-  usage: { todayOps: number; todayTop: { label: string; n: number }[]; yesterdayOps: number | null };
+  /**
+   * Cupo del día (del Pacífico). `todayOps` y `yesterdayOps`: el total. `…RegimeOps`: sin la clase «fondo» (histórico y
+   * sonda), que es lo que cuesta el día normal (Fable D1: con el histórico bajando, el total no dice nada del régimen).
+   */
+  usage: { todayOps: number; todayRegimeOps: number; todayTop: { label: string; n: number }[]; yesterdayOps: number | null; yesterdayRegimeOps: number | null };
   historyPending: number;
   /** Cuentas seguidas con los últimos 14 días: cuántos incompletos (sin el control de la cuenta que cuadre). */
   coverage: { name: string; incomplete: number; days: number }[];
   calibration: { at: string; mode: 'sim' | 'real'; accounts: number; withinTarget: number } | null;
   marks: Record<string, { at: string; by: string }>;
+  /** Purgas semanales de políticas y entregas (borran filas): apagadas hasta el OK de Enric. */
+  purge: { enabled: boolean; at: string | null; by: string | null };
+  /** El enlace directo a Google Ads ya se probó con una sesión real (`DEEP_LINK_VERIFIED` de lib/ads/links.ts). */
+  deepLinkVerified: boolean;
+  /** Reparto de «Avisos y tareas»: tipos con alguna fila de aviso y modo de tarea por tipo. null si no se puede leer. */
+  routing: { routedKinds: string[]; taskModes: Record<string, string> } | null;
+  /** Respuestas de Hoy por tipo de hallazgo en la ventana de utilidad (sombra). null si no se puede leer. */
+  shadow: { kind: string; label: string; n: number; decided: number; useful: number; noise: number; sinRespuesta: number }[] | null;
 };
 
 /** Cupo diario del nivel Explorer del token de desarrollador [supuesto, como en settings.ts]. */
@@ -66,6 +97,22 @@ export const EXPLORER_OPS = 2880;
 export const FIRST_PASS_MAX_PER_ACCOUNT = 60;
 export const REGIME_OK_MAX_PER_ACCOUNT = 90;
 export const REGIME_REVIEW_PER_ACCOUNT = 100;
+/** Días 3 a 7 (plan §4, paso 18): seguir ampliando si la proyección a 25 cuentas queda por debajo del 70 % del cupo. */
+export const EXPAND_TARGET_ACCOUNTS = 25;
+export const EXPAND_MAX_SHARE = 0.7;
+/** Cuándo se enciende cada cosa (plan §4): el parte a Eury con el 60 % útiles y ningún tipo por debajo del 40 %. [criterio sin medir] */
+export const PARTE_USEFUL_MIN = 0.6;
+export const PARTE_KIND_FLOOR = 0.4;
+/** Respuestas mínimas para juzgar un tipo (como `MIN_DECIDED` de usefulness.ts). */
+export const SHADOW_MIN_DECIDED = 5;
+/** Los tres hechos del día 5 y los tipos del parte de la mañana a Eury (plan §4). */
+export const FACT_KINDS = ['cuenta_no_sirve', 'rechazo_con_gasto', 'landing_caida'] as const;
+export const PARTE_KINDS = ['ritmo_gasto', 'pausado_aportaba', 'cambio_ajeno', 'lote_terminos'] as const;
+
+/** ¿Están encendidas las purgas semanales? Solo con `state.purgeEnabled === true` (apagadas por defecto). */
+export function purgeEnabledOf(state: unknown): boolean {
+  return (state as { purgeEnabled?: unknown } | null | undefined)?.purgeEnabled === true;
+}
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -74,18 +121,41 @@ type Def = Omit<DayZeroStep, 'status' | 'detail' | 'mark'> & { eval?: (f: DayZer
 const AJ = '/dashboard/ads/ajustes';
 const manual = (detail: string[] = []) => () => ({ status: 'pendiente' as StepStatus, detail });
 
+const kindLabel = (k: string): string => (Object.hasOwn(KIND_INFO, k) ? KIND_INFO[k as FindingKind].label : k.replace(/_/g, ' '));
+type ShadowRow = NonNullable<DayZeroFacts['shadow']>[number];
+/** Las filas de sombra de unos tipos (un tipo sin hallazgos en la ventana sale con ceros). */
+function shadowRows(f: DayZeroFacts, kinds: readonly string[]): ShadowRow[] {
+  return kinds.map((k) => (f.shadow ?? []).find((r) => r.kind === k) ?? { kind: k, label: kindLabel(k), n: 0, decided: 0, useful: 0, noise: 0, sinRespuesta: 0 });
+}
+/**
+ * Fila manual de «cuándo se enciende»: sin marcar, «pendiente»; si el interruptor ya está encendido sin que nadie haya
+ * marcado la condición, «revisar» (una marca la deja en «hecho»).
+ */
+const gateManual =
+  (isOn: (f: DayZeroFacts) => boolean, what: string) =>
+  (f: DayZeroFacts): { status: StepStatus; detail: string[] } =>
+    isOn(f) ? { status: 'revisar', detail: [`Ya está encendido (${what}) sin marcar la condición: compruébala y márcala, o apágalo.`] } : { status: 'pendiente', detail: [`Apagado (${what}).`] };
+
 const DEFS: Def[] = [
   // --- Antes ---
   {
     id: 'basic',
     phase: 'antes',
     n: '1',
-    title: 'Acceso Basic del token de desarrollador pedido a Google',
-    accept: 'Pedido. Si no ha llegado, se conecta igual, pero el paso de ampliar cuentas se queda en 5.',
+    title: 'Nivel de acceso Basic a la API de Google Ads pedido (del proyecto de Google Cloud o del token, según lo que muestre Google)',
+    accept: 'Pedido el nivel Basic donde Google lo muestre. Si no ha llegado, se conecta igual, pero el paso de ampliar cuentas se queda en 5.',
     owner: 'enric',
     auto: false,
     link: null,
-    eval: (f) => ({ status: 'pendiente', detail: [f.hasDeveloperToken ? 'Hay un token de desarrollador guardado (su nivel no se puede leer desde aquí).' : 'Aún no hay token de desarrollador guardado.', `Con el nivel Explorer el cupo es de unas ${formatEs(EXPLORER_OPS)} operaciones al día [supuesto]; el tope propio está en ${formatEs(f.switches.opsBudget)}.`] })
+    eval: (f) => ({
+      status: 'pendiente',
+      detail: [
+        'Sin verificar cuál de las dos vale: la investigación dice que desde el 9 sep 2026 el nivel de acceso es del proyecto de Google Cloud y el token de desarrollador ya no hace falta; el plan hablaba del token.',
+        'Qué comprobar: en la consola de Google Cloud del proyecto, qué nivel de acceso tiene la API de Google Ads; y si la MCC aún enseña el «Centro de API» con un token, qué nivel tiene ese token. Se pide Basic (verificación de marca) donde aparezca.',
+        'El nivel no se puede leer desde aquí. ' + (f.hasDeveloperToken ? 'Hay un token de desarrollador guardado (opcional: solo se usa si Google aún lo pide).' : 'No hay token de desarrollador guardado (es opcional: solo hace falta si Google aún lo pide).'),
+        `Con el nivel Explorer el cupo es de unas ${formatEs(EXPLORER_OPS)} operaciones al día [supuesto]; el tope propio está en ${formatEs(f.switches.opsBudget)}.`
+      ]
+    })
   },
   {
     id: 'credencial',
@@ -147,6 +217,17 @@ const DEFS: Def[] = [
     }
   },
   {
+    id: 'festivos',
+    phase: 'antes',
+    n: '3c',
+    title: 'Cotejar los festivos de 2027 de la comunidad de cada cuenta con su calendario oficial',
+    accept: 'Los festivos que descuenta la herramienta coinciden con los del boletín de la comunidad (y los locales que importen).',
+    owner: 'enric',
+    auto: false,
+    link: null,
+    eval: manual(['La lista sale del BOE del 13 oct 2026 y nadie la ha cotejado todavía: márcalo cuando la hayas comparado.'])
+  },
+  {
     id: 'eury',
     phase: 'antes',
     n: '4',
@@ -180,7 +261,10 @@ const DEFS: Def[] = [
         s.autoTasks > 0 && `${plural(s.autoTasks, 'tipo de aviso crea', 'tipos de aviso crean')} tareas automáticas`,
         s.opsBudget > 2500 && `el tope propio está en ${formatEs(s.opsBudget)}`
       ].filter((x): x is string => Boolean(x));
-      return bad.length ? { status: 'revisar', detail: bad.map((x) => `Ojo: ${x}.`) } : { status: 'ok', detail: ['Avisos, escrituras, negativas y pausa apagados; diagnóstico en sombra; ninguna tarea automática; tope propio en ' + formatEs(s.opsBudget) + '.'] };
+      if (!bad.length) return { status: 'ok', detail: ['Avisos, escrituras, negativas y pausa apagados; diagnóstico en sombra; ninguna tarea automática; tope propio en ' + formatEs(s.opsBudget) + '.'] };
+      // Fable D4: pasado el día 0 (repetición real hecha), encender cosas es lo previsto; lo vigila «Cuándo se enciende cada cosa».
+      if (f.calibration?.mode === 'real' && !f.simulated) return { status: 'ok', detail: [`Pasado el día 0 (repetición real hecha): ${bad.join('; ')}.`, 'Cada cosa encendida se comprueba en «Cuándo se enciende cada cosa».'] };
+      return { status: 'revisar', detail: bad.map((x) => `Ojo: ${x}.`) };
     }
   },
   { id: 'copia', phase: 'antes', n: '6', title: 'Copia de seguridad del día comprobada (y la externa, si ya existe)', accept: 'Se ha abierto y restaurado una copia de hoy.', owner: 'enric', auto: false, link: null, eval: manual(['La herramienta no ve las copias del servidor: márcalo cuando lo hayas comprobado.']) },
@@ -200,7 +284,9 @@ const DEFS: Def[] = [
           ? { status: 'pendiente', detail: ['Aún no se sigue ninguna cuenta.'] }
           : f.accounts.tracked <= 2
             ? { status: 'ok', detail: [`${plural(f.accounts.tracked, 'cuenta seguida', 'cuentas seguidas')}.`] }
-            : { status: 'revisar', detail: [`Se siguen ${f.accounts.tracked} cuentas: el primer día, solo dos.`] }
+            : f.calibration?.mode === 'real'
+              ? { status: 'ok', detail: [`Ampliado a ${f.accounts.tracked} cuentas tras la repetición real (lo vigilan los pasos de los días 3 a 7).`] }
+              : { status: 'revisar', detail: [`Se siguen ${f.accounts.tracked} cuentas: el primer día, solo dos.`] }
   },
   {
     id: 'base_url',
@@ -213,13 +299,38 @@ const DEFS: Def[] = [
     link: null,
     eval: (f) => (f.baseUrlHost ? { status: 'ok', detail: [`Configurada: ${f.baseUrlHost}.`] } : { status: 'pendiente', detail: ['Sin BASE_URL: los avisos salen sin enlace al hallazgo. Se pone en el .env del servidor.'] })
   },
+  {
+    id: 'purgas',
+    phase: 'antes',
+    n: '9',
+    title: 'Purgas semanales de políticas por grupo y día (180 días) y de entregas de avisos (400 días)',
+    accept: 'Apagadas hasta que Enric dé el OK: borran filas. Sin ellas no se pierde nada; solo crecen esas dos tablas.',
+    owner: 'enric',
+    auto: true,
+    link: null,
+    eval: (f) =>
+      f.purge.enabled
+        ? { status: 'ok', detail: [`Encendidas${f.purge.by ? ` por ${f.purge.by}` : ''}${f.purge.at ? ` el ${f.purge.at.slice(0, 10).split('-').reverse().join('/')}` : ''}. Nunca borran entregas pendientes ni de hallazgos abiertos.`] }
+        : { status: 'pendiente', detail: ['Apagadas: pendiente del OK de Enric. La limpieza semanal se las salta (no borra nada).', 'Con el OK, se encienden aquí; se pueden volver a apagar cuando se quiera.'] }
+  },
   // --- Día 0 ---
+  {
+    id: 'hora_conexion',
+    phase: 'dia0',
+    n: '0',
+    title: 'Conectar entre las 09:30 y las 10:30 (el cupo de Google se acaba de reiniciar)',
+    accept: 'Se empieza en esa franja, con el día entero de cupo por delante.',
+    owner: 'enric_claude',
+    auto: false,
+    link: null,
+    eval: manual(['El cupo diario de Google se reinicia a medianoche del Pacífico (las 09:00 en España).'])
+  },
   {
     id: 'probar',
     phase: 'dia0',
     n: '1',
     title: 'Pegar la clave y «Probar conexión»',
-    accept: 'Sin error. Si lo hay, el mensaje dice si es la clave, la MCC, el token o el proyecto.',
+    accept: 'Sin error y con la credencial de ahora. Si lo hay, el mensaje dice si es la clave, la MCC, el nivel de acceso (o el token) o el proyecto.',
     owner: 'enric_claude',
     auto: true,
     link: { href: `${AJ}#conexion`, label: 'Conexión' },
@@ -227,6 +338,9 @@ const DEFS: Def[] = [
       if (!f.lastTest) return { status: 'pendiente', detail: ['Aún no se ha probado la conexión.'] };
       const d = [`${f.lastTest.ok ? 'Bien' : 'Error'}: ${f.lastTest.message}`];
       if (!f.lastTest.ok) return { status: 'revisar', detail: d };
+      // Fable D4: una prueba del simulado no vale tras pegar la clave real (ni una sin modo guardado).
+      const mode = f.simulated ? 'sim' : 'service_account';
+      if (f.lastTest.mode !== mode) return { status: 'pendiente', detail: [...d, 'Esa prueba es de otra credencial (o de antes de guardarse con cuál se hizo): vuelve a «Probar conexión».'] };
       return { status: f.simulated ? 'simulado' : 'ok', detail: d };
     }
   },
@@ -297,11 +411,13 @@ const DEFS: Def[] = [
     auto: true,
     link: { href: `${AJ}#conexion`, label: 'Cupo' },
     eval: (f) => {
-      const d = [`Hoy (día del Pacífico): ${formatEs(f.usage.todayOps)} operaciones${f.usage.todayTop.length ? ` · ${f.usage.todayTop.map((t) => `${t.label} ${t.n}`).join(', ')}` : ''}.`];
-      if (!f.accounts.tracked || !f.usage.todayOps) return { status: 'pendiente', detail: d };
-      const per = f.usage.todayOps / f.accounts.tracked;
-      d.push(`Unas ${Math.round(per)} por cuenta seguida (con el histórico, si está bajando).`);
-      return { status: f.simulated ? 'simulado' : per <= FIRST_PASS_MAX_PER_ACCOUNT || f.historyPending > 0 ? 'ok' : 'revisar', detail: d };
+      const u = f.usage;
+      const d = [`Hoy (día del Pacífico): ${formatEs(u.todayOps)} operaciones en total${u.todayTop.length ? ` · ${u.todayTop.map((t) => `${t.label} ${t.n}`).join(', ')}` : ''}.`];
+      if (!f.accounts.tracked || !u.todayRegimeOps) return { status: 'pendiente', detail: [...d, 'Aún no hay operaciones de vigilancia ni del día (sin contar histórico ni sonda).'] };
+      const per = u.todayRegimeOps / f.accounts.tracked;
+      const extra = u.todayOps - u.todayRegimeOps;
+      d.push(`Sin histórico ni sonda: ${formatEs(u.todayRegimeOps)}, unas ${Math.round(per)} por cuenta seguida${extra > 0 ? ` (más ${formatEs(extra)} de histórico y sonda, que no cuentan aquí)` : ''}.`);
+      return { status: f.simulated ? 'simulado' : per <= FIRST_PASS_MAX_PER_ACCOUNT ? 'ok' : 'revisar', detail: d };
     }
   },
   {
@@ -326,9 +442,12 @@ const DEFS: Def[] = [
     auto: true,
     link: { href: `${AJ}#conexion`, label: 'Cupo' },
     eval: (f) => {
-      if (f.usage.yesterdayOps === null || !f.accounts.tracked) return { status: 'pendiente', detail: ['Aún no hay un día de cupo completo con cuentas seguidas.'] };
-      const per = f.usage.yesterdayOps / f.accounts.tracked;
-      const d = [`Ayer: ${formatEs(f.usage.yesterdayOps)} operaciones, unas ${Math.round(per)} por cuenta seguida; proyección a 25 cuentas: ${formatEs(Math.round(per * 25))}.`];
+      const u = f.usage;
+      if (u.yesterdayRegimeOps === null || !f.accounts.tracked) return { status: 'pendiente', detail: ['Aún no hay un día de cupo completo con cuentas seguidas.'] };
+      const per = u.yesterdayRegimeOps / f.accounts.tracked;
+      const extra = (u.yesterdayOps ?? u.yesterdayRegimeOps) - u.yesterdayRegimeOps;
+      const d = [`Ayer, sin histórico ni sonda: ${formatEs(u.yesterdayRegimeOps)} operaciones, unas ${Math.round(per)} por cuenta seguida; proyección a 25 cuentas: ${formatEs(Math.round(per * 25))}.`];
+      if (extra > 0) d.push(`Más ${formatEs(extra)} de histórico y sonda (se acaban: no cuentan para la proyección).`);
       if (f.simulated) return { status: 'simulado', detail: d };
       return { status: per > REGIME_REVIEW_PER_ACCOUNT ? 'revisar' : 'ok', detail: d };
     }
@@ -384,7 +503,157 @@ const DEFS: Def[] = [
   },
   { id: 'silencio', phase: 'dias1a3', n: '17', title: 'El parte del dueño sale aunque no haya nada y el aviso técnico sale en sombra (cortar la descarga 3 horas a propósito)', accept: 'Llega el aviso técnico; al reanudar, se cierra solo.', owner: 'enric_claude', auto: false, link: null, eval: manual() },
   // --- Lo que solo Google confirma (revisión de la tanda 5, §6.5) ---
-  { id: 'google_cuota', phase: 'dias1a3', n: '18', title: 'Solo Google lo confirma: los valores especiales de la cuota (0,0999 y 0,9001) y los tres campos de la cuota extra', accept: 'Apuntar qué devuelve la API en la cuenta de Búsqueda; si no coinciden, avisar para simplificar.', owner: 'enric_claude', auto: false, link: null, eval: manual(['La sonda dice si la consulta pasa, no qué valores trae: hay que mirarlo en una respuesta real.']) }
+  { id: 'google_cuota', phase: 'dias1a3', n: '17b', title: 'Solo Google lo confirma: los valores especiales de la cuota (0,0999 y 0,9001) y los tres campos de la cuota extra', accept: 'Apuntar qué devuelve la API en la cuenta de Búsqueda; si no coinciden, avisar para simplificar.', owner: 'enric_claude', auto: false, link: null, eval: manual(['La sonda dice si la consulta pasa, no qué valores trae: hay que mirarlo en una respuesta real.']) },
+  // --- Lote final (Fable §1.3 y D3): lo que faltaba del plan §4 ---
+  {
+    id: 'enlace_google',
+    phase: 'dias1a3',
+    n: '17c',
+    title: 'Enlace directo a Google Ads probado con la cuenta real',
+    accept: 'Desde una ficha, con OTRA cuenta abierta antes en Google Ads, el botón abre la cuenta (y la campaña) correctas.',
+    owner: 'enric_claude',
+    auto: true,
+    link: null,
+    eval: (f) =>
+      f.deepLinkVerified
+        ? { status: 'ok', detail: ['Probado: los botones abren la cuenta y la campaña.'] }
+        : { status: 'pendiente', detail: ['Sin probar: los botones «Abrir Google Ads» llevan a la pantalla general y dicen qué número de cuenta comprobar arriba.', 'Cuando la prueba salga bien, Claude lo da por verificado en el código (lib/ads/links.ts) y este paso queda comprobado.'] }
+  },
+  // --- Días 3 a 7: de 2 a 25 cuentas ---
+  {
+    id: 'ampliar_5',
+    phase: 'dias3a7',
+    n: '18',
+    title: 'Añadir 5 cuentas y, a las 24 h, proyectar el cupo a 25',
+    accept: `Proyección (operaciones por cuenta, sin histórico ni sonda, × ${EXPAND_TARGET_ACCOUNTS}) por debajo del ${Math.round(EXPAND_MAX_SHARE * 100)} % del cupo (unas ${formatEs(Math.round(EXPLORER_OPS * EXPAND_MAX_SHARE))} con Explorer). Si no: bajar las métricas a 3 pasadas o esperar a Basic.`,
+    owner: 'enric_claude',
+    auto: true,
+    link: { href: `${AJ}#conexion`, label: 'Cupo' },
+    eval: (f) => {
+      const u = f.usage;
+      if (!f.accounts.tracked || u.yesterdayRegimeOps === null) return { status: 'pendiente', detail: ['Aún no hay un día de cupo completo con cuentas seguidas.'] };
+      const per = u.yesterdayRegimeOps / f.accounts.tracked;
+      const proj = Math.round(per * EXPAND_TARGET_ACCOUNTS);
+      const cap = Math.round(EXPLORER_OPS * EXPAND_MAX_SHARE);
+      const d = [
+        `Con ${plural(f.accounts.tracked, 'cuenta seguida', 'cuentas seguidas')}: unas ${Math.round(per)} operaciones por cuenta ayer (sin histórico ni sonda); proyección a ${EXPAND_TARGET_ACCOUNTS}: ${formatEs(proj)}. Límite para seguir: ${formatEs(cap)} [supuesto: cupo Explorer; con Basic hay más margen].`,
+        'Si añadiste cuentas hoy, la cifra buena es la de mañana (la de ayer se hizo con menos cuentas).'
+      ];
+      if (f.simulated) return { status: 'simulado', detail: d };
+      if (proj >= cap) return { status: 'revisar', detail: ['No sigas ampliando: baja las métricas a 3 pasadas o espera al nivel Basic.', ...d] };
+      if (f.accounts.tracked <= 2) return { status: 'pendiente', detail: ['Aún no se han añadido las 5 cuentas: añádelas y vuelve a mirar a las 24 h.', ...d] };
+      return { status: 'ok', detail: d };
+    }
+  },
+  { id: 'ampliar_resto', phase: 'dias3a7', n: '19', title: 'Añadir el resto en dos días, por la mañana después de las 09:15', accept: 'Con el cupo recién reiniciado; el paso 18 sigue por debajo del límite tras cada tanda.', owner: 'enric_claude', auto: false, link: { href: `${AJ}#conexion`, label: 'Cuentas' }, eval: manual() },
+  { id: 'carga_25', phase: 'dias3a7', n: '20', title: 'Con las 25: Hoy, Cartera y una ficha cargan en menos de 1 s, y la cola no acumula esperas', accept: 'Menos de 1 s por pantalla; ningún trabajo con más de 10 minutos de espera (Salud → Cola de trabajos).', owner: 'enric_claude', auto: false, link: { href: '/dashboard/operaciones/salud', label: 'Salud' }, eval: manual() },
+  { id: 'auditoria_manual', phase: 'dias3a7', n: '21', title: 'Auditoría a mano de 3 cuentas (Enric o Eury), sin mirar la herramienta, y comparar', accept: 'La herramienta vio al menos el 80 % de lo que vio la persona.', owner: 'enric', auto: false, link: null, eval: manual() },
+  // --- Dos semanas en sombra (días 3 a 17) ---
+  {
+    id: 'sombra_marcas',
+    phase: 'sombra',
+    n: '22',
+    title: 'Diez minutos al día: marcar cada hallazgo de Hoy como útil o ruido (Eury desde la segunda semana) y puntuar los diagnósticos',
+    accept: 'La mayoría de los hallazgos con respuesta; cada tipo necesita al menos 5 para poder juzgarlo.',
+    owner: 'enric',
+    auto: true,
+    link: { href: '/dashboard/ads', label: 'Hoy' },
+    eval: (f) => {
+      if (!f.shadow) return { status: 'pendiente', detail: ['No se pueden leer las respuestas de Hoy ahora mismo.'] };
+      const rows = f.shadow.filter((r) => r.n > 0);
+      if (!rows.length) return { status: 'pendiente', detail: ['Aún no hay hallazgos en la ventana de utilidad.'] };
+      const total = rows.reduce((s, r) => s + r.n, 0);
+      const unanswered = rows.reduce((s, r) => s + r.sinRespuesta, 0);
+      const d = rows.map((r) => `${r.label}: ${r.decided} de ${r.n} con respuesta${r.decided ? `, ${Math.round((r.useful / r.decided) * 100)} % útiles` : ''}${r.decided < SHADOW_MIN_DECIDED ? ' (aún pocas para juzgarlo)' : ''}.`);
+      if (f.simulated) return { status: 'simulado', detail: d };
+      if (unanswered * 2 > total) return { status: 'pendiente', detail: [`${unanswered} de ${total} sin respuesta: sin marcas no se sabe qué tipos se pueden encender.`, ...d] };
+      return { status: 'ok', detail: d };
+    }
+  },
+  { id: 'sombra_terminos', phase: 'sombra', n: '23', title: 'Lote de términos: Eury revisa a mano los términos de 3 cuentas', accept: 'La herramienta propone al menos el 70 % de lo que ella negativizaría y ninguna frase que bloquee una búsqueda buena.', owner: 'enric_claude', auto: false, link: null, eval: manual() },
+  { id: 'sombra_ia', phase: 'sombra', n: '24', title: 'Coste de IA proyectado a un mes', accept: 'Por debajo de 15 $ al mes.', owner: 'enric_claude', auto: false, link: null, eval: manual(['Se mira en el panel de IA (gasto del módulo Google Ads) y se proyecta a 30 días.']) },
+  // --- Cuándo se enciende cada cosa ---
+  { id: 'aviso_prueba_eury', phase: 'encendido', n: '25', title: 'Eury recibió su aviso de prueba por Telegram y por correo', accept: 'Le llegan los dos y sabe qué hacer con ellos (condición del día 10).', owner: 'enric_claude', auto: false, link: { href: `${AJ}/avisos`, label: 'Avisos y tareas' }, eval: manual() },
+  { id: 'encender_tecnico', phase: 'encendido', n: '26', title: 'Día 0 · Avisos técnicos y parte del dueño', accept: 'Siempre.', owner: 'herramienta', auto: true, link: null, eval: () => ({ status: 'ok', detail: ['Encendidos siempre: no dependen de ningún interruptor (en sombra también salen).'] }) },
+  {
+    id: 'encender_hechos_dueno',
+    phase: 'encendido',
+    n: '27',
+    title: 'Día 5 · Hechos al dueño: la cuenta no sirve, anuncio rechazado con gasto, página caída',
+    accept: 'Cero falsos en lo que lleven en sombra (y al menos un caso con respuesta).',
+    owner: 'enric',
+    auto: true,
+    link: { href: `${AJ}/previa`, label: 'Vista previa de los avisos' },
+    eval: (f) => {
+      if (!f.shadow) return { status: 'pendiente', detail: ['No se pueden leer las respuestas de Hoy ahora mismo.'] };
+      const rows = shadowRows(f, FACT_KINDS);
+      const noise = rows.reduce((s, r) => s + r.noise, 0);
+      const decided = rows.reduce((s, r) => s + r.decided, 0);
+      const d = [...rows.map((r) => `${r.label}: ${r.n} en sombra, ${r.decided} con respuesta, ${plural(r.noise, 'falsa', 'falsas')}.`), 'Antes de encender: en «Avisos y tareas», deja en «Nada» todo lo que no sean estos tres (un tipo sin fila va al dueño por Telegram).'];
+      const on = f.switches.alertsEnabled;
+      if (f.simulated) return { status: 'simulado', detail: d };
+      if (noise > 0) return { status: 'revisar', detail: [`${plural(noise, 'falsa alarma', 'falsas alarmas')} en sombra: no se cumple «cero falsos».${on ? ' Y los avisos ya están encendidos.' : ''}`, ...d] };
+      if (!decided) return on ? { status: 'revisar', detail: ['Los avisos ya están encendidos sin ningún caso con respuesta en sombra.', ...d] } : { status: 'pendiente', detail: ['Aún ningún caso con respuesta: sin eso no se puede decir «cero falsos».', ...d] };
+      return { status: 'ok', detail: [on ? 'Condición cumplida; los avisos están encendidos.' : 'Condición cumplida: se pueden encender (lo decide Enric).', ...d] };
+    }
+  },
+  { id: 'encender_hechos_gestor', phase: 'encendido', n: '28', title: 'Día 10 · Los mismos hechos al gestor de cada cuenta', accept: 'Reparto por gestor desplegado y Eury ha recibido su prueba (paso 25).', owner: 'enric_claude', auto: false, link: { href: `${AJ}/avisos`, label: 'Avisos y tareas' }, eval: manual() },
+  {
+    id: 'encender_parte_eury',
+    phase: 'encendido',
+    n: '29',
+    title: 'Día 17 · Parte de la mañana a Eury: ritmo, pausado que aportaba, cambio ajeno y lote de términos',
+    accept: `Al menos el ${Math.round(PARTE_USEFUL_MIN * 100)} % marcados útiles en sombra. Un tipo por debajo del ${Math.round(PARTE_KIND_FLOOR * 100)} % no entra: se recalibra.`,
+    owner: 'enric',
+    auto: true,
+    link: { href: `${AJ}/previa`, label: 'Vista previa de los avisos' },
+    eval: (f) => {
+      if (!f.shadow) return { status: 'pendiente', detail: ['No se pueden leer las respuestas de Hoy ahora mismo.'] };
+      const rows = shadowRows(f, PARTE_KINDS);
+      const decided = rows.reduce((s, r) => s + r.decided, 0);
+      const useful = rows.reduce((s, r) => s + r.useful, 0);
+      const out = rows.filter((r) => r.decided >= SHADOW_MIN_DECIDED && r.useful / r.decided < PARTE_KIND_FLOOR).map((r) => r.label);
+      const d = rows.map((r) => `${r.label}: ${r.decided} con respuesta${r.decided ? `, ${Math.round((r.useful / r.decided) * 100)} % útiles` : ''}.`);
+      if (out.length) d.push(`No entran (se recalibran antes): ${out.join(', ')}.`);
+      if (f.simulated) return { status: 'simulado', detail: d };
+      if (decided < SHADOW_MIN_DECIDED) return { status: 'pendiente', detail: [`Solo ${plural(decided, 'respuesta', 'respuestas')} entre los cuatro tipos: aún no se puede juzgar.`, ...d] };
+      const rate = useful / decided;
+      if (rate < PARTE_USEFUL_MIN) return { status: 'revisar', detail: [`${Math.round(rate * 100)} % útiles: por debajo del ${Math.round(PARTE_USEFUL_MIN * 100)} %.`, ...d] };
+      return { status: 'ok', detail: [`${Math.round(rate * 100)} % útiles: se cumple la condición (lo enciende una persona).`, ...d] };
+    }
+  },
+  {
+    id: 'encender_tareas_aprobacion',
+    phase: 'encendido',
+    n: '30',
+    title: 'Día 17 · Tareas «con aprobación» para los tres hechos',
+    accept: 'Reparto guardado para los tres hechos y todas las cuentas seguidas con gestor.',
+    owner: 'enric_claude',
+    auto: true,
+    link: { href: `${AJ}/avisos`, label: 'Avisos y tareas' },
+    eval: (f) => {
+      if (!f.routing) return { status: 'pendiente', detail: ['No se puede leer el reparto de «Avisos y tareas» ahora mismo.'] };
+      const r = f.routing;
+      const noRoute = FACT_KINDS.filter((k) => !r.routedKinds.includes(k)).map(kindLabel);
+      const noGestor = f.tracked.filter((a) => a.hasGestor === false).map((a) => a.name);
+      const on = FACT_KINDS.filter((k) => (r.taskModes[k] ?? 'no') !== 'no').map(kindLabel);
+      const d = [
+        noRoute.length ? `Sin reparto guardado: ${noRoute.join(', ')}.` : 'Reparto guardado para los tres hechos.',
+        f.simulated ? 'Gestor: en simulado no hay fichas de cliente.' : !f.tracked.length ? 'Aún no se sigue ninguna cuenta.' : noGestor.length ? `Sin gestor: ${noGestor.join(', ')}.` : 'Todas las cuentas seguidas con gestor.',
+        on.length ? `Ya crean tarea: ${on.join(', ')}.` : 'Ninguno de los tres crea tarea todavía.'
+      ];
+      if (f.simulated) return { status: 'simulado', detail: d };
+      const met = !noRoute.length && !noGestor.length && f.tracked.length > 0;
+      if (!met) return { status: on.length ? 'revisar' : 'pendiente', detail: on.length ? ['Ya hay tareas encendidas sin cumplir la condición.', ...d] : d };
+      return { status: 'ok', detail: d };
+    }
+  },
+  { id: 'encender_ceros', phase: 'encendido', n: '31', title: 'Semana 4 · Ceros estadísticos (medición rota, lead que no llega, llamadas) como interrupción', accept: 'En la repetición, como mucho 1 falsa por cuenta y trimestre. La «sospecha» va al parte, no interrumpe.', owner: 'enric_claude', auto: false, link: { href: `${AJ}/previa`, label: 'Vista previa de los avisos' }, eval: manual() },
+  { id: 'encender_parada', phase: 'encendido', n: '32', title: 'Semana 4 · Parada y gasto desbocado como interrupción', accept: 'Repetición por debajo de 1 al mes por cuenta. Hasta entonces, al parte.', owner: 'enric_claude', auto: false, link: { href: `${AJ}/previa`, label: 'Vista previa de los avisos' }, eval: manual() },
+  { id: 'encender_diagnostico', phase: 'encendido', n: '33', title: 'Semana 5 · Caída de leads con su porqué', accept: 'La calibración dice «listo para encender» y al menos 15 diagnósticos puntuados con el 60 % «acertado».', owner: 'enric_claude', auto: false, link: { href: AJ, label: 'Ajustes' }, eval: gateManual((f) => f.switches.diagnosisEnabled, 'el hallazgo «caída de leads con su porqué»') },
+  { id: 'encender_tareas_auto', phase: 'encendido', n: '34', title: 'Semana 6 · Tareas automáticas en los tres hechos', accept: 'Cuatro semanas con al menos el 90 % de las propuestas aprobadas sin cambios.', owner: 'enric_claude', auto: false, link: { href: `${AJ}/avisos`, label: 'Avisos y tareas' }, eval: gateManual((f) => f.switches.autoTasks > 0, 'hay tareas automáticas') },
+  { id: 'encender_negativas', phase: 'encendido', n: '35', title: 'Aparte · Negativas con un clic', accept: 'Prueba de punta a punta en una cuenta de la agencia: una sola lista, una sola negativa, deshacer la quita, el doble clic no duplica.', owner: 'enric_claude', auto: false, link: { href: AJ, label: 'Ajustes' }, eval: gateManual((f) => f.switches.negativesEnabled, 'las negativas con un clic') },
+  { id: 'encender_pausa', phase: 'encendido', n: '36', title: 'Aparte · Pausa de emergencia', accept: 'Dos semanas comprobando páginas sin una sola «caída» falsa, y la prueba del cortafuegos (403 al robot) sin pausa. Decide Enric.', owner: 'enric', auto: false, link: { href: AJ, label: 'Ajustes' }, eval: gateManual((f) => f.switches.pauseEnabled, 'la pausa de emergencia') }
 ];
 
 /** Ids de los pasos que se marcan a mano (los demás los calcula la herramienta). */
