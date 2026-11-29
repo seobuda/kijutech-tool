@@ -667,7 +667,7 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     lane: 'Vigilar',
     name: 'Estado de Smart Bidding en los hallazgos (mejora G3)',
     description:
-      'Con la puja de una campaña aprendiendo, limitada (pocos datos, poco inventario, gasto de baja prioridad) o mal configurada, los hallazgos estadísticos de esa campaña bajan a confianza «media» y la evidencia dice por qué: parada o desbocada (4); de la cuenta, medición (12), llamadas (7) y ritmo (8) si esas campañas llevan al menos la mitad de los clics de 7 días (si llevan menos, solo se menciona). Las mismas reglas dan las observaciones PUJ-01 del diagnóstico.',
+      'Con la puja de una campaña aprendiendo, limitada (pocos datos, poco inventario, gasto de baja prioridad) o mal configurada, los hallazgos estadísticos de esa campaña bajan a confianza «media» y la evidencia dice por qué: desbocada (4; la parada es un cero duro y no se rebaja); de la cuenta, medición (12), llamadas (7) y ritmo (8) si esas campañas llevan al menos la mitad de los clics de 7 días (si llevan menos, solo se menciona). Las mismas reglas dan las observaciones PUJ-01 del diagnóstico.',
     status: 'built',
     file: 'lib/ads/bidding-status.ts',
     when: 'Después de cada regla, dentro de cada evaluación.',

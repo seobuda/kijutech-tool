@@ -2068,7 +2068,7 @@ a una mejora real con mucho volumen (una landing nueva que convierte un 70 % má
 error de medición).
 
 **G3: qué rebaja.** Con la puja aprendiendo, limitada (las del catálogo PUJ-01) o mal configurada:
-- de campaña: «parada o desbocada» (4) de esa campaña → confianza «media» y una línea «Smart Bidding de «X»: aprendiendo
+- de campaña: la «desbocada» (4) de esa campaña (la parada no: es un cero duro, revisor) → confianza «media» y una línea «Smart Bidding de «X»: aprendiendo
   tras un cambio de presupuesto desde el … (n días); mientras aprende, el volumen y el gasto se mueven más de lo normal sin
   que nada esté roto. Por eso la confianza de este aviso baja a media.»;
 - de cuenta: medición (12), llamadas (7) y ritmo (8) bajan si esas campañas llevan al menos la mitad de los clics de 7 días
@@ -2107,3 +2107,20 @@ frescura son valores de partida razonados. Que `campaign.bidding_strategy_system
 está sin comprobar contra Google (la sonda D2 lo dirá con la primera cuenta real). Pendientes: el chip de estado de puja
 junto a cada campaña en la ficha y en Cartera (G3 a) y el elemento de planificación PUJ-01 (G3 b); la evidencia de
 `all_conversions` frente a `conversions` (D9 punto 3, segunda mitad).
+
+**Arreglos del revisor de código (29 nov).** (1) La base de 8 semanas va justo antes de la ventana: una inflación que dura
+entra en ella y a unas dos semanas la tasa cae por debajo del doble; el hallazgo se habría resuelto solo. Ahora, si la
+acción sigue contando «todas», o si frente a una base 4 semanas más antigua sigue siendo una subida rara, la causa queda en
+`uncheckedCauses` (no se emite nada nuevo, pero el vivo no se resuelve a ciegas); 7 días sin clics, también. (2) Los
+consumidores de `medicion_rota` daban por hecho la rama de cero: `lib/ads/medicion-rama.ts` (`isInflatedMeasurement`, sin
+importaciones porque lo usan los textos del navegador) da a la inflada su texto en el aviso al cliente («se están contando
+contactos de más»), en «qué hemos visto fuera de los anuncios» del informe, la deja fuera de la explicación de una caída de
+leads y de los hechos del diagnóstico; la línea del informe mensual pasa a «las cifras no son del todo fiables» (vale para
+las dos). El lote de términos sigue bloqueando las propuestas estadísticas con cualquier medición rota, también la inflada:
+es lo prudente (las conversiones no son fiables). (3) G3: la parada no se rebaja; una medición rota con la puja limitada por
+datos tampoco (sería circular: la puja se limita porque se cayeron las conversiones); un día sin estado guardado no borra el
+aprendizaje de los anteriores; las categorías de llamada salen del control «cuenta todas» (su recuento por defecto en
+Google está sin comprobar). Queda anotado: el «sube de verdad según el CRM» compara con todos los leads de Google del CRM,
+que en una conexión real podrían incluir llamadas (en el simulado son solo formularios); y la alarma, como la de D1, es
+estadística sin segunda señal: un cambio de oferta que duplique la tasa de conversión de verdad avisaría con confianza alta
+si no hay CRM que lo confirme.
