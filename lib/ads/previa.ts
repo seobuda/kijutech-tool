@@ -16,7 +16,7 @@ import { listOpenProposals } from '@/lib/ads/avisos-store';
 import { getSettingsRow, listAccounts } from '@/lib/ads/store';
 import { thresholdsOf } from '@/lib/ads/findings';
 import { THRESHOLD_LIMITS, type Thresholds } from '@/lib/ads/thresholds';
-import { KNOBS, proposeThreshold, usefulByKind } from '@/lib/ads/usefulness';
+import { KNOBS, proposeThreshold, ruleLabel, SUB_RULES, usefulByKind } from '@/lib/ads/usefulness';
 import { listGoldenCases } from '@/lib/ads/signals';
 import { teamDirectory } from '@/lib/core/capabilities';
 import { addDays, zonedParts } from '@/lib/ads/rules';
@@ -24,7 +24,7 @@ import type { Resolution } from '@/lib/ads/avisos-rules';
 import { compareEpisodes, goldenRows, previewDeliveries, whatIfSummary, type DeliveryPreview, type EpisodeLite, type GoldenLite, type GoldenRow, type WhatIfSummary } from '@/lib/ads/previa-rules';
 
 /** Una regla cuyo umbral se puede probar: la propuesta de Aprendizaje si la hay; si no, un paso hacia «más callado». */
-export type KnobOption = { kind: FindingKind; label: string; n: number; key: keyof Thresholds; keyLabel: string; from: number; to: number; min: number; max: number; source: 'propuesta' | 'paso'; text: string };
+export type KnobOption = { kind: FindingKind; rule: string; label: string; n: number; key: keyof Thresholds; keyLabel: string; from: number; to: number; min: number; max: number; source: 'propuesta' | 'paso'; text: string };
 
 export type PreviewView = {
   simulated: boolean;
@@ -39,19 +39,28 @@ export type PreviewView = {
 };
 
 /** Las reglas que se pueden repetir y tienen un umbral que las hace más calladas, con el cambio a probar. */
+/** Reglas de un tipo (tanda 6, R3): las de SUB_RULES o, si el tipo es una sola regla, el propio tipo. */
+export const rulesOf = (kind: FindingKind): string[] => SUB_RULES[kind] ?? [kind];
+
 export function knobOptions(t: Thresholds, proposals: Partial<Record<FindingKind, { key: string; to: number } | null>>): KnobOption[] {
   const out: KnobOption[] = [];
-  for (const kind of Object.keys(KNOBS) as FindingKind[]) {
+  // Por regla (como la propuesta de Aprendizaje desde la tanda 6): un tipo con varias reglas da una fila por cada una.
+  for (const kind of Object.keys(KIND_INFO) as FindingKind[]) {
     if (!REPLAYABLE[kind]) continue;
-    const knob = KNOBS[kind]!;
-    const lim = THRESHOLD_LIMITS[knob.key];
-    const p = proposals[kind];
-    if (p && p.key === knob.key) {
-      out.push({ kind, label: KIND_INFO[kind].label, n: KIND_INFO[kind].n, key: knob.key, keyLabel: lim.label, from: t[knob.key], to: p.to, min: lim.min, max: lim.max, source: 'propuesta', text: `Propuesta de Aprendizaje (avisos marcados como ruido): ${knob.why}.` });
-      continue;
+    const rules = rulesOf(kind);
+    for (const rule of rules) {
+      const knob = KNOBS[rule];
+      if (!knob) continue;
+      const lim = THRESHOLD_LIMITS[knob.key];
+      const label = rules.length > 1 ? `${KIND_INFO[kind].label} · ${ruleLabel(rule)}` : KIND_INFO[kind].label;
+      const p = proposals[kind];
+      if (p && p.key === knob.key) {
+        out.push({ kind, rule, label, n: KIND_INFO[kind].n, key: knob.key, keyLabel: lim.label, from: t[knob.key], to: p.to, min: lim.min, max: lim.max, source: 'propuesta', text: `Propuesta de Aprendizaje (avisos marcados como ruido): ${knob.why}.` });
+        continue;
+      }
+      const step = proposeThreshold(rule, t).proposal;
+      out.push({ kind, rule, label, n: KIND_INFO[kind].n, key: knob.key, keyLabel: lim.label, from: t[knob.key], to: step?.to ?? t[knob.key], min: lim.min, max: lim.max, source: 'paso', text: step ? `Un paso más callado: ${knob.why}.` : 'Ya está en su límite: elige otro valor para probarlo.' });
     }
-    const step = proposeThreshold(kind, t).proposal;
-    out.push({ kind, label: KIND_INFO[kind].label, n: KIND_INFO[kind].n, key: knob.key, keyLabel: lim.label, from: t[knob.key], to: step?.to ?? t[knob.key], min: lim.min, max: lim.max, source: 'paso', text: step ? `Un paso más callado: ${knob.why}.` : 'Ya está en su límite: elige otro valor para probarlo.' });
   }
   return out.sort((a, b) => a.n - b.n);
 }
@@ -134,8 +143,9 @@ const running = new Set<string>();
  * nuevo, y compara. Solo la regla del cambio (la precedencia con las demás no se aplica: es una aproximación y se dice).
  * Uno a la vez por agencia. Sin red, sin cupo y sin cambiar nada.
  */
-export async function computeWhatIf(tenantId: string, kind: FindingKind, to: number, now: Date = new Date()): Promise<WhatIfResult> {
-  const knob = KNOBS[kind];
+export async function computeWhatIf(tenantId: string, kind: FindingKind, rule: string, to: number, now: Date = new Date()): Promise<WhatIfResult> {
+  // La regla tiene que ser de ese tipo (tanda 6: los umbrales van por regla).
+  const knob = rulesOf(kind).includes(rule) ? KNOBS[rule] : undefined;
   if (!knob || !REPLAYABLE[kind]) throw new PreviewError('Esa regla no tiene un umbral que se pueda probar con la repetición.');
   const lim = THRESHOLD_LIMITS[knob.key];
   if (!Number.isFinite(to) || to < lim.min || to > lim.max) throw new PreviewError(`El valor tiene que estar entre ${lim.min} y ${lim.max}.`.replace(/\./g, ','));

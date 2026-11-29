@@ -319,7 +319,7 @@ const ACCIONES_ADMIN: [string, () => unknown][] = [
   ['approveAdsThresholdProposalAction (Google Ads: aprobar umbral propuesto)', () => approveAdsThresholdProposalAction('ritmo_gasto', { key: 'ritmoBanda', to: 0.15 })],
   ['dismissAdsThresholdProposalAction (Google Ads: descartar umbral propuesto)', () => dismissAdsThresholdProposalAction('ritmo_gasto', { key: 'ritmoBanda', to: 0.15 }, 'motivo')],
   // Google Ads · tanda 6 (6.1 y 6.3): «qué habrías perdido» y marcar un paso del día de la cuenta real, de administración.
-  ['computeAdsWhatIfAction (Google Ads: qué habrías perdido)', () => computeAdsWhatIfAction('medicion_rota', 0.0001)],
+  ['computeAdsWhatIfAction (Google Ads: qué habrías perdido)', () => computeAdsWhatIfAction('medicion_rota', 'racha', 0.0001)],
   ['markAdsDayZeroStepAction (Google Ads: marcar paso del día 0)', () => markAdsDayZeroStepAction('copia', true)]
 ];
 const ACCIONES_EDITOR: [string, () => unknown][] = [

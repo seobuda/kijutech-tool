@@ -141,6 +141,8 @@ describe('6.1 · qué habrías perdido (comparar episodios, marcas y casos de or
     const ks = knobOptions(t, { medicion_rota: { key: 'medicionAlfa', to: 0.0002 } });
     const med = ks.find((k) => k.kind === 'medicion_rota')!;
     expect([med.source, med.to, med.from]).toEqual(['propuesta', 0.0002, 0.001]);
+    // Por regla (tanda 6, R3): un tipo con varias reglas da una fila por cada una con umbral.
+    expect(ks.filter((k) => k.kind === 'medicion_rota').map((k) => k.rule)).toEqual(['racha', 'inflada']);
     const ritmo = ks.find((k) => k.kind === 'ritmo_gasto')!;
     expect(ritmo.source).toBe('paso');
     expect(ritmo.to).toBeGreaterThan(ritmo.from);

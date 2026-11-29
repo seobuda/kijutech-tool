@@ -13,14 +13,16 @@ import { DayZeroError, markDayZeroStep } from '@/lib/ads/dia-cero';
 type Ok<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 /** «Ver qué habrías perdido»: repite la regla 90 días con el umbral de hoy y con `to`, y compara. No cambia nada. */
-export async function computeAdsWhatIfAction(kind: string, to: number): Promise<Ok<{ result: WhatIfResult }>> {
+export async function computeAdsWhatIfAction(kind: string, rule: string, to: number): Promise<Ok<{ result: WhatIfResult }>> {
   try {
     const user = await requirePermission('admin');
     const k = String(kind ?? '');
     if (!(k in KIND_INFO)) return { ok: false, error: 'Aviso no encontrado.' };
     const v = Number(to);
     if (!Number.isFinite(v)) return { ok: false, error: 'Escribe un valor (p. ej. 0,8).' };
-    return { ok: true, result: await computeWhatIf(user.tenantId, k as FindingKind, v) };
+    const r = String(rule ?? '');
+    if (!/^[a-z_]{1,40}$/.test(r)) return { ok: false, error: 'Regla no encontrada.' };
+    return { ok: true, result: await computeWhatIf(user.tenantId, k as FindingKind, r, v) };
   } catch (e) {
     return { ok: false, error: e instanceof PreviewError ? e.userMessage : publicError(e, 'No se pudo calcular la vista previa') };
   }

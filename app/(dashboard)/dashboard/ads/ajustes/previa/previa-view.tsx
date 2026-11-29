@@ -126,7 +126,7 @@ export function PreviaView({ view }: { view: PreviewView }) {
         ) : (
           <ul className="-m-5 divide-y">
             {view.knobs.map((k) => (
-              <KnobRow key={k.kind} knob={k} />
+              <KnobRow key={`${k.kind}:${k.rule}`} knob={k} />
             ))}
           </ul>
         )}
@@ -158,7 +158,7 @@ function KnobRow({ knob }: { knob: PreviewView['knobs'][number] }) {
     start(async () => {
       setErr(null);
       if (value === null) return setErr('No se entiende la cifra (p. ej. 0,8).');
-      const r = await computeAdsWhatIfAction(knob.kind, value);
+      const r = await computeAdsWhatIfAction(knob.kind, knob.rule, value);
       if (r.ok) setRes(r.result);
       else {
         setRes(null);
