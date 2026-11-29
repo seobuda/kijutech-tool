@@ -176,6 +176,9 @@ export async function computeWhatIf(tenantId: string, kind: FindingKind, to: num
       }
       await new Promise((r) => setTimeout(r, 0));
     }
+    // Revisor de la tanda 6: sin ninguna cuenta repetida no hay dato; no se dice «no habría saltado nunca».
+    if (!accounts.length) throw new PreviewError('No hay cuentas seguidas que repetir: activa el seguimiento de alguna cuenta en Ajustes.');
+    if (accounts.length - errors === 0 || !days) throw new PreviewError('No se pudo repetir ninguna cuenta (sin datos suficientes): no hay nada que comparar. El detalle está en el registro.');
     const marks = await loadMarks(tenantId);
     const golden: GoldenLite[] = (await listGoldenCases(tenantId, { limit: 500 })).map((g) => ({ id: g.id, title: g.title, caseType: g.caseType, accountId: g.accountId, accountName: g.accountName, expectedKind: g.expectedKind, occurredOn: g.occurredOn }));
     const cmp = compareEpisodes(base, prop);
@@ -197,7 +200,7 @@ export async function computeWhatIf(tenantId: string, kind: FindingKind, to: num
       accounts: accounts.length - errors,
       errors,
       simulated,
-      summary: whatIfSummary(cmp, marks, gold, days || REPLAY_DAYS),
+      summary: whatIfSummary(cmp, marks, gold, days, { accounts: accounts.length - errors, errors }),
       base: cmp.base,
       kept: cmp.kept,
       lost: recent(cmp.lost).map((e) => ({ day: e.day, account: e.accountName, title: e.title, mark: marks[e.id] ?? null })),

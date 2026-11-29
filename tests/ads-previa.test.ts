@@ -96,6 +96,12 @@ describe('6.1 · qué habrías perdido (comparar episodios, marcas y casos de or
     // Una escalada a interrupción cuenta como interrupción del episodio.
     const esc = compareEpisodes([ep({ causeKey: 'x', day: '2026-10-01' }), ep({ causeKey: 'x', day: '2026-10-03', escalated: true, channel: 'interrupcion' })], [ep({ causeKey: 'x', day: '2026-10-01' })]);
     expect(esc.downgraded).toHaveLength(1);
+    // Revisor: la escalada de un episodio posterior de la misma causa no cuenta para el anterior.
+    const later = compareEpisodes(
+      [ep({ causeKey: 'z', day: '2026-09-01' }), ep({ causeKey: 'z', day: '2026-10-01' }), ep({ causeKey: 'z', day: '2026-10-02', escalated: true, channel: 'interrupcion' })],
+      [ep({ causeKey: 'z', day: '2026-09-01' })]
+    );
+    expect([later.kept, later.downgraded.length, later.lost.length]).toEqual([1, 0, 1]);
     // Más de 14 días después ya no es «más tarde»: es otro aviso (perdido el primero, añadido el segundo).
     const far = compareEpisodes([ep({ causeKey: 'y', day: '2026-10-01' })], [ep({ causeKey: 'y', day: '2026-10-20' })]);
     expect([far.lost.length, far.added.length]).toEqual([1, 1]);
@@ -126,6 +132,8 @@ describe('6.1 · qué habrías perdido (comparar episodios, marcas y casos de or
     expect(s.text).toMatch(/perderías 1/);
     // Sin avisos con el umbral de hoy: lo dice, no inventa.
     expect(whatIfSummary(compareEpisodes([], []), {}, [], 90).text).toMatch(/no habría saltado ni una vez/);
+    // Revisor: las cuentas que no se pudieron repetir se dicen.
+    expect(whatIfSummary(compareEpisodes([], []), {}, [], 90, { accounts: 2, errors: 1 }).text).toMatch(/1 de 3 cuentas no se pudieron repetir/);
   });
 
   it('la regla a probar: la propuesta de Aprendizaje si la hay; si no, un paso más callado; solo las que se repiten', () => {

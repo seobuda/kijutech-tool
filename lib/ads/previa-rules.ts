@@ -131,7 +131,16 @@ export type EpisodeComparison = {
   added: EpisodeLite[];
 };
 
-const firstChannel = (eps: EpisodeLite[], e: EpisodeLite) => (eps.some((x) => x.escalated && x.causeKey === e.causeKey && x.accountId === e.accountId && x.day >= e.day) ? 'interrupcion' : e.channel);
+/**
+ * Canal efectivo de un episodio: «interrupción» si él mismo escaló (una escalada de su cuenta y causa desde su día y antes
+ * de que empiece el siguiente episodio de la misma causa; revisor de la tanda 6: sin ese tope, la escalada de un episodio
+ * posterior contaba para el anterior).
+ */
+function firstChannel(eps: EpisodeLite[], e: EpisodeLite): string {
+  const same = (x: EpisodeLite) => x.causeKey === e.causeKey && x.accountId === e.accountId;
+  const next = eps.filter((x) => same(x) && !x.escalated && x.day > e.day).reduce<string | null>((m, x) => (m === null || x.day < m ? x.day : m), null);
+  return eps.some((x) => same(x) && x.escalated && x.day >= e.day && (next === null || x.day < next)) ? 'interrupcion' : e.channel;
+}
 
 /**
  * Compara los episodios de dos repeticiones (umbral de hoy frente al propuesto). Un episodio se casa con el primero libre de
@@ -207,7 +216,13 @@ export type WhatIfSummary = { lostReal: number; lostFalse: number; avgDelay: num
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** La frase que se lee primero: cuántos avisos se pierden (y cuántos eran reales), cuántos llegan tarde y los casos de oro. */
-export function whatIfSummary(c: EpisodeComparison, marks: Record<string, 'real' | 'falsa'>, golden: GoldenRow[], days: number): WhatIfSummary {
+export function whatIfSummary(c: EpisodeComparison, marks: Record<string, 'real' | 'falsa'>, golden: GoldenRow[], days: number, coverage: { accounts: number; errors: number } = { accounts: 1, errors: 0 }): WhatIfSummary {
+  const s = whatIfCore(c, marks, golden, days);
+  // Revisor de la tanda 6: las cuentas que no se pudieron repetir se dicen (no son «cero avisos»).
+  return coverage.errors > 0 ? { ...s, text: `${s.text} Ojo: ${coverage.errors} de ${coverage.accounts + coverage.errors} cuentas no se pudieron repetir y no cuentan.` } : s;
+}
+
+function whatIfCore(c: EpisodeComparison, marks: Record<string, 'real' | 'falsa'>, golden: GoldenRow[], days: number): WhatIfSummary {
   const lostReal = c.lost.filter((e) => marks[e.id] === 'real').length;
   const lostFalse = c.lost.filter((e) => marks[e.id] === 'falsa').length;
   const avgDelay = c.delayed.length ? c.delayed.reduce((s, d) => s + d.days, 0) / c.delayed.length : null;

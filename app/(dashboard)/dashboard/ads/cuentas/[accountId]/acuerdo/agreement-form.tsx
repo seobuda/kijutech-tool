@@ -3,7 +3,7 @@
 // Google Ads · acuerdo de objetivos por cliente (NEG-01, investigación 2.2). El CPL máximo se calcula en vivo con la
 // fórmula (nunca se escribe a mano); cada cifra lleva su calidad; la cuota de agencia solo la ve y la cambia un
 // administrador. Guardar crea una versión nueva (las anteriores se conservan). Si se sale con cambios sin guardar, avisa.
-import { useEffect, useMemo, useState, useTransition } from 'react';
+import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { CircleCheck, FileText, Plus, Save, Trash2, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -111,14 +111,17 @@ export function AgreementFormView({
   const [draft, setDraft] = useState<AgreementDraft | null>(null);
   const [savedDraftJson, setSavedDraftJson] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
+  // Revisor de la tanda 6: el borrador se lee solo al montar (tras un `router.refresh()` `initial` cambia de identidad y el
+  // aviso volvería a salir después de «Recuperar»).
+  const initialRef = useRef(initial);
   useEffect(() => {
     try {
       const d = parseDraft(window.localStorage.getItem(draftKey(accountId)));
-      if (d && JSON.stringify(d.form) !== JSON.stringify(initial)) setDraft(d);
+      if (d && JSON.stringify(d.form) !== JSON.stringify(initialRef.current)) setDraft(d);
     } catch {
       // Sin acceso al almacenamiento del navegador: el formulario funciona igual, sin borrador.
     }
-  }, [accountId, initial]);
+  }, [accountId]);
   const current = JSON.stringify({ form: f, reason });
   const dirty = JSON.stringify(f) !== JSON.stringify(initial) && current !== savedDraftJson;
   // Sin aviso si no se puede guardar (cuenta simulada o sin cliente): no hay nada que perder.
@@ -170,6 +173,7 @@ export function AgreementFormView({
           return;
         }
         if (cpl.error && !feeHidden) {
+          setTried(true);
           setMsg({ ok: false, text: cpl.error });
           return;
         }
