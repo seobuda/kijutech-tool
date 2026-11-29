@@ -54,6 +54,7 @@ export function PreviaView({ view }: { view: PreviewView }) {
               Repetición del {when(cal.at)} · {d.accounts} cuenta{d.accounts === 1 ? '' : 's'} · {d.days} días{cal.mode === 'sim' ? ' · datos simulados' : ''}.
               {fellBackTotal > 0 && <span className="block text-warning-strong">{fellBackTotal} aviso{fellBackTotal === 1 ? '' : 's'} le llegarían al dueño solo porque nadie más podía recibirlos: revisa el reparto o las fichas.</span>}
               {d.lost > 0 && <span className="block text-destructive">{d.lost} aviso{d.lost === 1 ? '' : 's'} no le llegarían a nadie: el dueño no está configurado (conexión de ClickUp).</span>}
+              {(d.muted ?? 0) > 0 && <span className="block text-muted-foreground">{d.muted} aviso{d.muted === 1 ? '' : 's'} de tipos en «Nada» (Avisos y tareas) se quedarían solo en Hoy, sin avisar a nadie.</span>}
               {owner && owner.perMonth.interrupciones >= 1 && <span className="block">Al dueño, unas {num(owner.perMonth.interrupciones)} interrupciones al mes.</span>}
             </p>
             {d.people.length === 0 ? (
@@ -200,8 +201,9 @@ function KnobRow({ knob }: { knob: PreviewView['knobs'][number] }) {
 function WhatIf({ res }: { res: WhatIfResult }) {
   return (
     <div className="space-y-3 rounded-lg border bg-muted/30 p-3 text-sm">
-      <p className={`flex items-start gap-1.5 ${res.summary.danger ? 'text-destructive' : 'text-foreground'}`}>
-        {res.summary.danger ? <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /> : <CircleCheck className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />}
+      {/* Hueco 1 (Fable): el visto verde solo si no se pierde nada sin saber qué era; con avisos sin marcar, aviso ámbar. */}
+      <p className={`flex items-start gap-1.5 ${res.summary.tone === 'peligro' ? 'text-destructive' : res.summary.tone === 'no_se_sabe' ? 'text-warning-strong' : 'text-foreground'}`}>
+        {res.summary.tone === 'bien' ? <CircleCheck className="mt-0.5 size-4 shrink-0 text-success" aria-hidden /> : <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />}
         <span>
           <strong>
             {toEsInput(res.from)} → {toEsInput(res.to)}:

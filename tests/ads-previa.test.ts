@@ -128,7 +128,8 @@ describe('6.1 · qué habrías perdido (comparar episodios, marcas y casos de or
     const s = whatIfSummary(compareEpisodes(base, prop), { 'c3|2026-10-10': 'real' }, rows, 90);
     expect([s.lostReal, s.lostFalse, s.danger]).toEqual([1, 0, true]);
     expect(s.avgDelay).toBe(3);
-    expect(s.text).toMatch(/habrías perdido 1 \(1 marcado «era real»/);
+    // Hueco 1 (Fable, veredicto final): la frase dice también cuántos van sin marcar.
+    expect(s.text).toMatch(/habrías perdido 1 \(1 «era real», 0 «falsa» y 0 sin marcar\)/);
     expect(s.text).toMatch(/perderías 1/);
     // Sin avisos con el umbral de hoy: lo dice, no inventa.
     expect(whatIfSummary(compareEpisodes([], []), {}, [], 90).text).toMatch(/no habría saltado ni una vez/);

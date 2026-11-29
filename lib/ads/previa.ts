@@ -16,12 +16,12 @@ import { listOpenProposals } from '@/lib/ads/avisos-store';
 import { getSettingsRow, listAccounts } from '@/lib/ads/store';
 import { thresholdsOf } from '@/lib/ads/findings';
 import { THRESHOLD_LIMITS, type Thresholds } from '@/lib/ads/thresholds';
-import { KNOBS, proposeThreshold, ruleLabel, SUB_RULES, usefulByKind } from '@/lib/ads/usefulness';
+import { KNOBS, loadAnswerFacts, proposeThreshold, ruleLabel, SUB_RULES, usefulByKind } from '@/lib/ads/usefulness';
 import { listGoldenCases } from '@/lib/ads/signals';
 import { teamDirectory } from '@/lib/core/capabilities';
 import { addDays, zonedParts } from '@/lib/ads/rules';
 import type { Resolution } from '@/lib/ads/avisos-rules';
-import { compareEpisodes, goldenRows, previewDeliveries, whatIfSummary, type DeliveryPreview, type EpisodeLite, type GoldenLite, type GoldenRow, type WhatIfSummary } from '@/lib/ads/previa-rules';
+import { compareEpisodes, goldenRows, marksWithAnswers, previewDeliveries, whatIfSummary, type DeliveryPreview, type EpisodeLite, type GoldenLite, type GoldenRow, type WhatIfSummary } from '@/lib/ads/previa-rules';
 
 /** Una regla cuyo umbral se puede probar: la propuesta de Aprendizaje si la hay; si no, un paso hacia «más callado». */
 export type KnobOption = { kind: FindingKind; rule: string; label: string; n: number; key: keyof Thresholds; keyLabel: string; from: number; to: number; min: number; max: number; source: 'propuesta' | 'paso'; text: string };
@@ -189,9 +189,12 @@ export async function computeWhatIf(tenantId: string, kind: FindingKind, rule: s
     // Revisor de la tanda 6: sin ninguna cuenta repetida no hay dato; no se dice «no habría saltado nunca».
     if (!accounts.length) throw new PreviewError('No hay cuentas seguidas que repetir: activa el seguimiento de alguna cuenta en Ajustes.');
     if (accounts.length - errors === 0 || !days) throw new PreviewError('No se pudo repetir ninguna cuenta (sin datos suficientes): no hay nada que comparar. El detalle está en el registro.');
-    const marks = await loadMarks(tenantId);
+    // Hueco 1 (Fable): las marcas de la calibración (3 ejemplos por regla) y, para los demás, las respuestas reales de Hoy.
+    const calibMarks = await loadMarks(tenantId);
+    const answers = await loadAnswerFacts(tenantId, simulated, new Date(now.getTime() - (REPLAY_DAYS + 20) * 86_400_000)).catch(() => []);
     const golden: GoldenLite[] = (await listGoldenCases(tenantId, { limit: 500 })).map((g) => ({ id: g.id, title: g.title, caseType: g.caseType, accountId: g.accountId, accountName: g.accountName, expectedKind: g.expectedKind, occurredOn: g.occurredOn }));
     const cmp = compareEpisodes(base, prop);
+    const marks = marksWithAnswers(cmp.lost, calibMarks, answers);
     const gold = goldenRows(golden, kind, base, prop, from || addDays(zonedParts(now, 'Europe/Madrid').date, -REPLAY_DAYS), toDay || zonedParts(now, 'Europe/Madrid').date);
     const recent = <T extends { day: string }>(xs: T[]) => [...xs].sort((x, y) => (x.day < y.day ? 1 : -1)).slice(0, 10);
     const perAccount = accounts

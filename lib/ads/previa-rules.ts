@@ -38,7 +38,8 @@ export type KindPreview = {
   fellBackAccounts: number;
   problems: string[];
 };
-export type DeliveryPreview = { days: number; accounts: number; people: PersonPreview[]; kinds: KindPreview[]; lost: number };
+/** `muted`: avisos de tipos en «Nada» (solo en Hoy, a propósito): no son «perdidos». */
+export type DeliveryPreview = { days: number; accounts: number; people: PersonPreview[]; kinds: KindPreview[]; lost: number; muted?: number };
 
 type ReplayLike = { accountId: string; days: number; error?: string; rules: Partial<Record<FindingKind, { interrupciones: number; parte: number }>> };
 
@@ -57,6 +58,7 @@ export function previewDeliveries(accounts: ReplayLike[], resolve: (kind: Findin
   const people = new Map<string, PersonPreview & { kinds: Map<FindingKind, DeliveryCount> }>();
   const kinds = new Map<FindingKind, KindPreview & { names: Set<string>; probs: Set<string>; checkedDays: number }>();
   let lost = 0;
+  let muted = 0;
   const person = (target: string, name: string) => {
     if (!people.has(target)) people.set(target, { target, name, total: zero(), perMonth: zero(), fellBack: 0, byKind: [], kinds: new Map() });
     return people.get(target)!;
@@ -74,7 +76,8 @@ export function previewDeliveries(accounts: ReplayLike[], resolve: (kind: Findin
       if (res.fellBack) k.fellBackAccounts++;
       for (const p of res.problems) k.probs.add(p);
       if (!res.recipients.length) {
-        lost += t.interrupciones + t.parte;
+        if (res.muted) muted += t.interrupciones + t.parte;
+        else lost += t.interrupciones + t.parte;
         continue;
       }
       for (const r of res.recipients) {
@@ -97,6 +100,7 @@ export function previewDeliveries(accounts: ReplayLike[], resolve: (kind: Findin
     days,
     accounts: ok.length,
     lost,
+    muted,
     people: [...people.values()]
       .map(({ kinds: ks, ...p }) => ({
         ...p,
@@ -211,7 +215,12 @@ export function goldenRows(cases: GoldenLite[], kind: FindingKind, base: Episode
 
 // --- Resumen en una frase -------------------------------------------------------------------------------------------------
 
-export type WhatIfSummary = { lostReal: number; lostFalse: number; avgDelay: number | null; text: string; danger: boolean };
+/**
+ * `tone` (Fable, veredicto final §1.2, hueco 1): «peligro» si se pierde algo que era real (o un caso de oro); «no_se_sabe» si
+ * se pierden avisos sin marcar (no se sabe si eran reales: el visto verde engañaba); «bien» solo si no se pierde nada sin
+ * saber qué era. `danger` se mantiene (= «peligro»).
+ */
+export type WhatIfSummary = { lostReal: number; lostFalse: number; lostUnknown: number; avgDelay: number | null; text: string; danger: boolean; tone: 'peligro' | 'no_se_sabe' | 'bien' };
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -225,14 +234,15 @@ export function whatIfSummary(c: EpisodeComparison, marks: Record<string, 'real'
 function whatIfCore(c: EpisodeComparison, marks: Record<string, 'real' | 'falsa'>, golden: GoldenRow[], days: number): WhatIfSummary {
   const lostReal = c.lost.filter((e) => marks[e.id] === 'real').length;
   const lostFalse = c.lost.filter((e) => marks[e.id] === 'falsa').length;
+  const lostUnknown = c.lost.length - lostReal - lostFalse;
   const avgDelay = c.delayed.length ? c.delayed.reduce((s, d) => s + d.days, 0) / c.delayed.length : null;
   const goldLost = golden.filter((g) => g.verdict === 'pierde').length;
   if (!c.base) {
-    return { lostReal, lostFalse, avgDelay, danger: goldLost > 0, text: `En ${days} días esta regla no habría saltado ni una vez con el umbral de hoy: con estos datos el cambio no se puede medir.${goldLost ? ` Pero perderías ${plural(goldLost, 'caso de oro', 'casos de oro')}.` : ''}` };
+    return { lostReal, lostFalse, lostUnknown, avgDelay, danger: goldLost > 0, tone: goldLost > 0 ? 'peligro' : 'bien', text: `En ${days} días esta regla no habría saltado ni una vez con el umbral de hoy: con estos datos el cambio no se puede medir.${goldLost ? ` Pero perderías ${plural(goldLost, 'caso de oro', 'casos de oro')}.` : ''}` };
   }
   const parts = [
     `De ${plural(c.base, 'aviso', 'avisos')} en ${days} días, con el cambio habrías perdido ${c.lost.length}`,
-    c.lost.length ? ` (${lostReal} marcado${lostReal === 1 ? '' : 's'} «era real» y ${lostFalse} «falsa»)` : '',
+    c.lost.length ? ` (${lostReal} «era real», ${lostFalse} «falsa» y ${lostUnknown} sin marcar)` : '',
     c.delayed.length ? `; ${plural(c.delayed.length, 'llegaría', 'llegarían')} unos ${String(Math.round(avgDelay! * 10) / 10).replace('.', ',')} días más tarde de media` : '',
     c.downgraded.length ? `; ${plural(c.downgraded.length, 'pasaría', 'pasarían')} de interrumpir al parte` : '',
     `. Te seguirían llegando igual ${c.kept}.`
@@ -240,5 +250,25 @@ function whatIfCore(c: EpisodeComparison, marks: Record<string, 'real' | 'falsa'
   const gold = golden.length
     ? ` Casos de oro de esta regla: ${golden.filter((g) => g.verdict !== 'sin_datos').length} comprobables; ${goldLost ? `perderías ${goldLost}` : 'no perderías ninguno'}${golden.some((g) => g.verdict === 'calla_falsa') ? ` y callarías ${golden.filter((g) => g.verdict === 'calla_falsa').length} falsa${golden.filter((g) => g.verdict === 'calla_falsa').length === 1 ? '' : 's'} alarma${golden.filter((g) => g.verdict === 'calla_falsa').length === 1 ? '' : 's'}` : ''}.`
     : ' No hay casos de oro de esta regla: guarda alguno para saber qué se escaparía.';
-  return { lostReal, lostFalse, avgDelay, danger: lostReal > 0 || goldLost > 0, text: parts.join('') + gold };
+  const tone = lostReal > 0 || goldLost > 0 ? 'peligro' : lostUnknown > 0 ? 'no_se_sabe' : 'bien';
+  const unknown = tone === 'no_se_sabe' ? ' No se sabe si los sin marcar eran reales: no apruebes el cambio solo con esto.' : '';
+  return { lostReal, lostFalse, lostUnknown, avgDelay, danger: tone === 'peligro', tone, text: parts.join('') + gold + unknown };
+}
+
+/**
+ * Hueco 1 (Fable): las respuestas reales de Hoy como marcas. Un episodio perdido es «real» si hay un hallazgo de la misma
+ * cuenta y causa, con respuesta útil, empezado entre un día antes y tres después de su día; «falsa» si su respuesta es
+ * «Falsa alarma». La marca de la calibración manda si existe.
+ */
+export function marksWithAnswers(lost: EpisodeLite[], calib: Record<string, 'real' | 'falsa'>, answers: { accountId: string; causeKey: string; day: string; cls: string }[]): Record<string, 'real' | 'falsa'> {
+  const out: Record<string, 'real' | 'falsa'> = { ...calib };
+  for (const e of lost) {
+    if (out[e.id]) continue;
+    const lo = addDays(e.day, -1);
+    const hi = addDays(e.day, 3);
+    const near = answers.filter((a) => a.accountId === e.accountId && a.causeKey === e.causeKey && a.day >= lo && a.day <= hi);
+    if (near.some((a) => a.cls === 'util')) out[e.id] = 'real';
+    else if (near.some((a) => a.cls === 'ruido')) out[e.id] = 'falsa';
+  }
+  return out;
 }
