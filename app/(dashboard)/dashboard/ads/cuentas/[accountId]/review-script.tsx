@@ -127,7 +127,7 @@ export function ScriptBottom({ s, d, canEdit, levelLabel }: { s: ScriptView; d: 
   const cannotSend = a.simulated ? 'Cuenta simulada: el aviso es de muestra y no se envía a nadie.' : !a.clientId ? 'La cuenta no tiene cliente vinculado.' : null;
   return (
     <div className="space-y-3">
-      <Point n={5} title="¿Dónde hay margen?" icon={Sprout} later="escenarios en el paso 10">
+      <Point n={5} title="¿Dónde hay margen?" icon={Sprout} later="propuestas de planificación, en la sección de arriba">
         {s.margin.blocked ? (
           <p>
             <AlertTriangle className="mr-1 inline size-4 text-warning-strong" aria-hidden />

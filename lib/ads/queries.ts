@@ -33,10 +33,26 @@ export type QueryKey =
   // Paso 5: llamadas y formularios de Google (consultas aisladas, lib/ads/signal-queries.ts).
   | SignalQueryKey
   // Escritura (paquete C): lecturas en vivo antes y después de escribir (lib/ads/write-queries.ts).
-  | WriteQueryKey;
+  | WriteQueryKey
+  // Paso 10: planificación (consultas aisladas, lib/ads/plan-queries.ts).
+  | PlanQueryKey;
 
 export type SignalQueryKey = 'signal_calls' | 'signal_lead_forms';
 export type WriteQueryKey = 'write_campaigns' | 'write_campaign_changes' | 'write_shared_sets' | 'write_campaign_shared_sets' | 'write_shared_criteria' | 'write_negative_lists' | 'write_ad_urls';
+export type PlanQueryKey =
+  | 'plan_simulations'
+  | 'plan_quality'
+  | 'plan_keywords'
+  | 'plan_ads'
+  | 'plan_asset_perf'
+  | 'plan_assets_campaign'
+  | 'plan_assets_customer'
+  | 'plan_audiences'
+  | 'plan_segments'
+  | 'plan_geo'
+  | 'plan_geo_names'
+  | 'plan_landing'
+  | 'plan_bid_caps';
 
 export type TermQueryKey = 'terms_daily' | 'terms_match_source' | 'terms_pmax' | 'terms_keywords';
 
@@ -70,6 +86,8 @@ export const termq = (key: TermQueryKey, gaql: string, params: Record<string, st
 export const sigq = (key: SignalQueryKey, gaql: string, params: Record<string, string | number> = {}): AdsQuery => q(key, gaql, params);
 /** Constructor para las lecturas en vivo de la escritura (paquete C), que viven en write-queries.ts. */
 export const writeq = (key: WriteQueryKey, gaql: string, params: Record<string, string | number> = {}): AdsQuery => q(key, gaql, params);
+/** Constructor para las consultas de planificación (paso 10), que viven en plan-queries.ts. */
+export const planq = (key: PlanQueryKey, gaql: string, params: Record<string, string | number> = {}): AdsQuery => q(key, gaql, params);
 const assertYmd = (v: string) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new Error(`Fecha no válida para GAQL: ${v}`);
   return v;
@@ -225,7 +243,7 @@ export const Q = {
 };
 
 /** Qué fuente de MED-00 alimenta cada consulta (para el Mapa Visual y la documentación). */
-export const QUERY_SOURCE: Record<Exclude<QueryKey, AuditQueryKey | TermQueryKey | SignalQueryKey | WriteQueryKey>, AdsSource> = {
+export const QUERY_SOURCE: Record<Exclude<QueryKey, AuditQueryKey | TermQueryKey | SignalQueryKey | WriteQueryKey | PlanQueryKey>, AdsSource> = {
   customer_clients: 'descubrir',
   customer: 'estructura',
   campaigns: 'estructura',

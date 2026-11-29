@@ -56,7 +56,9 @@ export const ADS_JOB = {
   // Paso 4: lote de términos (descarga, cierre por historial, hallazgo 9 y lote; lib/ads/terms.ts).
   terminos: 'ads.terminos',
   // Paso 5: detalle de llamadas y formularios de Google (lib/ads/signals.ts).
-  senales: 'ads.senales'
+  senales: 'ads.senales',
+  // Paso 10 y final: planificación, aprendizaje y referencia del sector (lib/ads/plan.ts).
+  planificar: 'ads.planificar'
 } as const;
 
 /** Procesos periódicos por cuenta de Ads (scopeType «cuenta», scopeId = id de ads_accounts) y su frecuencia. */
@@ -68,7 +70,8 @@ export const ACCOUNT_PROCESSES: { key: string; every: number; label: string }[] 
   { key: ADS_JOB.landing, every: 60, label: 'Google Ads: páginas de destino con gasto (07:00-23:00 de la cuenta)' },
   { key: ADS_JOB.auditar, every: 1440, label: 'Google Ads: auditoría de higiene (la de entrada y su vigilancia diaria)' },
   { key: ADS_JOB.terminos, every: 1440, label: 'Google Ads: términos de búsqueda, hallazgo 9 y lote de términos (según el nivel)' },
-  { key: ADS_JOB.senales, every: 1440, label: 'Google Ads: detalle de llamadas y formularios de Google (paso 5, diaria)' }
+  { key: ADS_JOB.senales, every: 1440, label: 'Google Ads: detalle de llamadas y formularios de Google (paso 5, diaria)' },
+  { key: ADS_JOB.planificar, every: 1440, label: 'Google Ads: planificación, nivel de calidad diario, simulaciones y aprendizaje (revisión según el nivel)' }
 ];
 
 /** `noFollowUp`: no encolar la estructura tras un cambio estructural (la descarga completa ya la hace en la misma pasada;
