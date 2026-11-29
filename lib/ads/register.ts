@@ -10,6 +10,11 @@ import 'server-only';
 // Todo es lectura de Google Ads.
 import { registerHealthCheck, registerReportSection, registerRetention, registerScheduled } from '@/lib/core/capabilities';
 import { enqueueJob, registerJobKind, registerProcess } from '@/lib/core/jobs';
+import type { QuotaOpts } from '@/lib/ads/client';
+
+// E8 (Fable, tanda 3): lo que pide una persona con «Descargar ahora» (`manual` en el trabajo) gasta de la clase diaria y no
+// de la reserva de vigilancia; la descarga programada sigue con su clase de siempre.
+const manualQuota = (p: Record<string, unknown>): QuotaOpts | undefined => (p.manual === true ? { cls: 'diaria' } : undefined);
 import { adsHealth } from '@/lib/ads/health';
 import { ADS_ALERTS_TASK, runAdsAlerts } from '@/lib/ads/alerts';
 import { ADS_TASKS_TASK, registerAdsTaskButtons, runAdsTasks } from '@/lib/ads/avisos-tasks';
@@ -65,7 +70,7 @@ export function registerAdsCapabilities(): void {
       await enqueueJob({ tenantId, kind: ADS_JOB.evaluar, payload: { accountId }, scopeType: 'cuenta', scopeId: accountId, priority: 5, dedupeKey: `${ADS_JOB.evaluar}:${accountId}` }).catch(() => undefined);
     }
   };
-  registerJobKind({ kind: ADS_JOB.sincronizar, timeoutS: 300, maxConcurrent: 2, maxAttempts: 3, run: async (ctx, p) => summary(await thenEvaluate(ctx.tenantId, accountOf(p), () => syncMetrics(ctx.tenantId, accountOf(p), { signal: ctx.signal, heartbeat: ctx.heartbeat }))) });
+  registerJobKind({ kind: ADS_JOB.sincronizar, timeoutS: 300, maxConcurrent: 2, maxAttempts: 3, run: async (ctx, p) => summary(await thenEvaluate(ctx.tenantId, accountOf(p), () => syncMetrics(ctx.tenantId, accountOf(p), { signal: ctx.signal, heartbeat: ctx.heartbeat, quota: manualQuota(p) }))) });
   // Paso 4: tras el historial de cambios, las negativas del lote que ya aparecen en él quedan «aplicadas» (sin red).
   registerJobKind({
     kind: ADS_JOB.cambios,
@@ -73,7 +78,7 @@ export function registerAdsCapabilities(): void {
     maxConcurrent: 2,
     maxAttempts: 3,
     run: async (ctx, p) => {
-      const r = summary(await syncChanges(ctx.tenantId, accountOf(p), { signal: ctx.signal, heartbeat: ctx.heartbeat }));
+      const r = summary(await syncChanges(ctx.tenantId, accountOf(p), { signal: ctx.signal, heartbeat: ctx.heartbeat, quota: manualQuota(p) }));
       const applied = await closeByHistory(ctx.tenantId, accountOf(p)).catch(() => 0);
       return { ...r, negativasAplicadas: applied };
     }
@@ -102,7 +107,7 @@ export function registerAdsCapabilities(): void {
       return r;
     }
   });
-  registerJobKind({ kind: ADS_JOB.latido, timeoutS: 120, maxConcurrent: 3, maxAttempts: 2, run: async (ctx, p) => summary(await thenEvaluate(ctx.tenantId, accountOf(p), () => syncHourly(ctx.tenantId, accountOf(p), { signal: ctx.signal, heartbeat: ctx.heartbeat }))) });
+  registerJobKind({ kind: ADS_JOB.latido, timeoutS: 120, maxConcurrent: 3, maxAttempts: 2, run: async (ctx, p) => summary(await thenEvaluate(ctx.tenantId, accountOf(p), () => syncHourly(ctx.tenantId, accountOf(p), { signal: ctx.signal, heartbeat: ctx.heartbeat, quota: manualQuota(p) }))) });
   registerJobKind({ kind: ADS_JOB.landing, timeoutS: 300, maxConcurrent: 2, maxAttempts: 1, run: async (ctx, p) => summary(await thenEvaluate(ctx.tenantId, accountOf(p), () => checkLandings(ctx.tenantId, accountOf(p)))) });
   // Paso 3: auditoría de higiene (la primera vez crea la de entrada; después, vigilancia diaria). `fresh` = «Repetir». Un solo intento y de uno en uno: un reintento de «Repetir» no debe crear otra auditoría.
   registerJobKind({ kind: ADS_JOB.auditar, timeoutS: 300, maxConcurrent: 1, maxAttempts: 1, run: async (ctx, p) => summary(await runAudit(ctx.tenantId, accountOf(p), { fresh: p.fresh === true, userId: typeof p.userId === 'number' ? p.userId : null, signal: ctx.signal })) });
