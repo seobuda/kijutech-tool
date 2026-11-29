@@ -425,7 +425,10 @@ export function recentOwnChange(a: AccountInput, c: CampaignIn, day: string, cha
     if (!OWN_CHANGE_TYPES.has(rt)) return false;
     const mine = ch.campaignNativeId === c.nativeId || (rt === 'CAMPAIGN_BUDGET' && Boolean(budget) && Boolean(ch.changedResource?.endsWith(`/campaignBudgets/${budget}`)));
     if (!mine) return false;
-    return !ch.changedFields.length || ch.changedFields.some((f) => OWN_CHANGE_FIELDS.test(f));
+    // Revisor (tanda 3): sin lista de campos solo cuenta en la campaña o su presupuesto (un alta de palabra clave o de grupo
+    // sin campos no explica una parada).
+    if (!ch.changedFields.length) return rt === 'CAMPAIGN' || rt === 'CAMPAIGN_BUDGET';
+    return ch.changedFields.some((f) => OWN_CHANGE_FIELDS.test(f));
   });
   return hits.sort((x, y) => y.changeAt.getTime() - x.changeAt.getTime())[0] ?? null;
 }
@@ -701,7 +704,9 @@ export function ruleCampaignStoppedOrRunaway(a: AccountInput, changeDayOf: (d: D
     // esperado es la media de las semanas de referencia sin festivos, y el tramo se alarga hasta 8 horas de servicio).
     let stopped: FindingDraft | null = null;
     if (a.hourlyThrough !== null) {
-      const win = refs.length >= 2 ? stoppedWindow(a, (h) => servesAt(c.adSchedule, wd, h), c.nativeId, refs) : null;
+      // Revisor (tanda 3): sin las semanas anteriores al inicio de la campaña, que darían un cero de referencia falso.
+      const campRefs = refs.filter((d) => !c.startDate || c.startDate <= d);
+      const win = campRefs.length >= 2 ? stoppedWindow(a, (h) => servesAt(c.adSchedule, wd, h), c.nativeId, campRefs) : null;
       if (win && win.today === 0 && win.expected >= a.t.paradaMinImpresiones) {
         const spent = budgetSpentToday(a, c);
         const capped = monthLimitReached(a, c, a.today);
@@ -713,7 +718,10 @@ export function ruleCampaignStoppedOrRunaway(a: AccountInput, changeDayOf: (d: D
           unchecked.push(`parada:${a.accountId}:${c.nativeId}`);
         }
         // Tanda 3 (D4-2): alcanzó el límite mensual (30,4 × el diario): Google puede no servir hasta fin de mes.
-        else if (capped) notes.push(`${c.name ?? c.nativeId}: sin impresiones, pero alcanzó el límite mensual de su presupuesto (${money(capped.spent, a.currency)} de ${money(capped.limit, a.currency)})`);
+        else if (capped) {
+          notes.push(`${c.name ?? c.nativeId}: sin impresiones, pero alcanzó el límite mensual de su presupuesto (${money(capped.spent, a.currency)} de ${money(capped.limit, a.currency)})`);
+          unchecked.push(`parada:${a.accountId}:${c.nativeId}`);
+        }
         else {
           const hours = win.hours;
           stopped = draft({
@@ -724,14 +732,14 @@ export function ruleCampaignStoppedOrRunaway(a: AccountInput, changeDayOf: (d: D
             channel: 'interrupcion',
             severity: 'alta',
             title: `${cname(c, c.nativeId)} está parada: 0 impresiones desde las ${String(hours[0]).padStart(2, '0')}:00`,
-            lines: [`0 impresiones de ${hours[0]}:00 a ${hours[hours.length - 1] + 1}:00, dentro de su horario programado.`, `En ese tramo se esperaban unas ${Math.round(win.expected)} impresiones (media del mismo día de la semana de ${refs.length} semanas anteriores).`],
+            lines: [`0 impresiones de ${hours[0]}:00 a ${hours[hours.length - 1] + 1}:00, dentro de su horario programado.`, `En ese tramo se esperaban unas ${Math.round(win.expected)} impresiones (media del mismo día de la semana de ${campRefs.length} semanas anteriores).`],
             data: { branch: 'horas', hours, expected: round2(win.expected) },
             exposure: null,
-            confidence: refs.length >= 3 ? 'alta' : 'media'
+            confidence: campRefs.length >= 3 ? 'alta' : 'media'
           });
           stopped = softenForOwnChange(stopped, recentOwnChange(a, c, a.today, changeDayOf), changeDayOf);
         }
-      } else if (refs.length < 2 && serviceHoursBack((h) => servesAt(c.adSchedule, wd, h), a.hourlyThrough, 3).length === 3) notes.push('sin 2 semanas de horas de referencia');
+      } else if (campRefs.length < 2 && serviceHoursBack((h) => servesAt(c.adSchedule, wd, h), a.hourlyThrough, 3).length === 3) notes.push('sin 2 semanas de horas de referencia');
     }
     // Parada B (diario): ayer −70 % de impresiones frente a la MEDIANA del mismo día de la semana de las 4 semanas
     // anteriores (D4: no frente a un solo día; sin festivos y sin días anteriores al inicio de la campaña), con suelo.
@@ -746,8 +754,10 @@ export function ruleCampaignStoppedOrRunaway(a: AccountInput, changeDayOf: (d: D
       if (dropped && y === 0 && refVals.some((x) => x.v === 0)) {
         notes.push(`${c.name ?? c.nativeId}: 0 impresiones ayer, pero alguna semana de referencia también tuvo 0 ese día`);
         unchecked.push(`parada:${a.accountId}:${c.nativeId}`);
-      } else if (dropped && capped) notes.push(`${c.name ?? c.nativeId}: cayó ayer, pero alcanzó el límite mensual de su presupuesto (${money(capped.spent, a.currency)} de ${money(capped.limit, a.currency)})`);
-      else if (dropped && y !== null && w !== null) {
+      } else if (dropped && capped) {
+        notes.push(`${c.name ?? c.nativeId}: cayó ayer, pero alcanzó el límite mensual de su presupuesto (${money(capped.spent, a.currency)} de ${money(capped.limit, a.currency)})`);
+        unchecked.push(`parada:${a.accountId}:${c.nativeId}`);
+      } else if (dropped && y !== null && w !== null) {
         stopped = draft({
           kind: 'campana_parada_desbocada',
           scope: 'campana',
@@ -891,11 +901,14 @@ export function ruleCampaignStoppedOrRunaway(a: AccountInput, changeDayOf: (d: D
     }
     const spent = sumCost(a.daily, first, yesterday, (x) => ids.has(x.campaignNativeId));
     // Tanda 3 (D3 b): la parte del mes transcurrida se cuenta en DÍAS DE SERVICIO del presupuesto (algún día en que alguna
-    // de sus campañas sirve según su programación y sus fechas). Una campaña de lunes a viernes que gasta su media en los
+    // de sus campañas sirve según su programación semanal). Una campaña de lunes a viernes que gasta su media en los
     // laborables no da un falso «por encima» (7 × 10 ÷ (12 × 5) = 1,167 con el mes empezando en lunes). Sin programación,
     // todos los días sirven y sale lo de antes (días naturales).
     const service = serviceDaysOfMonth(camps, first, yesterday, dim);
-    if (!service.month) continue;
+    if (!service.month) {
+      unchecked.push(keyMonth);
+      continue;
+    }
     const allowed = round2((MONTH_BUDGET_DAYS * b.amount * service.elapsed) / service.month);
     const natural = service.month === dim && service.elapsed === elapsed;
     if (spent > allowed * a.t.desbocadaMesFactor && spent - allowed >= a.t.sueloMoneda) {

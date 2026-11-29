@@ -78,6 +78,9 @@ export const FESTIVOS_ES: FestivoES[] = [
   { day: '2026-09-15', title: 'La Bien Aparecida', where: ['CANT'] },
   { day: '2026-10-09', title: 'Día de la Comunitat Valenciana', where: ['VAL'] },
   { day: '2026-10-12', title: 'Fiesta Nacional de España', where: ALL },
+  // Domingos: la tabla del BOE no los lista (no son laborables), pero la búsqueda sí cambia ese día. Mismo criterio en 2027.
+  { day: '2026-11-01', title: 'Todos los Santos (domingo)', where: ALL },
+  { day: '2026-12-06', title: 'Día de la Constitución Española (domingo)', where: ALL },
   { day: '2026-11-02', title: 'Día siguiente a Todos los Santos', where: ['AND', 'ARA', 'AST', 'CAN', 'CLM', 'CYL', 'EXT', 'MAD', 'NAV'] },
   { day: '2026-12-07', title: 'Lunes siguiente al Día de la Constitución', where: ['AND', 'ARA', 'AST', 'CANT', 'CYL', 'EXT', 'MAD', 'MUR', 'RIO', 'MEL'] },
   { day: '2026-12-08', title: 'Inmaculada Concepción', where: ALL },
@@ -106,7 +109,7 @@ export const FESTIVOS_ES: FestivoES[] = [
   { day: '2027-06-24', title: 'Día de San Juan', where: ['CAT'] },
   { day: '2027-07-28', title: 'Día de las Instituciones de Cantabria', where: ['CANT'] },
   { day: '2027-08-05', title: 'Nuestra Señora de África', where: ['CEU'] },
-  // El 15 de agosto de 2027 cae en domingo: la tabla del BOE no lo lista, pero la búsqueda sí cambia ese día.
+  // Domingo (mismo criterio que en 2026).
   { day: '2027-08-15', title: 'Asunción de la Virgen (domingo)', where: ALL },
   { day: '2027-08-16', title: 'Lunes siguiente a la Asunción de la Virgen', where: ['AND', 'ARA', 'AST', 'CAN', 'CYL', 'MAD'] },
   { day: '2027-09-08', title: 'Día de Asturias', where: ['AST'] },
@@ -243,7 +246,8 @@ export function guessRegion(locations: LocationIn[], geoTexts: string[]): Region
   if (pr) return { region: pr, source: 'el local principal de la ficha del cliente' };
   const fromLocs = [...new Set(locations.map(regionOfLocation).filter((x): x is Comunidad => x !== null))];
   if (fromLocs.length === 1) return { region: fromLocs[0], source: 'los locales de la ficha del cliente' };
-  const fromGeo = geoTexts.map(regionsInText).filter((r) => r.length > 0);
+  // Revisor (tanda 3): un nombre de Google con país («Cordoba,Argentina») solo cuenta si es de España.
+  const fromGeo = geoTexts.filter((t) => !t.includes(',') || normalizePlace(t).includes(' spain ') || normalizePlace(t).includes(' espana ')).map(regionsInText).filter((r) => r.length > 0);
   const geo = [...new Set(fromGeo.flat())];
   if (fromLocs.length > 1) return { region: null, source: 'la ficha tiene locales en varias comunidades' };
   if (geo.length === 1 && fromGeo.every((r) => r.length === 1)) return { region: geo[0], source: 'la ubicación a la que apuntan las campañas en Google Ads' };

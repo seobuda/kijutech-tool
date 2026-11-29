@@ -125,6 +125,9 @@ describe('D4-1 · festivos de España precargados (BOE de 2026 y 2027)', () => {
     expect(guessRegion([], ['Zaragoza,Aragon,Spain', 'Huesca,Aragon,Spain'])).toEqual({ region: 'ARA', source: 'la ubicación a la que apuntan las campañas en Google Ads' });
     expect(guessRegion([], ['Madrid,Community of Madrid,Spain', 'Toledo,Castile-La Mancha,Spain'])).toMatchObject({ region: null, source: 'las campañas apuntan a varias comunidades' });
     expect(guessRegion([], ['Spain'])).toMatchObject({ region: null });
+    // Revisor: un nombre de Google de otro país no cuenta («Cordoba,Argentina» no es Andalucía).
+    expect(guessRegion([], ['Cordoba,Argentina'])).toMatchObject({ region: null });
+    expect(guessRegion([], ['Cordoba,Andalusia,Spain', 'Guadalajara,Mexico'])).toMatchObject({ region: 'AND' });
   });
 });
 
@@ -146,6 +149,13 @@ describe('D4-3 · «parada»: una semana de referencia también a cero', () => {
     const c = ruleAccountCannotServe(a);
     expect(c.findings).toHaveLength(0);
     expect(c.uncheckedCauses).toEqual(['cuenta:acc:sin_impresiones']);
+  });
+
+  it('revisor: una campaña que empezó después de una semana de referencia no la cuenta como «cero de referencia»', () => {
+    const three = [7, 14, 21].map((n) => addDays(TODAY, -n));
+    const h = three.slice(0, 2).flatMap((d) => [10, 11, 12].map((x) => hr(d, x, { impressions: 10 })));
+    const a = input({ campaigns: [camp('1', { startDate: addDays(TODAY, -15) })], hourly: h, hourlyDays: new Set(three), hourlyThrough: 12 });
+    expect(ruleCampaignStoppedOrRunaway(a, dayOf).findings[0]).toMatchObject({ causeKey: 'parada:acc:1', channel: 'interrupcion' });
   });
 
   it('con las dos semanas con impresiones, sí es parada (como antes)', () => {
@@ -180,6 +190,7 @@ describe('D4-2 · «parada»: límite mensual alcanzado (30,4 × el diario)', ()
     const r = ruleCampaignStoppedOrRunaway(a, dayOf);
     expect(r.findings.filter((f) => f.causeKey.startsWith('parada:'))).toHaveLength(0);
     expect(r.reason).toMatch(/alcanzó el límite mensual de su presupuesto \(300\s€ de 304\s€\)/);
+    expect(r.uncheckedCauses).toContain('parada:acc:1');
     // La cuenta entera tampoco «no sirve».
     expect(ruleAccountCannotServe(a).reason).toMatch(/límite mensual/);
     const b = { ...a, daily: month(12) };
@@ -222,6 +233,9 @@ describe('D4-4 · «parada» con un cambio propio reciente', () => {
     expect(recentOwnChange(a(change({ changeAt: new Date(`${addDays(YESTERDAY, -3)}T10:00:00Z`) })), c, YESTERDAY, dayOf)).toBeNull();
     expect(recentOwnChange(a(change({ changedFields: ['name'] })), c, YESTERDAY, dayOf)).toBeNull();
     expect(recentOwnChange(a(change({ campaignNativeId: '2' })), c, YESTERDAY, dayOf)).toBeNull();
+    // Revisor: sin lista de campos solo cuenta en la campaña o su presupuesto (no un alta de palabra clave).
+    expect(recentOwnChange(a(change({ resourceType: 'AD_GROUP_CRITERION', changedFields: [] })), c, YESTERDAY, dayOf)).toBeNull();
+    expect(recentOwnChange(a(change({ changedFields: [] })), c, YESTERDAY, dayOf)).not.toBeNull();
     // El presupuesto de la campaña por su recurso, de la herramienta, sí.
     const b = change({ actorClass: 'herramienta', resourceType: 'CAMPAIGN_BUDGET', campaignNativeId: null, changedFields: ['amount_micros'], changedResource: 'customers/1/campaignBudgets/b1' });
     expect(recentOwnChange(a(b), c, YESTERDAY, dayOf)).toBe(b);
