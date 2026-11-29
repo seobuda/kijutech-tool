@@ -21,6 +21,7 @@ import { allRuleDefs } from '@/lib/ads/signal-rules';
 import { loadCalls, loadClosures, loadCrm, loadLeadForms } from '@/lib/ads/signals';
 import { calendarFor } from '@/lib/ads/diagnosis-store';
 import { commonCauseEligible, commonCauseGroups, commonCauseKey, commonCauseThreshold } from '@/lib/ads/avisos-rules';
+import { holdForCommonCause, releaseCommonCause } from '@/lib/ads/avisos-store';
 import { KIND_INFO } from '@/lib/ads/finding-rules';
 import type { AdsAccount, AdsSettingsRow, AdsSyncStateRow } from '@/lib/db/schema';
 
@@ -298,7 +299,8 @@ export async function evaluateAll(tenantId: string, opts: { mode?: EvalMode; now
  * G8 (requisito de A6, plan del 29 nov): causa común entre cuentas. Si 3 o más cuentas (o el 20 % de las seguidas, lo que
  * sea mayor) abren el mismo tipo de hallazgo de entrega o de medición en 6 horas, se abre UN hallazgo de agencia («posible
  * incidencia de Google: N cuentas a la vez») y los individuales quedan como evidencia suya: siguen en Hoy, pero no
- * interrumpen por separado (`notifyState` «agrupado» si aún no habían salido). Se cierra solo cuando bajan del umbral.
+ * interrumpen por separado (`notifyState` «comun» si aún no habían salido). Se cierra solo cuando bajan del umbral, y entonces
+ * los que sigan abiertos vuelven a avisar por su cuenta.
  * Sin red: lo llama la evaluación de todas las cuentas y, cada 30 s, la tarea de avisos (las cuentas se evalúan sueltas).
  */
 export async function evaluateCommonCause(tenantId: string, now: Date = new Date()): Promise<{ open: string[] }> {
@@ -346,13 +348,12 @@ export async function evaluateCommonCause(tenantId: string, now: Date = new Date
           ]
         }
       : { outcome: 'ok', reason: null, findings: [], dataThrough: null };
+    // (Los únicos hallazgos de agencia de estos tipos son los comunes: `applyRuleResults` resuelve el que ya no se ve.)
     await applyRuleResults(tenantId, null, new Map([[kind as FindingKind, result]]), now);
-    // Los individuales: evidencia del común y sin interrupción propia si aún no habían salido.
-    for (const m of members) {
-      const ev = m.evidence as Record<string, unknown>;
-      if (ev.commonCause === commonCauseKey(kind) && m.notifyState) continue;
-      await fs.updateFinding(tenantId, m.id, { evidence: { ...ev, commonCause: commonCauseKey(kind) }, ...(m.notifyState ? {} : { notifyState: 'agrupado' }) });
-    }
+    // Los individuales que aún no habían avisado esperan al común («comun», parche atómico); si el común se cierra, los
+    // que sigan abiertos vuelven a la cola y avisan por su cuenta (revisor de la tanda 3B: nunca se quedan sin aviso).
+    if (members.length) await holdForCommonCause(tenantId, members.map((m) => m.id), commonCauseKey(kind));
+    else await releaseCommonCause(tenantId, kind);
   }
   return { open: [...groups.keys()] };
 }

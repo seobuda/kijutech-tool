@@ -352,6 +352,7 @@ export const COMMON_CAUSE_WINDOW_HOURS = 6;
 export const COMMON_CAUSE_HOLD_MINUTES = 10;
 /** Lo que puede ser una incidencia de Google (entrega o medición): cuenta sin impresiones, campaña parada, medición rota. */
 export function commonCauseEligible(f: { kind: string; causeKey: string }): boolean {
+  if (f.causeKey.startsWith('comun:')) return false;
   if (f.kind === 'cuenta_no_sirve') return f.causeKey.endsWith(':sin_impresiones');
   if (f.kind === 'campana_parada_desbocada') return f.causeKey.startsWith('parada:');
   return f.kind === 'medicion_rota';
@@ -383,7 +384,8 @@ export function commonCauseGroups<T extends { kind: string; causeKey: string; ac
 
 /** ¿El error es de credencial, permiso o token? (R6c: todas las cuentas quedan ciegas a la vez). */
 export function isCredentialError(msg: string | null | undefined): boolean {
-  return /UNAUTHENTICATED|PERMISSION_DENIED|AUTHENTICATION_ERROR|AUTHORIZATION_ERROR|invalid_grant|invalid_client|unauthori[sz]ed|developer[ _-]?token|credencial|credential|\btoken\b/i.test(String(msg ?? ''));
+  // Solo los códigos de Google y de OAuth: una palabra suelta («token» de paginación) no basta (revisor de la tanda 3B).
+  return /UNAUTHENTICATED|PERMISSION_DENIED|AUTHENTICATION_ERROR|AUTHORIZATION_ERROR|DEVELOPER_TOKEN_[A-Z_]+|invalid_grant|invalid_client|unauthorized_client/.test(String(msg ?? ''));
 }
 
 /**

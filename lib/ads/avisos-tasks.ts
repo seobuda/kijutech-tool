@@ -127,6 +127,9 @@ export async function noteResolvedTasks(tenantId: string, now: Date = new Date()
     if (await ws.commentTask(tenantId, t.taskRef, resolvedTaskComment(day), `ads:resuelto:${t.findingId}`).catch(() => false)) {
       await markFindingTaskNoted(tenantId, t.findingId, now, 'comentario en la tarea');
       n++;
+    } else if (t.resolvedAt && now.getTime() - t.resolvedAt.getTime() > 86_400_000) {
+      // Un día sin poder comentar (la tarea no llegó a ClickUp o ya no existe): se deja, para no atascar a las demás.
+      await markFindingTaskNoted(tenantId, t.findingId, now, 'no se pudo comentar en la tarea');
     }
   }
   return n;

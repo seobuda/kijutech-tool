@@ -65,7 +65,8 @@ export async function saveAdsRoutingAction(input: AdsRoutingInput): Promise<Ok> 
       if (!emptyParte.includes(t)) emptyParte.push(t);
     }
     await saveRouting(user.tenantId, cfg, who(user));
-    await patchSettingsState(user.tenantId, { avisosParteVacio: emptyParte });
+    // Un cliente antiguo que no manda la lista no borra la que había.
+    if (Array.isArray(input?.emptyParte)) await patchSettingsState(user.tenantId, { avisosParteVacio: emptyParte });
     refresh();
     return { ok: true };
   } catch (e) {

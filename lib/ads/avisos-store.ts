@@ -165,9 +165,26 @@ export async function tasksToNote(tenantId: string, now: Date): Promise<{ propos
         sql`NOT (${adsFindings.evidence} ? 'taskNotedAt')`
       )
     )
+    .orderBy(adsFindings.resolvedAt)
     .limit(10);
   return rows.map((r) => ({ ...r, taskRef: r.taskRef as string }));
 }
+/** G8: los individuales aún sin avisar esperan al aviso común (`notify_state` «comun»; la evidencia, con parche atómico). */
+export async function holdForCommonCause(tenantId: string, ids: string[], key: string): Promise<void> {
+  if (!ids.length) return;
+  await db
+    .update(adsFindings)
+    .set({ notifyState: 'comun', evidence: sql`coalesce(${adsFindings.evidence}, '{}'::jsonb) || ${JSON.stringify({ commonCause: key })}::jsonb` })
+    .where(and(eq(adsFindings.tenantId, tenantId), inArray(adsFindings.id, ids), sql`${adsFindings.notifyState} IS NULL`));
+}
+/** G8: cerrado el común, los individuales de ese tipo que siguen abiertos vuelven a la cola de avisos. */
+export async function releaseCommonCause(tenantId: string, kind: string): Promise<void> {
+  await db
+    .update(adsFindings)
+    .set({ notifyState: null })
+    .where(and(eq(adsFindings.tenantId, tenantId), eq(adsFindings.kind, kind), eq(adsFindings.notifyState, 'comun'), eq(adsFindings.status, 'abierto')));
+}
+
 export async function markFindingTaskNoted(tenantId: string, findingId: string, at: Date, how: string): Promise<void> {
   await db.execute(sql`UPDATE ads_findings SET evidence = coalesce(evidence, '{}'::jsonb) || ${JSON.stringify({ taskNotedAt: at.toISOString(), taskNote: how })}::jsonb WHERE tenant_id = ${tenantId} AND id = ${findingId}`);
 }

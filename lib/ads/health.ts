@@ -102,7 +102,8 @@ export async function adsHealth(tenantId: string): Promise<ModuleCheck[]> {
   const errorsText = [...new Set(s.accounts.flatMap((a) => a.problems.map((p) => p.lastError).filter((x): x is string => Boolean(x))))].slice(0, 2).join(' | ');
   // R6c (plan del 29 nov): media cartera o más sin comprobar, o un error de credencial, permiso o token, es «crítico» (con
   // sonido): una clave revocada a media mañana deja ciegas todas las cuentas y no puede llegar como aviso silencioso.
-  const halfBlind = s.total > 0 && s.total - s.checked >= Math.ceil(s.total / 2);
+  // Con menos de 4 cuentas, una sola sin comprobar no es «media cartera» (revisor de la tanda 3B).
+  const halfBlind = s.total >= 4 && s.total - s.checked >= Math.ceil(s.total / 2);
   const credential = credentialProblem(s);
   checks.push({
     key: 'ads',

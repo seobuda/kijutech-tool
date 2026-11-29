@@ -98,6 +98,9 @@ async function emailTo(tenantId: string, email: string | null, key: string, subj
   return mail.send(tenantId, { email, key, subject, html }).catch(() => ({ ok: false, error: 'error al enviar' }));
 }
 
+/** Urgente para el tope: los hechos y el lanzamiento, y el aviso común de G8 (sustituye a varios; no espera al agrupado). */
+const urgentNow = (f: { kind: string; causeKey: string; channel: string; confidence: string | null; evidence?: Record<string, unknown> | null }) => isUrgentFinding(f) || f.causeKey.startsWith('comun:');
+
 const log = (what: string) => (e: unknown) => {
   console.error(`[ads] avisos, ${what}:`, e instanceof Error ? e.message : e);
   return null;
@@ -190,7 +193,7 @@ async function sendInterruptions(tenantId: string, now: Date, today: string, ctx
   const mq = new Map<PersonTarget, { r: Recipient; items: Item[] }>();
   for (const f of ready) {
     const res = ownerIfNobody(await ctx.resolve({ kind: f.kind, clientId: f.clientId }));
-    const item: Item = { f, fellBack: res.fellBack, urgent: isUrgentFinding(f), severity: f.severity, exposure: f.exposure === null ? null : Number(f.exposure), firstSeenAt: f.firstSeenAt };
+    const item: Item = { f, fellBack: res.fellBack, urgent: urgentNow(f), severity: f.severity, exposure: f.exposure === null ? null : Number(f.exposure), firstSeenAt: f.firstSeenAt };
     for (const r of res.recipients) {
       for (const [ch, q] of [['telegram', tq], ['email', mq]] as const) {
         if (!r.channels[ch] || done.has(`${f.id}|${r.target}|${ch}`)) continue;
@@ -205,7 +208,7 @@ async function sendInterruptions(tenantId: string, now: Date, today: string, ctx
 
   // Telegram (A1). Los urgentes de hoy no cuentan para el tope.
   const sentToday = new Map<string, number>();
-  for (const row of await telegramInterruptionsToday(tenantId, today)) if (!isUrgentFinding(row)) sentToday.set(row.target, (sentToday.get(row.target) ?? 0) + 1);
+  for (const row of await telegramInterruptionsToday(tenantId, today)) if (!urgentNow(row)) sentToday.set(row.target, (sentToday.get(row.target) ?? 0) + 1);
   const lastGroup = await lastGroupedAt(tenantId, 'telegram', now);
   for (const [target, q] of tq) {
     const plan = interruptionPlan(q.items, { sentToday: sentToday.get(target) ?? 0, max, lastGroupAt: lastGroup.get(target) ?? null, now });
@@ -299,12 +302,13 @@ async function retryEmails(tenantId: string, now: Date, ctx: RoutingContext, out
     const key = b.startsWith('g:') ? `ads:correo:${target}:${entries.map((e) => e.d.id).sort()[0]}:reintento` : entries[0].d.key;
     const res = who?.email ? await emailTo(tenantId, who.email, key, fs.length === 1 ? mailSubject(fs[0]) : `Google Ads · ${fs.length} avisos`, fs.length === 1 ? alertHtml(fs[0]) : mailGroupHtml(fs)) : { ok: false, error: 'el destinatario ya no existe' };
     if (res.ok) ok++;
-    for (const { d, f } of entries) {
+    // Al quinto intento (o sin destinatario), el grupo entero va al dueño en UN mensaje de Telegram.
+    const giveUp = !res.ok && (!who?.email || entries.some((e) => e.d.attempts + 1 >= 5));
+    if (giveUp) await out.notifyOwner(tenantId, `${entries[0].d.key}:dueno`, `<i>Iba por correo para ${esc(who?.name ?? 'otra persona')} y no se pudo enviar.</i>\n${fs.length === 1 ? alertHtml(fs[0]) : mailGroupHtml(fs)}`);
+    for (const { d } of entries) {
       if (res.ok) await markDelivery(d.id, true);
-      else if (!who?.email || d.attempts + 1 >= 5) {
-        await out.notifyOwner(tenantId, `${d.key}:dueno`, `<i>Iba por correo para ${esc(who?.name ?? 'otra persona')} y no se pudo enviar.</i>\n${alertHtml(f)}`);
-        await skipDelivery(d.id, `correo fallido: ${res.error ?? 'error'}; enviado al dueño por Telegram`, true);
-      } else await markDelivery(d.id, false, res.error);
+      else if (giveUp) await skipDelivery(d.id, `correo fallido: ${res.error ?? 'error'}; enviado al dueño por Telegram`, true);
+      else await markDelivery(d.id, false, res.error);
     }
   }
   return ok;

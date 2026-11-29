@@ -357,4 +357,29 @@ describe('Avisos que llegan bien con la base de datos (salidas falsas)', () => {
     expect(comments[comments.length - 1]).toMatchObject({ key: `ads:resuelto:${fid}`, text: expect.stringMatching(/ya no ve este problema/) });
     expect(await noteResolvedTasks(tid)).toBe(0);
   }, 60_000);
+
+  it('causa común: 3 cuentas sin impresiones a la vez abren UN aviso de agencia; al bajar del umbral, cada una vuelve a avisar', async () => {
+    const { evaluateCommonCause } = await import('@/lib/ads/findings');
+    const ms: string[] = [];
+    for (const n of [1, 2, 3]) {
+      const [f] = await db
+        .insert(adsFindings)
+        .values({ tenantId: tid, accountId: ids[`a${n}`], kind: 'cuenta_no_sirve', causeKey: `cuenta:${ids[`a${n}`]}:sin_impresiones`, channel: 'interrupcion', confidence: 'alta', severity: 'alta', title: 'Sin impresiones', status: 'abierto', evidence: { lines: [] }, episodeStartedAt: new Date() })
+        .returning();
+      ms.push(f.id);
+    }
+    expect((await evaluateCommonCause(tid)).open).toEqual(['cuenta_no_sirve']);
+    const common = (await db.select().from(adsFindings).where(eq(adsFindings.tenantId, tid))).filter((f) => f.causeKey === 'comun:cuenta_no_sirve');
+    expect(common).toHaveLength(1);
+    expect(common[0]).toMatchObject({ scope: 'agencia', accountId: null, status: 'abierto', confidence: 'media' });
+    const held = await db.select().from(adsFindings).where(eq(adsFindings.id, ms[0]));
+    expect(held[0].notifyState).toBe('comun');
+    // Una cuenta se arregla: quedan 2 (menos del umbral). El común se cierra y las otras dos vuelven a la cola.
+    await db.update(adsFindings).set({ status: 'resuelto', resolvedAt: new Date() }).where(eq(adsFindings.id, ms[2]));
+    expect((await evaluateCommonCause(tid)).open).toEqual([]);
+    const [c] = await db.select().from(adsFindings).where(eq(adsFindings.id, common[0].id));
+    expect(c.status).toBe('resuelto');
+    const back = await db.select().from(adsFindings).where(eq(adsFindings.id, ms[1]));
+    expect(back[0].notifyState).toBeNull();
+  }, 60_000);
 });
