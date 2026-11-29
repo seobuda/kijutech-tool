@@ -28,7 +28,8 @@ describe('G7: clasificación de las respuestas', () => {
     expect(RESPONSE_CLASS.hecho).toBe('util');
     expect(RESPONSE_CLASS.encargar).toBe('util');
     expect(RESPONSE_CLASS.no_es_problema).toBe('ruido');
-    expect(RESPONSE_CLASS.ya_lo_sabia).toBe('ruido');
+    // Tanda 6 (Fable R3b): «Ya lo sabía» es un acuse, no ruido.
+    expect(RESPONSE_CLASS.ya_lo_sabia).toBe('criterio');
     expect(RESPONSE_CLASS.cliente_lo_quiere).toBe('criterio');
   });
 
@@ -41,10 +42,11 @@ describe('G7: clasificación de las respuestas', () => {
     // «No es un problema» deshecho (reabierto) y luego «Lo hago yo»: útil.
     const rs = [{ response: 'no_es_problema', createdAt: at('2026-11-01T10:00:00Z') }, { response: 'lo_hago_yo', createdAt: at('2026-11-03T10:00:00Z') }];
     expect(classifyFinding(rs, [at('2026-11-02T10:00:00Z')])).toBe('util');
-    // «Visto» (ya_lo_sabia) en un aviso «Para que lo sepas» es acuse de recibo: ni útil ni ruido. En uno normal, ruido.
+    // «Visto» (ya_lo_sabia) en un aviso «Para que lo sepas» es acuse de recibo: ni útil ni ruido (89aefdf5). Desde la
+    // tanda 6 (R3b), «Ya lo sabía» en uno normal tampoco es ruido.
     const visto = [{ response: 'ya_lo_sabia', createdAt: at('2026-11-01T10:00:00Z') }];
     expect(classifyFinding(visto, [], true)).toBe('criterio');
-    expect(classifyFinding(visto, [], false)).toBe('ruido');
+    expect(classifyFinding(visto, [], false)).toBe('criterio');
     expect(classifyFinding([{ response: 'no_es_problema', createdAt: at('2026-11-01T10:00:00Z') }], [], true)).toBe('ruido');
     // Reabierto después de la única respuesta: vuelve a «sin respuesta».
     expect(classifyFinding([{ response: 'no_es_problema', createdAt: at('2026-11-01T10:00:00Z') }], [at('2026-11-02T10:00:00Z')])).toBe('sin_respuesta');
@@ -86,20 +88,20 @@ describe('G7: tasa, intervalo y veredicto con valores a mano', () => {
 });
 
 describe('G7: propuesta de umbral (siempre hacia avisar menos, dentro de los límites)', () => {
-  it('un paso por regla, redondeado', () => {
-    expect(proposeThreshold('ritmo_gasto', DEFAULT_THRESHOLDS).proposal).toMatchObject({ key: 'ritmoBanda', from: 0.1, to: 0.15 });
-    expect(proposeThreshold('medicion_rota', DEFAULT_THRESHOLDS).proposal).toMatchObject({ key: 'medicionAlfa', from: 0.001, to: 0.0001 });
-    expect(proposeThreshold('pausado_aportaba', DEFAULT_THRESHOLDS).proposal).toMatchObject({ key: 'pausadoPct', from: 0.1, to: 0.2 });
-    expect(proposeThreshold('campana_parada_desbocada', DEFAULT_THRESHOLDS).proposal).toMatchObject({ key: 'caidaPct', from: 0.7, to: 0.8 });
-    expect(proposeThreshold('lanzamiento', DEFAULT_THRESHOLDS).proposal).toMatchObject({ key: 'lanzamientoFactorCpa', from: 2, to: 3 });
+  it('un paso por regla (tanda 6: por regla, no por tipo), redondeado; los α ÷ 3', () => {
+    expect(proposeThreshold('ritmo', DEFAULT_THRESHOLDS).proposal).toMatchObject({ key: 'ritmoBanda', from: 0.1, to: 0.15, rule: 'ritmo' });
+    expect(proposeThreshold('racha', DEFAULT_THRESHOLDS).proposal).toMatchObject({ key: 'medicionAlfa', from: 0.001, to: 0.000333 });
+    expect(proposeThreshold('pausado', DEFAULT_THRESHOLDS).proposal).toMatchObject({ key: 'pausadoPct', from: 0.1, to: 0.2 });
+    expect(proposeThreshold('parada_dia', DEFAULT_THRESHOLDS).proposal).toMatchObject({ key: 'caidaPct', from: 0.7, to: 0.8 });
+    expect(proposeThreshold('sin_lead', DEFAULT_THRESHOLDS).proposal).toMatchObject({ key: 'lanzamientoFactorCpa', from: 2, to: 3 });
   });
 
   it('en el límite no propone; los hechos y el cambio ajeno no tienen umbral', () => {
-    expect(proposeThreshold('campana_parada_desbocada', { ...DEFAULT_THRESHOLDS, caidaPct: 0.95 }).proposal?.to).toBe(0.99);
-    const atMax = proposeThreshold('campana_parada_desbocada', { ...DEFAULT_THRESHOLDS, caidaPct: 0.99 });
+    expect(proposeThreshold('parada_dia', { ...DEFAULT_THRESHOLDS, caidaPct: 0.95 }).proposal?.to).toBe(0.99);
+    const atMax = proposeThreshold('parada_dia', { ...DEFAULT_THRESHOLDS, caidaPct: 0.99 });
     expect(atMax.proposal).toBeNull();
     expect(atMax.reason).toMatch(/límite/);
-    expect(proposeThreshold('medicion_rota', { ...DEFAULT_THRESHOLDS, medicionAlfa: 0.00001 }).proposal).toBeNull();
+    expect(proposeThreshold('racha', { ...DEFAULT_THRESHOLDS, medicionAlfa: 0.00001 }).proposal).toBeNull();
     expect(proposeThreshold('landing_caida', DEFAULT_THRESHOLDS)).toMatchObject({ proposal: null, reason: expect.stringMatching(/hecho comprobado/) });
     expect(proposeThreshold('cambio_ajeno', DEFAULT_THRESHOLDS).proposal).toBeNull();
   });
@@ -111,24 +113,26 @@ describe('G7: recuento por regla y por cuenta', () => {
     ['a1', 'Clínica'],
     ['a2', 'Fontanería']
   ]);
-  const f = (kind: FindingFact['kind'], accountId: string, cls: FindingFact['cls'], day: string, hours: number | null = 2, resolvedAlone = false): FindingFact => ({ kind, accountId, cls, startedAt: at(`${day}T08:00:00Z`), hours, resolvedAlone });
+  const f = (kind: FindingFact['kind'], accountId: string, cls: FindingFact['cls'], day: string, hours: number | null = 2, resolvedAlone = false, rule?: string): FindingFact => ({ kind, accountId, cls, startedAt: at(`${day}T08:00:00Z`), hours, resolvedAlone, rule });
 
-  it('ritmo ruidoso con el ruido en una cuenta: propuesta y aviso de concentración; mediana de horas', () => {
+  it('ritmo ruidoso con el ruido en una cuenta: aviso de concentración y SIN propuesta (tanda 6); mediana de horas', () => {
     const facts = [
-      f('ritmo_gasto', 'a1', 'ruido', '2026-11-01', 1),
-      f('ritmo_gasto', 'a1', 'ruido', '2026-11-02', 3),
-      f('ritmo_gasto', 'a1', 'ruido', '2026-11-03', 5),
-      f('ritmo_gasto', 'a1', 'ruido', '2026-11-04', 7),
-      f('ritmo_gasto', 'a2', 'ruido', '2026-11-05', 9),
-      f('ritmo_gasto', 'a2', 'util', '2026-11-06', 11),
-      f('ritmo_gasto', 'a2', 'sin_respuesta', '2026-11-07', null, true),
+      f('ritmo_gasto', 'a1', 'ruido', '2026-11-01', 1, false, 'ritmo'),
+      f('ritmo_gasto', 'a1', 'ruido', '2026-11-02', 3, false, 'ritmo'),
+      f('ritmo_gasto', 'a1', 'ruido', '2026-11-03', 5, false, 'ritmo'),
+      f('ritmo_gasto', 'a1', 'ruido', '2026-11-04', 7, false, 'ritmo'),
+      f('ritmo_gasto', 'a2', 'ruido', '2026-11-05', 9, false, 'ritmo'),
+      f('ritmo_gasto', 'a2', 'util', '2026-11-06', 11, false, 'ritmo'),
+      f('ritmo_gasto', 'a2', 'sin_respuesta', '2026-11-07', null, true, 'ritmo'),
       f('medicion_rota', 'a1', 'util', '2026-11-01')
     ];
     const r = tallyUsefulness(facts, [], { from, decidedAt: {}, names, t: DEFAULT_THRESHOLDS });
     const ritmo = r.ritmo_gasto;
     expect(ritmo).toMatchObject({ util: 1, ruido: 5, sinRespuesta: 1, resueltoSolo: 1, decided: 6, useful: 1, verdict: 'ruidosa', medianHours: 6 });
-    expect(ritmo.proposal).toMatchObject({ key: 'ritmoBanda', to: 0.15 });
     expect(ritmo.concentration).toMatch(/Clínica.*4 de 5/);
+    // Fable (tanda 5 §3): con el ruido concentrado en una cuenta no se propone cambiar el umbral de todas.
+    expect(ritmo.proposal).toBeNull();
+    expect(ritmo.noProposal).toMatch(/No se propone cambiar el umbral de todas las cuentas.*El cliente lo quiere así.*Falsa alarma/);
     expect(ritmo.accounts.map((a) => [a.name, a.useful, a.decided])).toEqual([
       ['Clínica', 0, 4],
       ['Fontanería', 1, 2]
@@ -258,14 +262,16 @@ describe('Calibración en tabla propia y G7 de extremo a extremo (con la base)',
         .returning();
       if (response) await db.insert(adsFindingResponses).values({ tenantId: tid, findingId: row.id, response, reason: 'prueba', createdAt: new Date(row.episodeStartedAt.getTime() + 4 * 3_600_000) });
     };
-    for (let i = 0; i < 6; i++) await mk(i, 'no_es_problema');
+    // Tanda 6: el ruido tiene que salir en al menos 2 cuentas y no concentrarse en una (3 y 3).
+    for (let i = 0; i < 6; i++) await mk(i, 'no_es_problema', i < 3 ? a1 : a2);
     await mk(6, 'hecho', a2);
     await mk(7, null);
     const v = await usefulnessView(tid);
     expect(v.simulated).toBe(true);
     const ritmo = v.kinds.find((k) => k.kind === 'ritmo_gasto')!;
     expect(ritmo).toMatchObject({ useful: 1, decided: 7, ruido: 6, sinRespuesta: 1, resueltoSolo: 1, verdict: 'ruidosa', medianHours: 4 });
-    expect(ritmo.proposal).toMatchObject({ key: 'ritmoBanda', from: 0.1, to: 0.15 });
+    expect(ritmo.proposal).toMatchObject({ key: 'ritmoBanda', from: 0.1, to: 0.15, rule: 'ritmo' });
+    expect(ritmo.noiseByRule).toEqual([{ rule: 'ritmo', label: 'ritmo del mes', noise: 6 }]);
     // Si la persona vio otra cifra, no se aplica.
     const apply = (key: keyof typeof DEFAULT_THRESHOLDS, value: number) => saveAlertSettings(tid, { thresholds: { [key]: value } }, 'prueba');
     await expect(decideThresholdProposal(tid, 'ritmo_gasto', 'aprobada', { key: 'ritmoBanda', to: 0.2 }, { id: 0, name: 'Prueba' }, null, apply)).rejects.toThrow(/ha cambiado/);
