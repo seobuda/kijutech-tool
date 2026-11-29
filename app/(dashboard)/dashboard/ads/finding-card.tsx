@@ -6,11 +6,11 @@
 import Link from 'next/link';
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { CircleCheck, Clock, TriangleAlert } from 'lucide-react';
+import { CircleCheck, Clock, RotateCcw, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/page';
-import { respondAdsFindingAction } from '@/lib/ads/actions';
+import { reopenAdsFindingAction, respondAdsFindingAction } from '@/lib/ads/actions';
 import type { FindingView } from '@/lib/ads/views';
 import { GoldenFromFinding } from './golden-cases';
 
@@ -59,6 +59,18 @@ export function FindingCard({ f, canEdit, showAccount = true, canGolden }: { f: 
         router.refresh();
       } else setMsg({ ok: false, text: r.error });
     });
+
+  // U3: deshacer la última respuesta (silenciado) o reabrir un descartado. Lo que cerró la herramienta no se reabre.
+  const reopen = () =>
+    start(async () => {
+      if (f.status === 'descartado' && !confirm('Vuelve a la bandeja como abierto y se quita el descarte de esta causa. ¿Reabrir?')) return;
+      const r = await reopenAdsFindingAction(f.id);
+      setMsg(r.ok ? { ok: true, text: r.message } : { ok: false, text: r.error });
+      if (r.ok) router.refresh();
+    });
+  const lastResp = f.responses[f.responses.length - 1];
+  const lastReopen = f.reopened[f.reopened.length - 1];
+  const undoable = (f.status === 'silenciado' || f.status === 'descartado') && Boolean(lastResp) && (!lastReopen || lastReopen.at < lastResp.at);
 
   const choose = (key: ResponseKey) => {
     setMsg(null);
@@ -118,17 +130,29 @@ export function FindingCard({ f, canEdit, showAccount = true, canGolden }: { f: 
       )}
       {f.related.length > 0 && <p className="mt-2 text-xs text-muted-foreground">También visto (queda dentro de este, que manda): {f.related.join(' · ')}</p>}
 
-      {f.responses.length > 0 && (
+      {(f.responses.length > 0 || f.reopened.length > 0) && (
         <ul className="mt-2 space-y-0.5 text-xs text-muted-foreground">
-          {f.responses.map((r, i) => (
-            <li key={i}>
-              {fmtDate(r.at)} · <span className="font-medium text-foreground">{r.label}</span>
-              {r.user ? ` (${r.user})` : ''}
-              {r.until ? ` · hasta el ${r.until}` : ''}
-              {r.reason ? ` · «${r.reason}»` : ''}
-            </li>
-          ))}
+          {[...f.responses.map((r) => ({ at: r.at, node: <><span className="font-medium text-foreground">{r.label}</span>{r.user ? ` (${r.user})` : ''}{r.until ? ` · hasta el ${r.until}` : ''}{r.reason ? ` · «${r.reason}»` : ''}</> })), ...f.reopened.map((x) => ({ at: x.at, node: <><span className="font-medium text-foreground">Reabierto</span>{x.by ? ` (${x.by})` : ''}{x.undid ? ` · deshizo «${x.undid}»` : ''}</> }))]
+            .sort((a, b) => a.at.localeCompare(b.at))
+            .map((e, i) => (
+              <li key={i}>
+                {fmtDate(e.at)} · {e.node}
+              </li>
+            ))}
         </ul>
+      )}
+
+      {canEdit && undoable && lastResp && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-sm">
+          <span>
+            Marcado como <strong>{lastResp.label}</strong>
+            {lastResp.user ? ` por ${lastResp.user}` : ''} el {fmtDate(lastResp.at)}
+            {f.status === 'descartado' ? ' (descartado: no se vuelve a avisar de esta causa)' : ''}
+          </span>
+          <Button size="sm" variant="outline" disabled={pending} onClick={reopen}>
+            <RotateCcw aria-hidden /> {f.status === 'descartado' ? 'Reabrir' : 'Deshacer'}
+          </Button>
+        </div>
       )}
 
       {canEdit && live && (

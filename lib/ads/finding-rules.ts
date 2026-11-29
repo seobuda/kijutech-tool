@@ -1160,6 +1160,40 @@ export function responseEffect(kind: string, input: { reason?: string | null; un
   }
 }
 
+// --- Reabrir / deshacer una respuesta (U3 de la revisión del 29 nov) ---------------------------------------------------
+
+/** Rastro de cada reapertura, guardado en `evidence.reopened` (la evaluación lo conserva al refrescar la evidencia). */
+export type ReopenEntry = { at: string; userId: number; by: string; from: string; undid: string | null };
+export const REOPEN_TRAIL_MAX = 20;
+
+/**
+ * Deshacer una respuesta: solo se reabre lo que cerró o silenció una persona (silenciado o descartado). Lo que resolvió la
+ * herramienta (la regla dejó de verlo) no se reabre a mano: si vuelve a pasar, se abre solo. Devuelve el cambio del
+ * hallazgo (abierto, sin silencio ni fecha de cierre) y el mensaje de «qué pasa ahora».
+ */
+export function reopenEffect(
+  f: { status: string; evidence: unknown },
+  ctx: { now: Date; user: { id: number; name: string | null; email: string }; lastResponse: string | null; liveDuplicate: boolean }
+): { ok: true; status: 'abierto'; evidence: Record<string, unknown>; entry: ReopenEntry; message: string } | { ok: false; error: string } {
+  if (f.status === 'abierto') return { ok: false, error: 'Ese hallazgo ya está abierto.' };
+  if (f.status === 'resuelto') return { ok: false, error: 'Lo cerró la herramienta porque la regla dejó de verlo: si vuelve a pasar, se abre solo.' };
+  if (f.status !== 'silenciado' && f.status !== 'descartado') return { ok: false, error: 'Ese hallazgo no se puede reabrir.' };
+  if (ctx.liveDuplicate) return { ok: false, error: 'Ya hay otro hallazgo abierto por la misma causa: responde en ese.' };
+  const ev = (f.evidence && typeof f.evidence === 'object' ? f.evidence : {}) as Record<string, unknown>;
+  const prev = Array.isArray(ev.reopened) ? (ev.reopened as ReopenEntry[]) : [];
+  const undid = ctx.lastResponse;
+  const entry: ReopenEntry = { at: ctx.now.toISOString(), userId: ctx.user.id, by: ctx.user.name || ctx.user.email, from: f.status, undid };
+  const label = undid && (RESPONSES as readonly string[]).includes(undid) ? RESPONSE_LABEL[undid as ResponseKind] : null;
+  const extra = undid === 'encargar' ? ' El encargo que se creó sigue existiendo: anúlalo a mano si ya no hace falta.' : undid === 'posponer' ? ' El aplazamiento sigue contando para el máximo de dos.' : '';
+  return {
+    ok: true,
+    status: 'abierto',
+    evidence: { ...ev, reopened: [...prev, entry].slice(-REOPEN_TRAIL_MAX) },
+    entry,
+    message: `Reabierto${label ? ` (deshecho «${label}»)` : ''}: vuelve a la bandeja como abierto y la próxima evaluación lo comprueba de nuevo.${extra}`
+  };
+}
+
 // --- Revisión de cuenta y objetivo provisional (§7) --------------------------------------------------------------------
 
 export const REVIEW_DAYS: Record<string, number> = { A: 7, B: 14, C: 30 };

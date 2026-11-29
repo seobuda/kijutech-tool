@@ -220,7 +220,7 @@ export default async function AdsAccountPage({ params }: { params: Promise<{ acc
             <summary className="cursor-pointer text-sm text-muted-foreground">Cerrados en los últimos 30 días ({closed.length})</summary>
             <div className="mt-3 space-y-3">
               {closed.map((f) => (
-                <FindingCard key={f.id} f={f} canEdit={false} canGolden={canEdit} showAccount={false} />
+                <FindingCard key={f.id} f={f} canEdit={canEdit} canGolden={canEdit} showAccount={false} />
               ))}
             </div>
           </details>

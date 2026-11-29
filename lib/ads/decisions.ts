@@ -4,7 +4,7 @@ import 'server-only';
 // permiso antes de llamarlas): responder a un hallazgo (7.4), marcar una cuenta como revisada y fijar el objetivo
 // provisional congelado (2.2, §7). Nada de esto escribe en Google Ads.
 import { workSource } from '@/lib/core/capabilities';
-import { nextReviewDate, provisionalGoal, responseEffect } from '@/lib/ads/finding-rules';
+import { nextReviewDate, provisionalGoal, reopenEffect, responseEffect } from '@/lib/ads/finding-rules';
 import * as fs from '@/lib/ads/findings-store';
 import { addDays, zonedParts } from '@/lib/ads/rules';
 import { clientLevels, getAccount, getSettingsRow } from '@/lib/ads/store';
@@ -48,6 +48,32 @@ export async function respondToFinding(tenantId: string, user: Who, findingId: s
   await fs.insertResponse({ tenantId, findingId: f.id, userId: user.id, response: kind, reason, until: r.effect.until });
   await fs.updateFinding(tenantId, f.id, { status: r.effect.status, silencedUntil: r.effect.silencedUntil, ...(r.effect.status === 'descartado' ? { resolvedAt: now } : {}) });
   return { message, taskUrl };
+}
+
+/**
+ * U3: deshacer una respuesta o reabrir un descartado. Quita el silencio y la fecha de cierre que puso la respuesta (con eso
+ * deja de contar como descarte activo de su causa) y deja rastro de quién y cuándo en la evidencia. La respuesta original
+ * se conserva en su historial.
+ */
+export async function reopenFinding(tenantId: string, user: Who, findingId: string, now: Date = new Date()): Promise<{ message: string }> {
+  const f = await fs.getFinding(tenantId, findingId);
+  if (!f) throw new AdsDecisionError('Ese hallazgo ya no existe.');
+  const responses = await fs.responsesFor(tenantId, [f.id]);
+  const lastResponse = responses[responses.length - 1]?.response ?? null;
+  const liveDuplicate = f.status === 'descartado' ? await fs.liveByCause(tenantId, f.causeKey, f.id) : false;
+  const r = reopenEffect(f, { now, user, lastResponse, liveDuplicate });
+  if (!r.ok) throw new AdsDecisionError(r.error);
+  let done = false;
+  try {
+    done = await fs.reopenFindingRow(tenantId, f.id, f.status, r.evidence);
+  } catch (e) {
+    // Índice único de causa viva: otro hallazgo de la misma causa se abrió entre la lectura y la escritura.
+    const code = (e as { code?: string; cause?: { code?: string } })?.code ?? (e as { cause?: { code?: string } })?.cause?.code;
+    if (code === '23505') throw new AdsDecisionError('Ya hay otro hallazgo abierto por la misma causa: responde en ese.');
+    throw e;
+  }
+  if (!done) throw new AdsDecisionError('El hallazgo cambió mientras tanto: recarga la página.');
+  return { message: r.message };
 }
 
 /** «Marcar revisada»: nota de una línea y próxima revisión según el nivel del cliente (A 7, B 14, C 30 días). */

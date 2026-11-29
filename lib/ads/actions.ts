@@ -9,7 +9,7 @@ import { publicError } from '@/lib/errors';
 import { AdsApiError } from '@/lib/ads/client';
 import { testConnection } from '@/lib/ads/access';
 import { AdsSettingsError, connectionFor, removeCredentials, saveAlertSettings, saveCredentials, saveDeveloperToken, saveGeneral, type AlertInput, type GeneralInput } from '@/lib/ads/settings';
-import { AdsDecisionError, respondToFinding, reviewAccount, setProvisionalGoal } from '@/lib/ads/decisions';
+import { AdsDecisionError, reopenFinding, respondToFinding, reviewAccount, setProvisionalGoal } from '@/lib/ads/decisions';
 import { evaluateAll } from '@/lib/ads/findings';
 import { AdsAuditError, confirmFichaFact, markAuditRead, respondToAuditItem, runAudit } from '@/lib/ads/audit';
 import { closeAccountFindings, latestGoal } from '@/lib/ads/findings-store';
@@ -191,6 +191,18 @@ export async function respondAdsFindingAction(findingId: string, response: strin
     return { ok: true, message: r.message, taskUrl: r.taskUrl ?? null };
   } catch (e) {
     return fail2(e, 'No se pudo guardar la respuesta');
+  }
+}
+
+/** U3 (revisión del 29 nov): «Deshacer» una respuesta o «Reabrir» un descartado. De edición, como responder. */
+export async function reopenAdsFindingAction(findingId: string): Promise<Ok<{ message: string }>> {
+  try {
+    const user = await requirePermission('edit');
+    const r = await reopenFinding(user.tenantId, user, String(findingId ?? ''));
+    refresh2();
+    return { ok: true, message: r.message };
+  } catch (e) {
+    return fail2(e, 'No se pudo reabrir el hallazgo');
   }
 }
 

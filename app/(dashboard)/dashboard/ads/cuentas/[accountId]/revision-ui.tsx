@@ -3,6 +3,7 @@
 // Google Ads · paso 7: piezas con botones del guion de revisión, del mes y del informe. Cerrar la revisión (nota + minutos),
 // anotar y resolver lo que se pidió al cliente, aviso al cliente (borrador que pasa a aprobación, nunca sale solo), copiar
 // textos, registrar minutos, cerrar el mes, editar el informe y pasarlo a aprobación. Tras cada acción se dice qué pasó.
+import { esEcho, formatEs, parseEsNumber } from '@/lib/ads/es-number';
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { CircleCheck, ClipboardCopy, Clock, Lock, RefreshCw, Save, Send, TriangleAlert } from 'lucide-react';
@@ -326,6 +327,7 @@ export function CloseMonthForm({ accountId, month, spend, currency }: { accountI
   const router = useRouter();
   const [pending, start] = useTransition();
   const [invoice, setInvoice] = useState('');
+  const invoiceNum = parseEsNumber(invoice);
   const [notes, setNotes] = useState('');
   const [msg, setMsg] = useState<Msg>(null);
   return (
@@ -334,8 +336,9 @@ export function CloseMonthForm({ accountId, month, spend, currency }: { accountI
       onSubmit={(e) => {
         e.preventDefault();
         start(async () => {
-          if (!confirm('Se congelarán las cifras del mes (ya no se recalcularán). ¿Cerrar el mes?')) return;
-          const r = await closeAdsMonthAction(accountId, month, invoice.trim() ? Number(invoice.includes(',') ? invoice.replace(/\./g, '').replace(',', '.') : invoice) : null, notes || null);
+          if (invoice.trim() && invoiceNum === null) return setMsg({ ok: false, text: 'No se entiende el importe de la factura (p. ej. 1.500,25).' });
+          if (!confirm(`Se congelarán las cifras del mes (ya no se recalcularán)${invoiceNum !== null ? ` con la factura ${esEcho(invoiceNum, 'money', currency).slice(2)}` : ''}. ¿Cerrar el mes?`)) return;
+          const r = await closeAdsMonthAction(accountId, month, invoiceNum, notes || null);
           setMsg(r.ok ? { ok: true, text: r.message } : { ok: false, text: r.error });
           if (r.ok) router.refresh();
         });
@@ -344,7 +347,8 @@ export function CloseMonthForm({ accountId, month, spend, currency }: { accountI
       <div className="grid gap-2 sm:grid-cols-[12rem_1fr]">
         <label className="flex flex-col gap-1 text-sm">
           Factura de Google (opcional)
-          <Input value={invoice} onChange={(e) => setInvoice(e.target.value.replace(/[^0-9.,]/g, ''))} inputMode="decimal" placeholder={`${spend.toFixed(2)} ${currency ?? ''}`} />
+          <Input value={invoice} onChange={(e) => setInvoice(e.target.value.replace(/[^0-9.,]/g, ''))} inputMode="decimal" placeholder={`${formatEs(spend, 2, 2)} ${currency ?? ''}`} />
+          {invoice.trim() !== '' && <span className={invoiceNum === null ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}>{invoiceNum === null ? 'No se entiende la cifra (p. ej. 1.500,25)' : esEcho(invoiceNum, 'money', currency)}</span>}
         </label>
         <label className="flex flex-col gap-1 text-sm">
           Nota (opcional)

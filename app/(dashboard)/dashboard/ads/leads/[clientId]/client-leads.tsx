@@ -2,6 +2,7 @@
 
 // Leads de un cliente (paquete D). Cada bloque guarda por separado y dice qué ha pasado. La lista semanal la envía una
 // persona («Enviar» la entrega a Comunicaciones con la política de aprobación) y las marcas las confirma una persona.
+import { esEcho, parseEsNumber, toEsInput } from '@/lib/ads/es-number';
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -311,9 +312,9 @@ function ListCard({ l, canEdit, pending, run }: { l: ListView; canEdit: boolean;
 function LeadRow({ l, canEdit, isAdmin, pending, run }: { l: ClientLeadsView['links'][number]; canEdit: boolean; isAdmin: boolean; pending: boolean; run: (fn: () => Promise<Res>, ok: string) => void }) {
   const [stage, setStage] = useState<LeadStage>(l.stage);
   const [reason, setReason] = useState<InvalidReason>(l.invalidReason ?? 'otro');
-  const [value, setValue] = useState(l.value === null ? '' : String(l.value));
+  const [value, setValue] = useState(toEsInput(l.value));
   const [service, setService] = useState(l.service ?? '');
-  const dirty = stage !== l.stage || (stage === 'no_valido' && reason !== l.invalidReason) || value !== (l.value === null ? '' : String(l.value)) || service !== (l.service ?? '');
+  const dirty = stage !== l.stage || (stage === 'no_valido' && reason !== l.invalidReason) || value !== toEsInput(l.value) || service !== (l.service ?? '');
   return (
     <tr className="border-t align-top">
       <td className="py-1.5 pr-2 text-xs">{new Date(l.submittedAt).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}{l.isTest && <Badge className="ml-1">prueba</Badge>}</td>
@@ -341,7 +342,12 @@ function LeadRow({ l, canEdit, isAdmin, pending, run }: { l: ClientLeadsView['li
                 ))}
               </select>
             )}
-            {stage === 'venta' && <Input className="h-7 w-24" placeholder="Valor" value={value} onChange={(e) => setValue(e.target.value)} />}
+            {stage === 'venta' && (
+              <span className="inline-flex flex-col">
+                <Input className="h-7 w-24" placeholder="Valor" value={value} onChange={(e) => setValue(e.target.value)} inputMode="decimal" />
+                {value.trim() !== '' && <span className={parseEsNumber(value) === null ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}>{parseEsNumber(value) === null ? 'Cifra no válida' : esEcho(parseEsNumber(value), 'money')}</span>}
+              </span>
+            )}
             <Input className="h-7 w-28" placeholder="Servicio" value={service} onChange={(e) => setService(e.target.value)} />
           </div>
         ) : (
@@ -354,7 +360,7 @@ function LeadRow({ l, canEdit, isAdmin, pending, run }: { l: ClientLeadsView['li
       <td className="py-1.5 pr-2 text-xs">
         <div className="flex gap-1">
           {canEdit && dirty && (
-            <Button size="sm" disabled={pending} onClick={() => run(() => markLeadAction(l.id, { stage, invalidReason: stage === 'no_valido' ? reason : null, value: value === '' ? null : Number(value), service: service || null }), 'Marcado.')}>
+            <Button size="sm" disabled={pending || (stage === 'venta' && value.trim() !== '' && parseEsNumber(value) === null)} onClick={() => run(() => markLeadAction(l.id, { stage, invalidReason: stage === 'no_valido' ? reason : null, value: value.trim() === '' ? null : parseEsNumber(value), service: service || null }), 'Marcado.')}>
               Guardar
             </Button>
           )}

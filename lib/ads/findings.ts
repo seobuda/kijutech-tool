@@ -122,7 +122,8 @@ export async function applyRuleResults(tenantId: string, acc: AdsAccount | null,
     const expired = f.status === 'silenciado' && f.silencedUntil && f.silencedUntil < now;
     await fs.updateFinding(tenantId, f.id, {
       title: d.title.slice(0, 300),
-      evidence: { ...evidenceOf(d), ...extra, ...(expired ? { vencido: true } : {}) },
+      // U3: el rastro de reaperturas («quién y cuándo») sobrevive al refresco de la evidencia.
+      evidence: { ...evidenceOf(d), ...extra, ...(expired ? { vencido: true } : {}), ...(Array.isArray((f.evidence as { reopened?: unknown })?.reopened) ? { reopened: (f.evidence as { reopened: unknown[] }).reopened } : {}) },
       exposure: d.exposure === null ? null : d.exposure.toFixed(2),
       severity: d.severity,
       channel: d.channel,
