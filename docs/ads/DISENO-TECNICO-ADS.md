@@ -2238,3 +2238,67 @@ salida: unos 0,009 $ con el precio de reserva que anota la herramienta (1 $ / 5 
 0,07 $ por cuenta y lote, y solo la primera vez: la caché de 90 días evita repetir. 25 cuentas × 4 lotes al mes, todo
 nuevo, ≈ 7 $; en régimen, mucho menos. El tope mensual de IA de Ads se comprueba antes de cada llamada como hasta ahora, y
 el lote enseña ya lo gastado por el juez («… $ de IA»).
+
+## Tanda 2: correcciones de la revisión experta
+
+Revisión de Fable de la tanda 2 (29 nov 2026): seis bloqueantes (B1-B6) y tres ajustes del revisor de código, hechos antes
+de desplegar. Lo que la revisión manda a la tanda 3 (festivos precargados, guardas extra de la parada, días de servicio en
+la desbocada del mes, G3 solo con «aprendiendo» y el juez con la medición inflada) **no** está aquí. Ningún umbral está
+calibrado todavía: los decide la repetición de 90 días (N1).
+
+**B1 · D10, ritmo del mes: forma de 4 semanas, nivel de los últimos 7 días.** La proyección por día de la semana usaba el
+nivel de gasto de 28 días: tras bajar el presupuesto el día 1 proyectaba con el gasto de antes y pedía bajarlo otra vez.
+Ahora `weekdaySpend` devuelve también la forma (gasto de cada día de la semana ÷ la media de los 7) y solo cuenta desde el
+primer día con gasto de la ventana (una cuenta nueva no arrastra ceros). `monthPace` toma el nivel de los 7 últimos días
+completos: nivel = Σ coste ÷ Σ forma de su día de la semana; resto del mes = Σ forma × nivel. Si en esos 7 días cambió el
+importe de un presupuesto activo (`accountBudgetChangeDays`, sobre `budgetChangeDays`), solo cuentan los días posteriores;
+con menos de 3, el ritmo queda «sin comprobar» (`pending`, con el motivo, y `uncheckedCauses` con la causa `ritmo:` para no
+resolver a ciegas un aviso vivo). El agotado sigue mirándose. Cartera carga los cambios de presupuesto de 9 días
+(`budgetChangesByAccount`) y marca «presupuesto recién cambiado». El historial de cambios del motor pasa de 30 a 32 días
+(la desbocada del mes del día 31). Pruebas con valores a mano: bajada de 50 a 35 el día 1 (proyección 1.072,70 frente a
+1.050, no avisa), subida con acuerdo (1.461,29 frente a 1.500, no avisa «por debajo»), cuenta con 10 días de gasto (630
+frente a 450, avisa; antes ~418, falso negativo) y cambio hace 1 día (sin comprobar; con 3 días detrás ya se mira).
+
+**B2 · D9, medición inflada.** Umbral nuevo `medicionInfladaRatioSenal` = 1,5 (límites 1,2-10): con segunda señal basta
+1,5 veces la tasa, sin ella se siguen pidiendo 2. Las señales se calculan antes del filtro, también en `keepAlive`. La
+alarma sin segunda señal ya no afirma «inflada»: título «Conversiones muy por encima de lo normal: comprueba que no se
+cuentan de más», confianza media, nivel `alarma_sola` (el diagnóstico la trata como no firme) y sin la frase de Smart
+Bidding. «Medición inflada» a secas solo con alarma y una señal que lo prueba (recuento «todas», más conversiones que
+clics o el CRM); con un cambio de acción como única señal, «Posible medición inflada». El CRM se compara con la suma de
+todas las acciones principales sin llamada de la ventana (`obsAll`), no con las de una sola: formulario con 30 contadas y
+otra acción con 14, CRM con 25 → 25 < 0,7 × 44 = 30,8 → señal «crm» (antes 25 ≥ 21 y callaba).
+
+**B3 y B4 · D8, cola del juez.** `judgeOrder` da la cola entera por prioridad (poco parecidos con media plaza, luego por
+gasto) hasta `JUDGE_SELECT_MAX` = 2.000 para la consulta de caché; `judgeTerms` recibe `maxNew` y una semilla. `judgeQueue`
+quita lo que ya tiene veredicto en caché, se queda con `maxNew` (200) preguntas nuevas y las mezcla con una huella estable
+(FNV-1a de 32 bits con el remate de MurmurHash3; sin el remate, términos que solo difieren en la última letra caían juntos)
+de `cuenta|día`: mismo lote, mismo orden (caché y pruebas estables), y cada día otro reparto. Con 100 poco parecidos y 100
+de gasto, los lotes de 25 llevan 9, 11, 13, 16, 14, 12, 12 y 13 de los primeros (antes, 25, 25, 25, 25 y luego 0), así que
+la guarda de lote anómalo (> 60 % «ajeno») ya no anula los primeros lotes por construcción. En simulado se «preguntan» los
+`maxNew` primeros, como en real el primer lote. El lote dice «quedan N términos de la cola por juzgar: entran en el
+siguiente lote» (N = buscados − con veredicto). **Medir en el primer lote real** cuántos lotes caen en «lote anómalo»: si
+pasa de 1 de cada 10, subir la guarda a 0,75 con un mínimo de 2 «relacionado».
+
+**B5 · D7, «gratis» sola nunca con un clic.** La frase cuyo fragmento es «gratis/gratuito» sola va siempre R2, aunque tenga
+3 términos sin servicio: bloquearía también «presupuesto gratis fontanero», que aún no ha aparecido y que `conflict()` y la
+comprobación de términos buenos no pueden ver. Las exactas de cada término siguen como estaban. `FREE_IS_INTENT` suma
+`cita`, `citas`, `instalacion`, `asesoramiento` e `informacion`. «curso» con 3 términos sin servicio sigue R1.
+
+**B6 · D3, desbocada del día por el exceso.** `desbocadaDiaFactor` pasa de 2 a 2,1 (margen del 5 % por clics que llegan
+tarde al informe; sin verificar con una cuenta real) e interrumpe solo si el exceso sobre ese umbral (gasto − 2,1 ×
+presupuesto) llega a 3 × el suelo (15 €). Con 10 €/día: 20,40 € nada; 22 € parte; 40 € interrupción. La exposición sigue
+siendo lo que pasa del doble (lo que Google abona).
+
+**Revisor de código · G3.** `applyBiddingContext` rebaja solo la desbocada del latido (`desbocada:`). La del día y la del mes
+(`desbocadadia:`, `desbocadames:`) y el presupuesto agotado (`agotado:`, de cualquier ámbito) comparan con el presupuesto:
+mencionan el estado de la puja y dicen que no los hace menos ciertos, sin bajar la confianza. La prueba usaba la causa vieja
+`desbocada3d`; ahora prueba `desbocada` y las tres excluidas.
+
+**Decisiones tomadas por su cuenta (reversibles, todo código).**
+1. Alarma con un cambio de acción como única señal: título «Posible medición inflada», pero confianza alta (es alarma con
+   señal). Fable solo pedía rebajar la alarma sin señal.
+2. El «agotado» y la desbocada del día y del mes no se rebajan, pero sí se menciona el estado de la puja (no se calla).
+3. Huella con remate fmix32 en vez de FNV a secas: la propuesta de Fable (FNV) no mezclaba lo bastante con términos
+   parecidos (lo vio la prueba: un lote salía con 25 de 25).
+4. Cartera carga los cambios de presupuesto para que su previsión coincida con la regla (consulta pequeña: 9 días,
+   solo `CAMPAIGN_BUDGET`).
