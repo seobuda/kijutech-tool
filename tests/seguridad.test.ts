@@ -82,7 +82,7 @@ import { pinMoneyPageAction, unpinMoneyPageAction } from '@/lib/seo/cambios-acti
 import { generateIdeasAction, runDemandNowAction, setIdeaStatusAction } from '@/lib/seo/demanda-actions';
 import { briefToTaskAction, markBriefUsedAction, requestBriefAction, retryBriefAction, setBriefStatusAction } from '@/lib/seo/contenido-actions';
 import { checkOldPhonesNowAction } from '@/lib/seo/local-actions';
-import { addAdsClosureAction, deleteAdsClosureAction, saveAdsGoldenCaseAction, addAdsTermListAction, approveAdsTermGroupAction, decideAdsTermsAction, removeAdsTermListAction, runAdsTermsNowAction, confirmAdsFichaFactAction, markAdsAuditReadAction, respondAdsAuditItemAction, runAdsAuditNowAction, evaluateAdsNowAction, linkAdsAccountAction, removeAdsCredentialsAction, respondAdsFindingAction, reopenAdsFindingAction, reviewAdsAccountAction, saveAdsAlertSettingsAction, saveAdsCredentialsAction, saveAdsDeveloperTokenAction, saveAdsSettingsAction, setAdsAccountTrackedAction, setAdsClientLevelAction, setAdsProvisionalGoalAction, startAdsSyncNowAction, testAdsConnectionAction, runAdsCompatProbeAction } from '@/lib/ads/actions';
+import { addAdsClosureAction, deleteAdsClosureAction, saveAdsGoldenCaseAction, addAdsTermListAction, approveAdsTermGroupAction, decideAdsTermsAction, markAdsTermsPastedAction, removeAdsTermListAction, runAdsTermsNowAction, confirmAdsFichaFactAction, markAdsAuditReadAction, respondAdsAuditItemAction, runAdsAuditNowAction, evaluateAdsNowAction, linkAdsAccountAction, removeAdsCredentialsAction, respondAdsFindingAction, reopenAdsFindingAction, reviewAdsAccountAction, saveAdsAlertSettingsAction, saveAdsCredentialsAction, saveAdsDeveloperTokenAction, saveAdsSettingsAction, setAdsAccountTrackedAction, setAdsClientLevelAction, setAdsProvisionalGoalAction, startAdsSyncNowAction, testAdsConnectionAction, runAdsCompatProbeAction } from '@/lib/ads/actions';
 // Google Ads (paso 7): revisión, acuerdo, cierre de mes, informe al cliente, pendientes y minutos.
 import { addAdsPendingAction, closeAdsMonthAction, closeAdsReviewAction, logAdsTimeAction, refreshAdsRevisionAction, saveAdsAgreementAction, saveAdsReportAction, sendAdsNoticeAction, sendAdsReportAction, setAdsPendingStatusAction } from '@/lib/ads/revision-actions';
 // Google Ads · escritura (paquete C, 29 nov 2026).
@@ -429,6 +429,7 @@ const ACCIONES_EDITOR: [string, () => unknown][] = [
   // Google Ads (paso 4): lote de términos (decidir, aprobar el grupo, listas de la cuenta y crear el lote), de edición.
   ['decideAdsTermsAction (Google Ads: decidir términos)', () => decideAdsTermsAction([ZERO], 'aprobada')],
   ['approveAdsTermGroupAction (Google Ads: aprobar grupo de términos)', () => approveAdsTermGroupAction(ZERO, 'fuera_zona')],
+  ['markAdsTermsPastedAction (Google Ads: marcar negativas pegadas a mano)', () => markAdsTermsPastedAction(ZERO)],
   ['addAdsTermListAction (Google Ads: lista de términos)', () => addAdsTermListAction(ZERO, 'no_ofrece', 'calderas')],
   ['removeAdsTermListAction (Google Ads: quitar de la lista)', () => removeAdsTermListAction(ZERO, ZERO)],
   ['runAdsTermsNowAction (Google Ads: crear el lote)', () => runAdsTermsNowAction(ZERO, 'lote')],

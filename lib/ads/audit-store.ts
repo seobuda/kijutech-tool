@@ -160,6 +160,14 @@ export async function createAudit(audit: typeof adsAudits.$inferInsert, items: O
   });
 }
 
+/**
+ * Lote 6C: controles nuevos en una auditoría ya creada (la vigilancia los añade con su primer resultado como «de entrada»,
+ * para que una cuenta auditada antes no tenga que «Repetir» para verlos). La clave única (auditoría, control) evita repetirlos.
+ */
+export async function addItems(auditId: string, items: Omit<typeof adsAuditItems.$inferInsert, 'auditId'>[]): Promise<void> {
+  if (items.length) await db.insert(adsAuditItems).values(items.map((i) => ({ ...i, auditId }))).onConflictDoNothing();
+}
+
 export async function updateAudit(tenantId: string, auditId: string, patch: Partial<typeof adsAudits.$inferInsert>): Promise<void> {
   await db.update(adsAudits).set(patch).where(and(eq(adsAudits.tenantId, tenantId), eq(adsAudits.id, auditId)));
 }

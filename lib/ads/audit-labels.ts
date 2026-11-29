@@ -19,7 +19,10 @@ export const AUDIT_CONTROLS = [
   'paginas_elegidas',
   'autoaplicadas',
   'recomendaciones',
-  'recurso_llamada'
+  'recurso_llamada',
+  // Lote 6C (G6, 29 nov): negativas ya puestas que bloquean lo bueno, y enlaces de sitio rotos.
+  'negativas_bloquean',
+  'enlaces_sitio'
 ] as const;
 export type AuditControl = (typeof AUDIT_CONTROLS)[number];
 export type AuditStatus = 'bien' | 'mal' | 'no_comprobado';
@@ -67,7 +70,9 @@ export const CONTROL_INFO: Record<AuditControl, { tanda: number; label: string; 
   paginas_elegidas: { tanda: 2, label: 'Páginas elegidas por Google', capability: 'LAN-06', risk: 'R2' },
   autoaplicadas: { tanda: 3, label: 'Recomendaciones que se aplican solas', capability: 'EST-01 · EST-06', risk: 'R1' },
   recomendaciones: { tanda: 3, label: 'Recomendaciones de Google, cribadas', capability: 'GOO-06', risk: 'R1' },
-  recurso_llamada: { tanda: 3, label: 'Recurso de llamada', capability: 'LLA-02', risk: 'R1' }
+  recurso_llamada: { tanda: 3, label: 'Recurso de llamada', capability: 'LLA-02', risk: 'R1' },
+  negativas_bloquean: { tanda: 1, label: 'Negativas que bloquean lo que funciona', capability: 'TER-06 · G6', risk: 'R1' },
+  enlaces_sitio: { tanda: 2, label: 'Enlaces de sitio rotos', capability: 'PRO-06 · G6', risk: 'R1' }
 };
 
 export const AUDIT_RESPONSES = ['hecho', 'cliente_lo_quiere', 'no_aplica', 'mas_tarde'] as const;
@@ -97,5 +102,7 @@ export const AUDIT_DATA_LABEL: Record<string, string> = {
   ubicacion_usuario: 'ubicación de quien busca',
   objetivos_geo: 'zona de las campañas',
   terminos: 'términos de búsqueda',
-  recomendaciones: 'recomendaciones de Google'
+  recomendaciones: 'recomendaciones de Google',
+  negativas: 'negativas y palabras clave',
+  enlaces_sitio: 'enlaces de sitio'
 };

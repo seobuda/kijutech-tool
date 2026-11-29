@@ -340,7 +340,8 @@ export async function pasteReply(tenantId: string, listId: string, text: string)
  * Una persona confirma las marcas de la lista. «Bueno» de la lista = VÁLIDO (no cualificado: auditoría Opus, punto 14,
  * para no subir a Google como cualificado un «bueno» de un correo); «venta» = venta. Cierra la lista.
  */
-export async function confirmListMarks(tenantId: string, listId: string, marks: { n: number; stage: LeadStage; invalidReason?: InvalidReason | null }[], by: string): Promise<{ marked: number }> {
+/** Lote 6A (U22): `close` = false guarda las marcas sin cerrar la lista («Guardar marcas»); true las guarda y la cierra. */
+export async function confirmListMarks(tenantId: string, listId: string, marks: { n: number; stage: LeadStage; invalidReason?: InvalidReason | null }[], by: string, opts: { close?: boolean } = {}): Promise<{ marked: number; closed: boolean }> {
   const l = await getList(tenantId, listId);
   if (!l || l.status === 'cerrada' || l.status === 'descartada') throw new AdsLeadError('Esta lista ya está cerrada.');
   const [s, c] = await Promise.all([getLeadSettings(tenantId), getLeadClient(tenantId, l.clientId)]);
@@ -355,8 +356,10 @@ export async function confirmListMarks(tenantId: string, listId: string, marks: 
     await db.update(adsLeadLinks).set({ stage: v.stage, invalidReason: v.invalidReason, stageSource: 'lista', stageBy: by.slice(0, 120), stageAt: new Date() }).where(and(eq(adsLeadLinks.id, linkId), sql`${adsLeadLinks.stageSource} IS DISTINCT FROM ${SUPPRESSED}`));
     marked++;
   }
-  await db.update(adsLeadLists).set({ status: 'cerrada', confirmedBy: by.slice(0, 120), confirmedAt: new Date(), updatedAt: new Date() }).where(eq(adsLeadLists.id, l.id));
-  return { marked };
+  const close = opts.close !== false;
+  if (close) await db.update(adsLeadLists).set({ status: 'cerrada', confirmedBy: by.slice(0, 120), confirmedAt: new Date(), updatedAt: new Date() }).where(eq(adsLeadLists.id, l.id));
+  else await db.update(adsLeadLists).set({ updatedAt: new Date() }).where(eq(adsLeadLists.id, l.id));
+  return { marked, closed: close };
 }
 
 // --- Captura: MED-05 y MED-15 (L.3) -----------------------------------------------------------------------------------

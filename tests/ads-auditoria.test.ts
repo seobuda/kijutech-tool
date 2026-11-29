@@ -253,12 +253,13 @@ describe('ads paso 3: controles puros', () => {
     expect(ctlBaseline(input({ covered, daily }))).toMatchObject({ status: 'bien', data: { cpl: 20, days: 90 } });
   });
 
-  it('todos los controles: 18, uno por clave; la predicción solo en «mal» R2/R3', () => {
+  it('todos los controles (20 desde el lote 6C), uno por clave; la predicción solo en «mal» R2/R3', () => {
     const all = runAuditControls(input({ autoTagging: false }));
     expect(all.map((r) => r.control)).toEqual([...AUDIT_CONTROLS]);
     for (const r of all) if (r.prediction) expect(r.status).toBe('mal');
     expect(all.find((r) => r.control === 'conversiones')?.prediction).not.toBeNull();
-    expect(auditSummary(all).bien + auditSummary(all).mal + auditSummary(all).confirmar + auditSummary(all).no_comprobado).toBe(18);
+    expect(auditSummary(all).bien + auditSummary(all).mal + auditSummary(all).confirmar + auditSummary(all).no_comprobado).toBe(AUDIT_CONTROLS.length);
+    expect(AUDIT_CONTROLS.length).toBe(20);
   });
 });
 
@@ -368,7 +369,7 @@ describe('ads paso 3: auditoría en modo simulado (base de datos real, cuenta de
     // Normalmente «entrada»; si el trabajador de la app ya la hizo al terminar el histórico encolado, «vigilancia».
     expect(r.every((x) => 'mode' in x)).toBe(true);
     expect((await db.select().from(adsAudits).where(eq(adsAudits.tenantId, tid))).length).toBe(5);
-    expect((await db.select().from(adsAuditItems).where(eq(adsAuditItems.tenantId, tid))).length).toBe(5 * 18);
+    expect((await db.select().from(adsAuditItems).where(eq(adsAuditItems.tenantId, tid))).length).toBe(5 * AUDIT_CONTROLS.length);
     // Ningún grupo de datos falló en el simulado.
     expect((await db.select().from(adsAuditData).where(and(eq(adsAuditData.tenantId, tid), eq(adsAuditData.ok, false)))).length).toBe(0);
     // La auditoría no crea hallazgos visibles (la lista cerrada de 15 no crece).
@@ -404,6 +405,11 @@ describe('ads paso 3: auditoría en modo simulado (base de datos real, cuenta de
     await expectStatus('9990000002', 'recomendaciones', 'mal');
     await expectStatus('9990000003', 'recomendaciones', 'bien');
     await expectStatus('9990000005', 'propiedad_accesos', 'no_comprobado');
+    // Lote 6C (G6): negativa que bloquea una palabra clave (Abogados) y enlace de sitio roto (Fontanería).
+    await expectStatus('9990000003', 'negativas_bloquean', 'mal');
+    await expectStatus('9990000001', 'negativas_bloquean', 'bien');
+    await expectStatus('9990000002', 'enlaces_sitio', 'mal');
+    await expectStatus('9990000001', 'enlaces_sitio', 'bien');
     // La predicción previa solo en «mal» R2/R3.
     const all = await db.select().from(adsAuditItems).where(eq(adsAuditItems.tenantId, tid));
     expect(all.filter((i) => i.prediction).every((i) => i.status === 'mal' && (i.risk === 'R2' || i.risk === 'R3'))).toBe(true);

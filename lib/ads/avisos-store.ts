@@ -2,7 +2,7 @@ import 'server-only';
 
 // Módulo Google Ads · Avisos y tareas: acceso a la base de datos (reparto, parte por persona, entregas y propuestas de
 // tarea). Quien llama ya ha comprobado el permiso.
-import { and, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lt, lte, ne, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { adsAccounts, adsAlertDeliveries, adsAlertPeople, adsAlertRoutes, adsFindings, adsTaskProposals, adsTaskRules, clients, type AdsTaskProposalRow } from '@/lib/db/schema';
 
@@ -291,4 +291,16 @@ export async function listOpenProposals(tenantId: string): Promise<ProposalView[
     .orderBy(adsTaskProposals.createdAt)
     .limit(100);
   return rows.map((r) => ({ ...r.p, findingTitle: r.findingTitle, findingStatus: r.findingStatus, accountName: r.accountName, clientName: r.clientName }));
+}
+
+// --- Lote 6C (R11): purga de entregas ------------------------------------------------------------------------------------
+
+/**
+ * Las entregas de avisos se guardan 400 días (la tasa de avisos útiles y el historial miran mucho menos). Nunca borra una
+ * «pendiente» (se retoma si el proceso cayó a mitad) ni la de un hallazgo aún abierto o silenciado (no volvería a avisar). La registra la limpieza semanal del núcleo. Devuelve las filas borradas.
+ */
+export const DELIVERY_KEEP_DAYS = 400;
+export async function purgeDeliveries(tenantId: string, before: Date): Promise<number> {
+  const r = await db.delete(adsAlertDeliveries).where(and(eq(adsAlertDeliveries.tenantId, tenantId), lt(adsAlertDeliveries.createdAt, before), ne(adsAlertDeliveries.status, 'pendiente'), sql`NOT EXISTS (SELECT 1 FROM ads_findings f WHERE f.id = ${adsAlertDeliveries.findingId} AND f.status IN ('abierto', 'silenciado'))`)).returning({ id: adsAlertDeliveries.id });
+  return r.length;
 }

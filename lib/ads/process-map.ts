@@ -189,12 +189,12 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     lane: 'Descargar',
     name: 'Datos de la auditoría de higiene (consultas aisladas)',
     description:
-      'Trabajo «ads.auditar» (paso 3), primera parte: pide aparte lo que necesitan los controles de higiene, en grupos con su propio error: configuración de red, zona y DSA de cada campaña, AI Max y automatización de recursos, fechas de migración de Google, tipos de grupo y de anuncio, suscripciones de recomendaciones, exclusiones de la cuenta, recursos de llamada (diarios); reparto por redes, ubicación del usuario, zonas segmentadas con sus nombres, términos de búsqueda (los 1.000 de más gasto) y recomendaciones con el nivel de optimización (semanales). Si un campo no existe en la v26, solo sus controles quedan «sin comprobar» con el error literal de Google; la estructura diaria y las interrupciones no se tocan.',
+      'Trabajo «ads.auditar» (paso 3), primera parte: pide aparte lo que necesitan los controles de higiene, en grupos con su propio error: configuración de red, zona y DSA de cada campaña, AI Max y automatización de recursos, fechas de migración de Google, tipos de grupo y de anuncio, suscripciones de recomendaciones, exclusiones de la cuenta, recursos de llamada (diarios); reparto por redes, ubicación del usuario, zonas segmentadas con sus nombres, términos de búsqueda (los 1.000 de más gasto) y recomendaciones con el nivel de optimización (semanales). Lote 6C (G6): negativas de campaña, listas de negativas con sus campañas y sus negativas, y las palabras clave activas (semanal); enlaces de sitio de cuenta y de campaña (diario) con una petición GET a cada página como un visitante (15 por pasada, de 5 en 5, siguiendo hasta 3 redirecciones; 404/410 rota a la primera, 5xx o red con dos fallos seguidos a 10 minutos o más; 401/403/429 «no comprobable»; las cuentas simuladas nunca salen a internet). Si un campo no existe en la v26, solo sus controles quedan «sin comprobar» con el error literal de Google; la estructura diaria y las interrupciones no se tocan.',
     status: 'built',
     file: 'lib/ads/audit-queries.ts',
     when: 'Cada 24 h por cuenta (cada grupo cuando le toca por edad: 1 o 7 días), al terminar el histórico de una cuenta nueva y con «Pasar la auditoría ahora».',
     ai: 'Nada.',
-    code: 'Unas 14 operaciones la primera vez y ~7 al día después (≈ 200 al día con 25 cuentas). El cupo agotado para sin contarlo como fallo. Solo lectura (consultas GAQL). Campos marcados «no verificados» en el diseño §13.9. En simulado, un caso de cada control y una ficha simulada por cuenta.',
+    code: 'Unas 19 operaciones la primera vez y ~9 al día después (≈ 250 al día con 25 cuentas; clase de cupo «diaria», «Repetir» la baja a «fondo»). Las 5 consultas del lote 6C están en la sonda de compatibilidad. El cupo agotado para sin contarlo como fallo. Solo lectura (consultas GAQL). Campos marcados «no verificados» en el diseño §13.9. En simulado, un caso de cada control y una ficha simulada por cuenta.',
     tables: ['ads_audit_data']
   },
   {
@@ -202,7 +202,7 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     lane: 'Vigilar',
     name: 'Auditoría de higiene de entrada y vigilancia (EST-07, EST-06)',
     description:
-      'Trabajo «ads.auditar», segunda parte: 18 controles puros por tandas (0 propiedad, accesos y línea base congelada de 90 días; 1 conversiones, lo que caduca en febrero de 2027, AI Max y textos automáticos; 2 socios de búsqueda, Display en Búsqueda, «presencia o interés», exclusiones de contenido, zona real, lugares fuera de zona en los términos, marca y competencia, redes de PMax y páginas elegidas por Google; 3 recomendaciones que se aplican solas, recomendaciones cribadas y recurso de llamada), cada uno bien / mal / no comprobado con su evidencia, qué hacer a mano y el gasto expuesto. La primera vez crea la auditoría de entrada con su fecha; después, vigilancia diaria: mal → bien = corregido, bien → mal = reapareció, con el cambio del cliente o de Google que lo explica (va como evidencia del hallazgo 11 «cambio_ajeno»). No crea hallazgos visibles: la lista cerrada de 15 no crece.',
+      'Trabajo «ads.auditar», segunda parte: 20 controles puros por tandas (0 propiedad, accesos y línea base congelada de 90 días; 1 conversiones, lo que caduca en febrero de 2027, AI Max, textos automáticos y negativas ya puestas que bloquean una palabra clave activa o un término que convirtió en 90 días (lote 6C); 2 enlaces de sitio rotos (lote 6C), 2 socios de búsqueda, Display en Búsqueda, «presencia o interés», exclusiones de contenido, zona real, lugares fuera de zona en los términos, marca y competencia, redes de PMax y páginas elegidas por Google; 3 recomendaciones que se aplican solas, recomendaciones cribadas y recurso de llamada), cada uno bien / mal / no comprobado con su evidencia, qué hacer a mano y el gasto expuesto. La primera vez crea la auditoría de entrada con su fecha; después, vigilancia diaria (un control nuevo entra en la auditoría vigente con su primer resultado, sin «Repetir»): mal → bien = corregido, bien → mal = reapareció, con el cambio del cliente o de Google que lo explica (va como evidencia del hallazgo 11 «cambio_ajeno»). No crea hallazgos visibles: la lista cerrada de 15 no crece.',
     status: 'built',
     file: 'lib/ads/audit.ts',
     when: 'Con los datos de la auditoría (arriba). «Repetir la auditoría» crea otra y deja la anterior como sustituida.',
@@ -255,12 +255,12 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     lane: 'Decidir',
     name: 'Pantalla «Lote de términos»',
     description:
-      'Por cuenta (botón «Lote de términos» en la cuenta y banda «Lotes de términos» en Hoy): estado del lote (gasto revisado, gasto oculto por privacidad, simulación previa, juez y embeddings, medición), grupos por motivo con recuento y gasto, «Aprobar el grupo», sacar excepciones con motivo (el juez lo verá como criterio y no se vuelve a proponer en 90 días), dudosos / vigilar / protegidos con «Proteger», listas «no ofrece» y «protegidos», y la salida lista para pegar ([exacta] y "frase" por campaña), el CSV para Google Ads Editor y el enlace a Google Ads. Nada escribe en Google Ads: aplicar con un clic es la decisión 9 de Enric.',
+      'Por cuenta (botón «Lote de términos» en la cuenta y banda «Lotes de términos» en Hoy). Lote 6A (U13, G6): en el orden en que se trabaja (propuestas → lista para pegar y «Aplicar» → sin propuesta → fragmentos → listas → estado plegado); los grupos del juez y los que llevan frases que a veces venden piden confirmación y todo grupo aprobado se puede deshacer 10 s; «Marcar como pegadas a mano» deja lo aprobado como aplicado con fecha y quién (solo anota: no escribe en Google Ads) para que el lote no quede abierto si el historial no lo recoge; la confirmación de «Aplicar» enseña campaña por campaña lo que se escribe; y la tabla de fragmentos de 1 y 2 palabras del periodo (gasto, clics, conversiones, coste por conversión y términos; ordenable; «No ofrece» y «Proteger» a una lista). Además: estado del lote (gasto revisado, gasto oculto por privacidad, simulación previa, juez y embeddings, medición), grupos por motivo con recuento y gasto, «Aprobar el grupo», sacar excepciones con motivo (el juez lo verá como criterio y no se vuelve a proponer en 90 días), dudosos / vigilar / protegidos con «Proteger», listas «no ofrece» y «protegidos», y la salida lista para pegar ([exacta] y "frase" por campaña), el CSV para Google Ads Editor y el enlace a Google Ads. Nada escribe en Google Ads: aplicar con un clic es la decisión 9 de Enric.',
     status: 'built',
     file: 'lib/ads/term-views.ts',
     when: 'Al abrirla y al pulsar los botones.',
     ai: 'Nada (enseña lo que decidió el juez y por qué).',
-    code: 'Ver con «view»; aprobar, sacar, listas y crear el lote con «edit». Lo aprobado sigue en el lote siguiente hasta que aparece en el historial.',
+    code: 'Ver con «view»; aprobar, sacar, listas, marcar pegadas y crear el lote con «edit». Lo aprobado sigue en el lote siguiente hasta que aparece en el historial o se marca pegado a mano. Fragmentos: una consulta agrupada por término del periodo del lote (lib/ads/term-fragments.ts, puro), solo los que se repiten en 2 o más términos, los 200 de más gasto.',
     tables: ['ads_term_batches', 'ads_term_proposals', 'ads_term_rules', 'ads_term_accounts']
   },
   // --- Paso 10 y paso final: planificación y aprendizaje (29 nov 2026; diseño «Paso planificacion») -------------------
@@ -576,7 +576,7 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     lane: 'Decidir',
     name: 'Lista semanal «¿cuáles eran buenos?» (NEG-05)',
     description:
-      'Los lunes, un borrador por cliente autorizado con la lista encendida: los contactos de la semana anterior (fecha, hora, formulario y página; como mucho 25). Una persona lo revisa y pulsa «Enviar» (se entrega a Comunicaciones con la política de aprobación del cliente) o lo copia para WhatsApp. La respuesta del cliente se une sola (oyente de respuestas del núcleo) y el código propone qué números eran buenos, malos, venta o fuera de zona; una persona confirma las marcas. «Bueno» = válido. El texto de la respuesta se borra a los 30 días.',
+      'Los lunes, un borrador por cliente autorizado con la lista encendida: los contactos de la semana anterior (fecha, hora, formulario y página; como mucho 25). Una persona lo revisa y pulsa «Enviar» (se entrega a Comunicaciones con la política de aprobación del cliente) o lo copia para WhatsApp («Copiado»). La respuesta del cliente se une sola (oyente de respuestas del núcleo) y el código propone qué números eran buenos, malos, venta o fuera de zona; una persona confirma las marcas: «Guardar marcas» (la lista sigue abierta y lo guardado vuelve al abrirla) o «Cerrar la lista (quedan N sin marcar)» (lote 6A, U22). «Descartar» pide confirmación. «Bueno» = válido. El texto de la respuesta se borra a los 30 días.',
     status: 'built',
     file: 'lib/ads/lead-store.ts',
     when: 'Borrador: lunes, en «ads.leads» (o «Preparar»). Envío y marcas: cuando una persona pulsa.',
@@ -628,7 +628,7 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     lane: 'Ver',
     name: 'Pantallas: Leads y medición, leads del cliente y guía',
     description:
-      'Leads y medición (Google Ads → Leads y medición): interruptor legal y credencial (super_admin), valores, clientes con autorización, sector, captura, fuga, lista y subida; plan de saneamiento; demostración en simulado. Leads del cliente: interruptores, captura y prueba de instalación, listas semanales, leads de 90 días con sus marcas y supresión, calidad y subida (admin). Guía: el script para copiar, cómo marcar los formularios, el sufijo de URL final y la comprobación.',
+      'Leads y medición (Google Ads → Leads y medición): arriba una línea con el estado de la consulta legal, los clientes (autorización, sector, captura, fuga, si los leads del CRM están al día, lista y subida) y el plan de saneamiento; la consulta legal, la credencial y los valores, plegados en «Configuración (administración)» (lote 6A, U28); demostración y aviso «SIMULADO» en modo simulado. Cada mensaje sale junto a su botón (U15) y el motivo se pide junto al botón que lo necesita (U23). «Leads del CRM» dice «Datos del 12 nov: pueden faltar leads» si la descarga de GoHighLevel va atrasada o falla (U32). Leads del cliente: interruptores, captura y prueba de instalación, listas semanales, leads de 90 días con sus marcas y supresión, calidad y subida (admin). Guía: el script para copiar, cómo marcar los formularios, el sufijo de URL final y la comprobación.',
     status: 'built',
     file: 'app/(dashboard)/dashboard/ads/leads/page.tsx',
     when: 'Al abrirlas y al pulsar los botones.',
@@ -890,5 +890,19 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     ai: 'Nada.',
     code: 'lib/ads/threshold-families.ts, lib/ads/sector-options.ts, acuerdo/agreement-check.ts (puros). Acciones de edición con guard: updateAdsClosureAction (lib/ads/actions.ts, updateClosure en lib/ads/signals.ts: el id del cierre no cambia) y updateAdsPendingAction (lib/ads/revision-actions.ts, editPending en lib/ads/revision.ts).',
     tables: ['ads_closures', 'ads_client_pendings', 'ads_goals', 'ads_plan_accounts', 'ads_settings']
+  },
+  // --- Lote 6C (29 nov 2026): carga con 25 cuentas y purga de lo que crecía sin fin (R10, R11) ---
+  {
+    id: 'ads-carga-retencion',
+    lane: 'Vigilar',
+    name: 'Carga con 25 cuentas y purga de políticas y entregas (R10, R11)',
+    description:
+      'Prueba de carga (tests/ads-carga.test.ts) con el modo de carga del simulador (20 cuentas de relleno sin escenario más las 5 de siempre, 13 meses de histórico): mide la descarga completa, la evaluación de toda la agencia (cada cuenta muy por debajo de los 180 s de su trabajo y la agencia por debajo de 5 minutos), Hoy, Cartera y la ficha (menos de 800 ms cada una) y lo que hace el bucle de avisos cada 30 s. Purga semanal en la limpieza del núcleo: políticas por grupo y día a 180 días y entregas de avisos a 400 (nunca una «pendiente»).',
+    status: 'built',
+    file: 'lib/ads/register.ts',
+    when: 'La prueba, antes de cada despliegue con la batería; la purga, en la limpieza semanal del núcleo (registerRetention).',
+    ai: 'Nada.',
+    code: 'simSetLoadAccounts (apagado por defecto; solo lo enciende la prueba en su proceso). purgePolicyDays (lib/ads/store.ts) y purgeDeliveries (lib/ads/avisos-store.ts) con ventanas propias, no las del panel.',
+    tables: ['ads_ad_group_policy_daily', 'ads_alert_deliveries']
   }
 ];

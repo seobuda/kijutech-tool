@@ -3,7 +3,7 @@ import 'server-only';
 // Módulo Google Ads · lo que ven las pantallas de leads (diseño «Paso leads»). Nada sensible al navegador: los
 // identificadores de clic NUNCA salen de aquí (solo «tiene identificador» y la plataforma); la cuota del cliente solo para
 // administradores; la credencial, enmascarada. Sin llamadas a Google ni a GoHighLevel para pintarse.
-import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { adsAccounts, adsCampaigns, adsConversionActions, adsDailyCampaign, adsDailyConversion, adsLeadClients, adsLeadReconciliations, adsLeadUploads, adsSettings, clientConnections, clientLeads, clients } from '@/lib/db/schema';
 import {
@@ -30,6 +30,7 @@ import {
 import { clickLeakFor, dmKeyOf, getLeadClient, getLeadSettings, legalOf, linksFor, listsFor, switchesOf, clientAccounts } from '@/lib/ads/lead-store';
 import { uploadReadiness } from '@/lib/ads/lead-upload';
 import { simLeadDataset, SIM_LEAD_CLIENT } from '@/lib/ads/lead-sim';
+import { crmFreshness, type CrmFreshness } from '@/lib/ads/lead-freshness';
 
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -84,6 +85,8 @@ export type LeadClientSummary = {
   gate: ReturnType<typeof leadGate>;
   leak: Awaited<ReturnType<typeof clickLeakFor>>;
   captureVerifiedAt: string | null;
+  /** Lote 6A (U32): ¿están al día los leads del CRM? null = sin GoHighLevel conectado. */
+  crm: CrmFreshness | null;
 };
 
 export type LeadsOverview = {
@@ -100,7 +103,7 @@ export async function leadsOverview(tenantId: string, now = new Date()): Promise
   const [s, adsRow] = await Promise.all([getLeadSettings(tenantId), db.select({ authMode: adsSettings.authMode }).from(adsSettings).where(eq(adsSettings.tenantId, tenantId)).limit(1)]);
   const legal = legalOf(s);
   const accountClients = await db.select({ clientId: adsAccounts.clientId, n: sql<number>`count(*)::int` }).from(adsAccounts).where(and(eq(adsAccounts.tenantId, tenantId), eq(adsAccounts.simulated, false), sql`${adsAccounts.clientId} IS NOT NULL`)).groupBy(adsAccounts.clientId);
-  const ghl = await db.select({ clientId: clientConnections.clientId }).from(clientConnections).where(and(eq(clientConnections.tenantId, tenantId), eq(clientConnections.kind, 'gohighlevel')));
+  const ghl = await db.select({ clientId: clientConnections.clientId, status: clientConnections.status, lastOkAt: clientConnections.lastOkAt, lastSyncAt: clientConnections.lastSyncAt }).from(clientConnections).where(and(eq(clientConnections.tenantId, tenantId), eq(clientConnections.kind, 'gohighlevel')));
   const ids = [...new Set([...accountClients.map((a) => a.clientId as string), ...ghl.map((g) => g.clientId)])];
   const rows = ids.length ? await db.select({ id: clients.id, name: clients.name, businessType: clients.businessType, sector: clients.sector }).from(clients).where(and(eq(clients.tenantId, tenantId), inArray(clients.id, ids))) : [];
   const switches = ids.length ? await db.select().from(adsLeadClients).where(and(eq(adsLeadClients.tenantId, tenantId), inArray(adsLeadClients.clientId, ids))) : [];
@@ -123,7 +126,8 @@ export async function leadsOverview(tenantId: string, now = new Date()): Promise
       uploadEnabled: Boolean(sw?.uploadEnabled),
       gate: leadGate(legal, switchesOf(sw)),
       leak: await clickLeakFor(tenantId, c.id, now),
-      captureVerifiedAt: sw?.captureVerifiedAt?.toISOString() ?? null
+      captureVerifiedAt: sw?.captureVerifiedAt?.toISOString() ?? null,
+      crm: crmFreshness(ghl.find((g) => g.clientId === c.id) ?? null, now)
     });
   }
   const simulated = adsRow[0]?.authMode === 'sim';
@@ -143,11 +147,16 @@ export async function leadsOverview(tenantId: string, now = new Date()): Promise
 }
 
 export type LinkView = { id: string; submittedAt: string; campaign: string | null; platform: string; hasClickId: boolean; storedClickId: boolean; consent: string; stage: LeadStage; invalidReason: InvalidReason | null; stageSource: string | null; value: number | null; service: string | null; isTest: boolean; formName: string | null };
-export type ListView = { id: string; week: string; status: string; subject: string; body: string; items: { n: number; at: string; formName: string | null; page: string | null; channel: string }[]; omitted: number; replyText: string | null; repliedAt: string | null; suggestion: Record<string, number[]>; sentBy: string | null };
+// Lote 6A (U22): `saved` = la marca ya guardada de ese contacto (para «Guardar marcas» sin cerrar la lista).
+export type ListView = { id: string; week: string; status: string; subject: string; body: string; items: { n: number; at: string; formName: string | null; page: string | null; channel: string; saved: { stage: LeadStage; invalidReason: InvalidReason | null } | null }[]; omitted: number; replyText: string | null; repliedAt: string | null; suggestion: Record<string, number[]>; sentBy: string | null };
 
 export type ClientLeadsView = {
   client: { id: string; name: string };
   isAdmin: boolean;
+  /** Lote 6A: la herramienta está en modo simulado (aviso «SIMULADO» en la pantalla). */
+  simulated: boolean;
+  /** Lote 6A (U32): ¿están al día los leads del CRM? null = sin GoHighLevel conectado. */
+  crm: CrmFreshness | null;
   gate: ReturnType<typeof leadGate>;
   switches: ReturnType<typeof switchesOf> & { authorizationNote: string | null; sensitiveNote: string | null; testConsentAt: string | null; primaryConfirmedAt: string | null; uploadAccountId: string | null; actionQualified: string | null; actionSale: string | null; purgeHoldNote: string | null; revokedAt: string | null };
   sensitiveSuggestion: { suggested: boolean; why: string | null };
@@ -165,7 +174,12 @@ export async function clientLeadsView(tenantId: string, clientId: string, isAdmi
   if (!/^[0-9a-f-]{36}$/i.test(clientId)) return null;
   const [c] = await db.select({ id: clients.id, name: clients.name, businessType: clients.businessType, sector: clients.sector, monthlyFee: clients.monthlyFee }).from(clients).where(and(eq(clients.id, clientId), eq(clients.tenantId, tenantId))).limit(1);
   if (!c) return null;
-  const [s, sw] = await Promise.all([getLeadSettings(tenantId), getLeadClient(tenantId, clientId)]);
+  const [s, sw, adsRow, conn] = await Promise.all([
+    getLeadSettings(tenantId),
+    getLeadClient(tenantId, clientId),
+    db.select({ authMode: adsSettings.authMode }).from(adsSettings).where(eq(adsSettings.tenantId, tenantId)).limit(1),
+    db.select({ status: clientConnections.status, lastOkAt: clientConnections.lastOkAt, lastSyncAt: clientConnections.lastSyncAt }).from(clientConnections).where(and(eq(clientConnections.tenantId, tenantId), eq(clientConnections.clientId, clientId), eq(clientConnections.kind, 'gohighlevel'))).limit(1)
+  ]);
   const legal = legalOf(s);
   const gate = leadGate(legal, switchesOf(sw));
   const since90 = new Date(now.getTime() - 90 * 86_400_000);
@@ -199,6 +213,8 @@ export async function clientLeadsView(tenantId: string, clientId: string, isAdmi
   }
 
   const lists = gate.quality ? await listsFor(tenantId, clientId) : [];
+  // Lote 6A (U22): la marca guardada de cada contacto de las listas (el identificador del lead no sale de aquí).
+  const savedMark = new Map(links.filter((l) => l.stage !== 'nuevo').map((l) => [l.leadId, { stage: l.stage as LeadStage, invalidReason: (l.invalidReason ?? null) as InvalidReason | null }]));
   let uploads: ClientLeadsView['uploads'] = null;
   if (isAdmin && sw) {
     const counts = Object.fromEntries((await db.select({ st: adsLeadUploads.status, n: sql<number>`count(*)::int` }).from(adsLeadUploads).where(and(eq(adsLeadUploads.tenantId, tenantId), eq(adsLeadUploads.clientId, clientId))).groupBy(adsLeadUploads.status)).map((r) => [r.st, Number(r.n)]));
@@ -222,6 +238,8 @@ export async function clientLeadsView(tenantId: string, clientId: string, isAdmi
   return {
     client: { id: c.id, name: c.name },
     isAdmin,
+    simulated: adsRow[0]?.authMode === 'sim',
+    crm: crmFreshness(conn[0] ?? null, now),
     gate,
     switches: {
       ...switchesOf(sw),
@@ -240,7 +258,7 @@ export async function clientLeadsView(tenantId: string, clientId: string, isAdmi
     testCode: testClickCode(clientId),
     captureVerifiedAt: sw?.captureVerifiedAt?.toISOString() ?? null,
     captureCheck: (sw?.captureCheck ?? {}) as ClientLeadsView['captureCheck'],
-    lists: lists.map((l) => ({ id: l.id, week: l.week, status: l.status, subject: l.subject, body: l.body, items: l.items.map(({ leadId: _x, ...rest }) => rest), omitted: l.omitted, replyText: l.replyText, repliedAt: l.repliedAt?.toISOString() ?? null, suggestion: l.suggestion, sentBy: l.sentBy })),
+    lists: lists.map((l) => ({ id: l.id, week: l.week, status: l.status, subject: l.subject, body: l.body, items: l.items.map(({ leadId, ...rest }) => ({ ...rest, saved: savedMark.get(leadId) ?? null })), omitted: l.omitted, replyText: l.replyText, repliedAt: l.repliedAt?.toISOString() ?? null, suggestion: l.suggestion, sentBy: l.sentBy })),
     links: links
       .filter((l) => l.submittedAt >= since90)
       .slice(0, 200)
@@ -250,14 +268,18 @@ export async function clientLeadsView(tenantId: string, clientId: string, isAdmi
   };
 }
 
-/** NEG-06: formularios recibidos por mes (todas las fuentes) y conversiones de formulario de Google, 6 meses cerrados. */
+/**
+ * NEG-06: formularios recibidos por mes (todas las fuentes) y conversiones de formulario de Google, 6 meses cerrados.
+ * Lote 6A: la fecha de corte va con `lt` (con columna): un Date suelto dentro de sql`` rompe con postgres 3.4.9 y tumbaba
+ * la página de leads del cliente en cuanto tenía los leads activados.
+ */
 async function monthlyArbiter(tenantId: string, clientId: string, accountIds: string[], now: Date) {
   const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 6, 1));
   const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
   const leads = await db
     .select({ m: sql<string>`to_char(${clientLeads.submittedAt}, 'YYYY-MM')`, n: sql<number>`count(*)::int` })
     .from(clientLeads)
-    .where(and(eq(clientLeads.tenantId, tenantId), eq(clientLeads.clientId, clientId), gte(clientLeads.submittedAt, start), sql`${clientLeads.submittedAt} < ${end}`))
+    .where(and(eq(clientLeads.tenantId, tenantId), eq(clientLeads.clientId, clientId), gte(clientLeads.submittedAt, start), lt(clientLeads.submittedAt, end)))
     .groupBy(sql`1`);
   const formActions = accountIds.length ? await db.select({ r: adsConversionActions.resourceName }).from(adsConversionActions).where(and(inArray(adsConversionActions.accountId, accountIds), eq(adsConversionActions.category, 'SUBMIT_LEAD_FORM'))) : [];
   const conv = formActions.length

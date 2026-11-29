@@ -68,6 +68,33 @@ export async function termRows(tenantId: string, accountId: string, from?: strin
   return rows.map((r) => ({ source: r.source as 'busqueda' | 'pmax', campaignNativeId: r.campaignNativeId, adGroupNativeId: r.adGroupNativeId, term: r.term, termNorm: r.termNorm, day: r.day, status: r.status, impressions: r.impressions, clicks: r.clicks, cost: n(r.cost), conversions: n(r.conversions) }));
 }
 
+/**
+ * Lote 6A (vista de fragmentos, G6): gasto, clics y conversiones por término en un periodo, ya sumados en la base (una fila
+ * por término, no por día ni por grupo). Solo Búsqueda y PMax guardados; nada de Google.
+ */
+export async function termTotals(tenantId: string, accountId: string, from: string, to: string): Promise<{ termNorm: string; cost: number; clicks: number; conversions: number }[]> {
+  const rows = await db
+    .select({ t: adsTermDaily.termNorm, cost: sql<string>`sum(${adsTermDaily.cost})`, clicks: sql<number>`sum(${adsTermDaily.clicks})::int`, conv: sql<string>`sum(${adsTermDaily.conversions})` })
+    .from(adsTermDaily)
+    .where(and(eq(adsTermDaily.tenantId, tenantId), eq(adsTermDaily.accountId, accountId), gte(adsTermDaily.day, from), lte(adsTermDaily.day, to)))
+    .groupBy(adsTermDaily.termNorm);
+  return rows.map((r) => ({ termNorm: r.t, cost: n(r.cost), clicks: n(r.clicks), conversions: n(r.conv) }));
+}
+
+/**
+ * Lote 6C (auditoría «negativas que bloquean», G6): términos que convirtieron en el periodo, por campaña (lo guardado del
+ * lote de términos; sin Google). Sirve para ver si una negativa YA PUESTA bloquea algo que vendía.
+ */
+export async function convertingTerms(tenantId: string, accountId: string, from: string): Promise<{ campaignNativeId: string; termNorm: string; term: string; conversions: number; cost: number }[]> {
+  const rows = await db
+    .select({ c: adsTermDaily.campaignNativeId, t: adsTermDaily.termNorm, term: sql<string>`max(${adsTermDaily.term})`, conv: sql<string>`sum(${adsTermDaily.conversions})`, cost: sql<string>`sum(${adsTermDaily.cost})` })
+    .from(adsTermDaily)
+    .where(and(eq(adsTermDaily.tenantId, tenantId), eq(adsTermDaily.accountId, accountId), gte(adsTermDaily.day, from)))
+    .groupBy(adsTermDaily.campaignNativeId, adsTermDaily.termNorm)
+    .having(sql`sum(${adsTermDaily.conversions}) > 0`);
+  return rows.map((r) => ({ campaignNativeId: r.c, termNorm: r.t, term: r.term, conversions: n(r.conv), cost: n(r.cost) }));
+}
+
 export async function purgeTermDays(tenantId: string, accountId: string, before: string): Promise<void> {
   await db.delete(adsTermDaily).where(and(eq(adsTermDaily.tenantId, tenantId), eq(adsTermDaily.accountId, accountId), sql`${adsTermDaily.day} < ${before}`));
 }

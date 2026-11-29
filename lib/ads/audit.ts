@@ -14,11 +14,15 @@ import { connectionFor } from '@/lib/ads/settings';
 import { thresholdsOf } from '@/lib/ads/findings';
 import { latestGoal } from '@/lib/ads/findings-store';
 import { addDays, zonedParts } from '@/lib/ads/rules';
-import { SIM_FICHAS } from '@/lib/ads/sim';
+import { SIM_FICHAS, simSitelinkStatus } from '@/lib/ads/sim';
+import { safeFetcher } from '@/lib/core/crawler';
+import { normalizeUrl } from '@/lib/core/crawl-extract';
+import { convertingTerms, termAccount } from '@/lib/ads/term-store';
+import { parseKeywords, TQ } from '@/lib/ads/term-queries';
 import * as store from '@/lib/ads/store';
 import * as aud from '@/lib/ads/audit-store';
-import { AQ, parseAdTypes, parseAuditCampaigns, parseAutomation, parseCallAssets, parseExclusions, parseGeoNames, parseGeoTargets, parseMigrations, parseNetworks, parseOptimizationScore, parseRecommendations, parseRecSubscriptions, parseSearchTerms, parseUserLocation } from '@/lib/ads/audit-queries';
-import { AUDIT_DATA_KINDS, auditSummary, dataDue, regressionCause, runAuditControls, vigilanceStep, type AuditData, type AuditDataKind, type AuditInput, type AuditResult, type DataSlot, type Ficha } from '@/lib/ads/audit-rules';
+import { AQ, NEG_LIST_CHUNK, NEG_LIST_ROWS, parseAdTypes, parseAuditCampaigns, parseAutomation, parseCallAssets, parseCampaignNegatives, parseExclusions, parseGeoNames, parseGeoTargets, parseMigrations, parseNegativeListItems, parseNegativeListLinks, parseNetworks, parseOptimizationScore, parseRecommendations, parseRecSubscriptions, parseSearchTerms, parseSitelinks, parseUserLocation, type SitelinkRow } from '@/lib/ads/audit-queries';
+import { AUDIT_DATA_KINDS, auditSummary, dataDue, regressionCause, runAuditControls, sitelinkStep, vigilanceStep, type AuditData, type AuditDataKind, type AuditInput, type AuditResult, type DataSlot, type Ficha, type SitelinkCheck } from '@/lib/ads/audit-rules';
 import { CONTROL_INFO, FICHA_FACT_LABEL, FICHA_FACTS, type AuditControl, type AuditResponse, type FichaFact } from '@/lib/ads/audit-labels';
 import { AUDIT_RESPONSES, AUDIT_RESPONSE_NEEDS_REASON } from '@/lib/ads/audit-labels';
 import { reportError } from '@/lib/core/errors';
@@ -36,8 +40,10 @@ export class AdsAuditError extends Error {
 // --- 1. Datos -----------------------------------------------------------------------------------------------------------
 
 type Run = (q: Parameters<typeof runQuery>[2]) => Promise<Record<string, unknown>[]>;
+/** Lote 6C: lo que necesitan los grupos que no son solo consultas (lo guardado la vez anterior y cómo pedir una página). */
+type FetchCtx = { prev: unknown; fetchUrl: (url: string) => Promise<{ status: number; error?: string | null }>; now: Date };
 /** Qué consultas lleva cada grupo y cómo se traduce. `period`: los 30 días cerrados. */
-const FETCHERS: Record<AuditDataKind, (run: Run, period: { from: string; to: string }) => Promise<AuditData[AuditDataKind]>> = {
+const FETCHERS: Record<AuditDataKind, (run: Run, period: { from: string; to: string }, x: FetchCtx) => Promise<AuditData[AuditDataKind]>> = {
   campanas: async (run) => parseAuditCampaigns(await run(AQ.campaigns())),
   automatizacion: async (run) => parseAutomation(await run(AQ.automation())),
   migraciones: async (run) => parseMigrations(await run(AQ.migrations())),
@@ -54,8 +60,69 @@ const FETCHERS: Record<AuditDataKind, (run: Run, period: { from: string; to: str
     return { targets, names };
   },
   terminos: async (run, p) => parseSearchTerms(await run(AQ.searchTerms(p.from, p.to))),
-  recomendaciones: async (run) => ({ list: parseRecommendations(await run(AQ.recommendations())), score: parseOptimizationScore(await run(AQ.optimizationScore())) })
+  recomendaciones: async (run) => ({ list: parseRecommendations(await run(AQ.recommendations())), score: parseOptimizationScore(await run(AQ.optimizationScore())) }),
+  // Lote 6C (G6): negativas de campaña y de listas, y las palabras clave activas (la misma consulta que el lote de términos).
+  negativas: async (run) => {
+    const links = parseNegativeListLinks(await run(AQ.negativeListLinks()));
+    const names = new Map(links.map((l) => [l.listId, l.listName]));
+    const ids = [...names.keys()];
+    const listItems: ReturnType<typeof parseNegativeListItems> = [];
+    for (let i = 0; i < ids.length; i += NEG_LIST_CHUNK) {
+      const rows = await run(AQ.negativeListItems(ids.slice(i, i + NEG_LIST_CHUNK)));
+      // Revisor: un trozo lleno puede haberse cortado; mejor «no comprobado» que un «bien» falso.
+      if (rows.length >= NEG_LIST_ROWS) throw new AdsAuditError('Las listas de negativas tienen más filas de las que se pueden leer de una vez: no se comprueban.');
+      listItems.push(...parseNegativeListItems(rows, names).filter((n) => n.listId && names.has(n.listId)));
+    }
+    return { negatives: [...parseCampaignNegatives(await run(AQ.negativesCampaign())), ...listItems], links, keywords: parseKeywords(await run(TQ.keywords())) };
+  },
+  // Lote 6C (G6): enlaces de sitio activos y una petición GET a cada página (como un visitante), con lo de la vez anterior.
+  enlaces_sitio: async (run, _p, x) => {
+    const links = parseSitelinks(await run(AQ.sitelinksCampaign()), await run(AQ.sitelinksCustomer()));
+    const prev = ((x.prev as { checks?: SitelinkCheck[] } | null)?.checks ?? []) as SitelinkCheck[];
+    return { links, ...(await checkSitelinks(links, prev, x.fetchUrl, x.now)) };
+  }
 };
+
+/** Páginas de enlaces de sitio que se piden en cada pasada (lo que no cabe, en la siguiente: primero lo nunca visto y lo que falló). */
+export const SITELINK_PER_PASS = 15;
+export const SITELINK_BUDGET_MS = 90_000;
+
+/** Comprueba las páginas de los enlaces de sitio (de 5 en 5). Arrastra el estado anterior de las que no tocan hoy. */
+export async function checkSitelinks(links: SitelinkRow[], prev: SitelinkCheck[], fetchUrl: FetchCtx['fetchUrl'], now: Date): Promise<{ checks: SitelinkCheck[]; capped: number }> {
+  const before = new Map(prev.map((c) => [c.url, c]));
+  const urls = [...new Set(links.map((l) => l.url))];
+  const order = [...urls].sort((a, b) => {
+    const x = before.get(a);
+    const y = before.get(b);
+    const rank = (c: SitelinkCheck | undefined) => (!c ? 0 : c.verdict === 'caida' ? 1 : 2);
+    return rank(x) - rank(y) || (x?.checkedAt ?? '').localeCompare(y?.checkedAt ?? '');
+  });
+  const today = order.slice(0, SITELINK_PER_PASS);
+  const out = new Map<string, SitelinkCheck>();
+  // Revisor: plazo global (lo que no dé tiempo queda como estaba y se mira en la próxima pasada).
+  const deadline = Date.now() + SITELINK_BUDGET_MS;
+  for (let i = 0; i < today.length; i += 5) {
+    if (Date.now() > deadline) break;
+    const part = today.slice(i, i + 5);
+    const res = await Promise.all(part.map((u) => fetchUrl(u).catch((e) => ({ status: 0, error: e instanceof Error ? e.message : 'error de red' }))));
+    part.forEach((u, k) => out.set(u, sitelinkStep(before.get(u), u, res[k], now)));
+  }
+  for (const u of urls) if (!out.has(u) && before.has(u)) out.set(u, before.get(u)!);
+  return { checks: [...out.values()], capped: urls.filter((u) => !out.has(u) || out.get(u) === before.get(u)).length };
+}
+
+/** GET a una página siguiendo hasta 3 redirecciones (cada salto pasa otra vez por el filtro de direcciones públicas). */
+async function fetchFollowing(url: string): Promise<{ status: number; error?: string | null }> {
+  let current = url;
+  let r = await safeFetcher(current);
+  for (let hop = 0; hop < 3 && r.status >= 300 && r.status < 400 && r.location; hop++) {
+    const next = normalizeUrl(r.location, current);
+    if (!next) break;
+    current = next;
+    r = await safeFetcher(current);
+  }
+  return { status: r.status, error: r.error ?? null };
+}
 
 /** Pide los grupos que tocan. Un error de consulta solo marca su grupo; el cupo agotado para todo lo que queda. */
 export async function refreshAuditData(tenantId: string, acc: AdsAccount, conn: AdsConnection, ctx: { now?: Date; signal?: AbortSignal; all?: boolean } = {}): Promise<{ fetched: string[]; failed: string[]; skipped: string | null }> {
@@ -67,11 +134,13 @@ export async function refreshAuditData(tenantId: string, acc: AdsAccount, conn: 
   const run: Run = (q) => runQuery(conn, acc.customerId, q, { now, signal: ctx.signal, ...(ctx.all ? { cls: 'fondo' as const } : {}) });
   const fetched: string[] = [];
   const failed: string[] = [];
+  // Lote 6C: las cuentas simuladas NUNCA salen a internet (sus páginas responden desde el simulador).
+  const fetchUrl: FetchCtx['fetchUrl'] = acc.simulated ? async (u) => ({ status: simSitelinkStatus(u) }) : fetchFollowing;
   for (const kind of Object.keys(AUDIT_DATA_KINDS) as AuditDataKind[]) {
     const l = last.get(kind);
     if (!ctx.all && !dataDue(kind, l ? { ok: l.ok, syncedAt: l.syncedAt } : null, now)) continue;
     try {
-      const data = await FETCHERS[kind](run, period);
+      const data = await FETCHERS[kind](run, period, { prev: l?.ok ? l.data : null, fetchUrl, now });
       await aud.saveAuditData(tenantId, acc.id, kind, { ok: true, from: period.from, to: period.to, data }, now);
       fetched.push(kind);
     } catch (e) {
@@ -153,7 +222,10 @@ export async function buildAuditInput(tenantId: string, acc: AdsAccount, now: Da
   // D13 (lote 5B): el CPL máximo del objetivo, para no llamar «mal» a unos euros de socios de búsqueda.
   const goal = acc.clientId ? await latestGoal(tenantId, acc.clientId).catch(() => null) : null;
   const cplMax = goal?.cplMax ? Number(goal.cplMax) : null;
-  return { accountId: acc.id, name: acc.name ?? acc.customerId, currency: acc.currency, today, now, autoTagging: acc.autoTagging, ...base, data, ficha: await fichaFor(tenantId, acc, now), t: thresholdsOf(settings), cplMax };
+  // Lote 6C (G6): términos que convirtieron en 90 días (lo guardado del lote de términos); sin términos descargados, null.
+  const termSt = await termAccount(tenantId, acc.id).catch(() => null);
+  const converting = termSt?.lastOkAt ? await convertingTerms(tenantId, acc.id, addDays(today, -90)).catch(() => null) : null;
+  return { accountId: acc.id, name: acc.name ?? acc.customerId, currency: acc.currency, today, now, autoTagging: acc.autoTagging, ...base, data, ficha: await fichaFor(tenantId, acc, now), t: thresholdsOf(settings), cplMax, convertingTerms: converting };
 }
 
 // --- 3. Auditoría de entrada y vigilancia --------------------------------------------------------------------------------
@@ -187,34 +259,41 @@ export async function runAudit(tenantId: string, accountId: string, opts: { now?
   const input = await buildAuditInput(tenantId, acc, now);
   const results = runAuditControls(input);
   const current = opts.fresh ? null : await aud.currentAudit(tenantId, acc.id);
+  const itemOf = (r: AuditResult) => ({
+    tenantId,
+    accountId: acc.id,
+    control: r.control,
+    tanda: CONTROL_INFO[r.control].tanda,
+    risk: CONTROL_INFO[r.control].risk,
+    initialStatus: r.status,
+    status: r.status,
+    needsConfirmation: r.needsConfirmation,
+    title: r.title.slice(0, 300),
+    evidence: evidenceOf(r),
+    exposure: r.exposure === null ? null : r.exposure.toFixed(2),
+    currency: acc.currency,
+    prediction: r.prediction,
+    checkedAt: now
+  });
 
   if (!current) {
     const baseline = results.find((r) => r.control === 'linea_base');
     const id = await aud.createAudit(
       { tenantId, accountId: acc.id, kind: 'entrada', createdAt: now, createdBy: opts.userId ?? null, dataThrough: addDays(input.today, -1), baseline: baseline?.status === 'bien' ? baseline.data : {}, summary: auditSummary(results) },
-      results.map((r) => ({
-        tenantId,
-        accountId: acc.id,
-        control: r.control,
-        tanda: CONTROL_INFO[r.control].tanda,
-        risk: CONTROL_INFO[r.control].risk,
-        initialStatus: r.status,
-        status: r.status,
-        needsConfirmation: r.needsConfirmation,
-        title: r.title.slice(0, 300),
-        evidence: evidenceOf(r),
-        exposure: r.exposure === null ? null : r.exposure.toFixed(2),
-        currency: acc.currency,
-        prediction: r.prediction,
-        checkedAt: now
-      })),
+      results.map(itemOf),
       now
     );
     return { accountId: acc.id, mode: 'entrada', auditId: id, fetched: pulled.fetched, failed: pulled.failed, summary: auditSummary(results), fixed: [], regressed: [] };
   }
 
   // Vigilancia (EST-06): solo la parte viva; el resultado de entrada (`initial_status`) no se toca nunca.
-  const items = new Map((await aud.listItems(tenantId, current.id)).map((i) => [i.control, i]));
+  let items = new Map((await aud.listItems(tenantId, current.id)).map((i) => [i.control, i]));
+  // Lote 6C: un control nuevo (posterior a esta auditoría) entra con su primer resultado como «de entrada».
+  const missing = results.filter((r) => !items.has(r.control));
+  if (missing.length) {
+    await aud.addItems(current.id, missing.map(itemOf));
+    items = new Map((await aud.listItems(tenantId, current.id)).map((i) => [i.control, i]));
+  }
   const fixed: string[] = [];
   const regressed: string[] = [];
   for (const r of results) {

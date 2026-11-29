@@ -22,10 +22,12 @@ const STATUS: Record<string, { label: string; tone: 'success' | 'warning' | 'neu
   incierta: { label: 'incierta: compruébala en la cuenta', tone: 'warning' }
 };
 
-export function ApplySection({ write, approvedIds, manualOnly = 0, canEdit }: { write: AccountWriteView; approvedIds: string[]; manualOnly?: number; canEdit: boolean }) {
+export function ApplySection({ write, approvedIds, manualOnly = 0, canEdit, breakdown = [] }: { write: AccountWriteView; approvedIds: string[]; manualOnly?: number; canEdit: boolean; breakdown?: { campaign: string; count: number; texts: string[] }[] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<Msg>(null);
+  // Lote 6A (U13): la confirmación de «Aplicar» enseña campaña por campaña lo que se va a escribir.
+  const [confirming, setConfirming] = useState(false);
   const act = (fn: () => Promise<{ ok: true; message: string } | { ok: false; error: string }>) =>
     start(async () => {
       const r = await fn();
@@ -38,20 +40,44 @@ export function ApplySection({ write, approvedIds, manualOnly = 0, canEdit }: { 
       <div className="space-y-3 text-sm">
         {canEdit && write.canWrite ? (
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              disabled={pending || !n || n > write.settings.maxNegativesPerClick}
-              onClick={() => {
-                if (window.confirm(`¿Aplicar ${n} negativa${n === 1 ? '' : 's'} en esta cuenta de Google Ads? Se puede deshacer después.`)) act(() => applyAdsNegativesAction(approvedIds));
-              }}
-            >
-              <Send aria-hidden /> Aplicar {n} aprobada{n === 1 ? '' : 's'} en Google Ads
+            <Button size="sm" disabled={pending || !n || n > write.settings.maxNegativesPerClick || confirming} onClick={() => setConfirming(true)}>
+              <Send aria-hidden /> Aplicar {n} aprobada{n === 1 ? '' : 's'} en Google Ads…
             </Button>
             {!n && <span className="text-muted-foreground">Nada aprobado pendiente de aplicar.</span>}
             {n > write.settings.maxNegativesPerClick && <span className="text-warning-strong">Son más de {write.settings.maxNegativesPerClick}: pega el resto a mano o pide subir el tope.</span>}
           </div>
         ) : (
           <p className="text-muted-foreground">Aplicar con un clic no está disponible{write.reason ? `: ${write.reason}` : ''}. Usa la lista para pegar de abajo.</p>
+        )}
+        {confirming && n > 0 && (
+          <div role="group" aria-label="Confirmar la aplicación" className="space-y-2 rounded-lg border bg-warning-soft p-3">
+            <p className="font-medium">
+              Se van a escribir {n} negativa{n === 1 ? '' : 's'} en Google Ads, campaña por campaña:
+            </p>
+            <ul className="space-y-1">
+              {breakdown.map((b) => (
+                <li key={b.campaign}>
+                  <strong>{b.campaign}</strong>: {b.count} · <span className="text-muted-foreground">{b.texts.join(' · ')}{b.count > b.texts.length ? ` · y ${b.count - b.texts.length} más` : ''}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="text-xs text-muted-foreground">Antes de escribir se comprueba otra vez que ninguna toca un término protegido, una marca o una palabra clave activa. Se puede deshacer después.</p>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                disabled={pending}
+                onClick={() => {
+                  setConfirming(false);
+                  act(() => applyAdsNegativesAction(approvedIds));
+                }}
+              >
+                <Send aria-hidden /> Sí, aplicar {n}
+              </Button>
+              <Button size="sm" variant="outline" disabled={pending} onClick={() => setConfirming(false)}>
+                Cancelar
+              </Button>
+            </div>
+          </div>
         )}
         {manualOnly > 0 && (
           <p className="text-muted-foreground">
