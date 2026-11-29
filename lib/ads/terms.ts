@@ -26,6 +26,7 @@ import { calibrate, replayHistory, type Calibration } from '@/lib/ads/term-stats
 import { JUDGE_MODEL, judgeGate, judgeTerms, relativeSimHigh, similarities, type JudgeGate } from '@/lib/ads/term-ai';
 import { MOTIVE_INFO, type TermMotive } from '@/lib/ads/term-labels';
 import { reportError } from '@/lib/core/errors';
+import { inflightProposalIds, ourResources } from '@/lib/ads/write-store';
 import type { AdsAccount } from '@/lib/db/schema';
 
 const DEFAULT_TZ = 'Europe/Madrid';
@@ -130,7 +131,10 @@ export async function closeByHistory(tenantId: string, accountId: string, now = 
   const open = await ts.unappliedProposals(tenantId, accountId);
   if (!open.length) return 0;
   const since = new Date(Math.min(...open.map((p) => p.createdAt.getTime())) - 14 * 86_400_000);
-  const events = await ts.criterionEventsSince(tenantId, accountId, since);
+  // Escritura (paquete C): lo que creó o quitó la herramienta lo sabe su propio registro; esos eventos no cierran nada aquí
+  // (así una negativa deshecha no vuelve a marcarse «aplicada» por su CREATE antiguo).
+  const ours = await ourResources(tenantId, accountId);
+  const events = (await ts.criterionEventsSince(tenantId, accountId, since)).filter((e) => !e.changedResource || !ours.has(e.changedResource));
   const hits = matchApplied(
     open.map((p) => ({ id: p.id, textNorm: normTerm(p.text), matchType: p.matchType, campaignNativeId: p.campaignNativeId, since: new Date(p.createdAt.getTime() - 14 * 86_400_000) })),
     events
@@ -144,7 +148,7 @@ export async function closeByHistory(tenantId: string, accountId: string, now = 
 }
 
 /** Un lote se cierra solo cuando no queda nada pendiente ni aprobado sin aplicar. */
-async function maybeCloseBatch(tenantId: string, batchId: string, now: Date): Promise<void> {
+export async function maybeCloseBatch(tenantId: string, batchId: string, now: Date): Promise<void> {
   const b = await ts.getBatch(tenantId, batchId);
   if (!b || b.status !== 'abierto') return;
   const props = await ts.batchProposals(tenantId, batchId);
@@ -488,6 +492,9 @@ export async function decideProposals(tenantId: string, user: Who, ids: string[]
   if (batchIds.size !== 1) throw new AdsTermError('Las propuestas son de lotes distintos.');
   const batch = await ts.getBatch(tenantId, [...batchIds][0]);
   if (!batch || batch.status !== 'abierto') throw new AdsTermError('Ese lote ya está cerrado o sustituido: abre el lote vigente.');
+  // Escritura (paquete C): lo que se está aplicando ahora mismo en Google Ads no se puede decidir hasta que termine.
+  const applying = await inflightProposalIds(tenantId, [batch.accountId]);
+  if (list.some((p) => applying.has(p.id))) throw new AdsTermError('Alguna se está aplicando en Google Ads ahora mismo: espera un momento.');
   const editable = list.filter((p) => !p.appliedAt);
   if (!editable.length) throw new AdsTermError('Ya están aplicadas en Google Ads: no cambian.');
   await ts.updateProposals(

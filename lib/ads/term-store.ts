@@ -232,9 +232,9 @@ export async function countPending(tenantId: string, batchId: string): Promise<n
 }
 
 /** Cambios del historial de una cuenta desde una fecha que crean criterios (para el cierre automático). */
-export async function criterionEventsSince(tenantId: string, accountId: string, since: Date): Promise<{ eventResourceName: string; changeAt: Date; userEmail: string | null; resourceType: string | null; operation: string | null; campaignNativeId: string | null; newValue: Record<string, unknown> | null }[]> {
+export async function criterionEventsSince(tenantId: string, accountId: string, since: Date): Promise<{ eventResourceName: string; changeAt: Date; userEmail: string | null; resourceType: string | null; operation: string | null; campaignNativeId: string | null; newValue: Record<string, unknown> | null; changedResource: string | null }[]> {
   return db
-    .select({ eventResourceName: adsChangeEvents.eventResourceName, changeAt: adsChangeEvents.changeAt, userEmail: adsChangeEvents.userEmail, resourceType: adsChangeEvents.resourceType, operation: adsChangeEvents.operation, campaignNativeId: adsChangeEvents.campaignNativeId, newValue: adsChangeEvents.newValue })
+    .select({ eventResourceName: adsChangeEvents.eventResourceName, changeAt: adsChangeEvents.changeAt, userEmail: adsChangeEvents.userEmail, resourceType: adsChangeEvents.resourceType, operation: adsChangeEvents.operation, campaignNativeId: adsChangeEvents.campaignNativeId, newValue: adsChangeEvents.newValue, changedResource: adsChangeEvents.changedResource })
     .from(adsChangeEvents)
     .where(and(eq(adsChangeEvents.tenantId, tenantId), eq(adsChangeEvents.accountId, accountId), gte(adsChangeEvents.changeAt, since), inArray(adsChangeEvents.resourceType, ['CAMPAIGN_CRITERION', 'AD_GROUP_CRITERION']), eq(adsChangeEvents.operation, 'CREATE')));
 }

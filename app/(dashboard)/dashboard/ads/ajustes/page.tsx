@@ -6,6 +6,8 @@ import { requirePagePermission } from '@/lib/auth/permissions';
 import { settingsView } from '@/lib/ads/access';
 import { AjustesView } from './ajustes-view';
 import { AlertasView } from './alertas-view';
+import { EscriturasView } from './escrituras-view';
+import { writesAdminView } from '@/lib/ads/writes';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,12 +17,13 @@ export const dynamic = 'force-dynamic';
 export default async function AdsAjustesPage() {
   const user = await requirePagePermission('admin');
   const view = await settingsView(user.tenantId);
+  const writes = await writesAdminView(user.tenantId);
   return (
     <PageContainer className="space-y-6">
       <PageHeader
         icon={Settings}
         title="Ajustes de Google Ads"
-        description="Conexión con la MCC de la agencia (solo lectura), descarga de los datos, cuentas que se siguen, avisos y umbrales de las reglas. La herramienta no cambia nada en Google Ads."
+        description="Conexión con la MCC de la agencia (solo lectura), descarga de los datos, cuentas que se siguen, avisos y umbrales de las reglas, y las escrituras acotadas del paquete C (apagadas por defecto)."
         actions={
           <Button asChild variant="outline" size="sm">
             <Link href="/dashboard/ads">
@@ -31,6 +34,7 @@ export default async function AdsAjustesPage() {
       />
       <AjustesView settings={view.settings} accounts={view.accounts} clients={view.clients} />
       <AlertasView settings={view.settings} />
+      <EscriturasView view={writes} simulated={view.settings.authMode === 'sim'} />
     </PageContainer>
   );
 }

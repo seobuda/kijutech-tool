@@ -185,6 +185,10 @@ const adsMappedPrompts = listOf(/prompts: \[([^\]]*)\]/g, adsSrc);
 for (const k of adsPrompts) if (!adsMappedPrompts.includes(k)) fail(`Prompt de IA «${k}» (Google Ads) sin entrada en el mapa: añade prompts: ['${k}'] al paso que lo usa.`);
 for (const k of adsMappedPrompts) if (!adsPrompts.includes(k)) fail(`El mapa de Google Ads cita el prompt «${k}», que no se usa en lib/ads.`);
 if (adsPrompts.length && !adsCode.includes('registerPromptEvalSuite(')) fail('Los prompts de Google Ads no tienen su examen registrado (registerPromptEvalSuite en lib/ads).');
+// Escritura (paquete C, 29 nov 2026): sus piezas, el script de la MCC y la tarea de la pausa de emergencia en el mapa.
+for (const f of ['lib/ads/write-rules.ts', 'lib/ads/writes.ts', 'scripts/google-ads/tope-gasto-mcc.js']) if (!adsSrc.includes(`'${f}'`)) fail(`La pieza ${f} (escritura de Google Ads) no aparece en el mapa de Google Ads.`);
+if (!/registerScheduled\(ADS_PAUSE_TASK/.test(read('lib/ads/register.ts')) || !/ADS_PAUSE_TASK = 'ads pausa de emergencia'/.test(read('lib/ads/register.ts'))) fail('La tarea de la pausa de emergencia de Google Ads no está registrada (lib/ads/register.ts).');
+if (!adsSrc.includes('planificador «ads pausa de emergencia»')) fail('La tarea del planificador «ads pausa de emergencia» no aparece en el mapa de Google Ads.');
 
 function schemaSrcForAgt() {
   return read('lib/db/schema.ts');

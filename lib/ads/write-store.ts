@@ -1,0 +1,190 @@
+import 'server-only';
+
+// Módulo Google Ads · escritura (paquete C): lectura y escritura de las tablas ads_write_* y ads_emergency_pauses (sin
+// lógica de negocio). Todas las consultas filtran por tenant (defensa en profundidad).
+import { and, desc, eq, gte, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { db } from '@/lib/db/drizzle';
+import { adsCampaigns, adsDailyCampaign, adsEmergencyPauses, adsHourlyCampaign, adsLandingUrls, adsTermBatches, adsTermDaily, adsTermProposals, adsTerms, adsWriteAccounts, adsWriteLists, adsWriteLog, adsWriteSettings, users, type AdsEmergencyPauseRow, type AdsWriteLogRow, type AdsWriteSettingsRow } from '@/lib/db/schema';
+
+// --- Ajustes e interruptores --------------------------------------------------------------------------------------------
+
+export async function getWriteSettings(tenantId: string): Promise<AdsWriteSettingsRow | null> {
+  const [r] = await db.select().from(adsWriteSettings).where(eq(adsWriteSettings.tenantId, tenantId)).limit(1);
+  return r ?? null;
+}
+
+export async function upsertWriteSettings(tenantId: string, patch: Partial<typeof adsWriteSettings.$inferInsert>): Promise<void> {
+  await db
+    .insert(adsWriteSettings)
+    .values({ tenantId, ...patch, updatedAt: new Date() })
+    .onConflictDoUpdate({ target: adsWriteSettings.tenantId, set: { ...patch, updatedAt: new Date() } });
+}
+
+export async function writeAccounts(tenantId: string): Promise<Map<string, { enabled: boolean; clientNotifiedOn: string | null }>> {
+  const rows = await db.select().from(adsWriteAccounts).where(eq(adsWriteAccounts.tenantId, tenantId));
+  return new Map(rows.map((r) => [r.accountId, { enabled: r.enabled, clientNotifiedOn: r.clientNotifiedOn }]));
+}
+
+export async function setWriteAccount(tenantId: string, accountId: string, patch: { enabled: boolean; clientNotifiedOn: string | null; updatedBy: number }): Promise<void> {
+  await db
+    .insert(adsWriteAccounts)
+    .values({ tenantId, accountId, ...patch, updatedAt: new Date() })
+    .onConflictDoUpdate({ target: adsWriteAccounts.accountId, set: { ...patch, updatedAt: new Date() } });
+}
+
+/** Cupo: suma N operaciones del día del Pacífico (las escrituras cuentan por operación). */
+export async function bumpUsageBy(tenantId: string, day: string, n: number): Promise<number> {
+  const k = Math.max(1, Math.round(n));
+  const rows = await db.execute<{ operations: number }>(sql`
+    INSERT INTO ads_api_usage (tenant_id, day, operations, updated_at) VALUES (${tenantId}, ${day}, ${k}, now())
+    ON CONFLICT (tenant_id, day) DO UPDATE SET operations = ads_api_usage.operations + ${k}, updated_at = now()
+    RETURNING operations`);
+  return Number([...rows][0]?.operations ?? 0);
+}
+
+/** Personas de la cuenta (solo id y nombre: para elegir quién puede escribir). */
+export async function tenantPeople(tenantId: string): Promise<{ id: number; name: string }[]> {
+  const rows = await db.select({ id: users.id, name: users.name, email: users.email }).from(users).where(and(eq(users.tenantId, tenantId), isNull(users.deletedAt)));
+  return rows.map((r) => ({ id: r.id, name: r.name || r.email })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// --- Registro de escrituras ----------------------------------------------------------------------------------------------
+
+/** Reserva el carril de la cuenta: inserta la escritura en «enviando». null si ya hay otra en marcha en ese carril. */
+export async function claimWrite(values: typeof adsWriteLog.$inferInsert): Promise<string | null> {
+  const rows = await db.insert(adsWriteLog).values({ ...values, status: 'enviando' }).onConflictDoNothing().returning({ id: adsWriteLog.id });
+  return rows[0]?.id ?? null;
+}
+
+export async function finishWrite(tenantId: string, id: string, patch: Partial<typeof adsWriteLog.$inferInsert>): Promise<void> {
+  await db.update(adsWriteLog).set({ finishedAt: new Date(), ...patch }).where(and(eq(adsWriteLog.tenantId, tenantId), eq(adsWriteLog.id, id)));
+}
+
+export async function getWrite(tenantId: string, id: string): Promise<AdsWriteLogRow | null> {
+  const [r] = await db.select().from(adsWriteLog).where(and(eq(adsWriteLog.tenantId, tenantId), eq(adsWriteLog.id, id))).limit(1);
+  return r ?? null;
+}
+
+export type WriteLogView = AdsWriteLogRow & { requestedByName: string | null };
+export async function listWrites(tenantId: string, opts: { accountId?: string; limit?: number } = {}): Promise<WriteLogView[]> {
+  const rows = await db
+    .select({ w: adsWriteLog, who: sql<string | null>`coalesce(${users.name}, ${users.email})` })
+    .from(adsWriteLog)
+    .leftJoin(users, eq(users.id, adsWriteLog.requestedBy))
+    .where(and(eq(adsWriteLog.tenantId, tenantId), opts.accountId ? eq(adsWriteLog.accountId, opts.accountId) : undefined))
+    .orderBy(desc(adsWriteLog.createdAt))
+    .limit(opts.limit ?? 50);
+  return rows.map((r) => ({ ...r.w, requestedByName: r.who }));
+}
+
+/** Una escritura que lleva > 10 min «enviando» (el proceso murió a mitad) pasa a «incierta»: no se reintenta sola. */
+export async function markStaleInflight(tenantId: string, now: Date): Promise<number> {
+  const rows = await db
+    .update(adsWriteLog)
+    .set({ status: 'incierta', finishedAt: now, error: 'El proceso se cortó a mitad: no se sabe si Google la aplicó. Compruébalo en la cuenta.' })
+    .where(and(eq(adsWriteLog.tenantId, tenantId), eq(adsWriteLog.status, 'enviando'), lt(adsWriteLog.createdAt, new Date(now.getTime() - 10 * 60_000))))
+    .returning({ id: adsWriteLog.id });
+  return rows.length;
+}
+
+/** Propuestas que están dentro de una escritura en marcha (no se pueden decidir mientras tanto). */
+export async function inflightProposalIds(tenantId: string, accountIds?: string[]): Promise<Set<string>> {
+  const rows = await db
+    .select({ ids: adsWriteLog.proposalIds })
+    .from(adsWriteLog)
+    .where(and(eq(adsWriteLog.tenantId, tenantId), eq(adsWriteLog.status, 'enviando'), accountIds?.length ? inArray(adsWriteLog.accountId, accountIds) : undefined));
+  return new Set(rows.flatMap((r) => r.ids ?? []));
+}
+
+/** Nombres de recurso que creó o tocó la herramienta en una cuenta (para que el cierre por historial reconozca lo nuestro). */
+export async function ourResources(tenantId: string, accountId: string): Promise<Set<string>> {
+  const rows = await db.select({ r: adsWriteLog.resources }).from(adsWriteLog).where(and(eq(adsWriteLog.tenantId, tenantId), eq(adsWriteLog.accountId, accountId), inArray(adsWriteLog.status, ['aplicada', 'simulada', 'incierta'])));
+  return new Set(rows.flatMap((r) => Object.values(r.r ?? {})));
+}
+
+// --- Propuestas (con el estado de su lote) ---------------------------------------------------------------------------------
+
+export async function proposalsWithBatch(tenantId: string, ids: string[]) {
+  if (!ids.length) return [];
+  const rows = await db
+    .select({ p: adsTermProposals, batchStatus: adsTermBatches.status })
+    .from(adsTermProposals)
+    .innerJoin(adsTermBatches, eq(adsTermBatches.id, adsTermProposals.batchId))
+    .where(and(eq(adsTermProposals.tenantId, tenantId), inArray(adsTermProposals.id, ids.slice(0, 1000))));
+  return rows.map((r) => ({ ...r.p, batchStatus: r.batchStatus }));
+}
+
+/** Aprobadas sin aplicar de la cuenta con el mismo texto, concordancia y campaña (copias de un lote rehecho a la vez). */
+export async function approvedTwins(tenantId: string, accountId: string): Promise<(typeof adsTermProposals.$inferSelect)[]> {
+  return db.select().from(adsTermProposals).where(and(eq(adsTermProposals.tenantId, tenantId), eq(adsTermProposals.accountId, accountId), eq(adsTermProposals.decision, 'aprobada'), isNull(adsTermProposals.appliedAt), eq(adsTermProposals.kind, 'negativa')));
+}
+
+export async function updateProposalsById(tenantId: string, ids: string[], patch: Partial<typeof adsTermProposals.$inferInsert>): Promise<void> {
+  if (!ids.length) return;
+  await db.update(adsTermProposals).set(patch).where(and(eq(adsTermProposals.tenantId, tenantId), inArray(adsTermProposals.id, ids)));
+}
+
+/** Términos intocables de la cuenta: con cualquier conversión guardada o marcados como protegidos por el último lote. */
+export async function untouchableTerms(tenantId: string, accountId: string): Promise<{ value: string; why: string }[]> {
+  const conv = await db
+    .select({ t: adsTermDaily.termNorm, c: sql<number>`sum(${adsTermDaily.conversions})::float` })
+    .from(adsTermDaily)
+    .where(and(eq(adsTermDaily.tenantId, tenantId), eq(adsTermDaily.accountId, accountId)))
+    .groupBy(adsTermDaily.termNorm)
+    .having(sql`sum(${adsTermDaily.conversions}) > 0`);
+  const prot = await db.select({ t: adsTerms.termNorm, why: adsTerms.protectedReason }).from(adsTerms).where(and(eq(adsTerms.tenantId, tenantId), eq(adsTerms.accountId, accountId), eq(adsTerms.protected, true)));
+  return [...conv.map((r) => ({ value: r.t, why: `${Math.round(r.c * 10) / 10} conversiones` })), ...prot.map((r) => ({ value: r.t, why: r.why ?? 'protegido' }))];
+}
+
+// --- Listas de la herramienta -----------------------------------------------------------------------------------------------
+
+export async function toolLists(tenantId: string, accountId: string) {
+  return db.select().from(adsWriteLists).where(and(eq(adsWriteLists.tenantId, tenantId), eq(adsWriteLists.accountId, accountId)));
+}
+
+export async function insertToolList(values: typeof adsWriteLists.$inferInsert): Promise<void> {
+  await db.insert(adsWriteLists).values(values).onConflictDoNothing();
+}
+
+// --- Pausa de emergencia ------------------------------------------------------------------------------------------------------
+
+export async function landingsOf(accountId: string) {
+  return db.select().from(adsLandingUrls).where(eq(adsLandingUrls.accountId, accountId));
+}
+
+/** Comprobaciones de páginas de toda la cuenta de la herramienta en las últimas horas (¿somos nosotros los caídos?). */
+export async function recentLandingChecks(tenantId: string, since: Date): Promise<{ ok: boolean | null }[]> {
+  return db.select({ ok: adsLandingUrls.lastCheckOk }).from(adsLandingUrls).where(and(eq(adsLandingUrls.tenantId, tenantId), gte(adsLandingUrls.lastCheckAt, since)));
+}
+
+/** Campañas de la cuenta con «gastó ayer u hoy» (métricas diarias o latido de hoy). */
+export async function campaignsWithSpend(tenantId: string, accountId: string, yesterday: string, today: string) {
+  const camps = await db.select().from(adsCampaigns).where(and(eq(adsCampaigns.tenantId, tenantId), eq(adsCampaigns.accountId, accountId)));
+  const daily = await db
+    .select({ id: adsDailyCampaign.campaignId })
+    .from(adsDailyCampaign)
+    .where(and(eq(adsDailyCampaign.accountId, accountId), gte(adsDailyCampaign.day, yesterday), sql`${adsDailyCampaign.cost} > 0`));
+  const hourly = await db
+    .select({ id: adsHourlyCampaign.campaignId })
+    .from(adsHourlyCampaign)
+    .where(and(eq(adsHourlyCampaign.accountId, accountId), eq(adsHourlyCampaign.day, today), sql`${adsHourlyCampaign.cost} > 0`));
+  const spent = new Set([...daily, ...hourly].map((r) => r.id));
+  return camps.map((c) => ({ nativeId: c.nativeId, name: c.name, status: c.status, channelType: c.channelType, spentRecently: spent.has(c.id) }));
+}
+
+export async function pausesOf(tenantId: string, opts: { status?: string[]; since?: Date; accountId?: string } = {}): Promise<AdsEmergencyPauseRow[]> {
+  return db
+    .select()
+    .from(adsEmergencyPauses)
+    .where(and(eq(adsEmergencyPauses.tenantId, tenantId), opts.status ? inArray(adsEmergencyPauses.status, opts.status) : undefined, opts.since ? gte(adsEmergencyPauses.pausedAt, opts.since) : undefined, opts.accountId ? eq(adsEmergencyPauses.accountId, opts.accountId) : undefined))
+    .orderBy(desc(adsEmergencyPauses.pausedAt));
+}
+
+export async function insertPause(values: typeof adsEmergencyPauses.$inferInsert): Promise<string | null> {
+  const rows = await db.insert(adsEmergencyPauses).values(values).onConflictDoNothing().returning({ id: adsEmergencyPauses.id });
+  return rows[0]?.id ?? null;
+}
+
+export async function updatePause(tenantId: string, id: string, patch: Partial<typeof adsEmergencyPauses.$inferInsert>): Promise<void> {
+  await db.update(adsEmergencyPauses).set({ ...patch, updatedAt: new Date() }).where(and(eq(adsEmergencyPauses.tenantId, tenantId), eq(adsEmergencyPauses.id, id)));
+}

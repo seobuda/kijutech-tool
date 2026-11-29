@@ -17,6 +17,8 @@ import { checkLandings } from '@/lib/ads/landing';
 import { runAudit } from '@/lib/ads/audit';
 import { closeByHistory, syncTerms } from '@/lib/ads/terms';
 import { registerAdsTermEvals } from '@/lib/ads/term-evals';
+import { runEmergencyPauses } from '@/lib/ads/writes';
+import { reportError } from '@/lib/core/errors';
 import { patchSettingsState } from '@/lib/ads/findings-store';
 import { getSettingsRow } from '@/lib/ads/store';
 import { zonedParts } from '@/lib/ads/rules';
@@ -27,7 +29,9 @@ const summary = (r: unknown) => (r && typeof r === 'object' ? (r as Record<strin
 
 export const ADS_SCHEDULED_TASK = 'google ads';
 
-const G = globalThis as unknown as { __kijuAdsHour?: Map<string, number>; __kijuAdsWired?: boolean };
+const G = globalThis as unknown as { __kijuAdsHour?: Map<string, number>; __kijuAdsWired?: boolean; __kijuAdsPause?: Map<string, number> };
+/** Tarea del planificador de la pausa de emergencia (paquete C, decisión 10a). */
+export const ADS_PAUSE_TASK = 'ads pausa de emergencia';
 
 let done = false;
 export function registerAdsCapabilities(): void {
@@ -118,6 +122,20 @@ export function registerAdsCapabilities(): void {
   // Paso 2: avisos (modo sombra por defecto: sin encender en Ajustes no sale nada). Cada 30 s, solo el líder.
   registerScheduled(ADS_ALERTS_TASK, async (tenantId) => {
     await runAdsAlerts(tenantId);
+  });
+
+  // --- Escritura (paquete C, decisión 10a): pausa de emergencia por página caída y su reanudación. Solo hace algo con
+  // «escrituras» y «pausa de emergencia» encendidas (apagadas por defecto). Cada 30 s el líder; trabaja cada 5 min.
+  registerScheduled(ADS_PAUSE_TASK, async (tenantId) => {
+    const seen = (G.__kijuAdsPause ??= new Map());
+    const slot = Math.floor(Date.now() / 300_000);
+    if (seen.get(tenantId) === slot) return;
+    seen.set(tenantId, slot);
+    try {
+      await runEmergencyPauses(tenantId);
+    } catch (e) {
+      reportError({ source: 'ads', area: 'escritura', tenantId, message: 'Google Ads: fallo en la pausa de emergencia', error: e, severity: 'error' });
+    }
   });
 
   registerHealthCheck('ads', adsHealth);

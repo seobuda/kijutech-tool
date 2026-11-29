@@ -29,7 +29,11 @@ export type QueryKey =
   // Paso 3: auditoría de higiene (consultas aisladas, lib/ads/audit-queries.ts).
   | AuditQueryKey
   // Paso 4: lote de términos (consultas aisladas, lib/ads/term-queries.ts).
-  | TermQueryKey;
+  | TermQueryKey
+  // Escritura (paquete C): lecturas en vivo antes y después de escribir (lib/ads/write-queries.ts).
+  | WriteQueryKey;
+
+export type WriteQueryKey = 'write_campaigns' | 'write_campaign_changes' | 'write_shared_sets' | 'write_campaign_shared_sets' | 'write_shared_criteria' | 'write_negative_lists' | 'write_ad_urls';
 
 export type TermQueryKey = 'terms_daily' | 'terms_match_source' | 'terms_pmax' | 'terms_keywords';
 
@@ -59,6 +63,8 @@ const q = (key: QueryKey, gaql: string, params: Record<string, string | number> 
 export const audq = (key: AuditQueryKey, gaql: string, params: Record<string, string | number> = {}): AdsQuery => q(key, gaql, params);
 /** Constructor para las consultas del lote de términos (paso 4), que viven en term-queries.ts. */
 export const termq = (key: TermQueryKey, gaql: string, params: Record<string, string | number> = {}): AdsQuery => q(key, gaql, params);
+/** Constructor para las lecturas en vivo de la escritura (paquete C), que viven en write-queries.ts. */
+export const writeq = (key: WriteQueryKey, gaql: string, params: Record<string, string | number> = {}): AdsQuery => q(key, gaql, params);
 const assertYmd = (v: string) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new Error(`Fecha no válida para GAQL: ${v}`);
   return v;
@@ -214,7 +220,7 @@ export const Q = {
 };
 
 /** Qué fuente de MED-00 alimenta cada consulta (para el Mapa Visual y la documentación). */
-export const QUERY_SOURCE: Record<Exclude<QueryKey, AuditQueryKey | TermQueryKey>, AdsSource> = {
+export const QUERY_SOURCE: Record<Exclude<QueryKey, AuditQueryKey | TermQueryKey | WriteQueryKey>, AdsSource> = {
   customer_clients: 'descubrir',
   customer: 'estructura',
   campaigns: 'estructura',

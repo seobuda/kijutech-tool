@@ -1,8 +1,9 @@
 import 'server-only';
 
 // Módulo Google Ads · cliente de la API. ÚNICO archivo que habla con googleads.googleapis.com (barrera en
-// tests/arquitectura-guardrails.test.ts). SOLO LECTURA: solo hay `searchStream` (consultas GAQL); no existe ninguna
-// función que cambie una cuenta (línea roja, diseño §0).
+// tests/arquitectura-guardrails.test.ts). Lectura con `searchStream` (consultas GAQL). Desde el 29 nov 2026 (paquete C,
+// aprobado por Enric) hay UNA vía de escritura acotada, `runMutate`, con lista blanca (write-rules.ts) y su propia
+// credencial: ver el bloque «Escritura acotada» al final.
 //
 //  - Autenticación con cuenta de servicio: JWT RS256 firmado con node:crypto (sin dependencias), cambiado por un token de
 //    acceso que se guarda en memoria hasta 60 s antes de caducar. Cabeceras: Authorization, login-customer-id (la MCC) y
@@ -14,7 +15,8 @@ import 'server-only';
 //  - Modo simulado (credencial «SIM»): responde sim.ts y nunca sale a internet.
 import { createSign } from 'node:crypto';
 import { pacificDay, retryDelayMs, type ServiceAccountKey } from '@/lib/ads/rules';
-import { simQuery, SIM_MCC } from '@/lib/ads/sim';
+import { simMutate, simQuery, SIM_MCC } from '@/lib/ads/sim';
+import { checkMutateOperations, type MutateOperation } from '@/lib/ads/write-rules';
 import type { AdsQuery, ApiRow } from '@/lib/ads/queries';
 import { bumpUsage, recordUsageError } from '@/lib/ads/store';
 
@@ -177,3 +179,75 @@ async function callApi(conn: AdsConnection, customerId: string, query: AdsQuery,
 
 /** La MCC simulada (para la pantalla de ajustes cuando la credencial es «SIM»). */
 export const SIMULATED_MCC = SIM_MCC;
+
+// --- Escritura acotada (paquete C, decisiones 9 y 10a; diseño «Paso escritura») ----------------------------------------
+// La ÚNICA vía de escritura: UNA petición `googleAds:mutate` (todo o nada, también entre lista, vínculo y negativas, con ids
+// temporales). Antes de salir, `checkMutateOperations` (lista blanca de write-rules.ts) rechaza cualquier operación o
+// campo fuera de lo aprobado: listas «[Kijutech]» de negativas, sus negativas, su vínculo a una campaña y el estado
+// (pausar/reanudar) de una campaña. Nunca pujas, presupuestos, anuncios, conversiones ni accesos.
+// Siempre `partialFailure: false`. Quien llama hace primero `validateOnly: true` y solo después la real.
+// La credencial es la de ESCRITURA (otra cuenta de servicio): la de lectura nunca se sube de rol. En modo simulado nunca
+// sale a internet. Solo se reintenta lo que Google dice que no hizo (ritmo); un fallo de red en la real NO se reintenta
+// (no se sabe si se aplicó: quien llama la deja «incierta»).
+
+export type MutateResult = { results: { resourceName: string }[]; simulated: boolean };
+
+export async function runMutate(
+  conn: AdsConnection,
+  writeKey: ServiceAccountKey | null,
+  customerId: string,
+  operations: MutateOperation[],
+  opts: { validateOnly: boolean; signal?: AbortSignal; now?: Date; countUsage: (n: number) => Promise<number>; budget: number }
+): Promise<MutateResult> {
+  const refused = checkMutateOperations(customerId, operations);
+  if (refused) throw new AdsApiError('consulta', `Escritura no permitida por la herramienta: ${refused}.`);
+  const day = pacificDay(opts.now ?? new Date());
+  for (let attempt = 1; ; attempt++) {
+    // Cada operación cuenta en el cupo (la de validación también). `budget` lo pone quien llama (la pausa y la
+    // reanudación tienen una reserva por encima del tope de la descarga: E.11 I6).
+    const used = await opts.countUsage(operations.length);
+    if (used > opts.budget) throw new AdsApiError('cupo_propio', `Se ha llegado al tope propio de ${opts.budget} operaciones al día: la escritura no se ha hecho.`);
+    try {
+      if (conn.mode === 'sim') return { results: simMutate(customerId, operations, opts.validateOnly), simulated: true };
+      return { results: await callMutate(conn, writeKey, customerId, operations, opts.validateOnly, opts.signal), simulated: false };
+    } catch (e) {
+      const err = e instanceof AdsApiError ? e : new AdsApiError('red', 'Fallo de red al hablar con Google Ads.');
+      await recordUsageError(conn.tenantId, day, err.message).catch(() => undefined);
+      const safeRetry = err.code === 'ritmo' || (opts.validateOnly && err.code === 'red');
+      if (!safeRetry || attempt >= 3 || opts.signal?.aborted) throw err;
+      await sleep(err.retryAfterMs ?? Math.min(30_000, 2000 * 2 ** (attempt - 1)));
+    }
+  }
+}
+
+async function callMutate(conn: AdsConnection, writeKey: ServiceAccountKey | null, customerId: string, mutateOperations: MutateOperation[], validateOnly: boolean, signal?: AbortSignal): Promise<{ resourceName: string }[]> {
+  if (!writeKey) throw new AdsApiError('auth', 'Falta la clave de la cuenta de servicio de escritura (Ajustes de Google Ads → Escrituras).');
+  const token = await accessToken(writeKey, signal);
+  const headers: Record<string, string> = { authorization: `Bearer ${token}`, 'content-type': 'application/json', 'login-customer-id': conn.mccId };
+  if (conn.developerToken) headers['developer-token'] = conn.developerToken;
+  let res: Response;
+  try {
+    res = await fetch(`${API_HOST}/${conn.apiVersion}/customers/${customerId}/googleAds:mutate`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ mutateOperations, partialFailure: false, validateOnly }),
+      signal: signal ?? AbortSignal.timeout(60_000)
+    });
+  } catch {
+    throw new AdsApiError('red', 'No se pudo contactar con la API de Google Ads para escribir.');
+  }
+  const body = (await res.json().catch(() => null)) as { mutateOperationResponses?: Record<string, { resourceName?: string } | undefined>[] } | null;
+  if (!res.ok) {
+    if (res.status === 401) forgetAdsToken(writeKey);
+    throw translateApiError(res.status, body);
+  }
+  return parseMutateResponse(body);
+}
+
+/** Una respuesta por operación, en el mismo orden: `{ sharedSetResult: { resourceName } }`, etc. Exportado para pruebas. */
+export function parseMutateResponse(body: { mutateOperationResponses?: Record<string, { resourceName?: string } | undefined>[] } | null): { resourceName: string }[] {
+  return (body?.mutateOperationResponses ?? []).map((r) => {
+    const first = Object.values(r ?? {}).find((v) => v && typeof v === 'object');
+    return { resourceName: String(first?.resourceName ?? '') };
+  });
+}

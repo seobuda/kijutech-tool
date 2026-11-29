@@ -465,7 +465,7 @@ function rowsFor(acc: SimAccount, query: AdsQuery, now: Date): ApiRow[] {
       return out.slice(0, Number(p.limit ?? 10_000));
     }
     default:
-      return auditRows(acc, query, now) ?? termRows(acc, query, now) ?? [];
+      return auditRows(acc, query, now) ?? termRows(acc, query, now) ?? writeRows(acc, query) ?? [];
   }
 }
 
@@ -775,4 +775,110 @@ export function simQuery(customerId: string, query: AdsQuery, now: Date = new Da
   }
   const acc = ACCOUNTS.find((a) => a.id === customerId);
   return acc ? rowsFor(acc, query, now) : [];
+}
+
+// --- Escritura (paquete C): estado simulado en memoria del proceso ------------------------------------------------------
+// `simMutate` aplica las operaciones permitidas sobre un estado en memoria (listas, vínculos, negativas y estado de las
+// campañas) y las lecturas `write_*` responden desde ese estado: así deshacer, «¿sigue existiendo?» y «¿la tocó alguien?»
+// se ejercitan igual que con Google. Nunca sale a internet. `validateOnly` no cambia nada.
+
+type SimWriteState = { seq: number; sets: Map<string, { name: string }>; links: Map<string, { campaign: string; sharedSet: string }>; criteria: Map<string, { text: string; matchType: string }>; status: Map<string, string>; changes: { campaign: string; at: string; userEmail: string | null; clientType: string }[] };
+const GW = globalThis as unknown as { __kijuAdsSimWrites?: Map<string, SimWriteState> };
+/** Correo con el que el modo simulado firma sus cambios en el historial simulado. */
+export const SIM_WRITE_EMAIL = 'escritura@sim.kijutech.invalid';
+const simNowLocal = () => zonedParts(new Date(), TZ);
+const localStamp = () => {
+  const z = simNowLocal();
+  return `${z.date} ${String(z.hour).padStart(2, '0')}:${String(z.minute).padStart(2, '0')}:00`;
+};
+
+function simWriteState(customerId: string): SimWriteState {
+  const all = (GW.__kijuAdsSimWrites ??= new Map());
+  let s = all.get(customerId);
+  if (!s) all.set(customerId, (s = { seq: 1000, sets: new Map(), links: new Map(), criteria: new Map(), status: new Map(), changes: [] }));
+  return s;
+}
+
+/** Para pruebas: simula que una persona cambió el estado de una campaña (sale en el historial con su correo). */
+export function simTouchCampaign(customerId: string, campaignId: string, status: string, userEmail: string): void {
+  const s = simWriteState(customerId);
+  s.status.set(campaignId, status);
+  s.changes.push({ campaign: campaignId, at: localStamp(), userEmail, clientType: 'GOOGLE_ADS_WEB_CLIENT' });
+}
+
+/** Para pruebas: borra el estado simulado de escritura. */
+export function simResetWrites(): void {
+  GW.__kijuAdsSimWrites?.clear();
+}
+
+export function simMutate(customerId: string, operations: Record<string, unknown>[], validateOnly: boolean): { resourceName: string }[] {
+  const s = simWriteState(customerId);
+  const temp = new Map<string, string>();
+  const out: { resourceName: string }[] = [];
+  for (const op of operations) {
+    const [type] = Object.keys(op);
+    const body = op[type] as Record<string, unknown>;
+    if (type === 'sharedSetOperation') {
+      const c = body.create as Record<string, unknown>;
+      const id = `customers/${customerId}/sharedSets/${++s.seq}`;
+      temp.set(String(c.resourceName), id);
+      if (!validateOnly) s.sets.set(id, { name: String(c.name) });
+      out.push({ resourceName: id });
+    } else if (type === 'campaignSharedSetOperation') {
+      const c = body.create as Record<string, unknown>;
+      const set = temp.get(String(c.sharedSet)) ?? String(c.sharedSet);
+      const id = `customers/${customerId}/campaignSharedSets/${String(c.campaign).split('/').pop()}~${set.split('/').pop()}`;
+      if (!validateOnly) s.links.set(id, { campaign: String(c.campaign), sharedSet: set });
+      out.push({ resourceName: id });
+    } else if (type === 'sharedCriterionOperation') {
+      if (typeof body.remove === 'string') {
+        if (!s.criteria.has(body.remove)) throw new Error(`SIM: no existe ${body.remove}`);
+        if (!validateOnly) s.criteria.delete(body.remove);
+        out.push({ resourceName: body.remove });
+        continue;
+      }
+      const c = body.create as Record<string, unknown>;
+      const set = temp.get(String(c.sharedSet)) ?? String(c.sharedSet);
+      if (!s.sets.has(set) && !temp.has(String(c.sharedSet))) throw new Error(`SIM: no existe ${set}`);
+      const kw = c.keyword as { text: string; matchType: string };
+      const id = `customers/${customerId}/sharedCriteria/${set.split('/').pop()}~${++s.seq}`;
+      if (!validateOnly) s.criteria.set(id, { text: kw.text, matchType: kw.matchType });
+      out.push({ resourceName: id });
+    } else if (type === 'campaignOperation') {
+      const u = body.update as Record<string, unknown>;
+      const campId = String(u.resourceName).split('/').pop()!;
+      if (!validateOnly) {
+        s.status.set(campId, String(u.status));
+        s.changes.push({ campaign: campId, at: localStamp(), userEmail: SIM_WRITE_EMAIL, clientType: 'GOOGLE_ADS_API' });
+      }
+      out.push({ resourceName: String(u.resourceName) });
+    }
+  }
+  return out;
+}
+
+function writeRows(acc: SimAccount, query: AdsQuery): ApiRow[] | null {
+  const s = simWriteState(acc.id);
+  const p = query.params;
+  const inList = (v: string, list: unknown) => String(list ?? '').split(',').includes(v);
+  switch (query.key) {
+    case 'write_campaigns':
+      return acc.campaigns
+        .filter((c) => inList(c.id, p.campaignIds))
+        .map((c) => ({ campaign: { id: c.id, name: c.name, status: s.status.get(c.id) ?? (c.removedDaysAgo !== undefined ? 'REMOVED' : 'ENABLED'), advertisingChannelType: c.type } }));
+    case 'write_campaign_changes':
+      return s.changes.filter((c) => c.campaign === String(p.campaignId) && c.at >= String(p.from)).map((c) => ({ changeEvent: { changeDateTime: c.at, userEmail: c.userEmail, clientType: c.clientType, changeResourceType: 'CAMPAIGN', changedFields: 'status' } }));
+    case 'write_shared_sets':
+      return [...s.sets].filter(([id]) => inList(id, p.list)).map(([id, v]) => ({ sharedSet: { resourceName: id, name: v.name, status: 'ENABLED', type: 'NEGATIVE_KEYWORDS' } }));
+    case 'write_campaign_shared_sets':
+      return [...s.links].filter(([, v]) => inList(v.sharedSet, p.list)).map(([id, v]) => ({ campaignSharedSet: { resourceName: id, campaign: v.campaign, sharedSet: v.sharedSet, status: 'ENABLED' } }));
+    case 'write_shared_criteria':
+      return [...s.criteria].filter(([id]) => inList(id, p.list)).map(([id, v]) => ({ sharedCriterion: { resourceName: id, keyword: v } }));
+    case 'write_negative_lists':
+      return [...s.sets.keys()].map((id) => ({ sharedSet: { resourceName: id } }));
+    case 'write_ad_urls':
+      return acc.campaigns.filter((c) => c.id === String(p.campaignId)).map((c) => ({ campaign: { id: c.id }, adGroupAd: { ad: { finalUrls: [`https://sim${acc.id.slice(-1)}.example/${c.id}?utm_source=google&utm_medium=cpc`] } } }));
+    default:
+      return null;
+  }
 }

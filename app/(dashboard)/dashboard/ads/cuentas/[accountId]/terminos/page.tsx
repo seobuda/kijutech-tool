@@ -6,16 +6,21 @@ import { PageContainer, PageHeader } from '@/components/ui/page';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { termBatchView } from '@/lib/ads/term-views';
 import { TermBatch } from './term-batch';
+import { accountWriteView } from '@/lib/ads/writes';
+import { ApplySection } from './apply-section';
 
 export const dynamic = 'force-dynamic';
 
 // Google Ads · Lote de términos de una cuenta (paso 4; diseño §14.8): agrupado por motivo con recuento y gasto, aprobar el
-// grupo, sacar excepciones, salida lista para pegar y CSV para Editor. Sin llamadas a Google; nada escribe en Google Ads.
+// grupo, sacar excepciones, salida lista para pegar y CSV para Editor, y (paquete C) aplicar lo aprobado con un clic y deshacer.
 export default async function AdsTermsPage({ params }: { params: Promise<{ accountId: string }> }) {
   const user = await requirePagePermission('view');
   const { accountId } = await params;
   const [view, canEdit] = await Promise.all([termBatchView(user.tenantId, accountId), checkPermission('edit').then((r) => r.ok)]);
   if (!view) notFound();
+  // Escritura (paquete C, decisión 9): aplicar lo aprobado con un clic y deshacer.
+  const write = await accountWriteView(user.tenantId, view.account.id, user.id);
+  const approvedIds = view.groups.flatMap((g) => g.proposals).filter((p) => p.kind === 'negativa' && p.decision === 'aprobada' && !p.appliedAt).map((p) => p.id);
   return (
     <PageContainer className="space-y-6">
       <PageHeader
@@ -35,6 +40,7 @@ export default async function AdsTermsPage({ params }: { params: Promise<{ accou
           <strong>SIMULADO.</strong> Términos inventados para desarrollo y pruebas; el juez y los embeddings también son simulados (sin gasto de IA).
         </div>
       )}
+      {view.batch && <ApplySection write={write} approvedIds={approvedIds} canEdit={canEdit} />}
       <TermBatch view={view} canEdit={canEdit} />
     </PageContainer>
   );

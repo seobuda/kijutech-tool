@@ -184,9 +184,21 @@ describe('barreras de arquitectura: Google Ads', () => {
     expect(fallos).toEqual([]);
   });
 
-  it('el cliente de Ads solo consulta (searchStream): ninguna llamada de escritura', () => {
-    // Línea roja: escribir en cuentas reales de Google Ads (diseño §0). Ni mutate ni subida de conversiones.
-    expect(read(path.join(ROOT, ADS_CLIENT))).not.toMatch(/:mutate|Mutate|uploadClickConversions|uploadCallConversions|uploadConversionAdjustments/);
+  it('el cliente de Ads solo escribe por la vía acotada del paquete C (lista blanca), nunca sube conversiones', () => {
+    // Excepción con motivo (29 nov 2026): Enric aprobó el paquete C (decisiones 9 y 10a). La única escritura es
+    // `googleAds:mutate` dentro de `runMutate`, que pasa SIEMPRE por la lista blanca `checkMutateOperations`
+    // (lib/ads/write-rules.ts): listas «[Kijutech]» de negativas, sus negativas y el estado de una campaña. Subir
+    // conversiones o leads (paquete D) sigue prohibido.
+    const src = read(path.join(ROOT, ADS_CLIENT));
+    expect(src).not.toMatch(/uploadClickConversions|uploadCallConversions|uploadConversionAdjustments|offlineUserDataJobs|userLists/);
+    const endpoints = [...src.matchAll(/\/([A-Za-z]+):mutate/g)].map((m) => m[1]);
+    expect([...new Set(endpoints)]).toEqual(['googleAds']);
+    expect(src).toMatch(/const refused = checkMutateOperations\(customerId, operations\);\s*if \(refused\) throw/);
+    // Nadie más llama a runMutate que el módulo de escrituras.
+    const callers = appCode()
+      .filter((f) => rel(f) !== ADS_CLIENT && /\brunMutate\(/.test(read(f)))
+      .map(rel);
+    expect(callers).toEqual(['lib/ads/writes.ts']);
   });
 });
 

@@ -6019,3 +6019,144 @@ export const adsTermAccounts = pgTable(
   (table) => [index('ads_term_accounts_tenant_idx').on(table.tenantId)]
 );
 export type AdsTermAccountRow = typeof adsTermAccounts.$inferSelect;
+
+// --- Google Ads · escritura (29 nov 2026, migración 0090; docs/ads/DISENO-TECNICO-ADS.md «Paso escritura») -----------------
+// Escrituras acotadas del paquete C: negativas aprobadas con un clic (decisión 9) y pausa de emergencia por página caída
+// (decisión 10a). Todo apagado por defecto; credencial de escritura propia (la de lectura nunca se sube de rol).
+
+/** Interruptores, límites y credencial de escritura de la cuenta de la herramienta. */
+export const adsWriteSettings = pgTable('ads_write_settings', {
+  tenantId: uuid('tenant_id')
+    .primaryKey()
+    .references(() => tenants.id, { onDelete: 'cascade' }),
+  writesEnabled: boolean('writes_enabled').notNull().default(false),
+  negativesEnabled: boolean('negatives_enabled').notNull().default(false),
+  pauseEnabled: boolean('pause_enabled').notNull().default(false),
+  maxNegativesPerClick: integer('max_negatives_per_click').notNull().default(100),
+  maxPausesPerDay: integer('max_pauses_per_day').notNull().default(3),
+  controlUrl: varchar('control_url', { length: 300 }).notNull().default('https://www.google.com/'),
+  writerUserIds: jsonb('writer_user_ids').$type<number[]>().notNull().default([]),
+  writeCredentialsEncrypted: text('write_credentials_encrypted'),
+  writeCredentialsIv: varchar('write_credentials_iv', { length: 64 }),
+  writeCredentialsHint: varchar('write_credentials_hint', { length: 200 }),
+  writeCredentialsEmail: varchar('write_credentials_email', { length: 255 }),
+  writeCredentialsAddedAt: timestamp('write_credentials_added_at'),
+  enabledBy: integer('enabled_by').references(() => users.id, { onDelete: 'set null' }),
+  enabledAt: timestamp('enabled_at'),
+  updatedBy: varchar('updated_by', { length: 120 }),
+  updatedAt: timestamp('updated_at').notNull().defaultNow()
+});
+export type AdsWriteSettingsRow = typeof adsWriteSettings.$inferSelect;
+
+/** Interruptor de escritura por cuenta de Ads (apagado por defecto). */
+export const adsWriteAccounts = pgTable(
+  'ads_write_accounts',
+  {
+    accountId: uuid('account_id')
+      .primaryKey()
+      .references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    enabled: boolean('enabled').notNull().default(false),
+    clientNotifiedOn: date('client_notified_on'),
+    updatedBy: integer('updated_by').references(() => users.id, { onDelete: 'set null' }),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [index('ads_write_accounts_tenant_idx').on(table.tenantId)]
+);
+
+/** Registro de cada escritura en Google Ads: qué, quién la pidió, qué aprobación la respalda, respuesta y cómo deshacerla. */
+export const adsWriteLog = pgTable(
+  'ads_write_log',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    origin: varchar('origin', { length: 20 }).notNull(),
+    lane: varchar('lane', { length: 10 }).notNull(),
+    status: varchar('status', { length: 12 }).notNull().default('enviando'),
+    simulated: boolean('simulated').notNull().default(false),
+    summary: varchar('summary', { length: 300 }).notNull(),
+    requests: jsonb('requests').$type<{ service: string; operations: Record<string, unknown>[] }[]>().notNull().default([]),
+    responses: jsonb('responses').$type<Record<string, unknown>[]>().notNull().default([]),
+    resources: jsonb('resources').$type<Record<string, string>>().notNull().default({}),
+    undo: jsonb('undo').$type<{ service: string; operations: Record<string, unknown>[] }[]>().notNull().default([]),
+    proposalIds: jsonb('proposal_ids').$type<string[]>().notNull().default([]),
+    operations: integer('operations').notNull().default(0),
+    error: text('error'),
+    requestedBy: integer('requested_by').references(() => users.id, { onDelete: 'set null' }),
+    approval: varchar('approval', { length: 300 }).notNull(),
+    undoOf: uuid('undo_of'),
+    undoneAt: timestamp('undone_at'),
+    undoneBy: integer('undone_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    finishedAt: timestamp('finished_at')
+  },
+  (table) => [
+    index('ads_write_log_account_idx').on(table.tenantId, table.accountId, table.createdAt),
+    uniqueIndex('ads_write_log_one_inflight').on(table.accountId, table.lane).where(sql`${table.status} = 'enviando'`),
+    check('ads_write_log_origin_check', sql`${table.origin} IN ('negativas', 'deshacer', 'pausa_emergencia', 'reanudar')`),
+    check('ads_write_log_lane_check', sql`${table.lane} IN ('negativas', 'pausa')`),
+    check('ads_write_log_status_check', sql`${table.status} IN ('enviando', 'aplicada', 'fallida', 'incierta', 'simulada')`)
+  ]
+);
+export type AdsWriteLogRow = typeof adsWriteLog.$inferSelect;
+
+/** Listas de exclusión creadas por la herramienta (una por campaña): la herramienta solo toca estas, nunca las de personas. */
+export const adsWriteLists = pgTable(
+  'ads_write_lists',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    campaignNativeId: varchar('campaign_native_id', { length: 24 }).notNull(),
+    name: varchar('name', { length: 255 }).notNull(),
+    sharedSetResource: varchar('shared_set_resource', { length: 300 }).notNull(),
+    campaignLinkResource: varchar('campaign_link_resource', { length: 300 }),
+    createdWriteId: uuid('created_write_id'),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (table) => [unique('ads_write_lists_unique').on(table.accountId, table.campaignNativeId)]
+);
+
+/** Pausas de emergencia por página caída (decisión 10a): evidencia, reanudación confirmada y su registro. */
+export const adsEmergencyPauses = pgTable(
+  'ads_emergency_pauses',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    campaignNativeId: varchar('campaign_native_id', { length: 24 }).notNull(),
+    campaignName: varchar('campaign_name', { length: 255 }),
+    landingIds: jsonb('landing_ids').$type<string[]>().notNull().default([]),
+    urls: jsonb('urls').$type<string[]>().notNull().default([]),
+    evidence: jsonb('evidence').$type<Record<string, unknown>>().notNull().default({}),
+    status: varchar('status', { length: 14 }).notNull().default('activa'),
+    okChecks: jsonb('ok_checks').$type<Record<string, { ok: number; seenAt: string | null }>>().notNull().default({}),
+    pausedAt: timestamp('paused_at').notNull().defaultNow(),
+    pauseWriteId: uuid('pause_write_id'),
+    resumedAt: timestamp('resumed_at'),
+    resumeWriteId: uuid('resume_write_id'),
+    closedReason: varchar('closed_reason', { length: 300 }),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [
+    index('ads_emergency_pauses_tenant_idx').on(table.tenantId, table.status, table.pausedAt),
+    uniqueIndex('ads_emergency_pauses_one_active').on(table.accountId, table.campaignNativeId).where(sql`${table.status} = 'activa'`),
+    check('ads_emergency_pauses_status_check', sql`${table.status} IN ('activa', 'reanudada', 'no_reanudada', 'anulada', 'caducada')`)
+  ]
+);
+export type AdsEmergencyPauseRow = typeof adsEmergencyPauses.$inferSelect;

@@ -262,5 +262,58 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     ai: 'Nada.',
     code: 'Sin llamadas a Google para pintarse (todo sale de lo guardado), salvo «Probar conexión» (1 operación). Las cifras en la moneda de cada cuenta, sin sumar monedas. Permisos: ver con «view».',
     tables: ['ads_accounts', 'ads_settings', 'ads_change_events', 'ads_findings', 'ads_rule_runs', 'ads_account_reviews']
+  },
+  // --- Escritura acotada (paquete C, 29 nov 2026; diseño «Paso escritura») ---------------------------------------------
+  {
+    id: 'ads-escritura-cliente',
+    lane: 'Escribir',
+    name: 'Escritura acotada: lista blanca, credencial propia y registro',
+    description:
+      'La única vía de escritura en Google Ads (paquete C, aprobado por Enric el 29 nov): UNA petición «googleAds:mutate» por escritura (todo o nada), primero en «validateOnly» y después la real. Una lista blanca rechaza todo lo que no sea crear listas «[Kijutech] Negativas · <campaña>», vincularlas a su campaña, añadir o quitar negativas en ellas y pausar o reanudar una campaña. Va con OTRA cuenta de servicio (la de lectura nunca se sube de rol). Todo apagado por defecto: interruptor general, por capacidad («negativas con un clic», «pausa de emergencia») y por cuenta (pide la fecha en que se avisó al cliente). Cada escritura queda en el registro con qué, quién, qué aprobación, la respuesta y cómo deshacerla.',
+    status: 'built',
+    file: 'lib/ads/write-rules.ts',
+    when: 'En cada escritura (negativas, deshacer, pausa y reanudación).',
+    ai: 'Nada.',
+    code: 'checkMutateOperations (lista blanca por cuenta); runMutate en client.ts (partialFailure falso, cupo por operación, sin reintento si no se sabe si se aplicó → «incierta»); una escritura en marcha por cuenta y carril (índice único); «enviando» de más de 10 min pasa a «incierta». En simulado responde un estado en memoria y nunca sale a internet.',
+    tables: ['ads_write_settings', 'ads_write_accounts', 'ads_write_log', 'ads_api_usage']
+  },
+  {
+    id: 'ads-escritura-negativas',
+    lane: 'Escribir',
+    name: 'Negativas con un clic y deshacer (decisión 9)',
+    description:
+      'En el lote de términos, «Aplicar en Google Ads» las negativas aprobadas de UNA cuenta. En el servidor: persona en la lista de quienes pueden escribir, todas aprobadas por una persona hace ≤ 14 días y de un lote abierto, ninguna toca un término protegido (lista «protegidos», marca, cualquier término con conversiones, palabras clave activas leídas en vivo), solo campañas de Búsqueda, listas de la herramienta intactas y ≥ 5 plazas libres de listas. «Deshacer» quita exactamente lo que creó (lo que siga existiendo) y la propuesta queda «sacada». El cierre por historial ignora lo que hizo la herramienta.',
+    status: 'built',
+    file: 'lib/ads/writes.ts',
+    when: 'Al pulsar «Aplicar en Google Ads» o «Deshacer» en el lote de términos.',
+    ai: 'Nada (la IA solo propuso; aprobó una persona).',
+    code: 'applyNegatives / undoNegatives; negativeConflicts y checkApplyRequest (write-rules.ts); lecturas en vivo de write-queries.ts.',
+    tables: ['ads_write_log', 'ads_write_lists', 'ads_term_proposals', 'ads_term_batches']
+  },
+  {
+    id: 'ads-escritura-pausa',
+    lane: 'Escribir',
+    name: 'Pausa de emergencia por página caída (decisión 10a)',
+    description:
+      'Tarea del planificador «ads pausa de emergencia» (cada 5 min). Pausa una campaña SOLO si todas sus URL con gasto y todas sus URL finales vigentes (leídas en vivo) están caídas y confirmadas dos veces, otra petición ahora mismo y una sonda como navegador lo confirman (sin firmas de cortafuegos), gastó ayer u hoy, nuestro rastreador está sano (menos de la mitad de páginas fallando en 2 h y la URL de control responde) y la campaña está activa. Tope de campañas al día. Aviso por Telegram. Se reanuda sola con dos comprobaciones buenas seguidas y otra en el momento, si nadie más la ha tocado (historial en vivo: solo cuenta como nuestro el correo de la cuenta de servicio de escritura). Si una persona la reactiva, no se vuelve a pausar por ese incidente. A los 7 días deja de intentarlo. «Reanudar» a mano (admin) funciona aunque las escrituras estén apagadas.',
+    status: 'built',
+    file: 'lib/ads/writes.ts',
+    when: 'Tarea del planificador «ads pausa de emergencia», cada 5 min (líder).',
+    ai: 'Nada.',
+    code: 'pausePlan, currentUrlsAllDown, probeVerdict, trackerHealthy, nextOkChecks, otherAuthor y resumeVerdict (write-rules.ts). Nunca pausa por otra causa (gasto, rechazos o conversiones).',
+    tables: ['ads_emergency_pauses', 'ads_write_log', 'ads_landing_urls']
+  },
+  {
+    id: 'ads-escritura-tope-mcc',
+    lane: 'Escribir',
+    name: 'Tope de gasto en la MCC (decisión 10b, script de Google Ads)',
+    description:
+      'Script de Google Ads que instala Enric en la MCC (no la herramienta): cada hora, si el gasto de hoy de una cuenta supera su tope en euros, pausa sus campañas activas, les pone la etiqueta «Kijutech tope de gasto», envía un correo y no reanuda nunca solo. Viene en MODO_PRUEBA. Funciona aunque la herramienta esté caída. Instrucciones en docs/ads/SCRIPT-TOPE-GASTO.md.',
+    status: 'built',
+    file: 'scripts/google-ads/tope-gasto-mcc.js',
+    when: 'Cada hora, dentro de Google Ads (cuando Enric lo instale).',
+    ai: 'Nada.',
+    code: 'Topes en una constante o en una hoja de la agencia (sin secretos); mínimo 5 €; solo cuentas EUR con tope.',
+    tables: []
   }
 ];
