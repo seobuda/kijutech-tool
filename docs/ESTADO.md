@@ -3,7 +3,7 @@
 > **Documento vivo y de referencia.** Recoge todo lo que existe, cómo funciona, qué está decidido, qué se ha probado y qué falta. Se actualiza al cerrar cada paso de trabajo (junto al documento de sesión y al Mapa Visual).
 > **No contiene claves, contraseñas ni valores de `.env`** (solo sus nombres).
 
-**Fecha de esta versión:** 2026-11-29. **Último cambio (rama `feature/ads-fable-tanda6`, sin migración):** **Google Ads: tanda 6 y lote final, listo para conectar la primera cuenta real y que Eury pruebe** (§6.88). Incluye:
+**Fecha de esta versión:** 2026-11-29. **Último cambio (rama `feature/ads-vista-datos`, sin migración):** **Google Ads: pestaña «Datos» de cada cuenta** (§6.89), con los datos por días, campaña, acción de conversión y horas. Es de solo lectura, se comprueba un hallazgo con «Ver estos datos» y tiene CSV. **Antes (rama `feature/ads-fable-tanda6`, sin migración, desplegada el 29 nov en `469bc4c7`):** **Google Ads: tanda 6 y lote final, listo para conectar la primera cuenta real y que Eury pruebe** (§6.88). Incluye:
 - las correcciones R1-R5 de la subasta y G7 por regla;
 - la vista previa de los avisos como puerta del interruptor;
 - la pantalla «Día de la cuenta real»;
@@ -920,6 +920,32 @@ Diseño aprobado: `docs/DISENO-TECNICO-HITO2.md`. El proyecto tiene una pestaña
 **Sus webs frente a la del cliente (24 nov, rama `feature/seo-competencia-webs`, sin migración).** `lib/seo/competencia/compare.ts` (reglas puras) y `crawlCompetitors` / `competitorComparison` en `competencia.ts`. Al confirmar un competidor (o con «Rastrear sus webs» en Proyectos → Palabras) se rastrean 50 páginas de su web con el rastreador del núcleo (objetivo `competidor`), hasta 5 competidores directos y como mucho una vez por web cada 30 días. Se compara con el último rastreo de la web del cliente: servicios de la ficha con página propia (sin contar etiquetas, categorías ni autores), datos estructurados (los subtipos de LocalBusiness cuentan como LocalBusiness), mediana de respuesta del servidor y de palabras. Salen frases con lo que le falta al cliente. La búsqueda de competencia guarda además, por competidor, los **huecos**: búsquedas donde sale él y la web del cliente no (top 20); se ven en la lista de competidores. **Núcleo:** el rastreador ordena las URLs del sitemap por longitud de ruta (portada y secciones antes que el blog), para que un rastreo con tope vea primero las páginas principales.
 
 **Integración Google Places (25 nov, rama `feature/places-integracion`, sin migración).** Nuevo proveedor `places` en `lib/agentes/integrations.ts`: clave de API de «Places API (New)», cifrada en `agt_integrations`. Al guardarla se prueba con `testPlaces`, que pide solo el id de una ficha de ejemplo. Servirá para la nota, el número de reseñas y las últimas reseñas de la competencia; la descarga todavía no está hecha.
+
+### 6.89 Google Ads · Pestaña «Datos»: por días, campaña, acción y horas (29 nov 2026, sin migración)
+
+Pedida por Enric como básica para quien gestiona las cuentas: comprobar lo que dicen los hallazgos y diagnosticar por su
+cuenta. No replica la interfaz de Google Ads. Ruta `cuentas/[accountId]/datos`, con permiso `view`. Es de solo lectura, sin
+llamadas a Google y sin acciones de servidor. Todo el estado va en la URL (periodo, campaña, vista y día).
+
+- **Periodo:** 7, 14, 30 o 90 días hasta ayer, o un rango propio de hasta 400 días. Se compara con el periodo anterior y se
+  puede filtrar por campaña.
+- **Por días:**
+  - Cifras: gasto, impresiones, clics, CTR, CPC, tasa de conversión, conversiones (por día del clic y por día de la
+    conversión), CPL, cuota de impresiones y cuota perdida por presupuesto y por ranking. Solo Búsqueda, ponderada por
+    elegibles con `windowShare`.
+  - Marcas en cada fila: festivos, días incompletos o sin datos («sin datos» frente a 0), hoy en curso, y cambios con sus
+    cinco autores (agencia, cliente, Google, herramienta y desconocido).
+  - Gráfico y totales. Sin diferencia en las sumas si un lado tiene días sin datos o en curso.
+- **Por campaña:** tabla ordenable. **Por acción de conversión:** principal o secundaria, y aviso de las importadas o subidas
+  con retraso. **Por horas:** de un día de los últimos 60, solo desde que se sigue la cuenta.
+- **«Ver estos datos»** desde la tarjeta y la pantalla del hallazgo. Abre las fechas de su evidencia; si no las tiene, los 14
+  días que acaban en su última vez visto. Las reglas por horas abren la vista por horas y la de conversiones a cero, la de
+  conversiones.
+- **CSV** de la tabla visible, generado en el navegador, en formato español para Excel.
+- **Revisiones:** la de Fable pedía 3 arreglos (cambios de todos los autores, «Ver estos datos» con las fechas del hallazgo y
+  comparación sin restas engañosas), ya hechos. Lo primero de «después» (cuota perdida y tasa de conversión) también está
+  hecho. Revisor de código aprobado. Carga: unos 10 ms con 400 días. Pruebas: `ads-datos` (27) y batería completa en serie,
+  122 archivos y 1712 pruebas.
 
 ### 6.88 Google Ads · Tanda 6 y lote final: listo para conectar la primera cuenta real (29 nov 2026, sin migración)
 
@@ -2755,6 +2781,7 @@ Cada uno con su nodo en el nivel 1 del Mapa Visual:
 - **Deuda técnica:** ver §16 (nodo propio en el mapa con sus 4 partidas).
 
 ## 18. Cronología de la construcción
+- **29 nov, Google Ads: pestaña «Datos»** (rama `feature/ads-vista-datos`, sin migración): por días, campaña, acción y horas, con «Ver estos datos» desde los hallazgos (§6.89). Ver `docs/sessions/2026-11-29-23-ads-vista-datos.md`.
 - **29 nov, Google Ads: tanda 6 y lote final** (rama `feature/ads-fable-tanda6`, sin migración): subasta y G7 por regla, vista previa, día de la cuenta real, pulido, auditoría nueva y carga, encendido seguro de avisos y purgas apagadas (§6.88). Veredicto de Fable: listo para conectar la primera cuenta real. 1685 pruebas en serie. Ver `docs/sessions/2026-11-29-20-ads-t6-*.md`, `-21-ads-final-*.md` y `-21-ads-tanda6-integracion.md`.
 - **29 nov, Google Ads: tanda 5** (rama `feature/ads-fable-tanda5`, migraciones aditivas **0096** y **0097**): avisos útiles con propuesta de umbral aprobada por un admin, calibración en tablas, cuota bien agregada y profesor de subasta, un solo idioma (§6.87). 1574 pruebas en serie. Ver `docs/sessions/2026-11-29-18-ads-*.md` y `2026-11-29-19-ads-tanda5-integracion.md`.
 - **29 nov, Google Ads: tanda 4 «Hoy en treinta segundos»** (rama `feature/ads-fable-tanda4`, sin migración): Hoy, Cartera, tarjeta, ficha y navegación con la revisión de Fable; pruebas de pantallas con streaming; adiós al intermitente de `ads-terminos` (§6.86). 1509 pruebas en serie. Ver `docs/sessions/2026-11-29-16-ads-t4-*.md`, `-17-ads-t4-fable-bloqueantes.md` y `-17-ads-tanda4-integracion.md`.
