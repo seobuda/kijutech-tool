@@ -866,3 +866,190 @@ Líneas rojas: ninguna (sin escritura en Google Ads, migración aditiva, sin dep
 | M14 | Copia antes de migrar | §11 (hecha) |
 | M15 | Foto de estado | `observations` + `worst_primary_status`; políticas: la peor del día |
 | M16 | Pruebas de contrato | §9: no cuentan como GOO-07 hasta sustituirlas por la primera respuesta real |
+
+## Paso escritura: escrituras acotadas del paquete C (decisiones 9, 10a y 10b)
+
+**Fecha:** 29 nov 2026 · **Rama:** `feature/ads-escritura` · **Migración:** `0090_ads_escritura.sql` (aditiva) · **Base:**
+investigación §13.1 paquete C (aprobado por Enric el 29 nov con los límites de cada fila), §9.6 (scripts), MED-00, PRO-11 ·
+Es la **primera vez que la herramienta escribe en cuentas reales**: máxima prudencia. Las decisiones 14 (buzón de avisos) y
+24 (TrueClicks) son acciones humanas: `docs/ads/ACCIONES-HUMANAS-PAQUETE-C.md`.
+
+### E.1 Qué puede escribir la herramienta (y nada más)
+
+| Escritura | Servicio de la API | Operación permitida | Quién la dispara |
+|---|---|---|---|
+| Crear la lista de la herramienta de una campaña | `sharedSets:mutate` | `create` con `type = NEGATIVE_KEYWORDS` y nombre que empieza por «[Kijutech]» | Aplicar negativas (decisión 9) |
+| Vincular esa lista a su campaña | `campaignSharedSets:mutate` | `create` de una lista nuestra a una campaña | Aplicar negativas |
+| Añadir una negativa aprobada a la lista | `sharedCriteria:mutate` | `create` con `keyword.text` + `EXACT`/`PHRASE`, solo en listas nuestras | Aplicar negativas |
+| Deshacer | `sharedCriteria:mutate` | `remove` de un recurso que **creó la herramienta** (está en el registro) | Deshacer (persona con `edit`) |
+| Pausa de emergencia | `campaigns:mutate` | `update` con `updateMask = status` y `status = PAUSED` | Proceso «pausa de emergencia» (decisión 10a) |
+| Reanudar | `campaigns:mutate` | `update` con `status = ENABLED` solo de una campaña que **pausó la herramienta** | El mismo proceso, o una persona (`admin`) |
+
+`client.ts` tiene una **lista blanca** (`WRITE_RULES`): cualquier otro servicio, operación, campo o máscara se rechaza en el
+cliente antes de salir (y la prueba de arquitectura lo comprueba). Nada de pujas, presupuestos, anuncios, conversiones ni
+accesos. `partialFailure = false` siempre (todo o nada); primero `validateOnly = true` y solo si Google no pone pegas, la
+petición real. Cada petición (de validación o real) suma al cupo diario (`ads_api_usage`). En modo simulado `runMutate`
+responde con nombres de recurso inventados y **nunca sale a internet**.
+
+### E.2 Decisión 1: con qué credencial se escribe (protocolo de decisión)
+
+- *Seguridad:* la clave de lectura da poder sobre las 25 cuentas y no caduca; si es también de escritura, una fuga cambia
+  cuentas. §1 ya lo dejó escrito: «la de lectura nunca se sube de rol; la escritura irá con otra cuenta de servicio».
+- *Arquitecto:* reutilizar `connectionFor` (MCC, versión, token de desarrollador) y cambiar solo la clave.
+- *Quien la usa (Enric):* un campo más en Ajustes, apagado por defecto, con «Probar» (una lectura con esa clave).
+
+| | Alternativa | Riesgo | Qué se pierde |
+|---|---|---|---|
+| **A** | **Segunda cuenta de servicio** («escritura», rol Estándar en la MCC), clave cifrada en `ads_write_settings` | Bajo: la de lectura sigue de lectura | Enric da de alta otra cuenta de servicio (5 min) |
+| B | Subir de rol la cuenta de lectura | Alto: contradice §1 | Nada técnico |
+| C | No escribir (seguir con «copiar y pegar») | Nulo | La decisión 9 de Enric |
+
+**Decisión: A.** En modo simulado no hace falta clave. [No verificado: el nivel de token de desarrollador que admite
+escrituras en cuentas de producción; el paso 3 ya pedía Basic.]
+
+### E.3 Interruptores (todos apagados por defecto)
+
+1. **Escrituras activadas** (cuenta de la herramienta, `admin`): sin él, nada escribe, ni la pausa, ni reanudar, ni deshacer.
+2. **Por capacidad** (`admin`): «negativas con un clic» y «pausa de emergencia», cada una por separado.
+3. **Por cuenta de Ads** (`admin`): `ads_write_accounts.enabled`. Una cuenta sin él no recibe ninguna escritura.
+4. Límites (`admin`, con tope): negativas por clic (100; máx. 500), campañas pausadas al día en toda la agencia (3; máx. 10).
+
+Activar escrituras pide la credencial de escritura guardada (salvo en simulado). Apagar no deshace nada: lo pausado sigue
+pausado y la pantalla lo dice («hay N campañas pausadas por la herramienta: reanúdalas a mano o vuelve a activar»).
+
+### E.4 Decisión 2: dónde van las negativas (protocolo de decisión)
+
+- *Especialista en Google Ads (Eury):* tiene que ver en la cuenta qué puso la herramienta y poder quitarlo sin ella; una
+  negativa equivocada en la campaña equivocada bloquea leads 6 meses.
+- *Arquitecto:* lista blanca de operaciones pequeña; deshacer = borrar exactamente lo que se creó (nombres de recurso).
+- *Seguridad y costes:* las negativas de campaña (`CampaignCriterion`) **no admiten etiquetas** [no verificado del todo en
+  v26: las etiquetas son de campaña, grupo, anuncio, criterio de grupo y cliente]; no se distinguirían de las de Eury.
+
+| | Alternativa | Etiqueta visible en Google Ads | Riesgo | Qué se pierde |
+|---|---|---|---|---|
+| A | Negativa de campaña directa (exacta y frase) | No (solo en nuestro registro) | Se mezclan con las de las personas | La «etiqueta» de Enric |
+| B | Exacta en la campaña; frase en lista nuestra | A medias | Dos caminos que probar y deshacer | Coherencia |
+| **C** | **Todas en una lista de la herramienta por campaña** («[Kijutech] Negativas · <campaña>»), vinculada solo a esa campaña | **Sí: el nombre de la lista** | Límite de listas por cuenta (20 [no verificado]); 3 operaciones la primera vez | Si se llega al límite, esa campaña se queda en «copiar y pegar» |
+| D | Una lista por cuenta vinculada a todas las campañas | Sí | **Alto:** una frase propuesta para la campaña A bloquearía la B (los conflictos se comprueban por campaña) | — |
+
+**Decisión: C.** La herramienta **solo toca listas que creó ella** (`ads_write_lists`), nunca las de las personas. Solo
+campañas de **Búsqueda** (en PMax las negativas siguen con copiar y pegar). Si alguien desvincula o borra la lista a mano,
+la siguiente aplicación lo detecta (lectura previa) y la vuelve a crear; deshacer solo quita lo que siga existiendo.
+
+### E.5 Negativas con un clic (decisión 9)
+
+**Barreras en el servidor** (`applyNegatives`), todas antes de escribir:
+1. Permiso `edit` (quien aplica queda registrado). Escrituras, capacidad y cuenta encendidas.
+2. **Una sola cuenta por clic:** todas las propuestas pedidas son de la misma cuenta de Ads (si no, se rechaza entero).
+3. **Aprobación registrada:** cada propuesta tiene `decision = 'aprobada'` y `decided_by` no nulo, es `kind = 'negativa'`, no
+   está aplicada, y su lote no está sustituido.
+4. **Nunca un término protegido**, recalculado en el momento (no lo que dijo la pantalla): la negativa no puede bloquear
+   (`negativeBlocks`) ningún término con protección dura (marca de la ficha, lista «protegidos» actual, término con
+   conversiones en 90 días), ningún término marcado `protected` en `ads_terms` ni ninguna palabra clave activa de su
+   campaña; tampoco puede ser una palabra clave activa. Si una sola choca, **no se aplica nada** y se dice cuál y por qué.
+5. Campaña de Búsqueda conocida; tope de negativas por clic.
+
+**Escritura:** fila en `ads_write_log` en estado `enviando` (índice único parcial: **una escritura en marcha por cuenta**: un
+doble clic no duplica); lectura previa de las listas de la herramienta de esas campañas; `validateOnly`; real; la fila pasa a
+`aplicada` con los recursos por propuesta y el «cómo deshacer». Las propuestas quedan `applied_at`, `applied_event =
+'herramienta:<id>'` y `applied_by_email = 'herramienta (<persona>)'`. Si Google rechaza: `fallida` con el error literal y
+nada cambia. Si el proceso muere a mitad, la fila queda `enviando` y a los 10 minutos pasa a `incierta`: la pantalla pide
+comprobarlo a mano (no se reintenta solo).
+
+**Deshacer:** desde el lote (lo aplicado por la herramienta, con «Deshacer»), por aplicación entera. Lee qué recursos siguen
+existiendo, `remove` exacto de esos (nunca otra cosa), registro `deshacer` enlazado al original. Las propuestas vuelven a
+`excluida` con motivo «deshecha por <persona>» (no se vuelven a proponer en 90 días) y pierden `applied_at`.
+
+**Cierre por historial (reconocer lo nuestro):** nuestras escrituras salen en el historial con `client_type`
+`GOOGLE_ADS_API` (autor «herramienta»). `closeByHistory` **ignora los eventos cuyo recurso está en nuestro registro**: una
+negativa deshecha no vuelve a marcarse «aplicada» por el `CREATE` antiguo.
+
+### E.6 Pausa de emergencia (decisión 10a)
+
+**Un único caso:** la URL final con gasto da error confirmado dos veces y **nuestro rastreador está sano**. Nunca pausa por
+otra causa (ni gasto desbocado, ni rechazo, ni conversiones).
+
+Tarea del planificador «ads pausa de emergencia» (líder; trabaja como mucho cada 5 min por cuenta de la herramienta).
+**Condiciones, todas:**
+1. Escrituras, capacidad «pausa» y la cuenta de Ads encendidas.
+2. La URL: `last_check_ok = false`, `consecutive_failures ≥ 2` (con ≥ 10 min entre fallos, regla 3), última comprobación de
+   hace < 90 min, veredicto «caída» (5xx, 404, 410, DNS, conexión; **nunca** 401/403/429 ni direcciones no públicas).
+3. **Con gasto:** la URL tiene gasto de 7 días y la campaña gastó ayer o hoy (métricas o latido).
+4. **Toda** URL con gasto de esa campaña está caída (si una de sus páginas va bien, no se pausa: queda el aviso de la regla 3).
+5. **Rastreador sano (MED-00):** (a) la fuente `landing` de esa cuenta está «sana»; (b) en las últimas 2 h fallan menos de la
+   mitad de las URL comprobadas de toda la agencia (con ≥ 4; si fallan casi todas, el problema somos nosotros); (c) una
+   **URL de control** (por defecto `https://www.google.com/`) responde bien ahora; (d) la URL caída se vuelve a pedir ahora y
+   **sigue caída** (tercera confirmación).
+6. Lectura en vivo de la campaña: `status = ENABLED` (si ya está pausada o eliminada, no se toca).
+7. **Tope:** como mucho N campañas pausadas al día (día de Madrid) en toda la agencia; pasado el tope, solo aviso.
+
+Hecho: `validateOnly` + real, registro (origen `pausa_emergencia`, aprobación «decisión 10a de Enric, 29 nov 2026» + quién
+encendió el interruptor), fila en `ads_emergency_pauses` con la evidencia y **aviso** por `telegramOutbound().notifyOwner`
+(clave única por pausa; en simulado nunca avisa).
+
+**Reanudación sola**, también confirmada: cada comprobación nueva de la URL (regla 3, cada hora) con resultado bien suma uno;
+con **dos seguidas** y una petición en el momento que va bien, se lee la campaña: si sigue `PAUSED` y **nadie más la ha
+tocado** desde la pausa (consulta en vivo al historial de cambios de esa campaña: ningún cambio de otro autor), se reanuda,
+se registra y se avisa. Si alguien la tocó, no se reanuda («la tocó X: queda como la dejó») y se avisa. A los 7 días sin
+volver deja de intentarlo y avisa. Con las escrituras apagadas no se reanuda: la pantalla lo dice.
+
+### E.7 Tope de gasto en la MCC (decisión 10b, PRO-11)
+
+`scripts/google-ads/tope-gasto-mcc.js` (Google Ads Scripts, nivel MCC), lo instala Enric (`docs/ads/SCRIPT-TOPE-GASTO.md`).
+Tope en euros al día por cuenta en una constante editable o en una hoja de cálculo (sin secretos), cada hora, `MODO_PRUEBA =
+true` por defecto (solo correo de lo que haría). Al superar el tope (coste de hoy en la zona de la cuenta): pausa las
+campañas activas de esa cuenta, les pone la etiqueta «Kijutech tope de gasto», envía correo y **no reanuda nunca solo**.
+Nada en cuentas sin tope. Independiente de la herramienta (cubre aunque esté caída).
+
+### E.8 Tablas (migración aditiva `0090_ads_escritura.sql`)
+
+| Tabla | Qué guarda |
+|---|---|
+| `ads_write_settings` | Por cuenta de la herramienta: interruptores, límites, URL de control, credencial de escritura cifrada, quién y cuándo encendió |
+| `ads_write_accounts` | Interruptor por cuenta de Ads |
+| `ads_write_log` | Cada escritura: origen, servicio y operaciones, estado (`enviando`/`aplicada`/`fallida`/`incierta`/`simulada`/`deshecha`), validación y respuesta, recursos por propuesta, cómo deshacer, quién la pidió y qué aprobación la respalda, `undo_of`. Único parcial: una `enviando` por cuenta |
+| `ads_write_lists` | Listas de exclusión creadas por la herramienta (cuenta, campaña, recurso de la lista y del vínculo) |
+| `ads_emergency_pauses` | Cada pausa: campaña, URL(s), evidencia, estado (`activa`/`reanudada`/`no_reanudada`/`caducada`), comprobaciones buenas seguidas, registros de pausa y reanudación |
+
+### E.9 Permisos
+
+Ver el registro y las pausas: `view`. Aplicar negativas y deshacer: `edit` + aprobación registrada en cada propuesta.
+Interruptores, límites, credencial de escritura y reanudar a mano: `admin`.
+
+### E.10 Lo no verificado (escritura)
+
+- Formato REST de `sharedSets`, `sharedCriteria`, `campaignSharedSets` y `campaigns` `:mutate` en la v26 (escrito desde la
+  documentación; pruebas de contrato, no grabadas). La primera escritura real, en una cuenta de prueba de la MCC.
+- Que una cuenta de servicio con rol Estándar escriba sin más pasos, y el nivel del token de desarrollador.
+- El límite de listas de exclusión por cuenta (20) y de negativas por lista (5.000).
+- Que nuestras escrituras salgan en `change_event` con `client_type = GOOGLE_ADS_API` y el correo de la cuenta de servicio.
+- En Google Ads Scripts: `executeInParallel` (50 cuentas), `getStatsFor('TODAY')` y su retraso (hasta 3 h) y las campañas de
+  PMax (`AdsApp.performanceMaxCampaigns()`).
+- Si `change_event` registra `SHARED_CRITERION`/`SHARED_SET` (si no, el registro propio es la única fuente de lo aplicado
+  por la herramienta, que es como está hecho) y cuánto tarda en recoger un cambio.
+
+### E.11 Auditoría independiente (Opus 5.5, esfuerzo alto, 29 nov) y lo que se cambió
+
+**Veredicto: aprobar con cambios** (5 graves, 12 importantes, 12 menores). El diseño no hace más de lo aprobado. **Lo de esta
+tabla manda sobre E.1-E.10 donde choque.**
+
+| # | Hallazgo | Qué se hizo |
+|---|---|---|
+| G1 | Pelea con una persona: si Eury reactiva una campaña pausada por un falso positivo, la herramienta la volvería a pausar | Si la campaña aparece activa sin que la reanudáramos, la pausa pasa a **`anulada`** y esa campaña no se vuelve a pausar en 7 días. «Reanudar» a mano en Ajustes |
+| G2 | Las URL con gasto guardadas pueden ser páginas viejas que ya no usa ningún anuncio | Lectura **en vivo** de las URL finales de los anuncios activos de grupos activos (`write_ad_urls`): **todas** deben estar en lo guardado con la caída confirmada (`currentUrlsAllDown`) |
+| G3 | Cortafuegos (Wordfence 503, bloqueo de IP de centros de datos, agente `KijutechBot`) | Segunda sonda **como navegador** (`browserProbe`, sigue redirecciones) y firmas de cortafuegos en cabeceras y cuerpo (`firewallSuspect`): un 5xx o error de red solo cuenta si la sonda también falla sin firmas; 404/410 sí |
+| G4 | «Otro autor» no puede ser «herramienta» de `classifyActor` (incluye scripts y reglas, también el 10b) | Solo cuenta como nuestro un cambio con el **correo de la cuenta de servicio de escritura** (`otherAuthor`); cualquier otro autor impide reanudar |
+| G5 | Lista + vínculo + negativas en 3 peticiones no es atómico | **Una sola petición `googleAds:mutate`** con ids temporales (`sharedSets/-1`) y la lista blanca operación a operación |
+| I6 | El cupo agotado dejaría sin pausa ni reanudación | La pausa, la reanudación y sus lecturas tienen una reserva (+10 % + 50) sobre el tope propio |
+| I7 | «Avisar antes a los clientes» faltaba | Encender una cuenta real exige la **fecha en que se avisó al cliente** |
+| I8 | Apagar las escrituras dejaba campañas paradas | «Reanudar» a mano funciona con el interruptor general apagado; aviso en Ajustes; el mensaje de Telegram dice cómo reanudar |
+| I9 | El rastro de la pausa después de la llamada | La fila de la pausa se crea **antes** de escribir; una escritura de pausa «incierta» deja la pausa activa y la vuelta siguiente lee el estado real |
+| I10 | Una sola escritura en marcha por cuenta bloqueaba la pausa | Índice único por **cuenta y carril** (`negativas` / `pausa`) |
+| I11 | Carreras con las decisiones y con un lote rehecho | `decideProposals` rechaza propuestas en una escritura en marcha; al aplicar se marcan también las copias aprobadas del mismo texto, concordancia y campaña; lote no abierto → no se aplica |
+| I12 | La barrera de protegidos era más débil que la del lote | Cualquier término con conversiones (no solo 90 días) + `protected`; fuente de términos al día (≤ 3 días); palabras clave activas **leídas en vivo** (sin leerlas, no se aplica nada) |
+| I13 | Listas: plazas, vínculos ajenos, borrado | Se dejan **5 plazas libres** (máx. 15 listas); nuestra lista debe existir y estar vinculada **solo** a su campaña; si alguien la tocó, no se aplica nada y se pide revisarla (no se recrea en silencio); el nombre lleva el id de la campaña |
+| I14 | `change_event` quizá no registra criterios compartidos | El registro propio es la fuente de lo aplicado; el cierre por historial además ignora los recursos de nuestro registro |
+| I15 | Script 10b | Recorre Búsqueda, PMax, Shopping, vídeo y Demand Gen; mínimo de 5 €; solo cuentas en EUR; correo semanal de «sigo vivo»; avisar de lo que no pudo pausar. **Pendiente:** que la herramienta detecte la etiqueta y avise por Telegram |
+| I16 | Cualquier `edit` podría escribir en cuentas de clientes | Lista de **personas que pueden escribir** (admin) además de `edit` |
+| I17 | Pausar corta también las llamadas desde el anuncio | **Pendiente** (anotado): excluir campañas cuyas conversiones son sobre todo llamadas; hoy no se distingue |
+| Menores | Control con 302, etiqueta en la campaña pausada, guardarraíl, 80 caracteres, aprobaciones viejas, n-gramas R2, aviso al gestor, `pausado_aportaba`, simulado de escritura, acceso por cuenta | La URL de control vale con cualquier respuesta HTTP; guardarraíl sustituido con su motivo; texto validado en local; aprobaciones de más de 14 días se rechazan; en la pantalla de Ajustes se recomienda dar a la cuenta de escritura acceso **solo a las cuentas** que vayan a escribir. **Pendientes:** etiqueta «Kijutech pausa emergencia» en la campaña (añadiría operaciones de etiquetas a la lista blanca), doble confirmación para las n-gramas R2, aviso al gestor (hoy solo `notifyOwner`), enlazar el hallazgo `pausado_aportaba` con la pausa |
