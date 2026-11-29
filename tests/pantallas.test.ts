@@ -54,6 +54,11 @@ describe('pantallas: reglas', () => {
     expect(v('<template data-dgst="NEXT_NOT_FOUND"></template>').outcome).toBe('sin-acceso');
     // Si el guard manda a iniciar sesión, la sesión de prueba se rechazó: es fallo.
     expect(v('<template data-dgst="NEXT_REDIRECT;replace;/sign-in;307;"></template>').outcome).toBe('fallo');
+    // Un trozo roto junto a una redirección sigue siendo fallo (revisor de la tanda 4).
+    expect(v('<template data-dgst="NEXT_REDIRECT;replace;/dashboard/ads;307;"></template><template data-dgst="1234567"></template>').outcome).toBe('fallo');
+    // forbidden() y unauthorized() del guard: sin acceso.
+    expect(v('<template data-dgst="NEXT_HTTP_ERROR_FALLBACK;403"></template>').outcome).toBe('sin-acceso');
+    expect(v('<template data-dgst="NEXT_HTTP_ERROR_FALLBACK;401"></template>').outcome).toBe('sin-acceso');
     // Pintar en el navegador sigue siendo «ok».
     expect(v('<template data-dgst="BAILOUT_TO_CLIENT_SIDE_RENDERING"></template>').outcome).toBe('ok');
   });
