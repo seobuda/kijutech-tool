@@ -31,7 +31,11 @@ import { getSettingsRow } from '@/lib/ads/store';
 import { zonedParts } from '@/lib/ads/rules';
 // Paso 7 (revisión, cierre de mes, previsión e informe al cliente).
 import { runRevisionDaily, weeklyReportLines } from '@/lib/ads/revision';
-import { ACCOUNT_PROCESSES, ADS_JOB, discoverAccounts, enqueueAccountSyncs, syncChanges, syncHistoryChunk, syncHourly, syncMetrics, syncSchedules, syncStructure } from '@/lib/ads/sync';
+import { ACCOUNT_PROCESSES, ADS_JOB, discoverAccounts, enqueueAccountSyncs, syncChanges, syncHistoryChunk, syncHourly, syncMetrics, syncRepaso, syncSchedules, syncStructure } from '@/lib/ads/sync';
+// Lote 3A «Cupo y descarga»: sonda como trabajo propio, pasadas de métricas por reloj y ventana tras el reinicio del cupo.
+import { runProbeNow } from '@/lib/ads/compat';
+import { dueMetricSlot, firstRunInQuotaWindow, QUOTA_WINDOW } from '@/lib/ads/quota';
+import { stableOffsetMinutes } from '@/lib/core/jobs';
 
 const accountOf = (payload: Record<string, unknown>) => String(payload.accountId ?? '');
 const summary = (r: unknown) => (r && typeof r === 'object' ? (r as Record<string, unknown>) : { r });
@@ -115,14 +119,34 @@ export function registerAdsCapabilities(): void {
         await ctx.heartbeat();
         if (last.done || last.skipped) break;
       }
-      // Paso 3: con el histórico completo, la auditoría de entrada ya tiene su línea base de 90 días.
-      if (last.done) await enqueueJob({ tenantId: ctx.tenantId, kind: ADS_JOB.auditar, payload: { accountId }, scopeType: 'cuenta', scopeId: accountId, priority: 7, dedupeKey: `${ADS_JOB.auditar}:${accountId}:historico` }).catch(() => undefined);
+      // Paso 3: con el histórico completo, la auditoría de entrada ya tiene su línea base de 90 días. Lote 3A (R2): en la
+      // ventana que sigue al reinicio del cupo, no en cuanto acaba el histórico (que puede ser de madrugada).
+      const runAt = firstRunInQuotaWindow(new Date(), stableOffsetMinutes(`${ADS_JOB.auditar}:${accountId}`, QUOTA_WINDOW.lengthMinutes));
+      if (last.done) await enqueueJob({ tenantId: ctx.tenantId, kind: ADS_JOB.auditar, payload: { accountId }, scopeType: 'cuenta', scopeId: accountId, priority: 7, runAt, dedupeKey: `${ADS_JOB.auditar}:${accountId}:historico` }).catch(() => undefined);
       if (!last.done && !last.skipped) {
         await enqueueJob({ tenantId: ctx.tenantId, kind: ADS_JOB.historico, payload: { accountId }, scopeType: 'cuenta', scopeId: accountId, priority: 8, dedupeKey: `${ADS_JOB.historico}:${accountId}:${String(last.chunks ?? '')}` });
       }
       return last;
     }
   });
+
+  // --- Lote 3A «Cupo y descarga» (29 nov 2026) ---
+  // R5: repaso semanal de conversiones tardías (3-6 operaciones, clase «diaria»); un fallo de cupo se aplaza, no falla.
+  registerJobKind({ kind: ADS_JOB.repaso, timeoutS: 300, maxConcurrent: 1, maxAttempts: 2, run: async (ctx, p) => summary(await syncRepaso(ctx.tenantId, accountOf(p), { signal: ctx.signal, heartbeat: ctx.heartbeat })) });
+  // N4: sonda de compatibilidad como trabajo propio (antes dentro de «descubrir» y de una petición web). Un intento: el
+  // progreso se guarda cada 10 consultas y la siguiente sigue desde ahí.
+  registerJobKind({
+    kind: ADS_JOB.sonda,
+    timeoutS: 600,
+    maxConcurrent: 1,
+    maxAttempts: 1,
+    run: async (ctx, p) => {
+      const r = await runProbeNow(ctx.tenantId, typeof p.accountId === 'string' ? p.accountId : null, typeof p.by === 'string' ? p.by : 'sistema', { signal: ctx.signal, heartbeat: ctx.heartbeat });
+      if (!r.ok) return { error: r.error };
+      return { queries: r.state.queries, passed: r.state.passed, failed: r.state.failed, complete: r.state.complete };
+    }
+  });
+  // --- fin lote 3A
 
   // --- Paso 6: diagnóstico con el porqué, en modo sombra (toda la agencia a la vez; sin red salvo la curva semanal) ---
   registerJobKind({ kind: ADS_JOB.diagnostico, timeoutS: 600, maxConcurrent: 1, maxAttempts: 2, run: async (ctx) => summary(await runDiagnosis(ctx.tenantId)) });
@@ -158,11 +182,14 @@ export function registerAdsCapabilities(): void {
       // --- fin paso 7
     }
     if (!settings.syncEnabled || settings.authMode === 'none') return;
-    // Descarga de las 06:30 de Madrid (con comprobación de reloj, una vez al día).
-    const madrid = zonedParts(new Date(), 'Europe/Madrid');
-    if ((madrid.hour > 6 || (madrid.hour === 6 && madrid.minute >= 30)) && settings.state?.lastMorningSync !== madrid.date) {
-      await patchSettingsState(tenantId, { lastMorningSync: madrid.date });
-      await enqueueAccountSyncs(tenantId, [ADS_JOB.sincronizar, ADS_JOB.cambios], `manana:${madrid.date}`);
+    // Lote 3A (R1.4): métricas en tres pasadas por reloj de Madrid (06:30, 13:00 y 19:00) en vez de cada 6 h; el latido ya
+    // cubre el día en curso. La de las 06:30 lleva también el historial de cambios (el parte de la mañana depende de ella).
+    const st = (settings.state ?? {}) as { lastMorningSync?: string; metricSlots?: Record<string, string> };
+    const slot = dueMetricSlot(new Date(), { manana: st.lastMorningSync, ...(st.metricSlots ?? {}) });
+    if (slot) {
+      if (slot.key === 'manana') await patchSettingsState(tenantId, { lastMorningSync: slot.date });
+      else await patchSettingsState(tenantId, { metricSlots: { ...(st.metricSlots ?? {}), [slot.key]: slot.date } });
+      await enqueueAccountSyncs(tenantId, slot.key === 'manana' ? [ADS_JOB.sincronizar, ADS_JOB.cambios] : [ADS_JOB.sincronizar], `${slot.key}:${slot.date}`);
     }
   });
 

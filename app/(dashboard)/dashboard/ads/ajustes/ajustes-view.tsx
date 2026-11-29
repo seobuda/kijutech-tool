@@ -23,6 +23,7 @@ import {
 } from '@/lib/ads/actions';
 import type { AdsAccountView } from '@/lib/ads/access';
 import type { PublicAdsSettings } from '@/lib/ads/settings';
+import type { QuotaView } from '@/lib/ads/quota-view';
 
 type Msg = { ok: boolean; text: string } | null;
 
@@ -36,7 +37,127 @@ function Flash({ msg }: { msg: Msg }) {
   );
 }
 
-export function AjustesView({ settings, accounts, clients }: { settings: PublicAdsSettings; accounts: AdsAccountView[]; clients: { id: string; name: string }[] }) {
+const n = (v: number) => v.toLocaleString('es-ES');
+
+/**
+ * Lote 3A «Cupo y descarga»: lo gastado hoy por clase y tipo de trabajo, lo aplazado y la previsión del día. Para el día
+ * de la cuenta real: «coste en operaciones» por cuenta y si el día cabe en el tope.
+ */
+function CupoSection({ quota }: { quota: QuotaView }) {
+  const f = quota.forecast;
+  const pct = (v: number) => `${Math.min(100, Math.round((v / Math.max(1, f.budget)) * 100))} %`;
+  const verdict =
+    f.verdict === 'no_cabe'
+      ? { tone: 'danger' as const, text: 'No cabe: a este ritmo se pasa del tope y lo de fondo y lo diario se aplazarán. Sube el tope (si el acceso lo permite) o sigue menos cuentas.' }
+      : f.verdict === 'justo'
+        ? { tone: 'warning' as const, text: 'Justo: lo diario llegará a su techo y parte se aplazará a mañana. La vigilancia sigue teniendo su reserva.' }
+        : { tone: 'success' as const, text: 'Holgado: cabe todo lo previsto.' };
+  const perAccount = quota.tracked ? Math.round(f.used / quota.tracked) : null;
+  return (
+    <Section
+      title="Cupo de operaciones de hoy"
+      description={`El día del cupo de Google acaba a medianoche del Pacífico (las ${new Date(f.resetsAt).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid' })} de Madrid). Cada consulta tiene su clase: lo de fondo para al 60 % del tope, lo diario al 85 % y la vigilancia puede llegar al 100 %, así la descarga de la mañana nunca se queda sin cupo.`}
+    >
+      <div className="grid gap-4 p-5 md:grid-cols-3">
+        <div className="space-y-1">
+          <div className="text-xs text-muted-foreground">Gastado hoy</div>
+          <div className="text-2xl font-semibold tabular-nums">
+            {n(f.used)} <span className="text-sm font-normal text-muted-foreground">de {n(f.budget)} ({pct(f.used)})</span>
+          </div>
+          {perAccount !== null && <div className="text-xs text-muted-foreground">{n(perAccount)} por cuenta seguida ({quota.tracked} cuentas)</div>}
+        </div>
+        <div className="space-y-1">
+          <div className="text-xs text-muted-foreground">Previsión del día (estimación)</div>
+          <div className="text-2xl font-semibold tabular-nums">{n(f.projected)}</div>
+          <div className="text-xs text-muted-foreground">
+            Lo gastado más el régimen estimado de las cuentas seguidas para lo que queda de día ({n(f.regime)} al día en total).
+            {f.atThisPace !== null && <> A este ritmo: {n(f.atThisPace)}.</>}
+          </div>
+        </div>
+        <div className="space-y-1">
+          <div className="text-xs text-muted-foreground">¿Cabe?</div>
+          <Badge tone={verdict.tone}>{f.verdict === 'no_cabe' ? 'no cabe' : f.verdict}</Badge>
+          <p className="text-xs text-muted-foreground">{verdict.text}</p>
+        </div>
+      </div>
+      <div className="overflow-x-auto border-t">
+        <table className="w-full text-sm">
+          <thead className="text-left text-xs text-muted-foreground">
+            <tr className="border-b">
+              <th className="px-5 py-2 font-medium">Clase</th>
+              <th className="px-3 py-2 font-medium">Gastado</th>
+              <th className="px-3 py-2 font-medium">Para al llegar el total a</th>
+              <th className="px-5 py-2 font-medium">En qué</th>
+            </tr>
+          </thead>
+          <tbody>
+            {quota.classes.map((c) => (
+              <tr key={c.cls} className="border-b align-top">
+                <td className="px-5 py-2.5 font-medium">{c.label}</td>
+                <td className="px-3 py-2.5 tabular-nums">{n(c.used)}</td>
+                <td className="px-3 py-2.5 tabular-nums">{n(c.cap)}</td>
+                <td className="px-5 py-2.5 text-xs text-muted-foreground">{c.kinds.length ? c.kinds.map((k) => `${k.label}: ${n(k.n)}`).join(' · ') : 'nada hoy'}</td>
+              </tr>
+            ))}
+            {f.unclassified > 0 && (
+              <tr className="border-b align-top">
+                <td className="px-5 py-2.5 font-medium">Escrituras y sin clase</td>
+                <td className="px-3 py-2.5 tabular-nums">{n(f.unclassified)}</td>
+                <td className="px-3 py-2.5 text-xs text-muted-foreground">reserva propia</td>
+                <td className="px-5 py-2.5 text-xs text-muted-foreground">Negativas y pausas (cuentan por operación) y lo gastado antes de tener clases.</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      <div className="space-y-2 border-t px-5 py-4 text-sm">
+        <p>
+          <strong>Aplazado hoy:</strong>{' '}
+          {quota.deferred.length ? `${quota.deferred.map((k) => `${k.label}: ${n(k.n)}`).join(' · ')}. Se retoma solo cuando se reinicia el cupo.` : 'nada.'}
+        </p>
+        <p className="text-muted-foreground">
+          Histórico antiguo: {quota.historyPending ? `${quota.historyPending} cuenta(s) aún lo están bajando` : 'completo en todas las cuentas seguidas'}, como mucho {n(quota.historyOpsPerDay)} operaciones al día. Seguir una cuenta más cuesta unas {n(quota.activation.today)} operaciones el primer día y {n(quota.activation.regime)} los siguientes (estimación), y unas {n(quota.activation.deferrable)} más de histórico antiguo, repartidas en los días que haga falta.
+        </p>
+        {Object.keys(quota.minimalQueries).length > 0 && (
+          <p className="text-warning-strong">
+            Respaldo en uso: {Object.keys(quota.minimalQueries).join(', ')} se piden en su versión mínima porque Google rechazó la completa (sin cuotas de impresiones ni conversiones por fecha de conversión: esos datos quedan «sin dato»). Mira la sonda de compatibilidad.
+          </p>
+        )}
+      </div>
+      {quota.days.length > 1 && (
+        <div className="overflow-x-auto border-t">
+          <table className="w-full text-sm">
+            <caption className="px-5 py-2 text-left text-xs text-muted-foreground">Últimos días (día del cupo de Google)</caption>
+            <thead className="text-left text-xs text-muted-foreground">
+              <tr className="border-b">
+                <th className="px-5 py-2 font-medium">Día</th>
+                <th className="px-3 py-2 font-medium">Total</th>
+                <th className="px-3 py-2 font-medium">Vigilancia</th>
+                <th className="px-3 py-2 font-medium">Diaria</th>
+                <th className="px-3 py-2 font-medium">Fondo</th>
+                <th className="px-5 py-2 font-medium">Aplazadas</th>
+              </tr>
+            </thead>
+            <tbody>
+              {quota.days.map((d) => (
+                <tr key={d.day} className="border-b tabular-nums">
+                  <td className="px-5 py-2">{d.day}</td>
+                  <td className="px-3 py-2">{n(d.operations)}</td>
+                  <td className="px-3 py-2">{n(d.vigilancia)}</td>
+                  <td className="px-3 py-2">{n(d.diaria)}</td>
+                  <td className="px-3 py-2">{n(d.fondo)}</td>
+                  <td className="px-5 py-2">{n(d.deferred)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Section>
+  );
+}
+
+export function AjustesView({ settings, accounts, clients, quota }: { settings: PublicAdsSettings; accounts: AdsAccountView[]; clients: { id: string; name: string }[]; quota: QuotaView }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [credMsg, setCredMsg] = useState<Msg>(null);
@@ -52,6 +173,7 @@ export function AjustesView({ settings, accounts, clients }: { settings: PublicA
   const [sunset, setSunset] = useState(settings.apiVersionSunset ?? '');
   const [budget, setBudget] = useState(String(settings.dailyOpsBudget));
   const [months, setMonths] = useState(String(settings.historyMonths));
+  const [historyOps, setHistoryOps] = useState(String(settings.historyOpsPerDay));
   const [domains, setDomains] = useState(settings.agencyEmailDomains.join(', '));
   const [emails, setEmails] = useState(settings.agencyUserEmails.join(', '));
   const isSim = settings.authMode === 'sim';
@@ -101,7 +223,7 @@ export function AjustesView({ settings, accounts, clients }: { settings: PublicA
     });
   const saveSync = (enabled: boolean) =>
     run(async () => {
-      const r = await saveAdsSettingsAction({ syncEnabled: enabled, dailyOpsBudget: Number(budget), historyMonths: Number(months), agencyEmailDomains: split(domains), agencyUserEmails: split(emails) });
+      const r = await saveAdsSettingsAction({ syncEnabled: enabled, dailyOpsBudget: Number(budget), historyMonths: Number(months), historyOpsPerDay: Number(historyOps), agencyEmailDomains: split(domains), agencyUserEmails: split(emails) });
       setSyncMsg(r.ok ? { ok: true, text: enabled ? 'Guardado. La descarga está activada: la lista de cuentas llega en unos minutos y el histórico se baja por tramos.' : 'Guardado. La descarga está apagada.' } : { ok: false, text: r.error });
     });
   const syncNow = () =>
@@ -208,7 +330,7 @@ export function AjustesView({ settings, accounts, clients }: { settings: PublicA
         </div>
       </Section>
 
-      <Section title="2 · Descarga" description="Lista de cuentas cada día, estructura cada día, métricas de 10 días cada 6 h (y a las 06:30), cambios cada 6 h y un latido cada hora de 07:00 a 23:00. El histórico se baja una vez, por tramos.">
+      <Section title="2 · Descarga" description="Lista de cuentas cada día, estructura cada día, métricas de 10 días a las 06:30, 13:00 y 19:00, cambios cada 6 h, un latido cada hora de 07:00 a 23:00 y un repaso semanal de las conversiones que llegan tarde. El histórico se baja una vez: los últimos 180 días al momento y el resto poco a poco.">
         <div className="grid gap-4 p-5 md:grid-cols-2">
           <div className="flex items-center gap-3">
             <Switch id="ads-sync" checked={settings.syncEnabled} onCheckedChange={(v) => saveSync(v)} disabled={pending || !settings.hasCredentials} />
@@ -222,12 +344,17 @@ export function AjustesView({ settings, accounts, clients }: { settings: PublicA
           <div className="space-y-1.5">
             <Label htmlFor="ads-budget">Tope de operaciones al día</Label>
             <Input id="ads-budget" type="number" min={100} max={15000} value={budget} onChange={(e) => setBudget(e.target.value)} />
-            <p className="text-xs text-muted-foreground">El acceso Explorer da 2.880; con 25 cuentas se gastan unas 1.200.</p>
+            <p className="text-xs text-muted-foreground">El acceso Explorer da 2.880 al día (estimación: unas {n(quota.activation.regime)} por cuenta seguida y día). Mira el cupo de hoy más abajo.</p>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="ads-months">Meses de histórico</Label>
             <Input id="ads-months" type="number" min={1} max={37} value={months} onChange={(e) => setMonths(e.target.value)} />
             <p className="text-xs text-muted-foreground">Google guarda 37 meses.</p>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="ads-history-ops">Operaciones al día para el histórico antiguo</Label>
+            <Input id="ads-history-ops" type="number" min={30} max={5000} value={historyOps} onChange={(e) => setHistoryOps(e.target.value)} />
+            <p className="text-xs text-muted-foreground">Lo anterior a los últimos 180 días se baja poco a poco y nunca quita cupo a la vigilancia.</p>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="ads-domains">Dominios de correo de la agencia</Label>
@@ -249,7 +376,9 @@ export function AjustesView({ settings, accounts, clients }: { settings: PublicA
         </div>
       </Section>
 
-      <Section title="3 · Cuentas" description="Cuentas finales de la MCC (sin sub-MCC ni cuentas de prueba). El cliente se vincula solo si su ficha tiene la cuenta en «Webs y cuentas → Google Ads»; si no, elígelo aquí. El nivel A/B/C es del cliente.">
+      <CupoSection quota={quota} />
+
+      <Section title="3 · Cuentas" description="Cuentas finales de la MCC (sin sub-MCC ni cuentas de prueba). Con la conexión real, las cuentas nuevas llegan sin seguir: actívalas aquí de pocas en pocas (cada una gasta cupo). El cliente se vincula solo si su ficha tiene la cuenta en «Webs y cuentas → Google Ads»; si no, elígelo aquí. El nivel A/B/C es del cliente.">
         {accounts.length === 0 ? (
           <EmptyState className="m-5" icon={Plug} title="Aún no hay cuentas" description="Guarda la credencial y el id de la MCC, prueba la conexión y activa la descarga: la lista de cuentas llega en unos minutos." />
         ) : (
@@ -333,12 +462,15 @@ export function AjustesView({ settings, accounts, clients }: { settings: PublicA
                         aria-label={`Seguir ${a.name ?? a.customerIdLabel}`}
                         checked={a.tracked}
                         disabled={pending}
-                        onCheckedChange={(v) =>
+                        onCheckedChange={(v) => {
+                          // Lote 3A (R2): antes de seguir una cuenta real, lo que cuesta en operaciones hoy.
+                          const left = quota.forecast.budget - quota.forecast.used;
+                          if (v && !a.simulated && !window.confirm(`Seguir ${a.name ?? a.customerIdLabel} costará unas ${n(quota.activation.today)} operaciones hoy (estimación; quedan ${n(Math.max(0, left))} de ${n(quota.forecast.budget)}), y unas ${n(quota.activation.deferrable)} más de histórico antiguo repartidas en los próximos días. ¿Seguirla?`)) return;
                           run(async () => {
                             const r = await setAdsAccountTrackedAction(a.id, v);
-                            setAccMsg(r.ok ? { ok: true, text: v ? 'La cuenta se descarga desde ahora.' : 'La cuenta deja de descargarse (lo guardado se queda).' } : { ok: false, text: r.error });
-                          })
-                        }
+                            setAccMsg(r.ok ? { ok: true, text: v ? 'La cuenta se descarga desde ahora (la auditoría, los términos y la planificación arrancan tras el reinicio del cupo, a partir de las 09:15).' : 'La cuenta deja de descargarse (lo guardado se queda).' } : { ok: false, text: r.error });
+                          });
+                        }}
                       />
                     </td>
                   </tr>

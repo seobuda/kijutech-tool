@@ -103,7 +103,8 @@ export async function refreshPlanData(tenantId: string, acc: AdsAccount, conn: A
   const today = zonedParts(now, acc.timeZone || DEFAULT_TZ).date;
   const p = { from30: addDays(today, -30), from90: addDays(today, -90), to: addDays(today, -1) };
   const last = new Map((await ps.planDataRows(tenantId, acc.id)).map((r) => [r.kind, r]));
-  const run: Run = (q) => runQuery(conn, acc.customerId, q, { now, signal: ctx.signal });
+  // Lote 3A: «Rehacer» (todo de nuevo) es aplazable: clase de cupo «fondo»; lo que toca por cadencia, «diaria».
+  const run: Run = (q) => runQuery(conn, acc.customerId, q, { now, signal: ctx.signal, ...(ctx.all ? { cls: 'fondo' as const } : {}) });
   const fetched: string[] = [];
   const failed: string[] = [];
   for (const [kind, fn] of Object.entries(ADS_FETCHERS) as [PlanDataKind, NonNullable<(typeof ADS_FETCHERS)[PlanDataKind]>][]) {

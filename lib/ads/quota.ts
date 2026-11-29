@@ -177,8 +177,8 @@ export function oldHistoryOps(months: number): number {
 }
 
 /** Lo que cuesta activar una cuenta HOY [estimado]: régimen + primer día; el histórico antiguo va aparte (se aplaza). */
-export function activationCost(historyMonths: number): { today: number; deferrable: number } {
-  return { today: REGIME_TOTAL_PER_ACCOUNT + FIRST_DAY_EXTRA_TOTAL, deferrable: oldHistoryOps(historyMonths) };
+export function activationCost(historyMonths: number): { today: number; regime: number; deferrable: number } {
+  return { today: REGIME_TOTAL_PER_ACCOUNT + FIRST_DAY_EXTRA_TOTAL, regime: REGIME_TOTAL_PER_ACCOUNT, deferrable: oldHistoryOps(historyMonths) };
 }
 
 const LA = 'America/Los_Angeles';

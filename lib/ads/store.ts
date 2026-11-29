@@ -248,7 +248,7 @@ async function upsertSync(tenantId: string, accountId: string | null, source: Ad
     .onConflictDoUpdate({ target: [adsSyncState.tenantId, adsSyncState.scopeKey, adsSyncState.source], set: { ...set, updatedAt: new Date() } });
 }
 
-export async function markSyncOk(tenantId: string, accountId: string | null, source: AdsSource, extra: { lastDataDate?: string | null; cursor?: Record<string, unknown> } = {}): Promise<void> {
+export async function markSyncOk(tenantId: string, accountId: string | null, source: AdsSource, extra: { lastDataDate?: string | null; cursor?: Record<string, unknown>; expectedEveryMinutes?: number } = {}): Promise<void> {
   const now = new Date();
   await upsertSync(tenantId, accountId, source, {
     lastOkAt: now,
@@ -256,7 +256,8 @@ export async function markSyncOk(tenantId: string, accountId: string | null, sou
     consecutiveFailures: 0,
     lastError: null,
     ...(extra.lastDataDate !== undefined ? { lastDataDate: extra.lastDataDate } : {}),
-    ...(extra.cursor !== undefined ? { cursor: extra.cursor } : {})
+    ...(extra.cursor !== undefined ? { cursor: extra.cursor } : {}),
+    ...(extra.expectedEveryMinutes !== undefined ? { expectedEveryMinutes: extra.expectedEveryMinutes } : {})
   });
 }
 

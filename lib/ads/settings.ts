@@ -12,6 +12,7 @@ import { countRealAccounts, getSettingsRow, hideSimulatedAccounts, upsertSetting
 import { mergeThresholds, parseAlertDays, THRESHOLD_LIMITS, type Thresholds } from '@/lib/ads/finding-rules';
 import { patchSettingsState } from '@/lib/ads/findings-store';
 import type { AdsSettingsRow } from '@/lib/db/schema';
+import { DEFAULT_HISTORY_OPS_PER_DAY, HISTORY_OPS_LIMITS } from '@/lib/ads/quota';
 
 export class AdsSettingsError extends Error {
   constructor(public readonly userMessage: string) {
@@ -20,7 +21,7 @@ export class AdsSettingsError extends Error {
   }
 }
 
-export const LIMITS = { dailyOpsBudget: { min: 100, max: 15_000 }, historyMonths: { min: 1, max: 37 } };
+export const LIMITS = { dailyOpsBudget: { min: 100, max: 15_000 }, historyMonths: { min: 1, max: 37 }, historyOpsPerDay: HISTORY_OPS_LIMITS };
 const API_VERSIONS = /^v\d{2}$/;
 
 export type PublicAdsSettings = {
@@ -35,6 +36,8 @@ export type PublicAdsSettings = {
   syncEnabled: boolean;
   dailyOpsBudget: number;
   historyMonths: number;
+  /** Lote 3A: operaciones al día que puede gastar el histórico antiguo (más allá de los 180 días recientes). */
+  historyOpsPerDay: number;
   alertsEnabled: boolean;
   /** Paso 2: horario y días de los avisos, tope de interrupciones al día y umbrales de las reglas. */
   alertHours: string;
@@ -60,6 +63,7 @@ export function publicSettings(row: AdsSettingsRow | null): PublicAdsSettings {
     syncEnabled: row?.syncEnabled ?? false,
     dailyOpsBudget: row?.dailyOpsBudget ?? 2500,
     historyMonths: row?.historyMonths ?? 37,
+    historyOpsPerDay: Number((row?.state as { historyOpsPerDay?: number } | undefined)?.historyOpsPerDay) || DEFAULT_HISTORY_OPS_PER_DAY,
     alertsEnabled: row?.alertsEnabled ?? false,
     alertHours: row?.alertHours ?? '09:00-19:00',
     alertDays: row?.alertDays ?? '1,2,3,4,5',
@@ -122,7 +126,7 @@ export async function saveDeveloperToken(tenantId: string, token: string | null,
   await upsertSettings(tenantId, { developerTokenEncrypted: encrypted, developerTokenIv: iv, updatedBy: by });
 }
 
-export type GeneralInput = { mccCustomerId?: string | null; apiVersion?: string; apiVersionSunset?: string | null; syncEnabled?: boolean; dailyOpsBudget?: number; historyMonths?: number; agencyEmailDomains?: string[]; agencyUserEmails?: string[] };
+export type GeneralInput = { mccCustomerId?: string | null; apiVersion?: string; apiVersionSunset?: string | null; syncEnabled?: boolean; dailyOpsBudget?: number; historyMonths?: number; historyOpsPerDay?: number; agencyEmailDomains?: string[]; agencyUserEmails?: string[] };
 
 export async function saveGeneral(tenantId: string, input: GeneralInput, by: string): Promise<void> {
   const row = await getSettingsRow(tenantId);
@@ -154,6 +158,13 @@ export async function saveGeneral(tenantId: string, input: GeneralInput, by: str
     if (!Number.isFinite(n) || n < LIMITS.historyMonths.min || n > LIMITS.historyMonths.max) throw new AdsSettingsError(`El histórico va de ${LIMITS.historyMonths.min} a ${LIMITS.historyMonths.max} meses (Google guarda 37).`);
     patch.historyMonths = n;
   }
+  let historyOps: number | null = null;
+  if (input.historyOpsPerDay !== undefined) {
+    const n = Math.round(Number(input.historyOpsPerDay));
+    const lim = LIMITS.historyOpsPerDay;
+    if (!Number.isFinite(n) || n < lim.min || n > lim.max) throw new AdsSettingsError(`Las operaciones al día del histórico antiguo van de ${lim.min} a ${lim.max}.`);
+    historyOps = n;
+  }
   const cleanList = (list: string[] | undefined, re: RegExp, what: string) => {
     if (!list) return undefined;
     const out = [...new Set(list.map((x) => String(x).trim().toLowerCase().replace(/^@/, '')).filter(Boolean))].slice(0, 50);
@@ -172,6 +183,7 @@ export async function saveGeneral(tenantId: string, input: GeneralInput, by: str
     patch.syncEnabled = input.syncEnabled;
   }
   await upsertSettings(tenantId, patch);
+  if (historyOps !== null) await patchSettingsState(tenantId, { historyOpsPerDay: historyOps });
 }
 
 // --- Paso 2: avisos y umbrales -----------------------------------------------------------------------------------------
