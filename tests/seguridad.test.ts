@@ -95,6 +95,7 @@ import { addAdsDiagEventAction, applyAdsDiagCalibrationAction, removeAdsDiagEven
 import { approveAdsTaskAction, discardAdsTaskAction, saveAdsRoutingAction, sendAdsSelfTestAction } from '@/lib/ads/avisos-actions';
 // Google Ads · tanda 3, lote 3C (calibración): repetir 90 días y marcar ejemplos, de administración.
 import { markAdsCalibrationAction, runAdsCalibrationAction } from '@/lib/ads/calibration-actions';
+import { approveAdsThresholdProposalAction, dismissAdsThresholdProposalAction } from '@/lib/ads/usefulness-actions';
 import ProjectsPage from '@/app/(dashboard)/dashboard/projects/page';
 import ArchivedProjectsPage from '@/app/(dashboard)/dashboard/projects/archived/page';
 import NewProjectPage from '@/app/(dashboard)/dashboard/projects/new/page';
@@ -308,7 +309,10 @@ const ACCIONES_ADMIN: [string, () => unknown][] = [
   ['sendAdsSelfTestAction (Google Ads: enviarme una prueba)', () => sendAdsSelfTestAction()],
   // Google Ads · tanda 3, lote 3C: calibración (repetición de 90 días y marcas «era real» / «falsa»), de administración.
   ['runAdsCalibrationAction (Google Ads: repetir 90 días)', () => runAdsCalibrationAction()],
-  ['markAdsCalibrationAction (Google Ads: marcar ejemplo de la calibración)', () => markAdsCalibrationAction('x|2026-11-01', 'falsa')]
+  ['markAdsCalibrationAction (Google Ads: marcar ejemplo de la calibración)', () => markAdsCalibrationAction('x|2026-11-01', 'falsa')],
+  // Google Ads · tanda 5, lote 5B (G7): aprobar o descartar la propuesta de umbral de un aviso ruidoso, de administración.
+  ['approveAdsThresholdProposalAction (Google Ads: aprobar umbral propuesto)', () => approveAdsThresholdProposalAction('ritmo_gasto', { key: 'ritmoBanda', to: 0.15 })],
+  ['dismissAdsThresholdProposalAction (Google Ads: descartar umbral propuesto)', () => dismissAdsThresholdProposalAction('ritmo_gasto', { key: 'ritmoBanda', to: 0.15 }, 'motivo')]
 ];
 const ACCIONES_EDITOR: [string, () => unknown][] = [
   ['requestBriefAction (SEO: preparar brief)', () => requestBriefAction(ZERO, 'reforma cocina', null, null)],

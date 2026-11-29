@@ -5,6 +5,8 @@ import { Badge, PageContainer, PageHeader, Section } from '@/components/ui/page'
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { agencyView } from '@/lib/ads/plan-views';
 import { VERDICT_LABEL } from '@/lib/ads/plan-labels';
+import { usefulnessView } from '@/lib/ads/usefulness';
+import { UsefulnessView } from './usefulness-view';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,7 +20,7 @@ const eur = (v: number | null) => (v === null ? '—' : v.toLocaleString('es-ES'
 export default async function AdsLearningPage() {
   const user = await requirePagePermission('view');
   const isAdmin = (await checkPermission('admin')).ok;
-  const v = await agencyView(user.tenantId, isAdmin);
+  const [v, useful] = await Promise.all([agencyView(user.tenantId, isAdmin), usefulnessView(user.tenantId)]);
   return (
     <PageContainer className="space-y-6">
       <PageHeader
@@ -45,6 +47,13 @@ export default async function AdsLearningPage() {
           <strong>SIMULADO.</strong> Cifras de cuentas inventadas (y de dos «pares» simulados por sector para que la referencia tenga 3 cuentas).
         </div>
       )}
+
+      <Section
+        title="Avisos útiles (APR-07)"
+        description="Qué parte de cada aviso sirvió de verdad, según lo que respondió la gente. Si un aviso es ruidoso, se propone un umbral más callado; lo aprueba una persona de administración, nunca cambia solo."
+      >
+        <UsefulnessView view={useful} isAdmin={isAdmin} />
+      </Section>
 
       <Section title="Memoria de resultados por tipo de acción" description="Solo resultados medidos de los últimos 12 meses. Con estos volúmenes, «no concluyente» será lo más frecuente, y se dice. Nunca deja de proponer algo por esto: solo lo enseña junto a la propuesta.">
         {v.memory.length ? (

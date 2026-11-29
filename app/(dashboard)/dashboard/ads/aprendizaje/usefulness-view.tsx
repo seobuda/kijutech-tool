@@ -1,0 +1,206 @@
+'use client';
+
+// Google Ads · Aprendizaje · Avisos útiles (G7, APR-07, lote 5B). Por aviso: qué parte sirvió según lo que respondió la
+// gente (y las marcas de la calibración), por cuenta, y la propuesta de umbral cuando es ruidosa. La aprueba o la descarta
+// una persona de administración; nunca cambia sola.
+import { Fragment, useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
+import { ChevronDown, ChevronRight, CircleCheck, ThumbsUp, TriangleAlert } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/page';
+import { approveAdsThresholdProposalAction, dismissAdsThresholdProposalAction } from '@/lib/ads/usefulness-actions';
+import type { UsefulnessView as View, UsefulVerdict } from '@/lib/ads/usefulness';
+
+const VERDICT: Record<UsefulVerdict, { label: string; tone: 'success' | 'danger' | 'warning' | 'neutral' }> = {
+  util: { label: 'Útil', tone: 'success' },
+  dudosa: { label: 'Dudosa', tone: 'warning' },
+  ruidosa: { label: 'Ruidosa', tone: 'danger' },
+  sin_datos: { label: 'Sin datos', tone: 'neutral' }
+};
+const pct = (v: number | null) => (v === null ? '—' : `${Math.round(v * 100)} %`);
+const hours = (h: number | null) => (h === null ? '—' : h < 1 ? 'menos de 1 h' : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} días`);
+const dayEs = (iso: string) => new Date(iso).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+const numEs = (v: number) => String(v).replace('.', ',');
+
+export function UsefulnessView({ view, isAdmin }: { view: View; isAdmin: boolean }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const [dismissing, setDismissing] = useState<string | null>(null);
+  const [note, setNote] = useState('');
+
+  const approve = (kind: string, key: string, to: number) =>
+    start(async () => {
+      const r = await approveAdsThresholdProposalAction(kind, { key, to });
+      setMsg(r.ok ? { ok: true, text: r.message } : { ok: false, text: r.error });
+      if (r.ok) router.refresh();
+    });
+  const dismiss = (kind: string, key: string, to: number) =>
+    start(async () => {
+      const r = await dismissAdsThresholdProposalAction(kind, { key, to }, note);
+      setMsg(r.ok ? { ok: true, text: r.message } : { ok: false, text: r.error });
+      if (r.ok) {
+        setDismissing(null);
+        setNote('');
+        router.refresh();
+      }
+    });
+
+  const shown = view.kinds.filter((k) => k.decided + k.criterio + k.aplazado + k.sinRespuesta > 0);
+  const hidden = view.kinds.length - shown.length;
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">
+        Últimos 90 días (o desde la última decisión sobre el umbral de cada aviso). Útil: «Hecho», «Lo hago yo», «Encargar», «Esperando al cliente» y «Era real» en la calibración. Ruido: «No es un problema», «Ya lo sabía» y «Falsa». No cuentan
+        «El cliente lo quiere así» (el aviso era correcto), «Posponer» ni los avisos sin respuesta. Objetivo: al menos un 60 % útiles. Lo que no mide: lo que no se avisó y luego fue un problema (eso lo dicen la calibración y los casos de oro).
+      </p>
+      {view.totals.decided > 0 && (
+        <p className="text-sm">
+          En total, <strong>{view.totals.useful}</strong> de <strong>{view.totals.decided}</strong> avisos con respuesta sirvieron ({pct(view.totals.rate)}).
+          {view.totals.sinRespuesta > 0 && <span className="text-muted-foreground"> {view.totals.sinRespuesta} se quedaron sin respuesta.</span>}
+        </p>
+      )}
+      {msg && (
+        <p role="status" className={`flex items-start gap-1.5 text-sm ${msg.ok ? 'text-success' : 'text-destructive'}`}>
+          {msg.ok ? <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden /> : <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />}
+          <span>{msg.text}</span>
+        </p>
+      )}
+      {shown.length === 0 ? (
+        <div className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
+          <ThumbsUp className="mx-auto mb-2 size-5" aria-hidden />
+          Aún no hay avisos en estos 90 días. La tasa se llena sola con las respuestas de la tarjeta de cada hallazgo («Hecho», «No es un problema»…) y con las marcas de Ajustes → Calibración.
+        </div>
+      ) : (
+        <div className="-mx-5 overflow-x-auto">
+          <table className="w-full text-sm">
+            <caption className="sr-only">Tasa de avisos útiles por aviso</caption>
+            <thead className="text-left text-xs text-muted-foreground">
+              <tr className="border-b">
+                <th className="px-5 py-2 font-medium">Aviso</th>
+                <th className="px-3 py-2 font-medium">Útiles</th>
+                <th className="px-3 py-2 text-right font-medium">Útil / ruido</th>
+                <th className="px-3 py-2 text-right font-medium">Sin respuesta</th>
+                <th className="px-3 py-2 text-right font-medium">Primera respuesta (mediana)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((k) => {
+                const isOpen = open === k.kind;
+                return (
+                  <Fragment key={k.kind}>
+                    <tr className="border-b align-top">
+                      <td className="px-5 py-2.5">
+                        <button type="button" className="flex items-start gap-1 text-left font-medium hover:underline" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : k.kind)}>
+                          {isOpen ? <ChevronDown className="mt-0.5 size-4 shrink-0" aria-hidden /> : <ChevronRight className="mt-0.5 size-4 shrink-0" aria-hidden />}
+                          {k.n}. {k.label}
+                        </button>
+                        {k.sinceDecision && <div className="mt-1 pl-5 text-xs text-muted-foreground">Cuenta desde la última decisión sobre su umbral ({dayEs(k.since)}).</div>}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <Badge tone={VERDICT[k.verdict].tone}>
+                          {VERDICT[k.verdict].label}
+                          {k.rate !== null && k.verdict !== 'sin_datos' ? ` · ${pct(k.rate)}` : ''}
+                        </Badge>
+                        <div className="mt-1 max-w-md text-xs text-muted-foreground">{k.text}</div>
+                      </td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">
+                        {k.useful} / {k.decided - k.useful}
+                      </td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">{k.sinRespuesta}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">{hours(k.medianHours)}</td>
+                    </tr>
+                    {(k.proposal || k.noProposal || k.concentration) && (
+                      <tr className="border-b">
+                        <td colSpan={5} className="px-5 pb-3 pt-0">
+                          {k.concentration && <p className="text-sm text-warning-strong">{k.concentration}</p>}
+                          {k.proposal && (
+                            <div className="mt-1 rounded-lg border bg-muted/30 px-3 py-2 text-sm">
+                              <p>{k.proposal.text}</p>
+                              {isAdmin ? (
+                                dismissing === k.kind ? (
+                                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                                    <label className="sr-only" htmlFor={`nota-${k.kind}`}>
+                                      Motivo (opcional)
+                                    </label>
+                                    <input id={`nota-${k.kind}`} className="h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm" maxLength={500} placeholder="Motivo (opcional)" value={note} onChange={(e) => setNote(e.target.value)} />
+                                    <Button size="sm" variant="outline" disabled={pending} onClick={() => dismiss(k.kind, k.proposal!.key, k.proposal!.to)}>
+                                      Descartar propuesta
+                                    </Button>
+                                    <Button size="sm" variant="ghost" disabled={pending} onClick={() => setDismissing(null)}>
+                                      Cancelar
+                                    </Button>
+                                  </div>
+                                ) : (
+                                  <div className="mt-2 flex flex-wrap gap-2">
+                                    <Button size="sm" disabled={pending} onClick={() => approve(k.kind, k.proposal!.key, k.proposal!.to)}>
+                                      Cambiar a {numEs(k.proposal.to)}
+                                    </Button>
+                                    <Button size="sm" variant="outline" disabled={pending} onClick={() => setDismissing(k.kind)}>
+                                      Dejarlo como está
+                                    </Button>
+                                  </div>
+                                )
+                              ) : (
+                                <p className="mt-1 text-xs text-muted-foreground">La aprueba o la descarta una persona de administración.</p>
+                              )}
+                            </div>
+                          )}
+                          {k.noProposal && <p className="mt-1 text-sm text-muted-foreground">{k.noProposal}</p>}
+                        </td>
+                      </tr>
+                    )}
+                    {isOpen && (
+                      <tr className="border-b bg-muted/30">
+                        <td colSpan={5} className="px-5 py-3">
+                          <p className="text-xs text-muted-foreground">
+                            Útiles {k.util} · ruido {k.ruido} · el cliente lo quiere así {k.criterio} · pospuestos {k.aplazado} · sin respuesta {k.sinRespuesta}
+                            {k.resueltoSolo > 0 && ` (${k.resueltoSolo} se cerraron solos)`}
+                            {k.marcasReal + k.marcasFalsa > 0 && ` · calibración: ${k.marcasReal} reales y ${k.marcasFalsa} falsas`}
+                          </p>
+                          {k.accounts.length === 0 ? (
+                            <p className="mt-1 text-sm text-muted-foreground">Ninguna cuenta.</p>
+                          ) : (
+                            <ul className="mt-2 space-y-1 text-sm">
+                              {k.accounts.map((a) => (
+                                <li key={a.accountId} className="flex flex-wrap items-center gap-2">
+                                  <span className="font-medium">{a.name}</span>
+                                  <span className="text-muted-foreground">
+                                    {a.decided ? `${a.useful} de ${a.decided} útiles (${pct(a.useful / a.decided)})` : 'sin respuestas que digan si sirvió'}
+                                    {a.sinRespuesta > 0 && ` · ${a.sinRespuesta} sin respuesta`}
+                                    {a.aplazado > 0 && ` · ${a.aplazado} pospuestos`}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {hidden > 0 && shown.length > 0 && <p className="text-xs text-muted-foreground">Otros {hidden} avisos no saltaron en estos 90 días.</p>}
+      {view.decisions.length > 0 && (
+        <div>
+          <h3 className="text-sm font-medium">Decisiones sobre umbrales</h3>
+          <ul className="mt-1 space-y-1 text-sm">
+            {view.decisions.map((d) => (
+              <li key={d.id} className="text-muted-foreground">
+                <span className="text-foreground">{dayEs(d.at)}</span> · {d.label}: {d.decision === 'aprobada' ? `cambiado de ${numEs(d.from)} a ${numEs(d.to)}` : `se dejó en ${numEs(d.from)} (proponía ${numEs(d.to)})`} con {d.useful} útiles y {d.noise} de ruido
+                {d.by ? ` · ${d.by}` : ''}
+                {d.note ? ` · «${d.note}»` : ''}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
