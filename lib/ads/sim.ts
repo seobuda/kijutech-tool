@@ -316,7 +316,7 @@ const MCC_ACTION = `customers/${SIM_MCC}/conversionActions/777`;
 const campaignStatus = (c: SimCampaign) => (c.removedDaysAgo !== undefined ? 'REMOVED' : 'ENABLED');
 const channel = (c: SimCampaign) => c.type;
 
-function campaignRow(acc: SimAccount, c: SimCampaign, today: string): ApiRow {
+function campaignRow(acc: SimAccount, c: SimCampaign): ApiRow {
   return {
     campaign: {
       resourceName: `customers/${acc.id}/campaigns/${c.id}`,
@@ -329,9 +329,8 @@ function campaignRow(acc: SimAccount, c: SimCampaign, today: string): ApiRow {
       advertisingChannelType: channel(c),
       biddingStrategyType: acc.id === '9990000004' && c.type === 'SEARCH' ? 'TARGET_CPA' : 'MAXIMIZE_CONVERSIONS',
       ...(acc.id === '9990000004' && c.type === 'SEARCH' ? { biddingStrategy: `customers/${acc.id}/biddingStrategies/4440001` } : {}),
-      campaignBudget: `customers/${acc.id}/campaignBudgets/${c.sharedBudget ?? `${c.id}9`}`,
-      ...(c.type === 'PERFORMANCE_MAX' ? { maximizeConversions: { targetCpaMicros: micros(40) } } : {}),
-      startDate: addDays(today, -(c.launchDaysAgo ?? acc.startDaysAgo))
+      campaignBudget: `customers/${acc.id}/campaignBudgets/${c.sharedBudget ?? `${c.id}9`}`
+      // Objetivos de puja y fechas: en sus consultas aisladas (`campaign_targets`, `campaign_dates`; mejora D2).
     }
   };
 }
@@ -344,7 +343,14 @@ function rowsFor(acc: SimAccount, query: AdsQuery, now: Date): ApiRow[] {
     case 'customer':
       return [{ customer: { id: acc.id, descriptiveName: acc.name, currencyCode: 'EUR', timeZone: TZ, status: acc.status, autoTaggingEnabled: acc.autoTagging, manager: false, testAccount: false } }];
     case 'campaigns':
-      return live.map((c) => campaignRow(acc, c, today));
+      return live.map((c) => campaignRow(acc, c));
+    // Mejora D2: fechas (solo la variante `start_date_time`; la otra da «campo no reconocido»), objetivos y Smart Bidding.
+    case 'campaign_dates':
+      return live.map((c) => ({ campaign: { id: c.id, startDateTime: `${addDays(today, -(c.launchDaysAgo ?? acc.startDaysAgo))} 00:00:00` } }));
+    case 'campaign_targets':
+      return live.map((c) => ({ campaign: { id: c.id, ...(c.type === 'PERFORMANCE_MAX' ? { maximizeConversions: { targetCpaMicros: micros(40) } } : {}) } }));
+    case 'campaign_bidding_status':
+      return live.map((c) => ({ campaign: { id: c.id, biddingStrategySystemStatus: 'ENABLED' } }));
     case 'budgets': {
       const seen = new Map<string, ApiRow>();
       for (const c of live) {
@@ -486,7 +492,7 @@ function rowsFor(acc: SimAccount, query: AdsQuery, now: Date): ApiRow[] {
       });
     case 'campaign_status':
       return live.map((c) => ({
-        campaign: { id: c.id, name: c.name, status: 'ENABLED', primaryStatus: c.limited ? 'LIMITED' : 'ELIGIBLE', primaryStatusReasons: c.limited ? ['BUDGET_CONSTRAINED'] : [], servingStatus: 'SERVING', biddingStrategySystemStatus: 'ENABLED', advertisingChannelType: channel(c) },
+        campaign: { id: c.id, name: c.name, status: 'ENABLED', primaryStatus: c.limited ? 'LIMITED' : 'ELIGIBLE', primaryStatusReasons: c.limited ? ['BUDGET_CONSTRAINED'] : [], servingStatus: 'SERVING', advertisingChannelType: channel(c) },
         campaignBudget: { amountMicros: micros(c.daily * 1.2) }
       }));
     case 'campaign_hourly':
@@ -920,7 +926,45 @@ function termRows(acc: SimAccount, query: AdsQuery, now: Date): ApiRow[] | null 
 }
 
 /** Respuesta simulada a una consulta, con la forma de la API. Determinista; nunca sale a internet. */
+/**
+ * Mejora D2: un error de Google simulado (el cliente lo traduce con `translateApiError`, como uno real). Clase propia y no
+ * `AdsApiError` para no importar client.ts desde aquí (client.ts importa este archivo).
+ */
+export class SimApiFailure extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly body: unknown
+  ) {
+    super('SIM: error de Google simulado');
+    this.name = 'SimApiFailure';
+  }
+}
+
+/**
+ * Mejora D2: campos que el simulador «no reconoce», para probar la rama de error de la sonda de compatibilidad y la
+ * variante de respaldo: en el simulador las fechas de la campaña solo existen como `start_date_time` / `end_date_time`
+ * (cuál vale en la API real está sin verificar; esto NO afirma que sea así en v26).
+ */
+export const SIM_UNRECOGNIZED_FIELDS = ['campaign.start_date', 'campaign.end_date'];
+
+function simUnrecognizedField(gaql: string): string | null {
+  // El nombre exacto: `campaign.start_date` sí, `campaign.start_date_time` no.
+  for (const f of SIM_UNRECOGNIZED_FIELDS) if (new RegExp(`${f.replace(/\./g, '\\.')}(?![\\w.])`).test(gaql)) return f;
+  return null;
+}
+
 export function simQuery(customerId: string, query: AdsQuery, now: Date = new Date()): ApiRow[] {
+  const bad = simUnrecognizedField(query.gaql);
+  if (bad) {
+    throw new SimApiFailure(400, {
+      error: {
+        code: 400,
+        message: 'Request contains an invalid argument.',
+        status: 'INVALID_ARGUMENT',
+        details: [{ errors: [{ errorCode: { queryError: 'UNRECOGNIZED_FIELD' }, message: `Unrecognized field in the query: '${bad}'.` }] }]
+      }
+    });
+  }
   if (customerId === SIM_MCC) {
     if (query.key !== 'customer_clients') return [];
     return [

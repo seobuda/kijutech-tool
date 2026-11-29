@@ -13,8 +13,14 @@ import 'server-only';
 // Cada fuente deja su estado en ads_sync_state (MED-00).
 import { addDays, classifyActor, coverageVerdict, gaqlDateTime, historyChunks, localToUtc, normalizeCustomerId, normalizeLandingUrl, SERVICE_HOURS, zonedParts, type AdsSource } from '@/lib/ads/rules';
 import {
+  CAMPAIGN_DATES_VARIANTS,
   followableAccounts,
+  mergeBiddingStatus,
+  mergeCampaignExtras,
   parseAdPolicies,
+  parseBiddingStatus,
+  parseCampaignDates,
+  parseCampaignTargets,
   parseAdSchedules,
   parseBiddingStrategies,
   parseBudgets,
@@ -32,7 +38,8 @@ import {
   Q,
   STRUCTURE_RESOURCE_TYPES
 } from '@/lib/ads/queries';
-import { AdsApiError, runQuery, type AdsConnection } from '@/lib/ads/client';
+import { AdsApiError, runQuery, runQueryVariants, type AdsConnection } from '@/lib/ads/client';
+import { maybeProbeAfterDiscover, preferredDatesVariant } from '@/lib/ads/compat';
 import { connectionFor } from '@/lib/ads/settings';
 import { checkLandings } from '@/lib/ads/landing';
 import { syncSignals } from '@/lib/ads/signals';
@@ -40,6 +47,7 @@ import * as store from '@/lib/ads/store';
 import { reportError } from '@/lib/core/errors';
 import { disableSchedule, enqueueJob, ensureScheduleIfMissing, listSchedulesForScope, pauseSchedule, stableOffsetMinutes } from '@/lib/core/jobs';
 import type { AdsAccount } from '@/lib/db/schema';
+import type { CampaignInfo } from '@/lib/ads/queries';
 
 export const ADS_JOB = {
   descubrir: 'ads.descubrir',
@@ -83,11 +91,28 @@ export type SyncCtx = { now?: Date; signal?: AbortSignal; heartbeat?: () => Prom
 const DEFAULT_TZ = 'Europe/Madrid';
 const tzOf = (a: AdsAccount) => a.timeZone || DEFAULT_TZ;
 
-async function needConn(tenantId: string): Promise<{ conn: AdsConnection; agency: { domains: string[]; emails: string[] }; historyMonths: number }> {
+async function needConn(tenantId: string): Promise<{ conn: AdsConnection; agency: { domains: string[]; emails: string[] }; historyMonths: number; state: Record<string, unknown> }> {
   const { conn, reason, row } = await connectionFor(tenantId);
   if (!conn) throw new AdsApiError('auth', reason ?? 'Google Ads no está configurado.');
-  return { conn, agency: { domains: row?.agencyEmailDomains ?? [], emails: row?.agencyUserEmails ?? [] }, historyMonths: row?.historyMonths ?? 37 };
+  return { conn, agency: { domains: row?.agencyEmailDomains ?? [], emails: row?.agencyUserEmails ?? [] }, historyMonths: row?.historyMonths ?? 37, state: (row?.state ?? {}) as Record<string, unknown> };
 }
+
+/**
+ * Mejora D2: una consulta con campos dudosos, aislada. Si Google la rechaza (o falla la red tras los reintentos), devuelve
+ * el error literal y la fuente sigue sana con lo demás; el cupo agotado sí corta (lo gestiona `tracked`), y un error
+ * interno también (es un fallo del código, no de Google).
+ */
+async function isolated<T>(fn: () => Promise<T>): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
+  try {
+    return { ok: true, data: await fn() };
+  } catch (e) {
+    if (!(e instanceof AdsApiError) || e.code === 'cupo_dia' || e.code === 'cupo_propio') throw e;
+    return { ok: false, error: e.message };
+  }
+}
+
+/** La versión de configuración de una campaña: sin el error de la consulta aislada (no es un cambio de la campaña). */
+const campaignSnapshot = ({ datesError: _skip, ...c }: CampaignInfo) => c;
 
 async function needAccount(tenantId: string, accountId: string): Promise<AdsAccount> {
   const a = await store.getAccount(tenantId, accountId);
@@ -135,6 +160,9 @@ export async function discoverAccounts(tenantId: string, ctx: SyncCtx = {}): Pro
     const linked = conn.mode === 'sim' ? 0 : await linkAccountsToClients(tenantId);
     await store.markSyncOk(tenantId, null, 'descubrir');
     await syncSchedules(tenantId);
+    // Mejora D2: con la primera cuenta (o tras cambiar la versión de la API), la sonda de compatibilidad. Nunca tumba el
+    // descubrimiento: su fallo queda en su propio resultado.
+    await maybeProbeAfterDiscover(tenantId, conn, [...list].sort((a, b) => Number(b.status === 'ENABLED') - Number(a.status === 'ENABLED')).map((c) => c.customerId), ctx);
     return { found: list.length, added, linked };
   });
 }
@@ -227,7 +255,7 @@ export async function enqueueAccountSyncs(tenantId: string, kinds: string[] = [A
 
 export async function syncStructure(tenantId: string, accountId: string, ctx: SyncCtx = {}) {
   return tracked(tenantId, accountId, 'estructura', async () => {
-    const { conn } = await needConn(tenantId);
+    const { conn, state } = await needConn(tenantId);
     const acc = await needAccount(tenantId, accountId);
     const cid = acc.customerId;
     const run = (q: Parameters<typeof runQuery>[2]) => runQuery(conn, cid, q, ctx);
@@ -247,9 +275,16 @@ export async function syncStructure(tenantId: string, accountId: string, ctx: Sy
     await store.upsertBudgets(tenantId, accountId, budgets);
     for (const b of budgets) await store.saveConfigVersion(tenantId, accountId, 'presupuesto', b.nativeId, { ...b });
     const schedules = parseAdSchedules(await run(Q.adSchedules()));
-    const campaigns = parseCampaigns(await run(Q.campaigns()));
+    // Mejora D2: la consulta de campañas solo lleva campos seguros; fechas y objetivos van aparte, cada una con su error.
+    const base = parseCampaigns(await run(Q.campaigns()));
+    const preferred = preferredDatesVariant(state);
+    const order = [preferred, ...CAMPAIGN_DATES_VARIANTS.filter((v) => v !== preferred)];
+    const dates = await isolated(async () => parseCampaignDates((await runQueryVariants(conn, cid, order.map((v) => Q.campaignDates(v)), ctx)).rows));
+    const targets = await isolated(async () => parseCampaignTargets(await run(Q.campaignTargets())));
+    const previous = dates.ok && targets.ok ? undefined : await store.knownCampaignExtras(accountId);
+    const campaigns = mergeCampaignExtras(base, { dates: dates.ok ? dates.data : null, datesError: dates.ok ? null : dates.error, targets: targets.ok ? targets.data : null }, previous);
     const ids = await store.upsertCampaigns(tenantId, accountId, campaigns, schedules, new Map(strategies.map((s) => [s.nativeId, { cpa: s.targetCpa, roas: s.targetRoas }])));
-    for (const c of campaigns) await store.saveConfigVersion(tenantId, accountId, 'campana', c.nativeId, { ...c, adSchedule: schedules.get(c.nativeId) ?? null });
+    for (const c of campaigns) await store.saveConfigVersion(tenantId, accountId, 'campana', c.nativeId, { ...campaignSnapshot(c), adSchedule: schedules.get(c.nativeId) ?? null });
     const actions = parseConversionActions(await run(Q.conversionActions()));
     await store.upsertConversionActions(tenantId, accountId, actions);
     for (const a of actions) await store.saveConfigVersion(tenantId, accountId, 'accion_conversion', a.resourceName, { ...a });
@@ -332,7 +367,9 @@ export async function syncMetrics(tenantId: string, accountId: string, ctx: Sync
     const acc = await needAccount(tenantId, accountId);
     const today = zonedParts(ctx.now ?? new Date(), tzOf(acc)).date;
     const r = await pullRange(tenantId, acc, conn, addDays(today, -9), today, ctx);
-    const status = parseCampaignStatus(await runQuery(conn, acc.customerId, Q.campaignStatus(), ctx));
+    // Mejora D2: el estado de Smart Bidding va aparte; si su campo falla, la foto de estado se guarda sin él.
+    const bidding = await isolated(async () => parseBiddingStatus(await runQuery(conn, acc.customerId, Q.campaignBiddingStatus(), ctx)));
+    const status = mergeBiddingStatus(parseCampaignStatus(await runQuery(conn, acc.customerId, Q.campaignStatus(), ctx)), bidding.ok ? bidding.data : null);
     const ids = await store.ensureCampaignStubs(tenantId, accountId, status);
     await store.upsertStatusDaily(tenantId, accountId, today, status, ids);
     const lastComplete = r.complete.sort().pop() ?? null;

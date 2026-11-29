@@ -12,6 +12,8 @@ import { KIND_INFO } from '@/lib/ads/finding-rules';
 import { zonedParts } from '@/lib/ads/rules';
 import { EscriturasView } from './escrituras-view';
 import { writesAdminView } from '@/lib/ads/writes';
+import { compatView } from '@/lib/ads/compat';
+import { CompatView } from './compat-view';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,7 +22,7 @@ export const dynamic = 'force-dynamic';
 // credenciales nunca llegan al navegador: solo si están guardadas y una pista enmascarada.
 export default async function AdsAjustesPage() {
   const user = await requirePagePermission('admin');
-  const [view, golden, summary, writes] = await Promise.all([settingsView(user.tenantId), listGoldenCases(user.tenantId, { limit: 50 }), goldenSummary(user.tenantId), writesAdminView(user.tenantId)]);
+  const [view, golden, summary, writes, compat] = await Promise.all([settingsView(user.tenantId), listGoldenCases(user.tenantId, { limit: 50 }), goldenSummary(user.tenantId), writesAdminView(user.tenantId), compatView(user.tenantId)]);
   const kinds = Object.entries(KIND_INFO)
     .sort((a, b) => a[1].n - b[1].n)
     .map(([key, v]) => ({ key, label: `${v.n}. ${v.label}` }));
@@ -39,6 +41,11 @@ export default async function AdsAjustesPage() {
         }
       />
       <AjustesView settings={view.settings} accounts={view.accounts} clients={view.clients} />
+      <CompatView
+        compat={compat}
+        simulated={view.settings.authMode === 'sim'}
+        accounts={[...view.accounts].sort((a, b) => Number(b.tracked) - Number(a.tracked)).map((a) => ({ id: a.id, label: `${a.name ?? a.customerIdLabel} (${a.customerIdLabel})` }))}
+      />
       <AlertasView settings={view.settings} />
       <div id="casos-de-oro">
       <Section

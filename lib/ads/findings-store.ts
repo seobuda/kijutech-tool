@@ -67,7 +67,7 @@ export async function loadAccountRaw(accountId: string, from: string, hourlyFrom
     .groupBy(adsDailyConversion.conversionAction, adsDailyConversion.day);
   const actions = await db.select().from(adsConversionActions).where(eq(adsConversionActions.accountId, accountId));
   return {
-    campaigns: camps.map((c) => ({ nativeId: c.nativeId, name: c.name, status: c.status, servingStatus: c.servingStatus, channelType: c.channelType, budgetNativeId: c.budgetNativeId, startDate: c.startDate, endDate: c.endDate, adSchedule: c.adSchedule ?? null })),
+    campaigns: camps.map((c) => ({ nativeId: c.nativeId, name: c.name, status: c.status, servingStatus: c.servingStatus, channelType: c.channelType, budgetNativeId: c.budgetNativeId, startDate: c.startDate, endDate: c.endDate, adSchedule: c.adSchedule ?? null, datesError: typeof c.attrs?.datesError === 'string' ? c.attrs.datesError : null })),
     budgets: budgets.map((b) => ({ nativeId: b.nativeId, amount: nOrNull(b.amount), period: b.period, status: b.status })),
     daily: daily.map((d) => ({ campaignNativeId: nativeOf.get(d.campaignId) ?? d.campaignId, day: d.day, cost: n(d.cost), impressions: n(d.impressions), clicks: n(d.clicks), conversions: n(d.conversions) })),
     covered: new Set(cov.map((c) => c.day)),

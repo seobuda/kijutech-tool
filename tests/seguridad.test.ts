@@ -82,7 +82,7 @@ import { pinMoneyPageAction, unpinMoneyPageAction } from '@/lib/seo/cambios-acti
 import { generateIdeasAction, runDemandNowAction, setIdeaStatusAction } from '@/lib/seo/demanda-actions';
 import { briefToTaskAction, markBriefUsedAction, requestBriefAction, retryBriefAction, setBriefStatusAction } from '@/lib/seo/contenido-actions';
 import { checkOldPhonesNowAction } from '@/lib/seo/local-actions';
-import { addAdsClosureAction, deleteAdsClosureAction, saveAdsGoldenCaseAction, addAdsTermListAction, approveAdsTermGroupAction, decideAdsTermsAction, removeAdsTermListAction, runAdsTermsNowAction, confirmAdsFichaFactAction, markAdsAuditReadAction, respondAdsAuditItemAction, runAdsAuditNowAction, evaluateAdsNowAction, linkAdsAccountAction, removeAdsCredentialsAction, respondAdsFindingAction, reviewAdsAccountAction, saveAdsAlertSettingsAction, saveAdsCredentialsAction, saveAdsDeveloperTokenAction, saveAdsSettingsAction, setAdsAccountTrackedAction, setAdsClientLevelAction, setAdsProvisionalGoalAction, startAdsSyncNowAction, testAdsConnectionAction } from '@/lib/ads/actions';
+import { addAdsClosureAction, deleteAdsClosureAction, saveAdsGoldenCaseAction, addAdsTermListAction, approveAdsTermGroupAction, decideAdsTermsAction, removeAdsTermListAction, runAdsTermsNowAction, confirmAdsFichaFactAction, markAdsAuditReadAction, respondAdsAuditItemAction, runAdsAuditNowAction, evaluateAdsNowAction, linkAdsAccountAction, removeAdsCredentialsAction, respondAdsFindingAction, reviewAdsAccountAction, saveAdsAlertSettingsAction, saveAdsCredentialsAction, saveAdsDeveloperTokenAction, saveAdsSettingsAction, setAdsAccountTrackedAction, setAdsClientLevelAction, setAdsProvisionalGoalAction, startAdsSyncNowAction, testAdsConnectionAction, runAdsCompatProbeAction } from '@/lib/ads/actions';
 // Google Ads (paso 7): revisión, acuerdo, cierre de mes, informe al cliente, pendientes y minutos.
 import { addAdsPendingAction, closeAdsMonthAction, closeAdsReviewAction, logAdsTimeAction, refreshAdsRevisionAction, saveAdsAgreementAction, saveAdsReportAction, sendAdsNoticeAction, sendAdsReportAction, setAdsPendingStatusAction } from '@/lib/ads/revision-actions';
 // Google Ads · escritura (paquete C, 29 nov 2026).
@@ -212,6 +212,8 @@ const ACCIONES_ADMIN: [string, () => unknown][] = [
   ['saveAdsSettingsAction (Google Ads: ajustes)', () => saveAdsSettingsAction({ dailyOpsBudget: 1 })],
   ['testAdsConnectionAction (Google Ads: probar conexión)', () => testAdsConnectionAction()],
   ['startAdsSyncNowAction (Google Ads: descargar ahora)', () => startAdsSyncNowAction()],
+  // Google Ads · mejora D2: sonda de compatibilidad de las consultas, de administración.
+  ['runAdsCompatProbeAction (Google Ads: sonda de compatibilidad)', () => runAdsCompatProbeAction(null)],
   ['linkAdsAccountAction (Google Ads: vincular cuenta)', () => linkAdsAccountAction(ZERO, null)],
   ['setAdsAccountTrackedAction (Google Ads: seguir cuenta)', () => setAdsAccountTrackedAction(ZERO, false)],
   ['setAdsClientLevelAction (Google Ads: nivel del cliente)', () => setAdsClientLevelAction(ZERO, 'A')],

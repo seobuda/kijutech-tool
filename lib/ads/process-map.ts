@@ -607,5 +607,32 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     ai: 'Nada.',
     code: 'Ver con «view»; lista, marcas y plan con «edit»; autorización, sector, supresión y configuración con «admin»; consulta legal, credencial, sector sensible con captura y encender la subida con «users» (super_admin). El trabajo diario es «ads.leads». Los identificadores nunca llegan al navegador.',
     tables: ['ads_lead_clients', 'ads_lead_links', 'ads_lead_lists', 'ads_measurement_plan', 'ads_lead_uploads']
+  },
+  // --- Mejora D2 (29 nov 2026): consultas dudosas aisladas y sonda de compatibilidad ---
+  {
+    id: 'ads-consultas-aisladas',
+    lane: 'Descargar',
+    name: 'Campos dudosos de la campaña, en consultas aparte (mejora D2)',
+    description:
+      'La consulta de campañas y la foto de estado solo llevan campos seguros. Las fechas de inicio y fin, los cuatro objetivos de puja anidados y el estado de Smart Bidding van en tres consultas aisladas: si Google no reconoce un campo, solo falta ese dato y las fuentes «estructura» y «métricas» siguen sanas (antes, un nombre mal tumbaba 10 de las 11 reglas). Las fechas tienen dos variantes (start_date y start_date_time): si la primera da «campo no reconocido», se prueba la segunda.',
+    status: 'built',
+    file: 'lib/ads/sync.ts',
+    when: 'Dentro de «ads.estructura» (fechas y objetivos) y de «ads.sincronizar» (Smart Bidding).',
+    ai: 'Nada.',
+    code: 'Si fallan las fechas, cada campaña guarda el error literal y se mantienen las últimas fechas guardadas; la regla de lanzamiento dice «no comprobado» con el error. Si fallan los objetivos, se mantiene el último guardado; si falla Smart Bidding, la foto del día va sin él. El cupo agotado sí corta, como siempre. Primero se prueba la variante de fechas que pasó en la sonda. 2-3 operaciones más por cuenta y día.',
+    tables: ['ads_campaigns', 'ads_campaign_status_daily', 'ads_sync_state']
+  },
+  {
+    id: 'ads-sonda-compatibilidad',
+    lane: 'Conectar',
+    name: 'Sonda de compatibilidad de las consultas (mejora D2)',
+    description:
+      'Cada consulta GAQL de la herramienta (descarga diaria, auditoría, términos, llamadas y formularios, planificación, diagnóstico y lecturas de la escritura) con LIMIT 1 contra una cuenta: qué pasa, qué falla con el error literal de Google y qué deja sin comprobar. La tabla está en Google Ads → Ajustes → «Compatibilidad de las consultas». Solo lectura.',
+    status: 'built',
+    file: 'lib/ads/compat.ts',
+    when: 'Sola al descubrir la primera cuenta (o al cambiar la versión de la API o el modo, o si la anterior quedó incompleta), y con «Pasar la sonda» en Ajustes (admin).',
+    ai: 'Nada.',
+    code: 'Unas 65 operaciones del cupo (cuentan en el contador de siempre); el cupo agotado la deja «incompleta». La lista sale de un registro con una entrada por cada clave de consulta: una consulta nueva sin su entrada no compila. Con «SIM» responde el simulador, que «no reconoce» campaign.start_date a propósito para ejercitar la rama de error y la variante de respaldo.',
+    tables: ['ads_settings', 'ads_api_usage']
   }
 ];

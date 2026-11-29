@@ -12,6 +12,10 @@ export type QueryKey =
   | 'customer_clients'
   | 'customer'
   | 'campaigns'
+  // Mejora D2 (29 nov): campos dudosos de la campaña y de su foto de estado, en consultas aisladas.
+  | 'campaign_dates'
+  | 'campaign_targets'
+  | 'campaign_bidding_status'
   | 'budgets'
   | 'bidding_strategies'
   | 'ad_schedules'
@@ -77,6 +81,10 @@ export type AuditQueryKey =
   | 'audit_recommendations'
   | 'audit_optimization_score';
 
+/** Mejora D2: las dos formas conocidas de las fechas de la campaña [sin verificar cuál vale en v26]. */
+export type CampaignDatesVariant = 'date' | 'date_time';
+export const CAMPAIGN_DATES_VARIANTS: CampaignDatesVariant[] = ['date', 'date_time'];
+
 export type AdsQuery = { key: QueryKey; gaql: string; params: Record<string, string | number> };
 /** Una fila de la API tal cual (objeto JSON anidado). */
 export type ApiRow = Record<string, unknown>;
@@ -125,9 +133,29 @@ export const Q = {
       'campaigns',
       `SELECT campaign.id, campaign.name, campaign.status, campaign.serving_status, campaign.primary_status,
        campaign.primary_status_reasons, campaign.advertising_channel_type, campaign.advertising_channel_sub_type,
-       campaign.bidding_strategy_type, campaign.bidding_strategy, campaign.campaign_budget,
-       campaign.target_cpa.target_cpa_micros, campaign.maximize_conversions.target_cpa_micros, campaign.target_roas.target_roas,
-       campaign.maximize_conversion_value.target_roas, campaign.start_date, campaign.end_date
+       campaign.bidding_strategy_type, campaign.bidding_strategy, campaign.campaign_budget
+       FROM campaign WHERE campaign.status != 'REMOVED'`
+    ),
+  /**
+   * Mejora D2: fechas de inicio y fin, APARTE de `campaigns` (si el nombre no existe en esta versión, Google rechaza la
+   * consulta entera y antes se quedaba sin estructura toda la cuenta). Dos variantes conocidas [sin verificar en v26]:
+   * `start_date`/`end_date` y `start_date_time`/`end_date_time`; el cliente prueba la segunda si la primera da campo no
+   * reconocido (`runQueryVariants`). La traducción acepta las dos.
+   */
+  campaignDates: (variant: CampaignDatesVariant = 'date') =>
+    q(
+      'campaign_dates',
+      variant === 'date'
+        ? `SELECT campaign.id, campaign.start_date, campaign.end_date FROM campaign WHERE campaign.status != 'REMOVED'`
+        : `SELECT campaign.id, campaign.start_date_time, campaign.end_date_time FROM campaign WHERE campaign.status != 'REMOVED'`,
+      { variant }
+    ),
+  /** Mejora D2: los cuatro objetivos de puja anidados de la campaña (R5 I5), aparte: si fallan, solo falta el objetivo. */
+  campaignTargets: () =>
+    q(
+      'campaign_targets',
+      `SELECT campaign.id, campaign.target_cpa.target_cpa_micros, campaign.maximize_conversions.target_cpa_micros,
+       campaign.target_roas.target_roas, campaign.maximize_conversion_value.target_roas
        FROM campaign WHERE campaign.status != 'REMOVED'`
     ),
   budgets: () =>
@@ -223,9 +251,12 @@ export const Q = {
     q(
       'campaign_status',
       `SELECT campaign.id, campaign.name, campaign.status, campaign.primary_status, campaign.primary_status_reasons,
-       campaign.serving_status, campaign.bidding_strategy_system_status, campaign.advertising_channel_type,
+       campaign.serving_status, campaign.advertising_channel_type,
        campaign_budget.amount_micros FROM campaign WHERE campaign.status != 'REMOVED'`
     ),
+  /** Mejora D2: estado de Smart Bidding, aparte de la foto de estado (si el campo falla, `metricas` sigue sana). */
+  campaignBiddingStatus: () =>
+    q('campaign_bidding_status', `SELECT campaign.id, campaign.bidding_strategy_system_status FROM campaign WHERE campaign.status != 'REMOVED'`),
   /** Latido: hoy por horas (R5 G3). `day` es «hoy» en la zona de la cuenta. */
   campaignHourly: (day: string) =>
     q(
@@ -254,6 +285,8 @@ export const QUERY_SOURCE: Record<Exclude<QueryKey, AuditQueryKey | TermQueryKey
   customer_clients: 'descubrir',
   customer: 'estructura',
   campaigns: 'estructura',
+  campaign_dates: 'estructura',
+  campaign_targets: 'estructura',
   budgets: 'estructura',
   bidding_strategies: 'estructura',
   ad_schedules: 'estructura',
@@ -266,6 +299,7 @@ export const QUERY_SOURCE: Record<Exclude<QueryKey, AuditQueryKey | TermQueryKey
   conversion_daily: 'metricas',
   customer_daily: 'metricas',
   campaign_status: 'metricas',
+  campaign_bidding_status: 'metricas',
   campaign_hourly: 'latido',
   change_events: 'cambios'
 };
@@ -324,6 +358,8 @@ export type CampaignInfo = {
   targetRoas: number | null;
   startDate: string | null;
   endDate: string | null;
+  /** Mejora D2: error literal de la consulta aislada de fechas (null si se leyeron). No entra en la versión de configuración. */
+  datesError?: string | null;
 };
 const dateOnly = (v: unknown) => {
   const s = str(v);
@@ -356,6 +392,67 @@ export function parseCampaigns(rows: ApiRow[]): CampaignInfo[] {
       };
     })
     .filter((c) => c.nativeId);
+}
+
+// --- Mejora D2: campos dudosos de la campaña, en consultas aisladas ------------------------------------------------------
+
+export type CampaignDates = { startDate: string | null; endDate: string | null };
+/** Fechas por campaña; acepta `startDate` y `startDateTime` (las dos variantes). */
+export function parseCampaignDates(rows: ApiRow[]): Map<string, CampaignDates> {
+  const out = new Map<string, CampaignDates>();
+  for (const r of rows) {
+    const c = obj(r.campaign);
+    const id = String(c.id ?? '');
+    if (id) out.set(id, { startDate: dateOnly(c.startDate ?? c.startDateTime), endDate: dateOnly(c.endDate ?? c.endDateTime) });
+  }
+  return out;
+}
+
+export type CampaignTargets = { targetCpa: number | null; targetRoas: number | null };
+export function parseCampaignTargets(rows: ApiRow[]): Map<string, CampaignTargets> {
+  const out = new Map<string, CampaignTargets>();
+  for (const r of rows) {
+    const c = obj(r.campaign);
+    const id = String(c.id ?? '');
+    if (!id) continue;
+    const cpa = fromMicros(obj(c.targetCpa).targetCpaMicros) ?? fromMicros(obj(c.maximizeConversions).targetCpaMicros);
+    const roas = num(obj(c.targetRoas).targetRoas) ?? num(obj(c.maximizeConversionValue).targetRoas);
+    out.set(id, { targetCpa: cpa && cpa > 0 ? cpa : null, targetRoas: roas && roas > 0 ? roas : null });
+  }
+  return out;
+}
+
+export function parseBiddingStatus(rows: ApiRow[]): Map<string, string | null> {
+  const out = new Map<string, string | null>();
+  for (const r of rows) {
+    const c = obj(r.campaign);
+    const id = String(c.id ?? '');
+    if (id) out.set(id, str(c.biddingStrategySystemStatus));
+  }
+  return out;
+}
+
+/**
+ * Une a las campañas lo que dieron las consultas aisladas. Si una falló (`null` + su error), se usa lo último guardado de
+ * esa campaña (`previous`; nada si es nueva) y, si fueron las fechas, cada campaña lleva `datesError` con el error literal:
+ * la regla de lanzamiento queda «no comprobada» en vez de afirmar nada con fechas viejas o ausentes.
+ */
+export function mergeCampaignExtras(
+  campaigns: CampaignInfo[],
+  extras: { dates: Map<string, CampaignDates> | null; datesError: string | null; targets: Map<string, CampaignTargets> | null },
+  previous: Map<string, CampaignDates & CampaignTargets> = new Map()
+): CampaignInfo[] {
+  return campaigns.map((c) => {
+    const prev = previous.get(c.nativeId);
+    const d = extras.dates ? (extras.dates.get(c.nativeId) ?? { startDate: null, endDate: null }) : { startDate: prev?.startDate ?? c.startDate, endDate: prev?.endDate ?? c.endDate };
+    const t = extras.targets ? (extras.targets.get(c.nativeId) ?? { targetCpa: null, targetRoas: null }) : { targetCpa: prev?.targetCpa ?? c.targetCpa, targetRoas: prev?.targetRoas ?? c.targetRoas };
+    return { ...c, ...d, ...t, datesError: extras.dates ? null : (extras.datesError ?? 'no se pudieron leer las fechas') };
+  });
+}
+
+/** El estado de Smart Bidding de la consulta aislada (null si falló: la foto de estado sigue sin él). */
+export function mergeBiddingStatus(rows: StatusRow[], status: Map<string, string | null> | null): StatusRow[] {
+  return rows.map((r) => ({ ...r, biddingStatus: status ? (status.get(r.nativeId) ?? null) : r.biddingStatus }));
 }
 
 export type BudgetInfo = { nativeId: string; name: string | null; amount: number | null; period: string | null; explicitlyShared: boolean; deliveryMethod: string | null; status: string | null; referenceCount: number | null };
