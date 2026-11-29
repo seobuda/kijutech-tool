@@ -39,7 +39,8 @@ function fmtMetric(key: MetricKey, v: number | null | undefined, cur: string | n
 /** «+120 € (+15 %) frente a 800 €», «+1,2 puntos (antes 4,1 %)» o «sin datos del periodo anterior». Sin juicio de bueno o malo. */
 function deltaText(key: MetricKey, d: Delta, cur: string | null): string {
   if (d.prev === null) return 'sin datos del periodo anterior';
-  if (d.cur === null || d.diff === null) return `antes ${fmtMetric(key, d.prev, cur)}`;
+  // «Menos del 10 %» o «más del 90 %» no son cifras exactas: sin diferencia numérica (revisor).
+  if (d.cur === null || d.diff === null || (key === 'share' && [d.cur, d.prev].some((x) => x <= 0.1 || Math.abs(x - 0.9001) < 5e-5))) return `antes ${fmtMetric(key, d.prev, cur)}`;
   if (d.diff === 0) return `igual que antes (${fmtMetric(key, d.prev, cur)})`;
   const sign = d.diff > 0 ? '+' : '−';
   if (key === 'ctr' || key === 'share') return `${sign}${num(Math.abs(d.diff) * 100, 1)} puntos (antes ${fmtMetric(key, d.prev, cur)})`;
@@ -118,6 +119,7 @@ export default async function AdsDatosPage({ params, searchParams }: { params: P
           {/* Formulario GET: desde/hasta, campaña y comparación van a la URL (enlazable) sin acciones de servidor. */}
           <form method="get" className="flex flex-wrap items-end gap-3 text-sm">
             <input type="hidden" name="vista" value={v.vista} />
+            {p.preset !== null && <input type="hidden" name="p" value={p.preset} />}
             {v.vista === 'horas' && v.hourly && <input type="hidden" name="dia" value={v.hourly.day} />}
             <label className="grid gap-1">
               <span className="text-xs text-muted-foreground">Desde</span>
@@ -344,6 +346,11 @@ function ConversionsView({ v, slug }: { v: DatosView; slug: string }) {
                 <span className="flex flex-wrap items-center gap-1.5">
                   {c.name}
                   <Badge tone={c.primary ? 'success' : 'neutral'}>{c.primary ? 'principal' : 'secundaria'}</Badge>
+                  {c.unclassified && (
+                    <Badge tone="warning" title="Aún no se ha descargado la ficha de esta acción: principal o secundaria se deduce de si suma «Conversiones».">
+                      sin clasificar
+                    </Badge>
+                  )}
                   {c.lagNote && (
                     <Badge tone="warning" title={c.lagNote}>
                       <Clock className="size-3" aria-hidden /> llega con retraso

@@ -6,11 +6,16 @@
 //
 // La honestidad «sin datos» frente a 0 es sagrada: un día con la cobertura confirmada y sin filas es un 0 de verdad; un día
 // sin descargar o incompleto no lo es (null, «—»), y los totales dicen cuántos días faltan.
-import { addDays, daysBetween, isYmd } from '@/lib/ads/rules';
+import { addDays, daysBetween, isYmd as looksYmd } from '@/lib/ads/rules';
 import { isShareFloor, SHARE_FLOOR, windowShare, type ShareDayRow } from '@/lib/ads/share';
 import { isBatchUpload, reportingLagDays, UPLOAD_LAG_MAX } from '@/lib/ads/finding-rules';
 
 // --- Periodo -----------------------------------------------------------------------------------------------------------
+
+/** Fecha AAAA-MM-DD que existe de verdad (un 31 de febrero haría fallar la consulta en Postgres). */
+export function isYmd(v: unknown): v is string {
+  return looksYmd(v) && addDays(v, 0) === v;
+}
 
 export const DATOS_PRESETS = [7, 14, 30, 90] as const;
 export type DatosPreset = (typeof DATOS_PRESETS)[number];
@@ -48,7 +53,11 @@ export function parsePeriod(q: Pick<DatosQuery, 'p' | 'desde' | 'hasta' | 'compa
   let preset: DatosPreset | null = null;
   let notice: string | null = null;
   const presetN = Number(q.p);
-  if (q.desde || q.hasta) {
+  const isPreset = (DATOS_PRESETS as readonly number[]).includes(presetN);
+  // El formulario envía siempre las fechas: si son las mismas del periodo rápido, sigue siendo «últimos N días» (revisor:
+  // cambiar solo de campaña no debe convertirlo en un rango fijo que se queda atrás al día siguiente).
+  const samePreset = isPreset && q.hasta === yesterday && q.desde === addDays(yesterday, -(presetN - 1));
+  if ((q.desde || q.hasta) && !samePreset) {
     const okFrom = isYmd(q.desde);
     const okTo = isYmd(q.hasta);
     to = okTo ? q.hasta! : yesterday;
@@ -68,7 +77,7 @@ export function parsePeriod(q: Pick<DatosQuery, 'p' | 'desde' | 'hasta' | 'compa
       notice = `Como mucho se ven ${DATOS_MAX_DAYS} días seguidos: el periodo empieza el ${from}.`;
     }
   } else {
-    const n = (DATOS_PRESETS as readonly number[]).includes(presetN) ? (presetN as DatosPreset) : DATOS_DEFAULT_DAYS;
+    const n = isPreset ? (presetN as DatosPreset) : DATOS_DEFAULT_DAYS;
     preset = n;
     to = yesterday;
     from = addDays(to, -(n - 1));
@@ -303,6 +312,8 @@ export type ActionColumn = {
   name: string;
   /** Principal: cuenta en «Conversiones» (y en el CPL). Si no, solo en «Todas las conversiones». */
   primary: boolean;
+  /** Aún sin ficha descargada: «principal» se deduce de si tiene conversiones. */
+  unclassified: boolean;
   /** Cifra que se enseña: «conversiones» si cuenta, «todas» si no. */
   metric: 'conversions' | 'allConversions';
   /** Días que pueden faltar al final (importada o subida). 0 = etiqueta web u otra sin retraso conocido. */
@@ -339,10 +350,13 @@ export function actionPivot(days: DayRow[], actionRows: ActionDayRow[], actions:
   const columns: ActionColumn[] = [...seen]
     .map((res) => {
       const a = info.get(res);
-      const primary = Boolean(a?.include ?? a?.primary);
+      const mine = actionRows.filter((r) => r.action === res);
+      // Sin ficha todavía (acción sin descargar): no se sabe si es principal; si tiene «conversiones», cuenta (revisor).
+      const unclassified = !a || (a.include === null && a.primary === null);
+      const primary = unclassified ? mine.some((r) => r.conversions > 0) : Boolean(a.include ?? a.primary);
       const metric: ActionColumn['metric'] = primary ? 'conversions' : 'allConversions';
-      const total = actionRows.filter((r) => r.action === res).reduce((s, r) => s + r[metric], 0);
-      return { resourceName: res, name: a?.name ?? res.split('/').pop() ?? res, primary, metric, ...actionLag(a?.type ?? null), total: r4(total) };
+      const total = mine.reduce((s, r) => s + r[metric], 0);
+      return { resourceName: res, name: a?.name ?? res.split('/').pop() ?? res, primary, unclassified, metric, ...actionLag(a?.type ?? null), total: r4(total) };
     })
     .sort((x, y) => Number(y.primary) - Number(x.primary) || y.total - x.total || x.name.localeCompare(y.name, 'es'));
   const rows = days.map((d) => ({

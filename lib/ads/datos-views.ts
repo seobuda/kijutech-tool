@@ -10,7 +10,7 @@ import { db } from '@/lib/db/drizzle';
 import { adsCampaignStatusDaily, adsCampaigns, adsChangeEvents, adsConversionActions, adsDailyCampaign, adsDailyConversion, adsDailyCoverage, adsHourlyCampaign } from '@/lib/db/schema';
 import { getAccount } from '@/lib/ads/store';
 import { calendarFor } from '@/lib/ads/diagnosis-store';
-import { addDays, formatCustomerId, isYmd, zonedParts } from '@/lib/ads/rules';
+import { addDays, formatCustomerId, zonedParts } from '@/lib/ads/rules';
 import type { ShareDayRow } from '@/lib/ads/share';
 import { HOURLY_LAG_HOURS } from '@/lib/ads/findings';
 import {
@@ -20,6 +20,7 @@ import {
   compareTotals,
   DATOS_VIEWS,
   HOURLY_KEEP_DAYS,
+  isYmd,
   hourlyDay,
   parsePeriod,
   totalsOf,
@@ -243,12 +244,13 @@ export async function datosView(tenantId: string, accountId: string, q: DatosQue
         .from(adsHourlyCampaign)
         .where(and(eq(adsHourlyCampaign.tenantId, tenantId), eq(adsHourlyCampaign.accountId, accountId))),
       db
-        .select({ at: sql<Date | null>`max(${adsHourlyCampaign.syncedAt})` })
+        .select({ at: sql<string | null>`extract(epoch from max(${adsHourlyCampaign.syncedAt}) AT TIME ZONE 'UTC')::text` })
         .from(adsHourlyCampaign)
         .where(and(eq(adsHourlyCampaign.tenantId, tenantId), eq(adsHourlyCampaign.accountId, accountId), eq(adsHourlyCampaign.day, day))),
       db.select(SUMS).from(adsDailyCampaign).where(base(day, day))
     ]);
-    const lastAt = last?.at ? new Date(last.at) : null;
+    // synced_at es «timestamp» sin zona guardado en UTC: se lee como segundos para no depender de la zona del proceso (revisor).
+    const lastAt = last?.at ? new Date(Number(last.at) * 1000) : null;
     // La última descarga de ese día, en la hora de la cuenta. Si se hizo ya al día siguiente (no pasa: el latido solo pide
     // hoy), el día se da por completo.
     const lastSyncHour = lastAt ? (zonedParts(lastAt, tz).date > day ? 24 + HOURLY_LAG_HOURS : zonedParts(lastAt, tz).hour) : null;

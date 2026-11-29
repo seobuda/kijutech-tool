@@ -55,6 +55,11 @@ describe('Datos · periodo de la URL', () => {
     expect(big.notice).toMatch(/400/);
     expect(parsePeriod({ desde: 'basura', hasta: '2026-11-20' }, TODAY)).toMatchObject({ to: '2026-11-20', days: 14 });
   });
+  it('revisor: un 31 de febrero no llega a la consulta; el formulario con las fechas del periodo rápido sigue siendo «últimos N»', () => {
+    expect(parsePeriod({ desde: '2026-02-31', hasta: '2026-03-05' }, TODAY)).toMatchObject({ to: '2026-03-05', from: '2026-02-20' });
+    expect(parsePeriod({ p: '14', desde: '2026-11-15', hasta: '2026-11-28' }, TODAY)).toMatchObject({ preset: 14, days: 14 });
+    expect(parsePeriod({ p: '14', desde: '2026-11-10', hasta: '2026-11-28' }, TODAY)).toMatchObject({ preset: null, days: 19 });
+  });
   it('enlace con solo lo que no es por defecto', () => {
     expect(datosHref('a')).toBe('/dashboard/ads/cuentas/a/datos');
     expect(datosHref('a', { preset: 30, campaign: '123', compare: false, vista: 'campanas' })).toBe('/dashboard/ads/cuentas/a/datos?vista=campanas&p=30&campana=123&comparar=0');
@@ -174,6 +179,9 @@ describe('Datos · por acción de conversión', () => {
     expect(row('2026-11-27').cells[1]).toEqual({ value: 1, late: true });
     expect(row('2026-11-26').cells[1].late).toBe(false);
     expect(row('2026-11-27').cells[0].late).toBe(false);
+    // Revisor: una acción sin ficha descargada no se da por secundaria si suma «Conversiones».
+    const stub = actionPivot(days, [{ day: '2026-11-25', action: 'a/x', conversions: 1, allConversions: 1, byConvDate: 1 }], [], TODAY);
+    expect(stub.columns[0]).toMatchObject({ unclassified: true, primary: true, metric: 'conversions', total: 1 });
   });
 });
 
