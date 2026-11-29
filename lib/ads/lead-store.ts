@@ -1,0 +1,472 @@
+import 'server-only';
+
+// Módulo Google Ads · leads (paquete D): base de datos, interruptores, sumidero del núcleo, lista semanal, marcas, captura
+// (MED-05, MED-15) y purga. Diseño: docs/ads/DISENO-TECNICO-ADS.md «Paso leads». Funciones internas: quien las llama ya
+// comprobó el permiso. Nada de aquí envía nada a un cliente: la lista se ENTREGA al núcleo cuando una persona pulsa
+// «Enviar», y el núcleo aplica su política de aprobación.
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, sql } from 'drizzle-orm';
+import { db } from '@/lib/db/drizzle';
+import { adsAccounts, adsCampaigns, adsLandingUrls, adsLeadClients, adsLeadLinks, adsLeadLists, adsLeadSettings, adsLeadUploads, clientLeads, clients, type AdsLeadClientRow, type AdsLeadSettingsRow } from '@/lib/db/schema';
+import { decrypt, encrypt } from '@/lib/ai/encryption';
+import { maskSecret } from '@/lib/auth/mask';
+import { createClientMessage } from '@/lib/core/comms';
+import type { NewLeadClick } from '@/lib/core/capabilities';
+import { safeFetcher, type Fetcher } from '@/lib/core/crawler';
+import { keyHint, parseServiceAccountKey, type ServiceAccountKey } from '@/lib/ads/rules';
+import { LEAD_CAPTURE_MARKERS } from '@/lib/ads/lead-capture-script';
+import {
+  clickLeak,
+  clickPlatform,
+  expiresAt,
+  isInvalidReason,
+  isStage,
+  isTestClick,
+  landingCarryVerdict,
+  leadGate,
+  LIST_MAX,
+  mondayOf,
+  parseListReply,
+  resolveCampaign,
+  RETENTION,
+  testClickCode,
+  weeklyListDraft,
+  type InvalidReason,
+  type LeadClientSwitches,
+  type LeadStage,
+  type LegalState
+} from '@/lib/ads/lead-rules';
+
+export class AdsLeadError extends Error {
+  constructor(public readonly userMessage: string) {
+    super(userMessage);
+    this.name = 'AdsLeadError';
+  }
+}
+
+const isUuid = (v: string) => /^[0-9a-f-]{36}$/i.test(v);
+export const REVOKE_PURGE_DAYS = 30;
+export const REPLY_KEEP_DAYS = 30;
+
+// --- Ajustes de la cuenta ---------------------------------------------------------------------------------------------
+
+export async function getLeadSettings(tenantId: string): Promise<AdsLeadSettingsRow | null> {
+  const [r] = await db.select().from(adsLeadSettings).where(eq(adsLeadSettings.tenantId, tenantId)).limit(1);
+  return r ?? null;
+}
+
+export async function upsertLeadSettings(tenantId: string, patch: Partial<typeof adsLeadSettings.$inferInsert>): Promise<void> {
+  await db
+    .insert(adsLeadSettings)
+    .values({ tenantId, ...patch, updatedAt: new Date() })
+    .onConflictDoUpdate({ target: adsLeadSettings.tenantId, set: { ...patch, updatedAt: new Date() } });
+}
+
+export const legalOf = (s: AdsLeadSettingsRow | null): LegalState => ({ done: Boolean(s?.legalDone), by: s?.legalBy ?? null, at: s?.legalAt?.toISOString() ?? null, note: s?.legalNote ?? null });
+
+export async function setLegal(tenantId: string, done: boolean, note: string, by: string): Promise<void> {
+  const n = note.trim().slice(0, 1000);
+  if (done && n.length < 5) throw new AdsLeadError('Escribe con qué asesoría y en qué fecha se hizo la consulta legal.');
+  await upsertLeadSettings(tenantId, { legalDone: done, legalBy: by, legalAt: new Date(), legalNote: n || null, updatedBy: by });
+}
+
+export async function saveDmKey(tenantId: string, text: string | null, by: string): Promise<string | null> {
+  const raw = String(text ?? '').trim();
+  if (!raw) {
+    await upsertLeadSettings(tenantId, { dmKeyEncrypted: null, dmKeyIv: null, dmKeyHint: null, updatedBy: by });
+    return null;
+  }
+  const parsed = parseServiceAccountKey(raw);
+  if (!parsed.ok) throw new AdsLeadError(parsed.error);
+  const { encrypted, iv } = encrypt(JSON.stringify(parsed.key));
+  const hint = keyHint(parsed.key, maskSecret);
+  await upsertLeadSettings(tenantId, { dmKeyEncrypted: encrypted, dmKeyIv: iv, dmKeyHint: hint, updatedBy: by });
+  return hint;
+}
+
+export function dmKeyOf(s: AdsLeadSettingsRow | null): ServiceAccountKey | null {
+  if (!s?.dmKeyEncrypted || !s.dmKeyIv) return null;
+  try {
+    return JSON.parse(decrypt(s.dmKeyEncrypted, s.dmKeyIv)) as ServiceAccountKey;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveLeadValues(tenantId: string, v: { retentionMonths?: number; planPerWeek?: number; qualifiedValue?: number; currency?: string }, by: string): Promise<void> {
+  const patch: Partial<typeof adsLeadSettings.$inferInsert> = { updatedBy: by };
+  if (v.retentionMonths !== undefined) {
+    const n = Math.round(Number(v.retentionMonths));
+    if (!Number.isFinite(n) || n < RETENTION.min || n > RETENTION.max) throw new AdsLeadError(`La conservación va de ${RETENTION.min} a ${RETENTION.max} meses.`);
+    patch.retentionMonths = n;
+  }
+  if (v.planPerWeek !== undefined) {
+    const n = Math.round(Number(v.planPerWeek));
+    if (!Number.isFinite(n) || n < 1 || n > 3) throw new AdsLeadError('El saneamiento va de 1 a 3 cuentas por semana.');
+    patch.planPerWeek = n;
+  }
+  if (v.qualifiedValue !== undefined) {
+    const n = Number(v.qualifiedValue);
+    if (!Number.isFinite(n) || n < 0 || n > 100_000) throw new AdsLeadError('El valor del lead cualificado va de 0 a 100.000.');
+    patch.qualifiedValue = n.toFixed(2);
+  }
+  if (v.currency !== undefined) {
+    const c = String(v.currency).trim().toUpperCase();
+    if (!/^[A-Z]{3}$/.test(c)) throw new AdsLeadError('La moneda va en tres letras (EUR).');
+    patch.currency = c;
+  }
+  await upsertLeadSettings(tenantId, patch);
+}
+
+// --- Interruptores por cliente ----------------------------------------------------------------------------------------
+
+export async function getLeadClient(tenantId: string, clientId: string): Promise<AdsLeadClientRow | null> {
+  if (!isUuid(clientId)) return null;
+  const [r] = await db.select().from(adsLeadClients).where(and(eq(adsLeadClients.tenantId, tenantId), eq(adsLeadClients.clientId, clientId))).limit(1);
+  return r ?? null;
+}
+
+export const switchesOf = (r: AdsLeadClientRow | null): LeadClientSwitches => ({
+  authorized: Boolean(r?.authorized),
+  sensitive: r?.sensitive ?? null,
+  sensitiveCaptureAllowed: Boolean(r?.sensitiveCaptureAllowed),
+  weeklyList: Boolean(r?.weeklyList),
+  uploadEnabled: Boolean(r?.uploadEnabled),
+  nativeOffConfirmed: Boolean(r?.nativeOffConfirmed)
+});
+
+export async function upsertLeadClient(tenantId: string, clientId: string, patch: Partial<typeof adsLeadClients.$inferInsert>): Promise<void> {
+  const [own] = await db.select({ id: clients.id }).from(clients).where(and(eq(clients.id, clientId), eq(clients.tenantId, tenantId))).limit(1);
+  if (!own) throw new AdsLeadError('Cliente no encontrado.');
+  await db
+    .insert(adsLeadClients)
+    .values({ tenantId, clientId, ...patch, updatedAt: new Date() })
+    .onConflictDoUpdate({ target: [adsLeadClients.tenantId, adsLeadClients.clientId], set: { ...patch, updatedAt: new Date() } });
+}
+
+/** Cuentas reales (no simuladas) vinculadas a un cliente. */
+export async function clientAccounts(tenantId: string, clientId: string) {
+  return db
+    .select({ id: adsAccounts.id, customerId: adsAccounts.customerId, name: adsAccounts.name, currency: adsAccounts.currency, timeZone: adsAccounts.timeZone })
+    .from(adsAccounts)
+    .where(and(eq(adsAccounts.tenantId, tenantId), eq(adsAccounts.clientId, clientId), eq(adsAccounts.simulated, false)));
+}
+
+// --- Sumidero del núcleo (L.3) ----------------------------------------------------------------------------------------
+
+/**
+ * Recibe del núcleo los leads de una página de la descarga de GoHighLevel. Sin los dos interruptores, descarta todo (no
+ * queda nada). Con ellos, guarda el enlace; los identificadores de clic SOLO si además el sector no lo bloquea y el
+ * visitante dio su consentimiento (auditoría Opus, punto 7). Idempotente por lead.
+ */
+export async function adsLeadSink(tenantId: string, clientId: string, leads: NewLeadClick[]): Promise<void> {
+  if (!leads.length) return;
+  const [settings, client] = await Promise.all([getLeadSettings(tenantId), getLeadClient(tenantId, clientId)]);
+  const gate = leadGate(legalOf(settings), switchesOf(client));
+  // El código de la prueba de instalación se reconoce aunque no se guarde nada.
+  const testCode = testClickCode(clientId);
+  const testSeen = leads.some((l) => l.gclid && l.gclid.toUpperCase().startsWith(testCode));
+  if (testSeen && client && !client.captureVerifiedAt && gate.quality) await upsertLeadClient(tenantId, clientId, { captureVerifiedAt: new Date() });
+  if (!gate.quality) return;
+  const accounts = await clientAccounts(tenantId, clientId);
+  const camps = accounts.length ? await db.select({ accountId: adsCampaigns.accountId, nativeId: adsCampaigns.nativeId, name: adsCampaigns.name }).from(adsCampaigns).where(inArray(adsCampaigns.accountId, accounts.map((a) => a.id))) : [];
+  const months = settings?.retentionMonths ?? RETENTION.default;
+  const rows = leads.map((l) => {
+    const camp = resolveCampaign(l.utm, camps);
+    const accountId = camp ? (camps.find((c) => c.nativeId === camp.nativeId)?.accountId ?? null) : accounts.length === 1 ? accounts[0].id : null;
+    const keepIds = gate.capture && l.consent === 'granted';
+    const isTest = isTestClick(l.gclid);
+    return {
+      tenantId,
+      clientId,
+      leadId: l.leadId,
+      accountId,
+      campaignNativeId: camp?.nativeId ?? null,
+      campaignBy: camp?.by ?? null,
+      platform: clickPlatform(l),
+      hasClickId: Boolean(l.gclid || l.gbraid || l.wbraid || l.msclkid || l.fbclid),
+      gclid: keepIds ? l.gclid : null,
+      gbraid: keepIds ? l.gbraid : null,
+      wbraid: keepIds ? l.wbraid : null,
+      clickAt: keepIds ? l.clickAt : null,
+      utm: Object.fromEntries(Object.entries(l.utm).filter(([k]) => k.startsWith('utm_') || k === 'kj_cid')),
+      consent: l.consent,
+      personalization: l.personalization,
+      submittedAt: l.submittedAt,
+      isTest,
+      expiresAt: expiresAt(l.submittedAt, months)
+    };
+  });
+  await db.insert(adsLeadLinks).values(rows).onConflictDoNothing({ target: adsLeadLinks.leadId });
+}
+
+/** Enlace de un lead (lo crea sin identificadores si el lead llegó antes de la autorización). */
+async function ensureLink(tenantId: string, clientId: string, leadId: string, months: number): Promise<string | null> {
+  const [l] = await db.select({ id: adsLeadLinks.id }).from(adsLeadLinks).where(and(eq(adsLeadLinks.tenantId, tenantId), eq(adsLeadLinks.leadId, leadId))).limit(1);
+  if (l) return l.id;
+  const [lead] = await db.select({ id: clientLeads.id, submittedAt: clientLeads.submittedAt, hasGclid: clientLeads.hasGclid }).from(clientLeads).where(and(eq(clientLeads.tenantId, tenantId), eq(clientLeads.clientId, clientId), eq(clientLeads.id, leadId))).limit(1);
+  if (!lead) return null;
+  const [ins] = await db
+    .insert(adsLeadLinks)
+    .values({ tenantId, clientId, leadId, submittedAt: lead.submittedAt, hasClickId: lead.hasGclid, platform: lead.hasGclid ? 'google' : 'ninguna', expiresAt: expiresAt(lead.submittedAt, months) })
+    .onConflictDoNothing({ target: adsLeadLinks.leadId })
+    .returning({ id: adsLeadLinks.id });
+  if (ins) return ins.id;
+  const [again] = await db.select({ id: adsLeadLinks.id }).from(adsLeadLinks).where(eq(adsLeadLinks.leadId, leadId)).limit(1);
+  return again?.id ?? null;
+}
+
+// --- Marcas (manual y desde la lista) ---------------------------------------------------------------------------------
+
+export type MarkInput = { stage: LeadStage; invalidReason?: InvalidReason | null; value?: number | null; service?: string | null };
+
+function cleanMark(m: MarkInput): { stage: LeadStage; invalidReason: InvalidReason | null; value: string | null; service: string | null } {
+  if (!isStage(m.stage)) throw new AdsLeadError('Etapa no válida.');
+  const reason = m.stage === 'no_valido' ? (isInvalidReason(m.invalidReason) ? m.invalidReason : 'otro') : null;
+  let value: string | null = null;
+  if (m.value !== undefined && m.value !== null && String(m.value) !== '') {
+    const n = Number(m.value);
+    if (!Number.isFinite(n) || n < 0 || n > 10_000_000) throw new AdsLeadError('El valor va de 0 a 10.000.000.');
+    value = n.toFixed(2);
+  }
+  const service = m.service ? String(m.service).trim().slice(0, 120) || null : null;
+  return { stage: m.stage, invalidReason: reason, value, service };
+}
+
+export async function markLink(tenantId: string, linkId: string, m: MarkInput, by: string): Promise<void> {
+  if (!isUuid(linkId)) throw new AdsLeadError('Lead no encontrado.');
+  const [l] = await db.select({ clientId: adsLeadLinks.clientId }).from(adsLeadLinks).where(and(eq(adsLeadLinks.tenantId, tenantId), eq(adsLeadLinks.id, linkId))).limit(1);
+  if (!l) throw new AdsLeadError('Lead no encontrado.');
+  const [s, c] = await Promise.all([getLeadSettings(tenantId), getLeadClient(tenantId, l.clientId)]);
+  if (!leadGate(legalOf(s), switchesOf(c)).quality) throw new AdsLeadError('Este cliente no tiene los leads activados (consulta legal y autorización).');
+  const v = cleanMark(m);
+  await db.update(adsLeadLinks).set({ ...v, stageSource: 'manual', stageBy: by.slice(0, 120), stageAt: new Date() }).where(eq(adsLeadLinks.id, linkId));
+}
+
+// --- Lista semanal (L.5) ----------------------------------------------------------------------------------------------
+
+const weekLabel = (ymd: string) => new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${ymd}T12:00:00Z`));
+
+/** Prepara (si no existe) el borrador de la semana pasada para cada cliente con la lista encendida. No envía nada. */
+export async function prepareWeeklyLists(tenantId: string, now = new Date()): Promise<{ created: number }> {
+  const s = await getLeadSettings(tenantId);
+  if (!s?.legalDone) return { created: 0 };
+  const rows = await db.select().from(adsLeadClients).where(and(eq(adsLeadClients.tenantId, tenantId), eq(adsLeadClients.authorized, true), eq(adsLeadClients.weeklyList, true)));
+  const thisMonday = mondayOf(now);
+  const week = new Date(`${thisMonday}T00:00:00Z`);
+  week.setUTCDate(week.getUTCDate() - 7);
+  const weekYmd = week.toISOString().slice(0, 10);
+  let created = 0;
+  for (const r of rows) {
+    if (!leadGate(legalOf(s), switchesOf(r)).weeklyList) continue;
+    created += (await createListFor(tenantId, r.clientId, weekYmd)) ? 1 : 0;
+  }
+  return { created };
+}
+
+export async function createListFor(tenantId: string, clientId: string, weekYmd: string): Promise<boolean> {
+  const [c] = await db.select({ name: clients.name }).from(clients).where(and(eq(clients.id, clientId), eq(clients.tenantId, tenantId))).limit(1);
+  if (!c) return false;
+  const from = new Date(`${weekYmd}T00:00:00Z`);
+  const to = new Date(from.getTime() + 7 * 86_400_000);
+  const leads = await db
+    .select({ id: clientLeads.id, at: clientLeads.submittedAt, formName: clientLeads.formName, page: clientLeads.pageUrl, channel: clientLeads.channel })
+    .from(clientLeads)
+    .where(and(eq(clientLeads.tenantId, tenantId), eq(clientLeads.clientId, clientId), gte(clientLeads.submittedAt, from), lt(clientLeads.submittedAt, to)))
+    .orderBy(desc(clientLeads.submittedAt))
+    .limit(200);
+  if (!leads.length) return false;
+  const picked = leads.slice(0, LIST_MAX).sort((a, b) => a.at.getTime() - b.at.getTime());
+  const items = picked.map((l, i) => ({ n: i + 1, leadId: l.id, at: l.at.toISOString(), formName: l.formName, page: l.page, channel: l.channel }));
+  const d = weeklyListDraft(c.name, weekLabel(weekYmd), items.map((x) => ({ ...x, at: new Date(x.at) })), Math.max(0, leads.length - LIST_MAX));
+  const ins = await db.insert(adsLeadLists).values({ tenantId, clientId, week: weekYmd, items, omitted: Math.max(0, leads.length - LIST_MAX), subject: d.subject, body: d.body }).onConflictDoNothing().returning({ id: adsLeadLists.id });
+  return ins.length > 0;
+}
+
+export async function getList(tenantId: string, listId: string) {
+  if (!isUuid(listId)) return null;
+  const [l] = await db.select().from(adsLeadLists).where(and(eq(adsLeadLists.tenantId, tenantId), eq(adsLeadLists.id, listId))).limit(1);
+  return l ?? null;
+}
+
+/** Una persona envía la lista: se entrega al núcleo (política de aprobación del cliente). Nunca la envía la herramienta sola. */
+export async function sendList(tenantId: string, listId: string, edit: { subject?: string; body?: string }, user: { id: number; name: string }): Promise<{ status: string; recipients: string[] }> {
+  const l = await getList(tenantId, listId);
+  if (!l) throw new AdsLeadError('Lista no encontrada.');
+  if (l.status !== 'borrador') throw new AdsLeadError('Esta lista ya no es un borrador.');
+  const [s, c] = await Promise.all([getLeadSettings(tenantId), getLeadClient(tenantId, l.clientId)]);
+  if (!leadGate(legalOf(s), switchesOf(c)).weeklyList) throw new AdsLeadError('La lista semanal no está activa para este cliente.');
+  const subject = (edit.subject ?? l.subject).trim().slice(0, 300);
+  const body = (edit.body ?? l.body).trim().slice(0, 20000);
+  const r = await createClientMessage({ tenantId, clientId: l.clientId, kind: 'preguntas', subject, body, author: { kind: 'persona', name: user.name, userId: user.id }, dedupeKey: `ads-leads:lista:${l.id}` });
+  if (!r.ok) throw new AdsLeadError(r.detail);
+  await db.update(adsLeadLists).set({ status: 'enviada', subject, body, messageId: r.id, sentBy: user.name.slice(0, 120), sentAt: new Date(), updatedAt: new Date() }).where(eq(adsLeadLists.id, l.id));
+  return { status: r.status, recipients: r.recipients };
+}
+
+/** La persona la envía por otro canal (WhatsApp): queda «enviada» sin mensaje del núcleo y marcará a mano. */
+export async function markListSentElsewhere(tenantId: string, listId: string, by: string): Promise<void> {
+  const l = await getList(tenantId, listId);
+  if (!l || l.status !== 'borrador') throw new AdsLeadError('Esta lista ya no es un borrador.');
+  await db.update(adsLeadLists).set({ status: 'enviada', sentBy: by.slice(0, 120), sentAt: new Date(), updatedAt: new Date() }).where(eq(adsLeadLists.id, l.id));
+}
+
+export async function discardList(tenantId: string, listId: string): Promise<void> {
+  const l = await getList(tenantId, listId);
+  if (!l || l.status === 'cerrada') throw new AdsLeadError('Esta lista ya está cerrada.');
+  await db.update(adsLeadLists).set({ status: 'descartada', updatedAt: new Date() }).where(eq(adsLeadLists.id, l.id));
+}
+
+/** Oyente del núcleo: une la respuesta del cliente a su lista y propone (sin marcar) qué números eran buenos. */
+export async function onClientReply(r: { tenantId: string; messageId: string; kind: string; text: string }): Promise<void> {
+  if (r.kind !== 'preguntas') return;
+  const [l] = await db.select().from(adsLeadLists).where(and(eq(adsLeadLists.tenantId, r.tenantId), eq(adsLeadLists.messageId, r.messageId))).limit(1);
+  if (!l || l.status === 'cerrada' || l.status === 'descartada') return;
+  const text = String(r.text ?? '').slice(0, 4000);
+  const sug = parseListReply(text, l.items.length);
+  await db.update(adsLeadLists).set({ status: 'respondida', replyText: text, repliedAt: new Date(), suggestion: sug as unknown as Record<string, number[]>, updatedAt: new Date() }).where(eq(adsLeadLists.id, l.id));
+}
+
+/** Guarda la respuesta pegada a mano (llegó por otro canal) y calcula la propuesta. */
+export async function pasteReply(tenantId: string, listId: string, text: string): Promise<void> {
+  const l = await getList(tenantId, listId);
+  if (!l || l.status === 'cerrada' || l.status === 'descartada') throw new AdsLeadError('Esta lista ya está cerrada.');
+  const t = String(text ?? '').slice(0, 4000);
+  await db.update(adsLeadLists).set({ status: 'respondida', replyText: t, repliedAt: new Date(), suggestion: parseListReply(t, l.items.length) as unknown as Record<string, number[]>, updatedAt: new Date() }).where(eq(adsLeadLists.id, l.id));
+}
+
+/**
+ * Una persona confirma las marcas de la lista. «Bueno» de la lista = VÁLIDO (no cualificado: auditoría Opus, punto 14,
+ * para no subir a Google como cualificado un «bueno» de un correo); «venta» = venta. Cierra la lista.
+ */
+export async function confirmListMarks(tenantId: string, listId: string, marks: { n: number; stage: LeadStage; invalidReason?: InvalidReason | null }[], by: string): Promise<{ marked: number }> {
+  const l = await getList(tenantId, listId);
+  if (!l || l.status === 'cerrada' || l.status === 'descartada') throw new AdsLeadError('Esta lista ya está cerrada.');
+  const [s, c] = await Promise.all([getLeadSettings(tenantId), getLeadClient(tenantId, l.clientId)]);
+  if (!leadGate(legalOf(s), switchesOf(c)).quality) throw new AdsLeadError('Este cliente no tiene los leads activados.');
+  let marked = 0;
+  for (const m of marks.slice(0, LIST_MAX)) {
+    const item = l.items.find((i) => i.n === Number(m.n));
+    if (!item || m.stage === 'nuevo') continue;
+    const v = cleanMark({ stage: m.stage, invalidReason: m.invalidReason ?? null });
+    const linkId = await ensureLink(tenantId, l.clientId, item.leadId, s?.retentionMonths ?? RETENTION.default);
+    if (!linkId) continue;
+    await db.update(adsLeadLinks).set({ stage: v.stage, invalidReason: v.invalidReason, stageSource: 'lista', stageBy: by.slice(0, 120), stageAt: new Date() }).where(eq(adsLeadLinks.id, linkId));
+    marked++;
+  }
+  await db.update(adsLeadLists).set({ status: 'cerrada', confirmedBy: by.slice(0, 120), confirmedAt: new Date(), updatedAt: new Date() }).where(eq(adsLeadLists.id, l.id));
+  return { marked };
+}
+
+// --- Captura: MED-05 y MED-15 (L.3) -----------------------------------------------------------------------------------
+
+/** MED-05 con datos del núcleo (sin datos personales): leads de Google de 30 días con y sin identificador. */
+export async function clickLeakFor(tenantId: string, clientId: string, now = new Date()) {
+  const since = new Date(now.getTime() - 30 * 86_400_000);
+  const [r] = await db
+    .select({
+      google: sql<number>`count(*) FILTER (WHERE ${clientLeads.hasGclid} OR lower(coalesce(${clientLeads.utm}->>'utm_source', '')) LIKE 'google%')::int`,
+      withId: sql<number>`count(*) FILTER (WHERE ${clientLeads.hasGclid})::int`
+    })
+    .from(clientLeads)
+    .where(and(eq(clientLeads.tenantId, tenantId), eq(clientLeads.clientId, clientId), gte(clientLeads.submittedAt, since)));
+  return { google: Number(r?.google ?? 0), withId: Number(r?.withId ?? 0), ...clickLeak(Number(r?.google ?? 0), Number(r?.withId ?? 0)) };
+}
+
+/** Sigue redirecciones (hasta 5) con el rastreador seguro del núcleo. */
+async function followWith(fetcher: Fetcher, url: string) {
+  let current = url;
+  for (let hops = 0; hops <= 5; hops++) {
+    const r = await fetcher(current);
+    if (r.status >= 300 && r.status < 400 && r.location) {
+      try {
+        current = new URL(r.location, current).toString();
+      } catch {
+        return { finalUrl: null, status: r.status, error: 'Redirección no válida', html: null, hops };
+      }
+      continue;
+    }
+    return { finalUrl: current, status: r.status || null, error: r.error ?? null, html: r.body, hops };
+  }
+  return { finalUrl: null, status: null, error: 'Demasiadas redirecciones', html: null, hops: 5 };
+}
+
+/** MED-15 automático: las 5 landings con más gasto del cliente, pedidas con un identificador de prueba. Semanal. */
+export async function checkCaptureLandings(tenantId: string, clientId: string, fetcher: Fetcher = safeFetcher): Promise<{ checked: number; carrying: number; script: number }> {
+  const accounts = await clientAccounts(tenantId, clientId);
+  if (!accounts.length) return { checked: 0, carrying: 0, script: 0 };
+  const urls = await db
+    .select({ url: adsLandingUrls.url })
+    .from(adsLandingUrls)
+    .where(inArray(adsLandingUrls.accountId, accounts.map((a) => a.id)))
+    .orderBy(desc(sql`coalesce(${adsLandingUrls.cost7d}, 0)`))
+    .limit(5);
+  const testId = `KJTESTMED15${Date.now().toString(36)}`;
+  const results: { url: string; carries: boolean | null; script: string | null; note: string }[] = [];
+  for (const u of urls) {
+    let target: string;
+    try {
+      const x = new URL(u.url);
+      if (!/^https?:$/.test(x.protocol)) continue;
+      x.searchParams.set('gclid', testId);
+      target = x.toString();
+    } catch {
+      continue;
+    }
+    const r = await followWith(fetcher, target);
+    const v = landingCarryVerdict(r, LEAD_CAPTURE_MARKERS, testId);
+    results.push({ url: u.url.replace(/[?#].*$/, '').slice(0, 300), carries: v.carries, script: v.script, note: v.note });
+  }
+  await upsertLeadClient(tenantId, clientId, { captureCheck: { at: new Date().toISOString(), results } });
+  return { checked: results.length, carrying: results.filter((r) => r.carries).length, script: results.filter((r) => r.script === 'visible').length };
+}
+
+// --- Supresión y purga (L.4; auditoría Opus, puntos 8, 9 y 11) ---------------------------------------------------------
+
+/** Borra el enlace de un lead (supresión a petición). Lo ya subido a Google no se puede retirar: queda anotado. */
+export async function suppressLink(tenantId: string, linkId: string, by: string): Promise<{ uploaded: boolean }> {
+  if (!isUuid(linkId)) throw new AdsLeadError('Lead no encontrado.');
+  const ups = await db.select({ id: adsLeadUploads.id, status: adsLeadUploads.status }).from(adsLeadUploads).where(and(eq(adsLeadUploads.tenantId, tenantId), eq(adsLeadUploads.linkId, linkId)));
+  const uploaded = ups.some((u) => ['enviada', 'confirmada', 'desconocido'].includes(u.status));
+  if (ups.length) await db.update(adsLeadUploads).set({ suppressedNote: `Suprimido por ${by.slice(0, 80)} el ${new Date().toISOString().slice(0, 10)}${uploaded ? '; ya enviado a Google, que no permite retirarlo' : ''}.`, updatedAt: new Date() }).where(inArray(adsLeadUploads.id, ups.map((u) => u.id)));
+  const del = await db.delete(adsLeadLinks).where(and(eq(adsLeadLinks.tenantId, tenantId), eq(adsLeadLinks.id, linkId))).returning({ id: adsLeadLinks.id });
+  if (!del.length) throw new AdsLeadError('Lead no encontrado.');
+  return { uploaded };
+}
+
+/** Borra todos los datos de leads de un cliente en este módulo (enlaces y listas). No toca el CRM ni el núcleo. */
+export async function deleteClientLeadData(tenantId: string, clientId: string): Promise<{ links: number; lists: number }> {
+  const links = await db.delete(adsLeadLinks).where(and(eq(adsLeadLinks.tenantId, tenantId), eq(adsLeadLinks.clientId, clientId))).returning({ id: adsLeadLinks.id });
+  const lists = await db.delete(adsLeadLists).where(and(eq(adsLeadLists.tenantId, tenantId), eq(adsLeadLists.clientId, clientId))).returning({ id: adsLeadLists.id });
+  return { links: links.length, lists: lists.length };
+}
+
+/** Purga diaria: enlaces caducados, clientes con la autorización retirada hace > 30 días (salvo retención anotada) y textos de respuesta. */
+export async function purgeLeadData(tenantId: string, now = new Date()): Promise<{ expired: number; revoked: number; replies: number }> {
+  const expired = await db.delete(adsLeadLinks).where(and(eq(adsLeadLinks.tenantId, tenantId), lte(adsLeadLinks.expiresAt, now))).returning({ id: adsLeadLinks.id });
+  const revokedClients = await db
+    .select({ clientId: adsLeadClients.clientId })
+    .from(adsLeadClients)
+    .where(and(eq(adsLeadClients.tenantId, tenantId), eq(adsLeadClients.authorized, false), isNotNull(adsLeadClients.revokedAt), lte(adsLeadClients.revokedAt, new Date(now.getTime() - REVOKE_PURGE_DAYS * 86_400_000)), isNull(adsLeadClients.purgeHoldNote)));
+  let revoked = 0;
+  for (const c of revokedClients) revoked += (await deleteClientLeadData(tenantId, c.clientId)).links;
+  const replies = await db
+    .update(adsLeadLists)
+    .set({ replyText: null, updatedAt: now })
+    .where(and(eq(adsLeadLists.tenantId, tenantId), isNotNull(adsLeadLists.replyText), lte(adsLeadLists.repliedAt, new Date(now.getTime() - REPLY_KEEP_DAYS * 86_400_000))))
+    .returning({ id: adsLeadLists.id });
+  return { expired: expired.length, revoked, replies: replies.length };
+}
+
+// --- Lecturas para las pantallas --------------------------------------------------------------------------------------
+
+export async function linksFor(tenantId: string, clientId: string, since: Date) {
+  return db.select().from(adsLeadLinks).where(and(eq(adsLeadLinks.tenantId, tenantId), eq(adsLeadLinks.clientId, clientId), gte(adsLeadLinks.submittedAt, since))).orderBy(desc(adsLeadLinks.submittedAt));
+}
+
+export async function listsFor(tenantId: string, clientId: string, limit = 8) {
+  return db.select().from(adsLeadLists).where(and(eq(adsLeadLists.tenantId, tenantId), eq(adsLeadLists.clientId, clientId))).orderBy(desc(adsLeadLists.week)).limit(limit);
+}
+
+export async function leadClientRows(tenantId: string) {
+  return db.select().from(adsLeadClients).where(eq(adsLeadClients.tenantId, tenantId)).orderBy(asc(adsLeadClients.clientId));
+}

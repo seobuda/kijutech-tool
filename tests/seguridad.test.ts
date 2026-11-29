@@ -82,6 +82,8 @@ import { pinMoneyPageAction, unpinMoneyPageAction } from '@/lib/seo/cambios-acti
 import { generateIdeasAction, runDemandNowAction, setIdeaStatusAction } from '@/lib/seo/demanda-actions';
 import { briefToTaskAction, markBriefUsedAction, requestBriefAction, retryBriefAction, setBriefStatusAction } from '@/lib/seo/contenido-actions';
 import { checkOldPhonesNowAction } from '@/lib/seo/local-actions';
+// Google Ads · paso leads (29 nov 2026): interruptores, lista semanal, marcas, plan de saneamiento y subida.
+import { closeMeasurementStepAction, confirmLeadListAction, deleteClientLeadDataAction, discardLeadListAction, markLeadAction, markLeadListSentElsewhereAction, markMeasurementChangeAction, pasteLeadReplyAction, prepareLeadListNowAction, refreshMeasurementPlanAction, runCaptureCheckAction, runLeadUploadsNowAction, saveLeadValuesAction, saveLeadsDmKeyAction, sendLeadListAction, sendMeasurementNoticeAction, setLeadClientAuthAction, setLeadPurgeHoldAction, setLeadSensitiveAction, setLeadSensitiveCaptureAction, setLeadTestConsentAction, setLeadUploadAction, setLeadUploadConfigAction, setLeadWeeklyListAction, setLeadsLegalAction, suppressLeadAction } from '@/lib/ads/lead-actions';
 import { addAdsTermListAction, approveAdsTermGroupAction, decideAdsTermsAction, removeAdsTermListAction, runAdsTermsNowAction, confirmAdsFichaFactAction, markAdsAuditReadAction, respondAdsAuditItemAction, runAdsAuditNowAction, evaluateAdsNowAction, linkAdsAccountAction, removeAdsCredentialsAction, respondAdsFindingAction, reviewAdsAccountAction, saveAdsAlertSettingsAction, saveAdsCredentialsAction, saveAdsDeveloperTokenAction, saveAdsSettingsAction, setAdsAccountTrackedAction, setAdsClientLevelAction, setAdsProvisionalGoalAction, startAdsSyncNowAction, testAdsConnectionAction } from '@/lib/ads/actions';
 import ProjectsPage from '@/app/(dashboard)/dashboard/projects/page';
 import ArchivedProjectsPage from '@/app/(dashboard)/dashboard/projects/archived/page';
@@ -262,7 +264,23 @@ const ACCIONES_ADMIN: [string, () => unknown][] = [
   // Cimientos (23 nov 2026): aprobar o descartar correos a clientes y la política de aprobación son de administración.
   ['approveClientMessageAction (correos a clientes)', () => approveClientMessageAction(ZERO)],
   ['rejectClientMessageAction (correos a clientes)', () => rejectClientMessageAction(ZERO)],
-  ['setClientCommsApprovalAction (correos a clientes)', () => setClientCommsApprovalAction(ZERO, 'nunca')]
+  ['setClientCommsApprovalAction (correos a clientes)', () => setClientCommsApprovalAction(ZERO, 'nunca')],
+  // Google Ads · paso leads (29 nov 2026): interruptores del cliente, subida, supresión y borrado, de administración; la
+  // consulta legal, la credencial, el sector sensible con captura y encender la subida, solo super_admin (ver abajo).
+  ['saveLeadValuesAction (Google Ads leads: valores)', () => saveLeadValuesAction({ retentionMonths: 13 })],
+  ['setLeadClientAuthAction (Google Ads leads: autorizar cliente)', () => setLeadClientAuthAction(ZERO, true, 'contrato firmado')],
+  ['setLeadPurgeHoldAction (Google Ads leads: conservar datos)', () => setLeadPurgeHoldAction(ZERO, 'motivo largo')],
+  ['setLeadSensitiveAction (Google Ads leads: sector sensible)', () => setLeadSensitiveAction(ZERO, false, 'no es sensible')],
+  ['setLeadWeeklyListAction (Google Ads leads: lista semanal)', () => setLeadWeeklyListAction(ZERO, true)],
+  ['setLeadUploadConfigAction (Google Ads leads: configurar subida)', () => setLeadUploadConfigAction(ZERO, { nativeOffConfirmed: true })],
+  ['setLeadTestConsentAction (Google Ads leads: permiso de prueba)', () => setLeadTestConsentAction(ZERO, true)],
+  ['suppressLeadAction (Google Ads leads: suprimir lead)', () => suppressLeadAction(ZERO)],
+  ['deleteClientLeadDataAction (Google Ads leads: borrar datos)', () => deleteClientLeadDataAction(ZERO)],
+  ['runLeadUploadsNowAction (Google Ads leads: subir ahora)', () => runLeadUploadsNowAction()],
+  ['setLeadsLegalAction (Google Ads leads: consulta legal)', () => setLeadsLegalAction(true, 'asesoría X, 1 dic')],
+  ['saveLeadsDmKeyAction (Google Ads leads: credencial Data Manager)', () => saveLeadsDmKeyAction(null)],
+  ['setLeadSensitiveCaptureAction (Google Ads leads: captura en sector sensible)', () => setLeadSensitiveCaptureAction(ZERO, true, 'asesoría dijo sí')],
+  ['setLeadUploadAction (Google Ads leads: encender subida)', () => setLeadUploadAction(ZERO, true)]
 ];
 const ACCIONES_EDITOR: [string, () => unknown][] = [
   ['requestBriefAction (SEO: preparar brief)', () => requestBriefAction(ZERO, 'reforma cocina', null, null)],
@@ -371,7 +389,20 @@ const ACCIONES_EDITOR: [string, () => unknown][] = [
   ['approveAdsTermGroupAction (Google Ads: aprobar grupo de términos)', () => approveAdsTermGroupAction(ZERO, 'fuera_zona')],
   ['addAdsTermListAction (Google Ads: lista de términos)', () => addAdsTermListAction(ZERO, 'no_ofrece', 'calderas')],
   ['removeAdsTermListAction (Google Ads: quitar de la lista)', () => removeAdsTermListAction(ZERO, ZERO)],
-  ['runAdsTermsNowAction (Google Ads: crear el lote)', () => runAdsTermsNowAction(ZERO, 'lote')]
+  ['runAdsTermsNowAction (Google Ads: crear el lote)', () => runAdsTermsNowAction(ZERO, 'lote')],
+  // Google Ads · paso leads (29 nov 2026): lista semanal, marcas, captura y plan de saneamiento, de edición.
+  ['prepareLeadListNowAction (Google Ads leads: preparar lista)', () => prepareLeadListNowAction(ZERO)],
+  ['sendLeadListAction (Google Ads leads: enviar lista)', () => sendLeadListAction(ZERO, 'a', 'b')],
+  ['markLeadListSentElsewhereAction (Google Ads leads: lista por otro canal)', () => markLeadListSentElsewhereAction(ZERO)],
+  ['discardLeadListAction (Google Ads leads: descartar lista)', () => discardLeadListAction(ZERO)],
+  ['pasteLeadReplyAction (Google Ads leads: pegar respuesta)', () => pasteLeadReplyAction(ZERO, 'buenos: 1')],
+  ['confirmLeadListAction (Google Ads leads: confirmar marcas)', () => confirmLeadListAction(ZERO, [{ n: 1, stage: 'valido' }])],
+  ['markLeadAction (Google Ads leads: marcar lead)', () => markLeadAction(ZERO, { stage: 'valido' })],
+  ['runCaptureCheckAction (Google Ads leads: comprobar captura)', () => runCaptureCheckAction(ZERO)],
+  ['refreshMeasurementPlanAction (Google Ads: recalcular saneamiento)', () => refreshMeasurementPlanAction()],
+  ['sendMeasurementNoticeAction (Google Ads: aviso de saneamiento)', () => sendMeasurementNoticeAction(ZERO, 'a', 'b')],
+  ['markMeasurementChangeAction (Google Ads: cambio hecho)', () => markMeasurementChangeAction(ZERO, { oldAction: 'x' })],
+  ['closeMeasurementStepAction (Google Ads: cerrar paso)', () => closeMeasurementStepAction(ZERO, 'hecho', 'ok')]
 ];
 
 describe('sin sesión no se accede a nada privado', () => {
@@ -536,6 +567,14 @@ describe('un editor no puede tocar tokens, automatizaciones ni usuarios', () => 
     await expect(requirePagePermission('admin')).resolves.toBeTruthy();
     // El examen de prompts es solo de super_admin (gasta IA de la plataforma).
     expect(await outcome(() => startPromptEvalAction('seg-test-no-existe'))).toBe('denegado');
+  });
+
+  it('un admin no toca lo de leads reservado a super_admin (consulta legal, credencial, sensible con captura, subida)', async () => {
+    await loginAs(fx.users.admin);
+    expect(await outcome(() => setLeadsLegalAction(true, 'asesoría X, 1 dic'))).toBe('denegado');
+    expect(await outcome(() => saveLeadsDmKeyAction(null))).toBe('denegado');
+    expect(await outcome(() => setLeadSensitiveCaptureAction(ZERO, true, 'asesoría dijo sí'))).toBe('denegado');
+    expect(await outcome(() => setLeadUploadAction(ZERO, true))).toBe('denegado');
   });
 
   it('un super_admin sí da de alta usuarios (control positivo)', async () => {

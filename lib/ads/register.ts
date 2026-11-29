@@ -17,6 +17,7 @@ import { checkLandings } from '@/lib/ads/landing';
 import { runAudit } from '@/lib/ads/audit';
 import { closeByHistory, syncTerms } from '@/lib/ads/terms';
 import { registerAdsTermEvals } from '@/lib/ads/term-evals';
+import { registerLeadCapabilities } from '@/lib/ads/lead-jobs';
 import { patchSettingsState } from '@/lib/ads/findings-store';
 import { getSettingsRow } from '@/lib/ads/store';
 import { zonedParts } from '@/lib/ads/rules';
@@ -123,4 +124,7 @@ export function registerAdsCapabilities(): void {
   registerHealthCheck('ads', adsHealth);
   // Paso 4: examen del prompt del juez de términos (IA → Prompts).
   registerAdsTermEvals();
+
+  // --- Paso leads (paquete D, 29 nov 2026): sumidero de leads, oyente de respuestas y trabajo «ads.leads» -----------
+  registerLeadCapabilities();
 }
