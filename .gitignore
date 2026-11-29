@@ -45,3 +45,6 @@ postgres_data/
 
 # backups locales
 backup_*.sql
+
+# Worktrees de los agentes (cada uno con su rama)
+.claude/worktrees/
