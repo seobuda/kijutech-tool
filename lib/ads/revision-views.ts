@@ -6,7 +6,8 @@ import 'server-only';
 import * as fs from '@/lib/ads/findings-store';
 import * as rs from '@/lib/ads/revision-store';
 import { addDays } from '@/lib/ads/rules';
-import { clientNames, getAccount } from '@/lib/ads/store';
+import { clientNames, getAccount, latestShareSnapshots, shareDays } from '@/lib/ads/store';
+import { bestShare } from '@/lib/ads/share';
 import { currentAudit, listItems } from '@/lib/ads/audit-store';
 import { CONTROL_INFO, type AuditControl } from '@/lib/ads/audit-labels';
 import type { AccountDetail } from '@/lib/ads/views';
@@ -66,16 +67,19 @@ export async function scriptView(tenantId: string, accountId: string, detail: Ac
   // Margen (punto 5): campañas limitadas por presupuesto con CPL dentro del objetivo; puerta de medición y capacidad.
   const status = await rs.latestStatus(tenantId, acc.id);
   const days30 = await rs.campaignDays(tenantId, acc.id, addDays(d.today, -30), addDays(d.today, -1));
-  const byCamp = new Map<string, { name: string | null; cost: number; conv: number; lost: number[] }>();
+  const byCamp = new Map<string, { name: string | null; cost: number; conv: number }>();
   for (const r of days30) {
-    const c = byCamp.get(r.campaignNativeId) ?? byCamp.set(r.campaignNativeId, { name: r.name, cost: 0, conv: 0, lost: [] }).get(r.campaignNativeId)!;
+    const c = byCamp.get(r.campaignNativeId) ?? byCamp.set(r.campaignNativeId, { name: r.name, cost: 0, conv: 0 }).get(r.campaignNativeId)!;
     c.cost += r.cost;
     c.conv += r.conversions;
-    if (r.budgetLost !== null) c.lost.push(r.budgetLost);
   }
+  // Lote 5A (D5): la pérdida por presupuesto ya no es la media simple de los días: la cifra de Google de 30 días o la de los
+  // días ponderada por las impresiones elegibles (la misma que la planificación).
+  const [snap30, shareRows] = await Promise.all([latestShareSnapshots(tenantId, acc.id, 30), shareDays(tenantId, acc.id, addDays(d.today, -30), addDays(d.today, -1))]);
+  const lostOf = (id: string) => bestShare(snap30.get(id) ?? null, shareRows.filter((r) => r.campaignNativeId === id), addDays(d.today, -30), addDays(d.today, -1))?.budgetLost ?? null;
   const conv7 = d.daily.filter((x) => x.day >= addDays(d.today, -7) && x.day < d.today).reduce((s, x) => s + x.conversions, 0);
   const margin = marginItems({
-    campaigns: [...byCamp].map(([id, c]) => ({ nativeId: id, name: c.name, limitedByBudget: (status.get(id)?.reasons ?? []).some((r) => r.includes('BUDGET')), budgetLostShare: c.lost.length ? c.lost.reduce((a, b) => a + b, 0) / c.lost.length : null, cost30: c.cost, conv30: c.conv })),
+    campaigns: [...byCamp].map(([id, c]) => ({ nativeId: id, name: c.name, limitedByBudget: (status.get(id)?.reasons ?? []).some((r) => r.includes('BUDGET')), budgetLostShare: lostOf(id), cost30: c.cost, conv30: c.conv })),
     targetCpl: detail.row?.target?.value ?? null,
     measurement: detail.row?.measurement ?? 'sin_evaluar',
     capacityPerWeek: d.goal.capacityPerWeek,

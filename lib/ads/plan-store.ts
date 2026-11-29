@@ -35,11 +35,24 @@ import {
   type AdsPlanDataRow,
   type AdsPlanItemRow,
   type AdsPlanReviewRow,
-  type AdsSectorReferenceRow
+  type AdsSectorReferenceRow,
+  // Lote 5A: presupuesto diario de cada campaña (para la acción del profesor de subasta).
+  adsBudgets
 } from '@/lib/db/schema';
+import { latestShareSnapshots } from '@/lib/ads/store';
+import type { ShareSnapshot } from '@/lib/ads/share';
 
 const n = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
 const numOrNull = (v: unknown) => (v === null || v === undefined || Number.isNaN(Number(v)) ? null : Number(v));
+
+/** Lote 5A: lo que la planificación sabe de más de cada campaña (objetivo no sabido, presupuesto y foto de cuota de 30 días). */
+type CampaignExtras5A = { targetsUnknown: boolean; budgetAmount: number | null; share30: ShareSnapshot | null };
+async function campaignExtras5A(tenantId: string, accountId: string, camps: { nativeId: string; budgetNativeId: string | null; attrs: unknown; lastSeenAt: Date | null }[]): Promise<Map<string, CampaignExtras5A>> {
+  const buds = await db.select({ nativeId: adsBudgets.nativeId, amount: adsBudgets.amount, period: adsBudgets.period }).from(adsBudgets).where(and(eq(adsBudgets.tenantId, tenantId), eq(adsBudgets.accountId, accountId)));
+  const daily = new Map(buds.filter((b) => b.period !== 'CUSTOM_PERIOD').map((b) => [b.nativeId, numOrNull(b.amount)]));
+  const share = await latestShareSnapshots(tenantId, accountId, 30);
+  return new Map(camps.map((c) => [c.nativeId, { targetsUnknown: (c.attrs as Record<string, unknown> | null)?.targetsUnknown === true || c.lastSeenAt === null, budgetAmount: c.budgetNativeId ? (daily.get(c.budgetNativeId) ?? null) : null, share30: share.get(c.nativeId) ?? null }]));
+}
 
 // --- Datos de planificación (grupos) -----------------------------------------------------------------------------------
 
@@ -96,6 +109,18 @@ export async function qualityAvgOn(accountId: string, day: string): Promise<numb
   return numOrNull(r?.avg);
 }
 
+/** Lote 5A (G1): nivel de calidad medio de cada campaña (ponderado por impresiones) en el último día guardado hasta `day`. */
+export async function qualityByCampaignOn(accountId: string, day: string): Promise<Map<string, number>> {
+  const [d] = await db.select({ day: sql<string>`max(${adsQualityDaily.day})` }).from(adsQualityDaily).where(and(eq(adsQualityDaily.accountId, accountId), lte(adsQualityDaily.day, day)));
+  if (!d?.day) return new Map();
+  const rows = await db
+    .select({ campaign: adsQualityDaily.campaignNativeId, avg: sql<string | null>`sum(${adsQualityDaily.qualityScore} * ${adsQualityDaily.impressions30d})::float / nullif(sum(${adsQualityDaily.impressions30d}) filter (where ${adsQualityDaily.qualityScore} is not null), 0)` })
+    .from(adsQualityDaily)
+    .where(and(eq(adsQualityDaily.accountId, accountId), eq(adsQualityDaily.day, d.day)))
+    .groupBy(adsQualityDaily.campaignNativeId);
+  return new Map(rows.flatMap((r) => (numOrNull(r.avg) === null ? [] : [[r.campaign, numOrNull(r.avg)!] as [string, number]])));
+}
+
 export async function purgeQuality(accountId: string, before: string): Promise<void> {
   await db.delete(adsQualityDaily).where(and(eq(adsQualityDaily.accountId, accountId), sql`${adsQualityDaily.day} < ${before}`));
   await db.delete(adsSimulationDaily).where(and(eq(adsSimulationDaily.accountId, accountId), sql`${adsSimulationDaily.day} < ${before}`));
@@ -112,8 +137,8 @@ export async function saveSimulationDaily(rows: (typeof adsSimulationDaily.$infe
 // --- Foto de la cuenta para las reglas ---------------------------------------------------------------------------------
 
 export type PlanBase = {
-  campaigns: { nativeId: string; name: string | null; status: string | null; channelType: string | null; biddingStrategyType: string | null; biddingStrategyNativeId: string | null; targetCpa: number | null }[];
-  daily: { campaignNativeId: string; day: string; cost: number; impressions: number; clicks: number; conversions: number; is: number | null; budgetLost: number | null; rankLost: number | null }[];
+  campaigns: ({ nativeId: string; name: string | null; status: string | null; channelType: string | null; biddingStrategyType: string | null; biddingStrategyNativeId: string | null; targetCpa: number | null } & CampaignExtras5A)[];
+  daily: { campaignNativeId: string; day: string; cost: number; impressions: number; clicks: number; conversions: number; is: number | null; budgetLost: number | null; rankLost: number | null; top: number | null }[];
   covered: Set<string>;
   history: { day: string; clicks: number; conversions: number }[];
   changes: { changeAt: Date; userEmail: string | null; actorClass: string; resourceType: string | null; campaignNativeId: string | null; changedFields: string[]; oldValue: Record<string, unknown> | null; newValue: Record<string, unknown> | null }[];
@@ -143,11 +168,12 @@ export async function loadPlanBase(tenantId: string, accountId: string, from: st
     .select({ campaignId: adsCampaignStatusDaily.campaignId, day: adsCampaignStatusDaily.day, biddingStatus: adsCampaignStatusDaily.biddingStatus })
     .from(adsCampaignStatusDaily)
     .where(and(eq(adsCampaignStatusDaily.accountId, accountId), gte(adsCampaignStatusDaily.day, from)));
+  const extras = await campaignExtras5A(tenantId, accountId, camps);
   return {
-    campaigns: camps.map((c) => ({ nativeId: c.nativeId, name: c.name, status: c.status, channelType: c.channelType, biddingStrategyType: c.biddingStrategyType, biddingStrategyNativeId: c.biddingStrategyNativeId, targetCpa: numOrNull(c.targetCpa) })),
+    campaigns: camps.map((c) => ({ nativeId: c.nativeId, name: c.name, status: c.status, channelType: c.channelType, biddingStrategyType: c.biddingStrategyType, biddingStrategyNativeId: c.biddingStrategyNativeId, targetCpa: numOrNull(c.targetCpa), ...extras.get(c.nativeId)! })),
     daily: daily.map((d) => {
       const e = (d.ext ?? {}) as Record<string, unknown>;
-      return { campaignNativeId: nativeOf.get(d.campaignId) ?? d.campaignId, day: d.day, cost: n(d.cost), impressions: n(d.impressions), clicks: n(d.clicks), conversions: n(d.conversions), is: extNum(e, 'searchImpressionShare'), budgetLost: extNum(e, 'searchBudgetLostImpressionShare'), rankLost: extNum(e, 'searchRankLostImpressionShare') };
+      return { campaignNativeId: nativeOf.get(d.campaignId) ?? d.campaignId, day: d.day, cost: n(d.cost), impressions: n(d.impressions), clicks: n(d.clicks), conversions: n(d.conversions), is: extNum(e, 'searchImpressionShare'), budgetLost: extNum(e, 'searchBudgetLostImpressionShare'), rankLost: extNum(e, 'searchRankLostImpressionShare'), top: extNum(e, 'searchTopImpressionShare') };
     }),
     covered: new Set(cov.map((c) => c.day)),
     history: history.map((h) => ({ day: h.day, clicks: n(h.clicks), conversions: n(h.conversions) })).sort((x, y) => x.day.localeCompare(y.day)),
@@ -158,7 +184,8 @@ export async function loadPlanBase(tenantId: string, accountId: string, from: st
 
 export async function campaignsOf(tenantId: string, accountId: string): Promise<PlanBase['campaigns']> {
   const camps = await db.select().from(adsCampaigns).where(and(eq(adsCampaigns.tenantId, tenantId), eq(adsCampaigns.accountId, accountId)));
-  return camps.map((c) => ({ nativeId: c.nativeId, name: c.name, status: c.status, channelType: c.channelType, biddingStrategyType: c.biddingStrategyType, biddingStrategyNativeId: c.biddingStrategyNativeId, targetCpa: numOrNull(c.targetCpa) }));
+  const extras = await campaignExtras5A(tenantId, accountId, camps);
+  return camps.map((c) => ({ nativeId: c.nativeId, name: c.name, status: c.status, channelType: c.channelType, biddingStrategyType: c.biddingStrategyType, biddingStrategyNativeId: c.biddingStrategyNativeId, targetCpa: numOrNull(c.targetCpa), ...extras.get(c.nativeId)! }));
 }
 
 export async function changesSince(accountId: string, since: Date): Promise<PlanBase['changes']> {

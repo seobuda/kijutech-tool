@@ -27,6 +27,7 @@ import {
 } from '@/lib/db/schema';
 import type { ActionIn, BudgetIn, CampaignIn, ChangeIn, ConversionIn, DailyIn, HourlyIn, LandingIn, PolicyIn } from '@/lib/ads/finding-rules';
 import type { BiddingDay } from '@/lib/ads/bidding-status';
+import { usableShare } from '@/lib/ads/share';
 
 const n = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
 const nOrNull = (v: unknown) => (v === null || v === undefined ? null : Number(v));
@@ -56,6 +57,15 @@ function shareOf(ext: unknown, key: string): number | null {
   return Number.isFinite(x) ? x : null;
 }
 
+/**
+ * Lote 5A (Fable, tanda 2-3): ¿se sabe si la campaña tiene objetivo de CPA o ROAS? No, si su consulta aislada de objetivos
+ * falló sin valor anterior (`attrs.targetsUnknown`) o si la campaña solo existe por las métricas (la estructura nunca la
+ * leyó). Entonces `hasTarget` queda sin definir y «limitada por diseño» (que exige `=== false`) no se afirma.
+ */
+function targetKnown(c: { attrs: unknown; lastSeenAt: Date | null }): boolean {
+  return (c.attrs as Record<string, unknown> | null)?.targetsUnknown !== true && c.lastSeenAt !== null;
+}
+
 export async function loadAccountRaw(accountId: string, from: string, hourlyFrom: string, changesSince: Date): Promise<AccountRaw> {
   const camps = await db.select().from(adsCampaigns).where(eq(adsCampaigns.accountId, accountId));
   const nativeOf = new Map(camps.map((c) => [c.id, c.nativeId]));
@@ -82,9 +92,10 @@ export async function loadAccountRaw(accountId: string, from: string, hourlyFrom
     .from(adsCampaignStatusDaily)
     .where(and(eq(adsCampaignStatusDaily.accountId, accountId), gte(adsCampaignStatusDaily.day, from)));
   return {
-    campaigns: camps.map((c) => ({ nativeId: c.nativeId, name: c.name, status: c.status, servingStatus: c.servingStatus, channelType: c.channelType, budgetNativeId: c.budgetNativeId, startDate: c.startDate, endDate: c.endDate, adSchedule: c.adSchedule ?? null, datesError: typeof c.attrs?.datesError === 'string' ? c.attrs.datesError : null, biddingStrategyType: c.biddingStrategyType, hasTarget: c.targetCpa !== null || c.targetRoas !== null })),
+    campaigns: camps.map((c) => ({ nativeId: c.nativeId, name: c.name, status: c.status, servingStatus: c.servingStatus, channelType: c.channelType, budgetNativeId: c.budgetNativeId, startDate: c.startDate, endDate: c.endDate, adSchedule: c.adSchedule ?? null, datesError: typeof c.attrs?.datesError === 'string' ? c.attrs.datesError : null, biddingStrategyType: c.biddingStrategyType, hasTarget: targetKnown(c) ? c.targetCpa !== null || c.targetRoas !== null : undefined })),
     budgets: budgets.map((b) => ({ nativeId: b.nativeId, amount: nOrNull(b.amount), period: b.period, status: b.status })),
-    daily: daily.map((d) => ({ campaignNativeId: nativeOf.get(d.campaignId) ?? d.campaignId, day: d.day, cost: n(d.cost), impressions: n(d.impressions), clicks: n(d.clicks), conversions: n(d.conversions), is: shareOf(d.ext, 'searchImpressionShare'), budgetLost: shareOf(d.ext, 'searchBudgetLostImpressionShare') })),
+    // Lote 5A (Fable, tanda 2-3): «menos del 10 %» (0,0999) no sirve para calcular elegibles: esa cuota llega como null.
+    daily: daily.map((d) => ({ campaignNativeId: nativeOf.get(d.campaignId) ?? d.campaignId, day: d.day, cost: n(d.cost), impressions: n(d.impressions), clicks: n(d.clicks), conversions: n(d.conversions), is: usableShare(shareOf(d.ext, 'searchImpressionShare')), budgetLost: shareOf(d.ext, 'searchBudgetLostImpressionShare') })),
     covered: new Set(cov.map((c) => c.day)),
     hourly: hourly.map((h) => ({ campaignNativeId: nativeOf.get(h.campaignId) ?? h.campaignId, day: h.day, hour: h.hour, impressions: n(h.impressions), clicks: n(h.clicks), cost: n(h.cost), conversions: n(h.conversions) })),
     policies: policies.map((p) => ({ campaignNativeId: p.campaignId ? (nativeOf.get(p.campaignId) ?? null) : null, adGroupNativeId: p.adGroupNativeId, name: p.name, status: p.adGroupStatus, entityKind: p.entityKind, adsTotal: p.adsTotal, adsApproved: p.adsApproved, adsDisapproved: p.adsDisapproved, keywordsDisapproved: p.keywordsDisapproved })),
