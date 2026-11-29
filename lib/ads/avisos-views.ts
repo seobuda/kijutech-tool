@@ -77,7 +77,7 @@ export async function avisosAdminView(tenantId: string, userId: number): Promise
       // ¿Quién lo recibiría con una cuenta sin responsable? Si nadie, va al dueño.
       const res = resolveRecipients(kind, ctx.cfg.routes, { people: ctx.people, owner: ctx.owner, gestorClickupId: null });
       const viaGestor = routesFor(kind, ctx.cfg.routes).some((r) => r.target === 'gestor' && (r.channels.telegram || r.channels.email));
-      const warning = res.fellBack ? (viaGestor ? 'Solo el gestor: en una cuenta sin responsable del servicio, va al dueño.' : 'Sin destinatario válido: va al dueño por Telegram.') : res.problems.length ? res.problems.join(' · ') : null;
+      const warning = res.muted ? 'En «Nada»: solo en Hoy, no avisa a nadie.' : res.fellBack ? (viaGestor ? 'Solo el gestor: en una cuenta sin responsable del servicio, va al dueño.' : 'Sin destinatario válido: va al dueño por Telegram.') : res.problems.length ? res.problems.join(' · ') : null;
       return { kind, label: `${KIND_INFO[kind].n}. ${KIND_INFO[kind].label}`, autoBlocked: autoBlockedReason(kind), warning };
     })
   }));
@@ -204,7 +204,8 @@ export async function myFindingIds(tenantId: string, userId: number): Promise<{ 
   if (!me) return { target: null, name: null, ids };
   for (const f of await listFindings(tenantId)) {
     const res = await ctx.resolve({ kind: f.kind, clientId: f.clientId });
-    if (res.recipients.some((r) => r.target === me.target)) ids.add(f.id);
+    // Lo de un tipo en «Nada» no es de nadie: lo ve el dueño (si no, nadie lo encontraría con el filtro).
+    if (res.recipients.some((r) => r.target === me.target) || (res.muted && me.target === 'dueno')) ids.add(f.id);
   }
   return { target: me.target, name: me.name, ids };
 }

@@ -21,6 +21,7 @@ import { batchProposals, getBatch as getTermBatch } from '@/lib/ads/term-store';
 import { addClosure, AdsSignalError, deleteClosure, saveGoldenCase, updateClosure } from '@/lib/ads/signals';
 import { zonedParts } from '@/lib/ads/rules';
 import { queueProbeNow } from '@/lib/ads/compat';
+import { switchOnPreview, type SwitchOnPreview } from '@/lib/ads/encender';
 
 type Ok<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 const fail = (e: unknown, fallback: string): { ok: false; error: string } => ({
@@ -266,6 +267,20 @@ export async function saveAdsAlertSettingsAction(input: AlertInput): Promise<Ok>
     return { ok: true };
   } catch (e) {
     return fail(e, 'No se pudieron guardar los avisos');
+  }
+}
+
+/**
+ * Lo que enseña el diálogo antes de encender los avisos (feature/ads-final-avisos2; huecos 2 y 3 de Fable): lo acumulado
+ * en sombra que no saldrá, qué tipos avisan y a quién, los que están en «Nada», interrupciones al mes por persona y si cada
+ * tipo está listo según las respuestas de Hoy. Solo lee. Admin.
+ */
+export async function previewAdsAlertsSwitchOnAction(): Promise<Ok<{ preview: SwitchOnPreview }>> {
+  try {
+    const user = await requirePermission('admin');
+    return { ok: true, preview: await switchOnPreview(user.tenantId) };
+  } catch (e) {
+    return fail(e, 'No se pudo preparar el resumen antes de encender');
   }
 }
 

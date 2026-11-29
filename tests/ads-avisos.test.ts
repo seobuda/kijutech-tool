@@ -80,10 +80,14 @@ describe('Avisos y tareas · a quién va cada aviso', () => {
     expect(tgOnly.recipients).toEqual([expect.objectContaining({ target: 'dueno', channels: { telegram: true, email: false } })]);
   });
 
-  it('todas las casillas vacías también caen al dueño (un aviso nunca se pierde)', () => {
+  // feature/ads-final-avisos2: «Nada» en todas las casillas calla un tipo estadístico (solo en Hoy); un hecho, el
+  // lanzamiento o el técnico nunca se callan: caen al dueño (regla dura).
+  it('todas las casillas vacías: el estadístico se calla; el hecho cae al dueño', () => {
     const r = resolveRecipients('cambio_ajeno', [{ kind: 'cambio_ajeno', target: 'dueno', channels: '' }], ctx);
-    expect(r.fellBack).toBe(true);
-    expect(r.recipients[0].target).toBe('dueno');
+    expect(r).toMatchObject({ recipients: [], fellBack: false, muted: true });
+    const h = resolveRecipients('landing_caida', [{ kind: 'landing_caida', target: 'dueno', channels: '' }], ctx);
+    expect(h.fellBack).toBe(true);
+    expect(h.recipients[0].target).toBe('dueno');
   });
 
   it('el gestor de la cuenta: su ficha, el dueño si es él, y al dueño si la cuenta no tiene responsable', () => {

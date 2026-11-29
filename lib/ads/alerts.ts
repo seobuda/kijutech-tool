@@ -7,7 +7,9 @@ import 'server-only';
 //    a nadie. Dos excepciones, solo al dueño (R6): «nuestra fuente sin datos» (15) por el bot de Sistema y el parte de la
 //    mañana con el estado de la herramienta. Las cuentas simuladas nunca avisan.
 //  - Reparto (Google Ads → Ajustes → Avisos y tareas): cada tipo a quien toque (dueño, gestor de la cuenta o una persona)
-//    y por su canal. Sin reparto, todo al dueño por Telegram. Un aviso sin nadie que lo pueda recibir va al dueño.
+//    y por su canal. Sin reparto, los hechos, el lanzamiento y el técnico al dueño por Telegram; los estadísticos, solo en
+//    Hoy. Un tipo en «Nada» se queda en Hoy (los protegidos nunca se callan). Un aviso con destinatario que no lo puede
+//    recibir va al dueño. Al encender, lo acumulado en sombra no sale (lib/ads/encender.ts).
 //  - Telegram solo por la cola de avisos del núcleo (notifyOwner / notifyMember); correo por teamMail. Nunca directo. Estado
 //    por persona y canal en ads_alert_deliveries (clave con el hash de la causa y el episodio).
 //  - Interrupciones solo en horario laboral de la cuenta (hora de Madrid). A1: lo urgente (hechos: 1, 2, 3 y el cero de
@@ -39,6 +41,7 @@ import {
   parteChannels,
   parteDue,
   rankForCap,
+  isMutedKind,
   responseButtons,
   shadowCountsLine,
   STATUS_LINE_FAILED,
@@ -193,8 +196,10 @@ async function sendInterruptions(tenantId: string, now: Date, today: string, ctx
   const done = await deliveredSet(tenantId, ready.map((f) => f.id));
   const tq = new Map<PersonTarget, { r: Recipient; items: Item[] }>();
   const mq = new Map<PersonTarget, { r: Recipient; items: Item[] }>();
+  const silenced = new Set<string>();
   for (const f of ready) {
     const res = ownerIfNobody(await ctx.resolve({ kind: f.kind, clientId: f.clientId }));
+    if (res.muted) silenced.add(f.id);
     const item: Item = { f, fellBack: res.fellBack, urgent: urgentNow(f), severity: f.severity, exposure: f.exposure === null ? null : Number(f.exposure), firstSeenAt: f.firstSeenAt };
     for (const r of res.recipients) {
       for (const [ch, q] of [['telegram', tq], ['email', mq]] as const) {
@@ -274,7 +279,8 @@ async function sendInterruptions(tenantId: string, now: Date, today: string, ctx
       held++;
     }
   }
-  for (const f of ready) if (!blocked.has(f.id)) await updateFinding(tenantId, f.id, { notifiedAt: now, notifyState: alone.has(f.id) ? 'encolado' : 'agrupado' });
+  // «silencio»: tipo en «Nada» (solo en Hoy). Estado propio para que diga la verdad: no se avisó a nadie.
+  for (const f of ready) if (!blocked.has(f.id)) await updateFinding(tenantId, f.id, { notifiedAt: now, notifyState: silenced.has(f.id) ? 'silencio' : alone.has(f.id) ? 'encolado' : 'agrupado' });
   return { sent, grouped, emails, held };
 }
 
@@ -328,7 +334,8 @@ function personOf(ctx: RoutingContext, target: PersonTarget): { name: string; em
  * el aviso va al dueño por notifyOwner (Operaciones lo resuelve por su cuenta), como antes de esta pantalla.
  */
 function ownerIfNobody(res: Resolution): Resolution {
-  if (res.recipients.length) return res;
+  // Un tipo en «Nada» a propósito no cae al dueño: se queda en Hoy (feature/ads-final-avisos2).
+  if (res.recipients.length || res.muted) return res;
   return { ...res, fellBack: true, recipients: [{ target: 'dueno', name: 'Dueño', clickupUserId: null, email: null, channels: { telegram: true, email: false } }] };
 }
 
@@ -345,9 +352,13 @@ async function runPartes(
   const ownerR: Recipient = { target: 'dueno', name: ctx.owner?.name ?? 'Dueño', clickupUserId: ctx.owner?.clickupUserId ?? null, email: ctx.owner?.email ?? null, channels: { telegram: true, email: Boolean(ctx.owner?.email) } };
   // R6a: el dueño, siempre (también sin hallazgos y en modo sombra, con el estado de la herramienta).
   const perTarget = new Map<PersonTarget, { r: Recipient; items: typeof open }>([['dueno', { r: ownerR, items: [] }]]);
+  let muted = 0;
   if (!o.shadow) {
+    // Lo abierto de tipos en «Nada» (también interrupciones): el parte del dueño lo cuenta en una línea.
+    muted = (await listFindings(tenantId)).filter((f) => f.status === 'abierto' && !f.simulated && (f.channel === 'parte' || f.channel === 'interrupcion') && isMutedKind(f.kind, ctx.cfg.routes)).length;
     for (const f of open) {
       const res = ownerIfNobody(await ctx.resolve({ kind: f.kind, clientId: f.clientId }));
+      if (res.muted) continue;
       for (const r of res.recipients) {
         const e = perTarget.get(r.target) ?? { r, items: [] };
         e.items.push(f);
@@ -384,7 +395,7 @@ async function runPartes(
       todo.push(ch);
     }
     if (!todo.length) continue;
-    const html = await parteHtml(tenantId, now, target, r.name, items, o, local.weekday);
+    const html = await parteHtml(tenantId, now, target, r.name, items, { ...o, muted: target === 'dueno' ? muted : 0 }, local.weekday);
     for (const ch of todo) {
       const key = keys[ch];
       const prev = await deliveryExists(tenantId, key);
@@ -399,7 +410,7 @@ async function runPartes(
   return any;
 }
 
-async function parteHtml(tenantId: string, now: Date, target: PersonTarget, name: string, items: FindingListRow[], o: { shadow: boolean; blind: { rules: number; accounts: number } }, weekday: number): Promise<string> {
+async function parteHtml(tenantId: string, now: Date, target: PersonTarget, name: string, items: FindingListRow[], o: { shadow: boolean; blind: { rules: number; accounts: number }; muted?: number }, weekday: number): Promise<string> {
   const owner = target === 'dueno';
   const cut = morningCut(items.map((f) => ({ id: f.id, severity: f.severity, firstSeenAt: f.firstSeenAt, exposure: f.exposure === null ? null : Number(f.exposure), fyi: Boolean((f.evidence as { fyi?: boolean }).fyi), accountName: f.accountName, title: f.title })));
   const line = (f: { accountName: string | null; title: string }) => `• ${esc(f.accountName ?? '')}: ${esc(f.title)}`;
@@ -419,7 +430,8 @@ async function parteHtml(tenantId: string, now: Date, target: PersonTarget, name
     owner && weekday === 1 && o.blind.rules ? `⚠️ ${o.blind.rules} regla${o.blind.rules > 1 ? 's llevan' : ' lleva'} más de 7 días sin poder comprobarse en ${o.blind.accounts} cuenta${o.blind.accounts > 1 ? 's' : ''}: mira Google Ads → Ajustes (reglas «no comprobado»).` : '',
     o.shadow ? '\n<i>Modo sombra: los hallazgos no se envían; están en Google Ads → Hoy.</i>' : '',
     shadowLine ? esc(shadowLine) : '',
-    !o.shadow && !items.length ? '\nHoy no hay nada que decidir.' : '',
+    !o.shadow && !items.length ? (o.muted ? '\nNada que decidir en lo que te llega.' : '\nHoy no hay nada que decidir.') : '',
+    o.muted ? `${o.muted} hallazgo${o.muted === 1 ? '' : 's'} abierto${o.muted === 1 ? '' : 's'} de tipos en «Nada» en Avisos y tareas: solo en Google Ads → Hoy.` : '',
     cut.decisions.length ? `\n<b>Por decidir</b>\n${cut.decisions.map(line).join('\n')}` : '',
     cut.fyi.length ? `\n<b>Para que lo sepas</b>\n${cut.fyi.map(line).join('\n')}` : '',
     cut.below.length ? `\n${cut.below.length} más por debajo del corte.` : '',

@@ -59,7 +59,11 @@ export async function runAdsTasks(tenantId: string, now: Date = new Date()): Pro
       const rule = rules.get(f.kind) ?? null;
       const opts = await ctx.options(f.clientId);
       // A2 y revisor de la tanda 2: la automática depende también del canal, la confianza y la evidencia del hallazgo.
-      const d = taskDecision({ kind: f.kind, rule, simulated: Boolean(f.simulated), hasClient: Boolean(f.clientId), shadow, hasUsualList: Boolean(opts?.defaults.listId), channel: f.channel, confidence: f.confidence, causeKey: f.causeKey, evidence: f.evidence });
+      // E3 (auditoría): lo acumulado en modo sombra antes de encender (`notify_state` «sombra») se trata como sombra: su
+      // propuesta, si se crea, pasa por aprobación y no se avisa por Telegram (si no, al configurar las tareas después de
+      // encender saldría un «¿creo la tarea?» por cada hallazgo viejo).
+      const fromShadow = shadow || f.notifyState === 'sombra';
+      const d = taskDecision({ kind: f.kind, rule, simulated: Boolean(f.simulated), hasClient: Boolean(f.clientId), shadow: fromShadow, hasUsualList: Boolean(opts?.defaults.listId), channel: f.channel, confidence: f.confidence, causeKey: f.causeKey, evidence: f.evidence });
       if (!d.propose) continue;
       const base = { tenantId, findingId: f.id, accountId: f.accountId, clientId: f.clientId, kind: f.kind, causeKey: f.causeKey, simulated: Boolean(f.simulated) };
       // ¿Hay ya una tarea abierta de la misma causa? Se enlaza en vez de proponer otra.
@@ -77,7 +81,7 @@ export async function runAdsTasks(tenantId: string, now: Date = new Date()): Pro
       if (!p) continue;
       proposed++;
       // Con aprobación y avisos encendidos: al dueño por Telegram con los botones (nunca en modo sombra ni simulado).
-      if (p.mode === 'aprobacion' && !shadow && settings.authMode !== 'sim' && !p.simulated && out) {
+      if (p.mode === 'aprobacion' && !fromShadow && settings.authMode !== 'sim' && !p.simulated && out) {
         const listName = p.listId ? opts?.lists.find((l) => l.id === p.listId)?.name : null;
         const html = `🧩 <b>Google Ads · ¿creo la tarea?</b>\n${esc(f.accountName ?? '')}: ${esc(f.title)}\n<i>${esc(KIND_INFO[f.kind as FindingKind]?.label ?? f.kind)}</i>\n\nPara: ${esc(p.assigneeName ?? 'sin responsable')} · entrega ${p.dueDate}${listName ? ` · lista ${esc(listName)}` : ''}${p.listId ? '' : '\n<b>El cliente no tiene lista habitual:</b> elígela en Google Ads → Hoy.'}`;
         const buttons = p.listId ? [[{ text: '✅ Crear tarea', data: `x:ads:ok:${p.id}` }, { text: '✖️ Descartar', data: `x:ads:no:${p.id}` }]] : [[{ text: '✖️ Descartar', data: `x:ads:no:${p.id}` }]];

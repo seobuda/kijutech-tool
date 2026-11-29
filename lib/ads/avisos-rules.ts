@@ -69,18 +69,26 @@ export function isTrueZero(f: Pick<FactInput, 'kind' | 'causeKey' | 'evidence'>)
   return d.branch === 'dia' && d.yesterday === 0;
 }
 
+/** E2: la rama horaria de «la cuenta no sirve» (sin impresiones desde una hora de hoy), deducida del dato horario. */
+export const isHourlyNoImpressions = (f: Pick<FactInput, 'kind' | 'causeKey'>): boolean => f.kind === 'cuenta_no_sirve' && f.causeKey.endsWith(':sin_impresiones');
+
 /**
  * ¿Es un HECHO? Tipo que puede serlo, canal «interrupción» y confianza alta (lo rebajado por festivo, con pocas semanas de
  * referencia o al parte no lo es). Del 4, solo el cero de verdad. Los hechos no cuentan para el tope ni se agrupan nunca.
  */
 export function isFactFinding(f: FactInput): boolean {
   if (f.channel !== 'interrupcion' || f.confidence !== 'alta') return false;
+  // E2 (revisión de la tanda 3): «la cuenta no tiene impresiones desde las HH:00» se deduce del dato horario con la misma
+  // estadística que la parada por horas (un retraso del informe horario de Google lo dispara): no es un hecho. Sigue
+  // urgente (como el lanzamiento), pero sin tarea automática.
+  if (isHourlyNoImpressions(f)) return false;
   if (f.kind === 'campana_parada_desbocada') return isTrueZero(f);
   return (FACT_KINDS as string[]).includes(f.kind);
 }
 /** Urgente (no espera a «Empiezo» ni a la comida): los hechos y el lanzamiento con canal «interrupción» y confianza alta. */
 export function isUrgentFinding(f: FactInput): boolean {
   if (isFactFinding(f)) return true;
+  if (isHourlyNoImpressions(f)) return f.channel === 'interrupcion' && f.confidence === 'alta';
   return (URGENT_ONLY_KINDS as string[]).includes(f.kind) && f.channel === 'interrupcion' && f.confidence === 'alta';
 }
 
@@ -122,15 +130,33 @@ export const personCan = (p: Pick<PersonLite, 'clickupUserId' | 'telegramLinked'
 // --- Reparto ---------------------------------------------------------------------------------------------------------------
 
 export type RouteRow = { kind: string; target: string; channels: string };
-/** Filas de un tipo; sin ninguna, al dueño por Telegram (como antes). */
+
+/**
+ * Tipos que nunca se callan (feature/ads-final-avisos2, veredicto final de Fable, punto 7): los hechos, el lanzamiento y
+ * el técnico. Sin fila de reparto van al dueño por Telegram; en «Nada» en todas las casillas, también (regla dura).
+ */
+export const PROTECTED_KINDS: FindingKind[] = [...FACT_KINDS, ...URGENT_ONLY_KINDS, ...TECH_KINDS];
+export const isProtectedKind = (kind: string): boolean => (PROTECTED_KINDS as string[]).includes(kind);
+
+/**
+ * Filas de un tipo. Sin ninguna (reparto nunca guardado): los tipos protegidos, al dueño por Telegram (como antes); los
+ * estadísticos, nada (se quedan en Hoy): antes iban todos al dueño, y al encender los avisos le llegaba todo lo
+ * estadístico sin calibrar (Fable, veredicto final §1.2, hueco 3).
+ */
 export function routesFor(kind: string, routes: RouteRow[]): { target: Target; channels: Channels }[] {
   const own = routes.filter((r) => r.kind === kind && isTarget(r.target));
-  if (!own.length) return [{ target: 'dueno', channels: { telegram: true, email: false } }];
+  if (!own.length) return isProtectedKind(kind) ? [{ target: 'dueno', channels: { telegram: true, email: false } }] : [];
   return own.map((r) => ({ target: r.target as Target, channels: parseChannels(r.channels) }));
 }
 
+/** ¿Está el tipo en «Nada» a propósito? Se decide con las filas (ninguna casilla con canal), nunca con «nadie lo recibe». */
+export function isMutedKind(kind: string, routes: RouteRow[]): boolean {
+  return !isProtectedKind(kind) && !routesFor(kind, routes).some((r) => r.channels.telegram || r.channels.email);
+}
+
 export type Recipient = { target: PersonTarget; name: string; clickupUserId: string | null; email: string | null; channels: Channels };
-export type Resolution = { recipients: Recipient[]; fellBack: boolean; problems: string[] };
+/** `muted`: el tipo está en «Nada» (solo en Hoy, sin avisar a nadie); no es un aviso perdido ni cae al dueño. */
+export type Resolution = { recipients: Recipient[]; fellBack: boolean; problems: string[]; muted?: boolean };
 export type ResolveCtx = { people: Map<string, PersonLite>; owner: OwnerLite; /** Miembro de ClickUp del responsable del servicio de la cuenta (null = sin cliente o sin responsable). */ gestorClickupId: string | null };
 
 /**
@@ -185,6 +211,10 @@ export function resolveRecipients(kind: string, routes: RouteRow[], ctx: Resolve
   }
   const recipients = [...byTarget.values()];
   if (recipients.length) return { recipients, fellBack: false, problems };
+  // «Nada» a propósito en un tipo estadístico: silencio (solo en Hoy). La regla dura sigue para «había a quién, pero no se
+  // le puede entregar» y para los tipos protegidos (hechos, lanzamiento y técnico), que nunca se callan.
+  if (isMutedKind(kind, routes)) return { recipients: [], fellBack: false, problems: [], muted: true };
+  if (isProtectedKind(kind) && !routesFor(kind, routes).some((r) => r.channels.telegram || r.channels.email)) problems.push('en «Nada»: este tipo no se puede callar, va al dueño');
   // Regla dura: nunca se pierde un aviso.
   return { recipients: ctx.owner ? [{ target: 'dueno', name: ctx.owner.name, clickupUserId: ctx.owner.clickupUserId, email: ctx.owner.email, channels: { telegram: true, email: false } }] : [], fellBack: true, problems };
 }
@@ -250,6 +280,7 @@ export function autoBlockedReason(kind: string, f?: Omit<FactInput, 'kind'> | nu
   if (!(FACT_KINDS as string[]).includes(kind)) return 'Solo los hechos (1, 2, 3 y el cero de verdad del 4): los estadísticos esperan a que la tasa de avisos útiles lo avale.';
   if (!f) return null;
   if (f.channel !== 'interrupcion' || f.confidence !== 'alta') return 'no es un aviso urgente';
+  if (isHourlyNoImpressions({ kind, causeKey: f.causeKey })) return 'deducido del dato horario (puede ser un retraso del informe de Google): no es un hecho comprobado';
   if (!isFactFinding({ kind, ...f })) return 'estadístico: del 4 solo es un hecho una campaña con cero impresiones de verdad';
   return null;
 }
@@ -353,6 +384,12 @@ export function mailPlan<T extends { urgent: boolean }>(items: T[], o: { lastMai
 export const COMMON_CAUSE_WINDOW_HOURS = 6;
 /** Minutos que espera un aviso que podría ser de causa común antes de salir (para que dé tiempo a juntarlo). */
 export const COMMON_CAUSE_HOLD_MINUTES = 10;
+/** E4: horas tras abrirse el común en las que un hallazgo nuevo todavía se junta con él. */
+export const COMMON_CAUSE_JOIN_HOURS = 24;
+/** E4: horas abierto tras las que el común se cierra y sus miembros avisan por su cuenta. */
+export const COMMON_CAUSE_MAX_OPEN_HOURS = 48;
+/** E4: horas desde que se vio la cuenta por primera vez antes de que sus hallazgos cuenten para la causa común. */
+export const COMMON_CAUSE_NEW_ACCOUNT_HOURS = 48;
 /** Lo que puede ser una incidencia de Google (entrega o medición): cuenta sin impresiones, campaña parada, medición rota. */
 export function commonCauseEligible(f: { kind: string; causeKey: string; confidence?: string | null; evidence?: unknown }): boolean {
   if (f.causeKey.startsWith('comun:')) return false;
@@ -375,14 +412,30 @@ export const commonCauseKey = (kind: string) => `comun:${kind}`;
  * episodio común ya abierto menos 6 h, o desde ahora menos 6 h) y que suman al menos el umbral de cuentas distintas.
  * Devuelve solo los tipos que llegan.
  */
-export function commonCauseGroups<T extends { kind: string; causeKey: string; accountId: string | null; episodeStartedAt: Date }>(live: T[], tracked: number, now: Date, openSince: Map<string, Date> = new Map()): Map<string, T[]> {
+export function commonCauseGroups<T extends { kind: string; causeKey: string; accountId: string | null; episodeStartedAt: Date }>(
+  live: T[],
+  tracked: number,
+  now: Date,
+  openSince: Map<string, Date> = new Map(),
+  accountFirstSeen: Map<string, Date | null> = new Map()
+): Map<string, T[]> {
   const out = new Map<string, T[]>();
   const need = commonCauseThreshold(tracked);
   const byKind = new Map<string, T[]>();
+  const H = 3_600_000;
   for (const f of live) {
     if (!f.accountId || !commonCauseEligible(f)) continue;
-    const from = new Date((openSince.get(f.kind) ?? now).getTime() - COMMON_CAUSE_WINDOW_HOURS * 3_600_000);
+    // E4 (revisión de la tanda 3): una cuenta recién conectada abre de golpe sus hallazgos viejos (el episodio empieza en su
+    // primera evaluación); al conectar por tandas eso parecería una causa común.
+    const seen = accountFirstSeen.get(f.accountId);
+    if (seen && now.getTime() - seen.getTime() < COMMON_CAUSE_NEW_ACCOUNT_HOURS * H) continue;
+    const since = openSince.get(f.kind);
+    // E4: un común que lleva más de 48 h abierto se cierra y suelta a sus miembros (vuelven a avisar por su cuenta).
+    if (since && now.getTime() - since.getTime() > COMMON_CAUSE_MAX_OPEN_HOURS * H) continue;
+    const from = new Date((since ?? now).getTime() - COMMON_CAUSE_WINDOW_HOURS * H);
     if (f.episodeStartedAt < from) continue;
+    // E4: la ventana de un común abierto tiene final (24 h tras abrirse): no se traga lo que empiece semanas después.
+    if (since && f.episodeStartedAt.getTime() > since.getTime() + COMMON_CAUSE_JOIN_HOURS * H) continue;
     byKind.set(f.kind, [...(byKind.get(f.kind) ?? []), f]);
   }
   for (const [kind, xs] of byKind) if (new Set(xs.map((x) => x.accountId)).size >= need) out.set(kind, xs);
@@ -538,4 +591,41 @@ export function taskDescription(x: { title: string; kindLabel: string; accountNa
 /** A7 · comentario en la tarea cuando los datos ya no ven el hallazgo (nunca se cierra la tarea sola). */
 export function resolvedTaskComment(day: string): string {
   return `La herramienta ya no ve este problema desde el ${day}. Comprueba en Google Ads que está bien y cierra la tarea.`;
+}
+
+// --- E3 · al encender los avisos (feature/ads-final-avisos2) ----------------------------------------------------------------
+
+/** Horas hacia atrás en las que un aviso urgente acumulado en sombra todavía sale al encender. */
+export const SWITCH_ON_FRESH_HOURS = 24;
+export type BacklogRow = FactInput & { id: string; status: string; recipient: string; notifyState: string | null; episodeStartedAt: Date };
+
+/**
+ * E3 (revisión de la tanda 3 y veredicto final): qué pasa con lo acumulado en modo sombra al encender. Solo sale lo nuevo:
+ *  - `keep`: lo urgente (hechos, lanzamiento y el aviso de causa común) que empezó en las últimas 24 h: sigue su curso;
+ *  - `mark`: todo lo demás que aún no había avisado (abierto o silenciado, de gestor, sin estado o retenido por la causa
+ *    común) pasa a `notify_state` «sombra»: se queda en Hoy y no se envía nunca (tampoco al vencer un silencio);
+ *  - `oldUrgent`: los urgentes de `mark`, que el mensaje al dueño nombra uno a uno (una página caída hace 30 h que sigue
+ *    caída no puede quedarse en una cifra).
+ * Los técnicos no se tocan (ya se marcaban también en sombra).
+ */
+export function switchOnBacklog<T extends BacklogRow>(rows: T[], now: Date): { keep: T[]; mark: T[]; oldUrgent: T[] } {
+  const cut = now.getTime() - SWITCH_ON_FRESH_HOURS * 3_600_000;
+  const urgent = (f: T) => isUrgentFinding(f) || f.causeKey.startsWith('comun:');
+  const cand = rows.filter((f) => (f.status === 'abierto' || f.status === 'silenciado') && f.channel === 'interrupcion' && f.recipient === 'gestor' && (f.notifyState === null || f.notifyState === 'comun'));
+  const keep = cand.filter((f) => f.status === 'abierto' && urgent(f) && f.episodeStartedAt.getTime() >= cut && f.episodeStartedAt.getTime() <= now.getTime());
+  const mark = cand.filter((f) => !keep.includes(f));
+  return { keep, mark, oldUrgent: mark.filter((f) => f.status === 'abierto' && urgent(f)) };
+}
+
+/** Mensaje único al dueño al encender: cuántos quedan en Hoy y los urgentes antiguos, uno a uno (texto plano: lo escapa quien envía). */
+export function switchOnLines(o: { marked: number; kept: number; oldUrgent: { accountName: string | null; title: string; url: string | null }[] }): string[] {
+  const out = ['Avisos de Google Ads encendidos. Solo sale lo nuevo desde ahora.'];
+  out.push(o.marked ? `${o.marked} aviso${o.marked === 1 ? '' : 's'} abierto${o.marked === 1 ? '' : 's'} de antes de encender no se envía${o.marked === 1 ? '' : 'n'}: siguen en Google Ads → Hoy.` : 'No había avisos acumulados en modo sombra.');
+  if (o.kept) out.push(`${o.kept} urgente${o.kept === 1 ? '' : 's'} de las últimas 24 h sale${o.kept === 1 ? '' : 'n'} ahora con normalidad.`);
+  if (o.oldUrgent.length) {
+    out.push('Urgentes de hace más de 24 h que siguen abiertos (míralos o pásalos a quien toque):');
+    for (const f of o.oldUrgent.slice(0, 15)) out.push(`• ${f.accountName ?? 'Varias cuentas'}: ${f.title}${f.url ? ` (${f.url})` : ''}`);
+    if (o.oldUrgent.length > 15) out.push(`…y ${o.oldUrgent.length - 15} más en Hoy.`);
+  }
+  return out;
 }
