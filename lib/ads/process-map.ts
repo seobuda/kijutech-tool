@@ -727,8 +727,8 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/ads/replay.ts',
     when: 'Los lunes desde las 05:00 de Madrid si la última tiene más de 6 días (planificador «ads calibracion», que lo mira una vez por hora), y con «Repetir 90 días» en Ajustes (admin). Un solo trabajo abierto a la vez.',
     ai: 'Nada (son cálculos).',
-    code: 'Foto de cada día: solo los días anteriores (130 de base), el historial de cambios de los 32 días previos, el estado de cada campaña de entonces (lo contrario del primer cambio de estado posterior guardado) y, si un presupuesto cambió de importe después, ese día no se mira su gasto. Sin lo que es en vivo: dato horario, políticas, comprobaciones de la página (la etiqueta y el formulario, con lo último guardado). Se repiten la 4 (solo la parte diaria), 5, 6, 7, 8, 11, 12 y 14 con la misma precedencia que la evaluación real; no se pueden repetir la 1, 2, 3, 9, 10, 13 y 15 (y se dice por qué). Un hallazgo que pasa del parte a interrupción (sospecha → alarma) cuenta esa interrupción, sin episodio nuevo (lote 3.5, B1). Ruidosa: ≥ 0,34 interrupciones por regla, cuenta y mes (una por trimestre), ≥ 1 aviso del parte por cuenta y semana, o la mayoría de los ejemplos marcados como falsos (con al menos 2). Sin datos: menos de 60 días-cuenta comprobados. Con la cota al 95 % (Poisson) por encima de 0,34, «sin ruido, pero poca prueba» en vez de «lista» (con 2 cuentas y 90 días ninguna regla puede salir «lista»). El resultado va a ads_settings.state (calibration y, aparte, calibrationMarks: repetir no borra las marcas).',
-    tables: ['ads_settings', 'ads_daily_campaign', 'ads_daily_conversion', 'ads_daily_coverage', 'ads_change_events', 'ads_campaigns', 'ads_budgets', 'ads_landing_urls']
+    code: 'Foto de cada día: solo los días anteriores (130 de base), el historial de cambios de los 32 días previos, el estado de cada campaña de entonces (lo contrario del primer cambio de estado posterior guardado) y, si un presupuesto cambió de importe después, ese día no se mira su gasto. Sin lo que es en vivo: dato horario, políticas, comprobaciones de la página (la etiqueta y el formulario, con lo último guardado). Se repiten la 4 (solo la parte diaria), 5, 6, 7, 8, 11, 12 y 14 con la misma precedencia que la evaluación real; no se pueden repetir la 1, 2, 3, 9, 10, 13 y 15 (y se dice por qué). Un hallazgo que pasa del parte a interrupción (sospecha → alarma) cuenta esa interrupción, sin episodio nuevo (lote 3.5, B1). Ruidosa: ≥ 0,34 interrupciones por regla, cuenta y mes (una por trimestre), ≥ 1 aviso del parte por cuenta y semana, o la mayoría de los ejemplos marcados como falsos (con al menos 2). Sin datos: menos de 60 días-cuenta comprobados. Con la cota al 95 % (Poisson) por encima de 0,34, «sin ruido, pero poca prueba» en vez de «lista» (con 2 cuentas y 90 días ninguna regla puede salir «lista»). El resultado va a ads_calibration_runs (una fila por agencia) y las marcas a ads_calibration_marks, una fila por ejemplo (lote 5B, migración 0096: antes en ads_settings.state, que se leía cada 30 s; repetir no borra las marcas y marcar es una sola sentencia). La repetición cede el bucle de eventos cada 7 días repetidos (replayAccountYielding).',
+    tables: ['ads_calibration_runs', 'ads_calibration_marks', 'ads_settings', 'ads_daily_campaign', 'ads_daily_conversion', 'ads_daily_coverage', 'ads_change_events', 'ads_campaigns', 'ads_budgets', 'ads_landing_urls']
   },
   {
     id: 'ads-calibracion-pantalla',
@@ -740,8 +740,35 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     file: 'app/(dashboard)/dashboard/ads/ajustes/calibracion-view.tsx',
     when: 'Al abrir Google Ads → Ajustes (solo admin).',
     ai: 'Nada.',
-    code: 'Acciones de administración con guard en el servidor (lib/ads/calibration-actions.ts): encolar la repetición y guardar la marca de un ejemplo.',
-    tables: ['ads_settings']
+    code: 'Acciones de administración con guard en el servidor (lib/ads/calibration-actions.ts): encolar la repetición y guardar la marca de un ejemplo. Lote 5B: bajo la recomendación de cada aviso, «En la vida real: N de M avisos útiles» con enlace a Aprendizaje.',
+    tables: ['ads_calibration_runs', 'ads_calibration_marks', 'ads_settings']
+  },
+  // --- Tanda 5 · lote 5B «Avisos útiles y reglas pendientes» (29 nov 2026): G7, D11 y D13 ---
+  {
+    id: 'ads-avisos-utiles',
+    lane: 'Aprender',
+    name: 'Avisos útiles que recalibran con una persona (G7, APR-07)',
+    description:
+      'Con lo que la gente responde a cada hallazgo y las marcas «era real» / «falsa» de la calibración, qué parte de cada aviso sirvió, por regla y por cuenta, en los últimos 90 días (o desde la última decisión sobre su umbral). Útil: «Hecho», «Lo hago yo», «Encargar», «Esperando al cliente» y «Era real»; ruido: «No es un problema», «Ya lo sabía» y «Falsa»; no cuentan «El cliente lo quiere así», «Posponer» ni los avisos sin respuesta. Si una regla es ruidosa, propone un paso de su umbral hacia «más callado»; lo aprueba o lo descarta una persona de administración en Google Ads → Aprendizaje, nunca cambia solo. Dice si el ruido viene casi todo de una cuenta y la mediana de horas hasta la primera respuesta.',
+    status: 'built',
+    file: 'lib/ads/usefulness.ts',
+    when: 'Al abrir Aprendizaje o Ajustes → Calibración (se calcula al vuelo, sin tarea del planificador).',
+    ai: 'Nada (son cuentas).',
+    code: 'Cuenta la última respuesta que no sea «Posponer» después de la última reapertura. Sin datos por debajo de 5 respuestas útiles o de ruido; útil desde el 60 % (la condición del día 17 del encendido); ruidosa si ni el techo del intervalo de Wilson al 95 % llega al 60 %; dudosa entre medias (puede ser azar). Un umbral por regla (KNOBS): caída de la parada +0,10, banda del ritmo ×1,5, parte de lo pausado ×2, α de medición, leads y llamadas ÷10, gasto del lanzamiento +1 CPL, rechazo ×2, término nuevo ×1,5 y cambio mínimo del diagnóstico +0,10, siempre dentro de sus límites. Los hechos (1, 3, 15), el cambio ajeno y el lote no tienen umbral, y se dice. Aprobar recalcula en el servidor y exige la misma cifra que vio la persona; aplica el umbral con el guardado normal de Ajustes y deja rastro en ads_threshold_decisions; aprobar o descartar reinicia la cuenta de ese aviso. Solo cuentan las cuentas del modo actual (simulado o real). Lo que no mide: lo que no se avisó y luego fue un problema (calibración y casos de oro).',
+    tables: ['ads_findings', 'ads_finding_responses', 'ads_calibration_marks', 'ads_threshold_decisions', 'ads_settings', 'ads_accounts']
+  },
+  {
+    id: 'ads-autor-desconocido-socios',
+    lane: 'Vigilar',
+    name: 'Autor desconocido y socios insignificantes (D11 y D13)',
+    description:
+      'D11: un cambio del historial sin correo y sin un tipo de cliente de Google ya no se clasifica como «Google»: es «desconocido», y el hallazgo 11 lo titula «Cambio de autor desconocido», sin atribuírselo a nadie. D13: en la auditoría, unos euros de socios de búsqueda en 30 días (menos de medio CPL máximo, o de 3 veces el suelo sin objetivo) son «bien» con «gasto insignificante: nada que decidir»; las redes de PMax que el control no conoce se enseñan aparte con su gasto, para añadirlas cuando la primera respuesta real diga cuáles son.',
+    status: 'built',
+    file: 'lib/ads/rules.ts',
+    when: 'Al descargar el historial de cambios (clasificación), en la regla 11 y en la auditoría diaria.',
+    ai: 'Nada.',
+    code: 'classifyActor en lib/ads/rules.ts; ruleForeignChange en lib/ads/finding-rules.ts; regressionCause, partnersNegligible y otherNetworks en lib/ads/audit-rules.ts; el CPL máximo del objetivo entra en la foto de la auditoría (lib/ads/audit.ts). Los cambios ya guardados como «google» no se reclasifican (hoy solo hay cuentas simuladas).',
+    tables: ['ads_change_events', 'ads_audit_items', 'ads_goals']
   },
   {
     id: 'ads-medicion-retraso-etiqueta',
