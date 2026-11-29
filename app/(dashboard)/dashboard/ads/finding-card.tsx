@@ -126,6 +126,12 @@ export function FindingCard({
           <Link className="underline underline-offset-2" href={`/dashboard/ads/hallazgos/${f.id}`}>
             Abrir el hallazgo
           </Link>
+          {/* Pestaña Datos: las fechas y la campaña de la evidencia, para comprobar lo que dice el hallazgo. */}
+          {f.datosHref && (
+            <Link className="underline underline-offset-2" href={f.datosHref}>
+              Ver estos datos
+            </Link>
+          )}
         </div>
       </div>
 

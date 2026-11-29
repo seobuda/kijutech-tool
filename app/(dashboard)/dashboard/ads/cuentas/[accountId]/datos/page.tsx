@@ -1,0 +1,504 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { CalendarDays, Clock, Table2, TriangleAlert } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Badge, EmptyState, PageContainer, PageHeader, Section, StatCard } from '@/components/ui/page';
+import { requirePagePermission } from '@/lib/auth/permissions';
+import { datosView, type DatosView } from '@/lib/ads/datos-views';
+import { DATOS_PRESETS, DAY_STATUS_LABEL, datosHref, METRIC_LABEL, type DatosQuery, type DatosVista, type Delta, type DayRow, type MetricKey } from '@/lib/ads/datos';
+import { shareShort, type CsvValue } from '@/lib/ads/datos-csv';
+import { day as fmtDay, dayRange, money, NONE, num, pct } from '@/lib/ads/format';
+import { CampaignTable, CsvButton, DailyChart, type CampaignTableRow, type ChartDay } from './datos-ui';
+
+export const dynamic = 'force-dynamic';
+
+// Google Ads · pestaña «Datos» de una cuenta (29 nov 2026, petición de Enric para Eury): ver por días, por campaña, por
+// acción de conversión y por horas lo que ya está descargado, para comprobar lo que dicen los hallazgos y diagnosticar.
+// Solo lectura (permiso «view»), sin llamadas a Google y sin acciones de servidor: el periodo, la campaña y la vista van en
+// la URL (se puede enlazar, y los hallazgos enlazan aquí con sus fechas), y el CSV se arma en el navegador.
+
+const WEEKDAY = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+const VISTAS: { key: DatosVista; label: string }[] = [
+  { key: 'dias', label: 'Por días' },
+  { key: 'campanas', label: 'Por campaña' },
+  { key: 'conversiones', label: 'Por acción de conversión' },
+  { key: 'horas', label: 'Por horas' }
+];
+const ACTOR: Record<string, string> = { agencia: 'agencia', cliente: 'cliente' };
+const STATUS_TONE: Record<string, 'warning' | 'neutral' | 'info'> = { incompleto: 'warning', sin_confirmar: 'neutral', sin_datos: 'neutral', en_curso: 'info' };
+
+function fmtMetric(key: MetricKey, v: number | null | undefined, cur: string | null): string {
+  if (v === null || v === undefined) return NONE;
+  if (key === 'cost' || key === 'cpc' || key === 'cpl') return money(v, cur);
+  if (key === 'ctr') return pct(v, 1);
+  if (key === 'share') return shareShort(v);
+  if (key === 'conversions') return num(v, 1);
+  return num(v, 0);
+}
+
+/** «+120 € (+15 %) frente a 800 €», «+1,2 puntos (antes 4,1 %)» o «sin datos del periodo anterior». Sin juicio de bueno o malo. */
+function deltaText(key: MetricKey, d: Delta, cur: string | null): string {
+  if (d.prev === null) return 'sin datos del periodo anterior';
+  if (d.cur === null || d.diff === null) return `antes ${fmtMetric(key, d.prev, cur)}`;
+  if (d.diff === 0) return `igual que antes (${fmtMetric(key, d.prev, cur)})`;
+  const sign = d.diff > 0 ? '+' : '−';
+  if (key === 'ctr' || key === 'share') return `${sign}${num(Math.abs(d.diff) * 100, 1)} puntos (antes ${fmtMetric(key, d.prev, cur)})`;
+  const abs = key === 'cost' || key === 'cpc' || key === 'cpl' ? money(Math.abs(d.diff), cur) : num(Math.abs(d.diff), key === 'conversions' ? 1 : 0);
+  return `${sign}${abs}${d.ratio !== null ? ` (${sign}${pct(Math.abs(d.ratio))})` : ''} frente a ${fmtMetric(key, d.prev, cur)}`;
+}
+
+function DayMarks({ r }: { r: DayRow }) {
+  return (
+    <span className="flex flex-wrap gap-1">
+      {r.status !== 'completo' && (
+        <Badge tone={STATUS_TONE[r.status] ?? 'neutral'} title={r.status === 'sin_datos' ? 'No se ha descargado: no es un cero.' : r.status === 'incompleto' ? 'La descarga lo vio a medias: las cifras pueden quedarse cortas.' : r.status === 'sin_confirmar' ? 'Hay cifras, pero la descarga no ha confirmado que estén todas.' : 'Las cifras de hoy siguen subiendo.'}>
+          {DAY_STATUS_LABEL[r.status]}
+        </Badge>
+      )}
+      {r.events.map((e, i) => (
+        <Badge key={i} tone={e.kind === 'festivo' ? 'info' : 'neutral'} title={e.title}>
+          {e.kind === 'festivo' ? 'festivo' : e.kind === 'google' ? 'cambio de Google' : 'calendario'}: {e.title.length > 28 ? `${e.title.slice(0, 27)}…` : e.title}
+        </Badge>
+      ))}
+      {r.changes.map((c) => (
+        <Badge key={c.actor} tone="warning" title="Cambios en Google Ads ese día (historial de cambios). Míralos en la ficha de la cuenta o en Google Ads.">
+          {c.n} cambio{c.n > 1 ? 's' : ''} {ACTOR[c.actor] === 'cliente' ? 'del cliente' : 'de la agencia'}
+        </Badge>
+      ))}
+      {r.campaignOff && <Badge tone="neutral">campaña {r.campaignOff}</Badge>}
+    </span>
+  );
+}
+
+export default async function AdsDatosPage({ params, searchParams }: { params: Promise<{ accountId: string }>; searchParams: Promise<DatosQuery> }) {
+  const user = await requirePagePermission('view');
+  const { accountId } = await params;
+  const q = await searchParams;
+  const v = await datosView(user.tenantId, accountId, q);
+  if (!v) notFound();
+  const cur = v.currency;
+  const p = v.period;
+  const custom = p.preset === null;
+  /** Enlace a esta misma pantalla cambiando lo que se pida y conservando lo demás. */
+  const link = (over: { vista?: DatosVista; preset?: number | null; from?: string | null; to?: string | null; campaign?: string | null; compare?: boolean; dia?: string | null }) =>
+    datosHref(v.accountId, {
+      vista: over.vista ?? v.vista,
+      ...(over.preset !== undefined ? { preset: over.preset } : custom ? { from: p.from, to: p.to } : { preset: p.preset }),
+      ...(over.from !== undefined ? { from: over.from, to: over.to } : {}),
+      campaign: over.campaign !== undefined ? over.campaign : v.campaign,
+      compare: over.compare ?? p.compare,
+      dia: over.dia !== undefined ? over.dia : v.vista === 'horas' ? (v.hourly?.day ?? null) : null
+    });
+  const slug = `${v.customerIdLabel.replace(/\D/g, '')}_${p.from}_${p.to}${v.campaign ? `_${v.campaign}` : ''}`;
+
+  return (
+    <PageContainer className="space-y-6">
+      <PageHeader
+        icon={Table2}
+        title={`Datos · ${v.accountName}`}
+        description="Las cifras descargadas de esta cuenta por días, por campaña, por acción de conversión y por horas, para comprobar lo que dicen los hallazgos. Solo lectura: no llama a Google ni cambia nada."
+      />
+      {v.simulated && (
+        <div role="status" className="rounded-xl border bg-warning-soft px-4 py-3 text-sm text-warning-strong">
+          <strong>SIMULADO.</strong> Cifras inventadas para desarrollo y pruebas.
+        </div>
+      )}
+
+      <Section title="Periodo" description={`${fmtDay(p.from, { year: true })} → ${fmtDay(p.to, { year: true })} · ${p.days} día${p.days > 1 ? 's' : ''}${p.compare ? ` · frente a ${dayRange(p.prevFrom, p.prevTo)}` : ' · sin comparar'}${v.campaignName ? ` · campaña «${v.campaignName}»` : ' · todas las campañas'}`}>
+        <div className="space-y-3">
+          <nav aria-label="Periodos rápidos" className="flex flex-wrap gap-1.5">
+            {DATOS_PRESETS.map((n) => (
+              <Button key={n} asChild size="sm" variant={p.preset === n ? 'default' : 'outline'}>
+                <Link href={link({ preset: n })} aria-current={p.preset === n ? 'page' : undefined}>
+                  Últimos {n} días
+                </Link>
+              </Button>
+            ))}
+          </nav>
+          {/* Formulario GET: desde/hasta, campaña y comparación van a la URL (enlazable) sin acciones de servidor. */}
+          <form method="get" className="flex flex-wrap items-end gap-3 text-sm">
+            <input type="hidden" name="vista" value={v.vista} />
+            {v.vista === 'horas' && v.hourly && <input type="hidden" name="dia" value={v.hourly.day} />}
+            <label className="grid gap-1">
+              <span className="text-xs text-muted-foreground">Desde</span>
+              <input type="date" name="desde" defaultValue={p.from} max={v.today} className="h-9 rounded-md border bg-background px-2" />
+            </label>
+            <label className="grid gap-1">
+              <span className="text-xs text-muted-foreground">Hasta</span>
+              <input type="date" name="hasta" defaultValue={p.to} max={v.today} className="h-9 rounded-md border bg-background px-2" />
+            </label>
+            <label className="grid gap-1">
+              <span className="text-xs text-muted-foreground">Campaña</span>
+              <select name="campana" defaultValue={v.campaign ?? ''} className="h-9 max-w-72 rounded-md border bg-background px-2">
+                <option value="">Todas las campañas</option>
+                {v.campaigns.map((c) => (
+                  <option key={c.nativeId} value={c.nativeId}>
+                    {c.name}
+                    {c.removed ? ' (quitada)' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="grid gap-1">
+              <span className="text-xs text-muted-foreground">Comparación</span>
+              <select name="comparar" defaultValue={p.compare ? '' : '0'} className="h-9 rounded-md border bg-background px-2">
+                <option value="">Con el periodo anterior</option>
+                <option value="0">Sin comparar</option>
+              </select>
+            </label>
+            <Button type="submit" size="sm">
+              Aplicar
+            </Button>
+          </form>
+          <p className="text-xs text-muted-foreground">Los «últimos N días» acaban ayer, como en Google Ads. Con fechas a mano se puede incluir hoy (sale marcado «en curso»). Como mucho, 400 días.</p>
+          {p.notice && <p className="text-sm text-warning-strong">{p.notice}</p>}
+          {v.campaignUnknown && <p className="text-sm text-warning-strong">Esa campaña no está en esta cuenta: se enseñan todas.</p>}
+        </div>
+      </Section>
+
+      <nav aria-label="Vistas de los datos" className="-mx-1 flex gap-1 overflow-x-auto border-b px-1">
+        {VISTAS.map((t) => (
+          <Link
+            key={t.key}
+            href={link({ vista: t.key })}
+            aria-current={v.vista === t.key ? 'page' : undefined}
+            className={`-mb-px shrink-0 border-b-2 px-3 py-1.5 text-[13px] whitespace-nowrap ${v.vista === t.key ? 'border-primary font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+          >
+            {t.label}
+          </Link>
+        ))}
+      </nav>
+
+      {v.vista === 'dias' && <DaysView v={v} slug={slug} />}
+      {v.vista === 'campanas' && <CampaignsView v={v} slug={slug} link={link} />}
+      {v.vista === 'conversiones' && <ConversionsView v={v} slug={slug} />}
+      {v.vista === 'horas' && <HoursView v={v} slug={slug} link={link} />}
+    </PageContainer>
+  );
+}
+
+// --- Por días ------------------------------------------------------------------------------------------------------------
+
+const DAY_COLS: MetricKey[] = ['cost', 'impressions', 'clicks', 'ctr', 'cpc', 'conversions', 'cpl', 'share'];
+
+function DaysView({ v, slug }: { v: DatosView; slug: string }) {
+  const cur = v.currency;
+  const t = v.totals;
+  const cards: MetricKey[] = ['cost', 'clicks', 'conversions', 'cpl', 'impressions', 'ctr', 'cpc', 'share'];
+  const chart: ChartDay[] = v.days.map((d, i) => {
+    const prev = v.prevDays?.[i] ?? null;
+    return { day: d.day, v: d.m, prevDay: prev?.day ?? null, p: prev?.m ?? null, marked: d.events.length > 0 || d.changes.length > 0 };
+  });
+  const csvRows: CsvValue[][] = v.days.map((d) => [
+    d.day,
+    DAY_STATUS_LABEL[d.status],
+    d.m?.cost,
+    d.m?.impressions,
+    d.m?.clicks,
+    d.m?.ctr,
+    d.m?.cpc,
+    d.m?.conversions,
+    d.m?.convByConvDate,
+    d.m?.cpl,
+    d.m?.share,
+    [...d.events.map((e) => e.title), ...d.changes.map((c) => `${c.n} cambio(s) ${c.actor === 'cliente' ? 'del cliente' : 'de la agencia'}`), ...(d.campaignOff ? [`campaña ${d.campaignOff}`] : [])].join(' · ')
+  ]);
+  if (t.m) csvRows.push(['Total', `${t.daysWithData} de ${t.days} días con cifra`, t.m.cost, t.m.impressions, t.m.clicks, t.m.ctr, t.m.cpc, t.m.conversions, t.m.convByConvDate, t.m.cpl, t.m.share, '']);
+  if (v.prevTotals?.m) {
+    const m = v.prevTotals.m;
+    csvRows.push([`Periodo anterior (${v.period.prevFrom} a ${v.period.prevTo})`, `${v.prevTotals.daysWithData} de ${v.prevTotals.days} días con cifra`, m.cost, m.impressions, m.clicks, m.ctr, m.cpc, m.conversions, m.convByConvDate, m.cpl, m.share, '']);
+  }
+  return (
+    <div className="space-y-6">
+      {!t.m ? (
+        <EmptyState icon={CalendarDays} title="No hay datos de este periodo" description="Ningún día del periodo se ha descargado todavía (no es un cero). Prueba con otro periodo o mira en la ficha de la cuenta cuándo fue la última descarga." />
+      ) : (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {cards.map((k) => (
+              <StatCard key={k} label={k === 'share' ? 'Cuota de impresiones (Búsqueda)' : k === 'conversions' ? 'Conversiones (día del clic)' : METRIC_LABEL[k]} value={fmtMetric(k, t.m![k], cur)} hint={v.deltas ? deltaText(k, v.deltas[k], cur) : undefined} />
+            ))}
+          </div>
+          {t.daysNotComplete > 0 && (
+            <p role="status" className="flex items-start gap-2 text-sm text-warning-strong">
+              <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+              {t.daysNotComplete} de {t.days} días no están completos (sin datos, a medias, sin confirmar o en curso): los totales pueden quedarse cortos. Cada día lo dice en su fila.
+            </p>
+          )}
+          {v.prevTotals && v.prevTotals.daysNotComplete > 0 && v.prevTotals.m && <p className="text-xs text-muted-foreground">El periodo anterior tiene {v.prevTotals.daysNotComplete} día(s) no completos: la comparación es aproximada.</p>}
+          <Section title="Serie diaria" description="Elige la cifra. La línea discontinua es el mismo día del periodo anterior.">
+            <DailyChart days={chart} currency={cur} compare={v.period.compare} />
+          </Section>
+        </>
+      )}
+      <Section
+        title="Día a día"
+        description={`Conversiones por día del clic (como Google Ads) y, aparte, por día de la conversión. La cuota es la de las campañas de Búsqueda, ponderada por las búsquedas en las que se podía salir.${!v.eventsKnown ? ' No se pudo leer el calendario: faltan las marcas de festivos.' : ''}${!v.changesKnown ? ' No se pudo leer el historial de cambios: faltan sus marcas (no quiere decir que no los hubiera).' : ''}`}
+        actions={<CsvButton filename={`datos_dias_${slug}.csv`} headers={['Día', 'Estado', 'Gasto', 'Impresiones', 'Clics', 'CTR', 'CPC', 'Conversiones', 'Conversiones por día de conversión', 'CPL', 'Cuota de impresiones', 'Marcas']} rows={csvRows} decimals={[0, 0, 2, 0, 0, 4, 2, 2, 2, 2, 4, 0]} />}
+      >
+        <div className="overflow-x-auto rounded-lg border">
+          <table className="w-full text-sm">
+            <thead className="bg-muted/50 text-xs text-muted-foreground">
+              <tr>
+                <th scope="col" className="px-3 py-2 text-left font-medium">
+                  Día
+                </th>
+                {DAY_COLS.map((k) => (
+                  <th key={k} scope="col" className="px-3 py-2 text-right font-medium">
+                    {k === 'share' ? 'Cuota' : METRIC_LABEL[k]}
+                  </th>
+                ))}
+                <th scope="col" className="px-3 py-2 text-right font-medium" title="Conversiones contadas el día en que ocurrieron (no el del clic)">
+                  Conv. día conv.
+                </th>
+                <th scope="col" className="px-3 py-2 text-left font-medium">
+                  Marcas
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {[...v.days].reverse().map((d) => (
+                <tr key={d.day} className={d.m ? undefined : 'text-muted-foreground'}>
+                  <th scope="row" className="px-3 py-1.5 text-left font-normal whitespace-nowrap">
+                    {WEEKDAY[d.weekday]} {fmtDay(d.day)}
+                  </th>
+                  {DAY_COLS.map((k) => (
+                    <td key={k} className="px-3 py-1.5 text-right tabular-nums">
+                      {d.m ? fmtMetric(k, d.m[k], v.currency) : NONE}
+                    </td>
+                  ))}
+                  <td className="px-3 py-1.5 text-right tabular-nums">{d.m ? num(d.m.convByConvDate, 1) : NONE}</td>
+                  <td className="px-3 py-1.5">
+                    <DayMarks r={d} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            {t.m && (
+              <tfoot className="border-t-2 bg-muted/30 font-medium">
+                <tr>
+                  <th scope="row" className="px-3 py-1.5 text-left">
+                    Total ({t.daysWithData} de {t.days} días con cifra)
+                  </th>
+                  {DAY_COLS.map((k) => (
+                    <td key={k} className="px-3 py-1.5 text-right tabular-nums">
+                      {fmtMetric(k, t.m![k], v.currency)}
+                    </td>
+                  ))}
+                  <td className="px-3 py-1.5 text-right tabular-nums">{num(t.m.convByConvDate, 1)}</td>
+                  <td />
+                </tr>
+                {v.prevTotals && (
+                  <tr className="font-normal text-muted-foreground">
+                    <th scope="row" className="px-3 py-1.5 text-left font-normal">
+                      Periodo anterior ({dayRange(v.period.prevFrom, v.period.prevTo)})
+                    </th>
+                    {DAY_COLS.map((k) => (
+                      <td key={k} className="px-3 py-1.5 text-right tabular-nums">
+                        {fmtMetric(k, v.prevTotals!.m?.[k], v.currency)}
+                      </td>
+                    ))}
+                    <td className="px-3 py-1.5 text-right tabular-nums">{v.prevTotals.m ? num(v.prevTotals.m.convByConvDate, 1) : NONE}</td>
+                    <td className="px-3 py-1.5 text-xs">{v.prevTotals.m ? `${v.prevTotals.daysWithData} de ${v.prevTotals.days} días con cifra` : 'sin datos'}</td>
+                  </tr>
+                )}
+              </tfoot>
+            )}
+          </table>
+        </div>
+      </Section>
+    </div>
+  );
+}
+
+// --- Por campaña -----------------------------------------------------------------------------------------------------------
+
+function CampaignsView({ v, slug, link }: { v: DatosView; slug: string; link: (o: { vista?: DatosVista; campaign?: string | null }) => string }) {
+  const rows: CampaignTableRow[] = (v.byCampaign ?? []).map((r) => ({ nativeId: r.nativeId, name: r.name, channel: r.channel, status: r.status, href: link({ vista: 'dias', campaign: r.nativeId }), m: r.m }));
+  return (
+    <Section title="Por campaña" description={`${dayRange(v.period.from, v.period.to)}. Todas las campañas de la cuenta (el filtro de campaña no se aplica aquí). Pulsa una columna para ordenar y un nombre para verla por días.`}>
+      {rows.length ? (
+        <CampaignTable rows={rows} currency={v.currency} filename={`datos_campanas_${slug}.csv`} />
+      ) : (
+        <EmptyState icon={Table2} title="No hay campañas con datos en este periodo" description="La cuenta no tiene campañas descargadas o ninguna tuvo actividad en estas fechas. Prueba con un periodo más largo." />
+      )}
+      {v.totals.daysNotComplete > 0 && <p className="mt-2 text-xs text-muted-foreground">{v.totals.daysNotComplete} día(s) del periodo no están completos: las cifras pueden quedarse cortas.</p>}
+    </Section>
+  );
+}
+
+// --- Por acción de conversión ----------------------------------------------------------------------------------------------
+
+function ConversionsView({ v, slug }: { v: DatosView; slug: string }) {
+  const pv = v.byAction!;
+  const headers = ['Día', 'Estado', ...pv.columns.map((c) => `${c.name} (${c.primary ? 'principal' : 'secundaria'})`)];
+  const csvRows: CsvValue[][] = pv.rows.map((r) => [r.day, DAY_STATUS_LABEL[r.status], ...r.cells.map((c) => c.value)]);
+  csvRows.push(['Total', '', ...pv.columns.map((c) => c.total)]);
+  return (
+    <div className="space-y-6">
+      <Section title="Acciones de conversión" description="Principal: cuenta en «Conversiones» y en el CPL. Secundaria: solo en «Todas las conversiones» (se enseña esa cifra).">
+        {pv.columns.length ? (
+          <ul className="divide-y rounded-lg border text-sm">
+            {pv.columns.map((c) => (
+              <li key={c.resourceName} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                <span className="flex flex-wrap items-center gap-1.5">
+                  {c.name}
+                  <Badge tone={c.primary ? 'success' : 'neutral'}>{c.primary ? 'principal' : 'secundaria'}</Badge>
+                  {c.lagNote && (
+                    <Badge tone="warning" title={c.lagNote}>
+                      <Clock className="size-3" aria-hidden /> llega con retraso
+                    </Badge>
+                  )}
+                </span>
+                <span className="tabular-nums">{num(c.total, 1)} en el periodo</span>
+                {c.lagNote && <span className="w-full text-xs text-muted-foreground">{c.lagNote}</span>}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <EmptyState icon={Table2} title="Ninguna acción registró conversiones en este periodo" description={v.totals.m ? 'Los días descargados tienen 0 conversiones en todas las acciones.' : 'No hay días descargados en este periodo (no es un cero).'} />
+        )}
+      </Section>
+      {pv.columns.length > 0 && (
+        <Section title="Por día y acción" description="«*»: días que esa acción aún puede recibir (importadas o subidas): un 0 ahí puede no ser definitivo." actions={<CsvButton filename={`datos_conversiones_${slug}.csv`} headers={headers} rows={csvRows} />}>
+          <div className="overflow-x-auto rounded-lg border">
+            <table className="w-full text-sm">
+              <thead className="bg-muted/50 text-xs text-muted-foreground">
+                <tr>
+                  <th scope="col" className="px-3 py-2 text-left font-medium">
+                    Día
+                  </th>
+                  {pv.columns.map((c) => (
+                    <th key={c.resourceName} scope="col" className="px-3 py-2 text-right font-medium">
+                      {c.name}
+                      <span className="block font-normal">{c.primary ? 'principal' : 'secundaria'}</span>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {[...pv.rows].reverse().map((r) => (
+                  <tr key={r.day}>
+                    <th scope="row" className="px-3 py-1.5 text-left font-normal whitespace-nowrap">
+                      {fmtDay(r.day)} {r.status !== 'completo' && <Badge tone={STATUS_TONE[r.status] ?? 'neutral'}>{DAY_STATUS_LABEL[r.status]}</Badge>}
+                    </th>
+                    {r.cells.map((c, i) => (
+                      <td key={i} className="px-3 py-1.5 text-right tabular-nums" title={c.late ? 'Esta acción llega con retraso: este día aún puede cambiar.' : undefined}>
+                        {c.value === null ? NONE : num(c.value, 1)}
+                        {c.late ? '*' : ''}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot className="border-t-2 bg-muted/30 font-medium">
+                <tr>
+                  <th scope="row" className="px-3 py-1.5 text-left">
+                    Total
+                  </th>
+                  {pv.columns.map((c) => (
+                    <td key={c.resourceName} className="px-3 py-1.5 text-right tabular-nums">
+                      {num(c.total, 1)}
+                    </td>
+                  ))}
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </Section>
+      )}
+    </div>
+  );
+}
+
+// --- Por horas -------------------------------------------------------------------------------------------------------------
+
+function HoursView({ v, slug, link }: { v: DatosView; slug: string; link: (o: { vista?: DatosVista; dia?: string | null }) => string }) {
+  const h = v.hourly!;
+  const st = h.state;
+  const cur = v.currency;
+  return (
+    <Section
+      title={`Por horas · ${fmtDay(h.day, { year: true })}`}
+      description="Solo se guardan los últimos 60 días, y solo desde que se sigue la cuenta: se descargan cada hora del día en curso (de 7 a 23) con unas 2 horas de retraso."
+      actions={st.ok ? <CsvButton filename={`datos_horas_${slug.split('_')[0]}_${h.day}${v.campaign ? `_${v.campaign}` : ''}.csv`} headers={['Hora', 'Impresiones', 'Clics', 'CTR', 'Gasto', 'CPC', 'Conversiones']} rows={st.rows.map((r) => [`${String(r.hour).padStart(2, '0')}:00`, r.m?.impressions, r.m?.clicks, r.m?.ctr, r.m?.cost, r.m?.cpc, r.m?.conversions])} decimals={[0, 0, 0, 4, 2, 2, 2]} /> : undefined}
+    >
+      <div className="space-y-3">
+        <form method="get" className="flex flex-wrap items-end gap-3 text-sm">
+          <input type="hidden" name="vista" value="horas" />
+          {v.period.preset === null ? (
+            <>
+              <input type="hidden" name="desde" value={v.period.from} />
+              <input type="hidden" name="hasta" value={v.period.to} />
+            </>
+          ) : (
+            <input type="hidden" name="p" value={v.period.preset} />
+          )}
+          {v.campaign && <input type="hidden" name="campana" value={v.campaign} />}
+          {!v.period.compare && <input type="hidden" name="comparar" value="0" />}
+          <label className="grid gap-1">
+            <span className="text-xs text-muted-foreground">Día</span>
+            <input type="date" name="dia" defaultValue={h.day} min={h.minDay} max={v.today} className="h-9 rounded-md border bg-background px-2" />
+          </label>
+          <Button type="submit" size="sm">
+            Ver ese día
+          </Button>
+          <Button asChild size="sm" variant="outline">
+            <Link href={link({ dia: v.today })}>Hoy</Link>
+          </Button>
+        </form>
+        {!st.ok ? (
+          <EmptyState icon={Clock} title="Sin datos por horas de ese día" description={st.reason} />
+        ) : (
+          <>
+            {st.partial && <p className="text-sm text-muted-foreground">Datos hasta las {String(st.lastHour).padStart(2, '0')}:59. Las horas siguientes no se descargaron (—): no son ceros. Una hora anterior sin filas es un 0 (no hubo impresiones).</p>}
+            <div className="overflow-x-auto rounded-lg border">
+              <table className="w-full text-sm">
+                <thead className="bg-muted/50 text-xs text-muted-foreground">
+                  <tr>
+                    {['Hora', 'Impresiones', 'Clics', 'CTR', 'Gasto', 'CPC', 'Conversiones'].map((c, i) => (
+                      <th key={c} scope="col" className={`px-3 py-2 font-medium ${i ? 'text-right' : 'text-left'}`}>
+                        {c}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {st.rows.map((r) => (
+                    <tr key={r.hour} className={r.m ? undefined : 'text-muted-foreground'}>
+                      <th scope="row" className="px-3 py-1 text-left font-normal tabular-nums">
+                        {String(r.hour).padStart(2, '0')}:00
+                      </th>
+                      <td className="px-3 py-1 text-right tabular-nums">{r.m ? num(r.m.impressions, 0) : NONE}</td>
+                      <td className="px-3 py-1 text-right tabular-nums">{r.m ? num(r.m.clicks, 0) : NONE}</td>
+                      <td className="px-3 py-1 text-right tabular-nums">{r.m ? pct(r.m.ctr, 1) : NONE}</td>
+                      <td className="px-3 py-1 text-right tabular-nums">{r.m ? money(r.m.cost, cur) : NONE}</td>
+                      <td className="px-3 py-1 text-right tabular-nums">{r.m ? money(r.m.cpc, cur) : NONE}</td>
+                      <td className="px-3 py-1 text-right tabular-nums">{r.m ? num(r.m.conversions, 1) : NONE}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot className="border-t-2 bg-muted/30 font-medium">
+                  <tr>
+                    <th scope="row" className="px-3 py-1.5 text-left">
+                      Suma de las horas
+                    </th>
+                    <td className="px-3 py-1.5 text-right tabular-nums">{num(st.totals.impressions, 0)}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums">{num(st.totals.clicks, 0)}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums">{pct(st.totals.impressions > 0 ? st.totals.clicks / st.totals.impressions : null, 1)}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums">{money(st.totals.cost, cur)}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums">{money(st.totals.clicks > 0 ? st.totals.cost / st.totals.clicks : null, cur)}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums">{num(st.totals.conversions, 1)}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {h.daily ? `El día completo (descarga diaria) suma ${money(h.daily.cost, cur)}, ${num(h.daily.clicks, 0)} clics y ${num(h.daily.impressions, 0)} impresiones; si no coincide con la suma de las horas, la diferencia son las horas que el latido no llegó a ver.` : 'La descarga diaria de este día aún no está: solo hay lo que vio el latido.'}
+            </p>
+          </>
+        )}
+      </div>
+    </Section>
+  );
+}

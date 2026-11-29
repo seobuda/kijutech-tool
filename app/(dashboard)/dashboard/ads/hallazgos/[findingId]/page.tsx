@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, BellOff, Check, ExternalLink, Minus, Stethoscope, X } from 'lucide-react';
+import { ArrowLeft, BellOff, Check, ExternalLink, Minus, Stethoscope, Table2, X } from 'lucide-react';
+import { datosHref } from '@/lib/ads/datos';
+import { addDays } from '@/lib/ads/rules';
 import { Button } from '@/components/ui/button';
 import { Badge, PageContainer, PageHeader, Section } from '@/components/ui/page';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
@@ -55,6 +57,14 @@ export default async function AdsFindingPage({ params }: { params: Promise<{ fin
             {account && (
               <Button asChild variant="outline" size="sm">
                 <Link href={`/dashboard/ads/cuentas/${account.id}`}>Expediente de la cuenta</Link>
+              </Button>
+            )}
+            {account && (
+              <Button asChild variant="outline" size="sm">
+                {/* Pestaña Datos con las fechas y la campaña de la evidencia; un diagnóstico, los 14 días que acaban en su fecha. */}
+                <Link href={f?.datosHref ?? (meta ? datosHref(account.id, { from: addDays(meta.asOf, -13), to: meta.asOf }) : datosHref(account.id))}>
+                  <Table2 aria-hidden /> Ver estos datos
+                </Link>
               </Button>
             )}
           </div>

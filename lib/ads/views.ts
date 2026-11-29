@@ -15,6 +15,7 @@ import { addDays, zonedParts } from '@/lib/ads/rules';
 import { getSettingsRow, lastChangeEvents } from '@/lib/ads/store';
 import { auditStatusByAccount } from '@/lib/ads/audit-store';
 import { dataFreshness, type DataFreshness } from '@/lib/ads/hoy-cartera';
+import { findingDatosHref } from '@/lib/ads/datos';
 
 const DEFAULT_TZ = 'Europe/Madrid';
 const round2 = (v: number) => Math.round(v * 100) / 100;
@@ -58,6 +59,8 @@ export type FindingView = {
   postponesLeft: number;
   /** U3: reaperturas (quién y cuándo deshizo una respuesta o reabrió un descartado). */
   reopened: { at: string; by: string; undid: string | null }[];
+  /** Pestaña «Datos» de la cuenta con las fechas y la campaña de la evidencia (null: hallazgo de toda la agencia). */
+  datosHref: string | null;
 };
 
 function toView(f: fs.FindingListRow, responses: fs.ResponseRow[], now: Date): FindingView {
@@ -98,7 +101,8 @@ function toView(f: fs.FindingListRow, responses: fs.ResponseRow[], now: Date): F
     responses: mine.map((r) => ({ response: r.response, label: responseLabel(r.response), reason: r.reason, until: r.until, at: r.createdAt.toISOString(), user: r.userName })),
     lastResponse: last,
     postponesLeft: Math.max(0, MAX_POSTPONES - mine.filter((r) => r.response === 'posponer').length),
-    reopened: Array.isArray(ev.reopened) ? ev.reopened.filter((x) => x && typeof x.at === 'string').map((x) => ({ at: String(x.at), by: String(x.by ?? ''), undid: x.undid ? responseLabel(String(x.undid)) : null })) : []
+    reopened: Array.isArray(ev.reopened) ? ev.reopened.filter((x) => x && typeof x.at === 'string').map((x) => ({ at: String(x.at), by: String(x.by ?? ''), undid: x.undid ? responseLabel(String(x.undid)) : null })) : [],
+    datosHref: findingDatosHref(f.accountId, f.evidence, zonedParts(now, DEFAULT_TZ).date)
   };
 }
 

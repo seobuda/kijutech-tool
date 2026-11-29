@@ -1,6 +1,6 @@
 import { AdsAccountTabs } from '../../ads-tabs';
 
-// Google Ads · sub-pestañas de una cuenta (U16): Resumen · Términos · Planificación · Mes e informe · Acuerdo. Sin consultas:
+// Google Ads · sub-pestañas de una cuenta (U16): Resumen · Datos · Términos · Planificación · Mes e informe · Acuerdo. Sin consultas:
 // cada página comprueba el permiso y que la cuenta exista (si no, «no encontrada» debajo de las pestañas).
 export default async function AdsAccountLayout({ children, params }: { children: React.ReactNode; params: Promise<{ accountId: string }> }) {
   const { accountId } = await params;

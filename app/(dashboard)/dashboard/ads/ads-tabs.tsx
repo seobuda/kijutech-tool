@@ -1,11 +1,11 @@
 'use client';
 
 // Google Ads · navegación propia del módulo (U16). Pestañas del módulo (Hoy · Cartera · Leads · Aprendizaje · Ajustes) y,
-// dentro de una cuenta, sus sub-pestañas (Resumen · Términos · Planificación · Mes · Acuerdo). Solo enlaces: los permisos
+// dentro de una cuenta, sus sub-pestañas (Resumen · Datos · Términos · Planificación · Mes · Acuerdo). Solo enlaces: los permisos
 // los sigue comprobando cada página en el servidor; «Ajustes» se enseña solo a un administrador porque su página lo exige.
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BookOpenCheck, Briefcase, CalendarRange, Compass, Handshake, Inbox, LayoutDashboard, ListFilter, Settings2, UserRoundCheck } from 'lucide-react';
+import { BookOpenCheck, Briefcase, CalendarRange, Compass, Handshake, Inbox, LayoutDashboard, ListFilter, Settings2, Table2, UserRoundCheck } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const BASE = '/dashboard/ads';
@@ -54,6 +54,7 @@ export function AdsAccountTabs({ accountId }: { accountId: string }) {
   const root = `${BASE}/cuentas/${accountId}`;
   const tabs: Tab[] = [
     { href: root, label: 'Resumen', icon: LayoutDashboard, active: (p) => p === root },
+    { href: `${root}/datos`, label: 'Datos', icon: Table2, active: (p) => under(p, `${root}/datos`) },
     { href: `${root}/terminos`, label: 'Términos', icon: ListFilter, active: (p) => under(p, `${root}/terminos`) },
     { href: `${root}/planificacion`, label: 'Planificación', icon: Compass, active: (p) => under(p, `${root}/planificacion`) },
     { href: `${root}/mes`, label: 'Mes e informe', icon: CalendarRange, active: (p) => under(p, `${root}/mes`) },

@@ -102,6 +102,15 @@ describe('Google Ads · carga con 25 cuentas simuladas', () => {
     expect(cartera).toBeLessThan(SCREEN_MS);
     expect(ficha).toBeLessThan(SCREEN_MS);
 
+    // Pestaña Datos (29 nov): por días con comparación (90 y el tope de 400 días, que lee 800 con el anterior), por campaña
+    // y por acción de conversión. Mismo objetivo que las demás pantallas.
+    const { datosView } = await import('@/lib/ads/datos-views');
+    const datos90 = await median3('Datos: 90 días por días, con comparación', () => datosView(tid, tracked[0].id, { p: '90' }));
+    const datos400 = await median3('Datos: 400 días por días, con comparación', () => datosView(tid, tracked[0].id, { desde: '2000-01-01', hasta: '2100-01-01' }));
+    const datosCamp = await median3('Datos: por campaña, 400 días', () => datosView(tid, tracked[0].id, { desde: '2000-01-01', hasta: '2100-01-01', vista: 'campanas' }));
+    const datosConv = await median3('Datos: por acción de conversión, 90 días', () => datosView(tid, tracked[0].id, { p: '90', vista: 'conversiones' }));
+    for (const t of [datos90, datos400, datosCamp, datosConv]) expect(t).toBeLessThan(SCREEN_MS);
+
     // R10: lo que el bucle de avisos hace cada 30 s aunque no haya nada que enviar (informativo; en simulado no envía).
     // Ojo: en el proceso de pruebas el directorio del equipo no está conectado (wireApp no corre), así que routingContext
     // mide solo la configuración de reparto; el directorio real (fichas del equipo) no entra en esta cifra.
