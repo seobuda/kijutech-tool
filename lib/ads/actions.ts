@@ -20,6 +20,7 @@ import { AdsTermError, addTermListValue, buildBatch, decideProposals, removeTerm
 import { batchProposals, getBatch as getTermBatch } from '@/lib/ads/term-store';
 import { addClosure, AdsSignalError, deleteClosure, saveGoldenCase } from '@/lib/ads/signals';
 import { zonedParts } from '@/lib/ads/rules';
+import { runProbeNow } from '@/lib/ads/compat';
 
 type Ok<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 const fail = (e: unknown, fallback: string): { ok: false; error: string } => ({
@@ -97,6 +98,23 @@ export async function testAdsConnectionAction(): Promise<Ok<{ message: string; a
     return r.ok ? { ok: true, message: r.message, accounts: r.accounts } : { ok: false, error: r.message };
   } catch (e) {
     return fail(e, 'No se pudo probar la conexión');
+  }
+}
+
+/**
+ * Mejora D2 · «Pasar la sonda de compatibilidad»: cada consulta GAQL con LIMIT 1 contra una cuenta (~65 operaciones del
+ * cupo, solo lectura). Guarda qué pasa y el error literal de lo que no en el estado de los ajustes.
+ */
+export async function runAdsCompatProbeAction(accountId: string | null = null): Promise<Ok<{ message: string }>> {
+  try {
+    const user = await requirePermission('admin');
+    const r = await runProbeNow(user.tenantId, accountId ? String(accountId) : null, who(user));
+    refresh();
+    if (!r.ok) return { ok: false, error: r.error };
+    const s = r.state;
+    return { ok: true, message: `${s.passed} de ${s.queries} consultas pasan${s.failed ? `, ${s.failed} fallan` : ''}${s.complete ? '' : ` (sonda incompleta: ${s.stoppedReason})`}.` };
+  } catch (e) {
+    return fail(e, 'No se pudo pasar la sonda de compatibilidad');
   }
 }
 

@@ -30,7 +30,7 @@ import {
   type AdsSyncStateRow
 } from '@/lib/db/schema';
 import { EXPECTED_MINUTES, snapshotHash, type AdsSource } from '@/lib/ads/rules';
-import type { AdGroupPolicy, BudgetInfo, CampaignInfo, CampaignStub, ConversionActionInfo, DailyCampaignRow, DailyConversionRow, HourlyRow, ScheduleSlot, StatusRow } from '@/lib/ads/queries';
+import type { AdGroupPolicy, BudgetInfo, CampaignDates, CampaignInfo, CampaignTargets, CampaignStub, ConversionActionInfo, DailyCampaignRow, DailyConversionRow, HourlyRow, ScheduleSlot, StatusRow } from '@/lib/ads/queries';
 
 const money = (v: number | null | undefined) => (v === null || v === undefined ? null : v.toFixed(2));
 const roasText = (v: number | null) => (v === null ? null : v.toFixed(4));
@@ -235,6 +235,16 @@ export async function campaignIdMap(accountId: string): Promise<Map<string, stri
   return new Map(rows.map((r) => [r.nativeId, r.id]));
 }
 
+/** Mejora D2: lo último guardado de fechas y objetivos por campaña (si su consulta aislada falla, se mantiene). */
+export async function knownCampaignExtras(accountId: string): Promise<Map<string, CampaignDates & CampaignTargets>> {
+  const rows = await db
+    .select({ nativeId: adsCampaigns.nativeId, startDate: adsCampaigns.startDate, endDate: adsCampaigns.endDate, targetCpa: adsCampaigns.targetCpa, targetRoas: adsCampaigns.targetRoas })
+    .from(adsCampaigns)
+    .where(eq(adsCampaigns.accountId, accountId));
+  const n = (v: string | null) => (v === null || v === undefined ? null : Number(v));
+  return new Map(rows.map((r) => [r.nativeId, { startDate: r.startDate, endDate: r.endDate, targetCpa: n(r.targetCpa), targetRoas: n(r.targetRoas) }]));
+}
+
 /** Da de alta las campañas que aparecen en las métricas y no conocemos (también las ya eliminadas, R5 I10). */
 export async function ensureCampaignStubs(tenantId: string, accountId: string, stubs: CampaignStub[]): Promise<Map<string, string>> {
   const map = await campaignIdMap(accountId);
@@ -274,7 +284,7 @@ export async function upsertCampaigns(tenantId: string, accountId: string, list:
             startDate: c.startDate,
             endDate: c.endDate,
             adSchedule: schedules.get(c.nativeId) ?? null,
-            attrs: { primaryStatusReasons: c.primaryStatusReasons },
+            attrs: { primaryStatusReasons: c.primaryStatusReasons, ...(c.datesError ? { datesError: c.datesError.slice(0, 500) } : {}) },
             lastSeenAt: now
           };
         })

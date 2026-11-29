@@ -423,6 +423,9 @@ export function ruleLaunch(a: AccountInput): RuleResult {
   const yesterday = addDays(a.today, -1);
   const idx = new Map(a.daily.map((d) => [`${d.campaignNativeId}|${d.day}`, d]));
   const budgets = new Map(a.budgets.map((b) => [b.nativeId, b]));
+  // Mejora D2: sin fechas leídas hoy no se sabe qué campaña está en sus primeros 14 días: ni hallazgo ni «todo bien».
+  const datesError = a.campaigns.find((c) => c.status === 'ENABLED' && c.datesError)?.datesError;
+  if (datesError) return { outcome: 'no_comprobado', reason: `No se pudieron leer las fechas de inicio de las campañas: ${datesError}`.slice(0, 600), findings: [], dataThrough: null };
   let launching = 0;
   for (const c of a.campaigns) {
     if (c.status !== 'ENABLED' || !c.startDate) continue;

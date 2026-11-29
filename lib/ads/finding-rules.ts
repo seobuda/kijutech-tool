@@ -113,6 +113,8 @@ export type CampaignIn = {
   startDate: string | null;
   endDate: string | null;
   adSchedule: ScheduleSlot[] | null;
+  /** Mejora D2: la consulta aislada de fechas falló (error literal); las fechas son las últimas guardadas o ninguna. */
+  datesError?: string | null;
 };
 export type BudgetIn = { nativeId: string; amount: number | null; period: string | null; status: string | null };
 export type DailyIn = { campaignNativeId: string; day: string; cost: number; impressions: number; clicks: number; conversions: number };

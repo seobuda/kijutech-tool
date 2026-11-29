@@ -15,7 +15,7 @@ import 'server-only';
 //  - Modo simulado (credencial «SIM»): responde sim.ts y nunca sale a internet.
 import { createSign } from 'node:crypto';
 import { pacificDay, retryDelayMs, type ServiceAccountKey } from '@/lib/ads/rules';
-import { simMutate, simQuery, SIM_MCC } from '@/lib/ads/sim';
+import { SimApiFailure, simMutate, simQuery, SIM_MCC } from '@/lib/ads/sim';
 import { checkMutateOperations, type MutateOperation } from '@/lib/ads/write-rules';
 import type { AdsQuery, ApiRow } from '@/lib/ads/queries';
 import { bumpUsage, recordUsageError } from '@/lib/ads/store';
@@ -135,7 +135,15 @@ export async function runQuery(conn: AdsConnection, customerId: string, query: A
     const used = await bumpUsage(conn.tenantId, day);
     if (used > conn.dailyOpsBudget) throw new AdsApiError('cupo_propio', `Se ha llegado al tope propio de ${conn.dailyOpsBudget} operaciones al día; la descarga sigue mañana (se puede subir en Ajustes).`);
     try {
-      if (conn.mode === 'sim') return simQuery(customerId, query, opts.now ?? new Date());
+      if (conn.mode === 'sim') {
+        try {
+          return simQuery(customerId, query, opts.now ?? new Date());
+        } catch (e) {
+          // Mejora D2: el simulador responde también errores con la forma de Google (campo no reconocido).
+          if (e instanceof SimApiFailure) throw translateApiError(e.status, e.body);
+          throw e;
+        }
+      }
       return await callApi(conn, customerId, query, opts.signal);
     } catch (e) {
       const err = e instanceof AdsApiError ? e : new AdsApiError('red', 'Fallo de red al hablar con Google Ads.');
@@ -144,6 +152,33 @@ export async function runQuery(conn: AdsConnection, customerId: string, query: A
       await sleep(err.retryAfterMs ?? Math.min(30_000, 2000 * 2 ** (attempt - 1)));
     }
   }
+}
+
+/**
+ * Mejora D2: ¿Google rechazó la consulta por un nombre de campo que no existe en esta versión? [Códigos sin verificar en
+ * v26: `queryError.UNRECOGNIZED_FIELD` es el documentado; se aceptan también los parecidos.] Exportado para pruebas.
+ */
+export function isUnrecognizedFieldError(e: unknown): boolean {
+  return e instanceof AdsApiError && e.code === 'consulta' && /UNRECOGNIZED_FIELD|BAD_FIELD_NAME|INVALID_FIELD_NAME|UNRECOGNIZED_RESOURCE/.test(e.googleCode ?? '');
+}
+
+/**
+ * Mejora D2: la misma consulta en varias variantes de nombre de campo (p. ej. `start_date` frente a `start_date_time`).
+ * Prueba en orden y pasa a la siguiente SOLO si Google dice «campo no reconocido»; cualquier otro error sale tal cual.
+ * Cada intento cuenta en el cupo como una consulta normal. Devuelve las filas y el índice de la variante que pasó.
+ */
+export async function runQueryVariants(conn: AdsConnection, customerId: string, variants: AdsQuery[], opts: { signal?: AbortSignal; now?: Date } = {}): Promise<{ rows: ApiRow[]; variant: number }> {
+  if (!variants.length) throw new AdsApiError('consulta', 'No hay ninguna variante de la consulta.');
+  let last: unknown = null;
+  for (let i = 0; i < variants.length; i++) {
+    try {
+      return { rows: await runQuery(conn, customerId, variants[i], opts), variant: i };
+    } catch (e) {
+      if (!isUnrecognizedFieldError(e)) throw e;
+      last = e;
+    }
+  }
+  throw last;
 }
 
 async function callApi(conn: AdsConnection, customerId: string, query: AdsQuery, signal?: AbortSignal): Promise<ApiRow[]> {

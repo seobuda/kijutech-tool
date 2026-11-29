@@ -1821,3 +1821,60 @@ simulado: competidor (clínica), bajada de presupuesto propia (abogados), medici
 (reformas), festivo y curva medida (academia), sombra sin hallazgo, puntuación, interruptor, pantallas y calendario. **El
 aprobado de 4.8 (≥ 25 detectados y ≥ 21 explicados) no se alcanza todavía**: hoy 16 de 27; los 11 restantes dependen de
 datos que no existen (paso 5, paquete D, historial de la web del SEO).
+
+## Mejora D2
+
+Propuesta D2 (P0) de `docs/ads/REVISION-FABLE-29NOV.md` §1: un campo mal nombrado en la consulta de campañas tumbaba toda
+la vigilancia. GAQL rechaza la consulta entera si un campo no existe; `campaigns` alimenta la fuente `estructura`, de la
+que dependen 10 de las 11 reglas, y `campaign_status` alimenta `metricas`. Sin migración: el resultado de la sonda va en
+`ads_settings.state.compat`.
+
+**1. Consultas aisladas** (`lib/ads/queries.ts`, `lib/ads/sync.ts`; patrón de `audit-queries.ts`):
+
+| Consulta | Campos | Si falla |
+|---|---|---|
+| `campaigns` | solo campos seguros (id, nombre, estados, canal, estrategia, presupuesto) | toda `estructura` (como antes: es la crítica) |
+| `campaign_dates` | `start_date`/`end_date` **o** `start_date_time`/`end_date_time` | se mantienen las últimas fechas guardadas, cada campaña guarda `attrs.datesError` con el error literal y la regla de lanzamiento dice «no comprobado» con ese error |
+| `campaign_targets` | los cuatro objetivos anidados (`target_cpa`, `maximize_conversions`, `target_roas`, `maximize_conversion_value`) | se mantiene el último objetivo guardado |
+| `campaign_status` | sin `bidding_strategy_system_status` | toda `metricas` (como antes) |
+| `campaign_bidding_status` | `bidding_strategy_system_status` | la foto de estado del día va sin el estado de Smart Bidding |
+
+`isolated()` (sync.ts) atrapa solo errores de Google (`AdsApiError`); el cupo agotado y los errores internos siguen
+cortando como siempre. La versión de configuración de la campaña no incluye `datesError` (no es un cambio de la campaña).
+Coste: 2 operaciones más por cuenta en la estructura diaria y 1 en cada pasada de métricas (más 1 si la variante preferida
+de las fechas falla).
+
+**Decisión (no pedida):** con las fechas caídas se **mantienen las últimas guardadas** en vez de ponerlas a null, como
+proponía el informe: así un fallo pasajero no crea versiones de configuración falsas ni apaga la detección de «fecha de
+fin» en `pausado_aportaba`; la regla de lanzamiento, que es la que necesita saber qué campañas son nuevas, sí queda «no
+comprobada» (una campaña creada durante el fallo no tendría fecha). Los objetivos, igual.
+
+**2. Variante de respaldo** (`client.ts`): `runQueryVariants(conn, cid, [variantes])` prueba en orden y pasa a la
+siguiente solo si `isUnrecognizedFieldError` (código `queryError.UNRECOGNIZED_FIELD` y parecidos [sin verificar en v26]);
+cualquier otro error sale tal cual. La descarga prueba primero la variante que pasó en la sonda
+(`compat.preferred.campaign_dates`). La traducción de la respuesta acepta las dos formas.
+
+**3. Sonda de compatibilidad** (`lib/ads/compat.ts`): registro `PROBES: Record<QueryKey, ProbeDef[]>` con una entrada por
+clave de consulta de todas las familias (Q, AQ, TQ, SQ, PQ, DQ, WQ; las dos variantes de las fechas por separado); el tipo
+obliga a añadir cada consulta nueva. Parámetros de muestra (7 días cerrados, ids que no existen) y `LIMIT 1` (sustituye al
+que hubiera). Por cada una guarda `ok`, si trajo filas, el error literal, el código de Google, qué deja sin comprobar y si
+es «crítica» (las diarias no aisladas). El cupo agotado la deja `complete: false` con lo que falta sin probar. Unas 65
+operaciones; cuentan en `ads_api_usage` como cualquier consulta.
+
+- **Cuándo:** sola tras `ads.descubrir` si no hay una sonda completa con esta versión de la API y este modo
+  (`maybeProbeAfterDiscover`, nunca tumba el descubrimiento), y bajo demanda con «Pasar la sonda» en Ajustes
+  (`runAdsCompatProbeAction`, guard `admin`, prueba en `tests/seguridad.test.ts`). Se ejecuta en la propia petición (no
+  es un trabajo nuevo de la cola).
+- **Pantalla:** Google Ads → Ajustes → «Compatibilidad de las consultas»: cuenta para la sonda, botón con confirmación,
+  resumen (pasan/fallan, variante de fechas, incompleta), aviso si falla alguna crítica y tabla filtrable (solo lo que
+  falla) con el error literal.
+- **Simulado:** el simulador «no reconoce» `campaign.start_date`/`campaign.end_date` (`SIM_UNRECOGNIZED_FIELDS`) y responde
+  un error con la forma de Google (`SimApiFailure` → `translateApiError`): en «SIM» la sonda enseña una consulta que falla
+  y la descarga usa la variante de respaldo. Esto NO afirma cuál vale en v26.
+
+**Sin verificar** (§5.1 del informe, con la cuenta real): qué variante de las fechas acepta la v26, el código exacto del
+error de campo desconocido y si todas las consultas de `Q` pasan (objetivo: 100 %). La primera sonda real lo dirá.
+
+**Pruebas:** `tests/ads-compat.test.ts` (puras: consultas sin campos dudosos, unión con lo guardado, variante, regla de
+lanzamiento «no comprobada», lista y resumen de la sonda; con base de datos y simulador: sonda al descubrir, rama de
+error, cupo, estructura y métricas sanas con las aisladas caídas).
