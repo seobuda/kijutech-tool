@@ -9,7 +9,7 @@ import type { ModuleCheck } from '@/lib/core/capabilities';
 import { addDays, CORE_SOURCES, daysBetween, pacificDay, SOURCE_LABEL, sourceHealth, windowCoverage, zonedParts, type AdsSource, type SourceHealth } from '@/lib/ads/rules';
 import { clientNames, coverageRows, getSettingsRow, getUsage, listAccounts, listSyncStates } from '@/lib/ads/store';
 import { listRuleRuns, patchSettingsState } from '@/lib/ads/findings-store';
-import { blindSummary, isCredentialError, statusLine, updateBlindSince } from '@/lib/ads/avisos-rules';
+import { blindSummary, credentialScope, isHalfBlind, statusLine, updateBlindSince } from '@/lib/ads/avisos-rules';
 import { enqueueJob } from '@/lib/core/jobs';
 import type { AdsSyncStateRow } from '@/lib/db/schema';
 
@@ -102,9 +102,15 @@ export async function adsHealth(tenantId: string): Promise<ModuleCheck[]> {
   const errorsText = [...new Set(s.accounts.flatMap((a) => a.problems.map((p) => p.lastError).filter((x): x is string => Boolean(x))))].slice(0, 2).join(' | ');
   // R6c (plan del 29 nov): media cartera o más sin comprobar, o un error de credencial, permiso o token, es «crítico» (con
   // sonido): una clave revocada a media mañana deja ciegas todas las cuentas y no puede llegar como aviso silencioso.
-  // Con menos de 4 cuentas, una sola sin comprobar no es «media cartera» (revisor de la tanda 3B).
-  const halfBlind = s.total >= 4 && s.total - s.checked >= Math.ceil(s.total / 2);
-  const credential = credentialProblem(s);
+  // B2 (revisión de la tanda 3): con 2 o 3 cuentas, todas sin comprobar también es crítico (la fase que empieza); no cuenta
+  // la cuenta que solo está «sin datos» (recién seguida, aún arrancando).
+  const blind = s.accounts.filter((a) => a.problems.some((p) => p.health !== 'sin_datos')).length;
+  const halfBlind = isHalfBlind(s.total, blind);
+  // B2: «afecta a todas» solo si es la clave, el token o la MCC, o la mitad de las cuentas (mínimo 2); una cuenta suelta con
+  // permiso denegado es lo normal cuando un cliente se desvincula de la MCC: aviso, con su nombre.
+  const cred = credentialProblem(s);
+  const credential = Boolean(cred?.global);
+  const detached = cred && !cred.global ? cred.accounts : [];
   checks.push({
     key: 'ads',
     label: `Google Ads: descarga${s.mode === 'sim' ? ' (modo simulado)' : ''}`,
@@ -112,8 +118,9 @@ export async function adsHealth(tenantId: string): Promise<ModuleCheck[]> {
     detail: [
       mccDown ? `La lista de cuentas de la MCC no se descarga (${s.mcc?.lastError ?? s.mcc?.health}).` : '',
       s.headline,
-      halfBlind && !mccDown ? `La mitad de las cuentas o más están sin comprobar.` : '',
+      halfBlind && !mccDown ? (blind === s.total ? 'Ninguna cuenta se está comprobando.' : 'La mitad de las cuentas o más están sin comprobar.') : '',
       credential ? 'El último error es de credencial, permiso o token: afecta a todas las cuentas.' : '',
+      detachedText(detached),
       critical.length ? `Historial de cambios atrasado más de 7 días en: ${critical.join(', ')} (pasados 30 días se pierde).` : '',
       errorsText ? `Último error: ${errorsText}` : ''
     ]
@@ -134,10 +141,20 @@ export async function adsHealth(tenantId: string): Promise<ModuleCheck[]> {
   return checks;
 }
 
-/** ¿Alguna fuente que está fallando ahora lo hace por credencial, permiso o token? (R6c). */
-function credentialProblem(s: CoverageSummary): boolean {
-  const failing = [...(s.mcc && s.mcc.health !== 'sana' ? [s.mcc] : []), ...s.accounts.flatMap((a) => a.problems)];
-  return failing.some((p) => isCredentialError(p.lastError));
+/** ¿Alguna fuente que está fallando ahora lo hace por credencial, permiso o token, y con qué alcance? (R6c y B2). */
+function credentialProblem(s: CoverageSummary): { global: boolean; accounts: string[] } | null {
+  return credentialScope({
+    mccError: s.mcc && s.mcc.health !== 'sana' ? s.mcc.lastError : null,
+    accounts: s.accounts.map((a) => ({ name: a.name ?? a.customerId, errors: a.problems.map((p) => p.lastError) })),
+    total: s.total
+  });
+}
+
+/** B2 · texto de Salud para las cuentas sueltas que ya no son accesibles desde la MCC. */
+function detachedText(names: string[]): string {
+  if (!names.length) return '';
+  const one = names.length === 1;
+  return `${one ? `La cuenta ${names[0]} ya no es accesible` : `Las cuentas ${names.join(', ')} ya no son accesibles`} desde la MCC (¿desvinculada${one ? '' : 's'}?): si es así, deja de seguirla${one ? '' : 's'} en Google Ads → Cuentas.`;
 }
 
 /**
@@ -148,7 +165,16 @@ export async function rediscoverOnCredentialError(tenantId: string, now: Date = 
   const settings = await getSettingsRow(tenantId);
   if (!settings || settings.authMode !== 'service_account' || !settings.syncEnabled) return false;
   const states = await listSyncStates(tenantId);
-  if (!states.some((st) => st.consecutiveFailures > 0 && isCredentialError(st.lastError))) return false;
+  // B2: la misma condición que Salud: una cuenta suelta desvinculada no hace volver a descubrir cada hora.
+  const failing = states.filter((st) => st.consecutiveFailures > 0);
+  if (!failing.length) return false;
+  const tracked = await listAccounts(tenantId, { trackedOnly: true, simulated: false });
+  const scope = credentialScope({
+    mccError: failing.find((st) => st.scopeKey === '' && st.source === 'descubrir')?.lastError ?? null,
+    accounts: tracked.map((a) => ({ name: a.name ?? a.customerId, errors: failing.filter((st) => st.scopeKey === a.id).map((st) => st.lastError) })),
+    total: tracked.length
+  });
+  if (!scope?.global) return false;
   const st = (settings.state ?? {}) as Record<string, unknown>;
   const last = typeof st.avisosRedescubrir === 'string' ? Date.parse(st.avisosRedescubrir) : 0;
   if (last && now.getTime() - last < 3_600_000) return false;
@@ -176,16 +202,27 @@ export async function trackBlindRules(tenantId: string, today: string): Promise<
   return blindSummary(next, today);
 }
 
-/** R6a · la primera línea fija del parte del dueño (cuentas comprobadas, datos completos hasta ayer y cupo). */
+/** Tipos de trabajo de vigilancia: si alguno se aplaza por cupo, la herramienta se queda ciega (B3). */
+const WATCH_KINDS = ['latido', 'metricas', 'cambios'] as const;
+
+/**
+ * R6a · la primera línea fija del parte del dueño (cuentas comprobadas, datos completos hasta ayer y cupo).
+ * B3 (revisión de la tanda 3): «comprobada» = fuentes sanas **y** el día de ayer completo (a las 09:00 una pasada de las
+ * 06:30 fallida aún deja la fuente «sana», con 16 h de margen); y el cupo, el del día del Pacífico que acaba de cerrar.
+ */
 export async function parteStatusLine(tenantId: string, now: Date = new Date()): Promise<string> {
   const s = await coverageSummary(tenantId, now);
   if (!s.configured) return 'Google Ads aún no está conectado.';
   let complete = 0;
+  let checked = 0;
   const tz = new Map((await listAccounts(tenantId)).map((x) => [x.id, x.timeZone]));
   for (const a of s.accounts) {
-    const acc = { timeZone: tz.get(a.accountId) };
-    const y = addDays(zonedParts(now, acc?.timeZone || 'Europe/Madrid').date, -1);
-    if (windowCoverage(await coverageRows(a.accountId, y, y), y, y).complete) complete++;
+    const y = addDays(zonedParts(now, tz.get(a.accountId) || 'Europe/Madrid').date, -1);
+    const ok = windowCoverage(await coverageRows(a.accountId, y, y), y, y).complete;
+    if (ok) complete++;
+    if (ok && a.checked) checked++;
   }
-  return statusLine({ syncEnabled: s.syncEnabled, total: s.total, checked: s.checked, completeYesterday: complete, opsPct: (100 * s.usage.operations) / Math.max(1, s.usage.budget) });
+  const prev = await getUsage(tenantId, addDays(pacificDay(now), -1));
+  const deferredWatch = WATCH_KINDS.reduce((n, k) => n + (prev.byKind.aplazadas?.[k] ?? 0), 0);
+  return statusLine({ syncEnabled: s.syncEnabled, total: s.total, checked, completeYesterday: complete, opsPctYesterday: (100 * prev.operations) / Math.max(1, s.usage.budget), deferredWatch });
 }

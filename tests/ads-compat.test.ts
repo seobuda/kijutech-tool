@@ -14,7 +14,7 @@ import { db } from '@/lib/db/drizzle';
 import { adsApiUsage, adsCampaigns, adsCampaignStatusDaily, adsSyncState, jobs, tenants } from '@/lib/db/schema';
 import { CAMPAIGN_DATES_VARIANTS, mergeBiddingStatus, mergeCampaignExtras, parseCampaignDates, parseCampaignTargets, Q, type CampaignInfo, type StatusRow } from '@/lib/ads/queries';
 import { AdsApiError, isUnrecognizedFieldError, runQueryVariants, translateApiError } from '@/lib/ads/client';
-import { PROBE_JOB, probeEntries, preferredDatesVariant, queueProbeNow, readCompat, runProbeNow, summarizeProbe, withLimit1, type CompatResult } from '@/lib/ads/compat';
+import { pickProbeAccounts, PROBE_JOB, probeEntries, preferredDatesVariant, queueProbeNow, readCompat, runProbeNow, summarizeProbe, withLimit1, type CompatResult } from '@/lib/ads/compat';
 import { DEFAULT_THRESHOLDS, type AccountInput, type CampaignIn } from '@/lib/ads/finding-rules';
 import { ruleLaunch } from '@/lib/ads/signal-rules';
 import { addDays, pacificDay, SOURCES, type AdsSource, type SourceHealth } from '@/lib/ads/rules';
@@ -237,6 +237,26 @@ describe('ads D2: con el simulador y la base de datos real (cuenta de prueba)', 
     await syncStructure(tid, acc.id);
     const camps = await db.select().from(adsCampaigns).where(eq(adsCampaigns.accountId, acc.id));
     expect(camps.some((c) => (c.attrs as { datesError?: string }).datesError)).toBe(false);
+  });
+
+  it('P1-1: la segunda cuenta de la sonda se puede elegir (distinta de la primera y del modo actual)', async () => {
+    const accs = (await store.listAccounts(tid, { simulated: true })).filter((a) => a.status === 'ENABLED');
+    expect(accs.length).toBeGreaterThanOrEqual(2);
+    const [a, b] = accs;
+    const pick = await pickProbeAccounts(tid, true, a.id, new Date(), b.id);
+    expect(pick?.first.id).toBe(a.id);
+    expect(pick?.second?.id).toBe(b.id);
+    // Igual a la primera o inexistente: no hay pareja.
+    expect(await pickProbeAccounts(tid, true, a.id, new Date(), a.id)).toBeNull();
+    expect(await pickProbeAccounts(tid, true, a.id, new Date(), '00000000-0000-0000-0000-000000000000')).toBeNull();
+    // El botón valida antes de encolar.
+    await ageCompat();
+    expect(await queueProbeNow(tid, a.id, 'prueba', a.id)).toMatchObject({ ok: false, error: expect.stringMatching(/distinta de la primera/) });
+    expect(await queueProbeNow(tid, null, 'prueba', b.id)).toMatchObject({ ok: false, error: expect.stringMatching(/primera cuenta/) });
+    expect(await queueProbeNow(tid, a.id, 'prueba', b.id)).toMatchObject({ ok: true });
+    const [job] = (await probeJobs()).filter((j) => j.status === 'pendiente');
+    expect(job.payload).toMatchObject({ accountId: a.id, secondAccountId: b.id });
+    await db.delete(jobs).where(and(eq(jobs.tenantId, tid), eq(jobs.kind, PROBE_JOB)));
   });
 
   it('el cupo propio corta la sonda: queda incompleta y lo que falta, sin probar', async () => {

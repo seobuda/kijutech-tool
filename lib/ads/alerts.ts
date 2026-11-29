@@ -40,6 +40,8 @@ import {
   parteDue,
   rankForCap,
   responseButtons,
+  shadowCountsLine,
+  STATUS_LINE_FAILED,
   type Channels,
   type PersonTarget,
   type Recipient,
@@ -401,13 +403,22 @@ async function parteHtml(tenantId: string, now: Date, target: PersonTarget, name
   const owner = target === 'dueno';
   const cut = morningCut(items.map((f) => ({ id: f.id, severity: f.severity, firstSeenAt: f.firstSeenAt, exposure: f.exposure === null ? null : Number(f.exposure), fyi: Boolean((f.evidence as { fyi?: boolean }).fyi), accountName: f.accountName, title: f.title })));
   const line = (f: { accountName: string | null; title: string }) => `• ${esc(f.accountName ?? '')}: ${esc(f.title)}`;
-  const status = owner ? await parteStatusLine(tenantId, now).catch(() => null) : null;
+  // B3 (revisión de la tanda 3): si el estado no se puede calcular, el parte lo dice (nunca sale sin la línea en silencio).
+  const status = owner ? await parteStatusLine(tenantId, now).catch(() => STATUS_LINE_FAILED) : null;
+  // P1-4: en sombra, la cifra de las últimas 24 h (lo que habría llegado), que invita a abrir Hoy.
+  const shadowLine =
+    owner && o.shadow
+      ? await listFindings(tenantId, { includeClosedDays: 2 })
+          .then((rows) => shadowCountsLine(rows.filter((f) => !f.simulated), now))
+          .catch(() => null)
+      : null;
   const url = baseUrl() ? `${baseUrl().replace(/\/+$/, '')}/dashboard/ads` : null;
   return [
     `<b>Google Ads · parte de hoy${owner ? '' : ` para ${esc(name)}`}</b>`,
     status ? esc(status) : '',
     owner && weekday === 1 && o.blind.rules ? `⚠️ ${o.blind.rules} regla${o.blind.rules > 1 ? 's llevan' : ' lleva'} más de 7 días sin poder comprobarse en ${o.blind.accounts} cuenta${o.blind.accounts > 1 ? 's' : ''}: mira Google Ads → Ajustes (reglas «no comprobado»).` : '',
     o.shadow ? '\n<i>Modo sombra: los hallazgos no se envían; están en Google Ads → Hoy.</i>' : '',
+    shadowLine ? esc(shadowLine) : '',
     !o.shadow && !items.length ? '\nHoy no hay nada que decidir.' : '',
     cut.decisions.length ? `\n<b>Por decidir</b>\n${cut.decisions.map(line).join('\n')}` : '',
     cut.fyi.length ? `\n<b>Para que lo sepas</b>\n${cut.fyi.map(line).join('\n')}` : '',

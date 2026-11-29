@@ -107,10 +107,10 @@ export async function testAdsConnectionAction(): Promise<Ok<{ message: string; a
  * cupo, solo lectura). Guarda qué pasa y el error literal de lo que no en el estado de los ajustes.
  * Lote 3A (N4): ya no corre dentro de la petición: se encola el trabajo «ads.sonda».
  */
-export async function runAdsCompatProbeAction(accountId: string | null = null): Promise<Ok<{ message: string }>> {
+export async function runAdsCompatProbeAction(accountId: string | null = null, secondAccountId: string | null = null): Promise<Ok<{ message: string }>> {
   try {
     const user = await requirePermission('admin');
-    const r = await queueProbeNow(user.tenantId, accountId ? String(accountId) : null, who(user));
+    const r = await queueProbeNow(user.tenantId, accountId ? String(accountId) : null, who(user), secondAccountId ? String(secondAccountId) : null);
     refresh();
     if (!r.ok) return { ok: false, error: r.error };
     return { ok: true, message: r.message };

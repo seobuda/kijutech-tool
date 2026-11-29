@@ -578,7 +578,10 @@ export function estimateK(days: { x: number; e: number }[], fallback: number): n
 
 // --- Regla 15: nuestra fuente sin datos (MED-00) ------------------------------------------------------------------------
 
-export function ruleSourceHealth(a: AccountInput): RuleResult {
+/** Lo que necesita la regla 15 (B4: se evalúa también sola, desde el planificador, sin la foto entera de la cuenta). */
+export type SourceHealthInput = Pick<AccountInput, 'accountId' | 'name' | 'today' | 'now' | 'firstSeenAt' | 'health' | 'sourceDetail'>;
+
+export function ruleSourceHealth(a: SourceHealthInput): RuleResult {
   // «Sin datos» en una cuenta vista hace menos de 24 h es que está arrancando (sus primeros trabajos aún no terminaron).
   const starting = Boolean(a.firstSeenAt && a.now.getTime() - a.firstSeenAt.getTime() < 24 * 3_600_000);
   const bad = CORE_SOURCES.filter((s) => {
@@ -1099,6 +1102,35 @@ export function reportingLagDays(x: Pick<ActionIn, 'type'>): number {
 }
 
 /**
+ * E6 (revisión de la tanda 3): las subidas (`UPLOAD_*`, Salesforce, ventas en tienda) no tienen un retraso fijo: depende de
+ * cada cuánto sube alguien el archivo o el CRM. Con una subida semanal, los últimos días siempre están a cero.
+ */
+export function isBatchUpload(x: Pick<ActionIn, 'type'>): boolean {
+  return /^(UPLOAD|SALESFORCE|STORE_SALES)/.test(String(x.type ?? ''));
+}
+export const UPLOAD_LAG_MIN = 2;
+export const UPLOAD_LAG_MAX = 10;
+
+/**
+ * E6 · retraso de una subida: el mayor hueco entre días con conversiones de sus 8 semanas de base (sin los últimos
+ * `UPLOAD_LAG_MAX` días, que pueden estar aún sin subir), acotado entre 2 y 10. Las demás acciones, `reportingLagDays`.
+ * Es una estimación: mientras no se mida el retraso real, una subida nunca pasa de «sospecha» (ver `ruleMeasurementBroken`).
+ */
+export function actionLagDays(x: Pick<ActionIn, 'type'>, conv: (day: string) => number, covered: Set<string>, today: string): number {
+  if (!isBatchUpload(x)) return reportingLagDays(x);
+  const to = addDays(today, -1 - UPLOAD_LAG_MAX);
+  const from = addDays(to, -55);
+  let prev: string | null = null;
+  let gap = 0;
+  for (let d = from; d <= to; d = addDays(d, 1)) {
+    if (!covered.has(d) || !(conv(d) > 0)) continue;
+    if (prev) gap = Math.max(gap, Math.round((Date.parse(`${d}T00:00:00Z`) - Date.parse(`${prev}T00:00:00Z`)) / 86_400_000));
+    prev = d;
+  }
+  return Math.min(UPLOAD_LAG_MAX, Math.max(UPLOAD_LAG_MIN, gap));
+}
+
+/**
  * Días seguidos a cero hasta ayer (solo días cubiertos: uno sin cubrir corta la racha), su base de 8 semanas por fecha de
  * conversión y la probabilidad de ese cero DÍA A DÍA (mejora D1): la esperanza de cada día de la racha son sus clics por
  * la tasa de la base. Mejora N2: con `lagDays` > 0 la racha termina `lagDays` días antes de ayer (esos días aún no han
@@ -1299,8 +1331,9 @@ export function ruleMeasurementBroken(a: AccountInput): RuleResult {
   // N5: series que sí se pudieron probar (con racha o sin ella).
   let probed = 0;
 
-  const judge = (z: Extract<ZeroRunTest, { status: 'probada' }>, label: string, causeKey: string, scope: { action: string | null; actions?: string[] }) => {
-    const alarm = z.p0 < a.t.medicionAlfa;
+  const judge = (z: Extract<ZeroRunTest, { status: 'probada' }>, label: string, causeKey: string, scope: { action: string | null; actions?: string[]; upload?: boolean }) => {
+    // E6: una subida (retraso estimado, no medido) no pasa de «sospecha»: necesita una segunda señal para avisar.
+    const alarm = z.p0 < a.t.medicionAlfa && !scope.upload;
     const signals = measurementSignals(a, z.runFrom, yesterday);
     if (!alarm) {
       if (z.p0 >= a.t.medicionAlfaSospecha || z.run < 2) return;
@@ -1326,6 +1359,7 @@ export function ruleMeasurementBroken(a: AccountInput): RuleResult {
         lines: [
           `Última conversión antes del ${z.runFrom} (contadas por fecha de conversión).`,
           ...(z.lagDays ? [`Se ignoran los últimos ${z.lagDays} días: esta acción llega con retraso (importada de Analytics o subida desde fuera).`] : []),
+          ...(scope.upload ? ['Se sube desde fuera (archivo o CRM) y no se sabe cada cuánto: como mucho es una sospecha hasta que se mida su retraso.'] : []),
           `Con ${Math.round(z.clicksRun)} clics y su tasa de las 8 semanas previas (${(z.rate * 100).toFixed(2)} %), lo esperado eran ${z.mu.toFixed(1)} conversiones.`,
           `Probabilidad de un cero así en una cuenta sana: ${pctText(z.p0)} (binomial negativa día a día, ${kText(z.ki)}).`,
           ...(z.highClicks ? ['Los clics de estos días son más del doble de lo normal: además de la etiqueta, mira si es tráfico basura (una palabra clave muy amplia, la red de display) o si los anuncios llevan a una página equivocada.'] : []),
@@ -1342,11 +1376,13 @@ export function ruleMeasurementBroken(a: AccountInput): RuleResult {
     );
   };
 
+  // E6: retraso de cada acción (el de las subidas, por el hueco de su base).
+  const lagOf = (act: ActionIn) => actionLagDays(act, (day) => convIdx.get(`${act.resourceName}|${day}`) ?? 0, a.covered, a.today);
   for (const act of primary) {
     const conv = (day: string) => convIdx.get(`${act.resourceName}|${day}`) ?? 0;
     const label = act.name ?? act.resourceName;
     const causeKey = `medicion:${a.accountId}:${act.resourceName}`.slice(0, 300);
-    const z = zeroRunTest(a, conv, clicksOn, a.t.medicionMinConversiones, reportingLagDays(act));
+    const z = zeroRunTest(a, conv, clicksOn, a.t.medicionMinConversiones, lagOf(act));
     if (z.status === 'pocos') {
       thin.push(`${label} (${Math.round(z.convBase)} en 8 semanas)`);
       unchecked.push(causeKey);
@@ -1355,7 +1391,7 @@ export function ruleMeasurementBroken(a: AccountInput): RuleResult {
       unchecked.push(causeKey);
     } else {
       probed++;
-      if (z.status === 'probada') judge(z, label, causeKey, { action: act.resourceName });
+      if (z.status === 'probada') judge(z, label, causeKey, { action: act.resourceName, upload: isBatchUpload(act) });
     }
   }
 
@@ -1371,7 +1407,7 @@ export function ruleMeasurementBroken(a: AccountInput): RuleResult {
     const names = primary.map((x) => x.name ?? x.resourceName);
     const label = names.length > 3 ? `${names.slice(0, 3).join(', ')} y ${names.length - 3} más` : names.join(', ');
     // N2: la suma espera a la más lenta (prudente: retrasa la alarma, nunca la adelanta).
-    const z = zeroRunTest(a, sum, clicksOn, a.t.medicionMinConversionesCuenta, Math.max(0, ...primary.map(reportingLagDays)));
+    const z = zeroRunTest(a, sum, clicksOn, a.t.medicionMinConversionesCuenta, Math.max(0, ...primary.map(lagOf)));
     if (z.status === 'pocos') {
       wholeThin = true;
       unchecked.push(wholeKey);
@@ -1380,7 +1416,7 @@ export function ruleMeasurementBroken(a: AccountInput): RuleResult {
       unchecked.push(wholeKey);
     } else if (z.status === 'probada') {
       probed++;
-      judge(z, label, wholeKey, { action: null, actions: primary.map((x) => x.resourceName) });
+      judge(z, label, wholeKey, { action: null, actions: primary.map((x) => x.resourceName), upload: primary.some(isBatchUpload) });
       if (!findings.length && thin.length) wholeNote = 'la cuenta entera sí se comprobó (suma de sus acciones principales)';
     } else {
       probed++;

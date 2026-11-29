@@ -24,6 +24,8 @@ export function CompatView({ compat, accounts, simulated }: { compat: CompatStat
   const router = useRouter();
   const [pending, start] = useTransition();
   const [accountId, setAccountId] = useState(accounts[0]?.id ?? '');
+  // P1-1: la segunda cuenta, elegible (día 0: sin gasto guardado, la herramienta no sabría cuál es).
+  const [secondId, setSecondId] = useState('');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [onlyFailed, setOnlyFailed] = useState(Boolean(compat?.failed));
   const rows = useMemo(() => (compat?.results ?? []).filter((r) => !onlyFailed || r.ok !== true), [compat, onlyFailed]);
@@ -31,7 +33,7 @@ export function CompatView({ compat, accounts, simulated }: { compat: CompatStat
   const probe = () => {
     if (!window.confirm(`¿Pasar la sonda? Son unas ${compat?.results.length ?? 65} consultas de solo lectura (y algunas más en una segunda cuenta para lo que salga sin filas) que cuentan en el cupo diario de operaciones, como trabajo de fondo: si el cupo va justo, espera al día siguiente.`)) return;
     start(async () => {
-      const r = await runAdsCompatProbeAction(accountId || null);
+      const r = await runAdsCompatProbeAction(accountId || null, secondId && secondId !== accountId ? secondId : null);
       setMsg(r.ok ? { ok: true, text: r.message } : { ok: false, text: r.error });
       router.refresh();
     });
@@ -47,13 +49,28 @@ export function CompatView({ compat, accounts, simulated }: { compat: CompatStat
       <div className="flex flex-wrap items-end gap-3 px-5 py-4">
         {accounts.length > 0 && (
           <label className="text-sm">
-            <span className="mb-1 block text-xs text-muted-foreground">Primera cuenta para la sonda (la segunda la elige la herramienta)</span>
+            <span className="mb-1 block text-xs text-muted-foreground">Primera cuenta para la sonda</span>
             <select aria-label="Cuenta para la sonda" className="w-full max-w-72 rounded-md border bg-background px-2 py-1.5" value={accountId} disabled={pending} onChange={(e) => setAccountId(e.target.value)}>
               {accounts.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.label}
                 </option>
               ))}
+            </select>
+          </label>
+        )}
+        {accounts.length > 1 && (
+          <label className="text-sm">
+            <span className="mb-1 block text-xs text-muted-foreground">Segunda cuenta (repite lo que salga sin filas)</span>
+            <select aria-label="Segunda cuenta para la sonda" className="w-full max-w-72 rounded-md border bg-background px-2 py-1.5" value={secondId} disabled={pending} onChange={(e) => setSecondId(e.target.value)}>
+              <option value="">La elige la herramienta (más gasto en Performance Max)</option>
+              {accounts
+                .filter((a) => a.id !== accountId)
+                .map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.label}
+                  </option>
+                ))}
             </select>
           </label>
         )}

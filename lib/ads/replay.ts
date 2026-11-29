@@ -175,7 +175,8 @@ export function levelOf(d: { channel: string; data: Record<string, unknown> }): 
 export function replayAccount(h: AccountInput, defs: RuleDef[], from: string, to: string, changeDayOf: (d: Date) => string): AccountReplay {
   const rules: Partial<Record<FindingKind, RuleTally>> = {};
   for (const d of defs) rules[d.kind] = emptyTally();
-  const alive = new Map<string, FindingKind>();
+  // Por causa viva: su regla y el canal con el que salió (B1: si escala del parte a interrupción, esa interrupción cuenta).
+  const alive = new Map<string, { kind: FindingKind; channel: Channel }>();
   let days = 0;
   for (let day = from; day <= to; day = addDays(day, 1)) {
     days++;
@@ -198,8 +199,24 @@ export function replayAccount(h: AccountInput, defs: RuleDef[], from: string, to
     const drafts = [...results.values()].flatMap((r) => r.findings);
     const { emit, suppressed } = applyPrecedence(drafts);
     for (const d of emit) {
-      if (alive.has(d.causeKey)) continue;
-      alive.set(d.causeKey, d.kind);
+      const prev = alive.get(d.causeKey);
+      if (prev) {
+        // B1 (revisión de la tanda 3): un hallazgo vivo que pasa del parte a interrupción (p. ej. sospecha → alarma de la
+        // regla 12) interrumpe en la vida real (`touch` le cambia el canal y `pendingInterruptions` lo recoge): cuenta como
+        // interrupción, sin ser un episodio nuevo.
+        if (prev.channel === 'parte' && d.channel === 'interrupcion') {
+          prev.channel = 'interrupcion';
+          const t = rules[d.kind];
+          if (!t) continue;
+          t.interrupciones++;
+          const level = levelOf(d);
+          t.levels[level] = (t.levels[level] ?? 0) + 1;
+          t.examples.push({ id: exampleId(d.causeKey, day), day, title: d.title.slice(0, 140), channel: d.channel, level, confidence: d.confidence });
+          if (t.examples.length > EXAMPLES_PER_RULE) t.examples.shift();
+        }
+        continue;
+      }
+      alive.set(d.causeKey, { kind: d.kind, channel: d.channel });
       const t = rules[d.kind];
       if (!t) continue;
       t.episodes++;
@@ -212,7 +229,7 @@ export function replayAccount(h: AccountInput, defs: RuleDef[], from: string, to
     }
     // Lo tapado por precedencia que ya estaba vivo sigue vivo (como en la evaluación real).
     const seen = new Set([...emit.map((d) => d.causeKey), ...suppressed.map((s) => s.draft.causeKey)]);
-    for (const [cause, kind] of [...alive]) {
+    for (const [cause, { kind }] of [...alive]) {
       const r = results.get(kind);
       if (!r || r.outcome === 'no_comprobado' || r.uncheckedCauses?.includes(cause)) continue;
       if (!seen.has(cause)) alive.delete(cause);
@@ -228,21 +245,39 @@ export function replayDefs(changeDayOf: (d: Date) => string): RuleDef[] {
 
 // --- Veredicto por regla y carga por cuenta (puro) ----------------------------------------------------------------------
 
-export type Verdict = 'lista' | 'ruidosa' | 'sin_datos' | 'no_se_puede';
-export type RuleVerdict = { kind: FindingKind; verdict: Verdict; text: string; episodes: number; interruptionsPerAccountMonth: number | null; partePerAccountWeek: number | null; checked: number; marks: { real: number; falsa: number } };
+export type Verdict = 'lista' | 'poca_prueba' | 'ruidosa' | 'sin_datos' | 'no_se_puede';
+export type RuleVerdict = { kind: FindingKind; verdict: Verdict; text: string; episodes: number; interruptionsPerAccountMonth: number | null; partePerAccountWeek: number | null; checked: number; marks: { real: number; falsa: number }; /** Lo más que puede interrumpir con estos datos (95 %). */ upperBoundMonth: number | null };
 
-/** Interrupciones por cuenta y mes a partir de las que una regla es «demasiado ruidosa» (objetivo del plan: < 1 en total). */
-export const NOISY_INTERRUPTIONS_MONTH = 1;
+/**
+ * Interrupciones por cuenta y mes a partir de las que una regla es «demasiado ruidosa». E7 (revisión de la tanda 3): 0,34
+ * (una por cuenta y trimestre, la condición de la semana 4 del encendido); con 1 por regla, ocho reglas «listas» sumaban
+ * 7 al mes. El total por cuenta lo sigue vigilando `accountLoad` (< 1 al mes).
+ */
+export const NOISY_INTERRUPTIONS_MONTH = 0.34;
 /** Hallazgos del parte por cuenta y semana a partir de los que una regla es «demasiado ruidosa» (objetivo total: < 4). */
 export const NOISY_PARTE_WEEK = 1;
-/** Días comprobados (sumando cuentas) por debajo de los que no hay datos para decir nada. */
-export const MIN_CHECKED_DAYS = 28;
+/** Días comprobados (sumando cuentas) por debajo de los que no hay datos para decir nada (E7: de 28 a 60). */
+export const MIN_CHECKED_DAYS = 60;
 
 const dec = (v: number) => (Math.round(v * 100) / 100).toFixed(2).replace('.', ',');
 
+/** Límite superior unilateral al 95 % de una cuenta de Poisson con k sucesos (0 → 3, la «regla del 3»). */
+const POISSON_UPPER_95 = [3.0, 4.74, 6.3, 7.75, 9.15, 10.51, 11.84, 13.15, 14.44, 15.71, 16.96];
+/**
+ * E7: cota superior al 95 % de las interrupciones por cuenta y mes con `ints` saltos en `checked` días-cuenta. Con pocos
+ * días la cota es alta: la repetición descarta reglas ruidosas, pero con 2 cuentas no demuestra que una regla sea
+ * silenciosa (con 0 saltos hacen falta unos 265 días-cuenta para bajar de 0,34).
+ */
+export function interruptionUpperBound(ints: number, checked: number): number {
+  if (checked <= 0) return Infinity;
+  const k = Math.max(0, Math.round(ints));
+  const upper = k < POISSON_UPPER_95.length ? POISSON_UPPER_95[k] : k + 1.96 * Math.sqrt(k) + 1;
+  return upper / (checked / 30);
+}
+
 /** Recomendación para una regla con la repetición de todas las cuentas y las marcas «era real» / «falsa». */
 export function ruleVerdict(kind: FindingKind, accounts: AccountReplay[], marks: Record<string, CalibrationMark>): RuleVerdict {
-  const base = { kind, episodes: 0, interruptionsPerAccountMonth: null, partePerAccountWeek: null, checked: 0, marks: { real: 0, falsa: 0 } };
+  const base = { kind, episodes: 0, interruptionsPerAccountMonth: null, partePerAccountWeek: null, checked: 0, marks: { real: 0, falsa: 0 }, upperBoundMonth: null };
   if (NOT_REPLAYABLE[kind]) return { ...base, verdict: 'no_se_puede', text: `No se puede repetir: ${NOT_REPLAYABLE[kind]}` };
   const ts = accounts.map((a) => a.rules[kind]).filter((t): t is RuleTally => Boolean(t));
   const checked = ts.reduce((s, t) => s + t.checked, 0);
@@ -253,25 +288,26 @@ export function ruleVerdict(kind: FindingKind, accounts: AccountReplay[], marks:
   for (const t of ts) for (const ex of t.examples) if (marks[ex.id]) m[marks[ex.id]]++;
   if (checked < MIN_CHECKED_DAYS) {
     const why = ts.find((t) => t.lastUnchecked)?.lastUnchecked;
-    return { ...base, checked, episodes, marks: m, verdict: 'sin_datos', text: `Sin datos: solo se pudo comprobar ${checked} día${checked === 1 ? '' : 's'} sumando todas las cuentas${why ? ` (último motivo: ${why})` : ''}. No se puede decir si es ruidosa.` };
+    return { ...base, checked, episodes, marks: m, verdict: 'sin_datos', text: `Sin datos: solo se pudo comprobar ${checked} día${checked === 1 ? '' : 's'} sumando todas las cuentas${why ? ` (último motivo: ${why})` : ''}. Hacen falta ${MIN_CHECKED_DAYS} para decir si es ruidosa.` };
   }
   const im = ints / (checked / 30);
   const pw = parte / (checked / 7);
+  const ub = interruptionUpperBound(ints, checked);
   const nums = `${episodes} vez${episodes === 1 ? '' : 'es'} en ${checked} días-cuenta: ${dec(im)} interrupciones por cuenta y mes y ${dec(pw)} avisos del parte por cuenta y semana`;
+  const bound = `Con estos datos, como mucho ${dec(ub)} interrupciones por cuenta y mes`;
   const falseMostly = m.falsa >= 2 && m.falsa >= m.real;
+  const common = { ...base, checked, episodes, marks: m, interruptionsPerAccountMonth: im, partePerAccountWeek: pw, upperBoundMonth: ub };
   if (im >= NOISY_INTERRUPTIONS_MONTH || pw >= NOISY_PARTE_WEEK || falseMostly) {
-    const why = [im >= NOISY_INTERRUPTIONS_MONTH ? `interrumpe ${dec(im)} veces por cuenta y mes (el objetivo es menos de 1 en total)` : '', pw >= NOISY_PARTE_WEEK ? `ocupa ${dec(pw)} avisos del parte por cuenta y semana` : '', falseMostly ? `${m.falsa} de ${m.real + m.falsa} ejemplos marcados eran falsas alarmas` : ''].filter(Boolean).join('; ');
-    return { ...base, checked, episodes, marks: m, interruptionsPerAccountMonth: im, partePerAccountWeek: pw, verdict: 'ruidosa', text: `Demasiado ruidosa: ${why}. ${nums}.` };
+    const why = [im >= NOISY_INTERRUPTIONS_MONTH ? `interrumpe ${dec(im)} veces por cuenta y mes (el límite por regla es una por trimestre, ${dec(NOISY_INTERRUPTIONS_MONTH)} al mes)` : '', pw >= NOISY_PARTE_WEEK ? `ocupa ${dec(pw)} avisos del parte por cuenta y semana` : '', falseMostly ? `${m.falsa} de ${m.real + m.falsa} ejemplos marcados eran falsas alarmas` : ''].filter(Boolean).join('; ');
+    return { ...common, verdict: 'ruidosa', text: `Demasiado ruidosa: ${why}. ${nums}.` };
+  }
+  if (ub > NOISY_INTERRUPTIONS_MONTH) {
+    return { ...common, verdict: 'poca_prueba', text: `Sin ruido, pero poca prueba: ${nums}. ${bound}, por encima del límite de ${dec(NOISY_INTERRUPTIONS_MONTH)}: hacen falta más cuentas o más días para decir que es silenciosa.` };
   }
   return {
-    ...base,
-    checked,
-    episodes,
-    marks: m,
-    interruptionsPerAccountMonth: im,
-    partePerAccountWeek: pw,
+    ...common,
     verdict: 'lista',
-    text: episodes ? `Lista para encender: ${nums}. Marca los ejemplos como «era real» o «falsa» para confirmarlo.` : `Lista para encender, pero no habría saltado nunca en ${checked} días-cuenta: no hay prueba de que detecte algo (guarda un caso de oro si conoces uno).`
+    text: episodes ? `Lista para encender: ${nums}. ${bound}. Marca los ejemplos como «era real» o «falsa» para confirmarlo.` : `Lista para encender, pero no habría saltado nunca en ${checked} días-cuenta: no hay prueba de que detecte algo (guarda un caso de oro si conoces uno). ${bound}.`
   };
 }
 

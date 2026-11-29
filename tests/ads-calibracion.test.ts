@@ -9,6 +9,7 @@
 // Reglas puras y el simulador (sin red; la base solo la carga el módulo).
 import { describe, expect, it } from 'vitest';
 import {
+  actionLagDays,
   DEFAULT_THRESHOLDS,
   inflationSignals,
   measurementSignals,
@@ -189,6 +190,34 @@ describe('N2: las acciones importadas o subidas no cuentan sus dos últimos día
   });
 });
 
+describe('E6: el retraso de las subidas sale de su base y no pasan de «sospecha»', () => {
+  it('retraso = mayor hueco entre días con conversiones de la base, acotado entre 2 y 10; las demás, como antes', () => {
+    const UP = act(1, { type: 'UPLOAD_CLICKS' });
+    const cov = new Set(days(240));
+    // Conversiones cada 6 días → hueco 6.
+    const every6 = (d: string) => (Math.round(Date.parse(`${d}T00:00:00Z`) / 86_400_000) % 6 === 0 ? 5 : 0);
+    expect(actionLagDays(UP, every6, cov, TODAY)).toBe(6);
+    // Todos los días → 1, acotado a 2; cada 20 días → 10.
+    expect(actionLagDays(UP, () => 2, cov, TODAY)).toBe(2);
+    expect(actionLagDays(UP, (d) => (Math.round(Date.parse(`${d}T00:00:00Z`) / 86_400_000) % 20 === 0 ? 5 : 0), cov, TODAY)).toBe(10);
+    expect(actionLagDays(act(1, { type: 'SALESFORCE' }), every6, cov, TODAY)).toBe(6);
+    // Analytics y etiqueta web: sin cambios (2 y 0).
+    expect(actionLagDays(act(1, { type: 'GOOGLE_ANALYTICS_4_CUSTOM' }), every6, cov, TODAY)).toBe(2);
+    expect(actionLagDays(act(1, { type: 'WEBPAGE' }), every6, cov, TODAY)).toBe(0);
+  });
+
+  it('una subida con una racha clara a cero no es alarma: sin segunda señal no sale; la misma de etiqueta web, sí', () => {
+    const UP = act(1, { type: 'UPLOAD_CLICKS', name: 'Lead cualificado (CRM)' });
+    const s = series(120, () => 40, (_a, d) => (d >= '2026-11-12' ? 0 : 3), [UP]);
+    const r = ruleMeasurementBroken(input({ ...s, actions: [UP] }));
+    expect(r.findings.filter((x) => x.data.branch === 'cero')).toHaveLength(0);
+    expect(r.reason ?? '').toMatch(/sospecha sin segunda señal/);
+    const WEB = act(1, { type: 'WEBPAGE' });
+    const w = ruleMeasurementBroken(input({ ...series(120, () => 40, (_a, d) => (d >= '2026-11-12' ? 0 : 3), [WEB]), actions: [WEB] }));
+    expect(w.findings.find((x) => x.data.branch === 'cero')?.data.level).toBe('alarma');
+  });
+});
+
 // --- N5: clics fuera de banda ---------------------------------------------------------------------------------------------
 
 describe('N5: clics fuera de su banda', () => {
@@ -290,15 +319,51 @@ describe('N1: foto «como si hoy fuera el día X»', () => {
     expect(replayAccount(h, defs, addDays(TODAY, -90), YESTERDAY, utcDay)).toEqual(r);
   });
 
+  it('B1: un hallazgo que empieza en el parte y escala a interrupción cuenta esa interrupción (un solo episodio)', () => {
+    // Regla de prueba: sospecha (parte) del 2026-11-01 al 03, alarma (interrupción) del 04 al 06, misma causa.
+    const draft = (channel: 'parte' | 'interrupcion', level: string) => ({ kind: 'medicion_rota' as const, scope: 'cuenta' as const, campaignNativeId: null, causeKey: 'medicion:a:1', channel, recipient: 'gestor' as const, severity: 'alta' as never, fyi: false, title: `medición ${level}`, lines: [], data: { branch: 'cero', level }, exposure: null, confidence: 'alta' as const });
+    const def = {
+      kind: 'medicion_rota' as const,
+      sources: [] as AdsSource[],
+      windowDays: 0,
+      cadence: 'diaria' as never,
+      run: (a: AccountInput) => {
+        const d = a.today;
+        const findings = d >= '2026-11-01' && d <= '2026-11-03' ? [draft('parte', 'sospecha')] : d >= '2026-11-04' && d <= '2026-11-06' ? [draft('interrupcion', 'alarma')] : [];
+        return { outcome: findings.length ? ('hallazgo' as never) : ('ok' as never), reason: null, findings, dataThrough: null };
+      }
+    };
+    const r = replayAccount(input(), [def], '2026-10-28', '2026-11-10', utcDay).rules.medicion_rota!;
+    expect(r.episodes).toBe(1);
+    expect(r.parte).toBe(1);
+    expect(r.interrupciones).toBe(1);
+    expect(r.levels).toEqual({ 'cero · sospecha': 1, 'cero · alarma': 1 });
+    expect(r.examples.map((e) => [e.day, e.channel])).toEqual([['2026-11-01', 'parte'], ['2026-11-04', 'interrupcion']]);
+    // Al revés (de interrupción a parte) no suma nada más: ya interrumpió.
+    const back = { ...def, run: (a: AccountInput) => { const d = a.today; const findings = d >= '2026-11-01' && d <= '2026-11-03' ? [draft('interrupcion', 'alarma')] : d >= '2026-11-04' && d <= '2026-11-06' ? [draft('parte', 'sospecha')] : []; return { outcome: (findings.length ? 'hallazgo' : 'ok') as never, reason: null, findings, dataThrough: null }; } };
+    const rb = replayAccount(input(), [back], '2026-10-28', '2026-11-10', utcDay).rules.medicion_rota!;
+    expect([rb.episodes, rb.parte, rb.interrupciones]).toEqual([1, 0, 1]);
+  });
+
   it('veredicto por regla y carga por cuenta, con valores a mano', () => {
     const tally = (o: Partial<NonNullable<AccountReplay['rules']['medicion_rota']>>) => ({ checked: 90, unchecked: 0, findingDays: 0, episodes: 0, interrupciones: 0, parte: 0, levels: {}, examples: [], lastUnchecked: null, ...o });
     const acc = (rules: AccountReplay['rules']): AccountReplay => ({ accountId: 'a', name: 'A', from: '2026-08-27', to: YESTERDAY, days: 90, rules });
-    // 3 interrupciones en 90 días de 1 cuenta = 1 al mes → ruidosa.
-    expect(ruleVerdict('campana_parada_desbocada', [acc({ campana_parada_desbocada: tally({ episodes: 3, interrupciones: 3 }) })], {}).verdict).toBe('ruidosa');
-    // 2 en 90 días = 0,67 al mes → lista.
-    const ok = ruleVerdict('campana_parada_desbocada', [acc({ campana_parada_desbocada: tally({ episodes: 2, interrupciones: 2 }) })], {});
-    expect(ok.verdict).toBe('lista');
-    expect(ok.interruptionsPerAccountMonth).toBeCloseTo(2 / 3, 6);
+    // E7: 1 interrupción en 90 días de 1 cuenta = 0,33 al mes → por debajo de 0,34; 2 = 0,67 → ruidosa (antes, «lista»).
+    const two = ruleVerdict('campana_parada_desbocada', [acc({ campana_parada_desbocada: tally({ episodes: 2, interrupciones: 2 }) })], {});
+    expect(two.verdict).toBe('ruidosa');
+    expect(two.interruptionsPerAccountMonth).toBeCloseTo(2 / 3, 6);
+    // E7: sin ruido, pero con 90 días-cuenta la cota (3 / 3 meses = 1 al mes) supera 0,34 → «poca prueba», no «lista».
+    const few = ruleVerdict('campana_parada_desbocada', [acc({ campana_parada_desbocada: tally({}) })], {});
+    expect(few.verdict).toBe('poca_prueba');
+    expect(few.upperBoundMonth).toBeCloseTo(1, 6);
+    expect(few.text).toMatch(/como mucho 1,00 interrupciones por cuenta y mes/);
+    // Con 2 cuentas y 90 días (180 días-cuenta) sigue sin poder afirmarse (cota 0,5); con 3 cuentas (270), sí: «lista».
+    expect(ruleVerdict('campana_parada_desbocada', [acc({ campana_parada_desbocada: tally({}) }), acc({ campana_parada_desbocada: tally({}) })], {}).upperBoundMonth).toBeCloseTo(0.5, 6);
+    const three = ruleVerdict('campana_parada_desbocada', [1, 2, 3].map(() => acc({ campana_parada_desbocada: tally({}) })), {});
+    expect(three.verdict).toBe('lista');
+    expect(three.upperBoundMonth).toBeCloseTo(3 / 9, 6);
+    // E7: por debajo de 60 días comprobados, «sin datos».
+    expect(ruleVerdict('campana_parada_desbocada', [acc({ campana_parada_desbocada: tally({ checked: 59 }) })], {}).verdict).toBe('sin_datos');
     // 13 del parte en 90 días = 1,01 a la semana → ruidosa.
     expect(ruleVerdict('medicion_rota', [acc({ medicion_rota: tally({ episodes: 13, parte: 13 }) })], {}).verdict).toBe('ruidosa');
     // Marcas: 2 falsas de 2 → ruidosa aunque salte poco.

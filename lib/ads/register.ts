@@ -13,7 +13,7 @@ import { enqueueJob, registerJobKind, registerProcess } from '@/lib/core/jobs';
 import { adsHealth } from '@/lib/ads/health';
 import { ADS_ALERTS_TASK, runAdsAlerts } from '@/lib/ads/alerts';
 import { ADS_TASKS_TASK, registerAdsTaskButtons, runAdsTasks } from '@/lib/ads/avisos-tasks';
-import { evaluateAccount, evaluateAgency } from '@/lib/ads/findings';
+import { evaluateAccount, evaluateAgency, evaluateSourceHealth } from '@/lib/ads/findings';
 import { checkLandings } from '@/lib/ads/landing';
 import { syncSignals } from '@/lib/ads/signals';
 import { runAudit } from '@/lib/ads/audit';
@@ -142,7 +142,7 @@ export function registerAdsCapabilities(): void {
     maxConcurrent: 1,
     maxAttempts: 1,
     run: async (ctx, p) => {
-      const r = await runProbeNow(ctx.tenantId, typeof p.accountId === 'string' ? p.accountId : null, typeof p.by === 'string' ? p.by : 'sistema', { signal: ctx.signal, heartbeat: ctx.heartbeat });
+      const r = await runProbeNow(ctx.tenantId, typeof p.accountId === 'string' ? p.accountId : null, typeof p.by === 'string' ? p.by : 'sistema', { signal: ctx.signal, heartbeat: ctx.heartbeat, secondAccountId: typeof p.secondAccountId === 'string' ? p.secondAccountId : null });
       if (!r.ok) return { error: r.error };
       return { queries: r.state.queries, passed: r.state.passed, failed: r.state.failed, complete: r.state.complete };
     }
@@ -170,6 +170,9 @@ export function registerAdsCapabilities(): void {
       await syncSchedules(tenantId);
       // Paso 2: la MCC entera (hallazgo 15 de ámbito agencia), una vez por hora.
       await evaluateAgency(tenantId);
+      // B4 (revisión de la tanda 3): y la regla 15 de cada cuenta, sin depender de que se encole una descarga (si los
+      // procesos de una cuenta se paran, nadie la evaluaría). Sin red ni cupo. Un fallo no para lo demás.
+      await evaluateSourceHealth(tenantId).catch((e) => reportError({ source: 'ads', area: 'fuentes', tenantId, message: 'Google Ads: fallo al comprobar nuestras fuentes', error: e, severity: 'aviso' }));
       // --- Paso 7: una vez al día desde las 07:00 de Madrid (sin red ni IA): cierres de mes (previo desde el día −5, final
       // el día 1), previsiones con su error publicado y borrador del informe al cliente. Un fallo no para la descarga.
       const md = zonedParts(new Date(), 'Europe/Madrid');

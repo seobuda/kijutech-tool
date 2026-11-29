@@ -279,6 +279,30 @@ export async function evaluateAgency(tenantId: string, now: Date = new Date()): 
   await applyRuleResults(tenantId, null, new Map([['fuente_sin_datos', result]]), now);
 }
 
+/**
+ * B4 (revisión de la tanda 3) · la regla 15 («nuestra fuente sin datos») de cada cuenta seguida del modo actual, desde el
+ * planificador y sin la cola: la evaluación completa solo se encola al terminar una descarga, así que si los procesos de
+ * una cuenta quedan pausados o dejan de encolarse nadie la evaluaría y el aviso técnico no llegaría. Barata: solo lee el
+ * estado de las descargas (sin red, sin cupo y sin la foto entera de la cuenta) y solo toca los hallazgos de la regla 15.
+ */
+export async function evaluateSourceHealth(tenantId: string, now: Date = new Date()): Promise<{ accounts: number; findings: number }> {
+  const settings = await getSettingsRow(tenantId);
+  if (!settings || settings.authMode === 'none' || !settings.syncEnabled) return { accounts: 0, findings: 0 };
+  const states = await listSyncStates(tenantId);
+  let accounts = 0;
+  let findings = 0;
+  for (const acc of await listAccounts(tenantId, { simulated: settings.authMode === 'sim', trackedOnly: true })) {
+    const local = zonedParts(now, acc.timeZone || DEFAULT_TZ);
+    const { health, detail } = healthOf(states, acc.id, now, local.hour);
+    const r = ruleSourceHealth({ accountId: acc.id, name: acc.name ?? acc.customerId, today: local.date, now, firstSeenAt: acc.firstSeenAt, health, sourceDetail: detail });
+    await fs.upsertRuleRun(tenantId, acc.id, 'fuente_sin_datos', r.outcome, r.reason, r.dataThrough, now);
+    await applyRuleResults(tenantId, acc, new Map([['fuente_sin_datos', r]]), now);
+    accounts++;
+    findings += r.findings.length;
+  }
+  return { accounts, findings };
+}
+
 /** Todas las cuentas que tocan (las seguidas del modo actual y las que Google suspendió con gasto reciente). */
 export async function evaluateAll(tenantId: string, opts: { mode?: EvalMode; now?: Date } = {}): Promise<EvalSummary[]> {
   const settings = await getSettingsRow(tenantId);
