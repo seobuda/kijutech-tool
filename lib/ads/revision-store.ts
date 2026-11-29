@@ -17,6 +17,7 @@ import {
   adsGoals,
   adsMonthCloses,
   adsTimeLog,
+  clientMessages,
   users,
   type AdsClientPendingRow,
   type AdsClientReportRow,
@@ -124,6 +125,12 @@ export async function updateReport(tenantId: string, id: string, patch: Partial<
 export async function reportsByAccounts(tenantId: string, accountIds: string[], month: string): Promise<AdsClientReportRow[]> {
   if (!accountIds.length) return [];
   return db.select().from(adsClientReports).where(and(eq(adsClientReports.tenantId, tenantId), inArray(adsClientReports.accountId, accountIds), eq(adsClientReports.month, month)));
+}
+
+/** Estado del mensaje del núcleo al que pasó un informe (para volver a borrador si lo rechazan). */
+export async function messageStatus(tenantId: string, messageId: string): Promise<string | null> {
+  const [r] = await db.select({ s: clientMessages.status }).from(clientMessages).where(and(eq(clientMessages.id, messageId), eq(clientMessages.tenantId, tenantId))).limit(1);
+  return r?.s ?? null;
 }
 
 // --- Pendientes del cliente -------------------------------------------------------------------------------------------

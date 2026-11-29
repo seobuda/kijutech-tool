@@ -28,7 +28,7 @@ import {
   type AgreementForm,
   type CplBreakdown
 } from '@/lib/ads/revision-rules';
-import { asksFor, churnFor, computeMonth, loadAccountData, parseAgreementForm, type AccountData, type MonthComputed } from '@/lib/ads/revision';
+import { asksFor, churnFor, computeMonth, loadAccountData, parseAgreementForm, syncReportStatus, type AccountData, type MonthComputed } from '@/lib/ads/revision';
 
 const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number.isFinite(Number(v)) ? Number(v) : null);
 const n1 = (v: number) => (Math.round(v * 10) / 10).toLocaleString('es-ES', { maximumFractionDigits: 1 });
@@ -153,6 +153,8 @@ export async function agreementView(tenantId: string, accountId: string, isAdmin
   if (feeHidden) {
     form.agencyFeeMonthly = null;
     breakdown.feePerLead = null;
+    breakdown.cplGross = null;
+    breakdown.leadsPerMonth = null;
     breakdown.cplMax = d.goal.cplMax;
   }
   const closes = await rs.listCloses(tenantId, acc.id, 3);
@@ -167,7 +169,8 @@ export async function agreementView(tenantId: string, accountId: string, isAdmin
     cannotSave: acc.simulated ? 'Cuenta simulada: el acuerdo es de muestra (no tiene cliente) y no se guarda. Puedes probar la fórmula.' : !acc.clientId ? 'Vincula antes la cuenta con su cliente en Ajustes de Google Ads: el acuerdo es del cliente.' : null,
     isAdmin,
     feeHidden,
-    leadsPerMonth: d.leadsPerMonth,
+    // Al gestor no se le pasan los leads al mes: con ellos y el CPL podría reconstruir la cuota mensual.
+    leadsPerMonth: feeHidden ? null : d.leadsPerMonth,
     form,
     hasCurrent: Boolean(formRaw),
     currentKind: d.goal.kind,
@@ -193,7 +196,7 @@ export type MonthView = {
   stored: { status: string; stage: string; closedAt: string | null; closedBy: number | null; invoice: number | null; notes: string | null } | null;
   forecastThis: { p10: number | null; p50: number | null; p90: number | null; note: string | null; actual: number | null; errorLine: string | null; retro: boolean } | null;
   forecastHistory: { month: string; label: string; p10: number | null; p50: number | null; p90: number | null; actual: number | null; inRange: boolean | null; errorPct: number | null; retro: boolean; line: string | null }[];
-  report: { id: string | null; status: string; subject: string; body: string; edited: boolean; generatedAt: string | null; sentAt: string | null };
+  report: { id: string | null; status: string; subject: string; body: string; edited: boolean; generatedAt: string | null; sentAt: string | null; messageStatus: string | null };
   meeting: string;
 };
 
@@ -209,7 +212,9 @@ export async function monthView(tenantId: string, accountId: string, monthParam:
   const stored = await rs.getClose(tenantId, acc.id, month);
   const fcRows = await rs.listForecasts(tenantId, acc.id, 13);
   const fc = fcRows.find((f) => f.month === month) ?? null;
-  const rep = await rs.getReport(tenantId, acc.id, month);
+  const rep0 = await rs.getReport(tenantId, acc.id, month);
+  // Si quien aprueba lo rechazó, vuelve a borrador para corregirlo y reenviarlo.
+  const rep = rep0 ? await syncReportStatus(tenantId, rep0) : null;
   const retro = (f: { inputs: unknown }) => Boolean((f.inputs as Record<string, unknown>)?.retro);
   // Ficha de reunión (INF-08), con lo calculado del mes y el guion.
   const audit = await currentAudit(tenantId, acc.id);
@@ -263,8 +268,8 @@ export async function monthView(tenantId: string, accountId: string, monthParam:
     forecastThis: fc ? { p10: num(fc.p10), p50: num(fc.p50), p90: num(fc.p90), note: fc.note, actual: num(fc.actual), retro: retro(fc), errorLine: forecastErrorLine({ month: fc.month, p10: num(fc.p10), p50: num(fc.p50), p90: num(fc.p90), actual: num(fc.actual), errorPct: num(fc.errorPct), inRange: fc.inRange }) } : null,
     forecastHistory: fcRows.map((f) => ({ month: f.month, label: monthLabel(f.month), p10: num(f.p10), p50: num(f.p50), p90: num(f.p90), actual: num(f.actual), inRange: f.inRange, errorPct: num(f.errorPct), retro: retro(f), line: forecastErrorLine({ month: f.month, p10: num(f.p10), p50: num(f.p50), p90: num(f.p90), actual: num(f.actual), errorPct: num(f.errorPct), inRange: f.inRange }) })),
     report: rep
-      ? { id: rep.id, status: rep.status, subject: rep.subject, body: rep.body, edited: rep.edited, generatedAt: rep.generatedAt.toISOString(), sentAt: rep.sentToApprovalAt?.toISOString() ?? null }
-      : { id: null, status: 'sin_guardar', subject: computed.report?.subject ?? '', body: computed.report?.body ?? '', edited: false, generatedAt: null, sentAt: null },
+      ? { id: rep.id, status: rep.status, subject: rep.subject, body: rep.body, edited: rep.edited, generatedAt: rep.generatedAt.toISOString(), sentAt: rep.sentToApprovalAt?.toISOString() ?? null, messageStatus: rep.messageStatus ?? (((rep.data ?? {}) as Record<string, unknown>).lastMessageStatus as string | undefined) ?? null }
+      : { id: null, status: 'sin_guardar', subject: computed.report?.subject ?? '', body: computed.report?.body ?? '', edited: false, generatedAt: null, sentAt: null, messageStatus: null },
     meeting
   };
 }

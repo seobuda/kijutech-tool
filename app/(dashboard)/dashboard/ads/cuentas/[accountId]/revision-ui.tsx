@@ -335,7 +335,7 @@ export function CloseMonthForm({ accountId, month, spend, currency }: { accountI
         e.preventDefault();
         start(async () => {
           if (!confirm('Se congelarán las cifras del mes (ya no se recalcularán). ¿Cerrar el mes?')) return;
-          const r = await closeAdsMonthAction(accountId, month, invoice.trim() ? Number(invoice.replace(',', '.')) : null, notes || null);
+          const r = await closeAdsMonthAction(accountId, month, invoice.trim() ? Number(invoice.includes(',') ? invoice.replace(/\./g, '').replace(',', '.') : invoice) : null, notes || null);
           setMsg(r.ok ? { ok: true, text: r.message } : { ok: false, text: r.error });
           if (r.ok) router.refresh();
         });

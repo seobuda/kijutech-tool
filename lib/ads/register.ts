@@ -112,8 +112,10 @@ export function registerAdsCapabilities(): void {
       const md = zonedParts(new Date(), 'Europe/Madrid');
       const st = (settings.state ?? {}) as Record<string, unknown>;
       if (md.hour >= 7 && st.lastRevisionRun !== md.date && settings.authMode !== 'none') {
-        await patchSettingsState(tenantId, { lastRevisionRun: md.date });
-        await runRevisionDaily(tenantId).catch((e) => console.error('[ads] revisión diaria:', e instanceof Error ? e.message : e));
+        // Se marca al terminar: si el proceso cae a mitad, la hora siguiente lo reintenta.
+        await runRevisionDaily(tenantId)
+          .then(() => patchSettingsState(tenantId, { lastRevisionRun: md.date }))
+          .catch((e) => console.error('[ads] revisión diaria:', e instanceof Error ? e.message : e));
       }
       // --- fin paso 7
     }

@@ -227,14 +227,13 @@ export function AgreementFormView({
             Valor del lead: {cpl.services.map((s) => `${s.name} ${money(s.leadValue, currency)} (${Math.round(s.share * 100)} %)`).join(' · ')} → media <strong>{money(cpl.leadValue, currency)}</strong>
           </p>
         )}
-        {cpl.cplGross !== null && (
+        {cpl.cplGross !== null && !feeHidden && (
           <p className="text-muted-foreground">
             × % invertido = {money(cpl.cplGross, currency)}
             {!feeHidden && cpl.feePerLead !== null && ` − cuota por lead ${money(cpl.feePerLead, currency)} (con ${leadsPerMonth ?? 0} leads al mes de los últimos 90 días)`}
-            {feeHidden && ' − cuota de agencia por lead (la descuenta el servidor al guardar)'}
           </p>
         )}
-        {cpl.error ? (
+        {cpl.error && !(feeHidden && /cuota/.test(cpl.error)) ? (
           <p className="text-warning-strong">{cpl.error}</p>
         ) : feeHidden ? (
           <p>

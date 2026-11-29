@@ -251,9 +251,9 @@ export type AccountData = {
   leadsPerMonth: number | null;
 };
 
-export async function loadAccountData(tenantId: string, acc: AdsAccount, now: Date): Promise<AccountData> {
+export async function loadAccountData(tenantId: string, acc: AdsAccount, now: Date, historyDays = 800): Promise<AccountData> {
   const today = todayOf(acc, now);
-  const from = addDays(today, -800);
+  const from = addDays(today, -historyDays);
   const daily = (await fs.dailyTotalsByAccount([acc.id], from, today)).map((d) => ({ day: d.day, cost: d.cost, conversions: d.conversions, clicks: d.clicks }));
   const covered = (await fs.coveredDaysByAccount([acc.id], from, today)).get(acc.id) ?? new Set<string>();
   const camps = await db.select().from(adsCampaigns).where(and(eq(adsCampaigns.tenantId, tenantId), eq(adsCampaigns.accountId, acc.id)));
@@ -348,7 +348,15 @@ export async function splitFor(tenantId: string, d: AccountData, month: string, 
 
 // --- Registro de valor, lo de fuera de la cuenta y lo que se pide al cliente ------------------------------------------
 
-const range = (month: string): [Date, Date] => [new Date(`${month}T00:00:00Z`), new Date(`${monthEnd(month)}T23:59:59Z`)];
+/** Límites del mes en Madrid (zona de las cuentas de la agencia), como [inicio, inicio del siguiente − 1 ms]. */
+const range = (month: string): [Date, Date] => {
+  const at = (ymd: string) => {
+    const guess = new Date(`${ymd}T00:00:00Z`);
+    const p = zonedParts(guess, DEFAULT_TZ);
+    return new Date(guess.getTime() - (p.hour * 60 + p.minute) * 60_000);
+  };
+  return [at(month), new Date(at(nextMonth(month)).getTime() - 1)];
+};
 
 export async function valueFor(tenantId: string, d: AccountData, month: string): Promise<{ lines: string[]; facts: number; outside: string[]; minutes: number }> {
   const [from, to] = range(month);
@@ -578,6 +586,8 @@ export async function closeMonthFinal(tenantId: string, user: Who, accountId: st
   const existing = await rs.getClose(tenantId, accountId, month);
   if (existing?.status === 'cerrado') throw new AdsRevisionError('Ese mes ya está cerrado.');
   const m = await computeMonth(tenantId, d, month, now);
+  // No se congela un mes con días sin confirmar (descarga atrasada o Google aún corrigiendo): quedaría mal para siempre.
+  if (!m.close.complete) throw new AdsRevisionError(`Faltan ${m.close.missingDays} día(s) del mes por confirmar en los datos de Google: espera a que la descarga los complete para cerrarlo.`);
   await rs.upsertClose(closeValues(tenantId, d, m));
   const row = await rs.getClose(tenantId, accountId, month);
   if (!row) throw new AdsRevisionError('No se pudo guardar el cierre.');
@@ -595,6 +605,20 @@ export async function refreshNow(tenantId: string, accountId: string, now: Date 
   return { message: `Recalculado: ${r.closes} cierre(s), ${r.forecasts} previsión(es) nueva(s) y ${r.reports} borrador(es) de informe (lo editado no se toca).` };
 }
 
+/**
+ * Si el informe estaba en aprobación y quien aprueba lo rechazó (o falló el envío), vuelve a borrador para corregirlo y
+ * reenviarlo. Lo aprobado o enviado sigue en «en_aprobacion» (ya no se toca desde aquí).
+ */
+export async function syncReportStatus<T extends { id: string; tenantId: string; status: string; messageId: string | null; data: unknown }>(tenantId: string, r: T): Promise<T & { messageStatus: string | null }> {
+  if (r.status !== 'en_aprobacion' || !r.messageId) return { ...r, messageStatus: null };
+  const ms = await rs.messageStatus(tenantId, r.messageId);
+  if (ms === 'rechazado' || ms === 'fallido' || ms === null) {
+    await rs.updateReport(tenantId, r.id, { status: 'borrador', data: { ...((r.data ?? {}) as Record<string, unknown>), lastMessageStatus: ms ?? 'borrado' } });
+    return { ...r, status: 'borrador', messageStatus: ms ?? 'borrado' };
+  }
+  return { ...r, messageStatus: ms };
+}
+
 /** Guardar el borrador del informe editado por una persona. */
 export async function saveReportDraft(tenantId: string, user: Who, accountId: string, month: string, subject: string, body: string, now: Date = new Date()): Promise<void> {
   if (!isMonth(month)) throw new AdsRevisionError('Mes no válido.');
@@ -602,8 +626,9 @@ export async function saveReportDraft(tenantId: string, user: Who, accountId: st
   const s = String(subject ?? '').trim().slice(0, 300);
   const b = String(body ?? '').trim().slice(0, 20000);
   if (s.length < 3 || b.length < 20) throw new AdsRevisionError('Falta el asunto o el texto del informe.');
-  const r = await rs.getReport(tenantId, accountId, month);
-  if (r && r.status === 'en_aprobacion') throw new AdsRevisionError('Ese informe ya está pendiente de aprobación: cámbialo desde allí (Para ti).');
+  const r0 = await rs.getReport(tenantId, accountId, month);
+  const r = r0 ? await syncReportStatus(tenantId, r0) : null;
+  if (r && r.status === 'en_aprobacion') throw new AdsRevisionError(r.messageStatus === 'pendiente_aprobacion' ? 'Ese informe ya está pendiente de aprobación: corrígelo o recházalo desde «Para ti».' : 'Ese informe ya se aprobó.');
   if (r) await rs.updateReport(tenantId, r.id, { subject: s, body: b, edited: true, editedBy: user.id, editedAt: now, status: 'borrador' });
   else await rs.upsertReportDraft({ tenantId, accountId, clientId: acc.clientId, month, subject: s, body: b, edited: true, editedBy: user.id, editedAt: now });
 }
@@ -614,12 +639,15 @@ export async function sendReportToApproval(tenantId: string, user: Who, accountI
   const acc = await accountOr(tenantId, accountId);
   if (acc.simulated) throw new AdsRevisionError('Cuenta simulada: el informe es de muestra y no se envía a nadie. Puedes copiarlo.');
   if (!acc.clientId) throw new AdsRevisionError('La cuenta no tiene cliente vinculado: no hay a quién enviarlo.');
-  const r = await rs.getReport(tenantId, accountId, month);
-  if (!r) throw new AdsRevisionError('Aún no hay borrador de ese mes: pulsa «Recalcular» o guárdalo primero.');
+  const r0 = await rs.getReport(tenantId, accountId, month);
+  if (!r0) throw new AdsRevisionError('Aún no hay borrador de ese mes: pulsa «Recalcular» o guárdalo primero.');
+  const r = await syncReportStatus(tenantId, r0);
   if (r.status === 'en_aprobacion') return { message: 'Ya estaba pendiente de aprobación.' };
-  const res = await createClientMessage({ tenantId, clientId: acc.clientId, kind: 'informes', subject: r.subject, body: r.body, author: { kind: 'persona', name: user.name || user.email, userId: user.id }, dedupeKey: `ads-informe:${accountId}:${month}`, forceApproval: true });
+  // Cada intento lleva su clave: si el anterior se rechazó, el informe corregido puede volver a aprobación.
+  const attempt = Number((r.data as Record<string, unknown>)?.attempts ?? 0) + 1;
+  const res = await createClientMessage({ tenantId, clientId: acc.clientId, kind: 'informes', subject: r.subject, body: r.body, author: { kind: 'persona', name: user.name || user.email, userId: user.id }, dedupeKey: `ads-informe:${accountId}:${month}:${attempt}`, forceApproval: true });
   if (!res.ok && res.reason !== 'duplicado') throw new AdsRevisionError(res.detail);
-  await rs.updateReport(tenantId, r.id, { status: 'en_aprobacion', messageId: res.ok ? res.id : r.messageId, sentToApprovalAt: now, sentBy: user.id });
+  await rs.updateReport(tenantId, r.id, { status: 'en_aprobacion', messageId: res.ok ? res.id : r.messageId, sentToApprovalAt: now, sentBy: user.id, data: { ...(r.data as Record<string, unknown>), attempts: attempt } });
   return { message: res.ok ? `Informe pendiente de aprobación para ${res.recipients.length} destinatario(s). Lo aprueba (o corrige) el responsable en «Para ti»; hasta entonces no sale nada.` : 'Ya estaba creado en las comunicaciones del cliente.' };
 }
 
@@ -705,7 +733,8 @@ export async function weekData(tenantId: string, now: Date = new Date(), simulat
   const from = addDays(to, -6);
   const out: (WeekAccount & { accountId: string })[] = [];
   for (const acc of accounts) {
-    const d = await loadAccountData(tenantId, acc, now);
+    // La semana y el riesgo de baja solo miran 90 días: no hace falta el histórico entero.
+    const d = await loadAccountData(tenantId, acc, now, 100);
     const sum = (a: string, b: string, f: 'cost' | 'conversions') => d.daily.filter((x) => x.day >= a && x.day <= b).reduce((s, x) => s + x[f], 0);
     const ch = await rs.changesBetween(tenantId, acc.id, new Date(`${from}T00:00:00Z`), new Date(`${to}T23:59:59Z`));
     const live = await fs.listFindings(tenantId, { accountId: acc.id });

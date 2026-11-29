@@ -202,6 +202,10 @@ export default async function AdsMonthPage({ params, searchParams }: { params: P
         description="Una página, seis bloques. Es un borrador: «Pasar a aprobación» lo deja en «Para ti» y no sale hasta que alguien lo apruebe. La herramienta no envía nada al cliente por su cuenta."
         actions={<Badge tone={v.report.status === 'en_aprobacion' ? 'info' : v.report.edited ? 'brand' : 'neutral'}>{v.report.status === 'en_aprobacion' ? 'pendiente de aprobación' : v.report.status === 'sin_guardar' ? 'vista previa' : v.report.edited ? 'borrador editado' : 'borrador automático'}</Badge>}
       >
+        {v.report.messageStatus && v.report.status === 'borrador' && (
+          <p role="status" className="mb-3 text-sm text-warning-strong">El envío anterior se {v.report.messageStatus === 'rechazado' ? 'rechazó' : v.report.messageStatus === 'fallido' ? 'perdió por un fallo del envío' : 'borró'}: corrígelo y vuelve a pasarlo a aprobación.</p>
+        )}
+        {v.report.status === 'en_aprobacion' && v.report.messageStatus && v.report.messageStatus !== 'pendiente_aprobacion' && <p className="mb-3 text-sm text-success">Aprobado{v.report.messageStatus === 'enviado' ? ' y enviado' : ''}.</p>}
         {!v.finished ? (
           <EmptyState icon={CalendarRange} title="El mes está en curso" description="El informe se prepara el día 1 del mes siguiente. Elige un mes terminado arriba para verlo." className="py-8" />
         ) : v.report.body ? (
