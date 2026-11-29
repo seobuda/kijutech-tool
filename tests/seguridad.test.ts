@@ -83,6 +83,7 @@ import { generateIdeasAction, runDemandNowAction, setIdeaStatusAction } from '@/
 import { briefToTaskAction, markBriefUsedAction, requestBriefAction, retryBriefAction, setBriefStatusAction } from '@/lib/seo/contenido-actions';
 import { checkOldPhonesNowAction } from '@/lib/seo/local-actions';
 import { addAdsTermListAction, approveAdsTermGroupAction, decideAdsTermsAction, removeAdsTermListAction, runAdsTermsNowAction, confirmAdsFichaFactAction, markAdsAuditReadAction, respondAdsAuditItemAction, runAdsAuditNowAction, evaluateAdsNowAction, linkAdsAccountAction, removeAdsCredentialsAction, respondAdsFindingAction, reviewAdsAccountAction, saveAdsAlertSettingsAction, saveAdsCredentialsAction, saveAdsDeveloperTokenAction, saveAdsSettingsAction, setAdsAccountTrackedAction, setAdsClientLevelAction, setAdsProvisionalGoalAction, startAdsSyncNowAction, testAdsConnectionAction } from '@/lib/ads/actions';
+import { createAdsExperimentAction, markAdsPlanReadAction, refreshAdsPlanSourcesAction, requestAdsAdDraftAction, respondAdsPlanItemAction, runAdsPlanNowAction, setAdsLeadQualityAction, setAdsLowVolumeCapAction, setAdsPlanSectorAction, setAdsSeparationReasonAction } from '@/lib/ads/plan-actions';
 import ProjectsPage from '@/app/(dashboard)/dashboard/projects/page';
 import ArchivedProjectsPage from '@/app/(dashboard)/dashboard/projects/archived/page';
 import NewProjectPage from '@/app/(dashboard)/dashboard/projects/new/page';
@@ -371,7 +372,18 @@ const ACCIONES_EDITOR: [string, () => unknown][] = [
   ['approveAdsTermGroupAction (Google Ads: aprobar grupo de términos)', () => approveAdsTermGroupAction(ZERO, 'fuera_zona')],
   ['addAdsTermListAction (Google Ads: lista de términos)', () => addAdsTermListAction(ZERO, 'no_ofrece', 'calderas')],
   ['removeAdsTermListAction (Google Ads: quitar de la lista)', () => removeAdsTermListAction(ZERO, ZERO)],
-  ['runAdsTermsNowAction (Google Ads: crear el lote)', () => runAdsTermsNowAction(ZERO, 'lote')]
+  ['runAdsTermsNowAction (Google Ads: crear el lote)', () => runAdsTermsNowAction(ZERO, 'lote')],
+  // Google Ads (paso 10 y final, planificación y aprendizaje): todo de edición; nada escribe en Google Ads.
+  ['respondAdsPlanItemAction (Google Ads: responder en planificación)', () => respondAdsPlanItemAction(ZERO, 'hecho')],
+  ['markAdsPlanReadAction (Google Ads: planificación leída)', () => markAdsPlanReadAction(ZERO)],
+  ['runAdsPlanNowAction (Google Ads: rehacer la planificación)', () => runAdsPlanNowAction(ZERO)],
+  ['setAdsLeadQualityAction (Google Ads: calidad del lead)', () => setAdsLeadQualityAction(ZERO, 'ok')],
+  ['setAdsLowVolumeCapAction (Google Ads: capacidades de volumen)', () => setAdsLowVolumeCapAction(ZERO, 'PUJ-07', true)],
+  ['setAdsPlanSectorAction (Google Ads: sector del benchmark)', () => setAdsPlanSectorAction(ZERO, 'dental')],
+  ['setAdsSeparationReasonAction (Google Ads: motivo de negocio)', () => setAdsSeparationReasonAction(ZERO, '1', 'x')],
+  ['requestAdsAdDraftAction (Google Ads: borrador de anuncio)', () => requestAdsAdDraftAction(ZERO, '1')],
+  ['createAdsExperimentAction (Google Ads: experimento)', () => createAdsExperimentAction(ZERO)],
+  ['refreshAdsPlanSourcesAction (Google Ads: refrescar fuentes)', () => refreshAdsPlanSourcesAction(ZERO)]
 ];
 
 describe('sin sesión no se accede a nada privado', () => {
