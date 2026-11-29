@@ -101,6 +101,10 @@ export function FindingCard({ f, canEdit, showAccount = true }: { f: FindingView
             <Clock className="size-3" aria-hidden /> {f.daysOpen === 0 ? 'abierto hoy' : `${f.daysOpen} día${f.daysOpen > 1 ? 's' : ''} abierto`}
           </span>
           {f.exposure !== null && <span>{money(f.exposure, f.currency)} expuestos al día</span>}
+          {/* Paso 6: la pantalla Hallazgo (evidencia, lo descartado, lo no comprobado y enlace a Google Ads). */}
+          <Link className="underline underline-offset-2" href={`/dashboard/ads/hallazgos/${f.id}`}>
+            Abrir el hallazgo
+          </Link>
         </div>
       </div>
 

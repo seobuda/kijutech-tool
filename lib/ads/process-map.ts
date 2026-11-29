@@ -250,6 +250,47 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     code: 'Ver con «view»; aprobar, sacar, listas y crear el lote con «edit». Lo aprobado sigue en el lote siguiente hasta que aparece en el historial.',
     tables: ['ads_term_batches', 'ads_term_proposals', 'ads_term_rules', 'ads_term_accounts']
   },
+  // --- Paso 6: diagnóstico con el porqué, en modo sombra (docs/ads/DISENO-TECNICO-ADS.md «Paso diagnostico») ---
+  {
+    id: 'ads-diagnostico-datos',
+    lane: 'Descargar',
+    name: 'Curva de madurez de las conversiones (5.4)',
+    description:
+      'Dentro del trabajo «ads.diagnostico», una vez por semana y cuenta: conversiones por acción y por tramo de retraso entre el clic y la conversión de los últimos 90 días (consulta aislada, campo sin verificar en v26). De ahí sale F(d), la parte de las conversiones ya registradas d días después del clic: los días con F < 0,85 no se puntúan y los demás se corrigen (observadas / F). Además se guarda la cuota de la parte superior (searchTopImpressionShare) con las métricas diarias.',
+    status: 'built',
+    file: 'lib/ads/diagnosis-queries.ts',
+    when: 'Una vez por semana por cuenta (1 operación de lectura); si Google rechaza el campo, la curva queda «sin medir» y el diagnóstico lo dice.',
+    ai: 'Nada.',
+    code: 'Con menos de 30 conversiones la curva no se mide (se supone plana). En simulado, la acción importada de la MCC de la academia madura despacio.',
+    tables: ['ads_conversion_lag', 'ads_daily_campaign']
+  },
+  {
+    id: 'ads-diagnostico-motor',
+    lane: 'Vigilar',
+    name: 'Diagnóstico de caídas de leads o subidas de CPL, con su porqué (hallazgo 13, en sombra)',
+    description:
+      'Trabajo «ads.diagnostico» (toda la agencia a la vez, cada 2 h; solo rehace lo que no tiene diagnóstico de hoy). Detección (PRO-02, PRO-03): semana completa frente a 8 semanas por día de la semana, sin festivos, cierres, periodos especiales ni días ya marcados; leads con binomial negativa, CPL frente al gasto, clics con mediana y MAD y la caída de ayer; además, cambio relativo y leads o euros mínimos. Causa común (PRO-09): si muchas cuentas caen el mismo día, las causas propias pierden el contraste. Árbol (DIA-01): hechos duros (los hallazgos abiertos de las otras reglas) → ¿es real? (festivo, cierre, madurez) → medición (una acción que deja de contar) → cambios con filtro de peso (≥ 20 % del gasto, fecha ± 2 días), Smart Bidding (PUJ-01) y calendario de Google (DIA-05; el 17 ago 2026 nunca pasa de «posible», PUJ-03) → negocio del cliente (DIA-07) → descomposición (LMDI, aditiva con cero leads, solo el orden con < 30 conversiones) con cuota por presupuesto, competencia (CUO-05, como mucho confianza media), ranking frente a su línea base (CUO-03), demanda (CUO-07), CTR, CPC y conversión → ¿dónde? (campañas, mezcla frente a tasa, DIA-03) → confianza por fecha, magnitud y contraste. Salida: las cuatro líneas de 4.7, lo descartado, lo que no pudo mirar con cómo comprobarlo y el contexto (PUJ-01, PUJ-03, CUO-01, CUO-03, EST-10). En sombra se guarda en ads_diagnoses y no sale nada; con el interruptor, hallazgo 13 «caida_leads» por el ciclo de vida normal. Calibración semanal con 90 días de histórico: propone el umbral que cabe en el presupuesto de atención (lo aplica un administrador, APR-07).',
+    status: 'built',
+    file: 'lib/ads/diagnostics.ts',
+    when: 'Cada 2 h (proceso de toda la agencia; se da de alta con la descarga), y con «Diagnosticar ahora». La calibración, una vez por semana.',
+    ai: 'Nada: el código calcula y también redacta las cuatro líneas con plantillas (DIA-06 con IA queda para después, si las plantillas no bastan). Ningún texto recomienda prácticas obsoletas (APR-08, comprobado en las pruebas).',
+    code: 'Motor puro en lib/ads/diagnosis.ts (27 casos de 4.8 en tests/ads-diagnostico.test.ts: 16 automáticos y 11 pendientes de CRM, llamadas y web). Calendario de Google (9.5), periodos especiales y lo obsoleto en lib/ads/diagnosis-calendar.ts. Umbrales editables en Ajustes (α, z, cambio mínimo, leads mínimos, peso de un cambio, avisos al día, causa común). Silencios de 7.3: periodo especial, causa de fuera y cambio propio de menos de 14 días van como «para que lo sepas»; cuenta en alta, sin avisar.',
+    tables: ['ads_diagnoses', 'ads_diag_events', 'ads_conversion_lag', 'ads_findings', 'ads_rule_runs', 'ads_settings', 'ads_change_events', 'ads_campaign_status_daily', 'ads_daily_conversion']
+  },
+  {
+    id: 'ads-diagnostico-pantalla',
+    lane: 'Decidir',
+    name: 'Pantallas «Diagnóstico en sombra» y «Hallazgo»',
+    description:
+      'Diagnóstico en sombra (Google Ads → banda en Hoy): lo que habría avisado en 28 días, días en sombra, avisos al día frente al tope, puntuados y acierto, si la sombra ya justifica encenderlo (14 días, 10 puntuados, 70 % de acierto), la calibración con su propuesta, el interruptor (admin) y el calendario del diagnóstico (cambios de Google de 9.5, festivos, cierres y negocio del cliente, que apunta el equipo). Hallazgo: cualquier hallazgo o diagnóstico con las cuatro líneas, la evidencia de cada causa (fecha, magnitud, contraste), los hechos duros citados, el reparto por factores, ¿dónde?, lo descartado, lo no comprobado con cómo mirarlo, el contexto, los enlaces a Google Ads, las respuestas del hallazgo y la puntuación «acertado / no acertado / no sé».',
+    status: 'built',
+    file: 'lib/ads/diagnosis-views.ts',
+    when: 'Al abrirlas y al pulsar los botones.',
+    ai: 'Nada.',
+    code: 'Ver con «view»; puntuar y apuntar en el calendario con «edit» («no acertado» pide qué era); encender, diagnosticar ahora y aplicar el umbral con «admin». Las puntuaciones no cambian umbrales (APR-07). Nada escribe en Google Ads.',
+    tables: ['ads_diagnoses', 'ads_diagnosis_scores', 'ads_diag_events']
+  },
+  // --- fin paso 6 ---
   {
     id: 'ads-pantallas',
     lane: 'Ver',

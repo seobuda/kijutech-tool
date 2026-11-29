@@ -858,7 +858,7 @@ export function diagnose(a: DiagInput): Diagnosis {
       discarded.push({ branch: 'plataforma', text: `Cambio de Google del ${p.day} («${p.title}»): no afecta a esta cuenta (sin CPA ni ROAS objetivo).` });
       continue;
     }
-    const cause: Cause = { kind: 'plataforma', label: `${p.title} (${p.day})`, confidence: 'baja', evidence: [('effect' in p && p.effect) || 'Cambio de la plataforma con fecha'], explains: ids.length ? shareOf(ids) : null, day: p.day, checks: { date: dateNear(p.day, 7, 2), magnitude: null, contrast: ids.length ? contrastFor(ids) : null }, campaignNativeIds: ids, step: 3 };
+    const cause: Cause = { kind: 'plataforma', label: `${p.title} (${p.day})`, confidence: 'baja', evidence: [String(('effect' in p && p.effect) || 'Cambio de la plataforma con fecha')], explains: ids.length ? shareOf(ids) : null, day: p.day, checks: { date: dateNear(p.day, 7, 2), magnitude: null, contrast: ids.length ? contrastFor(ids) : null }, campaignNativeIds: ids, step: 3 };
     cause.confidence = p.measuredForLeads ? scoreConfidence(cause) : capConf(scoreConfidence(cause), 'posible');
     causes.push(cause);
   }

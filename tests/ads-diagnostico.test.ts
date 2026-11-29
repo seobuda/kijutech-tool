@@ -524,6 +524,27 @@ describe('Google Ads · diagnóstico con la base de datos (modo simulado)', () =
     expect((f13[0].evidence as { lines?: string[] }).lines?.[0]).toMatch(/^Qué pasa\./);
     const linked = await diagnosisOn(f13[0].accountId!, clinicRow.asOf);
     expect(linked?.findingId).toBe(f13[0].id);
+    // Pantallas: sombra (estadísticas, calibración, calendario) y Hallazgo (por id de diagnóstico y por id de hallazgo).
+    const { shadowView, hallazgoView, shadowBadge } = await import('@/lib/ads/diagnosis-views');
+    const sv = await shadowView(tid, userId);
+    expect(sv.enabled).toBe(true);
+    expect(sv.state.calibration?.grid.length).toBeGreaterThan(0);
+    expect(sv.items.length).toBeGreaterThan(0);
+    expect(sv.platform.some((p) => p.day === '2026-08-17')).toBe(true);
+    expect((await shadowBadge(tid, userId))?.enabled).toBe(true);
+    const hv = await hallazgoView(tid, clinicRow.id, userId);
+    expect(hv?.diagnosis?.lines.que).toBeTruthy();
+    expect(hv?.myScore?.score).toBe('acertado');
+    expect(hv?.links.some((l) => l.url.includes('ads.google.com'))).toBe(true);
+    const hf = await hallazgoView(tid, f13[0].id, userId);
+    expect(hf?.finding?.kind).toBe('caida_leads');
+    expect(hf?.diagnosis).not.toBeNull();
+    expect(await hallazgoView(tid, '00000000-0000-0000-0000-000000000000', userId)).toBeNull();
+    // Calendario: un cierre apuntado en la cuenta lo ve el árbol en la pasada siguiente.
+    const { insertEvent, eventsFor } = await import('@/lib/ads/diagnosis-store');
+    await insertEvent({ tenantId: tid, accountId: ids.get('9990000002')!, kind: 'cierre', day: '2026-08-01', endDay: '2026-08-31', title: 'Vacaciones de agosto', measuredForLeads: false, createdBy: userId });
+    expect((await eventsFor(tid, ids.get('9990000002')!, '2026-08-10', '2026-08-12')).length).toBe(1);
+    expect((await eventsFor(tid, ids.get('9990000001')!, '2026-08-10', '2026-08-12')).length).toBe(0);
     await setDiagnosisEnabled(tid, false, 'prueba');
     const after = await db.select().from(adsFindings).where(and(eq(adsFindings.tenantId, tid), eq(adsFindings.kind, 'caida_leads'), eq(adsFindings.status, 'abierto')));
     expect(after).toHaveLength(0);

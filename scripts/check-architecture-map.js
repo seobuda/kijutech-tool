@@ -185,6 +185,9 @@ const adsMappedPrompts = listOf(/prompts: \[([^\]]*)\]/g, adsSrc);
 for (const k of adsPrompts) if (!adsMappedPrompts.includes(k)) fail(`Prompt de IA «${k}» (Google Ads) sin entrada en el mapa: añade prompts: ['${k}'] al paso que lo usa.`);
 for (const k of adsMappedPrompts) if (!adsPrompts.includes(k)) fail(`El mapa de Google Ads cita el prompt «${k}», que no se usa en lib/ads.`);
 if (adsPrompts.length && !adsCode.includes('registerPromptEvalSuite(')) fail('Los prompts de Google Ads no tienen su examen registrado (registerPromptEvalSuite en lib/ads).');
+// Paso 6 (diagnóstico con el porqué, 29 nov 2026): sus piezas y el hallazgo 13 en el mapa de Google Ads.
+for (const f of ['lib/ads/diagnostics.ts', 'lib/ads/diagnosis-queries.ts', 'lib/ads/diagnosis-views.ts']) if (!adsSrc.includes(`'${f}'`)) fail(`La pieza ${f} (paso 6 de Google Ads) no aparece en el mapa de Google Ads.`);
+if (!adsSrc.includes('«caida_leads»')) fail('El hallazgo «caida_leads» (paso 6) no aparece en el mapa de Google Ads.');
 
 function schemaSrcForAgt() {
   return read('lib/db/schema.ts');

@@ -1,9 +1,10 @@
 import Link from 'next/link';
-import { Activity, BellOff, Briefcase, CircleCheck, CircleDashed, Gauge, Hourglass, Inbox, ListFilter, Megaphone, Settings, TriangleAlert, Wrench } from 'lucide-react';
+import { Activity, BellOff, Briefcase, CircleCheck, CircleDashed, Gauge, Hourglass, Inbox, ListFilter, Megaphone, Settings, Stethoscope, TriangleAlert, Wrench } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge, EmptyState, PageContainer, PageHeader, Section, StatCard } from '@/components/ui/page';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { todayView } from '@/lib/ads/views';
+import { shadowBadge } from '@/lib/ads/diagnosis-views';
 import { FindingCard } from './finding-card';
 
 export const dynamic = 'force-dynamic';
@@ -22,6 +23,8 @@ export default async function AdsHomePage() {
   const user = await requirePagePermission('view');
   const [view, isAdmin, canEdit] = await Promise.all([todayView(user.tenantId), checkPermission('admin').then((r) => r.ok), checkPermission('edit').then((r) => r.ok)]);
   const { coverage, accounts, changes } = view;
+  // Paso 6: diagnóstico de caídas en sombra (lo que habría avisado y lo que te falta puntuar).
+  const diag = await shadowBadge(user.tenantId, user.id);
   const totalFindings = view.urgent.length + view.decide.decisions.length + view.decide.fyi.length + view.decide.below.length + view.waiting.length + view.overdue.length + view.following.length + view.technical.length + view.lots.length;
   const actions = (
     <div className="flex flex-wrap gap-2">
@@ -66,6 +69,21 @@ export default async function AdsHomePage() {
             ) : null}
             .
           </span>
+        </div>
+      )}
+
+      {coverage.configured && diag && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card px-4 py-3 text-sm shadow-xs">
+          <span className="flex items-start gap-2">
+            <Stethoscope className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+            <span>
+              <strong>Diagnóstico de caídas {diag.enabled ? '(encendido)' : 'en sombra'}.</strong>{' '}
+              {diag.wouldAlert ? `${diag.wouldAlert} caída${diag.wouldAlert > 1 ? 's' : ''} con su porqué en 14 días${diag.pending ? `; te falta${diag.pending > 1 ? 'n' : ''} ${diag.pending} por puntuar` : '; todas puntuadas'}.` : 'Ninguna caída de leads o subida de CPL en 14 días.'}
+            </span>
+          </span>
+          <Button asChild size="sm" variant="outline">
+            <Link href="/dashboard/ads/hallazgos">{diag.pending ? 'Puntuar' : 'Ver el diagnóstico'}</Link>
+          </Button>
         </div>
       )}
 

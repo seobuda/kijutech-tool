@@ -83,6 +83,7 @@ import { generateIdeasAction, runDemandNowAction, setIdeaStatusAction } from '@/
 import { briefToTaskAction, markBriefUsedAction, requestBriefAction, retryBriefAction, setBriefStatusAction } from '@/lib/seo/contenido-actions';
 import { checkOldPhonesNowAction } from '@/lib/seo/local-actions';
 import { addAdsTermListAction, approveAdsTermGroupAction, decideAdsTermsAction, removeAdsTermListAction, runAdsTermsNowAction, confirmAdsFichaFactAction, markAdsAuditReadAction, respondAdsAuditItemAction, runAdsAuditNowAction, evaluateAdsNowAction, linkAdsAccountAction, removeAdsCredentialsAction, respondAdsFindingAction, reviewAdsAccountAction, saveAdsAlertSettingsAction, saveAdsCredentialsAction, saveAdsDeveloperTokenAction, saveAdsSettingsAction, setAdsAccountTrackedAction, setAdsClientLevelAction, setAdsProvisionalGoalAction, startAdsSyncNowAction, testAdsConnectionAction } from '@/lib/ads/actions';
+import { addAdsDiagEventAction, applyAdsDiagCalibrationAction, removeAdsDiagEventAction, runAdsDiagnosisNowAction, scoreAdsDiagnosisAction, setAdsDiagnosisEnabledAction } from '@/lib/ads/diagnosis-actions';
 import ProjectsPage from '@/app/(dashboard)/dashboard/projects/page';
 import ArchivedProjectsPage from '@/app/(dashboard)/dashboard/projects/archived/page';
 import NewProjectPage from '@/app/(dashboard)/dashboard/projects/new/page';
@@ -262,7 +263,11 @@ const ACCIONES_ADMIN: [string, () => unknown][] = [
   // Cimientos (23 nov 2026): aprobar o descartar correos a clientes y la política de aprobación son de administración.
   ['approveClientMessageAction (correos a clientes)', () => approveClientMessageAction(ZERO)],
   ['rejectClientMessageAction (correos a clientes)', () => rejectClientMessageAction(ZERO)],
-  ['setClientCommsApprovalAction (correos a clientes)', () => setClientCommsApprovalAction(ZERO, 'nunca')]
+  ['setClientCommsApprovalAction (correos a clientes)', () => setClientCommsApprovalAction(ZERO, 'nunca')],
+  // Google Ads (paso 6): interruptor del hallazgo 13, diagnosticar ahora y aplicar el umbral de la calibración, de administración.
+  ['setAdsDiagnosisEnabledAction (Google Ads: encender el diagnóstico)', () => setAdsDiagnosisEnabledAction(true)],
+  ['runAdsDiagnosisNowAction (Google Ads: diagnosticar ahora)', () => runAdsDiagnosisNowAction()],
+  ['applyAdsDiagCalibrationAction (Google Ads: aplicar el umbral)', () => applyAdsDiagCalibrationAction()]
 ];
 const ACCIONES_EDITOR: [string, () => unknown][] = [
   ['requestBriefAction (SEO: preparar brief)', () => requestBriefAction(ZERO, 'reforma cocina', null, null)],
@@ -371,7 +376,11 @@ const ACCIONES_EDITOR: [string, () => unknown][] = [
   ['approveAdsTermGroupAction (Google Ads: aprobar grupo de términos)', () => approveAdsTermGroupAction(ZERO, 'fuera_zona')],
   ['addAdsTermListAction (Google Ads: lista de términos)', () => addAdsTermListAction(ZERO, 'no_ofrece', 'calderas')],
   ['removeAdsTermListAction (Google Ads: quitar de la lista)', () => removeAdsTermListAction(ZERO, ZERO)],
-  ['runAdsTermsNowAction (Google Ads: crear el lote)', () => runAdsTermsNowAction(ZERO, 'lote')]
+  ['runAdsTermsNowAction (Google Ads: crear el lote)', () => runAdsTermsNowAction(ZERO, 'lote')],
+  // Google Ads (paso 6): puntuar un diagnóstico y el calendario del diagnóstico, de edición.
+  ['scoreAdsDiagnosisAction (Google Ads: puntuar diagnóstico)', () => scoreAdsDiagnosisAction(ZERO, 'acertado')],
+  ['addAdsDiagEventAction (Google Ads: apuntar en el calendario)', () => addAdsDiagEventAction({ accountId: ZERO, kind: 'cierre', day: '2026-08-01', title: 'Vacaciones' })],
+  ['removeAdsDiagEventAction (Google Ads: quitar del calendario)', () => removeAdsDiagEventAction(ZERO)]
 ];
 
 describe('sin sesión no se accede a nada privado', () => {
