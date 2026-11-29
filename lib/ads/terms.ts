@@ -296,8 +296,11 @@ export async function buildBatch(tenantId: string, accountId: string, opts: { no
   const wanted = first
     .filter((x) => x.wantsJudge)
     .map((x) => aggs.get(x.termNorm)!)
-    .sort((x, y) => Number(isLow(y)) - Number(isLow(x)) || y.win.cost - x.win.cost);
-  const toJudge = wanted.slice(0, t.terminosJuezMaxPorLote);
+    .sort((x, y) => y.win.cost - x.win.cost);
+  // Revisor: los poco parecidos van primero, pero con media plaza del tope como mucho, para no desplazar a los de más gasto.
+  const lowFirst = wanted.filter(isLow).slice(0, Math.floor(t.terminosJuezMaxPorLote / 2));
+  const lowSet = new Set(lowFirst);
+  const toJudge = [...lowFirst, ...wanted.filter((a) => !lowSet.has(a))].slice(0, t.terminosJuezMaxPorLote);
   const campaigns = await ts.campaignInfo(tenantId, acc.id);
   const decisions = (await ts.recentProposals(tenantId, acc.id, new Date(now.getTime() - 180 * 86_400_000)))
     .filter((p) => p.decision !== 'pendiente')

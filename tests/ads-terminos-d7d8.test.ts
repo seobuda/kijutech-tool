@@ -152,6 +152,15 @@ describe('Google Ads · D8: el juez ve la cola larga', () => {
     const impure = run([...tails, row('reforma baño leroy merlin', '2026-11-20')], REF, judge);
     expect(impure.proposals.some((p) => p.matchType === 'PHRASE')).toBe(false);
     expect(impure.proposals.filter((p) => p.matchType === 'EXACT' && p.motive === 'juez')).toHaveLength(3);
+    // Revisor: si el gestor sacó la frase, cada término vuelve a su exacta; un término con gasto de verdad conserva su
+    // exacta R1 aunque la frase lo incluya.
+    const aggs = aggOf([...tails, row('reforma cocina valencia', '2026-11-20')]);
+    const classes = [...aggs.values()].map((a) => classify(a, ctxOf({ ficha: REF }), judge(a.termNorm)));
+    const out = buildProposals(classes, aggs, { ...base(REF), skipKeys: new Set(['leroy merlin|PHRASE|c1']) }, T);
+    expect(out.proposals.filter((p) => p.matchType === 'EXACT' && p.motive === 'juez')).toHaveLength(3);
+    const big = run([...tails.slice(0, 2), row('grifos leroy merlin', '2026-11-20', { clicks: 9, cost: 30 })], REF, judge);
+    expect(big.proposals.find((p) => p.matchType === 'PHRASE')).toMatchObject({ text: 'leroy merlin', risk: 'R2' });
+    expect(big.proposals.find((p) => p.matchType === 'EXACT')).toMatchObject({ text: 'grifos leroy merlin', risk: 'R1' });
     // Nunca un fragmento de intención de compra, aunque lo compartan 3 ajenos.
     const precio = run(['precio leroy', 'precio bricomart', 'precio aki'].map((t) => row(t, '2026-11-20', { clicks: 1, cost: 2 })), REF, () => AJENO);
     expect(precio.proposals.some((p) => p.textNorm === 'precio')).toBe(false);

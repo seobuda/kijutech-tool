@@ -187,7 +187,7 @@ const fractionalConversion = (conv: number) => conv > 0 && conv < MIN_REAL_CONVE
 
 const FREE_WORD = /^(gratis|gratuit[oa]s?)$/;
 /** «Presupuesto gratis», «primera consulta gratuita»: en servicios locales son de las búsquedas con más intención (D7.1). */
-const FREE_IS_INTENT = new Set(['presupuesto', 'presupuestos', 'consulta', 'consultas', 'visita', 'visitas', 'valoracion', 'diagnostico', 'estudio', 'revision', 'desplazamiento', 'envio', 'prueba', 'sesion', 'clase', 'clases', 'tasacion', 'medicion']);
+const FREE_IS_INTENT = new Set(['presupuesto', 'presupuestos', 'consulta', 'consultas', 'visita', 'visitas', 'valoracion', 'diagnostico', 'estudio', 'revision', 'desplazamiento', 'envio', 'prueba', 'tasacion', 'medicion']);
 
 /** ¿Cada «gratis/gratuito» del término va a tres palabras o menos de algo que se pide antes de contratar? */
 export function freeIsPurchaseIntent(termNormalized: string): boolean {
@@ -208,9 +208,9 @@ export const LEXICON_OFF: Record<'legal' | 'inmobiliaria' | 'motor', string[]> =
  *  motor; no se importa de allí porque plan-rules importa este archivo. */
 export function lexiconSector(sector: string | null | undefined): keyof typeof LEXICON_OFF | null {
   const s = normTerm(sector);
-  if (/(abogad|legal|jurid|despacho|asesor|gestori|laboralist|graduado social|notari|procurador)/.test(s)) return 'legal';
+  if (/(abogad|legal|jurid|despacho de abogados|asesoria (laboral|fiscal|juridica)|asesor (laboral|fiscal)|gestoria|laboralist|graduado social|notari|procurador)/.test(s)) return 'legal';
   if (/(inmobiliari|fincas|alquiler de (pisos|viviendas)|gestion de alquiler)/.test(s)) return 'inmobiliaria';
-  if (/(concesionari|ocasion|compraventa de (coches|vehiculos|motos)|automocion|coches usados|vehiculos usados)/.test(s)) return 'motor';
+  if (/(concesionari|(coches|vehiculos|motos) de ocasion|compraventa de (coches|vehiculos|motos)|automocion|coches usados|vehiculos usados)/.test(s)) return 'motor';
   return null;
 }
 
@@ -472,13 +472,15 @@ export function buildProposals(classes: TermClass[], aggs: Map<string, TermAgg>,
   const covered = new Set<string>();
   /** Baja a R2 (nunca sube): R2 no se aplica con un clic (paquete C), se revisa y se pega a mano. */
   const toR2 = (p: ProposalDraft, why: string): ProposalDraft => (p.risk === 'R2' ? p : { ...p, risk: 'R2', evidence: { ...p.evidence, reason: `${p.evidence.reason} · ${why}` } });
-  const push = (p: ProposalDraft) => {
+  /** Añade la propuesta salvo que el gestor la sacó o ya está aplicada. Devuelve si entró. */
+  const push = (p: ProposalDraft): boolean => {
     if (ctx.skipKeys.has(proposalKey(p))) {
       skipped++;
-      return;
+      return false;
     }
     const f = fractional.find((x) => negativeBlocks(p.textNorm, p.matchType, x));
     proposals.push(f ? toR2(p, `toca «${f}», con una fracción de conversión atribuida: revísala y pégala a mano`) : p);
+    return true;
   };
   const servicesOf = serviceParts(ctx.ficha?.services);
   const hasService = (termNorm: string) => servicesOf.some((s) => ` ${termNorm} `.includes(` ${s} `));
@@ -557,8 +559,10 @@ export function buildProposals(classes: TermClass[], aggs: Map<string, TermAgg>,
           continue;
         }
         const lines = items.map((x) => termLine(cls.get(x)!, aggs.get(x)!, camp));
-        push({ kind: 'negativa', motive: 'juez', risk: 'R2', text: originalFragment(aggs.get(items[0])!.display, g), textNorm: g, matchType: 'PHRASE', level: 'campana', campaignNativeId: camp, termNorms: items, cost: r2(lines.reduce((s, x) => s + x.cost, 0)), clicks: lines.reduce((s, x) => s + x.clicks, 0), conversions: r2(lines.reduce((s, x) => s + x.conv, 0)), reviewMonths: 6, evidence: { reason: `el juez ve ajenos ${set.size} términos con «${g}» y ningún término de la cuenta con «${g}» es un cliente posible: frase para que no vuelvan con otra redacción`, terms: lines } });
-        items.forEach((x) => covered.add(`${x}|${camp}`));
+        const added = push({ kind: 'negativa', motive: 'juez', risk: 'R2', text: originalFragment(aggs.get(items[0])!.display, g), textNorm: g, matchType: 'PHRASE', level: 'campana', campaignNativeId: camp, termNorms: items, cost: r2(lines.reduce((s, x) => s + x.cost, 0)), clicks: lines.reduce((s, x) => s + x.clicks, 0), conversions: r2(lines.reduce((s, x) => s + x.conv, 0)), reviewMonths: 6, evidence: { reason: `el juez ve ajenos ${items.length} términos con «${g}» en esta campaña y ningún término de la cuenta con «${g}» es un cliente posible: frase para que no vuelvan con otra redacción`, terms: lines } });
+        // Revisor: si el gestor la sacó, cada término vuelve a su exacta. Y solo la cola larga queda cubierta por la frase:
+        // el término con gasto de verdad conserva su exacta R1 (con un clic, como antes de D8).
+        if (added) items.filter((x) => judgeTail(aggs.get(x)!, ctx.cpl)).forEach((x) => covered.add(`${x}|${camp}`));
       }
     }
   }
