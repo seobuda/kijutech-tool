@@ -269,11 +269,12 @@ export async function pasteLeadReplyAction(listId: string, reply: string): Promi
   }
 }
 
-export async function confirmLeadListAction(listId: string, marks: { n: number; stage: string; invalidReason?: string | null }[]): Promise<Ok<{ marked: number }>> {
+/** Lote 6A (U22): `close` = false es «Guardar marcas» (la lista sigue abierta); true, «Cerrar la lista». */
+export async function confirmLeadListAction(listId: string, marks: { n: number; stage: string; invalidReason?: string | null }[], close = true): Promise<Ok<{ marked: number; closed: boolean }>> {
   try {
     const user = await requirePermission('edit');
     const clean = (Array.isArray(marks) ? marks : []).filter((m) => m && isStage(m.stage)).map((m) => ({ n: Number(m.n), stage: m.stage as LeadStage, invalidReason: isInvalidReason(m.invalidReason) ? (m.invalidReason as InvalidReason) : null }));
-    const r = await confirmListMarks(user.tenantId, uuid(listId), clean, who(user));
+    const r = await confirmListMarks(user.tenantId, uuid(listId), clean, who(user), { close: close !== false });
     refresh();
     return { ok: true, ...r };
   } catch (e) {

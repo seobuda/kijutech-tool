@@ -4,6 +4,8 @@
 // saneamiento. Solo muestran lo que da el servidor (sin identificadores de clic).
 // 5C: sin códigos del catálogo (LEAD-01…, NEG-06…) en lo que lee la gestora; formato común; «mensaje al cliente» para
 // lo que sale hacia el cliente (el «aviso» es solo el interno).
+// Lote 6A (U15, U23, U32, «SIMULADO»): el mensaje sale junto al botón pulsado (`FlashAt`), el motivo se pide junto al botón
+// que lo necesita (`NoteAsk`), aviso de modo simulado (`SimBanner`) y si los leads del CRM están al día (`CrmLine`).
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { CircleCheck, TriangleAlert } from 'lucide-react';
@@ -13,10 +15,11 @@ import { Badge, Section } from '@/components/ui/page';
 import { BAND_LABEL, GROUP_LABEL, MEAS_LABEL, type MeasIssue } from '@/lib/ads/lead-rules';
 import type { Quality } from '@/lib/ads/lead-views';
 import type { PlanView } from '@/lib/ads/lead-measure';
+import type { CrmFreshness } from '@/lib/ads/lead-freshness';
 import { closeMeasurementStepAction, markMeasurementChangeAction, refreshMeasurementPlanAction, sendMeasurementNoticeAction } from '@/lib/ads/lead-actions';
 import { day, money as fmtMoney, pct as fmtPct } from '@/lib/ads/format';
 
-export type Msg = { ok: boolean; text: string } | null;
+export type Msg = { ok: boolean; text: string; at?: string } | null;
 export function Flash({ msg }: { msg: Msg }) {
   if (!msg) return null;
   return (
@@ -25,6 +28,53 @@ export function Flash({ msg }: { msg: Msg }) {
       <span>{msg.text}</span>
     </p>
   );
+}
+
+/** U15: el mensaje del botón pulsado, en su sitio (`at` = el bloque o la fila del botón). */
+export function FlashAt({ msg, at }: { msg: Msg; at: string }) {
+  return msg && msg.at === at ? <Flash msg={msg} /> : null;
+}
+
+/**
+ * U23: el motivo se pide junto al botón que lo necesita (antes, un solo campo «Nota» debajo de cinco botones). `min` = 0 si
+ * es opcional. El servidor vuelve a comprobarlo: esto solo evita el viaje y explica qué se pide.
+ */
+export function NoteAsk({ label, placeholder, min = 0, confirmText, pending, onConfirm, onCancel }: { label: string; placeholder: string; min?: number; confirmText: string; pending: boolean; onConfirm: (note: string) => void; onCancel: () => void }) {
+  const [note, setNote] = useState('');
+  const short = note.trim().length < min;
+  return (
+    <div role="group" aria-label={label} className="space-y-2 rounded-lg border bg-muted/40 p-3 text-sm">
+      <label className="block text-xs font-medium">
+        {label}
+        {min > 0 ? ' (obligatorio)' : ' (opcional)'}
+        <Input className="mt-1" placeholder={placeholder} value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} autoFocus />
+      </label>
+      {min > 0 && short && note.length > 0 && <p className="text-xs text-muted-foreground">Al menos {min} letras.</p>}
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" disabled={pending || short} onClick={() => onConfirm(note.trim())}>
+          {confirmText}
+        </Button>
+        <Button size="sm" variant="outline" disabled={pending} onClick={onCancel}>
+          Cancelar
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** «SIMULADO»: la herramienta está en modo simulado (como el resto del módulo). */
+export function SimBanner({ text }: { text: string }) {
+  return (
+    <div role="status" className="rounded-xl border bg-warning-soft px-4 py-3 text-sm text-warning-strong">
+      <strong>SIMULADO.</strong> {text}
+    </div>
+  );
+}
+
+/** U32: «Leads del CRM» dice si los datos están al día; si no, la fecha de los datos y que pueden faltar leads. */
+export function CrmLine({ crm }: { crm: CrmFreshness | null }) {
+  if (!crm) return <span className="text-muted-foreground">Sin GoHighLevel conectado: no hay leads del CRM que mirar.</span>;
+  return <span className={crm.state === 'al_dia' ? 'text-muted-foreground' : 'text-warning-strong'}>{crm.text}</span>;
 }
 
 /** Dinero sin céntimos y porcentaje entero (formato común de lib/ads/format.ts; lo usan también las otras pantallas de Leads). */
@@ -156,10 +206,10 @@ export function PlanPanel({ rows, standing, canEdit }: { rows: PlanView[]; stand
   const [oldA, setOldA] = useState('');
   const [newA, setNewA] = useState('');
   const [note, setNote] = useState('');
-  const run = (fn: () => Promise<{ ok: boolean; error?: string }>, okText: string) =>
+  const run = (fn: () => Promise<{ ok: boolean; error?: string }>, okText: string, at: string) =>
     start(async () => {
       const r = await fn();
-      setMsg(r.ok ? { ok: true, text: okText } : { ok: false, text: r.error ?? 'Error' });
+      setMsg(r.ok ? { ok: true, text: okText, at } : { ok: false, text: r.error ?? 'Error', at });
       if (r.ok) router.refresh();
     });
   const weeks = [...new Set(rows.map((r) => r.week))];
@@ -169,13 +219,13 @@ export function PlanPanel({ rows, standing, canEdit }: { rows: PlanView[]; stand
       description="Cuentas con algo que arreglar en la medición, 2-3 por semana, por nivel de cliente, una acción cada vez. Antes de cambiar algo que hará caer las conversiones del informe, un mensaje al cliente que revisa y envía una persona. Después, las dos series en paralelo 4-6 semanas. La herramienta no cambia nada en Google Ads."
       actions={
         canEdit ? (
-          <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => refreshMeasurementPlanAction(), 'Plan recalculado.')}>
+          <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => refreshMeasurementPlanAction(), 'Plan recalculado.', 'plan')}>
             Recalcular el plan
           </Button>
         ) : undefined
       }
     >
-      <Flash msg={msg} />
+      <FlashAt msg={msg} at="plan" />
       {!rows.length ? (
         <p className="text-sm text-muted-foreground">Nada que sanear ahora (o falta descargar las cuentas). El plan se recalcula cada día.</p>
       ) : (
@@ -228,7 +278,7 @@ export function PlanPanel({ rows, standing, canEdit }: { rows: PlanView[]; stand
                           <p className="text-xs text-muted-foreground">Deja el asunto y el texto vacíos para usar el borrador. Se entrega a Comunicaciones con la política de aprobación del cliente; pasa a «mensaje al cliente enviado» cuando sale de verdad.</p>
                           <Input placeholder="Asunto (opcional)" value={subject} onChange={(e) => setSubject(e.target.value)} />
                           <textarea className="min-h-24 w-full rounded-md border bg-background p-2 text-sm" placeholder="Texto (opcional; por defecto, el borrador)" value={body} onChange={(e) => setBody(e.target.value)} />
-                          <Button size="sm" disabled={pending} onClick={() => run(() => sendMeasurementNoticeAction(r.id, subject, body), 'Mensaje al cliente entregado a Comunicaciones (sale cuando se apruebe).')}>
+                          <Button size="sm" disabled={pending} onClick={() => run(() => sendMeasurementNoticeAction(r.id, subject, body), 'Mensaje al cliente entregado a Comunicaciones (sale cuando se apruebe).', `plan:${r.id}`)}>
                             Pasar a Comunicaciones
                           </Button>
                         </div>
@@ -258,7 +308,7 @@ export function PlanPanel({ rows, standing, canEdit }: { rows: PlanView[]; stand
                             </select>
                           </label>
                           <div className="sm:col-span-2">
-                            <Button size="sm" disabled={pending} onClick={() => run(() => markMeasurementChangeAction(r.id, { oldAction: oldA || null, newAction: newA || null, weeks: 6 }), 'Series en paralelo durante 6 semanas.')}>
+                            <Button size="sm" disabled={pending} onClick={() => run(() => markMeasurementChangeAction(r.id, { oldAction: oldA || null, newAction: newA || null, weeks: 6 }), 'Series en paralelo durante 6 semanas.', `plan:${r.id}`)}>
                               Guardar
                             </Button>
                           </div>
@@ -267,14 +317,17 @@ export function PlanPanel({ rows, standing, canEdit }: { rows: PlanView[]; stand
                       {open === `cerrar:${r.id}` && (
                         <div className="mt-2 flex flex-wrap items-center gap-2">
                           <Input className="max-w-sm" placeholder="Nota (obligatoria para descartar)" value={note} onChange={(e) => setNote(e.target.value)} />
-                          <Button size="sm" disabled={pending} onClick={() => run(() => closeMeasurementStepAction(r.id, 'hecho', note), 'Cerrado.')}>
+                          <Button size="sm" disabled={pending} onClick={() => run(() => closeMeasurementStepAction(r.id, 'hecho', note), 'Cerrado.', `plan:${r.id}`)}>
                             Hecho
                           </Button>
-                          <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => closeMeasurementStepAction(r.id, 'descartado', note), 'Descartado (no se vuelve a proponer en 90 días).')}>
+                          <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => closeMeasurementStepAction(r.id, 'descartado', note), 'Descartado (no se vuelve a proponer en 90 días).', `plan:${r.id}`)}>
                             Descartar
                           </Button>
                         </div>
                       )}
+                      <div className="mt-1">
+                        <FlashAt msg={msg} at={`plan:${r.id}`} />
+                      </div>
                     </li>
                   ))}
               </ul>
