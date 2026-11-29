@@ -109,11 +109,13 @@ export function leadClickData(raw: unknown): LeadClickData {
     const v = str(pick(k), 120);
     if (v && !/[<>"'`]/.test(v)) utm[k] = v;
   }
+  // Consentimiento y hora del clic SOLO de los campos ocultos que rellena el script: un enlace con «?kj_consent=granted»
+  // no puede sustituir la decisión del visitante (revisor de código, 29 nov).
   const cons = (k: string): LeadConsent => {
-    const c = String(pick(k) ?? '').trim().toLowerCase();
+    const c = String(others[k] ?? '').trim().toLowerCase();
     return c === 'granted' ? 'granted' : c === 'denied' ? 'denied' : 'unknown';
   };
-  const ct = Number(String(pick('kj_ct') ?? '').trim());
+  const ct = Number(String(others.kj_ct ?? '').trim());
   // Hora del clic plausible: no futura ni de hace más de 120 días respecto al envío.
   const sub = Date.parse(String(r.createdAt ?? ''));
   const clickAt = Number.isFinite(ct) && ct > 1_600_000_000_000 && (!Number.isFinite(sub) || (ct <= sub + 3_600_000 && ct >= sub - 120 * 86_400_000)) ? new Date(ct) : null;

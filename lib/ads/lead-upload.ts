@@ -101,7 +101,7 @@ async function uploadKind(
     .limit(2000);
   if (!links.length) return { sent: 0, rejected: 0 };
   // Identificadores repetidos entre leads del cliente: ninguno de ellos se sube (filtro de spam).
-  const allIds = await db.select({ gclid: adsLeadLinks.gclid, n: sql<number>`count(*)::int` }).from(adsLeadLinks).where(and(eq(adsLeadLinks.clientId, c.clientId), sql`${adsLeadLinks.gclid} IS NOT NULL`)).groupBy(adsLeadLinks.gclid);
+  const allIds = await db.select({ gclid: adsLeadLinks.gclid, n: sql<number>`count(*)::int` }).from(adsLeadLinks).where(and(eq(adsLeadLinks.tenantId, tenantId), eq(adsLeadLinks.clientId, c.clientId), eq(adsLeadLinks.isTest, false), sql`${adsLeadLinks.gclid} IS NOT NULL`)).groupBy(adsLeadLinks.gclid);
   const dup = new Set(allIds.filter((x) => Number(x.n) > 1).map((x) => x.gclid));
   const events: (DmEvent & { linkId: string })[] = [];
   let rejected = 0;
@@ -119,7 +119,7 @@ async function uploadKind(
       await db
         .insert(adsLeadUploads)
         .values({ tenantId, clientId: c.clientId, accountId: account.id, linkId: l.id, kind, actionResource, transactionId: tx, status: v.status, reason: v.reason })
-        .onConflictDoUpdate({ target: [adsLeadUploads.linkId, adsLeadUploads.kind], set: { status: v.status, reason: v.reason, updatedAt: new Date() }, where: sql`${adsLeadUploads.status} IN ('rechazada_validacion', 'sin_consentimiento', 'filtrada_spam', 'error')` });
+        .onConflictDoUpdate({ target: [adsLeadUploads.linkId, adsLeadUploads.kind], set: { status: v.status, reason: v.reason, updatedAt: new Date() }, setWhere: sql`${adsLeadUploads.status} IN ('rechazada_validacion', 'sin_consentimiento', 'filtrada_spam', 'error')` });
       continue;
     }
     events.push({ linkId: l.id, transactionId: tx, gclid: l.gclid, gbraid: l.gclid ? null : l.gbraid, wbraid: l.gclid || l.gbraid ? null : l.wbraid, eventAt: v.eventAt, value: v.value, currency: v.currency, adUserData: 'granted', adPersonalization: l.personalization as 'granted' | 'denied' | 'unknown' });
@@ -132,7 +132,7 @@ async function uploadKind(
     const ins = await db
       .insert(adsLeadUploads)
       .values({ tenantId, clientId: c.clientId, accountId: account.id, linkId: e.linkId, kind, actionResource, transactionId: e.transactionId, eventAt: e.eventAt, value: e.value.toFixed(2), currency: e.currency, status: 'pendiente', batchKey })
-      .onConflictDoUpdate({ target: [adsLeadUploads.linkId, adsLeadUploads.kind], set: { status: 'pendiente', reason: null, eventAt: e.eventAt, value: e.value.toFixed(2), currency: e.currency, batchKey, updatedAt: new Date() }, where: sql`${adsLeadUploads.status} IN ('rechazada_validacion', 'sin_consentimiento', 'filtrada_spam', 'error')` })
+      .onConflictDoUpdate({ target: [adsLeadUploads.linkId, adsLeadUploads.kind], set: { status: 'pendiente', reason: null, eventAt: e.eventAt, value: e.value.toFixed(2), currency: e.currency, batchKey, updatedAt: new Date() }, setWhere: sql`${adsLeadUploads.status} IN ('rechazada_validacion', 'sin_consentimiento', 'filtrada_spam', 'error')` })
       .returning({ id: adsLeadUploads.id });
     if (ins.length) reserved.add(e.linkId);
   }
@@ -141,14 +141,22 @@ async function uploadKind(
   // Primera vez de esta acción: antes, la misma petición en validateOnly (no cuenta nada en Google).
   const [prev] = await db.select({ n: sql<number>`count(*)::int` }).from(adsLeadUploads).where(and(eq(adsLeadUploads.accountId, account.id), eq(adsLeadUploads.actionResource, actionResource), inArray(adsLeadUploads.status, ['enviada', 'confirmada'])));
   const base = { customerId: account.customerId, conversionActionId: actionId, events: batch.map(({ linkId: _l, ...e }) => e) };
+  // Un fallo ANTES de enviar (p. ej. un id no válido) no debe dejar filas «pendiente» para siempre.
+  const safeIngest = async (validateOnly: boolean) => {
+    try {
+      return await ingestEvents(conn, { ...base, validateOnly });
+    } catch (e) {
+      return { ok: false as const, error: e instanceof Error ? e.message.slice(0, 200) : 'Error al preparar el envío.', unknownOutcome: false };
+    }
+  };
   if (!Number(prev?.n) && conn.mode !== 'sim') {
-    const check = await ingestEvents(conn, { ...base, validateOnly: true });
+    const check = await safeIngest(true);
     if (!check.ok) {
       await db.update(adsLeadUploads).set({ status: 'error', reason: `Validación previa: ${check.error}`.slice(0, 500), updatedAt: new Date() }).where(and(eq(adsLeadUploads.batchKey, batchKey), eq(adsLeadUploads.status, 'pendiente')));
       return { sent: 0, rejected };
     }
   }
-  const res = await ingestEvents(conn, { ...base, validateOnly: false });
+  const res = await safeIngest(false);
   const ids = batch.map((e) => e.linkId);
   const where = and(eq(adsLeadUploads.batchKey, batchKey), eq(adsLeadUploads.kind, kind), inArray(adsLeadUploads.linkId, ids));
   if (res.ok) {
@@ -168,6 +176,8 @@ export async function checkUploads(tenantId: string): Promise<{ confirmed: numbe
   let failed = 0;
   for (const r of rows) {
     if (!r.requestId) continue;
+    // Sin credencial, una petición real no se puede consultar: se deja como está (nunca se da por confirmada).
+    if (!key && !r.requestId.startsWith('sim-')) continue;
     const st = await requestStatus({ mode: key ? 'service_account' : 'sim', key }, r.requestId).catch(() => null);
     if (!st?.done) continue;
     const where = and(eq(adsLeadUploads.tenantId, tenantId), eq(adsLeadUploads.requestId, r.requestId), eq(adsLeadUploads.status, 'enviada'));

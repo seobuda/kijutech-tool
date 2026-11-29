@@ -7,9 +7,9 @@
 //  - Con la base de datos real (cuenta de prueba que se borra): el sumidero descarta sin los dos interruptores y no guarda
 //    identificadores sin consentimiento.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { adsLeadClients, adsLeadLinks, adsLeadSettings, clientLeads, clients, tenants } from '@/lib/db/schema';
+import { adsLeadClients, adsLeadLinks, adsLeadSettings, adsLeadUploads, clientLeads, clients, tenants } from '@/lib/db/schema';
 import { leadClickData } from '@/lib/core/leads-rules';
 import {
   actionUploadProblem,
@@ -34,7 +34,7 @@ import { ingestBody, ingestEvents, transactionIdFor } from '@/lib/ads/datamanage
 import { LEAD_CAPTURE_SCRIPT } from '@/lib/ads/lead-capture-script';
 import { simLeadDataset } from '@/lib/ads/lead-sim';
 import { computeQuality } from '@/lib/ads/lead-views';
-import { adsLeadSink } from '@/lib/ads/lead-store';
+import { adsLeadSink, suppressLink } from '@/lib/ads/lead-store';
 
 const ON: LeadClientSwitches = { authorized: true, sensitive: false, sensitiveCaptureAllowed: false, weeklyList: true, uploadEnabled: true, nativeOffConfirmed: true };
 const READY = { accountLinked: true, actionReady: true, credentialReady: true };
@@ -316,5 +316,28 @@ describe('sumidero de leads con la base de datos', () => {
     expect(rows).toHaveLength(3);
     expect(rows.find((r) => r.leadId === l3)?.gclid).toBe('Cj0KCQ_abc123');
     expect(rows.find((r) => r.leadId === l4)?.gclid).toBeNull();
+  });
+  it('un lead suprimido no se vuelve a guardar en la siguiente descarga', async () => {
+    const [row] = await db.select().from(adsLeadLinks).where(eq(adsLeadLinks.gclid, 'Cj0KCQ_abc123'));
+    await suppressLink(tid, row.id, 'prueba');
+    await adsLeadSink(tid, cid, [item(row.leadId, 'granted')]);
+    const [after] = await db.select().from(adsLeadLinks).where(eq(adsLeadLinks.leadId, row.leadId));
+    expect(after.gclid).toBeNull();
+    expect(after.consent).toBe('denied');
+  });
+  it('la reserva de subida solo pisa filas rechazadas, nunca una enviada (setWhere)', async () => {
+    const [link] = await db.select().from(adsLeadLinks).where(eq(adsLeadLinks.tenantId, tid)).limit(1);
+    const up = (status: 'pendiente') =>
+      db
+        .insert(adsLeadUploads)
+        .values({ tenantId: tid, clientId: cid, linkId: link.id, kind: 'cualificado', transactionId: 'kj-test', status })
+        .onConflictDoUpdate({ target: [adsLeadUploads.linkId, adsLeadUploads.kind], set: { status, updatedAt: new Date() }, setWhere: sql`${adsLeadUploads.status} IN ('rechazada_validacion', 'sin_consentimiento', 'filtrada_spam', 'error')` })
+        .returning({ id: adsLeadUploads.id });
+    await db.insert(adsLeadUploads).values({ tenantId: tid, clientId: cid, linkId: link.id, kind: 'cualificado', transactionId: 'kj-test', status: 'sin_consentimiento' });
+    expect(await up('pendiente')).toHaveLength(1);
+    await db.update(adsLeadUploads).set({ status: 'enviada' }).where(eq(adsLeadUploads.linkId, link.id));
+    expect(await up('pendiente')).toHaveLength(0);
+    const [r] = await db.select().from(adsLeadUploads).where(eq(adsLeadUploads.linkId, link.id));
+    expect(r.status).toBe('enviada');
   });
 });

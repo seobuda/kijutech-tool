@@ -310,6 +310,8 @@ export async function deleteClientLeadDataAction(clientId: string): Promise<Ok<{
   try {
     const user = await requirePermission('admin');
     const id = uuid(clientId);
+    // Sin retirar la autorización, la siguiente descarga volvería a crear los enlaces recientes.
+    await upsertLeadClient(user.tenantId, id, { authorized: false, revokedAt: new Date(), uploadEnabled: false, weeklyList: false, updatedBy: who(user) });
     const r = await deleteClientLeadData(user.tenantId, id);
     refresh(id);
     return { ok: true, ...r };

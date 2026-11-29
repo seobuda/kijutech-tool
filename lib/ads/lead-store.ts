@@ -46,6 +46,8 @@ export class AdsLeadError extends Error {
 const isUuid = (v: string) => /^[0-9a-f-]{36}$/i.test(v);
 export const REVOKE_PURGE_DAYS = 30;
 export const REPLY_KEEP_DAYS = 30;
+/** Marca de un lead suprimido (stage_source): su fila queda vacía como lápida. */
+export const SUPPRESSED = 'suprimid';
 
 // --- Ajustes de la cuenta ---------------------------------------------------------------------------------------------
 
@@ -239,7 +241,7 @@ export async function markLink(tenantId: string, linkId: string, m: MarkInput, b
   const [s, c] = await Promise.all([getLeadSettings(tenantId), getLeadClient(tenantId, l.clientId)]);
   if (!leadGate(legalOf(s), switchesOf(c)).quality) throw new AdsLeadError('Este cliente no tiene los leads activados (consulta legal y autorización).');
   const v = cleanMark(m);
-  await db.update(adsLeadLinks).set({ ...v, stageSource: 'manual', stageBy: by.slice(0, 120), stageAt: new Date() }).where(eq(adsLeadLinks.id, linkId));
+  await db.update(adsLeadLinks).set({ ...v, stageSource: 'manual', stageBy: by.slice(0, 120), stageAt: new Date() }).where(and(eq(adsLeadLinks.id, linkId), sql`${adsLeadLinks.stageSource} IS DISTINCT FROM ${SUPPRESSED}`));
 }
 
 // --- Lista semanal (L.5) ----------------------------------------------------------------------------------------------
@@ -350,7 +352,7 @@ export async function confirmListMarks(tenantId: string, listId: string, marks: 
     const v = cleanMark({ stage: m.stage, invalidReason: m.invalidReason ?? null });
     const linkId = await ensureLink(tenantId, l.clientId, item.leadId, s?.retentionMonths ?? RETENTION.default);
     if (!linkId) continue;
-    await db.update(adsLeadLinks).set({ stage: v.stage, invalidReason: v.invalidReason, stageSource: 'lista', stageBy: by.slice(0, 120), stageAt: new Date() }).where(eq(adsLeadLinks.id, linkId));
+    await db.update(adsLeadLinks).set({ stage: v.stage, invalidReason: v.invalidReason, stageSource: 'lista', stageBy: by.slice(0, 120), stageAt: new Date() }).where(and(eq(adsLeadLinks.id, linkId), sql`${adsLeadLinks.stageSource} IS DISTINCT FROM ${SUPPRESSED}`));
     marked++;
   }
   await db.update(adsLeadLists).set({ status: 'cerrada', confirmedBy: by.slice(0, 120), confirmedAt: new Date(), updatedAt: new Date() }).where(eq(adsLeadLists.id, l.id));
@@ -428,7 +430,13 @@ export async function suppressLink(tenantId: string, linkId: string, by: string)
   const ups = await db.select({ id: adsLeadUploads.id, status: adsLeadUploads.status }).from(adsLeadUploads).where(and(eq(adsLeadUploads.tenantId, tenantId), eq(adsLeadUploads.linkId, linkId)));
   const uploaded = ups.some((u) => ['enviada', 'confirmada', 'desconocido'].includes(u.status));
   if (ups.length) await db.update(adsLeadUploads).set({ suppressedNote: `Suprimido por ${by.slice(0, 80)} el ${new Date().toISOString().slice(0, 10)}${uploaded ? '; ya enviado a Google, que no permite retirarlo' : ''}.`, updatedAt: new Date() }).where(inArray(adsLeadUploads.id, ups.map((u) => u.id)));
-  const del = await db.delete(adsLeadLinks).where(and(eq(adsLeadLinks.tenantId, tenantId), eq(adsLeadLinks.id, linkId))).returning({ id: adsLeadLinks.id });
+  // Se vacía en vez de borrar: la fila hace de lápida para que la siguiente descarga (ventana solapada) no lo vuelva a
+  // guardar (el sumidero no pisa una fila existente). Sin identificadores, UTM, campaña, valor ni servicio.
+  const del = await db
+    .update(adsLeadLinks)
+    .set({ gclid: null, gbraid: null, wbraid: null, clickAt: null, utm: {}, campaignNativeId: null, campaignBy: null, accountId: null, hasClickId: false, platform: 'ninguna', consent: 'denied', personalization: 'denied', value: null, currency: null, service: null, stageSource: SUPPRESSED, stageBy: by.slice(0, 120), stageAt: new Date() })
+    .where(and(eq(adsLeadLinks.tenantId, tenantId), eq(adsLeadLinks.id, linkId)))
+    .returning({ id: adsLeadLinks.id });
   if (!del.length) throw new AdsLeadError('Lead no encontrado.');
   return { uploaded };
 }
@@ -460,7 +468,11 @@ export async function purgeLeadData(tenantId: string, now = new Date()): Promise
 // --- Lecturas para las pantallas --------------------------------------------------------------------------------------
 
 export async function linksFor(tenantId: string, clientId: string, since: Date) {
-  return db.select().from(adsLeadLinks).where(and(eq(adsLeadLinks.tenantId, tenantId), eq(adsLeadLinks.clientId, clientId), gte(adsLeadLinks.submittedAt, since))).orderBy(desc(adsLeadLinks.submittedAt));
+  return db
+    .select()
+    .from(adsLeadLinks)
+    .where(and(eq(adsLeadLinks.tenantId, tenantId), eq(adsLeadLinks.clientId, clientId), gte(adsLeadLinks.submittedAt, since), sql`${adsLeadLinks.stageSource} IS DISTINCT FROM ${SUPPRESSED}`))
+    .orderBy(desc(adsLeadLinks.submittedAt));
 }
 
 export async function listsFor(tenantId: string, clientId: string, limit = 8) {

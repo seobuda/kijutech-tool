@@ -97,14 +97,17 @@ export const LEAD_CAPTURE_SCRIPT = String.raw`<script data-kj-click="1.1">
     }
   }
   function fillIframe(f) {
-    if (!f.src || !IFRAME_RE.test(f.src) || f.getAttribute('data-kj-click')) return;
+    var orig = f.getAttribute('data-kj-src') || f.src;
+    if (!orig || !IFRAME_RE.test(orig)) return;
+    f.setAttribute('data-kj-src', orig);
     var v = current();
     var q = new URLSearchParams();
-    Object.keys(v).forEach(function (k) { if (f.src.indexOf(k + '=') === -1) q.set(k, v[k]); });
+    Object.keys(v).forEach(function (k) { if (orig.indexOf(k + '=') === -1) q.set(k, v[k]); });
     q.set('kj_consent', consentValue());
     q.set('kj_cp', adPers);
-    f.setAttribute('data-kj-click', '1');
-    f.src = f.src + (f.src.indexOf('?') === -1 ? '?' : '&') + q.toString();
+    /* Se reconstruye cuando cambia el consentimiento (el banner suele decidir después de cargar). */
+    var next = orig + (orig.indexOf('?') === -1 ? '?' : '&') + q.toString();
+    if (f.src !== next) f.src = next;
   }
   function fillAll() {
     var forms = [];
