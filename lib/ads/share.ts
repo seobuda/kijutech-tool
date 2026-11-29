@@ -168,7 +168,8 @@ export function snapshotWindow(s: ShareSnapshot): ShareWindow {
  * de `to`), si no, la agregada de los días. null si no hay ninguna.
  */
 export function bestShare(snapshot: ShareSnapshot | null | undefined, days: ShareDayRow[], from: string, to: string): ShareWindow | null {
-  if (snapshot && snapshot.to >= addDays(to, -3)) return snapshotWindow(snapshot);
+  // Una foto sin cuota (Google no la dio para la ventana) no tapa lo que sí digan los días (revisor).
+  if (snapshot && snapshot.to >= addDays(to, -3) && snapshot.is !== null) return snapshotWindow(snapshot);
   return windowShare(days, from, to);
 }
 
@@ -442,5 +443,8 @@ export function shareReading(x: ShareReadingInput): ShareReading {
     return done('ranking_normal', `La campaña ${rankLostPhrase(rl)}. Con objetivo de CPA es normal perder entre 4 y 7 de cada 10 por ranking: Google no puja donde el lead saldría caro.`, null);
   if (rankUp)
     return done('ranking_sube', `La campaña ${rankLostPhrase(rl)} y la pérdida por ranking sube frente a su media, sin que suba el CPC ni baje la calidad lo bastante para saber por qué.`, { what: 'Vigilar dos semanas más. Si sigue subiendo, mirar la subasta (quién aparece) y el nivel de calidad.', cost: 'Ninguno.', confidence: 'baja', why: 'Una sola señal no basta para elegir entre competencia y calidad.' });
-  return done('estable', bl > 0.02 || rl > 0.02 ? `Pierde ${bl > 0.02 ? `${pctInt(bl)} de cada 100 por presupuesto` : ''}${bl > 0.02 && rl > 0.02 ? ' y ' : ''}${rl > 0.02 ? `${pctInt(rl)} de cada 100 por ranking` : ''}, en la línea de sus semanas anteriores: nada que mover por la cuota.` : 'Sale en casi todas las búsquedas en las que puede salir.', null);
+  const lostText = `Pierde ${bl > 0.02 ? `${pctInt(bl)} de cada 100 por presupuesto` : ''}${bl > 0.02 && rl > 0.02 ? ' y ' : ''}${rl > 0.02 ? `${pctInt(rl)} de cada 100 por ranking` : ''}`;
+  // Sin tendencia calculable no se afirma «en la línea de sus semanas anteriores» (revisor).
+  const tail = t.rankLostDelta === null ? ': aún no hay semanas suficientes para compararlo con su media.' : ', en la línea de sus semanas anteriores: nada que mover por la cuota.';
+  return done('estable', bl > 0.02 || rl > 0.02 ? `${lostText}${tail}` : 'Sale en casi todas las búsquedas en las que puede salir.', null);
 }

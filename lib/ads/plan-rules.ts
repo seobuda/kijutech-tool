@@ -377,10 +377,12 @@ export function budgetBound(a: PlanInput): (BudgetHeadroom & { text: string; cam
   const from = addDays(a.today, -30);
   const to = yesterday(a);
   const camps = live(a).filter((c) => c.channelType === 'SEARCH' && !c.brand);
-  const windows = camps.map((c) => campaignShare30(a, c)).filter((w): w is ShareWindow => w !== null);
+  // Coste y leads solo de las campañas que entran en la cuota combinada (con elegibles): mismo universo (revisor).
+  const used = camps.map((c) => ({ c, w: campaignShare30(a, c) })).filter((x): x is { c: CampaignIn; w: ShareWindow } => x.w !== null && x.w.eligible !== null && x.w.eligible > 0 && x.w.is !== null);
+  const windows = used.map((x) => x.w);
   const all = combineShares(windows);
   if (!all || all.is === null) return null;
-  const ids = new Set(camps.map((c) => c.nativeId));
+  const ids = new Set(used.map((x) => x.c.nativeId));
   const t = totals(a.daily, from, to, (d) => ids.has(d.campaignNativeId));
   const h = budgetHeadroom({ is: all.is, budgetLost: all.budgetLost, rankLost: all.rankLost, top: null, impressions: all.impressions, eligible: all.eligible, source: 'dias', from, to }, { cost: t.cost, conversions: t.conversions });
   // Por debajo del 5 % no hay nada que contar: «como mucho +3 %» no es un argumento.

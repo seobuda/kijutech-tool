@@ -91,6 +91,7 @@ const KIND_BY_QUERY: Record<string, QuotaKind> = {
   campaign_status: 'metricas',
   campaign_bidding_status: 'metricas',
   campaign_share_window: 'cuota',
+  campaign_share_extra: 'cuota',
   campaign_hourly: 'latido',
   change_events: 'cambios'
 };
@@ -169,7 +170,7 @@ export const REGIME_PER_ACCOUNT: Partial<Record<QuotaKind, number>> = {
   terminos: 4,
   senales: 2,
   planificacion: 3,
-  cuota: 2,
+  cuota: 4,
   repaso: 1
 };
 export const REGIME_TOTAL_PER_ACCOUNT = sum(REGIME_PER_ACCOUNT);

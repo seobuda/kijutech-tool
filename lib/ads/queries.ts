@@ -32,6 +32,7 @@ export type QueryKey =
   | 'change_events'
   // Lote 5A (D5): la cuota de impresiones de la ventana entera, por campaña (consulta aislada).
   | 'campaign_share_window'
+  | 'campaign_share_extra'
   // Paso 3: auditoría de higiene (consultas aisladas, lib/ads/audit-queries.ts).
   | AuditQueryKey
   // Paso 4: lote de términos (consultas aisladas, lib/ads/term-queries.ts).
@@ -309,8 +310,17 @@ export const Q = {
       'campaign_share_window',
       `SELECT campaign.id, metrics.impressions, metrics.clicks, metrics.search_impression_share,
        metrics.search_budget_lost_impression_share, metrics.search_rank_lost_impression_share,
-       metrics.search_top_impression_share, metrics.search_absolute_top_impression_share,
-       metrics.search_exact_match_impression_share, metrics.search_click_share
+       metrics.search_top_impression_share
+       FROM campaign WHERE segments.date BETWEEN '${assertYmd(from)}' AND '${assertYmd(to)}'
+       AND campaign.advertising_channel_type = 'SEARCH' AND campaign.status != 'REMOVED'`,
+      { from, to, windowDays }
+    ),
+  /** Lote 5A (revisor): las tres cuotas menos probadas, aparte: si Google no acepta alguna, la cifra principal no se pierde. */
+  campaignShareExtra: (from: string, to: string, windowDays: 7 | 30) =>
+    q(
+      'campaign_share_extra',
+      `SELECT campaign.id, metrics.search_absolute_top_impression_share, metrics.search_exact_match_impression_share,
+       metrics.search_click_share
        FROM campaign WHERE segments.date BETWEEN '${assertYmd(from)}' AND '${assertYmd(to)}'
        AND campaign.advertising_channel_type = 'SEARCH' AND campaign.status != 'REMOVED'`,
       { from, to, windowDays }
@@ -339,7 +349,8 @@ export const QUERY_SOURCE: Record<Exclude<QueryKey, AuditQueryKey | TermQueryKey
   campaign_bidding_status: 'metricas',
   campaign_hourly: 'latido',
   change_events: 'cambios',
-  campaign_share_window: 'metricas'
+  campaign_share_window: 'metricas',
+  campaign_share_extra: 'metricas'
 };
 
 // --- Traducción -------------------------------------------------------------------------------------------------------

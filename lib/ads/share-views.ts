@@ -141,7 +141,7 @@ export async function visibilityView(tenantId: string, accountId: string, now: D
       weeks: weeks.map((x) => (x.is === null ? null : Math.round(x.is * 100)))
     };
   });
-  // Primero lo que pide una acción, luego por tamaño (impresiones de 30 días).
+  // Primero lo que pide una acción, luego por nombre.
   campaigns.sort((a, b) => (a.reading.action ? 0 : 1) - (b.reading.action ? 0 : 1) || a.name.localeCompare(b.name, 'es'));
   const all = combineShares(windows);
   const accountShare = all && all.is !== null ? { sentence: shareSentence({ is: all.is, budgetLost: all.budgetLost, rankLost: all.rankLost, top: null, impressions: all.impressions, eligible: all.eligible, source: 'dias', from: from30, to: yesterday }, 'cuenta'), is: all.is, budgetLost: all.budgetLost, rankLost: all.rankLost, campaigns: all.campaigns } : null;

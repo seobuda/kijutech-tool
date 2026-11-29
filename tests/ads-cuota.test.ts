@@ -91,6 +91,8 @@ describe('ads 5A · D5: la cuota se agrega por impresiones elegibles (valores a 
     expect(bestShare(snap, days, addDays(TODAY, -30), addDays(TODAY, -1))).toMatchObject({ source: 'google', is: 0.62, budgetLost: 0.25 });
     expect(bestShare({ ...snap, to: addDays(TODAY, -6) }, days, addDays(TODAY, -30), addDays(TODAY, -1))).toMatchObject({ source: 'dias', is: 0.5 });
     expect(bestShare(null, [], addDays(TODAY, -30), addDays(TODAY, -1))).toBeNull();
+    // Una foto sin cuota no tapa los días.
+    expect(bestShare({ ...snap, is: null }, days, addDays(TODAY, -30), addDays(TODAY, -1))).toMatchObject({ source: 'dias', is: 0.5 });
   });
 
   it('la cuenta: cada campaña pesa por sus elegibles', () => {
@@ -307,6 +309,9 @@ describe('ads 5A · consulta de la ventana, su clase de cupo y el simulador', ()
     expect(KIND_CLASS.cuota).toBe('diaria');
     const probe = probeEntries('9990000001', new Date(`${TODAY}T11:00:00Z`)).find((e) => e.id === 'campaign_share_window');
     expect(probe).toMatchObject({ critical: false, family: 'Q' });
+    expect(probeEntries('9990000001', new Date(`${TODAY}T11:00:00Z`)).find((e) => e.id === 'campaign_share_extra')).toMatchObject({ critical: false });
+    expect(kindForQuery('campaign_share_extra')).toBe('cuota');
+    expect(q.gaql).not.toMatch(/click_share/);
     expect(() => Q.campaignShareWindow('ayer', '2026-11-28', 7)).toThrow();
   });
 
@@ -379,10 +384,11 @@ describe('ads 5A · foto diaria, ficha y foto de las reglas (simulado, base de d
     expect(rows.filter((r) => r.windowDays === 7)).toHaveLength(2);
     expect(rows.every((r) => r.snapshotDay === day)).toBe(true);
     const usage = async () => readByKind((await db.select().from(adsApiUsage).where(and(eq(adsApiUsage.tenantId, tid), eq(adsApiUsage.day, pacificDay(noon)))))[0]?.byKind).diaria?.cuota ?? 0;
-    expect(await usage()).toBe(2);
+    expect(await usage()).toBe(4); // principal + las tres cuotas aparte, por ventana
+    expect(rows.find((r) => r.windowDays === 30)?.clickShare).not.toBeNull();
     // Segunda pasada del mismo día: no repite.
     await syncMetrics(tid, acc.id, { now: new Date(noon.getTime() + 3_600_000) });
-    expect(await usage()).toBe(2);
+    expect(await usage()).toBe(4);
     expect((await store.getSyncState(tid, acc.id, 'metricas'))?.cursor).toMatchObject({ share: { day, ok: true, error: null } });
 
     const v = (await visibilityView(tid, acc.id, noon))!;
@@ -408,6 +414,6 @@ describe('ads 5A · foto diaria, ficha y foto de las reglas (simulado, base de d
     expect(raw.campaigns.find((x) => x.nativeId === '3300001')!.hasTarget).toBeUndefined();
     expect(raw.campaigns.find((x) => x.nativeId === '3300002')!.hasTarget).toBe(false);
     // Las cuotas «menos del 10 %» llegan como «sin dato» a la regla de presupuesto agotado.
-    expect(raw.daily.every((d) => d.is === null || d.is > 0.1)).toBe(true);
+    expect(raw.daily.every((d) => d.is === null || d.is === undefined || d.is > 0.1)).toBe(true);
   });
 });

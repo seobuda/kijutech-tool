@@ -463,6 +463,7 @@ function rowsFor(acc: SimAccount, query: AdsQuery, now: Date): ApiRow[] {
     // Lote 5A (D5): la cuota de la ventana entera, como la da Google: la de los días ponderada por las elegibles (la misma
     // simulación que `campaign_daily`, para que la foto y los días cuadren). Solo Búsqueda y campañas no eliminadas.
     case 'campaign_share_window':
+    case 'campaign_share_extra':
       return live
         .filter((c) => c.type === 'SEARCH')
         .flatMap((c) => {

@@ -2705,7 +2705,7 @@ escenarios de presupuesto con solo el histórico daban una cifra de leads sin ba
 **Datos (migración 0097, aditiva).** `ads_campaign_share`: una foto al día por campaña de Búsqueda y ventana (7 y 30 días
 cerrados), con las siete cuotas, impresiones y clics, pedida con la consulta aislada `campaign_share_window` (sin
 `segments.date` en el SELECT: es la cifra de la interfaz de Google). Se toma en la pasada de métricas de las 13:00 (o la
-primera si la cuenta no tiene ninguna), 2 operaciones al día por cuenta, clase «diaria», tipo de cupo nuevo «cuota». Si
+primera si la cuenta no tiene ninguna; un solo intento al día, anotado en el cursor), 4 operaciones al día por cuenta (la principal y, aparte, las tres cuotas menos probadas, para que su fallo no se lleve la cifra principal), clase «diaria», tipo de cupo nuevo «cuota». Si
 falla (campo no reconocido, cupo, red), se anota en el cursor de «métricas» y todo se agrega de los días. Se guardan 400 días.
 
 **Agregación (`lib/ads/share.ts`, puro).** `windowShare` pondera por elegibles (impresiones ÷ cuota), excluye los días

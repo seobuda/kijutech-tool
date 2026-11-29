@@ -441,18 +441,35 @@ export const SHARE_SNAPSHOT_FROM_HOUR = 12;
  * las elegibles). Un error interno sí sube (es un fallo del código).
  */
 export async function snapshotShare(tenantId: string, acc: AdsAccount, conn: AdsConnection, today: string, ctx: SyncCtx = {}): Promise<{ saved: number } | { skipped: string }> {
+  // «Una vez al día» se decide por el intento anotado en el cursor (revisor): una cuenta sin Búsqueda no deja filas y una
+  // consulta rechazada tampoco; sin esto se repetiría en cada pasada.
+  const tried = (((await store.getSyncState(tenantId, acc.id, 'metricas'))?.cursor ?? {}) as { share?: { day?: string } }).share?.day;
+  if (tried === today) return { skipped: 'ya intentada hoy' };
   const last = await store.lastShareSnapshotDay(acc.id);
-  if (last === today) return { skipped: 'ya hecha hoy' };
   if (last && zonedParts(ctx.now ?? new Date(), tzOf(acc)).hour < SHARE_SNAPSHOT_FROM_HOUR) return { skipped: 'se hace en la pasada de mediodía' };
   let saved = 0;
+  let extraError: string | null = null;
   try {
     for (const days of [7, 30] as const) {
       const from = addDays(today, -days);
       const to = addDays(today, -1);
       const rows = parseCampaignShareWindow(await runQuery(conn, acc.customerId, Q.campaignShareWindow(from, to, days), qopts(ctx)));
+      // Las tres cuotas menos probadas, aparte: si fallan (o no cabe en el cupo), la cifra principal se guarda sin ellas.
+      if (rows.length && !extraError) {
+        try {
+          const extra = new Map(parseCampaignShareWindow(await runQuery(conn, acc.customerId, Q.campaignShareExtra(from, to, days), qopts(ctx))).map((r) => [r.nativeId, r]));
+          for (const r of rows) {
+            const x = extra.get(r.nativeId);
+            if (x) Object.assign(r, { absTop: x.absTop, exact: x.exact, clickShare: x.clickShare });
+          }
+        } catch (e) {
+          if (!(e instanceof AdsApiError)) throw e;
+          extraError = e.message.slice(0, 300);
+        }
+      }
       saved += await store.saveCampaignShare(tenantId, acc.id, today, days, from, to, rows);
     }
-    await store.mergeSyncCursor(tenantId, acc.id, 'metricas', { share: { day: today, ok: true, error: null } });
+    await store.mergeSyncCursor(tenantId, acc.id, 'metricas', { share: { day: today, ok: true, error: null, extraError } });
     return { saved };
   } catch (e) {
     if (!(e instanceof AdsApiError)) throw e;

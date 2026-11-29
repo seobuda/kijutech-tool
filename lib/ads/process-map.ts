@@ -767,7 +767,7 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/ads/sync.ts',
     when: 'Dentro de la pasada de métricas, una vez al día: en la de las 13:00 (con el día de ayer ya asentado) o en la primera que llegue si la cuenta aún no tiene ninguna foto.',
     ai: 'Nada.',
-    code: 'Consulta aislada «campaign_share_window» (2 operaciones al día por cuenta, clase de cupo «diaria», tipo «cuota»; en la sonda de compatibilidad). Si Google la rechaza, se queda sin cupo o falla la red, se anota en el cursor de «métricas» y la cuota se calcula de los días; nunca tumba las métricas. «Menos del 10 %» (0,0999) y «más del 90 %» (0,9001) se guardan tal cual y se traducen al enseñarlos. Se guardan 400 días de fotos.',
+    code: 'Consultas aisladas «campaign_share_window» y, aparte, «campaign_share_extra» con las tres cuotas menos probadas (4 operaciones al día por cuenta, una vez al día aunque no deje filas o falle, clase de cupo «diaria», tipo «cuota»; en la sonda de compatibilidad). Si Google la rechaza, se queda sin cupo o falla la red, se anota en el cursor de «métricas» y la cuota se calcula de los días; nunca tumba las métricas. «Menos del 10 %» (0,0999) y «más del 90 %» (0,9001) se guardan tal cual y se traducen al enseñarlos. Se guardan 400 días de fotos.',
     tables: ['ads_campaign_share', 'ads_sync_state', 'ads_api_usage']
   },
   {
