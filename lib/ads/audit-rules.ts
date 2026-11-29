@@ -11,6 +11,7 @@ import { CITIES, NATIONAL_WORDS, PROVINCES } from '@/lib/ads/places-es';
 import { AUDIT_CONTROLS, CONTROL_INFO, FICHA_FACT_LABEL, type AuditControl, type AuditResponse, type AuditStatus, type FichaFact, type Risk } from '@/lib/ads/audit-labels';
 import type { AdTypeRow, AuditCampaign, AutomationRow, CallAssetRow, ExclusionRow, GeoNameRow, GeoTargetRow, MigrationRow, NetworkRow, RecommendationRow, RecSubscriptionRow, SearchTermRow, UserLocationRow } from '@/lib/ads/audit-queries';
 import type { Thresholds } from '@/lib/ads/thresholds';
+import { countsMany } from '@/lib/ads/finding-rules';
 
 export { AUDIT_CONTROLS, CONTROL_INFO, type AuditControl, type AuditStatus, type FichaFact };
 
@@ -152,7 +153,7 @@ export type AuditInput = {
   /** Filas diarias por campaña (sin fila = 0 solo en días de `covered`). */
   daily: { campaignNativeId: string; day: string; cost: number; clicks: number; conversions: number }[];
   covered: Set<string>;
-  actions: { resourceName: string; name: string | null; category: string | null; primaryForGoal: boolean | null; includeInConversions: boolean | null; status: string | null }[];
+  actions: { resourceName: string; name: string | null; category: string | null; primaryForGoal: boolean | null; includeInConversions: boolean | null; status: string | null; /** Mejora D9: «una» o «todas» por clic. */ countingType?: string | null }[];
   conversions: { conversionAction: string; day: string; conversionsByConvDate: number }[];
   landing: { url: string; urlNormalized: string; origins: string[]; cost7d: number; campaignNativeIds: string[] }[];
   changes: { changeAt: Date; userEmail: string | null; actorClass: string; clientType: string | null; resourceType: string | null; campaignNativeId: string | null; changedFields: string[] }[];
@@ -279,6 +280,8 @@ const WEAK_CATEGORIES = new Set(['PAGE_VIEW', 'ENGAGEMENT', 'DOWNLOAD', 'ADD_TO_
 export function ctlConversions(a: AuditInput): AuditResult {
   const primary = a.actions.filter((x) => x.status === 'ENABLED' && x.primaryForGoal && x.includeInConversions !== false);
   const weak = primary.filter((x) => x.category && WEAK_CATEGORIES.has(x.category));
+  // Mejora D9: un lead que cuenta «todas» las conversiones de cada clic infla las conversiones (cada recarga suma otra).
+  const many = primary.filter(countsMany);
   const problems: string[] = [];
   const todo: string[] = [];
   if (a.autoTagging === false) {
@@ -293,6 +296,10 @@ export function ctlConversions(a: AuditInput): AuditResult {
     problems.push(`Acciones principales que no son un lead: ${weak.map((w) => `«${w.name ?? w.resourceName}» (${w.category})`).join(', ')}.`);
     todo.push(`Objetivos → Conversiones: pasar a secundaria ${weak.map((w) => `«${w.name ?? w.resourceName}»`).join(', ')}.`);
   }
+  if (many.length) {
+    problems.push(`${many.map((m) => `«${m.name ?? m.resourceName}»`).join(', ')} cuenta${many.length > 1 ? 'n' : ''} cada envío del mismo clic: en leads debe ser una.`);
+    todo.push(`Objetivos → Conversiones → ${many.map((m) => `«${m.name ?? m.resourceName}»`).join(', ')} → Recuento: «Una».`);
+  }
   if (!problems.length) return result('conversiones', 'bien', 'Conversiones de entrada en orden', { lines: [`Autoetiquetado ${a.autoTagging === null ? 'sin dato' : 'activo'}; ${plural(primary.length, 'acción principal', 'acciones principales')}: ${primary.map((p) => p.name ?? p.resourceName).slice(0, 4).join(', ')}.`] });
   const from = addDays(a.today, -30);
   const weakConv = round2(a.conversions.filter((c) => c.day >= from && weak.some((w) => w.resourceName === c.conversionAction)).reduce((s, c) => s + c.conversionsByConvDate, 0));
@@ -306,7 +313,7 @@ export function ctlConversions(a: AuditInput): AuditResult {
       ventanaDias: 28,
       vueltaAtras: 'Si los leads reales caen más de un 20 % en 28 días sin otra causa, volver a la configuración anterior y revisar con Enric (R3).'
     },
-    data: { autoTagging: a.autoTagging, primary: primary.length, weak: weak.map((w) => w.resourceName), weakConv }
+    data: { autoTagging: a.autoTagging, primary: primary.length, weak: weak.map((w) => w.resourceName), weakConv, many: many.map((m) => m.resourceName) }
   });
 }
 

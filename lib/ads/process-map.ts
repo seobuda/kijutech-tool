@@ -647,5 +647,32 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     ai: 'Nada.',
     code: 'Unas 65 operaciones del cupo (cuentan en el contador de siempre); el cupo agotado la deja «incompleta». La lista sale de un registro con una entrada por cada clave de consulta: una consulta nueva sin su entrada no compila. Con «SIM» responde el simulador, que «no reconoce» campaign.start_date a propósito para ejercitar la rama de error y la variante de respaldo.',
     tables: ['ads_settings', 'ads_api_usage']
+  },
+  // --- Mejoras D9 y G3 (29 nov 2026): medición inflada y estado de Smart Bidding ---
+  {
+    id: 'ads-medicion-inflada',
+    lane: 'Vigilar',
+    name: 'Medición inflada dentro del hallazgo 12 (mejora D9)',
+    description:
+      'La otra mitad de la medición rota: conversiones de más (recuento «todas» en un lead, etiqueta que salta al recargar la página de gracias, dos acciones que cuentan el mismo envío). Es el mismo hallazgo 12 «medicion_rota», con su propia causa y la rama «inflada» en la evidencia; la lista de 15 no crece. La auditoría marca además «mal» una acción principal de lead que cuenta «todas».',
+    status: 'built',
+    file: 'lib/ads/finding-rules.ts',
+    when: 'Con la regla 12, una vez al día cuando llegan métricas nuevas; el control de la auditoría, con la auditoría.',
+    ai: 'Nada (son cálculos).',
+    code: 'Cola superior de la binomial negativa: conversiones de los últimos 7 días (por fecha de conversión) frente a sus clics por la tasa de las 8 semanas previas, con la k de la medición rota. Alarma con p < α (0,1 %) y la tasa al menos el doble (umbral editable); sospecha con p < 2 %, la misma tasa y una segunda señal (recuento «todas», más conversiones que clics en un día, acción de conversión cambiada o el CRM muy por debajo), con confianza media. Si el CRM recibió casi lo mismo, es una subida de verdad y no se avisa. Por acción principal (sin las de llamada) y, si ninguna avisa sola, la cuenta entera (ve la acción nueva que duplica). Sin base suficiente, «sin datos para afirmar» y el hallazgo vivo no se resuelve a ciegas.',
+    tables: ['ads_daily_conversion', 'ads_conversion_actions', 'ads_settings']
+  },
+  {
+    id: 'ads-smart-bidding-contexto',
+    lane: 'Vigilar',
+    name: 'Estado de Smart Bidding en los hallazgos (mejora G3)',
+    description:
+      'Con la puja de una campaña aprendiendo, limitada (pocos datos, poco inventario, gasto de baja prioridad) o mal configurada, los hallazgos estadísticos de esa campaña bajan a confianza «media» y la evidencia dice por qué: desbocada (4; la parada es un cero duro y no se rebaja); de la cuenta, medición (12), llamadas (7) y ritmo (8) si esas campañas llevan al menos la mitad de los clics de 7 días (si llevan menos, solo se menciona). Las mismas reglas dan las observaciones PUJ-01 del diagnóstico.',
+    status: 'built',
+    file: 'lib/ads/bidding-status.ts',
+    when: 'Después de cada regla, dentro de cada evaluación.',
+    ai: 'Nada.',
+    code: 'Estado del último día guardado (de los 3 últimos como mucho). No cambia título, gravedad ni canal. No se aplica al lanzamiento (una campaña nueva siempre aprende) ni a la caída de leads (el diagnóstico ya pesa Smart Bidding como causa). Una medición rota con la puja aprendiendo porque cambiaron las conversiones no baja: ese cambio la refuerza.',
+    tables: ['ads_campaign_status_daily']
   }
 ];

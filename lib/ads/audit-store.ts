@@ -68,7 +68,7 @@ export async function loadAuditBase(tenantId: string, accountId: string, from: s
     campaigns: camps.map((c) => ({ nativeId: c.nativeId, name: c.name, status: c.status, channelType: c.channelType })),
     daily: daily.map((d) => ({ campaignNativeId: nativeOf.get(d.campaignId) ?? d.campaignId, day: d.day, cost: n(d.cost), clicks: n(d.clicks), conversions: n(d.conversions) })),
     covered: new Set(cov.map((c) => c.day)),
-    actions: actions.map((a) => ({ resourceName: a.resourceName, name: a.name, category: a.category, primaryForGoal: a.primaryForGoal, includeInConversions: a.includeInConversions, status: a.status })),
+    actions: actions.map((a) => ({ resourceName: a.resourceName, name: a.name, category: a.category, primaryForGoal: a.primaryForGoal, includeInConversions: a.includeInConversions, status: a.status, countingType: a.countingType })),
     conversions: conv.map((c) => ({ conversionAction: c.action, day: c.day, conversionsByConvDate: n(c.v) })),
     landing: landing.map((l) => ({ url: l.url, urlNormalized: l.urlNormalized, origins: l.origins ?? [], cost7d: n(l.cost7d), campaignNativeIds: l.campaignNativeIds ?? [] })),
     changes: changes.map((c) => ({ changeAt: c.changeAt, userEmail: c.userEmail, actorClass: c.actorClass, clientType: c.clientType, resourceType: c.resourceType, campaignNativeId: c.campaignNativeId, changedFields: c.changedFields ?? [] }))

@@ -58,6 +58,7 @@ import { db } from '@/lib/db/drizzle';
 import { adsBudgets, adsCampaigns, type AdsAccount } from '@/lib/db/schema';
 import { and, eq } from 'drizzle-orm';
 import { daysInMonth } from '@/lib/ads/finding-rules';
+import { isInflatedMeasurement } from '@/lib/ads/medicion-rama';
 
 export class AdsRevisionError extends Error {
   constructor(public readonly userMessage: string) {
@@ -380,7 +381,7 @@ export async function valueFor(tenantId: string, d: AccountData, month: string):
   const outside = findings
     .filter((f) => f.kind === 'landing_caida' || f.kind === 'medicion_rota' || f.kind === 'cuenta_no_sirve')
     .map((f) => {
-      const what = f.kind === 'landing_caida' ? 'Una página de la web a la que llevan los anuncios dejó de cargar' : f.kind === 'medicion_rota' ? 'Los contactos de la web dejaron de registrarse como antes' : 'Google dejó de mostrar los anuncios de la cuenta';
+      const what = f.kind === 'landing_caida' ? 'Una página de la web a la que llevan los anuncios dejó de cargar' : isInflatedMeasurement(f) ? 'Google contaba más contactos de los que llegaban de verdad (el mismo contacto contado varias veces)' : f.kind === 'medicion_rota' ? 'Los contactos de la web dejaron de registrarse como antes' : 'Google dejó de mostrar los anuncios de la cuenta';
       return `${what} (desde el ${f.firstSeenAt.toISOString().slice(0, 10)}${f.resolvedAt ? `; resuelto el ${f.resolvedAt.toISOString().slice(0, 10)}` : '; sigue abierto'}).`;
     });
   return { ...v, outside, minutes };
@@ -659,7 +660,7 @@ export async function sendNoticeToApproval(tenantId: string, user: Who, findingI
   if (acc.simulated) throw new AdsRevisionError('Cuenta simulada: el aviso es de muestra y no se envía a nadie.');
   if (!acc.clientId) throw new AdsRevisionError('La cuenta no tiene cliente vinculado: no hay a quién avisar.');
   const name = await clientNameOf(tenantId, acc, now);
-  const draft = clientNoticeText({ clientName: name, kind: f.kind, title: f.title, lines: ((f.evidence as { lines?: string[] })?.lines ?? []).map(String) });
+  const draft = clientNoticeText({ clientName: name, kind: f.kind, title: f.title, lines: ((f.evidence as { lines?: string[] })?.lines ?? []).map(String), evidence: f.evidence });
   if (!draft) throw new AdsRevisionError('Este hallazgo no es de los que se avisan al cliente.');
   const text = (body ?? '').trim().length >= 20 ? body!.trim().slice(0, 20000) : draft.body;
   const res = await createClientMessage({ tenantId, clientId: acc.clientId, kind: 'avisos', subject: draft.subject, body: text, author: { kind: 'persona', name: user.name || user.email, userId: user.id }, dedupeKey: `ads-aviso:${f.id}:${f.episodeStartedAt.toISOString().slice(0, 10)}`, forceApproval: true });

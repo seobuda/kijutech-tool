@@ -14,6 +14,7 @@
 import { addDays, daysBetween, type SourceHealth } from '@/lib/ads/rules';
 import { estimateK, money } from '@/lib/ads/finding-rules';
 import { mentionsObsolete, PLATFORM_CHANGES, specialPeriod } from '@/lib/ads/diagnosis-calendar';
+import { biddingKind, pujObservations } from '@/lib/ads/bidding-status';
 import type { Thresholds } from '@/lib/ads/thresholds';
 
 // --- Entrada -----------------------------------------------------------------------------------------------------------
@@ -1070,11 +1071,11 @@ function measurementCheck(a: DiagInput, s: Series, base: string[], det: Detectio
 }
 
 function smartBiddingCheck(a: DiagInput, startDay: string, to: string): { label: string; evidence: string[]; ids: string[]; day: string } | null {
-  const bad = a.statuses.filter((s) => s.day >= addDays(startDay, -7) && s.day <= to && /LEARNING|MISCONFIGURED/.test(s.biddingStatus ?? ''));
+  const bad = a.statuses.filter((s) => s.day >= addDays(startDay, -7) && s.day <= to && (biddingKind(s.biddingStatus) === 'aprendiendo' || biddingKind(s.biddingStatus) === 'mal_configurada'));
   if (!bad.length) return null;
   const ids = [...new Set(bad.map((s) => s.campaign))];
   const first = bad.map((s) => s.day).sort()[0];
-  const mis = bad.some((s) => /MISCONFIGURED/.test(s.biddingStatus ?? ''));
+  const mis = bad.some((s) => biddingKind(s.biddingStatus) === 'mal_configurada');
   return { label: mis ? 'La estrategia de puja está mal configurada' : 'La estrategia de puja está aprendiendo', evidence: [`Estado de Smart Bidding: ${[...new Set(bad.map((s) => s.biddingStatus))].join(', ')} desde el ${first}.`], ids, day: first };
 }
 
@@ -1255,20 +1256,9 @@ export function mixVsRate(s: Series, base: string[], wDays: string[]): { mix: nu
 /** Observaciones de contexto (PUJ-01, PUJ-03, CUO-01, CUO-03): no son avisos, van como evidencia. */
 export function observe(a: DiagInput, s: Series): string[] {
   const out: string[] = [];
-  // PUJ-01: más de 21 días aprendiendo, mal configurada o limitada por datos.
-  const byCamp = new Map<string, DiagStatusDay[]>();
-  for (const st of a.statuses) (byCamp.get(st.campaign) ?? byCamp.set(st.campaign, []).get(st.campaign)!).push(st);
+  // PUJ-01: más de 21 días aprendiendo, mal configurada o limitada por datos (reglas compartidas con los hallazgos, G3).
   const name = (id: string) => a.campaigns.find((c) => c.nativeId === id)?.name ?? id;
-  for (const [id, list] of byCamp) {
-    list.sort((x, y) => x.day.localeCompare(y.day));
-    const last = list[list.length - 1];
-    if (!last) continue;
-    let learning = 0;
-    for (let i = list.length - 1; i >= 0 && /LEARNING/.test(list[i].biddingStatus ?? ''); i--) learning++;
-    if (learning > 21) out.push(`PUJ-01 · «${name(id)}» lleva ${learning} días aprendiendo: revisa si le faltan conversiones o si se tocó demasiado.`);
-    if (/MISCONFIGURED/.test(last.biddingStatus ?? '')) out.push(`PUJ-01 · «${name(id)}»: Smart Bidding mal configurado (${last.biddingStatus}).`);
-    if (/LIMITED_BY_DATA|LIMITED_BY_LOW_PRIORITY|LIMITED_BY_INVENTORY/.test(last.biddingStatus ?? '')) out.push(`PUJ-01 · «${name(id)}»: estrategia limitada (${last.biddingStatus}).`);
-  }
+  out.push(...pujObservations(a.statuses, name));
   // PUJ-03: CPA o ROAS objetivo + limitada por presupuesto + CPC al alza desde el 17 ago 2026 → «posible».
   const aug17 = '2026-08-17';
   if (a.today > addDays(aug17, 14)) {

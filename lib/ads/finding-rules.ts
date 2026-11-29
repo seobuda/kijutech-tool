@@ -166,12 +166,14 @@ export type ChangeIn = {
 /** Mejora D4: festivo del calendario del diagnóstico (ads_diag_events de la cuenta o de la agencia y el calendario del núcleo). */
 export type HolidayIn = { day: string; endDay: string | null; title: string };
 export type ConversionIn = { conversionAction: string; day: string; conversionsByConvDate: number };
-export type ActionIn = { resourceName: string; name: string | null; primaryForGoal: boolean | null; includeInConversions: boolean | null; status: string | null; category?: string | null; type?: string | null };
+export type ActionIn = { resourceName: string; name: string | null; primaryForGoal: boolean | null; includeInConversions: boolean | null; status: string | null; category?: string | null; type?: string | null; /** Mejora D9: ONE_PER_CLICK («una») o MANY_PER_CLICK («todas»). */ countingType?: string | null };
 export type GoalIn = { kind: 'provisional' | 'acordado'; cplMax: number | null; budgetUsual: number | null } | null;
 
 export { DEFAULT_THRESHOLDS, mergeThresholds, THRESHOLD_LIMITS, type Thresholds } from '@/lib/ads/thresholds';
 import type { Thresholds } from '@/lib/ads/thresholds';
 import type { CallsIn, ClosureIn, CrmIn, LeadFormsIn } from '@/lib/ads/signal-rules';
+export { isInflatedMeasurement } from '@/lib/ads/medicion-rama';
+import { biddingStatusText, learnsFromConversionChange, summarizeBidding, type BiddingDay, type BiddingSummary } from '@/lib/ads/bidding-status';
 
 /** Foto de una cuenta para evaluar sus reglas. */
 export type AccountInput = {
@@ -213,6 +215,9 @@ export type AccountInput = {
   closures?: ClosureIn[];
   /** Mejora D4: festivos del calendario del diagnóstico de las últimas 5 semanas (sin calendario: ninguno). */
   holidays?: HolidayIn[];
+
+  /** Mejora G3: estado de Smart Bidding de cada campaña por día (id nativo), de ads_campaign_status_daily. */
+  bidding?: BiddingDay[];
   t: Thresholds;
 };
 
@@ -985,6 +990,131 @@ export function zeroRunTest(a: AccountInput, conv: (day: string) => number, clic
 }
 
 /**
+ * Mejora D9: P(X ≥ x) de una binomial negativa de media μ y forma r (x se redondea hacia abajo: con conversiones
+ * fraccionarias es la cola más prudente). Con r infinito o no válido, la de Poisson. La cola se suma hacia arriba en
+ * logaritmos para no perder precisión con probabilidades muy pequeñas.
+ */
+export function nbUpperTail(x: number, mu: number, r: number): number {
+  const n = Math.floor(x);
+  if (n <= 0) return 1;
+  if (!(mu > 0)) return 0;
+  const poisson = !Number.isFinite(r) || r <= 0;
+  // log P(0) y log de la razón entre términos consecutivos P(j) / P(j − 1).
+  const log0 = poisson ? -mu : r * Math.log(r / (r + mu));
+  const q = poisson ? 0 : mu / (r + mu);
+  const step = (j: number) => (poisson ? Math.log(mu / j) : Math.log(((r + j - 1) / j) * q));
+  let term = log0;
+  for (let j = 1; j <= n; j++) term += step(j);
+  let sum = 0;
+  for (let j = n; j < n + 100_000; j++) {
+    if (j > n) term += step(j);
+    const v = Math.exp(term);
+    sum += v;
+    if (j > mu && v < sum * 1e-12) break;
+  }
+  return Math.min(1, sum);
+}
+
+/** Resultado de la prueba de «conversiones de más» de los últimos 7 días frente a sus 8 semanas previas (mejora D9). */
+export type InflationTest =
+  | { status: 'pocos'; convBase: number }
+  | { status: 'incompleto' }
+  | { status: 'sin_clics' }
+  | { status: 'probada'; from: string; to: string; obs: number; clicks: number; mu: number; rate: number; rateBase: number; ratio: number; ki: KInfo; p: number };
+
+/** Días de la ventana de la medición inflada (hasta ayer). */
+export const INFLATION_DAYS = 7;
+
+/**
+ * Cola superior de la misma binomial negativa de la medición rota: conversiones de los últimos 7 días (por fecha de
+ * conversión) frente a lo esperado con sus clics y la tasa de las 8 semanas previas. La suma de 7 días con dispersión k
+ * cada uno se aproxima con una binomial negativa de forma r = k·μ² / Σe² (igualando la varianza: con días iguales es
+ * 7k exacto; con días distintos r baja y la prueba es más prudente). La ventana tiene que estar entera.
+ */
+export function inflationTest(a: AccountInput, conv: (day: string) => number, clicksOn: (day: string) => number, minConv: number, baseGapDays = 0): InflationTest {
+  const to = addDays(a.today, -1);
+  const from = addDays(to, -(INFLATION_DAYS - 1));
+  const win: string[] = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) win.push(d);
+  if (!win.every((d) => a.covered.has(d))) return { status: 'incompleto' };
+  const baseTo = addDays(from, -1 - baseGapDays);
+  const baseFrom = addDays(baseTo, -55);
+  const baseDays: string[] = [];
+  for (let d = baseFrom; d <= baseTo; d = addDays(d, 1)) if (a.covered.has(d)) baseDays.push(d);
+  const convBase = baseDays.reduce((s, d) => s + conv(d), 0);
+  const clicksBase = baseDays.reduce((s, d) => s + clicksOn(d), 0);
+  if (baseDays.length < 50 || convBase < minConv || clicksBase <= 0) return { status: 'pocos', convBase };
+  const clicks = win.reduce((s, d) => s + clicksOn(d), 0);
+  if (clicks <= 0) return { status: 'sin_clics' };
+  const rateBase = convBase / clicksBase;
+  const e = win.map((d) => clicksOn(d) * rateBase);
+  const mu = e.reduce((s, v) => s + v, 0);
+  const sumE2 = e.reduce((s, v) => s + v * v, 0);
+  const obs = win.reduce((s, d) => s + conv(d), 0);
+  const ki = estimateKInfo(baseDays.map((d) => ({ x: conv(d), e: clicksOn(d) * rateBase })), a.t.medicionKDefecto);
+  const r = sumE2 > 0 ? (ki.k * mu * mu) / sumE2 : ki.k;
+  const p = nbUpperTail(obs, mu, r);
+  const rate = obs / clicks;
+  return { status: 'probada', from, to, obs, clicks, mu, rate, rateBase, ratio: rate / rateBase, ki, p };
+}
+
+/**
+ * Categorías de acción que son un lead (en ellas el recuento debe ser «una» por clic). Sin las de llamada: su recuento
+ * por defecto en Google no está comprobado y la medición inflada no las mira (revisor).
+ */
+export const LEAD_CATEGORIES = new Set(['SUBMIT_LEAD_FORM', 'IMPORTED_LEAD', 'QUALIFIED_LEAD', 'CONVERTED_LEAD', 'BOOK_APPOINTMENT', 'REQUEST_QUOTE', 'CONTACT', 'SIGNUP']);
+/** ¿Acción de lead que cuenta «todas» las conversiones de cada clic? (mejora D9; también la mira la auditoría). */
+export const countsMany = (x: { countingType?: string | null; category?: string | null }) => x.countingType === 'MANY_PER_CLICK' && LEAD_CATEGORIES.has(String(x.category ?? ''));
+
+/**
+ * Señales que acompañan a una medición inflada (mejora D9). `second`: las que cuentan como segunda señal para el nivel
+ * de sospecha. `real`: el CRM recibió casi tantos leads de Google como conversiones cuenta Google: es una subida de
+ * verdad, no una medición inflada (no se avisa).
+ */
+export function inflationSignals(a: Pick<AccountInput, 'crm' | 'changes'>, from: string, to: string, obs: number, acts: ActionIn[], conv: (day: string) => number, clicksOn: (day: string) => number): { lines: string[]; second: string[]; real: boolean } {
+  const lines: string[] = [];
+  const second: string[] = [];
+  let real = false;
+  const many = acts.filter(countsMany);
+  if (many.length) {
+    lines.push(`${many.map((x) => `«${x.name ?? x.resourceName}»`).join(', ')} cuenta${many.length > 1 ? 'n' : ''} «todas» las conversiones de cada clic: en un lead debe ser «una» (cada recarga de la página de gracias suma otra).`);
+    second.push('recuento_todas');
+  }
+  const over: string[] = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) {
+    const c = conv(d);
+    const k = clicksOn(d);
+    if (k > 0 && c > k) over.push(`el ${d} (${round2(c)} conversiones con ${Math.round(k)} clics)`);
+  }
+  if (over.length) {
+    lines.push(`Más conversiones que clics ${over.slice(0, 2).join(' y ')}: no cuadra si cada clic cuenta una vez.`);
+    second.push('mas_que_clics');
+  }
+  const dayOf = (c: ChangeIn) => c.changeAt.toISOString().slice(0, 10);
+  const changed = a.changes.filter((c) => (c.resourceType ?? '').toUpperCase() === 'CONVERSION_ACTION' && dayOf(c) >= addDays(from, -7) && dayOf(c) <= to);
+  if (changed.length) {
+    const c = [...changed].sort((x, y) => y.changeAt.getTime() - x.changeAt.getTime())[0];
+    lines.push(`Se cambió una acción de conversión el ${dayOf(c)}${c.userEmail ? ` (${c.userEmail})` : ''}: puede ser el origen.`);
+    second.push('cambio_conversion');
+  }
+  const crm = a.crm;
+  if (crm && crm.health === 'sana' && crm.completeThrough && crm.dataFrom && crm.dataFrom <= from && crm.completeThrough >= to) {
+    let google = 0;
+    for (const d of crm.days) if (d.day >= from && d.day <= to) google += d.google;
+    if (google >= obs * 0.7) {
+      lines.push(`El CRM recibió ${google} lead${google === 1 ? '' : 's'} de anuncios de Google en esos días, parecido a lo que cuenta Google: parece una subida de verdad.`);
+      real = true;
+    } else {
+      lines.push(`Google Ads cuenta ${round2(obs)} conversiones y al CRM solo llegaron ${google} lead${google === 1 ? '' : 's'} de anuncios de Google en esos días: cuenta de más (o el CRM pierde leads).`);
+      second.push('crm');
+    }
+  } else lines.push('Sin CRM con datos al día: no se puede contrastar cuántos leads llegaron de verdad.');
+  return { lines, second, real };
+}
+
+const dec1 = (v: number) => v.toFixed(1).replace('.', ',');
+
+/**
  * Regla 12 con dos niveles (mejora D1). Alarma: p < `medicionAlfa`, como siempre. Sospecha: p < `medicionAlfaSospecha`,
  * al menos 2 días y una segunda señal independiente (el CRM sí recibió leads de Google, el formulario cambió o la prueba
  * del formulario falla); va con confianza «media». Sin segunda señal, la sospecha solo queda en el motivo y su hallazgo
@@ -1040,7 +1170,7 @@ export function ruleMeasurementBroken(a: AccountInput): RuleResult {
           ...signals.lines,
           'Mira la etiqueta o la importación de esa acción antes de tocar pujas o presupuestos.'
         ],
-        data: { action: scope.action, ...(scope.actions ? { actions: scope.actions } : {}), level: alarm ? 'alarma' : 'sospecha', run: z.run, mu: round2(z.mu), p0: z.p0, k: round2(z.ki.k), kSource: z.ki.source, clicks: z.clicksRun, rate: z.rate, secondSignals: signals.second },
+        data: { branch: 'cero', action: scope.action, ...(scope.actions ? { actions: scope.actions } : {}), level: alarm ? 'alarma' : 'sospecha', run: z.run, mu: round2(z.mu), p0: z.p0, k: round2(z.ki.k), kSource: z.ki.source, clicks: z.clicksRun, rate: z.rate, secondSignals: signals.second },
         exposure: null,
         confidence: alarm && z.run >= 3 ? 'alta' : 'media'
       })
@@ -1083,16 +1213,128 @@ export function ruleMeasurementBroken(a: AccountInput): RuleResult {
     } else if (thin.length) wholeNote = 'la cuenta entera sí se comprobó (suma de sus acciones principales)';
   }
 
+  // Mejora D9: la otra mitad, conversiones de más (cola superior). Misma estructura: alarma, o sospecha con segunda señal.
+  const inflated = measurementInflated(a, primary, convIdx, clicksOn, unchecked);
+  findings.push(...inflated.findings);
+
   const notes = [
     thin.length ? `sin datos para afirmar: ${thin.join(', ')}` : '',
     wholeNote,
     offBand.length ? `clics fuera de su banda (causa de entrega): ${offBand.join(', ')}` : '',
-    suspectAlone.length ? `sospecha sin segunda señal, no se avisa: ${suspectAlone.join(', ')}` : ''
+    suspectAlone.length ? `sospecha sin segunda señal, no se avisa: ${suspectAlone.join(', ')}` : '',
+    ...inflated.notes
   ].filter(Boolean);
   if (!findings.length && thin.length === primary.length && wholeThin) {
     return { outcome: 'ok', reason: `sin datos para afirmar: menos de ${a.t.medicionMinConversiones} conversiones en 8 semanas por acción y menos de ${a.t.medicionMinConversionesCuenta} en la cuenta`, findings: [], dataThrough: yesterday, uncheckedCauses: unchecked };
   }
   return { outcome: findings.length ? 'hallazgo' : 'ok', reason: notes.join('; ') || null, findings, dataThrough: yesterday, uncheckedCauses: unchecked };
+}
+
+/**
+ * Mejora D9: medición inflada (recuento «todas» en un lead, etiqueta que salta al recargar la página de gracias, dos
+ * acciones que cuentan el mismo envío). Por acción principal (sin las de llamada) y, si ninguna avisa sola, por la cuenta
+ * entera: así se ve también la acción nueva que duplica a la de siempre (sola no tiene base con la que compararse).
+ * Alarma: p < `medicionAlfa` y tasa ≥ `medicionInfladaRatio` veces la de 8 semanas. Sospecha: p < `medicionAlfaSospecha`,
+ * la misma tasa y una segunda señal (recuento «todas», más conversiones que clics, acción de conversión cambiada o el
+ * CRM muy por debajo). Si el CRM confirma la subida, no se avisa. Va dentro del hallazgo 12 (`medicion_rota`) con
+ * `data.branch = 'inflada'` y su propia clave de causa: la lista cerrada no crece.
+ */
+function measurementInflated(a: AccountInput, primary: ActionIn[], convIdx: Map<string, number>, clicksOn: (day: string) => number, unchecked: string[]): { findings: FindingDraft[]; notes: string[] } {
+  const findings: FindingDraft[] = [];
+  const realUp: string[] = [];
+  const alone: string[] = [];
+  const convOf = (acts: ActionIn[]) => (day: string) => acts.reduce((s, x) => s + (convIdx.get(`${x.resourceName}|${day}`) ?? 0), 0);
+
+  /**
+   * Revisor: la base de 8 semanas va justo antes de la ventana, así que una inflación que dura se mete en ella y a las dos
+   * semanas deja de verse. Para no resolver a ciegas un hallazgo vivo: si la acción sigue contando «todas», o si frente a
+   * una base 4 semanas más antigua sigue siendo una subida rara, la causa queda «sin comprobar» (no se emite nada nuevo).
+   */
+  const keepAlive = (causeKey: string, acts: ActionIn[], minConv: number) => {
+    if (acts.some(countsMany)) {
+      unchecked.push(causeKey);
+      return;
+    }
+    const old = inflationTest(a, convOf(acts), clicksOn, minConv, 28);
+    if (old.status === 'probada' && old.ratio >= a.t.medicionInfladaRatio && old.p < a.t.medicionAlfaSospecha) unchecked.push(causeKey);
+  };
+
+  const judge = (z: Extract<InflationTest, { status: 'probada' }>, label: string, causeKey: string, acts: ActionIn[], whole: boolean, minConv: number) => {
+    if (z.ratio < a.t.medicionInfladaRatio || z.p >= a.t.medicionAlfaSospecha) {
+      keepAlive(causeKey, acts, minConv);
+      return;
+    }
+    const alarm = z.p < a.t.medicionAlfa;
+    const conv = convOf(acts);
+    const sig = inflationSignals(a, z.from, z.to, z.obs, acts, conv, clicksOn);
+    if (sig.real) {
+      realUp.push(label);
+      return;
+    }
+    if (!alarm && !sig.second.length) {
+      alone.push(`${label} (${pctText(z.p)}, ${dec1(z.ratio)} veces)`);
+      unchecked.push(causeKey);
+      return;
+    }
+    const what = whole ? `la cuenta entera (${label})` : `«${label}»`;
+    const perAction: string[] = [];
+    if (whole) {
+      for (const x of acts) {
+        const c = convOf([x]);
+        let obs = 0;
+        for (let d = z.from; d <= z.to; d = addDays(d, 1)) obs += c(d);
+        let base = 0;
+        for (let d = addDays(z.from, -56); d < z.from; d = addDays(d, 1)) if (a.covered.has(d)) base += c(d);
+        if (obs > 0 || base > 0) perAction.push(`«${x.name ?? x.resourceName}» ${round2(obs)}${base === 0 && obs > 0 ? ' (nueva: no contó nada en las 8 semanas previas)' : ''}`);
+      }
+    }
+    findings.push(
+      draft({
+        kind: 'medicion_rota',
+        scope: 'cuenta',
+        campaignNativeId: null,
+        causeKey,
+        channel: 'parte',
+        severity: 'media',
+        title: `${alarm ? 'Medición inflada' : 'Posible medición inflada'}: ${what} cuenta ${dec1(z.ratio)} veces más conversiones por clic que en sus 8 semanas`,
+        lines: [
+          `Del ${z.from} al ${z.to}: ${round2(z.obs)} conversiones con ${Math.round(z.clicks)} clics (${(z.rate * 100).toFixed(2)} %); en las 8 semanas previas convertía el ${(z.rateBase * 100).toFixed(2)} %. Con esa tasa lo esperado eran ${z.mu.toFixed(1)}.`,
+          `Probabilidad de tantas en una cuenta sana: ${pctText(z.p)} (binomial negativa, ${kText(z.ki)}).`,
+          ...(perAction.length ? [`Por acción en esos 7 días: ${perAction.join('; ')}.`] : []),
+          ...(alarm ? [] : [`Es una sospecha, no una alarma: por debajo del ${pctText(a.t.medicionAlfaSospecha)} pero no del ${pctText(a.t.medicionAlfa)}. Se avisa porque hay una segunda señal (abajo).`]),
+          ...sig.lines,
+          'Revisa el recuento de la acción («una» en leads), si la etiqueta salta al recargar la página de gracias y si dos acciones cuentan el mismo envío. Mientras tanto Smart Bidding puja hacia conversiones que no existen: no subas pujas ni presupuesto por este CPL.'
+        ],
+        data: { branch: 'inflada', action: whole ? null : acts[0].resourceName, ...(whole ? { actions: acts.map((x) => x.resourceName) } : {}), level: alarm ? 'alarma' : 'sospecha', from: z.from, to: z.to, obs: round2(z.obs), mu: round2(z.mu), p: z.p, ratio: round2(z.ratio), k: round2(z.ki.k), kSource: z.ki.source, clicks: z.clicks, rate: z.rate, rateBase: z.rateBase, secondSignals: sig.second },
+        exposure: null,
+        confidence: alarm ? 'alta' : 'media'
+      })
+    );
+  };
+
+  const thin: string[] = [];
+  for (const act of primary) {
+    const label = act.name ?? act.resourceName;
+    const causeKey = `medicion:${a.accountId}:${act.resourceName}:inflada`.slice(0, 300);
+    const z = inflationTest(a, convOf([act]), clicksOn, a.t.medicionMinConversiones);
+    if (z.status === 'pocos' || z.status === 'incompleto' || z.status === 'sin_clics') {
+      if (z.status !== 'sin_clics') thin.push(label);
+      unchecked.push(causeKey);
+    } else judge(z, label, causeKey, [act], false, a.t.medicionMinConversiones);
+  }
+  const wholeKey = `medicion:${a.accountId}:cuenta:inflada`;
+  if (!findings.length && (primary.length > 1 || thin.length === 1)) {
+    const names = primary.map((x) => x.name ?? x.resourceName);
+    const label = names.length > 3 ? `${names.slice(0, 3).join(', ')} y ${names.length - 3} más` : names.join(', ');
+    const z = inflationTest(a, convOf(primary), clicksOn, a.t.medicionMinConversionesCuenta);
+    if (z.status !== 'probada') unchecked.push(wholeKey);
+    else judge(z, label, wholeKey, primary, true, a.t.medicionMinConversionesCuenta);
+  }
+  const notes = [
+    realUp.length ? `más conversiones, pero el CRM confirma que es una subida de verdad: ${realUp.join(', ')}` : '',
+    alone.length ? `posible medición inflada sin segunda señal, no se avisa: ${alone.join(', ')}` : ''
+  ];
+  return { findings, notes };
 }
 
 /** ¿Es una acción de llamada? (LLA-03 la mira aparte; la medición rota mira las demás). */
@@ -1579,7 +1821,94 @@ export function ruleDefs(changeDayOf: (d: Date) => string): RuleDef[] {
 export function runRule(def: RuleDef, a: AccountInput): RuleResult {
   const g = gateRule(def, a.health, a.covered, a.today);
   if (!g.ok) return { outcome: 'no_comprobado', reason: g.reason, findings: [], dataThrough: null };
-  return def.run(a);
+  return applyBiddingContext(def.run(a), a);
+}
+
+// --- Mejora G3: estado de Smart Bidding en los hallazgos estadísticos ----------------------------------------------------
+
+/** Días como mucho desde el último estado guardado para darlo por actual. */
+export const BIDDING_FRESH_DAYS = 3;
+/** Parte de los clics de 7 días en campañas con la puja «aprendiendo / limitada / mal configurada» para rebajar uno de cuenta. */
+export const BIDDING_ACCOUNT_SHARE = 0.5;
+/** Por debajo de esta parte ni se menciona en uno de cuenta. */
+export const BIDDING_MENTION_SHARE = 0.1;
+/**
+ * Hallazgos estadísticos (comparan lo visto con lo esperado por la historia): mientras la puja aprende o está limitada,
+ * la historia predice peor. De campaña: desbocada (4; la parada es un cero duro). De cuenta: medición (12), llamadas (7) y ritmo (8).
+ * El lanzamiento (14) no entra: una campaña nueva siempre está aprendiendo y la regla ya lo sabe. La caída de leads (13)
+ * tampoco: el diagnóstico ya pesa Smart Bidding como causa.
+ */
+const BIDDING_CAMPAIGN_KINDS = new Set<FindingKind>(['campana_parada_desbocada']);
+const BIDDING_ACCOUNT_KINDS = new Set<FindingKind>(['medicion_rota', 'llamadas', 'ritmo_gasto']);
+
+/** Estados actuales (de los últimos días) que mueven los datos, por campaña. */
+export function currentBidding(a: Pick<AccountInput, 'bidding' | 'today'>): Map<string, BiddingSummary> {
+  const out = new Map<string, BiddingSummary>();
+  if (!a.bidding?.length) return out;
+  const fresh = addDays(a.today, -BIDDING_FRESH_DAYS);
+  for (const [id, s] of summarizeBidding(a.bidding)) if (s.kind && s.last.day >= fresh) out.set(id, s);
+  return out;
+}
+
+function biddingLine(s: BiddingSummary, name: string): string {
+  const days = s.kind === 'aprendiendo' && s.learningDays > 1 ? ` (${s.learningDays} días)` : '';
+  const why =
+    s.kind === 'aprendiendo'
+      ? 'mientras aprende, el volumen y el gasto se mueven más de lo normal sin que nada esté roto'
+      : s.kind === 'limitada'
+        ? 'con la estrategia limitada, sus datos son más ruidosos que su historia'
+        : 'la estrategia no puja como debería: arréglala antes de sacar conclusiones de sus datos';
+  return `Smart Bidding de ${name}: ${biddingStatusText(s.last.biddingStatus)} desde el ${s.since}${days}; ${why}.`;
+}
+
+/**
+ * Mejora G3 (PUJ-01): con la puja aprendiendo, limitada o mal configurada, la confianza de los hallazgos estadísticos
+ * de esa campaña baja a «media» y la evidencia dice por qué. Uno de cuenta solo baja si esas campañas llevan al menos la
+ * mitad de los clics de 7 días (si llevan menos, solo se menciona). Excepción: una medición rota con la puja aprendiendo
+ * porque cambiaron las conversiones no baja: ese cambio la refuerza. No cambia el título, la gravedad ni el canal.
+ */
+export function applyBiddingContext(r: RuleResult, a: AccountInput): RuleResult {
+  if (!r.findings.length) return r;
+  const ctx = currentBidding(a);
+  if (!ctx.size) return r;
+  const camp = (id: string) => cname(a.campaigns.find((c) => c.nativeId === id), id);
+  const from = addDays(a.today, -7);
+  const clicks = new Map<string, number>();
+  let total = 0;
+  for (const d of a.daily) {
+    if (d.day < from || d.day >= a.today) continue;
+    clicks.set(d.campaignNativeId, (clicks.get(d.campaignNativeId) ?? 0) + d.clicks);
+    total += d.clicks;
+  }
+  const lower = (d: FindingDraft, states: BiddingSummary[], lines: string[], share: number | null): FindingDraft => {
+    // Una medición rota con la puja aprendiendo por un cambio de conversiones, o limitada por pocos datos (consecuencia
+    // típica de que las conversiones se cayeron), no baja: sería un razonamiento circular (revisor).
+    const reinforce = d.kind === 'medicion_rota' && states.every((s) => learnsFromConversionChange(s.last.biddingStatus) || /LIMITED_BY_DATA/.test(s.last.biddingStatus ?? ''));
+    const lowered = !reinforce && d.confidence === 'alta' && (share === null || share >= BIDDING_ACCOUNT_SHARE);
+    const tail = reinforce ? 'Ese estado de la puja es más bien una consecuencia o un cambio de la medición: refuerza este aviso, no lo rebaja.' : lowered ? 'Por eso la confianza de este aviso baja a media.' : '';
+    return {
+      ...d,
+      confidence: lowered ? 'media' : d.confidence,
+      lines: [...d.lines, ...lines, ...(tail ? [tail] : [])],
+      data: { ...d.data, bidding: states.map((s) => ({ campaign: s.campaign, status: s.last.biddingStatus, kind: s.kind, since: s.since, learningDays: s.learningDays })), biddingShare: share === null ? null : round2(share), biddingLowered: lowered }
+    };
+  };
+  const findings = r.findings.map((d) => {
+    // De la regla 4 solo la desbocada (gasto frente a lo típico): una campaña parada es un cero duro, no una comparación.
+    if (BIDDING_CAMPAIGN_KINDS.has(d.kind) && d.scope === 'campana' && d.campaignNativeId && d.causeKey.startsWith('desbocada')) {
+      const s = ctx.get(d.campaignNativeId);
+      return s ? lower(d, [s], [biddingLine(s, camp(s.campaign))], null) : d;
+    }
+    if (BIDDING_ACCOUNT_KINDS.has(d.kind) && d.scope === 'cuenta' && total > 0) {
+      const states = [...ctx.values()].filter((s) => (clicks.get(s.campaign) ?? 0) > 0);
+      const share = states.reduce((x, s) => x + (clicks.get(s.campaign) ?? 0), 0) / total;
+      if (!states.length || share < BIDDING_MENTION_SHARE) return d;
+      const lines = [`Campañas con la puja en un estado que mueve los datos: ${Math.round(share * 100)} % de los clics de 7 días.`, ...states.slice(0, 3).map((s) => biddingLine(s, camp(s.campaign)))];
+      return lower(d, states, lines, share);
+    }
+    return d;
+  });
+  return { ...r, findings };
 }
 
 /**
