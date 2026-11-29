@@ -6,8 +6,11 @@ import 'server-only';
 //  - `adsHealth`: comprobación para Salud del sistema (registerHealthCheck), con el cupo, la edad de la clave y la fecha
 //    de retirada de la versión de la API (GOO-07).
 import type { ModuleCheck } from '@/lib/core/capabilities';
-import { CORE_SOURCES, daysBetween, pacificDay, SOURCE_LABEL, sourceHealth, windowCoverage, zonedParts, type AdsSource, type SourceHealth } from '@/lib/ads/rules';
+import { addDays, CORE_SOURCES, daysBetween, pacificDay, SOURCE_LABEL, sourceHealth, windowCoverage, zonedParts, type AdsSource, type SourceHealth } from '@/lib/ads/rules';
 import { clientNames, coverageRows, getSettingsRow, getUsage, listAccounts, listSyncStates } from '@/lib/ads/store';
+import { listRuleRuns, patchSettingsState } from '@/lib/ads/findings-store';
+import { blindSummary, isCredentialError, statusLine, updateBlindSince } from '@/lib/ads/avisos-rules';
+import { enqueueJob } from '@/lib/core/jobs';
 import type { AdsSyncStateRow } from '@/lib/db/schema';
 
 export type SourceStatus = { source: AdsSource; label: string; health: SourceHealth; critical: boolean; ageMinutes: number | null; lastOkAt: string | null; lastError: string | null };
@@ -97,12 +100,26 @@ export async function adsHealth(tenantId: string): Promise<ModuleCheck[]> {
   const mccDown = s.mcc && s.mcc.health !== 'sana';
   const critical = s.accounts.flatMap((a) => a.problems.filter((p) => p.critical).map(() => a.name ?? a.customerId));
   const errorsText = [...new Set(s.accounts.flatMap((a) => a.problems.map((p) => p.lastError).filter((x): x is string => Boolean(x))))].slice(0, 2).join(' | ');
+  // R6c (plan del 29 nov): media cartera o más sin comprobar, o un error de credencial, permiso o token, es «crítico» (con
+  // sonido): una clave revocada a media mañana deja ciegas todas las cuentas y no puede llegar como aviso silencioso.
+  // Con menos de 4 cuentas, una sola sin comprobar no es «media cartera» (revisor de la tanda 3B).
+  const halfBlind = s.total >= 4 && s.total - s.checked >= Math.ceil(s.total / 2);
+  const credential = credentialProblem(s);
   checks.push({
     key: 'ads',
     label: `Google Ads: descarga${s.mode === 'sim' ? ' (modo simulado)' : ''}`,
-    status: mccDown || critical.length ? 'critico' : s.checked < s.total ? 'aviso' : 'ok',
-    detail: [mccDown ? `La lista de cuentas de la MCC no se descarga (${s.mcc?.lastError ?? s.mcc?.health}).` : '', s.headline, critical.length ? `Historial de cambios atrasado más de 7 días en: ${critical.join(', ')} (pasados 30 días se pierde).` : '', errorsText ? `Último error: ${errorsText}` : ''].filter(Boolean).join(' '),
-    recommendation: mccDown || s.checked < s.total ? 'Abre Google Ads → Ajustes y pulsa «Probar conexión»: el mensaje de Google dice si es la clave, el acceso a la MCC o el cupo.' : ''
+    status: mccDown || critical.length || halfBlind || credential ? 'critico' : s.checked < s.total ? 'aviso' : 'ok',
+    detail: [
+      mccDown ? `La lista de cuentas de la MCC no se descarga (${s.mcc?.lastError ?? s.mcc?.health}).` : '',
+      s.headline,
+      halfBlind && !mccDown ? `La mitad de las cuentas o más están sin comprobar.` : '',
+      credential ? 'El último error es de credencial, permiso o token: afecta a todas las cuentas.' : '',
+      critical.length ? `Historial de cambios atrasado más de 7 días en: ${critical.join(', ')} (pasados 30 días se pierde).` : '',
+      errorsText ? `Último error: ${errorsText}` : ''
+    ]
+      .filter(Boolean)
+      .join(' '),
+    recommendation: mccDown || s.checked < s.total || credential ? 'Abre Google Ads → Ajustes y pulsa «Probar conexión»: el mensaje de Google dice si es la clave, el acceso a la MCC o el cupo.' : ''
   });
   const used = s.usage.operations / Math.max(1, s.usage.budget);
   if (used >= 0.8) checks.push({ key: 'ads-cupo', label: 'Google Ads: cupo de la API', status: used >= 1 ? 'critico' : 'aviso', detail: `${s.usage.operations} de ${s.usage.budget} operaciones hoy (día del Pacífico).`, recommendation: 'Si se repite, sube el tope en Ajustes de Google Ads o pide el acceso Basic (los pasos 3-4 lo necesitan).' });
@@ -115,4 +132,60 @@ export async function adsHealth(tenantId: string): Promise<ModuleCheck[]> {
     if (left <= 60) checks.push({ key: 'ads-version', label: 'Google Ads: versión de la API', status: left <= 14 ? 'critico' : 'aviso', detail: `La versión ${settings.apiVersion} se retira el ${settings.apiVersionSunset} (${left} días).`, recommendation: 'Hay que probar la versión nueva y cambiarla en Ajustes antes de esa fecha (GOO-07).' });
   }
   return checks;
+}
+
+/** ¿Alguna fuente que está fallando ahora lo hace por credencial, permiso o token? (R6c). */
+function credentialProblem(s: CoverageSummary): boolean {
+  const failing = [...(s.mcc && s.mcc.health !== 'sana' ? [s.mcc] : []), ...s.accounts.flatMap((a) => a.problems)];
+  return failing.some((p) => isCredentialError(p.lastError));
+}
+
+/**
+ * R6c · ante un error de credencial, permiso o token, encola «descubrir» ya (como mucho una vez por hora): si la clave cayó,
+ * la lista de la MCC lo confirma y abre el aviso de agencia sin esperar a la descarga diaria. Sin red ni coste si no hay error.
+ */
+export async function rediscoverOnCredentialError(tenantId: string, now: Date = new Date()): Promise<boolean> {
+  const settings = await getSettingsRow(tenantId);
+  if (!settings || settings.authMode !== 'service_account' || !settings.syncEnabled) return false;
+  const states = await listSyncStates(tenantId);
+  if (!states.some((st) => st.consecutiveFailures > 0 && isCredentialError(st.lastError))) return false;
+  const st = (settings.state ?? {}) as Record<string, unknown>;
+  const last = typeof st.avisosRedescubrir === 'string' ? Date.parse(st.avisosRedescubrir) : 0;
+  if (last && now.getTime() - last < 3_600_000) return false;
+  await patchSettingsState(tenantId, { avisosRedescubrir: now.toISOString() });
+  // Mismo tipo y clave que «Probar conexión» (lib/ads/actions.ts): si ya hay uno abierto, no se crea otro.
+  await enqueueJob({ tenantId, kind: 'ads.descubrir', scopeType: 'cuenta', scopeId: null, priority: 4, dedupeKey: 'ads.descubrir:ahora' });
+  return true;
+}
+
+/**
+ * R6d · una vez al día: desde cuándo lleva cada regla de cada cuenta seguida sin poder comprobarse (en `state.avisosCiegas`).
+ * Devuelve el resumen de las que llevan más de 7 días.
+ */
+export async function trackBlindRules(tenantId: string, today: string): Promise<{ rules: number; accounts: number }> {
+  const settings = await getSettingsRow(tenantId);
+  if (!settings) return { rules: 0, accounts: 0 };
+  const st = (settings.state ?? {}) as Record<string, unknown>;
+  const prev = (st.avisosCiegas && typeof st.avisosCiegas === 'object' ? st.avisosCiegas : {}) as Record<string, string>;
+  if (st.avisosCiegasDia === today) return blindSummary(prev, today);
+  const sim = settings.authMode === 'sim';
+  const tracked = new Set((await listAccounts(tenantId, { trackedOnly: true, simulated: sim })).map((a) => a.id));
+  const runs = (await listRuleRuns(tenantId)).filter((r) => r.accountId && tracked.has(r.accountId) && r.rule !== 'fuente_sin_datos').map((r) => ({ key: `${r.accountId}|${r.rule}`, outcome: r.outcome }));
+  const next = updateBlindSince(prev, runs, today);
+  await patchSettingsState(tenantId, { avisosCiegas: next, avisosCiegasDia: today });
+  return blindSummary(next, today);
+}
+
+/** R6a · la primera línea fija del parte del dueño (cuentas comprobadas, datos completos hasta ayer y cupo). */
+export async function parteStatusLine(tenantId: string, now: Date = new Date()): Promise<string> {
+  const s = await coverageSummary(tenantId, now);
+  if (!s.configured) return 'Google Ads aún no está conectado.';
+  let complete = 0;
+  const tz = new Map((await listAccounts(tenantId)).map((x) => [x.id, x.timeZone]));
+  for (const a of s.accounts) {
+    const acc = { timeZone: tz.get(a.accountId) };
+    const y = addDays(zonedParts(now, acc?.timeZone || 'Europe/Madrid').date, -1);
+    if (windowCoverage(await coverageRows(a.accountId, y, y), y, y).complete) complete++;
+  }
+  return statusLine({ syncEnabled: s.syncEnabled, total: s.total, checked: s.checked, completeYesterday: complete, opsPct: (100 * s.usage.operations) / Math.max(1, s.usage.budget) });
 }

@@ -151,7 +151,7 @@ describe('Avisos y tareas · personas, parte y claves', () => {
 });
 
 describe('Avisos y tareas · ¿tarea? (sin IA ni ruido)', () => {
-  const base = { kind: 'landing_caida', rule: { mode: 'automatica', assignee: null, dueDays: null }, simulated: false, hasClient: true, shadow: false, hasUsualList: true };
+  const base = { kind: 'landing_caida', rule: { mode: 'automatica', assignee: null, dueDays: null }, simulated: false, hasClient: true, shadow: false, hasUsualList: true, channel: 'interrupcion', confidence: 'alta' };
   it('automática solo en los hechos, con cuenta real, avisos encendidos y lista habitual', () => {
     expect(taskDecision(base)).toEqual({ propose: true, mode: 'automatica', note: null });
     expect(taskDecision({ ...base, kind: 'ritmo_gasto' })).toMatchObject({ propose: true, mode: 'aprobacion' });
@@ -166,7 +166,9 @@ describe('Avisos y tareas · ¿tarea? (sin IA ni ruido)', () => {
     expect(taskDecision({ ...base, rule: { mode: 'no', assignee: null, dueDays: null } }).propose).toBe(false);
   });
   it('qué tipos admiten la automática y el plazo', () => {
-    for (const k of ['cuenta_no_sirve', 'rechazo_con_gasto', 'landing_caida', 'campana_parada_desbocada', 'lanzamiento']) expect(autoBlockedReason(k)).toBeNull();
+    for (const k of ['cuenta_no_sirve', 'rechazo_con_gasto', 'landing_caida', 'campana_parada_desbocada']) expect(autoBlockedReason(k)).toBeNull();
+    // Tanda 3B (A2): el lanzamiento sigue urgente, pero su tarea pasa por aprobación hasta calibrar.
+    expect(autoBlockedReason('lanzamiento')).toMatch(/hechos/);
     expect(autoBlockedReason('ritmo_gasto')).toMatch(/hechos/);
     expect(autoBlockedReason('fuente_sin_datos')).toMatch(/nunca/);
     expect(dueDays({ mode: 'aprobacion', assignee: null, dueDays: 3 }, 10)).toBe(3);
@@ -205,7 +207,7 @@ describe('Avisos y tareas con la base de datos (fuente de trabajo falsa)', () =>
     requestStatus: async (_t, refs) => refs.map((ref) => ({ ref, doneAt: null, cancelled: !openRefs.has(ref) }))
   };
   const finding = async (accountId: string, kind: string, cause: string, status = 'abierto') => {
-    const [f] = await db.insert(adsFindings).values({ tenantId: tid, accountId, kind, causeKey: cause, channel: kind === 'ritmo_gasto' ? 'parte' : 'interrupcion', title: `Prueba ${kind}`, status, evidence: { lines: ['línea de prueba'] } }).returning();
+    const [f] = await db.insert(adsFindings).values({ tenantId: tid, accountId, kind, causeKey: cause, channel: kind === 'ritmo_gasto' ? 'parte' : 'interrupcion', confidence: 'alta', title: `Prueba ${kind}`, status, evidence: { lines: ['línea de prueba'] } }).returning();
     return f.id;
   };
   const proposal = async (findingId: string) => (await db.select().from(adsTaskProposals).where(eq(adsTaskProposals.findingId, findingId)))[0];

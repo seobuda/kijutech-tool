@@ -2372,3 +2372,45 @@ hora: medianoche del Pacífico a las 09:00 o a las 08:00 de Madrid según la sem
 métricas una vez al día también los domingos del cambio.
 
 **Fuera de este lote.** R4 (núcleo, pendiente de Enric), R6 (lote 3B), R9-R12.
+
+## Mejora A1 A2 A3 A6 G8 A7 A9 R6 · «Avisos que llegan bien» (tanda 3B, 29 nov 2026)
+
+Fuente: `docs/ads/PLAN-HASTA-CUENTA-REAL.md` §2.2 y R6. Sin migración: se usan las columnas que ya existían y
+`ads_settings.state` (`avisosParteVacio`, `avisosCiegas`, `avisosCiegasDia`, `avisosRedescubrir`).
+
+- **A2 · hecho por hallazgo, no por tipo.** `isFactFinding` (`avisos-rules.ts`): tipo 1, 2 o 3, o del 4 solo la parada
+  de ayer con cero impresiones de verdad (`parada:` con `data.branch = 'dia'` y `yesterday = 0`), y siempre canal
+  «interrupción» y confianza alta. `isUrgentFinding` suma el lanzamiento (14) con canal y confianza iguales. La tarea
+  automática solo para los hechos: `taskDecision` y `autoBlockedReason` reciben canal, confianza, causa y evidencia; lo que
+  no es interrupción de confianza alta pasa por aprobación con «no es un aviso urgente» (festivo, `desbocadadia` al parte,
+  `desbocadames`). La matriz pasa el 14 a «estadísticos». `finding-rules.ts` no se toca.
+- **A1 · tope.** `interruptionPlan`: lo urgente sale solo y no cuenta; el resto se ordena por gravedad, exposición y
+  antigüedad; lo que pasa del tope sale junto como mucho cada 2 horas por persona (`lastGroupedAt`). Lo retenido no se marca
+  (`notifyState` sigue vacío) y vuelve en la pasada siguiente; lo ya entregado a una persona no se replanifica
+  (`deliveredSet`). El contador de hoy excluye los urgentes al contar (sin columna nueva).
+- **A6 · correo.** `mailPlan`: lo urgente en su correo; el resto, juntos, como mucho cada 15 minutos por persona; pasados 6
+  correos agrupados en el día, cada 2 horas. Los reintentos de un correo agrupado van juntos.
+- **G8 · causa común.** `evaluateCommonCause` (`findings.ts`, al final de `evaluateAll` y en cada pasada de avisos): si
+  `max(3, 20 %)` de las cuentas seguidas abren «sin impresiones», «parada» o «medición rota» en 6 horas, un hallazgo de
+  agencia `comun:<tipo>` (confianza media) y los individuales quedan como evidencia (`commonCause`) sin interrumpir. Se
+  cierra solo con `applyRuleResults` cuando baja del umbral. Lo que puede ser común espera 10 minutos antes de avisar.
+- **A3 · dónde ir.** Cada aviso lleva la cuenta con su número (`123-456-7890`), el enlace a `/dashboard/ads/hallazgos/<id>`
+  (con `BASE_URL`) y, por Telegram, «✅ Ya está / 🙋 Lo hago yo / ⏰ Mañana» (`x:ads:r:<h|y|m>:<id>`). El botón responde con
+  el usuario de quien pulsa: el núcleo pasa ahora `clickupUserId` en `ModuleCallbackInput` (aditivo) y Ads exige un
+  usuario enlazado con permiso `edit`. Al responder por cualquier vía, `respondToFinding` cierra los avisos de Telegram de
+  ese hallazgo (`closeNotice`).
+- **A7 · tarea con contexto.** `taskDescription`: cuenta y número, campaña, enlace al hallazgo, «Lo que ve la herramienta» y
+  «Qué hacer» (las líneas en imperativo de la regla). Enlace profundo a Google Ads: pendiente de G4. Si los datos resuelven
+  el hallazgo con la tarea abierta, `noteResolvedTasks` deja un comentario una vez por la bandeja de salida de Operaciones
+  (contrato nuevo y aditivo `WorkSource.commentTask`); nunca cierra la tarea.
+- **A9.** La pantalla «Avisos y tareas» lista las cuentas sin gestor de Google Ads (sin cliente o sin responsable del
+  servicio) con enlace a la ficha.
+- **R6.** (a) El parte del dueño sale siempre, con la línea «Comprobadas X de Y cuentas · datos completos hasta ayer · cupo»
+  y «Hoy no hay nada que decidir»; las personas, solo si se marca «También sin nada que decidir». (b) «Nuestra fuente sin
+  datos» y el parte del dueño salen también en modo sombra, solo al dueño (el técnico, por el bot de Sistema), en horario.
+  (c) Salud da «crítico» con media cartera sin comprobar o con un error de credencial, permiso o token, y ante ese error se
+  encola «descubrir» como mucho una vez por hora. (d) Los lunes, el parte del dueño dice cuántas reglas llevan más de 7 días
+  sin poder comprobarse y en cuántas cuentas.
+- **Encaje de A4 y A5 (esperan a Enric):** la guardia fuera de horario y el escalado se apoyan en `isFactFinding` (qué es
+  urgente), en `ads_alert_deliveries` (quién lo recibió y cuándo) y en los botones de respuesta (primera respuesta), sin
+  rehacer nada de esto.

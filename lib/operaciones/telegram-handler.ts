@@ -679,7 +679,7 @@ async function handleCallback(tenantId: string, token: string, cb: TgCallbackQue
     const owner = await getOwnerMember(tenantId);
     let r: Awaited<ReturnType<typeof h.callback>>;
     try {
-      r = await h.callback({ tenantId, data: mx[2], chatId: String(chatId), by: presser.username, isOwner: owner?.id === presser.id });
+      r = await h.callback({ tenantId, data: mx[2], chatId: String(chatId), by: presser.username, isOwner: owner?.id === presser.id, clickupUserId: presser.clickupUserId });
     } catch (e) {
       console.error(`[operaciones] botón del módulo ${mx[1]}:`, e instanceof Error ? e.message : e);
       return void (await answer('No se pudo hacer. Inténtalo más tarde.', true));
