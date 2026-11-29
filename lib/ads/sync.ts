@@ -55,6 +55,7 @@ import {
 import { AdsApiError, runQuery, runQueryVariants, type AdsConnection, type QuotaOpts } from '@/lib/ads/client';
 import { maybeProbeAfterDiscover, preferredDatesVariant, PROBE_JOB } from '@/lib/ads/compat';
 import { DEFAULT_HISTORY_OPS_PER_DAY, firstRunInQuotaWindow, QUOTA_WINDOW, RECENT_HISTORY_DAYS } from '@/lib/ads/quota';
+import { lastHourWithImpressions, pushLagSample } from '@/lib/ads/hourly-lag';
 import { connectionFor } from '@/lib/ads/settings';
 import { checkLandings } from '@/lib/ads/landing';
 import { syncSignals } from '@/lib/ads/signals';
@@ -310,7 +311,9 @@ export async function enqueueAccountSyncs(tenantId: string, kinds: string[] = [A
   for (const acc of await store.listAccounts(tenantId, { trackedOnly: true })) {
     if (acc.simulated !== simulatedMode) continue;
     for (const kind of kinds) {
-      const r = await enqueueJob({ tenantId, kind, payload: { accountId: acc.id }, scopeType: 'cuenta', scopeId: acc.id, priority: 5, dedupeKey: `${kind}:${acc.id}:${tag}` });
+      // E8 (P1-2): lo que pide una persona («Descargar ahora», tag «ahora») lleva `manual` en el trabajo para que no gaste
+      // de la reserva de vigilancia (lo lee el registro de trabajos: `quota: { cls: 'diaria' }`).
+      const r = await enqueueJob({ tenantId, kind, payload: { accountId: acc.id, ...(tag === 'ahora' ? { manual: true } : {}) }, scopeType: 'cuenta', scopeId: acc.id, priority: 5, dedupeKey: `${kind}:${acc.id}:${tag}` });
       if (r.created) n++;
     }
   }
@@ -652,6 +655,12 @@ export async function syncHourly(tenantId: string, accountId: string, ctx: SyncC
     const ids = await store.ensureCampaignStubs(tenantId, accountId, rows);
     const n = await store.upsertHourly(tenantId, accountId, local.date, rows, ids);
     await store.purgeHourly(accountId, addDays(local.date, -60));
+    // E9 (revisión de la tanda 3): cada latido guarda la hora de la consulta y la última hora de hoy con impresiones, para
+    // medir el retraso real del dato horario (7 días; lo enseña Ajustes). Un fallo aquí no tumba el latido.
+    await store
+      .getSyncState(tenantId, accountId, 'latido')
+      .then((st) => store.mergeSyncCursor(tenantId, accountId, 'latido', { lagSamples: pushLagSample((st?.cursor as { lagSamples?: unknown } | null)?.lagSamples, { now: ctx.now ?? new Date(), queryHour: local.hour, lastHour: lastHourWithImpressions(rows) }) }))
+      .catch((e) => console.error('[ads] latido: muestra del retraso', e instanceof Error ? e.message : e));
     await store.markSyncOk(tenantId, accountId, 'latido', { lastDataDate: local.date });
     return { rows: n, hour: local.hour };
   });

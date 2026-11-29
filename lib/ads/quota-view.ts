@@ -6,6 +6,8 @@ import { activationCost, CLASS_LABEL, DEFAULT_HISTORY_OPS_PER_DAY, classTotal, f
 import { addDays, pacificDay } from '@/lib/ads/rules';
 import { getSettingsRow, getUsage, listAccounts, listSyncStates, usageHistory } from '@/lib/ads/store';
 import { minimalQueriesView } from '@/lib/ads/compat';
+import { lagSummary, pushLagSample, type LagSummary } from '@/lib/ads/hourly-lag';
+import { HOURLY_LAG_HOURS } from '@/lib/ads/findings';
 
 export type QuotaView = {
   forecast: DayForecast;
@@ -19,6 +21,8 @@ export type QuotaView = {
   historyPending: number;
   historyOpsPerDay: number;
   minimalQueries: Record<string, string>;
+  /** E9: retraso medido del dato horario en las cuentas seguidas (null sin lecturas todavía). */
+  hourlyLag?: LagSummary | null;
 };
 
 export async function quotaView(tenantId: string, now = new Date()): Promise<QuotaView> {
@@ -32,7 +36,10 @@ export async function quotaView(tenantId: string, now = new Date()): Promise<Quo
   const kindsOf = (m: Partial<Record<QuotaKind, number>> | undefined) =>
     (Object.entries(m ?? {}) as [QuotaKind, number][]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([kind, n]) => ({ kind, label: KIND_LABEL[kind], n }));
   const ids = new Set(tracked.map((a) => a.id));
-  const historyPending = (await listSyncStates(tenantId)).filter((s) => s.source === 'historico' && s.accountId && ids.has(s.accountId) && !(s.cursor as { done?: boolean }).done).length;
+  const states = await listSyncStates(tenantId);
+  const historyPending = states.filter((s) => s.source === 'historico' && s.accountId && ids.has(s.accountId) && !(s.cursor as { done?: boolean }).done).length;
+  // E9: las lecturas del retraso del dato horario de todas las cuentas seguidas.
+  const lagSamples = states.filter((s) => s.source === 'latido' && s.accountId && ids.has(s.accountId)).flatMap((s) => pushLagSample((s.cursor as { lagSamples?: unknown } | null)?.lagSamples, { now, queryHour: 0, lastHour: null }));
   const hist = await usageHistory(tenantId, addDays(day, -6));
   const opsPerDay = Number((row?.state as { historyOpsPerDay?: number } | undefined)?.historyOpsPerDay) || DEFAULT_HISTORY_OPS_PER_DAY;
   return {
@@ -44,6 +51,7 @@ export async function quotaView(tenantId: string, now = new Date()): Promise<Quo
     activation: activationCost(row?.historyMonths ?? 37),
     historyPending,
     historyOpsPerDay: opsPerDay,
-    minimalQueries: await minimalQueriesView(tenantId)
+    minimalQueries: await minimalQueriesView(tenantId),
+    hourlyLag: lagSummary(lagSamples, HOURLY_LAG_HOURS)
   };
 }

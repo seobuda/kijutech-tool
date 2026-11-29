@@ -119,6 +119,10 @@ function CupoSection({ quota }: { quota: QuotaView }) {
         <p className="text-muted-foreground">
           Histórico antiguo: {quota.historyPending ? `${quota.historyPending} cuenta(s) aún lo están bajando` : 'completo en todas las cuentas seguidas'}, como mucho {n(quota.historyOpsPerDay)} operaciones al día. Seguir una cuenta más cuesta unas {n(quota.activation.today)} operaciones el primer día y {n(quota.activation.regime)} los siguientes (estimación), y unas {n(quota.activation.deferrable)} más de histórico antiguo, repartidas en los días que haga falta.
         </p>
+        {/* E9: el retraso medido del dato horario frente al margen que usan la parada por horas y «sin impresiones». */}
+        <p className={quota.hourlyLag && quota.hourlyLag.p90 > quota.hourlyLag.assumed ? 'text-warning-strong' : 'text-muted-foreground'}>
+          {quota.hourlyLag ? quota.hourlyLag.text : 'Retraso del dato horario: aún sin lecturas (se mide con cada latido en horario de servicio).'}
+        </p>
         {Object.keys(quota.minimalQueries).length > 0 && (
           <p className="text-warning-strong">
             Respaldo en uso: {Object.keys(quota.minimalQueries).join(', ')} se piden en su versión mínima porque Google rechazó la completa (sin cuotas de impresiones ni conversiones por fecha de conversión: esos datos quedan «sin dato»). Mira la sonda de compatibilidad.
