@@ -297,10 +297,10 @@ export async function listOpenProposals(tenantId: string): Promise<ProposalView[
 
 /**
  * Las entregas de avisos se guardan 400 días (la tasa de avisos útiles y el historial miran mucho menos). Nunca borra una
- * «pendiente» (se retoma si el proceso cayó a mitad). La registra la limpieza semanal del núcleo. Devuelve las filas borradas.
+ * «pendiente» (se retoma si el proceso cayó a mitad) ni la de un hallazgo aún abierto o silenciado (no volvería a avisar). La registra la limpieza semanal del núcleo. Devuelve las filas borradas.
  */
 export const DELIVERY_KEEP_DAYS = 400;
 export async function purgeDeliveries(tenantId: string, before: Date): Promise<number> {
-  const r = await db.delete(adsAlertDeliveries).where(and(eq(adsAlertDeliveries.tenantId, tenantId), lt(adsAlertDeliveries.createdAt, before), ne(adsAlertDeliveries.status, 'pendiente'))).returning({ id: adsAlertDeliveries.id });
+  const r = await db.delete(adsAlertDeliveries).where(and(eq(adsAlertDeliveries.tenantId, tenantId), lt(adsAlertDeliveries.createdAt, before), ne(adsAlertDeliveries.status, 'pendiente'), sql`NOT EXISTS (SELECT 1 FROM ads_findings f WHERE f.id = ${adsAlertDeliveries.findingId} AND f.status IN ('abierto', 'silenciado'))`)).returning({ id: adsAlertDeliveries.id });
   return r.length;
 }

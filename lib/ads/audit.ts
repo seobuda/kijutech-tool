@@ -21,7 +21,7 @@ import { convertingTerms, termAccount } from '@/lib/ads/term-store';
 import { parseKeywords, TQ } from '@/lib/ads/term-queries';
 import * as store from '@/lib/ads/store';
 import * as aud from '@/lib/ads/audit-store';
-import { AQ, parseAdTypes, parseAuditCampaigns, parseAutomation, parseCallAssets, parseCampaignNegatives, parseExclusions, parseGeoNames, parseGeoTargets, parseMigrations, parseNegativeListItems, parseNegativeListLinks, parseNetworks, parseOptimizationScore, parseRecommendations, parseRecSubscriptions, parseSearchTerms, parseSitelinks, parseUserLocation, type SitelinkRow } from '@/lib/ads/audit-queries';
+import { AQ, NEG_LIST_CHUNK, NEG_LIST_ROWS, parseAdTypes, parseAuditCampaigns, parseAutomation, parseCallAssets, parseCampaignNegatives, parseExclusions, parseGeoNames, parseGeoTargets, parseMigrations, parseNegativeListItems, parseNegativeListLinks, parseNetworks, parseOptimizationScore, parseRecommendations, parseRecSubscriptions, parseSearchTerms, parseSitelinks, parseUserLocation, type SitelinkRow } from '@/lib/ads/audit-queries';
 import { AUDIT_DATA_KINDS, auditSummary, dataDue, regressionCause, runAuditControls, sitelinkStep, vigilanceStep, type AuditData, type AuditDataKind, type AuditInput, type AuditResult, type DataSlot, type Ficha, type SitelinkCheck } from '@/lib/ads/audit-rules';
 import { CONTROL_INFO, FICHA_FACT_LABEL, FICHA_FACTS, type AuditControl, type AuditResponse, type FichaFact } from '@/lib/ads/audit-labels';
 import { AUDIT_RESPONSES, AUDIT_RESPONSE_NEEDS_REASON } from '@/lib/ads/audit-labels';
@@ -65,7 +65,14 @@ const FETCHERS: Record<AuditDataKind, (run: Run, period: { from: string; to: str
   negativas: async (run) => {
     const links = parseNegativeListLinks(await run(AQ.negativeListLinks()));
     const names = new Map(links.map((l) => [l.listId, l.listName]));
-    const listItems = links.length ? parseNegativeListItems(await run(AQ.negativeListItems()), names).filter((n) => n.listId && names.has(n.listId)) : [];
+    const ids = [...names.keys()];
+    const listItems: ReturnType<typeof parseNegativeListItems> = [];
+    for (let i = 0; i < ids.length; i += NEG_LIST_CHUNK) {
+      const rows = await run(AQ.negativeListItems(ids.slice(i, i + NEG_LIST_CHUNK)));
+      // Revisor: un trozo lleno puede haberse cortado; mejor «no comprobado» que un «bien» falso.
+      if (rows.length >= NEG_LIST_ROWS) throw new AdsAuditError('Las listas de negativas tienen más filas de las que se pueden leer de una vez: no se comprueban.');
+      listItems.push(...parseNegativeListItems(rows, names).filter((n) => n.listId && names.has(n.listId)));
+    }
     return { negatives: [...parseCampaignNegatives(await run(AQ.negativesCampaign())), ...listItems], links, keywords: parseKeywords(await run(TQ.keywords())) };
   },
   // Lote 6C (G6): enlaces de sitio activos y una petición GET a cada página (como un visitante), con lo de la vez anterior.
@@ -78,6 +85,7 @@ const FETCHERS: Record<AuditDataKind, (run: Run, period: { from: string; to: str
 
 /** Páginas de enlaces de sitio que se piden en cada pasada (lo que no cabe, en la siguiente: primero lo nunca visto y lo que falló). */
 export const SITELINK_PER_PASS = 15;
+export const SITELINK_BUDGET_MS = 90_000;
 
 /** Comprueba las páginas de los enlaces de sitio (de 5 en 5). Arrastra el estado anterior de las que no tocan hoy. */
 export async function checkSitelinks(links: SitelinkRow[], prev: SitelinkCheck[], fetchUrl: FetchCtx['fetchUrl'], now: Date): Promise<{ checks: SitelinkCheck[]; capped: number }> {
@@ -91,13 +99,16 @@ export async function checkSitelinks(links: SitelinkRow[], prev: SitelinkCheck[]
   });
   const today = order.slice(0, SITELINK_PER_PASS);
   const out = new Map<string, SitelinkCheck>();
+  // Revisor: plazo global (lo que no dé tiempo queda como estaba y se mira en la próxima pasada).
+  const deadline = Date.now() + SITELINK_BUDGET_MS;
   for (let i = 0; i < today.length; i += 5) {
+    if (Date.now() > deadline) break;
     const part = today.slice(i, i + 5);
     const res = await Promise.all(part.map((u) => fetchUrl(u).catch((e) => ({ status: 0, error: e instanceof Error ? e.message : 'error de red' }))));
     part.forEach((u, k) => out.set(u, sitelinkStep(before.get(u), u, res[k], now)));
   }
   for (const u of urls) if (!out.has(u) && before.has(u)) out.set(u, before.get(u)!);
-  return { checks: [...out.values()], capped: Math.max(0, urls.length - today.length) };
+  return { checks: [...out.values()], capped: urls.filter((u) => !out.has(u) || out.get(u) === before.get(u)).length };
 }
 
 /** GET a una página siguiendo hasta 3 redirecciones (cada salto pasa otra vez por el filtro de direcciones públicas). */

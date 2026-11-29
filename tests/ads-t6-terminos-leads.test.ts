@@ -198,7 +198,8 @@ describe('6C · enlaces de sitio rotos (G6)', () => {
     expect(blind.status).toBe('no_comprobado');
     expect(ctlSitelinks(input({ data: { enlaces_sitio: slot({ links: [], checks: [], capped: 0 }) } })).status).toBe('bien');
     const once = ctlSitelinks(input({ data: { enlaces_sitio: slot({ links, checks: [chk('https://x.example/o', 503), chk('https://x.example/c', 200)], capped: 0 }) } }));
-    expect(once.status).toBe('bien');
+    expect(once.status).toBe('no_comprobado');
+    expect(once.reason).toMatch(/1 de 2 páginas responden bien/);
     expect(once.lines.join(' ')).toMatch(/falló una vez/);
   });
   it('los dos controles existen, con su bloque, y sus consultas van a la sonda con la clase de cupo «diaria»', () => {
@@ -224,6 +225,7 @@ describe('6C · comprobación de páginas de los enlaces de sitio (lo de la vez 
     }, NOW);
     expect(asked).toHaveLength(SITELINK_PER_PASS);
     expect(r1.capped).toBe(3);
+    expect(probeEntries('9990000001', NOW).find((e) => e.id === 'audit_negative_list_items')?.query.gaql).toMatch(/shared_set\.id IN \(1\)/);
     const later = new Date(NOW.getTime() + 86_400_000);
     asked.length = 0;
     const r2 = await checkSitelinks(links, r1.checks, async (u) => {

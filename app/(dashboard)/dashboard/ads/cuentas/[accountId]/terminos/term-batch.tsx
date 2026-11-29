@@ -289,7 +289,8 @@ function GroupBlock({ g, view, canEdit, open, batchId }: { g: TermBatchView['gro
             variant="outline"
             disabled={pending}
             onClick={() => {
-              const ids = undo.ids;
+              const still = new Set(g.proposals.filter((p) => p.decision === 'aprobada' && !p.appliedAt).map((p) => p.id));
+              const ids = undo.ids.filter((id) => still.has(id));
               setUndo(null);
               run(() => decideAdsTermsAction(ids, 'pendiente'), 'Deshecho: vuelven a pendiente.');
             }}

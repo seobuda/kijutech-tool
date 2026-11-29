@@ -84,7 +84,7 @@ const PROBES: Record<QueryKey, ProbeDef[]> = {
   // Lote 6C (G6): clase de cupo «diaria» (tipo «auditoria», por el prefijo audit_; «Repetir» la baja a «fondo»).
   audit_negatives_campaign: [{ family: 'AQ', affects: 'negativas de campaña que bloquean (control de auditoría)', build: () => AQ.negativesCampaign() }],
   audit_negative_list_links: [{ family: 'AQ', affects: 'listas de negativas de cada campaña (control de auditoría)', build: () => AQ.negativeListLinks() }],
-  audit_negative_list_items: [{ family: 'AQ', affects: 'negativas de las listas (control de auditoría)', build: () => AQ.negativeListItems() }],
+  audit_negative_list_items: [{ family: 'AQ', affects: 'negativas de las listas (control de auditoría)', build: () => AQ.negativeListItems(['1']) }],
   audit_sitelinks_campaign: [{ family: 'AQ', affects: 'enlaces de sitio de campaña (control de enlaces rotos)', build: () => AQ.sitelinksCampaign() }],
   audit_sitelinks_customer: [{ family: 'AQ', affects: 'enlaces de sitio de cuenta (control de enlaces rotos)', build: () => AQ.sitelinksCustomer() }],
   terms_daily: [{ family: 'TQ', affects: 'el lote de términos y el hallazgo 9', build: (c) => TQ.daily(c.from, c.to) }],

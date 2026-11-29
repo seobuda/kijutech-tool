@@ -13,6 +13,10 @@ const assertYmd = (v: string) => {
 };
 const between = (from: string, to: string) => `segments.date BETWEEN '${assertYmd(from)}' AND '${assertYmd(to)}'`;
 
+/** Lote 6C: listas de negativas por consulta y tope de filas de cada una. */
+export const NEG_LIST_CHUNK = 4;
+export const NEG_LIST_ROWS = 20000;
+
 export const AQ = {
   campaigns: (): AdsQuery =>
     audq(
@@ -116,13 +120,19 @@ export const AQ = {
       `SELECT campaign.id, shared_set.id, shared_set.name FROM campaign_shared_set
        WHERE shared_set.type = 'NEGATIVE_KEYWORDS' AND campaign_shared_set.status = 'ENABLED' AND campaign.status = 'ENABLED'`
     ),
-  /** Las negativas de esas listas (tope de 20.000: una lista de negativas admite hasta 5.000 y una cuenta, 20). */
-  negativeListItems: (): AdsQuery =>
-    audq(
+  /**
+   * Las negativas de las listas ENLAZADAS (revisor): por trozos de 4 listas (una lista admite hasta 5.000 negativas, así
+   * que un trozo cabe en el tope de 20.000). Si un trozo llega al tope, quien llama no afirma nada (podría faltar alguna).
+   */
+  negativeListItems: (listIds: string[]): AdsQuery => {
+    const clean = [...new Set(listIds.filter((x) => /^\d{1,20}$/.test(x)))].slice(0, NEG_LIST_CHUNK);
+    return audq(
       'audit_negative_list_items',
       `SELECT shared_set.id, shared_criterion.keyword.text, shared_criterion.keyword.match_type FROM shared_criterion
-       WHERE shared_set.type = 'NEGATIVE_KEYWORDS' AND shared_criterion.type = 'KEYWORD' LIMIT 20000`
-    ),
+       WHERE shared_set.id IN (${clean.length ? clean.join(', ') : '0'}) AND shared_criterion.type = 'KEYWORD' LIMIT ${NEG_LIST_ROWS}`,
+      { ids: clean.join(',') }
+    );
+  },
   /** Enlaces de sitio activos de campaña (texto y URL final). */
   sitelinksCampaign: (): AdsQuery =>
     audq(

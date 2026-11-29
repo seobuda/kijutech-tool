@@ -343,7 +343,9 @@ function ListCard({ l, canEdit, pending, run, msg }: { l: ListView; canEdit: boo
                   {when(i.at)} · {i.formName ?? 'formulario'}
                 </span>
                 <select className="rounded border bg-background p-1" value={marks[i.n]?.stage ?? ''} onChange={(e) => setMarks({ ...marks, [i.n]: { ...marks[i.n], stage: e.target.value as LeadStage } })} aria-label={`Etapa del ${i.n}`}>
-                  <option value="">Sin marcar</option>
+                  <option value="" disabled={Boolean(i.saved)}>
+                    Sin marcar
+                  </option>
                   <option value="valido">Bueno (válido)</option>
                   <option value="cualificado">Cualificado</option>
                   <option value="venta">Venta</option>

@@ -1041,8 +1041,10 @@ export function ctlSitelinks(a: AuditInput): AuditResult {
     ...(unseen.length || capped ? [`${plural(unseen.length, 'página sin comprobar', 'páginas sin comprobar')} todavía${capped ? ` (se comprueban ${urls.length - capped} por pasada)` : ''}.`] : [])
   ];
   if (!broken.length) {
-    if (unseen.length + blocked.length === urls.length) return unchecked('enlaces_sitio', 'no se pudo comprobar ninguna de las páginas de los enlaces de sitio', notes);
-    return result('enlaces_sitio', 'bien', `${plural(urls.length, 'enlace de sitio responde', 'enlaces de sitio responden')} bien`, { lines: notes });
+    const ok = urls.length - unseen.length - blocked.length - pending.length;
+    if (ok === urls.length) return result('enlaces_sitio', 'bien', `${plural(urls.length, 'enlace de sitio responde', 'enlaces de sitio responden')} bien`, { lines: notes });
+    // Revisor: con páginas sin comprobar, bloqueadas o con un solo fallo no se dice «bien» de todas.
+    return unchecked('enlaces_sitio', ok ? `${ok} de ${urls.length} páginas responden bien y ninguna está rota; el resto aún no se ha podido comprobar` : 'no se pudo comprobar ninguna de las páginas de los enlaces de sitio', notes);
   }
   const bad = links.filter((l) => broken.includes(l.url));
   const ids = [...new Set(bad.map((l) => l.campaignNativeId).filter((x): x is string => Boolean(x)))];
