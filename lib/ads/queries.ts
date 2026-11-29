@@ -30,6 +30,8 @@ export type QueryKey =
   | 'campaign_status'
   | 'campaign_hourly'
   | 'change_events'
+  // Lote 5A (D5): la cuota de impresiones de la ventana entera, por campaña (consulta aislada).
+  | 'campaign_share_window'
   // Paso 3: auditoría de higiene (consultas aisladas, lib/ads/audit-queries.ts).
   | AuditQueryKey
   // Paso 4: lote de términos (consultas aisladas, lib/ads/term-queries.ts).
@@ -295,6 +297,23 @@ export const Q = {
        AND change_event.change_date_time <= '${assertDateTime(toLocal)}'
        ORDER BY change_event.change_date_time LIMIT ${Math.max(1, Math.min(10_000, Math.floor(limit)))}`,
       { from: fromLocal, to: toLocal, limit }
+    ),
+  /**
+   * Lote 5A (D5): la cuota de impresiones de Búsqueda de una ventana entera, una fila por campaña (sin `segments.date` en el
+   * SELECT: Google agrega la ventana del WHERE y da la misma cifra que su interfaz). Siete cuotas, impresiones y clics. Va
+   * AISLADA (como las de D2): `search_exact_match_impression_share`, `search_absolute_top_impression_share` y
+   * `search_click_share` no se han probado contra la v26 [verificar con la sonda]; si falla, la cuota se agrega de los días.
+   */
+  campaignShareWindow: (from: string, to: string, windowDays: 7 | 30) =>
+    q(
+      'campaign_share_window',
+      `SELECT campaign.id, metrics.impressions, metrics.clicks, metrics.search_impression_share,
+       metrics.search_budget_lost_impression_share, metrics.search_rank_lost_impression_share,
+       metrics.search_top_impression_share, metrics.search_absolute_top_impression_share,
+       metrics.search_exact_match_impression_share, metrics.search_click_share
+       FROM campaign WHERE segments.date BETWEEN '${assertYmd(from)}' AND '${assertYmd(to)}'
+       AND campaign.advertising_channel_type = 'SEARCH' AND campaign.status != 'REMOVED'`,
+      { from, to, windowDays }
     )
 };
 
@@ -319,7 +338,8 @@ export const QUERY_SOURCE: Record<Exclude<QueryKey, AuditQueryKey | TermQueryKey
   campaign_status: 'metricas',
   campaign_bidding_status: 'metricas',
   campaign_hourly: 'latido',
-  change_events: 'cambios'
+  change_events: 'cambios',
+  campaign_share_window: 'metricas'
 };
 
 // --- Traducción -------------------------------------------------------------------------------------------------------
@@ -378,6 +398,9 @@ export type CampaignInfo = {
   endDate: string | null;
   /** Mejora D2: error literal de la consulta aislada de fechas (null si se leyeron). No entra en la versión de configuración. */
   datesError?: string | null;
+  /** Lote 5A (Fable, tanda 3): el objetivo de puja no se sabe (su consulta aislada falló y nunca se leyó). No entra en la
+   *  versión de configuración. Las reglas que preguntan «¿tiene objetivo?» no afirman nada. */
+  targetsUnknown?: boolean;
 };
 const dateOnly = (v: unknown) => {
   const s = str(v);
@@ -458,14 +481,44 @@ export function parseBiddingStatus(rows: ApiRow[]): Map<string, string | null> {
 export function mergeCampaignExtras(
   campaigns: CampaignInfo[],
   extras: { dates: Map<string, CampaignDates> | null; datesError: string | null; targets: Map<string, CampaignTargets> | null },
-  previous: Map<string, CampaignDates & CampaignTargets> = new Map()
+  previous: Map<string, CampaignDates & CampaignTargets & { targetsUnknown?: boolean }> = new Map()
 ): CampaignInfo[] {
   return campaigns.map((c) => {
     const prev = previous.get(c.nativeId);
     const d = extras.dates ? (extras.dates.get(c.nativeId) ?? { startDate: null, endDate: null }) : { startDate: prev?.startDate ?? c.startDate, endDate: prev?.endDate ?? c.endDate };
     const t = extras.targets ? (extras.targets.get(c.nativeId) ?? { targetCpa: null, targetRoas: null }) : { targetCpa: prev?.targetCpa ?? c.targetCpa, targetRoas: prev?.targetRoas ?? c.targetRoas };
-    return { ...c, ...d, ...t, datesError: extras.dates ? null : (extras.datesError ?? 'no se pudieron leer las fechas') };
+    // Lote 5A: sin la consulta de objetivos y sin un valor leído antes, «sin objetivo» sería un supuesto: queda «no se sabe».
+    const targetsUnknown = !extras.targets && (!prev || prev.targetsUnknown === true);
+    return { ...c, ...d, ...t, datesError: extras.dates ? null : (extras.datesError ?? 'no se pudieron leer las fechas'), ...(targetsUnknown ? { targetsUnknown: true } : {}) };
   });
+}
+
+// --- Lote 5A (D5): cuota de la ventana entera ---------------------------------------------------------------------------
+
+export type CampaignShareRow = { nativeId: string; impressions: number; clicks: number; is: number | null; budgetLost: number | null; rankLost: number | null; top: number | null; absTop: number | null; exact: number | null; clickShare: number | null };
+/** Una fila por campaña; las cuotas que Google no da quedan en null (nunca 0). Acepta el número o el texto de la API. */
+export function parseCampaignShareWindow(rows: ApiRow[]): CampaignShareRow[] {
+  const frac = (v: unknown) => {
+    const x = num(v);
+    return x !== null && x >= 0 && x <= 1 ? x : null;
+  };
+  return rows
+    .map((r) => {
+      const m = obj(r.metrics);
+      return {
+        nativeId: String(obj(r.campaign).id ?? ''),
+        impressions: num(m.impressions) ?? 0,
+        clicks: num(m.clicks) ?? 0,
+        is: frac(m.searchImpressionShare),
+        budgetLost: frac(m.searchBudgetLostImpressionShare),
+        rankLost: frac(m.searchRankLostImpressionShare),
+        top: frac(m.searchTopImpressionShare),
+        absTop: frac(m.searchAbsoluteTopImpressionShare),
+        exact: frac(m.searchExactMatchImpressionShare),
+        clickShare: frac(m.searchClickShare)
+      };
+    })
+    .filter((r) => r.nativeId);
 }
 
 /** El estado de Smart Bidding de la consulta aislada (null si falló: la foto de estado sigue sin él). */

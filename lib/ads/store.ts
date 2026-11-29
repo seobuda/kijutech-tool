@@ -27,11 +27,14 @@ import {
   clients,
   type AdsAccount,
   type AdsSettingsRow,
-  type AdsSyncStateRow
+  type AdsSyncStateRow,
+  // Lote 5A (D5): cuota de impresiones de la ventana entera.
+  adsCampaignShare
 } from '@/lib/db/schema';
-import { EXPECTED_MINUTES, snapshotHash, type AdsSource } from '@/lib/ads/rules';
+import { addDays, EXPECTED_MINUTES, snapshotHash, type AdsSource } from '@/lib/ads/rules';
 import { readByKind, type QuotaClass, type QuotaKind, type UsageByKind } from '@/lib/ads/quota';
-import type { AdGroupPolicy, BudgetInfo, CampaignDates, CampaignInfo, CampaignTargets, CampaignStub, ConversionActionInfo, DailyCampaignRow, DailyConversionRow, HourlyRow, ScheduleSlot, StatusRow } from '@/lib/ads/queries';
+import type { AdGroupPolicy, BudgetInfo, CampaignDates, CampaignInfo, CampaignShareRow, CampaignTargets, CampaignStub, ConversionActionInfo, DailyCampaignRow, DailyConversionRow, HourlyRow, ScheduleSlot, StatusRow } from '@/lib/ads/queries';
+import type { ShareSnapshot } from '@/lib/ads/share';
 
 const money = (v: number | null | undefined) => (v === null || v === undefined ? null : v.toFixed(2));
 const roasText = (v: number | null) => (v === null ? null : v.toFixed(4));
@@ -327,13 +330,14 @@ export async function campaignIdMap(accountId: string): Promise<Map<string, stri
 }
 
 /** Mejora D2: lo último guardado de fechas y objetivos por campaña (si su consulta aislada falla, se mantiene). */
-export async function knownCampaignExtras(accountId: string): Promise<Map<string, CampaignDates & CampaignTargets>> {
+export async function knownCampaignExtras(accountId: string): Promise<Map<string, CampaignDates & CampaignTargets & { targetsUnknown: boolean }>> {
   const rows = await db
-    .select({ nativeId: adsCampaigns.nativeId, startDate: adsCampaigns.startDate, endDate: adsCampaigns.endDate, targetCpa: adsCampaigns.targetCpa, targetRoas: adsCampaigns.targetRoas })
+    .select({ nativeId: adsCampaigns.nativeId, startDate: adsCampaigns.startDate, endDate: adsCampaigns.endDate, targetCpa: adsCampaigns.targetCpa, targetRoas: adsCampaigns.targetRoas, attrs: adsCampaigns.attrs, lastSeenAt: adsCampaigns.lastSeenAt })
     .from(adsCampaigns)
     .where(eq(adsCampaigns.accountId, accountId));
   const n = (v: string | null) => (v === null || v === undefined ? null : Number(v));
-  return new Map(rows.map((r) => [r.nativeId, { startDate: r.startDate, endDate: r.endDate, targetCpa: n(r.targetCpa), targetRoas: n(r.targetRoas) }]));
+  // Lote 5A: una campaña dada de alta solo desde las métricas (sin estructura leída nunca) tampoco sabe su objetivo.
+  return new Map(rows.map((r) => [r.nativeId, { startDate: r.startDate, endDate: r.endDate, targetCpa: n(r.targetCpa), targetRoas: n(r.targetRoas), targetsUnknown: (r.attrs as Record<string, unknown> | null)?.targetsUnknown === true || r.lastSeenAt === null }]));
 }
 
 /** Da de alta las campañas que aparecen en las métricas y no conocemos (también las ya eliminadas, R5 I10). */
@@ -375,7 +379,8 @@ export async function upsertCampaigns(tenantId: string, accountId: string, list:
             startDate: c.startDate,
             endDate: c.endDate,
             adSchedule: schedules.get(c.nativeId) ?? null,
-            attrs: { primaryStatusReasons: c.primaryStatusReasons, ...(c.datesError ? { datesError: c.datesError.slice(0, 500) } : {}) },
+            // Lote 5A: con estrategia de cartera el objetivo sale de `bidding_strategies` (consulta crítica): se sabe.
+            attrs: { primaryStatusReasons: c.primaryStatusReasons, ...(c.datesError ? { datesError: c.datesError.slice(0, 500) } : {}), ...(c.targetsUnknown && !portfolio ? { targetsUnknown: true } : {}) },
             lastSeenAt: now
           };
         })
@@ -759,4 +764,63 @@ export async function accountTotals(tenantId: string): Promise<Map<string, { cam
       (SELECT max(v.day)::text FROM ads_daily_coverage v WHERE v.account_id = a.id AND v.complete) AS last_cov
     FROM ads_accounts a WHERE a.tenant_id = ${tenantId}`);
   return new Map([...rows].map((r) => [r.account_id, { campaigns: Number(r.campaigns), days: Number(r.days), firstDay: r.first_day, lastDay: r.last_day, cost30: Number(r.cost30 ?? 0), lastCoverage: r.last_cov }]));
+}
+
+// --- Lote 5A (D5): cuota de impresiones de la ventana entera (ads_campaign_share) ----------------------------------------
+
+const shareNum = (v: string | null) => (v === null || v === undefined ? null : Number(v));
+/** Días de fotos de cuota que se guardan (la tendencia usa las 8 semanas de días; la foto es la cifra de Google). */
+export const SHARE_KEEP_DAYS = 400;
+
+/** Último día con foto de cuota de la cuenta (para hacer la foto una vez al día). */
+export async function lastShareSnapshotDay(accountId: string): Promise<string | null> {
+  const [r] = await db.select({ day: sql<string | null>`max(${adsCampaignShare.snapshotDay})::text` }).from(adsCampaignShare).where(eq(adsCampaignShare.accountId, accountId));
+  return r?.day ?? null;
+}
+
+/** Guarda la foto de una ventana (encima si se repite el mismo día) y borra las de más de 400 días de esta cuenta. */
+export async function saveCampaignShare(tenantId: string, accountId: string, snapshotDay: string, windowDays: 7 | 30, from: string, to: string, rows: CampaignShareRow[]): Promise<number> {
+  const values = rows.map((r) => ({ tenantId, accountId, campaignNativeId: r.nativeId.slice(0, 24), snapshotDay, windowDays, windowFrom: from, windowTo: to, impressions: Math.round(r.impressions), clicks: Math.round(r.clicks), impressionShare: dec4(r.is), budgetLost: dec4(r.budgetLost), rankLost: dec4(r.rankLost), topShare: dec4(r.top), absTopShare: dec4(r.absTop), exactMatchShare: dec4(r.exact), clickShare: dec4(r.clickShare), syncedAt: new Date() }));
+  for (const part of chunk(values)) {
+    await db
+      .insert(adsCampaignShare)
+      .values(part)
+      .onConflictDoUpdate({
+        target: [adsCampaignShare.accountId, adsCampaignShare.campaignNativeId, adsCampaignShare.windowDays, adsCampaignShare.snapshotDay],
+        set: { windowFrom: sql`excluded.window_from`, windowTo: sql`excluded.window_to`, impressions: sql`excluded.impressions`, clicks: sql`excluded.clicks`, impressionShare: sql`excluded.impression_share`, budgetLost: sql`excluded.budget_lost`, rankLost: sql`excluded.rank_lost`, topShare: sql`excluded.top_share`, absTopShare: sql`excluded.abs_top_share`, exactMatchShare: sql`excluded.exact_match_share`, clickShare: sql`excluded.click_share`, syncedAt: sql`excluded.synced_at` }
+      });
+  }
+  await db.delete(adsCampaignShare).where(and(eq(adsCampaignShare.accountId, accountId), lt(adsCampaignShare.snapshotDay, addDays(snapshotDay, -SHARE_KEEP_DAYS))));
+  return values.length;
+}
+
+/** La última foto de cada campaña para una ventana (7 o 30 días). */
+export async function latestShareSnapshots(tenantId: string, accountId: string, windowDays: 7 | 30): Promise<Map<string, ShareSnapshot>> {
+  const rows = await db.execute<{ campaign_native_id: string; snapshot_day: string; window_days: number; window_from: string; window_to: string; impressions: number; clicks: number; impression_share: string | null; budget_lost: string | null; rank_lost: string | null; top_share: string | null; abs_top_share: string | null; exact_match_share: string | null; click_share: string | null }>(sql`
+    SELECT DISTINCT ON (campaign_native_id) campaign_native_id, snapshot_day::text, window_days, window_from::text, window_to::text, impressions, clicks,
+      impression_share, budget_lost, rank_lost, top_share, abs_top_share, exact_match_share, click_share
+    FROM ${adsCampaignShare}
+    WHERE tenant_id = ${tenantId} AND account_id = ${accountId} AND window_days = ${windowDays}
+    ORDER BY campaign_native_id, snapshot_day DESC`);
+  return new Map(
+    [...rows].map((r) => [
+      r.campaign_native_id,
+      { campaignNativeId: r.campaign_native_id, snapshotDay: r.snapshot_day, windowDays: Number(r.window_days), from: r.window_from, to: r.window_to, impressions: Number(r.impressions), clicks: Number(r.clicks), is: shareNum(r.impression_share), budgetLost: shareNum(r.budget_lost), rankLost: shareNum(r.rank_lost), top: shareNum(r.top_share), absTop: shareNum(r.abs_top_share), exact: shareNum(r.exact_match_share), clickShare: shareNum(r.click_share) }
+    ])
+  );
+}
+
+/** Días de cada campaña con sus cuotas (para agregar por elegibles cuando no hay foto, y para la tendencia de 8 semanas). */
+export async function shareDays(tenantId: string, accountId: string, from: string, to: string): Promise<{ campaignNativeId: string; day: string; impressions: number; clicks: number; cost: number; conversions: number; is: number | null; budgetLost: number | null; rankLost: number | null; top: number | null }[]> {
+  const rows = await db
+    .select({ nativeId: adsCampaigns.nativeId, day: adsDailyCampaign.day, impressions: adsDailyCampaign.impressions, clicks: adsDailyCampaign.clicks, cost: adsDailyCampaign.cost, conversions: adsDailyCampaign.conversions, ext: adsDailyCampaign.ext })
+    .from(adsDailyCampaign)
+    .innerJoin(adsCampaigns, eq(adsCampaigns.id, adsDailyCampaign.campaignId))
+    .where(and(eq(adsDailyCampaign.tenantId, tenantId), eq(adsDailyCampaign.accountId, accountId), gte(adsDailyCampaign.day, from), sql`${adsDailyCampaign.day} <= ${to}`));
+  const f = (e: unknown, k: string) => {
+    const v = (e as Record<string, unknown> | null)?.[k];
+    const x = typeof v === 'number' ? v : typeof v === 'string' && v !== '' ? Number(v) : NaN;
+    return Number.isFinite(x) ? x : null;
+  };
+  return rows.map((r) => ({ campaignNativeId: r.nativeId, day: r.day, impressions: Number(r.impressions ?? 0), clicks: Number(r.clicks ?? 0), cost: Number(r.cost ?? 0), conversions: Number(r.conversions ?? 0), is: f(r.ext, 'searchImpressionShare'), budgetLost: f(r.ext, 'searchBudgetLostImpressionShare'), rankLost: f(r.ext, 'searchRankLostImpressionShare'), top: f(r.ext, 'searchTopImpressionShare') }));
 }

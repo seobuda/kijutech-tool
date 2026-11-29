@@ -7179,3 +7179,41 @@ export const adsTaskProposals = pgTable(
   ]
 );
 export type AdsTaskProposalRow = typeof adsTaskProposals.$inferSelect;
+
+// --- Google Ads · lote 5A «Cuota y profesor de subasta» (29 nov 2026, migración 0097; docs/ads/REVISION-FABLE-29NOV.md D5
+// y G1). La cuota de impresiones de cada campaña tal y como la enseña Google Ads (sin segmentar por día), una foto al día de
+// las ventanas de 7 y 30 días cerrados. Fracciones de 0 a 1; «< 10 %» llega como 0,0999 y «> 90 %» como 0,9001 (las
+// traduce lib/ads/share.ts); null = Google no la da.
+export const adsCampaignShare = pgTable(
+  'ads_campaign_share',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    campaignNativeId: varchar('campaign_native_id', { length: 24 }).notNull(),
+    snapshotDay: date('snapshot_day').notNull(),
+    windowDays: smallint('window_days').notNull(),
+    windowFrom: date('window_from').notNull(),
+    windowTo: date('window_to').notNull(),
+    impressions: integer('impressions').notNull().default(0),
+    clicks: integer('clicks').notNull().default(0),
+    impressionShare: decimal('impression_share', { precision: 6, scale: 4 }),
+    budgetLost: decimal('budget_lost', { precision: 6, scale: 4 }),
+    rankLost: decimal('rank_lost', { precision: 6, scale: 4 }),
+    topShare: decimal('top_share', { precision: 6, scale: 4 }),
+    absTopShare: decimal('abs_top_share', { precision: 6, scale: 4 }),
+    exactMatchShare: decimal('exact_match_share', { precision: 6, scale: 4 }),
+    clickShare: decimal('click_share', { precision: 6, scale: 4 }),
+    syncedAt: timestamp('synced_at').notNull().defaultNow()
+  },
+  (table) => [
+    unique('ads_campaign_share_unique').on(table.accountId, table.campaignNativeId, table.windowDays, table.snapshotDay),
+    index('ads_campaign_share_account_idx').on(table.accountId, table.snapshotDay),
+    check('ads_campaign_share_window_check', sql`${table.windowDays} IN (7, 30)`)
+  ]
+);
+export type AdsCampaignShareRow = typeof adsCampaignShare.$inferSelect;

@@ -63,6 +63,8 @@ const PROBES: Record<QueryKey, ProbeDef[]> = {
   campaign_status: [{ family: 'Q', critical: true, affects: daily('campaign_status'), build: () => Q.campaignStatus() }],
   campaign_hourly: [{ family: 'Q', critical: true, affects: daily('campaign_hourly'), build: (c) => Q.campaignHourly(c.to) }],
   change_events: [{ family: 'Q', critical: true, affects: daily('change_events'), build: (c) => Q.changeEvents(c.fromLocal, c.toLocal, 1) }],
+  // Lote 5A (D5): aislada; si falla, la cuota se agrega de los días (sin la cifra exacta de Google ni las tres cuotas nuevas).
+  campaign_share_window: [{ family: 'Q', affects: 'la cuota de impresiones de 7 y 30 días tal y como la da Google (si falla, se calcula de los días: sin parte superior absoluta, concordancia exacta ni cuota de clics)', build: (c) => Q.campaignShareWindow(c.from, c.to, 7) }],
   audit_campaigns: [{ family: 'AQ', affects: 'grupo «campañas» de la auditoría', build: () => AQ.campaigns() }],
   audit_automation: [{ family: 'AQ', affects: 'grupo «automatización» de la auditoría (AI Max, recursos automáticos)', build: () => AQ.automation() }],
   audit_migrations: [{ family: 'AQ', affects: 'grupo «migraciones» de la auditoría', build: () => AQ.migrations() }],
