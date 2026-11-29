@@ -2035,3 +2035,75 @@ Diseño, alternativas y auditoría en `docs/ads/DISENO-AVISOS-TAREAS.md` (manda 
   cierra.
 - **Pantallas:** Google Ads → Ajustes → Avisos y tareas (admin); en Hoy, «Tareas por aprobar» y «Solo lo mío»; en Para ti,
   «Google Ads: tareas por aprobar» (`ownerOnly`).
+
+## Mejora D9 y G3: medición inflada y estado de Smart Bidding (revisión del 29 nov, §1 D9 y §2 G3, P1)
+
+**Problema.** (D9) La regla 12 solo detectaba ceros; `counting_type` se descargaba y no lo usaba nadie. El error más
+frecuente en cuentas de leads es contar de más (recuento «todas», etiqueta en una página de gracias que se recarga, dos
+acciones que cuentan el mismo envío): Smart Bidding optimiza hacia conversiones falsas y el CPL parece estupendo. (G3) El
+estado de Smart Bidding se guarda cada día y solo lo leían «manos quietas» y el diagnóstico (PUJ-01); los hallazgos
+estadísticos de una campaña que está aprendiendo se leían como si su historia predijera igual de bien.
+
+**Qué se construyó** (sin migración; reglas puras y un umbral):
+
+| Pieza | Archivo | Qué hace |
+|---|---|---|
+| `nbUpperTail(x, μ, r)` | `lib/ads/finding-rules.ts` | P(X ≥ ⌊x⌋) de una binomial negativa (Poisson con r no válido), sumando la cola hacia arriba en logaritmos. |
+| `inflationTest` | `finding-rules.ts` | Últimos 7 días completos (`INFLATION_DAYS`) frente a las 8 semanas previas: e_d = clics del día × tasa de la base; la suma de 7 días se aproxima con forma r = k·μ²/Σe² (igualando la varianza; con días iguales es 7k exacto y con días distintos baja, es decir, más prudente). k con `estimateKInfo`, como la rama de cero. Ventana incompleta → «incompleto»; base corta → «pocos». |
+| `inflationSignals` | `finding-rules.ts` | Segundas señales: `recuento_todas` (acción de lead con `MANY_PER_CLICK`, `countsMany`), `mas_que_clics` (algún día con más conversiones que clics de la cuenta), `cambio_conversion` (cambio en una acción de conversión desde 7 días antes de la ventana) y `crm` (el CRM sano recibió menos del 70 % de lo que cuenta Google). Si recibió al menos el 70 %, `real`: es una subida de verdad y no se avisa. |
+| `measurementInflated` | `finding-rules.ts` | Dentro de `ruleMeasurementBroken`, después de la rama de cero. Por acción principal (sin las de llamada) y, si ninguna avisa sola, la cuenta entera (`medicionMinConversionesCuenta`), que ve la acción nueva que duplica a la de siempre (sola no tiene base) y lo dice por acción («nueva: no contó nada en las 8 semanas previas»). |
+| Umbral | `lib/ads/thresholds.ts` | `medicionInfladaRatio` = 2 (tasa de 7 días frente a la de 8 semanas), editable de 1,2 a 10. |
+| Control de auditoría | `lib/ads/audit-rules.ts` (`ctlConversions`), `audit-store.ts` | Acción principal de lead con recuento «todas» → «mal»: «cuenta cada envío del mismo clic: en leads debe ser una», con el arreglo («Recuento: Una») y `data.many`. |
+| Estado de Smart Bidding | `lib/ads/bidding-status.ts` (nuevo) | `biddingKind` (aprendiendo / limitada por datos, inventario o baja prioridad / mal configurada), `biddingStatusText` (texto para el equipo, sin el código de Google), `summarizeBidding` (último estado, desde cuándo, días aprendiendo) y `pujObservations` (las tres observaciones PUJ-01 del catálogo). El diagnóstico (`observe` y `smartBiddingCheck`) usa ahora estas funciones: misma lógica en los dos sitios. |
+| `applyBiddingContext` | `finding-rules.ts`, llamada desde `runRule` | Después de cada regla: rebaja y explica (abajo). `currentBidding` toma el último estado si es de los 3 últimos días (`BIDDING_FRESH_DAYS`). |
+| Foto de la cuenta | `lib/ads/findings-store.ts` | `AccountInput.bidding` (estado por campaña y día desde `ads_campaign_status_daily`) y `ActionIn.countingType`. |
+
+**Dos niveles, como D1.** Mismo hallazgo 12 `medicion_rota`, una causa por acción (`medicion:<cuenta>:<acción>:inflada`) o
+de la cuenta (`medicion:<cuenta>:cuenta:inflada`), y `data.branch = 'inflada'` (la de cero lleva ahora `branch: 'cero'`).
+*Alarma*: p < `medicionAlfa` (0,1 %) y tasa ≥ 2 veces la de 8 semanas; confianza alta; título «Medición inflada: … cuenta
+N veces más conversiones por clic…». *Sospecha*: p < `medicionAlfaSospecha` (2 %), la misma tasa y al menos una segunda
+señal; confianza media; título «Posible medición inflada». Sin segunda señal, solo al motivo y la causa queda en
+`uncheckedCauses` (un hallazgo vivo no se resuelve a ciegas). Exigir el doble de tasa además de la p evita llamar «inflada»
+a una mejora real con mucho volumen (una landing nueva que convierte un 70 % más es muy improbable por azar, pero no es un
+error de medición).
+
+**G3: qué rebaja.** Con la puja aprendiendo, limitada (las del catálogo PUJ-01) o mal configurada:
+- de campaña: «parada o desbocada» (4) de esa campaña → confianza «media» y una línea «Smart Bidding de «X»: aprendiendo
+  tras un cambio de presupuesto desde el … (n días); mientras aprende, el volumen y el gasto se mueven más de lo normal sin
+  que nada esté roto. Por eso la confianza de este aviso baja a media.»;
+- de cuenta: medición (12), llamadas (7) y ritmo (8) bajan si esas campañas llevan al menos la mitad de los clics de 7 días
+  (`BIDDING_ACCOUNT_SHARE`); con un 10-50 % solo se menciona (`BIDDING_MENTION_SHARE`);
+- excepción: una medición rota con la puja aprendiendo porque cambiaron las conversiones que persigue
+  (`LEARNING_CONVERSION_*`) no baja: ese cambio es un cambio de medición y la refuerza (se dice).
+No cambian título, gravedad ni canal (la interrupción de una campaña parada sigue saliendo). `data.bidding`,
+`data.biddingShare` y `data.biddingLowered` quedan en la evidencia. No entran el lanzamiento (14: una campaña nueva siempre
+está «aprendiendo» y la regla ya lo sabe), el rechazo, la página caída ni la caída de leads (13: el diagnóstico ya pesa
+Smart Bidding como causa con su fecha).
+
+**Modo simulado.** Reformas (`9990000004`): desde hace 7 días el formulario cuenta 3 veces cada envío (`inflatedForm`) y la
+acción cuenta «todas»; al CRM llegan los de verdad. Se eligió Reformas porque es la única cuenta cuyos escenarios no
+dependen de sus conversiones (PMax parada, CPC del 17 ago, CRM caído); Clínica (llamadas a cero va justo de margen),
+Abogados (la caída por la bajada de presupuesto del diagnóstico) y Academia (cierre) se habrían roto. Como el CRM de
+Reformas está caído (hallazgo 5, que manda sobre el 12), en la pasada completa la medición inflada queda como evidencia del
+5; la prueba pura (`tests/ads-medicion-puja.test.ts`) arma la foto con las respuestas del simulado y comprueba que salta en
+Reformas, con `recuento_todas` y `crm`, y que no salta en ninguna otra cuenta simulada, con y sin CRM.
+
+**Protocolo de decisión (resumido).** Puntos de vista: estadístico (la cola superior de la misma distribución, coherente
+con D1; aproximación de la suma de 7 días que nunca es más agresiva que la exacta), gestor de Ads (lo que más se ve en
+cuentas heredadas es el recuento «todas» y la doble etiqueta; con la puja aprendiendo, un parte de «campaña desbocada» con
+confianza alta hace perder la confianza en la herramienta) y producto (sin hallazgos nuevos, sin ruido: sospecha solo con
+segunda señal; el CRM manda sobre Google). Alternativas D9: (a) solo el control de auditoría (descartada: la auditoría es
+puntual y la doble etiqueta aparece en cualquier momento); (b) comparar `all_conversions` con `conversions` (descartada
+como regla: la diferencia mezcla vistas y otras acciones y no indica recuento de más; queda como pendiente de evidencia);
+(c) ventana desde el cambio de tasa en vez de 7 días fijos (descartada: más compleja y con más pruebas múltiples); (d) la
+elegida. Alternativas G3: (a) solo un chip en la ficha (no cambia la lectura del hallazgo); (b) silenciar los hallazgos
+mientras aprende (descartada: una campaña parada de verdad también puede estar aprendiendo; bajar la confianza y decirlo es
+honesto, callar no); (c) rebajar todo lo de la cuenta en cuanto una campaña aprende (descartada: una campaña pequeña no
+debe cambiar la lectura de la cuenta; de ahí el 50 % de los clics); (d) la elegida. Sin auditoría Opus aparte: código puro,
+sin migración ni efectos fuera; lo revisa el revisor de código.
+
+**Sin verificar.** Nada calibrado con cuentas reales: el doble de tasa, el 70 % del CRM, el 50 % de los clics y los 3 días de
+frescura son valores de partida razonados. Que `campaign.bidding_strategy_system_status` llegue con esos nombres en la v26
+está sin comprobar contra Google (la sonda D2 lo dirá con la primera cuenta real). Pendientes: el chip de estado de puja
+junto a cada campaña en la ficha y en Cartera (G3 a) y el elemento de planificación PUJ-01 (G3 b); la evidencia de
+`all_conversions` frente a `conversions` (D9 punto 3, segunda mitad).
