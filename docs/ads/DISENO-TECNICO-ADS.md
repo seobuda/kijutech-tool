@@ -2837,3 +2837,73 @@ el histórico de la cuenta»; títulos de la planificación sin códigos del cat
 - Que la API entregue «< 10 %» como 0,0999 y «> 90 %» como 0,9001 (lo dice la investigación).
 - Los umbrales del árbol: criterio propuesto, se ajustan con la repetición de 90 días.
 - La columna «Sale en» de Cartera (propuesta de G1) no se ha hecho: `cartera-table.tsx` es del lote 5C.
+
+## Mejora 6.1 6.3 U20 U21 U24 U29 U30 U31 A8 A10 · Tanda 6 «Vista previa, día de la cuenta real y Ajustes» (29 nov 2026)
+
+Referencias: `docs/ads/REVISION-FABLE-TANDA5.md` §3 y §6 (6.1, 6.3), `docs/ads/PLAN-HASTA-CUENTA-REAL.md` §2.2 (A8, A10),
+§3.2 (lote 6B) y §4 (lista del día de la cuenta real), `docs/ads/REVISION-FABLE-29NOV.md` §3.3 (U20-U31). Sin migración.
+
+**6.1 · Vista previa de los avisos** (`lib/ads/previa.ts`, `previa-rules.ts`, pantalla `ADS/ajustes/previa/`). La puerta que
+Fable pide antes de encender avisos. Dos mitades:
+- *Qué te habría llegado*: la última repetición guardada (`ads_calibration_runs`) repartida con el reparto guardado de
+  «Avisos y tareas»: para cada cuenta y regla, `routingContext().resolve` (el mismo `resolveRecipients` que usan los avisos de
+  verdad, con el gestor del cliente de la caché). Por persona: interrupciones por Telegram, correos y avisos del parte, en 90
+  días y al mes; por regla: quién lo recibe y en cuántas cuentas cae al dueño. Antes del tope del día (el tope agrupa, no
+  quita). Lo que no le llega a nadie (sin dueño configurado) se cuenta aparte. Sin repetir nada al abrir.
+- *Qué habrías perdido*: para cada regla repetible con umbral (`KNOBS` de `usefulness.ts`), la propuesta de Aprendizaje si
+  la hay o un paso hacia «más callado», editable. Al pulsar, `computeWhatIf` repite SOLO esa regla 90 días en cada cuenta
+  seguida con el umbral de hoy y con el nuevo (`replayEpisodes`, nuevo en `replay.ts`: el mismo recorrido que la repetición
+  semanal con la lista entera de episodios) y `compareEpisodes` los casa (misma cuenta y causa, hasta 14 días después):
+  perdidos (y cuántos marcados «era real» / «falsa»), más tarde (días), de interrupción al parte, iguales y nuevos. Casos de
+  oro de esa regla (`goldenRows`): «lo ve» si su regla salta en su cuenta entre 3 días antes y 7 después; «lo perderías»,
+  «callarías una falsa alarma», «fuera de los 90 días», «sin cuenta o tipo». Uno a la vez por agencia, como mucho 40
+  cuentas, sin red ni cupo; no cambia el umbral (eso sigue siendo «Cambiar a X» en Aprendizaje).
+
+Decisión (protocolo, reversible: código sin migración): **calcular bajo demanda en la petición, una regla cada vez**, frente a
+(a) un trabajo de la cola con el resultado en una tabla nueva (migración, más piezas; el cálculo de una regla son segundos)
+y (b) recalcular todas las reglas con todas las propuestas cada lunes (9 veces la calibración, casi siempre para nada). Se
+repite solo la regla del cambio: sin la precedencia de las demás las cifras son un techo, y la pantalla lo dice. Riesgo
+aceptado: con 25 cuentas reales, unos segundos de CPU en el proceso web (cede el bucle cada 7 días; uno a la vez).
+Puntos de vista: gestora (¿qué me llega y qué me perdería?), estadístico (casar episodios, no contar totales: un aviso
+retrasado no es uno perdido), arquitecto (sin tabla nueva; misma función de repetición que la semanal, probada igual).
+
+**A10** en pantalla: «Encargar» también resuelve la propuesta y no caduca; la vista previa cuenta las de más de 24 h. El aviso
+de esas en el parte del dueño queda pendiente (es de `alerts.ts`, fuera de este lote).
+
+**6.3 · Día de la cuenta real** (`lib/ads/dia-cero.ts`, `dia-cero-rules.ts`, pantalla `ADS/ajustes/dia-cero/`). La lista del
+plan §4 (antes, día 0, días 1 a 3, más «lo que solo confirma Google») en 27 pasos. Cada paso: estado (comprobado, pendiente,
+revisar, hecho a mano, simulado), criterio de «aceptable» (del plan, sin medir), quién (solo Enric, Enric con Claude, la
+herramienta), lo que ve la herramienta y un enlace. Automáticos: credencial de lectura, fichas (cliente, gestor de la caché,
+CPL máximo, dominios de la agencia), comunidad por la ficha (código postal), interruptores (avisos, escrituras, negativas,
+pausa, diagnóstico, tareas automáticas, tope propio ≤ 2.500), dos cuentas, BASE_URL (solo el servidor), prueba de conexión,
+cuentas descubiertas (moneda y zona), sonda (críticas que fallan → «PARA AQUÍ» y bloquea el día 0; aisladas; sin filas;
+variante de fechas), primera pasada (estructura y métricas), cupo de hoy y de ayer por cuenta con la proyección a 25,
+cobertura de 14 días y calibración. Manuales (con «Marcar hecho», quién y cuándo): acceso Basic, ficha de Eury (con lo que le
+falta a cada persona), copia de seguridad, comparar 7 días, histórico de 180 días, retraso horario, zona y cierre, autores
+del historial (`user_email`, `client_type`), llamadas, acciones heredadas, auditoría, silencio provocado y los valores
+especiales de la cuota. Las marcas van a `ads_settings.state.diaCero` (o `diaCeroSim`, para que el ensayo simulado no deje
+marcas en la cuenta real) con una sola sentencia `jsonb_set`; una marca nunca tapa un paso automático.
+
+**6B.**
+- U29: `lib/ads/threshold-families.ts` agrupa los umbrales por regla (por el principio de la clave; lo nuevo sin familia va
+  a «Otros», y una prueba comprueba que ninguno se queda fuera ni repetido). Plegables, con «cambiado» (frente al de
+  partida) y «sin guardar», aviso al salir e índice de anclas en Ajustes. Las pestañas no se hacen: romperían los enlaces
+  `#avisos` y `#calibracion` que ya usan otras pantallas; el índice da el mismo atajo. «Casos de oro» se queda en Ajustes
+  (Aprendizaje es de otro lote).
+- U20: «Guardar borrador» en este navegador (por cuenta; no crea versión ni cambia el acuerdo vigente) y «Pactar y activar
+  (versión nueva)». Al pactar con algo pendiente, los campos van en rojo con «(falta)» y una frase con la lista
+  (`agreement-check.ts`). Sin aviso al salir si no se puede guardar (simulado, sin cliente). Decisión: el borrador en el
+  navegador y no en la base (tabla nueva = migración); para una errata o un pacto a medias basta, y el borrador se puede
+  recuperar o descartar al volver. Pendiente si Enric quiere borradores compartidos entre personas.
+- U21: aviso al salir en el informe editado y en la factura o nota del cierre; la confirmación del cierre dice «NO se puede
+  reabrir». «Reabrir el mes» no se hace (cambiaría el cierre congelado que usa la facturación).
+- U24: `updateClosure` (mismo id: el hallazgo que cita el cierre sigue siendo el mismo; un cierre ya terminado se corrige si
+  no se tocan sus fechas) y `editPending`, con sus acciones de edición. El primer día de un cierre puede ser pasado.
+- U30: la clave de escritura solo se vacía si el servidor la guardó (los demás campos de Ajustes ya lo hacían).
+- U31: `lib/ads/sector-options.ts`: desplegable con las claves de `sectorKeyOf` y «Otro», que se guarda sin tildes y como lo
+  sacaría la ficha (la primera palabra).
+- A8: «Reparto recomendado» (hechos al gestor por Telegram y al dueño por correo, estadísticos al gestor, técnicos al dueño
+  por Telegram); no guarda hasta pulsar «Guardar el reparto».
+
+**Sin verificar.** Cuánto tarda «qué habrías perdido» con 25 cuentas reales (en simulado, menos de un segundo por cuenta y
+regla). Que el borrador del navegador sobreviva a la limpieza de datos de quien lo usa (se dice en pantalla).

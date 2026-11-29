@@ -96,6 +96,11 @@ import { approveAdsTaskAction, discardAdsTaskAction, saveAdsRoutingAction, sendA
 // Google Ads · tanda 3, lote 3C (calibración): repetir 90 días y marcar ejemplos, de administración.
 import { markAdsCalibrationAction, runAdsCalibrationAction } from '@/lib/ads/calibration-actions';
 import { approveAdsThresholdProposalAction, dismissAdsThresholdProposalAction } from '@/lib/ads/usefulness-actions';
+// Google Ads · tanda 6 (6.1, 6.3 y U24): vista previa «qué habrías perdido» y día de la cuenta real (admin); editar cierres
+// y pendientes del cliente (edición).
+import { computeAdsWhatIfAction, markAdsDayZeroStepAction } from '@/lib/ads/previa-actions';
+import { updateAdsClosureAction } from '@/lib/ads/actions';
+import { updateAdsPendingAction } from '@/lib/ads/revision-actions';
 import ProjectsPage from '@/app/(dashboard)/dashboard/projects/page';
 import ArchivedProjectsPage from '@/app/(dashboard)/dashboard/projects/archived/page';
 import NewProjectPage from '@/app/(dashboard)/dashboard/projects/new/page';
@@ -312,7 +317,10 @@ const ACCIONES_ADMIN: [string, () => unknown][] = [
   ['markAdsCalibrationAction (Google Ads: marcar ejemplo de la calibración)', () => markAdsCalibrationAction('x|2026-11-01', 'falsa')],
   // Google Ads · tanda 5, lote 5B (G7): aprobar o descartar la propuesta de umbral de un aviso ruidoso, de administración.
   ['approveAdsThresholdProposalAction (Google Ads: aprobar umbral propuesto)', () => approveAdsThresholdProposalAction('ritmo_gasto', { key: 'ritmoBanda', to: 0.15 })],
-  ['dismissAdsThresholdProposalAction (Google Ads: descartar umbral propuesto)', () => dismissAdsThresholdProposalAction('ritmo_gasto', { key: 'ritmoBanda', to: 0.15 }, 'motivo')]
+  ['dismissAdsThresholdProposalAction (Google Ads: descartar umbral propuesto)', () => dismissAdsThresholdProposalAction('ritmo_gasto', { key: 'ritmoBanda', to: 0.15 }, 'motivo')],
+  // Google Ads · tanda 6 (6.1 y 6.3): «qué habrías perdido» y marcar un paso del día de la cuenta real, de administración.
+  ['computeAdsWhatIfAction (Google Ads: qué habrías perdido)', () => computeAdsWhatIfAction('medicion_rota', 0.0001)],
+  ['markAdsDayZeroStepAction (Google Ads: marcar paso del día 0)', () => markAdsDayZeroStepAction('copia', true)]
 ];
 const ACCIONES_EDITOR: [string, () => unknown][] = [
   ['requestBriefAction (SEO: preparar brief)', () => requestBriefAction(ZERO, 'reforma cocina', null, null)],
@@ -438,6 +446,9 @@ const ACCIONES_EDITOR: [string, () => unknown][] = [
   ['sendAdsNoticeAction (Google Ads: aviso al cliente a aprobación)', () => sendAdsNoticeAction(ZERO, null)],
   ['addAdsPendingAction (Google Ads: pendiente del cliente)', () => addAdsPendingAction(ZERO, { kind: 'otro', title: 'x' })],
   ['setAdsPendingStatusAction (Google Ads: resolver pendiente)', () => setAdsPendingStatusAction(ZERO, 'hecho')],
+  // Google Ads · tanda 6 (U24): editar un cierre y un pendiente del cliente, de edición.
+  ['updateAdsClosureAction (Google Ads: editar cierre)', () => updateAdsClosureAction(ZERO, { startsOn: '2026-12-01', endsOn: '2026-12-05', reason: 'prueba', plan: 'pausar' })],
+  ['updateAdsPendingAction (Google Ads: editar pendiente)', () => updateAdsPendingAction(ZERO, { kind: 'otro', title: 'xxxx' })],
   ['logAdsTimeAction (Google Ads: registrar minutos)', () => logAdsTimeAction(ZERO, 10, 'otro', null)],
   ['closeAdsReviewAction (Google Ads: cerrar la revisión)', () => closeAdsReviewAction(ZERO, 'nota', null)],
   // Google Ads · escritura (paquete C): aplicar negativas aprobadas y deshacer, de edición (además, lista de personas).

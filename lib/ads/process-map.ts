@@ -850,5 +850,45 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     ai: 'Nada.',
     code: 'budgetBound y budgetChangeEvidence. La cota es pérdida por presupuesto ÷ cuota (la revisión escribía X ÷ (1 − X), que es el caso sin pérdida por ranking). El coste del lead de más solo se estima con los simuladores.',
     tables: ['ads_campaign_share', 'ads_daily_campaign', 'ads_change_events', 'ads_plan_reviews']
+  },
+  // --- Tanda 6 (29 nov 2026): 6.1 vista previa, 6.3 día de la cuenta real y 6B Ajustes, acuerdo y mes ---
+  {
+    id: 'ads-vista-previa',
+    lane: 'Avisar',
+    name: 'Vista previa de los avisos: qué te habría llegado y qué habrías perdido (6.1)',
+    description:
+      'La puerta para encender avisos (Ajustes → «Vista previa de los avisos»). «Qué te habría llegado»: la última repetición de 90 días repartida con el reparto guardado de «Avisos y tareas»: por persona, interrupciones por Telegram, correos y avisos del parte al mes y por regla, quién recibe cada regla y en qué cuentas cae al dueño por no tener gestor. «Qué habrías perdido»: para cada regla repetible con umbral (la propuesta de Aprendizaje si la hay, si no un paso hacia «más callado», o el valor que se escriba), repite esa regla 90 días con el umbral de hoy y con el nuevo y compara aviso a aviso: perdidos (con cuántos estaban marcados «era real»), los que llegarían más tarde, los que pasarían de interrumpir al parte, y qué casos de oro de esa regla dejaría de ver o callaría. No cambia ningún umbral ni envía nada. También cuenta las propuestas de tarea con más de 24 h sin decidir (A10).',
+    status: 'built',
+    file: 'lib/ads/previa.ts',
+    when: 'Al abrir la pantalla (lo que habría llegado, con la repetición guardada) y al pulsar «Ver qué habrías perdido» en una regla (la repetición de esa regla, bajo demanda; uno a la vez por agencia, como mucho 40 cuentas).',
+    ai: 'Nada.',
+    code: 'Reglas puras en lib/ads/previa-rules.ts (previewDeliveries con resolveRecipients de Avisos y tareas; compareEpisodes casa cada aviso con el de la misma cuenta y causa hasta 14 días después; goldenRows: un caso de oro «lo ve» si su regla salta en su cuenta entre 3 días antes y 7 después). La lista entera de episodios sale de replayEpisodes (lib/ads/replay.ts, el mismo recorrido que la repetición semanal). Solo se repite la regla del cambio: la precedencia con las demás no se aplica y se dice (las cifras son un techo). Acción de administración con guard: computeAdsWhatIfAction (lib/ads/previa-actions.ts). Sin red ni cupo.',
+    tables: ['ads_calibration_runs', 'ads_calibration_marks', 'ads_golden_cases', 'ads_alert_routes', 'ads_task_proposals', 'ads_daily_campaign', 'ads_daily_conversion', 'ads_change_events']
+  },
+  {
+    id: 'ads-dia-cero',
+    lane: 'Conectar',
+    name: 'Día de la cuenta real: la lista de comprobación con su estado (6.3)',
+    description:
+      'Ajustes → «Día de la cuenta real»: la lista del plan (antes, día 0 y días 1 a 3) convertida en pasos con su estado (comprobado, pendiente, revisar, hecho a mano o simulado), su criterio de «aceptable» (criterio del plan, sin medir) y lo que ve la herramienta: la credencial, la prueba de conexión, las cuentas descubiertas, la sonda (críticas, aisladas, sin filas, variante de fechas; si falla una crítica, se para ahí), la primera pasada, el cupo de hoy y de ayer por cuenta (con la proyección a 25), el histórico pendiente, la cobertura de 14 días, la calibración, los interruptores, las fichas (cliente, gestor, CPL, código postal) y BASE_URL. Arriba, el resumen, lo que bloquea y lo que es solo de Enric (acceso Basic, credenciales, BASE_URL, códigos postales, ficha de Eury, copia, auditoría). En modo simulado se ensaya entero y las marcas se guardan aparte.',
+    status: 'built',
+    file: 'lib/ads/dia-cero.ts',
+    when: 'Al abrir la pantalla (se calcula al vuelo, sin red). Las marcas, al pulsar «Marcar hecho».',
+    ai: 'Nada.',
+    code: 'Reglas puras en lib/ads/dia-cero-rules.ts (dayZeroSteps, dayZeroSummary). Las marcas de los pasos que solo puede comprobar una persona van a ads_settings.state.diaCero (diaCeroSim en simulado) con una sola sentencia jsonb_set, sin migración; los pasos automáticos no se marcan. Acción de administración con guard: markAdsDayZeroStepAction.',
+    tables: ['ads_settings', 'ads_accounts', 'ads_sync_state', 'ads_api_usage', 'ads_daily_coverage', 'ads_calibration_runs', 'ads_goals', 'ads_write_settings']
+  },
+  {
+    id: 'ads-ajustes-acuerdo-mes',
+    lane: 'Ver',
+    name: 'Ajustes, acuerdo y mes sin atascos (6B: U20, U21, U24, U29, U30, U31, A8 y A10)',
+    description:
+      'U29: los umbrales de Ajustes agrupados por regla y plegables, con los cambiados frente a los de partida y los sin guardar marcados, aviso al salir y un índice de la página. U20: el acuerdo separa «Guardar borrador» (en este navegador, sin versión) de «Pactar y activar (versión nueva)», marca en rojo lo que falta y no avisa al salir si no se puede guardar. U21: el informe y el cierre del mes avisan al salir con cambios, y el cierre dice que no se puede reabrir. U24: los cierres del cliente y lo pedido al cliente se editan (y un cierre ya empezado se puede apuntar). U30: la clave de escritura solo se vacía si se guardó. U31: el sector del benchmark se elige de una lista («Otro» se guarda sin tildes, como la ficha). A8: «Reparto recomendado» en Avisos y tareas (no guarda hasta pulsar «Guardar»). A10: la pantalla dice que «Encargar» también cierra la propuesta y que no caduca.',
+    status: 'built',
+    file: 'app/(dashboard)/dashboard/ads/ajustes/alertas-view.tsx',
+    when: 'En Ajustes, Avisos y tareas, el acuerdo, el mes, la ficha de la cuenta y su planificación.',
+    ai: 'Nada.',
+    code: 'lib/ads/threshold-families.ts, lib/ads/sector-options.ts, acuerdo/agreement-check.ts (puros). Acciones de edición con guard: updateAdsClosureAction (lib/ads/actions.ts, updateClosure en lib/ads/signals.ts: el id del cierre no cambia) y updateAdsPendingAction (lib/ads/revision-actions.ts, editPending en lib/ads/revision.ts).',
+    tables: ['ads_closures', 'ads_client_pendings', 'ads_goals', 'ads_plan_accounts', 'ads_settings']
   }
 ];
