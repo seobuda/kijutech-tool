@@ -1,4 +1,4 @@
-# Diseño técnico del módulo Google Ads (pasos 1, 2 y 3)
+# Diseño técnico del módulo Google Ads (pasos 1 a 5)
 
 **Fecha:** 28 nov 2026 · **Versión:** 3 (paso 3 en §13; auditoría R5 aplicada, tabla de seguimiento al final) · **Estado:** pasos
 1 y 2 en `main`; paso 3 en `feature/ads-paso3` · **Base:** `docs/ads/INVESTIGACION-GOOGLE-ADS.md` v3 (apartados
@@ -830,6 +830,148 @@ de esta tabla manda sobre lo escrito arriba donde choque.**
 | Menores | Inyección entre términos del mismo lote; `LIKE 'ads_%'` sin escapar; marcas de < 4 letras; PMax en μ; reproducción del histórico poco fiable con 90 días | Se validan número, veredicto y motivo contra listas cerradas y la confianza a 0-1; un lote con más del 60 % «ajeno» se manda entero a «dudosos»; términos de más de 80 caracteres o con teléfonos o correos no van al juez; `LIKE 'ads\_%'`; PMax fuera de μ y de la estadística; la reproducción se enseña como indicativa. Se anota que los términos de búsqueda salen a Anthropic y al proveedor de embeddings (12.2): son consultas anónimas, sin datos de leads |
 
 Líneas rojas: ninguna (sin escritura en Google Ads, migración aditiva, sin dependencias, `embedTexts` es de `lib/ai`).
+
+## 15. Paso 5: lo que no se ve desde las métricas de campaña
+
+**Fecha:** 29 nov 2026 · **Rama:** `feature/ads-paso5` · **Base:** investigación 13.2 (fila del paso 5), 3.B-3.C (MED-02,
+MED-03, MED-08, MED-13, MED-16 a 18, LLA-01, LLA-03), 2.3 (NEG-03, EST-10), 3.L (EST-11, EST-12), 3.R (APR-06), 4.2 (las
+tres firmas), 4.8 (casos de oro), 7.1 (hallazgos 3, 5, 6, 7, 12 y 14) y 9.
+
+### 15.1 Qué es y qué no es
+
+Los fallos más caros de la v1 no se veían desde las métricas de campaña: el lead que no llega al cliente, el teléfono que
+nadie coge, el formulario roto, el cierre del cliente con los anuncios activos, la campaña nueva que no arranca. El paso 5
+los vigila **sin escribir nada en Google Ads, sin enviar nada a ningún formulario y sin tocar el SEO**. La lista cerrada de
+15 hallazgos **no crece**: llena los huecos 5, 7 y 14 y amplía la 3 (formulario), la 6 (cierre) y la 12 (firma del CRM).
+
+### 15.2 Datos (protocolo de decisión: de dónde salen los leads)
+
+**Problema.** La entrega del lead necesita los leads del CRM. La investigación (8.4) daba la conexión con GoHighLevel como
+«del SEO», que está congelado y que Ads no puede importar.
+
+**Comprobado en el código (29 nov):** la conexión con GoHighLevel y sus leads **ya viven en el núcleo**
+(`lib/core/connections.ts`, tablas `client_connections` y `client_leads`, migración 0075, «WordPress en el núcleo» elegido
+por Enric el 27 nov; las barreras de `tests/arquitectura-guardrails.test.ts` las cuentan como tablas del núcleo). De cada
+lead se guarda fecha, formulario, página, referente, canal normalizado, UTM e `has_gclid`; nunca nombre, correo, teléfono
+ni id del contacto. Se descargan una vez al día.
+
+**Tres puntos de vista.** Arquitecto: leer tablas del núcleo desde un módulo es lo previsto (el núcleo no depende de Ads).
+Gestor de cuentas: lo que importa es «¿llega el lead?», no la atribución fina; la fecha, el canal y el UTM bastan para el
+latido y la conciliación. Seguridad y privacidad: no hace falta copiar nada ni leer datos personales.
+
+**Alternativas.** (A) **Leer `client_leads` del núcleo** en cada evaluación, sin copiarlos: barata, sin migración, sin
+tocar el SEO. (B) Copiar los leads a una tabla `ads_*`: duplica datos personales mínimos y su retención, sin ganancia. (C)
+Publicar una capacidad nueva del núcleo (`registerLeadSource`): hoy no hay más de una fuente de leads; sería un contrato sin
+segundo usuario. (D) No hacer nada: el hallazgo 5 quedaría siempre «no comprobado». **Decisión: A.** Barata de deshacer (es
+una consulta), así que sin auditoría con Opus. **No hace falta publicar nada desde otro módulo**: no queda pendiente.
+
+**Lo que la conexión NO da** (y se dice «no comprobado»): la hora del primer contacto (NEG-03: GoHighLevel conectado solo
+con `forms.readonly`), las llamadas del CRM y los leads de los formularios de Google que entren por webhook. Ampliar los
+permisos de la integración es una decisión de Enric (anotada en pendientes).
+
+**Google Ads (consultas aisladas, `lib/ads/signal-queries.ts`, trabajo `ads.senales`, diario):** 70 días de `call_view`
+(estado, duración, hora, campaña; **nunca** el prefijo ni el país de quien llama) y 30 días de `lead_form_submission_data`
+(solo fecha y campaña; **nunca** los campos del formulario). Las dos están **sin probar en v26**: si Google rechaza una, su
+error literal queda en `ads_audit_data` (tipos `senal_llamadas` y `senal_formularios`) y su parte dice «no comprobado». 2
+operaciones por cuenta y día.
+
+**Salud del CRM (MED-00):** «caído» si la conexión dio error, «atrasado» con más de 2 días sin descargar; el primer día con
+datos es el de la conexión menos 35 días (la primera descarga no trae más): antes de esa fecha no hay «cero», hay «sin
+dato». Último día completo: el anterior a la última descarga.
+
+### 15.3 Prueba activa del formulario SIN envío (MED-18, MED-16)
+
+Dentro de la comprobación horaria de páginas (`lib/ads/landing.ts`), una vez al día por página (cada hora si la última
+falló) se lee el HTML que ya se descarga, como un visitante (`lib/ads/form-check.ts`, puro): `<form>` con método, destino y
+nombres de campos (un buscador de un solo campo no cuenta), formularios incrustados de proveedores conocidos (GoHighLevel,
+HubSpot, Typeform, Jotform, Calendly, Google Forms, Tally…), marcas de formularios de WordPress y enlaces de teléfono. Se
+guarda la **huella** (SHA-256 de la estructura): si cambia, queda fechada y la medición rota la cita (MED-16, «la causa nº
+1»). «Su punto de envío responde» se comprueba **solo resolviendo el nombre del destino por DNS**: no se le hace ninguna
+petición, porque un GET a un receptor de formularios podría tomarse como un envío. El envío real de un lead de prueba crea
+un contacto en el CRM del cliente: es la **decisión 15 de Enric (línea roja)** y no se construye.
+
+Hallazgo 3 ampliado: una página con gasto que **tuvo** formulario y ya no lo
+tiene, o cuyo destino no se resuelve, en tres comprobaciones con al menos una hora entre ellas (revisor de código). Una página que nunca tuvo formulario no es «caída» (puede ir por JavaScript o ser de
+solo llamada): se enseña en el expediente.
+
+### 15.4 Reglas (`lib/ads/signal-rules.ts`, puras)
+
+| Hallazgo | Qué mira | Umbral de partida (editable) |
+|---|---|---|
+| **5 · el lead no llega** — latido (MED-17) | Días seguidos hasta el último día completo del CRM sin ningún lead **de ningún canal**, frente a su ritmo de las 8 semanas previas (binomial negativa con k de sus días) | α = 0,1 %; ≥ 20 leads en 8 semanas; ≥ 2 días |
+| — firma (b) entrega / (c) formulario | En esos días, ¿contó Google Ads formularios? Sí → entrega rota (**interrupción**). No → formulario o web (también interrupción), con lo que diga la prueba sin envío | — |
+| — conciliación (MED-02) | 7 días de formularios de Google Ads frente a leads de anuncios de Google en el CRM (canal de pago con `utm_source` Google o `gclid`), con la proporción de sus 8 semanas: P(X ≤ recibidos) de una Poisson | α = 1 %; ≥ 5 formularios en 7 días; ≥ 10 y 5 en la base. «Ads < CRM» no es este hallazgo: se dice en el motivo (consentimiento o etiqueta) |
+| **7 · llamadas** — a cero (LLA-03) | Acción de llamada a cero con los clics de siempre (binomial negativa sobre clics, como la medición) **y formularios normales** → número de seguimiento caducado o mal desviado. Si los formularios también caen, no es esto | α = 0,5 %; ≥ 15 llamadas en 8 semanas |
+| — perdidas (LLA-01, NEG-03) | Parte de llamadas perdidas en 14 días, con sus franjas; «la campaña funciona: se pierden N llamadas al mes después del clic» y, si una franja pierde la mitad, programar el recurso de llamada fuera de ella | ≥ 25 %; ≥ 10 llamadas en 14 días |
+| **14 · lanzamiento** (EST-11) | Campaña con inicio en los últimos 14 días y ≥ 2 días de servicio completos: «no arranca» (menos de N impresiones) o «sin el primer lead» (gasto ≥ 2 × CPL de referencia: el del acuerdo o el de la cuenta en 90 días sin ella). Lista previa en la evidencia | 50 impresiones; 2 × CPL |
+| **6 · cierre sin pausar** (EST-10) | Desde 2 días antes hasta el último día de un cierre con plan «pausar» y campañas activas (con el gasto de ayer y de hoy). «Solo formulario»: recordatorio de quitar las llamadas. En los 7 días siguientes, las que gastaban antes y siguen pausadas: «reactívalas» | 2 días de aviso |
+| **12 · medición rota** ampliada | Ya no mira las acciones de llamada (las mira la 7). Evidencia nueva: qué recibió el CRM esos días (firma a: «falla la etiqueta, no la entrega») y si el formulario de una página con gasto cambió | — |
+
+**Cierres que callan alarmas.** Mientras dura un cierre (y su día de vuelta) con plan distinto de «seguir», parada,
+medición, el lead, llamadas y lanzamiento dicen «no comprobado: cierre del cliente…» (no se resuelven ni se abren).
+
+**Precedencia** (§6.2 ampliada): 15 > 1 > 4 > 3 > 2 > **5** > 12 > 8 / 6 / 11 / **7** / **14**. El lead que no llega va
+antes de la medición (si no llega ningún lead, eso explica una medición «rota»); llamadas y lanzamiento con los partes
+(ni tapan el cambio ajeno ni los tapa él; con la medición al nivel 5 por encima, la medición sí tapa las llamadas de esa
+cuenta, como ya tapaba ritmo y cambio ajeno).
+
+**Lo que va al expediente y no es aviso:** duración de las llamadas atendidas y las de ≥ 60 s (MED-08, para fijar el
+umbral con datos: «las que acaban en cita» necesita el CRM), envíos de formularios de Google en 7 y 30 días (MED-13: no se
+sabe cuántos recibió el cliente, el CRM no los distingue), leads de anuncios de Google con un `utm_campaign` que no es de la
+cuenta (EST-12: otra cuenta del cliente o la agencia anterior; GA4 no se usa todavía) y la respuesta al lead (NEG-03).
+
+### 15.5 Casos de oro (APR-06)
+
+Tabla `ads_golden_cases`: incidentes con **desenlace conocido** (no «lo que hizo el gestor»). Desde un hallazgo, vivo o
+cerrado, «Guardar como caso de oro» (acierto o falsa alarma, con la foto del hallazgo; uno por hallazgo, se actualiza); en
+Ajustes, «se escapó» (lo que el motor no vio, con cuenta, fecha y el hallazgo que debía salir). Cada caso puede apuntar a
+uno de los **27 del examen** (investigación 4.8, en `lib/ads/golden-labels.ts`). El examen automático con ellos (25 de 27
+detectados, 21 bien explicados) es un paso posterior: aquí solo se reúnen.
+
+### 15.6 Tablas (migración aditiva `0087_ads_senales.sql`) y simulado
+
+- `ads_landing_urls` + 7 columnas: `form_status`, `form_fingerprint`, `form_summary`, `form_checked_at`, `form_seen_at`,
+  `form_changed_at`, `form_failures`.
+- `ads_closures` (cuenta, del día al día, motivo, plan `pausar`/`solo_formulario`/`seguir`, quién). Por cuenta y no por
+  cliente porque las simuladas no tienen cliente; **candidata al núcleo** (calendario comercial del acuerdo, NEG-01), como
+  `ads_client_facts` y `ads_goals`.
+- `ads_golden_cases`. Sin tocar ningún CHECK existente (los tipos `lead_no_llega`, `llamadas` y `lanzamiento` ya estaban en
+  el de `ads_findings` desde 0084).
+
+Simulado, un caso de cada cosa (nunca el CRM real: las simuladas no tienen cliente): Clínica, llamadas a cero desde hace 9
+días con formularios normales y leads de una campaña ajena («promo-blackfriday»); Fontanería, el CRM recibe lo que la
+etiqueta ya no cuenta (firma a) y formularios de Google; Abogados, la mitad de las llamadas perdidas y una campaña nueva
+sin impresiones; Reformas, al CRM no llega nada desde hace 4 días (firma b); Academia, cierre de Navidad con los anuncios
+activos y el formulario de su página de búsqueda desaparecido. La primera comprobación de páginas de una cuenta simulada
+reproduce el pasado del escenario (formulario visto ayer, ausente hace un rato).
+
+### 15.7 Pantallas y permisos
+
+- **Cuenta**: sección «Después del clic» (paso 6 del guion: qué se espera de terceros): leads del CRM frente a Google Ads,
+  formularios de las páginas, llamadas (franjas y duración), formularios de Google, otra cuenta anunciando, respuesta al
+  lead y **cierres** (apuntar con fechas, motivo y plan; quitar con confirmación; estado vacío con explicación). Casos de
+  oro de la cuenta.
+- **Hallazgo**: «Guardar como caso de oro» (también en los cerrados de la cuenta).
+- **Hoy**: «Después del clic: entrega del lead comprobada en X de Y cuentas y llamadas en Z de Y».
+- **Ajustes**: umbrales nuevos (automáticos) y «Casos de oro» (resumen, «se escapó» y lista).
+- Permisos: apuntar y quitar cierres y guardar casos de oro con «edit» (pruebas en `tests/seguridad.test.ts`); ver con
+  «view».
+
+### 15.8 Lo no verificado (paso 5)
+
+- `call_view` y `lead_form_submission_data` en la v26 (nombres de campo, filtro por `start_call_date_time` y
+  `submission_date_time`, si exigen permisos extra). Si no existen, las llamadas perdidas y los formularios de Google dicen
+  «no comprobado» con el error de Google; las llamadas a cero siguen con la acción de conversión.
+- Que los formularios de Google dejen de poder descargarse a los 30 días (R1).
+- Que el canal «pago» de GoHighLevel y `utm_source` reconozcan bien los leads de Google en cada cliente (depende de cómo
+  esté montado su embudo; la fuga de identificadores es MED-05, otro paso).
+- Los umbrales nuevos son de partida: se calibran en el modo sombra con los casos de oro.
+- Lo que el rastreador no ve: formularios que se pintan solo con JavaScript sin marca en el HTML salen «sin formulario»
+  (sin aviso, porque nunca se vio uno) y las páginas que bloquean bots, «no comprobables».
+
+Líneas rojas: ninguna cruzada (sin escritura en Google Ads, sin envío a formularios reales, migración aditiva, sin
+dependencias, sin tocar `lib/seo`, `lib/auth` ni Docker). La decisión de datos (15.2) es barata de deshacer: sin auditoría
+con Opus; el revisor de código pasa sobre el diff.
 
 ## Seguimiento de la auditoría R5 (pasos 1 y 2)
 
