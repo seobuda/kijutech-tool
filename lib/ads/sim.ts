@@ -899,8 +899,15 @@ function auditRows(acc: SimAccount, query: AdsQuery, now: Date): ApiRow[] | null
     // lleva a una página que ya no existe (404). El resto, sin conflictos y con enlaces que responden.
     case 'audit_negatives_campaign':
       return acc.id === '9990000003' ? [{ campaign: { id: '3300002' }, campaignCriterion: { keyword: { text: 'laboral', matchType: 'PHRASE' } } }, { campaign: { id: '3300001' }, campaignCriterion: { keyword: { text: 'curso', matchType: 'BROAD' } } }] : [];
+    // Lote final (Fable N2): Abogados enlaza además «Negativas de la MCC», que llega sin negativas (como una lista de la MCC
+    // vista desde la cuenta cliente): el control lo anota; sigue en «mal» por la negativa de arriba.
     case 'audit_negative_list_links':
-      return acc.id === '9990000003' ? search.map((c) => ({ campaign: { id: c.id }, sharedSet: { id: '3390001', name: 'Negativas generales' }, campaignSharedSet: { status: 'ENABLED' } })) : [];
+      return acc.id === '9990000003'
+        ? [
+            ...search.map((c) => ({ campaign: { id: c.id }, sharedSet: { id: '3390001', name: 'Negativas generales' }, campaignSharedSet: { status: 'ENABLED' } })),
+            ...search.slice(0, 1).map((c) => ({ campaign: { id: c.id }, sharedSet: { id: '3390002', name: 'Negativas de la MCC' }, campaignSharedSet: { status: 'ENABLED' } }))
+          ]
+        : [];
     case 'audit_negative_list_items':
       return acc.id === '9990000003' ? [{ sharedSet: { id: '3390001' }, sharedCriterion: { keyword: { text: 'gratis', matchType: 'PHRASE' } } }] : [];
     case 'audit_sitelinks_campaign':

@@ -73,7 +73,10 @@ const FETCHERS: Record<AuditDataKind, (run: Run, period: { from: string; to: str
       if (rows.length >= NEG_LIST_ROWS) throw new AdsAuditError('Las listas de negativas tienen más filas de las que se pueden leer de una vez: no se comprueban.');
       listItems.push(...parseNegativeListItems(rows, names).filter((n) => n.listId && names.has(n.listId)));
     }
-    return { negatives: [...parseCampaignNegatives(await run(AQ.negativesCampaign())), ...listItems], links, keywords: parseKeywords(await run(TQ.keywords())) };
+    // Lote final (Fable N2): una lista enlazada sin ninguna negativa puede ser de la MCC (la cuenta cliente ve el enlace pero
+    // quizá no sus negativas): se apunta para que el control no diga «bien» sin haberla visto.
+    const emptyLists = ids.filter((id) => !listItems.some((n) => n.listId === id)).map((id) => names.get(id) ?? id);
+    return { negatives: [...parseCampaignNegatives(await run(AQ.negativesCampaign())), ...listItems], links, keywords: parseKeywords(await run(TQ.keywords())), emptyLists };
   },
   // Lote 6C (G6): enlaces de sitio activos y una petición GET a cada página (como un visitante), con lo de la vez anterior.
   enlaces_sitio: async (run, _p, x) => {
