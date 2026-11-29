@@ -722,6 +722,8 @@ export function ruleCampaignStoppedOrRunaway(a: AccountInput, changeDayOf: (d: D
     const label = camps.length > 1 ? `Presupuesto compartido (${camps.length} campañas)` : cname(byId.get(camps[0].nativeId), camps[0].nativeId);
     const sharedLine = camps.length > 1 ? [`Campañas que lo usan: ${camps.map((c) => c.name ?? c.nativeId).join(', ')}.`] : [];
     const changes = budgetChangeDays(a, b.nativeId, ids, changeDayOf);
+    // Sin historial de cambios al día no se sabe si cambió el presupuesto: no se afirma (revisor, 29 nov).
+    const changesOk = (a.health.cambios ?? 'sin_datos') === 'sana';
     const keyDay = `desbocadadia:${a.accountId}:${b.nativeId}`;
     const keyMonth = `desbocadames:${a.accountId}:${b.nativeId}`;
     const topOf = (from: string, to: string) => [...camps].sort((x, y) => sumCost(a.daily, from, to, (d) => d.campaignNativeId === y.nativeId) - sumCost(a.daily, from, to, (d) => d.campaignNativeId === x.nativeId))[0];
@@ -731,6 +733,11 @@ export function ruleCampaignStoppedOrRunaway(a: AccountInput, changeDayOf: (d: D
     let dayFired = false;
     const d3from = addDays(a.today, -3);
     const changedIn3 = changes.filter((d) => d >= d3from);
+    if (!changesOk) {
+      notes.push(`${label}: el historial de cambios no está al día, no se mira el gasto diario ni el del mes`);
+      unchecked.push(keyDay, keyMonth);
+      continue;
+    }
     if (changedIn3.length) {
       notes.push(`${label}: cambio de presupuesto el ${changedIn3[changedIn3.length - 1]}, no se mira el gasto diario`);
       unchecked.push(keyDay);
@@ -769,7 +776,12 @@ export function ruleCampaignStoppedOrRunaway(a: AccountInput, changeDayOf: (d: D
     }
 
     // (b) El mes va por encima de lo que permite el presupuesto (desde el día `desbocadaMesDesdeDia`).
-    if (dayFired || dayOfMonth < a.t.desbocadaMesDesdeDia) continue;
+    if (dayFired) {
+      // El aviso del mes, si estaba vivo, no se resuelve a ciegas mientras manda el del día (revisor, 29 nov).
+      unchecked.push(keyMonth);
+      continue;
+    }
+    if (dayOfMonth < a.t.desbocadaMesDesdeDia) continue;
     const changedInMonth = changes.filter((d) => d >= first);
     if (changedInMonth.length) {
       notes.push(`${label}: cambio de presupuesto el ${changedInMonth[changedInMonth.length - 1]}, no se mira el gasto del mes`);
@@ -1217,7 +1229,7 @@ export function monthPace(a: Pick<AccountInput, 'goal' | 'budgets' | 'campaigns'
     method = 'lineal';
   }
   const reference = monthReference(a);
-  return { spent, projection, reference, ratio: reference && (elapsed > 0 || ws) ? projection / reference.amount : null, elapsed, complete, method };
+  return { spent, projection, reference, ratio: reference && elapsed > 0 ? projection / reference.amount : null, elapsed, complete, method };
 }
 
 /** Mejora D10: banda del ritmo que se estrecha con el mes (±20 % hasta el día 10, ±15 % hasta el 15, ±10 % después). */
@@ -1339,24 +1351,42 @@ export function rulePacing(a: AccountInput, changeDayOf: (d: Date) => string = u
     const ids = new Set(camps.map((c) => c.nativeId));
     const key = `agotado:${a.accountId}:${b.nativeId}`;
     const label = camps.length === 1 ? cname(camps[0], camps[0].nativeId) : `${camps.length} campañas con presupuesto compartido`;
+    if ((a.health.cambios ?? 'sin_datos') !== 'sana') {
+      notes.push(`${label}: el historial de cambios no está al día, no se mira el presupuesto agotado`);
+      unchecked.push(key);
+      continue;
+    }
     // Tras un cambio del importe, solo cuentan los días siguientes (antes el presupuesto era otro).
     const lastChange = budgetChangeDays(a, b.nativeId, ids, changeDayOf).filter((d) => d >= from7).pop() ?? null;
     const hits: { day: string; hour: number }[] = [];
+    let unknown = 0;
     for (let i = 6; i >= 0; i--) {
       const d = addDays(a.today, -i);
       if (lastChange && d <= lastChange) continue;
-      if (d === a.today ? a.hourlyThrough === null : !a.hourlyDays.has(d)) continue;
+      if (d === a.today ? a.hourlyThrough === null : !a.hourlyDays.has(d)) {
+        unknown++;
+        continue;
+      }
       const until = d === a.today ? Math.min(a.hourlyThrough! + 1, H) : H;
       const hour = exhaustedAt(a, d, ids, b.amount, until, a.t.sueloMoneda);
       if (hour !== null) hits.push({ day: d, hour });
     }
-    if (hits.length < a.t.agotadoMinDias) continue;
+    if (hits.length < a.t.agotadoMinDias) {
+      // Con días sin latido que podrían completar el patrón, no se resuelve a ciegas un aviso vivo (revisor, 29 nov).
+      if (hits.length + unknown >= a.t.agotadoMinDias && hits.length > 0) {
+        notes.push(`${label}: presupuesto agotado ${hits.length} de 7 días y ${unknown} sin latido guardado`);
+        unchecked.push(key);
+      }
+      continue;
+    }
     // Confirmaciones.
     const lost = budgetLostShare7(a, ids);
     const pmHours = Array.from({ length: Math.max(0, 20 - H) }, (_, i) => H + i);
     let pm = 0;
     let pmRef = 0;
     for (const h of hits) {
+      // Límite conocido (revisor, 29 nov): de un día pasado no se guarda hasta qué hora llegó el latido, y un día agotado
+      // tampoco tiene filas por la tarde (sin impresiones no hay fila); un latido cortado a mediodía contaría como tarde baja.
       if (!pmHours.length || (h.day === a.today && (a.hourlyThrough ?? -1) < 19)) continue;
       const refs = refWeeks(a, h.day);
       if (!refs.length) continue;

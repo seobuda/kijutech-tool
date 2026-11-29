@@ -204,6 +204,15 @@ describe('D3 · «desbocada»: un día por encima del doble o el mes por encima 
     expect(budgetChangeDays({ changes: [{ ...change, changedResource: null, campaignNativeId: '1' }] }, 'b1', new Set(['1']), dayOf)).toEqual([YESTERDAY]);
   });
 
+  it('con el historial de cambios caído no afirma «sin cambios de presupuesto»: sin comprobar día y mes', () => {
+    const daily = days3.map((d) => row('1', d, { cost: d === YESTERDAY ? 21 : 10 }));
+    const r = ruleCampaignStoppedOrRunaway(input({ campaigns: [camp('1')], budgets: [budget('b1', 10)], daily, covered: cover(10), health: { ...SANA, cambios: 'atrasada' } }), dayOf);
+    expect(r.findings).toHaveLength(0);
+    expect(r.uncheckedCauses).toEqual(expect.arrayContaining(['desbocadadia:acc:b1', 'desbocadames:acc:b1']));
+    // Con el aviso del día abierto, el del mes queda «sin comprobar» (no se resuelve a ciegas).
+    expect(ruleCampaignStoppedOrRunaway(input({ campaigns: [camp('1')], budgets: [budget('b1', 10)], daily, covered: cover(10) }), dayOf).uncheckedCauses).toContain('desbocadames:acc:b1');
+  });
+
   it('el mes: 24 días a 12 € = 288 € > 30,4 × 10 × 24 ÷ 30 × 1,15 = 279,68 € → parte, exceso 288 − 243,2 = 44,8 €', () => {
     const month = Array.from({ length: 24 }, (_, i) => row('1', addDays('2026-11-01', i), { cost: 12 }));
     const [f] = ruleCampaignStoppedOrRunaway(input({ campaigns: [camp('1')], budgets: [budget('b1', 10)], daily: month, covered: cover(30) }), dayOf).findings;
@@ -337,6 +346,16 @@ describe('D6 · «presupuesto agotado antes de las 14:00»: 3 de 7 días y una c
     // Con CPA objetivo, aviso normal.
     const t = base({ campaigns: [camp('1', { biddingStrategyType: 'MAXIMIZE_CONVERSIONS', hasTarget: true })], daily: withLost(0.3) });
     expect(rulePacing(t, dayOf).findings.find((x) => x.causeKey === 'agotado:acc:b1')?.fyi).toBe(false);
+  });
+
+  it('historial de cambios caído, o 2 aciertos con días sin latido: «sin comprobar», no se resuelve a ciegas', () => {
+    const down = rulePacing(base({ daily: withLost(0.3), health: { ...SANA, cambios: 'caida' } }), dayOf);
+    expect(down.findings.filter((x) => x.causeKey.startsWith('agotado:'))).toHaveLength(0);
+    expect(down.uncheckedCauses).toContain('agotado:acc:b1');
+    // 2 aciertos y 5 días sin latido: podría ser un patrón.
+    const two = rulePacing(base({ hourly: hitDays.slice(0, 2).flatMap(morning), hourlyDays: new Set(hitDays.slice(0, 2)), daily: withLost(0.3) }), dayOf);
+    expect(two.uncheckedCauses).toContain('agotado:acc:b1');
+    expect(two.reason).toMatch(/sin latido guardado/);
   });
 
   it('tras un cambio del presupuesto solo cuentan los días siguientes (hace 4 días → quedan 2: nada)', () => {
