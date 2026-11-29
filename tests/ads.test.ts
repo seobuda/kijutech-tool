@@ -389,7 +389,9 @@ describe('ads: descarga completa en modo simulado (base de datos real, cuenta de
     await syncSchedules(tid);
     const rows = await db.select().from(jobSchedules).where(eq(jobSchedules.tenantId, tid));
     const keys = new Set(rows.filter((r) => r.enabled).map((r) => r.processKey));
-    for (const k of ['ads.descubrir', 'ads.estructura', 'ads.sincronizar', 'ads.cambios', 'ads.latido']) expect(keys.has(k), k).toBe(true);
+    for (const k of ['ads.descubrir', 'ads.estructura', 'ads.cambios', 'ads.latido', 'ads.repaso']) expect(keys.has(k), k).toBe(true);
+    // Lote 3A: las métricas van por reloj (06:30, 13:00 y 19:00), sin proceso periódico por cuenta.
+    expect(keys.has('ads.sincronizar')).toBe(false);
     expect(rows.filter((r) => r.processKey === 'ads.latido' && r.enabled)).toHaveLength(5);
     await saveGeneral(tid, { syncEnabled: false }, 'prueba');
     await syncSchedules(tid);
