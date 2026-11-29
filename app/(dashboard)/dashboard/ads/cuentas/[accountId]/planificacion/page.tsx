@@ -72,11 +72,12 @@ export default async function AdsPlanPage({ params }: { params: Promise<{ accoun
             <StatCard label="Gasto 30 días (sin marca)" value={money(s.spend30, cur)} hint={`Marca aparte: ${money(s.brandSpend30, cur)}`} />
             <StatCard label="Leads 30 días" value={s.leadsMonth.toLocaleString('es-ES', { maximumFractionDigits: 1 })} hint={`${s.leadsWeek} a la semana`} />
             <StatCard label="CPL 30 días" value={s.cpl30 === null && s.spend30 > 0 ? `sin leads · ${money(s.spend30, cur)} gastados` : s.cpl30 === null ? 'sin datos' : money(s.cpl30, cur)} tone={s.cpl30 === null && s.spend30 > 0 ? 'danger' : 'neutral'} hint={s.cplMax.value ? `Máximo ${money(s.cplMax.value, cur)} (${s.cplMax.note})` : `Sin CPL máximo: ${s.cplMax.note}`} />
-            <StatCard label="Lead adicional" value={money(s.marginalCpl, cur)} hint={s.curve ? `Curva ${s.curve.source}: b = ${s.curve.b}` : 'Sin curva estimable'} />
+            {/* Lote 5A (U10, D12): sin jerga; con solo el histórico no hay cifra del lead de más. */}
+            <StatCard label="Coste de conseguir un lead más" value={s.marginalCpl === null ? 'sin estimar' : money(s.marginalCpl, cur)} hint={s.curve ? (s.curve.source === 'simulador' ? 'Estimado con los simuladores de presupuesto de Google' : 'Estimado con el histórico de la cuenta') : 'Hacen falta los simuladores de Google para estimarlo'} />
           </div>
 
           <div className="grid gap-6 lg:grid-cols-2">
-            <Section title="Semáforo de escalado (ESC-03)" description="No se propone subir presupuesto ni objetivo hasta que las tres luces estén en verde.">
+            <Section title="Semáforo para escalar" description="No se propone subir presupuesto ni objetivo hasta que las tres luces estén en verde.">
               <ul className="space-y-2 text-sm">
                 {(['medicion', 'calidad', 'capacidad'] as const).map((k) => (
                   <li key={k} className="flex flex-wrap items-start gap-2">
@@ -89,7 +90,7 @@ export default async function AdsPlanPage({ params }: { params: Promise<{ accoun
               </ul>
               <p className="mt-3 text-sm">{s.lights.green ? 'Las tres en verde: se puede hablar de escalar.' : 'Escalado bloqueado.'}</p>
             </Section>
-            <Section title="Escenarios de presupuesto (PLAN-02)" description="Rango de leads al mes; el coste del lead ADICIONAL se compara con el CPL máximo. Es un argumento para el cliente, no un botón.">
+            <Section title="Escenarios de presupuesto" description="Qué pasaría con más o menos presupuesto. El coste del lead DE MÁS se compara con el CPL máximo. Es un argumento para el cliente, no un botón.">
               {s.scenarios.length ? (
                 <table className="w-full text-sm">
                   <thead>
@@ -115,9 +116,18 @@ export default async function AdsPlanPage({ params }: { params: Promise<{ accoun
                   </tbody>
                 </table>
               ) : (
-                <p className="text-sm text-muted-foreground">Sin escenario: {s.curveNote}. No se inventa uno.</p>
+                // Lote 5A (D12): sin simuladores, la cota de la cuota perdida por presupuesto (y los cambios reales), sin cifra inventada.
+                <div className="space-y-2 text-sm">
+                  {s.budgetBound ? <p>{s.budgetBound.text}</p> : null}
+                  {(s.budgetChanges ?? []).map((c) => (
+                    <p key={c} className="text-muted-foreground">
+                      {c}
+                    </p>
+                  ))}
+                  <p className="text-muted-foreground">Sin escenario con cifra de leads: {s.curveNote}. No se inventa uno.</p>
+                </div>
               )}
-              {s.curve && <p className="mt-2 text-xs text-muted-foreground">Curva: {s.curve.note}.</p>}
+              {s.curve && <p className="mt-2 text-xs text-muted-foreground">{s.curve.source === 'simulador' ? 'Estimado con los simuladores de presupuesto de Google' : 'Estimado con el histórico de la cuenta'}: {s.curve.note}.</p>}
             </Section>
           </div>
 
@@ -154,14 +164,14 @@ export default async function AdsPlanPage({ params }: { params: Promise<{ accoun
             );
           })}
 
-          <Section title="Revisión trimestral (PLAN-05)" description="Guion fijo calculado por el código: objetivo frente a resultado, previsión, qué se probó, opciones y lo que tiene que hacer el cliente. Para la reunión; no se envía sola.">
+          <Section title="Revisión trimestral" description="Guion fijo calculado por el código: objetivo frente a resultado, previsión, qué se probó, opciones y lo que tiene que hacer el cliente. Para la reunión; no se envía sola.">
             <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-lg bg-muted/50 p-3 text-xs">{s.quarterly}</pre>
           </Section>
         </>
       )}
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Section title="Lo aplicado y su resultado (APR-02)" description="Cada propuesta R2/R3 aplicada, su predicción previa frente a lo medido al cerrar la ventana, con el mejor control disponible.">
+        <Section title="Lo aplicado y su resultado" description="Cada propuesta R2/R3 aplicada, su predicción previa frente a lo medido al cerrar la ventana, con el mejor control disponible.">
           {v.outcomes.length ? (
             <ul className="-m-5 divide-y text-sm">
               {v.outcomes.map((o) => (
@@ -180,7 +190,7 @@ export default async function AdsPlanPage({ params }: { params: Promise<{ accoun
             <p className="text-sm text-muted-foreground">Nada aplicado con predicción todavía. Al responder «Hecho» a una propuesta R2/R3 (o al verla en el historial de cambios), se medirá sola.</p>
           )}
         </Section>
-        <Section title="Experimentos en esta cuenta (APR-03)" description="Una mitad al azar se trata y la otra es el control, 2-4 semanas. Solo dentro de una cuenta.">
+        <Section title="Experimentos en esta cuenta" description="Una mitad al azar se trata y la otra es el control, 2-4 semanas. Solo dentro de una cuenta.">
           {v.experiments.length ? (
             <ul className="-m-5 divide-y text-sm">
               {v.experiments.map((e) => (
