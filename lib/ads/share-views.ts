@@ -13,7 +13,7 @@ import * as ps from '@/lib/ads/plan-store';
 import { latestGoal } from '@/lib/ads/findings-store';
 import { isBrandCampaign } from '@/lib/ads/plan';
 import { fichaFor } from '@/lib/ads/audit';
-import { bestShare, combineShares, formatShare, ownChangesOf, shareReading, shareSentence, snapshotWindow, weeklyShares, type ChangeRow, type ShareDayRow, type ShareReading, type ShareSnapshot, type ShareWindow } from '@/lib/ads/share';
+import { bestShare, combineShares, formatShare, isBrandName, ownChangesOf, shareReading, shareSentence, snapshotWindow, weeklyShares, type ChangeRow, type ShareDayRow, type ShareReading, type ShareSnapshot, type ShareWindow } from '@/lib/ads/share';
 
 export type CampaignRowView = {
   nativeId: string;
@@ -87,7 +87,10 @@ export async function visibilityView(tenantId: string, accountId: string, now: D
       return null;
     }),
     // Tanda 6.2: la marca de la ficha para reconocer las campañas de marca (además del nombre).
-    fichaFor(tenantId, acc, now).catch(() => null)
+    fichaFor(tenantId, acc, now).catch((e) => {
+      console.error('[ads] visibilidad · ficha (marca):', e instanceof Error ? e.message : e);
+      return null;
+    })
   ]);
   const tz = acc.timeZone || 'Europe/Madrid';
   const changes: ChangeRow[] | null = changeRows ? changeRows.map((c) => ({ day: zonedParts(c.changeAt, tz).date, actorClass: c.actorClass, userEmail: c.userEmail, resourceType: c.resourceType, campaignNativeId: c.campaignNativeId, changedFields: c.changedFields })) : null;
@@ -136,7 +139,7 @@ export async function visibilityView(tenantId: string, accountId: string, now: D
     const s7 = snap7.get(c.nativeId);
     const w7 = bestShare(s7 ?? null, rows, from7, yesterday);
     const weeks = weeklyShares(rows, today);
-    const brand = isBrandCampaign(c.name, brands);
+    const brand = isBrandName(c.name, brands, isBrandCampaign);
     const reading = shareReading({
       name: c.name ?? c.nativeId,
       window: w30,

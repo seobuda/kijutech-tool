@@ -7,7 +7,7 @@
 //  - R3 y R3b: G7 por regla y no por tipo, objetivo del 40 % en los críticos, 2 cuentas, concentración, α ÷ 3 en días,
 //    «Ya lo sabía» neutral y «llega cuando ya se sabe».
 import { describe, expect, it } from 'vitest';
-import { budgetHeadroom, ownChangesOf, shareBar, shareReading, shareSentence, shareTrend, windowShare, type ChangeRow, type ShareDayRow, type ShareReadingInput, type ShareWindow, type WeekShare } from '@/lib/ads/share';
+import { budgetHeadroom, isBrandName, ownChangesOf, shareBar, shareReading, shareSentence, shareTrend, windowShare, type ChangeRow, type ShareDayRow, type ShareReadingInput, type ShareWindow, type WeekShare } from '@/lib/ads/share';
 import { budgetLostShare7, type DailyIn } from '@/lib/ads/finding-rules';
 import { MIN_NOISE_ACCOUNTS, proposeThreshold, ruleOf, silenceDays, tallyUsefulness, usefulTarget, usefulVerdict, type FindingFact, type MarkFact } from '@/lib/ads/usefulness';
 import { DEFAULT_THRESHOLDS } from '@/lib/ads/thresholds';
@@ -161,6 +161,14 @@ describe('tanda 6.2 · marca, cambios propios y objetivo demasiado exigente', ()
       { day: '2026-11-22', kind: 'cobertura', who: 'el cliente' },
       { day: '2026-11-20', kind: 'puja', who: 'eury@kijutech.com' }
     ]);
+  });
+  it('«Sin marca» o «Non-brand» no son de marca (revisor); las pujas que mueve Google solo no son un cambio propio', () => {
+    expect(isBrandName('Búsqueda · Marca', [])).toBe(true);
+    expect(isBrandName('Servicios – sin marca', [])).toBe(false);
+    expect(isBrandName('Search Non-brand', [])).toBe(false);
+    expect(isBrandName('Búsqueda · Dental Norte', ['Dental Norte'])).toBe(true);
+    const g: ChangeRow = { day: '2026-11-20', actorClass: 'google', userEmail: null, resourceType: 'BIDDING_STRATEGY', campaignNativeId: '1', changedFields: ['target_cpa'] };
+    expect(ownChangesOf([g], '1', '2026-11-15')).toEqual([]);
   });
   it('ranking que sube tras bajar la puja: «cambio propio» antes que competencia', () => {
     const r = reading({ window: win({ top: 0.45 }), weeks: rising, changes: [{ day: '2026-11-20', kind: 'puja', who: 'eury@kijutech.com' }] });

@@ -338,6 +338,27 @@ export function budgetHeadroom(w: ShareWindow | null, month: { cost: number; con
   return { budgetLost: w.budgetLost, impressionsUp: up, ceilingImpressionsUp: ceiling, extraCost: Math.round(month.cost * up * 100) / 100, extraLeads: Math.round(month.conversions * up * 10) / 10 };
 }
 
+// --- Marca (tanda 6.2) ---------------------------------------------------------------------------------------------------
+
+/** «Sin marca», «no marca», «non-brand»: el nombre dice que NO es de marca (revisor de la tanda 6). */
+const NOT_BRAND = /\b(sin|no|non)[\s_-]*(marca|brand)\b/i;
+
+/**
+ * Campaña de marca para el profesor de subasta: la de `isBrandCampaign` (nombre con «marca»/«brand» o la marca de la
+ * ficha), salvo que el nombre diga «sin marca» o «non-brand». Aquí decide umbrales más bajos y la prioridad, así que un
+ * falso positivo pesa: se recibe la función para no importar `plan.ts` (servidor) desde este archivo puro.
+ */
+export function isBrandName(name: string | null, brands: string[], base: (name: string | null, brands: string[]) => boolean = defaultBrand): boolean {
+  if (name && NOT_BRAND.test(name)) return false;
+  return base(name, brands);
+}
+function defaultBrand(name: string | null, brands: string[]): boolean {
+  const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const n = norm(name ?? '');
+  if (/\b(marca|brand)\b/.test(n)) return true;
+  return brands.map(norm).filter((b) => b.length >= 4).some((b) => n.includes(b));
+}
+
 // --- Cambios propios (tanda 6.2) ---------------------------------------------------------------------------------------------
 
 /** Un cambio del historial que puede explicar la cuota sin culpar a la competencia ni al mercado. */
@@ -365,6 +386,8 @@ export function ownChangesOf(rows: ChangeRow[], campaignNativeId: string, from: 
     if (r.campaignNativeId !== campaignNativeId && !(r.campaignNativeId === null && ACCOUNT_WIDE.has(rt))) continue;
     const kind: OwnChange['kind'] | null = BID_RESOURCES.has(rt) || r.changedFields.some((f) => BID_FIELD.test(f)) ? 'puja' : rt === 'CAMPAIGN_BUDGET' ? 'presupuesto' : COVER_RESOURCES.has(rt) ? 'cobertura' : null;
     if (!kind) continue;
+    // Revisor: las pujas que mueve Google solo (estrategias automáticas) no son un cambio que se pueda deshacer.
+    if (kind === 'puja' && r.actorClass === 'google') continue;
     out.push({ day: r.day, kind, who: r.userEmail || WHO[r.actorClass] || 'alguien sin identificar' });
   }
   return out.sort((a, b) => b.day.localeCompare(a.day));
