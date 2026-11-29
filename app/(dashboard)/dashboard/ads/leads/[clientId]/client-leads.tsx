@@ -33,6 +33,7 @@ import {
   suppressLeadAction
 } from '@/lib/ads/lead-actions';
 import { Flash, QualityPanel, money, pct, type Msg } from '../leads-ui';
+import { when } from '@/lib/ads/format';
 
 type Res = { ok: boolean; error?: string };
 
@@ -100,7 +101,7 @@ export function ClientLeads({ view, canEdit, isSuper }: { view: ClientLeadsView;
         </div>
       </Section>
 
-      <Section title="Captura del identificador de clic (MED-05, MED-15)" description="El script de la guía guarda gclid, gbraid y wbraid con el consentimiento del visitante y los pone en el formulario.">
+      <Section title="Captura del identificador de clic" description="El script de la guía guarda gclid, gbraid y wbraid con el consentimiento del visitante y los pone en el formulario.">
         <div className="space-y-2 text-sm">
           <p>
             Fuga: {view.leak.enough ? <span className={view.leak.signal ? 'text-warning-strong' : ''}>{pct(view.leak.rate)} de {view.leak.google} leads de Google en 30 días llegan sin identificador{view.leak.signal ? ' (más del 20 %: revisar la instalación).' : '.'}</span> : 'pocos leads de Google en 30 días para medirla.'}
@@ -270,7 +271,7 @@ function ListCard({ l, canEdit, pending, run }: { l: ListView; canEdit: boolean;
               <li key={i.n} className="flex flex-wrap items-center gap-2 text-xs">
                 <span className="w-6 tabular-nums">{i.n}.</span>
                 <span className="min-w-48">
-                  {new Date(i.at).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · {i.formName ?? 'formulario'}
+                  {when(i.at)} · {i.formName ?? 'formulario'}
                 </span>
                 <select className="rounded border bg-background p-1" value={marks[i.n]?.stage ?? ''} onChange={(e) => setMarks({ ...marks, [i.n]: { ...marks[i.n], stage: e.target.value as LeadStage } })} aria-label={`Etapa del ${i.n}`}>
                   <option value="">Sin marcar</option>
@@ -317,7 +318,7 @@ function LeadRow({ l, canEdit, isAdmin, pending, run }: { l: ClientLeadsView['li
   const dirty = stage !== l.stage || (stage === 'no_valido' && reason !== l.invalidReason) || value !== toEsInput(l.value) || service !== (l.service ?? '');
   return (
     <tr className="border-t align-top">
-      <td className="py-1.5 pr-2 text-xs">{new Date(l.submittedAt).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}{l.isTest && <Badge className="ml-1">prueba</Badge>}</td>
+      <td className="py-1.5 pr-2 text-xs">{when(l.submittedAt)}{l.isTest && <Badge className="ml-1">prueba</Badge>}</td>
       <td className="py-1.5 pr-2 text-xs">{l.formName ?? '—'}</td>
       <td className="py-1.5 pr-2 text-xs">{l.campaign ?? '—'}</td>
       <td className="py-1.5 pr-2 text-xs">

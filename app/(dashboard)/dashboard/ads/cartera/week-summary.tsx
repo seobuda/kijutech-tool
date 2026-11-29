@@ -7,8 +7,9 @@ import Link from 'next/link';
 import { Badge, Section } from '@/components/ui/page';
 import { weekData } from '@/lib/ads/revision';
 import { weekSummaryRows } from '@/lib/ads/hoy-cartera';
+import { day as fmtDay } from '@/lib/ads/format';
 
-const day = (ymd: string) => new Date(`${ymd}T12:00:00Z`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+const day = (ymd: string) => fmtDay(ymd);
 
 export async function WeekSummary({ tenantId }: { tenantId: string }) {
   const w = await weekData(tenantId);

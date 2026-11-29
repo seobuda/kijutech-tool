@@ -423,6 +423,21 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     code: 'Sin llamadas a Google para pintarse (todo sale de lo guardado), salvo «Probar conexión» (1 operación). Las cifras en la moneda de cada cuenta, sin sumar monedas. Permisos: ver con «view».',
     tables: ['ads_accounts', 'ads_settings', 'ads_change_events', 'ads_findings', 'ads_rule_runs', 'ads_account_reviews']
   },
+  // --- Lote 5C «Un solo idioma» (29 nov 2026) ---------------------------------------------------------------------------
+  {
+    id: 'ads-idioma',
+    lane: 'Ver',
+    name: 'Un solo idioma: glosario y formato comunes (lote 5C)',
+    description:
+      'Todas las pantallas del módulo hablan igual. lib/ads/glossary.ts: «hallazgo» para lo detectado, «aviso» solo para el Telegram interno, «mensaje al cliente» para lo que sale hacia fuera (siempre con una persona), «tarea» y «tarea propuesta» (ya no «encargo»), y dos carencias: «sin datos» (no hay) y «no comprobado» (no se pudo mirar). Las respuestas a un hallazgo se llaman igual en el botón y en el historial («Crear tarea», «Falsa alarma»); las tarjetas «Para que lo sepas» llevan un solo botón, «Visto» (clave ya_lo_sabia), y la tarjeta dice si ya hay una tarea propuesta pendiente de aprobar. Riesgo en palabras (bajo, medio, alto), salud de las fuentes y semáforo con tilde, historial de cambios sin claves en crudo, las dos «sombras» de Hoy con nombre propio («Avisos apagados (modo sombra)» y «Diagnóstico de caídas: en pruebas») y «Palabras de esta pantalla» al pie de Hoy. lib/ads/format.ts: dinero, números, porcentajes, días y momentos en español (coma decimal, punto de millar, moneda de la cuenta; «—» solo cuando no hay dato) y la tendencia de 7 días en cifras. Sin códigos del catálogo (EST-01, R2, P10-P90…) a la vista: van en «Detalles técnicos». Cartera guarda filtros y orden en la URL y enseña ayer y la tendencia; las explicaciones, en un desplegable accesible en vez de solo al pasar el ratón.',
+    status: 'built',
+    file: 'lib/ads/glossary.ts',
+    when: 'Al pintar cualquier pantalla del módulo.',
+    ai: 'Nada.',
+    code: 'Funciones puras sin servidor (también en componentes de cliente). Solo textos y formato: las claves que se guardan o se envían al servidor no cambian. Una prueba falla si una etiqueta centralizada lleva un código del catálogo (tests/ads-idioma.test.ts).',
+    tables: []
+  },
+  // --- fin lote 5C ---
   // --- Paso 7: revisión, acuerdo de objetivos, cierre de mes, previsión e informe al cliente (29 nov 2026) -------------
   {
     id: 'ads-acuerdo',

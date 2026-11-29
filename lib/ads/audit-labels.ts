@@ -37,15 +37,18 @@ export const FICHA_FACT_LABEL: Record<FichaFact, string> = {
   servicios: 'Servicios que ofrece'
 };
 
-/** Tandas de EST-07: 0 propiedad y línea base; 1 datos y riesgo; 2 gasto recortable; 3 aprendizaje y estructura; 4 pruebas. */
+/**
+ * Bloques de la auditoría (las «tandas» internas 0-3 de la investigación). 5C: lo que lee la gestora dice «Bloque 1-4»
+ * y su nombre, sin «Tanda 0». La clave numérica (0-3) no cambia: es la que guarda la base.
+ */
 export const TANDA_LABEL: Record<number, string> = {
-  0: 'Tanda 0 · Propiedad, accesos y línea base',
-  1: 'Tanda 1 · Datos y riesgo',
-  2: 'Tanda 2 · Gasto recortable sin riesgo',
-  3: 'Tanda 3 · Aprendizaje y estructura',
-  4: 'Tanda 4 · Pruebas'
+  0: 'Bloque 1 · Propiedad, accesos y línea base',
+  1: 'Bloque 2 · Datos y riesgo',
+  2: 'Bloque 3 · Gasto recortable sin riesgo',
+  3: 'Bloque 4 · Aprendizaje y estructura'
 };
 
+/** `capability` es el código del catálogo (EST-01…): solo para «Detalles técnicos», nunca a la vista de la gestora. */
 export const CONTROL_INFO: Record<AuditControl, { tanda: number; label: string; capability: string; risk: Risk }> = {
   propiedad_accesos: { tanda: 0, label: 'Propiedad y accesos', capability: 'EST-07', risk: 'R0' },
   linea_base: { tanda: 0, label: 'Línea base congelada de 90 días', capability: 'EST-07', risk: 'R0' },
@@ -78,4 +81,21 @@ export const AUDIT_RESPONSE_LABEL: Record<AuditResponse, string> = {
 /** Respuestas que piden motivo (son una «no-acción» registrada, APR-01). */
 export const AUDIT_RESPONSE_NEEDS_REASON: AuditResponse[] = ['cliente_lo_quiere', 'no_aplica'];
 
-export const AUDIT_STATUS_LABEL: Record<AuditStatus, string> = { bien: 'bien', mal: 'mal', no_comprobado: 'no comprobado' };
+/** 5C: «mal» se dice «a corregir» (lo mismo que en Cartera); la carencia, «no comprobado» como en todo el módulo. */
+export const AUDIT_STATUS_LABEL: Record<AuditStatus, string> = { bien: 'bien', mal: 'a corregir', no_comprobado: 'no comprobado' };
+
+/** U18: nombre de cada grupo de datos de la auditoría (antes salía la clave: «ubicacion_usuario»). */
+export const AUDIT_DATA_LABEL: Record<string, string> = {
+  campanas: 'campañas',
+  automatizacion: 'automatizaciones de Google',
+  migraciones: 'migraciones de Google',
+  tipos_anuncio: 'tipos de anuncio',
+  suscripciones: 'recomendaciones que se aplican solas',
+  exclusiones: 'exclusiones de contenido',
+  llamadas: 'llamadas',
+  redes: 'redes de las campañas',
+  ubicacion_usuario: 'ubicación de quien busca',
+  objetivos_geo: 'zona de las campañas',
+  terminos: 'términos de búsqueda',
+  recomendaciones: 'recomendaciones de Google'
+};

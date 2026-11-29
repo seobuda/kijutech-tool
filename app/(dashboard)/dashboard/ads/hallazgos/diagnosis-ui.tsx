@@ -98,15 +98,15 @@ export function DiagnosisControls({ enabled, ready, reasons, proposal, simulated
       router.refresh();
     });
   const toggle = () => {
-    if (!enabled && !ready && !window.confirm(`La sombra todavía no lo justifica: ${reasons.join('; ')}. ¿Encender de todas formas?`)) return;
-    if (enabled && !window.confirm('¿Apagar el hallazgo 13? Vuelve a la sombra y los hallazgos 13 abiertos se cierran.')) return;
+    if (!enabled && !ready && !window.confirm(`Las pruebas todavía no lo justifican: ${reasons.join('; ')}. ¿Encender de todas formas?`)) return;
+    if (enabled && !window.confirm('¿Apagar el diagnóstico de caídas? Vuelve a pruebas y los hallazgos «Caída de leads» abiertos se cierran.')) return;
     run(() => setAdsDiagnosisEnabledAction(!enabled));
   };
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
         <Button size="sm" variant={enabled ? 'outline' : 'default'} disabled={pending} onClick={toggle}>
-          <Power aria-hidden /> {enabled ? 'Apagar (volver a la sombra)' : 'Encender el hallazgo 13'}
+          <Power aria-hidden /> {enabled ? 'Apagar (volver a pruebas)' : 'Encender el diagnóstico de caídas'}
         </Button>
         <Button size="sm" variant="outline" disabled={pending} onClick={() => run(runAdsDiagnosisNowAction)}>
           <RefreshCw aria-hidden /> Diagnosticar ahora

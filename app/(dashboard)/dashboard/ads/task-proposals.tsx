@@ -21,8 +21,8 @@ export function TaskProposals({ proposals, canApprove }: { proposals: TaskPropos
   return (
     <>
       <Section
-        title={`Tareas por aprobar (${proposals.length})`}
-        description={canApprove ? 'Avisos que piden una acción: al aprobar se crea la tarea en ClickUp (como «Crear tarea…» del hallazgo) y el hallazgo queda en espera hasta la fecha de entrega. Si el hallazgo se cierra antes, la propuesta caduca sola.' : 'Avisos que piden una acción. Las aprueba quien lleva las operaciones o un administrador.'}
+        title={`${canApprove ? 'Tareas por aprobar' : 'Tareas esperando aprobación'} (${proposals.length})`}
+        description={canApprove ? 'Tareas que propone la herramienta para un hallazgo: al aprobar se crea la tarea en ClickUp (como «Crear tarea…» del hallazgo) y el hallazgo queda en espera hasta la fecha de entrega. Si el hallazgo se cierra antes, la tarea propuesta caduca sola.' : 'Tareas que propone la herramienta para un hallazgo. Las aprueba quien lleva las operaciones o un administrador: no tienes que hacer nada.'}
       >
         <ul className="-m-5 divide-y">
           {proposals.map((p) => (
@@ -53,7 +53,7 @@ function ProposalRow({ p, canApprove }: { p: TaskProposalView; canApprove: boole
   const discard = () =>
     start(async () => {
       const r = await discardAdsTaskAction(p.id);
-      setMsg(r.ok ? { ok: true, text: 'Propuesta descartada. El hallazgo sigue en Hoy.' } : { ok: false, text: r.error });
+      setMsg(r.ok ? { ok: true, text: 'Tarea propuesta descartada. El hallazgo sigue en Hoy.' } : { ok: false, text: r.error });
       setConfirmDiscard(false);
       if (r.ok) router.refresh();
     });

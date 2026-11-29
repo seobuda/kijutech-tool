@@ -51,7 +51,7 @@ export default async function AdsLeadsGuidePage() {
         <CopyBox text={FINAL_URL_SUFFIX} label="Copiar el sufijo" />
         <p className="mt-2 text-xs text-muted-foreground">No cambies utm_campaign: los informes de Analytics siguen por nombre.</p>
       </Section>
-      <Section title="5. Comprobar (MED-15)">
+      <Section title="5. Comprobar">
         <ol className="list-decimal space-y-1 pl-5 text-sm">
           <li>En Leads → el cliente → «Comprobar ahora»: pide las landings con gasto con un identificador de prueba y mira si sobrevive a las redirecciones y si se ve el script.</li>
           <li>

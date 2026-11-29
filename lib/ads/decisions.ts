@@ -92,16 +92,16 @@ export async function respondToFinding(
           // Con propuesta, la clave es la de la propuesta: reintentar tras un fallo reutiliza el mismo encargo.
           dedupeKey: proposal ? `ads:p:${proposal.id}` : `ads:f:${f.id}:${n}`
         });
-        if (!res.ok) throw new AdsDecisionError(res.message || 'No se pudo crear el encargo.');
+        if (!res.ok) throw new AdsDecisionError(res.message || 'No se pudo crear la tarea.');
         taskUrl = res.url;
         taskRef = res.ref;
         reason = [reason, res.ref ? `encargo ${res.ref}` : null].filter(Boolean).join(' · ') || null;
-        message = `Encargo creado. ${message}`;
+        message = `Tarea creada en ClickUp. ${message}`;
       } else {
-        message = `${acc?.simulated ? 'Cuenta simulada: no se crea un encargo real.' : !acc?.clientId ? 'La cuenta no tiene cliente vinculado: no se crea el encargo.' : 'No hay fuente de encargos conectada.'} Queda anotado. ${message}`;
+        message = `${acc?.simulated ? 'Cuenta simulada: no se crea una tarea real.' : !acc?.clientId ? 'La cuenta no tiene cliente vinculado: no se crea la tarea.' : 'No hay ClickUp conectado para crear tareas.'} Queda anotado. ${message}`;
       }
     } catch (e) {
-      if (proposal) await setProposal(tenantId, proposal.id, { status: 'fallida', message: e instanceof AdsDecisionError ? e.userMessage : 'No se pudo crear el encargo.' }).catch(() => undefined);
+      if (proposal) await setProposal(tenantId, proposal.id, { status: 'fallida', message: e instanceof AdsDecisionError ? e.userMessage : 'No se pudo crear la tarea.' }).catch(() => undefined);
       throw e;
     }
   }
@@ -121,7 +121,7 @@ export async function respondToFinding(
         const other = await proposalOfFinding(tenantId, f.id);
         if (other && (OPEN_PROPOSAL as readonly string[]).includes(other.status)) {
           const won = await claimProposal(tenantId, other.id, [...OPEN_PROPOSAL], { userId: user.id, name: user.name || user.email || 'Alguien', via: 'encargar' });
-          if (won) await setProposal(tenantId, other.id, { status: 'enlazada', taskRef, taskUrl, message: 'Encargado a mano a la vez: enlazada a ese encargo.' });
+          if (won) await setProposal(tenantId, other.id, { status: 'enlazada', taskRef, taskUrl, message: 'Tarea creada a mano a la vez: enlazada a esa tarea.' });
         }
       }
     }
@@ -129,7 +129,7 @@ export async function respondToFinding(
   } catch (e) {
     // Lo que falle después de crear el encargo (guardar la respuesta, el silencio…) deja la propuesta «fallida» con la
     // referencia, nunca «creando»: reintentar usa la misma clave y no crea otra tarea.
-    if (proposal) await setProposal(tenantId, proposal.id, { status: 'fallida', taskRef, taskUrl, message: 'El encargo se pidió, pero no se pudo guardar la respuesta: reinténtalo (no se duplica).' }).catch(() => undefined);
+    if (proposal) await setProposal(tenantId, proposal.id, { status: 'fallida', taskRef, taskUrl, message: 'La tarea se pidió, pero no se pudo guardar la respuesta: reinténtalo (no se duplica).' }).catch(() => undefined);
     throw e;
   }
   // A3: respondido por cualquier vía (Hoy, Para ti o un botón), los avisos de Telegram de este hallazgo pierden los botones.

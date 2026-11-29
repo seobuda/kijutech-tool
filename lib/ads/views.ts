@@ -8,7 +8,8 @@ import { db } from '@/lib/db/drizzle';
 import { adsBudgets, adsCampaigns } from '@/lib/db/schema';
 import { accountViews, type AdsAccountView } from '@/lib/ads/access';
 import { coverageSummary, type AccountCoverage, type CoverageSummary } from '@/lib/ads/health';
-import { KIND_INFO, MAX_POSTPONES, monthPace, morningCut, nextReviewDate, RESPONSE_LABEL, type FindingKind, type ResponseKind } from '@/lib/ads/finding-rules';
+import { KIND_INFO, MAX_POSTPONES, monthPace, morningCut, nextReviewDate, type FindingKind } from '@/lib/ads/finding-rules';
+import { HEALTH_LABEL, responseLabel } from '@/lib/ads/glossary';
 import * as fs from '@/lib/ads/findings-store';
 import { addDays, zonedParts } from '@/lib/ads/rules';
 import { getSettingsRow, lastChangeEvents } from '@/lib/ads/store';
@@ -94,10 +95,10 @@ function toView(f: fs.FindingListRow, responses: fs.ResponseRow[], now: Date): F
     uncheckedSince: f.uncheckedSince?.toISOString() ?? null,
     notifyState: f.notifyState,
     resolvedAt: f.resolvedAt?.toISOString() ?? null,
-    responses: mine.map((r) => ({ response: r.response, label: RESPONSE_LABEL[r.response as ResponseKind] ?? r.response, reason: r.reason, until: r.until, at: r.createdAt.toISOString(), user: r.userName })),
+    responses: mine.map((r) => ({ response: r.response, label: responseLabel(r.response), reason: r.reason, until: r.until, at: r.createdAt.toISOString(), user: r.userName })),
     lastResponse: last,
     postponesLeft: Math.max(0, MAX_POSTPONES - mine.filter((r) => r.response === 'posponer').length),
-    reopened: Array.isArray(ev.reopened) ? ev.reopened.filter((x) => x && typeof x.at === 'string').map((x) => ({ at: String(x.at), by: String(x.by ?? ''), undid: x.undid ? (RESPONSE_LABEL[x.undid as ResponseKind] ?? String(x.undid)) : null })) : []
+    reopened: Array.isArray(ev.reopened) ? ev.reopened.filter((x) => x && typeof x.at === 'string').map((x) => ({ at: String(x.at), by: String(x.by ?? ''), undid: x.undid ? responseLabel(String(x.undid)) : null })) : []
   };
 }
 
@@ -212,6 +213,10 @@ export type PortfolioRow = {
   conv30: number;
   target: { value: number; kind: 'acordado' | 'provisional' | 'linea_base' } | null;
   conv7: number;
+  /** 5C (F4 de Fable): conversiones de los 7 días anteriores (de −14 a −8); `null` si alguno de los 14 últimos días no está completo. */
+  conv7Prev: number | null;
+  /** 5C (F4): gasto y conversiones de ayer; `null` si ayer aún no está completo (nunca un 0 que no es). */
+  yesterday: { cost: number; conv: number } | null;
   measurement: Measurement;
   measurementNote: string | null;
   openFindings: number;
@@ -284,7 +289,7 @@ export async function portfolioView(tenantId: string, now: Date = new Date(), on
       level: a.level,
       currency: a.currency,
       checked: acc?.checked ?? false,
-      problems: (acc?.problems ?? []).map((p) => `${p.label}: ${p.health}`),
+      problems: (acc?.problems ?? []).map((p) => `${p.label}: ${HEALTH_LABEL[p.health] ?? p.health}`),
       lastComplete: a.lastCoverage,
       spentMonth: round2(sum(`${today.slice(0, 8)}01`, today, 'cost')),
       projection: pace.projection,
@@ -297,6 +302,9 @@ export async function portfolioView(tenantId: string, now: Date = new Date(), on
       conv30: round2(conv30),
       target,
       conv7: round2(sum(addDays(today, -7), yesterday, 'conversions')),
+      // Revisor: los 14 días completos (la semana actual también), para no comparar una semana a medias.
+      conv7Prev: Array.from({ length: 14 }, (_, i) => i + 1).every((n) => cov.has(addDays(today, -n))) ? round2(sum(addDays(today, -14), addDays(today, -8), 'conversions')) : null,
+      yesterday: cov.has(yesterday) ? { cost: round2(sum(yesterday, yesterday, 'cost')), conv: round2(sum(yesterday, yesterday, 'conversions')) } : null,
       measurement,
       measurementNote: m?.reason ?? null,
       openFindings: f.length,

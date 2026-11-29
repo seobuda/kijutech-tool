@@ -10,16 +10,10 @@ import type { AccountDetail } from '@/lib/ads/views';
 import { cplCell, cplText } from '@/lib/ads/cpl-display';
 import type { ScriptView } from '@/lib/ads/revision-views';
 import { AddPendingForm, CloseReviewForm, NoticeDraft, PendingButtons } from './revision-ui';
+import { money as fmtMoney, when as fmtWhen } from '@/lib/ads/format';
 
-const money = (v: number | null | undefined, cur: string | null) => {
-  if (v === null || v === undefined) return '—';
-  try {
-    return v.toLocaleString('es-ES', { style: 'currency', currency: cur || 'EUR', maximumFractionDigits: v >= 100 ? 0 : 2 });
-  } catch {
-    return v.toFixed(2);
-  }
-};
-const when = (iso: string) => new Date(iso).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const money = (v: number | null | undefined, cur: string | null) => fmtMoney(v, cur);
+const when = (iso: string) => fmtWhen(iso);
 const ACTOR: Record<string, string> = { agencia: 'agencia', cliente: 'cliente', google: 'Google', herramienta: 'herramienta', desconocido: 'sin identificar' };
 const QUALITY: Record<string, string> = { crm: 'medido en CRM', cliente: 'declarado por el cliente', sector: 'supuesto de sector' };
 

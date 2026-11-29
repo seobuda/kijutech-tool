@@ -4,6 +4,7 @@
 // revisión (no como avisos sueltos): leads del CRM frente a lo que cuenta Google, formularios de las páginas (prueba sin
 // envío), llamadas (perdidas por franja y duración), formularios de Google, leads de campañas que no son de esta cuenta,
 // respuesta al lead y cierres del cliente (apuntar y quitar, con permiso de edición). Nada cambia en Google Ads.
+// 5C: sin códigos del catálogo a la vista, fechas con el formato común (nada de AAAA-MM-DD) y «no comprobado».
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { CalendarOff, CircleCheck, Phone, Trash2, TriangleAlert, Users } from 'lucide-react';
@@ -12,6 +13,8 @@ import { Input } from '@/components/ui/input';
 import { Badge, EmptyState } from '@/components/ui/page';
 import { addAdsClosureAction, deleteAdsClosureAction } from '@/lib/ads/actions';
 import type { AccountSignalsView } from '@/lib/ads/signals';
+import { day as fmtDay, dayRange, pct, seconds, when as fmtWhen } from '@/lib/ads/format';
+import { UNCHECKED } from '@/lib/ads/glossary';
 
 type Msg = { ok: boolean; text: string } | null;
 function Flash({ msg }: { msg: Msg }) {
@@ -24,13 +27,13 @@ function Flash({ msg }: { msg: Msg }) {
   );
 }
 
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
-const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'short' }) : '—');
+const when = (iso: string | null) => fmtWhen(iso);
+const day = (iso: string | null) => fmtDay(iso);
 const short = (u: string) => u.replace(/^https?:\/\//, '').slice(0, 60);
 const FORM_STATUS: Record<string, { label: string; tone: 'success' | 'danger' | 'neutral' | 'warning' }> = {
   con_formulario: { label: 'con formulario', tone: 'success' },
   sin_formulario: { label: 'sin formulario', tone: 'danger' },
-  no_comprobable: { label: 'no comprobable', tone: 'neutral' }
+  no_comprobable: { label: UNCHECKED, tone: 'neutral' }
 };
 const PLAN_LABEL: Record<string, string> = { pausar: 'Pausar los anuncios', solo_formulario: 'Solo formulario (sin llamadas)', seguir: 'Seguir anunciando' };
 
@@ -50,7 +53,7 @@ export function SignalsSection({ accountId, view, canEdit, today }: { accountId:
       <div className="grid gap-4 lg:grid-cols-2">
         <Block title="Leads del CRM frente a Google Ads (entrega del lead)">
           {!crm ? (
-            <p className="text-sm text-muted-foreground">Sin cliente vinculado: no hay CRM que mirar. La entrega del lead queda «no comprobada».</p>
+            <p className="text-sm text-muted-foreground">Sin cliente vinculado: no hay CRM que mirar. La entrega del lead queda «no comprobado».</p>
           ) : !crm.connected ? (
             <p className="text-sm text-muted-foreground">El cliente no tiene GoHighLevel conectado (Clientes → ficha → Conexiones). Hasta entonces, «el lead no llega» no se puede comprobar.</p>
           ) : (
@@ -66,7 +69,7 @@ export function SignalsSection({ accountId, view, canEdit, today }: { accountId:
               {crm.lastError && <p className="text-xs text-destructive">{crm.lastError}</p>}
             </div>
           )}
-          <p className="text-xs text-muted-foreground">Respuesta al lead (NEG-03): los minutos hasta el primer contacto no se pueden medir todavía (la conexión con GoHighLevel solo lee formularios). Las llamadas perdidas, abajo.</p>
+          <p className="text-xs text-muted-foreground">Respuesta al lead: los minutos hasta el primer contacto no se pueden medir todavía (la conexión con GoHighLevel solo lee formularios). Las llamadas perdidas, abajo.</p>
         </Block>
 
         <Block title="Formularios de las páginas con gasto (prueba sin envío)">
@@ -76,10 +79,10 @@ export function SignalsSection({ accountId, view, canEdit, today }: { accountId:
                 <li key={f.url} className="py-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="break-all">{short(f.url)}</span>
-                    <Badge tone={FORM_STATUS[f.status ?? '']?.tone ?? 'neutral'}>{FORM_STATUS[f.status ?? '']?.label ?? 'sin comprobar'}</Badge>
+                    <Badge tone={FORM_STATUS[f.status ?? '']?.tone ?? 'neutral'}>{FORM_STATUS[f.status ?? '']?.label ?? UNCHECKED}</Badge>
                   </div>
                   <div className="text-xs text-muted-foreground">
-                    {f.checkedAt ? `Comprobado ${when(f.checkedAt)}` : 'Aún sin comprobar'}
+                    {f.checkedAt ? `Comprobado ${when(f.checkedAt)}` : 'Aún no comprobado'}
                     {f.fields ? ` · ${f.fields} campos` : ''}
                     {f.providers.length ? ` · ${f.providers.join(', ')}` : ''}
                     {f.tel ? ' · teléfono' : ''}
@@ -99,14 +102,14 @@ export function SignalsSection({ accountId, view, canEdit, today }: { accountId:
           {!calls ? (
             <p className="text-sm text-muted-foreground">Aún sin descargar (una vez al día).</p>
           ) : !calls.ok ? (
-            <p className="text-sm text-muted-foreground">No disponible: {calls.error ?? 'sin detalle'}. Las llamadas perdidas quedan «no comprobadas»; las llamadas a cero se miran con la acción de conversión.</p>
+            <p className="text-sm text-muted-foreground">No disponible: {calls.error ?? 'sin detalle'}. Las llamadas perdidas quedan «no comprobado»; las llamadas a cero se miran con la acción de conversión.</p>
           ) : calls.n14 === 0 && calls.answered30 === 0 ? (
             <p className="text-sm text-muted-foreground">Ninguna llamada con número de Google en 30 días (o la cuenta no usa el número de seguimiento de Google).</p>
           ) : (
             <div className="space-y-1 text-sm">
               <p>
                 <Phone className="mr-1 inline size-3.5 text-muted-foreground" aria-hidden />
-                14 días: <strong>{calls.n14}</strong> llamadas, <strong>{calls.missed14}</strong> perdidas{calls.n14 ? ` (${Math.round((calls.missed14 / calls.n14) * 100)} %)` : ''}.
+                14 días: <strong>{calls.n14}</strong> llamadas, <strong>{calls.missed14}</strong> perdidas{calls.n14 ? ` (${pct(calls.missed14 / calls.n14)})` : ''}.
               </p>
               {calls.bands.filter((b) => b.n > 0).map((b) => (
                 <p key={b.label} className="text-xs text-muted-foreground">
@@ -114,7 +117,7 @@ export function SignalsSection({ accountId, view, canEdit, today }: { accountId:
                 </p>
               ))}
               <p className="text-xs text-muted-foreground">
-                Duración (MED-08), 30 días: {calls.answered30} atendidas, {calls.long30} de 60 s o más{calls.avgSeconds !== null ? `, media ${calls.avgSeconds} s` : ''}. Google cuenta como conversión las de 60 s por defecto: ajusta el umbral si las citas salen de llamadas más cortas.
+                Duración, 30 días: {calls.answered30} atendidas, {calls.long30} de 60 s o más{calls.avgSeconds !== null ? `, media ${seconds(calls.avgSeconds)}` : ''}. Google cuenta como conversión las de 60 s por defecto: ajusta el umbral si las citas salen de llamadas más cortas.
               </p>
             </div>
           )}
@@ -124,7 +127,7 @@ export function SignalsSection({ accountId, view, canEdit, today }: { accountId:
           {leadForms ? (
             leadForms.ok ? (
               <p className="text-sm">
-                Formularios de Google (MED-13): <strong>{leadForms.n7}</strong> en 7 días, {leadForms.n30} en 30.{' '}
+                Formularios de Google: <strong>{leadForms.n7}</strong> en 7 días, {leadForms.n30} en 30.{' '}
                 {leadForms.n30 > 0 ? <span className="text-muted-foreground">Comprueba que alguien los descarga o que llegan al CRM: Google no los guarda indefinidamente, así que conviene descargarlos pronto.</span> : null}
               </p>
             ) : (
@@ -137,7 +140,7 @@ export function SignalsSection({ accountId, view, canEdit, today }: { accountId:
             <div className="text-sm">
               <p>
                 <Users className="mr-1 inline size-3.5 text-muted-foreground" aria-hidden />
-                Leads de anuncios de Google con una campaña que no es de esta cuenta (EST-12), 30 días:
+                Leads de anuncios de Google con una campaña que no es de esta cuenta, 30 días:
               </p>
               <ul className="list-disc pl-5 text-muted-foreground">
                 {foreign.map((x) => (
@@ -149,7 +152,7 @@ export function SignalsSection({ accountId, view, canEdit, today }: { accountId:
               <p className="text-xs text-muted-foreground">Puede ser otra cuenta del cliente (lanzada desde su ficha de Google) o la de la agencia anterior. Pregunta antes de sacar conclusiones.</p>
             </div>
           ) : (
-            <p className="text-xs text-muted-foreground">Otra cuenta anunciando (EST-12): nada visto en los UTM de los leads de 30 días{crm?.connected ? '' : ' (sin CRM no se puede mirar)'}.</p>
+            <p className="text-xs text-muted-foreground">Otra cuenta anunciando: nada visto en los UTM de los leads de 30 días{crm?.connected ? '' : ' (sin CRM no se puede mirar)'}.</p>
           )}
         </Block>
       </div>
@@ -178,9 +181,7 @@ function ClosureRow({ c, canEdit }: { c: AccountSignalsView['closures'][number];
   return (
     <li className="flex flex-wrap items-center justify-between gap-2 py-2">
       <span>
-        <strong>
-          {c.startsOn} → {c.endsOn}
-        </strong>{' '}
+        <strong>{dayRange(c.startsOn, c.endsOn)}</strong>{' '}
         · {c.reason} · <span className="text-muted-foreground">{PLAN_LABEL[c.plan] ?? c.plan}</span> {c.active && <Badge tone="warning">en curso</Badge>}
         {c.past && <Badge tone="neutral">terminado</Badge>}
       </span>

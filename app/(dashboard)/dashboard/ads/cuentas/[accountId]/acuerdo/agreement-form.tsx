@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { esEcho, parseEsNumber, toEsInput } from '@/lib/ads/es-number';
 import { saveAdsAgreementAction } from '@/lib/ads/revision-actions';
 import { agreementCpl, CALENDAR_KIND_LABEL, OUTCOME_LABEL, OUTCOMES, QUALITY, QUALITY_LABEL, type AgreementForm, type CalendarEntry, type Quality, type ServiceEconomy } from '@/lib/ads/revision-rules';
+import { money as fmtMoney } from '@/lib/ads/format';
 
 type Msg = { ok: boolean; text: string } | null;
 const area = 'w-full rounded-md border bg-transparent p-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50';
@@ -50,14 +51,7 @@ function NumInput({ value, onChange, kind, currency, label }: { value: number | 
     </>
   );
 }
-const money = (v: number | null, cur: string | null) => {
-  if (v === null) return '—';
-  try {
-    return v.toLocaleString('es-ES', { style: 'currency', currency: cur || 'EUR', maximumFractionDigits: 2 });
-  } catch {
-    return v.toFixed(2);
-  }
-};
+const money = (v: number | null | undefined, cur: string | null) => fmtMoney(v, cur, { decimals: 2 });
 
 function Field({ label, children, hint, required }: { label: string; children: React.ReactNode; hint?: string; required?: boolean }) {
   return (

@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Badge, EmptyState, Section } from '@/components/ui/page';
 import { runAdsCompatProbeAction } from '@/lib/ads/actions';
 import type { CompatState, ProbeFamily } from '@/lib/ads/compat';
+import { when } from '@/lib/ads/format';
 
 const FAMILY: Record<ProbeFamily, string> = {
   Q: 'Descarga diaria',
@@ -99,7 +100,7 @@ export function CompatView({ compat, accounts, simulated }: { compat: CompatStat
       ) : (
         <>
           <div className="border-t px-5 py-3 text-sm">
-            {compat.inProgress ? 'Sonda en marcha (progreso guardado)' : 'Última sonda'}: {new Date(compat.at).toLocaleString('es-ES')} · cuenta {compat.customerId}
+            {compat.inProgress ? 'Sonda en marcha (progreso guardado)' : 'Última sonda'}: {when(compat.at)} · cuenta {compat.customerId}
             {compat.secondCustomerId ? ` y ${compat.secondCustomerId}` : ''} · API {compat.apiVersion}
             {compat.mode === 'sim' ? ' (simulada)' : ''} · por {compat.by}. <strong>{compat.passed}</strong> de {compat.queries} pasan
             {compat.failed ? (

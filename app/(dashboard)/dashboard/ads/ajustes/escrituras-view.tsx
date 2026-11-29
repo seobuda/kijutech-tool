@@ -12,9 +12,10 @@ import { Input } from '@/components/ui/input';
 import { Badge, Section } from '@/components/ui/page';
 import { removeAdsWriteCredentialsAction, resumeAdsPauseAction, saveAdsWriteCredentialsAction, saveAdsWriteSettingsAction, setAdsAccountWritesAction } from '@/lib/ads/write-actions';
 import type { WritesAdminView } from '@/lib/ads/writes';
+import { when } from '@/lib/ads/format';
 
 type Msg = { ok: boolean; text: string } | null;
-const fmtWhen = (iso: string) => new Date(iso).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const fmtWhen = (iso: string) => when(iso);
 const PAUSE_LABEL: Record<string, string> = { activa: 'pausada ahora', reanudada: 'reanudada', no_reanudada: 'cerrada sin reanudar', anulada: 'reactivada por una persona', caducada: 'caducada (7 días)' };
 
 function Flash({ msg }: { msg: Msg }) {

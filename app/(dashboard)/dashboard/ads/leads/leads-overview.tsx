@@ -100,7 +100,7 @@ export function LeadsOverviewView({ view, plan, canEdit, isAdmin, isSuper }: { v
         </Section>
       )}
 
-      <Section title="Clientes" description="Clientes con cuenta de Google Ads o con GoHighLevel conectado. La fuga del identificador (MED-05) se calcula con datos sin información personal, aunque el cliente no esté autorizado." actions={<Users className="size-4 text-muted-foreground" aria-hidden />}>
+      <Section title="Clientes" description="Clientes con cuenta de Google Ads o con GoHighLevel conectado. La fuga del identificador de clic se calcula con datos sin información personal, aunque el cliente no esté autorizado." actions={<Users className="size-4 text-muted-foreground" aria-hidden />}>
         {!view.clients.length ? (
           <EmptyState title="Ningún cliente con Google Ads ni GoHighLevel" description="Vincula una cuenta de Google Ads a la ficha del cliente o conecta su GoHighLevel (ficha → Conexiones)." />
         ) : (
@@ -112,7 +112,7 @@ export function LeadsOverviewView({ view, plan, canEdit, isAdmin, isSuper }: { v
                   <th className="py-1 pr-2 font-medium">Autorizado</th>
                   <th className="py-1 pr-2 font-medium">Sector</th>
                   <th className="py-1 pr-2 font-medium">Captura</th>
-                  <th className="py-1 pr-2 font-medium">Fuga (MED-05)</th>
+                  <th className="py-1 pr-2 font-medium">Fuga del identificador</th>
                   <th className="py-1 pr-2 font-medium">Lista</th>
                   <th className="py-1 pr-2 font-medium">Subida</th>
                 </tr>

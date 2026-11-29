@@ -1,4 +1,9 @@
-// Módulo Google Ads · textos de planificación (sin importaciones: los usan también las pantallas del navegador).
+// Módulo Google Ads · textos de planificación (solo importa el glosario, que no tiene importaciones: los usan también las
+// pantallas del navegador).
+import { LIGHT_LABEL } from '@/lib/ads/glossary';
+
+/** 5C: el semáforo sale del glosario único («sin datos», no «sin dato»). */
+export { LIGHT_LABEL };
 
 export const PLAN_RESPONSES = ['hecho', 'cliente_lo_quiere', 'no_aplica', 'mas_tarde', 'aprobado', 'descartado'] as const;
 export type PlanResponse = (typeof PLAN_RESPONSES)[number];
@@ -21,5 +26,4 @@ export const PLAN_SECTIONS: { key: string; label: string; description: string }[
   { key: 'terceros', label: '6 · ¿Qué se espera de terceros?', description: 'Web, SEO y venta adicional con evidencia. Nunca se envía sola al cliente.' }
 ];
 
-export const LIGHT_LABEL: Record<string, string> = { verde: 'verde', ambar: 'ámbar', rojo: 'rojo', gris: 'sin dato' };
 export const VERDICT_LABEL: Record<string, string> = { funciono: 'funcionó', no_concluyente: 'no concluyente', perjudico: 'perjudicó' };

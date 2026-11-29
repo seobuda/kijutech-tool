@@ -2733,3 +2733,54 @@ cuando la primera respuesta real diga sus nombres.
 
 **No verificado:** los nombres del enum de las redes de PMax nuevas; que el 60 % y el mínimo de 5 sean buenos cortes
 (salen del plan de encendido, no de datos); qué devuelve `user_email` en cambios desde Editor (prueba 7 de la revisión).
+
+## Mejora U10 U18 U19 U25 U26 · Lote 5C «Un solo idioma» (tanda 5, 29 nov 2026)
+
+Rama `feature/ads-t5-idioma` (desde `e46ab8ed`). Solo textos, etiquetas y formato: ninguna clave que se guarda o se envía
+al servidor cambia, no hay migración ni prompts.
+
+**Glosario único (`lib/ads/glossary.ts`).** Sin importaciones (lo usan componentes de cliente).
+- «hallazgo» para lo detectado; «aviso» solo para el Telegram interno; «mensaje al cliente» para lo que sale hacia fuera
+  (en Leads, «Enviar aviso al cliente» pasa a «Mensaje al cliente…»; las claves `aviso_*` de la base no cambian).
+- «tarea» (ClickUp, para el equipo) y «tarea propuesta» (espera aprobación). «Encargo» desaparece de lo que lee la
+  gestora: botón, historial de la tarjeta (`responseLabel`, que sustituye a `RESPONSE_LABEL` en `views.ts`) y mensajes de
+  `decisions.ts`. `RESPONSE_LABEL` de `finding-rules.ts` no se toca (es de otro lote): lo siguen usando el texto de cierre
+  de Telegram y `reopenEffect` («deshizo «No es un problema»»). Al fusionar, conviene que apunte a `RESPONSE_HISTORY`.
+- Dos carencias: «sin datos» (no hay) y «no comprobado» (no se pudo mirar). Cartera pasa de tres palabras en la columna
+  de medición («sin datos para afirmar», «no comprobada», «sin evaluar») a dos, con el porqué en un desplegable.
+- Riesgo en palabras (`RISK_LABEL`: sin riesgo, bajo, medio, alto), salud de fuente con tilde (`HEALTH_LABEL`), semáforo
+  (`LIGHT_LABEL`, que `plan-labels.ts` reexporta), historial de cambios (`changeLabel`: «presupuesto · cambiado»).
+- Las dos «sombras» de Hoy: «Avisos apagados (modo sombra)» y «Diagnóstico de caídas: en pruebas» (también en su
+  pantalla, sin «hallazgo 13»).
+- `CATALOG_CODE` y `withoutCodes`: la expresión de los códigos del catálogo y un limpiador para textos heredados.
+
+**Formato común (`lib/ads/format.ts`).** `money` (punto de millar también en 4 cifras con `useGrouping: 'always'`,
+moneda de la cuenta, sin céntimos desde 100), `num`, `pct`, `hours`, `seconds`, `day` (AAAA-MM-DD sin zona; ISO en hora
+de Madrid), `month`, `dayRange`, `when` («hoy 06:30») y `trend` (7 días frente a los 7 anteriores en cifras: con pocos
+leads el porcentaje engaña). «—» solo cuando no hay dato. `dayEs`/`whenEs` de `hoy-cartera.ts` quedan como alias.
+Sustituye las copias locales de 16 pantallas. Los textos del motor (`audit-rules.ts`, `revision-rules.ts`) siguen con su
+`money` («85 EUR»): cambiarlo mueve textos guardados y pruebas de otros lotes.
+
+**Sin códigos del catálogo a la vista.** Auditoría: «Bloque 1-4» en vez de «Tanda 0-4» (la clave 0-3 no cambia),
+«a corregir» en vez de «mal», el código y el riesgo en «Detalles técnicos» de cada punto, informe copiado con bloques y
+respuestas por su nombre. Términos: sin TER-xx, R2 ni «regla 5.3»; estadística, IA y embeddings plegados en «Detalles
+técnicos del lote». Señales, mes y leads: sin MED/EST/NEG/LEAD, sin «P10-P90» ni «Día −5». Prueba:
+`tests/ads-idioma.test.ts` recorre todas las etiquetas centralizadas.
+
+**Lo que la revisión de la tanda 4 mandó a 5C.**
+- T2: «Para que lo sepas» lleva un solo botón, «Visto», con la clave `ya_lo_sabia` (ya existe en el CHECK de
+  `ads_finding_responses`; no hace falta respuesta nueva). T3 y T4: textos de «Ya lo sabía» y «Falsa alarma».
+- Tarea propuesta visible en la tarjeta («Tarea propuesta, pendiente de aprobar ↓», enlace a la banda).
+- Quien no puede aprobar ve «tareas esperando aprobación» y no le cuentan como pendiente (`todayHeadline`, `canApprove`).
+- T6: «N cuentas sin vigilar porque falló nuestra descarga de datos». T7: «Por decidir (8 de 12)».
+- F4: Cartera enseña el gasto y las conversiones de ayer (solo con el día completo) y la tendencia de 7 días (solo con
+  los 7 anteriores completos): `PortfolioRow.yesterday` y `conv7Prev` (aditivo en `views.ts`). La ficha de la cuenta es
+  del lote 5A: no se toca aquí.
+- F2: filtros y orden de Cartera en la URL (`carteraFromQuery` / `carteraToQuery`) con `history.replaceState`, sin
+  volver a pedir la página al servidor en cada tecla. F9: «Volver a la cuenta» fuera de Mes (los otros tres, de otros
+  lotes).
+- U26: `Explain` (`ADS/explain.tsx`), un `<details>` nativo que se abre con el dedo y el teclado, en vez de `title`.
+
+**No verificado.** El aspecto real (desplegables dentro de celdas de una tabla de 1.220 px), `useGrouping: 'always'` en
+navegadores antiguos (si no lo entienden, agrupan como antes) y que `history.replaceState` mantenga `useSearchParams`
+sincronizado en Next 16 (documentado desde 14.1).

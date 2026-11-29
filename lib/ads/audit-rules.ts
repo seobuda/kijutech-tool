@@ -8,7 +8,7 @@
 // el responsable». Un grupo de datos que no se pudo leer deja sus controles en «no comprobado» con el error.
 import { addDays } from '@/lib/ads/rules';
 import { CITIES, NATIONAL_WORDS, PROVINCES } from '@/lib/ads/places-es';
-import { AUDIT_CONTROLS, CONTROL_INFO, FICHA_FACT_LABEL, type AuditControl, type AuditResponse, type AuditStatus, type FichaFact, type Risk } from '@/lib/ads/audit-labels';
+import { AUDIT_CONTROLS, AUDIT_RESPONSE_LABEL, AUDIT_STATUS_LABEL, CONTROL_INFO, FICHA_FACT_LABEL, TANDA_LABEL, type AuditControl, type AuditResponse, type AuditStatus, type FichaFact, type Risk } from '@/lib/ads/audit-labels';
 import type { AdTypeRow, AuditCampaign, AutomationRow, CallAssetRow, ExclusionRow, GeoNameRow, GeoTargetRow, MigrationRow, NetworkRow, RecommendationRow, RecSubscriptionRow, SearchTermRow, UserLocationRow } from '@/lib/ads/audit-queries';
 import type { Thresholds } from '@/lib/ads/thresholds';
 import { countsMany } from '@/lib/ads/finding-rules';
@@ -997,23 +997,26 @@ export function guionTop<T extends GuionItem>(items: T[], n = 3): T[] {
     .slice(0, n);
 }
 
-/** Informe de auditoría en texto (INF-05): por tandas, con el gasto expuesto. Para copiar; no se envía a nadie. */
+/**
+ * Informe de auditoría en texto (INF-05): por bloques, con el gasto en riesgo. Para copiar; no se envía a nadie.
+ * 5C: con las palabras del glosario (bloques, «a corregir», «no comprobado») y la respuesta con su nombre, no su clave.
+ */
 export function auditReportText(input: { accountName: string; date: string; currency: string | null; items: { control: string; status: AuditStatus; needsConfirmation: boolean; title: string; lines: string[]; todo: string[]; exposure: number | null; response: string | null }[] }): string {
   const out = [`Auditoría de higiene · ${input.accountName} · ${input.date}`, ''];
   const exp = input.items.filter((i) => i.status === 'mal').reduce((s, i) => s + (i.exposure ?? 0), 0);
   const s = auditSummary(input.items);
-  out.push(`Resumen: ${s.mal} mal, ${s.confirmar} por confirmar con el responsable, ${s.bien} bien, ${s.no_comprobado} sin comprobar. Gasto expuesto (30 días, aproximado y sin sumar solapes): ${money(exp, input.currency)}.`, '');
+  out.push(`Resumen: ${s.mal} ${AUDIT_STATUS_LABEL.mal}, ${s.confirmar} por confirmar con el responsable, ${s.bien} bien, ${s.no_comprobado} ${AUDIT_STATUS_LABEL.no_comprobado}. Gasto en riesgo (30 días, aproximado y sin sumar solapes): ${money(exp, input.currency)}.`, '');
   for (const t of [0, 1, 2, 3]) {
     const list = input.items.filter((i) => CONTROL_INFO[i.control as AuditControl]?.tanda === t);
     if (!list.length) continue;
-    out.push(`## Tanda ${t}`);
+    out.push(`## ${TANDA_LABEL[t] ?? `Bloque ${t + 1}`}`);
     for (const i of list) {
-      const mark = i.status === 'mal' ? (i.needsConfirmation ? 'CONFIRMAR' : 'MAL') : i.status === 'bien' ? 'BIEN' : 'SIN COMPROBAR';
-      out.push(`- [${mark}] ${CONTROL_INFO[i.control as AuditControl]?.label ?? i.control}: ${i.title}${i.exposure ? ` (${money(i.exposure, input.currency)})` : ''}${i.response ? ` · respuesta: ${i.response}` : ''}`);
+      const mark = i.status === 'mal' ? (i.needsConfirmation ? 'CONFIRMAR' : 'A CORREGIR') : i.status === 'bien' ? 'BIEN' : 'NO COMPROBADO';
+      out.push(`- [${mark}] ${CONTROL_INFO[i.control as AuditControl]?.label ?? i.control}: ${i.title}${i.exposure ? ` (${money(i.exposure, input.currency)})` : ''}${i.response ? ` · respuesta: ${AUDIT_RESPONSE_LABEL[i.response as AuditResponse] ?? i.response}` : ''}`);
       if (i.status === 'mal') for (const td of i.todo.slice(0, 3)) out.push(`    Qué hacer: ${td}`);
     }
     out.push('');
   }
-  out.push('Tanda 4 (pruebas): sin controles en este paso.', 'La herramienta no cambia nada en Google Ads: cada corrección se aplica a mano.');
+  out.push('La herramienta no cambia nada en Google Ads: cada corrección se aplica a mano.');
   return out.join('\n');
 }

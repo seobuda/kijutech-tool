@@ -7,6 +7,9 @@ import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { todayView } from '@/lib/ads/views';
 import { shadowBadge } from '@/lib/ads/diagnosis-views';
 import { coverageLine, todayCounts, todayHeadline, type TodayBand } from '@/lib/ads/hoy-cartera';
+import { when } from '@/lib/ads/format';
+import { changeLabel, GLOSSARY, HEALTH_LABEL as HEALTH_WORD, ownSourcesDownText, SHADOW } from '@/lib/ads/glossary';
+import type { FindingView } from '@/lib/ads/views';
 import { FindingCard } from './finding-card';
 import { canApproveAdsTasks, filterTodayView, myFindingIds, tasksTodayView } from '@/lib/ads/avisos-views';
 import { TaskProposals } from './task-proposals';
@@ -14,7 +17,7 @@ import { TaskProposals } from './task-proposals';
 export const dynamic = 'force-dynamic';
 
 const HEALTH_TONE = { sana: 'success', atrasada: 'warning', caida: 'danger', sin_datos: 'neutral' } as const;
-const HEALTH_LABEL = { sana: 'al día', atrasada: 'atrasada', caida: 'caída', sin_datos: 'sin datos' } as const;
+const HEALTH_LABEL = HEALTH_WORD as Record<'sana' | 'atrasada' | 'caida' | 'sin_datos', string>;
 const ACTOR_LABEL: Record<string, string> = { agencia: 'agencia', cliente: 'cliente', google: 'Google', herramienta: 'herramienta', desconocido: '—' };
 const HEADLINE_TONE = { danger: 'border-destructive/40 bg-destructive-soft', warning: 'border-warning-strong/30 bg-warning-soft', success: 'bg-success-soft' } as const;
 
@@ -44,7 +47,12 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
   // B1 (Fable, tanda 4): con «Solo lo mío» las tareas por aprobar (que son de todos) no cuentan ni se pintan, y la
   // cabecera nunca sale en verde. B2: las cuentas con alguna regla «no comprobado» no se dan por comprobadas.
   const counts = todayCounts(view, mine ? 0 : proposals.length);
-  const headline = todayHeadline(counts, { checked: coverage.checked, total: coverage.total, evaluated: Boolean(view.evaluatedAt), mine: Boolean(mine), blindRules: view.unchecked.accounts });
+  // 5C: quien no puede aprobar ve «tareas esperando aprobación» y no le cuentan como pendiente suyo.
+  const headline = todayHeadline(counts, { checked: coverage.checked, total: coverage.total, evaluated: Boolean(view.evaluatedAt), mine: Boolean(mine), blindRules: view.unchecked.accounts, canApprove });
+  // 5C: la tarjeta de un hallazgo con tarea propuesta pendiente lo dice y enlaza a «Tareas por aprobar».
+  const proposed = new Set(mine ? [] : proposals.map((p) => p.findingId));
+  const card = (f: FindingView) => <FindingCard key={f.id} f={f} canEdit={canEdit} proposal={proposed.has(f.id) ? { href: '#tareas' } : null} />;
+  const shownDecide = view.decide.decisions.length + view.decide.fyi.length;
   const queueTotal = Object.values(counts).reduce((s, n) => s + n, 0);
   const unchecked = coverage.accounts.filter((a) => !a.checked);
   const actions = (
@@ -98,7 +106,8 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
               {/* Revisor: quien no es admin no ve el bloque técnico, pero tiene que saber que hay cuentas sin vigilar. */}
               {view.technical.length > 0 && (
                 <p className="text-xs font-medium text-warning-strong">
-                  {view.technical.length} fuente{view.technical.length > 1 ? 's' : ''} de datos propia{view.technical.length > 1 ? 's' : ''} sin datos: esas cuentas no se vigilan mientras tanto.{' '}
+                  {/* T6 (Fable, tanda 4): «fuente propia» es jerga nuestra; se dice en cuentas. */}
+                  {ownSourcesDownText(new Set(view.technical.map((f) => f.accountId ?? f.id)).size)}{' '}
                   {isAdmin ? (
                     <a className="underline" href="#tecnico">
                       Ver el detalle técnico
@@ -152,7 +161,7 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
             <p role="status" className="flex items-start gap-2 text-xs text-muted-foreground">
               <BellOff className="mt-0.5 size-3.5 shrink-0" aria-hidden />
               <span>
-                Modo sombra: los hallazgos se ven aquí, pero no se avisa por Telegram hasta que un administrador encienda los avisos
+                <strong>{SHADOW.notices}:</strong> {SHADOW.noticesText}
                 {isAdmin ? (
                   <>
                     {' '}
@@ -203,9 +212,7 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
             <Band id="urgente">
               <Section title={`Urgente (${view.urgent.length})`} description="Pierde dinero cada hora y tiene arreglo ahora: cuenta que no sirve, campaña parada o desbocada, página caída, rechazo en lo que más gasta.">
                 <div className="space-y-3">
-                  {view.urgent.map((f) => (
-                    <FindingCard key={f.id} f={f} canEdit={canEdit} />
-                  ))}
+                  {view.urgent.map(card)}
                 </div>
               </Section>
             </Band>
@@ -215,9 +222,7 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
             <Band id="vencido">
               <Section title={`Vencido (${view.overdue.length})`} description="Se esperaba, pospuso o dio por hecho, y la fecha ya pasó sin que desaparezca: decide de nuevo.">
                 <div className="space-y-3">
-                  {view.overdue.map((f) => (
-                    <FindingCard key={f.id} f={f} canEdit={canEdit} />
-                  ))}
+                  {view.overdue.map(card)}
                 </div>
               </Section>
             </Band>
@@ -225,22 +230,20 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
 
           {counts.por_decidir > 0 && (
             <Band id="por_decidir">
-              <Section title={`Por decidir (${counts.por_decidir})`} description="Como mucho 5 con decisión y 3 «para que lo sepas», de más a menos grave y dinero en riesgo.">
+              {/* T7 (Fable, tanda 4): con hallazgos plegados, el título dice cuántos se ven de cuántos hay. */}
+              <Section
+                title={view.decide.below.length ? `Por decidir (${shownDecide} de ${counts.por_decidir})` : `Por decidir (${counts.por_decidir})`}
+                description="Como mucho 5 con decisión y 3 «para que lo sepas», de más a menos grave y dinero en riesgo. Los demás, plegados al final de esta banda."
+              >
                 <div className="space-y-3">
-                  {view.decide.decisions.map((f) => (
-                    <FindingCard key={f.id} f={f} canEdit={canEdit} />
-                  ))}
+                  {view.decide.decisions.map(card)}
                   {view.decide.fyi.length > 0 && <h3 className="pt-2 text-sm font-semibold">Para que lo sepas</h3>}
-                  {view.decide.fyi.map((f) => (
-                    <FindingCard key={f.id} f={f} canEdit={canEdit} />
-                  ))}
+                  {view.decide.fyi.map(card)}
                   {view.decide.below.length > 0 && (
                     <details className="rounded-lg border border-dashed p-3">
                       <summary className="cursor-pointer text-sm text-muted-foreground">{view.decide.below.length} más de menor prioridad</summary>
                       <div className="mt-3 space-y-3">
-                        {view.decide.below.map((f) => (
-                          <FindingCard key={f.id} f={f} canEdit={canEdit} />
-                        ))}
+                        {view.decide.below.map(card)}
                       </div>
                     </details>
                   )}
@@ -280,11 +283,9 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
 
           {view.waiting.length > 0 && (
             <Band id="esperando">
-              <Section title={`Esperando a terceros (${view.waiting.length})`} description="Esperando al cliente o con un encargo abierto. Vuelven como vencidos si llega la fecha y siguen ahí.">
+              <Section title={`Esperando a terceros (${view.waiting.length})`} description="Esperando al cliente o con una tarea abierta en ClickUp. Vuelven como vencidos si llega la fecha y siguen ahí.">
                 <div className="space-y-3">
-                  {view.waiting.map((f) => (
-                    <FindingCard key={f.id} f={f} canEdit={canEdit} />
-                  ))}
+                  {view.waiting.map(card)}
                 </div>
               </Section>
             </Band>
@@ -297,9 +298,7 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
                   <Hourglass className="size-4" aria-hidden /> En seguimiento ({view.following.length}): dados por arreglados y pendientes de confirmar, pospuestos y «ya lo sabía»
                 </summary>
                 <div className="mt-3 space-y-3">
-                  {view.following.map((f) => (
-                    <FindingCard key={f.id} f={f} canEdit={canEdit} />
-                  ))}
+                  {view.following.map(card)}
                 </div>
               </details>
             </Band>
@@ -310,7 +309,7 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
               <span className="flex items-start gap-2">
                 <Stethoscope className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
                 <span>
-                  <strong>Diagnóstico de caídas {diag.enabled ? '(encendido)' : 'en sombra'}.</strong>{' '}
+                  <strong>{diag.enabled ? SHADOW.diagnosisOn : SHADOW.diagnosisTesting}.</strong>{' '}
                   {diag.wouldAlert ? `${diag.wouldAlert} caída${diag.wouldAlert > 1 ? 's' : ''} con su porqué en 14 días${diag.pending ? `; te falta${diag.pending > 1 ? 'n' : ''} ${diag.pending} por puntuar` : '; todas puntuadas'}.` : 'Ninguna caída de leads o subida de CPL en 14 días.'}
                 </span>
               </span>
@@ -326,10 +325,10 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
                 {changes.map((c, i) => (
                   <li key={i} className="flex flex-wrap items-center justify-between gap-2 px-5 py-2">
                     <span>
-                      <span className="font-medium">{c.accountName}</span> · {c.resourceType ?? 'cambio'} {c.operation ? `(${c.operation.toLowerCase()})` : ''}
+                      <span className="font-medium">{c.accountName}</span> · {changeLabel(c.resourceType, c.operation)}
                     </span>
                     <span className="text-xs text-muted-foreground">
-                      {new Date(c.changeAt).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · {c.userEmail || '—'} <Badge tone="outline">{ACTOR_LABEL[c.actorClass] ?? c.actorClass}</Badge>
+                      {when(c.changeAt)} · {c.userEmail || '—'} <Badge tone="outline">{ACTOR_LABEL[c.actorClass] ?? c.actorClass}</Badge>
                     </span>
                   </li>
                 ))}
@@ -341,7 +340,7 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
           {isAdmin && (
             <details id="tecnico" className="scroll-mt-20 rounded-xl border bg-card p-4 shadow-xs" open={view.technical.length > 0}>
               <summary className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
-                <Wrench className="size-4" aria-hidden /> Técnico (solo administración){view.technical.length ? `: ${view.technical.length} fuente${view.technical.length > 1 ? 's' : ''} sin datos` : ''}
+                <Wrench className="size-4" aria-hidden /> Técnico (solo administración){view.technical.length ? `: ${view.technical.length} descarga${view.technical.length > 1 ? 's' : ''} nuestra${view.technical.length > 1 ? 's' : ''} sin datos` : ''}
               </summary>
               <div className="mt-3 space-y-4">
                 <div className="grid gap-3 sm:grid-cols-3">
@@ -351,13 +350,11 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
                 </div>
                 {view.technical.length > 0 ? (
                   <div className="space-y-3">
-                    <p className="text-sm text-muted-foreground">Nuestras propias fuentes sin datos: mientras tanto, esas cuentas no se vigilan y sus reglas dicen «no comprobado».</p>
-                    {view.technical.map((f) => (
-                      <FindingCard key={f.id} f={f} canEdit={canEdit} />
-                    ))}
+                    <p className="text-sm text-muted-foreground">Descargas nuestras que fallaron: mientras tanto, esas cuentas no se vigilan y sus reglas dicen «no comprobado».</p>
+                    {view.technical.map(card)}
                   </div>
                 ) : (
-                  <p className="text-sm text-muted-foreground">Ninguna fuente propia caída. El detalle por cuenta está en Cartera y en Ajustes.</p>
+                  <p className="text-sm text-muted-foreground">Ninguna descarga nuestra caída. El detalle por cuenta está en Cartera y en Ajustes.</p>
                 )}
               </div>
             </details>
@@ -368,6 +365,19 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
               <Wrench className="size-3.5" aria-hidden /> Tienes acceso de lectura: para responder a los hallazgos hace falta permiso de edición.
             </p>
           )}
+
+          {/* 5C (U19): las palabras de esta pantalla, una para cada cosa. */}
+          <details className="rounded-xl border bg-card p-4 text-sm shadow-xs">
+            <summary className="cursor-pointer font-semibold">Palabras de esta pantalla</summary>
+            <dl className="mt-3 grid gap-x-4 gap-y-2 sm:grid-cols-[max-content_1fr]">
+              {GLOSSARY.map((g) => (
+                <div key={g.term} className="contents">
+                  <dt className="font-medium">{g.term}</dt>
+                  <dd className="text-muted-foreground">{g.meaning}</dd>
+                </div>
+              ))}
+            </dl>
+          </details>
         </>
       )}
     </PageContainer>
