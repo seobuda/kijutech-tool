@@ -661,7 +661,7 @@ function cpcAnomaly(a: PlanInput): PlanItemDraft[] {
   }
   const caps = a.data.topes?.ok ? (a.data.topes.rows ?? []) : [];
   const convTerms = a.terms.filter((t) => t.conversions > 0 && t.clicks > 0).map((t) => t.cost / t.clicks).sort((x, y) => x - y);
-  const p90 = convTerms.length >= 5 ? convTerms[Math.floor(0.9 * (convTerms.length - 1))] : null;
+  const p90 = convTerms.length >= 3 ? convTerms[Math.floor(0.9 * (convTerms.length - 1))] : null;
   for (const cap of caps.filter((x) => x.cpcCeiling !== null)) {
     const camps = live(a).filter((c) => c.biddingStrategyNativeId === cap.strategyNativeId);
     for (const c of camps) {

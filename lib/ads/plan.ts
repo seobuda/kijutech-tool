@@ -312,7 +312,7 @@ export async function buildPlanInput(tenantId: string, acc: AdsAccount, now: Dat
   const simProf = acc.simulated ? SIM_PLAN_PROFILE[acc.customerId] : null;
   const data: PlanInput['data'] = {};
   for (const r of await ps.planDataRows(tenantId, acc.id)) (data as Record<string, unknown>)[r.kind] = { ok: r.ok, error: r.error, syncedAt: r.syncedAt, rows: r.ok ? r.data : null };
-  const tuning = data.sintonia as unknown as { ok: boolean; rows: PlanInput['tuning'] } | undefined;
+  const tuning = (data as Record<string, unknown>).sintonia as { ok: boolean; rows: PlanInput['tuning'] } | undefined;
   delete (data as Record<string, unknown>).sintonia;
   const terms = await ps.termsFor(tenantId, acc.id, addDays(today, -90), addDays(today, -1));
   const extras = await ps.auditExtras(tenantId, acc.id);
