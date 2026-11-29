@@ -139,6 +139,7 @@ export async function experimentFromItem(tenantId: string, user: Who, itemId: st
   if (!it) throw new AdsPlanError('Ese elemento ya no existe.');
   if (it.risk !== 'R1' && it.risk !== 'R0') throw new AdsPlanError('Solo las recomendaciones de riesgo bajo se prueban por mitades (APR-03).');
   const camps = ((it.evidence as { campaignNativeIds?: string[] }).campaignNativeIds ?? []).map(String);
+  if ((await ps.listExperiments(tenantId, it.accountId)).some((x) => x.status === 'en_curso' && x.planItemId === it.id)) throw new AdsPlanError('Ya hay un experimento en curso para esta propuesta.');
   const e = await createExperiment(tenantId, user, it.accountId, { title: it.title, capability: it.capability, campaignNativeIds: camps, planItemId: it.id }, now);
   return { message: `Experimento creado: aplicar solo en ${e.treated.length} campaña(s) (${e.treated.join(', ')}); las otras ${e.control.length} quedan de control.` };
 }

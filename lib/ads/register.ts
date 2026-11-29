@@ -75,8 +75,10 @@ export function registerAdsCapabilities(): void {
       const day = zonedParts(new Date(), 'Europe/Madrid').date;
       const settings = await getSettingsRow(ctx.tenantId);
       if ((settings?.state as { lastLearningPass?: string } | undefined)?.lastLearningPass !== day) {
+        // Se marca al terminar: si falla, el siguiente trabajo del día lo reintenta.
+        const aprendizaje = await learningPass(ctx.tenantId);
         await patchSettingsState(ctx.tenantId, { lastLearningPass: day });
-        return { ...r, aprendizaje: await learningPass(ctx.tenantId) };
+        return { ...r, aprendizaje };
       }
       return r;
     }

@@ -362,6 +362,10 @@ describe('Google Ads · planificación con la base de datos (modo simulado, sin 
     expect(await collectApplied(tid, acc, new Date())).toBeGreaterThan(0);
     const [o] = await db.select().from(adsOutcomes).where(eq(adsOutcomes.sourceId, neg.id));
     expect(o).toMatchObject({ status: 'esperando', actionKey: 'bajar_presupuesto_capacidad' });
+    // Rehacer copia el «hecho» a un elemento nuevo: no se mide dos veces.
+    await runPlanning(tid, abog, { fresh: true });
+    await collectApplied(tid, acc, new Date());
+    expect((await db.select().from(adsOutcomes).where(and(eq(adsOutcomes.accountId, abog), eq(adsOutcomes.actionKey, 'bajar_presupuesto_capacidad')))).length).toBe(1);
     const later = new Date(Date.now() + 40 * 86_400_000);
     await evaluateDue(tid, later);
     const [o2] = await db.select().from(adsOutcomes).where(eq(adsOutcomes.id, o.id));

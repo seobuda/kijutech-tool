@@ -265,15 +265,24 @@ export async function updateReview(tenantId: string, id: string, patch: Partial<
 export async function createReview(review: typeof adsPlanReviews.$inferInsert, items: Omit<typeof adsPlanItems.$inferInsert, 'reviewId'>[]): Promise<string> {
   return db.transaction(async (tx) => {
     const prev = await tx.select().from(adsPlanReviews).where(and(eq(adsPlanReviews.accountId, review.accountId), eq(adsPlanReviews.status, 'abierta'))).for('update');
+    // Clave de copia: capacidad + entidad (si la hay; si no, también el título). Así una cifra que cambia en el título no
+    // vuelve a preguntar lo ya decidido (revisor, 9).
+    const keyOf = (it: { capability: string; entityKey?: string | null; title: string }) => (it.entityKey ? `${it.capability}|${it.entityKey}` : `${it.capability}||${it.title}`);
     const carry = new Map<string, AdsPlanItemRow>();
+    const drafts: AdsPlanItemRow[] = [];
     for (const p of prev) {
-      for (const it of await tx.select().from(adsPlanItems).where(eq(adsPlanItems.reviewId, p.id))) if (it.response || it.appliedAt) carry.set(`${it.capability}|${it.entityKey}|${it.title}`, it);
+      for (const it of await tx.select().from(adsPlanItems).where(eq(adsPlanItems.reviewId, p.id))) {
+        if (it.kind === 'borrador') drafts.push(it);
+        else if (it.response || it.appliedAt) carry.set(keyOf(it), it);
+      }
       await tx.update(adsPlanReviews).set({ status: 'sustituida' }).where(eq(adsPlanReviews.id, p.id));
     }
     const [r] = await tx.insert(adsPlanReviews).values(review).returning({ id: adsPlanReviews.id });
+    // Los borradores de anuncio se piden a mano y las reglas no los regeneran: pasan a la revisión nueva (revisor, 3).
+    for (const d of drafts) await tx.update(adsPlanItems).set({ reviewId: r.id }).where(eq(adsPlanItems.id, d.id));
     if (items.length) {
       const rows = items.map((it) => {
-        const old = carry.get(`${it.capability}|${it.entityKey}|${it.title}`);
+        const old = carry.get(keyOf(it));
         return { ...it, reviewId: r.id, ...(old ? { response: old.response, responseReason: old.responseReason, respondedBy: old.respondedBy, respondedAt: old.respondedAt, appliedAt: old.appliedAt, appliedEvent: old.appliedEvent, history: old.history } : {}) };
       });
       for (let i = 0; i < rows.length; i += 200) await tx.insert(adsPlanItems).values(rows.slice(i, i + 200));
@@ -305,6 +314,16 @@ export async function insertItem(values: typeof adsPlanItems.$inferInsert): Prom
 export async function insertOutcome(values: typeof adsOutcomes.$inferInsert): Promise<boolean> {
   const r = await db.insert(adsOutcomes).values(values).onConflictDoNothing({ target: [adsOutcomes.sourceKind, adsOutcomes.sourceId] }).returning({ id: adsOutcomes.id });
   return r.length > 0;
+}
+
+/** ¿Ya hay un resultado de esta acción aplicada ese día en la cuenta? (una propuesta copiada a otra revisión no cuenta dos veces) */
+export async function outcomeExists(tenantId: string, accountId: string, actionKey: string, appliedOn: string, capability: string): Promise<boolean> {
+  const [r] = await db
+    .select({ id: adsOutcomes.id })
+    .from(adsOutcomes)
+    .where(and(eq(adsOutcomes.tenantId, tenantId), eq(adsOutcomes.accountId, accountId), eq(adsOutcomes.actionKey, actionKey), eq(adsOutcomes.appliedOn, appliedOn), eq(adsOutcomes.capability, capability)))
+    .limit(1);
+  return Boolean(r);
 }
 
 export async function dueOutcomes(tenantId: string, today: string): Promise<AdsOutcomeRow[]> {

@@ -440,7 +440,8 @@ export async function collectApplied(tenantId: string, acc: AdsAccount, now: Dat
       const camps = ((it.evidence as { campaignNativeIds?: string[] }).campaignNativeIds ?? []).map(String);
       if (!appliedAt) {
         const re = RESOURCE_FOR_ACTION[((it.evidence as { actionKey?: string }).actionKey ?? '') as string];
-        const hit = re ? changes.find((c) => c.changeAt > it.createdAt && (!camps.length || (c.campaignNativeId && camps.includes(c.campaignNativeId))) && re.test(c.resourceType ?? '')) : null;
+        // Solo con campañas concretas: sin ellas, cualquier cambio de la agencia «aplicaría» la propuesta (revisor, 5).
+        const hit = re && camps.length ? changes.find((c) => c.changeAt > it.createdAt && c.campaignNativeId && camps.includes(c.campaignNativeId) && re.test(c.resourceType ?? '')) : null;
         if (hit) {
           appliedAt = hit.changeAt;
           ev = `${hit.resourceType ?? 'cambio'} de ${hit.userEmail ?? 'la agencia'}`.slice(0, 300);
@@ -449,6 +450,9 @@ export async function collectApplied(tenantId: string, acc: AdsAccount, now: Dat
       }
       if (!appliedAt) continue;
       const pred = it.prediction as { ventanaDias?: number };
+      const actionKey = ((it.evidence as { actionKey?: string }).actionKey ?? it.capability).toString();
+      // La misma propuesta copiada a una revisión nueva tiene otro id: no se mide dos veces (revisor, 1).
+      if (await ps.outcomeExists(tenantId, acc.id, actionKey.slice(0, 60), zonedParts(appliedAt, tz).date, it.capability.slice(0, 16))) continue;
       if (await registerOutcome(tenantId, { accountId: acc.id, sourceKind: 'plan', sourceId: it.id, capability: it.capability, actionKey: ((it.evidence as { actionKey?: string }).actionKey ?? it.capability).toString(), risk: it.risk, title: it.title, campaignNativeIds: camps, prediction: it.prediction, appliedOn: zonedParts(appliedAt, tz).date, windowDays: Number(pred.ventanaDias ?? t.evalVentanaDias) || t.evalVentanaDias })) n++;
     }
   }
@@ -529,7 +533,13 @@ export async function closeExperiments(tenantId: string, now = new Date()): Prom
     const ta = await ps.windowTotals(e.accountId, e.treated, after.from, after.to);
     const cb = await ps.windowTotals(e.accountId, e.control, before.from, before.to);
     const ca = await ps.windowTotals(e.accountId, e.control, after.from, after.to);
-    const ev = evaluateOutcome({ before: tb, after: ta, control: { before: cb, after: ca }, experiment: true, expect: { metric: 'cpl', low: -0.5, high: 0 } });
+    // Sin cobertura en las dos ventanas no hay veredicto (revisor, 4): se cierra «sin datos».
+    if (tb.days < days * 0.8 || ta.days < days * 0.8 || tb.cost <= 0 || cb.cost <= 0) {
+      await ps.updateExperiment(tenantId, e.id, { status: 'terminado', result: { verdict: null, note: `Sin datos suficientes: ${tb.days} y ${ta.days} días completos de ${days}; sin veredicto.` } });
+      n++;
+      continue;
+    }
+    const ev =evaluateOutcome({ before: tb, after: ta, control: { before: cb, after: ca }, experiment: true, expect: { metric: 'cpl', low: -0.5, high: 0 } });
     await ps.updateExperiment(tenantId, e.id, { status: 'terminado', result: { ...ev.measured, verdict: ev.verdict, note: ev.note } });
     await ps.insertOutcome({ tenantId, accountId: e.accountId, sourceKind: 'experimento', sourceId: e.id, capability: e.capability, actionKey: `experimento_${e.capability.toLowerCase()}`, risk: 'R1', title: e.title, campaignNativeIds: e.treated, prediction: { hipotesis: e.title, expect: { metric: 'cpl', low: -0.5, high: 0 } }, appliedOn: e.startsOn, windowDays: days, evalOn: e.endsOn, status: 'evaluado', verdict: ev.verdict, controlKind: 'experimento', measured: { ...ev.measured, note: ev.note, control: e.control }, evaluatedAt: now });
     n++;
@@ -580,7 +590,9 @@ export async function runPlanning(tenantId: string, accountId: string, opts: { n
   const metrics = await store.getSyncState(tenantId, acc.id, 'metricas');
   if (!structure?.lastOkAt || !metrics?.lastOkAt) return { skipped: 'esperando la primera descarga de estructura y métricas' };
   await ps.patchPlanAccount(tenantId, acc.id, { lastAttemptAt: now });
-  const cap = Number(row?.aiMonthlyCapUsd ?? 25) || 25;
+  // Un tope de 0 apaga la IA (no se sustituye por el de por defecto).
+  const capRaw = Number(row?.aiMonthlyCapUsd ?? 25);
+  const cap = Number.isFinite(capRaw) ? capRaw : 25;
   let pulled: Awaited<ReturnType<typeof refreshPlanData>>;
   let external: string[] = [];
   try {
