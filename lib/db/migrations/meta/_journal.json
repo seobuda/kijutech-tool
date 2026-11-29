@@ -666,6 +666,13 @@
       "when": 1799400000000,
       "tag": "0094_ads_juez_terminos_v2",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1799500000000,
+      "tag": "0095_ads_cupo_clases",
+      "breakpoints": true
     }
   ]
 }

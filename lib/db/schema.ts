@@ -5103,6 +5103,10 @@ export type SeoSourceRow = typeof seoSources.$inferSelect;
 
 export type AdsSettingsState = {
   lastMorningSync?: string;
+  // Lote 3A: pasadas de métricas por reloj, tope del histórico antiguo y consultas críticas en su versión mínima.
+  metricSlots?: Record<string, string>;
+  historyOpsPerDay?: number;
+  minimalQueries?: Record<string, string>;
   lastTest?: { at: string; ok: boolean; message: string; accounts?: number };
 };
 
@@ -5229,6 +5233,10 @@ export const adsApiUsage = pgTable(
     operations: integer('operations').notNull().default(0),
     errors: integer('errors').notNull().default(0),
     lastError: text('last_error'),
+    // --- Lote 3A «Cupo y descarga» (29 nov 2026, migración 0095): operaciones por clase y tipo de trabajo, y las aplazadas
+    // por su techo ({ vigilancia: { latido: 12 }, diaria: {…}, fondo: {…}, aplazadas: {…} }; lib/ads/quota.ts).
+    byKind: jsonb('by_kind').$type<Record<string, Record<string, number>>>().notNull().default({}),
+    // --- fin lote 3A
     updatedAt: timestamp('updated_at').notNull().defaultNow()
   },
   (table) => [primaryKey({ name: 'ads_api_usage_pk', columns: [table.tenantId, table.day] })]
