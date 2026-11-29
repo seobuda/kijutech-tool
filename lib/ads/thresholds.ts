@@ -55,6 +55,21 @@ export type Thresholds = {
   terminosNgramaFactorCpl: number;
   /** Paso 4: suelo de la similitud «alta» de embeddings (el umbral real es relativo a la cuenta). */
   terminosSimSuelo: number;
+  // --- Paso 6 (diagnóstico con el porqué, diseño «Paso diagnostico») ---
+  /** Probabilidad máxima (binomial negativa) de ver tan pocos leads si nada hubiera cambiado. La propone la calibración. */
+  diagAlfa: number;
+  /** z robusto (mediana y MAD del mismo día de la semana) a partir del que una caída de clics es anomalía. */
+  diagZ: number;
+  /** Cambio relativo mínimo (0,30 = −30 % de leads o +30 % de CPL) además del estadístico. */
+  diagMinCambio: number;
+  /** Leads perdidos mínimos en la semana (frente a lo esperado) para hablar. */
+  diagMinLeads: number;
+  /** Peso de un cambio: parte del gasto que tocan las entidades cambiadas para ser causa candidata (4.2, paso 3). */
+  diagPesoCambio: number;
+  /** Presupuesto de atención del hallazgo 13: avisos al día en toda la agencia (calibración con 90 días). */
+  diagMaxPorDia: number;
+  /** PRO-09: parte de las cuentas con anomalía el mismo día para hablar de causa común. */
+  diagComunPct: number;
 };
 
 export const DEFAULT_THRESHOLDS: Thresholds = {
@@ -90,7 +105,14 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
   terminosNuevoPctDia: 0.2,
   terminosNgramaMinTerminos: 3,
   terminosNgramaFactorCpl: 3,
-  terminosSimSuelo: 0.5
+  terminosSimSuelo: 0.5,
+  diagAlfa: 0.01,
+  diagZ: 3.5,
+  diagMinCambio: 0.3,
+  diagMinLeads: 2,
+  diagPesoCambio: 0.2,
+  diagMaxPorDia: 1,
+  diagComunPct: 0.3
 };
 
 /** Límites de cada umbral editable en Ajustes (min, max) y su texto. */
@@ -127,7 +149,14 @@ export const THRESHOLD_LIMITS: Record<keyof Thresholds, { min: number; max: numb
   terminosNuevoPctDia: { min: 0.05, max: 1, label: 'Términos · hallazgo 9: parte del gasto del día que se lleva un término nuevo' },
   terminosNgramaMinTerminos: { min: 2, max: 50, label: 'Términos · fragmento sin resultado: términos mínimos' },
   terminosNgramaFactorCpl: { min: 1, max: 20, label: 'Términos · fragmento sin resultado: gasto mínimo (× CPL máximo)' },
-  terminosSimSuelo: { min: 0, max: 0.95, label: 'Términos · embeddings: suelo de la similitud «alta» (solo evita el juez)' }
+  terminosSimSuelo: { min: 0, max: 0.95, label: 'Términos · embeddings: suelo de la similitud «alta» (solo evita el juez)' },
+  diagAlfa: { min: 0.0001, max: 0.1, label: 'Diagnóstico · probabilidad máxima de una caída de leads así por azar (α)' },
+  diagZ: { min: 2, max: 10, label: 'Diagnóstico · z robusto de una caída de clics (mediana y MAD del mismo día)' },
+  diagMinCambio: { min: 0.1, max: 0.9, label: 'Diagnóstico · cambio relativo mínimo (0,30 = −30 % de leads o +30 % de CPL)' },
+  diagMinLeads: { min: 1, max: 100, label: 'Diagnóstico · leads perdidos mínimos en la semana' },
+  diagPesoCambio: { min: 0.05, max: 1, label: 'Diagnóstico · parte del gasto que debe tocar un cambio para ser causa' },
+  diagMaxPorDia: { min: 0.2, max: 20, label: 'Diagnóstico · avisos de caída al día en toda la agencia (presupuesto de atención)' },
+  diagComunPct: { min: 0.1, max: 1, label: 'Diagnóstico · parte de las cuentas con anomalía el mismo día para «causa común»' }
 };
 
 /** Umbrales guardados (parciales y quizá mal formados) → umbrales completos dentro de sus límites. */

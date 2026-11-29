@@ -53,7 +53,9 @@ export const ADS_JOB = {
   // Paso 3: auditoría de higiene de entrada y su vigilancia diaria (lib/ads/audit.ts).
   auditar: 'ads.auditar',
   // Paso 4: lote de términos (descarga, cierre por historial, hallazgo 9 y lote; lib/ads/terms.ts).
-  terminos: 'ads.terminos'
+  terminos: 'ads.terminos',
+  // Paso 6: diagnóstico con el porqué en modo sombra (lib/ads/diagnostics.ts), de toda la agencia a la vez.
+  diagnostico: 'ads.diagnostico'
 } as const;
 
 /** Procesos periódicos por cuenta de Ads (scopeType «cuenta», scopeId = id de ads_accounts) y su frecuencia. */
@@ -166,6 +168,9 @@ export async function syncSchedules(tenantId: string): Promise<void> {
   const simulatedMode = row?.authMode === 'sim';
   if (on) await ensureScheduleIfMissing(tenantId, ADS_JOB.descubrir, '', 1440, new Date());
   else await disableSchedule(tenantId, ADS_JOB.descubrir, '', true);
+  // Paso 6: el diagnóstico es de toda la agencia (PRO-09 mira todas las cuentas a la vez): un proceso con scopeId «».
+  if (on) await ensureScheduleIfMissing(tenantId, ADS_JOB.diagnostico, '', 120, new Date());
+  else await disableSchedule(tenantId, ADS_JOB.diagnostico, '', true);
   for (const acc of await store.listAccounts(tenantId)) {
     // En modo simulado solo se siguen las simuladas; con la credencial real, nunca las simuladas.
     const follow = on && acc.tracked && acc.simulated === simulatedMode;

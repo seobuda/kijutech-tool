@@ -1,0 +1,215 @@
+import 'server-only';
+
+// Módulo Google Ads · paso 6: el diagnóstico con el porqué, en modo sombra (diseño «Paso diagnostico»). Sin llamadas a
+// Google salvo la curva de madurez (1 operación de lectura por cuenta y semana). Por cada pasada (trabajo
+// «ads.diagnostico», cada 2 h; solo hace algo con datos nuevos):
+//   1. Foto de cada cuenta seguida: métricas con la cuota (ext), conversiones por acción, cambios, estados, calendario
+//      (Google, festivos, cierres, negocio del cliente: ads_diag_events, el calendario del núcleo vía externalEvents() y,
+//      en simulado, el de sim.ts), hallazgos abiertos de las otras reglas (hechos) y curva de madurez.
+//   2. Detección en todas (PRO-02, PRO-03) → cuántas tienen anomalía hoy (PRO-09, causa común).
+//   3. Árbol completo de cada una (lib/ads/diagnosis.ts) → ads_diagnoses (lo que habría avisado).
+//   4. Interruptor (ads_settings.state.diagnosis.enabled, admin): apagado = SOMBRA, nada sale ni se ve en Hoy; encendido =
+//      hallazgo 13 «caida_leads» con su ciclo de vida normal (findings.applyRuleResults).
+//   5. Una vez por semana, la calibración con 90 días de histórico (propuesta de umbral, nunca automática).
+import { addDays, sourceHealth, zonedParts, type SourceHealth } from '@/lib/ads/rules';
+import { calibrateDiagnosis, detect, diagnose, HARD_FACT_KINDS, lagCurve, type Calibration, type DiagEvent, type DiagInput, type Diagnosis } from '@/lib/ads/diagnosis';
+import { DQ, parseConversionLag } from '@/lib/ads/diagnosis-queries';
+import * as ds from '@/lib/ads/diagnosis-store';
+import * as fs from '@/lib/ads/findings-store';
+import { applyRuleResults, thresholdsOf } from '@/lib/ads/findings';
+import { getSettingsRow, listAccounts, listSyncStates } from '@/lib/ads/store';
+import { connectionFor } from '@/lib/ads/settings';
+import { AdsApiError, runQuery } from '@/lib/ads/client';
+import { simDiagEvents } from '@/lib/ads/sim';
+import { externalEvents } from '@/lib/core/capabilities';
+import { reportError } from '@/lib/core/errors';
+import type { FindingDraft, RuleResult } from '@/lib/ads/finding-rules';
+import type { AdsAccount, AdsSettingsRow, AdsSyncStateRow } from '@/lib/db/schema';
+
+const DEFAULT_TZ = 'Europe/Madrid';
+/** Días de historia que se cargan: 90 de calibración + hasta 26 semanas de línea base + la semana. */
+const HISTORY_DAYS = 290;
+const LAG_EVERY_DAYS = 7;
+const CALIBRATE_EVERY_DAYS = 7;
+
+export type DiagnosisState = {
+  enabled?: boolean;
+  enabledAt?: string | null;
+  enabledBy?: string | null;
+  lastRunAt?: string | null;
+  calibration?: Calibration | null;
+};
+export const diagnosisState = (row: AdsSettingsRow | null): DiagnosisState => ((row?.state as { diagnosis?: DiagnosisState } | undefined)?.diagnosis ?? {}) as DiagnosisState;
+
+async function patchDiagnosisState(tenantId: string, row: AdsSettingsRow | null, patch: Partial<DiagnosisState>): Promise<void> {
+  await fs.patchSettingsState(tenantId, { diagnosis: { ...diagnosisState(row), ...patch } });
+}
+
+/** Enciende o apaga el hallazgo 13 (admin). Al apagarlo, los hallazgos 13 vivos se cierran: vuelve a la sombra. */
+export async function setDiagnosisEnabled(tenantId: string, on: boolean, who: string): Promise<void> {
+  const row = await getSettingsRow(tenantId);
+  await patchDiagnosisState(tenantId, row, { enabled: on, enabledAt: new Date().toISOString(), enabledBy: who });
+  if (!on) {
+    for (const f of await fs.listFindings(tenantId)) if (f.kind === 'caida_leads' && (f.status === 'abierto' || f.status === 'silenciado')) await fs.updateFinding(tenantId, f.id, { status: 'resuelto', resolvedAt: new Date() });
+  }
+}
+
+/** Guarda la calibración de umbral propuesta como los umbrales de partida (admin, APR-07: la aprueba una persona). */
+export async function saveCalibration(tenantId: string, calibration: Calibration): Promise<void> {
+  const row = await getSettingsRow(tenantId);
+  await patchDiagnosisState(tenantId, row, { calibration });
+}
+
+const healthOf = (states: AdsSyncStateRow[], accountId: string, now: Date, hour: number): DiagInput['health'] => {
+  const out: DiagInput['health'] = {};
+  for (const src of ['metricas', 'estructura', 'cambios'] as const) {
+    const st = states.find((s) => s.scopeKey === accountId && s.source === src);
+    out[src] = sourceHealth(st ? { source: src, lastOkAt: st.lastOkAt, consecutiveFailures: st.consecutiveFailures, expectedEveryMinutes: st.expectedEveryMinutes } : null, now, { localHour: hour }).health as SourceHealth;
+  }
+  return out;
+};
+
+/** Curva de madurez de la cuenta: se pide a Google una vez por semana (1 operación de lectura). Sin ella, plana. */
+async function refreshLag(tenantId: string, acc: AdsAccount, today: string, now: Date): Promise<void> {
+  const rows = await ds.lagRows(acc.id);
+  const fresh = rows.length && rows.every((r) => now.getTime() - r.computedAt.getTime() < LAG_EVERY_DAYS * 86_400_000);
+  if (fresh) return;
+  const { conn } = await connectionFor(tenantId);
+  if (!conn) return;
+  try {
+    const api = await runQuery(conn, acc.customerId, DQ.conversionLag(addDays(today, -90), addDays(today, -1)), { now });
+    await ds.saveLag(tenantId, acc.id, parseConversionLag(api), now);
+  } catch (e) {
+    // La consulta está sin verificar contra la v26: si Google la rechaza, la curva queda sin medir y se dice.
+    if (!(e instanceof AdsApiError)) reportError({ source: 'ads', area: 'diagnostico', tenantId, message: 'Google Ads: error interno al pedir la curva de madurez', error: e, severity: 'aviso' });
+  }
+}
+
+/** Foto de una cuenta para el árbol. */
+export async function buildDiagInput(tenantId: string, acc: AdsAccount, now: Date, settings: AdsSettingsRow | null, states: AdsSyncStateRow[]): Promise<DiagInput> {
+  const tz = acc.timeZone || DEFAULT_TZ;
+  const local = zonedParts(now, tz);
+  const today = local.date;
+  const from = addDays(today, -HISTORY_DAYS);
+  const raw = await ds.loadDiagRaw(acc.id, from, (d) => zonedParts(d, tz).date);
+  const events: DiagEvent[] = [];
+  for (const e of await ds.eventsFor(tenantId, acc.id, from, today)) events.push({ day: e.day, endDay: e.endDay, kind: e.kind as DiagEvent['kind'], title: e.title, measuredForLeads: e.measuredForLeads, scope: e.accountId ? 'cuenta' : 'agencia' });
+  // Calendario del núcleo (Estrategia: actualizaciones de Google y festivos de la agencia). Un fallo no rompe nada.
+  for (const e of await externalEvents(tenantId, addDays(today, -60), today).catch(() => [])) {
+    if (e.kind === 'festivo') events.push({ day: e.date, endDay: e.endDate, kind: 'festivo', title: e.title, measuredForLeads: false, scope: 'agencia' });
+    else if (e.kind === 'google') events.push({ day: e.date, endDay: e.endDate, kind: 'google', title: e.title, measuredForLeads: false, scope: 'agencia' });
+  }
+  if (acc.simulated) for (const e of simDiagEvents(acc.customerId, today)) events.push({ ...e, measuredForLeads: false, scope: 'cuenta' });
+  const facts = (await fs.liveFindings(tenantId, acc.id))
+    .filter((f) => f.status === 'abierto' && f.kind !== 'caida_leads' && f.kind !== 'lote_terminos')
+    .map((f) => ({ kind: f.kind, title: f.title, campaignNativeId: ((f.evidence as { campaignNativeId?: string | null }).campaignNativeId ?? null) as string | null, since: zonedParts(f.episodeStartedAt, tz).date }));
+  const flagged = new Set<string>();
+  for (const w of await ds.flaggedWindows(acc.id, addDays(today, -HISTORY_DAYS))) for (let d = w.from; d <= w.to && d < addDays(today, -7); d = addDays(d, 1)) flagged.add(d);
+  const lag = (await ds.lagRows(acc.id)).map((r) => ({ action: r.conversionAction, F: lagCurve(r.buckets ?? {}) })).filter((x): x is { action: string; F: number[] } => x.F !== null);
+  const goal = acc.clientId ? await fs.latestGoal(tenantId, acc.clientId) : null;
+  return {
+    accountId: acc.id,
+    name: acc.name ?? acc.customerId,
+    customerId: acc.customerId,
+    currency: acc.currency,
+    today,
+    ...raw,
+    events,
+    facts,
+    lag,
+    health: healthOf(states, acc.id, now, local.hour),
+    cplTarget: goal?.cplMax ? Number(goal.cplMax) : null,
+    flaggedDays: flagged,
+    peers: null,
+    t: thresholdsOf(settings)
+  };
+}
+
+export type DiagnosisRunSummary = { accounts: number; anomalous: number; wouldAlert: number; findings: number; skipped?: string; calibrated?: boolean };
+
+/**
+ * Una pasada del diagnóstico para todas las cuentas seguidas del modo actual. `force`: rehace el de hoy aunque ya exista
+ * (botón «Diagnosticar ahora»); sin él, solo las cuentas sin diagnóstico hoy o con «no comprobado».
+ */
+export async function runDiagnosis(tenantId: string, opts: { now?: Date; force?: boolean; calibrate?: boolean } = {}): Promise<DiagnosisRunSummary> {
+  const now = opts.now ?? new Date();
+  const settings = await getSettingsRow(tenantId);
+  if (!settings || settings.authMode === 'none') return { accounts: 0, anomalous: 0, wouldAlert: 0, findings: 0, skipped: 'Google Ads no está configurado' };
+  const sim = settings.authMode === 'sim';
+  const state = diagnosisState(settings);
+  const states = await listSyncStates(tenantId);
+  const accounts = (await listAccounts(tenantId, { simulated: sim })).filter((a) => a.tracked);
+  const inputs: { acc: AdsAccount; input: DiagInput; redo: boolean }[] = [];
+  for (const acc of accounts) {
+    const today = zonedParts(now, acc.timeZone || DEFAULT_TZ).date;
+    const prev = await ds.diagnosisOn(acc.id, today);
+    const redo = opts.force || !prev || prev.status === 'no_comprobado';
+    if (redo) await refreshLag(tenantId, acc, today, now);
+    inputs.push({ acc, input: await buildDiagInput(tenantId, acc, now, settings, states), redo });
+  }
+  // PRO-09: anomalías del día en todas las cuentas (detección barata), antes del árbol de cada una.
+  // Las que ya tienen un hecho duro propio (página caída, cuenta que no sirve…) no cuentan para la causa común.
+  const anomalous = inputs.filter((x) => detect(x.input).anomaly && !x.input.facts.some((f) => HARD_FACT_KINDS.has(f.kind) || f.kind === 'medicion_rota')).length;
+  const summary: DiagnosisRunSummary = { accounts: inputs.length, anomalous, wouldAlert: 0, findings: 0 };
+  for (const { acc, input, redo } of inputs) {
+    if (!redo) continue;
+    input.peers = { anomalous, total: inputs.length };
+    const d = diagnose(input);
+    // Cuenta en alta (7.3): las primeras 4 semanas solo interrupciones; lo demás va a la auditoría de entrada.
+    if (!acc.simulated && now.getTime() - acc.firstSeenAt.getTime() < 28 * 86_400_000 && d.wouldAlert) {
+      d.wouldAlert = false;
+      d.reason = 'cuenta en alta: las primeras 4 semanas solo hay interrupciones (7.3)';
+    }
+    if (d.wouldAlert) summary.wouldAlert++;
+    const id = await ds.upsertDiagnosis({ tenantId, accountId: acc.id, asOf: d.asOf, status: d.status, kpi: d.kpi, wouldAlert: d.wouldAlert, fyi: d.fyi, confidence: d.confidence, causeKind: d.causes[0]?.kind ?? null, title: d.title.slice(0, 300), exposure: d.exposure === null ? null : d.exposure.toFixed(2), currency: acc.currency, diagnosis: d as unknown as Record<string, unknown>, findingId: null });
+    if (state.enabled) {
+      const fid = await applyFinding(tenantId, acc, d, id, now);
+      if (fid) summary.findings++;
+    }
+  }
+  await patchDiagnosisState(tenantId, settings, { lastRunAt: now.toISOString() });
+  // Calibración semanal (o a petición) con 90 días de histórico.
+  const last = state.calibration?.at ? Date.parse(state.calibration.at) : 0;
+  if (inputs.length && (opts.calibrate || now.getTime() - last > CALIBRATE_EVERY_DAYS * 86_400_000)) {
+    await saveCalibration(tenantId, calibrateDiagnosis(inputs.map((x) => x.input), now));
+    summary.calibrated = true;
+  }
+  return summary;
+}
+
+/** Interruptor encendido: el diagnóstico pasa por el ciclo de vida normal de los hallazgos como el 13. */
+async function applyFinding(tenantId: string, acc: AdsAccount, d: Diagnosis, diagnosisId: string, now: Date): Promise<string | null> {
+  const result: RuleResult =
+    d.status === 'no_comprobado'
+      ? { outcome: 'no_comprobado', reason: d.reason, findings: [], dataThrough: null }
+      : {
+          outcome: d.wouldAlert ? 'hallazgo' : 'ok',
+          reason: d.reason,
+          dataThrough: d.window.to,
+          findings: d.wouldAlert ? [draftOf(d, diagnosisId)] : []
+        };
+  await fs.upsertRuleRun(tenantId, acc.id, 'caida_leads', result.outcome, result.reason, result.dataThrough, now);
+  await applyRuleResults(tenantId, acc, new Map([['caida_leads', result]]), now);
+  if (!d.wouldAlert) return null;
+  const live = (await fs.liveFindings(tenantId, acc.id)).find((f) => f.causeKey === d.causeKey.slice(0, 300));
+  if (live) await ds.setDiagnosisFinding(tenantId, diagnosisId, live.id);
+  return live?.id ?? null;
+}
+
+export function draftOf(d: Diagnosis, diagnosisId: string): FindingDraft {
+  return {
+    kind: 'caida_leads',
+    scope: 'cuenta',
+    campaignNativeId: null,
+    causeKey: d.causeKey.slice(0, 300),
+    channel: 'parte',
+    recipient: 'gestor',
+    severity: d.confidence === 'alta' ? 'alta' : 'media',
+    fyi: d.fyi,
+    title: d.title,
+    lines: [`Qué pasa. ${d.lines.que}`, `Por qué te lo digo ahora. ${d.lines.porQue}`, `Qué creo que es y qué he descartado. ${d.lines.creo}`, `Qué haría yo. ${d.lines.haria}`],
+    data: { diagnosisId },
+    exposure: d.exposure,
+    confidence: (d.confidence === 'posible' ? 'baja' : (d.confidence ?? 'baja')) as FindingDraft['confidence']
+  };
+}

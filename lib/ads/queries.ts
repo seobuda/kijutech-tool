@@ -29,7 +29,11 @@ export type QueryKey =
   // Paso 3: auditoría de higiene (consultas aisladas, lib/ads/audit-queries.ts).
   | AuditQueryKey
   // Paso 4: lote de términos (consultas aisladas, lib/ads/term-queries.ts).
-  | TermQueryKey;
+  | TermQueryKey
+  // Paso 6: diagnóstico (consulta aislada, lib/ads/diagnosis-queries.ts).
+  | DiagQueryKey;
+
+export type DiagQueryKey = 'diag_conversion_lag';
 
 export type TermQueryKey = 'terms_daily' | 'terms_match_source' | 'terms_pmax' | 'terms_keywords';
 
@@ -59,6 +63,8 @@ const q = (key: QueryKey, gaql: string, params: Record<string, string | number> 
 export const audq = (key: AuditQueryKey, gaql: string, params: Record<string, string | number> = {}): AdsQuery => q(key, gaql, params);
 /** Constructor para las consultas del lote de términos (paso 4), que viven en term-queries.ts. */
 export const termq = (key: TermQueryKey, gaql: string, params: Record<string, string | number> = {}): AdsQuery => q(key, gaql, params);
+/** Constructor para la consulta del diagnóstico (paso 6), que vive en diagnosis-queries.ts. */
+export const diagq = (key: DiagQueryKey, gaql: string, params: Record<string, string | number> = {}): AdsQuery => q(key, gaql, params);
 const assertYmd = (v: string) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new Error(`Fecha no válida para GAQL: ${v}`);
   return v;
@@ -161,7 +167,8 @@ export const Q = {
       `SELECT campaign.id, campaign.name, campaign.status, campaign.advertising_channel_type, segments.date,
        metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions, metrics.conversions_value,
        metrics.all_conversions, metrics.conversions_by_conversion_date, metrics.search_impression_share,
-       metrics.search_budget_lost_impression_share, metrics.search_rank_lost_impression_share
+       metrics.search_budget_lost_impression_share, metrics.search_rank_lost_impression_share,
+       metrics.search_top_impression_share
        FROM campaign WHERE segments.date BETWEEN '${assertYmd(from)}' AND '${assertYmd(to)}'`,
       { from, to }
     ),
@@ -455,7 +462,7 @@ export function parseCampaignDaily(rows: ApiRow[]): DailyCampaignRow[] {
       const c = obj(r.campaign);
       const m = obj(r.metrics);
       const ext: Record<string, number> = {};
-      for (const k of ['searchImpressionShare', 'searchBudgetLostImpressionShare', 'searchRankLostImpressionShare']) {
+      for (const k of ['searchImpressionShare', 'searchBudgetLostImpressionShare', 'searchRankLostImpressionShare', 'searchTopImpressionShare']) {
         const v = num(m[k]);
         if (v !== null) ext[k] = v;
       }

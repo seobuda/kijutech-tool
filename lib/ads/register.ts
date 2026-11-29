@@ -17,6 +17,7 @@ import { checkLandings } from '@/lib/ads/landing';
 import { runAudit } from '@/lib/ads/audit';
 import { closeByHistory, syncTerms } from '@/lib/ads/terms';
 import { registerAdsTermEvals } from '@/lib/ads/term-evals';
+import { runDiagnosis } from '@/lib/ads/diagnostics';
 import { patchSettingsState } from '@/lib/ads/findings-store';
 import { getSettingsRow } from '@/lib/ads/store';
 import { zonedParts } from '@/lib/ads/rules';
@@ -88,6 +89,11 @@ export function registerAdsCapabilities(): void {
       return last;
     }
   });
+
+  // --- Paso 6: diagnóstico con el porqué, en modo sombra (toda la agencia a la vez; sin red salvo la curva semanal) ---
+  registerJobKind({ kind: ADS_JOB.diagnostico, timeoutS: 600, maxConcurrent: 1, maxAttempts: 2, run: async (ctx) => summary(await runDiagnosis(ctx.tenantId)) });
+  registerProcess({ key: ADS_JOB.diagnostico, scopeType: 'cuenta', label: 'Google Ads: diagnóstico de caídas de leads con su porqué (modo sombra)', defaultEveryMinutes: 120, enqueue: () => ({ kind: ADS_JOB.diagnostico, priority: 7 }) });
+  // --- fin paso 6 ---
 
   registerProcess({ key: ADS_JOB.descubrir, scopeType: 'cuenta', label: 'Google Ads: cuentas de la MCC y vínculo con la ficha', defaultEveryMinutes: 1440, enqueue: () => ({ kind: ADS_JOB.descubrir, priority: 6 }) });
   for (const proc of ACCOUNT_PROCESSES) {
