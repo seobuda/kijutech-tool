@@ -163,12 +163,12 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     lane: 'Decidir',
     name: 'Respuestas, revisiones y objetivo provisional',
     description:
-      'Las ocho respuestas del gestor a un hallazgo (hecho, lo hago yo, esperando al cliente con fecha, el cliente lo quiere así con motivo, ya lo sabía, no es un problema con motivo, posponer 1/7/28 días como mucho 2 veces, encargar), «Marcar revisada» con nota de una línea (próxima según el nivel: A 7, B 14, C 30 días) y «Fijar objetivo provisional» (coste / conversiones primarias de los 90 días previos sin los 7 últimos; mínimo 15; congelado; nunca en nivel A).',
+      'Las ocho respuestas del gestor a un hallazgo (hecho, lo hago yo, esperando al cliente con fecha, el cliente lo quiere así con motivo, ya lo sabía, no es un problema con motivo, posponer 1/7/28 días como mucho 2 veces, encargar), «Marcar revisada» con nota de una línea (próxima según el nivel: A 7, B 14, C 30 días) y «Fijar objetivo provisional» (coste / conversiones primarias de los 90 días previos sin los 7 últimos; mínimo 15; congelado; nunca en nivel A). Mejora UX P0 (U3, 29 nov): «Deshacer» la última respuesta en la propia tarjeta y «Reabrir» un descartado en los cerrados de la ficha (quita el silencio y el descarte de la causa; lo resuelto por la herramienta no se reabre a mano), con rastro de quién y cuándo en la evidencia.',
     status: 'built',
     file: 'lib/ads/decisions.ts',
     when: 'Al pulsar los botones de Hoy y del expediente de la cuenta.',
     ai: 'Nada.',
-    code: 'Las respuestas ajustan presentación y silencios, nunca la detección ni los umbrales (investigación 7.4). «Encargar» crea el encargo por la fuente de trabajo del núcleo si la cuenta tiene cliente. Permisos: responder, revisar y fijar objetivo con «edit»; avisos, umbrales y «Evaluar ahora» con «admin». Nada escribe en Google Ads.',
+    code: 'Las respuestas ajustan presentación y silencios, nunca la detección ni los umbrales (investigación 7.4). «Encargar» crea el encargo por la fuente de trabajo del núcleo si la cuenta tiene cliente. Permisos: responder, deshacer o reabrir (reopenAdsFindingAction), revisar y fijar objetivo con «edit»; avisos, umbrales y «Evaluar ahora» con «admin». Nada escribe en Google Ads.',
     tables: ['ads_finding_responses', 'ads_account_reviews', 'ads_goals', 'ads_clients']
   },
   {
