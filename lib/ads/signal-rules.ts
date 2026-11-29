@@ -14,11 +14,13 @@ import {
   cname,
   dayValue,
   draft,
-  estimateK,
+  estimateKInfo,
   hourSum,
   isCallAction,
+  kText,
   money,
-  nbZeroProbability,
+  nbZeroRunProbability,
+  pctText,
   round2,
   ruleDefs,
   servesOnDay,
@@ -97,6 +99,21 @@ export function activeClosure(a: Pick<AccountInput, 'closures' | 'today'>): Clos
   return (a.closures ?? []).find((c) => c.plan !== 'seguir' && c.startsOn <= a.today && a.today <= addDays(c.endsOn, 1)) ?? null;
 }
 
+/**
+ * Mejora D1: media de cada día de la semana (0 = domingo) en los días de la base. Un día de la semana sin ningún día en
+ * la base toma la media plana `fallback`.
+ */
+export function weekdayMeans(days: string[], value: (d: string) => number, fallback: number): number[] {
+  const sum = [0, 0, 0, 0, 0, 0, 0];
+  const n = [0, 0, 0, 0, 0, 0, 0];
+  for (const d of days) {
+    const w = weekdayOf(d);
+    sum[w] += value(d);
+    n[w]++;
+  }
+  return sum.map((s, w) => (n[w] ? s / n[w] : fallback));
+}
+
 // --- Regla 5: el lead no llega al cliente (MED-17, MED-02, MED-03 firmas b y c) ----------------------------------------
 
 /**
@@ -139,8 +156,15 @@ export function ruleLeadDelivery(a: AccountInput): RuleResult {
   const rate = baseDays.length ? baseTotal / baseDays.length : 0;
   let heartbeat = false;
   if (run >= 2 && baseDays.length >= 14 && baseTotal >= a.t.leadsMinBase) {
-    const k = estimateK(baseDays.map((d) => ({ x: all(d), e: rate })), a.t.medicionKDefecto);
-    const p0 = nbZeroProbability(rate * run, k);
+    // Mejora D1: la esperanza de cada día es la media de SU día de la semana (un negocio sin leads en fin de semana no
+    // infla la dispersión ni hace raro un domingo a cero) y la racha se prueba día a día.
+    const byWd = weekdayMeans(baseDays, all, rate);
+    const eOf = (d: string) => byWd[weekdayOf(d)];
+    const ki = estimateKInfo(baseDays.map((d) => ({ x: all(d), e: eOf(d) })), a.t.medicionKDefecto);
+    const runDays: string[] = [];
+    for (let d = runFrom; d <= through; d = addDays(d, 1)) runDays.push(d);
+    const expectedRun = runDays.reduce((s, d) => s + eOf(d), 0);
+    const p0 = nbZeroRunProbability(runDays.map((d) => ({ e: eOf(d) })), ki.k);
     if (p0 < a.t.leadsAlfa) {
       heartbeat = true;
       let adsRun = 0;
@@ -163,7 +187,7 @@ export function ruleLeadDelivery(a: AccountInput): RuleResult {
           title: formsOk ? `El lead no llega: Google Ads contó ${Math.round(adsRun)} formulario${adsRun >= 2 ? 's' : ''} y al CRM no ha llegado ninguno en ${run} días` : `Ni el CRM ni Google Ads reciben formularios desde el ${fmtDay(runFrom)}: el formulario o la web pueden estar rotos`,
           lines: [
             `Ningún lead de ningún canal (anuncios, orgánico, directo) en el CRM del ${runFrom} al ${through}.`,
-            `Lo normal en sus 8 semanas anteriores: ${rate.toFixed(1)} al día; probabilidad de ${run} días a cero en una web sana: ${p0 < 0.0001 ? '< 0,01 %' : `${(p0 * 100).toFixed(2)} %`}.`,
+            `Lo normal en sus 8 semanas anteriores: ${rate.toFixed(1)} al día (${expectedRun.toFixed(1)} esperados en estos ${run} días según su día de la semana); probabilidad de ${run} días a cero en una web sana: ${pctText(p0)} (binomial negativa día a día, ${kText(ki)}).`,
             formsOk
               ? 'Firma (b), entrega: el formulario envía (Google lo cuenta) pero el lead no llega. Mira primero el webhook o la integración con el CRM y el correo de avisos (spam): es un lead pagado que el cliente no ha visto.'
               : forms.length
@@ -171,7 +195,7 @@ export function ruleLeadDelivery(a: AccountInput): RuleResult {
                 : 'La cuenta no mide formularios en Google Ads: no se puede separar entrega de formulario roto. Prueba el formulario tú mismo.',
             ...(noForm.length ? [`La prueba sin envío no encuentra formulario en ${noForm.length} página${noForm.length > 1 ? 's' : ''} con gasto (mira «página de destino caída»).`] : formChecks.length ? ['La prueba sin envío ve el formulario en las páginas con gasto: carga, pero eso no dice si envía.'] : [])
           ],
-          data: { branch: formsOk ? 'entrega' : 'formulario', run, runFrom, through, rate: round2(rate), p0, adsRun },
+          data: { branch: formsOk ? 'entrega' : 'formulario', run, runFrom, through, rate: round2(rate), expected: round2(expectedRun), p0, k: round2(ki.k), kSource: ki.source, adsRun },
           exposure: null,
           confidence: run >= 3 ? 'alta' : 'media'
         })
@@ -316,8 +340,11 @@ export function ruleCalls(a: AccountInput): RuleResult {
       } else {
         const rate = callsBase / clicksBase;
         const mu = clicksRun * rate;
-        const k = estimateK(baseDays.map((d) => ({ x: c(d), e: (clicks.get(d) ?? 0) * rate })), a.t.medicionKDefecto);
-        const p0 = nbZeroProbability(mu, k);
+        // Mejora D1: la racha se prueba día a día (esperanza de cada día = sus clics × la tasa de la base).
+        const ki = estimateKInfo(baseDays.map((d) => ({ x: c(d), e: (clicks.get(d) ?? 0) * rate })), a.t.medicionKDefecto);
+        const runDays: string[] = [];
+        for (let d = runFrom; d <= yesterday; d = addDays(d, 1)) runDays.push(d);
+        const p0 = nbZeroRunProbability(runDays.map((d) => ({ e: (clicks.get(d) ?? 0) * rate })), ki.k);
         const formsExpected = clicksBase > 0 ? (formsBase / clicksBase) * clicksRun : 0;
         const formsNormal = formActs.length > 0 && formsRun >= Math.max(1, formsExpected * 0.5);
         if (p0 < a.t.llamadasAlfa && formsNormal) {
@@ -332,10 +359,10 @@ export function ruleCalls(a: AccountInput): RuleResult {
               title: `Llamadas a cero desde hace ${run} días y los formularios siguen llegando: ¿número de seguimiento caducado?`,
               lines: [
                 `Ninguna llamada contada desde el ${runFrom}; con ${Math.round(clicksRun)} clics y su tasa de 8 semanas (${(rate * 100).toFixed(2)} %) se esperaban ${mu.toFixed(1)}.`,
-                `Probabilidad de un cero así en una cuenta sana: ${p0 < 0.0001 ? '< 0,01 %' : `${(p0 * 100).toFixed(2)} %`}. Formularios en esos días: ${Math.round(formsRun)} (lo normal, ${formsExpected.toFixed(1)}).`,
+                `Probabilidad de un cero así en una cuenta sana: ${pctText(p0)} (binomial negativa día a día, ${kText(ki)}). Formularios en esos días: ${Math.round(formsRun)} (lo normal, ${formsExpected.toFixed(1)}).`,
                 'Llama tú al número del anuncio: si no suena o no desvía al del cliente, el número de seguimiento está caducado o mal configurado. Si suena, mira la etiqueta de la acción de llamada.'
               ],
-              data: { branch: 'cero', run, mu: round2(mu), p0, k: round2(k), formsRun },
+              data: { branch: 'cero', run, mu: round2(mu), p0, k: round2(ki.k), kSource: ki.source, formsRun },
               exposure: null,
               confidence: run >= 3 ? 'alta' : 'media'
             })

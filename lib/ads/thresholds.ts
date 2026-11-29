@@ -28,6 +28,9 @@ export type Thresholds = {
   medicionMinConversiones: number;
   medicionAlfa: number;
   medicionKDefecto: number;
+  /** Mejora D1: sospecha de medición rota (solo con una segunda señal) y mínimo de la prueba de la cuenta entera. */
+  medicionAlfaSospecha: number;
+  medicionMinConversionesCuenta: number;
   /** Paso 3 (auditoría de higiene, diseño §13.2): socios de búsqueda avalados (conversiones y CPL frente a Google). */
   auditSociosMinConv: number;
   auditSociosFactorCpl: number;
@@ -95,6 +98,8 @@ export type Thresholds = {
   diagAlfa: number;
   /** z robusto (mediana y MAD del mismo día de la semana) a partir del que una caída de clics es anomalía. */
   diagZ: number;
+  /** Mejora D1: k de partida del diagnóstico (su α se calibró con 2; la medición pasó a 5 y esta no cambia). */
+  diagKDefecto: number;
   /** Cambio relativo mínimo (0,30 = −30 % de leads o +30 % de CPL) además del estadístico. */
   diagMinCambio: number;
   /** Leads perdidos mínimos en la semana (frente a lo esperado) para hablar. */
@@ -124,7 +129,10 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
   cambioDias: 7,
   medicionMinConversiones: 30,
   medicionAlfa: 0.001,
-  medicionKDefecto: 2,
+  // Mejora D1: 5 hasta calibrar con 90 días de histórico (con 2 y la fórmula antigua, 1 lead al día tardaba 61 días en avisar).
+  medicionKDefecto: 5,
+  medicionAlfaSospecha: 0.02,
+  medicionMinConversionesCuenta: 15,
   auditSociosMinConv: 3,
   auditSociosFactorCpl: 1.2,
   auditZonaFueraPct: 0.1,
@@ -164,6 +172,7 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
   evalVentanaDias: 28,
   diagAlfa: 0.01,
   diagZ: 3.5,
+  diagKDefecto: 2,
   diagMinCambio: 0.3,
   diagMinLeads: 2,
   diagPesoCambio: 0.2,
@@ -189,7 +198,9 @@ export const THRESHOLD_LIMITS: Record<keyof Thresholds, { min: number; max: numb
   cambioDias: { min: 1, max: 29, label: 'Cambio ajeno: días hacia atrás' },
   medicionMinConversiones: { min: 5, max: 1000, label: 'Medición: conversiones mínimas en 8 semanas' },
   medicionAlfa: { min: 0.00001, max: 0.05, label: 'Medición: umbral α (probabilidad de un cero así en una cuenta sana)' },
-  medicionKDefecto: { min: 0.5, max: 50, label: 'Medición: k por defecto (dispersión)' },
+  medicionKDefecto: { min: 0.5, max: 50, label: 'Medición, leads y llamadas: k por defecto (dispersión) cuando hay pocos datos para estimarla' },
+  medicionAlfaSospecha: { min: 0.0001, max: 0.1, label: 'Medición: umbral de sospecha (solo avisa con una segunda señal: CRM, formulario cambiado o prueba del formulario)' },
+  medicionMinConversionesCuenta: { min: 5, max: 1000, label: 'Medición: conversiones mínimas en 8 semanas de la cuenta entera (suma de acciones)' },
   auditSociosMinConv: { min: 1, max: 100, label: 'Auditoría · socios: conversiones mínimas de socios en 30 días para avalarlos' },
   auditSociosFactorCpl: { min: 1, max: 5, label: 'Auditoría · socios: CPL de socios como mucho estas veces el de Google' },
   auditZonaFueraPct: { min: 0.01, max: 1, label: 'Auditoría · zona: parte del gasto fuera de la zona segmentada (0,10 = 10 %)' },
@@ -229,6 +240,7 @@ export const THRESHOLD_LIMITS: Record<keyof Thresholds, { min: number; max: numb
   evalVentanaDias: { min: 7, max: 90, label: 'Aprendizaje: días de la ventana de evaluación de una propuesta aplicada' },
   diagAlfa: { min: 0.0001, max: 0.1, label: 'Diagnóstico · probabilidad máxima de una caída de leads así por azar (α)' },
   diagZ: { min: 2, max: 10, label: 'Diagnóstico · z robusto de una caída de clics (mediana y MAD del mismo día)' },
+  diagKDefecto: { min: 0.5, max: 50, label: 'Diagnóstico · k por defecto (dispersión de los leads) cuando hay pocos datos' },
   diagMinCambio: { min: 0.1, max: 0.9, label: 'Diagnóstico · cambio relativo mínimo (0,30 = −30 % de leads o +30 % de CPL)' },
   diagMinLeads: { min: 1, max: 100, label: 'Diagnóstico · leads perdidos mínimos en la semana' },
   diagPesoCambio: { min: 0.05, max: 1, label: 'Diagnóstico · parte del gasto que debe tocar un cambio para ser causa' },

@@ -1878,3 +1878,82 @@ error de campo desconocido y si todas las consultas de `Q` pasan (objetivo: 100 
 **Pruebas:** `tests/ads-compat.test.ts` (puras: consultas sin campos dudosos, unión con lo guardado, variante, regla de
 lanzamiento «no comprobada», lista y resumen de la sonda; con base de datos y simulador: sonda al descubrir, rama de
 error, cupo, estructura y métricas sanas con las aisladas caídas).
+
+## Mejora D1: las alarmas de «cero» (revisión del 29 nov, §1 D1, P0)
+
+**Problema** (`docs/ads/REVISION-FABLE-29NOV.md` §1 D1). Las tres alarmas estadísticas de «cero» (medición rota, hallazgo
+12; latido de leads, hallazgo 5; llamadas a cero, hallazgo 7) casi nunca saltaban: (1) `estimateK` medía la dispersión k con
+datos **diarios**, pero `nbZeroProbability(Σe, k)` la aplicaba a la **suma** de la racha como un único sorteo (el supuesto
+más pesimista: toda la racha comparte una sola «mala suerte»); (2) con k = 2 por defecto y α = 0,1 %, una cuenta de 1 lead
+al día necesitaba 61 días a cero; (3) el estimador de k con pocos datos oscila entre ~2,5 y el tope, así que la latencia
+era casi aleatoria; (4) cada acción necesitaba 30 conversiones en 8 semanas (una cuenta con 20 formularios no se comprobaba
+nunca); (5) el latido usaba la media plana de 8 semanas: un negocio sin leads en fin de semana inflaba la dispersión.
+
+**Qué se construyó** (sin migración; reglas puras y tres umbrales):
+
+| Pieza | Archivo | Qué hace |
+|---|---|---|
+| `nbZeroRunProbability(days, k)` | `lib/ads/finding-rules.ts` | Π (k / (k + e_d))^k por día, en logaritmos (`log1p`); días con e = 0 no cuentan; k no válida → Poisson e^(−Σe). `nbZeroProbability` se mantiene para una sola ventana (la usa el diagnóstico). |
+| `estimateKInfo` / `kText` | `finding-rules.ts` | k con su procedencia: `datos` si hay ≥ 28 días útiles y Σe² ≥ 50 (`K_MIN_SUM_E2`); si no, `defecto` (la de partida) o `pocos_datos` (la estimada, solo si es MENOR que la de partida, es decir, más prudente). El ruido del estimador nunca hace la alarma más agresiva que el valor por defecto. La evidencia lo dice («k = 5,0 por defecto: pocos datos para estimarla»). |
+| `zeroRunTest` | `finding-rules.ts` | La prueba de racha de la regla 12, separada para usarla por acción y para la cuenta entera: racha hasta ayer (solo días cubiertos), base de 8 semanas por fecha de conversión, banda de clics (0,5-2 ×) y p día a día con e_d = clics del día × tasa de la base. |
+| `ruleMeasurementBroken` | `finding-rules.ts` | Dos niveles y prueba de la cuenta (abajo). `data` lleva `level`, `kSource`, `secondSignals` y, en la de la cuenta, `action: null` y `actions`. |
+| `measurementSignals` | `finding-rules.ts` | Lo de `measurementCrossCheck` (que queda como envoltorio) más la lista de **segundas señales**: `crm` (el CRM sano recibió leads de Google en la racha, firma a), `formulario_cambiado` (MED-16) y `prueba_formulario` (la prueba sin envío no ve el formulario o su destino no existe en una página con gasto, al menos 2 comprobaciones seguidas; MED-18, línea nueva en la evidencia). |
+| Latido con día de la semana | `lib/ads/signal-rules.ts` (`weekdayMeans`, `ruleLeadDelivery`) | e_d = media de leads de ese día de la semana en la base (sin días de ese tipo: la media plana); k con esas esperanzas; p día a día. La evidencia da los leads esperados en la racha. |
+| Llamadas día a día | `signal-rules.ts` (`ruleCalls`) | e_d = clics del día × tasa de llamadas de la base; `estimateKInfo`; p día a día; la evidencia dice qué k. |
+| Umbrales | `lib/ads/thresholds.ts` | `medicionKDefecto` 2 → **5** (hasta calibrar; también es la k de partida del latido, las llamadas y el diagnóstico). Nuevos: `medicionAlfaSospecha` = 0,02 y `medicionMinConversionesCuenta` = 15, con sus límites. |
+
+**Dos niveles de la regla 12.** *Alarma*: p < `medicionAlfa` (0,1 %), como antes (confianza alta desde 3 días).
+*Sospecha*: `medicionAlfa` ≤ p < `medicionAlfaSospecha` (2 %), al menos 2 días a cero y al menos una segunda señal: mismo
+hallazgo 12 (la lista cerrada no crece), título «Posible medición rota…», confianza «media» y una línea que dice que es una
+sospecha. Sin segunda señal, la sospecha solo va al motivo de la regla («sospecha sin segunda señal, no se avisa: …») y la
+causa entra en `uncheckedCauses`, para que un hallazgo vivo no se resuelva a ciegas mientras siga siendo sospechoso.
+
+**Prueba de la cuenta entera.** Después del bucle por acción, la misma prueba con la suma de todas las acciones primarias
+que no son de llamada, con su propio mínimo (`medicionMinConversionesCuenta` = 15 en 8 semanas). Causa
+`medicion:<cuenta>:cuenta`. Reglas para no duplicar: si alguna acción ya avisa, la de la cuenta no se calcula (misma causa;
+su hallazgo vivo, si lo hubiera, se resuelve porque lo sustituye el de la acción); con una sola acción que ya se probó sola
+se omite (sería la misma serie). Con una sola acción por debajo de 30 sí se hace: es el caso «20 formularios y 20 llamadas»
+de la revisión. Si todo queda por debajo de los mínimos, el motivo dice «sin datos para afirmar: menos de 30 conversiones
+en 8 semanas por acción y menos de 15 en la cuenta».
+
+**Cifras** (calculadas a mano y fijadas en `tests/ads-ceros-d1.test.ts`): con k = 2 y 1 lead al día, 8 días a cero dan
+(4/9)^8 ≈ 0,152 % y 9 días (4/9)^9 ≈ 0,068 %: avisa a los 9 días (antes, 61). Con k = 50 y 1 al día, 4 días ≈ 1,9 %
+(sospecha), 7 días ≈ 0,098 % (alarma). Latido de un negocio con 6 leads cada laborable y ninguno en fin de semana: un fin
+de semana a cero da p = 1; sábado-lunes, solo cuenta el lunes, (50/56)^50 ≈ 0,35 % (no salta); miércoles y jueves a cero,
+(50/56)^100 ≈ 0,001 % (salta), cuando con la media plana (4,29 al día, k ≈ 6 inflada por los fines de semana) daba ≈ 0,49 %
+y no saltaba.
+
+**Protocolo de decisión (resumido).** Puntos de vista: estadístico (coherencia entre cómo se estima k y cómo se aplica;
+prudencia ante el ruido del estimador), gestor de Ads (una alarma que no salta en tres semanas hace que deje de fiarse;
+con Smart Bidding tres semanas sin conversiones son una puja ciega) y producto (no inundar el parte: la sospecha solo con
+segunda señal y con confianza media). Alternativas: (a) no hacer nada (descartada: es el P0 de la revisión); (b) bajar solo
+α o subir solo k con la fórmula antigua (descartada: deja la incoherencia y el ruido de k); (c) estimar k por semanas con
+12 semanas (descartada por ahora: la base es de 8 semanas y alargarla cambia lo que se descarga y la latencia del primer
+aviso; aplicar la k diaria día a día es coherente con lo que ya se estima); (d) la elegida. Hipótesis cuestionada: ¿más
+falsas alarmas? La alarma sigue en 0,1 % y el ruido de k solo puede hacerla más prudente; la sospecha exige una señal
+independiente; lo que no se puede saber sin datos reales es cuántas veces saltaría cada nivel (punto 6 de la revisión).
+Sin auditoría Opus aparte: es reversible (código puro, sin migración ni efectos fuera) y la revisa el revisor de código.
+
+**Qué cambia en lo que ya había.** Cualquier consumidor de `medicion_rota` (revisión de cuenta, valor «gasto evitado»,
+borrador de aviso al cliente, diagnóstico) recibe ahora también hallazgos de nivel sospecha; todos llevan una segunda señal
+independiente y la confianza «media» queda guardada en el hallazgo. El diagnóstico sí distingue (arreglo del revisor):
+`DiagFact.confidence` (`factConfidence` en `lib/ads/diagnosis.ts`) hace que una sospecha entre en el árbol con confianza
+«media» y no cuente como hecho firme al contar las cuentas con anomalía (`lib/ads/diagnostics.ts`). Además el diagnóstico
+usaba `medicionKDefecto` como k de partida de su prueba de caída de leads y su α se calibró con 2: ahora tiene su propio
+umbral `diagKDefecto` = 2 y no cambia. Pendiente: el borrador de aviso al cliente y el informe mensual no suavizan el texto
+para una sospecha (el borrador nunca se envía solo).
+
+**Sin verificar.** Nada está calibrado con cuentas reales: k = 5, α de sospecha = 2 % y Σe² ≥ 50 son valores de partida
+razonados, no medidos. Queda fuera (punto 6 de la revisión): repetir 90 días de histórico por cuenta y contar cuántas veces
+habría saltado cada nivel; `zeroRunTest` y `ruleMeasurementBroken` son puras y admiten un `today` desplazado, así que el
+recuento es un bucle sobre días con la foto de la cuenta (lo que falta es guardar el resultado en `ads_settings.state` y
+enseñarlo en Ajustes).
+
+**Escenario frágil del simulado (Clínica, llamadas a cero).** Probado con el reloj fijado del 25 al 29 de noviembre: la
+fragilidad no es α sino el mínimo de datos. Con `callShare` 0,6 y `floor(conversiones × 0,6)`, la Clínica tiene unas 15
+llamadas en 8 semanas; los días 26 y 29 la base queda por debajo de `llamadasMinConversiones` (15) y la regla dice «sin
+datos para afirmar» (igual con el código anterior). Los días en que sí se prueba, p ≈ 0,27-0,45 % frente a α = 0,5 % con
+ambos códigos: con ~0,5 llamadas al día, la binomial negativa día a día con k = 5 se parece mucho a la de Poisson que salía
+antes (k estimada = 50). Lo que gana D1 ahí es que k ya no salta con el ruido (siempre ≤ 5 con tan pocos datos). Subir
+`callShare` a 0,8 lo hacía robusto todos los días, pero rompía el escenario del diagnóstico (`tests/ads-diagnostico.test.ts`),
+así que no se tocó. La prueba con base de datos del paso 5 usa el reloj fijo del 25 nov y es determinista.

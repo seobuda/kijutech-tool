@@ -51,7 +51,12 @@ export type DiagStatusDay = { campaign: string; day: string; biddingStatus: stri
 export type DiagEventKind = 'plataforma' | 'festivo' | 'cierre' | 'marketing' | 'precio' | 'otro' | 'google';
 export type DiagEvent = { day: string; endDay: string | null; kind: DiagEventKind; title: string; measuredForLeads: boolean; onlyTargetBidding?: boolean; scope: 'cuenta' | 'agencia' };
 /** Hallazgo abierto de otra regla (hechos duros y medición): el árbol lo usa como hecho, no lo recalcula. */
-export type DiagFact = { kind: string; title: string; campaignNativeId: string | null; since: string };
+export type DiagFact = { kind: string; title: string; campaignNativeId: string | null; since: string; /** Mejora D1: «media» si es una medición rota en nivel sospecha (no es un hecho firme). */ confidence?: 'alta' | 'media' };
+/** Mejora D1: una medición rota en nivel «sospecha» entra en el árbol con confianza «media», no como hecho firme. */
+export function factConfidence(f: { kind: string; evidence: unknown }): 'alta' | 'media' {
+  const level = (f.evidence as { data?: { level?: unknown } } | null)?.data?.level;
+  return f.kind === 'medicion_rota' && level === 'sospecha' ? 'media' : 'alta';
+}
 /** Curva de madurez de una acción: F[edad en días] = parte de las conversiones ya registradas (5.4). */
 export type LagCurve = { action: string; F: number[] };
 export type DiagSourceFlags = { searchConsole: boolean; crm: boolean; calls: boolean; ga4: boolean; webChanges: boolean; auctions: boolean; segments: boolean };
@@ -350,7 +355,7 @@ export function detect(a: DiagInput, opts: { series?: Series; alfa?: number; z?:
   out.clicksDay = opts.skip?.has(to) ? null : { day: to, obs: yObs, exp: round1(yExp), z: yZ === null ? null : round2(yZ), drop: yExp > 0 ? 1 - yObs / yExp : 0 };
 
   // Leads (solo días maduros): esperado por volumen habitual y k de la cuenta (5.1; k = el de partida si no hay datos).
-  const k = estimateK(base.map((d) => ({ x: metric(s.days.get(d), 'leads'), e: expectedOn(s, base, d, 'leads') })), t.medicionKDefecto);
+  const k = estimateK(base.map((d) => ({ x: metric(s.days.get(d), 'leads'), e: expectedOn(s, base, d, 'leads') })), t.diagKDefecto);
   if (mDays.length >= 4) {
     const lObs = sumOver(s, mDays, 'leads');
     const lExp = mDays.reduce((acc, d) => acc + expectedOn(s, base, d, 'leads'), 0);
@@ -784,7 +789,7 @@ export function diagnose(a: DiagInput): Diagnosis {
 
   // A en el árbol: un hecho duro con su fuente sana explica por sí solo (confianza alta).
   for (const f of facts) {
-    causes.push({ kind: f.kind === 'medicion_rota' ? 'medicion_accion' : 'hecho', label: f.title, confidence: 'alta', evidence: [`Hallazgo abierto desde el ${f.since}: ${f.title}`], explains: f.campaignNativeId ? shareOf([f.campaignNativeId]) : null, day: f.since, checks: { date: null, magnitude: null, contrast: null }, campaignNativeIds: f.campaignNativeId ? [f.campaignNativeId] : [], step: 0 });
+    causes.push({ kind: f.kind === 'medicion_rota' ? 'medicion_accion' : 'hecho', label: f.title, confidence: f.confidence ?? 'alta', evidence: [`Hallazgo abierto desde el ${f.since}: ${f.title}`], explains: f.campaignNativeId ? shareOf([f.campaignNativeId]) : null, day: f.since, checks: { date: null, magnitude: null, contrast: null }, campaignNativeIds: f.campaignNativeId ? [f.campaignNativeId] : [], step: 0 });
   }
   if (!facts.length) discarded.push({ branch: 'hechos', text: 'Hechos duros: cuenta, anuncios, páginas, campañas paradas y medición, sin hallazgos abiertos (con las fuentes sanas).' });
 
