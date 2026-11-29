@@ -169,6 +169,11 @@ Veredicto: **adelante con cambios**. La forma (C) es correcta y respeta las barr
      `ops_client_services`.
 
    En cada casilla, la pantalla dice qué tramo falta (sin usuario, sin Telegram vinculado, sin correo).
+   > **Cambio del 29 nov (feature/ads-final-avisos2, veredicto final de Fable):** sin reparto guardado, solo los hechos, el
+   > lanzamiento y el técnico van al dueño por Telegram; los estadísticos se quedan en Hoy. Un tipo estadístico con todas
+   > sus casillas en «Nada» se calla (estado «silencio»; el parte del dueño lo cuenta). Los hechos, el lanzamiento y el
+   > técnico nunca se callan: en «Nada», siguen al dueño. La regla dura de abajo sigue para «había destinatario y no se le
+   > puede entregar».
 2. **Por defecto, todo a «dueño» por Telegram**, igual que hoy. **Regla dura:** un aviso sin ningún destinatario que se
    pueda entregar va al dueño, y la pantalla lo marca como «sin destinatario válido».
 3. **Envío:**
