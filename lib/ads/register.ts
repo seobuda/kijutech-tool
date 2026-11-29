@@ -8,7 +8,7 @@ import 'server-only';
 //    paso 2 depende de esta).
 //  - Comprobación de Salud del sistema (MED-00).
 // Todo es lectura de Google Ads.
-import { registerHealthCheck, registerScheduled } from '@/lib/core/capabilities';
+import { registerHealthCheck, registerReportSection, registerScheduled } from '@/lib/core/capabilities';
 import { enqueueJob, registerJobKind, registerProcess } from '@/lib/core/jobs';
 import { adsHealth } from '@/lib/ads/health';
 import { ADS_ALERTS_TASK, runAdsAlerts } from '@/lib/ads/alerts';
@@ -20,6 +20,8 @@ import { registerAdsTermEvals } from '@/lib/ads/term-evals';
 import { patchSettingsState } from '@/lib/ads/findings-store';
 import { getSettingsRow } from '@/lib/ads/store';
 import { zonedParts } from '@/lib/ads/rules';
+// Paso 7 (revisión, cierre de mes, previsión e informe al cliente).
+import { runRevisionDaily, weeklyReportLines } from '@/lib/ads/revision';
 import { ACCOUNT_PROCESSES, ADS_JOB, discoverAccounts, enqueueAccountSyncs, syncChanges, syncHistoryChunk, syncHourly, syncMetrics, syncSchedules, syncStructure } from '@/lib/ads/sync';
 
 const accountOf = (payload: Record<string, unknown>) => String(payload.accountId ?? '');
@@ -105,6 +107,15 @@ export function registerAdsCapabilities(): void {
       await syncSchedules(tenantId);
       // Paso 2: la MCC entera (hallazgo 15 de ámbito agencia), una vez por hora.
       await evaluateAgency(tenantId);
+      // --- Paso 7: una vez al día desde las 07:00 de Madrid (sin red ni IA): cierres de mes (previo desde el día −5, final
+      // el día 1), previsiones con su error publicado y borrador del informe al cliente. Un fallo no para la descarga.
+      const md = zonedParts(new Date(), 'Europe/Madrid');
+      const st = (settings.state ?? {}) as Record<string, unknown>;
+      if (md.hour >= 7 && st.lastRevisionRun !== md.date && settings.authMode !== 'none') {
+        await patchSettingsState(tenantId, { lastRevisionRun: md.date });
+        await runRevisionDaily(tenantId).catch((e) => console.error('[ads] revisión diaria:', e instanceof Error ? e.message : e));
+      }
+      // --- fin paso 7
     }
     if (!settings.syncEnabled || settings.authMode === 'none') return;
     // Descarga de las 06:30 de Madrid (con comprobación de reloj, una vez al día).
@@ -121,6 +132,8 @@ export function registerAdsCapabilities(): void {
   });
 
   registerHealthCheck('ads', adsHealth);
+  // Paso 7: resumen de la semana de Google Ads en el informe semanal de Operaciones (INF-02; nunca con datos simulados).
+  registerReportSection('ads', { title: '📣 Google Ads', order: 24, weekly: (t) => weeklyReportLines(t) });
   // Paso 4: examen del prompt del juez de términos (IA → Prompts).
   registerAdsTermEvals();
 }

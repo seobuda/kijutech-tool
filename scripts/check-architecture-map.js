@@ -185,6 +185,11 @@ const adsMappedPrompts = listOf(/prompts: \[([^\]]*)\]/g, adsSrc);
 for (const k of adsPrompts) if (!adsMappedPrompts.includes(k)) fail(`Prompt de IA «${k}» (Google Ads) sin entrada en el mapa: añade prompts: ['${k}'] al paso que lo usa.`);
 for (const k of adsMappedPrompts) if (!adsPrompts.includes(k)) fail(`El mapa de Google Ads cita el prompt «${k}», que no se usa en lib/ads.`);
 if (adsPrompts.length && !adsCode.includes('registerPromptEvalSuite(')) fail('Los prompts de Google Ads no tienen su examen registrado (registerPromptEvalSuite en lib/ads).');
+// Paso 7 (revisión, cierre de mes, previsión e informe al cliente, 29 nov 2026): sus piezas en el mapa, el apartado del
+// informe semanal registrado y la rutina diaria colgada de la tarea «google ads».
+for (const f of ['lib/ads/revision.ts', 'lib/ads/revision-rules.ts', 'lib/ads/revision-views.ts']) if (!adsSrc.includes(`'${f}'`)) fail(`La pieza ${f} (paso 7 de Google Ads) no aparece en el mapa de Google Ads.`);
+if (!/registerReportSection\('ads'/.test(read('lib/ads/register.ts'))) fail('El resumen semanal de Google Ads no está registrado en el informe semanal (registerReportSection en lib/ads/register.ts).');
+if (!/runRevisionDaily\(/.test(read('lib/ads/register.ts'))) fail('La rutina diaria del paso 7 de Google Ads (runRevisionDaily) no está colgada de la tarea del planificador.');
 
 function schemaSrcForAgt() {
   return read('lib/db/schema.ts');

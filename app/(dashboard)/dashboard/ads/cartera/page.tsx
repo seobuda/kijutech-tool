@@ -5,6 +5,7 @@ import { EmptyState, PageContainer, PageHeader, Section } from '@/components/ui/
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { portfolioView } from '@/lib/ads/views';
 import { CarteraTable } from './cartera-table';
+import { WeekSummary } from './week-summary';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,6 +46,8 @@ export default async function AdsCarteraPage() {
           <CarteraTable rows={rows} />
         </Section>
       )}
+      {/* Paso 7: resumen de la semana (INF-02) y riesgo de baja (AGE-02). */}
+      {rows.length > 0 && <WeekSummary tenantId={user.tenantId} />}
     </PageContainer>
   );
 }

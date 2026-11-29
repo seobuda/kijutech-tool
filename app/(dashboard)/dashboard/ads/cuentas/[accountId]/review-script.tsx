@@ -1,0 +1,236 @@
+// Google Ads · Cuenta · guion de revisión (investigación 7.1; paso 7): los 7 puntos que el gestor necesita el día de la
+// revisión profunda en vez de abrir ocho tableros. 1-3 arriba (medición, ritmo y CPL, qué cambió), el 4 es la auditoría
+// (paso 3, en la página), y 5-7 abajo (margen, terceros, cerrar). Lo que aún no existe dice en qué paso llega.
+import Link from 'next/link';
+import { AlertTriangle, CalendarClock, FileText, Gauge, History, Sprout, Users } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/page';
+import type { AccountDetail } from '@/lib/ads/views';
+import type { ScriptView } from '@/lib/ads/revision-views';
+import { AddPendingForm, CloseReviewForm, NoticeDraft, PendingButtons } from './revision-ui';
+
+const money = (v: number | null | undefined, cur: string | null) => {
+  if (v === null || v === undefined) return '—';
+  try {
+    return v.toLocaleString('es-ES', { style: 'currency', currency: cur || 'EUR', maximumFractionDigits: v >= 100 ? 0 : 2 });
+  } catch {
+    return v.toFixed(2);
+  }
+};
+const when = (iso: string) => new Date(iso).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const ACTOR: Record<string, string> = { agencia: 'agencia', cliente: 'cliente', google: 'Google', herramienta: 'herramienta', desconocido: 'sin identificar' };
+const QUALITY: Record<string, string> = { crm: 'medido en CRM', cliente: 'declarado por el cliente', sector: 'supuesto de sector' };
+
+function Point({ n, title, icon: Icon, children, later }: { n: number; title: string; icon: typeof Gauge; children: React.ReactNode; later?: string }) {
+  return (
+    <div className="rounded-lg border p-4">
+      <h3 className="mb-2 flex flex-wrap items-center gap-2 text-sm font-semibold">
+        <span className="grid size-6 place-items-center rounded-full bg-muted text-xs">{n}</span>
+        <Icon className="size-4 text-muted-foreground" aria-hidden />
+        {title}
+        {later && <Badge tone="neutral">{later}</Badge>}
+      </h3>
+      <div className="space-y-2 text-sm">{children}</div>
+    </div>
+  );
+}
+
+export function ScriptTop({ s, d }: { s: ScriptView; d: AccountDetail }) {
+  const r = d.row;
+  const cur = s.currency;
+  const measurementFinding = d.findings.find((f) => f.kind === 'medicion_rota' && (f.status === 'abierto' || f.status === 'silenciado'));
+  return (
+    <div className="grid gap-3 lg:grid-cols-3">
+      <Point n={1} title="¿Está sana la medición?" icon={Gauge}>
+        {!r ? (
+          <p className="text-muted-foreground">Sin datos de la cuenta todavía.</p>
+        ) : r.measurement === 'rota' ? (
+          <p>
+            <Badge tone="danger">Rota</Badge> {r.measurementNote ?? ''} {measurementFinding && <a className="underline" href="#hallazgos">Ver el hallazgo</a>}
+          </p>
+        ) : r.measurement === 'sana' ? (
+          <p>
+            <Badge tone="success">Sana</Badge> {r.measurementNote ?? 'las conversiones llegan como siempre.'}
+          </p>
+        ) : (
+          <p>
+            <Badge tone="neutral">{r.measurement === 'sin_datos' ? 'Sin datos para afirmar' : r.measurement === 'no_comprobado' ? 'No comprobada' : 'Sin evaluar'}</Badge> {r.measurementNote ?? ''}
+          </p>
+        )}
+        <p className="text-xs text-muted-foreground">Conciliación con el CRM y entrega del lead: llegan en el paso 5.</p>
+      </Point>
+      <Point n={2} title="¿Vamos en ritmo de gasto y en objetivo de CPL?" icon={CalendarClock}>
+        {r ? (
+          <>
+            <p>
+              Gasto: <strong>{money(r.spentMonth, cur)}</strong>; proyección <strong>{money(r.projection, cur)}</strong>
+              {r.reference ? ` frente a ${money(r.reference.amount, cur)} ${r.reference.mode === 'acuerdo' ? 'pactados' : 'de la suma de presupuestos (sin acuerdo)'}` : ' (sin referencia)'}
+              {r.paceRatio !== null && (
+                <>
+                  {' '}
+                  <Badge tone={Math.abs(r.paceRatio - 1) > 0.1 ? 'warning' : 'success'}>
+                    {r.paceRatio >= 1 ? '+' : ''}
+                    {Math.round((r.paceRatio - 1) * 100)} %
+                  </Badge>
+                </>
+              )}
+            </p>
+            <p>
+              CPL 30 días: <strong>{money(r.cpl30, cur)}</strong>{' '}
+              {r.target ? (r.target.kind === 'linea_base' ? `frente a su línea base ${money(r.target.value, cur)} (sin objetivo de negocio)` : `frente a ${money(r.target.value, cur)} ${r.target.kind === 'provisional' ? 'provisional (supuesto)' : 'pactado'}`) : '(sin referencia)'}
+              {s.goal.quality && r.target?.kind !== 'linea_base' && <span className="text-xs text-muted-foreground"> · {QUALITY[s.goal.quality] ?? s.goal.quality}</span>}
+            </p>
+            {s.forecast && s.forecast.p50 !== null ? (
+              <p className="text-xs text-muted-foreground">
+                Previsión del mes: {s.forecast.p10}-{s.forecast.p90} leads (lo más probable {s.forecast.p50}){s.forecast.retro ? ', reconstruida' : ''}; llevamos {s.monthConv}.
+              </p>
+            ) : (
+              <p className="text-xs text-muted-foreground">Sin previsión para este mes (se hace sola desde el día −5 del anterior).</p>
+            )}
+          </>
+        ) : (
+          <p className="text-muted-foreground">Sin datos de la cuenta todavía.</p>
+        )}
+      </Point>
+      <Point n={3} title="¿Qué cambió desde la última revisión?" icon={History}>
+        <p>
+          {s.sinceReview.total ? (
+            <>
+              {s.sinceReview.total} cambio(s) desde el {when(s.sinceReview.since)}:{' '}
+              {Object.entries(s.sinceReview.byActor)
+                .map(([k, v]) => `${v} de ${ACTOR[k] ?? k}`)
+                .join(', ')}
+              .
+            </>
+          ) : (
+            `Ningún cambio desde el ${when(s.sinceReview.since)}.`
+          )}
+        </p>
+        {s.sinceReview.lines.length > 0 && (
+          <ul className="space-y-0.5 text-xs text-muted-foreground">
+            {s.sinceReview.lines.map((l, i) => (
+              <li key={i}>
+                {when(l.at)} · <Badge tone={l.actor === 'agencia' ? 'outline' : 'warning'}>{ACTOR[l.actor] ?? l.actor}</Badge> {l.text}
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="text-xs text-muted-foreground">La línea de tiempo completa está al final. Cambios de la web y sucesos del cliente: paso 5.</p>
+      </Point>
+    </div>
+  );
+}
+
+export function ScriptBottom({ s, d, canEdit, levelLabel }: { s: ScriptView; d: AccountDetail; canEdit: boolean; levelLabel: string }) {
+  const a = d.account;
+  const canSend = !a.simulated && Boolean(a.clientId);
+  const cannotSend = a.simulated ? 'Cuenta simulada: el aviso es de muestra y no se envía a nadie.' : !a.clientId ? 'La cuenta no tiene cliente vinculado.' : null;
+  return (
+    <div className="space-y-3">
+      <Point n={5} title="¿Dónde hay margen?" icon={Sprout} later="escenarios en el paso 10">
+        {s.margin.blocked ? (
+          <p>
+            <AlertTriangle className="mr-1 inline size-4 text-warning-strong" aria-hidden />
+            {s.margin.blocked}
+          </p>
+        ) : s.margin.items.length ? (
+          <ul className="space-y-1">
+            {s.margin.items.map((m, i) => (
+              <li key={i}>
+                <strong>{m.name}:</strong> {m.line}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-muted-foreground">Ninguna campaña limitada por presupuesto con el CPL dentro del objetivo. Nada que escalar ahora.</p>
+        )}
+      </Point>
+
+      <Point n={6} title="¿Qué se espera de terceros?" icon={Users}>
+        {s.thirdParties.pendings.length === 0 && s.thirdParties.waiting.length === 0 ? (
+          <p className="text-muted-foreground">Nada pendiente del cliente, de web ni de SEO.</p>
+        ) : (
+          <ul className="divide-y">
+            {s.thirdParties.pendings.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
+                <span>
+                  {p.overdue && <Badge tone="danger">vencido</Badge>} {p.title}{' '}
+                  <span className="text-xs text-muted-foreground">
+                    · pedido el {p.askedOn}
+                    {p.askedTo ? ` a ${p.askedTo}` : ''}
+                    {p.dueOn ? ` · para el ${p.dueOn}` : ''}
+                  </span>
+                </span>
+                {canEdit && <PendingButtons id={p.id} />}
+              </li>
+            ))}
+            {s.thirdParties.waiting.map((w) => (
+              <li key={w.id} className="py-1.5">
+                <Badge tone="info">{w.response}</Badge> {w.title}
+                {w.until && <span className="text-xs text-muted-foreground"> · hasta {when(w.until)}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+        {canEdit && <AddPendingForm accountId={a.id} />}
+        {s.notices.length > 0 && (
+          <details className="rounded-lg border p-3">
+            <summary className="cursor-pointer font-medium">Avisar al cliente de algo suyo roto ({s.notices.length})</summary>
+            <p className="my-2 text-xs text-muted-foreground">Borrador sin jerga. «Pasar a aprobación» lo deja en «Para ti»: no sale nada hasta que alguien lo apruebe.</p>
+            <div className="space-y-4">
+              {s.notices.map((n) => (
+                <div key={n.findingId}>
+                  <p className="mb-1 text-xs text-muted-foreground">Por el hallazgo: {n.title}</p>
+                  {canEdit ? <NoticeDraft findingId={n.findingId} subject={n.subject} body={n.body} canSend={canSend} cannotSend={cannotSend} /> : <pre className="whitespace-pre-wrap text-xs">{n.body}</pre>}
+                </div>
+              ))}
+            </div>
+          </details>
+        )}
+      </Point>
+
+      <Point n={7} title="Cerrar la revisión" icon={FileText}>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone={s.churn.level === 'rojo' ? 'danger' : s.churn.level === 'ambar' ? 'warning' : 'success'}>Riesgo de baja: {s.churn.label}</Badge>
+          {s.churn.signals.map((x) => (
+            <span key={x.key} className="text-xs text-muted-foreground">
+              · {x.label}
+            </span>
+          ))}
+        </div>
+        {d.row && (
+          <p>
+            {d.row.lastReview ? `Última: ${when(d.row.lastReview.at)}${d.row.lastReview.by ? ` por ${d.row.lastReview.by}` : ''}.` : 'Nunca revisada.'} {d.row.nextReview ? `Próxima: ${d.row.nextReview}.` : ''} {d.row.reviewOverdue && <Badge tone="warning">toca revisar</Badge>}
+            <span className="text-xs text-muted-foreground"> · Este mes: {Math.round(s.minutesMonth / 6) / 10} h registradas.</span>
+          </p>
+        )}
+        {canEdit ? <CloseReviewForm accountId={a.id} suggestedNext={d.suggestedNextReview} levelLabel={levelLabel} /> : <p className="text-xs text-muted-foreground">Hace falta permiso de edición para marcarla revisada.</p>}
+        <div className="flex flex-wrap gap-2">
+          <Button asChild size="sm" variant="outline">
+            <Link href={`/dashboard/ads/cuentas/${a.id}/mes`}>Mes, cierre e informe al cliente</Link>
+          </Button>
+          <Button asChild size="sm" variant="outline">
+            <Link href={`/dashboard/ads/cuentas/${a.id}/acuerdo`}>Acuerdo de objetivos</Link>
+          </Button>
+        </div>
+        {d.reviews.length > 0 && (
+          <details>
+            <summary className="cursor-pointer text-xs text-muted-foreground">Revisiones anteriores ({d.reviews.length})</summary>
+            <ul className="mt-2 divide-y text-sm">
+              {d.reviews.map((rv, i) => (
+                <li key={i} className="py-1.5">
+                  <span className="text-xs text-muted-foreground">
+                    {when(rv.at)}
+                    {rv.by ? ` · ${rv.by}` : ''}
+                    {rv.next ? ` · próxima ${rv.next}` : ''}
+                  </span>
+                  <div>{rv.note}</div>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </Point>
+    </div>
+  );
+}

@@ -776,3 +776,88 @@ export function simQuery(customerId: string, query: AdsQuery, now: Date = new Da
   const acc = ACCOUNTS.find((a) => a.id === customerId);
   return acc ? rowsFor(acc, query, now) : [];
 }
+
+// --- Paso 7: acuerdo de objetivos simulado (las cuentas simuladas no tienen cliente, así que su acuerdo vive aquí) ------
+// Clínica: acordado con economía por servicio, capacidad y cierre en Navidad. Fontanería: acordado hace más de 6 meses
+// (disparador de revisión). Abogados: provisional de hace 100 días (disparador de 90 días). Reformas: sin acuerdo.
+// Academia: acordado con datos «supuesto de sector».
+export type SimAgreement = { kind: 'acordado' | 'provisional'; daysAgo: number; cplMax?: number; budgetUsual?: number; form: Record<string, unknown> | null };
+const svc = (name: string, ticket: number, margin: number, closeRate: number, recurrence: number, share: number, capacityPerWeek: number | null, q: 'crm' | 'cliente' | 'sector') => ({
+  name,
+  ticket,
+  margin,
+  closeRate,
+  recurrence,
+  share,
+  capacityPerWeek,
+  quality: { ticket: q, margin: q, closeRate: q, recurrence: q }
+});
+const simForm = (f: Record<string, unknown>) => ({
+  outcome: 'leads',
+  leadType: 'bruto',
+  investShareQuality: 'cliente',
+  calendar: [],
+  validLead: 'Formulario o llamada de más de 30 s de alguien que pide el servicio.',
+  qualifiedLead: '',
+  whoMarks: 'El cliente, en la lista semanal',
+  rulesNoHace: '',
+  rulesNoTocar: '',
+  rulesSeparaciones: '',
+  notes: 'Acuerdo simulado (modo SIM): no corresponde a ningún cliente real.',
+  ...f
+});
+export const SIM_AGREEMENTS: Record<string, SimAgreement> = {
+  '9990000001': {
+    kind: 'acordado',
+    daysAgo: 120,
+    form: simForm({
+      outcome: 'citas',
+      services: [svc('Implantes', 2500, 0.45, 0.25, 1, 0.6, 8, 'cliente'), svc('Ortodoncia', 3000, 0.4, 0.2, 1, 0.4, 4, 'cliente')],
+      investShare: 0.15,
+      agencyFeeMonthly: 300,
+      budgetMin: 1800,
+      budgetUsual: 2100,
+      budgetMax: 2500,
+      capacityPerWeek: 12,
+      calendar: [{ from: '2026-12-24', to: '2026-12-26', kind: 'cierre', note: 'Navidad' }, { from: '2027-08-01', to: '2027-08-31', kind: 'cierre', note: 'Vacaciones de agosto' }],
+      rulesNoHace: 'Blanqueamiento',
+      rulesNoTocar: 'Campaña de marca',
+      agreedWith: 'Gerente de la clínica (simulado)'
+    })
+  },
+  '9990000002': {
+    kind: 'acordado',
+    daysAgo: 200,
+    form: simForm({
+      services: [svc('Urgencias', 180, 0.5, 0.6, 1.2, 0.7, 30, 'crm'), svc('Reformas de baño', 4500, 0.3, 0.15, 1, 0.3, 5, 'cliente')],
+      investShare: 0.25,
+      investShareQuality: 'cliente',
+      agencyFeeMonthly: 250,
+      budgetMin: 2300,
+      budgetUsual: 2600,
+      budgetMax: 3000,
+      capacityPerWeek: 40,
+      rulesNoHace: 'Calderas, electricidad',
+      agreedWith: 'Dueño (simulado)'
+    })
+  },
+  '9990000003': { kind: 'provisional', daysAgo: 100, cplMax: 45, budgetUsual: 1650, form: null },
+  '9990000005': {
+    kind: 'acordado',
+    daysAgo: 30,
+    form: simForm({
+      outcome: 'leads_cualificados',
+      leadType: 'cualificado',
+      services: [svc('Inglés adultos', 600, 0.6, 0.35, 2, 0.6, 10, 'sector'), svc('Inglés niños', 900, 0.55, 0.4, 2.5, 0.4, 8, 'sector')],
+      investShare: 0.12,
+      investShareQuality: 'sector',
+      agencyFeeMonthly: 150,
+      budgetMin: 350,
+      budgetUsual: 450,
+      budgetMax: 600,
+      capacityPerWeek: 15,
+      calendar: [{ from: '2027-07-15', to: '2027-08-31', kind: 'cierre', note: 'Verano' }, { from: '2027-09-01', to: '2027-09-30', kind: 'pico', note: 'Matrícula' }],
+      agreedWith: 'Directora (simulado)'
+    })
+  }
+};
