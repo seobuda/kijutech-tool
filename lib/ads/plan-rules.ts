@@ -10,6 +10,8 @@ import type { Prediction } from '@/lib/ads/audit-rules';
 import type { Thresholds } from '@/lib/ads/thresholds';
 import type { AdRow, AssetCoverage, AssetPerfRow, AudienceRow, BidCapRow, GeoRow, KeywordPerfRow, LandingPerfRow, QualityRow, SegmentRow, SimulationRow } from '@/lib/ads/plan-queries';
 import { budgetScenarios, cusumDrift, decomposeKpi, fitPowerCurve, hierarchicalRate, marginalAllocation, marginalCplAt, median, mixVsRate, seasonalIndex, weeklyNoise, wilson, type AccountAgg, type Curve, type Decomposition, type Expect, type PeriodTotals, type Scenario, type SectorCell } from '@/lib/ads/plan-stats';
+// Lote 5A (D5, D12): la cuota se agrega con un único ayudante (ponderada por elegibles o la cifra de Google).
+import { bestShare, budgetHeadroom, budgetLostPhrase, combineShares, rankLostPhrase, usableShare, type BudgetHeadroom, type ShareSnapshot, type ShareWindow } from '@/lib/ads/share';
 
 // --- Tipos ----------------------------------------------------------------------------------------------------------------
 
@@ -40,8 +42,23 @@ export type PlanItemDraft = {
   data: Record<string, unknown>;
 };
 
-export type CampaignIn = { nativeId: string; name: string | null; status: string | null; channelType: string | null; biddingStrategyType: string | null; biddingStrategyNativeId: string | null; targetCpa: number | null; brand: boolean };
-export type DailyIn = { campaignNativeId: string; day: string; cost: number; impressions: number; clicks: number; conversions: number; is: number | null; budgetLost: number | null; rankLost: number | null };
+export type CampaignIn = {
+  nativeId: string;
+  name: string | null;
+  status: string | null;
+  channelType: string | null;
+  biddingStrategyType: string | null;
+  biddingStrategyNativeId: string | null;
+  targetCpa: number | null;
+  brand: boolean;
+  /** Lote 5A: el objetivo de puja no se sabe (su consulta falló sin valor anterior): «sin objetivo» no se afirma. */
+  targetsUnknown?: boolean;
+  /** Lote 5A: presupuesto diario de su presupuesto (null si es de periodo total o no se sabe). */
+  budgetAmount?: number | null;
+  /** Lote 5A (D5): la última foto de la cuota de 30 días tal y como la da Google. */
+  share30?: ShareSnapshot | null;
+};
+export type DailyIn = { campaignNativeId: string; day: string; cost: number; impressions: number; clicks: number; conversions: number; is: number | null; budgetLost: number | null; rankLost: number | null; top?: number | null };
 export type ChangeIn = { changeAt: Date; day: string; userEmail: string | null; actorClass: string; resourceType: string | null; campaignNativeId: string | null; changedFields: string[]; oldValue: Record<string, unknown> | null; newValue: Record<string, unknown> | null };
 export type TermIn = { termNorm: string; term: string; source: string; campaignNativeId: string; adGroupNativeId: string; cost: number; clicks: number; conversions: number; firstSeenDay: string | null; matchSources: string[] };
 export type TermWeekIn = { termNorm: string; week: number; impressions: number; clicks: number };
@@ -203,6 +220,14 @@ export function leadsMonth(a: Pick<PlanInput, 'daily' | 'today'>): number {
 const campaignName = (a: PlanInput, id: string | null) => a.campaigns.find((c) => c.nativeId === id)?.name ?? `campaña ${id}`;
 const isSmart = (s: string | null) => ['MAXIMIZE_CONVERSIONS', 'TARGET_CPA', 'MAXIMIZE_CONVERSION_VALUE', 'TARGET_ROAS'].includes(s ?? '');
 const hasTarget = (c: CampaignIn) => c.targetCpa !== null || ['TARGET_CPA', 'TARGET_ROAS'].includes(c.biddingStrategyType ?? '');
+/** Lote 5A: true/false si se sabe; null si el objetivo no se pudo leer (y la estrategia no lo dice por sí misma). */
+const targetState = (c: CampaignIn): boolean | null => (hasTarget(c) ? true : c.targetsUnknown ? null : false);
+/** Lote 5A (D5): cuota de 30 días cerrados de una campaña: la foto de Google si es reciente, si no la de los días ponderada por elegibles. */
+export function campaignShare30(a: Pick<PlanInput, 'daily' | 'today'>, c: CampaignIn): ShareWindow | null {
+  const from = addDays(a.today, -30);
+  const to = addDays(a.today, -1);
+  return bestShare(c.share30 ?? null, a.daily.filter((d) => d.campaignNativeId === c.nativeId), from, to);
+}
 const live = (a: PlanInput) => a.campaigns.filter((c) => c.status === 'ENABLED');
 const nonBrand = (a: PlanInput) => new Set(a.campaigns.filter((c) => !c.brand).map((c) => c.nativeId));
 
@@ -333,13 +358,82 @@ export type PlanSummary = {
   mix: ReturnType<typeof mixVsRate>;
   seasonal: { month: number; index: number; years: number }[];
   benchmark: { sector: string | null; cell: SectorCell | null; peers: number; own: { cpc: number | null; ctr: number | null; cr: number | null; cpl: number | null } | null };
+  /** Lote 5A (D12): la cota del presupuesto por la cuota perdida (búsqueda sin marca), en vez de escenarios con el histórico.
+   *  Opcional: las revisiones guardadas antes no la tienen. */
+  budgetBound?: (BudgetHeadroom & { text: string; campaigns: number }) | null;
+  /** Lote 5A (D12): cambios reales de presupuesto de ±20 % o más con su antes y después (evidencia, no curva). */
+  budgetChanges?: string[];
   quarterly: string;
 };
+
+// --- Lote 5A (D12): cota del presupuesto y cambios reales -----------------------------------------------------------------
+
+/**
+ * La cota del oficio para la cuenta (búsqueda sin marca, 30 días): pierde el X % de las búsquedas por presupuesto; recuperar
+ * todo daría como mucho +X ÷ S de impresiones y, con el CTR y la tasa de ahora, entre 0 y N leads más (normalmente más
+ * caros). null si no hay cuota o no se pierde nada por presupuesto.
+ */
+export function budgetBound(a: PlanInput): (BudgetHeadroom & { text: string; campaigns: number }) | null {
+  const from = addDays(a.today, -30);
+  const to = yesterday(a);
+  const camps = live(a).filter((c) => c.channelType === 'SEARCH' && !c.brand);
+  // Coste y leads solo de las campañas que entran en la cuota combinada (con elegibles): mismo universo (revisor).
+  const used = camps.map((c) => ({ c, w: campaignShare30(a, c) })).filter((x): x is { c: CampaignIn; w: ShareWindow } => x.w !== null && x.w.eligible !== null && x.w.eligible > 0 && x.w.is !== null);
+  const windows = used.map((x) => x.w);
+  const all = combineShares(windows);
+  if (!all || all.is === null) return null;
+  const ids = new Set(used.map((x) => x.c.nativeId));
+  const t = totals(a.daily, from, to, (d) => ids.has(d.campaignNativeId));
+  const h = budgetHeadroom({ is: all.is, budgetLost: all.budgetLost, rankLost: all.rankLost, top: null, impressions: all.impressions, eligible: all.eligible, source: 'dias', from, to }, { cost: t.cost, conversions: t.conversions });
+  // Por debajo del 5 % no hay nada que contar: «como mucho +3 %» no es un argumento.
+  if (!h || h.budgetLost < 0.05) return null;
+  const text = `La búsqueda sin marca ${budgetLostPhrase(h.budgetLost)}. Como mucho, +${Math.round(h.maxImpressionsUp * 100)} % de impresiones; con el CTR y la tasa de conversión actuales, entre 0 y ${h.maxExtraLeads} leads más al mes por hasta ${money(h.maxExtraCost, a.currency)} más, y normalmente más caros que los de ahora.`;
+  return { ...h, text, campaigns: windows.length };
+}
+
+/**
+ * Cambios reales de presupuesto de ±20 % o más (historial), con 14 días antes y 14 después de la cuenta sin marca. Es lo más
+ * parecido a un experimento que tiene la cuenta; se enseña como evidencia (la temporada también cuenta), no como curva.
+ */
+export function budgetChangeEvidence(a: PlanInput): string[] {
+  const nb = nonBrand(a);
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const c of [...a.changes].sort((x, y) => x.changeAt.getTime() - y.changeAt.getTime())) {
+    if (c.resourceType !== 'CAMPAIGN_BUDGET') continue;
+    const before = numericLeaf(c.oldValue, ['amountMicros']);
+    const after = numericLeaf(c.newValue, ['amountMicros']);
+    if (before === null || after === null || before <= 0) continue;
+    const ch = after / before - 1;
+    if (Math.abs(ch) < 0.2 || seen.has(c.day)) continue;
+    if (addDays(c.day, 14) > yesterday(a)) continue; // aún no hay 14 días después
+    seen.add(c.day);
+    const pre = totals(a.daily, addDays(c.day, -14), addDays(c.day, -1), (d) => nb.has(d.campaignNativeId));
+    const post = totals(a.daily, addDays(c.day, 1), addDays(c.day, 14), (d) => nb.has(d.campaignNativeId));
+    out.push(`El ${c.day} se cambió un presupuesto de ${money(before, a.currency)} a ${money(after, a.currency)} al día (${signed(ch)}): 14 días antes ${round(pre.conversions, 1)} leads con ${money(pre.cost, a.currency)}; 14 días después ${round(post.conversions, 1)} leads con ${money(post.cost, a.currency)}.`);
+  }
+  return out.slice(-3);
+}
 
 // --- 2. Capacidades --------------------------------------------------------------------------------------------------
 
 /** PLAN-02 · escenarios −20 %, igual, +20 % con rango y coste del lead adicional (argumento para el cliente). */
 function planScenarios(a: PlanInput, ctx: Ctx): PlanItemDraft[] {
+  // Lote 5A (D12): sin simuladores de Google no hay escenario con cifra de leads; se da la cota de la cuota perdida.
+  if (!ctx.curve && (ctx.bound || ctx.budgetChanges.length))
+    return [
+      item('PLAN-02', 'planificacion', 'argumento', 'info', 'Cuánto se podría crecer con más presupuesto (sin marca)', {
+        risk: 'RC',
+        lines: [
+          ...(ctx.bound ? [ctx.bound.text] : ['La búsqueda sin marca no pierde búsquedas por presupuesto (o Google no da la cuota): más presupuesto no traería más impresiones.']),
+          ...ctx.budgetChanges,
+          `No se da un escenario con cifra de leads: ${ctx.curveNote}.`
+        ],
+        todo: ['Es un argumento para hablar con el cliente: el presupuesto es suyo y no hay botón de aprobar. Si sube, hacerlo por tramos del 10-20 % y medir dos semanas.'],
+        data: { bound: ctx.bound, budgetChanges: ctx.budgetChanges },
+        priority: 5
+      })
+    ];
   if (!ctx.curve) return [unchecked('PLAN-02', 'planificacion', `sin curva estimable: ${ctx.curveNote}. No se inventa un escenario.`)];
   if (ctx.spend30 <= 0 || ctx.leads30 <= 0) return [unchecked('PLAN-02', 'planificacion', 'sin gasto o sin leads en los 30 días cerrados (sin marca)')];
   const cpl = a.cpl.value;
@@ -427,14 +521,25 @@ function budgetLostShare(a: PlanInput, ctx: Ctx): PlanItemDraft[] {
   const to = yesterday(a);
   const out: PlanItemDraft[] = [];
   for (const c of live(a).filter((x) => x.channelType === 'SEARCH' && !x.brand)) {
-    const rows = a.daily.filter((d) => d.campaignNativeId === c.nativeId && d.day >= from && d.day <= to && d.budgetLost !== null);
-    const imp = rows.reduce((s, d) => s + d.impressions, 0);
-    if (!rows.length || imp <= 0) continue;
-    const lost = rows.reduce((s, d) => s + (d.budgetLost ?? 0) * d.impressions, 0) / imp;
-    if (lost < 0.1) continue;
+    // Lote 5A (D5): la cifra de Google de 30 días o la de los días ponderada por las ELEGIBLES (antes, por las conseguidas,
+    // que infravalora la pérdida: los días que más se pierde son los de menos impresiones).
+    const share = campaignShare30(a, c);
+    const lost = share?.budgetLost ?? null;
+    if (lost === null || lost < 0.1) continue;
     const t = totals(a.daily, from, to, (d) => d.campaignNativeId === c.nativeId);
-    if (!hasTarget(c)) {
-      out.push(item('CUO-02', 'margen', 'evidencia', 'info', `«${c.name}» pierde ${pct(lost)} de cuota por presupuesto (sin objetivo)`, { lines: ['En maximizar conversiones sin objetivo, estar limitada por presupuesto es el diseño: no es un problema.'], entityKey: c.nativeId, campaignNativeIds: [c.nativeId] }));
+    const head = budgetHeadroom(share, { cost: t.cost, conversions: t.conversions });
+    const headLine = head ? `Recuperar todo lo perdido costaría como mucho ${money(head.maxExtraCost, a.currency)} más al mes (+${Math.round(head.maxImpressionsUp * 100)} % de impresiones como mucho) y traería entre 0 y ${head.maxExtraLeads} leads más, normalmente más caros que los de ahora.` : null;
+    // U10: «deja de salir en 1 de cada 3 búsquedas porque se le acaba el presupuesto del día» (no «pierde 34 % de cuota»).
+    const says = budgetLostPhrase(lost);
+    const ts = targetState(c);
+    if (ts !== true && /MAXIMIZE_CONVERSION/.test(c.biddingStrategyType ?? '')) {
+      out.push(
+        item('CUO-02', 'margen', 'evidencia', 'info', `«${c.name}» ${says}${ts === false ? ' (sin objetivo de CPA)' : ''}`, {
+          lines: ts === false ? ['En maximizar conversiones sin objetivo, estar limitada por presupuesto es el diseño: solo importa si el CPL está dentro del máximo.', ...(headLine ? [headLine] : [])] : ['No se ha podido leer si la campaña tiene objetivo de CPA: compruébalo en Google Ads. Sin objetivo, estar limitada es el diseño; con objetivo, es margen.', ...(headLine ? [headLine] : [])],
+          entityKey: c.nativeId,
+          campaignNativeIds: [c.nativeId]
+        })
+      );
       continue;
     }
     const curve = ctx.campaignCurves.get(c.nativeId) ?? ctx.curve;
@@ -443,7 +548,7 @@ function budgetLostShare(a: PlanInput, ctx: Ctx): PlanItemDraft[] {
     if (marg !== null && cpl && marg <= cpl && ctx.transfers.some((x) => x.to === c.nativeId)) {
       const tr = ctx.transfers.filter((x) => x.to === c.nativeId);
       out.push(
-        item('CUO-02', 'margen', 'propuesta', 'mal', `Mover presupuesto a «${c.name}» (pierde ${pct(lost)} de cuota por presupuesto)`, {
+        item('CUO-02', 'margen', 'propuesta', 'mal', `Mover presupuesto a «${c.name}»: ${says}`, {
           risk: 'R2',
           entityKey: c.nativeId,
           campaignNativeIds: [c.nativeId, ...tr.map((x) => x.from)],
@@ -456,12 +561,12 @@ function budgetLostShare(a: PlanInput, ctx: Ctx): PlanItemDraft[] {
       );
     } else {
       out.push(
-        item('CUO-02', 'margen', 'argumento', marg !== null && cpl && marg <= cpl ? 'mal' : 'info', `«${c.name}» pierde ${pct(lost)} de cuota por presupuesto`, {
+        item('CUO-02', 'margen', 'argumento', marg !== null && cpl && marg <= cpl ? 'mal' : 'info', `«${c.name}» ${says}`, {
           risk: 'RC',
           entityKey: c.nativeId,
           campaignNativeIds: [c.nativeId],
-          lines: [marg !== null ? `El lead adicional costaría ${money(marg, a.currency)}${cpl ? ` (máximo ${money(cpl, a.currency)})` : ''}: se compara el lead ADICIONAL, no el medio.` : 'Sin curva para estimar el lead adicional.'],
-          todo: ['Si el lead adicional está dentro del máximo y no hay de dónde redistribuir: argumento para el cliente con el escenario (PLAN-02).']
+          lines: [marg !== null ? `El lead adicional costaría ${money(marg, a.currency)}${cpl ? ` (máximo ${money(cpl, a.currency)})` : ''}: se compara el lead ADICIONAL, no el medio.` : 'Sin los simuladores de Google no se estima el coste del lead adicional.', ...(headLine ? [headLine] : [])],
+          todo: ['Si el lead adicional está dentro del máximo y no hay de dónde redistribuir: argumento para el cliente con la cota de crecimiento (Escenarios de presupuesto).']
         })
       );
     }
@@ -665,11 +770,10 @@ function cpcAnomaly(a: PlanInput): PlanItemDraft[] {
   for (const cap of caps.filter((x) => x.cpcCeiling !== null)) {
     const camps = live(a).filter((c) => c.biddingStrategyNativeId === cap.strategyNativeId);
     for (const c of camps) {
-      const rows = a.daily.filter((d) => d.campaignNativeId === c.nativeId && d.day >= addDays(a.today, -30) && d.rankLost !== null);
-      const imp = rows.reduce((s, d) => s + d.impressions, 0);
-      const rankLost = imp > 0 ? rows.reduce((s, d) => s + (d.rankLost ?? 0) * d.impressions, 0) / imp : null;
+      // Lote 5A (D5): ponderada por elegibles (o la cifra de Google), no por las impresiones conseguidas.
+      const rankLost = campaignShare30(a, c)?.rankLost ?? null;
       if (p90 !== null && rankLost !== null && rankLost >= 0.15 && cap.cpcCeiling! < p90)
-        out.push(item('PUJ-10', 'margen', 'propuesta', 'mal', `Tope de CPC de ${money(cap.cpcCeiling!, a.currency)} en «${cap.name ?? cap.strategyNativeId}» por debajo de lo que cuestan los términos que convierten`, { risk: 'R2', entityKey: `tope:${cap.strategyNativeId}:${c.nativeId}`, campaignNativeIds: [c.nativeId], lines: [`Percentil 90 del CPC de los términos con conversión: ${money(p90, a.currency)}; «${c.name}» pierde ${pct(rankLost)} de cuota por ranking.`], todo: [`Subir el tope hacia ${money(p90, a.currency)} en pasos de 10-20 %.`], prediction: predict('Con el tope a la altura de los términos que convierten, la campaña entra en las subastas buenas.', 'Conversiones', { metric: 'conversiones', low: 0, high: 0.2 }, 'Si el CPL pasa del máximo en 28 días, volver al tope anterior.', 28, a), actionKey: 'subir_tope_cpc', priority: 5 }));
+        out.push(item('PUJ-10', 'margen', 'propuesta', 'mal', `Tope de CPC de ${money(cap.cpcCeiling!, a.currency)} en «${cap.name ?? cap.strategyNativeId}» por debajo de lo que cuestan los términos que convierten`, { risk: 'R2', entityKey: `tope:${cap.strategyNativeId}:${c.nativeId}`, campaignNativeIds: [c.nativeId], lines: [`Percentil 90 del CPC de los términos con conversión: ${money(p90, a.currency)}; «${c.name}» ${rankLostPhrase(rankLost)}.`], todo: [`Subir el tope hacia ${money(p90, a.currency)} en pasos de 10-20 %.`], prediction: predict('Con el tope a la altura de los términos que convierten, la campaña entra en las subastas buenas.', 'Conversiones', { metric: 'conversiones', low: 0, high: 0.2 }, 'Si el CPL pasa del máximo en 28 días, volver al tope anterior.', 28, a), actionKey: 'subir_tope_cpc', priority: 5 }));
     }
   }
   return out.length ? out : [fine('PUJ-10', 'dinero', 'CPC dentro de lo habitual y sin topes que estorben')];
@@ -1229,11 +1333,8 @@ function expansion(a: PlanInput, ctx: Ctx, esc06: PlanItemDraft[]): PlanItemDraf
   const ops: string[] = [];
   for (const e of esc06.filter((x) => x.status === 'mal')) ops.push(`${e.title}: inversión de prueba ${test ? `${money(test, a.currency)} al mes durante 2 meses` : 'sin CPL para estimarla'}; éxito si el CPL queda por debajo de ${cpl ? money(cpl, a.currency) : 'el máximo'} con al menos 10 leads; decidir el ${decide}.`);
   const sector = normTerm(a.ficha?.sector ?? '');
-  const searchIs = (() => {
-    const rows = a.daily.filter((d) => d.is !== null && d.day >= addDays(a.today, -30));
-    const imp = rows.reduce((s, d) => s + d.impressions, 0);
-    return imp ? rows.reduce((s, d) => s + (d.is ?? 0) * d.impressions, 0) / imp : null;
-  })();
+  // Lote 5A (D5): cuota de la búsqueda de la cuenta ponderada por las elegibles de cada campaña.
+  const searchIs = combineShares(live(a).filter((c) => c.channelType === 'SEARCH').map((c) => campaignShare30(a, c)).filter((w): w is ShareWindow => w !== null))?.is ?? null;
   if (searchIs !== null && searchIs >= 0.8 && cpl && ctx.cpl30 !== null && ctx.cpl30 < cpl) ops.push('Microsoft Ads: Búsqueda rentable y saturada (cuota ≥ 80 %); volumen en España pequeño [no verificado].');
   if (/(estetic|dent|reform|clinic)/.test(sector)) ops.push('Meta: demanda latente en este sector (estética, dental, reformas); necesita creatividad.');
   if (/(reform|abogad|academ)/.test(sector)) ops.push('Demand Gen o YouTube: decisión larga; solo con creatividad y presupuesto de prueba.');
@@ -1299,7 +1400,12 @@ export function quarterlyText(a: PlanInput, s: Omit<PlanSummary, 'quarterly'>, i
   else lines.push('   Nada aplicado con predicción todavía.');
   lines.push('4. Opciones para el trimestre');
   if (s.scenarios.length) for (const sc of s.scenarios) lines.push(`   ${sc.delta === 0 ? 'Igual' : signed(sc.delta)}: ${money(sc.spend, a.currency)} al mes → ${sc.leadsLow}–${sc.leadsHigh} leads.`);
-  else lines.push(`   Sin curva estimable (${s.curveNote}): no se dan cifras de escenario.`);
+  else {
+    lines.push(`   Sin escenario con cifra de leads (${s.curveNote}).`);
+    // Lote 5A (D12): la cota de la cuota perdida por presupuesto, que sí se puede explicar.
+    if (s.budgetBound) lines.push(`   ${s.budgetBound.text}`);
+    for (const c of s.budgetChanges ?? []) lines.push(`   ${c}`);
+  }
   for (const i of items.filter((x) => (x.capability === 'PLAN-03' || x.capability === 'ESC-04') && x.status === 'mal')) lines.push(`   ${i.title}.`);
   lines.push('5. Lo que tiene que hacer el cliente');
   const cli: string[] = [];
@@ -1332,12 +1438,19 @@ type Ctx = {
   mix: ReturnType<typeof mixVsRate>;
   ownBench: { cpc: number | null; ctr: number | null; cr: number | null; cpl: number | null } | null;
   hier: { name: string; clicks: number; conv: number; rate: number | null; account: number | null }[];
+  /** Lote 5A (D12): cota del presupuesto por la cuota perdida y cambios reales de presupuesto. */
+  bound: (BudgetHeadroom & { text: string; campaigns: number }) | null;
+  budgetChanges: string[];
 };
 
 function buildCtx(a: PlanInput): Ctx {
   const nb = nonBrand(a);
   const t30 = totals(a.daily, addDays(a.today, -30), yesterday(a), (d) => nb.has(d.campaignNativeId));
-  const { curve, note } = accountCurve(a);
+  const fitted = accountCurve(a);
+  // Lote 5A (D12): la curva del histórico semanal mide la temporada, no el presupuesto (gasto y leads suben y bajan juntos con
+  // la demanda, y las semanas a cero se descartan): no da escenarios con cifra de leads. Solo los simuladores de Google.
+  const curve = fitted.curve?.source === 'simulador' ? fitted.curve : null;
+  const note = fitted.curve && !curve ? 'con solo el histórico semanal de la cuenta no se puede saber qué pasaría al cambiar el presupuesto (la temporada se mezcla con el gasto); hacen falta los simuladores de Google' : fitted.note;
   const lights = scalingLights(a);
   const capMonth = a.capacityPerWeek ? a.capacityPerWeek * 4.33 : null;
   const scenarios = curve ? budgetScenarios({ spend: t30.cost, leads: t30.conversions, curve, capacityMonth: capMonth }) : [];
@@ -1354,7 +1467,8 @@ function buildCtx(a: PlanInput): Ctx {
   const toA = addDays(fromB, -1);
   const fromA = addDays(toA, -27);
   const eligible = (from: string, to: string) => {
-    const rows = a.daily.filter((d) => d.day >= from && d.day <= to && d.is !== null && d.is >= 0.1 && d.impressions > 0);
+    // Lote 5A (D5): el mismo filtro que el ayudante de la cuota (sin «menos del 10 %», que infla las elegibles).
+    const rows = a.daily.filter((d) => d.day >= from && d.day <= to && usableShare(d.is) !== null && d.impressions > 0);
     if (!rows.length) return null;
     const share = rows.reduce((s, d) => s + d.impressions, 0) / Math.max(1, totals(a.daily, from, to).impressions);
     if (share < 0.8) return null; // la cuota solo vale si cubre casi todas las impresiones
@@ -1406,7 +1520,9 @@ function buildCtx(a: PlanInput): Ctx {
     decomposition,
     mix,
     ownBench,
-    hier
+    hier,
+    bound: budgetBound(a),
+    budgetChanges: budgetChangeEvidence(a)
   };
 }
 
@@ -1488,7 +1604,9 @@ export function runPlan(a: PlanInput, outcomes: { title: string; verdict: string
     decomposition: ctx.decomposition,
     mix: ctx.mix,
     seasonal: ctx.seasonal,
-    benchmark: { sector: a.sector.key, cell: a.sector.cell, peers: a.sector.peers, own: ctx.ownBench }
+    benchmark: { sector: a.sector.key, cell: a.sector.cell, peers: a.sector.peers, own: ctx.ownBench },
+    budgetBound: ctx.bound,
+    budgetChanges: ctx.budgetChanges
   };
   return { items, summary: { ...base, quarterly: quarterlyText(a, base, items, outcomes) } };
 }

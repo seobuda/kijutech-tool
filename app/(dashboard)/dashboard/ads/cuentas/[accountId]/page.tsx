@@ -24,6 +24,9 @@ import { scriptView } from '@/lib/ads/revision-views';
 import { ScriptBottom, ScriptMargin, ScriptTop } from './review-script';
 import { marginView } from '@/lib/ads/plan-views';
 import { ItemCard as PlanItemCard } from './planificacion/plan-section';
+// Lote 5A: visibilidad (profesor de subasta, G1) y tabla de campañas (F3).
+import { visibilityView } from '@/lib/ads/share-views';
+import { CampaignsTable, VisibilitySection } from './visibility-section';
 
 export const dynamic = 'force-dynamic';
 
@@ -91,6 +94,9 @@ export default async function AdsAccountPage({ params }: { params: Promise<{ acc
   // Guion de revisión (7 puntos), acuerdo de objetivos, riesgo de baja y pendientes del cliente.
   const script = await scriptView(user.tenantId, accountId, d);
   if (!script) notFound();
+  // --- Lote 5A (inicio): datos de «Campañas» y «Visibilidad» ---
+  const visibility = await visibilityView(user.tenantId, accountId, now);
+  // --- Lote 5A (fin) ---
   const a = d.account;
   const r = d.row;
   // Las cuentas simuladas no existen en Google Ads: sin enlace.
@@ -106,6 +112,9 @@ export default async function AdsAccountPage({ params }: { params: Promise<{ acc
   const unread = { audit: Boolean(audit.audit && !audit.audit.readAt), plan: Boolean(margin?.reviewAt && !margin.reviewReadAt) };
   const index: { id: string; label: string }[] = [
     { id: 'hallazgos', label: `Hallazgos (${live.length})` },
+    // Lote 5A: campañas y visibilidad.
+    { id: 'campanas', label: 'Campañas' },
+    { id: 'visibilidad', label: 'Visibilidad' },
     { id: 'acuerdo', label: 'Acuerdo' },
     { id: 'guion', label: '1-3 · Guion' },
     { id: 'dinero', label: '4 · Dinero sin resultado' },
@@ -235,6 +244,23 @@ export default async function AdsAccountPage({ params }: { params: Promise<{ acc
           )}
         </Section>
       </Anchor>
+
+      {/* --- Lote 5A (inicio): tabla de campañas (F3) y visibilidad con el profesor de subasta (G1) --- */}
+      {visibility && (
+        <>
+          <Anchor id="campanas">
+            <Section title={`Campañas (${visibility.table.length})`} description="Estado, presupuesto del día, gasto, leads y coste por lead de los últimos 7 y 30 días cerrados, y en cuántas búsquedas sale cada una.">
+              <CampaignsTable view={visibility} />
+            </Section>
+          </Anchor>
+          <Anchor id="visibilidad">
+            <Section title="Visibilidad: ¿en cuántas búsquedas salimos y por qué no en más?" description="Campaña a campaña: cuántas búsquedas se pierden por presupuesto y cuántas porque otro anunciante queda por delante, qué hacer, cuánto costaría y con qué confianza. Todo se aplica a mano.">
+              <VisibilitySection view={visibility} />
+            </Section>
+          </Anchor>
+        </>
+      )}
+      {/* --- Lote 5A (fin) --- */}
 
       <Anchor id="acuerdo">
         <Section

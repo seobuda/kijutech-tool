@@ -39,7 +39,9 @@ export type QuotaKind =
   | 'planificacion'
   | 'diagnostico'
   | 'sonda'
-  | 'escritura';
+  | 'escritura'
+  // Lote 5A (D5): la foto diaria de la cuota de impresiones (2 consultas al día por cuenta).
+  | 'cuota';
 
 export const KIND_LABEL: Record<QuotaKind, string> = {
   descubrir: 'Lista de cuentas y «Probar conexión»',
@@ -56,6 +58,7 @@ export const KIND_LABEL: Record<QuotaKind, string> = {
   planificacion: 'Planificación',
   diagnostico: 'Diagnóstico',
   sonda: 'Sonda de compatibilidad',
+  cuota: 'Cuota de impresiones (foto diaria)',
   escritura: 'Lecturas de la escritura'
 };
 
@@ -75,7 +78,9 @@ export const KIND_CLASS: Record<QuotaKind, QuotaClass> = {
   planificacion: 'diaria',
   diagnostico: 'diaria',
   historico: 'fondo',
-  sonda: 'fondo'
+  sonda: 'fondo',
+  // Lote 5A: no es vigilancia (la cuota se lee una vez al día y, si no cabe, se agrega de los días): clase diaria.
+  cuota: 'diaria'
 };
 
 const KIND_BY_QUERY: Record<string, QuotaKind> = {
@@ -85,6 +90,8 @@ const KIND_BY_QUERY: Record<string, QuotaKind> = {
   customer_daily: 'metricas',
   campaign_status: 'metricas',
   campaign_bidding_status: 'metricas',
+  campaign_share_window: 'cuota',
+  campaign_share_extra: 'cuota',
   campaign_hourly: 'latido',
   change_events: 'cambios'
 };
@@ -163,6 +170,7 @@ export const REGIME_PER_ACCOUNT: Partial<Record<QuotaKind, number>> = {
   terminos: 4,
   senales: 2,
   planificacion: 3,
+  cuota: 4,
   repaso: 1
 };
 export const REGIME_TOTAL_PER_ACCOUNT = sum(REGIME_PER_ACCOUNT);

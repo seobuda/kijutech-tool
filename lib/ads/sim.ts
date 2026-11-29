@@ -460,6 +460,50 @@ function rowsFor(acc: SimAccount, query: AdsQuery, now: Date): ApiRow[] {
           ];
         })
       );
+    // Lote 5A (D5): la cuota de la ventana entera, como la da Google: la de los días ponderada por las elegibles (la misma
+    // simulación que `campaign_daily`, para que la foto y los días cuadren). Solo Búsqueda y campañas no eliminadas.
+    case 'campaign_share_window':
+    case 'campaign_share_extra':
+      return live
+        .filter((c) => c.type === 'SEARCH')
+        .flatMap((c) => {
+          let imp = 0;
+          let clicks = 0;
+          let elig = 0;
+          let bl = 0;
+          let rl = 0;
+          let top = 0;
+          for (const d of eachDay(String(p.from), String(p.to))) {
+            const m = observedDay(acc, c, d, now);
+            if (!m || m.impressions <= 0) continue;
+            const sh = simShare(acc.id, c, d, today);
+            const e = m.impressions / sh.is;
+            imp += m.impressions;
+            clicks += m.clicks;
+            elig += e;
+            bl += sh.bl * e;
+            rl += sh.rl * e;
+            top += sh.top * e;
+          }
+          if (imp <= 0) return [];
+          const is = imp / elig;
+          return [
+            {
+              campaign: { id: c.id },
+              metrics: {
+                impressions: String(imp),
+                clicks: String(clicks),
+                searchImpressionShare: is,
+                searchBudgetLostImpressionShare: bl / elig,
+                searchRankLostImpressionShare: rl / elig,
+                searchTopImpressionShare: top / elig,
+                searchAbsoluteTopImpressionShare: (top / elig) * 0.55,
+                searchExactMatchImpressionShare: Math.min(0.9001, is + 0.12),
+                searchClickShare: is * 0.9
+              }
+            }
+          ];
+        });
     case 'conversion_daily':
       return acc.campaigns.flatMap((c) =>
         eachDay(String(p.from), String(p.to)).flatMap((d) => {

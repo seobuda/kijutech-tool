@@ -2784,3 +2784,56 @@ técnicos del lote». Señales, mes y leads: sin MED/EST/NEG/LEAD, sin «P10-P90
 **No verificado.** El aspecto real (desplegables dentro de celdas de una tabla de 1.220 px), `useGrouping: 'always'` en
 navegadores antiguos (si no lo entienden, agrupan como antes) y que `history.replaceState` mantenga `useSearchParams`
 sincronizado en Next 16 (documentado desde 14.1).
+
+## Mejora D5 G1 D12 F3 · Lote 5A «Cuota y profesor de subasta» (tanda 5, 29 nov 2026)
+
+**Problema.** La cuota perdida se agregaba de dos maneras y ninguna correcta: ponderada por las impresiones conseguidas en
+la planificación y como media simple en el guion de revisión. Las dos la infravaloran (los días de más pérdida son los de
+menos impresiones). Además, no existía la pantalla que explicara la cuota a la gestora, que es justo lo que no domina, y los
+escenarios de presupuesto con solo el histórico daban una cifra de leads sin base.
+
+**Datos (migración 0097, aditiva).** `ads_campaign_share`: una foto al día por campaña de Búsqueda y ventana (7 y 30 días
+cerrados), con las siete cuotas, impresiones y clics, pedida con la consulta aislada `campaign_share_window` (sin
+`segments.date` en el SELECT: es la cifra de la interfaz de Google). Se toma en la pasada de métricas de las 13:00 (o la
+primera si la cuenta no tiene ninguna; un solo intento al día, anotado en el cursor), 4 operaciones al día por cuenta (la principal y, aparte, las tres cuotas menos probadas, para que su fallo no se lleve la cifra principal), clase «diaria», tipo de cupo nuevo «cuota». Si
+falla (campo no reconocido, cupo, red), se anota en el cursor de «métricas» y todo se agrega de los días. Se guardan 400 días.
+
+**Agregación (`lib/ads/share.ts`, puro).** `windowShare` pondera por elegibles (impresiones ÷ cuota), excluye los días
+«menos del 10 %» (0,0999; ≤ 0,1) y exige cubrir el 80 % de las impresiones; si no, null («sin cifra», nunca cero).
+`bestShare` prefiere la foto de Google si su ventana acaba como mucho 3 días antes. `combineShares` da la de la cuenta.
+`formatShare` traduce 0,0999 → «menos del 10 %», 0,9001 → «más del 90 %», null → «Google no la da para esta campaña».
+Lo usan CUO-02, PUJ-10, la línea de Microsoft Ads, la descomposición del KPI y el guion de revisión. La foto de las reglas
+(`findings-store`) entrega «< 10 %» como null a `budgetLostShare7` (Fable, tanda 2), sin tocar `finding-rules.ts`.
+
+**Objetivo de puja «no se sabe» (Fable, tanda 2-3).** Si la consulta aislada de objetivos falla y la campaña no tenía un
+valor leído antes (o solo existe por las métricas), `attrs.targetsUnknown`. La foto de las reglas deja `hasTarget` sin
+definir (la condición «por diseño» exige `=== false`) y la planificación no afirma «por diseño»: dice que hay que comprobarlo.
+
+**Profesor de subasta (G1).** `shareReading` por campaña: frase («De cada 100 búsquedas en las que podías salir, saliste en
+62. Perdiste 25 porque se acabó el presupuesto del día y 13 porque otro anunciante quedó por delante»), barra de tres tramos,
+tendencia de las 2 últimas semanas frente a las 6 anteriores, y el árbol: presupuesto ≥ 10 % (por diseño si maximiza sin
+objetivo; no subir si el CPL pasa del máximo o no hay leads; si no, argumento con la cota) → competencia (ranking +8 puntos,
+CPC +10 %, parte superior −5 puntos) → anuncio o página (ranking que sube y nivel de calidad −0,5) → mercado (impresiones
+−20 % con la cuota estable ±5 puntos) → ranking normal con objetivo (≥ 40 %) → ranking que sube sin causa → estable. Cada
+acción lleva qué hacer, cuánto costaría y la confianza (alta con la cifra de Google, ≥ 1.000 impresiones y 6 semanas con
+cifra; baja con < 300 impresiones o la cifra calculada con cobertura < 90 %; un nivel menos con < 10 leads en el argumento de
+presupuesto). Sin IA. Ficha de la cuenta: «Campañas» (F3: estado, presupuesto del día, gasto, leads y CPL de 7 y 30 días y
+«Sale en») y «Visibilidad», con «¿Qué significa cada cifra?» desplegable.
+
+**Escenarios (D12).** Con la curva del histórico semanal no hay escenarios ni coste del lead de más (solo con simuladores de
+Google). En su lugar, `budgetBound`: «la búsqueda sin marca deja de salir en 1 de cada 5 búsquedas…; como mucho +X % de
+impresiones, entre 0 y N leads más por hasta Y €, normalmente más caros». La cota es pérdida por presupuesto ÷ cuota; la
+revisión escribía X ÷ (1 − X), que es el caso sin pérdida por ranking (con ranking, la cuota es menor que 1 − X y la cota
+correcta es mayor). Por debajo del 5 % de pérdida no se enseña. Y `budgetChangeEvidence`: los cambios reales de presupuesto
+de ±20 % del historial (los de los 40 días que carga la planificación), con 14 días antes y después, como evidencia.
+
+**Textos (U10 de planificación).** «pierde 34 % de cuota por presupuesto» → «deja de salir en 1 de cada 3 búsquedas porque se
+le acaba el presupuesto del día»; «Lead adicional / Curva histórica: b = …» → «Coste de conseguir un lead más / Estimado con
+el histórico de la cuenta»; títulos de la planificación sin códigos del catálogo.
+
+**Sin verificar.**
+- Que `metrics.search_absolute_top_impression_share`, `search_exact_match_impression_share` y `search_click_share` existan en
+  la v26 sin segmentar por día (por eso la consulta va aislada y en la sonda).
+- Que la API entregue «< 10 %» como 0,0999 y «> 90 %» como 0,9001 (lo dice la investigación).
+- Los umbrales del árbol: criterio propuesto, se ajustan con la repetición de 90 días.
+- La columna «Sale en» de Cartera (propuesta de G1) no se ha hecho: `cartera-table.tsx` es del lote 5C.

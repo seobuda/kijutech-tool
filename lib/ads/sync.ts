@@ -29,6 +29,7 @@ import {
   parseAdPolicies,
   parseBiddingStatus,
   parseCampaignDates,
+  parseCampaignShareWindow,
   parseCampaignTargets,
   parseAdSchedules,
   parseBiddingStrategies,
@@ -168,7 +169,7 @@ async function isolated<T>(fn: () => Promise<T>): Promise<{ ok: true; data: T } 
 }
 
 /** La versión de configuración de una campaña: sin el error de la consulta aislada (no es un cambio de la campaña). */
-const campaignSnapshot = ({ datesError: _skip, ...c }: CampaignInfo) => c;
+const campaignSnapshot = ({ datesError: _skip, targetsUnknown: _skip2, ...c }: CampaignInfo) => c;
 
 async function needAccount(tenantId: string, accountId: string): Promise<AdsAccount> {
   const a = await store.getAccount(tenantId, accountId);
@@ -429,6 +430,54 @@ async function pullRange(tenantId: string, acc: AdsAccount, conn: AdsConnection,
   return { rows: daily.length, complete };
 }
 
+/** Lote 5A: hora local de la cuenta desde la que se hace la foto de la cuota (la pasada de las 13:00, con el día de ayer ya
+ *  asentado). Si la cuenta aún no tiene ninguna foto, se hace en la primera pasada que llegue. */
+export const SHARE_SNAPSHOT_FROM_HOUR = 12;
+
+/**
+ * Lote 5A (D5): la cuota de impresiones de las ventanas de 7 y 30 días cerrados, tal y como la da Google (dos operaciones
+ * al día por cuenta, clase de cupo «diaria», tipo «cuota»). Una vez al día. Aislada: si Google rechaza la consulta, se queda
+ * sin cupo o falla la red, se anota en el cursor de «métricas» y las pantallas agregan la cuota de los días (ponderada por
+ * las elegibles). Un error interno sí sube (es un fallo del código).
+ */
+export async function snapshotShare(tenantId: string, acc: AdsAccount, conn: AdsConnection, today: string, ctx: SyncCtx = {}): Promise<{ saved: number } | { skipped: string }> {
+  // «Una vez al día» se decide por el intento anotado en el cursor (revisor): una cuenta sin Búsqueda no deja filas y una
+  // consulta rechazada tampoco; sin esto se repetiría en cada pasada.
+  const tried = (((await store.getSyncState(tenantId, acc.id, 'metricas'))?.cursor ?? {}) as { share?: { day?: string } }).share?.day;
+  if (tried === today) return { skipped: 'ya intentada hoy' };
+  const last = await store.lastShareSnapshotDay(acc.id);
+  if (last && zonedParts(ctx.now ?? new Date(), tzOf(acc)).hour < SHARE_SNAPSHOT_FROM_HOUR) return { skipped: 'se hace en la pasada de mediodía' };
+  let saved = 0;
+  let extraError: string | null = null;
+  try {
+    for (const days of [7, 30] as const) {
+      const from = addDays(today, -days);
+      const to = addDays(today, -1);
+      const rows = parseCampaignShareWindow(await runQuery(conn, acc.customerId, Q.campaignShareWindow(from, to, days), qopts(ctx)));
+      // Las tres cuotas menos probadas, aparte: si fallan (o no cabe en el cupo), la cifra principal se guarda sin ellas.
+      if (rows.length && !extraError) {
+        try {
+          const extra = new Map(parseCampaignShareWindow(await runQuery(conn, acc.customerId, Q.campaignShareExtra(from, to, days), qopts(ctx))).map((r) => [r.nativeId, r]));
+          for (const r of rows) {
+            const x = extra.get(r.nativeId);
+            if (x) Object.assign(r, { absTop: x.absTop, exact: x.exact, clickShare: x.clickShare });
+          }
+        } catch (e) {
+          if (!(e instanceof AdsApiError)) throw e;
+          extraError = e.message.slice(0, 300);
+        }
+      }
+      saved += await store.saveCampaignShare(tenantId, acc.id, today, days, from, to, rows);
+    }
+    await store.mergeSyncCursor(tenantId, acc.id, 'metricas', { share: { day: today, ok: true, error: null, extraError } });
+    return { saved };
+  } catch (e) {
+    if (!(e instanceof AdsApiError)) throw e;
+    await store.mergeSyncCursor(tenantId, acc.id, 'metricas', { share: { day: today, ok: false, error: e.message.slice(0, 300) } });
+    return { skipped: e.message };
+  }
+}
+
 /** Métricas de los últimos 10 días (Google corrige días recientes), cobertura y foto de estado del día. */
 export async function syncMetrics(tenantId: string, accountId: string, ctx: SyncCtx = {}) {
   return tracked(tenantId, accountId, 'metricas', async () => {
@@ -441,6 +490,8 @@ export async function syncMetrics(tenantId: string, accountId: string, ctx: Sync
     const status = mergeBiddingStatus(parseCampaignStatus(await runQuery(conn, acc.customerId, Q.campaignStatus(), qopts(ctx))), bidding.ok ? bidding.data : null);
     const ids = await store.ensureCampaignStubs(tenantId, accountId, status);
     await store.upsertStatusDaily(tenantId, accountId, today, status, ids);
+    // Lote 5A (D5): la foto diaria de la cuota de 7 y 30 días, aislada (nunca tumba las métricas).
+    await snapshotShare(tenantId, acc, conn, today, ctx);
     const lastComplete = r.complete.sort().pop() ?? null;
     // Lote 3A: tres pasadas al día (la noche deja un hueco de 11,5 h): la fuente se da por atrasada a las 16 h, no a las 12.
     await store.markSyncOk(tenantId, accountId, 'metricas', { lastDataDate: lastComplete, expectedEveryMinutes: METRICS_EXPECTED_MINUTES });

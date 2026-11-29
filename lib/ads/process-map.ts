@@ -797,5 +797,58 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     ai: 'Nada.',
     code: 'Sin petición nueva: usa el mismo HTML que ya descarga la prueba del formulario. Límite: solo ve lo que está en el HTML servido; una etiqueta rota dentro del gestor de etiquetas no se ve. El retraso no usa ads_conversion_lag: mide el tiempo entre el clic y la conversión, no lo que tarda en aparecer, y la regla cuenta por fecha de conversión.',
     tables: ['ads_landing_urls', 'ads_daily_conversion', 'ads_conversion_actions']
+  },
+  // --- Tanda 5 · lote 5A «Cuota y profesor de subasta» (29 nov 2026): D5, G1, D12 y F3 ---
+  {
+    id: 'ads-cuota-foto',
+    lane: 'Descargar',
+    name: 'Cuota de impresiones de 7 y 30 días, tal y como la da Google (mejora D5)',
+    description:
+      'Una foto al día de la cuota de impresiones de Búsqueda de cada campaña para los últimos 7 y 30 días cerrados, pedida sin segmentar por día: es la misma cifra que enseña Google Ads (sumar días nunca la reproduce). Siete cuotas: la que sale, la perdida por presupuesto y por ranking, parte superior, arriba del todo, concordancia exacta y cuota de clics.',
+    status: 'built',
+    file: 'lib/ads/sync.ts',
+    when: 'Dentro de la pasada de métricas, una vez al día: en la de las 13:00 (con el día de ayer ya asentado) o en la primera que llegue si la cuenta aún no tiene ninguna foto.',
+    ai: 'Nada.',
+    code: 'Consultas aisladas «campaign_share_window» y, aparte, «campaign_share_extra» con las tres cuotas menos probadas (4 operaciones al día por cuenta, una vez al día aunque no deje filas o falle, clase de cupo «diaria», tipo «cuota»; en la sonda de compatibilidad). Si Google la rechaza, se queda sin cupo o falla la red, se anota en el cursor de «métricas» y la cuota se calcula de los días; nunca tumba las métricas. «Menos del 10 %» (0,0999) y «más del 90 %» (0,9001) se guardan tal cual y se traducen al enseñarlos. Se guardan 400 días de fotos.',
+    tables: ['ads_campaign_share', 'ads_sync_state', 'ads_api_usage']
+  },
+  {
+    id: 'ads-cuota-agregacion',
+    lane: 'Decidir',
+    name: 'Cuota bien agregada: por impresiones elegibles (mejora D5)',
+    description:
+      'Antes la cuota perdida se agregaba de dos maneras y las dos la infravaloraban (ponderada por las impresiones conseguidas en planificación, media simple de los días en el guion de revisión). Ahora un único ayudante: la cifra de Google si la foto es reciente; si no, la de los días ponderada por las impresiones elegibles (impresiones ÷ cuota), sin los días «menos del 10 %» y solo si lo que entra cubre el 80 % de las impresiones (si no, «sin cifra», nunca cero). Lo usan la planificación (presupuesto, topes de CPC, Microsoft Ads, descomposición del KPI), el guion de revisión y el aviso de presupuesto agotado.',
+    status: 'built',
+    file: 'lib/ads/share.ts',
+    when: 'Al hacer la revisión de planificación, al abrir la ficha de la cuenta y en cada evaluación de las reglas.',
+    ai: 'Nada (son cálculos).',
+    code: 'windowShare, bestShare, combineShares y usableShare (puras, con pruebas a mano). La regla de presupuesto agotado recibe la cuota «menos del 10 %» como «sin dato» (la foto de la cuenta la filtra). «¿Tiene objetivo de CPA?» queda «no se sabe» si su consulta aislada falló sin valor anterior: el «por diseño» de la regla y de la planificación no se afirma.',
+    tables: ['ads_campaign_share', 'ads_daily_campaign', 'ads_campaigns']
+  },
+  {
+    id: 'ads-profesor-subasta',
+    lane: 'Ver',
+    name: 'Visibilidad: el profesor de subasta y la tabla de campañas (mejoras G1 y F3)',
+    description:
+      'En la ficha de la cuenta, «Campañas» (estado, presupuesto del día, gasto, leads y CPL de 7 y 30 días y en cuántas búsquedas sale) y «Visibilidad»: por campaña de Búsqueda, una frase («De cada 100 búsquedas en las que podías salir, saliste en 62. Perdiste 25 porque se acabó el presupuesto y 13 porque otro anunciante quedó por delante»), una barra de tres tramos, la tendencia de 8 semanas frente a su propia media y la lectura del árbol: presupuesto (con CPL dentro del máximo: argumento; por encima: no subir; sin objetivo: por diseño), competencia (ranking y CPC que suben y parte superior que baja), anuncio o página (ranking que sube y nivel de calidad que baja) o mercado (menos impresiones con la cuota estable). Cada recomendación dice qué hacer, cuánto costaría y con qué confianza. «¿Qué significa cada cifra?» desplegable.',
+    status: 'built',
+    file: 'lib/ads/share-views.ts',
+    when: 'Al abrir la ficha de la cuenta.',
+    ai: 'Nada: reglas fijas y aritmética.',
+    code: 'shareReading en lib/ads/share.ts. Umbrales del árbol (10 % por presupuesto, +8 puntos de ranking, +10 % de CPC, −5 puntos de parte superior, −20 % de impresiones) como criterio propuesto, sin calibrar. La confianza baja con la cifra calculada de los días, con menos de 300 impresiones o con menos de 10 leads. Solo lectura: nada cambia en Google Ads.',
+    tables: ['ads_campaign_share', 'ads_daily_campaign', 'ads_campaigns', 'ads_budgets', 'ads_quality_daily', 'ads_plan_reviews']
+  },
+  {
+    id: 'ads-escenarios-cota',
+    lane: 'Decidir',
+    name: 'Escenarios de presupuesto honestos (mejora D12)',
+    description:
+      'Con solo el histórico semanal ya no se enseñan escenarios con cifra de leads (la pendiente mide la temporada, no el presupuesto). En su lugar, la cota del oficio: «la búsqueda sin marca deja de salir en 1 de cada 3 búsquedas porque se le acaba el presupuesto; como mucho, +X % de impresiones; entre 0 y N leads más, normalmente más caros», y los cambios reales de presupuesto de ±20 % con sus 14 días antes y después. Los escenarios con cifra quedan para cuando hay simuladores de Google.',
+    status: 'built',
+    file: 'lib/ads/plan-rules.ts',
+    when: 'En cada revisión de planificación.',
+    ai: 'Nada.',
+    code: 'budgetBound y budgetChangeEvidence. La cota es pérdida por presupuesto ÷ cuota (la revisión escribía X ÷ (1 − X), que es el caso sin pérdida por ranking). El coste del lead de más solo se estima con los simuladores.',
+    tables: ['ads_campaign_share', 'ads_daily_campaign', 'ads_change_events', 'ads_plan_reviews']
   }
 ];
