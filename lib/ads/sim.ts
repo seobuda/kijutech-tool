@@ -13,6 +13,7 @@
 import { createHash } from 'node:crypto';
 import { addDays, zonedParts } from '@/lib/ads/rules';
 import type { AdsQuery, ApiRow } from '@/lib/ads/queries';
+import { planSimRows, type SimPlanCtx } from '@/lib/ads/sim-plan';
 
 export const SIM_MCC = '9990000000';
 const TZ = 'Europe/Madrid';
@@ -465,8 +466,31 @@ function rowsFor(acc: SimAccount, query: AdsQuery, now: Date): ApiRow[] {
       return out.slice(0, Number(p.limit ?? 10_000));
     }
     default:
-      return auditRows(acc, query, now) ?? termRows(acc, query, now) ?? [];
+      return auditRows(acc, query, now) ?? termRows(acc, query, now) ?? planSimRows(planCtx(acc, now), query) ?? [];
   }
+}
+
+// --- Paso 10: planificación (sus casos viven en lib/ads/sim-plan.ts) ------------------------------------------------------
+
+function planCtx(acc: SimAccount, now: Date): SimPlanCtx {
+  return {
+    id: acc.id,
+    today: zonedParts(now, TZ).date,
+    campaigns: acc.campaigns.filter((c) => c.removedDaysAgo === undefined).map((c) => ({ id: c.id, name: c.name, type: c.type, cpc: c.cpc, cr: c.cr })),
+    period: (campaignId, from, to) => {
+      const c = acc.campaigns.find((x) => x.id === campaignId);
+      if (!c) return { cost: 0, clicks: 0, conv: 0, impressions: 0 };
+      let impressions = 0;
+      for (const d of eachDay(from, to)) impressions += observedDay(acc, c, d, now)?.impressions ?? 0;
+      return { ...periodSum(acc, c, from, to, now), impressions };
+    }
+  };
+}
+
+/** Contexto simulado de planificación de una cuenta (para las fuentes que no son de Google Ads). null si no existe. */
+export function simPlanContext(customerId: string, now: Date = new Date()): SimPlanCtx | null {
+  const acc = ACCOUNTS.find((a) => a.id === customerId);
+  return acc ? planCtx(acc, now) : null;
 }
 
 // --- Paso 3: auditoría de higiene (un caso de cada control; diseño §13.3) ---------------------------------------------

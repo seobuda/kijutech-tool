@@ -55,6 +55,25 @@ export type Thresholds = {
   terminosNgramaFactorCpl: number;
   /** Paso 4: suelo de la similitud «alta» de embeddings (el umbral real es relativo a la cuenta). */
   terminosSimSuelo: number;
+  /** Paso 10 (planificación): leads al mes por debajo de los cuales las capacidades «de volumen» van apagadas (3, regla 2). */
+  planLeadsMesMin: number;
+  /** Paso 10: CPC de 7 días frente a la mediana semanal de 12 semanas (PUJ-10). */
+  planCpcFactor: number;
+  /** Paso 10: caída del CTR de 7 días frente al de 30 (ANU-04) y deriva lenta de 4 semanas (PRO-04). */
+  planCtrCaidaPct: number;
+  planDerivaPct: number;
+  /** Paso 10: gasto sin conversión de una palabra (TER-07) o de una página (LAN-05), en múltiplos del CPL máximo. */
+  planPalabraFactorCpl: number;
+  planLandingFactorCpl: number;
+  /** Paso 10: días de «manos quietas» tras un cambio grande (PUJ-06) y tamaño de un cambio grande. */
+  planManosQuietasDias: number;
+  planCambioGrandePct: number;
+  /** Paso 10: parte del gasto de búsqueda en socios o Display para proponer prioridad baja (GOO-05). */
+  planRedesPct: number;
+  /** Paso 10: capacidad del cliente «llena» (leads de la semana ÷ capacidad; NEG-02, ESC-03). */
+  planCapacidadPct: number;
+  /** Paso final: días de la ventana de evaluación de una propuesta aplicada (APR-02). */
+  evalVentanaDias: number;
 };
 
 export const DEFAULT_THRESHOLDS: Thresholds = {
@@ -90,7 +109,18 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
   terminosNuevoPctDia: 0.2,
   terminosNgramaMinTerminos: 3,
   terminosNgramaFactorCpl: 3,
-  terminosSimSuelo: 0.5
+  terminosSimSuelo: 0.5,
+  planLeadsMesMin: 15,
+  planCpcFactor: 2,
+  planCtrCaidaPct: 0.3,
+  planDerivaPct: 0.25,
+  planPalabraFactorCpl: 3,
+  planLandingFactorCpl: 3,
+  planManosQuietasDias: 14,
+  planCambioGrandePct: 0.2,
+  planRedesPct: 0.1,
+  planCapacidadPct: 0.9,
+  evalVentanaDias: 28
 };
 
 /** Límites de cada umbral editable en Ajustes (min, max) y su texto. */
@@ -127,7 +157,18 @@ export const THRESHOLD_LIMITS: Record<keyof Thresholds, { min: number; max: numb
   terminosNuevoPctDia: { min: 0.05, max: 1, label: 'Términos · hallazgo 9: parte del gasto del día que se lleva un término nuevo' },
   terminosNgramaMinTerminos: { min: 2, max: 50, label: 'Términos · fragmento sin resultado: términos mínimos' },
   terminosNgramaFactorCpl: { min: 1, max: 20, label: 'Términos · fragmento sin resultado: gasto mínimo (× CPL máximo)' },
-  terminosSimSuelo: { min: 0, max: 0.95, label: 'Términos · embeddings: suelo de la similitud «alta» (solo evita el juez)' }
+  terminosSimSuelo: { min: 0, max: 0.95, label: 'Términos · embeddings: suelo de la similitud «alta» (solo evita el juez)' },
+  planLeadsMesMin: { min: 0, max: 500, label: 'Planificación: leads al mes por debajo de los cuales lo «de volumen» va apagado' },
+  planCpcFactor: { min: 1.2, max: 10, label: 'Planificación · CPC anómalo: veces la mediana semanal de 12 semanas' },
+  planCtrCaidaPct: { min: 0.05, max: 0.9, label: 'Planificación · anuncios: caída del CTR de 7 días frente a 30 (0,30 = −30 %)' },
+  planDerivaPct: { min: 0.05, max: 1, label: 'Planificación · deriva lenta: cambio de 4 semanas frente a la referencia' },
+  planPalabraFactorCpl: { min: 1, max: 20, label: 'Planificación · palabras: gasto sin conversión (× CPL máximo)' },
+  planLandingFactorCpl: { min: 1, max: 30, label: 'Planificación · páginas: gasto sin conversión en 90 días (× CPL máximo)' },
+  planManosQuietasDias: { min: 3, max: 60, label: 'Planificación · manos quietas: días sin tocar tras un cambio grande' },
+  planCambioGrandePct: { min: 0.05, max: 1, label: 'Planificación · manos quietas: cambio grande de presupuesto u objetivo (0,20 = ±20 %)' },
+  planRedesPct: { min: 0.02, max: 1, label: 'Planificación · redes: parte del gasto de búsqueda en socios o Display' },
+  planCapacidadPct: { min: 0.5, max: 1.5, label: 'Planificación · capacidad: leads de la semana ÷ capacidad para darla por llena' },
+  evalVentanaDias: { min: 7, max: 90, label: 'Aprendizaje: días de la ventana de evaluación de una propuesta aplicada' }
 };
 
 /** Umbrales guardados (parciales y quizá mal formados) → umbrales completos dentro de sus límites. */

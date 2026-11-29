@@ -250,6 +250,60 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     code: 'Ver con «view»; aprobar, sacar, listas y crear el lote con «edit». Lo aprobado sigue en el lote siguiente hasta que aparece en el historial.',
     tables: ['ads_term_batches', 'ads_term_proposals', 'ads_term_rules', 'ads_term_accounts']
   },
+  // --- Paso 10 y paso final: planificación y aprendizaje (29 nov 2026; diseño «Paso planificacion») -------------------
+  {
+    id: 'ads-planificacion-datos',
+    lane: 'Descargar',
+    name: 'Datos de planificación (consultas aisladas) y fuentes del núcleo',
+    description:
+      'Trabajo «ads.planificar», primera parte. Cada grupo se pide aparte y con su error (si un campo no existe en la v26, solo ese grupo queda «sin comprobar»): simulaciones de presupuesto de Google (se guardan cada día: Google solo las enseña unos días), nivel de calidad con sus tres componentes (foto diaria: Google solo da el de hoy), palabras clave de 90 días, anuncios adaptables, rendimiento y cobertura de recursos, audiencias, dispositivo y hora, zonas por ciudad, páginas de destino y topes de puja. Del núcleo: sesiones de pago de Analytics y consultas de Search Console (registerMetricSource), velocidad (speedSource) y el texto de las páginas con gasto (rastreador). Con eso, la sintonía término → anuncio → página con embeddings, una vez por semana.',
+    status: 'built',
+    file: 'lib/ads/plan.ts',
+    when: 'Cada 24 h por cuenta (simulaciones y nivel de calidad a diario; el resto, semanal) y con «Rehacer» o «Refrescar textos y sintonía».',
+    ai: 'Embeddings (capa de lib/ai, función «ads_sintonia_embeddings») solo para la sintonía: similitud, no razonamiento. Dentro del tope mensual de IA de Ads. En simulado, trigramas: cero gasto.',
+    code: 'Unas 2 operaciones al día por cuenta más ~12 a la semana (≈ 90 al día con 25 cuentas). Consultas en lib/ads/plan-queries.ts, simulado en lib/ads/sim-plan.ts. Nada escribe en Google Ads.',
+    tables: ['ads_plan_data', 'ads_quality_daily', 'ads_simulation_daily', 'ads_plan_accounts', 'client_assets']
+  },
+  {
+    id: 'ads-planificacion-revision',
+    lane: 'Vigilar',
+    name: 'Revisión de planificación: escenarios, semáforo y propuestas R2 con predicción',
+    description:
+      'Trabajo «ads.planificar», segunda parte, con la cadencia del nivel del cliente (A cada 7 días, B 14, C 30). Semáforo de escalado de tres luces (medición, calidad del lead, capacidad; ESC-03, NEG-02); escenarios −20 %, igual y +20 % con rango y coste del lead ADICIONAL frente al CPL máximo (PLAN-02, curva de los simuladores o del histórico; sin curva, no se inventa); reducción honesta (PLAN-03); escalar solo con las tres luces en verde (ESC-04); cuota perdida por presupuesto (CUO-02), reparto por retorno marginal (PUJ-05), estrategia y volumen (PUJ-02), objetivo irreal (PUJ-04), «manos quietas» (PUJ-06), horario y dispositivo (PUJ-07), exclusión de datos (PUJ-08), CPC y topes (PUJ-10), marca (PUJ-11, CUO-06); nivel de calidad (LAN-01), sintonía (LAN-02), velocidad (LAN-03), landing sin resultado (LAN-05), embudo (LAN-07), clics sin sesión (PRO-10), anuncios (ANU-01, 02, 04, 06, 07), palabras (TER-07), lo que Google esconde (TER-09), términos nuevos (TER-10), deriva lenta (PRO-04), estructura y audiencias (EST-03, 05, 09), canibalización y redes (GOO-02, 05), puente con el SEO (ESC-01, 02), estacionalidad propia (ESC-05), zonas y servicios (ESC-06), expansión (PLAN-04), venta adicional (AGE-03), descomposición del KPI (DIA-02) y benchmark (APR-04, 05). Todo entra en el guion de revisión de cuenta: la lista de 15 hallazgos no crece.',
+    status: 'built',
+    file: 'lib/ads/plan-rules.ts',
+    when: 'Cuando toca por el nivel del cliente o con «Hacer la revisión ahora» / «Rehacer».',
+    ai: 'Ninguna: las cifras las calcula el código (6.1).',
+    code: 'Reglas puras en lib/ads/plan-rules.ts y estadística en lib/ads/plan-stats.ts (curva Conv = a·gasto^b, LMDI con ruido por factor, CUSUM, Wilson). Capacidades «de volumen» apagadas con menos de 15 leads al mes salvo que se enciendan por cuenta. Las R2/R3 llevan predicción con efecto numérico y esperan si la campaña está en «manos quietas». Umbrales «Planificación» editables en Ajustes.',
+    tables: ['ads_plan_reviews', 'ads_plan_items', 'ads_plan_data', 'ads_campaigns', 'ads_daily_campaign', 'ads_change_events', 'ads_goals', 'ads_findings', 'ads_rule_runs', 'ads_audit_items', 'ads_term_daily']
+  },
+  {
+    id: 'ads-planificacion-pantalla',
+    lane: 'Decidir',
+    name: 'Pantalla «Planificación» y «5 · ¿Dónde hay margen?» en la cuenta',
+    description:
+      'Por cuenta (botón «Planificación» y sección 5 del guion en la cuenta): semáforo, escenarios, secciones del guion con evidencia, «qué hacer» y la predicción de cada R2/R3; respuestas (hecho, el cliente lo quiere así, no aplica, más tarde); la calidad del lead que dice el cliente (90 días), capacidades de volumen por cuenta, sector, separaciones con motivo de negocio, «Probar en la mitad» y la revisión trimestral para copiar (PLAN-05). Borrador de anuncio (ANU-05) SOLO a petición, con longitudes, vetos y anclaje comprobados por código. La herramienta «ads_preguntar_cuenta» (INF-06) da lo mismo a los agentes, solo lectura y con fechas.',
+    status: 'built',
+    file: 'lib/ads/plan-views.ts',
+    when: 'Al abrirla y al pulsar los botones.',
+    ai: 'Redactor de anuncios Sonnet 5.5 (prompt «ads_redactor_anuncios») solo cuando una persona pide un borrador, con el examen aprobado sin críticas falladas y bajo el tope de IA de Ads; en simulado, borrador determinista sin gasto. Nunca se publica: se aplica a mano.',
+    code: 'Ver con «view»; responder, ajustes, borradores, experimentos y «Rehacer» con «edit». Acciones en lib/ads/plan-actions.ts; decisiones en lib/ads/plan-decisions.ts; herramienta en lib/ads/plan-tool.ts.',
+    tables: ['ads_plan_items', 'ads_plan_reviews', 'ads_plan_accounts', 'ads_experiments'],
+    prompts: ['ads_redactor_anuncios']
+  },
+  {
+    id: 'ads-aprendizaje',
+    lane: 'Aprender',
+    name: 'Aprendizaje: lo aplicado frente a su predicción, experimentos y referencia del sector',
+    description:
+      'Una vez al día (dentro de «ads.planificar»): las propuestas R2/R3 aplicadas de planificación (respondidas «hecho» o vistas en el historial de cambios de la agencia), de la auditoría y del lote de términos se evalúan al cerrar su ventana (28 días + 3 de madurez) contra su predicción, con el mejor control disponible (experimento → campañas no tocadas de la cuenta → antes y después): funcionó, no concluyente o perjudicó (APR-02). Experimentos dentro de una cuenta con mitades al azar reproducibles (APR-03). Memoria de resultados medidos por tipo de acción con caducidad de 12 meses: se enseña junto a cada propuesta, nunca la calla. Referencia del sector (APR-04, APR-05): medianas de búsqueda sin marca y punto de partida Beta por bayes empírico, SOLO en celdas con 3 o más cuentas; encogimiento campaña → cuenta → sector. Pantalla «Aprendizaje» (/dashboard/ads/aprendizaje), con horas frente a cuota (AGE-01) solo para administradores.',
+    status: 'built',
+    file: 'lib/ads/plan-stats.ts',
+    when: 'Una vez al día; la referencia del sector, cada 7 días.',
+    ai: 'Nada.',
+    code: 'Diferencias en diferencias sobre logaritmos con varianza de Poisson; m del punto de partida entre 50 y 500. Benchmark solo interno (decisión 22). En simulado, dos «pares» por sector (solo cifras) para que dental y fontanería lleguen a 3 cuentas.',
+    tables: ['ads_outcomes', 'ads_experiments', 'ads_sector_reference', 'ads_term_proposals', 'ads_audit_items']
+  },
   {
     id: 'ads-pantallas',
     lane: 'Ver',

@@ -17,6 +17,9 @@ import { checkLandings } from '@/lib/ads/landing';
 import { runAudit } from '@/lib/ads/audit';
 import { closeByHistory, syncTerms } from '@/lib/ads/terms';
 import { registerAdsTermEvals } from '@/lib/ads/term-evals';
+import { learningPass, runPlanning } from '@/lib/ads/plan';
+import { registerAdsPlanEvals } from '@/lib/ads/plan-evals';
+import { registerAdsAgentTools } from '@/lib/ads/plan-tool';
 import { patchSettingsState } from '@/lib/ads/findings-store';
 import { getSettingsRow } from '@/lib/ads/store';
 import { zonedParts } from '@/lib/ads/rules';
@@ -60,6 +63,24 @@ export function registerAdsCapabilities(): void {
   });
   // Paso 4: lote de términos. Un solo intento y de uno en uno: un reintento no debe duplicar el lote.
   registerJobKind({ kind: ADS_JOB.terminos, timeoutS: 600, maxConcurrent: 1, maxAttempts: 1, run: async (ctx, p) => summary(await syncTerms(ctx.tenantId, accountOf(p), { signal: ctx.signal, forceBatch: p.forceBatch === true })) });
+  // Paso 10 y final: planificación (datos, nivel de calidad diario, revisión según el nivel) y, una vez al día por cuenta
+  // de la herramienta, el aprendizaje (evaluar lo aplicado y cerrar experimentos). Un intento: «Rehacer» no se duplica.
+  registerJobKind({
+    kind: ADS_JOB.planificar,
+    timeoutS: 600,
+    maxConcurrent: 1,
+    maxAttempts: 1,
+    run: async (ctx, p) => {
+      const r = summary(await runPlanning(ctx.tenantId, accountOf(p), { fresh: p.fresh === true, userId: typeof p.userId === 'number' ? p.userId : null, signal: ctx.signal }));
+      const day = zonedParts(new Date(), 'Europe/Madrid').date;
+      const settings = await getSettingsRow(ctx.tenantId);
+      if ((settings?.state as { lastLearningPass?: string } | undefined)?.lastLearningPass !== day) {
+        await patchSettingsState(ctx.tenantId, { lastLearningPass: day });
+        return { ...r, aprendizaje: await learningPass(ctx.tenantId) };
+      }
+      return r;
+    }
+  });
   registerJobKind({ kind: ADS_JOB.latido, timeoutS: 120, maxConcurrent: 3, maxAttempts: 2, run: async (ctx, p) => summary(await thenEvaluate(ctx.tenantId, accountOf(p), () => syncHourly(ctx.tenantId, accountOf(p), { signal: ctx.signal, heartbeat: ctx.heartbeat }))) });
   registerJobKind({ kind: ADS_JOB.landing, timeoutS: 300, maxConcurrent: 2, maxAttempts: 1, run: async (ctx, p) => summary(await thenEvaluate(ctx.tenantId, accountOf(p), () => checkLandings(ctx.tenantId, accountOf(p)))) });
   // Paso 3: auditoría de higiene (la primera vez crea la de entrada; después, vigilancia diaria). `fresh` = «Repetir». Un solo intento y de uno en uno: un reintento de «Repetir» no debe crear otra auditoría.
@@ -123,4 +144,7 @@ export function registerAdsCapabilities(): void {
   registerHealthCheck('ads', adsHealth);
   // Paso 4: examen del prompt del juez de términos (IA → Prompts).
   registerAdsTermEvals();
+  // Paso 10: examen del redactor de anuncios (IA → Prompts) y herramienta de solo lectura para los agentes (INF-06).
+  registerAdsPlanEvals();
+  registerAdsAgentTools();
 }

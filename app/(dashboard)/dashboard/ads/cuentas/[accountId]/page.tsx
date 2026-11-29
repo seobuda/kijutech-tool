@@ -10,6 +10,9 @@ import { REVIEW_DAYS, REVIEW_DAYS_NO_LEVEL } from '@/lib/ads/finding-rules';
 import { FindingCard } from '../../finding-card';
 import { ProvisionalGoalButton, ReviewForm } from './account-actions';
 import { AuditSection } from './audit-section';
+import { marginView } from '@/lib/ads/plan-views';
+import { ItemCard as PlanItemCard } from './planificacion/plan-section';
+import { Compass } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,7 +35,7 @@ const money = (v: number | null, cur: string | null) => {
 export default async function AdsAccountPage({ params }: { params: Promise<{ accountId: string }> }) {
   const user = await requirePagePermission('view');
   const { accountId } = await params;
-  const [d, audit, canEdit] = await Promise.all([accountDetail(user.tenantId, accountId), auditView(user.tenantId, accountId), checkPermission('edit').then((r) => r.ok)]);
+  const [d, audit, canEdit, margin] = await Promise.all([accountDetail(user.tenantId, accountId), auditView(user.tenantId, accountId), checkPermission('edit').then((r) => r.ok), marginView(user.tenantId, accountId)]);
   if (!d || !audit) notFound();
   const a = d.account;
   const r = d.row;
@@ -61,6 +64,12 @@ export default async function AdsAccountPage({ params }: { params: Promise<{ acc
             <Button asChild size="sm">
               <Link href={`/dashboard/ads/cuentas/${a.id}/terminos`}>
                 <ListFilter aria-hidden /> Lote de términos
+              </Link>
+            </Button>
+            {/* Paso 10: planificación de la cuenta. */}
+            <Button asChild size="sm" variant="outline">
+              <Link href={`/dashboard/ads/cuentas/${a.id}/planificacion`}>
+                <Compass aria-hidden /> Planificación
               </Link>
             </Button>
           </div>
@@ -135,6 +144,25 @@ export default async function AdsAccountPage({ params }: { params: Promise<{ acc
         description="Auditoría de higiene de la cuenta (paso 4 del guion de revisión): los 3 primeros, y debajo la auditoría completa por tandas. Nada cambia solo en Google Ads: cada corrección se aplica a mano."
       >
         <AuditSection accountId={a.id} view={audit} canEdit={canEdit} />
+      </Section>
+
+      {/* Paso 10: «5 · ¿Dónde hay margen?» del guion (los 3 primeros de la revisión de planificación). */}
+      <Section title="5 · ¿Dónde hay margen?" description="Los 3 primeros de la revisión de planificación: presupuesto, pujas, estructura y escalado, con su predicción. El resto, en Planificación.">
+        {margin?.top.length ? (
+          <div className="space-y-3">
+            {margin.top.map((i) => (
+              <PlanItemCard key={i.id} i={i} canEdit={canEdit} compact />
+            ))}
+          </div>
+        ) : (
+          <EmptyState icon={Compass} title={margin?.reviewAt ? 'Nada con margen claro' : 'Sin revisión de planificación todavía'} description={margin?.reviewAt ? 'La revisión de planificación no ve margen que proponer (mira el semáforo en Planificación).' : 'Se hace sola según el nivel del cliente; también desde Planificación → «Hacer la revisión ahora».'} className="py-8" />
+        )}
+        <p className="mt-3 text-sm">
+          <Link className="underline-offset-2 hover:underline" href={`/dashboard/ads/cuentas/${a.id}/planificacion`}>
+            Ver la planificación completa
+          </Link>
+          {margin?.lights && ` · Semáforo de escalado: medición ${margin.lights.medicion.state}, calidad del lead ${margin.lights.calidad.state}, capacidad ${margin.lights.capacidad.state}.`}
+        </p>
       </Section>
 
       <Section title={`Hallazgos abiertos (${live.length})`} description="Los vivos de esta cuenta, con su evidencia y las respuestas del gestor.">

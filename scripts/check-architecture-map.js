@@ -185,6 +185,12 @@ const adsMappedPrompts = listOf(/prompts: \[([^\]]*)\]/g, adsSrc);
 for (const k of adsPrompts) if (!adsMappedPrompts.includes(k)) fail(`Prompt de IA «${k}» (Google Ads) sin entrada en el mapa: añade prompts: ['${k}'] al paso que lo usa.`);
 for (const k of adsMappedPrompts) if (!adsPrompts.includes(k)) fail(`El mapa de Google Ads cita el prompt «${k}», que no se usa en lib/ads.`);
 if (adsPrompts.length && !adsCode.includes('registerPromptEvalSuite(')) fail('Los prompts de Google Ads no tienen su examen registrado (registerPromptEvalSuite en lib/ads).');
+// Paso 10 y paso final (planificación y aprendizaje, 29 nov 2026): sus piezas en el mapa, cada prompt de lib/ads con su
+// examen (una suite por prompt) y la herramienta de solo lectura para los agentes registrada.
+for (const f of ['lib/ads/plan.ts', 'lib/ads/plan-rules.ts', 'lib/ads/plan-views.ts', 'lib/ads/plan-stats.ts']) if (!adsSrc.includes(`'${f}'`)) fail(`La pieza ${f} (planificación de Google Ads) no aparece en el mapa de Google Ads.`);
+for (const k of adsPrompts) if (!new RegExp(`promptKey: (${k.toUpperCase()}|[A-Z_]+_PROMPT)`).test(adsCode) || !adsCode.includes(`'${k}'`)) fail(`El prompt «${k}» de Google Ads no tiene su examen (PromptEvalSuite con su promptKey).`);
+if (!/registerAdsPlanEvals\(\)/.test(read('lib/ads/register.ts'))) fail('El examen del redactor de anuncios no se registra (registerAdsPlanEvals en lib/ads/register.ts).');
+if (!/registerAdsAgentTools\(\)/.test(read('lib/ads/register.ts')) || !/risk: 'lectura'/.test(read('lib/ads/plan-tool.ts'))) fail('La herramienta «ads_preguntar_cuenta» (INF-06) no está registrada o no es de solo lectura.');
 
 function schemaSrcForAgt() {
   return read('lib/db/schema.ts');

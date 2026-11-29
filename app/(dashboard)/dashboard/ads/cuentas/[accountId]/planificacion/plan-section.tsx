@@ -1,0 +1,350 @@
+'use client';
+
+// Google Ads · Planificación de una cuenta (paso 10 y paso final). Elementos de la revisión por sección del guion, con su
+// evidencia, «qué hacer» (a mano en Google Ads), la predicción si es R2/R3 y las respuestas del gestor; borradores de
+// anuncio a petición; ajustes de la cuenta (calidad del lead, capacidades de volumen, sector, motivos de negocio). Quien
+// solo puede ver, ve sin botones. Nada escribe en Google Ads.
+import { useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
+import { CircleCheck, ClipboardCopy, Eye, FlaskConical, PenLine, RefreshCw, TriangleAlert } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/page';
+import { createAdsExperimentAction, markAdsPlanReadAction, refreshAdsPlanSourcesAction, requestAdsAdDraftAction, respondAdsPlanItemAction, runAdsPlanNowAction, setAdsLeadQualityAction, setAdsLowVolumeCapAction, setAdsPlanSectorAction, setAdsSeparationReasonAction } from '@/lib/ads/plan-actions';
+import { PLAN_RESPONSES, PLAN_RESPONSE_LABEL, PLAN_RESPONSE_NEEDS_REASON, type PlanResponse } from '@/lib/ads/plan-labels';
+import type { PlanItemView, PlanView } from '@/lib/ads/plan-views';
+
+type Msg = { ok: boolean; text: string } | null;
+const money = (v: number, cur: string | null) => {
+  try {
+    return v.toLocaleString('es-ES', { style: 'currency', currency: cur || 'EUR', maximumFractionDigits: v >= 100 ? 0 : 2 });
+  } catch {
+    return v.toFixed(2);
+  }
+};
+
+export function Flash({ msg }: { msg: Msg }) {
+  if (!msg) return null;
+  return (
+    <p role="status" className={msg.ok ? 'flex items-start gap-1.5 text-sm text-success' : 'flex items-start gap-1.5 text-sm text-destructive'}>
+      {msg.ok ? <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden /> : <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />}
+      <span>{msg.text}</span>
+    </p>
+  );
+}
+
+function useAction() {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [msg, setMsg] = useState<Msg>(null);
+  const run = (fn: () => Promise<{ ok: true; message?: string } | { ok: false; error: string }>, okText?: string) =>
+    start(async () => {
+      const r = await fn();
+      if (r.ok) {
+        setMsg({ ok: true, text: ('message' in r && r.message) || okText || 'Guardado.' });
+        router.refresh();
+      } else setMsg({ ok: false, text: r.error });
+    });
+  return { pending, msg, run };
+}
+
+export function StatusBadge({ s }: { s: string }) {
+  if (s === 'mal') return <Badge tone="danger">a mirar</Badge>;
+  if (s === 'bien') return <Badge tone="success">bien</Badge>;
+  if (s === 'apagada') return <Badge tone="outline">apagada por volumen</Badge>;
+  if (s === 'info') return <Badge tone="neutral">información</Badge>;
+  return <Badge tone="warning">sin comprobar</Badge>;
+}
+
+function Responses({ i }: { i: PlanItemView }) {
+  const { pending, msg, run } = useAction();
+  const [chosen, setChosen] = useState<PlanResponse | null>(null);
+  const [reason, setReason] = useState('');
+  const options = (PLAN_RESPONSES as readonly PlanResponse[]).filter((r) => (i.kind === 'borrador' ? r === 'aprobado' || r === 'descartado' : r !== 'aprobado' && r !== 'descartado' && (r !== 'hecho' || i.kind !== 'evidencia')));
+  const send = (r: PlanResponse) =>
+    run(async () => {
+      const res = await respondAdsPlanItemAction(i.id, r, PLAN_RESPONSE_NEEDS_REASON.includes(r) ? reason : null);
+      if (res.ok) {
+        setChosen(null);
+        setReason('');
+      }
+      return res;
+    });
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap gap-1.5">
+        {options.map((r) => (
+          <Button key={r} type="button" size="sm" variant={chosen === r ? 'default' : 'outline'} disabled={pending} onClick={() => (PLAN_RESPONSE_NEEDS_REASON.includes(r) ? setChosen(chosen === r ? null : r) : send(r))}>
+            {PLAN_RESPONSE_LABEL[r]}
+          </Button>
+        ))}
+        {(i.risk === 'R1' || i.risk === 'R0') && i.campaignCount >= 4 && i.kind !== 'borrador' && (
+          <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => run(() => createAdsExperimentAction(i.id))}>
+            <FlaskConical aria-hidden /> Probar en la mitad
+          </Button>
+        )}
+      </div>
+      {chosen && (
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send(chosen);
+          }}
+        >
+          <label className="flex min-w-64 flex-1 flex-col gap-1 text-xs">
+            Motivo * (queda registrado como decisión)
+            <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} required placeholder="En una línea" />
+          </label>
+          <Button type="submit" size="sm" disabled={pending || reason.trim().length < 3}>
+            Guardar
+          </Button>
+        </form>
+      )}
+      <Flash msg={msg} />
+    </div>
+  );
+}
+
+export function ItemCard({ i, canEdit, compact = false }: { i: PlanItemView; canEdit: boolean; compact?: boolean }) {
+  const [open, setOpen] = useState(!compact);
+  return (
+    <article className="rounded-xl border bg-card p-4 text-sm">
+      <header className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <StatusBadge s={i.status} />
+            <span className="text-xs text-muted-foreground">
+              {i.capLabel} · {i.capability} · {i.risk === 'RC' ? 'decisión del cliente' : i.risk}
+            </span>
+            {i.blockedUntil && <Badge tone="warning">manos quietas hasta el {i.blockedUntil}</Badge>}
+            {i.responseLabel && <Badge tone="outline">{i.responseLabel}</Badge>}
+            {i.appliedAt && <Badge tone="success">visto en el historial</Badge>}
+          </div>
+          <h4 className="mt-1 font-medium">{i.title}</h4>
+        </div>
+        <div className="text-right text-xs text-muted-foreground">
+          {i.exposure !== null && i.status === 'mal' && <div className="font-medium text-foreground">{money(i.exposure, i.currency)}</div>}
+          {compact && (
+            <button type="button" className="underline-offset-2 hover:underline" onClick={() => setOpen(!open)} aria-expanded={open}>
+              {open ? 'Ocultar' : 'Ver detalle'}
+            </button>
+          )}
+        </div>
+      </header>
+      {open && (
+        <div className="mt-2 space-y-2">
+          {i.lines.length > 0 && (
+            <ul className="list-disc space-y-0.5 pl-5">
+              {i.lines.map((l, k) => (
+                <li key={k}>{l}</li>
+              ))}
+            </ul>
+          )}
+          {i.draft && (
+            <div className="grid gap-2 sm:grid-cols-2">
+              {(['headlines', 'descriptions'] as const).map((k) => (
+                <div key={k}>
+                  <p className="text-xs font-medium">{k === 'headlines' ? 'Titulares' : 'Descripciones'}</p>
+                  <ul className="space-y-0.5 text-xs">
+                    {i.draft![k].map((l, n) => (
+                      <li key={n} className={l.issues.length ? 'text-destructive' : ''}>
+                        {l.text}
+                        {l.issues.length > 0 && <span className="block text-[11px]">⚠ {l.issues.join('; ')}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          )}
+          {i.todo.length > 0 && (
+            <div className="rounded-lg bg-muted/50 px-3 py-2">
+              <p className="text-xs font-medium">Qué hacer (a mano en Google Ads o con quien toque)</p>
+              <ul className="list-disc pl-5 text-xs">
+                {i.todo.map((t, k) => (
+                  <li key={k}>{t}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {i.prediction && (
+            <div className="rounded-lg border border-dashed px-3 py-2 text-xs">
+              <p className="font-medium">Predicción previa ({i.prediction.ventanaDias} días)</p>
+              <p>{i.prediction.hipotesis}</p>
+              <p>
+                Se espera: <strong>{i.prediction.esperado}</strong> · Vuelta atrás: {i.prediction.vueltaAtras}
+              </p>
+            </div>
+          )}
+          {i.responseReason && <p className="text-xs text-muted-foreground">Motivo: {i.responseReason}{i.respondedBy ? ` (${i.respondedBy})` : ''}</p>}
+          {i.appliedEvent && <p className="text-xs text-muted-foreground">Aplicado: {i.appliedEvent}.</p>}
+          {canEdit && i.status !== 'bien' && i.status !== 'apagada' && i.status !== 'no_comprobado' && i.kind !== 'evidencia' && <Responses i={i} />}
+          {canEdit && i.kind === 'evidencia' && i.status === 'mal' && <Responses i={i} />}
+        </div>
+      )}
+    </article>
+  );
+}
+
+export function PlanHeaderActions({ v, canEdit }: { v: PlanView; canEdit: boolean }) {
+  const { pending, msg, run } = useAction();
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap gap-2">
+        {canEdit && (
+          <Button type="button" size="sm" disabled={pending} onClick={() => (v.review ? confirm('¿Rehacer la revisión de planificación? Se vuelven a pedir los datos y las respuestas ya dadas se conservan.') && run(() => runAdsPlanNowAction(v.account.id)) : run(() => runAdsPlanNowAction(v.account.id)))}>
+            <RefreshCw aria-hidden /> {v.review ? 'Rehacer' : 'Hacer la revisión ahora'}
+          </Button>
+        )}
+        {canEdit && v.review && !v.review.readAt && (
+          <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => run(() => markAdsPlanReadAction(v.review!.id), 'Marcada como leída.')}>
+            <Eye aria-hidden /> Marcar leída
+          </Button>
+        )}
+        {canEdit && (
+          <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => run(() => refreshAdsPlanSourcesAction(v.account.id))}>
+            <RefreshCw aria-hidden /> Refrescar textos y sintonía
+          </Button>
+        )}
+        {v.summary?.quarterly && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              navigator.clipboard.writeText(v.summary!.quarterly).then(() => setCopied(true), () => setCopied(false));
+            }}
+          >
+            <ClipboardCopy aria-hidden /> {copied ? 'Copiada' : 'Copiar revisión trimestral'}
+          </Button>
+        )}
+      </div>
+      <Flash msg={msg} />
+    </div>
+  );
+}
+
+export function AccountSettings({ v, canEdit }: { v: PlanView; canEdit: boolean }) {
+  const { pending, msg, run } = useAction();
+  const [note, setNote] = useState(v.settings.leadQuality?.note ?? '');
+  const [sector, setSector] = useState(v.settings.sectorKey ?? '');
+  const [group, setGroup] = useState(v.adGroups[0]?.id ?? '');
+  const [camp, setCamp] = useState(v.campaigns[0]?.id ?? '');
+  const [reason, setReason] = useState('');
+  const lq = v.settings.leadQuality;
+  return (
+    <div className="space-y-4 text-sm">
+      <div className="space-y-2">
+        <p className="font-medium">Calidad del lead (luz 2 del semáforo)</p>
+        <p className="text-xs text-muted-foreground">
+          {lq ? `El cliente dijo «${lq.status === 'ok' ? 'son buenos' : 'no son buenos'}» el ${lq.at.slice(0, 10)}${lq.by ? ` (anotado por ${lq.by})` : ''}${lq.note ? `: ${lq.note}` : ''}. Caduca a los 90 días.` : 'Sin dato: hasta que el cliente diga qué leads eran buenos (o llegue el CRM, paso 9), no se propone escalar.'}
+        </p>
+        {canEdit && (
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="flex min-w-56 flex-1 flex-col gap-1 text-xs">
+              Lo que dijo el cliente (opcional)
+              <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="«De los 7 de la semana, 5 eran buenos»" />
+            </label>
+            <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => run(() => setAdsLeadQualityAction(v.account.id, 'ok', note))}>
+              Son buenos
+            </Button>
+            <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => run(() => setAdsLeadQualityAction(v.account.id, 'mal', note))}>
+              No son buenos
+            </Button>
+            {lq && (
+              <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={() => run(() => setAdsLeadQualityAction(v.account.id, 'borrar'))}>
+                Quitar
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+      <div className="space-y-2">
+        <p className="font-medium">Capacidades «de volumen»</p>
+        <p className="text-xs text-muted-foreground">
+          Con menos de {v.settings.leadsMin} leads al mes (esta cuenta: {v.settings.leadsMonth}) van apagadas: no dirían nada fiable. Se pueden encender aquí.
+        </p>
+        <div className="flex flex-wrap gap-1.5">
+          {v.lowVolume.map((c) => (
+            <Button key={c.cap} type="button" size="sm" variant={c.on ? 'default' : 'outline'} disabled={!canEdit || pending} onClick={() => run(() => setAdsLowVolumeCapAction(v.account.id, c.cap, !c.on))} title={c.cap}>
+              {c.label}
+            </Button>
+          ))}
+        </div>
+      </div>
+      {canEdit && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <form
+            className="flex items-end gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              run(() => setAdsPlanSectorAction(v.account.id, sector.trim() || null), 'Sector guardado: cuenta para el benchmark en el próximo cálculo.');
+            }}
+          >
+            <label className="flex flex-1 flex-col gap-1 text-xs">
+              Sector para el benchmark (vacío = el de la ficha)
+              <Input value={sector} onChange={(e) => setSector(e.target.value)} maxLength={40} placeholder="dental, fontaneria, abogados…" />
+            </label>
+            <Button type="submit" size="sm" variant="outline" disabled={pending}>
+              Guardar
+            </Button>
+          </form>
+          {v.adGroups.length > 0 && (
+            <form
+              className="flex items-end gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                run(() => requestAdsAdDraftAction(v.account.id, group));
+              }}
+            >
+              <label className="flex flex-1 flex-col gap-1 text-xs">
+                Borrador de anuncio (IA, lo revisa una persona)
+                <select className="h-9 rounded-md border bg-background px-2 text-sm" value={group} onChange={(e) => setGroup(e.target.value)}>
+                  {v.adGroups.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Button type="submit" size="sm" variant="outline" disabled={pending || !group}>
+                <PenLine aria-hidden /> Pedir borrador
+              </Button>
+            </form>
+          )}
+          {v.campaigns.length > 0 && (
+            <form
+              className="flex flex-wrap items-end gap-2 sm:col-span-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                run(() => setAdsSeparationReasonAction(v.account.id, camp, reason.trim() || null), reason.trim() ? 'Motivo guardado: esa campaña deja de salir en «demasiado partida».' : 'Motivo quitado.');
+              }}
+            >
+              <label className="flex flex-col gap-1 text-xs">
+                Campaña separada a propósito (EST-03)
+                <select className="h-9 rounded-md border bg-background px-2 text-sm" value={camp} onChange={(e) => setCamp(e.target.value)}>
+                  {v.campaigns.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                      {v.settings.separation[c.id] ? ' ✓' : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex min-w-56 flex-1 flex-col gap-1 text-xs">
+                Motivo de negocio (vacío = quitarlo)
+                <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder="El cliente quiere presupuesto propio por sede" />
+              </label>
+              <Button type="submit" size="sm" variant="outline" disabled={pending}>
+                Guardar
+              </Button>
+            </form>
+          )}
+        </div>
+      )}
+      <Flash msg={msg} />
+    </div>
+  );
+}
