@@ -14,13 +14,19 @@ export const dynamic = 'force-dynamic';
 // no es un objetivo de negocio). Sin llamadas a Google.
 export default async function AdsCarteraPage() {
   const user = await requirePagePermission('view');
-  const [{ rows, coverage, currencies }, isAdmin] = await Promise.all([portfolioView(user.tenantId), checkPermission('admin').then((r) => r.ok)]);
+  const [{ rows, coverage, currencies, freshness }, isAdmin] = await Promise.all([portfolioView(user.tenantId), checkPermission('admin').then((r) => r.ok)]);
   return (
     <PageContainer className="space-y-6">
       <PageHeader
         icon={Briefcase}
         title="Google Ads · Cartera"
-        description="Todas las cuentas seguidas en una tabla: gasto y ritmo del mes, CPL frente a su objetivo, conversiones, medición, hallazgos abiertos, último cambio y revisiones. Pulsa una columna para ordenar y una cuenta para abrir su expediente."
+        description={
+          <>
+            Todas las cuentas seguidas en una tabla. Busca o filtra arriba de la tabla, pulsa una columna para ordenar y una cuenta para abrir su ficha.
+            {/* U12: de cuándo son los datos. */}
+            {rows.length > 0 && <span className="mt-1 block font-medium text-foreground">{freshness.text}.</span>}
+          </>
+        }
         actions={
           <Button asChild variant="outline" size="sm">
             <Link href="/dashboard/ads">

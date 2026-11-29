@@ -61,7 +61,13 @@ function ProposalRow({ p, canApprove }: { p: TaskProposalView; canApprove: boole
     <li className="space-y-2 px-5 py-3 text-sm">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <div className="font-medium">{p.findingTitle}</div>
+          <div className="font-medium">
+            {p.findingTitle}{' '}
+            {/* U6: desde la tarea se llega al hallazgo (evidencia y enlace a Google Ads). */}
+            <Link className="text-xs font-normal text-muted-foreground underline underline-offset-2" href={`/dashboard/ads/hallazgos/${p.findingId}`}>
+              ver el hallazgo
+            </Link>
+          </div>
           <div className="text-xs text-muted-foreground">
             {p.kindLabel} · {p.accountId ? <Link className="underline-offset-2 hover:underline" href={`/dashboard/ads/cuentas/${p.accountId}`}>{p.accountName ?? 'cuenta'}</Link> : 'agencia'}
             {p.clientName ? ` · ${p.clientName}` : ''}

@@ -2,12 +2,19 @@
 
 // Tabla de la Cartera de Google Ads: una fila por cuenta seguida, ordenable por cualquier columna. En gris lo que no se
 // pudo comprobar (MED-00). Las cifras van en la moneda de cada cuenta: nunca se suman entre monedas.
+// U9 (revisión del 29 nov): buscador por cuenta, número o cliente, filtros rápidos y la primera columna fija al desplazar.
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Search, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/page';
 import type { PortfolioRow } from '@/lib/ads/views';
 import { checkedCount, cplCell, cplSortValue, cplText } from '@/lib/ads/cpl-display';
+import { activeFilters, EMPTY_FILTER, filterPortfolio, type CarteraFilter } from '@/lib/ads/hoy-cartera';
+
+/** P3: las columnas de texto se ordenan de la A a la Z al primer clic; las de cifras, de peor (mayor) a mejor. */
+const TEXT_KEYS = new Set<Key>(['name', 'client']);
 
 type Key = 'name' | 'client' | 'spent' | 'pace' | 'cpl' | 'conv7' | 'measurement' | 'findings' | 'audit' | 'change' | 'review' | 'next';
 
@@ -63,25 +70,72 @@ function value(r: PortfolioRow, k: Key): string | number {
 
 export function CarteraTable({ rows }: { rows: PortfolioRow[] }) {
   const [sort, setSort] = useState<{ key: Key; dir: 1 | -1 }>({ key: 'findings', dir: -1 });
-  const sorted = useMemo(() => [...rows].sort((a, b) => {
+  const [filter, setFilter] = useState<CarteraFilter>(EMPTY_FILTER);
+  const levels = useMemo(() => [...new Set(rows.map((r) => r.level).filter((l): l is string => Boolean(l)))].sort(), [rows]);
+  const counts = useMemo(
+    () => ({
+      urgent: rows.filter((r) => r.urgentFindings > 0).length,
+      reviewOverdue: rows.filter((r) => r.reviewOverdue).length,
+      unchecked: rows.filter((r) => !r.checked).length
+    }),
+    [rows]
+  );
+  const sorted = useMemo(() => filterPortfolio(rows, filter).sort((a, b) => {
     const x = value(a, sort.key);
     const y = value(b, sort.key);
     return (x < y ? -1 : x > y ? 1 : 0) * sort.dir;
-  }), [rows, sort]);
+  }), [rows, sort, filter]);
+  const nFilters = activeFilters(filter);
   const th = (k: Key, label: string, right = false) => {
     const active = sort.key === k;
     const Icon = active ? (sort.dir === 1 ? ArrowUp : ArrowDown) : ArrowUpDown;
+    const first = k === 'name';
     return (
-      <th className={`px-3 py-2 font-medium ${right ? 'text-right' : ''}`} aria-sort={active ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
-        <button type="button" className="inline-flex items-center gap-1 hover:text-foreground" onClick={() => setSort({ key: k, dir: active ? (sort.dir === 1 ? -1 : 1) : -1 })}>
+      <th className={`px-3 py-2 font-medium ${right ? 'text-right' : ''} ${first ? 'sticky left-0 z-10 bg-card' : ''}`} aria-sort={active ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
+        <button type="button" className="inline-flex items-center gap-1 hover:text-foreground" onClick={() => setSort({ key: k, dir: active ? (sort.dir === 1 ? -1 : 1) : TEXT_KEYS.has(k) ? 1 : -1 })}>
           {label} <Icon className="size-3" aria-hidden />
         </button>
       </th>
     );
   };
+  const chip = (on: boolean, label: string, toggle: () => void) => (
+    <Button type="button" size="sm" variant={on ? 'default' : 'outline'} aria-pressed={on} className="h-7 rounded-full px-3" onClick={toggle}>
+      {label}
+    </Button>
+  );
 
   return (
-    <div className="-m-5 overflow-x-auto">
+    <div className="-m-5">
+      <div className="flex flex-wrap items-center gap-2 border-b px-5 py-3">
+        <label className="relative w-full max-w-72">
+          <span className="sr-only">Buscar por cuenta, número o cliente</span>
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+          <Input type="search" className="h-8 pl-8" placeholder="Buscar cuenta, número o cliente" value={filter.q} onChange={(e) => setFilter({ ...filter, q: e.target.value })} />
+        </label>
+        {chip(filter.urgent, `Con urgentes (${counts.urgent})`, () => setFilter({ ...filter, urgent: !filter.urgent }))}
+        {chip(filter.reviewOverdue, `Revisión vencida (${counts.reviewOverdue})`, () => setFilter({ ...filter, reviewOverdue: !filter.reviewOverdue }))}
+        {chip(filter.unchecked, `Sin comprobar (${counts.unchecked})`, () => setFilter({ ...filter, unchecked: !filter.unchecked }))}
+        {levels.map((l) =>
+          chip(filter.levels.includes(l), `Nivel ${l}`, () => setFilter({ ...filter, levels: filter.levels.includes(l) ? filter.levels.filter((x) => x !== l) : [...filter.levels, l] }))
+        )}
+        {nFilters > 0 && (
+          <Button type="button" size="sm" variant="ghost" className="h-7" onClick={() => setFilter(EMPTY_FILTER)}>
+            <X aria-hidden /> Quitar filtros
+          </Button>
+        )}
+        <span className="ml-auto text-xs text-muted-foreground" role="status">
+          {nFilters > 0 ? `${sorted.length} de ${rows.length} cuentas` : `${rows.length} cuentas`}
+        </span>
+      </div>
+      {sorted.length === 0 ? (
+        <div className="px-5 py-8 text-center text-sm text-muted-foreground">
+          Ninguna cuenta cumple estos filtros.{' '}
+          <Button type="button" size="sm" variant="outline" className="ml-2" onClick={() => setFilter(EMPTY_FILTER)}>
+            Quitar filtros
+          </Button>
+        </div>
+      ) : (
+    <div className="overflow-x-auto">
       <table className="w-full min-w-[1220px] text-sm">
         <thead className="text-left text-xs text-muted-foreground">
           <tr className="border-b">
@@ -110,7 +164,7 @@ export function CarteraTable({ rows }: { rows: PortfolioRow[] }) {
             const found = checkedCount(r.openFindings, r.checked);
             return (
               <tr key={r.accountId} className={gray ? 'border-b bg-muted/40 text-muted-foreground' : 'border-b'} title={gray ? `Sin comprobar: ${r.problems.join(', ')}` : undefined}>
-                <td className="px-3 py-2.5">
+                <td className={`sticky left-0 z-10 border-r px-3 py-2.5 ${gray ? 'bg-muted' : 'bg-card'}`}>
                   <Link href={`/dashboard/ads/cuentas/${r.accountId}`} className="font-medium text-foreground underline-offset-2 hover:underline">
                     {r.name}
                   </Link>
@@ -184,6 +238,8 @@ export function CarteraTable({ rows }: { rows: PortfolioRow[] }) {
           })}
         </tbody>
       </table>
+    </div>
+      )}
     </div>
   );
 }
