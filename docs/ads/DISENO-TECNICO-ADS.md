@@ -2530,3 +2530,76 @@ dos veces», con una línea para el caso legítimo (WhatsApp) y `data.newActions
 **Sin verificar.** Ningún umbral está calibrado todavía con cuentas reales: eso es justo lo que hará esta repetición el
 día de la cuenta real (lista del día, punto 16). Los límites de «ruidosa» (1 al mes, 1 a la semana por regla) salen del
 objetivo del plan, no de datos. Los 2 días de retraso de las importadas son un supuesto.
+
+## Tanda 3.5: bloqueantes de la revisión experta
+
+**Origen.** `REVISION-FABLE-TANDA3.md` (29 nov): cuatro bloqueantes para conectar la primera cuenta real en sombra (B1-B4)
+y, «si cabe», E7, E6, P1-4 y P1-1. Lo marcado E1-E5, E8 y E9 («antes de encender avisos») y R4/R9 (núcleo) no se toca aquí.
+Sin migración ni dependencias nuevas.
+
+**B1 · La repetición cuenta la interrupción de lo que escala** (`lib/ads/replay.ts`, `replayAccount`). Cada causa viva
+guarda su regla y el canal con el que salió. Si sale otra vez como interrupción habiendo salido en el parte (sospecha →
+alarma de la regla 12), suma `interrupciones`, su nivel y su ejemplo, sin sumar `episodes`; lo mismo que pasa en vivo
+(`touch` le cambia el canal y `pendingInterruptions` la recoge). De interrupción a parte no suma nada.
+
+**B2 · «Todas ciegas» y el alcance del error de credencial** (`lib/ads/avisos-rules.ts`, `lib/ads/health.ts`):
+- `isHalfBlind(total, blind)`: la mitad o más con 4 cuentas o más; con 2 o 3, solo si lo están todas; con 1, nunca.
+  «Ciega» = algún problema distinto de «sin datos»: una cuenta recién seguida que aún arranca no cuenta.
+- `isCredentialError` reconoce la forma real de `last_error` (`[authenticationError.X]`, `[authorizationError.X]`,
+  `[oauth.X]`, `[http.401]`) y quita las variantes en mayúsculas que no existen.
+- `isKeyError`: lo que es de la clave o del token (falla igual en todas). `credentialScope` da un alcance «global» si
+  falla la MCC con ese error, si es de la clave o del token, o si lo tienen la mitad de las cuentas o más (mínimo 2). Si no,
+  son cuentas sueltas: Salud las nombra («ya no es accesible desde la MCC (¿desvinculada?)») con estado «aviso».
+- `rediscoverOnCredentialError` usa la misma condición: una cuenta desvinculada ya no encola «descubrir» cada hora.
+
+**B3 · La línea fija del parte** (`parteStatusLine`, `statusLine`, `alerts.ts`):
+- El cupo es el del día del Pacífico anterior («cupo de ayer al N %»), con «· N de vigilancia aplazadas por cupo» si se
+  aplazó algún latido, métricas o cambios.
+- «Comprobada» = fuentes sanas **y** el día de ayer completo.
+- Si la línea no se puede calcular, el parte dice «No se pudo calcular el estado de la herramienta: mira Salud.».
+- Si el dueño pone su parte en «Nada», sale por Telegram (`parteChannels`): es la única señal de que la herramienta está
+  ciega.
+
+**B4 · La regla 15 sin descarga encolada** (`findings.ts`, `evaluateSourceHealth`; `register.ts`). Cada hora, desde el
+planificador «google ads» y tras `evaluateAgency`, se pasa solo la regla 15 de cada cuenta seguida del modo actual. Lee
+el estado de las descargas, sin red, sin cupo, sin cola y sin la foto entera de la cuenta. Guarda su `ads_rule_runs` y
+aplica el ciclo de vida solo a los hallazgos de esa regla. `ruleSourceHealth` pasa a recibir solo lo que usa
+(`SourceHealthInput`). Así la prueba 17 («cortar la descarga 3 horas pausando los procesos») sí da el aviso.
+
+**E7 · Límites de «demasiado ruidosa»** (`replay.ts`, `ruleVerdict`):
+- `NOISY_INTERRUPTIONS_MONTH` = 0,34 por regla (una por cuenta y trimestre). `NOISY_PARTE_WEEK` sigue en 1. El total por
+  cuenta lo sigue vigilando `accountLoad`.
+- `MIN_CHECKED_DAYS` = 60.
+- Cota al 95 % (`interruptionUpperBound`): límite superior de Poisson para k saltos (3 con k = 0; tabla hasta k = 10)
+  entre los meses-cuenta comprobados. Sale siempre en el texto. Si supera 0,34, el veredicto nuevo es `poca_prueba`
+  («Sin ruido, pero poca prueba»), no «lista». Con 0 saltos hacen falta unos 265 días-cuenta para bajar de 0,34, así que
+  con 2 cuentas y 90 días ninguna regla sale «lista». Es lo que pedía la revisión: la repetición descarta reglas
+  ruidosas, pero no demuestra que una regla sea silenciosa.
+
+**E6 · Retraso de las subidas** (`finding-rules.ts`, `actionLagDays`, `isBatchUpload`). Para `UPLOAD_*`, `SALESFORCE` y
+`STORE_SALES`, el retraso es el mayor hueco entre días con conversiones de 8 semanas de base, acotado entre 2 y 10. La
+base deja fuera los últimos 10 días, que aún pueden estar sin subir. Mientras no se mida el retraso real, una serie con
+alguna subida no pasa de «sospecha»: sin segunda señal no avisa. Analytics, Firebase y las de etiqueta web siguen igual.
+
+**P1-4 · Cifra del parte en sombra** (`shadowCountsLine`). Dice «En las últimas 24 h: N hallazgos nuevos en Hoy; M
+habrían sido interrupción» (o que no salió ninguno). Cuenta los episodios empezados en 24 h, abiertos o ya cerrados, sin
+las cuentas simuladas.
+
+**P1-1 · Segunda cuenta de la sonda** (`pickProbeAccounts`, `queueProbeNow`, `runAdsCompatProbeAction`,
+`compat-view.tsx`). Ajustes tiene un segundo selector: «La elige la herramienta» o una cuenta distinta de la primera.
+`queueProbeNow` exige primera cuenta, cuentas distintas y del modo actual, y lleva `secondAccountId` en la carga del
+trabajo «ads.sonda». Sirve para el paso 3 del día 0: la sonda contra las dos cuentas antes de seguirlas.
+
+**Pruebas.**
+- Nueva: `tests/ads-lote35.test.ts` (alcance de la credencial, «todas ciegas», canal del dueño, cifra en sombra, la regla
+  15 desde el planificador con la base y Salud con una cuenta desvinculada frente a dos).
+- `tests/ads-calibracion.test.ts`: B1, E7 y E6.
+- `tests/ads-avisos-llegan.test.ts`: línea del parte, códigos reales y cifra en sombra.
+- `tests/ads-compat.test.ts`: segunda cuenta.
+
+**Sin verificar.**
+- La forma exacta de los códigos de la v26 (se toma la de `translateApiError`).
+- Si el hueco de la base estima bien el ritmo de subida: con conversiones diarias el hueco es 1 (se usa 2) aunque se suba
+  cada semana. Lo que evita la alarma falsa semanal es el tope de «sospecha». Para medir el retraso real hace falta
+  guardar cuándo aparece cada día (pendiente, como E9).
+- Que 0,34 y 60 sean los cortes buenos: salen del plan de encendido, no de datos.
