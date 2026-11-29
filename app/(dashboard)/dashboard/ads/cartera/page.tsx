@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { EmptyState, PageContainer, PageHeader, Section } from '@/components/ui/page';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { portfolioView } from '@/lib/ads/views';
+import { portfolioShares } from '@/lib/ads/share-views';
 import { CarteraTable } from './cartera-table';
 import { WeekSummary } from './week-summary';
 
@@ -15,6 +16,14 @@ export const dynamic = 'force-dynamic';
 export default async function AdsCarteraPage() {
   const user = await requirePagePermission('view');
   const [{ rows, coverage, currencies, freshness }, isAdmin] = await Promise.all([portfolioView(user.tenantId), checkPermission('admin').then((r) => r.ok)]);
+  // Tanda 6.2: la columna «Sale en». Si falla, la Cartera se enseña igual (la columna sale con «—»).
+  const shares = await portfolioShares(
+    user.tenantId,
+    rows.map((r) => r.accountId)
+  ).catch((e) => {
+    console.error('[ads] cartera · sale en:', e instanceof Error ? e.message : e);
+    return {};
+  });
   return (
     <PageContainer className="space-y-6">
       <PageHeader
@@ -41,8 +50,8 @@ export default async function AdsCarteraPage() {
           action={isAdmin ? <Button asChild><Link href="/dashboard/ads/ajustes">Ir a Ajustes de Google Ads</Link></Button> : <Button asChild variant="outline"><Link href="/dashboard/ads">Volver a Hoy</Link></Button>}
         />
       ) : (
-        <Section title={`${rows.length} cuenta${rows.length > 1 ? 's' : ''}`} description={`${coverage.headline}${currencies.length > 1 ? ` Hay cuentas en ${currencies.join(', ')}: cada cifra va en la moneda de su cuenta y no se suman.` : ''} Ritmo: proyección a fin de mes frente al presupuesto acordado o, sin acuerdo, la suma de presupuestos diarios.`}>
-          <CarteraTable rows={rows} />
+        <Section title={`${rows.length} cuenta${rows.length > 1 ? 's' : ''}`} description={`${coverage.headline}${currencies.length > 1 ? ` Hay cuentas en ${currencies.join(', ')}: cada cifra va en la moneda de su cuenta y no se suman.` : ''} Ritmo: proyección a fin de mes frente al presupuesto acordado o, sin acuerdo, la suma de presupuestos diarios. «Sale en»: de cada 100 búsquedas en las que la cuenta podía salir en Búsqueda (30 días), en cuántas salió.`}>
+          <CarteraTable rows={rows} shares={shares} />
         </Section>
       )}
       {/* Paso 7: resumen de la semana (INF-02) y riesgo de baja (AGE-02). */}
