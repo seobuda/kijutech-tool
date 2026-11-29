@@ -213,7 +213,7 @@ export type PortfolioRow = {
   conv30: number;
   target: { value: number; kind: 'acordado' | 'provisional' | 'linea_base' } | null;
   conv7: number;
-  /** 5C (F4 de Fable): conversiones de los 7 días anteriores (de −14 a −8); `null` si alguno de esos días no está completo. */
+  /** 5C (F4 de Fable): conversiones de los 7 días anteriores (de −14 a −8); `null` si alguno de los 14 últimos días no está completo. */
   conv7Prev: number | null;
   /** 5C (F4): gasto y conversiones de ayer; `null` si ayer aún no está completo (nunca un 0 que no es). */
   yesterday: { cost: number; conv: number } | null;
@@ -302,7 +302,8 @@ export async function portfolioView(tenantId: string, now: Date = new Date(), on
       conv30: round2(conv30),
       target,
       conv7: round2(sum(addDays(today, -7), yesterday, 'conversions')),
-      conv7Prev: [8, 9, 10, 11, 12, 13, 14].every((n) => cov.has(addDays(today, -n))) ? round2(sum(addDays(today, -14), addDays(today, -8), 'conversions')) : null,
+      // Revisor: los 14 días completos (la semana actual también), para no comparar una semana a medias.
+      conv7Prev: Array.from({ length: 14 }, (_, i) => i + 1).every((n) => cov.has(addDays(today, -n))) ? round2(sum(addDays(today, -14), addDays(today, -8), 'conversions')) : null,
       yesterday: cov.has(yesterday) ? { cost: round2(sum(yesterday, yesterday, 'cost')), conv: round2(sum(yesterday, yesterday, 'conversions')) } : null,
       measurement,
       measurementNote: m?.reason ?? null,
