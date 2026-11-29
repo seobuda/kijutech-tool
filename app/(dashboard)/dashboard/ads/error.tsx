@@ -2,16 +2,21 @@
 
 // Google Ads · error en una pantalla del módulo (U17): mensaje genérico con «Reintentar» (vuelve a pedir los datos al
 // servidor) y salida a Hoy, en vez de la pantalla de error de la aplicación. El detalle va al registro del servidor.
-import { useTransition } from 'react';
+import { useEffect, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PageContainer } from '@/components/ui/page';
+import { sendClientError } from '@/components/error-reporter';
 
-export default function AdsError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
+export default function AdsError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  // Al registro central de errores (el servidor ya guarda su parte con el mismo digest).
+  useEffect(() => {
+    sendClientError('pantalla', error.message || 'Página de error de Google Ads', error.stack ?? null, error.digest ?? null);
+  }, [error]);
   return (
     <PageContainer>
       {/* data-pagina-error: la marca que buscan las pruebas «pantallas-*» del despliegue (lib/operaciones/sim/pantallas-rules.ts). */}

@@ -145,7 +145,15 @@ export async function closeAdsReviewAction(accountId: string, note: string, minu
     const r = await reviewAccount(user.tenantId, user, id, str(note, 200));
     if (m !== null) await logTime(user.tenantId, user, id, m, 'revision', str(note, 200));
     // U14: una sola forma de decir «ya lo he mirado»: la revisión da también por leídas auditoría y planificación.
-    const marked = alsoMarkRead === true ? await markReadOnReview(user.tenantId, user, id) : { audit: false, plan: false };
+    let marked = { audit: false, plan: false };
+    if (alsoMarkRead === true) {
+      try {
+        marked = await markReadOnReview(user.tenantId, user, id);
+      } catch (e) {
+        // La revisión ya está guardada: reintentar duplicaría la nota y los minutos. Se registra y se sigue.
+        console.error('[ads] Marcar revisada: no se pudieron dar por leídas la auditoría y la planificación:', e);
+      }
+    }
     refresh(id);
     if (marked.plan && /^[0-9a-f-]{36}$/i.test(id)) revalidatePath(`/dashboard/ads/cuentas/${id}/planificacion`);
     return { ok: true, next: r.next, marked };

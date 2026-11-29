@@ -3,7 +3,7 @@
 // Botón de la ficha de una cuenta: «Fijar objetivo provisional» (congelado; se explica por qué no se puede cuando no se
 // puede). Después de guardar se dice qué ha pasado y la página se recarga. «Marcar revisada» vive en el guion de revisión
 // (CloseReviewForm, punto 7): el formulario antiguo de aquí era código muerto y se quitó (P3 de la revisión del 29 nov).
-import { useState, useTransition } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { CircleCheck, Target, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -18,6 +18,27 @@ function Flash({ msg }: { msg: Msg }) {
       <span>{msg.text}</span>
     </p>
   );
+}
+
+/**
+ * U7: «Reglas» y «Línea de tiempo» van plegadas (<details>). Un ancla que apunta a una de ellas (índice, «Mira en Reglas»,
+ * «línea de tiempo completa») la abre, al cargar y al cambiar el #. Sin pintar nada.
+ */
+export function OpenFoldOnHash() {
+  useEffect(() => {
+    const open = () => {
+      const id = decodeURIComponent(window.location.hash.slice(1));
+      const el = id ? document.getElementById(id) : null;
+      if (el instanceof HTMLDetailsElement && !el.open) {
+        el.open = true;
+        el.scrollIntoView({ block: 'start' });
+      }
+    };
+    open();
+    window.addEventListener('hashchange', open);
+    return () => window.removeEventListener('hashchange', open);
+  }, []);
+  return null;
 }
 
 export function ProvisionalGoalButton({ accountId, allowed, reason }: { accountId: string; allowed: boolean; reason: string | null }) {

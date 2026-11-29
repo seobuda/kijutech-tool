@@ -13,7 +13,7 @@ import { REVIEW_DAYS, REVIEW_DAYS_NO_LEVEL } from '@/lib/ads/finding-rules';
 import { checkedCount, cplCell, cplText } from '@/lib/ads/cpl-display';
 import { LIGHT_LABEL } from '@/lib/ads/plan-labels';
 import { FindingCard } from '../../finding-card';
-import { ProvisionalGoalButton } from './account-actions';
+import { OpenFoldOnHash, ProvisionalGoalButton } from './account-actions';
 import { AuditSection } from './audit-section';
 import { SignalsSection } from './signals-section';
 import { GoldenCasesList } from '../../golden-cases';
@@ -46,7 +46,7 @@ function freshnessLine(d: AccountDetail, now: Date): string {
   const dayLabel = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('es-ES', { timeZone: 'UTC', day: 'numeric', month: 'short' });
   const complete = d.account.lastCoverage ? `Datos completos hasta el ${dayLabel(d.account.lastCoverage)}` : 'Aún sin ningún día completo descargado';
   const oks = (d.coverage?.sources ?? []).map((s) => s.lastOkAt).filter((x): x is string => Boolean(x));
-  if (!oks.length) return `${complete} · sin descargas todavía`;
+  if (!oks.length) return `${complete} · sin fecha de la última descarga`;
   const last = new Date(oks.reduce((a, b) => (a > b ? a : b)));
   const lastDay = zonedParts(last, TZ).date;
   const today = zonedParts(now, TZ).date;
@@ -122,6 +122,7 @@ export default async function AdsAccountPage({ params }: { params: Promise<{ acc
   return (
     <PageContainer className="space-y-6">
       <CrumbLabel label={a.name ?? a.customerIdLabel} />
+      <OpenFoldOnHash />
       <PageHeader
         icon={Megaphone}
         title={a.name ?? a.customerIdLabel}
