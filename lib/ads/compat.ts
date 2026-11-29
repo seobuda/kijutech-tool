@@ -292,8 +292,10 @@ export async function runCompatProbe(tenantId: string, conn: AdsConnection, cust
 /**
  * Las dos cuentas de la sonda: la de más gasto en Búsqueda (o la elegida) y la de más gasto en Performance Max (si la
  * primera es de PMax, la de más gasto en Búsqueda). Sin gasto aún (conexión recién hecha): la primera seguida o activa, sola.
+ * P1-1 (revisión de la tanda 3): la segunda también se puede elegir (`secondAccountId`), para pasar la sonda contra las dos
+ * cuentas del día 0 antes de seguirlas, cuando aún no hay gasto guardado.
  */
-export async function pickProbeAccounts(tenantId: string, simulated: boolean, accountId: string | null, now = new Date()): Promise<{ first: AdsAccount; second: AdsAccount | null } | null> {
+export async function pickProbeAccounts(tenantId: string, simulated: boolean, accountId: string | null, now = new Date(), secondAccountId: string | null = null): Promise<{ first: AdsAccount; second: AdsAccount | null } | null> {
   const all = (await listAccounts(tenantId, { simulated })).filter((a) => a.simulated === simulated);
   const usable = all.filter((a) => a.status === 'ENABLED').sort((a, b) => Number(b.tracked) - Number(a.tracked));
   const spend = await spendByChannel(tenantId, simulated, addDays(zonedParts(now, 'Europe/Madrid').date, -30));
@@ -307,6 +309,11 @@ export async function pickProbeAccounts(tenantId: string, simulated: boolean, ac
   if (accountId && !chosen) return null;
   const first = chosen ?? top('SEARCH', null) ?? usable[0] ?? null;
   if (!first) return null;
+  if (secondAccountId) {
+    const picked = all.find((a) => a.id === secondAccountId && a.id !== first.id) ?? null;
+    if (!picked) return null;
+    return { first, second: picked };
+  }
   const second = top('PERFORMANCE_MAX', first.id) ?? top('SEARCH', first.id);
   return { first, second };
 }
@@ -332,10 +339,10 @@ export async function maybeProbeAfterDiscover(tenantId: string, conn: AdsConnect
  * Ejecuta la sonda (lo llama el trabajo «ads.sonda»; quien la pide ya comprobó el permiso). Contra la cuenta elegida o,
  * si no, la de más gasto en Búsqueda, y la de más gasto en PMax como segunda. Solo lectura.
  */
-export async function runProbeNow(tenantId: string, accountId: string | null, by: string, ctx: { now?: Date; signal?: AbortSignal; heartbeat?: () => Promise<void> } = {}): Promise<{ ok: true; state: CompatState } | { ok: false; error: string }> {
+export async function runProbeNow(tenantId: string, accountId: string | null, by: string, ctx: { now?: Date; signal?: AbortSignal; heartbeat?: () => Promise<void>; secondAccountId?: string | null } = {}): Promise<{ ok: true; state: CompatState } | { ok: false; error: string }> {
   const { conn, reason } = await connectionFor(tenantId);
   if (!conn) return { ok: false, error: reason ?? 'Google Ads no está configurado.' };
-  let pick = await pickProbeAccounts(tenantId, conn.mode === 'sim', accountId, ctx.now);
+  let pick = await pickProbeAccounts(tenantId, conn.mode === 'sim', accountId, ctx.now, ctx.secondAccountId ?? null);
   // Si la anterior quedó a medias, se sigue con las MISMAS cuentas aunque el gasto haya cambiado (revisor, 29 nov).
   const prev = readCompat((await getSettingsRow(tenantId))?.state);
   if (!accountId && prev && !prev.complete && prev.apiVersion === conn.apiVersion && prev.mode === conn.mode && Date.now() - Date.parse(prev.startedAt ?? prev.at) < RESUME_MS) {
@@ -353,7 +360,7 @@ export async function runProbeNow(tenantId: string, accountId: string | null, by
  * «Pasar la sonda» desde Ajustes (quien llama ya comprobó el permiso admin): la encola. Un clic repetido justo después de
  * otra, o con una ya en cola o en marcha, no lanza otra (65-130 operaciones).
  */
-export async function queueProbeNow(tenantId: string, accountId: string | null, by: string): Promise<{ ok: true; message: string } | { ok: false; error: string }> {
+export async function queueProbeNow(tenantId: string, accountId: string | null, by: string, secondAccountId: string | null = null): Promise<{ ok: true; message: string } | { ok: false; error: string }> {
   const { conn, reason } = await connectionFor(tenantId);
   if (!conn) return { ok: false, error: reason ?? 'Google Ads no está configurado.' };
   const last = readCompat((await getSettingsRow(tenantId))?.state);
@@ -362,7 +369,14 @@ export async function queueProbeNow(tenantId: string, accountId: string | null, 
     const acc = await getAccount(tenantId, accountId);
     if (!acc || acc.simulated !== (conn.mode === 'sim')) return { ok: false, error: 'Esa cuenta no existe en el modo actual.' };
   }
-  const r = await enqueueJob({ tenantId, kind: PROBE_JOB, payload: { accountId, by: by.slice(0, 120) }, scopeType: 'cuenta', scopeId: null, priority: 5, dedupeKey: PROBE_JOB });
+  // P1-1: la segunda cuenta elegida, distinta de la primera y del modo actual (sin primera elegida no se puede fijar).
+  if (secondAccountId) {
+    if (!accountId) return { ok: false, error: 'Elige también la primera cuenta para fijar la segunda.' };
+    if (secondAccountId === accountId) return { ok: false, error: 'La segunda cuenta tiene que ser distinta de la primera.' };
+    const acc2 = await getAccount(tenantId, secondAccountId);
+    if (!acc2 || acc2.simulated !== (conn.mode === 'sim')) return { ok: false, error: 'Esa segunda cuenta no existe en el modo actual.' };
+  }
+  const r = await enqueueJob({ tenantId, kind: PROBE_JOB, payload: { accountId, secondAccountId, by: by.slice(0, 120) }, scopeType: 'cuenta', scopeId: null, priority: 5, dedupeKey: PROBE_JOB });
   if (!r.created) return { ok: false, error: 'Ya hay una sonda en cola o en marcha: el resultado aparecerá aquí en unos minutos.' };
   return { ok: true, message: 'Sonda en cola: tarda unos minutos. Recarga la página para ver el progreso (se guarda cada 10 consultas).' };
 }

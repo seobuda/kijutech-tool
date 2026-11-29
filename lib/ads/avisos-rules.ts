@@ -192,7 +192,10 @@ export function resolveRecipients(kind: string, routes: RouteRow[], ctx: Resolve
 /** Parte de la mañana de cada destino. Sin fila: el dueño por Telegram; una persona, por Telegram. */
 export function parteChannels(target: PersonTarget, prefs: { target: string; parteChannels: string }[]): Channels {
   const row = prefs.find((p) => p.target === target);
-  return row ? parseChannels(row.parteChannels) : { telegram: true, email: false };
+  const c = row ? parseChannels(row.parteChannels) : { telegram: true, email: false };
+  // B3 (revisión de la tanda 3): el parte del dueño lleva el estado de la herramienta (R6a): con los dos canales
+  // apagados, Telegram; si no, el «Nada» anularía en silencio la única señal de que la herramienta está ciega.
+  return target === 'dueno' && !c.telegram && !c.email ? { telegram: true, email: false } : c;
 }
 
 /** ¿Toca el parte ahora? Día laborable de la persona y desde su hora de inicio hasta 6 horas después (en su zona). */
@@ -388,10 +391,45 @@ export function commonCauseGroups<T extends { kind: string; causeKey: string; ac
 
 // --- R6 · lo que ve el dueño si algo se rompe ------------------------------------------------------------------------------
 
-/** ¿El error es de credencial, permiso o token? (R6c: todas las cuentas quedan ciegas a la vez). */
+/**
+ * ¿El error es de credencial, permiso o token? (R6c). Solo los códigos de Google y de OAuth: una palabra suelta («token» de
+ * paginación) no basta (revisor de la tanda 3B). B2 (revisión de la tanda 3): lo que se guarda en `last_error` es
+ * `[familia.VALOR]` de la respuesta (`client.ts` `translateApiError`), con la familia en minúscula inicial
+ * (`authenticationError.NOT_ADS_USER`, `authorizationError.USER_PERMISSION_DENIED`, `oauth.invalid_grant`).
+ */
 export function isCredentialError(msg: string | null | undefined): boolean {
-  // Solo los códigos de Google y de OAuth: una palabra suelta («token» de paginación) no basta (revisor de la tanda 3B).
-  return /UNAUTHENTICATED|PERMISSION_DENIED|AUTHENTICATION_ERROR|AUTHORIZATION_ERROR|DEVELOPER_TOKEN_[A-Z_]+|invalid_grant|invalid_client|unauthorized_client/.test(String(msg ?? ''));
+  return /UNAUTHENTICATED|PERMISSION_DENIED|authenticationError\.|authorizationError\.|oauth\.|DEVELOPER_TOKEN_[A-Z_]+|invalid_grant|invalid_client|unauthorized_client|\[http\.401\]/.test(String(msg ?? ''));
+}
+
+/**
+ * B2 · ¿El error es de la clave o del token (falla igual en todas las cuentas)? A diferencia de un permiso denegado en
+ * una cuenta (lo normal cuando un cliente se desvincula de la MCC) o de una cuenta que ya no existe.
+ */
+export function isKeyError(msg: string | null | undefined): boolean {
+  return /UNAUTHENTICATED|oauth\.|DEVELOPER_TOKEN_[A-Z_]+|invalid_grant|invalid_client|unauthorized_client|\[http\.401\]|authenticationError\.(?!CUSTOMER_NOT_FOUND)/.test(String(msg ?? ''));
+}
+
+/**
+ * B2 · Alcance de un error de credencial o permiso: «global» (la clave, el token o el acceso a la MCC: todas las cuentas
+ * ciegas) si falla la lista de la MCC con ese error, si el error es de la clave o del token, o si lo tienen la mitad de las
+ * cuentas seguidas o más (mínimo 2). Si no, son las cuentas sueltas que ya no son accesibles (¿desvinculadas?).
+ * null si no hay ninguno.
+ */
+export function credentialScope(input: { mccError: string | null; accounts: { name: string; errors: (string | null)[] }[]; total: number }): { global: boolean; accounts: string[] } | null {
+  const hit = input.accounts.filter((a) => a.errors.some(isCredentialError));
+  const mcc = isCredentialError(input.mccError);
+  if (!mcc && !hit.length) return null;
+  const key = isKeyError(input.mccError) || hit.some((a) => a.errors.some(isKeyError));
+  const global = mcc || key || hit.length >= Math.max(2, Math.ceil(input.total / 2));
+  return { global, accounts: hit.map((a) => a.name) };
+}
+
+/**
+ * B2 · «Media cartera ciega» (crítico): la mitad de las cuentas o más sin comprobar con 4 o más cuentas; con 2 o 3, solo si
+ * lo están todas (la fase que empieza: 2 de 2 sin comprobar no puede ser un aviso silencioso). Una sola cuenta, nunca.
+ */
+export function isHalfBlind(total: number, blind: number): boolean {
+  return blind >= Math.ceil(total / 2) && (total >= 4 || (total >= 2 && blind === total));
 }
 
 /**
@@ -414,12 +452,33 @@ function daysBetweenYmd(a: string, b: string): number {
   return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
 }
 
-/** R6a · primera línea fija del parte del dueño: cuántas cuentas se comprobaron, si los datos están completos y el cupo. */
-export function statusLine(s: { syncEnabled: boolean; total: number; checked: number; completeYesterday: number; opsPct: number }): string {
+/**
+ * R6a · primera línea fija del parte del dueño: cuántas cuentas se comprobaron, si los datos están completos y el cupo.
+ * B3 (revisión de la tanda 3): el parte sale a las 09:00 de Madrid, cuando el día de cupo (Pacífico) acaba de empezar, así
+ * que la cifra es la del día de cupo que acaba de cerrar («cupo de ayer»), con las operaciones de vigilancia que se
+ * aplazaron por cupo; y `checked` lo calcula quien llama como «fuentes sanas y ayer completo».
+ */
+export function statusLine(s: { syncEnabled: boolean; total: number; checked: number; completeYesterday: number; opsPctYesterday: number; deferredWatch?: number }): string {
   if (!s.syncEnabled) return 'La descarga está apagada: no se comprueba ninguna cuenta.';
   if (!s.total) return 'Aún no hay cuentas descargadas de la MCC.';
   const data = s.completeYesterday >= s.total ? 'datos completos hasta ayer' : `datos completos hasta ayer en ${s.completeYesterday} de ${s.total}`;
-  return `Comprobadas ${s.checked} de ${s.total} cuentas · ${data} · cupo al ${Math.round(s.opsPct)} %`;
+  const deferred = s.deferredWatch ? ` · ${s.deferredWatch} de vigilancia aplazada${s.deferredWatch === 1 ? '' : 's'} por cupo` : '';
+  return `Comprobadas ${s.checked} de ${s.total} cuentas · ${data} · cupo de ayer al ${Math.round(s.opsPctYesterday)} %${deferred}`;
+}
+
+/** Línea del parte cuando no se pudo calcular el estado (B3: nunca sale sin decirlo). */
+export const STATUS_LINE_FAILED = 'No se pudo calcular el estado de la herramienta: mira Salud.';
+
+/**
+ * P1-4 (revisión de la tanda 3) · en modo sombra, la cifra que invita a abrir Hoy y marcar útil o ruido: hallazgos que
+ * empezaron en las últimas 24 h y cuántos habrían sido interrupción (también cuando son cero: lo dice).
+ */
+export function shadowCountsLine(rows: { episodeStartedAt: Date; channel: string }[], now: Date): string {
+  const since = now.getTime() - 24 * 3_600_000;
+  const fresh = rows.filter((r) => r.episodeStartedAt.getTime() > since && r.episodeStartedAt.getTime() <= now.getTime());
+  if (!fresh.length) return 'En las últimas 24 h no salió ningún hallazgo nuevo.';
+  const ints = fresh.filter((r) => r.channel === 'interrupcion').length;
+  return `En las últimas 24 h: ${fresh.length} hallazgo${fresh.length === 1 ? '' : 's'} nuevo${fresh.length === 1 ? '' : 's'} en Hoy; ${ints} habría${ints === 1 ? '' : 'n'} sido interrupción.`;
 }
 
 // --- A3 y A7 · enlaces, botones y contexto ---------------------------------------------------------------------------------

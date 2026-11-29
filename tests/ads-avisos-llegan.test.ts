@@ -142,9 +142,11 @@ describe('G8 · causa común entre cuentas', () => {
 
 describe('R6 · el dueño ve si la herramienta está ciega', () => {
   it('primera línea del parte', () => {
-    expect(statusLine({ syncEnabled: true, total: 25, checked: 25, completeYesterday: 25, opsPct: 61.2 })).toBe('Comprobadas 25 de 25 cuentas · datos completos hasta ayer · cupo al 61 %');
-    expect(statusLine({ syncEnabled: true, total: 25, checked: 20, completeYesterday: 22, opsPct: 10 })).toMatch(/20 de 25.*en 22 de 25/);
-    expect(statusLine({ syncEnabled: false, total: 25, checked: 0, completeYesterday: 0, opsPct: 0 })).toMatch(/apagada/);
+    // B3: el cupo es el del día que acaba de cerrar, con las de vigilancia aplazadas si las hubo.
+    expect(statusLine({ syncEnabled: true, total: 25, checked: 25, completeYesterday: 25, opsPctYesterday: 61.2 })).toBe('Comprobadas 25 de 25 cuentas · datos completos hasta ayer · cupo de ayer al 61 %');
+    expect(statusLine({ syncEnabled: true, total: 25, checked: 20, completeYesterday: 22, opsPctYesterday: 10 })).toMatch(/20 de 25.*en 22 de 25/);
+    expect(statusLine({ syncEnabled: true, total: 2, checked: 2, completeYesterday: 2, opsPctYesterday: 98, deferredWatch: 3 })).toMatch(/cupo de ayer al 98 % · 3 de vigilancia aplazadas por cupo$/);
+    expect(statusLine({ syncEnabled: false, total: 25, checked: 0, completeYesterday: 0, opsPctYesterday: 0 })).toMatch(/apagada/);
   });
   it('reglas ciegas más de 7 días y error de credencial', () => {
     let since = updateBlindSince({}, [{ key: 'a|medicion_rota', outcome: 'no_comprobado' }, { key: 'b|ritmo_gasto', outcome: 'ok' }], '2026-11-20');
@@ -156,6 +158,12 @@ describe('R6 · el dueño ve si la herramienta está ciega', () => {
     expect(isCredentialError('UNAUTHENTICATED: Request had invalid authentication credentials')).toBe(true);
     expect(isCredentialError('invalid_grant')).toBe(true);
     expect(isCredentialError('RESOURCE_EXHAUSTED: cupo')).toBe(false);
+    // B2: la forma real de last_error (`[familia.VALOR]`, familia en minúscula inicial).
+    expect(isCredentialError('Google no acepta la credencial de la cuenta de servicio. [authenticationError.NOT_ADS_USER]')).toBe(true);
+    expect(isCredentialError('[authenticationError.OAUTH_TOKEN_REVOKED]')).toBe(true);
+    expect(isCredentialError('La cuenta de servicio no tiene acceso a esa cuenta. [authorizationError.USER_PERMISSION_DENIED]')).toBe(true);
+    expect(isCredentialError('No se pudo obtener el token [oauth.invalid_grant]')).toBe(true);
+    expect(isCredentialError('[queryError.UNRECOGNIZED_FIELD]')).toBe(false);
   });
 });
 
@@ -352,6 +360,9 @@ describe('Avisos que llegan bien con la base de datos (salidas falsas)', () => {
     expect(mine.some((x) => x.html.includes('Página de destino caída'))).toBe(false);
     expect(mine.filter((x) => x.via === 'member')).toHaveLength(0);
     expect(mails.filter((m) => m.tenantId === tid2)).toHaveLength(0);
+    // P1-4: el parte del dueño en sombra lleva la cifra de las últimas 24 h.
+    const parte = mine.find((x) => x.key.startsWith('ads:parte:dueno:'));
+    expect(parte?.html).toMatch(/En las últimas 24 h: 2 hallazgos nuevos en Hoy; 2 habrían sido interrupción/);
   }, 60_000);
 
   it('la tarea llega a ClickUp con contexto y enlace, y al resolverse sola se comenta (una vez, sin cerrarla)', async () => {

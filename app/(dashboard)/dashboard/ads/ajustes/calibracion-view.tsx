@@ -13,6 +13,7 @@ import type { CalibrationView as View, Verdict } from '@/lib/ads/replay';
 
 const VERDICT: Record<Verdict, { label: string; tone: 'success' | 'danger' | 'neutral' | 'warning' }> = {
   lista: { label: 'Lista para encender', tone: 'success' },
+  poca_prueba: { label: 'Sin ruido, poca prueba', tone: 'warning' },
   ruidosa: { label: 'Demasiado ruidosa', tone: 'danger' },
   sin_datos: { label: 'Sin datos', tone: 'warning' },
   no_se_puede: { label: 'No se puede repetir', tone: 'neutral' }
