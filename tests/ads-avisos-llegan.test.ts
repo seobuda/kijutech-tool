@@ -29,6 +29,7 @@ import {
 import {
   autoBlockedReason,
   blindSummary,
+  commonCauseEligible,
   commonCauseGroups,
   commonCauseThreshold,
   interruptionPlan,
@@ -126,6 +127,16 @@ describe('G8 · causa común entre cuentas', () => {
     expect(commonCauseGroups([f('a'), f('b'), f('c')], 25, now).size).toBe(0);
     // Con el común ya abierto, la ventana cuenta desde su inicio.
     expect(commonCauseGroups([f('a', undefined, 9), f('b', undefined, 9), f('c', undefined, 1)], 10, now, new Map([['campana_parada_desbocada', new Date(now.getTime() - 8 * 3_600_000)]])).size).toBe(1);
+  });
+  it('lo rebajado a propósito no abre el común: parada tras festivo o cambio propio, confianza media, sospecha o etiqueta', () => {
+    const ok = { kind: 'campana_parada_desbocada', causeKey: 'parada:a:1', confidence: 'alta', evidence: { data: { branch: 'dia' } } };
+    expect(commonCauseEligible(ok)).toBe(true);
+    expect(commonCauseEligible({ ...ok, confidence: 'media' })).toBe(false);
+    expect(commonCauseEligible({ ...ok, evidence: { data: { holiday: 'Inmaculada Concepción' } } })).toBe(false);
+    expect(commonCauseEligible({ ...ok, evidence: { data: { ownChange: { day: '2026-12-01' } } } })).toBe(false);
+    expect(commonCauseEligible({ kind: 'medicion_rota', causeKey: 'medicion:a', confidence: 'alta', evidence: { data: { level: 'sospecha' } } })).toBe(false);
+    expect(commonCauseEligible({ kind: 'medicion_rota', causeKey: 'etiqueta:a', confidence: 'alta', evidence: { data: { branch: 'etiqueta' } } })).toBe(false);
+    expect(commonCauseEligible({ kind: 'medicion_rota', causeKey: 'medicion:a', confidence: 'alta', evidence: { data: { branch: 'cero', level: 'alarma' } } })).toBe(true);
   });
 });
 

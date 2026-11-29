@@ -351,8 +351,14 @@ export const COMMON_CAUSE_WINDOW_HOURS = 6;
 /** Minutos que espera un aviso que podría ser de causa común antes de salir (para que dé tiempo a juntarlo). */
 export const COMMON_CAUSE_HOLD_MINUTES = 10;
 /** Lo que puede ser una incidencia de Google (entrega o medición): cuenta sin impresiones, campaña parada, medición rota. */
-export function commonCauseEligible(f: { kind: string; causeKey: string }): boolean {
+export function commonCauseEligible(f: { kind: string; causeKey: string; confidence?: string | null; evidence?: unknown }): boolean {
   if (f.causeKey.startsWith('comun:')) return false;
+  // Revisor de la tanda 3: solo suma lo que la regla afirma con confianza alta. Lo rebajado a propósito (parada tras un
+  // festivo o tras un cambio propio, medición en sospecha) o la etiqueta desaparecida sola no puede abrir un aviso urgente
+  // de agencia: el día después de un festivo nacional varias cuentas caen a la vez y no es Google.
+  if (f.confidence !== undefined && f.confidence !== null && f.confidence !== 'alta') return false;
+  const data = (f.evidence as { data?: { branch?: string; level?: string; holiday?: unknown; ownChange?: unknown } } | null | undefined)?.data;
+  if (data && (data.branch === 'etiqueta' || data.level === 'sospecha' || data.holiday || data.ownChange)) return false;
   if (f.kind === 'cuenta_no_sirve') return f.causeKey.endsWith(':sin_impresiones');
   if (f.kind === 'campana_parada_desbocada') return f.causeKey.startsWith('parada:');
   return f.kind === 'medicion_rota';
