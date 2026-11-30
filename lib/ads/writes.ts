@@ -545,6 +545,8 @@ async function notify(tenantId: string, sim: boolean, key: string, html: string)
 async function executePause(tenantId: string, user: Who, plan: AdsWriteConfirmationRow, ops: MutateOperation[], ctx: Ctx, now: Date): Promise<{ message: string; writeId: string }> {
   const prop = await ws.getPauseProposal(tenantId, String((plan.context as { proposalId?: string }).proposalId ?? ''));
   if (!prop || prop.status !== 'abierta') throw new AdsWriteError('Esa propuesta de pausa ya no está abierta.');
+  // Revisor: antes de dejar rastro, el plan tiene que seguir pendiente (dos confirmaciones a la vez: la segunda para aquí).
+  if ((await getPlan(tenantId, plan.id))?.status !== 'pendiente') throw new AdsWriteError('Ese plan ya no está pendiente (ya se usó, se anuló o caducó): vuelve a prepararlo.');
   // Primero el rastro (si el proceso muere tras pausar, la reanudación la encuentra), después la escritura.
   const pauseId = await ws.insertPause({ tenantId, accountId: ctx.acc.id, campaignNativeId: prop.campaignNativeId, campaignName: prop.campaignName, landingIds: prop.landingIds, urls: prop.urls, evidence: prop.evidence, status: 'activa', pausedAt: now });
   if (!pauseId) throw new AdsWriteError('Esa campaña ya figura como pausada por la herramienta.');

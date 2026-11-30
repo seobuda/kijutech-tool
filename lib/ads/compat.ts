@@ -253,6 +253,12 @@ export async function runCompatProbe(tenantId: string, conn: AdsConnection, cust
       continue;
     }
     if (stoppedReason || opts.signal?.aborted) continue;
+    // 30 nov 2026: con «Conectar con Google» sin MCC principal todavía, lo que se pide a la MCC queda «sin comprobar»
+    // (ok: null), nunca como un fallo falso.
+    if (e.target === 'mcc' && !/^\d{10}$/.test(conn.mccId)) {
+      results.set(e.id, { ...base, ok: null, rows: false, error: 'Sin MCC principal todavía (se pone sola al buscar las cuentas con «Conectar con Google»).', googleCode: null });
+      continue;
+    }
     try {
       const rows = await runQuery(conn, e.target === 'mcc' ? conn.mccId : customerId, e.query, quota);
       results.set(e.id, { ...base, ok: true, rows: rows.length > 0, error: null, googleCode: null });

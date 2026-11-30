@@ -12,7 +12,7 @@ import { maskSecret } from '@/lib/auth/mask';
 import { exchangeOAuthCode, forgetAdsToken, oauthHandle, revokeOAuthToken, type AdsConnection } from '@/lib/ads/client';
 import { SIM_MCC } from '@/lib/ads/sim';
 import { keyHint, normalizeCustomerId, parseServiceAccountKey, type ServiceAccountKey } from '@/lib/ads/rules';
-import { countRealAccounts, getSettingsRow, hideSimulatedAccounts, loginRoutesMap, upsertSettings } from '@/lib/ads/store';
+import { clearOAuthDiscovery, countRealAccounts, getSettingsRow, hideSimulatedAccounts, loginRoutesMap, upsertSettings } from '@/lib/ads/store';
 import { adsRedirectUri, baseUrlStatus, grantedAdwords, oauthErrorCode } from '@/lib/ads/oauth';
 import { mergeThresholds, parseAlertDays, THRESHOLD_LIMITS, type Thresholds } from '@/lib/ads/finding-rules';
 import { patchSettingsState } from '@/lib/ads/findings-store';
@@ -208,16 +208,14 @@ export async function completeOAuth(tenantId: string, user: { id: number; name: 
     return { code: 'sin-permiso-ads', previousEmail: null, email: null };
   }
   if (!r.refreshToken) return { code: 'sin-token', previousEmail: null, email: null };
-  if (!r.email) {
+  if (!r.email || !r.emailVerified) {
     await revokeOAuthToken(r.refreshToken, sim);
     return { code: 'sin-correo', previousEmail: null, email: null };
   }
   const previousEmail = row?.connectionKind === 'oauth' ? (row.oauthEmail ?? null) : null;
   const changed = Boolean(previousEmail && previousEmail.toLowerCase() !== r.email.toLowerCase());
-  if (changed) {
-    const prevToken = decryptOr(row?.oauthRefreshTokenEncrypted, row?.oauthRefreshTokenIv);
-    if (prevToken) await revokeOAuthToken(prevToken, sim);
-  }
+  // El token anterior se revoca DESPUÉS de guardar el nuevo (si el guardado fallara, no se pierde la conexión).
+  const prevToken = changed ? decryptOr(row?.oauthRefreshTokenEncrypted, row?.oauthRefreshTokenIv) : null;
   const { encrypted, iv } = encrypt(r.refreshToken);
   const by = (user.name || user.email).slice(0, 120);
   await upsertSettings(tenantId, {
@@ -233,6 +231,7 @@ export async function completeOAuth(tenantId: string, user: { id: number; name: 
     ...(sim ? { mccCustomerId: SIM_MCC } : row?.mccCustomerId === SIM_MCC ? { mccCustomerId: null, syncEnabled: false } : {}),
     updatedBy: by
   });
+  if (prevToken) await revokeOAuthToken(prevToken, sim);
   if (!sim) await hideSimulatedAccounts(tenantId);
   forgetAdsToken();
   return { code: changed ? 'ok-cambio' : 'ok', previousEmail, email: r.email };
@@ -258,6 +257,8 @@ export async function disconnectOAuth(tenantId: string, by: string): Promise<{ r
     ...(sim ? {} : keepSa ? {} : { authMode: 'none', syncEnabled: false }),
     updatedBy: by
   });
+  // Lo que veía ese correo deja de valer (con otro correo se vuelve a buscar). No son datos de clientes: es una lista de caché.
+  await clearOAuthDiscovery(tenantId);
   forgetAdsToken();
   return { revoked };
 }
@@ -401,7 +402,8 @@ export async function connectionFor(tenantId: string): Promise<{ conn: AdsConnec
   }
   const developerToken = decryptOr(row.developerTokenEncrypted, row.developerTokenIv);
   // 30 nov 2026: con «Conectar con Google» manda la conexión OAuth (la clave JSON queda de alternativa).
-  if (row.connectionKind === 'oauth') {
+  // Si la conexión con Google caducó y hay clave JSON en «Avanzado», se sigue leyendo con ella hasta reconectar.
+  if (row.connectionKind === 'oauth' && !(row.oauthStatus === 'caducada' && row.credentialsEncrypted && row.mccCustomerId)) {
     if (row.oauthStatus === 'caducada') return { conn: null, reason: row.oauthError || 'La conexión con Google ha caducado: pulsa «Reconectar» en Ajustes de Google Ads → Conexión.', row };
     const refreshToken = decryptOr(row.oauthRefreshTokenEncrypted, row.oauthRefreshTokenIv);
     const clientSecret = decryptOr(row.oauthClientSecretEncrypted, row.oauthClientSecretIv);

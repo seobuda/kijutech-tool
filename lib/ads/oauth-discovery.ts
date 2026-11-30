@@ -116,6 +116,8 @@ export async function saveAccountChoice(tenantId: string, customerIds: string[])
   const row = await store.getSettingsRow(tenantId);
   const sim = row?.authMode === 'sim';
   const wanted = [...new Set(customerIds.map((x) => String(x).replace(/\D/g, '')).filter((x) => /^\d{10}$/.test(x)))].slice(0, 200);
+  // Guardar sin ninguna marcada dejaría de seguir todas: se pide al menos una (para dejar de seguir todo, Desconectar).
+  if (!wanted.length) throw new AdsApiError('consulta', 'Marca al menos una cuenta (para dejar de seguir todas, usa «Desconectar»).');
   const found = wanted.length ? await db.select().from(adsOauthDiscovery).where(and(eq(adsOauthDiscovery.tenantId, tenantId), eq(adsOauthDiscovery.simulated, sim), inArray(adsOauthDiscovery.customerId, wanted))) : [];
   let added = 0;
   for (const f of found) {

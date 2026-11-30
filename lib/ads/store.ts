@@ -21,6 +21,7 @@ import {
   adsDailyCoverage,
   adsHourlyCampaign,
   adsLandingUrls,
+  adsOauthDiscovery,
   adsSettings,
   adsSyncState,
   clientAssets,
@@ -863,4 +864,9 @@ export async function markOAuthStatus(tenantId: string, status: 'conectada' | 'c
     .update(adsSettings)
     .set({ oauthStatus: status, oauthError: error ? error.slice(0, 300) : null, updatedAt: new Date() })
     .where(and(eq(adsSettings.tenantId, tenantId), eq(adsSettings.connectionKind, 'oauth')));
+}
+
+/** Vacía la lista de cuentas que veía el correo desconectado (caché del descubrimiento; no toca ads_accounts). */
+export async function clearOAuthDiscovery(tenantId: string): Promise<void> {
+  await db.delete(adsOauthDiscovery).where(eq(adsOauthDiscovery.tenantId, tenantId));
 }

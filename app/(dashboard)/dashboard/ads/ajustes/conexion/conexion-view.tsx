@@ -197,7 +197,7 @@ export function ConexionView({ settings, picker, canManage, flash, activation }:
               {!rows.length && <li className="px-4 py-3 text-muted-foreground">Ninguna cuenta coincide con «{q}».</li>}
             </ul>
             <div className="flex flex-wrap gap-2">
-              <Button onClick={saveChoice} disabled={pending || !canManage}>
+              <Button onClick={saveChoice} disabled={pending || !canManage || chosen.size === 0}>
                 <CircleCheck aria-hidden /> Guardar conexión
               </Button>
               <Button variant="outline" onClick={discover} disabled={pending || !canManage}>

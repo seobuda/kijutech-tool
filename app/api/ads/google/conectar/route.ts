@@ -8,7 +8,7 @@ import { ADS_OAUTH_CALLBACK_PATH, AdsOAuthError, adsAuthUrl, baseUrlStatus, pkce
 // Ads. En modo simulado no sale a internet: vuelve directamente con el código «sim».
 export async function GET() {
   const bu = baseUrlStatus();
-  const back = (code: string) => new Response(null, { status: 303, headers: { Location: new URL(`/dashboard/ads/ajustes/conexion?google=${code}`, bu.base).toString() } });
+  const back = (code: string) => new Response(null, { status: 303, headers: { Location: new URL(`/dashboard/ads/ajustes/conexion?google=${code}`, bu.base).toString(), 'Cache-Control': 'no-store' } });
   const user = await getUserIfAllowed('users');
   if (!user) return new Response('No autorizado', { status: 401 });
   const info = await oauthStartInfo(user.tenantId);
