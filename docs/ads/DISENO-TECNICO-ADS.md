@@ -3167,3 +3167,101 @@ vista acotada y de solo lectura sobre lo ya guardado. Sin migración, sin llamad
   medias o sin confirmar no cuentan como hueco: su marca ya lo dice.
 - **Cuota perdida por presupuesto y por ranking** (`windowShare`, ponderadas por elegibles; «más del 90 %» se escribe así)
   y **tasa de conversión** (conversiones ÷ clics, sobre lo sumado) en días, campaña, totales, gráfico y CSV.
+
+## Conexión OAuth y bloqueo de escrituras (30 nov)
+
+Rama `feature/ads-oauth` (desde `main` e5c4978e), migración **0098** (aditiva). Petición de Enric: botón «Conectar con
+Google» con SU correo (ve varias MCC y cuentas sueltas), elegir las cuentas de los clientes y «Guardar conexión», recordando
+desde qué MCC se entra a cada una; sin correo dedicado de solo lectura. Como el permiso `adwords` no tiene versión de solo
+lectura: «a menos que autoricemos un cambio con confirmación previa, que no se haga ningún cambio en Google Ads; la IA
+nunca; bloqueo agresivo; de momento solo humanos modifican».
+
+### Tres puntos de vista
+- **Arquitecto de software:** conexión OAuth propia del módulo (no cruzar con `lib/agentes`); `connection_kind` nuevo sin
+  tocar el CHECK de `auth_mode` (que sigue diciendo real / simulado / nada); un único cliente HTTP con lista de destinos;
+  la ruta de acceso por cuenta en `ads_accounts` (login-customer-id) y lo descubierto en `ads_oauth_discovery`.
+- **Especialista de Google Ads / operaciones de agencia:** un correo con varias MCC y cuentas sueltas necesita
+  `customers:listAccessibleCustomers` + la jerarquía entera de cada gestora; una cuenta puede verse por varias MCC (ruta
+  determinista y de reserva ante `USER_PERMISSION_DENIED`); canceladas y de prueba fuera; las escrituras del paquete C se
+  mantienen pero siempre confirmadas por una persona; la pausa por página caída pasa a propuesta.
+- **Seguridad y costes:** el token puede escribir, así que se bloquea en capas: plan guardado y billete de un solo uso,
+  prueba no falsificable para `mutate`, `fetch` único con destinos permitidos, secretos OAuth fuera del alcance del resto
+  del código, super_admin para conectar y para los interruptores, la IA y el planificador sin camino a lo que escribe
+  (barrera transitiva), y vigilancia a posteriori de cambios por API con el correo conectado.
+
+### Qué se hizo (resumen técnico)
+- **Conexión** (`lib/ads/oauth.ts`, `lib/ads/settings.ts`, `lib/ads/client.ts`, `app/api/ads/google/{conectar,callback}`):
+  cliente OAuth propio de Ads (ID guardado, secreto cifrado); permisos `adwords openid email`, sin
+  `include_granted_scopes`; estado HMAC con `AUTH_SECRET` sin valor de reserva (cuenta + persona + 10 min); PKCE S256 con
+  el verificador en cookie httpOnly (SameSite=Lax, solo en la ruta de vuelta, 10 min); se comprueba que el permiso
+  concedido incluye Google Ads; correo del `id_token`; refresh token cifrado. Reconectar con OTRO correo revoca el
+  anterior; con el MISMO no se revoca nada (revocar un token revoca todo el permiso de ese correo en la app, también el
+  nuevo). Desconectar revoca en Google. `invalid_grant` → conexión «caducada», Salud crítico y aviso una vez al día.
+  Errores traducidos (`OAUTH_MESSAGES`). La clave JSON de cuenta de servicio, la MCC principal, el token de desarrollador y
+  la versión de la API quedan en «Avanzado». Modo «SIM»: el botón vuelve con el código «sim» sin salir a internet.
+- **Descubrimiento** (`lib/ads/oauth-discovery.ts`, `lib/ads/oauth-rules.ts`): `listAccessibleCustomers` + `customer_client`
+  sin tope de nivel entrando por cada cuenta con acceso directo (como mucho 60); rutas: gestoras «de arriba» primero,
+  después id menor, acceso directo al final; la MCC principal (sonda y Salud) es la de arriba con más cuentas. «Elegir
+  cuentas» con buscador y casillas; «Guardar conexión» sigue las elegidas y deja de seguir las desmarcadas (nada se borra).
+  Con OAuth, el descubrimiento diario refresca lo visible y las rutas, pero NO da de alta cuentas. `runQuery` prueba la
+  ruta siguiente ante `USER_PERMISSION_DENIED` y recuerda la que funcionó.
+- **Bloqueo de escrituras** (`lib/ads/writes.ts`, `write-actions.ts`, `write-confirm.ts`, `write-ticket.ts`, `client.ts`):
+  «Preparar» arma el plan (operaciones exactas tras las lecturas en vivo, ids temporales incluidos) y lo guarda
+  (`ads_write_confirmations`, pendiente, huella sha256, 10 min); «Confirmar» exige la misma persona, rehace el plan con lo
+  de ahora (todas las barreras) y, si la huella coincide, gasta el billete con un UPDATE atómico ANTES y FUERA de los
+  reintentos y ejecuta LO GUARDADO; si algo cambió: «Algo ha cambiado en la cuenta: vuelve a revisarlo». `client.ts` solo
+  deja salir `mutate` con una prueba que fabrica `consumeWriteTicket` (clase privada en un WeakSet; vale para una
+  validación y UNA escritura real de esa cuenta y esas operaciones). Un intento sin prueba se bloquea, va al registro de
+  errores (crítico) y avisa a Enric. Igual con la cuenta de servicio de escritura de «Avanzado».
+- **Pausa de emergencia** (`lib/ads/pause-proposals.ts`): la tarea del planificador solo propone (pausar / reanudar) y
+  avisa con un ENLACE al panel; una persona confirma en Ajustes → Escrituras. Las pausas activas del código anterior pasan
+  a propuesta de reanudar (I4). La migración apaga `pause_enabled` para que `rollback.sh` no vuelva a pausar solo.
+  **Coste aceptado:** una página caída de madrugada sigue gastando hasta que una persona confirme.
+- **Autor (I2):** un cambio es «de la herramienta» solo si es del correo con el que escribe Y `client_type =
+  GOOGLE_ADS_API`; lo que Enric cambie a mano con su correo es «otro autor». Vigilancia a posteriori: un cambio por API con
+  el correo conectado sin fila en `ads_write_log` (±30 min) → aviso (no alarma: puede ser otra herramienta de Enric).
+- **Permisos (G3):** conectar, reconectar, desconectar, cliente OAuth, elegir cuentas, interruptores, personas que pueden
+  confirmar, credencial de escritura y cuentas con escritura: `users` (super_admin). Confirmar escrituras: `edit` + estar
+  en `writerUserIds` + ser quien preparó el plan.
+- **Integraciones de Agentes (G1):** sin `include_granted_scopes`; un canje o una renovación cuyo `scope` traiga `adwords`
+  se rechaza (ni se guarda ni se usa).
+- **Barreras** (`tests/arquitectura-guardrails.test.ts`): un solo `fetch(` en client.ts y 4 destinos; prueba privada y
+  token sin exportar; solo settings.ts lee el refresh token; solo write-actions.ts crea planes; solo client.ts gasta
+  billetes; desde lib/ai, lib/agentes, lib/operaciones, lib/core, el planificador, los avisos, el bot (`x:ads:`), las
+  herramientas de IA y pause-proposals.ts no se llega (ni transitivamente) a writes.ts, write-actions.ts ni
+  write-confirm.ts; G1 en integraciones; M5: la subida de conversiones no usa la conexión OAuth.
+- **M4:** el script del tope de la MCC (10b) lo instala Enric a mano en Google Ads; la herramienta no lo ejecuta.
+- **M5:** Data Manager (subir conversiones) nunca usa el token OAuth: sigue con su credencial aparte, apagado, línea roja.
+
+### Alternativas descartadas
+- **No hacer nada (seguir con el JSON):** seguro (Google impone la lectura) pero Enric no lo quiere y una cuenta de servicio
+  en 25+ cuentas choca con el límite de 20 cuentas por correo citado en la investigación. Queda como alternativa en
+  «Avanzado».
+- **OAuth con un correo dedicado de solo lectura:** lo mejor en seguridad; descartado expresamente por Enric.
+- **Reutilizar la conexión Google de Agentes:** cruza módulos, mezcla permisos (un revocado tumba los dos) y con
+  `include_granted_scopes` el token de Integraciones podría arrastrar `adwords` (G1).
+- **OAuth sin billete (solo interruptores y lista blanca):** el token puede escribir y cualquier código con la conexión
+  podría llamar a `mutate`; Enric pidió bloqueo agresivo.
+- **Pausa automática con aviso posterior:** incompatible con «solo humanos modifican».
+- **Confirmar «vas a sustituir A por B» ANTES de ir a Google:** no se puede saber B hasta que Google responde; se confirma
+  antes «vas a sustituir A» y, al volver, se dice qué cuentas seguidas dejan de verse (desviación consciente de I8).
+
+### Auditoría (Opus, esfuerzo alto)
+Veredicto «seguir con cambios»; todos los cambios obligatorios aplicados: G1 (cliente propio, sin
+`include_granted_scopes`, Integraciones rechaza `adwords`), G2 (plan guardado y ejecutado tal cual, billete fuera de los
+reintentos), G3 (super_admin), I1 (fetch único, prueba no falsificable, token sin exportar, barrera de lectores del
+refresh token), I2 (autor por correo + client_type), I3 (sin tocar CHECK: `connection_kind`, tablas nuevas), I4
+(interruptor apagado en la migración y pausas antiguas a propuesta), I5 (todo lo que tocaba la pausa automática y barrera
+nueva), I6 (rutas deterministas, de reserva y recordadas, jerarquía entera, canceladas fuera, cuentas seguidas que dejan de
+verse), I8 (revocar al desconectar y al cambiar de correo), M1-M3 (estado sin reserva, PKCE en cookie, permiso desmarcado,
+correo del id_token, guía Interno/Publicar, `admin_policy_enforced`), M4 y M5 (por escrito y con barrera).
+
+### Sin verificar (no se afirma como hecho)
+- Si el permiso `adwords` es «sensible» y una app publicada sin verificar enseña «Google no ha verificado esta app» (límite
+  de 100 usuarios). Que en «Prueba» el permiso caduque a los 7 días sale de la documentación de Google, no se ha medido.
+- Forma real de `customers:listAccessibleCustomers`, del `customer_client` sin tope de nivel y del `login-customer-id` por
+  cuenta: según la documentación, sin probar contra Google. El código `USER_PERMISSION_DENIED` al entrar por una MCC sin
+  acceso, también.
+- Si el token de desarrollador sigue siendo necesario (la investigación dice que se retiró el 9 sep 2026).
+- Que `prompt=consent select_account` dé siempre un refresh token nuevo con el mismo correo.
+- El `client_type` exacto que Google pone a los cambios hechos por la API (`GOOGLE_ADS_API`, según la documentación).
