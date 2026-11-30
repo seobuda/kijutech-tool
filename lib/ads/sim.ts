@@ -220,16 +220,9 @@ function hoursFor(c: SimCampaign): number[] {
   return c.weekdaysOnly ? Array.from({ length: 10 }, (_, i) => 9 + i) : Array.from({ length: 24 }, (_, i) => i);
 }
 
-/** Día entero simulado de una campaña. null = sin impresiones (la API no devuelve fila). */
-function fullDay(acc: SimAccount, c: SimCampaign, day: string, today: string): DayMetrics | null {
-  if (day > today) return null;
-  if (day < addDays(today, -acc.startDaysAgo)) return null;
-  if (c.removedDaysAgo !== undefined && day > addDays(today, -c.removedDaysAgo)) return null;
-  if (c.stoppedDaysAgo !== undefined && day >= addDays(today, -c.stoppedDaysAgo)) return null;
-  if (c.noServe) return null;
-  if (c.launchDaysAgo !== undefined && day < addDays(today, -c.launchDaysAgo)) return null;
+/** Sorteo de un día de una campaña (sin los escenarios de medición): gasto, clics, conversiones y formularios reales. */
+function dayDraw(acc: SimAccount, c: SimCampaign, day: string, today: string) {
   const wd = weekday(day);
-  if (c.weekdaysOnly && (wd === 0 || wd === 6)) return null;
   const rnd = seeded('sim', acc.id, c.id, day);
   const weekFactor = wd === 0 ? 0.55 : wd === 6 ? 0.7 : wd === 1 ? 1.15 : 1;
   // Paso 6: escenarios del diagnóstico (gasto, coste por clic e impresiones de ese día; sin escenario, todo a 1).
@@ -240,9 +233,32 @@ function fullDay(acc: SimAccount, c: SimCampaign, day: string, today: string): D
   const conv = poisson(clicks * c.cr, rnd);
   const callBase = Math.floor(conv * (acc.callShare ?? 0.4));
   const mcc = acc.mccAction && conv > 0 ? 1 : 0;
+  return { rnd, cost, clicks, impressions, callBase, mcc, realForm: Math.max(0, conv - callBase - mcc) };
+}
+
+/** Campaña que sirve todos los días de la cuenta (sin parar, quitar, lanzar ni solo laborables): la que ancla los formularios. */
+function anchorCampaign(acc: SimAccount): SimCampaign | undefined {
+  return acc.campaigns.find((c) => !c.weekdaysOnly && !c.noServe && c.removedDaysAgo === undefined && c.stoppedDaysAgo === undefined && c.launchDaysAgo === undefined);
+}
+
+/** Día entero simulado de una campaña. null = sin impresiones (la API no devuelve fila). */
+function fullDay(acc: SimAccount, c: SimCampaign, day: string, today: string): DayMetrics | null {
+  if (day > today) return null;
+  if (day < addDays(today, -acc.startDaysAgo)) return null;
+  if (c.removedDaysAgo !== undefined && day > addDays(today, -c.removedDaysAgo)) return null;
+  if (c.stoppedDaysAgo !== undefined && day >= addDays(today, -c.stoppedDaysAgo)) return null;
+  if (c.noServe) return null;
+  if (c.launchDaysAgo !== undefined && day < addDays(today, -c.launchDaysAgo)) return null;
+  const wd = weekday(day);
+  if (c.weekdaysOnly && (wd === 0 || wd === 6)) return null;
+  const { rnd, cost, clicks, impressions, callBase, mcc, realForm: drawn } = dayDraw(acc, c, day, today);
+  // Rachas de azar: con el sorteo de cada día, una cuenta sana podía encadenar días sin un solo formulario (el 30 nov
+  // 2026 la clínica llevaba 5 seguidos, p = 0,2 %) y la regla 12 abría una «medición rota» que nadie había simulado,
+  // tapando el hallazgo 11 y el diagnóstico de esa cuenta. La campaña ancla (la que sirve todos los días) no deja dos
+  // días seguidos sin formulario: si el día anterior tampoco tuvo, entra uno. La medición rota solo sale de su escenario.
+  const realForm = drawn === 0 && c.id === anchorCampaign(acc)?.id && dayDraw(acc, c, addDays(day, -1), today).realForm === 0 ? 1 : drawn;
   // Medición rota: el formulario deja de contar (las llamadas siguen); los clics no cambian.
   const broken = acc.brokenFormDaysAgo !== undefined && day >= addDays(today, -acc.brokenFormDaysAgo);
-  const realForm = Math.max(0, conv - callBase - mcc);
   const inflated = acc.inflatedForm !== undefined && day >= addDays(today, -acc.inflatedForm.daysAgo);
   const form = broken ? 0 : inflated ? realForm * acc.inflatedForm!.factor : realForm;
   // Paso 5 (LLA-03): número de seguimiento caducado: las llamadas desaparecen, los formularios siguen.
