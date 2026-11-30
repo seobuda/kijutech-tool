@@ -3,7 +3,7 @@
 > **Documento vivo y de referencia.** Recoge todo lo que existe, cómo funciona, qué está decidido, qué se ha probado y qué falta. Se actualiza al cerrar cada paso de trabajo (junto al documento de sesión y al Mapa Visual).
 > **No contiene claves, contraseñas ni valores de `.env`** (solo sus nombres).
 
-**Fecha de esta versión:** 2026-11-29. **Último cambio (rama `feature/ads-vista-datos`, sin migración):** **Google Ads: pestaña «Datos» de cada cuenta** (§6.89), con los datos por días, campaña, acción de conversión y horas. Es de solo lectura, se comprueba un hallazgo con «Ver estos datos» y tiene CSV. **Antes (rama `feature/ads-fable-tanda6`, sin migración, desplegada el 29 nov en `469bc4c7`):** **Google Ads: tanda 6 y lote final, listo para conectar la primera cuenta real y que Eury pruebe** (§6.88). Incluye:
+**Fecha de esta versión:** 2026-11-30. **Último cambio (rama `feature/ads-oauth`, migración aditiva **0098**):** **Google Ads: «Conectar con Google» (OAuth) y bloqueo de escrituras sin confirmación humana** (§6.90). Enric conecta con su correo y elige las cuentas de todas sus MCC; ningún cambio llega a Google Ads sin que una persona lo confirme en el panel (la pausa por página caída pasa a propuesta). **Antes (rama `feature/ads-vista-datos`, sin migración, desplegada el 29 nov en `e5c4978e`):** **Google Ads: pestaña «Datos» de cada cuenta** (§6.89), con los datos por días, campaña, acción de conversión y horas. Es de solo lectura, se comprueba un hallazgo con «Ver estos datos» y tiene CSV. **Antes (rama `feature/ads-fable-tanda6`, sin migración, desplegada el 29 nov en `469bc4c7`):** **Google Ads: tanda 6 y lote final, listo para conectar la primera cuenta real y que Eury pruebe** (§6.88). Incluye:
 - las correcciones R1-R5 de la subasta y G7 por regla;
 - la vista previa de los avisos como puerta del interruptor;
 - la pantalla «Día de la cuenta real»;
@@ -920,6 +920,65 @@ Diseño aprobado: `docs/DISENO-TECNICO-HITO2.md`. El proyecto tiene una pestaña
 **Sus webs frente a la del cliente (24 nov, rama `feature/seo-competencia-webs`, sin migración).** `lib/seo/competencia/compare.ts` (reglas puras) y `crawlCompetitors` / `competitorComparison` en `competencia.ts`. Al confirmar un competidor (o con «Rastrear sus webs» en Proyectos → Palabras) se rastrean 50 páginas de su web con el rastreador del núcleo (objetivo `competidor`), hasta 5 competidores directos y como mucho una vez por web cada 30 días. Se compara con el último rastreo de la web del cliente: servicios de la ficha con página propia (sin contar etiquetas, categorías ni autores), datos estructurados (los subtipos de LocalBusiness cuentan como LocalBusiness), mediana de respuesta del servidor y de palabras. Salen frases con lo que le falta al cliente. La búsqueda de competencia guarda además, por competidor, los **huecos**: búsquedas donde sale él y la web del cliente no (top 20); se ven en la lista de competidores. **Núcleo:** el rastreador ordena las URLs del sitemap por longitud de ruta (portada y secciones antes que el blog), para que un rastreo con tope vea primero las páginas principales.
 
 **Integración Google Places (25 nov, rama `feature/places-integracion`, sin migración).** Nuevo proveedor `places` en `lib/agentes/integrations.ts`: clave de API de «Places API (New)», cifrada en `agt_integrations`. Al guardarla se prueba con `testPlaces`, que pide solo el id de una ficha de ejemplo. Servirá para la nota, el número de reseñas y las últimas reseñas de la competencia; la descarga todavía no está hecha.
+
+### 6.90 Google Ads · «Conectar con Google» (OAuth) y bloqueo de escrituras (30 nov 2026, migración aditiva 0098)
+
+**Petición de Enric:**
+- La conexión con JSON, MCC, token de desarrollador y versión de la API le pareció anticuada.
+- Quiere iniciar sesión con su correo y elegir las cuentas que este ve.
+- No quiere un correo dedicado de solo lectura.
+- «Solo humanos modifican, con confirmación previa; la IA nunca.»
+
+**Proceso de la decisión:**
+- Protocolo de decisión completo, con la auditoría de Opus en esfuerzo alto: 3 hallazgos graves, todos incorporados.
+- Revisor de código: aprobado con cambios; los importantes están arreglados.
+- Detalle en `docs/ads/DISENO-TECNICO-ADS.md`, apartado «Conexión OAuth y bloqueo de escrituras (30 nov)».
+
+**Conexión** (Ajustes → Conexión con Google, solo super_admin):
+- **Cliente OAuth propio de Ads.** Es un ID de cliente nuevo en el mismo proyecto de Google Cloud, no el de Integraciones.
+- **Seguridad del flujo:**
+  - PKCE y `state` firmado con `AUTH_SECRET`, sin valor de reserva.
+  - Se piden los permisos `adwords` y `openid email`, sin `include_granted_scopes`.
+  - El refresh token se guarda cifrado.
+  - Desconectar revoca el permiso en Google.
+  - Si Google deja de aceptar el permiso (`invalid_grant`), la conexión queda «caducada» y se avisa.
+- **Descubrimiento:**
+  - `listAccessibleCustomers` y la jerarquía entera de cada cuenta.
+  - Ruta de acceso (`login-customer-id`) por cuenta, con rutas alternativas si Google niega el permiso.
+  - Las cuentas canceladas y las de prueba no se ofrecen.
+- **Pantalla «Elegir cuentas»:** buscador, casillas y «Guardar conexión».
+- **«Avanzado», plegado:** la clave JSON, la MCC principal, el token de desarrollador y la versión de la API.
+
+**Bloqueo de escrituras:**
+- **Plan y billete:** «Preparar» guarda el plan exacto durante 10 minutos. «Confirmar» lo puede hacer solo la misma persona y ejecuta las operaciones guardadas. El billete es de un solo uso y se gasta fuera de los reintentos.
+- **Si algo ha cambiado** en la cuenta entre «Preparar» y «Confirmar», la escritura se aborta.
+- **Prueba privada:** `mutate` solo sale con una prueba que únicamente fabrica el cliente. Si falta, se bloquea, queda como error crítico y se avisa.
+- **Un único `fetch`** en `lib/ads/client.ts`, con 4 destinos permitidos. El token de acceso no se exporta.
+- **Solo super_admin** puede tocar los interruptores, quién confirma y la conexión.
+- **Pausa de emergencia:** la tarea del planificador solo PROPONE pausar o reanudar. El aviso lleva un enlace al panel, nunca un botón que ejecute. La migración apaga `pause_enabled` y las pausas activas antiguas pasan a propuesta de reanudar.
+- **Coste aceptado:** una página caída de madrugada sigue gastando hasta que una persona confirma la pausa.
+- **Aviso de cambios ajenos:** si aparece un cambio hecho por la API con el correo conectado que la herramienta no tiene registrado.
+- **Autor de los cambios:** un cambio cuenta como «de la herramienta» solo si coincide el correo y `client_type = GOOGLE_ADS_API`.
+- **`lib/agentes/integrations.ts`:** rechaza tokens que traigan el permiso de Google Ads.
+- **Data Manager:** nunca usa la conexión OAuth.
+
+**Barreras nuevas** en `tests/arquitectura-guardrails.test.ts`:
+- I1: fetch único, destinos y token no exportado.
+- G2: solo las acciones de escritura crean planes.
+- I5: ni el planificador, ni la IA, ni los avisos, ni el bot llegan a lo que escribe.
+- G1: Integraciones no lleva el permiso de Google Ads.
+- M5: Data Manager no usa OAuth.
+
+**Migración 0098** (aditiva):
+- Columnas nuevas en `ads_settings`, `ads_accounts` y `ads_write_log`.
+- Tablas `ads_oauth_discovery`, `ads_write_confirmations` y `ads_pause_proposals`.
+- `UPDATE ads_write_settings SET pause_enabled = false`.
+
+**Sin verificar hasta la cuenta real:**
+- La forma de `listAccessibleCustomers` y del `login-customer-id` por cuenta.
+- El `client_type` de los cambios hechos por la API.
+- Si el permiso `adwords` es «sensible» (pantalla «app no verificada»).
+- Si hace falta el token de desarrollador.
 
 ### 6.89 Google Ads · Pestaña «Datos»: por días, campaña, acción y horas (29 nov 2026, sin migración)
 
@@ -2345,7 +2404,7 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
 
 ## 10. Base de datos
 
-**Total: 241 tablas en el esquema, 70 `ads_*`** (contadas por `pgTable(` en `lib/db/schema.ts`; la cifra anterior, 202, se quedaba corta; la **0093** añade las 5 de avisos y tareas y la columna `ops_requests.source_key`, §6.83; la integración del 29 nov suma 30: la **0092** añade las 9 de planificación, §6.80; la **0091** las 7 de leads, §6.79; la **0090** las 5 de escritura, §6.78; la **0089** las 5 de revisión y dos columnas en `ads_goals`, §6.77; la **0088** las 4 del diagnóstico, §6.81. **Diario de Drizzle:** 0084-0086 con `when` 1797100000000-1797300000000; 0087 → 1797400000000; 0088 → 1797500000000; 0089 → 1797600000000; 0090 → 1797700000000; 0091 → 1797800000000; 0092 → 1799200000000; 0093 → 1799300000000; 0094 (solo datos, prompt del juez v2) → 1799400000000; 0095 (`ads_api_usage.by_kind`) → 1799500000000; 0096 (calibración y decisiones de umbral) → 1799600000000; 0097 (`ads_campaign_share`) → 1799700000000. Drizzle salta en silencio una migración con `when` menor que la última aplicada: por eso la 0088 entra en la integración antes de desplegar. Antes: la **0087** añade `ads_closures` y `ads_golden_cases` y siete columnas `form_*` en `ads_landing_urls`, §6.76; la **0086** añade las 7 `ads_term*` del lote de términos, §6.75; la **0084** añade las 22 `ads_*` del módulo Google Ads, §6.72; la **0074** añade `seo_briefs`, §6.57; la **0073** añade `seo_demand` y la columna `seo_rank_checks.top10_urls`, §6.55; la **0072** añade `seo_change_log` y `seo_money_pages`, §6.54; la **0071** añade `seo_geogrid_runs` y `seo_geogrid_points`, §6.51; la **0070** añade `seo_local_places` y `seo_local_snapshots`, §6.50; la **0069** añade `seo_rank_keywords` y `seo_rank_checks`, §6.49; la **0067** añade `crawl_pages.facts`, §6.47; desde la **0066**, ver §6.46: `seo_speed_checks`; desde la **0065**, SEO parte 0, ver §6.44: `seo_data_spend`; desde la **0062**, Hito 2 SEO, ver §6.39: `seo_topics`, `seo_topic_queries` y `seo_text_embeddings`, y columnas nuevas en `client_competitors`, `est_analyses` y `est_suggestions`; desde la **0061**, Hito 1 SEO, ver §6.38: `interventions` y `kb_feed_items` del núcleo, `seo_dossier_facts`, `seo_plan_items` y `seo_reviews` del módulo SEO, y la columna `clients.business_type`; 16 del núcleo desde la **0060**, cimientos de la plataforma, ver §6.36: `project_assets`, `client_contact_subscriptions`, `client_messages`, `jobs`, `job_schedules`, `gsc_properties`, `gsc_queries`, `gsc_pages`, `gsc_daily` —particionada por mes—, `gsc_daily_totals`, `gsc_daily_country`, `gsc_monthly`, `crawl_runs`, `crawl_pages`, `crawl_links` y `findings`; además, columnas nuevas en `projects`, `clients`, `tenants` y `ops_requests`; `ops_team_avatars` y `agt_agent_avatars` desde la 0058, fotos del equipo, y la columna `ops_team_profiles.department_key`, ver §6.33; `agt_team_questions` desde la 0057, dudas del equipo al jefe de operaciones, ver §6.30; `kb_categories` y `kb_articles` desde la 0056, base de conocimiento del núcleo, ver §6.29; `ops_telegram_bots` y `agt_departments` desde la 0055, organigrama, ver §6.28; 18 núcleo —con `clients`, `client_contacts`, `client_locations`, `client_assets`, `client_competitors` y `client_memory` desde la 0048—, 15 SEO, 8 IA (`ai_prompt_evals` desde la 0059, examen de prompts, ver §8), **42 `ops_*`** (las 3 `ops_sim_*` de las pruebas simuladas desde la 0054, ver §6.27) y 6 `agt_*` del módulo Agentes 5 `perf_*` del módulo Rendimiento (0049, ver §6.23) y 15 `est_*` del módulo Estrategia (13 en la 0050 y `est_analyses` y `est_suggestions` en la 0051, ver §6.24 y §6.25) y 3 `sys_error_*` del registro de errores del núcleo (0052, ver §6.26); `ops_client_senders` se eliminó y `ops_client_memory` pasó a ser `client_memory`). Las últimas: `ops_agent_actions` (0040), `ops_health_incidents` (0043), `ops_work_events` (0044, jornada real; ver §6.18) y `ops_task_times` (0045, tiempos de tarea; ver §6.19). La revisión de autonomía no añade tablas: el calendario y la última copia diaria van en `ops_settings` (claves `calendar` y `backup_last_at`). Los conteos de filas de abajo son de la base local del 30 oct (orientativos).
+**Total: 244 tablas en el esquema, 73 `ads_*`** (contadas por `pgTable(` en `lib/db/schema.ts`; la **0098** (30 nov, `when` 1799800000000) añade `ads_oauth_discovery`, `ads_write_confirmations` y `ads_pause_proposals`, §6.90; la cifra anterior, 202, se quedaba corta; la **0093** añade las 5 de avisos y tareas y la columna `ops_requests.source_key`, §6.83; la integración del 29 nov suma 30: la **0092** añade las 9 de planificación, §6.80; la **0091** las 7 de leads, §6.79; la **0090** las 5 de escritura, §6.78; la **0089** las 5 de revisión y dos columnas en `ads_goals`, §6.77; la **0088** las 4 del diagnóstico, §6.81. **Diario de Drizzle:** 0084-0086 con `when` 1797100000000-1797300000000; 0087 → 1797400000000; 0088 → 1797500000000; 0089 → 1797600000000; 0090 → 1797700000000; 0091 → 1797800000000; 0092 → 1799200000000; 0093 → 1799300000000; 0094 (solo datos, prompt del juez v2) → 1799400000000; 0095 (`ads_api_usage.by_kind`) → 1799500000000; 0096 (calibración y decisiones de umbral) → 1799600000000; 0097 (`ads_campaign_share`) → 1799700000000. Drizzle salta en silencio una migración con `when` menor que la última aplicada: por eso la 0088 entra en la integración antes de desplegar. Antes: la **0087** añade `ads_closures` y `ads_golden_cases` y siete columnas `form_*` en `ads_landing_urls`, §6.76; la **0086** añade las 7 `ads_term*` del lote de términos, §6.75; la **0084** añade las 22 `ads_*` del módulo Google Ads, §6.72; la **0074** añade `seo_briefs`, §6.57; la **0073** añade `seo_demand` y la columna `seo_rank_checks.top10_urls`, §6.55; la **0072** añade `seo_change_log` y `seo_money_pages`, §6.54; la **0071** añade `seo_geogrid_runs` y `seo_geogrid_points`, §6.51; la **0070** añade `seo_local_places` y `seo_local_snapshots`, §6.50; la **0069** añade `seo_rank_keywords` y `seo_rank_checks`, §6.49; la **0067** añade `crawl_pages.facts`, §6.47; desde la **0066**, ver §6.46: `seo_speed_checks`; desde la **0065**, SEO parte 0, ver §6.44: `seo_data_spend`; desde la **0062**, Hito 2 SEO, ver §6.39: `seo_topics`, `seo_topic_queries` y `seo_text_embeddings`, y columnas nuevas en `client_competitors`, `est_analyses` y `est_suggestions`; desde la **0061**, Hito 1 SEO, ver §6.38: `interventions` y `kb_feed_items` del núcleo, `seo_dossier_facts`, `seo_plan_items` y `seo_reviews` del módulo SEO, y la columna `clients.business_type`; 16 del núcleo desde la **0060**, cimientos de la plataforma, ver §6.36: `project_assets`, `client_contact_subscriptions`, `client_messages`, `jobs`, `job_schedules`, `gsc_properties`, `gsc_queries`, `gsc_pages`, `gsc_daily` —particionada por mes—, `gsc_daily_totals`, `gsc_daily_country`, `gsc_monthly`, `crawl_runs`, `crawl_pages`, `crawl_links` y `findings`; además, columnas nuevas en `projects`, `clients`, `tenants` y `ops_requests`; `ops_team_avatars` y `agt_agent_avatars` desde la 0058, fotos del equipo, y la columna `ops_team_profiles.department_key`, ver §6.33; `agt_team_questions` desde la 0057, dudas del equipo al jefe de operaciones, ver §6.30; `kb_categories` y `kb_articles` desde la 0056, base de conocimiento del núcleo, ver §6.29; `ops_telegram_bots` y `agt_departments` desde la 0055, organigrama, ver §6.28; 18 núcleo —con `clients`, `client_contacts`, `client_locations`, `client_assets`, `client_competitors` y `client_memory` desde la 0048—, 15 SEO, 8 IA (`ai_prompt_evals` desde la 0059, examen de prompts, ver §8), **42 `ops_*`** (las 3 `ops_sim_*` de las pruebas simuladas desde la 0054, ver §6.27) y 6 `agt_*` del módulo Agentes 5 `perf_*` del módulo Rendimiento (0049, ver §6.23) y 15 `est_*` del módulo Estrategia (13 en la 0050 y `est_analyses` y `est_suggestions` en la 0051, ver §6.24 y §6.25) y 3 `sys_error_*` del registro de errores del núcleo (0052, ver §6.26); `ops_client_senders` se eliminó y `ops_client_memory` pasó a ser `client_memory`). Las últimas: `ops_agent_actions` (0040), `ops_health_incidents` (0043), `ops_work_events` (0044, jornada real; ver §6.18) y `ops_task_times` (0045, tiempos de tarea; ver §6.19). La revisión de autonomía no añade tablas: el calendario y la última copia diaria van en `ops_settings` (claves `calendar` y `backup_last_at`). Los conteos de filas de abajo son de la base local del 30 oct (orientativos).
 
 **Núcleo / plantilla:** `tenants` 1 · `users` 2 · `roles` 4 · `user_roles` 1 · `projects` 1 · `modules` 1 · `project_modules` 0 · `teams` 2 · `team_members` 2 · `invitations` 0 · `activity_logs` 10 (`teams`, `team_members` e `invitations` son restos de la plantilla pendientes de limpieza).
 
@@ -2483,13 +2542,18 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
 
 ## 16. Pendientes y deuda técnica
 
+**Google Ads, conexión OAuth (30 nov, §6.90):**
+- La pausa de emergencia queda apagada tras desplegar: Enric decide si encender las propuestas de pausa.
+- Comprobar con la cuenta real lo que está sin verificar (§6.90).
+- Revisión visual en el navegador de Ajustes → Conexión con Google y «Elegir cuentas».
+
 **Google Ads, integración (29 nov, rama `feature/ads-integracion`):**
 - El diagnóstico (§6.81) está en sombra: encender el hallazgo 13 cuando la puntuación de la sombra lo avale.
 - Desplegada el 29 nov (`03ce4869`, 0084-0092).
 
 **Google Ads, tanda 6 y lote final (29 nov, §6.88): listo para conectar.**
 - **Solo Enric, para conectar** (`docs/ads/VEREDICTO-FABLE-FINAL.md`):
-  - Google Cloud: proyecto, cuenta de servicio de lectura en la MCC y nivel Basic.
+  - Google Cloud: en el proyecto con la API de Google Ads, un **ID de cliente de OAuth nuevo** («Aplicación web», pantalla de consentimiento «Interno» o publicada) y después «Conectar con Google» en Ajustes (§6.90). La cuenta de servicio queda como alternativa en «Avanzado».
   - `BASE_URL` en producción.
   - Fichas de los clientes: gestor de Google Ads, CPL máximo y código postal.
   - Ficha de Eury: usuario con rol de edición, Telegram, correo y zona horaria.
@@ -2781,6 +2845,7 @@ Cada uno con su nodo en el nivel 1 del Mapa Visual:
 - **Deuda técnica:** ver §16 (nodo propio en el mapa con sus 4 partidas).
 
 ## 18. Cronología de la construcción
+- **30 nov, Google Ads: «Conectar con Google» y bloqueo de escrituras** (rama `feature/ads-oauth`, migración 0098): OAuth propio con el correo de Enric, elección de cuentas de varias MCC, ningún cambio sin confirmación humana y la pausa automática pasa a propuesta (§6.90). Ver `docs/sessions/2026-11-30-20-ads-oauth.md`.
 - **29 nov, Google Ads: pestaña «Datos»** (rama `feature/ads-vista-datos`, sin migración): por días, campaña, acción y horas, con «Ver estos datos» desde los hallazgos (§6.89). Ver `docs/sessions/2026-11-29-23-ads-vista-datos.md`.
 - **29 nov, Google Ads: tanda 6 y lote final** (rama `feature/ads-fable-tanda6`, sin migración): subasta y G7 por regla, vista previa, día de la cuenta real, pulido, auditoría nueva y carga, encendido seguro de avisos y purgas apagadas (§6.88). Veredicto de Fable: listo para conectar la primera cuenta real. 1685 pruebas en serie. Ver `docs/sessions/2026-11-29-20-ads-t6-*.md`, `-21-ads-final-*.md` y `-21-ads-tanda6-integracion.md`.
 - **29 nov, Google Ads: tanda 5** (rama `feature/ads-fable-tanda5`, migraciones aditivas **0096** y **0097**): avisos útiles con propuesta de umbral aprobada por un admin, calibración en tablas, cuota bien agregada y profesor de subasta, un solo idioma (§6.87). 1574 pruebas en serie. Ver `docs/sessions/2026-11-29-18-ads-*.md` y `2026-11-29-19-ads-tanda5-integracion.md`.
