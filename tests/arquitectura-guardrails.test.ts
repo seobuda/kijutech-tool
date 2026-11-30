@@ -237,51 +237,99 @@ describe('barreras de arquitectura: Google Ads', () => {
     expect(callers).toEqual(['lib/ads/client.ts', 'lib/ads/rules.ts']);
   });
 
-  it('G2: solo las acciones de escritura (una persona en el panel) crean planes; solo el cliente gasta billetes', () => {
-    // Quien la importa o la llama (no quien solo la nombra en un texto, como el Mapa Visual).
-    const uses = (name: string) => new RegExp(`\\b${name}\\s*\\(|import\\s*\\{[^}]*\\b${name}\\b`);
-    const users = (name: string, except: string[]) =>
-      appCode()
-        .filter((f) => !except.includes(rel(f)) && uses(name).test(read(f)))
-        .map(rel)
-        .sort();
-    expect(users('createWritePlan', ['lib/ads/write-confirm.ts'])).toEqual(['lib/ads/write-actions.ts']);
-    expect(users('consumeConfirmation', ['lib/ads/write-ticket.ts'])).toEqual(['lib/ads/client.ts']);
-    expect(users('consumeWriteTicket', [ADS_CLIENT])).toEqual(['lib/ads/writes.ts']);
-    // Nadie carga esos módulos con un import dinámico (que se saltaría la comprobación de arriba).
-    expect(appCode().filter((f) => /import\(\s*'@\/lib\/ads\/(write-confirm|write-ticket|writes|write-actions)'/.test(read(f))).map(rel)).toEqual([]);
-    // Las acciones de escritura solo las usan pantallas (app/): ningún módulo de lib/ las llama.
-    expect(appCode().filter((f) => !/^app\//.test(rel(f)) && /from '@\/lib\/ads\/write-actions'/.test(read(f))).map(rel)).toEqual([]);
+  // --- Grafo de importaciones de TODO el código de la aplicación (Fable, 30 nov): `from`, `export … from`, `import()`
+  // dinámico y `require()`, con rutas '@/…' o relativas, y comillas simples, dobles o invertidas.
+  const IMPORT_RE = /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|^\s*import\s+)(['"`])([^'"`\n]+)\1/gm;
+  const resolveImport = (from: string, spec: string): string | null => {
+    let base: string;
+    if (spec.startsWith('@/')) base = spec.slice(2);
+    else if (spec.startsWith('.')) base = path.posix.normalize(path.posix.join(path.posix.dirname(from), spec));
+    else return null;
+    for (const c of [base, `${base}.ts`, `${base}.tsx`, `${base}.js`, `${base}.mjs`, `${base}/index.ts`, `${base}/index.tsx`]) {
+      const full = path.join(ROOT, c);
+      if (fs.existsSync(full) && fs.statSync(full).isFile()) return c;
+    }
+    return null;
+  };
+  const importsOf = (file: string): string[] => [...read(path.join(ROOT, file)).matchAll(IMPORT_RE)].map((m) => resolveImport(file, m[2])).filter((x): x is string => Boolean(x));
+  const importersOf = (target: string) =>
+    appCode()
+      .map(rel)
+      .filter((f) => f !== target && importsOf(f).includes(target))
+      .sort();
+  const namedIn = (re: RegExp) =>
+    appCode()
+      .map(rel)
+      .filter((f) => re.test(read(path.join(ROOT, f))))
+      .sort();
+
+  it('el resolutor de importaciones ve también rutas relativas, comillas dobles e import() dinámico', () => {
+    expect(resolveImport('lib/ads/x.ts', './writes')).toBe('lib/ads/writes.ts');
+    expect(resolveImport('lib/core/x.ts', '../ads/writes')).toBe('lib/ads/writes.ts');
+    const sample = `import a from "@/lib/ads/writes";\nconst b = await import('../ads/write-actions');\nconst c = require(\`./write-confirm\`);\nexport { d } from './write-ticket';`;
+    const found = [...sample.matchAll(IMPORT_RE)].map((m) => resolveImport('lib/ads/y.ts', m[2]));
+    expect(found).toEqual(['lib/ads/writes.ts', 'lib/ads/write-actions.ts', 'lib/ads/write-confirm.ts', 'lib/ads/write-ticket.ts']);
   });
 
-  it('I5: ni el planificador, ni la IA, ni los avisos, ni el bot llegan (ni de lejos) a lo que escribe en Google Ads', () => {
-    // Grafo de importaciones dentro de lib/ (estáticas y dinámicas). Desde estos puntos de entrada no se puede llegar a
-    // writes.ts, write-actions.ts ni write-confirm.ts (el creador de planes).
+  it('lib/ads no usa importaciones relativas (todas por «@/…», que las barreras leen sin ambigüedad)', () => {
+    const fallos = appCode()
+      .map(rel)
+      .filter((f) => f.startsWith('lib/ads/') && [...read(path.join(ROOT, f)).matchAll(IMPORT_RE)].some((m) => m[2].startsWith('.')));
+    expect(fallos).toEqual([]);
+  });
+
+  it('G2: lista blanca GLOBAL de quién importa, llama o nombra lo que escribe en Google Ads (ni con «import * as»)', () => {
+    // Cualquier aparición del nombre cuenta (también `c.consumeWriteTicket` tras `import * as c`). process-map.ts solo los
+    // nombra en el texto del Mapa Visual.
+    expect(namedIn(/\bcreateWritePlan\b/)).toEqual(['lib/ads/process-map.ts', 'lib/ads/write-actions.ts', 'lib/ads/write-confirm.ts']);
+    expect(namedIn(/\bconsumeConfirmation\b/)).toEqual(['lib/ads/client.ts', 'lib/ads/process-map.ts', 'lib/ads/write-ticket.ts']);
+    expect(namedIn(/\bconsumeWriteTicket\b/)).toEqual(['lib/ads/client.ts', 'lib/ads/process-map.ts', 'lib/ads/writes.ts']);
+    expect(namedIn(/\bexecuteConfirmed\b/)).toEqual(['lib/ads/process-map.ts', 'lib/ads/write-actions.ts', 'lib/ads/writes.ts']);
+    expect(namedIn(/\bWriteProof\b/)).toEqual(['lib/ads/client.ts']);
+    // La tabla de los planes: el esquema, quien crea planes, quien gasta billetes, la limpieza de caducados de write-store.ts
+    // (solo pasa «pendiente» a «caducada») y el texto del mapa.
+    expect(namedIn(/\badsWriteConfirmations\b|\bads_write_confirmations\b/)).toEqual(['lib/ads/process-map.ts', 'lib/ads/write-confirm.ts', 'lib/ads/write-store.ts', 'lib/ads/write-ticket.ts', 'lib/db/schema.ts']);
+    // Quién importa cada pieza (por el grafo, sea cual sea la forma de importar).
+    expect(importersOf('lib/ads/write-ticket.ts')).toEqual(['lib/ads/client.ts']);
+    // write-plan.tsx solo importa el TIPO del plan (para pintarlo).
+    expect(importersOf('lib/ads/write-confirm.ts')).toEqual(['app/(dashboard)/dashboard/ads/write-plan.tsx', 'lib/ads/write-actions.ts', 'lib/ads/writes.ts']);
+    expect(importersOf('lib/ads/write-actions.ts')).toEqual(['app/(dashboard)/dashboard/ads/ajustes/escrituras-view.tsx', 'app/(dashboard)/dashboard/ads/cuentas/[accountId]/terminos/apply-section.tsx', 'app/(dashboard)/dashboard/ads/write-plan.tsx']);
+    // Las pantallas que leen la vista de escrituras (y sus tipos) y las acciones; nadie más.
+    expect(importersOf('lib/ads/writes.ts')).toEqual([
+      'app/(dashboard)/dashboard/ads/ajustes/escrituras-view.tsx',
+      'app/(dashboard)/dashboard/ads/ajustes/page.tsx',
+      'app/(dashboard)/dashboard/ads/cuentas/[accountId]/terminos/apply-section.tsx',
+      'app/(dashboard)/dashboard/ads/cuentas/[accountId]/terminos/page.tsx',
+      'lib/ads/write-actions.ts'
+    ]);
+  });
+
+  it('I5: ni las rutas de API, ni el arranque, ni el planificador, ni la IA, ni los avisos, ni el bot llegan (ni de lejos) a lo que escribe', () => {
     const FORBIDDEN = ['lib/ads/writes.ts', 'lib/ads/write-actions.ts', 'lib/ads/write-confirm.ts'];
-    const deps = (file: string): string[] => {
-      const src = read(path.join(ROOT, file));
-      return [...src.matchAll(/(?:from |import\()\s*'@\/(lib\/[\w/.-]+)'/g)]
-        .map((m) => m[1])
-        .flatMap((p) => [`${p}.ts`, `${p}.tsx`, `${p}/index.ts`])
-        .filter((p) => fs.existsSync(path.join(ROOT, p)));
-    };
     const reach = (start: string): Set<string> => {
       const seen = new Set<string>([start]);
       const queue = [start];
-      while (queue.length) for (const d of deps(queue.shift()!)) if (!seen.has(d)) (seen.add(d), queue.push(d));
+      while (queue.length) for (const d of importsOf(queue.shift()!)) if (!seen.has(d)) (seen.add(d), queue.push(d));
       return seen;
     };
     const ads = (f: string) => /^lib\/ads\/(register|pause-proposals|alerts|avisos[\w-]*|plan-tool|[\w-]*-ai|[\w-]*-evals)\.ts$/.test(f);
     const entries = appCode()
       .map(rel)
-      .filter((f) => /^lib\/(ai|agentes|operaciones|core)\//.test(f) || ads(f) || (/^lib\//.test(f) && /x:ads:/.test(read(path.join(ROOT, f)))));
-    expect(entries).toContain('lib/ads/register.ts');
-    expect(entries).toContain('lib/ads/pause-proposals.ts');
+      .filter((f) => /^lib\/(ai|agentes|operaciones|core)\//.test(f) || /^app\/api\//.test(f) || ['instrumentation.ts', 'lib/app-wiring.ts'].includes(f) || ads(f) || (/^lib\//.test(f) && /x:ads:/.test(read(path.join(ROOT, f)))));
+    for (const must of ['lib/ads/register.ts', 'lib/ads/pause-proposals.ts', 'instrumentation.ts', 'lib/app-wiring.ts', 'app/api/ads/google/callback/route.ts']) expect(entries).toContain(must);
     const fallos: string[] = [];
-    for (const e of entries) for (const f of FORBIDDEN) if (reach(e).has(f)) fallos.push(`${e} → ${f}`);
+    for (const e of entries) {
+      const r = reach(e);
+      for (const f of FORBIDDEN) if (r.has(f)) fallos.push(`${e} → ${f}`);
+    }
     expect(fallos).toEqual([]);
-    // Y ninguno llama directamente a lo que escribe.
-    expect(entries.filter((e) => /\b(runMutate|consumeWriteTicket|executeConfirmed|createWritePlan)\(/.test(read(path.join(ROOT, e))))).toEqual([]);
+  });
+
+  it('I1: nadie fuera del cliente construye la dirección de la API de Google Ads (en ninguna forma)', () => {
+    const fallos = appCode()
+      .map(rel)
+      .filter((f) => f !== ADS_CLIENT && /googleads|GOOGLEADS|Googleads|['"`]google['"`]\s*\+\s*['"`]ads|['"`]ads['"`]\s*\+\s*['"`]\.googleapis/i.test(read(path.join(ROOT, f)).replace(/[gG]oogleAds/g, '')));
+    expect(fallos).toEqual([]);
   });
 
   it('G1: Integraciones de Agentes no pide include_granted_scopes y rechaza un token con el permiso de Google Ads; Ads tampoco lo pide', () => {

@@ -12,7 +12,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { adsAccounts, adsOauthDiscovery, adsSettings, tenants } from '@/lib/db/schema';
 import { mainManager, planDiscovery } from '@/lib/ads/oauth-rules';
-import { adsAuthUrl, grantedAdwords, oauthErrorCode, pkcePair, signAdsState, verifyAdsState } from '@/lib/ads/oauth';
+import { adsAuthUrl, grantedAdwords, oauthErrorCode, pkcePair, sameOrigin, signAdsState, verifyAdsState } from '@/lib/ads/oauth';
 import { ADS_ALLOWED_DESTINATIONS, emailFromIdToken } from '@/lib/ads/client';
 import { googleAuthUrl, hasForbiddenScope } from '@/lib/agentes/integrations';
 import type { ClientAccount } from '@/lib/ads/queries';
@@ -93,6 +93,15 @@ describe('Google Ads · OAuth: reglas puras', () => {
     expect(hasForbiddenScope('https://www.googleapis.com/auth/webmasters.readonly https://www.googleapis.com/auth/adwords')).toBe(true);
     expect(hasForbiddenScope('https://www.googleapis.com/auth/webmasters.readonly')).toBe(false);
     expect(new URL(googleAuthUrl('id', 'st')).searchParams.has('include_granted_scopes')).toBe(false);
+  });
+
+  it('«Conectar con Google» solo arranca desde el propio panel (mismo origen), nunca desde un enlace externo', () => {
+    const req = (h: Record<string, string>) => new Request('https://panel.test/api/ads/google/conectar', { method: 'POST', headers: h });
+    expect(sameOrigin(req({ 'sec-fetch-site': 'same-origin' }), 'https://panel.test')).toBe(true);
+    expect(sameOrigin(req({ 'sec-fetch-site': 'cross-site' }), 'https://panel.test')).toBe(false);
+    expect(sameOrigin(req({ origin: 'https://panel.test' }), 'https://panel.test')).toBe(true);
+    expect(sameOrigin(req({ origin: 'https://malo.test' }), 'https://panel.test')).toBe(false);
+    expect(sameOrigin(req({}), 'https://panel.test')).toBe(false);
   });
 });
 

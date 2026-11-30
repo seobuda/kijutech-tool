@@ -5,8 +5,7 @@ import 'server-only';
 // del planificador, la IA, el bot ni los avisos llega, ni de lejos, al creador de planes.
 //  - `consumeConfirmation`: el billete se gasta UNA vez con un UPDATE atómico (cuenta, huella, sin caducar, sin gastar).
 //    SOLO lo llama lib/ads/client.ts, que es quien fabrica la «prueba» sin la que `googleAds:mutate` no sale.
-//  - `expireOldPlans`: limpieza (pendientes caducados → «caducada»). No escribe en Google Ads.
-import { and, eq, gt, isNull, lt, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { adsWriteConfirmations } from '@/lib/db/schema';
 
@@ -33,14 +32,4 @@ export async function consumeConfirmation(tenantId: string, ticketId: string, cu
     )
     .returning({ userId: adsWriteConfirmations.userId });
   return rows[0] ? { userId: rows[0].userId } : null;
-}
-
-/** Pendientes caducados → «caducada» (limpieza de la tarea de propuestas). */
-export async function expireOldPlans(tenantId: string, now = new Date()): Promise<number> {
-  const rows = await db
-    .update(adsWriteConfirmations)
-    .set({ status: 'caducada' })
-    .where(and(eq(adsWriteConfirmations.tenantId, tenantId), eq(adsWriteConfirmations.status, 'pendiente'), lt(adsWriteConfirmations.expiresAt, now)))
-    .returning({ id: adsWriteConfirmations.id });
-  return rows.length;
 }

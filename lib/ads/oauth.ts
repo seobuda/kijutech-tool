@@ -145,3 +145,16 @@ export function oauthErrorCode(raw: string | null | undefined): string {
   const c = String(raw ?? '').trim();
   return Object.hasOwn(OAUTH_MESSAGES, c) ? c : 'error';
 }
+
+/** ¿La petición viene de una página del propio panel? (Sec-Fetch-Site o, si falta, Origin igual a BASE_URL). */
+export function sameOrigin(req: Request, base: string): boolean {
+  const site = req.headers.get('sec-fetch-site');
+  if (site) return site === 'same-origin';
+  const origin = req.headers.get('origin');
+  if (!origin) return false;
+  try {
+    return new URL(origin).origin === new URL(base).origin;
+  } catch {
+    return false;
+  }
+}

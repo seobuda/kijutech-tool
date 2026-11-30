@@ -390,8 +390,25 @@ export async function saveAlertSettings(tenantId: string, input: AlertInput, by:
   if (switchOn) await (await import('@/lib/ads/encender')).switchAlertsOn(tenantId, by);
 }
 
-/** Conexión lista para usar (descifra la clave). null + motivo si falta algo. Solo servidor. */
-export async function connectionFor(tenantId: string): Promise<{ conn: AdsConnection | null; reason: string | null; row: AdsSettingsRow | null }> {
+/** Los ajustes SIN ningún secreto cifrado (clave JSON, token de desarrollador, secreto del cliente y refresh token). */
+export type SafeAdsSettingsRow = Omit<AdsSettingsRow, 'credentialsEncrypted' | 'credentialsIv' | 'developerTokenEncrypted' | 'developerTokenIv' | 'oauthClientSecretEncrypted' | 'oauthClientSecretIv' | 'oauthRefreshTokenEncrypted' | 'oauthRefreshTokenIv'>;
+function safeRow(row: AdsSettingsRow | null): SafeAdsSettingsRow | null {
+  if (!row) return null;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { credentialsEncrypted, credentialsIv, developerTokenEncrypted, developerTokenIv, oauthClientSecretEncrypted, oauthClientSecretIv, oauthRefreshTokenEncrypted, oauthRefreshTokenIv, ...rest } = row;
+  return rest;
+}
+
+/**
+ * Conexión lista para usar (descifra la clave). null + motivo si falta algo. Solo servidor. Fable (30 nov): la fila que
+ * devuelve va sin secretos cifrados; la conexión lleva los suyos dentro de un asa opaca (client.ts).
+ */
+export async function connectionFor(tenantId: string): Promise<{ conn: AdsConnection | null; reason: string | null; row: SafeAdsSettingsRow | null }> {
+  const r = await buildConnection(tenantId);
+  return { conn: r.conn, reason: r.reason, row: safeRow(r.row) };
+}
+
+async function buildConnection(tenantId: string): Promise<{ conn: AdsConnection | null; reason: string | null; row: AdsSettingsRow | null }> {
   const row = await getSettingsRow(tenantId);
   if (!row || row.authMode === 'none') return { conn: null, reason: 'Falta la conexión con Google (Ajustes de Google Ads → Conexión).', row };
   const loginRoutes = await loginRoutesMap(tenantId);

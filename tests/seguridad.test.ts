@@ -89,7 +89,7 @@ import { addAdsPendingAction, closeAdsMonthAction, closeAdsReviewAction, logAdsT
 import { cancelAdsWriteAction, confirmAdsWriteAction, discardAdsPauseProposalAction, prepareAdsNegativesAction, prepareAdsPauseAction, prepareAdsResumeAction, prepareAdsUndoAction, removeAdsWriteCredentialsAction, saveAdsWriteCredentialsAction, saveAdsWriteSettingsAction, setAdsAccountWritesAction } from '@/lib/ads/write-actions';
 // Google Ads · conexión «Conectar con Google» (30 nov 2026): acciones y rutas, solo super_admin.
 import { disconnectAdsGoogleAction, discoverAdsAccountsAction, removeAdsOAuthClientAction, saveAdsAccountChoiceAction, saveAdsOAuthClientAction } from '@/lib/ads/oauth-actions';
-import { GET as getAdsGoogleConnectRoute } from '@/app/api/ads/google/conectar/route';
+import { POST as postAdsGoogleConnectRoute } from '@/app/api/ads/google/conectar/route';
 import { GET as getAdsGoogleCallbackRoute } from '@/app/api/ads/google/callback/route';
 // Google Ads · paso leads (29 nov 2026): interruptores, lista semanal, marcas, plan de saneamiento y subida.
 import { closeMeasurementStepAction, confirmLeadListAction, deleteClientLeadDataAction, discardLeadListAction, markLeadAction, markLeadListSentElsewhereAction, markMeasurementChangeAction, pasteLeadReplyAction, prepareLeadListNowAction, refreshMeasurementPlanAction, runCaptureCheckAction, runLeadUploadsNowAction, saveLeadValuesAction, saveLeadsDmKeyAction, sendLeadListAction, sendMeasurementNoticeAction, setLeadClientAuthAction, setLeadPurgeHoldAction, setLeadSensitiveAction, setLeadSensitiveCaptureAction, setLeadTestConsentAction, setLeadUploadAction, setLeadUploadConfigAction, setLeadWeeklyListAction, setLeadsLegalAction, suppressLeadAction } from '@/lib/ads/lead-actions';
@@ -702,7 +702,7 @@ describe('un editor no puede tocar tokens, automatizaciones ni usuarios', () => 
       () => setAdsAccountWritesAction(ZERO, true, '2026-11-29')
     ])
       expect(await outcome(fn)).toBe('denegado');
-    expect((await getAdsGoogleConnectRoute()).status).toBe(401);
+    expect((await postAdsGoogleConnectRoute(new Request('http://x/api/ads/google/conectar', { method: 'POST' }))).status).toBe(401);
     expect((await getAdsGoogleCallbackRoute(new Request('http://x/api/ads/google/callback?code=a&state=b'))).status).toBe(401);
   });
 

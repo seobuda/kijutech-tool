@@ -112,8 +112,11 @@ export function signServiceAccountJwt(key: ServiceAccountKey, nowSec = Math.floo
   return `${header}.${claims}.${b64url(signer.sign(key.privateKey))}`;
 }
 
-const G = globalThis as unknown as { __kijuAdsTokens?: Map<string, { token: string; expiresAt: number }>; __kijuAdsOAuthWarned?: Map<string, string> };
-const tokens = () => (G.__kijuAdsTokens ??= new Map());
+// Fable (30 nov): los tokens de acceso viven en un Map PRIVADO del módulo (antes en globalThis, legible desde cualquier
+// parte del proceso). Lo mismo los avisos ya enviados hoy.
+const TOKENS = new Map<string, { token: string; expiresAt: number }>();
+const tokens = () => TOKENS;
+const WARNED = new Map<string, string>();
 
 /** Olvida el token guardado (al cambiar la clave o la conexión). */
 export function forgetAdsToken(key?: ServiceAccountKey | null): void {
@@ -200,7 +203,7 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 /** Un aviso urgente al dueño como mucho una vez al día por motivo (nunca con datos simulados). */
 async function warnOnce(tenantId: string, what: string, html: string): Promise<void> {
   const day = pacificDay(new Date());
-  const seen = (G.__kijuAdsOAuthWarned ??= new Map());
+  const seen = WARNED;
   if (seen.get(`${tenantId}:${what}`) === day) return;
   seen.set(`${tenantId}:${what}`, day);
   await telegramOutbound()?.notifyOwner(tenantId, `ads:${what}:${day}`.slice(0, 200), html).catch(() => undefined);
@@ -462,8 +465,21 @@ export const SIMULATED_MCC = SIM_MCC;
 // billetes (barrera estática). En modo simulado se exige igual (y nunca sale a internet).
 
 class WriteProof {
-  used = false;
-  validated = false;
+  // Fable (30 nov): estado en campos #privados (no se pueden poner a mano desde fuera de la clase).
+  #used = false;
+  #validated = false;
+  get used(): boolean {
+    return this.#used;
+  }
+  get validated(): boolean {
+    return this.#validated;
+  }
+  markValidated(): void {
+    this.#validated = true;
+  }
+  markUsed(): void {
+    this.#used = true;
+  }
   constructor(
     readonly tenantId: string,
     readonly ticketId: string,
@@ -512,8 +528,8 @@ export async function runMutate(
   if (proof.used) return blockedWrite(conn, customerId, 'la confirmación ya se usó');
   if (opts.validateOnly) {
     if (proof.validated) return blockedWrite(conn, customerId, 'la validación ya se hizo con esta confirmación');
-    proof.validated = true;
-  } else proof.used = true; // gastada ANTES del bucle de reintentos: nunca sirve para una segunda escritura
+    proof.markValidated();
+  } else proof.markUsed(); // gastada ANTES del bucle de reintentos: nunca sirve para una segunda escritura
   if (conn.mode === 'service_account' && !writeKey) throw new AdsApiError('auth', 'Falta la clave de la cuenta de servicio de escritura (Ajustes de Google Ads → Escrituras → Avanzado).');
   const day = pacificDay(opts.now ?? new Date());
   for (let attempt = 1; ; attempt++) {

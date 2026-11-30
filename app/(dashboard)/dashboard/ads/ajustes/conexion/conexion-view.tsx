@@ -53,13 +53,18 @@ export function ConexionView({ settings, picker, canManage, flash, activation }:
 
   const connect = () => {
     if (connected && settings.oauth.email && !window.confirm(`Vas a sustituir la conexión de ${settings.oauth.email}. Si entras con OTRO correo, se le quita el permiso al anterior y las cuentas que el nuevo no vea dejarán de descargarse (te lo diremos al volver). ¿Seguir?`)) return;
-    window.location.href = '/api/ads/google/conectar';
+    // Fable (30 nov): el flujo solo empieza con un POST desde este formulario (mismo origen), nunca con un enlace.
+    const f = document.createElement('form');
+    f.method = 'POST';
+    f.action = '/api/ads/google/conectar';
+    document.body.appendChild(f);
+    f.submit();
   };
   const disconnect = () => {
     if (!window.confirm(`¿Desconectar ${settings.oauth.email ?? 'Google'}? Se le quita el permiso a la herramienta en Google y la descarga se para (lo ya descargado se queda).`)) return;
     run(async () => {
       const r = await disconnectAdsGoogleAction();
-      return r.ok ? { ok: true, text: r.revoked ? 'Desconectado: Google ya no da acceso a la herramienta.' : 'Desconectado aquí, pero Google no confirmó la retirada del permiso: quítalo tú en myaccount.google.com → Seguridad → Apps con acceso.' } : { ok: false, text: r.error };
+      return r.ok ? { ok: r.revoked, text: r.revoked ? 'Desconectado: Google ya no da acceso a la herramienta.' : 'Desconectado en la herramienta, PERO Google no confirmó que haya retirado el permiso: el permiso puede seguir activo en Google. Quítalo tú en myaccount.google.com → Seguridad → Apps con acceso a tu cuenta (busca «Kijutech · Google Ads»).' } : { ok: false, text: r.error };
     });
   };
   const test = () =>

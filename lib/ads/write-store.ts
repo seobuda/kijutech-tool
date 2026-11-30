@@ -4,7 +4,7 @@ import 'server-only';
 // lógica de negocio). Todas las consultas filtran por tenant (defensa en profundidad).
 import { and, desc, eq, gte, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { adsAccounts, adsCampaigns, adsChangeEvents, adsDailyCampaign, adsEmergencyPauses, adsHourlyCampaign, adsLandingUrls, adsPauseProposals, adsTermBatches, adsTermDaily, adsTermProposals, adsTerms, adsWriteAccounts, adsWriteLists, adsWriteLog, adsWriteSettings, users, type AdsEmergencyPauseRow, type AdsPauseProposalRow, type AdsWriteLogRow, type AdsWriteSettingsRow } from '@/lib/db/schema';
+import { adsAccounts, adsCampaigns, adsChangeEvents, adsDailyCampaign, adsEmergencyPauses, adsHourlyCampaign, adsLandingUrls, adsPauseProposals, adsTermBatches, adsTermDaily, adsTermProposals, adsTerms, adsWriteAccounts, adsWriteConfirmations, adsWriteLists, adsWriteLog, adsWriteSettings, users, type AdsEmergencyPauseRow, type AdsPauseProposalRow, type AdsWriteLogRow, type AdsWriteSettingsRow } from '@/lib/db/schema';
 
 // --- Ajustes e interruptores --------------------------------------------------------------------------------------------
 
@@ -255,4 +255,16 @@ export async function toolWritesSince(tenantId: string, since: Date): Promise<{ 
     .from(adsWriteLog)
     .where(and(eq(adsWriteLog.tenantId, tenantId), gte(adsWriteLog.createdAt, new Date(since.getTime() - 3_600_000)), inArray(adsWriteLog.status, ['aplicada', 'incierta', 'enviando'])));
   return rows;
+}
+
+// --- Planes de escritura: limpieza (no crea ni gasta billetes; eso es write-confirm.ts y write-ticket.ts) ---------------
+
+/** Pendientes caducados → «caducada» (limpieza de la tarea de propuestas). */
+export async function expireOldPlans(tenantId: string, now = new Date()): Promise<number> {
+  const rows = await db
+    .update(adsWriteConfirmations)
+    .set({ status: 'caducada' })
+    .where(and(eq(adsWriteConfirmations.tenantId, tenantId), eq(adsWriteConfirmations.status, 'pendiente'), lt(adsWriteConfirmations.expiresAt, now)))
+    .returning({ id: adsWriteConfirmations.id });
+  return rows.length;
 }

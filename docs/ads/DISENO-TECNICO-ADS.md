@@ -3265,3 +3265,13 @@ correo del id_token, guía Interno/Publicar, `admin_policy_enforced`), M4 y M5 (
 - Si el token de desarrollador sigue siendo necesario (la investigación dice que se retiró el 9 sep 2026).
 - Que `prompt=consent select_account` dé siempre un refresh token nuevo con el mismo correo.
 - El `client_type` exacto que Google pone a los cambios hechos por la API (`GOOGLE_ADS_API`, según la documentación).
+
+### Revisión de Fable como atacante (30 nov, antes de fusionar)
+Arreglado: barreras G2/I5 con un grafo de importaciones de todo el código (rutas `@/` y relativas, comillas simples, dobles
+o invertidas, `import()` y `require()`), lista blanca GLOBAL por nombre (también tras `import * as`) de quién crea planes,
+gasta billetes, confirma y nombra la tabla de planes; rutas de API, `instrumentation.ts` y `lib/app-wiring.ts` como
+puntos de entrada; `lib/ads` sin importaciones relativas; nadie fuera de client.ts construye la dirección de la API. En
+client.ts, los tokens de acceso en un Map privado del módulo (antes en globalThis) y la prueba con campos `#privados`.
+`connectionFor` devuelve los ajustes sin ningún secreto cifrado. «Conectar con Google» solo con POST del propio panel
+(Sec-Fetch-Site / Origin del mismo origen). Si al desconectar Google no confirma la revocación, la pantalla lo dice en rojo
+con dónde quitar el permiso a mano. La limpieza de planes caducados pasó a write-store.ts (write-ticket.ts solo gasta).

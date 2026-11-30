@@ -23,7 +23,6 @@ import { addDays, gaqlDateTime, normalizeLandingUrl, zonedParts } from '@/lib/ad
 import { SIM_WRITE_EMAIL } from '@/lib/ads/sim';
 import * as store from '@/lib/ads/store';
 import * as ws from '@/lib/ads/write-store';
-import { expireOldPlans } from '@/lib/ads/write-ticket';
 import { WQ, parseAdUrls, parseLiveCampaigns, parseLiveChanges } from '@/lib/ads/write-queries';
 import { currentUrlsAllDown, nextOkChecks, otherAuthor, pausePlan, probeVerdict, resumeVerdict, trackerHealthy } from '@/lib/ads/write-rules';
 import type { AdsAccount, AdsEmergencyPauseRow, AdsWriteSettingsRow } from '@/lib/db/schema';
@@ -83,7 +82,7 @@ export async function proposeEmergencyPauses(tenantId: string, opts: { now?: Dat
   const now = opts.now ?? new Date();
   const out: ProposalRunResult = { proposedPause: 0, proposedResume: 0, closed: 0, expired: 0, legacy: 0, skipped: [] };
   await ws.markStaleInflight(tenantId, now);
-  out.expired += await expireOldPlans(tenantId, now);
+  out.expired += await ws.expireOldPlans(tenantId, now);
   const settings = await ws.getWriteSettings(tenantId);
   const { conn } = await connectionFor(tenantId);
   if (!conn) return { ...out, skipped: ['Google Ads no está configurado'] };
