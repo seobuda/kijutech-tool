@@ -1,16 +1,20 @@
 'use server';
 
-// Acciones web de las escrituras acotadas en Google Ads (paquete C; diseño «Paso escritura»). Todas comprueban el permiso
-// en el servidor antes de hacer nada:
-//  - Aplicar negativas y deshacer: «edit» + estar en la lista de personas que pueden escribir + aprobación registrada en
-//    cada propuesta (lo comprueba writes.ts).
-//  - Interruptores, límites, credencial de escritura, interruptor por cuenta y reanudar a mano: «admin».
-// La credencial de escritura nunca vuelve al navegador (solo una pista enmascarada).
+// Acciones web de las escrituras acotadas en Google Ads (paquete C; desde el 30 nov 2026 SOLO con confirmación humana:
+// diseño «Conexión OAuth y bloqueo de escrituras»). Todas comprueban el permiso en el servidor antes de hacer nada.
+//  - Cada escritura va en dos pasos de la MISMA persona: «Preparar» (arma el plan con lo de ahora, lo guarda y la pantalla
+//    lo enseña en palabras) y «Confirmar» (rehace el plan, y si sale igual gasta el billete y escribe lo guardado).
+//    Requisitos: permiso «edit» + estar en la lista de personas que pueden escribir (lo comprueba writes.ts).
+//  - Este es el ÚNICO archivo que crea planes (`createWritePlan`): barrera en tests/arquitectura-guardrails.test.ts. La IA,
+//    el bot, el planificador y los avisos no pueden crear uno.
+//  - Interruptores, límites, personas que pueden escribir, credencial de escritura e interruptor por cuenta: solo
+//    super_admin (permiso «users»: G3 de la auditoría).
 import { revalidatePath } from 'next/cache';
 import { requirePermission } from '@/lib/auth/permissions';
 import { publicError } from '@/lib/errors';
 import { AdsApiError } from '@/lib/ads/client';
-import { AdsWriteError, applyNegatives, removeWriteCredentials, resumePauseManually, saveWriteCredentials, saveWriteSettings, setAccountWrites, undoNegatives, type WriteSettingsInput } from '@/lib/ads/writes';
+import { createWritePlan, getPlan, setPlanStatus, type SavedPlan } from '@/lib/ads/write-confirm';
+import { AdsWriteError, discardPauseProposal, executeConfirmed, planNegatives, planPause, planResume, planUndo, removeWriteCredentials, saveWriteCredentials, saveWriteSettings, setAccountWrites, type WriteSettingsInput } from '@/lib/ads/writes';
 
 type Ok<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 const fail = (e: unknown, fallback: string): { ok: false; error: string } => ({ ok: false, error: e instanceof AdsWriteError ? e.userMessage : e instanceof AdsApiError ? e.message : publicError(e, fallback) });
@@ -23,36 +27,107 @@ const refresh = (accountId?: string | null) => {
   }
 };
 
-/** «Aplicar en Google Ads» las negativas aprobadas de UNA cuenta (decisión 9). */
-export async function applyAdsNegativesAction(ids: string[]): Promise<Ok<{ message: string }>> {
+// --- Paso 1: preparar el plan (no escribe nada en Google Ads) ---------------------------------------------------------------
+
+/** «Aplicar en Google Ads…» las negativas aprobadas de UNA cuenta: devuelve el plan para que la persona lo revise. */
+export async function prepareAdsNegativesAction(ids: string[]): Promise<Ok<{ plan: SavedPlan }>> {
   try {
     const user = await requirePermission('edit');
     const list = (Array.isArray(ids) ? ids : []).map(String).filter(isId);
     if (!list.length) return { ok: false, error: 'No hay negativas elegidas.' };
-    const r = await applyNegatives(user.tenantId, user, list);
-    refresh();
-    return { ok: true, message: r.message };
+    const p = await planNegatives(user.tenantId, user, list);
+    return { ok: true, plan: await createWritePlan(user.tenantId, user.id, p) };
   } catch (e) {
-    return fail(e, 'No se pudieron aplicar las negativas');
+    return fail(e, 'No se pudo preparar la aplicación');
   }
 }
 
-/** «Deshacer» una aplicación de la herramienta: quita exactamente lo que creó. */
-export async function undoAdsNegativesAction(writeId: string): Promise<Ok<{ message: string }>> {
+/** «Deshacer…» una aplicación de la herramienta: plan para quitar exactamente lo que creó. */
+export async function prepareAdsUndoAction(writeId: string): Promise<Ok<{ plan: SavedPlan }>> {
   try {
     const user = await requirePermission('edit');
     if (!isId(writeId)) return { ok: false, error: 'Esa aplicación no existe.' };
-    const r = await undoNegatives(user.tenantId, user, String(writeId));
-    refresh();
-    return { ok: true, message: r.message };
+    const p = await planUndo(user.tenantId, user, String(writeId));
+    return { ok: true, plan: await createWritePlan(user.tenantId, user.id, p) };
   } catch (e) {
-    return fail(e, 'No se pudo deshacer');
+    return fail(e, 'No se pudo preparar el deshacer');
   }
 }
 
+/** «Pausar campaña…» desde una propuesta de la herramienta (comprueba otra vez que la página sigue caída). */
+export async function prepareAdsPauseAction(proposalId: string): Promise<Ok<{ plan: SavedPlan }>> {
+  try {
+    const user = await requirePermission('edit');
+    if (!isId(proposalId)) return { ok: false, error: 'Esa propuesta no existe.' };
+    const p = await planPause(user.tenantId, user, String(proposalId));
+    return { ok: true, plan: await createWritePlan(user.tenantId, user.id, p) };
+  } catch (e) {
+    refresh();
+    return fail(e, 'No se pudo preparar la pausa');
+  }
+}
+
+/** «Reanudar…» desde una propuesta o desde una pausa activa de la herramienta. */
+export async function prepareAdsResumeAction(target: { proposalId?: string; pauseId?: string }): Promise<Ok<{ plan: SavedPlan }>> {
+  try {
+    const user = await requirePermission('edit');
+    const t = target && typeof target === 'object' ? target : {};
+    const clean = isId(t.proposalId) ? { proposalId: String(t.proposalId) } : isId(t.pauseId) ? { pauseId: String(t.pauseId) } : null;
+    if (!clean) return { ok: false, error: 'Esa pausa no existe.' };
+    const p = await planResume(user.tenantId, user, clean);
+    return { ok: true, plan: await createWritePlan(user.tenantId, user.id, p) };
+  } catch (e) {
+    refresh();
+    return fail(e, 'No se pudo preparar la reanudación');
+  }
+}
+
+// --- Paso 2: confirmar (gasta el billete y escribe lo guardado) o cancelar ---------------------------------------------------
+
+export async function confirmAdsWriteAction(ticketId: string): Promise<Ok<{ message: string }>> {
+  try {
+    const user = await requirePermission('edit');
+    if (!isId(ticketId)) return { ok: false, error: 'Ese plan no existe.' };
+    const plan = await getPlan(user.tenantId, String(ticketId));
+    const r = await executeConfirmed(user.tenantId, user, String(ticketId));
+    refresh(plan?.accountId);
+    return { ok: true, message: r.message };
+  } catch (e) {
+    refresh();
+    return fail(e, 'No se pudo escribir en Google Ads');
+  }
+}
+
+export async function cancelAdsWriteAction(ticketId: string): Promise<Ok> {
+  try {
+    const user = await requirePermission('edit');
+    if (!isId(ticketId)) return { ok: false, error: 'Ese plan no existe.' };
+    const plan = await getPlan(user.tenantId, String(ticketId));
+    if (plan && plan.userId === user.id) await setPlanStatus(user.tenantId, plan.id, 'anulada');
+    return { ok: true };
+  } catch (e) {
+    return fail(e, 'No se pudo cancelar');
+  }
+}
+
+/** Descartar una propuesta de pausa o de reanudar (no escribe nada en Google Ads). */
+export async function discardAdsPauseProposalAction(proposalId: string): Promise<Ok> {
+  try {
+    const user = await requirePermission('edit');
+    if (!isId(proposalId)) return { ok: false, error: 'Esa propuesta no existe.' };
+    await discardPauseProposal(user.tenantId, user, String(proposalId));
+    refresh();
+    return { ok: true };
+  } catch (e) {
+    return fail(e, 'No se pudo descartar');
+  }
+}
+
+// --- Ajustes de escritura: solo super_admin (G3) -------------------------------------------------------------------------
+
 export async function saveAdsWriteCredentialsAction(text: string): Promise<Ok<{ hint: string }>> {
   try {
-    const user = await requirePermission('admin');
+    const user = await requirePermission('users');
     const r = await saveWriteCredentials(user.tenantId, String(text ?? ''), user);
     refresh();
     return { ok: true, ...r };
@@ -63,7 +138,7 @@ export async function saveAdsWriteCredentialsAction(text: string): Promise<Ok<{ 
 
 export async function removeAdsWriteCredentialsAction(): Promise<Ok> {
   try {
-    const user = await requirePermission('admin');
+    const user = await requirePermission('users');
     await removeWriteCredentials(user.tenantId, user);
     refresh();
     return { ok: true };
@@ -75,7 +150,7 @@ export async function removeAdsWriteCredentialsAction(): Promise<Ok> {
 /** Interruptor general, por capacidad, límites, URL de control y personas que pueden escribir. */
 export async function saveAdsWriteSettingsAction(input: WriteSettingsInput): Promise<Ok> {
   try {
-    const user = await requirePermission('admin');
+    const user = await requirePermission('users');
     const clean: WriteSettingsInput = {};
     if (input && typeof input === 'object') {
       for (const k of ['writesEnabled', 'negativesEnabled', 'pauseEnabled'] as const) if (k in input) clean[k] = Boolean(input[k]);
@@ -94,25 +169,12 @@ export async function saveAdsWriteSettingsAction(input: WriteSettingsInput): Pro
 /** Interruptor por cuenta de Ads (encenderlo pide la fecha en que se avisó al cliente). */
 export async function setAdsAccountWritesAction(accountId: string, enabled: boolean, clientNotifiedOn: string | null): Promise<Ok> {
   try {
-    const user = await requirePermission('admin');
+    const user = await requirePermission('users');
     if (!isId(accountId)) return { ok: false, error: 'Esa cuenta no existe.' };
     await setAccountWrites(user.tenantId, String(accountId), Boolean(enabled), clientNotifiedOn ? String(clientNotifiedOn) : null, user);
     refresh(String(accountId));
     return { ok: true };
   } catch (e) {
     return fail(e, 'No se pudo cambiar la cuenta');
-  }
-}
-
-/** «Reanudar» a mano una campaña que pausó la herramienta (funciona aunque las escrituras estén apagadas). */
-export async function resumeAdsPauseAction(pauseId: string): Promise<Ok<{ message: string }>> {
-  try {
-    const user = await requirePermission('admin');
-    if (!isId(pauseId)) return { ok: false, error: 'Esa pausa no existe.' };
-    const r = await resumePauseManually(user.tenantId, user, String(pauseId));
-    refresh();
-    return { ok: true, message: r.message };
-  } catch (e) {
-    return fail(e, 'No se pudo reanudar');
   }
 }

@@ -5137,6 +5137,19 @@ export const adsSettings = pgTable(
     agencyEmailDomains: jsonb('agency_email_domains').$type<string[]>().notNull().default([]),
     agencyUserEmails: jsonb('agency_user_emails').$type<string[]>().notNull().default([]),
     state: jsonb('state').$type<AdsSettingsState>().notNull().default({}),
+    // 30 nov 2026 (migración 0098): conexión «Conectar con Google» (OAuth). `connection_kind` = 'oauth' cuando la conexión
+    // real va con el correo conectado; `auth_mode` sigue diciendo real ('service_account') / simulado / nada. Secretos cifrados.
+    connectionKind: varchar('connection_kind', { length: 20 }),
+    oauthClientId: varchar('oauth_client_id', { length: 200 }),
+    oauthClientSecretEncrypted: text('oauth_client_secret_encrypted'),
+    oauthClientSecretIv: varchar('oauth_client_secret_iv', { length: 64 }),
+    oauthRefreshTokenEncrypted: text('oauth_refresh_token_encrypted'),
+    oauthRefreshTokenIv: varchar('oauth_refresh_token_iv', { length: 64 }),
+    oauthEmail: varchar('oauth_email', { length: 255 }),
+    oauthConnectedAt: timestamp('oauth_connected_at'),
+    oauthConnectedBy: integer('oauth_connected_by').references(() => users.id, { onDelete: 'set null' }),
+    oauthStatus: varchar('oauth_status', { length: 20 }),
+    oauthError: varchar('oauth_error', { length: 300 }),
     updatedBy: varchar('updated_by', { length: 120 }),
     updatedAt: timestamp('updated_at').notNull().defaultNow()
   },
@@ -5164,6 +5177,9 @@ export const adsAccounts = pgTable(
     linkedBy: varchar('linked_by', { length: 10 }),
     linkNote: text('link_note'),
     autoTagging: boolean('auto_tagging'),
+    // 30 nov 2026 (0098): desde qué MCC se entra (cabecera login-customer-id) y las rutas alternativas, por orden.
+    loginCustomerId: varchar('login_customer_id', { length: 10 }),
+    loginRoutes: jsonb('login_routes').$type<string[]>().notNull().default([]),
     firstSeenAt: timestamp('first_seen_at').notNull().defaultNow(),
     lastSeenAt: timestamp('last_seen_at').notNull().defaultNow(),
     createdAt: timestamp('created_at').notNull().defaultNow(),
@@ -6346,6 +6362,9 @@ export const adsWriteLog = pgTable(
     undoOf: uuid('undo_of'),
     undoneAt: timestamp('undone_at'),
     undoneBy: integer('undone_by').references(() => users.id, { onDelete: 'set null' }),
+    // 30 nov 2026 (0098): billete con el que se confirmó y quién lo confirmó.
+    confirmationId: uuid('confirmation_id'),
+    confirmedBy: integer('confirmed_by').references(() => users.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at').notNull().defaultNow(),
     finishedAt: timestamp('finished_at')
   },
@@ -7275,3 +7294,102 @@ export const adsCampaignShare = pgTable(
   ]
 );
 export type AdsCampaignShareRow = typeof adsCampaignShare.$inferSelect;
+
+// --- Google Ads · conexión OAuth y bloqueo de escrituras (30 nov 2026, migración 0098; docs/ads/DISENO-TECNICO-ADS.md
+// «Conexión OAuth y bloqueo de escrituras (30 nov)»). Lo que ve el correo conectado, los planes de escritura con su billete
+// de un solo uso y las propuestas de pausa y reanudación (la tarea del planificador ya no escribe: solo propone).
+
+/** Cuentas que ve el correo conectado (para «Elegir cuentas»): una fila por cuenta, con su ruta de acceso. */
+export const adsOauthDiscovery = pgTable(
+  'ads_oauth_discovery',
+  {
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    customerId: varchar('customer_id', { length: 10 }).notNull(),
+    name: varchar('name', { length: 255 }),
+    currency: varchar('currency', { length: 3 }),
+    timeZone: varchar('time_zone', { length: 64 }),
+    status: varchar('status', { length: 20 }),
+    manager: boolean('manager').notNull().default(false),
+    isTest: boolean('is_test').notNull().default(false),
+    direct: boolean('direct').notNull().default(false),
+    parentNames: jsonb('parent_names').$type<string[]>().notNull().default([]),
+    loginCustomerId: varchar('login_customer_id', { length: 10 }),
+    loginRoutes: jsonb('login_routes').$type<string[]>().notNull().default([]),
+    simulated: boolean('simulated').notNull().default(false),
+    seenAt: timestamp('seen_at').notNull().defaultNow()
+  },
+  (table) => [primaryKey({ name: 'ads_oauth_discovery_pk', columns: [table.tenantId, table.customerId] })]
+);
+export type AdsOauthDiscoveryRow = typeof adsOauthDiscovery.$inferSelect;
+
+/** Plan de escritura guardado al «Aplicar» y su billete de un solo uso al «Confirmar» (G2). */
+export const adsWriteConfirmations = pgTable(
+  'ads_write_confirmations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    customerId: varchar('customer_id', { length: 10 }).notNull(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: varchar('kind', { length: 20 }).notNull(),
+    operations: jsonb('operations').$type<Record<string, unknown>[]>().notNull().default([]),
+    opsHash: varchar('ops_hash', { length: 64 }).notNull(),
+    summary: text('summary').notNull(),
+    lines: jsonb('lines').$type<string[]>().notNull().default([]),
+    context: jsonb('context').$type<Record<string, unknown>>().notNull().default({}),
+    status: varchar('status', { length: 12 }).notNull().default('pendiente'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    expiresAt: timestamp('expires_at').notNull(),
+    consumedAt: timestamp('consumed_at'),
+    writeId: uuid('write_id')
+  },
+  (table) => [
+    index('ads_write_confirmations_tenant_idx').on(table.tenantId, table.status, table.createdAt),
+    check('ads_write_confirmations_kind_check', sql`${table.kind} IN ('negativas', 'deshacer', 'pausar', 'reanudar')`),
+    check('ads_write_confirmations_status_check', sql`${table.status} IN ('pendiente', 'consumida', 'anulada', 'caducada')`)
+  ]
+);
+export type AdsWriteConfirmationRow = typeof adsWriteConfirmations.$inferSelect;
+
+/** Propuestas de pausa (página caída) y de reanudación (la página volvió): una persona las confirma en el panel. */
+export const adsPauseProposals = pgTable(
+  'ads_pause_proposals',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    kind: varchar('kind', { length: 10 }).notNull(),
+    campaignNativeId: varchar('campaign_native_id', { length: 24 }).notNull(),
+    campaignName: varchar('campaign_name', { length: 255 }),
+    emergencyPauseId: uuid('emergency_pause_id'),
+    landingIds: jsonb('landing_ids').$type<string[]>().notNull().default([]),
+    urls: jsonb('urls').$type<string[]>().notNull().default([]),
+    evidence: jsonb('evidence').$type<Record<string, unknown>>().notNull().default({}),
+    reason: varchar('reason', { length: 300 }).notNull(),
+    status: varchar('status', { length: 12 }).notNull().default('abierta'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    decidedAt: timestamp('decided_at'),
+    decidedBy: integer('decided_by').references(() => users.id, { onDelete: 'set null' }),
+    writeId: uuid('write_id'),
+    closedReason: varchar('closed_reason', { length: 300 })
+  },
+  (table) => [
+    index('ads_pause_proposals_tenant_idx').on(table.tenantId, table.status, table.createdAt),
+    uniqueIndex('ads_pause_proposals_one_open').on(table.accountId, table.campaignNativeId, table.kind).where(sql`${table.status} = 'abierta'`),
+    check('ads_pause_proposals_kind_check', sql`${table.kind} IN ('pausar', 'reanudar')`),
+    check('ads_pause_proposals_status_check', sql`${table.status} IN ('abierta', 'confirmada', 'descartada', 'caducada')`)
+  ]
+);
+export type AdsPauseProposalRow = typeof adsPauseProposals.$inferSelect;

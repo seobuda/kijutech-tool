@@ -86,7 +86,11 @@ import { addAdsClosureAction, deleteAdsClosureAction, saveAdsGoldenCaseAction, a
 // Google Ads (paso 7): revisión, acuerdo, cierre de mes, informe al cliente, pendientes y minutos.
 import { addAdsPendingAction, closeAdsMonthAction, closeAdsReviewAction, logAdsTimeAction, refreshAdsRevisionAction, saveAdsAgreementAction, saveAdsReportAction, sendAdsNoticeAction, sendAdsReportAction, setAdsPendingStatusAction } from '@/lib/ads/revision-actions';
 // Google Ads · escritura (paquete C, 29 nov 2026).
-import { applyAdsNegativesAction, removeAdsWriteCredentialsAction, resumeAdsPauseAction, saveAdsWriteCredentialsAction, saveAdsWriteSettingsAction, setAdsAccountWritesAction, undoAdsNegativesAction } from '@/lib/ads/write-actions';
+import { cancelAdsWriteAction, confirmAdsWriteAction, discardAdsPauseProposalAction, prepareAdsNegativesAction, prepareAdsPauseAction, prepareAdsResumeAction, prepareAdsUndoAction, removeAdsWriteCredentialsAction, saveAdsWriteCredentialsAction, saveAdsWriteSettingsAction, setAdsAccountWritesAction } from '@/lib/ads/write-actions';
+// Google Ads · conexión «Conectar con Google» (30 nov 2026): acciones y rutas, solo super_admin.
+import { disconnectAdsGoogleAction, discoverAdsAccountsAction, removeAdsOAuthClientAction, saveAdsAccountChoiceAction, saveAdsOAuthClientAction } from '@/lib/ads/oauth-actions';
+import { GET as getAdsGoogleConnectRoute } from '@/app/api/ads/google/conectar/route';
+import { GET as getAdsGoogleCallbackRoute } from '@/app/api/ads/google/callback/route';
 // Google Ads · paso leads (29 nov 2026): interruptores, lista semanal, marcas, plan de saneamiento y subida.
 import { closeMeasurementStepAction, confirmLeadListAction, deleteClientLeadDataAction, discardLeadListAction, markLeadAction, markLeadListSentElsewhereAction, markMeasurementChangeAction, pasteLeadReplyAction, prepareLeadListNowAction, refreshMeasurementPlanAction, runCaptureCheckAction, runLeadUploadsNowAction, saveLeadValuesAction, saveLeadsDmKeyAction, sendLeadListAction, sendMeasurementNoticeAction, setLeadClientAuthAction, setLeadPurgeHoldAction, setLeadSensitiveAction, setLeadSensitiveCaptureAction, setLeadTestConsentAction, setLeadUploadAction, setLeadUploadConfigAction, setLeadWeeklyListAction, setLeadsLegalAction, suppressLeadAction } from '@/lib/ads/lead-actions';
 import { createAdsExperimentAction, markAdsPlanReadAction, refreshAdsPlanSourcesAction, requestAdsAdDraftAction, respondAdsPlanItemAction, runAdsPlanNowAction, setAdsLeadQualityAction, setAdsLowVolumeCapAction, setAdsPlanSectorAction, setAdsSeparationReasonAction } from '@/lib/ads/plan-actions';
@@ -237,7 +241,12 @@ const ACCIONES_ADMIN: [string, () => unknown][] = [
   ['saveAdsWriteCredentialsAction (Google Ads: credencial de escritura)', () => saveAdsWriteCredentialsAction('')],
   ['removeAdsWriteCredentialsAction (Google Ads: quitar credencial de escritura)', () => removeAdsWriteCredentialsAction()],
   ['setAdsAccountWritesAction (Google Ads: escrituras por cuenta)', () => setAdsAccountWritesAction(ZERO, true, '2026-11-29')],
-  ['resumeAdsPauseAction (Google Ads: reanudar a mano)', () => resumeAdsPauseAction(ZERO)],
+  // Google Ads · conexión «Conectar con Google» (30 nov 2026): de super_admin (ver abajo); un editor tampoco.
+  ['saveAdsOAuthClientAction (Google Ads: cliente OAuth)', () => saveAdsOAuthClientAction('x', 'y')],
+  ['removeAdsOAuthClientAction (Google Ads: quitar cliente OAuth)', () => removeAdsOAuthClientAction()],
+  ['disconnectAdsGoogleAction (Google Ads: desconectar)', () => disconnectAdsGoogleAction()],
+  ['discoverAdsAccountsAction (Google Ads: buscar cuentas)', () => discoverAdsAccountsAction()],
+  ['saveAdsAccountChoiceAction (Google Ads: elegir cuentas)', () => saveAdsAccountChoiceAction([])],
   ['setClientPlanAction (estrategia: plan del cliente)', () => setClientPlanAction(ZERO, null)],
   ['saveClientOverrideAction (estrategia: frecuencias del cliente)', () => saveClientOverrideAction(ZERO, 'salud', null)],
   ['pauseClientAction (estrategia: pausa)', () => pauseClientAction(ZERO, null)],
@@ -461,8 +470,14 @@ const ACCIONES_EDITOR: [string, () => unknown][] = [
   ['logAdsTimeAction (Google Ads: registrar minutos)', () => logAdsTimeAction(ZERO, 10, 'otro', null)],
   ['closeAdsReviewAction (Google Ads: cerrar la revisión)', () => closeAdsReviewAction(ZERO, 'nota', null)],
   // Google Ads · escritura (paquete C): aplicar negativas aprobadas y deshacer, de edición (además, lista de personas).
-  ['applyAdsNegativesAction (Google Ads: aplicar negativas)', () => applyAdsNegativesAction([ZERO])],
-  ['undoAdsNegativesAction (Google Ads: deshacer negativas)', () => undoAdsNegativesAction(ZERO)],
+  // 30 nov 2026: cada escritura en dos pasos (preparar y confirmar), de edición (además, lista de personas y misma persona).
+  ['prepareAdsNegativesAction (Google Ads: preparar negativas)', () => prepareAdsNegativesAction([ZERO])],
+  ['prepareAdsUndoAction (Google Ads: preparar deshacer)', () => prepareAdsUndoAction(ZERO)],
+  ['prepareAdsPauseAction (Google Ads: preparar pausa)', () => prepareAdsPauseAction(ZERO)],
+  ['prepareAdsResumeAction (Google Ads: preparar reanudar)', () => prepareAdsResumeAction({ pauseId: ZERO })],
+  ['confirmAdsWriteAction (Google Ads: confirmar escritura)', () => confirmAdsWriteAction(ZERO)],
+  ['cancelAdsWriteAction (Google Ads: cancelar plan)', () => cancelAdsWriteAction(ZERO)],
+  ['discardAdsPauseProposalAction (Google Ads: descartar propuesta)', () => discardAdsPauseProposalAction(ZERO)],
   // Google Ads · paso leads (29 nov 2026): lista semanal, marcas, captura y plan de saneamiento, de edición.
   ['prepareLeadListNowAction (Google Ads leads: preparar lista)', () => prepareLeadListNowAction(ZERO)],
   ['sendLeadListAction (Google Ads leads: enviar lista)', () => sendLeadListAction(ZERO, 'a', 'b')],
@@ -669,6 +684,26 @@ describe('un editor no puede tocar tokens, automatizaciones ni usuarios', () => 
     expect(await outcome(() => saveLeadsDmKeyAction(null))).toBe('denegado');
     expect(await outcome(() => setLeadSensitiveCaptureAction(ZERO, true, 'asesoría dijo sí'))).toBe('denegado');
     expect(await outcome(() => setLeadUploadAction(ZERO, true))).toBe('denegado');
+  });
+
+  it('un admin no toca lo de Google Ads reservado a super_admin (conexión con Google, interruptores, personas y credencial de escritura)', async () => {
+    // 30 nov 2026 (G3): el permiso de Google Ads puede escribir; quien conecta, quien enciende y quién confirma lo decide solo super_admin.
+    await loginAs(fx.users.admin);
+    for (const fn of [
+      () => saveAdsOAuthClientAction('x', 'y'),
+      () => removeAdsOAuthClientAction(),
+      () => disconnectAdsGoogleAction(),
+      () => discoverAdsAccountsAction(),
+      () => saveAdsAccountChoiceAction([]),
+      () => saveAdsWriteSettingsAction({ writesEnabled: true }),
+      () => saveAdsWriteSettingsAction({ writerUserIds: [1] }),
+      () => saveAdsWriteCredentialsAction(''),
+      () => removeAdsWriteCredentialsAction(),
+      () => setAdsAccountWritesAction(ZERO, true, '2026-11-29')
+    ])
+      expect(await outcome(fn)).toBe('denegado');
+    expect((await getAdsGoogleConnectRoute()).status).toBe(401);
+    expect((await getAdsGoogleCallbackRoute(new Request('http://x/api/ads/google/callback?code=a&state=b'))).status).toBe(401);
   });
 
   it('un super_admin sí da de alta usuarios (control positivo)', async () => {

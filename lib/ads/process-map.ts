@@ -7,28 +7,28 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
   {
     id: 'ads-conexion',
     lane: 'Conectar',
-    name: 'Conexión con la MCC (solo lectura)',
+    name: 'Conexión «Conectar con Google» (OAuth propio de Ads)',
     description:
-      'Cuenta de servicio de Google Cloud añadida a la MCC con acceso de lectura (lo hace Enric). Su clave JSON se pega en Google Ads → Ajustes y se guarda cifrada; la pantalla solo ve «guardada» y el correo enmascarado. «Probar conexión» lista las cuentas que ve la MCC y enseña el error literal de Google si falla. Con «SIM», modo simulado: 6 cuentas inventadas, sin salir a internet.',
+      'Desde el 30 nov 2026: Google Ads → Ajustes → Conexión con Google. Enric crea un cliente OAuth PROPIO de Google Ads en el mismo proyecto de Google Cloud (guía en pantalla con la URI de redirección para copiar), pulsa «Conectar con Google» y entra con su correo (ve varias MCC y cuentas sueltas). Se pide el permiso de Google Ads y el correo; se guarda cifrado el permiso permanente y el correo conectado. Errores de Google traducidos (URI que no coincide, permiso denegado o desmarcado, Workspace que bloquea la app, permiso caducado). Reconectar con OTRO correo quita el permiso al anterior; desconectar lo revoca en Google. Si Google deja de aceptar el permiso (modo «Prueba» de 7 días o revocado), la conexión queda «caducada», Salud lo marca crítico y llega un aviso. La clave JSON de una cuenta de servicio, la MCC principal, el token de desarrollador y la versión de la API quedan en «Avanzado». Con «SIM», todo simulado sin salir a internet (también «Conectar con Google»). Solo el superadministrador conecta, desconecta y elige.',
     status: 'built',
     file: 'lib/ads/client.ts',
-    when: 'Al guardar la credencial y en cada consulta de la descarga.',
+    when: 'Al conectar (rutas /api/ads/google/conectar y /api/ads/google/callback) y en cada consulta de la descarga.',
     ai: 'Nada.',
-    code: 'JWT RS256 firmado con node:crypto (sin dependencias) → token de 1 h en memoria. Cabeceras login-customer-id (la MCC) y developer-token si está guardado. Único archivo con la dirección de la API (barrera en las pruebas). Cada consulta suma una operación al día del Pacífico, solo si cabe en el techo de su clase (lote 3A); al llegar al tope propio no se pide más hasta el día siguiente. «RESOURCE_EXHAUSTED» (cupo del día) no se reintenta; «RESOURCE_TEMPORARILY_EXHAUSTED», 429 y 5xx sí. No existe ninguna función que cambie una cuenta.',
+    code: 'lib/ads/oauth.ts: estado firmado con AUTH_SECRET sin valor de reserva (cuenta + persona, 10 min), PKCE S256 con el verificador en cookie httpOnly solo para la ruta de vuelta, permisos adwords + openid email, sin include_granted_scopes; se comprueba que el permiso concedido incluye Google Ads; correo del id_token. client.ts: un ÚNICO envoltorio de fetch con 4 destinos permitidos (searchStream, listAccessibleCustomers, mutate con prueba y oauth2 token/revocar); los secretos OAuth en un WeakMap privado; el token de acceso en memoria y su función sin exportar; login-customer-id por cuenta con rutas de reserva (si Google dice «sin permiso» por esa MCC, se prueba la siguiente y se recuerda). Cupo por clase (lote 3A). Barreras en tests/arquitectura-guardrails.test.ts.',
     tables: ['ads_settings', 'ads_api_usage']
   },
   {
     id: 'ads-descubrir',
     lane: 'Descargar',
-    name: 'Cuentas de la MCC y vínculo con la ficha',
+    name: 'Cuentas que ve el correo, elegir cuentas y vínculo con la ficha',
     description:
-      'Trabajo «ads.descubrir»: lista las cuentas finales bajo la MCC (sin sub-MCC ni cuentas de prueba; las canceladas se guardan sin seguir) y vincula cada una con el cliente cuya ficha tiene esa cuenta en «Webs y cuentas → Google Ads». Si dos fichas reclaman la misma cuenta, no se vincula y se avisa en Ajustes. Da de alta o apaga los procesos de cada cuenta y encola el histórico de las nuevas.',
+      'Trabajo «ads.descubrir». Con «Conectar con Google» (30 nov 2026): pide a Google las cuentas a las que el correo tiene acceso directo (customers:listAccessibleCustomers) y, de cada una, su jerarquía entera; guarda lo que ve (sin cuentas de prueba ni canceladas) con la MCC por la que se entra a cada una y las rutas de reserva (gestora de arriba primero, después id menor, acceso directo al final). En «Elegir cuentas» (buscador y casillas) una persona marca las de los clientes y pulsa «Guardar conexión»: esas se siguen; las desmarcadas dejan de seguirse (nada se borra); las seguidas que el correo ya no ve se dicen. Con la clave JSON (Avanzado), como antes: las cuentas finales bajo la MCC. En los dos casos vincula cada cuenta con el cliente cuya ficha la tiene en «Webs y cuentas → Google Ads» (si dos fichas la reclaman, no se vincula y se avisa).',
     status: 'built',
     file: 'lib/ads/sync.ts',
     when: 'Cada 24 h por la cola de trabajos, y al pulsar «Descargar ahora».',
     ai: 'Nada.',
-    code: 'El id se normaliza a 10 dígitos al comparar. El vínculo «desde la ficha» se recalcula cada vez; el manual se respeta. Las cuentas simuladas nunca se vinculan a clientes. El nivel A/B/C es del cliente (ads_clients), no de la cuenta.',
-    tables: ['ads_accounts', 'ads_clients', 'ads_sync_state', 'client_assets']
+    code: 'lib/ads/oauth-discovery.ts y oauth-rules.ts (planDiscovery: rutas deterministas, mainManager: la MCC principal para la sonda y Salud). Hasta 60 cuentas con acceso directo (cada una, una consulta de la clase «descubrir»). El id se normaliza a 10 dígitos al comparar. El vínculo «desde la ficha» se recalcula cada vez; el manual se respeta. Las cuentas simuladas nunca se vinculan a clientes. El nivel A/B/C es del cliente (ads_clients), no de la cuenta.',
+    tables: ['ads_accounts', 'ads_oauth_discovery', 'ads_clients', 'ads_sync_state', 'client_assets']
   },
   {
     id: 'ads-estructura',
@@ -495,48 +495,48 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
   {
     id: 'ads-escritura-cliente',
     lane: 'Escribir',
-    name: 'Escritura acotada: lista blanca, credencial propia y registro',
+    name: 'Escritura acotada: solo con confirmación humana (plan, billete y prueba)',
     description:
-      'La única vía de escritura en Google Ads (paquete C, aprobado por Enric el 29 nov): UNA petición «googleAds:mutate» por escritura (todo o nada), primero en «validateOnly» y después la real. Una lista blanca rechaza todo lo que no sea crear listas «[Kijutech] Negativas · <campaña>», vincularlas a su campaña, añadir o quitar negativas en ellas y pausar o reanudar una campaña. Va con OTRA cuenta de servicio (la de lectura nunca se sube de rol). Todo apagado por defecto: interruptor general, por capacidad («negativas con un clic», «pausa de emergencia») y por cuenta (pide la fecha en que se avisó al cliente). Cada escritura queda en el registro con qué, quién, qué aprobación, la respuesta y cómo deshacerla.',
+      'Desde el 30 nov 2026, Enric: «ningún cambio en Google Ads sin confirmación previa; la IA nunca; de momento solo humanos modifican». Cada escritura va en dos pasos de la MISMA persona: «Preparar…» (el servidor lee lo de ahora, pasa todas las barreras, arma las operaciones exactas y las guarda como plan de 10 min; la pantalla lo enseña en palabras) y «Confirmar» (vuelve a pasar las barreras rehaciendo el plan: si saldría distinto, no escribe; si sale igual, gasta un billete de un solo uso y ejecuta LO GUARDADO). Sin billete, `googleAds:mutate` no sale: se bloquea, queda en el registro de errores y avisa a Enric. La lista blanca sigue (listas «[Kijutech] Negativas», sus negativas y pausar o reanudar una campaña). Con «Conectar con Google» escribe con ese mismo permiso; sin él, con la cuenta de servicio de escritura de «Avanzado». Todo apagado por defecto; interruptores, personas que pueden confirmar y cuentas solo los cambia el superadministrador. Cada escritura queda en el registro con quién la confirmó y el billete.',
     status: 'built',
     file: 'lib/ads/write-rules.ts',
-    when: 'En cada escritura (negativas, deshacer, pausa y reanudación).',
-    ai: 'Nada.',
-    code: 'checkMutateOperations (lista blanca por cuenta); runMutate en client.ts (partialFailure falso, cupo por operación, sin reintento si no se sabe si se aplicó → «incierta»); una escritura en marcha por cuenta y carril (índice único); «enviando» de más de 10 min pasa a «incierta». En simulado responde un estado en memoria y nunca sale a internet.',
-    tables: ['ads_write_settings', 'ads_write_accounts', 'ads_write_log', 'ads_api_usage']
+    when: 'Al preparar y al confirmar cada escritura (negativas, deshacer, pausa y reanudación).',
+    ai: 'Nada: la IA no puede crear planes ni billetes (barrera estática: ni lib/ai, ni lib/agentes, ni lib/operaciones, ni lib/core, ni el planificador, ni los avisos, ni el bot llegan a lib/ads/writes.ts, write-actions.ts ni write-confirm.ts).',
+    code: 'write-confirm.ts (createWritePlan: solo lo importa write-actions.ts); write-ticket.ts (consumeConfirmation: UPDATE atómico por cuenta, huella sha256 de las operaciones, sin caducar y sin gastar; solo lo llama client.ts); client.ts (consumeWriteTicket fabrica la prueba: clase privada registrada en un WeakSet, vale para una validación y UNA escritura real de esa cuenta y esas operaciones; se gasta antes y fuera de los reintentos); checkMutateOperations (lista blanca); runMutate (partialFailure falso, cupo por operación, sin reintento si no se sabe si se aplicó → «incierta»); una escritura en marcha por cuenta y carril; «enviando» de más de 10 min pasa a «incierta». En simulado se exige igual y nunca sale a internet.',
+    tables: ['ads_write_settings', 'ads_write_accounts', 'ads_write_log', 'ads_write_confirmations', 'ads_api_usage']
   },
   {
     id: 'ads-escritura-negativas',
     lane: 'Escribir',
-    name: 'Negativas con un clic y deshacer (decisión 9)',
+    name: 'Negativas aprobadas y deshacer, con confirmación (decisión 9)',
     description:
-      'En el lote de términos, «Aplicar en Google Ads» las negativas aprobadas de UNA cuenta. En el servidor: persona en la lista de quienes pueden escribir, todas aprobadas por una persona hace ≤ 14 días y de un lote abierto, ninguna toca un término protegido (lista «protegidos», marca, cualquier término con conversiones, palabras clave activas leídas en vivo), solo campañas de Búsqueda, listas de la herramienta intactas y ≥ 5 plazas libres de listas. «Deshacer» quita exactamente lo que creó (lo que siga existiendo) y la propuesta queda «sacada». El cierre por historial ignora lo que hizo la herramienta.',
+      'En el lote de términos, «Preparar … para Google Ads» las negativas aprobadas de UNA cuenta: se enseña campaña por campaña qué se va a escribir y solo se escribe al «Confirmar» (desde el 30 nov). En el servidor: persona en la lista de quienes pueden escribir, todas aprobadas por una persona hace ≤ 14 días y de un lote abierto, ninguna toca un término protegido (lista «protegidos», marca, cualquier término con conversiones, palabras clave activas leídas en vivo), solo campañas de Búsqueda, listas de la herramienta intactas y ≥ 5 plazas libres de listas. «Deshacer» quita exactamente lo que creó (lo que siga existiendo) y la propuesta queda «sacada». El cierre por historial ignora lo que hizo la herramienta.',
     status: 'built',
     file: 'lib/ads/writes.ts',
-    when: 'Al pulsar «Aplicar en Google Ads» o «Deshacer» en el lote de términos.',
-    ai: 'Nada (la IA solo propuso; aprobó una persona).',
-    code: 'applyNegatives / undoNegatives; negativeConflicts y checkApplyRequest (write-rules.ts); lecturas en vivo de write-queries.ts. Mejoras D7 y D8: solo riesgo R1; las R2 (frases que a veces venden, cola larga del juez, fragmentos) se rechazan en el servidor y la pantalla las manda a la lista para pegar.',
+    when: 'Al pulsar «Preparar…» o «Deshacer…» en el lote de términos, y después «Confirmar».',
+    ai: 'Nada (la IA solo propuso; aprobó una persona y otra confirma la escritura).',
+    code: 'planNegatives / planUndo y executeConfirmed (writes.ts); negativeConflicts y checkApplyRequest (write-rules.ts); lecturas en vivo de write-queries.ts. Mejoras D7 y D8: solo riesgo R1; las R2 (frases que a veces venden, cola larga del juez, fragmentos) se rechazan en el servidor y la pantalla las manda a la lista para pegar.',
     tables: ['ads_write_log', 'ads_write_lists', 'ads_term_proposals', 'ads_term_batches']
   },
   {
     id: 'ads-escritura-pausa',
     lane: 'Escribir',
-    name: 'Pausa de emergencia por página caída (decisión 10a)',
+    name: 'Pausa de emergencia por página caída: la herramienta SOLO PROPONE (decisión 10a)',
     description:
-      'Tarea del planificador «ads pausa de emergencia» (cada 5 min). Pausa una campaña SOLO si todas sus URL con gasto y todas sus URL finales vigentes (leídas en vivo) están caídas y confirmadas dos veces, otra petición ahora mismo y una sonda como navegador lo confirman (sin firmas de cortafuegos), gastó ayer u hoy, nuestro rastreador está sano (menos de la mitad de páginas fallando en 2 h y la URL de control responde) y la campaña está activa. Tope de campañas al día. Aviso por Telegram. Se reanuda sola con dos comprobaciones buenas seguidas y otra en el momento, si nadie más la ha tocado (historial en vivo: solo cuenta como nuestro el correo de la cuenta de servicio de escritura). Si una persona la reactiva, no se vuelve a pausar por ese incidente. A los 7 días deja de intentarlo. «Reanudar» a mano (admin) funciona aunque las escrituras estén apagadas.',
+      'Tarea del planificador «ads pausa de emergencia» (cada 5 min). Desde el 30 nov 2026 solo propone, nunca escribe: crea una PROPUESTA de pausar una campaña cuando todas sus URL con gasto y todas sus URL finales vigentes (leídas en vivo) están caídas y confirmadas dos veces, otra petición ahora mismo y una sonda como navegador lo confirman (sin firmas de cortafuegos), gastó ayer u hoy, nuestro rastreador está sano y la campaña está activa; avisa por Telegram con un ENLACE al panel (nunca un botón que ejecute). En Ajustes → Escrituras, una persona de la lista pulsa «Pausar campaña…», ve el plan (se comprueba otra vez que la página sigue caída) y confirma. Cuando la página vuelve (dos comprobaciones buenas y otra en el momento, nadie más tocó la campaña) propone reanudar; también se confirma a mano. Las pausas activas que dejó la versión anterior pasan a propuesta de reanudar. Una propuesta de pausar caduca si la página vuelve o a las 24 h. Coste aceptado: una página caída de madrugada sigue gastando hasta que alguien confirme. Además vigila los cambios hechos por la API con el correo conectado que la herramienta no tiene en su registro (aviso, no alarma).',
     status: 'built',
-    file: 'lib/ads/writes.ts',
-    when: 'Tarea del planificador «ads pausa de emergencia», cada 5 min (líder).',
+    file: 'lib/ads/pause-proposals.ts',
+    when: 'Tarea del planificador «ads pausa de emergencia», cada 5 min (líder): solo propone. La pausa y la reanudación, cuando una persona confirma.',
     ai: 'Nada.',
-    code: 'pausePlan, currentUrlsAllDown, probeVerdict, trackerHealthy, nextOkChecks, otherAuthor y resumeVerdict (write-rules.ts). Nunca pausa por otra causa (gasto, rechazos o conversiones).',
-    tables: ['ads_emergency_pauses', 'ads_write_log', 'ads_landing_urls']
+    code: 'proposeEmergencyPauses (pause-proposals.ts, no importa nada que escriba); pausePlan, currentUrlsAllDown, probeVerdict, trackerHealthy, nextOkChecks, otherAuthor (nuestro = mismo correo Y por la API) y resumeVerdict (write-rules.ts); planPause / planResume y executeConfirmed (writes.ts). La migración 0098 apagó el interruptor para que volver al código anterior no pause solo. Nunca propone pausar por otra causa (gasto, rechazos o conversiones).',
+    tables: ['ads_pause_proposals', 'ads_emergency_pauses', 'ads_write_log', 'ads_landing_urls', 'ads_change_events']
   },
   {
     id: 'ads-escritura-tope-mcc',
     lane: 'Escribir',
     name: 'Tope de gasto en la MCC (decisión 10b, script de Google Ads)',
     description:
-      'Script de Google Ads que instala Enric en la MCC (no la herramienta): cada hora, si el gasto de hoy de una cuenta supera su tope en euros, pausa sus campañas activas, les pone la etiqueta «Kijutech tope de gasto», envía un correo y no reanuda nunca solo. Viene en MODO_PRUEBA. Funciona aunque la herramienta esté caída. Instrucciones en docs/ads/SCRIPT-TOPE-GASTO.md.',
+      'Script de Google Ads que instala Enric A MANO en la MCC (la herramienta no lo instala ni lo ejecuta; M4 de la auditoría del 30 nov): cada hora, si el gasto de hoy de una cuenta supera su tope en euros, pausa sus campañas activas, les pone la etiqueta «Kijutech tope de gasto», envía un correo y no reanuda nunca solo. Viene en MODO_PRUEBA. Funciona aunque la herramienta esté caída. Instrucciones en docs/ads/SCRIPT-TOPE-GASTO.md.',
     status: 'built',
     file: 'scripts/google-ads/tope-gasto-mcc.js',
     when: 'Cada hora, dentro de Google Ads (cuando Enric lo instale).',

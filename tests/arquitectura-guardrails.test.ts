@@ -200,6 +200,102 @@ describe('barreras de arquitectura: Google Ads', () => {
       .map(rel);
     expect(callers).toEqual(['lib/ads/writes.ts']);
   });
+
+  // --- 30 nov 2026: «Conectar con Google» (OAuth) y bloqueo de escrituras sin confirmación humana (diseño «Conexión OAuth
+  // y bloqueo de escrituras», auditoría Opus). Enric: «la IA nunca; de momento solo humanos modifican».
+
+  it('I1: un único fetch en el cliente de Ads, con la lista exacta de destinos; la prueba y el token no se exportan', () => {
+    const src = read(path.join(ROOT, ADS_CLIENT));
+    // Un solo `fetch(` (dentro de `adsFetch`): todo lo demás sale por ese envoltorio.
+    expect([...src.matchAll(/(?<![\w.])fetch\(/g)].length).toBe(1);
+    expect(src).toMatch(/async function adsFetch\(/);
+    const allowed = src.slice(src.indexOf('const ALLOWED'), src.indexOf('export const ADS_ALLOWED_DESTINATIONS'));
+    expect([...allowed.matchAll(/re: \//g)].length).toBe(4);
+    for (const dest of ['googleAds:searchStream', 'customers:listAccessibleCustomers', 'googleAds:mutate', 'oauth2\\.googleapis\\.com']) expect(allowed).toContain(dest);
+    // `mutate` solo con una prueba que fabrica `consumeWriteTicket` (clase privada en un WeakSet), nunca un booleano.
+    expect(src).toMatch(/^class WriteProof \{/m);
+    expect(src).not.toMatch(/export (default )?class WriteProof/);
+    expect(src).toMatch(/new WeakSet<WriteProof>\(\)/);
+    expect(src).toMatch(/rule\.kind === 'escribir' && !\(proof instanceof WriteProof && PROOFS\.has\(proof\)\)/);
+    // La función que da el token de acceso NO se exporta.
+    expect(src).not.toMatch(/export (async )?function (oauthAccessToken|serviceAccountToken|authorization)\b/);
+  });
+
+  it('I1: nadie fuera del cliente y de los ajustes lee el refresh token de Ads ni llama a oauth2 para Ads', () => {
+    const readers = appCode()
+      .filter((f) => /oauthRefreshToken|oauth_refresh_token/.test(read(f)))
+      .map(rel)
+      .sort();
+    // schema.ts declara la columna; settings.ts la cifra, la descifra para montar la conexión y la revoca.
+    expect(readers).toEqual(['lib/ads/settings.ts', 'lib/db/schema.ts']);
+    // En el módulo Ads y sus rutas, solo client.ts habla con oauth2.googleapis.com. Excepción con motivo: rules.ts solo
+    // comprueba que el token_uri de una clave JSON es de Google (no hace ninguna petición).
+    const callers = appCode()
+      .filter((f) => /^(lib\/ads|app\/api\/ads)\//.test(rel(f)) && /oauth2\.googleapis\.com/.test(read(f)))
+      .map(rel)
+      .sort();
+    expect(callers).toEqual(['lib/ads/client.ts', 'lib/ads/rules.ts']);
+  });
+
+  it('G2: solo las acciones de escritura (una persona en el panel) crean planes; solo el cliente gasta billetes', () => {
+    // Quien la importa o la llama (no quien solo la nombra en un texto, como el Mapa Visual).
+    const uses = (name: string) => new RegExp(`\\b${name}\\s*\\(|import\\s*\\{[^}]*\\b${name}\\b`);
+    const users = (name: string, except: string[]) =>
+      appCode()
+        .filter((f) => !except.includes(rel(f)) && uses(name).test(read(f)))
+        .map(rel)
+        .sort();
+    expect(users('createWritePlan', ['lib/ads/write-confirm.ts'])).toEqual(['lib/ads/write-actions.ts']);
+    expect(users('consumeConfirmation', ['lib/ads/write-ticket.ts'])).toEqual(['lib/ads/client.ts']);
+    expect(users('consumeWriteTicket', [ADS_CLIENT])).toEqual(['lib/ads/writes.ts']);
+    // Nadie carga esos módulos con un import dinámico (que se saltaría la comprobación de arriba).
+    expect(appCode().filter((f) => /import\(\s*'@\/lib\/ads\/(write-confirm|write-ticket|writes|write-actions)'/.test(read(f))).map(rel)).toEqual([]);
+    // Las acciones de escritura solo las usan pantallas (app/): ningún módulo de lib/ las llama.
+    expect(appCode().filter((f) => !/^app\//.test(rel(f)) && /from '@\/lib\/ads\/write-actions'/.test(read(f))).map(rel)).toEqual([]);
+  });
+
+  it('I5: ni el planificador, ni la IA, ni los avisos, ni el bot llegan (ni de lejos) a lo que escribe en Google Ads', () => {
+    // Grafo de importaciones dentro de lib/ (estáticas y dinámicas). Desde estos puntos de entrada no se puede llegar a
+    // writes.ts, write-actions.ts ni write-confirm.ts (el creador de planes).
+    const FORBIDDEN = ['lib/ads/writes.ts', 'lib/ads/write-actions.ts', 'lib/ads/write-confirm.ts'];
+    const deps = (file: string): string[] => {
+      const src = read(path.join(ROOT, file));
+      return [...src.matchAll(/(?:from |import\()\s*'@\/(lib\/[\w/.-]+)'/g)]
+        .map((m) => m[1])
+        .flatMap((p) => [`${p}.ts`, `${p}.tsx`, `${p}/index.ts`])
+        .filter((p) => fs.existsSync(path.join(ROOT, p)));
+    };
+    const reach = (start: string): Set<string> => {
+      const seen = new Set<string>([start]);
+      const queue = [start];
+      while (queue.length) for (const d of deps(queue.shift()!)) if (!seen.has(d)) (seen.add(d), queue.push(d));
+      return seen;
+    };
+    const ads = (f: string) => /^lib\/ads\/(register|pause-proposals|alerts|avisos[\w-]*|plan-tool|[\w-]*-ai|[\w-]*-evals)\.ts$/.test(f);
+    const entries = appCode()
+      .map(rel)
+      .filter((f) => /^lib\/(ai|agentes|operaciones|core)\//.test(f) || ads(f) || (/^lib\//.test(f) && /x:ads:/.test(read(path.join(ROOT, f)))));
+    expect(entries).toContain('lib/ads/register.ts');
+    expect(entries).toContain('lib/ads/pause-proposals.ts');
+    const fallos: string[] = [];
+    for (const e of entries) for (const f of FORBIDDEN) if (reach(e).has(f)) fallos.push(`${e} → ${f}`);
+    expect(fallos).toEqual([]);
+    // Y ninguno llama directamente a lo que escribe.
+    expect(entries.filter((e) => /\b(runMutate|consumeWriteTicket|executeConfirmed|createWritePlan)\(/.test(read(path.join(ROOT, e))))).toEqual([]);
+  });
+
+  it('G1: Integraciones de Agentes no pide include_granted_scopes y rechaza un token con el permiso de Google Ads; Ads tampoco lo pide', () => {
+    const integ = read(path.join(ROOT, 'lib/agentes/integrations.ts'));
+    expect(integ).not.toMatch(/include_granted_scopes['"]?\s*[:,=]/);
+    // Definida y usada al canjear el código y al renovar el acceso.
+    expect([...integ.matchAll(/hasForbiddenScope\(/g)].length).toBeGreaterThanOrEqual(3);
+    expect(read(path.join(ROOT, 'lib/ads/oauth.ts'))).not.toMatch(/include_granted_scopes['"]?\s*[:,=]/);
+  });
+
+  it('M5: la subida de conversiones (Data Manager) nunca usa la conexión OAuth de Ads', () => {
+    // Su credencial es otra cuenta de servicio (lead-store); nunca la conexión de Google Ads ni su asa OAuth.
+    for (const f of ['lib/ads/datamanager.ts', 'lib/ads/lead-upload.ts']) expect(read(path.join(ROOT, f)), f).not.toMatch(/oauthHandle|oauthRefresh|oauthEmail|connectionFor|ADWORDS_SCOPE|from '@\/lib\/ads\/(client|settings|oauth)'/);
+  });
 });
 
 // ---------------------------------------------------------------------------------------------------------------

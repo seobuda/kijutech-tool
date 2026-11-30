@@ -4,6 +4,7 @@
 //  - Las barreras de las negativas con un clic (`negativeConflicts`, `checkApplyRequest`).
 //  - Qué campañas pausar por página caída y cuándo reanudarlas (`pausePlan`, `resumeVerdict`, `firewallSuspect`).
 // Nada de aquí habla con Google ni con la base de datos.
+import { createHash } from 'node:crypto';
 import { negativeBlocks, normTerm } from '@/lib/ads/term-rules';
 
 // --- Lista blanca de escrituras ---------------------------------------------------------------------------------------
@@ -274,18 +275,45 @@ export function nextOkChecks(prev: Record<string, { ok: number; seenAt: string |
 }
 
 /**
- * ¿La tocó alguien más desde la pausa? Solo cuenta como nuestro un cambio hecho con el correo de la cuenta de servicio de
- * escritura (E.11 G4): un script (también el del tope 10b), una regla automática o una persona son «otro autor».
+ * ¿La tocó alguien más desde la pausa? Solo cuenta como nuestro un cambio hecho con el correo con el que escribe la
+ * herramienta Y por la API (`client_type = GOOGLE_ADS_API`; I2 de la auditoría del 30 nov). Con la conexión OAuth ese
+ * correo es el de una persona (Enric): lo que él cambie a mano desde la interfaz, desde Editor o con un script sale con
+ * otro `client_type` y es «otro autor», igual que un script (también el del tope 10b), una regla automática u otra persona.
  */
 export function otherAuthor(changes: { userEmail: string | null; clientType: string | null }[], ourEmail: string | null): string | null {
   const own = (ourEmail ?? '').toLowerCase();
   for (const c of changes) {
     const e = (c.userEmail ?? '').toLowerCase();
-    if (own && e === own) continue;
+    if (own && e === own && String(c.clientType ?? '').toUpperCase() === 'GOOGLE_ADS_API') continue;
+    if (own && e === own) return `${c.userEmail} (a mano, no la herramienta)`;
     return c.userEmail || c.clientType || 'alguien';
   }
   return null;
 }
+
+// --- Billete de confirmación (30 nov 2026, G2 de la auditoría) -------------------------------------------------------
+
+/** JSON canónico (claves ordenadas): dos listas de operaciones iguales dan siempre el mismo texto. */
+export function canonicalJson(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canonicalJson).join(',')}]`;
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    return `{${Object.keys(o)
+      .filter((k) => o[k] !== undefined)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${canonicalJson(o[k])}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(v ?? null);
+}
+
+/** Huella (sha256) de las operaciones EXACTAS de un plan: el billete solo vale para esas. */
+export function opsHash(operations: unknown): string {
+  return createHash('sha256').update(canonicalJson(operations)).digest('hex');
+}
+
+/** Minutos que vale un plan guardado al «Aplicar» antes de tener que volver a prepararlo. */
+export const PLAN_TTL_MINUTES = 10;
 
 export type ResumeVerdict = { action: 'esperar' | 'reanudar' | 'no_reanudar' | 'anulada' | 'caducada'; reason: string };
 

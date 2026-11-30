@@ -141,7 +141,10 @@ export async function adsHealth(tenantId: string): Promise<ModuleCheck[]> {
       detail: `${s.usage.operations} de ${s.usage.budget} operaciones hoy (día del Pacífico).${watchDeferred ? ` ${watchDeferred} operación${watchDeferred === 1 ? '' : 'es'} de vigilancia (latido, métricas o cambios) aplazada${watchDeferred === 1 ? '' : 's'} por cupo: la vigilancia va con retraso.` : ''}`,
       recommendation: watchDeferred ? 'Mira en Ajustes de Google Ads qué gastó el cupo hoy (pulsar «Descargar ahora» varias veces lo gasta); si se repite, sube el tope o pide el acceso Basic.' : 'Si se repite, sube el tope en Ajustes de Google Ads o pide el acceso Basic (los pasos 3-4 lo necesitan).'
     });
-  if (settings.authMode === 'service_account' && settings.credentialsAddedAt) {
+  // 30 nov 2026: la conexión «Conectar con Google» caducada (Google ya no acepta el permiso) deja todo ciego.
+  if (settings.connectionKind === 'oauth' && settings.oauthStatus === 'caducada')
+    checks.push({ key: 'ads-oauth', label: 'Google Ads: conexión con Google', status: 'critico', detail: settings.oauthError ?? 'La conexión con Google ha caducado.', recommendation: 'Ajustes de Google Ads → Conexión → «Reconectar». Si pasa cada 7 días, la app de Google Cloud está en modo «Prueba»: publícala (o hazla «Interna» si el proyecto es del Workspace de la agencia).' });
+  if (settings.authMode === 'service_account' && settings.connectionKind !== 'oauth' && settings.credentialsAddedAt) {
     const age = Math.floor((now.getTime() - settings.credentialsAddedAt.getTime()) / 86_400_000);
     if (age >= 300) checks.push({ key: 'ads-clave', label: 'Google Ads: clave de la cuenta de servicio', status: 'aviso', detail: `La clave tiene ${age} días.`, recommendation: 'Crea una clave nueva en Google Cloud, pégala en Ajustes de Google Ads y borra la antigua en la consola.' });
   }

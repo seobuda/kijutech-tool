@@ -1,8 +1,8 @@
 import Link from 'next/link';
-import { ArrowLeft, BellRing, Eye, ListChecks, Medal, Settings } from 'lucide-react';
+import { ArrowLeft, BellRing, Eye, ListChecks, Medal, Plug, Settings } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { EmptyState, PageContainer, PageHeader, Section } from '@/components/ui/page';
-import { requirePagePermission } from '@/lib/auth/permissions';
+import { getTenantRoleNames, requirePagePermission, roleAllows } from '@/lib/auth/permissions';
 import { settingsView } from '@/lib/ads/access';
 import { AjustesView } from './ajustes-view';
 import { AlertasView } from './alertas-view';
@@ -21,12 +21,14 @@ import { CalibracionView } from './calibracion-view';
 
 export const dynamic = 'force-dynamic';
 
-// Google Ads · Ajustes (solo admin): conexión (clave de la cuenta de servicio o «SIM», MCC, token de desarrollador
-// opcional, versión de la API), «Probar conexión», descarga y la lista de cuentas con su cliente y su nivel. Las
-// credenciales nunca llegan al navegador: solo si están guardadas y una pista enmascarada.
+// Google Ads · Ajustes (solo admin): conexión (resumen y enlace a «Conexión con Google y cuentas»; la clave JSON, la MCC,
+// el token de desarrollador y la versión de la API en «Avanzado»), «Probar conexión», descarga y la lista de cuentas con
+// su cliente y su nivel. Las credenciales nunca llegan al navegador: solo si están guardadas y una pista enmascarada.
 export default async function AdsAjustesPage() {
   const user = await requirePagePermission('admin');
-  const [view, golden, summary, writes, compat, quota] = await Promise.all([settingsView(user.tenantId), listGoldenCases(user.tenantId, { limit: 50 }), goldenSummary(user.tenantId), writesAdminView(user.tenantId), compatView(user.tenantId), quotaView(user.tenantId)]);
+  // 30 nov 2026: la conexión y las escrituras solo las cambia el superadministrador (el servidor lo comprueba igual).
+  const canManage = roleAllows(await getTenantRoleNames(user.id), 'users');
+  const [view, golden, summary, writes, compat, quota] = await Promise.all([settingsView(user.tenantId), listGoldenCases(user.tenantId, { limit: 50 }), goldenSummary(user.tenantId), writesAdminView(user.tenantId, user.id), compatView(user.tenantId), quotaView(user.tenantId)]);
   const calibration = await calibrationView(user.tenantId);
   const kinds = Object.entries(KIND_INFO)
     .sort((a, b) => a[1].n - b[1].n)
@@ -36,9 +38,15 @@ export default async function AdsAjustesPage() {
       <PageHeader
         icon={Settings}
         title="Ajustes de Google Ads"
-        description="Conexión con la MCC de la agencia (solo lectura), descarga de los datos, cuentas que se siguen, avisos y umbrales de las reglas, y las pocas escrituras permitidas en Google Ads (apagadas por defecto)."
+        description="Conexión con Google, descarga de los datos, cuentas que se siguen, avisos y umbrales de las reglas, y las pocas escrituras permitidas en Google Ads (apagadas por defecto y siempre confirmadas por una persona)."
         actions={
           <div className="flex flex-wrap gap-2">
+            {/* 30 nov 2026: «Conectar con Google» y elegir las cuentas. */}
+            <Button asChild size="sm">
+              <Link href="/dashboard/ads/ajustes/conexion">
+                <Plug aria-hidden /> Conexión con Google
+              </Link>
+            </Button>
             {/* Avisos y tareas (29 nov 2026): quién recibe cada aviso, por dónde, y las tareas con aprobación. */}
             <Button asChild variant="outline" size="sm">
               <Link href="/dashboard/ads/ajustes/avisos">
@@ -106,7 +114,7 @@ export default async function AdsAjustesPage() {
       </Section>
       </div>
       <div id="escrituras" className="scroll-mt-4">
-        <EscriturasView view={writes} simulated={view.settings.authMode === 'sim'} />
+        <EscriturasView view={writes} simulated={view.settings.authMode === 'sim'} canManage={canManage} />
       </div>
     </PageContainer>
   );

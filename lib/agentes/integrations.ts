@@ -739,8 +739,21 @@ export function verifyState(state: string, maxAgeMs = 15 * 60_000): { tenantId: 
 }
 
 export function googleAuthUrl(clientId: string, state: string): string {
-  const q = new URLSearchParams({ client_id: clientId, redirect_uri: googleRedirectUri(), response_type: 'code', scope: GOOGLE_SCOPES.join(' '), access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true', state });
+  // 30 nov 2026 (G1 de la auditoría de la conexión de Google Ads): sin `include_granted_scopes`, para que este token nunca
+  // arrastre permisos concedidos a otra app del mismo proyecto (p. ej. el de Google Ads, que puede escribir).
+  const q = new URLSearchParams({ client_id: clientId, redirect_uri: googleRedirectUri(), response_type: 'code', scope: GOOGLE_SCOPES.join(' '), access_type: 'offline', prompt: 'consent', state });
   return `https://accounts.google.com/o/oauth2/v2/auth?${q}`;
+}
+
+/**
+ * 30 nov 2026 (G1): las integraciones de Agentes son de solo lectura. Un token que traiga el permiso de Google Ads
+ * (`…/auth/adwords`, que puede escribir) se rechaza: ni se guarda ni se usa. Google Ads tiene su propia conexión (lib/ads).
+ */
+export const ADWORDS_SCOPE_FORBIDDEN = 'https://www.googleapis.com/auth/adwords';
+export function hasForbiddenScope(scope: string | undefined | null): boolean {
+  return String(scope ?? '')
+    .split(/\s+/)
+    .includes(ADWORDS_SCOPE_FORBIDDEN);
 }
 
 export async function exchangeGoogleCode(creds: Record<string, string>, code: string): Promise<{ refreshToken: string | null; error?: string }> {
@@ -750,7 +763,8 @@ export async function exchangeGoogleCode(creds: Record<string, string>, code: st
     body: new URLSearchParams({ code, client_id: creds.clientId, client_secret: creds.clientSecret, redirect_uri: googleRedirectUri(), grant_type: 'authorization_code' }),
     signal: AbortSignal.timeout(20_000)
   });
-  const json = (await res.json().catch(() => ({}))) as { refresh_token?: string; error?: string };
+  const json = (await res.json().catch(() => ({}))) as { refresh_token?: string; scope?: string; error?: string };
+  if (hasForbiddenScope(json.scope)) return { refreshToken: null, error: 'permiso_google_ads_no_permitido' };
   return { refreshToken: json.refresh_token ?? null, error: json.error };
 }
 
@@ -767,7 +781,12 @@ async function googleAccessToken(tenantId: string): Promise<string> {
     body: new URLSearchParams({ client_id: creds.clientId, client_secret: creds.clientSecret, refresh_token: creds.refreshToken, grant_type: 'refresh_token' }),
     signal: AbortSignal.timeout(20_000)
   });
-  const json = (await res.json().catch(() => ({}))) as { access_token?: string; expires_in?: number; error?: string };
+  const json = (await res.json().catch(() => ({}))) as { access_token?: string; expires_in?: number; scope?: string; error?: string };
+  // G1: un acceso con el permiso de Google Ads no se usa aquí (las integraciones son de solo lectura).
+  if (hasForbiddenScope(json.scope)) {
+    await markIntegration(tenantId, 'google', false, 'Google: la conexión trae el permiso de Google Ads, que aquí no se permite. Vuelve a conectar en Agentes → Integraciones.');
+    throw new Error('Google: la conexión de Integraciones trae el permiso de Google Ads y no se usa (vuelve a conectar en Agentes → Integraciones)');
+  }
   if (!json.access_token) {
     await markIntegration(tenantId, 'google', false, `Google: ${json.error ?? res.status}`);
     throw new Error(`Google: ${json.error ?? 'no se pudo renovar el acceso'} (vuelve a conectar en Agentes → Integraciones)`);

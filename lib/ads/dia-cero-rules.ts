@@ -60,7 +60,10 @@ export type DayZeroFacts = {
   /** Solo si `BASE_URL` es una dirección http(s) y su servidor (sin ruta). */
   baseUrlHost: string | null;
   /** `mode`: con qué credencial se hizo la prueba (null en las guardadas antes del lote final). */
-  lastTest: { at: string; ok: boolean; message: string; mode: 'sim' | 'service_account' | null } | null;
+  lastTest: { at: string; ok: boolean; message: string; mode: 'sim' | 'service_account' | 'oauth' | null } | null;
+  /** 30 nov 2026: cómo se conecta de verdad («Conectar con Google» o la clave JSON de Avanzado) y con qué correo. */
+  connectionKind?: 'oauth' | 'service_account' | 'sim' | 'none';
+  oauthEmail?: string | null;
   accounts: { total: number; tracked: number; missingCurrencyOrTz: number };
   /** Cuentas seguidas (del modo actual) con lo que pide la ficha. `hasGestor` null en simulado (no hay fichas). */
   tracked: { name: string; hasClient: boolean; hasGestor: boolean | null; hasCpl: boolean; region: string | null; regionFromFicha: boolean }[];
@@ -161,17 +164,19 @@ const DEFS: Def[] = [
     id: 'credencial',
     phase: 'antes',
     n: '2',
-    title: 'Cuenta de servicio de lectura en la MCC (solo lectura; la de escritura, todavía no)',
-    accept: 'Clave de lectura guardada; la de escritura sin poner.',
+    title: 'Crear el cliente OAuth de Google Ads en Google Cloud y «Conectar con Google»',
+    accept: 'Cliente OAuth propio de Google Ads guardado y conectado con el correo de Enric (la clave JSON de cuenta de servicio queda solo como alternativa en «Avanzado»). Escrituras apagadas.',
     owner: 'enric',
     auto: true,
-    link: { href: `${AJ}#conexion`, label: 'Conexión' },
+    link: { href: `${AJ}/conexion`, label: 'Conexión' },
     eval: (f) =>
       f.authMode === 'sim'
-        ? { status: 'simulado', detail: ['Modo simulado: la credencial es «SIM». El día de la cuenta real se pega la clave JSON de la cuenta de servicio.'] }
-        : f.authMode === 'service_account' && f.hasCredentials
-          ? { status: 'ok', detail: ['Clave de la cuenta de servicio guardada (cifrada).', f.switches.writesEnabled ? 'Ojo: las escrituras están encendidas.' : 'Escrituras apagadas.'] }
-          : { status: 'pendiente', detail: ['Sin clave de lectura.'] }
+        ? { status: 'simulado', detail: ['Modo simulado: la credencial es «SIM». El día de la cuenta real se crea el cliente OAuth de Google Ads y se pulsa «Conectar con Google».'] }
+        : f.connectionKind === 'oauth'
+          ? { status: 'ok', detail: [`Conectado con Google como ${f.oauthEmail ?? 'el correo conectado'} (permiso guardado cifrado).`, f.switches.writesEnabled ? 'Ojo: las escrituras están encendidas (cada cambio sigue necesitando la confirmación de una persona).' : 'Escrituras apagadas.'] }
+          : f.authMode === 'service_account' && f.hasCredentials
+            ? { status: 'ok', detail: ['Conectado con la clave JSON de una cuenta de servicio (alternativa de «Avanzado»).', f.switches.writesEnabled ? 'Ojo: las escrituras están encendidas.' : 'Escrituras apagadas.'] }
+            : { status: 'pendiente', detail: ['Sin conexión: crea el cliente OAuth de Google Ads (guía en Ajustes → Conexión) y pulsa «Conectar con Google».'] }
   },
   {
     id: 'fichas',
@@ -329,17 +334,17 @@ const DEFS: Def[] = [
     id: 'probar',
     phase: 'dia0',
     n: '1',
-    title: 'Pegar la clave y «Probar conexión»',
-    accept: 'Sin error y con la credencial de ahora. Si lo hay, el mensaje dice si es la clave, la MCC, el nivel de acceso (o el token) o el proyecto.',
+    title: '«Conectar con Google», elegir las cuentas y «Probar conexión»',
+    accept: 'Sin error y con la conexión de ahora. Si lo hay, el mensaje dice si es el permiso, la MCC, el nivel de acceso (o el token) o el proyecto.',
     owner: 'enric_claude',
     auto: true,
-    link: { href: `${AJ}#conexion`, label: 'Conexión' },
+    link: { href: `${AJ}/conexion`, label: 'Conexión' },
     eval: (f) => {
       if (!f.lastTest) return { status: 'pendiente', detail: ['Aún no se ha probado la conexión.'] };
       const d = [`${f.lastTest.ok ? 'Bien' : 'Error'}: ${f.lastTest.message}`];
       if (!f.lastTest.ok) return { status: 'revisar', detail: d };
       // Fable D4: una prueba del simulado no vale tras pegar la clave real (ni una sin modo guardado).
-      const mode = f.simulated ? 'sim' : 'service_account';
+      const mode = f.simulated ? 'sim' : f.connectionKind === 'oauth' ? 'oauth' : 'service_account';
       if (f.lastTest.mode !== mode) return { status: 'pendiente', detail: [...d, 'Esa prueba es de otra credencial (o de antes de guardarse con cuál se hizo): vuelve a «Probar conexión».'] };
       return { status: f.simulated ? 'simulado' : 'ok', detail: d };
     }
@@ -348,13 +353,13 @@ const DEFS: Def[] = [
     id: 'descubrir',
     phase: 'dia0',
     n: '2',
-    title: 'Descubrir las cuentas de la MCC',
-    accept: 'Aparecen las de la MCC, sin seguir; moneda y zona horaria en todas.',
+    title: 'Descubrir las cuentas que ve el correo y elegir las de los clientes',
+    accept: 'Aparecen las que ve el correo conectado (de todas sus MCC y las sueltas), cada una con su MCC de acceso; se eligen las de los clientes con «Guardar conexión»; moneda y zona horaria en todas.',
     owner: 'herramienta',
     auto: true,
-    link: { href: `${AJ}#conexion`, label: 'Cuentas' },
+    link: { href: `${AJ}/conexion`, label: 'Elegir cuentas' },
     eval: (f) => {
-      if (!f.accounts.total) return { status: 'pendiente', detail: ['Aún no hay cuentas descargadas de la MCC.'] };
+      if (!f.accounts.total) return { status: 'pendiente', detail: [f.connectionKind === 'oauth' ? 'Aún no se ha elegido ninguna cuenta (Ajustes → Conexión → Elegir cuentas).' : 'Aún no hay cuentas descargadas de la MCC.'] };
       const d = [`${plural(f.accounts.total, 'cuenta', 'cuentas')} de la MCC, ${f.accounts.tracked} seguida${f.accounts.tracked === 1 ? '' : 's'}.`, f.accounts.missingCurrencyOrTz ? `${plural(f.accounts.missingCurrencyOrTz, 'cuenta', 'cuentas')} sin moneda o sin zona horaria.` : 'Todas con moneda y zona horaria.'];
       return { status: f.accounts.missingCurrencyOrTz ? 'revisar' : f.simulated ? 'simulado' : 'ok', detail: d };
     }
@@ -653,7 +658,9 @@ const DEFS: Def[] = [
   { id: 'encender_diagnostico', phase: 'encendido', n: '33', title: 'Semana 5 · Caída de leads con su porqué', accept: 'La calibración dice «listo para encender» y al menos 15 diagnósticos puntuados con el 60 % «acertado».', owner: 'enric_claude', auto: false, link: { href: AJ, label: 'Ajustes' }, eval: gateManual((f) => f.switches.diagnosisEnabled, 'el hallazgo «caída de leads con su porqué»') },
   { id: 'encender_tareas_auto', phase: 'encendido', n: '34', title: 'Semana 6 · Tareas automáticas en los tres hechos', accept: 'Cuatro semanas con al menos el 90 % de las propuestas aprobadas sin cambios.', owner: 'enric_claude', auto: false, link: { href: `${AJ}/avisos`, label: 'Avisos y tareas' }, eval: gateManual((f) => f.switches.autoTasks > 0, 'hay tareas automáticas') },
   { id: 'encender_negativas', phase: 'encendido', n: '35', title: 'Aparte · Negativas con un clic', accept: 'Prueba de punta a punta en una cuenta de la agencia: una sola lista, una sola negativa, deshacer la quita, el doble clic no duplica.', owner: 'enric_claude', auto: false, link: { href: AJ, label: 'Ajustes' }, eval: gateManual((f) => f.switches.negativesEnabled, 'las negativas con un clic') },
-  { id: 'encender_pausa', phase: 'encendido', n: '36', title: 'Aparte · Pausa de emergencia', accept: 'Dos semanas comprobando páginas sin una sola «caída» falsa, y la prueba del cortafuegos (403 al robot) sin pausa. Decide Enric.', owner: 'enric', auto: false, link: { href: AJ, label: 'Ajustes' }, eval: gateManual((f) => f.switches.pauseEnabled, 'la pausa de emergencia') }
+  // 30 nov 2026: la herramienta ya no pausa sola: solo PROPONE y una persona confirma en el panel (coste aceptado: una
+  // página caída de madrugada sigue gastando hasta que alguien confirme).
+  { id: 'encender_pausa', phase: 'encendido', n: '36', title: 'Aparte · Propuestas de pausa de emergencia (la herramienta propone, una persona confirma)', accept: 'Dos semanas comprobando páginas sin una sola «caída» falsa, y la prueba del cortafuegos (403 al robot) sin propuesta. La herramienta nunca pausa sola: avisa con un enlace y una persona confirma en el panel. Decide Enric.', owner: 'enric', auto: false, link: { href: `${AJ}#escrituras`, label: 'Escrituras' }, eval: gateManual((f) => f.switches.pauseEnabled, 'las propuestas de pausa de emergencia') }
 ];
 
 /** Ids de los pasos que se marcan a mano (los demás los calcula la herramienta). */

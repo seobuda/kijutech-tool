@@ -135,6 +135,19 @@ export const Q = {
        customer_client.status, customer_client.manager, customer_client.test_account, customer_client.level
        FROM customer_client WHERE customer_client.level <= 2`
     ),
+  /**
+   * Conexión OAuth (30 nov 2026, I6): la jerarquía ENTERA bajo una cuenta a la que el correo tiene acceso directo (sin el
+   * tope de nivel), pedida con login-customer-id = esa cuenta. Misma clave de cupo que la de arriba (descubrir); el
+   * parámetro `tree` solo lo distingue el modo simulado.
+   */
+  customerClientTree: () =>
+    q(
+      'customer_clients',
+      `SELECT customer_client.id, customer_client.descriptive_name, customer_client.currency_code, customer_client.time_zone,
+       customer_client.status, customer_client.manager, customer_client.test_account, customer_client.level
+       FROM customer_client`,
+      { tree: 1 }
+    ),
   customer: () =>
     q(
       'customer',

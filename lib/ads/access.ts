@@ -9,6 +9,7 @@ import { formatCustomerId } from '@/lib/ads/rules';
 import { connectionFor, loadPublicSettings, type PublicAdsSettings } from '@/lib/ads/settings';
 import { accountTotals, clientLevels, clientNames, getSettingsRow, lastChangeEvents, listAccounts, listClientsForLink } from '@/lib/ads/store';
 import { patchSettingsState } from '@/lib/ads/findings-store';
+import { discoverOAuthAccounts, isOAuthConn, oauthPickerView } from '@/lib/ads/oauth-discovery';
 
 export type AdsAccountView = {
   id: string;
@@ -87,7 +88,22 @@ export async function testConnection(tenantId: string): Promise<{ ok: boolean; m
   const { conn, reason } = await connectionFor(tenantId);
   let result: { ok: boolean; message: string; accounts: { customerId: string; name: string | null; status: string | null }[] };
   if (!conn) result = { ok: false, message: reason ?? 'Google Ads no está configurado.', accounts: [] };
-  else {
+  else if (isOAuthConn(conn)) {
+    // 30 nov 2026: con «Conectar con Google», la prueba es el propio descubrimiento (lo que ve el correo y por qué MCC).
+    try {
+      const r = await discoverOAuthAccounts(tenantId, { conn });
+      const view = await oauthPickerView(tenantId);
+      const lost = r.lostTracked.length ? ` Ojo: de las que se siguen, este correo NO ve ${r.lostTracked.join(', ')} (dejarán de descargarse).` : '';
+      const failed = r.failed.length ? ` No se pudo leer el árbol de ${r.failed.join(', ')}.` : '';
+      result = {
+        ok: true,
+        message: `${conn.mode === 'sim' ? 'Modo simulado: ' : ''}conectado como ${conn.oauth?.email ?? 'el correo conectado'}: ve ${r.visible} cuenta(s) de anuncios desde ${r.managers} MCC o directamente.${lost}${failed}`,
+        accounts: view.rows.map((c) => ({ customerId: c.label, name: c.name, status: c.status }))
+      };
+    } catch (e) {
+      result = { ok: false, message: e instanceof AdsApiError ? e.message : 'No se pudo hablar con Google Ads.', accounts: [] };
+    }
+  } else {
     try {
       const list = followableAccounts(parseCustomerClients(await runQuery(conn, conn.mccId, Q.customerClients()))).filter((c) => c.customerId !== conn.mccId);
       result = {

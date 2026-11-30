@@ -24,7 +24,8 @@ import { syncSignals } from '@/lib/ads/signals';
 import { runAudit } from '@/lib/ads/audit';
 import { closeByHistory, syncTerms } from '@/lib/ads/terms';
 import { registerAdsTermEvals } from '@/lib/ads/term-evals';
-import { runEmergencyPauses } from '@/lib/ads/writes';
+// 30 nov 2026: la tarea de la pausa de emergencia ya no escribe: solo propone (el planificador no importa nada que escriba).
+import { proposeEmergencyPauses } from '@/lib/ads/pause-proposals';
 import { reportError } from '@/lib/core/errors';
 import { registerLeadCapabilities } from '@/lib/ads/lead-jobs';
 import { learningPass, runPlanning } from '@/lib/ads/plan';
@@ -225,17 +226,18 @@ export function registerAdsCapabilities(): void {
   registerAdsTaskButtons();
   // --- fin Avisos y tareas
 
-  // --- Escritura (paquete C, decisión 10a): pausa de emergencia por página caída y su reanudación. Solo hace algo con
-  // «escrituras» y «pausa de emergencia» encendidas (apagadas por defecto). Cada 30 s el líder; trabaja cada 5 min.
+  // --- Escritura (paquete C, decisión 10a; desde el 30 nov 2026 SOLO PROPONE): detecta páginas caídas y páginas que vuelven
+  // y crea propuestas de pausar o reanudar que una persona confirma en el panel (aviso con enlace, nunca botón). Las pausas
+  // activas del código anterior pasan a propuesta de reanudar. Nunca escribe en Google Ads. Cada 30 s el líder; cada 5 min.
   registerScheduled(ADS_PAUSE_TASK, async (tenantId) => {
     const seen = (G.__kijuAdsPause ??= new Map());
     const slot = Math.floor(Date.now() / 300_000);
     if (seen.get(tenantId) === slot) return;
     seen.set(tenantId, slot);
     try {
-      await runEmergencyPauses(tenantId);
+      await proposeEmergencyPauses(tenantId);
     } catch (e) {
-      reportError({ source: 'ads', area: 'escritura', tenantId, message: 'Google Ads: fallo en la pausa de emergencia', error: e, severity: 'error' });
+      reportError({ source: 'ads', area: 'escritura', tenantId, message: 'Google Ads: fallo en las propuestas de pausa de emergencia', error: e, severity: 'error' });
     }
   });
 

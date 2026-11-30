@@ -1083,6 +1083,7 @@ export function simQuery(customerId: string, query: AdsQuery, now: Date = new Da
       }
     });
   }
+  if (query.key === 'customer_clients' && query.params.tree) return simCustomerTree(customerId);
   if (customerId === SIM_MCC) {
     if (query.key !== 'customer_clients') return [];
     return [
@@ -1387,4 +1388,52 @@ function writeRows(acc: SimAccount, query: AdsQuery): ApiRow[] | null {
     default:
       return null;
   }
+}
+
+// --- Conexión OAuth simulada (30 nov 2026; diseño «Conexión OAuth y bloqueo de escrituras») -----------------------------
+// El correo simulado ve: la MCC simulada (con todas sus cuentas, la sub-MCC y una cuenta CANCELADA que no se ofrece), la
+// sub-MCC directamente (con la segunda cuenta debajo: dos rutas posibles) y la primera cuenta directamente (también dos
+// rutas). Nada sale a internet. `simDenyLogin` hace que Google diga «sin permiso» por una MCC concreta (la herramienta
+// prueba la ruta siguiente y la recuerda).
+
+/** Correo que «conecta» en el modo simulado. */
+export const SIM_OAUTH_EMAIL = 'enric@sim.kijutech.invalid';
+export const SIM_SUB_MCC = '9990000099';
+export const SIM_CANCELED_ACCOUNT = '9990000097';
+
+/** `customers:listAccessibleCustomers` simulado: las cuentas a las que el correo tiene acceso directo. */
+export function simAccessibleCustomers(): string[] {
+  return [SIM_MCC, SIM_SUB_MCC, allAccounts()[0].id];
+}
+
+function simCustomerTree(customerId: string): ApiRow[] {
+  const row = (id: string, name: string, status: string, manager: boolean, level: number, test = false) => ({ customerClient: { id, descriptiveName: name, currencyCode: 'EUR', timeZone: TZ, status, manager, testAccount: test, level: String(level) } });
+  if (customerId === SIM_MCC)
+    return [
+      row(SIM_MCC, 'SIM · MCC de la agencia', 'ENABLED', true, 0),
+      ...allAccounts().map((a) => row(a.id, a.name, a.status, false, 1)),
+      row(SIM_SUB_MCC, 'SIM · Sub-MCC', 'ENABLED', true, 1),
+      row('9990000098', 'SIM · Cuenta de prueba', 'ENABLED', false, 1, true),
+      row(SIM_CANCELED_ACCOUNT, 'SIM · Cuenta cancelada', 'CANCELED', false, 1)
+    ];
+  if (customerId === SIM_SUB_MCC) {
+    const second = allAccounts()[1];
+    return [row(SIM_SUB_MCC, 'SIM · Sub-MCC', 'ENABLED', true, 0), row(second.id, second.name, second.status, false, 1)];
+  }
+  const acc = allAccounts().find((a) => a.id === customerId);
+  return acc ? [row(acc.id, acc.name, acc.status, false, 0)] : [];
+}
+
+const GD = globalThis as unknown as { __kijuAdsSimDenied?: Set<string> };
+/** Para pruebas: Google dirá «sin permiso» a toda consulta que entre por esa MCC (null = ninguna). */
+export function simDenyLogin(loginCustomerId: string | null): void {
+  if (loginCustomerId) (GD.__kijuAdsSimDenied ??= new Set()).add(loginCustomerId);
+  else GD.__kijuAdsSimDenied?.clear();
+}
+export function simLoginDenied(loginCustomerId: string): boolean {
+  return Boolean(GD.__kijuAdsSimDenied?.has(loginCustomerId));
+}
+/** Error con la forma de Google para una MCC sin permiso. */
+export function simPermissionDenied(): SimApiFailure {
+  return new SimApiFailure(403, { error: { code: 403, message: "The caller does not have permission", status: 'PERMISSION_DENIED', details: [{ errors: [{ errorCode: { authorizationError: 'USER_PERMISSION_DENIED' }, message: "User doesn't have permission to access customer." }] }] } });
 }

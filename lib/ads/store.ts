@@ -834,3 +834,33 @@ export async function shareDays(tenantId: string, accountId: string, from: strin
   };
   return rows.map((r) => ({ campaignNativeId: r.nativeId, day: r.day, impressions: Number(r.impressions ?? 0), clicks: Number(r.clicks ?? 0), cost: Number(r.cost ?? 0), conversions: Number(r.conversions ?? 0), is: f(r.ext, 'searchImpressionShare'), budgetLost: f(r.ext, 'searchBudgetLostImpressionShare'), rankLost: f(r.ext, 'searchRankLostImpressionShare'), top: f(r.ext, 'searchTopImpressionShare') }));
 }
+
+// --- Conexión OAuth (30 nov 2026, migración 0098): rutas de acceso por cuenta y estado de la conexión ------------------
+
+/** Rutas de acceso (login-customer-id, por orden de preferencia) de las cuentas que las tienen. */
+export async function loginRoutesMap(tenantId: string): Promise<Map<string, string[]>> {
+  const rows = await db.select({ c: adsAccounts.customerId, l: adsAccounts.loginCustomerId, r: adsAccounts.loginRoutes }).from(adsAccounts).where(eq(adsAccounts.tenantId, tenantId));
+  const out = new Map<string, string[]>();
+  for (const x of rows) {
+    const list = [...new Set([x.l, ...(x.r ?? [])].filter((v): v is string => Boolean(v && /^\d{10}$/.test(v))))];
+    if (list.length) out.set(x.c, list);
+  }
+  return out;
+}
+
+/** I6: la ruta que acaba de funcionar pasa a ser la preferida (las demás quedan de alternativa). */
+export async function rememberLoginRoute(tenantId: string, customerId: string, route: string, routes: string[]): Promise<void> {
+  const ordered = [route, ...routes.filter((r) => r !== route)];
+  await db
+    .update(adsAccounts)
+    .set({ loginCustomerId: route, loginRoutes: ordered, updatedAt: new Date() })
+    .where(and(eq(adsAccounts.tenantId, tenantId), eq(adsAccounts.customerId, customerId)));
+}
+
+/** Estado de la conexión OAuth: «conectada», «caducada» (Google ya no acepta el permiso) o «error». */
+export async function markOAuthStatus(tenantId: string, status: 'conectada' | 'caducada' | 'error', error: string | null): Promise<void> {
+  await db
+    .update(adsSettings)
+    .set({ oauthStatus: status, oauthError: error ? error.slice(0, 300) : null, updatedAt: new Date() })
+    .where(and(eq(adsSettings.tenantId, tenantId), eq(adsSettings.connectionKind, 'oauth')));
+}

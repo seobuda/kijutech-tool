@@ -223,7 +223,8 @@ export async function runCompatProbe(tenantId: string, conn: AdsConnection, cust
       startedAt,
       by: opts.by.slice(0, 120),
       apiVersion: conn.apiVersion,
-      mode: conn.mode,
+      // 'service_account' aquí quiere decir «conexión real» (también con «Conectar con Google»): la sonda distingue real o simulado.
+      mode: conn.mode === 'sim' ? 'sim' : 'service_account',
       customerId: label,
       secondCustomerId: secondLabel,
       complete: !inProgress && !stoppedReason,

@@ -53,6 +53,7 @@ import {
   type CriticalVariant
 } from '@/lib/ads/queries';
 import { AdsApiError, runQuery, runQueryVariants, type AdsConnection, type QuotaOpts } from '@/lib/ads/client';
+import { discoverOAuthAccounts, isOAuthConn } from '@/lib/ads/oauth-discovery';
 import { maybeProbeAfterDiscover, preferredDatesVariant, PROBE_JOB } from '@/lib/ads/compat';
 import { DEFAULT_HISTORY_OPS_PER_DAY, firstRunInQuotaWindow, QUOTA_WINDOW, RECENT_HISTORY_DAYS } from '@/lib/ads/quota';
 import { lastHourWithImpressions, pushLagSample } from '@/lib/ads/hourly-lag';
@@ -208,6 +209,13 @@ async function tracked<T>(tenantId: string, accountId: string | null, source: Ad
 export async function discoverAccounts(tenantId: string, ctx: SyncCtx = {}): Promise<{ found: number; added: number; linked: number } | { skipped: string }> {
   return tracked(tenantId, null, 'descubrir', async () => {
     const { conn } = await needConn(tenantId);
+    // 30 nov 2026: con «Conectar con Google» se refresca lo que ve el correo (y la ruta de cada cuenta) sin dar de alta
+    // nada: las cuentas las elige una persona en «Elegir cuentas» (lib/ads/oauth-discovery.ts).
+    if (isOAuthConn(conn)) {
+      const r = await discoverOAuthAccounts(tenantId, { signal: ctx.signal, conn });
+      await syncSchedules(tenantId);
+      return { found: r.visible, added: 0, linked: conn.mode === 'sim' ? 0 : await linkAccountsToClients(tenantId) };
+    }
     const all = parseCustomerClients(await runQuery(conn, conn.mccId, Q.customerClients(), qopts(ctx)));
     const list = followableAccounts(all).filter((c) => c.customerId !== conn.mccId);
     let added = 0;
@@ -259,7 +267,7 @@ export async function linkAccountsToClients(tenantId: string): Promise<number> {
  */
 export async function syncSchedules(tenantId: string): Promise<void> {
   const row = await store.getSettingsRow(tenantId);
-  const on = Boolean(row?.syncEnabled && row.authMode !== 'none' && row.mccCustomerId);
+  const on = Boolean(row?.syncEnabled && row.authMode !== 'none' && (row.mccCustomerId || row.connectionKind === 'oauth'));
   const simulatedMode = row?.authMode === 'sim';
   if (on) await ensureScheduleIfMissing(tenantId, ADS_JOB.descubrir, '', 1440, new Date());
   else await disableSchedule(tenantId, ADS_JOB.descubrir, '', true);

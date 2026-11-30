@@ -2,12 +2,14 @@
 //  - Reglas puras: lista blanca de operaciones, barreras de las negativas (protegidos, una cuenta, aprobación), pausa
 //    solo por página caída (todas las URL, cortafuegos, rastreador sano) y reanudación (dos comprobaciones, otro autor).
 //  - Con la base de datos real en modo simulado (cuenta de prueba propia que se borra al terminar): interruptores
-//    apagados, aplicar y deshacer, término protegido rechazado en el servidor, pausa y reanudación, una persona que
-//    reactiva la campaña, y que el modo simulado no sale nunca a internet.
+//    apagados, preparar y confirmar (misma persona, sin caducar, plan sin cambios), billete de un solo uso y prueba que
+//    no se puede falsificar, deshacer, término protegido rechazado en el servidor, la pausa solo como PROPUESTA que una
+//    persona confirma (también la reanudación), las pausas antiguas a propuesta, y que el simulado no sale a internet.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { and, eq, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { adsAccounts, adsEmergencyPauses, adsLandingUrls, adsTermBatches, adsTermProposals, adsWriteLists, adsWriteLog, tenants } from '@/lib/db/schema';
+import { adsAccounts, adsEmergencyPauses, adsLandingUrls, adsPauseProposals, adsTermBatches, adsTermProposals, adsWriteConfirmations, adsWriteLists, adsWriteLog, tenants } from '@/lib/db/schema';
+import { createWritePlan, type WritePlanInput } from '@/lib/ads/write-confirm';
 import { checkApplyRequest, checkMutateOperations, currentUrlsAllDown, negativeConflicts, nextOkChecks, otherAuthor, pausePlan, probeVerdict, resumeVerdict, toolListName, trackerHealthy, type ApplyCandidate, type LandingLite } from '@/lib/ads/write-rules';
 import { parseMutateResponse } from '@/lib/ads/client';
 
@@ -124,13 +126,18 @@ describe('Google Ads · escritura: pausa de emergencia (reglas)', () => {
     expect(otherAuthor([{ userEmail: 'escritura@proyecto.iam.gserviceaccount.com', clientType: 'GOOGLE_ADS_API' }], 'escritura@proyecto.iam.gserviceaccount.com')).toBeNull();
     expect(otherAuthor([{ userEmail: 'enric@kijutech.com', clientType: 'GOOGLE_ADS_SCRIPTS' }], 'escritura@proyecto.iam.gserviceaccount.com')).toBe('enric@kijutech.com');
     expect(otherAuthor([{ userEmail: null, clientType: 'GOOGLE_ADS_AUTOMATED_RULE' }], 'escritura@x')).toBe('GOOGLE_ADS_AUTOMATED_RULE');
+    // I2 (30 nov): con «Conectar con Google» el correo es el de Enric: solo es nuestro si además va por la API.
+    expect(otherAuthor([{ userEmail: 'enric@kijutech.com', clientType: 'GOOGLE_ADS_API' }], 'enric@kijutech.com')).toBeNull();
+    expect(otherAuthor([{ userEmail: 'enric@kijutech.com', clientType: 'GOOGLE_ADS_WEB_CLIENT' }], 'enric@kijutech.com')).toMatch(/a mano/);
+    expect(otherAuthor([{ userEmail: 'Enric@Kijutech.com', clientType: 'GOOGLE_ADS_EDITOR' }], 'enric@kijutech.com')).toMatch(/a mano/);
   });
 });
 
-describe('Google Ads · escritura con la base de datos (modo simulado)', () => {
+describe('Google Ads · escritura con la base de datos (modo simulado; desde el 30 nov, solo con confirmación humana)', () => {
   const SLUG = 'prueba-ads-escritura';
   let tid = '';
   let user = { id: 0, name: 'Prueba', email: 'prueba@kijutech.com' };
+  let other = { id: 0, name: 'Otra', email: 'otra@kijutech.com' };
   const cleanup = async () => {
     await db.delete(tenants).where(eq(tenants.slug, SLUG));
   };
@@ -138,8 +145,9 @@ describe('Google Ads · escritura con la base de datos (modo simulado)', () => {
     await cleanup();
     const [t] = await db.insert(tenants).values({ name: 'Prueba Google Ads escritura', slug: SLUG }).returning();
     tid = t.id;
-    const [u] = [...(await db.execute<{ id: number }>(sql`SELECT id FROM users ORDER BY id LIMIT 1`))];
-    user = { ...user, id: Number(u?.id ?? 0) };
+    const ids = [...(await db.execute<{ id: number }>(sql`SELECT id FROM users ORDER BY id LIMIT 2`))].map((r) => Number(r.id));
+    user = { ...user, id: ids[0] ?? 0 };
+    other = { ...other, id: ids[1] ?? 0 };
     const { simResetWrites } = await import('@/lib/ads/sim');
     simResetWrites();
   }, 60_000);
@@ -147,7 +155,15 @@ describe('Google Ads · escritura con la base de datos (modo simulado)', () => {
   const accountId = async (customerId: string) => (await db.select().from(adsAccounts).where(and(eq(adsAccounts.tenantId, tid), eq(adsAccounts.customerId, customerId))))[0].id;
   const fetchSpy = vi.spyOn(globalThis, 'fetch');
 
-  it('negativas: apagado por defecto, barreras en el servidor, aplicar y deshacer, sin salir a internet', async () => {
+  /** Lo que hace la pantalla: «Preparar» (plan guardado) y «Confirmar» (la misma persona). */
+  const prepareAndConfirm = async (prepare: () => Promise<WritePlanInput>, who = user, opts: Parameters<typeof import('@/lib/ads/writes').executeConfirmed>[3] = {}) => {
+    const w = await import('@/lib/ads/writes');
+    const plan = await prepare();
+    const saved = await createWritePlan(tid, who.id, plan);
+    return w.executeConfirmed(tid, who, saved.ticketId, opts);
+  };
+
+  it('negativas: apagado por defecto, barreras en el servidor, preparar y confirmar, deshacer, sin salir a internet', async () => {
     const { saveCredentials, saveGeneral } = await import('@/lib/ads/settings');
     const { runFullSync, syncSchedules } = await import('@/lib/ads/sync');
     const { syncTerms, decideProposals, addTermListValue, removeTermListValue } = await import('@/lib/ads/terms');
@@ -171,54 +187,110 @@ describe('Google Ads · escritura con la base de datos (modo simulado)', () => {
     expect(target).toBeTruthy();
     fetchSpy.mockClear();
 
-    // Apagado por defecto.
-    await expect(w.applyNegatives(tid, user, [target.id])).rejects.toThrow(/lista de personas/);
-    await w.saveWriteSettings(tid, { writerUserIds: [user.id] }, user);
-    await expect(w.applyNegatives(tid, user, [target.id])).rejects.toThrow(/aprobada por una persona/);
+    // Apagado por defecto (todo se comprueba al preparar, en el servidor).
+    await expect(w.planNegatives(tid, user, [target.id])).rejects.toThrow(/lista de personas/);
+    await w.saveWriteSettings(tid, { writerUserIds: [user.id, other.id].filter(Boolean) }, user);
+    await expect(w.planNegatives(tid, user, [target.id])).rejects.toThrow(/aprobada por una persona/);
     await decideProposals(tid, { id: user.id }, [target.id], 'aprobada', null);
-    await expect(w.applyNegatives(tid, user, [target.id])).rejects.toThrow(/escrituras en Google Ads están apagadas/);
+    await expect(w.planNegatives(tid, user, [target.id])).rejects.toThrow(/escrituras en Google Ads están apagadas/);
     await w.saveWriteSettings(tid, { writesEnabled: true }, user);
-    await expect(w.applyNegatives(tid, user, [target.id])).rejects.toThrow(/Negativas con un clic/);
+    await expect(w.planNegatives(tid, user, [target.id])).rejects.toThrow(/Negativas con un clic/);
     await w.saveWriteSettings(tid, { negativesEnabled: true }, user);
-    await expect(w.applyNegatives(tid, user, [target.id])).rejects.toThrow(/apagadas en esta cuenta/);
+    await expect(w.planNegatives(tid, user, [target.id])).rejects.toThrow(/apagadas en esta cuenta/);
     await w.setAccountWrites(tid, fonta, true, null, user);
 
-    // Más de una cuenta por clic.
+    // Más de una cuenta por cambio.
     const ap = (await open(abog)).find((p) => p.kind === 'negativa' && !p.appliedAt)!;
     await decideProposals(tid, { id: user.id }, [ap.id], 'aprobada', null);
-    await expect(w.applyNegatives(tid, user, [target.id, ap.id])).rejects.toThrow(/más de una cuenta/);
+    await expect(w.planNegatives(tid, user, [target.id, ap.id])).rejects.toThrow(/más de una cuenta/);
 
     // Término protegido: comprobado en el servidor aunque la propuesta esté aprobada.
     await addTermListValue(tid, { id: user.id }, fonta, 'protegido', target.text);
-    await expect(w.applyNegatives(tid, user, [target.id])).rejects.toThrow(/No se aplica nada/);
+    await expect(w.planNegatives(tid, user, [target.id])).rejects.toThrow(/No se aplica nada/);
     const rule = (await (await import('@/lib/ads/term-store')).termRules(tid, fonta)).find((r) => r.kind === 'protegido')!;
     await removeTermListValue(tid, rule.id);
 
-    // Aplicar: lista de la herramienta creada y propuesta aplicada.
-    const r = await w.applyNegatives(tid, user, [target.id]);
+    // Preparar no escribe nada: el plan dice exactamente qué se va a escribir.
+    const plan = await w.planNegatives(tid, user, [target.id]);
+    expect(plan.operations.length).toBeGreaterThan(0);
+    expect(plan.summary).toMatch(/Añadir 1 negativa/);
+    const before = (await db.select().from(adsWriteLog).where(eq(adsWriteLog.tenantId, tid))).length;
+    const saved = await createWritePlan(tid, user.id, plan);
+    expect((await db.select().from(adsWriteLog).where(eq(adsWriteLog.tenantId, tid))).length).toBe(before);
+
+    // Solo la misma persona confirma; un plan caducado no vale; si algo cambió, no se escribe.
+    if (other.id) await expect(w.executeConfirmed(tid, other, saved.ticketId)).rejects.toThrow(/Solo la persona que preparó/);
+    const old = await createWritePlan(tid, user.id, plan, new Date(Date.now() - 20 * 60_000));
+    await expect(w.executeConfirmed(tid, user, old.ticketId)).rejects.toThrow(/más de 10 minutos/);
+    const changed = await createWritePlan(tid, user.id, plan);
+    await db.update(adsWriteConfirmations).set({ opsHash: 'f'.repeat(64) }).where(eq(adsWriteConfirmations.id, changed.ticketId));
+    await expect(w.executeConfirmed(tid, user, changed.ticketId)).rejects.toThrow(/Algo ha cambiado/);
+    // Operaciones del plan manipuladas en la base (misma huella): el billete no vale para ellas y se bloquea.
+    const tampered = await createWritePlan(tid, user.id, plan);
+    const ops = plan.operations.map((o) => JSON.parse(JSON.stringify(o)) as Record<string, { create?: { keyword?: { text: string } } }>);
+    const crit = ops.find((o) => o.sharedCriterionOperation)!;
+    crit.sharedCriterionOperation.create!.keyword!.text = 'otra cosa';
+    await db.update(adsWriteConfirmations).set({ operations: ops }).where(eq(adsWriteConfirmations.id, tampered.ticketId));
+    await expect(w.executeConfirmed(tid, user, tampered.ticketId)).rejects.toThrow(/bloqueada|no se ha cambiado nada/i);
+
+    // Confirmar: lista de la herramienta creada, propuesta aplicada y el registro con quién confirmó y el billete.
+    const fresh = await createWritePlan(tid, user.id, await w.planNegatives(tid, user, [target.id]));
+    const r = await w.executeConfirmed(tid, user, fresh.ticketId);
     expect(r.message).toMatch(/SIMULADO/);
-    const [log] = await db.select().from(adsWriteLog).where(eq(adsWriteLog.id, r.writeId));
+    const [log] = await db.select().from(adsWriteLog).where(eq(adsWriteLog.id, r.writeId!));
     expect(log.status).toBe('simulada');
+    expect(log.confirmationId).toBe(fresh.ticketId);
+    expect(log.confirmedBy).toBe(user.id);
     expect(log.resources[target.id]).toMatch(/sharedCriteria/);
     expect((await db.select().from(adsWriteLists).where(eq(adsWriteLists.accountId, fonta))).length).toBe(1);
     const [applied] = await db.select().from(adsTermProposals).where(eq(adsTermProposals.id, target.id));
     expect(applied.appliedEvent).toBe(`herramienta:${r.writeId}`);
-    await expect(w.applyNegatives(tid, user, [target.id])).rejects.toThrow(/ya está aplicada|no está abierto/);
+    // El mismo billete no sirve dos veces.
+    await expect(w.executeConfirmed(tid, user, fresh.ticketId)).rejects.toThrow(/ya no está pendiente/);
+    await expect(w.planNegatives(tid, user, [target.id])).rejects.toThrow(/ya está aplicada|no está abierto/);
 
-    // Deshacer: quita exactamente lo creado; la propuesta queda sacada.
-    const u = await w.undoNegatives(tid, user, r.writeId);
+    // Deshacer (también con plan y confirmación): quita exactamente lo creado; la propuesta queda sacada.
+    const u = await prepareAndConfirm(() => w.planUndo(tid, user, r.writeId!));
     expect(u.message).toMatch(/1 negativa quitada/);
     const [undone] = await db.select().from(adsTermProposals).where(eq(adsTermProposals.id, target.id));
     expect(undone.appliedAt).toBeNull();
     expect(undone.decision).toBe('excluida');
-    await expect(w.undoNegatives(tid, user, r.writeId)).rejects.toThrow(/Ya está deshecha/);
+    await expect(w.planUndo(tid, user, r.writeId!)).rejects.toThrow(/Ya está deshecha/);
     // El modo simulado nunca sale a internet.
     expect(fetchSpy).not.toHaveBeenCalled();
   }, 240_000);
 
-  it('pausa de emergencia: solo por página caída confirmada, se reanuda sola y respeta a una persona', async () => {
+  it('el cliente no deja salir un mutate sin una prueba fabricada al gastar un billete válido', async () => {
+    const { connectionFor } = await import('@/lib/ads/settings');
+    const { runMutate, consumeWriteTicket } = await import('@/lib/ads/client');
+    const { conn } = await connectionFor(tid);
+    const ops = [{ campaignOperation: { update: { resourceName: 'customers/9990000002/campaigns/2200001', status: 'PAUSED' }, updateMask: 'status' } }];
+    const base = { validateOnly: false, countUsage: async () => 1, budget: 100 };
+    // Un objeto cualquiera, aunque tenga la forma, no es una prueba.
+    await expect(runMutate(conn!, null, '9990000002', ops, {} as never, base)).rejects.toMatchObject({ code: 'bloqueada' });
+    await expect(runMutate(conn!, null, '9990000002', ops, { used: false, validated: false, tenantId: tid, ticketId: 'x', customerId: '9990000002', hash: 'x', userId: 1 } as never, base)).rejects.toMatchObject({ code: 'bloqueada' });
+    // Un billete que no existe tampoco.
+    await expect(consumeWriteTicket(conn!, '00000000-0000-0000-0000-000000000000', '9990000002', ops)).rejects.toMatchObject({ code: 'bloqueada' });
+    // Ni uno válido para OTRA cuenta u otras operaciones.
+    const acc = await accountId('9990000002');
+    const t = await createWritePlan(tid, user.id, { kind: 'pausar', accountId: acc, customerId: '9990000002', operations: ops, summary: 'prueba', lines: [], context: {} });
+    await expect(consumeWriteTicket(conn!, t.ticketId, '9990000003', ops)).rejects.toMatchObject({ code: 'bloqueada' });
+    const proof = await consumeWriteTicket(conn!, t.ticketId, '9990000002', ops);
+    // Una prueba válida no vale para otras operaciones ni para una segunda escritura real.
+    const other = [{ campaignOperation: { update: { resourceName: 'customers/9990000002/campaigns/2200002', status: 'PAUSED' }, updateMask: 'status' } }];
+    await expect(runMutate(conn!, null, '9990000002', other, proof, base)).rejects.toMatchObject({ code: 'bloqueada' });
+    // Y el billete ya está gastado.
+    await expect(consumeWriteTicket(conn!, t.ticketId, '9990000002', ops)).rejects.toMatchObject({ code: 'bloqueada' });
+    const { simResetWrites } = await import('@/lib/ads/sim');
+    await runMutate(conn!, null, '9990000002', ops, proof, base);
+    await expect(runMutate(conn!, null, '9990000002', ops, proof, base)).rejects.toMatchObject({ code: 'bloqueada' });
+    simResetWrites();
+  });
+
+  it('pausa de emergencia: la herramienta solo PROPONE; una persona confirma la pausa y la reanudación', async () => {
     const w = await import('@/lib/ads/writes');
-    const { simTouchCampaign } = await import('@/lib/ads/sim');
+    const pp = await import('@/lib/ads/pause-proposals');
+    const { simTouchCampaign, SIM_WRITE_EMAIL } = await import('@/lib/ads/sim');
     const fonta = await accountId('9990000002');
     const t0 = new Date();
     const fail503 = async () => ({ status: 503, location: null, contentType: 'text/html', xRobots: null, body: 'Service unavailable', bytes: 10, ms: 1 });
@@ -229,44 +301,63 @@ describe('Google Ads · escritura con la base de datos (modo simulado)', () => {
     // Las páginas de «Urgencias», caídas dos veces (las demás de la agencia, sin comprobar).
     await db.update(adsLandingUrls).set({ lastCheckAt: null, lastCheckOk: null, consecutiveFailures: 0 }).where(eq(adsLandingUrls.tenantId, tid));
     for (const l of urg) await db.update(adsLandingUrls).set({ lastCheckAt: new Date(t0.getTime() - 5 * 60_000), lastCheckOk: false, lastCheckStatus: '503', consecutiveFailures: 2, cost7d: '80' }).where(eq(adsLandingUrls.id, l.id));
+    const writesCount = async () => (await db.select().from(adsWriteLog).where(eq(adsWriteLog.tenantId, tid))).length;
+    const before = await writesCount();
 
     // Con la pausa apagada, nada.
-    expect((await w.runEmergencyPauses(tid, { now: t0, fetcher: fail503, probe: probe503 })).paused).toBe(0);
+    expect((await pp.proposeEmergencyPauses(tid, { now: t0, fetcher: fail503, probe: probe503 })).proposedPause).toBe(0);
     await w.saveWriteSettings(tid, { pauseEnabled: true }, user);
-    // Cortafuegos (la sonda como navegador da 403): no se pausa.
-    expect((await w.runEmergencyPauses(tid, { now: t0, fetcher: fail503, probe: async () => ({ status: 403, body: null }) })).paused).toBe(0);
-    const r = await w.runEmergencyPauses(tid, { now: t0, fetcher: fail503, probe: probe503 });
-    expect(r.paused).toBe(1);
-    const [p] = await db.select().from(adsEmergencyPauses).where(and(eq(adsEmergencyPauses.tenantId, tid), eq(adsEmergencyPauses.status, 'activa')));
-    expect(p.campaignNativeId).toBe('2200001');
-    // No se vuelve a pausar la misma campaña.
-    expect((await w.runEmergencyPauses(tid, { now: t0, fetcher: fail503, probe: probe503 })).paused).toBe(0);
+    // Cortafuegos (la sonda como navegador da 403): no se propone.
+    expect((await pp.proposeEmergencyPauses(tid, { now: t0, fetcher: fail503, probe: async () => ({ status: 403, body: null }) })).proposedPause).toBe(0);
+    const r = await pp.proposeEmergencyPauses(tid, { now: t0, fetcher: fail503, probe: probe503 });
+    expect(r.proposedPause).toBe(1);
+    // No se repite mientras está abierta, y la tarea NUNCA escribe en Google Ads.
+    expect((await pp.proposeEmergencyPauses(tid, { now: t0, fetcher: fail503, probe: probe503 })).proposedPause).toBe(0);
+    expect(await writesCount()).toBe(before);
+    expect((await db.select().from(adsEmergencyPauses).where(eq(adsEmergencyPauses.tenantId, tid))).length).toBe(0);
+    const [prop] = await db.select().from(adsPauseProposals).where(and(eq(adsPauseProposals.tenantId, tid), eq(adsPauseProposals.kind, 'pausar'), eq(adsPauseProposals.status, 'abierta')));
+    expect(prop.campaignNativeId).toBe('2200001');
 
-    // La página vuelve: dos comprobaciones buenas seguidas (cada hora) y se reanuda sola.
+    // Una persona confirma: se pausa (y vuelve a comprobar que la página sigue caída).
     const ok200 = async () => ({ status: 200, location: null, contentType: 'text/html', xRobots: null, body: 'ok', bytes: 2, ms: 1 });
     const probe200 = async () => ({ status: 200, body: 'ok' });
-    // Apagar todo no deja la campaña parada: la reanudación de lo nuestro sigue (revisor, importante 1).
+    await expect(w.planPause(tid, user, prop.id, { now: t0, fetcher: ok200, probe: probe200 })).rejects.toThrow(/vuelve a responder/);
+    const paused = await prepareAndConfirm(() => w.planPause(tid, user, prop.id, { now: t0, fetcher: fail503, probe: probe503 }), user, { now: t0, fetcher: fail503, probe: probe503 });
+    expect(paused.message).toMatch(/pausada/);
+    const [p] = await db.select().from(adsEmergencyPauses).where(and(eq(adsEmergencyPauses.tenantId, tid), eq(adsEmergencyPauses.status, 'activa')));
+    expect(p.campaignNativeId).toBe('2200001');
+    expect((await db.select().from(adsPauseProposals).where(eq(adsPauseProposals.id, prop.id)))[0].status).toBe('confirmada');
+
+    // La página vuelve: dos comprobaciones buenas seguidas → PROPUESTA de reanudar (no se reanuda sola), aunque las
+    // escrituras estén apagadas (apagar no deja campañas paradas sin forma de volver).
     await w.saveWriteSettings(tid, { writesEnabled: false }, user);
+    const afterPause = await writesCount();
     for (const [i, h] of [1, 2].entries()) {
       for (const l of urg) await db.update(adsLandingUrls).set({ lastCheckAt: new Date(t0.getTime() + h * 3_600_000), lastCheckOk: true, lastCheckStatus: '200', consecutiveFailures: 0 }).where(eq(adsLandingUrls.id, l.id));
-      const rr = await w.runEmergencyPauses(tid, { now: new Date(t0.getTime() + h * 3_600_000 + 60_000), fetcher: ok200, probe: probe200 });
-      expect(rr.resumed).toBe(i === 1 ? 1 : 0);
+      const rr = await pp.proposeEmergencyPauses(tid, { now: new Date(t0.getTime() + h * 3_600_000 + 60_000), fetcher: ok200, probe: probe200 });
+      expect(rr.proposedResume).toBe(i === 1 ? 1 : 0);
     }
+    expect(await writesCount()).toBe(afterPause);
+    expect((await db.select().from(adsEmergencyPauses).where(eq(adsEmergencyPauses.id, p.id)))[0].status).toBe('activa');
+    const [rp] = await db.select().from(adsPauseProposals).where(and(eq(adsPauseProposals.tenantId, tid), eq(adsPauseProposals.kind, 'reanudar'), eq(adsPauseProposals.status, 'abierta')));
+    const resumed = await prepareAndConfirm(() => w.planResume(tid, user, { proposalId: rp.id }));
+    expect(resumed.message).toMatch(/reanudada/);
     expect((await db.select().from(adsEmergencyPauses).where(eq(adsEmergencyPauses.id, p.id)))[0].status).toBe('reanudada');
     await w.saveWriteSettings(tid, { writesEnabled: true }, user);
 
-    // Otra caída; esta vez una persona reactiva la campaña: queda «anulada» y no se vuelve a pausar.
-    // (Hora real: la salud de la comprobación de páginas de la cuenta se mide contra «ahora».)
-    const t1 = new Date();
-    for (const l of urg) await db.update(adsLandingUrls).set({ lastCheckAt: new Date(t1.getTime() - 5 * 60_000), lastCheckOk: false, lastCheckStatus: '503', consecutiveFailures: 2 }).where(eq(adsLandingUrls.id, l.id));
-    // La reanudada de antes no bloquea un incidente nuevo.
-    expect((await w.runEmergencyPauses(tid, { now: t1, fetcher: fail503, probe: probe503 })).paused).toBe(1);
-    simTouchCampaign('9990000002', '2200001', 'ENABLED', 'eury@kijutech.com');
-    const r2 = await w.runEmergencyPauses(tid, { now: new Date(t1.getTime() + 60_000), fetcher: fail503, probe: probe503 });
-    expect(r2.closed).toBe(1);
-    expect(r2.paused).toBe(0);
-    const statuses = (await db.select().from(adsEmergencyPauses).where(eq(adsEmergencyPauses.tenantId, tid))).map((x) => x.status).sort();
-    expect(statuses).toEqual(['anulada', 'reanudada']);
+    // I4: una pausa activa que dejó el código anterior (sin propuesta) pasa a propuesta de reanudar y se avisa.
+    simTouchCampaign('9990000002', '2200002', 'PAUSED', SIM_WRITE_EMAIL);
+    const later = new Date(Date.now() + 2 * 60_000);
+    await db.insert(adsEmergencyPauses).values({ tenantId: tid, accountId: fonta, campaignNativeId: '2200002', campaignName: 'Antigua', status: 'activa', pausedAt: later });
+    const legacy = await pp.proposeEmergencyPauses(tid, { now: new Date(later.getTime() + 60_000), fetcher: ok200, probe: probe200 });
+    expect(legacy.legacy).toBe(1);
+    const lp = (await db.select().from(adsPauseProposals).where(and(eq(adsPauseProposals.tenantId, tid), eq(adsPauseProposals.campaignNativeId, '2200002'))))[0];
+    expect(lp.kind).toBe('reanudar');
+    expect(lp.reason).toMatch(/versión anterior/);
+    // Descartar no escribe nada.
+    const n0 = await writesCount();
+    await w.discardPauseProposal(tid, user, lp.id);
+    expect(await writesCount()).toBe(n0);
     expect(fetchSpy).not.toHaveBeenCalled();
   }, 240_000);
 });

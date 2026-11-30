@@ -4,7 +4,7 @@ import 'server-only';
 // lógica de negocio). Todas las consultas filtran por tenant (defensa en profundidad).
 import { and, desc, eq, gte, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { adsCampaigns, adsDailyCampaign, adsEmergencyPauses, adsHourlyCampaign, adsLandingUrls, adsTermBatches, adsTermDaily, adsTermProposals, adsTerms, adsWriteAccounts, adsWriteLists, adsWriteLog, adsWriteSettings, users, type AdsEmergencyPauseRow, type AdsWriteLogRow, type AdsWriteSettingsRow } from '@/lib/db/schema';
+import { adsAccounts, adsCampaigns, adsChangeEvents, adsDailyCampaign, adsEmergencyPauses, adsHourlyCampaign, adsLandingUrls, adsPauseProposals, adsTermBatches, adsTermDaily, adsTermProposals, adsTerms, adsWriteAccounts, adsWriteLists, adsWriteLog, adsWriteSettings, users, type AdsEmergencyPauseRow, type AdsPauseProposalRow, type AdsWriteLogRow, type AdsWriteSettingsRow } from '@/lib/db/schema';
 
 // --- Ajustes e interruptores --------------------------------------------------------------------------------------------
 
@@ -193,4 +193,66 @@ export async function insertPause(values: typeof adsEmergencyPauses.$inferInsert
 
 export async function updatePause(tenantId: string, id: string, patch: Partial<typeof adsEmergencyPauses.$inferInsert>): Promise<void> {
   await db.update(adsEmergencyPauses).set({ ...patch, updatedAt: new Date() }).where(and(eq(adsEmergencyPauses.tenantId, tenantId), eq(adsEmergencyPauses.id, id)));
+}
+
+// --- Propuestas de pausa y reanudación (30 nov 2026, migración 0098): la tarea del planificador ya no escribe --------------
+
+export async function openPauseProposals(tenantId: string, opts: { accountId?: string; kind?: 'pausar' | 'reanudar' } = {}): Promise<AdsPauseProposalRow[]> {
+  return db
+    .select()
+    .from(adsPauseProposals)
+    .where(and(eq(adsPauseProposals.tenantId, tenantId), eq(adsPauseProposals.status, 'abierta'), opts.accountId ? eq(adsPauseProposals.accountId, opts.accountId) : undefined, opts.kind ? eq(adsPauseProposals.kind, opts.kind) : undefined))
+    .orderBy(desc(adsPauseProposals.createdAt));
+}
+
+export async function recentPauseProposals(tenantId: string, since: Date): Promise<AdsPauseProposalRow[]> {
+  return db
+    .select()
+    .from(adsPauseProposals)
+    .where(and(eq(adsPauseProposals.tenantId, tenantId), gte(adsPauseProposals.createdAt, since)))
+    .orderBy(desc(adsPauseProposals.createdAt));
+}
+
+export async function getPauseProposal(tenantId: string, id: string): Promise<AdsPauseProposalRow | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const [r] = await db.select().from(adsPauseProposals).where(and(eq(adsPauseProposals.tenantId, tenantId), eq(adsPauseProposals.id, id))).limit(1);
+  return r ?? null;
+}
+
+/** Propuestas (de cualquier estado) ligadas a una pausa de la herramienta. */
+export async function proposalsOfPause(tenantId: string, pauseId: string): Promise<AdsPauseProposalRow[]> {
+  return db.select().from(adsPauseProposals).where(and(eq(adsPauseProposals.tenantId, tenantId), eq(adsPauseProposals.emergencyPauseId, pauseId)));
+}
+
+/** Nueva propuesta abierta. null si ya hay una abierta de ese tipo para esa campaña (índice único). */
+export async function insertPauseProposal(values: typeof adsPauseProposals.$inferInsert): Promise<string | null> {
+  const rows = await db.insert(adsPauseProposals).values({ ...values, status: 'abierta' }).onConflictDoNothing().returning({ id: adsPauseProposals.id });
+  return rows[0]?.id ?? null;
+}
+
+export async function closePauseProposal(tenantId: string, id: string, patch: { status: 'confirmada' | 'descartada' | 'caducada'; closedReason?: string | null; decidedBy?: number | null; writeId?: string | null; emergencyPauseId?: string | null }, now = new Date()): Promise<void> {
+  await db
+    .update(adsPauseProposals)
+    .set({ status: patch.status, closedReason: patch.closedReason?.slice(0, 300) ?? null, decidedBy: patch.decidedBy ?? null, decidedAt: now, ...(patch.writeId ? { writeId: patch.writeId } : {}), ...(patch.emergencyPauseId ? { emergencyPauseId: patch.emergencyPauseId } : {}) })
+    .where(and(eq(adsPauseProposals.tenantId, tenantId), eq(adsPauseProposals.id, id), eq(adsPauseProposals.status, 'abierta')));
+}
+
+// --- Vigilancia a posteriori: cambios por API con el correo conectado que no hizo la herramienta ---------------------------
+
+/** Cambios hechos por la API con ese correo desde `since` (solo cuentas reales). */
+export async function apiChangesByEmail(tenantId: string, email: string, since: Date) {
+  return db
+    .select({ id: adsChangeEvents.id, accountId: adsChangeEvents.accountId, changeAt: adsChangeEvents.changeAt, resourceType: adsChangeEvents.resourceType, operation: adsChangeEvents.operation, campaignNativeId: adsChangeEvents.campaignNativeId, accountName: adsAccounts.name })
+    .from(adsChangeEvents)
+    .innerJoin(adsAccounts, eq(adsAccounts.id, adsChangeEvents.accountId))
+    .where(and(eq(adsChangeEvents.tenantId, tenantId), eq(adsAccounts.simulated, false), gte(adsChangeEvents.changeAt, since), sql`lower(${adsChangeEvents.userEmail}) = ${email.toLowerCase()}`, sql`upper(${adsChangeEvents.clientType}) = 'GOOGLE_ADS_API'`));
+}
+
+/** Escrituras de la herramienta en una cuenta (para casar con los cambios del historial). */
+export async function toolWritesSince(tenantId: string, since: Date): Promise<{ accountId: string; at: Date; end: Date | null }[]> {
+  const rows = await db
+    .select({ accountId: adsWriteLog.accountId, at: adsWriteLog.createdAt, end: adsWriteLog.finishedAt })
+    .from(adsWriteLog)
+    .where(and(eq(adsWriteLog.tenantId, tenantId), gte(adsWriteLog.createdAt, new Date(since.getTime() - 3_600_000)), inArray(adsWriteLog.status, ['aplicada', 'incierta', 'enviando'])));
+  return rows;
 }

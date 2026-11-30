@@ -88,12 +88,14 @@ export async function dayZeroFacts(tenantId: string, now: Date = new Date()): Pr
   return {
     simulated,
     authMode: (row?.authMode as DayZeroFacts['authMode']) ?? 'none',
-    hasCredentials: Boolean(row?.credentialsEncrypted) || simulated,
+    hasCredentials: Boolean(row?.credentialsEncrypted) || simulated || Boolean(row?.connectionKind === 'oauth' && row.oauthEmail),
+    connectionKind: simulated ? 'sim' : row?.connectionKind === 'oauth' && row.oauthEmail ? 'oauth' : row?.credentialsEncrypted ? 'service_account' : 'none',
+    oauthEmail: row?.connectionKind === 'oauth' ? (row.oauthEmail ?? null) : null,
     hasDeveloperToken: Boolean(row?.developerTokenEncrypted),
     baseUrlHost: baseUrlHost(process.env.BASE_URL),
     lastTest:
       st.lastTest && typeof st.lastTest.at === 'string'
-        ? { at: st.lastTest.at, ok: Boolean(st.lastTest.ok), message: String(st.lastTest.message ?? '').slice(0, 300), mode: st.lastTest.mode === 'sim' || st.lastTest.mode === 'service_account' ? st.lastTest.mode : null }
+        ? { at: st.lastTest.at, ok: Boolean(st.lastTest.ok), message: String(st.lastTest.message ?? '').slice(0, 300), mode: st.lastTest.mode === 'sim' || st.lastTest.mode === 'service_account' || st.lastTest.mode === 'oauth' ? st.lastTest.mode : null }
         : null,
     accounts: { total: all.length, tracked: tracked.length, missingCurrencyOrTz: all.filter((a) => !a.currency || !a.timeZone).length },
     tracked: trackedFacts,

@@ -241,14 +241,49 @@ export function AjustesView({ settings, accounts, clients, quota }: { settings: 
     <div className="space-y-6">
       {isSim && (
         <div role="status" className="rounded-xl border bg-warning-soft px-4 py-3 text-sm text-warning-strong">
-          <strong>Modo SIMULADO.</strong> Las cuentas y cifras son inventadas y nunca salen a internet. No lo actives en producción: para pasar a la conexión real, pega la clave de la cuenta de servicio (las cuentas simuladas se ocultan, no se borran).
+          <strong>Modo SIMULADO.</strong> Las cuentas y cifras son inventadas y nunca salen a internet. No lo actives en producción: para pasar a la conexión real, abre «Avanzado» y pulsa «Quitar credencial», y después «Conectar con Google» (las cuentas simuladas se ocultan, no se borran).
         </div>
       )}
 
-      <Section title="1 · Conexión" description="Cuenta de servicio de Google Cloud añadida a la MCC con acceso de lectura (lo hace Enric en Google Ads). Los campos con * son obligatorios.">
-        <div className="grid gap-5 p-5 lg:grid-cols-2">
+      <Section title="1 · Conexión" description="La herramienta entra en Google Ads con tu correo de Google («Conectar con Google») y lee las cuentas que eliges. Nunca cambia nada sin que una persona lo confirme.">
+        <div className="flex flex-wrap items-center justify-between gap-3 p-5">
+          <div className="space-y-1 text-sm">
+            {isSim ? (
+              <p>
+                <Badge tone="warning">simulado</Badge> {settings.oauth.connected ? `Conectado con el correo simulado ${settings.oauth.email ?? ''}.` : 'Modo simulado (SIM).'}
+              </p>
+            ) : settings.connectionKind === 'oauth' ? (
+              <p>
+                <Badge tone={settings.oauth.status === 'caducada' ? 'danger' : 'success'}>{settings.oauth.status === 'caducada' ? 'conexión caducada' : 'conectado'}</Badge> con Google como <strong>{settings.oauth.email}</strong>
+                {settings.oauth.connectedAt && <span className="text-muted-foreground"> desde el {day(settings.oauth.connectedAt, { year: true })}</span>}.
+              </p>
+            ) : settings.connectionKind === 'service_account' ? (
+              <p>
+                <Badge tone="neutral">clave JSON</Badge> Conectado con una cuenta de servicio (Avanzado). Se recomienda pasar a «Conectar con Google».
+              </p>
+            ) : (
+              <p>
+                <Badge tone="warning">sin conexión</Badge> Aún no está conectado.
+              </p>
+            )}
+            {settings.oauth.error && <p className="text-destructive">{settings.oauth.error}</p>}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild>
+              <a href="/dashboard/ads/ajustes/conexion">
+                <Plug aria-hidden /> {settings.connectionKind === 'oauth' || settings.oauth.connected ? 'Conexión y cuentas' : 'Conectar con Google'}
+              </a>
+            </Button>
+            <Button variant="outline" onClick={test} disabled={pending || !settings.hasCredentials}>
+              <Plug aria-hidden /> Probar conexión
+            </Button>
+          </div>
+        </div>
+        <details className="border-t px-5 py-3">
+          <summary className="cursor-pointer text-sm text-muted-foreground">Avanzado: clave JSON de cuenta de servicio, MCC principal, token de desarrollador y versión de la API</summary>
+        <div className="grid gap-5 py-4 lg:grid-cols-2">
           <div className="space-y-2">
-            <Label htmlFor="ads-key">Clave de la cuenta de servicio (JSON) *</Label>
+            <Label htmlFor="ads-key">Clave de la cuenta de servicio (JSON), solo si no se usa «Conectar con Google»</Label>
             <p className="text-xs text-muted-foreground">
               Estado:{' '}
               {settings.hasCredentials ? (
@@ -283,7 +318,7 @@ export function AjustesView({ settings, accounts, clients, quota }: { settings: 
           </div>
           <div className="space-y-3">
             <div className="space-y-1.5">
-              <Label htmlFor="ads-mcc">Id de la MCC *</Label>
+              <Label htmlFor="ads-mcc">Id de la MCC principal {settings.connectionKind === 'oauth' ? '(se pone sola al conectar)' : '*'}</Label>
               <Input id="ads-mcc" value={isSim ? 'MCC simulada' : mcc} onChange={(e) => setMcc(e.target.value)} placeholder="123-456-7890" disabled={isSim} inputMode="numeric" />
             </div>
             <div className="space-y-1.5">
@@ -307,14 +342,12 @@ export function AjustesView({ settings, accounts, clients, quota }: { settings: 
             </div>
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" onClick={saveConnection} disabled={pending}>
-                Guardar conexión
-              </Button>
-              <Button onClick={test} disabled={pending || !settings.hasCredentials}>
-                <Plug aria-hidden /> Probar conexión
+                Guardar avanzado
               </Button>
             </div>
           </div>
         </div>
+        </details>
         <div className="space-y-2 border-t px-5 py-4">
           <Flash msg={credMsg} />
           <Flash msg={testMsg} />
@@ -383,9 +416,9 @@ export function AjustesView({ settings, accounts, clients, quota }: { settings: 
 
       <CupoSection quota={quota} />
 
-      <Section title="3 · Cuentas" description="Cuentas finales de la MCC (sin sub-MCC ni cuentas de prueba). Con la conexión real, las cuentas nuevas llegan sin seguir: actívalas aquí de pocas en pocas (cada una gasta cupo). El cliente se vincula solo si su ficha tiene la cuenta en «Webs y cuentas → Google Ads»; si no, elígelo aquí. El nivel A/B/C es del cliente.">
+      <Section title="3 · Cuentas" description="Las cuentas que se siguen se eligen en «Conexión con Google → Elegir cuentas» (desde qué MCC se entra a cada una lo recuerda la herramienta). Aquí se ven las guardadas: actívalas o apágalas de pocas en pocas (cada una gasta cupo). El cliente se vincula solo si su ficha tiene la cuenta en «Webs y cuentas → Google Ads»; si no, elígelo aquí. El nivel A/B/C es del cliente.">
         {accounts.length === 0 ? (
-          <EmptyState className="m-5" icon={Plug} title="Aún no hay cuentas" description="Guarda la credencial y el id de la MCC, prueba la conexión y activa la descarga: la lista de cuentas llega en unos minutos." />
+          <EmptyState className="m-5" icon={Plug} title="Aún no hay cuentas" description="Pulsa «Conectar con Google», elige las cuentas de los clientes y activa la descarga." />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
