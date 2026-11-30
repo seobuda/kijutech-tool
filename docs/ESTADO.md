@@ -2492,7 +2492,7 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
 - **PostgreSQL** ya no escucha en todas las interfaces: solo `127.0.0.1:5433`.
 - **Enlaces `/share`:** botones **Regenerar** (invalida el anterior) y **Desactivar** (borra el token) por proyecto.
 - **Errores:** `publicError()` (`lib/errors.ts`) oculta el detalle técnico (BD, red, trazas) y lo deja en `docker logs`; `app/error.tsx` es genérica y en español.
-- **Cabeceras** en `next.config.ts`: `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, HSTS y una CSP básica **sin `script-src`** (Next usa scripts en línea; una CSP con nonce se monta aparte).
+- **Cabeceras** en `next.config.ts`: `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, HSTS y una CSP básica **sin `script-src`** (`form-action` admite `'self'` y `https://accounts.google.com`, para «Conectar con Google» de Google Ads, 1 dic) (Next usa scripts en línea; una CSP con nonce se monta aparte).
 - **Fachada:** Stripe eliminado; `/` redirige al inicio de sesión; «Kijutech Tool» en lugar de «ACME» y en el título; inicio de sesión, 404 y error en español; `seed.ts` sin credenciales por defecto.
 - **Aislamiento entre cuentas:** una cuenta ajena (aunque sea `super_admin` de la suya) no lee ni modifica nada de Kijutech, y recibe el mismo mensaje para «no existe» que para «es de otra cuenta».
 

@@ -4,6 +4,9 @@ import type { NextConfig } from 'next';
 // - No se fija script-src: Next.js usa scripts en línea y una CSP con nonce exige un montaje
 //   aparte (proxy.ts); aquí solo van las directivas que no rompen nada.
 // - HSTS solo tiene efecto sobre HTTPS (en 127.0.0.1 por HTTP el navegador lo ignora).
+// - form-action admite además https://accounts.google.com (1 dic 2026): «Conectar con Google» de Google Ads es un POST del
+//   propio panel (mismo origen, Fable) que responde 303 al consentimiento de Google, y Chrome aplica form-action también a
+//   esa redirección; sin esta entrada el botón no hacía nada (petición abortada). Solo ese origen, nada más.
 const securityHeaders = [
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'X-Frame-Options', value: 'DENY' },
@@ -12,7 +15,7 @@ const securityHeaders = [
   { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains' },
   {
     key: 'Content-Security-Policy',
-    value: "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+    value: "frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com; object-src 'none'"
   }
 ];
 

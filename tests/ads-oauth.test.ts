@@ -20,6 +20,13 @@ import type { ClientAccount } from '@/lib/ads/queries';
 const acc = (id: string, level: number, extra: Partial<ClientAccount> = {}): ClientAccount => ({ customerId: id, name: `C${id.slice(-2)}`, currency: 'EUR', timeZone: 'Europe/Madrid', status: 'ENABLED', manager: false, test: false, level, ...extra });
 
 describe('Google Ads · OAuth: reglas puras', () => {
+  it('la CSP deja que el formulario de «Conectar con Google» redirija al consentimiento de Google (y a nada más)', async () => {
+    const { readFileSync } = await import('node:fs');
+    const cfg = readFileSync(new URL('../next.config.ts', import.meta.url), 'utf8');
+    const formAction = /value: "[^"]*form-action ([^;"]+)/.exec(cfg)?.[1].trim();
+    expect(formAction).toBe("'self' https://accounts.google.com");
+  });
+
   it('rutas deterministas: la gestora de arriba primero, después id menor, el acceso directo al final; canceladas y de prueba fuera', () => {
     const A = '1000000000'; // MCC de arriba
     const B = '2000000000'; // sub-MCC (cuelga de A) también con acceso directo
