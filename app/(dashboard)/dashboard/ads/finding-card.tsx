@@ -32,7 +32,8 @@ export function FindingCard({
   canEdit,
   showAccount = true,
   canGolden,
-  proposal = null
+  proposal = null,
+  compact = false
 }: {
   f: FindingView;
   canEdit: boolean;
@@ -41,6 +42,12 @@ export function FindingCard({
   canGolden?: boolean;
   /** 5C: tarea propuesta pendiente de aprobar para este hallazgo (`href` lleva a «Tareas por aprobar»). */
   proposal?: { href: string } | null;
+  /**
+   * Piloto PA-PRES-01 (G1): la tarjeta nace en una fila (tipo, título, cuenta, dinero en riesgo y días) y se despliega en el
+   * sitio con un clic o Intro. Desplegada es la tarjeta de siempre. Solo se pliega si lo pide quien la usa, y nunca con una
+   * respuesta a medias o un mensaje a la vista.
+   */
+  compact?: boolean;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -50,6 +57,7 @@ export function FindingCard({
   const [until, setUntil] = useState('');
   const [days, setDays] = useState('7');
   const [msg, setMsg] = useState<{ ok: boolean; text: string; url?: string | null } | null>(null);
+  const [expanded, setExpanded] = useState(!compact);
   const live = f.status === 'abierto' || f.status === 'silenciado';
   const option = OPTIONS.find((o) => o.key === open);
   // Revisor: una cuenta simulada no existe en Google Ads: sin enlace.
@@ -66,6 +74,9 @@ export function FindingCard({
         setOpen(null);
         setReason('');
         setUntil('');
+        // Piloto PA-PRES-01 (I5): la tarjeta respondida puede irse a otra vista (En espera); el aviso de la página
+        // (MovedNotice) lo dice con «Ver» y «Deshacer».
+        window.dispatchEvent(new CustomEvent('ads:hallazgo-respondido', { detail: { id: f.id, title: f.title, label: buttonLabel(key) } }));
         router.refresh();
       } else setMsg({ ok: false, text: r.error });
     });
@@ -89,8 +100,29 @@ export function FindingCard({
     else setOpen(open === key ? null : key);
   };
 
+  if (compact && !expanded) {
+    return (
+      <article className="rounded-lg border bg-card">
+        <button type="button" aria-expanded={false} onClick={() => setExpanded(true)} className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2.5 text-left text-sm hover:bg-muted/50">
+          <ChevronDown className="size-4 shrink-0 -rotate-90 text-muted-foreground" aria-hidden />
+          <Badge tone={SEVERITY_TONE[f.severity as keyof typeof SEVERITY_TONE] ?? 'neutral'}>{f.kindLabel}</Badge>
+          {f.overdue && <Badge tone="danger">Vencido</Badge>}
+          <span className="min-w-0 flex-1 font-medium text-pretty">{f.title}</span>
+          <span className="text-xs text-muted-foreground">
+            {[showAccount ? f.accountName : null, f.campaignName, f.exposure !== null ? `${money(f.exposure, f.currency)}/día en riesgo` : null, f.daysOpen === 0 ? 'abierto hoy' : `${f.daysOpen} día${f.daysOpen > 1 ? 's' : ''}`].filter(Boolean).join(' · ')}
+          </span>
+        </button>
+      </article>
+    );
+  }
+
   return (
     <article className="rounded-lg border bg-card p-4">
+      {compact && (
+        <button type="button" aria-expanded onClick={() => setExpanded(false)} disabled={Boolean(open) || Boolean(msg) || pending} className="-mt-1 mb-1 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50">
+          <ChevronDown className="size-3.5" aria-hidden /> Plegar
+        </button>
+      )}
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-1.5 text-xs">

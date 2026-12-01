@@ -10,6 +10,7 @@ import { GLOSSARY, SAFETY_NOTE, HEALTH_LABEL as HEALTH_WORD, ownSourcesDownText,
 import { hoyHref, HOY_VISTAS, parseVista, visibleVistas } from '@/lib/ads/vistas';
 import { canApproveAdsTasks, filterTodayView, myFindingIds, tasksTodayView } from '@/lib/ads/avisos-views';
 import { ViewTabs } from './view-tabs';
+import { MovedNotice } from './moved-notice';
 import { ActividadView, diagText, EsperaView, HacerView, TecnicoView, type CardCtx } from './hoy-views';
 
 export const dynamic = 'force-dynamic';
@@ -45,7 +46,7 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
   const technicalAccounts = new Set(view.technical.map((f) => f.accountId ?? f.id)).size;
   const tabCounts = hoyTabCounts(counts, { mine: Boolean(mine), technical: technicalAccounts });
   const unchecked = coverage.accounts.filter((a) => !a.checked);
-  const ctx: CardCtx = { canEdit, proposed: mine ? [] : proposals.map((p) => p.findingId), mio };
+  const ctx: CardCtx = { canEdit, proposed: mine ? [] : proposals.map((p) => p.findingId), mio, detalle };
   const ready = coverage.configured && coverage.syncEnabled && accounts.length > 0;
   // «Ir a» (I1): solo en «Por hacer» y con dos bandas o más de esa vista.
   const jump = headline.bands.filter((b) => (HACER_BANDS as readonly string[]).includes(b.band));
@@ -213,6 +214,8 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
                   ))}
                 </nav>
               )}
+              {/* I5: tras responder, «Ver» y «Deshacer» aunque la tarjeta se haya ido a «En espera». */}
+              <MovedNotice key={vista} esperaHref={hoyHref('espera', { mio, detalle })} />
             </div>
           )}
 

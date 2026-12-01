@@ -26,14 +26,23 @@ const ACTOR_LABEL: Record<string, string> = { agencia: 'agencia', cliente: 'clie
  * Lo que necesitan todas las tarjetas: permiso, qué hallazgos tienen una tarea propuesta (enlazan a «Tareas por aprobar»)
  * y «Solo lo mío» (para que el enlace conserve el filtro).
  */
-export type CardCtx = { canEdit: boolean; proposed: string[]; mio: boolean };
+export type CardCtx = { canEdit: boolean; proposed: string[]; mio: boolean; detalle?: boolean };
 
-function cardOf(ctx: CardCtx) {
+/**
+ * Tarjeta compacta (piloto PA-PRES-01, G1, §3.3 del diseño v2): las 5 «con decisión» de «Por decidir» nacen en una fila
+ * (variante B, recomendada) o enteras (variante A). Eligen Enric y Eury en la parada de validación con las medidas
+ * delante: es esta constante. `?detalle=1` («Desplegar todas») las despliega todas sin cambiar el código.
+ * Siempre compactas: «Para que lo sepas», «menor prioridad», «En espera» y «En seguimiento». Siempre enteras: «Urgente»
+ * y «Vencido» (y la ficha de la cuenta).
+ */
+export const DECIDIR_COMPACTO = true;
+
+function cardOf(ctx: CardCtx, compact = false) {
   const proposed = new Set(ctx.proposed);
   // #tareas absoluto: «Para ti» y el aviso enlazan a /dashboard/ads#tareas, que cae en esta vista (la de por defecto).
   const href = hoyHref('hacer', { mio: ctx.mio, hash: 'tareas' });
   return function Card(f: FindingView) {
-    return <FindingCard key={f.id} f={f} canEdit={ctx.canEdit} proposal={proposed.has(f.id) ? { href } : null} />;
+    return <FindingCard key={f.id} f={f} canEdit={ctx.canEdit} proposal={proposed.has(f.id) ? { href } : null} compact={compact && !ctx.detalle} />;
   };
 }
 
@@ -58,6 +67,9 @@ export type HacerData = {
 
 export function HacerView({ view, decideTotal, proposals, canApprove, mine, total, waiting, ctx }: HacerData) {
   const card = cardOf(ctx);
+  const decisionCard = cardOf(ctx, DECIDIR_COMPACTO);
+  const smallCard = cardOf(ctx, true);
+  const anyCompact = view.decide.fyi.length > 0 || view.decide.below.length > 0 || (DECIDIR_COMPACTO && view.decide.decisions.length > 0);
   const shownDecide = view.decide.decisions.length + view.decide.fyi.length;
   if (total === 0) {
     return (
@@ -102,16 +114,25 @@ export function HacerView({ view, decideTotal, proposals, canApprove, mine, tota
           {/* T7 (Fable, tanda 4): con hallazgos plegados, el título dice cuántos se ven de cuántos hay. */}
           <Section
             title={view.decide.below.length ? `Por decidir (${shownDecide} de ${decideTotal})` : `Por decidir (${decideTotal})`}
-            actions={<What>Como mucho 5 con decisión y 3 «para que lo sepas», de más a menos grave y dinero en riesgo. Los demás, plegados al final de esta banda.</What>}
+            actions={
+              <span className="flex flex-wrap items-center gap-3">
+                {anyCompact && (
+                  <Link className="text-xs font-medium underline-offset-2 hover:underline" href={hoyHref('hacer', { mio: ctx.mio, detalle: !ctx.detalle, hash: 'por_decidir' })} scroll={false}>
+                    {ctx.detalle ? 'Plegar en filas' : 'Desplegar todas'}
+                  </Link>
+                )}
+                <What>Como mucho 5 con decisión y 3 «para que lo sepas», de más a menos grave y dinero en riesgo. Los demás, plegados al final de esta banda. Cada fila se despliega en el sitio.</What>
+              </span>
+            }
           >
-            <div className="space-y-3">
-              {view.decide.decisions.map(card)}
+            <div className="space-y-2">
+              {view.decide.decisions.map(decisionCard)}
               {view.decide.fyi.length > 0 && <h3 className="pt-2 text-sm font-semibold">Para que lo sepas</h3>}
-              {view.decide.fyi.map(card)}
+              {view.decide.fyi.map(smallCard)}
               {view.decide.below.length > 0 && (
                 <details className="rounded-lg border border-dashed p-3">
                   <summary className="cursor-pointer text-sm text-muted-foreground">{view.decide.below.length} más de menor prioridad</summary>
-                  <div className="mt-3 space-y-3">{view.decide.below.map(card)}</div>
+                  <div className="mt-3 space-y-2">{view.decide.below.map(smallCard)}</div>
                 </details>
               )}
             </div>
@@ -154,14 +175,14 @@ export function HacerView({ view, decideTotal, proposals, canApprove, mine, tota
 // --- En espera ----------------------------------------------------------------------------------------------------------
 
 export function EsperaView({ waiting, following, ctx }: { waiting: FindingView[]; following: FindingView[]; ctx: CardCtx }) {
-  const card = cardOf(ctx);
+  const card = cardOf(ctx, true);
   if (!waiting.length && !following.length) return <BackToHacer text="Nada esperando a terceros ni pendiente de confirmar." mio={ctx.mio} />;
   return (
     <>
       {waiting.length > 0 && (
         <Block id="esperando">
           <Section title={`Esperando a terceros (${waiting.length})`} actions={<What>Esperando al cliente o con una tarea abierta en ClickUp. Vuelven como vencidos si llega la fecha y siguen ahí.</What>}>
-            <div className="space-y-3">{waiting.map(card)}</div>
+            <div className="space-y-2">{waiting.map(card)}</div>
           </Section>
         </Block>
       )}
@@ -171,7 +192,7 @@ export function EsperaView({ waiting, following, ctx }: { waiting: FindingView[]
             <summary className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
               <Hourglass className="size-4" aria-hidden /> En seguimiento ({following.length}): dados por arreglados y pendientes de confirmar, pospuestos y «ya lo sabía»
             </summary>
-            <div className="mt-3 space-y-3">{following.map(card)}</div>
+            <div className="mt-3 space-y-2">{following.map(card)}</div>
           </details>
         </Block>
       )}
