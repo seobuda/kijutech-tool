@@ -116,7 +116,8 @@ de bloque, vista sin pregunta, índice de anclas y vista que falla al pintarse.
 
 | Vista | Qué | Por qué | Revisar |
 |---|---|---|---|
-| Cuenta · `revision` | Dos plegados de evidencia dentro de bloques: «Línea de tiempo de cambios» en 1-3 y «Visibilidad» en 5 | Son la evidencia del punto que los contiene y solo se abren el día de revisión | Tras oír a Eury |
+| Cuenta · `revision` | 5 bloques que contienen 12-15 sub-apartados con título (puntos 1, 2 y 3 en fila; el de la auditoría; el del margen; 5-6 señales de «Después del clic»; puntos 6 y 7) y hasta 6 plegados medidos en las cuentas simuladas (evidencia: «Línea de tiempo de cambios» en 1-3 y «Visibilidad» en 5, con hasta 3 plegados más dentro de la visibilidad; en el cierre: «Avisar al cliente» y «Revisiones anteriores»; la auditoría completa añade los suyos cuando hay tandas). Recuento real: lo imprime `tests/ads-ux-vistas.test.ts` por bloque | Es el guion de revisión: se recorre entero y en orden cada 7-30 días, no en el día a día. El recuento de 5 no refleja su longitud: su altura real se mide (N2) y se enseña a Enric y a Eury | Tras verla Eury. Si pide partirla: «Repaso (1-5)» y «Cierre (6-7)» |
+| Cuenta · `estado`, bloque «Hallazgos abiertos» | 2 plegados («Casos de oro», «Cerrados en 30 días») | Ya existían; son dos listas distintas | Al hacer el piloto del hallazgo |
 | Cuenta · Términos, Planificación, Mes | 7, 14 y 7 bloques | Pendientes de la tanda 2 del piloto | Al hacer la tanda 2 |
 | Cartera, Leads, Aprendizaje, Ajustes, Hallazgo | Sin medir | Fuera del piloto | Al extender la regla |
 

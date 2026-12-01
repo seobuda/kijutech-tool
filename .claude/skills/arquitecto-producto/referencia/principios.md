@@ -92,11 +92,12 @@ coherencia con «como mucho 4 cifras y una acción principal» y con el inventar
 3. **Pasarse exige una excepción escrita** en `docs/ads/PATRONES-UI-ADS.md` §5 (vista, cuántos, por qué). Sin excepción,
    el auditor lo marca.
 4. **No se cumple agrupando.** Un bloque no contiene otro bloque. Dentro de un bloque cabe, como mucho, un plegado de
-   evidencia, cerrado, con su resumen, y se declara en el recuento.
+   evidencia, cerrado, con su resumen, y se declara en el recuento. Los sub-apartados con título dentro de un bloque se
+   cuentan y se declaran junto al recuento.
 5. **Altura antes que recuento.** Junto al número de bloques se declara la altura de la vista por defecto en el peor caso
    y en un día corriente, antes y después del cambio. Una lista sin tope necesita tope, paginación o filas compactas.
 6. **El bloque principal arriba.** Objetivo: empieza antes de 450 px desde el borde superior a 1280 y 1440 de ancho
-   (a calibrar; cada aviso de una línea suma 48 px).
+   (a calibrar; cada aviso de una línea suma 48 px y cada línea condicional del titular, 24).
 7. **Como mucho 4 cifras destacadas**; las demás, en una tira secundaria o plegadas con su nombre.
 8. **Como mucho 3 filas de pestañas** (módulo, entidad, vista) y **ningún índice de anclas**: si hace falta índice, sobran
    bloques. Una barra de filtros o de periodo no es una fila de pestañas.
