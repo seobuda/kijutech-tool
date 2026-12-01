@@ -32,12 +32,12 @@ la primera, segunda y tercera columna.
 <!-- mapa-rutas:inicio -->
 | Ruta | Tipo | Pestaña marcada | Para quién | Pregunta que responde |
 |---|---|---|---|---|
-| `/dashboard/ads` | pestaña | Hoy | gestora, dueño | ¿Qué pide atención ahora, en qué orden, y de cuándo son los datos? |
+| `/dashboard/ads` | pestaña | Hoy | gestora, dueño | ¿Qué pide atención ahora, en qué orden, y de cuándo son los datos? (4 vistas: §2 bis) |
 | `/dashboard/ads/hallazgos` | hija | Hoy | dueño | ¿El diagnóstico de caídas acierta lo bastante para encenderlo? (se titula «Diagnóstico de caídas: en pruebas»; ver P4) |
 | `/dashboard/ads/hallazgos/[findingId]` | hija | Hoy | gestora | ¿Por qué pasa, qué se descartó, qué no se pudo mirar? |
 | `/dashboard/ads/cartera` | pestaña | Cartera | gestora, dueño | ¿Cómo va cada cuenta de un vistazo y cuál abro primero? |
 | `/dashboard/ads/cuentas` | redirección | Cartera | — | Lleva a Cartera (lo enlazan las migas) |
-| `/dashboard/ads/cuentas/[accountId]` | sub-pestaña | Cartera › Resumen | gestora | ¿Qué toca en la revisión de esta cuenta? (guion de 7 puntos) |
+| `/dashboard/ads/cuentas/[accountId]` | sub-pestaña | Cartera › Resumen | gestora | ¿Cómo está esta cuenta y qué hago en ella? Y el día de revisión, el guion de 7 puntos (2 vistas: §2 bis) |
 | `/dashboard/ads/cuentas/[accountId]/datos` | sub-pestaña | Cartera › Datos | gestora | ¿Es verdad lo que dice el hallazgo? ¿Qué pasó tal día? |
 | `/dashboard/ads/cuentas/[accountId]/terminos` | sub-pestaña | Cartera › Términos | gestora | ¿Qué búsquedas excluyo esta semana? |
 | `/dashboard/ads/cuentas/[accountId]/planificacion` | sub-pestaña | Cartera › Planificación | gestora, dueño | ¿Dónde hay margen y qué le argumento al cliente? |
@@ -53,6 +53,34 @@ la primera, segunda y tercera columna.
 | `/dashboard/ads/ajustes/previa` | hija | Ajustes | admin | Qué avisos habrían salido (puerta del interruptor) |
 | `/dashboard/ads/ajustes/dia-cero` | hija | Ajustes | admin | Lista del día de la primera cuenta real |
 <!-- mapa-rutas:fin -->
+
+## 2 bis. Vistas dentro de una pantalla (`?vista=`) y cabecera de la cuenta (piloto, 1 dic 2026)
+
+Regla PA-PRES-01 («una vista, una pregunta»; `PATRONES-UI-ADS.md` §5). Las vistas se declaran en `lib/ads/vistas.ts` (la prueba
+`tests/ads-ux-vistas.test.ts` exige su pregunta); la primera de cada lista es la de por defecto y no lleva `vista=` en la
+dirección. Un valor desconocido, o `tecnico` sin ser admin, cae en la de por defecto. «Solo lo mío» (`mio=1`) y «Desplegar
+todas» (`detalle=1`) viajan con las pestañas de vista. **Sin validar en navegador** (N1-N15 pendientes).
+
+| Pantalla | Vista | Pregunta | Bloques |
+|---|---|---|---|
+| Hoy | `hacer` (por defecto) | ¿Qué tengo que hacer hoy, y en qué orden? | Urgente · Vencido · Por decidir · Tareas por aprobar · Lotes (≤ 5) |
+| Hoy | `espera` | ¿Qué está parado esperando a otros o a que se confirme? | Esperando a terceros · En seguimiento |
+| Hoy | `actividad` | ¿Qué ha pasado en las cuentas sin que yo lo pidiera? | Últimos cambios · Diagnóstico de caídas |
+| Hoy | `tecnico` (solo admin) | ¿Están funcionando nuestras descargas? | Cifras de la descarga · Cuentas sin vigilar |
+| Cuenta · Resumen | `estado` (por defecto) | ¿Cómo está esta cuenta y qué tengo que hacer en ella ahora? | Cifras y acuerdo · Hallazgos abiertos · Campañas · Reglas (plegado) |
+| Cuenta · Resumen | `revision` | Hoy toca la revisión: ¿qué repaso, en orden, y cómo la cierro? | 1-3 · 4 · 5 · 6 «Después del clic» · 6 y 7 (excepción escrita) |
+
+- **Titular de Hoy:** sale en las cuatro vistas, con 4 líneas como mucho (texto, frescura y sombra, «Pendiente aparte»,
+  cobertura). Enlaces de fuera (`/dashboard/ads`, `/dashboard/ads#tareas` de «Para ti», Telegram) caen en `hacer`.
+- **Cabecera persistente de la cuenta** (`cuentas/[accountId]/layout.tsx` → `account-header.tsx`): nombre, número copiable,
+  nivel, «Simulada», «Abrir Google Ads» (nunca en simuladas), cliente, leads, frescura de métricas, próxima revisión (vencida
+  → vista `revision`) y «Sin comprobar», en las seis sub-pestañas. Las sub-pantallas no llevan cabecera propia ni «Volver».
+  Última miga: «{cuenta} · {pestaña}».
+- **Anclas del índice antiguo del Resumen** (`LEGACY_ANCHORS`): `hallazgos`, `campanas`, `acuerdo`, `reglas` → `estado`;
+  `guion`, `dinero`, `margen`, `visibilidad`, `despues-del-clic`, `cierre`, `cambios` → `revision`. Una que llega a la otra
+  vista cambia de vista y abre el plegado que la contiene.
+- **Entrar a revisar:** desde Cartera, la celda «Próxima revisión» vencida lleva a `revision`; el nombre de la cuenta, a `estado`.
+- **Datos:** sus 4 vistas (`dias`, `campanas`, `conversiones`, `horas`) ya existían; el periodo es una barra, no una sección.
 
 ## 3. Árbol y profundidad
 
@@ -106,19 +134,20 @@ decisiones de Enric del 1 dic 2026.
 | AI-03 | 2026-11-28 | La cuenta es la unidad de navegación; no se replica la jerarquía de Google Ads (campaña, grupo, anuncio) | La herramienta vigila y propone; el detalle se mira en Google Ads (`docs/ESTADO.md` §6.7x) | Enric (diseño técnico) | vigente |
 | AI-04 | 2026-11-29 | `/dashboard/ads/cuentas` sin cuenta redirige a Cartera | Las migas enlazan ese tramo; la lista de cuentas es la Cartera | Tanda 4 | vigente |
 | AI-05 | 2026-11-29 | Una cuenta y sus pantallas marcan «Cartera»; un hallazgo y el diagnóstico marcan «Hoy» | Cuelgan de donde se llega a ellos a diario | Tanda 4 (U16) | vigente |
-| AI-06 | 2026-12-01 | Piloto del Product Architect: la ficha de la cuenta (contexto persistente) y la estructura de la información en la entrada al módulo (Hoy): demasiadas secciones apiladas en vertical | Problemas demostrados (P1, P11, P14, P15, P19) y observación de Enric sobre el desplazamiento | Enric (decisión 7, ampliada) | vigente, pendiente de diseño (fase D) |
-| AI-07 | 2026-12-01 | Añadir siete nombres de miga en `components/app-shell/nav.ts` (`datos`, `hallazgos`, `avisos`, `conexion`, `dia-cero`, `previa`, `guia`) | Las migas dicen «Detalle › datos»; no hay alternativa completa dentro de Ads (P2) | Enric (decisión 8) | vigente, pendiente de aplicar en el piloto |
+| AI-06 | 2026-12-01 | Piloto del Product Architect: la ficha de la cuenta (contexto persistente) y la estructura de la información en la entrada al módulo (Hoy): demasiadas secciones apiladas en vertical | Problemas demostrados (P1, P11, P14, P15, P19) y observación de Enric sobre el desplazamiento | Enric (decisión 7, ampliada) | tanda 1 construida en la rama (AI-08), sin validar en navegador |
+| AI-07 | 2026-12-01 | Añadir siete nombres de miga en `components/app-shell/nav.ts` (`datos`, `hallazgos`, `avisos`, `conexion`, `dia-cero`, `previa`, `guia`) | Las migas dicen «Detalle › datos»; no hay alternativa completa dentro de Ads (P2) | Enric (decisión 8) | aplicada en el piloto (rama, sin fusionar) |
+| AI-08 | 2026-12-01 | Vistas con `?vista=` (Hoy: `hacer`, `espera`, `actividad`, `tecnico`; Resumen: `estado`, `revision`), cabecera persistente de la cuenta en el layout, «Por decidir» en filas compactas (variante B) y regla PA-PRES-01 | Hoy tenía hasta 11 bloques y el Resumen 12 más un índice de 11 anclas; diseño v2 de Fable tras la auditoría de Opus; construido por Opus y supervisado por Fable | **pendiente de Enric y de Eury** (A/B, Estado/Revisión, Visibilidad, PA-PRES-01) | propuesta, construida en la rama, sin validar en navegador |
 
 ### Decisiones abiertas (no tomadas)
 
 | Tema | Por qué no se toma aún |
 |---|---|
 | Juntar «Avisos» en un solo espacio de Ajustes (P3, P5) | Toca el camino de encender avisos antes de la primera cuenta real; esperar a las dos semanas en sombra (informe §23.3) |
-| Separar «Resumen» de «Revisión» en la cuenta (P19) | Preferencia de quien usa la pantalla: necesita la opinión de la gestora |
+| Separar «Resumen» de «Revisión» en la cuenta (P19) | Construido como mínimo reversible (AI-08: volver es pintar las dos vistas seguidas); decide la gestora al verlo. Si pide partir Revisión: «Repaso (1-5)» y «Cierre (6-7)» |
 | Una sola tabla de campañas (P6) | Segundo corte del piloto |
 | Lista e histórico de hallazgos; nombre y sitio del diagnóstico (P4) | Segundo piloto candidato («el hallazgo de punta a punta») |
 | Sitio para landings, anuncios y palabras clave (P8) | Se decide con la primera petición que lo necesite |
-| Presupuesto de pantalla (máximo de bloques de primer nivel por vista) | Lo fija el diseño del piloto; ver `PATRONES-UI-ADS.md` |
+| Presupuesto de pantalla (máximo de bloques de primer nivel por vista) | Propuesto como PA-PRES-01 (`PATRONES-UI-ADS.md` §5); hasta que Enric lo apruebe, la prueba informa y no bloquea |
 
 ## 6. Problemas abiertos de arquitectura de información
 

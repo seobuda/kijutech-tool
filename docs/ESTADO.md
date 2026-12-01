@@ -3,7 +3,7 @@
 > **Documento vivo y de referencia.** Recoge todo lo que existe, cómo funciona, qué está decidido, qué se ha probado y qué falta. Se actualiza al cerrar cada paso de trabajo (junto al documento de sesión y al Mapa Visual).
 > **No contiene claves, contraseñas ni valores de `.env`** (solo sus nombres).
 
-**Fecha de esta versión:** 2026-12-01. **Último cambio (rama `feature/ads-arquitecto-producto`, sin migración, sin fusionar ni desplegar hasta que Enric lo vea):** **Product Architect, fase A** (§6.91): skill `/arquitecto-producto`, agentes `arquitecto-producto` (Fable) y `auditor-ux` (Opus), regla por ruta para las pantallas de Ads, tres documentos de conocimiento en `docs/ads/` y pruebas `tests/ads-ux-*.test.ts`; ninguna pantalla cambia. **Antes (rama `feature/ads-oauth`, migración aditiva **0098**):** **Google Ads: «Conectar con Google» (OAuth) y bloqueo de escrituras sin confirmación humana** (§6.90). Enric conecta con su correo y elige las cuentas de todas sus MCC; ningún cambio llega a Google Ads sin que una persona lo confirme en el panel (la pausa por página caída pasa a propuesta). **Antes (rama `feature/ads-vista-datos`, sin migración, desplegada el 29 nov en `e5c4978e`):** **Google Ads: pestaña «Datos» de cada cuenta** (§6.89), con los datos por días, campaña, acción de conversión y horas. Es de solo lectura, se comprueba un hallazgo con «Ver estos datos» y tiene CSV. **Antes (rama `feature/ads-fable-tanda6`, sin migración, desplegada el 29 nov en `469bc4c7`):** **Google Ads: tanda 6 y lote final, listo para conectar la primera cuenta real y que Eury pruebe** (§6.88). Incluye:
+**Fecha de esta versión:** 2026-12-01. **Último cambio (rama `feature/ads-arquitecto-producto`, sin migración, sin fusionar ni desplegar hasta que Enric lo vea):** **Product Architect, piloto de estructura, tanda 1** (§6.92): Hoy en cuatro vistas, el Resumen de la cuenta en Estado y Revisión, cabecera persistente de la cuenta en sus seis pestañas, Datos con barra de periodo y la regla PA-PRES-01 propuesta. **Sin validar en navegador:** N1-N15 pendientes y todas las alturas son estimaciones. **Antes, en la misma rama:** **Product Architect, fase A** (§6.91): skill `/arquitecto-producto`, agentes `arquitecto-producto` (Fable) y `auditor-ux` (Opus), regla por ruta para las pantallas de Ads, tres documentos de conocimiento en `docs/ads/` y pruebas `tests/ads-ux-*.test.ts`; ninguna pantalla cambia. **Antes (rama `feature/ads-oauth`, migración aditiva **0098**):** **Google Ads: «Conectar con Google» (OAuth) y bloqueo de escrituras sin confirmación humana** (§6.90). Enric conecta con su correo y elige las cuentas de todas sus MCC; ningún cambio llega a Google Ads sin que una persona lo confirme en el panel (la pausa por página caída pasa a propuesta). **Antes (rama `feature/ads-vista-datos`, sin migración, desplegada el 29 nov en `e5c4978e`):** **Google Ads: pestaña «Datos» de cada cuenta** (§6.89), con los datos por días, campaña, acción de conversión y horas. Es de solo lectura, se comprueba un hallazgo con «Ver estos datos» y tiene CSV. **Antes (rama `feature/ads-fable-tanda6`, sin migración, desplegada el 29 nov en `469bc4c7`):** **Google Ads: tanda 6 y lote final, listo para conectar la primera cuenta real y que Eury pruebe** (§6.88). Incluye:
 - las correcciones R1-R5 de la subasta y G7 por regla;
 - la vista previa de los avisos como puerta del interruptor;
 - la pantalla «Día de la cuenta real»;
@@ -920,6 +920,53 @@ Diseño aprobado: `docs/DISENO-TECNICO-HITO2.md`. El proyecto tiene una pestaña
 **Sus webs frente a la del cliente (24 nov, rama `feature/seo-competencia-webs`, sin migración).** `lib/seo/competencia/compare.ts` (reglas puras) y `crawlCompetitors` / `competitorComparison` en `competencia.ts`. Al confirmar un competidor (o con «Rastrear sus webs» en Proyectos → Palabras) se rastrean 50 páginas de su web con el rastreador del núcleo (objetivo `competidor`), hasta 5 competidores directos y como mucho una vez por web cada 30 días. Se compara con el último rastreo de la web del cliente: servicios de la ficha con página propia (sin contar etiquetas, categorías ni autores), datos estructurados (los subtipos de LocalBusiness cuentan como LocalBusiness), mediana de respuesta del servidor y de palabras. Salen frases con lo que le falta al cliente. La búsqueda de competencia guarda además, por competidor, los **huecos**: búsquedas donde sale él y la web del cliente no (top 20); se ven en la lista de competidores. **Núcleo:** el rastreador ordena las URLs del sitemap por longitud de ruta (portada y secciones antes que el blog), para que un rastreo con tope vea primero las páginas principales.
 
 **Integración Google Places (25 nov, rama `feature/places-integracion`, sin migración).** Nuevo proveedor `places` en `lib/agentes/integrations.ts`: clave de API de «Places API (New)», cifrada en `agt_integrations`. Al guardarla se prueba con `testPlaces`, que pide solo el id de una ficha de ejemplo. Servirá para la nota, el número de reseñas y las últimas reseñas de la competencia; la descarga todavía no está hecha.
+
+### 6.92 Product Architect · piloto de estructura de Hoy y de la ficha de cuenta, tanda 1 (1 dic 2026, sin migración)
+
+**Estado: construido en la rama `feature/ads-arquitecto-producto`, sin fusionar ni desplegar (decisión 10). SIN VALIDAR EN
+NAVEGADOR:** ningún navegador ha abierto estas pantallas; N1-N15 del diseño v2 siguen pendientes y todas las alturas son
+estimaciones calculadas con las clases de Tailwind, no medidas.
+
+**Por qué:** Enric observó (1 dic) que al entrar al módulo y en la ficha de cuenta hay demasiadas secciones apiladas en
+vertical. Hoy tenía hasta 11 bloques; el Resumen de la cuenta, 12 más un índice de 11 anclas.
+
+**Quién hizo qué:** diseño v1 y v2 de Claude Fable 5.2 (la v2, tras la auditoría independiente de Opus 5.5); construcción de
+Opus 5.5 (commits 1-9); revisor de código («aprobar») y auditor de UX («aprobar con cambios»); supervisión de Fable con 12
+arreglos (F1-F12) y dos condicionales (F13, F14), todos hechos.
+
+**Qué cambia** (detalle en `docs/ads/ARQUITECTURA-INFORMACION-ADS.md` §2 bis y AI-08):
+- **Hoy:** vistas `hacer` (por defecto), `espera`, `actividad` y `tecnico` (solo admin) con `?vista=` (`lib/ads/vistas.ts`);
+  titular de 4 líneas como mucho en las cuatro; «Por decidir» en filas compactas que se despliegan en el sitio (variante B,
+  constante `DECIDIR_COMPACTO` en `ADS/hoy-views.tsx`; `?detalle=1` despliega todas); aviso fijo tras responder un hallazgo
+  con «Ver» y «Deshacer» según a dónde ha ido; «Cuentas sin vigilar (N)» con el mismo N en pestaña, titular y bloque.
+- **Cuenta:** cabecera persistente en el layout (nombre, número copiable, nivel, simulada, «Abrir Google Ads», cliente,
+  frescura, próxima revisión, «Sin comprobar»); si falla su parte de estado, pinta la identidad y lo dice; se refresca al
+  cambiar de pestaña si tiene más de 10 minutos. Las seis sub-pantallas pierden su cabecera y «Volver».
+- **Resumen:** `estado` (4 bloques: cifras y acuerdo en una línea, hallazgos, campañas, reglas plegadas) y `revision` (los
+  5 bloques del guion; excepción escrita en `PATRONES-UI-ADS.md` §5). Cada vista pide solo sus datos. Las anclas antiguas
+  llevan a su vista. Cartera lleva a `revision` cuando la revisión está vencida.
+- **Datos:** periodo como barra con el texto siempre visible; 4 cifras destacadas y 7 en una tira con su nombre entero.
+- **Regla PA-PRES-01** («una vista, una pregunta», presupuesto de 5 bloques) escrita en
+  `.claude/skills/arquitecto-producto/referencia/principios.md` y `docs/ads/PATRONES-UI-ADS.md` §5; **pendiente de Enric**:
+  hasta que la apruebe, el recuento informa y no bloquea.
+- **Compartido:** solo los 7 nombres de miga en `components/app-shell/nav.ts` (decisión 8).
+
+**Pruebas:** `tests/ads-ux-vistas.test.ts` pinta cada vista con admin, editor y lector sobre datos simulados reales, un peor
+caso y una cuenta vacía (ningún bloque dentro de otro, sin índice de anclas, enlaces con su id, 4 cifras como mucho, el
+lector sin respuestas) e imprime por vista bloques, sub-apartados y plegados. Ampliadas `ads-ux-navegacion`,
+`ads-ux-patrones` (trinquete de formateadores 25 → 12), `ads-ficha`, `ads-hoy-cartera` y `ads-carga`.
+
+**Carga medida** (25 cuentas simuladas, base local, mediana de 3): cabecera 23 ms; datos de Estado 50 ms frente a 60 ms de
+la ficha entera de antes; Hoy 22 ms. La ganancia del piloto es de lectura, no de velocidad.
+
+**Alturas (ESTIMADAS, sin navegador):** Hoy peor caso ≈ 6.000-6.700 px antes → ≈ 3.050 px (B) / ≈ 4.000 px (A); día
+corriente ≈ 4.100 → ≈ 1.550 (B) / ≈ 2.450 (A); primer bloque de Hoy ≈ 530 → ≈ 470-495 px. Objetivo: 450 px más 48 por aviso
+de una línea y 24 por línea condicional del titular; la medida real (N3) decide.
+
+**Decisiones de Enric (con Eury):** «Por decidir» en filas (B) o tarjetas enteras (A); Estado y Revisión como dos vistas y si
+Revisión se parte («Repaso (1-5)» y «Cierre (6-7)»); Visibilidad plegada en el punto 5 o a la vista; aprobar PA-PRES-01; la
+miga «Detalle» y «saltar al contenido» (armazón compartido); tanda 2 (Términos, Planificación, Mes).
+Documento de sesión: `docs/sessions/2026-12-01-03-ads-piloto-estructura.md`.
 
 ### 6.91 Product Architect · fase A: arquitecto de producto y auditor de UX para Google Ads (1 dic 2026, sin migración)
 
@@ -2577,6 +2624,15 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
 
 ## 16. Pendientes y deuda técnica
 
+**Product Architect, piloto de estructura (1 dic, §6.92):**
+- **Validar en navegador** (N1-N15 del diseño v2) con la rama levantada en un entorno aislado del bot de Telegram; cambiar
+  las alturas estimadas por medidas.
+- Decisiones de Enric y Eury: A/B en «Por decidir», Estado/Revisión, Visibilidad, PA-PRES-01, miga «Detalle», tanda 2.
+- Quien no puede aprobar tareas ve «Por hacer (N)» contando tareas que no le toca aprobar mientras el titular sale verde.
+- La comparación con el periodo anterior de las 7 cifras secundarias de Datos queda tras un clic (mejora apuntada).
+- `tests/ads-hallazgos.test.ts` falla de 00:00 a 04:00 de Madrid (también sin el piloto): fijar la hora en la prueba.
+- Criterio 24.3 de la fase A (carga de la regla por ruta) sin verificar: hace falta una sesión nueva en el worktree.
+
 **Google Ads, conexión OAuth (30 nov, §6.90):**
 - La pausa de emergencia queda apagada tras desplegar: Enric decide si encender las propuestas de pausa.
 - Comprobar con la cuenta real lo que está sin verificar (§6.90).
@@ -2880,6 +2936,7 @@ Cada uno con su nodo en el nivel 1 del Mapa Visual:
 - **Deuda técnica:** ver §16 (nodo propio en el mapa con sus 4 partidas).
 
 ## 18. Cronología de la construcción
+- **1 dic, Product Architect, piloto de estructura, tanda 1** (rama `feature/ads-arquitecto-producto`, sin migración, sin fusionar, **sin validar en navegador**): Hoy en cuatro vistas, Resumen en Estado y Revisión, cabecera persistente de la cuenta, Datos con barra de periodo, regla PA-PRES-01 propuesta (§6.92). Ver `docs/sessions/2026-12-01-03-ads-piloto-estructura.md`.
 - **1 dic, Product Architect fase A** (rama `feature/ads-arquitecto-producto`, sin migración, sin fusionar): skill `/arquitecto-producto`, agentes `arquitecto-producto` y `auditor-ux`, regla por ruta, tres documentos de Ads y pruebas `tests/ads-ux-*` (§6.91). Ver `docs/sessions/2026-12-01-02-ads-arquitecto-producto-fase-a.md`.
 - **30 nov, Google Ads: «Conectar con Google» y bloqueo de escrituras** (rama `feature/ads-oauth`, migración 0098): OAuth propio con el correo de Enric, elección de cuentas de varias MCC, ningún cambio sin confirmación humana y la pausa automática pasa a propuesta (§6.90). Ver `docs/sessions/2026-11-30-20-ads-oauth.md`.
 - **29 nov, Google Ads: pestaña «Datos»** (rama `feature/ads-vista-datos`, sin migración): por días, campaña, acción y horas, con «Ver estos datos» desde los hallazgos (§6.89). Ver `docs/sessions/2026-11-29-23-ads-vista-datos.md`.
@@ -3104,6 +3161,6 @@ Cada uno con su nodo en el nivel 1 del Mapa Visual:
 | **Batería de referencia de prompts** | `tests/ia-prompts-evals.test.ts`: 5 casos de `ops_note_to_requests` construidos con los clientes y miembros de la base (cliente por alias, fecha de la nota, dos encargos, responsable nombrado, tarea propia). Solo con `RUN_REAL_EVALS=true` (~0,20 $); `EVAL_PROMPT_FILE` prueba un prompt candidato sin guardarlo; nota mínima 1 por defecto. Comprobado: el prompt actual saca 1,00 y uno saboteado a propósito, 0,92 (suspende) | Evaluaciones antes de cambiar unas instrucciones | Hecho para un prompt (22 nov). **Desde el panel** (22 nov, 0059): pantalla del prompt con último examen, botón, examen del borrador e historial (`ai_prompt_evals`); etiqueta en la lista de prompts y aviso en el parte de Sistema si no está aprobado en su versión actual (§8). La prueba usa el mismo código (`lib/operaciones/prompt-evals.ts`) |
 | **Medición del agente en producción** | `ops_agent_actions` (§6.16): % de propuestas aprobadas a la primera por tipo; el piloto automático propone subir a autónomo (≥ 95 % con 30+ decisiones) y baja solo a «con aprobación» si cae del 80 % (§6.20); calidad del estratega (§6.25); «me sirve» en las dudas del equipo (§6.30) | Medición continua con la decisión humana (no sustituye a la batería: mide después, no antes) | Hecho |
 | **Registro de errores y Técnico** | Todo fallo a `sys_error_*`, aviso y diagnóstico de solo lectura (§6.26) | Reproducir un fallo (en parte: diagnostica leyendo el código, no lo reproduce) | Hecho. Lanzar los escenarios existentes desde el Técnico, sin construir |
-| **Arquitecto de producto y auditor de UX (Ads)** | Skill `/arquitecto-producto`, agentes `arquitecto-producto` y `auditor-ux` (solo lectura) y regla `.claude/rules/ads-ui.md` orientan; `tests/ads-ux-navegacion.test.ts` y `tests/ads-ux-patrones.test.ts` imponen lo objetivo (mapa de rutas contra el código, colores, trinquetes) (§6.91) | Revisión independiente de la experiencia | Fase A hecha (1 dic); piloto pendiente |
+| **Arquitecto de producto y auditor de UX (Ads)** | Skill `/arquitecto-producto`, agentes `arquitecto-producto` y `auditor-ux` (solo lectura) y regla `.claude/rules/ads-ui.md` orientan; `tests/ads-ux-navegacion.test.ts` y `tests/ads-ux-patrones.test.ts` imponen lo objetivo (mapa de rutas contra el código, colores, trinquetes) (§6.91); `tests/ads-ux-vistas.test.ts` pinta cada vista con tres roles y mide su estructura (§6.92) | Revisión independiente de la experiencia | Fase A hecha (1 dic); piloto tanda 1 construido, sin validar en navegador |
 
 **Lo que no se ha aplicado a propósito** (tiene sentido en un laboratorio con muchos ingenieros y tokens sin límite, no aquí): prohibir `useEffect` o los comentarios, reescribir la aplicación en un directorio por funcionalidad, evaluar las instrucciones con decenas de agentes en paralelo y fusionar cambios sin revisión humana. La autonomía sube por escalones a medida que existen las barreras que la sostienen.
