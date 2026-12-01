@@ -210,3 +210,8 @@ Tailwind, no medidas. Para hacerlo hace falta levantar la rama en un entorno ais
   la skill; `revisar` y `validar` quedan para el cierre.
 - **Trinquetes:** el de formateadores baja a 12; otras ramas de Ads que añadan uno fallarán (es lo buscado; avisar a Enric).
 - `tests/ads-hallazgos.test.ts` depende de la hora (falla de 00:00 a 04:00 de Madrid): conviene fijar la hora en la prueba.
+
+## Segunda vuelta del auditor UX (cierre)
+- Veredicto: aprobar con cambios, sin hallazgos ALTA. Resueltos F1, F3, F5-F10, F13 y F14; excepciones de §5 cuadran.
+- S1 (MEDIA): el aviso «Ver · Deshacer» no se pegaba (sticky dentro de un contenedor que acababa con él). Arreglado moviéndolo a hijo directo del contenedor de la página. Comprobar en navegador (N8).
+- Pendientes menores sin arreglar: S2 (el título «Línea de tiempo de cambios (N en 30 días)» puede no cuadrar con las filas, que muestran hasta 60) y S3 (sangría en finding-card.tsx:305-308, estético).

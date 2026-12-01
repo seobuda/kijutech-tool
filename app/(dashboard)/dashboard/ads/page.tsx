@@ -214,10 +214,12 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
                   ))}
                 </nav>
               )}
-              {/* I5: tras responder, «Ver» y «Deshacer» aunque la tarjeta se haya ido a «En espera». */}
-              <MovedNotice key={vista} esperaHref={hoyHref('espera', { mio, detalle })} />
             </div>
           )}
+          {/* I5: tras responder, «Ver» y «Deshacer» aunque la tarjeta se haya ido a «En espera». Hijo directo del
+              contenedor de la página (no dentro del bloque de pestañas): un elemento sticky solo se pega mientras su
+              contenedor está en pantalla (segunda vuelta del auditor UX, S1). */}
+          {ready && <MovedNotice key={vista} esperaHref={hoyHref('espera', { mio, detalle })} />}
 
           {ready && vista === 'hacer' && <HacerView view={view} decideTotal={counts.por_decidir} proposals={proposals} canApprove={canApprove} mine={Boolean(mine)} total={tabCounts.hacer} waiting={tabCounts.espera} ctx={ctx} />}
           {ready && vista === 'espera' && <EsperaView waiting={view.waiting} following={view.following} ctx={ctx} />}
