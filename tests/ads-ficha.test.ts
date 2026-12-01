@@ -100,20 +100,38 @@ describe('Google Ads · navegación, carga y error del módulo (U16, U17)', () =
   });
 });
 
-describe('Google Ads · ficha de cuenta (U7, U11, U12)', () => {
+describe('Google Ads · ficha de cuenta (U7, U11, U12; piloto PA-PRES-01)', () => {
   const page = read('cuentas', '[accountId]', 'page.tsx');
-  it('hallazgos abiertos justo después de las cifras, índice con anclas y Reglas y Cambios plegadas', () => {
-    const order = ['id="hallazgos"', 'id="acuerdo"', 'id="guion"', 'id="dinero"', 'id="margen"', 'id="despues-del-clic"', 'id="cierre"', 'id="reglas"', 'id="cambios"'].map((x) => page.indexOf(x));
-    expect(order.every((i) => i > 0)).toBe(true);
-    expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(page.indexOf('<StatCard')).toBeLessThan(order[0]);
-    expect(page).toContain('aria-label="Índice de la ficha"');
-    expect(page).toMatch(/<Fold id="reglas"/);
-    expect(page).toMatch(/<Fold id="cambios"/);
+  const estado = read('cuentas', '[accountId]', 'estado-view.tsx');
+  const revision = read('cuentas', '[accountId]', 'revision-view.tsx');
+  const order = (src: string, ids: string[]) => {
+    const at = ids.map((x) => src.indexOf(x));
+    expect(at.every((i) => i > 0), `faltan: ${ids.filter((_, k) => at[k] < 0).join(', ')}`).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+  };
+  it('Estado: cifras y acuerdo, hallazgos, campañas y reglas plegadas, en ese orden', () => {
+    order(estado, ['<Block id="cifras"', '<StatCard', 'id="acuerdo"', '<Block id="hallazgos"', '<Block id="campanas"', 'id="reglas"']);
+    expect(estado).toMatch(/<Fold\s+id="reglas"\s+block/);
+  });
+  it('Revisión: el guion en orden (1-3 con la línea de tiempo, 4, 5 con la visibilidad, después del clic, 6 y 7)', () => {
+    order(revision, ['<Block id="guion"', '<Fold id="cambios"', '<Block id="dinero"', '<Block id="margen"', '<Fold id="visibilidad"', '<Block id="despues-del-clic"', '<Block id="cierre"']);
+  });
+  it('sin índice de anclas; cada vista pide solo sus datos; el ancla antigua abre su vista', () => {
+    expect(page).not.toContain('aria-label="Índice');
+    expect(page).toContain('parseVista(RESUMEN_VISTAS');
+    expect(page).toContain('<OpenFoldOnHash key={vista}');
+    const estadoBranch = page.slice(page.indexOf("if (vista === 'estado')"), page.indexOf('} else {'));
+    for (const heavy of ['auditView(', 'marginView(', 'scriptView(', 'accountSignalsView(']) expect(estadoBranch, heavy).not.toContain(heavy);
+  });
+  it('todo plegado lleva su resumen (CA11)', () => {
+    for (const src of [estado, revision]) {
+      for (const m of src.matchAll(/<Fold[\s\S]*?>/g)) expect(m[0], m[0]).toContain('summary=');
+    }
   });
   it('un solo punto 5 (el guion ya no pinta su propio «¿Dónde hay margen?»)', () => {
     expect(read('cuentas', '[accountId]', 'review-script.tsx')).not.toContain('<Point n={5}');
-    expect((page.match(/5 · ¿Dónde hay margen\?/g) ?? []).length).toBe(1);
+    expect((revision.match(/5 · ¿Dónde hay margen\?/g) ?? []).length).toBe(1);
+    expect(page + estado).not.toContain('5 · ¿Dónde hay margen');
   });
   // Tanda 4 (Fable) y piloto PA-PRES-01 (CA7): la frescura, el número copiable y «Abrir Google Ads» viven en la cabecera
   // persistente de la cuenta (layout), con la misma función, la misma fuente (métricas) y el mismo formato que Hoy y Cartera.

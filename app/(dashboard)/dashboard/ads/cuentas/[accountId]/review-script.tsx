@@ -5,6 +5,7 @@
 import { AlertTriangle, CalendarClock, FileText, Gauge, History, Users } from 'lucide-react';
 import { Badge } from '@/components/ui/page';
 import type { AccountDetail } from '@/lib/ads/views';
+import { resumenHref } from '@/lib/ads/vistas';
 import { cplCell, cplText } from '@/lib/ads/cpl-display';
 import type { ScriptView } from '@/lib/ads/revision-views';
 import { AddPendingForm, CloseReviewForm, NoticeDraft, PendingButtons } from './revision-ui';
@@ -40,7 +41,7 @@ export function ScriptTop({ s, d }: { s: ScriptView; d: AccountDetail }) {
           <p className="text-muted-foreground">Sin datos de la cuenta todavía.</p>
         ) : r.measurement === 'rota' ? (
           <p>
-            <Badge tone="danger">Rota</Badge> {r.measurementNote ?? ''} {measurementFinding && <a className="underline" href="#hallazgos">Ver el hallazgo</a>}
+            <Badge tone="danger">Rota</Badge> {r.measurementNote ?? ''} {measurementFinding && <a className="underline" href={resumenHref(d.account.id, 'estado', 'hallazgos')}>Ver el hallazgo</a>}
           </p>
         ) : r.measurement === 'sana' ? (
           <p>
@@ -130,7 +131,7 @@ export function ScriptTop({ s, d }: { s: ScriptView; d: AccountDetail }) {
           <a className="underline underline-offset-2" href="#cambios">
             línea de tiempo completa
           </a>{' '}
-          está al final. Formularios de la web y cierres del cliente: en{' '}
+          está justo debajo. Formularios de la web y cierres del cliente: en{' '}
           <a className="underline underline-offset-2" href="#despues-del-clic">
             Después del clic
           </a>

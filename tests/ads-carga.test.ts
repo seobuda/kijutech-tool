@@ -105,6 +105,21 @@ describe('Google Ads · carga con 25 cuentas simuladas', () => {
     // de Next, `cache()` no guarda nada: esta cifra es la de la cabecera sola, sin aprovechar la consulta de la página.
     const { accountHeaderView } = await import('@/lib/ads/account-header');
     await median3('cabecera de la cuenta (accountHeaderView, sin caché)', () => accountHeaderView(tid, tracked[0].id));
+    // Resumen: lo que pide ahora la vista «Estado» frente a lo que pedía la ficha entera (hoy, la vista «Revisión»).
+    const { visibilityView } = await import('@/lib/ads/share-views');
+    const { listGoldenCases, accountSignalsView } = await import('@/lib/ads/signals');
+    const { auditView } = await import('@/lib/ads/audit-views');
+    const { marginView } = await import('@/lib/ads/plan-views');
+    const { scriptView } = await import('@/lib/ads/revision-views');
+    const acc0 = tracked[0].id;
+    await median3('Resumen · vista Estado (detalle + campañas + casos de oro)', async () => {
+      await accountDetail(tid, acc0);
+      await Promise.all([visibilityView(tid, acc0), listGoldenCases(tid, { accountId: acc0, limit: 20 })]);
+    });
+    await median3('Resumen · ficha entera de antes = vista Revisión (detalle + auditoría + señales + margen + guion + visibilidad)', async () => {
+      const det = await accountDetail(tid, acc0);
+      await Promise.all([auditView(tid, acc0), accountSignalsView(tid, acc0), marginView(tid, acc0), visibilityView(tid, acc0), det ? scriptView(tid, acc0, det) : null]);
+    });
 
     // Pestaña Datos (29 nov): por días con comparación (90 y el tope de 400 días, que lee 800 con el anterior), por campaña
     // y por acción de conversión. Mismo objetivo que las demás pantallas.

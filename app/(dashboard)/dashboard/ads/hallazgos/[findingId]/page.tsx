@@ -57,7 +57,7 @@ export default async function AdsFindingPage({ params }: { params: Promise<{ fin
             </Button>
             {account && (
               <Button asChild variant="outline" size="sm">
-                <Link href={`/dashboard/ads/cuentas/${account.id}`}>Expediente de la cuenta</Link>
+                <Link href={`/dashboard/ads/cuentas/${account.id}`}>Ficha de la cuenta</Link>
               </Button>
             )}
             {account && (

@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation';
 import { CircleCheck, Target, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { setAdsProvisionalGoalAction } from '@/lib/ads/actions';
+import { LEGACY_ANCHORS, resumenHref, type ResumenVista } from '@/lib/ads/vistas';
 
 type Msg = { ok: boolean; text: string } | null;
 function Flash({ msg }: { msg: Msg }) {
@@ -21,23 +22,37 @@ function Flash({ msg }: { msg: Msg }) {
 }
 
 /**
- * U7: «Reglas» y «Línea de tiempo» van plegadas (<details>). Un ancla que apunta a una de ellas (índice, «Mira en Reglas»,
- * «línea de tiempo completa») la abre, al cargar y al cambiar el #. Sin pintar nada.
+ * U7 y piloto PA-PRES-01 (I6): un ancla abre su sitio aunque esté plegado o en la otra vista del Resumen. Al cargar y al
+ * cambiar el #: si el ancla es de la otra vista (LEGACY_ANCHORS: el índice antiguo de 11 anclas), cambia de vista con
+ * `router.replace` conservando el ancla; si está en esta, abre el <details> que sea o contenga el ancla y la lleva a la
+ * vista. La página lo monta con `key={vista}`, así que tras cambiar de vista vuelve a ejecutarse. Sin pintar nada.
  */
-export function OpenFoldOnHash() {
+export function OpenFoldOnHash({ accountId, vista }: { accountId: string; vista: ResumenVista }) {
+  const router = useRouter();
   useEffect(() => {
     const open = () => {
       const id = decodeURIComponent(window.location.hash.slice(1));
-      const el = id ? document.getElementById(id) : null;
-      if (el instanceof HTMLDetailsElement && !el.open) {
-        el.open = true;
-        el.scrollIntoView({ block: 'start' });
+      if (!id) return;
+      const el = document.getElementById(id);
+      const target = LEGACY_ANCHORS[id];
+      if (!el && target && target !== vista) {
+        router.replace(resumenHref(accountId, target, id), { scroll: false });
+        return;
       }
+      if (!el) return;
+      let changed = false;
+      for (let n: HTMLElement | null = el; n; n = n.parentElement) {
+        if (n instanceof HTMLDetailsElement && !n.open) {
+          n.open = true;
+          changed = true;
+        }
+      }
+      if (changed || target) el.scrollIntoView({ block: 'start' });
     };
     open();
     window.addEventListener('hashchange', open);
     return () => window.removeEventListener('hashchange', open);
-  }, []);
+  }, [accountId, vista, router]);
   return null;
 }
 

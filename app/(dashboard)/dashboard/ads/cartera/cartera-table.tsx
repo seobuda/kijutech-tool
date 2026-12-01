@@ -18,6 +18,7 @@ import type { PortfolioShare } from '@/lib/ads/share-views';
 import { checkedCount, cplCell, cplSortValue, cplText } from '@/lib/ads/cpl-display';
 import { activeFilters, carteraFromQuery, carteraToQuery, EMPTY_FILTER, filterPortfolio, TEXT_SORT_KEYS, type CarteraFilter, type CarteraSort, type CarteraSortKey } from '@/lib/ads/hoy-cartera';
 import { day, money as fmtMoney, NONE, num, trend } from '@/lib/ads/format';
+import { resumenHref } from '@/lib/ads/vistas';
 import { MEASUREMENT_LABEL, UNCHECKED } from '@/lib/ads/glossary';
 import { Explain } from '../explain';
 
@@ -281,7 +282,16 @@ export function CarteraTable({ rows, shares = {} }: { rows: PortfolioRow[]; /** 
                 </td>
                 <td className="px-3 py-2.5 text-xs">{r.lastChange ? `${day(r.lastChange.at)} · ${ACTOR[r.lastChange.actor] ?? r.lastChange.actor}${r.lastChange.email ? ` (${r.lastChange.email})` : ''}` : NONE}</td>
                 <td className="px-3 py-2.5 text-xs">{r.lastReview ? `${day(r.lastReview.at)}${r.lastReview.by ? ` · ${r.lastReview.by}` : ''}` : <span className="text-muted-foreground">nunca</span>}</td>
-                <td className="px-3 py-2.5 text-xs">{r.reviewOverdue ? <Badge tone="warning">{r.nextReview ? `vencida (${day(r.nextReview)})` : 'pendiente'}</Badge> : day(r.nextReview)}</td>
+                <td className="px-3 py-2.5 text-xs">
+                  {/* Piloto PA-PRES-01 (I4): con la revisión vencida, la celda lleva directa a la vista «Revisión» de la cuenta. */}
+                  {r.reviewOverdue ? (
+                    <Link href={resumenHref(r.accountId, 'revision')} className="underline-offset-2 hover:underline">
+                      <Badge tone="warning">{r.nextReview ? `vencida (${day(r.nextReview)})` : 'pendiente'}</Badge> <span className="sr-only">: hacer la revisión</span>
+                    </Link>
+                  ) : (
+                    day(r.nextReview)
+                  )}
+                </td>
               </tr>
             );
           })}
