@@ -213,6 +213,18 @@ describe('Google Ads · contexto de cuenta (piloto PA-PRES-01)', () => {
     expect(readFileSync(join(ACCOUNT_DIR, 'planificacion', 'page.tsx'), 'utf8')).not.toContain('href="/dashboard/ads/aprendizaje"');
   });
 
+  it('las etiquetas de la última miga (TAB_LABEL) son las de las sub-pestañas de ads-tabs.tsx (supervisión F12)', () => {
+    const tabs = readFileSync(join(ADS, 'ads-tabs.tsx'), 'utf8');
+    const crumb = readFileSync(join(ACCOUNT_DIR, 'account-crumb.tsx'), 'utf8');
+    const map = crumb.match(/TAB_LABEL: Record<string, string> = \{([^}]*)\}/)?.[1] ?? '';
+    const pairs = [...map.matchAll(/(\w+): '([^']+)'/g)].map((m) => [m[1], m[2]] as const);
+    expect(pairs.length).toBe(5);
+    for (const [seg, label] of pairs) {
+      expect(tabs, `«${label}» no es una etiqueta de ads-tabs.tsx`).toContain(`label: '${label}'`);
+      expect(tabs, `la pestaña «${label}» no apunta a /${seg}`).toContain(`\${root}/${seg}`);
+    }
+  });
+
   it('desde Términos, «Abrir Google Ads» está a un clic: la cabecera con el enlace se pinta en el layout que envuelve Términos', () => {
     const header = readFileSync(join(ACCOUNT_DIR, 'account-header.tsx'), 'utf8');
     expect(header).toMatch(/<a href=\{h\.gads\.url\} target="_blank"/);

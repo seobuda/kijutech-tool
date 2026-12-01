@@ -19,23 +19,41 @@ export type AccountHeaderView = {
   clientId: string | null;
   clientName: string | null;
   /** «Datos completos hasta el 28 nov · última descarga hoy 06:30» (fuente: métricas, como Hoy y Cartera). */
-  freshness: string;
+  freshness: string | null;
   nextReview: string | null;
   reviewOverdue: boolean;
   /** Fuentes sin comprobar ahora mismo, con su estado en palabras («métricas atrasada»). Vacío si está comprobada. */
   unchecked: string[];
+  /** Supervisión F5: la parte de estado (frescura, revisión, cobertura) no se pudo leer; la identidad sí se pinta. */
+  stateFailed: boolean;
   /** Enlace a Google Ads; nunca en una cuenta simulada (no existe en Google Ads). */
   gads: AdsLink | null;
 };
 
-export async function accountHeaderView(tenantId: string, accountId: string, now: Date = new Date()): Promise<AccountHeaderView | null> {
+/** Parte de estado (cartera de 125 días). Puede fallar sin tumbar la identidad. */
+type HeaderState = Pick<AccountHeaderView, 'freshness' | 'nextReview' | 'reviewOverdue' | 'unchecked'>;
+
+/**
+ * Dos pasos (supervisión F5): la identidad (nombre, número, simulada, cliente) sale de la lista de cuentas; el estado, de la
+ * cartera. Si falla el estado, se pinta la identidad con «No se pudo cargar el estado de la cuenta». Si falla la identidad,
+ * lanza (la cabecera no se pinta y la página sigue). `loadState` se puede sustituir en las pruebas.
+ */
+export async function accountHeaderView(
+  tenantId: string,
+  accountId: string,
+  now: Date = new Date(),
+  loadState: (tenantId: string, accountId: string, lastCoverage: string | null, now: Date) => Promise<HeaderState> = headerState
+): Promise<AccountHeaderView | null> {
   const account = (await accountViewsCached(tenantId)).find((a) => a.id === accountId);
   if (!account) return null;
-  const portfolio = await portfolioForAccount(tenantId, accountId);
-  const row = portfolio.rows.find((r) => r.accountId === accountId) ?? null;
-  const coverage = portfolio.coverage.accounts.find((c) => c.accountId === accountId) ?? null;
-  // U12: la última descarga correcta de MÉTRICAS (no de cualquier fuente: el historial puede ir al día con las métricas caídas).
-  const metricas = coverage?.sources.find((x) => x.source === 'metricas')?.lastOkAt ?? null;
+  let state: HeaderState = { freshness: null, nextReview: null, reviewOverdue: false, unchecked: [] };
+  let stateFailed = false;
+  try {
+    state = await loadState(tenantId, accountId, account.lastCoverage, now);
+  } catch (e) {
+    console.error('[ads] cabecera de la cuenta: estado', e);
+    stateFailed = true;
+  }
   return {
     id: account.id,
     name: account.name ?? account.customerIdLabel,
@@ -44,10 +62,22 @@ export async function accountHeaderView(tenantId: string, accountId: string, now
     level: account.level,
     clientId: account.clientId,
     clientName: account.clientName,
-    freshness: dataFreshness({ lastComplete: [account.lastCoverage], lastDownloads: [metricas] }, now).text,
+    ...state,
+    stateFailed,
+    gads: account.simulated ? null : adsDeepLink({ customerId: account.customerId, view: 'resumen' })
+  };
+}
+
+async function headerState(tenantId: string, accountId: string, lastCoverage: string | null, now: Date): Promise<HeaderState> {
+  const portfolio = await portfolioForAccount(tenantId, accountId);
+  const row = portfolio.rows.find((r) => r.accountId === accountId) ?? null;
+  const coverage = portfolio.coverage.accounts.find((c) => c.accountId === accountId) ?? null;
+  // U12: la última descarga correcta de MÉTRICAS (no de cualquier fuente: el historial puede ir al día con las métricas caídas).
+  const metricas = coverage?.sources.find((x) => x.source === 'metricas')?.lastOkAt ?? null;
+  return {
+    freshness: dataFreshness({ lastComplete: [lastCoverage], lastDownloads: [metricas] }, now).text,
     nextReview: row?.nextReview ?? null,
     reviewOverdue: row?.reviewOverdue ?? false,
-    unchecked: coverage && !coverage.checked ? coverage.problems.map((p) => `${p.label} ${HEALTH_LABEL[p.health] ?? p.health}`) : [],
-    gads: account.simulated ? null : adsDeepLink({ customerId: account.customerId, view: 'resumen' })
+    unchecked: coverage && !coverage.checked ? coverage.problems.map((p) => `${p.label} ${HEALTH_LABEL[p.health] ?? p.health}`) : []
   };
 }

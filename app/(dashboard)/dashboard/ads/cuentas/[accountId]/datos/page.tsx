@@ -191,6 +191,8 @@ export default async function AdsDatosPage({ params, searchParams }: { params: P
 
 const DAY_COLS: MetricKey[] = ['cost', 'impressions', 'clicks', 'ctr', 'cpc', 'conversions', 'convRate', 'cpl', 'share', 'budgetLost', 'rankLost'];
 const SHORT: Partial<Record<MetricKey, string>> = { convRate: 'Tasa conv.', share: 'Cuota', budgetLost: 'Perdida presup.', rankLost: 'Perdida ranking' };
+/** Supervisión F7: en la tira, el nombre entero (las abreviaturas de SHORT, solo en la cabecera de la tabla). */
+const stripLabel = (k: MetricKey) => (k === 'share' ? 'Sale en (cuota de impresiones, Búsqueda)' : k === 'budgetLost' || k === 'rankLost' ? `${METRIC_LABEL[k]} (Búsqueda)` : METRIC_LABEL[k]);
 const HINT: Partial<Record<MetricKey, string>> = {
   convRate: 'Conversiones ÷ clics',
   share: 'Cuota de impresiones de Búsqueda, ponderada por las búsquedas en las que se podía salir',
@@ -238,7 +240,7 @@ function DaysView({ v, slug }: { v: DatosView; slug: string }) {
           <ul aria-label="Otras cifras del periodo" className="flex flex-wrap gap-x-4 gap-y-1.5 text-sm">
             {strip.map((k) => (
               <li key={k} className="flex items-baseline gap-1.5">
-                <span className="text-xs text-muted-foreground">{k === 'share' ? 'Cuota (Búsqueda)' : SHORT[k] ?? METRIC_LABEL[k]}</span>
+                <span className="text-xs text-muted-foreground">{stripLabel(k)}</span>
                 <strong className="tabular-nums">{fmtMetric(k, t.m![k], cur)}</strong>
                 {(v.deltas || HINT[k]) && (
                   <Explain label={v.deltas ? 'frente a antes' : 'qué es'}>

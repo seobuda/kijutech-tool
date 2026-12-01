@@ -76,9 +76,16 @@ export function AccountHeaderView({ h, canEdit }: { h: HeaderData; canEdit: bool
           </>
         )}
         <span aria-hidden>·</span>
-        <span>{h.freshness}</span>
-        <span aria-hidden>·</span>
-        {h.reviewOverdue ? (
+        {h.stateFailed ? (
+          <span className="inline-flex items-center gap-1 font-medium text-warning-strong">
+            <TriangleAlert className="size-3.5" aria-hidden />
+            No se pudo cargar el estado de la cuenta (frescura de los datos y revisión).
+          </span>
+        ) : (
+          <span>{h.freshness}</span>
+        )}
+        {!h.stateFailed && <span aria-hidden>·</span>}
+        {h.stateFailed ? null : h.reviewOverdue ? (
           <Link href={resumenHref(h.id, 'revision')} className="inline-flex items-center gap-1 font-medium text-warning-strong underline-offset-2 hover:underline">
             <TriangleAlert className="size-3.5" aria-hidden />
             {h.nextReview ? `Revisión vencida (tocaba el ${day(h.nextReview)})` : 'Revisión pendiente: nunca revisada'}

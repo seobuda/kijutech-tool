@@ -56,6 +56,15 @@ export const MEASUREMENT_LABEL: Record<'sana' | 'rota' | 'sin_datos' | 'no_compr
   sin_evaluar: { label: UNCHECKED, tone: 'neutral', why: 'Las reglas aún no se han evaluado en esta cuenta.' }
 };
 
+/** Estado de la medición en la ficha de la cuenta (Estado y punto 1 de Revisión), con la misma palabra en los dos (supervisión F6). */
+export const MEASUREMENT_TITLE: Record<'sana' | 'rota' | 'sin_datos' | 'no_comprobado' | 'sin_evaluar', string> = {
+  sana: 'Sana',
+  rota: 'Rota',
+  sin_datos: 'Sin datos',
+  no_comprobado: 'No comprobada',
+  sin_evaluar: 'No comprobada'
+};
+
 /** Salud de una fuente de datos (antes salía la clave en crudo: «caida»). */
 export const HEALTH_LABEL: Record<string, string> = { sana: 'al día', atrasada: 'atrasada', caida: 'caída', sin_datos: NO_DATA };
 

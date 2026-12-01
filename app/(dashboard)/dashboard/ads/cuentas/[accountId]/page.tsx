@@ -10,6 +10,7 @@ import { listCloses } from '@/lib/ads/revision-store';
 import { reviewTriggers } from '@/lib/ads/revision-rules';
 import { marginView } from '@/lib/ads/plan-views';
 import { visibilityView } from '@/lib/ads/share-views';
+import { SIM_AGREEMENTS } from '@/lib/ads/sim';
 import { day } from '@/lib/ads/format';
 import { parseVista, resumenHref, RESUMEN_VISTAS } from '@/lib/ads/vistas';
 import { ViewTabs } from '../../view-tabs';
@@ -30,6 +31,8 @@ const TZ = 'Europe/Madrid';
 export default async function AdsAccountPage({ params, searchParams }: { params: Promise<{ accountId: string }>; searchParams?: Promise<{ vista?: string }> }) {
   const user = await requirePagePermission('view');
   const { accountId } = await params;
+  // Supervisión F11: un identificador mal formado da «no encontrada», no un error de la consulta (la misma regla que el layout).
+  if (!/^[0-9a-f-]{36}$/i.test(accountId)) notFound();
   const vista = parseVista(RESUMEN_VISTAS, (await searchParams)?.vista);
   const [d, canEdit] = await Promise.all([accountDetail(user.tenantId, accountId), checkPermission('edit').then((r) => r.ok)]);
   if (!d) notFound();
@@ -48,7 +51,7 @@ export default async function AdsAccountPage({ params, searchParams }: { params:
     // Solo lo de «Estado»: ni auditoría, ni margen, ni guion, ni señales (I2).
     const [visibility, golden, closes] = await Promise.all([visibilityView(user.tenantId, accountId, now), listGoldenCases(user.tenantId, { accountId, limit: 20 }), d.goal ? listCloses(user.tenantId, accountId, 3) : Promise.resolve([])]);
     const triggers = d.goal ? reviewTriggers({ kind: d.goal.kind, validFrom: d.goal.validFrom }, today, closes.map((c) => ({ month: c.month, verdict: c.verdict, stage: c.stage }))) : [];
-    body = <EstadoView d={d} canEdit={canEdit} visibility={visibility} golden={golden} triggers={triggers} />;
+    body = <EstadoView d={d} canEdit={canEdit} visibility={visibility} golden={golden} triggers={triggers} sampleAgreement={!d.goal && d.account.simulated && Boolean(SIM_AGREEMENTS[d.account.customerId])} />;
   } else {
     const [audit, signals, margin, visibility, script] = await Promise.all([auditView(user.tenantId, accountId), accountSignalsView(user.tenantId, accountId), marginView(user.tenantId, accountId), visibilityView(user.tenantId, accountId, now), scriptView(user.tenantId, accountId, d)]);
     if (!audit || !signals || !script) notFound();

@@ -45,6 +45,10 @@ export function RevisionView({ d, canEdit, audit, signals, script, margin, visib
   const live = d.findings.filter((f) => f.status === 'abierto' || f.status === 'silenciado');
   const levelLabel = a.level ? `nivel ${a.level}: cada ${REVIEW_DAYS[a.level]} días` : `sin nivel: cada ${REVIEW_DAYS_NO_LEVEL} días`;
   // U14: lo que «Marcar revisada» dará por leído.
+  // F13: cuántos cambios en 30 días (la lista trae los últimos 60: si los 60 caen dentro, «60 o más»).
+  const cut = new Date(Date.parse(`${today}T00:00:00Z`) - 30 * 86_400_000).toISOString().slice(0, 10);
+  const n30 = d.changes.filter((c) => c.at.slice(0, 10) >= cut).length;
+  const changes30 = `${n30}${n30 === d.changes.length && n30 >= 60 ? ' o más' : ''} en 30 días`;
   const unread = { audit: Boolean(audit.audit && !audit.audit.readAt), plan: Boolean(margin?.reviewAt && !margin.reviewReadAt) };
   return (
     <div className="space-y-6">
@@ -65,7 +69,7 @@ export function RevisionView({ d, canEdit, audit, signals, script, margin, visib
         <Section title="1 a 3 · Medición, ritmo y qué cambió">
           <div className="space-y-4">
             <ScriptTop s={script} d={d} />
-            <Fold id="cambios" title={`Línea de tiempo de cambios (${d.changes.length})`} summary="Del historial de cambios de Google Ads (30 días), con quién los hizo.">
+            <Fold id="cambios" title={`Línea de tiempo de cambios (${changes30})`} summary="Los últimos cambios del historial de Google Ads, con quién los hizo.">
               {d.changes.length ? (
                 <ul className="-m-5 divide-y text-sm">
                   {d.changes.map((c, i) => (
@@ -118,7 +122,7 @@ export function RevisionView({ d, canEdit, audit, signals, script, margin, visib
               {margin?.lights && ` · Semáforo para escalar: medición ${LIGHT_LABEL[margin.lights.medicion.state] ?? margin.lights.medicion.state}, calidad del lead ${LIGHT_LABEL[margin.lights.calidad.state] ?? margin.lights.calidad.state}, capacidad ${LIGHT_LABEL[margin.lights.capacidad.state] ?? margin.lights.capacidad.state}.`}
             </p>
             {visibility && (
-              <Fold id="visibilidad" title={`Visibilidad campaña a campaña (${visibility.campaigns.length})`} summary="¿En cuántas búsquedas salimos y por qué no en más? Lo perdido por presupuesto y por fuerza del anuncio, qué hacer y cuánto costaría. Todo se aplica a mano.">
+              <Fold id="visibilidad" title={`Visibilidad (${visibility.campaigns.length} campaña${visibility.campaigns.length === 1 ? '' : 's'})`} summary="¿En cuántas búsquedas salimos y por qué no en más? Lo perdido por presupuesto y por fuerza del anuncio, qué hacer y cuánto costaría. Todo se aplica a mano.">
                 <VisibilitySection view={visibility} />
               </Fold>
             )}

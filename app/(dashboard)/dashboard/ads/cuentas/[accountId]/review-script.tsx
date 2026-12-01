@@ -6,6 +6,7 @@ import { AlertTriangle, CalendarClock, FileText, Gauge, History, Users } from 'l
 import { Badge } from '@/components/ui/page';
 import type { AccountDetail } from '@/lib/ads/views';
 import { resumenHref } from '@/lib/ads/vistas';
+import { MEASUREMENT_TITLE } from '@/lib/ads/glossary';
 import { cplCell, cplText } from '@/lib/ads/cpl-display';
 import type { ScriptView } from '@/lib/ads/revision-views';
 import { AddPendingForm, CloseReviewForm, NoticeDraft, PendingButtons } from './revision-ui';
@@ -49,7 +50,7 @@ export function ScriptTop({ s, d }: { s: ScriptView; d: AccountDetail }) {
           </p>
         ) : (
           <p>
-            <Badge tone="neutral">{r.measurement === 'sin_datos' ? 'Sin datos para afirmar' : r.measurement === 'no_comprobado' ? 'No comprobada' : 'Sin evaluar'}</Badge> {r.measurementNote ?? ''}
+            <Badge tone="neutral">{MEASUREMENT_TITLE[r.measurement] ?? MEASUREMENT_TITLE.no_comprobado}</Badge> {r.measurementNote ?? ''}
           </p>
         )}
         <p className="text-xs text-muted-foreground">

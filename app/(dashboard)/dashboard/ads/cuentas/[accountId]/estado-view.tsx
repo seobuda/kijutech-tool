@@ -9,6 +9,7 @@ import type { VisibilityView } from '@/lib/ads/share-views';
 import type { GoldenCaseView } from '@/lib/ads/signals';
 import { checkedCount, cplCell, cplText } from '@/lib/ads/cpl-display';
 import { day, money, num, when } from '@/lib/ads/format';
+import { MEASUREMENT_TITLE } from '@/lib/ads/glossary';
 import { FindingCard } from '../../finding-card';
 import { GoldenCasesList } from '../../golden-cases';
 import { Block } from '../../block';
@@ -17,7 +18,6 @@ import { ProvisionalGoalButton } from './account-actions';
 import { CampaignsTable } from './visibility-section';
 
 const OUTCOME = { ok: { label: 'sin problemas', tone: 'success' }, hallazgo: { label: 'con hallazgo', tone: 'danger' }, no_comprobado: { label: 'no comprobada', tone: 'warning' } } as const;
-const MEASUREMENT: Record<string, string> = { rota: 'Rota', sana: 'Sana', sin_datos: 'Sin datos', no_comprobado: 'No comprobada', sin_evaluar: 'No comprobada' };
 
 export type EstadoData = {
   d: AccountDetail;
@@ -26,9 +26,11 @@ export type EstadoData = {
   golden: GoldenCaseView[];
   /** «Toca revisar el acuerdo: …» (reviewTriggers), si hay. */
   triggers: { key: string; label: string }[];
+  /** Supervisión F14: cuenta simulada con acuerdo de muestra (Revisión y Acuerdo lo enseñan): no decir «Sin objetivo». */
+  sampleAgreement?: boolean;
 };
 
-export function EstadoView({ d, canEdit, visibility, golden, triggers }: EstadoData) {
+export function EstadoView({ d, canEdit, visibility, golden, triggers, sampleAgreement = false }: EstadoData) {
   const a = d.account;
   const r = d.row;
   const live = d.findings.filter((f) => f.status === 'abierto' || f.status === 'silenciado');
@@ -49,7 +51,7 @@ export function EstadoView({ d, canEdit, visibility, golden, triggers }: EstadoD
               <StatCard label="Gasto del mes" value={spent?.text} tone={spent?.note ? 'warning' : 'neutral'} hint={spent?.note ? `${spent.note}: la cifra puede estar atrasada` : r.paceRatio !== null && r.reference ? `Proyección ${money(r.projection, cur)} (${r.paceRatio >= 1 ? '+' : ''}${Math.round((r.paceRatio - 1) * 100)} % frente a ${r.reference.mode === 'acuerdo' ? 'lo acordado' : 'la suma de presupuestos'})` : 'Sin presupuesto de referencia'} />
               <StatCard label="CPL 30 días" value={cpl?.text} tone={cpl?.tone === 'danger' ? 'danger' : cpl?.note ? 'warning' : 'neutral'} hint={cpl?.note ? cpl.note : r.target ? (r.target.kind === 'linea_base' ? `Frente a su línea base ${money(r.target.value, cur)}, sin objetivo de negocio` : `Objetivo ${r.target.kind === 'provisional' ? 'provisional ' : ''}${money(r.target.value, cur)}`) : 'Sin referencia'} />
               <StatCard label="Conversiones 7 días" value={conv7?.text} tone={conv7?.note ? 'warning' : 'neutral'} hint={conv7?.note ? conv7.note : `${num(r.conv30, 1)} en 30 días`} />
-              <StatCard label="Medición" value={MEASUREMENT[r.measurement] ?? 'No comprobada'} tone={r.measurement === 'rota' ? 'danger' : r.measurement === 'sana' ? 'success' : 'neutral'} hint={r.measurementNote ?? undefined} />
+              <StatCard label="Medición" value={MEASUREMENT_TITLE[r.measurement] ?? MEASUREMENT_TITLE.no_comprobado} tone={r.measurement === 'rota' ? 'danger' : r.measurement === 'sana' ? 'success' : 'neutral'} hint={r.measurementNote ?? undefined} />
             </div>
           )}
           {/* El acuerdo, en una línea (antes era una sección que duplicaba la pestaña Acuerdo). */}
@@ -70,6 +72,15 @@ export function EstadoView({ d, canEdit, visibility, golden, triggers }: EstadoD
                 </span>
                 <Link className="ml-auto underline-offset-2 hover:underline" href={`/dashboard/ads/cuentas/${a.id}/acuerdo`}>
                   {g.kind === 'acordado' ? 'Ver el acuerdo' : 'Pactar el acuerdo'} →
+                </Link>
+              </>
+            ) : sampleAgreement ? (
+              <>
+                <span>
+                  Acuerdo: <Badge tone="neutral">de muestra (simulado)</Badge>
+                </span>
+                <Link className="ml-auto underline-offset-2 hover:underline" href={`/dashboard/ads/cuentas/${a.id}/acuerdo`}>
+                  Ver el acuerdo →
                 </Link>
               </>
             ) : (

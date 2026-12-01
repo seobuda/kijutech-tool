@@ -122,6 +122,8 @@ function structure(html: string) {
   const blocks: string[] = [];
   const nested: string[] = [];
   const foldsPerBlock = new Map<string, number>();
+  // Supervisión §4: por bloque, sub-apartados con título (h3) y plegados a cualquier profundidad (sin contar «Explain»).
+  const inner = new Map<string, { h3: number; details: number }>();
   let h2 = 0;
   let h3 = 0;
   for (const m of html.matchAll(/<(\/?)([a-zA-Z][\w-]*)([^>]*?)(\/?)>/g)) {
@@ -137,6 +139,13 @@ function structure(html: string) {
     const bloque = attrs.match(/\sdata-bloque="([^"]*)"/)?.[1] ?? null;
     const plegado = /\sdata-plegado=""/.test(attrs);
     const outerBlock = [...stack].reverse().find((s) => s.bloque !== null);
+    if (outerBlock) {
+      const k = outerBlock.bloque!;
+      const cur = inner.get(k) ?? { h3: 0, details: 0 };
+      if (tag === 'h3') cur.h3++;
+      if (tag === 'details' && !/class="text-xs text-muted-foreground\s/.test(attrs)) cur.details++;
+      inner.set(k, cur);
+    }
     if (bloque !== null) {
       if (outerBlock) nested.push(`${bloque} dentro de ${outerBlock.bloque}`);
       else blocks.push(bloque);
@@ -148,7 +157,7 @@ function structure(html: string) {
     if (tag === 'h3') h3++;
     if (!VOID.has(tag) && !selfClose) stack.push({ tag, bloque, plegado });
   }
-  return { blocks, nested, foldsPerBlock, h2, h3 };
+  return { blocks, nested, foldsPerBlock, inner, h2, h3 };
 }
 
 const ids = (html: string) => new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]));
@@ -200,7 +209,7 @@ describe('Google Ads · cada vista se pinta con admin, editor y lector (CA3) y s
   }, 240_000);
   afterAll(async () => {
     await cleanup();
-    if (report.length) console.log(`[vistas] recuento por vista (bloques · h2 visibles · h3 · cifras destacadas · plegados por bloque):\n${report.join('\n')}`);
+    if (report.length) console.log(`[vistas] recuento por vista (bloques · h2 visibles · h3 · cifras destacadas · plegados de evidencia · por bloque: sub-apartados h3 y plegados a cualquier profundidad):\n${report.join('\n')}`);
   });
 
   /** Pinta y mide. Falla (bloquea) en CA3, CA4, CA9 y CA11; en CA5 solo avisa hasta que Enric apruebe PA-PRES-01. */
@@ -218,7 +227,8 @@ describe('Google Ads · cada vista se pinta con admin, editor y lector (CA3) y s
     for (const a of opts.anchors ?? []) expect(present.has(a), `${name}: falta el ancla «${a}»`).toBe(true);
     expect(bigFigures(html), `${name}: más de 4 cifras destacadas`).toBeLessThanOrEqual(4);
     const folds = [...st.foldsPerBlock].map(([b, n]) => `${b}:${n}`).join(',') || '—';
-    report.push(`  ${name}: ${st.blocks.length} · ${st.h2} · ${st.h3} · ${bigFigures(html)} · ${folds}`);
+    const perBlock = st.blocks.map((b) => `${b}[h3 ${st.inner.get(b)?.h3 ?? 0}, plegados ${st.inner.get(b)?.details ?? 0}]`).join(' ') || '—';
+    report.push(`  ${name}: ${st.blocks.length} · ${st.h2} · ${st.h3} · ${bigFigures(html)} · ${folds} · ${perBlock}`);
     const exceptions = writtenExceptions();
     const vistaKey = name.split(' ')[0];
     if ((st.blocks.length > 5 || st.h2 > 5) && !exceptions.includes(`\`${vistaKey}\``)) console.warn(`[vistas] CA5 (informa, no bloquea): ${name} pasa del presupuesto de 5 (${st.blocks.length} bloques, ${st.h2} h2) sin excepción escrita`);
@@ -294,5 +304,15 @@ describe('Google Ads · cada vista se pinta con admin, editor y lector (CA3) y s
       expect(header.html, 'cuenta simulada: sin «Abrir Google Ads»').not.toContain('Abrir Google Ads');
       expect(header.st.blocks).toEqual([]);
     }
+    // Supervisión F5: si falla la parte de estado, la cabecera pinta la identidad y lo dice.
+    const failing = await accountHeaderView(tid, accountIds[0], new Date(), async () => {
+      throw new Error('fallo simulado del estado');
+    });
+    expect(failing?.stateFailed).toBe(true);
+    const broken = check(`cabecera sin estado (${role})`, createElement(AccountHeaderView, { h: failing!, canEdit: r.canEdit }));
+    expect(broken.html).toContain('<h1');
+    expect(broken.html).toContain(failing!.customerIdLabel);
+    expect(broken.html).toContain('Simulada');
+    expect(broken.html).toContain('No se pudo cargar el estado de la cuenta');
   }, 180_000);
 });
