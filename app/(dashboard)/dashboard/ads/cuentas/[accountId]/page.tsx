@@ -3,7 +3,6 @@ import { notFound } from 'next/navigation';
 import { ChevronDown, ClipboardCheck, Compass, ExternalLink, History, IdCard, Inbox, ListChecks, Megaphone, Target, UserRoundCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge, EmptyState, PageContainer, PageHeader, Section, StatCard } from '@/components/ui/page';
-import { CrumbLabel } from '@/components/app-shell/crumb-label';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { accountDetail, type AccountDetail } from '@/lib/ads/views';
 import { auditView } from '@/lib/ads/audit-views';
@@ -127,7 +126,6 @@ export default async function AdsAccountPage({ params }: { params: Promise<{ acc
 
   return (
     <PageContainer className="space-y-6">
-      <CrumbLabel label={a.name ?? a.customerIdLabel} />
       <OpenFoldOnHash />
       <PageHeader
         icon={Megaphone}

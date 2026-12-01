@@ -3,6 +3,7 @@ import 'server-only';
 // Módulo Google Ads · datos de las pantallas del paso 2 (Hoy, Cartera y Cuenta). Funciones internas (no se exportan desde
 // 'use server'): quien las llama ya comprobó el permiso. Sin llamadas a Google: todo sale de lo guardado. Las cifras van
 // en la moneda de cada cuenta y nunca se suman entre monedas distintas.
+import { cache } from 'react';
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { adsBudgets, adsCampaigns } from '@/lib/db/schema';
@@ -344,12 +345,19 @@ export type AccountDetail = {
   suggestedNextReview: string;
 };
 
-export async function accountDetail(tenantId: string, accountId: string, now: Date = new Date()): Promise<AccountDetail | null> {
+// Piloto PA-PRES-01 (1 dic 2026): la cabecera persistente de la cuenta (layout) y la página piden la misma fila de cartera
+// (una consulta de 125 días) y la misma lista de cuentas en la misma petición. Con `cache()` de React se calculan una vez
+// por petición. Solo en el camino sin `now` (el de las páginas); las pruebas que pasan `now` siguen por el directo.
+export const accountViewsCached = cache((tenantId: string) => accountViews(tenantId));
+export const portfolioForAccount = cache((tenantId: string, accountId: string) => portfolioView(tenantId, new Date(), accountId));
+
+export async function accountDetail(tenantId: string, accountId: string, nowArg?: Date): Promise<AccountDetail | null> {
+  const now = nowArg ?? new Date();
   const settings = await getSettingsRow(tenantId);
   const sim = settings?.authMode === 'sim';
-  const account = (await accountViews(tenantId)).find((a) => a.id === accountId);
+  const account = (await (nowArg ? accountViews(tenantId) : accountViewsCached(tenantId))).find((a) => a.id === accountId);
   if (!account) return null;
-  const portfolio = await portfolioView(tenantId, now, accountId);
+  const portfolio = await (nowArg ? portfolioView(tenantId, now, accountId) : portfolioForAccount(tenantId, accountId));
   const goalRow = account.clientId ? await fs.latestGoal(tenantId, account.clientId) : null;
   const camps = await db.select({ nativeId: adsCampaigns.nativeId, name: adsCampaigns.name }).from(adsCampaigns).where(eq(adsCampaigns.accountId, accountId));
   const campName = new Map(camps.map((c) => [c.nativeId, c.name]));

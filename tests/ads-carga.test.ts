@@ -101,6 +101,10 @@ describe('Google Ads · carga con 25 cuentas simuladas', () => {
     expect(hoy).toBeLessThan(SCREEN_MS);
     expect(cartera).toBeLessThan(SCREEN_MS);
     expect(ficha).toBeLessThan(SCREEN_MS);
+    // Piloto PA-PRES-01 (CA14, informativo, sin umbral): la cabecera persistente de la cuenta (layout). Fuera de una petición
+    // de Next, `cache()` no guarda nada: esta cifra es la de la cabecera sola, sin aprovechar la consulta de la página.
+    const { accountHeaderView } = await import('@/lib/ads/account-header');
+    await median3('cabecera de la cuenta (accountHeaderView, sin caché)', () => accountHeaderView(tid, tracked[0].id));
 
     // Pestaña Datos (29 nov): por días con comparación (90 y el tope de 400 días, que lee 800 con el anterior), por campaña
     // y por acción de conversión. Mismo objetivo que las demás pantallas.
