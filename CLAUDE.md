@@ -130,6 +130,9 @@ a un cliente, un cambio en Google Ads o datos reales borrados, no.
   commit exacto, pasa las pruebas simuladas en producción y vuelve atrás si algo falla.
 - **Revisor de código** (`.claude/agents/revisor-codigo.md`) sobre el diff de la rama. Un hallazgo grave se arregla antes de
   fusionar; si no se puede, se apunta en el documento de sesión y se avisa a Enric.
+- **Auditor de UX** (`.claude/agents/auditor-ux.md`) si la rama cambia pantallas de Google Ads
+  (`app/(dashboard)/dashboard/ads/**`), con la lista de archivos y los criterios de aceptación, sin el razonamiento del
+  diseño. Un hallazgo demostrado de gravedad alta se arregla antes de fusionar; una preferencia estética nunca bloquea.
 - Después de cada despliegue, Claude le cuenta a Enric qué ha cambiado, el resultado de la verificación y cómo deshacerlo
   (`bash scripts/rollback.sh`; producción en solo lectura con `bash scripts/server-status.sh`). No hay SSH libre al servidor:
   si hace falta otro comando allí, se pide a Enric o se añade a un script revisado.
@@ -260,6 +263,17 @@ tenga que pedirlo explícitamente:
 **Regla general:** si un usuario puede quedarse atascado sin saber qué hacer
 a continuación, falta un botón o un mensaje. Añadirlo es parte del trabajo,
 no un extra que Enric tiene que pedir.
+
+### Arquitecto de producto y auditor de UX (Google Ads, desde el 1 dic 2026)
+
+En las pantallas de Google Ads, la Regla de UX mínima se completa con un **paso previo de inventario** (qué existe ya para
+esa necesidad) y una revisión independiente después. Antes de un cambio medio o mayor de pantalla, pestaña, sección,
+tabla o navegación en Ads se usa la skill `/arquitecto-producto` (`planificar`, `diseñar`); en los cambios mayores, el
+agente `arquitecto-producto` (Fable, solo lectura) revisa el diseño antes de construir. Al terminar, el agente
+`auditor-ux` (Opus, solo lectura) audita lo construido. Dónde va cada cosa y cómo se construye:
+`docs/ads/ARQUITECTURA-INFORMACION-ADS.md` y `docs/ads/PATRONES-UI-ADS.md`; la regla `.claude/rules/ads-ui.md` lo recuerda
+al tocar esos archivos. Es orientación: lo objetivo lo imponen las pruebas `tests/ads-ux-*.test.ts`. Como mucho dos
+vueltas entre auditor y ejecutor; a la tercera, se presenta la discrepancia a Enric.
 
 ## Directiva de optimización de IA
 
