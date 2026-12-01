@@ -1,0 +1,104 @@
+# Patrones de interfaz · Google Ads
+
+**Documento vivo.** Cómo se construyen las pantallas del módulo Google Ads: patrones aprobados, antipatrones y la lista de
+control (UX Quality Gate). Creado el 1 dic 2026 (Product Architect, fase A) a partir de la auditoría
+`docs/ads/AUDITORIA-UX-2026-12-01.md` (R4 §2 y §3) y del informe `docs/ads/INFORME-FASE1-PRODUCT-ARCHITECT.md` (§15).
+
+## Gobierno de este documento
+
+| | |
+|---|---|
+| **Es fuente de verdad de** | Cómo se construye: qué piezas usar, qué evitar y qué comprobar antes de fusionar |
+| **Por encima** | `CLAUDE.md` (seguridad, Regla de UX mínima), el sistema de diseño (`app/globals.css`, `components/ui/`) y `ARQUITECTURA-INFORMACION-ADS.md` |
+| **Lo actualiza** | Quien construye, cuando Enric o el auditor aprueban o rechazan un patrón. El agente `arquitecto-producto` y el `auditor-ux` proponen; no editan |
+| **Cuándo** | Al aprobar o rechazar un patrón; cuando un mismo rechazo del auditor o una corrección de Enric se repite |
+| **Registrar** | Fila nueva en §4 con identificador `PA-NN` (patrón) o `AP-NN` (antipatrón), fecha, motivo y quién aprobó. Si es objetivo, además, prueba en `tests/ads-ux-*.test.ts` |
+| **Retirar** | No se borra: estado `retirado el AAAA-MM-DD` con motivo |
+
+## 1. Patrones aprobados (los que ya funcionan)
+
+| ID | Patrón | Dónde está | Por qué |
+|---|---|---|---|
+| PA-01 | Pestañas como enlaces con `aria-current`, sin estado de cliente | `ads-tabs.tsx` | Funcionan en servidor, se comparten y respetan «atrás» |
+| PA-02 | Explicación plegable accesible (`Explain`, `<details>`) en vez de `title` | `explain.tsx` | Llega a teclado y táctil |
+| PA-03 | Banda «SIMULADO» encima de lo simulado | 13 usos (`rounded-xl border bg-warning-soft`) | No mezclar simulado con real |
+| PA-04 | Estado en la dirección: filtros, orden, periodo, vista, «Solo lo mío» | `cartera-table.tsx`, `datos/page.tsx`, `page.tsx` | Se comparte y sobrevive a «atrás» |
+| PA-05 | Formato y vocabulario centralizados | `lib/ads/format.ts`, `lib/ads/glossary.ts`, `tests/ads-idioma.test.ts` | Un nombre por concepto, un formato por tipo de cifra |
+| PA-06 | Cero frente a sin dato, y gris para lo no comprobado | `cplCell`, `checkedCount`, filas en gris de Cartera | Honestidad del dato |
+| PA-07 | Mensaje de resultado junto al botón pulsado (`role="status"`) | `finding-card.tsx` | Se ve dónde se actuó |
+| PA-08 | `loading.tsx` y `error.tsx` con «Reintentar» y registro central | `ads/error.tsx` | Ningún fallo deja la pantalla en blanco |
+| PA-09 | Bandeja por urgencia con tope (5 decisiones + 3 «para que lo sepas», resto plegado) | `page.tsx` (Hoy) | Responde a «qué hago ahora» antes que a «qué cifras hay» |
+| PA-10 | «Preparar» y «Confirmar» por la misma persona para lo que escribe en Google Ads | `write-plan.tsx` | Nada cambia fuera sin confirmación humana |
+| PA-11 | Piezas de `components/ui/page.tsx` en toda pantalla (`PageHeader`, `Section`, `Badge`, `StatCard`, `EmptyState`) | 164 archivos de la app | Un solo producto |
+
+## 2. Antipatrones (lo que la auditoría encontró y no debe crecer)
+
+| ID | Antipatrón | Evidencia (auditoría) | Qué hacer en su lugar | Vigilado por prueba |
+|---|---|---|---|---|
+| AP-01 | Dos estilos de cabecera de tabla; ninguna tabla usa `.data-table` | V1, V2 | `.data-table` o una pieza de tabla de la carpeta de Ads | No |
+| AP-02 | Copias locales de `function Flash` | V3 (15 hoy) | Una pieza común del módulo (o `useFlash` de `components/ui/flash`) | **Sí: no crece** |
+| AP-03 | Formateadores locales que esquivan `lib/ads/format.ts` | V4 | `lib/ads/format.ts` | **Sí: no crece** |
+| AP-04 | Pestañas reimplementadas a mano | V5 (`datos/page.tsx`) | Reutilizar el componente de `ads-tabs.tsx` | No |
+| AP-05 | Tres piezas de plegado distintas | V6 | `Explain` o una sola pieza de plegado | No |
+| AP-06 | Semáforo de gravedad propio | V7 | Pendiente de decidir si se adopta `SeverityBadge` | No |
+| AP-07 | `<select>` y `<input type="date">` con la cadena de clases copiada | V8 (40 y 17 veces) | Pieza propia en la carpeta de Ads | No |
+| AP-08 | Confirmar lo irreversible con la ventana del navegador | P16 (33 usos) | Confirmación propia sobre `components/ui/dialog` para lo irreversible | **Sí: no crece** |
+| AP-09 | Explicación solo en `title` | P17 | `Explain` | **Sí: no crece** |
+| AP-10 | Botones de cabecera que repiten pestañas o «Volver a…» | P11 | La navegación va en las pestañas | Pendiente del piloto (`it.todo`) |
+| AP-11 | Colores fijos (hexadecimales o de la paleta de Tailwind) | Hoy, cero en Ads | Tokens de `app/globals.css` | **Sí: cero** |
+| AP-12 | Claves internas en crudo en pantalla | P14 | Etiqueta del glosario | Pendiente del piloto (`it.todo`) |
+| AP-13 | Dos tablas para la misma entidad en la misma cuenta | P6 | Una tabla; las demás enlazan | No |
+
+«No crece» = prueba de trinquete en `tests/ads-ux-patrones.test.ts`: fija el recuento de hoy y falla si sube. Al arreglar
+casos, se baja el número en la misma rama.
+
+## 3. Lista de control (UX Quality Gate)
+
+Sin puntuación: cada punto **cumple**, **no cumple** o **no aplica**, con evidencia. La aplica el `auditor-ux` en cambios
+medios y mayores; en los menores, quien construye. La Regla de UX mínima de `CLAUDE.md` va incluida (puntos 12-15).
+
+| # | Comprobación | Cómo | Automática |
+|---|---|---|---|
+| 1 | Coherente con la arquitectura de información (la función está donde dice el mapa) | `tests/ads-ux-navegacion.test.ts` + auditor | Parte |
+| 2 | Responde a una pregunta operativa escrita | Auditor contra los criterios | No |
+| 3 | Sin duplicidades (paso 0 hecho) | Arquitecto y auditor | No |
+| 4 | Jerarquía: un punto focal; bloques de primer nivel declarados (presupuesto de pantalla, §5) | Auditor; navegador | No |
+| 5 | Navegación: migas con nombre, pestaña activa, una forma de volver | Prueba (parte pendiente del piloto) | Sí |
+| 6 | Una acción principal; lo destructivo separado | Auditor | No |
+| 7 | Contexto preservado: la cuenta se nombra en cada sub-pantalla; filtros en la dirección | Prueba (pendiente del piloto) | Sí |
+| 8 | Reutilización: ningún formateador ni `Flash` local nuevo | `tests/ads-ux-patrones.test.ts` | Sí |
+| 9 | Solo tokens; ningún color fijo | `tests/ads-ux-patrones.test.ts` | Sí |
+| 10 | Accesibilidad de código: `scope`, `aria-*`, ninguna explicación solo en `title` | Prueba (parte) + auditor | Parte |
+| 11 | Accesibilidad en pantalla: contraste, foco, teclado | Navegador | No |
+| 12-14 | Estados de carga, vacío y error | Prueba (existen) + navegador (se ven bien) | Parte |
+| 15 | Casos límite: sin datos, no comprobado, simulado, lector | Auditor; pruebas existentes | Parte |
+| 16 | Responsive (1440, 1024, 768, 390 px) | Navegador | No |
+| 17 | Integridad funcional | `pnpm test` | Sí |
+| 18 | Seguridad y permisos | `revisor-codigo` y `tests/seguridad.test.ts` | Sí |
+| 19 | Sin regresiones fuera de Ads | Batería completa y `git diff --stat main...HEAD` | Sí |
+| 20 | Validación en navegador real (o declarado lo que no se vio) | `/arquitecto-producto validar` | No |
+| 21 | Documentación al día: `ESTADO.md`, mapa, estos tres documentos | Cierre de paso | Parte |
+
+**Una preferencia estética nunca bloquea.**
+
+## 4. Registro de patrones
+
+| ID | Fecha | Cambio | Motivo | Aprobó | Estado |
+|---|---|---|---|---|---|
+| PA-01…PA-11, AP-01…AP-13 | 2026-12-01 | Alta inicial desde la auditoría R4 | Recoger lo que ya funciona y lo que no debe crecer | Enric (decisión 4: tres documentos) | vigente |
+
+## 5. Presupuesto de pantalla (pendiente de la regla del piloto)
+
+Enric observó el 1 dic 2026 que la entrada al módulo y la ficha de cuenta apilan demasiadas secciones en vertical. La regla
+(máximo de bloques de primer nivel por vista, qué cuenta como bloque, qué se hace con lo que sobra y excepciones) la fija el
+diseño del piloto (fase D) y se registrará aquí como patrón. Hasta entonces: en cada cambio medio o mayor, declarar cuántos
+bloques de primer nivel tiene la vista antes y después.
+
+## 6. Candidatos a evaluar (benchmark R3, no aprobados)
+
+Acción en lote sobre hallazgos reversibles; atajos de teclado en la bandeja; histórico por hallazgo; volver con el filtro
+intacto desde el detalle; agrupar avisos iguales de varias cuentas (ya existe en el diagnóstico como «causa común»). Cada
+uno entra solo con una pregunta operativa detrás y pasando por `/arquitecto-producto planificar`.
+
+**No copiar** (R3 y el informe): árboles de reglas de reparto, rotación de asignación, paneles personalizables, una nota
+única de 0 a 100.

@@ -1,0 +1,128 @@
+# Arquitectura de información · Google Ads
+
+**Documento vivo.** Dónde va cada cosa en el módulo Google Ads: el mapa de navegación vigente y el registro de decisiones.
+Creado el 1 dic 2026 (Product Architect, fase A) a partir de la auditoría `docs/ads/AUDITORIA-UX-2026-12-01.md` (R4) y del
+informe `docs/ads/INFORME-FASE1-PRODUCT-ARCHITECT.md`. Código de referencia: `main` en `2c3d0aca`.
+
+## Gobierno de este documento
+
+| | |
+|---|---|
+| **Es fuente de verdad de** | Dónde va cada función (página, pestaña, sección) y por qué. Para quién es cada pantalla: `PRODUCTO-ADS.md`. Cómo se construye: `PATRONES-UI-ADS.md` |
+| **Manda sobre él** | El código. La tabla de rutas se comprueba contra `app/(dashboard)/dashboard/ads/**/page.tsx` y `ads-tabs.tsx` con `tests/ads-ux-navegacion.test.ts`: si no coinciden, la prueba falla y no se despliega |
+| **Lo actualiza** | Quien construye (la sesión que ejecuta), en el mismo commit que cambia la navegación. El agente `arquitecto-producto` propone el texto; no lo edita (solo lee) |
+| **Cuándo** | En cada cambio medio o mayor de pantallas de Ads, y siempre que se añada, quite o mueva una ruta |
+| **Contradicciones** | Manda el código; después, el documento más reciente; el antiguo se marca como superado |
+| **Registrar una decisión** | Fila nueva en el registro (§5) con identificador `AI-NN`, fecha, decisión, motivo, quién aprobó y estado `vigente` |
+| **Retirar una decisión** | No se borra: estado `retirada el AAAA-MM-DD`, con el motivo y, si la sustituye otra, su identificador |
+
+## 1. Estructura en una frase
+
+Una entrada en el menú lateral (**Clientes → Google Ads**, `components/app-shell/nav.ts`), cinco pestañas de módulo y,
+dentro de una cuenta, seis sub-pestañas (`ads-tabs.tsx`). **Todo cuelga de la cuenta**: campaña, landing, anuncio y
+palabra clave no tienen pantalla propia; aparecen como secciones o como hallazgos (decisión AI-03).
+
+## 2. Mapa de rutas (comprobado por prueba)
+
+Una fila por `page.tsx`. **Tipo:** `pestaña` (raíz de una pestaña del módulo), `sub-pestaña` (pestaña de la cuenta),
+`hija` (pantalla que cuelga de una pestaña sin serlo), `redirección`. **Pestaña marcada:** la que se ilumina al estar en
+esa ruta (pestaña del módulo y, en una cuenta, `›` sub-pestaña). Si cambias esta tabla, respeta el formato: la prueba lee
+la primera, segunda y tercera columna.
+
+<!-- mapa-rutas:inicio -->
+| Ruta | Tipo | Pestaña marcada | Para quién | Pregunta que responde |
+|---|---|---|---|---|
+| `/dashboard/ads` | pestaña | Hoy | gestora, dueño | ¿Qué pide atención ahora, en qué orden, y de cuándo son los datos? |
+| `/dashboard/ads/hallazgos` | hija | Hoy | dueño | ¿El diagnóstico de caídas acierta lo bastante para encenderlo? (se titula «Diagnóstico de caídas: en pruebas»; ver P4) |
+| `/dashboard/ads/hallazgos/[findingId]` | hija | Hoy | gestora | ¿Por qué pasa, qué se descartó, qué no se pudo mirar? |
+| `/dashboard/ads/cartera` | pestaña | Cartera | gestora, dueño | ¿Cómo va cada cuenta de un vistazo y cuál abro primero? |
+| `/dashboard/ads/cuentas` | redirección | Cartera | — | Lleva a Cartera (lo enlazan las migas) |
+| `/dashboard/ads/cuentas/[accountId]` | sub-pestaña | Cartera › Resumen | gestora | ¿Qué toca en la revisión de esta cuenta? (guion de 7 puntos) |
+| `/dashboard/ads/cuentas/[accountId]/datos` | sub-pestaña | Cartera › Datos | gestora | ¿Es verdad lo que dice el hallazgo? ¿Qué pasó tal día? |
+| `/dashboard/ads/cuentas/[accountId]/terminos` | sub-pestaña | Cartera › Términos | gestora | ¿Qué búsquedas excluyo esta semana? |
+| `/dashboard/ads/cuentas/[accountId]/planificacion` | sub-pestaña | Cartera › Planificación | gestora, dueño | ¿Dónde hay margen y qué le argumento al cliente? |
+| `/dashboard/ads/cuentas/[accountId]/mes` | sub-pestaña | Cartera › Mes e informe | gestora | ¿Cómo cerró el mes y qué le cuento al cliente? |
+| `/dashboard/ads/cuentas/[accountId]/acuerdo` | sub-pestaña | Cartera › Acuerdo | dueño, gestora | ¿Cuál es el CPL máximo y el presupuesto pactados? |
+| `/dashboard/ads/leads` | pestaña | Leads | gestora, admin | ¿Qué contactos acaban siendo clientes? ¿Se pierde el identificador de clic? |
+| `/dashboard/ads/leads/[clientId]` | hija | Leads | gestora, admin | Leads, listas y calidad de un cliente |
+| `/dashboard/ads/leads/guia` | hija | Leads | gestora | Cómo instalar y comprobar la captura del identificador de clic |
+| `/dashboard/ads/aprendizaje` | pestaña | Aprendizaje | dueño | ¿Qué avisos sirven y qué acciones funcionaron? |
+| `/dashboard/ads/ajustes` | pestaña | Ajustes | admin | Conexión, descarga, cuentas, umbrales, escrituras y casos de oro |
+| `/dashboard/ads/ajustes/conexion` | hija | Ajustes | super_admin | Conectar con Google (OAuth) y elegir cuentas |
+| `/dashboard/ads/ajustes/avisos` | hija | Ajustes | admin | Quién recibe cada aviso, por qué canal, y las tareas |
+| `/dashboard/ads/ajustes/previa` | hija | Ajustes | admin | Qué avisos habrían salido (puerta del interruptor) |
+| `/dashboard/ads/ajustes/dia-cero` | hija | Ajustes | admin | Lista del día de la primera cuenta real |
+<!-- mapa-rutas:fin -->
+
+## 3. Árbol y profundidad
+
+```
+Clientes → Google Ads                                  (menú lateral)
+├─ Hoy            bandeja por urgencia
+│  ├─ Hallazgo               (marca «Hoy»)
+│  └─ Diagnóstico de caídas  (ruta /hallazgos; marca «Hoy»)
+├─ Cartera        tabla de cuentas + resumen de la semana
+│  └─ Cuenta      seis sub-pestañas: Resumen · Datos · Términos · Planificación · Mes e informe · Acuerdo
+├─ Leads          por CLIENTE, no por cuenta (AI-02)
+│  ├─ Cliente
+│  └─ Guía
+├─ Aprendizaje    avisos útiles, memoria, sector, experimentos
+└─ Ajustes (admin)
+   ├─ Conexión con Google (super_admin)   ← se llega por botón, no por pestaña (P5)
+   ├─ Avisos y tareas                      ← ídem
+   ├─ Vista previa                         ← ídem
+   └─ Día de la cuenta real                ← ídem
+```
+
+Capas de navegación apiladas (HECHO, R4 §1.2): en Datos, cinco (menú, migas, pestañas del módulo, sub-pestañas de la
+cuenta y vistas de Datos) más los botones de periodo; en Resumen, cuatro más un índice fijo de anclas.
+
+## 4. Entidades y dónde viven
+
+| Entidad | Datos | Pantalla | Nota |
+|---|---|---|---|
+| Cliente | `clients` (núcleo), `ads_clients`, `ads_lead_clients` | Leads va por cliente; Cartera enseña cliente y nivel | El acuerdo es del cliente, no de la cuenta |
+| Cuenta | `ads_accounts` | Cartera y ficha con seis sub-pestañas | Unidad de navegación |
+| Campaña | `ads_campaigns`, `ads_daily_campaign`, `ads_hourly_campaign`… | Dos tablas: Resumen → «Campañas» y Datos → «Por campaña» (P6) | Sin pantalla propia |
+| Término de búsqueda | `ads_terms`, `ads_term_*` | Sub-pestaña Términos | — |
+| Landing | `ads_landing_urls` (`lib/ads/landing.ts`) | Resumen → «Después del clic» y como hallazgos | Sin superficie propia (P8) |
+| Anuncio, palabra clave, grupo | Sin tabla propia (fotos y políticas) | Planificación y auditoría | Sin vista |
+| Hallazgo | `ads_findings`, `ads_finding_responses` | Hoy, ficha, pantalla propia | 15 tipos (`lib/ads/finding-rules.ts`) |
+| Lead | `ads_lead_links`, `ads_lead_lists`, `ads_lead_uploads` | Leads | Por cliente |
+
+**Consecuencia:** una función nueva sobre landings, anuncios o palabras clave no tiene hoy dónde colgar. Es la primera
+decisión de arquitectura de información que pedirá una petición así (P8): se resuelve con `/arquitecto-producto planificar`.
+
+## 5. Registro de decisiones
+
+AI-01 a AI-05 se reconstruyeron el 1 dic 2026 a partir del código, sus comentarios y `docs/ESTADO.md`: la decisión es lo
+que hace el código; **la fecha y quién la aprobó son aproximadas y no se han verificado una a una**. AI-06 y AI-07 son
+decisiones de Enric del 1 dic 2026.
+
+| ID | Fecha | Decisión | Motivo | Aprobó | Estado |
+|---|---|---|---|---|---|
+| AI-01 | 2026-11-29 | Navegación propia en dos niveles: pestañas del módulo y sub-pestañas de la cuenta, como enlaces con `aria-current` | Antes solo había una entrada en el menú y Aprendizaje solo se alcanzaba desde Planificación (revisión de Fable, U16) | Enric (tanda 4) | vigente |
+| AI-02 | 2026-11-29 | Leads se organiza por cliente, no por cuenta | El CRM es del cliente; una cuenta puede no tener leads propios | Diseño del paquete D | vigente |
+| AI-03 | 2026-11-28 | La cuenta es la unidad de navegación; no se replica la jerarquía de Google Ads (campaña, grupo, anuncio) | La herramienta vigila y propone; el detalle se mira en Google Ads (`docs/ESTADO.md` §6.7x) | Enric (diseño técnico) | vigente |
+| AI-04 | 2026-11-29 | `/dashboard/ads/cuentas` sin cuenta redirige a Cartera | Las migas enlazan ese tramo; la lista de cuentas es la Cartera | Tanda 4 | vigente |
+| AI-05 | 2026-11-29 | Una cuenta y sus pantallas marcan «Cartera»; un hallazgo y el diagnóstico marcan «Hoy» | Cuelgan de donde se llega a ellos a diario | Tanda 4 (U16) | vigente |
+| AI-06 | 2026-12-01 | Piloto del Product Architect: la ficha de la cuenta (contexto persistente) y la estructura de la información en la entrada al módulo (Hoy): demasiadas secciones apiladas en vertical | Problemas demostrados (P1, P11, P14, P15, P19) y observación de Enric sobre el desplazamiento | Enric (decisión 7, ampliada) | vigente, pendiente de diseño (fase D) |
+| AI-07 | 2026-12-01 | Añadir siete nombres de miga en `components/app-shell/nav.ts` (`datos`, `hallazgos`, `avisos`, `conexion`, `dia-cero`, `previa`, `guia`) | Las migas dicen «Detalle › datos»; no hay alternativa completa dentro de Ads (P2) | Enric (decisión 8) | vigente, pendiente de aplicar en el piloto |
+
+### Decisiones abiertas (no tomadas)
+
+| Tema | Por qué no se toma aún |
+|---|---|
+| Juntar «Avisos» en un solo espacio de Ajustes (P3, P5) | Toca el camino de encender avisos antes de la primera cuenta real; esperar a las dos semanas en sombra (informe §23.3) |
+| Separar «Resumen» de «Revisión» en la cuenta (P19) | Preferencia de quien usa la pantalla: necesita la opinión de la gestora |
+| Una sola tabla de campañas (P6) | Segundo corte del piloto |
+| Lista e histórico de hallazgos; nombre y sitio del diagnóstico (P4) | Segundo piloto candidato («el hallazgo de punta a punta») |
+| Sitio para landings, anuncios y palabras clave (P8) | Se decide con la primera petición que lo necesite |
+| Presupuesto de pantalla (máximo de bloques de primer nivel por vista) | Lo fija el diseño del piloto; ver `PATRONES-UI-ADS.md` |
+
+## 6. Problemas abiertos de arquitectura de información
+
+Detalle y evidencia en `AUDITORIA-UX-2026-12-01.md` §3. Resumen: P1 la cuenta sin cabecera persistente; P2 migas rotas;
+P3 avisos en siete sitios; P4 `/hallazgos` no es la lista de hallazgos; P5 subpáginas de Ajustes como botones; P6 dos
+tablas de campañas; P7 Leads por cliente sin vuelta a la cuenta; P8 entidades sin sitio; P9 el hallazgo enlaza a sí
+mismo y siempre vuelve a Hoy; P11 tres maneras de volver; P19 once secciones seguidas en el Resumen.
