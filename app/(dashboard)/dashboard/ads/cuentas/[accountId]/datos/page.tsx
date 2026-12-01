@@ -9,6 +9,8 @@ import { changeActorLabel, DATOS_PRESETS, DAY_STATUS_LABEL, datosHref, METRIC_LA
 import { lostShort, shareShort, type CsvValue } from '@/lib/ads/datos-csv';
 import { day as fmtDay, dayRange, money, NONE, num, pct } from '@/lib/ads/format';
 import { CampaignTable, CsvButton, DailyChart, type CampaignTableRow, type ChartDay } from './datos-ui';
+import { ViewTabs } from '../../../view-tabs';
+import { Explain } from '../../../explain';
 
 export const dynamic = 'force-dynamic';
 
@@ -101,19 +103,42 @@ export default async function AdsDatosPage({ params, searchParams }: { params: P
       {/* Piloto PA-PRES-01: la cabecera de la cuenta (layout) dice qué cuenta es y si es simulada. */}
       <h2 className="sr-only">Datos de la cuenta</h2>
 
-      <Section title="Periodo" description={`${fmtDay(p.from, { year: true })} → ${fmtDay(p.to, { year: true })} · ${p.days} día${p.days > 1 ? 's' : ''}${p.compare ? ` · frente a ${dayRange(p.prevFrom, p.prevTo)}` : ' · sin comparar'}${v.campaignName ? ` · campaña «${v.campaignName}»` : ' · todas las campañas'}`}>
-        <div className="space-y-3">
+      {/* Piloto PA-PRES-01 (§3.6 del diseño v2): el periodo es una barra, no una sección. Siempre a la vista, en texto, las
+          fechas, la campaña y la comparación (I7: «Ver estos datos» llega con su periodo a la vista y sin formulario abierto).
+          Los periodos rápidos son un filtro, no una fila de pestañas. El formulario va plegado; se abre solo con un aviso. */}
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <nav aria-label="Periodos rápidos" className="flex flex-wrap gap-1.5">
             {DATOS_PRESETS.map((n) => (
               <Button key={n} asChild size="sm" variant={p.preset === n ? 'default' : 'outline'}>
-                <Link href={link({ preset: n })} aria-current={p.preset === n ? 'page' : undefined}>
-                  Últimos {n} días
+                <Link href={link({ preset: n })} aria-current={p.preset === n ? 'true' : undefined}>
+                  {n === DATOS_PRESETS[0] ? `Últimos ${n}` : n} días
                 </Link>
               </Button>
             ))}
+            {custom && (
+              <Badge tone="info">
+                <span aria-current="true">Personalizado</span>
+              </Badge>
+            )}
           </nav>
+          <p className="text-sm">
+            <strong>
+              {fmtDay(p.from, { year: true })} → {fmtDay(p.to, { year: true })}
+            </strong>{' '}
+            <span className="text-muted-foreground">
+              · {p.days} día{p.days > 1 ? 's' : ''}
+              {v.campaignName ? ` · campaña «${v.campaignName}»` : ' · todas las campañas'}
+              {p.compare ? ` · frente a ${dayRange(p.prevFrom, p.prevTo)}` : ' · sin comparar'}
+            </span>
+          </p>
+        </div>
+        {p.notice && <p className="text-sm text-warning-strong">{p.notice}</p>}
+        {v.campaignUnknown && <p className="text-sm text-warning-strong">Esa campaña no está en esta cuenta: se enseñan todas.</p>}
+        <details className="text-sm" open={Boolean(p.notice || v.campaignUnknown)}>
+          <summary className="cursor-pointer text-sm text-muted-foreground underline-offset-2 hover:underline">Cambiar fechas, campaña o comparación</summary>
           {/* Formulario GET: desde/hasta, campaña y comparación van a la URL (enlazable) sin acciones de servidor. */}
-          <form method="get" className="flex flex-wrap items-end gap-3 text-sm">
+          <form method="get" className="mt-2 flex flex-wrap items-end gap-3 rounded-xl border bg-card p-3 text-sm">
             <input type="hidden" name="vista" value={v.vista} />
             {p.preset !== null && <input type="hidden" name="p" value={p.preset} />}
             {v.vista === 'horas' && v.hourly && <input type="hidden" name="dia" value={v.hourly.day} />}
@@ -147,25 +172,12 @@ export default async function AdsDatosPage({ params, searchParams }: { params: P
             <Button type="submit" size="sm">
               Aplicar
             </Button>
+            <p className="w-full text-xs text-muted-foreground">Los «últimos N días» acaban ayer, como en Google Ads. Con fechas a mano se puede incluir hoy (sale marcado «en curso»). Como mucho, 400 días.</p>
           </form>
-          <p className="text-xs text-muted-foreground">Los «últimos N días» acaban ayer, como en Google Ads. Con fechas a mano se puede incluir hoy (sale marcado «en curso»). Como mucho, 400 días.</p>
-          {p.notice && <p className="text-sm text-warning-strong">{p.notice}</p>}
-          {v.campaignUnknown && <p className="text-sm text-warning-strong">Esa campaña no está en esta cuenta: se enseñan todas.</p>}
-        </div>
-      </Section>
+        </details>
+      </div>
 
-      <nav aria-label="Vistas de los datos" className="-mx-1 flex gap-1 overflow-x-auto border-b px-1">
-        {VISTAS.map((t) => (
-          <Link
-            key={t.key}
-            href={link({ vista: t.key })}
-            aria-current={v.vista === t.key ? 'page' : undefined}
-            className={`-mb-px shrink-0 border-b-2 px-3 py-1.5 text-[13px] whitespace-nowrap ${v.vista === t.key ? 'border-primary font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
-          >
-            {t.label}
-          </Link>
-        ))}
-      </nav>
+      <ViewTabs tabs={VISTAS.map((t) => ({ key: t.key, label: t.label, href: link({ vista: t.key }) }))} active={v.vista} label="Vistas de los datos" />
 
       {v.vista === 'dias' && <DaysView v={v} slug={slug} />}
       {v.vista === 'campanas' && <CampaignsView v={v} slug={slug} link={link} />}
@@ -190,7 +202,10 @@ const DECIMALS: Partial<Record<MetricKey, number>> = { impressions: 0, clicks: 0
 function DaysView({ v, slug }: { v: DatosView; slug: string }) {
   const cur = v.currency;
   const t = v.totals;
-  const cards: MetricKey[] = ['cost', 'clicks', 'conversions', 'cpl', 'impressions', 'ctr', 'convRate', 'cpc', 'share', 'budgetLost', 'rankLost'];
+  // Piloto PA-PRES-01 (§3.6): 4 cifras destacadas y las otras 7 en una tira secundaria siempre visible (no plegada: un
+  // hallazgo de cuota o de pérdida por presupuesto encuentra su cifra sin clic).
+  const cards: MetricKey[] = ['cost', 'conversions', 'cpl', 'clicks'];
+  const strip: MetricKey[] = ['impressions', 'ctr', 'convRate', 'cpc', 'share', 'budgetLost', 'rankLost'];
   const chart: ChartDay[] = v.days.map((d, i) => {
     const prev = v.prevDays?.[i] ?? null;
     return { day: d.day, v: d.m, prevDay: prev?.day ?? null, p: prev?.m ?? null, marked: d.events.length > 0 || d.changes.length > 0 };
@@ -217,9 +232,23 @@ function DaysView({ v, slug }: { v: DatosView; slug: string }) {
         <>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {cards.map((k) => (
-              <StatCard key={k} label={k === 'share' ? 'Cuota de impresiones (Búsqueda)' : k === 'conversions' ? 'Conversiones (día del clic)' : k === 'budgetLost' || k === 'rankLost' ? `${METRIC_LABEL[k]} (Búsqueda)` : METRIC_LABEL[k]} value={fmtMetric(k, t.m![k], cur)} hint={v.deltas ? deltaText(k, v.deltas[k], cur) : undefined} />
+              <StatCard key={k} label={k === 'conversions' ? 'Conversiones (día del clic)' : METRIC_LABEL[k]} value={fmtMetric(k, t.m![k], cur)} hint={v.deltas ? deltaText(k, v.deltas[k], cur) : undefined} />
             ))}
           </div>
+          <ul aria-label="Otras cifras del periodo" className="flex flex-wrap gap-x-4 gap-y-1.5 text-sm">
+            {strip.map((k) => (
+              <li key={k} className="flex items-baseline gap-1.5">
+                <span className="text-xs text-muted-foreground">{k === 'share' ? 'Cuota (Búsqueda)' : SHORT[k] ?? METRIC_LABEL[k]}</span>
+                <strong className="tabular-nums">{fmtMetric(k, t.m![k], cur)}</strong>
+                {(v.deltas || HINT[k]) && (
+                  <Explain label={v.deltas ? 'frente a antes' : 'qué es'}>
+                    {HINT[k] && <span className="block">{HINT[k]}.</span>}
+                    {v.deltas && <span className="block">{deltaText(k, v.deltas[k], cur)}</span>}
+                  </Explain>
+                )}
+              </li>
+            ))}
+          </ul>
           {t.daysNotComplete > 0 && (
             <p role="status" className="flex items-start gap-2 text-sm text-warning-strong">
               <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
