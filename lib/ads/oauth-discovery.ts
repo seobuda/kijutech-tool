@@ -21,7 +21,7 @@ import * as store from '@/lib/ads/store';
 /** Como mucho tantas cuentas con acceso directo (cada una es una consulta): el resto se dice en pantalla. */
 export const MAX_ACCESSIBLE = 60;
 
-export type OAuthDiscoverySummary = { visible: number; managers: number; hidden: number; lostTracked: string[]; failed: string[]; truncated: number };
+export type OAuthDiscoverySummary = { visible: number; managers: number; hidden: number; lostTracked: string[]; failed: string[]; failedReason: string | null; truncated: number };
 
 /** ¿Esta conexión va con «Conectar con Google»? (real o simulada). */
 export function isOAuthConn(conn: AdsConnection | null): boolean {
@@ -37,16 +37,25 @@ export async function discoverOAuthAccounts(tenantId: string, opts: { signal?: A
   const accessible = all.slice(0, MAX_ACCESSIBLE);
   const trees = new Map<string, ClientAccount[]>();
   const failed: string[] = [];
+  let firstError: AdsApiError | null = null;
   for (const id of accessible) {
     try {
       trees.set(id, parseCustomerClients(await runQuery(conn, id, Q.customerClientTree(), { signal: opts.signal, loginCustomerId: id, kind: 'descubrir' })));
     } catch (e) {
       // El cupo se respeta (para todo); una cuenta suelta que falla (cancelada, sin permiso) no tumba el resto.
       if (e instanceof AdsApiError && (e.code === 'cupo_propio' || e.code === 'cupo_dia' || e.code === 'auth' || e.code === 'auth_revocada')) throw e;
+      firstError ??= e instanceof AdsApiError ? e : new AdsApiError('desconocido', 'Google Ads devolvió un error.');
       failed.push(formatCustomerId(id));
       trees.set(id, []);
     }
   }
+  // 1 dic 2026 (primera conexión real): si no se puede leer NINGUNA cuenta (p. ej. el proyecto de Google Cloud sigue en el
+  // nivel de prueba, que solo deja leer cuentas de prueba), no se guarda una lista de números sin nombre ni MCC: se para y
+  // se dice por qué, con el mensaje literal de Google. Lo ya descubierto antes se queda como estaba.
+  if (accessible.length && failed.length === accessible.length && firstError) {
+    throw new AdsApiError(firstError.code, `Google deja ver qué cuentas tiene el correo (${accessible.length}), pero no leer ninguna, así que no se sabe su nombre ni qué cuentas cuelgan de cada MCC. ${firstError.userMessage}`, firstError.googleCode);
+  }
+  const failedReason = firstError?.userMessage ?? null;
   const plan = planDiscovery(accessible, trees);
   const now = new Date();
   await db.transaction(async (tx) => {
@@ -72,7 +81,7 @@ export async function discoverOAuthAccounts(tenantId: string, opts: { signal?: A
   const main = mainManager(plan);
   if (main && !row?.mccCustomerId) await store.upsertSettings(tenantId, { mccCustomerId: main });
   await store.markSyncOk(tenantId, null, 'descubrir').catch(() => undefined);
-  return { visible: plan.accounts.length, managers: plan.managers.length, hidden: plan.hidden.length, lostTracked, failed, truncated: Math.max(0, all.length - accessible.length) };
+  return { visible: plan.accounts.length, managers: plan.managers.length, hidden: plan.hidden.length, lostTracked, failed, failedReason, truncated: Math.max(0, all.length - accessible.length) };
 }
 
 export type OAuthPickerRow = { customerId: string; label: string; name: string; status: string | null; via: string; alternatives: number; tracked: boolean; saved: boolean };

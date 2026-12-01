@@ -92,7 +92,7 @@ export function ConexionView({ settings, picker, canManage, flash, activation }:
       const r = await discoverAdsAccountsAction();
       if (!r.ok) return { ok: false, text: r.error };
       const extra = r.lost.length ? ` Ojo: de las que se siguen, este correo no ve ${r.lost.join(', ')}.` : '';
-      return { ok: true, text: `El correo ve ${r.visible} cuenta(s) desde ${r.managers} MCC o directamente.${extra}${r.failed.length ? ` No se pudo leer: ${r.failed.join(', ')}.` : ''}` };
+      return { ok: true, text: `El correo ve ${r.visible} cuenta(s) desde ${r.managers} MCC o directamente.${extra}${r.failed.length ? ` No se pudo leer: ${r.failed.join(', ')}${r.failedReason ? ` (${r.failedReason})` : ''}.` : ''}` };
     });
 
   const rows = useMemo(() => {
@@ -168,7 +168,8 @@ export function ConexionView({ settings, picker, canManage, flash, activation }:
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative w-full max-w-sm">
                 <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground" aria-hidden />
-                <Input className="pl-8" placeholder="Buscar por nombre o id" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar cuenta" />
+                {/* type=search y sin autocompletar: con el campo del secreto (contraseña) en la misma página, Chrome tomaba este buscador por el «usuario» y lo rellenaba con el correo (1 dic 2026). */}
+                <Input className="pl-8" type="search" name="buscar-cuenta-ads" placeholder="Buscar por nombre o id" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar cuenta" autoComplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" />
               </div>
               <Button size="sm" variant="ghost" disabled={!canManage} onClick={() => setChosen(new Set([...chosen, ...rows.map((r) => r.customerId)]))}>
                 Marcar las de la lista
@@ -241,7 +242,7 @@ export function ConexionView({ settings, picker, canManage, flash, activation }:
                 </div>
                 <div className="space-y-1">
                   <Label htmlFor="oauth-secret">Secreto del cliente *</Label>
-                  <Input id="oauth-secret" type="password" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder={settings.oauth.hasClient ? 'Guardado (escribe uno nuevo para cambiarlo)' : ''} autoComplete="off" disabled={!canManage} />
+                  <Input id="oauth-secret" type="password" name="oauth-client-secret" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder={settings.oauth.hasClient ? 'Guardado (escribe uno nuevo para cambiarlo)' : ''} autoComplete="new-password" data-1p-ignore data-lpignore="true" disabled={!canManage} />
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">

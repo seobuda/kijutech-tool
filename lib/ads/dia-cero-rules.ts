@@ -156,7 +156,7 @@ const DEFS: Def[] = [
         'Sin verificar cuál de las dos vale: la investigación dice que desde el 9 sep 2026 el nivel de acceso es del proyecto de Google Cloud y el token de desarrollador ya no hace falta; el plan hablaba del token.',
         'Qué comprobar: en la consola de Google Cloud del proyecto, qué nivel de acceso tiene la API de Google Ads; y si la MCC aún enseña el «Centro de API» con un token, qué nivel tiene ese token. Se pide Basic (verificación de marca) donde aparezca.',
         'El nivel no se puede leer desde aquí. ' + (f.hasDeveloperToken ? 'Hay un token de desarrollador guardado (opcional: solo se usa si Google aún lo pide).' : 'No hay token de desarrollador guardado (es opcional: solo hace falta si Google aún lo pide).'),
-        `Con el nivel Explorer el cupo es de unas ${formatEs(EXPLORER_OPS)} operaciones al día [supuesto]; el tope propio está en ${formatEs(f.switches.opsBudget)}.`
+        `Con el nivel Explorer el cupo es de unas ${formatEs(EXPLORER_OPS)} operaciones al día (confirmado por Google el 1 dic 2026); el tope propio está en ${formatEs(f.switches.opsBudget)}.`
       ]
     })
   },

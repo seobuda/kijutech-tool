@@ -53,12 +53,12 @@ export async function disconnectAdsGoogleAction(): Promise<Ok<{ revoked: boolean
 }
 
 /** «Buscar cuentas»: lo que ve ahora el correo conectado (MCC, sub-MCC y cuentas sueltas). Solo lectura. */
-export async function discoverAdsAccountsAction(): Promise<Ok<{ visible: number; managers: number; lost: string[]; failed: string[] }>> {
+export async function discoverAdsAccountsAction(): Promise<Ok<{ visible: number; managers: number; lost: string[]; failed: string[]; failedReason: string | null }>> {
   try {
     const user = await requirePermission('users');
     const r = await discoverOAuthAccounts(user.tenantId);
     refresh();
-    return { ok: true, visible: r.visible, managers: r.managers, lost: r.lostTracked, failed: r.failed };
+    return { ok: true, visible: r.visible, managers: r.managers, lost: r.lostTracked, failed: r.failed, failedReason: r.failedReason };
   } catch (e) {
     return fail(e, 'No se pudieron buscar las cuentas');
   }

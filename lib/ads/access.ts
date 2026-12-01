@@ -94,7 +94,7 @@ export async function testConnection(tenantId: string): Promise<{ ok: boolean; m
       const r = await discoverOAuthAccounts(tenantId, { conn });
       const view = await oauthPickerView(tenantId);
       const lost = r.lostTracked.length ? ` Ojo: de las que se siguen, este correo NO ve ${r.lostTracked.join(', ')} (dejarán de descargarse).` : '';
-      const failed = r.failed.length ? ` No se pudo leer el árbol de ${r.failed.join(', ')}.` : '';
+      const failed = r.failed.length ? ` No se pudo leer el árbol de ${r.failed.join(', ')}${r.failedReason ? ` (${r.failedReason})` : ''}.` : '';
       result = {
         ok: true,
         message: `${conn.mode === 'sim' ? 'Modo simulado: ' : ''}conectado como ${conn.oauth?.email ?? 'el correo conectado'}: ve ${r.visible} cuenta(s) de anuncios desde ${r.managers} MCC o directamente.${lost}${failed}`,
