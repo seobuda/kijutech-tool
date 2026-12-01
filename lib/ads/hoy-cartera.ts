@@ -124,6 +124,22 @@ function bandWord(b: TodayBand, n: number, waitApproval = false): string {
   }
 }
 
+/** Bandas de la vista «Por hacer» de Hoy (piloto PA-PRES-01), en orden. «Esperando» y «En seguimiento» van a «En espera». */
+export const HACER_BANDS = ['urgente', 'vencido', 'por_decidir', 'tareas', 'lotes'] as const satisfies readonly TodayBand[];
+export const ESPERA_BANDS = ['esperando', 'seguimiento'] as const satisfies readonly TodayBand[];
+
+/**
+ * Recuentos de las pestañas de vista de Hoy (piloto PA-PRES-01): cada uno es la suma de las bandas que pinta su vista.
+ * `mine` («Solo lo mío»): las tareas por aprobar (de todos) no se pintan, así que no cuentan (como `todayCounts(v, 0)`).
+ * `technical`: cuentas con nuestra descarga caída (solo lo ve administración). Las tareas cuentan aunque quien mira no
+ * pueda aprobarlas: la banda se pinta igual («esperando aprobación»), y el recuento es el de lo que se ve.
+ */
+export function hoyTabCounts(c: Record<TodayBand, number>, opts: { mine?: boolean; technical?: number } = {}): { hacer: number; espera: number; tecnico: number } {
+  const hacer = HACER_BANDS.reduce((s, b) => s + (b === 'tareas' && opts.mine ? 0 : c[b]), 0);
+  const espera = ESPERA_BANDS.reduce((s, b) => s + c[b], 0);
+  return { hacer, espera, tecnico: opts.technical ?? 0 };
+}
+
 /** Una línea de cobertura: «23 de 25 cuentas comprobadas · evaluado hoy 09:12». */
 export function coverageLine(c: { checked: number; total: number }, evaluatedAt: string | null, now: Date = new Date()): string {
   const acc = `${c.checked} de ${c.total} cuenta${c.total === 1 ? '' : 's'} comprobada${c.total === 1 ? '' : 's'}`;

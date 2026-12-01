@@ -1,75 +1,77 @@
 import Link from 'next/link';
-import type { ReactNode } from 'react';
-import { Activity, BellOff, CircleCheck, CircleDashed, Gauge, Hourglass, Inbox, ListFilter, Megaphone, Stethoscope, TriangleAlert, UserRound, Wrench } from 'lucide-react';
+import { Activity, CircleCheck, CircleDashed, Inbox, Megaphone, TriangleAlert, UserRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Badge, EmptyState, PageContainer, PageHeader, Section, StatCard } from '@/components/ui/page';
+import { EmptyState, PageContainer, PageHeader } from '@/components/ui/page';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { todayView } from '@/lib/ads/views';
 import { shadowBadge } from '@/lib/ads/diagnosis-views';
-import { coverageLine, todayCounts, todayHeadline, type TodayBand } from '@/lib/ads/hoy-cartera';
-import { when } from '@/lib/ads/format';
-import { changeLabel, GLOSSARY, SAFETY_NOTE, HEALTH_LABEL as HEALTH_WORD, ownSourcesDownText, SHADOW } from '@/lib/ads/glossary';
-import type { FindingView } from '@/lib/ads/views';
-import { FindingCard } from './finding-card';
+import { coverageLine, HACER_BANDS, hoyTabCounts, todayCounts, todayHeadline } from '@/lib/ads/hoy-cartera';
+import { GLOSSARY, SAFETY_NOTE, HEALTH_LABEL as HEALTH_WORD, ownSourcesDownText, SHADOW } from '@/lib/ads/glossary';
+import { hoyHref, HOY_VISTAS, parseVista, visibleVistas } from '@/lib/ads/vistas';
 import { canApproveAdsTasks, filterTodayView, myFindingIds, tasksTodayView } from '@/lib/ads/avisos-views';
-import { TaskProposals } from './task-proposals';
+import { ViewTabs } from './view-tabs';
+import { ActividadView, diagText, EsperaView, HacerView, TecnicoView, type CardCtx } from './hoy-views';
 
 export const dynamic = 'force-dynamic';
 
-const HEALTH_TONE = { sana: 'success', atrasada: 'warning', caida: 'danger', sin_datos: 'neutral' } as const;
 const HEALTH_LABEL = HEALTH_WORD as Record<'sana' | 'atrasada' | 'caida' | 'sin_datos', string>;
-const ACTOR_LABEL: Record<string, string> = { agencia: 'agencia', cliente: 'cliente', google: 'Google', herramienta: 'herramienta', desconocido: '—' };
 const HEADLINE_TONE = { danger: 'border-destructive/40 bg-destructive-soft', warning: 'border-warning-strong/30 bg-warning-soft', success: 'bg-success-soft' } as const;
 
-/** Ancla de cada banda (la línea de arriba enlaza a ellas). */
-const Band = ({ id, children }: { id: TodayBand; children: ReactNode }) => (
-  <div id={id} className="scroll-mt-20">
-    {children}
-  </div>
-);
-
-// Google Ads · Hoy (paso 2; diseño §6-7 e investigación 7.2-7.3; U6 de la revisión del 29 nov): arriba, en una línea, qué
-// es urgente y de cuándo son los datos; la cobertura, plegada en otra línea. Luego la bandeja en el orden en que se
-// trabaja: Urgente → Vencido → Por decidir (con las tareas por aprobar) → Lotes → Esperando → En seguimiento. Lo técnico
-// (cupo de la API, fuentes caídas, responsable técnico) solo para administración y al final. Sin llamadas a Google.
-export default async function AdsHomePage({ searchParams }: { searchParams?: Promise<{ mio?: string }> }) {
+// Google Ads · Hoy (paso 2; diseño §6-7 e investigación 7.2-7.3; U6 del 29 nov; piloto PA-PRES-01 del 1 dic 2026). Arriba,
+// el resumen de hoy en cuatro líneas como mucho (qué es urgente, de cuándo son los datos, lo pendiente aparte y la
+// cobertura) y debajo cuatro vistas con `?vista=`, cada una con su pregunta (lib/ads/vistas.ts): «Por hacer» (por
+// defecto: Urgente → Vencido → Por decidir → Tareas → Lotes), «En espera», «Actividad» y «Técnico» (solo administración).
+// «Solo lo mío» (`mio=1`) viaja con todas las pestañas. Sin llamadas a Google.
+export default async function AdsHomePage({ searchParams }: { searchParams?: Promise<{ mio?: string; vista?: string; detalle?: string }> }) {
   const user = await requirePagePermission('view');
+  const sp = (await searchParams) ?? {};
   const [full, isAdmin, canEdit] = await Promise.all([todayView(user.tenantId), checkPermission('admin').then((r) => r.ok), checkPermission('edit').then((r) => r.ok)]);
+  const vista = parseVista(HOY_VISTAS, sp.vista, { isAdmin });
   // --- Avisos y tareas (29 nov 2026): filtro «lo mío» (los hallazgos cuyo aviso te toca) y «Tareas por aprobar».
-  const mio = (await searchParams)?.mio === '1';
+  const mio = sp.mio === '1';
+  const detalle = sp.detalle === '1';
   const mine = mio ? await myFindingIds(user.tenantId, user.id) : null;
   const view = mine ? filterTodayView(full, mine.ids) : full;
+  // Las tareas se piden en todas las vistas (es una consulta pequeña): el titular y el recuento de «Por hacer» tienen que
+  // decir lo mismo en las cuatro (CA2). Decisión del ejecutor, a reevaluar por Fable (el diseño las pedía solo en «Por hacer»).
   const [proposals, canApprove] = await Promise.all([tasksTodayView(user.tenantId), canEdit ? canApproveAdsTasks(user) : Promise.resolve(false)]);
   // --- fin Avisos y tareas
   const { coverage, accounts, changes } = view;
   // Paso 6: diagnóstico de caídas en sombra (lo que habría avisado y lo que te falta puntuar).
   const diag = await shadowBadge(user.tenantId, user.id).catch(() => null);
-  // B1 (Fable, tanda 4): con «Solo lo mío» las tareas por aprobar (que son de todos) no cuentan ni se pintan, y la
-  // cabecera nunca sale en verde. B2: las cuentas con alguna regla «no comprobado» no se dan por comprobadas.
+  // B1 (Fable, tanda 4): con «Solo lo mío» las tareas por aprobar (que son de todos) no cuentan ni se pintan.
   const counts = todayCounts(view, mine ? 0 : proposals.length);
-  // 5C: quien no puede aprobar ve «tareas esperando aprobación» y no le cuentan como pendiente suyo.
   const headline = todayHeadline(counts, { checked: coverage.checked, total: coverage.total, evaluated: Boolean(view.evaluatedAt), mine: Boolean(mine), blindRules: view.unchecked.accounts, canApprove });
-  // 5C: la tarjeta de un hallazgo con tarea propuesta pendiente lo dice y enlaza a «Tareas por aprobar».
-  const proposed = new Set(mine ? [] : proposals.map((p) => p.findingId));
-  const card = (f: FindingView) => <FindingCard key={f.id} f={f} canEdit={canEdit} proposal={proposed.has(f.id) ? { href: '#tareas' } : null} />;
-  const shownDecide = view.decide.decisions.length + view.decide.fyi.length;
-  const queueTotal = Object.values(counts).reduce((s, n) => s + n, 0);
+  const technicalAccounts = new Set(view.technical.map((f) => f.accountId ?? f.id)).size;
+  const tabCounts = hoyTabCounts(counts, { mine: Boolean(mine), technical: technicalAccounts });
   const unchecked = coverage.accounts.filter((a) => !a.checked);
+  const ctx: CardCtx = { canEdit, proposed: mine ? [] : proposals.map((p) => p.findingId), mio };
+  const ready = coverage.configured && coverage.syncEnabled && accounts.length > 0;
+  // «Ir a» (I1): solo en «Por hacer» y con dos bandas o más de esa vista.
+  const jump = headline.bands.filter((b) => (HACER_BANDS as readonly string[]).includes(b.band));
+  // «Pendiente aparte»: lo que no es de esta vista pero no puede quedar escondido (M4: el diagnóstico sale también con
+  // caídas ya puntuadas, durante la sombra).
+  const showDiag = Boolean(diag && (diag.pending > 0 || diag.wouldAlert > 0));
+  const readOnly = !canEdit && tabCounts.hacer > 0;
+  const tabs = visibleVistas(HOY_VISTAS, isAdmin).map((v) => ({
+    key: v.key,
+    label: v.label,
+    href: hoyHref(v.key, { mio, detalle }),
+    count: v.key === 'hacer' ? tabCounts.hacer : v.key === 'espera' ? tabCounts.espera : v.key === 'tecnico' ? tabCounts.tecnico : null,
+    warn: (v.key === 'hacer' && counts.urgente > 0) || (v.key === 'tecnico' && tabCounts.tecnico > 0)
+  }));
+
   const actions = (
-    <div className="flex flex-wrap gap-2">
-      {/* Avisos y tareas: «lo mío» = los hallazgos cuyo aviso te toca con el reparto actual. */}
-      <Button asChild variant={mio ? 'default' : 'outline'} size="sm">
-        <Link href={mio ? '/dashboard/ads' : '/dashboard/ads?mio=1'} aria-pressed={mio}>
-          <UserRound aria-hidden /> {mio ? 'Viendo lo mío · ver todo' : 'Solo lo mío'}
-        </Link>
-      </Button>
-      {/* Cartera, Leads y Ajustes van en las pestañas del módulo (layout), no se repiten aquí. */}
-    </div>
+    <Button asChild variant={mio ? 'default' : 'outline'} size="sm">
+      <Link href={hoyHref(vista, { mio: !mio, detalle })} aria-pressed={mio}>
+        <UserRound aria-hidden /> {mio ? 'Viendo lo mío · ver todo' : 'Solo lo mío'}
+      </Link>
+    </Button>
   );
 
   return (
-    <PageContainer className="space-y-6">
-      <PageHeader icon={Megaphone} title="Google Ads · Hoy" description={`Lo que pide atención hoy en las cuentas de los clientes, de lo más urgente a lo que puede esperar. ${SAFETY_NOTE}`} actions={actions} />
+    <PageContainer className="space-y-5">
+      <PageHeader icon={Megaphone} title="Google Ads · Hoy" actions={actions} />
 
       {coverage.mode === 'sim' && (
         <div role="status" className="rounded-xl border bg-warning-soft px-4 py-3 text-sm text-warning-strong">
@@ -86,35 +88,54 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
         />
       ) : (
         <>
-          {/* U6: en treinta segundos. Qué es urgente, cuánto hay de cada cosa y de cuándo son los datos. */}
+          {/* U6: en treinta segundos, en cuatro líneas como mucho. Sale en las cuatro vistas. */}
           {coverage.syncEnabled && (
-            <section aria-label="Resumen de hoy" className={`space-y-2 rounded-xl border px-4 py-3 text-sm ${HEADLINE_TONE[headline.tone]}`}>
+            <section aria-label="Resumen de hoy" className={`space-y-1.5 rounded-xl border px-4 py-3 text-sm ${HEADLINE_TONE[headline.tone]}`}>
               <p className="flex items-start gap-2 text-base font-semibold">
                 {headline.tone === 'danger' ? <TriangleAlert className="mt-0.5 size-5 shrink-0 text-destructive" aria-hidden /> : headline.tone === 'success' ? <CircleCheck className="mt-0.5 size-5 shrink-0 text-success" aria-hidden /> : <Inbox className="mt-0.5 size-5 shrink-0" aria-hidden />}
                 {headline.text}
               </p>
-              {headline.bands.length > 0 && (
-                <nav aria-label="Ir a" className="flex flex-wrap gap-1.5">
-                  {headline.bands.map((b) => (
-                    <a key={b.band} href={`#${b.band}`} className={`rounded-full border bg-card px-2.5 py-0.5 font-medium underline-offset-2 hover:underline ${b.band === 'urgente' ? 'border-destructive/50 text-destructive' : ''}`}>
-                      {b.label}
-                    </a>
-                  ))}
-                </nav>
-              )}
-              <p className="text-xs text-muted-foreground">{view.freshness.text}.</p>
-              {/* Revisor: quien no es admin no ve el bloque técnico, pero tiene que saber que hay cuentas sin vigilar. */}
-              {view.technical.length > 0 && (
+              <p className="text-xs text-muted-foreground">
+                {view.freshness.text}.
+                {view.shadow && (
+                  <>
+                    {' '}
+                    · <strong>{SHADOW.notices}</strong>: {SHADOW.noticesText}
+                    {isAdmin ? (
+                      <>
+                        {' '}
+                        en <Link className="underline" href="/dashboard/ads/ajustes#avisos">Ajustes</Link>
+                      </>
+                    ) : null}
+                    .
+                  </>
+                )}
+              </p>
+              {(technicalAccounts > 0 || showDiag || readOnly) && (
                 <p className="text-xs font-medium text-warning-strong">
-                  {/* T6 (Fable, tanda 4): «fuente propia» es jerga nuestra; se dice en cuentas. */}
-                  {ownSourcesDownText(new Set(view.technical.map((f) => f.accountId ?? f.id)).size)}{' '}
-                  {isAdmin ? (
-                    <a className="underline" href="#tecnico">
-                      Ver el detalle técnico
-                    </a>
-                  ) : (
-                    'Avisa a administración.'
+                  Pendiente aparte:{' '}
+                  {technicalAccounts > 0 && (
+                    <>
+                      {/* T6 (Fable, tanda 4): «fuente propia» es jerga nuestra; se dice en cuentas. */}
+                      {ownSourcesDownText(technicalAccounts)}{' '}
+                      {isAdmin ? (
+                        <Link className="underline" href={hoyHref('tecnico', { mio, detalle })}>
+                          Ver en Técnico
+                        </Link>
+                      ) : (
+                        'Avisa a administración.'
+                      )}{' '}
+                    </>
                   )}
+                  {showDiag && diag && (
+                    <>
+                      {diag.enabled ? SHADOW.diagnosisOn : SHADOW.diagnosisTesting}: {diagText(diag)}{' '}
+                      <Link className="underline" href="/dashboard/ads/hallazgos">
+                        {diag.pending ? 'Puntuar' : 'Ver el diagnóstico'}
+                      </Link>{' '}
+                    </>
+                  )}
+                  {readOnly && <span className="font-normal text-muted-foreground">Tienes acceso de lectura: para responder a los hallazgos hace falta permiso de edición.</span>}
                 </p>
               )}
               <details className="text-xs text-muted-foreground">
@@ -157,22 +178,6 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
             </section>
           )}
 
-          {coverage.syncEnabled && view.shadow && (
-            <p role="status" className="flex items-start gap-2 text-xs text-muted-foreground">
-              <BellOff className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-              <span>
-                <strong>{SHADOW.notices}:</strong> {SHADOW.noticesText}
-                {isAdmin ? (
-                  <>
-                    {' '}
-                    en <Link className="underline" href="/dashboard/ads/ajustes#avisos">Ajustes</Link>
-                  </>
-                ) : null}
-                .
-              </span>
-            </p>
-          )}
-
           {!coverage.syncEnabled && (
             <EmptyState icon={Activity} title="La descarga está apagada" description="Mientras esté apagada no se comprueba ninguna cuenta." action={isAdmin ? <Button asChild><Link href="/dashboard/ads/ajustes">Activar la descarga</Link></Button> : undefined} />
           )}
@@ -189,186 +194,37 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
                 {mine.target ? `los hallazgos cuyo aviso te toca con el reparto actual (${mine.ids.size}).` : 'tu usuario no tiene ficha de equipo enlazada, así que no te toca ningún aviso. Pide que la enlacen en Operaciones → Equipo.'}
               </span>
               <Button asChild size="sm" variant="outline">
-                <Link href="/dashboard/ads">Ver todo</Link>
+                <Link href={hoyHref(vista, { detalle })}>Ver todo</Link>
               </Button>
             </div>
           )}
           {/* --- fin Avisos y tareas --- */}
 
-          {coverage.syncEnabled && accounts.length > 0 && queueTotal === 0 && (
-            <EmptyState
-              icon={Inbox}
-              title="Nada que decidir hoy"
-              description={view.evaluatedAt ? 'Las reglas no han visto nada en las cuentas comprobadas. Si arriba alguna cuenta sale como no comprobada, eso no es «todo bien».' : 'Aún no hay evaluación. Se hace sola tras cada descarga; un administrador puede forzarla en Ajustes.'}
-              action={
-                <Button asChild variant="outline">
-                  <Link href="/dashboard/ads/cartera">Ver la cartera de cuentas</Link>
-                </Button>
-              }
-            />
-          )}
-
-          {view.urgent.length > 0 && (
-            <Band id="urgente">
-              <Section title={`Urgente (${view.urgent.length})`} description="Pierde dinero cada hora y tiene arreglo ahora: cuenta que no sirve, campaña parada o desbocada, página caída, rechazo en lo que más gasta.">
-                <div className="space-y-3">
-                  {view.urgent.map(card)}
-                </div>
-              </Section>
-            </Band>
-          )}
-
-          {view.overdue.length > 0 && (
-            <Band id="vencido">
-              <Section title={`Vencido (${view.overdue.length})`} description="Se esperaba, pospuso o dio por hecho, y la fecha ya pasó sin que desaparezca: decide de nuevo.">
-                <div className="space-y-3">
-                  {view.overdue.map(card)}
-                </div>
-              </Section>
-            </Band>
-          )}
-
-          {counts.por_decidir > 0 && (
-            <Band id="por_decidir">
-              {/* T7 (Fable, tanda 4): con hallazgos plegados, el título dice cuántos se ven de cuántos hay. */}
-              <Section
-                title={view.decide.below.length ? `Por decidir (${shownDecide} de ${counts.por_decidir})` : `Por decidir (${counts.por_decidir})`}
-                description="Como mucho 5 con decisión y 3 «para que lo sepas», de más a menos grave y dinero en riesgo. Los demás, plegados al final de esta banda."
-              >
-                <div className="space-y-3">
-                  {view.decide.decisions.map(card)}
-                  {view.decide.fyi.length > 0 && <h3 className="pt-2 text-sm font-semibold">Para que lo sepas</h3>}
-                  {view.decide.fyi.map(card)}
-                  {view.decide.below.length > 0 && (
-                    <details className="rounded-lg border border-dashed p-3">
-                      <summary className="cursor-pointer text-sm text-muted-foreground">{view.decide.below.length} más de menor prioridad</summary>
-                      <div className="mt-3 space-y-3">
-                        {view.decide.below.map(card)}
-                      </div>
-                    </details>
-                  )}
-                </div>
-              </Section>
-            </Band>
-          )}
-
-          {proposals.length > 0 && !mine && (
-            <Band id="tareas">
-              <TaskProposals proposals={proposals} canApprove={canApprove} />
-            </Band>
-          )}
-
-          {view.lots.length > 0 && (
-            <Band id="lotes">
-              <Section title={`Lotes de términos (${view.lots.length})`} description="Búsquedas que conviene excluir, una lista por cuenta (semanal en nivel A y B, quincenal en C). Se cierra sola cuando todo está decidido y lo aprobado aparece en Google Ads.">
-                <ul className="-m-5 divide-y text-sm">
-                  {view.lots.map((f) => (
-                    <li key={f.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5">
-                      <span>
-                        <ListFilter className="mr-1 inline size-3.5 text-muted-foreground" aria-hidden />
-                        {f.title}
-                        {f.lines.length > 0 && <span className="block text-xs text-muted-foreground">{f.lines.slice(0, 4).join(' · ')}</span>}
-                      </span>
-                      {f.accountId && (
-                        <Button asChild size="sm" variant="outline">
-                          <Link href={`/dashboard/ads/cuentas/${f.accountId}/terminos`}>Abrir el lote</Link>
-                        </Button>
-                      )}
-                    </li>
+          {ready && (
+            <div className="space-y-2">
+              <ViewTabs tabs={tabs} active={vista} label="Vistas de Hoy" />
+              {vista === 'hacer' && jump.length >= 2 && (
+                <nav aria-label="Ir a" className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <span className="text-muted-foreground">Ir a:</span>
+                  {jump.map((b) => (
+                    <a key={b.band} href={`#${b.band}`} className={`rounded-full border bg-card px-2.5 py-0.5 font-medium underline-offset-2 hover:underline ${b.band === 'urgente' ? 'border-destructive/50 text-destructive' : ''}`}>
+                      {b.label}
+                    </a>
                   ))}
-                </ul>
-              </Section>
-            </Band>
-          )}
-
-          {view.waiting.length > 0 && (
-            <Band id="esperando">
-              <Section title={`Esperando a terceros (${view.waiting.length})`} description="Esperando al cliente o con una tarea abierta en ClickUp. Vuelven como vencidos si llega la fecha y siguen ahí.">
-                <div className="space-y-3">
-                  {view.waiting.map(card)}
-                </div>
-              </Section>
-            </Band>
-          )}
-
-          {view.following.length > 0 && (
-            <Band id="seguimiento">
-              <details className="rounded-xl border bg-card p-4 shadow-xs">
-                <summary className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
-                  <Hourglass className="size-4" aria-hidden /> En seguimiento ({view.following.length}): dados por arreglados y pendientes de confirmar, pospuestos y «ya lo sabía»
-                </summary>
-                <div className="mt-3 space-y-3">
-                  {view.following.map(card)}
-                </div>
-              </details>
-            </Band>
-          )}
-
-          {diag && (
-            <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card px-4 py-3 text-sm shadow-xs">
-              <span className="flex items-start gap-2">
-                <Stethoscope className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-                <span>
-                  <strong>{diag.enabled ? SHADOW.diagnosisOn : SHADOW.diagnosisTesting}.</strong>{' '}
-                  {diag.wouldAlert ? `${diag.wouldAlert} caída${diag.wouldAlert > 1 ? 's' : ''} con su porqué en 14 días${diag.pending ? `; te falta${diag.pending > 1 ? 'n' : ''} ${diag.pending} por puntuar` : '; todas puntuadas'}.` : 'Ninguna caída de leads o subida de CPL en 14 días.'}
-                </span>
-              </span>
-              <Button asChild size="sm" variant="outline">
-                <Link href="/dashboard/ads/hallazgos">{diag.pending ? 'Puntuar' : 'Ver el diagnóstico'}</Link>
-              </Button>
+                </nav>
+              )}
             </div>
           )}
 
-          {changes.length > 0 && (
-            <Section title="Últimos cambios en las cuentas" description="Del historial de cambios de Google Ads, con quién los hizo.">
-              <ul className="-m-5 divide-y text-sm">
-                {changes.map((c, i) => (
-                  <li key={i} className="flex flex-wrap items-center justify-between gap-2 px-5 py-2">
-                    <span>
-                      <span className="font-medium">{c.accountName}</span> · {changeLabel(c.resourceType, c.operation)}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {when(c.changeAt)} · {c.userEmail || '—'} <Badge tone="outline">{ACTOR_LABEL[c.actorClass] ?? c.actorClass}</Badge>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </Section>
-          )}
+          {ready && vista === 'hacer' && <HacerView view={view} decideTotal={counts.por_decidir} proposals={proposals} canApprove={canApprove} mine={Boolean(mine)} total={tabCounts.hacer} waiting={tabCounts.espera} ctx={ctx} />}
+          {ready && vista === 'espera' && <EsperaView waiting={view.waiting} following={view.following} ctx={ctx} />}
+          {ready && vista === 'actividad' && <ActividadView changes={changes} diag={diag} mio={mio} />}
+          {ready && vista === 'tecnico' && isAdmin && <TecnicoView coverage={coverage} technical={view.technical} ctx={ctx} />}
 
-          {/* U6: lo técnico, solo administración y al final (la descarga por cuenta está en Cartera y en Ajustes). */}
-          {isAdmin && (
-            <details id="tecnico" className="scroll-mt-20 rounded-xl border bg-card p-4 shadow-xs" open={view.technical.length > 0}>
-              <summary className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
-                <Wrench className="size-4" aria-hidden /> Técnico (solo administración){view.technical.length ? `: ${view.technical.length} descarga${view.technical.length > 1 ? 's' : ''} nuestra${view.technical.length > 1 ? 's' : ''} sin datos` : ''}
-              </summary>
-              <div className="mt-3 space-y-4">
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <StatCard label="Descarga" value={coverage.syncEnabled ? 'Activada' : 'Apagada'} icon={Activity} tone={coverage.syncEnabled ? 'brand' : 'neutral'} hint={coverage.mode === 'sim' ? 'Modo simulado' : 'Conexión con Google'} />
-                  <StatCard label="Lista de cuentas" value={coverage.mcc ? HEALTH_LABEL[coverage.mcc.health] : 'sin datos'} icon={CircleDashed} tone={coverage.mcc ? HEALTH_TONE[coverage.mcc.health] : 'neutral'} hint={coverage.mcc?.lastError ?? 'Lista de cuentas y vínculo con la ficha'} />
-                  <StatCard label="Cupo de la API hoy" value={`${coverage.usage.operations} / ${coverage.usage.budget}`} icon={Gauge} tone={coverage.usage.operations >= coverage.usage.budget * 0.8 ? 'warning' : 'neutral'} hint="Operaciones del día (hora del Pacífico)" />
-                </div>
-                {view.technical.length > 0 ? (
-                  <div className="space-y-3">
-                    <p className="text-sm text-muted-foreground">Descargas nuestras que fallaron: mientras tanto, esas cuentas no se vigilan y sus reglas dicen «no comprobado».</p>
-                    {view.technical.map(card)}
-                  </div>
-                ) : (
-                  <p className="text-sm text-muted-foreground">Ninguna descarga nuestra caída. El detalle por cuenta está en Cartera y en Ajustes.</p>
-                )}
-              </div>
-            </details>
-          )}
-
-          {!canEdit && queueTotal > 0 && (
-            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Wrench className="size-3.5" aria-hidden /> Tienes acceso de lectura: para responder a los hallazgos hace falta permiso de edición.
-            </p>
-          )}
-
-          {/* 5C (U19): las palabras de esta pantalla, una para cada cosa. */}
+          {/* 5C (U19): las palabras de esta pantalla, una para cada cosa. P13: la nota de seguridad, primera línea. */}
           <details className="rounded-xl border bg-card p-4 text-sm shadow-xs">
             <summary className="cursor-pointer font-semibold">Palabras de esta pantalla</summary>
+            <p className="mt-3 text-muted-foreground">{SAFETY_NOTE}</p>
             <dl className="mt-3 grid gap-x-4 gap-y-2 sm:grid-cols-[max-content_1fr]">
               {GLOSSARY.map((g) => (
                 <div key={g.term} className="contents">

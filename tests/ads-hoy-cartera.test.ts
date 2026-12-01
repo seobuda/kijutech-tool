@@ -2,7 +2,7 @@
 // presentación de Hoy (U6), la tarjeta (U8), Cartera (U9, U12), el resumen semanal por cuenta (P3) y el enlace a Google
 // Ads (G4, aún sin verificar). Sin base de datos.
 import { describe, expect, it } from 'vitest';
-import { activeFilters, coverageLine, dataFreshness, EMPTY_FILTER, filterPortfolio, normalizeSearch, RESPONSE_OPTIONS, TODAY_ORDER, todayCounts, todayHeadline, weekSummaryRows, whenEs } from '@/lib/ads/hoy-cartera';
+import { activeFilters, coverageLine, dataFreshness, EMPTY_FILTER, ESPERA_BANDS, filterPortfolio, HACER_BANDS, hoyTabCounts, normalizeSearch, RESPONSE_OPTIONS, TODAY_ORDER, todayCounts, todayHeadline, weekSummaryRows, whenEs } from '@/lib/ads/hoy-cartera';
 import { adsDeepLink, customerIdLabel, DEEP_LINK_VERIFIED } from '@/lib/ads/links';
 import { weeklyLines, type WeekAccount } from '@/lib/ads/revision-rules';
 
@@ -99,6 +99,29 @@ describe('U6: Hoy en treinta segundos', () => {
     expect(whenEs('2026-11-29T05:30:00Z', now)).toBe('hoy 06:30');
     expect(whenEs('2026-11-28T05:30:00Z', now)).toBe('ayer 06:30');
     expect(whenEs('2026-11-20T05:30:00Z', now)).toMatch(/^20 nov\.? 06:30$/);
+  });
+});
+
+describe('Piloto PA-PRES-01: recuentos de las pestañas de vista de Hoy (CA2)', () => {
+  const L = (n: number) => ({ length: n });
+  const view = { urgent: L(2), overdue: L(1), decide: { decisions: L(5), fyi: L(3), below: L(6) }, lots: L(3), waiting: L(4), following: L(2) };
+  it('cada recuento es la suma de las bandas de su vista, y entre las dos vistas están todas las bandas', () => {
+    const c = todayCounts(view, 2);
+    expect(hoyTabCounts(c)).toEqual({ hacer: 2 + 1 + 14 + 2 + 3, espera: 4 + 2, tecnico: 0 });
+    expect([...HACER_BANDS, ...ESPERA_BANDS].sort()).toEqual([...TODAY_ORDER].sort());
+  });
+  it('con «Solo lo mío» las tareas no cuentan, aunque lleguen en los recuentos', () => {
+    expect(hoyTabCounts(todayCounts(view, 2), { mine: true }).hacer).toBe(2 + 1 + 14 + 3);
+    expect(hoyTabCounts(todayCounts(view, 0), { mine: true }).hacer).toBe(2 + 1 + 14 + 3);
+  });
+  it('sin permiso de aprobar, las tareas siguen contando: la banda se pinta («esperando aprobación»)', () => {
+    const c = todayCounts(view, 3);
+    expect(hoyTabCounts(c).hacer - hoyTabCounts(todayCounts(view, 0)).hacer).toBe(3);
+  });
+  it('técnico: el número de cuentas con la descarga caída que se le pase', () => {
+    expect(hoyTabCounts(todayCounts(view, 0), { technical: 2 }).tecnico).toBe(2);
+    const empty = { urgent: L(0), overdue: L(0), decide: { decisions: L(0), fyi: L(0), below: L(0) }, lots: L(0), waiting: L(0), following: L(0) };
+    expect(hoyTabCounts(todayCounts(empty, 0))).toEqual({ hacer: 0, espera: 0, tecnico: 0 });
   });
 });
 
