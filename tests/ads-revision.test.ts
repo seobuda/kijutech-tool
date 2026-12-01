@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { adsAccounts, adsClientReports, adsForecasts, adsGoals, adsMonthCloses, clientMessages, clients, tenants } from '@/lib/db/schema';
+import { previousMonthMadrid, settledNow } from './ads-reloj';
 import {
   agreementCpl,
   agreementProblem,
@@ -270,20 +271,17 @@ describe('Google Ads · revisión con la base de datos (modo simulado y una cuen
     // Descarga sin encender la descarga: así el planificador de la app local (con la imagen anterior y la misma base)
     // no recoge trabajos de esta cuenta de prueba mientras corre la prueba (causa de fallos intermitentes).
     await saveGeneral(tid, { syncEnabled: false, historyMonths: 9, agencyEmailDomains: ['kijutech.com'] }, 'prueba');
-    expect((await runFullSync(tid)).errors).toEqual([]);
+    // Hora fija para toda la pasada: el día 1 de madrugada el último día del mes anterior aún no está cerrado y el mes no
+    // se puede cerrar (ver tests/ads-reloj.ts). El mes anterior es el de Madrid, no el de UTC.
+    const now = settledNow();
+    expect((await runFullSync(tid, { now })).errors).toEqual([]);
     await saveGeneral(tid, { syncEnabled: false }, 'prueba');
     await syncSchedules(tid);
-    const now = new Date();
     const r = await runRevisionDaily(tid, now);
     expect(r.errors).toBe(0);
     expect(r.accounts).toBeGreaterThanOrEqual(5);
     const clinica = await accountId('9990000001');
-    const prev = (() => {
-      const d = new Date(now);
-      d.setUTCDate(1);
-      d.setUTCMonth(d.getUTCMonth() - 1);
-      return d.toISOString().slice(0, 8) + '01';
-    })();
+    const prev = previousMonthMadrid(now);
     const [close] = await db.select().from(adsMonthCloses).where(and(eq(adsMonthCloses.accountId, clinica), eq(adsMonthCloses.month, prev)));
     expect(close.stage).toBe('final');
     expect(close.referenceMode).toBe('acuerdo');

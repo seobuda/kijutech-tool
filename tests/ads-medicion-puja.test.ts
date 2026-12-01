@@ -26,7 +26,8 @@ import {
 import { biddingKind, biddingStatusText, learnsFromConversionChange, pujObservations, summarizeBidding, type BiddingDay } from '@/lib/ads/bidding-status';
 import { ctlConversions, type AuditInput } from '@/lib/ads/audit-rules';
 import type { CrmIn, LeadDayIn } from '@/lib/ads/signal-rules';
-import { addDays, SOURCES, zonedParts, type AdsSource, type SourceHealth } from '@/lib/ads/rules';
+import { addDays, dayClosed, SOURCES, zonedParts, type AdsSource, type SourceHealth } from '@/lib/ads/rules';
+import { previousMonthMadrid, settledNow } from './ads-reloj';
 import { simCrm, simQuery } from '@/lib/ads/sim';
 import type { AdsQuery } from '@/lib/ads/queries';
 
@@ -466,44 +467,47 @@ describe('mejora G3: rebaja a «media» los hallazgos estadísticos de esa campa
   });
 });
 
-describe('modo simulado: el formulario contado tres veces de Reformas', () => {
-  // Foto de la cuenta simulada a partir de las mismas respuestas que daría Google (sin base de datos).
-  const NOW = new Date('2026-11-25T12:00:00Z');
+// Foto de la cuenta simulada en una fecha dada a partir de las mismas respuestas que daría Google (sin base de datos), con
+// todos los días hasta ayer completos.
+function simInputAt(customerId: string, withCrm: boolean, NOW: Date): AccountInput {
   const today = zonedParts(NOW, 'Europe/Madrid').date;
   const from = addDays(today, -120);
   const to = addDays(today, -1);
   const q = (key: string): AdsQuery => ({ key: key as AdsQuery['key'], gaql: key, params: { from, to } });
-  function simInput(customerId: string, withCrm: boolean): AccountInput {
-    const daily: DailyIn[] = simQuery(customerId, q('campaign_daily'), NOW).map((r) => {
-      const c = r.campaign as { id: string };
-      const m = r.metrics as { costMicros: string; impressions: string; clicks: string; conversions: number };
-      return { campaignNativeId: c.id, day: (r.segments as { date: string }).date, cost: Number(m.costMicros) / 1e6, impressions: Number(m.impressions), clicks: Number(m.clicks), conversions: m.conversions };
-    });
-    const conv = new Map<string, number>();
-    for (const r of simQuery(customerId, q('conversion_daily'), NOW)) {
-      const s = r.segments as { date: string; conversionAction: string };
-      const k = `${s.conversionAction}|${s.date}`;
-      conv.set(k, (conv.get(k) ?? 0) + Number((r.metrics as { conversionsByConversionDate: number }).conversionsByConversionDate));
-    }
-    const conversions: ConversionIn[] = [...conv].map(([k, v]) => ({ conversionAction: k.split('|')[0], day: k.split('|')[1], conversionsByConvDate: v }));
-    const actions: ActionIn[] = simQuery(customerId, q('conversion_actions'), NOW).map((r) => {
-      const a = r.conversionAction as { resourceName: string; name: string; category: string; type: string; status: string; primaryForGoal: boolean; includeInConversionsMetric: boolean; countingType: string };
-      return { resourceName: a.resourceName, name: a.name, category: a.category, type: a.type, status: a.status, primaryForGoal: a.primaryForGoal, includeInConversions: a.includeInConversionsMetric, countingType: a.countingType };
-    });
-    const c = withCrm ? simCrm(customerId, NOW) : null;
-    const covered = new Set<string>();
-    for (let d = from; d <= to; d = addDays(d, 1)) covered.add(d);
-    return input({
-      accountId: customerId,
-      today,
-      now: NOW,
-      daily,
-      conversions,
-      actions,
-      covered,
-      crm: c ? { provider: 'simulado', health: 'sana', lastOkAt: NOW, lastError: null, dataFrom: c.dataFrom, completeThrough: c.completeThrough, days: c.days } : null
-    });
+  const daily: DailyIn[] = simQuery(customerId, q('campaign_daily'), NOW).map((r) => {
+    const c = r.campaign as { id: string };
+    const m = r.metrics as { costMicros: string; impressions: string; clicks: string; conversions: number };
+    return { campaignNativeId: c.id, day: (r.segments as { date: string }).date, cost: Number(m.costMicros) / 1e6, impressions: Number(m.impressions), clicks: Number(m.clicks), conversions: m.conversions };
+  });
+  const conv = new Map<string, number>();
+  for (const r of simQuery(customerId, q('conversion_daily'), NOW)) {
+    const s = r.segments as { date: string; conversionAction: string };
+    const k = `${s.conversionAction}|${s.date}`;
+    conv.set(k, (conv.get(k) ?? 0) + Number((r.metrics as { conversionsByConversionDate: number }).conversionsByConversionDate));
   }
+  const conversions: ConversionIn[] = [...conv].map(([k, v]) => ({ conversionAction: k.split('|')[0], day: k.split('|')[1], conversionsByConvDate: v }));
+  const actions: ActionIn[] = simQuery(customerId, q('conversion_actions'), NOW).map((r) => {
+    const a = r.conversionAction as { resourceName: string; name: string; category: string; type: string; status: string; primaryForGoal: boolean; includeInConversionsMetric: boolean; countingType: string };
+    return { resourceName: a.resourceName, name: a.name, category: a.category, type: a.type, status: a.status, primaryForGoal: a.primaryForGoal, includeInConversions: a.includeInConversionsMetric, countingType: a.countingType };
+  });
+  const c = withCrm ? simCrm(customerId, NOW) : null;
+  const covered = new Set<string>();
+  for (let d = from; d <= to; d = addDays(d, 1)) covered.add(d);
+  return input({
+    accountId: customerId,
+    today,
+    now: NOW,
+    daily,
+    conversions,
+    actions,
+    covered,
+    crm: c ? { provider: 'simulado', health: 'sana', lastOkAt: NOW, lastError: null, dataFrom: c.dataFrom, completeThrough: c.completeThrough, days: c.days } : null
+  });
+}
+
+describe('modo simulado: el formulario contado tres veces de Reformas', () => {
+  const NOW = new Date('2026-11-25T12:00:00Z');
+  const simInput = (customerId: string, withCrm: boolean) => simInputAt(customerId, withCrm, NOW);
 
   it('Reformas: medición inflada del formulario (con el recuento «todas» y el CRM por debajo)', () => {
     const r = ruleMeasurementBroken(simInput('9990000004', true));
@@ -523,5 +527,49 @@ describe('modo simulado: el formulario contado tres veces de Reformas', () => {
     }
     const fo = ruleMeasurementBroken(simInput('9990000002', false));
     expect(fo.findings.some((x) => x.data.branch === 'cero' && x.causeKey.includes('conversionActions/1'))).toBe(true);
+  });
+});
+
+describe('modo simulado: los escenarios de medición valen para cualquier fecha', () => {
+  // 1 dic 2026: el despliegue de b941ffc2 falló a las 01:20 de Madrid y se sospechó del simulado (campaña ancla, día 1).
+  // Esta prueba fija la lógica del simulado en fechas incómodas (día 1 y 31, fin de año, febrero, los dos cambios de hora
+  // y la madrugada), con todos los días hasta ayer completos: la avería de Fontanería tiene que verse siempre y ninguna
+  // otra cuenta puede dar una racha a cero que nadie simuló.
+  const NOWS = [
+    '2026-12-01T00:20:00Z',
+    '2026-12-01T12:00:00Z',
+    '2026-11-30T21:00:00Z',
+    '2026-12-31T22:30:00Z',
+    '2027-01-01T11:00:00Z',
+    '2026-03-01T12:00:00Z',
+    '2026-03-29T01:30:00Z',
+    '2026-03-30T08:00:00Z',
+    '2026-10-25T01:30:00Z',
+    '2026-10-26T08:00:00Z',
+    '2026-07-31T12:00:00Z',
+    '2027-02-01T05:00:00Z'
+  ];
+  it.each(NOWS)('%s: Fontanería con su formulario a cero y ninguna otra cuenta con medición rota', (iso) => {
+    const now = new Date(iso);
+    const fo = ruleMeasurementBroken(simInputAt('9990000002', false, now));
+    expect(fo.findings.some((x) => x.data.branch === 'cero' && x.causeKey.includes('conversionActions/1')), `${iso} ${fo.reason} ${JSON.stringify(fo.findings.map((x) => x.title))}`).toBe(true);
+    for (const id of ['9990000001', '9990000003', '9990000004', '9990000005']) {
+      const r = ruleMeasurementBroken(simInputAt(id, false, now));
+      expect(r.findings.filter((x) => x.data.branch === 'cero').map((x) => x.title), `${iso} ${id}`).toEqual([]);
+    }
+  });
+});
+
+describe('reloj de las pruebas con la base de datos (tests/ads-reloj.ts)', () => {
+  it('de madrugada salta a la víspera a las 22:00 de Madrid (con el día anterior ya cerrado); el resto del día, la hora real', () => {
+    const early = settledNow(new Date('2026-12-01T00:20:00Z'));
+    expect(early.toISOString()).toBe('2026-11-30T21:00:00.000Z');
+    expect(dayClosed('2026-11-29', 'Europe/Madrid', early)).toBe(true);
+    expect(previousMonthMadrid(early)).toBe('2026-10-01');
+    // 23:30 del 31 de diciembre en UTC ya es 1 de enero en Madrid: el mes anterior es diciembre, no noviembre.
+    expect(previousMonthMadrid(new Date('2026-12-31T23:30:00Z'))).toBe('2026-12-01');
+    const day = new Date('2026-12-01T10:00:00Z');
+    expect(settledNow(day)).toBe(day);
+    expect(settledNow(new Date('2026-03-29T01:30:00Z')).toISOString()).toBe('2026-03-28T21:00:00.000Z'); // cambio de hora (víspera en horario de invierno)
   });
 });

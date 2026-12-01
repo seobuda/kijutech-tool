@@ -10,6 +10,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { adsAccounts, adsDiagnoses, adsFindings, tenants } from '@/lib/db/schema';
 import { addDays } from '@/lib/ads/rules';
+import { settledNow } from './ads-reloj';
 import { nbZeroProbability } from '@/lib/ads/finding-rules';
 import { DEFAULT_THRESHOLDS } from '@/lib/ads/thresholds';
 import { blackFriday, easterSunday, mentionsObsolete, specialPeriod } from '@/lib/ads/diagnosis-calendar';
@@ -474,16 +475,18 @@ describe('Google Ads · diagnóstico con la base de datos (modo simulado)', () =
     const { runDiagnosis, setDiagnosisEnabled } = await import('@/lib/ads/diagnostics');
     const { evaluateAll } = await import('@/lib/ads/findings');
     const { upsertScore, scoreTotals, diagnosisOn } = await import('@/lib/ads/diagnosis-store');
+    // Hora fija para toda la pasada: de madrugada ayer aún no está cerrado (ver tests/ads-reloj.ts).
+    const now = settledNow();
     await saveCredentials(tid, 'SIM', 'prueba');
     // Sin encender la descarga: así ningún proceso se encola y el trabajador del contenedor (con la imagen anterior) no
     // pisa el histórico simulado; runFullSync lo descarga todo en línea con este código.
     await saveGeneral(tid, { syncEnabled: false, historyMonths: 10, agencyEmailDomains: ['kijutech.com'] }, 'prueba');
-    expect((await runFullSync(tid)).errors).toEqual([]);
+    expect((await runFullSync(tid, { now })).errors).toEqual([]);
     await saveGeneral(tid, { syncEnabled: false }, 'prueba');
     await syncSchedules(tid);
-    await evaluateAll(tid, { mode: 'todas' });
+    await evaluateAll(tid, { mode: 'todas', now });
 
-    const r = await runDiagnosis(tid, { force: true, calibrate: true });
+    const r = await runDiagnosis(tid, { force: true, calibrate: true, now });
     expect(r.accounts).toBe(5);
     expect(r.calibrated).toBe(true);
     expect(r.findings).toBe(0); // sombra: nada sale
@@ -519,7 +522,7 @@ describe('Google Ads · diagnóstico con la base de datos (modo simulado)', () =
     expect(await scoreTotals(tid, new Date(Date.now() - 86_400_000))).toEqual({ acertado: 1 });
     // Interruptor encendido: el 13 aparece como hallazgo normal (con el diagnóstico enlazado); apagado, se cierra.
     await setDiagnosisEnabled(tid, true, 'prueba');
-    const on = await runDiagnosis(tid, { force: true });
+    const on = await runDiagnosis(tid, { force: true, now });
     expect(on.findings).toBeGreaterThan(0);
     const f13 = await db.select().from(adsFindings).where(and(eq(adsFindings.tenantId, tid), eq(adsFindings.kind, 'caida_leads')));
     expect(f13.length).toBe(on.findings);
@@ -552,7 +555,7 @@ describe('Google Ads · diagnóstico con la base de datos (modo simulado)', () =
     expect(after).toHaveLength(0);
     // Encenderlo otra vez sin rehacer el árbol (ya hay diagnóstico de hoy): la pasada normal pone el 13 al día.
     await setDiagnosisEnabled(tid, true, 'prueba');
-    const again = await runDiagnosis(tid);
+    const again = await runDiagnosis(tid, { now });
     expect(again.findings).toBeGreaterThan(0);
     await setDiagnosisEnabled(tid, false, 'prueba');
     // El interruptor y la calibración conviven en state.diagnosis sin pisarse.
