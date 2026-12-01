@@ -178,12 +178,46 @@ describe('Google Ads · migas', () => {
   it.todo('ninguna miga de una ruta de cuenta o de hallazgo dice «Detalle»: nombra la cuenta o el hallazgo — armazón compartido, decisión 4 de Enric (P2)');
 });
 
-describe('Google Ads · contexto de cuenta (pendiente del piloto, fase D)', () => {
+describe('Google Ads · contexto de cuenta (piloto PA-PRES-01)', () => {
+  const ACCOUNT_DIR = join(ADS, 'cuentas', '[accountId]');
+  const accountPages = () => [...pageRoutes().entries()].filter(([r]) => r === ACCOUNT_ROOT || r.startsWith(`${ACCOUNT_ROOT}/`));
+
   it('existe el documento de arquitectura de información y su tabla de rutas', () => {
     expect(existsSync(DOC)).toBe(true);
   });
-  it.todo('las seis sub-pestañas de la cuenta muestran nombre, número copiable y «Abrir Google Ads» de la cuenta (P1)');
-  it.todo('ninguna sub-pantalla de cuenta lleva «Volver a la cuenta» ni botones de cabecera que repitan una pestaña (P11)');
-  it.todo('desde Términos, «Abrir Google Ads» está a un clic (hoy, dos: volver a Resumen y pulsar)');
+
+  it('las seis sub-pestañas de la cuenta muestran nombre, número copiable y «Abrir Google Ads» de la cuenta (P1, CA6)', () => {
+    const layout = readFileSync(join(ACCOUNT_DIR, 'layout.tsx'), 'utf8');
+    expect(layout).toContain('<AccountHeader');
+    expect(layout).toContain("requirePagePermission('view')");
+    expect(layout.indexOf('<AccountHeader')).toBeLessThan(layout.indexOf('<AdsAccountTabs'));
+    expect(layout).toMatch(/<Suspense fallback=\{<AccountHeaderSkeleton \/>\}>/);
+    const header = readFileSync(join(ACCOUNT_DIR, 'account-header.tsx'), 'utf8');
+    for (const piece of ['<h1', '<AccountIdCopy', '{h.gads.label}', '<AccountCrumb']) expect(header, piece).toContain(piece);
+    // Las seis pantallas cuelgan del mismo layout.
+    expect(accountPages().map(([r]) => r.slice(ACCOUNT_ROOT.length) || '/').sort()).toEqual(['/', '/acuerdo', '/datos', '/mes', '/planificacion', '/terminos']);
+  });
+
+  it('la cabecera vive en el layout y en ningún otro sitio: ninguna página de la cuenta lleva PageHeader, CrumbLabel ni «Volver a la cuenta» (P11, CA6)', () => {
+    for (const [route, file] of accountPages()) {
+      const src = readFileSync(file, 'utf8');
+      expect(src, route).not.toMatch(/<PageHeader\b/);
+      expect(src, route).not.toMatch(/<CrumbLabel\b/);
+      // El texto del botón (no los comentarios que cuentan que se quitó).
+      expect(src, route).not.toMatch(/>\s*(?:<[^>]+\/>\s*)?Volver a la cuenta/);
+      expect(src, route).not.toContain('<AccountHeader');
+    }
+    // Botones que repetían una pestaña (P11): «Mes, cierre e informe» y «Acuerdo de objetivos» del punto 7, y
+    // «Aprendizaje de la agencia» en Planificación.
+    expect(readFileSync(join(ACCOUNT_DIR, 'review-script.tsx'), 'utf8')).not.toMatch(/\/mes`\}>|\/acuerdo`\}>/);
+    expect(readFileSync(join(ACCOUNT_DIR, 'planificacion', 'page.tsx'), 'utf8')).not.toContain('href="/dashboard/ads/aprendizaje"');
+  });
+
+  it('desde Términos, «Abrir Google Ads» está a un clic: la cabecera con el enlace se pinta en el layout que envuelve Términos', () => {
+    const header = readFileSync(join(ACCOUNT_DIR, 'account-header.tsx'), 'utf8');
+    expect(header).toMatch(/<a href=\{h\.gads\.url\} target="_blank"/);
+    expect(existsSync(join(ACCOUNT_DIR, 'terminos', 'page.tsx'))).toBe(true);
+    expect(existsSync(join(ACCOUNT_DIR, 'terminos', 'layout.tsx')), 'un layout propio de Términos escondería la cabecera').toBe(false);
+  });
   it.todo('presupuesto de pantalla: Hoy y el Resumen de la cuenta no pasan del máximo de bloques de primer nivel que fije la regla del piloto');
 });

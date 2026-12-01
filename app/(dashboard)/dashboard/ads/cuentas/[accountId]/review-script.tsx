@@ -2,9 +2,7 @@
 // profunda en vez de abrir ocho tableros. 1-3 arriba (medición, ritmo y CPL, qué cambió); el 4 es la auditoría y el 5 el
 // margen (secciones propias de la ficha: U7 fusionó los dos «5»), y 6-7 abajo (terceros y cerrar). Los textos remiten a la
 // sección de la ficha donde está cada cosa, nunca a un paso del plan de trabajo (U11).
-import Link from 'next/link';
 import { AlertTriangle, CalendarClock, FileText, Gauge, History, Users } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/page';
 import type { AccountDetail } from '@/lib/ads/views';
 import { cplCell, cplText } from '@/lib/ads/cpl-display';
@@ -228,14 +226,6 @@ export function ScriptBottom({ s, d, canEdit, levelLabel, unread }: { s: ScriptV
           </p>
         )}
         {canEdit ? <CloseReviewForm accountId={a.id} suggestedNext={d.suggestedNextReview} levelLabel={levelLabel} unread={unread} /> : <p className="text-xs text-muted-foreground">Hace falta permiso de edición para marcarla revisada.</p>}
-        <div className="flex flex-wrap gap-2">
-          <Button asChild size="sm" variant="outline">
-            <Link href={`/dashboard/ads/cuentas/${a.id}/mes`}>Mes, cierre e informe al cliente</Link>
-          </Button>
-          <Button asChild size="sm" variant="outline">
-            <Link href={`/dashboard/ads/cuentas/${a.id}/acuerdo`}>Acuerdo de objetivos</Link>
-          </Button>
-        </div>
         {d.reviews.length > 0 && (
           <details>
             <summary className="cursor-pointer text-xs text-muted-foreground">Revisiones anteriores ({d.reviews.length})</summary>

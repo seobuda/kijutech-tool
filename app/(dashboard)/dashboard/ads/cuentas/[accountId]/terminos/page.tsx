@@ -1,8 +1,5 @@
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, Megaphone } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { PageContainer, PageHeader } from '@/components/ui/page';
+import { PageContainer } from '@/components/ui/page';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { termBatchView } from '@/lib/ads/term-views';
 import { TermBatch } from './term-batch';
@@ -13,6 +10,7 @@ export const dynamic = 'force-dynamic';
 
 // Google Ads · Lote de términos de una cuenta (paso 4; diseño §14.8): agrupado por motivo con recuento y gasto, aprobar el
 // grupo, sacar excepciones, salida lista para pegar y CSV para Editor, y (paquete C) aplicar lo aprobado con un clic y deshacer.
+// Piloto PA-PRES-01 (1 dic 2026): sin cabecera propia; la de la cuenta vive en el layout.
 // Lote 6A (U13, G6): en el orden de trabajo, confirmación y «Deshacer» en los grupos delicados, «Marcar como pegadas a mano»
 // (solo anota), desglose por campaña al aplicar y vista de fragmentos.
 export default async function AdsTermsPage({ params }: { params: Promise<{ accountId: string }> }) {
@@ -28,18 +26,9 @@ export default async function AdsTermsPage({ params }: { params: Promise<{ accou
   const manualOnly = approved.length - approvedIds.length;
   return (
     <PageContainer className="space-y-6">
-      <PageHeader
-        icon={Megaphone}
-        title={`Lote de términos · ${view.account.name}`}
-        description={`Cuenta ${view.account.customerIdLabel}${view.account.level ? ` · nivel ${view.account.level}` : ''}. Los términos de búsqueda agrupados por motivo: aprueba el grupo, saca las excepciones y pega lo aprobado en Google Ads.`}
-        actions={
-          <Button asChild variant="outline" size="sm">
-            <Link href={`/dashboard/ads/cuentas/${view.account.id}`}>
-              <ArrowLeft aria-hidden /> Volver a la cuenta
-            </Link>
-          </Button>
-        }
-      />
+      {/* Piloto PA-PRES-01: nombre, número y «Abrir Google Ads» van en la cabecera de la cuenta (layout); volver a la cuenta,
+          en las sub-pestañas. Se queda el aviso SIMULADO propio de esta pantalla (dice algo más que «simulada»). */}
+      <h2 className="sr-only">Lote de términos</h2>
       {view.account.simulated && (
         <div role="status" className="rounded-xl border bg-warning-soft px-4 py-3 text-sm text-warning-strong">
           <strong>SIMULADO.</strong> Términos inventados para desarrollo y pruebas; el juez y los embeddings también son simulados (sin gasto de IA).

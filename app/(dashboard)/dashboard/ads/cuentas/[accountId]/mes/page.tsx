@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { CalendarRange, LineChart } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Badge, EmptyState, PageContainer, PageHeader, Section, StatCard } from '@/components/ui/page';
+import { Badge, EmptyState, PageContainer, Section, StatCard } from '@/components/ui/page';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { monthView } from '@/lib/ads/revision-views';
 import { CloseMonthForm, CopyButton, RefreshButton, ReportEditor, TimeLogForm } from '../revision-ui';
@@ -41,32 +41,21 @@ export default async function AdsMonthPage({ params, searchParams }: { params: P
   const p = v.computed.proposal;
   return (
     <PageContainer className="space-y-6">
-      <PageHeader
-        icon={CalendarRange}
-        title={`Mes e informe · ${v.monthLabel}`}
-        description={`${v.accountName}. Cierre del mes, previsión con su error, lo que se hizo y el informe para el cliente (borrador: lo revisa y lo envía una persona).`}
-        actions={
-          canEdit ? (
-            <div className="flex flex-wrap items-start gap-2">
-              <RefreshButton accountId={v.accountId} />
-            </div>
-          ) : undefined
-        }
-      />
-      {v.simulated && (
-        <div role="status" className="rounded-xl border bg-warning-soft px-4 py-3 text-sm text-warning-strong">
-          <strong>SIMULADO.</strong> Cifras inventadas para desarrollo y pruebas.
-        </div>
-      )}
-      <nav aria-label="Elegir mes" className="flex flex-wrap gap-1.5">
-        {v.months.map((m) => (
-          <Button key={m.value} asChild size="sm" variant={m.value === v.month ? 'default' : 'outline'}>
-            <Link href={`/dashboard/ads/cuentas/${v.accountId}/mes?mes=${m.value}`} aria-current={m.value === v.month ? 'page' : undefined}>
-              {m.label}
-            </Link>
-          </Button>
-        ))}
-      </nav>
+      {/* Piloto PA-PRES-01: la cabecera de la cuenta (layout) dice qué cuenta es y si es simulada. Barra de la vista: el mes
+          y la acción propia de esta pantalla. */}
+      <h2 className="sr-only">Mes e informe · {v.monthLabel}</h2>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <nav aria-label="Elegir mes" className="flex flex-wrap gap-1.5">
+          {v.months.map((m) => (
+            <Button key={m.value} asChild size="sm" variant={m.value === v.month ? 'default' : 'outline'}>
+              <Link href={`/dashboard/ads/cuentas/${v.accountId}/mes?mes=${m.value}`} aria-current={m.value === v.month ? 'page' : undefined}>
+                {m.label}
+              </Link>
+            </Button>
+          ))}
+        </nav>
+        {canEdit && <RefreshButton accountId={v.accountId} />}
+      </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label={c.stage === 'final' ? 'Gasto del mes' : 'Gasto hasta ayer'} value={money(c.spend, cur)} hint={c.stage === 'previo' ? `Proyección ${money(c.projection, cur)}` : c.complete ? 'Todos los días confirmados' : `${c.missingDays} día(s) sin confirmar`} />

@@ -1,9 +1,7 @@
-import Link from 'next/link';
 import { SAFETY_NOTE } from '@/lib/ads/glossary';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, Compass, GraduationCap, LineChart } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Badge, EmptyState, PageContainer, PageHeader, Section, StatCard } from '@/components/ui/page';
+import { LineChart } from 'lucide-react';
+import { Badge, EmptyState, PageContainer, Section, StatCard } from '@/components/ui/page';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { planView } from '@/lib/ads/plan-views';
 import { LIGHT_LABEL, PLAN_SECTIONS, VERDICT_LABEL } from '@/lib/ads/plan-labels';
@@ -35,30 +33,10 @@ export default async function AdsPlanPage({ params }: { params: Promise<{ accoun
   const bySection = (k: string) => v.items.filter((i) => i.section === k);
   return (
     <PageContainer className="space-y-6">
-      <PageHeader
-        icon={Compass}
-        title={`Planificación · ${v.account.name}`}
-        description={`Escenarios, semáforo de escalado y propuestas con su predicción, dentro del guion de revisión de la cuenta. Todo se aplica a mano. ${SAFETY_NOTE}`}
-        actions={
-          <div className="flex flex-wrap gap-2">
-            <Button asChild variant="outline" size="sm">
-              <Link href={`/dashboard/ads/cuentas/${v.account.id}`}>
-                <ArrowLeft aria-hidden /> Volver a la cuenta
-              </Link>
-            </Button>
-            <Button asChild variant="outline" size="sm">
-              <Link href="/dashboard/ads/aprendizaje">
-                <GraduationCap aria-hidden /> Aprendizaje de la agencia
-              </Link>
-            </Button>
-          </div>
-        }
-      />
-      {v.account.simulated && (
-        <div role="status" className="rounded-xl border bg-warning-soft px-4 py-3 text-sm text-warning-strong">
-          <strong>SIMULADO.</strong> Cuenta inventada para desarrollo y pruebas.
-        </div>
-      )}
+      {/* Piloto PA-PRES-01: la cabecera de la cuenta (layout) dice qué cuenta es y si es simulada; volver, las sub-pestañas;
+          «Aprendizaje de la agencia», la pestaña del módulo. Aquí, solo la nota de seguridad. */}
+      <h2 className="sr-only">Planificación</h2>
+      <p className="text-xs text-muted-foreground">Todo se aplica a mano. {SAFETY_NOTE}</p>
 
       <Section title="Revisión de planificación" description={v.review ? `Del ${when(v.review.createdAt)}${v.review.createdBy ? ` por ${v.review.createdBy}` : ' (automática)'}; datos del ${v.review.periodFrom} al ${v.review.periodTo}. ${v.review.readAt ? `Leída${v.review.readBy ? ` por ${v.review.readBy}` : ''}.` : 'Sin leer.'} Próxima: ${v.settings.nextReviewOn ?? 'según el nivel del cliente'}.` : 'Se hace sola con la cadencia del nivel del cliente (A cada 7 días, B 14, C 30) cuando la cuenta tiene estructura y métricas descargadas.'}>
         <PlanHeaderActions v={v} canEdit={canEdit} />

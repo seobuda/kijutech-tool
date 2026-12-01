@@ -1,8 +1,6 @@
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, History, Target } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Badge, EmptyState, PageContainer, PageHeader, Section } from '@/components/ui/page';
+import { History } from 'lucide-react';
+import { Badge, EmptyState, PageContainer, Section } from '@/components/ui/page';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { agreementView } from '@/lib/ads/revision-views';
 import { AgreementFormView } from './agreement-form';
@@ -25,18 +23,10 @@ export default async function AdsAgreementPage({ params }: { params: Promise<{ a
   if (!v) notFound();
   return (
     <PageContainer className="space-y-6">
-      <PageHeader
-        icon={Target}
-        title="Acuerdo de objetivos"
-        description={`${v.accountName}${v.clientName ? ` · cliente ${v.clientName}` : ''}. De aquí cuelgan todos los umbrales: el CPL máximo sale de la economía del cliente, no se escribe a mano.`}
-        actions={
-          <Button asChild variant="outline" size="sm">
-            <Link href={`/dashboard/ads/cuentas/${v.accountId}`}>
-              <ArrowLeft aria-hidden /> Volver a la cuenta
-            </Link>
-          </Button>
-        }
-      />
+      {/* Piloto PA-PRES-01: cuenta y cliente, en la cabecera de la cuenta (layout); volver, en las sub-pestañas. Se queda el
+          aviso SIMULADO propio de esta pantalla (dice que no se guarda). */}
+      <h2 className="sr-only">Acuerdo de objetivos</h2>
+      <p className="text-xs text-muted-foreground">De aquí cuelgan todos los umbrales: el CPL máximo sale de la economía del cliente, no se escribe a mano.</p>
       {v.simulated && (
         <div role="status" className="rounded-xl border bg-warning-soft px-4 py-3 text-sm text-warning-strong">
           <strong>SIMULADO.</strong> Acuerdo de muestra para una cuenta inventada: se puede probar la fórmula, pero no se guarda.

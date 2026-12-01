@@ -115,15 +115,23 @@ describe('Google Ads · ficha de cuenta (U7, U11, U12)', () => {
     expect(read('cuentas', '[accountId]', 'review-script.tsx')).not.toContain('<Point n={5}');
     expect((page.match(/5 · ¿Dónde hay margen\?/g) ?? []).length).toBe(1);
   });
-  // Tanda 4 (Fable): la ficha usa la misma función, la misma fuente (métricas) y el mismo formato que Hoy y Cartera.
-  it('fecha de los datos bajo el título, con dataFreshness y la fuente de métricas', () => {
-    expect(page).toContain('dataFreshness(');
-    expect(page).toContain("x.source === 'metricas'");
-    expect(page).toContain('{freshnessLine(d, now)}');
+  // Tanda 4 (Fable) y piloto PA-PRES-01 (CA7): la frescura, el número copiable y «Abrir Google Ads» viven en la cabecera
+  // persistente de la cuenta (layout), con la misma función, la misma fuente (métricas) y el mismo formato que Hoy y Cartera.
+  const headerData = readFileSync(join(process.cwd(), 'lib', 'ads', 'account-header.ts'), 'utf8');
+  const header = read('cuentas', '[accountId]', 'account-header.tsx');
+  it('fecha de los datos en la cabecera, con dataFreshness y la fuente de métricas (CA7)', () => {
+    expect(headerData).toContain('dataFreshness(');
+    expect(headerData).toContain("x.source === 'metricas'");
+    expect(header).toContain('{h.freshness}');
   });
-  it('F1: «Abrir Google Ads» y el número copiable en la cabecera, salvo en cuentas simuladas', () => {
-    expect(page).toMatch(/a\.simulated \? null : adsDeepLink\(/);
-    expect(page).toContain('<AccountIdCopy label={gads.checkAccount} />');
+  it('F1: «Abrir Google Ads» y el número copiable en la cabecera, salvo el enlace en cuentas simuladas (CA7)', () => {
+    expect(headerData).toMatch(/account\.simulated \? null : adsDeepLink\(/);
+    expect(header).toContain('<AccountIdCopy label={h.customerIdLabel} />');
+    expect(header).toMatch(/\{h\.gads && \(/);
+  });
+  it('la cabecera pasa las fuentes sin comprobar por HEALTH_LABEL, sin claves internas en crudo (P14)', () => {
+    expect(headerData).toContain('HEALTH_LABEL[p.health]');
+    expect(page).not.toContain('(${p.health})');
   });
   it('sin textos caducados del plan de trabajo ni notas de trabajo en pantalla', () => {
     const files = [

@@ -1,10 +1,10 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ChevronDown, ClipboardCheck, Compass, ExternalLink, History, IdCard, Inbox, ListChecks, Megaphone, Target, UserRoundCheck } from 'lucide-react';
+import { ChevronDown, ClipboardCheck, Compass, History, Inbox, ListChecks, Target } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Badge, EmptyState, PageContainer, PageHeader, Section, StatCard } from '@/components/ui/page';
+import { Badge, EmptyState, PageContainer, Section, StatCard } from '@/components/ui/page';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
-import { accountDetail, type AccountDetail } from '@/lib/ads/views';
+import { accountDetail } from '@/lib/ads/views';
 import { auditView } from '@/lib/ads/audit-views';
 import { accountSignalsView } from '@/lib/ads/signals';
 import { zonedParts } from '@/lib/ads/rules';
@@ -12,9 +12,6 @@ import { REVIEW_DAYS, REVIEW_DAYS_NO_LEVEL } from '@/lib/ads/finding-rules';
 import { checkedCount, cplCell, cplText } from '@/lib/ads/cpl-display';
 import { LIGHT_LABEL } from '@/lib/ads/plan-labels';
 import { FindingCard } from '../../finding-card';
-import { AccountIdCopy } from '../../account-id-copy';
-import { dataFreshness } from '@/lib/ads/hoy-cartera';
-import { adsDeepLink } from '@/lib/ads/links';
 import { OpenFoldOnHash, ProvisionalGoalButton } from './account-actions';
 import { AuditSection } from './audit-section';
 import { SignalsSection } from './signals-section';
@@ -42,16 +39,6 @@ const money = (v: number | null | undefined, cur: string | null) => {
     return v.toFixed(2);
   }
 };
-
-/**
- * U12: de cuándo son los datos de la ficha, con la misma fuente y el mismo formato que Hoy y Cartera (`dataFreshness`):
- * el último día completo de la cuenta y la última descarga correcta de MÉTRICAS (no de cualquier fuente: el historial
- * de cambios puede ir al día con las métricas caídas).
- */
-function freshnessLine(d: AccountDetail, now: Date): string {
-  const metricas = d.coverage?.sources.find((x) => x.source === 'metricas')?.lastOkAt ?? null;
-  return dataFreshness({ lastComplete: [d.account.lastCoverage], lastDownloads: [metricas] }, now).text;
-}
 
 /** Sección plegada por defecto (U7): lo que se consulta de vez en cuando, no en cada revisión. */
 function Fold({ id, title, description, children }: { id: string; title: string; description: string; children: React.ReactNode }) {
@@ -98,8 +85,6 @@ export default async function AdsAccountPage({ params }: { params: Promise<{ acc
   // --- Lote 5A (fin) ---
   const a = d.account;
   const r = d.row;
-  // Las cuentas simuladas no existen en Google Ads: sin enlace.
-  const gads = a.simulated ? null : adsDeepLink({ customerId: a.customerId, view: 'resumen' });
   const live = d.findings.filter((f) => f.status === 'abierto' || f.status === 'silenciado');
   const closed = d.findings.filter((f) => f.status !== 'abierto' && f.status !== 'silenciado');
   // U4: «sin leads · 800 € gastados» frente a «sin datos» y «no comprobado» (cero frente a sin dato).
@@ -127,58 +112,9 @@ export default async function AdsAccountPage({ params }: { params: Promise<{ acc
   return (
     <PageContainer className="space-y-6">
       <OpenFoldOnHash />
-      <PageHeader
-        icon={Megaphone}
-        title={a.name ?? a.customerIdLabel}
-        description={
-          <>
-            <span className="block">{`Cuenta ${a.customerIdLabel} · ${a.clientName ? `cliente ${a.clientName}` : a.simulated ? 'simulada (sin cliente)' : 'sin cliente vinculado'}${a.level ? ` · nivel ${a.level}` : ''}.`}</span>
-            <span className="mt-0.5 block text-xs">{freshnessLine(d, now)}.</span>
-          </>
-        }
-        actions={
-          gads || a.clientId ? (
-            <div className="flex flex-wrap items-center gap-2">
-              {/* F1 (Fable, tanda 4): abrir Google Ads y copiar el número desde la cabecera. Mientras el enlace profundo no
-                  esté verificado (lib/ads/links.ts), Google abre la última cuenta usada: hay que comprobar el número. */}
-              {gads && (
-                <>
-                  <Button asChild variant="outline" size="sm">
-                    <a href={gads.url} target="_blank" rel="noreferrer noopener">
-                      <ExternalLink aria-hidden /> {gads.label}
-                    </a>
-                  </Button>
-                  {gads.checkAccount && <AccountIdCopy label={gads.checkAccount} />}
-                </>
-              )}
-              {a.clientId && (
-                <Button asChild variant="outline" size="sm">
-                  <Link href={`/dashboard/ads/leads/${a.clientId}`}>
-                    <UserRoundCheck aria-hidden /> Leads del cliente
-                  </Link>
-                </Button>
-              )}
-              {a.clientId && canEdit && (
-                <Button asChild variant="outline" size="sm">
-                  <Link href={`/dashboard/clientes/${a.clientId}`}>
-                    <IdCard aria-hidden /> Ficha del cliente
-                  </Link>
-                </Button>
-              )}
-            </div>
-          ) : undefined
-        }
-      />
-      {a.simulated && (
-        <div role="status" className="rounded-xl border bg-warning-soft px-4 py-3 text-sm text-warning-strong">
-          <strong>SIMULADO.</strong> Cuenta inventada para desarrollo y pruebas.
-        </div>
-      )}
-      {d.coverage && !d.coverage.checked && (
-        <div role="status" className="rounded-xl border bg-muted/50 px-4 py-3 text-sm text-muted-foreground">
-          <strong className="text-foreground">Sin comprobar ahora mismo:</strong> {d.coverage.problems.map((p) => `${p.label} (${p.health})`).join(', ')}. Lo que se ve abajo puede estar atrasado.
-        </div>
-      )}
+      {/* Piloto PA-PRES-01: nombre, número, «Abrir Google Ads», cliente, frescura, «Simulada» y «Sin comprobar» viven en la
+          cabecera de la cuenta (layout), en las seis sub-pestañas. */}
+      <h2 className="sr-only">Resumen de la cuenta</h2>
 
       {r && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

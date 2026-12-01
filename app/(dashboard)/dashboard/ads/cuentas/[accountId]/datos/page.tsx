@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { CalendarDays, Clock, Table2, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Badge, EmptyState, PageContainer, PageHeader, Section, StatCard } from '@/components/ui/page';
+import { Badge, EmptyState, PageContainer, Section, StatCard } from '@/components/ui/page';
 import { requirePagePermission } from '@/lib/auth/permissions';
 import { datosView, type DatosView } from '@/lib/ads/datos-views';
 import { changeActorLabel, DATOS_PRESETS, DAY_STATUS_LABEL, datosHref, METRIC_LABEL, type DatosQuery, type DatosVista, type Delta, type DayRow, type MetricKey } from '@/lib/ads/datos';
@@ -98,16 +98,8 @@ export default async function AdsDatosPage({ params, searchParams }: { params: P
 
   return (
     <PageContainer className="space-y-6">
-      <PageHeader
-        icon={Table2}
-        title={`Datos · ${v.accountName}`}
-        description="Las cifras descargadas de esta cuenta por días, por campaña, por acción de conversión y por horas, para comprobar lo que dicen los hallazgos. Solo lectura: no llama a Google ni cambia nada."
-      />
-      {v.simulated && (
-        <div role="status" className="rounded-xl border bg-warning-soft px-4 py-3 text-sm text-warning-strong">
-          <strong>SIMULADO.</strong> Cifras inventadas para desarrollo y pruebas.
-        </div>
-      )}
+      {/* Piloto PA-PRES-01: la cabecera de la cuenta (layout) dice qué cuenta es y si es simulada. */}
+      <h2 className="sr-only">Datos de la cuenta</h2>
 
       <Section title="Periodo" description={`${fmtDay(p.from, { year: true })} → ${fmtDay(p.to, { year: true })} · ${p.days} día${p.days > 1 ? 's' : ''}${p.compare ? ` · frente a ${dayRange(p.prevFrom, p.prevTo)}` : ' · sin comparar'}${v.campaignName ? ` · campaña «${v.campaignName}»` : ' · todas las campañas'}`}>
         <div className="space-y-3">
