@@ -140,12 +140,13 @@ describe('Google Ads · el mapa de rutas del documento coincide con el código',
 });
 
 describe('Google Ads · migas', () => {
-  // Tramos sin nombre en SEGMENT_LABELS (components/app-shell/nav.ts) hoy. Decisión 8 de Enric: se añaden en el piloto
-  // (fase D), que tocará el archivo compartido. Al añadirlos, quítalos de esta lista y convierte el it.todo en prueba.
-  const PENDIENTES_DEL_PILOTO = new Set(['datos', 'hallazgos', 'avisos', 'conexion', 'dia-cero', 'previa', 'guia']);
+  // Piloto (decisión 8 de Enric, 1 dic 2026): los siete tramos que salían en crudo ya tienen nombre en SEGMENT_LABELS.
+  // La lista queda vacía: un tramo nuevo sin nombre hace fallar la prueba (CA8).
+  const PENDIENTES_DEL_PILOTO = new Set<string>();
   const UUID = '00000000-0000-4000-8000-000000000000';
 
-  it('todo tramo fijo de una ruta de Ads tiene nombre de miga, salvo los siete pendientes del piloto', () => {
+  it('todo tramo fijo de una ruta de Ads tiene nombre de miga (sin excepciones)', () => {
+    expect(PENDIENTES_DEL_PILOTO.size).toBe(0);
     const sinNombre: string[] = [];
     for (const route of pageRoutes().keys()) {
       const concrete = route.replace(/\[[^\]]+\]/g, UUID);
@@ -156,11 +157,25 @@ describe('Google Ads · migas', () => {
         if (crumbs[i]?.label === seg) sinNombre.push(`${route} → «${seg}»`);
       });
     }
-    expect(sinNombre, 'añade el tramo a SEGMENT_LABELS (archivo compartido: con aprobación) o pásalo por el piloto').toEqual([]);
+    expect(sinNombre, 'añade el tramo a SEGMENT_LABELS (archivo compartido: con aprobación)').toEqual([]);
   });
 
-  it.todo('los siete tramos pendientes (datos, hallazgos, avisos, conexion, dia-cero, previa, guia) tienen nombre de miga — piloto, decisión 8 (P2)');
-  it.todo('ninguna miga de una ruta de cuenta o de hallazgo dice «Detalle»: nombra la cuenta o el hallazgo — piloto (P2)');
+  it('los siete tramos del piloto (datos, hallazgos, avisos, conexion, dia-cero, previa, guia) tienen nombre de miga (P2, decisión 8)', () => {
+    const expected: Record<string, string> = {
+      [`${BASE}/cuentas/${UUID}/datos`]: 'Datos',
+      [`${BASE}/hallazgos`]: 'Hallazgos',
+      [`${BASE}/ajustes/avisos`]: 'Avisos y tareas',
+      [`${BASE}/ajustes/conexion`]: 'Conexión con Google',
+      [`${BASE}/ajustes/dia-cero`]: 'Día de la cuenta real',
+      [`${BASE}/ajustes/previa`]: 'Vista previa',
+      [`${BASE}/leads/guia`]: 'Guía'
+    };
+    for (const [path, label] of Object.entries(expected)) expect(breadcrumbs(path).at(-1)?.label, path).toBe(label);
+  });
+
+  // Sigue pendiente (diseño v2 §3.4): la miga intermedia de la cuenta o del hallazgo dice «Detalle»; la última miga ya
+  // nombra la cuenta (CrumbLabel). Quitarla exige tocar crumb-label.tsx y app-shell.tsx, compartidos y no aprobados.
+  it.todo('ninguna miga de una ruta de cuenta o de hallazgo dice «Detalle»: nombra la cuenta o el hallazgo — armazón compartido, decisión 4 de Enric (P2)');
 });
 
 describe('Google Ads · contexto de cuenta (pendiente del piloto, fase D)', () => {

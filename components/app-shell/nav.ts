@@ -307,6 +307,14 @@ const SEGMENT_LABELS: Record<string, string> = {
   aprendizaje: 'Aprendizaje',
   cuentas: 'Cuentas',
   ajustes: 'Ajustes',
+  // Product Architect, piloto (decisión 8 de Enric, 1 dic 2026): los siete tramos de Ads que salían en crudo.
+  datos: 'Datos',
+  hallazgos: 'Hallazgos',
+  avisos: 'Avisos y tareas',
+  conexion: 'Conexión con Google',
+  'dia-cero': 'Día de la cuenta real',
+  previa: 'Vista previa',
+  guia: 'Guía',
   preguntas: 'Banco de preguntas',
   // Pestañas SEO del proyecto (Hito 1 y 2).
   salud: 'Salud técnica',
