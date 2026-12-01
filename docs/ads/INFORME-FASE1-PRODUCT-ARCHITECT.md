@@ -631,7 +631,9 @@ No forman parte del piloto: no evalúan nada. Son textos.
 2. Los dos agentes no tienen herramientas de escritura (se comprueba leyendo su definición).
 3. La regla por ruta se carga al abrir un archivo de pantalla de Ads y no al abrir uno de `lib/ads` (se prueba).
 4. `git diff --stat main` no muestra nada fuera de `.claude/agents`, `.claude/skills`, `.claude/rules`, `docs/ads`,
-   `tests/ads-ux-*` y las líneas aprobadas de `CLAUDE.md`.
+   `tests/ads-ux-*`, las líneas aprobadas de `CLAUDE.md`, `docs/ESTADO.md` y `docs/sessions/**` (estas dos, añadidas el 1 dic
+   2026 por Fable en el diseño v2 del piloto: las reglas permanentes obligan a tocarlas). En el piloto de estructura, la
+   lista es la del criterio CA13 del diseño v2.
 5. La batería completa pasa.
 
 **Del agente (fase B).** En las 12 peticiones de §25: encuentra lo existente cuando lo hay; no propone pantalla nueva

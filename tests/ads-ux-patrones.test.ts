@@ -49,9 +49,10 @@ describe('Google Ads · patrones de interfaz que se pueden comprobar hoy', () =>
     expect(total, `usa una pieza común; dónde: ${where.join(', ')}`).toBeLessThanOrEqual(15);
   });
 
-  it('formateadores locales (Intl, toLocale*, toFixed) no crecen: el formato va en lib/ads/format.ts (AP-03, hoy 25)', () => {
+  // Piloto PA-PRES-01 (1 dic 2026): de 25 a 12 (Resumen, Planificación y el aviso del objetivo provisional usan lib/ads/format.ts).
+  it('formateadores locales (Intl, toLocale*, toFixed) no crecen: el formato va en lib/ads/format.ts (AP-03, hoy 12)', () => {
     const { total, where } = count(/new Intl\.(?:NumberFormat|DateTimeFormat)\b|\.toLocaleString\(|\.toLocaleDateString\(|\.toLocaleTimeString\(|\.toFixed\(/g);
-    expect(total, `dónde: ${where.join(', ')}`).toBeLessThanOrEqual(25);
+    expect(total, `dónde: ${where.join(', ')}`).toBeLessThanOrEqual(12);
   });
 
   it('confirmaciones con la ventana del navegador no crecen: lo irreversible va con una confirmación propia (AP-08, hoy 33)', () => {
@@ -64,8 +65,17 @@ describe('Google Ads · patrones de interfaz que se pueden comprobar hoy', () =>
     expect(total, `dónde: ${where.join(', ')}`).toBeLessThanOrEqual(7);
   });
 
-  it.todo('ningún formateador local en cuentas/[accountId] (piloto, P14 y V4)');
-  it.todo('ninguna clave interna en crudo en la ficha de cuenta: p.health, resourceType, operation (piloto, P14)');
+  it('ningún formateador local en cuentas/[accountId] (piloto, P14 y V4)', () => {
+    const account = sources(join(ADS, 'cuentas', '[accountId]'));
+    const { where } = count(/new Intl\.(?:NumberFormat|DateTimeFormat)\b|\.toLocaleString\(|\.toLocaleDateString\(|\.toLocaleTimeString\(|\.toFixed\(/g, account);
+    // Única excepción: las coordenadas del trazo SVG de la gráfica diaria (no es una cifra que se lea).
+    expect(where.filter((w) => w !== 'app/(dashboard)/dashboard/ads/cuentas/[accountId]/datos/datos-ui.tsx (2)')).toEqual([]);
+  });
+  it('ninguna clave interna en crudo en la ficha de cuenta: p.health, resourceType, operation (piloto, P14)', () => {
+    const ficha = ['page.tsx', 'estado-view.tsx', 'revision-view.tsx', 'account-header.tsx'].map((f) => readFileSync(join(ADS, 'cuentas', '[accountId]', f), 'utf8')).join('\n');
+    expect(ficha).not.toMatch(/\(\$\{p\.health\}\)|\{c\.resourceType\b|c\.operation\.toLowerCase\(\)/);
+    expect(readFileSync(join(ROOT, 'lib', 'ads', 'account-header.ts'), 'utf8')).toContain('HEALTH_LABEL[p.health]');
+  });
   it.todo('ninguna explicación solo en «title» en las pantallas de Ads (P17): cuando se arreglen los 7, este trinquete pasa a cero');
 });
 
@@ -108,7 +118,11 @@ describe('Product Architect · definición de los agentes, la skill y la regla',
     const files = readdirSync(join(dir, 'referencia'));
     for (const f of new Set(cited)) expect(files, `cita referencia/${f}, que no existe`).toContain(f);
     for (const f of files) expect(cited, `referencia/${f} no se cita desde SKILL.md (no se cargaría nunca)`).toContain(f);
-    expect(readFileSync(join(dir, 'referencia', 'principios.md'), 'utf8')).toContain('PENDIENTE DE LA REGLA DEL PILOTO');
+    // Piloto PA-PRES-01: la regla ya está escrita (sustituye al marcador «PENDIENTE DE LA REGLA DEL PILOTO»).
+    const principios = readFileSync(join(dir, 'referencia', 'principios.md'), 'utf8');
+    expect(principios).toContain('Presupuesto de pantalla: «una vista, una pregunta»');
+    expect(principios).not.toContain('PENDIENTE DE LA REGLA DEL PILOTO');
+    expect(readFileSync(join(ROOT, 'docs', 'ads', 'PATRONES-UI-ADS.md'), 'utf8')).toContain('PA-PRES-01');
   });
 
   it('la regla por ruta apunta a las pantallas de Ads y no a la lógica de lib/ads', () => {

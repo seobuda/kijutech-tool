@@ -219,5 +219,5 @@ describe('Google Ads · contexto de cuenta (piloto PA-PRES-01)', () => {
     expect(existsSync(join(ACCOUNT_DIR, 'terminos', 'page.tsx'))).toBe(true);
     expect(existsSync(join(ACCOUNT_DIR, 'terminos', 'layout.tsx')), 'un layout propio de Términos escondería la cabecera').toBe(false);
   });
-  it.todo('presupuesto de pantalla: Hoy y el Resumen de la cuenta no pasan del máximo de bloques de primer nivel que fije la regla del piloto');
+  // El presupuesto de pantalla (antes un it.todo aquí) se comprueba en tests/ads-ux-vistas.test.ts (CA3-CA5).
 });

@@ -79,10 +79,37 @@ La auditoría lo había contado: once secciones seguidas en el Resumen de la cue
 del gráfico en Datos (P20). El antecedente propio es «como mucho 4 cifras y una acción principal por pantalla»
 (`docs/PLAN-UX-SEO.md` §3, principio 4).
 
-> **PENDIENTE DE LA REGLA DEL PILOTO.** El número máximo de bloques de primer nivel por vista, qué cuenta como bloque, qué
-> se hace con lo que sobra (sub-pestaña, plegado, otra pantalla) y las excepciones los fija el diseño del piloto (Fable,
-> fase D) y se registran en `docs/ads/PATRONES-UI-ADS.md`. **No inventes un número hasta entonces.** Mientras tanto, en
-> `planificar` y `diseñar`, cuenta y declara cuántos bloques de primer nivel tiene la vista antes y después del cambio.
+### Presupuesto de pantalla: «una vista, una pregunta»
+
+Regla del módulo desde el piloto (1 dic 2026). Es un presupuesto que se mide, no una ley: el número 5 se eligió por
+coherencia con «como mucho 4 cifras y una acción principal» y con el inventario del módulo, y se recalibra con medidas.
+
+1. **Una vista responde a una pregunta operativa**, escrita en `lib/ads/vistas.ts`. Si una pantalla responde a dos
+   preguntas que se usan con frecuencia distinta, se parte en vistas con `?vista=`.
+2. **Presupuesto: 5 bloques de primer nivel por vista.** Bloque = franja con título o borde propio hija directa de la
+   vista (una `Section`, una fila de cifras, una tabla, una banda, un plegado). Una lista homogénea es un bloque. No
+   cuentan: cabecera persistente, filas de pestañas, avisos de una línea y el pie de ayuda.
+3. **Pasarse exige una excepción escrita** en `docs/ads/PATRONES-UI-ADS.md` §5 (vista, cuántos, por qué). Sin excepción,
+   el auditor lo marca.
+4. **No se cumple agrupando.** Un bloque no contiene otro bloque. Dentro de un bloque cabe, como mucho, un plegado de
+   evidencia, cerrado, con su resumen, y se declara en el recuento.
+5. **Altura antes que recuento.** Junto al número de bloques se declara la altura de la vista por defecto en el peor caso
+   y en un día corriente, antes y después del cambio. Una lista sin tope necesita tope, paginación o filas compactas.
+6. **El bloque principal arriba.** Objetivo: empieza antes de 450 px desde el borde superior a 1280 y 1440 de ancho
+   (a calibrar; cada aviso de una línea suma 48 px).
+7. **Como mucho 4 cifras destacadas**; las demás, en una tira secundaria o plegadas con su nombre.
+8. **Como mucho 3 filas de pestañas** (módulo, entidad, vista) y **ningún índice de anclas**: si hace falta índice, sobran
+   bloques. Una barra de filtros o de periodo no es una fila de pestañas.
+9. **El estado va en la dirección.** Un valor de `vista` desconocido cae en la vista por defecto.
+10. **Nada que pida acción hoy queda detrás de una pestaña sin señal**: la pestaña enseña su recuento, y lo urgente sale
+    en la vista por defecto.
+
+**Lo que sobra va, por este orden, a:** eliminarlo si duplica algo que ya tiene sitio → la cabecera persistente si es
+identidad o estado de la entidad → una vista si responde a otra pregunta → un plegado con resumen si es consulta
+ocasional → el pie de ayuda si es referencia → Ajustes si es técnico.
+
+En `planificar` y `diseñar`: declara para cada vista tocada su pregunta, sus bloques antes y después, su altura estimada
+y las excepciones que pide.
 
 ## 9. Coherencia entre pantallas
 

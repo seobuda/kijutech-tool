@@ -14,15 +14,9 @@ import { createAdsExperimentAction, markAdsPlanReadAction, refreshAdsPlanSources
 import { PLAN_RESPONSES, PLAN_RESPONSE_LABEL, PLAN_RESPONSE_NEEDS_REASON, type PlanResponse } from '@/lib/ads/plan-labels';
 import type { PlanItemView, PlanView } from '@/lib/ads/plan-views';
 import { SECTOR_OPTIONS, sectorKeyFromText, sectorLabel } from '@/lib/ads/sector-options';
+import { money } from '@/lib/ads/format';
 
 type Msg = { ok: boolean; text: string } | null;
-const money = (v: number, cur: string | null) => {
-  try {
-    return v.toLocaleString('es-ES', { style: 'currency', currency: cur || 'EUR', maximumFractionDigits: v >= 100 ? 0 : 2 });
-  } catch {
-    return v.toFixed(2);
-  }
-};
 
 export function Flash({ msg }: { msg: Msg }) {
   if (!msg) return null;

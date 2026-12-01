@@ -6,18 +6,12 @@ import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { planView } from '@/lib/ads/plan-views';
 import { LIGHT_LABEL, PLAN_SECTIONS, VERDICT_LABEL } from '@/lib/ads/plan-labels';
 import { AccountSettings, ItemCard, PlanHeaderActions } from './plan-section';
+import { money, num, when as fmtWhen } from '@/lib/ads/format';
 
 export const dynamic = 'force-dynamic';
 
-const when = (iso: string) => new Date(iso).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-const money = (v: number | null, cur: string | null) => {
-  if (v === null) return '—';
-  try {
-    return v.toLocaleString('es-ES', { style: 'currency', currency: cur || 'EUR', maximumFractionDigits: v >= 100 ? 0 : 2 });
-  } catch {
-    return v.toFixed(2);
-  }
-};
+// P14 (piloto PA-PRES-01): el formato común de lib/ads/format.ts, no formateadores locales.
+const when = (iso: string) => fmtWhen(iso);
 const TONE: Record<string, 'success' | 'warning' | 'danger' | 'neutral'> = { verde: 'success', ambar: 'warning', rojo: 'danger', gris: 'neutral' };
 
 // Google Ads · Planificación de una cuenta (paso 10 y paso final; diseño «Paso planificacion»). Semáforo de escalado,
@@ -49,7 +43,7 @@ export default async function AdsPlanPage({ params }: { params: Promise<{ accoun
         <>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard label="Gasto 30 días (sin marca)" value={money(s.spend30, cur)} hint={`Marca aparte: ${money(s.brandSpend30, cur)}`} />
-            <StatCard label="Leads 30 días" value={s.leadsMonth.toLocaleString('es-ES', { maximumFractionDigits: 1 })} hint={`${s.leadsWeek} a la semana`} />
+            <StatCard label="Leads 30 días" value={num(s.leadsMonth, 1)} hint={`${s.leadsWeek} a la semana`} />
             <StatCard label="CPL 30 días" value={s.cpl30 === null && s.spend30 > 0 ? `sin leads · ${money(s.spend30, cur)} gastados` : s.cpl30 === null ? 'sin datos' : money(s.cpl30, cur)} tone={s.cpl30 === null && s.spend30 > 0 ? 'danger' : 'neutral'} hint={s.cplMax.value ? `Máximo ${money(s.cplMax.value, cur)} (${s.cplMax.note})` : `Sin CPL máximo: ${s.cplMax.note}`} />
             {/* Lote 5A (U10, D12): sin jerga; con solo el histórico no hay cifra del lead de más. */}
             <StatCard label="Coste de conseguir un lead más" value={s.marginalCpl === null ? 'sin estimar' : money(s.marginalCpl, cur)} hint={s.curve ? (s.curve.source === 'simulador' ? 'Estimado con los simuladores de presupuesto de Google' : 'Estimado con el histórico de la cuenta') : 'Hacen falta los simuladores de Google para estimarlo'} />

@@ -86,13 +86,42 @@ medios y mayores; en los menores, quien construye. La Regla de UX mínima de `CL
 | ID | Fecha | Cambio | Motivo | Aprobó | Estado |
 |---|---|---|---|---|---|
 | PA-01…PA-11, AP-01…AP-13 | 2026-12-01 | Alta inicial desde la auditoría R4 | Recoger lo que ya funciona y lo que no debe crecer | Enric (decisión 4: tres documentos) | vigente |
+| PA-PRES-01, AP-PRES-01 | 2026-12-01 | Presupuesto de pantalla (§5), del piloto de estructura (diseño v2 de Fable, auditoría de Opus) | Demasiadas secciones apiladas en Hoy y en la ficha (observación de Enric del 1 dic) | pendiente de Enric (el recuento informa y no bloquea) | propuesto |
 
-## 5. Presupuesto de pantalla (pendiente de la regla del piloto)
+## 5. Presupuesto de pantalla (regla del piloto, 1 dic 2026)
 
-Enric observó el 1 dic 2026 que la entrada al módulo y la ficha de cuenta apilan demasiadas secciones en vertical. La regla
-(máximo de bloques de primer nivel por vista, qué cuenta como bloque, qué se hace con lo que sobra y excepciones) la fija el
-diseño del piloto (fase D) y se registrará aquí como patrón. Hasta entonces: en cada cambio medio o mayor, declarar cuántos
-bloques de primer nivel tiene la vista antes y después.
+**Patrón PA-PRES-01 · Una vista, una pregunta, cinco bloques.** Aprobado por: pendiente de Enric (piloto).
+La regla completa está en `.claude/skills/arquitecto-producto/referencia/principios.md` («Presupuesto de pantalla»).
+Resumen: cada vista declara su pregunta; presupuesto de 5 bloques de primer nivel; no se cumple agrupando; se declara la
+altura además del recuento; bloque principal antes de 450 px; 4 cifras destacadas; 3 filas de pestañas; sin índices de
+anclas; estado en la dirección; nada accionable escondido sin recuento.
+
+**Cómo se comprueba.** `tests/ads-ux-vistas.test.ts` pinta cada vista con los tres roles y cuenta bloques, bloques
+anidados y encabezados. Hasta calibrarlo en navegador, el recuento **informa y no bloquea**; sí bloquean: bloque dentro
+de bloque, vista sin pregunta, índice de anclas y vista que falla al pintarse.
+
+**Vistas y recuento vigente**
+
+| Pantalla | Vista (`?vista=`) | Pregunta | Bloques |
+|---|---|---|---|
+| Hoy | `hacer` (por defecto) | ¿Qué tengo que hacer hoy, y en qué orden? | ≤ 5 |
+| Hoy | `espera` | ¿Qué está parado esperando a otros o a que se confirme? | 2 |
+| Hoy | `actividad` | ¿Qué ha pasado en las cuentas sin que yo lo pidiera? | 2 |
+| Hoy | `tecnico` (admin) | ¿Están funcionando nuestras descargas? | 2 |
+| Cuenta · Resumen | `estado` (por defecto) | ¿Cómo está esta cuenta y qué tengo que hacer en ella ahora? | 4 |
+| Cuenta · Resumen | `revision` | Hoy toca la revisión: ¿qué repaso, en orden, y cómo la cierro? | 5 |
+| Cuenta · Datos | `dias`, `campanas`, `conversiones`, `horas` | (las que ya tiene) | ≤ 4 |
+
+**Excepciones escritas**
+
+| Vista | Qué | Por qué | Revisar |
+|---|---|---|---|
+| Cuenta · `revision` | Dos plegados de evidencia dentro de bloques: «Línea de tiempo de cambios» en 1-3 y «Visibilidad» en 5 | Son la evidencia del punto que los contiene y solo se abren el día de revisión | Tras oír a Eury |
+| Cuenta · Términos, Planificación, Mes | 7, 14 y 7 bloques | Pendientes de la tanda 2 del piloto | Al hacer la tanda 2 |
+| Cartera, Leads, Aprendizaje, Ajustes, Hallazgo | Sin medir | Fuera del piloto | Al extender la regla |
+
+**Antipatrón AP-PRES-01.** Cumplir el recuento metiendo varias secciones con título dentro de un bloque, o poniendo un
+índice de anclas para navegar una página larga.
 
 ## 6. Candidatos a evaluar (benchmark R3, no aprobados)
 

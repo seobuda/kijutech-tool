@@ -1,9 +1,48 @@
 // Product Architect · piloto (1 dic 2026): regla PA-PRES-01 «una vista, una pregunta» (docs/ads/PATRONES-UI-ADS.md §5).
 //  - CA1: toda vista declara su pregunta; ninguna pantalla tiene más de 6 vistas; `parseVista` cae en la de por defecto.
 //  - CA10: el estado va en la dirección (`hoyHref` conserva `mio` y `detalle`; `resumenHref`; anclas antiguas).
-// Sin base de datos.
-import { describe, expect, it } from 'vitest';
+//  - CA3: cada vista (las 4 de Hoy, las 2 del Resumen y la cabecera de la cuenta) se pinta sin fallar con admin, editor y
+//    lector, con datos de verdad en modo simulado (peor caso) y con una cuenta vacía. El lector no ve respuestas.
+//  - CA4: sobre lo pintado, ningún bloque dentro de otro, ningún índice de anclas, un plegado de evidencia por bloque.
+//  - CA5: presupuesto de 5 bloques y 5 h2 visibles por vista: INFORMA (console.warn) y no bloquea hasta que Enric apruebe
+//    PA-PRES-01; las excepciones se leen de la tabla de PATRONES-UI-ADS.md §5. Imprime el recuento de cada vista.
+//  - CA9: todo href="#x" tiene su id en la misma vista; cada ancla antigua existe en la vista a la que apunta.
+//  - CA11: como mucho 4 cifras destacadas por vista.
+// Con base de datos (tenant de prueba propio que se borra al terminar; descarga apagada).
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { db } from '@/lib/db/drizzle';
+import { adsAccounts, tenants } from '@/lib/db/schema';
 import { HOY_VISTAS, LEGACY_ANCHORS, PANTALLAS_CON_VISTAS, RESUMEN_VISTAS, hoyHref, parseVista, resumenHref, visibleVistas } from '@/lib/ads/vistas';
+import { hoyTabCounts, RESPONSE_OPTIONS, todayCounts } from '@/lib/ads/hoy-cartera';
+import { ActividadView, EsperaView, HacerView, TecnicoView } from '@/app/(dashboard)/dashboard/ads/hoy-views';
+import { EstadoView } from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/estado-view';
+import { RevisionView } from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/revision-view';
+import { AccountHeaderView } from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/account-header';
+
+// Sin enrutador de Next: lo mínimo para pintar componentes de cliente en el servidor.
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {}, back: () => {}, prefetch: () => {} }),
+  usePathname: () => '/dashboard/ads',
+  useSearchParams: () => new URLSearchParams(),
+  redirect: (url: string) => {
+    throw new Error(`NEXT_REDIRECT:${url}`);
+  },
+  notFound: () => {
+    throw new Error('NEXT_NOT_FOUND');
+  }
+}));
+vi.mock('next/link', async () => {
+  const React = await import('react');
+  return {
+    default: ({ href, children, prefetch: _p, scroll: _s, ...rest }: { href: string; children?: React.ReactNode; prefetch?: unknown; scroll?: unknown } & Record<string, unknown>) =>
+      React.createElement('a', { href: typeof href === 'string' ? href : String(href), ...rest }, children)
+  };
+});
 
 describe('Google Ads · vistas: cada una con su pregunta (CA1)', () => {
   it('toda vista declara una pregunta y ninguna pantalla pasa de 6 vistas', () => {
@@ -61,4 +100,199 @@ describe('Google Ads · vistas: el estado va en la dirección (CA10)', () => {
     const keys = new Set<string>(RESUMEN_VISTAS.map((v) => v.key));
     for (const v of Object.values(LEGACY_ANCHORS)) expect(keys.has(v)).toBe(true);
   });
+});
+
+// --- CA3-CA11: cada vista se pinta con datos de verdad (modo simulado) y con los tres roles ----------------------------
+// Se pintan los componentes de presentación (los mismos que usan las páginas) con renderToStaticMarkup, con los datos que
+// devuelven las funciones de las páginas sobre una cuenta de prueba en modo simulado (peor caso: las 5 cuentas simuladas
+// con sus escenarios) y sobre una cuenta vacía. next/navigation y next/link se sustituyen (no hay enrutador).
+
+const ROLES = {
+  admin: { canEdit: true, isAdmin: true, canApprove: true },
+  editor: { canEdit: true, isAdmin: false, canApprove: false },
+  lector: { canEdit: false, isAdmin: false, canApprove: false }
+} as const;
+type Role = keyof typeof ROLES;
+
+const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr', 'path', 'circle', 'rect', 'line', 'polyline', 'polygon', 'ellipse']);
+
+/** Estructura medida sobre el HTML pintado: bloques de primer nivel, bloques anidados, plegados por bloque, h2 visibles. */
+function structure(html: string) {
+  const stack: { tag: string; bloque: string | null; plegado: boolean }[] = [];
+  const blocks: string[] = [];
+  const nested: string[] = [];
+  const foldsPerBlock = new Map<string, number>();
+  let h2 = 0;
+  let h3 = 0;
+  for (const m of html.matchAll(/<(\/?)([a-zA-Z][\w-]*)([^>]*?)(\/?)>/g)) {
+    const [, close, tagRaw, attrs, selfClose] = m;
+    const tag = tagRaw.toLowerCase();
+    if (close) {
+      for (let i = stack.length - 1; i >= 0; i--) if (stack[i].tag === tag) {
+        stack.length = i;
+        break;
+      }
+      continue;
+    }
+    const bloque = attrs.match(/\sdata-bloque="([^"]*)"/)?.[1] ?? null;
+    const plegado = /\sdata-plegado=""/.test(attrs);
+    const outerBlock = [...stack].reverse().find((s) => s.bloque !== null);
+    if (bloque !== null) {
+      if (outerBlock) nested.push(`${bloque} dentro de ${outerBlock.bloque}`);
+      else blocks.push(bloque);
+    } else if (plegado && outerBlock) {
+      // Un plegado de evidencia dentro de un bloque (no dentro de otro plegado).
+      if (!stack.some((s) => s.plegado)) foldsPerBlock.set(outerBlock.bloque!, (foldsPerBlock.get(outerBlock.bloque!) ?? 0) + 1);
+    }
+    if (tag === 'h2' && !/class="[^"]*\bsr-only\b/.test(attrs)) h2++;
+    if (tag === 'h3') h3++;
+    if (!VOID.has(tag) && !selfClose) stack.push({ tag, bloque, plegado });
+  }
+  return { blocks, nested, foldsPerBlock, h2, h3 };
+}
+
+const ids = (html: string) => new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]));
+const hashLinks = (html: string) => [...html.matchAll(/\shref="#([^"]+)"/g)].map((m) => m[1]);
+/** Cifras destacadas: el valor grande de StatCard (components/ui/page.tsx). */
+const bigFigures = (html: string) => [...html.matchAll(/text-2xl font-semibold tracking-tight tabular-nums/g)].length;
+
+/** Excepciones escritas de docs/ads/PATRONES-UI-ADS.md §5 (la prueba lee la tabla). */
+function writtenExceptions(): string {
+  const doc = readFileSync(join(process.cwd(), 'docs', 'ads', 'PATRONES-UI-ADS.md'), 'utf8');
+  const from = doc.indexOf('**Excepciones escritas**');
+  return from < 0 ? '' : doc.slice(from, doc.indexOf('**Antipatrón AP-PRES-01', from));
+}
+
+describe('Google Ads · cada vista se pinta con admin, editor y lector (CA3) y su estructura (CA4, CA5, CA9, CA11)', () => {
+  const SLUG = 'prueba-ads-ux-vistas';
+  const SLUG_EMPTY = 'prueba-ads-ux-vistas-vacia';
+  let tid = '';
+  let tidEmpty = '';
+  let accountIds: string[] = [];
+  let emptyAccount = '';
+  const report: string[] = [];
+  const cleanup = async () => {
+    await db.delete(tenants).where(eq(tenants.slug, SLUG));
+    await db.delete(tenants).where(eq(tenants.slug, SLUG_EMPTY));
+  };
+
+  beforeAll(async () => {
+    await cleanup();
+    const { saveCredentials, saveGeneral } = await import('@/lib/ads/settings');
+    const { runFullSync } = await import('@/lib/ads/sync');
+    const { evaluateAll } = await import('@/lib/ads/findings');
+    const [t] = await db.insert(tenants).values({ name: 'Prueba Google Ads vistas', slug: SLUG }).returning();
+    tid = t.id;
+    await saveCredentials(tid, 'SIM', 'prueba');
+    // Sin encender la descarga: el trabajador de la app local no recoge trabajos de esta cuenta mientras corre la prueba.
+    await saveGeneral(tid, { syncEnabled: false, historyMonths: 3, agencyEmailDomains: ['kijutech.com'] }, 'prueba');
+    const s = await runFullSync(tid);
+    expect(s.errors).toEqual([]);
+    await evaluateAll(tid, { mode: 'todas' });
+    accountIds = (await db.select().from(adsAccounts).where(eq(adsAccounts.tenantId, tid))).filter((a) => a.tracked).map((a) => a.id);
+    // Cuenta vacía: modo simulado, sin descargar nada.
+    const [e] = await db.insert(tenants).values({ name: 'Prueba Google Ads vistas vacía', slug: SLUG_EMPTY }).returning();
+    tidEmpty = e.id;
+    await saveCredentials(tidEmpty, 'SIM', 'prueba');
+    await saveGeneral(tidEmpty, { syncEnabled: false, historyMonths: 3, agencyEmailDomains: ['kijutech.com'] }, 'prueba');
+    const [acc] = await db.insert(adsAccounts).values({ tenantId: tidEmpty, customerId: '9994449901', name: 'Vistas vacía', simulated: true, tracked: true }).returning();
+    emptyAccount = acc.id;
+  }, 240_000);
+  afterAll(async () => {
+    await cleanup();
+    if (report.length) console.log(`[vistas] recuento por vista (bloques · h2 visibles · h3 · cifras destacadas · plegados por bloque):\n${report.join('\n')}`);
+  });
+
+  /** Pinta y mide. Falla (bloquea) en CA3, CA4, CA9 y CA11; en CA5 solo avisa hasta que Enric apruebe PA-PRES-01. */
+  function check(name: string, el: React.ReactElement, opts: { maxFolds?: number; anchors?: string[] } = {}) {
+    let html = '';
+    expect(() => {
+      html = renderToStaticMarkup(el);
+    }, `${name}: falla al pintarse`).not.toThrow();
+    const st = structure(html);
+    expect(st.nested, `${name}: bloque dentro de bloque (AP-PRES-01)`).toEqual([]);
+    expect(html, `${name}: índice de anclas`).not.toContain('aria-label="Índice');
+    for (const [b, n] of st.foldsPerBlock) expect(n, `${name}: más de un plegado de evidencia en el bloque «${b}»`).toBeLessThanOrEqual(opts.maxFolds ?? 1);
+    const present = ids(html);
+    for (const h of hashLinks(html)) expect(present.has(h), `${name}: enlace a #${h} sin su id en la misma vista`).toBe(true);
+    for (const a of opts.anchors ?? []) expect(present.has(a), `${name}: falta el ancla «${a}»`).toBe(true);
+    expect(bigFigures(html), `${name}: más de 4 cifras destacadas`).toBeLessThanOrEqual(4);
+    const folds = [...st.foldsPerBlock].map(([b, n]) => `${b}:${n}`).join(',') || '—';
+    report.push(`  ${name}: ${st.blocks.length} · ${st.h2} · ${st.h3} · ${bigFigures(html)} · ${folds}`);
+    const exceptions = writtenExceptions();
+    const vistaKey = name.split(' ')[0];
+    if ((st.blocks.length > 5 || st.h2 > 5) && !exceptions.includes(`\`${vistaKey}\``)) console.warn(`[vistas] CA5 (informa, no bloquea): ${name} pasa del presupuesto de 5 (${st.blocks.length} bloques, ${st.h2} h2) sin excepción escrita`);
+    return { html, st };
+  }
+
+  const responseButton = (html: string) => RESPONSE_OPTIONS.some((o) => new RegExp(`<button[^>]*>(?:(?!</button>)[\\s\\S])*?${o.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:(?!</button>)[\\s\\S])*?</button>`).test(html));
+
+  it.each(Object.keys(ROLES) as Role[])('Hoy · las vistas de %s (peor caso simulado y vacío)', async (role) => {
+    const r = ROLES[role];
+    const { todayView } = await import('@/lib/ads/views');
+    const { tasksTodayView } = await import('@/lib/ads/avisos-views');
+    const sim = await todayView(tid);
+    // Peor caso del diseño (2 urgentes, 2 vencidos, 5 + 3 por decidir y 6 plegados, 3 lotes, 3 en espera, 3 en seguimiento,
+    // 1 técnico), con copias de los hallazgos reales del simulado (cada una con su id).
+    const pool = [...sim.urgent, ...sim.overdue, ...sim.decide.decisions, ...sim.decide.fyi, ...sim.decide.below, ...sim.waiting, ...sim.following, ...sim.lots, ...sim.technical];
+    expect(pool.length, 'el simulado tiene que dar algún hallazgo').toBeGreaterThan(0);
+    const fill = (n: number, tag: string, extra: Partial<(typeof pool)[number]> = {}) => Array.from({ length: n }, (_, i) => ({ ...pool[i % pool.length], id: `${tag}-${i}`, ...extra }));
+    const worst = { ...sim, urgent: fill(2, 'u'), overdue: fill(2, 'o', { overdue: true }), decide: { decisions: fill(5, 'd'), fyi: fill(3, 'f', { fyi: true }), below: fill(6, 'b') }, lots: fill(3, 'l'), waiting: fill(3, 'w'), following: fill(3, 's'), technical: fill(1, 't') };
+    const scenarios = [['simulado', sim, tid], ['peor caso', worst, tid], ['vacío', await todayView(tidEmpty), tidEmpty]] as const;
+    for (const [label, view, tenant] of scenarios) {
+      const proposals = await tasksTodayView(tenant);
+      const counts = todayCounts(view, proposals.length);
+      const tabs = hoyTabCounts(counts, { technical: new Set(view.technical.map((f) => f.accountId ?? f.id)).size });
+      for (const detalle of [false, true]) {
+        const ctx = { canEdit: r.canEdit, proposed: proposals.map((p) => p.findingId), mio: false, detalle };
+        const tag = `${label}${detalle ? ', desplegado' : ''}, ${role}`;
+        const hacer = check(`hacer (${tag})`, createElement(HacerView, { view, decideTotal: counts.por_decidir, proposals, canApprove: r.canApprove, mine: false, total: tabs.hacer, waiting: tabs.espera, ctx }));
+        check(`espera (${tag})`, createElement(EsperaView, { waiting: view.waiting, following: view.following, ctx }));
+        check(`actividad (${tag})`, createElement(ActividadView, { changes: view.changes, diag: { enabled: false, wouldAlert: 2, pending: 1 }, mio: false }));
+        if (r.isAdmin) check(`tecnico (${tag})`, createElement(TecnicoView, { coverage: view.coverage, technical: view.technical, ctx }));
+        if (role === 'lector') expect(responseButton(hacer.html), `hacer (${tag}): el lector no ve botones de respuesta`).toBe(false);
+        if (role !== 'lector' && detalle && label === 'peor caso' && view.urgent.length + view.overdue.length + view.decide.decisions.length > 0) expect(responseButton(hacer.html), `hacer (${tag}): quien edita ve las respuestas`).toBe(true);
+        // ≤ 5 bloques en «Por hacer» con el peor caso (el presupuesto de la vista).
+        expect(hacer.st.blocks.length, `hacer (${tag})`).toBeLessThanOrEqual(5);
+      }
+    }
+  }, 120_000);
+
+  it('la vista técnica solo se pinta con administración (página) y «tecnico» sin serlo cae en «Por hacer»', () => {
+    const page = readFileSync(join(process.cwd(), 'app', '(dashboard)', 'dashboard', 'ads', 'page.tsx'), 'utf8');
+    expect(page).toContain("vista === 'tecnico' && isAdmin && <TecnicoView");
+    expect(page).toContain('parseVista(HOY_VISTAS, sp.vista, { isAdmin })');
+    expect(parseVista(HOY_VISTAS, 'tecnico', { isAdmin: false })).toBe('hacer');
+  });
+
+  it.each(Object.keys(ROLES) as Role[])('Cuenta · Resumen (Estado y Revisión) y cabecera con %s, en todas las cuentas simuladas y en una vacía', async (role) => {
+    const r = ROLES[role];
+    const { accountDetail } = await import('@/lib/ads/views');
+    const { visibilityView } = await import('@/lib/ads/share-views');
+    const { listGoldenCases, accountSignalsView } = await import('@/lib/ads/signals');
+    const { auditView } = await import('@/lib/ads/audit-views');
+    const { marginView } = await import('@/lib/ads/plan-views');
+    const { scriptView } = await import('@/lib/ads/revision-views');
+    const { accountHeaderView } = await import('@/lib/ads/account-header');
+    const today = new Date().toISOString().slice(0, 10);
+    for (const [tenant, acc] of [...accountIds.map((a) => [tid, a] as const), [tidEmpty, emptyAccount] as const]) {
+      const d = await accountDetail(tenant, acc);
+      expect(d, acc).not.toBeNull();
+      const [visibility, golden] = await Promise.all([visibilityView(tenant, acc), listGoldenCases(tenant, { accountId: acc, limit: 20 })]);
+      const estadoAnchors = Object.entries(LEGACY_ANCHORS).filter(([, v]) => v === 'estado').map(([k]) => k).filter((k) => k !== 'campanas' || visibility);
+      const estado = check(`estado (${d!.account.name}, ${role})`, createElement(EstadoView, { d: d!, canEdit: r.canEdit, visibility, golden, triggers: [] }), { anchors: estadoAnchors });
+      expect(estado.st.blocks.length).toBeLessThanOrEqual(4);
+      const [audit, signals, margin, script] = await Promise.all([auditView(tenant, acc), accountSignalsView(tenant, acc), marginView(tenant, acc), scriptView(tenant, acc, d!)]);
+      const revAnchors = Object.entries(LEGACY_ANCHORS).filter(([, v]) => v === 'revision').map(([k]) => k).filter((k) => k !== 'visibilidad' || visibility);
+      const rev = check(`revision (${d!.account.name}, ${role})`, createElement(RevisionView, { d: d!, canEdit: r.canEdit, audit: audit!, signals: signals!, script: script!, margin, visibility, today }), { anchors: revAnchors });
+      expect(rev.st.blocks).toEqual(['guion', 'dinero', 'margen', 'despues-del-clic', 'cierre']);
+      if (role === 'lector') expect(responseButton(estado.html), 'el lector no ve botones de respuesta en la ficha').toBe(false);
+      const h = await accountHeaderView(tenant, acc);
+      expect(h).not.toBeNull();
+      const header = check(`cabecera (${h!.name}, ${role})`, createElement(AccountHeaderView, { h: h!, canEdit: r.canEdit }));
+      expect(header.html).toContain(h!.customerIdLabel);
+      expect(header.html, 'cuenta simulada: sin «Abrir Google Ads»').not.toContain('Abrir Google Ads');
+      expect(header.st.blocks).toEqual([]);
+    }
+  }, 180_000);
 });

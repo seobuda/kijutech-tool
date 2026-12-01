@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation';
 import { CircleCheck, Target, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { setAdsProvisionalGoalAction } from '@/lib/ads/actions';
+import { money } from '@/lib/ads/format';
 import { LEGACY_ANCHORS, resumenHref, type ResumenVista } from '@/lib/ads/vistas';
 
 type Msg = { ok: boolean; text: string } | null;
@@ -72,7 +73,7 @@ export function ProvisionalGoalButton({ accountId, allowed, reason }: { accountI
             if (!confirm('Se fijará como objetivo provisional el CPL de los 90 días previos (sin los 7 últimos) y quedará congelado. ¿Seguir?')) return;
             const r = await setAdsProvisionalGoalAction(accountId);
             if (r.ok) {
-              setMsg({ ok: true, text: `Objetivo provisional fijado: CPL ${r.cpl.toFixed(2)} ${r.currency ?? ''} y ${r.monthly.toFixed(0)} ${r.currency ?? ''}/mes, con ${r.conversions} conversiones de base. Es un supuesto, no un objetivo de negocio.` });
+              setMsg({ ok: true, text: `Objetivo provisional fijado: CPL ${money(r.cpl, r.currency, { decimals: 2 })} y ${money(r.monthly, r.currency, { decimals: 0 })}/mes, con ${r.conversions} conversiones de base. Es un supuesto, no un objetivo de negocio.` });
               router.refresh();
             } else setMsg({ ok: false, text: r.error });
           })

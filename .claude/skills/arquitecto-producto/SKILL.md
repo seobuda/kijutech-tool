@@ -108,9 +108,11 @@ En cambios mayores, el diseño lo hace o lo revisa el agente `arquitecto-product
 
 ### 5.4 `revisar`
 
-Lanza el agente `auditor-ux` sobre lo que cambia la rama.
+Lanza el agente `auditor-ux` sobre lo que cambia la rama. `revisar` lo ejecuta siempre la sesión principal: si el agente
+`arquitecto-producto` (sin `Agent` ni `Bash`) recibe `revisar`, contesta que lo ejecute la sesión principal y no hace nada más.
 1. Obtén la lista de archivos con `git diff --stat main...HEAD` (en la sesión principal; los agentes no ejecutan comandos).
-2. Pasa al auditor **solo** esa lista y los criterios de aceptación. **No le pases el razonamiento del diseño**: la
+2. Pasa al auditor **solo** esa lista, el diff como texto y los criterios de aceptación (en un cambio de estructura, también
+   el recuento por vista que imprime `tests/ads-ux-vistas.test.ts` y las medidas del navegador, si las hay). **No le pases el razonamiento del diseño**: la
    independencia viene de que no lo vea.
 3. Presenta su veredicto tal cual, sin rebajarlo. Si hay un hallazgo **D** de gravedad ALTA, se corrige antes de fusionar.
 4. Comprueba además que `git diff --stat main...HEAD` no toca nada fuera del alcance acordado.
