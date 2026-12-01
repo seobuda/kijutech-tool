@@ -192,7 +192,7 @@ export function AjustesView({ settings, accounts, clients, quota }: { settings: 
   const saveKey = () =>
     run(async () => {
       const r = await saveAdsCredentialsAction(keyText);
-      setCredMsg(r.ok ? { ok: true, text: r.mode === 'sim' ? 'Modo simulado activado. Ahora prueba la conexión y activa la descarga.' : `Clave guardada (${r.hint}). Ahora pon el id de la MCC y prueba la conexión.` } : { ok: false, text: r.error });
+      setCredMsg(r.ok ? { ok: true, text: r.mode === 'sim' ? 'Modo simulado activado. Ahora prueba la conexión y activa la descarga.' : `Clave guardada (${r.hint}). Ahora pon el id de la MCC y prueba la conexión (Avanzado).` } : { ok: false, text: r.error });
       if (r.ok) setKeyText('');
     });
   const removeKey = () => {

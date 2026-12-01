@@ -1013,6 +1013,8 @@ Enric lo vea (decisión 10). Documento de sesión: `docs/sessions/2026-12-01-02-
 - Si el permiso `adwords` es «sensible» (pantalla «app no verificada»).
 - Si hace falta el token de desarrollador.
 
+- **1 dic: textos de Hoy/Cartera al día con OAuth; frase única de seguridad en el glosario** (rama `fix/ads-textos-oauth`, sin migración): los estados vacíos de Hoy y Cartera mandan a «Conectar con Google» (`/dashboard/ads/ajustes/conexion`) en vez de pedir la clave de la cuenta de servicio y el id de la MCC (siguen en «Avanzado»); `SAFETY_NOTE` de `lib/ads/glossary.ts` sustituye a las frases sueltas de Hoy, hallazgo y planificación.
+
 ### 6.89 Google Ads · Pestaña «Datos»: por días, campaña, acción y horas (29 nov 2026, sin migración)
 
 Pedida por Enric como básica para quien gestiona las cuentas: comprobar lo que dicen los hallazgos y diagnosticar por su

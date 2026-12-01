@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { SAFETY_NOTE } from '@/lib/ads/glossary';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, BellOff, Check, ExternalLink, Minus, Stethoscope, Table2, X } from 'lucide-react';
 import { datosHref } from '@/lib/ads/datos';
@@ -271,7 +272,7 @@ export default async function AdsFindingPage({ params }: { params: Promise<{ fin
       )}
 
       {view.links.length > 0 && (
-        <Section title="En Google Ads" description="Solo para mirar; la herramienta no cambia nada en Google Ads. Google puede abrir la última cuenta que usaste: comprueba arriba el número antes de tocar nada.">
+        <Section title="En Google Ads" description={`Solo para mirar. ${SAFETY_NOTE} Google puede abrir la última cuenta que usaste: comprueba arriba el número antes de tocar nada.`}>
           {view.account && (
             <p className="mb-3 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
               Número de esta cuenta: <AccountIdCopy label={view.account.customerIdLabel} />

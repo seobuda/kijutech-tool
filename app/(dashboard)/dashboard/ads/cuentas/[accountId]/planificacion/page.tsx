@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { SAFETY_NOTE } from '@/lib/ads/glossary';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, Compass, GraduationCap, LineChart } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -37,7 +38,7 @@ export default async function AdsPlanPage({ params }: { params: Promise<{ accoun
       <PageHeader
         icon={Compass}
         title={`Planificación · ${v.account.name}`}
-        description="Escenarios, semáforo de escalado y propuestas con su predicción, dentro del guion de revisión de la cuenta. Todo se aplica a mano: la herramienta no cambia nada en Google Ads."
+        description={`Escenarios, semáforo de escalado y propuestas con su predicción, dentro del guion de revisión de la cuenta. Todo se aplica a mano. ${SAFETY_NOTE}`}
         actions={
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline" size="sm">

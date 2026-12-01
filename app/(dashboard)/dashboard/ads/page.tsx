@@ -8,7 +8,7 @@ import { todayView } from '@/lib/ads/views';
 import { shadowBadge } from '@/lib/ads/diagnosis-views';
 import { coverageLine, todayCounts, todayHeadline, type TodayBand } from '@/lib/ads/hoy-cartera';
 import { when } from '@/lib/ads/format';
-import { changeLabel, GLOSSARY, HEALTH_LABEL as HEALTH_WORD, ownSourcesDownText, SHADOW } from '@/lib/ads/glossary';
+import { changeLabel, GLOSSARY, SAFETY_NOTE, HEALTH_LABEL as HEALTH_WORD, ownSourcesDownText, SHADOW } from '@/lib/ads/glossary';
 import type { FindingView } from '@/lib/ads/views';
 import { FindingCard } from './finding-card';
 import { canApproveAdsTasks, filterTodayView, myFindingIds, tasksTodayView } from '@/lib/ads/avisos-views';
@@ -69,7 +69,7 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
 
   return (
     <PageContainer className="space-y-6">
-      <PageHeader icon={Megaphone} title="Google Ads · Hoy" description="Lo que pide atención hoy en las cuentas de los clientes, de lo más urgente a lo que puede esperar. La herramienta no cambia nada en Google Ads." actions={actions} />
+      <PageHeader icon={Megaphone} title="Google Ads · Hoy" description={`Lo que pide atención hoy en las cuentas de los clientes, de lo más urgente a lo que puede esperar. ${SAFETY_NOTE}`} actions={actions} />
 
       {coverage.mode === 'sim' && (
         <div role="status" className="rounded-xl border bg-warning-soft px-4 py-3 text-sm text-warning-strong">
@@ -81,8 +81,8 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
         <EmptyState
           icon={Megaphone}
           title="Google Ads aún no está conectado"
-          description={isAdmin ? 'Pega la clave de la cuenta de servicio (o «SIM» para probar con datos simulados), el id de la MCC, prueba la conexión y activa la descarga.' : 'Un administrador tiene que conectar la cuenta de la agencia (Google Ads → Ajustes).'}
-          action={isAdmin ? <Button asChild><Link href="/dashboard/ads/ajustes">Conectar Google Ads</Link></Button> : undefined}
+          description={isAdmin ? 'Conecta con Google (o activa el modo simulado para probar), elige las cuentas de los clientes y activa la descarga.' : 'Un administrador tiene que conectar la cuenta de la agencia (Google Ads → Ajustes).'}
+          action={isAdmin ? <Button asChild><Link href="/dashboard/ads/ajustes/conexion">Conectar con Google</Link></Button> : undefined}
         />
       ) : (
         <>
@@ -178,7 +178,7 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
           )}
 
           {coverage.syncEnabled && !accounts.length && (
-            <EmptyState icon={CircleDashed} title="Aún no hay cuentas" description="La primera descarga de la lista de cuentas de la MCC tarda unos minutos. Si no aparece ninguna, prueba la conexión en Ajustes." action={isAdmin ? <Button asChild variant="outline"><Link href="/dashboard/ads/ajustes">Ir a Ajustes</Link></Button> : undefined} />
+            <EmptyState icon={CircleDashed} title="Aún no hay cuentas" description="La primera descarga de la lista de cuentas tarda unos minutos. Si no aparece ninguna, revisa la conexión con Google y las cuentas elegidas." action={isAdmin ? <Button asChild variant="outline"><Link href="/dashboard/ads/ajustes/conexion">Revisar la conexión</Link></Button> : undefined} />
           )}
 
           {/* --- Avisos y tareas (29 nov 2026) --- */}
@@ -344,8 +344,8 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
               </summary>
               <div className="mt-3 space-y-4">
                 <div className="grid gap-3 sm:grid-cols-3">
-                  <StatCard label="Descarga" value={coverage.syncEnabled ? 'Activada' : 'Apagada'} icon={Activity} tone={coverage.syncEnabled ? 'brand' : 'neutral'} hint={coverage.mode === 'sim' ? 'Modo simulado' : 'Cuenta de servicio'} />
-                  <StatCard label="Cuentas de la MCC" value={coverage.mcc ? HEALTH_LABEL[coverage.mcc.health] : 'sin datos'} icon={CircleDashed} tone={coverage.mcc ? HEALTH_TONE[coverage.mcc.health] : 'neutral'} hint={coverage.mcc?.lastError ?? 'Lista de cuentas y vínculo con la ficha'} />
+                  <StatCard label="Descarga" value={coverage.syncEnabled ? 'Activada' : 'Apagada'} icon={Activity} tone={coverage.syncEnabled ? 'brand' : 'neutral'} hint={coverage.mode === 'sim' ? 'Modo simulado' : 'Conexión con Google'} />
+                  <StatCard label="Lista de cuentas" value={coverage.mcc ? HEALTH_LABEL[coverage.mcc.health] : 'sin datos'} icon={CircleDashed} tone={coverage.mcc ? HEALTH_TONE[coverage.mcc.health] : 'neutral'} hint={coverage.mcc?.lastError ?? 'Lista de cuentas y vínculo con la ficha'} />
                   <StatCard label="Cupo de la API hoy" value={`${coverage.usage.operations} / ${coverage.usage.budget}`} icon={Gauge} tone={coverage.usage.operations >= coverage.usage.budget * 0.8 ? 'warning' : 'neutral'} hint="Operaciones del día (hora del Pacífico)" />
                 </div>
                 {view.technical.length > 0 ? (
