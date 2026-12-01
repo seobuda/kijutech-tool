@@ -1,17 +1,51 @@
-# Product Architect · piloto de estructura de Hoy y de la ficha de cuenta (Google Ads), commits 1 a 9
+# Product Architect · piloto de estructura de Hoy y de la ficha de cuenta (Google Ads), tanda 1 y su cierre
 **Fecha:** 2026-12-01  
 **Rama:** feature/ads-arquitecto-producto  
-**Commit:** 77fd6e78
+**Commit:** f71ae369
 
 Ejecutor: Claude Opus 5.5, siguiendo el diseño v2 de Fable 5.2 (`PILOTO-DISENO-ESTRUCTURA-v2.md`, tras la auditoría de Opus
 `AUDITORIA-OPUS-PILOTO.md`; los dos en el proyecto de Claude, no en el repo). Se han hecho los commits 1 a 9 del plan (§4.3)
-y se **para en la parada de validación**: ni tanda 2 (commit 10) ni cierre (commit 11: `docs/ESTADO.md`,
-`ARQUITECTURA-INFORMACION-ADS.md`, revisor de código y auditor de UX). Nada fusionado, subido ni desplegado (decisión 10).
+y, tras la supervisión de Fable (`SUPERVISION-FABLE-PILOTO.md`, con el auditor de UX y el revisor de código), sus 12
+arreglos más dos condicionales y el cierre de la tanda 1 (`ARQUITECTURA-INFORMACION-ADS.md`, `docs/ESTADO.md` §6.92). **No se
+ha hecho la tanda 2.** Nada fusionado, subido ni desplegado (decisión 10). **Nada se ha validado en navegador** (ver el
+apartado «Sin validar en navegador»).
 
 ## Qué se construyó
 
 Commits: `a9fc1027` (1) · `bd739e15` (2) · `d7b1975e` (3) · `aa2b8a82` (4) · `b7b9d96e` (5) · `819e3e7b` (6) · `98e3194a` (7) ·
-`655627ee` (8) · `77fd6e78` (9).
+`655627ee` (8) · `77fd6e78` (9) · `58131f14` (documento) · arreglos de la supervisión `a1b21924` (Hoy), `f71ae369` (cuenta),
+`6b55b16b` (excepciones y regla) · cierre `579430ff` (`ARQUITECTURA-INFORMACION-ADS.md` y `docs/ESTADO.md`).
+
+**Quién hizo qué:** diseño v1 y v2, Claude Fable 5.2 (la v2 tras la auditoría independiente de Opus 5.5); construcción y
+arreglos, Opus 5.5; revisor de código («aprobar»); auditor de UX («aprobar con cambios»); supervisión, Fable 5.2.
+
+**Arreglos de la supervisión (todos hechos):**
+- F1: `responseDestination` (pura, en `lib/ads/hoy-cartera.ts`, probada): el aviso tras responder dice «Descartado: no se
+  volverá a avisar de esta causa. Queda en “Cerrados” de la ficha de la cuenta» (sin «Ver», con «Deshacer») para «el
+  cliente lo quiere» y «no es un problema»; el resto, «Ahora está en En espera · Ver · Deshacer».
+- F2: el aviso es `sticky top-16 z-20` y opaco.
+- F3: Técnico se titula «Cuentas sin vigilar (N)» con el mismo N de la pestaña y del titular (`technicalAccountCount`) y,
+  si difiere del nº de tarjetas, «M descargas caídas en N cuentas». En la prueba de recuentos.
+- F4: `AccountCrumb` refresca la cabecera una vez al cambiar de sub-pestaña si tiene más de 10 minutos (sin temporizadores).
+- F5: `accountHeaderView` en dos pasos; si falla el estado, la cabecera pinta nombre, número y «Simulada» con «No se pudo
+  cargar el estado de la cuenta». Caso nuevo en `tests/ads-ux-vistas.test.ts` (estado que falla a propósito).
+- F6: `MEASUREMENT_TITLE` en `lib/ads/glossary.ts`, usado en Estado y en el punto 1 de Revisión («No comprobada»).
+- F7: en la tira de Datos, nombres enteros con «(Búsqueda)» y «Sale en (cuota de impresiones, Búsqueda)»; las abreviaturas
+  quedan en la cabecera de la tabla.
+- F8: la fila compacta enseña «sin comprobar» y «tarea propuesta». F9: la gravedad en texto oculto en la insignia.
+- F10: el enlace a la tarea conserva `mio` y `detalle` y, fuera de «Por hacer», acaba en «→ Por hacer».
+- F11: un identificador mal formado en `cuentas/[accountId]/page.tsx` da «no encontrada».
+- F12: prueba que ata `TAB_LABEL` (`account-crumb.tsx`) a las etiquetas y rutas de `ads-tabs.tsx`.
+- F13 (el dato estaba): «Línea de tiempo de cambios (N en 30 días)» (la lista trae los últimos 60: si los 60 caen dentro,
+  «60 o más») y «Visibilidad (N campañas)».
+- F14 (se daba): en una simulada con acuerdo de muestra (`SIM_AGREEMENTS`), Estado dice «Acuerdo: de muestra (simulado) ·
+  Ver el acuerdo →» en vez de «Sin objetivo» con el botón de objetivo provisional.
+- §4: excepciones de `revision` y del bloque «Hallazgos abiertos» de `estado` en `PATRONES-UI-ADS.md` §5, cuadradas con lo
+  que imprime la prueba (que ahora da, por bloque, sub-apartados `h3` y plegados a cualquier profundidad). Regla 4 de
+  `principios.md` con la frase de los sub-apartados; regla 6, con «24 por línea condicional del titular».
+- **No se tocó** (decisión de la supervisión): tareas pedidas en las 4 vistas; `hoyTabCounts` sin `canApprove`; acuerdo sin
+  `scriptView`; enlace «Leads del cliente» para lectores; comparación de las 7 cifras tras un clic; pestañas a 390 px y
+  foco al desplegar (a la validación).
 
 **Nuevos**
 - `lib/ads/vistas.ts`: vistas de Hoy y del Resumen con su pregunta, `parseVista` (valor desconocido o `tecnico` sin ser
@@ -56,6 +90,11 @@ Commits: `a9fc1027` (1) · `bd739e15` (2) · `d7b1975e` (3) · `aa2b8a82` (4) ·
 - **Resumen:** de 12 bloques + índice de 11 anclas a «Estado» (4 bloques) y «Revisión» (5 bloques, 2 plegados de evidencia
   declarados). El acuerdo pasa a una línea.
 - **Datos:** el periodo es una barra con el texto siempre visible y el formulario plegado; 4 cifras destacadas y 7 secundarias.
+
+**Recuento real que imprime la prueba (cuentas simuladas, admin):** `revision` 5 bloques: `guion` 3 sub-apartados y 1
+plegado; `dinero` 1 y 0 (la auditoría completa añade los suyos cuando hay tandas); `margen` 1 y 2-4 (visibilidad y lo que va
+dentro); `despues-del-clic` 5-6 y 0; `cierre` 2 y 0-1. `estado` 4 bloques (los `h3` de «Hallazgos» son los títulos de las
+tarjetas). Hoy peor caso: `hacer` 4 bloques (5 con tareas), `espera` 2, `actividad` 2, `tecnico` 2.
 
 **Mapa Visual:** no cambia (solo presentación; ninguna automatización, tarea, prompt ni tabla nueva).
 `node scripts/check-architecture-map.js` pasa (22 automatizaciones, 20 tareas, 7 prompts, 43 tablas, 116 pasos en 16 mapas).
@@ -114,6 +153,8 @@ bloques. Ninguna vista pasa del presupuesto: CA5 no avisó de nada.
   `tests/ads-hallazgos.test.ts` («descarga, evalúa y encuentra los escenarios del simulado») falla entre las 00:00 y las 04:00
   de Madrid. Comprobado que falla igual en el commit de partida `cea273f1` (sin el piloto), a la misma hora. A las 01:37, antes
   de empezar, pasaba.
+- Tras los arreglos de la supervisión: **42 archivos, 907 pruebas en verde, 13 pendientes, 1 fallo ajeno** (el mismo de
+  `ads-hallazgos`, de madrugada).
 - `tsc --noEmit` (con `--max-old-space-size=4096`): sin errores.
 - `node scripts/check-architecture-map.js`: pasa.
 - `next build` en la carpeta temporal: **compila** (Turbopack, todas las rutas). Con `node_modules` enlazado falla por
@@ -121,26 +162,49 @@ bloques. Ninguna vista pasa del presupuesto: CA5 no avisó de nada.
 - Carpetas temporales del contenedor borradas al terminar.
 
 ## Qué verificar manualmente
-Es la parada de validación (§4.5 del diseño v2), con Chrome y la app aislada del bot:
-- N2/N3: `scrollHeight` de Hoy (peor caso y día corriente, variantes A y B cambiando `DECIDIR_COMPACTO` en `ADS/hoy-views.tsx`)
-  y del Resumen antes (en `main`) y después, a 1440×900 y 1280×720; dónde empieza la primera tarjeta.
-- N4: nombre y número en las seis pestañas; «Abrir Google Ads» a un clic desde Términos (en simuladas no sale).
-- N5: `…/cuentas/{id}#dinero`, `#cambios`, `#visibilidad`, `#reglas`, `#acuerdo` acaban en su vista con el plegado abierto.
-- N6: tiempo de cambio de vista, que la pestaña pulsada se marque al instante y que la página no salte arriba.
-- N7: `?mio=1` y `?detalle=1` sobreviven al cambiar de vista; «Ver estos datos» desde un hallazgo de cuota enseña periodo y
-  cifra sin clic.
-- N8: responder un hallazgo en «Por hacer» → aviso con «Ver» y «Deshacer», y «Deshacer» lo devuelve.
-- N9: la fila compacta con teclado (Tab, Intro) y que no se pliega con un formulario abierto.
-- N14: tras «Marcar revisada», la próxima revisión de la cabecera cambia (el layout se refresca con `router.refresh()`; sin verificar).
-- N12: consola sin avisos de hidratación y `docker logs` sin `ReferenceError`/`TypeError`.
+La lista N1-N15 del apartado siguiente, en navegador y con la rama aislada del bot; y que Enric lea la regla PA-PRES-01
+(`PATRONES-UI-ADS.md` §5) antes de aprobarla.
+
+## Sin validar en navegador
+
+**Ningún navegador ha abierto estas pantallas** (no había ninguno conectado y la app local comparte el bot de Telegram con
+producción). Todo lo de abajo está **pendiente**, y todas las alturas de este documento son **estimaciones** con las clases de
+Tailwind, no medidas. Para hacerlo hace falta levantar la rama en un entorno aislado del bot y un navegador (§4.5 del diseño v2).
+
+| # | Qué | Estado |
+|---|---|---|
+| N1 | Bloques reales por vista (`[data-bloque]`, anidados, `h2` visibles) | pendiente (la prueba lo mide sobre el HTML del servidor) |
+| N2 | Altura total de Hoy (peor caso y día corriente, A y B, 1440×900 y 1280×720) y del Resumen antes y después | pendiente; solo estimada |
+| N3 | Dónde empieza el bloque principal (objetivo 450 px + 48 por aviso + 24 por línea condicional del titular) | pendiente; estimado ≈ 470-495 px |
+| N4 | Cabecera en las 6 pestañas; «Abrir Google Ads» a un clic desde Términos | pendiente |
+| N5 | Anclas antiguas `#dinero`, `#cambios`, `#visibilidad`, `#reglas`, `#acuerdo` en su vista y con el plegado abierto | pendiente |
+| N6 | Latencia del cambio de vista, pestaña marcada al instante, sin salto arriba | pendiente |
+| N7 | `?mio=1` y `?detalle=1` al cambiar de vista; atrás y adelante; «Ver estos datos» con periodo y cifra a la vista | pendiente |
+| N8 | Responder y deshacer: aviso fijo con «Ver»/«Deshacer» y el texto de descartado | pendiente |
+| N9 | Fila compacta con teclado; no se pliega con un formulario abierto | pendiente |
+| N10 | Accesibilidad: un solo `aria-current="page"` por fila, recuento en el nombre, pestaña activa visible a 390 px | pendiente |
+| N11 | Cartera → Revisión con la revisión vencida | pendiente |
+| N12 | Sin desbordes en 4 anchos; consola sin avisos de hidratación; `docker logs` sin `ReferenceError`/`TypeError` | pendiente |
+| N13 | Estados: cuenta sin hallazgos, sin objetivo, sin comprobar; Hoy vacío con algo en espera; lector | pendiente (en servidor, cubiertos por la prueba) |
+| N14 | La cabecera se refresca tras «Marcar revisada» y tras 10 minutos al cambiar de pestaña | pendiente |
+| N15 | Capturas de Hoy y del Resumen, antes y después | pendiente |
+
+**Alturas (ESTIMADAS):**
+
+| Vista | Antes | Después, B (construida) | Después, A |
+|---|---|---|---|
+| Hoy, peor caso | ≈ 6.000-6.700 px | ≈ 3.050 px | ≈ 4.000 px |
+| Hoy, día corriente | ≈ 4.100-4.200 px | ≈ 1.550 px | ≈ 2.450 px |
+| Hoy, primer bloque | ≈ 526-530 px | ≈ 470-495 px | igual |
+| Resumen → Estado | 12 bloques e índice | ≈ 1.700 px (3 hallazgos, 6 campañas) | — |
 
 ## Pendientes detectados
 - **Para Enric y Eury (parada):** A o B en «Por decidir»; Estado/Revisión como dos vistas; Visibilidad plegada en el punto 5 o
   a la vista en Estado; aprobar PA-PRES-01 (hasta entonces CA5 informa); la miga «Detalle» y «saltar al contenido» (armazón
   compartido, no tocado); tanda 2 seguida o no.
 - **A reevaluar por Fable:** decisiones 3, 4 y 5 de arriba; el objetivo de 450 px con aviso SIMULADO y «Pendiente aparte».
-- **Commit 11 (no hecho):** `docs/ESTADO.md`, mapa de navegación de `ARQUITECTURA-INFORMACION-ADS.md` con las vistas,
-  revisor de código y auditor de UX sobre el diff.
+- **Cierre hecho** (`ARQUITECTURA-INFORMACION-ADS.md` §2 bis y AI-08, `docs/ESTADO.md` §6.92). Falta la última pasada del
+  auditor de UX sobre el diff de los arreglos (la lanza la sesión principal).
 - **Fase A, sigue sin verificar:** criterio 24.3 (carga de `.claude/rules/ads-ui.md` por ruta): hay que abrir una sesión nueva
   en el worktree; esta no podía. Criterio 24.1 (los cinco modos de la skill): este piloto ejercitó `diseñar` (Fable) fuera de
   la skill; `revisar` y `validar` quedan para el cierre.
