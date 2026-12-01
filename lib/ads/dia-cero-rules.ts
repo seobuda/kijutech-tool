@@ -254,7 +254,7 @@ const DEFS: Def[] = [
     accept: 'Todo apagado y el tope propio en 2.500 o menos.',
     owner: 'herramienta',
     auto: true,
-    link: { href: `${AJ}#avisos`, label: 'Avisos' },
+    link: { href: `${AJ}?vista=avisos#avisos`, label: 'Avisos' },
     eval: (f) => {
       const s = f.switches;
       const bad = [
@@ -372,7 +372,7 @@ const DEFS: Def[] = [
     accept: 'Consultas críticas: todas pasan. Aisladas: anotar cuáles fallan y qué dejan sin comprobar. Si falla una crítica, parar aquí.',
     owner: 'enric_claude',
     auto: true,
-    link: { href: `${AJ}#sonda`, label: 'Sonda' },
+    link: { href: `${AJ}?vista=avanzado#sonda`, label: 'Sonda' },
     eval: (f) => {
       const c = f.compat;
       if (!c) return { status: 'pendiente', detail: ['La sonda aún no se ha pasado.'] };
@@ -660,7 +660,7 @@ const DEFS: Def[] = [
   { id: 'encender_negativas', phase: 'encendido', n: '35', title: 'Aparte · Negativas con un clic', accept: 'Prueba de punta a punta en una cuenta de la agencia: una sola lista, una sola negativa, deshacer la quita, el doble clic no duplica.', owner: 'enric_claude', auto: false, link: { href: AJ, label: 'Ajustes' }, eval: gateManual((f) => f.switches.negativesEnabled, 'las negativas con un clic') },
   // 30 nov 2026: la herramienta ya no pausa sola: solo PROPONE y una persona confirma en el panel (coste aceptado: una
   // página caída de madrugada sigue gastando hasta que alguien confirme).
-  { id: 'encender_pausa', phase: 'encendido', n: '36', title: 'Aparte · Propuestas de pausa de emergencia (la herramienta propone, una persona confirma)', accept: 'Dos semanas comprobando páginas sin una sola «caída» falsa, y la prueba del cortafuegos (403 al robot) sin propuesta. La herramienta nunca pausa sola: avisa con un enlace y una persona confirma en el panel. Decide Enric.', owner: 'enric', auto: false, link: { href: `${AJ}#escrituras`, label: 'Escrituras' }, eval: gateManual((f) => f.switches.pauseEnabled, 'las propuestas de pausa de emergencia') }
+  { id: 'encender_pausa', phase: 'encendido', n: '36', title: 'Aparte · Propuestas de pausa de emergencia (la herramienta propone, una persona confirma)', accept: 'Dos semanas comprobando páginas sin una sola «caída» falsa, y la prueba del cortafuegos (403 al robot) sin propuesta. La herramienta nunca pausa sola: avisa con un enlace y una persona confirma en el panel. Decide Enric.', owner: 'enric', auto: false, link: { href: `${AJ}?vista=avanzado#escrituras`, label: 'Escrituras' }, eval: gateManual((f) => f.switches.pauseEnabled, 'las propuestas de pausa de emergencia') }
 ];
 
 /** Ids de los pasos que se marcan a mano (los demás los calcula la herramienta). */

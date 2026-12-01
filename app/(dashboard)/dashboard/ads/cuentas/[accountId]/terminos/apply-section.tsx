@@ -6,7 +6,8 @@
 // lo enseña; «Confirmar» lo vuelve a comprobar y escribe exactamente eso. Nada se escribe sin la confirmación.
 import { Send, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Badge, Section } from '@/components/ui/page';
+import { Badge } from '@/components/ui/page';
+import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { prepareAdsNegativesAction, prepareAdsUndoAction } from '@/lib/ads/write-actions';
 import type { AccountWriteView } from '@/lib/ads/writes';
 import { when } from '@/lib/ads/format';

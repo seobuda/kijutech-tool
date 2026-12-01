@@ -1,7 +1,9 @@
 import Link from 'next/link';
 import { ArrowLeft, BellOff, CalendarDays, CircleCheck, Gauge, Inbox, Megaphone, Stethoscope, Target } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Badge, EmptyState, PageContainer, PageHeader, Section, StatCard } from '@/components/ui/page';
+import { Badge, EmptyState, PageContainer, StatCard } from '@/components/ui/page';
+import { PageHeader } from '@/app/(dashboard)/dashboard/ads/ads-section';
+import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { shadowView, READY } from '@/lib/ads/diagnosis-views';
 import { DiagnosisControls, EventForm, RemoveEventButton } from './diagnosis-ui';

@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { ArrowLeft, BookOpen, Megaphone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { PageContainer, PageHeader } from '@/components/ui/page';
+import { PageContainer } from '@/components/ui/page';
+import { PageHeader } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { leadsOverview } from '@/lib/ads/lead-views';
 import { planView } from '@/lib/ads/lead-measure';

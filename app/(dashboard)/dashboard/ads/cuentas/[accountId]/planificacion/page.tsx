@@ -1,7 +1,8 @@
 import { SAFETY_NOTE } from '@/lib/ads/glossary';
 import { notFound } from 'next/navigation';
 import { LineChart } from 'lucide-react';
-import { Badge, EmptyState, PageContainer, Section, StatCard } from '@/components/ui/page';
+import { Badge, EmptyState, PageContainer, StatCard } from '@/components/ui/page';
+import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { planView } from '@/lib/ads/plan-views';
 import { LIGHT_LABEL, PLAN_SECTIONS, VERDICT_LABEL } from '@/lib/ads/plan-labels';

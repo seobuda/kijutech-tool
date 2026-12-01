@@ -3,7 +3,8 @@
 // Presentación pura: recibe los datos y el permiso por propiedades, sin consultas ni guard (los hace la página).
 import Link from 'next/link';
 import { Inbox, ListChecks, Target } from 'lucide-react';
-import { Badge, EmptyState, Section, StatCard } from '@/components/ui/page';
+import { Badge, EmptyState, StatCard } from '@/components/ui/page';
+import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import type { AccountDetail } from '@/lib/ads/views';
 import type { VisibilityView } from '@/lib/ads/share-views';
 import type { GoldenCaseView } from '@/lib/ads/signals';

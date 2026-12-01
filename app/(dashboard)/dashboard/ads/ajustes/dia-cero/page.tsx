@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { ArrowLeft, ListChecks } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { PageContainer, PageHeader } from '@/components/ui/page';
+import { PageContainer } from '@/components/ui/page';
+import { PageHeader } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { requirePagePermission } from '@/lib/auth/permissions';
 import { dayZeroView } from '@/lib/ads/dia-cero';
 import { DiaCeroView } from './dia-cero-view';

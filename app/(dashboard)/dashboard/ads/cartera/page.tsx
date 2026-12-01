@@ -1,7 +1,9 @@
 import Link from 'next/link';
 import { Briefcase, Megaphone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { EmptyState, PageContainer, PageHeader, Section } from '@/components/ui/page';
+import { EmptyState, PageContainer } from '@/components/ui/page';
+import { PageHeader } from '@/app/(dashboard)/dashboard/ads/ads-section';
+import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { portfolioView } from '@/lib/ads/views';
 import { portfolioShares } from '@/lib/ads/share-views';

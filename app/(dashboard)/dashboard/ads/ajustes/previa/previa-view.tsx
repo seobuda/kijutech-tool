@@ -8,7 +8,8 @@ import Link from 'next/link';
 import { CircleCheck, Eye, Gauge, ShieldAlert, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Badge, EmptyState, Section } from '@/components/ui/page';
+import { Badge, EmptyState } from '@/components/ui/page';
+import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { computeAdsWhatIfAction } from '@/lib/ads/previa-actions';
 import { esEcho, parseEsNumber, toEsInput } from '@/lib/ads/es-number';
 import { day as fmtDay, when } from '@/lib/ads/format';
@@ -32,7 +33,7 @@ export function PreviaView({ view }: { view: PreviewView }) {
           </>
         ) : view.shadow ? (
           <>
-            <strong className="text-foreground">Modo sombra.</strong> Los avisos están apagados. Mira esta página antes de encenderlos en <Link className="underline" href="/dashboard/ads/ajustes#avisos">Ajustes → Avisos</Link>.
+            <strong className="text-foreground">Modo sombra.</strong> Los avisos están apagados. Mira esta página antes de encenderlos en <Link className="underline" href="/dashboard/ads/ajustes?vista=avisos#avisos">Ajustes → Avisos</Link>.
           </>
         ) : (
           <>

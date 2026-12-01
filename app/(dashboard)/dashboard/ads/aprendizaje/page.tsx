@@ -1,7 +1,9 @@
 import Link from 'next/link';
 import { ArrowLeft, Briefcase, GraduationCap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Badge, PageContainer, PageHeader, Section } from '@/components/ui/page';
+import { Badge, PageContainer } from '@/components/ui/page';
+import { PageHeader } from '@/app/(dashboard)/dashboard/ads/ads-section';
+import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { agencyView } from '@/lib/ads/plan-views';
 import { VERDICT_LABEL } from '@/lib/ads/plan-labels';

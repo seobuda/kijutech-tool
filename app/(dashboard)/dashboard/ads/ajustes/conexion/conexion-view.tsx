@@ -10,7 +10,8 @@ import { CircleCheck, KeyRound, Link2, Plug, RefreshCw, Search, TriangleAlert, U
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Badge, EmptyState, Section } from '@/components/ui/page';
+import { Badge, EmptyState } from '@/components/ui/page';
+import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { disconnectAdsGoogleAction, discoverAdsAccountsAction, removeAdsOAuthClientAction, saveAdsAccountChoiceAction, saveAdsOAuthClientAction } from '@/lib/ads/oauth-actions';
 import { testAdsConnectionAction } from '@/lib/ads/actions';
 import type { PublicAdsSettings } from '@/lib/ads/settings';

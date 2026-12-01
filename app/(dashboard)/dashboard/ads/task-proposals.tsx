@@ -9,7 +9,8 @@ import Link from 'next/link';
 import { CircleCheck, ClipboardCheck, ExternalLink, TriangleAlert, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Badge, Section } from '@/components/ui/page';
+import { Badge } from '@/components/ui/page';
+import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { approveAdsTaskAction, discardAdsTaskAction } from '@/lib/ads/avisos-actions';
 import type { TaskProposalView } from '@/lib/ads/avisos-views';
 

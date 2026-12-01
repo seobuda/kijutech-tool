@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { Activity, CircleCheck, CircleDashed, Inbox, Megaphone, TriangleAlert, UserRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { EmptyState, PageContainer, PageHeader } from '@/components/ui/page';
+import { EmptyState, PageContainer } from '@/components/ui/page';
+import { PageHeader } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { todayView } from '@/lib/ads/views';
 import { shadowBadge } from '@/lib/ads/diagnosis-views';
@@ -105,7 +106,7 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
                     {isAdmin ? (
                       <>
                         {' '}
-                        en <Link className="underline" href="/dashboard/ads/ajustes#avisos">Ajustes</Link>
+                        en <Link className="underline" href="/dashboard/ads/ajustes?vista=avisos#avisos">Ajustes</Link>
                       </>
                     ) : null}
                     .

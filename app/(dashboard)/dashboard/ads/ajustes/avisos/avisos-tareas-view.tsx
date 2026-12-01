@@ -10,7 +10,8 @@ import Link from 'next/link';
 import { CircleCheck, Copy, Eye, Save, Send, TriangleAlert, Users, Wand2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Badge, Section } from '@/components/ui/page';
+import { Badge } from '@/components/ui/page';
+import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { saveAdsRoutingAction, sendAdsSelfTestAction } from '@/lib/ads/avisos-actions';
 import type { AvisosAdminView } from '@/lib/ads/avisos-views';
 
@@ -151,7 +152,7 @@ export function AvisosTareasView({ view }: { view: AvisosAdminView }) {
             </>
           ) : (
             <>
-              <strong className="text-foreground">Modo sombra.</strong> Los avisos están apagados: no se envía nada y no se crea ninguna tarea sola. Las propuestas de tarea sí salen en Hoy para aprobarlas a mano. Se encienden en <Link className="underline" href="/dashboard/ads/ajustes#avisos">Ajustes → Avisos</Link>.
+              <strong className="text-foreground">Modo sombra.</strong> Los avisos están apagados: no se envía nada y no se crea ninguna tarea sola. Las propuestas de tarea sí salen en Hoy para aprobarlas a mano. Se encienden en <Link className="underline" href="/dashboard/ads/ajustes?vista=avisos#avisos">Ajustes → Avisos</Link>.
             </>
           )}
         </div>

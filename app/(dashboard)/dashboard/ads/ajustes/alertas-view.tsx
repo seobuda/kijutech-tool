@@ -10,7 +10,8 @@ import { BellRing, CircleCheck, RefreshCw, SlidersHorizontal, TriangleAlert } fr
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
-import { Badge, Section } from '@/components/ui/page';
+import { Badge } from '@/components/ui/page';
+import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { evaluateAdsNowAction, previewAdsAlertsSwitchOnAction, saveAdsAlertSettingsAction } from '@/lib/ads/actions';
 import type { SwitchOnPreview } from '@/lib/ads/encender';
 import { DEFAULT_THRESHOLDS, THRESHOLD_LIMITS, type Thresholds } from '@/lib/ads/thresholds';

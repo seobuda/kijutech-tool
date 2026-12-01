@@ -5,7 +5,9 @@ import { ArrowLeft, BellOff, Check, ExternalLink, Minus, Stethoscope, Table2, X 
 import { datosHref } from '@/lib/ads/datos';
 import { addDays } from '@/lib/ads/rules';
 import { Button } from '@/components/ui/button';
-import { Badge, PageContainer, PageHeader, Section } from '@/components/ui/page';
+import { Badge, PageContainer } from '@/components/ui/page';
+import { PageHeader } from '@/app/(dashboard)/dashboard/ads/ads-section';
+import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { hallazgoView } from '@/lib/ads/diagnosis-views';
 import { FindingCard } from '../../finding-card';

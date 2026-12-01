@@ -8,7 +8,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ChevronDown, ChevronRight, CircleCheck, Gauge, RotateCcw, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Badge, EmptyState, Section } from '@/components/ui/page';
+import { Badge, EmptyState } from '@/components/ui/page';
+import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { markAdsCalibrationAction, runAdsCalibrationAction } from '@/lib/ads/calibration-actions';
 import type { CalibrationView as View, Verdict } from '@/lib/ads/replay';
 

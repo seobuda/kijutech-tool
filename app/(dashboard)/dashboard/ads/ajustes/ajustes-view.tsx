@@ -9,7 +9,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import { Badge, EmptyState, Section } from '@/components/ui/page';
+import { Badge, EmptyState } from '@/components/ui/page';
+import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
+import { WithTip } from '@/app/(dashboard)/dashboard/ads/info-tip';
 import {
   linkAdsAccountAction,
   removeAdsCredentialsAction,
@@ -162,7 +164,7 @@ function CupoSection({ quota }: { quota: QuotaView }) {
   );
 }
 
-export function AjustesView({ settings, accounts, clients, quota }: { settings: PublicAdsSettings; accounts: AdsAccountView[]; clients: { id: string; name: string }[]; quota: QuotaView }) {
+export function AjustesView({ settings, accounts, clients, quota, part = 'conexion' }: { settings: PublicAdsSettings; accounts: AdsAccountView[]; clients: { id: string; name: string }[]; quota: QuotaView; part?: 'conexion' | 'descarga' }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [credMsg, setCredMsg] = useState<Msg>(null);
@@ -245,7 +247,9 @@ export function AjustesView({ settings, accounts, clients, quota }: { settings: 
         </div>
       )}
 
-      <Section title="1 · Conexión" description="La herramienta entra en Google Ads con tu correo de Google («Conectar con Google») y lee las cuentas que eliges. Nunca cambia nada sin que una persona lo confirme.">
+      {part === 'conexion' && (
+        <>
+      <Section title="Conexión" description="La herramienta entra en Google Ads con tu correo de Google («Conectar con Google») y lee las cuentas que eliges. Nunca cambia nada sin que una persona lo confirme.">
         <div className="flex flex-wrap items-center justify-between gap-3 p-5">
           <div className="space-y-1 text-sm">
             {isSim ? (
@@ -368,55 +372,7 @@ export function AjustesView({ settings, accounts, clients, quota }: { settings: 
         </div>
       </Section>
 
-      <Section title="2 · Descarga" description="Lista de cuentas cada día, estructura cada día, métricas de 10 días a las 06:30, 13:00 y 19:00, cambios cada 6 h, un latido cada hora de 07:00 a 23:00 y un repaso semanal de las conversiones que llegan tarde. El histórico se baja una vez: los últimos 180 días al momento y el resto poco a poco.">
-        <div className="grid gap-4 p-5 md:grid-cols-2">
-          <div className="flex items-center gap-3">
-            <Switch id="ads-sync" checked={settings.syncEnabled} onCheckedChange={(v) => saveSync(v)} disabled={pending || !settings.hasCredentials} />
-            <Label htmlFor="ads-sync">{settings.syncEnabled ? 'Descarga activada' : 'Descarga apagada'}</Label>
-          </div>
-          <div className="flex flex-wrap gap-2 md:justify-end">
-            <Button variant="outline" onClick={syncNow} disabled={pending || !settings.syncEnabled}>
-              <RefreshCw aria-hidden /> Descargar ahora
-            </Button>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="ads-budget">Tope de operaciones al día</Label>
-            <Input id="ads-budget" type="number" min={100} max={15000} value={budget} onChange={(e) => setBudget(e.target.value)} />
-            <p className="text-xs text-muted-foreground">El acceso Explorer da 2.880 al día (estimación: unas {n(quota.activation.regime)} por cuenta seguida y día). Mira el cupo de hoy más abajo.</p>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="ads-months">Meses de histórico</Label>
-            <Input id="ads-months" type="number" min={1} max={37} value={months} onChange={(e) => setMonths(e.target.value)} />
-            <p className="text-xs text-muted-foreground">Google guarda 37 meses.</p>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="ads-history-ops">Operaciones al día para el histórico antiguo</Label>
-            <Input id="ads-history-ops" type="number" min={30} max={5000} value={historyOps} onChange={(e) => setHistoryOps(e.target.value)} />
-            <p className="text-xs text-muted-foreground">Lo anterior a los últimos 180 días se baja poco a poco y nunca quita cupo a la vigilancia.</p>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="ads-domains">Dominios de correo de la agencia</Label>
-            <Input id="ads-domains" value={domains} onChange={(e) => setDomains(e.target.value)} placeholder="kijutech.com" />
-            <p className="text-xs text-muted-foreground">Para saber si un cambio lo hizo la agencia o el cliente.</p>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="ads-emails">Correos de personas de la agencia con otro dominio</Label>
-            <Input id="ads-emails" value={emails} onChange={(e) => setEmails(e.target.value)} placeholder="persona@gmail.com" />
-          </div>
-          <div className="md:col-span-2">
-            <Button variant="outline" onClick={() => saveSync(settings.syncEnabled)} disabled={pending}>
-              Guardar descarga
-            </Button>
-          </div>
-        </div>
-        <div className="border-t px-5 py-4">
-          <Flash msg={syncMsg} />
-        </div>
-      </Section>
-
-      <CupoSection quota={quota} />
-
-      <Section title="3 · Cuentas" description="Las cuentas que se siguen se eligen en «Conexión con Google → Elegir cuentas» (desde qué MCC se entra a cada una lo recuerda la herramienta). Aquí se ven las guardadas: actívalas o apágalas de pocas en pocas (cada una gasta cupo). El cliente se vincula solo si su ficha tiene la cuenta en «Webs y cuentas → Google Ads»; si no, elígelo aquí. El nivel A/B/C es del cliente.">
+      <Section title="Cuentas que se siguen" description="Las cuentas que se siguen se eligen en «Conexión con Google → Elegir cuentas» (desde qué MCC se entra a cada una lo recuerda la herramienta). Aquí se ven las guardadas: actívalas o apágalas de pocas en pocas (cada una gasta cupo). El cliente se vincula solo si su ficha tiene la cuenta en «Webs y cuentas → Google Ads»; si no, elígelo aquí. El nivel A/B/C es del cliente.">
         {accounts.length === 0 ? (
           <EmptyState className="m-5" icon={Plug} title="Aún no hay cuentas" description="Pulsa «Conectar con Google», elige las cuentas de los clientes y activa la descarga." />
         ) : (
@@ -424,11 +380,44 @@ export function AjustesView({ settings, accounts, clients, quota }: { settings: 
             <table className="w-full text-sm">
               <thead className="text-left text-xs text-muted-foreground">
                 <tr className="border-b">
-                  <th className="px-5 py-2 font-medium">Cuenta</th>
-                  <th className="px-3 py-2 font-medium">Cliente</th>
-                  <th className="px-3 py-2 font-medium">Nivel</th>
-                  <th className="px-3 py-2 font-medium">Datos</th>
-                  <th className="px-5 py-2 font-medium">Seguir</th>
+                  <th className="px-5 py-2 font-medium">
+                    <WithTip tip="El nombre de la cuenta en Google Ads y su número (el que sale arriba a la derecha en Google Ads).">Cuenta</WithTip>
+                  </th>
+                  <th className="px-3 py-2 font-medium">
+                    <WithTip
+                      tip={
+                        <>
+                          <p>A qué cliente de la agencia pertenece esta cuenta de Google Ads. Sirve para que los hallazgos, los avisos y los informes salgan en la ficha de ese cliente y le lleguen a su responsable.</p>
+                          <p className="mt-1.5">Se rellena solo si la ficha del cliente tiene el número de la cuenta en «Webs y cuentas → Google Ads» («desde la ficha»). Si no, elígelo aquí («vinculada a mano»).</p>
+                        </>
+                      }
+                    >
+                      Cliente
+                    </WithTip>
+                  </th>
+                  <th className="px-3 py-2 font-medium">
+                    <WithTip
+                      tip={
+                        <>
+                          <p>Cuánta atención necesita el cliente (es del cliente, no de la cuenta). Marca cada cuánto toca revisar la cuenta a fondo:</p>
+                          <ul className="mt-1.5 list-disc space-y-0.5 pl-4">
+                            <li><strong>A</strong>: cliente prioritario. Revisión cada 7 días. Necesita un objetivo acordado con el cliente (en la pestaña «Acuerdo» de la cuenta).</li>
+                            <li><strong>B</strong>: normal. Revisión cada 14 días.</li>
+                            <li><strong>C</strong>: mantenimiento. Revisión cada 30 días, y los términos de búsqueda se repasan cada 14 días en vez de cada 7.</li>
+                          </ul>
+                          <p className="mt-1.5">Sin nivel, la revisión es cada 14 días, como B.</p>
+                        </>
+                      }
+                    >
+                      Nivel
+                    </WithTip>
+                  </th>
+                  <th className="px-3 py-2 font-medium">
+                    <WithTip tip="Lo que ya se ha descargado de esta cuenta: cuántas campañas y cuántos días de métricas.">Datos</WithTip>
+                  </th>
+                  <th className="px-5 py-2 font-medium">
+                    <WithTip tip="Encendido: la herramienta descarga esta cuenta cada día, la vigila y saca hallazgos. Apagado: no se descarga (lo ya guardado se queda). Cada cuenta seguida gasta cupo diario de la API, por eso conviene encenderlas de pocas en pocas.">Seguir</WithTip>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -521,6 +510,60 @@ export function AjustesView({ settings, accounts, clients, quota }: { settings: 
           <Flash msg={accMsg} />
         </div>
       </Section>
+        </>
+      )}
+
+      {part === 'descarga' && (
+        <>
+      <Section title="Descarga" description="Lista de cuentas cada día, estructura cada día, métricas de 10 días a las 06:30, 13:00 y 19:00, cambios cada 6 h, un latido cada hora de 07:00 a 23:00 y un repaso semanal de las conversiones que llegan tarde. El histórico se baja una vez: los últimos 180 días al momento y el resto poco a poco.">
+        <div className="grid gap-4 p-5 md:grid-cols-2">
+          <div className="flex items-center gap-3">
+            <Switch id="ads-sync" checked={settings.syncEnabled} onCheckedChange={(v) => saveSync(v)} disabled={pending || !settings.hasCredentials} />
+            <Label htmlFor="ads-sync">{settings.syncEnabled ? 'Descarga activada' : 'Descarga apagada'}</Label>
+          </div>
+          <div className="flex flex-wrap gap-2 md:justify-end">
+            <Button variant="outline" onClick={syncNow} disabled={pending || !settings.syncEnabled}>
+              <RefreshCw aria-hidden /> Descargar ahora
+            </Button>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="ads-budget">Tope de operaciones al día</Label>
+            <Input id="ads-budget" type="number" min={100} max={15000} value={budget} onChange={(e) => setBudget(e.target.value)} />
+            <p className="text-xs text-muted-foreground">El acceso Explorer da 2.880 al día (estimación: unas {n(quota.activation.regime)} por cuenta seguida y día). Mira el cupo de hoy más abajo.</p>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="ads-months">Meses de histórico</Label>
+            <Input id="ads-months" type="number" min={1} max={37} value={months} onChange={(e) => setMonths(e.target.value)} />
+            <p className="text-xs text-muted-foreground">Google guarda 37 meses.</p>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="ads-history-ops">Operaciones al día para el histórico antiguo</Label>
+            <Input id="ads-history-ops" type="number" min={30} max={5000} value={historyOps} onChange={(e) => setHistoryOps(e.target.value)} />
+            <p className="text-xs text-muted-foreground">Lo anterior a los últimos 180 días se baja poco a poco y nunca quita cupo a la vigilancia.</p>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="ads-domains">Dominios de correo de la agencia</Label>
+            <Input id="ads-domains" value={domains} onChange={(e) => setDomains(e.target.value)} placeholder="kijutech.com" />
+            <p className="text-xs text-muted-foreground">Para saber si un cambio lo hizo la agencia o el cliente.</p>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="ads-emails">Correos de personas de la agencia con otro dominio</Label>
+            <Input id="ads-emails" value={emails} onChange={(e) => setEmails(e.target.value)} placeholder="persona@gmail.com" />
+          </div>
+          <div className="md:col-span-2">
+            <Button variant="outline" onClick={() => saveSync(settings.syncEnabled)} disabled={pending}>
+              Guardar descarga
+            </Button>
+          </div>
+        </div>
+        <div className="border-t px-5 py-4">
+          <Flash msg={syncMsg} />
+        </div>
+      </Section>
+
+      <CupoSection quota={quota} />
+        </>
+      )}
     </div>
   );
 }

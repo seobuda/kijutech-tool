@@ -1,7 +1,9 @@
 import Link from 'next/link';
 import { ArrowLeft, BookOpen } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { PageContainer, PageHeader, Section } from '@/components/ui/page';
+import { PageContainer } from '@/components/ui/page';
+import { PageHeader } from '@/app/(dashboard)/dashboard/ads/ads-section';
+import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { requirePagePermission } from '@/lib/auth/permissions';
 import { FINAL_URL_SUFFIX, LEAD_CAPTURE_SCRIPT, LEAD_CAPTURE_VERSION } from '@/lib/ads/lead-capture-script';
 import { CopyBox } from './copy-box';

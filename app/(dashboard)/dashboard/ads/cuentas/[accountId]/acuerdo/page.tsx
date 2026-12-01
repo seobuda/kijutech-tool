@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { History } from 'lucide-react';
-import { Badge, EmptyState, PageContainer, Section } from '@/components/ui/page';
+import { Badge, EmptyState, PageContainer } from '@/components/ui/page';
+import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { agreementView } from '@/lib/ads/revision-views';
 import { AgreementFormView } from './agreement-form';

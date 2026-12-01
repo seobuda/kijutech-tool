@@ -7,7 +7,8 @@
 import Link from 'next/link';
 import { Activity, CircleDashed, Gauge, Hourglass, Inbox, ListFilter, Stethoscope } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Badge, EmptyState, Section, StatCard } from '@/components/ui/page';
+import { Badge, EmptyState, StatCard } from '@/components/ui/page';
+import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import type { FindingView, TodayView } from '@/lib/ads/views';
 import type { TaskProposalView } from '@/lib/ads/avisos-views';
 import { changeLabel, HEALTH_LABEL as HEALTH_WORD, SHADOW } from '@/lib/ads/glossary';

@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { ArrowLeft, BellRing } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { EmptyState, PageContainer, PageHeader } from '@/components/ui/page';
+import { EmptyState, PageContainer } from '@/components/ui/page';
+import { PageHeader } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { requirePagePermission } from '@/lib/auth/permissions';
 import { avisosAdminView } from '@/lib/ads/avisos-views';
 import { AvisosTareasView } from './avisos-tareas-view';

@@ -4,7 +4,8 @@
 // dentro de 1-3 y la visibilidad campaña a campaña dentro del 5. Presentación pura: datos y permiso por propiedades.
 import Link from 'next/link';
 import { ClipboardCheck, Compass, History } from 'lucide-react';
-import { Badge, EmptyState, Section } from '@/components/ui/page';
+import { Badge, EmptyState } from '@/components/ui/page';
+import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import type { AccountDetail } from '@/lib/ads/views';
 import type { AuditView } from '@/lib/ads/audit-views';
 import type { AccountSignalsView } from '@/lib/ads/signals';

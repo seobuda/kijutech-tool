@@ -4,7 +4,8 @@
 // P3 (revisión del 29 nov): el texto de cada cuenta sale de SU fila (`weekSummaryRows`), no de buscar la línea que empieza
 // por su nombre: dos cuentas con el mismo nombre o prefijo ya no se mezclan.
 import Link from 'next/link';
-import { Badge, Section } from '@/components/ui/page';
+import { Badge } from '@/components/ui/page';
+import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { weekData } from '@/lib/ads/revision';
 import { weekSummaryRows } from '@/lib/ads/hoy-cartera';
 import { day as fmtDay } from '@/lib/ads/format';

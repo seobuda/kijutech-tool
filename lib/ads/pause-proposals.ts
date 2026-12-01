@@ -63,7 +63,7 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 /** Enlace al panel (el aviso nunca lleva un botón que ejecute). */
 export function panelLink(): string {
   const base = String(process.env.BASE_URL || '').replace(/\/$/, '');
-  return `${base || ''}/dashboard/ads/ajustes#escrituras`;
+  return `${base || ''}/dashboard/ads/ajustes?vista=avanzado#escrituras`;
 }
 async function notify(tenantId: string, sim: boolean, key: string, html: string): Promise<void> {
   if (sim) return; // las cuentas simuladas nunca avisan

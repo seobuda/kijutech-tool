@@ -20,8 +20,23 @@ export const RESUMEN_VISTAS = [
 ] as const satisfies readonly VistaDef[];
 export type ResumenVista = (typeof RESUMEN_VISTAS)[number]['key'];
 
+/** Ajustes (1 dic 2026, petición de Enric: once bloques apilados). Toda la pantalla es de administración. */
+export const AJUSTES_VISTAS = [
+  { key: 'conexion', label: 'Conexión y cuentas', question: '¿Está conectada la herramienta y qué cuentas sigue?' },
+  { key: 'descarga', label: 'Descarga y cupo', question: '¿Se están bajando los datos y cuánto cupo de la API queda hoy?' },
+  { key: 'avisos', label: 'Avisos y reglas', question: '¿Cuándo salta cada regla y a quién se avisa?' },
+  { key: 'calidad', label: 'Calidad de las reglas', question: '¿Acierta el motor de reglas antes de avisar a nadie?' },
+  { key: 'avanzado', label: 'Avanzado', question: '¿Siguen valiendo las consultas a Google y qué escrituras están permitidas?' }
+] as const satisfies readonly VistaDef[];
+export type AjustesVista = (typeof AJUSTES_VISTAS)[number]['key'];
+
+/** Dirección de una vista de Ajustes (la primera sin parámetro). */
+export function ajustesHref(vista: AjustesVista): string {
+  return vista === AJUSTES_VISTAS[0].key ? '/dashboard/ads/ajustes' : `/dashboard/ads/ajustes?vista=${vista}`;
+}
+
 /** Todas las pantallas con vistas, para las pruebas (CA1). La primera vista de cada lista es la de por defecto. */
-export const PANTALLAS_CON_VISTAS: Record<string, readonly VistaDef[]> = { hoy: HOY_VISTAS, resumen: RESUMEN_VISTAS };
+export const PANTALLAS_CON_VISTAS: Record<string, readonly VistaDef[]> = { hoy: HOY_VISTAS, resumen: RESUMEN_VISTAS, ajustes: AJUSTES_VISTAS };
 
 /**
  * Lee `?vista=`: un valor desconocido, o una vista solo de administración sin serlo, cae en la vista por defecto (la

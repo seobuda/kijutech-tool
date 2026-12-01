@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { ArrowLeft, Plug } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { PageContainer, PageHeader } from '@/components/ui/page';
+import { PageContainer } from '@/components/ui/page';
+import { PageHeader } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { getTenantRoleNames, requirePagePermission, roleAllows } from '@/lib/auth/permissions';
 import { loadPublicSettings } from '@/lib/ads/settings';
 import { oauthPickerView } from '@/lib/ads/oauth-discovery';

@@ -12,7 +12,8 @@ import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
-import { Badge, EmptyState, Section } from '@/components/ui/page';
+import { Badge, EmptyState } from '@/components/ui/page';
+import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { INVALID_LABEL, INVALID_REASONS, LEAD_STAGES, STAGE_LABEL, weeklyListPlain, type InvalidReason, type LeadStage } from '@/lib/ads/lead-rules';
 import type { ClientLeadsView, ListView } from '@/lib/ads/lead-views';
 import {
