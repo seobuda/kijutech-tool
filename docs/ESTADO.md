@@ -3,7 +3,7 @@
 > **Documento vivo y de referencia.** Recoge todo lo que existe, cómo funciona, qué está decidido, qué se ha probado y qué falta. Se actualiza al cerrar cada paso de trabajo (junto al documento de sesión y al Mapa Visual).
 > **No contiene claves, contraseñas ni valores de `.env`** (solo sus nombres).
 
-**Fecha de esta versión:** 2026-12-01. **Último cambio (rama `feature/ads-arquitecto-producto`, sin migración, sin fusionar ni desplegar hasta que Enric lo vea):** **Product Architect, piloto de estructura, tanda 1** (§6.92): Hoy en cuatro vistas, el Resumen de la cuenta en Estado y Revisión, cabecera persistente de la cuenta en sus seis pestañas, Datos con barra de periodo y la regla PA-PRES-01 propuesta. **Sin validar en navegador:** N1-N15 pendientes y todas las alturas son estimaciones. **Antes, en la misma rama:** **Product Architect, fase A** (§6.91): skill `/arquitecto-producto`, agentes `arquitecto-producto` (Fable) y `auditor-ux` (Opus), regla por ruta para las pantallas de Ads, tres documentos de conocimiento en `docs/ads/` y pruebas `tests/ads-ux-*.test.ts`; ninguna pantalla cambia. **Antes (rama `feature/ads-oauth`, migración aditiva **0098**):** **Google Ads: «Conectar con Google» (OAuth) y bloqueo de escrituras sin confirmación humana** (§6.90). Enric conecta con su correo y elige las cuentas de todas sus MCC; ningún cambio llega a Google Ads sin que una persona lo confirme en el panel (la pausa por página caída pasa a propuesta). **Antes (rama `feature/ads-vista-datos`, sin migración, desplegada el 29 nov en `e5c4978e`):** **Google Ads: pestaña «Datos» de cada cuenta** (§6.89), con los datos por días, campaña, acción de conversión y horas. Es de solo lectura, se comprueba un hallazgo con «Ver estos datos» y tiene CSV. **Antes (rama `feature/ads-fable-tanda6`, sin migración, desplegada el 29 nov en `469bc4c7`):** **Google Ads: tanda 6 y lote final, listo para conectar la primera cuenta real y que Eury pruebe** (§6.88). Incluye:
+**Fecha de esta versión:** 2026-12-01. **Último cambio (rama `feature/ads-arquitecto-producto`, sin migración; Enric pidió desplegarla el 1 dic por la mañana):** **Ajustes de Google Ads en cinco vistas, ayuda «(?)» junto a cada título del módulo y en las columnas, y el descubrimiento OAuth que dice por qué no puede leer las cuentas** (§6.93). **Antes, en la misma rama:** **Product Architect, piloto de estructura, tanda 1** (§6.92): Hoy en cuatro vistas, el Resumen de la cuenta en Estado y Revisión, cabecera persistente de la cuenta en sus seis pestañas, Datos con barra de periodo y la regla PA-PRES-01 propuesta. **Sin validar en navegador:** N1-N15 pendientes y todas las alturas son estimaciones. **Antes, en la misma rama:** **Product Architect, fase A** (§6.91): skill `/arquitecto-producto`, agentes `arquitecto-producto` (Fable) y `auditor-ux` (Opus), regla por ruta para las pantallas de Ads, tres documentos de conocimiento en `docs/ads/` y pruebas `tests/ads-ux-*.test.ts`; ninguna pantalla cambia. **Antes (rama `feature/ads-oauth`, migración aditiva **0098**):** **Google Ads: «Conectar con Google» (OAuth) y bloqueo de escrituras sin confirmación humana** (§6.90). Enric conecta con su correo y elige las cuentas de todas sus MCC; ningún cambio llega a Google Ads sin que una persona lo confirme en el panel (la pausa por página caída pasa a propuesta). **Antes (rama `feature/ads-vista-datos`, sin migración, desplegada el 29 nov en `e5c4978e`):** **Google Ads: pestaña «Datos» de cada cuenta** (§6.89), con los datos por días, campaña, acción de conversión y horas. Es de solo lectura, se comprueba un hallazgo con «Ver estos datos» y tiene CSV. **Antes (rama `feature/ads-fable-tanda6`, sin migración, desplegada el 29 nov en `469bc4c7`):** **Google Ads: tanda 6 y lote final, listo para conectar la primera cuenta real y que Eury pruebe** (§6.88). Incluye:
 - las correcciones R1-R5 de la subasta y G7 por regla;
 - la vista previa de los avisos como puerta del interruptor;
 - la pantalla «Día de la cuenta real»;
@@ -920,6 +920,37 @@ Diseño aprobado: `docs/DISENO-TECNICO-HITO2.md`. El proyecto tiene una pestaña
 **Sus webs frente a la del cliente (24 nov, rama `feature/seo-competencia-webs`, sin migración).** `lib/seo/competencia/compare.ts` (reglas puras) y `crawlCompetitors` / `competitorComparison` en `competencia.ts`. Al confirmar un competidor (o con «Rastrear sus webs» en Proyectos → Palabras) se rastrean 50 páginas de su web con el rastreador del núcleo (objetivo `competidor`), hasta 5 competidores directos y como mucho una vez por web cada 30 días. Se compara con el último rastreo de la web del cliente: servicios de la ficha con página propia (sin contar etiquetas, categorías ni autores), datos estructurados (los subtipos de LocalBusiness cuentan como LocalBusiness), mediana de respuesta del servidor y de palabras. Salen frases con lo que le falta al cliente. La búsqueda de competencia guarda además, por competidor, los **huecos**: búsquedas donde sale él y la web del cliente no (top 20); se ven en la lista de competidores. **Núcleo:** el rastreador ordena las URLs del sitemap por longitud de ruta (portada y secciones antes que el blog), para que un rastreo con tope vea primero las páginas principales.
 
 **Integración Google Places (25 nov, rama `feature/places-integracion`, sin migración).** Nuevo proveedor `places` en `lib/agentes/integrations.ts`: clave de API de «Places API (New)», cifrada en `agt_integrations`. Al guardarla se prueba con `testPlaces`, que pide solo el id de una ficha de ejemplo. Servirá para la nota, el número de reseñas y las últimas reseñas de la competencia; la descarga todavía no está hecha.
+
+### 6.93 Google Ads · Ajustes en cinco vistas, ayuda «(?)» en todo el módulo y descubrimiento OAuth que dice el motivo (1 dic 2026, sin migración)
+
+Lo pidió Enric el 1 dic, tras conectar su correo:
+- Ajustes eran once bloques apilados.
+- Cada título llevaba debajo una línea entera de explicación.
+- Nadie sabía qué eran el nivel A/B/C ni el cliente de cada cuenta.
+- El buscador de cuentas se rellenaba con su correo.
+- Al buscar cuentas solo salían números.
+
+**Cambios:**
+- **Ajustes** (`ajustes/page.tsx`, `AJUSTES_VISTAS` y `ajustesHref` en `lib/ads/vistas.ts`) pasa a cinco vistas con `?vista=`, y cada una pide solo sus datos:
+  - Conexión y cuentas;
+  - Descarga y cupo;
+  - Avisos y reglas, con los enlaces a «Quién recibe cada aviso» y «Vista previa»;
+  - Calidad de las reglas: calibración y casos de oro;
+  - Avanzado: sonda de compatibilidad y escrituras.
+
+  `AjustesView` recibe `part`. Los enlaces que apuntaban a anclas de Ajustes llevan ahora su vista (`?vista=avisos#avisos`, `?vista=avanzado#escrituras`, `?vista=avanzado#sonda`).
+- **Ayuda «(?)»** (`app/(dashboard)/dashboard/ads/info-tip.tsx`): se abre al pasar el ratón, al pulsar y con el teclado, y se cierra con Esc.
+  - `ads-section.tsx` trae `Section` y `PageHeader` propios de Ads, con las mismas props que los compartidos (que no se tocan); su `description` pasa al «(?)» junto al título.
+  - `summary` es la excepción para un dato corto que sí debe verse.
+  - Unos 30 archivos del módulo importan ahora las versiones de Ads.
+- **Columnas de «Cuentas que se siguen»** (Cuenta, Cliente, Nivel, Datos, Seguir) con su «(?)». Nivel: A revisión cada 7 días (pide objetivo acordado), B cada 14 y C cada 30 (términos cada 14 en vez de 7).
+- **Descubrimiento OAuth** (`lib/ads/oauth-discovery.ts`):
+  - Si Google deja ver las cuentas del correo pero no leer ninguna, por ejemplo con el nivel de prueba de la API, se para con el mensaje literal de Google en vez de guardar números sin nombre.
+  - Si falla solo alguna cuenta, se dice el motivo (`failedReason`).
+  - El mensaje de `DEVELOPER_TOKEN_*` habla del nivel de acceso.
+  - Prueba nueva en `tests/ads-oauth.test.ts`.
+- **Buscador de «Elegir cuentas»:** `type=search` y sin autocompletar, y el secreto con `new-password`. Chrome lo tomaba por el usuario del campo de contraseña.
+- **Acceso a la API:** Google aprobó el nivel Explorer el 1 dic, con 2.880 operaciones al día en cuentas reales. Detalle en `docs/ads/ACCESO-API-GOOGLE-ADS.md`.
 
 ### 6.92 Product Architect · piloto de estructura de Hoy y de la ficha de cuenta, tanda 1 (1 dic 2026, sin migración)
 

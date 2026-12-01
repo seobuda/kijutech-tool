@@ -93,7 +93,7 @@ export default async function AdsFindingPage({ params }: { params: Promise<{ fin
         <>
           <Section
             title="El diagnóstico"
-            description={`${STATUS_LABEL[d.status] ?? d.status}${d.confidence ? ` · ${view.confidenceLabels[d.confidence]}` : ''} · comprobadas ${d.coverage.checked} de ${d.coverage.total} ramas${d.fyiReason ? ` · para que lo sepas: ${d.fyiReason}` : ''}${d.reason ? ` · ${d.reason}` : ''}`}
+            summary={`${STATUS_LABEL[d.status] ?? d.status}${d.confidence ? ` · ${view.confidenceLabels[d.confidence]}` : ''} · comprobadas ${d.coverage.checked} de ${d.coverage.total} ramas${d.fyiReason ? ` · para que lo sepas: ${d.fyiReason}` : ''}${d.reason ? ` · ${d.reason}` : ''}`}
           >
             {d.lines.que ? (
               <dl className="space-y-3 text-sm">
@@ -167,7 +167,7 @@ export default async function AdsFindingPage({ params }: { params: Promise<{ fin
           )}
 
           {d.decomposition.factors.length > 0 && (
-            <Section title="Qué factor explica el cambio" description={`${METHOD_LABEL[d.decomposition.method] ?? ''}${d.decomposition.note ? ` ${d.decomposition.note}` : ''} Semana del ${fmtDay(d.window.from)} al ${fmtDay(d.window.to)} frente a su línea base.`}>
+            <Section title="Qué factor explica el cambio" summary={`${METHOD_LABEL[d.decomposition.method] ?? ''}${d.decomposition.note ? ` ${d.decomposition.note}` : ''} Semana del ${fmtDay(d.window.from)} al ${fmtDay(d.window.to)} frente a su línea base.`}>
               <div className="-m-5 overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead className="text-left text-xs text-muted-foreground">
@@ -274,7 +274,7 @@ export default async function AdsFindingPage({ params }: { params: Promise<{ fin
       )}
 
       {view.links.length > 0 && (
-        <Section title="En Google Ads" description={`Solo para mirar. ${SAFETY_NOTE} Google puede abrir la última cuenta que usaste: comprueba arriba el número antes de tocar nada.`}>
+        <Section title="En Google Ads" summary={`Solo para mirar. ${SAFETY_NOTE} Google puede abrir la última cuenta que usaste: comprueba arriba el número antes de tocar nada.`}>
           {view.account && (
             <p className="mb-3 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
               Número de esta cuenta: <AccountIdCopy label={view.account.customerIdLabel} />

@@ -44,7 +44,7 @@ export default async function AdsAjustesPage({ searchParams }: { searchParams?: 
     const quota = await quotaView(user.tenantId);
     body = (
       <div id="conexion" className="scroll-mt-4">
-        <AjustesView settings={view.settings} accounts={view.accounts} clients={view.clients} quota={quota} part={vista} />
+        <AjustesView key={vista} settings={view.settings} accounts={view.accounts} clients={view.clients} quota={quota} part={vista} />
       </div>
     );
   } else if (vista === 'avisos') {

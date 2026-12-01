@@ -56,7 +56,7 @@ export default async function AdsShadowPage() {
         <>
           <Section
             title={view.enabled ? 'Encendido: la caída de leads sale en Hoy' : 'En pruebas: no se avisa a nadie'}
-            description={
+            summary={
               view.enabled
                 ? `Encendido${view.state.enabledBy ? ` por ${view.state.enabledBy}` : ''}${view.state.enabledAt ? ` el ${fmtWhen(view.state.enabledAt)}` : ''}. Sigue guardándose cada diagnóstico para poder puntuarlo.`
                 : `Para encenderlo, las pruebas deben justificarlo: al menos ${READY.days} días, ${READY.scored} diagnósticos puntuados, un ${READY.accuracy * 100} % de acierto y no más avisos al día que el presupuesto de atención.`

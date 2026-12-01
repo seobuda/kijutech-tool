@@ -40,8 +40,16 @@ export function InfoTip({ children, label = 'Qué es esto', className }: { child
           type="button"
           aria-label={label}
           aria-describedby={open ? id : undefined}
-          onMouseEnter={hoverOpen}
-          onMouseLeave={hoverClose}
+          // Solo el ratón abre al pasar por encima (un toque emula «mouseenter» y luego clic: abriría y cerraría).
+          onPointerEnter={(e) => e.pointerType === 'mouse' && hoverOpen()}
+          onPointerLeave={(e) => e.pointerType === 'mouse' && hoverClose()}
+          // Si ya estaba abierta por el ratón, el clic la fija en vez de cerrarla.
+          onClick={(e) => {
+            if (open && !pinned.current) {
+              e.preventDefault();
+              pinned.current = true;
+            }
+          }}
           className={cn('inline-flex size-5 shrink-0 items-center justify-center rounded-full align-middle text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring', className)}
         >
           <CircleHelp className="size-4" aria-hidden />

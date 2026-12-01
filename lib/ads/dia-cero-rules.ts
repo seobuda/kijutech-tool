@@ -414,7 +414,7 @@ const DEFS: Def[] = [
     accept: `Primera pasada: menos de ${FIRST_PASS_MAX_PER_ACCOUNT} operaciones por cuenta, sin el histórico [criterio sin medir].`,
     owner: 'enric_claude',
     auto: true,
-    link: { href: `${AJ}#conexion`, label: 'Cupo' },
+    link: { href: `${AJ}?vista=descarga#conexion`, label: 'Cupo' },
     eval: (f) => {
       const u = f.usage;
       const d = [`Hoy (día del Pacífico): ${formatEs(u.todayOps)} operaciones en total${u.todayTop.length ? ` · ${u.todayTop.map((t) => `${t.label} ${t.n}`).join(', ')}` : ''}.`];
@@ -433,7 +433,7 @@ const DEFS: Def[] = [
     accept: 'Completo en menos de una hora; el resto (hasta 37 meses) sigue en segundo plano.',
     owner: 'herramienta',
     auto: false,
-    link: { href: `${AJ}#conexion`, label: 'Cupo' },
+    link: { href: `${AJ}?vista=descarga#conexion`, label: 'Cupo' },
     eval: (f) => ({ status: 'pendiente', detail: [f.historyPending ? `${plural(f.historyPending, 'cuenta seguida tiene', 'cuentas seguidas tienen')} histórico antiguo por bajar (normal: va en segundo plano).` : 'Histórico completo en todas las cuentas seguidas.', 'Marca este paso cuando la ficha de cada cuenta enseñe sus 180 días.'] })
   },
   // --- Días 1 a 3 ---
@@ -445,7 +445,7 @@ const DEFS: Def[] = [
     accept: `${75}-${REGIME_OK_MAX_PER_ACCOUNT} por cuenta. Más de ${REGIME_REVIEW_PER_ACCOUNT}: revisar antes de añadir cuentas [criterio sin medir].`,
     owner: 'herramienta',
     auto: true,
-    link: { href: `${AJ}#conexion`, label: 'Cupo' },
+    link: { href: `${AJ}?vista=descarga#conexion`, label: 'Cupo' },
     eval: (f) => {
       const u = f.usage;
       if (u.yesterdayRegimeOps === null || !f.accounts.tracked) return { status: 'pendiente', detail: ['Aún no hay un día de cupo completo con cuentas seguidas.'] };
@@ -533,7 +533,7 @@ const DEFS: Def[] = [
     accept: `Proyección (operaciones por cuenta, sin histórico ni sonda, × ${EXPAND_TARGET_ACCOUNTS}) por debajo del ${Math.round(EXPAND_MAX_SHARE * 100)} % del cupo (unas ${formatEs(Math.round(EXPLORER_OPS * EXPAND_MAX_SHARE))} con Explorer). Si no: bajar las métricas a 3 pasadas o esperar a Basic.`,
     owner: 'enric_claude',
     auto: true,
-    link: { href: `${AJ}#conexion`, label: 'Cupo' },
+    link: { href: `${AJ}?vista=descarga#conexion`, label: 'Cupo' },
     eval: (f) => {
       const u = f.usage;
       if (!f.accounts.tracked || u.yesterdayRegimeOps === null) return { status: 'pendiente', detail: ['Aún no hay un día de cupo completo con cuentas seguidas.'] };
@@ -655,9 +655,9 @@ const DEFS: Def[] = [
   },
   { id: 'encender_ceros', phase: 'encendido', n: '31', title: 'Semana 4 · Ceros estadísticos (medición rota, lead que no llega, llamadas) como interrupción', accept: 'En la repetición, como mucho 1 falsa por cuenta y trimestre. La «sospecha» va al parte, no interrumpe.', owner: 'enric_claude', auto: false, link: { href: `${AJ}/previa`, label: 'Vista previa de los avisos' }, eval: manual() },
   { id: 'encender_parada', phase: 'encendido', n: '32', title: 'Semana 4 · Parada y gasto desbocado como interrupción', accept: 'Repetición por debajo de 1 al mes por cuenta. Hasta entonces, al parte.', owner: 'enric_claude', auto: false, link: { href: `${AJ}/previa`, label: 'Vista previa de los avisos' }, eval: manual() },
-  { id: 'encender_diagnostico', phase: 'encendido', n: '33', title: 'Semana 5 · Caída de leads con su porqué', accept: 'La calibración dice «listo para encender» y al menos 15 diagnósticos puntuados con el 60 % «acertado».', owner: 'enric_claude', auto: false, link: { href: AJ, label: 'Ajustes' }, eval: gateManual((f) => f.switches.diagnosisEnabled, 'el hallazgo «caída de leads con su porqué»') },
+  { id: 'encender_diagnostico', phase: 'encendido', n: '33', title: 'Semana 5 · Caída de leads con su porqué', accept: 'La calibración dice «listo para encender» y al menos 15 diagnósticos puntuados con el 60 % «acertado».', owner: 'enric_claude', auto: false, link: { href: `${AJ}?vista=calidad#calibracion`, label: 'Calibración' }, eval: gateManual((f) => f.switches.diagnosisEnabled, 'el hallazgo «caída de leads con su porqué»') },
   { id: 'encender_tareas_auto', phase: 'encendido', n: '34', title: 'Semana 6 · Tareas automáticas en los tres hechos', accept: 'Cuatro semanas con al menos el 90 % de las propuestas aprobadas sin cambios.', owner: 'enric_claude', auto: false, link: { href: `${AJ}/avisos`, label: 'Avisos y tareas' }, eval: gateManual((f) => f.switches.autoTasks > 0, 'hay tareas automáticas') },
-  { id: 'encender_negativas', phase: 'encendido', n: '35', title: 'Aparte · Negativas con un clic', accept: 'Prueba de punta a punta en una cuenta de la agencia: una sola lista, una sola negativa, deshacer la quita, el doble clic no duplica.', owner: 'enric_claude', auto: false, link: { href: AJ, label: 'Ajustes' }, eval: gateManual((f) => f.switches.negativesEnabled, 'las negativas con un clic') },
+  { id: 'encender_negativas', phase: 'encendido', n: '35', title: 'Aparte · Negativas con un clic', accept: 'Prueba de punta a punta en una cuenta de la agencia: una sola lista, una sola negativa, deshacer la quita, el doble clic no duplica.', owner: 'enric_claude', auto: false, link: { href: `${AJ}?vista=avanzado#escrituras`, label: 'Escrituras' }, eval: gateManual((f) => f.switches.negativesEnabled, 'las negativas con un clic') },
   // 30 nov 2026: la herramienta ya no pausa sola: solo PROPONE y una persona confirma en el panel (coste aceptado: una
   // página caída de madrugada sigue gastando hasta que alguien confirme).
   { id: 'encender_pausa', phase: 'encendido', n: '36', title: 'Aparte · Propuestas de pausa de emergencia (la herramienta propone, una persona confirma)', accept: 'Dos semanas comprobando páginas sin una sola «caída» falsa, y la prueba del cortafuegos (403 al robot) sin propuesta. La herramienta nunca pausa sola: avisa con un enlace y una persona confirma en el panel. Decide Enric.', owner: 'enric', auto: false, link: { href: `${AJ}?vista=avanzado#escrituras`, label: 'Escrituras' }, eval: gateManual((f) => f.switches.pauseEnabled, 'las propuestas de pausa de emergencia') }

@@ -33,7 +33,7 @@ export default async function AdsPlanPage({ params }: { params: Promise<{ accoun
       <h2 className="sr-only">Planificación</h2>
       <p className="text-xs text-muted-foreground">Todo se aplica a mano. {SAFETY_NOTE}</p>
 
-      <Section title="Revisión de planificación" description={v.review ? `Del ${when(v.review.createdAt)}${v.review.createdBy ? ` por ${v.review.createdBy}` : ' (automática)'}; datos del ${v.review.periodFrom} al ${v.review.periodTo}. ${v.review.readAt ? `Leída${v.review.readBy ? ` por ${v.review.readBy}` : ''}.` : 'Sin leer.'} Próxima: ${v.settings.nextReviewOn ?? 'según el nivel del cliente'}.` : 'Se hace sola con la cadencia del nivel del cliente (A cada 7 días, B 14, C 30) cuando la cuenta tiene estructura y métricas descargadas.'}>
+      <Section title="Revisión de planificación" summary={v.review ? `Del ${when(v.review.createdAt)}${v.review.createdBy ? ` por ${v.review.createdBy}` : ' (automática)'}; datos del ${v.review.periodFrom} al ${v.review.periodTo}. ${v.review.readAt ? `Leída${v.review.readBy ? ` por ${v.review.readBy}` : ''}.` : 'Sin leer.'} Próxima: ${v.settings.nextReviewOn ?? 'según el nivel del cliente'}.` : 'Se hace sola con la cadencia del nivel del cliente (A cada 7 días, B 14, C 30) cuando la cuenta tiene estructura y métricas descargadas.'}>
         <PlanHeaderActions v={v} canEdit={canEdit} />
         {v.settings.lastError && <p className="mt-2 text-xs text-muted-foreground">Última descarga: {v.settings.lastError}</p>}
       </Section>

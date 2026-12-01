@@ -194,7 +194,7 @@ export function AjustesView({ settings, accounts, clients, quota, part = 'conexi
   const saveKey = () =>
     run(async () => {
       const r = await saveAdsCredentialsAction(keyText);
-      setCredMsg(r.ok ? { ok: true, text: r.mode === 'sim' ? 'Modo simulado activado. Ahora prueba la conexión y activa la descarga.' : `Clave guardada (${r.hint}). Ahora pon el id de la MCC y prueba la conexión (Avanzado).` } : { ok: false, text: r.error });
+      setCredMsg(r.ok ? { ok: true, text: r.mode === 'sim' ? 'Modo simulado activado. Ahora prueba la conexión y activa la descarga.' : `Clave guardada (${r.hint}). Ahora pon el id de la MCC y prueba la conexión (opciones avanzadas de la conexión).` } : { ok: false, text: r.error });
       if (r.ok) setKeyText('');
     });
   const removeKey = () => {
@@ -243,7 +243,7 @@ export function AjustesView({ settings, accounts, clients, quota, part = 'conexi
     <div className="space-y-6">
       {isSim && (
         <div role="status" className="rounded-xl border bg-warning-soft px-4 py-3 text-sm text-warning-strong">
-          <strong>Modo SIMULADO.</strong> Las cuentas y cifras son inventadas y nunca salen a internet. No lo actives en producción: para pasar a la conexión real, abre «Avanzado» y pulsa «Quitar credencial», y después «Conectar con Google» (las cuentas simuladas se ocultan, no se borran).
+          <strong>Modo SIMULADO.</strong> Las cuentas y cifras son inventadas y nunca salen a internet. No lo actives en producción: para pasar a la conexión real, abre «Opciones avanzadas de la conexión» y pulsa «Quitar credencial», y después «Conectar con Google» (las cuentas simuladas se ocultan, no se borran).
         </div>
       )}
 
@@ -263,7 +263,7 @@ export function AjustesView({ settings, accounts, clients, quota, part = 'conexi
               </p>
             ) : settings.connectionKind === 'service_account' ? (
               <p>
-                <Badge tone="neutral">clave JSON</Badge> Conectado con una cuenta de servicio (Avanzado). Se recomienda pasar a «Conectar con Google».
+                <Badge tone="neutral">clave JSON</Badge> Conectado con una cuenta de servicio (opciones avanzadas de la conexión). Se recomienda pasar a «Conectar con Google».
               </p>
             ) : (
               <p>
@@ -284,7 +284,7 @@ export function AjustesView({ settings, accounts, clients, quota, part = 'conexi
           </div>
         </div>
         <details className="border-t px-5 py-3">
-          <summary className="cursor-pointer text-sm text-muted-foreground">Avanzado: clave JSON de cuenta de servicio, MCC principal, token de desarrollador y versión de la API</summary>
+          <summary className="cursor-pointer text-sm text-muted-foreground">Opciones avanzadas de la conexión: clave JSON de cuenta de servicio, MCC principal, token de desarrollador y versión de la API</summary>
         <div className="grid gap-5 py-4 lg:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="ads-key">Clave de la cuenta de servicio (JSON), solo si no se usa «Conectar con Google»</Label>

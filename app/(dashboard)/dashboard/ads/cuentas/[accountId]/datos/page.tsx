@@ -266,7 +266,7 @@ function DaysView({ v, slug }: { v: DatosView; slug: string }) {
       )}
       <Section
         title="Día a día"
-        description={`Conversiones por día del clic (como Google Ads) y, aparte, por día de la conversión. La cuota y lo perdido por presupuesto y por ranking son de las campañas de Búsqueda, ponderados por las búsquedas en las que se podía salir. Los cambios cuentan todos: de la agencia, del cliente, de Google, de una herramienta y de autor desconocido.${!v.eventsKnown ? ' No se pudo leer el calendario: faltan las marcas de festivos.' : ''}${!v.changesKnown ? ' No se pudo leer el historial de cambios: faltan sus marcas (no quiere decir que no los hubiera).' : ''}`}
+        summary={`Conversiones por día del clic (como Google Ads) y, aparte, por día de la conversión. La cuota y lo perdido por presupuesto y por ranking son de las campañas de Búsqueda, ponderados por las búsquedas en las que se podía salir. Los cambios cuentan todos: de la agencia, del cliente, de Google, de una herramienta y de autor desconocido.${!v.eventsKnown ? ' No se pudo leer el calendario: faltan las marcas de festivos.' : ''}${!v.changesKnown ? ' No se pudo leer el historial de cambios: faltan sus marcas (no quiere decir que no los hubiera).' : ''}`}
         actions={<CsvButton filename={`datos_dias_${slug}.csv`} headers={csvHeaders} rows={csvRows} decimals={csvDecimals} />}
       >
         <div className="overflow-x-auto rounded-lg border">
