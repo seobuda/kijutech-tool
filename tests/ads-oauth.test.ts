@@ -177,6 +177,21 @@ describe('Google Ads · OAuth con la base de datos (modo simulado, sin internet)
     expect(after.loginCustomerId).toBe(SIM_SUB_MCC);
     expect(after.loginRoutes).toEqual([SIM_SUB_MCC, SIM_MCC]);
 
+    // 1 dic 2026: si Google no deja leer NINGUNA de las cuentas que ve el correo (nivel de prueba del proyecto), se para y
+    // se dice por qué, en vez de guardar una lista de números sin nombre; lo descubierto antes se queda.
+    const before = (await db.select().from(adsOauthDiscovery).where(eq(adsOauthDiscovery.tenantId, tid))).length;
+    const { simAccessibleCustomers } = await import('@/lib/ads/sim');
+    for (const id of simAccessibleCustomers()) simDenyLogin(id);
+    await expect(discoverOAuthAccounts(tid)).rejects.toThrow(/no leer ninguna/);
+    simDenyLogin(null);
+    expect((await db.select().from(adsOauthDiscovery).where(eq(adsOauthDiscovery.tenantId, tid))).length).toBe(before);
+    // Si solo falla una, se sigue con el resto y se dice el motivo.
+    simDenyLogin(SIM_SUB_MCC);
+    const partial = await discoverOAuthAccounts(tid);
+    simDenyLogin(null);
+    expect(partial.failed).toHaveLength(1);
+    expect(partial.failedReason).toMatch(/acceso/);
+
     // Desconectar borra el permiso (en simulado no sale a internet).
     await disconnectOAuth(tid, 'prueba');
     const [row] = await db.select().from(adsSettings).where(eq(adsSettings.tenantId, tid));

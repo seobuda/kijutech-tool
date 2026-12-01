@@ -92,7 +92,7 @@ export function ConexionView({ settings, picker, canManage, flash, activation }:
       const r = await discoverAdsAccountsAction();
       if (!r.ok) return { ok: false, text: r.error };
       const extra = r.lost.length ? ` Ojo: de las que se siguen, este correo no ve ${r.lost.join(', ')}.` : '';
-      return { ok: true, text: `El correo ve ${r.visible} cuenta(s) desde ${r.managers} MCC o directamente.${extra}${r.failed.length ? ` No se pudo leer: ${r.failed.join(', ')}.` : ''}` };
+      return { ok: true, text: `El correo ve ${r.visible} cuenta(s) desde ${r.managers} MCC o directamente.${extra}${r.failed.length ? ` No se pudo leer: ${r.failed.join(', ')}${r.failedReason ? ` (${r.failedReason})` : ''}.` : ''}` };
     });
 
   const rows = useMemo(() => {
