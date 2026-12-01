@@ -3,7 +3,7 @@
 > **Documento vivo y de referencia.** Recoge todo lo que existe, cómo funciona, qué está decidido, qué se ha probado y qué falta. Se actualiza al cerrar cada paso de trabajo (junto al documento de sesión y al Mapa Visual).
 > **No contiene claves, contraseñas ni valores de `.env`** (solo sus nombres).
 
-**Fecha de esta versión:** 2026-11-30. **Último cambio (rama `feature/ads-oauth`, migración aditiva **0098**):** **Google Ads: «Conectar con Google» (OAuth) y bloqueo de escrituras sin confirmación humana** (§6.90). Enric conecta con su correo y elige las cuentas de todas sus MCC; ningún cambio llega a Google Ads sin que una persona lo confirme en el panel (la pausa por página caída pasa a propuesta). **Antes (rama `feature/ads-vista-datos`, sin migración, desplegada el 29 nov en `e5c4978e`):** **Google Ads: pestaña «Datos» de cada cuenta** (§6.89), con los datos por días, campaña, acción de conversión y horas. Es de solo lectura, se comprueba un hallazgo con «Ver estos datos» y tiene CSV. **Antes (rama `feature/ads-fable-tanda6`, sin migración, desplegada el 29 nov en `469bc4c7`):** **Google Ads: tanda 6 y lote final, listo para conectar la primera cuenta real y que Eury pruebe** (§6.88). Incluye:
+**Fecha de esta versión:** 2026-12-01. **Último cambio (rama `feature/ads-arquitecto-producto`, sin migración, sin fusionar ni desplegar hasta que Enric lo vea):** **Product Architect, fase A** (§6.91): skill `/arquitecto-producto`, agentes `arquitecto-producto` (Fable) y `auditor-ux` (Opus), regla por ruta para las pantallas de Ads, tres documentos de conocimiento en `docs/ads/` y pruebas `tests/ads-ux-*.test.ts`; ninguna pantalla cambia. **Antes (rama `feature/ads-oauth`, migración aditiva **0098**):** **Google Ads: «Conectar con Google» (OAuth) y bloqueo de escrituras sin confirmación humana** (§6.90). Enric conecta con su correo y elige las cuentas de todas sus MCC; ningún cambio llega a Google Ads sin que una persona lo confirme en el panel (la pausa por página caída pasa a propuesta). **Antes (rama `feature/ads-vista-datos`, sin migración, desplegada el 29 nov en `e5c4978e`):** **Google Ads: pestaña «Datos» de cada cuenta** (§6.89), con los datos por días, campaña, acción de conversión y horas. Es de solo lectura, se comprueba un hallazgo con «Ver estos datos» y tiene CSV. **Antes (rama `feature/ads-fable-tanda6`, sin migración, desplegada el 29 nov en `469bc4c7`):** **Google Ads: tanda 6 y lote final, listo para conectar la primera cuenta real y que Eury pruebe** (§6.88). Incluye:
 - las correcciones R1-R5 de la subasta y G7 por regla;
 - la vista previa de los avisos como puerta del interruptor;
 - la pantalla «Día de la cuenta real»;
@@ -920,6 +920,39 @@ Diseño aprobado: `docs/DISENO-TECNICO-HITO2.md`. El proyecto tiene una pestaña
 **Sus webs frente a la del cliente (24 nov, rama `feature/seo-competencia-webs`, sin migración).** `lib/seo/competencia/compare.ts` (reglas puras) y `crawlCompetitors` / `competitorComparison` en `competencia.ts`. Al confirmar un competidor (o con «Rastrear sus webs» en Proyectos → Palabras) se rastrean 50 páginas de su web con el rastreador del núcleo (objetivo `competidor`), hasta 5 competidores directos y como mucho una vez por web cada 30 días. Se compara con el último rastreo de la web del cliente: servicios de la ficha con página propia (sin contar etiquetas, categorías ni autores), datos estructurados (los subtipos de LocalBusiness cuentan como LocalBusiness), mediana de respuesta del servidor y de palabras. Salen frases con lo que le falta al cliente. La búsqueda de competencia guarda además, por competidor, los **huecos**: búsquedas donde sale él y la web del cliente no (top 20); se ven en la lista de competidores. **Núcleo:** el rastreador ordena las URLs del sitemap por longitud de ruta (portada y secciones antes que el blog), para que un rastreo con tope vea primero las páginas principales.
 
 **Integración Google Places (25 nov, rama `feature/places-integracion`, sin migración).** Nuevo proveedor `places` en `lib/agentes/integrations.ts`: clave de API de «Places API (New)», cifrada en `agt_integrations`. Al guardarla se prueba con `testPlaces`, que pide solo el id de una ficha de ejemplo. Servirá para la nota, el número de reseñas y las últimas reseñas de la competencia; la descarga todavía no está hecha.
+
+### 6.91 Product Architect · fase A: arquitecto de producto y auditor de UX para Google Ads (1 dic 2026, sin migración)
+
+**Petición de Enric** (encargo `docs/ads/ENCARGO-PRODUCT-ARCHITECT.md`): que alguien mire el conjunto antes de construir
+pantallas de Ads y que alguien revise la experiencia después. Informe de la fase 1 (Fable 5.2, solo lectura):
+`docs/ads/INFORME-FASE1-PRODUCT-ARCHITECT.md`. Enric aprobó sus 10 decisiones el 1 dic, con el piloto ampliado a la estructura
+de la información (demasiadas secciones apiladas en vertical en la entrada al módulo y en la ficha de cuenta).
+
+**Qué hay (todo archivos; ninguna pantalla, esquema, dependencia ni configuración cambia):**
+- **Skill `/arquitecto-producto`** (`.claude/skills/arquitecto-producto/`): modos `auditar`, `planificar`, `diseñar`, `revisar` y
+  `validar`; paso 0 de inventario obligatorio; jerarquía (seguridad y `CLAUDE.md` > decisiones de `docs/ads/` > sistema de
+  diseño > referencias); profundidad según el tamaño del cambio; como mucho dos vueltas y escalado a Enric. Referencias
+  en `referencia/` (principios, tablas, formularios y navegación, redacción, gráficas y fuentes con repo, SHA y licencia).
+  **Ninguna skill externa instalada** (decisión 1): su conocimiento se reescribió citando la fuente.
+- **Agentes** `.claude/agents/arquitecto-producto.md` (`model: fable`, esfuerzo alto, precarga la skill) y `auditor-ux.md`
+  (`model: opus`, contexto limpio, disciplina de `revisor-codigo`). Los dos solo con Read, Grep y Glob.
+- **Regla por ruta** `.claude/rules/ads-ui.md` (`paths` a `app/(dashboard)/dashboard/ads/**`): orientación al tocar pantallas
+  de Ads. Que se cargue de verdad con la carpeta entre paréntesis está **sin verificar** (se comprueba en una sesión nueva).
+- **Documentos** en `docs/ads/`: `PRODUCTO-ADS.md` (para quién y para qué), `ARQUITECTURA-INFORMACION-ADS.md` (mapa de rutas
+  y registro de decisiones AI-01…AI-07), `PATRONES-UI-ADS.md` (patrones PA, antipatrones AP y lista de control) y
+  `AUDITORIA-UX-2026-12-01.md` (foto fechada del informe R4).
+- **Pruebas** `tests/ads-ux-navegacion.test.ts` (la tabla de rutas del documento coincide con las páginas reales; pestañas
+  que apuntan a rutas existentes; la pestaña marcada que declara el documento es la que ilumina `ads-tabs.tsx`; tipo de cada
+  ruta; migas con nombre salvo los siete tramos pendientes del piloto) y `tests/ads-ux-patrones.test.ts` (cero colores fijos;
+  trinquetes que no dejan crecer `Flash` local (15), formateadores locales (25), `confirm()` (33) ni `title` en elementos
+  HTML (7); los agentes no pueden escribir; la skill cabe en 500 líneas y cita sus referencias). Lo que depende del piloto
+  (cabecera de cuenta, migas sin «Detalle», «Volver a la cuenta», presupuesto de pantalla) va como `it.todo`.
+- **`CLAUDE.md`**: el auditor de UX entra en «Controles que sustituyen la revisión manual» para ramas que cambian pantallas de
+  Ads, y un párrafo presenta al arquitecto y al auditor (decisión 3; Enric lo ve antes de fusionar).
+
+**Siguiente:** fase B (evaluar al agente con 12 peticiones, con y sin el sistema) y fase D (piloto en la ficha de cuenta y en
+Hoy, con la regla de presupuesto de pantalla que diseñe Fable). Nada de este proyecto se fusiona ni se despliega sin que
+Enric lo vea (decisión 10). Documento de sesión: `docs/sessions/2026-12-01-02-ads-arquitecto-producto-fase-a.md`.
 
 ### 6.90 Google Ads · «Conectar con Google» (OAuth) y bloqueo de escrituras (30 nov 2026, migración aditiva 0098)
 
@@ -2845,6 +2878,7 @@ Cada uno con su nodo en el nivel 1 del Mapa Visual:
 - **Deuda técnica:** ver §16 (nodo propio en el mapa con sus 4 partidas).
 
 ## 18. Cronología de la construcción
+- **1 dic, Product Architect fase A** (rama `feature/ads-arquitecto-producto`, sin migración, sin fusionar): skill `/arquitecto-producto`, agentes `arquitecto-producto` y `auditor-ux`, regla por ruta, tres documentos de Ads y pruebas `tests/ads-ux-*` (§6.91). Ver `docs/sessions/2026-12-01-02-ads-arquitecto-producto-fase-a.md`.
 - **30 nov, Google Ads: «Conectar con Google» y bloqueo de escrituras** (rama `feature/ads-oauth`, migración 0098): OAuth propio con el correo de Enric, elección de cuentas de varias MCC, ningún cambio sin confirmación humana y la pausa automática pasa a propuesta (§6.90). Ver `docs/sessions/2026-11-30-20-ads-oauth.md`.
 - **29 nov, Google Ads: pestaña «Datos»** (rama `feature/ads-vista-datos`, sin migración): por días, campaña, acción y horas, con «Ver estos datos» desde los hallazgos (§6.89). Ver `docs/sessions/2026-11-29-23-ads-vista-datos.md`.
 - **29 nov, Google Ads: tanda 6 y lote final** (rama `feature/ads-fable-tanda6`, sin migración): subasta y G7 por regla, vista previa, día de la cuenta real, pulido, auditoría nueva y carga, encendido seguro de avisos y purgas apagadas (§6.88). Veredicto de Fable: listo para conectar la primera cuenta real. 1685 pruebas en serie. Ver `docs/sessions/2026-11-29-20-ads-t6-*.md`, `-21-ads-final-*.md` y `-21-ads-tanda6-integracion.md`.
@@ -3068,5 +3102,6 @@ Cada uno con su nodo en el nivel 1 del Mapa Visual:
 | **Batería de referencia de prompts** | `tests/ia-prompts-evals.test.ts`: 5 casos de `ops_note_to_requests` construidos con los clientes y miembros de la base (cliente por alias, fecha de la nota, dos encargos, responsable nombrado, tarea propia). Solo con `RUN_REAL_EVALS=true` (~0,20 $); `EVAL_PROMPT_FILE` prueba un prompt candidato sin guardarlo; nota mínima 1 por defecto. Comprobado: el prompt actual saca 1,00 y uno saboteado a propósito, 0,92 (suspende) | Evaluaciones antes de cambiar unas instrucciones | Hecho para un prompt (22 nov). **Desde el panel** (22 nov, 0059): pantalla del prompt con último examen, botón, examen del borrador e historial (`ai_prompt_evals`); etiqueta en la lista de prompts y aviso en el parte de Sistema si no está aprobado en su versión actual (§8). La prueba usa el mismo código (`lib/operaciones/prompt-evals.ts`) |
 | **Medición del agente en producción** | `ops_agent_actions` (§6.16): % de propuestas aprobadas a la primera por tipo; el piloto automático propone subir a autónomo (≥ 95 % con 30+ decisiones) y baja solo a «con aprobación» si cae del 80 % (§6.20); calidad del estratega (§6.25); «me sirve» en las dudas del equipo (§6.30) | Medición continua con la decisión humana (no sustituye a la batería: mide después, no antes) | Hecho |
 | **Registro de errores y Técnico** | Todo fallo a `sys_error_*`, aviso y diagnóstico de solo lectura (§6.26) | Reproducir un fallo (en parte: diagnostica leyendo el código, no lo reproduce) | Hecho. Lanzar los escenarios existentes desde el Técnico, sin construir |
+| **Arquitecto de producto y auditor de UX (Ads)** | Skill `/arquitecto-producto`, agentes `arquitecto-producto` y `auditor-ux` (solo lectura) y regla `.claude/rules/ads-ui.md` orientan; `tests/ads-ux-navegacion.test.ts` y `tests/ads-ux-patrones.test.ts` imponen lo objetivo (mapa de rutas contra el código, colores, trinquetes) (§6.91) | Revisión independiente de la experiencia | Fase A hecha (1 dic); piloto pendiente |
 
 **Lo que no se ha aplicado a propósito** (tiene sentido en un laboratorio con muchos ingenieros y tokens sin límite, no aquí): prohibir `useEffect` o los comentarios, reescribir la aplicación en un directorio por funcionalidad, evaluar las instrucciones con decenas de agentes en paralelo y fusionar cambios sin revisión humana. La autonomía sube por escalones a medida que existen las barreras que la sostienen.
