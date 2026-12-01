@@ -10,6 +10,9 @@
 // Sin importaciones ni servidor: lo usan las pantallas (también de cliente), los textos y las pruebas. Las CLAVES que se
 // guardan o se envían al servidor no cambian: aquí solo están los textos.
 
+/** Frase unica de seguridad: una sola redaccion en todas las pantallas de Google Ads. */
+export const SAFETY_NOTE = 'La herramienta no cambia nada en Google Ads sin que una persona lo confirme.';
+
 // --- Palabras ---------------------------------------------------------------------------------------------------------
 
 export const WORD = {

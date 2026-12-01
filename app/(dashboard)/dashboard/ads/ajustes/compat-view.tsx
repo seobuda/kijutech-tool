@@ -95,7 +95,7 @@ export function CompatView({ compat, accounts, simulated }: { compat: CompatStat
           className="m-5"
           icon={FlaskConical}
           title="La sonda aún no se ha pasado"
-          description={accounts.length ? 'Pulsa «Pasar la sonda» para comprobar que Google acepta todas las consultas.' : 'Se pasa sola cuando llegue la primera cuenta de la MCC (guarda la credencial, prueba la conexión y activa la descarga).'}
+          description={accounts.length ? 'Pulsa «Pasar la sonda» para comprobar que Google acepta todas las consultas.' : 'Se pasa sola cuando llegue la primera cuenta (conecta con Google, elige las cuentas y activa la descarga).'}
         />
       ) : (
         <>

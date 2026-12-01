@@ -46,8 +46,8 @@ export default async function AdsCarteraPage() {
         <EmptyState
           icon={Megaphone}
           title="Aún no hay cuentas seguidas"
-          description={coverage.configured ? 'Cuando la descarga traiga las cuentas de la MCC aparecerán aquí, una por fila.' : 'Google Ads aún no está conectado.'}
-          action={isAdmin ? <Button asChild><Link href="/dashboard/ads/ajustes">Ir a Ajustes de Google Ads</Link></Button> : <Button asChild variant="outline"><Link href="/dashboard/ads">Volver a Hoy</Link></Button>}
+          description={coverage.configured ? 'Cuando la descarga traiga las cuentas elegidas aparecerán aquí, una por fila.' : 'Google Ads aún no está conectado: conéctalo con Google.'}
+          action={isAdmin ? <Button asChild><Link href="/dashboard/ads/ajustes/conexion">{coverage.configured ? 'Revisar la conexión' : 'Conectar con Google'}</Link></Button> : <Button asChild variant="outline"><Link href="/dashboard/ads">Volver a Hoy</Link></Button>}
         />
       ) : (
         <Section title={`${rows.length} cuenta${rows.length > 1 ? 's' : ''}`} description={`${coverage.headline}${currencies.length > 1 ? ` Hay cuentas en ${currencies.join(', ')}: cada cifra va en la moneda de su cuenta y no se suman.` : ''} Ritmo: proyección a fin de mes frente al presupuesto acordado o, sin acuerdo, la suma de presupuestos diarios. «Sale en»: de cada 100 búsquedas en las que la cuenta podía salir en Búsqueda (30 días), en cuántas salió.`}>
