@@ -124,9 +124,22 @@ function bandWord(b: TodayBand, n: number, waitApproval = false): string {
   }
 }
 
+/**
+ * A dónde va un hallazgo tras responderlo (piloto, F1): «el cliente lo quiere» y «no es un problema» lo descartan (queda en
+ * «Cerrados» de la ficha); el resto lo deja en «En espera» (esperando, en seguimiento o pospuesto).
+ */
+export function responseDestination(key: ResponseKey): 'descartado' | 'espera' {
+  return key === 'cliente_lo_quiere' || key === 'no_es_problema' ? 'descartado' : 'espera';
+}
+
 /** Bandas de la vista «Por hacer» de Hoy (piloto PA-PRES-01), en orden. «Esperando» y «En seguimiento» van a «En espera». */
 export const HACER_BANDS = ['urgente', 'vencido', 'por_decidir', 'tareas', 'lotes'] as const satisfies readonly TodayBand[];
 export const ESPERA_BANDS = ['esperando', 'seguimiento'] as const satisfies readonly TodayBand[];
+
+/** Cuentas sin vigilar: cuentas distintas con alguna descarga nuestra caída (pestaña Técnico, titular y su bloque, F3). */
+export function technicalAccountCount(technical: { id: string; accountId: string | null }[]): number {
+  return new Set(technical.map((f) => f.accountId ?? f.id)).size;
+}
 
 /**
  * Recuentos de las pestañas de vista de Hoy (piloto PA-PRES-01): cada uno es la suma de las bandas que pinta su vista.

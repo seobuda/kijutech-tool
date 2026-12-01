@@ -10,8 +10,9 @@ import { useEffect, useState, useTransition } from 'react';
 import { CircleCheck, RotateCcw, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { reopenAdsFindingAction } from '@/lib/ads/actions';
+import { responseDestination, type ResponseKey } from '@/lib/ads/hoy-cartera';
 
-type Moved = { id: string; title: string; label: string };
+type Moved = { id: string; title: string; label: string; key: ResponseKey };
 
 export function MovedNotice({ esperaHref }: { esperaHref: string }) {
   const router = useRouter();
@@ -32,6 +33,8 @@ export function MovedNotice({ esperaHref }: { esperaHref: string }) {
   }, []);
 
   if (!moved) return null;
+  // F1: el aviso dice a dónde ha ido de verdad (descartar no lo deja en «En espera»).
+  const descartado = responseDestination(moved.key) === 'descartado';
   const undo = () =>
     start(async () => {
       const r = await reopenAdsFindingAction(moved.id);
@@ -41,14 +44,21 @@ export function MovedNotice({ esperaHref }: { esperaHref: string }) {
       } else setError(r.error);
     });
   return (
-    <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border bg-success-soft px-4 py-2.5 text-sm">
+    // F2: fijo bajo la cabecera de la aplicación (sticky) y opaco, para que se vea aunque se responda una tarjeta de abajo.
+    <div role="status" className="sticky top-16 z-20 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border bg-card px-4 py-2.5 text-sm shadow-sm">
       <CircleCheck className="size-4 shrink-0 text-success" aria-hidden />
-      <span className="min-w-0 flex-1">
-        «{moved.title}»: marcado como {moved.label.toLowerCase()}. Si sale de esta vista, está en En espera.
-      </span>
-      <Link className="font-medium underline-offset-2 hover:underline" href={esperaHref}>
-        Ver
-      </Link>
+      {descartado ? (
+        <span className="min-w-0 flex-1">«{moved.title}»: descartado: no se volverá a avisar de esta causa. Queda en «Cerrados» de la ficha de la cuenta.</span>
+      ) : (
+        <>
+          <span className="min-w-0 flex-1">
+            «{moved.title}»: marcado como {moved.label.toLowerCase()}. Ahora está en En espera.
+          </span>
+          <Link className="font-medium underline-offset-2 hover:underline" href={esperaHref}>
+            Ver
+          </Link>
+        </>
+      )}
       <Button type="button" size="sm" variant="outline" onClick={undo} disabled={pending}>
         <RotateCcw aria-hidden /> Deshacer
       </Button>

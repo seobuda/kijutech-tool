@@ -5,7 +5,7 @@ import { EmptyState, PageContainer, PageHeader } from '@/components/ui/page';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { todayView } from '@/lib/ads/views';
 import { shadowBadge } from '@/lib/ads/diagnosis-views';
-import { coverageLine, HACER_BANDS, hoyTabCounts, todayCounts, todayHeadline } from '@/lib/ads/hoy-cartera';
+import { coverageLine, HACER_BANDS, hoyTabCounts, technicalAccountCount, todayCounts, todayHeadline } from '@/lib/ads/hoy-cartera';
 import { GLOSSARY, SAFETY_NOTE, HEALTH_LABEL as HEALTH_WORD, ownSourcesDownText, SHADOW } from '@/lib/ads/glossary';
 import { hoyHref, HOY_VISTAS, parseVista, visibleVistas } from '@/lib/ads/vistas';
 import { canApproveAdsTasks, filterTodayView, myFindingIds, tasksTodayView } from '@/lib/ads/avisos-views';
@@ -43,7 +43,7 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
   // B1 (Fable, tanda 4): con «Solo lo mío» las tareas por aprobar (que son de todos) no cuentan ni se pintan.
   const counts = todayCounts(view, mine ? 0 : proposals.length);
   const headline = todayHeadline(counts, { checked: coverage.checked, total: coverage.total, evaluated: Boolean(view.evaluatedAt), mine: Boolean(mine), blindRules: view.unchecked.accounts, canApprove });
-  const technicalAccounts = new Set(view.technical.map((f) => f.accountId ?? f.id)).size;
+  const technicalAccounts = technicalAccountCount(view.technical);
   const tabCounts = hoyTabCounts(counts, { mine: Boolean(mine), technical: technicalAccounts });
   const unchecked = coverage.accounts.filter((a) => !a.checked);
   const ctx: CardCtx = { canEdit, proposed: mine ? [] : proposals.map((p) => p.findingId), mio, detalle };

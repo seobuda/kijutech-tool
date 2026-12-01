@@ -23,6 +23,8 @@ import { AccountIdCopy } from './account-id-copy';
 import { GoldenFromFinding } from './golden-cases';
 
 const SEVERITY_TONE = { alta: 'danger', media: 'warning', baja: 'neutral' } as const;
+// Piloto (F9): la gravedad también en texto (para lectores de pantalla), no solo en el color de la insignia.
+const SEVERITY_WORD: Record<string, string> = { alta: 'alta', media: 'media', baja: 'baja' };
 
 // 5C (glosario y formato comunes): fechas, importes y nombres de las respuestas salen de lib/ads/format.ts y
 // lib/ads/glossary.ts. «Para que lo sepas» lleva un solo botón, «Visto» (T2); si el hallazgo ya tiene una tarea propuesta
@@ -41,7 +43,7 @@ export function FindingCard({
   /** Paso 5: «Guardar como caso de oro» (también en los cerrados, que ya tienen desenlace). */
   canGolden?: boolean;
   /** 5C: tarea propuesta pendiente de aprobar para este hallazgo (`href` lleva a «Tareas por aprobar»). */
-  proposal?: { href: string } | null;
+  proposal?: { href: string; away?: boolean } | null;
   /**
    * Piloto PA-PRES-01 (G1): la tarjeta nace en una fila (tipo, título, cuenta, dinero en riesgo y días) y se despliega en el
    * sitio con un clic o Intro. Desplegada es la tarjeta de siempre. Solo se pliega si lo pide quien la usa, y nunca con una
@@ -76,7 +78,7 @@ export function FindingCard({
         setUntil('');
         // Piloto PA-PRES-01 (I5): la tarjeta respondida puede irse a otra vista (En espera); el aviso de la página
         // (MovedNotice) lo dice con «Ver» y «Deshacer».
-        window.dispatchEvent(new CustomEvent('ads:hallazgo-respondido', { detail: { id: f.id, title: f.title, label: buttonLabel(key) } }));
+        window.dispatchEvent(new CustomEvent('ads:hallazgo-respondido', { detail: { id: f.id, title: f.title, label: buttonLabel(key), key } }));
         router.refresh();
       } else setMsg({ ok: false, text: r.error });
     });
@@ -105,8 +107,14 @@ export function FindingCard({
       <article className="rounded-lg border bg-card">
         <button type="button" aria-expanded={false} onClick={() => setExpanded(true)} className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2.5 text-left text-sm hover:bg-muted/50">
           <ChevronDown className="size-4 shrink-0 -rotate-90 text-muted-foreground" aria-hidden />
-          <Badge tone={SEVERITY_TONE[f.severity as keyof typeof SEVERITY_TONE] ?? 'neutral'}>{f.kindLabel}</Badge>
+          <Badge tone={SEVERITY_TONE[f.severity as keyof typeof SEVERITY_TONE] ?? 'neutral'}>
+            <span className="sr-only">gravedad {SEVERITY_WORD[f.severity] ?? f.severity}: </span>
+            {f.kindLabel}
+          </Badge>
           {f.overdue && <Badge tone="danger">Vencido</Badge>}
+          {/* F8: «no comprobado no es bien» y la tarea propuesta, también con la tarjeta plegada. */}
+          {f.uncheckedSince && live && <Badge tone="warning">sin comprobar</Badge>}
+          {proposal && live && <Badge tone="info">tarea propuesta</Badge>}
           <span className="min-w-0 flex-1 font-medium text-pretty">{f.title}</span>
           <span className="text-xs text-muted-foreground">
             {[showAccount ? f.accountName : null, f.campaignName, f.exposure !== null ? `${money(f.exposure, f.currency)}/día en riesgo` : null, f.daysOpen === 0 ? 'abierto hoy' : `${f.daysOpen} día${f.daysOpen > 1 ? 's' : ''}`].filter(Boolean).join(' · ')}
@@ -126,7 +134,10 @@ export function FindingCard({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
-            <Badge tone={SEVERITY_TONE[f.severity as keyof typeof SEVERITY_TONE] ?? 'neutral'}>{f.kindLabel}</Badge>
+            <Badge tone={SEVERITY_TONE[f.severity as keyof typeof SEVERITY_TONE] ?? 'neutral'}>
+            <span className="sr-only">gravedad {SEVERITY_WORD[f.severity] ?? f.severity}: </span>
+            {f.kindLabel}
+          </Badge>
             {f.fyi && <Badge tone="info">Para que lo sepas</Badge>}
             {f.recipient === 'tecnico' && <Badge tone="outline">Responsable técnico</Badge>}
             {f.overdue && <Badge tone="danger">Vencido</Badge>}
@@ -177,9 +188,9 @@ export function FindingCard({
       {f.related.length > 0 && <p className="mt-2 text-xs text-muted-foreground">También visto (queda dentro de este, que manda): {f.related.join(' · ')}</p>}
       {proposal && live && (
         <p className="mt-2 text-xs">
-          <a className="font-medium text-foreground underline underline-offset-2" href={proposal.href}>
-            Tarea propuesta, pendiente de aprobar ↓
-          </a>{' '}
+          <Link className="font-medium text-foreground underline underline-offset-2" href={proposal.href}>
+            Tarea propuesta, pendiente de aprobar {proposal.away ? '→ Por hacer' : '↓'}
+          </Link>{' '}
           <span className="text-muted-foreground">(al aprobarla se crea en ClickUp; no hace falta «Crear tarea…» otra vez)</span>
         </p>
       )}

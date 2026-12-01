@@ -13,6 +13,7 @@ import type { TaskProposalView } from '@/lib/ads/avisos-views';
 import { changeLabel, HEALTH_LABEL as HEALTH_WORD, SHADOW } from '@/lib/ads/glossary';
 import { when } from '@/lib/ads/format';
 import { hoyHref } from '@/lib/ads/vistas';
+import { technicalAccountCount } from '@/lib/ads/hoy-cartera';
 import { Block } from './block';
 import { Explain } from './explain';
 import { FindingCard } from './finding-card';
@@ -37,12 +38,13 @@ export type CardCtx = { canEdit: boolean; proposed: string[]; mio: boolean; deta
  */
 export const DECIDIR_COMPACTO = true;
 
-function cardOf(ctx: CardCtx, compact = false) {
+function cardOf(ctx: CardCtx, compact = false, away = false) {
   const proposed = new Set(ctx.proposed);
   // #tareas absoluto: «Para ti» y el aviso enlazan a /dashboard/ads#tareas, que cae en esta vista (la de por defecto).
-  const href = hoyHref('hacer', { mio: ctx.mio, hash: 'tareas' });
+  // F10: conserva «Solo lo mío» y «Desplegar todas»; fuera de «Por hacer» el enlace dice que cambia de vista.
+  const href = hoyHref('hacer', { mio: ctx.mio, detalle: ctx.detalle, hash: 'tareas' });
   return function Card(f: FindingView) {
-    return <FindingCard key={f.id} f={f} canEdit={ctx.canEdit} proposal={proposed.has(f.id) ? { href } : null} compact={compact && !ctx.detalle} />;
+    return <FindingCard key={f.id} f={f} canEdit={ctx.canEdit} proposal={proposed.has(f.id) ? { href, away } : null} compact={compact && !ctx.detalle} />;
   };
 }
 
@@ -175,7 +177,7 @@ export function HacerView({ view, decideTotal, proposals, canApprove, mine, tota
 // --- En espera ----------------------------------------------------------------------------------------------------------
 
 export function EsperaView({ waiting, following, ctx }: { waiting: FindingView[]; following: FindingView[]; ctx: CardCtx }) {
-  const card = cardOf(ctx, true);
+  const card = cardOf(ctx, true, true);
   if (!waiting.length && !following.length) return <BackToHacer text="Nada esperando a terceros ni pendiente de confirmar." mio={ctx.mio} />;
   return (
     <>
@@ -252,7 +254,9 @@ export function ActividadView({ changes, diag, mio }: { changes: TodayView['chan
 // --- Técnico (solo administración) -----------------------------------------------------------------------------------------
 
 export function TecnicoView({ coverage, technical, ctx }: { coverage: TodayView['coverage']; technical: FindingView[]; ctx: CardCtx }) {
-  const card = cardOf(ctx);
+  const card = cardOf(ctx, false, true);
+  // F3: el mismo número que la pestaña y el titular (cuentas, no hallazgos).
+  const accounts = technicalAccountCount(technical);
   return (
     <>
       <Block id="descarga">
@@ -263,7 +267,12 @@ export function TecnicoView({ coverage, technical, ctx }: { coverage: TodayView[
         </div>
       </Block>
       <Block id="tecnico">
-        <Section title={`Descargas nuestras caídas (${technical.length})`} actions={<What>Mientras una descarga nuestra falla, esa cuenta no se vigila y sus reglas dicen «no comprobado». El detalle por cuenta está en Cartera y en Ajustes.</What>}>
+        <Section title={`Cuentas sin vigilar (${accounts})`} actions={<What>Mientras una descarga nuestra falla, esa cuenta no se vigila y sus reglas dicen «no comprobado». El detalle por cuenta está en Cartera y en Ajustes.</What>}>
+          {accounts !== technical.length && (
+            <p className="mb-3 text-sm text-muted-foreground">
+              {technical.length} descarga{technical.length === 1 ? '' : 's'} caída{technical.length === 1 ? '' : 's'} en {accounts} cuenta{accounts === 1 ? '' : 's'}.
+            </p>
+          )}
           {technical.length > 0 ? <div className="space-y-3">{technical.map(card)}</div> : <p className="text-sm text-muted-foreground">Ninguna descarga nuestra caída.</p>}
         </Section>
       </Block>

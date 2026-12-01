@@ -2,7 +2,7 @@
 // presentación de Hoy (U6), la tarjeta (U8), Cartera (U9, U12), el resumen semanal por cuenta (P3) y el enlace a Google
 // Ads (G4, aún sin verificar). Sin base de datos.
 import { describe, expect, it } from 'vitest';
-import { activeFilters, coverageLine, dataFreshness, EMPTY_FILTER, ESPERA_BANDS, filterPortfolio, HACER_BANDS, hoyTabCounts, normalizeSearch, RESPONSE_OPTIONS, TODAY_ORDER, todayCounts, todayHeadline, weekSummaryRows, whenEs } from '@/lib/ads/hoy-cartera';
+import { activeFilters, coverageLine, dataFreshness, EMPTY_FILTER, ESPERA_BANDS, filterPortfolio, HACER_BANDS, hoyTabCounts, normalizeSearch, responseDestination, technicalAccountCount, RESPONSE_OPTIONS, TODAY_ORDER, todayCounts, todayHeadline, weekSummaryRows, whenEs } from '@/lib/ads/hoy-cartera';
 import { adsDeepLink, customerIdLabel, DEEP_LINK_VERIFIED } from '@/lib/ads/links';
 import { weeklyLines, type WeekAccount } from '@/lib/ads/revision-rules';
 
@@ -122,6 +122,20 @@ describe('Piloto PA-PRES-01: recuentos de las pestañas de vista de Hoy (CA2)', 
     expect(hoyTabCounts(todayCounts(view, 0), { technical: 2 }).tecnico).toBe(2);
     const empty = { urgent: L(0), overdue: L(0), decide: { decisions: L(0), fyi: L(0), below: L(0) }, lots: L(0), waiting: L(0), following: L(0) };
     expect(hoyTabCounts(todayCounts(empty, 0))).toEqual({ hacer: 0, espera: 0, tecnico: 0 });
+  });
+});
+
+describe('Piloto (supervisión F1 y F3): a dónde va un hallazgo respondido y cuentas sin vigilar', () => {
+  it('«el cliente lo quiere» y «no es un problema» lo descartan; el resto lo deja en «En espera»', () => {
+    for (const o of RESPONSE_OPTIONS) expect(responseDestination(o.key), o.key).toBe(o.key === 'cliente_lo_quiere' || o.key === 'no_es_problema' ? 'descartado' : 'espera');
+  });
+  it('técnico cuenta cuentas distintas, no hallazgos, y es el número de la pestaña (CA2)', () => {
+    const tech = [{ id: 'a', accountId: 'c1' }, { id: 'b', accountId: 'c1' }, { id: 'c', accountId: 'c2' }, { id: 'd', accountId: null }];
+    expect(technicalAccountCount(tech)).toBe(3);
+    expect(technicalAccountCount([])).toBe(0);
+    const L = (n: number) => ({ length: n });
+    const empty = { urgent: L(0), overdue: L(0), decide: { decisions: L(0), fyi: L(0), below: L(0) }, lots: L(0), waiting: L(0), following: L(0) };
+    expect(hoyTabCounts(todayCounts(empty, 0), { technical: technicalAccountCount(tech) }).tecnico).toBe(3);
   });
 });
 
