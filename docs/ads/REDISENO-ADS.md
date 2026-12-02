@@ -202,3 +202,42 @@ y las migas.
 | E7 | Rendimiento (con Datos y Términos dentro) y «¿Por qué?» por palabra, dispositivo y red | Tanda 3 |
 | E8 | Cartera densa | Tanda 4 |
 | E9 | Chat experto | Tanda 5 |
+
+## 10. E9 · Chat experto: propuesta (protocolo de decisión, 2 dic 2026)
+
+**Objetivo final:** que Eury (y Enric) pregunten a la cuenta en lenguaje natural («¿por qué ha subido el CPL esta semana?»,
+«¿qué palabra pauso?») y reciban la respuesta de un experto que **solo cita cifras ya calculadas por el código**, con el
+formato conclusión → cifras → lo que ayuda → lo que resta → advertencia. Nunca escribe en Google Ads.
+
+**Tres puntos de vista:**
+- *Arquitecto:* reutilizar la capacidad `agentChat` del núcleo (la usa el Jefe SEO, `lib/seo/jefe-actions.ts`): hilo por
+  cuenta `ads:<accountId>` fijado por el servidor, historial, cola y tope ya hechos. El módulo Ads solo publica herramientas
+  de lectura en el registro del núcleo (como `ads_preguntar_cuenta`, `lib/ads/plan-tool.ts`) y el módulo Agentes declara el
+  agente por nombre (como `jefe_seo`); ningún módulo importa a otro.
+- *Especialista de Google Ads:* las preguntas de Eury son de diagnóstico; las respuestas buenas ya existen en el código
+  (`whyExplain`, `periodBrief`, `FINDING_GUIDE`, `perfView`). El modelo debe usar esas piezas, no recalcular ni inventar
+  causas, y decir «no se puede saber con estos datos» cuando toque (umbral de ruido, días sin datos, consultas sin verificar).
+- *Seguridad y costes:* solo herramientas de lectura acotadas a la cuenta del hilo (el modelo no puede pedir otra cuenta);
+  tope mensual compartido con el de IA de Google Ads (`aiMonthlyCapUsd`, 25 $), comprobado antes de enviar; permiso `edit`
+  (Eury es editora; un lector no gasta IA); cifras de cuentas simuladas marcadas como tales.
+
+**Alternativas:**
+
+| Alternativa | Coste | Riesgo | Esfuerzo | Qué se pierde |
+|---|---|---|---|---|
+| A · No hacer chat (las reglas ya explican: «En pocas palabras», «¿por qué?», guía de cada hallazgo) | 0 $ | nulo | 0 | las preguntas libres; el «experto que explica» se queda en lo previsto |
+| B · Usar lo que ya hay: el agente principal por Telegram con `ads_preguntar_cuenta` | ~0 | bajo | mínimo | sin contexto de pantalla; la herramienta solo trae la revisión de planificación; Eury trabaja en la web |
+| C · **Propuesta:** panel «Pregunta al experto» en el Resumen de la cuenta sobre `agentChat`, agente `experto_ads` con 4 herramientas de lectura nuevas (resumen del periodo, «¿por qué?», rendimiento por nivel, hallazgos abiertos con su guía) + `ads_preguntar_cuenta` + `buscar_conocimiento` | ~0,05-0,15 $ por pregunta (Sonnet 5.5) | medio (alucinación acotada por herramientas y formato) | 1 etapa | — |
+| D · Llamada directa a `callAI` por pregunta, sin agente | similar | más alto (sin historial ni herramientas: hay que meter todo en el prompt) | similar | reutilización, historial, cola |
+
+**Hipótesis:** C con Sonnet 5.5 (no Opus: la tarea es explicar cifras ya calculadas, no planificar; menos coste y latencia),
+máximo 4.000 tokens de salida, solo lectura, permiso `edit`, tope de IA de Ads y prompt con examen antes de activarse
+(regla de CLAUDE.md). Apagado por defecto hasta pasar el examen, como el redactor de anuncios (`drafterGate`).
+
+**Cuestionada tres veces:**
+1. *¿Cumple el objetivo final?* Sí si el modelo no puede salirse de las cifras: las herramientas devuelven texto con fecha y
+   periodo explícitos, y el examen comprueba que no inventa cifras ni causas.
+2. *¿Coste oculto a semanas vista?* El historial del hilo crece y encarece cada turno: limitar el historial que se envía
+   (lo hace `agentChat`) y el tope mensual corta. Mantener el examen cuando cambien las herramientas.
+3. *¿Hay algo que ya tenemos y no usamos?* Sí: `ads_preguntar_cuenta` y `buscar_conocimiento`; se reutilizan. Y las reglas
+   (A) siguen siendo lo primero que se ve: el chat es para lo que no cubren.
