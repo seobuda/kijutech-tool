@@ -200,7 +200,7 @@ export async function expertHistory(tenantId: string, accountId: string, limit =
 
 export type ExpertUsage = {
   gate: ExpertGate;
-  month: { total: number; ia: number; plantilla: number; sinVista: number; error: number; costUsd: number; capUsd: number };
+  month: { total: number; ia: number; plantilla: number; sinVista: number; error: number; enCurso: number; costUsd: number; capUsd: number; chatCapUsd: number };
   /** Preguntas preestablecidas más usadas este mes (id del catálogo → veces). */
   topPresets: { text: string; n: number }[];
   /** Lo que no supo responder (últimos 30 días): de aquí salen las vistas nuevas. */
@@ -223,7 +223,7 @@ export async function expertUsage(tenantId: string, now = new Date()): Promise<E
     db
       .select({ text: adsExpertQuestions.text, section: adsExpertQuestions.section, account: adsAccounts.name, createdAt: adsExpertQuestions.createdAt })
       .from(adsExpertQuestions)
-      .leftJoin(adsAccounts, eq(adsAccounts.id, adsExpertQuestions.accountId))
+      .leftJoin(adsAccounts, and(eq(adsAccounts.id, adsExpertQuestions.accountId), eq(adsAccounts.tenantId, tenantId)))
       .where(and(eq(adsExpertQuestions.tenantId, tenantId), eq(adsExpertQuestions.status, 'sin_vista'), gte(adsExpertQuestions.createdAt, new Date(now.getTime() - 30 * 86_400_000))))
       .orderBy(desc(adsExpertQuestions.createdAt))
       .limit(50)
@@ -239,8 +239,10 @@ export async function expertUsage(tenantId: string, now = new Date()): Promise<E
       plantilla: sum((r) => r.status === 'respondida' && r.mode === 'plantilla'),
       sinVista: sum((r) => r.status === 'sin_vista'),
       error: sum((r) => r.status === 'error'),
+      enCurso: sum((r) => r.status === 'pendiente'),
       costUsd: cost,
-      capUsd
+      capUsd,
+      chatCapUsd: capUsd * EXPERT_CAP_SHARE
     },
     topPresets: [...presets.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id, n]) => ({ text: questionById(id)?.text ?? id, n })),
     unanswered: unanswered.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }))

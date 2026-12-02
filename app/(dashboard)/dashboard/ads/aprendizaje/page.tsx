@@ -83,14 +83,18 @@ export default async function AdsLearningPage() {
               {expert.gate.mode === 'real' ? <Badge tone="success">IA encendida</Badge> : <Badge tone="warning">Sin IA: responde la plantilla</Badge>}
               {expert.gate.reason && <span className="text-muted-foreground">{expert.gate.reason}.</span>}
             </p>
-            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <p className="text-xs text-muted-foreground">
+              El chat puede gastar como mucho {eur(expert.month.chatCapUsd)} $ al mes: su parte de los {eur(expert.month.capUsd)} $ del tope de IA de Google Ads (el resto queda para el juez de términos y el redactor).
+            </p>
+            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
               {[
                 ['Preguntas', String(expert.month.total)],
                 ['Redactadas por IA', String(expert.month.ia)],
                 ['Sin IA (plantilla)', String(expert.month.plantilla)],
                 ['Sin vista', String(expert.month.sinVista)],
                 ['Con error', String(expert.month.error)],
-                ['Gasto del chat', `${eur(expert.month.costUsd)} $ de ${eur(expert.month.capUsd / 2)} $`]
+                ['En curso', String(expert.month.enCurso)],
+                ['Gasto del chat', `${eur(expert.month.costUsd)} $ de ${eur(expert.month.chatCapUsd)} $`]
               ].map(([k, val]) => (
                 <div key={k} className="rounded-lg border px-3 py-2">
                   <dt className="text-xs text-muted-foreground">{k}</dt>
