@@ -110,7 +110,7 @@ export async function chatWithAgentAction(agentId: string, text: string): Promis
       maxTokens: agent.kind === 'subagente' ? 8000 : 4096
     });
     await addMessage({ tenantId: user.tenantId, conversationId: conv.id, role: 'assistant', content: run.text, toolCalls: run.toolCalls.length ? run.toolCalls : null, costUsd: run.costUsd });
-    return { ok: true, reply: run.text, tools: run.toolCalls.map((t) => `${t.name}${t.proposed ? ' (propuesta)' : t.ok ? '' : ' (falló)'}`), costUsd: run.costUsd };
+    return { ok: true, reply: run.text, tools: run.toolCalls.map((t) => `${t.name}${t.proposed ? ' (propuesta)' : t.ok ? '' : t.needsInput ? ' (pide un dato)' : ' (falló)'}`), costUsd: run.costUsd };
   } catch (e) {
     return { ok: false, error: publicError(e, 'El agente no ha podido responder') };
   }

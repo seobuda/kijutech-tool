@@ -74,7 +74,7 @@ async function history(tenantId: string, agentKey: string, thread: string, limit
     content: m.content,
     createdAt: m.createdAt.toISOString(),
     costUsd: m.costUsd != null ? Number(m.costUsd) : null,
-    tools: Array.isArray(m.toolCalls) ? (m.toolCalls as { name: string; ok: boolean; proposed?: boolean }[]).map((t) => `${t.name}${t.proposed ? ' (propuesta)' : t.ok ? '' : ' (falló)'}`) : []
+    tools: Array.isArray(m.toolCalls) ? (m.toolCalls as { name: string; ok: boolean; proposed?: boolean; needsInput?: boolean }[]).map((t) => `${t.name}${t.proposed ? ' (propuesta)' : t.ok ? '' : t.needsInput ? ' (pide un dato)' : ' (falló)'}`) : []
   }));
   return { messages, busy: await busy(tenantId, conv.id) };
 }
