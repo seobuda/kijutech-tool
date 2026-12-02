@@ -9,6 +9,8 @@ import { agencyView } from '@/lib/ads/plan-views';
 import { VERDICT_LABEL } from '@/lib/ads/plan-labels';
 import { usefulnessView } from '@/lib/ads/usefulness';
 import { UsefulnessView } from './usefulness-view';
+import { expertUsage } from '@/lib/ads/expert';
+import { day as fmtDay } from '@/lib/ads/format';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,10 +25,15 @@ export default async function AdsLearningPage() {
   const user = await requirePagePermission('view');
   const isAdmin = (await checkPermission('admin')).ok;
   // Revisor: si la tasa de útiles falla, el resto de Aprendizaje se enseña igual.
-  const [v, useful] = await Promise.all([
+  const [v, useful, expert] = await Promise.all([
     agencyView(user.tenantId, isAdmin),
     usefulnessView(user.tenantId).catch((e) => {
       console.error('[ads] tasa de avisos útiles:', e instanceof Error ? e.message : e);
+      return null;
+    }),
+    // E9d: si falla, el resto de Aprendizaje se enseña igual.
+    expertUsage(user.tenantId).catch((e) => {
+      console.error('[ads] uso de «Pregunta a la IA»:', e instanceof Error ? e.message : e);
       return null;
     })
   ]);
@@ -62,6 +69,67 @@ export default async function AdsLearningPage() {
         description="Qué parte de cada aviso sirvió de verdad, según lo que respondió la gente. Si un aviso es ruidoso, se propone un umbral más callado; lo aprueba una persona de administración, nunca cambia solo."
       >
         {useful ? <UsefulnessView view={useful} isAdmin={isAdmin} /> : <p className="text-sm text-destructive">No se pudo calcular la tasa de avisos útiles ahora mismo (detalle en el registro). Recarga en un momento.</p>}
+      </Section>
+
+      <Section
+        title="«Pregunta a la IA»: qué se pregunta y qué no sabe responder"
+        description="Este mes. Lo que no supo responder (últimos 30 días) dice qué vista o qué palabras faltan en el catálogo. Las cifras de las respuestas las calcula siempre el código."
+      >
+        {!expert ? (
+          <p className="text-sm text-destructive">No se pudo leer el uso del chat ahora mismo (detalle en el registro). Recarga en un momento.</p>
+        ) : (
+          <div className="space-y-4 text-sm">
+            <p className="flex flex-wrap items-center gap-2">
+              {expert.gate.mode === 'real' ? <Badge tone="success">IA encendida</Badge> : <Badge tone="warning">Sin IA: responde la plantilla</Badge>}
+              {expert.gate.reason && <span className="text-muted-foreground">{expert.gate.reason}.</span>}
+            </p>
+            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+              {[
+                ['Preguntas', String(expert.month.total)],
+                ['Redactadas por IA', String(expert.month.ia)],
+                ['Sin IA (plantilla)', String(expert.month.plantilla)],
+                ['Sin vista', String(expert.month.sinVista)],
+                ['Con error', String(expert.month.error)],
+                ['Gasto del chat', `${eur(expert.month.costUsd)} $ de ${eur(expert.month.capUsd / 2)} $`]
+              ].map(([k, val]) => (
+                <div key={k} className="rounded-lg border px-3 py-2">
+                  <dt className="text-xs text-muted-foreground">{k}</dt>
+                  <dd className="text-base font-semibold tabular-nums">{val}</dd>
+                </div>
+              ))}
+            </dl>
+            {expert.topPresets.length > 0 && (
+              <div>
+                <h3 className="mb-1 text-xs font-medium text-muted-foreground">Preguntas preestablecidas más usadas</h3>
+                <ul className="space-y-0.5">
+                  {expert.topPresets.map((q) => (
+                    <li key={q.text} className="flex justify-between gap-3">
+                      <span>{q.text}</span>
+                      <span className="tabular-nums text-muted-foreground">{q.n}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <div>
+              <h3 className="mb-1 text-xs font-medium text-muted-foreground">Lo que no supo responder (últimos 30 días)</h3>
+              {expert.unanswered.length ? (
+                <ul className="divide-y rounded-lg border">
+                  {expert.unanswered.map((q, i) => (
+                    <li key={i} className="flex flex-wrap justify-between gap-x-3 px-3 py-2">
+                      <span className="min-w-0">«{q.text}»</span>
+                      <span className="text-xs text-muted-foreground">
+                        {q.account ?? 'cuenta'} · {q.section} · {fmtDay(q.createdAt)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-muted-foreground">Nada todavía: todas las preguntas han encontrado su vista.</p>
+              )}
+            </div>
+          </div>
+        )}
       </Section>
 
       <Section title="Memoria de resultados por tipo de acción" description="Solo resultados medidos de los últimos 12 meses. Con estos volúmenes, «no concluyente» será lo más frecuente, y se dice. Nunca deja de proponer algo por esto: solo lo enseña junto a la propuesta.">

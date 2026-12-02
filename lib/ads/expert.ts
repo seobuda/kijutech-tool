@@ -11,7 +11,7 @@ import 'server-only';
 //       se enseña la plantilla (nunca una cifra sin verificar).
 import { and, count, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { adsExpertQuestions, aiJobs, aiPromptEvals, aiPrompts } from '@/lib/db/schema';
+import { adsAccounts, adsExpertQuestions, aiJobs, aiPromptEvals, aiPrompts } from '@/lib/db/schema';
 import { callAI, getPrompt } from '@/lib/ai/gateway';
 import { evalState } from '@/lib/ai/prompt-evals';
 import { reportError } from '@/lib/core/errors';
@@ -196,6 +196,55 @@ export async function expertQuestion(tenantId: string, accountId: string, id: st
 export async function expertHistory(tenantId: string, accountId: string, limit = 20, now = new Date()): Promise<ExpertQuestionView[]> {
   const rows = await db.select().from(adsExpertQuestions).where(and(eq(adsExpertQuestions.tenantId, tenantId), eq(adsExpertQuestions.accountId, accountId))).orderBy(desc(adsExpertQuestions.createdAt)).limit(limit);
   return rows.map((r) => toView(r, now));
+}
+
+export type ExpertUsage = {
+  gate: ExpertGate;
+  month: { total: number; ia: number; plantilla: number; sinVista: number; error: number; costUsd: number; capUsd: number };
+  /** Preguntas preestablecidas más usadas este mes (id del catálogo → veces). */
+  topPresets: { text: string; n: number }[];
+  /** Lo que no supo responder (últimos 30 días): de aquí salen las vistas nuevas. */
+  unanswered: { text: string; section: string; account: string | null; createdAt: string }[];
+};
+
+/** E9d: uso del chat para Aprendizaje (qué se pregunta, cuánto cuesta y qué no sabe responder). Solo esta empresa. */
+export async function expertUsage(tenantId: string, now = new Date()): Promise<ExpertUsage> {
+  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const settings = await getSettingsRow(tenantId);
+  const capUsd = Number(settings?.aiMonthlyCapUsd ?? 25);
+  const [gate, rows, cost, unanswered] = await Promise.all([
+    expertGate(tenantId, false, capUsd, now),
+    db
+      .select({ status: adsExpertQuestions.status, mode: adsExpertQuestions.mode, questionId: adsExpertQuestions.questionId, n: count() })
+      .from(adsExpertQuestions)
+      .where(and(eq(adsExpertQuestions.tenantId, tenantId), gte(adsExpertQuestions.createdAt, start)))
+      .groupBy(adsExpertQuestions.status, adsExpertQuestions.mode, adsExpertQuestions.questionId),
+    expertSpentThisMonth(tenantId, now),
+    db
+      .select({ text: adsExpertQuestions.text, section: adsExpertQuestions.section, account: adsAccounts.name, createdAt: adsExpertQuestions.createdAt })
+      .from(adsExpertQuestions)
+      .leftJoin(adsAccounts, eq(adsAccounts.id, adsExpertQuestions.accountId))
+      .where(and(eq(adsExpertQuestions.tenantId, tenantId), eq(adsExpertQuestions.status, 'sin_vista'), gte(adsExpertQuestions.createdAt, new Date(now.getTime() - 30 * 86_400_000))))
+      .orderBy(desc(adsExpertQuestions.createdAt))
+      .limit(50)
+  ]);
+  const sum = (f: (r: (typeof rows)[number]) => boolean) => rows.filter(f).reduce((s, r) => s + Number(r.n), 0);
+  const presets = new Map<string, number>();
+  for (const r of rows) if (r.questionId) presets.set(r.questionId, (presets.get(r.questionId) ?? 0) + Number(r.n));
+  return {
+    gate,
+    month: {
+      total: sum(() => true),
+      ia: sum((r) => r.status === 'respondida' && r.mode === 'real'),
+      plantilla: sum((r) => r.status === 'respondida' && r.mode === 'plantilla'),
+      sinVista: sum((r) => r.status === 'sin_vista'),
+      error: sum((r) => r.status === 'error'),
+      costUsd: cost,
+      capUsd
+    },
+    topPresets: [...presets.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id, n]) => ({ text: questionById(id)?.text ?? id, n })),
+    unanswered: unanswered.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }))
+  };
 }
 
 /** Preguntas sin vista de los últimos días (para decidir qué vistas añadir). */

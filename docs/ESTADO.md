@@ -958,6 +958,7 @@ calcula el código y un modelo pequeño que solo las explica; un botón en cada 
   la plantilla sin IA.
 - **Mapa Visual:** paso `ads-experto` (carril Ver). **Pruebas:** `tests/ads-experto.test.ts`.
 - **En Hoy y en la Cartera** (varias cuentas): enlace «✦ Preguntar» en cada tarjeta de Hoy y en cada fila de la Cartera. Abre el mismo panel aislado a ESA cuenta, con su nombre en el título y las preguntas de la sección («hoy» o «cartera»). **Examen aprobado** el 2 dic a las 23:25 (92 %, sin críticas falladas) tras subir el máximo de salida a 3.000 tokens: la IA del chat está encendida.
+- **E9d · Aprendizaje → «Pregunta a la IA»:** si la IA está encendida (o por qué no), preguntas del mes (por IA, sin IA, sin vista, con error), gasto del chat frente a su mitad del tope, preestablecidas más usadas y lo que no supo responder en 30 días (`expertUsage`).
 - **Pendiente:** una pregunta de cartera entera («¿qué cuenta necesita atención?»), que mezclaría cuentas; hoy la responde la columna Salud.
 
 ### 6.98 Rediseño de Google Ads, tanda 4: la salud de cada cuenta en la Cartera (2 dic 2026, sin migración)

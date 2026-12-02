@@ -57,3 +57,5 @@
 - Examen de `ads_experto` aprobado en producción (92 %) tras subir el máximo de salida a 3.000 tokens (`04747c25`).
 - Arreglos del revisor: etiqueta accesible con el texto visible, historial recargado en cada apertura, sondeo cortado al desmontar y área táctil mayor.
 - **Verificar:** en Hoy, «✦ Preguntar» junto al nombre de la cuenta de una tarjeta; en la Cartera, junto a «Rendimiento». El título del panel dice de qué cuenta se pregunta.
+- **3 dic, E9d:** sección «Pregunta a la IA» en Aprendizaje (`expertUsage` en `lib/ads/expert.ts`). Verificar: Ads → Aprendizaje, la sección dice «IA encendida» y cuenta la pregunta de prueba de CentrosDym.
+- **«1 error nuevo» tras cada despliegue:** era el fallo de las simulaciones de planificación de las 09:45 del 2 dic, anterior a su arreglo (`b4cf45d9`, desplegado). Comprobar el 3 dic después de las 09:45 que no vuelve.

@@ -304,3 +304,13 @@ describe('Ads E9 · «Pregunta a la IA» en Hoy y Cartera (una cuenta por tarjet
     expect(panel).toContain('if (!listenRows) return;');
   });
 });
+
+describe('Ads E9d · Aprendizaje enseña el uso del chat', () => {
+  it('la sección está en Aprendizaje y no tumba la página si falla', () => {
+    const page = readFileSync(join(process.cwd(), 'app/(dashboard)/dashboard/ads/aprendizaje/page.tsx'), 'utf8');
+    expect(page).toContain('expertUsage(user.tenantId).catch(');
+    expect(page).toContain('Lo que no supo responder');
+    const src = readFileSync(join(process.cwd(), 'lib/ads/expert.ts'), 'utf8');
+    expect(src).toMatch(/export async function expertUsage[\s\S]*eq\(adsExpertQuestions\.tenantId, tenantId\)/);
+  });
+});
