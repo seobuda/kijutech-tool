@@ -5,6 +5,8 @@ import { cn } from '@/lib/utils';
 import { PageContainer } from '@/components/ui/page';
 import { requirePagePermission } from '@/lib/auth/permissions';
 import { whyData } from '@/lib/ads/why-data';
+import { whyDimensions, type WhyDim } from '@/lib/ads/why-dims';
+import { day as fmtDay } from '@/lib/ads/format';
 import { datosHref, DATOS_PRESETS } from '@/lib/ads/datos';
 import { WHY_METRICS, type WhyMetric } from '@/lib/ads/why-rules';
 import { formatMetric } from '@/lib/ads/metric-rules';
@@ -29,6 +31,14 @@ export default async function AdsWhyPage({ params, searchParams }: { params: Pro
   const data = await whyData(user.tenantId, accountId, metric, days);
   if (!data) notFound();
   const { cur, prev, gap, view, periodLabel } = data;
+  // Bloque 3 (3 dic): también por dispositivo y red y por palabra clave (si hay datos de los dos periodos). Un fallo aquí
+  // no tumba la página: se enseña lo de campañas.
+  const dims = view
+    ? await whyDimensions(user.tenantId, accountId, metric, { from: cur.period.from, to: cur.period.to }, { from: cur.period.prevFrom, to: cur.period.prevTo }, cur.currency).catch((e) => {
+        console.error('[ads] ¿por qué? por dispositivo y palabra:', e instanceof Error ? e.message : e);
+        return null;
+      })
+    : null;
   const href = (m: WhyMetric, p: number) => `/dashboard/ads/cuentas/${accountId}/porque?m=${m}&p=${p}`;
 
   return (
@@ -56,7 +66,7 @@ export default async function AdsWhyPage({ params, searchParams }: { params: Pro
           {gap
             ? 'Hay días sin datos o en curso en uno de los dos periodos: la comparación saldría falseada. '
             : 'No hay cifras de los dos periodos para comparar. '}
-          <Link href={datosHref(accountId, { preset: days })} className="text-brand hover:underline">
+          <Link href={datosHref(accountId, { from: cur.period.from, to: cur.period.to })} className="text-brand hover:underline">
             Ver los días en Datos
           </Link>
         </p>
@@ -107,11 +117,17 @@ export default async function AdsWhyPage({ params, searchParams }: { params: Pro
 
           {prev ? (
             <div className="grid gap-4 md:grid-cols-2">
-              <Movers title="Lo que más ayudó" icon={<ArrowUpRight className="text-success" />} rows={view.helped} accountId={accountId} days={days} empty="Ninguna campaña mejora de forma visible." />
-              <Movers title="Lo que más restó" icon={<ArrowDownRight className="text-destructive" />} rows={view.hurt} accountId={accountId} days={days} empty="Ninguna campaña empeora de forma visible." />
+              <Movers title="Lo que más ayudó" icon={<ArrowUpRight className="text-success" />} rows={view.helped} accountId={accountId} period={cur.period} empty="Ninguna campaña mejora de forma visible." />
+              <Movers title="Lo que más restó" icon={<ArrowDownRight className="text-destructive" />} rows={view.hurt} accountId={accountId} period={cur.period} empty="Ninguna campaña empeora de forma visible." />
             </div>
           ) : (
             <p className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">No se ha podido leer el periodo anterior por campaña: falta el reparto entre campañas.</p>
+          )}
+          {dims && (
+            <div className="grid gap-4 md:grid-cols-2">
+              <DimPanel title="Por dispositivo y red" dim={dims.segment} help="Móvil, ordenador y tableta en la Búsqueda de Google y sus socios. Lo que más cambió entre los dos periodos." />
+              <DimPanel title="Por palabra clave" dim={dims.keyword} help="Las palabras clave que más sumaron o restaron entre los dos periodos." />
+            </div>
           )}
         </>
       )}
@@ -119,14 +135,15 @@ export default async function AdsWhyPage({ params, searchParams }: { params: Pro
   );
 }
 
-function Movers({ title, icon, rows, accountId, days, empty }: { title: string; icon: React.ReactNode; rows: { id: string; name: string; text: string }[]; accountId: string; days: number; empty: string }) {
+// Revisor (bloque 2): Datos con el MISMO periodo que el análisis (sin los 2 días inmaduros), para no tener dos cifras.
+function Movers({ title, icon, rows, accountId, period, empty }: { title: string; icon: React.ReactNode; rows: { id: string; name: string; text: string }[]; accountId: string; period: { from: string; to: string }; empty: string }) {
   return (
     <Panel title={title} icon={icon} help="Por campaña, frente al periodo anterior. Abre la campaña en Datos para ver sus días.">
       {rows.length ? (
         <ul className="divide-y text-sm">
           {rows.map((r) => (
             <li key={r.id} className="py-2">
-              <Link href={datosHref(accountId, { preset: days, campaign: r.id, compare: true })} className="font-medium text-brand hover:underline">
+              <Link href={datosHref(accountId, { from: period.from, to: period.to, campaign: r.id, compare: true })} className="font-medium text-brand hover:underline">
                 {r.name}
               </Link>
               <span className="block text-xs tabular-nums text-muted-foreground">{r.text}</span>
@@ -135,6 +152,32 @@ function Movers({ title, icon, rows, accountId, days, empty }: { title: string; 
         </ul>
       ) : (
         <p className="text-sm text-muted-foreground">{empty}</p>
+      )}
+    </Panel>
+  );
+}
+
+function DimPanel({ title, dim, help }: { title: string; dim: WhyDim; help: string }) {
+  return (
+    <Panel title={title} help={help}>
+      {!dim.available ? (
+        <p className="text-sm text-muted-foreground">
+          {dim.since ? `Hay datos desde el ${fmtDay(dim.since)}: todavía no cubren el periodo anterior entero. Prueba con menos días o espera unos días.` : 'Todavía no hay datos: se descargan una vez al día, en la pasada de mediodía.'}
+        </p>
+      ) : dim.helped.length + dim.hurt.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nada cambia de forma visible.</p>
+      ) : (
+        <ul className="divide-y text-sm">
+          {[...dim.helped.map((r) => ({ r, up: true })), ...dim.hurt.map((r) => ({ r, up: false }))].map(({ r, up }) => (
+            <li key={r.id} className="flex items-start gap-2 py-2">
+              {up ? <ArrowUpRight className="mt-0.5 size-4 shrink-0 text-success" aria-label="ayudó" /> : <ArrowDownRight className="mt-0.5 size-4 shrink-0 text-destructive" aria-label="restó" />}
+              <span className="min-w-0">
+                <span className="font-medium">{r.name}</span>
+                <span className="block text-xs tabular-nums text-muted-foreground">{r.text}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
     </Panel>
   );

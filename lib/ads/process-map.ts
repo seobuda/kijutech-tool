@@ -837,8 +837,8 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/ads/sync.ts',
     when: 'Dentro de la pasada de métricas, una vez al día (en la de las 13:00, como la foto de la cuota): la primera vez, los últimos 30 días cerrados; después, los últimos 4 (las conversiones tardías llegan en esos días).',
     ai: 'Nada.',
-    code: 'Cinco consultas aisladas «detail_*» (lib/ads/detail-queries.ts; una por nivel y día, solo filas con impresiones, y dos de ventana sin segmentar por día), clase de cupo «diaria», tipo «detalle», en la sonda de compatibilidad (familia RQ). Al volver a pedir un tramo se sustituye entero (borrar e insertar en una transacción), para que una pieza que dejó de tener impresiones no se quede con la cifra vieja. Cada nivel va aislado: si Google rechaza su consulta, se queda sin cupo o falla la red, se anota en el cursor de «métricas» y los demás siguen; nunca tumba las métricas. El id de criterio solo es único dentro de su grupo. Se guardan 400 días.',
-    tables: ['ads_daily_ad_group', 'ads_daily_keyword', 'ads_daily_ad', 'ads_detail_entity', 'ads_detail_window', 'ads_sync_state', 'ads_api_usage']
+    code: 'Seis consultas aisladas «detail_*» (la sexta, campaña × dispositivo × red por día, desde el 3 dic, 92 días la primera vez, para el «¿por qué?» por dispositivo y red) (lib/ads/detail-queries.ts; una por nivel y día, solo filas con impresiones, y dos de ventana sin segmentar por día), clase de cupo «diaria», tipo «detalle», en la sonda de compatibilidad (familia RQ). Al volver a pedir un tramo se sustituye entero (borrar e insertar en una transacción), para que una pieza que dejó de tener impresiones no se quede con la cifra vieja. Cada nivel va aislado: si Google rechaza su consulta, se queda sin cupo o falla la red, se anota en el cursor de «métricas» y los demás siguen; nunca tumba las métricas. El id de criterio solo es único dentro de su grupo. Se guardan 400 días.',
+    tables: ['ads_daily_ad_group', 'ads_daily_keyword', 'ads_daily_ad', 'ads_daily_segment', 'ads_detail_entity', 'ads_detail_window', 'ads_sync_state', 'ads_api_usage']
   },
   {
     id: 'ads-cuota-agregacion',

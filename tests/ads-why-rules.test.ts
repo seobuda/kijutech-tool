@@ -80,3 +80,22 @@ describe('Ads · ¿por qué?', () => {
     expect(c.hurt.map((m) => m.name)).toEqual(['Cara']);
   });
 });
+
+// --- Bloque 3 (3 dic): la misma regla de «qué sumó y qué restó» para dispositivo, red y palabras ---
+import { whyMovers } from '@/lib/ads/why-rules';
+import { segmentLabel } from '@/lib/ads/why-dims';
+describe('Ads · bloque 3: whyMovers y etiquetas de segmento', () => {
+  const t = (cost: number, conversions: number) => ({ cost, impressions: 1000, clicks: 100, conversions, share: null });
+  it('conversiones: los que más suben y más bajan, 3 de cada lado', () => {
+    const m = whyMovers('conversiones', [{ id: 'm', name: 'Móvil', before: t(100, 10), after: t(100, 4) }, { id: 'd', name: 'Ordenador', before: t(50, 2), after: t(50, 5) }], { cplBefore: 12.5, currency: 'EUR' });
+    expect(m.helped.map((x) => x.id)).toEqual(['d']);
+    expect(m.hurt.map((x) => x.id)).toEqual(['m']);
+  });
+  it('CPL: gastar más sin convertir más resta', () => {
+    const m = whyMovers('cpl', [{ id: 'k', name: 'fisio barato', before: t(10, 1), after: t(80, 1) }], { cplBefore: 20, currency: 'EUR' });
+    expect(m.hurt[0]?.id).toBe('k');
+  });
+  it('dispositivo y red en claro', () => {
+    expect(segmentLabel('MOBILE', 'SEARCH_PARTNERS')).toBe('Móvil · Socios de búsqueda');
+  });
+});

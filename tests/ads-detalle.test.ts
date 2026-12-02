@@ -2,7 +2,7 @@
 // palabra clave y anuncio, y la foto de 30 días de lo no sumable.
 //  - Puro: traducción de las filas de Google (hechos, dimensión, cuotas con centinelas), cupo y sonda.
 //  - Simulado: la suma de las piezas cuadra con la campaña.
-//  - Base de datos (cuenta de prueba propia que se borra al terminar): dentro de las métricas, una vez al día, 5 operaciones
+//  - Base de datos (cuenta de prueba propia que se borra al terminar): dentro de las métricas, una vez al día, 6 operaciones
 //    de tipo «detalle»; al volver a descargar se sustituye el tramo entero.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
@@ -102,7 +102,7 @@ describe('Ads E6 · descarga diaria (simulado, base de datos real)', () => {
   });
   afterAll(cleanup);
 
-  it('dentro de las métricas, una vez al día: 30 días la primera vez, 5 operaciones «detalle»; cuadra con la campaña', async () => {
+  it('dentro de las métricas, una vez al día: 30 días la primera vez, 6 operaciones «detalle» (con dispositivo y red); cuadra con la campaña', async () => {
     const store = await import('@/lib/ads/store');
     const { syncStructure, syncMetrics } = await import('@/lib/ads/sync');
     const acc = (await store.listAccounts(tid))[0];
@@ -111,7 +111,7 @@ describe('Ads E6 · descarga diaria (simulado, base de datos real)', () => {
     await syncStructure(tid, acc.id, { now: noon });
     await syncMetrics(tid, acc.id, { now: noon });
     const usage = async () => readByKind((await db.select().from(adsApiUsage).where(and(eq(adsApiUsage.tenantId, tid), eq(adsApiUsage.day, pacificDay(noon)))))[0]?.byKind).diaria?.detalle ?? 0;
-    expect(await usage()).toBe(5);
+    expect(await usage()).toBe(6);
     const groups = await db.select().from(adsDailyAdGroup).where(eq(adsDailyAdGroup.accountId, acc.id));
     expect(groups.length).toBeGreaterThan(0);
     expect(groups.every((g) => g.day >= addDays(day, -30) && g.day <= addDays(day, -1))).toBe(true);
@@ -132,7 +132,7 @@ describe('Ads E6 · descarga diaria (simulado, base de datos real)', () => {
     expect((await store.getSyncState(tid, acc.id, 'metricas'))?.cursor).toMatchObject({ detail: { day, ok: true, since: addDays(day, -30) } });
     // Segunda pasada del mismo día: no repite.
     await syncMetrics(tid, acc.id, { now: new Date(noon.getTime() + 3_600_000) });
-    expect(await usage()).toBe(5);
+    expect(await usage()).toBe(6);
   }, 120_000);
 
   it('al día siguiente solo pide los 4 últimos días y sustituye el tramo entero (sin filas viejas)', async () => {

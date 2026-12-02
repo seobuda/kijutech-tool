@@ -111,6 +111,7 @@ const PROBES: Record<QueryKey, ProbeDef[]> = {
   detail_ad_group_daily: [{ family: 'RQ', affects: 'el rendimiento diario por grupo de anuncios', build: (c) => DQX.adGroupDaily(c.from, c.to) }],
   detail_keyword_daily: [{ family: 'RQ', affects: 'el rendimiento diario por palabra clave', build: (c) => DQX.keywordDaily(c.from, c.to) }],
   detail_ad_daily: [{ family: 'RQ', affects: 'el rendimiento diario por anuncio', build: (c) => DQX.adDaily(c.from, c.to) }],
+  detail_segment_daily: [{ family: 'RQ', affects: 'el rendimiento diario por dispositivo y red', build: (c) => DQX.segmentDaily(c.from, c.to) }],
   detail_ad_group_window: [{ family: 'RQ', affects: 'cuota, parte superior y primera posición por grupo', build: (c) => DQX.adGroupWindow(c.from, c.to, 7) }],
   detail_keyword_window: [{ family: 'RQ', affects: 'cuota, parte superior y primera posición por palabra clave', build: (c) => DQX.keywordWindow(c.from, c.to, 7) }],
   diag_conversion_lag: [{ family: 'DQ', affects: 'el retraso de las conversiones en el diagnóstico', build: (c) => DQ.conversionLag(c.from, c.to) }],

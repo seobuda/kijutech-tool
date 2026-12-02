@@ -708,6 +708,13 @@
       "when": 1799910000000,
       "tag": "0100_ads_experto",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1799920000000,
+      "tag": "0101_ads_segmento_diario",
+      "breakpoints": true
     }
   ]
 }

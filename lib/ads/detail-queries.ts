@@ -45,6 +45,14 @@ export const DQX = {
        FROM ad_group_ad WHERE ${between(from, to)} AND metrics.impressions > 0`,
       { from, to }
     ),
+  /** Bloque 3 (3 dic): campaña × dispositivo × red por día (todas las campañas), para el «¿por qué?» por dispositivo y red. */
+  segmentDaily: (from: string, to: string): AdsQuery =>
+    detailq(
+      'detail_segment_daily',
+      `SELECT campaign.id, segments.device, segments.ad_network_type, segments.date, ${METRICS}
+       FROM campaign WHERE ${between(from, to)} AND metrics.impressions > 0`,
+      { from, to }
+    ),
   /** Lo no sumable de la ventana, por grupo (solo Búsqueda). */
   adGroupWindow: (from: string, to: string, windowDays: 7 | 30): AdsQuery =>
     detailq(
@@ -145,4 +153,25 @@ export function parseDetailWindow(level: DetailWindowRow['level'], rows: ApiRow[
       return { level, adGroupNativeId: ids(r).adGroupNativeId, entityId, impressions: num(m.impressions) ?? 0, clicks: num(m.clicks) ?? 0, is: frac(m.searchImpressionShare), top: frac(m.searchTopImpressionShare), absTop: frac(m.searchAbsoluteTopImpressionShare), rankLost: frac(m.searchRankLostImpressionShare) };
     })
     .filter((r) => r.adGroupNativeId && (level === 'grupo' || r.entityId));
+}
+
+export type SegmentFact = { day: string; campaignNativeId: string; device: string; network: string; m: DetailMetrics };
+
+/** Filas de campaña × dispositivo × red × día → hechos (si Google partiera una fila, se suman). */
+export function parseSegmentDaily(rows: ApiRow[]): SegmentFact[] {
+  const out = new Map<string, SegmentFact>();
+  for (const r of rows) {
+    const campaignNativeId = String(obj(r.campaign).id ?? '');
+    const seg = obj(r.segments);
+    const day = str(seg.date);
+    const device = (str(seg.device) ?? 'UNKNOWN').slice(0, 16);
+    const network = (str(seg.adNetworkType) ?? 'UNKNOWN').slice(0, 24);
+    if (!campaignNativeId || !day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) continue;
+    const k = `${campaignNativeId}|${device}|${network}|${day}`;
+    const m = metricsOf(r);
+    const prev = out.get(k);
+    if (!prev) out.set(k, { day, campaignNativeId, device, network, m });
+    else for (const key of Object.keys(m) as (keyof DetailMetrics)[]) prev.m[key] += m[key];
+  }
+  return [...out.values()];
 }

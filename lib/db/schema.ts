@@ -7526,3 +7526,28 @@ export const adsExpertQuestions = pgTable(
   },
   (table) => [index('ads_expert_questions_account_idx').on(table.tenantId, table.accountId, table.createdAt), index('ads_expert_questions_user_idx').on(table.tenantId, table.userId, table.createdAt)]
 );
+
+// --- Google Ads · campaña × dispositivo × red por día (3 dic 2026, migración 0101): el «¿por qué?» por dispositivo y red.
+export const adsDailySegment = pgTable(
+  'ads_daily_segment',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    day: date('day').notNull(),
+    campaignNativeId: varchar('campaign_native_id', { length: 24 }).notNull(),
+    device: varchar('device', { length: 16 }).notNull(),
+    network: varchar('network', { length: 24 }).notNull(),
+    impressions: integer('impressions').notNull().default(0),
+    clicks: integer('clicks').notNull().default(0),
+    cost: decimal('cost', { precision: 14, scale: 2 }).notNull().default('0'),
+    conversions: decimal('conversions', { precision: 12, scale: 2 }).notNull().default('0'),
+    conversionsValue: decimal('conversions_value', { precision: 14, scale: 2 }).notNull().default('0'),
+    syncedAt: timestamp('synced_at').notNull().defaultNow()
+  },
+  (table) => [unique('ads_daily_segment_unique').on(table.accountId, table.campaignNativeId, table.device, table.network, table.day), index('ads_daily_segment_account_idx').on(table.accountId, table.day)]
+);

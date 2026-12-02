@@ -57,7 +57,7 @@ import { discoverOAuthAccounts, isOAuthConn } from '@/lib/ads/oauth-discovery';
 import { maybeProbeAfterDiscover, preferredDatesVariant, PROBE_JOB } from '@/lib/ads/compat';
 import { DEFAULT_HISTORY_OPS_PER_DAY, firstRunInQuotaWindow, QUOTA_WINDOW, RECENT_HISTORY_DAYS } from '@/lib/ads/quota';
 import { lastHourWithImpressions, pushLagSample } from '@/lib/ads/hourly-lag';
-import { DQX, parseDetailDaily, parseDetailWindow } from '@/lib/ads/detail-queries';
+import { DQX, parseDetailDaily, parseDetailWindow, parseSegmentDaily } from '@/lib/ads/detail-queries';
 import * as detailStore from '@/lib/ads/detail-store';
 import { connectionFor } from '@/lib/ads/settings';
 import { checkLandings } from '@/lib/ads/landing';
@@ -495,7 +495,9 @@ export async function snapshotShare(tenantId: string, acc: AdsAccount, conn: Ads
 /** Rediseño E6: días que se piden la primera vez y, después, cada día (las conversiones tardías llegan en esos días). */
 export const DETAIL_FIRST_DAYS = 30;
 export const DETAIL_REFRESH_DAYS = 4;
-type DetailLevel = 'grupo' | 'palabra' | 'anuncio';
+type DetailLevel = 'grupo' | 'palabra' | 'anuncio' | 'segmento';
+/** Bloque 3 (3 dic): campaña × dispositivo × red, la primera vez 92 días (para comparar 30 días con los 30 anteriores ya). */
+export const SEGMENT_FIRST_DAYS = 92;
 
 /**
  * Rediseño E6: tramo que pide un nivel. Sin éxito previo, los últimos 30 días; con él, desde 3 días antes del último día
@@ -556,6 +558,12 @@ export async function snapshotDetail(tenantId: string, acc: AdsAccount, conn: Ad
       lastOk[level] = to;
       if (!since || from < since) since = from;
     }
+  }
+  // Bloque 3 (3 dic): campaña × dispositivo × red (una consulta), aislada como los demás niveles.
+  {
+    const r = lastOk.segmento ? detailRange(today, lastOk.segmento) : { from: addDays(today, -SEGMENT_FIRST_DAYS), to: addDays(today, -1) };
+    const ok = await step('segmento', async () => detailStore.replaceSegmentFacts(tenantId, acc.id, r.from, r.to, parseSegmentDaily(await runQuery(conn, acc.customerId, DQX.segmentDaily(r.from, r.to), qopts(ctx)))));
+    if (ok) lastOk.segmento = r.to;
   }
   const to = addDays(today, -1);
   const wFrom = addDays(today, -30);

@@ -147,8 +147,16 @@ export function whyExplain(metric: WhyMetric, before: WhyTotals, after: WhyTotal
     if (!dec.showPercent && metric === 'conversiones') caveat = 'Con menos de 30 conversiones en el periodo anterior se da el orden de las causas, no porcentajes.';
   }
 
-  // Campañas: qué sumó y qué restó (conversiones; para el CPL, el gasto sin conversiones es lo que más resta).
-  const movers: WhyMover[] = campaigns
+  const { helped, hurt } = whyMovers(metric, campaigns, { cplBefore: cplB ?? null, currency: cur });
+  return { question, headline, chain, reading, helped, hurt, caveat };
+}
+
+/** Qué sumó y qué restó entre dos periodos (campañas, dispositivo y red, palabras): conversiones de más o de menos; para el
+ *  CPL, el aporte al cambio ≈ conversiones extra valoradas al CPL de antes menos el gasto extra. Las 3 de cada lado. */
+export function whyMovers(metric: WhyMetric, items: WhyCampaign[], ctx: { cplBefore: number | null; currency: string | null }, top = 3): { helped: WhyMover[]; hurt: WhyMover[] } {
+  const cplB = ctx.cplBefore;
+  const cur = ctx.currency;
+  const movers: WhyMover[] = items
     .map((c) => {
       const b = c.before ?? { cost: 0, impressions: 0, clicks: 0, conversions: 0, share: null };
       const a = c.after ?? { cost: 0, impressions: 0, clicks: 0, conversions: 0, share: null };
@@ -161,7 +169,5 @@ export function whyExplain(metric: WhyMetric, before: WhyTotals, after: WhyTotal
       return { id: c.id, name: c.name, diff, text: `gasto ${formatMetric('money', b.cost, cur)} → ${formatMetric('money', a.cost, cur)} · conversiones ${formatMetric('decimal', b.conversions)} → ${formatMetric('decimal', a.conversions)}` };
     })
     .filter((m) => Math.abs(m.diff) > 0.05);
-  const helped = movers.filter((m) => m.diff > 0).sort((x, y) => y.diff - x.diff).slice(0, 3);
-  const hurt = movers.filter((m) => m.diff < 0).sort((x, y) => x.diff - y.diff).slice(0, 3);
-  return { question, headline, chain, reading, helped, hurt, caveat };
+  return { helped: movers.filter((m) => m.diff > 0).sort((x, y) => y.diff - x.diff).slice(0, top), hurt: movers.filter((m) => m.diff < 0).sort((x, y) => x.diff - y.diff).slice(0, top) };
 }

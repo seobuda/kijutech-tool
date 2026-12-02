@@ -4,9 +4,9 @@ import 'server-only';
 // en una transacción), para que una pieza que dejó de tener impresiones no se quede con la cifra vieja.
 import { and, eq, gte, lt, lte, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { adsDailyAd, adsDailyAdGroup, adsDailyKeyword, adsDetailEntity, adsDetailWindow } from '@/lib/db/schema';
+import { adsDailyAd, adsDailyAdGroup, adsDailyKeyword, adsDailySegment, adsDetailEntity, adsDetailWindow } from '@/lib/db/schema';
 import { addDays } from '@/lib/ads/rules';
-import type { DetailEntity, DetailFact, DetailWindowRow } from '@/lib/ads/detail-queries';
+import type { DetailEntity, DetailFact, DetailWindowRow, SegmentFact } from '@/lib/ads/detail-queries';
 
 /** Días que se guardan (como la cuota por campaña). */
 export const DETAIL_KEEP_DAYS = 400;
@@ -100,4 +100,29 @@ export async function saveDetailWindow(tenantId: string, accountId: string, snap
 export async function firstDetailDay(accountId: string): Promise<string | null> {
   const [r] = await db.select({ day: sql<string | null>`min(${adsDailyAdGroup.day})::text` }).from(adsDailyAdGroup).where(eq(adsDailyAdGroup.accountId, accountId));
   return r?.day ?? null;
+}
+
+/** Bloque 3 (3 dic): sustituye campaña × dispositivo × red en [from, to] y borra lo de más de 400 días. */
+export async function replaceSegmentFacts(tenantId: string, accountId: string, from: string, to: string, facts: SegmentFact[]): Promise<number> {
+  const inRange = facts.filter((f) => f.day >= from && f.day <= to);
+  await db.transaction(async (tx) => {
+    await tx.delete(adsDailySegment).where(and(eq(adsDailySegment.accountId, accountId), gte(adsDailySegment.day, from), lte(adsDailySegment.day, to)));
+    const rows = inRange.map((f) => ({
+      tenantId,
+      accountId,
+      day: f.day,
+      campaignNativeId: f.campaignNativeId.slice(0, 24),
+      device: f.device,
+      network: f.network,
+      impressions: Math.round(f.m.impressions),
+      clicks: Math.round(f.m.clicks),
+      cost: dec2(f.m.cost),
+      conversions: dec2(f.m.conversions),
+      conversionsValue: dec2(f.m.value),
+      syncedAt: new Date()
+    }));
+    for (const part of chunk(rows)) await tx.insert(adsDailySegment).values(part);
+    await tx.delete(adsDailySegment).where(and(eq(adsDailySegment.accountId, accountId), lt(adsDailySegment.day, addDays(to, -DETAIL_KEEP_DAYS))));
+  });
+  return inRange.length;
 }

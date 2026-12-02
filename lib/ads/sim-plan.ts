@@ -276,6 +276,23 @@ function detailSimRows(ctx: SimPlanCtx, query: AdsQuery): ApiRow[] | null {
           };
         });
       });
+    case 'detail_segment_daily': {
+      // Reparto fijo: móvil 62 %, ordenador 33 %, tableta 5 %; Búsqueda 90 %, socios de búsqueda 10 % (PMax: «MIXED»).
+      const split: [string, string, number, number][] = [
+        ['MOBILE', 'SEARCH', 0.56, 0.5],
+        ['MOBILE', 'SEARCH_PARTNERS', 0.06, 0.03],
+        ['DESKTOP', 'SEARCH', 0.3, 0.42],
+        ['DESKTOP', 'SEARCH_PARTNERS', 0.03, 0.02],
+        ['TABLET', 'SEARCH', 0.05, 0.03]
+      ];
+      return ctx.campaigns.flatMap((c) =>
+        daysBetween(from, to).flatMap((day) => {
+          const p = ctx.period(c.id, day, day);
+          if (p.impressions <= 0) return [];
+          return split.map(([device, network, cs, vs]) => ({ campaign: { id: c.id }, segments: { date: day, device, adNetworkType: c.type === 'SEARCH' ? network : 'MIXED' }, metrics: metricsRow(p, cs, vs) }));
+        })
+      );
+    }
     case 'detail_ad_group_window':
     case 'detail_keyword_window': {
       const byKeyword = query.key === 'detail_keyword_window';
