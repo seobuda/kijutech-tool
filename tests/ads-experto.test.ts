@@ -222,3 +222,28 @@ describe('Ads E9b · reglas del motor (código)', () => {
     expect((act.match(/requirePermission\('view'\)/g) ?? []).length).toBe(3);
   });
 });
+
+// --- E9c: el botón en cada sección --------------------------------------------------------------------------------------
+import { sectionFromPath } from '@/lib/ads/expert-questions';
+
+describe('Ads E9c · «Pregunta a la IA» en cada sección', () => {
+  const base = '/dashboard/ads/cuentas/00000000-0000-0000-0000-000000000001';
+  it('la sección sale de la ruta', () => {
+    expect(sectionFromPath(base)).toBe('resumen');
+    expect(sectionFromPath(`${base}/porque`)).toBe('resumen');
+    expect(sectionFromPath(`${base}/rendimiento`)).toBe('rendimiento');
+    expect(sectionFromPath(`${base}/terminos`)).toBe('terminos');
+    expect(sectionFromPath(`${base}/datos`)).toBe('datos');
+    expect(sectionFromPath(`${base}/planificacion`)).toBe('planificacion');
+    expect(sectionFromPath(`${base}/acuerdo`)).toBe('ficha');
+  });
+  it('vive en el marco de la cuenta (todas sus secciones) y Rendimiento pregunta por fila', () => {
+    const layout = readFileSync(join(process.cwd(), 'app/(dashboard)/dashboard/ads/cuentas/[accountId]/layout.tsx'), 'utf8');
+    expect(layout).toContain('<ExpertAsk accountId={id} />');
+    const perf = readFileSync(join(process.cwd(), 'app/(dashboard)/dashboard/ads/cuentas/[accountId]/rendimiento/page.tsx'), 'utf8');
+    expect(perf).toContain('askLevel={level}');
+    const panel = readFileSync(join(process.cwd(), 'app/(dashboard)/dashboard/ads/cuentas/[accountId]/expert-ask.tsx'), 'utf8');
+    expect(panel).toContain('Solo ve esta cuenta');
+    expect(panel).toContain('aria-live="polite"');
+  });
+});

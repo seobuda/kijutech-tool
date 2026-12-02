@@ -84,3 +84,15 @@ export function parseExpertContext(input: { section?: unknown; days?: unknown; l
   const rowId = typeof input.rowId === 'string' && /^[\w|-]{1,80}$/.test(input.rowId) ? input.rowId : null;
   return { section, days, row: level && rowId ? { level, id: rowId } : null };
 }
+
+/** Evento del navegador para abrir «Pregunta a la IA» desde otra pieza (p. ej. una fila de Rendimiento). */
+export const EXPERT_ASK_EVENT = 'ads-expert-ask';
+export type ExpertAskEventDetail = { level: ExpertLevel; rowId: string; name: string };
+
+/** Sección de la cuenta según la ruta (el botón vive en el marco de la cuenta y sabe dónde está). */
+export function sectionFromPath(path: string): ExpertSection {
+  const seg = path.split('/dashboard/ads/cuentas/')[1]?.split('/')[1] ?? '';
+  if (seg === '' || seg === 'porque') return 'resumen';
+  if (seg === 'rendimiento' || seg === 'terminos' || seg === 'datos' || seg === 'planificacion') return seg;
+  return 'ficha';
+}

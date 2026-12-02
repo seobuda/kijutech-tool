@@ -7,11 +7,12 @@
 // un clic en la fila. CSV con el exportador común (neutraliza fórmulas, lib/ads/datos-csv.ts).
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowDown, ArrowUp, Download } from 'lucide-react';
+import { ArrowDown, ArrowUp, Download, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { formatMetric, qsTone, targetTone, TONE_MARK, TONE_SOFT, TONE_TEXT, type MetricKind, type Tone } from '@/lib/ads/metric-rules';
 import { toCsv } from '@/lib/ads/datos-csv';
 import { InfoTip } from '../info-tip';
+import { EXPERT_ASK_EVENT, type ExpertAskEventDetail, type ExpertLevel } from '@/lib/ads/expert-questions';
 
 export type PerfColumn = {
   key: string;
@@ -41,6 +42,7 @@ export function PerfTable({
   selectedId,
   maxRows = 200,
   empty = 'No hay datos en este periodo.',
+  askLevel,
   className
 }: {
   columns: PerfColumn[];
@@ -55,8 +57,15 @@ export function PerfTable({
   /** Tope de filas visibles («ver todas» las muestra). */
   maxRows?: number;
   empty?: React.ReactNode;
+  /** E9c: con nivel, cada fila lleva «preguntar a la IA por esta fila» (abre el panel de la cuenta con la fila elegida). */
+  askLevel?: ExpertLevel;
   className?: string;
 }) {
+  const askAbout = (r: PerfRow) => {
+    if (!askLevel) return;
+    const detail: ExpertAskEventDetail = { level: askLevel, rowId: r.id, name: String(r.name ?? r.id) };
+    window.dispatchEvent(new CustomEvent(EXPERT_ASK_EVENT, { detail }));
+  };
   const [sort, setSort] = useState(defaultSort ?? null);
   const [all, setAll] = useState(false);
   const sorted = useMemo(() => {
@@ -168,6 +177,11 @@ export function PerfTable({
                         </Link>
                       ) : (
                         value(c, r)
+                      )}
+                      {i === 0 && askLevel && (
+                        <button type="button" onClick={() => askAbout(r)} className="ml-1.5 inline-flex rounded p-0.5 align-middle text-brand opacity-60 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100" aria-label={`Preguntar a la IA por ${String(r.name ?? r.id)}`} title="Preguntar a la IA por esta fila">
+                          <Sparkles className="size-3.5" aria-hidden />
+                        </button>
                       )}
                       {colored && TONE_MARK[t] && <span className="ml-1 text-[10px]" aria-label={t === 'good' ? 'bien' : t === 'warn' ? 'vigilar' : 'mal'}>{TONE_MARK[t]}</span>}
                       {sub && <span className="block text-xs font-normal text-muted-foreground">{sub}</span>}

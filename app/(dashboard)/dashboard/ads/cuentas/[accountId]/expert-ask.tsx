@@ -1,0 +1,220 @@
+'use client';
+
+// Rediseño Ads · E9c (2 dic 2026; docs/ads/REDISENO-ADS.md §10.3): «Pregunta a la IA». Vive en el marco de la cuenta, así
+// que está en todas sus secciones y sabe en cuál está (por la ruta): ofrece las preguntas de esa sección y texto libre. Una
+// fila de Rendimiento lo abre con la fila elegida (evento EXPERT_ASK_EVENT). Una conversación por cuenta: el historial es
+// el de la cuenta, venga de la sección que venga. La cuenta la manda la página; el servidor la comprueba.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { Loader2, Send, ShieldCheck, Sparkles, X } from 'lucide-react';
+import { Dialog as DialogPrimitive } from 'radix-ui';
+import { cn } from '@/lib/utils';
+import { askAdsExpertAction, adsExpertHistoryAction, adsExpertQuestionAction } from '@/lib/ads/expert-actions';
+import { EXPERT_ASK_EVENT, questionsFor, sectionFromPath, type ExpertAskEventDetail } from '@/lib/ads/expert-questions';
+import type { ExpertQuestionView } from '@/lib/ads/expert';
+
+const SECTION_LABEL: Record<string, string> = { resumen: 'Resumen', rendimiento: 'Rendimiento', terminos: 'Términos', hoy: 'Hoy', datos: 'Datos', planificacion: 'Planificación', ficha: 'la cuenta' };
+const POLL_MS = 1500;
+const POLL_MAX = 60; // 90 segundos
+
+export function ExpertAsk({ accountId }: { accountId: string }) {
+  const path = usePathname() ?? '';
+  const sp = useSearchParams();
+  const section = sectionFromPath(path);
+  const days = Number(sp?.get('p')) || 30;
+  const level = sp?.get('nivel') ?? (section === 'rendimiento' ? 'campanas' : undefined);
+
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const [row, setRow] = useState<ExpertAskEventDetail | null>(null);
+  const [items, setItems] = useState<ExpertQuestionView[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  const load = useCallback(async () => {
+    const r = await adsExpertHistoryAction(accountId);
+    if (r.ok) setItems([...r.questions].reverse());
+    else setError(r.error);
+  }, [accountId]);
+
+  useEffect(() => {
+    if (open && items === null) void load();
+  }, [open, items, load]);
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: 'end' });
+  }, [items]);
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<ExpertAskEventDetail>).detail;
+      if (!d?.rowId) return;
+      setRow(d);
+      setText('¿Qué pasa con esta?');
+      setOpen(true);
+      requestAnimationFrame(() => inputRef.current?.focus());
+    };
+    window.addEventListener(EXPERT_ASK_EVENT, on);
+    return () => window.removeEventListener(EXPERT_ASK_EVENT, on);
+  }, []);
+
+  const poll = async (id: string) => {
+    for (let i = 0; i < POLL_MAX; i++) {
+      await new Promise((r) => setTimeout(r, POLL_MS));
+      const r = await adsExpertQuestionAction(accountId, id);
+      if (!r.ok) return;
+      setItems((cur) => (cur ?? []).map((q) => (q.id === id ? r.question : q)));
+      if (r.question.status !== 'pendiente') return;
+    }
+  };
+
+  const ask = async (questionId: string | null, q: string) => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    const r = await askAdsExpertAction({ accountId, questionId, text: q, section, days, level: row?.level ?? level, rowId: row?.rowId });
+    if (!r.ok) {
+      setError(r.error);
+      setBusy(false);
+      return;
+    }
+    const shown = row && !questionId ? `${q} (${row.name})` : q;
+    setItems((cur) => [...(cur ?? []), { id: r.id, section, text: shown, status: 'pendiente', mode: null, answer: null, verified: null, links: [], createdAt: new Date().toISOString() }]);
+    setText('');
+    await poll(r.id);
+    setRow(null);
+    setBusy(false);
+  };
+
+  const presets = questionsFor(section);
+
+  return (
+    <DialogPrimitive.Root open={open} onOpenChange={setOpen}>
+      <DialogPrimitive.Trigger asChild>
+        <button type="button" className="mb-1 inline-flex shrink-0 items-center gap-1.5 rounded-md border border-brand/40 bg-brand/5 px-2.5 py-1.5 text-[13px] font-medium text-brand hover:bg-brand/10">
+          <Sparkles className="size-3.5" aria-hidden />
+          Pregunta a la IA
+        </button>
+      </DialogPrimitive.Trigger>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/30" />
+        <DialogPrimitive.Content className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l bg-background shadow-xl focus:outline-none">
+          <div className="flex items-start gap-3 border-b px-4 py-3">
+            <div className="min-w-0 flex-1">
+              <DialogPrimitive.Title className="flex items-center gap-1.5 text-base font-semibold">
+                <Sparkles className="size-4 text-brand" aria-hidden />
+                Pregunta a la IA
+              </DialogPrimitive.Title>
+              <DialogPrimitive.Description className="mt-0.5 flex items-start gap-1 text-xs text-muted-foreground">
+                <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                Solo ve esta cuenta. Las cifras las calcula el código y se comprueban; la IA solo las explica. No cambia nada en Google Ads.
+              </DialogPrimitive.Description>
+            </div>
+            <DialogPrimitive.Close className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground" aria-label="Cerrar">
+              <X className="size-4" />
+            </DialogPrimitive.Close>
+          </div>
+
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3" aria-live="polite">
+            {items === null ? (
+              <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="size-4 animate-spin" aria-hidden /> Cargando…
+              </p>
+            ) : items.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Aún no se ha preguntado nada sobre esta cuenta. Elige una pregunta de abajo o escribe la tuya.</p>
+            ) : (
+              items.map((q) => <Exchange key={q.id} q={q} onNavigate={() => setOpen(false)} />)
+            )}
+            <div ref={endRef} />
+          </div>
+
+          <div className="space-y-2 border-t px-4 py-3">
+            <p className="text-xs font-medium text-muted-foreground">Preguntas de {SECTION_LABEL[section]}</p>
+            <div className="flex flex-wrap gap-1.5">
+              {presets.map((p) => (
+                <button key={p.id} type="button" disabled={busy} onClick={() => void ask(p.id, p.text)} className="rounded-full border px-2.5 py-1 text-left text-xs hover:bg-accent disabled:opacity-50">
+                  {p.text}
+                </button>
+              ))}
+            </div>
+            {row && (
+              <p className="flex items-center gap-2 rounded-md bg-accent px-2 py-1 text-xs">
+                <span className="min-w-0 flex-1 truncate">
+                  Sobre: <strong>{row.name}</strong>
+                </span>
+                <button type="button" className="text-muted-foreground hover:text-foreground" onClick={() => setRow(null)} aria-label="Quitar la fila elegida">
+                  <X className="size-3.5" />
+                </button>
+              </p>
+            )}
+            <form
+              className="flex items-end gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (text.trim()) void ask(null, text.trim());
+              }}
+            >
+              <label htmlFor="ads-expert-text" className="sr-only">
+                Tu pregunta
+              </label>
+              <textarea
+                id="ads-expert-text"
+                ref={inputRef}
+                value={text}
+                maxLength={500}
+                rows={2}
+                onChange={(e) => setText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    if (text.trim()) void ask(null, text.trim());
+                  }
+                }}
+                placeholder="Escribe tu pregunta sobre esta cuenta…"
+                className="min-h-[2.5rem] flex-1 resize-none rounded-md border bg-background px-2.5 py-1.5 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
+              <button type="submit" disabled={busy || !text.trim()} className="inline-flex h-9 items-center gap-1 rounded-md bg-brand px-3 text-sm font-medium text-white disabled:opacity-50" aria-label="Preguntar">
+                {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Send className="size-4" aria-hidden />}
+              </button>
+            </form>
+            {error && (
+              <p role="alert" className="text-xs text-destructive">
+                {error}
+              </p>
+            )}
+          </div>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
+  );
+}
+
+function Exchange({ q, onNavigate }: { q: ExpertQuestionView; onNavigate: () => void }) {
+  return (
+    <div className="space-y-1.5">
+      <p className="ml-8 rounded-lg bg-brand/10 px-3 py-2 text-sm">{q.text}</p>
+      {q.status === 'pendiente' ? (
+        <p className="flex items-center gap-2 px-1 text-sm text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" aria-hidden /> Calculando y redactando…
+        </p>
+      ) : (
+        <div className={cn('mr-4 rounded-lg border bg-card px-3 py-2 text-sm', q.status === 'error' && 'border-destructive/40')}>
+          <p className="whitespace-pre-line leading-relaxed">{q.answer}</p>
+          {q.links.length > 0 && (
+            <p className="mt-2 flex flex-wrap gap-3 text-xs">
+              {q.links.map((l) => (
+                <Link key={l.href} href={l.href} onClick={onNavigate} className="font-medium text-brand hover:underline">
+                  {l.label} →
+                </Link>
+              ))}
+            </p>
+          )}
+          {q.status === 'respondida' && (
+            <p className="mt-1.5 text-[11px] text-muted-foreground">{q.mode === 'real' ? 'Redactado por IA · cifras comprobadas por el código' : 'Respuesta sin IA: las cifras tal cual las calcula el código'}</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

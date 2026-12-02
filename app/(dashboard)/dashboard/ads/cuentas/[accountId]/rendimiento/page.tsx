@@ -120,6 +120,7 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
             target={v.target}
             defaultSort={{ key: 'cost', dir: 'desc' }}
             csvName={`rendimiento-${level}-${v.from}-${v.to}`}
+            askLevel={level}
             empty={level === 'campanas' ? 'Ninguna campaña con impresiones en este periodo.' : 'Nada con impresiones en este periodo.'}
           />
         </Panel>
