@@ -60,7 +60,11 @@ Ninguna.
 - **Pruebas sin arrancar la app:** el clasificador del modo automático no permitió `docker start kijutech_app`; las pruebas
   se corrieron con `docker compose run --rm --no-deps app` (el método de la memoria del proyecto).
 - **Prueba `ads-diagnostico` (sombra) que falla HOY también en `main`:** depende de la fecha (el simulador genera escenarios
-  relativos al día). No es de esta rama; se encargó a un agente en `fix/ads-diagnostico-fecha` porque bloquea `deploy.sh`.
+  relativos al día). No era de esta rama, pero bloqueaba `deploy.sh`: un agente lo arregló en `fix/ads-diagnostico-fecha`
+  (85bfef29, fusionada aquí). Causa: el simulador solo hace avisar a la clínica, y por los pelos (la competencia apenas pasa
+  el umbral y «llamadas a cero» de la misma cuenta se abre unos días sí y otros no). La prueba corre ahora con el reloj fijo
+  en el 1 dic 2026 13:00 Madrid y exige que la clínica avise. Batería completa: 1.802 bien; solo `http.test` (8) necesita la
+  app sirviendo, como siempre.
 
 ## Qué verificar manualmente
 - Tras desplegar, en Errores: que no aparecen grupos nuevos de los ya arreglados; marcar resueltos E1, E2 (3 grupos),
@@ -78,6 +82,8 @@ Ninguna.
 - Otra tanda: caché en base del directorio de Google; `maxBytes` opcional por llamador en `publicFetch` con pruebas de
   servidor local; aviso de saldo bajo de DataForSEO; `uniqueBy` en `lib/operaciones/watch.ts` (mismo riesgo de «ON
   CONFLICT … a second time» si una tarea sale en dos páginas).
+- Simulador de Ads: un diagnóstico que avisa solo unos 5 de cada 30 días; rediseñarlo (cuenta dedicada a «llamadas a cero»,
+  competidor claramente por encima del umbral) toca unas 10 pruebas.
 - `seo.demanda` va cada 30 días: tras una pausa de DataForSEO, la siguiente pasada automática tarda (ya era así).
 - No verificado: códigos exactos de saldo de DataForSEO en el JSON; límites de símbolos de Google Ads; orden real de los
   oyentes de `unhandledRejection` de Next.
