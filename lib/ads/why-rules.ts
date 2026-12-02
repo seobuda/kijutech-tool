@@ -70,7 +70,11 @@ export function whyExplain(metric: WhyMetric, before: WhyTotals, after: WhyTotal
   const question = metric === 'conversiones' ? `¿Qué ha movido las conversiones en ${ctx.periodLabel}?` : `¿Qué ha movido el CPL en ${ctx.periodLabel}?`;
   const pb: PeriodTotals = { impressions: before.impressions, clicks: before.clicks, cost: before.cost, conversions: before.conversions, eligible: eligibleOf(before) };
   const pa: PeriodTotals = { impressions: after.impressions, clicks: after.clicks, cost: after.cost, conversions: after.conversions, eligible: eligibleOf(after) };
-  const dec = decomposeKpi(pb, pa);
+  // Revisor (E4): decomposeKpi solo trae ruido de Poisson para CTR, tasa e impresiones. Demanda y cuota se estiman con la
+  // cuota de Google (ruidosa de por sí): suelo del 5 % (en logaritmo) o el de las impresiones si es mayor, para no afirmar
+  // «ha bajado la demanda» con un 0,4 % de cambio.
+  const shareNoise = Math.max(0.05, before.impressions > 0 && after.impressions > 0 ? Math.sqrt(1 / before.impressions + 1 / after.impressions) : 1);
+  const dec = decomposeKpi(pb, pa, { elegibles: shareNoise, cuota: shareNoise, impresiones: 0.05 });
   const sig = new Set(dec.mode === 'lmdi' ? dec.factors.filter((f) => f.significant).map((f) => f.key) : []);
   const link = (key: string, label: string, kind: MetricKind, b: number | null, a: number | null, factor: FactorKey | null, upIsGood: boolean | null, help: string): WhyLink => ({
     key,
@@ -109,8 +113,9 @@ export function whyExplain(metric: WhyMetric, before: WhyTotals, after: WhyTotal
           link('cr', 'Tasa de conversión', 'ratio', crB, crA, 'cr', true, 'Conversiones ÷ clics.')
         ];
 
-  // CPL: el CPC no está en la descomposición de conversiones; se marca si su cambio supera el 10 % (umbral de ruido del CPC).
-  if (metric === 'cpl' && cpcB && cpcA && Math.abs(cpcA / cpcB - 1) >= 0.1) chain[1].significant = true;
+  // CPL: el CPC no está en la descomposición de conversiones. Se marca si cambia un 10 % o más Y hay base (100 clics en cada
+  // periodo, como la tasa de conversión en metric-rules): con pocos clics, un 10 % es ruido (revisor E4).
+  if (metric === 'cpl' && cpcB && cpcA && before.clicks >= 100 && after.clicks >= 100 && Math.abs(cpcA / cpcB - 1) >= Math.max(0.1, Math.sqrt(1 / before.clicks + 1 / after.clicks))) chain[1].significant = true;
 
   const reading: string[] = [];
   let caveat: string | null = null;

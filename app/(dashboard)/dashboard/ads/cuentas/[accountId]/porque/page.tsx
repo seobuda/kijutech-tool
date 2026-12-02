@@ -50,7 +50,13 @@ export default async function AdsWhyPage({ params, searchParams }: { params: Pro
     const after = new Map<string, CampaignRow>((cur.byCampaign ?? []).map((c) => [c.nativeId, c]));
     return [...ids].map((id) => ({ id, name: after.get(id)?.name ?? before.get(id)?.name ?? id, before: totalsOf(before.get(id)?.m ?? null), after: totalsOf(after.get(id)?.m ?? null) }));
   })();
-  const view = a && b && !gap ? whyExplain(metric, b, a, prev ? camps : [], { currency: cur.currency, periodLabel }) : null;
+  // Revisor (E4): la cuota es solo de Búsqueda y las impresiones, de todas las campañas. Si hay impresiones de otra red
+  // (PMax, Display) en alguno de los dos periodos, «búsquedas posibles» saldría inflada: se explica con impresiones.
+  const mixed = [...(cur.byCampaign ?? []), ...(prev?.byCampaign ?? [])].some((c) => c.channel !== 'SEARCH' && (c.m?.impressions ?? 0) > 0) || !prev;
+  const noShare = (t: WhyTotals | null) => (t && mixed ? { ...t, share: null } : t);
+  const a2 = noShare(a);
+  const b2 = noShare(b);
+  const view = a2 && b2 && !gap ? whyExplain(metric, b2, a2, prev ? camps : [], { currency: cur.currency, periodLabel }) : null;
   const href = (m: WhyMetric, p: number) => `/dashboard/ads/cuentas/${accountId}/porque?m=${m}&p=${p}`;
 
   return (
@@ -114,6 +120,11 @@ export default async function AdsWhyPage({ params, searchParams }: { params: Pro
                 </li>
               ))}
             </ul>
+            {/* Revisor (E4): las conversiones de los últimos días aún pueden llegar (retraso de atribución). */}
+            <p className="mt-3 flex items-start gap-2 text-xs text-muted-foreground">
+              <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+              Las conversiones de los 2 últimos días aún pueden llegar: si la caída se concentra ahí, espera a mañana antes de tocar nada.
+            </p>
             {view.caveat && (
               <p className="mt-3 flex items-start gap-2 text-xs text-muted-foreground">
                 <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />

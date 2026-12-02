@@ -24,6 +24,18 @@ describe('Ads · ¿por qué?', () => {
     expect(v.reading[0]).toMatch(/explica en torno al 100 %/);
   });
 
+  it('un cambio pequeño de cuota o de demanda es «dentro de lo normal», no una causa (revisor E4)', () => {
+    const v = whyExplain('conversiones', T(1000, 20000, 1000, 100, 0.5), T(1000, 19900, 1000, 80, 0.497), [], ctx);
+    expect(v.chain.find((l) => l.key === 'cuota')?.significant).toBe(false);
+    expect(v.chain.find((l) => l.key === 'elegibles')?.significant).toBe(false);
+    expect(v.reading.join(' ')).not.toMatch(/demanda ha/);
+  });
+
+  it('CPL con pocos clics: un CPC un 20 % más caro no se afirma (revisor E4)', () => {
+    const v = whyExplain('cpl', T(80, 1000, 40, 4), T(96, 1000, 40, 4), [], ctx);
+    expect(v.chain[1].significant).toBe(false);
+  });
+
   it('sin cuota fiable usa impresiones; con pocas conversiones da el orden, no porcentajes', () => {
     const v = whyExplain('conversiones', T(500, 8000, 400, 20, null), T(500, 8000, 400, 8, null), [], ctx);
     expect(v.chain.map((l) => l.key)).toEqual(['conversiones', 'impresiones', 'ctr', 'cr']);

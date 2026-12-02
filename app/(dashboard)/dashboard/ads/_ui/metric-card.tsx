@@ -76,7 +76,7 @@ export function MetricCard({
           <span className="text-muted-foreground">sin comparación</span>
         ) : null}
         {target && <span className="text-muted-foreground">{target}</span>}
-        {why && value != null && (
+        {why && (value != null || valueText) && (
           <Link href={why} className="font-medium text-brand hover:underline">
             ¿Por qué?<span className="sr-only"> ha cambiado {def.label}</span>
           </Link>
