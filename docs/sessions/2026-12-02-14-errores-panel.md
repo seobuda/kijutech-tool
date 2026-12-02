@@ -55,8 +55,9 @@ Ninguna.
   - Tanda 1 (bajo riesgo) separada de la tanda 2 (cambia trabajos de fondo).
 - **Sondeos:** un grupo fijo que cuenta, en vez de descartarlos o crear un contador nuevo: un grupo «ignorado» sigue sumando
   sin avisar, sin tabla ni columna nueva.
-- **Versión nueva:** barra con botón, sin recargar sola (podría haber algo sin guardar). `deploymentId` queda para Enric
-  porque toca `Dockerfile.dev`.
+- **Versión nueva:** barra con botón, sin recargar sola (podría haber algo sin guardar). Además, con el OK de Enric,
+  `NEXT_DEPLOYMENT_ID` = commit en `Dockerfile.dev` (deploy.sh → build-image.sh, validado como hexadecimal): al navegar,
+  una pestaña antigua recarga entera. Sin migración ni dependencia nueva.
 - **Pruebas sin arrancar la app:** el clasificador del modo automático no permitió `docker start kijutech_app`; las pruebas
   se corrieron con `docker compose run --rm --no-deps app` (el método de la memoria del proyecto).
 - **Prueba `ads-diagnostico` (sombra) que falla HOY también en `main`:** depende de la fecha (el simulador genera escenarios
@@ -77,8 +78,7 @@ Ninguna.
 
 ## Pendientes detectados
 - Recargar DataForSEO (Enric, dinero). Aprobación de Google para Business Profile (aparcado).
-- `deploymentId` con el SHA (toca `Dockerfile.dev`: línea roja, decide Enric). Opcional: filtro de `Next-Action` no
-  hexadecimal en Caddy.
+- Opcional: filtro de `Next-Action` no hexadecimal en Caddy.
 - Otra tanda: caché en base del directorio de Google; `maxBytes` opcional por llamador en `publicFetch` con pruebas de
   servidor local; aviso de saldo bajo de DataForSEO; `uniqueBy` en `lib/operaciones/watch.ts` (mismo riesgo de «ON
   CONFLICT … a second time» si una tarea sale en dos páginas).

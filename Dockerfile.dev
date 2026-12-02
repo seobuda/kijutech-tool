@@ -14,6 +14,12 @@ RUN pnpm rebuild
 
 COPY . .
 
+# Identificador del despliegue (2 dic 2026, OK de Enric): el commit que se sube (lo pasa deploy.sh → build-image.sh). Next
+# lo lee al compilar y al arrancar; una pestaña con la versión anterior, al navegar, recarga la página entera en vez de
+# fallar. Vacío en local (docker compose up --build): sin efecto. Va justo antes de compilar para no rehacer pnpm install.
+ARG NEXT_DEPLOYMENT_ID=
+ENV NEXT_DEPLOYMENT_ID=${NEXT_DEPLOYMENT_ID}
+
 # Más memoria solo para la construcción: la comprobación de tipos del proyecto entero pasa de 1,7 GB (29 nov 2026, OK de Enric).
 RUN POSTGRES_URL=postgresql://build:build@localhost:5432/build NODE_OPTIONS=--max-old-space-size=3072 pnpm build
 

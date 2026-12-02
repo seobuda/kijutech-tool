@@ -944,9 +944,11 @@ buenas páginas truncadas). Doce causas:
 | «Estructura de ClickUp no sincronizada» (4) | Cuenta de pruebas durante un despliegue del 19 nov; ya tiene guarda | Marcar resuelto |
 | Prueba mensual de restauración (1 dic) | `pg_isready` daba listo en el servidor temporal de initdb, antes de existir la base | Espera a `SELECT 1` por TCP; el fallo guarda la primera línea del error; `server-status.sh` la enseña. Probado en local: 249/249 tablas |
 
-**Pendiente de Enric:** recargar DataForSEO (dinero); aprobación de Google para Business Profile (ya aparcado); decidir
-`deploymentId` con el SHA como argumento de compilación (toca `Dockerfile.dev`, línea roja) para que las navegaciones tras un
-despliegue recarguen solas; opcional, cortar en Caddy las cabeceras `Next-Action` no hexadecimales.
+**Identificador de despliegue (OK de Enric, 2 dic):** `Dockerfile.dev` recibe `NEXT_DEPLOYMENT_ID` (el commit, que
+`deploy.sh` pasa a `scripts/build-image.sh`); Next lo usa solo, y una pestaña con la versión anterior recarga la página
+entera al navegar. La barra «Hay una versión nueva» cubre lo que no es navegar (consultas automáticas, Bloc).
+**Pendiente de Enric:** recargar DataForSEO (dinero); aprobación de Google para Business Profile (ya aparcado); opcional,
+cortar en Caddy las cabeceras `Next-Action` no hexadecimales.
 **No verificado:** códigos 401xx/402xx de DataForSEO dentro del JSON (el HTTP 402 sí se vio); límites exactos de símbolos
 de Google Ads (lo cubre el reintento); orden real del oyente de `unhandledRejection` de Next (la deduplicación cubre los dos).
 
@@ -2687,7 +2689,7 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
 **Errores del panel (2 dic, §6.94):**
 - Tras desplegar: marcar resueltos en Errores los grupos ya arreglados; los sondeos y el desfase de versión, después de
   24-48 h sin repetirse como error.
-- Enric: recargar DataForSEO; `deploymentId` (Dockerfile, línea roja); opcional, filtro de `Next-Action` en Caddy.
+- Enric: recargar DataForSEO; opcional, filtro de `Next-Action` en Caddy.
 - Otra tanda: caché en base del directorio de Google; límite de tamaño opcional por llamador en `publicFetch` y sus pruebas con
   servidor local; aviso de saldo bajo de DataForSEO (`/appendix/user_data`); `uniqueBy` en `lib/operaciones/watch.ts`
   (una tarea repetida entre páginas de ClickUp puede dar el mismo «ON CONFLICT … a second time»).

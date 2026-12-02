@@ -99,7 +99,7 @@ echo "→ Guardando la versión en marcha para poder volver atrás"
 echo "→ Reconstruyendo la imagen (unos minutos)"
 # Si la compilación falla, aquí se para: producción sigue con la versión anterior, sin migrar.
 # Con prioridad baja (scripts/build-image.sh): la app en marcha sigue respondiendo mientras se compila.
-"${SSH[@]}" "bash $REMOTE_DIR/scripts/build-image.sh" || {
+"${SSH[@]}" "bash $REMOTE_DIR/scripts/build-image.sh $(git rev-parse --short main)" || {
   echo "✗ La reconstrucción falló: producción sigue con la versión anterior y NO se ha migrado. Log en el servidor: /tmp/kiju-build.log" >&2
   exit 1
 }

@@ -24,7 +24,10 @@ set_priority() { # $1 = nice (0 normal, 15 baja); $2 = clase de ionice (0 = la n
 set_priority 15 2
 trap 'set_priority 0 0' EXIT HUP INT TERM
 
-docker compose -f docker-compose.prod.yml build app > /tmp/kiju-build.log 2>&1
+# $1 (opcional): identificador del despliegue (commit) para Next (Dockerfile.dev, NEXT_DEPLOYMENT_ID). Solo [0-9a-f].
+DEPLOY_ID="${1:-}"
+[[ -z "$DEPLOY_ID" || "$DEPLOY_ID" =~ ^[0-9a-f]{7,40}$ ]] || { echo "Identificador de despliegue no válido" >&2; exit 2; }
+docker compose -f docker-compose.prod.yml build ${DEPLOY_ID:+--build-arg NEXT_DEPLOYMENT_ID=$DEPLOY_ID} app > /tmp/kiju-build.log 2>&1
 rc=$?
 grep -E 'rror|Built' /tmp/kiju-build.log | tail -8
 exit $rc
