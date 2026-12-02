@@ -50,3 +50,10 @@
 - Revisar las preguntas «sin vista» de Eury (`unansweredQuestions`) para añadir vistas o palabras clave; todavía no tienen pantalla.
 - El precio real por pregunta con Haiku: medirlo con 10 preguntas reales (la tabla de precios de reserva no está verificada).
 - Los numerales en palabra se comprueban con una lista cerrada; un «un 10 por ciento» escrito con otras palabras podría escaparse.
+
+## Añadido el 2 dic a las 23:45: Hoy y Cartera, y examen aprobado
+- `app/(dashboard)/dashboard/ads/expert-ask.tsx` (antes dentro de la cuenta): componente común con cuenta, nombre y sección fijos. Lo usan `finding-card.tsx` (cada tarjeta de Hoy) y `cartera/cartera-table.tsx` (cada fila); solo el del marco de la cuenta escucha las filas de Rendimiento.
+- Sección «cartera» en el catálogo; Hoy gana «¿por qué han cambiado las conversiones?».
+- Examen de `ads_experto` aprobado en producción (92 %) tras subir el máximo de salida a 3.000 tokens (`04747c25`).
+- Arreglos del revisor: etiqueta accesible con el texto visible, historial recargado en cada apertura, sondeo cortado al desmontar y área táctil mayor.
+- **Verificar:** en Hoy, «✦ Preguntar» junto al nombre de la cuenta de una tarjeta; en la Cartera, junto a «Rendimiento». El título del panel dice de qué cuenta se pregunta.

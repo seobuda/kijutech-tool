@@ -46,9 +46,18 @@ export function ExpertAsk({ accountId, accountName, section: fixed, compact, lis
     for (const q of r.questions) if (q.status === 'pendiente') void pollRef.current?.(q.id);
   }, [accountId]);
 
+  // Revisor: se recarga en cada apertura (en Hoy y la Cartera varias tarjetas o filas pueden ser de la misma cuenta).
   useEffect(() => {
-    if (open && items === null) void load();
-  }, [open, items, load]);
+    if (open) void load();
+  }, [open, load]);
+  // El sondeo se corta si el panel se desmonta (tarjeta plegada, cambio de pantalla).
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end' });
   }, [items]);
@@ -71,6 +80,7 @@ export function ExpertAsk({ accountId, accountName, section: fixed, compact, lis
     async (id: string) => {
       for (let i = 0; i < POLL_MAX; i++) {
         await new Promise((r) => setTimeout(r, POLL_MS));
+        if (!alive.current) return;
         const r = await adsExpertQuestionAction(accountId, id);
         if (!r.ok) return giveUp(id, 'No he podido leer la respuesta. Cierra y vuelve a abrir el panel en un momento.');
         setItems((cur) => (cur ?? []).map((q) => (q.id === id ? r.question : q)));
@@ -106,7 +116,7 @@ export function ExpertAsk({ accountId, accountName, section: fixed, compact, lis
     <DialogPrimitive.Root open={open} onOpenChange={setOpen}>
       <DialogPrimitive.Trigger asChild>
         {compact ? (
-          <button type="button" className="inline-flex items-center gap-1 text-brand underline-offset-2 hover:underline" aria-label={`Pregunta a la IA sobre ${accountName ?? 'esta cuenta'}`}>
+          <button type="button" className="-my-1 inline-flex items-center gap-1 py-1 text-brand underline-offset-2 hover:underline" aria-label={`Preguntar a la IA sobre ${accountName ?? 'esta cuenta'}`}>
             <Sparkles className="size-3" aria-hidden />
             Preguntar
           </button>
