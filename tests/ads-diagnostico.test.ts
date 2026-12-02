@@ -5,12 +5,11 @@
 //    llamadas, web, formularios de Google, subastas) quedan como PENDIENTES, sin falsearlos.
 //  - Con la base de datos real (cuenta de prueba propia que se borra al terminar): modo simulado con los escenarios del
 //    paso 6, sombra (sin hallazgo 13), puntuación, interruptor y calibración.
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { and, eq, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { adsAccounts, adsDiagnoses, adsFindings, tenants } from '@/lib/db/schema';
 import { addDays } from '@/lib/ads/rules';
-import { settledNow } from './ads-reloj';
 import { nbZeroProbability } from '@/lib/ads/finding-rules';
 import { DEFAULT_THRESHOLDS } from '@/lib/ads/thresholds';
 import { blackFriday, easterSunday, mentionsObsolete, specialPeriod } from '@/lib/ads/diagnosis-calendar';
@@ -466,7 +465,10 @@ describe('Google Ads · diagnóstico con la base de datos (modo simulado)', () =
     const [u] = [...(await db.execute<{ id: number }>(sql`SELECT id FROM users ORDER BY id LIMIT 1`))];
     userId = Number(u?.id ?? 0);
   });
-  afterAll(cleanup);
+  afterAll(async () => {
+    vi.useRealTimers();
+    await cleanup();
+  });
   const accountId = async (customerId: string) => (await db.select().from(adsAccounts).where(and(eq(adsAccounts.tenantId, tid), eq(adsAccounts.customerId, customerId))))[0].id;
 
   it('sombra: diagnostica los escenarios simulados, no crea el hallazgo 13, se puntúa, y con el interruptor sí lo crea', async () => {
@@ -475,8 +477,17 @@ describe('Google Ads · diagnóstico con la base de datos (modo simulado)', () =
     const { runDiagnosis, setDiagnosisEnabled } = await import('@/lib/ads/diagnostics');
     const { evaluateAll } = await import('@/lib/ads/findings');
     const { upsertScore, scoreTotals, diagnosisOn } = await import('@/lib/ads/diagnosis-store');
-    // Hora fija para toda la pasada: de madrugada ayer aún no está cerrado (ver tests/ads-reloj.ts).
-    const now = settledNow();
+    // Fecha FIJA para toda la pasada (reloj de JavaScript incluido, para que las pantallas, la puntuación y la descarga
+    // vean el mismo día). El simulado dibuja sus escenarios relativos a «hoy», y el único que debe avisar (la clínica:
+    // competidor, sin hechos abiertos) depende del día: (1) su subida del CPL queda justo en el umbral (p ≈ α), y del 4
+    // al 25 nov 2026 ni se detecta; (2) la «llamadas a cero» de la misma cuenta (paso 5) también va justo (p0 ≈ α) y,
+    // cuando se abre, el árbol la cita como hecho y calla, que es lo correcto (no avisa dos veces). Con la hora real la
+    // prueba pasaba solo los días en que se daban las dos cosas (26 y 29 nov–1 dic) y falló el 2 dic. El 1 dic 2026
+    // a las 13:00 de Madrid (martes, día cerrado, ya desplegado ese día) la clínica avisa con «competencia»; el resto
+    // calla por sus hechos y la academia se anota. Si se cambia el simulado, se vuelve a elegir y documentar la fecha.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-01T12:00:00Z'));
+    const now = new Date();
     await saveCredentials(tid, 'SIM', 'prueba');
     // Sin encender la descarga: así ningún proceso se encola y el trabajador del contenedor (con la imagen anterior) no
     // pisa el histórico simulado; runFullSync lo descarga todo en línea con este código.
@@ -497,6 +508,8 @@ describe('Google Ads · diagnóstico con la base de datos (modo simulado)', () =
     const diag = (c: string) => rows.find((x) => x.accountId === ids.get(c))!.diagnosis as unknown as Diagnosis;
     // Clínica: competidor (confianza media como máximo). Abogados: bajada de presupuesto de la agencia.
     const cl = diag('9990000001');
+    // En la fecha fija la clínica es la cuenta que avisa (sin hechos abiertos que la tapen); si no, revisar la fecha.
+    expect(cl.wouldAlert, 'clínica: ' + JSON.stringify({ s: cl.status, k: cl.kpi, facts: cl.facts })).toBe(true);
     expect(cl.kpi, JSON.stringify(cl.causes.map((x) => [x.kind, x.confidence]))).not.toBeNull();
     expect(cl.causes.some((x) => x.kind === 'competencia' && x.confidence !== 'alta'), JSON.stringify({ s: cl.status, k: cl.kpi, st: cl.startDay, c: cl.causes.map((x) => [x.kind, x.confidence, x.evidence]), f: cl.decomposition, u: cl.unchecked.map((u) => u.branch), o: cl.observations })).toBe(true);
     const ab = diag('9990000003');
