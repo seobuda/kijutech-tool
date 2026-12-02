@@ -16,6 +16,7 @@ import { AdsApiError, runQuery, type AdsConnection } from '@/lib/ads/client';
 import { AQ } from '@/lib/ads/audit-queries';
 import { DQ } from '@/lib/ads/diagnosis-queries';
 import { PQ } from '@/lib/ads/plan-queries';
+import { DQX } from '@/lib/ads/detail-queries';
 import { Q, QUERY_SOURCE, type AdsQuery, type CampaignDatesVariant, type QueryKey } from '@/lib/ads/queries';
 import { addDays, formatCustomerId, gaqlDateTime, SOURCE_LABEL, zonedParts } from '@/lib/ads/rules';
 import { SQ } from '@/lib/ads/signal-queries';
@@ -28,7 +29,7 @@ import { connectionFor } from '@/lib/ads/settings';
 import { patchSettingsState } from '@/lib/ads/findings-store';
 import { reportError } from '@/lib/core/errors';
 
-export type ProbeFamily = 'Q' | 'AQ' | 'TQ' | 'SQ' | 'PQ' | 'DQ' | 'WQ';
+export type ProbeFamily = 'Q' | 'AQ' | 'TQ' | 'SQ' | 'PQ' | 'DQ' | 'WQ' | 'RQ';
 type ProbeCtx = { customerId: string; from: string; to: string; fromLocal: string; toLocal: string };
 type ProbeDef = { family: ProbeFamily; affects: string; critical?: boolean; target?: 'mcc'; variant?: CampaignDatesVariant; build: (c: ProbeCtx) => AdsQuery };
 
@@ -106,6 +107,12 @@ const PROBES: Record<QueryKey, ProbeDef[]> = {
   plan_geo_names: [{ family: 'PQ', affects: 'nombres de las ciudades', build: () => PQ.geoNames(['2724']) }],
   plan_landing: [{ family: 'PQ', affects: 'páginas de destino de 90 días', build: (c) => PQ.landing(c.from, c.to) }],
   plan_bid_caps: [{ family: 'PQ', affects: 'topes de CPC de cartera', build: () => PQ.bidCaps() }],
+  // Rediseño E6 (RQ = rendimiento por pieza): aisladas; si una falla, solo falta ese nivel en la mesa de trabajo.
+  detail_ad_group_daily: [{ family: 'RQ', affects: 'el rendimiento diario por grupo de anuncios', build: (c) => DQX.adGroupDaily(c.from, c.to) }],
+  detail_keyword_daily: [{ family: 'RQ', affects: 'el rendimiento diario por palabra clave', build: (c) => DQX.keywordDaily(c.from, c.to) }],
+  detail_ad_daily: [{ family: 'RQ', affects: 'el rendimiento diario por anuncio', build: (c) => DQX.adDaily(c.from, c.to) }],
+  detail_ad_group_window: [{ family: 'RQ', affects: 'cuota, parte superior y primera posición por grupo', build: (c) => DQX.adGroupWindow(c.from, c.to, 7) }],
+  detail_keyword_window: [{ family: 'RQ', affects: 'cuota, parte superior y primera posición por palabra clave', build: (c) => DQX.keywordWindow(c.from, c.to, 7) }],
   diag_conversion_lag: [{ family: 'DQ', affects: 'el retraso de las conversiones en el diagnóstico', build: (c) => DQ.conversionLag(c.from, c.to) }],
   write_campaigns: [{ family: 'WQ', affects: 'la lectura previa a pausar o reanudar', build: () => WQ.campaigns(['1']) }],
   write_campaign_changes: [{ family: 'WQ', affects: 'la comprobación antes de reanudar', build: (c) => WQ.campaignChanges(c.customerId, '1', c.fromLocal, c.toLocal) }],

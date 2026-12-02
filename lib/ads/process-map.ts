@@ -812,6 +812,20 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     code: 'Consultas aisladas «campaign_share_window» y, aparte, «campaign_share_extra» con las tres cuotas menos probadas (4 operaciones al día por cuenta, una vez al día aunque no deje filas o falle, clase de cupo «diaria», tipo «cuota»; en la sonda de compatibilidad). Si Google la rechaza, se queda sin cupo o falla la red, se anota en el cursor de «métricas» y la cuota se calcula de los días; nunca tumba las métricas. «Menos del 10 %» (0,0999) y «más del 90 %» (0,9001) se guardan tal cual y se traducen al enseñarlos. Se guardan 400 días de fotos.',
     tables: ['ads_campaign_share', 'ads_sync_state', 'ads_api_usage']
   },
+  // --- Rediseño E6 (2 dic 2026, migración 0099): docs/ads/REDISENO-ADS.md §9 «Datos nuevos» ---
+  {
+    id: 'ads-detalle-diario',
+    lane: 'Descargar',
+    name: 'Rendimiento por grupo, palabra clave y anuncio (rediseño E6)',
+    description:
+      'Los datos de la mesa de trabajo de Eury: impresiones, clics, coste, conversiones y valor de cada grupo de anuncios, palabra clave y anuncio, día a día; el nombre, el texto, la concordancia, el estado, la eficacia y la URL de cada pieza; y una foto diaria de 30 días de lo que no se puede sumar (cuota, parte superior, primera posición y perdida por ranking) por grupo y por palabra. La perdida por presupuesto solo existe por campaña.',
+    status: 'built',
+    file: 'lib/ads/sync.ts',
+    when: 'Dentro de la pasada de métricas, una vez al día (en la de las 13:00, como la foto de la cuota): la primera vez, los últimos 30 días cerrados; después, los últimos 4 (las conversiones tardías llegan en esos días).',
+    ai: 'Nada.',
+    code: 'Cinco consultas aisladas «detail_*» (lib/ads/detail-queries.ts; una por nivel y día, solo filas con impresiones, y dos de ventana sin segmentar por día), clase de cupo «diaria», tipo «detalle», en la sonda de compatibilidad (familia RQ). Al volver a pedir un tramo se sustituye entero (borrar e insertar en una transacción), para que una pieza que dejó de tener impresiones no se quede con la cifra vieja. Cada nivel va aislado: si Google rechaza su consulta, se queda sin cupo o falla la red, se anota en el cursor de «métricas» y los demás siguen; nunca tumba las métricas. El id de criterio solo es único dentro de su grupo. Se guardan 400 días.',
+    tables: ['ads_daily_ad_group', 'ads_daily_keyword', 'ads_daily_ad', 'ads_detail_entity', 'ads_detail_window', 'ads_sync_state', 'ads_api_usage']
+  },
   {
     id: 'ads-cuota-agregacion',
     lane: 'Decidir',

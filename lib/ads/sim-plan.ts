@@ -208,6 +208,94 @@ export function planSimRows(ctx: SimPlanCtx, query: AdsQuery): ApiRow[] | null {
     case 'plan_bid_caps':
       return ctx.id === '9990000004' ? [{ biddingStrategy: { id: '4440001', name: 'CPA objetivo reformas', type: 'TARGET_CPA', targetCpa: { cpcBidCeilingMicros: micros(0.9) } } }] : [];
     default:
+      return detailSimRows(ctx, query);
+  }
+}
+
+// --- Rediseño E6: rendimiento por grupo, palabra y anuncio --------------------------------------------------------------
+// Mismas palabras (con su reparto del coste y las conversiones) y anuncios que la planificación, día a día, para que la suma
+// de las piezas cuadre con la campaña. Solo Búsqueda (PMax no tiene grupos de anuncios ni palabras clave).
+
+const daysBetween = (from: string, to: string): string[] => {
+  const out: string[] = [];
+  for (let d = from; d <= to && out.length < 400; d = addDays(d, 1)) out.push(d);
+  return out;
+};
+const groupsOf = (campaignId: string) => [...new Set((KEYWORDS[campaignId] ?? []).map((k) => k[8]))];
+const groupShare = (campaignId: string, g: number) => (KEYWORDS[campaignId] ?? []).filter((k) => k[8] === g);
+const share = (kws: Kw[], field: 6 | 7) => kws.reduce((s, k) => s + (k[field] as number), 0);
+const metricsRow = (p: { cost: number; clicks: number; conv: number; impressions: number }, cs: number, vs: number) => ({
+  impressions: String(Math.round(p.impressions * cs)),
+  clicks: String(Math.round(p.clicks * cs)),
+  costMicros: micros(p.cost * cs),
+  conversions: r2(p.conv * vs),
+  conversionsValue: 0
+});
+
+function detailSimRows(ctx: SimPlanCtx, query: AdsQuery): ApiRow[] | null {
+  const search = ctx.campaigns.filter((c) => c.type === 'SEARCH');
+  const from = String(query.params.from ?? addDays(ctx.today, -7));
+  const to = String(query.params.to ?? addDays(ctx.today, -1));
+  const perDay = (fn: (c: SimPlanCampaign, day: string, p: ReturnType<SimPlanCtx['period']>) => ApiRow[]) =>
+    search.flatMap((c) =>
+      daysBetween(from, to).flatMap((day) => {
+        const p = ctx.period(c.id, day, day);
+        return p.impressions > 0 ? fn(c, day, p) : [];
+      })
+    );
+  switch (query.key) {
+    case 'detail_ad_group_daily':
+      return perDay((c, day, p) =>
+        groupsOf(c.id).map((g) => {
+          const kws = groupShare(c.id, g);
+          return { campaign: { id: c.id }, adGroup: { id: `${c.id}${g}`, name: `Grupo ${g} · ${c.name}`, status: 'ENABLED' }, segments: { date: day }, metrics: metricsRow(p, share(kws, 6), share(kws, 7)) };
+        })
+      );
+    case 'detail_keyword_daily':
+      return perDay((c, day, p) =>
+        (KEYWORDS[c.id] ?? []).map(([text, match, , , , , cs, vs, g], i) => ({
+          campaign: { id: c.id },
+          adGroup: { id: `${c.id}${g}` },
+          adGroupCriterion: { criterionId: String(700 + i), status: 'ENABLED', keyword: { text, matchType: match } },
+          segments: { date: day },
+          metrics: metricsRow(p, cs, vs)
+        }))
+      );
+    case 'detail_ad_daily':
+      return perDay((c, day, p) => {
+        const ads = ADS[c.id] ?? [];
+        return ads.map((ad, i) => {
+          const kws = groupShare(c.id, ad.g);
+          const n = ads.filter((x) => x.g === ad.g).length || 1;
+          return {
+            campaign: { id: c.id },
+            adGroup: { id: `${c.id}${ad.g}` },
+            adGroupAd: { status: 'ENABLED', adStrength: ad.h.length < 5 ? 'POOR' : 'GOOD', ad: { id: `${c.id}${i}9`, type: 'RESPONSIVE_SEARCH_AD', finalUrls: [landingUrl(ctx.id, c.id)], responsiveSearchAd: { headlines: ad.h.map((text) => ({ text })) } } },
+            segments: { date: day },
+            metrics: metricsRow(p, share(kws, 6) / n, share(kws, 7) / n)
+          };
+        });
+      });
+    case 'detail_ad_group_window':
+    case 'detail_keyword_window': {
+      const byKeyword = query.key === 'detail_keyword_window';
+      return search.flatMap((c) => {
+        const p = ctx.period(c.id, from, to);
+        if (p.impressions <= 0) return [];
+        const pieces: { g: number; id: string | null; cs: number; i: number }[] = byKeyword ? (KEYWORDS[c.id] ?? []).map((k, i) => ({ g: k[8], id: String(700 + i), cs: k[6], i })) : groupsOf(c.id).map((g, i) => ({ g, id: null, cs: share(groupShare(c.id, g), 6), i }));
+        return pieces.map(({ g, id, cs, i }) => {
+          // Una palabra con poca presencia cae en el centinela de Google («menos del 10 %»).
+          const is = cs < 0.3 ? 0.0999 : Math.min(0.9001, 0.35 + (i % 4) * 0.12);
+          return {
+            campaign: { id: c.id },
+            adGroup: { id: `${c.id}${g}` },
+            ...(id ? { adGroupCriterion: { criterionId: id } } : {}),
+            metrics: { impressions: String(Math.round(p.impressions * cs)), clicks: String(Math.round(p.clicks * cs)), searchImpressionShare: is, searchTopImpressionShare: r2(0.55 + (i % 3) * 0.1), searchAbsoluteTopImpressionShare: r2(0.2 + (i % 3) * 0.08), searchRankLostImpressionShare: is === 0.0999 ? 0.9001 : r2(Math.max(0, 0.9 - is)) }
+          };
+        });
+      });
+    }
+    default:
       return null;
   }
 }

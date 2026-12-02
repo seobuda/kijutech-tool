@@ -14,6 +14,7 @@ import { when } from '@/lib/ads/format';
 
 const FAMILY: Record<ProbeFamily, string> = {
   Q: 'Descarga diaria',
+  RQ: 'Grupos, palabras y anuncios',
   AQ: 'Auditoría',
   TQ: 'Términos',
   SQ: 'Llamadas y formularios',

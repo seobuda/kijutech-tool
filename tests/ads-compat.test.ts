@@ -102,7 +102,7 @@ describe('ads D2: consultas sin campos dudosos y consultas aisladas (puro)', () 
 describe('ads D2: sonda de compatibilidad (puro)', () => {
   it('cubre todas las familias, las dos variantes de las fechas, y todo va con LIMIT 1', () => {
     const list = probeEntries('9990000001', new Date('2026-11-25T11:00:00Z'));
-    expect(new Set(list.map((e) => e.family))).toEqual(new Set(['Q', 'AQ', 'TQ', 'SQ', 'PQ', 'DQ', 'WQ']));
+    expect(new Set(list.map((e) => e.family))).toEqual(new Set(['Q', 'AQ', 'TQ', 'SQ', 'PQ', 'DQ', 'WQ', 'RQ']));
     expect(list.map((e) => e.id)).toEqual(expect.arrayContaining(['campaign_dates:date', 'campaign_dates:date_time', 'campaigns', 'audit_automation', 'write_ad_urls', 'diag_conversion_lag']));
     expect(new Set(list.map((e) => e.id)).size).toBe(list.length);
     expect(list.length).toBeGreaterThanOrEqual(60);

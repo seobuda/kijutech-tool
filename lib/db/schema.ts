@@ -7295,6 +7295,104 @@ export const adsCampaignShare = pgTable(
 );
 export type AdsCampaignShareRow = typeof adsCampaignShare.$inferSelect;
 
+// --- Google Ads · rediseño E6 (2 dic 2026, migración 0099; docs/ads/REDISENO-ADS.md §9 «Datos nuevos»). Hechos diarios por
+// grupo, palabra clave y anuncio (solo filas con impresiones; métricas en columnas porque se ordenan y se suman), la
+// dimensión con el nombre, el texto y el estado de cada pieza, y la foto diaria de lo no sumable de la ventana.
+const adsDetailFacts = {
+  id: bigserial('id', { mode: 'number' }).primaryKey(),
+  tenantId: uuid('tenant_id')
+    .notNull()
+    .references(() => tenants.id, { onDelete: 'cascade' }),
+  accountId: uuid('account_id')
+    .notNull()
+    .references(() => adsAccounts.id, { onDelete: 'cascade' }),
+  day: date('day').notNull(),
+  campaignNativeId: varchar('campaign_native_id', { length: 24 }).notNull(),
+  adGroupNativeId: varchar('ad_group_native_id', { length: 24 }).notNull()
+};
+const adsDetailMetrics = {
+  impressions: integer('impressions').notNull().default(0),
+  clicks: integer('clicks').notNull().default(0),
+  cost: decimal('cost', { precision: 14, scale: 2 }).notNull().default('0'),
+  conversions: decimal('conversions', { precision: 12, scale: 2 }).notNull().default('0'),
+  conversionsValue: decimal('conversions_value', { precision: 14, scale: 2 }).notNull().default('0'),
+  syncedAt: timestamp('synced_at').notNull().defaultNow()
+};
+export const adsDailyAdGroup = pgTable('ads_daily_ad_group', { ...adsDetailFacts, ...adsDetailMetrics }, (table) => [
+  unique('ads_daily_ad_group_unique').on(table.accountId, table.adGroupNativeId, table.day),
+  index('ads_daily_ad_group_account_idx').on(table.accountId, table.day)
+]);
+export const adsDailyKeyword = pgTable('ads_daily_keyword', { ...adsDetailFacts, criterionId: varchar('criterion_id', { length: 24 }).notNull(), ...adsDetailMetrics }, (table) => [
+  unique('ads_daily_keyword_unique').on(table.accountId, table.adGroupNativeId, table.criterionId, table.day),
+  index('ads_daily_keyword_account_idx').on(table.accountId, table.day)
+]);
+export const adsDailyAd = pgTable('ads_daily_ad', { ...adsDetailFacts, adId: varchar('ad_id', { length: 24 }).notNull(), ...adsDetailMetrics }, (table) => [
+  unique('ads_daily_ad_unique').on(table.accountId, table.adGroupNativeId, table.adId, table.day),
+  index('ads_daily_ad_account_idx').on(table.accountId, table.day)
+]);
+/** Dimensión: nivel «grupo» (entity_id = ''), «palabra» (id de criterio) o «anuncio» (id del anuncio). */
+export const adsDetailEntity = pgTable(
+  'ads_detail_entity',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    level: varchar('level', { length: 8 }).notNull(),
+    campaignNativeId: varchar('campaign_native_id', { length: 24 }).notNull(),
+    adGroupNativeId: varchar('ad_group_native_id', { length: 24 }).notNull(),
+    entityId: varchar('entity_id', { length: 24 }).notNull().default(''),
+    name: varchar('name', { length: 300 }),
+    matchType: varchar('match_type', { length: 12 }),
+    status: varchar('status', { length: 16 }),
+    adType: varchar('ad_type', { length: 40 }),
+    adStrength: varchar('ad_strength', { length: 16 }),
+    finalUrl: text('final_url'),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [
+    unique('ads_detail_entity_unique').on(table.accountId, table.level, table.adGroupNativeId, table.entityId),
+    index('ads_detail_entity_account_idx').on(table.accountId, table.level),
+    check('ads_detail_entity_level_check', sql`${table.level} IN ('grupo', 'palabra', 'anuncio')`)
+  ]
+);
+/** Foto diaria de lo no sumable de la ventana (cuota, parte superior, primera posición, perdida por ranking). */
+export const adsDetailWindow = pgTable(
+  'ads_detail_window',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    level: varchar('level', { length: 8 }).notNull(),
+    adGroupNativeId: varchar('ad_group_native_id', { length: 24 }).notNull(),
+    entityId: varchar('entity_id', { length: 24 }).notNull().default(''),
+    snapshotDay: date('snapshot_day').notNull(),
+    windowDays: smallint('window_days').notNull(),
+    windowFrom: date('window_from').notNull(),
+    windowTo: date('window_to').notNull(),
+    impressions: integer('impressions').notNull().default(0),
+    clicks: integer('clicks').notNull().default(0),
+    impressionShare: decimal('impression_share', { precision: 6, scale: 4 }),
+    topShare: decimal('top_share', { precision: 6, scale: 4 }),
+    absTopShare: decimal('abs_top_share', { precision: 6, scale: 4 }),
+    rankLost: decimal('rank_lost', { precision: 6, scale: 4 }),
+    syncedAt: timestamp('synced_at').notNull().defaultNow()
+  },
+  (table) => [
+    unique('ads_detail_window_unique').on(table.accountId, table.level, table.adGroupNativeId, table.entityId, table.windowDays, table.snapshotDay),
+    index('ads_detail_window_account_idx').on(table.accountId, table.snapshotDay),
+    check('ads_detail_window_level_check', sql`${table.level} IN ('grupo', 'palabra')`),
+    check('ads_detail_window_days_check', sql`${table.windowDays} IN (7, 30)`)
+  ]
+);
+
 // --- Google Ads · conexión OAuth y bloqueo de escrituras (30 nov 2026, migración 0098; docs/ads/DISENO-TECNICO-ADS.md
 // «Conexión OAuth y bloqueo de escrituras (30 nov)»). Lo que ve el correo conectado, los planes de escritura con su billete
 // de un solo uso y las propuestas de pausa y reanudación (la tarea del planificador ya no escribe: solo propone).

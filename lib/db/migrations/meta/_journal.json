@@ -694,6 +694,13 @@
       "when": 1799800000000,
       "tag": "0098_ads_oauth",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1799900000000,
+      "tag": "0099_ads_detalle_diario",
+      "breakpoints": true
     }
   ]
 }

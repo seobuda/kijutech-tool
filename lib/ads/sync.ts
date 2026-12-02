@@ -57,6 +57,8 @@ import { discoverOAuthAccounts, isOAuthConn } from '@/lib/ads/oauth-discovery';
 import { maybeProbeAfterDiscover, preferredDatesVariant, PROBE_JOB } from '@/lib/ads/compat';
 import { DEFAULT_HISTORY_OPS_PER_DAY, firstRunInQuotaWindow, QUOTA_WINDOW, RECENT_HISTORY_DAYS } from '@/lib/ads/quota';
 import { lastHourWithImpressions, pushLagSample } from '@/lib/ads/hourly-lag';
+import { DQX, parseDetailDaily, parseDetailWindow } from '@/lib/ads/detail-queries';
+import * as detailStore from '@/lib/ads/detail-store';
 import { connectionFor } from '@/lib/ads/settings';
 import { checkLandings } from '@/lib/ads/landing';
 import { syncSignals } from '@/lib/ads/signals';
@@ -490,6 +492,55 @@ export async function snapshotShare(tenantId: string, acc: AdsAccount, conn: Ads
   }
 }
 
+/** Rediseño E6: días que se piden la primera vez y, después, cada día (las conversiones tardías llegan en esos días). */
+export const DETAIL_FIRST_DAYS = 30;
+export const DETAIL_REFRESH_DAYS = 4;
+
+/**
+ * Rediseño E6 (docs/ads/REDISENO-ADS.md §9): rendimiento por grupo, palabra y anuncio, una vez al día por cuenta (en la
+ * pasada de mediodía, como la cuota): la primera vez, los últimos 30 días cerrados; después, los últimos 4 (las conversiones
+ * tardías). Más la foto de 30 días de lo no sumable por grupo y por palabra. Cinco operaciones al día por cuenta, clase de
+ * cupo «diaria», tipo «detalle». Cada nivel va aislado: si Google rechaza su consulta, se queda sin cupo o falla la red, se
+ * anota en el cursor de «métricas» y los demás niveles siguen; nunca tumba las métricas. Un error interno sí sube.
+ */
+export async function snapshotDetail(tenantId: string, acc: AdsAccount, conn: AdsConnection, today: string, ctx: SyncCtx = {}): Promise<{ saved: number; errors: Record<string, string> } | { skipped: string }> {
+  const cursor = (((await store.getSyncState(tenantId, acc.id, 'metricas'))?.cursor ?? {}) as { detail?: { day?: string; since?: string | null } }).detail;
+  if (cursor?.day === today) return { skipped: 'ya intentada hoy' };
+  if (cursor?.since && zonedParts(ctx.now ?? new Date(), tzOf(acc)).hour < SHARE_SNAPSHOT_FROM_HOUR) return { skipped: 'se hace en la pasada de mediodía' };
+  const to = addDays(today, -1);
+  const from = addDays(today, -(cursor?.since ? DETAIL_REFRESH_DAYS : DETAIL_FIRST_DAYS));
+  const errors: Record<string, string> = {};
+  let saved = 0;
+  const step = async (name: string, fn: () => Promise<number>) => {
+    try {
+      saved += await fn();
+    } catch (e) {
+      if (!(e instanceof AdsApiError)) throw e;
+      errors[name] = e.message.slice(0, 300);
+    }
+  };
+  const levels = [
+    ['grupo', DQX.adGroupDaily],
+    ['palabra', DQX.keywordDaily],
+    ['anuncio', DQX.adDaily]
+  ] as const;
+  for (const [level, build] of levels) {
+    await step(level, async () => {
+      const { facts, entities } = parseDetailDaily(level, await runQuery(conn, acc.customerId, build(from, to), qopts(ctx)));
+      await detailStore.upsertDetailEntities(tenantId, acc.id, entities);
+      return detailStore.replaceDetailFacts(tenantId, acc.id, level, from, to, facts);
+    });
+  }
+  const wFrom = addDays(today, -30);
+  await step('ventana_grupo', async () => detailStore.saveDetailWindow(tenantId, acc.id, today, 30, wFrom, to, parseDetailWindow('grupo', await runQuery(conn, acc.customerId, DQX.adGroupWindow(wFrom, to, 30), qopts(ctx)))));
+  await step('ventana_palabra', async () => detailStore.saveDetailWindow(tenantId, acc.id, today, 30, wFrom, to, parseDetailWindow('palabra', await runQuery(conn, acc.customerId, DQX.keywordWindow(wFrom, to, 30), qopts(ctx)))));
+  // «Desde cuándo» solo avanza si los hechos diarios entraron (si la primera vez falla, mañana se piden otra vez los 30 días).
+  const dailyOk = !errors.grupo && !errors.palabra && !errors.anuncio;
+  const since = cursor?.since ? (from < cursor.since && dailyOk ? from : cursor.since) : dailyOk ? from : null;
+  await store.mergeSyncCursor(tenantId, acc.id, 'metricas', { detail: { day: today, ok: Object.keys(errors).length === 0, since, errors } });
+  return { saved, errors };
+}
+
 /** Métricas de los últimos 10 días (Google corrige días recientes), cobertura y foto de estado del día. */
 export async function syncMetrics(tenantId: string, accountId: string, ctx: SyncCtx = {}) {
   return tracked(tenantId, accountId, 'metricas', async () => {
@@ -504,6 +555,8 @@ export async function syncMetrics(tenantId: string, accountId: string, ctx: Sync
     await store.upsertStatusDaily(tenantId, accountId, today, status, ids);
     // Lote 5A (D5): la foto diaria de la cuota de 7 y 30 días, aislada (nunca tumba las métricas).
     await snapshotShare(tenantId, acc, conn, today, ctx);
+    // Rediseño E6: grupos, palabras y anuncios, aislado (nunca tumba las métricas).
+    await snapshotDetail(tenantId, acc, conn, today, ctx);
     const lastComplete = r.complete.sort().pop() ?? null;
     // Lote 3A: tres pasadas al día (la noche deja un hueco de 11,5 h): la fuente se da por atrasada a las 16 h, no a las 12.
     await store.markSyncOk(tenantId, accountId, 'metricas', { lastDataDate: lastComplete, expectedEveryMinutes: METRICS_EXPECTED_MINUTES });

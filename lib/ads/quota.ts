@@ -41,7 +41,9 @@ export type QuotaKind =
   | 'sonda'
   | 'escritura'
   // Lote 5A (D5): la foto diaria de la cuota de impresiones (2 consultas al día por cuenta).
-  | 'cuota';
+  | 'cuota'
+  // Rediseño E6: rendimiento por grupo, palabra y anuncio (5 consultas al día por cuenta).
+  | 'detalle';
 
 export const KIND_LABEL: Record<QuotaKind, string> = {
   descubrir: 'Lista de cuentas y «Probar conexión»',
@@ -59,6 +61,7 @@ export const KIND_LABEL: Record<QuotaKind, string> = {
   diagnostico: 'Diagnóstico',
   sonda: 'Sonda de compatibilidad',
   cuota: 'Cuota de impresiones (foto diaria)',
+  detalle: 'Grupos, palabras y anuncios (una vez al día)',
   escritura: 'Lecturas de la escritura'
 };
 
@@ -80,7 +83,9 @@ export const KIND_CLASS: Record<QuotaKind, QuotaClass> = {
   historico: 'fondo',
   sonda: 'fondo',
   // Lote 5A: no es vigilancia (la cuota se lee una vez al día y, si no cabe, se agrega de los días): clase diaria.
-  cuota: 'diaria'
+  cuota: 'diaria',
+  // Rediseño E6: no es vigilancia (una vez al día; si no cabe, la mesa de trabajo enseña la última descarga).
+  detalle: 'diaria'
 };
 
 const KIND_BY_QUERY: Record<string, QuotaKind> = {
@@ -108,6 +113,7 @@ export function kindForQuery(key: string): QuotaKind {
   if (key.startsWith('signal_')) return 'senales';
   if (key.startsWith('plan_')) return 'planificacion';
   if (key.startsWith('diag_')) return 'diagnostico';
+  if (key.startsWith('detail_')) return 'detalle';
   if (key.startsWith('write_')) return 'escritura';
   return 'estructura';
 }
