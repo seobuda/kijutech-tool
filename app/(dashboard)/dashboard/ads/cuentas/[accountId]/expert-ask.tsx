@@ -33,11 +33,14 @@ export function ExpertAsk({ accountId }: { accountId: string }) {
   const [error, setError] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const pollRef = useRef<((id: string) => Promise<void>) | null>(null);
 
   const load = useCallback(async () => {
     const r = await adsExpertHistoryAction(accountId);
-    if (r.ok) setItems([...r.questions].reverse());
-    else setError(r.error);
+    if (!r.ok) return setError(r.error);
+    setItems([...r.questions].reverse());
+    // Revisor E9: una pregunta que seguía en marcha al recargar se vuelve a consultar.
+    for (const q of r.questions) if (q.status === 'pendiente') void pollRef.current?.(q.id);
   }, [accountId]);
 
   useEffect(() => {
@@ -59,21 +62,26 @@ export function ExpertAsk({ accountId }: { accountId: string }) {
     return () => window.removeEventListener(EXPERT_ASK_EVENT, on);
   }, []);
 
-  const poll = async (id: string) => {
-    for (let i = 0; i < POLL_MAX; i++) {
-      await new Promise((r) => setTimeout(r, POLL_MS));
-      const r = await adsExpertQuestionAction(accountId, id);
-      if (!r.ok) return;
-      setItems((cur) => (cur ?? []).map((q) => (q.id === id ? r.question : q)));
-      if (r.question.status !== 'pendiente') return;
-    }
-  };
+  const giveUp = (id: string, msg: string) => setItems((cur) => (cur ?? []).map((q) => (q.id === id && q.status === 'pendiente' ? { ...q, status: 'error', answer: msg } : q)));
+  const poll = useCallback(
+    async (id: string) => {
+      for (let i = 0; i < POLL_MAX; i++) {
+        await new Promise((r) => setTimeout(r, POLL_MS));
+        const r = await adsExpertQuestionAction(accountId, id);
+        if (!r.ok) return giveUp(id, 'No he podido leer la respuesta. Cierra y vuelve a abrir el panel en un momento.');
+        setItems((cur) => (cur ?? []).map((q) => (q.id === id ? r.question : q)));
+        if (r.question.status !== 'pendiente') return;
+      }
+      giveUp(id, 'Está tardando demasiado. Cierra y vuelve a abrir el panel en un momento.');
+    },
+    [accountId]
+  );
 
   const ask = async (questionId: string | null, q: string) => {
     if (busy) return;
     setBusy(true);
     setError(null);
-    const r = await askAdsExpertAction({ accountId, questionId, text: q, section, days, level: row?.level ?? level, rowId: row?.rowId });
+    const r = await askAdsExpertAction({ accountId, questionId, text: q, section, days, level: questionId ? level : (row?.level ?? level), rowId: questionId ? undefined : row?.rowId });
     if (!r.ok) {
       setError(r.error);
       setBusy(false);
@@ -87,6 +95,7 @@ export function ExpertAsk({ accountId }: { accountId: string }) {
     setBusy(false);
   };
 
+  pollRef.current = poll;
   const presets = questionsFor(section);
 
   return (
@@ -98,7 +107,7 @@ export function ExpertAsk({ accountId }: { accountId: string }) {
         </button>
       </DialogPrimitive.Trigger>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/30" />
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-foreground/30" />
         <DialogPrimitive.Content className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l bg-background shadow-xl focus:outline-none">
           <div className="flex items-start gap-3 border-b px-4 py-3">
             <div className="min-w-0 flex-1">
@@ -133,7 +142,10 @@ export function ExpertAsk({ accountId }: { accountId: string }) {
             <p className="text-xs font-medium text-muted-foreground">Preguntas de {SECTION_LABEL[section]}</p>
             <div className="flex flex-wrap gap-1.5">
               {presets.map((p) => (
-                <button key={p.id} type="button" disabled={busy} onClick={() => void ask(p.id, p.text)} className="rounded-full border px-2.5 py-1 text-left text-xs hover:bg-accent disabled:opacity-50">
+                <button key={p.id} type="button" disabled={busy} onClick={() => {
+                  setRow(null);
+                  void ask(p.id, p.text);
+                }} className="rounded-full border px-2.5 py-1 text-left text-xs hover:bg-accent disabled:opacity-50">
                   {p.text}
                 </button>
               ))}
@@ -174,7 +186,7 @@ export function ExpertAsk({ accountId }: { accountId: string }) {
                 placeholder="Escribe tu pregunta sobre esta cuenta…"
                 className="min-h-[2.5rem] flex-1 resize-none rounded-md border bg-background px-2.5 py-1.5 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
-              <button type="submit" disabled={busy || !text.trim()} className="inline-flex h-9 items-center gap-1 rounded-md bg-brand px-3 text-sm font-medium text-white disabled:opacity-50" aria-label="Preguntar">
+              <button type="submit" disabled={busy || !text.trim()} className="inline-flex h-9 items-center gap-1 rounded-md bg-brand px-3 text-sm font-medium text-brand-foreground disabled:opacity-50" aria-label="Preguntar">
                 {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Send className="size-4" aria-hidden />}
               </button>
             </form>
@@ -211,7 +223,7 @@ function Exchange({ q, onNavigate }: { q: ExpertQuestionView; onNavigate: () => 
             </p>
           )}
           {q.status === 'respondida' && (
-            <p className="mt-1.5 text-[11px] text-muted-foreground">{q.mode === 'real' ? 'Redactado por IA · cifras comprobadas por el código' : 'Respuesta sin IA: las cifras tal cual las calcula el código'}</p>
+            <p className="mt-1.5 text-[11px] text-muted-foreground">{q.mode === 'real' ? 'Redactado por IA · las cifras las pone y comprueba el código' : 'Respuesta sin IA: las cifras tal cual las calcula el código'}</p>
           )}
         </div>
       )}

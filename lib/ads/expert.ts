@@ -102,7 +102,8 @@ export async function askExpert(input: { tenantId: string; userId: number; accou
 export async function answerExpert(id: string, tenantId: string, accountId: string, simulated: boolean, presetView: ExpertViewKey | null, text: string, ctx: ExpertContext): Promise<void> {
   const done = (patch: Partial<typeof adsExpertQuestions.$inferInsert>) => db.update(adsExpertQuestions).set({ ...patch, answeredAt: new Date() }).where(and(eq(adsExpertQuestions.id, id), eq(adsExpertQuestions.tenantId, tenantId)));
   try {
-    const route = presetView ? { view: presetView } : routeQuestion(text, ctx.section, Boolean(ctx.row));
+    // Con una fila elegida (el usuario pulsó «preguntar por esta fila»), el texto libre habla de esa fila.
+    const route = presetView ? { view: presetView } : ctx.row ? { view: 'fila' as const } : routeQuestion(text, ctx.section, false);
     if (!route) {
       const offer = questionsFor(ctx.section).map((q) => q.text);
       await done({ status: 'sin_vista', mode: 'plantilla', verified: true, answer: `Todavía no sé responder eso con datos comprobados. Puedo responder, por ejemplo: ${offer.slice(0, 4).join(' · ')}` });
@@ -142,7 +143,13 @@ async function writeWithAI(tenantId: string, pkg: ExpertPackage, question: strin
       { role: 'system' as const, content: prompt.system_prompt },
       { role: 'user' as const, content: attempt === 0 ? user : `${user}\n\nTu respuesta anterior escribió cifras con dígitos o referencias que no existen (${last}). Repite usando SOLO referencias {cN} y {nN}.` }
     ];
-    const res = await callAI({ tenantId, function: 'ads_experto', promptKey: EXPERT_PROMPT, model: EXPERT_MODEL, preferredProvider: 'anthropic', requireProvider: 'anthropic', noFallback: true, maxTokens: 900, effort: 'low', timeoutMs: 60_000, messages });
+    let res: Awaited<ReturnType<typeof callAI>>;
+    try {
+      res = await callAI({ tenantId, function: 'ads_experto', promptKey: EXPERT_PROMPT, model: EXPERT_MODEL, preferredProvider: 'anthropic', requireProvider: 'anthropic', noFallback: true, maxTokens: 900, effort: 'low', timeoutMs: 60_000, messages });
+    } catch (e) {
+      // Revisor E9: el paquete ya está calculado; un fallo del proveedor responde con la plantilla, no con un error.
+      return { ok: false, reason: `la IA no respondió (${(e instanceof Error ? e.message : String(e)).slice(0, 120)})`, cost };
+    }
     cost += await jobCost(res.jobId, res.input_tokens, res.output_tokens);
     const out = renderAnswer(res.content, pkg);
     if (out.verified && out.text) return { ok: true, text: out.text, cost };
