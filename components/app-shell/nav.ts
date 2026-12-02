@@ -288,6 +288,8 @@ export function isActive(item: NavItem, pathname: string): boolean {
 }
 
 // Migas: título legible de cada tramo conocido de la ruta.
+// Rediseño Ads E7: tramos de Google Ads cuyo nombre choca con el de otro módulo («rendimiento» es «Rendimiento web» fuera de Ads).
+const ADS_SEGMENT_LABELS: Record<string, string> = { rendimiento: 'Rendimiento' };
 const SEGMENT_LABELS: Record<string, string> = {
   dashboard: 'Inicio',
   operaciones: 'Día a día',
@@ -383,7 +385,7 @@ export function breadcrumbs(pathname: string): { href: string; label: string }[]
       }
     }
     const tabHit = OPERACIONES_TABS.find((t) => t.href === acc);
-    const label = tabHit && acc !== '/dashboard/operaciones' ? tabHit.label : SEGMENT_LABELS[p];
+    const label = tabHit && acc !== '/dashboard/operaciones' ? tabHit.label : (acc.startsWith('/dashboard/ads/') ? ADS_SEGMENT_LABELS[p] : undefined) ?? SEGMENT_LABELS[p];
     // Identificadores (uuid, números): se muestran abreviados.
     out.push({ href: acc, label: label ?? (/^[0-9a-f-]{8,}$/i.test(p) || /^\d+$/.test(p) ? 'Detalle' : decodeURIComponent(p)) });
   }

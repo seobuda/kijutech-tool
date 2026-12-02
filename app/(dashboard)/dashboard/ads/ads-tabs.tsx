@@ -5,7 +5,7 @@
 // los sigue comprobando cada página en el servidor; «Ajustes» se enseña solo a un administrador porque su página lo exige.
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BookOpenCheck, Briefcase, CalendarRange, Compass, Handshake, Inbox, LayoutDashboard, ListFilter, Settings2, Table2, UserRoundCheck } from 'lucide-react';
+import { BarChart3, BookOpenCheck, Briefcase, CalendarRange, Compass, Handshake, Inbox, LayoutDashboard, ListFilter, Settings2, Table2, UserRoundCheck } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const BASE = '/dashboard/ads';
@@ -55,6 +55,8 @@ export function AdsAccountTabs({ accountId }: { accountId: string }) {
   const tabs: Tab[] = [
     // El «¿por qué?» de una cifra cuelga del Resumen (no es una pestaña, §9): mantiene «Resumen» marcado.
     { href: root, label: 'Resumen', icon: LayoutDashboard, active: (p) => p === root || under(p, `${root}/porque`) },
+    // Rediseño E7: la mesa de trabajo por campaña, grupo, palabra clave y anuncio.
+    { href: `${root}/rendimiento`, label: 'Rendimiento', icon: BarChart3, active: (p) => under(p, `${root}/rendimiento`) },
     { href: `${root}/datos`, label: 'Datos', icon: Table2, active: (p) => under(p, `${root}/datos`) },
     { href: `${root}/terminos`, label: 'Términos', icon: ListFilter, active: (p) => under(p, `${root}/terminos`) },
     { href: `${root}/planificacion`, label: 'Planificación', icon: Compass, active: (p) => under(p, `${root}/planificacion`) },

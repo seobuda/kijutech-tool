@@ -1,0 +1,119 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { PageContainer } from '@/components/ui/page';
+import { cn } from '@/lib/utils';
+import { requirePagePermission } from '@/lib/auth/permissions';
+import { perfView } from '@/lib/ads/perf-views';
+import { parsePerfQuery, perfHref, PERF_LEVEL_LABEL, PERF_LEVELS, type PerfLevel } from '@/lib/ads/perf-rules';
+import { METRICS } from '@/lib/ads/metric-rules';
+import { day, money } from '@/lib/ads/format';
+import { Panel } from '../../../_ui/panel';
+import { PerfTable, type PerfColumn } from '../../../_ui/perf-table';
+
+export const dynamic = 'force-dynamic';
+
+// Rediseño Ads · E7 (docs/ads/REDISENO-ADS.md §5 y §9): la mesa de trabajo de Eury. Una tabla por nivel (campañas, grupos,
+// palabras clave, anuncios) con lo de cada día sumado en el periodo y, aparte, lo no sumable de la foto de 30 días de Google
+// (cuota, parte superior, primera posición y perdida por ranking). Ordenable por cualquier columna, con totales y CSV. Solo el
+// CPL se colorea (frente al CPL máximo del acuerdo) y el nivel de calidad por tramos. Solo lectura, sin llamadas a Google.
+const DAYS = [7, 14, 30, 90] as const;
+
+const base: PerfColumn[] = [
+  { key: 'impressions', label: 'Impr.', help: METRICS.impressions.help, kind: 'int' },
+  { key: 'clicks', label: 'Clics', help: METRICS.clicks.help, kind: 'int' },
+  { key: 'ctr', label: 'CTR', help: METRICS.ctr.help, kind: 'ratio' },
+  { key: 'cpc', label: 'CPC medio', help: METRICS.cpc.help, kind: 'money' },
+  { key: 'cost', label: 'Coste', help: METRICS.cost.help, kind: 'money' },
+  { key: 'conversions', label: 'Conv.', help: METRICS.conversions.help, kind: 'decimal' },
+  { key: 'convRate', label: 'Tasa conv.', help: METRICS.convRate.help, kind: 'ratio' },
+  { key: 'cpl', label: 'CPL', help: METRICS.cpl.help, kind: 'money', tone: 'cplVsTarget' }
+];
+const shares = (budget: boolean): PerfColumn[] => [
+  { key: 'is', label: 'Cuota (30 d)', help: `${METRICS.impressionShare.help} Foto de los últimos 30 días de Google (no se puede sumar por días).`, kind: 'share' },
+  { key: 'top', label: '% sup. (30 d)', help: METRICS.topPct.help, kind: 'share' },
+  { key: 'absTop', label: '% 1.ª (30 d)', help: METRICS.absTopPct.help, kind: 'share' },
+  { key: 'rankLost', label: 'Perd. ranking (30 d)', help: METRICS.lostRank.help, kind: 'share' },
+  ...(budget ? [{ key: 'budgetLost', label: 'Perd. presup. (30 d)', help: METRICS.lostBudget.help, kind: 'share' } as PerfColumn] : [])
+];
+const COLUMNS: Record<PerfLevel, PerfColumn[]> = {
+  campanas: [{ key: 'name', label: 'Campaña', hrefKey: 'href', subKey: 'sub', minWidth: 220 }, ...base, ...shares(true)],
+  grupos: [{ key: 'name', label: 'Grupo de anuncios', subKey: 'sub', minWidth: 220 }, ...base, ...shares(false)],
+  palabras: [
+    { key: 'name', label: 'Palabra clave', subKey: 'sub', minWidth: 220 },
+    { key: 'match', label: 'Concordancia' },
+    { key: 'qs', label: 'Nivel de calidad', help: METRICS.qs.help, kind: 'qs', tone: 'qs' },
+    ...base,
+    ...shares(false)
+  ],
+  anuncios: [
+    { key: 'name', label: 'Anuncio (primer título)', subKey: 'sub', minWidth: 240 },
+    { key: 'strength', label: 'Eficacia', help: 'La nota de Google al anuncio adaptable (títulos y descripciones): Baja, Media, Buena o Excelente.' },
+    { key: 'adType', label: 'Tipo' },
+    ...base
+  ]
+};
+
+export default async function AdsPerfPage({ params, searchParams }: { params: Promise<{ accountId: string }>; searchParams: Promise<{ nivel?: string; p?: string }> }) {
+  const user = await requirePagePermission('view');
+  const { accountId } = await params;
+  if (!/^[0-9a-f-]{36}$/i.test(accountId)) notFound();
+  const { level, days } = parsePerfQuery(await searchParams);
+  const v = await perfView(user.tenantId, accountId, { level, days });
+  if (!v) notFound();
+
+  return (
+    <PageContainer className="space-y-4">
+      <h2 className="sr-only">Rendimiento · {PERF_LEVEL_LABEL[level]}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm">
+        <nav aria-label="Nivel" className="flex flex-wrap gap-1">
+          {PERF_LEVELS.map((l) => (
+            <Link key={l} href={perfHref(accountId, l, days)} aria-current={l === level ? 'page' : undefined} className={cn('rounded-md border px-2.5 py-1', l === level ? 'border-brand bg-brand/10 font-medium' : 'hover:bg-muted')}>
+              {PERF_LEVEL_LABEL[l]}
+            </Link>
+          ))}
+        </nav>
+        <nav aria-label="Periodo" className="flex gap-1">
+          {DAYS.map((d) => (
+            <Link key={d} href={perfHref(accountId, level, d)} aria-current={d === days ? 'page' : undefined} className={cn('rounded-md border px-2.5 py-1 tabular-nums', d === days ? 'border-brand bg-brand/10 font-medium' : 'hover:bg-muted')}>
+              {d} días
+            </Link>
+          ))}
+        </nav>
+      </div>
+
+      {v.state === 'sin_descargar' ? (
+        <p className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">
+          Los grupos, las palabras clave y los anuncios se descargan una vez al día, en la pasada de mediodía. La primera trae los últimos 30 días: vuelve después de esa pasada. Mientras tanto, las campañas sí están.
+        </p>
+      ) : v.state === 'solo_pmax' ? (
+        <p className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">
+          Esta cuenta solo tiene campañas de Máximo rendimiento: no tienen grupos de anuncios ni palabras clave que desglosar (Google decide dónde y con qué sale). Mira las campañas.
+        </p>
+      ) : (
+        <Panel
+          title={PERF_LEVEL_LABEL[level]}
+          help="Cada fila suma los días del periodo; los porcentajes se recalculan de las sumas. Las columnas «(30 d)» son la foto de los últimos 30 días que da Google, porque no se pueden sumar por días. Pulsa una cabecera para ordenar."
+          action={
+            <span className="text-xs text-muted-foreground">
+              {day(v.from)} – {day(v.to)}
+              {v.target ? ` · CPL máximo ${money(v.target, v.currency)}` : ' · sin CPL máximo pactado'}
+              {v.shareDay ? ` · cuotas del ${day(v.shareDay)}` : ''}
+            </span>
+          }
+          bodyClassName="px-0 pb-0 sm:px-4 sm:pb-4"
+        >
+          <PerfTable
+            columns={COLUMNS[level]}
+            rows={v.rows}
+            totals={v.totals}
+            currency={v.currency}
+            target={v.target}
+            defaultSort={{ key: 'cost', dir: 'desc' }}
+            csvName={`rendimiento-${level}-${v.from}-${v.to}`}
+            empty={level === 'campanas' ? 'Ninguna campaña con impresiones en este periodo.' : 'Nada con impresiones en este periodo.'}
+          />
+        </Panel>
+      )}
+    </PageContainer>
+  );
+}

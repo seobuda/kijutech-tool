@@ -87,9 +87,9 @@ describe('Google Ads · el mapa de rutas del documento coincide con el código',
   const moduleTabs = parseTabs('AdsModuleTabs');
   const accountTabs = parseTabs('AdsAccountTabs');
 
-  it('lee las pestañas de ads-tabs.tsx (cinco del módulo y seis de la cuenta)', () => {
+  it('lee las pestañas de ads-tabs.tsx (cinco del módulo y siete de la cuenta: Rendimiento entra con la E7)', () => {
     expect(moduleTabs.map((t) => t.label)).toEqual(['Hoy', 'Cartera', 'Leads', 'Aprendizaje', 'Ajustes']);
-    expect(accountTabs.map((t) => t.label)).toEqual(['Resumen', 'Datos', 'Términos', 'Planificación', 'Mes e informe', 'Acuerdo']);
+    expect(accountTabs.map((t) => t.label)).toEqual(['Resumen', 'Rendimiento', 'Datos', 'Términos', 'Planificación', 'Mes e informe', 'Acuerdo']);
   });
 
   it('cada página de app/(dashboard)/dashboard/ads está en la tabla y cada fila de la tabla es una página', () => {
@@ -195,7 +195,7 @@ describe('Google Ads · contexto de cuenta (piloto PA-PRES-01)', () => {
     const header = readFileSync(join(ACCOUNT_DIR, 'account-header.tsx'), 'utf8');
     for (const piece of ['<h1', '<AccountIdCopy', '{h.gads.label}', '<AccountCrumb']) expect(header, piece).toContain(piece);
     // Las seis pantallas (y la hija «¿por qué?» del Resumen, E4) cuelgan del mismo layout.
-    expect(accountPages().map(([r]) => r.slice(ACCOUNT_ROOT.length) || '/').sort()).toEqual(['/', '/acuerdo', '/datos', '/mes', '/planificacion', '/porque', '/terminos']);
+    expect(accountPages().map(([r]) => r.slice(ACCOUNT_ROOT.length) || '/').sort()).toEqual(['/', '/acuerdo', '/datos', '/mes', '/planificacion', '/porque', '/rendimiento', '/terminos']);
   });
 
   it('la cabecera vive en el layout y en ningún otro sitio: ninguna página de la cuenta lleva PageHeader, CrumbLabel ni «Volver a la cuenta» (P11, CA6)', () => {
@@ -218,7 +218,7 @@ describe('Google Ads · contexto de cuenta (piloto PA-PRES-01)', () => {
     const crumb = readFileSync(join(ACCOUNT_DIR, 'account-crumb.tsx'), 'utf8');
     const map = crumb.match(/TAB_LABEL: Record<string, string> = \{([^}]*)\}/)?.[1] ?? '';
     const pairs = [...map.matchAll(/(\w+): '([^']+)'/g)].map((m) => [m[1], m[2]] as const);
-    expect(pairs.length).toBe(5);
+    expect(pairs.length).toBe(6);
     for (const [seg, label] of pairs) {
       expect(tabs, `«${label}» no es una etiqueta de ads-tabs.tsx`).toContain(`label: '${label}'`);
       expect(tabs, `la pestaña «${label}» no apunta a /${seg}`).toContain(`\${root}/${seg}`);

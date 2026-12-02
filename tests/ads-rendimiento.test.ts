@@ -1,0 +1,107 @@
+// Rediseño Ads · E7 (2 dic 2026; docs/ads/REDISENO-ADS.md §5 y §9): la mesa de trabajo «Rendimiento».
+//  - Puro: los ratios se recalculan de las sumas (nunca se suman), sin denominador no hay ratio, palabras de Google en
+//    español, nivel y periodo de la URL.
+//  - Base de datos (cuenta simulada propia que se borra al terminar): antes de la descarga de detalle, «sin descargar»; después,
+//    los cuatro niveles con nombres, totales que cuadran y las cuotas de 30 días; el nivel de calidad en las palabras.
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { db } from '@/lib/db/drizzle';
+import { tenants } from '@/lib/db/schema';
+import { addPerf, derivePerf, labelOf, MATCH_LABEL, parsePerfQuery, perfHref, shareNum, STRENGTH_LABEL, ZERO_PERF } from '@/lib/ads/perf-rules';
+import { zonedParts } from '@/lib/ads/rules';
+
+describe('Ads E7 · reglas de la mesa de trabajo', () => {
+  it('los ratios se recalculan de las sumas: dos filas con CTR 10 % y 1 % no dan 5,5 %', () => {
+    const a = { impressions: 100, clicks: 10, cost: 10, conversions: 1, value: 0 };
+    const b = { impressions: 900, clicks: 9, cost: 9, conversions: 0, value: 0 };
+    const t = derivePerf(addPerf(addPerf(ZERO_PERF, a), b));
+    expect(t.ctr).toBeCloseTo(19 / 1000);
+    expect(t.cpl).toBe(19);
+    expect(t.convRate).toBeCloseTo(1 / 19);
+  });
+  it('sin denominador no hay ratio (null = «—»): con gasto y sin conversiones el CPL no es 0', () => {
+    expect(derivePerf({ impressions: 0, clicks: 0, cost: 0, conversions: 0, value: 0 })).toMatchObject({ ctr: null, cpc: null, cpl: null, convRate: null });
+    expect(derivePerf({ impressions: 50, clicks: 5, cost: 20, conversions: 0, value: 0 }).cpl).toBeNull();
+  });
+  it('palabras de Google en español; lo desconocido tal cual y «UNSPECIFIED» como sin dato', () => {
+    expect(labelOf(MATCH_LABEL, 'PHRASE')).toBe('Frase');
+    expect(labelOf(STRENGTH_LABEL, 'POOR')).toBe('Baja');
+    expect(labelOf(STRENGTH_LABEL, 'UNSPECIFIED')).toBeNull();
+    expect(labelOf(MATCH_LABEL, 'NUEVA')).toBe('NUEVA');
+    expect(labelOf(MATCH_LABEL, null)).toBeNull();
+  });
+  it('cuota guardada: fracción o «sin dato»; el centinela de Google se conserva', () => {
+    expect(shareNum('0.0999')).toBe(0.0999);
+    expect(shareNum(null)).toBeNull();
+    expect(shareNum('1.5')).toBeNull();
+  });
+  it('nivel y periodo de la URL con sus valores por defecto; enlace sin parámetros por defecto', () => {
+    expect(parsePerfQuery({})).toEqual({ level: 'campanas', days: 30 });
+    expect(parsePerfQuery({ nivel: 'palabras', p: '7' })).toEqual({ level: 'palabras', days: 7 });
+    expect(parsePerfQuery({ nivel: 'x', p: '45' })).toEqual({ level: 'campanas', days: 30 });
+    expect(perfHref('a', 'campanas', 30)).toBe('/dashboard/ads/cuentas/a/rendimiento');
+    expect(perfHref('a', 'anuncios', 90)).toBe('/dashboard/ads/cuentas/a/rendimiento?nivel=anuncios&p=90');
+  });
+});
+
+describe('Ads E7 · la mesa de trabajo con la cuenta simulada (base de datos real)', () => {
+  const SLUG = 'ads-test-e7-rendimiento';
+  let tid = '';
+  const cleanup = async () => {
+    const [t] = await db.select().from(tenants).where(eq(tenants.slug, SLUG));
+    if (t) await db.delete(tenants).where(eq(tenants.id, t.id));
+  };
+  beforeAll(async () => {
+    await cleanup();
+    const [t] = await db.insert(tenants).values({ name: 'Prueba Google Ads E7 rendimiento', slug: SLUG }).returning();
+    tid = t.id;
+    const { saveCredentials, saveGeneral } = await import('@/lib/ads/settings');
+    await saveCredentials(tid, 'SIM', 'prueba');
+    await saveGeneral(tid, { syncEnabled: false, historyMonths: 3 }, 'prueba');
+    const store = await import('@/lib/ads/store');
+    await store.upsertAccount(tid, { customerId: '9990000002', name: 'SIM · Fontanería', currency: 'EUR', timeZone: 'Europe/Madrid', status: 'ENABLED', isTest: false, simulated: true });
+  });
+  afterAll(cleanup);
+
+  it('antes de la descarga de detalle, «sin descargar»; después, los cuatro niveles con nombres y totales', async () => {
+    const store = await import('@/lib/ads/store');
+    const { syncStructure, syncMetrics } = await import('@/lib/ads/sync');
+    const { perfView } = await import('@/lib/ads/perf-views');
+    const acc = (await store.listAccounts(tid))[0];
+    const morning = new Date(`${zonedParts(new Date(), 'Europe/Madrid').date}T06:00:00Z`); // 7:00 de Madrid
+    await syncStructure(tid, acc.id, { now: morning });
+    await syncMetrics(tid, acc.id, { now: morning });
+    expect((await perfView(tid, acc.id, { level: 'palabras', days: 30 }, morning))?.state).toBe('sin_descargar');
+    const camps = (await perfView(tid, acc.id, { level: 'campanas', days: 30 }, morning))!;
+    expect(camps.state).toBe('ok');
+    expect(camps.rows.length).toBeGreaterThan(0);
+    expect(camps.rows[0]).toHaveProperty('href');
+
+    const noon = new Date(`${zonedParts(new Date(), 'Europe/Madrid').date}T12:30:00Z`);
+    await syncMetrics(tid, acc.id, { now: noon });
+    const groups = (await perfView(tid, acc.id, { level: 'grupos', days: 30 }, noon))!;
+    expect(groups.state).toBe('ok');
+    expect(groups.rows.every((r) => typeof r.name === 'string' && String(r.name).startsWith('Grupo'))).toBe(true);
+    const sum = groups.rows.reduce((s, r) => s + Number(r.cost), 0);
+    expect(Math.abs(sum - Number(groups.totals!.cost))).toBeLessThan(0.05);
+    expect(groups.shareDay).toBe(zonedParts(noon, 'Europe/Madrid').date);
+
+    const kws = (await perfView(tid, acc.id, { level: 'palabras', days: 30 }, noon))!;
+    expect(kws.rows.map((r) => r.name)).toEqual(expect.arrayContaining(['fontanero urgente', 'desatascos']));
+    expect(kws.rows.find((r) => r.name === 'fontanero urgente')).toMatchObject({ match: 'Frase' });
+    expect(kws.rows.some((r) => r.is === 0.0999)).toBe(true); // «menos del 10 %» llega tal cual; la tabla lo traduce
+    expect(String(kws.rows[0].sub)).toContain(' › ');
+
+    const ads = (await perfView(tid, acc.id, { level: 'anuncios', days: 30 }, noon))!;
+    expect(ads.rows.length).toBeGreaterThan(0);
+    expect(ads.rows[0]).toMatchObject({ adType: 'Adaptable de búsqueda' });
+    expect(['Baja', 'Buena']).toContain(ads.rows[0].strength);
+  }, 120_000);
+
+  it('otra cuenta (otro tenant) no se ve', async () => {
+    const { perfView } = await import('@/lib/ads/perf-views');
+    const store = await import('@/lib/ads/store');
+    const acc = (await store.listAccounts(tid))[0];
+    expect(await perfView('00000000-0000-4000-8000-000000000000', acc.id, { level: 'campanas', days: 30 })).toBeNull();
+  });
+});
