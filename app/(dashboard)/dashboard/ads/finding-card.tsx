@@ -17,6 +17,8 @@ import { reopenAdsFindingAction, respondAdsFindingAction } from '@/lib/ads/actio
 import type { FindingView } from '@/lib/ads/views';
 import { primaryResponses, RESPONSE_OPTIONS as OPTIONS, type ResponseKey } from '@/lib/ads/hoy-cartera';
 import { adsDeepLink } from '@/lib/ads/links';
+import { FINDING_GUIDE } from '@/lib/ads/finding-guide';
+import type { FindingKind } from '@/lib/ads/finding-rules';
 import { day as fmtDay, money, when as fmtDate } from '@/lib/ads/format';
 import { FYI_SEEN_BUTTON, FYI_SEEN_HINT } from '@/lib/ads/glossary';
 import { AccountIdCopy } from './account-id-copy';
@@ -60,6 +62,7 @@ export function FindingCard({
   const [days, setDays] = useState('7');
   const [msg, setMsg] = useState<{ ok: boolean; text: string; url?: string | null } | null>(null);
   const [expanded, setExpanded] = useState(!compact);
+  const guide = FINDING_GUIDE[f.kind as FindingKind] ?? null;
   const live = f.status === 'abierto' || f.status === 'silenciado';
   const option = OPTIONS.find((o) => o.key === open);
   // Revisor: una cuenta simulada no existe en Google Ads: sin enlace.
@@ -178,12 +181,33 @@ export function FindingCard({
         </div>
       </div>
 
+      {/* Rediseño E3 (docs/ads/REDISENO-ADS.md §9): «Qué pasa» es el título; aquí «Dónde» (la evidencia), «Por qué importa» y
+          «Qué hacer» (lib/ads/finding-guide.ts), para que quien aprende sepa leerlo y actuar. */}
       {f.lines.length > 0 && (
-        <ul className="mt-2 list-disc space-y-0.5 pl-5 text-sm text-muted-foreground">
-          {f.lines.map((l, i) => (
-            <li key={i}>{l}</li>
-          ))}
-        </ul>
+        <div className="mt-2">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">Dónde y con qué cifras</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm text-muted-foreground">
+            {f.lines.map((l, i) => (
+              <li key={i}>{l}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {guide && (
+        <div className="mt-3 grid gap-3 rounded-lg bg-muted/50 p-3 text-sm md:grid-cols-2">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">Por qué importa</p>
+            <p className="mt-1">{guide.why}</p>
+          </div>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">Qué hacer</p>
+            <ol className="mt-1 list-decimal space-y-1 pl-5">
+              {guide.steps.map((st, i) => (
+                <li key={i}>{st}</li>
+              ))}
+            </ol>
+          </div>
+        </div>
       )}
       {f.related.length > 0 && <p className="mt-2 text-xs text-muted-foreground">También visto (queda dentro de este, que manda): {f.related.join(' · ')}</p>}
       {proposal && live && (
