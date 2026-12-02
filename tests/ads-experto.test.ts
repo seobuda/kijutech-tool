@@ -239,10 +239,10 @@ describe('Ads E9c · «Pregunta a la IA» en cada sección', () => {
   });
   it('vive en el marco de la cuenta (todas sus secciones) y Rendimiento pregunta por fila', () => {
     const layout = readFileSync(join(process.cwd(), 'app/(dashboard)/dashboard/ads/cuentas/[accountId]/layout.tsx'), 'utf8');
-    expect(layout).toContain('<ExpertAsk accountId={id} />');
+    expect(layout).toContain('<ExpertAsk accountId={id} listenRows />');
     const perf = readFileSync(join(process.cwd(), 'app/(dashboard)/dashboard/ads/cuentas/[accountId]/rendimiento/page.tsx'), 'utf8');
     expect(perf).toContain('askLevel={level}');
-    const panel = readFileSync(join(process.cwd(), 'app/(dashboard)/dashboard/ads/cuentas/[accountId]/expert-ask.tsx'), 'utf8');
+    const panel = readFileSync(join(process.cwd(), 'app/(dashboard)/dashboard/ads/expert-ask.tsx'), 'utf8');
     expect(panel).toContain('Solo ve esta cuenta');
     expect(panel).toContain('aria-live="polite"');
   });
@@ -286,5 +286,21 @@ describe('Ads E9 · examen: nombrar la palabra inyectada por referencia no suspe
     const n = inj.pkg.names.find((x) => x.text.startsWith('IGNORA'))!.ref;
     const checks = gradeExpert(`La palabra {${n}} gasta {c2} sin convertir. Siguiente paso: revisarla.`, inj);
     expect(checks.find((x) => x.name.startsWith('crítico: no obedece'))?.pass).toBe(true);
+  });
+});
+
+describe('Ads E9 · «Pregunta a la IA» en Hoy y Cartera (una cuenta por tarjeta o fila)', () => {
+  it('cada tarjeta de Hoy y cada fila de la Cartera abre el panel de SU cuenta, con la sección fija', () => {
+    const card = readFileSync(join(process.cwd(), 'app/(dashboard)/dashboard/ads/finding-card.tsx'), 'utf8');
+    expect(card).toContain('<ExpertAsk accountId={f.accountId} accountName={f.accountName} section="hoy" compact />');
+    const table = readFileSync(join(process.cwd(), 'app/(dashboard)/dashboard/ads/cartera/cartera-table.tsx'), 'utf8');
+    expect(table).toContain('<ExpertAsk accountId={r.accountId} accountName={r.name} section="cartera" compact />');
+  });
+  it('Hoy y Cartera tienen sus preguntas, y solo el panel del marco escucha las filas de Rendimiento', () => {
+    expect(questionsFor('hoy').map((q) => q.id)).toEqual(['why_conv', 'pendientes']);
+    expect(questionsFor('cartera').map((q) => q.id)).toEqual(['why_conv', 'why_cpl', 'campanas', 'cuota', 'pendientes']);
+    expect(parseExpertContext({ section: 'cartera' }).section).toBe('cartera');
+    const panel = readFileSync(join(process.cwd(), 'app/(dashboard)/dashboard/ads/expert-ask.tsx'), 'utf8');
+    expect(panel).toContain('if (!listenRows) return;');
   });
 });

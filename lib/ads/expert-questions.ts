@@ -6,8 +6,8 @@
 // solo la explica. Una pregunta preestablecida va directa a su vista; el texto libre lo clasifica el modelo pequeño entre
 // las vistas de la sección primero (menos candidatas, más acierto) y, si no encaja, entre todas.
 
-export type ExpertSection = 'resumen' | 'rendimiento' | 'terminos' | 'hoy' | 'datos' | 'planificacion' | 'ficha';
-export const EXPERT_SECTIONS: ExpertSection[] = ['resumen', 'rendimiento', 'terminos', 'hoy', 'datos', 'planificacion', 'ficha'];
+export type ExpertSection = 'resumen' | 'rendimiento' | 'terminos' | 'hoy' | 'cartera' | 'datos' | 'planificacion' | 'ficha';
+export const EXPERT_SECTIONS: ExpertSection[] = ['resumen', 'rendimiento', 'terminos', 'hoy', 'cartera', 'datos', 'planificacion', 'ficha'];
 
 export type ExpertViewKey =
   | 'why_conversiones'
@@ -34,17 +34,17 @@ export type ExpertQuestion = {
 };
 
 export const EXPERT_QUESTIONS: ExpertQuestion[] = [
-  { id: 'why_conv', text: '¿Por qué han cambiado las conversiones?', sections: ['resumen', 'datos'], view: 'why_conversiones', about: 'causas de la subida o bajada de conversiones o leads frente al periodo anterior' },
-  { id: 'why_cpl', text: '¿Por qué ha cambiado el CPL?', sections: ['resumen', 'datos'], view: 'why_cpl', about: 'causas de la subida o bajada del coste por lead o por conversión frente al periodo anterior' },
-  { id: 'campanas', text: '¿Cómo va cada campaña?', sections: ['resumen', 'rendimiento', 'datos'], view: 'campanas', about: 'gasto, conversiones y CPL de cada campaña, mejores y peores' },
+  { id: 'why_conv', text: '¿Por qué han cambiado las conversiones?', sections: ['resumen', 'datos', 'hoy', 'cartera'], view: 'why_conversiones', about: 'causas de la subida o bajada de conversiones o leads frente al periodo anterior' },
+  { id: 'why_cpl', text: '¿Por qué ha cambiado el CPL?', sections: ['resumen', 'datos', 'cartera'], view: 'why_cpl', about: 'causas de la subida o bajada del coste por lead o por conversión frente al periodo anterior' },
+  { id: 'campanas', text: '¿Cómo va cada campaña?', sections: ['resumen', 'rendimiento', 'datos', 'cartera'], view: 'campanas', about: 'gasto, conversiones y CPL de cada campaña, mejores y peores' },
   { id: 'kw_sin_conv', text: '¿Qué palabras gastan sin convertir?', sections: ['rendimiento', 'terminos'], view: 'kw_sin_convertir', about: 'palabras clave con gasto y clics pero sin conversiones' },
   { id: 'kw_cpl', text: '¿Qué palabras tienen el CPL más alto?', sections: ['rendimiento'], view: 'kw_cpl_alto', about: 'palabras clave caras: coste por lead por encima del objetivo' },
   { id: 'grupos', text: '¿Qué grupo de anuncios va peor?', sections: ['rendimiento'], view: 'grupos_peores', about: 'grupos de anuncios con peor CPL o sin conversiones' },
   { id: 'calidad', text: '¿Qué palabras tienen mal nivel de calidad?', sections: ['rendimiento'], view: 'calidad_baja', about: 'nivel de calidad bajo de las palabras clave' },
   { id: 'anuncios', text: '¿Qué anuncios flojean?', sections: ['rendimiento'], view: 'anuncios_flojos', about: 'anuncios con calidad baja o CTR bajo' },
-  { id: 'cuota', text: '¿Dónde perdemos impresiones?', sections: ['rendimiento', 'resumen'], view: 'cuota_perdida', about: 'cuota de impresiones perdida por presupuesto o por ranking, visibilidad, posición' },
+  { id: 'cuota', text: '¿Dónde perdemos impresiones?', sections: ['rendimiento', 'resumen', 'cartera'], view: 'cuota_perdida', about: 'cuota de impresiones perdida por presupuesto o por ranking, visibilidad, posición' },
   { id: 'terminos', text: '¿Qué términos de búsqueda debería negativizar?', sections: ['terminos'], view: 'terminos', about: 'términos de búsqueda propuestos como negativos y por qué' },
-  { id: 'pendientes', text: '¿Qué es lo más urgente de esta cuenta?', sections: ['hoy', 'resumen', 'planificacion'], view: 'pendientes', about: 'avisos y hallazgos abiertos de la cuenta y qué hacer con ellos' }
+  { id: 'pendientes', text: '¿Qué es lo más urgente de esta cuenta?', sections: ['hoy', 'resumen', 'planificacion', 'cartera'], view: 'pendientes', about: 'avisos y hallazgos abiertos de la cuenta y qué hacer con ellos' }
 ];
 
 /** Las preguntas que ofrece una sección (la ficha, todas). */

@@ -9,6 +9,7 @@
 import Link from 'next/link';
 import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
+import { ExpertAsk } from './expert-ask';
 import { ChevronDown, CircleCheck, Clock, ExternalLink, RotateCcw, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -162,9 +163,13 @@ export function FindingCard({
           {showAccount && (f.accountName || f.campaignName) && (
             <p className="text-xs text-muted-foreground">
               {f.accountId ? (
-                <Link className="underline-offset-2 hover:underline" href={`/dashboard/ads/cuentas/${f.accountId}`}>
-                  {f.accountName}
-                </Link>
+                <>
+                  <Link className="underline-offset-2 hover:underline" href={`/dashboard/ads/cuentas/${f.accountId}`}>
+                    {f.accountName}
+                  </Link>
+                  {' · '}
+                  <ExpertAsk accountId={f.accountId} accountName={f.accountName} section="hoy" compact />
+                </>
               ) : (
                 f.accountName
               )}

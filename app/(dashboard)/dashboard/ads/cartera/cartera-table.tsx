@@ -7,6 +7,7 @@
 // las explicaciones en un desplegable accesible (no solo al pasar el ratón); ayer y la tendencia de 7 días (F4); los
 // filtros y el orden viven en la URL (F2), así que al volver de una cuenta siguen puestos.
 import Link from 'next/link';
+import { ExpertAsk } from '../expert-ask';
 import { useMemo, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { ArrowDown, ArrowUp, ArrowUpDown, Search, X } from 'lucide-react';
@@ -204,6 +205,8 @@ export function CarteraTable({ rows, shares = {} }: { rows: PortfolioRow[]; /** 
                     <Link href={`/dashboard/ads/cuentas/${r.accountId}/rendimiento`} className="text-brand underline-offset-2 hover:underline">
                       Rendimiento
                     </Link>
+                    {' · '}
+                    <ExpertAsk accountId={r.accountId} accountName={r.name} section="cartera" compact />
                   </div>
                   {gray && (
                     <Explain label={UNCHECKED} className="text-warning-strong">

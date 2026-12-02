@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { AdsAccountTabs } from '../../ads-tabs';
 import { AccountHeader, AccountHeaderSkeleton } from './account-header';
-import { ExpertAsk } from './expert-ask';
+import { ExpertAsk } from '../../expert-ask';
 
 // Google Ads · marco de una cuenta (U16; piloto PA-PRES-01, 1 dic 2026). Encima de las sub-pestañas (Resumen · Datos ·
 // Términos · Planificación · Mes e informe · Acuerdo), la cabecera persistente de la cuenta: nombre, número copiable, nivel,
@@ -26,7 +26,7 @@ export default async function AdsAccountLayout({ children, params }: { children:
               <AdsAccountTabs accountId={id} />
             </div>
             <Suspense fallback={null}>
-              <ExpertAsk accountId={id} />
+              <ExpertAsk accountId={id} listenRows />
             </Suspense>
           </div>
         </div>

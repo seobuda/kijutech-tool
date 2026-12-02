@@ -1,9 +1,11 @@
 'use client';
 
-// Rediseño Ads · E9c (2 dic 2026; docs/ads/REDISENO-ADS.md §10.3): «Pregunta a la IA». Vive en el marco de la cuenta, así
-// que está en todas sus secciones y sabe en cuál está (por la ruta): ofrece las preguntas de esa sección y texto libre. Una
-// fila de Rendimiento lo abre con la fila elegida (evento EXPERT_ASK_EVENT). Una conversación por cuenta: el historial es
-// el de la cuenta, venga de la sección que venga. La cuenta la manda la página; el servidor la comprueba.
+// Rediseño Ads · E9c (2 dic 2026; docs/ads/REDISENO-ADS.md §10.3): «Pregunta a la IA». En el marco de la cuenta está en todas
+// sus secciones y sabe en cuál está (por la ruta): ofrece las preguntas de esa sección y texto libre; una fila de Rendimiento
+// lo abre con la fila elegida (evento EXPERT_ASK_EVENT, solo lo escucha el del marco: `listenRows`). En Hoy y en la Cartera
+// (varias cuentas) va en cada tarjeta o fila con su cuenta y la sección fija, y el título dice de qué cuenta se pregunta.
+// Una conversación por cuenta: el historial es el de la cuenta, venga de donde venga. La cuenta la manda la página; el
+// servidor la comprueba.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
@@ -11,19 +13,20 @@ import { Loader2, Send, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { cn } from '@/lib/utils';
 import { askAdsExpertAction, adsExpertHistoryAction, adsExpertQuestionAction } from '@/lib/ads/expert-actions';
-import { EXPERT_ASK_EVENT, questionsFor, sectionFromPath, type ExpertAskEventDetail } from '@/lib/ads/expert-questions';
+import { EXPERT_ASK_EVENT, questionsFor, sectionFromPath, type ExpertAskEventDetail, type ExpertSection } from '@/lib/ads/expert-questions';
 import type { ExpertQuestionView } from '@/lib/ads/expert';
 
-const SECTION_LABEL: Record<string, string> = { resumen: 'Resumen', rendimiento: 'Rendimiento', terminos: 'Términos', hoy: 'Hoy', datos: 'Datos', planificacion: 'Planificación', ficha: 'la cuenta' };
+const SECTION_LABEL: Record<string, string> = { resumen: 'Resumen', rendimiento: 'Rendimiento', terminos: 'Términos', hoy: 'Hoy', cartera: 'Cartera', datos: 'Datos', planificacion: 'Planificación', ficha: 'la cuenta' };
 const POLL_MS = 1500;
 const POLL_MAX = 60; // 90 segundos
 
-export function ExpertAsk({ accountId }: { accountId: string }) {
+export function ExpertAsk({ accountId, accountName, section: fixed, compact, listenRows }: { accountId: string; accountName?: string | null; section?: ExpertSection; compact?: boolean; listenRows?: boolean }) {
   const path = usePathname() ?? '';
   const sp = useSearchParams();
-  const section = sectionFromPath(path);
-  const days = Number(sp?.get('p')) || 30;
-  const level = sp?.get('nivel') ?? (section === 'rendimiento' ? 'campanas' : undefined);
+  const section = fixed ?? sectionFromPath(path);
+  // Fuera de la cuenta (Hoy, Cartera) los parámetros de la URL son de otra pantalla: 30 días, sin nivel.
+  const days = fixed ? 30 : Number(sp?.get('p')) || 30;
+  const level = fixed ? undefined : (sp?.get('nivel') ?? (section === 'rendimiento' ? 'campanas' : undefined));
 
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
@@ -50,6 +53,7 @@ export function ExpertAsk({ accountId }: { accountId: string }) {
     endRef.current?.scrollIntoView({ block: 'end' });
   }, [items]);
   useEffect(() => {
+    if (!listenRows) return;
     const on = (e: Event) => {
       const d = (e as CustomEvent<ExpertAskEventDetail>).detail;
       if (!d?.rowId) return;
@@ -60,7 +64,7 @@ export function ExpertAsk({ accountId }: { accountId: string }) {
     };
     window.addEventListener(EXPERT_ASK_EVENT, on);
     return () => window.removeEventListener(EXPERT_ASK_EVENT, on);
-  }, []);
+  }, [listenRows]);
 
   const giveUp = (id: string, msg: string) => setItems((cur) => (cur ?? []).map((q) => (q.id === id && q.status === 'pendiente' ? { ...q, status: 'error', answer: msg } : q)));
   const poll = useCallback(
@@ -101,10 +105,17 @@ export function ExpertAsk({ accountId }: { accountId: string }) {
   return (
     <DialogPrimitive.Root open={open} onOpenChange={setOpen}>
       <DialogPrimitive.Trigger asChild>
-        <button type="button" className="mb-1 inline-flex shrink-0 items-center gap-1.5 rounded-md border border-brand/40 bg-brand/5 px-2.5 py-1.5 text-[13px] font-medium text-brand hover:bg-brand/10">
-          <Sparkles className="size-3.5" aria-hidden />
-          Pregunta a la IA
-        </button>
+        {compact ? (
+          <button type="button" className="inline-flex items-center gap-1 text-brand underline-offset-2 hover:underline" aria-label={`Pregunta a la IA sobre ${accountName ?? 'esta cuenta'}`}>
+            <Sparkles className="size-3" aria-hidden />
+            Preguntar
+          </button>
+        ) : (
+          <button type="button" className="mb-1 inline-flex shrink-0 items-center gap-1.5 rounded-md border border-brand/40 bg-brand/5 px-2.5 py-1.5 text-[13px] font-medium text-brand hover:bg-brand/10">
+            <Sparkles className="size-3.5" aria-hidden />
+            Pregunta a la IA
+          </button>
+        )}
       </DialogPrimitive.Trigger>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-foreground/30" />
@@ -114,6 +125,7 @@ export function ExpertAsk({ accountId }: { accountId: string }) {
               <DialogPrimitive.Title className="flex items-center gap-1.5 text-base font-semibold">
                 <Sparkles className="size-4 text-brand" aria-hidden />
                 Pregunta a la IA
+                {accountName && <span className="min-w-0 truncate font-normal text-muted-foreground">· {accountName}</span>}
               </DialogPrimitive.Title>
               <DialogPrimitive.Description className="mt-0.5 flex items-start gap-1 text-xs text-muted-foreground">
                 <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden />

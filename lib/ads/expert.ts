@@ -33,7 +33,7 @@ const STALE_MS = 3 * 60_000;
 /** Precio de reserva si la llamada no trae coste (Haiku, por arriba) [no verificado]. */
 const FALLBACK_USD_PER_1K = { input: 0.001, output: 0.005 };
 
-const SECTION_LABEL: Record<string, string> = { resumen: 'Resumen', rendimiento: 'Rendimiento', terminos: 'Términos', hoy: 'Hoy', datos: 'Datos', planificacion: 'Planificación', ficha: 'Ficha de la cuenta' };
+const SECTION_LABEL: Record<string, string> = { resumen: 'Resumen', rendimiento: 'Rendimiento', terminos: 'Términos', hoy: 'Hoy', cartera: 'Cartera', datos: 'Datos', planificacion: 'Planificación', ficha: 'Ficha de la cuenta' };
 
 export type ExpertGate = { mode: 'real' | 'plantilla'; reason: string | null; promptVersion: number | null };
 
