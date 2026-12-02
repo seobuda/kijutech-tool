@@ -3,6 +3,7 @@
 // diagnóstico va neutro. Una variación por debajo del umbral de ruido dice «dentro de lo normal». El color nunca es la
 // única señal (flecha y texto). Para el CPL, quien llama pasa el texto y el tono de lib/ads/cpl-display.ts
 // («sin leads · 800 € gastados» es lo peor, no un «—» gris).
+import Link from 'next/link';
 import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { delta, deltaText, formatMetric, TONE_TEXT, type MetricDef, type Tone } from '@/lib/ads/metric-rules';
@@ -22,6 +23,7 @@ export function MetricCard({
   valueTone,
   target,
   note,
+  why,
   className
 }: {
   def: MetricDef;
@@ -43,6 +45,8 @@ export function MetricCard({
   /** Objetivo («objetivo 12 €»). */
   target?: string;
   note?: React.ReactNode;
+  /** Enlace al «¿por qué?» de esta cifra (E4): la pregunta ya rellena, no una pestaña. */
+  why?: string;
   className?: string;
 }) {
   const d = prev !== undefined ? delta(def, value, prev, { withheld, base }) : null;
@@ -72,6 +76,11 @@ export function MetricCard({
           <span className="text-muted-foreground">sin comparación</span>
         ) : null}
         {target && <span className="text-muted-foreground">{target}</span>}
+        {why && value != null && (
+          <Link href={why} className="font-medium text-brand hover:underline">
+            ¿Por qué?<span className="sr-only"> ha cambiado {def.label}</span>
+          </Link>
+        )}
       </div>
       {series && <Sparkline values={series} immatureFrom={immatureFrom} label={def.label} />}
       {note && <p className="text-xs text-muted-foreground">{note}</p>}

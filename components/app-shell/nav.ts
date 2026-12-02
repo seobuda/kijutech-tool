@@ -303,6 +303,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   planificacion: 'Planificación',
   mes: 'Mes e informe',
   acuerdo: 'Acuerdo',
+  porque: '¿Por qué?',
   leads: 'Leads',
   aprendizaje: 'Aprendizaje',
   cuentas: 'Cuentas',

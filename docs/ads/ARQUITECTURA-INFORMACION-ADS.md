@@ -38,6 +38,7 @@ la primera, segunda y tercera columna.
 | `/dashboard/ads/cartera` | pestaña | Cartera | gestora, dueño | ¿Cómo va cada cuenta de un vistazo y cuál abro primero? |
 | `/dashboard/ads/cuentas` | redirección | Cartera | — | Lleva a Cartera (lo enlazan las migas) |
 | `/dashboard/ads/cuentas/[accountId]` | sub-pestaña | Cartera › Resumen | gestora | ¿Cómo está esta cuenta y qué hago en ella? Y el día de revisión, el guion de 7 puntos (2 vistas: §2 bis) |
+| `/dashboard/ads/cuentas/[accountId]/porque` | hija | Cartera › Resumen | gestora, dueño | ¿Qué ha movido las conversiones o el CPL frente al periodo anterior, y en qué campaña miro? (E4 del rediseño) |
 | `/dashboard/ads/cuentas/[accountId]/datos` | sub-pestaña | Cartera › Datos | gestora | ¿Es verdad lo que dice el hallazgo? ¿Qué pasó tal día? |
 | `/dashboard/ads/cuentas/[accountId]/terminos` | sub-pestaña | Cartera › Términos | gestora | ¿Qué búsquedas excluyo esta semana? |
 | `/dashboard/ads/cuentas/[accountId]/planificacion` | sub-pestaña | Cartera › Planificación | gestora, dueño | ¿Dónde hay margen y qué le argumento al cliente? |

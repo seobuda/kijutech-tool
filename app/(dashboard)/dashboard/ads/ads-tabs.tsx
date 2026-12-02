@@ -53,7 +53,8 @@ export function AdsModuleTabs({ isAdmin }: { isAdmin: boolean }) {
 export function AdsAccountTabs({ accountId }: { accountId: string }) {
   const root = `${BASE}/cuentas/${accountId}`;
   const tabs: Tab[] = [
-    { href: root, label: 'Resumen', icon: LayoutDashboard, active: (p) => p === root },
+    // El «¿por qué?» de una cifra cuelga del Resumen (no es una pestaña, §9): mantiene «Resumen» marcado.
+    { href: root, label: 'Resumen', icon: LayoutDashboard, active: (p) => p === root || under(p, `${root}/porque`) },
     { href: `${root}/datos`, label: 'Datos', icon: Table2, active: (p) => under(p, `${root}/datos`) },
     { href: `${root}/terminos`, label: 'Términos', icon: ListFilter, active: (p) => under(p, `${root}/terminos`) },
     { href: `${root}/planificacion`, label: 'Planificación', icon: Compass, active: (p) => under(p, `${root}/planificacion`) },

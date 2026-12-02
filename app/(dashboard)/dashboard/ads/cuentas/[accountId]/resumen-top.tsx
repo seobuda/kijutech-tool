@@ -57,6 +57,8 @@ export function ResumenTop({ d, v }: { d: AccountDetail; v: DatosView | null }) 
     const prev = v?.prevDays?.[i] ?? null;
     return { day: x.day, v: x.m, prevDay: prev?.day ?? null, p: prev?.m ?? null, marked: x.events.length > 0 || x.changes.length > 0 };
   });
+  // E4: el «¿por qué?» de las cifras de resultado, con la pregunta ya hecha (no es una pestaña).
+  const whyHref = (m: 'conversiones' | 'cpl') => `/dashboard/ads/cuentas/${a.id}/porque?m=${m}&p=30`;
   const period = v ? `${v.period.days} días cerrados frente a los ${v.period.days} anteriores` : null;
 
   return (
@@ -97,7 +99,7 @@ export function ResumenTop({ d, v }: { d: AccountDetail; v: DatosView | null }) 
       {v && t ? (
         <MetricStrip>
           <MetricCard def={METRICS.cost} value={t.cost} prev={p?.cost ?? null} withheld={withheld('cost')} series={series('cost')} currency={cur} note={r && r.paceRatio !== null && r.reference ? `Mes: ${r.paceRatio >= 1 ? '+' : '−'}${Math.abs(Math.round((r.paceRatio - 1) * 100))} % de ritmo frente a ${r.reference.mode === 'acuerdo' ? 'lo acordado' : 'los presupuestos'}` : undefined} />
-          <MetricCard def={METRICS.conversions} value={t.conversions} prev={p?.conversions ?? null} withheld={withheld('conversions')} series={series('conversions')} immatureFrom={immature} />
+          <MetricCard def={METRICS.conversions} value={t.conversions} prev={p?.conversions ?? null} withheld={withheld('conversions')} series={series('conversions')} immatureFrom={immature} why={whyHref('conversiones')} />
           <MetricCard
             def={METRICS.cpl}
             value={t.cpl}
@@ -107,6 +109,7 @@ export function ResumenTop({ d, v }: { d: AccountDetail; v: DatosView | null }) 
             series={series('cpl')}
             immatureFrom={immature}
             currency={cur}
+            why={whyHref('cpl')}
             valueText={t.cpl == null && cplDisplay ? cplDisplay.text : undefined}
             valueTone={cplTone}
             target={target ? `${target.kind === 'linea_base' ? 'línea base' : target.kind === 'provisional' ? 'objetivo provisional' : 'objetivo'} ${money(target.value, cur)}` : 'sin objetivo'}
