@@ -126,3 +126,15 @@ Tablas nuevas con prefijo `ads_` (migración aditiva) — p. ej. `ads_perf_windo
 Cada etapa: pruebas, Mapa Visual, revisor de código, ESTADO y documento de sesión. Decisiones con el protocolo de decisión
 (3 puntos de vista, alternativas, auditoría de Fable). Columnas, ventanas y colores del CPL: los decide Claude con la
 investigación y se ajustan cuando hable el consultor o pruebe Eury.
+
+## 8. Resultado de la Fase 0 (E1, 2 dic 2026)
+
+Sonda de compatibilidad en producción sobre la cuenta real CentrosDym (691-696-8080), API v26: **68 de 70 consultas pasan.**
+- `campaign_dates` (variante `start_date`): campo retirado en v26; la variante de respaldo `start_date_time` funciona y la
+  sonda la deja como preferida (la descarga ya la usa primero). Sin cambio de código.
+- `audit_sitelinks_campaign`: Google exige `campaign.status` en el SELECT → **corregido** (se añaden `campaign.status` y
+  `campaign_asset.status`).
+- 16 consultas pasan pero no devuelven filas en esta cuenta (cuenta pequeña: sin llamadas, PMax sin términos, etc.): la
+  lectura de sus datos queda por comprobar con una cuenta que los tenga.
+- La cuenta real ya descarga datos (gasto, leads, CPL, cuota) y aparecen en Cartera y en la ficha.
+Pendiente de la Fase 0: cuadrar a mano 3-4 cifras de la ficha con la interfaz de Google Ads (lo hace Enric o Eury en 5 min).

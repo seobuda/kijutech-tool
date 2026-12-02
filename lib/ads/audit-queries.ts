@@ -137,7 +137,9 @@ export const AQ = {
   sitelinksCampaign: (): AdsQuery =>
     audq(
       'audit_sitelinks_campaign',
-      `SELECT campaign.id, asset.id, asset.sitelink_asset.link_text, asset.final_urls FROM campaign_asset
+      // campaign.status y campaign_asset.status en el SELECT (2 dic 2026): con la cuenta real, la v26 respondió
+      // EXPECTED_REFERENCED_FIELD_IN_SELECT_CLAUSE «campaign.status must be present in SELECT clause».
+      `SELECT campaign.id, campaign.status, campaign_asset.status, asset.id, asset.sitelink_asset.link_text, asset.final_urls FROM campaign_asset
        WHERE campaign_asset.field_type = 'SITELINK' AND campaign_asset.status = 'ENABLED' AND campaign.status = 'ENABLED'`
     ),
   /** Enlaces de sitio activos de cuenta. */
