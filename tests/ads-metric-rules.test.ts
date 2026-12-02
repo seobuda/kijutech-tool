@@ -7,14 +7,14 @@ import { delta, deltaText, formatMetric, METRICS, qsTone, targetTone } from '@/l
 describe('Ads · presentación de cifras', () => {
   it('solo se colorean los resultados; el color dice si es bueno, no si sube', () => {
     expect(delta(METRICS.conversions, 30, 20)).toMatchObject({ value: 50, unit: '%', tone: 'good', arrow: 'up', normal: false });
-    expect(delta(METRICS.cpl, 13, 10)).toMatchObject({ value: 30, tone: 'bad' }); // CPL que sube = malo
-    expect(delta(METRICS.cpl, 7, 10)).toMatchObject({ value: -30, tone: 'good' });
+    expect(delta(METRICS.cpl, 13, 10, { base: 20 })).toMatchObject({ value: 30, tone: 'bad' }); // CPL que sube = malo
+    expect(delta(METRICS.cpl, 7, 10, { base: 20 })).toMatchObject({ value: -30, tone: 'good' });
     expect(delta(METRICS.impressions, 2000, 1000)).toMatchObject({ value: 100, tone: 'neutral' }); // diagnóstico: neutro
     expect(delta(METRICS.cost, 300, 200)).toMatchObject({ tone: 'neutral' });
   });
   it('ratios y cuotas en puntos; por debajo del ruido, «dentro de lo normal»', () => {
-    expect(delta(METRICS.convRate, 0.08, 0.05)).toMatchObject({ value: 3, unit: 'p.', tone: 'good', normal: false });
-    expect(delta(METRICS.convRate, 0.055, 0.05)).toMatchObject({ value: 0.5, unit: 'p.', tone: 'neutral', normal: true });
+    expect(delta(METRICS.convRate, 0.08, 0.05, { base: 300 })).toMatchObject({ value: 3, unit: 'p.', tone: 'good', normal: false });
+    expect(delta(METRICS.convRate, 0.055, 0.05, { base: 300 })).toMatchObject({ value: 0.5, unit: 'p.', tone: 'neutral', normal: true });
     expect(delta(METRICS.impressionShare, 0.25, 0.2)).toMatchObject({ value: 5, unit: 'p.' });
     expect(delta(METRICS.conversions, 21, 20)).toMatchObject({ normal: true, tone: 'neutral' });
     expect(delta(METRICS.qs, 6.5, 6)).toMatchObject({ value: 0.5, unit: 'p.' });
@@ -22,7 +22,8 @@ describe('Ads · presentación de cifras', () => {
   it('sin comparación honesta: sin dato, base pequeña, días incompletos o cuota en el centinela de Google', () => {
     expect(delta(METRICS.conversions, null, 20)).toBeNull();
     expect(delta(METRICS.conversions, 8, 6)).toBeNull(); // base 6 < 10
-    expect(delta(METRICS.cpl, 12, 10, { base: 4 })).toMatchObject({ value: 20 }); // el CPL no tiene base mínima propia
+    expect(delta(METRICS.cpl, 12, 10, { base: 4 })).toBeNull(); // CPL con solo 4 conversiones antes: ruido
+    expect(delta(METRICS.cpl, 12, 10)).toBeNull(); // sin base, el CPL no se compara
     expect(delta(METRICS.conversions, 30, 20, { withheld: true })).toBeNull();
     expect(delta(METRICS.impressionShare, 0.0999, 0.3)).toBeNull(); // «menos del 10 %»: valor inexacto
   });

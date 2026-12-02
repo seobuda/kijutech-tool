@@ -27,7 +27,8 @@ export type MetricDef = {
   role: MetricRole;
   /** Solo en resultados: true si subir es bueno. Diagnóstico: null (no se colorea). */
   upIsGood: boolean | null;
-  /** Base mínima del periodo anterior para comparar (unidades de la métrica; en ratios, el denominador lo pone quien llama). */
+  /** Base mínima del periodo anterior para comparar. Cifras: la propia métrica. CPL: conversiones; tasa de conversión: clics
+   *  (las pasa quien llama en `base`; sin base, no se compara). */
   minBase: number;
   /** Cambio por debajo del cual es «dentro de lo normal» (% relativo; en ratios, puntos). */
   noise: number;
@@ -38,8 +39,8 @@ export type MetricDef = {
 export const METRICS = {
   cost: { key: 'cost', label: 'Gasto', kind: 'money', role: 'diagnostico', upIsGood: null, minBase: 20, noise: 10, help: 'Lo que se ha gastado en Google Ads en el periodo.' },
   conversions: { key: 'conversions', label: 'Conversiones', short: 'Conv.', kind: 'decimal', role: 'resultado', upIsGood: true, minBase: 10, noise: 20, help: 'Leads o acciones que cuenta Google Ads (acciones principales).' },
-  cpl: { key: 'cpl', label: 'CPL', kind: 'money', role: 'resultado', upIsGood: false, minBase: 0, noise: 15, help: 'Gasto ÷ conversiones: lo que cuesta cada lead. Se compara con el CPL máximo del acuerdo.' },
-  convRate: { key: 'convRate', label: 'Tasa de conversión', short: 'Tasa conv.', kind: 'ratio', role: 'resultado', upIsGood: true, minBase: 0, noise: 1.5, help: 'Conversiones ÷ clics: de cada 100 clics, cuántos dejan el contacto.' },
+  cpl: { key: 'cpl', label: 'CPL', kind: 'money', role: 'resultado', upIsGood: false, minBase: 10, noise: 15, help: 'Gasto ÷ conversiones: lo que cuesta cada lead. Se compara con el CPL máximo del acuerdo.' },
+  convRate: { key: 'convRate', label: 'Tasa de conversión', short: 'Tasa conv.', kind: 'ratio', role: 'resultado', upIsGood: true, minBase: 100, noise: 1.5, help: 'Conversiones ÷ clics: de cada 100 clics, cuántos dejan el contacto.' },
   impressions: { key: 'impressions', label: 'Impresiones', short: 'Impr.', kind: 'int', role: 'diagnostico', upIsGood: null, minBase: 300, noise: 15, help: 'Veces que se mostró un anuncio.' },
   clicks: { key: 'clicks', label: 'Clics', kind: 'int', role: 'diagnostico', upIsGood: null, minBase: 30, noise: 15, help: 'Veces que alguien hizo clic en un anuncio.' },
   ctr: { key: 'ctr', label: 'CTR', kind: 'ratio', role: 'diagnostico', upIsGood: null, minBase: 0, noise: 1, help: 'Clics ÷ impresiones: de cada 100 que ven el anuncio, cuántos hacen clic.' },
@@ -91,7 +92,10 @@ export function delta(m: MetricDef, now: number | null | undefined, prev: number
   if (now == null || prev == null || !Number.isFinite(now) || !Number.isFinite(prev)) return null;
   const isRatio = m.kind === 'ratio' || m.kind === 'share';
   if (m.kind === 'share' && (usableShare(now) == null || usableShare(prev) == null)) return null;
-  const base = opts.base ?? (isRatio ? null : Math.abs(prev));
+  // CPL y tasa de conversión se miden sobre su denominador (conversiones, clics): sin él, no se compara.
+  const needsBase = m.key === 'cpl' || m.key === 'convRate';
+  const base = needsBase ? (opts.base ?? null) : (opts.base ?? (isRatio ? null : Math.abs(prev)));
+  if (needsBase && base == null && m.minBase > 0) return null;
   if (base != null && base < m.minBase) return null;
   let value: number;
   let unit: Delta['unit'];
