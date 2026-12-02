@@ -52,6 +52,16 @@ describe('Ads E6 · traducción de las filas de Google', () => {
   });
 });
 
+describe('Ads E6 · tramo de cada nivel (revisor: rellena los huecos)', () => {
+  it('sin éxito previo, 30 días; al día, los 4 últimos; tras fallar 10 días, desde 3 antes del último bueno; nunca más de 30', async () => {
+    const { detailRange } = await import('@/lib/ads/sync');
+    expect(detailRange('2026-12-02', null)).toEqual({ from: '2026-11-02', to: '2026-12-01' });
+    expect(detailRange('2026-12-02', '2026-12-01')).toEqual({ from: '2026-11-28', to: '2026-12-01' });
+    expect(detailRange('2026-12-02', '2026-11-21')).toEqual({ from: '2026-11-18', to: '2026-12-01' });
+    expect(detailRange('2026-12-02', '2026-09-01')).toEqual({ from: '2026-11-02', to: '2026-12-01' });
+  });
+});
+
 describe('Ads E6 · simulado', () => {
   it('la suma de los grupos y de las palabras cuadra con la campaña de Búsqueda (mismo día)', () => {
     const now = new Date();
@@ -139,6 +149,6 @@ describe('Ads E6 · descarga diaria (simulado, base de datos real)', () => {
     expect(r).toMatchObject({ errors: {} });
     const ghost = await db.select().from(adsDailyAdGroup).where(and(eq(adsDailyAdGroup.accountId, acc.id), eq(adsDailyAdGroup.adGroupNativeId, 'fantasma')));
     expect(ghost).toEqual([]);
-    expect((await store.getSyncState(tid, acc.id, 'metricas'))?.cursor).toMatchObject({ detail: { day: tomorrow, since: addDays(today, -30) } });
+    expect((await store.getSyncState(tid, acc.id, 'metricas'))?.cursor).toMatchObject({ detail: { day: tomorrow, since: addDays(today, -30), lastOk: { grupo: today, palabra: today, anuncio: today } } });
   }, 60_000);
 });

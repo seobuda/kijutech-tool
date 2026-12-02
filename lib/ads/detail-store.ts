@@ -10,6 +10,8 @@ import type { DetailEntity, DetailFact, DetailWindowRow } from '@/lib/ads/detail
 
 /** Días que se guardan (como la cuota por campaña). */
 export const DETAIL_KEEP_DAYS = 400;
+/** Fotos de la ventana que se guardan (revisor E6: una foto diaria de todas las palabras durante 400 días es demasiado). */
+export const DETAIL_WINDOW_KEEP_DAYS = 90;
 
 const dec2 = (v: number) => (Math.round(v * 100) / 100).toString();
 const dec4 = (v: number | null) => (v === null ? null : (Math.round(v * 10000) / 10000).toString());
@@ -78,7 +80,7 @@ export async function upsertDetailEntities(tenantId: string, accountId: string, 
   return values.length;
 }
 
-/** Foto de la ventana (encima si se repite el mismo día) y borra las de más de 400 días. */
+/** Foto de la ventana (encima si se repite el mismo día) y borra las de más de 90 días. */
 export async function saveDetailWindow(tenantId: string, accountId: string, snapshotDay: string, windowDays: 7 | 30, from: string, to: string, rows: DetailWindowRow[]): Promise<number> {
   const values = rows.map((r) => ({ tenantId, accountId, level: r.level, adGroupNativeId: r.adGroupNativeId.slice(0, 24), entityId: r.entityId.slice(0, 24), snapshotDay, windowDays, windowFrom: from, windowTo: to, impressions: Math.round(r.impressions), clicks: Math.round(r.clicks), impressionShare: dec4(r.is), topShare: dec4(r.top), absTopShare: dec4(r.absTop), rankLost: dec4(r.rankLost), syncedAt: new Date() }));
   for (const part of chunk(values)) {
@@ -90,7 +92,7 @@ export async function saveDetailWindow(tenantId: string, accountId: string, snap
         set: { windowFrom: sql`excluded.window_from`, windowTo: sql`excluded.window_to`, impressions: sql`excluded.impressions`, clicks: sql`excluded.clicks`, impressionShare: sql`excluded.impression_share`, topShare: sql`excluded.top_share`, absTopShare: sql`excluded.abs_top_share`, rankLost: sql`excluded.rank_lost`, syncedAt: sql`excluded.synced_at` }
       });
   }
-  await db.delete(adsDetailWindow).where(and(eq(adsDetailWindow.accountId, accountId), lt(adsDetailWindow.snapshotDay, addDays(snapshotDay, -DETAIL_KEEP_DAYS))));
+  await db.delete(adsDetailWindow).where(and(eq(adsDetailWindow.accountId, accountId), lt(adsDetailWindow.snapshotDay, addDays(snapshotDay, -DETAIL_WINDOW_KEEP_DAYS))));
   return values.length;
 }
 

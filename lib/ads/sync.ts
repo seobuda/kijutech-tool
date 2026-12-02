@@ -495,28 +495,49 @@ export async function snapshotShare(tenantId: string, acc: AdsAccount, conn: Ads
 /** Rediseño E6: días que se piden la primera vez y, después, cada día (las conversiones tardías llegan en esos días). */
 export const DETAIL_FIRST_DAYS = 30;
 export const DETAIL_REFRESH_DAYS = 4;
+type DetailLevel = 'grupo' | 'palabra' | 'anuncio';
 
 /**
- * Rediseño E6 (docs/ads/REDISENO-ADS.md §9): rendimiento por grupo, palabra y anuncio, una vez al día por cuenta (en la
- * pasada de mediodía, como la cuota): la primera vez, los últimos 30 días cerrados; después, los últimos 4 (las conversiones
- * tardías). Más la foto de 30 días de lo no sumable por grupo y por palabra. Cinco operaciones al día por cuenta, clase de
- * cupo «diaria», tipo «detalle». Cada nivel va aislado: si Google rechaza su consulta, se queda sin cupo o falla la red, se
- * anota en el cursor de «métricas» y los demás niveles siguen; nunca tumba las métricas. Un error interno sí sube.
+ * Rediseño E6: tramo que pide un nivel. Sin éxito previo, los últimos 30 días; con él, desde 3 días antes del último día
+ * bueno (rellena los huecos si el nivel falló unos días) o los últimos 4, lo que empiece antes, y nunca más de 30.
+ */
+export function detailRange(today: string, lastOkTo: string | null | undefined): { from: string; to: string } {
+  const to = addDays(today, -1);
+  const floor = addDays(today, -DETAIL_FIRST_DAYS);
+  if (!lastOkTo) return { from: floor, to };
+  const refresh = addDays(today, -DETAIL_REFRESH_DAYS);
+  const gap = addDays(lastOkTo, -3);
+  const from = gap < refresh ? gap : refresh;
+  return { from: from < floor ? floor : from, to };
+}
+
+/**
+ * Rediseño E6 (docs/ads/REDISENO-ADS.md §9): rendimiento por grupo, palabra y anuncio, una vez al día por cuenta en la
+ * pasada de mediodía (como la cuota; también la primera vez, para que la carga inicial de 30 días no caiga en la pasada de la
+ * mañana). Cada nivel pide su tramo (detailRange) y recuerda su último día bueno. Más la foto de 30 días de lo no sumable
+ * por grupo y por palabra. Cinco operaciones al día por cuenta, clase de cupo «diaria», tipo «detalle». TODO va aislado
+ * (revisor E6): un error de Google se anota; un error interno (base de datos, traductor) se registra en el panel de errores
+ * y también se anota; nunca tumba las métricas.
  */
 export async function snapshotDetail(tenantId: string, acc: AdsAccount, conn: AdsConnection, today: string, ctx: SyncCtx = {}): Promise<{ saved: number; errors: Record<string, string> } | { skipped: string }> {
-  const cursor = (((await store.getSyncState(tenantId, acc.id, 'metricas'))?.cursor ?? {}) as { detail?: { day?: string; since?: string | null } }).detail;
+  const cursor = (((await store.getSyncState(tenantId, acc.id, 'metricas'))?.cursor ?? {}) as { detail?: { day?: string; since?: string | null; lastOk?: Partial<Record<DetailLevel, string>> } }).detail;
   if (cursor?.day === today) return { skipped: 'ya intentada hoy' };
-  if (cursor?.since && zonedParts(ctx.now ?? new Date(), tzOf(acc)).hour < SHARE_SNAPSHOT_FROM_HOUR) return { skipped: 'se hace en la pasada de mediodía' };
-  const to = addDays(today, -1);
-  const from = addDays(today, -(cursor?.since ? DETAIL_REFRESH_DAYS : DETAIL_FIRST_DAYS));
+  if (zonedParts(ctx.now ?? new Date(), tzOf(acc)).hour < SHARE_SNAPSHOT_FROM_HOUR) return { skipped: 'se hace en la pasada de mediodía' };
   const errors: Record<string, string> = {};
+  const lastOk: Partial<Record<DetailLevel, string>> = { ...(cursor?.lastOk ?? {}) };
   let saved = 0;
-  const step = async (name: string, fn: () => Promise<number>) => {
+  let since = cursor?.since ?? null;
+  const step = async (name: string, fn: () => Promise<number>): Promise<boolean> => {
     try {
       saved += await fn();
+      return true;
     } catch (e) {
-      if (!(e instanceof AdsApiError)) throw e;
-      errors[name] = e.message.slice(0, 300);
+      if (e instanceof AdsApiError) errors[name] = e.message.slice(0, 300);
+      else {
+        errors[name] = 'error interno (ver el registro de errores)';
+        reportError({ source: 'ads', area: 'metricas', tenantId, message: `Google Ads: error interno en grupos, palabras y anuncios (${name})`, error: e, severity: 'error' });
+      }
+      return false;
     }
   };
   const levels = [
@@ -525,19 +546,27 @@ export async function snapshotDetail(tenantId: string, acc: AdsAccount, conn: Ad
     ['anuncio', DQX.adDaily]
   ] as const;
   for (const [level, build] of levels) {
-    await step(level, async () => {
+    const { from, to } = detailRange(today, lastOk[level]);
+    const ok = await step(level, async () => {
       const { facts, entities } = parseDetailDaily(level, await runQuery(conn, acc.customerId, build(from, to), qopts(ctx)));
       await detailStore.upsertDetailEntities(tenantId, acc.id, entities);
       return detailStore.replaceDetailFacts(tenantId, acc.id, level, from, to, facts);
     });
+    if (ok) {
+      lastOk[level] = to;
+      if (!since || from < since) since = from;
+    }
   }
+  const to = addDays(today, -1);
   const wFrom = addDays(today, -30);
   await step('ventana_grupo', async () => detailStore.saveDetailWindow(tenantId, acc.id, today, 30, wFrom, to, parseDetailWindow('grupo', await runQuery(conn, acc.customerId, DQX.adGroupWindow(wFrom, to, 30), qopts(ctx)))));
   await step('ventana_palabra', async () => detailStore.saveDetailWindow(tenantId, acc.id, today, 30, wFrom, to, parseDetailWindow('palabra', await runQuery(conn, acc.customerId, DQX.keywordWindow(wFrom, to, 30), qopts(ctx)))));
-  // «Desde cuándo» solo avanza si los hechos diarios entraron (si la primera vez falla, mañana se piden otra vez los 30 días).
-  const dailyOk = !errors.grupo && !errors.palabra && !errors.anuncio;
-  const since = cursor?.since ? (from < cursor.since && dailyOk ? from : cursor.since) : dailyOk ? from : null;
-  await store.mergeSyncCursor(tenantId, acc.id, 'metricas', { detail: { day: today, ok: Object.keys(errors).length === 0, since, errors } });
+  // `since`: el primer día con algún nivel descargado (la mesa de trabajo sabe así si ya hay datos).
+  try {
+    await store.mergeSyncCursor(tenantId, acc.id, 'metricas', { detail: { day: today, ok: Object.keys(errors).length === 0, since, lastOk, errors } });
+  } catch (e) {
+    reportError({ source: 'ads', area: 'metricas', tenantId, message: 'Google Ads: no se pudo anotar la descarga de grupos, palabras y anuncios', error: e, severity: 'error' });
+  }
   return { saved, errors };
 }
 
@@ -555,8 +584,8 @@ export async function syncMetrics(tenantId: string, accountId: string, ctx: Sync
     await store.upsertStatusDaily(tenantId, accountId, today, status, ids);
     // Lote 5A (D5): la foto diaria de la cuota de 7 y 30 días, aislada (nunca tumba las métricas).
     await snapshotShare(tenantId, acc, conn, today, ctx);
-    // Rediseño E6: grupos, palabras y anuncios, aislado (nunca tumba las métricas).
-    await snapshotDetail(tenantId, acc, conn, today, ctx);
+    // Rediseño E6: grupos, palabras y anuncios, aislado (nunca tumba las métricas; ni un error interno).
+    await snapshotDetail(tenantId, acc, conn, today, ctx).catch((e) => reportError({ source: 'ads', area: 'metricas', tenantId, message: 'Google Ads: error interno en grupos, palabras y anuncios', error: e, severity: 'error' }));
     const lastComplete = r.complete.sort().pop() ?? null;
     // Lote 3A: tres pasadas al día (la noche deja un hueco de 11,5 h): la fuente se da por atrasada a las 16 h, no a las 12.
     await store.markSyncOk(tenantId, accountId, 'metricas', { lastDataDate: lastComplete, expectedEveryMinutes: METRICS_EXPECTED_MINUTES });
