@@ -209,7 +209,7 @@ describe('Ads E9b · reglas del motor (código)', () => {
     expect(src).toContain("EXPERT_MODEL = 'claude-haiku-5-5'");
     expect(src).toMatch(/effort: 'low'/);
     expect(src).toMatch(/noFallback: true/);
-    expect(src).toMatch(/maxTokens: 900/);
+    expect(src).toMatch(/maxTokens: 3000/);
   });
   it('tope: la mitad para el chat, una pendiente por persona y un límite diario', () => {
     expect(src).toContain('EXPERT_CAP_SHARE = 0.5');

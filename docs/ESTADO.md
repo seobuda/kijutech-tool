@@ -944,7 +944,7 @@ calcula el código y un modelo pequeño que solo las explica; un botón en cada 
   clave con la sección como desempate (directiva de optimización: es clasificar entre una docena de vistas). Lo que no
   encaja no se adivina: «todavía no sé responder eso» y queda registrado (`unansweredQuestions`) para decidir qué vista
   añadir.
-- **IA:** Haiku 5.5 (prompt `ads_experto`, esfuerzo bajo, 900 tokens de salida como mucho), solo para redactar.
+- **IA:** Haiku 5.5 (prompt `ads_experto`, esfuerzo bajo, 3.000 tokens de salida como mucho, porque Haiku 5.5 piensa dentro de ese límite; la respuesta sigue limitada a 180 palabras), solo para redactar.
 - **Puerta de gasto** (`expertGate` en `lib/ads/expert.ts`):
   - examen aprobado sin críticas falladas y atado a la versión del paquete (`lib/ads/expert-evals.ts`, 4 casos);
   - tope de IA de Ads del mes, y el chat como mucho la mitad del tope (el juez de términos protege el dinero del cliente);

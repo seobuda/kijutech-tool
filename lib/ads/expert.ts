@@ -145,7 +145,7 @@ async function writeWithAI(tenantId: string, pkg: ExpertPackage, question: strin
     ];
     let res: Awaited<ReturnType<typeof callAI>>;
     try {
-      res = await callAI({ tenantId, function: 'ads_experto', promptKey: EXPERT_PROMPT, model: EXPERT_MODEL, preferredProvider: 'anthropic', requireProvider: 'anthropic', noFallback: true, maxTokens: 900, effort: 'low', timeoutMs: 60_000, messages });
+      res = await callAI({ tenantId, function: 'ads_experto', promptKey: EXPERT_PROMPT, model: EXPERT_MODEL, preferredProvider: 'anthropic', requireProvider: 'anthropic', noFallback: true, maxTokens: 3000, effort: 'low', timeoutMs: 60_000, messages });
     } catch (e) {
       // Revisor E9: el paquete ya está calculado; un fallo del proveedor responde con la plantilla, no con un error.
       return { ok: false, reason: `la IA no respondió (${(e instanceof Error ? e.message : String(e)).slice(0, 120)})`, cost };

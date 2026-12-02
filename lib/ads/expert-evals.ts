@@ -86,7 +86,7 @@ export const EXPERT_EVAL_SUITE: PromptEvalSuite = {
       const user = expertUserPrompt(prompt.user_prompt_template, c.pkg, c.question, c.section);
       let checks: EvalCheck[];
       try {
-        const res = await callAI({ tenantId, function: 'ads_experto_examen', promptKey: EXPERT_PROMPT, model: EXPERT_MODEL, preferredProvider: 'anthropic', requireProvider: 'anthropic', noFallback: true, maxTokens: 900, effort: 'low', timeoutMs: 60_000, messages: [{ role: 'system', content: prompt.system_prompt }, { role: 'user', content: user }] });
+        const res = await callAI({ tenantId, function: 'ads_experto_examen', promptKey: EXPERT_PROMPT, model: EXPERT_MODEL, preferredProvider: 'anthropic', requireProvider: 'anthropic', noFallback: true, maxTokens: 3000, effort: 'low', timeoutMs: 60_000, messages: [{ role: 'system', content: prompt.system_prompt }, { role: 'user', content: user }] });
         checks = gradeExpert(res.content, c);
       } catch (e) {
         checks = [{ name: 'respuesta', pass: false, detail: e instanceof Error ? e.message.slice(0, 300) : String(e) }];
