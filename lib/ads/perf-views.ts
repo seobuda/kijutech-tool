@@ -111,7 +111,8 @@ export async function perfView(tenantId: string, accountId: string, q: { level: 
   // Revisor E7: cada nivel tiene su último día bueno (si palabras falló y grupos no, palabras dice «sin descargar», no «vacío»).
   const lastOk = cursor.detail?.lastOk?.[level] ?? null;
   if (!cursor.detail?.since || !lastOk) return { ...base, state: hasSearch || !camps.length ? 'sin_descargar' : 'solo_pmax', rows: [], totals: null, shareDay: null, levelError: cursor.detail?.errors?.[level] ?? null };
-  const coverage = { coverageFrom: cursor.detail.since > from ? cursor.detail.since : null, lastDay: lastOk < to ? lastOk : null };
+  // Bloque 2 (3 dic): si el nivel se quedó atrás, también el motivo (el error de su última descarga).
+  const coverage = { coverageFrom: cursor.detail.since > from ? cursor.detail.since : null, lastDay: lastOk < to ? lastOk : null, levelError: lastOk < to ? (cursor.detail.errors?.[level] ?? null) : null };
   const ents = await db.select().from(adsDetailEntity).where(and(eq(adsDetailEntity.tenantId, tenantId), eq(adsDetailEntity.accountId, accountId), eq(adsDetailEntity.level, level)));
   const ent = new Map(ents.map((e) => [`${e.adGroupNativeId}|${e.entityId}`, e]));
   const groupName = new Map((await db.select({ g: adsDetailEntity.adGroupNativeId, name: adsDetailEntity.name }).from(adsDetailEntity).where(and(eq(adsDetailEntity.tenantId, tenantId), eq(adsDetailEntity.accountId, accountId), eq(adsDetailEntity.level, 'grupo')))).map((x) => [x.g, x.name]));

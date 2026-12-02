@@ -314,3 +314,15 @@ describe('Ads E9d · Aprendizaje enseña el uso del chat', () => {
     expect(src).toMatch(/export async function expertUsage[\s\S]*eq\(adsExpertQuestions\.tenantId, tenantId\)/);
   });
 });
+
+describe('Bloque 2 · la ficha de una cuenta entra en las pruebas de pantallas', () => {
+  it('Ads registra sus pantallas con id (cuenta simulada vacía, sin seguir) y Operaciones las recorre sin importar Ads', () => {
+    const reg = readFileSync(join(process.cwd(), 'lib/ads/register.ts'), 'utf8');
+    expect(reg).toContain("registerSmokeRoutes('ads: ficha de una cuenta', adsSmokeRoutes)");
+    const smoke = readFileSync(join(process.cwd(), 'lib/ads/smoke.ts'), 'utf8');
+    expect(smoke).toContain('simulated: true, tracked: false');
+    const sc = readFileSync(join(process.cwd(), 'lib/operaciones/sim/scenarios-pantallas.ts'), 'utf8');
+    expect(sc).toContain('smokeRoutes(ctx.simTenantId)');
+    expect(sc).not.toMatch(/@\/lib\/ads\//);
+  });
+});

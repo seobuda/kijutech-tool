@@ -358,7 +358,10 @@ describe('ads: descarga completa en modo simulado (base de datos real, cuenta de
     // El histórico terminó en todas las cuentas seguidas.
     const hist = await db.select().from(adsSyncState).where(and(eq(adsSyncState.tenantId, tid), eq(adsSyncState.source, 'historico')));
     expect(hist).toHaveLength(5);
-    expect(hist.every((h) => (h.cursor as { done?: boolean }).done)).toBe(true);
+    // Bloque 2 (3 dic): esta comprobación falla de vez en cuando («histórico sin terminar»). Sin el motivo no se puede
+    // arreglar: si vuelve a fallar, el mensaje dice el cursor, la nota (p. ej. cupo propio) y el error de cada cuenta.
+    const unfinished = hist.filter((h) => !(h.cursor as { done?: boolean }).done).map((h) => ({ cursor: h.cursor, lastError: h.lastError, chunks: r.historyChunks }));
+    expect(unfinished, `histórico sin terminar: ${JSON.stringify(unfinished)}`).toEqual([]);
   }, 240_000);
 
   it('repetir la descarga no duplica nada', async () => {

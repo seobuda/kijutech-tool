@@ -95,7 +95,7 @@ export default async function AdsWhyPage({ params, searchParams }: { params: Pro
             {/* Revisor (E4): las conversiones de los últimos días aún pueden llegar (retraso de atribución). */}
             <p className="mt-3 flex items-start gap-2 text-xs text-muted-foreground">
               <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-              Las conversiones de los 2 últimos días aún pueden llegar: si la caída se concentra ahí, espera a mañana antes de tocar nada.
+              Se dejan fuera los 2 últimos días: sus conversiones aún pueden llegar (retraso de atribución) y parecerían una caída que no es.
             </p>
             {view.caveat && (
               <p className="mt-3 flex items-start gap-2 text-xs text-muted-foreground">

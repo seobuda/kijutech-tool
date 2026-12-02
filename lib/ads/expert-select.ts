@@ -201,7 +201,7 @@ export function whyExpertPackage(metric: 'conversiones' | 'cpl', d: WhyData | nu
   b.block('Cadena de causas', d.periodLabel, chain)
     .block('Lectura (escrita por reglas, sin IA)', null, reading, v.caveat ? `Limitación: ${v.caveat}` : null)
     .block('Campañas que más sumaron o restaron', d.periodLabel, movers, d.prev ? (movers.length ? null : 'Ninguna campaña cambia de forma visible.') : 'No se pudo leer el periodo anterior por campaña.');
-  b.block('Aviso fijo', null, ['Las conversiones de los dos últimos días aún pueden llegar: si la caída se concentra ahí, conviene esperar a mañana.']);
+  b.block('Aviso fijo', null, ['Se dejan fuera los dos últimos días: sus conversiones aún pueden llegar y parecerían una caída que no es.']);
   return b.link('Ver el «¿por qué?»', href).build();
 }
 

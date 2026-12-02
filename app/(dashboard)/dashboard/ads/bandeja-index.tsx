@@ -5,7 +5,9 @@
 // derecha el detalle, que son las mismas tarjetas de siempre (HacerView): la lógica y las respuestas no cambian. Al elegir
 // una fila, su tarjeta se despliega (aunque esté plegada o dentro de «más de menor prioridad») y se lleva a la vista.
 // Arriba, el avance del día: cuántos hallazgos ha respondido el equipo hoy y cuántos quedan.
-import { useState } from 'react';
+// Bloque 2 (3 dic): recuerda la última fila elegida (en esta pestaña del navegador) y, al responder un hallazgo, pasa sola
+// al siguiente de la lista.
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 
 export type BandejaItem = { id: string; title: string; meta: string; severity: string; band: string; bandLabel: string; anchor?: string };
@@ -13,12 +15,27 @@ export type BandejaItem = { id: string; title: string; meta: string; severity: s
 /** Evento que escucha FindingCard para desplegarse (la tarjeta se identifica por `h-<id>`). */
 export const OPEN_FINDING_EVENT = 'ads:abrir-hallazgo';
 
+/** Lo emite FindingCard al responder (también lo escucha el aviso «Ver · Deshacer» de la página). */
+const RESPONDED_EVENT = 'ads:hallazgo-respondido';
+const STORE_KEY = 'ads-bandeja-activa';
+const remember = (id: string | null) => {
+  try {
+    if (id) sessionStorage.setItem(STORE_KEY, id);
+    else sessionStorage.removeItem(STORE_KEY);
+  } catch {
+    /* sin almacenamiento (modo privado): no pasa nada */
+  }
+};
+
 const DOT: Record<string, string> = { alta: 'bg-destructive', media: 'bg-warning-strong', baja: 'bg-muted-foreground/50' };
 
 export function BandejaIndex({ items, reviewedToday, remaining }: { items: BandejaItem[]; reviewedToday: number | null; remaining: number }) {
   const [active, setActive] = useState<string | null>(null);
-  const go = (it: BandejaItem) => {
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const go = useCallback((it: BandejaItem) => {
     setActive(it.id);
+    remember(it.id);
     const el = document.getElementById(it.anchor ?? `h-${it.id}`);
     if (!el) return;
     const fold = el.closest('details');
@@ -35,7 +52,36 @@ export function BandejaIndex({ items, reviewedToday, remaining }: { items: Bande
         target.focus({ preventScroll: true });
       })
     );
-  };
+  }, []);
+  // Al volver a Hoy, la fila que se estaba mirando (si sigue en la lista).
+  useEffect(() => {
+    let saved: string | null = null;
+    try {
+      saved = sessionStorage.getItem(STORE_KEY);
+    } catch {
+      saved = null;
+    }
+    if (saved && itemsRef.current.some((x) => x.id === saved)) setActive(saved);
+  }, []);
+  // Al responder uno, el siguiente de la lista (o el anterior si era el último).
+  useEffect(() => {
+    const on = (e: Event) => {
+      const id = (e as CustomEvent<{ id: string }>).detail?.id;
+      const list = itemsRef.current;
+      const i = list.findIndex((x) => x.id === id);
+      if (i < 0) return;
+      const next = list[i + 1] ?? list[i - 1] ?? null;
+      if (!next) {
+        setActive(null);
+        remember(null);
+        return;
+      }
+      // Tras el repintado de la página (la respondida puede irse a otra vista).
+      setTimeout(() => go(next), 400);
+    };
+    window.addEventListener(RESPONDED_EVENT, on);
+    return () => window.removeEventListener(RESPONDED_EVENT, on);
+  }, [go]);
   // Avance del equipo hoy (null: no se enseña, con «Solo lo mío» o si la consulta falló). «Quedan» = el recuento de la pestaña.
   const total = reviewedToday !== null ? reviewedToday + remaining : 0;
   const done = total > 0 && reviewedToday !== null ? Math.round((reviewedToday / total) * 100) : 0;

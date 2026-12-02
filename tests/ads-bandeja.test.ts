@@ -35,3 +35,13 @@ describe('Google Ads · Hoy como bandeja (E5)', () => {
     expect(store).toContain("${adsFindingResponses.createdAt} >= ((date_trunc('day', now() at time zone 'Europe/Madrid') at time zone 'Europe/Madrid') at time zone 'UTC')");
   });
 });
+
+describe('Ads · bloque 2: la bandeja recuerda y avanza', () => {
+  it('guarda la fila elegida y, al responder, pasa a la siguiente', () => {
+    const src = readFileSync(join(process.cwd(), 'app/(dashboard)/dashboard/ads/bandeja-index.tsx'), 'utf8');
+    expect(src).toContain("sessionStorage.setItem(STORE_KEY, id)");
+    expect(src).toContain("const next = list[i + 1] ?? list[i - 1] ?? null;");
+    const card = readFileSync(join(process.cwd(), 'app/(dashboard)/dashboard/ads/finding-card.tsx'), 'utf8');
+    expect(card).toContain("'ads:hallazgo-respondido'");
+  });
+});

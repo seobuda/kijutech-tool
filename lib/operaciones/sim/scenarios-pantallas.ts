@@ -16,6 +16,7 @@ import { db } from '@/lib/db/drizzle';
 import { sysErrorEvents, sysErrorGroups, users } from '@/lib/db/schema';
 import { passwordFingerprint, signToken } from '@/lib/auth/session';
 import { flushErrors } from '@/lib/core/errors';
+import { smokeRoutes } from '@/lib/core/capabilities';
 import { ensureSimUsers, type SimUserRole } from '@/lib/operaciones/sim/env';
 import { judgePage, pageRoutes, type PageVerdict } from '@/lib/operaciones/sim/pantallas-rules';
 import { check, sleep, type Scenario, type ScenarioCtx } from '@/lib/operaciones/sim/kit';
@@ -63,8 +64,11 @@ async function runPantallas(ctx: ScenarioCtx, role: SimUserRole): Promise<void> 
   const base = 'http://127.0.0.1:3000';
   const started = new Date(Date.now() - 1000);
 
+  // 3 dic: también las pantallas con id que registran los módulos (p. ej. la ficha de una cuenta de Google Ads).
+  const extra = await smokeRoutes(ctx.simTenantId);
+  if (extra.errors.length) ctx.steps.push({ label: 'Pantallas con id que no se pudieron preparar (no hacen fallar)', ok: true, detail: extra.errors.slice(0, 3).join(' · ') });
   const verdicts: PageVerdict[] = [];
-  for (const route of routes!) verdicts.push(await visit(base, route, session));
+  for (const route of [...routes!, ...extra.routes]) verdicts.push(await visit(base, route, session));
 
   const ok = verdicts.filter((v) => v.outcome === 'ok');
   const denied = verdicts.filter((v) => v.outcome === 'sin-acceso');

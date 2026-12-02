@@ -96,7 +96,7 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
         {(v.coverageFrom || v.lastDay) && (
           <p role="status" className="rounded-xl border bg-warning-soft px-4 py-3 text-sm text-warning-strong">
             {v.coverageFrom && `Hay datos de ${PERF_LEVEL_LABEL[level].toLowerCase()} desde el ${day(v.coverageFrom)} (se empezaron a descargar entonces): el periodo pedido empieza antes, así que las cifras no cuadran con las de Campañas del mismo periodo. `}
-            {v.lastDay && `La última descarga buena es del ${day(v.lastDay)}: faltan los días siguientes.`}
+            {v.lastDay && `La última descarga buena es del ${day(v.lastDay)}: faltan los días siguientes${v.levelError ? ` (la última falló: ${v.levelError}; se reintenta en la pasada de mediodía)` : ''}.`}
           </p>
         )}
         <Panel

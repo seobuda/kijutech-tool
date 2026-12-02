@@ -40,3 +40,13 @@ describe('Ads E8 · salud de la cuenta', () => {
     expect(t).toContain("health.reasons.join('; ')");
   });
 });
+
+describe('Ads · bloque 2: salud de las simuladas y banda guardada', () => {
+  it('una simulada lo dice siempre, también si sale «Bien»', () => {
+    expect(accountHealth({ ...ok, simulated: true })).toMatchObject({ level: 'bien', label: 'Bien (simulada)', reasons: ['cuenta simulada: cifras inventadas'] });
+  });
+  it('la Cartera usa los umbrales guardados de la agencia para la banda del ritmo', () => {
+    const v = readFileSync(join(process.cwd(), 'lib/ads/views.ts'), 'utf8');
+    expect(v).toContain('paceBand(Number(today.slice(8, 10)), thresholds)');
+  });
+});

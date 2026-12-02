@@ -2,8 +2,15 @@ import 'server-only';
 // Módulo Google Ads · rediseño E9a (2 dic 2026): los datos del «¿por qué?» en un solo sitio. Antes vivían en la página
 // (porque/page.tsx); el chat experto los necesita iguales (docs/ads/REDISENO-ADS.md §10.2, punto 3: «no tener dos verdades»).
 import { datosView, type DatosView } from '@/lib/ads/datos-views';
+import { getAccount } from '@/lib/ads/store';
+import { addDays, zonedParts } from '@/lib/ads/rules';
+import { day as fmtDay } from '@/lib/ads/format';
 import type { CampaignRow } from '@/lib/ads/datos';
 import { whyExplain, type WhyCampaign, type WhyMetric, type WhyTotals, type WhyView } from '@/lib/ads/why-rules';
+
+/** Bloque 2 (3 dic): los 2 últimos días cerrados aún reciben conversiones (retraso de atribución): se dejan fuera de los
+ *  DOS periodos para no confundir el retraso con una caída. */
+export const WHY_IMMATURE_DAYS = 2;
 
 export type WhyData = {
   cur: DatosView;
@@ -19,7 +26,12 @@ const totalsOf = (m: { cost: number; impressions: number; clicks: number; conver
   m ? { cost: m.cost, impressions: m.impressions, clicks: m.clicks, conversions: m.conversions, share: m.share } : null;
 
 export async function whyData(tenantId: string, accountId: string, metric: WhyMetric, days: number, now: Date = new Date()): Promise<WhyData | null> {
-  const cur = await datosView(tenantId, accountId, { p: String(days), vista: 'campanas' }, now);
+  const acc = await getAccount(tenantId, accountId);
+  if (!acc) return null;
+  const today = zonedParts(now, acc.timeZone || 'Europe/Madrid').date;
+  const to = addDays(today, -1 - WHY_IMMATURE_DAYS);
+  const from = addDays(to, -(days - 1));
+  const cur = await datosView(tenantId, accountId, { desde: from, hasta: to, vista: 'campanas' }, now);
   if (!cur) return null;
   // El periodo anterior, por campaña: misma vista con las fechas del anterior y sin comparación.
   let prev: DatosView | null = null;
@@ -31,7 +43,7 @@ export async function whyData(tenantId: string, accountId: string, metric: WhyMe
   const a = totalsOf(cur.totals.m);
   const b = totalsOf(cur.prevTotals?.m ?? null);
   const gap = cur.totals.daysGap > 0 || (cur.prevTotals?.daysGap ?? 0) > 0;
-  const periodLabel = `los últimos ${days} días cerrados frente a los ${days} anteriores`;
+  const periodLabel = `los ${days} días hasta el ${fmtDay(to)} frente a los ${days} anteriores (sin los ${WHY_IMMATURE_DAYS} últimos, que aún reciben conversiones)`;
 
   const camps: WhyCampaign[] = (() => {
     const before = new Map<string, CampaignRow>((prev?.byCampaign ?? []).map((c) => [c.nativeId, c]));

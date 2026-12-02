@@ -979,3 +979,31 @@ export function registerLeadSink(key: string, fn: LeadSink): void {
 export function leadSinks(): [string, LeadSink][] {
   return [...(GLS.__kijuLeadSinks ?? new Map<string, LeadSink>()).entries()];
 }
+
+
+// --- Pantallas con id para las pruebas «pantallas-*» (3 dic 2026) ------------------------------------------------------
+// Las pruebas tras el despliegue recorren las pantallas fijas del manifiesto; las que llevan un id (la ficha de una cuenta,
+// de un cliente…) no las cubría nada. Cada módulo registra cómo preparar, SOLO en la cuenta de pruebas, lo mínimo para
+// abrirlas (p. ej. una cuenta simulada vacía) y qué rutas devuelve. Así Operaciones (que corre las pruebas) no importa
+// ningún módulo.
+export type SmokeRoutesFn = (simTenantId: string) => Promise<string[]>;
+const GS = globalThis as unknown as { __kijuSmokeRoutes?: Map<string, SmokeRoutesFn> };
+
+export function registerSmokeRoutes(name: string, fn: SmokeRoutesFn): void {
+  if (!GS.__kijuSmokeRoutes) GS.__kijuSmokeRoutes = new Map();
+  GS.__kijuSmokeRoutes.set(name, fn);
+}
+
+/** Rutas con id de todos los módulos para la cuenta de pruebas. Un módulo que falla no tumba a los demás: se informa. */
+export async function smokeRoutes(simTenantId: string): Promise<{ routes: string[]; errors: string[] }> {
+  const routes: string[] = [];
+  const errors: string[] = [];
+  for (const [name, fn] of GS.__kijuSmokeRoutes ?? []) {
+    try {
+      routes.push(...(await fn(simTenantId)).filter((r) => r.startsWith('/dashboard/')));
+    } catch (e) {
+      errors.push(`${name}: ${e instanceof Error ? e.message : String(e)}`.slice(0, 200));
+    }
+  }
+  return { routes, errors };
+}

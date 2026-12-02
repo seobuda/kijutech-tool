@@ -29,6 +29,8 @@ export type HealthInput = {
   cpl30: number | null;
   conv30: number;
   target: { value: number; kind: 'acordado' | 'provisional' | 'linea_base' } | null;
+  /** Bloque 2 (3 dic): cuenta simulada (cifras inventadas): se dice siempre, también cuando sale «Bien». */
+  simulated?: boolean;
 };
 export type Health = { level: HealthLevel; label: string; tone: Tone; reasons: string[] };
 
@@ -57,5 +59,6 @@ export function accountHealth(r: HealthInput): Health {
   if (r.measurement === 'no_comprobado' || r.measurement === 'sin_evaluar') unknown.push('no se sabe si la medición funciona');
   const level: HealthLevel = bad.length ? 'mal' : unknown.length ? 'sin_comprobar' : watch.length ? 'vigilar' : 'bien';
   const reasons = level === 'mal' ? [...bad, ...unknown, ...watch] : level === 'sin_comprobar' ? [...unknown, ...watch] : watch;
+  if (r.simulated) return { level, label: `${LABEL[level]} (simulada)`, tone: TONE[level], reasons: [...reasons, 'cuenta simulada: cifras inventadas'] };
   return { level, label: LABEL[level], tone: TONE[level], reasons };
 }

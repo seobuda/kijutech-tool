@@ -8,7 +8,7 @@ import 'server-only';
 //    paso 2 depende de esta).
 //  - Comprobación de Salud del sistema (MED-00).
 // Todo es lectura de Google Ads.
-import { registerHealthCheck, registerReportSection, registerRetention, registerScheduled } from '@/lib/core/capabilities';
+import { registerHealthCheck, registerReportSection, registerRetention, registerScheduled, registerSmokeRoutes } from '@/lib/core/capabilities';
 import { enqueueJob, registerJobKind, registerProcess } from '@/lib/core/jobs';
 import type { QuotaOpts } from '@/lib/ads/client';
 
@@ -31,6 +31,7 @@ import { registerLeadCapabilities } from '@/lib/ads/lead-jobs';
 import { learningPass, runPlanning } from '@/lib/ads/plan';
 import { registerAdsPlanEvals } from '@/lib/ads/plan-evals';
 import { registerAdsExpertEvals } from '@/lib/ads/expert-evals';
+import { adsSmokeRoutes } from '@/lib/ads/smoke';
 import { EXPERT_KEEP_DAYS, purgeExpertQuestions } from '@/lib/ads/expert';
 import { registerAdsAgentTools } from '@/lib/ads/plan-tool';
 import { runDiagnosis } from '@/lib/ads/diagnostics';
@@ -276,5 +277,7 @@ export function registerAdsCapabilities(): void {
   // Paso 10: examen del redactor de anuncios (IA → Prompts) y herramienta de solo lectura para los agentes (INF-06).
   registerAdsPlanEvals();
   registerAdsExpertEvals();
+  // 3 dic: la ficha de una cuenta en las pruebas de pantallas tras el despliegue (cuenta simulada vacía de la cuenta de pruebas).
+  registerSmokeRoutes('ads: ficha de una cuenta', adsSmokeRoutes);
   registerAdsAgentTools();
 }

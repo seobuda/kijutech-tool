@@ -10,7 +10,7 @@ import { adsBudgets, adsCampaigns } from '@/lib/db/schema';
 import { accountViews, type AdsAccountView } from '@/lib/ads/access';
 import { coverageSummary, type AccountCoverage, type CoverageSummary } from '@/lib/ads/health';
 import { KIND_INFO, MAX_POSTPONES, monthPace, morningCut, nextReviewDate, paceBand, type FindingKind } from '@/lib/ads/finding-rules';
-import { DEFAULT_THRESHOLDS } from '@/lib/ads/thresholds';
+import { mergeThresholds } from '@/lib/ads/thresholds';
 import { HEALTH_LABEL, responseLabel } from '@/lib/ads/glossary';
 import * as fs from '@/lib/ads/findings-store';
 import { addDays, zonedParts } from '@/lib/ads/rules';
@@ -242,6 +242,7 @@ export type PortfolioRow = {
 
 export async function portfolioView(tenantId: string, now: Date = new Date(), onlyAccountId?: string): Promise<{ rows: PortfolioRow[]; coverage: CoverageSummary; currencies: string[]; freshness: DataFreshness }> {
   const settings = await getSettingsRow(tenantId);
+  const thresholds = mergeThresholds((settings?.state as { thresholds?: unknown } | undefined)?.thresholds);
   const sim = settings?.authMode === 'sim';
   const coverage = await coverageSummary(tenantId, now);
   const accounts = (await accountViews(tenantId)).filter((a) => a.tracked && (!onlyAccountId || a.id === onlyAccountId));
@@ -320,7 +321,8 @@ export async function portfolioView(tenantId: string, now: Date = new Date(), on
       openFindings: f.length,
       urgentFindings: f.filter((x) => x.channel === 'interrupcion' && x.status === 'abierto').length,
       decideFindings: f.filter((x) => x.channel !== 'interrupcion' && x.status === 'abierto').length,
-      paceBand: paceBand(Number(today.slice(8, 10)), DEFAULT_THRESHOLDS),
+      // Bloque 2 (3 dic): los umbrales que la agencia guardó en Ajustes (los de serie si no hay).
+      paceBand: paceBand(Number(today.slice(8, 10)), thresholds),
       lastChange: ch ? { at: ch.changeAt.toISOString(), actor: ch.actorClass, email: ch.userEmail } : null,
       lastReview: rv ? { at: rv.reviewedAt.toISOString(), by: rv.reviewer, note: rv.note } : null,
       nextReview,
