@@ -344,3 +344,19 @@ cada sección, con preguntas preestablecidas de esa sección y texto libre.
 
 **Etapas:** E9a catálogo + paquetes + motor (sin IA, con plantilla en simulado) · E9b llamada, comprobación de cifras,
 tabla de preguntas y examen · E9c botón por sección + chat de la ficha · E9d registro de no respondidas para crear vistas.
+
+### 10.4 Lista aprobada por Enric (3 dic): bloques 1-4
+
+Enric aprobó toda la lista de pendientes («dale a todo para avanzar»). Notas de diseño de lo que no es obvio:
+- **«Qué hacer» con formato único y panel lateral (E3, segunda parte):** el formato «Qué pasa · Dónde y con qué cifras ·
+  Por qué importa · Qué hacer» ya está en la tarjeta de cada hallazgo (E4, `lib/ads/finding-guide.ts`). El panel lateral
+  (`ExplainSheet`) lo sustituyeron dos decisiones posteriores: la tarjeta que se despliega en su sitio (piloto PA-PRES-01) y
+  Hoy como bandeja con la lista a la izquierda (E5). Preguntar a la IA sobre un aviso: «✦ Preguntar» de cada tarjeta. No se
+  construye otro panel.
+- **«¿Por qué?» por dispositivo y red y por palabra:** dispositivo y red solo existían como totales de 90 días (auditoría), así
+  que no se podían comparar dos periodos. Tabla nueva `ads_daily_segment` (campaña × dispositivo × red por día, migración
+  0101), una consulta más en la pasada de mediodía, 92 días la primera vez para poder comparar 30 contra 30 ya. Por palabra
+  se usa `ads_daily_keyword` (E6): solo hay datos desde su primera descarga, así que hasta tener los dos periodos enteros la
+  página dice desde cuándo hay datos. Misma regla de «qué sumó y qué restó» que por campaña (`whyMovers`).
+- **«¿Por qué?» sin los 2 días inmaduros:** los dos periodos acaban 3 días antes de hoy; los enlaces a Datos usan las mismas
+  fechas.
