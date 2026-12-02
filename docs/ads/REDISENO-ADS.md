@@ -241,3 +241,50 @@ máximo 4.000 tokens de salida, solo lectura, permiso `edit`, tope de IA de Ads 
    (lo hace `agentChat`) y el tope mensual corta. Mantener el examen cuando cambien las herramientas.
 3. *¿Hay algo que ya tenemos y no usamos?* Sí: `ads_preguntar_cuenta` y `buscar_conocimiento`; se reutilizan. Y las reglas
    (A) siguen siendo lo primero que se ve: el chat es para lo que no cubren.
+
+### 10.1 Auditoría Opus 5.5 (esfuerzo alto) y decisión revisada
+
+**Veredicto de la auditoría: volver al paso 1.** Fallos graves de C, comprobados en el código:
+- **G1 · El tope no ve el gasto del chat.** El agente apunta `agt_<clave>` (`lib/agentes/engine.ts`) y
+  `adsAiSpentThisMonth` solo suma lo que empieza por `ads_` (`lib/ads/term-ai.ts`). Si se arregla, unas 100 preguntas al
+  mes pueden agotar los 25 $ y apagar el juez de términos, que es el que protege el dinero del cliente.
+- **G2 · El modelo sí podría pedir otra cuenta.** `ads_preguntar_cuenta` recibe la cuenta libre y, si no la encuentra,
+  lista todas las cuentas.
+- **G3 · El examen no encaja con un agente.** Las instrucciones viven en `agt_agents` sin versión, un admin las edita sin
+  examen, y examinar el bucle exigiría importar Agentes desde Ads (prohibido) o tocar el núcleo.
+- **G4 · D se descartó sin motivo comprobable.** Para una cuenta, «todo» es un paquete acotado que ya calcula el código.
+
+Además (medios): salidas cortadas en silencio (30.000 caracteres; `perfView` sin límite), mezcla de periodos, inyección de
+instrucciones por nombres de campaña y palabra, correos en las líneas de hallazgos, el simulado gastando dinero real, el
+`maxTokens` de 4.000 que el motor sube a 4.096, y un coste por pregunta de 0,05-0,30 $, no de 0,05-0,15 $.
+
+**Decisión revisada (hipótesis nueva): D′, sin agente.**
+- **Llamada directa** con un prompt en `ai_prompts` (`ads_experto`, sembrado por migración aditiva), función
+  `ads_experto_chat`: cuenta en el tope de IA de Ads porque empieza por `ads_`.
+- **Puerta** con el mismo patrón que `drafterGate`: el prompt activo y su examen aprobado (`registerPromptEvalSuite`) para
+  la versión vigente. El chat no puede pasar del **50 % del tope** para no dejar sin margen al juez de términos y al
+  redactor, y hay un límite de preguntas por persona y día. En simulado responde una plantilla, sin gasto.
+- **Paquete de entrada** calculado por el código para la cuenta de la pantalla (nunca la elige el modelo), siempre con
+  cabecera «Periodo del X al Y · datos hasta Z»:
+  - el resumen del periodo (`periodBrief`);
+  - el «¿por qué?» de conversiones y CPL (`whyExplain`);
+  - las 10 primeras y las 10 últimas de cada nivel, con «N de M» (`perfView`);
+  - los hallazgos abiertos con su guía, sin correos.
+
+  Los nombres van marcados como `<<<DATO NO FIABLE … FIN>>>`.
+- **Comprobación de cifras por código después de responder** (como `checkDraft`): cada número de la respuesta tiene que
+  estar en el paquete. Si no está, la respuesta se marca «sin verificar» o se rehace una vez.
+- **Sin «¿qué pauso?» libre:** el chat explica lo que dicen las reglas y los hallazgos. Las candidatas a pausar salen de
+  una regla con umbral de ruido o no se ofrecen.
+- **Historial:** las últimas preguntas y respuestas de cada cuenta en una tabla `ads_*` (aditiva). Se envían como mucho las
+  3 últimas.
+- **Lo que se pierde frente a C:** explorar libremente fuera del paquete (se cubre con un parámetro de nivel y orden) y la
+  conversación larga. **Lo que se gana:** un tope real, un examen real, una cuenta fija, cifras comprobadas y ningún módulo
+  importando a otro.
+
+**Sin verificar:** si Sonnet 5.5 piensa dentro de `max_tokens`, sus precios reales (solo la tabla de reserva de
+`lib/ai/gateway.ts`) y el gasto de IA de Ads de este mes. Antes de dar el coste por pregunta, medirlo con 10 preguntas
+reales.
+
+**Siguiente paso del protocolo:** auditar D′ con la misma vara antes de construir (paso 4), porque añade una migración
+(prompt y tabla de historial) y un gasto de IA nuevo.
