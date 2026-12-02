@@ -38,6 +38,11 @@ export type ToolResult = {
   /** La acción quedó propuesta para aprobación. */
   proposed?: boolean;
   /**
+   * No es un fallo: a la herramienta le falta un dato que tiene que dar la persona («¿qué lista?», «no encuentro ese
+   * cliente»). El modelo lo ve igual (is_error) para preguntar, pero no va al registro de errores (2 dic 2026).
+   */
+  needsInput?: boolean;
+  /**
    * Tarjeta de la propuesta para enseñarla DENTRO de la respuesta del agente (conversación por Telegram con el dueño):
    * así llega un solo mensaje con la frase del agente, la propuesta y sus botones, en vez de dos.
    */

@@ -112,7 +112,14 @@ export function planSimRows(ctx: SimPlanCtx, query: AdsQuery): ApiRow[] | null {
         const dayConv = p.conv / 30;
         const b = prof?.b ?? 0.7;
         const points = [0.6, 0.8, 1, 1.25, 1.5].map((f) => ({ budgetAmountMicros: micros(dayCost * 1.2 * f), costMicros: micros(dayCost * f), biddableConversions: r2(dayConv * f ** b), clicks: String(Math.round((p.clicks / 30) * f ** 0.9)), impressions: String(Math.round((p.impressions / 30) * f ** 0.8)) }));
-        return [{ campaignSimulation: { campaignId: c.id, type: 'BUDGET', modificationMethod: 'UNIFORM', startDate: addDays(ctx.today, -7), endDate: addDays(ctx.today, -1), budgetPointList: { points } } }];
+        const sims: ApiRow[] = [{ campaignSimulation: { campaignId: c.id, type: 'BUDGET', modificationMethod: 'UNIFORM', startDate: addDays(ctx.today, -7), endDate: addDays(ctx.today, -1), budgetPointList: { points } } }];
+        // Como en producción (2 dic 2026): una campaña de búsqueda trae TARGET_CPA en UNIFORM y en SCALING a la vez.
+        if (c.type === 'SEARCH') {
+          const cpa = p.cost / p.conv;
+          const cpaPoints = (scale: boolean) => [0.8, 1, 1.2].map((f) => ({ ...(scale ? { targetCpaScalingModifier: f } : { targetCpaMicros: micros(cpa * f) }), costMicros: micros(dayCost * f ** 0.8), biddableConversions: r2(dayConv * f ** 0.4), clicks: String(Math.round((p.clicks / 30) * f ** 0.7)), impressions: String(Math.round((p.impressions / 30) * f ** 0.6)) }));
+          for (const method of ['UNIFORM', 'SCALING'] as const) sims.push({ campaignSimulation: { campaignId: c.id, type: 'TARGET_CPA', modificationMethod: method, startDate: addDays(ctx.today, -7), endDate: addDays(ctx.today, -1), targetCpaPointList: { points: cpaPoints(method === 'SCALING') } } });
+        }
+        return sims;
       });
     case 'plan_quality':
     case 'plan_keywords': {

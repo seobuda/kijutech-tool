@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import { announceNewVersion, isStaleDeploymentError } from '@/components/new-version';
 
 // Envía al registro central de errores (POST /api/errores) los fallos del navegador: errores de JavaScript y promesas
 // rechazadas sin capturar. Como mucho uno igual por minuto y 20 por carga de página, para no inundar nada.
@@ -35,6 +36,12 @@ export function ErrorReporter() {
     };
     const onRejection = (e: PromiseRejectionEvent) => {
       const r = e.reason;
+      // Pestaña con la versión anterior tras un despliegue: no es un fallo, se ofrece recargar (2 dic 2026).
+      if (isStaleDeploymentError(r)) {
+        e.preventDefault();
+        announceNewVersion();
+        return;
+      }
       sendClientError('promesa', r instanceof Error ? r.message : String(r ?? 'promesa rechazada'), r instanceof Error ? r.stack : null);
     };
     window.addEventListener('error', onError);

@@ -29,7 +29,7 @@ import { termRules } from '@/lib/ads/term-store';
 import { normTerm } from '@/lib/ads/term-rules';
 import { isByHand } from '@/lib/ads/term-labels';
 import { provisionalGoal, REVIEW_DAYS, REVIEW_DAYS_NO_LEVEL } from '@/lib/ads/finding-rules';
-import { PQ, parseAds, parseAssetCoverage, parseAssetPerf, parseAudiences, parseBidCaps, parseGeo, parseKeywordPerf, parseLandingPerf, parsePlanGeoNames, parseQuality, parseSegments, parseSimulations, type AdRow, type AssetPerfRow, type QualityRow, type SimulationRow } from '@/lib/ads/plan-queries';
+import { PQ, parseAds, parseAssetCoverage, parseAssetPerf, parseAudiences, parseBidCaps, parseGeo, parseKeywordPerf, parseLandingPerf, parsePlanGeoNames, parseQuality, parseSegments, parseSimulations, pickSimulations, type AdRow, type AssetPerfRow, type QualityRow, type SimulationRow } from '@/lib/ads/plan-queries';
 import { runPlan, type CampaignIn, type PlanInput, type PlanItemDraft, type PlanSummary } from '@/lib/ads/plan-rules';
 import { evaluateOutcome, sectorCells, splitHalves, learningMemory, type AccountAgg, type Expect } from '@/lib/ads/plan-stats';
 import { tuningSimilarities, type TuningPair } from '@/lib/ads/plan-ai';
@@ -81,7 +81,7 @@ export function planDataDue(kind: PlanDataKind, last: { ok: boolean; syncedAt: D
 
 type Run = (q: Parameters<typeof runQuery>[2]) => Promise<Record<string, unknown>[]>;
 const ADS_FETCHERS: Partial<Record<PlanDataKind, (run: Run, p: { from30: string; from90: string; to: string }) => Promise<unknown>>> = {
-  simulaciones: async (run) => parseSimulations(await run(PQ.simulations())),
+  simulaciones: async (run) => pickSimulations(parseSimulations(await run(PQ.simulations()))),
   calidad: async (run, p) => parseQuality(await run(PQ.quality(p.from30, p.to))),
   palabras: async (run, p) => parseKeywordPerf(await run(PQ.keywords(p.from90, p.to))),
   anuncios: async (run) => parseAds(await run(PQ.ads())),
@@ -114,10 +114,16 @@ export async function refreshPlanData(tenantId: string, acc: AdsAccount, conn: A
     try {
       const data = await fn(run, p);
       await ps.savePlanData(tenantId, acc.id, kind, { ok: true, from: kind === 'calidad' || kind === 'recursos_rendimiento' ? p.from30 : p.from90, to: p.to, data }, now);
-      if (kind === 'calidad') await saveQuality(tenantId, acc.id, today, data as QualityRow[]);
-      if (kind === 'simulaciones') await ps.saveSimulationDaily((data as SimulationRow[]).map((s) => ({ tenantId, accountId: acc.id, campaignNativeId: s.campaignNativeId, day: today, simType: s.type.slice(0, 20), startDate: s.startDate, endDate: s.endDate, points: s.points })));
-      if (kind === 'recursos_rendimiento') await trackLowLabels(tenantId, acc.id, data as AssetPerfRow[], now);
       fetched.push(kind);
+      // Guardados secundarios (archivo diario, etiquetas) con su propio control (2 dic 2026): si fallan, el dato principal
+      // ya guardado sigue valiendo para las reglas. Antes un fallo aquí marcaba el grupo entero como «sin datos».
+      try {
+        if (kind === 'calidad') await saveQuality(tenantId, acc.id, today, data as QualityRow[]);
+        if (kind === 'simulaciones') await ps.saveSimulationDaily(pickSimulations(data as SimulationRow[]).map((s) => ({ tenantId, accountId: acc.id, campaignNativeId: s.campaignNativeId, day: today, simType: s.type.slice(0, 20), startDate: s.startDate, endDate: s.endDate, points: s.points })));
+        if (kind === 'recursos_rendimiento') await trackLowLabels(tenantId, acc.id, data as AssetPerfRow[], now);
+      } catch (e) {
+        reportError({ source: 'ads', area: 'planificacion archivo', tenantId, message: `Google Ads: no se pudo guardar el archivo diario de «${kind}» (el dato del día sí se guardó)`, error: e, severity: 'error' });
+      }
     } catch (e) {
       if (e instanceof AdsApiError && (e.code === 'cupo_dia' || e.code === 'cupo_propio')) return { fetched, failed, skipped: e.message };
       if (!(e instanceof AdsApiError)) reportError({ source: 'ads', area: 'planificacion', tenantId, message: `Google Ads: error interno al pedir «${kind}» de planificación`, error: e, severity: 'error' });

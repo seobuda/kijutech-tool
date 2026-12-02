@@ -108,6 +108,27 @@ export function isNoise(message: string): boolean {
   return /ExperimentalWarning|DeprecationWarning|punycode|Browserslist: caniuse-lite is outdated|NEXT_REDIRECT|NEXT_NOT_FOUND|DYNAMIC_SERVER_USAGE/i.test(message);
 }
 
+/**
+ * Sondeos de escáneres de internet (2 dic 2026). Mandan la cabecera `Next-Action` con un valor inventado («x») buscando
+ * la vulnerabilidad de las Server Actions de diciembre de 2025 (React2Shell); Next 16.4.5 está parcheado y responde con
+ * este aviso. Un navegador real solo manda ids hexadecimales de la compilación, así que solo cuenta como sondeo si el
+ * valor NO es hexadecimal de 40-64: un id real con este mensaje sería un fallo nuestro y se guarda como siempre. Si Next
+ * cambia el texto, el aviso vuelve a verse tal cual (falla a la vista). No se descarta: todo va a UN grupo fijo que cuenta.
+ */
+export const PROBE_TITLE = 'Sondeo automático de un escáner de internet, bloqueado (cabecera Next-Action no válida)';
+export function isActionProbe(message: string): boolean {
+  const m = message.trim().match(/^The Server Reference ID did not match the expected format\. Received "([^"]*)"\.?(?:\s|$)/);
+  return Boolean(m) && !/^[0-9a-f]{40,64}$/i.test(m![1]);
+}
+
+/**
+ * Desfase de versión (2 dic 2026): una pestaña abierta con la versión anterior llama a una Server Action que ya no existe
+ * tras un despliegue. Es esperable unos minutos; se guarda como aviso con su zona para no confundirlo con un fallo.
+ */
+export function isStaleActionMessage(message: string): boolean {
+  return /^Failed to find Server Action "[0-9a-f]{40,64}"\. This request might be from an older or newer deployment/i.test(message.trim());
+}
+
 /** Gravedad por defecto según cómo llegó y qué dice. */
 export function guessSeverity(kind: 'error' | 'warn', message: string): Severity {
   if (kind === 'warn') return 'aviso';

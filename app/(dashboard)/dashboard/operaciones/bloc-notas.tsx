@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { announceNewVersion, isStaleDeploymentError } from '@/components/new-version';
 import {
   AlertCircle,
   AlertTriangle,
@@ -229,10 +230,16 @@ export function BlocNotas({
             assigneeId: s.assigneeId || null,
             assigneeName: members.find((m) => m.id === s.assigneeId)?.username ?? null
           });
-        } catch {
+        } catch (e) {
           // Un fallo del servidor no puede dejar la cadena de guardados rota ni la pantalla pensando.
           setSaveState('error');
-          setSaveError('no se pudo contactar con el servidor');
+          if (isStaleDeploymentError(e)) {
+            // Pestaña con la versión anterior tras un despliegue (2 dic 2026): decirlo claro y ofrecer recargar.
+            announceNewVersion();
+            setSaveError('hay una versión nueva de la herramienta; recarga la página para seguir guardando');
+          } else {
+            setSaveError('no se pudo contactar con el servidor');
+          }
           return null;
         }
         if (!res.ok) {

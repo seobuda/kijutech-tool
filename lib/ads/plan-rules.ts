@@ -8,7 +8,7 @@ import { addDays } from '@/lib/ads/rules';
 import { normTerm } from '@/lib/ads/term-rules';
 import type { Prediction } from '@/lib/ads/audit-rules';
 import type { Thresholds } from '@/lib/ads/thresholds';
-import type { AdRow, AssetCoverage, AssetPerfRow, AudienceRow, BidCapRow, GeoRow, KeywordPerfRow, LandingPerfRow, QualityRow, SegmentRow, SimulationRow } from '@/lib/ads/plan-queries';
+import { pickSimulations, type AdRow, type AssetCoverage, type AssetPerfRow, type AudienceRow, type BidCapRow, type GeoRow, type KeywordPerfRow, type LandingPerfRow, type QualityRow, type SegmentRow, type SimulationRow } from '@/lib/ads/plan-queries';
 import { budgetScenarios, cusumDrift, decomposeKpi, fitPowerCurve, hierarchicalRate, marginalAllocation, marginalCplAt, median, mixVsRate, seasonalIndex, weeklyNoise, wilson, type AccountAgg, type Curve, type Decomposition, type Expect, type PeriodTotals, type Scenario, type SectorCell } from '@/lib/ads/plan-stats';
 // Lote 5A (D5, D12): la cuota se agrega con un único ayudante (ponderada por elegibles o la cifra de Google).
 import { bestShare, budgetHeadroom, budgetLostPhrase, combineShares, rankLostPhrase, usableShare, type BudgetHeadroom, type ShareSnapshot, type ShareWindow } from '@/lib/ads/share';
@@ -303,7 +303,8 @@ export function scalingLights(a: PlanInput): Lights {
 /** Curva por campaña desde sus simulaciones de presupuesto. */
 export function campaignCurves(sims: SimulationRow[] | null): Map<string, Curve> {
   const out = new Map<string, Curve>();
-  for (const s of sims ?? []) {
+  // Una por campaña y tipo con el mismo criterio que al guardar (2 dic 2026): no depende del orden de llegada.
+  for (const s of pickSimulations(sims ?? [])) {
     if (s.type !== 'BUDGET') continue;
     const c = fitPowerCurve(s.points, 'simulador', { minPoints: 3, minSpread: 0.05 });
     if (c) out.set(s.campaignNativeId, c);

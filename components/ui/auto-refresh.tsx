@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { cn } from '@/lib/utils';
+import { announceNewVersion, isStaleDeploymentError } from '@/components/new-version';
 
 export function useAutoRefresh(fn: () => void | Promise<void>, everyMs: number, enabled = true) {
   const fnRef = useRef(fn);
@@ -14,11 +15,18 @@ export function useAutoRefresh(fn: () => void | Promise<void>, everyMs: number, 
   useEffect(() => {
     if (!enabled) return;
     let running = false;
+    let stale = false;
     const tick = async () => {
-      if (running || document.visibilityState !== 'visible') return;
+      if (stale || running || document.visibilityState !== 'visible') return;
       running = true;
       try {
         await fnRef.current();
+      } catch (e) {
+        // Versión anterior tras un despliegue (2 dic 2026): deja de consultar y ofrece recargar, sin llenar el registro.
+        // Cualquier otro fallo sigue su camino (lo recoge el informador de errores del navegador).
+        if (!isStaleDeploymentError(e)) throw e;
+        stale = true;
+        announceNewVersion();
       } finally {
         running = false;
       }

@@ -129,7 +129,36 @@ const m = (r: ApiRow) => {
 const idOf = (v: unknown) => String(obj(v).id ?? '');
 
 export type SimPoint = { budget: number | null; target: number | null; cost: number; conversions: number; clicks: number; impressions: number };
-export type SimulationRow = { campaignNativeId: string; type: string; startDate: string | null; endDate: string | null; points: SimPoint[] };
+// `method` (2 dic 2026): UNIFORM, DEFAULT o SCALING. Los datos guardados antes no lo traen (undefined → se trata como null).
+export type SimulationRow = { campaignNativeId: string; type: string; method?: string | null; startDate: string | null; endDate: string | null; points: SimPoint[] };
+
+const METHOD_RANK: Record<string, number> = { UNIFORM: 0, DEFAULT: 1, SCALING: 2 };
+const methodRank = (m: string | null | undefined) => METHOD_RANK[m ?? ''] ?? 3;
+const spanDays = (s: SimulationRow) => (s.startDate && s.endDate ? Date.parse(s.endDate) - Date.parse(s.startDate) : -1);
+
+/**
+ * Una sola simulación por (campaña, tipo) (2 dic 2026). Google devuelve para una campaña de búsqueda TARGET_CPA en UNIFORM
+ * y en SCALING a la vez, y quizá rangos de fechas distintos; antes pasaban todas y el guardado diario chocaba consigo mismo
+ * («ON CONFLICT DO UPDATE command cannot affect row a second time»), dejando a las reglas sin ninguna simulación.
+ * Criterio determinista (no depende del orden de llegada): UNIFORM > DEFAULT > SCALING, porque las propuestas cambian un
+ * único valor por campaña, que es lo que simula UNIFORM; después el rango que acaba más tarde, el más largo y el de más puntos.
+ */
+export function pickSimulations(sims: SimulationRow[]): SimulationRow[] {
+  const best = new Map<string, SimulationRow>();
+  const better = (a: SimulationRow, b: SimulationRow) =>
+    methodRank(a.method) - methodRank(b.method) ||
+    (b.endDate ?? '').localeCompare(a.endDate ?? '') ||
+    spanDays(b) - spanDays(a) ||
+    b.points.length - a.points.length ||
+    (a.startDate ?? '').localeCompare(b.startDate ?? '');
+  for (const s of sims) {
+    const k = `${s.campaignNativeId}~${s.type}`;
+    const cur = best.get(k);
+    if (!cur || better(s, cur) < 0) best.set(k, s);
+  }
+  return [...best.values()];
+}
+
 export function parseSimulations(rows: ApiRow[]): SimulationRow[] {
   return rows
     .map((r) => {
@@ -146,7 +175,7 @@ export function parseSimulations(rows: ApiRow[]): SimulationRow[] {
           impressions: num(p.impressions) ?? 0
         }))
         .filter((p) => p.cost > 0);
-      return { campaignNativeId: String(s.campaignId ?? ''), type: String(s.type ?? ''), startDate: str(s.startDate), endDate: str(s.endDate), points };
+      return { campaignNativeId: String(s.campaignId ?? ''), type: String(s.type ?? ''), method: str(s.modificationMethod), startDate: str(s.startDate), endDate: str(s.endDate), points };
     })
     .filter((s) => s.campaignNativeId && s.points.length);
 }

@@ -9,10 +9,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { adsAccounts, adsOutcomes, adsPlanItems, adsPlanReviews, adsSectorReference, aiJobs, tenants } from '@/lib/db/schema';
+import { adsAccounts, adsOutcomes, adsPlanData, adsPlanItems, adsSimulationDaily, adsPlanReviews, adsSectorReference, aiJobs, tenants } from '@/lib/db/schema';
 import { betaPrior, budgetScenarios, cusumDrift, decomposeKpi, evaluateOutcome, fitPowerCurve, hierarchicalRate, learningMemory, marginalAllocation, sectorCells, seasonalIndex, splitHalves, wilson } from '@/lib/ads/plan-stats';
-import { handsOff, leadsMonth, lowVolumeOff, marginTop, numericLeaf, regulatedSector, runPlan, scalingLights, textIssues, type PlanInput } from '@/lib/ads/plan-rules';
-import { parseAudiences, parseSimulations, PQ } from '@/lib/ads/plan-queries';
+import { campaignCurves, handsOff, leadsMonth, lowVolumeOff, marginTop, numericLeaf, regulatedSector, runPlan, scalingLights, textIssues, type PlanInput } from '@/lib/ads/plan-rules';
+import { parseAudiences, parseSimulations, pickSimulations, PQ, type SimulationRow } from '@/lib/ads/plan-queries';
 import { checkDraft, parseDraft, simDraft } from '@/lib/ads/plan-ai';
 import { drafterEvalCases, gradeDraft } from '@/lib/ads/plan-evals';
 import { DEFAULT_THRESHOLDS } from '@/lib/ads/thresholds';
@@ -260,6 +260,35 @@ describe('Google Ads · planificación: traducción de consultas (contrato, NO g
   });
 });
 
+describe('Google Ads · simulaciones: una por campaña y tipo (2 dic 2026, error «ON CONFLICT … a second time»)', () => {
+  const pt = (cost: number, conv: number) => ({ budget: cost * 1.2, target: null, cost, conversions: conv, clicks: 10, impressions: 100 });
+  const sim = (x: Partial<SimulationRow>): SimulationRow => ({ campaignNativeId: '1', type: 'TARGET_CPA', method: 'UNIFORM', startDate: '2026-11-20', endDate: '2026-11-27', points: [pt(10, 1), pt(20, 1.6), pt(30, 2)], ...x });
+  it('UNIFORM gana a SCALING y el resultado no depende del orden', () => {
+    const a = sim({ method: 'SCALING' });
+    const b = sim({ method: 'UNIFORM' });
+    const c = sim({ type: 'BUDGET', method: 'UNIFORM' });
+    for (const order of [[a, b, c], [c, b, a], [b, c, a]]) {
+      const r = pickSimulations(order);
+      expect(r).toHaveLength(2);
+      expect(r.find((x) => x.type === 'TARGET_CPA')?.method).toBe('UNIFORM');
+    }
+  });
+  it('con el mismo método gana el rango que acaba más tarde; sin método (datos antiguos) va después', () => {
+    const old = sim({ type: 'BUDGET', endDate: '2026-11-20' });
+    const recent = sim({ type: 'BUDGET', endDate: '2026-11-27' });
+    expect(pickSimulations([recent, old])[0].endDate).toBe('2026-11-27');
+    expect(pickSimulations([old, recent])[0].endDate).toBe('2026-11-27');
+    expect(pickSimulations([sim({ method: undefined }), sim({ method: 'SCALING' })])[0].method).toBe('SCALING');
+  });
+  it('parseSimulations conserva el método; las curvas usan una sola simulación por campaña', () => {
+    const s = parseSimulations([{ campaignSimulation: { campaignId: '7', type: 'TARGET_CPA', modificationMethod: 'SCALING', targetCpaPointList: { points: [{ targetCpaScalingModifier: 1.2, costMicros: '9000000', biddableConversions: 1 }] } } }]);
+    expect(s[0]).toMatchObject({ method: 'SCALING', points: [{ target: null, cost: 9 }] });
+    const flat = sim({ type: 'BUDGET', endDate: '2026-11-20', points: [pt(10, 1), pt(20, 1), pt(30, 1)] });
+    const steep = sim({ type: 'BUDGET', endDate: '2026-11-27', points: [pt(10, 1), pt(20, 2), pt(30, 3)] });
+    expect(campaignCurves([flat, steep]).get('1')).toEqual(campaignCurves([steep, flat]).get('1'));
+  });
+});
+
 describe('Google Ads · planificación con la base de datos (modo simulado, sin IA real)', () => {
   const SLUG = 'prueba-ads-planificacion';
   let tid = '';
@@ -338,6 +367,13 @@ describe('Google Ads · planificación con la base de datos (modo simulado, sin 
     expect(cells.every((c) => c.nAccounts >= 3 && c.simulated)).toBe(true);
     expect(has(clinic, 'APR-04', /cuentas del sector/, 'info')).toBe(true);
     expect(abog.some((i) => i.capability === 'APR-04' && /Sin benchmark/.test(i.title))).toBe(true);
+    // Simulaciones (2 dic 2026): el simulador devuelve TARGET_CPA en UNIFORM y SCALING, como Google; el grupo queda bien
+    // y el archivo diario guarda una por campaña y tipo (antes fallaba entero con «ON CONFLICT … a second time»).
+    const simData = await db.select().from(adsPlanData).where(and(eq(adsPlanData.tenantId, tid), eq(adsPlanData.kind, 'simulaciones')));
+    expect(simData.length).toBeGreaterThan(0);
+    expect(simData.every((d) => d.ok)).toBe(true);
+    const archived = await db.select().from(adsSimulationDaily).where(eq(adsSimulationDaily.tenantId, tid));
+    expect(archived.some((x) => x.simType === 'TARGET_CPA')).toBe(true);
     // Ni un céntimo de IA: el modo simulado no llama a ningún modelo (tampoco embeddings).
     expect((await db.select().from(aiJobs).where(and(eq(aiJobs.tenantId, tid), sql`${aiJobs.function} LIKE 'ads\\_%'`))).length).toBe(0);
   }, 600_000);

@@ -5,7 +5,7 @@ import { eq, inArray } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { sysErrorEvents, sysErrorGroups, tenants } from '@/lib/db/schema';
 import { setAgentJobCreator } from '@/lib/core/capabilities';
-import { alertMessage, cleanDiagnosis, fingerprint, guessSeverity, isNoise, normalizeMessage, parseConsoleArgs, safeContext, scrub } from '@/lib/core/error-rules';
+import { alertMessage, cleanDiagnosis, fingerprint, guessSeverity, isActionProbe, isNoise, isStaleActionMessage, normalizeMessage, parseConsoleArgs, safeContext, scrub } from '@/lib/core/error-rules';
 import {
   captureConsole,
   cleanErrorSettings,
@@ -17,6 +17,8 @@ import {
   readCode,
   errorStats,
   reportError,
+  reportProcessError,
+  PROCESS_ECHO_MS,
   requestDiagnosis,
   runErrorHousekeeping,
   safeCodePath,
@@ -27,6 +29,17 @@ import {
 } from '@/lib/core/errors';
 
 describe('errores: reglas', () => {
+  it('sondeos de escáneres: solo con un valor que no es un id real (2 dic 2026)', () => {
+    const msg = (v: string) => `The Server Reference ID did not match the expected format. Received "${v}". Read more: https://nextjs.org/docs/messages/failed-to-find-server-action`;
+    expect(isActionProbe(msg('x'))).toBe(true);
+    expect(isActionProbe(msg('../../etc/passwd'))).toBe(true);
+    expect(isActionProbe(msg('40267ec67a23dc2cca68c6cb71fb684dd22b3a0bfd'))).toBe(false);
+    expect(isActionProbe('The Server Reference ID did not match something else "x"')).toBe(false);
+    expect(isActionProbe('Error cualquiera')).toBe(false);
+    expect(isStaleActionMessage('Failed to find Server Action "40267ec67a23dc2cca68c6cb71fb684dd22b3a0bfd". This request might be from an older or newer deployment.')).toBe(true);
+    expect(isStaleActionMessage('Failed to find Server Action "x". This request might be from an older or newer deployment.')).toBe(false);
+  });
+
   it('quita secretos antes de guardar', () => {
     const s = scrub('Bearer abcdefghijklmnop sk-ant-api03-XYZXYZXYZ123 token=supersecreto123 https://u:clave@host.com/x postgres://k:pw@db:5432/x 123456789:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA ?key=AIzaSyXX');
     expect(s).not.toMatch(/abcdefghijklmnop|XYZXYZXYZ123|supersecreto123|clave@|pw@|AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA|AIzaSyXX/);
@@ -198,6 +211,56 @@ describe('errores: con la base', () => {
     const [g] = await db.select().from(sysErrorGroups).where(eq(sysErrorGroups.title, marker));
     expect(g).toMatchObject({ source: 'estrategia', area: 'estrategia prueba de consola', tenantId: null, severity: 'error' });
     await db.delete(sysErrorGroups).where(eq(sysErrorGroups.id, g.id));
+  });
+
+  it('los sondeos con valores distintos caen en un único grupo fijo de aviso', async () => {
+    captureConsole();
+    const before = (await db.select().from(sysErrorGroups).where(eq(sysErrorGroups.area, 'sondeos de seguridad')))[0]?.occurrences ?? 0;
+    console.warn('The Server Reference ID did not match the expected format. Received "x". Read more: https://nextjs.org/docs/messages/failed-to-find-server-action');
+    console.warn('The Server Reference ID did not match the expected format. Received "zz". Read more: https://nextjs.org/docs/messages/failed-to-find-server-action');
+    await flushErrors();
+    const gs = await db.select().from(sysErrorGroups).where(eq(sysErrorGroups.area, 'sondeos de seguridad'));
+    expect(gs).toHaveLength(1);
+    expect(gs[0]).toMatchObject({ source: 'sistema', severity: 'aviso', tenantId: null });
+    expect(gs[0].occurrences - before).toBe(2);
+    if (!before) await db.delete(sysErrorGroups).where(eq(sysErrorGroups.id, gs[0].id));
+  });
+
+  // 2 dic 2026: un «unexpected end of file» sin capturar quedó en TRES grupos (el del oyente de proceso y dos líneas que
+  // Next escribe en la consola con el mismo objeto). Ahora queda uno, el del oyente, en los dos órdenes posibles.
+  it('un fallo de proceso que Next repite en la consola queda en un solo grupo (los dos órdenes)', async () => {
+    captureConsole();
+    const wait = () => new Promise((r) => setTimeout(r, PROCESS_ECHO_MS + 100));
+    const groupsWith = async (marker: string) => (await db.select().from(sysErrorGroups)).filter((g) => g.title.includes(marker));
+    // Excepción: nuestro oyente (monitor) va antes que el eco de Next.
+    const m1 = `fallo de proceso ${crypto.randomUUID()}`;
+    const e1 = new Error(m1);
+    reportProcessError('excepcion', e1);
+    console.error(' ⨯', 'uncaughtException:', e1);
+    console.error(e1);
+    await wait();
+    await flushErrors();
+    const g1 = await groupsWith(m1);
+    expect(g1).toHaveLength(1);
+    expect(g1[0]).toMatchObject({ area: 'excepción sin capturar', severity: 'critico' });
+    // Promesa rechazada: el eco de Next puede llegar ANTES que nuestro oyente.
+    const m2 = `promesa de proceso ${crypto.randomUUID()}`;
+    const e2 = new Error(m2);
+    console.error(' ⨯', 'unhandledRejection:', e2);
+    reportProcessError('promesa', e2);
+    await wait();
+    await flushErrors();
+    const g2 = await groupsWith(m2);
+    expect(g2).toHaveLength(1);
+    expect(g2[0].area).toBe('promesa rechazada sin capturar');
+    // Un error suelto en la consola que NO es de proceso se sigue guardando.
+    const m3 = `error suelto ${crypto.randomUUID()}`;
+    console.error(new Error(m3));
+    await wait();
+    await flushErrors();
+    const g3 = await groupsWith(m3);
+    expect(g3).toHaveLength(1);
+    await db.delete(sysErrorGroups).where(inArray(sysErrorGroups.id, [...g1, ...g2, ...g3].map((g) => g.id)));
   });
 
   it('borrar la cuenta borra sus errores (cascada)', async () => {

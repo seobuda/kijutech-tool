@@ -33,7 +33,10 @@ import {
   cleanDiagnosis,
   fingerprint,
   guessSeverity,
+  isActionProbe,
   isNoise,
+  isStaleActionMessage,
+  PROBE_TITLE,
   normalizeMessage,
   parseConsoleArgs,
   safeContext,
@@ -77,12 +80,17 @@ type State = {
   alertBudget: Map<string, { hour: number; n: number }>;
   dropped: number;
   consoleTenant: (() => string | null) | null;
+  // Errores de proceso (excepción o promesa sin capturar) ya registrados por su oyente: Next los vuelve a escribir en la
+  // consola («⨯ uncaughtException: …» y el error suelto) y antes cada fallo quedaba en tres grupos (2 dic 2026).
+  processSeen?: WeakSet<object>;
 };
 const G = globalThis as unknown as { __kijuErrors?: State };
 function st(): State {
   if (!G.__kijuErrors) G.__kijuErrors = { pending: new Map(), timer: null, flushing: false, orig: null, inside: false, sampleBudget: new Map(), alertBudget: new Map(), dropped: 0, consoleTenant: null };
   return G.__kijuErrors;
 }
+/** Margen para reconocer el eco en consola de un fallo de proceso (ver captureConsole). */
+export const PROCESS_ECHO_MS = 250;
 const out = (...a: unknown[]) => (st().orig?.error ?? console.error)(...a);
 
 /**
@@ -199,10 +207,20 @@ function messageOf(e: unknown): { message: string; stack: string | null } {
 
 function enqueue(p: { tenantId: string | null; source: string; area: string; message: string; stack: string | null; severity: Severity; sample: Omit<Sample, 'message' | 'stack' | 'at'> }) {
   const s = st();
-  const message = scrub(p.message).slice(0, 4000);
+  let message = scrub(p.message).slice(0, 4000);
   if (!message.trim() || isNoise(message)) return;
-  const source = (p.source || 'sistema').slice(0, 40);
-  const area = (p.area || '').slice(0, 120);
+  let source = (p.source || 'sistema').slice(0, 40);
+  let area = (p.area || '').slice(0, 120);
+  // Sondeos de escáneres: un solo grupo fijo de sistema (cuenta las veces; se puede ignorar sin perder el recuento).
+  if (isActionProbe(message)) {
+    p = { ...p, tenantId: null, severity: 'aviso', stack: null };
+    source = 'sistema';
+    area = 'sondeos de seguridad';
+    message = PROBE_TITLE;
+  } else if (isStaleActionMessage(message)) {
+    p = { ...p, severity: 'aviso' };
+    area = 'desfase de versión';
+  }
   const fp = fingerprint(p.tenantId, source, area, message);
   const now = new Date();
   let cur = s.pending.get(fp);
@@ -232,6 +250,20 @@ function enqueue(p: { tenantId: string | null; source: string; area: string; mes
     s.timer = setTimeout(() => void flushErrors(), FLUSH_MS);
     (s.timer as { unref?: () => void }).unref?.();
   }
+}
+
+/**
+ * Excepción o promesa sin capturar (oyentes de proceso de instrumentation.ts). Se apunta el objeto para que las líneas de
+ * consola que Next escribe con ese mismo objeto no creen grupos repetidos; el grupo bueno es este (gravedad y zona propias).
+ */
+export function reportProcessError(kind: 'excepcion' | 'promesa', err: unknown): void {
+  try {
+    if (err && typeof err === 'object') (st().processSeen ??= new WeakSet()).add(err);
+  } catch {
+    /* nunca rompe */
+  }
+  if (kind === 'excepcion') reportError({ error: err, source: 'sistema', area: 'excepción sin capturar', severity: 'critico' });
+  else reportError({ error: err, source: 'sistema', area: 'promesa rechazada sin capturar' });
 }
 
 /** Registra un error con su contexto. Nunca lanza. También lo escribe en la consola (sigue en docker logs). */
@@ -287,11 +319,30 @@ export function captureConsole(): void {
       if (args.some((a) => a instanceof Error && typeof (a as { digest?: unknown }).digest === 'string')) return;
       const p = parseConsoleArgs(args);
       const tenantId = consoleTenant();
-      enqueueFor(
-        { source: p.source, area: p.area, message: p.message, stack: p.stack, severity: guessSeverity(kind, p.message), sample: { userMessage: null, context: {}, actor: null, channel: null, path: null } },
-        tenantId,
-        tenantId ? null : currentRequestSession()
-      );
+      const session = tenantId ? null : currentRequestSession();
+      const put = () =>
+        enqueueFor(
+          { source: p.source, area: p.area, message: p.message, stack: p.stack, severity: guessSeverity(kind, p.message), sample: { userMessage: null, context: {}, actor: null, channel: null, path: null } },
+          tenantId,
+          session
+        );
+      // Una línea sin etiqueta con un objeto Error puede ser el eco de Next de un fallo de proceso. El orden entre el
+      // oyente de Next y el nuestro no está garantizado (sí en la excepción; no en la promesa rechazada), así que se
+      // espera un momento y se descarta si el oyente de proceso ya lo registró. Cualquier otra línea se guarda al momento.
+      const errObj = args.find((a): a is Error => a instanceof Error);
+      if (errObj && p.area === '') {
+        const t = setTimeout(() => {
+          if (st().processSeen?.has(errObj)) return;
+          try {
+            put();
+          } catch {
+            /* nunca rompe */
+          }
+        }, PROCESS_ECHO_MS);
+        (t as { unref?: () => void }).unref?.();
+        return;
+      }
+      put();
     } catch {
       /* nunca rompe */
     } finally {

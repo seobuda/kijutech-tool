@@ -5,10 +5,11 @@ export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
     // Registro central de errores (17 nov 2026): lo que se escribe con console.error/console.warn y las promesas
     // rechazadas sin capturar quedan también en la base (sys_error_*), no solo en `docker logs`.
-    const { captureConsole, reportError } = await import('./lib/core/errors');
+    const { captureConsole, reportProcessError } = await import('./lib/core/errors');
     captureConsole();
-    process.on('unhandledRejection', (reason) => reportError({ error: reason, source: 'sistema', area: 'promesa rechazada sin capturar' }));
-    process.on('uncaughtExceptionMonitor', (err) => reportError({ error: err, source: 'sistema', area: 'excepción sin capturar', severity: 'critico' }));
+    // reportProcessError apunta el objeto: las líneas que Next escribe con él en la consola ya no crean grupos repetidos.
+    process.on('unhandledRejection', (reason) => reportProcessError('promesa', reason));
+    process.on('uncaughtExceptionMonitor', (err) => reportProcessError('excepcion', err));
     // Conecta los módulos con el núcleo (herramientas de los agentes, canales) antes de arrancar los procesos de fondo.
     const { wireApp } = await import('./lib/app-wiring');
     wireApp();

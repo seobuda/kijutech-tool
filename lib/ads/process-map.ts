@@ -274,7 +274,7 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/ads/plan.ts',
     when: 'Cada 24 h por cuenta (simulaciones y nivel de calidad a diario; el resto, semanal) y con «Rehacer» o «Refrescar textos y sintonía».',
     ai: 'Embeddings (capa de lib/ai, función «ads_sintonia_embeddings») solo para la sintonía: similitud, no razonamiento. Dentro del tope mensual de IA de Ads. En simulado, trigramas: cero gasto.',
-    code: 'Unas 2 operaciones al día por cuenta más ~12 a la semana (≈ 90 al día con 25 cuentas). Consultas en lib/ads/plan-queries.ts, simulado en lib/ads/sim-plan.ts. Nada escribe en Google Ads.',
+    code: 'Unas 2 operaciones al día por cuenta más ~12 a la semana (≈ 90 al día con 25 cuentas). Consultas en lib/ads/plan-queries.ts, simulado en lib/ads/sim-plan.ts. Nada escribe en Google Ads. Simulaciones (2 dic 2026): Google da varias por campaña y tipo (TARGET_CPA en UNIFORM y SCALING); se queda UNA con criterio fijo (pickSimulations: UNIFORM > DEFAULT > SCALING, luego el rango más reciente), y los guardados secundarios (archivo diario, calidad diaria, etiquetas) tienen su propio control: si fallan, el dato del día sigue valiendo para las reglas.',
     tables: ['ads_plan_data', 'ads_quality_daily', 'ads_simulation_daily', 'ads_plan_accounts', 'client_assets']
   },
   {

@@ -41,6 +41,8 @@ const TZ = 'Europe/Madrid';
 const MAX_LIST = 25;
 const ok = (content: string): ToolResult => ({ ok: true, content });
 const fail = (content: string): ToolResult => ({ ok: false, content });
+/** Falta un dato que tiene que dar la persona (qué lista, qué cliente, qué tarea): no es un fallo de la herramienta. */
+const ask = (content: string): ToolResult => ({ ok: false, content, needsInput: true });
 const str = (v: unknown, max = 500) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
 // --- Búsquedas comunes -----------------------------------------------------------------------------
@@ -259,9 +261,9 @@ const fichaCliente: AgentTool = {
   inputSchema: { type: 'object', properties: { cliente: { type: 'string' } }, required: ['cliente'], additionalProperties: false },
   async run(ctx, input) {
     const { client, options } = await findClient(ctx.tenantId, str(input.cliente));
-    if (!client) return fail(options.length ? `Hay varios clientes posibles: ${options.join(' | ')}. Pregunta cuál.` : 'No encuentro ese cliente.');
+    if (!client) return ask(options.length ? `Hay varios clientes posibles: ${options.join(' | ')}. Pregunta cuál.` : 'No encuentro ese cliente.');
     const sheet = await getClientSheet(ctx.tenantId, client.id);
-    if (!sheet) return fail('No encuentro ese cliente.');
+    if (!sheet) return ask('No encuentro ese cliente.');
     // El contrato (cuota) solo para el dueño.
     return ok(`${sheetText(sheet, { withContract: ctx.actor.isOwner })}\n${await opsSheetText(ctx.tenantId, client)}`);
   }
@@ -365,20 +367,38 @@ function allLists(structure: CachedStructure) {
   return selectedSpaces(structure).flatMap((sp) => sp.lists.map((l) => ({ id: l.id, name: l.name, space: sp, path: [sp.name, l.folder, l.name].filter(Boolean).join(' / ') })));
 }
 
-/** La lista que nombró Enric («formación», «Kijutech / Interno»…): exacta por nombre, o la única que lo contiene. */
-function findList(structure: CachedStructure, wanted: string) {
+type UsualLists = { usualListIds: string[]; usualSpaceId: string | null } | null;
+
+/**
+ * La lista que nombró Enric («formación», «Kijutech / Interno»…): exacta por nombre, o la única que lo contiene. Si
+ * encajan varias (se nombró una carpeta o un espacio, p. ej. «PPC») y solo UNA es lista habitual del cliente, es esa
+ * (2 dic 2026: antes fallaba aunque el cliente tuviera justo una lista habitual dentro).
+ */
+export function findList(structure: CachedStructure, wanted: string, client: UsualLists = null) {
   const q = normText(wanted);
   const lists = allLists(structure);
   const exact = lists.filter((l) => normText(l.name) === q || normText(l.path) === q);
   if (exact.length === 1) return { list: exact[0], options: [] as string[] };
   const partial = (exact.length ? exact : lists).filter((l) => normText(l.path).includes(q));
-  return partial.length === 1 ? { list: partial[0], options: [] as string[] } : { list: null, options: partial.slice(0, 10).map((l) => l.path) };
+  if (partial.length === 1) return { list: partial[0], options: [] as string[] };
+  const usual = client ? partial.filter((l) => client.usualListIds.includes(l.id)) : [];
+  if (usual.length === 1) return { list: usual[0], options: [] as string[] };
+  return { list: null, options: sortForClient(partial, client).slice(0, 10).map((l) => l.path) };
 }
 
-// Listas que suelen ser para trabajo interno, para sugerirlas cuando un encargo se queda sin lista.
+// Listas que suelen ser para trabajo interno, para sugerirlas cuando un encargo se queda sin lista y no hay cliente.
 const INTERNAL_HINT = /(intern|formaci|kijutech|agencia|equipo|general|administ|procesos|propi)/;
-function suggestLists(structure: CachedStructure): string[] {
+/** Primero las listas habituales del cliente, luego las de su espacio habitual, luego el resto (orden estable). */
+function sortForClient<T extends { id: string; space: { id: string } }>(lists: T[], client: UsualLists): T[] {
+  if (!client) return lists;
+  const rank = (l: T) => (client.usualListIds.includes(l.id) ? 0 : l.space.id === client.usualSpaceId ? 1 : 2);
+  return lists.map((l, i) => ({ l, i })).sort((a, b) => rank(a.l) - rank(b.l) || a.i - b.i).map((x) => x.l);
+}
+/** Listas para sugerir: con cliente, las suyas primero (antes siempre salían las internas, también para un cliente). */
+export function suggestLists(structure: CachedStructure, client: UsualLists = null): string[] {
   const lists = allLists(structure);
+  const own = client ? sortForClient(lists, client).filter((l) => client.usualListIds.includes(l.id) || l.space.id === client.usualSpaceId) : [];
+  if (own.length) return own.slice(0, 10).map((l) => l.path);
   const hinted = lists.filter((l) => INTERNAL_HINT.test(normText(l.path)));
   return (hinted.length ? hinted : lists).slice(0, 10).map((l) => l.path);
 }
@@ -405,13 +425,14 @@ const crearEncargo: AgentTool = {
     if (!text) return fail('Falta el texto del encargo.');
     const structure = await getStructure(ctx.tenantId);
     if (!allLists(structure).length) return fail('No hay listas de ClickUp en la caché: dile a Enric que pulse «Actualizar desde ClickUp» en Ajustes.');
-    const wanted = str(input.lista, 200);
-    const forced = wanted ? findList(structure, wanted) : null;
-    if (forced && !forced.list) {
-      return fail(forced.options.length ? `Hay varias listas que encajan con «${wanted}»: ${forced.options.join(' | ')}. Pregunta a Enric cuál.` : `No encuentro la lista «${wanted}». Algunas listas: ${suggestLists(structure).join(' | ')}. Pregunta a Enric cuál.`);
-    }
+    // El cliente primero (2 dic 2026): sus listas habituales deciden entre varias que encajan y van primero en las sugerencias.
     const clients = await listClients(ctx.tenantId);
     const client = findClientInText(clients, `${str(input.cliente)} ${text}`);
+    const wanted = str(input.lista, 200);
+    const forced = wanted ? findList(structure, wanted, client) : null;
+    if (forced && !forced.list) {
+      return ask(forced.options.length ? `Hay varias listas que encajan con «${wanted}»: ${forced.options.join(' | ')}. Pregunta a Enric cuál.` : `No encuentro la lista «${wanted}». Algunas listas: ${suggestLists(structure, client).join(' | ')}. Pregunta a Enric cuál.`);
+    }
     // Espacio: el de la lista elegida, o el habitual del cliente; si no hay ninguno (tarea interna, cliente sin ficha),
     // la IA ve las listas de TODOS los espacios seleccionados y elige (antes se miraba solo el primero).
     const space = forced?.list?.space ?? structure.spaces.find((s) => s.id === client?.usualSpaceId && s.lists.length) ?? null;
@@ -421,13 +442,13 @@ const crearEncargo: AgentTool = {
     if (forced?.list) for (const i of items) i.listId = forced.list.id;
     const extra = notConverted.length ? ` Además, no son encargos: ${notConverted.join('; ')}.` : '';
     if (!items.length) {
-      return fail(`No he visto ninguna tarea concreta en lo que pide.${extra} Si Enric quiere crearla igualmente, vuelve a llamarme con un «texto» que diga directamente la tarea: qué hay que hacer, quién y para cuándo.`);
+      return ask(`No he visto ninguna tarea concreta en lo que pide.${extra} Si Enric quiere crearla igualmente, vuelve a llamarme con un «texto» que diga directamente la tarea: qué hay que hacer, quién y para cuándo.`);
     }
     const noList = items.filter((i) => !i.listId);
     if (noList.length) {
       // Antes se descartaban en silencio y el aviso no decía qué se había perdido (19 nov 2026).
-      return fail(
-        `He preparado ${items.length === 1 ? 'el encargo' : `${items.length} encargos`} (${items.map((i) => `«${i.title}»${i.assigneeName ? ` para ${i.assigneeName}` : ''}`).join(', ')}), pero ${noList.length === items.length ? 'no sé' : `para ${noList.map((i) => `«${i.title}»`).join(', ')} no sé`} en qué lista de ClickUp crearlo. Pregunta a Enric en cuál (por ejemplo: ${suggestLists(structure).join(' | ')}) y vuelve a llamarme con el mismo texto y «lista».${extra}`
+      return ask(
+        `He preparado ${items.length === 1 ? 'el encargo' : `${items.length} encargos`} (${items.map((i) => `«${i.title}»${i.assigneeName ? ` para ${i.assigneeName}` : ''}`).join(', ')}), pero ${noList.length === items.length ? 'no sé' : `para ${noList.map((i) => `«${i.title}»`).join(', ')} no sé`} en qué lista de ClickUp crearlo. Pregunta a Enric en cuál (por ejemplo: ${suggestLists(structure, client).join(' | ')}) y vuelve a llamarme con el mismo texto y «lista».${extra}`
       );
     }
     const lists = new Map(allLists(structure).map((l) => [l.id, l.path]));
@@ -479,7 +500,7 @@ const reasignar: AgentTool = {
   inputSchema: { type: 'object', properties: { tarea: { type: 'string', description: 'Nombre (o parte) de la tarea' }, persona: { type: 'string' } }, required: ['tarea', 'persona'], additionalProperties: false },
   async run(ctx, input) {
     const { task, options } = await findTask(ctx.tenantId, str(input.tarea));
-    if (!task) return fail(options.length ? `Hay varias tareas posibles: ${options.join(' | ')}. Pregunta cuál.` : 'No encuentro esa tarea entre las abiertas.');
+    if (!task) return ask(options.length ? `Hay varias tareas posibles: ${options.join(' | ')}. Pregunta cuál.` : 'No encuentro esa tarea entre las abiertas.');
     const { member, options: people } = await findMember(ctx.tenantId, str(input.persona));
     if (!member) return fail(`No sé a quién te refieres. Personas: ${people.join(', ')}`);
     return proposeOrRun(ctx, 'reasignar_tarea', `👤 Reasignar <b>${escapeHtml(task.title)}</b> a <b>${escapeHtml(member.username)}</b>`, { task, to: member.id, toName: member.username });
@@ -502,7 +523,7 @@ const moverFecha: AgentTool = {
     const fecha = str(input.fecha, 10);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return fail('La fecha tiene que ser AAAA-MM-DD.');
     const { task, options } = await findTask(ctx.tenantId, str(input.tarea));
-    if (!task) return fail(options.length ? `Hay varias tareas posibles: ${options.join(' | ')}. Pregunta cuál.` : 'No encuentro esa tarea entre las abiertas.');
+    if (!task) return ask(options.length ? `Hay varias tareas posibles: ${options.join(' | ')}. Pregunta cuál.` : 'No encuentro esa tarea entre las abiertas.');
     return proposeOrRun(ctx, 'mover_fecha', `📅 Mover <b>${escapeHtml(task.title)}</b> al <b>${fecha.slice(8, 10)}/${fecha.slice(5, 7)}/${fecha.slice(0, 4)}</b>`, { task, fecha });
   }
 };
@@ -523,7 +544,7 @@ const comentar: AgentTool = {
     const texto = str(input.texto, 3000);
     if (!texto) return fail('Falta el texto del comentario.');
     const { task, options } = await findTask(ctx.tenantId, str(input.tarea));
-    if (!task) return fail(options.length ? `Hay varias tareas posibles: ${options.join(' | ')}. Pregunta cuál.` : 'No encuentro esa tarea entre las abiertas.');
+    if (!task) return ask(options.length ? `Hay varias tareas posibles: ${options.join(' | ')}. Pregunta cuál.` : 'No encuentro esa tarea entre las abiertas.');
     return proposeOrRun(ctx, 'comentar_tarea', `💬 Comentar en <b>${escapeHtml(task.title)}</b>:\n<i>${escapeHtml(texto.slice(0, 600))}</i>`, { task, texto });
   }
 };

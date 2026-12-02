@@ -19,7 +19,7 @@ import { agentMonthSpend, SERVER_TOOLS } from '@/lib/agentes/store';
 const TZ = 'Europe/Madrid';
 export const MAX_ITERATIONS = 8;
 
-export type ToolCallLog = { name: string; input: unknown; ok: boolean; proposed?: boolean; preview?: string };
+export type ToolCallLog = { name: string; input: unknown; ok: boolean; proposed?: boolean; needsInput?: boolean; preview?: string };
 export type AgentRun = { text: string; toolCalls: ToolCallLog[]; costUsd: number; inputTokens: number; outputTokens: number; error: string | null; cards: NonNullable<ToolResult['card']>[]; unpriced?: boolean };
 
 /** Precio de lista de la búsqueda web de Anthropic: 10 $ por 1.000 búsquedas (I10). */
@@ -214,9 +214,11 @@ export async function runAgent(params: {
         try {
           const r = await tool.run(ctx, (block.input ?? {}) as Record<string, unknown>);
           // Una herramienta que contesta «no he podido» queda registrada como aviso (patrones de fallo para el Técnico).
-          if (!r.ok) reportError({ source: tool.module, area: `herramienta ${block.name}`, message: r.content.slice(0, 500), severity: 'aviso', tenantId, actor: ctx.actor.name, channel: ctx.channel, context: { input: block.input, agente: agent.key } });
+          // Si solo pide un dato a la persona (needsInput), no es un fallo: queda en el historial de la conversación
+          // (toolCalls con needsInput) y no en el registro de errores (2 dic 2026).
+          if (!r.ok && !r.needsInput) reportError({ source: tool.module, area: `herramienta ${block.name}`, message: r.content.slice(0, 500), severity: 'aviso', tenantId, actor: ctx.actor.name, channel: ctx.channel, context: { input: block.input, agente: agent.key } });
           results.push({ type: 'tool_result', tool_use_id: block.id, content: r.content.slice(0, 30_000), is_error: !r.ok });
-          run.toolCalls.push({ name: block.name, input: block.input, ok: r.ok, proposed: r.proposed, preview: r.content.slice(0, 300) });
+          run.toolCalls.push({ name: block.name, input: block.input, ok: r.ok, proposed: r.proposed, ...(r.needsInput ? { needsInput: true } : {}), preview: r.content.slice(0, 300) });
           if (r.card) run.cards.push(r.card);
         } catch (e) {
           reportError({ error: e, source: tool.module, area: `herramienta ${block.name}`, tenantId, actor: ctx.actor.name, channel: ctx.channel, userMessage: 'La herramienta falló', context: { input: block.input, agente: agent.key } });
