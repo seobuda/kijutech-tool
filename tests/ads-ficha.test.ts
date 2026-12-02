@@ -110,7 +110,7 @@ describe('Google Ads · ficha de cuenta (U7, U11, U12; piloto PA-PRES-01)', () =
     expect([...at].sort((a, b) => a - b)).toEqual(at);
   };
   it('Estado: cifras y acuerdo, hallazgos, campañas y reglas plegadas, en ese orden', () => {
-    order(estado, ['<Block id="cifras"', '<StatCard', 'id="acuerdo"', '<Block id="hallazgos"', '<Block id="campanas"', 'id="reglas"']);
+    order(estado, ['<Block id="cifras"', 'id="medicion"', 'id="acuerdo"', '<Block id="hallazgos"', '<Block id="campanas"', 'id="reglas"']);
     expect(estado).toMatch(/<Fold\s+id="reglas"\s+block/);
   });
   it('Revisión: el guion en orden (1-3 con la línea de tiempo, 4, 5 con la visibilidad, después del clic, 6 y 7)', () => {

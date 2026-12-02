@@ -1,0 +1,124 @@
+// Rediseño Ads · E3 (docs/ads/REDISENO-ADS.md §9): parte superior del Resumen de la cuenta, para entender la cuenta en 10
+// segundos. (1) «En pocas palabras»: lo que va bien, lo que falla y qué hacer, por reglas (lib/ads/brief-rules.ts, sin IA).
+// (2) Tira de cifras de los últimos 30 días cerrados frente a los 30 anteriores, con mini gráfico; solo los resultados se
+// colorean (lib/ads/metric-rules.ts). (3) El gráfico diario de Datos (se reutiliza), con los días con cambios marcados.
+// Presentación pura: recibe los datos ya calculados (la página hace las consultas y el permiso).
+import Link from 'next/link';
+import { ArrowRight, CheckCircle2, CircleAlert, Lightbulb } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import type { AccountDetail } from '@/lib/ads/views';
+import type { DatosView } from '@/lib/ads/datos-views';
+import { cplCell, cplText } from '@/lib/ads/cpl-display';
+import { money } from '@/lib/ads/format';
+import { METRICS, targetTone } from '@/lib/ads/metric-rules';
+import { periodBrief, type BriefLine } from '@/lib/ads/brief-rules';
+import { datosHref } from '@/lib/ads/datos';
+import { MetricCard, MetricStrip } from '../../_ui/metric-card';
+import { Panel } from '../../_ui/panel';
+import { DailyChart, type ChartDay } from './datos/datos-ui';
+
+const LINE_ICON: Record<BriefLine['kind'], React.ReactNode> = {
+  bien: <CheckCircle2 className="size-4 text-success" aria-label="Va bien" />,
+  mal: <CircleAlert className="size-4 text-destructive" aria-label="Falla" />,
+  accion: <ArrowRight className="size-4 text-brand" aria-label="Qué hacer" />,
+  nota: <Lightbulb className="size-4 text-muted-foreground" aria-label="Nota" />
+};
+
+export function ResumenTop({ d, v }: { d: AccountDetail; v: DatosView | null }) {
+  const a = d.account;
+  const r = d.row;
+  const cur = v?.currency ?? a.currency;
+  const t = v?.totals.m ?? null;
+  const p = v?.prevTotals?.m ?? null;
+  const withheld = (k: string) => Boolean(v?.deltas?.[k as keyof NonNullable<DatosView['deltas']>]?.withheld);
+  const series = (k: 'cost' | 'conversions' | 'cpl' | 'convRate' | 'ctr' | 'share') => v?.days.map((x) => (x.m ? (x.m[k] ?? null) : null)) ?? [];
+  // Los 2 últimos días aún pueden recibir conversiones (retraso): se dibujan punteados.
+  const immature = v ? Math.max(0, v.days.length - 2) : undefined;
+  const live = d.findings.filter((f) => f.status === 'abierto');
+  const top = live[0] ?? null;
+  const target = r?.target ?? null;
+  const brief = periodBrief({
+    currency: cur,
+    cur: { cost: t?.cost ?? null, conversions: t?.conversions ?? null, cpl: t?.cpl ?? null, ctr: t?.ctr ?? null, cpc: t?.cpc ?? null, share: t?.share ?? null, budgetLost: t?.budgetLost ?? null, rankLost: t?.rankLost ?? null },
+    prev: p ? { cost: p.cost, conversions: p.conversions, cpl: p.cpl, ctr: p.ctr, cpc: p.cpc } : null,
+    target: target ? { value: target.value, kind: target.kind } : null,
+    topFinding: top ? { title: top.title, href: `/dashboard/ads/hallazgos/${top.id}` } : null,
+    measurementOk: r ? (r.measurement === 'rota' ? false : r.measurement === 'sana' ? true : null) : null
+  });
+  // CPL: el texto y el tono de siempre («sin leads · 800 € gastados» es lo peor), frente al objetivo.
+  const cplDisplay = r ? cplText(cplCell(r), (x) => money(x, cur)) : null;
+  const cplTone = cplDisplay?.tone === 'danger' ? 'bad' : target ? targetTone(t?.cpl ?? null, target.value, 'max') : 'none';
+  const chart: ChartDay[] = (v?.days ?? []).map((x, i) => {
+    const prev = v?.prevDays?.[i] ?? null;
+    return { day: x.day, v: x.m, prevDay: prev?.day ?? null, p: prev?.m ?? null, marked: x.events.length > 0 || x.changes.length > 0 };
+  });
+  const period = v ? `${v.period.days} días cerrados frente a los ${v.period.days} anteriores` : null;
+
+  return (
+    <div className="space-y-4">
+      <Panel
+        title="En pocas palabras"
+        help="Lo que va bien, lo que falla y qué hacer, calculado con las cifras de la cuenta (sin inventar nada: si falta un dato, no se afirma)."
+        action={period && <span className="text-xs text-muted-foreground">{period}</span>}
+      >
+        <ul className="space-y-2">
+          {brief.map((l, i) => (
+            <li key={i} className={cn('flex items-start gap-2 text-sm leading-snug', l.kind === 'accion' && 'font-medium')}>
+              <span className="mt-0.5 shrink-0">{LINE_ICON[l.kind]}</span>
+              {l.href ? (
+                <Link href={l.href} className="text-brand hover:underline">
+                  {l.text}
+                </Link>
+              ) : (
+                <span>{l.text}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+        {live.length > 1 && (
+          <p className="mt-3 text-xs text-muted-foreground">
+            {live.length} cosas por resolver en esta cuenta ·{' '}
+            <Link href="#hallazgos" className="text-brand hover:underline">
+              verlas todas
+            </Link>
+          </p>
+        )}
+      </Panel>
+
+      {v && t ? (
+        <MetricStrip>
+          <MetricCard def={METRICS.cost} value={t.cost} prev={p?.cost ?? null} withheld={withheld('cost')} series={series('cost')} currency={cur} note={r && r.paceRatio !== null && r.reference ? `Mes: ${r.paceRatio >= 1 ? '+' : '−'}${Math.abs(Math.round((r.paceRatio - 1) * 100))} % de ritmo frente a ${r.reference.mode === 'acuerdo' ? 'lo acordado' : 'los presupuestos'}` : undefined} />
+          <MetricCard def={METRICS.conversions} value={t.conversions} prev={p?.conversions ?? null} withheld={withheld('conversions')} series={series('conversions')} immatureFrom={immature} />
+          <MetricCard
+            def={METRICS.cpl}
+            value={t.cpl}
+            prev={p?.cpl ?? null}
+            base={p?.conversions ?? null}
+            withheld={withheld('cpl')}
+            series={series('cpl')}
+            immatureFrom={immature}
+            currency={cur}
+            valueText={t.cpl == null && cplDisplay ? cplDisplay.text : undefined}
+            valueTone={cplTone}
+            target={target ? `${target.kind === 'linea_base' ? 'línea base' : target.kind === 'provisional' ? 'objetivo provisional' : 'objetivo'} ${money(target.value, cur)}` : 'sin objetivo'}
+          />
+          <MetricCard def={METRICS.convRate} value={t.convRate} prev={p?.convRate ?? null} base={p?.clicks ?? null} withheld={withheld('convRate')} series={series('convRate')} immatureFrom={immature} />
+          <MetricCard def={METRICS.ctr} value={t.ctr} prev={p?.ctr ?? null} withheld={withheld('ctr')} series={series('ctr')} />
+          <MetricCard def={METRICS.impressionShare} value={t.share} prev={p?.share ?? null} withheld={withheld('share')} note={t.budgetLost != null || t.rankLost != null ? 'ver «Sale en» más abajo' : undefined} />
+        </MetricStrip>
+      ) : (
+        <p className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">Aún no hay cifras de los últimos 30 días para esta cuenta.</p>
+      )}
+
+      {v && chart.some((c) => c.v) && (
+        <Panel
+          title="Día a día"
+          help="Elige la cifra arriba. La línea fina es el mismo día del periodo anterior; los puntos marcados son días con cambios en la cuenta o festivos."
+          footer={{ href: datosHref(a.id, { preset: 30 }), label: 'Abrir en Datos' }}
+        >
+          <DailyChart days={chart} currency={cur} compare />
+        </Panel>
+      )}
+    </div>
+  );
+}

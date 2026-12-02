@@ -16,6 +16,8 @@ import { parseVista, resumenHref, RESUMEN_VISTAS } from '@/lib/ads/vistas';
 import { ViewTabs } from '../../view-tabs';
 import { OpenFoldOnHash } from './account-actions';
 import { EstadoView } from './estado-view';
+import { ResumenTop } from './resumen-top';
+import { datosView } from '@/lib/ads/datos-views';
 import { RevisionView } from './revision-view';
 
 export const dynamic = 'force-dynamic';
@@ -49,9 +51,24 @@ export default async function AdsAccountPage({ params, searchParams }: { params:
   let body: React.ReactNode;
   if (vista === 'estado') {
     // Solo lo de «Estado»: ni auditoría, ni margen, ni guion, ni señales (I2).
-    const [visibility, golden, closes] = await Promise.all([visibilityView(user.tenantId, accountId, now), listGoldenCases(user.tenantId, { accountId, limit: 20 }), d.goal ? listCloses(user.tenantId, accountId, 3) : Promise.resolve([])]);
+    // Rediseño E3: la parte de arriba (en pocas palabras, cifras de 30 días, día a día) lee lo mismo que Datos. Si falla,
+    // no sale y el resto de la vista sigue (nunca tumba la ficha).
+    const [visibility, golden, closes, datos] = await Promise.all([
+      visibilityView(user.tenantId, accountId, now),
+      listGoldenCases(user.tenantId, { accountId, limit: 20 }),
+      d.goal ? listCloses(user.tenantId, accountId, 3) : Promise.resolve([]),
+      datosView(user.tenantId, accountId, { p: '30' }, now).catch((e) => {
+        console.error('[ads] resumen: datos de 30 días:', e instanceof Error ? e.message : e);
+        return null;
+      })
+    ]);
     const triggers = d.goal ? reviewTriggers({ kind: d.goal.kind, validFrom: d.goal.validFrom }, today, closes.map((c) => ({ month: c.month, verdict: c.verdict, stage: c.stage }))) : [];
-    body = <EstadoView d={d} canEdit={canEdit} visibility={visibility} golden={golden} triggers={triggers} sampleAgreement={!d.goal && d.account.simulated && Boolean(SIM_AGREEMENTS[d.account.customerId])} />;
+    body = (
+      <>
+        <ResumenTop d={d} v={datos} />
+        <EstadoView d={d} canEdit={canEdit} visibility={visibility} golden={golden} triggers={triggers} sampleAgreement={!d.goal && d.account.simulated && Boolean(SIM_AGREEMENTS[d.account.customerId])} />
+      </>
+    );
   } else {
     const [audit, signals, margin, visibility, script] = await Promise.all([auditView(user.tenantId, accountId), accountSignalsView(user.tenantId, accountId), marginView(user.tenantId, accountId), visibilityView(user.tenantId, accountId, now), scriptView(user.tenantId, accountId, d)]);
     if (!audit || !signals || !script) notFound();

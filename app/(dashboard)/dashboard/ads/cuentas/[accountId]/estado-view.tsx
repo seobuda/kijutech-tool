@@ -3,12 +3,11 @@
 // Presentación pura: recibe los datos y el permiso por propiedades, sin consultas ni guard (los hace la página).
 import Link from 'next/link';
 import { Inbox, ListChecks, Target } from 'lucide-react';
-import { Badge, EmptyState, StatCard } from '@/components/ui/page';
+import { Badge, EmptyState } from '@/components/ui/page';
 import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import type { AccountDetail } from '@/lib/ads/views';
 import type { VisibilityView } from '@/lib/ads/share-views';
 import type { GoldenCaseView } from '@/lib/ads/signals';
-import { checkedCount, cplCell, cplText } from '@/lib/ads/cpl-display';
 import { day, money, num, when } from '@/lib/ads/format';
 import { MEASUREMENT_TITLE } from '@/lib/ads/glossary';
 import { FindingCard } from '../../finding-card';
@@ -36,23 +35,20 @@ export function EstadoView({ d, canEdit, visibility, golden, triggers, sampleAgr
   const r = d.row;
   const live = d.findings.filter((f) => f.status === 'abierto' || f.status === 'silenciado');
   const closed = d.findings.filter((f) => f.status !== 'abierto' && f.status !== 'silenciado');
-  // U4: «sin leads · 800 € gastados» frente a «sin datos» y «no comprobado» (cero frente a sin dato).
   const cur = r?.currency ?? a.currency;
-  const cpl = r ? cplText(cplCell(r), (v) => money(v, cur)) : null;
-  const spent = r ? checkedCount(r.spentMonth, r.checked, (v) => money(v, cur)) : null;
-  const conv7 = r ? checkedCount(r.conv7, r.checked, (v) => num(v, 1)) : null;
   const rules = { ok: d.rules.filter((x) => x.outcome === 'ok').length, bad: d.rules.filter((x) => x.outcome === 'hallazgo').length, blind: d.rules.filter((x) => x.outcome === 'no_comprobado').length };
   const g = d.goal;
   return (
     <div className="space-y-6">
       <Block id="cifras">
         <div className="space-y-3">
+          {/* Rediseño E3: gasto, CPL y conversiones están en la tira de arriba (resumen-top); aquí queda la medición en una
+              línea, como el acuerdo. */}
           {r && (
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <StatCard label="Gasto del mes" value={spent?.text} tone={spent?.note ? 'warning' : 'neutral'} hint={spent?.note ? `${spent.note}: la cifra puede estar atrasada` : r.paceRatio !== null && r.reference ? `Proyección ${money(r.projection, cur)} (${r.paceRatio >= 1 ? '+' : ''}${Math.round((r.paceRatio - 1) * 100)} % frente a ${r.reference.mode === 'acuerdo' ? 'lo acordado' : 'la suma de presupuestos'})` : 'Sin presupuesto de referencia'} />
-              <StatCard label="CPL 30 días" value={cpl?.text} tone={cpl?.tone === 'danger' ? 'danger' : cpl?.note ? 'warning' : 'neutral'} hint={cpl?.note ? cpl.note : r.target ? (r.target.kind === 'linea_base' ? `Frente a su línea base ${money(r.target.value, cur)}, sin objetivo de negocio` : `Objetivo ${r.target.kind === 'provisional' ? 'provisional ' : ''}${money(r.target.value, cur)}`) : 'Sin referencia'} />
-              <StatCard label="Conversiones 7 días" value={conv7?.text} tone={conv7?.note ? 'warning' : 'neutral'} hint={conv7?.note ? conv7.note : `${num(r.conv30, 1)} en 30 días`} />
-              <StatCard label="Medición" value={MEASUREMENT_TITLE[r.measurement] ?? MEASUREMENT_TITLE.no_comprobado} tone={r.measurement === 'rota' ? 'danger' : r.measurement === 'sana' ? 'success' : 'neutral'} hint={r.measurementNote ?? undefined} />
+            <div id="medicion" className="scroll-mt-32 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border bg-card px-4 py-2.5 text-sm shadow-xs">
+              <span className="text-muted-foreground">Medición:</span>
+              <Badge tone={r.measurement === 'rota' ? 'danger' : r.measurement === 'sana' ? 'success' : 'neutral'}>{MEASUREMENT_TITLE[r.measurement] ?? MEASUREMENT_TITLE.no_comprobado}</Badge>
+              {r.measurementNote && <span className="text-muted-foreground">{r.measurementNote}</span>}
             </div>
           )}
           {/* El acuerdo, en una línea (antes era una sección que duplicaba la pestaña Acuerdo). */}
