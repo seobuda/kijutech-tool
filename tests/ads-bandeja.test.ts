@@ -14,7 +14,8 @@ describe('Google Ads · Hoy como bandeja (E5)', () => {
   it('la bandeja solo envuelve «Por hacer»: las otras vistas y la lógica de HacerView no cambian', () => {
     expect(page).toMatch(/const bandeja = ready && vista === 'hacer'/);
     expect(page.match(/<HacerView /g)?.length).toBe(2); // con y sin bandeja, mismas props
-    expect(page).toContain('<BandejaIndex items={bandejaItems} reviewedToday={reviewedToday} />');
+    expect(page).toContain('<BandejaIndex items={bandejaItems} reviewedToday={reviewedToday} remaining={tabCounts.hacer} />');
+    expect(page).toMatch(/bandeja && !mine\s*\? await respondedToday/); // con «Solo lo mío», sin avance del equipo
   });
   it('cada fila apunta a un ancla que existe: la tarjeta (h-<id>) o el bloque de tareas y lotes', () => {
     expect(card.match(/id=\{`h-\$\{f\.id\}`\}/g)?.length).toBe(2); // plegada y desplegada
@@ -30,6 +31,7 @@ describe('Google Ads · Hoy como bandeja (E5)', () => {
   });
   it('el avance del día cuenta respuestas de hoy en hora de Madrid (la columna se guarda en UTC)', () => {
     const store = readFileSync(join(process.cwd(), 'lib/ads/findings-store.ts'), 'utf8');
-    expect(store).toContain("at time zone 'UTC' at time zone 'Europe/Madrid')::date = (now() at time zone 'Europe/Madrid')::date");
+    // Rango sobre la columna (usa índices): desde la medianoche de Madrid pasada a UTC.
+    expect(store).toContain("${adsFindingResponses.createdAt} >= ((date_trunc('day', now() at time zone 'Europe/Madrid') at time zone 'Europe/Madrid') at time zone 'UTC')");
   });
 });

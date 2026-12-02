@@ -61,7 +61,14 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
   const readOnly = !canEdit && tabCounts.hacer > 0;
   // E5: «Por hacer» como bandeja (lista a la izquierda en pantalla ancha, las tarjetas de siempre a la derecha).
   const bandeja = ready && vista === 'hacer' && tabCounts.hacer > 0;
-  const reviewedToday = bandeja ? await respondedToday(user.tenantId).catch(() => 0) : 0;
+  // Revisor E5: el avance es del equipo, así que con «Solo lo mío» no se enseña; si la consulta falla, se registra y no se pinta.
+  const reviewedToday =
+    bandeja && !mine
+      ? await respondedToday(user.tenantId).catch((e) => {
+          console.error('[ads] Hoy: revisados hoy', e);
+          return null;
+        })
+      : null;
   const row = (band: TodayBand) => (f: FindingView): BandejaItem => ({
     id: f.id,
     title: f.title,
@@ -250,7 +257,7 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
             (bandeja ? (
               <div className="lg:grid lg:grid-cols-[minmax(240px,300px)_minmax(0,1fr)] lg:items-start lg:gap-5">
                 <div className="hidden lg:block">
-                  <BandejaIndex items={bandejaItems} reviewedToday={reviewedToday} />
+                  <BandejaIndex items={bandejaItems} reviewedToday={reviewedToday} remaining={tabCounts.hacer} />
                 </div>
                 <div className="min-w-0 space-y-5">
                   <HacerView view={view} decideTotal={counts.por_decidir} proposals={proposals} canApprove={canApprove} mine={Boolean(mine)} total={tabCounts.hacer} waiting={tabCounts.espera} ctx={ctx} />

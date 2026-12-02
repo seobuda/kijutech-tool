@@ -15,7 +15,7 @@ export const OPEN_FINDING_EVENT = 'ads:abrir-hallazgo';
 
 const DOT: Record<string, string> = { alta: 'bg-destructive', media: 'bg-warning-strong', baja: 'bg-muted-foreground/50' };
 
-export function BandejaIndex({ items, reviewedToday }: { items: BandejaItem[]; reviewedToday: number }) {
+export function BandejaIndex({ items, reviewedToday, remaining }: { items: BandejaItem[]; reviewedToday: number | null; remaining: number }) {
   const [active, setActive] = useState<string | null>(null);
   const go = (it: BandejaItem) => {
     setActive(it.id);
@@ -24,12 +24,21 @@ export function BandejaIndex({ items, reviewedToday }: { items: BandejaItem[]; r
     const fold = el.closest('details');
     if (fold && !fold.open) fold.open = true;
     if (!it.anchor) window.dispatchEvent(new CustomEvent(OPEN_FINDING_EVENT, { detail: { id: it.id } }));
-    // Tras desplegar, en el siguiente cuadro (la tarjeta ya tiene su altura).
-    requestAnimationFrame(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-    (el.querySelector('button, a') as HTMLElement | null)?.focus({ preventScroll: true });
+    // Tras desplegar y repintar (dos cuadros): se busca de nuevo la tarjeta y se enfoca ella (no un botón que se desmonta
+    // al desplegarse; revisor E5), para que teclado y lector de pantalla sigan en su sitio.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const target = document.getElementById(it.anchor ?? `h-${it.id}`);
+        if (!target) return;
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (target.tabIndex < 0 && !target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+        target.focus({ preventScroll: true });
+      })
+    );
   };
-  const total = reviewedToday + items.length;
-  const done = total > 0 ? Math.round((reviewedToday / total) * 100) : 0;
+  // Avance del equipo hoy (null: no se enseña, con «Solo lo mío» o si la consulta falló). «Quedan» = el recuento de la pestaña.
+  const total = reviewedToday !== null ? reviewedToday + remaining : 0;
+  const done = total > 0 && reviewedToday !== null ? Math.round((reviewedToday / total) * 100) : 0;
   let lastBand = '';
   return (
     <nav aria-label="Bandeja de hoy" className="flex max-h-[calc(100vh-2rem)] flex-col rounded-xl border bg-card lg:sticky lg:top-4">
@@ -37,12 +46,14 @@ export function BandejaIndex({ items, reviewedToday }: { items: BandejaItem[]; r
         <p className="flex items-baseline justify-between text-xs">
           <span className="font-semibold">Bandeja de hoy</span>
           <span className="tabular-nums text-muted-foreground">
-            {reviewedToday} revisado{reviewedToday === 1 ? '' : 's'} hoy · quedan {items.length}
+            {reviewedToday !== null && `${reviewedToday} revisado${reviewedToday === 1 ? '' : 's'} hoy por el equipo · `}quedan {remaining}
           </span>
         </p>
-        <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={done} aria-label="Avance del día">
-          <div className="h-full rounded-full bg-success" style={{ width: `${done}%` }} />
-        </div>
+        {reviewedToday !== null && (
+          <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={done} aria-label="Avance del equipo hoy">
+            <div className="h-full rounded-full bg-success" style={{ width: `${done}%` }} />
+          </div>
+        )}
       </div>
       <ol className="min-h-0 flex-1 overflow-y-auto py-1">
         {items.map((it) => {

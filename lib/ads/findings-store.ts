@@ -256,7 +256,8 @@ export async function respondedToday(tenantId: string): Promise<number> {
   const [r] = await db
     .select({ n: sql<number>`count(distinct ${adsFindingResponses.findingId})::int` })
     .from(adsFindingResponses)
-    .where(and(eq(adsFindingResponses.tenantId, tenantId), sql`(${adsFindingResponses.createdAt} at time zone 'UTC' at time zone 'Europe/Madrid')::date = (now() at time zone 'Europe/Madrid')::date`));
+    .where(and(eq(adsFindingResponses.tenantId, tenantId), // Rango sobre la columna (no envuelta en funciones): desde la medianoche de Madrid, pasada a UTC (la columna es UTC).
+        sql`${adsFindingResponses.createdAt} >= ((date_trunc('day', now() at time zone 'Europe/Madrid') at time zone 'Europe/Madrid') at time zone 'UTC')`));
   return Number(r?.n ?? 0);
 }
 

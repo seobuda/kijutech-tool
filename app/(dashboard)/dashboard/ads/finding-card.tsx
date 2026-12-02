@@ -116,7 +116,7 @@ export function FindingCard({
 
   if (compact && !expanded) {
     return (
-      <article id={`h-${f.id}`} className="scroll-mt-4 rounded-lg border bg-card">
+      <article id={`h-${f.id}`} tabIndex={-1} className="scroll-mt-20 rounded-lg border bg-card outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <button type="button" aria-expanded={false} onClick={() => setExpanded(true)} className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2.5 text-left text-sm hover:bg-muted/50">
           <ChevronDown className="size-4 shrink-0 -rotate-90 text-muted-foreground" aria-hidden />
           <Badge tone={SEVERITY_TONE[f.severity as keyof typeof SEVERITY_TONE] ?? 'neutral'}>
@@ -137,7 +137,7 @@ export function FindingCard({
   }
 
   return (
-    <article id={`h-${f.id}`} className="scroll-mt-4 rounded-lg border bg-card p-4">
+    <article id={`h-${f.id}`} tabIndex={-1} className="scroll-mt-20 rounded-lg border bg-card p-4 outline-none focus-visible:ring-2 focus-visible:ring-ring">
       {compact && (
         <button type="button" aria-expanded onClick={() => setExpanded(false)} disabled={Boolean(open) || Boolean(msg) || pending} className="-mt-1 mb-1 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50">
           <ChevronDown className="size-3.5" aria-hidden /> Plegar
