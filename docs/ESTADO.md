@@ -3,7 +3,7 @@
 > **Documento vivo y de referencia.** Recoge todo lo que existe, cómo funciona, qué está decidido, qué se ha probado y qué falta. Se actualiza al cerrar cada paso de trabajo (junto al documento de sesión y al Mapa Visual).
 > **No contiene claves, contraseñas ni valores de `.env`** (solo sus nombres).
 
-**Fecha de esta versión:** 2026-12-01. **Último cambio (rama `feature/ads-arquitecto-producto`, sin migración; Enric pidió desplegarla el 1 dic por la mañana):** **Ajustes de Google Ads en cinco vistas, ayuda «(?)» junto a cada título del módulo y en las columnas, y el descubrimiento OAuth que dice por qué no puede leer las cuentas** (§6.93). **Antes, en la misma rama:** **Product Architect, piloto de estructura, tanda 1** (§6.92): Hoy en cuatro vistas, el Resumen de la cuenta en Estado y Revisión, cabecera persistente de la cuenta en sus seis pestañas, Datos con barra de periodo y la regla PA-PRES-01 propuesta. **Sin validar en navegador:** N1-N15 pendientes y todas las alturas son estimaciones. **Antes, en la misma rama:** **Product Architect, fase A** (§6.91): skill `/arquitecto-producto`, agentes `arquitecto-producto` (Fable) y `auditor-ux` (Opus), regla por ruta para las pantallas de Ads, tres documentos de conocimiento en `docs/ads/` y pruebas `tests/ads-ux-*.test.ts`; ninguna pantalla cambia. **Antes (rama `feature/ads-oauth`, migración aditiva **0098**):** **Google Ads: «Conectar con Google» (OAuth) y bloqueo de escrituras sin confirmación humana** (§6.90). Enric conecta con su correo y elige las cuentas de todas sus MCC; ningún cambio llega a Google Ads sin que una persona lo confirme en el panel (la pausa por página caída pasa a propuesta). **Antes (rama `feature/ads-vista-datos`, sin migración, desplegada el 29 nov en `e5c4978e`):** **Google Ads: pestaña «Datos» de cada cuenta** (§6.89), con los datos por días, campaña, acción de conversión y horas. Es de solo lectura, se comprueba un hallazgo con «Ver estos datos» y tiene CSV. **Antes (rama `feature/ads-fable-tanda6`, sin migración, desplegada el 29 nov en `469bc4c7`):** **Google Ads: tanda 6 y lote final, listo para conectar la primera cuenta real y que Eury pruebe** (§6.88). Incluye:
+**Fecha de esta versión:** 2026-12-02. **Último cambio (rama `fix/errores-panel`, sin migración):** **Errores del panel: los 34 abiertos revisados, sus causas arregladas y el registro sin ruido** (§6.94): simulaciones de Ads (una por campaña y tipo), DataForSEO en pausa sin saldo, palabras clave limpias, sondeos de escáneres y pestañas con la versión anterior, fallos de proceso sin triplicar, herramientas del agente que piden un dato, Business Profile sin cuota y prueba mensual de restauración. **Antes (rama `feature/ads-arquitecto-producto`, sin migración; Enric pidió desplegarla el 1 dic por la mañana):** **Ajustes de Google Ads en cinco vistas, ayuda «(?)» junto a cada título del módulo y en las columnas, y el descubrimiento OAuth que dice por qué no puede leer las cuentas** (§6.93). **Antes, en la misma rama:** **Product Architect, piloto de estructura, tanda 1** (§6.92): Hoy en cuatro vistas, el Resumen de la cuenta en Estado y Revisión, cabecera persistente de la cuenta en sus seis pestañas, Datos con barra de periodo y la regla PA-PRES-01 propuesta. **Sin validar en navegador:** N1-N15 pendientes y todas las alturas son estimaciones. **Antes, en la misma rama:** **Product Architect, fase A** (§6.91): skill `/arquitecto-producto`, agentes `arquitecto-producto` (Fable) y `auditor-ux` (Opus), regla por ruta para las pantallas de Ads, tres documentos de conocimiento en `docs/ads/` y pruebas `tests/ads-ux-*.test.ts`; ninguna pantalla cambia. **Antes (rama `feature/ads-oauth`, migración aditiva **0098**):** **Google Ads: «Conectar con Google» (OAuth) y bloqueo de escrituras sin confirmación humana** (§6.90). Enric conecta con su correo y elige las cuentas de todas sus MCC; ningún cambio llega a Google Ads sin que una persona lo confirme en el panel (la pausa por página caída pasa a propuesta). **Antes (rama `feature/ads-vista-datos`, sin migración, desplegada el 29 nov en `e5c4978e`):** **Google Ads: pestaña «Datos» de cada cuenta** (§6.89), con los datos por días, campaña, acción de conversión y horas. Es de solo lectura, se comprueba un hallazgo con «Ver estos datos» y tiene CSV. **Antes (rama `feature/ads-fable-tanda6`, sin migración, desplegada el 29 nov en `469bc4c7`):** **Google Ads: tanda 6 y lote final, listo para conectar la primera cuenta real y que Eury pruebe** (§6.88). Incluye:
 - las correcciones R1-R5 de la subasta y G7 por regla;
 - la vista previa de los avisos como puerta del interruptor;
 - la pantalla «Día de la cuenta real»;
@@ -920,6 +920,35 @@ Diseño aprobado: `docs/DISENO-TECNICO-HITO2.md`. El proyecto tiene una pestaña
 **Sus webs frente a la del cliente (24 nov, rama `feature/seo-competencia-webs`, sin migración).** `lib/seo/competencia/compare.ts` (reglas puras) y `crawlCompetitors` / `competitorComparison` en `competencia.ts`. Al confirmar un competidor (o con «Rastrear sus webs» en Proyectos → Palabras) se rastrean 50 páginas de su web con el rastreador del núcleo (objetivo `competidor`), hasta 5 competidores directos y como mucho una vez por web cada 30 días. Se compara con el último rastreo de la web del cliente: servicios de la ficha con página propia (sin contar etiquetas, categorías ni autores), datos estructurados (los subtipos de LocalBusiness cuentan como LocalBusiness), mediana de respuesta del servidor y de palabras. Salen frases con lo que le falta al cliente. La búsqueda de competencia guarda además, por competidor, los **huecos**: búsquedas donde sale él y la web del cliente no (top 20); se ven en la lista de competidores. **Núcleo:** el rastreador ordena las URLs del sitemap por longitud de ruta (portada y secciones antes que el blog), para que un rastreo con tope vea primero las páginas principales.
 
 **Integración Google Places (25 nov, rama `feature/places-integracion`, sin migración).** Nuevo proveedor `places` en `lib/agentes/integrations.ts`: clave de API de «Places API (New)», cifrada en `agt_integrations`. Al guardarla se prueba con `testPlaces`, que pide solo el id de una ficha de ejemplo. Servirá para la nota, el número de reseñas y las últimas reseñas de la competencia; la descarga todavía no está hecha.
+
+### 6.94 Errores del panel: causas arregladas y registro sin ruido (2 dic 2026, sin migración)
+
+Enric pidió revisar los «errores críticos» del panel (Errores: 34 abiertos, 1 crítico) sin tomar el camino corto. Se
+investigaron en producción (panel y `scripts/server-status.sh --errores`, solo lectura) y en el código; el plan lo revisó
+**Fable 5.2** como supervisor técnico (encontró tres fallos en el borrador, corregidos antes de construir: la cadena del mapa
+se cortaba, los bloqueos de proveedor podían pisarse entre web y trabajador, y el «modo tolerante» de zlib habría dado por
+buenas páginas truncadas). Doce causas:
+
+| Error en el panel | Causa | Arreglo |
+|---|---|---|
+| Ads planificación «ON CONFLICT DO UPDATE … a second time» (diario 09:45 UTC desde el 1 dic) | Google da TARGET_CPA en UNIFORM y SCALING por campaña; el guardado diario chocaba consigo mismo y el grupo quedaba «sin datos»: las reglas PUJ-05, PLAN-02/03, ESC-04, CUO-02 sin ninguna simulación | `pickSimulations` (una por campaña y tipo: UNIFORM > DEFAULT > SCALING, luego el rango más reciente); guardados secundarios con su propio control; el simulador da las dos como Google |
+| «unexpected end of file» ×3 grupos (crítico, 27 nov) | HEAD/204/304 con content-encoding; ya arreglado el 27 nov (`lib/core/net.ts`); 3 grupos porque Next repite el error en la consola | `reportProcessError` + WeakSet: un fallo de proceso, un grupo (en los dos órdenes posibles de oyentes) |
+| «Server Reference ID … Received "x"» (139) | Escáneres buscando React2Shell; next 16.4.5 está parcheado | Un único grupo fijo de aviso «sondeos de seguridad» (solo si el valor no es un id hexadecimal real) |
+| «Failed to find Server Action» (75) | Pestaña con la versión anterior tras desplegar (Correos consulta cada 10 s) | Aviso con zona «desfase de versión»; en el navegador, barra «Hay una versión nueva · Recargar» (`components/new-version.tsx`), sin recargar sola; el Bloc dice el motivo |
+| DataForSEO 402 (40 en una pasada) | Sin saldo; el bucle seguía | Pausa 6 h por cuenta en `agt_integrations.config` (atómica), una anotación, bucles que paran, cola que no reintenta, sin gasto apuntado; «Probar» la quita; 403 no pausa |
+| DataForSEO 40501 (símbolos, >10 palabras) | Búsquedas reales de Search Console | `lib/agentes/keyword-rules.ts`: se limpian antes de pedir; si rechaza una, se quita y se reintenta; «sin dato» = vacío, no 0 |
+| Gemini embeddings 429 (mapa de palabras) | Capa gratuita; el respaldo funciona; dos cadenas en paralelo | Aviso si hay avance; error si no avanza, no es límite o se acaban las rondas; una sola cadena (`hasPendingJobWithPrefix`) |
+| Business Profile 403/429 | API sin aprobar por Google (cuota 0); cada clic volvía a llamar | Pausa en memoria por tipo (6 h / 1 h); la ficha dice por qué |
+| Avisos de crear_encargo / ficha_cliente / mover_fecha | Son peticiones de un dato, no fallos; la lista se elegía mal | `ToolResult.needsInput` (núcleo) no va al registro; la lista habitual del cliente decide y va primero en las sugerencias |
+| TimeoutNegativeWarning (18) | postgres 3.4.5; arreglado el 23 nov (3.4.9) | Marcar resuelto |
+| «Estructura de ClickUp no sincronizada» (4) | Cuenta de pruebas durante un despliegue del 19 nov; ya tiene guarda | Marcar resuelto |
+| Prueba mensual de restauración (1 dic) | `pg_isready` daba listo en el servidor temporal de initdb, antes de existir la base | Espera a `SELECT 1` por TCP; el fallo guarda la primera línea del error; `server-status.sh` la enseña. Probado en local: 249/249 tablas |
+
+**Pendiente de Enric:** recargar DataForSEO (dinero); aprobación de Google para Business Profile (ya aparcado); decidir
+`deploymentId` con el SHA como argumento de compilación (toca `Dockerfile.dev`, línea roja) para que las navegaciones tras un
+despliegue recarguen solas; opcional, cortar en Caddy las cabeceras `Next-Action` no hexadecimales.
+**No verificado:** códigos 401xx/402xx de DataForSEO dentro del JSON (el HTTP 402 sí se vio); límites exactos de símbolos
+de Google Ads (lo cubre el reintento); orden real del oyente de `unhandledRejection` de Next (la deduplicación cubre los dos).
 
 ### 6.93 Google Ads · Ajustes en cinco vistas, ayuda «(?)» en todo el módulo y descubrimiento OAuth que dice el motivo (1 dic 2026, sin migración)
 
@@ -2655,6 +2684,14 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
 
 ## 16. Pendientes y deuda técnica
 
+**Errores del panel (2 dic, §6.94):**
+- Tras desplegar: marcar resueltos en Errores los grupos ya arreglados; los sondeos y el desfase de versión, después de
+  24-48 h sin repetirse como error.
+- Enric: recargar DataForSEO; `deploymentId` (Dockerfile, línea roja); opcional, filtro de `Next-Action` en Caddy.
+- Otra tanda: caché en base del directorio de Google; límite de tamaño opcional por llamador en `publicFetch` y sus pruebas con
+  servidor local; aviso de saldo bajo de DataForSEO (`/appendix/user_data`); `uniqueBy` en `lib/operaciones/watch.ts`
+  (una tarea repetida entre páginas de ClickUp puede dar el mismo «ON CONFLICT … a second time»).
+
 **Product Architect, piloto de estructura (1 dic, §6.92):**
 - **Validar en navegador** (N1-N15 del diseño v2) con la rama levantada en un entorno aislado del bot de Telegram; cambiar
   las alturas estimadas por medidas.
@@ -3093,6 +3130,7 @@ Cada uno con su nodo en el nivel 1 del Mapa Visual:
 - **26 nov, Plan de mejora A+B** (rama `feature/plan-mejora-ab`, sin migración): vista previa al aprobar, reparto por meses, porqué y clics posibles, esfuerzo en la prioridad, descartar con motivo, estado real de lo aprobado y aviso mensual. Ver §6.42 y `docs/sessions/2026-11-26-01-plan-mejora-ab.md`.
 - **26 nov, Palabras A+B** (rama `feature/palabras-ab`, sin migración): estado de cada tema, oportunidades del mapa al plan, valor de negocio con las respuestas del cliente, temporada y prioridad del plan por impacto real. Ver §6.41 y `docs/sessions/2026-11-26-00-palabras-ab.md`.
 - **25 nov, preguntas al cliente** (rama `feature/preguntas-cliente`, migración **0064**, aprobada por Enric): banco por servicio editable, pestaña Preguntas en la ficha, correo o cuestionario en línea, respuestas a la ficha, la memoria o el módulo, y «Proponer con IA». Ver §6.40 y `docs/sessions/2026-11-25-23-preguntas-cliente.md`.
+- **2 dic, errores del panel** (rama `fix/errores-panel`, sin migración): causas de los 34 errores abiertos arregladas y registro sin ruido; plan revisado por Fable 5.2. Ver §6.94 y `docs/sessions/2026-12-02-14-errores-panel.md`.
 - Historial completo: `git log` y `docs/sessions/`.
 
 ## 19. Mapa de archivos

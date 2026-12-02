@@ -42,6 +42,7 @@ describe('directorio de Google: pausa por tipo (puro)', () => {
     const now = 1_000_000;
     expect(googleDirectoryPause('Google (403): My Business Account Management API has not been used in project 1 before or it is disabled.', now)?.until).toBe(now + 6 * 3_600_000);
     expect(googleDirectoryPause("Google (429): Quota exceeded for quota metric 'Requests'", now)?.until).toBe(now + 3_600_000);
+    expect(googleDirectoryPause("Google (429): Quota exceeded", now, 'search_console')).toBeNull();
     expect(googleDirectoryPause('Google (500): backend error', now)).toBeNull();
     expect(googleDirectoryPause('Google (403): The caller does not have permission', now)).toBeNull();
   });

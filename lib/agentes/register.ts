@@ -219,9 +219,10 @@ let done = false;
  * (al reiniciar o al vencer). 403 «desactivada / no usada» → 6 h; 429 (cuota) → 1 h. Otros fallos no pausan.
  */
 const directoryPause = new Map<string, { until: number; why: string }>();
-export function googleDirectoryPause(error: string, now = Date.now()): { until: number; why: string } | null {
+export function googleDirectoryPause(error: string, now = Date.now(), kind: string = 'business_profile'): { until: number; why: string } | null {
   if (/\b403\b/.test(error) && /has not been used|disabled|not been enabled|SERVICE_DISABLED/i.test(error)) return { until: now + 6 * 3_600_000, why: 'la API no está activada en Google Cloud o Google aún no ha aprobado el acceso' };
-  if (/\b429\b|quota|RESOURCE_EXHAUSTED/i.test(error)) return { until: now + 3_600_000, why: 'Google no da cuota todavía (acceso pendiente de aprobación) o se pidió demasiado seguido' };
+  // El 429 solo pausa Business Profile (cuota 0 hasta que Google aprueba); en Search Console o Analytics es un pico puntual.
+  if (kind === 'business_profile' && /\b429\b|quota|RESOURCE_EXHAUSTED/i.test(error)) return { until: now + 3_600_000, why: 'Google no da cuota todavía (acceso pendiente de aprobación) o se pidió demasiado seguido' };
   return null;
 }
 /** Solo para las pruebas. */
@@ -253,7 +254,7 @@ export async function listGoogleDirectory(tenantId: string, fns?: Partial<Record
       out.okKinds.push(kind);
     } else {
       const msg = r.reason instanceof Error ? r.reason.message : String(r.reason);
-      const pause = googleDirectoryPause(msg, now);
+      const pause = googleDirectoryPause(msg, now, kind);
       if (pause) directoryPause.set(`${tenantId}|${kind}`, pause);
       console.error(`[agentes] directorio Google ${label}:`, msg);
       out.errors.push(pause ? `${label}: ${pause.why}` : `${label}: Google no dejó consultarlo`);

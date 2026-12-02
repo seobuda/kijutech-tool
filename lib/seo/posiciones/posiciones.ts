@@ -192,9 +192,10 @@ async function postPending(tenantId: string, projectId: string, runId: string): 
   } catch (e) {
     // No se sabe si DataForSEO llegó a aceptar (y cobrar) el lote: se marca fallido y se apunta el coste estimado,
     // para que el tope no se quede corto. La próxima ejecución lo vuelve a intentar. Con el proveedor en pausa (sin
-    // saldo o sin acceso) es seguro que no cobró: no se apunta gasto (2 dic 2026; antes inflaba el tope del mes).
+    // saldo o sin acceso) y un solo lote (≤ 100), es seguro que no cobró: no se apunta (2 dic 2026). Con varios lotes, el
+    // primero pudo cobrarse antes del 402 del segundo: se apunta la estimación, como siempre.
     await db.update(seoRankChecks).set({ status: 'fallida', error: `error al enviar: ${e instanceof Error ? e.message.slice(0, 200) : 'desconocido'}` }).where(and(eq(seoRankChecks.runId, runId), eq(seoRankChecks.status, 'pendiente')));
-    if (!isProviderUnavailable(e)) await recordDataSpend(tenantId, projectId, 'serp', 'posiciones: envío sin confirmar (estimado)', rows.length * COST_PER_TASK);
+    if (!(isProviderUnavailable(e) && rows.length <= 100)) await recordDataSpend(tenantId, projectId, 'serp', 'posiciones: envío sin confirmar (estimado)', rows.length * COST_PER_TASK);
     return { sent: 0, errors: rows.length };
   }
   let cost = 0;

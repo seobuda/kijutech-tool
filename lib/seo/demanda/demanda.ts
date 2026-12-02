@@ -119,7 +119,7 @@ export async function runDemanda(tenantId: string, projectId: string, heartbeat:
     await heartbeat();
   }
   if (serps) parts.push(`${serps} SERP leídas`);
-  if (paused) parts.push(`DataForSEO en pausa (${paused.replace(/^.*?·\s*/, '')}); se retoma en la próxima pasada`);
+  if (paused) parts.push(`DataForSEO en pausa (${paused.replace(/^.*?·\s*/, '')}); cuando esté resuelto, «Rehacer» o la próxima pasada programada lo completan`);
 
   // 3. Hallazgos: misma intención (temas con página) y demanda sin página (ideas).
   const all = await db.select().from(seoDemand).where(eq(seoDemand.projectId, projectId));

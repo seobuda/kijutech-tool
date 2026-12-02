@@ -105,7 +105,6 @@ export async function markIntegration(tenantId: string, provider: ProviderKey, o
     .update(agtIntegrations)
     .set(ok ? { status: 'conectada', lastOkAt: new Date(), lastError: null, updatedAt: new Date() } : { status: 'error', lastError: (error ?? 'error').slice(0, 500), updatedAt: new Date() })
     .where(and(eq(agtIntegrations.tenantId, tenantId), eq(agtIntegrations.provider, provider)));
-  if (ok && provider === 'dataforseo') await unblockDataForSeo(tenantId);
 }
 
 export async function deleteIntegration(tenantId: string, provider: ProviderKey): Promise<void> {
@@ -125,8 +124,8 @@ export async function isConnected(tenantId: string, provider: ProviderKey): Prom
 // bloquea DataForSEO durante DFS_BLOCK_HOURS para la cuenta: se anota UNA vez, Integraciones lo enseña («Sin saldo…»),
 // y mientras dure, las llamadas fallan al momento sin red con un error «proveedor no disponible» (lib/core/provider-errors)
 // que los bucles reconocen para parar. Un 403 NO bloquea: puede ser una API no contratada (enlaces, IA) y no debe
-// apagar la SERP. Se desbloquea solo al vencer, con «Probar» en Integraciones (que se salta el bloqueo) o con la primera
-// llamada buena. [Supuesto no verificado en su documentación: que DataForSEO use 402xx/401xx en status_code para saldo y
+// apagar la SERP. Se desbloquea solo al vencer o con «Probar» en Integraciones (que se salta el bloqueo y, si va bien, lo
+// quita). No con cualquier llamada buena: una que ya estaba en vuelo antes del 402 lo quitaría. [Supuesto no verificado en su documentación: que DataForSEO use 402xx/401xx en status_code para saldo y
 // acceso; el HTTP 402 sí se vio en producción.]
 export const DFS_BLOCK_HOURS = 6;
 type DfsAuth = { creds: Record<string, string>; tenantId: string | null };
@@ -142,10 +141,15 @@ async function dfsAuth(tenantId: string): Promise<DfsAuth> {
   return { creds: readCredentials(i), tenantId };
 }
 
+// Solo códigos concretos (revisor, 2 dic 2026): otros 402xx de DataForSEO podrían ser un límite de ritmo, que no debe
+// parar la cuenta 6 h con el texto «sin saldo». [No verificado en su documentación: 40200 «Payment Required», 40210
+// «insufficient funds», 40100 «Unauthorized»; el HTTP 402 sí se vio en producción.]
+const NO_FUNDS = new Set([402, 40200, 40210]);
+const NO_AUTH = new Set([401, 40100]);
 const accountProblem = (code: number | undefined): string | null =>
-  code === 402 || (code !== undefined && code >= 40200 && code < 40300)
+  code !== undefined && NO_FUNDS.has(code)
     ? 'sin saldo (pago pendiente): recarga la cuenta de DataForSEO'
-    : code === 401 || (code !== undefined && code >= 40100 && code < 40200)
+    : code !== undefined && NO_AUTH.has(code)
       ? 'credenciales no válidas: revísalas en Integraciones'
       : null;
 
