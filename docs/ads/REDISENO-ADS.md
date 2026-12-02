@@ -318,3 +318,29 @@ reales.
   D′ después, con las preguntas reales de Eury registradas.
 
 **Estado:** E9 en espera de esa decisión. Lo demás del rediseño (E0-E8) está construido.
+
+### 10.3 Decisión de Enric (2 dic): vistas prediseñadas + «Pregunta a la IA» en cada sección
+
+**Idea de Enric:** el código calcula vistas prediseñadas (sin IA) y un modelo barato, pero el adecuado, las explica en
+lenguaje natural; el chat queda aislado a la cuenta abierta. Y no solo un chat suelto: un botón **«Pregunta a la IA»** en
+cada sección, con preguntas preestablecidas de esa sección y texto libre.
+
+**Diseño (un solo motor, muchas entradas):**
+- **Catálogo de preguntas** (`lib/ads/expert-questions.ts`, puro): cada pregunta tiene id, texto, secciones donde se ofrece
+  y la vista que la responde. Ejemplos: Resumen → «¿por qué cambió el CPL?»; Rendimiento → «¿qué palabras gastan sin
+  convertir?», «¿qué grupo va peor?»; Términos → «¿qué negativizo?»; Hoy → «¿qué es lo más urgente?»; Cartera →
+  «¿qué cuenta necesita atención?».
+- **Contexto de la sección:** el botón manda la sección, el periodo y la fila elegida (una campaña, una palabra). El
+  servidor valida cuenta, empresa y permiso; el contexto solo acota, nunca elige datos de otra cuenta.
+- **Pregunta preestablecida:** va directa a su vista, sin clasificar (una llamada menos). **Texto libre:** Haiku elige entre
+  las vistas de esa sección primero (menos candidatas, más acierto) y, si no encaja, entre todas; si nada encaja, «todavía
+  no sé responder eso» y queda registrada.
+- **Paquete y redacción:** según §10.2 (cifras por referencia `{cN}`, nombres `{nN}` marcados como dato, diferencias ya
+  calculadas, sin correos, cada bloque con su periodo).
+- **Una misma conversación por cuenta:** lo preguntado desde cualquier sección queda en el historial de la cuenta (tabla
+  `ads_*`), y la caja de chat general de la ficha lo enseña entero.
+- **Coste y tope:** el de §10.2 (50 % del tope de IA de Ads, límite por persona y día, examen atado a la versión del
+  paquete; Haiku si pasa el examen, Sonnet solo para redactar si no).
+
+**Etapas:** E9a catálogo + paquetes + motor (sin IA, con plantilla en simulado) · E9b llamada, comprobación de cifras,
+tabla de preguntas y examen · E9c botón por sección + chat de la ficha · E9d registro de no respondidas para crear vistas.
