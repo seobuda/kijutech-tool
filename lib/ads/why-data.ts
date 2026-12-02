@@ -1,0 +1,50 @@
+import 'server-only';
+// Módulo Google Ads · rediseño E9a (2 dic 2026): los datos del «¿por qué?» en un solo sitio. Antes vivían en la página
+// (porque/page.tsx); el chat experto los necesita iguales (docs/ads/REDISENO-ADS.md §10.2, punto 3: «no tener dos verdades»).
+import { datosView, type DatosView } from '@/lib/ads/datos-views';
+import type { CampaignRow } from '@/lib/ads/datos';
+import { whyExplain, type WhyCampaign, type WhyMetric, type WhyTotals, type WhyView } from '@/lib/ads/why-rules';
+
+export type WhyData = {
+  cur: DatosView;
+  prev: DatosView | null;
+  days: number;
+  periodLabel: string;
+  /** Hay días sin datos o en curso en uno de los dos periodos: no se compara. */
+  gap: boolean;
+  view: WhyView | null;
+};
+
+const totalsOf = (m: { cost: number; impressions: number; clicks: number; conversions: number; share: number | null } | null): WhyTotals | null =>
+  m ? { cost: m.cost, impressions: m.impressions, clicks: m.clicks, conversions: m.conversions, share: m.share } : null;
+
+export async function whyData(tenantId: string, accountId: string, metric: WhyMetric, days: number, now: Date = new Date()): Promise<WhyData | null> {
+  const cur = await datosView(tenantId, accountId, { p: String(days), vista: 'campanas' }, now);
+  if (!cur) return null;
+  // El periodo anterior, por campaña: misma vista con las fechas del anterior y sin comparación.
+  let prev: DatosView | null = null;
+  try {
+    prev = await datosView(tenantId, accountId, { desde: cur.period.prevFrom, hasta: cur.period.prevTo, comparar: '0', vista: 'campanas' }, now);
+  } catch (e) {
+    console.error('[ads] ¿por qué?: periodo anterior', e);
+  }
+  const a = totalsOf(cur.totals.m);
+  const b = totalsOf(cur.prevTotals?.m ?? null);
+  const gap = cur.totals.daysGap > 0 || (cur.prevTotals?.daysGap ?? 0) > 0;
+  const periodLabel = `los últimos ${days} días cerrados frente a los ${days} anteriores`;
+
+  const camps: WhyCampaign[] = (() => {
+    const before = new Map<string, CampaignRow>((prev?.byCampaign ?? []).map((c) => [c.nativeId, c]));
+    const ids = new Set<string>([...(cur.byCampaign ?? []).map((c) => c.nativeId), ...before.keys()]);
+    const after = new Map<string, CampaignRow>((cur.byCampaign ?? []).map((c) => [c.nativeId, c]));
+    return [...ids].map((id) => ({ id, name: after.get(id)?.name ?? before.get(id)?.name ?? id, before: totalsOf(before.get(id)?.m ?? null), after: totalsOf(after.get(id)?.m ?? null) }));
+  })();
+  // Revisor (E4): la cuota es solo de Búsqueda y las impresiones, de todas las campañas. Si hay impresiones de otra red
+  // (PMax, Display) en alguno de los dos periodos, «búsquedas posibles» saldría inflada: se explica con impresiones.
+  const mixed = [...(cur.byCampaign ?? []), ...(prev?.byCampaign ?? [])].some((c) => c.channel !== 'SEARCH' && (c.m?.impressions ?? 0) > 0) || !prev;
+  const noShare = (t: WhyTotals | null) => (t && mixed ? { ...t, share: null } : t);
+  const a2 = noShare(a);
+  const b2 = noShare(b);
+  const view = a2 && b2 && !gap ? whyExplain(metric, b2, a2, prev ? camps : [], { currency: cur.currency, periodLabel }) : null;
+  return { cur, prev, days, periodLabel, gap, view };
+}

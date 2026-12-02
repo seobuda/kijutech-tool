@@ -4,9 +4,9 @@ import { ArrowDownRight, ArrowUpRight, CircleAlert, Lightbulb } from 'lucide-rea
 import { cn } from '@/lib/utils';
 import { PageContainer } from '@/components/ui/page';
 import { requirePagePermission } from '@/lib/auth/permissions';
-import { datosView, type DatosView } from '@/lib/ads/datos-views';
-import { datosHref, DATOS_PRESETS, type CampaignRow } from '@/lib/ads/datos';
-import { whyExplain, WHY_METRICS, type WhyCampaign, type WhyMetric, type WhyTotals } from '@/lib/ads/why-rules';
+import { whyData } from '@/lib/ads/why-data';
+import { datosHref, DATOS_PRESETS } from '@/lib/ads/datos';
+import { WHY_METRICS, type WhyMetric } from '@/lib/ads/why-rules';
 import { formatMetric } from '@/lib/ads/metric-rules';
 import { NONE } from '@/lib/ads/format';
 import { Panel } from '../../../_ui/panel';
@@ -19,9 +19,6 @@ export const dynamic = 'force-dynamic';
 // Solo lectura: permiso «view» como el Resumen.
 const METRIC_LABEL: Record<WhyMetric, string> = { conversiones: 'Conversiones', cpl: 'CPL' };
 
-const totalsOf = (m: { cost: number; impressions: number; clicks: number; conversions: number; share: number | null } | null): WhyTotals | null =>
-  m ? { cost: m.cost, impressions: m.impressions, clicks: m.clicks, conversions: m.conversions, share: m.share } : null;
-
 export default async function AdsWhyPage({ params, searchParams }: { params: Promise<{ accountId: string }>; searchParams: Promise<{ m?: string; p?: string }> }) {
   const user = await requirePagePermission('view');
   const { accountId } = await params;
@@ -29,34 +26,9 @@ export default async function AdsWhyPage({ params, searchParams }: { params: Pro
   const sp = await searchParams;
   const metric: WhyMetric = WHY_METRICS.includes(sp.m as WhyMetric) ? (sp.m as WhyMetric) : 'conversiones';
   const days = DATOS_PRESETS.includes(Number(sp.p) as (typeof DATOS_PRESETS)[number]) ? Number(sp.p) : 30;
-  const now = new Date();
-  const cur = await datosView(user.tenantId, accountId, { p: String(days), vista: 'campanas' }, now);
-  if (!cur) notFound();
-  // El periodo anterior, por campaña: misma vista con las fechas del anterior y sin comparación.
-  let prev: DatosView | null = null;
-  try {
-    prev = await datosView(user.tenantId, accountId, { desde: cur.period.prevFrom, hasta: cur.period.prevTo, comparar: '0', vista: 'campanas' }, now);
-  } catch (e) {
-    console.error('[ads] ¿por qué?: periodo anterior', e);
-  }
-  const a = totalsOf(cur.totals.m);
-  const b = totalsOf(cur.prevTotals?.m ?? null);
-  const gap = cur.totals.daysGap > 0 || (cur.prevTotals?.daysGap ?? 0) > 0;
-  const periodLabel = `los últimos ${days} días cerrados frente a los ${days} anteriores`;
-
-  const camps: WhyCampaign[] = (() => {
-    const before = new Map<string, CampaignRow>((prev?.byCampaign ?? []).map((c) => [c.nativeId, c]));
-    const ids = new Set<string>([...(cur.byCampaign ?? []).map((c) => c.nativeId), ...before.keys()]);
-    const after = new Map<string, CampaignRow>((cur.byCampaign ?? []).map((c) => [c.nativeId, c]));
-    return [...ids].map((id) => ({ id, name: after.get(id)?.name ?? before.get(id)?.name ?? id, before: totalsOf(before.get(id)?.m ?? null), after: totalsOf(after.get(id)?.m ?? null) }));
-  })();
-  // Revisor (E4): la cuota es solo de Búsqueda y las impresiones, de todas las campañas. Si hay impresiones de otra red
-  // (PMax, Display) en alguno de los dos periodos, «búsquedas posibles» saldría inflada: se explica con impresiones.
-  const mixed = [...(cur.byCampaign ?? []), ...(prev?.byCampaign ?? [])].some((c) => c.channel !== 'SEARCH' && (c.m?.impressions ?? 0) > 0) || !prev;
-  const noShare = (t: WhyTotals | null) => (t && mixed ? { ...t, share: null } : t);
-  const a2 = noShare(a);
-  const b2 = noShare(b);
-  const view = a2 && b2 && !gap ? whyExplain(metric, b2, a2, prev ? camps : [], { currency: cur.currency, periodLabel }) : null;
+  const data = await whyData(user.tenantId, accountId, metric, days);
+  if (!data) notFound();
+  const { cur, prev, gap, view, periodLabel } = data;
   const href = (m: WhyMetric, p: number) => `/dashboard/ads/cuentas/${accountId}/porque?m=${m}&p=${p}`;
 
   return (
