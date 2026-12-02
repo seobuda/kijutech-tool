@@ -61,7 +61,7 @@ export const CLIENTES_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/core/client-directory.ts',
     when: 'Al pulsar «Buscar en Google» o «Comprobar accesos» en la pestaña «Webs y cuentas», o al elegir en el desplegable del formulario.',
     ai: 'Nada: emparejar por dominio es una comparación (matchExternalAssets).',
-    code: 'El núcleo no sabe de Google: pregunta a los directorios que registran los módulos (registerAssetDirectory; Agentes registra el de Google). Caché de 5 minutos por cuenta. Solo se añade lo que Google ve de verdad (no se fía del navegador). Comprobar accesos: «Tenemos acceso» si aparece, «Sin acceso» si no; «Pedido, pendiente» se mantiene hasta que aparezca y «No hace falta» no se toca; un tipo cuya consulta falla no se toca.',
+    code: 'El núcleo no sabe de Google: pregunta a los directorios que registran los módulos (registerAssetDirectory; Agentes registra el de Google). Caché de 5 minutos por cuenta. Solo se añade lo que Google ve de verdad (no se fía del navegador). Comprobar accesos: «Tenemos acceso» si aparece, «Sin acceso» si no; «Pedido, pendiente» se mantiene hasta que aparezca y «No hace falta» no se toca; un tipo cuya consulta falla no se toca. Pausa por tipo (2 dic 2026, lib/agentes/register.ts): si Google responde 403 «API desactivada» (6 h) o 429 de cuota (1 h) para un tipo (hoy Business Profile, con cuota 0 hasta que Google apruebe el acceso), ese tipo no se vuelve a pedir en cada clic; la ficha dice por qué y el error se anota una vez.',
     tables: ['client_assets']
   },
   {

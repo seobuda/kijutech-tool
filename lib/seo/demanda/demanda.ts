@@ -16,6 +16,7 @@ import { projectLocation } from '@/lib/seo/posiciones/posiciones';
 import { kwKey, MAX_KEYWORDS } from '@/lib/seo/posiciones/rules';
 import { enqueueKeywordMap, valueContext } from '@/lib/seo/mapa/mapa';
 import { closestTopic, DEMANDA_KINDS, DEMANDA_SOURCE, demandWithoutPage, filterIdeas, keywordKey, sameIntentPairs, serpIntent } from '@/lib/seo/demanda/rules';
+import { isProviderUnavailable } from '@/lib/core/provider-errors';
 
 type Outcome = { status: 'ok' | 'aviso' | 'omitido'; summary: string };
 const VOLUME_COST = 0.09;
@@ -61,6 +62,8 @@ export async function runDemanda(tenantId: string, projectId: string, heartbeat:
   if (!topics.length) return { status: 'omitido', summary: 'Aún no hay mapa de palabras (hace falta Search Console).' };
   const loc = await projectLocation(tenantId, await zona(projectId));
   const parts: string[] = [];
+  // Proveedor en pausa (sin saldo o sin acceso): se para la pasada y se dice en el resumen (2 dic 2026).
+  let paused: string | null = null;
   const existing = await db.select().from(seoDemand).where(eq(seoDemand.projectId, projectId));
   const byKey = new Map(existing.map((e) => [e.keywordKey, e]));
   const fresh = (d: Date | null | undefined) => d && Date.now() - d.getTime() < DAYS30;
@@ -74,12 +77,17 @@ export async function runDemanda(tenantId: string, projectId: string, heartbeat:
       try {
         r = await src.volumes(tenantId, want.slice(0, 1000), loc.name, 'es');
       } catch (e) {
-        console.error('[seo] demanda: volumen:', e instanceof Error ? e.message : e);
-        parts.push('volumen: el proveedor falló');
+        if (isProviderUnavailable(e)) {
+          paused = e.message;
+        } else {
+          console.error('[seo] demanda: volumen:', e instanceof Error ? e.message : e);
+          parts.push('volumen: el proveedor falló');
+        }
       }
       if (r) {
         await recordDataSpend(tenantId, projectId, 'serp', 'demanda: volumen de los temas', r.costUsd || VOLUME_COST);
-        for (const q of want.slice(0, 1000)) await upsertDemand(tenantId, projectId, q, { volume: r.volumes.get(q.toLowerCase()) ?? 0, volumeAt: new Date() });
+        // Sin dato (búsqueda que Google Ads no admite o que no devolvió) = null, no 0 («sin búsquedas»), 2 dic 2026.
+        for (const q of want.slice(0, 1000)) await upsertDemand(tenantId, projectId, q, { volume: r.volumes.has(q.toLowerCase()) ? (r.volumes.get(q.toLowerCase()) ?? 0) : null, volumeAt: new Date() });
         parts.push(`volumen de ${Math.min(want.length, 1000)} búsquedas`);
       }
     }
@@ -91,6 +99,7 @@ export async function runDemanda(tenantId: string, projectId: string, heartbeat:
   const serpList = [...topics.slice(0, MAX_SERP_TOPICS).filter((t) => t.queries[0]).map((t) => ({ q: t.queries[0], topicKey: t.topicKey })), ...followed.slice(0, 10)].filter((x) => !fresh(byKey.get(keywordKey(x.q))?.serpAt));
   let serps = 0;
   for (const x of serpList) {
+    if (paused) break;
     if (!(await canSpend(projectId, SERP_COST)).ok) break;
     try {
       const r = await src.search(tenantId, { keyword: x.q, location: loc.name, language: 'es', depth: 10 });
@@ -100,11 +109,17 @@ export async function runDemanda(tenantId: string, projectId: string, heartbeat:
       await upsertDemand(tenantId, projectId, x.q, { top10Urls: urls, intent: it.intent, pageType: it.pageType, serpAt: new Date(), topicKey: x.topicKey }, { topicKey: x.topicKey });
       serps++;
     } catch (e) {
+      // Sin saldo o sin acceso: parar la pasada (antes seguía con las 40 búsquedas y anotaba 40 errores, 28 nov 2026).
+      if (isProviderUnavailable(e)) {
+        paused = e.message;
+        break;
+      }
       console.error('[seo] demanda: SERP:', e instanceof Error ? e.message : e);
     }
     await heartbeat();
   }
   if (serps) parts.push(`${serps} SERP leídas`);
+  if (paused) parts.push(`DataForSEO en pausa (${paused.replace(/^.*?·\s*/, '')}); se retoma en la próxima pasada`);
 
   // 3. Hallazgos: misma intención (temas con página) y demanda sin página (ideas).
   const all = await db.select().from(seoDemand).where(eq(seoDemand.projectId, projectId));

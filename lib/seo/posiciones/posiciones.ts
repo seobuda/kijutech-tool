@@ -21,6 +21,7 @@ import { brandTokens, host, isBrandQuery, normText } from '@/lib/seo/expediente/
 import { missingZonePages } from '@/lib/seo/local/citas-zonas-rules';
 import { canSpend, recordDataSpend } from '@/lib/seo/gasto';
 import { buildSeed, isImportant, keywordLanguage, kwKey, lostLocalPackState, MAX_KEYWORDS, keywordLocation, pickLocation, rankDropState, readSerp, zoneTowns, type HistoryPoint } from '@/lib/seo/posiciones/rules';
+import { isProviderUnavailable } from '@/lib/core/provider-errors';
 
 export const POSICIONES_SOURCE = 'seo.posiciones:serp';
 const COLLECT = 'seo.posiciones.recoger';
@@ -124,7 +125,8 @@ async function refreshVolumes(tenantId: string, projectId: string, location: str
     const r = await src.volumes(tenantId, ok.map((g) => g.keyword), location, lang);
     cost += r.costUsd;
     if (r.costUsd > 0) await recordDataSpend(tenantId, projectId, 'serp', 'posiciones: volumen de búsqueda', r.costUsd);
-    for (const g of ok) await db.update(seoRankKeywords).set({ volume: r.volumes.get(g.keyword.toLowerCase()) ?? 0, volumeAt: new Date(), updatedAt: new Date() }).where(eq(seoRankKeywords.id, g.id));
+    // Sin dato (no admitida o no devuelta) = null, no 0 (2 dic 2026), igual que las que no caben.
+    for (const g of ok) await db.update(seoRankKeywords).set({ volume: r.volumes.has(g.keyword.toLowerCase()) ? (r.volumes.get(g.keyword.toLowerCase()) ?? 0) : null, volumeAt: new Date(), updatedAt: new Date() }).where(eq(seoRankKeywords.id, g.id));
   }
   return cost > 0 ? stale.length : 0;
 }
@@ -189,9 +191,10 @@ async function postPending(tenantId: string, projectId: string, runId: string): 
     );
   } catch (e) {
     // No se sabe si DataForSEO llegó a aceptar (y cobrar) el lote: se marca fallido y se apunta el coste estimado,
-    // para que el tope no se quede corto. La próxima ejecución lo vuelve a intentar.
+    // para que el tope no se quede corto. La próxima ejecución lo vuelve a intentar. Con el proveedor en pausa (sin
+    // saldo o sin acceso) es seguro que no cobró: no se apunta gasto (2 dic 2026; antes inflaba el tope del mes).
     await db.update(seoRankChecks).set({ status: 'fallida', error: `error al enviar: ${e instanceof Error ? e.message.slice(0, 200) : 'desconocido'}` }).where(and(eq(seoRankChecks.runId, runId), eq(seoRankChecks.status, 'pendiente')));
-    await recordDataSpend(tenantId, projectId, 'serp', 'posiciones: envío sin confirmar (estimado)', rows.length * COST_PER_TASK);
+    if (!isProviderUnavailable(e)) await recordDataSpend(tenantId, projectId, 'serp', 'posiciones: envío sin confirmar (estimado)', rows.length * COST_PER_TASK);
     return { sent: 0, errors: rows.length };
   }
   let cost = 0;

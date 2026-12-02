@@ -210,23 +210,53 @@ export const INTEGRATION_TOOLS: AgentTool[] = [
 export const AGENTES_TOOLS: AgentTool[] = [encargarAgente, estadoTrabajos, ...INTEGRATION_TOOLS];
 
 let done = false;
+
+/**
+ * Pausa por tipo de cuenta de Google (2 dic 2026). Business Profile tiene cuota 0 hasta que Google apruebe el acceso
+ * (403 «API desactivada» y luego 429 de cuota por minuto): cada clic en la ficha de cliente volvía a llamar y anotaba un
+ * error (11 + 11 veces). Tras un fallo de acceso o de cuota, ese tipo no se vuelve a pedir durante un rato y la ficha dice
+ * por qué; el error se anota solo al entrar en pausa. En memoria: los clics ocurren en el proceso web y se recupera solo
+ * (al reiniciar o al vencer). 403 «desactivada / no usada» → 6 h; 429 (cuota) → 1 h. Otros fallos no pausan.
+ */
+const directoryPause = new Map<string, { until: number; why: string }>();
+export function googleDirectoryPause(error: string, now = Date.now()): { until: number; why: string } | null {
+  if (/\b403\b/.test(error) && /has not been used|disabled|not been enabled|SERVICE_DISABLED/i.test(error)) return { until: now + 6 * 3_600_000, why: 'la API no está activada en Google Cloud o Google aún no ha aprobado el acceso' };
+  if (/\b429\b|quota|RESOURCE_EXHAUSTED/i.test(error)) return { until: now + 3_600_000, why: 'Google no da cuota todavía (acceso pendiente de aprobación) o se pidió demasiado seguido' };
+  return null;
+}
+/** Solo para las pruebas. */
+export function _resetGoogleDirectoryPause(): void {
+  directoryPause.clear();
+}
+
 // Lo que ve la cuenta de Google conectada, para asignarlo a las fichas de cliente (lib/core/client-directory.ts).
-async function listGoogleDirectory(tenantId: string): Promise<{ assets: GoogleAsset[]; okKinds: string[]; errors: string[] }> {
+export async function listGoogleDirectory(tenantId: string, fns?: Partial<Record<AssetKindG, (t: string) => Promise<GoogleAsset[]>>>): Promise<{ assets: GoogleAsset[]; okKinds: string[]; errors: string[] }> {
   const parts: [AssetKindG, string, (t: string) => Promise<GoogleAsset[]>][] = [
-    ['search_console', 'Search Console', gscSiteList],
-    ['analytics', 'Analytics', ga4PropertyList],
-    ['business_profile', 'Business Profile', gbpLocationList]
+    ['search_console', 'Search Console', fns?.search_console ?? gscSiteList],
+    ['analytics', 'Analytics', fns?.analytics ?? ga4PropertyList],
+    ['business_profile', 'Business Profile', fns?.business_profile ?? gbpLocationList]
   ];
   const out = { assets: [] as GoogleAsset[], okKinds: [] as string[], errors: [] as string[] };
-  const settled = await Promise.allSettled(parts.map(([, , fn]) => fn(tenantId)));
+  const now = Date.now();
+  const paused = (kind: string) => {
+    const p = directoryPause.get(`${tenantId}|${kind}`);
+    return p && p.until > now ? p : null;
+  };
+  const settled = await Promise.allSettled(parts.map(([kind, , fn]) => (paused(kind) ? Promise.resolve(null) : fn(tenantId))));
   for (const [idx, r] of settled.entries()) {
     const [kind, label] = parts[idx];
-    if (r.status === 'fulfilled') {
-      out.assets.push(...r.value);
+    const p = paused(kind);
+    if (p) {
+      out.errors.push(`${label}: en pausa hasta las ${new Date(p.until).toLocaleTimeString('es-ES', { timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit' })} (${p.why})`);
+    } else if (r.status === 'fulfilled') {
+      out.assets.push(...(r.value ?? []));
       out.okKinds.push(kind);
     } else {
-      console.error(`[agentes] directorio Google ${label}:`, r.reason instanceof Error ? r.reason.message : r.reason);
-      out.errors.push(`${label}: Google no dejó consultarlo`);
+      const msg = r.reason instanceof Error ? r.reason.message : String(r.reason);
+      const pause = googleDirectoryPause(msg, now);
+      if (pause) directoryPause.set(`${tenantId}|${kind}`, pause);
+      console.error(`[agentes] directorio Google ${label}:`, msg);
+      out.errors.push(pause ? `${label}: ${pause.why}` : `${label}: Google no dejó consultarlo`);
     }
   }
   return out;

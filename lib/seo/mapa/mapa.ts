@@ -13,7 +13,7 @@ import { clientMemory, clients, projects, seoDemand, seoDossierFacts, seoTextEmb
 import { keywordKey, topicVolume } from '@/lib/seo/demanda/rules';
 import { gscPropertiesForProject } from '@/lib/core/gsc';
 import { syncFindings } from '@/lib/core/findings';
-import { enqueueJob, registerJobKind } from '@/lib/core/jobs';
+import { enqueueJob, hasPendingJobWithPrefix, registerJobKind } from '@/lib/core/jobs';
 import { getEmbeddingConfig } from '@/lib/ai/gateway';
 import { embedTexts } from '@/lib/ai/clustering/layers/1-embeddings';
 import { brandTokens } from '@/lib/seo/expediente/rules';
@@ -47,7 +47,7 @@ type SemanticResult = { groups: string[][]; embedded: number; pending: number };
  * y lo reintenta una vez; si sigue cortando, agrupa con lo que ya tiene (el resto, por palabras) y devuelve cuántos
  * quedan pendientes para que una ejecución posterior los complete desde la caché.
  */
-async function semanticGroups(tenantId: string, queries: string[]): Promise<SemanticResult | null> {
+async function semanticGroups(tenantId: string, queries: string[], round = 0): Promise<SemanticResult | null> {
   // Con menos de 3 búsquedas sin página no hay nada que agrupar por significado: se agrupan por palabras.
   if (queries.length < 3) return null;
   let cfg: { provider: string; model: string; apiKey: string };
@@ -90,7 +90,11 @@ async function semanticGroups(tenantId: string, queries: string[]): Promise<Sema
   const withVec = list.filter((_, i) => have.has(hashes[i]));
   const without = list.filter((_, i) => !have.has(hashes[i]));
   if (without.length) {
-    console.error(
+    // Gravedad (2 dic 2026): el límite del proveedor (429) con avance y rondas por delante es lo esperado con la capa
+    // gratuita (el respaldo por palabras funciona y otra ronda completa lo que falta): aviso. Es error si no es un límite
+    // (clave mala, 401/403), si esta ronda no avanzó nada o si ya no quedan rondas.
+    const expected = (lastError === null || isRateLimit(lastError)) && embedded > 0 && round < MAX_EMBED_ROUNDS;
+    (expected ? console.warn : console.error)(
       `[seo] mapa de palabras: ${without.length} de ${list.length} consultas sin embeddings (se agrupan por palabras y se reintenta más tarde):`,
       lastError instanceof Error ? lastError.message.slice(0, 200) : lastError ?? 'tiempo agotado'
     );
@@ -172,7 +176,7 @@ export async function buildKeywordMap(tenantId: string, projectId: string, round
   const qp: QueryPageRow[] = rows.map((r) => ({ query: r.query, page: r.page, clicks: Number(r.clicks), impressions: Number(r.impressions), posSum: Number(r.pos_sum), clicksRecent: Number(r.clicks_recent ?? 0), clicksPrev: Number(r.clicks_prev ?? 0) }));
   const stats = queryStats(qp);
   const pool = stats.filter((s) => !s.dominant).map((s) => s.query);
-  const sem = await semanticGroups(tenantId, pool);
+  const sem = await semanticGroups(tenantId, pool, round);
   const brand = brandTokens([p.clientName ?? '', ...((p.aliases as string[] | null) ?? [])]);
   const topics = buildTopics(stats, { brandTokens: brand, similar: sem ? () => sem.groups : undefined });
 
@@ -280,7 +284,10 @@ export async function buildKeywordMap(tenantId: string, projectId: string, round
   await enqueueJob({ tenantId, kind: 'seo.plan.regenerate', payload: { projectId }, scopeType: 'proyecto', scopeId: projectId, priority: 5, dedupeKey: `seo.plan:${projectId}` });
   // Quedan consultas sin vector (límite del proveedor): otra pasada en una hora, que parte de la caché. Clave propia,
   // porque la ejecución actual sigue «en curso» y ocupa la clave normal.
-  if (sem?.pending && round < MAX_EMBED_ROUNDS) {
+  // Una sola cadena (2 dic 2026): si ya hay una ronda de seguimiento esperando (p. ej. esta ejecución la lanzó Demanda
+  // mientras la cadena seguía), no se abre otra que gaste la misma cuota. La clave sigue llevando la ronda: la ejecución
+  // actual está «en curso» y ocupa la suya, así que la siguiente necesita otra.
+  if (sem?.pending && round < MAX_EMBED_ROUNDS && !(await hasPendingJobWithPrefix(tenantId, `seo.mapa:${projectId}:seguimiento:`))) {
     await enqueueJob({ tenantId, kind: 'seo.mapa.build', payload: { projectId, round: round + 1 }, scopeType: 'proyecto', scopeId: projectId, priority: 7, runAt: new Date(Date.now() + 60 * 60_000), dedupeKey: `seo.mapa:${projectId}:seguimiento:${round + 1}` });
   }
   return {

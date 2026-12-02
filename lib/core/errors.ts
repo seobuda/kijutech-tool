@@ -46,6 +46,7 @@ import {
   type ErrorStatus,
   type Severity
 } from '@/lib/core/error-rules';
+import { isPausedMessage, isProviderUnavailable } from '@/lib/core/provider-errors';
 
 export const MAINTENANCE_AGENT_KEY = 'mantenimiento';
 const FLUSH_MS = 3000;
@@ -274,6 +275,8 @@ export function reportError(input: ReportInput): void {
 function report(input: ReportInput, session: string | null): void {
   const s = st();
   if (s.inside) return;
+  // Proveedor en pausa (2 dic 2026): ya se anotó una vez al bloquearse y se ve en Integraciones; sus ecos no se repiten.
+  if (isProviderUnavailable(input.error) || (input.message && isPausedMessage(input.message))) return;
   s.inside = true;
   try {
     const m = messageOf(input.error);
@@ -317,6 +320,8 @@ export function captureConsole(): void {
       // Next escribe en la consola («⨯ …») cada fallo de una petición, que ya llega con su ruta por onRequestError: el
       // error lleva su código (digest). Sin esto, cada pantalla rota quedaba dos veces (web y sistema) y avisaba dos veces.
       if (args.some((a) => a instanceof Error && typeof (a as { digest?: unknown }).digest === 'string')) return;
+      // Eco de un proveedor en pausa (ya anotado una vez al bloquearse): ni el objeto ni su texto se vuelven a anotar.
+      if (args.some((a) => isProviderUnavailable(a) || (typeof a === 'string' && isPausedMessage(a)))) return;
       const p = parseConsoleArgs(args);
       const tenantId = consoleTenant();
       const session = tenantId ? null : currentRequestSession();

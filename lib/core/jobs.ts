@@ -12,6 +12,7 @@ import { randomUUID } from 'crypto';
 import { and, eq, inArray, lt, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { jobs, jobSchedules, type Job } from '@/lib/db/schema';
+import { isProviderUnavailable } from '@/lib/core/provider-errors';
 
 export type JobContext = {
   tenantId: string;
@@ -131,6 +132,20 @@ export async function enqueueJob(input: EnqueueInput): Promise<{ id: string; cre
     .where(and(eq(jobs.tenantId, input.tenantId), eq(jobs.dedupeKey, input.dedupeKey), sql`${jobs.status} IN ('pendiente', 'en_curso')`))
     .limit(1);
   return { id: open?.id ?? '', created: false };
+}
+
+/**
+ * ¿Hay un trabajo PENDIENTE (aún sin empezar) cuya clave de deduplicación empieza por `prefix`? (2 dic 2026) Para cadenas
+ * de seguimiento con clave por ronda (`…:seguimiento:N`): una ejecución nueva no abre otra cadena si ya hay una esperando.
+ */
+export async function hasPendingJobWithPrefix(tenantId: string, prefix: string): Promise<boolean> {
+  const like = `${prefix.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  const [row] = await db
+    .select({ id: jobs.id })
+    .from(jobs)
+    .where(and(eq(jobs.tenantId, tenantId), eq(jobs.status, 'pendiente'), sql`${jobs.dedupeKey} LIKE ${like}`))
+    .limit(1);
+  return Boolean(row);
 }
 
 // --- Reclamar, terminar y fallar -------------------------------------------------------------------------------------
@@ -369,9 +384,12 @@ export async function executeJob(job: Job): Promise<'hecho' | 'reintento' | 'fal
     return 'hecho';
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    const outcome = await failJob(job, msg);
+    // Proveedor en pausa (2 dic 2026): reintentar enseguida no sirve y ya se anotó al bloquearse. Se cierra sin
+    // reintentos ni registro; la próxima vuelta programada lo intentará cuando venza la pausa.
+    const paused = isProviderUnavailable(e);
+    const outcome = await failJob(paused ? { ...job, attempts: job.maxAttempts } : job, msg);
     await recordScheduleOutcome(job.tenantId, payload, false, msg).catch(() => undefined);
-    if (outcome === 'fallido') console.error(`[trabajos] ${job.kind} falló definitivamente:`, msg);
+    if (outcome === 'fallido' && !paused) console.error(`[trabajos] ${job.kind} falló definitivamente:`, msg);
     return outcome;
   } finally {
     clearInterval(beat);

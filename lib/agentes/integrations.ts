@@ -12,11 +12,13 @@ import 'server-only';
 //     de Google de la competencia. Se paga por uso en la facturación de Google Cloud.
 // Los endpoints y límites salen de la documentación de cada proveedor y hay que confirmarlos con una cuenta real.
 import { createHmac, timingSafeEqual } from 'crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { agtIntegrations, type AgtIntegration } from '@/lib/db/schema';
 import { decrypt, encrypt } from '@/lib/ai/encryption';
 import type { KeywordIdea, SerpResult } from '@/lib/core/capabilities';
+import { providerUnavailable } from '@/lib/core/provider-errors';
+import { cleanKeyword, keywordInError, keywordIssue } from '@/lib/agentes/keyword-rules';
 
 export type ProviderKey = 'dataforseo' | 'clarity' | 'google' | 'places' | 'pagespeed';
 
@@ -91,6 +93,7 @@ export async function saveIntegration(tenantId: string, provider: ProviderKey, c
     .insert(agtIntegrations)
     .values({ tenantId, provider, ...values })
     .onConflictDoUpdate({ target: [agtIntegrations.tenantId, agtIntegrations.provider], set: values });
+  if (provider === 'dataforseo' && opts.status === 'conectada' && !opts.config) await unblockDataForSeo(tenantId);
 }
 
 export async function setIntegrationConfig(tenantId: string, provider: ProviderKey, config: Record<string, unknown>): Promise<void> {
@@ -102,6 +105,7 @@ export async function markIntegration(tenantId: string, provider: ProviderKey, o
     .update(agtIntegrations)
     .set(ok ? { status: 'conectada', lastOkAt: new Date(), lastError: null, updatedAt: new Date() } : { status: 'error', lastError: (error ?? 'error').slice(0, 500), updatedAt: new Date() })
     .where(and(eq(agtIntegrations.tenantId, tenantId), eq(agtIntegrations.provider, provider)));
+  if (ok && provider === 'dataforseo') await unblockDataForSeo(tenantId);
 }
 
 export async function deleteIntegration(tenantId: string, provider: ProviderKey): Promise<void> {
@@ -116,22 +120,86 @@ export async function isConnected(tenantId: string, provider: ProviderKey): Prom
 
 // --- DataForSEO -------------------------------------------------------------------------------------------
 
-async function dfs<T>(creds: Record<string, string>, path: string, body?: unknown, timeoutMs = 60_000): Promise<T> {
+// Cortacircuitos (2 dic 2026). El 28 nov, sin saldo, la pasada de Demanda siguió con sus 40 búsquedas y registró 40
+// errores iguales. Ahora, el primer «sin saldo» (HTTP 402 o código 402xx) o «credenciales no válidas» (401 o 401xx)
+// bloquea DataForSEO durante DFS_BLOCK_HOURS para la cuenta: se anota UNA vez, Integraciones lo enseña («Sin saldo…»),
+// y mientras dure, las llamadas fallan al momento sin red con un error «proveedor no disponible» (lib/core/provider-errors)
+// que los bucles reconocen para parar. Un 403 NO bloquea: puede ser una API no contratada (enlaces, IA) y no debe
+// apagar la SERP. Se desbloquea solo al vencer, con «Probar» en Integraciones (que se salta el bloqueo) o con la primera
+// llamada buena. [Supuesto no verificado en su documentación: que DataForSEO use 402xx/401xx en status_code para saldo y
+// acceso; el HTTP 402 sí se vio en producción.]
+export const DFS_BLOCK_HOURS = 6;
+type DfsAuth = { creds: Record<string, string>; tenantId: string | null };
+
+/** Credenciales de la cuenta, o «proveedor no disponible» si DataForSEO está bloqueado para ella. */
+async function dfsAuth(tenantId: string): Promise<DfsAuth> {
+  const i = await getIntegration(tenantId, 'dataforseo');
+  const cfg = (i?.config ?? {}) as { blockedUntil?: string; blockedReason?: string };
+  const until = cfg.blockedUntil ? new Date(cfg.blockedUntil) : null;
+  if (until && until.getTime() > Date.now()) {
+    throw providerUnavailable('dataforseo', `DataForSEO en pausa hasta las ${until.toISOString().slice(11, 16)} UTC: ${cfg.blockedReason ?? 'sin saldo o sin acceso'}`, until);
+  }
+  return { creds: readCredentials(i), tenantId };
+}
+
+const accountProblem = (code: number | undefined): string | null =>
+  code === 402 || (code !== undefined && code >= 40200 && code < 40300)
+    ? 'sin saldo (pago pendiente): recarga la cuenta de DataForSEO'
+    : code === 401 || (code !== undefined && code >= 40100 && code < 40200)
+      ? 'credenciales no válidas: revísalas en Integraciones'
+      : null;
+
+/** Bloquea DataForSEO para la cuenta (escritura atómica: web y trabajador no se pisan). Anota el error solo la primera vez. */
+async function blockDataForSeo(tenantId: string, reason: string): Promise<Date> {
+  const until = new Date(Date.now() + DFS_BLOCK_HOURS * 3_600_000);
+  const rows = await db.execute<{ id: string }>(sql`
+    UPDATE agt_integrations
+    SET config = coalesce(config, '{}'::jsonb) || jsonb_build_object('blockedUntil', ${until.toISOString()}::text, 'blockedReason', ${reason}::text),
+        status = 'error', last_error = ${`DataForSEO: ${reason} · se reintenta a las ${until.toISOString().slice(11, 16)} UTC`.slice(0, 500)}, updated_at = now()
+    WHERE tenant_id = ${tenantId} AND provider = 'dataforseo'
+      AND NOT (coalesce(config, '{}'::jsonb) ? 'blockedUntil' AND (config->>'blockedUntil')::timestamptz > now())
+    RETURNING id`);
+  if ([...rows].length) console.error(`[agentes] DataForSEO: ${reason}. Se para hasta las ${until.toISOString().slice(11, 16)} UTC (Integraciones → DataForSEO → Probar, para reanudar antes).`);
+  return until;
+}
+
+/** Quita el bloqueo (llamada buena o «Probar» correcto). */
+async function unblockDataForSeo(tenantId: string): Promise<void> {
+  await db.execute(sql`UPDATE agt_integrations SET config = config - 'blockedUntil' - 'blockedReason' WHERE tenant_id = ${tenantId} AND provider = 'dataforseo' AND config ? 'blockedUntil'`);
+}
+
+async function dfs<T>(auth: DfsAuth, path: string, body?: unknown, timeoutMs = 60_000): Promise<T> {
+  const { creds, tenantId } = auth;
   const res = await fetch(`https://api.dataforseo.com/v3${path}`, {
     method: body ? 'POST' : 'GET',
     headers: { Authorization: `Basic ${Buffer.from(`${creds.login}:${creds.password}`).toString('base64')}`, 'Content-Type': 'application/json' },
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(timeoutMs)
   });
-  if (!res.ok) throw new Error(`DataForSEO (${res.status})`);
-  const json = (await res.json()) as { status_code?: number; status_message?: string };
-  if (json.status_code && json.status_code >= 40000) throw new Error(`DataForSEO: ${json.status_message ?? json.status_code}`);
+  const stop = async (code: number) => {
+    const reason = accountProblem(code);
+    if (!reason || !tenantId) return;
+    const until = await blockDataForSeo(tenantId, reason);
+    throw providerUnavailable('dataforseo', `DataForSEO en pausa: ${reason}`, until);
+  };
+  if (!res.ok) {
+    await stop(res.status);
+    throw new Error(`DataForSEO (${res.status})`);
+  }
+  const json = (await res.json()) as { status_code?: number; status_message?: string; tasks?: { status_code?: number }[] };
+  if (json.status_code && json.status_code >= 40000) {
+    await stop(json.status_code);
+    throw new Error(`DataForSEO: ${json.status_message ?? json.status_code}`);
+  }
+  // El saldo también puede venir por tarea (HTTP 200 y status_code de la tarea): si TODAS dicen lo mismo, es la cuenta.
+  const taskCodes = (json.tasks ?? []).map((t) => t.status_code);
+  if (taskCodes.length && taskCodes.every((c) => accountProblem(c) && accountProblem(c) === accountProblem(taskCodes[0]))) await stop(taskCodes[0]!);
   return json as T;
 }
 
 export async function testDataForSeo(creds: Record<string, string>): Promise<{ ok: true; detail: string } | { ok: false; error: string }> {
   try {
-    const r = await dfs<{ tasks?: { result?: { money?: { balance?: number } }[] }[] }>(creds, '/appendix/user_data');
+    const r = await dfs<{ tasks?: { result?: { money?: { balance?: number } }[] }[] }>({ creds, tenantId: null }, '/appendix/user_data');
     const balance = r.tasks?.[0]?.result?.[0]?.money?.balance;
     return { ok: true, detail: balance !== undefined ? `Saldo: ${balance} $` : 'Conectada' };
   } catch (e) {
@@ -140,7 +208,7 @@ export async function testDataForSeo(creds: Record<string, string>): Promise<{ o
 }
 
 export async function dataForSeoSerp(tenantId: string, keyword: string, location: string, language: string, depth: number, onCost?: (usd: number) => Promise<void>): Promise<string> {
-  const creds = readCredentials(await getIntegration(tenantId, 'dataforseo'));
+  const creds = await dfsAuth(tenantId);
   type Item = { type: string; rank_absolute: number; title?: string; url?: string; domain?: string };
   const r = await dfs<{ cost?: number; tasks?: { result?: { items?: Item[]; se_results_count?: number }[] }[] }>(creds, '/serp/google/organic/live/advanced', [
     { keyword, location_name: location, language_code: language, depth }
@@ -153,7 +221,7 @@ export async function dataForSeoSerp(tenantId: string, keyword: string, location
 
 /** SERP estructurada (orgánico y paquete local) para la fuente de búsquedas del núcleo (registerSerpSource, Hito 2 SEO). */
 export async function dataForSeoSerpResult(tenantId: string, q: { keyword: string; location: string; language: string; depth?: number }): Promise<SerpResult> {
-  const creds = readCredentials(await getIntegration(tenantId, 'dataforseo'));
+  const creds = await dfsAuth(tenantId);
   type Item = { type: string; rank_absolute: number; rank_group?: number; title?: string; description?: string; url?: string; domain?: string; rating?: { value?: number; votes_count?: number } | null; items?: Item[] };
   const r = await dfs<{ cost?: number; tasks?: { result?: { items?: Item[] }[] }[] }>(creds, '/serp/google/organic/live/advanced', [
     { keyword: q.keyword.slice(0, 200), location_name: q.location, language_code: q.language, depth: Math.min(q.depth ?? 20, 50) }
@@ -183,7 +251,7 @@ export async function dataForSeoSerpResult(tenantId: string, q: { keyword: strin
 type DfsTask<R> = { id?: string; status_code?: number; status_message?: string; cost?: number; data?: { tag?: string }; result?: R[] | null };
 
 export async function dataForSeoPostTasks(tenantId: string, tasks: import('@/lib/core/capabilities').SerpTaskInput[]): Promise<import('@/lib/core/capabilities').SerpTaskPosted[]> {
-  const creds = readCredentials(await getIntegration(tenantId, 'dataforseo'));
+  const creds = await dfsAuth(tenantId);
   const out: import('@/lib/core/capabilities').SerpTaskPosted[] = [];
   for (let i = 0; i < tasks.length; i += 100) {
     const batch = tasks.slice(i, i + 100);
@@ -228,7 +296,7 @@ export function summarizeSerpItems(items: SerpItem[]): Extract<import('@/lib/cor
 }
 
 export async function dataForSeoGetTask(tenantId: string, id: string): Promise<import('@/lib/core/capabilities').SerpTaskResult> {
-  const creds = readCredentials(await getIntegration(tenantId, 'dataforseo'));
+  const creds = await dfsAuth(tenantId);
   const r = await dfs<{ tasks?: DfsTask<{ items?: SerpItem[] }>[] }>(creds, `/serp/google/organic/task_get/advanced/${encodeURIComponent(id)}`);
   const t = r.tasks?.[0];
   if (!t) return { status: 'error', error: 'sin respuesta' };
@@ -259,7 +327,7 @@ export function summarizeMapsItems(items: MapsRaw[]): import('@/lib/core/capabil
 }
 
 export async function dataForSeoPostMapsTasks(tenantId: string, tasks: { keyword: string; coordinate: string; language: string; tag: string }[]): Promise<import('@/lib/core/capabilities').SerpTaskPosted[]> {
-  const creds = readCredentials(await getIntegration(tenantId, 'dataforseo'));
+  const creds = await dfsAuth(tenantId);
   const out: import('@/lib/core/capabilities').SerpTaskPosted[] = [];
   for (let i = 0; i < tasks.length; i += 100) {
     const batch = tasks.slice(i, i + 100);
@@ -277,7 +345,7 @@ export async function dataForSeoPostMapsTasks(tenantId: string, tasks: { keyword
 }
 
 export async function dataForSeoGetMapsTask(tenantId: string, id: string): Promise<import('@/lib/core/capabilities').MapsTaskResult> {
-  const creds = readCredentials(await getIntegration(tenantId, 'dataforseo'));
+  const creds = await dfsAuth(tenantId);
   const r = await dfs<{ tasks?: DfsTask<{ items?: MapsRaw[] }>[] }>(creds, `/serp/google/maps/task_get/advanced/${encodeURIComponent(id)}`);
   const t = r.tasks?.[0];
   if (!t) return { status: 'error', error: 'sin respuesta' };
@@ -293,7 +361,7 @@ export async function dataForSeoLocations(tenantId: string, country: string): Pr
   const cache = (G_LOC.__kijuDfsLocations ??= new Map());
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < 86_400_000) return hit.list;
-  const creds = readCredentials(await getIntegration(tenantId, 'dataforseo'));
+  const creds = await dfsAuth(tenantId);
   const r = await dfs<{ tasks?: DfsTask<{ location_name: string; location_type: string }>[] }>(creds, `/serp/google/locations/${encodeURIComponent(key)}`);
   const list = (r.tasks?.[0]?.result ?? []).map((x) => ({ name: x.location_name, type: x.location_type }));
   cache.set(key, { at: Date.now(), list });
@@ -337,7 +405,7 @@ type CostError = Error & { costUsd?: number };
 const costError = (msg: string, cost: number): CostError => Object.assign(new Error(msg.slice(0, 300)), { costUsd: cost });
 
 export async function dataForSeoAiAnswer(tenantId: string, q: { assistant: import('@/lib/core/capabilities').AiAnswerAssistant; question: string; language: string; location?: string | null }): Promise<import('@/lib/core/capabilities').AiAnswer> {
-  const creds = readCredentials(await getIntegration(tenantId, 'dataforseo'));
+  const creds = await dfsAuth(tenantId);
   const question = q.question.slice(0, 480);
   const lang = q.language === 'ca' && q.assistant === 'google_ai' ? 'es' : q.language;
   let path: string;
@@ -365,7 +433,7 @@ export async function dataForSeoAiAnswer(tenantId: string, q: { assistant: impor
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 export async function dataForSeoLinkSummary(tenantId: string, domain: string): Promise<{ summary: import('@/lib/core/capabilities').LinkSummary; costUsd: number }> {
-  const creds = readCredentials(await getIntegration(tenantId, 'dataforseo'));
+  const creds = await dfsAuth(tenantId);
   type Res = { backlinks?: number; referring_domains?: number; rank?: number; backlinks_spam_score?: number; info?: { target_spam_score?: number } };
   const r = await dfs<{ cost?: number; tasks?: DfsTask<Res>[] }>(creds, '/backlinks/summary/live', [{ target: domain, include_subdomains: true, backlinks_status_type: 'live', rank_scale: 'one_hundred' }]);
   const t = r.tasks?.[0];
@@ -376,7 +444,7 @@ export async function dataForSeoLinkSummary(tenantId: string, domain: string): P
 }
 
 export async function dataForSeoLinkIntersection(tenantId: string, targets: string[], exclude: string[], limit: number): Promise<{ domains: { domain: string; rank: number | null; linksTo: string[] }[]; costUsd: number }> {
-  const creds = readCredentials(await getIntegration(tenantId, 'dataforseo'));
+  const creds = await dfsAuth(tenantId);
   const tg = Object.fromEntries(targets.slice(0, 20).map((d, i) => [String(i + 1), d]));
   type Item = Record<string, { domain?: string; rank?: number } | undefined>;
   const r = await dfs<{ cost?: number; tasks?: DfsTask<{ items?: Item[] | null }>[] }>(creds, '/backlinks/domain_intersection/live', [
@@ -395,7 +463,7 @@ export async function dataForSeoLinkIntersection(tenantId: string, targets: stri
 }
 
 export async function dataForSeoLinkNewLost(tenantId: string, domain: string, fromYmd: string): Promise<{ months: { month: string; newDomains: number; lostDomains: number }[]; costUsd: number }> {
-  const creds = readCredentials(await getIntegration(tenantId, 'dataforseo'));
+  const creds = await dfsAuth(tenantId);
   type Res = { items?: { date?: string; new_referring_domains?: number; lost_referring_domains?: number }[] | null };
   const r = await dfs<{ cost?: number; tasks?: DfsTask<Res>[] }>(creds, '/backlinks/timeseries_new_lost_summary/live', [{ target: domain, date_from: fromYmd, group_range: 'month', include_subdomains: true }]);
   const t = r.tasks?.[0];
@@ -405,7 +473,7 @@ export async function dataForSeoLinkNewLost(tenantId: string, domain: string, fr
 }
 
 export async function dataForSeoReferringDomains(tenantId: string, domain: string, limit: number): Promise<{ domains: string[]; total: number | null; costUsd: number }> {
-  const creds = readCredentials(await getIntegration(tenantId, 'dataforseo'));
+  const creds = await dfsAuth(tenantId);
   type Res = { total_count?: number; items?: { domain?: string }[] | null };
   const r = await dfs<{ cost?: number; tasks?: DfsTask<Res>[] }>(creds, '/backlinks/referring_domains/live', [{ target: domain, include_subdomains: true, limit: Math.min(Math.max(limit, 1), 1000), backlinks_status_type: 'live' }]);
   const t = r.tasks?.[0];
@@ -415,19 +483,43 @@ export async function dataForSeoReferringDomains(tenantId: string, domain: strin
   return { domains: (res?.items ?? []).map((x) => String(x.domain ?? '').replace(/^www\./, '')).filter(Boolean), total: num(res?.total_count), costUsd: cost };
 }
 
-/** Volumen mensual medio (Google Ads) de hasta 1000 búsquedas, con su coste. */
+/**
+ * Volumen mensual medio (Google Ads) de hasta 1000 búsquedas, con su coste. El mapa va por la búsqueda ORIGINAL en
+ * minúsculas (la que tiene quien llama). Se pide la versión limpia (keyword-rules.ts); las que no caben no se piden y no
+ * salen en el mapa (sin dato). Si DataForSEO rechaza una concreta (40501), se quita y se reintenta, como mucho 2 veces.
+ */
 export async function dataForSeoVolumes(tenantId: string, keywords: string[], location: string, language: string): Promise<{ volumes: Map<string, number | null>; costUsd: number }> {
-  const creds = readCredentials(await getIntegration(tenantId, 'dataforseo'));
+  const creds = await dfsAuth(tenantId);
   type Res = { keyword: string; search_volume: number | null };
-  const r = await dfs<{ cost?: number; tasks?: DfsTask<Res>[] }>(creds, '/keywords_data/google_ads/search_volume/live', [{ keywords: keywords.slice(0, 1000), location_name: location, language_code: language }]);
-  const t = r.tasks?.[0];
-  if (t && t.status_code !== 20000) throw new Error(`DataForSEO volumen: ${t.status_code} ${t.status_message ?? ''}`);
-  return { volumes: new Map((t?.result ?? []).map((x) => [x.keyword.toLowerCase(), x.search_volume])), costUsd: typeof r.cost === 'number' ? r.cost : 0 };
+  const prepared = keywords.slice(0, 1000).map((orig) => ({ orig, clean: cleanKeyword(orig) })).filter((p) => !keywordIssue(p.clean));
+  let send = [...new Set(prepared.map((p) => p.clean))];
+  let costUsd = 0;
+  let result: Res[] = [];
+  for (let attempt = 0; send.length; attempt++) {
+    const r = await dfs<{ cost?: number; tasks?: DfsTask<Res>[] }>(creds, '/keywords_data/google_ads/search_volume/live', [{ keywords: send, location_name: location, language_code: language }]);
+    costUsd += typeof r.cost === 'number' ? r.cost : 0;
+    const t = r.tasks?.[0];
+    if (t && t.status_code !== 20000) {
+      const bad = t.status_code === 40501 ? keywordInError(t.status_message ?? '') : null;
+      const badClean = bad ? cleanKeyword(bad).toLowerCase() : null;
+      if (attempt < 2 && badClean && send.some((k) => k.toLowerCase() === badClean)) {
+        send = send.filter((k) => k.toLowerCase() !== badClean);
+        continue;
+      }
+      throw new Error(`DataForSEO volumen: ${t.status_code} ${t.status_message ?? ''}`);
+    }
+    result = t?.result ?? [];
+    break;
+  }
+  const byClean = new Map(result.map((x) => [x.keyword.toLowerCase(), x.search_volume]));
+  const volumes = new Map<string, number | null>();
+  for (const p of prepared) if (byClean.has(p.clean.toLowerCase())) volumes.set(p.orig.toLowerCase(), byClean.get(p.clean.toLowerCase()) ?? null);
+  return { volumes, costUsd };
 }
 
 /** Ideas de búsquedas (Google Ads keywords_for_keywords, en directo, unos 0,09 $ por tarea), sin socios de búsqueda. */
 export async function dataForSeoKeywordIdeas(tenantId: string, seeds: string[], location: string, language: string): Promise<{ ideas: KeywordIdea[]; costUsd: number }> {
-  const creds = readCredentials(await getIntegration(tenantId, 'dataforseo'));
+  const creds = await dfsAuth(tenantId);
   type Res = { keyword: string; search_volume: number | null; cpc: number | null; competition: string | null; monthly_searches?: { year: number; month: number; search_volume: number | null }[] | null };
   const r = await dfs<{ cost?: number; tasks?: DfsTask<Res>[] }>(creds, '/keywords_data/google_ads/keywords_for_keywords/live', [
     { keywords: seeds.slice(0, 20).map((x) => x.slice(0, 80)), location_name: location, language_code: language, search_partners: false, sort_by: 'search_volume' }
@@ -503,7 +595,7 @@ export function normalizeBusinessInfo(x: DfsBiz | null | undefined): import('@/l
 }
 
 export async function dataForSeoBusinessInfo(tenantId: string, q: { keyword: string; location: string; language: string }): Promise<{ info: import('@/lib/core/capabilities').BusinessInfo | null; costUsd: number }> {
-  const creds = readCredentials(await getIntegration(tenantId, 'dataforseo'));
+  const creds = await dfsAuth(tenantId);
   const r = await dfs<{ cost?: number; tasks?: DfsTask<{ items?: DfsBiz[] }>[] }>(creds, '/business_data/google/my_business_info/live', [{ keyword: q.keyword.slice(0, 200), location_name: q.location, language_code: q.language }]);
   const t = r.tasks?.[0];
   const cost = typeof t?.cost === 'number' ? t.cost : typeof r.cost === 'number' ? r.cost : 0.0054;
@@ -514,9 +606,12 @@ export async function dataForSeoBusinessInfo(tenantId: string, q: { keyword: str
 }
 
 export async function dataForSeoVolume(tenantId: string, keywords: string[], location: string, language: string, onCost?: (usd: number) => Promise<void>): Promise<string> {
-  const creds = readCredentials(await getIntegration(tenantId, 'dataforseo'));
+  const creds = await dfsAuth(tenantId);
   type Res = { keyword: string; search_volume: number | null; competition: string | null; cpc: number | null };
-  const r = await dfs<{ cost?: number; tasks?: { result?: Res[] }[] }>(creds, '/keywords_data/google_ads/search_volume/live', [{ keywords: keywords.slice(0, 100), location_name: location, language_code: language }]);
+  // Misma limpieza que dataForSeoVolumes: una búsqueda con símbolos no tumba la consulta de la herramienta del agente.
+  const send = [...new Set(keywords.slice(0, 100).map(cleanKeyword).filter((k) => !keywordIssue(k)))];
+  if (!send.length) return 'Ninguna de esas búsquedas la admite Google Ads (más de 10 palabras o de 80 caracteres).';
+  const r = await dfs<{ cost?: number; tasks?: { result?: Res[] }[] }>(creds, '/keywords_data/google_ads/search_volume/live', [{ keywords: send, location_name: location, language_code: language }]);
   if (onCost && typeof r.cost === 'number' && r.cost > 0) await onCost(r.cost).catch(() => undefined);
   const rows = r.tasks?.[0]?.result ?? [];
   await markIntegration(tenantId, 'dataforseo', true);
