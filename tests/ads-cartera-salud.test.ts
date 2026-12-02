@@ -4,27 +4,34 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { accountHealth, type HealthInput } from '@/lib/ads/cartera-health';
 
-const ok: HealthInput = { checked: true, urgentFindings: 0, openFindings: 0, measurement: 'sana', paceRatio: 1.02, reviewOverdue: false, cpl: { kind: 'cpl', value: 9, ratio: 0.8, unchecked: false } };
+const ok: HealthInput = { checked: true, urgentFindings: 0, decideFindings: 0, measurement: 'sana', paceRatio: 1.02, paceReliable: true, paceBand: 0.1, reviewOverdue: false, noLeads: false, cpl30: 9, conv30: 20, target: { value: 10, kind: 'acordado' } };
 
 describe('Ads E8 · salud de la cuenta', () => {
   it('bien: nada que decir', () => {
     expect(accountHealth(ok)).toEqual({ level: 'bien', label: 'Bien', tone: 'good', reasons: [] });
   });
-  it('mal: urgente, medición rota, gasto sin leads o CPL más de un 15 % por encima; los motivos dicen cuál', () => {
-    expect(accountHealth({ ...ok, urgentFindings: 1, openFindings: 1 }).level).toBe('mal');
+  it('mal: urgente, medición rota, gasto sin leads o CPL más de un 15 % sobre el objetivo pactado; los motivos dicen cuál', () => {
+    expect(accountHealth({ ...ok, urgentFindings: 1 }).level).toBe('mal');
     expect(accountHealth({ ...ok, measurement: 'rota' }).reasons).toEqual(['la medición está rota']);
-    expect(accountHealth({ ...ok, cpl: { kind: 'sin_leads', spent: 300 } }).reasons).toEqual(['gasta sin leads en 30 días']);
-    expect(accountHealth({ ...ok, cpl: { kind: 'cpl', value: 13, ratio: 1.3, unchecked: false } }).reasons[0]).toBe('CPL un 30 % por encima del objetivo');
+    expect(accountHealth({ ...ok, noLeads: true, cpl30: null, conv30: 0 }).reasons).toEqual(['gasta sin leads en 30 días']);
+    expect(accountHealth({ ...ok, cpl30: 13 }).reasons[0]).toBe('CPL un 30 % por encima del objetivo');
   });
-  it('sin comprobar no es bien, aunque no haya nada abierto', () => {
-    const h = accountHealth({ ...ok, checked: false, cpl: { kind: 'no_comprobado', spent: 0 } });
-    expect(h.level).toBe('sin_comprobar');
-    expect(h.reasons[0]).toMatch(/faltan datos al día/);
+  it('revisor: el CPL no da «Mal» frente a la línea base, con pocas conversiones, sin comprobar ni con objetivo provisional', () => {
+    expect(accountHealth({ ...ok, cpl30: 13, target: { value: 10, kind: 'linea_base' } }).level).toBe('bien');
+    expect(accountHealth({ ...ok, cpl30: 40, conv30: 2 }).level).toBe('bien'); // 2 conversiones: ruido
+    expect(accountHealth({ ...ok, cpl30: 13, checked: false }).level).toBe('sin_comprobar');
+    expect(accountHealth({ ...ok, cpl30: 13, target: { value: 10, kind: 'provisional' } })).toMatchObject({ level: 'vigilar', reasons: ['CPL un 30 % por encima del objetivo provisional'] });
   });
-  it('vigilar: por decidir, ritmo desviado más de un 10 %, CPL algo alto o revisión vencida', () => {
-    const h = accountHealth({ ...ok, openFindings: 2, paceRatio: 0.8, reviewOverdue: true, cpl: { kind: 'cpl', value: 10.5, ratio: 1.05, unchecked: false } });
+  it('sin comprobar no es bien: sin datos al día o sin saber si la medición funciona', () => {
+    expect(accountHealth({ ...ok, checked: false }).reasons[0]).toMatch(/faltan datos al día/);
+    expect(accountHealth({ ...ok, measurement: 'sin_evaluar' })).toMatchObject({ level: 'sin_comprobar', reasons: ['no se sabe si la medición funciona'] });
+  });
+  it('vigilar: por decidir, ritmo fuera de la banda del motor (y solo si es fiable) o revisión vencida', () => {
+    const h = accountHealth({ ...ok, decideFindings: 2, paceRatio: 0.8, reviewOverdue: true, cpl30: 10.5 });
     expect(h.level).toBe('vigilar');
-    expect(h.reasons).toEqual(['CPL algo por encima del objetivo', '2 por decidir', 'ritmo del mes −20 %', 'revisión vencida']);
+    expect(h.reasons).toEqual(['CPL un 5 % por encima del objetivo', '2 por decidir', 'ritmo del mes −20 %', 'revisión vencida']);
+    expect(accountHealth({ ...ok, paceRatio: 1.14, paceBand: 0.2 }).level).toBe('bien'); // día 3: banda ±20 %
+    expect(accountHealth({ ...ok, paceRatio: 1.5, paceReliable: false }).level).toBe('bien'); // proyección sin días completos
   });
   it('la tabla la enseña con punto, palabra y motivos (el color nunca va solo) y se puede ordenar por ella', () => {
     const t = readFileSync(join(process.cwd(), 'app/(dashboard)/dashboard/ads/cartera/cartera-table.tsx'), 'utf8');

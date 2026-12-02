@@ -30,7 +30,8 @@ type Key = CarteraSortKey;
 const ACTOR: Record<string, string> = { agencia: 'agencia', cliente: 'cliente', google: 'Google', herramienta: 'herramienta', desconocido: NONE };
 const MEAS_ORDER: Record<PortfolioRow['measurement'], number> = { rota: 0, no_comprobado: 1, sin_evaluar: 2, sin_datos: 3, sana: 4 };
 const money = (v: number | null, cur: string | null) => fmtMoney(v, cur);
-const healthOf = (r: PortfolioRow) => accountHealth({ checked: r.checked, urgentFindings: r.urgentFindings, openFindings: r.openFindings, measurement: r.measurement, paceRatio: r.paceRatio, reviewOverdue: r.reviewOverdue, cpl: cplCell(r) });
+const healthOf = (r: PortfolioRow) =>
+  accountHealth({ checked: r.checked, urgentFindings: r.urgentFindings, decideFindings: r.decideFindings, measurement: r.measurement, paceRatio: r.paceRatio, paceReliable: r.paceComplete && !r.pacePending, paceBand: r.paceBand, reviewOverdue: r.reviewOverdue, noLeads: r.cost30 > 0 && r.conv30 === 0, cpl30: r.cpl30, conv30: r.conv30, target: r.target });
 const DOT = { mal: 'bg-destructive', sin_comprobar: 'bg-muted-foreground/40', vigilar: 'bg-warning-strong', bien: 'bg-success' } as const;
 
 function value(r: PortfolioRow, k: Key): string | number {
@@ -242,7 +243,14 @@ export function CarteraTable({ rows, shares = {} }: { rows: PortfolioRow[]; /** 
                 <td className="px-3 py-2.5 text-right tabular-nums">
                   <span className={cn(cpl.tone === 'muted' && 'text-muted-foreground', cplTone !== 'none' && cplTone !== 'neutral' && ['font-medium', TONE_TEXT[cplTone]])}>
                     {cpl.text}
-                    {cplTone !== 'none' && TONE_MARK[cplTone] && <span className="ml-1 text-[10px]" aria-label={cplTone === 'good' ? 'dentro del objetivo' : cplTone === 'warn' ? 'algo por encima' : 'por encima'}>{TONE_MARK[cplTone]}</span>}
+                    {cplTone !== 'none' && TONE_MARK[cplTone] && (
+                      <>
+                        <span className="ml-1 text-[10px]" aria-hidden>
+                          {TONE_MARK[cplTone]}
+                        </span>
+                        <span className="sr-only">{cpl.tone === 'danger' ? ' (sin leads)' : cplTone === 'good' ? ' (dentro del objetivo)' : cplTone === 'warn' ? ' (algo por encima del objetivo)' : ' (por encima del objetivo)'}</span>
+                      </>
+                    )}
                   </span>
                   {cpl.note && <div className="text-xs text-warning-strong">{cpl.note}</div>}
                   <div className="text-xs text-muted-foreground">

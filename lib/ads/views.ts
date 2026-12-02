@@ -9,7 +9,8 @@ import { db } from '@/lib/db/drizzle';
 import { adsBudgets, adsCampaigns } from '@/lib/db/schema';
 import { accountViews, type AdsAccountView } from '@/lib/ads/access';
 import { coverageSummary, type AccountCoverage, type CoverageSummary } from '@/lib/ads/health';
-import { KIND_INFO, MAX_POSTPONES, monthPace, morningCut, nextReviewDate, type FindingKind } from '@/lib/ads/finding-rules';
+import { KIND_INFO, MAX_POSTPONES, monthPace, morningCut, nextReviewDate, paceBand, type FindingKind } from '@/lib/ads/finding-rules';
+import { DEFAULT_THRESHOLDS } from '@/lib/ads/thresholds';
 import { HEALTH_LABEL, responseLabel } from '@/lib/ads/glossary';
 import * as fs from '@/lib/ads/findings-store';
 import { addDays, zonedParts } from '@/lib/ads/rules';
@@ -226,6 +227,10 @@ export type PortfolioRow = {
   measurementNote: string | null;
   openFindings: number;
   urgentFindings: number;
+  /** E8: abiertos que piden una decisión (sin los silenciados ni los urgentes). */
+  decideFindings: number;
+  /** E8: banda del ritmo del motor para hoy (±20 % hasta el día 10, ±15 % hasta el 15, ±10 % después). */
+  paceBand: number;
   lastChange: { at: string; actor: string; email: string | null } | null;
   lastReview: { at: string; by: string | null; note: string | null } | null;
   nextReview: string | null;
@@ -314,6 +319,8 @@ export async function portfolioView(tenantId: string, now: Date = new Date(), on
       measurementNote: m?.reason ?? null,
       openFindings: f.length,
       urgentFindings: f.filter((x) => x.channel === 'interrupcion' && x.status === 'abierto').length,
+      decideFindings: f.filter((x) => x.channel !== 'interrupcion' && x.status === 'abierto').length,
+      paceBand: paceBand(Number(today.slice(8, 10)), DEFAULT_THRESHOLDS),
       lastChange: ch ? { at: ch.changeAt.toISOString(), actor: ch.actorClass, email: ch.userEmail } : null,
       lastReview: rv ? { at: rv.reviewedAt.toISOString(), by: rv.reviewer, note: rv.note } : null,
       nextReview,
