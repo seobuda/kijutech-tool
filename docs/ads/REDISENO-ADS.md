@@ -288,3 +288,33 @@ reales.
 
 **Siguiente paso del protocolo:** auditar D′ con la misma vara antes de construir (paso 4), porque añade una migración
 (prompt y tabla de historial) y un gasto de IA nuevo.
+
+### 10.2 Segunda auditoría Opus (de D′): «construir D′ con cambios»
+
+**Cambios obligatorios si se construye D′:**
+1. **Cifras por referencia, no por «bolsa de números».** El paquete numera cada cifra con su etiqueta
+   (`[c12] CPL de la cuenta · 30 días cerrados · 23,50 €`) y el modelo escribe `{c12}`; el código pone el valor. Un dígito
+   fuera de una referencia marca la respuesta «sin verificar». Los nombres también van por referencia (`{n3}`): eso corta la
+   inyección y los enlaces.
+2. **Diferencias y porcentajes ya calculados** en el paquete: el modelo no calcula.
+3. **`lib/ads/expert-package.ts`** puro y probado, que saque la lógica de `porque/page.tsx` y `resumen-top.tsx` (hueco de
+   días, «mixed», `withheld`), para no tener dos verdades. Cada bloque lleva su propio periodo y lo que falta dice por qué.
+4. **Planificación en el paquete** (`planView`: candidatas con umbral). Sin regla, «¿qué pauso?» se niega.
+5. **Sin esperar dentro de la acción:** guardar la pregunta como pendiente, lanzar la llamada sin esperar (patrón
+   `startPromptEval`) y que la pantalla consulte. Tabla `ads_*` de preguntas, necesaria para el límite por persona, el
+   «sin verificar» y la recarga, con purga. No se reenvía el historial.
+6. **Puerta** con candado por usuario y las preguntas pendientes contadas. El chat usa como mucho el 50 % del tope. El
+   examen se ata a la versión del paquete.
+7. **Llamada** con `effort: 'low'` y `maxTokens` explícito. Correos fuera antes de montar el paquete, porque
+   `ai_jobs.input` guarda la entrada.
+
+**Directiva de IA (CLAUDE.md), a decidir con Enric antes de construir:**
+- **Modelo:** explicar cifras ya calculadas es seleccionar y redactar, no planificar. Probablemente basta **Haiku 5.5**
+  (unos 0,002 $ por pregunta frente a 0,03-0,06 $ con Sonnet, con precios de reserva sin verificar), y es más rápido.
+  Propuesta: examinar con los dos y quedarse con Haiku si pasa las mismas comprobaciones críticas.
+- **Alternativa nueva, un enrutador:** Haiku solo clasifica la pregunta («¿por qué cambia el CPL?», «palabras que gastan
+  sin convertir»…) y el código abre la vista o la regla que ya existe («¿por qué?», Rendimiento ordenado, planificación).
+  No inventa cifras y cuesta casi nada. D′ queda para lo que el enrutador no reconozca. Propuesta: enrutador primero (v1) y
+  D′ después, con las preguntas reales de Eury registradas.
+
+**Estado:** E9 en espera de esa decisión. Lo demás del rediseño (E0-E8) está construido.
