@@ -138,3 +138,67 @@ Sonda de compatibilidad en producción sobre la cuenta real CentrosDym (691-696-
   lectura de sus datos queda por comprobar con una cuenta que los tenga.
 - La cuenta real ya descarga datos (gasto, leads, CPL, cuota) y aparecen en Cartera y en la ficha.
 Pendiente de la Fase 0: cuadrar a mano 3-4 cifras de la ficha con la interfaz de Google Ads (lo hace Enric o Eury en 5 min).
+
+## 9. Cambios tras la auditoría de Fable 5.2 (2 dic 2026) — mandan sobre lo anterior
+
+Veredicto de Fable: con la guía tal cual saldría un 6-7, no un 8-9. Se adopta todo lo siguiente.
+
+**Presentación de cifras (hecho en E2 v2):**
+- Solo se colorean los **resultados** (conversiones, CPL, tasa de conversión) y frente a objetivo o ritmo. El **diagnóstico**
+  (impresiones, clics, CTR, CPC, cuotas, parte superior, QS) va neutro y se explica con una **lectura** en frase (se reutiliza
+  `shareReading` de `lib/ads/share.ts`; las del QS y la tasa, en reglas puras sin IA).
+- Ratios y cuotas se comparan en **puntos**; cada métrica tiene **base mínima** y **umbral de ruido** («dentro de lo normal»);
+  sin comparación si el periodo tiene días sin datos o en curso (`withheld`). Periodos cerrados y maduros por defecto; el
+  tramo inmaduro del mini gráfico, punteado.
+- Se reutiliza lo que el módulo ya tenía bien: CSV seguro (`datos-csv.ts`, neutraliza fórmulas), cuotas con los centinelas
+  de Google (`formatShare`), estados del CPL (`cpl-display.ts`: «sin leads · X € gastados» es lo peor, no un «—»).
+- El color nunca es la única señal (flecha, signo o texto). Enlaces con `text-brand` (en oscuro `text-primary` es casi blanco).
+- `PerfTable` con columnas **declarativas** (se usa desde páginas de servidor), primera celda enlazable (teclado), tope de 200
+  filas + «ver todas», totales de ratios recalculados (nunca sumados). Se quita el `DualLineChart`: se reutiliza `DailyChart`.
+
+**Estructura (sustituye a §5):**
+- Pestañas de la cuenta: **Resumen** (Estado · Revisión) · **Rendimiento** (absorbe Datos como «por días/horas» y Términos
+  como nivel) · Planificación · Mes · Acuerdo. Menos pestañas, no más.
+- «¿Por qué?» **no es pestaña**: es un enlace junto a cada variación y cada fila, con la pregunta ya rellena (una pestaña en
+  blanco es un lienzo de experto; Eury necesita la pregunta hecha).
+- **«Qué hacer» arriba** (no en una columna derecha que cae al final en un portátil); contenedor ancho propio de Ads sin tocar
+  `PageContainer`; consultas de contenedor en vez de puntos de corte de ventana.
+- **Ritmo del mes** (gasto frente a presupuesto y proyección) en la tira de cifras: es la comprobación diaria número uno.
+- Fuera: carrusel de «ideas rápidas» (vanidad sin acción) y rachas o «revisadas hoy» (incentivan descartar) → «quedan N · al día».
+- **Cerrar el ciclo**: «Lo arreglo yo» se comprueba después contra el historial de cambios («visto en el historial» / «no
+  vemos el cambio»); cambios marcados sobre el gráfico diario; enlaces profundos al elemento en Google Ads.
+- Estado en la URL (periodo, comparación, nivel, orden, fila abierta `?fila=`), también al cambiar de pestaña.
+- Textos propios, no calcados de Optmyzr (nada de «Lo que encontramos», «qué lo empujó / qué lo tiró», «Ideas rápidas»,
+  rótulos PERSPECTIVAS/SEGMENTOS): «Qué pasa · Por qué importa · Qué hacer · Dónde»; «Lo que más ayudó / Lo que más restó».
+
+**Estados (nuevo, obligatorio en cada panel):** esqueleto con su forma (`Suspense` por panel), error por panel sin tumbar la
+página, y cinco vacíos distintos: sin dato · no comprobado · no aplica (PMax) · aún no descargado · cuenta nueva.
+Panel lateral sobre `Dialog` de radix (ya instalado), a pantalla completa en móvil (los avisos llegan por Telegram).
+
+**Datos nuevos (sustituye a §6):** hechos diarios tipados (`ads_daily_ad_group`, `ads_daily_keyword`, `ads_daily_ad`, solo
+filas con impresiones, descarga incremental de pocos días, 1 consulta por nivel), tabla de dimensión (texto, concordancia,
+estado; el id de criterio solo es único dentro del grupo), ventana solo para lo no sumable (cuotas, parte superior, como
+`ads_campaign_share`), nada de jsonb para métricas que se ordenan. Clase de cupo propia con tope; 90 días a demanda como
+«fondo». A la sonda, al simulado y al repaso de conversiones tardías. Límites de la API a verificar con la sonda: perdida por
+presupuesto solo existe por campaña; métricas por recurso no sumables; QS nulo con pocas impresiones; cuota por palabra nula en
+cuentas pequeñas (diseñar ese «—» con su explicación). PMax: nivel «grupos de recursos» y estado «no aplica».
+
+**IA:** el resumen de 3 frases se calcula por reglas (`brief-rules.ts`, hecho); la IA queda para el chat, solo cita cifras ya
+calculadas, y si algún día resume, una vez al día tras la descarga, modelo pequeño y caché (presupuesto de IA 80 $/mes).
+
+**Pruebas:** las pruebas de pantallas del despliegue no cubren rutas dinámicas: se añade humo de la ficha (cuenta simulada ×
+3 roles × con datos / sin datos nuevos / PMax). Cada pestaña nueva actualiza `ads-ux-navegacion`, `ads-ficha`, `ads-ux-vistas`
+y las migas.
+
+**Nuevo orden de etapas** (sustituye a §7):
+
+| Etapa | Contenido | Despliegue |
+|---|---|---|
+| E0-E2 | Guía, Fase 0 (68/70), sistema visual v2 | hecho |
+| E3 | Resumen nuevo: «Qué hacer» arriba (`Finding` + `ExplainSheet` con «Qué pasa · Por qué importa · Qué hacer · Dónde»), tira con ritmo, resumen del periodo por reglas, gráfico diario con cambios marcados, campañas con lectura | Tanda 1 (antes, cuadrar 3-4 cifras con Google Ads) |
+| E4 | «¿Por qué?» a nivel de campaña con los datos que ya tenemos (sin cupo nuevo) | — |
+| E5 | Hoy como bandeja, conservando sus vistas y su lógica | Tanda 2 |
+| E6 | Datos nuevos por grupo, palabra, anuncio (migración aditiva) | — |
+| E7 | Rendimiento (con Datos y Términos dentro) y «¿Por qué?» por palabra, dispositivo y red | Tanda 3 |
+| E8 | Cartera densa | Tanda 4 |
+| E9 | Chat experto | Tanda 5 |

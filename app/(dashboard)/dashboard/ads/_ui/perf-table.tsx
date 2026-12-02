@@ -1,12 +1,16 @@
 'use client';
 
-// Rediseño Ads (E2, docs/ads/REDISENO-ADS.md §3-§4): tabla de rendimiento. Una cifra por celda alineada a la derecha,
-// cabecera fija, primera columna fija al desplazar, orden por columna, fila de totales, celdas coloreadas (CPL frente al
-// objetivo, nivel de calidad) y CSV. El «por qué» de una fila no va en la celda: `onRowClick` abre un panel lateral.
+// Rediseño Ads (E2 v2, docs/ads/REDISENO-ADS.md §3 y §9): tabla de rendimiento. Columnas DECLARATIVAS (sin funciones:
+// la usan páginas de servidor), una cifra por celda alineada a la derecha, cabecera y primera columna fijas, orden por
+// columna, fila de totales (los ratios llegan ya recalculados, nunca sumados), color solo en resultados frente al objetivo y
+// en el nivel de calidad, con un signo además del color. La primera celda es un enlace (teclado y lector de pantalla), no
+// un clic en la fila. CSV con el exportador común (neutraliza fórmulas, lib/ads/datos-csv.ts).
 import { useMemo, useState } from 'react';
+import Link from 'next/link';
 import { ArrowDown, ArrowUp, Download } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { formatMetric, toCsv, TONE_SOFT, TONE_TEXT, type MetricKind, type Tone } from '@/lib/ads/metric-rules';
+import { formatMetric, qsTone, targetTone, TONE_MARK, TONE_SOFT, TONE_TEXT, type MetricKind, type Tone } from '@/lib/ads/metric-rules';
+import { toCsv } from '@/lib/ads/datos-csv';
 import { InfoTip } from '../info-tip';
 
 export type PerfColumn = {
@@ -15,11 +19,12 @@ export type PerfColumn = {
   help?: string;
   /** Tipo de cifra; sin tipo, texto (alineado a la izquierda). */
   kind?: MetricKind;
-  /** Color de la celda según su valor (p. ej. CPL frente al objetivo). */
-  tone?: (row: PerfRow) => Tone;
-  /** Contenido propio de la celda (insignias, enlaces). El CSV usa el valor crudo. */
-  render?: (row: PerfRow) => React.ReactNode;
-  /** Ancho mínimo en px. */
+  /** Color de la celda: CPL frente al objetivo de la tabla, o nivel de calidad por tramos. */
+  tone?: 'cplVsTarget' | 'qs';
+  /** Columna de texto cuyo valor enlaza a `row[hrefKey]`. */
+  hrefKey?: string;
+  /** Texto pequeño debajo, desde `row[subKey]` (p. ej. el tipo de campaña). */
+  subKey?: string;
   minWidth?: number;
 };
 
@@ -30,10 +35,11 @@ export function PerfTable({
   rows,
   totals,
   currency,
+  target,
   defaultSort,
   csvName,
-  onRowClick,
   selectedId,
+  maxRows = 200,
   empty = 'No hay datos en este periodo.',
   className
 }: {
@@ -41,32 +47,45 @@ export function PerfTable({
   rows: PerfRow[];
   totals?: Partial<PerfRow> | null;
   currency?: string | null;
+  /** CPL máximo para colorear las columnas `tone: 'cplVsTarget'`. */
+  target?: number | null;
   defaultSort?: { key: string; dir: 'asc' | 'desc' };
   csvName?: string;
-  onRowClick?: (row: PerfRow) => void;
   selectedId?: string | null;
+  /** Tope de filas visibles («ver todas» las muestra). */
+  maxRows?: number;
   empty?: React.ReactNode;
   className?: string;
 }) {
   const [sort, setSort] = useState(defaultSort ?? null);
+  const [all, setAll] = useState(false);
   const sorted = useMemo(() => {
     if (!sort) return rows;
     const dir = sort.dir === 'asc' ? 1 : -1;
-    // Los vacíos van siempre al final, se ordene como se ordene.
     return [...rows].sort((a, b) => {
       const x = a[sort.key];
       const y = b[sort.key];
       if (x == null && y == null) return 0;
-      if (x == null) return 1;
+      if (x == null) return 1; // los vacíos, siempre al final
       if (y == null) return -1;
       return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'es')) * dir;
     });
   }, [rows, sort]);
+  const visible = all ? sorted : sorted.slice(0, maxRows);
+
+  const toneOf = (c: PerfColumn, r: Partial<PerfRow>): Tone => {
+    const v = r[c.key];
+    if (typeof v !== 'number') return 'none';
+    if (c.tone === 'cplVsTarget') return targetTone(v, target, 'max');
+    if (c.tone === 'qs') return qsTone(v);
+    return 'none';
+  };
 
   const download = () => {
     const csv = toCsv(
       columns.map((c) => c.label),
-      sorted.map((r) => columns.map((c) => r[c.key] ?? null))
+      sorted.map((r) => columns.map((c) => r[c.key] ?? null)),
+      columns.map((c) => (c.kind === 'ratio' || c.kind === 'share' ? 4 : 2))
     );
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a');
@@ -76,12 +95,7 @@ export function PerfTable({
     URL.revokeObjectURL(url);
   };
 
-  const cell = (c: PerfColumn, r: Partial<PerfRow>, isTotal = false) => {
-    if (c.render && !isTotal) return c.render(r as PerfRow);
-    const v = r[c.key];
-    if (c.kind) return formatMetric(c.kind, typeof v === 'number' ? v : null, currency);
-    return v ?? '';
-  };
+  const value = (c: PerfColumn, r: Partial<PerfRow>) => (c.kind ? formatMetric(c.kind, typeof r[c.key] === 'number' ? (r[c.key] as number) : null, currency) : (r[c.key] ?? ''));
 
   return (
     <div className={cn('min-w-0', className)}>
@@ -95,7 +109,7 @@ export function PerfTable({
       )}
       <div className="max-h-[70vh] overflow-auto rounded-lg border">
         <table className="w-full border-separate border-spacing-0 text-sm">
-          <thead className="sticky top-0 z-20 bg-muted/95 backdrop-blur">
+          <thead className="sticky top-0 z-20 bg-muted">
             <tr>
               {columns.map((c, i) => {
                 const active = sort?.key === c.key;
@@ -124,44 +138,51 @@ export function PerfTable({
             </tr>
           </thead>
           <tbody>
-            {sorted.length === 0 && (
+            {visible.length === 0 && (
               <tr>
                 <td colSpan={columns.length} className="px-3 py-8 text-center text-sm text-muted-foreground">
                   {empty}
                 </td>
               </tr>
             )}
-            {sorted.map((r) => (
-              <tr
-                key={r.id}
-                onClick={onRowClick ? () => onRowClick(r) : undefined}
-                className={cn('group', onRowClick && 'cursor-pointer', selectedId === r.id && '[&>td]:bg-accent')}
-              >
+            {visible.map((r) => (
+              <tr key={r.id} className={cn('group', selectedId === r.id && '[&>td]:bg-accent')}>
                 {columns.map((c, i) => {
-                  const t = c.tone?.(r) ?? 'none';
+                  const t = toneOf(c, r);
+                  const href = c.hrefKey ? r[c.hrefKey] : null;
+                  const sub = c.subKey ? r[c.subKey] : null;
+                  const colored = t !== 'none' && t !== 'neutral';
                   return (
                     <td
                       key={c.key}
                       className={cn(
-                        'h-10 border-b px-3 tabular-nums group-hover:bg-accent/60',
+                        'h-10 border-b px-3 tabular-nums',
                         c.kind ? 'whitespace-nowrap text-right' : 'text-left',
-                        i === 0 && 'sticky left-0 z-10 bg-card font-medium group-hover:bg-accent',
-                        t !== 'none' && t !== 'neutral' && [TONE_SOFT[t], TONE_TEXT[t], 'font-medium']
+                        i === 0 && 'sticky left-0 z-10 bg-card font-medium',
+                        colored ? [TONE_SOFT[t], TONE_TEXT[t], 'font-medium'] : 'group-hover:bg-accent/60'
                       )}
                     >
-                      {cell(c, r)}
+                      {href ? (
+                        <Link href={String(href)} className="hover:underline focus-visible:underline">
+                          {value(c, r)}
+                        </Link>
+                      ) : (
+                        value(c, r)
+                      )}
+                      {colored && TONE_MARK[t] && <span className="ml-1 text-[10px]" aria-label={t === 'good' ? 'bien' : t === 'warn' ? 'vigilar' : 'mal'}>{TONE_MARK[t]}</span>}
+                      {sub && <span className="block text-xs font-normal text-muted-foreground">{sub}</span>}
                     </td>
                   );
                 })}
               </tr>
             ))}
           </tbody>
-          {totals && sorted.length > 0 && (
-            <tfoot className="sticky bottom-0 z-20 bg-muted/95 backdrop-blur">
+          {totals && visible.length > 0 && (
+            <tfoot className="sticky bottom-0 z-20 bg-muted">
               <tr>
                 {columns.map((c, i) => (
                   <td key={c.key} className={cn('border-t px-3 py-2 text-sm font-semibold tabular-nums', c.kind ? 'text-right' : 'text-left', i === 0 && 'sticky left-0 bg-muted')}>
-                    {i === 0 ? 'Total' : cell(c, totals, true)}
+                    {i === 0 ? 'Total' : c.kind ? value(c, totals) : ''}
                   </td>
                 ))}
               </tr>
@@ -169,6 +190,11 @@ export function PerfTable({
           )}
         </table>
       </div>
+      {!all && sorted.length > maxRows && (
+        <button type="button" onClick={() => setAll(true)} className="mt-2 text-sm font-medium text-brand hover:underline">
+          Ver las {sorted.length} filas
+        </button>
+      )}
     </div>
   );
 }

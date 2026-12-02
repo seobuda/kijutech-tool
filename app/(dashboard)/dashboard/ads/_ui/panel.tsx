@@ -33,7 +33,7 @@ export function Panel({
 }) {
   const foot =
     footer && typeof footer === 'object' && 'href' in (footer as object) ? (
-      <Link href={(footer as { href: string }).href} className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
+      <Link href={(footer as { href: string }).href} className="inline-flex items-center gap-1 text-sm font-medium text-brand hover:underline">
         {(footer as { label: string }).label}
         <ArrowRight className="size-3.5" aria-hidden />
       </Link>
