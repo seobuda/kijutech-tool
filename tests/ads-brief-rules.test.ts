@@ -41,3 +41,13 @@ describe('Ads · resumen del periodo', () => {
     expect(b.find((l) => l.kind === 'accion')?.text).toMatch(/subir presupuesto/);
   });
 });
+
+describe('Ads · resumen del periodo · correcciones del revisor', () => {
+  it('sin dato no es «sin gasto»; con días incompletos no cita variaciones; cuotas con «más del 90 %»', () => {
+    expect(periodBrief({ ...base, cur: { ...base.cur, cost: null }, topFinding: null })[0].text).toMatch(/Sin datos suficientes/);
+    expect(periodBrief({ ...base, withheld: true })[0].text).not.toMatch(/frente al periodo anterior/);
+    const b = periodBrief({ ...base, cur: { ...base.cur, share: 0.9001, rankLost: 0.25 }, topFinding: null });
+    expect(b.find((l) => /Sale en/.test(l.text))?.text).toMatch(/más del 90 %/);
+    expect(periodBrief({ ...base, cur: { ...base.cur, cpl: null } })[0].text).not.toMatch(/—/);
+  });
+});

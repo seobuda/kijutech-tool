@@ -17,6 +17,8 @@ export type BriefInput = {
   topFinding: { title: string; href: string } | null;
   /** Medición rota o sin comprobar (no se afirma nada de leads si la medición falla). */
   measurementOk: boolean | null;
+  /** Algún periodo tiene días sin datos o en curso: no se citan variaciones (como en las tarjetas). */
+  withheld?: boolean;
 };
 
 export type BriefLine = { kind: 'bien' | 'mal' | 'accion' | 'nota'; text: string; href?: string };
@@ -29,19 +31,25 @@ export function periodBrief(i: BriefInput): BriefLine[] {
   if (i.measurementOk === false) {
     out.push({ kind: 'mal', text: 'La medición de conversiones no es fiable ahora mismo: las cifras de leads y CPL pueden estar mal.' });
   }
-  if (!i.cur.cost) {
+  if (i.cur.cost == null) {
+    // Sin dato no es «sin gasto»: no se afirma nada (revisor, 2 dic 2026).
+    out.push({ kind: 'nota', text: 'Sin datos suficientes de los últimos 30 días para resumir la cuenta.' });
+    if (i.topFinding) out.push({ kind: 'accion', text: i.topFinding.title, href: i.topFinding.href });
+    return out;
+  }
+  if (i.cur.cost === 0) {
     out.push({ kind: 'nota', text: 'Sin gasto en el periodo: no hay rendimiento que resumir.' });
     if (i.topFinding) out.push({ kind: 'accion', text: i.topFinding.title, href: i.topFinding.href });
     return out;
   }
 
   // 1. Lo que va bien (lo mejor que se pueda decir con base suficiente).
-  const conv = delta(METRICS.conversions, i.cur.conversions, i.prev?.conversions ?? null);
-  const cpl = delta(METRICS.cpl, i.cur.cpl, i.prev?.cpl ?? null, { base: i.prev?.conversions ?? null });
+  const conv = delta(METRICS.conversions, i.cur.conversions, i.prev?.conversions ?? null, { withheld: i.withheld });
+  const cpl = delta(METRICS.cpl, i.cur.cpl, i.prev?.cpl ?? null, { base: i.prev?.conversions ?? null, withheld: i.withheld });
   const tTone = i.target ? targetTone(i.cur.cpl, i.target.value, 'max') : 'none';
   const good: string[] = [];
   if (i.cur.conversions != null && i.cur.conversions > 0) {
-    good.push(`${formatMetric('decimal', i.cur.conversions)} conversiones a ${m(i.cur.cpl)} de CPL${conv && conv.tone === 'good' && !conv.normal ? ` (${deltaText(conv)} frente al periodo anterior)` : ''}`);
+    good.push(`${formatMetric('decimal', i.cur.conversions)} conversiones${i.cur.cpl != null ? ` a ${m(i.cur.cpl)} de CPL` : ''}${conv && conv.tone === 'good' && !conv.normal ? ` (${deltaText(conv)} frente al periodo anterior)` : ''}`);
   }
   if (tTone === 'good' && i.target) good.push(`por debajo de ${TARGET_LABEL[i.target.kind]} (${m(i.target.value)})`);
   if (good.length && i.measurementOk !== false) out.push({ kind: 'bien', text: capital(good.join(', ')) + '.' });
@@ -59,7 +67,7 @@ export function periodBrief(i: BriefInput): BriefLine[] {
   const lr = i.cur.rankLost ?? 0;
   if (Math.max(lb, lr) >= 0.2 && i.cur.share != null) {
     const why = lb >= lr ? 'por presupuesto (se acaba antes de tiempo)' : 'por ranking (puja o calidad insuficientes)';
-    out.push({ kind: 'mal', text: `Sale en el ${formatMetric('ratio', i.cur.share)} de las búsquedas posibles; pierde el ${formatMetric('ratio', Math.max(lb, lr))} ${why}.` });
+    out.push({ kind: 'mal', text: `Sale en el ${formatMetric('share', i.cur.share)} de las búsquedas posibles; pierde el ${formatMetric('ratio', Math.max(lb, lr))} ${why}.` });
   }
 
   // 3. La acción principal.

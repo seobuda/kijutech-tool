@@ -30,7 +30,10 @@ export function ResumenTop({ d, v }: { d: AccountDetail; v: DatosView | null }) 
   const cur = v?.currency ?? a.currency;
   const t = v?.totals.m ?? null;
   const p = v?.prevTotals?.m ?? null;
-  const withheld = (k: string) => Boolean(v?.deltas?.[k as keyof NonNullable<DatosView['deltas']>]?.withheld);
+  // Con días sin datos o en curso en cualquiera de los dos periodos no se compara NINGUNA cifra (revisor: antes solo las
+  // sumables), ni en las tarjetas ni en las frases.
+  const gap = Boolean(v && (v.totals.daysGap > 0 || (v.prevTotals?.daysGap ?? 0) > 0));
+  const withheld = (_k: string) => gap;
   const series = (k: 'cost' | 'conversions' | 'cpl' | 'convRate' | 'ctr' | 'share') => v?.days.map((x) => (x.m ? (x.m[k] ?? null) : null)) ?? [];
   // Los 2 últimos días aún pueden recibir conversiones (retraso): se dibujan punteados.
   const immature = v ? Math.max(0, v.days.length - 2) : undefined;
@@ -43,10 +46,12 @@ export function ResumenTop({ d, v }: { d: AccountDetail; v: DatosView | null }) 
     prev: p ? { cost: p.cost, conversions: p.conversions, cpl: p.cpl, ctr: p.ctr, cpc: p.cpc } : null,
     target: target ? { value: target.value, kind: target.kind } : null,
     topFinding: top ? { title: top.title, href: `/dashboard/ads/hallazgos/${top.id}` } : null,
-    measurementOk: r ? (r.measurement === 'rota' ? false : r.measurement === 'sana' ? true : null) : null
+    measurementOk: r ? (r.measurement === 'rota' ? false : r.measurement === 'sana' ? true : null) : null,
+    withheld: gap
   });
   // CPL: el texto y el tono de siempre («sin leads · 800 € gastados» es lo peor), frente al objetivo.
-  const cplDisplay = r ? cplText(cplCell(r), (x) => money(x, cur)) : null;
+  // Misma ventana que la tira (30 días cerrados de Datos), conservando si la cuenta está comprobada (revisor).
+  const cplDisplay = r && t ? cplText(cplCell({ checked: r.checked, cpl30: t.cpl, cost30: t.cost, conv30: t.conversions, target: r.target }), (x) => money(x, cur)) : null;
   const cplTone = cplDisplay?.tone === 'danger' ? 'bad' : target ? targetTone(t?.cpl ?? null, target.value, 'max') : 'none';
   const chart: ChartDay[] = (v?.days ?? []).map((x, i) => {
     const prev = v?.prevDays?.[i] ?? null;
@@ -56,6 +61,7 @@ export function ResumenTop({ d, v }: { d: AccountDetail; v: DatosView | null }) 
 
   return (
     <div className="space-y-4">
+      {v ? (
       <Panel
         title="En pocas palabras"
         help="Lo que va bien, lo que falla y qué hacer, calculado con las cifras de la cuenta (sin inventar nada: si falta un dato, no se afirma)."
@@ -84,6 +90,9 @@ export function ResumenTop({ d, v }: { d: AccountDetail; v: DatosView | null }) 
           </p>
         )}
       </Panel>
+      ) : (
+        <p className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">No se han podido leer las cifras de los últimos 30 días. El resto de la ficha sigue abajo.</p>
+      )}
 
       {v && t ? (
         <MetricStrip>
