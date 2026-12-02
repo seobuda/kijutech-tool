@@ -83,13 +83,22 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
 
       {v.state === 'sin_descargar' ? (
         <p className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">
-          Los grupos, las palabras clave y los anuncios se descargan una vez al día, en la pasada de mediodía. La primera trae los últimos 30 días: vuelve después de esa pasada. Mientras tanto, las campañas sí están.
+          {v.levelError
+            ? `La última descarga de ${PERF_LEVEL_LABEL[level].toLowerCase()} falló (${v.levelError}); se vuelve a intentar en la pasada de mediodía. Mientras tanto, las campañas sí están.`
+            : 'Los grupos, las palabras clave y los anuncios se descargan una vez al día, en la pasada de mediodía. La primera trae los últimos 30 días: vuelve después de esa pasada. Mientras tanto, las campañas sí están.'}
         </p>
       ) : v.state === 'solo_pmax' ? (
         <p className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">
           Esta cuenta solo tiene campañas de Máximo rendimiento: no tienen grupos de anuncios ni palabras clave que desglosar (Google decide dónde y con qué sale). Mira las campañas.
         </p>
       ) : (
+        <>
+        {(v.coverageFrom || v.lastDay) && (
+          <p role="status" className="rounded-xl border bg-warning-soft px-4 py-3 text-sm text-warning-strong">
+            {v.coverageFrom && `Hay datos de ${PERF_LEVEL_LABEL[level].toLowerCase()} desde el ${day(v.coverageFrom)} (se empezaron a descargar entonces): el periodo pedido empieza antes, así que las cifras no cuadran con las de Campañas del mismo periodo. `}
+            {v.lastDay && `La última descarga buena es del ${day(v.lastDay)}: faltan los días siguientes.`}
+          </p>
+        )}
         <Panel
           title={PERF_LEVEL_LABEL[level]}
           help="Cada fila suma los días del periodo; los porcentajes se recalculan de las sumas. Las columnas «(30 d)» son la foto de los últimos 30 días que da Google, porque no se pueden sumar por días. Pulsa una cabecera para ordenar."
@@ -98,6 +107,7 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
               {day(v.from)} – {day(v.to)}
               {v.target ? ` · CPL máximo ${money(v.target, v.currency)}` : ' · sin CPL máximo pactado'}
               {v.shareDay ? ` · cuotas del ${day(v.shareDay)}` : ''}
+              {v.qsDay ? ` · nivel de calidad del ${day(v.qsDay)}` : ''}
             </span>
           }
           bodyClassName="px-0 pb-0 sm:px-4 sm:pb-4"
@@ -113,6 +123,7 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
             empty={level === 'campanas' ? 'Ninguna campaña con impresiones en este periodo.' : 'Nada con impresiones en este periodo.'}
           />
         </Panel>
+        </>
       )}
     </PageContainer>
   );

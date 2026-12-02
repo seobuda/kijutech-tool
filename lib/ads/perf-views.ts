@@ -27,6 +27,14 @@ export type PerfView = {
   totals: PerfViewRow | null;
   /** Día de la foto de 30 días de las cuotas (null: aún no hay). */
   shareDay: string | null;
+  /** Revisor E7: grupos, palabras y anuncios solo existen desde su primera descarga (30 días como mucho). Si el periodo pedido
+   *  empieza antes, el primer día con datos; si el nivel se quedó atrás, su último día bueno. null = cubre el periodo. */
+  coverageFrom: string | null;
+  lastDay: string | null;
+  /** Error de la última descarga de este nivel (con «sin_descargar»). */
+  levelError: string | null;
+  /** Día de la foto del nivel de calidad más reciente (palabras). */
+  qsDay: string | null;
 };
 
 const n = (v: unknown) => {
@@ -56,7 +64,7 @@ export async function perfView(tenantId: string, accountId: string, q: { level: 
   const target = goal?.cplMax ? Number(goal.cplMax) : null;
   const camps = await db.select({ id: adsCampaigns.id, nativeId: adsCampaigns.nativeId, name: adsCampaigns.name, channel: adsCampaigns.channelType, status: adsCampaigns.status }).from(adsCampaigns).where(and(eq(adsCampaigns.tenantId, tenantId), eq(adsCampaigns.accountId, accountId)));
   const campName = new Map(camps.map((c) => [c.nativeId, c.name ?? c.nativeId]));
-  const base = { accountId, currency: acc.currency, target, level: q.level, days: q.days, from, to };
+  const base = { accountId, currency: acc.currency, target, level: q.level, days: q.days, from, to, coverageFrom: null, lastDay: null, levelError: null, qsDay: null };
   const totalsOf = (rows: { s: PerfSums }[]) => (rows.length ? ({ id: 'total', ...metricsOf(rows.reduce((t, r) => addPerf(t, r.s), ZERO_PERF)) } as PerfViewRow) : null);
 
   if (q.level === 'campanas') {
@@ -65,8 +73,8 @@ export async function perfView(tenantId: string, accountId: string, q: { level: 
       .from(adsDailyCampaign)
       .where(and(eq(adsDailyCampaign.tenantId, tenantId), eq(adsDailyCampaign.accountId, accountId), gte(adsDailyCampaign.day, from), lte(adsDailyCampaign.day, to)))
       .groupBy(adsDailyCampaign.campaignId);
-    const [snap] = await db.select({ day: max(adsCampaignShare.snapshotDay) }).from(adsCampaignShare).where(and(eq(adsCampaignShare.accountId, accountId), eq(adsCampaignShare.windowDays, 30)));
-    const shares = snap?.day ? await db.select().from(adsCampaignShare).where(and(eq(adsCampaignShare.accountId, accountId), eq(adsCampaignShare.windowDays, 30), eq(adsCampaignShare.snapshotDay, snap.day))) : [];
+    const [snap] = await db.select({ day: max(adsCampaignShare.snapshotDay) }).from(adsCampaignShare).where(and(eq(adsCampaignShare.tenantId, tenantId), eq(adsCampaignShare.accountId, accountId), eq(adsCampaignShare.windowDays, 30)));
+    const shares = snap?.day ? await db.select().from(adsCampaignShare).where(and(eq(adsCampaignShare.tenantId, tenantId), eq(adsCampaignShare.accountId, accountId), eq(adsCampaignShare.windowDays, 30), eq(adsCampaignShare.snapshotDay, snap.day))) : [];
     const shareBy = new Map(shares.map((s) => [s.campaignNativeId, s]));
     const byId = new Map(camps.map((c) => [c.id, c]));
     const list = rows
@@ -97,19 +105,22 @@ export async function perfView(tenantId: string, accountId: string, q: { level: 
   }
 
   // Grupos, palabras y anuncios: solo existen si la descarga de detalle ya ha corrido (cursor de «métricas»).
-  const cursor = ((await getSyncState(tenantId, accountId, 'metricas'))?.cursor ?? {}) as { detail?: { since?: string | null } };
+  const cursor = ((await getSyncState(tenantId, accountId, 'metricas'))?.cursor ?? {}) as { detail?: { since?: string | null; lastOk?: Record<string, string>; errors?: Record<string, string> } };
   const hasSearch = camps.some((c) => c.channel === 'SEARCH' && c.status !== 'REMOVED');
-  if (!cursor.detail?.since) return { ...base, state: hasSearch || !camps.length ? 'sin_descargar' : 'solo_pmax', rows: [], totals: null, shareDay: null };
   const level = q.level === 'grupos' ? 'grupo' : q.level === 'palabras' ? 'palabra' : 'anuncio';
-  const ents = await db.select().from(adsDetailEntity).where(and(eq(adsDetailEntity.accountId, accountId), eq(adsDetailEntity.level, level)));
+  // Revisor E7: cada nivel tiene su último día bueno (si palabras falló y grupos no, palabras dice «sin descargar», no «vacío»).
+  const lastOk = cursor.detail?.lastOk?.[level] ?? null;
+  if (!cursor.detail?.since || !lastOk) return { ...base, state: hasSearch || !camps.length ? 'sin_descargar' : 'solo_pmax', rows: [], totals: null, shareDay: null, levelError: cursor.detail?.errors?.[level] ?? null };
+  const coverage = { coverageFrom: cursor.detail.since > from ? cursor.detail.since : null, lastDay: lastOk < to ? lastOk : null };
+  const ents = await db.select().from(adsDetailEntity).where(and(eq(adsDetailEntity.tenantId, tenantId), eq(adsDetailEntity.accountId, accountId), eq(adsDetailEntity.level, level)));
   const ent = new Map(ents.map((e) => [`${e.adGroupNativeId}|${e.entityId}`, e]));
-  const groupName = new Map((await db.select({ g: adsDetailEntity.adGroupNativeId, name: adsDetailEntity.name }).from(adsDetailEntity).where(and(eq(adsDetailEntity.accountId, accountId), eq(adsDetailEntity.level, 'grupo')))).map((x) => [x.g, x.name]));
+  const groupName = new Map((await db.select({ g: adsDetailEntity.adGroupNativeId, name: adsDetailEntity.name }).from(adsDetailEntity).where(and(eq(adsDetailEntity.tenantId, tenantId), eq(adsDetailEntity.accountId, accountId), eq(adsDetailEntity.level, 'grupo')))).map((x) => [x.g, x.name]));
   let shareDay: string | null = null;
   const windowBy = new Map<string, typeof adsDetailWindow.$inferSelect>();
   if (level !== 'anuncio') {
-    const [snap] = await db.select({ day: max(adsDetailWindow.snapshotDay) }).from(adsDetailWindow).where(and(eq(adsDetailWindow.accountId, accountId), eq(adsDetailWindow.level, level), eq(adsDetailWindow.windowDays, 30)));
+    const [snap] = await db.select({ day: max(adsDetailWindow.snapshotDay) }).from(adsDetailWindow).where(and(eq(adsDetailWindow.tenantId, tenantId), eq(adsDetailWindow.accountId, accountId), eq(adsDetailWindow.level, level), eq(adsDetailWindow.windowDays, 30)));
     shareDay = snap?.day ?? null;
-    if (shareDay) for (const w of await db.select().from(adsDetailWindow).where(and(eq(adsDetailWindow.accountId, accountId), eq(adsDetailWindow.level, level), eq(adsDetailWindow.windowDays, 30), eq(adsDetailWindow.snapshotDay, shareDay)))) windowBy.set(`${w.adGroupNativeId}|${w.entityId}`, w);
+    if (shareDay) for (const w of await db.select().from(adsDetailWindow).where(and(eq(adsDetailWindow.tenantId, tenantId), eq(adsDetailWindow.accountId, accountId), eq(adsDetailWindow.level, level), eq(adsDetailWindow.windowDays, 30), eq(adsDetailWindow.snapshotDay, shareDay)))) windowBy.set(`${w.adGroupNativeId}|${w.entityId}`, w);
   }
   const shareCols = (k: string) => {
     const w = windowBy.get(k);
@@ -141,11 +152,20 @@ export async function perfView(tenantId: string, accountId: string, q: { level: 
     agg = rows.map((r) => ({ campaignNativeId: r.c, adGroupNativeId: r.g, entityId: r.e, s: sums(r) }));
   }
 
-  // Nivel de calidad: la foto más reciente de cada palabra (ads_quality_daily).
+  // Nivel de calidad: la foto más reciente DE CADA palabra (revisor E7: una palabra sin impresiones el último día conserva la
+  // suya), de los últimos 60 días; la pantalla dice de qué día es la más reciente.
   const qs = new Map<string, number | null>();
+  let qsDay: string | null = null;
   if (level === 'palabra') {
-    const [last] = await db.select({ day: adsQualityDaily.day }).from(adsQualityDaily).where(eq(adsQualityDaily.accountId, accountId)).orderBy(desc(adsQualityDaily.day)).limit(1);
-    if (last) for (const r of await db.select({ g: adsQualityDaily.adGroupNativeId, e: adsQualityDaily.criterionId, qs: adsQualityDaily.qualityScore }).from(adsQualityDaily).where(and(eq(adsQualityDaily.accountId, accountId), eq(adsQualityDaily.day, last.day)))) qs.set(`${r.g}|${r.e}`, r.qs);
+    const rows = await db
+      .selectDistinctOn([adsQualityDaily.adGroupNativeId, adsQualityDaily.criterionId], { g: adsQualityDaily.adGroupNativeId, e: adsQualityDaily.criterionId, qs: adsQualityDaily.qualityScore, day: adsQualityDaily.day })
+      .from(adsQualityDaily)
+      .where(and(eq(adsQualityDaily.tenantId, tenantId), eq(adsQualityDaily.accountId, accountId), gte(adsQualityDaily.day, addDays(today, -60))))
+      .orderBy(adsQualityDaily.adGroupNativeId, adsQualityDaily.criterionId, desc(adsQualityDaily.day));
+    for (const r of rows) {
+      qs.set(`${r.g}|${r.e}`, r.qs);
+      if (!qsDay || r.day > qsDay) qsDay = r.day;
+    }
   }
 
   const list = agg.map((a) => {
@@ -163,5 +183,5 @@ export async function perfView(tenantId: string, accountId: string, q: { level: 
     if (level === 'anuncio') Object.assign(row, { strength: labelOf(STRENGTH_LABEL, e?.adStrength), adType: labelOf(AD_TYPE_LABEL, e?.adType), url: e?.finalUrl ?? null });
     return { s: a.s, row };
   });
-  return { ...base, state: 'ok', rows: list.map((x) => x.row), totals: totalsOf(list), shareDay };
+  return { ...base, ...coverage, qsDay, state: 'ok', rows: list.map((x) => x.row), totals: totalsOf(list), shareDay };
 }

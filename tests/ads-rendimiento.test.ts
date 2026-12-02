@@ -85,6 +85,10 @@ describe('Ads E7 · la mesa de trabajo con la cuenta simulada (base de datos rea
     const sum = groups.rows.reduce((s, r) => s + Number(r.cost), 0);
     expect(Math.abs(sum - Number(groups.totals!.cost))).toBeLessThan(0.05);
     expect(groups.shareDay).toBe(zonedParts(noon, 'Europe/Madrid').date);
+    expect(groups.coverageFrom).toBeNull(); // 30 días pedidos, 30 descargados
+    // Revisor E7: con 90 días, avisa desde cuándo hay datos (no suma en silencio solo los descargados).
+    const g90 = (await perfView(tid, acc.id, { level: 'grupos', days: 90 }, noon))!;
+    expect(g90.coverageFrom).not.toBeNull();
 
     const kws = (await perfView(tid, acc.id, { level: 'palabras', days: 30 }, noon))!;
     expect(kws.rows.map((r) => r.name)).toEqual(expect.arrayContaining(['fontanero urgente', 'desatascos']));
