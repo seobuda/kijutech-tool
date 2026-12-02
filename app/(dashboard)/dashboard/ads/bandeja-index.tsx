@@ -65,6 +65,7 @@ export function BandejaIndex({ items, reviewedToday, remaining }: { items: Bande
   }, []);
   // Al responder uno, el siguiente de la lista (o el anterior si era el último).
   useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
     const on = (e: Event) => {
       const id = (e as CustomEvent<{ id: string }>).detail?.id;
       const list = itemsRef.current;
@@ -77,10 +78,14 @@ export function BandejaIndex({ items, reviewedToday, remaining }: { items: Bande
         return;
       }
       // Tras el repintado de la página (la respondida puede irse a otra vista).
-      setTimeout(() => go(next), 400);
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => go(next), 400);
     };
     window.addEventListener(RESPONDED_EVENT, on);
-    return () => window.removeEventListener(RESPONDED_EVENT, on);
+    return () => {
+      window.removeEventListener(RESPONDED_EVENT, on);
+      if (timer) clearTimeout(timer);
+    };
   }, [go]);
   // Avance del equipo hoy (null: no se enseña, con «Solo lo mío» o si la consulta falló). «Quedan» = el recuento de la pestaña.
   const total = reviewedToday !== null ? reviewedToday + remaining : 0;

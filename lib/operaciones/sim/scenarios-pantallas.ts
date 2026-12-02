@@ -64,11 +64,16 @@ async function runPantallas(ctx: ScenarioCtx, role: SimUserRole): Promise<void> 
   const base = 'http://127.0.0.1:3000';
   const started = new Date(Date.now() - 1000);
 
-  // 3 dic: también las pantallas con id que registran los módulos (p. ej. la ficha de una cuenta de Google Ads).
-  const extra = await smokeRoutes(ctx.simTenantId);
+  // 3 dic: también las pantallas con id que registran los módulos (p. ej. la ficha de una cuenta de Google Ads). Solo con
+  // administración (revisor: tres veces en serie podía agotar el tiempo del escenario); se dice cuáles no abrieron.
+  const extra = role === 'admin' ? await smokeRoutes(ctx.simTenantId) : { routes: [], errors: [] };
   if (extra.errors.length) ctx.steps.push({ label: 'Pantallas con id que no se pudieron preparar (no hacen fallar)', ok: true, detail: extra.errors.slice(0, 3).join(' · ') });
   const verdicts: PageVerdict[] = [];
   for (const route of [...routes!, ...extra.routes]) verdicts.push(await visit(base, route, session));
+  if (extra.routes.length) {
+    const extraV = verdicts.filter((v) => extra.routes.includes(v.route));
+    ctx.steps.push({ label: 'Pantallas con id que abren', ok: true, detail: `${extraV.filter((v) => v.outcome === 'ok').length} de ${extraV.length}${extraV.some((v) => v.outcome === 'sin-acceso') ? ` · no abrieron: ${extraV.filter((v) => v.outcome === 'sin-acceso').map((v) => v.route.split('/').slice(-1)[0]).join(', ')}` : ''}` });
+  }
 
   const ok = verdicts.filter((v) => v.outcome === 'ok');
   const denied = verdicts.filter((v) => v.outcome === 'sin-acceso');
