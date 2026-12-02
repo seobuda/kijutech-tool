@@ -30,10 +30,21 @@ trap cleanup EXIT
 cleanup
 docker run -d --name "$NAME" --network none -e POSTGRES_PASSWORD=restore -e POSTGRES_USER=kijutech -e POSTGRES_DB=kijutech_db pgvector/pgvector:pg16 >/dev/null \
   || { record fallo "no se pudo arrancar el PostgreSQL de prueba"; exit 1; }
-for _ in $(seq 1 30); do docker exec "$NAME" pg_isready -U kijutech -d kijutech_db >/dev/null 2>&1 && break; sleep 2; done
+# Espera a que el PostgreSQL DEFINITIVO acepte una consulta en kijutech_db (2 dic 2026). pg_isready no basta: la imagen
+# arranca primero un servidor temporal (solo socket) para crear la base y luego lo reinicia; pg_isready daba «listo»
+# antes de que existiera kijutech_db y el 1 dic la restauración falló con «database "kijutech_db" does not exist».
+# La consulta va por TCP (127.0.0.1), que el servidor temporal no escucha, así que solo pasa con el definitivo.
+READY=0
+for _ in $(seq 1 60); do
+  if docker exec -e PGPASSWORD=restore "$NAME" psql -h 127.0.0.1 -U kijutech -d kijutech_db -tAc 'SELECT 1' >/dev/null 2>&1; then
+    READY=1; break
+  fi
+  sleep 2
+done
+[[ "$READY" == 1 ]] || { record fallo "el PostgreSQL de prueba no quedó listo en 2 minutos"; exit 1; }
 
 if ! zcat "$LATEST" | docker exec -i "$NAME" psql -U kijutech -d kijutech_db -q -v ON_ERROR_STOP=0 >/dev/null 2>/tmp/restore-test.err; then
-  record fallo "psql falló al restaurar $(basename "$LATEST")"; exit 1
+  record fallo "psql falló al restaurar $(basename "$LATEST"): $(head -1 /tmp/restore-test.err | cut -c1-200)"; exit 1
 fi
 
 # D8 (revisión del 17 nov): con ON_ERROR_STOP=0 psql sigue tras un error, así que se revisan los errores: un COPY o

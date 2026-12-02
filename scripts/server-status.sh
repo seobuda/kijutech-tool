@@ -52,6 +52,10 @@ echo "== Copias"
 ls -lt backups/backup_daily_*.sql.gz 2>/dev/null | head -3 | awk '{print "  " $6, $7, $8, $9, "(" $5 " bytes)"}'
 echo "  último registro: $(tail -1 backups/backup.log 2>/dev/null)"
 echo "  prueba de restauración: $(tail -1 backups/restore-test.log 2>/dev/null)"
+# Si la última prueba falló, las últimas líneas de error de psql (2 dic 2026: el log solo decía «psql falló»).
+if tail -1 backups/restore-test.log 2>/dev/null | grep -q ' fallo '; then
+  tail -5 /tmp/restore-test.err 2>/dev/null | cut -c1-200 | sed 's/^/      psql: /'
+fi
 echo "  vigilante: $(tail -1 backups/watchdog.log 2>/dev/null)"
 echo "== Cron"
 crontab -l 2>/dev/null | grep -v '^#' | sed 's/^/  /'
