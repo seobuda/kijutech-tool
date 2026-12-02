@@ -7,7 +7,7 @@
 // el ratón). «Guardar como caso de oro» solo en los cerrados. G4: enlace a Google Ads desde lib/ads/links.ts, con el número
 // para comprobar arriba mientras el enlace profundo no se verifique con una sesión real (U5).
 import Link from 'next/link';
-import { useState, useTransition } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { ChevronDown, CircleCheck, Clock, ExternalLink, RotateCcw, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -23,6 +23,7 @@ import { day as fmtDay, money, when as fmtDate } from '@/lib/ads/format';
 import { FYI_SEEN_BUTTON, FYI_SEEN_HINT } from '@/lib/ads/glossary';
 import { AccountIdCopy } from './account-id-copy';
 import { GoldenFromFinding } from './golden-cases';
+import { OPEN_FINDING_EVENT } from './bandeja-index';
 
 const SEVERITY_TONE = { alta: 'danger', media: 'warning', baja: 'neutral' } as const;
 // Piloto (F9): la gravedad también en texto (para lectores de pantalla), no solo en el color de la insignia.
@@ -62,6 +63,14 @@ export function FindingCard({
   const [days, setDays] = useState('7');
   const [msg, setMsg] = useState<{ ok: boolean; text: string; url?: string | null } | null>(null);
   const [expanded, setExpanded] = useState(!compact);
+  // E5: la bandeja de Hoy pide desplegar esta tarjeta al elegirla en su lista.
+  useEffect(() => {
+    const onOpen = (e: Event) => {
+      if ((e as CustomEvent<{ id: string }>).detail?.id === f.id) setExpanded(true);
+    };
+    window.addEventListener(OPEN_FINDING_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_FINDING_EVENT, onOpen);
+  }, [f.id]);
   const guide = FINDING_GUIDE[f.kind as FindingKind] ?? null;
   const live = f.status === 'abierto' || f.status === 'silenciado';
   const option = OPTIONS.find((o) => o.key === open);
@@ -107,7 +116,7 @@ export function FindingCard({
 
   if (compact && !expanded) {
     return (
-      <article className="rounded-lg border bg-card">
+      <article id={`h-${f.id}`} className="scroll-mt-4 rounded-lg border bg-card">
         <button type="button" aria-expanded={false} onClick={() => setExpanded(true)} className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2.5 text-left text-sm hover:bg-muted/50">
           <ChevronDown className="size-4 shrink-0 -rotate-90 text-muted-foreground" aria-hidden />
           <Badge tone={SEVERITY_TONE[f.severity as keyof typeof SEVERITY_TONE] ?? 'neutral'}>
@@ -128,7 +137,7 @@ export function FindingCard({
   }
 
   return (
-    <article className="rounded-lg border bg-card p-4">
+    <article id={`h-${f.id}`} className="scroll-mt-4 rounded-lg border bg-card p-4">
       {compact && (
         <button type="button" aria-expanded onClick={() => setExpanded(false)} disabled={Boolean(open) || Boolean(msg) || pending} className="-mt-1 mb-1 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50">
           <ChevronDown className="size-3.5" aria-hidden /> Plegar

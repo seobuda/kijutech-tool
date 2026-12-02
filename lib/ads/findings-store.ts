@@ -248,6 +248,18 @@ export async function responsesFor(tenantId: string, findingIds: string[]): Prom
     .orderBy(asc(adsFindingResponses.createdAt));
 }
 
+/**
+ * Rediseño Ads · E5 (bandeja de Hoy): hallazgos distintos con alguna respuesta hoy (día de Madrid), de cualquier persona del
+ * equipo: «revisados hoy», no «resueltos».
+ */
+export async function respondedToday(tenantId: string): Promise<number> {
+  const [r] = await db
+    .select({ n: sql<number>`count(distinct ${adsFindingResponses.findingId})::int` })
+    .from(adsFindingResponses)
+    .where(and(eq(adsFindingResponses.tenantId, tenantId), sql`(${adsFindingResponses.createdAt} at time zone 'UTC' at time zone 'Europe/Madrid')::date = (now() at time zone 'Europe/Madrid')::date`));
+  return Number(r?.n ?? 0);
+}
+
 // --- Revisiones de cuenta ----------------------------------------------------------------------------------------------
 
 export async function insertReview(values: typeof adsAccountReviews.$inferInsert): Promise<void> {

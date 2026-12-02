@@ -6,13 +6,17 @@ import { PageHeader } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { todayView } from '@/lib/ads/views';
 import { shadowBadge } from '@/lib/ads/diagnosis-views';
-import { coverageLine, HACER_BANDS, hoyTabCounts, technicalAccountCount, todayCounts, todayHeadline } from '@/lib/ads/hoy-cartera';
+import { coverageLine, HACER_BANDS, hoyTabCounts, technicalAccountCount, TODAY_BAND_LABEL, todayCounts, todayHeadline, type TodayBand } from '@/lib/ads/hoy-cartera';
+import { respondedToday } from '@/lib/ads/findings-store';
+import { money } from '@/lib/ads/format';
+import type { FindingView } from '@/lib/ads/views';
 import { GLOSSARY, SAFETY_NOTE, HEALTH_LABEL as HEALTH_WORD, ownSourcesDownText, SHADOW } from '@/lib/ads/glossary';
 import { hoyHref, HOY_VISTAS, parseVista, visibleVistas } from '@/lib/ads/vistas';
 import { canApproveAdsTasks, filterTodayView, myFindingIds, tasksTodayView } from '@/lib/ads/avisos-views';
 import { ViewTabs } from './view-tabs';
 import { MovedNotice } from './moved-notice';
 import { ActividadView, diagText, EsperaView, HacerView, TecnicoView, type CardCtx } from './hoy-views';
+import { BandejaIndex, type BandejaItem } from './bandeja-index';
 
 export const dynamic = 'force-dynamic';
 
@@ -55,6 +59,26 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
   // caídas ya puntuadas, durante la sombra).
   const showDiag = Boolean(diag && (diag.pending > 0 || diag.wouldAlert > 0));
   const readOnly = !canEdit && tabCounts.hacer > 0;
+  // E5: «Por hacer» como bandeja (lista a la izquierda en pantalla ancha, las tarjetas de siempre a la derecha).
+  const bandeja = ready && vista === 'hacer' && tabCounts.hacer > 0;
+  const reviewedToday = bandeja ? await respondedToday(user.tenantId).catch(() => 0) : 0;
+  const row = (band: TodayBand) => (f: FindingView): BandejaItem => ({
+    id: f.id,
+    title: f.title,
+    meta: [f.accountName, f.exposure !== null ? `${money(f.exposure, f.currency)}/día en riesgo` : null, f.daysOpen === 0 ? 'hoy' : `${f.daysOpen} d`].filter(Boolean).join(' · '),
+    severity: f.severity,
+    band,
+    bandLabel: TODAY_BAND_LABEL[band]
+  });
+  const bandejaItems: BandejaItem[] = bandeja
+    ? [
+        ...view.urgent.map(row('urgente')),
+        ...view.overdue.map(row('vencido')),
+        ...[...view.decide.decisions, ...view.decide.fyi, ...view.decide.below].map(row('por_decidir')),
+        ...(proposals.length && !mine ? [{ id: 'tareas', title: `${proposals.length} tarea${proposals.length === 1 ? '' : 's'} por aprobar`, meta: '', severity: 'media', band: 'tareas', bandLabel: TODAY_BAND_LABEL.tareas, anchor: 'tareas' }] : []),
+        ...(view.lots.length ? [{ id: 'lotes', title: `${view.lots.length} lote${view.lots.length === 1 ? '' : 's'} de términos`, meta: view.lots.map((f) => f.accountName).filter(Boolean).slice(0, 3).join(' · '), severity: 'baja', band: 'lotes', bandLabel: TODAY_BAND_LABEL.lotes, anchor: 'lotes' }] : [])
+      ]
+    : [];
   const tabs = visibleVistas(HOY_VISTAS, isAdmin).map((v) => ({
     key: v.key,
     label: v.label,
@@ -222,7 +246,19 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
               contenedor está en pantalla (segunda vuelta del auditor UX, S1). */}
           {ready && <MovedNotice key={vista} esperaHref={hoyHref('espera', { mio, detalle })} />}
 
-          {ready && vista === 'hacer' && <HacerView view={view} decideTotal={counts.por_decidir} proposals={proposals} canApprove={canApprove} mine={Boolean(mine)} total={tabCounts.hacer} waiting={tabCounts.espera} ctx={ctx} />}
+          {ready && vista === 'hacer' &&
+            (bandeja ? (
+              <div className="lg:grid lg:grid-cols-[minmax(240px,300px)_minmax(0,1fr)] lg:items-start lg:gap-5">
+                <div className="hidden lg:block">
+                  <BandejaIndex items={bandejaItems} reviewedToday={reviewedToday} />
+                </div>
+                <div className="min-w-0 space-y-5">
+                  <HacerView view={view} decideTotal={counts.por_decidir} proposals={proposals} canApprove={canApprove} mine={Boolean(mine)} total={tabCounts.hacer} waiting={tabCounts.espera} ctx={ctx} />
+                </div>
+              </div>
+            ) : (
+              <HacerView view={view} decideTotal={counts.por_decidir} proposals={proposals} canApprove={canApprove} mine={Boolean(mine)} total={tabCounts.hacer} waiting={tabCounts.espera} ctx={ctx} />
+            ))}
           {ready && vista === 'espera' && <EsperaView waiting={view.waiting} following={view.following} ctx={ctx} />}
           {ready && vista === 'actividad' && <ActividadView changes={changes} diag={diag} mio={mio} />}
           {ready && vista === 'tecnico' && isAdmin && <TecnicoView coverage={coverage} technical={view.technical} ctx={ctx} />}
