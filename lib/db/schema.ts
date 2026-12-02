@@ -7491,3 +7491,38 @@ export const adsPauseProposals = pgTable(
   ]
 );
 export type AdsPauseProposalRow = typeof adsPauseProposals.$inferSelect;
+
+// --- Google Ads · «Pregunta a la IA» (2 dic 2026, migración 0100; docs/ads/REDISENO-ADS.md §10.3). Las preguntas al experto
+// por cuenta: límite por persona, candado (una pendiente a la vez), respuesta que consulta la pantalla e historial.
+export const adsExpertQuestions = pgTable(
+  'ads_expert_questions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => adsAccounts.id, { onDelete: 'cascade' }),
+    userId: integer('user_id').references(() => users.id, { onDelete: 'set null' }),
+    section: varchar('section', { length: 20 }).notNull(),
+    questionId: varchar('question_id', { length: 32 }),
+    text: varchar('text', { length: 500 }).notNull(),
+    view: varchar('view', { length: 32 }),
+    context: jsonb('context').$type<Record<string, unknown>>().notNull().default({}),
+    /** pendiente · respondida · sin_vista · error */
+    status: varchar('status', { length: 16 }).notNull().default('pendiente'),
+    /** real (IA) · plantilla (sin IA: simulado, IA apagada o respuesta sin verificar) */
+    mode: varchar('mode', { length: 12 }),
+    answer: text('answer'),
+    verified: boolean('verified'),
+    links: jsonb('links').$type<{ label: string; href: string }[]>().notNull().default([]),
+    packageVersion: integer('package_version'),
+    promptVersion: integer('prompt_version'),
+    costUsd: decimal('cost_usd', { precision: 10, scale: 6 }),
+    error: varchar('error', { length: 500 }),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    answeredAt: timestamp('answered_at')
+  },
+  (table) => [index('ads_expert_questions_account_idx').on(table.tenantId, table.accountId, table.createdAt), index('ads_expert_questions_user_idx').on(table.tenantId, table.userId, table.createdAt)]
+);

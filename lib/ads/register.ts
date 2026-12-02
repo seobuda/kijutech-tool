@@ -30,6 +30,8 @@ import { reportError } from '@/lib/core/errors';
 import { registerLeadCapabilities } from '@/lib/ads/lead-jobs';
 import { learningPass, runPlanning } from '@/lib/ads/plan';
 import { registerAdsPlanEvals } from '@/lib/ads/plan-evals';
+import { registerAdsExpertEvals } from '@/lib/ads/expert-evals';
+import { EXPERT_KEEP_DAYS, purgeExpertQuestions } from '@/lib/ads/expert';
 import { registerAdsAgentTools } from '@/lib/ads/plan-tool';
 import { runDiagnosis } from '@/lib/ads/diagnostics';
 import { patchSettingsState } from '@/lib/ads/findings-store';
@@ -259,6 +261,8 @@ export function registerAdsCapabilities(): void {
   // `ads_settings.state.purgeEnabled` (lo enciende un admin en Ajustes → Día de la cuenta real); apagado, no borran nada.
   registerRetention('ads: políticas por grupo y día (180 días)', async (tenantId) => ((await adsPurgeOn(tenantId)) ? purgePolicyDays(tenantId, addDays(zonedParts(new Date(), 'Europe/Madrid').date, -POLICY_KEEP_DAYS)) : 0));
   registerRetention('ads: entregas de avisos (400 días)', async (tenantId) => ((await adsPurgeOn(tenantId)) ? purgeDeliveries(tenantId, new Date(Date.now() - DELIVERY_KEEP_DAYS * 86_400_000)) : 0));
+  // E9b (2 dic): las preguntas a «Pregunta a la IA», a 180 días (mismo interruptor de purgas).
+  registerRetention('ads: preguntas al experto (180 días)', async (tenantId) => ((await adsPurgeOn(tenantId)) ? purgeExpertQuestions(tenantId, new Date(Date.now() - EXPERT_KEEP_DAYS * 86_400_000)) : 0));
   // --- fin lote 6C
 
   registerHealthCheck('ads', adsHealth);
@@ -271,5 +275,6 @@ export function registerAdsCapabilities(): void {
   registerLeadCapabilities();
   // Paso 10: examen del redactor de anuncios (IA → Prompts) y herramienta de solo lectura para los agentes (INF-06).
   registerAdsPlanEvals();
+  registerAdsExpertEvals();
   registerAdsAgentTools();
 }

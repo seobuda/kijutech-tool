@@ -305,6 +305,20 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     prompts: ['ads_redactor_anuncios']
   },
   {
+    id: 'ads-experto',
+    lane: 'Ver',
+    name: '«Pregunta a la IA»: el experto que explica la cuenta (rediseño E9)',
+    description:
+      'Botón en cada sección de la cuenta (Resumen, Rendimiento, Términos, Hoy, Datos, Planificación) y chat en la ficha: preguntas preestablecidas de la sección o texto libre. El código calcula la respuesta (vistas de lib/ads/expert-select.ts sobre lo que ya enseñan las pantallas) y la IA solo la explica en lenguaje natural. Aislado a la cuenta abierta: la manda la página, la comprueba el servidor y el modelo no tiene herramientas ni ve otra cuenta.',
+    status: 'built',
+    file: 'lib/ads/expert.ts',
+    when: 'Cuando una persona pregunta; se responde sin esperar dentro de la acción y la pantalla consulta.',
+    ai: 'Haiku 5.5 (prompt «ads_experto», esfuerzo bajo) redacta la explicación escribiendo cada cifra y cada nombre por referencia ({c3}, {n1}); el código pone los valores. Si escribe un número a mano o una referencia inventada, un reintento y, si vuelve a fallar, se enseña la respuesta sin IA. Solo con el examen aprobado para la versión actual del paquete, bajo el tope de IA de Ads y con el chat por debajo de la mitad del tope.',
+    code: 'Qué vista responde: la de la pregunta preestablecida o el enrutador por palabras clave (lib/ads/expert-router.ts, sin IA; si no encaja, «todavía no sé» y queda registrada). Qué es «llamativo» (p. ej. sin conversiones con 3 o más esperadas) y «CPL alto» lo deciden reglas. Permiso «view»; una pregunta pendiente a la vez por persona y 40 al día. Cuenta simulada o IA apagada: respuesta de plantilla sin gasto. Correos fuera de los avisos. Se guardan 180 días (con las purgas de Ads encendidas).',
+    tables: ['ads_expert_questions'],
+    prompts: ['ads_experto']
+  },
+  {
     id: 'ads-aprendizaje',
     lane: 'Aprender',
     name: 'Aprendizaje: lo aplicado frente a su predicción, experimentos y referencia del sector',

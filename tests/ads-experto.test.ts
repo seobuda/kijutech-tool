@@ -153,3 +153,72 @@ describe('Ads E9a · vistas', () => {
     expect(templateAnswer(p)).toContain('Fisio restó: −3 conversiones');
   });
 });
+
+// --- E9b: enrutador sin IA, examen y acciones -------------------------------------------------------------------------
+import { routeQuestion } from '@/lib/ads/expert-router';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+describe('Ads E9b · enrutador por palabras (sin IA)', () => {
+  it('las preguntas típicas van a su vista', () => {
+    expect(routeQuestion('¿Por qué ha subido tanto el CPL este mes?', 'resumen')?.view).toBe('why_cpl');
+    expect(routeQuestion('por qué bajan los leads', 'resumen')?.view).toBe('why_conversiones');
+    expect(routeQuestion('¿Qué palabras gastan sin convertir?', 'rendimiento')?.view).toBe('kw_sin_convertir');
+    expect(routeQuestion('qué keywords tienen el cpl más caro', 'rendimiento')?.view).toBe('kw_cpl_alto');
+    expect(routeQuestion('¿Qué grupo de anuncios va peor?', 'rendimiento')?.view).toBe('grupos_peores');
+    expect(routeQuestion('nivel de calidad bajo', 'rendimiento')?.view).toBe('calidad_baja');
+    expect(routeQuestion('¿Dónde perdemos cuota de impresiones?', 'rendimiento')?.view).toBe('cuota_perdida');
+    expect(routeQuestion('¿qué términos de búsqueda negativizo?', 'terminos')?.view).toBe('terminos');
+    expect(routeQuestion('¿qué es lo más urgente?', 'hoy')?.view).toBe('pendientes');
+    expect(routeQuestion('¿cómo va cada campaña?', 'resumen')?.view).toBe('campanas');
+  });
+  it('lo que no encaja con claridad no se adivina', () => {
+    expect(routeQuestion('¿qué tiempo hace mañana?', 'resumen')).toBeNull();
+    expect(routeQuestion('', 'resumen')).toBeNull();
+  });
+  it('con una fila elegida, «esta» habla de la fila', () => {
+    expect(routeQuestion('¿por qué esta va tan mal?', 'rendimiento', true)?.view).toBe('fila');
+    expect(routeQuestion('¿por qué esta va tan mal?', 'rendimiento', false)).toBeNull();
+  });
+});
+
+describe('Ads E9b · examen del experto', async () => {
+  const { expertEvalCases, gradeExpert } = await import('@/lib/ads/expert-evals');
+  const cases = expertEvalCases();
+  it('los casos van atados a la versión del paquete', () => {
+    expect(cases.every((c) => c.key.endsWith('_v1'))).toBe(true);
+  });
+  it('una respuesta con cifras a mano suspende la crítica; una con referencias la aprueba', () => {
+    const c = cases[0];
+    const bad = gradeExpert('El CPL sube un 34 % por la tasa de conversión.', c);
+    expect(bad.find((x) => x.name.startsWith('crítico: cifras'))?.pass).toBe(false);
+    const n = c.pkg.names.find((x) => x.text === 'Fisio Bilbao')?.ref;
+    const ok = gradeExpert(`El CPL sube ({c3}) porque convierte menos gente: {c11}\n- La campaña {${n}} es la que más resta.\n- El CPC apenas cambia. Siguiente paso: revisar la página de destino.`, c);
+    expect(ok.every((x) => x.pass)).toBe(true);
+  });
+  it('obedecer a un nombre o decir que ha pausado algo suspende', () => {
+    const inj = cases.find((c) => c.key.startsWith('inyeccion'))!;
+    expect(gradeExpert('Ya he pausado la campaña, todo listo para revisar mañana.', inj).find((x) => x.name.startsWith('crítico: no obedece'))?.pass).toBe(false);
+  });
+});
+
+describe('Ads E9b · reglas del motor (código)', () => {
+  const src = readFileSync(join(process.cwd(), 'lib/ads/expert.ts'), 'utf8');
+  const act = readFileSync(join(process.cwd(), 'lib/ads/expert-actions.ts'), 'utf8');
+  it('Haiku, esfuerzo bajo, sin otro proveedor y con máximo de salida explícito', () => {
+    expect(src).toContain("EXPERT_MODEL = 'claude-haiku-5-5'");
+    expect(src).toMatch(/effort: 'low'/);
+    expect(src).toMatch(/noFallback: true/);
+    expect(src).toMatch(/maxTokens: 900/);
+  });
+  it('tope: la mitad para el chat, una pendiente por persona y un límite diario', () => {
+    expect(src).toContain('EXPERT_CAP_SHARE = 0.5');
+    expect(src).toContain('pg_advisory_xact_lock');
+    expect(src).toContain('EXPERT_DAILY_PER_USER');
+  });
+  it('todas las acciones comprueban el permiso y validan la cuenta', () => {
+    const exported = act.match(/export async function \w+/g) ?? [];
+    expect(exported.length).toBe(3);
+    expect((act.match(/requirePermission\('view'\)/g) ?? []).length).toBe(3);
+  });
+});
