@@ -20,6 +20,9 @@ import { activeFilters, carteraFromQuery, carteraToQuery, EMPTY_FILTER, filterPo
 import { day, money as fmtMoney, NONE, num, trend } from '@/lib/ads/format';
 import { resumenHref } from '@/lib/ads/vistas';
 import { MEASUREMENT_LABEL, UNCHECKED } from '@/lib/ads/glossary';
+import { accountHealth, HEALTH_ORDER } from '@/lib/ads/cartera-health';
+import { targetTone, TONE_MARK, TONE_TEXT } from '@/lib/ads/metric-rules';
+import { cn } from '@/lib/utils';
 import { Explain } from '../explain';
 
 type Key = CarteraSortKey;
@@ -27,6 +30,8 @@ type Key = CarteraSortKey;
 const ACTOR: Record<string, string> = { agencia: 'agencia', cliente: 'cliente', google: 'Google', herramienta: 'herramienta', desconocido: NONE };
 const MEAS_ORDER: Record<PortfolioRow['measurement'], number> = { rota: 0, no_comprobado: 1, sin_evaluar: 2, sin_datos: 3, sana: 4 };
 const money = (v: number | null, cur: string | null) => fmtMoney(v, cur);
+const healthOf = (r: PortfolioRow) => accountHealth({ checked: r.checked, urgentFindings: r.urgentFindings, openFindings: r.openFindings, measurement: r.measurement, paceRatio: r.paceRatio, reviewOverdue: r.reviewOverdue, cpl: cplCell(r) });
+const DOT = { mal: 'bg-destructive', sin_comprobar: 'bg-muted-foreground/40', vigilar: 'bg-warning-strong', bien: 'bg-success' } as const;
 
 function value(r: PortfolioRow, k: Key): string | number {
   switch (k) {
@@ -56,6 +61,10 @@ function value(r: PortfolioRow, k: Key): string | number {
       return r.lastReview?.at ?? '';
     case 'next':
       return r.nextReview ?? '0000';
+    case 'health':
+      // E8: de peor a mejor (mal, sin comprobar, vigilar, bien); dentro, más motivos antes. Al ordenar «de mayor a menor»
+      // sale lo peor primero.
+      return (3 - HEALTH_ORDER[healthOf(r).level]) * 100 + healthOf(r).reasons.length;
   }
 }
 
@@ -149,10 +158,11 @@ export function CarteraTable({ rows, shares = {} }: { rows: PortfolioRow[]; /** 
         </div>
       ) : (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[1320px] text-sm">
+      <table className="w-full min-w-[1420px] text-sm">
         <thead className="text-left text-xs text-muted-foreground">
           <tr className="border-b">
             {th('name', 'Cuenta')}
+            {th('health', 'Salud')}
             {th('client', 'Cliente y nivel')}
             {th('spent', 'Gasto del mes', true)}
             {th('pace', 'Ritmo', true)}
@@ -179,18 +189,33 @@ export function CarteraTable({ rows, shares = {} }: { rows: PortfolioRow[]; /** 
             const tr7 = r.checked ? trend(r.conv7, r.conv7Prev) : null;
             const meas = MEASUREMENT_LABEL[r.measurement];
             const share = shares[r.accountId];
+            const health = healthOf(r);
+            // E8: el CPL frente al objetivo con el sistema visual común (color y signo; nunca solo color).
+            const cplTone = cpl.tone === 'danger' ? 'bad' : r.checked && r.target && r.target.kind !== 'linea_base' ? targetTone(r.cpl30, r.target.value, 'max') : 'none';
             return (
               <tr key={r.accountId} className={gray ? 'border-b bg-muted/40 text-muted-foreground' : 'border-b'}>
                 <td className={`sticky left-0 z-10 border-r px-3 py-2.5 ${gray ? 'bg-muted' : 'bg-card'}`}>
                   <Link href={`/dashboard/ads/cuentas/${r.accountId}`} className="font-medium text-foreground underline-offset-2 hover:underline">
                     {r.name}
                   </Link>
-                  <div className="text-xs text-muted-foreground tabular-nums">{r.customerIdLabel}</div>
+                  <div className="text-xs text-muted-foreground tabular-nums">
+                    {r.customerIdLabel} ·{' '}
+                    <Link href={`/dashboard/ads/cuentas/${r.accountId}/rendimiento`} className="text-brand underline-offset-2 hover:underline">
+                      Rendimiento
+                    </Link>
+                  </div>
                   {gray && (
                     <Explain label={UNCHECKED} className="text-warning-strong">
                       {r.problems.length ? `Faltan datos al día: ${r.problems.join(', ')}.` : 'Faltan datos al día.'} Sus cifras pueden estar atrasadas y un 0 no es un 0.
                     </Explain>
                   )}
+                </td>
+                <td className="px-3 py-2.5">
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium">
+                    <span className={cn('size-2.5 shrink-0 rounded-full', DOT[health.level])} aria-hidden />
+                    {health.label}
+                  </span>
+                  {health.reasons.length > 0 && <Explain>{`${health.reasons.join('; ')}.`}</Explain>}
                 </td>
                 <td className="px-3 py-2.5">
                   {r.clientName ? <span>{r.clientName}</span> : <span className="text-muted-foreground">{r.simulated ? 'simulada' : 'sin vincular'}</span>}
@@ -215,7 +240,10 @@ export function CarteraTable({ rows, shares = {} }: { rows: PortfolioRow[]; /** 
                   </Explain>
                 </td>
                 <td className="px-3 py-2.5 text-right tabular-nums">
-                  <span className={cpl.tone === 'danger' ? 'font-medium text-destructive' : cpl.tone === 'muted' ? 'text-muted-foreground' : ''}>{cpl.text}</span>
+                  <span className={cn(cpl.tone === 'muted' && 'text-muted-foreground', cplTone !== 'none' && cplTone !== 'neutral' && ['font-medium', TONE_TEXT[cplTone]])}>
+                    {cpl.text}
+                    {cplTone !== 'none' && TONE_MARK[cplTone] && <span className="ml-1 text-[10px]" aria-label={cplTone === 'good' ? 'dentro del objetivo' : cplTone === 'warn' ? 'algo por encima' : 'por encima'}>{TONE_MARK[cplTone]}</span>}
+                  </span>
                   {cpl.note && <div className="text-xs text-warning-strong">{cpl.note}</div>}
                   <div className="text-xs text-muted-foreground">
                     {r.target ? (r.target.kind === 'linea_base' ? `frente a su línea base ${money(r.target.value, r.currency)}, sin objetivo de negocio` : `objetivo ${r.target.kind === 'provisional' ? 'provisional ' : ''}${money(r.target.value, r.currency)}`) : 'sin referencia'}

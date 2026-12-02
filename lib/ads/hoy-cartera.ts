@@ -225,7 +225,7 @@ export function filterPortfolio<T extends FilterableRow>(rows: T[], f: CarteraFi
 
 // --- F2 (Fable, tanda 4): filtros y orden de Cartera en la URL, para volver de una cuenta y encontrarlos igual --------
 
-export const CARTERA_SORT_KEYS = ['name', 'client', 'spent', 'pace', 'cpl', 'conv7', 'measurement', 'findings', 'audit', 'change', 'review', 'next'] as const;
+export const CARTERA_SORT_KEYS = ['name', 'client', 'spent', 'pace', 'cpl', 'conv7', 'measurement', 'findings', 'audit', 'change', 'review', 'next', 'health'] as const;
 export type CarteraSortKey = (typeof CARTERA_SORT_KEYS)[number];
 export type CarteraSort = { key: CarteraSortKey; dir: 1 | -1 };
 export const DEFAULT_SORT: CarteraSort = { key: 'findings', dir: -1 };
