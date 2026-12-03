@@ -5,6 +5,7 @@
 //  - modo simulado determinista;
 //  - con la base de datos real (cuenta de prueba propia que se borra al terminar): descarga completa en modo simulado,
 //    cobertura, salud, procesos de la cola, vínculo con la ficha, barreras del modo simulado y cupo propio.
+import { quietAdsTenant } from './mocks/ads-quiet';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -319,7 +320,9 @@ describe('ads: descarga completa en modo simulado (base de datos real, cuenta de
   it('descarga todo (cuentas, estructura, métricas, cobertura, histórico, cambios, latido) sin salir a internet', async () => {
     await saveCredentials(tid, 'SIM', 'prueba');
     await saveGeneral(tid, { syncEnabled: true, historyMonths: 8, agencyEmailDomains: ['kijutech.com'] }, 'prueba');
+    await quietAdsTenant(tid); // sin el trabajador local en paralelo (tests/mocks/ads-quiet.ts)
     const r = await runFullSync(tid);
+    await quietAdsTenant(tid);
     expect(r.errors).toEqual([]);
     expect(r.accounts).toBe(5); // 6 simuladas menos la cancelada; sin sub-MCC ni la de prueba
     const accounts = await store.listAccounts(tid);
@@ -368,6 +371,7 @@ describe('ads: descarga completa en modo simulado (base de datos real, cuenta de
     const before = await count(adsDailyCampaign);
     const changes = await count(adsChangeEvents);
     const r = await runFullSync(tid);
+    await quietAdsTenant(tid);
     expect(r.errors).toEqual([]);
     expect(await count(adsDailyCampaign)).toBe(before);
     expect(await count(adsChangeEvents)).toBe(changes);

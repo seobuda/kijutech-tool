@@ -6,6 +6,7 @@
 //  - con la base de datos real (cuenta de prueba propia que se borra al terminar) y el simulador: la sonda al descubrir la
 //    primera cuenta, su rama de error (campo no reconocido del simulador), el cupo, y la fuente «estructura»/«métricas»
 //    sana aunque fallen las consultas aisladas.
+import { quietAdsTenant } from './mocks/ads-quiet';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -142,6 +143,7 @@ describe('ads D2: con el simulador y la base de datos real (cuenta de prueba)', 
     tid = t.id;
     await saveCredentials(tid, 'SIM', 'prueba');
     await saveGeneral(tid, { syncEnabled: true, historyMonths: 1 }, 'prueba');
+    await quietAdsTenant(tid); // sin el trabajador local en paralelo (tests/mocks/ads-quiet.ts)
   });
   afterAll(cleanup);
   /** La sonda no se repite en menos de un minuto: las pruebas envejecen la anterior. */

@@ -50,3 +50,8 @@ Ninguna.
 - Los formularios de Planificación (motivo de «Descartar», ajustes) no marcan `data-sin-guardar`: al cambiar de vista se pierde una línea escrita.
 - El escenario de pantallas tras el despliegue recorre 7 direcciones más: vigilar su duración (tope de 170 s).
 - **Pruebas de `ads-hallazgos` hacia el mediodía:** fallan también con el código anterior (ventana horaria del simulado y trabajador local en paralelo) y pararon tres despliegues. El arreglo es fijar la hora en la prueba.
+
+## Añadido el 3 dic por la tarde: pruebas frágiles al mediodía
+- **Causa:** el planificador de Ads lanza las pasadas de métricas por reloj (06:30, 13:00 y 19:00) para todas las empresas con la descarga encendida, también las que crean las pruebas. El trabajador de la app local las corría en paralelo con la prueba: descargas, evaluaciones y avisos, con deadlocks y claves ajenas rotas al borrar la empresa de pruebas.
+- **Arreglo** (`tests/mocks/ads-quiet.ts`, `quietAdsTenant`): marca como hechas las pasadas del día y pausa las programaciones de la empresa de pruebas. Se usa en `ads`, `ads-hallazgos`, `ads-compat` y `ads-cupo`. Solo usa datos que el trabajador ya respeta, así que vale aunque la app local sea de una versión anterior.
+- **Comprobado en producción:** «Dispositivos y redes» de CentrosDym tras la pasada de mediodía. El total (19 conversiones, 8,54 € de CPL) cuadra con el Resumen.

@@ -5,6 +5,7 @@
 //  - con la base de datos real (cuenta de prueba propia que se borra al terminar): descarga y evaluación completas en
 //    modo simulado con sus escenarios deterministas (campaña parada, rechazo, medición rota y cambios ajenos), ciclo de
 //    vida (no se resuelve a ciegas), respuestas, revisión, objetivo provisional y modo sombra.
+import { quietAdsTenant } from './mocks/ads-quiet';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
@@ -461,7 +462,9 @@ describe('ads paso 2: evaluación completa en modo simulado (base de datos real,
     const { evaluateAll } = await import('@/lib/ads/findings');
     await saveCredentials(tid, 'SIM', 'prueba');
     await saveGeneral(tid, { syncEnabled: true, historyMonths: 4, agencyEmailDomains: ['kijutech.com'] }, 'prueba');
+    await quietAdsTenant(tid); // sin el trabajador local en paralelo (tests/mocks/ads-quiet.ts)
     const s = await runFullSync(tid);
+    await quietAdsTenant(tid);
     expect(s.errors).toEqual([]);
     // Se apaga la descarga para que el trabajador de la app (si está en marcha) no descargue esta cuenta de prueba a la vez.
     await saveGeneral(tid, { syncEnabled: false }, 'prueba');

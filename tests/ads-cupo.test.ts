@@ -8,6 +8,7 @@
 //  - un corte a mitad del histórico (por su tope) se retoma sin duplicar filas ni repetir tramos hechos;
 //  - la sonda cortada por el cupo sigue desde donde se quedó;
 //  - la versión mínima de respaldo de las métricas, el repaso de conversiones tardías y las cuentas reales sin seguir.
+import { quietAdsTenant } from './mocks/ads-quiet';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, between, eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
@@ -378,6 +379,7 @@ describe('ads 3A: con el simulador y la base de datos real', () => {
 
   it('procesos: las métricas van por reloj (sin programación periódica) y lo diario pesado arranca en la ventana del cupo', async () => {
     await saveGeneral(tid, { syncEnabled: true }, 'prueba');
+    await quietAdsTenant(tid); // sin el trabajador local en paralelo (tests/mocks/ads-quiet.ts)
     try {
       await syncSchedules(tid);
       const rows = await db.select().from(jobSchedules).where(and(eq(jobSchedules.tenantId, tid), eq(jobSchedules.scopeId, accountId)));
