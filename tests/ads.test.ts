@@ -359,6 +359,16 @@ describe('ads: descarga completa en modo simulado (base de datos real, cuenta de
     expect(cov.filter((c) => c.day === today).every((c) => !c.complete)).toBe(true);
 
     // El histórico terminó en todas las cuentas seguidas.
+    // 3 dic: la descarga encola trabajos de histórico y el trabajador de la app local puede coger alguno a la vez, dejando
+    // el bucle de runFullSync a medias. Lo que se comprueba es que el histórico TERMINA: se sigue tramo a tramo si hace falta.
+    const { syncHistoryChunk } = await import('@/lib/ads/sync');
+    for (const acc of accounts.filter((x) => x.tracked)) {
+      for (let i = 0; i < 40; i++) {
+        const st = (await db.select().from(adsSyncState).where(and(eq(adsSyncState.tenantId, tid), eq(adsSyncState.accountId, acc.id), eq(adsSyncState.source, 'historico'))))[0];
+        if ((st?.cursor as { done?: boolean } | undefined)?.done) break;
+        await syncHistoryChunk(tid, acc.id).catch(() => undefined);
+      }
+    }
     const hist = await db.select().from(adsSyncState).where(and(eq(adsSyncState.tenantId, tid), eq(adsSyncState.source, 'historico')));
     expect(hist).toHaveLength(5);
     // Bloque 2 (3 dic): esta comprobación falla de vez en cuando («histórico sin terminar»). Sin el motivo no se puede

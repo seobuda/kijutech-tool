@@ -343,7 +343,7 @@ describe('Google Ads · cada vista se pinta con admin, editor y lector (CA3) y s
       const d = await accountDetail(tenant, acc);
       expect(d, acc).not.toBeNull();
       const [visibility, golden] = await Promise.all([visibilityView(tenant, acc), listGoldenCases(tenant, { accountId: acc, limit: 20 })]);
-      const estadoAnchors = Object.entries(LEGACY_ANCHORS).filter(([, v]) => v === 'estado').map(([k]) => k).filter((k) => k !== 'campanas' || visibility);
+      const estadoAnchors = Object.entries(LEGACY_ANCHORS).filter(([, v]) => v === 'estado').map(([k]) => k).filter((k) => k !== 'campanas' || visibility).filter((k) => k !== 'reglas'); // «reglas» va en resumen-top (WatchPanel)
       const estado = check(`estado (${d!.account.name}, ${role})`, createElement(EstadoView, { d: d!, canEdit: r.canEdit, visibility, golden, triggers: [] }), { anchors: estadoAnchors });
       expect(estado.st.blocks.length).toBeLessThanOrEqual(4);
       const [audit, signals, margin, script] = await Promise.all([auditView(tenant, acc), accountSignalsView(tenant, acc), marginView(tenant, acc), scriptView(tenant, acc, d!)]);

@@ -1,23 +1,22 @@
 // Google Ads · Cuenta · Resumen · vista «Estado» (piloto PA-PRES-01, 1 dic 2026). Pregunta: ¿cómo está esta cuenta y qué
-// tengo que hacer en ella ahora? Cuatro bloques: cifras y acuerdo · hallazgos abiertos · campañas · reglas (plegado).
+// tengo que hacer en ella ahora? Tres bloques: cifras y acuerdo · hallazgos abiertos · campañas (solo las activas por
+// defecto). Las reglas pasaron arriba el 3 dic como «Vigilancia de la cuenta» (watch-panel.tsx, en resumen-top).
 // Presentación pura: recibe los datos y el permiso por propiedades, sin consultas ni guard (los hace la página).
 import Link from 'next/link';
-import { Inbox, ListChecks, Target } from 'lucide-react';
+import { Inbox, Target } from 'lucide-react';
 import { Badge, EmptyState } from '@/components/ui/page';
 import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import type { AccountDetail } from '@/lib/ads/views';
 import type { VisibilityView } from '@/lib/ads/share-views';
 import type { GoldenCaseView } from '@/lib/ads/signals';
-import { day, money, num, when } from '@/lib/ads/format';
+import { day, money } from '@/lib/ads/format';
 import { MEASUREMENT_TITLE } from '@/lib/ads/glossary';
 import { FindingCard } from '../../finding-card';
 import { GoldenCasesList } from '../../golden-cases';
 import { Block } from '../../block';
-import { Fold } from '../../fold';
 import { ProvisionalGoalButton } from './account-actions';
 import { CampaignsTable } from './visibility-section';
-
-const OUTCOME = { ok: { label: 'sin problemas', tone: 'success' }, hallazgo: { label: 'con hallazgo', tone: 'danger' }, no_comprobado: { label: 'no comprobada', tone: 'warning' } } as const;
+import { CampaignsToggle } from './campaigns-toggle';
 
 export type EstadoData = {
   d: AccountDetail;
@@ -36,8 +35,9 @@ export function EstadoView({ d, canEdit, visibility, golden, triggers, sampleAgr
   const live = d.findings.filter((f) => f.status === 'abierto' || f.status === 'silenciado');
   const closed = d.findings.filter((f) => f.status !== 'abierto' && f.status !== 'silenciado');
   const cur = r?.currency ?? a.currency;
-  const rules = { ok: d.rules.filter((x) => x.outcome === 'ok').length, bad: d.rules.filter((x) => x.outcome === 'hallazgo').length, blind: d.rules.filter((x) => x.outcome === 'no_comprobado').length };
   const g = d.goal;
+  const activeCamps = (visibility?.table ?? []).filter((c) => c.status === 'ENABLED');
+  const otherCamps = (visibility?.table ?? []).filter((c) => c.status !== 'ENABLED');
   return (
     <div className="space-y-6">
       <Block id="cifras">
@@ -111,13 +111,7 @@ export function EstadoView({ d, canEdit, visibility, golden, triggers, sampleAgr
               icon={Inbox}
               title="Ningún hallazgo abierto"
               description={
-                <>
-                  Las reglas no ven nada en esta cuenta. Mira en{' '}
-                  <a className="underline underline-offset-2" href="#reglas">
-                    Reglas
-                  </a>{' '}
-                  si alguna quedó sin comprobar: eso no es «todo bien».
-                </>
+                <>Las comprobaciones no ven nada en esta cuenta. Mira arriba, en «Vigilancia de la cuenta», si alguna quedó sin comprobar: eso no es «todo bien».</>
               }
               className="py-8"
             />
@@ -149,38 +143,19 @@ export function EstadoView({ d, canEdit, visibility, golden, triggers, sampleAgr
 
       {visibility && (
         <Block id="campanas">
-          <Section title={`Campañas (${visibility.table.length})`}>
-            <CampaignsTable view={visibility} />
+          {/* 3 dic (Enric): por defecto solo las activas; las que están en pausa, con un clic. */}
+          <Section title={`Campañas (${activeCamps.length} activa${activeCamps.length === 1 ? '' : 's'}${otherCamps.length ? ` · ${otherCamps.length} en pausa` : ''})`}>
+            <CampaignsToggle
+              nActive={activeCamps.length}
+              nOther={otherCamps.length}
+              otherSpent={otherCamps.filter((c) => c.cost30 > 0).length}
+              active={<CampaignsTable view={{ ...visibility, table: activeCamps }} />}
+              all={<CampaignsTable view={visibility} />}
+            />
           </Section>
         </Block>
       )}
 
-      <Fold
-        id="reglas"
-        block
-        title={`Reglas (${d.rules.length})`}
-        summary={d.rules.length ? `${rules.ok} sin problemas · ${rules.bad} con hallazgo · ${rules.blind} no comprobada${rules.blind === 1 ? '' : 's'}` : 'Aún sin evaluar: se evalúan solas al terminar cada descarga.'}
-      >
-        {d.rules.length ? (
-          <ul className="-m-5 divide-y text-sm">
-            {d.rules.map((x) => (
-              <li key={x.rule} className="flex flex-wrap items-start justify-between gap-2 px-5 py-2">
-                <span>
-                  <ListChecks className="mr-1 inline size-3.5 text-muted-foreground" aria-hidden />
-                  {x.label}
-                  {x.reason && <span className="block text-xs text-muted-foreground">{x.reason}</span>}
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  <Badge tone={OUTCOME[x.outcome as keyof typeof OUTCOME]?.tone ?? 'neutral'}>{OUTCOME[x.outcome as keyof typeof OUTCOME]?.label ?? 'no comprobada'}</Badge> {when(x.at)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <EmptyState icon={Target} title="Aún sin evaluar" description="Las reglas se evalúan solas al terminar cada descarga." className="py-8" />
-        )}
-        <p className="mt-6 text-xs text-muted-foreground">«No comprobada» = faltan datos sanos o días completos: la regla no afirma nada.</p>
-      </Fold>
     </div>
   );
 }

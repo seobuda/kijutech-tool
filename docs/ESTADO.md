@@ -921,6 +921,20 @@ Diseño aprobado: `docs/DISENO-TECNICO-HITO2.md`. El proyecto tiene una pestaña
 
 **Integración Google Places (25 nov, rama `feature/places-integracion`, sin migración).** Nuevo proveedor `places` en `lib/agentes/integrations.ts`: clave de API de «Places API (New)», cifrada en `agt_integrations`. Al guardarla se prueba con `testPlaces`, que pide solo el id de una ficha de ejemplo. Servirá para la nota, el número de reseñas y las últimas reseñas de la competencia; la descarga todavía no está hecha.
 
+### 6.102 Google Ads: mejoras puntuales del Resumen y del chat pedidas por Enric (3 dic 2026, sin migración)
+
+- **Campañas del Resumen:** por defecto solo las activas. El título dice cuántas hay activas y en pausa, y un botón enseña
+  también las que están en pausa (avisa si alguna tuvo gasto en 30 días). Sin ninguna activa, se enseñan todas.
+  `campaigns-toggle.tsx`.
+- **«Vigilancia de la cuenta»** (antes el plegado «Reglas» al final): arriba, a la derecha de «En pocas palabras»
+  (`watch-panel.tsx`, dentro de `resumen-top.tsx`). Lleva un donut con el reparto (con problema · sin comprobar · bien, cada
+  tramo con su cifra y su palabra) y la lista por gravedad, con 3 a la vista y el resto desplegable dentro de la tarjeta.
+  Conserva el ancla `#reglas`.
+- **«Pregunta a la IA»:** las respuestas van plegadas. Se ven todas las preguntas de un vistazo y se despliega la que se
+  pulsa; la recién preguntada queda abierta.
+- **Pruebas:** `tests/ads-vigilancia.test.ts`; `ads-ficha` y `ads-ux-vistas` ajustadas. La prueba «descarga todo» termina el
+  histórico si el trabajador local se cruzó.
+
 ### 6.101 Google Ads, tanda 2 del piloto de estructura: Términos, Mes e informe y Planificación en vistas (3 dic 2026, sin migración)
 
 Propuesta del arquitecto de producto (regla PA-PRES-01, «una vista, una pregunta»), aprobada por Enric («dale a todo»).

@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { Loader2, Send, ShieldCheck, Sparkles, X } from 'lucide-react';
+import { ChevronDown, Loader2, Send, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { cn } from '@/lib/utils';
 import { askAdsExpertAction, adsExpertHistoryAction, adsExpertQuestionAction } from '@/lib/ads/expert-actions';
@@ -33,6 +33,9 @@ export function ExpertAsk({ accountId, accountName, section: fixed, compact, lis
   const [row, setRow] = useState<ExpertAskEventDetail | null>(null);
   const [items, setItems] = useState<ExpertQuestionView[] | null>(null);
   const [busy, setBusy] = useState(false);
+  // 3 dic (Enric): las respuestas van plegadas para ver todas las preguntas de un vistazo; se despliega la que se pulsa.
+  // La que se acaba de preguntar queda abierta.
+  const [openId, setOpenId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -103,6 +106,7 @@ export function ExpertAsk({ accountId, accountName, section: fixed, compact, lis
     }
     const shown = row && !questionId ? `${q} (${row.name})` : q;
     setItems((cur) => [...(cur ?? []), { id: r.id, section, text: shown, status: 'pendiente', mode: null, answer: null, verified: null, links: [], createdAt: new Date().toISOString() }]);
+    setOpenId(r.id);
     setText('');
     await poll(r.id);
     setRow(null);
@@ -147,7 +151,7 @@ export function ExpertAsk({ accountId, accountName, section: fixed, compact, lis
             </DialogPrimitive.Close>
           </div>
 
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3" aria-live="polite">
+          <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 py-3" aria-live="polite">
             {items === null ? (
               <p className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Loader2 className="size-4 animate-spin" aria-hidden /> Cargando…
@@ -155,7 +159,7 @@ export function ExpertAsk({ accountId, accountName, section: fixed, compact, lis
             ) : items.length === 0 ? (
               <p className="text-sm text-muted-foreground">Aún no se ha preguntado nada sobre esta cuenta. Elige una pregunta de abajo o escribe la tuya.</p>
             ) : (
-              items.map((q) => <Exchange key={q.id} q={q} onNavigate={() => setOpen(false)} />)
+              items.map((q) => <Exchange key={q.id} q={q} open={openId === q.id} onToggle={() => setOpenId((cur) => (cur === q.id ? null : q.id))} onNavigate={() => setOpen(false)} />)
             )}
             <div ref={endRef} />
           </div>
@@ -224,11 +228,15 @@ export function ExpertAsk({ accountId, accountName, section: fixed, compact, lis
   );
 }
 
-function Exchange({ q, onNavigate }: { q: ExpertQuestionView; onNavigate: () => void }) {
+function Exchange({ q, open, onToggle, onNavigate }: { q: ExpertQuestionView; open: boolean; onToggle: () => void; onNavigate: () => void }) {
   return (
     <div className="space-y-1.5">
-      <p className="ml-8 rounded-lg bg-brand/10 px-3 py-2 text-sm">{q.text}</p>
-      {q.status === 'pendiente' ? (
+      <button type="button" aria-expanded={open} onClick={onToggle} className="flex w-full items-start gap-2 rounded-lg bg-brand/10 px-3 py-2 text-left text-sm hover:bg-brand/15">
+        <ChevronDown className={cn('mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform', !open && '-rotate-90')} aria-hidden />
+        <span className="min-w-0 flex-1">{q.text}</span>
+        {q.status === 'pendiente' && <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin text-muted-foreground" aria-hidden />}
+      </button>
+      {!open ? null : q.status === 'pendiente' ? (
         <p className="flex items-center gap-2 px-1 text-sm text-muted-foreground">
           <Loader2 className="size-4 animate-spin" aria-hidden /> Calculando y redactando…
         </p>

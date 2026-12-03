@@ -14,6 +14,7 @@ import { METRICS, targetTone } from '@/lib/ads/metric-rules';
 import { periodBrief, type BriefLine } from '@/lib/ads/brief-rules';
 import { datosHref } from '@/lib/ads/datos';
 import { MetricCard, MetricStrip } from '../../_ui/metric-card';
+import { WatchPanel } from './watch-panel';
 import { Panel } from '../../_ui/panel';
 import { DailyChart, type ChartDay } from './datos/datos-ui';
 
@@ -63,6 +64,7 @@ export function ResumenTop({ d, v }: { d: AccountDetail; v: DatosView | null }) 
 
   return (
     <div className="space-y-4">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       {v ? (
       <Panel
         title="En pocas palabras"
@@ -95,6 +97,9 @@ export function ResumenTop({ d, v }: { d: AccountDetail; v: DatosView | null }) 
       ) : (
         <p className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">No se han podido leer las cifras de los últimos 30 días. El resto de la ficha sigue abajo.</p>
       )}
+      {/* 3 dic (Enric): la vigilancia, arriba y a la vista (antes, el plegado «Reglas» al final). */}
+      <WatchPanel rules={d.rules} />
+      </div>
 
       {v && t ? (
         <MetricStrip>

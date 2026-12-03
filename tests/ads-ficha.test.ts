@@ -109,9 +109,15 @@ describe('Google Ads · ficha de cuenta (U7, U11, U12; piloto PA-PRES-01)', () =
     expect(at.every((i) => i > 0), `faltan: ${ids.filter((_, k) => at[k] < 0).join(', ')}`).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
   };
-  it('Estado: cifras y acuerdo, hallazgos, campañas y reglas plegadas, en ese orden', () => {
-    order(estado, ['<Block id="cifras"', 'id="medicion"', 'id="acuerdo"', '<Block id="hallazgos"', '<Block id="campanas"', 'id="reglas"']);
-    expect(estado).toMatch(/<Fold\s+id="reglas"\s+block/);
+  it('Estado: cifras y acuerdo, hallazgos y campañas, en ese orden; la vigilancia (antes «Reglas») va arriba', () => {
+    order(estado, ['<Block id="cifras"', 'id="medicion"', 'id="acuerdo"', '<Block id="hallazgos"', '<Block id="campanas"']);
+    // 3 dic (Enric): «Reglas» deja de ser un plegado al final y pasa junto a «En pocas palabras» como «Vigilancia de la cuenta».
+    expect(estado).not.toContain('<Fold');
+    expect(read('cuentas', '[accountId]', 'resumen-top.tsx')).toContain('<WatchPanel rules={d.rules} />');
+    expect(read('cuentas', '[accountId]', 'watch-panel.tsx')).toContain('id="reglas"');
+    // Campañas: por defecto solo las activas.
+    expect(estado).toContain("filter((c) => c.status === 'ENABLED')");
+    expect(estado).toContain('<CampaignsToggle');
   });
   it('Revisión: el guion en orden (1-3 con la línea de tiempo, 4, 5 con la visibilidad, después del clic, 6 y 7)', () => {
     order(revision, ['<Block id="guion"', '<Fold id="cambios"', '<Block id="dinero"', '<Block id="margen"', '<Fold id="visibilidad"', '<Block id="despues-del-clic"', '<Block id="cierre"']);
