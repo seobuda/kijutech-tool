@@ -126,8 +126,9 @@ a un cliente, un cambio en Google Ads o datos reales borrados, no.
    plan ya aprobado que las nombre.
 
 **Controles que sustituyen la revisión manual** (obligatorios antes de cada fusión en `main`):
-- Pruebas (`pnpm test` en el contenedor) y `node scripts/check-architecture-map.js`; `deploy.sh` además los repite sobre el
-  commit exacto, pasa las pruebas simuladas en producción y vuelve atrás si algo falla.
+- Pruebas (`pnpm test` en el contenedor) y `node scripts/check-architecture-map.js`. Sobre el commit exacto que se sube los
+  pasa `bash scripts/test-commit.sh` (deja una marca de 24 h) o, si ese commit no tiene marca, `deploy.sh` (con
+  `--repetir-pruebas` siempre). `deploy.sh` además pasa las pruebas simuladas en producción y vuelve atrás si algo falla.
 - **Revisor de código** (`.claude/agents/revisor-codigo.md`) sobre el diff de la rama. Un hallazgo grave se arregla antes de
   fusionar; si no se puede, se apunta en el documento de sesión y se avisa a Enric.
 - **Auditor de UX** (`.claude/agents/auditor-ux.md`) si la rama cambia pantallas de Google Ads
