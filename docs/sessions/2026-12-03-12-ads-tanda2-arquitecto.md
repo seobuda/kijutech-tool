@@ -55,3 +55,9 @@ Ninguna.
 - **Causa:** el planificador de Ads lanza las pasadas de métricas por reloj (06:30, 13:00 y 19:00) para todas las empresas con la descarga encendida, también las que crean las pruebas. El trabajador de la app local las corría en paralelo con la prueba: descargas, evaluaciones y avisos, con deadlocks y claves ajenas rotas al borrar la empresa de pruebas.
 - **Arreglo** (`tests/mocks/ads-quiet.ts`, `quietAdsTenant`): marca como hechas las pasadas del día y pausa las programaciones de la empresa de pruebas. Se usa en `ads`, `ads-hallazgos`, `ads-compat` y `ads-cupo`. Solo usa datos que el trabajador ya respeta, así que vale aunque la app local sea de una versión anterior.
 - **Comprobado en producción:** «Dispositivos y redes» de CentrosDym tras la pasada de mediodía. El total (19 conversiones, 8,54 € de CPL) cuadra con el Resumen.
+
+## Añadido el 3 dic, 16:00: prueba de restauración
+- La lanzó Enric (`scripts/run-restore-test.sh`). El primer intento restauró bien, pero marcó «fallo» por 271 tablas frente a 273: la copia es de las 03:00 y la 0101 llegó a las 11:27.
+- `scripts/restore-test.sh` ya no cuenta como fallo las tablas de migraciones posteriores a la copia (`c9fe741c`, desplegado).
+- Segundo intento: **ok**. `backup_daily_20261203_0300`: 271 tablas; encargos/clientes/jornada 967/42/1; «2 tablas nuevas de 1 migraciones posteriores».
+- **Pendiente:** averiguar qué segunda tabla apareció en producción después de las 03:00 sin migración (la 0101 crea solo `ads_daily_segment`).
