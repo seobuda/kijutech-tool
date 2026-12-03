@@ -507,9 +507,14 @@ describe('ads paso 2: evaluación completa en modo simulado (base de datos real,
 
   it('repetir la evaluación no duplica (una causa, un hallazgo vivo)', async () => {
     const { evaluateAll } = await import('@/lib/ads/findings');
-    const before = (await findings()).length;
+    const before = await findings();
     await evaluateAll(tid, { mode: 'todas' });
-    expect((await findings()).length).toBe(before);
+    const after = await findings();
+    // 3 dic: lo que se comprueba es «una causa, un hallazgo vivo». Contar el total fallaba si entre las dos evaluaciones se
+    // cruzaba una hora del día que abre, con razón, un hallazgo de OTRA causa (p. ej. el corte de la mañana).
+    const live = after.filter((x) => x.status === 'abierto' || x.status === 'silenciado');
+    expect(live.length).toBe(new Set(live.map((x) => x.causeKey)).size);
+    for (const b of before) expect(after.filter((x) => x.causeKey === b.causeKey && (x.status === 'abierto' || x.status === 'silenciado')).length).toBeLessThanOrEqual(1);
   }, 120_000);
 
   it('las reglas diarias solo se repiten cuando sus fuentes traen datos nuevos', async () => {
