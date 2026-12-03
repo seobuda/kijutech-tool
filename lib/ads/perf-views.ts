@@ -12,6 +12,7 @@ import { addDays, zonedParts } from '@/lib/ads/rules';
 import { datosHref } from '@/lib/ads/datos';
 import { latestGoal } from '@/lib/ads/findings-store';
 import { getSyncState } from '@/lib/ads/store';
+import { effectiveDetailSince } from '@/lib/ads/perf-rules';
 import { AD_TYPE_LABEL, addPerf, derivePerf, labelOf, MATCH_LABEL, shareNum, STATUS_LABEL, STRENGTH_LABEL, ZERO_PERF, type PerfLevel, type PerfSums } from '@/lib/ads/perf-rules';
 
 export type PerfViewRow = { id: string } & Record<string, string | number | null>;
@@ -139,7 +140,7 @@ export async function perfView(tenantId: string, accountId: string, q: { level: 
     return {
       ...base,
       coverageFrom: span?.first && span.first > from ? span.first : null,
-      lastDay: span?.last && span.last < to ? span.last : null,
+      // Términos llega por lotes semanales: sin «faltan días» (el texto de la página habla de la pasada de mediodía).
       note: total > rows.length ? `Se enseñan los ${rows.length} términos de más gasto de ${total}; los totales son de todos.` : null,
       state: 'ok',
       rows: list.map((x) => x.row),
@@ -162,14 +163,17 @@ export async function perfView(tenantId: string, accountId: string, q: { level: 
   }
 
   // Grupos, palabras y anuncios: solo existen si la descarga de detalle ya ha corrido (cursor de «métricas»).
-  const cursor = ((await getSyncState(tenantId, accountId, 'metricas'))?.cursor ?? {}) as { detail?: { since?: string | null; lastOk?: Record<string, string>; errors?: Record<string, string> } };
+  const cursor = ((await getSyncState(tenantId, accountId, 'metricas'))?.cursor ?? {}) as { detail?: { since?: string | null; lastOk?: Record<string, string>; errors?: Record<string, string> }; backfillSince?: string | null; backfill?: { ok?: boolean; errors?: Record<string, string> } };
   const hasSearch = camps.some((c) => c.channel === 'SEARCH' && c.status !== 'REMOVED');
   const level = q.level === 'grupos' ? 'grupo' : q.level === 'palabras' ? 'palabra' : 'anuncio';
   // Revisor E7: cada nivel tiene su último día bueno (si palabras falló y grupos no, palabras dice «sin descargar», no «vacío»).
   const lastOk = cursor.detail?.lastOk?.[level] ?? null;
   if (!cursor.detail?.since || !lastOk) return { ...base, state: hasSearch || !camps.length ? 'sin_descargar' : 'solo_pmax', rows: [], totals: null, shareDay: null, levelError: cursor.detail?.errors?.[level] ?? null };
   // Bloque 2 (3 dic): si el nivel se quedó atrás, también el motivo (el error de su última descarga).
-  const coverage = { coverageFrom: cursor.detail.since > from ? cursor.detail.since : null, lastDay: lastOk < to ? lastOk : null, levelError: lastOk < to ? (cursor.detail.errors?.[level] ?? null) : null };
+  // Bloque 3: desde lo primero de la pasada diaria o del relleno de 90 días.
+  const since = effectiveDetailSince(cursor) ?? cursor.detail.since;
+  const backfillNote = cursor.backfill && cursor.backfill.ok === false ? `El último intento de descargar los 90 días falló (${Object.entries(cursor.backfill.errors ?? {}).map(([k, v]) => `${k}: ${v}`).join('; ').slice(0, 200)}); puedes volver a pedirlo.` : null;
+  const coverage = { note: since > from ? backfillNote : null, coverageFrom: since > from ? since : null, lastDay: lastOk < to ? lastOk : null, levelError: lastOk < to ? (cursor.detail.errors?.[level] ?? null) : null };
   const ents = await db.select().from(adsDetailEntity).where(and(eq(adsDetailEntity.tenantId, tenantId), eq(adsDetailEntity.accountId, accountId), eq(adsDetailEntity.level, level)));
   const ent = new Map(ents.map((e) => [`${e.adGroupNativeId}|${e.entityId}`, e]));
   const groupName = new Map((await db.select({ g: adsDetailEntity.adGroupNativeId, name: adsDetailEntity.name }).from(adsDetailEntity).where(and(eq(adsDetailEntity.tenantId, tenantId), eq(adsDetailEntity.accountId, accountId), eq(adsDetailEntity.level, 'grupo')))).map((x) => [x.g, x.name]));

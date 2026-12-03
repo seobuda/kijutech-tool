@@ -164,6 +164,7 @@ describe('Ads · bloque 3: 90 días bajo petición', () => {
     const sync = readFileSync(join(process.cwd(), 'lib/ads/sync.ts'), 'utf8');
     expect(sync).toContain("cls: 'fondo' as const");
     expect(sync).toContain('{ onlyMissing: true }');
-    expect(sync).toContain('detail: { ...(detail ?? {}),');
+    expect(sync).toContain('backfillSince: target');
+    expect(sync).toContain('sin `tracked`: un relleno opcional no cuenta como fallo');
   });
 });

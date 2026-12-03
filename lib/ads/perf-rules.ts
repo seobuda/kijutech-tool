@@ -63,3 +63,12 @@ export function perfHref(accountId: string, level: PerfLevel, days: number): str
   const s = qs.toString();
   return `/dashboard/ads/cuentas/${accountId}/rendimiento${s ? `?${s}` : ''}`;
 }
+
+/** Desde cuándo hay detalle: lo primero de la pasada diaria o del relleno de 90 días, lo que sea antes. */
+export function effectiveDetailSince(cursor: { detail?: { since?: string | null }; backfillSince?: string | null }): string | null {
+  const a = cursor.detail?.since ?? null;
+  const b = cursor.backfillSince ?? null;
+  if (!a) return null;
+  return b && b < a ? b : a;
+}
+

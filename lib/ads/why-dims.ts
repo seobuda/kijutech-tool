@@ -5,6 +5,7 @@ import 'server-only';
 // periodo anterior empieza antes, se dice desde cuándo hay datos en vez de comparar a medias.
 import { and, eq, gte, lte, sql } from 'drizzle-orm';
 import { getSyncState } from '@/lib/ads/store';
+import { effectiveDetailSince } from '@/lib/ads/perf-rules';
 import { addDays } from '@/lib/ads/rules';
 import { db } from '@/lib/db/drizzle';
 import { adsDailyKeyword, adsDailySegment, adsDetailEntity } from '@/lib/db/schema';
@@ -49,7 +50,7 @@ async function keywordRows(tenantId: string, accountId: string, r: Range) {
 export async function whyDimensions(tenantId: string, accountId: string, metric: WhyMetric, cur: Range, prev: Range, currency: string | null): Promise<{ segment: WhyDim; keyword: WhyDim }> {
   // Revisor (bloque 3): la cobertura sale del cursor de la descarga (desde cuándo se pidió y hasta qué día llegó la última
   // buena), no del primer día con impresiones. Si la última descarga se quedó atrás, no se compara.
-  const d = ((await getSyncState(tenantId, accountId, 'metricas'))?.cursor ?? {}) as { detail?: { since?: string | null; segmentSince?: string | null; lastOk?: { palabra?: string; segmento?: string } } };
+  const d = ((await getSyncState(tenantId, accountId, 'metricas'))?.cursor ?? {}) as { detail?: { since?: string | null; segmentSince?: string | null; lastOk?: { palabra?: string; segmento?: string } }; backfillSince?: string | null };
   const days = Math.round((Date.parse(cur.to) - Date.parse(cur.from)) / 86_400_000) + 1;
   const status = (since: string | null | undefined, last: string | undefined): { ok: boolean; since: string | null; readyOn: string | null } => {
     if (!since || !last) return { ok: false, since: since ?? null, readyOn: null };
@@ -58,7 +59,7 @@ export async function whyDimensions(tenantId: string, accountId: string, metric:
   };
   const segSt = status(d.detail?.segmentSince, d.detail?.lastOk?.segmento);
   // Revisor: sin ninguna descarga buena de palabras, «todavía no hay datos» (no «se quedó atrás»).
-  const kwSt = d.detail?.lastOk?.palabra ? status(d.detail?.since, d.detail.lastOk.palabra) : { ok: false, since: null, readyOn: null };
+  const kwSt = d.detail?.lastOk?.palabra ? status(effectiveDetailSince(d), d.detail.lastOk.palabra) : { ok: false, since: null, readyOn: null };
 
   let segment: WhyDim = { available: false, since: segSt.since, readyOn: segSt.readyOn };
   if (segSt.ok) {
