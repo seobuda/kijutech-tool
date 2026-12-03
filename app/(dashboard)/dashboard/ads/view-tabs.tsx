@@ -32,6 +32,18 @@ export function ViewTabs({ tabs, active, label }: { tabs: ViewTab[]; active: str
     setWarned(null);
   }, [active]);
 
+  // Revisor (tanda 2): al guardar, el formulario quita su marcador; entonces el aviso se va y el siguiente clic vuelve a
+  // comprobar (si no, el aviso se quedaba y un cambio nuevo salía sin avisar al primer clic).
+  useEffect(() => {
+    if (!warned) return;
+    const check = () => {
+      if (!document.querySelector(`[${SIN_GUARDAR_ATTR}]`)) setWarned(null);
+    };
+    const obs = new MutationObserver(check);
+    obs.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: [SIN_GUARDAR_ATTR] });
+    return () => obs.disconnect();
+  }, [warned]);
+
   const onClick = (e: MouseEvent<HTMLAnchorElement>, t: ViewTab) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();

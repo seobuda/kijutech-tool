@@ -1,0 +1,52 @@
+# Google Ads: tanda 2 del piloto Product Architect (Términos, Mes y Planificación en vistas)
+**Fecha:** 2026-12-03
+**Rama:** feature/ads-rediseno
+**Commit:** 6ede52bf (más los arreglos del revisor del mismo cierre)
+
+## Qué se construyó
+- **Diseño:** propuesta del arquitecto de producto (Fable 5.2) a partir de PATRONES-UI-ADS §5 (PA-PRES-01, «una vista, una pregunta»). **Construcción:** un agente con Fable 5.2. **Revisión:** revisor de código con Fable 5.2. Por petición de Enric, los subagentes van con Fable.
+- **`lib/ads/vistas.ts`:** `TERMINOS_VISTAS`, `MES_VISTAS`, `PLAN_VISTAS`, `PLAN_VISTA_SECTIONS` y `frenaPorSinGuardar` (regla pura de la guarda).
+- **Términos** (`terminos/term-batch.tsx` y `page.tsx`), de 7 bloques a 4 · 1 · 2:
+  - Lote: propuestas, pegar, aplicar y sin propuesta;
+  - Explorar: fragmentos y enlace a Rendimiento → Términos de búsqueda;
+  - Listas y estado: listas de la cuenta y estado del lote.
+
+  Encima, una línea de estado («Lote del… · próximo el…»). Un error de descarga sale en rojo y como aviso en su pestaña.
+- **Mes e informe** (nuevo `mes/mes-view.tsx`), de 7 a 3 · 4:
+  - Cierre: cifras, cierre y previsión;
+  - Informe al cliente: informe, ficha de reunión, qué hicimos y de dónde vienen los leads.
+
+  El mes viaja con la vista.
+- **Planificación** (nuevo `planificacion/plan-view.tsx` y `plan-section.tsx`), de 14 a 5 · 2 · 2 · 2 · 2: Margen, Dinero y anuncios, Para el cliente, Resultados, y Ajustes y datos. La revisión pasa a ser una barra común (`PlanBar`).
+- **Guarda de cambios sin guardar:** `ReportEditor` y `CloseMonthForm` marcan `data-sin-guardar`. `ViewTabs` no cambia de vista al primer clic y avisa en la página, sin ventana del navegador. Al guardar, el aviso se va solo (revisor).
+- **Confirmaciones en la página:** «Rehacer el lote» y «Rehacer» la planificación pasan de `confirm()` del navegador a confirmación en la página (trinquete AP-08 de 33 a 31).
+- **`lib/ads/smoke.ts`:** el despliegue abre 15 direcciones de la ficha (las vistas que no son la de por defecto también).
+- **Pruebas:** `tests/ads-ux-vistas.test.ts` pinta las diez vistas con administración, edición y lectura. El lector no ve botones; quien edita conserva todas las acciones.
+- **Documentos:** `PATRONES-UI-ADS.md` §5, `ARQUITECTURA-INFORMACION-ADS.md`, `PRODUCTO-ADS.md` y `docs/ESTADO.md` §6.101.
+
+## Migraciones aplicadas
+Ninguna.
+
+## Decisiones técnicas tomadas en auto mode
+- **Nada se quita por Rendimiento.** Términos no tenía tabla de términos en crudo: se enlaza a Rendimiento → Términos de búsqueda en vez de duplicarla.
+- **«Decidir» y «pegar y aplicar» siguen en la misma vista**, para no alejar el «Deshacer 10 s» del flujo diario.
+- **`PlanBar key={vista}`** (revisor): los mensajes de la barra («Marcada como leída») no se arrastran de una vista a otra.
+
+## Qué verificar manualmente
+- **Términos:**
+  - la línea de estado cabe en una línea;
+  - el flujo aprobar → Deshacer → copiar → Preparar/Confirmar funciona en «Lote»;
+  - «Rehacer el lote…» funciona en «Listas y estado».
+- **Mes:**
+  - cambiar de mes conserva la vista;
+  - con el informe editado, el primer clic en «Cierre» avisa y el segundo sale; al guardar, el aviso desaparece.
+- **Planificación:**
+  - en «Margen», si las propuestas empiezan antes de 450 px de altura;
+  - a 390 px, las cinco pestañas y la barra.
+- **Con Eury:** si «Sin propuesta» se queda en «Lote» o pasa a «Explorar».
+
+## Pendientes detectados
+- La barra de meses y las sub-pestañas de la cuenta son enlaces normales: un informe sin guardar se pierde al cambiar de mes sin avisar. Ya pasaba antes.
+- Los formularios de Planificación (motivo de «Descartar», ajustes) no marcan `data-sin-guardar`: al cambiar de vista se pierde una línea escrita.
+- El escenario de pantallas tras el despliegue recorre 7 direcciones más: vigilar su duración (tope de 170 s).
+- **Pruebas de `ads-hallazgos` hacia el mediodía:** fallan también con el código anterior (ventana horaria del simulado y trabajador local en paralelo) y pararon tres despliegues. El arreglo es fijar la hora en la prueba.

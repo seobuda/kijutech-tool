@@ -37,7 +37,7 @@ export default async function AdsPlanPage({ params, searchParams }: { params: Pr
           «Aprendizaje de la agencia», la pestaña del módulo. Aquí, solo la nota de seguridad. */}
       <h2 className="sr-only">Planificación · {PLAN_VISTAS.find((x) => x.key === vista)?.label}</h2>
       <p className="text-xs text-muted-foreground">Todo se aplica a mano. {SAFETY_NOTE}</p>
-      <PlanBar v={v} canEdit={canEdit} vista={vista} />
+      <PlanBar key={vista} v={v} canEdit={canEdit} vista={vista} />
       <ViewTabs tabs={tabs} active={vista} label="Vistas de la planificación" />
       <PlanVistaView v={v} canEdit={canEdit} vista={vista} />
     </PageContainer>
