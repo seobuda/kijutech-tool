@@ -5,11 +5,15 @@
 // llegan los datos de la nueva vista, la pestaña pulsada ya se marca y el `nav` lleva `aria-busy` (Next no vuelve a
 // enseñar loading.tsx cuando solo cambian los parámetros). La activa lleva aria-current="true" (no "page": ese es de la
 // sub-pestaña de la cuenta). El recuento va dentro del texto del enlace y el tono de aviso lleva icono, no solo color.
+// Tanda 2 (3 dic 2026): guarda de cambios sin guardar. Como aquí no hay recarga, el aviso `beforeunload` de los
+// formularios no salta: si la página tiene un formulario con cambios (marcador `data-sin-guardar`), el primer clic no
+// navega y avisa; el segundo clic en la misma pestaña sale. Sin la ventana del navegador (AP-08).
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition, type MouseEvent } from 'react';
 import { TriangleAlert } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { frenaPorSinGuardar, SIN_GUARDAR_ATTR, SIN_GUARDAR_AVISO } from '@/lib/ads/vistas';
 
 export type ViewTab = { key: string; label: string; href: string; count?: number | null; note?: string | null; warn?: boolean };
 
@@ -17,23 +21,32 @@ export function ViewTabs({ tabs, active, label }: { tabs: ViewTab[]; active: str
   const router = useRouter();
   const [pending, start] = useTransition();
   const [clicked, setClicked] = useState<string | null>(null);
+  // La pestaña para la que ya se avisó de que hay cambios sin guardar (el segundo clic en ella sale).
+  const [warned, setWarned] = useState<string | null>(null);
   const activeRef = useRef<HTMLAnchorElement | null>(null);
   const shown = pending && clicked ? clicked : active;
 
   useEffect(() => {
     // A 390 px de ancho la fila se desplaza en horizontal: la pestaña activa, siempre a la vista.
     activeRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    setWarned(null);
   }, [active]);
 
   const onClick = (e: MouseEvent<HTMLAnchorElement>, t: ViewTab) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     if (t.key === active) return;
+    if (frenaPorSinGuardar({ marcador: document.querySelector(`[${SIN_GUARDAR_ATTR}]`) !== null, avisadoPara: warned, destino: t.key })) {
+      setWarned(t.key);
+      return;
+    }
+    setWarned(null);
     setClicked(t.key);
     start(() => router.push(t.href, { scroll: false }));
   };
 
   return (
+    <>
     <nav aria-label={label} aria-busy={pending || undefined} data-vistas="" className="-mx-1 flex gap-1 overflow-x-auto px-1">
       {tabs.map((t) => {
         const on = t.key === shown;
@@ -60,5 +73,12 @@ export function ViewTabs({ tabs, active, label }: { tabs: ViewTab[]; active: str
         );
       })}
     </nav>
+    {warned && (
+      <p role="status" className="flex items-start gap-1.5 text-sm text-warning-strong">
+        <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <span>{SIN_GUARDAR_AVISO}</span>
+      </p>
+    )}
+    </>
   );
 }

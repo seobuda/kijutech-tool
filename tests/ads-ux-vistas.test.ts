@@ -24,6 +24,7 @@ import { HOY_VISTAS, LEGACY_ANCHORS, MES_VISTAS, PANTALLAS_CON_VISTAS, PLAN_VIST
 import { PLAN_RESPONSE_LABEL, PLAN_SECTIONS } from '@/lib/ads/plan-labels';
 import { TermBatch } from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/terminos/term-batch';
 import { ApplySection } from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/terminos/apply-section';
+import { MesView, mesTabNotes } from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/mes/mes-view';
 import { hoyTabCounts, RESPONSE_OPTIONS, todayCounts } from '@/lib/ads/hoy-cartera';
 import { ActividadView, EsperaView, HacerView, TecnicoView } from '@/app/(dashboard)/dashboard/ads/hoy-views';
 import { EstadoView } from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/estado-view';
@@ -140,6 +141,17 @@ describe('Google Ads · vistas: guarda de cambios sin guardar al cambiar de vist
     // Avisado para otra pestaña: vuelve a avisar para esta.
     expect(frenaPorSinGuardar({ marcador: true, avisadoPara: 'cierre', destino: 'informe' })).toBe(true);
     expect(frenaPorSinGuardar({ marcador: false, avisadoPara: null, destino: 'informe' })).toBe(false);
+  });
+
+  it('las pestañas usan la guarda y los dos formularios del mes pintan el marcador; sin la ventana del navegador', () => {
+    const ADS = join(process.cwd(), 'app', '(dashboard)', 'dashboard', 'ads');
+    const tabs = readFileSync(join(ADS, 'view-tabs.tsx'), 'utf8');
+    expect(tabs).toContain('frenaPorSinGuardar({ marcador: document.querySelector(`[${SIN_GUARDAR_ATTR}]`) !== null');
+    expect(tabs).toContain('role="status"');
+    expect(tabs).not.toMatch(/\bconfirm\(/);
+    const ui = readFileSync(join(ADS, 'cuentas', '[accountId]', 'revision-ui.tsx'), 'utf8');
+    expect(SIN_GUARDAR_ATTR).toBe('data-sin-guardar');
+    expect([...ui.matchAll(/data-sin-guardar=\{/g)].length, 'ReportEditor y CloseMonthForm').toBe(2);
   });
 });
 
@@ -427,5 +439,44 @@ describe('Google Ads · cada vista se pinta con admin, editor y lector (CA3) y s
     }
     expect(withBatch, 'las cuentas simuladas tienen lote').toBeGreaterThan(0);
     if (role !== 'lector') expect(approveSeen, 'algún lote simulado tiene propuestas pendientes').toBe(true);
+  }, 240_000);
+
+  it.each(Object.keys(ROLES) as Role[])('Cuenta · Mes e informe (Cierre e Informe al cliente) con %s, en el mes por defecto y en el mes en curso', async (role) => {
+    const r = ROLES[role];
+    const { monthView } = await import('@/lib/ads/revision-views');
+    let editorSeen = false;
+    for (const [tenant, acc] of all()) {
+      const def = await monthView(tenant, acc, null);
+      expect(def, acc).not.toBeNull();
+      const current = await monthView(tenant, acc, def!.months[0].value);
+      for (const [label, v] of [['mes terminado', def!], ['mes en curso', current!]] as const) {
+        const name = `${v.accountName}, ${label}, ${role}`;
+        const cierre = check(`cierre (${name})`, createElement(MesView, { v, canEdit: r.canEdit, vista: 'cierre' }));
+        const informe = check(`informe (${name})`, createElement(MesView, { v, canEdit: r.canEdit, vista: 'informe' }));
+        expect(cierre.st.blocks, `cierre (${name})`).toEqual(['cifras', 'cierre', 'prevision']);
+        expect(informe.st.blocks, `informe (${name})`).toEqual(['informe', 'reunion', 'valor', 'origen']);
+        // Antes eran 7 cifras destacadas en una sola tira: ahora 4 + 3 (CA11 lo comprueba en `check`).
+        expect(bigFigures(cierre.html)).toBe(4);
+        expect(bigFigures(informe.html)).toBe(3);
+        const notes = mesTabNotes(v);
+        expect(['cerrado', 'sin cerrar']).toContain(notes.cierre);
+        if (!v.finished) expect(notes.informe).toBe('mes en curso');
+        const html = cierre.html + informe.html;
+        if (role === 'lector') {
+          for (const b of ['Guardar borrador', 'Pasar a aprobación', 'Cerrar el mes']) expect(hasButton(html, b), `${name}: el lector no ve «${b}»`).toBe(false);
+          expect(html, `${name}: el lector no tiene nada que guardar`).not.toContain('aria-label="Texto del informe"');
+        } else if (v.finished) {
+          if (v.report.body && v.report.status !== 'en_aprobacion') {
+            editorSeen = true;
+            expect(hasButton(informe.html, 'Guardar borrador'), `${name}: guardar el informe`).toBe(true);
+            expect(hasButton(informe.html, 'Pasar a aprobación'), `${name}: pasar a aprobación`).toBe(true);
+          }
+          if (v.stored?.status !== 'cerrado') expect(hasButton(cierre.html, 'Cerrar el mes'), `${name}: cerrar el mes`).toBe(true);
+        }
+        // La ficha de reunión se puede copiar con cualquier rol (no cambia nada).
+        expect(hasButton(informe.html, 'Copiar la ficha'), `${name}: copiar la ficha`).toBe(true);
+      }
+    }
+    if (role !== 'lector') expect(editorSeen, 'algún mes terminado tiene informe que editar').toBe(true);
   }, 240_000);
 });

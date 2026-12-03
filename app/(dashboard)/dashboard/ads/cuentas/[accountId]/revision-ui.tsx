@@ -418,10 +418,14 @@ export function CloseMonthForm({ accountId, month, spend, currency }: { accountI
   const [msg, setMsg] = useState<Msg>(null);
   const [closed, setClosed] = useState(false);
   // U21 (tanda 6): la factura o la nota escritas y sin cerrar el mes avisan al salir.
-  useBeforeUnload(!closed && (invoice.trim() !== '' || notes.trim() !== ''));
+  const unsaved = !closed && (invoice.trim() !== '' || notes.trim() !== '');
+  useBeforeUnload(unsaved);
   return (
     <form
       className="space-y-2"
+      // Tanda 2 del piloto: las pestañas de vista navegan sin recargar (no salta `beforeunload`); con este marcador,
+      // `ViewTabs` frena el primer clic y avisa (lib/ads/vistas.ts, `SIN_GUARDAR_ATTR`).
+      data-sin-guardar={unsaved ? '' : undefined}
       onSubmit={(e) => {
         e.preventDefault();
         start(async () => {
@@ -469,7 +473,8 @@ export function ReportEditor({ accountId, month, subject, body, status, canSend,
   // U21 (tanda 6): aviso del navegador al salir con el informe editado sin guardar.
   useBeforeUnload(dirty && !locked);
   return (
-    <div className="space-y-2">
+    // Tanda 2 del piloto: marcador que lee `ViewTabs` para no cambiar de vista con el informe editado sin guardar.
+    <div className="space-y-2" data-sin-guardar={dirty && !locked ? '' : undefined}>
       <label className="flex flex-col gap-1 text-sm">
         Asunto
         <Input value={s} onChange={(e) => setS(e.target.value)} maxLength={300} disabled={locked} />
