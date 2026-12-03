@@ -95,7 +95,7 @@ export function ResumenTop({ d, v }: { d: AccountDetail; v: DatosView | null }) 
         )}
       </Panel>
       ) : (
-        <p className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">No se han podido leer las cifras de los últimos 30 días. El resto de la ficha sigue abajo.</p>
+        <p className="self-start rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">No se han podido leer las cifras de los últimos 30 días. El resto de la ficha sigue abajo.</p>
       )}
       {/* 3 dic (Enric): la vigilancia, arriba y a la vista (antes, el plegado «Reglas» al final). */}
       <WatchPanel rules={d.rules} />

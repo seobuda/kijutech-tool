@@ -48,16 +48,13 @@ function Donut({ counts, total }: { counts: Record<Level, number>; total: number
       return arc;
     });
   return (
-    <svg viewBox="0 0 80 80" className="size-24 shrink-0" role="img" aria-label={`${total} comprobaciones: ${counts.mal} con problema, ${counts.sin_comprobar} sin comprobar y ${counts.bien} bien`}>
+    <svg viewBox="0 0 80 80" className="size-24 shrink-0" role="img" aria-label={`${total} ${total === 1 ? 'comprobación' : 'comprobaciones'}: ${counts.mal} con problema, ${counts.sin_comprobar} sin comprobar y ${counts.bien} bien`}>
       <circle cx="40" cy="40" r={R} fill="none" strokeWidth="10" className="stroke-muted" />
       {arcs.map((a) => (
-        <circle key={a.l} cx="40" cy="40" r={R} fill="none" strokeWidth="10" stroke="currentColor" className={TEXT[a.l]} strokeDasharray={`${Math.max(0, a.len - 1.5)} ${C}`} strokeDashoffset={-a.offset} transform="rotate(-90 40 40)" />
+        <circle key={a.l} cx="40" cy="40" r={R} fill="none" strokeWidth="10" stroke="currentColor" className={TEXT[a.l]} strokeDasharray={`${Math.max(0, a.len - (arcs.length > 1 ? 1.5 : 0))} ${C}`} strokeDashoffset={-a.offset} transform="rotate(-90 40 40)" />
       ))}
-      <text x="40" y="38" textAnchor="middle" className="fill-foreground text-[18px] font-semibold tabular-nums">
+      <text x="40" y="46" textAnchor="middle" className="fill-foreground text-[18px] font-semibold tabular-nums">
         {total}
-      </text>
-      <text x="40" y="50" textAnchor="middle" className="fill-muted-foreground text-[7px]">
-        comprobaciones
       </text>
     </svg>
   );
@@ -82,8 +79,9 @@ export function WatchPanel({ rules }: { rules: WatchRule[] }) {
   const first = sorted.slice(0, WATCH_VISIBLE);
   const rest = sorted.slice(WATCH_VISIBLE);
   return (
-    <div id="reglas" className="scroll-mt-32">
+    <div id="reglas" className="flex scroll-mt-32">
       <Panel
+        className="flex-1"
         title="Vigilancia de la cuenta"
         icon={<ShieldCheck />}
         help="Lo que la herramienta comprueba sola después de cada descarga: la página de destino, la medición, el gasto, las campañas paradas… «Con problema» = ha encontrado algo y está en los hallazgos. «Sin comprobar» = faltan datos sanos o días completos: no afirma nada, y eso no es «todo bien»."

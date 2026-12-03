@@ -61,9 +61,11 @@ export function ExpertAsk({ accountId, accountName, section: fixed, compact, lis
       alive.current = false;
     };
   }, []);
+  // Revisor: al final solo cuando hay una pregunta nueva (no en cada consulta de la respuesta, que hacía saltar la lista).
+  const count = items?.length ?? 0;
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end' });
-  }, [items]);
+  }, [count]);
   useEffect(() => {
     if (!listenRows) return;
     const on = (e: Event) => {
@@ -87,7 +89,11 @@ export function ExpertAsk({ accountId, accountName, section: fixed, compact, lis
         const r = await adsExpertQuestionAction(accountId, id);
         if (!r.ok) return giveUp(id, 'No he podido leer la respuesta. Cierra y vuelve a abrir el panel en un momento.');
         setItems((cur) => (cur ?? []).map((q) => (q.id === id ? r.question : q)));
-        if (r.question.status !== 'pendiente') return;
+        if (r.question.status !== 'pendiente') {
+          // Revisor: si mientras tanto se abrió otra pregunta, la respuesta recién llegada se despliega (no llega escondida).
+          setOpenId(id);
+          return;
+        }
       }
       giveUp(id, 'Está tardando demasiado. Cierra y vuelve a abrir el panel en un momento.');
     },

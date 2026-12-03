@@ -46,5 +46,6 @@ describe('Ads · «Pregunta a la IA»: respuestas plegadas', () => {
     expect(src).toContain('aria-expanded={open}');
     expect(src).toContain('setOpenId(r.id);');
     expect(src).toContain('{!open ? null :');
+    expect(src).toContain('}, [count]);');
   });
 });

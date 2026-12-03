@@ -26,7 +26,7 @@ const TZ = 'Europe/Madrid';
 
 // Google Ads · Cuenta · Resumen (diseño §2 y §7; U7, U12, U14, U16; piloto PA-PRES-01 del 1 dic 2026). Dos vistas con
 // `?vista=` (lib/ads/vistas.ts), cada una con su pregunta y solo sus datos:
-//  - «Estado» (por defecto): cifras y acuerdo, hallazgos abiertos, campañas y reglas (plegadas).
+//  - «Estado» (por defecto): cifras y acuerdo, hallazgos abiertos, campañas (las reglas van arriba, en «Vigilancia de la cuenta»).
 //  - «Revisión»: el guion de 7 puntos el día de la revisión (1-3, 4 auditoría, 5 margen, 6 después del clic, 6 y 7 cierre).
 // Volver a la tira única de antes es pintar las dos vistas seguidas (reversible). Las anclas del índice antiguo llevan a su
 // vista (OpenFoldOnHash). La cabecera de la cuenta vive en el layout. Sin llamadas a Google.
