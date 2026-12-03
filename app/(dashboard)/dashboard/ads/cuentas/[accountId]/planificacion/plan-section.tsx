@@ -182,15 +182,21 @@ export function ItemCard({ i, canEdit, compact = false }: { i: PlanItemView; can
   );
 }
 
-export function PlanHeaderActions({ v, canEdit }: { v: PlanView; canEdit: boolean }) {
+/**
+ * Botones de la revisión de planificación. Tanda 2 del piloto (3 dic 2026): ya no es una sección, es la barra común a las
+ * cinco vistas (como la barra de mes). «Copiar revisión trimestral» solo se muestra donde está el texto (`showQuarterly`:
+ * la vista «Para el cliente»). «Rehacer» confirma en la propia página, sin la ventana del navegador (AP-08).
+ */
+export function PlanHeaderActions({ v, canEdit, showQuarterly = false }: { v: PlanView; canEdit: boolean; showQuarterly?: boolean }) {
   const { pending, msg, run } = useAction();
   const [copied, setCopied] = useState(false);
+  const [ask, setAsk] = useState(false);
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
         {canEdit && (
-          <Button type="button" size="sm" disabled={pending} onClick={() => (v.review ? confirm('¿Rehacer la revisión de planificación? Se vuelven a pedir los datos y las respuestas ya dadas se conservan.') && run(() => runAdsPlanNowAction(v.account.id)) : run(() => runAdsPlanNowAction(v.account.id)))}>
-            <RefreshCw aria-hidden /> {v.review ? 'Rehacer' : 'Hacer la revisión ahora'}
+          <Button type="button" size="sm" variant={v.review ? 'outline' : 'default'} disabled={pending || ask} onClick={() => (v.review ? setAsk(true) : run(() => runAdsPlanNowAction(v.account.id)))}>
+            <RefreshCw aria-hidden /> {v.review ? 'Rehacer…' : 'Hacer la revisión ahora'}
           </Button>
         )}
         {canEdit && v.review && !v.review.readAt && (
@@ -206,7 +212,7 @@ export function PlanHeaderActions({ v, canEdit }: { v: PlanView; canEdit: boolea
             <RefreshCw aria-hidden /> Refrescar textos y sintonía
           </Button>
         )}
-        {v.summary?.quarterly && (
+        {showQuarterly && v.summary?.quarterly && (
           <Button
             type="button"
             size="sm"
@@ -219,6 +225,27 @@ export function PlanHeaderActions({ v, canEdit }: { v: PlanView; canEdit: boolea
           </Button>
         )}
       </div>
+      {ask && (
+        <div role="group" aria-label="Confirmar rehacer la revisión" className="space-y-2 rounded-lg border bg-muted/40 p-3 text-sm">
+          <p>¿Rehacer la revisión de planificación? Se vuelven a pedir los datos y las respuestas ya dadas se conservan.</p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              disabled={pending}
+              onClick={() => {
+                setAsk(false);
+                run(() => runAdsPlanNowAction(v.account.id));
+              }}
+            >
+              Sí, rehacer la revisión
+            </Button>
+            <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => setAsk(false)}>
+              Cancelar
+            </Button>
+          </div>
+        </div>
+      )}
       <Flash msg={msg} />
     </div>
   );

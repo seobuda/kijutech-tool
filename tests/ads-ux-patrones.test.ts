@@ -55,9 +55,9 @@ describe('Google Ads · patrones de interfaz que se pueden comprobar hoy', () =>
     expect(total, `dónde: ${where.join(', ')}`).toBeLessThanOrEqual(12);
   });
 
-  it('confirmaciones con la ventana del navegador no crecen: lo irreversible va con una confirmación propia (AP-08, hoy 33)', () => {
+  it('confirmaciones con la ventana del navegador no crecen: lo irreversible va con una confirmación propia (AP-08, hoy 31: tanda 2 del piloto, «Rehacer el lote» y «Rehacer» la planificación confirman en la página)', () => {
     const { total, where } = count(/\bconfirm\(/g);
-    expect(total, `dónde: ${where.join(', ')}`).toBeLessThanOrEqual(33);
+    expect(total, `dónde: ${where.join(', ')}`).toBeLessThanOrEqual(31);
   });
 
   it('explicaciones en «title» sobre elementos HTML no crecen: usa Explain (AP-09, hoy 7)', () => {

@@ -25,6 +25,7 @@ import { PLAN_RESPONSE_LABEL, PLAN_SECTIONS } from '@/lib/ads/plan-labels';
 import { TermBatch } from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/terminos/term-batch';
 import { ApplySection } from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/terminos/apply-section';
 import { MesView, mesTabNotes } from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/mes/mes-view';
+import { PlanBar, PlanVistaView, planVistaCounts } from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/planificacion/plan-view';
 import { hoyTabCounts, RESPONSE_OPTIONS, todayCounts } from '@/lib/ads/hoy-cartera';
 import { ActividadView, EsperaView, HacerView, TecnicoView } from '@/app/(dashboard)/dashboard/ads/hoy-views';
 import { EstadoView } from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/estado-view';
@@ -478,5 +479,54 @@ describe('Google Ads · cada vista se pinta con admin, editor y lector (CA3) y s
       }
     }
     if (role !== 'lector') expect(editorSeen, 'algún mes terminado tiene informe que editar').toBe(true);
+  }, 240_000);
+
+  it.each(Object.keys(ROLES) as Role[])('Cuenta · Planificación (las 5 vistas y la barra) con %s, en todas las cuentas simuladas y en una vacía', async (role) => {
+    const r = ROLES[role];
+    await ensureExtras();
+    const { planView } = await import('@/lib/ads/plan-views');
+    const EXPECTED: Record<string, string[]> = {
+      margen: ['cifras', 'semaforo', 'escenarios', 'sec-margen', 'sec-planificacion'],
+      dinero: ['sec-dinero', 'sec-anuncios'],
+      cliente: ['sec-terceros', 'trimestral'],
+      resultados: ['aplicado', 'experimentos'],
+      ajustes: ['ajustes', 'datos']
+    };
+    const responses = Object.values(PLAN_RESPONSE_LABEL);
+    let withReview = 0;
+    let responseSeen = false;
+    for (const [tenant, acc] of all()) {
+      const v = await planView(tenant, acc);
+      expect(v, acc).not.toBeNull();
+      const reviewed = Boolean(v!.review && v!.summary);
+      if (reviewed) withReview++;
+      const counts = planVistaCounts(v!);
+      expect(counts.resultados).toBeNull();
+      expect(counts.ajustes).toBeNull();
+      let html = '';
+      for (const vista of PLAN_VISTAS) {
+        const name = `${vista.key} (${v!.account.name}, ${role})`;
+        const got = check(name, createElement('div', null, createElement(PlanBar, { v: v!, canEdit: r.canEdit, vista: vista.key }), createElement(PlanVistaView, { v: v!, canEdit: r.canEdit, vista: vista.key })));
+        const sinRevision = !reviewed && ['margen', 'dinero', 'cliente'].includes(vista.key);
+        expect(got.st.blocks, name).toEqual(sinRevision ? [] : EXPECTED[vista.key]);
+        if (sinRevision) expect(got.html).toContain('Sin revisión de planificación todavía');
+        expect(got.st.blocks.length, name).toBeLessThanOrEqual(5);
+        // «Copiar revisión trimestral» solo donde está el texto.
+        expect(hasButton(got.html, 'Copiar revisión trimestral'), name).toBe(reviewed && vista.key === 'cliente' && Boolean(v!.summary?.quarterly));
+        if (reviewed && vista.key !== 'resultados' && vista.key !== 'ajustes') expect(typeof counts[vista.key], `${name}: recuento de la pestaña`).toBe('number');
+        if (vista.key === 'dinero' && reviewed) expect(got.html).toContain(`/dashboard/ads/cuentas/${acc}/rendimiento?nivel=palabras`);
+        html += got.html;
+      }
+      if (role === 'lector') {
+        for (const label of [...responses, 'Probar en la mitad', 'Rehacer', 'Hacer la revisión ahora', 'Marcar leída', 'Refrescar textos y sintonía', 'Son buenos', 'No son buenos', 'Pedir borrador', 'Guardar']) expect(hasButton(html, label), `${v!.account.name}: el lector no ve «${label}»`).toBe(false);
+      } else {
+        expect(hasButton(html, v!.review ? 'Rehacer' : 'Hacer la revisión ahora'), `${v!.account.name}: rehacer o hacer la revisión`).toBe(true);
+        expect(hasButton(html, 'Refrescar textos y sintonía')).toBe(true);
+        expect(hasButton(html, 'Son buenos'), `${v!.account.name}: ajustes de la cuenta`).toBe(true);
+        if (responses.some((l) => hasButton(html, l))) responseSeen = true;
+      }
+    }
+    expect(withReview, 'las cuentas simuladas tienen revisión de planificación').toBeGreaterThan(0);
+    if (role !== 'lector') expect(responseSeen, 'quien edita ve respuestas de planificación en alguna cuenta').toBe(true);
   }, 240_000);
 });
