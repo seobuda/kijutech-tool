@@ -57,7 +57,10 @@ if [[ -n "$ERRS" ]]; then
 fi
 
 q() { docker exec "$1" psql -U kijutech -d kijutech_db -tA -c "$2" 2>/dev/null | tr -d '[:space:]'; }
-SQL_TABLES="SELECT count(*) FROM information_schema.tables WHERE table_schema='public'"
+# 3 dic 2026: las particiones mensuales de Search Console (gsc_daily_yAAAAmMM) las crea la app al llegar el primer dato de
+# cada mes (lib/core/gsc.ts), no las migraciones: se cuentan aparte (la copia puede tener una menos si cambió el mes).
+SQL_TABLES="SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name !~ '^gsc_daily_y[0-9]{4}m[0-9]{2}$'"
+SQL_PARTS="SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name ~ '^gsc_daily_y[0-9]{4}m[0-9]{2}$'"
 SQL_ROWS="SELECT (SELECT count(*) FROM ops_requests)||'/'||(SELECT count(*) FROM ops_clients)||'/'||(SELECT count(*) FROM ops_work_events)"
 T_TEST="$(q "$NAME" "$SQL_TABLES")"; T_LIVE="$(q kijutech_db "$SQL_TABLES")"
 R_TEST="$(q "$NAME" "$SQL_ROWS")"
@@ -88,4 +91,9 @@ if [[ "$T_TEST" != "$T_LIVE" ]]; then
     record fallo "tablas: copia $T_TEST, real $T_LIVE; migraciones: copia ${M_TEST:-?}, real ${M_LIVE:-?} ($(basename "$LATEST"))"; exit 1
   fi
 fi
-record ok "$(basename "$LATEST"): $T_TEST tablas; encargos/clientes/jornada $R_TEST$NOTE"
+P_TEST="$(q "$NAME" "$SQL_PARTS")"; P_LIVE="$(q kijutech_db "$SQL_PARTS")"
+if [[ -n "$P_TEST" && -n "$P_LIVE" ]] && (( P_TEST > P_LIVE )); then
+  record fallo "particiones de Search Console: copia $P_TEST, real $P_LIVE ($(basename "$LATEST"))"; exit 1
+fi
+[[ -n "$P_LIVE" && "$P_TEST" != "$P_LIVE" ]] && NOTE="$NOTE; particiones de Search Console: copia $P_TEST, real $P_LIVE (la app crea una al llegar un mes nuevo)"
+record ok "$(basename "$LATEST"): $T_TEST tablas del esquema y ${P_TEST:-0} particiones de Search Console; encargos/clientes/jornada $R_TEST$NOTE"

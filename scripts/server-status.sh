@@ -4,6 +4,7 @@
 #
 #   bash scripts/server-status.sh          resumen: versión, contenedores, web, Telegram, copias, cron, disco, errores
 #   bash scripts/server-status.sh --logs   además, las últimas 60 líneas del log de la app
+#   bash scripts/server-status.sh --tablas además, la lista de tablas de la base (solo lectura)
 #   bash scripts/server-status.sh --errores [palabra]  además, los últimos 25 fallos del registro de errores (cuenta real),
 #                                                    con su mensaje; con palabra (letras, números, guion bajo), solo las zonas que la contienen
 set -uo pipefail
@@ -13,6 +14,9 @@ KEY="$HOME/.ssh/kijutech_brain"
 LOGS=0
 ERRS=0
 [[ "${1:-}" == "--logs" ]] && LOGS=1
+# 3 dic 2026: lista de tablas de la base (solo lectura), para comparar con las que crean las migraciones.
+TABLAS=0
+[[ "${1:-}" == "--tablas" ]] && TABLAS=1
 FILTER=""
 if [[ "${1:-}" == "--errores" ]]; then
   ERRS=1
@@ -20,7 +24,7 @@ if [[ "${1:-}" == "--errores" ]]; then
   [[ -z "$FILTER" || "$FILTER" =~ ^[A-Za-z0-9_]+$ ]] || { echo "✗ Filtro no válido: solo letras, números y guion bajo" >&2; exit 2; }
 fi
 
-ssh -i "$KEY" -o BatchMode=yes "$HOST" "LOGS=$LOGS ERRS=$ERRS FILTER=$FILTER bash -s" <<'REMOTE'
+ssh -i "$KEY" -o BatchMode=yes "$HOST" "LOGS=$LOGS ERRS=$ERRS FILTER=$FILTER TABLAS=$TABLAS bash -s" <<'REMOTE'
 cd /opt/kijutech
 q() { docker exec kijutech_db psql -U kijutech -d kijutech_db -tAc "$1" 2>/dev/null; }
 echo "== Versión"
@@ -67,6 +71,7 @@ echo "== Log de la app (última hora)"
 echo "  líneas con error: $(docker logs --since 1h kijutech_app 2>&1 | grep -ciE 'error' || true)"
 docker logs --since 1h kijutech_app 2>&1 | grep -iE 'ReferenceError|TypeError|Unhandled' | tail -5 | sed 's/^/  /'
 if [ "$LOGS" = 1 ]; then echo "== Últimas 60 líneas"; docker logs --tail 60 kijutech_app 2>&1; fi
+if [ "$TABLAS" = 1 ]; then echo "== Tablas (esquema public)"; q "select table_name from information_schema.tables where table_schema='public' order by 1" | sed 's/^/  /'; fi
 if [ "$ERRS" = 1 ]; then
   echo "== Últimos fallos del registro (cuenta real)"
   q "select to_char(e.created_at, 'DD/MM HH24:MI') || ' · ' || g.source || ' · ' || g.area || ' · ' || coalesce(e.channel, '') || E'\n    ' || left(replace(coalesce(e.user_message, e.message), E'\n', ' '), 400) from sys_error_events e join sys_error_groups g on g.id = e.group_id where (e.tenant_id is null or e.tenant_id NOT IN (SELECT sim_tenant_id FROM ops_sim_environments)) and g.area ilike '%$FILTER%' order by e.created_at desc limit 25" | sed 's/^/  /'
