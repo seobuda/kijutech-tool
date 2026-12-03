@@ -57,7 +57,8 @@ export async function whyDimensions(tenantId: string, accountId: string, metric:
     return { ok: since <= prev.from && last >= cur.to, since, readyOn: since <= prev.from ? null : addDays(since, 2 * days + 2) };
   };
   const segSt = status(d.detail?.segmentSince, d.detail?.lastOk?.segmento);
-  const kwSt = status(d.detail?.since, d.detail?.lastOk?.palabra);
+  // Revisor: sin ninguna descarga buena de palabras, «todavía no hay datos» (no «se quedó atrás»).
+  const kwSt = d.detail?.lastOk?.palabra ? status(d.detail?.since, d.detail.lastOk.palabra) : { ok: false, since: null, readyOn: null };
 
   let segment: WhyDim = { available: false, since: segSt.since, readyOn: segSt.readyOn };
   if (segSt.ok) {

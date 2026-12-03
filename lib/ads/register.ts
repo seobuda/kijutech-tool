@@ -43,7 +43,7 @@ import { addDays, zonedParts } from '@/lib/ads/rules';
 import { ADS_CALIBRATION_TASK, CALIBRATION_JOB, runCalibration, weeklyCalibration } from '@/lib/ads/replay';
 // Paso 7 (revisión, cierre de mes, previsión e informe al cliente).
 import { runRevisionDaily, weeklyReportLines } from '@/lib/ads/revision';
-import { ACCOUNT_PROCESSES, ADS_JOB, discoverAccounts, enqueueAccountSyncs, syncChanges, syncHistoryChunk, syncHourly, syncMetrics, syncRepaso, syncSchedules, syncStructure } from '@/lib/ads/sync';
+import { ACCOUNT_PROCESSES, ADS_JOB, backfillDetail, discoverAccounts, enqueueAccountSyncs, syncChanges, syncHistoryChunk, syncHourly, syncMetrics, syncRepaso, syncSchedules, syncStructure } from '@/lib/ads/sync';
 // Lote 3A «Cupo y descarga»: sonda como trabajo propio, pasadas de métricas por reloj y ventana tras el reinicio del cupo.
 import { runProbeNow } from '@/lib/ads/compat';
 import { dueMetricSlot, firstRunInQuotaWindow, QUOTA_WINDOW } from '@/lib/ads/quota';
@@ -87,6 +87,8 @@ export function registerAdsCapabilities(): void {
       return { ...r, negativasAplicadas: applied };
     }
   });
+  // Bloque 3 (3 dic): los 90 días de grupos, palabras y anuncios bajo petición (botón de Rendimiento). De uno en uno, un intento.
+  registerJobKind({ kind: ADS_JOB.detalle90, timeoutS: 300, maxConcurrent: 1, maxAttempts: 1, run: async (ctx, p) => summary(await backfillDetail(ctx.tenantId, accountOf(p), { signal: ctx.signal })) });
   // Paso 4: lote de términos. Un solo intento y de uno en uno: un reintento no debe duplicar el lote.
   registerJobKind({ kind: ADS_JOB.terminos, timeoutS: 600, maxConcurrent: 1, maxAttempts: 1, run: async (ctx, p) => summary(await syncTerms(ctx.tenantId, accountOf(p), { signal: ctx.signal, forceBatch: p.forceBatch === true })) });
   // Paso 5: llamadas y formularios de Google, una vez al día; después se evalúan las reglas de esa cuenta.

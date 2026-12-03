@@ -52,7 +52,7 @@ export async function replaceDetailFacts(tenantId: string, accountId: string, le
 }
 
 /** La última versión de cada pieza (nombre, texto, concordancia, estado). */
-export async function upsertDetailEntities(tenantId: string, accountId: string, entities: DetailEntity[]): Promise<number> {
+export async function upsertDetailEntities(tenantId: string, accountId: string, entities: DetailEntity[], opts: { onlyMissing?: boolean } = {}): Promise<number> {
   const values = entities.map((e) => ({
     tenantId,
     accountId,
@@ -69,6 +69,11 @@ export async function upsertDetailEntities(tenantId: string, accountId: string, 
     updatedAt: new Date()
   }));
   for (const part of chunk(values)) {
+    // Bloque 3 (3 dic): los datos viejos (relleno de 90 días) no pisan el nombre ni el estado de hoy.
+    if (opts.onlyMissing) {
+      await db.insert(adsDetailEntity).values(part).onConflictDoNothing();
+      continue;
+    }
     await db
       .insert(adsDetailEntity)
       .values(part)

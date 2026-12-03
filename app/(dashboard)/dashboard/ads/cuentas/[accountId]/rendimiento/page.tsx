@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PageContainer } from '@/components/ui/page';
 import { cn } from '@/lib/utils';
-import { requirePagePermission } from '@/lib/auth/permissions';
+import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { perfView } from '@/lib/ads/perf-views';
 import { parsePerfQuery, perfHref, PERF_LEVEL_LABEL, PERF_LEVELS, type PerfLevel } from '@/lib/ads/perf-rules';
 import { METRICS } from '@/lib/ads/metric-rules';
@@ -10,6 +10,7 @@ import { day, money } from '@/lib/ads/format';
 import { datosHref } from '@/lib/ads/datos';
 import { Panel } from '../../../_ui/panel';
 import { PerfTable, type PerfColumn } from '../../../_ui/perf-table';
+import { BackfillButton } from './backfill-button';
 
 export const dynamic = 'force-dynamic';
 
@@ -65,6 +66,8 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
   const { level, days } = parsePerfQuery(await searchParams);
   const v = await perfView(user.tenantId, accountId, { level, days });
   if (!v) notFound();
+  const canEdit = (await checkPermission('edit')).ok;
+  const backfillable = canEdit && Boolean(v.coverageFrom) && (level === 'grupos' || level === 'palabras' || level === 'anuncios');
 
   return (
     <PageContainer className="space-y-4">
@@ -105,10 +108,16 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
         </p>
       ) : (
         <>
+        {v.note && <p className="rounded-xl border bg-card px-4 py-2 text-sm text-muted-foreground">{v.note}</p>}
         {(v.coverageFrom || v.lastDay) && (
           <p role="status" className="rounded-xl border bg-warning-soft px-4 py-3 text-sm text-warning-strong">
             {v.coverageFrom && `Hay datos de ${PERF_LEVEL_LABEL[level].toLowerCase()} desde el ${day(v.coverageFrom)} (se empezaron a descargar entonces): el periodo pedido empieza antes, así que las cifras no cuadran con las de Campañas del mismo periodo. `}
             {v.lastDay && `La última descarga buena es del ${day(v.lastDay)}: faltan los días siguientes${v.levelError ? ` (la última falló: ${v.levelError}; se reintenta en la pasada de mediodía)` : ''}.`}
+            {backfillable && (
+              <span className="mt-2 block">
+                <BackfillButton accountId={accountId} />
+              </span>
+            )}
           </p>
         )}
         <Panel

@@ -37,6 +37,8 @@ export type PerfView = {
   levelError: string | null;
   /** Día de la foto del nivel de calidad más reciente (palabras). */
   qsDay: string | null;
+  /** Bloque 3: aviso propio del nivel (p. ej. «se muestran los 500 términos de más gasto de 2.300»). */
+  note?: string | null;
 };
 
 const n = (v: unknown) => {
@@ -112,7 +114,7 @@ export async function perfView(tenantId: string, accountId: string, q: { level: 
   // Bloque 3 (3 dic): términos de búsqueda (lo que descarga Términos, por término normalizado) y dispositivos y redes.
   if (q.level === 'terminos') {
     const rows = await db
-      .select({ k: adsTermDaily.termNorm, term: max(adsTermDaily.term), first: sql<string>`min(${adsTermDaily.day})`, ...sumCols({ impressions: adsTermDaily.impressions, clicks: adsTermDaily.clicks, cost: adsTermDaily.cost, conversions: adsTermDaily.conversions, conversionsValue: sql`0` }) })
+      .select({ k: adsTermDaily.termNorm, term: max(adsTermDaily.term), ...sumCols({ impressions: adsTermDaily.impressions, clicks: adsTermDaily.clicks, cost: adsTermDaily.cost, conversions: adsTermDaily.conversions, conversionsValue: sql`0` }) })
       .from(adsTermDaily)
       .where(and(eq(adsTermDaily.tenantId, tenantId), eq(adsTermDaily.accountId, accountId), gte(adsTermDaily.day, from), lte(adsTermDaily.day, to)))
       .groupBy(adsTermDaily.termNorm)
@@ -123,12 +125,27 @@ export async function perfView(tenantId: string, accountId: string, q: { level: 
       return { ...base, state: any?.d ? 'ok' : 'sin_descargar', rows: [], totals: null, shareDay: null };
     }
     const info = new Map((await db.select({ k: adsTerms.termNorm, motive: adsTerms.motive, excluded: adsTerms.excluded, protected: adsTerms.protected }).from(adsTerms).where(and(eq(adsTerms.tenantId, tenantId), eq(adsTerms.accountId, accountId), inArray(adsTerms.termNorm, rows.map((r) => r.k))))).map((x) => [x.k, x]));
+    // Revisor (bloque 3): los totales, de TODOS los términos del periodo (no solo de los 500 que se enseñan), y la cobertura
+    // de lo descargado (Términos se descarga por lotes semanales).
+    const termWhere = and(eq(adsTermDaily.tenantId, tenantId), eq(adsTermDaily.accountId, accountId), gte(adsTermDaily.day, from), lte(adsTermDaily.day, to));
+    const [all] = await db.select({ n: sql<string>`count(distinct ${adsTermDaily.termNorm})`, ...sumCols({ impressions: adsTermDaily.impressions, clicks: adsTermDaily.clicks, cost: adsTermDaily.cost, conversions: adsTermDaily.conversions, conversionsValue: sql`0` }) }).from(adsTermDaily).where(termWhere);
+    const [span] = await db.select({ first: sql<string | null>`min(${adsTermDaily.day})`, last: sql<string | null>`max(${adsTermDaily.day})` }).from(adsTermDaily).where(and(eq(adsTermDaily.tenantId, tenantId), eq(adsTermDaily.accountId, accountId)));
+    const total = Number(all?.n ?? 0);
     const list = rows.map((r) => {
       const t = info.get(r.k);
       const motive = t?.motive && t.motive in MOTIVE_INFO ? MOTIVE_INFO[t.motive as TermMotive].label : null;
       return { s: sums(r), row: { id: r.k, name: r.term ?? r.k, sub: [t?.excluded ? 'ya negativizado' : null, t?.protected ? 'protegido' : null, motive ? `posible negativa: ${motive}` : null].filter(Boolean).join(' · '), ...metricsOf(sums(r)) } as PerfViewRow };
     });
-    return { ...base, state: 'ok', rows: list.map((x) => x.row), totals: totalsOf(list), shareDay: null };
+    return {
+      ...base,
+      coverageFrom: span?.first && span.first > from ? span.first : null,
+      lastDay: span?.last && span.last < to ? span.last : null,
+      note: total > rows.length ? `Se enseñan los ${rows.length} términos de más gasto de ${total}; los totales son de todos.` : null,
+      state: 'ok',
+      rows: list.map((x) => x.row),
+      totals: all ? ({ id: 'total', ...metricsOf(sums(all)) } as PerfViewRow) : totalsOf(list),
+      shareDay: null
+    };
   }
   if (q.level === 'dispositivos') {
     const rows = await db

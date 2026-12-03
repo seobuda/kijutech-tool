@@ -75,6 +75,8 @@ export const ADS_JOB = {
   cambios: 'ads.cambios',
   latido: 'ads.latido',
   historico: 'ads.historico',
+  // Bloque 3 (3 dic): grupos, palabras y anuncios de 90 días bajo petición (relleno hacia atrás, de fondo).
+  detalle90: 'ads.detalle_90',
   // Paso 2: evaluación de las reglas (encolada al terminar métricas, latido y páginas) y comprobación de páginas de destino.
   evaluar: 'ads.evaluar',
   landing: 'ads.landing',
@@ -581,6 +583,53 @@ export async function snapshotDetail(tenantId: string, acc: AdsAccount, conn: Ad
     reportError({ source: 'ads', area: 'metricas', tenantId, message: 'Google Ads: no se pudo anotar la descarga de grupos, palabras y anuncios', error: e, severity: 'error' });
   }
   return { saved, errors };
+}
+
+/** Bloque 3 (3 dic): días que cubre el relleno bajo petición (los 90 de Rendimiento y los 2 inmaduros del «¿por qué?»). */
+export const DETAIL_BACKFILL_DAYS = 92;
+
+/**
+ * Relleno de grupos, palabras y anuncios hacia atrás hasta 92 días, bajo petición (botón de Rendimiento). Clase de cupo
+ * «fondo» (no quita sitio a la vigilancia ni a lo diario). Pide solo lo que falta: de hoy − 92 al día antes de `since`.
+ * Las piezas viejas solo se añaden si faltan (no pisan el nombre ni el estado de hoy). Si los tres niveles van bien,
+ * `since` pasa a hoy − 92; si alguno falla, no se mueve y el error queda en el cursor.
+ */
+export async function backfillDetail(tenantId: string, accountId: string, ctx: SyncCtx = {}) {
+  return tracked(tenantId, accountId, 'metricas', async () => {
+    const { conn } = await needConn(tenantId);
+    const acc = await needAccount(tenantId, accountId);
+    const today = zonedParts(ctx.now ?? new Date(), tzOf(acc)).date;
+    const detail = (((await store.getSyncState(tenantId, acc.id, 'metricas'))?.cursor ?? {}) as { detail?: { since?: string | null } & Record<string, unknown> }).detail;
+    const target = addDays(today, -DETAIL_BACKFILL_DAYS);
+    const since = detail?.since ?? null;
+    if (!since) return { done: false, reason: 'todavía no hay ninguna descarga de detalle: espera a la pasada de mediodía' };
+    if (since <= target) return { done: true, reason: 'ya están los 90 días' };
+    const to = addDays(since, -1);
+    const opts = { ...qopts(ctx), cls: 'fondo' as const };
+    const errors: Record<string, string> = {};
+    let saved = 0;
+    for (const [level, build] of [
+      ['grupo', DQX.adGroupDaily],
+      ['palabra', DQX.keywordDaily],
+      ['anuncio', DQX.adDaily]
+    ] as const) {
+      try {
+        const { facts, entities } = parseDetailDaily(level, await runQuery(conn, acc.customerId, build(target, to), opts));
+        await detailStore.upsertDetailEntities(tenantId, acc.id, entities, { onlyMissing: true });
+        saved += await detailStore.replaceDetailFacts(tenantId, acc.id, level, target, to, facts);
+      } catch (e) {
+        if (e instanceof AdsApiError) errors[`relleno_${level}`] = e.message.slice(0, 300);
+        else {
+          errors[`relleno_${level}`] = 'error interno (ver el registro de errores)';
+          reportError({ source: 'ads', area: 'metricas', tenantId, message: `Google Ads: error interno en el relleno de 90 días (${level})`, error: e, severity: 'error' });
+        }
+      }
+    }
+    const ok = Object.keys(errors).length === 0;
+    // mergeSyncCursor solo mezcla el primer nivel: se escribe `detail` entero (si no, se perderían lastOk y errors).
+    await store.mergeSyncCursor(tenantId, acc.id, 'metricas', { detail: { ...(detail ?? {}), ...(ok ? { since: target } : {}), backfill: { at: new Date().toISOString(), ok, errors } } });
+    return { done: ok, saved, errors };
+  });
 }
 
 /** Métricas de los últimos 10 días (Google corrige días recientes), cobertura y foto de estado del día. */

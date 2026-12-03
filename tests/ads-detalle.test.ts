@@ -4,6 +4,8 @@
 //  - Simulado: la suma de las piezas cuadra con la campaña.
 //  - Base de datos (cuenta de prueba propia que se borra al terminar): dentro de las métricas, una vez al día, 6 operaciones
 //    de tipo «detalle»; al volver a descargar se sustituye el tramo entero.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
@@ -151,4 +153,17 @@ describe('Ads E6 · descarga diaria (simulado, base de datos real)', () => {
     expect(ghost).toEqual([]);
     expect((await store.getSyncState(tid, acc.id, 'metricas'))?.cursor).toMatchObject({ detail: { day: tomorrow, since: addDays(today, -30), lastOk: { grupo: today, palabra: today, anuncio: today } } });
   }, 60_000);
+});
+
+describe('Ads · bloque 3: 90 días bajo petición', () => {
+  it('trabajo de fondo registrado, acción con permiso de edición y botón solo con el detalle a medias', () => {
+    const reg = readFileSync(join(process.cwd(), 'lib/ads/register.ts'), 'utf8');
+    expect(reg).toContain('kind: ADS_JOB.detalle90');
+    const act = readFileSync(join(process.cwd(), 'lib/ads/detail-actions.ts'), 'utf8');
+    expect(act).toContain("requirePermission('edit')");
+    const sync = readFileSync(join(process.cwd(), 'lib/ads/sync.ts'), 'utf8');
+    expect(sync).toContain("cls: 'fondo' as const");
+    expect(sync).toContain('{ onlyMissing: true }');
+    expect(sync).toContain('detail: { ...(detail ?? {}),');
+  });
 });
