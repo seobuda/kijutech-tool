@@ -19,7 +19,7 @@ informe `docs/ads/INFORME-FASE1-PRODUCT-ARCHITECT.md`. Código de referencia: `m
 ## 1. Estructura en una frase
 
 Una entrada en el menú lateral (**Clientes → Google Ads**, `components/app-shell/nav.ts`), cinco pestañas de módulo y,
-dentro de una cuenta, seis sub-pestañas (`ads-tabs.tsx`). **Todo cuelga de la cuenta**: campaña, landing, anuncio y
+dentro de una cuenta, siete sub-pestañas (`ads-tabs.tsx`). **Todo cuelga de la cuenta**: campaña, landing, anuncio y
 palabra clave no tienen pantalla propia; aparecen como secciones o como hallazgos (decisión AI-03).
 
 ## 2. Mapa de rutas (comprobado por prueba)
@@ -41,9 +41,9 @@ la primera, segunda y tercera columna.
 | `/dashboard/ads/cuentas/[accountId]/porque` | hija | Cartera › Resumen | gestora, dueño | ¿Qué ha movido las conversiones o el CPL frente al periodo anterior, y en qué campaña miro? (E4 del rediseño) |
 | `/dashboard/ads/cuentas/[accountId]/rendimiento` | sub-pestaña | Cartera › Rendimiento | gestora | ¿Qué campaña, grupo, palabra clave o anuncio rinde y cuál no? (E7 del rediseño: la mesa de trabajo) |
 | `/dashboard/ads/cuentas/[accountId]/datos` | sub-pestaña | Cartera › Datos | gestora | ¿Es verdad lo que dice el hallazgo? ¿Qué pasó tal día? |
-| `/dashboard/ads/cuentas/[accountId]/terminos` | sub-pestaña | Cartera › Términos | gestora | ¿Qué búsquedas excluyo esta semana? |
-| `/dashboard/ads/cuentas/[accountId]/planificacion` | sub-pestaña | Cartera › Planificación | gestora, dueño | ¿Dónde hay margen y qué le argumento al cliente? |
-| `/dashboard/ads/cuentas/[accountId]/mes` | sub-pestaña | Cartera › Mes e informe | gestora | ¿Cómo cerró el mes y qué le cuento al cliente? |
+| `/dashboard/ads/cuentas/[accountId]/terminos` | sub-pestaña | Cartera › Términos | gestora | ¿Qué búsquedas excluyo esta semana? (3 vistas: §2 bis) |
+| `/dashboard/ads/cuentas/[accountId]/planificacion` | sub-pestaña | Cartera › Planificación | gestora, dueño | ¿Dónde hay margen y qué le argumento al cliente? (5 vistas: §2 bis) |
+| `/dashboard/ads/cuentas/[accountId]/mes` | sub-pestaña | Cartera › Mes e informe | gestora | ¿Cómo cerró el mes y qué le cuento al cliente? (2 vistas: §2 bis) |
 | `/dashboard/ads/cuentas/[accountId]/acuerdo` | sub-pestaña | Cartera › Acuerdo | dueño, gestora | ¿Cuál es el CPL máximo y el presupuesto pactados? |
 | `/dashboard/ads/leads` | pestaña | Leads | gestora, admin | ¿Qué contactos acaban siendo clientes? ¿Se pierde el identificador de clic? |
 | `/dashboard/ads/leads/[clientId]` | hija | Leads | gestora, admin | Leads, listas y calidad de un cliente |
@@ -71,18 +71,43 @@ todas» (`detalle=1`) viajan con las pestañas de vista. **Sin validar en navega
 | Hoy | `tecnico` (solo admin) | ¿Están funcionando nuestras descargas? | Cifras de la descarga · Cuentas sin vigilar |
 | Cuenta · Resumen | `estado` (por defecto) | ¿Cómo está esta cuenta y qué tengo que hacer en ella ahora? | Cifras y acuerdo · Hallazgos abiertos · Campañas · Reglas (plegado) |
 | Cuenta · Resumen | `revision` | Hoy toca la revisión: ¿qué repaso, en orden, y cómo la cierro? | 1-3 · 4 · 5 · 6 «Después del clic» · 6 y 7 (excepción escrita) |
+| Cuenta · Términos | `lote` (por defecto) | ¿Qué búsquedas excluyo esta semana y cómo llegan a Google Ads? | Propuestas por motivo · Lista para pegar · Aplicar en Google Ads · Sin propuesta |
+| Cuenta · Términos | `explorar` | ¿Qué patrones hay en las búsquedas que la regla no propone? | Fragmentos (+ enlace a Rendimiento → Términos de búsqueda) |
+| Cuenta · Términos | `listas` | ¿Qué sabe la herramienta de esta cuenta y de cuándo es el lote? | Listas de la cuenta · Estado del lote (abierto) |
+| Cuenta · Mes e informe | `cierre` (por defecto) | ¿Cómo cerró el mes frente a lo pactado y qué presupuesto propongo? | Cifras · Cierre de mes · Previsión y su error |
+| Cuenta · Mes e informe | `informe` | ¿Qué le cuento al cliente y en qué me apoyo? | Informe · Ficha de reunión · Qué hicimos · De dónde vienen los leads |
+| Cuenta · Planificación | `margen` (por defecto) | ¿Dónde hay margen y se puede escalar? | Cifras · Semáforo · Escenarios · «5 · margen» · «Planificación» |
+| Cuenta · Planificación | `dinero` | ¿Dónde se va el dinero sin resultado y qué anuncios flojean? | «4 · dinero» · «Anuncios y recursos» (+ enlace a Rendimiento → Palabras clave) |
+| Cuenta · Planificación | `cliente` | ¿Qué le argumento al cliente y qué espero de terceros? | «6 · terceros» · Revisión trimestral |
+| Cuenta · Planificación | `resultados` | ¿Funcionó lo que aplicamos? | Lo aplicado y su resultado · Experimentos |
+| Cuenta · Planificación | `ajustes` | ¿Qué sabe la herramienta de esta cuenta y se descargó todo? | Ajustes de planificación · Datos de planificación |
 
 - **Titular de Hoy:** sale en las cuatro vistas, con 4 líneas como mucho (texto, frescura y sombra, «Pendiente aparte»,
   cobertura). Enlaces de fuera (`/dashboard/ads`, `/dashboard/ads#tareas` de «Para ti», Telegram) caen en `hacer`.
 - **Cabecera persistente de la cuenta** (`cuentas/[accountId]/layout.tsx` → `account-header.tsx`): nombre, número copiable,
   nivel, «Simulada», «Abrir Google Ads» (nunca en simuladas), cliente, leads, frescura de métricas, próxima revisión (vencida
-  → vista `revision`) y «Sin comprobar», en las seis sub-pestañas. Las sub-pantallas no llevan cabecera propia ni «Volver».
+  → vista `revision`) y «Sin comprobar», en las siete sub-pestañas. Las sub-pantallas no llevan cabecera propia ni «Volver».
   Última miga: «{cuenta} · {pestaña}».
 - **Anclas del índice antiguo del Resumen** (`LEGACY_ANCHORS`): `hallazgos`, `campanas`, `acuerdo`, `reglas` → `estado`;
   `guion`, `dinero`, `margen`, `visibilidad`, `despues-del-clic`, `cierre`, `cambios` → `revision`. Una que llega a la otra
   vista cambia de vista y abre el plegado que la contiene.
 - **Entrar a revisar:** desde Cartera, la celda «Próxima revisión» vencida lleva a `revision`; el nombre de la cuenta, a `estado`.
 - **Datos:** sus 4 vistas (`dias`, `campanas`, `conversiones`, `horas`) ya existían; el periodo es una barra, no una sección.
+- **Tanda 2 (3 dic 2026): Términos, Mes e informe y Planificación** (`TERMINOS_VISTAS`, `MES_VISTAS`, `PLAN_VISTAS`;
+  `terminosHref`, `mesHref`, `planHref`). No se quitó ninguna pieza ni acción; **sin validar en navegador**.
+  - **Términos:** encima de las pestañas, una línea de estado («Lote del 28 nov · 143 términos · 312 € · próximo el 5 dic»);
+    un error de la descarga se ve en esa línea y como aviso en la pestaña «Listas y estado». Los enlaces de Hoy, de los
+    hallazgos y del chat no llevan `vista=` y caen en `lote`. La tabla de términos en crudo no se duplica: es el nivel
+    «Términos de búsqueda» de Rendimiento, enlazado desde `explorar`. «Rehacer el lote» vive en `listas` (las otras vistas
+    lo enlazan).
+  - **Mes e informe:** `?mes=` viaja con la vista y la vista con el selector de mes. La pestaña «Cierre» avisa si el mes
+    terminó y no está cerrado; «Informe al cliente» dice «borrador», «pendiente de aprobación» o «mes en curso».
+  - **Planificación:** «Revisión de planificación» deja de ser sección y es la barra común a las cinco vistas (de cuándo
+    es, leída o no, el recuento y sus botones); «Copiar revisión trimestral» solo sale en `cliente`. Cada pestaña lleva el
+    recuento de cosas que mirar de sus secciones. «Ver la planificación completa» (Revisión, punto 5) cae en `margen`.
+  - **Cambios sin guardar:** las pestañas de vista navegan sin recargar, así que el aviso del navegador no salta. Si un
+    formulario tiene cambios (marcador `data-sin-guardar`: el informe y el cierre de mes), el primer clic en otra vista no
+    navega y avisa; el segundo sale. Los botones de mes todavía no tienen esta guarda.
 
 ## 3. Árbol y profundidad
 
@@ -92,7 +117,7 @@ Clientes → Google Ads                                  (menú lateral)
 │  ├─ Hallazgo               (marca «Hoy»)
 │  └─ Diagnóstico de caídas  (ruta /hallazgos; marca «Hoy»)
 ├─ Cartera        tabla de cuentas + resumen de la semana
-│  └─ Cuenta      seis sub-pestañas: Resumen · Datos · Términos · Planificación · Mes e informe · Acuerdo
+│  └─ Cuenta      siete sub-pestañas: Resumen · Rendimiento · Datos · Términos · Planificación · Mes e informe · Acuerdo
 ├─ Leads          por CLIENTE, no por cuenta (AI-02)
 │  ├─ Cliente
 │  └─ Guía
@@ -112,7 +137,7 @@ cuenta y vistas de Datos) más los botones de periodo; en Resumen, cuatro más u
 | Entidad | Datos | Pantalla | Nota |
 |---|---|---|---|
 | Cliente | `clients` (núcleo), `ads_clients`, `ads_lead_clients` | Leads va por cliente; Cartera enseña cliente y nivel | El acuerdo es del cliente, no de la cuenta |
-| Cuenta | `ads_accounts` | Cartera y ficha con seis sub-pestañas | Unidad de navegación |
+| Cuenta | `ads_accounts` | Cartera y ficha con siete sub-pestañas | Unidad de navegación |
 | Campaña | `ads_campaigns`, `ads_daily_campaign`, `ads_hourly_campaign`… | Dos tablas: Resumen → «Campañas» y Datos → «Por campaña» (P6) | Sin pantalla propia |
 | Término de búsqueda | `ads_terms`, `ads_term_*` | Sub-pestaña Términos | — |
 | Landing | `ads_landing_urls` (`lib/ads/landing.ts`) | Resumen → «Después del clic» y como hallazgos | Sin superficie propia (P8) |

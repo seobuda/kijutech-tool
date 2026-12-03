@@ -62,10 +62,13 @@ El mapa de rutas completo, comprobado contra el código, está en `ARQUITECTURA-
 2. **Revisión periódica de una cuenta (gestora):** Cartera → la cuenta con la revisión vencida → Resumen (guion de 7 puntos)
    → Términos si hay lote → «Marcar revisada». Aquí duele hoy perder el nombre y el número de la cuenta al cambiar de
    sub-pestaña (P1).
-3. **Términos de la semana (gestora):** Hoy (banda de lotes) o la cuenta → Términos → aprobar grupos y excepciones →
-   copiar para pegar en Google Ads o «Aplicar» con «Preparar» y «Confirmar».
-4. **Cierre de mes (gestora, con aprobación):** la cuenta → Mes e informe → cerrar mes → editar el informe → pasar a
-   aprobación.
+3. **Términos de la semana (gestora):** Hoy (banda de lotes) o la cuenta → Términos, vista «Lote» (la de por defecto) →
+   aprobar grupos y excepciones → copiar para pegar en Google Ads o «Aplicar» con «Preparar» y «Confirmar», todo en la
+   misma vista y en ese orden. Fuera del flujo diario: «Explorar» (fragmentos que la regla no propone y el enlace a todos
+   los términos en Rendimiento) y «Listas y estado» («no ofrece», protegidos, de cuándo es el lote y «Rehacer el lote»).
+4. **Cierre de mes (gestora, con aprobación):** la cuenta → Mes e informe, vista «Cierre» → cerrar mes (y la propuesta de
+   presupuestos) → vista «Informe al cliente» → editar el informe → pasar a aprobación. Cambiar de vista con el informe o
+   el cierre a medio escribir avisa antes de salir.
 5. **Leads (gestora):** Leads → el cliente → marcar los leads de la semana → lista semanal.
 6. **Poner a punto los avisos (dueño):** hoy cruza Ajustes, Aprendizaje y Hoy, con dos «Calibración» y dos «Vista
    previa» distintas (P3). Pendiente de reorganizar tras la sombra.

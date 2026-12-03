@@ -42,7 +42,7 @@ control (UX Quality Gate). Creado el 1 dic 2026 (Product Architect, fase A) a pa
 | AP-05 | Tres piezas de plegado distintas | V6 | `Explain` o una sola pieza de plegado | No |
 | AP-06 | Semáforo de gravedad propio | V7 | Pendiente de decidir si se adopta `SeverityBadge` | No |
 | AP-07 | `<select>` y `<input type="date">` con la cadena de clases copiada | V8 (40 y 17 veces) | Pieza propia en la carpeta de Ads | No |
-| AP-08 | Confirmar lo irreversible con la ventana del navegador | P16 (33 usos) | Confirmación propia sobre `components/ui/dialog` para lo irreversible | **Sí: no crece** |
+| AP-08 | Confirmar lo irreversible con la ventana del navegador | P16 (33 usos en la auditoría; 31 desde la tanda 2 del piloto) | Confirmación propia sobre `components/ui/dialog` para lo irreversible | **Sí: no crece** |
 | AP-09 | Explicación solo en `title` | P17 | `Explain` | **Sí: no crece** |
 | AP-10 | Botones de cabecera que repiten pestañas o «Volver a…» | P11 | La navegación va en las pestañas | Pendiente del piloto (`it.todo`) |
 | AP-11 | Colores fijos (hexadecimales o de la paleta de Tailwind) | Hoy, cero en Ads | Tokens de `app/globals.css` | **Sí: cero** |
@@ -111,6 +111,22 @@ de bloque, vista sin pregunta, índice de anclas y vista que falla al pintarse.
 | Cuenta · Resumen | `estado` (por defecto) | ¿Cómo está esta cuenta y qué tengo que hacer en ella ahora? | 4 |
 | Cuenta · Resumen | `revision` | Hoy toca la revisión: ¿qué repaso, en orden, y cómo la cierro? | 5 |
 | Cuenta · Datos | `dias`, `campanas`, `conversiones`, `horas` | (las que ya tiene) | ≤ 4 |
+| Cuenta · Términos | `lote` (por defecto) | ¿Qué búsquedas excluyo esta semana y cómo llegan a Google Ads? | 4 (sin lote: 1) |
+| Cuenta · Términos | `explorar` | ¿Qué patrones hay en las búsquedas que la regla no propone? | 1 |
+| Cuenta · Términos | `listas` | ¿Qué sabe la herramienta de esta cuenta y de cuándo es el lote? | 2 |
+| Cuenta · Mes e informe | `cierre` (por defecto) | ¿Cómo cerró el mes frente a lo pactado y qué presupuesto propongo? | 3 |
+| Cuenta · Mes e informe | `informe` | ¿Qué le cuento al cliente y en qué me apoyo? | 4 |
+| Cuenta · Planificación | `margen` (por defecto) | ¿Dónde hay margen y se puede escalar? | 5 |
+| Cuenta · Planificación | `dinero` | ¿Dónde se va el dinero sin resultado y qué anuncios flojean? | 2 |
+| Cuenta · Planificación | `cliente` | ¿Qué le argumento al cliente y qué espero de terceros? | 2 |
+| Cuenta · Planificación | `resultados` | ¿Funcionó lo que aplicamos? | 2 |
+| Cuenta · Planificación | `ajustes` | ¿Qué sabe la herramienta de esta cuenta y se descargó todo? | 2 |
+
+Tanda 2 (3 dic 2026): Términos pasa de 7 bloques a 4 · 1 · 2; Mes, de 7 a 3 · 4 (y de 7 cifras destacadas a 4 + 3);
+Planificación, de 14 a 5 · 2 · 2 · 2 · 2, con la «Revisión de planificación» como barra común (no es bloque). No se quitó
+ninguna pieza ni ninguna acción. **Sin validar en navegador**: en `margen` las propuestas empiezan bajo cifras y semáforo
+(hipótesis: bloque principal antes de 450 px; si no cumple, `sec-margen` sube encima del semáforo), y cinco pestañas de
+vista a 390 px.
 
 **Excepciones escritas**
 
@@ -118,7 +134,6 @@ de bloque, vista sin pregunta, índice de anclas y vista que falla al pintarse.
 |---|---|---|---|
 | Cuenta · `revision` | 5 bloques que contienen 12-15 sub-apartados con título (puntos 1, 2 y 3 en fila; el de la auditoría; el del margen; 5-6 señales de «Después del clic»; puntos 6 y 7) y hasta 6 plegados medidos en las cuentas simuladas (evidencia: «Línea de tiempo de cambios» en 1-3 y «Visibilidad» en 5, con hasta 3 plegados más dentro de la visibilidad; en el cierre: «Avisar al cliente» y «Revisiones anteriores»; la auditoría completa añade los suyos cuando hay tandas). Recuento real: lo imprime `tests/ads-ux-vistas.test.ts` por bloque | Es el guion de revisión: se recorre entero y en orden cada 7-30 días, no en el día a día. El recuento de 5 no refleja su longitud: su altura real se mide (N2) y se enseña a Enric y a Eury | Tras verla Eury. Si pide partirla: «Repaso (1-5)» y «Cierre (6-7)» |
 | Cuenta · `estado`, bloque «Hallazgos abiertos» | 2 plegados («Casos de oro», «Cerrados en 30 días») | Ya existían; son dos listas distintas | Al hacer el piloto del hallazgo |
-| Cuenta · Términos, Planificación, Mes | 7, 14 y 7 bloques | Pendientes de la tanda 2 del piloto | Al hacer la tanda 2 |
 | Cartera, Leads, Aprendizaje, Ajustes, Hallazgo | Sin medir | Fuera del piloto | Al extender la regla |
 
 **Antipatrón AP-PRES-01.** Cumplir el recuento metiendo varias secciones con título dentro de un bloque, o poniendo un
