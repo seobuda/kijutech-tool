@@ -8,6 +8,9 @@
 //    PA-PRES-01; las excepciones se leen de la tabla de PATRONES-UI-ADS.md §5. Imprime el recuento de cada vista.
 //  - CA9: todo href="#x" tiene su id en la misma vista; cada ancla antigua existe en la vista a la que apunta.
 //  - CA11: como mucho 4 cifras destacadas por vista.
+// Tanda 2 (3 dic 2026): Términos (3 vistas), Mes e informe (2) y Planificación (5) entran en CA1, CA10 y en el pintado con
+// los tres roles (bloques exactos por vista, ≤ 5 bloques, ≤ 4 cifras, y el lector sin botones de acción); y la guarda de
+// cambios sin guardar de las pestañas de vista (con marcador no se navega al primer clic).
 // Con base de datos (tenant de prueba propio que se borra al terminar; descarga apagada).
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -17,7 +20,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { adsAccounts, tenants } from '@/lib/db/schema';
-import { HOY_VISTAS, LEGACY_ANCHORS, PANTALLAS_CON_VISTAS, RESUMEN_VISTAS, hoyHref, parseVista, resumenHref, visibleVistas } from '@/lib/ads/vistas';
+import { HOY_VISTAS, LEGACY_ANCHORS, MES_VISTAS, PANTALLAS_CON_VISTAS, PLAN_VISTAS, PLAN_VISTA_SECTIONS, RESUMEN_VISTAS, SIN_GUARDAR_ATTR, TERMINOS_VISTAS, frenaPorSinGuardar, hoyHref, mesHref, parseVista, planHref, resumenHref, terminosHref, visibleVistas } from '@/lib/ads/vistas';
+import { PLAN_RESPONSE_LABEL, PLAN_SECTIONS } from '@/lib/ads/plan-labels';
+import { TermBatch } from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/terminos/term-batch';
+import { ApplySection } from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/terminos/apply-section';
 import { hoyTabCounts, RESPONSE_OPTIONS, todayCounts } from '@/lib/ads/hoy-cartera';
 import { ActividadView, EsperaView, HacerView, TecnicoView } from '@/app/(dashboard)/dashboard/ads/hoy-views';
 import { EstadoView } from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/estado-view';
@@ -99,6 +105,41 @@ describe('Google Ads · vistas: el estado va en la dirección (CA10)', () => {
     expect(Object.keys(LEGACY_ANCHORS).sort()).toEqual([...antiguas].sort());
     const keys = new Set<string>(RESUMEN_VISTAS.map((v) => v.key));
     for (const v of Object.values(LEGACY_ANCHORS)) expect(keys.has(v)).toBe(true);
+  });
+
+  // Tanda 2: Términos, Mes e informe y Planificación.
+  it('terminosHref, mesHref y planHref: la vista por defecto sin «vista=» (los enlaces antiguos caen en ella) y el mes se conserva', () => {
+    const id = '00000000-0000-4000-8000-000000000000';
+    const base = `/dashboard/ads/cuentas/${id}`;
+    expect(terminosHref(id, 'lote')).toBe(`${base}/terminos`);
+    expect(terminosHref(id, 'explorar')).toBe(`${base}/terminos?vista=explorar`);
+    expect(terminosHref(id, 'listas')).toBe(`${base}/terminos?vista=listas`);
+    expect(mesHref(id, 'cierre')).toBe(`${base}/mes`);
+    expect(mesHref(id, 'cierre', '2026-11-01')).toBe(`${base}/mes?mes=2026-11-01`);
+    expect(mesHref(id, 'informe')).toBe(`${base}/mes?vista=informe`);
+    expect(mesHref(id, 'informe', '2026-11-01')).toBe(`${base}/mes?vista=informe&mes=2026-11-01`);
+    expect(mesHref(id, 'informe', null)).toBe(`${base}/mes?vista=informe`);
+    expect(planHref(id, 'margen')).toBe(`${base}/planificacion`);
+    expect(planHref(id, 'ajustes')).toBe(`${base}/planificacion?vista=ajustes`);
+    expect(parseVista(TERMINOS_VISTAS, 'otra')).toBe('lote');
+    expect(parseVista(MES_VISTAS, undefined)).toBe('cierre');
+    expect(parseVista(PLAN_VISTAS, ['cliente'])).toBe('cliente');
+  });
+
+  it('Planificación: cada sección del guion vive en una vista y solo en una', () => {
+    const placed = Object.values(PLAN_VISTA_SECTIONS).flat();
+    expect([...placed].sort()).toEqual(PLAN_SECTIONS.map((s) => s.key).sort());
+    expect(new Set(placed).size).toBe(placed.length);
+  });
+});
+
+describe('Google Ads · vistas: guarda de cambios sin guardar al cambiar de vista (tanda 2)', () => {
+  it('con marcador no se navega al primer clic; el segundo clic en la misma pestaña sale; sin marcador nunca frena', () => {
+    expect(frenaPorSinGuardar({ marcador: true, avisadoPara: null, destino: 'informe' })).toBe(true);
+    expect(frenaPorSinGuardar({ marcador: true, avisadoPara: 'informe', destino: 'informe' })).toBe(false);
+    // Avisado para otra pestaña: vuelve a avisar para esta.
+    expect(frenaPorSinGuardar({ marcador: true, avisadoPara: 'cierre', destino: 'informe' })).toBe(true);
+    expect(frenaPorSinGuardar({ marcador: false, avisadoPara: null, destino: 'informe' })).toBe(false);
   });
 });
 
@@ -315,4 +356,76 @@ describe('Google Ads · cada vista se pinta con admin, editor y lector (CA3) y s
     expect(broken.html).toContain('Simulada');
     expect(broken.html).toContain('No se pudo cargar el estado de la cuenta');
   }, 180_000);
+
+  // --- Tanda 2: Términos, Mes e informe y Planificación ---------------------------------------------------------------
+  // Los lotes de términos y las revisiones de planificación se crean aquí (una vez), después de las pruebas de Hoy y del
+  // Resumen, para no cambiarles los datos. Todo en modo simulado: sin IA real y sin salir a Google.
+  let extras: Promise<void> | null = null;
+  const ensureExtras = () =>
+    (extras ??= (async () => {
+      const { syncTerms } = await import('@/lib/ads/terms');
+      const { runAuditAll } = await import('@/lib/ads/audit');
+      const { evaluateAll } = await import('@/lib/ads/findings');
+      const { runPlanningAll } = await import('@/lib/ads/plan');
+      for (const a of accountIds) await syncTerms(tid, a, { forceBatch: true });
+      await runAuditAll(tid);
+      await evaluateAll(tid, { mode: 'todas' });
+      await runPlanningAll(tid, { fresh: true });
+    })());
+  const all = () => [...accountIds.map((a) => [tid, a] as const), [tidEmpty, emptyAccount] as const];
+  const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  /** ¿Hay un botón cuyo texto contiene la etiqueta? (los enlaces y los textos de ayuda no cuentan). */
+  const hasButton = (html: string, label: string) => new RegExp(`<button[^>]*>(?:(?!</button>)[\\s\\S])*?${esc(label)}(?:(?!</button>)[\\s\\S])*?</button>`).test(html);
+
+  it.each(Object.keys(ROLES) as Role[])('Cuenta · Términos (Lote, Explorar, Listas y estado) con %s, en todas las cuentas simuladas y en una vacía', async (role) => {
+    const r = ROLES[role];
+    await ensureExtras();
+    const { termBatchView } = await import('@/lib/ads/term-views');
+    // «Aplicar» con una vista de escrituras simulada (encendida y vacía): no se toca la base ni lib/ads/writes.ts.
+    const write = { enabled: true, settings: { maxNegativesPerClick: 100 }, canWrite: true, reason: null, writes: [] } as Parameters<typeof ApplySection>[0]['write'];
+    let withBatch = 0;
+    let approveSeen = false;
+    for (const [tenant, acc] of all()) {
+      const view = await termBatchView(tenant, acc);
+      expect(view, acc).not.toBeNull();
+      const name = `${view!.account.name}, ${role}`;
+      const apply = view!.batch ? createElement(ApplySection, { write, approvedIds: ['00000000-0000-4000-8000-000000000001'], canEdit: r.canEdit }) : null;
+      const lote = check(`lote (${name})`, createElement(TermBatch, { view: view!, canEdit: r.canEdit, vista: 'lote', apply }));
+      const explorar = check(`explorar (${name})`, createElement(TermBatch, { view: view!, canEdit: r.canEdit, vista: 'explorar' }));
+      const listas = check(`listas (${name})`, createElement(TermBatch, { view: view!, canEdit: r.canEdit, vista: 'listas' }));
+      if (view!.batch) {
+        withBatch++;
+        expect(lote.st.blocks, `lote (${name})`).toEqual(['propuestas', 'pegar', 'aplicar', 'sin-propuesta']);
+        expect(explorar.st.blocks, `explorar (${name})`).toEqual(view!.fragments ? ['fragmentos'] : []);
+      } else {
+        // Sin lote: el estado (con «Descargar» y «Crear el lote») y el aviso de vacío.
+        expect(lote.st.blocks, `lote sin lote (${name})`).toEqual(['estado-lote']);
+        expect(lote.html).toContain('Sin lote todavía');
+        expect(explorar.st.blocks).toEqual([]);
+      }
+      expect(listas.st.blocks, `listas (${name})`).toEqual(['listas', 'estado-lote']);
+      // El estado del lote ya no va plegado, y la tabla de términos en crudo se enlaza (Rendimiento), no se duplica.
+      expect(listas.html).not.toContain('<details class="rounded-xl border bg-card shadow-xs"');
+      expect(explorar.html).toContain(`/dashboard/ads/cuentas/${acc}/rendimiento?nivel=terminos`);
+      for (const v of [lote, explorar, listas]) expect(v.st.blocks.length).toBeLessThanOrEqual(5);
+      const html = lote.html + explorar.html + listas.html;
+      if (role === 'lector') {
+        for (const label of ['Aprobar', 'Sacar', 'Mantener', 'Preparar', 'Proteger', 'No ofrece', 'Añadir', 'Marcar como pegadas', 'Quitar la marca', 'Descargar términos ahora', 'Rehacer el lote', 'Crear el lote ahora']) expect(hasButton(html, label), `${name}: el lector no ve «${label}»`).toBe(false);
+        expect(html, `${name}: el lector no ve botones de quitar de las listas`).not.toContain('aria-label="Quitar ');
+      } else {
+        // Quien edita conserva todas las acciones (ninguna se pierde al repartir en vistas).
+        expect(hasButton(listas.html, 'Añadir'), `${name}: añadir a las listas`).toBe(true);
+        expect(hasButton(listas.html, 'Descargar términos ahora'), `${name}: descargar`).toBe(true);
+        if (view!.batch) expect(hasButton(lote.html, 'Preparar'), `${name}: preparar para Google Ads`).toBe(true);
+        if (view!.batch?.status === 'abierto' && view!.groups.some((g) => g.pending > 0)) {
+          approveSeen = true;
+          expect(hasButton(lote.html, 'Aprobar el grupo'), `${name}: aprobar el grupo`).toBe(true);
+        }
+        if (view!.batch?.status === 'abierto') expect(hasButton(listas.html, 'Rehacer el lote'), `${name}: rehacer el lote`).toBe(true);
+        if (view!.fragments && view!.fragments.rows.length > 0 && view!.fragments.rows.every((x) => !x.list)) expect(hasButton(explorar.html, 'No ofrece'), `${name}: «No ofrece» en fragmentos`).toBe(true);
+      }
+    }
+    expect(withBatch, 'las cuentas simuladas tienen lote').toBeGreaterThan(0);
+    if (role !== 'lector') expect(approveSeen, 'algún lote simulado tiene propuestas pendientes').toBe(true);
+  }, 240_000);
 });

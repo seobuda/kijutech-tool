@@ -7,7 +7,25 @@ import { db } from '@/lib/db/drizzle';
 import { adsAccounts } from '@/lib/db/schema';
 
 export const SMOKE_CUSTOMER_ID = '0000000001';
-export const ACCOUNT_TABS = ['', '/rendimiento', '/datos', '/terminos', '/planificacion', '/mes', '/acuerdo', '/porque'];
+// Tanda 2 del piloto PA-PRES-01 (3 dic 2026): también las vistas que no son la de por defecto de Términos, Mes e informe
+// y Planificación (`?vista=`), para que el despliegue las abra todas.
+export const ACCOUNT_TABS = [
+  '',
+  '/rendimiento',
+  '/datos',
+  '/terminos',
+  '/terminos?vista=explorar',
+  '/terminos?vista=listas',
+  '/planificacion',
+  '/planificacion?vista=dinero',
+  '/planificacion?vista=cliente',
+  '/planificacion?vista=resultados',
+  '/planificacion?vista=ajustes',
+  '/mes',
+  '/mes?vista=informe',
+  '/acuerdo',
+  '/porque'
+];
 
 export async function adsSmokeRoutes(simTenantId: string): Promise<string[]> {
   let [a] = await db.select({ id: adsAccounts.id }).from(adsAccounts).where(and(eq(adsAccounts.tenantId, simTenantId), eq(adsAccounts.customerId, SMOKE_CUSTOMER_ID))).limit(1);

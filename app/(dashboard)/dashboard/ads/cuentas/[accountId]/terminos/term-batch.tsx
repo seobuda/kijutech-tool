@@ -12,17 +12,25 @@
 // (solo anota la fecha y quién: no escribe en Google Ads); y la tabla de fragmentos de 1 y 2 palabras, ordenable.
 // Lote final: lo marcado a mano sale como «a mano, sin verificar» hasta que el historial lo vea, y «Quitar la marca» lo
 // devuelve a «por pegar» mientras el lote sea el vigente.
+// Tanda 2 del piloto PA-PRES-01 (3 dic 2026): tres vistas con `?vista=` (lib/ads/vistas.ts, `TERMINOS_VISTAS`), cada pieza
+// en su `Block`: «Lote» (propuestas → lista para pegar → aplicar → sin propuesta, el mismo orden de trabajo), «Explorar»
+// (fragmentos y el enlace a todos los términos en Rendimiento) y «Listas y estado» (listas de la cuenta y estado del lote,
+// abierto). No se quita ninguna pieza ni ninguna acción; «Rehacer el lote» confirma en la propia página.
 import { useEffect, useState, useTransition, type ReactNode } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowDown, ArrowUp, CircleCheck, ClipboardCheck, ClipboardCopy, Download, ExternalLink, ListFilter, RefreshCw, ShieldCheck, TriangleAlert, Undo2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge, EmptyState } from '@/components/ui/page';
 import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
+import { Block } from '@/app/(dashboard)/dashboard/ads/block';
 import { addAdsTermListAction, approveAdsTermGroupAction, decideAdsTermsAction, markAdsTermsPastedAction, removeAdsTermListAction, runAdsTermsNowAction, unmarkAdsTermsPastedAction } from '@/lib/ads/actions';
 import { sortFragments, type FragmentSort } from '@/lib/ads/fragment-sort';
 import { DECISION_LABEL, INFO_GROUPS, MATCH_LABEL, pasteSyntax, type InfoGroup } from '@/lib/ads/term-labels';
 import type { ProposalView, TermBatchView } from '@/lib/ads/term-views';
+import { perfHref } from '@/lib/ads/perf-rules';
+import { terminosHref, type TerminosVista } from '@/lib/ads/vistas';
 import { AccountIdCopy } from '../../../account-id-copy';
 import { day, money, num, pct as fmtPct, when } from '@/lib/ads/format';
 
@@ -133,14 +141,16 @@ function ProposalRow({ p, cur, canEdit, open }: { p: ProposalView; cur: string |
   );
 }
 
-function Header({ view, canEdit, folded = false }: { view: TermBatchView; canEdit: boolean; folded?: boolean }) {
+function Header({ view, canEdit }: { view: TermBatchView; canEdit: boolean }) {
   const { pending, msg, run } = useAct();
+  const [ask, setAsk] = useState(false);
   const b = view.batch;
   const s = b?.summary;
   const c = view.calibration;
   const cur = view.account.currency;
   const errs = Object.entries(view.source.extraErrors ?? {});
-  const body = (
+  return (
+    <Section title="Estado del lote" description="Qué se revisó, con qué datos y qué no se pudo mirar. Nada de esto toca Google Ads.">
       <div className="space-y-2 text-sm">
         {b ? (
           <p>
@@ -198,34 +208,51 @@ function Header({ view, canEdit, folded = false }: { view: TermBatchView; canEdi
               <Button
                 size="sm"
                 variant="outline"
-                disabled={pending}
-                onClick={() => {
-                  if (!b || b.status !== 'abierto' || window.confirm('¿Rehacer el lote? Lo aprobado sin aplicar se conserva; lo pendiente se vuelve a calcular.')) run(() => runAdsTermsNowAction(view.account.id, 'lote'));
-                }}
+                disabled={pending || ask}
+                onClick={() => (b && b.status === 'abierto' ? setAsk(true) : run(() => runAdsTermsNowAction(view.account.id, 'lote')))}
               >
-                <ListFilter aria-hidden /> {b && b.status === 'abierto' ? 'Rehacer el lote' : 'Crear el lote ahora'}
+                <ListFilter aria-hidden /> {b && b.status === 'abierto' ? 'Rehacer el lote…' : 'Crear el lote ahora'}
               </Button>
             )}
           </div>
         )}
+        {/* Confirmación propia (AP-08): sin la ventana del navegador. */}
+        {ask && (
+          <div role="group" aria-label="Confirmar rehacer el lote" className="space-y-2 rounded-lg border bg-muted/40 p-3 text-sm">
+            <p>¿Rehacer el lote? Lo aprobado sin aplicar se conserva; lo pendiente se vuelve a calcular.</p>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                disabled={pending}
+                onClick={() => {
+                  setAsk(false);
+                  run(() => runAdsTermsNowAction(view.account.id, 'lote'));
+                }}
+              >
+                Sí, rehacer el lote
+              </Button>
+              <Button size="sm" variant="outline" disabled={pending} onClick={() => setAsk(false)}>
+                Cancelar
+              </Button>
+            </div>
+          </div>
+        )}
         <Flash msg={msg} />
       </div>
-  );
-  // Lote 6A (U13): con lote, el estado va al final y plegado (abierto si la descarga falla, para que se vea el error).
-  if (folded)
-    return (
-      <details className="rounded-xl border bg-card shadow-xs" open={Boolean(view.source.lastError)}>
-        <summary className="cursor-pointer px-5 py-4 text-[15px] font-semibold">
-          Estado del lote, descarga y «Rehacer el lote»{' '}
-          {view.source.lastError ? <Badge tone="danger">error en la descarga</Badge> : b ? <span className="text-sm font-normal text-muted-foreground">· lote del {fmtWhen(b.createdAt)}</span> : null}
-        </summary>
-        <div className="border-t p-5">{body}</div>
-      </details>
-    );
-  return (
-    <Section title="Estado del lote" description="Qué se revisó, con qué datos y qué no se pudo mirar. Nada de esto toca Google Ads.">
-      {body}
     </Section>
+  );
+}
+
+/** «Rehacer el lote» vive en la vista «Listas y estado»: quien añade a una lista desde otra vista tiene el camino a mano. */
+function RedoHint({ accountId }: { accountId: string }) {
+  return (
+    <p className="text-xs text-muted-foreground">
+      Lo que protejas o añadas a «no ofrece» cuenta desde el próximo lote, o antes con «Rehacer el lote» en{' '}
+      <Link href={terminosHref(accountId, 'listas')} scroll={false} className="underline underline-offset-2 hover:text-foreground">
+        Listas y estado
+      </Link>
+      .
+    </p>
   );
 }
 
@@ -346,7 +373,7 @@ function InfoLists({ view, canEdit }: { view: TermBatchView; canEdit: boolean })
   if (!s) return null;
   const keys: InfoGroup[] = ['dudoso', 'vigilar', 'protegido'];
   return (
-    <Section title="Sin propuesta" description="Dudosos (decide tú), los que hay que vigilar y los protegidos (ninguna negativa puede tocarlos). Protege un término o añade a «no ofrece» lo que el cliente no hace: cuenta desde el próximo lote o con «Rehacer el lote».">
+    <Section title="Sin propuesta" description="Dudosos (decide tú), los que hay que vigilar y los protegidos (ninguna negativa puede tocarlos). Protege un término o añade a «no ofrece» lo que el cliente no hace: cuenta desde el próximo lote o con «Rehacer el lote» (en la vista «Listas y estado»).">
       <div className="space-y-3">
         {keys.map((k) => {
           const g = s.info?.[k];
@@ -374,13 +401,14 @@ function InfoLists({ view, canEdit }: { view: TermBatchView; canEdit: boolean })
             </details>
           );
         })}
+        {canEdit && <RedoHint accountId={view.account.id} />}
         <Flash msg={msg} />
       </div>
     </Section>
   );
 }
 
-function Output({ view, canEdit, apply }: { view: TermBatchView; canEdit: boolean; apply?: ReactNode }) {
+function Output({ view, canEdit }: { view: TermBatchView; canEdit: boolean }) {
   const [copied, setCopied] = useState<string | null>(null);
   const { pending, msg, run } = useAct();
   const [ask, setAsk] = useState(false);
@@ -416,7 +444,6 @@ function Output({ view, canEdit, apply }: { view: TermBatchView; canEdit: boolea
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   return (
-    <>
     <Section title="Lista para pegar" description="Lo aprobado y aún sin aplicar, por campaña. Pégalo en Google Ads (Palabras clave → Palabras clave negativas de cada campaña) o importa el CSV en Google Ads Editor.">
       {view.output.count ? (
         <div className="space-y-2">
@@ -475,8 +502,6 @@ function Output({ view, canEdit, apply }: { view: TermBatchView; canEdit: boolea
         </div>
       )}
     </Section>
-    {apply}
-    </>
   );
 }
 
@@ -515,7 +540,7 @@ function Fragments({ view, canEdit }: { view: TermBatchView; canEdit: boolean })
   return (
     <Section
       title="Fragmentos de los términos"
-      description={`Palabras y pares de palabras que se repiten en los términos del ${fmtDay(f.from)} al ${fmtDay(f.to)}, con su gasto, clics y conversiones. Aquí se ven patrones que la regla no propone (solo propone los que pasan su umbral). Añadir a una lista no toca Google Ads: cuenta desde el próximo lote o con «Rehacer el lote».`}
+      description={`Palabras y pares de palabras que se repiten en los términos del ${fmtDay(f.from)} al ${fmtDay(f.to)}, con su gasto, clics y conversiones. Aquí se ven patrones que la regla no propone (solo propone los que pasan su umbral). Añadir a una lista no toca Google Ads: cuenta desde el próximo lote o con «Rehacer el lote» (en la vista «Listas y estado»).`}
     >
       {!f.rows.length ? (
         <p className="text-sm text-muted-foreground">Ningún fragmento se repite en dos o más términos de este periodo ({f.termCount} términos).</p>
@@ -580,6 +605,7 @@ function Fragments({ view, canEdit }: { view: TermBatchView; canEdit: boolean })
               Ver los {sorted.length}
             </Button>
           )}
+          {canEdit && <RedoHint accountId={view.account.id} />}
           <Flash msg={msg} />
         </div>
       )}
@@ -635,7 +661,7 @@ function Lists({ view, canEdit }: { view: TermBatchView; canEdit: boolean }) {
     );
   };
   return (
-    <Section title="Listas de la cuenta" description="Lo que el cliente no ofrece y los términos protegidos a mano. Las usa el próximo lote (o «Rehacer el lote»).">
+    <Section title="Listas de la cuenta" description="Lo que el cliente no ofrece y los términos protegidos a mano. Las usa el próximo lote (o «Rehacer el lote», en el bloque de abajo).">
       <div className="grid gap-4 md:grid-cols-2">
         {block('no_ofrece', 'No ofrece', 'Una palabra o frase: los términos que la contengan se proponen como negativa de frase.')}
         {block('protegido', 'Protegidos', 'Ninguna negativa podrá tocar un término que contenga esto.')}
@@ -645,29 +671,67 @@ function Lists({ view, canEdit }: { view: TermBatchView; canEdit: boolean }) {
   );
 }
 
-export function TermBatch({ view, canEdit, apply = null }: { view: TermBatchView; canEdit: boolean; apply?: ReactNode }) {
+export function TermBatch({ view, canEdit, apply = null, vista = 'lote' }: { view: TermBatchView; canEdit: boolean; apply?: ReactNode; vista?: TerminosVista }) {
+  if (vista === 'explorar')
+    return (
+      <div className="space-y-6">
+        {view.fragments ? (
+          <Block id="fragmentos">
+            <Fragments view={view} canEdit={canEdit} />
+          </Block>
+        ) : (
+          <EmptyState icon={ListFilter} title="Sin fragmentos todavía" description="Los fragmentos salen de los términos del periodo del lote: aparecerán cuando haya un lote." className="py-8" />
+        )}
+        {/* La tabla de términos en crudo no se duplica aquí: es el nivel «Términos de búsqueda» de Rendimiento. */}
+        <p className="text-sm">
+          <Link href={perfHref(view.account.id, 'terminos', 30)} className="font-medium underline underline-offset-2">
+            Ver todos los términos con sus cifras
+          </Link>{' '}
+          <span className="text-muted-foreground">(Rendimiento → Términos de búsqueda)</span>
+        </p>
+      </div>
+    );
+  if (vista === 'listas')
+    return (
+      <div className="space-y-6">
+        <Block id="listas">
+          <Lists view={view} canEdit={canEdit} />
+        </Block>
+        {/* Aquí el estado va abierto (antes, plegado al final): es la pregunta de esta vista. */}
+        <Block id="estado-lote">
+          <Header view={view} canEdit={canEdit} />
+        </Block>
+      </div>
+    );
   if (!view.batch)
     return (
       <div className="space-y-6">
-        <Header view={view} canEdit={canEdit} />
+        <Block id="estado-lote">
+          <Header view={view} canEdit={canEdit} />
+        </Block>
         <EmptyState
           icon={ListFilter}
           title="Sin lote todavía"
           description={view.source.lastOkAt ? 'Los términos ya están descargados: crea el lote con el botón de arriba o espera a que se cree solo.' : 'El lote se crea solo cuando se descargan los términos (cada día). Puedes descargarlos ahora con el botón de arriba.'}
           className="py-8"
         />
-        <Lists view={view} canEdit={canEdit} />
       </div>
     );
-  // Lote 6A (U13): el orden en que se trabaja; el estado del lote, al final y plegado.
+  // Lote 6A (U13): el orden en que se trabaja. «Aplicar» va en su bloque, junto a la lista para pegar (nunca uno dentro de otro).
   return (
     <div className="space-y-6">
-      <Groups view={view} canEdit={canEdit} />
-      <Output view={view} canEdit={canEdit} apply={apply} />
-      <InfoLists view={view} canEdit={canEdit} />
-      <Fragments view={view} canEdit={canEdit} />
-      <Lists view={view} canEdit={canEdit} />
-      <Header view={view} canEdit={canEdit} folded />
+      <Block id="propuestas">
+        <Groups view={view} canEdit={canEdit} />
+      </Block>
+      <Block id="pegar">
+        <Output view={view} canEdit={canEdit} />
+      </Block>
+      {apply && <Block id="aplicar">{apply}</Block>}
+      {view.batch.summary && (
+        <Block id="sin-propuesta">
+          <InfoLists view={view} canEdit={canEdit} />
+        </Block>
+      )}
     </div>
   );
 }
