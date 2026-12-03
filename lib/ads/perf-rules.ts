@@ -4,9 +4,11 @@
 //  - Sin denominador no hay ratio (null = «—»), nunca 0.
 //  - Las palabras de Google (concordancia, estado, eficacia) en español.
 
-export type PerfLevel = 'campanas' | 'grupos' | 'palabras' | 'anuncios';
-export const PERF_LEVELS: PerfLevel[] = ['campanas', 'grupos', 'palabras', 'anuncios'];
-export const PERF_LEVEL_LABEL: Record<PerfLevel, string> = { campanas: 'Campañas', grupos: 'Grupos de anuncios', palabras: 'Palabras clave', anuncios: 'Anuncios' };
+// Bloque 3 (3 dic): también términos de búsqueda y dispositivos y redes (una sola mesa de trabajo; las pestañas Datos y
+// Términos siguen hasta que Eury lo valide).
+export type PerfLevel = 'campanas' | 'grupos' | 'palabras' | 'anuncios' | 'terminos' | 'dispositivos';
+export const PERF_LEVELS: PerfLevel[] = ['campanas', 'grupos', 'palabras', 'anuncios', 'terminos', 'dispositivos'];
+export const PERF_LEVEL_LABEL: Record<PerfLevel, string> = { campanas: 'Campañas', grupos: 'Grupos de anuncios', palabras: 'Palabras clave', anuncios: 'Anuncios', terminos: 'Términos de búsqueda', dispositivos: 'Dispositivos y redes' };
 
 export type PerfSums = { impressions: number; clicks: number; cost: number; conversions: number; value: number };
 export type PerfDerived = PerfSums & { ctr: number | null; cpc: number | null; cpl: number | null; convRate: number | null };

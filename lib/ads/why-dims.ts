@@ -3,16 +3,19 @@ import 'server-only';
 // clave. Mismos dos periodos que el de campañas (why-data.ts, sin los 2 días inmaduros) y la misma regla de «qué sumó y qué
 // restó» (whyMovers). Solo con datos de los DOS periodos enteros: el detalle existe desde su primera descarga, y si el
 // periodo anterior empieza antes, se dice desde cuándo hay datos en vez de comparar a medias.
-import { and, eq, gte, lte, min, sql } from 'drizzle-orm';
+import { and, eq, gte, lte, sql } from 'drizzle-orm';
+import { getSyncState } from '@/lib/ads/store';
+import { addDays } from '@/lib/ads/rules';
 import { db } from '@/lib/db/drizzle';
 import { adsDailyKeyword, adsDailySegment, adsDetailEntity } from '@/lib/db/schema';
 import { whyMovers, type WhyCampaign, type WhyMetric, type WhyMover, type WhyTotals } from '@/lib/ads/why-rules';
 
-export type WhyDim = { available: true; helped: WhyMover[]; hurt: WhyMover[] } | { available: false; since: string | null };
+/** Sin datos de los dos periodos: desde cuándo cubre la descarga y hacia qué día se podrá comparar con este periodo. */
+export type WhyDim = { available: true; helped: WhyMover[]; hurt: WhyMover[] } | { available: false; since: string | null; readyOn: string | null };
 type Range = { from: string; to: string };
 
 export const DEVICE_LABEL: Record<string, string> = { MOBILE: 'Móvil', DESKTOP: 'Ordenador', TABLET: 'Tableta', CONNECTED_TV: 'Televisión', OTHER: 'Otros' };
-export const NETWORK_LABEL: Record<string, string> = { SEARCH: 'Búsqueda de Google', SEARCH_PARTNERS: 'Socios de búsqueda', CONTENT: 'Display', YOUTUBE_SEARCH: 'YouTube', YOUTUBE_WATCH: 'YouTube', YOUTUBE: 'YouTube', MIXED: 'Varias redes (PMax)' };
+export const NETWORK_LABEL: Record<string, string> = { SEARCH: 'Búsqueda de Google', SEARCH_PARTNERS: 'Socios de búsqueda', CONTENT: 'Display', YOUTUBE_SEARCH: 'YouTube', YOUTUBE_WATCH: 'YouTube', YOUTUBE: 'YouTube', MIXED: 'Varias redes' };
 export const segmentLabel = (device: string, network: string) => `${DEVICE_LABEL[device] ?? device} · ${NETWORK_LABEL[network] ?? network}`;
 
 const n = (v: unknown) => {
@@ -44,12 +47,20 @@ async function keywordRows(tenantId: string, accountId: string, r: Range) {
 
 /** Por dispositivo y red y por palabra clave. `tenantId` acota todas las lecturas (la cuenta ya viene validada). */
 export async function whyDimensions(tenantId: string, accountId: string, metric: WhyMetric, cur: Range, prev: Range, currency: string | null): Promise<{ segment: WhyDim; keyword: WhyDim }> {
-  const [segFirst] = await db.select({ d: min(adsDailySegment.day) }).from(adsDailySegment).where(and(eq(adsDailySegment.tenantId, tenantId), eq(adsDailySegment.accountId, accountId)));
-  const [kwFirst] = await db.select({ d: min(adsDailyKeyword.day) }).from(adsDailyKeyword).where(and(eq(adsDailyKeyword.tenantId, tenantId), eq(adsDailyKeyword.accountId, accountId)));
-  const covers = (first: string | null | undefined) => Boolean(first && first <= prev.from);
+  // Revisor (bloque 3): la cobertura sale del cursor de la descarga (desde cuándo se pidió y hasta qué día llegó la última
+  // buena), no del primer día con impresiones. Si la última descarga se quedó atrás, no se compara.
+  const d = ((await getSyncState(tenantId, accountId, 'metricas'))?.cursor ?? {}) as { detail?: { since?: string | null; segmentSince?: string | null; lastOk?: { palabra?: string; segmento?: string } } };
+  const days = Math.round((Date.parse(cur.to) - Date.parse(cur.from)) / 86_400_000) + 1;
+  const status = (since: string | null | undefined, last: string | undefined): { ok: boolean; since: string | null; readyOn: string | null } => {
+    if (!since || !last) return { ok: false, since: since ?? null, readyOn: null };
+    // El periodo anterior empieza en hoy − 3 − 2·días + 1: se podrá comparar cuando eso llegue a `since`.
+    return { ok: since <= prev.from && last >= cur.to, since, readyOn: since <= prev.from ? null : addDays(since, 2 * days + 2) };
+  };
+  const segSt = status(d.detail?.segmentSince, d.detail?.lastOk?.segmento);
+  const kwSt = status(d.detail?.since, d.detail?.lastOk?.palabra);
 
-  let segment: WhyDim = { available: false, since: segFirst?.d ?? null };
-  if (covers(segFirst?.d)) {
+  let segment: WhyDim = { available: false, since: segSt.since, readyOn: segSt.readyOn };
+  if (segSt.ok) {
     const [a, b] = await Promise.all([segmentRows(tenantId, accountId, cur), segmentRows(tenantId, accountId, prev)]);
     const key = (r: { device: string; network: string }) => `${r.device}|${r.network}`;
     const after = new Map(a.map((r) => [key(r), r]));
@@ -61,8 +72,8 @@ export async function whyDimensions(tenantId: string, accountId: string, metric:
     segment = { available: true, ...whyMovers(metric, items, { cplBefore: cplOf(b), currency }) };
   }
 
-  let keyword: WhyDim = { available: false, since: kwFirst?.d ?? null };
-  if (covers(kwFirst?.d)) {
+  let keyword: WhyDim = { available: false, since: kwSt.since, readyOn: kwSt.readyOn };
+  if (kwSt.ok) {
     const [a, b] = await Promise.all([keywordRows(tenantId, accountId, cur), keywordRows(tenantId, accountId, prev)]);
     const names = new Map((await db.select({ g: adsDetailEntity.adGroupNativeId, e: adsDetailEntity.entityId, name: adsDetailEntity.name }).from(adsDetailEntity).where(and(eq(adsDetailEntity.tenantId, tenantId), eq(adsDetailEntity.accountId, accountId), eq(adsDetailEntity.level, 'palabra')))).map((x) => [`${x.g}|${x.e}`, x.name]));
     const key = (r: { g: string; e: string }) => `${r.g}|${r.e}`;

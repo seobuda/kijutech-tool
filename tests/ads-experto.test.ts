@@ -241,7 +241,7 @@ describe('Ads E9c · «Pregunta a la IA» en cada sección', () => {
     const layout = readFileSync(join(process.cwd(), 'app/(dashboard)/dashboard/ads/cuentas/[accountId]/layout.tsx'), 'utf8');
     expect(layout).toContain('<ExpertAsk accountId={id} listenRows />');
     const perf = readFileSync(join(process.cwd(), 'app/(dashboard)/dashboard/ads/cuentas/[accountId]/rendimiento/page.tsx'), 'utf8');
-    expect(perf).toContain('askLevel={level}');
+    expect(perf).toContain('askLevel={ASK_LEVELS.includes(level)');
     const panel = readFileSync(join(process.cwd(), 'app/(dashboard)/dashboard/ads/expert-ask.tsx'), 'utf8');
     expect(panel).toContain('Solo ve esta cuenta');
     expect(panel).toContain('aria-live="polite"');

@@ -3,9 +3,11 @@ import 'server-only';
 // Una tabla por nivel (campañas, grupos, palabras clave, anuncios) para los últimos 7, 14, 30 o 90 días cerrados, con lo
 // sumable del periodo y, aparte, lo no sumable de la foto de 30 días de Google (cuota, parte superior, primera posición,
 // perdida por ranking y, en campañas, por presupuesto). Solo lectura y sin llamadas a Google.
-import { and, desc, eq, gte, lte, max, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lte, max, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { adsAccounts, adsCampaignShare, adsCampaigns, adsDailyAd, adsDailyAdGroup, adsDailyCampaign, adsDailyKeyword, adsDetailEntity, adsDetailWindow, adsQualityDaily } from '@/lib/db/schema';
+import { adsAccounts, adsCampaignShare, adsCampaigns, adsDailyAd, adsDailyAdGroup, adsDailyCampaign, adsDailyKeyword, adsDailySegment, adsDetailEntity, adsDetailWindow, adsQualityDaily, adsTermDaily, adsTerms } from '@/lib/db/schema';
+import { segmentLabel } from '@/lib/ads/why-dims';
+import { MOTIVE_INFO, type TermMotive } from '@/lib/ads/term-labels';
 import { addDays, zonedParts } from '@/lib/ads/rules';
 import { datosHref } from '@/lib/ads/datos';
 import { latestGoal } from '@/lib/ads/findings-store';
@@ -53,6 +55,9 @@ const metricsOf = (s: PerfSums) => {
   const d = derivePerf(s);
   return { impressions: d.impressions, clicks: d.clicks, ctr: d.ctr, cpc: d.cpc, cost: d.cost, conversions: d.conversions, convRate: d.convRate, cpl: d.cpl };
 };
+
+/** Términos de búsqueda: los de más gasto del periodo (una cuenta grande tiene miles). */
+export const TERM_ROWS = 500;
 
 export async function perfView(tenantId: string, accountId: string, q: { level: PerfLevel; days: number }, now: Date = new Date()): Promise<PerfView | null> {
   const [acc] = await db.select().from(adsAccounts).where(and(eq(adsAccounts.tenantId, tenantId), eq(adsAccounts.id, accountId)));
@@ -102,6 +107,41 @@ export async function perfView(tenantId: string, accountId: string, q: { level: 
       })
       .filter((x): x is NonNullable<typeof x> => Boolean(x));
     return { ...base, state: 'ok', rows: list.map((x) => x.row), totals: totalsOf(list), shareDay: snap?.day ?? null };
+  }
+
+  // Bloque 3 (3 dic): términos de búsqueda (lo que descarga Términos, por término normalizado) y dispositivos y redes.
+  if (q.level === 'terminos') {
+    const rows = await db
+      .select({ k: adsTermDaily.termNorm, term: max(adsTermDaily.term), first: sql<string>`min(${adsTermDaily.day})`, ...sumCols({ impressions: adsTermDaily.impressions, clicks: adsTermDaily.clicks, cost: adsTermDaily.cost, conversions: adsTermDaily.conversions, conversionsValue: sql`0` }) })
+      .from(adsTermDaily)
+      .where(and(eq(adsTermDaily.tenantId, tenantId), eq(adsTermDaily.accountId, accountId), gte(adsTermDaily.day, from), lte(adsTermDaily.day, to)))
+      .groupBy(adsTermDaily.termNorm)
+      .orderBy(desc(sql`sum(${adsTermDaily.cost})`))
+      .limit(TERM_ROWS);
+    if (!rows.length) {
+      const [any] = await db.select({ d: max(adsTermDaily.day) }).from(adsTermDaily).where(and(eq(adsTermDaily.tenantId, tenantId), eq(adsTermDaily.accountId, accountId)));
+      return { ...base, state: any?.d ? 'ok' : 'sin_descargar', rows: [], totals: null, shareDay: null };
+    }
+    const info = new Map((await db.select({ k: adsTerms.termNorm, motive: adsTerms.motive, excluded: adsTerms.excluded, protected: adsTerms.protected }).from(adsTerms).where(and(eq(adsTerms.tenantId, tenantId), eq(adsTerms.accountId, accountId), inArray(adsTerms.termNorm, rows.map((r) => r.k))))).map((x) => [x.k, x]));
+    const list = rows.map((r) => {
+      const t = info.get(r.k);
+      const motive = t?.motive && t.motive in MOTIVE_INFO ? MOTIVE_INFO[t.motive as TermMotive].label : null;
+      return { s: sums(r), row: { id: r.k, name: r.term ?? r.k, sub: [t?.excluded ? 'ya negativizado' : null, t?.protected ? 'protegido' : null, motive ? `posible negativa: ${motive}` : null].filter(Boolean).join(' · '), ...metricsOf(sums(r)) } as PerfViewRow };
+    });
+    return { ...base, state: 'ok', rows: list.map((x) => x.row), totals: totalsOf(list), shareDay: null };
+  }
+  if (q.level === 'dispositivos') {
+    const rows = await db
+      .select({ device: adsDailySegment.device, network: adsDailySegment.network, ...sumCols(adsDailySegment) })
+      .from(adsDailySegment)
+      .where(and(eq(adsDailySegment.tenantId, tenantId), eq(adsDailySegment.accountId, accountId), gte(adsDailySegment.day, from), lte(adsDailySegment.day, to)))
+      .groupBy(adsDailySegment.device, adsDailySegment.network);
+    const c = ((await getSyncState(tenantId, accountId, 'metricas'))?.cursor ?? {}) as { detail?: { segmentSince?: string | null; lastOk?: { segmento?: string }; errors?: Record<string, string> } };
+    const segSince = c.detail?.segmentSince ?? null;
+    const segLast = c.detail?.lastOk?.segmento ?? null;
+    if (!segSince || !segLast) return { ...base, state: 'sin_descargar', rows: [], totals: null, shareDay: null, levelError: c.detail?.errors?.segmento ?? null };
+    const list = rows.map((r) => ({ s: sums(r), row: { id: `${r.device}|${r.network}`, name: segmentLabel(r.device, r.network), sub: '', ...metricsOf(sums(r)) } as PerfViewRow }));
+    return { ...base, coverageFrom: segSince > from ? segSince : null, lastDay: segLast < to ? segLast : null, state: 'ok', rows: list.map((x) => x.row), totals: totalsOf(list), shareDay: null };
   }
 
   // Grupos, palabras y anuncios: solo existen si la descarga de detalle ya ha corrido (cursor de «métricas»).

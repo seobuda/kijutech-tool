@@ -7,6 +7,7 @@ import { perfView } from '@/lib/ads/perf-views';
 import { parsePerfQuery, perfHref, PERF_LEVEL_LABEL, PERF_LEVELS, type PerfLevel } from '@/lib/ads/perf-rules';
 import { METRICS } from '@/lib/ads/metric-rules';
 import { day, money } from '@/lib/ads/format';
+import { datosHref } from '@/lib/ads/datos';
 import { Panel } from '../../../_ui/panel';
 import { PerfTable, type PerfColumn } from '../../../_ui/perf-table';
 
@@ -50,8 +51,12 @@ const COLUMNS: Record<PerfLevel, PerfColumn[]> = {
     { key: 'strength', label: 'Eficacia', help: 'La nota de Google al anuncio adaptable (títulos y descripciones): Baja, Media, Buena o Excelente.' },
     { key: 'adType', label: 'Tipo' },
     ...base
-  ]
+  ],
+  // Bloque 3 (3 dic): los términos tal cual los descarga Términos, y dispositivos y redes.
+  terminos: [{ key: 'name', label: 'Término de búsqueda', subKey: 'sub', minWidth: 260 }, ...base],
+  dispositivos: [{ key: 'name', label: 'Dispositivo · red', minWidth: 220 }, ...base]
 };
+const ASK_LEVELS: PerfLevel[] = ['campanas', 'grupos', 'palabras', 'anuncios'];
 
 export default async function AdsPerfPage({ params, searchParams }: { params: Promise<{ accountId: string }>; searchParams: Promise<{ nivel?: string; p?: string }> }) {
   const user = await requirePagePermission('view');
@@ -71,6 +76,9 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
               {PERF_LEVEL_LABEL[l]}
             </Link>
           ))}
+          <Link href={datosHref(accountId, { preset: days })} className="rounded-md border border-dashed px-2.5 py-1 text-muted-foreground hover:bg-muted hover:text-foreground">
+            Por días →
+          </Link>
         </nav>
         <nav aria-label="Periodo" className="flex gap-1">
           {DAYS.map((d) => (
@@ -85,7 +93,11 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
         <p className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">
           {v.levelError
             ? `La última descarga de ${PERF_LEVEL_LABEL[level].toLowerCase()} falló (${v.levelError}); se vuelve a intentar en la pasada de mediodía. Mientras tanto, las campañas sí están.`
-            : 'Los grupos, las palabras clave y los anuncios se descargan una vez al día, en la pasada de mediodía. La primera trae los últimos 30 días: vuelve después de esa pasada. Mientras tanto, las campañas sí están.'}
+            : level === 'terminos'
+              ? 'Los términos de búsqueda se descargan con el lote de Términos (una vez a la semana): todavía no hay ninguno de esta cuenta. Mientras tanto, las campañas sí están.'
+              : level === 'dispositivos'
+                ? 'Dispositivos y redes se descargan una vez al día, en la pasada de mediodía (la primera trae 92 días): vuelve después de esa pasada. Mientras tanto, las campañas sí están.'
+                : 'Los grupos, las palabras clave y los anuncios se descargan una vez al día, en la pasada de mediodía. La primera trae los últimos 30 días: vuelve después de esa pasada. Mientras tanto, las campañas sí están.'}
         </p>
       ) : v.state === 'solo_pmax' ? (
         <p className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">
@@ -120,7 +132,7 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
             target={v.target}
             defaultSort={{ key: 'cost', dir: 'desc' }}
             csvName={`rendimiento-${level}-${v.from}-${v.to}`}
-            askLevel={level}
+            askLevel={ASK_LEVELS.includes(level) ? (level as 'campanas' | 'grupos' | 'palabras' | 'anuncios') : undefined}
             empty={level === 'campanas' ? 'Ninguna campaña con impresiones en este periodo.' : 'Nada con impresiones en este periodo.'}
           />
         </Panel>

@@ -109,3 +109,13 @@ describe('Ads E7 · la mesa de trabajo con la cuenta simulada (base de datos rea
     expect(await perfView('00000000-0000-4000-8000-000000000000', acc.id, { level: 'campanas', days: 30 })).toBeNull();
   });
 });
+
+describe('Ads · bloque 3: Rendimiento suma términos y dispositivos', () => {
+  it('seis niveles, con su etiqueta y su enlace', async () => {
+    const { PERF_LEVELS, PERF_LEVEL_LABEL, parsePerfQuery, perfHref } = await import('@/lib/ads/perf-rules');
+    expect(PERF_LEVELS).toEqual(['campanas', 'grupos', 'palabras', 'anuncios', 'terminos', 'dispositivos']);
+    expect(PERF_LEVEL_LABEL.terminos).toBe('Términos de búsqueda');
+    expect(parsePerfQuery({ nivel: 'dispositivos' }).level).toBe('dispositivos');
+    expect(perfHref('a', 'terminos', 30)).toBe('/dashboard/ads/cuentas/a/rendimiento?nivel=terminos');
+  });
+});

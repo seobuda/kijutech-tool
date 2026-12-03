@@ -522,13 +522,14 @@ export function detailRange(today: string, lastOkTo: string | null | undefined):
  * y también se anota; nunca tumba las métricas.
  */
 export async function snapshotDetail(tenantId: string, acc: AdsAccount, conn: AdsConnection, today: string, ctx: SyncCtx = {}): Promise<{ saved: number; errors: Record<string, string> } | { skipped: string }> {
-  const cursor = (((await store.getSyncState(tenantId, acc.id, 'metricas'))?.cursor ?? {}) as { detail?: { day?: string; since?: string | null; lastOk?: Partial<Record<DetailLevel, string>> } }).detail;
+  const cursor = (((await store.getSyncState(tenantId, acc.id, 'metricas'))?.cursor ?? {}) as { detail?: { day?: string; since?: string | null; segmentSince?: string | null; lastOk?: Partial<Record<DetailLevel, string>> } }).detail;
   if (cursor?.day === today) return { skipped: 'ya intentada hoy' };
   if (zonedParts(ctx.now ?? new Date(), tzOf(acc)).hour < SHARE_SNAPSHOT_FROM_HOUR) return { skipped: 'se hace en la pasada de mediodía' };
   const errors: Record<string, string> = {};
   const lastOk: Partial<Record<DetailLevel, string>> = { ...(cursor?.lastOk ?? {}) };
   let saved = 0;
   let since = cursor?.since ?? null;
+  let segmentSince = cursor?.segmentSince ?? null;
   const step = async (name: string, fn: () => Promise<number>): Promise<boolean> => {
     try {
       saved += await fn();
@@ -563,7 +564,11 @@ export async function snapshotDetail(tenantId: string, acc: AdsAccount, conn: Ad
   {
     const r = lastOk.segmento ? detailRange(today, lastOk.segmento) : { from: addDays(today, -SEGMENT_FIRST_DAYS), to: addDays(today, -1) };
     const ok = await step('segmento', async () => detailStore.replaceSegmentFacts(tenantId, acc.id, r.from, r.to, parseSegmentDaily(await runQuery(conn, acc.customerId, DQX.segmentDaily(r.from, r.to), qopts(ctx)))));
-    if (ok) lastOk.segmento = r.to;
+    if (ok) {
+      lastOk.segmento = r.to;
+      // Revisor (bloque 3): desde cuándo cubre la descarga (no el primer día con impresiones, que puede ser posterior).
+      if (!segmentSince || r.from < segmentSince) segmentSince = r.from;
+    }
   }
   const to = addDays(today, -1);
   const wFrom = addDays(today, -30);
@@ -571,7 +576,7 @@ export async function snapshotDetail(tenantId: string, acc: AdsAccount, conn: Ad
   await step('ventana_palabra', async () => detailStore.saveDetailWindow(tenantId, acc.id, today, 30, wFrom, to, parseDetailWindow('palabra', await runQuery(conn, acc.customerId, DQX.keywordWindow(wFrom, to, 30), qopts(ctx)))));
   // `since`: el primer día con algún nivel descargado (la mesa de trabajo sabe así si ya hay datos).
   try {
-    await store.mergeSyncCursor(tenantId, acc.id, 'metricas', { detail: { day: today, ok: Object.keys(errors).length === 0, since, lastOk, errors } });
+    await store.mergeSyncCursor(tenantId, acc.id, 'metricas', { detail: { day: today, ok: Object.keys(errors).length === 0, since, segmentSince, lastOk, errors } });
   } catch (e) {
     reportError({ source: 'ads', area: 'metricas', tenantId, message: 'Google Ads: no se pudo anotar la descarga de grupos, palabras y anuncios', error: e, severity: 'error' });
   }

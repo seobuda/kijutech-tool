@@ -162,7 +162,11 @@ function DimPanel({ title, dim, help }: { title: string; dim: WhyDim; help: stri
     <Panel title={title} help={help}>
       {!dim.available ? (
         <p className="text-sm text-muted-foreground">
-          {dim.since ? `Hay datos desde el ${fmtDay(dim.since)}: todavía no cubren el periodo anterior entero. Prueba con menos días o espera unos días.` : 'Todavía no hay datos: se descargan una vez al día, en la pasada de mediodía.'}
+          {!dim.since
+            ? 'Todavía no hay datos: se descargan una vez al día, en la pasada de mediodía.'
+            : dim.readyOn
+              ? `Hay datos desde el ${fmtDay(dim.since)}: con este periodo se podrá comparar hacia el ${fmtDay(dim.readyOn)}. Con menos días puede estar ya.`
+              : 'La última descarga se quedó atrás: se compara cuando se ponga al día (pasada de mediodía).'}
         </p>
       ) : dim.helped.length + dim.hurt.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nada cambia de forma visible.</p>

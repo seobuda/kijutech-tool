@@ -106,7 +106,7 @@ export async function firstDetailDay(accountId: string): Promise<string | null> 
 export async function replaceSegmentFacts(tenantId: string, accountId: string, from: string, to: string, facts: SegmentFact[]): Promise<number> {
   const inRange = facts.filter((f) => f.day >= from && f.day <= to);
   await db.transaction(async (tx) => {
-    await tx.delete(adsDailySegment).where(and(eq(adsDailySegment.accountId, accountId), gte(adsDailySegment.day, from), lte(adsDailySegment.day, to)));
+    await tx.delete(adsDailySegment).where(and(eq(adsDailySegment.tenantId, tenantId), eq(adsDailySegment.accountId, accountId), gte(adsDailySegment.day, from), lte(adsDailySegment.day, to)));
     const rows = inRange.map((f) => ({
       tenantId,
       accountId,
@@ -122,7 +122,7 @@ export async function replaceSegmentFacts(tenantId: string, accountId: string, f
       syncedAt: new Date()
     }));
     for (const part of chunk(rows)) await tx.insert(adsDailySegment).values(part);
-    await tx.delete(adsDailySegment).where(and(eq(adsDailySegment.accountId, accountId), lt(adsDailySegment.day, addDays(to, -DETAIL_KEEP_DAYS))));
+    await tx.delete(adsDailySegment).where(and(eq(adsDailySegment.tenantId, tenantId), eq(adsDailySegment.accountId, accountId), lt(adsDailySegment.day, addDays(to, -DETAIL_KEEP_DAYS))));
   });
   return inRange.length;
 }
