@@ -65,6 +65,6 @@ Ninguna.
 
 ## Añadido el 3 dic, tarde: despliegues más rápidos (aprobado por Enric: 1, 2 y 5)
 - `scripts/test-commit.sh`: pasa la batería completa y el Mapa Visual sobre un commit exacto y deja una marca en `~/.kiju-tested/<commit>`. `deploy.sh` no repite las pruebas de un commit con marca (~4 min menos; `--repetir-pruebas` las fuerza). Al pasar las pruebas, el propio `deploy.sh` también deja la marca.
-- `lib/operaciones/sim/scenarios-pantallas.ts`: las pruebas de pantallas abren las páginas de 4 en 4 (`mapLimit`), en el mismo orden.
+- `lib/operaciones/sim/scenarios-pantallas.ts`: las pruebas de pantallas abren las páginas de 3 en 3 (el servidor tiene 1 CPU) (`mapLimit`), en el mismo orden.
 - Norma: desplegar por tandas, no tras cada arreglo pequeño (cada despliegue tarda 12-15 min).
 - **Pendiente de Enric:** la caché de compilación de Next.js entre despliegues (~2-3 min menos). Toca el `Dockerfile`, que es línea roja.

@@ -67,7 +67,7 @@ R_TEST="$(q "$NAME" "$SQL_ROWS")"
 
 # Filas: la copia es de hasta 24 h antes, así que puede tener algo menos que la base real, pero nunca una tabla vacía
 # que en la real tiene datos, ni menos de la mitad de sus filas (eso sería un COPY perdido; con el margen de un día de crecimiento).
-for T in users clients ops_requests ops_work_events est_url_daily perf_daily ai_jobs; do
+for T in users clients ops_requests ops_work_events est_url_daily perf_daily ai_jobs gsc_daily; do
   LIVE="$(q kijutech_db "SELECT count(*) FROM $T")"; COPY="$(q "$NAME" "SELECT count(*) FROM $T")"
   [[ -z "$LIVE" ]] && continue # la tabla no existe en esta versión
   if [[ -z "$COPY" ]]; then record fallo "la tabla $T no está en la copia $(basename "$LATEST")"; exit 1; fi
@@ -92,8 +92,9 @@ if [[ "$T_TEST" != "$T_LIVE" ]]; then
   fi
 fi
 P_TEST="$(q "$NAME" "$SQL_PARTS")"; P_LIVE="$(q kijutech_db "$SQL_PARTS")"
-if [[ -n "$P_TEST" && -n "$P_LIVE" ]] && (( P_TEST > P_LIVE )); then
-  record fallo "particiones de Search Console: copia $P_TEST, real $P_LIVE ($(basename "$LATEST"))"; exit 1
+# Revisor: como mucho una partición menos (un mes nuevo tras la copia); vacío o más diferencia es una copia rota.
+if [[ -z "$P_TEST" || -z "$P_LIVE" ]] || (( P_TEST > P_LIVE || P_LIVE - P_TEST > 1 )); then
+  record fallo "particiones de Search Console: copia ${P_TEST:-?}, real ${P_LIVE:-?} ($(basename "$LATEST"))"; exit 1
 fi
 [[ -n "$P_LIVE" && "$P_TEST" != "$P_LIVE" ]] && NOTE="$NOTE; particiones de Search Console: copia $P_TEST, real $P_LIVE (la app crea una al llegar un mes nuevo)"
 record ok "$(basename "$LATEST"): $T_TEST tablas del esquema y ${P_TEST:-0} particiones de Search Console; encargos/clientes/jornada $R_TEST$NOTE"

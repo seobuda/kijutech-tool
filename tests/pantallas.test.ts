@@ -160,7 +160,7 @@ describe('usuarios de la cuenta de pruebas', () => {
   });
 });
 
-// 3 dic 2026: el recorrido abre las pantallas de 4 en 4 y conserva el orden.
+// 3 dic 2026: el recorrido abre las pantallas de 3 en 3 y conserva el orden.
 describe('pantallas: recorrido en paralelo con límite', () => {
   it('mapLimit no pasa del límite y devuelve en orden', async () => {
     const { mapLimit } = await import('@/lib/operaciones/sim/scenarios-pantallas');

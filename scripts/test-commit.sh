@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
 # Pasa la batería completa y el Mapa Visual sobre un commit EXACTO (como deploy.sh) y, si todo va bien, deja una marca con
 # su identificador en ~/.kiju-tested/. deploy.sh no repite las pruebas de un commit con marca (3 dic 2026: ahorra ~4 min
-# por despliegue). Cualquier cambio es otro commit y otro identificador: sin marca, deploy.sh las pasa igual.
+# por despliegue). Cualquier cambio es otro commit y otro identificador: sin marca, deploy.sh las pasa igual. La marca
+# vale 24 h.
 #   bash scripts/test-commit.sh            el commit actual (HEAD)
 #   bash scripts/test-commit.sh <commit>   otro commit de este repositorio
 set -uo pipefail
 
+cd "$(git rev-parse --show-toplevel)" || exit 2
 REV="${1:-HEAD}"
 SHA="$(git rev-parse --verify "$REV^{commit}" 2>/dev/null)" || { echo "✗ No encuentro el commit $REV" >&2; exit 2; }
 MARKS="$HOME/.kiju-tested"
 mkdir -p "$MARKS"
+rm -f "$MARKS/$SHA" # si esta pasada falla, no queda una marca anterior
 LOG="$(mktemp)"
 trap 'rm -f "$LOG"' EXIT
 

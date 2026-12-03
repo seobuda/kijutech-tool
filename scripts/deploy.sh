@@ -4,6 +4,7 @@
 #   bash scripts/deploy.sh             sube `main`, reconstruye y verifica
 #   bash scripts/deploy.sh --migrate   además: backup con pg_dump ANTES y migraciones de Drizzle después
 #   bash scripts/deploy.sh --repetir-pruebas   pasa la batería aunque el commit ya tenga marca de scripts/test-commit.sh
+#   (sin ese flag, si el MISMO commit pasó la batería en las últimas 24 h con test-commit.sh o un despliegue, no se repite)
 #
 # Protocolo de autonomía (19 nov 2026, ampliado el 26 nov; ver CLAUDE.md «Reglas de autonomía»): Claude puede lanzar
 # `bash scripts/deploy.sh` y, con migraciones solo aditivas, `--migrate` sin preguntar. Por eso el script:
@@ -33,6 +34,7 @@ for arg in "$@"; do
   case "$arg" in
     --migrate) MIGRATE=1 ;;
     --repetir-pruebas) RETEST=1 ;;
+    *) echo "✗ Opción desconocida: $arg (vale --migrate y --repetir-pruebas)" >&2; exit 2 ;;
   esac
 done
 
@@ -58,11 +60,13 @@ trap 'rm -rf "$TMP"' EXIT
 
 MAIN_SHA="$(git rev-parse main)"
 MARK="$HOME/.kiju-tested/$MAIN_SHA"
-if [[ $RETEST -eq 0 && -f "$MARK" ]]; then
+# La marca vale 24 h (revisor): una marca vieja no cubre una imagen local reconstruida ni un reloj distinto.
+if [[ $RETEST -eq 0 && -n "$(find "$MARK" -mmin -1440 2>/dev/null)" ]]; then
   # 3 dic 2026: el mismo commit exacto ya pasó la batería completa y el Mapa Visual (scripts/test-commit.sh o un despliegue
   # anterior): no se repiten (~4 min). Cualquier cambio es otro commit, sin marca.
   echo "→ Pruebas y Mapa Visual: ya pasadas sobre este mismo commit ($(cat "$MARK")); no se repiten (--repetir-pruebas para forzarlas)"
 else
+rm -f "$MARK" # revisor: si esta pasada falla, no queda una marca anterior que la tape
 echo "→ Pruebas y Mapa Visual sobre el commit que se sube (contenedor local)"
 # Copia exacta de main en una carpeta temporal del contenedor, con los node_modules de la imagen (vitest directo: pnpm
 # intentaría reinstalar). Así se prueba lo que se sube, no lo que haya en el contenedor.

@@ -23,7 +23,8 @@ import { check, sleep, type Scenario, type ScenarioCtx } from '@/lib/operaciones
 
 const PAGE_TIMEOUT_MS = 25_000;
 /** Pantallas que se abren a la vez en cada recorrido. */
-export const PAGE_CONCURRENCY = 4;
+// Revisor: el servidor tiene 1 CPU; con 3 a la vez se gana en esperas sin acercarse al tope de 25 s por página.
+export const PAGE_CONCURRENCY = 3;
 
 /** Como Promise.all, pero con un máximo de tareas a la vez y el resultado en el orden de entrada. */
 export async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
@@ -85,7 +86,7 @@ async function runPantallas(ctx: ScenarioCtx, role: SimUserRole): Promise<void> 
   const extra = role === 'admin' ? await smokeRoutes(ctx.simTenantId) : { routes: [], errors: [] };
   if (extra.errors.length) ctx.steps.push({ label: 'Pantallas con id que no se pudieron preparar (no hacen fallar)', ok: true, detail: extra.errors.slice(0, 3).join(' · ') });
   const verdicts: PageVerdict[] = [];
-  // 3 dic 2026: de 4 en 4 (antes una a una): el recorrido de cada rol tarda bastante menos y el servidor lo aguanta (son
+  // 3 dic 2026: de 3 en 3 (antes una a una): el recorrido de cada rol tarda bastante menos y el servidor lo aguanta (son
   // lecturas). El resultado conserva el orden de las rutas.
   const all = [...routes!, ...extra.routes];
   verdicts.push(...(await mapLimit(all, PAGE_CONCURRENCY, (route) => visit(base, route, session))));
