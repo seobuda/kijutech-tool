@@ -37,9 +37,9 @@ function perfMissing(v: PerfView): string | null {
   if (v.state === 'sin_descargar') return 'Grupos, palabras y anuncios aún no se han descargado para esta cuenta (se descargan una vez al día, a mediodía).';
   if (v.state === 'solo_pmax') return 'La cuenta no tiene campañas de Búsqueda: no hay palabras clave ni grupos que analizar.';
   const parts: string[] = [];
-  if (v.coverageFrom) parts.push('el detalle solo existe desde su primera descarga, así que el periodo empieza más tarde (en Rendimiento se pueden pedir los noventa días)');
+  if (v.coverageFrom) parts.push('el detalle solo existe desde su primera descarga, así que el periodo empieza más tarde (en Rendimiento se puede pedir el periodo completo)');
   // 3 dic: decir que se pone al día solo (si no, la IA proponía «descargar de nuevo el informe», que nadie puede hacer).
-  if (v.lastDay) parts.push('la última descarga de este nivel se quedó atrás y se pone al día sola en la pasada diaria de mediodía (no hay que hacer nada)');
+  if (v.lastDay) parts.push(v.levelError ? 'la última descarga de este nivel falló; se reintenta en la pasada de mediodía y, si sigue fallando, hay que revisarla en Rendimiento' : 'la última descarga de este nivel se quedó atrás y se pone al día sola en la pasada diaria de mediodía (no hay que hacer nada)');
   return parts.length ? `Ojo: ${parts.join('; ')}.` : null;
 }
 

@@ -133,7 +133,7 @@ export function CarteraTable({ rows, shares = {} }: { rows: PortfolioRow[]; /** 
   const ranked = rows
     .map((r) => ({ r, h: healthOf(r) }))
     .filter((x) => x.h.level !== 'bien')
-    .sort((a, b) => HEALTH_ORDER[a.h.level] - HEALTH_ORDER[b.h.level] || b.h.reasons.length - a.h.reasons.length);
+    .sort((a, b) => HEALTH_ORDER[a.h.level] - HEALTH_ORDER[b.h.level] || Number(a.r.simulated) - Number(b.r.simulated) || b.h.reasons.length - a.h.reasons.length);
   const healthCounts = rows.reduce((m, r) => ((m[healthOf(r).level] = (m[healthOf(r).level] ?? 0) + 1), m), {} as Record<string, number>);
   return (
     <div className="-m-5">

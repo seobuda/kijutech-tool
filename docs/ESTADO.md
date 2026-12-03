@@ -959,6 +959,17 @@ Enric aprobó la lista entera de pendientes («dale a todo para avanzar»; `docs
 - **«Descargar los 90 días»** (permiso de edición) cuando el detalle no cubre el periodo: trabajo de fondo
   `ads.detalle_90`, clase de cupo «fondo», relleno hacia atrás hasta 92 días.
 
+**Bloque 4 (el chat con uso real):**
+- **Coste real:** 10 preguntas sobre CentrosDym costaron 0,01 $ en total, unos 0,001 $ por pregunta con Haiku 5.5. 9 las
+  redactó la IA; 1 cayó a la plantilla porque no pasó la comprobación de cifras.
+- **Paquete:** si un nivel se quedó atrás, dice que se pone al día solo a mediodía; si falló, que hay que revisarlo. Antes
+  la IA proponía «descargar el informe» a mano.
+- **«¿Qué cuenta necesita atención?» de la cartera entera, sin IA:** recuadro «Necesitan atención» sobre la tabla de la
+  Cartera, con el recuento por salud y las peores primero con sus motivos (las simuladas al final). La Salud ya lo calcula
+  y así no se mezclan cuentas en el chat.
+- **Comprobación de cifras:** más numerales en palabra («dieci…», «veinti…», «decenas», «miles», «duplica»…).
+  «Duplicados» no cuenta como cifra.
+
 **Tabla nueva:** `ads_daily_segment`. **Pruebas:** `ads-experto`, `ads-detalle`, `ads-rendimiento`, `ads-why-rules`,
 `ads-bandeja` y `ads-cartera-salud` ampliadas. **Mapa Visual:** paso `ads-detalle-diario` actualizado.
 

@@ -112,10 +112,11 @@ export function packagePrompt(p: ExpertPackage): string {
 // Revisor E9: se aceptan también «[c3]», «{ c3 }» y mayúsculas (el modelo copia la lista): no son cifras a mano.
 const REF = /[{[]\s*([cnCN])(\d{1,4})\s*[}\]]/g;
 /** Numerales en palabra: también son cifras escritas a mano si el paquete no los trae ya en su texto. */
-const NUM_WORDS = ['trece', 'catorce', 'docena', 'decena', 'millon', 'millones', 'cuadruple', 'dos','tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'once', 'doce', 'quince', 'veinte', 'treinta', 'cuarenta', 'cincuenta', 'sesenta', 'setenta', 'ochenta', 'noventa', 'cien', 'ciento', 'mil', 'doble', 'triple', 'mitad', 'cuarto', 'tercio'];
+const NUM_WORDS = ['trece', 'catorce', 'docena', 'docenas', 'decena', 'decenas', 'centenar', 'centenares', 'cientos', 'miles', 'veintena', 'millon', 'millones', 'cuadruple', 'dos','tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'once', 'doce', 'quince', 'veinte', 'treinta', 'cuarenta', 'cincuenta', 'sesenta', 'setenta', 'ochenta', 'noventa', 'cien', 'ciento', 'mil', 'doble', 'triple', 'mitad', 'cuarto', 'tercio'];
 const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 /** Bloque 4 (3 dic): raíces que siempre son cifra («dieciséis», «veintitrés», «duplica», «triplicó»). */
-const NUM_STEMS = ['dieci', 'veinti', 'duplic', 'triplic', 'cuadruplic'];
+// Revisor: «duplicado/a/os/as» y «duplicidad» (anuncios o conversiones duplicadas) no son cifras.
+const NUM_STEMS = ['dieci', 'veinti', 'duplic(?!ad[oa]s?\\b|idad)', 'triplic', 'cuadruplic'];
 const wordsIn = (s: string) => {
   const f = fold(s);
   const found = new Set(NUM_WORDS.filter((w) => new RegExp(`\\b${w}\\b`).test(f)));

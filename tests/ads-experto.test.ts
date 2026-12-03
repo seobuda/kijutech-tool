@@ -337,3 +337,14 @@ describe('Bloque 4 · más numerales en palabra', () => {
     expect(renderAnswer(`El CPL es ${c}.`, p).verified).toBe(true);
   });
 });
+
+describe('Bloque 4 · revisor: «duplicados» no es una cifra', () => {
+  it('anuncios o conversiones duplicadas pasan; «se duplica» no', () => {
+    const b = new PackageBuilder('q', 'a');
+    const c = b.fact('CPL', '20 €');
+    const p = b.block('B', null, [`CPL ${c}`]).build();
+    expect(renderAnswer(`Puede haber conversiones duplicadas y anuncios duplicados; CPL ${c}.`, p).verified).toBe(true);
+    expect(renderAnswer(`El gasto se duplica; CPL ${c}.`, p).verified).toBe(false);
+    expect(renderAnswer(`Decenas de clics; CPL ${c}.`, p).verified).toBe(false);
+  });
+});
