@@ -22,6 +22,22 @@ import { judgePage, pageRoutes, type PageVerdict } from '@/lib/operaciones/sim/p
 import { check, sleep, type Scenario, type ScenarioCtx } from '@/lib/operaciones/sim/kit';
 
 const PAGE_TIMEOUT_MS = 25_000;
+/** Pantallas que se abren a la vez en cada recorrido. */
+export const PAGE_CONCURRENCY = 4;
+
+/** Como Promise.all, pero con un máximo de tareas a la vez y el resultado en el orden de entrada. */
+export async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, worker));
+  return out;
+}
 const ROLE_LABEL: Record<SimUserRole, string> = { admin: 'administración', editor: 'edición', lector: 'solo lectura' };
 
 async function loadRoutes(): Promise<string[] | null> {
@@ -69,7 +85,10 @@ async function runPantallas(ctx: ScenarioCtx, role: SimUserRole): Promise<void> 
   const extra = role === 'admin' ? await smokeRoutes(ctx.simTenantId) : { routes: [], errors: [] };
   if (extra.errors.length) ctx.steps.push({ label: 'Pantallas con id que no se pudieron preparar (no hacen fallar)', ok: true, detail: extra.errors.slice(0, 3).join(' · ') });
   const verdicts: PageVerdict[] = [];
-  for (const route of [...routes!, ...extra.routes]) verdicts.push(await visit(base, route, session));
+  // 3 dic 2026: de 4 en 4 (antes una a una): el recorrido de cada rol tarda bastante menos y el servidor lo aguanta (son
+  // lecturas). El resultado conserva el orden de las rutas.
+  const all = [...routes!, ...extra.routes];
+  verdicts.push(...(await mapLimit(all, PAGE_CONCURRENCY, (route) => visit(base, route, session))));
   if (extra.routes.length) {
     const extraV = verdicts.filter((v) => extra.routes.includes(v.route));
     ctx.steps.push({ label: 'Pantallas con id que abren', ok: true, detail: `${extraV.filter((v) => v.outcome === 'ok').length} de ${extraV.length}${extraV.some((v) => v.outcome === 'sin-acceso') ? ` · no abrieron: ${extraV.filter((v) => v.outcome === 'sin-acceso').map((v) => v.route.split('/').slice(-1)[0]).join(', ')}` : ''}` });

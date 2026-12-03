@@ -62,3 +62,9 @@ Ninguna.
 - Segundo intento: **ok**. `backup_daily_20261203_0300`: 271 tablas; encargos/clientes/jornada 967/42/1; «2 tablas nuevas de 1 migraciones posteriores».
 - **Pendiente:** averiguar qué segunda tabla apareció en producción después de las 03:00 sin migración (la 0101 crea solo `ads_daily_segment`).
 - **Resuelto (3 dic, tarde):** las tablas «de más» de producción son particiones mensuales de Search Console (`gsc_daily_yAAAAmMM`), que crea la app al llegar el primer dato de cada mes (`lib/core/gsc.ts`). Producción tiene 17 (de julio de 2025 a diciembre de 2026); en local no hay datos de Search Console. La que apareció tras la copia de las 03:00 es casi seguro `gsc_daily_y2026m12` (los datos del 1 dic llegan con unos dos días de retraso). `restore-test.sh` ahora las cuenta aparte, y `server-status.sh --tablas` lista las tablas en solo lectura.
+
+## Añadido el 3 dic, tarde: despliegues más rápidos (aprobado por Enric: 1, 2 y 5)
+- `scripts/test-commit.sh`: pasa la batería completa y el Mapa Visual sobre un commit exacto y deja una marca en `~/.kiju-tested/<commit>`. `deploy.sh` no repite las pruebas de un commit con marca (~4 min menos; `--repetir-pruebas` las fuerza). Al pasar las pruebas, el propio `deploy.sh` también deja la marca.
+- `lib/operaciones/sim/scenarios-pantallas.ts`: las pruebas de pantallas abren las páginas de 4 en 4 (`mapLimit`), en el mismo orden.
+- Norma: desplegar por tandas, no tras cada arreglo pequeño (cada despliegue tarda 12-15 min).
+- **Pendiente de Enric:** la caché de compilación de Next.js entre despliegues (~2-3 min menos). Toca el `Dockerfile`, que es línea roja.

@@ -3,6 +3,7 @@
 #
 #   bash scripts/deploy.sh             sube `main`, reconstruye y verifica
 #   bash scripts/deploy.sh --migrate   además: backup con pg_dump ANTES y migraciones de Drizzle después
+#   bash scripts/deploy.sh --repetir-pruebas   pasa la batería aunque el commit ya tenga marca de scripts/test-commit.sh
 #
 # Protocolo de autonomía (19 nov 2026, ampliado el 26 nov; ver CLAUDE.md «Reglas de autonomía»): Claude puede lanzar
 # `bash scripts/deploy.sh` y, con migraciones solo aditivas, `--migrate` sin preguntar. Por eso el script:
@@ -26,7 +27,14 @@ SSH=(ssh -i "$KEY" -o BatchMode=yes "$HOST")
 notify_sistema() { "${SSH[@]}" "bash $REMOTE_DIR/scripts/notify-sistema.sh $1 '$2'" >/dev/null 2>&1 || true; }
 
 MIGRATE=0
-if [[ "${1:-}" == "--migrate" ]]; then MIGRATE=1; fi
+RETEST=0
+# 3 dic 2026: --repetir-pruebas obliga a pasar la batería aunque el commit ya tenga marca (scripts/test-commit.sh).
+for arg in "$@"; do
+  case "$arg" in
+    --migrate) MIGRATE=1 ;;
+    --repetir-pruebas) RETEST=1 ;;
+  esac
+done
 
 cd "$(dirname "$0")/.."
 
@@ -48,6 +56,13 @@ echo "→ Desplegando main $(git rev-parse --short main)"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
+MAIN_SHA="$(git rev-parse main)"
+MARK="$HOME/.kiju-tested/$MAIN_SHA"
+if [[ $RETEST -eq 0 && -f "$MARK" ]]; then
+  # 3 dic 2026: el mismo commit exacto ya pasó la batería completa y el Mapa Visual (scripts/test-commit.sh o un despliegue
+  # anterior): no se repiten (~4 min). Cualquier cambio es otro commit, sin marca.
+  echo "→ Pruebas y Mapa Visual: ya pasadas sobre este mismo commit ($(cat "$MARK")); no se repiten (--repetir-pruebas para forzarlas)"
+else
 echo "→ Pruebas y Mapa Visual sobre el commit que se sube (contenedor local)"
 # Copia exacta de main en una carpeta temporal del contenedor, con los node_modules de la imagen (vitest directo: pnpm
 # intentaría reinstalar). Así se prueba lo que se sube, no lo que haya en el contenedor.
@@ -57,6 +72,8 @@ if ! git archive main | docker exec -i kijutech_app sh -c 'D=$(mktemp -d /tmp/ki
   exit 1
 fi
 grep -E 'Mapa Visual OK|Tests ' "$TMP/tests.log" | sed 's/^/  /'
+mkdir -p "$HOME/.kiju-tested" && date -Is > "$MARK"
+fi
 
 EXPECTED="$(git show main:lib/db/migrations/meta/_journal.json | grep -c '"tag"')"
 APPLIED="$("${SSH[@]}" "docker exec kijutech_db psql -U kijutech -d kijutech_db -tAc 'select count(*) from drizzle.__drizzle_migrations'" | tr -d '[:space:]')"

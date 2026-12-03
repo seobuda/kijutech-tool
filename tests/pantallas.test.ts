@@ -159,3 +159,21 @@ describe('usuarios de la cuenta de pruebas', () => {
     expect(await defaultTenantId()).not.toBe(simId);
   });
 });
+
+// 3 dic 2026: el recorrido abre las pantallas de 4 en 4 y conserva el orden.
+describe('pantallas: recorrido en paralelo con límite', () => {
+  it('mapLimit no pasa del límite y devuelve en orden', async () => {
+    const { mapLimit } = await import('@/lib/operaciones/sim/scenarios-pantallas');
+    let now = 0;
+    let peak = 0;
+    const r = await mapLimit([5, 1, 3, 2, 4, 0], 4, async (x) => {
+      now++;
+      peak = Math.max(peak, now);
+      await new Promise((res) => setTimeout(res, x * 3));
+      now--;
+      return x * 10;
+    });
+    expect(r).toEqual([50, 10, 30, 20, 40, 0]);
+    expect(peak).toBeLessThanOrEqual(4);
+  });
+});
