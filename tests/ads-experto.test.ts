@@ -326,3 +326,14 @@ describe('Bloque 2 · la ficha de una cuenta entra en las pruebas de pantallas',
     expect(sc).not.toMatch(/@\/lib\/ads\//);
   });
 });
+
+describe('Bloque 4 · más numerales en palabra', () => {
+  it('«duplica», «veintitrés» y «dieciséis» cuentan como cifras escritas a mano', () => {
+    const b = new PackageBuilder('q', 'a');
+    const c = b.fact('CPL', '20 €');
+    const p = b.block('B', null, [`CPL ${c}`]).build();
+    expect(renderAnswer(`El CPL ${c} se duplica.`, p).verified).toBe(false);
+    expect(renderAnswer(`Hay veintitrés palabras y dieciséis grupos.`, p).strayNumbers).toEqual(expect.arrayContaining(['veintitres', 'dieciseis']));
+    expect(renderAnswer(`El CPL es ${c}.`, p).verified).toBe(true);
+  });
+});

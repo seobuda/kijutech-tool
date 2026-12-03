@@ -50,3 +50,11 @@ describe('Ads · bloque 2: salud de las simuladas y banda guardada', () => {
     expect(v).toContain('paceBand(Number(today.slice(8, 10)), thresholds)');
   });
 });
+
+describe('Ads · bloque 4: «Necesitan atención» en la Cartera, sin IA', () => {
+  it('recuento por estado y las peores primero, con motivos y enlace a la cuenta', () => {
+    const t = readFileSync(join(process.cwd(), 'app/(dashboard)/dashboard/ads/cartera/cartera-table.tsx'), 'utf8');
+    expect(t).toContain('aria-label="Necesitan atención"');
+    expect(t).toContain('HEALTH_ORDER[a.h.level] - HEALTH_ORDER[b.h.level]');
+  });
+});

@@ -128,8 +128,47 @@ export function CarteraTable({ rows, shares = {} }: { rows: PortfolioRow[]; /** 
     </Button>
   );
 
+  // Bloque 4 (3 dic): «¿qué cuenta necesita atención?» de la cartera entera, SIN IA (directiva de optimización: la Salud ya
+  // lo calcula por cuenta). Recuento por estado y las peores primero, con sus motivos (REDISENO-ADS §10.4).
+  const ranked = rows
+    .map((r) => ({ r, h: healthOf(r) }))
+    .filter((x) => x.h.level !== 'bien')
+    .sort((a, b) => HEALTH_ORDER[a.h.level] - HEALTH_ORDER[b.h.level] || b.h.reasons.length - a.h.reasons.length);
+  const healthCounts = rows.reduce((m, r) => ((m[healthOf(r).level] = (m[healthOf(r).level] ?? 0) + 1), m), {} as Record<string, number>);
   return (
     <div className="-m-5">
+      {rows.length > 0 && (
+        <section aria-label="Necesitan atención" className="border-b px-5 py-3 text-sm">
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="font-semibold">Necesitan atención</span>
+            {(['mal', 'sin_comprobar', 'vigilar', 'bien'] as const).map((lv) => (
+              <span key={lv} className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                <span className={`size-2 rounded-full ${DOT[lv]}`} aria-hidden />
+                {healthCounts[lv] ?? 0} {lv === 'mal' ? 'mal' : lv === 'sin_comprobar' ? 'sin comprobar' : lv === 'vigilar' ? 'vigilar' : 'bien'}
+              </span>
+            ))}
+          </p>
+          {ranked.length === 0 ? (
+            <p className="mt-1 text-muted-foreground">Ninguna: todas las cuentas están bien.</p>
+          ) : (
+            <ol className="mt-2 space-y-1">
+              {ranked.slice(0, 5).map(({ r, h }) => (
+                <li key={r.accountId} className="flex flex-wrap items-baseline gap-x-2">
+                  <span className={`size-2 shrink-0 translate-y-[-1px] rounded-full ${DOT[h.level]}`} aria-hidden />
+                  <Link href={`/dashboard/ads/cuentas/${r.accountId}`} className="font-medium underline-offset-2 hover:underline">
+                    {r.name}
+                  </Link>
+                  <span className="text-xs text-muted-foreground">
+                    {h.label}
+                    {h.reasons.length ? ` · ${h.reasons.slice(0, 3).join('; ')}` : ''}
+                  </span>
+                </li>
+              ))}
+              {ranked.length > 5 && <li className="text-xs text-muted-foreground">y {ranked.length - 5} más: ordena la tabla por «Salud».</li>}
+            </ol>
+          )}
+        </section>
+      )}
       <div className="flex flex-wrap items-center gap-2 border-b px-5 py-3">
         <label className="relative w-full max-w-72">
           <span className="sr-only">Buscar por cuenta, número o cliente</span>

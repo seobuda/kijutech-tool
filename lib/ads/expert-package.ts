@@ -112,9 +112,16 @@ export function packagePrompt(p: ExpertPackage): string {
 // Revisor E9: se aceptan también «[c3]», «{ c3 }» y mayúsculas (el modelo copia la lista): no son cifras a mano.
 const REF = /[{[]\s*([cnCN])(\d{1,4})\s*[}\]]/g;
 /** Numerales en palabra: también son cifras escritas a mano si el paquete no los trae ya en su texto. */
-const NUM_WORDS = ['dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'once', 'doce', 'quince', 'veinte', 'treinta', 'cuarenta', 'cincuenta', 'sesenta', 'setenta', 'ochenta', 'noventa', 'cien', 'ciento', 'mil', 'doble', 'triple', 'mitad', 'cuarto', 'tercio'];
+const NUM_WORDS = ['trece', 'catorce', 'docena', 'decena', 'millon', 'millones', 'cuadruple', 'dos','tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'once', 'doce', 'quince', 'veinte', 'treinta', 'cuarenta', 'cincuenta', 'sesenta', 'setenta', 'ochenta', 'noventa', 'cien', 'ciento', 'mil', 'doble', 'triple', 'mitad', 'cuarto', 'tercio'];
 const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-const wordsIn = (s: string) => new Set(NUM_WORDS.filter((w) => new RegExp(`\\b${w}\\b`).test(fold(s))));
+/** Bloque 4 (3 dic): raíces que siempre son cifra («dieciséis», «veintitrés», «duplica», «triplicó»). */
+const NUM_STEMS = ['dieci', 'veinti', 'duplic', 'triplic', 'cuadruplic'];
+const wordsIn = (s: string) => {
+  const f = fold(s);
+  const found = new Set(NUM_WORDS.filter((w) => new RegExp(`\\b${w}\\b`).test(f)));
+  for (const st of NUM_STEMS) for (const m of f.match(new RegExp(`\\b${st}\\w*`, 'g')) ?? []) found.add(m);
+  return found;
+};
 
 
 export type RenderedAnswer = { text: string; verified: boolean; unknownRefs: string[]; strayNumbers: string[] };
