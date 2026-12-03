@@ -76,7 +76,16 @@ done
 if [[ -z "$T_TEST" || "$T_TEST" == "0" ]]; then
   record fallo "la copia $(basename "$LATEST") se restauró vacía"; exit 1
 fi
+# 3 dic 2026: la copia es de las 03:00; si después se desplegó una migración, la base real tiene tablas nuevas que la copia
+# no puede tener. Solo es fallo si la real tiene más tablas SIN tener más migraciones, o si la copia tiene más que la real.
+SQL_MIG="SELECT count(*) FROM drizzle.__drizzle_migrations"
+M_TEST="$(q "$NAME" "$SQL_MIG")"; M_LIVE="$(q kijutech_db "$SQL_MIG")"
+NOTE=""
 if [[ "$T_TEST" != "$T_LIVE" ]]; then
-  record fallo "tablas: copia $T_TEST, real $T_LIVE ($(basename "$LATEST"))"; exit 1
+  if [[ -n "$M_TEST" && -n "$M_LIVE" ]] && (( T_TEST < T_LIVE && M_TEST < M_LIVE )); then
+    NOTE="; $((T_LIVE - T_TEST)) tablas nuevas de $((M_LIVE - M_TEST)) migraciones posteriores a la copia"
+  else
+    record fallo "tablas: copia $T_TEST, real $T_LIVE; migraciones: copia ${M_TEST:-?}, real ${M_LIVE:-?} ($(basename "$LATEST"))"; exit 1
+  fi
 fi
-record ok "$(basename "$LATEST"): $T_TEST tablas; encargos/clientes/jornada $R_TEST"
+record ok "$(basename "$LATEST"): $T_TEST tablas; encargos/clientes/jornada $R_TEST$NOTE"
