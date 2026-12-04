@@ -2,6 +2,8 @@
 //  - Reglas puras (lib/ads/resumen-panel-rules.ts): top 5, cambios con periodo anterior a cero o con base pequeña, repartos
 //    que suman 100, ritmo del mes, calidad, páginas de destino e ideas rápidas con y sin datos.
 //  - Pintado de cada tarjeta con datos, sin datos y con null («No se pudo cargar»): una tarjeta rota no tumba a las demás.
+//  - Recomendaciones de Google y canales de Máximo rendimiento (4 dic, segunda tanda): cribado de la auditoría, «no
+//    comprobado» sin porcentaje inventado, «mixto» sin reparto falso y redes sin reconocer aparte.
 //  - La carga (lib/ads/resumen-panel.ts) aísla cada lectura y filtra por tenant y cuenta; la página la pinta entre la parte
 //    de arriba y la vista Estado. Lee el código fuente; sin base de datos.
 import { readFileSync } from 'node:fs';
@@ -17,13 +19,21 @@ import {
   paceCard,
   percentShares,
   periodChange,
+  pmaxChannels,
   qualityCard,
   quickIdeas,
+  REC_LABEL,
+  recLabel,
+  recommendationsCard,
   REST_LABEL,
+  UNKNOWN_NETWORKS_LABEL,
   segmentSplits,
   topKeywords,
   type PanelKeyword,
   type PanelLanding,
+  type PanelPmax,
+  type PanelPmaxRow,
+  type PanelRecommendations,
   type ResumenPanelData
 } from '@/lib/ads/resumen-panel-rules';
 import {
@@ -36,12 +46,16 @@ import {
   LandingPanel,
   NetworksCard,
   PacePanel,
+  PANEL_REC_ROWS,
+  PmaxChannelsCard,
   QualityPanel,
+  RecommendationsPanel,
   ResumenPanel,
   WhyMiniCard,
   coverageNote
 } from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/resumen-panel';
 import type { AccountDetail } from '@/lib/ads/views';
+import { PMAX_MIXED_SHARE, REC_SPEND, REC_USEFUL, recGroup } from '@/lib/ads/audit-rules';
 
 // Sin enrutador de Next: el enlace del pie de cada tarjeta, como un <a> normal.
 vi.mock('next/link', async () => {
@@ -262,6 +276,91 @@ describe('Ads · panel de la cuenta · reglas puras', () => {
     expect(partial.some((i) => i.text.includes('30 días'))).toBe(false);
   });
 
+  it('recomendaciones de Google: el cribado es el de la auditoría, con nombre legible y recuento por tipo', () => {
+    // Un solo sitio decide el grupo: los conjuntos de la auditoría.
+    for (const t of REC_USEFUL) expect(recGroup(t), t).toBe('util');
+    for (const t of REC_SPEND) expect(recGroup(t), t).toBe('gasto');
+    expect(recGroup('ALGO_NUEVO_DE_GOOGLE')).toBe('otras');
+    // Todos los tipos que la auditoría criba tienen nombre en castellano (sin el código en mayúsculas).
+    for (const t of [...REC_USEFUL, ...REC_SPEND]) {
+      expect(REC_LABEL[t], t).toBeTruthy();
+      expect(REC_LABEL[t], t).not.toMatch(/[A-Z]{2,}_[A-Z]/);
+    }
+    // Sin traducción, el código tal cual (no se esconde).
+    expect(recLabel('ALGO_NUEVO_DE_GOOGLE')).toBe('ALGO_NUEVO_DE_GOOGLE');
+    const c = recommendationsCard(
+      {
+        at: '2026-12-01T08:00:00.000Z',
+        score: 0.716,
+        types: [
+          { type: 'SITELINK_ASSET', n: 2 },
+          { type: 'SITELINK_EXTENSION', n: 1 },
+          { type: 'CALLOUT_ASSET', n: 1 },
+          { type: 'CAMPAIGN_BUDGET', n: 4 },
+          { type: 'USE_BROAD_MATCH_KEYWORD', n: 3 },
+          { type: 'ALGO_NUEVO_DE_GOOGLE', n: 1 },
+          { type: '', n: 5 },
+          { type: 'KEYWORD', n: 0 }
+        ]
+      },
+      NOW
+    );
+    expect(c.scorePct).toBe(72);
+    expect(c.total).toBe(12);
+    expect(c.stale).toBe(false);
+    expect(c.groups.map((g) => [g.key, g.total])).toEqual([['util', 4], ['gasto', 7], ['otras', 1]]);
+    // Dos códigos de lo mismo (recurso y extensión) se suman bajo un nombre; por recuento.
+    expect(c.groups[0].types).toEqual([{ label: 'Añadir enlaces de sitio', n: 3 }, { label: 'Añadir textos destacados', n: 1 }]);
+    expect(c.groups[1].types).toEqual([{ label: 'Subir el presupuesto', n: 4 }, { label: 'Pasar palabras clave a concordancia amplia', n: 3 }]);
+    expect(c.groups[2].types).toEqual([{ label: 'ALGO_NUEVO_DE_GOOGLE', n: 1 }]);
+    expect(c.groups.map((g) => g.title)).toEqual(['Higiene útil', 'Sirven sobre todo al gasto', 'Otras']);
+    // Sin nivel de Google: null, nunca 0. Sin pendientes: tres grupos a cero. Foto vieja: lo marca.
+    const none = recommendationsCard({ at: '2026-11-10T08:00:00.000Z', score: null, types: [] }, NOW);
+    expect(none.scorePct).toBeNull();
+    expect(none.total).toBe(0);
+    expect(none.groups.map((g) => g.total)).toEqual([0, 0, 0]);
+    expect(none.stale).toBe(true);
+    expect(recommendationsCard({ at: NOW, score: 0, types: [] }, NOW).scorePct).toBe(0);
+    expect(recommendationsCard({ at: NOW, score: 1.2, types: [] }, NOW).scorePct).toBe(100);
+  });
+
+  it('canales de Máximo rendimiento: reparto que suma 100, «mixto» sin reparto falso y redes sin reconocer aparte', () => {
+    const net = (network: string, label: string | null, cost: number, impressions: number, conversions: number): PanelPmaxRow => ({ network, label, cost, impressions, conversions });
+    const c = pmaxChannels([net('SEARCH', 'Búsqueda de Google', 600, 4000, 30), net('CONTENT', 'Display', 250, 9000, 2), net('YOUTUBE_WATCH', 'YouTube', 100, 5000, 1), net('YOUTUBE_SEARCH', 'YouTube', 50, 2000, 0)]);
+    if (c.kind !== 'reparto') throw new Error('debía ser un reparto');
+    // YouTube llega con dos códigos y se suma bajo su rótulo; por gasto.
+    expect(c.parts.map((p) => p.label)).toEqual(['Búsqueda de Google', 'Display', 'YouTube']);
+    expect(c.parts.map((p) => p.pct.cost)).toEqual([60, 25, 15]);
+    for (const k of ['cost', 'impressions', 'conversions'] as const) expect(sum(c.parts.map((p) => p.pct[k])), k).toBe(100);
+    expect(c.totals).toEqual({ cost: 1000, impressions: 20000, conversions: 33 });
+    expect(c.unknown).toEqual([]);
+    expect(c.mixedPct).toBeNull();
+    // Todo «mixto»: no hay reparto. El umbral es el del control de la auditoría.
+    expect(PMAX_MIXED_SHARE).toBe(0.9);
+    const mixed = pmaxChannels([net('MIXED', 'Varias redes', 500, 8000, 12)]);
+    expect(mixed).toEqual({ kind: 'mixto', totals: { cost: 500, impressions: 8000, conversions: 12 }, mixedPct: 100, byCost: true });
+    expect(pmaxChannels([net('MIXED', 'Varias redes', 90, 100, 1), net('SEARCH', 'Búsqueda de Google', 10, 100, 1)]).kind).toBe('mixto');
+    // Por debajo del umbral se reparte, «Varias redes» es un tramo más y se dice qué parte no separa Google.
+    const part = pmaxChannels([net('MIXED', 'Varias redes', 89, 100, 1), net('SEARCH', 'Búsqueda de Google', 11, 100, 1)]);
+    if (part.kind !== 'reparto') throw new Error('debía ser un reparto');
+    expect(part.parts.map((p) => p.label)).toEqual(['Varias redes', 'Búsqueda de Google']);
+    expect(part.mixedPct).toBe(89);
+    // Sin gasto, el «mixto» se mide en impresiones.
+    expect(pmaxChannels([net('MIXED', 'Varias redes', 0, 500, 0)])).toMatchObject({ kind: 'mixto', byCost: false, mixedPct: 100 });
+    // Redes que la herramienta no reconoce: un tramo propio al final y su lista con el código, sin sumarse a Display ni a Búsqueda.
+    const odd = pmaxChannels([net('SEARCH', 'Búsqueda de Google', 500, 1000, 10), net('CONTENT', 'Display', 100, 1000, 1), net('GMAIL', null, 300, 2000, 4), net('DISCOVER', null, 100, 1000, 0)]);
+    if (odd.kind !== 'reparto') throw new Error('debía ser un reparto');
+    expect(odd.parts.map((p) => [p.label, p.known, p.cost])).toEqual([['Búsqueda de Google', true, 500], ['Display', true, 100], [UNKNOWN_NETWORKS_LABEL, false, 400]]);
+    expect(odd.unknown).toEqual([{ network: 'GMAIL', cost: 300, impressions: 2000, conversions: 4 }, { network: 'DISCOVER', cost: 100, impressions: 1000, conversions: 0 }]);
+    expect(sum(odd.parts.map((p) => p.pct.cost))).toBe(100);
+    // Sin conversiones no se reparte lo que no hay (ceros, no un 100 % inventado); sin nada, «vacío».
+    const noConv = pmaxChannels([net('SEARCH', 'Búsqueda de Google', 10, 100, 0)]);
+    if (noConv.kind !== 'reparto') throw new Error('debía ser un reparto');
+    expect(noConv.parts[0].pct).toEqual({ cost: 100, impressions: 100, conversions: 0 });
+    expect(pmaxChannels([])).toEqual({ kind: 'vacio' });
+    expect(pmaxChannels([net('SEARCH', 'Búsqueda de Google', 0, 0, 0)])).toEqual({ kind: 'vacio' });
+  });
+
   it('nota de cobertura: desde cuándo hay detalle y hasta dónde llegó la última descarga, las dos si vienen las dos', () => {
     expect(coverageNote({ coverageFrom: null, lastDay: null })).toBeNull();
     expect(coverageNote({ coverageFrom: '2026-11-20', lastDay: null })).toBe('Solo hay detalle desde el 20 nov: todavía no cubre los 30 días.');
@@ -316,17 +415,51 @@ const FULL: ResumenPanelData = {
   landings: [
     { url: 'https://clinica.example/implantes', cost7d: 90, checkedAt: '2026-12-03T10:00:00.000Z', ok: false, status: '404', failures: 2, formStatus: null, formFailures: 0, endpointOk: null },
     { url: 'https://clinica.example/', cost7d: 40, checkedAt: '2026-12-03T10:00:00.000Z', ok: true, status: '200', failures: 0, formStatus: 'con_formulario', formFailures: 0, endpointOk: true }
-  ]
+  ],
+  recommendations: {
+    state: 'ok',
+    at: '2026-12-01T08:00:00.000Z',
+    score: 0.72,
+    types: [
+      { type: 'SITELINK_ASSET', n: 2 },
+      { type: 'CAMPAIGN_BUDGET', n: 3 },
+      { type: 'ALGO_NUEVO_DE_GOOGLE', n: 1 }
+    ]
+  },
+  pmax: {
+    state: 'ok',
+    campaigns: 2,
+    coverageFrom: null,
+    lastDay: null,
+    rows: [
+      { network: 'SEARCH', label: 'Búsqueda de Google', cost: 600, impressions: 4000, conversions: 30 },
+      { network: 'CONTENT', label: 'Display', cost: 400, impressions: 16000, conversions: 10 }
+    ]
+  }
 };
+const REC_OK = FULL.recommendations as Extract<PanelRecommendations, { state: 'ok' }>;
+const PMAX_OK = FULL.pmax as PanelPmax;
 
 describe('Ads · panel de la cuenta · tarjetas', () => {
-  it('con datos: los tres bloques con su rótulo, las once tarjetas y cada una con enlace a su detalle', () => {
+  it('con datos: los tres bloques con su rótulo, las trece tarjetas y cada una con enlace a su detalle', () => {
     const html = render(createElement(ResumenPanel, { d: DETAIL, p: FULL }));
     const t = text(html);
     for (const label of ['Dónde se va el dinero', 'Qué ha cambiado', 'Por dispositivo y red']) expect(t).toContain(label);
-    for (const title of ['Palabras clave que más gastan', 'Ritmo del mes', 'Campañas: cambio frente al periodo anterior', '¿Por qué han cambiado las conversiones?', 'Cambios en la cuenta', 'Dispositivos', 'Redes', 'Auditoría', 'Nivel de calidad', 'Páginas de destino', 'Ideas rápidas']) expect(t).toContain(title);
-    expect(html.match(/<section/g)?.length).toBe(11);
+    for (const title of ['Palabras clave que más gastan', 'Ritmo del mes', 'Campañas: cambio frente al periodo anterior', '¿Por qué han cambiado las conversiones?', 'Cambios en la cuenta', 'Dispositivos', 'Redes', 'Canales de Máximo rendimiento', 'Auditoría', 'Recomendaciones de Google', 'Nivel de calidad', 'Páginas de destino', 'Ideas rápidas']) expect(t).toContain(title);
+    expect(html.match(/<section/g)?.length).toBe(13);
     expect(t).not.toContain('No se pudo cargar');
+    // Las dos tarjetas nuevas: recomendaciones justo después de la auditoría; canales, después de Redes.
+    expect(t.indexOf('Recomendaciones de Google')).toBeGreaterThan(t.indexOf('Auditoría'));
+    expect(t.indexOf('Recomendaciones de Google')).toBeLessThan(t.indexOf('Nivel de calidad'));
+    expect(t.indexOf('Canales de Máximo rendimiento')).toBeGreaterThan(t.indexOf('Redes'));
+    expect(t).toContain('72 % de nivel de optimización');
+    expect(t).toContain('Mide cuánto se siguen las recomendaciones de Google, no si la cuenta va bien.');
+    expect(t).toContain('6 recomendaciones pendientes, cribadas');
+    expect(html).toContain('aria-label="Reparto del gasto de Máximo rendimiento: Búsqueda de Google 60 %, Display 40 %"');
+    expect(html).toContain('aria-label="Reparto de las conversiones de Máximo rendimiento: Búsqueda de Google 75 %, Display 25 %"');
+    // Auditoría y recomendaciones enlazan al mismo sitio de Revisión; dispositivos, redes y canales, a «Dispositivos y redes».
+    expect(html.match(/\?vista=revision#dinero"/g)?.length).toBe(2);
+    expect(html.match(/rendimiento\?nivel=dispositivos"/g)?.length).toBe(3);
     // Enlaces de detalle.
     const base = `/dashboard/ads/cuentas/${ID}`;
     for (const href of [`${base}/rendimiento?nivel=palabras`, `${base}/rendimiento?nivel=dispositivos`, `${base}/porque?m=conversiones&amp;p=30`, `${base}?vista=revision#cambios`, `${base}?vista=revision#dinero`, `${base}/mes`, `${base}#reglas`]) expect(html).toContain(`href="${href}"`);
@@ -378,7 +511,9 @@ describe('Ads · panel de la cuenta · tarjetas', () => {
       createElement(ChangesCard, { groups: null, accountId: ID }),
       createElement(DevicesCard, { s: null, accountId: ID, currency: 'EUR' }),
       createElement(NetworksCard, { s: null, accountId: ID, currency: 'EUR' }),
+      createElement(PmaxChannelsCard, { x: null, accountId: ID, currency: 'EUR' }),
       createElement(AuditPanel, { a: null, accountId: ID }),
+      createElement(RecommendationsPanel, { r: null, accountId: ID, now: NOW }),
       createElement(QualityPanel, { q: null, accountId: ID }),
       createElement(LandingPanel, { rows: null, accountId: ID, currency: 'EUR', now: NOW }),
       createElement(IdeasPanel, { k: null, q: null, accountId: ID, currency: 'EUR' })
@@ -402,7 +537,9 @@ describe('Ads · panel de la cuenta · tarjetas', () => {
       changes: [],
       audit: { date: null, counts: { bien: 0, mal: 0, confirmar: 0, noComprobado: 0, regressed: 0 }, top: [] },
       quality: { day: null, rows: [] },
-      landings: []
+      landings: [],
+      recommendations: { state: 'sin_descargar' },
+      pmax: { state: 'sin_pmax', campaigns: 0, rows: [], coverageFrom: null, lastDay: null }
     };
     const html = render(createElement(ResumenPanel, { d: { ...DETAIL, row: null } as AccountDetail, p: empty }));
     const t = text(html);
@@ -416,9 +553,112 @@ describe('Ads · panel de la cuenta · tarjetas', () => {
     expect(t).toContain('Aún no hay ninguna foto del nivel de calidad');
     expect(t).toContain('Aún no hay páginas de destino con gasto');
     expect(t).toContain('Aún sin datos: las ideas salen de las palabras clave');
+    expect(t).toContain('Aún no se han descargado las recomendaciones de Google de esta cuenta');
+    // Sin campañas de Máximo rendimiento: una línea, no una tarjeta más.
+    expect(t).toContain('esta cuenta no tiene campañas de Máximo rendimiento');
     expect(t).not.toContain('No se pudo cargar');
     expect(html).not.toContain('role="img"');
-    expect(html.match(/<section/g)?.length).toBe(11);
+    expect(html.match(/<section/g)?.length).toBe(12);
+  });
+
+  it('recomendaciones de Google: estados, cribado a la vista y sin porcentaje inventado', () => {
+    const rec = (r: PanelRecommendations | null, now = NOW) => render(createElement(RecommendationsPanel, { r, accountId: ID, now }));
+    const ok = rec(REC_OK);
+    const t = text(ok);
+    expect(t).toContain('72 % de nivel de optimización');
+    expect(ok).toContain('aria-label="Nivel de optimización de Google: 72 %"');
+    expect(t).toContain('Mide cuánto se siguen las recomendaciones de Google, no si la cuenta va bien.');
+    // Los tres grupos, con su recuento y el tipo en castellano; el que no tiene traducción, con su código.
+    expect(t).toMatch(/Higiene útil · aplicar a mano 2 Añadir enlaces de sitio 2/);
+    expect(t).toMatch(/Sirven sobre todo al gasto · descartar con motivo 3 Subir el presupuesto 3/);
+    expect(t).toMatch(/Otras · para mirar, sin juicio 1 ALGO_NUEVO_DE_GOOGLE 1/);
+    expect(t).not.toContain('SITELINK_ASSET');
+    expect(t).not.toContain('CAMPAIGN_BUDGET');
+    // De cuándo es, que no depende del periodo y a dónde lleva.
+    expect(t).toContain('Foto del 1 dic (se renueva cada 7 días con la auditoría); no depende del periodo elegido.');
+    expect(t).not.toContain('más de 10 días');
+    expect(ok).toContain(`href="/dashboard/ads/cuentas/${ID}?vista=revision#dinero"`);
+    // El color no dice nada por sí solo: ni verde ni rojo para un porcentaje que no mide si la cuenta va bien.
+    expect(ok).not.toMatch(/text-success|bg-success|text-destructive|bg-destructive/);
+    // Foto vieja: lo dice.
+    expect(text(rec(REC_OK, '2026-12-20T12:00:00.000Z'))).toContain('Tiene más de 10 días: puede no ser lo pendiente hoy.');
+    // Aún sin descargar.
+    const pending = rec({ state: 'sin_descargar' });
+    expect(text(pending)).toContain('Aún no se han descargado las recomendaciones de Google de esta cuenta');
+    expect(pending).not.toContain('role="img"');
+    // La descarga falló: «no comprobado», nunca un 0 % ni «sin pendientes».
+    const failed = rec({ state: 'no_comprobado', at: '2026-12-02T08:00:00.000Z' });
+    expect(text(failed)).toContain('No comprobado: la última descarga de las recomendaciones de Google (2 dic) falló');
+    expect(text(failed)).not.toMatch(/\d+ % de nivel/);
+    expect(text(failed)).not.toContain('Sin recomendaciones pendientes');
+    expect(failed).not.toContain('role="img"');
+    // Sin pendientes (con nivel) y sin nivel de Google (con pendientes).
+    const clean = text(rec({ ...REC_OK, score: 0.95, types: [] }));
+    expect(clean).toContain('95 % de nivel de optimización');
+    expect(clean).toContain('Sin recomendaciones pendientes.');
+    expect(clean).not.toContain('Higiene útil');
+    const noScore = rec({ ...REC_OK, score: null });
+    expect(text(noScore)).toContain('Google no da nivel de optimización para esta cuenta (sin dato, no un 0 %).');
+    expect(noScore).not.toContain('role="img"');
+    expect(text(noScore)).toContain('6 recomendaciones pendientes, cribadas');
+    // Solo gasto pendiente: el grupo de higiene dice que no hay nada, no desaparece.
+    expect(text(rec({ ...REC_OK, types: [{ type: 'CAMPAIGN_BUDGET', n: 1 }] }))).toMatch(/Higiene útil · aplicar a mano 0 Nada de higiene pendiente\./);
+    // Muchos tipos en un grupo: los primeros y «y N tipos más».
+    const many = text(rec({ ...REC_OK, types: Array.from({ length: PANEL_REC_ROWS + 2 }, (_, i) => ({ type: `TIPO_RARO_${i}`, n: 1 })) }));
+    expect(many).toContain('Y 2 tipos más.');
+  });
+
+  it('canales de Máximo rendimiento: reparto, «mixto», redes sin reconocer, cobertura parcial y cuenta sin esas campañas', () => {
+    const card = (x: PanelPmax | null, extra: Record<string, unknown> = {}) => render(createElement(PmaxChannelsCard, { x, accountId: ID, currency: 'EUR', ...extra }));
+    const ok = card(PMAX_OK);
+    const t = text(ok);
+    expect(t).toContain('Canales de Máximo rendimiento');
+    expect(ok).toContain('aria-label="Reparto de las impresiones de Máximo rendimiento: Búsqueda de Google 20 %, Display 80 %"');
+    expect(t).toContain('1.000 €');
+    expect(t).toMatch(/Búsqueda de Google 60 % 20 % 75 %/);
+    expect(t).toMatch(/Display 40 % 80 % 25 %/);
+    expect(t).toContain('2 campañas de Máximo rendimiento · los últimos 30 días.');
+    expect(ok).toContain(`href="/dashboard/ads/cuentas/${ID}/rendimiento?nivel=dispositivos"`);
+    expect(t).toContain('Ver «Dispositivos y redes» en Rendimiento');
+    // Con periodo elegido: sus palabras y el enlace con el periodo.
+    const per = { key: '7', from: '2026-11-27', to: '2026-12-03', days: 7, q: { p: '7' } };
+    const week = card(PMAX_OK, { per });
+    expect(text(week)).toContain('2 campañas de Máximo rendimiento · los últimos 7 días.');
+    expect(week).toMatch(/rendimiento\?nivel=dispositivos&amp;p=7"/);
+    // Todo «mixto»: lo dice y no pinta ninguna barra.
+    const mixed = card({ ...PMAX_OK, campaigns: 1, rows: [{ network: 'MIXED', label: 'Varias redes', cost: 500, impressions: 8000, conversions: 12 }] });
+    expect(text(mixed)).toContain('Google no separa las redes de Máximo rendimiento en esta cuenta: da todo el gasto como «varias redes».');
+    expect(text(mixed)).toContain('500 € de gasto, 8.000 impresiones y 12 conversiones en 1 campaña de Máximo rendimiento.');
+    expect(mixed).not.toContain('role="img"');
+    expect(mixed).not.toContain('<table');
+    // Casi todo «mixto»: dice qué parte, y tampoco reparte.
+    const almost = card({ ...PMAX_OK, rows: [{ network: 'MIXED', label: 'Varias redes', cost: 95, impressions: 100, conversions: 1 }, { network: 'SEARCH', label: 'Búsqueda de Google', cost: 5, impressions: 10, conversions: 0 }] });
+    expect(text(almost)).toContain('da el 95 % del gasto como «varias redes». No se pinta un reparto que no existe.');
+    expect(almost).not.toContain('role="img"');
+    // Una parte «mixta» por debajo del umbral: se reparte y se avisa.
+    const some = text(card({ ...PMAX_OK, rows: [...PMAX_OK.rows, { network: 'MIXED', label: 'Varias redes', cost: 250, impressions: 1000, conversions: 0 }] }));
+    expect(some).toContain('Google da el 20 % del gasto como «varias redes», sin separar: esa parte no se puede repartir.');
+    // Redes sin reconocer: tramo propio (gris) y la lista con su código; no engordan Display ni Búsqueda.
+    const odd = card({ ...PMAX_OK, rows: [...PMAX_OK.rows, { network: 'GMAIL', label: null, cost: 1000, impressions: 5000, conversions: 5 }] });
+    expect(text(odd)).toContain('Redes que la herramienta aún no reconoce (no se cuentan como Display ni como Búsqueda): GMAIL 1.000 € y 5 conversiones.');
+    expect(odd).toContain('aria-label="Reparto del gasto de Máximo rendimiento: Búsqueda de Google 30 %, Display 20 %, Redes sin reconocer 50 %"');
+    // Sin conversiones: se dice, sin barra ni columna de conversiones.
+    const noConv = card({ ...PMAX_OK, rows: PMAX_OK.rows.map((r) => ({ ...r, conversions: 0 })) });
+    expect(text(noConv)).toContain('Sin conversiones en el periodo: no hay reparto que enseñar.');
+    expect(noConv.match(/role="img"/g)?.length).toBe(2);
+    expect(text(noConv)).not.toContain('Conv.');
+    // Cobertura parcial del periodo.
+    expect(text(card({ ...PMAX_OK, coverageFrom: '2026-11-20', lastDay: '2026-12-01' }))).toContain('Solo hay detalle desde el 20 nov: todavía no cubre los 30 días. La última descarga buena de este detalle llega hasta el 1 dic.');
+    // Con campañas pero sin actividad en el periodo, y con el detalle sin descargar.
+    expect(text(card({ ...PMAX_OK, rows: [] }))).toContain('Las 2 campañas de Máximo rendimiento no tienen gasto ni impresiones en los últimos 30 días.');
+    const pending = card({ ...PMAX_OK, state: 'sin_descargar', rows: [] });
+    expect(text(pending)).toContain('Aún no se ha descargado el reparto por redes de las campañas de Máximo rendimiento');
+    expect(pending).not.toContain('role="img"');
+    // La cuenta no tiene Máximo rendimiento: una línea, sin tarjeta ni enlace.
+    const none = card({ state: 'sin_pmax', campaigns: 0, rows: [], coverageFrom: null, lastDay: null });
+    expect(none).not.toContain('<section');
+    expect(none).not.toContain('<a ');
+    expect(text(none)).toContain('esta cuenta no tiene campañas de Máximo rendimiento, así que no hay reparto que enseñar.');
   });
 
   it('casos límite: sin referencia de gasto, solo Máximo rendimiento, días sin datos y palabras sin nota', () => {
@@ -499,18 +739,36 @@ describe('Ads · panel de la cuenta · carga y página', () => {
     const src = read('lib', 'ads', 'resumen-panel.ts');
     expect(src.startsWith("import 'server-only';")).toBe(true);
     expect(src).toContain('export async function resumenPanel(tenantId: string, accountId: string, now: Date = new Date(), ');
-    // Nueve lecturas (cuenta y cursor, y luego las siete de las tarjetas), cada una dentro de `safe` (su .catch con
-    // console.error y null).
-    expect(src.match(/^\s+safe\('/gm)?.length).toBe(9);
+    // Once lecturas (cuenta y cursor, y luego las nueve de las tarjetas: a las siete del 4 dic se suman recomendaciones de
+    // Google y canales de Máximo rendimiento), cada una dentro de `safe` (su .catch con console.error y null).
+    expect(src.match(/^\s+safe\('/gm)?.length).toBe(11);
+    expect(src).toContain("safe('recomendaciones de Google', recommendations(tenantId, accountId))");
+    expect(src).toContain("safe('canales de Máximo rendimiento', cur ? pmax(tenantId, accountId, range, cur.cursor) : Promise.resolve(null))");
     expect(src.match(/await Promise\.all\(\[/g)?.length).toBe(2);
     expect(src).toMatch(/return p\.catch\(\(e\) => \{\s*console\.error\(/);
     // Cada consulta propia lleva las dos condiciones.
-    for (const table of ['adsChangeEvents', 'adsQualityDaily', 'adsLandingUrls', 'adsDailyKeyword', 'adsDailySegment', 'adsDetailEntity', 'adsCampaigns']) {
+    for (const table of ['adsChangeEvents', 'adsQualityDaily', 'adsLandingUrls', 'adsDailyKeyword', 'adsDailySegment', 'adsDetailEntity', 'adsCampaigns', 'adsAuditData']) {
       expect(src, table).toContain(`eq(${table}.tenantId, tenantId)`);
       expect(src, table).toContain(`eq(${table}.accountId, accountId)`);
     }
     // Ligera (revisor): ni la vista entera de Rendimiento ni la de la auditoría; el cursor de la descarga, una sola vez.
     expect(src).not.toMatch(/perfView\(|auditView\(/);
+    // Las dos lecturas nuevas, cada una con tenant y cuenta en su propia consulta (no basta con que la tabla salga en otra).
+    const fn = (name: string) => src.slice(src.indexOf(`async function ${name}(`), src.indexOf('\n}\n', src.indexOf(`async function ${name}(`)));
+    const rec = fn('recommendations');
+    expect(rec).toContain("and(eq(adsAuditData.tenantId, tenantId), eq(adsAuditData.accountId, accountId), eq(adsAuditData.kind, 'recomendaciones'))");
+    expect(rec).toContain("if (!row.ok || !data || !Array.isArray(data.list)) return { state: 'no_comprobado', at };");
+    expect(rec).not.toContain('row.error');
+    expect(src).not.toMatch(/auditDataRows\(/);
+    const px = fn('pmax');
+    expect(px).toContain("and(eq(adsCampaigns.tenantId, tenantId), eq(adsCampaigns.accountId, accountId), eq(adsCampaigns.channelType, 'PERFORMANCE_MAX'))");
+    expect(px).toContain('eq(adsDailySegment.tenantId, tenantId)');
+    expect(px).toContain('eq(adsDailySegment.accountId, accountId)');
+    expect(px).toContain('inArray(');
+    expect(px).toContain('gte(adsDailySegment.day, r.from)');
+    expect(px).toContain('lte(adsDailySegment.day, r.to)');
+    // El rótulo de la red no se inventa: sin él viaja null y la regla la enseña aparte.
+    expect(px).toContain('label: NETWORK_LABEL[x.network] ?? null');
     expect(src.match(/getSyncState\(/g)?.length).toBe(1);
     expect(src).toContain('effectiveDetailSince(cursor)');
     expect(src).toContain('auditCounts(items)');

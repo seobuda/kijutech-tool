@@ -11,9 +11,9 @@ import 'server-only';
 //    (no `auditView`, que además lee ficha, ajustes, usuarios e historial). Lo único que se reutiliza entero es `whyData`,
 //    porque la tarjeta de campañas y el mini «¿por qué?» deben decir lo mismo que la página «¿por qué?».
 // El cálculo (top 5, repartos, cambios, ideas rápidas) vive en lib/ads/resumen-panel-rules.ts, puro y con pruebas.
-import { and, desc, eq, gte, lte, max, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lte, max, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { adsCampaigns, adsChangeEvents, adsDailyKeyword, adsDailySegment, adsDetailEntity, adsLandingUrls, adsQualityDaily } from '@/lib/db/schema';
+import { adsAuditData, adsCampaigns, adsChangeEvents, adsDailyKeyword, adsDailySegment, adsDetailEntity, adsLandingUrls, adsQualityDaily } from '@/lib/db/schema';
 import { CONTROL_INFO, type AuditControl, type AuditResponse, type AuditStatus } from '@/lib/ads/audit-labels';
 import { guionTop } from '@/lib/ads/audit-rules';
 import { currentAudit, listItems } from '@/lib/ads/audit-store';
@@ -25,7 +25,7 @@ import { periodParams, type PeriodQuery } from '@/lib/ads/periodo';
 import { getAccount, getSyncState } from '@/lib/ads/store';
 import { whyData } from '@/lib/ads/why-data';
 import { DEVICE_LABEL, NETWORK_LABEL } from '@/lib/ads/why-dims';
-import { topKeywords, type PanelAudit, type PanelCampaign, type PanelChangeGroup, type PanelKeyword, type PanelKeywords, type PanelLanding, type PanelQuality, type PanelSegments, type PanelRange, type PanelWhy, type ResumenPanelData } from '@/lib/ads/resumen-panel-rules';
+import { topKeywords, type PanelAudit, type PanelCampaign, type PanelChangeGroup, type PanelKeyword, type PanelKeywords, type PanelLanding, type PanelPmax, type PanelQuality, type PanelRecommendations, type PanelSegments, type PanelRange, type PanelWhy, type ResumenPanelData } from '@/lib/ads/resumen-panel-rules';
 
 /**
  * Días de cada tarjeta. OJO, no todas miran la misma ventana:
@@ -36,7 +36,8 @@ import { topKeywords, type PanelAudit, type PanelCampaign, type PanelChangeGroup
  * Con el selector de fechas (4 dic 2026) la página pasa su periodo: palabras clave, dispositivos y redes usan esas fechas
  * exactas; las campañas y el mini «¿por qué?», las mismas recortando solo los 2 últimos días si las pisan (lib/ads/why-data.ts);
  * y los cambios, los días del periodo en la hora de la cuenta. Auditoría, nivel de calidad y páginas de destino son la
- * última foto: no dependen del periodo.
+ * última foto: no dependen del periodo. Tampoco las recomendaciones de Google (la foto semanal de la auditoría); los
+ * canales de Máximo rendimiento sí usan el periodo, como dispositivos y redes.
  */
 export const PANEL_DAYS = 30;
 
@@ -117,6 +118,45 @@ async function segments(tenantId: string, accountId: string, r: Range, cursor: D
   };
 }
 
+/**
+ * Canales de Máximo rendimiento: gasto, impresiones y conversiones por red de las campañas de ese tipo en el periodo (el
+ * mismo detalle día × campaña × dispositivo × red de la tarjeta de arriba). La red viaja con su código de Google y su rótulo
+ * (null si la herramienta no lo reconoce): la regla decide qué se afirma (lib/ads/resumen-panel-rules.ts, `pmaxChannels`).
+ */
+async function pmax(tenantId: string, accountId: string, r: Range, cursor: DetailCursor): Promise<PanelPmax> {
+  const camps = await db
+    .select({ nativeId: adsCampaigns.nativeId })
+    .from(adsCampaigns)
+    .where(and(eq(adsCampaigns.tenantId, tenantId), eq(adsCampaigns.accountId, accountId), eq(adsCampaigns.channelType, 'PERFORMANCE_MAX')));
+  if (!camps.length) return { state: 'sin_pmax', campaigns: 0, rows: [], coverageFrom: null, lastDay: null };
+  const since = cursor.detail?.segmentSince ?? null;
+  const last = cursor.detail?.lastOk?.segmento ?? null;
+  if (!since || !last) return { state: 'sin_descargar', campaigns: camps.length, rows: [], coverageFrom: null, lastDay: null };
+  const rows = await db
+    .select({ network: adsDailySegment.network, impressions: sql<string>`coalesce(sum(${adsDailySegment.impressions}), 0)`, cost: sql<string>`coalesce(sum(${adsDailySegment.cost}), 0)`, conversions: sql<string>`coalesce(sum(${adsDailySegment.conversions}), 0)` })
+    .from(adsDailySegment)
+    .where(
+      and(
+        eq(adsDailySegment.tenantId, tenantId),
+        eq(adsDailySegment.accountId, accountId),
+        inArray(
+          adsDailySegment.campaignNativeId,
+          camps.map((c) => c.nativeId)
+        ),
+        gte(adsDailySegment.day, r.from),
+        lte(adsDailySegment.day, r.to)
+      )
+    )
+    .groupBy(adsDailySegment.network);
+  return {
+    state: 'ok',
+    campaigns: camps.length,
+    coverageFrom: since > r.from ? since : null,
+    lastDay: last < r.to ? last : null,
+    rows: rows.map((x) => ({ network: x.network, label: NETWORK_LABEL[x.network] ?? null, cost: n(x.cost), impressions: n(x.impressions), conversions: n(x.conversions) }))
+  };
+}
+
 async function why(tenantId: string, accountId: string, now: Date, periodQ?: PeriodQuery): Promise<PanelWhy | null> {
   const w = await whyData(tenantId, accountId, 'conversiones', PANEL_DAYS, now, periodQ);
   if (!w) return null;
@@ -158,6 +198,30 @@ async function audit(tenantId: string, accountId: string): Promise<PanelAudit> {
     items.map((i) => ({ id: i.id, title: i.title, control: i.control, status: i.status as AuditStatus, needsConfirmation: i.needsConfirmation, exposure: i.exposure === null ? null : Number(i.exposure), regressedAt: i.regressedAt && i.status === 'mal' ? i.regressedAt : null, response: (i.response as AuditResponse | null) ?? null }))
   );
   return { date: current.createdAt.toISOString(), counts: auditCounts(items), top: top.map((i) => ({ id: i.id, label: CONTROL_INFO[i.control as AuditControl]?.label ?? i.control, title: i.title })) };
+}
+
+/**
+ * Recomendaciones de Google: lo que la auditoría ya descargó (fuente «recomendaciones» de ads_audit_data, cada 7 días). Una
+ * consulta de una fila, solo de esa fuente (no `auditDataRows`, que trae también términos, redes y negativas enteros). Si la
+ * última descarga falló no se afirma nada, aunque quede guardado el dato anterior: no se sabe de cuándo es. El texto del
+ * error no sale de aquí.
+ */
+async function recommendations(tenantId: string, accountId: string): Promise<PanelRecommendations> {
+  const [row] = await db
+    .select({ ok: adsAuditData.ok, syncedAt: adsAuditData.syncedAt, data: adsAuditData.data })
+    .from(adsAuditData)
+    .where(and(eq(adsAuditData.tenantId, tenantId), eq(adsAuditData.accountId, accountId), eq(adsAuditData.kind, 'recomendaciones')))
+    .limit(1);
+  if (!row) return { state: 'sin_descargar' };
+  const at = row.syncedAt.toISOString();
+  const data = (row.data ?? null) as { list?: unknown; score?: unknown } | null;
+  if (!row.ok || !data || !Array.isArray(data.list)) return { state: 'no_comprobado', at };
+  const byType = new Map<string, number>();
+  for (const x of data.list as ({ type?: unknown } | null)[]) {
+    const type = typeof x?.type === 'string' ? x.type : '';
+    if (type) byType.set(type, (byType.get(type) ?? 0) + 1);
+  }
+  return { state: 'ok', at, score: typeof data.score === 'number' && Number.isFinite(data.score) ? data.score : null, types: [...byType].map(([type, k]) => ({ type, n: k })) };
 }
 
 /** La foto más reciente del nivel de calidad (un día), con sus tres componentes. */
@@ -210,15 +274,17 @@ export async function resumenPanel(tenantId: string, accountId: string, now: Dat
   const chosen = periodQ ? parsePeriod(periodQ, today) : null;
   const range: Range = chosen ? { from: chosen.from, to: chosen.to } : { from: addDays(today, -PANEL_DAYS), to: addDays(today, -1) };
   const period: PanelRange | null = chosen ? { key: chosen.key, from: chosen.from, to: chosen.to, days: chosen.days, q: periodParams(chosen) } : null;
-  // Sin cursor no se sabe qué cubre el detalle: esas dos tarjetas dicen «No se pudo cargar» en vez de afirmar a medias.
-  const [kw, seg, w, ch, au, qs, lan] = await Promise.all([
+  // Sin cursor no se sabe qué cubre el detalle: esas tres tarjetas dicen «No se pudo cargar» en vez de afirmar a medias.
+  const [kw, seg, px, w, ch, au, qs, lan, rec] = await Promise.all([
     safe('palabras clave', cur ? keywords(tenantId, accountId, range, cur.cursor) : Promise.resolve(null)),
     safe('dispositivos y redes', cur ? segments(tenantId, accountId, range, cur.cursor) : Promise.resolve(null)),
+    safe('canales de Máximo rendimiento', cur ? pmax(tenantId, accountId, range, cur.cursor) : Promise.resolve(null)),
     safe('cambio por campaña y «¿por qué?»', why(tenantId, accountId, now, periodQ)),
     safe('cambios en la cuenta', changes(tenantId, accountId, now, chosen ? range : undefined)),
     safe('auditoría', audit(tenantId, accountId)),
     safe('nivel de calidad', quality(tenantId, accountId)),
-    safe('páginas de destino', landings(tenantId, accountId))
+    safe('páginas de destino', landings(tenantId, accountId)),
+    safe('recomendaciones de Google', recommendations(tenantId, accountId))
   ]);
-  return { accountId, period, now: now.toISOString(), currency: acc?.currency ?? null, keywords: kw, segments: seg, why: w, changes: ch, audit: au, quality: qs, landings: lan };
+  return { accountId, period, now: now.toISOString(), currency: acc?.currency ?? null, keywords: kw, segments: seg, why: w, changes: ch, audit: au, quality: qs, landings: lan, recommendations: rec, pmax: px };
 }

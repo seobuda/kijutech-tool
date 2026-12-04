@@ -339,9 +339,10 @@ describe('Google Ads · cada vista se pinta con admin, editor y lector (CA3) y s
       for (const [tenant, acc] of [...accountIds.map((a) => [tid, a] as const), [tidEmpty, emptyAccount] as const]) {
         const d = await accountDetail(tenant, acc);
         const p = await resumenPanel(tenant, acc, new Date());
-        for (const k of ['keywords', 'segments', 'why', 'changes', 'audit', 'quality', 'landings'] as const) expect(p[k], `${acc}: ${k}`).not.toBeNull();
+        for (const k of ['keywords', 'segments', 'why', 'changes', 'audit', 'quality', 'landings', 'recommendations', 'pmax'] as const) expect(p[k], `${acc}: ${k}`).not.toBeNull();
         const html = renderToStaticMarkup(createElement(ResumenPanel, { d: d!, p }));
-        expect(html.match(/<section/g)?.length, acc).toBe(11);
+        // Doce tarjetas, y una más si la cuenta tiene campañas de Máximo rendimiento (sin ellas, «canales» es una línea).
+        expect(html.match(/<section/g)?.length, acc).toBe(p.pmax?.state === 'sin_pmax' ? 12 : 13);
         expect(html).not.toContain('No se pudo cargar');
       }
       expect(errors.mock.calls.filter((c) => String(c[0]).includes('panel de la cuenta'))).toEqual([]);
@@ -354,6 +355,8 @@ describe('Google Ads · cada vista se pinta con admin, editor y lector (CA3) y s
       expect(other.changes).toEqual([]);
       expect(other.quality).toEqual({ day: null, rows: [] });
       expect(other.landings).toEqual([]);
+      expect(other.recommendations).toEqual({ state: 'sin_descargar' });
+      expect(other.pmax).toMatchObject({ state: 'sin_pmax', campaigns: 0, rows: [] });
     } finally {
       errors.mockRestore();
     }

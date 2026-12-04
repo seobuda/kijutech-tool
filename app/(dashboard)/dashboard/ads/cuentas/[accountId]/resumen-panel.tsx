@@ -3,8 +3,9 @@
 // `lg`; una sola en móvil) con las piezas de la respuesta a «¿cómo está esta cuenta?»:
 //   IZQUIERDA  «Dónde se va el dinero» (palabras clave que más gastan · ritmo del mes)
 //              «Qué ha cambiado» (campañas frente al periodo anterior · mini «¿por qué?» · cambios en la cuenta)
-//              «Por dispositivo y red» (dos barras apiladas por tarjeta: gasto e impresiones)
-//   DERECHA    auditoría · nivel de calidad · páginas de destino · ideas rápidas
+//              «Por dispositivo y red» (dos barras apiladas por tarjeta: gasto e impresiones; debajo, a todo el ancho,
+//              canales de Máximo rendimiento, o una línea si la cuenta no tiene campañas de ese tipo)
+//   DERECHA    auditoría · recomendaciones de Google · nivel de calidad · páginas de destino · ideas rápidas
 // Presentación pura (sin consultas ni permiso: los hace la página). Cada tarjeta recibe SU dato: null = su lectura falló y
 // dice «No se pudo cargar», sin tumbar a las demás; sin datos, lo dice (nunca un cero falso). El color nunca va solo
 // (siempre cifra o palabra), los gráficos son barras CSS con `aria-label` y las cifras salen de lib/ads/format.ts.
@@ -23,6 +24,8 @@ import {
   changeSummary,
   landingCard,
   paceCard,
+  pmaxChannels,
+  recommendationsCard,
   qualityCard,
   panelWords,
   quickIdeas,
@@ -32,8 +35,10 @@ import {
   type PanelChangeGroup,
   type PanelKeywords,
   type PanelLanding,
+  type PanelPmax,
   type PanelRange,
   type PanelQuality,
+  type PanelRecommendations,
   type PanelSegments,
   type PanelWhy,
   type PeriodChange,
@@ -45,6 +50,8 @@ import { Panel, SectionLabel } from '../../_ui/panel';
 /** Filas a la vista en «Campañas: cambio frente al periodo anterior» y problemas en «Páginas de destino». */
 export const PANEL_CAMPAIGN_ROWS = 6;
 export const PANEL_LANDING_ROWS = 3;
+/** Tipos de recomendación a la vista en cada grupo del cribado («Recomendaciones de Google»). */
+export const PANEL_REC_ROWS = 4;
 
 const TONE_BG: Record<Tone, string> = { good: 'bg-success', warn: 'bg-warning-strong', bad: 'bg-destructive', neutral: 'bg-brand', none: 'bg-brand' };
 // Tramos de las barras apiladas: los tokens de gráfico del tema (claro y oscuro). El mismo tramo, el mismo color en las dos barras.
@@ -420,6 +427,122 @@ export function NetworksCard(p: { s: PanelSegments | null; accountId: string; cu
   return <SegmentCard which="networks" {...p} />;
 }
 
+// Tramo «Redes sin reconocer»: gris, para que no se confunda con ninguna red conocida.
+const UNKNOWN_BG = 'bg-muted-foreground';
+
+/**
+ * Canales de Máximo rendimiento: cómo se reparten gasto, impresiones y conversiones de esas campañas entre redes. Si la cuenta
+ * no tiene campañas de ese tipo, una sola línea (no una tarjeta vacía de media pantalla). Si Google lo da todo como «varias
+ * redes», se dice y no se pinta un reparto.
+ */
+export function PmaxChannelsCard({ x, accountId, currency, per, className }: { x: PanelPmax | null; accountId: string; currency: string | null; /** Periodo del selector de fechas (sin él, los últimos 30 días). */ per?: PanelRange | null; className?: string }) {
+  const pw = panelWords(per);
+  if (x?.state === 'sin_pmax') {
+    return (
+      <p className={cn('text-xs text-muted-foreground', className)} data-tarjeta="canales-pmax">
+        Canales de Máximo rendimiento: esta cuenta no tiene campañas de Máximo rendimiento, así que no hay reparto que enseñar.
+      </p>
+    );
+  }
+  const c = x?.state === 'ok' ? pmaxChannels(x.rows) : null;
+  const note = x?.state === 'ok' ? coverageNote(x, pw.all) : null;
+  const colors = c?.kind === 'reparto' ? c.parts.map((p, i) => (p.known ? PART_BG[i % PART_BG.length] : UNKNOWN_BG)) : [];
+  const withConv = c?.kind === 'reparto' && c.totals.conversions > 0;
+  const of = (which: 'cost' | 'impressions' | 'conversions') => (c?.kind === 'reparto' ? c.parts.map((p) => ({ label: p.label, pct: p.pct[which] })) : []);
+  const totalsLine = (t: { cost: number; impressions: number; conversions: number }) => `${money(t.cost, currency)} de gasto, ${num(t.impressions, 0)} impresiones y ${formatMetric('decimal', t.conversions)} conversiones`;
+  return (
+    <Panel
+      title="Canales de Máximo rendimiento"
+      help={`Cómo se reparten el gasto, las impresiones y las conversiones de las campañas de Máximo rendimiento entre la búsqueda de Google, sus socios, Display y YouTube en ${pw.last}. Si un canal se lleva mucho gasto y pocas conversiones, es donde mirar. Cuando Google no separa las redes («varias redes»), se dice y no se pinta ningún reparto; una red que la herramienta aún no reconoce se enseña aparte, con su código, sin sumarla a ninguna otra.`}
+      footer={{ href: withPeriod(perfHref(accountId, 'dispositivos', 30), per?.q), label: 'Ver «Dispositivos y redes» en Rendimiento' }}
+      className={className}
+    >
+      {!x ? (
+        <Unavailable />
+      ) : x.state !== 'ok' ? (
+        <Empty>Aún no se ha descargado el reparto por redes de las campañas de Máximo rendimiento: llega con la descarga diaria del detalle.</Empty>
+      ) : !c || c.kind === 'vacio' ? (
+        <Empty>
+          {x.campaigns === 1 ? 'La campaña de Máximo rendimiento no tiene' : `Las ${num(x.campaigns, 0)} campañas de Máximo rendimiento no tienen`} gasto ni impresiones en {pw.last}.{note ? ` ${note}` : ''}
+        </Empty>
+      ) : c.kind === 'mixto' ? (
+        <>
+          <p className="text-sm">
+            Google no separa las redes de Máximo rendimiento en esta cuenta: da {c.mixedPct >= 100 ? `${c.byCost ? 'todo el gasto' : 'todas las impresiones'}` : `el ${c.mixedPct} % ${c.byCost ? 'del gasto' : 'de las impresiones'}`} como «varias redes». No se pinta un reparto que no existe.
+          </p>
+          <Note>
+            En {pw.last}: {totalsLine(c.totals)} en {plural(x.campaigns, 'campaña')} de Máximo rendimiento.{note ? ` ${note}` : ''}
+          </Note>
+        </>
+      ) : (
+        <>
+          <div className="grid gap-x-6 gap-y-3 md:grid-cols-2">
+            <div className="space-y-2.5">
+              <div>
+                <p className="mb-1 flex justify-between text-xs text-muted-foreground">
+                  <span>Gasto</span>
+                  <span className="tabular-nums">{money(c.totals.cost, currency)}</span>
+                </p>
+                {c.totals.cost > 0 ? <StackedBar parts={of('cost')} colors={colors} label="Reparto del gasto de Máximo rendimiento" /> : <p className="text-xs text-muted-foreground">Sin gasto en el periodo.</p>}
+              </div>
+              <div>
+                <p className="mb-1 flex justify-between text-xs text-muted-foreground">
+                  <span>Impresiones</span>
+                  <span className="tabular-nums">{num(c.totals.impressions, 0)}</span>
+                </p>
+                {c.totals.impressions > 0 ? <StackedBar parts={of('impressions')} colors={colors} label="Reparto de las impresiones de Máximo rendimiento" /> : <p className="text-xs text-muted-foreground">Sin impresiones en el periodo.</p>}
+              </div>
+              <div>
+                <p className="mb-1 flex justify-between text-xs text-muted-foreground">
+                  <span>Conversiones</span>
+                  <span className="tabular-nums">{formatMetric('decimal', c.totals.conversions)}</span>
+                </p>
+                {withConv ? <StackedBar parts={of('conversions')} colors={colors} label="Reparto de las conversiones de Máximo rendimiento" /> : <p className="text-xs text-muted-foreground">Sin conversiones en el periodo: no hay reparto que enseñar.</p>}
+              </div>
+            </div>
+            <table className="w-full self-start text-sm">
+              <thead>
+                <tr>
+                  <th scope="col" className={TH}>Red</th>
+                  <th scope="col" className={cn(TH, 'text-right')}>Gasto</th>
+                  <th scope="col" className={cn(TH, 'pl-3 text-right')}>Impr.</th>
+                  {withConv && <th scope="col" className={cn(TH, 'pl-3 text-right')}>Conv.</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {c.parts.map((p, i) => (
+                  <tr key={`${i}-${p.label}`} className="border-t">
+                    <th scope="row" className="py-1 text-left font-normal">
+                      <span className={cn('mr-2 inline-block size-2.5 rounded-sm align-baseline', colors[i])} aria-hidden />
+                      {p.label}
+                    </th>
+                    <td className="py-1 text-right tabular-nums">{c.totals.cost > 0 ? `${p.pct.cost} %` : '—'}</td>
+                    <td className="py-1 pl-3 text-right tabular-nums">{c.totals.impressions > 0 ? `${p.pct.impressions} %` : '—'}</td>
+                    {withConv && <td className="py-1 pl-3 text-right tabular-nums">{p.pct.conversions} %</td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {c.unknown.length > 0 && (
+            <Note>
+              Redes que la herramienta aún no reconoce (no se cuentan como Display ni como Búsqueda): {c.unknown.map((u) => `${u.network} ${money(u.cost, currency)} y ${formatMetric('decimal', u.conversions)} conversiones`).join('; ')}.
+            </Note>
+          )}
+          {c.mixedPct !== null && (
+            <Note>
+              Google da el {c.mixedPct} % {c.byCost ? 'del gasto' : 'de las impresiones'} como «varias redes», sin separar: esa parte no se puede repartir.
+            </Note>
+          )}
+          <Note>
+            {plural(x.campaigns, 'campaña')} de Máximo rendimiento · {pw.last}.{note ? ` ${note}` : ''}
+          </Note>
+        </>
+      )}
+    </Panel>
+  );
+}
+
 // --- Columna derecha -----------------------------------------------------------------------------------------------------
 
 const AUDIT_PARTS = [
@@ -478,7 +601,81 @@ export function AuditPanel({ a, accountId }: { a: PanelAudit | null; accountId: 
   );
 }
 
-const QS_WORD: Record<Tone, string> = { good: 'bueno', warn: 'normal', bad: 'pobre', neutral: '', none: '' };
+/**
+ * Recomendaciones de Google: el nivel de optimización en grande (dejando claro qué mide) y las pendientes cribadas con el
+ * criterio de la auditoría. Es la última foto semanal: no depende del periodo del selector de fechas.
+ */
+export function RecommendationsPanel({ r, accountId, now }: { r: PanelRecommendations | null; accountId: string; /** Momento de la carga (ISO). */ now: string }) {
+  const c = r?.state === 'ok' ? recommendationsCard(r, now) : null;
+  return (
+    <Panel
+      title="Recomendaciones de Google"
+      help="El «nivel de optimización» es de Google y mide cuánto se siguen sus recomendaciones, no si la cuenta va bien: sube también aplicando cosas que solo aumentan el gasto. Debajo, las recomendaciones pendientes cribadas como en la auditoría: higiene útil (recursos que faltan, conflictos, seguimiento: se aplican a mano), las que sirven sobre todo al gasto (se descartan con motivo) y otras, para mirar. Es la última foto semanal de la auditoría: no cambia con el periodo elegido arriba."
+      footer={{ href: resumenHref(accountId, 'revision', 'dinero'), label: 'Ver el cribado en la auditoría' }}
+    >
+      {!r ? (
+        <Unavailable />
+      ) : r.state === 'sin_descargar' ? (
+        <Empty>Aún no se han descargado las recomendaciones de Google de esta cuenta: llegan con la auditoría, que se lanza desde la vista Revisión.</Empty>
+      ) : r.state === 'no_comprobado' ? (
+        <Empty>
+          No comprobado: la última descarga de las recomendaciones de Google ({day(r.at)}) falló, así que no se enseña ningún porcentaje ni ninguna lista. Se vuelve a pedir con la siguiente pasada de la auditoría.
+        </Empty>
+      ) : !c ? null : (
+        <>
+          {c.scorePct !== null ? (
+            <>
+              <p className="text-[26px] font-semibold leading-tight tabular-nums tracking-tight">
+                {c.scorePct} % <span className="text-base font-medium text-muted-foreground">de nivel de optimización</span>
+              </p>
+              <Bar pct={c.scorePct} label={`Nivel de optimización de Google: ${c.scorePct} %`} className="mt-2" />
+              <p className="mt-2 text-xs text-muted-foreground">Mide cuánto se siguen las recomendaciones de Google, no si la cuenta va bien.</p>
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">Google no da nivel de optimización para esta cuenta (sin dato, no un 0 %).</p>
+          )}
+          {c.total === 0 ? (
+            <p className="mt-3 text-sm">Sin recomendaciones pendientes.</p>
+          ) : (
+            <>
+              <p className="mt-3 text-xs font-medium text-muted-foreground">{plural(c.total, 'recomendación pendiente', 'recomendaciones pendientes')}, cribadas</p>
+              <ul className="mt-1 space-y-2.5 text-sm">
+                {c.groups.map((g) => (
+                  <li key={g.key}>
+                    <p className="flex items-baseline justify-between gap-3">
+                      <span className="font-medium">
+                        {g.title} <span className="text-xs font-normal text-muted-foreground">· {g.hint}</span>
+                      </span>
+                      <span className="shrink-0 font-semibold tabular-nums">{num(g.total, 0)}</span>
+                    </p>
+                    {g.total === 0 ? (
+                      <p className="text-xs text-muted-foreground">{g.key === 'util' ? 'Nada de higiene pendiente.' : 'Ninguna.'}</p>
+                    ) : (
+                      <ul className="mt-0.5 space-y-0.5">
+                        {g.types.slice(0, PANEL_REC_ROWS).map((t) => (
+                          <li key={t.label} className="flex items-baseline justify-between gap-3 text-muted-foreground">
+                            <span className="min-w-0 break-words">{t.label}</span>
+                            <span className="shrink-0 text-xs tabular-nums">{num(t.n, 0)}</span>
+                          </li>
+                        ))}
+                        {g.types.length > PANEL_REC_ROWS && <li className="text-xs text-muted-foreground">Y {plural(g.types.length - PANEL_REC_ROWS, 'tipo')} más.</li>}
+                      </ul>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <Note>
+            Foto del {day(r.at)} (se renueva cada 7 días con la auditoría); no depende del periodo elegido.{c.stale ? ' Tiene más de 10 días: puede no ser lo pendiente hoy.' : ''}
+          </Note>
+        </>
+      )}
+    </Panel>
+  );
+}
+
+const QS_WORD: Record<Tone, string> ={ good: 'bueno', warn: 'normal', bad: 'pobre', neutral: '', none: '' };
 const QS_BAND_BG = ['bg-destructive', 'bg-warning-strong', 'bg-success'];
 // Componentes: por encima de la media (verde), en la media (gris) y por debajo (rojo), con su porcentaje escrito.
 const QS_COMPONENT_BG = ['bg-success', 'bg-muted-foreground', 'bg-destructive'];
@@ -683,6 +880,7 @@ export function ResumenPanel({ d, p }: { d: AccountDetail; p: ResumenPanelData |
           <div className="grid gap-4 md:grid-cols-2">
             <DevicesCard s={p.segments} accountId={id} currency={cur} per={per} />
             <NetworksCard s={p.segments} accountId={id} currency={cur} per={per} />
+            <PmaxChannelsCard x={p.pmax} accountId={id} currency={cur} per={per} className="md:col-span-2" />
           </div>
         </div>
       </div>
@@ -690,6 +888,7 @@ export function ResumenPanel({ d, p }: { d: AccountDetail; p: ResumenPanelData |
         <SectionLabel>Salud de la cuenta</SectionLabel>
         <div className="space-y-4">
           <AuditPanel a={p.audit} accountId={id} />
+          <RecommendationsPanel r={p.recommendations} accountId={id} now={p.now} />
           <QualityPanel q={p.quality} accountId={id} />
           <LandingPanel rows={p.landings} accountId={id} currency={cur} now={p.now} />
           <IdeasPanel k={p.keywords} q={p.quality} accountId={id} currency={cur} per={per} />

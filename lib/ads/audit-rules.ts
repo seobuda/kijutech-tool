@@ -761,6 +761,12 @@ export function ctlBrandGeneric(a: AuditInput): AuditResult {
   );
 }
 
+/**
+ * Parte del gasto de Performance Max que Google da como «mixto» (sin separar por red) a partir de la cual no se afirma
+ * ningún reparto. La usan este control y la tarjeta «Canales de Máximo rendimiento» del panel de la cuenta.
+ */
+export const PMAX_MIXED_SHARE = 0.9;
+
 export function ctlPmaxNetworks(a: AuditInput): AuditResult {
   const camps = need(a, 'pmax_redes', 'campanas');
   if (!camps.ok) return camps.res;
@@ -774,7 +780,7 @@ export function ctlPmaxNetworks(a: AuditInput): AuditResult {
   for (const c of pmax) {
     const n = networkOf(net.rows, c.nativeId);
     if (n.all.cost <= 0) continue;
-    if (n.mixed.cost >= n.all.cost * 0.9) {
+    if (n.mixed.cost >= n.all.cost * PMAX_MIXED_SHARE) {
       mixedOnly++;
       continue;
     }
@@ -857,17 +863,23 @@ export function ctlAutoApplied(a: AuditInput): AuditResult {
 export const REC_USEFUL = new Set(['SITELINK_ASSET', 'CALLOUT_ASSET', 'CALL_ASSET', 'STRUCTURED_SNIPPET_ASSET', 'LEAD_FORM_ASSET', 'IMAGE_ASSET', 'RESPONSIVE_SEARCH_AD_ASSET', 'RESPONSIVE_SEARCH_AD', 'RESPONSIVE_SEARCH_AD_IMPROVE_AD_STRENGTH', 'IMPROVE_PERFORMANCE_MAX_AD_STRENGTH', 'IMPROVE_DEMAND_GEN_AD_STRENGTH', 'UPGRADE_LOCAL_CAMPAIGN_TO_PERFORMANCE_MAX', 'CONVERSION_TRACKING', 'ENHANCED_CONVERSIONS', 'UPGRADE_SMART_SHOPPING_CAMPAIGN_TO_PERFORMANCE_MAX', 'KEYWORD_CONFLICT', 'DISPLAY_AND_VIDEO_360_CONFLICT', 'CALL_EXTENSION', 'SITELINK_EXTENSION', 'CALLOUT_EXTENSION', 'FIX_CONVERSION_TRACKING']);
 export const REC_SPEND = new Set(['CAMPAIGN_BUDGET', 'FORECASTING_CAMPAIGN_BUDGET', 'MARGINAL_ROI_CAMPAIGN_BUDGET', 'MOVE_UNUSED_BUDGET', 'KEYWORD', 'USE_BROAD_MATCH_KEYWORD', 'SEARCH_PARTNERS_OPT_IN', 'DISPLAY_EXPANSION_OPT_IN', 'TARGET_CPA_OPT_IN', 'MAXIMIZE_CONVERSIONS_OPT_IN', 'MAXIMIZE_CLICKS_OPT_IN', 'RAISE_TARGET_CPA', 'RAISE_TARGET_CPA_BID_TOO_LOW', 'LOWER_TARGET_ROAS', 'TARGET_ROAS_OPT_IN', 'MAXIMIZE_CONVERSION_VALUE_OPT_IN', 'DYNAMIC_IMAGE_EXTENSION_OPT_IN', 'OPTIMIZE_AD_ROTATION', 'TEXT_AD']);
 
+/** El cribado de un tipo de recomendación. Único sitio que lo decide: lo usan el control y la tarjeta del panel de la cuenta. */
+export type RecGroup = 'util' | 'gasto' | 'otras';
+export function recGroup(type: string): RecGroup {
+  return REC_USEFUL.has(type) ? 'util' : REC_SPEND.has(type) ? 'gasto' : 'otras';
+}
+
 export function ctlRecommendations(a: AuditInput): AuditResult {
   const rec = need(a, 'recomendaciones', 'recomendaciones');
   if (!rec.ok) return rec.res;
-  const count = (set: Set<string> | null) => {
+  const count = (group: RecGroup) => {
     const m = new Map<string, number>();
-    for (const r of rec.rows.list) if (set ? set.has(r.type) : !REC_USEFUL.has(r.type) && !REC_SPEND.has(r.type)) m.set(r.type, (m.get(r.type) ?? 0) + 1);
+    for (const r of rec.rows.list) if (recGroup(r.type) === group) m.set(r.type, (m.get(r.type) ?? 0) + 1);
     return [...m].map(([t, n]) => `${t}${n > 1 ? ` (${n})` : ''}`);
   };
-  const useful = count(REC_USEFUL);
-  const spend = count(REC_SPEND);
-  const other = count(null);
+  const useful = count('util');
+  const spend = count('gasto');
+  const other = count('otras');
   const score = rec.rows.score;
   const lines = [
     ...(score !== null ? [`Nivel de optimización de Google: ${Math.round(score * 100)} % (mide cuánto se siguen sus recomendaciones, no si la cuenta va bien).`] : []),

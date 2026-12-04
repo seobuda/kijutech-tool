@@ -8,6 +8,7 @@
 //  - Con pocas unidades en el periodo anterior, el cambio se da en unidades («+2»), no en porcentaje (de 1 a 2 es «+100 %»).
 import { day, money, num } from '@/lib/ads/format';
 import { changeLabel } from '@/lib/ads/glossary';
+import { PMAX_MIXED_SHARE, recGroup, type RecGroup } from '@/lib/ads/audit-rules';
 import { deltaText, METRICS, type Tone } from '@/lib/ads/metric-rules';
 import type { WhyLink } from '@/lib/ads/why-rules';
 
@@ -57,6 +58,18 @@ export type PanelLanding = {
   endpointOk: boolean | null;
 };
 
+/**
+ * Recomendaciones de Google: la última foto semanal de la auditoría (fuente «recomendaciones»), no del periodo elegido.
+ *  - «sin_descargar»: la auditoría aún no las ha pedido para esta cuenta;
+ *  - «no_comprobado»: la última descarga falló: no se afirma nada (ni un 0 % ni «sin pendientes»);
+ *  - «ok»: el nivel de optimización (0-1; null si Google no lo da) y cuántas hay pendientes de cada tipo (código de Google).
+ */
+export type PanelRecommendations = { state: 'sin_descargar' } | { state: 'no_comprobado'; at: string } | { state: 'ok'; at: string; score: number | null; types: { type: string; n: number }[] };
+/** Una red de las campañas de Máximo rendimiento en el periodo. `label` null = la herramienta no reconoce ese código. */
+export type PanelPmaxRow = { network: string; label: string | null; cost: number; impressions: number; conversions: number };
+/** «sin_pmax»: la cuenta no tiene campañas de Máximo rendimiento; «sin_descargar»: aún no hay detalle por red. */
+export type PanelPmax = { state: 'ok' | 'sin_descargar' | 'sin_pmax'; campaigns: number; rows: PanelPmaxRow[]; coverageFrom: string | null; lastDay: string | null };
+
 /** Todo lo que pinta el panel. Cada pieza es null si su lectura falló («No se pudo cargar»): las demás se pintan. */
 /** El periodo del selector de fechas con el que se cargó el panel (4 dic 2026). Sin él, los 30 días de siempre. */
 export type PanelRange = { key: string; from: string; to: string; days: number; q: { p?: string; desde?: string; hasta?: string; comparar?: string } };
@@ -84,6 +97,8 @@ export type ResumenPanelData = {
   audit: PanelAudit | null;
   quality: PanelQuality | null;
   landings: PanelLanding[] | null;
+  recommendations: PanelRecommendations | null;
+  pmax: PanelPmax | null;
 };
 
 // --- Utilidades ----------------------------------------------------------------------------------------------------------
@@ -248,6 +263,175 @@ function split(rows: PanelSegment[], by: 'device' | 'network', max: number): Seg
 /** Reparto del gasto y de las impresiones por dispositivo y por red (las etiquetas ya vienen en español). */
 export function segmentSplits(rows: PanelSegment[], max = 4): { devices: SegmentSplit; networks: SegmentSplit } {
   return { devices: split(rows, 'device', max), networks: split(rows, 'network', max) };
+}
+
+// --- Canales de Máximo rendimiento ---------------------------------------------------------------------------------------
+
+/** Código con el que Google da lo que no separa por red. */
+const MIXED_NETWORK = 'MIXED';
+/** Tramo que agrupa en la barra las redes que la herramienta no reconoce (cada una se enseña además aparte, con su código). */
+export const UNKNOWN_NETWORKS_LABEL = 'Redes sin reconocer';
+
+export type PmaxTotals = { cost: number; impressions: number; conversions: number };
+export type PmaxPart = PmaxTotals & { label: string; /** false: el tramo «Redes sin reconocer». */ known: boolean; pct: PmaxTotals };
+export type PmaxCard =
+  /** Sin gasto ni impresiones de Máximo rendimiento en el periodo. */
+  | { kind: 'vacio' }
+  /** Google lo da (casi) todo como «mixto»: no hay reparto que enseñar. `mixedPct` = parte que no separa (90-100). */
+  | { kind: 'mixto'; totals: PmaxTotals; mixedPct: number; /** true: medido en gasto; false: en impresiones (no hubo gasto). */ byCost: boolean }
+  | {
+      kind: 'reparto';
+      totals: PmaxTotals;
+      /** Por gasto; «Redes sin reconocer», si las hay, al final. Los porcentajes de cada cifra suman 100 (0 si su total es 0). */
+      parts: PmaxPart[];
+      /** Las redes sin reconocer, una a una con el código de Google: nunca se suman a Display ni a Búsqueda. */
+      unknown: (PmaxTotals & { network: string })[];
+      /** Parte del gasto (o de las impresiones) que Google da sin separar, si hay alguna (1-89). */
+      mixedPct: number | null;
+      byCost: boolean;
+    };
+
+/**
+ * Reparto de las campañas de Máximo rendimiento entre redes, con las reglas de honestidad del control «Redes de
+ * Performance Max» de la auditoría (`ctlPmaxNetworks`): si Google da como «mixto» el 90 % o más (mismo umbral,
+ * `PMAX_MIXED_SHARE`), no se pinta un reparto; y una red que la herramienta no reconoce no se cuenta como otra.
+ */
+export function pmaxChannels(rows: PanelPmaxRow[]): PmaxCard {
+  const pos = (v: number) => (Number.isFinite(v) && v > 0 ? v : 0);
+  const add = (a: PmaxTotals, r: PmaxTotals): PmaxTotals => ({ cost: a.cost + pos(r.cost), impressions: a.impressions + pos(r.impressions), conversions: a.conversions + pos(r.conversions) });
+  const zero: PmaxTotals = { cost: 0, impressions: 0, conversions: 0 };
+  const totals = rows.reduce(add, zero);
+  if (totals.cost <= 0 && totals.impressions <= 0) return { kind: 'vacio' };
+  const byCost = totals.cost > 0;
+  const mixed = rows.filter((r) => r.network === MIXED_NETWORK).reduce(add, zero);
+  const share = byCost ? mixed.cost / totals.cost : mixed.impressions / totals.impressions;
+  if (share >= PMAX_MIXED_SHARE) return { kind: 'mixto', totals, mixedPct: Math.min(100, Math.round(share * 100)), byCost };
+  const known = new Map<string, PmaxTotals>();
+  const unknown = new Map<string, PmaxTotals>();
+  for (const r of rows) {
+    const m = r.label ? known : unknown;
+    const k = r.label ?? r.network;
+    m.set(k, add(m.get(k) ?? zero, r));
+  }
+  type Named = PmaxTotals & { name: string };
+  const order = (a: Named, b: Named) => b.cost - a.cost || b.impressions - a.impressions || a.name.localeCompare(b.name);
+  const some = (x: PmaxTotals) => x.cost > 0 || x.impressions > 0 || x.conversions > 0;
+  const knownList: Named[] = [...known].map(([name, v]) => ({ name, ...v })).filter(some).sort(order);
+  const unknownList: Named[] = [...unknown].map(([name, v]) => ({ name, ...v })).filter(some).sort(order);
+  const list = [...knownList.map((x) => ({ ...x, known: true })), ...(unknownList.length ? [{ name: UNKNOWN_NETWORKS_LABEL, ...unknownList.reduce(add, zero), known: false }] : [])];
+  const pct = { cost: percentShares(list.map((x) => x.cost)), impressions: percentShares(list.map((x) => x.impressions)), conversions: percentShares(list.map((x) => x.conversions)) };
+  return {
+    kind: 'reparto',
+    totals,
+    parts: list.map((x, i) => ({ label: x.name, known: x.known, cost: x.cost, impressions: x.impressions, conversions: x.conversions, pct: { cost: pct.cost[i], impressions: pct.impressions[i], conversions: pct.conversions[i] } })),
+    unknown: unknownList.map(({ name, ...v }) => ({ network: name, ...v })),
+    mixedPct: share > 0 ? Math.max(1, Math.round(share * 100)) : null,
+    byCost
+  };
+}
+
+// --- Recomendaciones de Google -------------------------------------------------------------------------------------------
+
+/**
+ * Nombre legible de cada tipo de recomendación (el código de Google va en mayúsculas y en inglés). Un tipo que no esté aquí
+ * se enseña con su código tal cual: mejor eso que esconderlo. Dos códigos de lo mismo (recurso y extensión) comparten nombre
+ * y se suman. Qué grupo le toca a cada uno NO se decide aquí, sino en `recGroup` (lib/ads/audit-rules.ts).
+ */
+export const REC_LABEL: Record<string, string> = {
+  // Higiene útil
+  SITELINK_ASSET: 'Añadir enlaces de sitio',
+  SITELINK_EXTENSION: 'Añadir enlaces de sitio',
+  CALLOUT_ASSET: 'Añadir textos destacados',
+  CALLOUT_EXTENSION: 'Añadir textos destacados',
+  CALL_ASSET: 'Añadir recurso de llamada',
+  CALL_EXTENSION: 'Añadir recurso de llamada',
+  STRUCTURED_SNIPPET_ASSET: 'Añadir fragmentos estructurados',
+  LEAD_FORM_ASSET: 'Añadir formulario de clientes potenciales',
+  IMAGE_ASSET: 'Añadir imágenes',
+  RESPONSIVE_SEARCH_AD_ASSET: 'Añadir títulos o descripciones a los anuncios adaptables',
+  RESPONSIVE_SEARCH_AD: 'Añadir anuncios adaptables de búsqueda',
+  RESPONSIVE_SEARCH_AD_IMPROVE_AD_STRENGTH: 'Mejorar la calidad de los anuncios adaptables',
+  IMPROVE_PERFORMANCE_MAX_AD_STRENGTH: 'Mejorar los recursos de Máximo rendimiento',
+  IMPROVE_DEMAND_GEN_AD_STRENGTH: 'Mejorar los anuncios de Generación de demanda',
+  UPGRADE_LOCAL_CAMPAIGN_TO_PERFORMANCE_MAX: 'Pasar la campaña local a Máximo rendimiento',
+  UPGRADE_SMART_SHOPPING_CAMPAIGN_TO_PERFORMANCE_MAX: 'Pasar Shopping inteligente a Máximo rendimiento',
+  CONVERSION_TRACKING: 'Configurar el seguimiento de conversiones',
+  FIX_CONVERSION_TRACKING: 'Arreglar el seguimiento de conversiones',
+  ENHANCED_CONVERSIONS: 'Activar las conversiones mejoradas',
+  KEYWORD_CONFLICT: 'Resolver conflictos entre palabras clave y negativas',
+  DISPLAY_AND_VIDEO_360_CONFLICT: 'Resolver conflictos con Display y Vídeo 360',
+  // Sirven sobre todo al gasto
+  CAMPAIGN_BUDGET: 'Subir el presupuesto',
+  FORECASTING_CAMPAIGN_BUDGET: 'Subir el presupuesto por previsión de demanda',
+  MARGINAL_ROI_CAMPAIGN_BUDGET: 'Subir el presupuesto por retorno esperado',
+  MOVE_UNUSED_BUDGET: 'Mover presupuesto sin usar a otra campaña',
+  KEYWORD: 'Añadir palabras clave nuevas',
+  USE_BROAD_MATCH_KEYWORD: 'Pasar palabras clave a concordancia amplia',
+  SEARCH_PARTNERS_OPT_IN: 'Activar los socios de búsqueda',
+  DISPLAY_EXPANSION_OPT_IN: 'Activar la expansión a Display',
+  TARGET_CPA_OPT_IN: 'Pujar con CPA objetivo',
+  MAXIMIZE_CONVERSIONS_OPT_IN: 'Pujar con «maximizar conversiones»',
+  MAXIMIZE_CLICKS_OPT_IN: 'Pujar con «maximizar clics»',
+  RAISE_TARGET_CPA: 'Subir el CPA objetivo',
+  RAISE_TARGET_CPA_BID_TOO_LOW: 'Subir el CPA objetivo (puja demasiado baja)',
+  LOWER_TARGET_ROAS: 'Bajar el ROAS objetivo',
+  TARGET_ROAS_OPT_IN: 'Pujar con ROAS objetivo',
+  MAXIMIZE_CONVERSION_VALUE_OPT_IN: 'Pujar con «maximizar valor de conversión»',
+  DYNAMIC_IMAGE_EXTENSION_OPT_IN: 'Activar las imágenes dinámicas',
+  OPTIMIZE_AD_ROTATION: 'Optimizar la rotación de anuncios',
+  TEXT_AD: 'Añadir anuncios de texto',
+  // Otras frecuentes
+  KEYWORD_MATCH_TYPE: 'Cambiar el tipo de concordancia de palabras clave',
+  PERFORMANCE_MAX_OPT_IN: 'Crear una campaña de Máximo rendimiento',
+  PERFORMANCE_MAX_FINAL_URL_OPT_IN: 'Activar la expansión de URL final en Máximo rendimiento',
+  SET_TARGET_CPA: 'Fijar un CPA objetivo',
+  SET_TARGET_ROAS: 'Fijar un ROAS objetivo',
+  LOWER_TARGET_CPA: 'Bajar el CPA objetivo',
+  RAISE_TARGET_ROAS: 'Subir el ROAS objetivo',
+  REFRESH_CUSTOMER_MATCH_LIST: 'Actualizar la lista de clientes',
+  CUSTOM_AUDIENCE_OPT_IN: 'Añadir audiencias personalizadas'
+};
+
+/** Sin traducción, el código de Google tal cual. */
+export const recLabel = (type: string) => REC_LABEL[type] ?? type;
+
+export const REC_GROUP_INFO: Record<RecGroup, { title: string; hint: string }> = {
+  util: { title: 'Higiene útil', hint: 'aplicar a mano' },
+  gasto: { title: 'Sirven sobre todo al gasto', hint: 'descartar con motivo' },
+  otras: { title: 'Otras', hint: 'para mirar, sin juicio' }
+};
+/** Días a partir de los cuales la foto (que se refresca cada 7) ya no se da por reciente. */
+export const REC_STALE_DAYS = 10;
+
+export type RecLine = { label: string; n: number };
+export type RecommendationsCard = {
+  /** Nivel de optimización de Google en porcentaje entero (0-100); null si Google no lo da. */
+  scorePct: number | null;
+  /** Recomendaciones pendientes en total. */
+  total: number;
+  /** Los tres grupos del cribado, siempre en este orden (un grupo vacío lleva total 0). */
+  groups: { key: RecGroup; title: string; hint: string; total: number; types: RecLine[] }[];
+  /** La foto tiene más de `REC_STALE_DAYS` días: puede no ser lo pendiente hoy. */
+  stale: boolean;
+};
+
+/** El cribado es el de la auditoría (`recGroup` de audit-rules.ts): aquí solo se cuenta y se rotula. */
+export function recommendationsCard(r: { at: string; score: number | null; types: { type: string; n: number }[] }, now: Date | string = new Date()): RecommendationsCard {
+  const by: Record<RecGroup, Map<string, number>> = { util: new Map(), gasto: new Map(), otras: new Map() };
+  for (const t of r.types) {
+    if (!t.type || !(t.n > 0)) continue;
+    const m = by[recGroup(t.type)];
+    const label = recLabel(t.type);
+    m.set(label, (m.get(label) ?? 0) + t.n);
+  }
+  const groups = (['util', 'gasto', 'otras'] as const).map((key) => {
+    const types = [...by[key]].map(([label, n]) => ({ label, n })).sort((a, b) => b.n - a.n || a.label.localeCompare(b.label));
+    return { key, ...REC_GROUP_INFO[key], total: types.reduce((s, t) => s + t.n, 0), types };
+  });
+  const score = r.score !== null && Number.isFinite(r.score) ? Math.max(0, Math.min(100, Math.round(r.score * 100))) : null;
+  const nowMs = typeof now === 'string' ? Date.parse(now) : now.getTime();
+  const age = nowMs - Date.parse(r.at);
+  return { scorePct: score, total: groups.reduce((s, g) => s + g.total, 0), groups, stale: Number.isFinite(age) && age > REC_STALE_DAYS * 86_400_000 };
 }
 
 // --- Auditoría -----------------------------------------------------------------------------------------------------------
