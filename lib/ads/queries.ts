@@ -66,7 +66,7 @@ export type PlanQueryKey =
   | 'plan_bid_caps';
 
 export type DiagQueryKey = 'diag_conversion_lag';
-export type DetailQueryKey = 'detail_ad_group_daily' | 'detail_keyword_daily' | 'detail_ad_daily' | 'detail_ad_group_window' | 'detail_keyword_window' | 'detail_segment_daily';
+export type DetailQueryKey = 'detail_ad_group_daily' | 'detail_keyword_daily' | 'detail_ad_daily' | 'detail_ad_group_window' | 'detail_keyword_window' | 'detail_segment_daily' | 'detail_auction_insights';
 
 export type TermQueryKey = 'terms_daily' | 'terms_match_source' | 'terms_pmax' | 'terms_keywords';
 

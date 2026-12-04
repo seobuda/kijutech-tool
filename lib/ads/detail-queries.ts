@@ -53,6 +53,22 @@ export const DQX = {
        FROM campaign WHERE ${between(from, to)} AND metrics.impressions > 0`,
       { from, to }
     ),
+  /**
+   * Competidores (informe de subastas), 4 dic 2026: SOLO PARA LA SONDA. La investigación de noviembre
+   * (docs/ads/INVESTIGACION-GOOGLE-ADS.md §9.2) concluyó que estos campos existen en la v26 pero «no están disponibles
+   * públicamente». Enric pidió los competidores: antes de descartarlo o de construir nada, que lo diga Google con la
+   * cuenta real. Nada la usa en la descarga diaria; si la sonda la acepta, se diseña su tabla y su tarjeta.
+   */
+  auctionInsights: (from: string, to: string): AdsQuery =>
+    detailq(
+      'detail_auction_insights',
+      `SELECT campaign.id, segments.auction_insight_domain, metrics.auction_insight_search_impression_share,
+              metrics.auction_insight_search_overlap_rate, metrics.auction_insight_search_position_above_rate,
+              metrics.auction_insight_search_top_impression_percentage,
+              metrics.auction_insight_search_absolute_top_impression_percentage, metrics.auction_insight_search_outranking_share
+       FROM campaign WHERE ${between(from, to)} AND campaign.advertising_channel_type = 'SEARCH'`,
+      { from, to }
+    ),
   /** Lo no sumable de la ventana, por grupo (solo Búsqueda). */
   adGroupWindow: (from: string, to: string, windowDays: 7 | 30): AdsQuery =>
     detailq(
