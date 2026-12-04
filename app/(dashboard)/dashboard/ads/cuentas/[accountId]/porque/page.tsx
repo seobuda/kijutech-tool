@@ -73,7 +73,7 @@ export default async function AdsWhyPage({ params, searchParams }: { params: Pro
             : gap
             ? 'Hay días sin datos o en curso en uno de los dos periodos: la comparación saldría falseada. '
             : 'No hay cifras de los dos periodos para comparar. '}
-          <Link href={datosHref(accountId, { from: cur.period.from, to: cur.period.to })} className="text-brand hover:underline">
+          <Link href={datosHref(accountId, tooRecent ? { from: asked.from, to: asked.to } : { from: cur.period.from, to: cur.period.to })} className="text-brand hover:underline">
             Ver los días en Datos
           </Link>
         </p>

@@ -151,6 +151,8 @@ export function CarteraTable({
   const sorted = useMemo(() => filterPortfolio(rows, filter).sort((a, b) => {
     const x = value(a, sort.key, periods);
     const y = value(b, sort.key, periods);
+    // Revisor (4 dic): una cuenta sin cifra (-1) va siempre al final, se ordene hacia arriba o hacia abajo.
+    if (x === -1 || y === -1) return x === y ? 0 : x === -1 ? 1 : -1;
     return (x < y ? -1 : x > y ? 1 : 0) * sort.dir;
   }), [rows, sort, filter, periods]);
   // Fila de totales: de las cuentas que se ven (con filtros, las filtradas), una por moneda. Las monedas no se suman.
@@ -431,6 +433,8 @@ export function CarteraTable({
                     {t.accounts} cuenta{t.accounts === 1 ? '' : 's'}
                     {nFilters > 0 ? ' (las filtradas)' : ''}
                     {t.withData < t.accounts ? ` · ${t.accounts - t.withData} sin cifras` : ''}
+                    {/* Revisor (4 dic): lo mismo que avisa la tira de cifras de arriba. */}
+                    {t.gapAccounts > 0 ? ` · ${t.gapAccounts} con días sin datos: el total es parcial` : ''}
                   </div>
                 </th>
                 <td colSpan={2} className="px-3 py-2.5 text-xs font-normal text-muted-foreground">
