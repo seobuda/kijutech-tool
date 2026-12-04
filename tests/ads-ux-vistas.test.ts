@@ -339,9 +339,9 @@ describe('Google Ads · cada vista se pinta con admin, editor y lector (CA3) y s
       for (const [tenant, acc] of [...accountIds.map((a) => [tid, a] as const), [tidEmpty, emptyAccount] as const]) {
         const d = await accountDetail(tenant, acc);
         const p = await resumenPanel(tenant, acc, new Date());
-        for (const k of ['keywords', 'segments', 'why', 'changes', 'audit', 'quality', 'landings'] as const) expect(p[k], `${d!.account.name}: ${k}`).not.toBeNull();
+        for (const k of ['keywords', 'segments', 'why', 'changes', 'audit', 'quality', 'landings'] as const) expect(p[k], `${acc}: ${k}`).not.toBeNull();
         const html = renderToStaticMarkup(createElement(ResumenPanel, { d: d!, p }));
-        expect(html.match(/<section/g)?.length, d!.account.name).toBe(11);
+        expect(html.match(/<section/g)?.length, acc).toBe(11);
         expect(html).not.toContain('No se pudo cargar');
       }
       expect(errors.mock.calls.filter((c) => String(c[0]).includes('panel de la cuenta'))).toEqual([]);
