@@ -87,6 +87,7 @@ medios y mayores; en los menores, quien construye. La Regla de UX mínima de `CL
 |---|---|---|---|---|---|
 | PA-01…PA-11, AP-01…AP-13 | 2026-12-01 | Alta inicial desde la auditoría R4 | Recoger lo que ya funciona y lo que no debe crecer | Enric (decisión 4: tres documentos) | vigente |
 | PA-PRES-01, AP-PRES-01 | 2026-12-01 | Presupuesto de pantalla (§5), del piloto de estructura (diseño v2 de Fable, auditoría de Opus) | Demasiadas secciones apiladas en Hoy y en la ficha (observación de Enric del 1 dic) | pendiente de Enric (el recuento informa y no bloquea) | propuesto |
+| PA-PRES-01 (excepción) | 2026-12-04 | El Resumen de la cuenta (`estado`) pasa a ser un panel denso de tarjetas; excepción escrita en §5 | Pedido de Enric: acercarlo al panel de la herramienta de referencia | Enric | vigente |
 
 ## 5. Presupuesto de pantalla (regla del piloto, 1 dic 2026)
 
@@ -108,7 +109,7 @@ de bloque, vista sin pregunta, índice de anclas y vista que falla al pintarse.
 | Hoy | `espera` | ¿Qué está parado esperando a otros o a que se confirme? | 2 |
 | Hoy | `actividad` | ¿Qué ha pasado en las cuentas sin que yo lo pidiera? | 2 |
 | Hoy | `tecnico` (admin) | ¿Están funcionando nuestras descargas? | 2 |
-| Cuenta · Resumen | `estado` (por defecto) | ¿Cómo está esta cuenta y qué tengo que hacer en ella ahora? | 4 |
+| Cuenta · Resumen | `estado` (por defecto) | ¿Cómo está esta cuenta y qué tengo que hacer en ella ahora? | 4, más la parte de arriba y el panel de 11 tarjetas (panel denso: excepción del 4 dic, abajo) |
 | Cuenta · Resumen | `revision` | Hoy toca la revisión: ¿qué repaso, en orden, y cómo la cierro? | 5 |
 | Cuenta · Datos | `dias`, `campanas`, `conversiones`, `horas` | (las que ya tiene) | ≤ 4 |
 | Cuenta · Términos | `lote` (por defecto) | ¿Qué búsquedas excluyo esta semana y cómo llegan a Google Ads? | 4 (sin lote: 1) |
@@ -133,6 +134,7 @@ vista a 390 px.
 | Vista | Qué | Por qué | Revisar |
 |---|---|---|---|
 | Cuenta · `revision` | 5 bloques que contienen 12-15 sub-apartados con título (puntos 1, 2 y 3 en fila; el de la auditoría; el del margen; 5-6 señales de «Después del clic»; puntos 6 y 7) y hasta 6 plegados medidos en las cuentas simuladas (evidencia: «Línea de tiempo de cambios» en 1-3 y «Visibilidad» en 5, con hasta 3 plegados más dentro de la visibilidad; en el cierre: «Avisar al cliente» y «Revisiones anteriores»; la auditoría completa añade los suyos cuando hay tandas). Recuento real: lo imprime `tests/ads-ux-vistas.test.ts` por bloque | Es el guion de revisión: se recorre entero y en orden cada 7-30 días, no en el día a día. El recuento de 5 no refleja su longitud: su altura real se mide (N2) y se enseña a Enric y a Eury | Tras verla Eury. Si pide partirla: «Repaso (1-5)» y «Cierre (6-7)» |
+| Cuenta · `estado` (Resumen), panel de la cuenta | Panel denso: «En pocas palabras» y «Vigilancia», tira de 8 cifras, «Día a día» y, debajo, 11 tarjetas en dos columnas con 4 rótulos («Dónde se va el dinero», «Qué ha cambiado», «Por dispositivo y red», «Salud de la cuenta»), antes de los bloques de siempre (cifras y acuerdo, hallazgos, campañas). Supera el presupuesto de 5 bloques y de 4 cifras destacadas | **Decisión expresa de Enric (4 dic 2026)**, tras el segundo recorrido de la herramienta de referencia (`REFERENCIA-PANEL-2026-12-04.md`): la pregunta sigue siendo una («¿cómo está esta cuenta?») y cada tarjeta es una pieza de la respuesta, con su ayuda y un enlace a su pantalla de detalle. La regla «una vista, una pregunta» no cambia en Revisión, Términos, Mes ni Planificación. Las tarjetas no llevan acciones (solo enlazan) y, si una falla al cargar, las demás se pintan | Cuando Enric y Eury lo vean en navegador: altura real, orden de las tarjetas y si alguna sobra |
 | Cuenta · `estado`, bloque «Hallazgos abiertos» | 2 plegados («Casos de oro», «Cerrados en 30 días») | Ya existían; son dos listas distintas | Al hacer el piloto del hallazgo |
 | Cartera, Leads, Aprendizaje, Ajustes, Hallazgo | Sin medir | Fuera del piloto | Al extender la regla |
 
