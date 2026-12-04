@@ -4,9 +4,10 @@
 // dentro de una cuenta, sus sub-pestañas (Resumen · Datos · Términos · Planificación · Mes · Acuerdo). Solo enlaces: los permisos
 // los sigue comprobando cada página en el servidor; «Ajustes» se enseña solo a un administrador porque su página lo exige.
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { BarChart3, BookOpenCheck, Briefcase, CalendarRange, Compass, Handshake, Inbox, LayoutDashboard, ListFilter, Settings2, Table2, UserRoundCheck } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { hasPeriod, periodQuery, withPeriod } from '@/lib/ads/periodo';
 
 const BASE = '/dashboard/ads';
 type Tab = { href: string; label: string; icon: typeof Inbox; active: (path: string) => boolean };
@@ -52,6 +53,12 @@ export function AdsModuleTabs({ isAdmin }: { isAdmin: boolean }) {
 /** Sub-pestañas de una cuenta. «Resumen» es la ficha; el resto, sus pantallas propias. */
 export function AdsAccountTabs({ accountId }: { accountId: string }) {
   const root = `${BASE}/cuentas/${accountId}`;
+  // Selector de fechas (4 dic 2026): el periodo elegido viaja entre las pantallas que lo usan (Resumen, Rendimiento y
+  // Datos). Sin periodo en la URL no se añade nada y cada pantalla abre con el suyo de partida.
+  const search = useSearchParams();
+  const raw = { p: search?.get('p') ?? undefined, desde: search?.get('desde') ?? undefined, hasta: search?.get('hasta') ?? undefined, comparar: search?.get('comparar') ?? undefined };
+  const pq = hasPeriod(raw) ? periodQuery(raw) : null;
+  const withDates = new Set(['Resumen', 'Rendimiento', 'Datos']);
   const tabs: Tab[] = [
     // El «¿por qué?» de una cifra cuelga del Resumen (no es una pestaña, §9): mantiene «Resumen» marcado.
     { href: root, label: 'Resumen', icon: LayoutDashboard, active: (p) => p === root || under(p, `${root}/porque`) },
@@ -63,5 +70,5 @@ export function AdsAccountTabs({ accountId }: { accountId: string }) {
     { href: `${root}/mes`, label: 'Mes e informe', icon: CalendarRange, active: (p) => under(p, `${root}/mes`) },
     { href: `${root}/acuerdo`, label: 'Acuerdo', icon: Handshake, active: (p) => under(p, `${root}/acuerdo`) }
   ];
-  return <Tabs tabs={tabs} label="Pantallas de la cuenta" small />;
+  return <Tabs tabs={pq ? tabs.map((t) => (withDates.has(t.label) ? { ...t, href: withPeriod(t.href, pq) } : t)) : tabs} label="Pantallas de la cuenta" small />;
 }

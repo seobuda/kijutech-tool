@@ -12,7 +12,10 @@ import { cplCell, cplText } from '@/lib/ads/cpl-display';
 import { money } from '@/lib/ads/format';
 import { METRICS, targetTone } from '@/lib/ads/metric-rules';
 import { periodBrief, type BriefLine } from '@/lib/ads/brief-rules';
-import { datosHref } from '@/lib/ads/datos';
+import { datosHref, type Period } from '@/lib/ads/datos';
+import { periodParams, withPeriod } from '@/lib/ads/periodo';
+import { dayRange } from '@/lib/ads/format';
+import { PeriodPicker } from '../../_ui/period-picker';
 import { MetricCard, MetricStrip } from '../../_ui/metric-card';
 import { WatchPanel } from './watch-panel';
 import { Panel } from '../../_ui/panel';
@@ -25,7 +28,9 @@ const LINE_ICON: Record<BriefLine['kind'], React.ReactNode> = {
   nota: <Lightbulb className="size-4 text-muted-foreground" aria-label="Nota" />
 };
 
-export function ResumenTop({ d, v }: { d: AccountDetail; v: DatosView | null }) {
+export function ResumenTop({ d, v, period: asked, today }: { d: AccountDetail; v: DatosView | null; /** El periodo pedido (selector de fechas, 4 dic 2026): vale aunque las cifras no se hayan podido leer. */ period: Period; today: string }) {
+  const per = v?.period ?? asked;
+  const usual = per.key === '30';
   const a = d.account;
   const r = d.row;
   const cur = v?.currency ?? a.currency;
@@ -59,11 +64,13 @@ export function ResumenTop({ d, v }: { d: AccountDetail; v: DatosView | null }) 
     return { day: x.day, v: x.m, prevDay: prev?.day ?? null, p: prev?.m ?? null, marked: x.events.length > 0 || x.changes.length > 0 };
   });
   // E4: el «¿por qué?» de las cifras de resultado, con la pregunta ya hecha (no es una pestaña).
-  const whyHref = (m: 'conversiones' | 'cpl') => `/dashboard/ads/cuentas/${a.id}/porque?m=${m}&p=30`;
-  const period = v ? `${v.period.days} días cerrados frente a los ${v.period.days} anteriores` : null;
+  const whyHref = (m: 'conversiones' | 'cpl') => withPeriod(`/dashboard/ads/cuentas/${a.id}/porque?m=${m}&p=30`, periodParams(per));
+  const period = v ? (v.period.preset ? `${v.period.days} días cerrados frente a los ${v.period.days} anteriores` : `${dayRange(v.period.from, v.period.to)} frente a ${v.period.days === 1 ? 'el día anterior' : `los ${v.period.days} días anteriores`}`) : null;
 
   return (
     <div className="space-y-4">
+      {/* Selector de fechas (4 dic 2026): manda en la tira de cifras, el gráfico y las tarjetas del panel de debajo. */}
+      <PeriodPicker period={per} today={today} compare={false} note="cada cifra se compara con el periodo anterior de la misma duración" />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       {v ? (
       <Panel
@@ -95,7 +102,7 @@ export function ResumenTop({ d, v }: { d: AccountDetail; v: DatosView | null }) 
         )}
       </Panel>
       ) : (
-        <p className="self-start rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">No se han podido leer las cifras de los últimos 30 días. El resto de la ficha sigue abajo.</p>
+        <p className="self-start rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">No se han podido leer las cifras {usual ? 'de los últimos 30 días' : 'del periodo elegido'}. El resto de la ficha sigue abajo.</p>
       )}
       {/* 3 dic (Enric): la vigilancia, arriba y a la vista (antes, el plegado «Reglas» al final). */}
       <WatchPanel rules={d.rules} />
@@ -127,14 +134,14 @@ export function ResumenTop({ d, v }: { d: AccountDetail; v: DatosView | null }) 
           <MetricCard def={METRICS.impressionShare} value={t.share} prev={p?.share ?? null} withheld={withheld('share')} note={t.budgetLost != null || t.rankLost != null ? 'ver «Sale en» más abajo' : undefined} />
         </MetricStrip>
       ) : (
-        <p className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">Aún no hay cifras de los últimos 30 días para esta cuenta.</p>
+        <p className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">Aún no hay cifras {usual ? 'de los últimos 30 días' : 'del periodo elegido'} para esta cuenta.</p>
       )}
 
       {v && chart.some((c) => c.v) && (
         <Panel
           title="Día a día"
           help="Elige la cifra arriba. La línea fina es el mismo día del periodo anterior; los puntos marcados son días con cambios en la cuenta o festivos."
-          footer={{ href: datosHref(a.id, { preset: 30 }), label: 'Abrir en Datos' }}
+          footer={{ href: datosHref(a.id, per.key === 'custom' ? { from: per.from, to: per.to } : { preset: per.preset ?? (per.key as 'mes' | 'mes_pasado') }), label: 'Abrir en Datos' }}
         >
           <DailyChart days={chart} currency={cur} compare />
         </Panel>

@@ -6,9 +6,10 @@ import { Badge, EmptyState, PageContainer, StatCard } from '@/components/ui/page
 import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { requirePagePermission } from '@/lib/auth/permissions';
 import { datosView, type DatosView } from '@/lib/ads/datos-views';
-import { changeActorLabel, DATOS_PRESETS, DAY_STATUS_LABEL, datosHref, METRIC_LABEL, type DatosQuery, type DatosVista, type Delta, type DayRow, type MetricKey } from '@/lib/ads/datos';
+import { changeActorLabel, DAY_STATUS_LABEL, datosHref, METRIC_LABEL, type DatosQuery, type DatosVista, type Delta, type DayRow, type MetricKey } from '@/lib/ads/datos';
 import { lostShort, shareShort, type CsvValue } from '@/lib/ads/datos-csv';
 import { day as fmtDay, dayRange, money, NONE, num, pct } from '@/lib/ads/format';
+import { PeriodPicker } from '../../../_ui/period-picker';
 import { CampaignTable, CsvButton, DailyChart, type CampaignTableRow, type ChartDay } from './datos-ui';
 import { ViewTabs } from '../../../view-tabs';
 import { Explain } from '../../../explain';
@@ -86,12 +87,14 @@ export default async function AdsDatosPage({ params, searchParams }: { params: P
   if (!v) notFound();
   const cur = v.currency;
   const p = v.period;
-  const custom = p.preset === null;
+  // Selector de fechas (4 dic 2026): «este mes» y «mes pasado» viajan como `p`, igual que los «últimos N días».
+  const custom = p.key === 'custom';
+  const quick = p.preset ?? (p.key === 'custom' ? null : (p.key as 'mes' | 'mes_pasado'));
   /** Enlace a esta misma pantalla cambiando lo que se pida y conservando lo demás. */
   const link = (over: { vista?: DatosVista; preset?: number | null; from?: string | null; to?: string | null; campaign?: string | null; compare?: boolean; dia?: string | null }) =>
     datosHref(v.accountId, {
       vista: over.vista ?? v.vista,
-      ...(over.preset !== undefined ? { preset: over.preset } : custom ? { from: p.from, to: p.to } : { preset: p.preset }),
+      ...(over.preset !== undefined ? { preset: over.preset } : custom ? { from: p.from, to: p.to } : { preset: quick }),
       ...(over.from !== undefined ? { from: over.from, to: over.to } : {}),
       campaign: over.campaign !== undefined ? over.campaign : v.campaign,
       compare: over.compare ?? p.compare,
@@ -109,48 +112,25 @@ export default async function AdsDatosPage({ params, searchParams }: { params: P
           Los periodos rápidos son un filtro, no una fila de pestañas. El formulario va plegado; se abre solo con un aviso. */}
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <nav aria-label="Periodos rápidos" className="flex flex-wrap gap-1.5">
-            {DATOS_PRESETS.map((n) => (
-              <Button key={n} asChild size="sm" variant={p.preset === n ? 'default' : 'outline'}>
-                <Link href={link({ preset: n })} aria-current={p.preset === n ? 'true' : undefined}>
-                  {n === DATOS_PRESETS[0] ? `Últimos ${n}` : n} días
-                </Link>
-              </Button>
-            ))}
-            {custom && (
-              <Badge tone="info">
-                <span aria-current="true">Personalizado</span>
-              </Badge>
-            )}
-          </nav>
-          <p className="text-sm">
-            <strong>
-              {fmtDay(p.from, { year: true })} → {fmtDay(p.to, { year: true })}
-            </strong>{' '}
-            <span className="text-muted-foreground">
-              · {p.days} día{p.days > 1 ? 's' : ''}
-              {v.campaignName ? ` · campaña «${v.campaignName}»` : ' · todas las campañas'}
-              {p.compare ? ` · frente a ${dayRange(p.prevFrom, p.prevTo)}` : ' · sin comparar'}
-            </span>
-          </p>
+          {/* 4 dic 2026: el selector de fechas común (el mismo del Resumen, Rendimiento y «¿por qué?»). */}
+          <PeriodPicker period={p} today={v.today} note={v.campaignName ? `campaña «${v.campaignName}»` : 'todas las campañas'} />
         </div>
-        {p.notice && <p className="text-sm text-warning-strong">{p.notice}</p>}
         {v.campaignUnknown && <p className="text-sm text-warning-strong">Esa campaña no está en esta cuenta: se enseñan todas.</p>}
-        <details className="text-sm" open={Boolean(p.notice || v.campaignUnknown)}>
-          <summary className="cursor-pointer text-sm text-muted-foreground underline-offset-2 hover:underline">Cambiar fechas, campaña o comparación</summary>
+        <details className="text-sm" open={Boolean(v.campaignUnknown)}>
+          <summary className="cursor-pointer text-sm text-muted-foreground underline-offset-2 hover:underline">Cambiar de campaña</summary>
           {/* Formulario GET: desde/hasta, campaña y comparación van a la URL (enlazable) sin acciones de servidor. */}
           <form method="get" className="mt-2 flex flex-wrap items-end gap-3 rounded-xl border bg-card p-3 text-sm">
             <input type="hidden" name="vista" value={v.vista} />
-            {p.preset !== null && <input type="hidden" name="p" value={p.preset} />}
+            {custom ? (
+              <>
+                <input type="hidden" name="desde" value={p.from} />
+                <input type="hidden" name="hasta" value={p.to} />
+              </>
+            ) : (
+              <input type="hidden" name="p" value={p.key} />
+            )}
+            {!p.compare && <input type="hidden" name="comparar" value="0" />}
             {v.vista === 'horas' && v.hourly && <input type="hidden" name="dia" value={v.hourly.day} />}
-            <label className="grid gap-1">
-              <span className="text-xs text-muted-foreground">Desde</span>
-              <input type="date" name="desde" defaultValue={p.from} max={v.today} className="h-9 rounded-md border bg-background px-2" />
-            </label>
-            <label className="grid gap-1">
-              <span className="text-xs text-muted-foreground">Hasta</span>
-              <input type="date" name="hasta" defaultValue={p.to} max={v.today} className="h-9 rounded-md border bg-background px-2" />
-            </label>
             <label className="grid gap-1">
               <span className="text-xs text-muted-foreground">Campaña</span>
               <select name="campana" defaultValue={v.campaign ?? ''} className="h-9 max-w-72 rounded-md border bg-background px-2">
@@ -163,17 +143,9 @@ export default async function AdsDatosPage({ params, searchParams }: { params: P
                 ))}
               </select>
             </label>
-            <label className="grid gap-1">
-              <span className="text-xs text-muted-foreground">Comparación</span>
-              <select name="comparar" defaultValue={p.compare ? '' : '0'} className="h-9 rounded-md border bg-background px-2">
-                <option value="">Con el periodo anterior</option>
-                <option value="0">Sin comparar</option>
-              </select>
-            </label>
             <Button type="submit" size="sm">
               Aplicar
             </Button>
-            <p className="w-full text-xs text-muted-foreground">Los «últimos N días» acaban ayer, como en Google Ads. Con fechas a mano se puede incluir hoy (sale marcado «en curso»). Como mucho, 400 días.</p>
           </form>
         </details>
       </div>
@@ -464,13 +436,13 @@ function HoursView({ v, slug, link }: { v: DatosView; slug: string; link: (o: { 
       <div className="space-y-3">
         <form method="get" className="flex flex-wrap items-end gap-3 text-sm">
           <input type="hidden" name="vista" value="horas" />
-          {v.period.preset === null ? (
+          {v.period.key === 'custom' ? (
             <>
               <input type="hidden" name="desde" value={v.period.from} />
               <input type="hidden" name="hasta" value={v.period.to} />
             </>
           ) : (
-            <input type="hidden" name="p" value={v.period.preset} />
+            <input type="hidden" name="p" value={v.period.key} />
           )}
           {v.campaign && <input type="hidden" name="campana" value={v.campaign} />}
           {!v.period.compare && <input type="hidden" name="comparar" value="0" />}

@@ -20,10 +20,12 @@ import { currentAudit, listItems } from '@/lib/ads/audit-store';
 import { auditCounts } from '@/lib/ads/audit-views';
 import { effectiveDetailSince } from '@/lib/ads/perf-rules';
 import { addDays, zonedParts } from '@/lib/ads/rules';
+import { parsePeriod } from '@/lib/ads/datos';
+import { periodParams, type PeriodQuery } from '@/lib/ads/periodo';
 import { getAccount, getSyncState } from '@/lib/ads/store';
 import { whyData } from '@/lib/ads/why-data';
 import { DEVICE_LABEL, NETWORK_LABEL } from '@/lib/ads/why-dims';
-import { topKeywords, type PanelAudit, type PanelCampaign, type PanelChangeGroup, type PanelKeyword, type PanelKeywords, type PanelLanding, type PanelQuality, type PanelSegments, type PanelWhy, type ResumenPanelData } from '@/lib/ads/resumen-panel-rules';
+import { topKeywords, type PanelAudit, type PanelCampaign, type PanelChangeGroup, type PanelKeyword, type PanelKeywords, type PanelLanding, type PanelQuality, type PanelSegments, type PanelRange, type PanelWhy, type ResumenPanelData } from '@/lib/ads/resumen-panel-rules';
 
 /**
  * Días de cada tarjeta. OJO, no todas miran la misma ventana:
@@ -31,6 +33,10 @@ import { topKeywords, type PanelAudit, type PanelCampaign, type PanelChangeGroup
  *  - campañas frente al periodo anterior y mini «¿por qué?»: 30 días que acaban 2 días antes (hoy − 3), como la página
  *    «¿por qué?», porque los 2 últimos días aún reciben conversiones. La tarjeta escribe siempre su periodo exacto;
  *  - cambios en la cuenta: los últimos 30 días naturales hasta ahora.
+ * Con el selector de fechas (4 dic 2026) la página pasa su periodo: palabras clave, dispositivos y redes usan esas fechas
+ * exactas; las campañas y el mini «¿por qué?», las mismas recortando solo los 2 últimos días si las pisan (lib/ads/why-data.ts);
+ * y los cambios, los días del periodo en la hora de la cuenta. Auditoría, nivel de calidad y páginas de destino son la
+ * última foto: no dependen del periodo.
  */
 export const PANEL_DAYS = 30;
 
@@ -111,8 +117,8 @@ async function segments(tenantId: string, accountId: string, r: Range, cursor: D
   };
 }
 
-async function why(tenantId: string, accountId: string, now: Date): Promise<PanelWhy | null> {
-  const w = await whyData(tenantId, accountId, 'conversiones', PANEL_DAYS, now);
+async function why(tenantId: string, accountId: string, now: Date, periodQ?: PeriodQuery): Promise<PanelWhy | null> {
+  const w = await whyData(tenantId, accountId, 'conversiones', PANEL_DAYS, now, periodQ);
   if (!w) return null;
   const period = (m: { cost: number; conversions: number } | null | undefined) => (m ? { cost: m.cost, conversions: m.conversions } : null);
   const before = new Map((w.prev?.byCampaign ?? []).map((c) => [c.nativeId, c]));
@@ -128,12 +134,14 @@ async function why(tenantId: string, accountId: string, now: Date): Promise<Pane
   };
 }
 
-async function changes(tenantId: string, accountId: string, now: Date): Promise<PanelChangeGroup[]> {
+async function changes(tenantId: string, accountId: string, now: Date, r?: Range): Promise<PanelChangeGroup[]> {
   const since = new Date(now.getTime() - PANEL_DAYS * 86_400_000);
+  // Con periodo elegido: los días del periodo en la hora de la cuenta (como marca los días la pestaña Datos).
+  const inRange = r ? and(sql`left(${adsChangeEvents.changeAtLocal}, 10) >= ${r.from}`, sql`left(${adsChangeEvents.changeAtLocal}, 10) <= ${r.to}`) : gte(adsChangeEvents.changeAt, since);
   const rows = await db
     .select({ resourceType: adsChangeEvents.resourceType, operation: adsChangeEvents.operation, n: sql<string>`count(*)` })
     .from(adsChangeEvents)
-    .where(and(eq(adsChangeEvents.tenantId, tenantId), eq(adsChangeEvents.accountId, accountId), gte(adsChangeEvents.changeAt, since)))
+    .where(and(eq(adsChangeEvents.tenantId, tenantId), eq(adsChangeEvents.accountId, accountId), inRange))
     .groupBy(adsChangeEvents.resourceType, adsChangeEvents.operation);
   return rows.map((r) => ({ resourceType: r.resourceType, operation: r.operation, n: n(r.n) }));
 }
@@ -190,23 +198,25 @@ async function landings(tenantId: string, accountId: string): Promise<PanelLandi
  * Los datos de las tarjetas del panel de la cuenta. Cada pieza es null si su lectura falló. La cuenta ya viene validada por
  * la página (pertenece al tenant); aun así, todas las consultas llevan `tenantId`.
  */
-export async function resumenPanel(tenantId: string, accountId: string, now: Date = new Date()): Promise<ResumenPanelData> {
+export async function resumenPanel(tenantId: string, accountId: string, now: Date = new Date(), /** Selector de fechas: sin él, los 30 días de siempre. */ periodQ?: PeriodQuery): Promise<ResumenPanelData> {
   // Lo común a varias tarjetas, una sola vez: la cuenta (zona horaria y moneda) y el cursor de la descarga de detalle.
   const [acc, cur] = await Promise.all([
     safe('cuenta', getAccount(tenantId, accountId)),
     safe('cursor de la descarga', getSyncState(tenantId, accountId, 'metricas').then((s) => ({ cursor: (s?.cursor ?? {}) as DetailCursor })))
   ]);
   const today = zonedParts(now, acc?.timeZone || 'Europe/Madrid').date;
-  const range: Range = { from: addDays(today, -PANEL_DAYS), to: addDays(today, -1) };
+  const chosen = periodQ ? parsePeriod(periodQ, today) : null;
+  const range: Range = chosen ? { from: chosen.from, to: chosen.to } : { from: addDays(today, -PANEL_DAYS), to: addDays(today, -1) };
+  const period: PanelRange | null = chosen ? { key: chosen.key, from: chosen.from, to: chosen.to, days: chosen.days, q: periodParams(chosen) } : null;
   // Sin cursor no se sabe qué cubre el detalle: esas dos tarjetas dicen «No se pudo cargar» en vez de afirmar a medias.
   const [kw, seg, w, ch, au, qs, lan] = await Promise.all([
     safe('palabras clave', cur ? keywords(tenantId, accountId, range, cur.cursor) : Promise.resolve(null)),
     safe('dispositivos y redes', cur ? segments(tenantId, accountId, range, cur.cursor) : Promise.resolve(null)),
-    safe('cambio por campaña y «¿por qué?»', why(tenantId, accountId, now)),
-    safe('cambios en la cuenta', changes(tenantId, accountId, now)),
+    safe('cambio por campaña y «¿por qué?»', why(tenantId, accountId, now, periodQ)),
+    safe('cambios en la cuenta', changes(tenantId, accountId, now, chosen ? range : undefined)),
     safe('auditoría', audit(tenantId, accountId)),
     safe('nivel de calidad', quality(tenantId, accountId)),
     safe('páginas de destino', landings(tenantId, accountId))
   ]);
-  return { accountId, now: now.toISOString(), currency: acc?.currency ?? null, keywords: kw, segments: seg, why: w, changes: ch, audit: au, quality: qs, landings: lan };
+  return { accountId, period, now: now.toISOString(), currency: acc?.currency ?? null, keywords: kw, segments: seg, why: w, changes: ch, audit: au, quality: qs, landings: lan };
 }

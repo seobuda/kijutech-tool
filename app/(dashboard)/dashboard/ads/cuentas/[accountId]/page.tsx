@@ -20,6 +20,8 @@ import { ResumenTop } from './resumen-top';
 import { ResumenPanel } from './resumen-panel';
 import { resumenPanel } from '@/lib/ads/resumen-panel';
 import { datosView } from '@/lib/ads/datos-views';
+import { parsePeriod } from '@/lib/ads/datos';
+import { hasPeriod, periodQuery, withPeriod, type RawPeriodQuery } from '@/lib/ads/periodo';
 import { RevisionView } from './revision-view';
 
 export const dynamic = 'force-dynamic';
@@ -33,12 +35,17 @@ const TZ = 'Europe/Madrid';
 //  - «Revisión»: el guion de 7 puntos el día de la revisión (1-3, 4 auditoría, 5 margen, 6 después del clic, 6 y 7 cierre).
 // Volver a la tira única de antes es pintar las dos vistas seguidas (reversible). Las anclas del índice antiguo llevan a su
 // vista (OpenFoldOnHash). La cabecera de la cuenta vive en el layout. Sin llamadas a Google.
-export default async function AdsAccountPage({ params, searchParams }: { params: Promise<{ accountId: string }>; searchParams?: Promise<{ vista?: string }> }) {
+export default async function AdsAccountPage({ params, searchParams }: { params: Promise<{ accountId: string }>; searchParams?: Promise<{ vista?: string } & RawPeriodQuery> }) {
   const user = await requirePagePermission('view');
   const { accountId } = await params;
   // Supervisión F11: un identificador mal formado da «no encontrada», no un error de la consulta (la misma regla que el layout).
   if (!/^[0-9a-f-]{36}$/i.test(accountId)) notFound();
-  const vista = parseVista(RESUMEN_VISTAS, (await searchParams)?.vista);
+  const sp = await searchParams;
+  const vista = parseVista(RESUMEN_VISTAS, sp?.vista);
+  // Selector de fechas (4 dic 2026): el periodo de la URL manda en la tira de cifras, el gráfico y las tarjetas del panel.
+  // Sin periodo en la URL, los últimos 30 días de siempre (y el panel se carga como antes).
+  const pq = periodQuery(sp, 30);
+  const chosen = hasPeriod(sp);
   const [d, canEdit] = await Promise.all([accountDetail(user.tenantId, accountId), checkPermission('edit').then((r) => r.ok)]);
   if (!d) notFound();
   const now = new Date();
@@ -47,7 +54,7 @@ export default async function AdsAccountPage({ params, searchParams }: { params:
   const next = d.row?.nextReview ?? null;
   const overdue = d.row?.reviewOverdue ?? false;
   const tabs = [
-    { key: 'estado', label: 'Estado', href: resumenHref(accountId, 'estado'), count: live },
+    { key: 'estado', label: 'Estado', href: chosen ? withPeriod(resumenHref(accountId, 'estado'), pq) : resumenHref(accountId, 'estado'), count: live },
     { key: 'revision', label: 'Revisión', href: resumenHref(accountId, 'revision'), note: overdue ? (next ? `vencida, tocaba el ${day(next)}` : 'nunca revisada') : next ? `toca el ${day(next)}` : null, warn: overdue }
   ];
 
@@ -62,11 +69,11 @@ export default async function AdsAccountPage({ params, searchParams }: { params:
       visibilityView(user.tenantId, accountId, now),
       listGoldenCases(user.tenantId, { accountId, limit: 20 }),
       d.goal ? listCloses(user.tenantId, accountId, 3) : Promise.resolve([]),
-      datosView(user.tenantId, accountId, { p: '30' }, now).catch((e) => {
-        console.error('[ads] resumen: datos de 30 días:', e instanceof Error ? e.message : e);
+      datosView(user.tenantId, accountId, { ...pq, comparar: undefined }, now).catch((e) => {
+        console.error('[ads] resumen: datos del periodo:', e instanceof Error ? e.message : e);
         return null;
       }),
-      resumenPanel(user.tenantId, accountId, now).catch((e) => {
+      resumenPanel(user.tenantId, accountId, now, chosen ? pq : undefined).catch((e) => {
         console.error('[ads] resumen: panel de la cuenta:', e instanceof Error ? e.message : e);
         return null;
       })
@@ -74,7 +81,7 @@ export default async function AdsAccountPage({ params, searchParams }: { params:
     const triggers = d.goal ? reviewTriggers({ kind: d.goal.kind, validFrom: d.goal.validFrom }, today, closes.map((c) => ({ month: c.month, verdict: c.verdict, stage: c.stage }))) : [];
     body = (
       <>
-        <ResumenTop d={d} v={datos} />
+        <ResumenTop d={d} v={datos} period={parsePeriod({ ...pq, comparar: undefined }, today)} today={today} />
         <ResumenPanel d={d} p={panel} />
         <EstadoView d={d} canEdit={canEdit} visibility={visibility} golden={golden} triggers={triggers} sampleAgreement={!d.goal && d.account.simulated && Boolean(SIM_AGREEMENTS[d.account.customerId])} />
       </>

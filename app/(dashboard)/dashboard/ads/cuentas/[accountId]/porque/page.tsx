@@ -7,7 +7,9 @@ import { requirePagePermission } from '@/lib/auth/permissions';
 import { whyData } from '@/lib/ads/why-data';
 import { whyDimensions, type WhyDim } from '@/lib/ads/why-dims';
 import { day as fmtDay } from '@/lib/ads/format';
-import { datosHref, DATOS_PRESETS } from '@/lib/ads/datos';
+import { datosHref, parsePeriod } from '@/lib/ads/datos';
+import { periodParams, periodQuery, withPeriod, type RawPeriodQuery } from '@/lib/ads/periodo';
+import { PeriodPicker } from '../../../_ui/period-picker';
 import { WHY_METRICS, type WhyMetric } from '@/lib/ads/why-rules';
 import { formatMetric } from '@/lib/ads/metric-rules';
 import { NONE } from '@/lib/ads/format';
@@ -21,14 +23,16 @@ export const dynamic = 'force-dynamic';
 // Solo lectura: permiso «view» como el Resumen.
 const METRIC_LABEL: Record<WhyMetric, string> = { conversiones: 'Conversiones', cpl: 'CPL' };
 
-export default async function AdsWhyPage({ params, searchParams }: { params: Promise<{ accountId: string }>; searchParams: Promise<{ m?: string; p?: string }> }) {
+export default async function AdsWhyPage({ params, searchParams }: { params: Promise<{ accountId: string }>; searchParams: Promise<{ m?: string } & RawPeriodQuery> }) {
   const user = await requirePagePermission('view');
   const { accountId } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(accountId)) notFound();
   const sp = await searchParams;
   const metric: WhyMetric = WHY_METRICS.includes(sp.m as WhyMetric) ? (sp.m as WhyMetric) : 'conversiones';
-  const days = DATOS_PRESETS.includes(Number(sp.p) as (typeof DATOS_PRESETS)[number]) ? Number(sp.p) : 30;
-  const data = await whyData(user.tenantId, accountId, metric, days);
+  // Selector de fechas (4 dic 2026): el mismo de las demás pantallas. La comparación es la razón de ser de esta página,
+  // así que `comparar=0` no se aplica aquí.
+  const pq = { ...periodQuery(sp, 30), comparar: undefined };
+  const data = await whyData(user.tenantId, accountId, metric, 30, new Date(), pq);
   if (!data) notFound();
   const { cur, prev, gap, view, periodLabel } = data;
   // Bloque 3 (3 dic): también por dispositivo y red y por palabra clave (si hay datos de los dos periodos). Un fallo aquí
@@ -39,7 +43,9 @@ export default async function AdsWhyPage({ params, searchParams }: { params: Pro
         return null;
       })
     : null;
-  const href = (m: WhyMetric, p: number) => `/dashboard/ads/cuentas/${accountId}/porque?m=${m}&p=${p}`;
+  // El selector enseña lo pedido; las fechas que de verdad se comparan (sin los 2 últimos días) las dice el titular.
+  const asked = parsePeriod(pq, cur.today);
+  const href = (m: WhyMetric) => withPeriod(`/dashboard/ads/cuentas/${accountId}/porque?m=${m}`, periodParams(asked));
 
   return (
     <PageContainer className="space-y-4">
@@ -47,19 +53,18 @@ export default async function AdsWhyPage({ params, searchParams }: { params: Pro
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         <nav aria-label="Cifra" className="flex gap-1">
           {WHY_METRICS.map((m) => (
-            <Link key={m} href={href(m, days)} aria-current={m === metric ? 'page' : undefined} className={cn('rounded-md border px-2.5 py-1', m === metric ? 'border-brand bg-brand/10 font-medium' : 'hover:bg-muted')}>
+            <Link key={m} href={href(m)} aria-current={m === metric ? 'page' : undefined} className={cn('rounded-md border px-2.5 py-1', m === metric ? 'border-brand bg-brand/10 font-medium' : 'hover:bg-muted')}>
               {METRIC_LABEL[m]}
             </Link>
           ))}
         </nav>
-        <nav aria-label="Periodo" className="flex gap-1">
-          {DATOS_PRESETS.map((p) => (
-            <Link key={p} href={href(metric, p)} aria-current={p === days ? 'page' : undefined} className={cn('rounded-md border px-2.5 py-1 tabular-nums', p === days ? 'border-brand bg-brand/10 font-medium' : 'hover:bg-muted')}>
-              {p} días
-            </Link>
-          ))}
-        </nav>
       </div>
+      <PeriodPicker
+        period={{ ...asked, from: cur.period.from, to: cur.period.to, days: cur.period.days, prevFrom: cur.period.prevFrom, prevTo: cur.period.prevTo, compare: true }}
+        today={cur.today}
+        compare={false}
+        note={`frente a ${fmtDay(cur.period.prevFrom)} → ${fmtDay(cur.period.prevTo)} · sin los 2 últimos días, que aún reciben conversiones`}
+      />
 
       {!view ? (
         <p className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">

@@ -5,7 +5,8 @@ import { datosView, type DatosView } from '@/lib/ads/datos-views';
 import { getAccount } from '@/lib/ads/store';
 import { addDays, zonedParts } from '@/lib/ads/rules';
 import { day as fmtDay } from '@/lib/ads/format';
-import type { CampaignRow } from '@/lib/ads/datos';
+import { parsePeriod, type CampaignRow } from '@/lib/ads/datos';
+import type { PeriodQuery } from '@/lib/ads/periodo';
 import { whyExplain, type WhyCampaign, type WhyMetric, type WhyTotals, type WhyView } from '@/lib/ads/why-rules';
 
 /** Bloque 2 (3 dic): los 2 últimos días cerrados aún reciben conversiones (retraso de atribución): se dejan fuera de los
@@ -25,12 +26,23 @@ export type WhyData = {
 const totalsOf = (m: { cost: number; impressions: number; clicks: number; conversions: number; share: number | null } | null): WhyTotals | null =>
   m ? { cost: m.cost, impressions: m.impressions, clicks: m.clicks, conversions: m.conversions, share: m.share } : null;
 
-export async function whyData(tenantId: string, accountId: string, metric: WhyMetric, days: number, now: Date = new Date()): Promise<WhyData | null> {
+/**
+ * `days`: los últimos N días (la ventana se corre 2 días atrás para dejar fuera los que aún reciben conversiones).
+ * `range` (selector de fechas, 4 dic 2026): un mes natural o fechas a mano. Se respetan las fechas pedidas y solo se
+ * recorta el final si pisa esos 2 últimos días; un «últimos N días» del selector equivale a `days`.
+ */
+export async function whyData(tenantId: string, accountId: string, metric: WhyMetric, days: number, now: Date = new Date(), range?: PeriodQuery): Promise<WhyData | null> {
   const acc = await getAccount(tenantId, accountId);
   if (!acc) return null;
   const today = zonedParts(now, acc.timeZone || 'Europe/Madrid').date;
-  const to = addDays(today, -1 - WHY_IMMATURE_DAYS);
-  const from = addDays(to, -(days - 1));
+  const limit = addDays(today, -1 - WHY_IMMATURE_DAYS);
+  const asked = range ? parsePeriod(range, today) : null;
+  if (asked?.preset) days = asked.preset;
+  const fixed = asked && !asked.preset ? asked : null;
+  const to = fixed ? (fixed.to > limit ? limit : fixed.to) : limit;
+  const from = fixed ? (fixed.from > to ? to : fixed.from) : addDays(to, -(days - 1));
+  if (fixed) days = Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000) + 1;
+  const trimmed = Boolean(fixed && fixed.to > limit);
   const cur = await datosView(tenantId, accountId, { desde: from, hasta: to, vista: 'campanas' }, now);
   if (!cur) return null;
   // El periodo anterior, por campaña: misma vista con las fechas del anterior y sin comparación.
@@ -43,7 +55,9 @@ export async function whyData(tenantId: string, accountId: string, metric: WhyMe
   const a = totalsOf(cur.totals.m);
   const b = totalsOf(cur.prevTotals?.m ?? null);
   const gap = cur.totals.daysGap > 0 || (cur.prevTotals?.daysGap ?? 0) > 0;
-  const periodLabel = `los ${days} días hasta el ${fmtDay(to)} frente a los ${days} anteriores (sin los ${WHY_IMMATURE_DAYS} últimos, que aún reciben conversiones)`;
+  const periodLabel = fixed
+    ? `${days === 1 ? `el ${fmtDay(from)}` : `del ${fmtDay(from)} al ${fmtDay(to)}`} frente a ${days === 1 ? 'el día anterior' : `los ${days} días anteriores`}${trimmed ? ` (sin los ${WHY_IMMATURE_DAYS} últimos días, que aún reciben conversiones)` : ''}`
+    : `los ${days} días hasta el ${fmtDay(to)} frente a los ${days} anteriores (sin los ${WHY_IMMATURE_DAYS} últimos, que aún reciben conversiones)`;
 
   const camps: WhyCampaign[] = (() => {
     const before = new Map<string, CampaignRow>((prev?.byCampaign ?? []).map((c) => [c.nativeId, c]));

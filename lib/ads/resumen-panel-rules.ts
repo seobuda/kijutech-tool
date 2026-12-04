@@ -58,8 +58,22 @@ export type PanelLanding = {
 };
 
 /** Todo lo que pinta el panel. Cada pieza es null si su lectura falló («No se pudo cargar»): las demás se pintan. */
+/** El periodo del selector de fechas con el que se cargó el panel (4 dic 2026). Sin él, los 30 días de siempre. */
+export type PanelRange = { key: string; from: string; to: string; days: number; q: { p?: string; desde?: string; hasta?: string; comparar?: string } };
+
+/** Cómo nombran las tarjetas su periodo: «en los últimos 30 días», «9 cambios en 30 días», «no cubre los 30 días». */
+export function panelWords(p?: PanelRange | null): { last: string; within: string; all: string } {
+  if (!p) return { last: 'los últimos 30 días', within: 'en 30 días', all: 'los 30 días' };
+  if (p.key === 'mes') return { last: 'este mes', within: 'este mes', all: 'todo el mes' };
+  if (p.key === 'mes_pasado') return { last: 'el mes pasado', within: 'el mes pasado', all: 'todo el mes pasado' };
+  if (p.key === 'custom') return { last: p.from === p.to ? `el ${day(p.from)}` : `el periodo del ${day(p.from)} al ${day(p.to)}`, within: 'en el periodo', all: 'todo el periodo' };
+  return { last: `los últimos ${p.days} días`, within: `en ${p.days} días`, all: `los ${p.days} días` };
+}
+
 export type ResumenPanelData = {
   accountId: string;
+  /** Periodo elegido en el selector de fechas (ausente o null: los últimos 30 días). */
+  period?: PanelRange | null;
   /** Momento de la carga (ISO): para decir de cuándo es la última comprobación de las páginas de destino. */
   now: string;
   currency: string | null;
@@ -374,9 +388,9 @@ export const IDEAS_MIN_COST = METRICS.cost.minBase;
  *  - si el detalle no cubre los 30 días (`since`), dicen «desde el X», no «en 30 días»;
  *  - la del nivel de calidad sale de la MISMA foto que la tarjeta «Nivel de calidad»; sin ninguna palabra con nota, no sale.
  */
-export function quickIdeas(input: { keywords: PanelKeyword[] | null; quality?: PanelQuality | null; currency?: string | null; since?: string | null }): QuickIdea[] {
+export function quickIdeas(input: { keywords: PanelKeyword[] | null; quality?: PanelQuality | null; currency?: string | null; since?: string | null; /** «en 30 días» por defecto; con otro periodo, sus palabras (`panelWords().within`). */ within?: string }): QuickIdea[] {
   const out: QuickIdea[] = [];
-  const period = input.since ? `desde el ${day(input.since)}` : 'en 30 días';
+  const period = input.since ? `desde el ${day(input.since)}` : (input.within ?? 'en 30 días');
   const spending = (input.keywords ?? []).filter((r) => r.cost > 0);
   if (spending.length > 0) {
     const totalCost = spending.reduce((s, r) => s + r.cost, 0);

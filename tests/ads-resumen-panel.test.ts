@@ -498,7 +498,7 @@ describe('Ads · panel de la cuenta · carga y página', () => {
   it('la carga es de servidor, aísla cada lectura y filtra por tenant y cuenta', () => {
     const src = read('lib', 'ads', 'resumen-panel.ts');
     expect(src.startsWith("import 'server-only';")).toBe(true);
-    expect(src).toContain('export async function resumenPanel(tenantId: string, accountId: string, now: Date = new Date())');
+    expect(src).toContain('export async function resumenPanel(tenantId: string, accountId: string, now: Date = new Date(), ');
     // Nueve lecturas (cuenta y cursor, y luego las siete de las tarjetas), cada una dentro de `safe` (su .catch con
     // console.error y null).
     expect(src.match(/^\s+safe\('/gm)?.length).toBe(9);
@@ -527,8 +527,8 @@ describe('Ads · panel de la cuenta · carga y página', () => {
 
   it('la página carga el panel con lo demás de «Estado» y lo pinta entre la parte de arriba y la vista', () => {
     const src = read('app', '(dashboard)', 'dashboard', 'ads', 'cuentas', '[accountId]', 'page.tsx');
-    expect(src).toContain('resumenPanel(user.tenantId, accountId, now).catch(');
-    const top = src.indexOf('<ResumenTop d={d} v={datos} />');
+    expect(src).toContain('resumenPanel(user.tenantId, accountId, now, chosen ? pq : undefined).catch(');
+    const top = src.indexOf('<ResumenTop d={d} v={datos} ');
     const panel = src.indexOf('<ResumenPanel d={d} p={panel} />');
     const estado = src.indexOf('<EstadoView ');
     expect(top).toBeGreaterThan(-1);

@@ -9,7 +9,8 @@ import { adsAccounts, adsCampaignShare, adsCampaigns, adsDailyAd, adsDailyAdGrou
 import { segmentLabel } from '@/lib/ads/why-dims';
 import { MOTIVE_INFO, type TermMotive } from '@/lib/ads/term-labels';
 import { addDays, zonedParts } from '@/lib/ads/rules';
-import { datosHref } from '@/lib/ads/datos';
+import { datosHref, parsePeriod, type Period } from '@/lib/ads/datos';
+import type { PeriodQuery } from '@/lib/ads/periodo';
 import { latestGoal } from '@/lib/ads/findings-store';
 import { getSyncState } from '@/lib/ads/store';
 import { effectiveDetailSince } from '@/lib/ads/perf-rules';
@@ -22,6 +23,10 @@ export type PerfView = {
   target: number | null;
   level: PerfLevel;
   days: number;
+  /** El periodo del selector de fechas, si la pantalla lo pidió así (null: «últimos N días» de siempre). */
+  period?: Period | null;
+  /** Hoy en la zona de la cuenta. */
+  today?: string;
   from: string;
   to: string;
   /** «ok»; «sin_descargar» (grupos, palabras y anuncios aún no se han descargado); «solo_pmax» (no hay Búsqueda). */
@@ -62,17 +67,19 @@ const metricsOf = (s: PerfSums) => {
 /** Términos de búsqueda: los de más gasto del periodo (una cuenta grande tiene miles). */
 export const TERM_ROWS = 500;
 
-export async function perfView(tenantId: string, accountId: string, q: { level: PerfLevel; days: number }, now: Date = new Date()): Promise<PerfView | null> {
+export async function perfView(tenantId: string, accountId: string, q: { level: PerfLevel; days: number; /** Selector de fechas (4 dic 2026): manda sobre `days`. */ period?: PeriodQuery }, now: Date = new Date()): Promise<PerfView | null> {
   const [acc] = await db.select().from(adsAccounts).where(and(eq(adsAccounts.tenantId, tenantId), eq(adsAccounts.id, accountId)));
   if (!acc) return null;
   const today = zonedParts(now, acc.timeZone ?? 'Europe/Madrid').date;
-  const to = addDays(today, -1);
-  const from = addDays(today, -q.days);
+  const period: Period | null = q.period ? parsePeriod(q.period, today) : null;
+  const to = period?.to ?? addDays(today, -1);
+  const from = period?.from ?? addDays(today, -q.days);
+  const days = period?.days ?? q.days;
   const goal = acc.clientId ? await latestGoal(tenantId, acc.clientId) : null;
   const target = goal?.cplMax ? Number(goal.cplMax) : null;
   const camps = await db.select({ id: adsCampaigns.id, nativeId: adsCampaigns.nativeId, name: adsCampaigns.name, channel: adsCampaigns.channelType, status: adsCampaigns.status }).from(adsCampaigns).where(and(eq(adsCampaigns.tenantId, tenantId), eq(adsCampaigns.accountId, accountId)));
   const campName = new Map(camps.map((c) => [c.nativeId, c.name ?? c.nativeId]));
-  const base = { accountId, currency: acc.currency, target, level: q.level, days: q.days, from, to, coverageFrom: null, lastDay: null, levelError: null, qsDay: null };
+  const base = { accountId, currency: acc.currency, target, level: q.level, days, period, today, from, to, coverageFrom: null, lastDay: null, levelError: null, qsDay: null };
   const totalsOf = (rows: { s: PerfSums }[]) => (rows.length ? ({ id: 'total', ...metricsOf(rows.reduce((t, r) => addPerf(t, r.s), ZERO_PERF)) } as PerfViewRow) : null);
 
   if (q.level === 'campanas') {
@@ -97,7 +104,7 @@ export async function perfView(tenantId: string, accountId: string, q: { level: 
           row: {
             id: c.nativeId,
             name: c.name ?? c.nativeId,
-            href: datosHref(accountId, { preset: q.days, campaign: c.nativeId }),
+            href: datosHref(accountId, { ...(period && !period.preset ? (period.key === 'custom' ? { from, to } : { preset: period.key as 'mes' | 'mes_pasado' }) : { preset: days }), campaign: c.nativeId }),
             sub: [labelOf(STATUS_LABEL, c.status), c.channel === 'SEARCH' ? 'Búsqueda' : c.channel === 'PERFORMANCE_MAX' ? 'Máximo rendimiento' : c.channel].filter(Boolean).join(' · '),
             ...metricsOf(s),
             is: shareNum(sh?.impressionShare),

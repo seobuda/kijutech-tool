@@ -8,6 +8,8 @@ import { parsePerfQuery, perfHref, PERF_LEVEL_LABEL, PERF_LEVELS, type PerfLevel
 import { METRICS } from '@/lib/ads/metric-rules';
 import { day, money } from '@/lib/ads/format';
 import { datosHref } from '@/lib/ads/datos';
+import { periodParams, periodQuery, withPeriod, type RawPeriodQuery } from '@/lib/ads/periodo';
+import { PeriodPicker } from '../../../_ui/period-picker';
 import { Panel } from '../../../_ui/panel';
 import { PerfTable, type PerfColumn } from '../../../_ui/perf-table';
 import { BackfillButton } from './backfill-button';
@@ -18,7 +20,6 @@ export const dynamic = 'force-dynamic';
 // palabras clave, anuncios) con lo de cada día sumado en el periodo y, aparte, lo no sumable de la foto de 30 días de Google
 // (cuota, parte superior, primera posición y perdida por ranking). Ordenable por cualquier columna, con totales y CSV. Solo el
 // CPL se colorea (frente al CPL máximo del acuerdo) y el nivel de calidad por tramos. Solo lectura, sin llamadas a Google.
-const DAYS = [7, 14, 30, 90] as const;
 
 const base: PerfColumn[] = [
   { key: 'impressions', label: 'Impr.', help: METRICS.impressions.help, kind: 'int' },
@@ -59,13 +60,16 @@ const COLUMNS: Record<PerfLevel, PerfColumn[]> = {
 };
 const ASK_LEVELS: PerfLevel[] = ['campanas', 'grupos', 'palabras', 'anuncios'];
 
-export default async function AdsPerfPage({ params, searchParams }: { params: Promise<{ accountId: string }>; searchParams: Promise<{ nivel?: string; p?: string }> }) {
+export default async function AdsPerfPage({ params, searchParams }: { params: Promise<{ accountId: string }>; searchParams: Promise<{ nivel?: string } & RawPeriodQuery> }) {
   const user = await requirePagePermission('view');
   const { accountId } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(accountId)) notFound();
-  const { level, days } = parsePerfQuery(await searchParams);
-  const v = await perfView(user.tenantId, accountId, { level, days });
-  if (!v) notFound();
+  const sp = await searchParams;
+  const { level } = parsePerfQuery({ nivel: sp.nivel });
+  // Selector de fechas (4 dic 2026): últimos N días, este mes, mes pasado o fechas a mano (lib/ads/periodo.ts).
+  const v = await perfView(user.tenantId, accountId, { level, days: 30, period: { ...periodQuery(sp, 30), comparar: undefined } });
+  if (!v || !v.period) notFound();
+  const pq = periodParams(v.period);
   const canEdit = (await checkPermission('edit')).ok;
   const backfillable = canEdit && Boolean(v.coverageFrom) && (level === 'grupos' || level === 'palabras' || level === 'anuncios');
 
@@ -75,22 +79,16 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm">
         <nav aria-label="Nivel" className="flex flex-wrap gap-1">
           {PERF_LEVELS.map((l) => (
-            <Link key={l} href={perfHref(accountId, l, days)} aria-current={l === level ? 'page' : undefined} className={cn('rounded-md border px-2.5 py-1', l === level ? 'border-brand bg-brand/10 font-medium' : 'hover:bg-muted')}>
+            <Link key={l} href={withPeriod(perfHref(accountId, l, 30), pq)} aria-current={l === level ? 'page' : undefined} className={cn('rounded-md border px-2.5 py-1', l === level ? 'border-brand bg-brand/10 font-medium' : 'hover:bg-muted')}>
               {PERF_LEVEL_LABEL[l]}
             </Link>
           ))}
-          <Link href={datosHref(accountId, { preset: days })} className="rounded-md border border-dashed px-2.5 py-1 text-muted-foreground hover:bg-muted hover:text-foreground">
+          <Link href={withPeriod(datosHref(accountId), pq)} className="rounded-md border border-dashed px-2.5 py-1 text-muted-foreground hover:bg-muted hover:text-foreground">
             Por días →
           </Link>
         </nav>
-        <nav aria-label="Periodo" className="flex gap-1">
-          {DAYS.map((d) => (
-            <Link key={d} href={perfHref(accountId, level, d)} aria-current={d === days ? 'page' : undefined} className={cn('rounded-md border px-2.5 py-1 tabular-nums', d === days ? 'border-brand bg-brand/10 font-medium' : 'hover:bg-muted')}>
-              {d} días
-            </Link>
-          ))}
-        </nav>
       </div>
+      <PeriodPicker period={v.period} today={v.today ?? v.to} compare={false} />
 
       {v.state === 'sin_descargar' ? (
         <p className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">

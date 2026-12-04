@@ -15,6 +15,7 @@ import type { AccountDetail } from '@/lib/ads/views';
 import { day, money, num, plural, when } from '@/lib/ads/format';
 import { formatMetric, qsTone, TONE_TEXT, type Tone } from '@/lib/ads/metric-rules';
 import { perfHref } from '@/lib/ads/perf-rules';
+import { withPeriod } from '@/lib/ads/periodo';
 import { mesHref, resumenHref } from '@/lib/ads/vistas';
 import {
   auditCard,
@@ -23,6 +24,7 @@ import {
   landingCard,
   paceCard,
   qualityCard,
+  panelWords,
   quickIdeas,
   segmentSplits,
   topKeywords,
@@ -30,6 +32,7 @@ import {
   type PanelChangeGroup,
   type PanelKeywords,
   type PanelLanding,
+  type PanelRange,
   type PanelQuality,
   type PanelSegments,
   type PanelWhy,
@@ -91,20 +94,21 @@ function Change({ c, tone = 'neutral', what }: { c: PeriodChange | null; tone?: 
 
 const TH = 'pb-1.5 text-left text-[11px] font-medium uppercase tracking-wide text-muted-foreground';
 /** Qué parte de los 30 días cubre el detalle: desde cuándo hay y hasta qué día llegó la última descarga buena (las dos si aplican). */
-export function coverageNote(k: { coverageFrom: string | null; lastDay: string | null }): string | null {
-  const parts = [k.coverageFrom ? `Solo hay detalle desde el ${day(k.coverageFrom)}: todavía no cubre los 30 días.` : null, k.lastDay ? `La última descarga buena de este detalle llega hasta el ${day(k.lastDay)}.` : null].filter(Boolean);
+export function coverageNote(k: { coverageFrom: string | null; lastDay: string | null }, all: string = 'los 30 días'): string | null {
+  const parts = [k.coverageFrom ? `Solo hay detalle desde el ${day(k.coverageFrom)}: todavía no cubre ${all}.` : null, k.lastDay ? `La última descarga buena de este detalle llega hasta el ${day(k.lastDay)}.` : null].filter(Boolean);
   return parts.length ? parts.join(' ') : null;
 }
 
 // --- Dónde se va el dinero -----------------------------------------------------------------------------------------------
 
-export function KeywordsCard({ k, accountId, currency }: { k: PanelKeywords | null; accountId: string; currency: string | null }) {
+export function KeywordsCard({ k, accountId, currency, per }: { k: PanelKeywords | null; accountId: string; currency: string | null; /** Periodo del selector de fechas (sin él, los últimos 30 días). */ per?: PanelRange | null }) {
+  const pw = panelWords(per);
   const top = k?.state === 'ok' ? topKeywords(k.rows) : null;
   return (
     <Panel
       title="Palabras clave que más gastan"
-      help="Las 5 palabras clave con más gasto en los últimos 30 días cerrados. La barra compara su gasto con la que más gasta. CPL = gasto ÷ conversiones; «—» si no ha traído ninguna."
-      footer={{ href: perfHref(accountId, 'palabras', 30), label: 'Ver tabla completa' }}
+      help={`Las 5 palabras clave con más gasto en ${pw.last}${per ? '' : ' cerrados'}. La barra compara su gasto con la que más gasta. CPL = gasto ÷ conversiones; «—» si no ha traído ninguna.`}
+      footer={{ href: withPeriod(perfHref(accountId, 'palabras', 30), per?.q), label: 'Ver tabla completa' }}
     >
       {!k ? (
         <Unavailable />
@@ -114,7 +118,7 @@ export function KeywordsCard({ k, accountId, currency }: { k: PanelKeywords | nu
         <Empty>Esta cuenta no tiene campañas de Búsqueda, así que no hay palabras clave que enseñar.</Empty>
       ) : !top || top.items.length === 0 ? (
         <Empty>
-          Ninguna palabra clave ha gastado en los últimos 30 días.{coverageNote(k) ? ` ${coverageNote(k)}` : ''}
+          Ninguna palabra clave ha gastado en {pw.last}.{coverageNote(k, pw.all) ? ` ${coverageNote(k, pw.all)}` : ''}
         </Empty>
       ) : (
         <>
@@ -143,7 +147,7 @@ export function KeywordsCard({ k, accountId, currency }: { k: PanelKeywords | nu
           </table>
           <Note>
             {top.spending > top.items.length ? `${top.items.length} de ${plural(top.spending, 'palabra clave', 'palabras clave')} con gasto · ` : ''}
-            {money(top.totalCost, currency)} en palabras clave en 30 días.
+            {money(top.totalCost, currency)} en palabras clave {pw.within}.
             {coverageNote(k) ? ` ${coverageNote(k)}` : ''}
           </Note>
         </>
@@ -204,7 +208,7 @@ export function PacePanel({ row, accountId, currency }: { row: AccountDetail['ro
 
 // --- Qué ha cambiado -----------------------------------------------------------------------------------------------------
 
-export function CampaignChangesCard({ w, accountId, currency }: { w: PanelWhy | null; accountId: string; currency: string | null }) {
+export function CampaignChangesCard({ w, accountId, currency, per }: { w: PanelWhy | null; accountId: string; currency: string | null; /** Periodo del selector de fechas (sin él, los últimos 30 días). */ per?: PanelRange | null }) {
   const compare = Boolean(w && !w.gap && w.hasPrev);
   const rows = w ? campaignChanges(w.campaigns, { compare, currency }) : [];
   const shown = rows.slice(0, PANEL_CAMPAIGN_ROWS);
@@ -212,7 +216,7 @@ export function CampaignChangesCard({ w, accountId, currency }: { w: PanelWhy | 
     <Panel
       title="Campañas: cambio frente al periodo anterior"
       help="Cada campaña con gasto en alguno de los dos periodos: su gasto y sus conversiones, y cuánto han cambiado. El periodo acaba 2 días antes que el de la tira de cifras (los 2 últimos días aún reciben conversiones), así que sus cifras no coinciden con las de arriba: es la misma ventana que la página «¿por qué?». Con menos de 10 conversiones antes, el cambio se da en unidades (un porcentaje engañaría). Solo se colorean las conversiones, y solo si el cambio supera lo normal."
-      footer={{ href: `/dashboard/ads/cuentas/${accountId}/porque?m=conversiones&p=30`, label: 'Ver el mismo periodo en «¿por qué?»' }}
+      footer={{ href: withPeriod(`/dashboard/ads/cuentas/${accountId}/porque?m=conversiones&p=30`, per?.q), label: 'Ver el mismo periodo en «¿por qué?»' }}
     >
       {!w ? (
         <Unavailable />
@@ -255,13 +259,13 @@ export function CampaignChangesCard({ w, accountId, currency }: { w: PanelWhy | 
   );
 }
 
-export function WhyMiniCard({ w, accountId, currency }: { w: PanelWhy | null; accountId: string; currency: string | null }) {
+export function WhyMiniCard({ w, accountId, currency, per }: { w: PanelWhy | null; accountId: string; currency: string | null; /** Periodo del selector de fechas (sin él, los últimos 30 días). */ per?: PanelRange | null }) {
   const [result, ...factors] = w?.chain ?? [];
   return (
     <Panel
       title="¿Por qué han cambiado las conversiones?"
       help="El resultado y, debajo, los factores que lo explican (demanda o impresiones, CTR y tasa de conversión). «Pesa» = su cambio supera el ruido normal; «dentro de lo normal» = no se puede afirmar que haya cambiado."
-      footer={{ href: `/dashboard/ads/cuentas/${accountId}/porque?m=conversiones&p=30`, label: 'Ver la explicación completa' }}
+      footer={{ href: withPeriod(`/dashboard/ads/cuentas/${accountId}/porque?m=conversiones&p=30`, per?.q), label: 'Ver la explicación completa' }}
     >
       {!w ? (
         <Unavailable />
@@ -297,22 +301,23 @@ export function WhyMiniCard({ w, accountId, currency }: { w: PanelWhy | null; ac
   );
 }
 
-export function ChangesCard({ groups, accountId }: { groups: PanelChangeGroup[] | null; accountId: string }) {
+export function ChangesCard({ groups, accountId, per }: { groups: PanelChangeGroup[] | null; accountId: string; /** Periodo del selector de fechas (sin él, los últimos 30 días). */ per?: PanelRange | null }) {
+  const pw = panelWords(per);
   const s = groups ? changeSummary(groups) : null;
   return (
     <Panel
       title="Cambios en la cuenta"
-      help="Cuántos cambios recoge el historial de Google Ads en los últimos 30 días (los haga la agencia, el cliente o Google) y de qué tipo son los más frecuentes. La línea de tiempo, con quién hizo cada uno, está en Revisión."
+      help={`Cuántos cambios recoge el historial de Google Ads en ${pw.last} (los haga la agencia, el cliente o Google) y de qué tipo son los más frecuentes. La línea de tiempo, con quién hizo cada uno, está en Revisión.`}
       footer={{ href: resumenHref(accountId, 'revision', 'cambios'), label: 'Ver la línea de tiempo en Revisión' }}
     >
       {!s ? (
         <Unavailable />
       ) : s.total === 0 ? (
-        <Empty>El historial descargado no tiene ningún cambio en los últimos 30 días.</Empty>
+        <Empty>El historial descargado no tiene ningún cambio en {pw.last}.</Empty>
       ) : (
         <>
           <p className="text-[26px] font-semibold leading-tight tabular-nums tracking-tight">{num(s.total, 0)}</p>
-          <p className="text-xs text-muted-foreground">{s.total === 1 ? 'cambio' : 'cambios'} en 30 días</p>
+          <p className="text-xs text-muted-foreground">{s.total === 1 ? 'cambio' : 'cambios'} {pw.within}</p>
           <ul className="mt-3 space-y-2">
             {s.top.map((t) => (
               <li key={t.label} className="text-sm">
@@ -379,7 +384,8 @@ function SplitBody({ split, currency }: { split: SegmentSplit; currency: string 
   );
 }
 
-function SegmentCard({ which, s, accountId, currency }: { which: 'devices' | 'networks'; s: PanelSegments | null; accountId: string; currency: string | null }) {
+function SegmentCard({ which, s, accountId, currency, per }: { which: 'devices' | 'networks'; s: PanelSegments | null; accountId: string; currency: string | null; per?: PanelRange | null }) {
+  const pw = panelWords(per);
   const split = s?.state === 'ok' ? segmentSplits(s.rows)[which] : null;
   const devices = which === 'devices';
   return (
@@ -387,17 +393,17 @@ function SegmentCard({ which, s, accountId, currency }: { which: 'devices' | 'ne
       title={devices ? 'Dispositivos' : 'Redes'}
       help={
         devices
-          ? 'Cómo se reparten el gasto y las impresiones de los últimos 30 días entre móvil, ordenador, tableta y televisión. Si un dispositivo se lleva mucho más gasto que impresiones, sus clics salen más caros.'
-          : 'Cómo se reparten el gasto y las impresiones de los últimos 30 días entre la búsqueda de Google, sus socios de búsqueda, Display y YouTube.'
+          ? `Cómo se reparten el gasto y las impresiones de ${pw.last} entre móvil, ordenador, tableta y televisión. Si un dispositivo se lleva mucho más gasto que impresiones, sus clics salen más caros.`
+          : `Cómo se reparten el gasto y las impresiones de ${pw.last} entre la búsqueda de Google, sus socios de búsqueda, Display y YouTube.`
       }
-      footer={{ href: perfHref(accountId, 'dispositivos', 30), label: 'Ver en Rendimiento' }}
+      footer={{ href: withPeriod(perfHref(accountId, 'dispositivos', 30), per?.q), label: 'Ver en Rendimiento' }}
     >
       {!s ? (
         <Unavailable />
       ) : s.state !== 'ok' ? (
         <Empty>Aún no se ha descargado el detalle por dispositivo y red de esta cuenta: llega con la descarga diaria.</Empty>
       ) : !split || split.cost.length === 0 ? (
-        <Empty>Sin gasto ni impresiones por dispositivo y red en los últimos 30 días.</Empty>
+        <Empty>Sin gasto ni impresiones por dispositivo y red en {pw.last}.</Empty>
       ) : (
         <>
           <SplitBody split={split} currency={currency} />
@@ -407,10 +413,10 @@ function SegmentCard({ which, s, accountId, currency }: { which: 'devices' | 'ne
     </Panel>
   );
 }
-export function DevicesCard(p: { s: PanelSegments | null; accountId: string; currency: string | null }) {
+export function DevicesCard(p: { s: PanelSegments | null; accountId: string; currency: string | null; per?: PanelRange | null }) {
   return <SegmentCard which="devices" {...p} />;
 }
-export function NetworksCard(p: { s: PanelSegments | null; accountId: string; currency: string | null }) {
+export function NetworksCard(p: { s: PanelSegments | null; accountId: string; currency: string | null; per?: PanelRange | null }) {
   return <SegmentCard which="networks" {...p} />;
 }
 
@@ -607,14 +613,15 @@ export function LandingPanel({ rows, accountId, currency, now }: { rows: PanelLa
   );
 }
 
-export function IdeasPanel({ k, q, accountId, currency }: { k: PanelKeywords | null; /** La misma foto que la tarjeta «Nivel de calidad». */ q: PanelQuality | null; accountId: string; currency: string | null }) {
-  const ideas = quickIdeas({ keywords: k?.state === 'ok' ? k.rows : null, quality: q, currency, since: k?.coverageFrom ?? null });
+export function IdeasPanel({ k, q, accountId, currency, per }: { k: PanelKeywords | null; /** La misma foto que la tarjeta «Nivel de calidad». */ q: PanelQuality | null; accountId: string; currency: string | null; /** Periodo del selector de fechas (sin él, los últimos 30 días). */ per?: PanelRange | null }) {
+  const pw = panelWords(per);
+  const ideas = quickIdeas({ keywords: k?.state === 'ok' ? k.rows : null, quality: q, currency, since: k?.coverageFrom ?? null, within: pw.within });
   const note = k?.state === 'ok' ? coverageNote(k) : null;
   return (
     <Panel
       title="Ideas rápidas"
-      help="Datos sueltos de las palabras clave de los últimos 30 días y de la última foto del nivel de calidad, calculados por reglas (sin IA). Solo se dice lo que hay datos para afirmar, y con pocos clics o poco gasto no se colorea; son pistas de dónde mirar, no conclusiones."
-      footer={{ href: perfHref(accountId, 'palabras', 30), label: 'Ver palabras clave en Rendimiento' }}
+      help={`Datos sueltos de las palabras clave de ${pw.last} y de la última foto del nivel de calidad, calculados por reglas (sin IA). Solo se dice lo que hay datos para afirmar, y con pocos clics o poco gasto no se colorea; son pistas de dónde mirar, no conclusiones.`}
+      footer={{ href: withPeriod(perfHref(accountId, 'palabras', 30), per?.q), label: 'Ver palabras clave en Rendimiento' }}
     >
       {!k && !q ? (
         <Unavailable />
@@ -650,31 +657,32 @@ export function ResumenPanel({ d, p }: { d: AccountDetail; p: ResumenPanelData |
   const id = d.account.id;
   const cur = p?.currency ?? d.row?.currency ?? d.account.currency;
   if (!p) return <p className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">No se ha podido cargar el panel de la cuenta. El resto de la ficha sigue abajo.</p>;
+  const per = p.period ?? null;
   return (
     <div className="grid gap-4 lg:grid-cols-3" data-panel="cuenta">
       <div className="min-w-0 space-y-5 lg:col-span-2">
         <div>
           <SectionLabel>Dónde se va el dinero</SectionLabel>
           <div className="grid gap-4 md:grid-cols-2">
-            <KeywordsCard k={p.keywords} accountId={id} currency={cur} />
+            <KeywordsCard k={p.keywords} accountId={id} currency={cur} per={per} />
             <PacePanel row={d.row} accountId={id} currency={cur} />
           </div>
         </div>
         <div>
           <SectionLabel>Qué ha cambiado</SectionLabel>
           <div className="space-y-4">
-            <CampaignChangesCard w={p.why} accountId={id} currency={cur} />
+            <CampaignChangesCard w={p.why} accountId={id} currency={cur} per={per} />
             <div className="grid gap-4 md:grid-cols-2">
-              <WhyMiniCard w={p.why} accountId={id} currency={cur} />
-              <ChangesCard groups={p.changes} accountId={id} />
+              <WhyMiniCard w={p.why} accountId={id} currency={cur} per={per} />
+              <ChangesCard groups={p.changes} accountId={id} per={per} />
             </div>
           </div>
         </div>
         <div>
           <SectionLabel>Por dispositivo y red</SectionLabel>
           <div className="grid gap-4 md:grid-cols-2">
-            <DevicesCard s={p.segments} accountId={id} currency={cur} />
-            <NetworksCard s={p.segments} accountId={id} currency={cur} />
+            <DevicesCard s={p.segments} accountId={id} currency={cur} per={per} />
+            <NetworksCard s={p.segments} accountId={id} currency={cur} per={per} />
           </div>
         </div>
       </div>
@@ -684,7 +692,7 @@ export function ResumenPanel({ d, p }: { d: AccountDetail; p: ResumenPanelData |
           <AuditPanel a={p.audit} accountId={id} />
           <QualityPanel q={p.quality} accountId={id} />
           <LandingPanel rows={p.landings} accountId={id} currency={cur} now={p.now} />
-          <IdeasPanel k={p.keywords} q={p.quality} accountId={id} currency={cur} />
+          <IdeasPanel k={p.keywords} q={p.quality} accountId={id} currency={cur} per={per} />
         </div>
       </div>
     </div>

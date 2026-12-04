@@ -29,11 +29,27 @@ export type DatosVista = (typeof DATOS_VIEWS)[number];
 
 export type DatosQuery = { p?: string; desde?: string; hasta?: string; comparar?: string; campana?: string; vista?: string; dia?: string; metrica?: string };
 
+/** Meses naturales del selector de fechas (4 dic 2026): «este mes» (del día 1 a ayer) y «mes pasado» (entero). */
+export const DATOS_MONTH_KEYS = ['mes', 'mes_pasado'] as const;
+export type DatosMonthKey = (typeof DATOS_MONTH_KEYS)[number];
+/** Qué opción del selector es el periodo: un número de días, un mes natural o fechas a mano. */
+export type PeriodKey = `${DatosPreset}` | DatosMonthKey | 'custom';
+
+/** Fechas de un mes natural del selector. «Este mes» acaba ayer (días cerrados); el día 1 solo tiene hoy, en curso. */
+export function monthRange(key: DatosMonthKey, today: string): { from: string; to: string } {
+  const first = `${today.slice(0, 8)}01`;
+  if (key === 'mes') return { from: first, to: today === first ? today : addDays(today, -1) };
+  const to = addDays(first, -1);
+  return { from: `${to.slice(0, 8)}01`, to };
+}
+
 export type Period = {
   from: string;
   to: string;
   days: number;
   preset: DatosPreset | null;
+  /** La opción del selector de fechas a la que corresponde (4 dic 2026). */
+  key: PeriodKey;
   compare: boolean;
   prevFrom: string;
   prevTo: string;
@@ -51,7 +67,19 @@ export function parsePeriod(q: Pick<DatosQuery, 'p' | 'desde' | 'hasta' | 'compa
   let from: string;
   let to: string;
   let preset: DatosPreset | null = null;
+  let key: PeriodKey = 'custom';
   let notice: string | null = null;
+  // Selector de fechas (4 dic 2026): `p=mes` y `p=mes_pasado` son meses naturales. Como con los «últimos N días», si llegan
+  // además las mismas fechas (un formulario que las reenvía) sigue siendo el mes; con otras fechas mandan las fechas.
+  const monthKey = (DATOS_MONTH_KEYS as readonly string[]).includes(q.p ?? '') ? (q.p as DatosMonthKey) : null;
+  if (monthKey) {
+    const m = monthRange(monthKey, today);
+    if ((!q.desde && !q.hasta) || (q.desde === m.from && q.hasta === m.to)) {
+      const days = daysBetween(m.from, m.to) + 1;
+      const prevTo = addDays(m.from, -1);
+      return { from: m.from, to: m.to, days, preset: null, key: monthKey, compare: q.comparar !== '0', prevFrom: addDays(prevTo, -(days - 1)), prevTo, notice: null };
+    }
+  }
   const presetN = Number(q.p);
   const isPreset = (DATOS_PRESETS as readonly number[]).includes(presetN);
   // El formulario envía siempre las fechas: si son las mismas del periodo rápido, sigue siendo «últimos N días» (revisor:
@@ -79,13 +107,14 @@ export function parsePeriod(q: Pick<DatosQuery, 'p' | 'desde' | 'hasta' | 'compa
   } else {
     const n = isPreset ? (presetN as DatosPreset) : DATOS_DEFAULT_DAYS;
     preset = n;
+    key = String(n) as PeriodKey;
     to = yesterday;
     from = addDays(to, -(n - 1));
   }
   const days = daysBetween(from, to) + 1;
   const prevTo = addDays(from, -1);
   const prevFrom = addDays(prevTo, -(days - 1));
-  return { from, to, days, preset, compare: q.comparar !== '0', prevFrom, prevTo, notice };
+  return { from, to, days, preset, key, compare: q.comparar !== '0', prevFrom, prevTo, notice };
 }
 
 /** Días de un periodo, del primero al último. */
@@ -96,7 +125,7 @@ export function daysOf(from: string, to: string): string[] {
 }
 
 /** Enlace a la pestaña Datos con el periodo, la campaña y la vista (solo los parámetros que no son los de por defecto). */
-export function datosHref(accountId: string, o: { from?: string | null; to?: string | null; preset?: number | null; campaign?: string | null; compare?: boolean; vista?: DatosVista | null; dia?: string | null; metrica?: string | null } = {}): string {
+export function datosHref(accountId: string, o: { from?: string | null; to?: string | null; preset?: number | DatosMonthKey | null; campaign?: string | null; compare?: boolean; vista?: DatosVista | null; dia?: string | null; metrica?: string | null } = {}): string {
   const sp = new URLSearchParams();
   if (o.vista && o.vista !== 'dias') sp.set('vista', o.vista);
   if (o.from && o.to) {
