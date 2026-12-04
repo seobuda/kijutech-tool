@@ -359,6 +359,60 @@ describe('Google Ads · cada vista se pinta con admin, editor y lector (CA3) y s
     }
   }, 120_000);
 
+  // Panel de la cartera (4 dic 2026): las dos consultas agrupadas de verdad contra la base.
+  it('Cartera y Hoy · cifras del periodo: la carga responde, cuadra con la fila de 30 días de la Cartera, se pinta, y otro tenant no ve nada', async () => {
+    const { portfolioView } = await import('@/lib/ads/views');
+    const { carteraPeriod, carteraPeriodOf, carteraToday } = await import('@/lib/ads/cartera-periodo');
+    const { healthSummary } = await import('@/lib/ads/cartera-rules');
+    const { CarteraPanel } = await import('@/app/(dashboard)/dashboard/ads/cartera/cartera-panel');
+    const { HoyFranja } = await import('@/app/(dashboard)/dashboard/ads/hoy-franja');
+    const { todayView } = await import('@/lib/ads/views');
+    const now = new Date();
+    const { rows } = await portfolioView(tid, now);
+    const period = carteraPeriodOf({ p: '30' }, now);
+    const fig = await carteraPeriod(tid, period);
+    expect(Object.keys(fig.periods).sort()).toEqual([...accountIds].sort());
+    expect(fig.totals.map((t) => t.currency)).toEqual(['EUR']);
+    expect(fig.totals[0].accounts).toBe(accountIds.length);
+    expect(fig.totals[0].cur!.cost).toBeGreaterThan(0);
+    expect(fig.totals[0].series).toHaveLength(30);
+    // Los mismos 30 días cerrados que la fila de la Cartera (las cuentas simuladas van en la hora de Madrid).
+    for (const r of rows) {
+      const p = fig.periods[r.accountId];
+      if (p.cur) {
+        expect(p.cur.cost, `${r.name}: gasto`).toBeCloseTo(r.cost30, 1);
+        expect(p.cur.conversions, `${r.name}: conversiones`).toBeCloseTo(r.conv30, 1);
+      } else expect(r.cost30, `${r.name}: sin cifra no es 0 con gasto`).toBe(0);
+    }
+    // El total es la suma de sus cuentas, y el CPL sale de las sumas.
+    const sumCost = rows.reduce((s, r) => s + (fig.periods[r.accountId].cur?.cost ?? 0), 0);
+    expect(fig.totals[0].cur!.cost).toBeCloseTo(sumCost, 1);
+    // Con la lista de cuentas que ya tiene la página sale lo mismo que buscándolas.
+    const same = await carteraPeriod(tid, period, rows.map((r) => ({ id: r.accountId, currency: r.currency })));
+    expect(same.totals[0].cur).toEqual(fig.totals[0].cur);
+    // Aislamiento: con el tenant equivocado no sale ni una fila ni un día cubierto de esas cuentas.
+    const other = await carteraPeriod(tidEmpty, period, accountIds.map((id) => ({ id, currency: 'EUR' })));
+    for (const id of accountIds) expect(other.periods[id]).toMatchObject({ cur: null, prev: null, gapCur: 30, gapPrev: 30 });
+    expect(other.totals.every((t) => t.cur === null && t.prev === null)).toBe(true);
+    // Cuenta sin descargar nada: no tiene cifra (nunca 0).
+    const empty = await carteraPeriod(tidEmpty, period);
+    expect(Object.keys(empty.periods)).toEqual([emptyAccount]);
+    expect(empty.periods[emptyAccount].cur).toBeNull();
+    // Se pinta con los datos de verdad: el panel de la Cartera y la franja de Hoy (7 días).
+    const panel = renderToStaticMarkup(createElement(CarteraPanel, { rows, figures: fig, period, today: carteraToday(now) }));
+    expect(panel).toContain('Panel de la cartera · Últimos 30 días');
+    expect(panel.match(/<section class="flex min-w-0 flex-col/g)?.length).toBe(3);
+    expect(panel).not.toContain('No se pudo cargar');
+    const view = await todayView(tid, now);
+    const week = await carteraPeriod(tid, carteraPeriodOf({ p: '7' }, now));
+    const franja = renderToStaticMarkup(
+      createElement(HoyFranja, { headline: { tone: 'warning', text: 'Titular de prueba' }, hacer: 0, bands: [], view, coverage: view.coverage, hasAccounts: true, isAdmin: false, mio: false, detalle: false, technicalAccounts: 0, diag: null, showDiag: false, readOnly: false, health: healthSummary(rows), week })
+    );
+    expect(franja.match(/<section class="flex min-w-0 flex-col/g)?.length).toBe(4);
+    expect(franja).not.toContain('No se pudo cargar');
+    expect(franja).not.toContain('No se han podido leer');
+  }, 120_000);
+
   it.each(Object.keys(ROLES) as Role[])('Cuenta · Resumen (Estado y Revisión) y cabecera con %s, en todas las cuentas simuladas y en una vacía', async (role) => {
     const r = ROLES[role];
     const { accountDetail } = await import('@/lib/ads/views');

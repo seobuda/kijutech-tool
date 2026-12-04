@@ -53,8 +53,17 @@ describe('Ads · bloque 2: salud de las simuladas y banda guardada', () => {
 
 describe('Ads · bloque 4: «Necesitan atención» en la Cartera, sin IA', () => {
   it('recuento por estado y las peores primero, con motivos y enlace a la cuenta', () => {
-    const t = readFileSync(join(process.cwd(), 'app/(dashboard)/dashboard/ads/cartera/cartera-table.tsx'), 'utf8');
-    expect(t).toContain('aria-label="Necesitan atención"');
-    expect(t).toContain('HEALTH_ORDER[a.h.level] - HEALTH_ORDER[b.h.level] || Number(a.r.simulated) - Number(b.r.simulated)');
+    // Panel de la cartera (4 dic 2026): el bloque pasó de la tabla a la tarjeta «Salud de las cuentas» del panel; la regla
+    // (recuento y orden), a lib/ads/cartera-rules.ts. Está una sola vez: la tabla ya no lo pinta.
+    const panel = readFileSync(join(process.cwd(), 'app/(dashboard)/dashboard/ads/cartera/cartera-panel.tsx'), 'utf8');
+    expect(panel).toContain('aria-label="Necesitan atención"');
+    expect(panel).toContain('<HealthAttention summary={health} href={account}');
+    const rules = readFileSync(join(process.cwd(), 'lib/ads/cartera-rules.ts'), 'utf8');
+    expect(rules).toContain('HEALTH_ORDER[a.h.level] - HEALTH_ORDER[b.h.level] || Number(a.r.simulated) - Number(b.r.simulated)');
+    const table = readFileSync(join(process.cwd(), 'app/(dashboard)/dashboard/ads/cartera/cartera-table.tsx'), 'utf8');
+    expect(table).not.toContain('aria-label="Necesitan atención"');
+    const bits = readFileSync(join(process.cwd(), 'app/(dashboard)/dashboard/ads/_ui/health-split.tsx'), 'utf8');
+    expect(bits).toContain('<Link href={href(r.accountId)}');
+    expect(bits).toContain("h.reasons.slice(0, 3).join('; ')");
   });
 });

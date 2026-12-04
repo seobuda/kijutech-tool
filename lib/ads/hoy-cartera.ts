@@ -225,7 +225,10 @@ export function filterPortfolio<T extends FilterableRow>(rows: T[], f: CarteraFi
 
 // --- F2 (Fable, tanda 4): filtros y orden de Cartera en la URL, para volver de una cuenta y encontrarlos igual --------
 
-export const CARTERA_SORT_KEYS = ['name', 'client', 'spent', 'pace', 'cpl', 'conv7', 'measurement', 'findings', 'audit', 'change', 'review', 'next', 'health'] as const;
+// Panel de la cartera (4 dic 2026): «spent», «cpl» y «conv7» ordenan ahora por el gasto, el CPL y las conversiones del
+// periodo elegido (las claves no cambian para que los enlaces guardados sigan valiendo), y se suman impresiones, clics,
+// CTR y CPC medio.
+export const CARTERA_SORT_KEYS = ['name', 'client', 'spent', 'impr', 'clicks', 'ctr', 'cpc', 'pace', 'cpl', 'conv7', 'measurement', 'findings', 'audit', 'change', 'review', 'next', 'health'] as const;
 export type CarteraSortKey = (typeof CARTERA_SORT_KEYS)[number];
 export type CarteraSort = { key: CarteraSortKey; dir: 1 | -1 };
 export const DEFAULT_SORT: CarteraSort = { key: 'findings', dir: -1 };

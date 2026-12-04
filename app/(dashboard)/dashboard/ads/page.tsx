@@ -1,37 +1,54 @@
 import Link from 'next/link';
-import { Activity, CircleCheck, CircleDashed, Inbox, Megaphone, TriangleAlert, UserRound } from 'lucide-react';
+import { Activity, CircleDashed, Megaphone, UserRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { EmptyState, PageContainer } from '@/components/ui/page';
 import { PageHeader } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
-import { todayView } from '@/lib/ads/views';
+import { portfolioView, todayView } from '@/lib/ads/views';
+import { carteraPeriod, carteraPeriodOf } from '@/lib/ads/cartera-periodo';
+import { healthSummary } from '@/lib/ads/cartera-rules';
 import { shadowBadge } from '@/lib/ads/diagnosis-views';
-import { coverageLine, HACER_BANDS, hoyTabCounts, technicalAccountCount, TODAY_BAND_LABEL, todayCounts, todayHeadline, type TodayBand } from '@/lib/ads/hoy-cartera';
+import { HACER_BANDS, hoyTabCounts, technicalAccountCount, TODAY_BAND_LABEL, todayCounts, todayHeadline, type TodayBand } from '@/lib/ads/hoy-cartera';
 import { respondedToday } from '@/lib/ads/findings-store';
 import { money } from '@/lib/ads/format';
 import type { FindingView } from '@/lib/ads/views';
-import { GLOSSARY, SAFETY_NOTE, HEALTH_LABEL as HEALTH_WORD, ownSourcesDownText, SHADOW } from '@/lib/ads/glossary';
+import { GLOSSARY, SAFETY_NOTE } from '@/lib/ads/glossary';
 import { hoyHref, HOY_VISTAS, parseVista, visibleVistas } from '@/lib/ads/vistas';
 import { canApproveAdsTasks, filterTodayView, myFindingIds, tasksTodayView } from '@/lib/ads/avisos-views';
 import { ViewTabs } from './view-tabs';
 import { MovedNotice } from './moved-notice';
-import { ActividadView, diagText, EsperaView, HacerView, TecnicoView, type CardCtx } from './hoy-views';
+import { ActividadView, EsperaView, HacerView, TecnicoView, type CardCtx } from './hoy-views';
+import { HoyFranja } from './hoy-franja';
 import { BandejaIndex, type BandejaItem } from './bandeja-index';
 
 export const dynamic = 'force-dynamic';
 
-const HEALTH_LABEL = HEALTH_WORD as Record<'sana' | 'atrasada' | 'caida' | 'sin_datos', string>;
-const HEADLINE_TONE = { danger: 'border-destructive/40 bg-destructive-soft', warning: 'border-warning-strong/30 bg-warning-soft', success: 'bg-success-soft' } as const;
-
 // Google Ads · Hoy (paso 2; diseño §6-7 e investigación 7.2-7.3; U6 del 29 nov; piloto PA-PRES-01 del 1 dic 2026). Arriba,
-// el resumen de hoy en cuatro líneas como mucho (qué es urgente, de cuándo son los datos, lo pendiente aparte y la
-// cobertura) y debajo cuatro vistas con `?vista=`, cada una con su pregunta (lib/ads/vistas.ts): «Por hacer» (por
+// la franja de hoy con el lenguaje del panel de la cuenta (4 dic 2026, hoy-franja.tsx): el titular (qué es urgente), lo
+// pendiente aparte y cuatro tarjetas («Por hacer», «Salud de la cartera», «Últimos 7 días» y «Datos al día», con la
+// cobertura); debajo cuatro vistas con `?vista=`, cada una con su pregunta (lib/ads/vistas.ts): «Por hacer» (por
 // defecto: Urgente → Vencido → Por decidir → Tareas → Lotes), «En espera», «Actividad» y «Técnico» (solo administración).
-// «Solo lo mío» (`mio=1`) viaja con todas las pestañas. Sin llamadas a Google.
+// «Solo lo mío» (`mio=1`) viaja con todas las pestañas. Hoy no lleva selector de fechas: es una bandeja, no un periodo.
+// Sin llamadas a Google.
 export default async function AdsHomePage({ searchParams }: { searchParams?: Promise<{ mio?: string; vista?: string; detalle?: string }> }) {
   const user = await requirePagePermission('view');
   const sp = (await searchParams) ?? {};
-  const [full, isAdmin, canEdit] = await Promise.all([todayView(user.tenantId), checkPermission('admin').then((r) => r.ok), checkPermission('edit').then((r) => r.ok)]);
+  // Franja de hoy (4 dic 2026): la salud de la cartera y las cifras de los últimos 7 días cerrados (la misma consulta
+  // agrupada que la Cartera) se piden EN PARALELO con la bandeja y cada una aislada: si fallan, su tarjeta lo dice y el
+  // resto de la página sigue.
+  const [full, isAdmin, canEdit, portfolio, week] = await Promise.all([
+    todayView(user.tenantId),
+    checkPermission('admin').then((r) => r.ok),
+    checkPermission('edit').then((r) => r.ok),
+    portfolioView(user.tenantId).catch((e) => {
+      console.error('[ads] Hoy: salud de la cartera', e instanceof Error ? e.message : e);
+      return null;
+    }),
+    carteraPeriod(user.tenantId, carteraPeriodOf({ p: '7' })).catch((e) => {
+      console.error('[ads] Hoy: cifras de 7 días', e instanceof Error ? e.message : e);
+      return null;
+    })
+  ]);
   const vista = parseVista(HOY_VISTAS, sp.vista, { isAdmin });
   // --- Avisos y tareas (29 nov 2026): filtro «lo mío» (los hallazgos cuyo aviso te toca) y «Tareas por aprobar».
   const mio = sp.mio === '1';
@@ -50,7 +67,6 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
   const headline = todayHeadline(counts, { checked: coverage.checked, total: coverage.total, evaluated: Boolean(view.evaluatedAt), mine: Boolean(mine), blindRules: view.unchecked.accounts, canApprove });
   const technicalAccounts = technicalAccountCount(view.technical);
   const tabCounts = hoyTabCounts(counts, { mine: Boolean(mine), technical: technicalAccounts });
-  const unchecked = coverage.accounts.filter((a) => !a.checked);
   const ctx: CardCtx = { canEdit, proposed: mine ? [] : proposals.map((p) => p.findingId), mio, detalle };
   const ready = coverage.configured && coverage.syncEnabled && accounts.length > 0;
   // «Ir a» (I1): solo en «Por hacer» y con dos bandas o más de esa vista.
@@ -121,94 +137,25 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
         />
       ) : (
         <>
-          {/* U6: en treinta segundos, en cuatro líneas como mucho. Sale en las cuatro vistas. */}
+          {/* U6: en treinta segundos. El titular y, con el lenguaje del panel de la cuenta, cuatro tarjetas. Sale en las cuatro vistas. */}
           {coverage.syncEnabled && (
-            <section aria-label="Resumen de hoy" className={`space-y-1.5 rounded-xl border px-4 py-3 text-sm ${HEADLINE_TONE[headline.tone]}`}>
-              <p className="flex items-start gap-2 text-base font-semibold">
-                {headline.tone === 'danger' ? <TriangleAlert className="mt-0.5 size-5 shrink-0 text-destructive" aria-hidden /> : headline.tone === 'success' ? <CircleCheck className="mt-0.5 size-5 shrink-0 text-success" aria-hidden /> : <Inbox className="mt-0.5 size-5 shrink-0" aria-hidden />}
-                {headline.text}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {view.freshness.text}.
-                {view.shadow && (
-                  <>
-                    {' '}
-                    · <strong>{SHADOW.notices}</strong>: {SHADOW.noticesText}
-                    {isAdmin ? (
-                      <>
-                        {' '}
-                        en <Link className="underline" href="/dashboard/ads/ajustes?vista=avisos#avisos">Ajustes</Link>
-                      </>
-                    ) : null}
-                    .
-                  </>
-                )}
-              </p>
-              {(technicalAccounts > 0 || showDiag || readOnly) && (
-                <p className="text-xs font-medium text-warning-strong">
-                  Pendiente aparte:{' '}
-                  {technicalAccounts > 0 && (
-                    <>
-                      {/* T6 (Fable, tanda 4): «fuente propia» es jerga nuestra; se dice en cuentas. */}
-                      {ownSourcesDownText(technicalAccounts)}{' '}
-                      {isAdmin ? (
-                        <Link className="underline" href={hoyHref('tecnico', { mio, detalle })}>
-                          Ver en Técnico
-                        </Link>
-                      ) : (
-                        'Avisa a administración.'
-                      )}{' '}
-                    </>
-                  )}
-                  {showDiag && diag && (
-                    <>
-                      {diag.enabled ? SHADOW.diagnosisOn : SHADOW.diagnosisTesting}: {diagText(diag)}{' '}
-                      <Link className="underline" href="/dashboard/ads/hallazgos">
-                        {diag.pending ? 'Puntuar' : 'Ver el diagnóstico'}
-                      </Link>{' '}
-                    </>
-                  )}
-                  {readOnly && <span className="font-normal text-muted-foreground">Tienes acceso de lectura: para responder a los hallazgos hace falta permiso de edición.</span>}
-                </p>
-              )}
-              <details className="text-xs text-muted-foreground">
-                <summary className={`cursor-pointer ${unchecked.length || view.unchecked.lines.length ? 'font-medium text-warning-strong' : ''}`}>
-                  {coverageLine(coverage, view.evaluatedAt)}
-                  {unchecked.length || view.unchecked.lines.length ? ' · ver cuáles no' : ' · ver detalle'}
-                </summary>
-                <div className="mt-2 space-y-2">
-                  <p>Una cuenta sin datos al día no cuenta como «bien»: sus reglas dicen «no comprobado».</p>
-                  {unchecked.length > 0 && (
-                    <ul className="list-disc space-y-0.5 pl-5">
-                      {unchecked.map((a) => (
-                        <li key={a.accountId}>
-                          <Link className="font-medium text-foreground underline-offset-2 hover:underline" href={`/dashboard/ads/cuentas/${a.accountId}`}>
-                            {a.name ?? a.customerId}
-                          </Link>
-                          : {a.problems.map((p) => `${p.label} ${HEALTH_LABEL[p.health]}`).join(', ')}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {view.unchecked.lines.length > 0 && (
-                    <>
-                      <p>Reglas que no se pudieron comprobar ({view.unchecked.accounts} cuenta{view.unchecked.accounts === 1 ? '' : 's'}):</p>
-                      <ul className="list-disc space-y-0.5 pl-5">
-                        {view.unchecked.lines.map((l, i) => (
-                          <li key={i}>{l}</li>
-                        ))}
-                      </ul>
-                    </>
-                  )}
-                  {view.afterClick.total > 0 && (
-                    <p>
-                      Después del clic: entrega del lead comprobada en {view.afterClick.lead} de {view.afterClick.total} cuentas y llamadas en {view.afterClick.calls} de {view.afterClick.total}.
-                      {view.afterClick.lead < view.afterClick.total ? ' En las demás falta el CRM (GoHighLevel en la ficha del cliente) o sus datos no están al día: eso no es «todo bien».' : ''}
-                    </p>
-                  )}
-                </div>
-              </details>
-            </section>
+            <HoyFranja
+              headline={headline}
+              hacer={tabCounts.hacer}
+              bands={jump}
+              view={view}
+              coverage={coverage}
+              hasAccounts={accounts.length > 0}
+              isAdmin={isAdmin}
+              mio={mio}
+              detalle={detalle}
+              technicalAccounts={technicalAccounts}
+              diag={diag}
+              showDiag={showDiag}
+              readOnly={readOnly}
+              health={portfolio ? healthSummary(portfolio.rows) : null}
+              week={week}
+            />
           )}
 
           {!coverage.syncEnabled && (

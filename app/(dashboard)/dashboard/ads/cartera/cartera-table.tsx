@@ -6,6 +6,10 @@
 // 5C: formato y glosario comunes (lib/ads/format.ts y glossary.ts); dos carencias, «sin datos» y «no comprobado»;
 // las explicaciones en un desplegable accesible (no solo al pasar el ratón); ayer y la tendencia de 7 días (F4); los
 // filtros y el orden viven en la URL (F2), así que al volver de una cuenta siguen puestos.
+// Panel de la cartera (4 dic 2026): gasto, impresiones, clics, CTR, CPC medio, conversiones y CPL son del periodo elegido
+// en el selector de fechas (los rótulos de grupo de la cabecera lo dicen), con una fila de totales por moneda de las cuentas
+// que se ven; salud, ritmo del mes, «Sale en», medición, hallazgos, auditoría y revisiones siguen siendo el estado de hoy.
+// «Necesitan atención» vive ahora en la tarjeta «Salud de las cuentas» del panel (cartera-panel.tsx), no aquí.
 import Link from 'next/link';
 import { ExpertAsk } from '../expert-ask';
 import { useMemo, useState } from 'react';
@@ -18,11 +22,15 @@ import type { PortfolioRow } from '@/lib/ads/views';
 import type { PortfolioShare } from '@/lib/ads/share-views';
 import { checkedCount, cplCell, cplSortValue, cplText } from '@/lib/ads/cpl-display';
 import { activeFilters, carteraFromQuery, carteraToQuery, EMPTY_FILTER, filterPortfolio, TEXT_SORT_KEYS, type CarteraFilter, type CarteraSort, type CarteraSortKey } from '@/lib/ads/hoy-cartera';
-import { day, money as fmtMoney, NONE, num, trend } from '@/lib/ads/format';
+import { day, money as fmtMoney, NONE, num } from '@/lib/ads/format';
 import { resumenHref } from '@/lib/ads/vistas';
 import { MEASUREMENT_LABEL, UNCHECKED } from '@/lib/ads/glossary';
-import { accountHealth, HEALTH_ORDER } from '@/lib/ads/cartera-health';
-import { targetTone, TONE_MARK, TONE_TEXT } from '@/lib/ads/metric-rules';
+import { HEALTH_ORDER } from '@/lib/ads/cartera-health';
+import { currencyTotals, portfolioHealth, type CarteraAccountPeriod } from '@/lib/ads/cartera-rules';
+import { formatMetric, METRICS, targetTone, TONE_MARK, TONE_TEXT } from '@/lib/ads/metric-rules';
+import { PERIOD_PARAMS, withPeriod, type PeriodQuery } from '@/lib/ads/periodo';
+import { periodChange } from '@/lib/ads/resumen-panel-rules';
+import { HEALTH_DOT } from '../_ui/health-split';
 import { cn } from '@/lib/utils';
 import { Explain } from '../explain';
 
@@ -31,25 +39,42 @@ type Key = CarteraSortKey;
 const ACTOR: Record<string, string> = { agencia: 'agencia', cliente: 'cliente', google: 'Google', herramienta: 'herramienta', desconocido: NONE };
 const MEAS_ORDER: Record<PortfolioRow['measurement'], number> = { rota: 0, no_comprobado: 1, sin_evaluar: 2, sin_datos: 3, sana: 4 };
 const money = (v: number | null, cur: string | null) => fmtMoney(v, cur);
-const healthOf = (r: PortfolioRow) =>
-  accountHealth({ checked: r.checked, urgentFindings: r.urgentFindings, decideFindings: r.decideFindings, measurement: r.measurement, paceRatio: r.paceRatio, paceReliable: r.paceComplete && !r.pacePending, paceBand: r.paceBand, reviewOverdue: r.reviewOverdue, noLeads: r.cost30 > 0 && r.conv30 === 0, cpl30: r.cpl30, conv30: r.conv30, target: r.target, simulated: r.simulated });
-const DOT = { mal: 'bg-destructive', sin_comprobar: 'bg-muted-foreground/40', vigilar: 'bg-warning-strong', bien: 'bg-success' } as const;
+const healthOf = portfolioHealth;
+const DOT = HEALTH_DOT;
 
-function value(r: PortfolioRow, k: Key): string | number {
+/** Lo que la tabla necesita saber del periodo elegido: su rótulo, sus fechas, si se compara y sus parámetros de la URL. */
+export type CarteraTablePeriod = { label: string; range: string; compare: boolean; q: PeriodQuery };
+type Periods = Record<string, CarteraAccountPeriod> | null;
+
+/** El CPL del periodo con las reglas de siempre («sin leads · 800 € gastados» es lo peor; sin comprobar, «—»). */
+const periodCpl = (r: PortfolioRow, p: CarteraAccountPeriod | undefined) => (p?.cur ? cplCell({ checked: r.checked, cpl30: p.cur.cpl, cost30: p.cur.cost, conv30: p.cur.conversions, target: r.target }) : null);
+
+function value(r: PortfolioRow, k: Key, periods: Periods): string | number {
+  // Sin cifra en el periodo (o sin poder leerlo): al final al ordenar de mayor a menor, nunca como un 0.
+  const cur = periods?.[r.accountId]?.cur ?? null;
   switch (k) {
     case 'name':
       return r.name.toLowerCase();
     case 'client':
       return `${r.level ?? 'Z'}${(r.clientName ?? 'zzz').toLowerCase()}`;
     case 'spent':
-      return r.spentMonth;
+      return cur ? cur.cost : -1;
+    case 'impr':
+      return cur ? cur.impressions : -1;
+    case 'clicks':
+      return cur ? cur.clicks : -1;
+    case 'ctr':
+      return cur?.ctr ?? -1;
+    case 'cpc':
+      return cur?.cpc ?? -1;
     case 'pace':
       return r.paceRatio ?? -1;
     case 'cpl':
       // U4: gastar sin leads es lo peor (va primero al ordenar de peor a mejor); sin datos y sin comprobar, al final.
-      return cplSortValue(cplCell(r));
+      return cplSortValue(periodCpl(r, periods?.[r.accountId]) ?? { kind: 'sin_datos' });
     case 'conv7':
-      return r.conv7;
+      // La clave se llama así por los enlaces guardados: hoy son las conversiones del periodo elegido.
+      return cur ? cur.conversions : -1;
     case 'measurement':
       return MEAS_ORDER[r.measurement];
     case 'findings':
@@ -70,7 +95,19 @@ function value(r: PortfolioRow, k: Key): string | number {
   }
 }
 
-export function CarteraTable({ rows, shares = {} }: { rows: PortfolioRow[]; /** Tanda 6.2: «Sale en» de cada cuenta (cuota de 30 días de Búsqueda). */ shares?: Record<string, PortfolioShare> }) {
+export function CarteraTable({
+  rows,
+  shares = {},
+  periods = null,
+  period
+}: {
+  rows: PortfolioRow[];
+  /** Tanda 6.2: «Sale en» de cada cuenta (cuota de 30 días de Búsqueda). */
+  shares?: Record<string, PortfolioShare>;
+  /** Cifras de cada cuenta en el periodo elegido y en el anterior; null si no se pudieron leer (las columnas salen con «—»). */
+  periods?: Periods;
+  period?: CarteraTablePeriod;
+}) {
   const pathname = usePathname();
   const params = useSearchParams();
   // F2: el filtro y el orden arrancan de la URL y se apuntan en ella al cambiar (sin volver a pedir la página al
@@ -80,7 +117,14 @@ export function CarteraTable({ rows, shares = {} }: { rows: PortfolioRow[]; /** 
   const [sort, setSortState] = useState<CarteraSort>(initial.sort);
   const remember = (f: CarteraFilter, s: CarteraSort) => {
     try {
-      const q = carteraToQuery(f, s);
+      // El periodo del selector de fechas también vive en la URL: se conserva al apuntar el filtro y el orden.
+      const sp = new URLSearchParams(carteraToQuery(f, s));
+      const now = new URLSearchParams(window.location.search);
+      for (const k of PERIOD_PARAMS) {
+        const v = now.get(k);
+        if (v) sp.set(k, v);
+      }
+      const q = sp.toString();
       window.history.replaceState(null, '', q ? `${pathname}?${q}` : pathname);
     } catch {
       // Sin historial (vista previa, navegador raro): el filtro funciona igual, solo no se recuerda.
@@ -105,10 +149,13 @@ export function CarteraTable({ rows, shares = {} }: { rows: PortfolioRow[]; /** 
     [rows]
   );
   const sorted = useMemo(() => filterPortfolio(rows, filter).sort((a, b) => {
-    const x = value(a, sort.key);
-    const y = value(b, sort.key);
+    const x = value(a, sort.key, periods);
+    const y = value(b, sort.key, periods);
     return (x < y ? -1 : x > y ? 1 : 0) * sort.dir;
-  }), [rows, sort, filter]);
+  }), [rows, sort, filter, periods]);
+  // Fila de totales: de las cuentas que se ven (con filtros, las filtradas), una por moneda. Las monedas no se suman.
+  const totals = useMemo(() => (periods ? currencyTotals(sorted.map((r) => ({ id: r.accountId, currency: r.currency })), periods) : []), [sorted, periods]);
+  const pq = period?.q ?? null;
   const nFilters = activeFilters(filter);
   const th = (k: Key, label: string, right = false) => {
     const active = sort.key === k;
@@ -128,47 +175,8 @@ export function CarteraTable({ rows, shares = {} }: { rows: PortfolioRow[]; /** 
     </Button>
   );
 
-  // Bloque 4 (3 dic): «¿qué cuenta necesita atención?» de la cartera entera, SIN IA (directiva de optimización: la Salud ya
-  // lo calcula por cuenta). Recuento por estado y las peores primero, con sus motivos (REDISENO-ADS §10.4).
-  const ranked = rows
-    .map((r) => ({ r, h: healthOf(r) }))
-    .filter((x) => x.h.level !== 'bien')
-    .sort((a, b) => HEALTH_ORDER[a.h.level] - HEALTH_ORDER[b.h.level] || Number(a.r.simulated) - Number(b.r.simulated) || b.h.reasons.length - a.h.reasons.length);
-  const healthCounts = rows.reduce((m, r) => ((m[healthOf(r).level] = (m[healthOf(r).level] ?? 0) + 1), m), {} as Record<string, number>);
   return (
     <div className="-m-5">
-      {rows.length > 0 && (
-        <section aria-label="Necesitan atención" className="border-b px-5 py-3 text-sm">
-          <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="font-semibold">Necesitan atención</span>
-            {(['mal', 'sin_comprobar', 'vigilar', 'bien'] as const).map((lv) => (
-              <span key={lv} className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                <span className={`size-2 rounded-full ${DOT[lv]}`} aria-hidden />
-                {healthCounts[lv] ?? 0} {lv === 'mal' ? 'mal' : lv === 'sin_comprobar' ? 'sin comprobar' : lv === 'vigilar' ? 'vigilar' : 'bien'}
-              </span>
-            ))}
-          </p>
-          {ranked.length === 0 ? (
-            <p className="mt-1 text-muted-foreground">Ninguna: todas las cuentas están bien.</p>
-          ) : (
-            <ol className="mt-2 space-y-1">
-              {ranked.slice(0, 5).map(({ r, h }) => (
-                <li key={r.accountId} className="flex flex-wrap items-baseline gap-x-2">
-                  <span className={`size-2 shrink-0 translate-y-[-1px] rounded-full ${DOT[h.level]}`} aria-hidden />
-                  <Link href={`/dashboard/ads/cuentas/${r.accountId}`} className="font-medium underline-offset-2 hover:underline">
-                    {r.name}
-                  </Link>
-                  <span className="text-xs text-muted-foreground">
-                    {h.label}
-                    {h.reasons.length ? ` · ${h.reasons.slice(0, 3).join('; ')}` : ''}
-                  </span>
-                </li>
-              ))}
-              {ranked.length > 5 && <li className="text-xs text-muted-foreground">y {ranked.length - 5} más: ordena la tabla por «Salud».</li>}
-            </ol>
-          )}
-        </section>
-      )}
       <div className="flex flex-wrap items-center gap-2 border-b px-5 py-3">
         <label className="relative w-full max-w-72">
           <span className="sr-only">Buscar por cuenta, número o cliente</span>
@@ -199,16 +207,38 @@ export function CarteraTable({ rows, shares = {} }: { rows: PortfolioRow[]; /** 
         </div>
       ) : (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[1420px] text-sm">
+      {!periods && (
+        <p role="status" className="border-b px-5 py-2 text-xs text-warning-strong">
+          No se han podido leer las cifras del periodo: sus columnas salen con «{NONE}» (no son ceros). El estado de hoy sí está al día.
+        </p>
+      )}
+      <table className="w-full min-w-[1840px] text-sm">
         <thead className="text-left text-xs text-muted-foreground">
+          {/* Qué columnas dependen del periodo elegido y cuáles son el estado de hoy. */}
+          <tr className="text-[11px] uppercase tracking-wide">
+            <th colSpan={3} className="px-3 pt-2 font-semibold">
+              <span className="sr-only">Cuenta</span>
+            </th>
+            <th colSpan={7} scope="colgroup" className="border-l px-3 pt-2 font-semibold text-foreground">
+              Cifras del periodo{period ? ` · ${period.label}` : ''}
+              {period && <span className="ml-1.5 font-normal normal-case tracking-normal text-muted-foreground">{period.range}</span>}
+            </th>
+            <th colSpan={8} scope="colgroup" className="border-l px-3 pt-2 font-semibold text-foreground">
+              Estado de hoy <span className="ml-1.5 font-normal normal-case tracking-normal text-muted-foreground">no cambia con el periodo</span>
+            </th>
+          </tr>
           <tr className="border-b">
             {th('name', 'Cuenta')}
             {th('health', 'Salud')}
             {th('client', 'Cliente y nivel')}
-            {th('spent', 'Gasto del mes', true)}
-            {th('pace', 'Ritmo', true)}
-            {th('cpl', 'CPL 30 días', true)}
-            {th('conv7', 'Conv. 7 días', true)}
+            {th('spent', 'Gasto', true)}
+            {th('impr', 'Impr.', true)}
+            {th('clicks', 'Clics', true)}
+            {th('ctr', 'CTR', true)}
+            {th('cpc', 'CPC medio', true)}
+            {th('conv7', 'Conv.', true)}
+            {th('cpl', 'CPL', true)}
+            {th('pace', 'Ritmo del mes', true)}
             <th className="px-3 py-2 text-right font-medium">Sale en</th>
             {th('measurement', 'Medición')}
             {th('findings', 'Hallazgos', true)}
@@ -223,25 +253,30 @@ export function CarteraTable({ rows, shares = {} }: { rows: PortfolioRow[]; /** 
             const gray = !r.checked;
             const pct = r.paceRatio !== null ? Math.round((r.paceRatio - 1) * 100) : null;
             const fmt = (v: number) => money(v, r.currency);
-            const cpl = cplText(cplCell(r), fmt);
+            // Cifras del periodo elegido: sin cifra es «—», nunca 0; con días sin datos o en curso, se dice y no se compara.
+            const p = periods?.[r.accountId];
+            const cur = p?.cur ?? null;
+            const cplOf = periodCpl(r, p);
+            const cpl = cplOf ? cplText(cplOf, fmt) : { text: NONE, tone: 'muted' as const, note: null };
             const spent = checkedCount(r.spentMonth, r.checked, fmt);
-            const conv7 = checkedCount(r.conv7, r.checked, (v) => num(v));
             const found = checkedCount(r.openFindings, r.checked);
-            const tr7 = r.checked ? trend(r.conv7, r.conv7Prev) : null;
+            const comparable = Boolean(p && p.cur && p.prev && p.gapCur === 0 && p.gapPrev === 0);
+            const convChange = period?.compare && comparable ? periodChange(p!.prev!.conversions, p!.cur!.conversions, METRICS.conversions.minBase, (v) => num(v, 1)) : null;
+            const convDown = convChange?.kind === 'pct' && convChange.value <= -METRICS.conversions.noise;
             const meas = MEASUREMENT_LABEL[r.measurement];
             const share = shares[r.accountId];
             const health = healthOf(r);
             // E8: el CPL frente al objetivo con el sistema visual común (color y signo; nunca solo color).
-            const cplTone = cpl.tone === 'danger' ? 'bad' : r.checked && r.target && r.target.kind !== 'linea_base' ? targetTone(r.cpl30, r.target.value, 'max') : 'none';
+            const cplTone = cpl.tone === 'danger' ? 'bad' : r.checked && cur && r.target && r.target.kind !== 'linea_base' ? targetTone(cur.cpl, r.target.value, 'max') : 'none';
             return (
               <tr key={r.accountId} className={gray ? 'border-b bg-muted/40 text-muted-foreground' : 'border-b'}>
                 <td className={`sticky left-0 z-10 border-r px-3 py-2.5 ${gray ? 'bg-muted' : 'bg-card'}`}>
-                  <Link href={`/dashboard/ads/cuentas/${r.accountId}`} className="font-medium text-foreground underline-offset-2 hover:underline">
+                  <Link href={withPeriod(`/dashboard/ads/cuentas/${r.accountId}`, pq)} className="font-medium text-foreground underline-offset-2 hover:underline">
                     {r.name}
                   </Link>
                   <div className="text-xs text-muted-foreground tabular-nums">
                     {r.customerIdLabel} ·{' '}
-                    <Link href={`/dashboard/ads/cuentas/${r.accountId}/rendimiento`} className="text-brand underline-offset-2 hover:underline">
+                    <Link href={withPeriod(`/dashboard/ads/cuentas/${r.accountId}/rendimiento`, pq)} className="text-brand underline-offset-2 hover:underline">
                       Rendimiento
                     </Link>
                     {' · '}
@@ -264,23 +299,27 @@ export function CarteraTable({ rows, shares = {} }: { rows: PortfolioRow[]; /** 
                   {r.clientName ? <span>{r.clientName}</span> : <span className="text-muted-foreground">{r.simulated ? 'simulada' : 'sin vincular'}</span>}
                   {r.level ? <Badge className="ml-1.5" tone="outline">Nivel {r.level}</Badge> : r.clientName ? <span className="ml-1.5 text-xs text-muted-foreground">sin nivel</span> : null}
                 </td>
-                <td className="px-3 py-2.5 text-right tabular-nums">
-                  {spent.text}
-                  {spent.note && <div className="text-xs text-warning-strong">{spent.note}</div>}
-                  {/* F4: ayer, solo si el día está completo (nunca un 0 que no es). */}
-                  <div className="text-xs text-muted-foreground">{r.yesterday ? `ayer ${money(r.yesterday.cost, r.currency)} · ${num(r.yesterday.conv)} conv.` : !r.checked ? `ayer: ${UNCHECKED}` : 'ayer: sin datos aún'}</div>
+                <td className="border-l px-3 py-2.5 text-right tabular-nums">
+                  {cur ? fmt(cur.cost) : NONE}
+                  {periods && !cur && <div className="text-xs text-warning-strong">sin datos del periodo</div>}
+                  {cur && p && p.gapCur > 0 && <div className="text-xs text-warning-strong">{p.gapCur === 1 ? 'falta 1 día' : `faltan ${p.gapCur} días`}</div>}
                 </td>
+                <td className="px-3 py-2.5 text-right tabular-nums">{formatMetric('int', cur?.impressions)}</td>
+                <td className="px-3 py-2.5 text-right tabular-nums">{formatMetric('int', cur?.clicks)}</td>
+                <td className="px-3 py-2.5 text-right tabular-nums">{formatMetric('ratio', cur?.ctr)}</td>
+                <td className="px-3 py-2.5 text-right tabular-nums">{formatMetric('money', cur?.cpc, r.currency)}</td>
                 <td className="px-3 py-2.5 text-right tabular-nums">
-                  {pct === null ? NONE : (
-                    <span className={Math.abs(pct) > 10 ? 'font-medium text-warning-strong' : ''}>
-                      {pct > 0 ? '+' : ''}
-                      {pct} %
-                    </span>
-                  )}
-                  <div className="text-xs text-muted-foreground">{r.reference ? (r.reference.mode === 'acuerdo' ? 'vs. acordado' : 'vs. presupuestos') : ''}{!r.paceComplete ? ' · faltan días' : r.pacePending ? ' · presupuesto recién cambiado' : ''}</div>
-                  <Explain className="ml-auto w-fit">
-                    {r.reference ? `Proyección a fin de mes ${money(r.projection, r.currency)} frente a ${money(r.reference.amount, r.currency)} (${r.reference.mode === 'acuerdo' ? 'presupuesto acordado' : 'suma de presupuestos diarios'}).` : 'Sin presupuesto de referencia: ni acuerdo ni presupuestos diarios.'}
-                  </Explain>
+                  {formatMetric('decimal', cur?.conversions)}
+                  {/* Frente al periodo anterior; con menos de 10 conversiones antes, en unidades (un porcentaje engañaría). */}
+                  {convChange ? (
+                    <div className={`text-xs ${convDown ? 'text-warning-strong' : 'text-muted-foreground'}`}>
+                      <span aria-hidden>{convChange.arrow === 'up' ? '▲ ' : convChange.arrow === 'down' ? '▼ ' : '= '}</span>
+                      {convChange.text}
+                      <span className="sr-only"> frente al periodo anterior</span>
+                    </div>
+                  ) : period?.compare && cur ? (
+                    <div className="text-xs text-muted-foreground">sin comparación</div>
+                  ) : null}
                 </td>
                 <td className="px-3 py-2.5 text-right tabular-nums">
                   <span className={cn(cpl.tone === 'muted' && 'text-muted-foreground', cplTone !== 'none' && cplTone !== 'neutral' && ['font-medium', TONE_TEXT[cplTone]])}>
@@ -299,15 +338,23 @@ export function CarteraTable({ rows, shares = {} }: { rows: PortfolioRow[]; /** 
                     {r.target ? (r.target.kind === 'linea_base' ? `frente a su línea base ${money(r.target.value, r.currency)}, sin objetivo de negocio` : `objetivo ${r.target.kind === 'provisional' ? 'provisional ' : ''}${money(r.target.value, r.currency)}`) : 'sin referencia'}
                   </div>
                 </td>
-                <td className="px-3 py-2.5 text-right tabular-nums">
-                  {conv7.text}
-                  {conv7.note && <div className="text-xs text-warning-strong">{conv7.note}</div>}
-                  {/* F4: tendencia en cifras, no en porcentaje (con pocos leads, el porcentaje engaña). */}
-                  {tr7 && (
-                    <div className={`text-xs ${tr7.dir === 'down' ? 'text-warning-strong' : 'text-muted-foreground'}`}>
-                      {tr7.dir === 'none' ? tr7.text : `${tr7.dir === 'up' ? '▲' : tr7.dir === 'down' ? '▼' : '='} ${tr7.text}`}
-                    </div>
+                <td className="border-l px-3 py-2.5 text-right tabular-nums">
+                  {pct === null ? NONE : (
+                    <span className={Math.abs(pct) > 10 ? 'font-medium text-warning-strong' : ''}>
+                      {pct > 0 ? '+' : ''}
+                      {pct} %
+                    </span>
                   )}
+                  <div className="text-xs text-muted-foreground">{r.reference ? (r.reference.mode === 'acuerdo' ? 'vs. acordado' : 'vs. presupuestos') : ''}{!r.paceComplete ? ' · faltan días' : r.pacePending ? ' · presupuesto recién cambiado' : ''}</div>
+                  {/* El gasto de este mes y el de ayer acompañan al ritmo (F4: ayer, solo si el día está completo; nunca un 0 que no es). */}
+                  <div className="text-xs text-muted-foreground">
+                    este mes {spent.text}
+                    {spent.note ? ` (${spent.note})` : ''}
+                  </div>
+                  <div className="text-xs text-muted-foreground">{r.yesterday ? `ayer ${money(r.yesterday.cost, r.currency)} · ${num(r.yesterday.conv)} conv.` : !r.checked ? `ayer: ${UNCHECKED}` : 'ayer: sin datos aún'}</div>
+                  <Explain className="ml-auto w-fit">
+                    {r.reference ? `Proyección a fin de mes ${money(r.projection, r.currency)} frente a ${money(r.reference.amount, r.currency)} (${r.reference.mode === 'acuerdo' ? 'presupuesto acordado' : 'suma de presupuestos diarios'}).` : 'Sin presupuesto de referencia: ni acuerdo ni presupuestos diarios.'}
+                  </Explain>
                 </td>
                 {/* Tanda 6.2: en cuántas búsquedas sale (30 días, Búsqueda); «sin cifra» o «sin Búsqueda», nunca un 0 inventado. */}
                 <td className="px-3 py-2.5 text-right tabular-nums">
@@ -374,6 +421,33 @@ export function CarteraTable({ rows, shares = {} }: { rows: PortfolioRow[]; /** 
             );
           })}
         </tbody>
+        {totals.length > 0 && (
+          <tfoot>
+            {totals.map((t) => (
+              <tr key={t.currency} className="border-t bg-muted/40 font-medium">
+                <th scope="row" className="sticky left-0 z-10 border-r bg-muted px-3 py-2.5 text-left font-medium">
+                  Total en {t.currency}
+                  <div className="text-xs font-normal text-muted-foreground">
+                    {t.accounts} cuenta{t.accounts === 1 ? '' : 's'}
+                    {nFilters > 0 ? ' (las filtradas)' : ''}
+                    {t.withData < t.accounts ? ` · ${t.accounts - t.withData} sin cifras` : ''}
+                  </div>
+                </th>
+                <td colSpan={2} className="px-3 py-2.5 text-xs font-normal text-muted-foreground">
+                  {totals.length > 1 ? 'Las monedas no se suman entre sí. ' : ''}Los ratios se calculan de las sumas.
+                </td>
+                <td className="border-l px-3 py-2.5 text-right tabular-nums">{formatMetric('money', t.cur?.cost, t.currency)}</td>
+                <td className="px-3 py-2.5 text-right tabular-nums">{formatMetric('int', t.cur?.impressions)}</td>
+                <td className="px-3 py-2.5 text-right tabular-nums">{formatMetric('int', t.cur?.clicks)}</td>
+                <td className="px-3 py-2.5 text-right tabular-nums">{formatMetric('ratio', t.cur?.ctr)}</td>
+                <td className="px-3 py-2.5 text-right tabular-nums">{formatMetric('money', t.cur?.cpc, t.currency)}</td>
+                <td className="px-3 py-2.5 text-right tabular-nums">{formatMetric('decimal', t.cur?.conversions)}</td>
+                <td className="px-3 py-2.5 text-right tabular-nums">{formatMetric('money', t.cur?.cpl, t.currency)}</td>
+                <td colSpan={8} className="border-l" />
+              </tr>
+            ))}
+          </tfoot>
+        )}
       </table>
     </div>
       )}
