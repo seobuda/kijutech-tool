@@ -1,0 +1,386 @@
+// Google Ads · Resumen de la cuenta · «panel de la cuenta» (4 dic 2026; docs/ads/REFERENCIA-PANEL-2026-12-04.md): reglas
+// PURAS de las tarjetas del panel. Sin servidor ni consultas: las usan la carga (lib/ads/resumen-panel.ts), las tarjetas
+// (cuentas/[accountId]/resumen-panel.tsx) y las pruebas (tests/ads-resumen-panel.test.ts).
+//
+// Reglas de honestidad que se repiten en todas:
+//  - Lo que no hay datos para afirmar no se afirma (ni un cero falso ni un porcentaje sobre una base de cero).
+//  - Los repartos en porcentaje suman siempre 100 (redondeo por restos mayores), para que la barra y la leyenda cuadren.
+//  - Con pocas unidades en el periodo anterior, el cambio se da en unidades («+2»), no en porcentaje (de 1 a 2 es «+100 %»).
+import { money, num } from '@/lib/ads/format';
+import { changeLabel } from '@/lib/ads/glossary';
+import { deltaText, METRICS, type Tone } from '@/lib/ads/metric-rules';
+import type { WhyLink } from '@/lib/ads/why-rules';
+
+// --- Datos que llegan de la carga (lib/ads/resumen-panel.ts) -------------------------------------------------------------
+
+export type PanelKeyword = { id: string; name: string; sub: string; cost: number; clicks: number; conversions: number; cpl: number | null; qs: number | null };
+/** «sin_descargar»: aún no hay detalle por palabra; «solo_pmax»: la cuenta no tiene campañas de Búsqueda. */
+export type PanelKeywords = { state: 'ok' | 'sin_descargar' | 'solo_pmax'; rows: PanelKeyword[]; from: string; to: string; coverageFrom: string | null; lastDay: string | null };
+export type PanelSegment = { device: string; network: string; cost: number; impressions: number };
+export type PanelSegments = { state: 'ok' | 'sin_descargar'; rows: PanelSegment[]; coverageFrom: string | null; lastDay: string | null };
+export type PanelPeriod = { cost: number; conversions: number };
+export type PanelCampaign = { id: string; name: string; before: PanelPeriod | null; after: PanelPeriod | null };
+export type PanelWhyLink = Pick<WhyLink, 'key' | 'label' | 'kind' | 'before' | 'after' | 'change' | 'significant' | 'good'>;
+export type PanelWhy = {
+  /** «los 30 días hasta el 1 dic frente a los 30 anteriores (sin los 2 últimos…)». */
+  periodLabel: string;
+  /** Días sin datos o en curso en alguno de los dos periodos: no se compara. */
+  gap: boolean;
+  /** false: no se pudo leer el periodo anterior por campaña. */
+  hasPrev: boolean;
+  campaigns: PanelCampaign[];
+  /** La cadena del «¿por qué?» de las conversiones (el primero es el resultado); null si no se puede comparar. */
+  chain: PanelWhyLink[] | null;
+  headline: string | null;
+};
+export type PanelChangeGroup = { resourceType: string | null; operation: string | null; n: number };
+export type PanelAudit = {
+  /** Fecha de la auditoría vigente; null = la cuenta aún no tiene auditoría. */
+  date: string | null;
+  counts: { bien: number; mal: number; confirmar: number; noComprobado: number; regressed: number };
+  top: { id: string; label: string; title: string }[];
+};
+export type PanelQualityRow = { qs: number | null; impressions: number; predictedCtr: string | null; creative: string | null; postClick: string | null };
+export type PanelQuality = { day: string | null; rows: PanelQualityRow[] };
+export type PanelLanding = {
+  url: string;
+  cost7d: number;
+  checkedAt: string | null;
+  /** true bien, false falló, null no comprobable (o sin comprobar todavía). */
+  ok: boolean | null;
+  status: string | null;
+  failures: number;
+  formStatus: string | null;
+  formFailures: number;
+  /** El destino del formulario resuelve (null: no se sabe o no hay formulario). */
+  endpointOk: boolean | null;
+};
+
+/** Todo lo que pinta el panel. Cada pieza es null si su lectura falló («No se pudo cargar»): las demás se pintan. */
+export type ResumenPanelData = {
+  accountId: string;
+  currency: string | null;
+  keywords: PanelKeywords | null;
+  segments: PanelSegments | null;
+  why: PanelWhy | null;
+  changes: PanelChangeGroup[] | null;
+  audit: PanelAudit | null;
+  quality: PanelQuality | null;
+  landings: PanelLanding[] | null;
+};
+
+// --- Utilidades ----------------------------------------------------------------------------------------------------------
+
+/**
+ * Reparto en porcentajes enteros que SUMAN 100 (método de los restos mayores). Valores negativos o no finitos cuentan 0.
+ * Si todo es 0 no hay reparto: devuelve ceros (quien llama dice «sin datos», no enseña una barra).
+ */
+export function percentShares(values: number[]): number[] {
+  const clean = values.map((v) => (Number.isFinite(v) && v > 0 ? v : 0));
+  const total = clean.reduce((s, v) => s + v, 0);
+  if (total <= 0) return clean.map(() => 0);
+  const exact = clean.map((v) => (v / total) * 100);
+  const out = exact.map((v) => Math.floor(v));
+  let left = 100 - out.reduce((s, v) => s + v, 0);
+  const order = exact.map((v, i) => ({ i, rest: v - Math.floor(v) })).sort((a, b) => b.rest - a.rest || a.i - b.i);
+  for (let k = 0; left > 0 && k < order.length; k++, left--) out[order[k].i]++;
+  return out;
+}
+
+// --- Palabras clave que más gastan ----------------------------------------------------------------------------------------
+
+export type TopKeyword = PanelKeyword & { /** Ancho de la barra: gasto frente a la que más gasta (0-100). */ bar: number; /** Parte del gasto de todas las palabras (0-1). */ share: number };
+
+/** Las `n` palabras clave de más gasto (solo las que gastaron), con su barra proporcional a la primera. */
+export function topKeywords(rows: PanelKeyword[], n = 5): { items: TopKeyword[]; spending: number; totalCost: number } {
+  const spending = rows.filter((r) => r.cost > 0).sort((a, b) => b.cost - a.cost || b.conversions - a.conversions || a.name.localeCompare(b.name));
+  const totalCost = spending.reduce((s, r) => s + r.cost, 0);
+  const max = spending[0]?.cost ?? 0;
+  return { items: spending.slice(0, n).map((r) => ({ ...r, bar: max > 0 ? Math.max(2, Math.round((r.cost / max) * 100)) : 0, share: totalCost > 0 ? r.cost / totalCost : 0 })), spending: spending.length, totalCost };
+}
+
+// --- Ritmo del mes ------------------------------------------------------------------------------------------------------
+
+export type PaceCard = {
+  spent: number;
+  projection: number;
+  reference: { amount: number; mode: 'acuerdo' | 'presupuestos' } | null;
+  /** Avance de la barra: gastado y proyectado frente a la referencia (0-100; null sin referencia). */
+  spentBar: number | null;
+  projectedBar: number | null;
+  /** «+12 %» / «−8 %» de la proyección frente a la referencia; null si no se afirma. */
+  deviation: string | null;
+  over: boolean;
+  /** Por qué no se afirma el ritmo (sin referencia, cambio reciente de presupuesto, mes sin días completos). */
+  note: string | null;
+};
+
+export function paceCard(r: { spentMonth: number; projection: number; reference: { amount: number; mode: 'acuerdo' | 'presupuestos' } | null; paceRatio: number | null; paceComplete: boolean; pacePending: boolean }): PaceCard {
+  const ref = r.reference && r.reference.amount > 0 ? r.reference : null;
+  const bar = (v: number) => (ref ? Math.max(0, Math.min(100, Math.round((v / ref.amount) * 100))) : null);
+  const affirm = Boolean(ref && r.paceRatio !== null && !r.pacePending);
+  const dev = affirm ? Math.round((r.paceRatio! - 1) * 100) : null;
+  const note = !ref
+    ? 'Sin presupuesto de referencia: ni acuerdo con presupuesto mensual ni presupuestos diarios de los que sacarlo. No se afirma si va por encima o por debajo.'
+    : r.pacePending
+      ? 'El presupuesto cambió hace menos de 3 días completos: la proyección aún no es fiable y no se compara.'
+      : r.paceRatio === null
+        ? 'Aún no hay días completos este mes para proyectar.'
+        : !r.paceComplete
+          ? 'Faltan días por descargar este mes: la proyección puede moverse.'
+          : null;
+  return { spent: r.spentMonth, projection: r.projection, reference: ref, spentBar: bar(r.spentMonth), projectedBar: bar(r.projection), deviation: dev === null ? null : deltaText({ value: dev, unit: '%' }), over: dev !== null && dev > 0, note };
+}
+
+// --- Campañas: cambio frente al periodo anterior -------------------------------------------------------------------------
+
+/**
+ * Cambio entre dos periodos, honesto:
+ *  - «pct»: % relativo (solo con base suficiente en el periodo anterior);
+ *  - «abs»: diferencia en unidades (base pequeña: un porcentaje engañaría);
+ *  - «nuevo»: antes 0 y ahora algo (no hay porcentaje sobre cero);
+ *  - «igual»: sin cambio (incluye 0 → 0).
+ * null si falta alguno de los dos datos.
+ */
+export type PeriodChange = { kind: 'pct'; value: number; text: string; arrow: 'up' | 'down' } | { kind: 'abs'; value: number; text: string; arrow: 'up' | 'down' } | { kind: 'nuevo'; text: string; arrow: 'up' } | { kind: 'igual'; text: string; arrow: 'flat' };
+
+export function periodChange(before: number | null | undefined, after: number | null | undefined, minBase: number, unit: (v: number) => string = (v) => num(v)): PeriodChange | null {
+  if (before == null || after == null || !Number.isFinite(before) || !Number.isFinite(after)) return null;
+  if (before === after) return { kind: 'igual', text: 'igual', arrow: 'flat' };
+  if (before === 0) return { kind: 'nuevo', text: 'nuevo (antes 0)', arrow: 'up' };
+  if (Math.abs(before) < minBase) {
+    const diff = Math.round((after - before) * 100) / 100;
+    return { kind: 'abs', value: diff, text: `${diff > 0 ? '+' : '−'}${unit(Math.abs(diff))}`, arrow: diff > 0 ? 'up' : 'down' };
+  }
+  const p = ((after - before) / Math.abs(before)) * 100;
+  const value = Math.abs(p) < 10 ? Math.round(p * 10) / 10 : Math.round(p);
+  if (value === 0) return { kind: 'igual', text: 'igual', arrow: 'flat' };
+  return { kind: 'pct', value, text: deltaText({ value, unit: '%' }), arrow: value > 0 ? 'up' : 'down' };
+}
+
+export type CampaignChange = { id: string; name: string; cost: number; conversions: number; costChange: PeriodChange | null; convChange: PeriodChange | null; /** Solo las conversiones se colorean, y solo fuera del ruido. */ convTone: Tone };
+
+/**
+ * Cada campaña con gasto en alguno de los dos periodos, por gasto actual. `compare` = false (días sin datos o sin periodo
+ * anterior): se enseñan las cifras actuales sin cambio.
+ */
+export function campaignChanges(camps: PanelCampaign[], opts: { compare: boolean; currency?: string | null }): CampaignChange[] {
+  return camps
+    .filter((c) => (c.after?.cost ?? 0) > 0 || (c.before?.cost ?? 0) > 0)
+    .map((c) => {
+      const after = c.after ?? { cost: 0, conversions: 0 };
+      // Una campaña que no existía en el periodo anterior gastó 0 entonces (hay periodo, no hay filas suyas).
+      const before = opts.compare ? (c.before ?? { cost: 0, conversions: 0 }) : null;
+      const costChange = before ? periodChange(before.cost, after.cost, METRICS.cost.minBase, (v) => money(v, opts.currency)) : null;
+      const convChange = before ? periodChange(before.conversions, after.conversions, METRICS.conversions.minBase, (v) => num(v, 1)) : null;
+      const convTone: Tone = convChange?.kind === 'pct' && Math.abs(convChange.value) >= METRICS.conversions.noise ? (convChange.value > 0 ? 'good' : 'bad') : 'neutral';
+      return { id: c.id, name: c.name, cost: after.cost, conversions: after.conversions, costChange, convChange, convTone };
+    })
+    .sort((a, b) => b.cost - a.cost || a.name.localeCompare(b.name));
+}
+
+// --- Cambios en la cuenta ------------------------------------------------------------------------------------------------
+
+/** Total de cambios y los `n` tipos principales, con el rótulo de Revisión («presupuesto · cambiado»). */
+export function changeSummary(groups: PanelChangeGroup[], n = 3): { total: number; top: { label: string; n: number; pct: number }[]; others: number } {
+  const byLabel = new Map<string, number>();
+  for (const g of groups) {
+    if (!(g.n > 0)) continue;
+    const label = changeLabel(g.resourceType, g.operation);
+    byLabel.set(label, (byLabel.get(label) ?? 0) + g.n);
+  }
+  const sorted = [...byLabel.entries()].map(([label, k]) => ({ label, n: k })).sort((a, b) => b.n - a.n || a.label.localeCompare(b.label));
+  const total = sorted.reduce((s, x) => s + x.n, 0);
+  const top = sorted.slice(0, n);
+  return { total, top: top.map((x) => ({ ...x, pct: total > 0 ? Math.round((x.n / total) * 100) : 0 })), others: total - top.reduce((s, x) => s + x.n, 0) };
+}
+
+// --- Por dispositivo y red -----------------------------------------------------------------------------------------------
+
+export type SharePart = { label: string; value: number; pct: number };
+export type SegmentSplit = { cost: SharePart[]; impressions: SharePart[]; totalCost: number; totalImpressions: number };
+
+/** Como mucho `max` tramos: los mayores y el resto en «Otros». Porcentajes que suman 100. Mismo orden en las dos barras. */
+function split(rows: PanelSegment[], by: 'device' | 'network', max: number): SegmentSplit {
+  const agg = new Map<string, { cost: number; impressions: number }>();
+  for (const r of rows) {
+    const k = r[by];
+    const a = agg.get(k) ?? { cost: 0, impressions: 0 };
+    a.cost += Math.max(0, r.cost);
+    a.impressions += Math.max(0, r.impressions);
+    agg.set(k, a);
+  }
+  let list = [...agg.entries()].map(([label, v]) => ({ label, ...v })).filter((x) => x.cost > 0 || x.impressions > 0).sort((a, b) => b.cost - a.cost || b.impressions - a.impressions || a.label.localeCompare(b.label));
+  if (list.length > max) {
+    const rest = list.slice(max - 1);
+    list = [...list.slice(0, max - 1), { label: 'Otros', cost: rest.reduce((s, x) => s + x.cost, 0), impressions: rest.reduce((s, x) => s + x.impressions, 0) }];
+  }
+  const costPct = percentShares(list.map((x) => x.cost));
+  const impPct = percentShares(list.map((x) => x.impressions));
+  return {
+    cost: list.map((x, i) => ({ label: x.label, value: x.cost, pct: costPct[i] })),
+    impressions: list.map((x, i) => ({ label: x.label, value: x.impressions, pct: impPct[i] })),
+    totalCost: list.reduce((s, x) => s + x.cost, 0),
+    totalImpressions: list.reduce((s, x) => s + x.impressions, 0)
+  };
+}
+
+/** Reparto del gasto y de las impresiones por dispositivo y por red (las etiquetas ya vienen en español). */
+export function segmentSplits(rows: PanelSegment[], max = 4): { devices: SegmentSplit; networks: SegmentSplit } {
+  return { devices: split(rows, 'device', max), networks: split(rows, 'network', max) };
+}
+
+// --- Auditoría -----------------------------------------------------------------------------------------------------------
+
+export type AuditCard = { total: number; checked: number; bien: number; mal: number; confirmar: number; noComprobado: number; regressed: number; /** bien · a corregir · por confirmar · sin comprobar; suman 100. */ pct: { bien: number; mal: number; confirmar: number; noComprobado: number } };
+
+/** Recuento de la auditoría vigente. No se calcula una «nota» única (patrón del módulo: no reducir la cuenta a un número). */
+export function auditCard(a: PanelAudit): AuditCard {
+  const c = a.counts;
+  const total = c.bien + c.mal + c.confirmar + c.noComprobado;
+  const [bien, mal, confirmar, noComprobado] = percentShares([c.bien, c.mal, c.confirmar, c.noComprobado]);
+  return { total, checked: total - c.noComprobado, bien: c.bien, mal: c.mal, confirmar: c.confirmar, noComprobado: c.noComprobado, regressed: c.regressed, pct: { bien, mal, confirmar, noComprobado } };
+}
+
+// --- Nivel de calidad ----------------------------------------------------------------------------------------------------
+
+export type QualityBand = { key: 'bajo' | 'medio' | 'alto'; label: string; pct: number; keywords: number };
+export type QualityComponent = { key: 'predictedCtr' | 'creative' | 'postClick'; label: string; above: number; average: number; below: number };
+export type QualityCard = {
+  /** Media ponderada por impresiones (por palabra si ninguna tuvo impresiones); null si ninguna palabra tiene nota. */
+  avg: number | null;
+  withQs: number;
+  total: number;
+  /** true: ponderado por impresiones; false: por número de palabras (ninguna tenía impresiones). */
+  byImpressions: boolean;
+  bands: QualityBand[];
+  /** Reparto de cada componente (por encima / en la media / por debajo; suman 100). Sin datos del componente, no sale. */
+  components: QualityComponent[];
+};
+
+const COMPONENT_LABEL: Record<QualityComponent['key'], string> = { predictedCtr: 'CTR esperado', creative: 'Relevancia del anuncio', postClick: 'Experiencia en la página' };
+
+export function qualityCard(rows: PanelQualityRow[]): QualityCard {
+  const withQs = rows.filter((r): r is PanelQualityRow & { qs: number } => r.qs != null && Number.isFinite(r.qs));
+  const byImpressions = withQs.some((r) => r.impressions > 0);
+  const w = (r: PanelQualityRow) => (byImpressions ? Math.max(0, r.impressions) : 1);
+  const weight = withQs.reduce((s, r) => s + w(r), 0);
+  const avg = weight > 0 ? Math.round((withQs.reduce((s, r) => s + r.qs * w(r), 0) / weight) * 10) / 10 : null;
+  const band = (lo: number, hi: number) => withQs.filter((r) => r.qs >= lo && r.qs <= hi);
+  const groups = [band(1, 3), band(4, 6), band(7, 10)];
+  const pcts = percentShares(groups.map((g) => g.reduce((s, r) => s + w(r), 0)));
+  const bands: QualityBand[] = [
+    { key: 'bajo', label: '1 a 3', pct: pcts[0], keywords: groups[0].length },
+    { key: 'medio', label: '4 a 6', pct: pcts[1], keywords: groups[1].length },
+    { key: 'alto', label: '7 a 10', pct: pcts[2], keywords: groups[2].length }
+  ];
+  const components: QualityComponent[] = [];
+  for (const key of ['predictedCtr', 'creative', 'postClick'] as const) {
+    const sum = (v: string) => withQs.filter((r) => r[key] === v).reduce((s, r) => s + w(r), 0);
+    const [above, average, below] = percentShares([sum('ABOVE_AVERAGE'), sum('AVERAGE'), sum('BELOW_AVERAGE')]);
+    if (above + average + below === 100) components.push({ key, label: COMPONENT_LABEL[key], above, average, below });
+  }
+  return { avg, withQs: withQs.length, total: rows.length, byImpressions, bands, components };
+}
+
+// --- Páginas de destino --------------------------------------------------------------------------------------------------
+
+export type LandingProblem = { url: string; cost7d: number; reason: string };
+export type LandingCard = {
+  /** URL con gasto que la herramienta vigila. */
+  watched: number;
+  /** De ellas, las que se han podido comprobar (respondieron bien o mal). */
+  checked: number;
+  problems: LandingProblem[];
+  /** Fallaron una vez: se confirma en la siguiente comprobación (aún no es «problema»). */
+  toConfirm: number;
+  /** Respondieron con un bloqueo a robots (403, 429…): no se sabe. */
+  unverifiable: number;
+  /** Aún sin ninguna comprobación. */
+  pending: number;
+};
+
+/** Mismos criterios que las reglas del módulo: caída = 2 fallos seguidos; formulario = 2 comprobaciones seguidas sin él. */
+export function landingCard(rows: PanelLanding[]): LandingCard {
+  const problems: LandingProblem[] = [];
+  let checked = 0;
+  let toConfirm = 0;
+  let unverifiable = 0;
+  let pending = 0;
+  for (const l of rows) {
+    if (!l.checkedAt) {
+      pending++;
+      continue;
+    }
+    if (l.ok === null) {
+      unverifiable++;
+      continue;
+    }
+    checked++;
+    if (l.ok === false) {
+      if (l.failures >= 2) problems.push({ url: l.url, cost7d: l.cost7d, reason: `no responde${l.status ? ` (${l.status})` : ''}` });
+      else toConfirm++;
+    } else if (l.formFailures >= 2 && l.formStatus === 'sin_formulario') problems.push({ url: l.url, cost7d: l.cost7d, reason: 'carga, pero ya no tiene formulario' });
+    else if (l.formFailures >= 2 && l.formStatus === 'con_formulario' && l.endpointOk === false) problems.push({ url: l.url, cost7d: l.cost7d, reason: 'el destino del formulario no responde' });
+  }
+  problems.sort((a, b) => b.cost7d - a.cost7d || a.url.localeCompare(b.url));
+  return { watched: rows.length, checked, problems, toConfirm, unverifiable, pending };
+}
+
+// --- Ideas rápidas -------------------------------------------------------------------------------------------------------
+
+export type QuickIdea = { key: 'convierten' | 'gasto_sin_conversiones' | 'calidad_baja'; text: string; /** Parte señalada (0-100) para la barra. */ pct: number; /** Qué mide la barra, para su texto alternativo. */ barLabel: string; tone: Tone };
+
+/**
+ * Frases por reglas (sin IA) sobre las palabras clave de los últimos 30 días. Solo se dice lo que hay datos para afirmar:
+ * sin palabras con gasto no hay frases de gasto; sin ninguna palabra con nota, no hay frase del nivel de calidad.
+ */
+export function quickIdeas(rows: PanelKeyword[] | null, currency?: string | null): QuickIdea[] {
+  if (!rows) return [];
+  const out: QuickIdea[] = [];
+  const spending = rows.filter((r) => r.cost > 0);
+  const totalCost = spending.reduce((s, r) => s + r.cost, 0);
+  if (spending.length > 0) {
+    const converting = spending.filter((r) => r.conversions > 0).length;
+    const pct = Math.round((converting / spending.length) * 100);
+    out.push({
+      key: 'convierten',
+      text:
+        spending.length === 1
+          ? `La única palabra clave con gasto ${converting === 1 ? 'ha' : 'no ha'} traído conversiones en 30 días.`
+          : converting === 0
+            ? `Ninguna de las ${num(spending.length, 0)} palabras clave con gasto ha traído conversiones en 30 días.`
+            : `${converting === 1 ? 'Solo 1' : num(converting, 0)} de ${num(spending.length, 0)} palabras clave con gasto ${converting === 1 ? 'ha' : 'han'} traído conversiones en 30 días.`,
+      pct,
+      barLabel: `${pct} % de las palabras clave con gasto han traído conversiones`,
+      tone: converting === 0 ? 'bad' : 'neutral'
+    });
+    const wasted = spending.filter((r) => r.conversions <= 0).reduce((s, r) => s + r.cost, 0);
+    const wPct = Math.round((wasted / totalCost) * 100);
+    out.push({
+      key: 'gasto_sin_conversiones',
+      text: wasted === 0 ? 'Todo el gasto en palabras clave de 30 días fue a palabras que trajeron alguna conversión.' : `El ${wPct} % del gasto en palabras clave (${money(wasted, currency)} de ${money(totalCost, currency)}) fue a palabras sin conversiones en 30 días.`,
+      pct: wPct,
+      barLabel: `${wPct} % del gasto en palabras clave fue a palabras sin conversiones`,
+      tone: wasted === 0 ? 'good' : wPct >= 50 ? 'bad' : wPct >= 25 ? 'warn' : 'neutral'
+    });
+  }
+  const withQs = rows.filter((r) => r.qs != null);
+  if (withQs.length > 0) {
+    const low = withQs.filter((r) => r.qs! <= 3).length;
+    const pct = Math.round((low / withQs.length) * 100);
+    out.push({
+      key: 'calidad_baja',
+      text:
+        withQs.length === 1
+          ? `La única palabra con nota ${low === 1 ? 'tiene' : 'no tiene'} un nivel de calidad de 3 o menos.`
+          : low === 0
+            ? `Ninguna de las ${num(withQs.length, 0)} palabras con nota tiene un nivel de calidad de 3 o menos.`
+            : `${num(low, 0)} de ${num(withQs.length, 0)} palabras con nota ${low === 1 ? 'tiene' : 'tienen'} un nivel de calidad de 3 o menos.`,
+      pct,
+      barLabel: `${pct} % de las palabras con nota tienen un nivel de calidad de 3 o menos`,
+      tone: low === 0 ? 'good' : 'warn'
+    });
+  }
+  return out;
+}
