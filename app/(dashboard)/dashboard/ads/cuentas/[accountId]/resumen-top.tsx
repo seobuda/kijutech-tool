@@ -1,6 +1,6 @@
 // Rediseño Ads · E3 (docs/ads/REDISENO-ADS.md §9): parte superior del Resumen de la cuenta, para entender la cuenta en 10
 // segundos. (1) «En pocas palabras»: lo que va bien, lo que falla y qué hacer, por reglas (lib/ads/brief-rules.ts, sin IA).
-// (2) Tira de cifras de los últimos 30 días cerrados frente a los 30 anteriores, con mini gráfico; solo los resultados se
+// (2) Tira de 8 cifras (desde el 4 dic, con clics y CPC medio) de los últimos 30 días cerrados frente a los 30 anteriores, con mini gráfico; solo los resultados se
 // colorean (lib/ads/metric-rules.ts). (3) El gráfico diario de Datos (se reutiliza), con los días con cambios marcados.
 // Presentación pura: recibe los datos ya calculados (la página hace las consultas y el permiso).
 import Link from 'next/link';
@@ -35,7 +35,7 @@ export function ResumenTop({ d, v }: { d: AccountDetail; v: DatosView | null }) 
   // sumables), ni en las tarjetas ni en las frases.
   const gap = Boolean(v && (v.totals.daysGap > 0 || (v.prevTotals?.daysGap ?? 0) > 0));
   const withheld = (_k: string) => gap;
-  const series = (k: 'cost' | 'conversions' | 'cpl' | 'convRate' | 'ctr' | 'share') => v?.days.map((x) => (x.m ? (x.m[k] ?? null) : null)) ?? [];
+  const series = (k: 'cost' | 'conversions' | 'cpl' | 'convRate' | 'ctr' | 'share' | 'clicks' | 'cpc') => v?.days.map((x) => (x.m ? (x.m[k] ?? null) : null)) ?? [];
   // Los 2 últimos días aún pueden recibir conversiones (retraso): se dibujan punteados.
   const immature = v ? Math.max(0, v.days.length - 2) : undefined;
   const live = d.findings.filter((f) => f.status === 'abierto');
@@ -102,7 +102,7 @@ export function ResumenTop({ d, v }: { d: AccountDetail; v: DatosView | null }) 
       </div>
 
       {v && t ? (
-        <MetricStrip>
+        <MetricStrip cols={8}>
           <MetricCard def={METRICS.cost} value={t.cost} prev={p?.cost ?? null} withheld={withheld('cost')} series={series('cost')} currency={cur} note={r && r.paceRatio !== null && r.reference ? `Mes: ${r.paceRatio >= 1 ? '+' : '−'}${Math.abs(Math.round((r.paceRatio - 1) * 100))} % de ritmo frente a ${r.reference.mode === 'acuerdo' ? 'lo acordado' : 'los presupuestos'}` : undefined} />
           <MetricCard def={METRICS.conversions} value={t.conversions} prev={p?.conversions ?? null} withheld={withheld('conversions')} series={series('conversions')} immatureFrom={immature} why={whyHref('conversiones')} />
           <MetricCard
@@ -120,6 +120,9 @@ export function ResumenTop({ d, v }: { d: AccountDetail; v: DatosView | null }) 
             target={target ? `${target.kind === 'linea_base' ? 'línea base' : target.kind === 'provisional' ? 'objetivo provisional' : 'objetivo'} ${money(target.value, cur)}` : 'sin objetivo'}
           />
           <MetricCard def={METRICS.convRate} value={t.convRate} prev={p?.convRate ?? null} base={p?.clicks ?? null} withheld={withheld('convRate')} series={series('convRate')} immatureFrom={immature} />
+          {/* 4 dic (panel de la cuenta): clics y CPC medio, de diagnóstico (neutros, sin color). */}
+          <MetricCard def={METRICS.clicks} value={t.clicks} prev={p?.clicks ?? null} withheld={withheld('clicks')} series={series('clicks')} />
+          <MetricCard def={METRICS.cpc} value={t.cpc} prev={p?.cpc ?? null} withheld={withheld('cpc')} series={series('cpc')} currency={cur} />
           <MetricCard def={METRICS.ctr} value={t.ctr} prev={p?.ctr ?? null} withheld={withheld('ctr')} series={series('ctr')} />
           <MetricCard def={METRICS.impressionShare} value={t.share} prev={p?.share ?? null} withheld={withheld('share')} note={t.budgetLost != null || t.rankLost != null ? 'ver «Sale en» más abajo' : undefined} />
         </MetricStrip>

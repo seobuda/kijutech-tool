@@ -92,10 +92,10 @@ export function MetricCard({
  * Tira de tarjetas como una sola pieza: rejilla que se adapta al ancho de su contenedor (consultas de contenedor), sin los
  * separadores rotos de un flex-wrap.
  */
-export function MetricStrip({ children, className }: { children: React.ReactNode; className?: string }) {
+export function MetricStrip({ children, className, cols = 6 }: { children: React.ReactNode; className?: string; /** Tarjetas de la tira: 6 (2 · 3 · 6 por fila) u 8 (2 · 4 · 8, sin huecos). */ cols?: 6 | 8 }) {
   return (
     <div className={cn('@container rounded-xl border bg-card', className)}>
-      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-border/70 @md:grid-cols-3 @3xl:grid-cols-6 [&>*]:bg-card">{children}</div>
+      <div className={cn('grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-border/70 [&>*]:bg-card', cols === 8 ? '@xl:grid-cols-4 @7xl:grid-cols-8' : '@md:grid-cols-3 @3xl:grid-cols-6')}>{children}</div>
     </div>
   );
 }

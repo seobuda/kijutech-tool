@@ -329,6 +329,36 @@ describe('Google Ads · cada vista se pinta con admin, editor y lector (CA3) y s
     expect(parseVista(HOY_VISTAS, 'tecnico', { isAdmin: false })).toBe('hacer');
   });
 
+  // Panel de la cuenta (4 dic 2026): la carga de verdad contra la base, en todas las cuentas simuladas y en una vacía.
+  it('Cuenta · panel de la cuenta: todas las lecturas responden, se pinta, y otro tenant no ve nada de la cuenta', async () => {
+    const { accountDetail } = await import('@/lib/ads/views');
+    const { resumenPanel } = await import('@/lib/ads/resumen-panel');
+    const { ResumenPanel } = await import('@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/resumen-panel');
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      for (const [tenant, acc] of [...accountIds.map((a) => [tid, a] as const), [tidEmpty, emptyAccount] as const]) {
+        const d = await accountDetail(tenant, acc);
+        const p = await resumenPanel(tenant, acc, new Date());
+        for (const k of ['keywords', 'segments', 'why', 'changes', 'audit', 'quality', 'landings'] as const) expect(p[k], `${d!.account.name}: ${k}`).not.toBeNull();
+        const html = renderToStaticMarkup(createElement(ResumenPanel, { d: d!, p }));
+        expect(html.match(/<section/g)?.length, d!.account.name).toBe(11);
+        expect(html).not.toContain('No se pudo cargar');
+      }
+      expect(errors.mock.calls.filter((c) => String(c[0]).includes('panel de la cuenta'))).toEqual([]);
+      // Aislamiento: con el tenant equivocado no sale ni una fila de la cuenta (lo reutilizado da null; lo propio, vacío).
+      const other = await resumenPanel(tidEmpty, accountIds[0], new Date());
+      expect(other.keywords).toBeNull();
+      expect(other.segments).toBeNull();
+      expect(other.why).toBeNull();
+      expect(other.audit).toBeNull();
+      expect(other.changes).toEqual([]);
+      expect(other.quality).toEqual({ day: null, rows: [] });
+      expect(other.landings).toEqual([]);
+    } finally {
+      errors.mockRestore();
+    }
+  }, 120_000);
+
   it.each(Object.keys(ROLES) as Role[])('Cuenta · Resumen (Estado y Revisión) y cabecera con %s, en todas las cuentas simuladas y en una vacía', async (role) => {
     const r = ROLES[role];
     const { accountDetail } = await import('@/lib/ads/views');

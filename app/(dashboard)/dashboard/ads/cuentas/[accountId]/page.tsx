@@ -17,6 +17,8 @@ import { ViewTabs } from '../../view-tabs';
 import { OpenFoldOnHash } from './account-actions';
 import { EstadoView } from './estado-view';
 import { ResumenTop } from './resumen-top';
+import { ResumenPanel } from './resumen-panel';
+import { resumenPanel } from '@/lib/ads/resumen-panel';
 import { datosView } from '@/lib/ads/datos-views';
 import { RevisionView } from './revision-view';
 
@@ -27,6 +29,7 @@ const TZ = 'Europe/Madrid';
 // Google Ads · Cuenta · Resumen (diseño §2 y §7; U7, U12, U14, U16; piloto PA-PRES-01 del 1 dic 2026). Dos vistas con
 // `?vista=` (lib/ads/vistas.ts), cada una con su pregunta y solo sus datos:
 //  - «Estado» (por defecto): cifras y acuerdo, hallazgos abiertos, campañas (las reglas van arriba, en «Vigilancia de la cuenta»).
+//    Desde el 4 dic lleva en medio el «panel de la cuenta» (resumen-panel.tsx; docs/ads/REFERENCIA-PANEL-2026-12-04.md).
 //  - «Revisión»: el guion de 7 puntos el día de la revisión (1-3, 4 auditoría, 5 margen, 6 después del clic, 6 y 7 cierre).
 // Volver a la tira única de antes es pintar las dos vistas seguidas (reversible). Las anclas del índice antiguo llevan a su
 // vista (OpenFoldOnHash). La cabecera de la cuenta vive en el layout. Sin llamadas a Google.
@@ -53,12 +56,17 @@ export default async function AdsAccountPage({ params, searchParams }: { params:
     // Solo lo de «Estado»: ni auditoría, ni margen, ni guion, ni señales (I2).
     // Rediseño E3: la parte de arriba (en pocas palabras, cifras de 30 días, día a día) lee lo mismo que Datos. Si falla,
     // no sale y el resto de la vista sigue (nunca tumba la ficha).
-    const [visibility, golden, closes, datos] = await Promise.all([
+    // Panel de la cuenta (4 dic): las tarjetas bajo el gráfico. Cada lectura va aislada dentro de `resumenPanel`.
+    const [visibility, golden, closes, datos, panel] = await Promise.all([
       visibilityView(user.tenantId, accountId, now),
       listGoldenCases(user.tenantId, { accountId, limit: 20 }),
       d.goal ? listCloses(user.tenantId, accountId, 3) : Promise.resolve([]),
       datosView(user.tenantId, accountId, { p: '30' }, now).catch((e) => {
         console.error('[ads] resumen: datos de 30 días:', e instanceof Error ? e.message : e);
+        return null;
+      }),
+      resumenPanel(user.tenantId, accountId, now).catch((e) => {
+        console.error('[ads] resumen: panel de la cuenta:', e instanceof Error ? e.message : e);
         return null;
       })
     ]);
@@ -66,6 +74,7 @@ export default async function AdsAccountPage({ params, searchParams }: { params:
     body = (
       <>
         <ResumenTop d={d} v={datos} />
+        <ResumenPanel d={d} p={panel} />
         <EstadoView d={d} canEdit={canEdit} visibility={visibility} golden={golden} triggers={triggers} sampleAgreement={!d.goal && d.account.simulated && Boolean(SIM_AGREEMENTS[d.account.customerId])} />
       </>
     );
