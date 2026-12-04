@@ -675,7 +675,7 @@ export function RecommendationsPanel({ r, accountId, now }: { r: PanelRecommenda
   );
 }
 
-const QS_WORD: Record<Tone, string> ={ good: 'bueno', warn: 'normal', bad: 'pobre', neutral: '', none: '' };
+const QS_WORD: Record<Tone, string> = { good: 'bueno', warn: 'normal', bad: 'pobre', neutral: '', none: '' };
 const QS_BAND_BG = ['bg-destructive', 'bg-warning-strong', 'bg-success'];
 // Componentes: por encima de la media (verde), en la media (gris) y por debajo (rojo), con su porcentaje escrito.
 const QS_COMPONENT_BG = ['bg-success', 'bg-muted-foreground', 'bg-destructive'];

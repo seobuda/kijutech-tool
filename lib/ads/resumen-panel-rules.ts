@@ -305,7 +305,7 @@ export function pmaxChannels(rows: PanelPmaxRow[]): PmaxCard {
   const byCost = totals.cost > 0;
   const mixed = rows.filter((r) => r.network === MIXED_NETWORK).reduce(add, zero);
   const share = byCost ? mixed.cost / totals.cost : mixed.impressions / totals.impressions;
-  if (share >= PMAX_MIXED_SHARE) return { kind: 'mixto', totals, mixedPct: Math.min(100, Math.round(share * 100)), byCost };
+  if (share >= PMAX_MIXED_SHARE) return { kind: 'mixto', totals, mixedPct: Math.min(100, Math.floor(share * 100 + 1e-9)), byCost };
   const known = new Map<string, PmaxTotals>();
   const unknown = new Map<string, PmaxTotals>();
   for (const r of rows) {
@@ -325,7 +325,7 @@ export function pmaxChannels(rows: PanelPmaxRow[]): PmaxCard {
     totals,
     parts: list.map((x, i) => ({ label: x.name, known: x.known, cost: x.cost, impressions: x.impressions, conversions: x.conversions, pct: { cost: pct.cost[i], impressions: pct.impressions[i], conversions: pct.conversions[i] } })),
     unknown: unknownList.map(({ name, ...v }) => ({ network: name, ...v })),
-    mixedPct: share > 0 ? Math.max(1, Math.round(share * 100)) : null,
+    mixedPct: share > 0 ? Math.max(1, Math.floor(share * 100 + 1e-9)) : null,
     byCost
   };
 }
