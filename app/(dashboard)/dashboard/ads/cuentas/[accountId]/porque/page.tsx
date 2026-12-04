@@ -34,7 +34,7 @@ export default async function AdsWhyPage({ params, searchParams }: { params: Pro
   const pq = { ...periodQuery(sp, 30), comparar: undefined };
   const data = await whyData(user.tenantId, accountId, metric, 30, new Date(), pq);
   if (!data) notFound();
-  const { cur, prev, gap, view, periodLabel } = data;
+  const { cur, prev, gap, view, periodLabel, tooRecent } = data;
   // Bloque 3 (3 dic): también por dispositivo y red y por palabra clave (si hay datos de los dos periodos). Un fallo aquí
   // no tumba la página: se enseña lo de campañas.
   const dims = view
@@ -60,15 +60,17 @@ export default async function AdsWhyPage({ params, searchParams }: { params: Pro
         </nav>
       </div>
       <PeriodPicker
-        period={{ ...asked, from: cur.period.from, to: cur.period.to, days: cur.period.days, prevFrom: cur.period.prevFrom, prevTo: cur.period.prevTo, compare: true }}
+        period={tooRecent ? { ...asked, compare: true } : { ...asked, from: cur.period.from, to: cur.period.to, days: cur.period.days, prevFrom: cur.period.prevFrom, prevTo: cur.period.prevTo, compare: true }}
         today={cur.today}
         compare={false}
-        note={`frente a ${fmtDay(cur.period.prevFrom)} → ${fmtDay(cur.period.prevTo)} · sin los 2 últimos días, que aún reciben conversiones`}
+        note={tooRecent ? 'demasiado reciente para explicarlo' : `frente a ${fmtDay(cur.period.prevFrom)} → ${fmtDay(cur.period.prevTo)} · sin los 2 últimos días, que aún reciben conversiones`}
       />
 
       {!view ? (
         <p className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">
-          {gap
+          {tooRecent
+            ? 'El periodo elegido solo tiene días de los 2 últimos, que aún reciben conversiones: todavía no se puede explicar qué ha cambiado. Elige un periodo más largo o vuelve en un par de días. '
+            : gap
             ? 'Hay días sin datos o en curso en uno de los dos periodos: la comparación saldría falseada. '
             : 'No hay cifras de los dos periodos para comparar. '}
           <Link href={datosHref(accountId, { from: cur.period.from, to: cur.period.to })} className="text-brand hover:underline">

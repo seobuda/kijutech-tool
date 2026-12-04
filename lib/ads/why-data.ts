@@ -21,6 +21,9 @@ export type WhyData = {
   /** Hay días sin datos o en curso en uno de los dos periodos: no se compara. */
   gap: boolean;
   view: WhyView | null;
+  /** Revisor (4 dic): el periodo pedido cae entero en los días que aún reciben conversiones (p. ej. «este mes» el día 2):
+   *  no hay nada maduro que explicar. `cur` es solo el marco de la pantalla; no se enseña como si fuera el periodo. */
+  tooRecent?: boolean;
 };
 
 const totalsOf = (m: { cost: number; impressions: number; clicks: number; conversions: number; share: number | null } | null): WhyTotals | null =>
@@ -43,6 +46,7 @@ export async function whyData(tenantId: string, accountId: string, metric: WhyMe
   const from = fixed ? (fixed.from > to ? to : fixed.from) : addDays(to, -(days - 1));
   if (fixed) days = Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000) + 1;
   const trimmed = Boolean(fixed && fixed.to > limit);
+  const tooRecent = Boolean(fixed && fixed.from > limit);
   const cur = await datosView(tenantId, accountId, { desde: from, hasta: to, vista: 'campanas' }, now);
   if (!cur) return null;
   // El periodo anterior, por campaña: misma vista con las fechas del anterior y sin comparación.
@@ -55,7 +59,9 @@ export async function whyData(tenantId: string, accountId: string, metric: WhyMe
   const a = totalsOf(cur.totals.m);
   const b = totalsOf(cur.prevTotals?.m ?? null);
   const gap = cur.totals.daysGap > 0 || (cur.prevTotals?.daysGap ?? 0) > 0;
-  const periodLabel = fixed
+  const periodLabel = tooRecent
+    ? `el periodo elegido (solo tiene días de los ${WHY_IMMATURE_DAYS} últimos, que aún reciben conversiones: todavía no se puede explicar)`
+    : fixed
     ? `${days === 1 ? `el ${fmtDay(from)}` : `del ${fmtDay(from)} al ${fmtDay(to)}`} frente a ${days === 1 ? 'el día anterior' : `los ${days} días anteriores`}${trimmed ? ` (sin los ${WHY_IMMATURE_DAYS} últimos días, que aún reciben conversiones)` : ''}`
     : `los ${days} días hasta el ${fmtDay(to)} frente a los ${days} anteriores (sin los ${WHY_IMMATURE_DAYS} últimos, que aún reciben conversiones)`;
 
@@ -71,6 +77,7 @@ export async function whyData(tenantId: string, accountId: string, metric: WhyMe
   const noShare = (t: WhyTotals | null) => (t && mixed ? { ...t, share: null } : t);
   const a2 = noShare(a);
   const b2 = noShare(b);
+  if (tooRecent) return { cur, prev: null, days, periodLabel, gap: true, view: null, tooRecent: true };
   const view = a2 && b2 && !gap ? whyExplain(metric, b2, a2, prev ? camps : [], { currency: cur.currency, periodLabel }) : null;
   return { cur, prev, days, periodLabel, gap, view };
 }

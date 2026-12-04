@@ -120,6 +120,8 @@ async function segments(tenantId: string, accountId: string, r: Range, cursor: D
 async function why(tenantId: string, accountId: string, now: Date, periodQ?: PeriodQuery): Promise<PanelWhy | null> {
   const w = await whyData(tenantId, accountId, 'conversiones', PANEL_DAYS, now, periodQ);
   if (!w) return null;
+  // Periodo demasiado reciente: sin campañas ni cadena (la tarjeta dice el motivo con su rótulo), nunca cifras de otro día.
+  if (w.tooRecent) return { periodLabel: w.periodLabel, gap: true, hasPrev: false, campaigns: [], chain: null, headline: null };
   const period = (m: { cost: number; conversions: number } | null | undefined) => (m ? { cost: m.cost, conversions: m.conversions } : null);
   const before = new Map((w.prev?.byCampaign ?? []).map((c) => [c.nativeId, c]));
   const after = new Map((w.cur.byCampaign ?? []).map((c) => [c.nativeId, c]));
