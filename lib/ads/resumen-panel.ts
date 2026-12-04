@@ -2,29 +2,46 @@ import 'server-only';
 // Google Ads · Resumen de la cuenta · «panel de la cuenta» (4 dic 2026; docs/ads/REFERENCIA-PANEL-2026-12-04.md): la carga
 // de datos de las tarjetas del panel. Función interna (no es una acción): la página ya comprobó el permiso «view».
 //  - Sin consultas a Google, sin IA y sin escribir nada: solo lee lo que ya se descarga.
-//  - Todas las lecturas van en paralelo y CADA UNA con su `.catch`: si una falla, su tarjeta dice «No se pudo cargar» y
-//    las demás se pintan (decisión §3 del documento). El detalle del fallo va al registro, no a la pantalla.
-//  - Todas las consultas propias filtran por `tenantId` y `accountId`; las reutilizadas (perfView, whyData, auditView) ya
-//    lo hacen.
+//  - Las lecturas van en paralelo y CADA UNA con su `.catch`: si una falla, su tarjeta dice «No se pudo cargar» y las
+//    demás se pintan (decisión §3 del documento). El detalle del fallo va al registro, no a la pantalla.
+//  - Todas las consultas filtran por `tenantId` y `accountId`.
+//  - Ligera a propósito (revisor, 4 dic): la vista Estado se abre muchas veces al día. Palabras clave y dispositivos van con
+//    UNA consulta agregada cada una (no con `perfView`, que lee todas las entidades y sus fotos), los nombres solo de las
+//    palabras que se enseñan, el cursor de la descarga se lee una vez para las dos, y de la auditoría solo sus controles
+//    (no `auditView`, que además lee ficha, ajustes, usuarios e historial). Lo único que se reutiliza entero es `whyData`,
+//    porque la tarjeta de campañas y el mini «¿por qué?» deben decir lo mismo que la página «¿por qué?».
 // El cálculo (top 5, repartos, cambios, ideas rápidas) vive en lib/ads/resumen-panel-rules.ts, puro y con pruebas.
-import { and, desc, eq, gte, max, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, lte, max, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { adsChangeEvents, adsLandingUrls, adsQualityDaily } from '@/lib/db/schema';
-import { auditView } from '@/lib/ads/audit-views';
-import { perfView } from '@/lib/ads/perf-views';
-import { getAccount } from '@/lib/ads/store';
+import { adsCampaigns, adsChangeEvents, adsDailyKeyword, adsDailySegment, adsDetailEntity, adsLandingUrls, adsQualityDaily } from '@/lib/db/schema';
+import { CONTROL_INFO, type AuditControl, type AuditResponse, type AuditStatus } from '@/lib/ads/audit-labels';
+import { guionTop } from '@/lib/ads/audit-rules';
+import { currentAudit, listItems } from '@/lib/ads/audit-store';
+import { auditCounts } from '@/lib/ads/audit-views';
+import { effectiveDetailSince } from '@/lib/ads/perf-rules';
+import { addDays, zonedParts } from '@/lib/ads/rules';
+import { getAccount, getSyncState } from '@/lib/ads/store';
 import { whyData } from '@/lib/ads/why-data';
 import { DEVICE_LABEL, NETWORK_LABEL } from '@/lib/ads/why-dims';
-import type { PanelAudit, PanelCampaign, PanelChangeGroup, PanelKeywords, PanelLanding, PanelQuality, PanelSegments, PanelWhy, ResumenPanelData } from '@/lib/ads/resumen-panel-rules';
+import { topKeywords, type PanelAudit, type PanelCampaign, type PanelChangeGroup, type PanelKeyword, type PanelKeywords, type PanelLanding, type PanelQuality, type PanelSegments, type PanelWhy, type ResumenPanelData } from '@/lib/ads/resumen-panel-rules';
 
-/** Días de las tarjetas (los mismos 30 de la tira de cifras y del «¿por qué?»). */
+/**
+ * Días de cada tarjeta. OJO, no todas miran la misma ventana:
+ *  - palabras clave, dispositivos y redes, e ideas rápidas: los últimos 30 días CERRADOS (hasta ayer), como la tira de cifras;
+ *  - campañas frente al periodo anterior y mini «¿por qué?»: 30 días que acaban 2 días antes (hoy − 3), como la página
+ *    «¿por qué?», porque los 2 últimos días aún reciben conversiones. La tarjeta escribe siempre su periodo exacto;
+ *  - cambios en la cuenta: los últimos 30 días naturales hasta ahora.
+ */
 export const PANEL_DAYS = 30;
+
+type Range = { from: string; to: string };
+/** Cursor de la descarga de «métricas» (lo que usa Rendimiento para saber desde cuándo y hasta cuándo hay detalle). */
+type DetailCursor = { detail?: { since?: string | null; segmentSince?: string | null; lastOk?: Record<string, string> }; backfillSince?: string | null };
 
 const n = (v: unknown) => {
   const x = Number(v);
   return Number.isFinite(x) ? x : 0;
 };
-const nOrNull = (v: unknown) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 
 /** Una lectura aislada: si falla, null y el detalle al registro (la tarjeta dirá «No se pudo cargar»). */
 function safe<T>(what: string, p: Promise<T>): Promise<T | null> {
@@ -34,31 +51,63 @@ function safe<T>(what: string, p: Promise<T>): Promise<T | null> {
   });
 }
 
-async function keywords(tenantId: string, accountId: string, now: Date): Promise<PanelKeywords | null> {
-  const v = await perfView(tenantId, accountId, { level: 'palabras', days: PANEL_DAYS }, now);
-  if (!v) return null;
+/** Suma por palabra clave en el periodo (una consulta) y el nombre solo de las que se enseñan (otra, pequeña). */
+async function keywords(tenantId: string, accountId: string, r: Range, cursor: DetailCursor): Promise<PanelKeywords> {
+  const lastOk = cursor.detail?.lastOk?.palabra ?? null;
+  if (!cursor.detail?.since || !lastOk) {
+    // Sin detalle todavía: ¿es que no ha llegado, o que la cuenta no tiene Búsqueda? (misma regla que Rendimiento).
+    const camps = await db.select({ channel: adsCampaigns.channelType, status: adsCampaigns.status }).from(adsCampaigns).where(and(eq(adsCampaigns.tenantId, tenantId), eq(adsCampaigns.accountId, accountId)));
+    const hasSearch = camps.some((c) => c.channel === 'SEARCH' && c.status !== 'REMOVED');
+    return { state: hasSearch || !camps.length ? 'sin_descargar' : 'solo_pmax', rows: [], from: r.from, to: r.to, coverageFrom: null, lastDay: null };
+  }
+  const since = effectiveDetailSince(cursor) ?? cursor.detail.since;
+  const agg = await db
+    .select({ g: adsDailyKeyword.adGroupNativeId, e: adsDailyKeyword.criterionId, clicks: sql<string>`coalesce(sum(${adsDailyKeyword.clicks}), 0)`, cost: sql<string>`coalesce(sum(${adsDailyKeyword.cost}), 0)`, conversions: sql<string>`coalesce(sum(${adsDailyKeyword.conversions}), 0)` })
+    .from(adsDailyKeyword)
+    .where(and(eq(adsDailyKeyword.tenantId, tenantId), eq(adsDailyKeyword.accountId, accountId), gte(adsDailyKeyword.day, r.from), lte(adsDailyKeyword.day, r.to)))
+    .groupBy(adsDailyKeyword.adGroupNativeId, adsDailyKeyword.criterionId);
+  const rows: (PanelKeyword & { g: string; e: string })[] = agg.map((x) => {
+    const cost = n(x.cost);
+    const conversions = n(x.conversions);
+    return { g: x.g, e: x.e, id: `${x.g}|${x.e}`, name: '', cost, clicks: n(x.clicks), conversions, cpl: conversions > 0 ? cost / conversions : null };
+  });
+  const shown = new Set(topKeywords(rows).items.map((t) => t.id));
+  const wanted = rows.filter((x) => shown.has(x.id));
+  const names = wanted.length
+    ? new Map(
+        (
+          await db
+            .select({ g: adsDetailEntity.adGroupNativeId, e: adsDetailEntity.entityId, name: adsDetailEntity.name })
+            .from(adsDetailEntity)
+            .where(and(eq(adsDetailEntity.tenantId, tenantId), eq(adsDetailEntity.accountId, accountId), eq(adsDetailEntity.level, 'palabra'), or(...wanted.map((x) => and(eq(adsDetailEntity.adGroupNativeId, x.g), eq(adsDetailEntity.entityId, x.e))))))
+        ).map((x) => [`${x.g}|${x.e}`, x.name])
+      )
+    : new Map<string, string | null>();
   return {
-    state: v.state,
-    from: v.from,
-    to: v.to,
-    coverageFrom: v.coverageFrom,
-    lastDay: v.lastDay,
-    rows: v.rows.map((r) => ({ id: r.id, name: String(r.name ?? r.id), sub: String(r.sub ?? ''), cost: n(r.cost), clicks: n(r.clicks), conversions: n(r.conversions), cpl: nOrNull(r.cpl), qs: nOrNull(r.qs) }))
+    state: 'ok',
+    from: r.from,
+    to: r.to,
+    coverageFrom: since > r.from ? since : null,
+    lastDay: lastOk < r.to ? lastOk : null,
+    rows: rows.map(({ g: _g, e, ...k }) => ({ ...k, name: shown.has(k.id) ? (names.get(k.id) ?? `Palabra ${e}`) : '' }))
   };
 }
 
-async function segments(tenantId: string, accountId: string, now: Date): Promise<PanelSegments | null> {
-  const v = await perfView(tenantId, accountId, { level: 'dispositivos', days: PANEL_DAYS }, now);
-  if (!v) return null;
+/** Gasto e impresiones por dispositivo y red en el periodo (una consulta), ya rotulados en español. */
+async function segments(tenantId: string, accountId: string, r: Range, cursor: DetailCursor): Promise<PanelSegments> {
+  const since = cursor.detail?.segmentSince ?? null;
+  const last = cursor.detail?.lastOk?.segmento ?? null;
+  if (!since || !last) return { state: 'sin_descargar', rows: [], coverageFrom: null, lastDay: null };
+  const rows = await db
+    .select({ device: adsDailySegment.device, network: adsDailySegment.network, impressions: sql<string>`coalesce(sum(${adsDailySegment.impressions}), 0)`, cost: sql<string>`coalesce(sum(${adsDailySegment.cost}), 0)` })
+    .from(adsDailySegment)
+    .where(and(eq(adsDailySegment.tenantId, tenantId), eq(adsDailySegment.accountId, accountId), gte(adsDailySegment.day, r.from), lte(adsDailySegment.day, r.to)))
+    .groupBy(adsDailySegment.device, adsDailySegment.network);
   return {
-    state: v.state === 'ok' ? 'ok' : 'sin_descargar',
-    coverageFrom: v.coverageFrom,
-    lastDay: v.lastDay,
-    // El identificador de la fila es «DISPOSITIVO|RED» (perf-views.ts): se rotula aquí, en español.
-    rows: v.rows.map((r) => {
-      const [device, network] = r.id.split('|');
-      return { device: DEVICE_LABEL[device] ?? device, network: NETWORK_LABEL[network] ?? network, cost: n(r.cost), impressions: n(r.impressions) };
-    })
+    state: 'ok',
+    coverageFrom: since > r.from ? since : null,
+    lastDay: last < r.to ? last : null,
+    rows: rows.map((x) => ({ device: DEVICE_LABEL[x.device] ?? x.device, network: NETWORK_LABEL[x.network] ?? x.network, cost: n(x.cost), impressions: n(x.impressions) }))
   };
 }
 
@@ -89,10 +138,16 @@ async function changes(tenantId: string, accountId: string, now: Date): Promise<
   return rows.map((r) => ({ resourceType: r.resourceType, operation: r.operation, n: n(r.n) }));
 }
 
-async function audit(tenantId: string, accountId: string, now: Date): Promise<PanelAudit | null> {
-  const v = await auditView(tenantId, accountId, now);
-  if (!v) return null;
-  return { date: v.audit?.createdAt ?? null, counts: v.counts, top: v.top.map((i) => ({ id: i.id, label: i.label, title: i.title })) };
+/** La auditoría vigente y sus controles (dos consultas). El recuento y «los 3 del guion» son las reglas de siempre. */
+async function audit(tenantId: string, accountId: string): Promise<PanelAudit> {
+  const current = await currentAudit(tenantId, accountId);
+  if (!current) return { date: null, counts: auditCounts([]), top: [] };
+  const items = await listItems(tenantId, current.id);
+  // «regressedAt» solo cuenta si sigue mal (como en auditView).
+  const top = guionTop(
+    items.map((i) => ({ id: i.id, title: i.title, control: i.control, status: i.status as AuditStatus, needsConfirmation: i.needsConfirmation, exposure: i.exposure === null ? null : Number(i.exposure), regressedAt: i.regressedAt && i.status === 'mal' ? i.regressedAt : null, response: (i.response as AuditResponse | null) ?? null }))
+  );
+  return { date: current.createdAt.toISOString(), counts: auditCounts(items), top: top.map((i) => ({ id: i.id, label: CONTROL_INFO[i.control as AuditControl]?.label ?? i.control, title: i.title })) };
 }
 
 /** La foto más reciente del nivel de calidad (un día), con sus tres componentes. */
@@ -136,15 +191,22 @@ async function landings(tenantId: string, accountId: string): Promise<PanelLandi
  * la página (pertenece al tenant); aun así, todas las consultas llevan `tenantId`.
  */
 export async function resumenPanel(tenantId: string, accountId: string, now: Date = new Date()): Promise<ResumenPanelData> {
-  const [acc, kw, seg, w, ch, au, qs, lan] = await Promise.all([
+  // Lo común a varias tarjetas, una sola vez: la cuenta (zona horaria y moneda) y el cursor de la descarga de detalle.
+  const [acc, cur] = await Promise.all([
     safe('cuenta', getAccount(tenantId, accountId)),
-    safe('palabras clave', keywords(tenantId, accountId, now)),
-    safe('dispositivos y redes', segments(tenantId, accountId, now)),
+    safe('cursor de la descarga', getSyncState(tenantId, accountId, 'metricas').then((s) => ({ cursor: (s?.cursor ?? {}) as DetailCursor })))
+  ]);
+  const today = zonedParts(now, acc?.timeZone || 'Europe/Madrid').date;
+  const range: Range = { from: addDays(today, -PANEL_DAYS), to: addDays(today, -1) };
+  // Sin cursor no se sabe qué cubre el detalle: esas dos tarjetas dicen «No se pudo cargar» en vez de afirmar a medias.
+  const [kw, seg, w, ch, au, qs, lan] = await Promise.all([
+    safe('palabras clave', cur ? keywords(tenantId, accountId, range, cur.cursor) : Promise.resolve(null)),
+    safe('dispositivos y redes', cur ? segments(tenantId, accountId, range, cur.cursor) : Promise.resolve(null)),
     safe('cambio por campaña y «¿por qué?»', why(tenantId, accountId, now)),
     safe('cambios en la cuenta', changes(tenantId, accountId, now)),
-    safe('auditoría', audit(tenantId, accountId, now)),
+    safe('auditoría', audit(tenantId, accountId)),
     safe('nivel de calidad', quality(tenantId, accountId)),
     safe('páginas de destino', landings(tenantId, accountId))
   ]);
-  return { accountId, currency: acc?.currency ?? null, keywords: kw, segments: seg, why: w, changes: ch, audit: au, quality: qs, landings: lan };
+  return { accountId, now: now.toISOString(), currency: acc?.currency ?? null, keywords: kw, segments: seg, why: w, changes: ch, audit: au, quality: qs, landings: lan };
 }

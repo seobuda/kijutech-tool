@@ -12,7 +12,7 @@ import Link from 'next/link';
 import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { AccountDetail } from '@/lib/ads/views';
-import { day, money, num, plural } from '@/lib/ads/format';
+import { day, money, num, plural, when } from '@/lib/ads/format';
 import { formatMetric, qsTone, TONE_TEXT, type Tone } from '@/lib/ads/metric-rules';
 import { perfHref } from '@/lib/ads/perf-rules';
 import { mesHref, resumenHref } from '@/lib/ads/vistas';
@@ -73,7 +73,7 @@ function Bar({ pct, label, tone = 'neutral', className }: { pct: number; label: 
 function StackedBar({ parts, label, colors = PART_BG }: { parts: { label: string; pct: number }[]; label: string; colors?: string[] }) {
   return (
     <div role="img" aria-label={`${label}: ${parts.map((p) => `${p.label} ${p.pct} %`).join(', ')}`} className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted">
-      {parts.map((p, i) => (p.pct > 0 ? <span key={p.label} className={cn('h-full', colors[i % colors.length])} style={{ width: `${p.pct}%` }} /> : null))}
+      {parts.map((p, i) => (p.pct > 0 ? <span key={`${i}-${p.label}`} className={cn('h-full', colors[i % colors.length])} style={{ width: `${p.pct}%` }} /> : null))}
     </div>
   );
 }
@@ -90,7 +90,11 @@ function Change({ c, tone = 'neutral', what }: { c: PeriodChange | null; tone?: 
 }
 
 const TH = 'pb-1.5 text-left text-[11px] font-medium uppercase tracking-wide text-muted-foreground';
-const coverageNote = (k: { coverageFrom: string | null; lastDay: string | null }) => (k.coverageFrom ? `Solo hay detalle desde el ${day(k.coverageFrom)}: todavía no cubre los 30 días.` : k.lastDay ? `La última descarga buena de este detalle llega hasta el ${day(k.lastDay)}.` : null);
+/** Qué parte de los 30 días cubre el detalle: desde cuándo hay y hasta qué día llegó la última descarga buena (las dos si aplican). */
+export function coverageNote(k: { coverageFrom: string | null; lastDay: string | null }): string | null {
+  const parts = [k.coverageFrom ? `Solo hay detalle desde el ${day(k.coverageFrom)}: todavía no cubre los 30 días.` : null, k.lastDay ? `La última descarga buena de este detalle llega hasta el ${day(k.lastDay)}.` : null].filter(Boolean);
+  return parts.length ? parts.join(' ') : null;
+}
 
 // --- Dónde se va el dinero -----------------------------------------------------------------------------------------------
 
@@ -109,7 +113,9 @@ export function KeywordsCard({ k, accountId, currency }: { k: PanelKeywords | nu
       ) : k.state === 'solo_pmax' ? (
         <Empty>Esta cuenta no tiene campañas de Búsqueda, así que no hay palabras clave que enseñar.</Empty>
       ) : !top || top.items.length === 0 ? (
-        <Empty>Ninguna palabra clave ha gastado en los últimos 30 días.</Empty>
+        <Empty>
+          Ninguna palabra clave ha gastado en los últimos 30 días.{coverageNote(k) ? ` ${coverageNote(k)}` : ''}
+        </Empty>
       ) : (
         <>
           <table className="w-full text-sm">
@@ -205,8 +211,8 @@ export function CampaignChangesCard({ w, accountId, currency }: { w: PanelWhy | 
   return (
     <Panel
       title="Campañas: cambio frente al periodo anterior"
-      help="Cada campaña con gasto en alguno de los dos periodos: su gasto y sus conversiones, y cuánto han cambiado. Con menos de 10 conversiones antes, el cambio se da en unidades (un porcentaje engañaría). Solo se colorean las conversiones, y solo si el cambio supera lo normal."
-      footer={{ href: perfHref(accountId, 'campanas', 30), label: 'Ver campañas en Rendimiento' }}
+      help="Cada campaña con gasto en alguno de los dos periodos: su gasto y sus conversiones, y cuánto han cambiado. El periodo acaba 2 días antes que el de la tira de cifras (los 2 últimos días aún reciben conversiones), así que sus cifras no coinciden con las de arriba: es la misma ventana que la página «¿por qué?». Con menos de 10 conversiones antes, el cambio se da en unidades (un porcentaje engañaría). Solo se colorean las conversiones, y solo si el cambio supera lo normal."
+      footer={{ href: `/dashboard/ads/cuentas/${accountId}/porque?m=conversiones&p=30`, label: 'Ver el mismo periodo en «¿por qué?»' }}
     >
       {!w ? (
         <Unavailable />
@@ -240,7 +246,8 @@ export function CampaignChangesCard({ w, accountId, currency }: { w: PanelWhy | 
           </div>
           <Note>
             {rows.length > shown.length ? `Y ${plural(rows.length - shown.length, 'campaña')} más con menos gasto. ` : ''}
-            {compare ? `Compara ${w.periodLabel}.` : w.gap ? 'Hay días sin datos o en curso en alguno de los dos periodos: se enseñan las cifras, sin comparar.' : 'No se pudo leer el periodo anterior: se enseñan las cifras, sin comparar.'}
+            Periodo: {w.periodLabel}.
+            {compare ? '' : w.gap ? ' Hay días sin datos o en curso en alguno de los dos periodos: se enseñan las cifras, sin comparar.' : ' No se pudo leer el periodo anterior: se enseñan las cifras, sin comparar.'}
           </Note>
         </>
       )}
@@ -259,7 +266,9 @@ export function WhyMiniCard({ w, accountId, currency }: { w: PanelWhy | null; ac
       {!w ? (
         <Unavailable />
       ) : !result ? (
-        <Empty>{w.gap ? 'No se compara: hay días sin datos o en curso en alguno de los dos periodos.' : 'Aún no hay dos periodos completos de datos para explicar el cambio.'}</Empty>
+        <Empty>
+          {w.gap ? 'No se compara: hay días sin datos o en curso en alguno de los dos periodos.' : 'Aún no hay dos periodos completos de datos para explicar el cambio.'} Periodo: {w.periodLabel}.
+        </Empty>
       ) : (
         <>
           <p className="text-sm">
@@ -281,6 +290,7 @@ export function WhyMiniCard({ w, accountId, currency }: { w: PanelWhy | null; ac
             ))}
           </ul>
           {w.headline && <Note>{w.headline}</Note>}
+          <Note>Periodo: {w.periodLabel}.</Note>
         </>
       )}
     </Panel>
@@ -354,7 +364,7 @@ function SplitBody({ split, currency }: { split: SegmentSplit; currency: string 
         </thead>
         <tbody>
           {split.cost.map((p, i) => (
-            <tr key={p.label} className="border-t">
+            <tr key={`${i}-${p.label}`} className="border-t">
               <th scope="row" className="py-1 text-left font-normal">
                 <span className={cn('mr-2 inline-block size-2.5 rounded-sm align-baseline', PART_BG[i % PART_BG.length])} aria-hidden />
                 {p.label}
@@ -533,12 +543,13 @@ export function QualityPanel({ q, accountId }: { q: PanelQuality | null; account
 
 const shortUrl = (u: string) => u.replace(/^https?:\/\//i, '').replace(/\/$/, '');
 
-export function LandingPanel({ rows, accountId, currency }: { rows: PanelLanding[] | null; accountId: string; currency: string | null }) {
-  const c = rows ? landingCard(rows) : null;
+export function LandingPanel({ rows, accountId, currency, now }: { rows: PanelLanding[] | null; accountId: string; currency: string | null; /** Momento de la carga (ISO). */ now: string }) {
+  const c = rows ? landingCard(rows, now) : null;
+  const last = c?.lastCheckedAt ? `Última comprobación: ${when(c.lastCheckedAt, new Date(now))}${c.stale ? ' (hace más de 24 h: puede no ser el estado de ahora)' : ''}.` : null;
   return (
     <Panel
       title="Páginas de destino"
-      help="Las páginas a las que llevan los anuncios con gasto en los últimos 7 días. La herramienta las abre sola en horario de servicio: «con problema» = no responde en dos comprobaciones seguidas, o carga pero ha perdido el formulario. Las que bloquean a los robots no se pueden comprobar, y eso no es «bien»."
+      help="Las páginas a las que llevan los anuncios con gasto en los últimos 7 días. La herramienta las abre sola en horario de servicio: «con problema» = no responde en dos comprobaciones seguidas, o carga pero ha perdido el formulario. Una que falló una sola vez aún no es problema, pero tampoco está «bien». Las que bloquean a los robots no se pueden comprobar, y eso no es «bien»."
       footer={{ href: resumenHref(accountId, 'estado', 'reglas'), label: 'Ver la vigilancia de la cuenta' }}
     >
       {!c ? (
@@ -548,24 +559,18 @@ export function LandingPanel({ rows, accountId, currency }: { rows: PanelLanding
       ) : c.checked === 0 ? (
         <Empty>
           {c.pending > 0 ? `${plural(c.pending, 'página')} con gasto, aún sin comprobar: se comprueban solas en horario de servicio.` : `Ninguna de las ${plural(c.watched, 'página')} con gasto se ha podido comprobar (bloquean a los robots).`}
+          {last ? ` ${last}` : ''}
         </Empty>
       ) : (
         <>
           <p className="text-[26px] font-semibold leading-tight tabular-nums tracking-tight">
-            <span className={c.problems.length > 0 ? 'text-destructive' : 'text-success'}>{num(c.problems.length, 0)}</span>{' '}
+            <span className={c.tone === 'bad' ? 'text-destructive' : c.tone === 'good' ? 'text-success' : undefined}>{num(c.problems.length, 0)}</span>{' '}
             <span className="text-base font-medium text-muted-foreground">
               con problema de {plural(c.checked, 'comprobada')}
             </span>
           </p>
-          <Bar
-            pct={Math.round((c.problems.length / c.checked) * 100)}
-            tone={c.problems.length > 0 ? 'bad' : 'good'}
-            label={`${c.problems.length} de ${c.checked} páginas comprobadas tienen problema`}
-            className="mt-2"
-          />
-          {c.problems.length === 0 ? (
-            <p className="mt-2 text-sm text-success">Todas las comprobadas responden bien.</p>
-          ) : (
+          <Bar pct={Math.round((c.problems.length / c.checked) * 100)} tone={c.tone} label={`${c.problems.length} de ${c.checked} páginas comprobadas tienen problema`} className="mt-2" />
+          {c.problems.length > 0 ? (
             <ul className="mt-3 space-y-2 text-sm">
               {c.problems.slice(0, PANEL_LANDING_ROWS).map((p) => (
                 <li key={p.url} className="min-w-0">
@@ -575,44 +580,55 @@ export function LandingPanel({ rows, accountId, currency }: { rows: PanelLanding
                 </li>
               ))}
             </ul>
+          ) : c.toConfirm > 0 ? (
+            <p className="mt-2 text-sm">
+              {c.ok === 1 ? '1 responde bien' : `${num(c.ok, 0)} responden bien`}, {c.toConfirm === 1 ? '1 falló una vez' : `${num(c.toConfirm, 0)} fallaron una vez`} (se confirma en la siguiente comprobación).
+            </p>
+          ) : c.stale ? (
+            <p className="mt-2 text-sm">Todas las comprobadas respondían bien en la última comprobación.</p>
+          ) : (
+            <p className="mt-2 text-sm text-success">Todas las comprobadas responden bien.</p>
           )}
-          {(c.problems.length > PANEL_LANDING_ROWS || c.toConfirm > 0 || c.unverifiable > 0 || c.pending > 0) && (
-            <Note>
-              {[
-                c.problems.length > PANEL_LANDING_ROWS ? `y ${num(c.problems.length - PANEL_LANDING_ROWS, 0)} más con problema` : null,
-                c.toConfirm > 0 ? `${num(c.toConfirm, 0)} ${c.toConfirm === 1 ? 'falló' : 'fallaron'} una vez (se confirma en la siguiente comprobación)` : null,
-                c.unverifiable > 0 ? `${num(c.unverifiable, 0)} no se ${c.unverifiable === 1 ? 'puede' : 'pueden'} comprobar (bloquean a los robots)` : null,
-                c.pending > 0 ? `${num(c.pending, 0)} aún sin comprobar` : null
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-              .
-            </Note>
-          )}
+          <Note>
+            {[
+              c.problems.length > PANEL_LANDING_ROWS ? `Y ${num(c.problems.length - PANEL_LANDING_ROWS, 0)} más con problema` : null,
+              c.problems.length > 0 && c.toConfirm > 0 ? `${num(c.toConfirm, 0)} ${c.toConfirm === 1 ? 'falló' : 'fallaron'} una vez (se confirma en la siguiente comprobación)` : null,
+              c.unverifiable > 0 ? `${num(c.unverifiable, 0)} no se ${c.unverifiable === 1 ? 'puede' : 'pueden'} comprobar (bloquean a los robots)` : null,
+              c.pending > 0 ? `${num(c.pending, 0)} aún sin comprobar` : null
+            ]
+              .filter(Boolean)
+              .map((x) => `${x}. `)
+              .join('')}
+            {last}
+          </Note>
         </>
       )}
     </Panel>
   );
 }
 
-export function IdeasPanel({ k, accountId, currency }: { k: PanelKeywords | null; accountId: string; currency: string | null }) {
-  const ideas = k?.state === 'ok' ? quickIdeas(k.rows, currency) : [];
+export function IdeasPanel({ k, q, accountId, currency }: { k: PanelKeywords | null; /** La misma foto que la tarjeta «Nivel de calidad». */ q: PanelQuality | null; accountId: string; currency: string | null }) {
+  const ideas = quickIdeas({ keywords: k?.state === 'ok' ? k.rows : null, quality: q, currency, since: k?.coverageFrom ?? null });
+  const note = k?.state === 'ok' ? coverageNote(k) : null;
   return (
     <Panel
       title="Ideas rápidas"
-      help="Datos sueltos de las palabras clave de los últimos 30 días, calculados por reglas (sin IA). Solo se dice lo que hay datos para afirmar; son pistas de dónde mirar, no conclusiones."
+      help="Datos sueltos de las palabras clave de los últimos 30 días y de la última foto del nivel de calidad, calculados por reglas (sin IA). Solo se dice lo que hay datos para afirmar, y con pocos clics o poco gasto no se colorea; son pistas de dónde mirar, no conclusiones."
       footer={{ href: perfHref(accountId, 'palabras', 30), label: 'Ver palabras clave en Rendimiento' }}
     >
-      {!k ? (
+      {!k && !q ? (
         <Unavailable />
       ) : ideas.length === 0 ? (
-        <Empty>{k.state === 'ok' ? 'Aún sin datos suficientes de palabras clave para afirmar nada.' : 'Aún sin datos: las ideas salen de las palabras clave, que todavía no se han descargado o no existen en esta cuenta.'}</Empty>
+        <Empty>{k?.state === 'ok' ? 'Aún sin datos suficientes de palabras clave para afirmar nada.' : 'Aún sin datos: las ideas salen de las palabras clave y de su nivel de calidad, que todavía no se han descargado o no existen en esta cuenta.'}</Empty>
       ) : (
         <>
           <ul className="space-y-3">
             {ideas.map((i) => (
               <li key={i.key} className="text-sm leading-snug">
-                <p>{i.text}</p>
+                <p>
+                  {i.text}
+                  {i.weak && <span className="text-xs text-muted-foreground"> Pocos datos todavía: tómalo como pista.</span>}
+                </p>
                 <div className="mt-1.5 flex items-center gap-2">
                   <Bar pct={i.pct} tone={i.tone} label={i.barLabel} />
                   <span className={cn('w-10 shrink-0 text-right text-xs font-semibold tabular-nums', TONE_TEXT[i.tone === 'neutral' ? 'none' : i.tone])}>{i.pct} %</span>
@@ -620,7 +636,8 @@ export function IdeasPanel({ k, accountId, currency }: { k: PanelKeywords | null
               </li>
             ))}
           </ul>
-          {coverageNote(k) && <Note>{coverageNote(k)}</Note>}
+          {!k && <Note>No se pudieron cargar las palabras clave: solo sale lo del nivel de calidad.</Note>}
+          {note && <Note>{note}</Note>}
         </>
       )}
     </Panel>
@@ -666,8 +683,8 @@ export function ResumenPanel({ d, p }: { d: AccountDetail; p: ResumenPanelData |
         <div className="space-y-4">
           <AuditPanel a={p.audit} accountId={id} />
           <QualityPanel q={p.quality} accountId={id} />
-          <LandingPanel rows={p.landings} accountId={id} currency={cur} />
-          <IdeasPanel k={p.keywords} accountId={id} currency={cur} />
+          <LandingPanel rows={p.landings} accountId={id} currency={cur} now={p.now} />
+          <IdeasPanel k={p.keywords} q={p.quality} accountId={id} currency={cur} />
         </div>
       </div>
     </div>

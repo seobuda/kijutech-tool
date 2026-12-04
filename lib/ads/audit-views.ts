@@ -55,6 +55,17 @@ export type AuditView = {
 
 const str = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
 
+/** Recuento de una auditoría (una sola definición: la usan esta vista y el panel de la cuenta, lib/ads/resumen-panel.ts). */
+export function auditCounts(items: { status: string; needsConfirmation: boolean; regressedAt: unknown }[]): AuditView['counts'] {
+  return {
+    bien: items.filter((i) => i.status === 'bien').length,
+    mal: items.filter((i) => i.status === 'mal' && !i.needsConfirmation).length,
+    confirmar: items.filter((i) => i.status === 'mal' && i.needsConfirmation).length,
+    noComprobado: items.filter((i) => i.status === 'no_comprobado').length,
+    regressed: items.filter((i) => i.status === 'mal' && i.regressedAt).length
+  };
+}
+
 export async function auditView(tenantId: string, accountId: string, now: Date = new Date()): Promise<AuditView | null> {
   if (!/^[0-9a-f-]{36}$/i.test(accountId)) return null;
   const acc = await getAccount(tenantId, accountId);
@@ -104,13 +115,7 @@ export async function auditView(tenantId: string, accountId: string, now: Date =
   const top = guionTop(items.map((i) => ({ ...i, regressedAt: i.regressedAt && i.status === 'mal' ? new Date(i.regressedAt) : null }))).map((x) => items.find((i) => i.id === x.id)!);
   const f = await fichaFor(tenantId, acc, now);
   const previous = audit ? (await aud.listAudits(tenantId, accountId)).length - 1 : 0;
-  const counts = {
-    bien: items.filter((i) => i.status === 'bien').length,
-    mal: items.filter((i) => i.status === 'mal' && !i.needsConfirmation).length,
-    confirmar: items.filter((i) => i.status === 'mal' && i.needsConfirmation).length,
-    noComprobado: items.filter((i) => i.status === 'no_comprobado').length,
-    regressed: items.filter((i) => i.status === 'mal' && i.regressedAt).length
-  };
+  const counts = auditCounts(items);
   return {
     audit: audit
       ? {

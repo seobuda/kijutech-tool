@@ -96,6 +96,28 @@ describe('Ads E7 · la mesa de trabajo con la cuenta simulada (base de datos rea
     expect(kws.rows.some((r) => r.is === 0.0999)).toBe(true); // «menos del 10 %» llega tal cual; la tabla lo traduce
     expect(String(kws.rows[0].sub)).toContain(' › ');
 
+    // Panel de la cuenta (4 dic): su consulta agregada propia da las mismas cifras que esta tabla, palabra a palabra, y solo
+    // pone nombre a las que enseña (las 5 de más gasto). Lo mismo con el reparto por dispositivo y red.
+    const { resumenPanel } = await import('@/lib/ads/resumen-panel');
+    const { topKeywords } = await import('@/lib/ads/resumen-panel-rules');
+    const panel = await resumenPanel(tid, acc.id, noon);
+    expect(panel.keywords).toMatchObject({ state: 'ok', from: kws.from, to: kws.to, coverageFrom: kws.coverageFrom, lastDay: kws.lastDay });
+    const byId = new Map(kws.rows.map((r) => [r.id, r]));
+    expect(panel.keywords!.rows.length).toBe(kws.rows.length);
+    for (const k of panel.keywords!.rows) {
+      expect(Math.abs(k.cost - Number(byId.get(k.id)?.cost)), k.id).toBeLessThan(0.005);
+      expect(Math.abs(k.conversions - Number(byId.get(k.id)?.conversions)), k.id).toBeLessThan(0.005);
+      expect(k.clicks, k.id).toBe(Number(byId.get(k.id)?.clicks));
+    }
+    const top = topKeywords(panel.keywords!.rows);
+    expect(top.items.length).toBeGreaterThan(0);
+    for (const k of top.items) expect(k.name, k.id).toBe(byId.get(k.id)?.name);
+    expect(panel.keywords!.rows.filter((k) => k.name !== '').length).toBe(top.items.length);
+    const segs = (await perfView(tid, acc.id, { level: 'dispositivos', days: 30 }, noon))!;
+    expect(panel.segments?.state).toBe(segs.state === 'ok' ? 'ok' : 'sin_descargar');
+    expect(Math.abs((panel.segments?.rows ?? []).reduce((s, r) => s + r.cost, 0) - Number(segs.totals?.cost ?? 0))).toBeLessThan(0.05);
+    expect((panel.segments?.rows ?? []).reduce((s, r) => s + r.impressions, 0)).toBe(Number(segs.totals?.impressions ?? 0));
+
     const ads = (await perfView(tid, acc.id, { level: 'anuncios', days: 30 }, noon))!;
     expect(ads.rows.length).toBeGreaterThan(0);
     expect(ads.rows[0]).toMatchObject({ adType: 'Adaptable de búsqueda' });

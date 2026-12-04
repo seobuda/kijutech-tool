@@ -53,7 +53,8 @@ export default async function AdsAccountPage({ params, searchParams }: { params:
 
   let body: React.ReactNode;
   if (vista === 'estado') {
-    // Solo lo de «Estado»: ni auditoría, ni margen, ni guion, ni señales (I2).
+    // Solo lo de «Estado»: ni margen, ni guion, ni señales (I2). De la auditoría, desde el 4 dic, solo el recuento y sus tres
+    // primeros puntos para la tarjeta del panel (dos consultas; la auditoría completa sigue en Revisión).
     // Rediseño E3: la parte de arriba (en pocas palabras, cifras de 30 días, día a día) lee lo mismo que Datos. Si falla,
     // no sale y el resto de la vista sigue (nunca tumba la ficha).
     // Panel de la cuenta (4 dic): las tarjetas bajo el gráfico. Cada lectura va aislada dentro de `resumenPanel`.

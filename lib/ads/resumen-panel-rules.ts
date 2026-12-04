@@ -6,14 +6,15 @@
 //  - Lo que no hay datos para afirmar no se afirma (ni un cero falso ni un porcentaje sobre una base de cero).
 //  - Los repartos en porcentaje suman siempre 100 (redondeo por restos mayores), para que la barra y la leyenda cuadren.
 //  - Con pocas unidades en el periodo anterior, el cambio se da en unidades («+2»), no en porcentaje (de 1 a 2 es «+100 %»).
-import { money, num } from '@/lib/ads/format';
+import { day, money, num } from '@/lib/ads/format';
 import { changeLabel } from '@/lib/ads/glossary';
 import { deltaText, METRICS, type Tone } from '@/lib/ads/metric-rules';
 import type { WhyLink } from '@/lib/ads/why-rules';
 
 // --- Datos que llegan de la carga (lib/ads/resumen-panel.ts) -------------------------------------------------------------
 
-export type PanelKeyword = { id: string; name: string; sub: string; cost: number; clicks: number; conversions: number; cpl: number | null; qs: number | null };
+/** Una palabra clave con su suma del periodo. `name` solo viene relleno en las que se enseñan (las de más gasto). */
+export type PanelKeyword = { id: string; name: string; cost: number; clicks: number; conversions: number; cpl: number | null };
 /** «sin_descargar»: aún no hay detalle por palabra; «solo_pmax»: la cuenta no tiene campañas de Búsqueda. */
 export type PanelKeywords = { state: 'ok' | 'sin_descargar' | 'solo_pmax'; rows: PanelKeyword[]; from: string; to: string; coverageFrom: string | null; lastDay: string | null };
 export type PanelSegment = { device: string; network: string; cost: number; impressions: number };
@@ -59,6 +60,8 @@ export type PanelLanding = {
 /** Todo lo que pinta el panel. Cada pieza es null si su lectura falló («No se pudo cargar»): las demás se pintan. */
 export type ResumenPanelData = {
   accountId: string;
+  /** Momento de la carga (ISO): para decir de cuándo es la última comprobación de las páginas de destino. */
+  now: string;
   currency: string | null;
   keywords: PanelKeywords | null;
   segments: PanelSegments | null;
@@ -200,7 +203,10 @@ export function changeSummary(groups: PanelChangeGroup[], n = 3): { total: numbe
 export type SharePart = { label: string; value: number; pct: number };
 export type SegmentSplit = { cost: SharePart[]; impressions: SharePart[]; totalCost: number; totalImpressions: number };
 
-/** Como mucho `max` tramos: los mayores y el resto en «Otros». Porcentajes que suman 100. Mismo orden en las dos barras. */
+/** Tramo que agrupa lo que no cabe. No se llama «Otros»: así se rotula el dispositivo OTHER de Google y se confundirían. */
+export const REST_LABEL = 'Resto';
+
+/** Como mucho `max` tramos: los mayores y lo demás en «Resto». Porcentajes que suman 100. Mismo orden en las dos barras. */
 function split(rows: PanelSegment[], by: 'device' | 'network', max: number): SegmentSplit {
   const agg = new Map<string, { cost: number; impressions: number }>();
   for (const r of rows) {
@@ -213,7 +219,7 @@ function split(rows: PanelSegment[], by: 'device' | 'network', max: number): Seg
   let list = [...agg.entries()].map(([label, v]) => ({ label, ...v })).filter((x) => x.cost > 0 || x.impressions > 0).sort((a, b) => b.cost - a.cost || b.impressions - a.impressions || a.label.localeCompare(b.label));
   if (list.length > max) {
     const rest = list.slice(max - 1);
-    list = [...list.slice(0, max - 1), { label: 'Otros', cost: rest.reduce((s, x) => s + x.cost, 0), impressions: rest.reduce((s, x) => s + x.impressions, 0) }];
+    list = [...list.slice(0, max - 1), { label: REST_LABEL, cost: rest.reduce((s, x) => s + x.cost, 0), impressions: rest.reduce((s, x) => s + x.impressions, 0) }];
   }
   const costPct = percentShares(list.map((x) => x.cost));
   const impPct = percentShares(list.map((x) => x.impressions));
@@ -291,27 +297,40 @@ export type LandingCard = {
   watched: number;
   /** De ellas, las que se han podido comprobar (respondieron bien o mal). */
   checked: number;
+  /** Comprobadas que responden bien y conservan su formulario. */
+  ok: number;
   problems: LandingProblem[];
-  /** Fallaron una vez: se confirma en la siguiente comprobación (aún no es «problema»). */
+  /** Fallaron una vez: se confirma en la siguiente comprobación (aún no es «problema», pero tampoco «bien»). */
   toConfirm: number;
   /** Respondieron con un bloqueo a robots (403, 429…): no se sabe. */
   unverifiable: number;
   /** Aún sin ninguna comprobación. */
   pending: number;
+  /** La comprobación más reciente de todas (ISO); null si no hay ninguna. */
+  lastCheckedAt: string | null;
+  /** La más reciente es de hace más de 24 h: lo que se enseña puede no ser el estado de ahora. */
+  stale: boolean;
+  /** Rojo con algún problema; verde SOLO si todo lo comprobado responde bien y la comprobación es reciente; si no, neutro. */
+  tone: Tone;
 };
 
+/** Antigüedad a partir de la cual la última comprobación ya no se da por reciente. */
+export const LANDING_STALE_MS = 24 * 3_600_000;
+
 /** Mismos criterios que las reglas del módulo: caída = 2 fallos seguidos; formulario = 2 comprobaciones seguidas sin él. */
-export function landingCard(rows: PanelLanding[]): LandingCard {
+export function landingCard(rows: PanelLanding[], now: Date | string = new Date()): LandingCard {
   const problems: LandingProblem[] = [];
   let checked = 0;
   let toConfirm = 0;
   let unverifiable = 0;
   let pending = 0;
+  let last: string | null = null;
   for (const l of rows) {
     if (!l.checkedAt) {
       pending++;
       continue;
     }
+    if (!last || Date.parse(l.checkedAt) > Date.parse(last)) last = l.checkedAt;
     if (l.ok === null) {
       unverifiable++;
       continue;
@@ -324,62 +343,88 @@ export function landingCard(rows: PanelLanding[]): LandingCard {
     else if (l.formFailures >= 2 && l.formStatus === 'con_formulario' && l.endpointOk === false) problems.push({ url: l.url, cost7d: l.cost7d, reason: 'el destino del formulario no responde' });
   }
   problems.sort((a, b) => b.cost7d - a.cost7d || a.url.localeCompare(b.url));
-  return { watched: rows.length, checked, problems, toConfirm, unverifiable, pending };
+  const nowMs = typeof now === 'string' ? Date.parse(now) : now.getTime();
+  const stale = last !== null && Number.isFinite(nowMs) && nowMs - Date.parse(last) > LANDING_STALE_MS;
+  const tone: Tone = problems.length > 0 ? 'bad' : checked > 0 && toConfirm === 0 && !stale ? 'good' : 'neutral';
+  return { watched: rows.length, checked, ok: checked - problems.length - toConfirm, problems, toConfirm, unverifiable, pending, lastCheckedAt: last, stale, tone };
 }
 
 // --- Ideas rápidas -------------------------------------------------------------------------------------------------------
 
-export type QuickIdea = { key: 'convierten' | 'gasto_sin_conversiones' | 'calidad_baja'; text: string; /** Parte señalada (0-100) para la barra. */ pct: number; /** Qué mide la barra, para su texto alternativo. */ barLabel: string; tone: Tone };
+export type QuickIdea = {
+  key: 'convierten' | 'gasto_sin_conversiones' | 'calidad_baja';
+  text: string;
+  /** Parte señalada (0-100) para la barra. */
+  pct: number;
+  /** Qué mide la barra, para su texto alternativo. */
+  barLabel: string;
+  tone: Tone;
+  /** Pocos datos (por debajo de la base mínima): la frase se da como dato, sin color de alarma. */
+  weak: boolean;
+};
+
+/** Base mínima para colorear las ideas de gasto: los mismos mínimos de la tira de cifras (30 clics y 20 de gasto). */
+export const IDEAS_MIN_CLICKS = METRICS.clicks.minBase;
+export const IDEAS_MIN_COST = METRICS.cost.minBase;
 
 /**
- * Frases por reglas (sin IA) sobre las palabras clave de los últimos 30 días. Solo se dice lo que hay datos para afirmar:
- * sin palabras con gasto no hay frases de gasto; sin ninguna palabra con nota, no hay frase del nivel de calidad.
+ * Frases por reglas (sin IA). Solo se dice lo que hay datos para afirmar:
+ *  - las de gasto salen de las palabras clave del periodo; sin palabras con gasto, no hay frase. Por debajo de la base
+ *    mínima (clics y gasto del conjunto) se escriben en tono neutro y marcadas como «pocos datos»;
+ *  - si el detalle no cubre los 30 días (`since`), dicen «desde el X», no «en 30 días»;
+ *  - la del nivel de calidad sale de la MISMA foto que la tarjeta «Nivel de calidad»; sin ninguna palabra con nota, no sale.
  */
-export function quickIdeas(rows: PanelKeyword[] | null, currency?: string | null): QuickIdea[] {
-  if (!rows) return [];
+export function quickIdeas(input: { keywords: PanelKeyword[] | null; quality?: PanelQuality | null; currency?: string | null; since?: string | null }): QuickIdea[] {
   const out: QuickIdea[] = [];
-  const spending = rows.filter((r) => r.cost > 0);
-  const totalCost = spending.reduce((s, r) => s + r.cost, 0);
+  const period = input.since ? `desde el ${day(input.since)}` : 'en 30 días';
+  const spending = (input.keywords ?? []).filter((r) => r.cost > 0);
   if (spending.length > 0) {
+    const totalCost = spending.reduce((s, r) => s + r.cost, 0);
+    const totalClicks = spending.reduce((s, r) => s + r.clicks, 0);
+    const weak = totalClicks < IDEAS_MIN_CLICKS || totalCost < IDEAS_MIN_COST;
     const converting = spending.filter((r) => r.conversions > 0).length;
     const pct = Math.round((converting / spending.length) * 100);
     out.push({
       key: 'convierten',
       text:
         spending.length === 1
-          ? `La única palabra clave con gasto ${converting === 1 ? 'ha' : 'no ha'} traído conversiones en 30 días.`
+          ? `La única palabra clave con gasto ${converting === 1 ? 'ha' : 'no ha'} traído conversiones ${period}.`
           : converting === 0
-            ? `Ninguna de las ${num(spending.length, 0)} palabras clave con gasto ha traído conversiones en 30 días.`
-            : `${converting === 1 ? 'Solo 1' : num(converting, 0)} de ${num(spending.length, 0)} palabras clave con gasto ${converting === 1 ? 'ha' : 'han'} traído conversiones en 30 días.`,
+            ? `Ninguna de las ${num(spending.length, 0)} palabras clave con gasto ha traído conversiones ${period}.`
+            : `${converting === 1 ? 'Solo 1' : num(converting, 0)} de ${num(spending.length, 0)} palabras clave con gasto ${converting === 1 ? 'ha' : 'han'} traído conversiones ${period}.`,
       pct,
       barLabel: `${pct} % de las palabras clave con gasto han traído conversiones`,
-      tone: converting === 0 ? 'bad' : 'neutral'
+      tone: !weak && converting === 0 ? 'bad' : 'neutral',
+      weak
     });
     const wasted = spending.filter((r) => r.conversions <= 0).reduce((s, r) => s + r.cost, 0);
     const wPct = Math.round((wasted / totalCost) * 100);
     out.push({
       key: 'gasto_sin_conversiones',
-      text: wasted === 0 ? 'Todo el gasto en palabras clave de 30 días fue a palabras que trajeron alguna conversión.' : `El ${wPct} % del gasto en palabras clave (${money(wasted, currency)} de ${money(totalCost, currency)}) fue a palabras sin conversiones en 30 días.`,
+      text: wasted === 0 ? `Todo el gasto en palabras clave ${period} fue a palabras que trajeron alguna conversión.` : `El ${wPct} % del gasto en palabras clave (${money(wasted, input.currency)} de ${money(totalCost, input.currency)}) fue a palabras sin conversiones ${period}.`,
       pct: wPct,
       barLabel: `${wPct} % del gasto en palabras clave fue a palabras sin conversiones`,
-      tone: wasted === 0 ? 'good' : wPct >= 50 ? 'bad' : wPct >= 25 ? 'warn' : 'neutral'
+      tone: weak ? 'neutral' : wasted === 0 ? 'good' : wPct >= 50 ? 'bad' : wPct >= 25 ? 'warn' : 'neutral',
+      weak
     });
   }
-  const withQs = rows.filter((r) => r.qs != null);
+  const withQs = (input.quality?.rows ?? []).filter((r) => r.qs != null && Number.isFinite(r.qs));
   if (withQs.length > 0) {
     const low = withQs.filter((r) => r.qs! <= 3).length;
     const pct = Math.round((low / withQs.length) * 100);
+    const photo = input.quality?.day ? ` (foto del ${day(input.quality.day)})` : '';
     out.push({
       key: 'calidad_baja',
       text:
-        withQs.length === 1
-          ? `La única palabra con nota ${low === 1 ? 'tiene' : 'no tiene'} un nivel de calidad de 3 o menos.`
+        (withQs.length === 1
+          ? `La única palabra con nota ${low === 1 ? 'tiene' : 'no tiene'} un nivel de calidad de 3 o menos`
           : low === 0
-            ? `Ninguna de las ${num(withQs.length, 0)} palabras con nota tiene un nivel de calidad de 3 o menos.`
-            : `${num(low, 0)} de ${num(withQs.length, 0)} palabras con nota ${low === 1 ? 'tiene' : 'tienen'} un nivel de calidad de 3 o menos.`,
+            ? `Ninguna de las ${num(withQs.length, 0)} palabras con nota tiene un nivel de calidad de 3 o menos`
+            : `${num(low, 0)} de ${num(withQs.length, 0)} palabras con nota ${low === 1 ? 'tiene' : 'tienen'} un nivel de calidad de 3 o menos`) + `${photo}.`,
       pct,
       barLabel: `${pct} % de las palabras con nota tienen un nivel de calidad de 3 o menos`,
-      tone: low === 0 ? 'good' : 'warn'
+      tone: low === 0 ? 'good' : 'warn',
+      weak: false
     });
   }
   return out;

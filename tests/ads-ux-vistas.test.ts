@@ -345,12 +345,12 @@ describe('Google Ads · cada vista se pinta con admin, editor y lector (CA3) y s
         expect(html).not.toContain('No se pudo cargar');
       }
       expect(errors.mock.calls.filter((c) => String(c[0]).includes('panel de la cuenta'))).toEqual([]);
-      // Aislamiento: con el tenant equivocado no sale ni una fila de la cuenta (lo reutilizado da null; lo propio, vacío).
+      // Aislamiento: con el tenant equivocado no sale ni una fila de la cuenta (el «¿por qué?» da null; lo demás, vacío).
       const other = await resumenPanel(tidEmpty, accountIds[0], new Date());
-      expect(other.keywords).toBeNull();
-      expect(other.segments).toBeNull();
+      expect(other.keywords).toMatchObject({ state: 'sin_descargar', rows: [] });
+      expect(other.segments).toMatchObject({ state: 'sin_descargar', rows: [] });
       expect(other.why).toBeNull();
-      expect(other.audit).toBeNull();
+      expect(other.audit).toEqual({ date: null, counts: { bien: 0, mal: 0, confirmar: 0, noComprobado: 0, regressed: 0 }, top: [] });
       expect(other.changes).toEqual([]);
       expect(other.quality).toEqual({ day: null, rows: [] });
       expect(other.landings).toEqual([]);

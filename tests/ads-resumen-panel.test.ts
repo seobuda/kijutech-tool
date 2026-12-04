@@ -19,6 +19,7 @@ import {
   periodChange,
   qualityCard,
   quickIdeas,
+  REST_LABEL,
   segmentSplits,
   topKeywords,
   type PanelKeyword,
@@ -37,7 +38,8 @@ import {
   PacePanel,
   QualityPanel,
   ResumenPanel,
-  WhyMiniCard
+  WhyMiniCard,
+  coverageNote
 } from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/resumen-panel';
 import type { AccountDetail } from '@/lib/ads/views';
 
@@ -51,8 +53,10 @@ vi.mock('next/link', async () => {
 });
 
 const ID = '00000000-0000-4000-8000-000000000000';
-const kw = (id: string, cost: number, conversions: number, qs: number | null = null): PanelKeyword => ({ id, name: `palabra ${id}`, sub: 'Campaña › Grupo · Activa', cost, clicks: Math.round(cost), conversions, cpl: conversions > 0 ? cost / conversions : null, qs });
-const KEYWORDS: PanelKeyword[] = [kw('a', 300, 6, 7), kw('b', 200, 0, 3), kw('c', 120, 2, 5), kw('d', 80, 0, 2), kw('e', 60, 1, null), kw('f', 40, 0, 8), kw('g', 0, 0, 9)];
+const kw = (id: string, cost: number, conversions: number, clicks = Math.round(cost)): PanelKeyword => ({ id, name: `palabra ${id}`, cost, clicks, conversions, cpl: conversions > 0 ? cost / conversions : null });
+const KEYWORDS: PanelKeyword[] = [kw('a', 300, 6), kw('b', 200, 0), kw('c', 120, 2), kw('d', 80, 0), kw('e', 60, 1), kw('f', 40, 0), kw('g', 0, 0)];
+const qrow = (qs: number | null, impressions = 100) => ({ qs, impressions, predictedCtr: null, creative: null, postClick: null });
+const NOW = '2026-12-03T12:00:00.000Z';
 const sum = (xs: number[]) => xs.reduce((s, x) => s + x, 0);
 const render = (el: React.ReactElement) => renderToStaticMarkup(el);
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
@@ -128,17 +132,20 @@ describe('Ads · panel de la cuenta · reglas puras', () => {
     expect(changeSummary([])).toEqual({ total: 0, top: [], others: 0 });
   });
 
-  it('dispositivos y redes: cada barra suma 100, mismo orden en las dos y el resto en «Otros»', () => {
+  it('dispositivos y redes: cada barra suma 100, mismo orden en las dos y lo que no cabe en «Resto» (no «Otros», que es un dispositivo)', () => {
     const rows = [
       { device: 'Móvil', network: 'Búsqueda de Google', cost: 700, impressions: 9000 },
       { device: 'Ordenador', network: 'Búsqueda de Google', cost: 250, impressions: 2000 },
       { device: 'Tableta', network: 'Socios de búsqueda', cost: 30, impressions: 700 },
       { device: 'Televisión', network: 'YouTube', cost: 15, impressions: 300 },
-      { device: 'Otros dispositivos', network: 'Display', cost: 5, impressions: 100 }
+      { device: 'Otros', network: 'Display', cost: 5, impressions: 100 }
     ];
     const s = segmentSplits(rows);
     for (const part of [s.devices.cost, s.devices.impressions, s.networks.cost, s.networks.impressions]) expect(sum(part.map((p) => p.pct))).toBe(100);
-    expect(s.devices.cost.map((p) => p.label)).toEqual(['Móvil', 'Ordenador', 'Tableta', 'Otros']);
+    expect(REST_LABEL).toBe('Resto');
+    expect(s.devices.cost.map((p) => p.label)).toEqual(['Móvil', 'Ordenador', 'Tableta', 'Resto']);
+    // Con 4 o menos, el dispositivo «Otros» de Google conserva su nombre y no se confunde con el agregado.
+    expect(segmentSplits(rows.filter((r) => r.device !== 'Televisión')).devices.cost.map((p) => p.label)).toEqual(['Móvil', 'Ordenador', 'Tableta', 'Otros']);
     expect(s.devices.impressions.map((p) => p.label)).toEqual(s.devices.cost.map((p) => p.label));
     expect(s.devices.cost[0].pct).toBe(70);
     expect(s.networks.cost[0]).toMatchObject({ label: 'Búsqueda de Google', value: 950, pct: 95 });
@@ -191,7 +198,8 @@ describe('Ads · panel de la cuenta · reglas puras', () => {
 
   it('páginas de destino: problema = caída confirmada o formulario perdido; un fallo suelto y un bloqueo no cuentan', () => {
     const l = (url: string, patch: Partial<PanelLanding>): PanelLanding => ({ url, cost7d: 10, checkedAt: '2026-12-03T10:00:00.000Z', ok: true, status: '200', failures: 0, formStatus: 'con_formulario', formFailures: 0, endpointOk: true, ...patch });
-    const c = landingCard([
+    const c = landingCard(
+      [
       l('https://a.es/', {}),
       l('https://b.es/caida', { ok: false, status: '404', failures: 2, cost7d: 90 }),
       l('https://c.es/una-vez', { ok: false, status: '500', failures: 1 }),
@@ -199,30 +207,66 @@ describe('Ads · panel de la cuenta · reglas puras', () => {
       l('https://e.es/sin-form', { formStatus: 'sin_formulario', formFailures: 3, cost7d: 40 }),
       l('https://f.es/destino', { formFailures: 2, endpointOk: false, cost7d: 20 }),
       l('https://g.es/nueva', { checkedAt: null, ok: null })
-    ]);
-    expect(c).toMatchObject({ watched: 7, checked: 5, toConfirm: 1, unverifiable: 1, pending: 1 });
+      ],
+      NOW
+    );
+    expect(c).toMatchObject({ watched: 7, checked: 5, ok: 1, toConfirm: 1, unverifiable: 1, pending: 1, tone: 'bad', stale: false, lastCheckedAt: '2026-12-03T10:00:00.000Z' });
     expect(c.problems.map((p) => p.url)).toEqual(['https://b.es/caida', 'https://e.es/sin-form', 'https://f.es/destino']);
     expect(c.problems[0].reason).toBe('no responde (404)');
-    expect(landingCard([])).toMatchObject({ watched: 0, checked: 0, problems: [] });
+    expect(landingCard([], NOW)).toMatchObject({ watched: 0, checked: 0, problems: [], lastCheckedAt: null, stale: false, tone: 'neutral' });
+    // Verde solo si todo lo comprobado responde bien Y la comprobación es reciente.
+    expect(landingCard([l('https://a.es/', {}), l('https://b.es/', { checkedAt: '2026-12-03T11:00:00.000Z' })], NOW)).toMatchObject({ tone: 'good', ok: 2, lastCheckedAt: '2026-12-03T11:00:00.000Z' });
+    // Una que falló una vez: ni problema ni «bien» (tono neutro).
+    expect(landingCard([l('https://a.es/', {}), l('https://c.es/', { ok: false, failures: 1 })], NOW)).toMatchObject({ tone: 'neutral', ok: 1, toConfirm: 1, problems: [] });
+    // Comprobación de hace más de 24 h: neutro y marcada como antigua.
+    expect(landingCard([l('https://a.es/', { checkedAt: '2026-12-01T10:00:00.000Z' })], NOW)).toMatchObject({ tone: 'neutral', stale: true });
   });
 
   it('ideas rápidas: solo lo que hay datos para afirmar', () => {
-    const ideas = quickIdeas(KEYWORDS, 'EUR');
+    const quality = { day: '2026-12-03', rows: [qrow(7), qrow(3), qrow(5), qrow(2), qrow(8), qrow(null)] };
+    const ideas = quickIdeas({ keywords: KEYWORDS, quality, currency: 'EUR' });
     expect(ideas.map((i) => i.key)).toEqual(['convierten', 'gasto_sin_conversiones', 'calidad_baja']);
     expect(ideas[0].text).toBe('3 de 6 palabras clave con gasto han traído conversiones en 30 días.');
-    expect(ideas[0].pct).toBe(50);
+    expect(ideas[0]).toMatchObject({ pct: 50, weak: false });
     // 200 + 80 + 40 = 320 de 800.
-    expect(ideas[1].text.replace(/\s/g, ' ')).toContain('El 40 % del gasto en palabras clave (320 € de 800 €)');
+    expect(ideas[1].text.replace(/\s/g, ' ')).toContain('El 40 % del gasto en palabras clave (320 € de 800 €) fue a palabras sin conversiones en 30 días.');
     expect(ideas[1].tone).toBe('warn');
-    expect(ideas[2].text).toBe('2 de 6 palabras con nota tienen un nivel de calidad de 3 o menos.');
-    // Sin datos: ninguna frase. Sin nota: sin frase de calidad. Sin gasto: sin frases de gasto.
-    expect(quickIdeas(null)).toEqual([]);
-    expect(quickIdeas([])).toEqual([]);
-    expect(quickIdeas([kw('x', 50, 1)]).map((i) => i.key)).toEqual(['convierten', 'gasto_sin_conversiones']);
-    expect(quickIdeas([kw('x', 0, 0, 2)]).map((i) => i.key)).toEqual(['calidad_baja']);
-    expect(quickIdeas([kw('x', 50, 1)])[0].text).toBe('La única palabra clave con gasto ha traído conversiones en 30 días.');
-    expect(quickIdeas([kw('x', 50, 1), kw('y', 20, 0)])[0].text).toBe('Solo 1 de 2 palabras clave con gasto ha traído conversiones en 30 días.');
-    expect(quickIdeas([kw('x', 50, 0)])[0]).toMatchObject({ tone: 'bad', pct: 0 });
+    // La de calidad sale de la MISMA foto que la tarjeta «Nivel de calidad» y dice de qué día es.
+    expect(ideas[2].text).toBe('2 de 5 palabras con nota tienen un nivel de calidad de 3 o menos (foto del 3 dic).');
+    // Sin datos: ninguna frase. Sin foto: sin frase de calidad. Sin gasto: sin frases de gasto.
+    expect(quickIdeas({ keywords: null })).toEqual([]);
+    expect(quickIdeas({ keywords: [], quality: { day: null, rows: [] } })).toEqual([]);
+    expect(quickIdeas({ keywords: [kw('x', 50, 1)] }).map((i) => i.key)).toEqual(['convierten', 'gasto_sin_conversiones']);
+    expect(quickIdeas({ keywords: [kw('x', 0, 0)], quality: { day: '2026-12-03', rows: [qrow(2)] } }).map((i) => i.key)).toEqual(['calidad_baja']);
+    expect(quickIdeas({ keywords: null, quality: { day: '2026-12-03', rows: [qrow(null)] } })).toEqual([]);
+    expect(quickIdeas({ keywords: [kw('x', 50, 1)] })[0].text).toBe('La única palabra clave con gasto ha traído conversiones en 30 días.');
+    expect(quickIdeas({ keywords: [kw('x', 50, 1), kw('y', 20, 0)] })[0].text).toBe('Solo 1 de 2 palabras clave con gasto ha traído conversiones en 30 días.');
+  });
+
+  it('ideas rápidas: sin base mínima no hay rojo ni naranja, y con cobertura parcial dicen «desde el X»', () => {
+    // Con base (≥ 30 clics y ≥ 20 de gasto): ninguna convierte → rojo; todo el gasto sin conversiones → rojo.
+    const strong = quickIdeas({ keywords: [kw('x', 60, 0, 40), kw('y', 40, 0, 20)] });
+    expect(strong.map((i) => i.tone)).toEqual(['bad', 'bad']);
+    expect(strong.every((i) => !i.weak)).toBe(true);
+    // 3 clics y 2,40 de gasto: mismas frases, en tono neutro y marcadas como «pocos datos».
+    const weak = quickIdeas({ keywords: [kw('x', 1.4, 0, 2), kw('y', 1, 0, 1)] });
+    expect(weak.map((i) => i.tone)).toEqual(['neutral', 'neutral']);
+    expect(weak.every((i) => i.weak)).toBe(true);
+    // Muchos clics pero gasto de céntimos, o gasto pero pocos clics: tampoco.
+    expect(quickIdeas({ keywords: [kw('x', 5, 0, 200)] }).every((i) => i.tone === 'neutral' && i.weak)).toBe(true);
+    expect(quickIdeas({ keywords: [kw('x', 500, 0, 10)] }).every((i) => i.tone === 'neutral' && i.weak)).toBe(true);
+    // Cobertura parcial: el periodo real, no «en 30 días».
+    const partial = quickIdeas({ keywords: KEYWORDS, since: '2026-11-20' });
+    expect(partial[0].text).toBe('3 de 6 palabras clave con gasto han traído conversiones desde el 20 nov.');
+    expect(partial[1].text).toContain('sin conversiones desde el 20 nov.');
+    expect(partial.some((i) => i.text.includes('30 días'))).toBe(false);
+  });
+
+  it('nota de cobertura: desde cuándo hay detalle y hasta dónde llegó la última descarga, las dos si vienen las dos', () => {
+    expect(coverageNote({ coverageFrom: null, lastDay: null })).toBeNull();
+    expect(coverageNote({ coverageFrom: '2026-11-20', lastDay: null })).toBe('Solo hay detalle desde el 20 nov: todavía no cubre los 30 días.');
+    expect(coverageNote({ coverageFrom: null, lastDay: '2026-12-01' })).toBe('La última descarga buena de este detalle llega hasta el 1 dic.');
+    expect(coverageNote({ coverageFrom: '2026-11-20', lastDay: '2026-12-01' })).toBe('Solo hay detalle desde el 20 nov: todavía no cubre los 30 días. La última descarga buena de este detalle llega hasta el 1 dic.');
   });
 });
 
@@ -230,6 +274,7 @@ const ROW = { spentMonth: 300, projection: 1150, reference: { amount: 1000, mode
 const DETAIL = { account: { id: ID, currency: 'EUR' }, row: ROW } as unknown as AccountDetail;
 const FULL: ResumenPanelData = {
   accountId: ID,
+  now: NOW,
   currency: 'EUR',
   keywords: { state: 'ok', rows: KEYWORDS, from: '2026-11-04', to: '2026-12-03', coverageFrom: null, lastDay: null },
   segments: {
@@ -284,8 +329,12 @@ describe('Ads · panel de la cuenta · tarjetas', () => {
     expect(t).not.toContain('No se pudo cargar');
     // Enlaces de detalle.
     const base = `/dashboard/ads/cuentas/${ID}`;
-    for (const href of [`${base}/rendimiento?nivel=palabras`, `${base}/rendimiento?nivel=dispositivos`, `${base}/rendimiento`, `${base}/porque?m=conversiones&amp;p=30`, `${base}?vista=revision#cambios`, `${base}?vista=revision#dinero`, `${base}/mes`, `${base}#reglas`]) expect(html).toContain(`href="${href}"`);
+    for (const href of [`${base}/rendimiento?nivel=palabras`, `${base}/rendimiento?nivel=dispositivos`, `${base}/porque?m=conversiones&amp;p=30`, `${base}?vista=revision#cambios`, `${base}?vista=revision#dinero`, `${base}/mes`, `${base}#reglas`]) expect(html).toContain(`href="${href}"`);
     expect(t).toContain('Ver tabla completa');
+    // Campañas y mini «¿por qué?» enlazan a la misma ventana (dos enlaces) y escriben su periodo exacto.
+    expect(html.match(/porque\?m=conversiones&amp;p=30"/g)?.length).toBe(2);
+    expect(html).not.toContain(`href="${base}/rendimiento"`);
+    expect(t.match(/Periodo: los 30 días hasta el 1 dic frente a los 30 anteriores\./g)?.length).toBe(2);
     // Cifras con su palabra: el color nunca va solo.
     expect(t).toContain('300 €');
     expect(t).toContain('+15 % · por encima de lo acordado');
@@ -304,6 +353,9 @@ describe('Ads · panel de la cuenta · tarjetas', () => {
     expect(t).toContain('clinica.example/implantes');
     expect(t).toContain('no responde (404)');
     expect(t).toContain('3 de 6 palabras clave con gasto han traído conversiones en 30 días.');
+    expect(t).toContain('1 de 2 palabras con nota tiene un nivel de calidad de 3 o menos (foto del 3 dic).');
+    expect(t).toContain('Última comprobación: hoy');
+    expect(t).not.toContain('hace más de 24 h');
     // Gráficos con texto alternativo.
     expect(html).toContain('aria-label="Reparto del gasto: Móvil 70 %, Ordenador 30 %"');
     expect(html).toContain('aria-label="Reparto de las impresiones: Móvil 90 %, Ordenador 10 %"');
@@ -313,8 +365,9 @@ describe('Ads · panel de la cuenta · tarjetas', () => {
   it('con null, cada tarjeta dice «No se pudo cargar» y las demás siguen', () => {
     const broken: ResumenPanelData = { ...FULL, keywords: null, why: null, audit: null };
     const t = text(render(createElement(ResumenPanel, { d: DETAIL, p: broken })));
-    // Palabras clave, campañas, mini «¿por qué?», auditoría e ideas rápidas (que salen de las palabras clave).
-    expect(t.match(/No se pudo cargar esta tarjeta/g)?.length).toBe(5);
+    // Palabras clave, campañas, mini «¿por qué?» y auditoría. Ideas rápidas sigue con lo del nivel de calidad y lo dice.
+    expect(t.match(/No se pudo cargar esta tarjeta/g)?.length).toBe(4);
+    expect(t).toContain('No se pudieron cargar las palabras clave: solo sale lo del nivel de calidad.');
     expect(t).toContain('9 cambios en 30 días');
     expect(t).toContain('5,6 de 10');
     expect(t).toContain('1 con problema de 2 comprobadas');
@@ -327,8 +380,8 @@ describe('Ads · panel de la cuenta · tarjetas', () => {
       createElement(NetworksCard, { s: null, accountId: ID, currency: 'EUR' }),
       createElement(AuditPanel, { a: null, accountId: ID }),
       createElement(QualityPanel, { q: null, accountId: ID }),
-      createElement(LandingPanel, { rows: null, accountId: ID, currency: 'EUR' }),
-      createElement(IdeasPanel, { k: null, accountId: ID, currency: 'EUR' })
+      createElement(LandingPanel, { rows: null, accountId: ID, currency: 'EUR', now: NOW }),
+      createElement(IdeasPanel, { k: null, q: null, accountId: ID, currency: 'EUR' })
     ]) {
       const one = render(el);
       expect(one).toContain('No se pudo cargar esta tarjeta');
@@ -341,6 +394,7 @@ describe('Ads · panel de la cuenta · tarjetas', () => {
   it('sin datos, cada tarjeta lo dice (ni ceros falsos ni barras vacías)', () => {
     const empty: ResumenPanelData = {
       accountId: ID,
+      now: NOW,
       currency: 'EUR',
       keywords: { state: 'sin_descargar', rows: [], from: '2026-11-04', to: '2026-12-03', coverageFrom: null, lastDay: null },
       segments: { state: 'sin_descargar', rows: [], coverageFrom: null, lastDay: null },
@@ -374,15 +428,67 @@ describe('Ads · panel de la cuenta · tarjetas', () => {
     expect(noRef).not.toContain('por encima de');
     expect(text(render(createElement(KeywordsCard, { k: { ...FULL.keywords!, state: 'solo_pmax', rows: [] }, accountId: ID, currency: 'EUR' })))).toContain('no tiene campañas de Búsqueda');
     expect(text(render(createElement(KeywordsCard, { k: { ...FULL.keywords!, rows: [kw('x', 0, 0)] }, accountId: ID, currency: 'EUR' })))).toContain('Ninguna palabra clave ha gastado');
+    // Sin gasto, pero con el detalle a medias: lo dice (puede que el gasto esté en los días que faltan).
+    expect(text(render(createElement(KeywordsCard, { k: { ...FULL.keywords!, rows: [], coverageFrom: '2026-11-20', lastDay: '2026-12-01' }, accountId: ID, currency: 'EUR' })))).toContain('Ninguna palabra clave ha gastado en los últimos 30 días. Solo hay detalle desde el 20 nov: todavía no cubre los 30 días. La última descarga buena de este detalle llega hasta el 1 dic.');
     const gap = text(render(createElement(CampaignChangesCard, { w: { ...FULL.why!, gap: true, chain: null }, accountId: ID, currency: 'EUR' })));
     expect(gap).toContain('sin comparar');
     expect(gap).toContain('sin comparación');
     expect(gap).not.toContain('+25 %');
+    // Sin comparar, el periodo exacto se escribe igual.
+    expect(gap).toContain('Periodo: los 30 días hasta el 1 dic frente a los 30 anteriores.');
     const noQs = text(render(createElement(QualityPanel, { q: { day: '2026-12-03', rows: [{ qs: null, impressions: 10, predictedCtr: null, creative: null, postClick: null }] }, accountId: ID })));
     expect(noQs).toContain('ninguna tiene nota de Google');
     expect(noQs).not.toContain('de 10 ·');
-    expect(text(render(createElement(LandingPanel, { rows: [{ ...FULL.landings![1] }], accountId: ID, currency: 'EUR' })))).toContain('Todas las comprobadas responden bien');
-    expect(text(render(createElement(IdeasPanel, { k: { ...FULL.keywords!, coverageFrom: '2026-11-20' }, accountId: ID, currency: 'EUR' })))).toContain('Solo hay detalle desde el 20 nov');
+    const partial = text(render(createElement(IdeasPanel, { k: { ...FULL.keywords!, coverageFrom: '2026-11-20' }, q: null, accountId: ID, currency: 'EUR' })));
+    expect(partial).toContain('Solo hay detalle desde el 20 nov');
+    expect(partial).toContain('han traído conversiones desde el 20 nov.');
+    expect(partial).not.toContain('en 30 días');
+    const few = text(render(createElement(IdeasPanel, { k: { ...FULL.keywords!, rows: [kw('x', 1.4, 0, 2)] }, q: null, accountId: ID, currency: 'EUR' })));
+    expect(few).toContain('Pocos datos todavía: tómalo como pista.');
+  });
+
+  it('páginas de destino: verde solo con todo bien y reciente; un fallo suelto o una comprobación antigua, en neutro y dicho', () => {
+    const okRow = FULL.landings![1];
+    const landing = (rows: PanelLanding[], now = NOW) => render(createElement(LandingPanel, { rows, accountId: ID, currency: 'EUR', now }));
+    const good = landing([okRow]);
+    expect(text(good)).toContain('Todas las comprobadas responden bien.');
+    expect(good).toContain('text-success');
+    expect(text(good)).toContain('Última comprobación: hoy');
+    // Una falló una vez: ni verde ni «todas bien».
+    const once = landing([okRow, { ...okRow, url: 'https://clinica.example/otra', ok: false, status: '500', failures: 1 }]);
+    expect(text(once)).toContain('1 responde bien, 1 falló una vez (se confirma en la siguiente comprobación).');
+    expect(text(once)).toContain('0 con problema de 2 comprobadas');
+    expect(once).not.toContain('text-success');
+    expect(once).not.toContain('bg-success');
+    expect(text(once)).not.toContain('Todas las comprobadas');
+    // Comprobación de hace más de 24 h: neutro y lo dice.
+    const old = landing([okRow], '2026-12-05T12:00:00.000Z');
+    expect(text(old)).toContain('Todas las comprobadas respondían bien en la última comprobación.');
+    expect(text(old)).toContain('Última comprobación: 3 dic');
+    expect(text(old)).toContain('(hace más de 24 h: puede no ser el estado de ahora)');
+    expect(old).not.toContain('text-success');
+    expect(old).not.toContain('bg-success');
+    // Con problema: rojo, y el fallo suelto va en la nota.
+    const bad = landing([FULL.landings![0], { ...okRow, ok: false, status: '500', failures: 1 }]);
+    expect(bad).toContain('text-destructive');
+    expect(text(bad)).toContain('1 falló una vez (se confirma en la siguiente comprobación)');
+  });
+
+  it('barras apiladas: «Resto» agrupa lo que no cabe y ninguna clave de React se repite', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const rows = ['Móvil', 'Ordenador', 'Tableta', 'Televisión', 'Otros', 'Resto'].map((device, i) => ({ device, network: 'Búsqueda de Google', cost: 100 - i * 10, impressions: 1000 - i * 100 }));
+      const html = render(createElement(DevicesCard, { s: { state: 'ok', rows, coverageFrom: null, lastDay: null }, accountId: ID, currency: 'EUR' }));
+      const t = text(html);
+      expect(t).toContain('Resto');
+      expect(t).not.toContain('Otros');
+      expect(html).toMatch(/aria-label="Reparto del gasto: Móvil \d+ %, Ordenador \d+ %, Tableta \d+ %, Resto \d+ %"/);
+      // Dos tramos con el mismo rótulo (no debería pasar, pero la clave no depende de ello).
+      render(createElement(NetworksCard, { s: { state: 'ok', rows: [{ device: 'Móvil', network: 'YouTube', cost: 5, impressions: 5 }], coverageFrom: '2026-11-20', lastDay: '2026-12-01' }, accountId: ID, currency: 'EUR' }));
+      expect(errors.mock.calls.filter((c) => String(c[0]).includes('same key'))).toEqual([]);
+    } finally {
+      errors.mockRestore();
+    }
   });
 });
 
@@ -393,17 +499,22 @@ describe('Ads · panel de la cuenta · carga y página', () => {
     const src = read('lib', 'ads', 'resumen-panel.ts');
     expect(src.startsWith("import 'server-only';")).toBe(true);
     expect(src).toContain('export async function resumenPanel(tenantId: string, accountId: string, now: Date = new Date())');
-    // Ocho lecturas en paralelo, cada una dentro de `safe` (su .catch con console.error y null).
-    const all = src.slice(src.indexOf('await Promise.all(['), src.indexOf(']);', src.indexOf('await Promise.all([')));
-    const lines = all.split('\n').slice(1).map((l) => l.trim()).filter(Boolean);
-    expect(lines.length).toBe(8);
-    expect(lines.every((l) => l.startsWith('safe('))).toBe(true);
+    // Nueve lecturas (cuenta y cursor, y luego las siete de las tarjetas), cada una dentro de `safe` (su .catch con
+    // console.error y null).
+    expect(src.match(/^\s+safe\('/gm)?.length).toBe(9);
+    expect(src.match(/await Promise\.all\(\[/g)?.length).toBe(2);
     expect(src).toMatch(/return p\.catch\(\(e\) => \{\s*console\.error\(/);
     // Cada consulta propia lleva las dos condiciones.
-    for (const table of ['adsChangeEvents', 'adsQualityDaily', 'adsLandingUrls']) {
-      expect(src).toContain(`eq(${table}.tenantId, tenantId)`);
-      expect(src).toContain(`eq(${table}.accountId, accountId)`);
+    for (const table of ['adsChangeEvents', 'adsQualityDaily', 'adsLandingUrls', 'adsDailyKeyword', 'adsDailySegment', 'adsDetailEntity', 'adsCampaigns']) {
+      expect(src, table).toContain(`eq(${table}.tenantId, tenantId)`);
+      expect(src, table).toContain(`eq(${table}.accountId, accountId)`);
     }
+    // Ligera (revisor): ni la vista entera de Rendimiento ni la de la auditoría; el cursor de la descarga, una sola vez.
+    expect(src).not.toMatch(/perfView\(|auditView\(/);
+    expect(src.match(/getSyncState\(/g)?.length).toBe(1);
+    expect(src).toContain('effectiveDetailSince(cursor)');
+    expect(src).toContain('auditCounts(items)');
+    expect(src).toContain('guionTop(');
     // Solo lee: ni escribe ni llama a Google ni a la IA.
     expect(src).not.toMatch(/\.insert\(|\.update\(|\.delete\(|googleAds|anthropic|fetch\(/i);
   });
