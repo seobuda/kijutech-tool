@@ -944,25 +944,40 @@ migración y sin dependencias nuevas.**
     mirar), «Nivel de calidad» (media ponderada por impresiones de la última foto, reparto por tramos 1-3, 4-6 y 7-10 y los
     tres componentes), «Páginas de destino» (cuántas con problema de cuántas comprobadas, y hasta 3 de las que fallan) e
     «Ideas rápidas» (frases por reglas con una barra pequeña).
-- **Carga** (`lib/ads/resumen-panel.ts`, solo servidor): `resumenPanel(tenantId, accountId, now)` lanza ocho lecturas en
-  paralelo, **cada una con su `catch`**: si una falla, su tarjeta dice «No se pudo cargar» y las demás se pintan. Reutiliza
-  `perfView` (palabras y dispositivos), `whyData` y `auditView`; lee además `ads_change_events`, `ads_quality_daily` y
-  `ads_landing_urls`, siempre filtrando por tenant y cuenta. La página la carga con lo demás de «Estado».
+- **Carga** (`lib/ads/resumen-panel.ts`, solo servidor): `resumenPanel(tenantId, accountId, now)` lee la cuenta y el cursor
+  de la descarga una vez y lanza siete lecturas en paralelo, **cada una con su `catch`**: si una falla, su tarjeta dice «No
+  se pudo cargar» y las demás se pintan. Es ligera a propósito (arreglo del revisor): palabras clave y dispositivos van con
+  una consulta agregada cada una sobre `ads_daily_keyword` y `ads_daily_segment` (no con `perfView`), los nombres solo de
+  las 5 palabras que se enseñan, y de la auditoría solo la vigente y sus controles (no `auditView`; el recuento es la misma
+  función, `auditCounts`). Lee además `ads_change_events`, `ads_quality_daily` y `ads_landing_urls`. Todo filtra por tenant
+  y cuenta. Lo único que se reutiliza entero es `whyData`, para que la tarjeta de campañas diga lo mismo que «¿por qué?».
+- **Ventanas de fechas (no todas las tarjetas miran lo mismo):** palabras clave, dispositivos, redes e ideas rápidas, los
+  30 días cerrados hasta ayer, como la tira de cifras. Campañas y mini «¿por qué?», 30 días que acaban 2 días antes (los 2
+  últimos aún reciben conversiones), como la página «¿por qué?»: la tarjeta escribe siempre su periodo exacto y su pie
+  lleva a esa página.
 - **Reglas puras** (`lib/ads/resumen-panel-rules.ts`): los repartos suman siempre 100 (restos mayores); el cambio entre
   periodos nunca da un porcentaje sobre cero («nuevo») y, con base pequeña (menos de 10 conversiones o de 20 de gasto), se da
   en unidades; la caída de una página es problema con 2 fallos seguidos, igual que la regla del módulo; las ideas rápidas
   solo afirman lo que hay datos para afirmar.
+- **Arreglos del revisor (mismo día):** «Páginas de destino» solo va en verde si todo lo comprobado responde bien y la
+  comprobación tiene menos de 24 h; con una que falló una vez dice «N responden bien, 1 falló una vez», y siempre enseña la
+  última comprobación. «Ideas rápidas» no usa rojo ni naranja con menos de 30 clics o de 20 de gasto en el conjunto («pocos
+  datos»), dice «desde el X» si el detalle no cubre los 30 días y saca la idea de calidad de la misma foto que la tarjeta
+  «Nivel de calidad». La nota de cobertura enseña las dos frases si aplican, también cuando ninguna palabra ha gastado. El
+  tramo agregado de las barras se llama «Resto» (no «Otros», que es un dispositivo de Google).
 - **Lo que no se hizo, y por qué:** la auditoría no lleva una nota de 0 a 100 (`PATRONES-UI-ADS.md` §6 dice de no reducir
   la cuenta a una nota única; se enseña «N de M controles bien» y el reparto). Las ideas rápidas hablan de palabras clave
   «con gasto», no «activas» (el estado de la palabra no dice si su grupo o su campaña están en pausa). Competidores,
   recomendaciones de Google y canales de Máximo rendimiento quedan fuera: necesitan consultas nuevas.
 - **Regla «una vista, una pregunta»:** sigue en Revisión, Términos, Mes y Planificación. El Resumen es la excepción escrita
   (`PATRONES-UI-ADS.md` §5), por decisión expresa de Enric.
-- **Coste de la página:** la vista Estado hace ahora más lecturas a la base (las de Rendimiento por palabra y por
-  dispositivo, el «¿por qué?» y la auditoría), todas en paralelo. No se ha medido el tiempo de carga con la cuenta real.
+- **Coste de la página:** el panel añade 11 consultas propias más las de `whyData`, que vuelve a ejecutar la vista de
+  Datos dos veces (su ventana acaba 2 días antes que la que ya carga la página, así que no se puede compartir sin cambiar
+  una de las dos). No se ha medido el tiempo de carga con la cuenta real.
 - **Pruebas:** `tests/ads-resumen-panel.test.ts` (reglas, pintado con datos, sin datos y con null, y el código de la carga) y
   un caso nuevo en `tests/ads-ux-vistas.test.ts` que ejecuta la carga contra la base en las cuentas simuladas, en una vacía y
-  con el tenant equivocado (no sale ninguna fila). El Mapa Visual no cambia (sin procesos, tablas ni prompts nuevos); la
+  con el tenant equivocado (no sale ninguna fila), y otro en `tests/ads-rendimiento.test.ts` que comprueba que la consulta
+  propia de palabras y dispositivos da las mismas cifras que Rendimiento. El Mapa Visual no cambia (sin procesos, tablas ni prompts nuevos); la
   comprobación pasa.
 - **Sin validar en navegador:** alturas, la tira a 8 en anchos intermedios y el contraste de los tramos de las barras.
 
