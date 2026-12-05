@@ -115,8 +115,8 @@ export function CompatView({ compat, accounts, simulated }: { compat: CompatStat
                 , <strong className="text-destructive">{failed} {failed === 1 ? 'falla' : 'fallan'}</strong>
               </>
             ) : null}
-            {informative ? ` Aparte, ${informative} de prueba que Google no da todavía (es lo esperado, no una avería).` : ''}
-            .{compat.preferred.campaign_dates && <> Fechas de campaña: variante «{compat.preferred.campaign_dates === 'date' ? 'start_date' : 'start_date_time'}».</>}
+            .{informative ? ` Aparte, ${informative} de prueba que Google no da todavía (es lo esperado, no una avería).` : ''}
+            {compat.preferred.campaign_dates && <> Fechas de campaña: variante «{compat.preferred.campaign_dates === 'date' ? 'start_date' : 'start_date_time'}».</>}
             {!compat.complete && !compat.inProgress && <span className="block text-warning-strong">Incompleta: {compat.stoppedReason ?? 'se cortó a mitad'}. La próxima sigue desde donde se quedó.</span>}
             {compat.results.some((r) => r.ok === true && !r.rows) && (
               <span className="block text-muted-foreground">

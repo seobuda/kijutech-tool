@@ -53,7 +53,8 @@ describe('Ads · informe de subastas · solo en la sonda', () => {
     const client = read('lib', 'ads', 'client.ts');
     const line = client.split('\n').find((l) => l.includes("value === 'METRIC_ACCESS_DENIED'")) ?? '';
     expect(line).toContain("new AdsApiError('consulta'");
-    expect(line).toContain('La conexión y el resto de las consultas funcionan con normalidad');
+    expect(line).toContain('No es un fallo de la conexión.');
+    expect(line).not.toContain('funcionan con normalidad');
     expect(line).not.toContain('proyecto de Google Cloud');
     // Va antes de la regla general de «authorizationError», que es la que hablaba del proyecto.
     expect(client.indexOf("value === 'METRIC_ACCESS_DENIED'")).toBeLessThan(client.indexOf("codeEntry?.[0] === 'authorizationError' || status === 403"));
