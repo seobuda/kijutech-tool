@@ -277,6 +277,9 @@ export function translateApiError(status: number, raw: unknown): AdsApiError {
   if (value === 'RESOURCE_EXHAUSTED' && codeEntry?.[0] === 'quotaError') return new AdsApiError('cupo_dia', 'Se ha agotado el cupo diario de la API de Google Ads; la descarga sigue cuando se reinicie (medianoche del Pacífico).', googleCode);
   if (value === 'RESOURCE_TEMPORARILY_EXHAUSTED' || status === 429) return new AdsApiError('ritmo', 'Google pide ir más despacio; se reintenta solo.', googleCode, retry);
   if (codeEntry?.[0] === 'authenticationError' || status === 401) return new AdsApiError('auth', withLiteral('Google no acepta la credencial conectada.'), googleCode);
+  // 5 dic 2026: no es un problema del proyecto ni de la conexión. Google reserva algunas cifras (p. ej. el informe de
+  // subastas) a los desarrolladores que autoriza uno a uno; el resto de consultas no se ve afectado.
+  if (value === 'METRIC_ACCESS_DENIED') return new AdsApiError('consulta', withLiteral('Google no da estas cifras a nuestro token de desarrollador: las reserva a quien autoriza caso por caso. La conexión y el resto de las consultas funcionan con normalidad.'), googleCode);
   if (codeEntry?.[0] === 'authorizationError' || status === 403) return new AdsApiError('proyecto', withLiteral('El proyecto de Google Cloud no tiene permiso para la API de Google Ads (actívala en el proyecto o espera a que Google apruebe el acceso).'), googleCode);
   if (codeEntry?.[0] === 'queryError' || codeEntry?.[0] === 'requestError' || status === 400) return new AdsApiError('consulta', withLiteral('Google no entiende una consulta (puede que un campo haya cambiado de nombre en esta versión de la API).'), googleCode);
   if (status >= 500) return new AdsApiError('red', 'Google Ads no responde ahora mismo; se reintenta solo.', googleCode);

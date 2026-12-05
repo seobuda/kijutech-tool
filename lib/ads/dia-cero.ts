@@ -1,4 +1,5 @@
 import 'server-only';
+import { countedFailures } from '@/lib/ads/compat-info';
 
 // Módulo Google Ads · tanda 6, punto 6.3: el ensayo del día 0 (Ajustes → «Día de la cuenta real»). Lee lo que la
 // herramienta ya sabe (conexión, sonda, cupo, cobertura, calibración, interruptores, fichas) y se lo pasa a las reglas puras
@@ -119,7 +120,7 @@ export async function dayZeroFacts(tenantId: string, now: Date = new Date()): Pr
           inProgress: Boolean(compat.inProgress),
           critical: results.filter((r) => r.critical).length,
           criticalFailed: results.filter((r) => r.critical && r.ok === false).map((r) => r.id),
-          failed: results.filter((r) => !r.critical && r.ok === false).map((r) => r.id),
+          failed: countedFailures(results).filter((r) => !r.critical).map((r) => r.id),
           passedNoRows: results.filter((r) => r.ok === true && !r.rows).length,
           datesVariant: compat.preferred?.campaign_dates ?? null
         }

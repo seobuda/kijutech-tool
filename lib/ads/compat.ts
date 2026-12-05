@@ -28,6 +28,7 @@ import type { AdsAccount } from '@/lib/db/schema';
 import { connectionFor } from '@/lib/ads/settings';
 import { patchSettingsState } from '@/lib/ads/findings-store';
 import { reportError } from '@/lib/core/errors';
+import { countedFailures } from '@/lib/ads/compat-info';
 
 export type ProbeFamily = 'Q' | 'AQ' | 'TQ' | 'SQ' | 'PQ' | 'DQ' | 'WQ' | 'RQ';
 type ProbeCtx = { customerId: string; from: string; to: string; fromLocal: string; toLocal: string };
@@ -113,7 +114,7 @@ const PROBES: Record<QueryKey, ProbeDef[]> = {
   detail_ad_daily: [{ family: 'RQ', affects: 'el rendimiento diario por anuncio', build: (c) => DQX.adDaily(c.from, c.to) }],
   detail_segment_daily: [{ family: 'RQ', affects: 'el rendimiento diario por dispositivo y red', build: (c) => DQX.segmentDaily(c.from, c.to) }],
   // 4 dic 2026: de prueba. No alimenta nada todavía: sirve para saber si Google da el informe de subastas a esta cuenta.
-  detail_auction_insights: [{ family: 'RQ', affects: 'nada todavía: solo comprueba si Google da los competidores (informe de subastas) por la API; si falla, es lo esperado', build: (c) => DQX.auctionInsights(c.from, c.to) }],
+  detail_auction_insights: [{ family: 'RQ', affects: 'nada: solo comprueba si Google da los competidores (informe de subastas) por la API. Hoy no los da a nuestro token de desarrollador, y eso es lo esperado', build: (c) => DQX.auctionInsights(c.from, c.to) }],
   detail_ad_group_window: [{ family: 'RQ', affects: 'cuota, parte superior y primera posición por grupo', build: (c) => DQX.adGroupWindow(c.from, c.to, 7) }],
   detail_keyword_window: [{ family: 'RQ', affects: 'cuota, parte superior y primera posición por palabra clave', build: (c) => DQX.keywordWindow(c.from, c.to, 7) }],
   diag_conversion_lag: [{ family: 'DQ', affects: 'el retraso de las conversiones en el diagnóstico', build: (c) => DQ.conversionLag(c.from, c.to) }],
@@ -189,7 +190,8 @@ export function summarizeProbe(results: CompatResult[]): Pick<CompatState, 'quer
   return {
     queries: results.filter((r) => r.ok !== null).length,
     passed: results.filter((r) => r.ok === true).length,
-    failed: results.filter((r) => r.ok === false).length,
+    // 5 dic 2026: una consulta informativa rechazada (lib/ads/compat-info.ts) no es un fallo.
+    failed: countedFailures(results).length,
     preferred: { campaign_dates: dates('date') ? 'date' : dates('date_time') ? 'date_time' : null }
   };
 }

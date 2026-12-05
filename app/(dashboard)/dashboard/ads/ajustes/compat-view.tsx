@@ -10,6 +10,7 @@ import { Badge, EmptyState } from '@/components/ui/page';
 import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { runAdsCompatProbeAction } from '@/lib/ads/actions';
 import type { CompatState, ProbeFamily } from '@/lib/ads/compat';
+import { countedFailures, isInformativeProbe } from '@/lib/ads/compat-info';
 import { when } from '@/lib/ads/format';
 
 const FAMILY: Record<ProbeFamily, string> = {
@@ -30,8 +31,12 @@ export function CompatView({ compat, accounts, simulated }: { compat: CompatStat
   // P1-1: la segunda cuenta, elegible (día 0: sin gasto guardado, la herramienta no sabría cuál es).
   const [secondId, setSecondId] = useState('');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [onlyFailed, setOnlyFailed] = useState(Boolean(compat?.failed));
-  const rows = useMemo(() => (compat?.results ?? []).filter((r) => !onlyFailed || r.ok !== true), [compat, onlyFailed]);
+  // 5 dic 2026: se cuenta de los resultados (no del total guardado) para que una consulta informativa rechazada no
+  // salga como fallo ni en una sonda guardada antes de este cambio.
+  const failed = countedFailures(compat?.results ?? []).length;
+  const informative = (compat?.results ?? []).filter((r) => r.ok === false && isInformativeProbe(r.id)).length;
+  const [onlyFailed, setOnlyFailed] = useState(failed > 0);
+  const rows = useMemo(() => (compat?.results ?? []).filter((r) => !onlyFailed || (r.ok !== true && !isInformativeProbe(r.id))), [compat, onlyFailed]);
 
   const probe = () => {
     if (!window.confirm(`¿Pasar la sonda? Son unas ${compat?.results.length ?? 65} consultas de solo lectura (y algunas más en una segunda cuenta para lo que salga sin filas) que cuentan en el cupo diario de operaciones, como trabajo de fondo: si el cupo va justo, espera al día siguiente.`)) return;
@@ -104,12 +109,13 @@ export function CompatView({ compat, accounts, simulated }: { compat: CompatStat
           <div className="border-t px-5 py-3 text-sm">
             {compat.inProgress ? 'Sonda en marcha (progreso guardado)' : 'Última sonda'}: {when(compat.at)} · cuenta {compat.customerId}
             {compat.secondCustomerId ? ` y ${compat.secondCustomerId}` : ''} · API {compat.apiVersion}
-            {compat.mode === 'sim' ? ' (simulada)' : ''} · por {compat.by}. <strong>{compat.passed}</strong> de {compat.queries} pasan
-            {compat.failed ? (
+            {compat.mode === 'sim' ? ' (simulada)' : ''} · por {compat.by}. <strong>{compat.passed}</strong> de {compat.queries - informative} pasan
+            {failed ? (
               <>
-                , <strong className="text-destructive">{compat.failed} fallan</strong>
+                , <strong className="text-destructive">{failed} {failed === 1 ? 'falla' : 'fallan'}</strong>
               </>
             ) : null}
+            {informative ? ` Aparte, ${informative} de prueba que Google no da todavía (es lo esperado, no una avería).` : ''}
             .{compat.preferred.campaign_dates && <> Fechas de campaña: variante «{compat.preferred.campaign_dates === 'date' ? 'start_date' : 'start_date_time'}».</>}
             {!compat.complete && !compat.inProgress && <span className="block text-warning-strong">Incompleta: {compat.stoppedReason ?? 'se cortó a mitad'}. La próxima sigue desde donde se quedó.</span>}
             {compat.results.some((r) => r.ok === true && !r.rows) && (
@@ -149,6 +155,8 @@ export function CompatView({ compat, accounts, simulated }: { compat: CompatStat
                           ) : (
                             <Badge tone="neutral">pasa, sin filas: lectura sin probar</Badge>
                           )
+                        ) : r.ok === false && isInformativeProbe(r.id) ? (
+                          <Badge tone="neutral">de prueba: Google no lo da</Badge>
                         ) : r.ok === false ? (
                           <Badge tone={r.critical ? 'danger' : 'warning'}>{r.critical ? 'falla · crítica' : 'falla'}</Badge>
                         ) : (
@@ -158,7 +166,7 @@ export function CompatView({ compat, accounts, simulated }: { compat: CompatStat
                       <td className="px-5 py-2.5">
                         <div>{r.affects}</div>
                         {r.error && (
-                          <div className="mt-1 text-xs text-destructive">
+                          <div className={`mt-1 text-xs ${isInformativeProbe(r.id) ? 'text-muted-foreground' : 'text-destructive'}`}>
                             {r.googleCode && <span className="font-mono">{r.googleCode}</span>} {r.error}
                           </div>
                         )}

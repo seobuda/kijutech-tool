@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { DQX } from '@/lib/ads/detail-queries';
+import { countedFailures, isInformativeProbe } from '@/lib/ads/compat-info';
 
 const read = (...p: string[]) => readFileSync(join(process.cwd(), ...p), 'utf8');
 
@@ -27,5 +28,34 @@ describe('Ads · informe de subastas · solo en la sonda', () => {
     for (const file of ['sync.ts', 'detail-store.ts', 'resumen-panel.ts', 'perf-views.ts', 'audit.ts', 'plan.ts', 'diagnosis.ts']) {
       expect(read('lib', 'ads', file), file).not.toMatch(/auctionInsights|detail_auction_insights/);
     }
+  });
+
+  it('es informativa: que Google la rechace no cuenta como fallo ni sale en rojo', () => {
+    expect(isInformativeProbe('detail_auction_insights')).toBe(true);
+    expect(isInformativeProbe('campaign_dates:date')).toBe(false);
+    expect(isInformativeProbe('campaign_daily')).toBe(false);
+    const results = [
+      { id: 'campaign_daily', ok: true },
+      { id: 'campaign_dates:date', ok: false },
+      { id: 'detail_auction_insights', ok: false },
+      { id: 'terms_pmax', ok: null }
+    ];
+    expect(countedFailures(results).map((r) => r.id)).toEqual(['campaign_dates:date']);
+    // La sonda y el día cero cuentan con la misma regla; la pantalla no la pinta como «falla».
+    expect(read('lib', 'ads', 'compat.ts')).toContain('failed: countedFailures(results).length');
+    expect(read('lib', 'ads', 'dia-cero.ts')).toContain('countedFailures(results).filter((r) => !r.critical)');
+    const view = read('app', '(dashboard)', 'dashboard', 'ads', 'ajustes', 'compat-view.tsx');
+    expect(view).toContain('isInformativeProbe(r.id) ? (');
+    expect(view).toContain('de prueba: Google no lo da');
+  });
+
+  it('el error de Google «sin acceso a estas cifras» no culpa al proyecto ni a la conexión', () => {
+    const client = read('lib', 'ads', 'client.ts');
+    const line = client.split('\n').find((l) => l.includes("value === 'METRIC_ACCESS_DENIED'")) ?? '';
+    expect(line).toContain("new AdsApiError('consulta'");
+    expect(line).toContain('La conexión y el resto de las consultas funcionan con normalidad');
+    expect(line).not.toContain('proyecto de Google Cloud');
+    // Va antes de la regla general de «authorizationError», que es la que hablaba del proyecto.
+    expect(client.indexOf("value === 'METRIC_ACCESS_DENIED'")).toBeLessThan(client.indexOf("codeEntry?.[0] === 'authorizationError' || status === 403"));
   });
 });
