@@ -106,6 +106,19 @@ Los números entre paréntesis remiten a la tabla de arriba. Las piezas «ya hec
 - Meter al equipo: enlazar las fichas con sus usuarios y rellenar los datos de los clientes que faltan.
 - *Qué cambia para Enric:* lo que ya está pagado empieza a trabajar. El equipo pregunta al sistema en vez de preguntarle a él.
 
+**Fase 0, comprobada en producción el 10 dic** (Enric y recorrido en Chrome). El estudio se equivocaba en varias cosas:
+- Telegram en modo real: modo pruebas desactivado, y Eury Genaro, Jesus M y Mayelin vinculados y recibiendo su resumen
+  diario. **Hecho.**
+- Embeddings con Gemini (capa gratuita, no falta saldo); la última llamada se completó el 8 dic. **Hecho.**
+- IA de reserva: claves activas de Anthropic, OpenAI y Gemini (y DeepSeek). **Hecho.**
+- Jefe de operaciones **encendido**, sin ninguna duda recibida todavía.
+- ClickUp importado (124 entradas), pero **122 siguen en «Para más tarde»**: solo hay 3 publicadas y 2 pendientes de
+  revisar. El equipo y los agentes solo usan las publicadas, así que la base útil son 3 entradas. **Pendiente: revisarlas
+  por tandas.**
+- Equipo: Eury Genaro, Jesus M, Mayelin y «Kijutech agencia» están vinculados por ClickUp y Telegram, pero **sin ficha**
+  (Equipo → Tareas y jornada → Fichas, aviso «Miembros de ClickUp sin ficha»). Solo Enric tiene ficha y usuario web.
+  **Pendiente: crear sus fichas** (servicios, horario, en qué destacan) y, si se quiere que vean su panel, sus usuarios web.
+
 **Fase 1. Que Enric deje de ser el embudo** (1 a 6). Es la fase que más libera.
 - (1) **Aprobadores delegados.** Una propuesta de Ads la aprueba primero Eury y una de SEO, su responsable. Antes, un
   revisor de IA la filtra. Solo sube a Enric lo que ellos no pueden decidir. La pieza `reviewers.ts` ya está preparada.
