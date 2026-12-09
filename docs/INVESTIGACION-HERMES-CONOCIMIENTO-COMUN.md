@@ -54,6 +54,8 @@ se desfase y sin sacar datos de clientes a una carpeta sin permisos.
 | D. Hermes personal de Enric | Asistente en una máquina aislada, que lee la base por la opción A | 6-85 $/mes según el modelo | Que acabe con credenciales de clientes |
 | E. No hacer nada | Seguir con los agentes propios | 0 | Claude Code y Codex sin el contexto de la empresa |
 
+**Decisión de Enric (10 dic): la opción A queda como futura.** Hoy aporta poco: nuestros agentes ya leen las fichas y la base desde dentro, el equipo no produce con su propia IA y la base tiene poco contenido. Casos que la justificarían: el equipo redactando con Claude o ChatGPT y leyendo la ficha del cliente (tono, servicios, lo que no se dice), o un Hermes personal de Enric. Se prioriza la fase 0 de `docs/INVESTIGACION-AGENTES-MERCADO.md`.
+
 Construir A es una decisión no trivial (endpoint nuevo, superficie de seguridad). Antes se pasa el protocolo de decisión
 con su auditoría independiente.
 
