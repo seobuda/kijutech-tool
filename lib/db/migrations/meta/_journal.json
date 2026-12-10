@@ -736,6 +736,13 @@
       "when": 1799960000000,
       "tag": "0105_agencia_fase3",
       "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1799980000000,
+      "tag": "0107_seguridad_webhook_telegram",
+      "breakpoints": true
     }
   ]
 }
