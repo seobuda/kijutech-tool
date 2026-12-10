@@ -99,6 +99,10 @@ class Kiju_Connector_Rest {
 		if ( self::read_only() ) {
 			return new WP_Error( 'kiju_solo_lectura', 'El conector está en solo lectura en esta web.', array( 'status' => 423 ) );
 		}
+		if ( Kiju_Connector_Pages::would_lose_markup( $d['builder'], $d['content'], $d['elementor'] ) ) {
+			Kiju_Connector_Log::add( 'parche', $post->ID, 'rechazado', array( 'errores' => array( 'html_filtrado' ) ) );
+			return new WP_Error( 'kiju_html_filtrado', 'La página tiene HTML que WordPress quitaría al guardar (iframe, script, formulario o bloque HTML): no se toca. Hay que cambiarla a mano.', array( 'status' => 409 ) );
+		}
 		$backup = Kiju_Connector_Pages::backup( $post, $d['builder'] );
 		$saved  = Kiju_Connector_Pages::save( $post, $d['builder'], $r );
 		if ( is_wp_error( $saved ) ) {
@@ -131,8 +135,12 @@ class Kiju_Connector_Rest {
 		if ( ! preg_match( '/^[a-z0-9_-]{6,64}$/i', $id ) ) {
 			return new WP_Error( 'kiju_copia', 'Copia no válida.', array( 'status' => 400 ) );
 		}
-		// Antes de restaurar, copia del estado actual (se puede deshacer la restauración).
+		// Antes de restaurar, copia del estado actual (se puede deshacer la restauración). La copia se guardó cuando la página
+		// pasaba el filtro (si no, el parche se habría negado), así que restaurarla no pierde HTML; aun así se comprueba.
 		$d = Kiju_Connector_Pages::data( $post );
+		if ( Kiju_Connector_Pages::would_lose_markup( $d['builder'], $d['content'], $d['elementor'] ) ) {
+			return new WP_Error( 'kiju_html_filtrado', 'La página tiene ahora HTML que WordPress quitaría al guardar: restáurala a mano desde las revisiones.', array( 'status' => 409 ) );
+		}
 		Kiju_Connector_Pages::backup( $post, $d['builder'] );
 		$r = Kiju_Connector_Pages::restore( $post, $id );
 		if ( is_wp_error( $r ) ) {

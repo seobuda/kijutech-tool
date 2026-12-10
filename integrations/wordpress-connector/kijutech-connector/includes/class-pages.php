@@ -66,6 +66,30 @@ class Kiju_Connector_Pages {
 		return $out;
 	}
 
+	/**
+	 * El usuario del conector no tiene unfiltered_html: WordPress (y Elementor) filtran con kses TODO el contenido al guardar,
+	 * no solo el texto cambiado. Si la página tiene algo que el filtro quitaría (iframe de un mapa, formulario incrustado,
+	 * script, <style>…), guardar lo borraría de toda la página: se niega antes de tocar nada.
+	 */
+	public static function would_lose_markup( $builder, $content, $elementor ) {
+		if ( 'elementor' === $builder ) {
+			$data = json_decode( (string) $elementor, true );
+			$lost = false;
+			array_walk_recursive(
+				$data,
+				function ( $v, $k ) use ( &$lost ) {
+					if ( 'widgetType' === $k && 'html' === $v ) {
+						$lost = true;
+					} elseif ( is_string( $v ) && false !== strpos( $v, '<' ) && wp_kses_post( $v ) !== $v ) {
+						$lost = true;
+					}
+				}
+			);
+			return $lost;
+		}
+		return wp_unslash( wp_filter_post_kses( wp_slash( (string) $content ) ) ) !== (string) $content;
+	}
+
 	/** Guarda el resultado de un parche. Devuelve true o WP_Error. */
 	public static function save( $post, $builder, $result ) {
 		if ( 'elementor' === $builder ) {

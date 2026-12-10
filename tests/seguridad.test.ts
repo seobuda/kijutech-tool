@@ -653,6 +653,8 @@ describe('módulo Web: en una web de cliente, crear, aplicar y restaurar los apr
       expect(await outcome(() => applyPatchAction(site.id, 1, [])), 'aplicar').toBe('denegado');
       expect(await outcome(() => restoreBackupAction(site.id, 1, 'copia_123456')), 'restaurar').toBe('denegado');
       expect(await outcome(() => provisionWebSiteAction(site.id)), 'crear').toBe('denegado');
+      // Pasar la web de cliente a «propia» la sacaría de la línea roja: un editor no puede.
+      expect(await outcome(() => updateWebSiteAction(site.id, { name: 'seg web cliente', kind: 'wordpress', ownership: 'propia', domain: site.domain, clientId: null })), 'cambiar de quién es').toBe('denegado');
       await loginAs(fx.users.admin);
       expect(await outcome(() => applyPatchAction(site.id, 1, [])), 'admin aplica').toBe('permitido');
     } finally {

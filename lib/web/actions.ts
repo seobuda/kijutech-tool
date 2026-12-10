@@ -114,7 +114,11 @@ export async function createWebSiteAction(input: WebSiteFormInput): Promise<Ok<{
 export async function updateWebSiteAction(id: string, input: WebSiteFormInput): Promise<Ok> {
   try {
     const user = await requirePermission('edit');
-    await updateSite(user.tenantId, String(id), asInput(input));
+    const next = asInput(input);
+    // La línea roja de webs de cliente cuelga de «ownership»: cambiar de quién es una web (o su cliente) es de admin.
+    const cur = await getSite(user.tenantId, String(id));
+    if (cur && (cur.ownership !== next.ownership || (cur.clientId ?? null) !== next.clientId) && !(await checkPermission('admin')).ok) return { ok: false, error: 'No tienes permiso: cambiar de quién es una web lo hace un administrador.' };
+    await updateSite(user.tenantId, String(id), next);
     refresh();
     return { ok: true };
   } catch (e) {

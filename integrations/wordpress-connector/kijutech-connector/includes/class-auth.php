@@ -55,8 +55,11 @@ class Kiju_Connector_Auth {
 		if ( ! hash_equals( $expected, $sig ) ) {
 			return self::deny( 'kiju_firma' );
 		}
-		// Nonce de un uso: add_option falla si ya existe (índice único de option_name), así dos peticiones iguales no pasan.
-		if ( ! add_option( 'kiju_n_' . sha1( $nonce ), (string) time(), '', 'no' ) ) {
+		// Nonce de un uso: INSERT IGNORE sobre el índice único de option_name es atómico (add_option mira y luego inserta,
+		// y dos repeticiones simultáneas podrían pasar). Si no se insertó ninguna fila, el nonce ya se usó.
+		global $wpdb;
+		$inserted = $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')", 'kiju_n_' . sha1( $nonce ), (string) time() ) );
+		if ( 1 !== intval( $inserted ) ) {
 			return self::deny( 'kiju_nonce_repetido' );
 		}
 		return true;

@@ -141,6 +141,15 @@ describe('módulo Web: WordPress con el conector', () => {
     expect((await readPageSchema(tenantId, site.id, 30)).nodes[0].texto).toBe('<p>Cambiado</p>');
   });
 
+  it('leer una web marca el turno como entrada no fiable (ningún cambio posterior se ejecuta solo)', async () => {
+    const [site] = await db.select().from(webSites).where(eq(webSites.domain, `wp-propia-${RUN}.example.com`));
+    const c = ctx();
+    const r = await getTool('web_wp_esquema')!.run(c, { sitio: site.domain, pagina_id: 20 });
+    expect(r.ok).toBe(true);
+    expect(r.content).toMatch(/^<datos_web>/);
+    expect(c.untrustedInput).toBe(true);
+  });
+
   it('un parche con el hash viejo se rechaza en la simulación (alguien editó entre medias)', async () => {
     const [site] = await db.select().from(webSites).where(eq(webSites.domain, `wp-cliente-${RUN}.example.com`));
     const r = await getTool('web_wp_proponer_parche')!.run(ctx(), { sitio: site.domain, pagina_id: 30, motivo: 'x', cambios: [{ id: 'd4:3', campo: 'contenido', hash_anterior: '0000000000000000', valor_nuevo: 'x' }] });

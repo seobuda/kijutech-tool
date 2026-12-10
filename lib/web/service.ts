@@ -60,7 +60,8 @@ export async function runProvision(tenantId: string, siteId: string, by: string)
       githubToken: c.github,
       cloudflareToken: c.cloudflare,
       buildsApi: c.settings.buildsApi,
-      state: (site.provision ?? {}) as ProvisionState
+      // Un estado de una pasada en otro modo (simulado frente a real) no vale: se empieza de cero.
+      state: ((site.provision as { mode?: string } | null)?.mode === c.mode ? site.provision : {}) as ProvisionState
     },
     c.http
   );
@@ -167,7 +168,7 @@ export async function applyPatchVerified(tenantId: string, siteId: string, pageI
     detail: { pageId, cambios: res.cambios, copia: res.copia_id ?? null, purgado: res.purgado ?? [], verificacion: verify },
     by
   });
-  return { ok: true, text: `Aplicado (${res.cambios.length} cambio(s), copia ${res.copia_id ?? '—'}). ${verify.text}`, operationId: op.id };
+  return { ok: true, text: `${mode === 'simulado' ? 'MODO SIMULADO (no se ha cambiado la web real). ' : ''}Aplicado (${res.cambios.length} cambio(s), copia ${res.copia_id ?? '—'}). ${verify.text}`, operationId: op.id };
 }
 
 async function verifyPage(http: Awaited<ReturnType<typeof connection>>['http'], url: string, cambios: { antes: string; despues: string }[]): Promise<{ ok: boolean; text: string; problems: string[]; css: { url: string; status: number }[] }> {
@@ -201,5 +202,5 @@ export async function restoreBackup(tenantId: string, siteId: string, pageId: nu
     return { ok: false, text, operationId: null };
   }
   const op = await logOperation(tenantId, site.id, { kind: 'restaurar', status: mode === 'simulado' ? 'simulado' : 'ok', summary: `Página ${pageId} restaurada a la copia ${backupId}.`, detail: { pageId, backupId }, by });
-  return { ok: true, text: `Restaurada la página ${pageId} a la copia ${backupId}.`, operationId: op.id };
+  return { ok: true, text: `${mode === 'simulado' ? 'MODO SIMULADO (no se ha cambiado la web real). ' : ''}Restaurada la página ${pageId} a la copia ${backupId}.`, operationId: op.id };
 }

@@ -120,7 +120,7 @@ function SiteDialog({ site, clients, onClose }: { site: SiteRow | 'new' | null; 
   const [form, setForm] = useState({
     name: cur?.name ?? '',
     kind: cur?.kind ?? 'astro',
-    ownership: cur?.ownership ?? 'propia',
+    ownership: cur?.ownership ?? 'cliente',
     domain: cur?.domain ?? '',
     clientId: cur?.clientId ?? '',
     notes: cur?.notes ?? '',

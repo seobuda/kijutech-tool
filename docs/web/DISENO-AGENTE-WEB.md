@@ -162,10 +162,35 @@ Cuestionada tres veces:
    aun así está vieja, queda «aviso».
 3. **¿Algo que ya tengamos?** La lectura web segura del núcleo (`fetchPublic`, que bloquea redes privadas) se reutiliza.
 
-## Auditoría independiente
+## Auditoría independiente (Fable, revisor de código, 11 dic 2026)
 
-Pendiente: el protocolo pide auditar con un modelo distinto (Fable o Sonnet). Este subagente no ha podido lanzarla. Queda
-anotada para la sesión principal, junto con el revisor de código sobre el diff de la rama.
+Hecha con un modelo distinto del que construyó (Opus), con el encargo de buscar fallos. Resultado: **bloquear hasta
+arreglar dos fallos altos**. Los dos están arreglados, igual que los medios y los bajos.
+
+**Altos**
+1. **Un editor podía pasar una web de cliente a «propia»** y sacarla de la línea roja.
+   - Ahora cambiar de quién es una web, o su cliente, lo hace solo un admin.
+   - Prueba nueva en `tests/seguridad.test.ts`.
+2. **WordPress filtra con kses toda la página al guardar** (el usuario del conector no tiene `unfiltered_html`).
+   - Cambiar un titular habría borrado iframes, formularios o scripts del resto de la página.
+   - Ahora el plugin comprueba antes si el filtro quitaría algo (`would_lose_markup`). Si es así, niega el parche y la
+     restauración con un mensaje claro: «hay que cambiarla a mano».
+   - En la decisión 2, «rol sin `unfiltered_html`» pasa a contarse también como riesgo, no solo como protección.
+   - **Sin probar en un WordPress real.**
+
+**Medios**
+- Leer el esquema marca el turno como entrada no fiable, y los datos van delimitados.
+- La tarjeta de aprobación enseña todos los cambios enteros (máximo 12 por propuesta y 600 caracteres por texto) y los
+  enlaces nuevos.
+- El estado de una creación en modo simulado ya no se reutiliza en modo real.
+
+**Bajos**
+- Los textos de parche y restauración dicen «MODO SIMULADO».
+- El nonce se gasta con un `INSERT IGNORE` atómico.
+- El formulario propone «cliente» por defecto.
+
+**Anotado sin cambiar** (es código del núcleo, fuera de este bloque): la aprobación desde «Para ti» pide ser el dueño de
+la bandeja con `edit`, no `admin`. Hoy coinciden (el dueño es el super_admin), pero no es la misma regla que el panel.
 
 ## Piezas
 
