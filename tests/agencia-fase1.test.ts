@@ -347,6 +347,37 @@ describe('aprobaciones delegadas (base de datos)', () => {
     expect((await getAssignment(T, a.id))?.status).toBe('cerrada');
   });
 
+  it('lo propuesto tras leer una web (I13) y las fichas de cliente no se delegan', async () => {
+    const { OPS_AGENT_TOOL_SOURCE } = await import('@/lib/operaciones/agent-capabilities');
+    const [u, f, n] = await db
+      .insert(opsAgentActions)
+      .values([
+        { tenantId: T, kind: 'agent_tool', status: 'propuesto', autonomy: 'aprobacion', summary: 's', proposal: { tool: 'mover_fecha', data: {}, untrusted: true }, dedupeKey: 'agf1:u', tool: 'mover_fecha', agentKey: 'principal', actionClass: 'interno' },
+        { tenantId: T, kind: 'agent_tool', status: 'propuesto', autonomy: 'aprobacion', summary: 's', proposal: { tool: 'actualizar_cliente', data: {} }, dedupeKey: 'agf1:f', tool: 'actualizar_cliente', agentKey: 'principal', actionClass: 'interno' },
+        { tenantId: T, kind: 'agent_tool', status: 'propuesto', autonomy: 'aprobacion', summary: 's', proposal: { tool: 'mover_fecha', data: {} }, dedupeKey: 'agf1:n', tool: 'mover_fecha', agentKey: 'principal', actionClass: 'interno' }
+      ])
+      .returning();
+    expect((await OPS_AGENT_TOOL_SOURCE.getItem!(T, u.id))?.delegable).toBe(false);
+    expect((await OPS_AGENT_TOOL_SOURCE.getItem!(T, f.id))?.delegable).toBe(false);
+    expect((await OPS_AGENT_TOOL_SOURCE.getItem!(T, n.id))?.delegable).toBe(true);
+    await db.delete(opsAgentActions).where(eq(opsAgentActions.tenantId, T));
+  });
+
+  it('si la cola falla pero ya no está pendiente (decidida por otra vía), se cierra sin aviso de error', async () => {
+    const a = await open('gone-1');
+    FAKE.fail = true;
+    const pending = FAKE.pending;
+    // La cola dice que no y, además, ya no lo tiene pendiente.
+    const orig = pending.has.bind(pending);
+    pending.has = (id: string) => (id === 'gone-1' ? false : orig(id));
+    const r = await decideAssignment(T, a.id, { decision: 'aprobar', byName: 'Eury', via: 'telegram', actor: { clickupUserId: ASSIGNEE, isOwner: false } });
+    FAKE.fail = false;
+    pending.has = orig;
+    expect(r.ok).toBe(false);
+    expect((await getAssignment(T, a.id))?.status).toBe('cerrada');
+    pending.delete('gone-1');
+  });
+
   it('la estadística de la escalera no cuenta lo aprobado por un delegado (M2)', async () => {
     await db.insert(opsAgentActions).values([
       { tenantId: T, kind: 'agent_tool', status: 'aprobado', autonomy: 'aprobacion', summary: 's', proposal: {}, dedupeKey: 'agf1:1', tool: 'mover_fecha', agentKey: 'principal', decidedHow: 'delegado' },

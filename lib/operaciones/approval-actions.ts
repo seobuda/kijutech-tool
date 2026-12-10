@@ -37,6 +37,10 @@ export async function savePolicyAction(input: unknown): Promise<Res> {
     const src = approvalSource(p.data.sourceKey);
     if (!src) return { ok: false, error: 'Esa fuente no existe.' };
     if (sourceTouchesHumanClass(src) && !(await isInboxOwner(user))) return { ok: false, error: 'Las reglas de esta fuente solo las cambia quien lleva las operaciones.' };
+    // «Se hace» al vencer es autonomía por plazo: como subir a autónomo, solo quien lleva las operaciones (M3). También
+    // para editar una regla que ya lo tenía.
+    const prev = p.data.id ? await getPolicy(user.tenantId, p.data.id) : null;
+    if ((p.data.defaultAction === 'hacer' || prev?.defaultAction === 'hacer') && !(await isInboxOwner(user))) return { ok: false, error: '«Se hace» al vencer el plazo solo lo puede poner o quitar quien lleva las operaciones.' };
     const members = (await getStructure(user.tenantId)).members;
     const stages = parseStages(
       p.data.stages.map((s) => {
@@ -63,7 +67,7 @@ export async function deletePolicyAction(id: string): Promise<Res> {
     const pol = await getPolicy(user.tenantId, v.data);
     if (!pol) return { ok: false, error: 'Esa regla ya no existe.' };
     const src = approvalSource(pol.sourceKey);
-    if (src && sourceTouchesHumanClass(src) && !(await isInboxOwner(user))) return { ok: false, error: 'Las reglas de esta fuente solo las cambia quien lleva las operaciones.' };
+    if (((src && sourceTouchesHumanClass(src)) || pol.defaultAction === 'hacer') && !(await isInboxOwner(user))) return { ok: false, error: 'Las reglas de esta fuente solo las cambia quien lleva las operaciones.' };
     await deletePolicy(user.tenantId, v.data);
     await logEvent(user.tenantId, { actor: { clickupUserId: null, name: user.name || user.email }, type: 'autonomia', payload: { kind: 'aprobacion_regla', what: 'borrada', source: pol.sourceKey, scope: pol.scopeKey, via: 'web' } });
     revalidatePath(PATH);

@@ -484,7 +484,12 @@ export async function runHealthChecks(tenantId: string, now = Date.now()): Promi
   lastRun.set(tenantId, now);
   // El latido lo vigila desde fuera scripts/watchdog.sh: si este código se ejecuta, el planificador vive.
   const snap = await collectSnapshot(tenantId);
-  const agencia = await collectAgencySnapshot(tenantId, now).catch(() => null);
+  let agenciaFailed = false;
+  const agencia = await collectAgencySnapshot(tenantId, now).catch((e) => {
+    agenciaFailed = true;
+    console.error('[salud] alarmas de la agencia:', e instanceof Error ? e.message : e);
+    return null;
+  });
   if (agencia) snap.agencia = agencia;
   const checks = [...evaluate(snap), ...(await moduleHealthChecks(tenantId))].filter((c) => c.key !== 'planificador');
   const open = await db
@@ -492,7 +497,7 @@ export async function runHealthChecks(tenantId: string, now = Date.now()): Promi
     .from(opsHealthIncidents)
     .where(and(eq(opsHealthIncidents.tenantId, tenantId), isNull(opsHealthIncidents.resolvedAt)));
   // Alarmas de la agencia apagadas: lo que quedara abierto se cierra (no se queda colgado para siempre).
-  if (!agencia) for (const o of open.filter((x) => x.checkKey.startsWith('agencia_'))) checks.push({ key: o.checkKey, label: o.title, status: 'ok', detail: '', recommendation: '' });
+  if (!agencia && !agenciaFailed) for (const o of open.filter((x) => x.checkKey.startsWith('agencia_'))) checks.push({ key: o.checkKey, label: o.title, status: 'ok', detail: '', recommendation: '' });
 
   for (const c of checks) {
     const current = open.find((o) => o.checkKey === c.key);

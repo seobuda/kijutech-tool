@@ -147,7 +147,7 @@ async function proposeOrRun(ctx: ToolContext, tool: string, summaryHtml: string,
     status: autonomy === 'sombra' ? 'sombra' : 'propuesto',
     autonomy,
     summary: htmlToPlain(summaryHtml).slice(0, 480),
-    proposal: { tool, data, agent: ctx.agentKey, requestedBy: ctx.actor.name, conversationId: ctx.conversationId },
+    proposal: { tool, data, agent: ctx.agentKey, requestedBy: ctx.actor.name, conversationId: ctx.conversationId, ...(ctx.untrustedInput ? { untrusted: true } : {}) },
     dedupeKey: `agent_tool:${randomUUID()}`,
     extra: cols
   });
@@ -239,7 +239,7 @@ export async function decideAgentTool(
 const NOT_DELEGABLE_TOOLS = new Set(['crear_cliente', 'actualizar_cliente']);
 
 function agentToolItem(a: { id: string; summary: string; tool: string | null; actionClass: string | null; proposal: unknown; createdAt: Date }): ApprovalItem {
-  const p = (a.proposal ?? {}) as { tool?: string; data?: Record<string, unknown> };
+  const p = (a.proposal ?? {}) as { tool?: string; data?: Record<string, unknown>; untrusted?: boolean };
   const tool = a.tool ?? p.tool ?? null;
   const cls = isActionClass(a.actionClass) ? a.actionClass : actionClassFor(tool ?? '', p.data ?? {});
   const t = tool ? getTool(tool) : null;
@@ -256,7 +256,8 @@ function agentToolItem(a: { id: string; summary: string; tool: string | null; ac
     actionClass: cls,
     createdAt: a.createdAt,
     href: '/dashboard/para-ti',
-    delegable: !(tool && NOT_DELEGABLE_TOOLS.has(tool))
+    // I13: si el agente leyó una web al proponerlo, lo decide el dueño (nunca un delegado ni el plazo).
+    delegable: !(tool && NOT_DELEGABLE_TOOLS.has(tool)) && p.untrusted !== true
   };
 }
 

@@ -23,7 +23,7 @@ import { logEvent } from '@/lib/operaciones/events';
 import { closeDecidedNotice, enqueueNotification, localParts } from '@/lib/operaciones/notifications';
 import { notifyMember } from '@/lib/operaciones/team-bridge';
 import { clampMessage, escapeHtml } from '@/lib/operaciones/telegram';
-import { getOwnerMember } from '@/lib/operaciones/telegram-config';
+import { getOwnerMember, getTelegramConfig } from '@/lib/operaciones/telegram-config';
 
 export const APPROVALS_SWITCH = 'agencia_aprobaciones';
 const TZ = 'Europe/Madrid';
@@ -266,7 +266,7 @@ async function assignItem(tenantId: string, src: ApprovalSource, item: ApprovalI
     await escalate(tenantId, row, `No se pudo avisar a ${first.name} por Telegram`, now);
     return null;
   }
-  await db.update(opsApprovalAssignments).set({ notifiedAt: now, updatedAt: now }).where(eq(opsApprovalAssignments.id, row.id));
+  if (!(await testModeOn(tenantId))) await db.update(opsApprovalAssignments).set({ notifiedAt: now, updatedAt: now }).where(eq(opsApprovalAssignments.id, row.id));
   await logEvent(tenantId, { actor: { clickupUserId: null, name: 'Aprobaciones' }, type: 'autonomia', payload: { kind: 'aprobacion', what: 'asignada', source: src.key, itemId: item.itemId, to: first.name } });
   return { assignee: first.name, assignmentId: row.id };
 }
@@ -300,7 +300,7 @@ export async function escalate(tenantId: string, a: OpsApprovalAssignment, reaso
   const src = approvalSource(a.sourceKey);
   const item = src ? await sourceItem(src, tenantId, a.itemId).catch(() => null) : null;
   const delivered = await notifyStage(tenantId, row, item);
-  if (delivered) await db.update(opsApprovalAssignments).set({ notifiedAt: now }).where(eq(opsApprovalAssignments.id, row.id));
+  if (delivered && !(await testModeOn(tenantId))) await db.update(opsApprovalAssignments).set({ notifiedAt: now }).where(eq(opsApprovalAssignments.id, row.id));
   else if (next) return escalate(tenantId, row, `No se pudo avisar a ${next.name}`, now);
   return { ok: true, message: next ? `Pasa a ${next.name}.` : `Pasa a ${owner?.username ?? 'quien lleva las operaciones'}.` };
 }
@@ -338,6 +338,11 @@ async function applyToSource(tenantId: string, claimed: OpsApprovalAssignment, d
     }
   }
   if (!r.ok) {
+    const stillPending = src ? await src.isPending(tenantId, claimed.itemId).catch(() => true) : true;
+    if (!stillPending) {
+      await db.update(opsApprovalAssignments).set({ status: 'cerrada', decidedVia: 'fuera', updatedAt: new Date() }).where(eq(opsApprovalAssignments.id, claimed.id));
+      return { ok: false, message: 'Ya estaba decidida por otro camino.' };
+    }
     await markError(tenantId, claimed, r.message);
     return r;
   }
@@ -423,7 +428,12 @@ export async function pauseForNote(tenantId: string, id: string, minutes: number
   await db
     .update(opsApprovalAssignments)
     .set({ pausedUntil: new Date(Date.now() + minutes * 60_000), updatedAt: new Date() })
-    .where(and(eq(opsApprovalAssignments.id, id), eq(opsApprovalAssignments.tenantId, tenantId), eq(opsApprovalAssignments.status, 'abierta')));
+    .where(and(eq(opsApprovalAssignments.id, id), eq(opsApprovalAssignments.tenantId, tenantId), eq(opsApprovalAssignments.status, 'abierta'), isNull(opsApprovalAssignments.pausedUntil)));
+}
+
+/** Modo pruebas de Telegram: todo llega al dueño, así que el aprobador no ha visto nada (nunca cuenta como avisado). */
+async function testModeOn(tenantId: string): Promise<boolean> {
+  return (await getTelegramConfig(tenantId).catch(() => null))?.testMode ?? true;
 }
 
 /**
