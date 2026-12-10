@@ -162,7 +162,8 @@ export async function altaView(tenantId: string): Promise<AltaView> {
     const goalCpl = g ? num(g.cplMax) : null;
     let preview: AltaClientInfo['preview'] = null;
     if (full && !simulated && !(g && goalCpl !== null)) {
-      const proposed = accounts.filter((a) => a.clientId === c.id || (!a.clientId && proposals.get(a.id)?.clientId === c.id)).map((a) => a.id);
+      // Solo las propuestas altas (las que la pantalla rellena sola); con media o baja el CPL se calcula tras vincular.
+      const proposed = accounts.filter((a) => a.clientId === c.id || (!a.clientId && proposals.get(a.id)?.clientId === c.id && proposals.get(a.id)?.confidence === 'alta')).map((a) => a.id);
       const own = new Set(accounts.filter((a) => a.clientId === c.id).map((a) => a.id));
       const extra = proposed.filter((id) => !own.has(id));
       const p = await provisionalGoalPreview(tenantId, c.id, { extraAccountIds: extra }).catch(() => ({ ok: false as const, error: 'No se pudo calcular.' }));

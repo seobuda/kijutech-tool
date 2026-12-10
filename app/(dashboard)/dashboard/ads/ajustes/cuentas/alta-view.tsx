@@ -331,7 +331,7 @@ export function AltaView({ view, rows, showingAll }: { view: View; rows: AltaRow
                             <span className="text-muted-foreground">{r.proposal.reason}{noProposal && !r.proposal.candidates.length ? '. Complétalo a mano.' : '.'}</span>
                             {/* Media y baja no se rellenan solas: se eligen con este botón (auditoría UX). */}
                             {r.proposal.clientId && r.proposal.confidence !== 'alta' && e.clientId !== r.proposal.clientId && !r.simulated && (
-                              <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => setEdit(r.accountId, { clientId: r.proposal.clientId!, selected: true })}>
+                              <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-xs" aria-label={`Usar «${r.proposal.clientName}» como cliente de ${label}`} onClick={() => setEdit(r.accountId, { clientId: r.proposal.clientId!, selected: true })}>
                                 Usar «{r.proposal.clientName}»
                               </Button>
                             )}
