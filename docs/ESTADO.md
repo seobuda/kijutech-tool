@@ -921,6 +921,36 @@ Diseño aprobado: `docs/DISENO-TECNICO-HITO2.md`. El proyecto tiene una pestaña
 
 **Integración Google Places (25 nov, rama `feature/places-integracion`, sin migración).** Nuevo proveedor `places` en `lib/agentes/integrations.ts`: clave de API de «Places API (New)», cifrada en `agt_integrations`. Al guardarla se prueba con `testPlaces`, que pide solo el id de una ficha de ejemplo. Servirá para la nota, el número de reseñas y las últimas reseñas de la competencia; la descarga todavía no está hecha.
 
+### 6.108 Agencia autónoma, fase 3: los agentes aprenden de las correcciones (11 dic 2026, migración aditiva 0105, rama `feature/agencia-fase3`, SIN fusionar ni desplegar)
+
+Diseño: `docs/DISENO-AGENCIA-AUTONOMA.md` (§4.3, pasos 3.1-3.3, y «Auditoría»: M4, M7, M9, M12). **Apagado por defecto:**
+con el interruptor `agencia_aprender` apagado no se guarda ni se paga nada y el prompt de los agentes es idéntico (prueba).
+
+- **Interruptor** (Sistema → Automatizaciones): `agencia_aprender` «Agencia: los agentes aprenden de tus correcciones»
+  (campos `minCluster` 2, `staleDays` 14, `archiveDays` 30, `consolidate` apagado). Solo este (M12).
+- **Correcciones** (`lib/agentes/learning/corrections.ts`): oyente de `emitDecision` con puerta explícita (M4). Emiten
+  decisiones las propuestas de los agentes, las aprobaciones delegadas y ahora las **respuestas de correo** (flujo `ag:`,
+  marcadas «de fuera»; `lib/operaciones/decision-notes.ts`). Al descartar con ✖️ (`at:no`, `ag:no`) el bot ofrece decir el
+  motivo (pendiente `reject_note`), solo con el interruptor encendido (M9).
+- **Reglas y procedimientos** (`agt_skills`, `agt_skill_versions`): trabajo de cola `agt.aprender` (cada hora): vectores,
+  grupos parecidos (coseno ≥ 0,85) y regla redactada por Haiku (prompt `agt_rule_from_corrections`), siempre «propuesta».
+  Curador `agt.curador` (diario): 14 días sin uso → obsoleta, 30 → archivada, salta lo bloqueado, propone fusionar
+  duplicados. Las reglas activas entran en el prompt (máx. 12) y los procedimientos más parecidos (máx. 3, búsqueda de
+  texto sin IA) por `extraSystem` desde inbound, chat, trabajos y dudas del equipo.
+- **Memoria de la agencia** (`agt_memories`, `agt_memory_versions`): procedencia y confianza; herramientas `recordar` y
+  `proponer_procedimiento` (quedan propuestos) y `buscar_conversaciones` (solo el dueño; índice GIN en `agt_messages`).
+  Consolidación nocturna `agt.consolidar` (prompt `agt_memory_consolidate`), apagada: nunca lee correos; los hechos de
+  cliente van a `client_memory` como «propuesto».
+- **Inyección de prompts:** lo derivado de correos o webs lleva la marca «derivada de contenido externo» (visible al
+  aprobar, con señales de riesgo); nunca se activa sin persona (código y CHECK sobre `human_approved`, M7); una regla o
+  memoria de fuera con señales de riesgo ni se propone.
+- **Retención:** las copias de texto de `agt_corrections` se vacían a `aiTextDays` y lo que no sostiene una regla se borra a
+  `logMonths` (`registerRetention`).
+- **Pantalla:** Equipo → Agentes de IA → **Aprendizaje** (aprobar, rechazar con motivo, editar, desactivar, restaurar,
+  bloquear, historial y «Volver a esta versión»; memoria; buscador; últimas correcciones; diario de la consolidación).
+- **Tablas nuevas (5):** `agt_skills`, `agt_skill_versions`, `agt_corrections`, `agt_memories`, `agt_memory_versions`.
+  Prompts nuevos (2). Mapa Visual: 3 pasos en el mapa de Agentes y el paso `ops-aprender-correcciones` en `ops_agencia`.
+
 ### 6.106 Agencia autónoma, fase 1: clases de acción, aprobadores delegados, confianza, verificación y alarmas (11 dic 2026, migración aditiva 0103, rama `feature/agencia-fase1`, SIN fusionar ni desplegar)
 
 Diseño: `docs/DISENO-AGENCIA-AUTONOMA.md` (§4.1 y la sección final «Auditoría», que manda). **Todo apagado por defecto:**
