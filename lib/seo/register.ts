@@ -32,10 +32,12 @@ import { registerScheduled } from '@/lib/core/capabilities';
 import { seoWeeklyLines } from '@/lib/seo/informe-semanal';
 import { registerSeoAgentTools } from '@/lib/seo/agente-tool';
 import { registerReportSection } from '@/lib/core/capabilities';
+import { registerSeoGoalSteps } from '@/lib/seo/goal-steps';
 
 export function registerSeoCapabilities(): void {
   registerSaludAudit();
   registerSeoApprovalSource(); // agencia, fase 1: el plan de mejora como fuente de aprobaciones delegables
+  registerSeoGoalSteps(); // agencia, fase 4 (bloque H): pasos de objetivos y métricas de Search Console por el núcleo
   registerDossierJobs(); // expediente provisional (ficha, web, Wayback, Search Console)
   registerPlanJobs(); // plan de mejora por reglas, al terminar cada auditoría
   registerMapaJobs(); // Hito 2: mapa de palabras sobre Search Console

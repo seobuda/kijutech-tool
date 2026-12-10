@@ -459,6 +459,23 @@ export const AUTOMATIONS: AutomationDef[] = [
       { key: 'consolidate', label: 'Consolidar de noche la memoria', type: 'bool', default: false, help: 'Lee las conversaciones del día por canales internos (nunca correos) y propone recuerdos para aprobar' }
     ],
     testNote: 'No envía mensajes por sí misma: lo aprendido sale en Equipo → Agentes de IA → Aprendizaje.'
+  },
+  // --- Agencia autónoma, fase 4 (11 dic 2026; docs/DISENO-AGENCIA-AUTONOMA.md §4.4 y «Auditoría» G4, M10, bloque H).
+  {
+    key: 'agencia_objetivos',
+    title: 'Agencia: objetivos y órdenes permanentes',
+    what: 'El jefe persigue los objetivos que TÚ activas (p. ej. «posicionar la web propia X») turno a turno: ejecuta los pasos que registran los módulos (SEO, Desarrollo web), crea tareas en ClickUp para lo que es de personas, espera por fecha o a que las cierren, mide la métrica y un juez decide si seguir. Para cuando se cumple, o al llegar a un tope de turnos o de gasto (por objetivo y global, por periodo). Solo actúa sobre proyectos marcados como propios. Apagado, no corre ningún turno.',
+    canDisable: true,
+    defaultEnabled: false,
+    link: { href: '/dashboard/agentes/objetivos', label: 'Objetivos, órdenes y tablero en Equipo → Agentes de IA → Objetivos' },
+    fields: [
+      { key: 'turnEveryMin', label: 'Tras «seguir», siguiente turno en', type: 'number', unit: 'min', min: 15, max: 1440, default: 60 },
+      { key: 'maxTurns', label: 'Turnos por objetivo y periodo (valor por defecto)', type: 'number', unit: 'turnos', min: 1, max: 200, default: 20 },
+      { key: 'goalUsd', label: 'Gasto por objetivo y periodo (valor por defecto)', type: 'number', unit: 'USD', min: 1, max: 200, default: 5 },
+      { key: 'globalMonthlyUsd', label: 'Gasto de TODOS los objetivos en el mes', type: 'number', unit: 'USD', min: 1, max: 1000, default: 20, help: 'Al llegar, ningún objetivo sigue hasta el mes siguiente (además del tope duro de IA)' },
+      { key: 'globalDailyUsd', label: 'Gasto de TODOS los objetivos en el día', type: 'number', unit: 'USD', min: 1, max: 200, default: 3 }
+    ],
+    testNote: 'No envía mensajes por sí misma: los objetivos y su tablero están en Equipo → Agentes de IA → Objetivos.'
   }
 ];
 
