@@ -33,6 +33,8 @@ import { checkDeptBotAction, removeDeptBotAction, saveDeptBotAction } from '@/li
 import { archiveCategoryAction, deleteArticleAction, markReviewedAction, redraftArticleAction, reviseArticleAction, saveArticleAction, saveCategoryAction, setArticleStatusAction, submitRequestAction } from '@/lib/core/knowledge-actions';
 import { importKnowledgeAction } from '@/lib/operaciones/kb-import-actions';
 import { answerQuestionAction, approveQuestionAction, discardQuestionAction, saveTeamSettingsAction } from '@/lib/agentes/team-actions';
+// Agencia, fase 3 (11 dic 2026): Equipo → Agentes de IA → Aprendizaje, todo de administración.
+import { activateMemoryAction, approveSkillAction, createMemoryAction, createSkillAction, editMemoryAction, editSkillAction, lockSkillAction, rejectSkillAction, retireMemoryAction, rollbackMemoryAction, rollbackSkillAction, searchConversationsAction, setSkillStatusAction, versionsAction } from '@/lib/agentes/learning-actions';
 import { deleteAnnotationAction, getClientPerformanceAction, getMonthlyReportAction, resyncClientAction, saveAnnotationAction, savePerfSettingsAction } from '@/lib/rendimiento/actions';
 import { errorBriefAction, requestDiagnosisAction, saveErrorNoteAction, saveErrorSettingsAction, setErrorStatusAction } from '@/app/(dashboard)/dashboard/errores/actions';
 import { addKeywordsAction, backfillWorkAction, closeObjectiveAction, decideSuggestionAction, requestAnalysisAction, saveStrategistSettingsAction, deleteEventAction, deleteKeywordAction, deleteObjectiveAction, deletePlanAction, deleteTrackedUrlAction, getClientStrategyAction, objectiveBaselineAction, pauseClientAction, runProcessNowAction, saveClientOverrideAction, saveEstSettingsAction, saveEventAction, saveObjectiveAction, savePlanAction, setClientPlanAction, setSignalStatusAction, setWorkUrlAction, suggestKeywordsAction, updateKeywordAction } from '@/lib/estrategia/actions';
@@ -195,6 +197,20 @@ const ACCIONES_ADMIN: [string, () => unknown][] = [
   ['approveQuestionAction (dudas del equipo: enviar propuesta)', () => approveQuestionAction(ZERO)],
   ['answerQuestionAction (dudas del equipo: responder)', () => answerQuestionAction(ZERO, 'x')],
   ['discardQuestionAction (dudas del equipo: descartar)', () => discardQuestionAction(ZERO)],
+  ['createSkillAction (aprendizaje: crear regla)', () => createSkillAction({ kind: 'regla', title: 'xxxx', body: 'xxxxxxxxxxxx', scopeType: 'global' })],
+  ['approveSkillAction (aprendizaje: aprobar regla)', () => approveSkillAction(ZERO)],
+  ['rejectSkillAction (aprendizaje: rechazar regla)', () => rejectSkillAction(ZERO, null)],
+  ['setSkillStatusAction (aprendizaje: desactivar/restaurar)', () => setSkillStatusAction(ZERO, 'activa')],
+  ['editSkillAction (aprendizaje: editar regla)', () => editSkillAction(ZERO, { title: 'xxxx', body: 'xxxxxxxxxxxx', scopeType: 'global' }, null)],
+  ['rollbackSkillAction (aprendizaje: volver a versión)', () => rollbackSkillAction(ZERO, 1)],
+  ['lockSkillAction (aprendizaje: bloquear)', () => lockSkillAction(ZERO, true)],
+  ['createMemoryAction (aprendizaje: crear recuerdo)', () => createMemoryAction({ text: 'xxxxxxx', scopeType: 'agencia' })],
+  ['activateMemoryAction (aprendizaje: activar recuerdo)', () => activateMemoryAction(ZERO)],
+  ['retireMemoryAction (aprendizaje: retirar recuerdo)', () => retireMemoryAction(ZERO, null)],
+  ['editMemoryAction (aprendizaje: editar recuerdo)', () => editMemoryAction(ZERO, { text: 'xxxxxxx', scopeType: 'agencia' }, null)],
+  ['rollbackMemoryAction (aprendizaje: volver a versión)', () => rollbackMemoryAction(ZERO, 1)],
+  ['searchConversationsAction (aprendizaje: buscar en conversaciones)', () => searchConversationsAction('hola')],
+  ['versionsAction (aprendizaje: historial)', () => versionsAction('skill', ZERO)],
   ['saveArticleAction (conocimiento: guardar/publicar)', () => saveArticleAction(ZERO, { title: '', problem: '', solution: '', categoryId: null, tags: [], links: [] })],
   ['setArticleStatusAction (conocimiento: estado)', () => setArticleStatusAction(ZERO, 'publicada')],
   ['markReviewedAction (conocimiento: revisada)', () => markReviewedAction(ZERO)],
