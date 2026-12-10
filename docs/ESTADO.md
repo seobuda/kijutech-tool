@@ -3148,6 +3148,21 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
 
 - **Google Ads, integración del 29 nov (§6.77-§6.80):** la escritura en Google Ads tiene una sola puerta (`runMutate`) con lista blanca de operaciones y credencial **aparte** de la de lectura (cifrada, solo pista enmascarada), y todo apagado por defecto; aplicar negativas pide `edit` más estar en la lista de personas que pueden escribir, y lo demás `admin`. La Data Manager API solo se llama desde `lib/ads/datamanager.ts` (barrera en `tests/arquitectura-guardrails.test.ts`), con credencial propia; la consulta legal, la subida y la captura en sector sensible son de **super_admin**; el núcleo no guarda identificadores de clic y el consentimiento solo se lee de campos ocultos. Informe, avisos y lista semanal al cliente salen solo por `createClientMessage` con aprobación. Todas las acciones nuevas tienen guard y prueba en `tests/seguridad.test.ts`.
 
+- **Auditoría de seguridad de la noche del 11 dic (`docs/AUDITORIA-SEGURIDAD-11DIC.md`), arreglos [FUERA]** (rama `fix/seguridad-noche-11dic`, migración aditiva **0107**, sin fusionar ni desplegar; pruebas en `tests/seguridad-noche-11dic.test.ts`):
+  - **A1:** la vista previa de Automatizaciones escapa todo y solo repone las etiquetas exactas (`previewHtml`); `validateTemplate` no deja ningún «<» ni «>» suelto.
+  - **A2:** la ficha, el miembro de ClickUp, el token de ClickUp y el Telegram del dueño solo los toca el dueño o un `super_admin` (`lib/operaciones/owner-guard.ts`): se deniega, queda en `ops_request_events` (tipo `seguridad`) y avisa al dueño por `ops_notifications`. Su enlace de vinculación ya no se pinta a otros admins.
+  - **M1:** el webhook de Telegram usa siempre `BASE_URL` (ya no se escribe la dirección) y un secreto aleatorio nuevo por activación; se guarda solo su huella (`ops_telegram_config.webhook_secret_hash`, 0107). Sin huella se acepta el secreto antiguo hasta reactivar.
+  - **M2:** los clusters de SEO construyen las filas campo a campo con zod (sin `projectId` ni `clusterId` colados).
+  - **M4:** lista de leads, aviso de medición y envío de preguntas al cliente van con `forceApproval`.
+  - **M5:** `createRequest` solo acepta un `listId` numérico que esté en la caché de ClickUp.
+  - **M6:** la propuesta de ficha descarta `quitar.contactos` si quien la aplica no es admin.
+  - **M7:** el canal de correo y las herramientas marcadas `external` (errores, SERP, ficha, encargos, conocimiento) ponen `untrustedInput`; `error_detalle` y `fixBrief` etiquetan mensaje y traza como datos.
+  - **M8:** el tope por clase (`clampAutonomy`) se aplica también con «Agencia: confianza» apagada.
+  - **M9:** `scripts/rotate-encryption-key.js` cubre todos los secretos cifrados (bots de departamento, conexiones de clientes, Google Ads, integraciones de Agentes y claves de `ops_settings`); una prueba falla si aparece un `*_encrypted` o un `encrypt(` sin entrada.
+  - **M10:** `.gitignore` ignora `backups/` y `*.sql.gz` (el volcado de agosto sigue en disco: borrarlo lo decide Enric).
+  - **Bajos:** el motivo de un rechazo delegado (`dl_note`) ya no se pierde; el webhook responde 404 si la cuenta no es un UUID; `isSeoProcessKey` con `Object.hasOwn`; `/api/pruebas/run` compara bytes; `/api/errores` y las dos rutas de audio rechazan por `content-length`; sin valores de reserva de `AUTH_SECRET` fuera de `lib/auth`.
+  - **Quedan para Enric:** A3, M3 (decisión: aprobar correos con `admin` o solo el dueño), M11, M12 y el resto de [LOGIN] y Docker. El bloque Seguridad del Mapa Visual vive en `lib/auth/security-process-map.ts` (zona de Enric): no se ha tocado.
+
 ## 14. Datos y elementos de prueba (a limpiar antes de servidor)
 
 > **Paso 7:** antes del piloto se borran de la base de datos los encargos, eventos, avisos y notas de prueba anteriores (sin tocar fichas, clientes, configuración, cachés ni `ops_clickup_task_snapshots`), con recuento previo y OK de Enric. El usuario de pruebas se queda hasta antes de subir a un servidor.
