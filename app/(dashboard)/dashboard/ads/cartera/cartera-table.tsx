@@ -208,7 +208,7 @@ export function CarteraTable({
           </Button>
         </div>
       ) : (
-    <div className="overflow-x-auto">
+    <div className="relative overflow-x-auto">
       {!periods && (
         <p role="status" className="border-b px-5 py-2 text-xs text-warning-strong">
           No se han podido leer las cifras del periodo: sus columnas salen con «{NONE}» (no son ceros). El estado de hoy sí está al día.
