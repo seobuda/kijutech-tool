@@ -12,6 +12,7 @@ import {
   invalidateAutomations,
   logAutomationChange,
   OWNER_ONLY_AUTOMATIONS,
+  renderPreview,
   renderTemplate,
   resetAutomation,
   sampleValues,
@@ -98,7 +99,7 @@ export async function previewTemplateAction(key: string, template: string): Prom
     if (!def?.template) return { ok: false, error: 'Sin texto editable' };
     const err = validateTemplate(def, template);
     if (err) return { ok: false, error: err };
-    return { ok: true, html: renderTemplate(def, template.trim(), sampleValues(def)) };
+    return { ok: true, html: renderPreview(def, template.trim()) };
   } catch (e) {
     return fail(e, 'No se pudo generar la vista previa');
   }
