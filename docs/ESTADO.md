@@ -970,7 +970,9 @@ Herramientas del agente: `web_wp_esquema`, `web_wp_proponer_parche`, `web_wp_cop
 se comprueba descargando la página: texto nuevo presente, texto viejo ausente y CSS con respuesta 200.
 
 **Línea roja.** En webs de cliente, cada parche o restauración necesita aprobación humana siempre (dos capas: la propuesta
-forzada y el guard del ejecutor). En webs propias manda la autonomía de la herramienta.
+forzada y el guard del ejecutor). En webs propias también se pide aprobación: las herramientas de cambio cuentan como clase
+«enviar» y el tope por clase no las deja en autónomo (revisión global, 11 dic). Esquema, simulación, copias y restaurar
+están marcadas `external` (M7): tras usarlas, nada del turno se ejecuta solo.
 
 **Permisos.**
 - `edit`: registrar, leer, simular, y crear o cambiar webs propias.

@@ -144,7 +144,9 @@ export function isTemplateRepo(repo: string): boolean {
 
 /**
  * LÍNEA ROJA (CLAUDE.md, «publicar en la web de un cliente»): en una web de cliente, cada parche necesita aprobación
- * humana explícita, diga lo que diga el ajuste de autonomía de la herramienta. En una web propia manda el ajuste.
+ * humana explícita, diga lo que diga el ajuste de autonomía de la herramienta. En una web propia las herramientas de
+ * cambio también piden aprobación (son de clase «enviar» y el tope por clase no las deja en autónomo); aquí solo se decide
+ * si además se marca como no fiable y el ejecutor exige una persona.
  */
 export function mustAskHuman(ownership: Ownership): boolean {
   return ownership !== 'propia';

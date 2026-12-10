@@ -91,7 +91,7 @@ export const WEB_PROCESS_MAP: ProcessStep[] = [
     id: 'web-parche',
     lane: 'Editar WordPress',
     name: 'Proponer, aprobar y aplicar el parche',
-    description: 'El agente propone cambios con el hash anterior de cada texto; antes se simula en la propia web. En una web de CLIENTE siempre pide aprobación humana explícita, diga lo que diga la autonomía; en webs propias manda el ajuste de autonomía de la herramienta. Al aplicar: copia previa, Document::save() en Elementor (nunca el meta a mano), wp_update_post en Divi y Gutenberg, y purga de caché.',
+    description: 'El agente propone cambios con el hash anterior de cada texto; antes se simula en la propia web. Siempre pide aprobación: las herramientas de cambio son de clase «enviar» y el tope por clase no las deja en autónomo, ni en webs propias, diga lo que diga el ajuste de autonomía. En una web de CLIENTE, además, la aprobación tiene que ser de una persona (se marca no fiable y el ejecutor lo comprueba). Esquema, simulación, copias y restaurar van marcadas «external»: tras usarlas, nada del turno se ejecuta solo. Al aplicar: copia previa, Document::save() en Elementor (nunca el meta a mano), wp_update_post en Divi y Gutenberg, y purga de caché.',
     status: 'built',
     file: 'lib/web/service.ts',
     when: 'Al aprobar la propuesta (Telegram o Para ti) o pulsar «Aplicar los cambios» tras simular en el panel.',
