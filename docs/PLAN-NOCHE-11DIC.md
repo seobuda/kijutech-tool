@@ -60,3 +60,11 @@ arrastre, leer `C:/astro/kijutech-web` y copiar sus credenciales. Las 4 claves d
   - Comprobación del conjunto: tsc 0 errores reales (solo tipos generados viejos en `.next/`), mapa OK (29 automatizaciones, 127 pasos) y 183/183 pruebas en 8 archivos.
 - **Fase 4 + base del bloque H:** en construcción (migración 0106, marca aditiva `projects.is_own`).
 - **Bloque E:** auditoría de seguridad completa con Fable en marcha.
+- **Auditoría de seguridad (bloque E), Fable:** `docs/AUDITORIA-SEGURIDAD-11DIC.md`. Sin hallazgos críticos; 3 altos y 12 medios. Los arreglos marcados [FUERA] están en marcha en `fix/seguridad-noche-11dic`; [LOGIN] y [ENRIC] quedan para Enric.
+- **Fase 4 + base del bloque H HECHAS y fusionadas** (rama `feature/agencia-fase4`):
+  - Objetivos del jefe con turnos en cola, espera por fecha, topes de por vida, por periodo y globales, serie de la métrica, tablero con fechas, órdenes permanentes y pasos SEO del bloque H.
+  - Marca `projects.is_own`, que solo pone el dueño; si se cambia el cliente, se quita.
+  - Pestaña Objetivos e interruptor `agencia_objetivos` apagado. Migración 0106.
+  - Pruebas: 192/192. Escenario simulado «posicionar web propia X» de 7 turnos.
+  - Revisor: nada grave, 3 medios arreglados. Fable auditó `is_own` y se cerró el fallo del cambio de cliente.
+- **Límite de 5 h a las ~4:30:** cortó la fase 4 y el bloque G; se retomaron sin perder trabajo.
