@@ -743,6 +743,13 @@
       "when": 1799970000000,
       "tag": "0106_agencia_fase4",
       "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1799990000000,
+      "tag": "0108_kb_videos",
+      "breakpoints": true
     }
   ]
 }

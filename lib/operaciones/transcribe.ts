@@ -15,7 +15,7 @@ const INSTRUCTION =
 
 // La clave de Gemini es la que ya está guardada en IA & Modelos: la de
 // embeddings (si el proveedor de embeddings es Gemini) o la de chat.
-async function resolveGeminiKey(tenantId: string): Promise<{ apiKey: string; keyMode: string }> {
+export async function resolveGeminiKey(tenantId: string): Promise<{ apiKey: string; keyMode: string }> {
   const active = await resolveActiveProvider(tenantId);
   try {
     const emb = await getEmbeddingConfig(tenantId, active.keyMode as 'platform' | 'byok');

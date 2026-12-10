@@ -75,6 +75,19 @@ export const CONOCIMIENTO_PROCESS_MAP: ProcessStep[] = [
     to: ['kb-entradas']
   },
   {
+    id: 'kb-videos',
+    lane: 'Entrar',
+    name: 'Vídeos de ClickUp → borradores',
+    description: 'Lo importado de ClickUp que es solo un vídeo se transcribe y la IA lo ordena en un borrador «Pendiente de revisar» (título, resumen, pasos, a quién aplica, departamento). Detalle en el mapa de Operaciones (paso «Vídeos de ClickUp → borradores de conocimiento»).',
+    status: 'built',
+    file: 'lib/operaciones/kb-videos.ts',
+    when: 'Con «Probar con 5» o «Convertir vídeo en borrador» (admin), o cada hora si la automatización «kb_videos» está encendida (apagada por defecto).',
+    ai: 'Transcripción con Gemini y ordenación con un modelo pequeño (prompt de Operaciones ops_kb_video_entrada).',
+    code: 'Entra por applySourceDraft: queda «Pendiente de revisar» con la transcripción como texto original; nunca publica ni toca una publicada o archivada; lo anterior queda en edit_notes. Sin aviso por Telegram (llegan por tandas).',
+    tables: ['kb_articles'],
+    to: ['kb-revision']
+  },
+  {
     id: 'kb-busqueda',
     lane: 'Usar',
     name: 'Búsqueda (por significado y por palabras)',

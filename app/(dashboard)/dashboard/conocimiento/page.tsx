@@ -5,7 +5,10 @@ import { PageContainer, PageHeader } from '@/components/ui/page';
 import { countByStatus, listArticles, listCategories } from '@/lib/core/knowledge';
 import { isKbStatus, needsReview, type KbStatus } from '@/lib/core/knowledge-rules';
 import { kbImportStatus, kbSpaceOptions } from '@/lib/operaciones/kb-import';
+import { videoQueueSummary } from '@/lib/operaciones/kb-videos';
+import { KB_VIDEO_PRICING } from '@/lib/operaciones/kb-videos-rules';
 import { ConocimientoView, type ArticleRow } from './conocimiento-view';
+import { VideosPanel } from './videos-panel';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,12 +22,13 @@ export default async function ConocimientoPage({ searchParams }: { searchParams:
   // Sin permiso de admin solo se ven las publicadas.
   const status: KbStatus = isAdmin ? (requested ?? 'publicada') : 'publicada';
   const q = (sp.q ?? '').slice(0, 200);
-  const [cats, counts, rows, spaces, importStatus] = await Promise.all([
+  const [cats, counts, rows, spaces, importStatus, videos] = await Promise.all([
     listCategories(user.tenantId, true),
     countByStatus(user.tenantId),
     listArticles(user.tenantId, { statuses: [status], q, categoryId: sp.cat && /^[0-9a-f-]{36}$/i.test(sp.cat) ? sp.cat : null }),
     isAdmin ? kbSpaceOptions(user.tenantId) : Promise.resolve([]),
-    isAdmin ? kbImportStatus(user.tenantId) : Promise.resolve({ imported: 0 })
+    isAdmin ? kbImportStatus(user.tenantId) : Promise.resolve({ imported: 0 }),
+    isAdmin ? videoQueueSummary(user.tenantId) : Promise.resolve(null)
   ]);
   const catName = new Map(cats.map((c) => [c.id, c.name]));
   const now = new Date();
@@ -58,6 +62,9 @@ export default async function ConocimientoPage({ searchParams }: { searchParams:
           </Link>
         }
       />
+      {videos && (videos.candidates > 0 || videos.done > 0) && (status === 'mas_tarde' || status === 'propuesta') && (
+        <VideosPanel s={{ ...videos, pricesVerified: KB_VIDEO_PRICING.verified }} />
+      )}
       <ConocimientoView
         isAdmin={isAdmin}
         status={status}
