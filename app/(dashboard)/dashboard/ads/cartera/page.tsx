@@ -38,7 +38,8 @@ export default async function AdsCarteraPage({ searchParams }: { searchParams?: 
     carteraPeriod(
       user.tenantId,
       period,
-      rows.map((r) => ({ id: r.accountId, currency: r.currency }))
+      rows.map((r) => ({ id: r.accountId, currency: r.currency, timeZone: r.timeZone })),
+      now
     ).catch((e) => {
       console.error('[ads] cartera · cifras del periodo:', e instanceof Error ? e.message : e);
       return null;
