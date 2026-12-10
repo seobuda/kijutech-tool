@@ -117,6 +117,13 @@ for (const t of kbTables) if (!kbSrc.includes(`'${t}'`)) fail(`La tabla «${t}»
 const kbCode = read('lib/core/knowledge.ts');
 for (const k of uniq(all(/'(kb_[a-z_]+)'/g, kbCode))) if (!kbTables.includes(k) && !kbSrc.includes(`prompts: ['${k}'`)) fail(`Prompt de IA «${k}» (base de conocimiento) sin entrada en el mapa de Conocimiento.`);
 if (!/registerScheduled\('base de conocimiento'/.test(kbCode)) fail('La tarea del planificador de la base de conocimiento no está registrada (lib/core/knowledge.ts).');
+// 5h-bis. Calidad de la IA (agencia autónoma, fase 2, núcleo IA, lib/ai/quality/process-map.ts): archivos, todas sus
+// tablas (ai_rubrics, ai_quality_*, ai_eval_cases, ai_fix_proposals), su registro en el mapa y sus prompts.
+const aiqSrc = read('lib/ai/quality/process-map.ts');
+for (const f of uniq(all(/file: '([^']+)'/g, aiqSrc))) if (!fs.existsSync(path.join(root, f))) fail(`El mapa de Calidad de la IA cita un archivo que no existe: ${f}`);
+for (const t of uniq(all(/pgTable\(\s*'((?:ai_rubrics|ai_quality_\w+|ai_eval_cases|ai_fix_proposals))'/g, schemaSrc))) if (!aiqSrc.includes(t)) fail(`La tabla «${t}» (calidad de la IA) no aparece en el mapa de Calidad de la IA.`);
+if (!registrySrc.includes("case 'ai_calidad'")) fail('El mapa de Calidad de la IA no está registrado en lib/architecture-map/registry.ts.');
+for (const k of ['ai_quality_judge', 'ai_quality_mechanic']) if (!aiqSrc.includes(k)) fail(`Prompt de IA «${k}» (calidad de la IA) sin entrada en el mapa de Calidad de la IA.`);
 // 5i. Plataforma (cimientos, núcleo, lib/core/platform-process-map.ts, 23 nov 2026): archivos, todas sus tablas
 // (alcance del proyecto, cola de trabajos, Search Console en detalle, rastreador y hallazgos) y sus tipos de trabajo.
 const pltSrc = read('lib/core/platform-process-map.ts');
@@ -229,7 +236,7 @@ function schemaSrcForAgt() {
 
 // 6. Enlaces entre mapas
 const mapIds = all(/^ {2}(\w+): [A-Z_]+,$/gm, mapSrc.slice(mapSrc.indexOf('export const OPS_MAPS')));
-const known = new Set([...mapIds, 'clustering', 'competitor_analysis', 'security', 'agentes', 'clientes', 'plataforma', 'rendimiento', 'estrategia', 'errores', 'conocimiento', 'seo_salud', 'ads']);
+const known = new Set([...mapIds, 'clustering', 'competitor_analysis', 'security', 'agentes', 'clientes', 'plataforma', 'rendimiento', 'estrategia', 'errores', 'conocimiento', 'seo_salud', 'ads', 'ai_calidad']);
 for (const id of uniq([...all(/detailMapId: '(\w+)'/g, mapSrc), ...all(/detailMapId: '(\w+)'/g, registrySrc)])) {
   if (!known.has(id)) fail(`detailMapId «${id}» no corresponde a ningún mapa registrado en OPS_MAPS.`);
 }

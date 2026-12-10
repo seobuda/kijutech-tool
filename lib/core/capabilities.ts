@@ -1049,6 +1049,8 @@ export type ApprovalItem = {
   href: string | null;
   /** M13: este elemento concreto no se delega (p. ej. una ficha de cliente que puede llevar el contrato). */
   delegable?: boolean;
+  /** Fase 2: tipo de entregable (lib/ai/quality) que el juez revisa antes de aprobar; si falta, no hay revisión previa. */
+  deliverableType?: string;
 };
 export type ApprovalDecision = {
   decision: 'aprobar' | 'rechazar';

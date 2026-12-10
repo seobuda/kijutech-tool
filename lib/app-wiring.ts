@@ -17,6 +17,10 @@ import { registerSeoCapabilities } from '@/lib/seo/register';
 import { registerAdsCapabilities } from '@/lib/ads/register';
 import { setMorningBriefProvider } from '@/lib/core/capabilities';
 import { buildPriorityBrief } from '@/lib/inicio/resumen-matinal';
+import { registerAiQuality } from '@/lib/ai/quality/register';
+import { registerOperacionesQualityTypes } from '@/lib/operaciones/quality-types';
+import { registerAgentesQualityTypes } from '@/lib/agentes/quality-types';
+import { registerSeoQualityTypes } from '@/lib/seo/quality-types';
 
 let wired = false;
 export function wireApp(): void {
@@ -34,4 +38,9 @@ export function wireApp(): void {
   registerOperacionesPromptEvals(); // examen del prompt «Convertir nota en encargos» (IA → Prompts)
   registerSeoJefePromptEvals(); // examen del plan de servicio del Jefe SEO (IA → Prompts)
   setMorningBriefProvider(buildPriorityBrief); // agencia, fase 1: bloque priorizado del parte (solo con «Agencia: resumen priorizado»)
+  // Agencia, fase 2: juez de calidad y mecánico (núcleo IA) y los tipos de entregable de cada módulo (solo con «Agencia: juez de calidad»).
+  registerAiQuality();
+  registerOperacionesQualityTypes();
+  registerAgentesQualityTypes();
+  registerSeoQualityTypes();
 }
