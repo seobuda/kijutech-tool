@@ -53,3 +53,10 @@ arrastre, leer `C:/astro/kijutech-web` y copiar sus credenciales. Las 4 claves d
   - Pruebas: 27 nuevas y 143 de 145 archivos; `http.test.ts` necesita la app arrancada. El revisor (Sonnet) no dio nada grave y se arreglaron 6 hallazgos.
   - Pendiente: el recorrido Ads → Eury con el simulador de Telegram, y el bloque Seguridad del mapa (está en `lib/auth/`, así que necesita el OK de Enric).
 - **Fases 2 (con el tope de gasto G4) y 3:** en construcción en paralelo (migraciones 0104 y 0105).
+- **Fases 2 y 3 HECHAS y fusionadas** (07e59966 la fase 3 y 2f762b81 la fase 2):
+  - Fase 2: tope duro de gasto G4 (`assertBudget` en todos los puntos con IA y barrera estática), juez de calidad en sombra con otro modelo de Anthropic, mecánico de prompts y pestaña Calidad. Migración 0104.
+  - Fase 3: correcciones, reglas versionadas, memoria del agente y pestaña Aprendizaje. Lo que llega de fuera nunca se activa sin persona. Migración 0105.
+  - Al fusionar hubo conflictos en las pestañas, ESTADO y el diario de migraciones; se resolvieron conservando ambas partes.
+  - Comprobación del conjunto: tsc 0 errores reales (solo tipos generados viejos en `.next/`), mapa OK (29 automatizaciones, 127 pasos) y 183/183 pruebas en 8 archivos.
+- **Fase 4 + base del bloque H:** en construcción (migración 0106, marca aditiva `projects.is_own`).
+- **Bloque E:** auditoría de seguridad completa con Fable en marcha.
