@@ -74,6 +74,7 @@ const anotarHito: AgentTool = {
   description:
     'Anota en el rendimiento de un cliente algo que ha pasado y que puede mover sus cifras: web nueva, campaña, artículos publicados, cambio de ficha de Google, actualización de Google… Sale marcado en sus gráficas y sirve para ver el antes y el después. Una frase clara por hito, con su fecha (por defecto hoy).',
   risk: 'cambio',
+  actionClass: 'interno',
   inputSchema: {
     type: 'object',
     properties: {

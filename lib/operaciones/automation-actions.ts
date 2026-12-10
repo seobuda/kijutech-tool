@@ -11,6 +11,7 @@ import {
   getAuto,
   invalidateAutomations,
   logAutomationChange,
+  OWNER_ONLY_AUTOMATIONS,
   renderTemplate,
   resetAutomation,
   sampleValues,
@@ -25,6 +26,7 @@ import { disableWatch, enableWatch } from '@/lib/operaciones/watch';
 import { buildStartupText, getLastHeartbeat } from '@/lib/operaciones/startup';
 import { jornadaTestPrompt } from '@/lib/operaciones/jornada-bot';
 import { publicError } from '@/lib/errors';
+import { isInboxOwner } from '@/lib/operaciones/inbox-owner';
 
 type Res<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -42,6 +44,8 @@ const refresh = () => revalidatePath('/dashboard/operaciones/automatizaciones');
 export async function saveAutomationAction(key: string, input: SaveInput): Promise<Res> {
   try {
     const user = await requireUser('admin');
+    // M3 (agencia autónoma): la confianza de los agentes solo la cambia quien lleva las operaciones.
+    if (OWNER_ONLY_AUTOMATIONS.has(key) && !(await isInboxOwner(user))) return { ok: false, error: 'Esta automatización solo la cambia quien lleva las operaciones.' };
     const res = await saveAutomation(user.tenantId, user.id, key, input);
     refresh();
     return res;
@@ -53,6 +57,7 @@ export async function saveAutomationAction(key: string, input: SaveInput): Promi
 export async function resetAutomationAction(key: string): Promise<Res> {
   try {
     const user = await requireUser('admin');
+    if (OWNER_ONLY_AUTOMATIONS.has(key) && !(await isInboxOwner(user))) return { ok: false, error: 'Esta automatización solo la cambia quien lleva las operaciones.' };
     await resetAutomation(user.tenantId, user.id, key);
     refresh();
     return { ok: true };

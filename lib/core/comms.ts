@@ -10,9 +10,9 @@ import 'server-only';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { clientContactSubscriptions, clientContacts, clientMessages, clients, tenants, type ClientMessage } from '@/lib/db/schema';
-import { clientReplyListeners, commsApprovalNotifier, mailSender } from '@/lib/core/capabilities';
+import { clientReplyListeners, commsApprovalNotifier, mailSender, registerApprovalSource } from '@/lib/core/capabilities';
 import { enqueueJob, registerJobKind } from '@/lib/core/jobs';
-import { COMMS_KINDS, needsApproval, ourThreadKeys, recipientsFor, threadKeyFor, type CommsKind, type ContactForRouting, type SubscriptionKind } from '@/lib/core/comms-rules';
+import { COMMS_KINDS, mustApprove, needsApproval, ourThreadKeys, recipientsFor, threadKeyFor, type CommsKind, type ContactForRouting, type SubscriptionKind } from '@/lib/core/comms-rules';
 
 export type Author = { kind: 'persona' | 'agente' | 'sistema'; name: string; userId?: number | null; agentKey?: string | null };
 
@@ -26,7 +26,7 @@ export type NewClientMessage = {
   author: Author;
   /** Evita duplicados si el mismo origen lo pide dos veces (p. ej. «preguntas:<proyecto>:<semana>»). */
   dedupeKey?: string;
-  /** Obliga a pasar por aprobación aunque la política diga «nunca» (p. ej. un agente que ha leído webs en ese turno). */
+  /** Obliga a pasar por aprobación aunque la política diga «nunca». Si el autor es un agente, ya es obligatorio (G2). */
   forceApproval?: boolean;
 };
 
@@ -100,7 +100,8 @@ export async function createClientMessage(m: NewClientMessage): Promise<CreateRe
       detail: `${client.name} no tiene ningún contacto con correo que reciba «${m.kind}». Añádelo en la ficha (Contactos) para poder escribirle.`
     };
   }
-  const approval = m.forceApproval === true || (await approvalRequired(m.tenantId, m.clientId));
+  // G2: si escribe un agente, siempre con aprobación (no se consulta la política: no hace falta).
+  const approval = m.author.kind === 'agente' || mustApprove(m.author.kind, m.forceApproval === true, await approvalRequired(m.tenantId, m.clientId));
   const id = crypto.randomUUID();
   const domain = (await mailSender()?.domain(m.tenantId).catch(() => null)) ?? 'kijutech.local';
   const dedupeKey = (m.dedupeKey ?? `msg:${id}`).slice(0, 200);
@@ -193,6 +194,42 @@ export async function pendingClientMessages(tenantId: string, limit = 50): Promi
     to: m.toContactIds.map((i) => byId.get(i) ?? '—'),
     since: m.createdAt
   }));
+}
+
+/**
+ * Agencia autónoma, fase 1 (11 dic 2026): los correos a clientes por aprobar como fuente de aprobaciones (clase «enviar»).
+ * NO es delegable: decisión abierta de Enric, con el valor más prudente (un aprobador delegado no aprueba correos a
+ * clientes); siempre los decide el dueño, como hoy. Solo aparece en la pantalla de Aprobaciones para que se vea.
+ */
+export function registerCommsApprovalSource(): void {
+  registerApprovalSource({
+    key: 'core.client_message',
+    module: 'nucleo',
+    label: 'Correos a clientes',
+    delegable: false,
+    classes: ['enviar'],
+    async listPending(tenantId, limit) {
+      return (await pendingClientMessages(tenantId, limit)).map((m) => ({
+        sourceKey: 'core.client_message',
+        itemId: m.id,
+        title: `Correo a ${m.clientName}: ${m.subject}`.slice(0, 200),
+        summaryHtml: '',
+        clientId: m.clientId,
+        area: 'cuentas',
+        actionClass: 'enviar' as const,
+        createdAt: m.since,
+        href: '/dashboard/para-ti'
+      }));
+    },
+    async isPending(tenantId, itemId) {
+      const [r] = await db.select({ status: clientMessages.status }).from(clientMessages).where(and(eq(clientMessages.id, itemId), eq(clientMessages.tenantId, tenantId))).limit(1);
+      return r?.status === 'pendiente_aprobacion';
+    },
+    async decide(tenantId, itemId, d) {
+      const r = d.decision === 'aprobar' ? await approveClientMessage(tenantId, itemId, d.byName) : await rejectClientMessage(tenantId, itemId, d.byName, d.note);
+      return r.ok ? { ok: true, message: d.decision === 'aprobar' ? 'Aprobado: sale en la cola de envío.' : 'Descartado.' } : { ok: false, message: r.error };
+    }
+  });
 }
 
 /** Últimos mensajes de un cliente (ficha). */

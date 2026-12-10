@@ -356,8 +356,72 @@ export const AUTOMATIONS: AutomationDef[] = [
       { key: 'pendingMinutes', label: 'Tiempo para contestar al bot', type: 'number', unit: 'min', min: 5, max: 240, default: 30 }
     ],
     testNote: 'Mensaje de prueba sencillo para comprobar que el bot te llega.'
+  },
+  // --- Agencia autónoma, fase 1 (11 dic 2026; docs/DISENO-AGENCIA-AUTONOMA.md §0.3). Todas nacen APAGADAS: mientras lo
+  // están, el comportamiento es idéntico al de antes. Solo entran las que usa la fase 1 (auditoría M12).
+  {
+    key: 'agencia_aprobaciones',
+    title: 'Agencia: aprobadores delegados',
+    what: 'Lo que proponen los agentes, Google Ads o el plan SEO lo decide primero la persona que digas en Equipo → Agentes de IA → Aprobaciones, por Telegram, con un plazo; si no decide, pasa lo que diga la regla (casi siempre, llegarte a ti). Sin reglas, todo sigue llegándote a ti como hoy.',
+    canDisable: true,
+    defaultEnabled: false,
+    link: { href: '/dashboard/agentes/aprobaciones', label: 'Quién aprueba qué se configura en Equipo → Agentes de IA → Aprobaciones' },
+    fields: [
+      { key: 'syncEveryMin', label: 'Cada cuánto mira las colas', type: 'number', unit: 'min', min: 1, max: 30, default: 2 },
+      { key: 'defaultHours', label: 'Plazo por defecto de una etapa', type: 'number', unit: 'h laborables', min: 1, max: 168, default: 24, help: 'Se usa si la regla no dice otro' }
+    ],
+    testNote: 'No envía mensajes por sí misma: la prueba te confirma su estado y su configuración.'
+  },
+  {
+    key: 'agencia_confianza',
+    title: 'Agencia: confianza por herramienta y agente',
+    what: 'Cada acción de un agente tiene una clase (enviar, gastar, publicar o borrar nunca son autónomas). La autonomía se mide por herramienta y agente con tus decisiones (no las de un delegado ni las del plazo); los lunes te propone subirla y baja sola si falla. Tras actuar, comprueba que el cambio llegó de verdad.',
+    canDisable: true,
+    defaultEnabled: false,
+    link: { href: '/dashboard/operaciones/agente', label: 'La autonomía de cada herramienta está en Propuestas del agente' },
+    fields: [
+      { key: 'promoteMin', label: 'Decisiones para proponer subir', type: 'number', unit: 'decisiones', min: 10, max: 200, default: 30 },
+      { key: 'promotePct', label: 'Aprobadas tal cual para subir', type: 'number', unit: '%', min: 80, max: 100, default: 95 },
+      { key: 'demoteMin', label: 'Decisiones para bajar sola', type: 'number', unit: 'decisiones', min: 5, max: 100, default: 10 },
+      { key: 'demotePct', label: 'Bajar si las aprobadas son menos del', type: 'number', unit: '%', min: 50, max: 99, default: 80 },
+      { key: 'verify', label: 'Comprobar el resultado tras actuar', type: 'bool', default: true, help: 'Sin peticiones extra a ClickUp: mira la cola de envío y los encargos' }
+    ],
+    testNote: 'No envía mensajes por sí misma: la prueba te confirma su estado y su configuración.'
+  },
+  {
+    key: 'agencia_alarmas',
+    title: 'Agencia: alarmas de los agentes',
+    what: 'Abre una incidencia en Salud (y te avisa una vez) si fallan muchas acciones de los agentes, si una comprobación tras actuar falla, si se acumulan aprobaciones vencidas o si fallan los trabajos de los subagentes.',
+    canDisable: true,
+    defaultEnabled: false,
+    link: { href: '/dashboard/operaciones/salud', label: 'Las incidencias salen en Operaciones → Salud' },
+    fields: [
+      { key: 'failPct', label: 'Alarma si fallan o se rechazan más del', type: 'number', unit: '%', min: 1, max: 100, default: 8 },
+      { key: 'minEvents', label: 'Con al menos', type: 'number', unit: 'acciones', min: 1, max: 500, default: 10 },
+      { key: 'windowMin', label: 'En la ventana de', type: 'number', unit: 'min', min: 15, max: 1440, default: 60 },
+      { key: 'overdueMax', label: 'Aprobaciones vencidas sin aplicar', type: 'number', unit: 'como máximo', min: 0, max: 100, default: 5 }
+    ],
+    testNote: 'No envía mensajes por sí misma: la prueba te confirma su estado y su configuración.'
+  },
+  {
+    key: 'agencia_resumen',
+    title: 'Agencia: resumen priorizado en el parte',
+    what: 'Pone al principio del parte de la mañana lo que necesita tu decisión hoy (ordenado por código: urgente, plazo, cliente Top y clase), lo que ha fallado y una línea con lo que ha salido bien. Lo delegado y en plazo no sale.',
+    canDisable: true,
+    defaultEnabled: false,
+    fields: [
+      { key: 'maxDecide', label: 'Decisiones como máximo', type: 'number', unit: 'líneas', min: 1, max: 20, default: 5 },
+      { key: 'maxFailed', label: 'Fallos como máximo', type: 'number', unit: 'líneas', min: 1, max: 20, default: 3 }
+    ],
+    testNote: 'No envía mensajes por sí misma: sale dentro del parte de la mañana.'
   }
 ];
+
+/**
+ * M3 (auditoría): automatizaciones que solo puede cambiar el dueño (quien lleva las operaciones), no cualquier admin:
+ * la confianza decide cuánto actúan solos los agentes. (El tope duro de gasto de la fase 4 entrará aquí.)
+ */
+export const OWNER_ONLY_AUTOMATIONS = new Set(['agencia_confianza']);
 
 export const DEF = new Map(AUTOMATIONS.map((d) => [d.key, d]));
 

@@ -715,6 +715,13 @@
       "when": 1799920000000,
       "tag": "0101_ads_segmento_diario",
       "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1799940000000,
+      "tag": "0103_agencia_fase1",
+      "breakpoints": true
     }
   ]
 }

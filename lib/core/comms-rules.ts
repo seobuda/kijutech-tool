@@ -46,6 +46,15 @@ export function needsApproval(tenantDefault: string | null | undefined, clientSe
   return tenantDefault !== 'nunca';
 }
 
+/**
+ * G2 (auditoría de la agencia autónoma, 11 dic 2026): lo que escribe un agente a un cliente SIEMPRE pasa por una persona,
+ * diga lo que diga la política de la cuenta o del cliente («enviar» nunca es autónomo). Lo de una persona o del sistema
+ * sigue la política (o lo fuerza quien llama).
+ */
+export function mustApprove(authorKind: 'persona' | 'agente' | 'sistema', forceApproval: boolean, policyRequires: boolean): boolean {
+  return authorKind === 'agente' || forceApproval || policyRequires;
+}
+
 /** Identificador del hilo (Message-ID sin «<>»): las respuestas del cliente lo traen en In-Reply-To / References. */
 export function threadKeyFor(messageId: string, domain: string): string {
   return `cm-${messageId}@${domain.replace(/^@/, '') || 'kijutech.local'}`;
