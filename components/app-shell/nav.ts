@@ -2,6 +2,7 @@
 // La visibilidad por rol aquí es solo de interfaz: cada página y acción comprueba su permiso en el servidor.
 import {
   Activity,
+  Globe,
   MessageCircleQuestion,
   Bug,
   Library,
@@ -187,7 +188,9 @@ export const NAV: NavGroup[] = [
           { href: '/dashboard/estrategia', label: 'Estrategia', icon: Compass, keywords: 'objetivos planes seguimiento palabras clave salud web velocidad oportunidades señales frecuencias calendario google updates estratega' },
           { href: '/dashboard/projects', label: 'Proyectos SEO', icon: FolderKanban, prefix: true, keywords: 'seo keywords clusters' },
           { href: '/dashboard/ads', label: 'Google Ads', icon: Megaphone, prefix: true, keywords: 'google ads sem campañas anuncios ppc mcc cuentas gasto cpl cobertura descarga hoy cartera leads aprendizaje hallazgos términos planificación' },
-          { href: '/dashboard/clientes/preguntas', label: 'Banco de preguntas', icon: MessageCircleQuestion, keywords: 'preguntas cuestionario cliente onboarding briefing correo plantilla' }
+          { href: '/dashboard/clientes/preguntas', label: 'Banco de preguntas', icon: MessageCircleQuestion, keywords: 'preguntas cuestionario cliente onboarding briefing correo plantilla' },
+          // 11 dic 2026: módulo Web (webs Astro nuevas y WordPress con el conector propio).
+          { href: '/dashboard/webs', label: 'Webs gestionadas', icon: Globe, prefix: true, keywords: 'webs astro keystatic cloudflare wordpress conector elementor divi gutenberg landing dominio desarrollador web' }
         ]
       },
       {
@@ -296,6 +299,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   errores: 'Errores',
   clientes: 'Clientes',
   rendimiento: 'Rendimiento web',
+  webs: 'Webs gestionadas',
   estrategia: 'Estrategia',
   projects: 'Proyectos SEO',
   ads: 'Google Ads',

@@ -107,6 +107,8 @@ import { updateAdsClosureAction } from '@/lib/ads/actions';
 // feature/ads-final-avisos2: el resumen antes de encender los avisos (admin).
 import { previewAdsAlertsSwitchOnAction } from '@/lib/ads/actions';
 import { updateAdsPendingAction } from '@/lib/ads/revision-actions';
+import { applyPatchAction, checkWebSiteAction, createWebSiteAction, deleteWebSiteAction, deleteWebTokenAction, listBackupsAction, previewPatchAction, provisionWebSiteAction, readPageSchemaAction, restoreBackupAction, rotateConnectorAction, saveWebSettingsAction, saveWebTokenAction, testConnectorAction, testWebTokenAction, updateWebSiteAction } from '@/lib/web/actions';
+import { webSites } from '@/lib/db/schema';
 import ProjectsPage from '@/app/(dashboard)/dashboard/projects/page';
 import ArchivedProjectsPage from '@/app/(dashboard)/dashboard/projects/archived/page';
 import NewProjectPage from '@/app/(dashboard)/dashboard/projects/new/page';
@@ -335,7 +337,14 @@ const ACCIONES_ADMIN: [string, () => unknown][] = [
   // Google Ads · lote final: encender o apagar las purgas semanales (borran filas), de administración.
   ['setAdsPurgeEnabledAction (Google Ads: purgas semanales)', () => setAdsPurgeEnabledAction(true)],
   // Google Ads · lote final de avisos: el resumen que se confirma antes de encender, de administración.
-  ['previewAdsAlertsSwitchOnAction (Google Ads: resumen antes de encender los avisos)', () => previewAdsAlertsSwitchOnAction()]
+  ['previewAdsAlertsSwitchOnAction (Google Ads: resumen antes de encender los avisos)', () => previewAdsAlertsSwitchOnAction()],
+  // Módulo Web (11 dic 2026): ajustes, tokens, clave del conector y borrar, solo administración.
+  ['saveWebSettingsAction (Web: ajustes)', () => saveWebSettingsAction({ enabled: true, mode: 'simulado', githubOwner: 'seobuda', templateRepo: 'seobuda/kijutech-web', cloudflareAccountId: null })],
+  ['saveWebTokenAction (Web: guardar token)', () => saveWebTokenAction('github', 'x'.repeat(30))],
+  ['deleteWebTokenAction (Web: quitar token)', () => deleteWebTokenAction('github')],
+  ['testWebTokenAction (Web: probar token)', () => testWebTokenAction('github')],
+  ['rotateConnectorAction (Web: clave del conector)', () => rotateConnectorAction(ZERO)],
+  ['deleteWebSiteAction (Web: borrar web)', () => deleteWebSiteAction(ZERO)]
 ];
 const ACCIONES_EDITOR: [string, () => unknown][] = [
   ['requestBriefAction (SEO: preparar brief)', () => requestBriefAction(ZERO, 'reforma cocina', null, null)],
@@ -508,7 +517,18 @@ const ACCIONES_EDITOR: [string, () => unknown][] = [
   ['removeAdsDiagEventAction (Google Ads: quitar del calendario)', () => removeAdsDiagEventAction(ZERO)],
   // Google Ads · Avisos y tareas (29 nov 2026): aprobar o descartar una tarea exige edición (y además ser el dueño o admin).
   ['approveAdsTaskAction (Google Ads: aprobar tarea)', () => approveAdsTaskAction(ZERO)],
-  ['discardAdsTaskAction (Google Ads: descartar tarea)', () => discardAdsTaskAction(ZERO)]
+  ['discardAdsTaskAction (Google Ads: descartar tarea)', () => discardAdsTaskAction(ZERO)],
+  // Módulo Web (11 dic 2026): registrar, leer y simular son de edición; aplicar en web de cliente además pide admin.
+  ['createWebSiteAction (Web: registrar web)', () => createWebSiteAction({ name: '', kind: 'astro', ownership: 'propia', domain: '', clientId: null })],
+  ['updateWebSiteAction (Web: editar web)', () => updateWebSiteAction(ZERO, { name: '', kind: 'astro', ownership: 'propia', domain: '', clientId: null })],
+  ['provisionWebSiteAction (Web: crear la web)', () => provisionWebSiteAction(ZERO)],
+  ['checkWebSiteAction (Web: comprobar publicación)', () => checkWebSiteAction(ZERO)],
+  ['testConnectorAction (Web: probar conector)', () => testConnectorAction(ZERO)],
+  ['readPageSchemaAction (Web: leer textos)', () => readPageSchemaAction(ZERO, 1)],
+  ['previewPatchAction (Web: simular parche)', () => previewPatchAction(ZERO, 1, [])],
+  ['applyPatchAction (Web: aplicar parche)', () => applyPatchAction(ZERO, 1, [])],
+  ['listBackupsAction (Web: copias)', () => listBackupsAction(ZERO, 1)],
+  ['restoreBackupAction (Web: restaurar)', () => restoreBackupAction(ZERO, 1, 'copia_x')]
 ];
 
 describe('sin sesión no se accede a nada privado', () => {
@@ -622,6 +642,22 @@ describe('un lector no puede modificar nada', () => {
     await expect(NewProjectPage(sp)).rejects.toThrow('NEXT_REDIRECT:/dashboard');
     await expect(EditProjectPage({ params: Promise.resolve({ projectId: fx.kijutechProjectId }) })).rejects.toThrow('NEXT_REDIRECT:/dashboard');
     await expect(NuevoEncargoPage(sp)).rejects.toThrow('NEXT_REDIRECT:/dashboard');
+  });
+});
+
+describe('módulo Web: en una web de cliente, crear, aplicar y restaurar los aprueba un administrador', () => {
+  it('un editor no puede (aunque tenga edit), un admin sí pasa el permiso', async () => {
+    const [site] = await db.insert(webSites).values({ tenantId: fx.kijutechTenantId, name: 'seg web cliente', kind: 'wordpress', ownership: 'cliente', domain: `${PREFIX}cliente.example.com`.replace(/_/g, '-') }).returning();
+    try {
+      await loginAs(fx.users.editor);
+      expect(await outcome(() => applyPatchAction(site.id, 1, [])), 'aplicar').toBe('denegado');
+      expect(await outcome(() => restoreBackupAction(site.id, 1, 'copia_123456')), 'restaurar').toBe('denegado');
+      expect(await outcome(() => provisionWebSiteAction(site.id)), 'crear').toBe('denegado');
+      await loginAs(fx.users.admin);
+      expect(await outcome(() => applyPatchAction(site.id, 1, [])), 'admin aplica').toBe('permitido');
+    } finally {
+      await db.delete(webSites).where(eq(webSites.id, site.id));
+    }
   });
 });
 
