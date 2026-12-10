@@ -104,6 +104,24 @@ export async function replaceServices(tenantId: string, clientId: string, list: 
   });
 }
 
+/**
+ * Cambia el responsable de un servicio que el cliente YA tiene contratado (alta en bloque de Google Ads, 11 dic 2026, por
+ * la capacidad del núcleo `ClientServicesSource.setResponsible`). Nunca contrata el servicio: si el cliente no lo tiene,
+ * error (contratarlo abre sus preguntas al cliente). `null` quita el responsable. Comprueba cuenta, servicio y persona.
+ */
+export async function setServiceResponsible(tenantId: string, clientId: string, serviceKey: string, responsibleClickupId: string | null): Promise<void> {
+  if (!(await getClient(tenantId, clientId))) throw new ClientError('La ficha no existe.');
+  const [services, structure] = await Promise.all([getServices(tenantId), getStructure(tenantId)]);
+  if (!services.some((s) => s.key === serviceKey)) throw new ClientError('Ese servicio no está en la lista de servicios de Operaciones.');
+  if (responsibleClickupId && !structure.members.some((m) => m.id === responsibleClickupId)) throw new ClientError('Esa persona no está en el equipo de ClickUp.');
+  const res = await db
+    .update(opsClientServices)
+    .set({ responsibleClickupId })
+    .where(and(eq(opsClientServices.clientId, clientId), eq(opsClientServices.serviceKey, serviceKey)))
+    .returning({ id: opsClientServices.id });
+  if (!res.length) throw new ClientError('El cliente no tiene ese servicio en su ficha de Operaciones: añádelo allí.');
+}
+
 /** Añade servicios (o cambia su responsable si ahora se dice uno) y quita los indicados. */
 export async function changeServices(clientId: string, add: { key: string; responsibleClickupId: string | null }[], remove: string[]): Promise<void> {
   await db.transaction(async (tx) => {

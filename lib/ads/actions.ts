@@ -12,8 +12,9 @@ import { AdsSettingsError, connectionFor, removeCredentials, saveAlertSettings, 
 import { AdsDecisionError, reopenFinding, respondToFinding, reviewAccount, setProvisionalGoal } from '@/lib/ads/decisions';
 import { evaluateAll } from '@/lib/ads/findings';
 import { AdsAuditError, confirmFichaFact, markAuditRead, respondToAuditItem, runAudit } from '@/lib/ads/audit';
-import { closeAccountFindings, latestGoal } from '@/lib/ads/findings-store';
-import { clientBelongs, getAccount, setClientLevel, updateAccount } from '@/lib/ads/store';
+import { latestGoal } from '@/lib/ads/findings-store';
+import { clientBelongs, getAccount, setClientLevel } from '@/lib/ads/store';
+import { linkAccount, setTracked } from '@/lib/ads/account-setup';
 import { ADS_JOB, enqueueAccountSyncs, syncSchedules } from '@/lib/ads/sync';
 import { enqueueJob } from '@/lib/core/jobs';
 import { AdsTermError, addTermListValue, buildBatch, decideProposals, markPastedByHand, removeTermListValue, syncTerms, unmarkPastedByHand } from '@/lib/ads/terms';
@@ -140,16 +141,8 @@ export async function startAdsSyncNowAction(): Promise<Ok<{ queued: number }>> {
 export async function linkAdsAccountAction(accountId: string, clientId: string | null): Promise<Ok> {
   try {
     const user = await requirePermission('admin');
-    const acc = await getAccount(user.tenantId, String(accountId ?? ''));
-    if (!acc) return { ok: false, error: 'Esa cuenta no existe.' };
-    if (acc.simulated) return { ok: false, error: 'Las cuentas simuladas no se vinculan a clientes reales.' };
-    if (clientId) {
-      if (!(await clientBelongs(user.tenantId, String(clientId)))) return { ok: false, error: 'Ese cliente no existe.' };
-      await updateAccount(user.tenantId, acc.id, { clientId: String(clientId), linkedBy: 'manual', linkNote: null });
-    } else {
-      // Sin cliente: vuelve a mandar la ficha en la próxima vuelta de «descubrir».
-      await updateAccount(user.tenantId, acc.id, { clientId: null, linkedBy: null, linkNote: null });
-    }
+    const r = await linkAccount(user.tenantId, String(accountId ?? ''), clientId ? String(clientId) : null);
+    if (!r.ok) return r;
     refresh();
     return { ok: true };
   } catch (e) {
@@ -161,13 +154,8 @@ export async function linkAdsAccountAction(accountId: string, clientId: string |
 export async function setAdsAccountTrackedAction(accountId: string, tracked: boolean): Promise<Ok> {
   try {
     const user = await requirePermission('admin');
-    const acc = await getAccount(user.tenantId, String(accountId ?? ''));
-    if (!acc) return { ok: false, error: 'Esa cuenta no existe.' };
-    if (tracked && acc.status !== 'ENABLED') return { ok: false, error: 'Esa cuenta no está activa en Google Ads (cancelada o suspendida): no se puede seguir.' };
-    await updateAccount(user.tenantId, acc.id, { tracked: Boolean(tracked) });
-    // Paso 2: lo vivo de una cuenta que se deja de seguir se cierra (nadie lo va a comprobar).
-    if (!tracked) await closeAccountFindings(user.tenantId, acc.id, new Date());
-    await syncSchedules(user.tenantId);
+    const r = await setTracked(user.tenantId, String(accountId ?? ''), Boolean(tracked));
+    if (!r.ok) return r;
     refresh();
     return { ok: true };
   } catch (e) {

@@ -186,7 +186,7 @@ const DEFS: Def[] = [
     accept: 'Cada cuenta seguida con su cliente, el responsable del servicio de Google Ads y un CPL máximo (acordado o provisional); dominios o correos de la agencia en Ajustes.',
     owner: 'enric',
     auto: true,
-    link: { href: `${AJ}/avisos`, label: 'Avisos y tareas' },
+    link: { href: `${AJ}/cuentas`, label: 'Completar las fichas' },
     eval: (f) => {
       if (!f.tracked.length) return { status: 'pendiente', detail: ['Aún no se sigue ninguna cuenta.'] };
       const noClient = f.tracked.filter((a) => !a.hasClient).map((a) => a.name);
@@ -211,7 +211,7 @@ const DEFS: Def[] = [
     accept: 'La comunidad de cada cuenta sale de la ficha del cliente (el código postal del local principal; si no, su región). Sin ella, solo se descuentan los festivos nacionales.',
     owner: 'enric',
     auto: true,
-    link: null,
+    link: { href: `${AJ}/cuentas`, label: 'Completar las fichas' },
     eval: (f) => {
       if (!f.tracked.length) return { status: 'pendiente', detail: ['Aún no se sigue ninguna cuenta.'] };
       if (f.simulated) return { status: 'simulado', detail: ['Las cuentas simuladas no llevan festivos precargados.'] };

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { BellRing, Eye, ListChecks, Medal, Plug, Settings } from 'lucide-react';
+import { BellRing, ClipboardList, Eye, ListChecks, Medal, Plug, Settings } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { EmptyState, PageContainer } from '@/components/ui/page';
 import { PageHeader, Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
@@ -43,7 +43,15 @@ export default async function AdsAjustesPage({ searchParams }: { searchParams?: 
   if (vista === 'conexion' || vista === 'descarga') {
     const quota = await quotaView(user.tenantId);
     body = (
-      <div id="conexion" className="scroll-mt-4">
+      <div id="conexion" className="scroll-mt-4 space-y-3">
+        {vista === 'conexion' && (
+          // Alta en bloque (11 dic 2026): cliente, gestor, código postal y CPL de muchas cuentas de una vez.
+          <Button asChild variant="outline" size="sm">
+            <Link href="/dashboard/ads/ajustes/cuentas">
+              <ClipboardList aria-hidden /> Completar las fichas de las cuentas en bloque
+            </Link>
+          </Button>
+        )}
         <AjustesView key={vista} settings={view.settings} accounts={view.accounts} clients={view.clients} quota={quota} part={vista} />
       </div>
     );

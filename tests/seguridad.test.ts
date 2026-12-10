@@ -110,6 +110,8 @@ import { computeAdsWhatIfAction, markAdsDayZeroStepAction, setAdsPurgeEnabledAct
 import { updateAdsClosureAction } from '@/lib/ads/actions';
 // feature/ads-final-avisos2: el resumen antes de encender los avisos (admin).
 import { previewAdsAlertsSwitchOnAction } from '@/lib/ads/actions';
+// Google Ads · alta en bloque de las cuentas (11 dic 2026): de administración.
+import { applyAdsBulkSetupAction } from '@/lib/ads/alta-actions';
 import { updateAdsPendingAction } from '@/lib/ads/revision-actions';
 import { applyPatchAction, checkWebSiteAction, createWebSiteAction, deleteWebSiteAction, deleteWebTokenAction, listBackupsAction, previewPatchAction, provisionWebSiteAction, readPageSchemaAction, restoreBackupAction, rotateConnectorAction, saveWebSettingsAction, saveWebTokenAction, testConnectorAction, testWebTokenAction, updateWebSiteAction } from '@/lib/web/actions';
 import { webSites } from '@/lib/db/schema';
@@ -256,6 +258,7 @@ const ACCIONES_ADMIN: [string, () => unknown][] = [
   ['runAdsCompatProbeAction (Google Ads: sonda de compatibilidad)', () => runAdsCompatProbeAction(null)],
   ['linkAdsAccountAction (Google Ads: vincular cuenta)', () => linkAdsAccountAction(ZERO, null)],
   ['setAdsAccountTrackedAction (Google Ads: seguir cuenta)', () => setAdsAccountTrackedAction(ZERO, false)],
+  ['applyAdsBulkSetupAction (Google Ads: alta en bloque de las cuentas)', () => applyAdsBulkSetupAction({ rows: [{ accountId: ZERO, tracked: true }], clients: [] })],
   ['setAdsClientLevelAction (Google Ads: nivel del cliente)', () => setAdsClientLevelAction(ZERO, 'A')],
   // Google Ads (paso 2): encender los avisos, umbrales y «Evaluar ahora», de administración.
   ['saveAdsAlertSettingsAction (Google Ads: avisos y umbrales)', () => saveAdsAlertSettingsAction({ alertsEnabled: true })],
