@@ -9,6 +9,8 @@ export async function POST(request: Request) {
   const user = await getUserIfAllowed('edit');
   if (!user) return Response.json({ error: 'No autenticado' }, { status: 401 });
 
+  // Bajo de la auditoría de seguridad del 11 dic: se rechaza por la cabecera antes de leer el cuerpo entero (Caddy no limita).
+  if (Number(request.headers.get('content-length') ?? 0) > MAX_AUDIO_BYTES + 1024 * 1024) return Response.json({ error: 'El audio supera los 20 MB' }, { status: 413 });
   const form = await request.formData();
   const file = form.get('audio');
   if (!(file instanceof Blob) || file.size === 0) {
