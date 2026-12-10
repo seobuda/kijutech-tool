@@ -144,6 +144,7 @@ import { POST as postEquipoAudioRoute } from '@/app/api/operaciones/equipo-audio
 import { GET as getSuggestionPhotoRoute } from '@/app/api/operaciones/suggestion-photo/[id]/route';
 import { proxy } from '@/proxy';
 import { requirePagePermission } from '@/lib/auth/permissions';
+import { activateRubricAction, checkFixAction, decideFixAction, discardIssueAction, disputeReviewAction, prepareFixAction, reviewLatestAction, reviewNowAction, saveRubricAction } from '@/lib/ai/quality/actions';
 
 const ZERO = '00000000-0000-0000-0000-000000000000';
 
@@ -335,7 +336,17 @@ const ACCIONES_ADMIN: [string, () => unknown][] = [
   // Google Ads · lote final: encender o apagar las purgas semanales (borran filas), de administración.
   ['setAdsPurgeEnabledAction (Google Ads: purgas semanales)', () => setAdsPurgeEnabledAction(true)],
   // Google Ads · lote final de avisos: el resumen que se confirma antes de encender, de administración.
-  ['previewAdsAlertsSwitchOnAction (Google Ads: resumen antes de encender los avisos)', () => previewAdsAlertsSwitchOnAction()]
+  ['previewAdsAlertsSwitchOnAction (Google Ads: resumen antes de encender los avisos)', () => previewAdsAlertsSwitchOnAction()],
+  // Agencia, fase 2: calidad de la IA (rúbricas, juez, mecánico), de administración (gasta IA y cambia cómo se juzga).
+  ['saveRubricAction (Calidad: guardar rúbrica)', () => saveRubricAction({ typeKey: 'email_reply', criteria: [], passScore: 0.7, mode: 'sombra', samplePct: 10, activate: false })],
+  ['activateRubricAction (Calidad: activar rúbrica)', () => activateRubricAction(ZERO)],
+  ['reviewNowAction (Calidad: revisar un entregable)', () => reviewNowAction('email_reply', ZERO)],
+  ['reviewLatestAction (Calidad: revisar el último)', () => reviewLatestAction('email_reply')],
+  ['disputeReviewAction (Calidad: el juez se equivoca)', () => disputeReviewAction(ZERO, true)],
+  ['prepareFixAction (Calidad: preparar arreglo de prompt)', () => prepareFixAction(ZERO)],
+  ['checkFixAction (Calidad: comprobar arreglo)', () => checkFixAction(ZERO)],
+  ['decideFixAction descartar (Calidad: descartar arreglo)', () => decideFixAction(ZERO, 'descartar')],
+  ['discardIssueAction (Calidad: descartar problema)', () => discardIssueAction(ZERO)]
 ];
 const ACCIONES_EDITOR: [string, () => unknown][] = [
   ['requestBriefAction (SEO: preparar brief)', () => requestBriefAction(ZERO, 'reforma cocina', null, null)],
@@ -684,6 +695,15 @@ describe('un editor no puede tocar tokens, automatizaciones ni usuarios', () => 
     expect(await outcome(() => saveLeadsDmKeyAction(null))).toBe('denegado');
     expect(await outcome(() => setLeadSensitiveCaptureAction(ZERO, true, 'asesoría dijo sí'))).toBe('denegado');
     expect(await outcome(() => setLeadUploadAction(ZERO, true))).toBe('denegado');
+  });
+
+  it('un admin no aplica arreglos de prompts ni elige un juez de otro proveedor (solo super_admin)', async () => {
+    await loginAs(fx.users.admin);
+    expect(await outcome(() => decideFixAction(ZERO, 'aplicar'))).toBe('denegado');
+    const otro = { typeKey: 'email_reply', criteria: [{ key: 'x', label: 'x', weight: 1, kind: 'ia' as const }], passScore: 0.7, mode: 'sombra' as const, samplePct: 10, judgeProvider: 'openai' as const, activate: false };
+    expect(await outcome(() => saveRubricAction(otro), /solo lo puede elegir un super_admin/)).toBe('denegado');
+    // Control positivo: descartar un arreglo sí es de admin (no existe → mensaje propio, no de permisos).
+    expect(await outcome(() => decideFixAction(ZERO, 'descartar'))).toBe('permitido');
   });
 
   it('un admin no toca lo de Google Ads reservado a super_admin (conexión con Google, interruptores, personas y credencial de escritura)', async () => {
