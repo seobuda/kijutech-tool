@@ -23,11 +23,15 @@ type Edit = { selected: boolean; clientId: string; tracked: boolean };
 type ClientEdit = { gestorId: string; postalCode: string; fixCpl: boolean };
 
 const SELECT = 'w-full min-w-40 rounded-md border bg-background px-2 py-1 text-sm disabled:opacity-60';
+const STATUS_ES: Record<string, string> = { CANCELED: 'cancelada', CANCELLED: 'cancelada', SUSPENDED: 'suspendida', CLOSED: 'cerrada', UNKNOWN: 'estado desconocido' };
 const CONF_TONE = { alta: 'success', media: 'info', baja: 'warning', ninguna: 'neutral' } as const;
 
-/** Valores de partida: el cliente vinculado o el propuesto; marcadas solo las de propuesta alta (nunca un cambio de cliente). */
+/**
+ * Valores de partida: el cliente vinculado o, si no tiene, el propuesto solo con confianza alta (media y baja quedan como
+ * sugerencia con su botón «Usar»). Marcadas solo las de propuesta alta; nunca un cambio de cliente.
+ */
 function initialEdit(r: AltaRow): Edit {
-  const proposed = !r.clientId && r.proposal.clientId ? r.proposal.clientId : null;
+  const proposed = !r.clientId && r.proposal.clientId && r.proposal.confidence === 'alta' ? r.proposal.clientId : null;
   return { selected: Boolean(proposed && r.proposal.confidence === 'alta'), clientId: r.clientId ?? proposed ?? '', tracked: r.tracked };
 }
 
@@ -43,6 +47,14 @@ export function AltaView({ view, rows, showingAll }: { view: View; rows: AltaRow
   const [results, setResults] = useState<BulkResult[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const headRef = useRef<HTMLInputElement>(null);
+  // Auditoría UX: un cliente que pasa a «cargado» tras aplicar su vínculo trae su gestor y su código postal reales.
+  const loadedRef = useRef(new Set(view.clients.filter((c) => c.loaded).map((c) => c.id)));
+  useEffect(() => {
+    const fresh = view.clients.filter((c) => c.loaded && !loadedRef.current.has(c.id));
+    if (!fresh.length) return;
+    for (const c of fresh) loadedRef.current.add(c.id);
+    setClientEdits((cur) => ({ ...cur, ...Object.fromEntries(fresh.map((c) => [c.id, { gestorId: c.gestorId ?? '', postalCode: c.postalCode ?? '', fixCpl: false }])) }));
+  }, [view.clients]);
 
   const setEdit = (id: string, patch: Partial<Edit>) => setEdits((e) => ({ ...e, [id]: { ...e[id], ...patch } }));
   const setClientEdit = (id: string, patch: Partial<ClientEdit>) => setClientEdits((e) => ({ ...e, [id]: { ...(e[id] ?? { gestorId: '', postalCode: '', fixCpl: false }), ...patch } }));
@@ -75,8 +87,12 @@ export function AltaView({ view, rows, showingAll }: { view: View; rows: AltaRow
   const withChanges = allChanges.filter((x) => x.ch.length);
   const summary = changeSummary(withChanges.map((x) => x.ch));
   const overwrites = withChanges.flatMap((x) => x.ch.filter((c) => c.overwrites).map((c) => ({ name: x.r.name, c })));
+  // Vínculos nuevos (cuenta sin cliente), con la confianza de la propuesta si es la elegida.
+  const newLinks = withChanges.flatMap(({ r, ch }) =>
+    ch.filter((c) => c.field === 'cliente' && !c.overwrites).map((c) => ({ name: r.name, to: c.to, conf: r.proposal.clientId === edits[r.accountId].clientId ? r.proposal.confidence : null }))
+  );
   const newTracked = withChanges.filter((x) => x.ch.some((c) => c.field === 'seguir' && c.to === 'sí')).length;
-  const dirty = withChanges.length > 0 && !results;
+  const dirty = withChanges.length > 0;
 
   const selectable = rows.filter((r) => !r.simulated);
   const allSelected = selectable.length > 0 && selectable.every((r) => edits[r.accountId]?.selected);
@@ -89,7 +105,12 @@ export function AltaView({ view, rows, showingAll }: { view: View; rows: AltaRow
     if (!defaultGestor) return;
     for (const r of selectedRows) {
       const c = edits[r.accountId].clientId;
-      if (c && info.get(c)?.serviceContracted) setClientEdit(c, { gestorId: defaultGestor });
+      if (c && info.get(c)?.serviceContracted) {
+        setClientEdit(c, { gestorId: defaultGestor });
+        // La fila que edita los datos del cliente también cuenta en «Aplicar».
+        const owner = ownerOf.get(c);
+        if (owner) setEdit(owner, { selected: true });
+      }
     }
   };
 
@@ -128,12 +149,21 @@ export function AltaView({ view, rows, showingAll }: { view: View; rows: AltaRow
     });
   };
 
+  // La banda SIMULADO va antes de cualquier estado (PA-03).
+  const banner = view.simulated ? (
+    <div role="note" className="rounded-xl border bg-warning-soft px-4 py-3 text-sm text-warning-strong">
+      SIMULADO: las cuentas simuladas no se vinculan a clientes ni tienen gestor, código postal ni CPL, así que no hay nada «por completar». En «Todas» se enseña la propuesta de cliente para probar el emparejamiento, pero no se puede aplicar.
+    </div>
+  ) : null;
+
   if (!rows.length) {
     return (
+      <div className="space-y-4">
+      {banner}
       <EmptyState
         icon={ClipboardList}
-        title={showingAll ? 'No hay cuentas' : 'Todas las cuentas activas tienen la ficha completa'}
-        description={showingAll ? undefined : 'Cliente, gestor, código postal y CPL máximo están puestos (o el CPL espera a que haya histórico). Las canceladas y las completas se ven en «Todas».'}
+        title={showingAll ? 'No hay cuentas' : view.simulated ? 'En simulado no hay fichas que completar' : 'Todas las cuentas activas tienen la ficha completa'}
+        description={showingAll ? undefined : view.simulated ? 'Las cuentas simuladas no tienen ficha de cliente. Mira «Todas» para ver qué cliente propondría para cada una.' : 'Cliente, gestor, código postal y CPL máximo están puestos (o el CPL espera a que haya histórico). Las canceladas y las completas se ven en «Todas».'}
         action={
           !showingAll ? (
             <Button asChild variant="outline" size="sm">
@@ -142,17 +172,14 @@ export function AltaView({ view, rows, showingAll }: { view: View; rows: AltaRow
           ) : undefined
         }
       />
+      </div>
     );
   }
 
   const failed = results?.filter((x) => !x.ok).length ?? 0;
   return (
     <div className="space-y-4" {...(dirty ? { [SIN_GUARDAR_ATTR]: '' } : {})}>
-      {view.simulated && (
-        <div role="note" className="rounded-xl border bg-warning-soft px-4 py-3 text-sm text-warning-strong">
-          SIMULADO: las cuentas simuladas no se vinculan a clientes ni tienen gestor, código postal ni CPL. La propuesta de cliente se enseña para probar el emparejamiento, pero no se puede aplicar.
-        </div>
-      )}
+      {banner}
       <p className="text-sm text-muted-foreground">
         {view.agency.domains + view.agency.emails > 0
           ? `Correos de la agencia: ${plural(view.agency.domains, 'dominio')} y ${plural(view.agency.emails, 'correo')} para saber qué cambios son nuestros (uno para toda la herramienta, no por cuenta). `
@@ -178,9 +205,6 @@ export function AltaView({ view, rows, showingAll }: { view: View; rows: AltaRow
           <div className="mt-2 flex flex-wrap gap-2">
             <Button size="sm" variant="outline" onClick={() => setResults(null)}>
               Seguir completando
-            </Button>
-            <Button asChild size="sm" variant="ghost">
-              <Link href="/dashboard/ads/ajustes">Volver a Ajustes</Link>
             </Button>
           </div>
         </div>
@@ -271,7 +295,7 @@ export function AltaView({ view, rows, showingAll }: { view: View; rows: AltaRow
                     <td className="px-3 py-2.5">
                       <div className="font-medium">{label}</div>
                       <div className="text-xs text-muted-foreground tabular-nums">
-                        {r.customerIdLabel} {r.status && r.status !== 'ENABLED' && <Badge tone="neutral">{r.status.toLowerCase()}</Badge>} {r.simulated && <Badge tone="warning">simulada</Badge>}
+                        {r.customerIdLabel} {r.status && r.status !== 'ENABLED' && <Badge tone="neutral">{STATUS_ES[r.status] ?? 'no activa'}</Badge>} {r.simulated && <Badge tone="warning">simulada</Badge>}
                       </div>
                     </td>
                     <td className="px-3 py-2.5">
@@ -301,10 +325,16 @@ export function AltaView({ view, rows, showingAll }: { view: View; rows: AltaRow
                       <div className="mt-1 space-y-0.5 text-xs">
                         {r.clientId ? (
                           <p className="text-muted-foreground">{r.linkedBy === 'ficha' ? 'Vinculada desde la ficha.' : 'Vinculada a mano.'}</p>
-                        ) : r.simulated ? null : (
+                        ) : (
                           <p className="flex flex-wrap items-center gap-1">
                             <Badge tone={CONF_TONE[r.proposal.confidence]}>{CONFIDENCE_LABEL[r.proposal.confidence]}</Badge>
                             <span className="text-muted-foreground">{r.proposal.reason}{noProposal && !r.proposal.candidates.length ? '. Complétalo a mano.' : '.'}</span>
+                            {/* Media y baja no se rellenan solas: se eligen con este botón (auditoría UX). */}
+                            {r.proposal.clientId && r.proposal.confidence !== 'alta' && e.clientId !== r.proposal.clientId && !r.simulated && (
+                              <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => setEdit(r.accountId, { clientId: r.proposal.clientId!, selected: true })}>
+                                Usar «{r.proposal.clientName}»
+                              </Button>
+                            )}
                           </p>
                         )}
                         {r.linkNote && <p className="text-warning-strong">{r.linkNote}</p>}
@@ -320,6 +350,7 @@ export function AltaView({ view, rows, showingAll }: { view: View; rows: AltaRow
                         <input type="checkbox" aria-label={`Seguir ${label}`} checked={e.tracked} disabled={r.status !== 'ENABLED' && !r.tracked} onChange={(ev) => setEdit(r.accountId, { tracked: ev.target.checked, selected: true })} />
                         {e.tracked ? 'Sí' : 'No'}
                       </label>
+                      {r.status !== 'ENABLED' && !r.tracked && <p className="mt-1 text-xs text-muted-foreground">No está activa en Google Ads: no se puede seguir.</p>}
                     </td>
                     <ClientCells
                       row={r}
@@ -360,6 +391,19 @@ export function AltaView({ view, rows, showingAll }: { view: View; rows: AltaRow
                 </li>
               ))}
             </ul>
+            {newLinks.length > 0 && (
+              <div>
+                <p className="font-medium">Vínculos nuevos:</p>
+                <ul className="mt-1 space-y-0.5">
+                  {newLinks.map((l, i) => (
+                    <li key={i}>
+                      {l.name} → {l.to}
+                      {l.conf ? ` (${CONFIDENCE_LABEL[l.conf].toLowerCase()})` : ' (elegido a mano)'}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {overwrites.length > 0 && (
               <div className="rounded-lg border bg-warning-soft p-3 text-warning-strong">
                 <p className="font-medium">Se cambian datos ya rellenados:</p>

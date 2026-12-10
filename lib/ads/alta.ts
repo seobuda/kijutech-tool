@@ -302,7 +302,10 @@ export async function applyBulk(tenantId: string, user: { id: number; name: stri
   }
 
   // 2. Seguir (con tope de cuentas nuevas por envío).
-  const toTrack = input.rows.filter((r) => r.tracked !== undefined && accounts.get(r.accountId) && accounts.get(r.accountId)!.tracked !== r.tracked);
+  // Revisor: una cuenta cuyo vínculo acaba de fallar no se empieza a seguir (gastaría cupo sin cliente).
+  const linkFailed = new Set(input.rows.filter((r) => r.client && failedClients.has(r.client.to)).map((r) => r.accountId));
+  for (const id of linkFailed) if (input.rows.some((r) => r.accountId === id && r.tracked)) out.push({ what: `${label(id)} · seguir`, ok: false, message: 'No se empieza a seguir: falló su vínculo con el cliente.' });
+  const toTrack = input.rows.filter((r) => r.tracked !== undefined && !(r.tracked && linkFailed.has(r.accountId)) && accounts.get(r.accountId) && accounts.get(r.accountId)!.tracked !== r.tracked);
   const newOnes = toTrack.filter((r) => r.tracked).length;
   let scheduled = false;
   if (newOnes > MAX_NEW_TRACKED) {
@@ -339,7 +342,10 @@ export async function applyBulk(tenantId: string, user: { id: number; name: stri
     if (c.gestor) {
       try {
         if (!services?.setResponsible) throw Object.assign(new Error('sin capacidad'), { userMessage: 'El gestor se cambia en la ficha del cliente (Operaciones).' });
-        const current = (await ctx?.options(c.clientId))?.defaults.assigneeId ?? null;
+        // Revisor: si no se puede leer el gestor actual, no se escribe a ciegas.
+        const opts = ctx ? await ctx.options(c.clientId) : null;
+        if (!opts) throw Object.assign(new Error('sin lectura del gestor'), { userMessage: 'No se pudo leer el gestor actual: no se ha cambiado. Inténtalo de nuevo.' });
+        const current = opts.defaults.assigneeId ?? null;
         if (current !== c.gestor.from) out.push({ what: `${cname} · gestor`, ok: false, message: 'El gestor cambió mientras tanto: recarga y revísalo.' });
         else {
           await services.setResponsible(tenantId, c.clientId, ADS_SERVICE_KEY, c.gestor.to);
