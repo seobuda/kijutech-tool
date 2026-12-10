@@ -57,6 +57,13 @@ const fmt = new Intl.DateTimeFormat('es-ES', {
 
 // Fecha límite (solo día, guardada como AAAA-MM-DD): mismo estilo que «Creado», sin hora. En UTC para que no cambie de día.
 const fmtDay = new Intl.DateTimeFormat('es-ES', { timeZone: 'UTC', day: 'numeric', month: 'short' });
+const fmtDayYear = new Intl.DateTimeFormat('es-ES', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
+/** «12 dic»; con el año si no es el de ahora (en Madrid), para que un plazo de otro año no se confunda. */
+function fmtDue(day: string): string {
+  const thisYear = new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid', year: 'numeric' }).format(new Date());
+  const d = new Date(`${day}T00:00:00Z`);
+  return day.slice(0, 4) === thisYear ? fmtDay.format(d) : fmtDayYear.format(d);
+}
 
 // ?cliente=sin: los encargos que no son de ningún cliente con ficha (sin cliente en ClickUp, o con una opción de
 // «Cliente» que no está vinculada a ninguna ficha). Así no se pierden en la ficha de nadie.
@@ -243,7 +250,7 @@ export default async function EncargosPage({ searchParams }: { searchParams: Pro
                       {r.assigneeName ?? <span className="text-muted-foreground">Sin asignar</span>}
                     </td>
                     <td className="whitespace-nowrap">
-                      {r.dueDate ? fmtDay.format(new Date(r.dueDate + 'T00:00:00Z')) : '—'}
+                      {r.dueDate ? fmtDue(r.dueDate) : '—'}
                     </td>
                     <td>
                       <Badge tone={st.tone} dot>

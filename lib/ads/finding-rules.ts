@@ -2142,9 +2142,13 @@ export function rulePausedContributor(a: AccountInput, changeDayOf: (d: Date) =>
 
 // --- Regla 11: cambio ajeno en algo con gasto (PRO-08) -----------------------------------------------------------------
 
+/** Campos genéricos: solo se buscan en el recurso cambiado (raíz o su envoltorio), nunca en un sub-recurso anidado. */
+const GENERIC_CHANGE_KEYS = new Set(['status', 'name', 'startdate', 'enddate', 'text']);
+
 /** Hoja de un recurso del historial cuyo nombre (sin guiones bajos ni mayúsculas) coincide con `key`. */
 function changeLeaf(v: unknown, key: string, depth = 0): unknown {
-  if (!v || typeof v !== 'object' || Array.isArray(v) || depth > 6) return undefined;
+  const maxDepth = GENERIC_CHANGE_KEYS.has(key) ? 1 : 6;
+  if (!v || typeof v !== 'object' || Array.isArray(v) || depth > maxDepth) return undefined;
   for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
     if (k.replace(/_/g, '').toLowerCase() === key && (x === null || typeof x !== 'object')) return x;
   }

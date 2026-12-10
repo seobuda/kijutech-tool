@@ -101,7 +101,7 @@ describe('Baratos: H-08, H-12, H-19, H-21', () => {
   it('H-08: la fecha límite de Encargos usa el formateador corto, no toLocaleDateString', () => {
     const page = src(`${OPS}/encargos/page.tsx`);
     expect(page).not.toMatch(/toLocaleDateString/);
-    expect(page).toMatch(/fmtDay\.format\(new Date\(r\.dueDate \+ 'T00:00:00Z'\)\)/);
+    expect(page).toMatch(/timeZone: 'UTC', day: 'numeric', month: 'short' \}\);/);
   });
   it('H-12: telHref quita separadores y conserva el +', () => {
     expect(telHref('+34 600 12-34.56')).toBe('tel:+34600123456');
@@ -109,6 +109,16 @@ describe('Baratos: H-08, H-12, H-19, H-21', () => {
     expect(telHref('  ')).toBeNull();
     expect(telHref(null)).toBeNull();
     expect(telHref('sin número')).toBeNull();
+  });
+  it('H-12: con dos números o una extensión no se enlaza (marcaría números pegados)', () => {
+    expect(telHref('600 123 123 / 934 000 000')).toBeNull();
+    expect(telHref('600123123 ext. 12')).toBeNull();
+    expect(telHref('12')).toBeNull();
+  });
+  it('H-08: la fecha límite lleva el año solo si no es el actual', () => {
+    const page = src(`${OPS}/encargos/page.tsx`);
+    expect(page).toMatch(/\{r\.dueDate \? fmtDue\(r\.dueDate\) : '—'\}/);
+    expect(page).toMatch(/day\.slice\(0, 4\) === thisYear \? fmtDay\.format\(d\) : fmtDayYear\.format\(d\)/);
   });
   it('H-12: los teléfonos de contactos y locales son enlaces', () => {
     const tab = src('app/(dashboard)/dashboard/clientes/[id]/tab-contactos.tsx');
@@ -180,6 +190,10 @@ describe('H-07: el cambio ajeno en castellano y con «anterior → nuevo»', () 
   it('como mucho tres detalles, y «y N más»', () => {
     const l = line({ resourceType: 'CAMPAIGN', changedFields: ['name', 'start_date', 'end_date', 'status', 'tracking_url_template'], oldValue: null, newValue: null });
     expect(l).toMatch(/: nombre; fecha de inicio; fecha de fin y 2 más$/);
+  });
+  it('el estado no se toma de un sub-recurso anidado', () => {
+    const l = line({ resourceType: 'CAMPAIGN', changedFields: ['status'], oldValue: { campaign: { biddingStrategy: { status: 'ENABLED' } } }, newValue: { campaign: { status: 'PAUSED' } } });
+    expect(l).toMatch(/: estado: ahora en pausa$/);
   });
   it('el glosario traduce tipos y campos; lo desconocido de campo devuelve null', () => {
     expect(changeLabel('campaign_budget', 'update')).toBe('presupuesto · cambiado');

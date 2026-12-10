@@ -336,11 +336,13 @@ export function completeness(s: SheetForCompleteness): { pct: number; missing: M
 }
 
 /** Enlace `tel:` de un teléfono escrito a mano: quita espacios, guiones, puntos y paréntesis; conserva el `+` inicial.
- *  Sin ninguna cifra devuelve null (no se enlaza). H-12 de las pruebas de usabilidad del 11 dic. */
+ *  Solo enlaza un teléfono «limpio»: con letras, barras u otros signos («600 123 123 / 934…», «ext. 12») devuelve null
+ *  para no marcar números pegados. H-12 de las pruebas de usabilidad del 11 dic. */
 export function telHref(phone: string | null | undefined): string | null {
   if (!phone) return null;
   const trimmed = phone.trim();
+  if (!/^\+?[\d\s().-]+$/.test(trimmed)) return null;
   const digits = trimmed.replace(/\D/g, '');
-  if (!digits) return null;
+  if (digits.length < 3 || digits.length > 15) return null;
   return `tel:${trimmed.startsWith('+') ? '+' : ''}${digits}`;
 }
