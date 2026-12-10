@@ -7,7 +7,7 @@ import 'server-only';
 //     pasada del proceso (o el botón «Comprobar») avanza el estado.
 //  4. Aplicar es siempre un clic de un super_admin y solo si el prompt no cambió desde que se preparó.
 import { createHash } from 'node:crypto';
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { aiEvalCases, aiFixProposals, aiPromptEvals, aiPrompts, aiQualityIssues, aiQualityReviews, type AiFixProposal, type AiQualityIssue } from '@/lib/db/schema';
 import { callAI, getEmbeddingConfig, getPrompt, resolveActiveProvider } from '@/lib/ai/gateway';
@@ -56,7 +56,7 @@ export async function clusterFailures(tenantId: string, limit = 60): Promise<num
   const failed = await db
     .select()
     .from(aiQualityReviews)
-    .where(and(eq(aiQualityReviews.tenantId, tenantId), eq(aiQualityReviews.status, 'hecha'), eq(aiQualityReviews.passed, false), sql`${aiQualityReviews.createdAt} >= ${since}`))
+    .where(and(eq(aiQualityReviews.tenantId, tenantId), eq(aiQualityReviews.status, 'hecha'), eq(aiQualityReviews.passed, false), gte(aiQualityReviews.createdAt, since)))
     .orderBy(desc(aiQualityReviews.createdAt))
     .limit(limit);
   if (!failed.length) return 0;

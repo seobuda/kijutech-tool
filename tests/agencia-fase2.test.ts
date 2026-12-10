@@ -16,7 +16,7 @@ import { getPromptEvalSuite, registerPromptEvalSuite, type EvalPrompt } from '@/
 import { chooseJudge, detectDrift, effectiveMode, fixVerdict, isIndependent, JUDGE_OPUS, JUDGE_SONNET, keepsPlaceholders, neutralizeUntrusted, sampled, weightedScore, agreement, isCalibrated } from '@/lib/ai/quality/rules';
 import { registerDeliverableType, type LoadedDeliverable } from '@/lib/ai/quality/registry';
 import { _setJudgeCall, JUDGE_PROMPT, QUALITY_SWITCH, reviewDeliverable, saveRubric, type JudgeCall } from '@/lib/ai/quality/judge';
-import { _setMechanicCall, advanceFix, applyFix, prepareFix } from '@/lib/ai/quality/mechanic';
+import { _setMechanicCall, _setQualityEmbedder, advanceFix, applyFix, clusterFailures, prepareFix } from '@/lib/ai/quality/mechanic';
 import { QUALITY_JOB, QUALITY_PREVIEW_JOB, registerQualityJobs, requestPreviewReview, runQualityTick } from '@/lib/ai/quality/sampler';
 import { registerQualityEvals } from '@/lib/ai/quality/evals';
 import { AUTOMATIONS, OWNER_ONLY_AUTOMATIONS } from '@/lib/operaciones/automations';
@@ -203,6 +203,17 @@ describe('fase 2 · juez y mecánico (sin IA real)', () => {
     expect(Number(r?.score)).toBe(0);
     expect(r?.passed).toBe(false);
     expect(judgeCalls).toHaveLength(0);
+  });
+
+  it('simulación del mes: el mecánico agrupa los suspensos en un problema sin error de base de datos', async () => {
+    _setQualityEmbedder(async () => null); // sin vectores: un problema por criterio
+    try {
+      expect(await clusterFailures(T)).toBeGreaterThanOrEqual(1);
+      expect((await db.select().from(aiQualityIssues).where(eq(aiQualityIssues.tenantId, T))).length).toBeGreaterThanOrEqual(1);
+    } finally {
+      _setQualityEmbedder(null);
+      await db.delete(aiQualityIssues).where(eq(aiQualityIssues.tenantId, T));
+    }
   });
 
   it('el juez es de otra familia que el productor y la revisión cuenta como independiente', async () => {
