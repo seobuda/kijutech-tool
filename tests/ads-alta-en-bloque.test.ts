@@ -169,3 +169,66 @@ describe('alta en bloque · código postal, qué falta y qué cambia', () => {
     ]);
   });
 });
+
+describe('alta en bloque · código de la pantalla y de la acción', () => {
+  const read = (p: string) => readFileSync(join(process.cwd(), p), 'utf8');
+  const ACTION = 'lib/ads/alta-actions.ts';
+  const INNER = 'lib/ads/alta.ts';
+  const PAGE = 'app/(dashboard)/dashboard/ads/ajustes/cuentas/page.tsx';
+  const VIEW = 'app/(dashboard)/dashboard/ads/ajustes/cuentas/alta-view.tsx';
+
+  it('la acción es de administración y las funciones internas son server-only', () => {
+    const a = read(ACTION);
+    expect(a.startsWith("'use server'")).toBe(true);
+    expect(a).toContain("requirePermission('admin')");
+    expect(read(INNER).startsWith("import 'server-only'")).toBe(true);
+    expect(read(PAGE)).toContain("requirePagePermission('admin')");
+  });
+
+  it('reutiliza las funciones de guardado de siempre y no toca nada que escriba en Google Ads', () => {
+    const inner = read(INNER);
+    for (const f of ['linkAccount(', 'setTracked(', 'setProvisionalGoal(', 'provisionalGoalPreview(', 'saveLocation(', 'setResponsible(']) expect(inner, f).toContain(f);
+    for (const bad of ['@/lib/ads/writes', '@/lib/ads/write-', 'googleAds:mutate', "'@/lib/ads/client'"]) expect(inner, bad).not.toContain(bad);
+    // La tabla de Ajustes usa las mismas funciones (mismo resultado a mano que en bloque).
+    const actions = read('lib/ads/actions.ts');
+    expect(actions).toContain('await linkAccount(');
+    expect(actions).toContain('await setTracked(');
+  });
+
+  it('el CPL propuesto sale de la misma regla que «Fijar objetivo provisional» (sin copiarla)', () => {
+    const dec = read('lib/ads/decisions.ts');
+    const set = dec.slice(dec.indexOf('export async function setProvisionalGoal'));
+    expect(set).toContain('await provisionalGoalPreview(');
+    expect(set).not.toContain('provisionalGoal(rows');
+    expect(read(INNER)).not.toMatch(/provisionalGoal\(rows/);
+  });
+
+  it('confirma en la página (sin ventana del navegador), solo marca por defecto la propuesta alta y nunca el CPL', () => {
+    const v = read(VIEW);
+    expect(v).not.toMatch(/\bconfirm\(/);
+    expect(v).toContain('<Dialog');
+    expect(v).toContain("r.proposal.confidence === 'alta'");
+    expect(v).toContain('fixCpl: false');
+    expect(v).toContain('SIN_GUARDAR_ATTR');
+    expect(v).toContain('Cambia «');
+  });
+
+  it('el enlace de los pasos 3 y 3b del día cero lleva a esta pantalla', () => {
+    const rules = read('lib/ads/dia-cero-rules.ts');
+    expect(rules.match(/\$\{AJ\}\/cuentas`, label: 'Completar las fichas'/g)?.length).toBe(2);
+  });
+});
+
+describe('alta en bloque · lo que llega del navegador', () => {
+  it('limpia tipos, quita duplicados y descarta lo que no viene completo', async () => {
+    const { cleanBulkInput, MAX_ROWS } = await import('@/lib/ads/alta');
+    const clean = cleanBulkInput({
+      rows: [{ accountId: 'a', client: { from: null, to: 'c1' }, tracked: true }, { accountId: 'a', tracked: false }, { accountId: 'b', client: { from: 'x' }, tracked: 'si' }, { nada: 1 }],
+      clients: [{ clientId: 'c1', gestor: { from: null, to: 'g' }, cpl: { seen: '35.5' } }, { clientId: 'c1' }, { clientId: 'c2', cpl: { seen: -1 } }]
+    });
+    expect(clean.rows).toEqual([{ accountId: 'a', client: { from: null, to: 'c1' }, tracked: true }, { accountId: 'b', client: undefined, tracked: undefined }]);
+    expect(clean.clients).toEqual([{ clientId: 'c1', gestor: { from: null, to: 'g' }, postalCode: undefined, cpl: { seen: 35.5 } }, { clientId: 'c2', gestor: undefined, postalCode: undefined, cpl: undefined }]);
+    expect(cleanBulkInput(null)).toEqual({ rows: [], clients: [] });
+    expect(cleanBulkInput({ rows: Array.from({ length: MAX_ROWS + 20 }, (_, i) => ({ accountId: `x${i}` })) }).rows).toHaveLength(MAX_ROWS);
+  });
+});

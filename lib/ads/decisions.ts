@@ -194,10 +194,10 @@ export type ProvisionalPreview =
 
 /**
  * Lo que fijaría «Fijar objetivo provisional» para un cliente, sin escribir nada (alta en bloque, 11 dic 2026): las mismas
- * comprobaciones y la misma regla que `setProvisionalGoal`, que la usa. `extraAccountId`: una cuenta que aún no está
- * vinculada a ese cliente pero lo estará al aplicar (cuenta para el cálculo, como lo hará después de vincularla).
+ * comprobaciones y la misma regla que `setProvisionalGoal`, que la usa. `extraAccountIds`: cuentas que aún no están
+ * vinculadas a ese cliente pero lo estarán al aplicar (cuentan para el cálculo, como lo harán después de vincularlas).
  */
-export async function provisionalGoalPreview(tenantId: string, clientId: string, opts: { extraAccountId?: string | null; now?: Date } = {}): Promise<ProvisionalPreview> {
+export async function provisionalGoalPreview(tenantId: string, clientId: string, opts: { extraAccountIds?: string[]; now?: Date } = {}): Promise<ProvisionalPreview> {
   const now = opts.now ?? new Date();
   const settings = await getSettingsRow(tenantId);
   if (!settings || settings.authMode === 'sim') return { ok: false, error: 'Con datos simulados no se fijan objetivos.' };
@@ -206,8 +206,13 @@ export async function provisionalGoalPreview(tenantId: string, clientId: string,
   const existing = await fs.latestGoal(tenantId, clientId);
   if (existing) return { ok: false, error: existing.kind === 'provisional' ? 'Ya tiene un objetivo provisional congelado.' : 'Ya tiene un objetivo acordado con el cliente.' };
   const own = await fs.accountsOfClient(tenantId, clientId);
-  const extra = opts.extraAccountId && !own.some((a) => a.id === opts.extraAccountId) ? await getAccount(tenantId, opts.extraAccountId) : null;
-  const accounts = [...own, ...(extra ? [extra] : [])].filter((a) => !a.simulated);
+  const extra: NonNullable<Awaited<ReturnType<typeof getAccount>>>[] = [];
+  for (const id of opts.extraAccountIds ?? []) {
+    if (own.some((a) => a.id === id) || extra.some((a) => a.id === id)) continue;
+    const a = await getAccount(tenantId, id);
+    if (a) extra.push(a);
+  }
+  const accounts = [...own, ...extra].filter((a) => !a.simulated);
   if (!accounts.length) return { ok: false, error: 'El cliente no tiene cuentas reales vinculadas.' };
   const currencies = [...new Set(accounts.map((a) => a.currency).filter(Boolean))];
   if (currencies.length > 1) return { ok: false, error: `Las cuentas de este cliente usan monedas distintas (${currencies.join(', ')}): no se pueden sumar.` };

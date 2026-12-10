@@ -31,6 +31,19 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     tables: ['ads_accounts', 'ads_oauth_discovery', 'ads_clients', 'ads_sync_state', 'client_assets']
   },
   {
+    id: 'ads-alta-en-bloque',
+    lane: 'Conectar',
+    name: 'Alta en bloque: completar las fichas de las cuentas',
+    description:
+      'Desde el 11 dic 2026: Google Ads → Ajustes → «Completar las fichas de las cuentas en bloque» (y los pasos 3 y 3b del día cero). Lista las cuentas activas del modo actual a las que les falta algo (cliente, gestor de Google Ads, código postal del local principal o CPL máximo; un CPL que aún no se puede fijar queda «en espera») y propone el cliente de cada una con su confianza (alta, media, baja o sin propuesta) y su motivo. Gestor, código postal y CPL son del cliente y se editan en la primera fila de cada cliente. «Aplicar a las seleccionadas» confirma con el recuento por campo y cada «cambia X por Y», y devuelve el resultado por fila. Correos de la agencia: globales, se cambian en «Descarga y cupo».',
+    status: 'built',
+    file: 'lib/ads/alta.ts',
+    when: 'Al abrir la pantalla (lee) y al pulsar «Aplicar» (escribe en la herramienta).',
+    ai: 'Nada: el emparejamiento es determinista.',
+    code: 'lib/ads/alta-rules.ts (puro): nombre normalizado (normClientName del núcleo, «S.L.» y formas jurídicas solo al final, palabras de la plataforma solo en los extremos, mínimo 3 letras) y dominio registrable de las URL finales ya descargadas (ads_landing_urls; sin dominios compartidos como wixsite sin subdominio, ni los de la agencia) frente a nombre, alias y webs de la ficha; un dominio en varias cuentas baja a «media»; empate = sin propuesta. Por defecto solo vienen marcadas las de propuesta alta. Aplicar (applyAdsBulkSetupAction, admin) va por fases: vínculos y seguir con las mismas funciones que la tabla de Ajustes (lib/ads/account-setup.ts; como mucho 5 cuentas nuevas por envío y un solo syncSchedules), gestor por el núcleo (ClientServicesSource.setResponsible, que nunca contrata el servicio), código postal en el local principal (saveLocation del núcleo) y, al final, el CPL provisional por cliente (provisionalGoalPreview / setProvisionalGoal: si el cálculo ya no da lo que se vio, no se fija). Cada campo lleva el valor que vio la pantalla: si cambió entretanto, no se aplica. Nada escribe en Google Ads.',
+    tables: ['ads_accounts', 'ads_landing_urls', 'ads_goals', 'client_locations', 'client_assets']
+  },
+  {
     id: 'ads-estructura',
     lane: 'Descargar',
     name: 'Estructura, configuración, políticas y URL',

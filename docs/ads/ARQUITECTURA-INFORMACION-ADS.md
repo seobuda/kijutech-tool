@@ -54,6 +54,7 @@ la primera, segunda y tercera columna.
 | `/dashboard/ads/ajustes/avisos` | hija | Ajustes | admin | Quién recibe cada aviso, por qué canal, y las tareas |
 | `/dashboard/ads/ajustes/previa` | hija | Ajustes | admin | Qué avisos habrían salido (puerta del interruptor) |
 | `/dashboard/ads/ajustes/dia-cero` | hija | Ajustes | admin | Lista del día de la primera cuenta real |
+| `/dashboard/ads/ajustes/cuentas` | hija | Ajustes | admin | ¿Qué le falta a cada cuenta para empezar a vigilarla, y cómo lo completo de una vez? (alta en bloque; AI-09) |
 <!-- mapa-rutas:fin -->
 
 ## 2 bis. Vistas dentro de una pantalla (`?vista=`) y cabecera de la cuenta (piloto, 1 dic 2026)
@@ -126,7 +127,8 @@ Clientes → Google Ads                                  (menú lateral)
    ├─ Conexión con Google (super_admin)   ← se llega por botón, no por pestaña (P5)
    ├─ Avisos y tareas                      ← ídem
    ├─ Vista previa                         ← ídem
-   └─ Día de la cuenta real                ← ídem
+   ├─ Día de la cuenta real                ← ídem
+   └─ Cuentas: completar las fichas        ← botón en «Conexión y cuentas» y enlace de los pasos 3 y 3b del día cero
 ```
 
 Capas de navegación apiladas (HECHO, R4 §1.2): en Datos, cinco (menú, migas, pestañas del módulo, sub-pestañas de la
@@ -164,6 +166,8 @@ decisiones de Enric del 1 dic 2026.
 | AI-06 | 2026-12-01 | Piloto del Product Architect: la ficha de la cuenta (contexto persistente) y la estructura de la información en la entrada al módulo (Hoy): demasiadas secciones apiladas en vertical | Problemas demostrados (P1, P11, P14, P15, P19) y observación de Enric sobre el desplazamiento | Enric (decisión 7, ampliada) | tanda 1 construida en la rama (AI-08), sin validar en navegador |
 | AI-07 | 2026-12-01 | Añadir siete nombres de miga en `components/app-shell/nav.ts` (`datos`, `hallazgos`, `avisos`, `conexion`, `dia-cero`, `previa`, `guia`) | Las migas dicen «Detalle › datos»; no hay alternativa completa dentro de Ads (P2) | Enric (decisión 8) | aplicada en el piloto (rama, sin fusionar) |
 | AI-08 | 2026-12-01 | Vistas con `?vista=` (Hoy: `hacer`, `espera`, `actividad`, `tecnico`; Resumen: `estado`, `revision`), cabecera persistente de la cuenta en el layout, «Por decidir» en filas compactas (variante B) y regla PA-PRES-01 | Hoy tenía hasta 11 bloques y el Resumen 12 más un índice de 11 anclas; diseño v2 de Fable tras la auditoría de Opus; construido por Opus y supervisado por Fable | **pendiente de Enric y de Eury** (A/B, Estado/Revisión, Visibilidad, PA-PRES-01) | propuesta, construida en la rama, sin validar en navegador |
+| AI-09 | 2026-12-11 | Alta en bloque de las cuentas como hija de Ajustes (`/ajustes/cuentas`, miga «Cuentas» ya existente, sin tocar `nav.ts`), no como sexta vista de Ajustes ni ampliando la tabla de cuentas de «Conexión y cuentas». Gestor, código postal y CPL son del cliente: se editan en la primera fila de cada cliente. «Seguir» va por fila, nunca marcado por defecto y con tope de 5 cuentas nuevas por envío. Los correos de la agencia son globales: línea de estado con enlace a «Descarga y cupo», sin segundo editor | Lo que frena a la gestora es completar la ficha cuenta por cuenta en tres pantallas (Ajustes, ficha del cliente, Acuerdo). Revisión de Fable (arquitecto-producto) y auditoría de Fable sobre los datos; agrava P5 (otra subpágina de Ajustes por botón) | Enric aprobó la función; ubicación por el protocolo, pendiente de su revisión | construida en la rama, sin validar en navegador |
+
 
 ### Decisiones abiertas (no tomadas)
 
