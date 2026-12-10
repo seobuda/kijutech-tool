@@ -137,16 +137,100 @@ const CHANGE_RESOURCE: Record<string, string> = {
   AD_GROUP_ASSET: 'recurso del grupo',
   CUSTOMER_ASSET: 'recurso de la cuenta',
   FEED: 'feed',
-  CONVERSION_ACTION: 'acción de conversión'
+  CONVERSION_ACTION: 'acción de conversión',
+  // H-07 (pruebas de usabilidad del 11 dic): el resto de tipos que da el historial de cambios de Google.
+  AD: 'anuncio',
+  FEED_ITEM: 'elemento del feed',
+  CAMPAIGN_FEED: 'feed de la campaña',
+  AD_GROUP_FEED: 'feed del grupo',
+  ASSET_SET: 'conjunto de recursos',
+  ASSET_SET_ASSET: 'recurso de un conjunto',
+  CAMPAIGN_ASSET_SET: 'conjunto de recursos de la campaña',
+  UNKNOWN: 'otro elemento'
 };
 const CHANGE_OPERATION: Record<string, string> = { CREATE: 'creado', UPDATE: 'cambiado', REMOVE: 'quitado' };
 
 /** «presupuesto · cambiado» para una fila del historial de cambios. Lo desconocido, en minúsculas y sin guiones bajos. */
 export function changeLabel(resourceType: string | null | undefined, operation: string | null | undefined): string {
-  const r = resourceType ? (CHANGE_RESOURCE[resourceType] ?? resourceType.toLowerCase().replace(/_/g, ' ')) : 'cambio';
+  const r = resourceType ? (CHANGE_RESOURCE[resourceType.toUpperCase()] ?? resourceType.toLowerCase().replace(/_/g, ' ')) : 'cambio';
   const o = operation ? (CHANGE_OPERATION[operation.toUpperCase()] ?? operation.toLowerCase().replace(/_/g, ' ')) : null;
   return o ? `${r} · ${o}` : r;
 }
+
+/**
+ * H-07: nombre en castellano de un campo cambiado del historial («amount_micros», «campaign.status»,
+ * «maximize_conversions.target_cpa_micros»…). Se mira el último tramo, sin guiones bajos ni mayúsculas. Si no está en la
+ * tabla devuelve null: quien lo pinta pone un texto genérico, nunca el identificador de la API.
+ */
+export const CHANGE_FIELD: Record<string, string> = {
+  amountmicros: 'presupuesto diario',
+  totalamountmicros: 'presupuesto total',
+  deliverymethod: 'forma de repartir el presupuesto',
+  period: 'periodo del presupuesto',
+  status: 'estado',
+  name: 'nombre',
+  startdate: 'fecha de inicio',
+  enddate: 'fecha de fin',
+  targetcpamicros: 'CPA objetivo',
+  targetroas: 'ROAS objetivo',
+  cpcbidmicros: 'puja de CPC',
+  cpcbidceilingmicros: 'puja máxima de CPC',
+  cpmbidmicros: 'puja de CPM',
+  biddingstrategytype: 'estrategia de puja',
+  biddingstrategy: 'estrategia de puja de cartera',
+  maximizeconversions: 'estrategia de puja',
+  maximizeconversionvalue: 'estrategia de puja',
+  targetcpa: 'estrategia de puja',
+  targetspend: 'estrategia de puja',
+  manualcpc: 'estrategia de puja',
+  targetimpressionshare: 'estrategia de puja',
+  networksettings: 'redes donde sale',
+  targetgooglesearch: 'Búsqueda de Google',
+  targetsearchnetwork: 'socios de búsqueda',
+  targetcontentnetwork: 'red de Display',
+  targetpartnersearchnetwork: 'socios de búsqueda',
+  geotargettypesetting: 'tipo de segmentación por zona',
+  positivegeotargettype: 'tipo de segmentación por zona',
+  negativegeotargettype: 'tipo de exclusión por zona',
+  location: 'zona',
+  proximity: 'radio alrededor de un punto',
+  language: 'idioma',
+  adschedule: 'horario de los anuncios',
+  bidmodifier: 'ajuste de puja',
+  keyword: 'palabra clave',
+  text: 'texto',
+  matchtype: 'concordancia',
+  negative: 'exclusión',
+  finalurls: 'URL final',
+  finalmobileurls: 'URL final para móvil',
+  trackingurltemplate: 'plantilla de seguimiento',
+  finalurlsuffix: 'sufijo de la URL final',
+  urlcustomparameters: 'parámetros de la URL',
+  headlines: 'títulos',
+  descriptions: 'descripciones',
+  path1: 'ruta visible',
+  path2: 'ruta visible',
+  primaryforgoal: 'acción principal del objetivo',
+  includeinconversionsmetric: 'cuenta en «Conversiones»',
+  countingtype: 'recuento (una o todas)',
+  category: 'categoría',
+  valuesettings: 'valor de la conversión',
+  attributionmodelsettings: 'modelo de atribución',
+  clickthroughlookbackwindowdays: 'ventana de conversión',
+  autotaggingenabled: 'etiquetado automático'
+};
+
+export function changeFieldKey(field: string): string {
+  const last = field.split('.').pop() ?? field;
+  return last.replace(/_/g, '').toLowerCase();
+}
+
+export function changeFieldLabel(field: string): string | null {
+  return CHANGE_FIELD[changeFieldKey(field)] ?? null;
+}
+
+/** Estados de campañas, grupos, anuncios y presupuestos en el historial. */
+export const CHANGE_STATUS: Record<string, string> = { ENABLED: 'activado', PAUSED: 'en pausa', REMOVED: 'quitado' };
 
 // --- Códigos del catálogo ---------------------------------------------------------------------------------------------
 
