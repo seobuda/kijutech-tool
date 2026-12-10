@@ -188,12 +188,17 @@ const ALREADY_DONE = 'Ya se convirtió: está en «Pendientes de revisar».';
 /** Texto para quien pulsó «Convertir» y el tope duro lo cortó (tanda 2). */
 export const manualCutText = (reason: string) => `No se ha convertido (no gasta ningún intento): ${reason} Cuando haya margen, vuelve a pulsar «Convertir vídeo en borrador».`.slice(0, 1000);
 
-/** Deja el motivo del corte en la fila sin reclamarla (no toca lo que está en curso ni lo ya hecho). */
+/**
+ * Deja el motivo del corte en la fila sin reclamarla (no toca lo que está en curso ni lo ya hecho). Si ya había un motivo
+ * real (error u omitido: «sin audio», «demasiado largo»…), se conserva detrás para no perder el diagnóstico.
+ */
 async function noteManualCut(tenantId: string, articleId: string, reason: string): Promise<void> {
-  await db
-    .update(opsKbVideoJobs)
-    .set({ error: manualCutText(reason), updatedAt: new Date() })
-    .where(and(eq(opsKbVideoJobs.tenantId, tenantId), eq(opsKbVideoJobs.articleId, articleId), inArray(opsKbVideoJobs.status, ['pendiente', 'error', 'omitido'])));
+  const where = and(eq(opsKbVideoJobs.tenantId, tenantId), eq(opsKbVideoJobs.articleId, articleId), inArray(opsKbVideoJobs.status, ['pendiente', 'error', 'omitido']));
+  const [cur] = await db.select({ error: opsKbVideoJobs.error }).from(opsKbVideoJobs).where(where).limit(1);
+  if (!cur) return;
+  const prev = cur.error && !cur.error.startsWith('No se ha convertido') ? cur.error : (cur.error?.split(' Motivo anterior: ')[1] ?? null);
+  const text = prev ? `${manualCutText(reason)} Motivo anterior: ${prev}` : manualCutText(reason);
+  await db.update(opsKbVideoJobs).set({ error: text.slice(0, 1000), updatedAt: new Date() }).where(where);
 }
 
 /**
