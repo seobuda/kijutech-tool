@@ -25,6 +25,17 @@ export const BUDGET_DEFAULTS = { hardMonthlyUsd: 120, hardDailyUsd: 8 } as const
 export const UNPRICED_USD_PER_1K = { input: 0.005, output: 0.025 } as const;
 export const UNPRICED_CALL_USD = 0.01;
 
+/**
+ * Llamadas EN CURSO (tanda 2, decisión (b) del informe de la noche del 11 dic): una fila de ai_jobs en «processing» o
+ * «pending», sin coste ni tokens todavía, creada en los últimos INFLIGHT_WINDOW_MIN minutos (el gateway corta una
+ * llamada a los 15 min como mucho; una fila más vieja en «processing» es un proceso muerto y no se cuenta). Cuenta con el
+ * coste típico ALTO de la cuenta: el percentil 90 del estimated_cost que ya se anotó en sus llamadas con precio de los
+ * últimos 7 días, nunca menos de UNPRICED_CALL_USD. Sin historial, DEFAULT_CALL_USD (una llamada de Opus de ~10.000
+ * tokens de entrada y ~2.000 de salida: 0,05 + 0,05 $) y se relee en la llamada siguiente para aprender el coste real.
+ */
+export const INFLIGHT_WINDOW_MIN = 15;
+export const DEFAULT_CALL_USD = 0.1;
+
 export class AIBudgetError extends Error {
   constructor(
     message: string,
@@ -88,18 +99,47 @@ export function _setBudgetClock(fn: (() => Date) | null): void {
   cache.clear();
 }
 
-/** Gasto de IA del día y del mes en hora de Madrid, con el coste NULL estimado. */
-export async function getSpend(tenantId: string): Promise<{ dayUsd: number; monthUsd: number; estimatedCalls: number }> {
+export type Spend = {
+  dayUsd: number;
+  monthUsd: number;
+  /** Llamadas sin coste guardado que se han estimado (completadas o en curso). */
+  estimatedCalls: number;
+  /** Llamadas en curso contadas con perCallUsd (ya sumadas en dayUsd y monthUsd). */
+  inFlightCalls: number;
+  /** Coste prudente de UNA llamada de esta cuenta (ver INFLIGHT_WINDOW_MIN). */
+  perCallUsd: number;
+  /** true si perCallUsd sale del historial; false si es DEFAULT_CALL_USD (cuenta sin llamadas con precio). */
+  perCallFromHistory: boolean;
+};
+
+/** Gasto de IA del día y del mes en hora de Madrid, con el coste NULL estimado y las llamadas en curso. */
+export async function getSpend(tenantId: string): Promise<Spend> {
   const at = GC.__kijuBudgetClock?.() ?? null;
   const nowSql = at ? sql`${at.toISOString()}::timestamptz` : sql`now()`;
+  // Las fechas de ai_jobs son timestamp sin zona en UTC (defaultNow del contenedor), como en el resto de la consulta.
+  const nowUtc = sql`(${nowSql} AT TIME ZONE 'UTC')`;
   const rows = (await db.execute(sql`
-    WITH j AS (
+    WITH per_call AS (
+      SELECT percentile_cont(0.9) WITHIN GROUP (ORDER BY estimated_cost::float) AS p90
+      FROM ai_jobs
+      WHERE tenant_id = ${tenantId}
+        AND estimated_cost IS NOT NULL AND estimated_cost > 0
+        AND created_at >= ${nowUtc} - interval '7 days'
+        AND created_at <= ${nowUtc}
+    ),
+    j AS (
       SELECT (created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Madrid') AS local_at, estimated_cost,
+             (estimated_cost IS NULL AND coalesce(input_tokens, 0) + coalesce(output_tokens, 0) = 0
+               AND status IN ('processing', 'pending')
+               AND created_at >= ${nowUtc} - make_interval(mins => ${INFLIGHT_WINDOW_MIN})) AS in_flight,
              CASE
                WHEN estimated_cost IS NOT NULL THEN estimated_cost::float
                WHEN coalesce(input_tokens, 0) + coalesce(output_tokens, 0) > 0
                  THEN coalesce(input_tokens, 0) / 1000.0 * ${UNPRICED_USD_PER_1K.input} + coalesce(output_tokens, 0) / 1000.0 * ${UNPRICED_USD_PER_1K.output}
                WHEN status = 'completed' THEN ${UNPRICED_CALL_USD}
+               WHEN status IN ('processing', 'pending')
+                 AND created_at >= ${nowUtc} - make_interval(mins => ${INFLIGHT_WINDOW_MIN})
+                 THEN greatest(${UNPRICED_CALL_USD}, coalesce((SELECT p90 FROM per_call), ${DEFAULT_CALL_USD}))
                ELSE 0
              END AS usd
       FROM ai_jobs
@@ -108,15 +148,44 @@ export async function getSpend(tenantId: string): Promise<{ dayUsd: number; mont
     )
     SELECT coalesce(sum(usd), 0)::float AS month_usd,
            coalesce(sum(usd) FILTER (WHERE local_at::date = (${nowSql} AT TIME ZONE 'Europe/Madrid')::date), 0)::float AS day_usd,
-           count(*) FILTER (WHERE estimated_cost IS NULL AND usd > 0)::int AS estimated
-    FROM j`)) as unknown as { month_usd: number; day_usd: number; estimated: number }[];
+           count(*) FILTER (WHERE estimated_cost IS NULL AND usd > 0)::int AS estimated,
+           count(*) FILTER (WHERE in_flight)::int AS in_flight,
+           (SELECT p90 FROM per_call)::float AS p90
+    FROM j`)) as unknown as { month_usd: number; day_usd: number; estimated: number; in_flight: number; p90: number | null }[];
   const r = rows[0];
-  return { dayUsd: Number(r?.day_usd ?? 0), monthUsd: Number(r?.month_usd ?? 0), estimatedCalls: Number(r?.estimated ?? 0) };
+  const p90 = r?.p90 === null || r?.p90 === undefined ? null : Number(r.p90);
+  return {
+    dayUsd: Number(r?.day_usd ?? 0),
+    monthUsd: Number(r?.month_usd ?? 0),
+    estimatedCalls: Number(r?.estimated ?? 0),
+    inFlightCalls: Number(r?.in_flight ?? 0),
+    perCallUsd: perCallEstimate(p90),
+    perCallFromHistory: p90 !== null && Number.isFinite(p90)
+  };
+}
+
+/** Coste prudente de una llamada a partir del p90 del historial (pura). */
+export function perCallEstimate(p90: number | null): number {
+  if (p90 === null || !Number.isFinite(p90)) return DEFAULT_CALL_USD;
+  return Math.max(UNPRICED_CALL_USD, p90);
 }
 
 // Caché corta por cuenta: el interruptor y el gasto se leen como mucho cada 30-60 s (cerca del tope, cada 10 s), para no
 // añadir consultas a cada llamada de un bucle de embeddings.
-type CacheEntry = { at: number; on: boolean; caps: BudgetCaps; spend: { dayUsd: number; monthUsd: number } | null; spendAt: number };
+// Ráfagas (tanda 2): cada llamada admitida por assertBudget suma su coste prudente (perCallUsd) a `localUsd`, encima del
+// gasto leído. Si gasto leído + localUsd llega al tope, NO se corta con la estimación: se relee la base en ese momento
+// (que ya incluye las llamadas en curso) y se decide con el dato real. Así una ráfaga dentro de los 60 s se para en el
+// tope más, como mucho, una llamada, y una estimación alta nunca corta por sí sola.
+type CacheEntry = {
+  at: number;
+  on: boolean;
+  caps: BudgetCaps;
+  spend: { dayUsd: number; monthUsd: number } | null;
+  spendAt: number;
+  localUsd: number;
+  perCallUsd: number;
+  perCallSettled: boolean; // ya no hace falta releer para aprender el coste por llamada
+};
 const G = globalThis as unknown as { __kijuBudgetCache?: Map<string, CacheEntry> };
 const cache = (G.__kijuBudgetCache ??= new Map());
 const SWITCH_TTL_MS = 30_000;
@@ -128,37 +197,78 @@ export function _resetBudgetCache(): void {
   cache.clear();
 }
 
-/** Igual que assertBudget, pero devuelve el veredicto en vez de lanzar. Nunca lanza por un fallo de lectura. */
-export async function checkBudget(tenantId: string): Promise<BudgetVerdict> {
+const withLocal = (e: CacheEntry) => ({ dayUsd: e.spend!.dayUsd + e.localUsd, monthUsd: e.spend!.monthUsd + e.localUsd });
+
+/**
+ * ¿Hay que releer el gasto de la base ya? (pura, exportada para pruebas). Sí si no hay dato, si caducó, si hay llamadas
+ * admitidas con un coste por llamada que aún no sale del historial (cuenta nueva: se aprende tras la primera), o si el
+ * gasto leído más lo estimado en local llega a un tope (se confirma con el dato real antes de cortar).
+ */
+export function needsSpendRead(
+  e: Pick<CacheEntry, 'spend' | 'spendAt' | 'localUsd' | 'perCallSettled' | 'caps'>,
+  now: number
+): boolean {
+  if (!e.spend) return true;
+  const est = { dayUsd: e.spend.dayUsd + e.localUsd, monthUsd: e.spend.monthUsd + e.localUsd };
+  const ratio = Math.max(est.dayUsd / e.caps.dailyUsd, est.monthUsd / e.caps.monthlyUsd);
+  const ttl = ratio >= 0.9 ? NEAR_TTL_MS : SPEND_TTL_MS;
+  if (now - e.spendAt > ttl) return true;
+  if (e.localUsd > 0 && !e.perCallSettled) return true;
+  if (e.localUsd > 0 && !budgetVerdict(est, e.caps).ok) return true;
+  return false;
+}
+
+/**
+ * Igual que assertBudget, pero devuelve el veredicto en vez de lanzar. Nunca lanza por un fallo de lectura.
+ * `admit: true` (lo usa assertBudget) suma a la caché local el coste prudente de la llamada que se deja pasar.
+ */
+export async function checkBudget(tenantId: string, opts: { admit?: boolean } = {}): Promise<BudgetVerdict> {
   const now = Date.now();
   let e = cache.get(tenantId);
   if (!e || now - e.at > SWITCH_TTL_MS) {
     const sw = await readSwitch(tenantId, BUDGET_SWITCH);
-    e = { at: now, on: sw.on, caps: capsFromCfg(sw.cfg), spend: e?.spend ?? null, spendAt: e?.spendAt ?? 0 };
-    if (!sw.on) e.spend = null;
+    e = {
+      at: now,
+      on: sw.on,
+      caps: capsFromCfg(sw.cfg),
+      spend: e?.spend ?? null,
+      spendAt: e?.spendAt ?? 0,
+      localUsd: e?.localUsd ?? 0,
+      perCallUsd: e?.perCallUsd ?? DEFAULT_CALL_USD,
+      perCallSettled: e?.perCallSettled ?? false
+    };
+    if (!sw.on) {
+      e.spend = null;
+      e.localUsd = 0;
+    }
     cache.set(tenantId, e);
   }
   if (!e.on) return { ok: true };
-  const ratio = e.spend ? Math.max(e.spend.dayUsd / e.caps.dailyUsd, e.spend.monthUsd / e.caps.monthlyUsd) : 0;
-  const ttl = ratio >= 0.9 ? NEAR_TTL_MS : SPEND_TTL_MS;
-  if (!e.spend || now - e.spendAt > ttl) {
+  if (needsSpendRead(e, now)) {
     try {
       const s = await getSpend(tenantId);
       e.spend = { dayUsd: s.dayUsd, monthUsd: s.monthUsd };
       e.spendAt = now;
+      const hadLocal = e.localUsd > 0;
+      e.localUsd = 0; // lo admitido ya está en la base (completado o en curso)
+      e.perCallUsd = s.perCallUsd;
+      e.perCallSettled = s.perCallFromHistory || hadLocal; // se relee para aprender una sola vez
     } catch {
       // Sin poder leer el gasto no se corta (fallar en abierto aquí no gasta más que hoy, que no hay tope).
       return { ok: true };
     }
   }
-  return budgetVerdict(e.spend!, e.caps);
+  const v = budgetVerdict(withLocal(e), e.caps);
+  if (v.ok && opts.admit) e.localUsd += e.perCallUsd;
+  return v;
 }
 
 /**
  * Llamar JUSTO ANTES de cualquier petición a un proveedor de IA. Apagado: no hace nada. Encendido y en el tope: lanza
- * AIBudgetError (que no debe disparar la IA de reserva ni reintentos).
+ * AIBudgetError (que no debe disparar la IA de reserva ni reintentos). Encendido y con margen: anota en la caché local el
+ * coste prudente de esta llamada (ráfagas).
  */
 export async function assertBudget(tenantId: string): Promise<void> {
-  const v = await checkBudget(tenantId);
+  const v = await checkBudget(tenantId, { admit: true });
   if (!v.ok) throw new AIBudgetError(v.reason, v.scope, v.spentUsd, v.capUsd);
 }
