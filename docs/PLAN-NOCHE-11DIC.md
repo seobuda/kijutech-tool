@@ -80,3 +80,15 @@ arrastre, leer `C:/astro/kijutech-web` y copiar sus credenciales. Las 4 claves d
   - §16 de ESTADO revisada contra el código. Su sección pasó a §6.111 al fusionar.
   - Revisor (Fable): sin graves; 1 medio y 3 bajos arreglados. Tras fusionar: tsc limpio, mapa OK, 186/186 pruebas en 8 archivos.
   - Sin diagnosticar: 2 fallos de `tests/ads-hallazgos.test.ts` que **también fallan en `main`**.
+- **Bloque D HECHO y fusionado, apagado y en modo simulado** (rama `feature/agente-web`):
+  - Módulo `lib/web`: webs Astro + Keystatic + Cloudflare desde Telegram (siempre con aprobación) y plugin conector propio de WordPress (HMAC, parches de Elementor/Divi/Gutenberg con copia previa, verificación por HTML). Pantalla Clientes → Webs gestionadas.
+  - Migración renumerada de 0102 a **0109** (when 1800000000000) al fusionar; sección de ESTADO §6.113.
+  - No añadió Chromium a la imagen: la verificación es solo por HTML.
+  - Revisión final de Sonnet (`docs/web/REVISION-SONNET-AGENTE-WEB.md`): sin graves, 4 medios; los arregla el mismo agente en `fix/web-revision`.
+  - La auditoría estática se salta ahora `.claude/worktrees` y `.env` (lo mismo que `.dockerignore`); con el repo montado fallaba por copias antiguas.
+  - Tras fusionar: tsc limpio, mapa OK, 250 pruebas bien en 13 archivos + auditoría 21/21.
+- **Bloque B HECHO y fusionado** (rama `test/simulacion-mes-agencia`, sin migración):
+  - 30 días simulados con la agencia encendida frente a un control apagado; ninguna invariante falló.
+  - Encontró y arregló 3 fallos del bloque A: **las alarmas de la agencia no se abrían nunca**, el mecánico de calidad no agrupaba suspensos y el aprendizaje tomaba los plazos vencidos como correcciones humanas.
+  - Para Enric: el tope duro deja pasar ráfagas (15 de 15 llamadas con tope de 3 $ → 4,50 $) por la caché de 60 s.
+  - Tras fusionar: tsc limpio, mapa OK, 125/125 pruebas en 7 archivos.
