@@ -98,3 +98,7 @@ arrastre, leer `C:/astro/kijutech-web` y copiar sus credenciales. Las 4 claves d
   - 12 perfiles, 26 tareas, 24 hallazgos en `docs/ux/PRUEBAS-UX-PERFILES-11DIC.md`; juez Fable: ningún falso positivo completo, causas corregidas en H-02 y H-06, H-03 partido en dos, H-07 subido y H-08 bajado a hipótesis.
   - Para Enric: H-01, el naranja de marca, no llega al contraste mínimo (3,10:1); el juez propone `oklch(0.54 0.19 44)` (5,46:1). La redirección muda por permisos (H-03 b) está en `lib/auth/permissions.ts`, que es línea roja.
   - Sin probar: Agentes y Para ti (hace falta un admin de pruebas en la copia), Bloc, Encargos y Equipo hoy (sin ClickUp).
+- **Bloque E fusionado** (`fix/seguridad-noche-11dic`): migración renumerada de 0107 a **0110**; la prueba nueva de M9 destapó que el script de rotación no cubría los secretos del módulo Web (arreglado al fusionar). 311 pruebas en 14 archivos.
+- **Arreglos de usabilidad del bloque C fusionados** (`fix/ux-perfiles-11dic`): tocan `globals.css` y el app-shell; pendientes del OK de Enric antes de `main`.
+- **Revisión global de Sonnet** sobre toda la noche: sin graves; 3 medios y 3 bajos de interacción entre ramas, **arreglados** (`fix/revision-global-noche`).
+- **Cierre:** batería completa 2.271 bien y 10 mal, todas ajenas (8 de http sin la app arrancada y 2 de ads-hallazgos, que fallan igual en `main`). Informe para Enric: `docs/INFORME-NOCHE-11DIC.md`. Documento de sesión: `docs/sessions/2026-12-11-11-noche-agencia-autonoma-cierre.md`. Nada desplegado.
