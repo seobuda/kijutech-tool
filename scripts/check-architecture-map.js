@@ -230,13 +230,25 @@ if (!adsSrc.includes('«ads.calibrar»')) fail('El trabajo «ads.calibrar» de l
 if (!adsSrc.includes('planificador «ads calibracion»')) fail('La tarea del planificador «ads calibracion» no aparece en el mapa de Google Ads.');
 for (const f of ['lib/ads/replay.ts', 'lib/ads/tag-check.ts', 'app/(dashboard)/dashboard/ads/ajustes/calibracion-view.tsx']) if (!adsSrc.includes(`'${f}'`)) fail(`La pieza ${f} (calibración de Google Ads) no aparece en el mapa de Google Ads.`);
 
+// 5w. Módulo Web (lib/web/process-map.ts, 11 dic 2026): archivos que cita, todas sus tablas web_*, sus herramientas
+// registradas en el núcleo y la conexión en wireApp().
+const webSrc = read('lib/web/process-map.ts');
+for (const f of uniq(all(/file: '([^']+)'/g, webSrc))) if (!fs.existsSync(path.join(root, f))) fail(`El mapa del módulo Web cita un archivo que no existe: ${f}`);
+const webTables = uniq(all(/pgTable\(\s*'(web_\w+)'/g, schemaSrc));
+if (webTables.length < 4) fail('No se encuentran las tablas web_* en el esquema.');
+for (const t of webTables) if (!webSrc.includes(`'${t}'`)) fail(`La tabla «${t}» (módulo Web) no aparece en el mapa del módulo Web.`);
+for (const t of listOf(/tables: \[([^\]]*)\]/g, webSrc)) if (!webTables.includes(t)) fail(`El mapa del módulo Web cita la tabla «${t}», que no existe en el esquema.`);
+for (const f of ['lib/web/register.ts', 'lib/web/service.ts', 'lib/web/connector.ts', 'lib/web/page-schema.ts', 'lib/web/provision.ts']) if (!webSrc.includes(`'${f}'`)) fail(`La pieza ${f} del módulo Web no aparece en su mapa.`);
+if (!/registerWebCapabilities\(\)/.test(read('lib/app-wiring.ts'))) fail('El módulo Web no se conecta en wireApp() (lib/app-wiring.ts).');
+if (!fs.existsSync(path.join(root, 'integrations/wordpress-connector/kijutech-connector/kijutech-connector.php'))) fail('Falta el plugin del conector de WordPress.');
+
 function schemaSrcForAgt() {
   return read('lib/db/schema.ts');
 }
 
 // 6. Enlaces entre mapas
 const mapIds = all(/^ {2}(\w+): [A-Z_]+,$/gm, mapSrc.slice(mapSrc.indexOf('export const OPS_MAPS')));
-const known = new Set([...mapIds, 'clustering', 'competitor_analysis', 'security', 'agentes', 'clientes', 'plataforma', 'rendimiento', 'estrategia', 'errores', 'conocimiento', 'seo_salud', 'ads', 'ai_calidad']);
+const known = new Set([...mapIds, 'clustering', 'competitor_analysis', 'security', 'agentes', 'clientes', 'plataforma', 'rendimiento', 'estrategia', 'errores', 'conocimiento', 'seo_salud', 'ads', 'ai_calidad', 'web']);
 for (const id of uniq([...all(/detailMapId: '(\w+)'/g, mapSrc), ...all(/detailMapId: '(\w+)'/g, registrySrc)])) {
   if (!known.has(id)) fail(`detailMapId «${id}» no corresponde a ningún mapa registrado en OPS_MAPS.`);
 }
