@@ -10,7 +10,7 @@
 //  - Con días sin datos o en curso en alguno de los dos periodos no se compara (ni el total ni la cuenta).
 //  - Con menos de 10 conversiones antes, el cambio va en unidades y no en porcentaje (misma regla que `campaignChanges`).
 import { accountHealth, HEALTH_ORDER, type Health, type HealthLevel } from '@/lib/ads/cartera-health';
-import { daysOf } from '@/lib/ads/datos';
+import { daysOf, parsePeriod, type PeriodKey } from '@/lib/ads/datos';
 import { dayRange, num } from '@/lib/ads/format';
 import { METRICS, type Tone } from '@/lib/ads/metric-rules';
 import { addPerf, derivePerf, ZERO_PERF, type PerfDerived, type PerfSums } from '@/lib/ads/perf-rules';
@@ -23,7 +23,10 @@ import type { PortfolioRow } from '@/lib/ads/views';
 /** Una fila de la consulta agrupada: lo de una cuenta en un día (todas sus campañas sumadas). */
 export type CarteraDailyRow = { accountId: string; day: string; cost: number; impressions: number; clicks: number; conversions: number };
 export type CarteraRange = { from: string; to: string; prevFrom: string; prevTo: string; days: number };
-export type CarteraAccountRef = { id: string; currency: string | null };
+/** `timeZone`: la zona de la cuenta en Google Ads (las fechas de sus cifras van en esa zona). Sin ella, la de la agencia. */
+export type CarteraAccountRef = { id: string; currency: string | null; timeZone?: string | null };
+/** El periodo de cada cuenta cuando no coincide con el de la agencia (ver `accountRanges`). */
+export type CarteraAccountRanges = Map<string, CarteraRange>;
 
 /** Las cifras de una cuenta en el periodo y en el anterior. `null` = no hay dato (nunca un 0). */
 export type CarteraAccountPeriod = {
@@ -57,6 +60,46 @@ export type CarteraFigures = {
   totals: CurrencyTotal[];
 };
 
+// --- El periodo de cada cuenta en su zona horaria (deuda del 4 dic, arreglada el 11 dic 2026) -------------------------------
+
+/**
+ * Las cifras de Google Ads van por días de la zona de cada cuenta, y la Cartera calcula su periodo con el «hoy» de la agencia
+ * (Madrid). Con una cuenta de una zona por detrás (América), de madrugada en Madrid su «ayer de Madrid» es aún su hoy, en
+ * curso: salía cada mañana con «falta 1 día» y dejaba sin comparar el total de su moneda.
+ *
+ * Regla: en las opciones rápidas (últimos N días, este mes, mes pasado), cada cuenta usa la MISMA opción con SU «hoy»
+ * (lo mismo que verías en su ficha con el mismo selector). Con fechas a mano, las fechas mandan para todas (un día en
+ * curso en la zona de la cuenta sale como tal). Solo devuelve las cuentas cuyo periodo cambia; el resto usa el común.
+ *  - `todayOf`: el «hoy» (AAAA-MM-DD) de cada cuenta en su zona; sin entrada, el de la agencia.
+ */
+export function accountRanges(key: PeriodKey | null | undefined, agencyToday: string, todayOf: Map<string, string>): CarteraAccountRanges {
+  const out: CarteraAccountRanges = new Map();
+  if (!key || key === 'custom') return out;
+  const byToday = new Map<string, CarteraRange>();
+  for (const [id, today] of todayOf) {
+    if (!today || today === agencyToday) continue;
+    let r = byToday.get(today);
+    if (!r) {
+      const p = parsePeriod({ p: key }, today);
+      r = { from: p.from, to: p.to, prevFrom: p.prevFrom, prevTo: p.prevTo, days: p.days };
+      byToday.set(today, r);
+    }
+    out.set(id, r);
+  }
+  return out;
+}
+
+/** Del primer día del periodo anterior al último día del actual, cubriendo los periodos de todas las cuentas (para la consulta). */
+export function rangeSpan(range: CarteraRange, ranges?: CarteraAccountRanges): { from: string; to: string } {
+  let from = range.prevFrom;
+  let to = range.to;
+  for (const r of ranges?.values() ?? []) {
+    if (r.prevFrom < from) from = r.prevFrom;
+    if (r.to > to) to = r.to;
+  }
+  return { from, to };
+}
+
 // --- Sumar y derivar ------------------------------------------------------------------------------------------------------
 
 /** La moneda con la que se agrupa y se escribe (sin moneda guardada, euros: como `money` de lib/ads/format.ts). */
@@ -66,21 +109,24 @@ const sumsOf = (r: CarteraDailyRow): PerfSums => ({ impressions: r.impressions, 
 
 /**
  * Las cifras de cada cuenta en el periodo y en el anterior. Una cuenta sin filas pero con todos sus días completos tiene un
- * 0 de verdad; sin filas y con algún día sin cobertura, no tiene cifra (null).
+ * 0 de verdad; sin filas y con algún día sin cobertura, no tiene cifra (null). `ranges`: el periodo propio de las cuentas
+ * de otra zona horaria (`accountRanges`); las demás usan `range`.
  */
-export function accountPeriods(accountIds: string[], rows: CarteraDailyRow[], covered: Map<string, Set<string>>, range: CarteraRange): Record<string, CarteraAccountPeriod> {
+export function accountPeriods(accountIds: string[], rows: CarteraDailyRow[], covered: Map<string, Set<string>>, range: CarteraRange, ranges?: CarteraAccountRanges): Record<string, CarteraAccountPeriod> {
   const out: Record<string, CarteraAccountPeriod> = {};
-  const curDays = daysOf(range.from, range.to);
-  const prevDays = daysOf(range.prevFrom, range.prevTo);
+  const rangeOf = (id: string): CarteraRange => ranges?.get(id) ?? range;
+  const daysCache = new Map<CarteraRange, { cur: string[]; prev: string[] }>();
+  const daysFor = (r: CarteraRange) => daysCache.get(r) ?? daysCache.set(r, { cur: daysOf(r.from, r.to), prev: daysOf(r.prevFrom, r.prevTo) }).get(r)!;
   const acc = new Map<string, { cur: PerfSums; prev: PerfSums; nCur: number; nPrev: number }>();
   for (const id of accountIds) acc.set(id, { cur: ZERO_PERF, prev: ZERO_PERF, nCur: 0, nPrev: 0 });
   for (const r of rows) {
     const a = acc.get(r.accountId);
     if (!a) continue;
-    if (r.day >= range.from && r.day <= range.to) {
+    const rg = rangeOf(r.accountId);
+    if (r.day >= rg.from && r.day <= rg.to) {
       a.cur = addPerf(a.cur, sumsOf(r));
       a.nCur++;
-    } else if (r.day >= range.prevFrom && r.day <= range.prevTo) {
+    } else if (r.day >= rg.prevFrom && r.day <= rg.prevTo) {
       a.prev = addPerf(a.prev, sumsOf(r));
       a.nPrev++;
     }
@@ -88,8 +134,9 @@ export function accountPeriods(accountIds: string[], rows: CarteraDailyRow[], co
   for (const id of accountIds) {
     const a = acc.get(id)!;
     const cov = covered.get(id) ?? new Set<string>();
-    const gapCur = curDays.filter((d) => !cov.has(d)).length;
-    const gapPrev = prevDays.filter((d) => !cov.has(d)).length;
+    const days = daysFor(rangeOf(id));
+    const gapCur = days.cur.filter((d) => !cov.has(d)).length;
+    const gapPrev = days.prev.filter((d) => !cov.has(d)).length;
     out[id] = { accountId: id, cur: a.nCur > 0 || gapCur === 0 ? derivePerf(a.cur) : null, prev: a.nPrev > 0 || gapPrev === 0 ? derivePerf(a.prev) : null, gapCur, gapPrev };
   }
   return out;
@@ -126,11 +173,14 @@ export function currencyTotals(accounts: CarteraAccountRef[], periods: Record<st
  * Serie diaria del total de un grupo de cuentas. Un día sin filas en el que ninguna cuenta tiene cobertura completa es un
  * hueco (null: el mini gráfico corta la línea), no un 0.
  */
-export function dailySeries(accountIds: string[], rows: CarteraDailyRow[], covered: Map<string, Set<string>>, from: string, to: string): CarteraSeriesDay[] {
+export function dailySeries(accountIds: string[], rows: CarteraDailyRow[], covered: Map<string, Set<string>>, from: string, to: string, ranges?: CarteraAccountRanges): CarteraSeriesDay[] {
   const ids = new Set(accountIds);
   const byDay = new Map<string, PerfSums>();
   for (const r of rows) {
     if (!ids.has(r.accountId) || r.day < from || r.day > to) continue;
+    // Una cuenta de otra zona horaria solo suma los días de su propio periodo (su día en curso no entra en la serie).
+    const own = ranges?.get(r.accountId);
+    if (own && (r.day < own.from || r.day > own.to)) continue;
     byDay.set(r.day, addPerf(byDay.get(r.day) ?? ZERO_PERF, sumsOf(r)));
   }
   return daysOf(from, to).map((day) => {
@@ -141,11 +191,11 @@ export function dailySeries(accountIds: string[], rows: CarteraDailyRow[], cover
 }
 
 /** Todo lo que pintan el panel de la cartera, la tabla y la franja de Hoy, a partir de las dos lecturas de la carga. */
-export function carteraFigures(accounts: CarteraAccountRef[], rows: CarteraDailyRow[], covered: Map<string, Set<string>>, range: CarteraRange): CarteraFigures {
-  const periods = accountPeriods(accounts.map((a) => a.id), rows, covered, range);
+export function carteraFigures(accounts: CarteraAccountRef[], rows: CarteraDailyRow[], covered: Map<string, Set<string>>, range: CarteraRange, ranges?: CarteraAccountRanges): CarteraFigures {
+  const periods = accountPeriods(accounts.map((a) => a.id), rows, covered, range, ranges);
   const totals = currencyTotals(accounts, periods).map((t) => ({
     ...t,
-    series: dailySeries(accounts.filter((a) => currencyKey(a.currency) === t.currency).map((a) => a.id), rows, covered, range.from, range.to)
+    series: dailySeries(accounts.filter((a) => currencyKey(a.currency) === t.currency).map((a) => a.id), rows, covered, range.from, range.to, ranges)
   }));
   return { range, periods, totals };
 }
