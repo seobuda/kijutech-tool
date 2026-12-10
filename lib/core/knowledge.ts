@@ -663,6 +663,7 @@ const buscarConocimiento: AgentTool = {
   description:
     'Busca en la base de conocimiento de la agencia (lo que sabemos hacer y resolver: procedimientos, soluciones, tutoriales con vídeo). Úsala antes de responder una duda de cómo se hace algo. Devuelve las entradas publicadas más parecidas con su id, su solución y sus enlaces. Cita la entrada en la que te apoyes (título y enlace del vídeo si lo hay).',
   risk: 'lectura',
+  external: true, // M7: entradas con texto importado (vídeos, peticiones del equipo)
   inputSchema: { type: 'object', properties: { pregunta: { type: 'string' } }, required: ['pregunta'], additionalProperties: false },
   async run(ctx, input) {
     const q = s(input.pregunta, 500);

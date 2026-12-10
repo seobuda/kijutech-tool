@@ -74,6 +74,12 @@ export type AgentTool = {
   actionClass?: ActionClass;
   /** G3: clase según los datos de la acción concreta (p. ej. quitar contactos = «borrar»). Gana la más estricta. */
   classify?: (data: Record<string, unknown>) => ActionClass | null;
+  /**
+   * M7 (auditoría de seguridad, 11 dic 2026): devuelve texto escrito por terceros (resultados de Google, mensajes de
+   * error que manda cualquier navegador, fichas y encargos con texto de clientes, entradas de conocimiento). Si un turno
+   * la usa, a partir de ahí nada se ejecuta solo (como con una lectura web: `untrustedInput`).
+   */
+  external?: boolean;
 };
 
 export type InboundMessage = {

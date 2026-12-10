@@ -105,6 +105,7 @@ export const INTEGRATION_TOOLS: AgentTool[] = [
     title: 'DataForSEO: resultados de Google',
     description: 'Los primeros resultados orgánicos de Google para una búsqueda (por defecto España, español). Sirve para ver quién posiciona y en qué puesto está un cliente.',
     risk: 'lectura',
+    external: true, // M7: títulos y fragmentos de páginas de terceros
     inputSchema: { type: 'object', properties: { keyword: { type: 'string' }, ubicacion: { type: 'string', description: 'Por defecto Spain' }, idioma: { type: 'string', description: 'Código, por defecto es' }, profundidad: { type: 'number', description: '10 a 100' } }, required: ['keyword'], additionalProperties: false },
     available: (t) => isConnected(t, 'dataforseo'),
     run: (ctx, i) => guard(() => dataForSeoSerp(ctx.tenantId, s(i.keyword, 200), s(i.ubicacion, 80) || 'Spain', s(i.idioma, 5) || 'es', n(i.profundidad, 10, 10, 100), toolSpend(ctx, 'seo_serp_google')))
