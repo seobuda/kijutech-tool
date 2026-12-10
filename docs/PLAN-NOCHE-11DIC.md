@@ -92,3 +92,9 @@ arrastre, leer `C:/astro/kijutech-web` y copiar sus credenciales. Las 4 claves d
   - Encontró y arregló 3 fallos del bloque A: **las alarmas de la agencia no se abrían nunca**, el mecánico de calidad no agrupaba suspensos y el aprendizaje tomaba los plazos vencidos como correcciones humanas.
   - Para Enric: el tope duro deja pasar ráfagas (15 de 15 llamadas con tope de 3 $ → 4,50 $) por la caché de 60 s.
   - Tras fusionar: tsc limpio, mapa OK, 125/125 pruebas en 7 archivos.
+- **Arreglos de la revisión del módulo Web fusionados** (`fix/web-revision`): los 4 medios, los bajos y los dos «si da tiempo». 165/165 pruebas. Queda para Enric: que el núcleo diga al ejecutor si decidió una persona (hoy se reconoce a los automáticos por su nombre).
+- **Bloque C HECHO (pruebas y juez); arreglos en marcha** (`fix/ux-perfiles-11dic`):
+  - App aislada en `127.0.0.1:3100` (contenedor `kijutech_ux`, copia `kijutech_ux` sin Telegram, ClickUp ni integraciones, otra clave de cifrado, `APP_ROLE=web`).
+  - 12 perfiles, 26 tareas, 24 hallazgos en `docs/ux/PRUEBAS-UX-PERFILES-11DIC.md`; juez Fable: ningún falso positivo completo, causas corregidas en H-02 y H-06, H-03 partido en dos, H-07 subido y H-08 bajado a hipótesis.
+  - Para Enric: H-01, el naranja de marca, no llega al contraste mínimo (3,10:1); el juez propone `oklch(0.54 0.19 44)` (5,46:1). La redirección muda por permisos (H-03 b) está en `lib/auth/permissions.ts`, que es línea roja.
+  - Sin probar: Agentes y Para ti (hace falta un admin de pruebas en la copia), Bloc, Encargos y Equipo hoy (sin ClickUp).
