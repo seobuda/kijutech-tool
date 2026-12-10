@@ -896,5 +896,39 @@ migración destructiva. Si al construir apareciera la necesidad, se para y se pr
 
 ## Auditoría
 
-Pendiente: auditoría independiente con Fable 5.2 (esfuerzo alto) sobre este documento, pidiendo fallos y no
-confirmación. Sus hallazgos y lo que se cambia por ellos se apuntan aquí antes de construir el paso 1.1.
+Hecha el 11 dic 2026 por Fable 5.2 con esfuerzo alto, sobre el código real. Informe íntegro en
+`docs/AUDITORIA-DISENO-AGENCIA-AUTONOMA.md`. **Veredicto:** fase 1 sí tras G1-G3; fases 2 y 3 sí con sus arreglos; fase 4
+y bloque H no hasta cerrar G4, M10 y la marca de proyecto propio.
+
+**Lo que se cambia por la auditoría (manda sobre lo escrito arriba si lo contradice):**
+- **G1, numeración:** `0102` es de `feature/agente-web`. La agencia usa 0103 (fase 1), 0104 (fase 2), 0105 (fase 3) y
+  0106 (fase 4). Quien fusione en segundo lugar renumera y pone un `when` estrictamente mayor.
+- **G2, enviar:** `createClientMessage` fuerza la aprobación cuando el autor es un agente, sea cual sea
+  `comms_approval`, con su prueba. §0.4 y §4.1 se leen con esa corrección: `escribir_al_cliente` y
+  `seo_proponer_cambio_plan` no pasan por `proposeOrRun`.
+- **G3, clase por contenido:** `classOfAction(tool, data)` en lugar de una clase fija por herramienta.
+  `actualizar_cliente` con `quitar` no vacío o con estado «baja» es «borrar».
+- **G4, tope de gasto:** `assertBudget(tenantId)` del núcleo en todos los puntos que llaman a IA (también voz,
+  transcripción, `summarize`, clustering y embeddings), más una barrera de pruebas que lo exige. El coste `NULL`
+  se trata como estimado y `GoalStepKind.run` devuelve `costUsd`. Es requisito de la fase 4.
+- **M2:** columna anulable `decided_how` (persona, delegado, plazo, ia). La escalera cuenta solo las decisiones del
+  dueño, y `ap:to` reevalúa al pulsar y caduca a los 7 días.
+- **M3:** subir la autonomía, las reglas de enviar/gastar/publicar/borrar y los interruptores `agencia_presupuesto` y
+  `agencia_confianza` exigen `isInboxOwner`, no basta `admin`. Hay tope por clase en `setToolAutonomy`.
+- **M4:** puerta explícita en `emitDecision`→`recordCorrection`, `verifyAfterExec`, el texto al modelo,
+  `runActionVerify` y el revisor IA. Los procesos de cola se dan de alta de forma perezosa al encender.
+- **M5:** reclamo atómico (`WHERE status='abierta' AND stage=:n`); si la cola devuelve `ok:false`, la asignación pasa a
+  `error` y escala al dueño. Único parcial `WHERE status='abierta'`. El plazo se pausa si hay una nota pendiente y no se
+  aplica «hacer» si el aprobador no fue notificado.
+- **M6:** se usan las firmas reales (ver el informe). Se añade una columna a `ops_telegram_pending`, los avisos van con
+  el tipo `digest` y la clave de `ops_settings` se acorta con un hash si pasa de 100 caracteres.
+- **M7:** el CHECK de `agt_memories` se basa en `human_approved`, no en `decided_by`.
+- **M8:** el juez usa por defecto otro modelo de Anthropic. Otro proveedor solo por rúbrica y con la decisión de Enric.
+- **M9-M13:** se incorporan en sus pasos: evento desde `email_reply`, motivo opcional en `at:no`, marca de origen
+  externo en las reglas, cola con `maxConcurrent 1` y `maxAttempts 1`, el mecánico solo con caso fallido añadido al
+  examen, cada interruptor en el paso que lo usa, el criterio de 4.3 en modo simulado y fuentes «delegables» con
+  resumen reducido.
+- **Bloque H:** marca de proyecto propio (toca el núcleo; va por protocolo), `wake_at` y topes por periodo, serie de la
+  métrica, tarjetas con fecha programada y pasos de palabras clave, estructura, enlazado y `web.*`. Todo aditivo, en la
+  migración de la fase 4.
+- **Para Enric:** qué queda solo para el dueño (M3), el proveedor del juez (M8) y la marca de proyecto propio.
