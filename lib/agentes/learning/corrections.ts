@@ -32,6 +32,8 @@ export async function learnSwitch(tenantId: string) {
 /** Oyente de decisiones. Devuelve qué hizo (para las pruebas). */
 export async function recordCorrection(e: DecisionEvent): Promise<'ignorado' | 'apagado' | 'guardado'> {
   if (!LEARNABLE.has(e.outcome)) return 'ignorado';
+  // Una corrección la hace una persona (o la comprobación de lo hecho): lo que aplica un plazo vencido no enseña nada.
+  if (e.how === 'plazo') return 'ignorado';
   // M4: puerta explícita. Apagado = ni una escritura ni un céntimo.
   const sw = await learnSwitch(e.tenantId);
   if (!sw.on) return 'apagado';

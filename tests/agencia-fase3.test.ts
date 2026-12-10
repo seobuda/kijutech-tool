@@ -171,6 +171,12 @@ describe('aprendizaje con base de datos', () => {
     expect(deps.calls).toBe(0);
   });
 
+  it('simulación del mes: un descarte por plazo vencido no es una corrección humana y no enseña nada', async () => {
+    learnOn();
+    expect(await recordCorrection(ev({ how: 'plazo', byName: 'Plazo vencido', note: null, refId: 'ref-plazo' }))).toBe('ignorado');
+    expect(await db.select().from(agtCorrections).where(and(eq(agtCorrections.tenantId, T), eq(agtCorrections.refId, 'ref-plazo')))).toHaveLength(0);
+  });
+
   it('encendido: guarda la corrección con su marca de fuera y el motivo que llega después la completa', async () => {
     learnOn();
     const e = ev({ note: null, untrusted: true, refId: 'ref-motivo' });
