@@ -106,4 +106,48 @@ export const AGENTES_PROCESS_MAP: ProcessStep[] = [
     code: 'Botones x:tq:… registrados en el núcleo; los de Enric solo los acepta el dueño y los de la persona solo quien preguntó. Para aprender se guardan la primera propuesta, cada indicación de Enric con la versión anterior y la respuesta final; en dudas parecidas, el jefe recibe esos ejemplos (no se reentrena nada). Las dudas resueltas se vectorizan para casos_anteriores. Sección «Dudas del equipo» en el informe semanal (por fuente, escaladas, si sirvió, coste y temas que más cuestan).',
     tables: ['agt_team_questions', 'kb_articles']
   }
+  ,
+  {
+    id: 'agt-aprender-correcciones',
+    lane: 'Aprendizaje',
+    name: 'Correcciones → reglas propuestas',
+    description:
+      'Agencia autónoma, fase 3 (11 dic 2026; apagado por defecto: «Agencia: los agentes aprenden» en Sistema → Automatizaciones). Cada rechazo, corrección, reversión o comprobación fallida de lo que propone un agente llega por el núcleo (emitDecision) y queda como corrección. Cuando hay dos parecidas sin regla, se propone una regla con su evidencia y las reglas activas parecidas al lado.',
+    status: 'built',
+    file: 'lib/agentes/learning/corrections.ts',
+    when: 'Al decidir una propuesta (se guarda al momento, sin IA). El trabajo «agt.aprender» de la cola (cada hora, un intento, uno a la vez) calcula los vectores y agrupa.',
+    ai: 'Embeddings para agrupar (coseno ≥ 0,85, mismo agente y herramienta). Haiku (prompt «agt_rule_from_corrections») redacta UNA frase de regla o dice que no hay regla.',
+    code: 'Puerta explícita: apagado, el oyente no escribe ni paga embeddings. El texto de las correcciones va al modelo como dato no fiable; lo que venía de un correo de cliente o de una web marca la regla como «derivada de contenido externo», y si además tiene señales de riesgo (dar permisos, enviar, credenciales, dinero) ni se propone. Ninguna regla se activa sin una persona (código y CHECK sobre human_approved). Retención: las copias de texto se vacían a los días del panel (aiTextDays) y lo que no sostiene ninguna regla se borra a los meses del panel. Los procesos de la cola se dan de alta solo al encender el interruptor.',
+    tables: ['agt_corrections', 'agt_skills', 'agt_skill_versions'],
+    prompts: ['agt_rule_from_corrections'],
+    to: ['agt-aprender-reglas']
+  },
+  {
+    id: 'agt-aprender-reglas',
+    lane: 'Aprendizaje',
+    name: 'Reglas y procedimientos versionados, y curador',
+    description:
+      'Equipo → Agentes de IA → Aprendizaje: aprobar, rechazar (con motivo), editar, desactivar, restaurar, bloquear, historial de versiones y «Volver a esta versión» (crea una versión nueva; la historia no se reescribe). Las reglas activas entran siempre en el prompt del agente (máx. 12); los procedimientos, solo los 3 más parecidos a la petición.',
+    status: 'built',
+    file: 'lib/agentes/learning/skills.ts',
+    when: 'En cada mensaje o trabajo de un agente (si el interruptor está encendido). El curador («agt.curador»), una vez al día.',
+    ai: 'Nada al responder: los procedimientos se eligen con la búsqueda de texto de PostgreSQL (gratis, sin embeddings por mensaje).',
+    code: 'Apagado, el prompt del agente es exactamente el de siempre (prueba de texto). Lo aprendido entra por extraSystem desde inbound, chat, trabajos y dudas del equipo (a las dudas del equipo, sin la memoria de la agencia). Curador: activa sin usarse 14 días → obsoleta; obsoleta 30 días → archivada; salta lo bloqueado; nunca borra ni activa; dos activas casi iguales (coseno ≥ 0,92) → propuesta «fusionar».',
+    tables: ['agt_skills', 'agt_skill_versions'],
+    to: ['agt-motor']
+  },
+  {
+    id: 'agt-aprender-memoria',
+    lane: 'Aprendizaje',
+    name: 'Memoria de la agencia y búsqueda en conversaciones',
+    description:
+      'Recuerdos de la agencia (preferencias de Enric, formas de trabajar) con procedencia, confianza (interno o externo) y versiones. Los hechos de un cliente siguen en su ficha (client_memory). Buscador de lo hablado con los agentes, con fecha y canal en cada resultado.',
+    status: 'built',
+    file: 'lib/agentes/learning/memory.ts',
+    when: 'Los agentes proponen con «recordar» y «proponer_procedimiento» (quedan propuestos). La consolidación nocturna («agt.consolidar») solo con el campo «Consolidar de noche» encendido.',
+    ai: 'Consolidación: Haiku (prompt «agt_memory_consolidate») propone recuerdos y hechos de cliente a partir de las conversaciones del día por canales internos (Telegram y web), nunca del cuerpo de correos.',
+    code: 'Todo nace «propuesto» y solo una persona lo activa; lo externo (un turno que leyó una web, el canal de correo) nunca se activa sin persona (código y CHECK sobre human_approved, que no se rompe al borrar un usuario). Una reescritura del sistema que pierde más del 25 % del texto se rechaza. Búsqueda: índice GIN en español sobre agt_messages (sin IA). Herramienta buscar_conversaciones, solo con Enric.',
+    tables: ['agt_memories', 'agt_memory_versions', 'agt_messages', 'client_memory'],
+    prompts: ['agt_memory_consolidate']
+  }
 ];

@@ -414,6 +414,22 @@ export const AUTOMATIONS: AutomationDef[] = [
       { key: 'maxFailed', label: 'Fallos como máximo', type: 'number', unit: 'líneas', min: 1, max: 20, default: 3 }
     ],
     testNote: 'No envía mensajes por sí misma: sale dentro del parte de la mañana.'
+  },
+  // --- Agencia autónoma, fase 3 (11 dic 2026): solo el interruptor que usa esta fase (M12). Nace APAGADO.
+  {
+    key: 'agencia_aprender',
+    title: 'Agencia: los agentes aprenden de tus correcciones',
+    what: 'Guarda lo que rechazas o corriges de los agentes; cuando corriges lo mismo dos veces propone una regla, y los agentes usan las reglas, procedimientos y recuerdos que TÚ apruebes. Nada se activa sin una persona; lo que viene de correos o webs va marcado. Apagado, los agentes trabajan como siempre y no se guarda ni se paga nada.',
+    canDisable: true,
+    defaultEnabled: false,
+    link: { href: '/dashboard/agentes/aprendizaje', label: 'Reglas, procedimientos y memoria en Equipo → Agentes de IA → Aprendizaje' },
+    fields: [
+      { key: 'minCluster', label: 'Correcciones parecidas para proponer una regla', type: 'number', unit: 'casos', min: 2, max: 10, default: 2 },
+      { key: 'staleDays', label: 'Sin usarse, pasa a obsoleta a los', type: 'number', unit: 'días', min: 7, max: 180, default: 14 },
+      { key: 'archiveDays', label: 'Obsoleta, se archiva a los', type: 'number', unit: 'días', min: 7, max: 365, default: 30 },
+      { key: 'consolidate', label: 'Consolidar de noche la memoria', type: 'bool', default: false, help: 'Lee las conversaciones del día por canales internos (nunca correos) y propone recuerdos para aprobar' }
+    ],
+    testNote: 'No envía mensajes por sí misma: lo aprendido sale en Equipo → Agentes de IA → Aprendizaje.'
   }
 ];
 

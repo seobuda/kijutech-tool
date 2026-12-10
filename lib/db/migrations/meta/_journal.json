@@ -722,6 +722,13 @@
       "when": 1799940000000,
       "tag": "0103_agencia_fase1",
       "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1799960000000,
+      "tag": "0105_agencia_fase3",
+      "breakpoints": true
     }
   ]
 }

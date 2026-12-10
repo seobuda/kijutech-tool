@@ -15,6 +15,7 @@ import { createJob, encargarAgente, estadoTrabajos, runAgentJobs } from '@/lib/a
 import { ensureDefaultAgents } from '@/lib/agentes/store';
 import { AGENT_CHAT, registerAgentChatJobs } from '@/lib/agentes/chat';
 import { registerTeamCapabilities } from '@/lib/agentes/team';
+import { registerLearning } from '@/lib/agentes/learning/register';
 import {
   clarityInsights,
   dataForSeoSerp,
@@ -267,6 +268,7 @@ export function registerAgentesCapabilities(): void {
   if (done) return;
   done = true;
   registerTools(AGENTES_TOOLS);
+  registerLearning(); // agencia, fase 3 (11 dic 2026): correcciones, reglas, memoria; todo apagado por defecto
   registerTeamCapabilities(); // 20 nov 2026: jefe de Operaciones (dudas del equipo): herramientas, botones x:tq e informe
   setInboundHandler('agentes', handleInbound);
   // En segundo plano (17 nov 2026): un trabajo tarda minutos (varias vueltas con la IA) y bloqueaba el planificador entero

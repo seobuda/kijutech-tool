@@ -12,6 +12,8 @@ import { reportError } from '@/lib/core/errors';
 import { emailOutbound, telegramOutbound, type InboundMessage, type OutboundButton, type ToolContext } from '@/lib/core/capabilities';
 import { addMessage, countMessages, departmentByBot, getAgent, getOrCreateConversation, principalAgent, recentMessages, setSummary } from '@/lib/agentes/store';
 import { runAgent, summarize, type HistoryItem } from '@/lib/agentes/engine';
+import { learningContext } from '@/lib/agentes/learning/context';
+import { withLearning } from '@/lib/agentes/learning/rules';
 import { speak, speakableText, transcribe } from '@/lib/agentes/voice';
 import { handleTeamInbound } from '@/lib/agentes/team';
 
@@ -100,7 +102,9 @@ async function converse(m: InboundMessage, agent: NonNullable<Awaited<ReturnType
   const userText = wantsVoice
     ? `${text}\n\n[Nota del sistema: tu respuesta se enviará por escrito y también como nota de voz. Escribe como hablarías: frases naturales y cortas, sin emojis, sin listas largas ni símbolos; si hay datos, los esenciales.]`
     : text;
-  const run = await runAgent({ tenantId: m.tenantId, agent, ctx, userText, history, summary: conv.summary });
+  // Agencia, fase 3: lo aprendido (reglas, procedimientos y memoria aprobados) entra por extraSystem; apagado, nada.
+  const learned = await learningContext(m.tenantId, agent, text);
+  const run = await runAgent({ tenantId: m.tenantId, agent, ctx, userText, history, summary: conv.summary, extraSystem: withLearning(undefined, learned) });
   await addMessage({ tenantId: m.tenantId, conversationId: conv.id, role: 'assistant', content: run.text, toolCalls: run.toolCalls.length ? run.toolCalls : null, costUsd: run.costUsd });
 
   if (m.channel === 'email') {

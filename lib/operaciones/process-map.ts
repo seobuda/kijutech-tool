@@ -1658,6 +1658,21 @@ const OPS_AGENCIA: ProcessStep[] = [
     settings: [{ automation: 'agencia_resumen' }],
     runs: ['runReports'],
   },
+  {
+    id: 'ops-aprender-correcciones',
+    lane: 'Aprendizaje',
+    name: 'Correcciones para que los agentes aprendan (fase 3)',
+    description:
+      'Cada rechazo, corrección, reversión o comprobación fallida de lo que propone un agente (herramientas, respuestas de correo del flujo ag:, aprobaciones delegadas) sale como evento del núcleo; el módulo Agentes lo guarda como corrección y, con dos parecidas, propone una regla. Al descartar con ✖️ una propuesta (at:no o ag:no), el bot ofrece decir el motivo (opcional).',
+    status: 'built',
+    file: 'lib/operaciones/decision-notes.ts',
+    when: 'Al decidir una propuesta (Telegram o panel). La pregunta del motivo solo con «Agencia: aprender» encendida.',
+    ai: 'Nada aquí: las reglas las redacta el módulo Agentes (Aprendizaje).',
+    code: 'Las respuestas de correo se marcan como derivadas de contenido externo (vienen del correo de un cliente); también lo propuesto tras leer una web. Apagado, el evento no lo escucha nadie que escriba o gaste (puerta en el oyente) y el bot no pregunta nada.',
+    tables: ['ops_agent_actions', 'ops_telegram_pending'],
+    settings: [{ automation: 'agencia_aprender' }],
+    detailMapId: 'agentes',
+  },
 ];
 
 export const OPS_MAPS: Record<string, ProcessStep[]> = {

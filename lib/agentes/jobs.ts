@@ -12,6 +12,8 @@ import { agtAgents, agtJobs, type AgtJob } from '@/lib/db/schema';
 import { telegramOutbound, type AgentTool, type ToolContext } from '@/lib/core/capabilities';
 import { addMessage, botForAgent, conversationAgent, getAgent, listAgents } from '@/lib/agentes/store';
 import { runAgent } from '@/lib/agentes/engine';
+import { learningContext } from '@/lib/agentes/learning/context';
+import { withLearning } from '@/lib/agentes/learning/rules';
 
 const STALE_MS = 15 * 60_000;
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -81,7 +83,9 @@ export async function processJob(job: AgtJob): Promise<void> {
   const ctx: ToolContext = { tenantId: job.tenantId, agentKey: agent.key, channel: 'job', conversationId: job.conversationId, actor: { name: job.requestedBy, isOwner: true, clickupUserId: null } };
   const data = job.input as Record<string, unknown>;
   const userText = [`Encargo: ${job.title}`, job.instruction, Object.keys(data).length ? `Datos: ${JSON.stringify(data).slice(0, 2000)}` : ''].filter(Boolean).join('\n\n');
-  const run = await runAgent({ tenantId: job.tenantId, agent, ctx, userText, maxTokens: 12000, maxIterations: 14 });
+  // Agencia, fase 3: lo aprendido entra por extraSystem (apagado, nada).
+  const learned = await learningContext(job.tenantId, agent, userText);
+  const run = await runAgent({ tenantId: job.tenantId, agent, ctx, userText, extraSystem: withLearning(undefined, learned), maxTokens: 12000, maxIterations: 14 });
   const failed = Boolean(run.error);
   await db
     .update(agtJobs)
