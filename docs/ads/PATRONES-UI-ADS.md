@@ -87,6 +87,7 @@ medios y mayores; en los menores, quien construye. La Regla de UX mínima de `CL
 |---|---|---|---|---|---|
 | PA-01…PA-11, AP-01…AP-13 | 2026-12-01 | Alta inicial desde la auditoría R4 | Recoger lo que ya funciona y lo que no debe crecer | Enric (decisión 4: tres documentos) | vigente |
 | PA-PRES-01, AP-PRES-01 | 2026-12-01 | Presupuesto de pantalla (§5), del piloto de estructura (diseño v2 de Fable, auditoría de Opus) | Demasiadas secciones apiladas en Hoy y en la ficha (observación de Enric del 1 dic) | pendiente de Enric (el recuento informa y no bloquea) | propuesto |
+| PA-12 | 2026-12-10 | Tabla ancha con scroll propio: la Cartera (`cartera-table.tsx`) limita su recuadro a `max-h-[75dvh]` con `overflow-auto`, así que la barra horizontal queda siempre al pie del recuadro visible. Sin cabecera fija y sin mover columnas | El auditor de UX vio que la barra quedaba bajo la última fila y costaba llegar a «Próxima». Descartado mover «Próxima» a la izquierda (rompe los grupos «Cifras del periodo» / «Estado de hoy» de la cabecera) y la cabecera fija (cambio de diseño aparte, H-02 del juez). Coste: un scroll dentro de otro; con pocas cuentas no aparece | Enric (tanda 2, aprobada el 10 dic) | vigente, sin validar en navegador |
 | PA-PRES-01 (excepción) | 2026-12-04 | El Resumen de la cuenta (`estado`) pasa a ser un panel denso de tarjetas; excepción escrita en §5 | Pedido de Enric: acercarlo al panel de la herramienta de referencia | Enric | vigente |
 
 ## 5. Presupuesto de pantalla (regla del piloto, 1 dic 2026)

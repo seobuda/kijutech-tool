@@ -42,6 +42,67 @@ function rootToken(css: string, name: string): number[] {
   return [Number(m[1]), Number(m[2]), Number(m[3])];
 }
 
+/** Valor oklch de una variable del bloque `.dark` (tema oscuro) de globals.css. */
+function darkToken(css: string, name: string): number[] {
+  const start = css.indexOf('\n.dark {');
+  const dark = css.slice(start, css.indexOf('\n}', start));
+  const m = dark.match(new RegExp(`--${name}:\\s*oklch\\(([\\d.]+)\\s+([\\d.]+)\\s+([\\d.]+)\\)`));
+  if (!m) throw new Error(`No encuentro --${name} en .dark`);
+  return [Number(m[1]), Number(m[2]), Number(m[3])];
+}
+/** Color `fg` con opacidad `alpha` sobre `bg`, mezclado en sRGB como lo pinta el navegador (p. ej. `hover:bg-brand/90`). */
+function over(fg: number[], alpha: number, bg: number[]): number[] {
+  const enc = (v: number) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
+  const dec = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  const f = oklchToLinear(fg).map(enc);
+  const b = oklchToLinear(bg).map(enc);
+  return f.map((v, i) => dec(alpha * v + (1 - alpha) * b[i]));
+}
+const lumLinear = ([r, g, b]: number[]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+const contrastLinear = (x: number[], y: number[]) => {
+  const [hi, lo] = [lumLinear(x), lumLinear(y)].sort((p, q) => q - p);
+  return (hi + 0.05) / (lo + 0.05);
+};
+
+describe('Tanda 2 (H-01): el naranja de marca llega a 4,5:1 en claro y en oscuro', () => {
+  const css = src('app/globals.css');
+  const WHITE = [1, 0, 0];
+  const L = (n: string) => rootToken(css, n);
+  const D = (n: string) => darkToken(css, n);
+
+  it('claro: --brand es el tono aprobado por Enric (≈ #c23800)', () => {
+    expect(L('brand')).toEqual([0.54, 0.19, 44]);
+  });
+  it('claro: texto blanco y --brand-foreground sobre --brand (botones), también con el hover bg-brand/90', () => {
+    expect(contrast(WHITE, L('brand'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(L('brand-foreground'), L('brand'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrastLinear(oklchToLinear(WHITE), over(L('brand'), 0.9, L('card')))).toBeGreaterThanOrEqual(4.5);
+  });
+  it.each(['card', 'background', 'muted', 'brand-soft', 'sidebar'])('claro: texto --brand (enlaces, insignias) sobre --%s', (bg) => {
+    expect(contrast(L('brand'), L(bg))).toBeGreaterThanOrEqual(4.5);
+  });
+  it('claro: texto --brand sobre los fondos suaves bg-brand/5 y bg-brand/10 (pestañas y píldoras activas)', () => {
+    for (const a of [0.05, 0.1]) expect(contrastLinear(oklchToLinear(L('brand')), over(L('brand'), a, L('card')))).toBeGreaterThanOrEqual(4.5);
+  });
+  it('oscuro: el blanco sobre --brand NO llega (por eso la regla de abajo), --brand-foreground sí, también en hover', () => {
+    expect(contrast(WHITE, D('brand'))).toBeLessThan(4.5);
+    expect(contrast(D('brand-foreground'), D('brand'))).toBeGreaterThanOrEqual(4.5);
+    for (const bg of ['card', 'background']) expect(contrastLinear(oklchToLinear(D('brand-foreground')), over(D('brand'), 0.9, D(bg)))).toBeGreaterThanOrEqual(4.5);
+  });
+  it('oscuro: los botones `bg-brand text-white` pasan a --brand-foreground con una regla fuera de @layer', () => {
+    expect(css).toMatch(/\n\.dark \.bg-brand\.text-white \{\n\s*color: var\(--brand-foreground\);\n\}/);
+    // Fuera de capa: la regla no puede estar dentro de un bloque @layer (perdería frente a la utilidad text-white).
+    // Entre el último `@layer … {` anterior y la regla tiene que cerrarse ese bloque (una «}» en la columna 0).
+    const at = css.indexOf('\n.dark .bg-brand.text-white');
+    const lastLayer = css.lastIndexOf('\n@layer ', at);
+    expect(lastLayer).toBeGreaterThan(0);
+    expect(css.slice(lastLayer, at)).toMatch(/\n\}\n/);
+  });
+  it.each(['card', 'background', 'muted', 'popover', 'brand-soft', 'sidebar', 'sidebar-accent'])('oscuro: texto --brand sobre --%s', (bg) => {
+    expect(contrast(D('brand'), D(bg))).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
 describe('H-04: colores de estado con contraste AA en el tema claro', () => {
   const css = src('app/globals.css');
   const WHITE = [1, 0, 0];
@@ -61,7 +122,8 @@ describe('H-04: colores de estado con contraste AA en el tema claro', () => {
 
 describe('H-02, H-05, H-06: maquetación de Ads y Proyectos', () => {
   it('H-02: el contenedor con scroll de la Cartera es relative (los sr-only absolutos no escapan)', () => {
-    expect(src(`${ADS}/cartera/cartera-table.tsx`)).toMatch(/role="region" aria-label="[^"]+" tabIndex=\{0\} className="relative overflow-x-auto/);
+    // Tanda 2: además con altura máxima y scroll propio, para que la barra horizontal quede a la vista.
+    expect(src(`${ADS}/cartera/cartera-table.tsx`)).toMatch(/role="region" aria-label="[^"]+" tabIndex=\{0\} className="relative max-h-\[75dvh\] overflow-auto/);
   });
   it('H-05: «Abrir el hallazgo» y «Ver estos datos» miden al menos 24 px de alto', () => {
     const card = src(`${ADS}/finding-card.tsx`);

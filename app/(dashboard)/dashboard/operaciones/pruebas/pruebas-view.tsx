@@ -417,7 +417,7 @@ export function PruebasView({
                       ) : (
                         <div className="whitespace-pre-wrap break-words">{m.text}</div>
                       )}
-                      <div className={cn('mt-1 text-right text-[10px]', m.direction === 'persona' ? 'text-white/70' : 'text-muted-foreground')}>
+                      <div className={cn('mt-1 text-right text-[10px]', m.direction === 'persona' ? 'text-white/70 dark:text-brand-foreground/70' : 'text-muted-foreground')}>
                         {m.deleted ? 'borrado · ' : m.edited ? 'editado · ' : ''}
                         {fmtTime.format(new Date(m.at))}
                       </div>
