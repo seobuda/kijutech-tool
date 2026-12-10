@@ -157,6 +157,11 @@ export function changeLabel(resourceType: string | null | undefined, operation: 
   return o ? `${r} · ${o}` : r;
 }
 
+/** H-07: tipo de recurso del historial en castellano; lo que no está en la tabla, «otro elemento» (nunca el de la API). */
+export function changeResourceLabel(resourceType: string | null | undefined): string {
+  return (resourceType && CHANGE_RESOURCE[resourceType.toUpperCase()]) || 'otro elemento';
+}
+
 /**
  * H-07: nombre en castellano de un campo cambiado del historial («amount_micros», «campaign.status»,
  * «maximize_conversions.target_cpa_micros»…). Se mira el último tramo, sin guiones bajos ni mayúsculas. Si no está en la

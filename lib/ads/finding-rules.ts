@@ -8,8 +8,8 @@
 // (cero frente a «sin dato», §3.1): si no, la regla NO afirma nada. Todo va en la moneda de la cuenta.
 import { addDays, CORE_SOURCES, daysBetween, SOURCE_LABEL, type AdsSource, type SourceHealth } from '@/lib/ads/rules';
 import { SHARE_FLOOR } from '@/lib/ads/share';
-import { CHANGE_STATUS, changeFieldKey, changeFieldLabel, changeLabel } from '@/lib/ads/glossary';
-import { money as moneyEs } from '@/lib/ads/format';
+import { CHANGE_STATUS, changeFieldKey, changeFieldLabel, changeResourceLabel } from '@/lib/ads/glossary';
+import { day as dayEs, money as moneyEs } from '@/lib/ads/format';
 
 // --- Tipos ------------------------------------------------------------------------------------------------------------
 
@@ -2177,12 +2177,14 @@ function changeValueText(key: string, v: unknown, currency: string | null): stri
 
 /**
  * H-07 (pruebas de usabilidad del 11 dic): una línea del cambio ajeno en castellano, con el valor anterior y el nuevo
- * cuando Google los da: «2026-11-24 · Presupuesto · cambiado en Marca: presupuesto diario 30 € → 45 €». Nunca deja el
+ * cuando Google los da: «24 nov · Cambio en presupuesto en «Marca»: presupuesto diario 30 € → 45 €». Nunca deja el
  * identificador de la API a secas: un campo que no está en la tabla sale como «otro ajuste».
  */
 export function foreignChangeLine(ch: ChangeIn, day: string, campaignName: string | null, currency: string | null): string {
-  const label = changeLabel(ch.resourceType, ch.operation);
-  const head = `${day} · ${label.charAt(0).toUpperCase()}${label.slice(1)}${campaignName ? ` en ${campaignName}` : ''}`;
+  // Sustantivo de la operación delante (sin concordancia de género) y el tipo del glosario; lo desconocido, genérico.
+  const op = (ch.operation ?? '').toUpperCase();
+  const what = op === 'CREATE' ? 'Alta de' : op === 'REMOVE' ? 'Baja de' : 'Cambio en';
+  const head = `${dayEs(day)} · ${what} ${changeResourceLabel(ch.resourceType)}${campaignName ? ` en ${campaignName}` : ''}`;
   const isBudget = (ch.resourceType ?? '').toUpperCase() === 'CAMPAIGN_BUDGET';
   const fields = ch.changedFields.length ? ch.changedFields : isBudget && (ch.operation ?? '').toUpperCase() === 'UPDATE' ? ['amount_micros'] : [];
   const parts: string[] = [];
@@ -2198,7 +2200,7 @@ export function foreignChangeLine(ch: ChangeIn, day: string, campaignName: strin
     const after = changeValueText(key, changeLeaf(ch.newValue, key), currency);
     let text: string;
     if (before && after) text = before === after ? name : `${name} ${before} → ${after}`;
-    else if (after) text = `${name}: ahora ${after}`;
+    else if (after) text = `${name}, ahora ${after}`;
     else if (key === 'amountmicros') text = 'cambió el presupuesto (Google no da la cifra)';
     else text = name;
     if (!parts.includes(text)) parts.push(text);

@@ -61,7 +61,7 @@ describe('H-04: colores de estado con contraste AA en el tema claro', () => {
 
 describe('H-02, H-05, H-06: maquetación de Ads y Proyectos', () => {
   it('H-02: el contenedor con scroll de la Cartera es relative (los sr-only absolutos no escapan)', () => {
-    expect(src(`${ADS}/cartera/cartera-table.tsx`)).toMatch(/className="relative overflow-x-auto"/);
+    expect(src(`${ADS}/cartera/cartera-table.tsx`)).toMatch(/role="region" aria-label="[^"]+" tabIndex=\{0\} className="relative overflow-x-auto/);
   });
   it('H-05: «Abrir el hallazgo» y «Ver estos datos» miden al menos 24 px de alto', () => {
     const card = src(`${ADS}/finding-card.tsx`);
@@ -158,7 +158,7 @@ describe('H-07: el cambio ajeno en castellano y con «anterior → nuevo»', () 
 
   it('presupuesto con los dos valores: «presupuesto diario 30 € → 45 €»', () => {
     const l = line({});
-    expect(l).toMatch(/^2026-11-24 · Presupuesto · cambiado en «Marca»: presupuesto diario 30\s€ → 45\s€$/);
+    expect(l).toMatch(/^24 nov · Cambio en presupuesto en «Marca»: presupuesto diario 30\s€ → 45\s€$/);
     expect(l).not.toMatch(API_ID);
   });
   it('presupuesto sin cifras: lo dice claro', () => {
@@ -170,7 +170,7 @@ describe('H-07: el cambio ajeno en castellano y con «anterior → nuevo»', () 
   });
   it('estado de campaña, CPA objetivo y ROAS objetivo con sus valores', () => {
     expect(line({ resourceType: 'CAMPAIGN', changedFields: ['campaign.status'], oldValue: { campaign: { status: 'ENABLED' } }, newValue: { campaign: { status: 'PAUSED' } } })).toMatch(
-      /Campaña · cambiado en «Marca»: estado activado → en pausa$/
+      /^24 nov · Cambio en campaña en «Marca»: estado activado → en pausa$/
     );
     expect(
       line({ resourceType: 'CAMPAIGN', changedFields: ['maximize_conversions.target_cpa_micros'], oldValue: { campaign: { maximizeConversions: { targetCpaMicros: '40000000' } } }, newValue: { campaign: { maximizeConversions: { targetCpaMicros: '25000000' } } } })
@@ -185,15 +185,20 @@ describe('H-07: el cambio ajeno en castellano y con «anterior → nuevo»', () 
     expect(l).not.toMatch(API_ID);
   });
   it('sin campos ni campaña: solo el qué', () => {
-    expect(line({ resourceType: 'AD_GROUP_AD', operation: 'CREATE', changedFields: [], oldValue: null, newValue: null }, null)).toBe('2026-11-24 · Anuncio · creado');
+    expect(line({ resourceType: 'AD_GROUP_AD', operation: 'CREATE', changedFields: [], oldValue: null, newValue: null }, null)).toBe('24 nov · Alta de anuncio');
   });
   it('como mucho tres detalles, y «y N más»', () => {
     const l = line({ resourceType: 'CAMPAIGN', changedFields: ['name', 'start_date', 'end_date', 'status', 'tracking_url_template'], oldValue: null, newValue: null });
     expect(l).toMatch(/: nombre; fecha de inicio; fecha de fin y 2 más$/);
   });
+  it('un tipo o una operación desconocidos no enseñan el nombre de la API', () => {
+    const l = line({ resourceType: 'UNSPECIFIED_THING', operation: 'WEIRD_OP', changedFields: [], oldValue: null, newValue: null }, null);
+    expect(l).toBe('24 nov · Cambio en otro elemento');
+    expect(line({ resourceType: 'CAMPAIGN', operation: 'REMOVE', changedFields: [], oldValue: null, newValue: null })).toBe('24 nov · Baja de campaña en «Marca»');
+  });
   it('el estado no se toma de un sub-recurso anidado', () => {
     const l = line({ resourceType: 'CAMPAIGN', changedFields: ['status'], oldValue: { campaign: { biddingStrategy: { status: 'ENABLED' } } }, newValue: { campaign: { status: 'PAUSED' } } });
-    expect(l).toMatch(/: estado: ahora en pausa$/);
+    expect(l).toMatch(/: estado, ahora en pausa$/);
   });
   it('el glosario traduce tipos y campos; lo desconocido de campo devuelve null', () => {
     expect(changeLabel('campaign_budget', 'update')).toBe('presupuesto · cambiado');
