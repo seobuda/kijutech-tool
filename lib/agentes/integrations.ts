@@ -817,10 +817,18 @@ export function googleRedirectUri(): string {
   return `${(process.env.BASE_URL || 'http://127.0.0.1:3000').replace(/\/$/, '')}/api/agentes/google/callback`;
 }
 
+// Bajo de la auditoría de seguridad del 11 dic: sin valor de reserva ('dev'): sin AUTH_SECRET, falla en vez de firmar con
+// un secreto conocido.
+function authSecret(): string {
+  const s = process.env.AUTH_SECRET;
+  if (!s) throw new Error('Falta AUTH_SECRET');
+  return s;
+}
+
 /** Estado firmado (tenant + usuario + hora) para que nadie más pueda completar la conexión. */
 export function signState(tenantId: string, userId: number, now = Date.now()): string {
   const payload = `${tenantId}.${userId}.${now}`;
-  const sig = createHmac('sha256', process.env.AUTH_SECRET || 'dev').update(`google-oauth:${payload}`).digest('base64url');
+  const sig = createHmac('sha256', authSecret()).update(`google-oauth:${payload}`).digest('base64url');
   return `${Buffer.from(payload).toString('base64url')}.${sig}`;
 }
 
@@ -828,7 +836,7 @@ export function verifyState(state: string, maxAgeMs = 15 * 60_000): { tenantId: 
   const [b64, sig] = state.split('.');
   if (!b64 || !sig) return null;
   const payload = Buffer.from(b64, 'base64url').toString();
-  const expected = createHmac('sha256', process.env.AUTH_SECRET || 'dev').update(`google-oauth:${payload}`).digest('base64url');
+  const expected = createHmac('sha256', authSecret()).update(`google-oauth:${payload}`).digest('base64url');
   const a = Buffer.from(sig);
   const b = Buffer.from(expected);
   if (a.length !== b.length || !timingSafeEqual(a, b)) return null;

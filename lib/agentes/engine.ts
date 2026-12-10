@@ -14,7 +14,7 @@ import { db } from '@/lib/db/drizzle';
 import { aiJobs, type AgtAgent } from '@/lib/db/schema';
 import { getModelPricing, resolveActiveProvider } from '@/lib/ai/gateway';
 import { assertBudget, isBudgetError } from '@/lib/ai/budget';
-import { availableTools, getTool, type ToolContext, type ToolResult } from '@/lib/core/capabilities';
+import { availableTools, getTool, type AgentTool, type ToolContext, type ToolResult } from '@/lib/core/capabilities';
 import { agentMonthSpend, SERVER_TOOLS } from '@/lib/agentes/store';
 
 const TZ = 'Europe/Madrid';
@@ -100,6 +100,16 @@ async function logRun(tenantId: string, agent: AgtAgent, provider: string, model
   });
 }
 
+/** M7 (auditoría de seguridad, 11 dic): un correo trae texto de fuera (aunque lo reenvíe el dueño): nada se ejecuta solo. */
+export function markUntrustedChannel(ctx: ToolContext): void {
+  if (ctx.channel === 'email') ctx.untrustedInput = true;
+}
+
+/** M7: tras usar una herramienta marcada `external`, los cambios del turno se proponen, no se ejecutan solos. */
+export function markUntrustedTool(ctx: ToolContext, tool: Pick<AgentTool, 'external'>): void {
+  if (tool.external) ctx.untrustedInput = true;
+}
+
 export async function runAgent(params: {
   tenantId: string;
   agent: AgtAgent;
@@ -113,6 +123,7 @@ export async function runAgent(params: {
   maxIterations?: number;
 }): Promise<AgentRun> {
   const { tenantId, agent, ctx } = params;
+  markUntrustedChannel(ctx);
   const maxIterations = Math.min(20, Math.max(1, params.maxIterations ?? MAX_ITERATIONS));
   const run: AgentRun = { text: '', toolCalls: [], costUsd: 0, inputTokens: 0, outputTokens: 0, error: null, cards: [] };
 
@@ -222,6 +233,7 @@ export async function runAgent(params: {
         }
         try {
           const r = await tool.run(ctx, (block.input ?? {}) as Record<string, unknown>);
+          markUntrustedTool(ctx, tool);
           // Una herramienta que contesta «no he podido» queda registrada como aviso (patrones de fallo para el Técnico).
           // Si solo pide un dato a la persona (needsInput), no es un fallo: queda en el historial de la conversación
           // (toolCalls con needsInput) y no en el registro de errores (2 dic 2026).

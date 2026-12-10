@@ -15,8 +15,9 @@ function expectedSecret(): string | null {
 
 export async function POST(request: Request) {
   const expected = expectedSecret();
-  const given = request.headers.get('x-kiju-pruebas') ?? '';
-  if (!expected || given.length !== expected.length || !timingSafeEqual(Buffer.from(given), Buffer.from(expected))) {
+  // Bajo de la auditoría de seguridad del 11 dic: se comparan las longitudes en BYTES (un carácter no ASCII daba 500).
+  const given = Buffer.from(request.headers.get('x-kiju-pruebas') ?? '');
+  if (!expected || given.length !== Buffer.byteLength(expected) || !timingSafeEqual(given, Buffer.from(expected))) {
     return new Response('Not found', { status: 404 });
   }
   let body: { scenarios?: unknown; trigger?: unknown; commit?: unknown } = {};

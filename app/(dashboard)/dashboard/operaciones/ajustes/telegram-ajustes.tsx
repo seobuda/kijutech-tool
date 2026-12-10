@@ -92,7 +92,6 @@ export function TelegramAjustes({ view }: { view: TelegramView }) {
   const [token, setToken] = useState('');
   const [msg, setMsg] = useState<Msg>(null);
   const [pending, startTransition] = useTransition();
-  const [webhookBase, setWebhookBase] = useState('');
 
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>, okText: (r: never) => string) =>
     startTransition(async () => {
@@ -282,21 +281,15 @@ export function TelegramAjustes({ view }: { view: TelegramView }) {
               ) : (
                 <div className="space-y-2">
                   <p className="text-xs text-muted-foreground">
-                    En local se usa consulta periódica (no hace falta dirección pública). Cuando la aplicación
-                    esté en un servidor con https, escribe su dirección y activa el webhook.
+                    En local se usa consulta periódica (no hace falta dirección pública). En el servidor, el webhook
+                    usa siempre la dirección https del propio servidor y un secreto nuevo cada vez que se activa.
                   </p>
                   <div className="flex flex-wrap gap-2">
-                    <Input
-                      className="max-w-sm"
-                      placeholder="https://tu-servidor.com"
-                      value={webhookBase}
-                      onChange={(e) => setWebhookBase(e.target.value)}
-                    />
                     <Button
                       size="sm"
                       variant="outline"
-                      disabled={pending || !webhookBase.trim()}
-                      onClick={() => run(() => activateWebhook(webhookBase), () => 'Webhook activado.')}
+                      disabled={pending}
+                      onClick={() => run(() => activateWebhook(), () => 'Webhook activado.')}
                     >
                       Activar webhook
                     </Button>

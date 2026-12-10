@@ -757,6 +757,13 @@
       "when": 1800000000000,
       "tag": "0109_web_agente",
       "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1800010000000,
+      "tag": "0110_seguridad_webhook_telegram",
+      "breakpoints": true
     }
   ]
 }

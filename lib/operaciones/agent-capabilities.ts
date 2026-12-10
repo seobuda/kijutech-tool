@@ -357,6 +357,7 @@ const fichaCliente: AgentTool = {
   description:
     'Ficha completa de un cliente: estado, empresa, negocio, objetivos y estrategia, contactos (con rol y canal preferido), locales, webs y cuentas (con su acceso), competencia, memoria, nivel, servicios con responsable y ClickUp, y qué le falta a la ficha. Léela antes de editar una ficha o de trabajar para un cliente.',
   risk: 'lectura',
+  external: true, // M7: memoria y datos con texto de clientes y de webs
   inputSchema: { type: 'object', properties: { cliente: { type: 'string' } }, required: ['cliente'], additionalProperties: false },
   async run(ctx, input) {
     const { client, options } = await findClient(ctx.tenantId, str(input.cliente));
@@ -385,6 +386,7 @@ const encargosRecientes: AgentTool = {
   title: 'Encargos recientes',
   description: 'Últimos encargos creados en la herramienta, filtrables por cliente o persona, con su estado (asignado, en curso, en revisión, completado…).',
   risk: 'lectura',
+  external: true, // M7: títulos y peticiones con texto de clientes
   inputSchema: { type: 'object', properties: { cliente: { type: 'string' }, persona: { type: 'string' } }, additionalProperties: false },
   async run(ctx, input) {
     const rows = await db.select().from(opsRequests).where(eq(opsRequests.tenantId, ctx.tenantId)).orderBy(desc(opsRequests.createdAt)).limit(200);

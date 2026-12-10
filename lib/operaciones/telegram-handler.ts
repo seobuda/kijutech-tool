@@ -399,6 +399,15 @@ async function handlePending(
     return void (await reply(token, chatId, await handleCleanupDateReply(tenantId, token, member, chatId, p.cleanupItemId, text)));
   }
 
+  // Agencia, fase 1: motivo del rechazo de una aprobación delegada («📝 Con motivo»). El servidor vuelve a comprobar quién es.
+  // Bajo de la auditoría de seguridad del 11 dic: va ANTES del corte del dueño; si no, el motivo de un aprobador delegado
+  // (que no es el dueño) se perdía en silencio.
+  if (p.kind === 'dl_note' && p.approvalAssignmentId) {
+    if (!text) return void (await reply(token, chatId, 'Escribe el motivo.'));
+    const res = await rejectWithNote(tenantId, p.approvalAssignmentId, text, { clickupUserId: member.clickupUserId, username: member.username }, isOwner);
+    return void (await reply(token, chatId, res));
+  }
+
   // Lo que sigue solo lo hace el dueño.
   if (!isOwner) return;
 
@@ -415,13 +424,6 @@ async function handlePending(
     if (!blocker || !text) return void (await reply(token, chatId, 'Escribe tu respuesta.'));
     const res = await ownerAnswerBlocker(blocker, actorOf(member), text);
     await reply(token, chatId, res.ok ? '💬 Enviado. La persona recibe tu respuesta y queda como comentario en ClickUp.' : res.reason);
-  }
-
-  // Agencia, fase 1: motivo del rechazo de una aprobación delegada («📝 Con motivo»). El servidor vuelve a comprobar quién es.
-  if (p.kind === 'dl_note' && p.approvalAssignmentId) {
-    if (!text) return void (await reply(token, chatId, 'Escribe el motivo.'));
-    const res = await rejectWithNote(tenantId, p.approvalAssignmentId, text, { clickupUserId: member.clickupUserId, username: member.username }, isOwner);
-    return void (await reply(token, chatId, res));
   }
 
   // Agencia, fase 3: motivo (opcional) de un descarte de at:no / ag:no, para que los agentes aprendan.

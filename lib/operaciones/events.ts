@@ -36,7 +36,9 @@ export type EventType =
   | 'calendario'
   | 'autonomia'
   | 'ficha_cliente'
-  | 'modulo';
+  | 'modulo'
+  // Auditoría de seguridad del 11 dic (A2, M1): operaciones sensibles sobre el dueño o el webhook, permitidas o denegadas.
+  | 'seguridad';
 
 export async function logEvent(
   tenantId: string,

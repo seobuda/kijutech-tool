@@ -227,8 +227,10 @@ describe('barreras de arquitectura: Google Ads', () => {
       .filter((f) => /oauthRefreshToken|oauth_refresh_token/.test(read(f)))
       .map(rel)
       .sort();
-    // schema.ts declara la columna; settings.ts la cifra, la descifra para montar la conexión y la revoca.
-    expect(readers).toEqual(['lib/ads/settings.ts', 'lib/db/schema.ts']);
+    // schema.ts declara la columna; settings.ts la cifra, la descifra para montar la conexión y la revoca. Excepción con
+    // motivo (M9, auditoría de seguridad del 11 dic): el script de rotación de AI_ENCRYPTION_KEY la recifra con la clave
+    // nueva sin usarla para nada (no llama a Google).
+    expect(readers).toEqual(['lib/ads/settings.ts', 'lib/db/schema.ts', 'scripts/rotate-encryption-key.js']);
     // En el módulo Ads y sus rutas, solo client.ts habla con oauth2.googleapis.com. Excepción con motivo: rules.ts solo
     // comprueba que el token_uri de una clave JSON es de Google (no hace ninguna petición).
     const callers = appCode()

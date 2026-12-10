@@ -45,6 +45,9 @@ postgres_data/
 
 # backups locales
 backup_*.sql
+# M10 (auditoría de seguridad, 11 dic): cualquier volcado en backups/ y las copias comprimidas (contienen users)
+backups/
+*.sql.gz
 
 # Worktrees de los agentes (cada uno con su rama)
 .claude/worktrees/

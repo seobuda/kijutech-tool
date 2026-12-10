@@ -299,7 +299,7 @@ export async function sendList(tenantId: string, listId: string, edit: { subject
   if (!leadGate(legalOf(s), switchesOf(c)).weeklyList) throw new AdsLeadError('La lista semanal no está activa para este cliente.');
   const subject = (edit.subject ?? l.subject).trim().slice(0, 300);
   const body = (edit.body ?? l.body).trim().slice(0, 20000);
-  const r = await createClientMessage({ tenantId, clientId: l.clientId, kind: 'preguntas', subject, body, author: { kind: 'persona', name: user.name, userId: user.id }, dedupeKey: `ads-leads:lista:${l.id}` });
+  const r = await createClientMessage({ tenantId, clientId: l.clientId, kind: 'preguntas', subject, body, author: { kind: 'persona', name: user.name, userId: user.id }, dedupeKey: `ads-leads:lista:${l.id}`, forceApproval: true }); // M4 (auditoría 11 dic): texto libre con permiso edit
   if (!r.ok) throw new AdsLeadError(r.detail);
   await db.update(adsLeadLists).set({ status: 'enviada', subject, body, messageId: r.id, sentBy: user.name.slice(0, 120), sentAt: new Date(), updatedAt: new Date() }).where(eq(adsLeadLists.id, l.id));
   return { status: r.status, recipients: r.recipients };

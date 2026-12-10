@@ -78,13 +78,13 @@ export async function setAgentToolAutonomy(tenantId: string, tool: string, agent
 }
 
 /**
- * La autonomía con la que se ejecuta una acción. Apagado: exactamente `getToolAutonomy` (M4). Encendido: la del agente
+ * La autonomía con la que se ejecuta una acción. Apagado: `getToolAutonomy` con el tope de la clase (M8 de seguridad). Encendido: la del agente
  * (si existe) o la de la herramienta, siempre con el tope de la clase.
  */
 export async function effectiveToolAutonomy(tenantId: string, tool: string, agentKey: string, cls: ActionClass, on?: boolean): Promise<AutonomyLevel> {
   const enabled = on ?? (await trustSwitch(tenantId)).on;
   const base = await getToolAutonomy(tenantId, tool);
-  if (!enabled) return base;
+  if (!enabled) return clampAutonomy(cls, base); // M8 (auditoría seguridad 11 dic): el tope por clase vale SIEMPRE
   const perAgent = await getAgentToolAutonomy(tenantId, tool, agentKey);
   return clampAutonomy(cls, perAgent ?? base);
 }

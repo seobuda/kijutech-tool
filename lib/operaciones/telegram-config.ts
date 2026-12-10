@@ -1,4 +1,4 @@
-import { createHmac, randomBytes } from 'crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { and, eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import {
@@ -117,11 +117,52 @@ export async function getMemberByChat(
   return m ?? null;
 }
 
-// Secreto del webhook: se deriva de AUTH_SECRET y de la cuenta, así no hay que guardarlo.
-// Telegram lo envía en la cabecera X-Telegram-Bot-Api-Secret-Token y la ruta lo comprueba.
+// Secreto ANTIGUO del webhook: derivado de AUTH_SECRET y de la cuenta, fijo para siempre. Solo se acepta mientras el
+// webhook no se haya reactivado tras el arreglo M1 (columna `webhook_secret_hash` nula).
 export function webhookSecret(tenantId: string): string {
-  return createHmac('sha256', process.env.AUTH_SECRET ?? '')
+  const secret = process.env.AUTH_SECRET;
+  if (!secret) throw new Error('Falta AUTH_SECRET');
+  return createHmac('sha256', secret)
     .update(`telegram-webhook:${tenantId}`)
     .digest('hex')
     .slice(0, 48);
+}
+
+/**
+ * M1 (auditoría 11 dic): la dirección del webhook sale SIEMPRE de BASE_URL (la del servidor), nunca de lo que escriba
+ * alguien en el panel: antes un admin podía apuntar el bot a su servidor y quedarse con los mensajes y el secreto.
+ */
+export function webhookUrlFor(baseUrl: string | undefined, tenantId: string): string | null {
+  const base = (baseUrl ?? '').trim().replace(/\/+$/, '');
+  let u: URL;
+  try {
+    u = new URL(base);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== 'https:' || u.username || u.password || u.hostname === 'localhost' || u.hostname === '127.0.0.1') return null;
+  return `${u.origin}/api/telegram/webhook?t=${encodeURIComponent(tenantId)}`;
+}
+
+/** M1 (auditoría 11 dic): secreto aleatorio nuevo para cada activación del webhook (Telegram admite A-Z, a-z, 0-9, _ y -). */
+export function newWebhookSecret(): { secret: string; hash: string } {
+  const secret = randomBytes(32).toString('hex');
+  return { secret, hash: webhookSecretHash(secret) };
+}
+
+export function webhookSecretHash(secret: string): string {
+  return createHash('sha256').update(secret).digest('hex');
+}
+
+/** ¿Es este el secreto que espera el webhook del bot principal? Comparación en tiempo constante. */
+export function webhookSecretMatches(cfg: Pick<OpsTelegramConfig, 'tenantId' | 'webhookSecretHash'>, given: string): boolean {
+  const expected = cfg.webhookSecretHash ?? null;
+  const a = Buffer.from(expected ? webhookSecretHash(given) : given);
+  let b: Buffer;
+  try {
+    b = Buffer.from(expected ?? webhookSecret(cfg.tenantId));
+  } catch {
+    return false;
+  }
+  return a.length === b.length && timingSafeEqual(a, b);
 }

@@ -1687,6 +1687,9 @@ export const opsTelegramConfig = pgTable('ops_telegram_config', {
   // 'polling' (consulta periódica, en local) o 'webhook' (en un servidor con URL pública).
   receiveMode: varchar('receive_mode', { length: 10 }).notNull().default('polling'),
   webhookUrl: text('webhook_url'),
+  // M1 (auditoría 11 dic): huella SHA-256 del secreto aleatorio del webhook, nuevo en cada activación. Nula = webhook
+  // activado antes del arreglo: se sigue aceptando el secreto derivado de AUTH_SECRET hasta que se reactive.
+  webhookSecretHash: varchar('webhook_secret_hash', { length: 64 }),
   lastUpdateId: bigint('last_update_id', { mode: 'number' }).notNull().default(0),
   lastPollAt: timestamp('last_poll_at'),
   // Último error de la escucha (p. ej. "CONFLICTO: otro proceso escucha este bot").

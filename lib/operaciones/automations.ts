@@ -532,7 +532,34 @@ export function validateTemplate(def: AutomationDef, tpl: string): string | null
   }
   if (stack.length) return `Falta cerrar la etiqueta <${stack.at(-1)}>`;
   if (/<(?!\/?(b|i|u|code|a)\b)/i.test(text)) return 'Hay un «<» suelto: escríbelo como &lt;';
+  // A1 (auditoría 11 dic): una etiqueta sin cerrar («<b onmouseover=… {hueco}») pasaba lo anterior y el «>» de la
+  // muestra la cerraba. Se quitan las etiquetas exactas permitidas y no puede quedar ningún «<» ni «>».
+  if (/[<>]/.test(stripAllowedTags(text))) return 'Hay un «<» o «>» suelto o una etiqueta mal escrita: escríbelos como &lt; y &gt;';
   return null;
+}
+
+const ALLOWED_TAG_RE = /<\/?(?:b|i|u|code)>|<a\s+href="(?:\{url\}|https?:\/\/[^"<>]+)"\s*>|<\/a>/gi;
+
+function stripAllowedTags(text: string): string {
+  return text.replace(ALLOWED_TAG_RE, '');
+}
+
+/**
+ * A1 (auditoría 11 dic): HTML seguro para pintar la vista previa en el panel (`dangerouslySetInnerHTML`). Se escapa TODO
+ * y solo se reponen las etiquetas exactas que admite Telegram (sin atributos, salvo enlaces http/https), como `tgHtml()`
+ * en Pruebas. Así ni una plantilla guardada antes del arreglo ni una muestra pueden meter código en la página.
+ */
+export function previewHtml(html: string): string {
+  const esc = html.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return esc
+    .replace(/&lt;(\/?)(b|i|u|code)&gt;/gi, '<$1$2>')
+    .replace(/&lt;a href="(https?:\/\/[^"<>\s&]*)"&gt;/gi, '<a href="$1" target="_blank" rel="noopener noreferrer">')
+    .replace(/&lt;\/a&gt;/gi, '</a>');
+}
+
+/** Vista previa de una plantilla con los datos de ejemplo, ya saneada para el navegador. */
+export function renderPreview(def: AutomationDef, tpl: string): string {
+  return previewHtml(renderTemplate(def, tpl, sampleValues(def)));
 }
 
 // Rellena los huecos. Los valores deben venir ya escapados. Una línea con un hueco opcional vacío desaparece.

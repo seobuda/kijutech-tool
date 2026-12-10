@@ -32,6 +32,12 @@ async function requireManager(permission: Permission = 'edit') {
   return requirePermission(permission);
 }
 
+// M6: la propuesta sin `quitar.contactos` (no se exporta: este archivo es 'use server').
+function withoutContactRemovals(input: AgentClientInput): AgentClientInput {
+  if (!input || typeof input !== 'object' || !input.quitar?.contactos?.length) return input;
+  return { ...input, quitar: { ...input.quitar, contactos: [] } };
+}
+
 const refresh = (id?: string) => {
   revalidatePath('/dashboard/clientes');
   if (id) revalidatePath(`/dashboard/clientes/${id}`);
@@ -305,7 +311,10 @@ export async function applyClientProposal(input: AgentClientInput, clientId: str
     const target = clientId ? await loadTarget(user.tenantId, clientId) : null;
     if (clientId && !target) return { ok: false, error: 'La ficha no existe' };
     const withContract = (await checkPermission('admin')).ok;
-    const res = await planClientChange(user.tenantId, target ? 'editar' : 'crear', input, target, { withContract });
+    // M6 (auditoría de seguridad, 11 dic): borrar contactos es de administración (política de borrados S7), también
+    // por esta vía: lo que llega del navegador de un editor no puede quitar contactos.
+    const safeInput = withContract ? input : withoutContactRemovals(input);
+    const res = await planClientChange(user.tenantId, target ? 'editar' : 'crear', safeInput, target, { withContract });
     if ('error' in res) return { ok: false, error: res.error };
     const applied = await applyClientPlan(user.tenantId, res.plan, user.id);
     if (!applied.ok) return { ok: false, error: applied.text };

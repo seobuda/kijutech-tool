@@ -95,7 +95,7 @@ export async function sendNotice(tenantId: string, id: string, text: { subject: 
   if (!r || r.status !== 'propuesta') throw new AdsLeadError('Este paso ya tiene aviso o está cerrado.');
   const d = await noticeDraftFor(tenantId, id);
   if (!d.clientId) throw new AdsLeadError('La cuenta no está vinculada a ningún cliente: no hay a quién avisar.');
-  const res = await createClientMessage({ tenantId, clientId: d.clientId, kind: 'avisos', subject: (text.subject || d.subject).slice(0, 300), body: (text.body || d.body).slice(0, 20000), author: { kind: 'persona', name: user.name, userId: user.id }, dedupeKey: `ads-medicion:aviso:${r.id}` });
+  const res = await createClientMessage({ tenantId, clientId: d.clientId, kind: 'avisos', subject: (text.subject || d.subject).slice(0, 300), body: (text.body || d.body).slice(0, 20000), author: { kind: 'persona', name: user.name, userId: user.id }, dedupeKey: `ads-medicion:aviso:${r.id}`, forceApproval: true }); // M4 (auditoría 11 dic)
   if (!res.ok) throw new AdsLeadError(res.detail);
   await db.update(adsMeasurementPlan).set({ status: 'aviso_borrador', noticeMessageId: res.id, decidedBy: user.name.slice(0, 120), updatedAt: new Date() }).where(eq(adsMeasurementPlan.id, r.id));
   return { status: res.status };
