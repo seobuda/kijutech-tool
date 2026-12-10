@@ -2,6 +2,7 @@
 
 import { randomUUID } from 'crypto';
 import { eq } from 'drizzle-orm';
+import { z } from 'zod';
 import { db } from '@/lib/db/drizzle';
 import {
   projects,
@@ -333,6 +334,29 @@ type ClusterInput = {
   clientNote: string | null;
 };
 
+// M2 (auditoría 11 dic): `data` llega del navegador. Se construye campo a campo con zod (que descarta todo lo demás),
+// así un `projectId` o un `id` colados dentro de `data` nunca llegan a la base: el guard valida el primer argumento.
+const optText = (max: number) => z.string().max(max).nullable();
+const clusterInputSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  targetUrl: optText(500),
+  difficulty: optText(20),
+  priority: z.number().int().min(-1_000_000).max(1_000_000).catch(0),
+  notes: z.string().max(20_000).nullable(),
+  clientNote: z.string().max(20_000).nullable()
+});
+const clusterKeywordSchema = z.object({
+  keyword: z.string().trim().min(1).max(255),
+  monthlyVolume: z.number().int().min(0).nullable(),
+  isPrimary: z.boolean()
+});
+
+function pickClusterInput(data: unknown): ClusterInput {
+  const r = clusterInputSchema.safeParse(data);
+  if (!r.success) throw new Error('Datos del cluster no válidos');
+  return r.data;
+}
+
 async function assertClusterAccess(id: string) {
   await requireEditPermission();
   const [cluster] = await db
@@ -354,7 +378,7 @@ export async function createKwCluster(projectId: string, data: ClusterInput) {
 
   const [cluster] = await db
     .insert(seoKwClusters)
-    .values({ projectId, ...data })
+    .values({ ...pickClusterInput(data), projectId })
     .returning();
   await ensureKwStepInProgress(projectId, 'clusters');
 
@@ -365,7 +389,7 @@ export async function updateKwCluster(id: string, data: ClusterInput) {
   await assertClusterAccess(id);
   const [cluster] = await db
     .update(seoKwClusters)
-    .set(data)
+    .set(pickClusterInput(data))
     .where(eq(seoKwClusters.id, id))
     .returning();
   return cluster;
@@ -474,9 +498,13 @@ export async function addClusterKeyword(
 
 export async function updateClusterKeyword(
   id: string,
-  data: { keyword: string; monthlyVolume: number | null; isPrimary: boolean }
+  input: { keyword: string; monthlyVolume: number | null; isPrimary: boolean }
 ) {
   const { row, cluster } = await assertClusterKeywordAccess(id);
+  // M2: sin campos colados (p. ej. `clusterId` de otro proyecto).
+  const parsed = clusterKeywordSchema.safeParse(input);
+  if (!parsed.success) throw new Error('Datos de la palabra clave no válidos');
+  const data = parsed.data;
   const rawMatch = await findRawKeywordMatch(cluster.projectId, data.keyword);
 
   const updated = await db.transaction(async (tx) => {
