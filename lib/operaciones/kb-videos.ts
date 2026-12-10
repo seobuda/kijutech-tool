@@ -184,6 +184,23 @@ async function finishJob(jobId: string, status: KbVideoStatus, patch: Partial<ty
 
 const addCost = (prev: string | null | undefined, add: number) => (Number(prev ?? 0) + add).toFixed(6);
 
+const ALREADY_DONE = 'Ya se convirtió: está en «Pendientes de revisar».';
+/** Texto para quien pulsó «Convertir» y el tope duro lo cortó (tanda 2). */
+export const manualCutText = (reason: string) => `No se ha convertido (no gasta ningún intento): ${reason} Cuando haya margen, vuelve a pulsar «Convertir vídeo en borrador».`.slice(0, 1000);
+
+/**
+ * Deja el motivo del corte en la fila sin reclamarla (no toca lo que está en curso ni lo ya hecho). Si ya había un motivo
+ * real (error u omitido: «sin audio», «demasiado largo»…), se conserva detrás para no perder el diagnóstico.
+ */
+async function noteManualCut(tenantId: string, articleId: string, reason: string): Promise<void> {
+  const where = and(eq(opsKbVideoJobs.tenantId, tenantId), eq(opsKbVideoJobs.articleId, articleId), inArray(opsKbVideoJobs.status, ['pendiente', 'error', 'omitido']));
+  const [cur] = await db.select({ error: opsKbVideoJobs.error }).from(opsKbVideoJobs).where(where).limit(1);
+  if (!cur) return;
+  const prev = cur.error && !cur.error.startsWith('No se ha convertido') ? cur.error : (cur.error?.split(' Motivo anterior: ')[1] ?? null);
+  const text = prev ? `${manualCutText(reason)} Motivo anterior: ${prev}` : manualCutText(reason);
+  await db.update(opsKbVideoJobs).set({ error: text.slice(0, 1000), updatedAt: new Date() }).where(where);
+}
+
 /**
  * Convierte el vídeo de una entrada en un borrador «Pendiente de revisar». `budgetLeftUsd`: lo que queda del tope de la
  * tanda (si el coste estimado lo pasaría, el trabajo vuelve a la cola sin gastar nada).
@@ -196,18 +213,32 @@ export async function convertVideo(
   const a = await getArticle(tenantId, articleId);
   if (!a) throw new KbVideoError('Esa entrada ya no existe.');
   if (!canConvertArticle(a)) throw new KbVideoError('Solo se convierten entradas importadas de ClickUp que no estén publicadas ni archivadas.');
+  // Ya convertido: se dice tal cual, antes de mirar el tope (con el tope activo decía «sin presupuesto»).
+  const [prev] = await db
+    .select({ status: opsKbVideoJobs.status })
+    .from(opsKbVideoJobs)
+    .where(and(eq(opsKbVideoJobs.tenantId, tenantId), eq(opsKbVideoJobs.articleId, articleId)))
+    .limit(1);
+  if (prev?.status === 'hecho') return { status: 'saltado', costUsd: 0, message: ALREADY_DONE };
   // Tope duro de gasto de IA antes de reclamar (no gasta un intento) y de descargar nada.
   try {
     await assertBudget(tenantId);
   } catch (e) {
-    if (isBudgetError(e)) return { status: 'sin_presupuesto', costUsd: 0, message: e.message, hardCap: true };
+    if (isBudgetError(e)) {
+      // A mano: quien pulsó lo ve en la ficha («Último intento…»), sin gastar intento.
+      if (opts.manual) {
+        await ensureJob(tenantId, articleId, opts.userId ?? null);
+        await noteManualCut(tenantId, articleId, e.message);
+      }
+      return { status: 'sin_presupuesto', costUsd: 0, message: e.message, hardCap: true };
+    }
     throw e;
   }
   await ensureJob(tenantId, articleId, opts.userId ?? null);
   const job = await claimJob(tenantId, articleId, Boolean(opts.manual));
   if (!job) {
     const [cur] = await db.select().from(opsKbVideoJobs).where(eq(opsKbVideoJobs.articleId, articleId)).limit(1);
-    const msg = cur?.status === 'hecho' ? 'Ya se convirtió: está en «Pendientes de revisar».' : cur?.status === 'procesando' ? 'Ya se está convirtiendo.' : 'Ha agotado los intentos automáticos: usa «Convertir vídeo en borrador».';
+    const msg = cur?.status === 'hecho' ? ALREADY_DONE : cur?.status === 'procesando' ? 'Ya se está convirtiendo.' : 'Ha agotado los intentos automáticos: usa «Convertir vídeo en borrador».';
     return { status: 'saltado', costUsd: 0, message: msg };
   }
   const maxBytes = opts.maxBytes ?? DEFAULT_MAX_BYTES;
@@ -267,7 +298,8 @@ export async function convertVideo(
     const total = Math.max(Number(cur?.costUsd ?? 0), Number(job.costUsd ?? 0) + spent);
     if (isBudgetError(e)) {
       // El tope duro no es un fallo del vídeo: vuelve a la cola sin gastar el intento (la transcripción guardada se queda).
-      await finishJob(job.id, 'pendiente', { attempts: Math.max(0, job.attempts - 1), costUsd: total.toFixed(6), error: null });
+      // A mano, el motivo queda en la fila para que quien pulsó lo vea en la ficha; en la tanda, sin error (no es un fallo).
+      await finishJob(job.id, 'pendiente', { attempts: Math.max(0, job.attempts - 1), costUsd: total.toFixed(6), error: opts.manual ? manualCutText(e.message) : null });
       return { status: 'sin_presupuesto', costUsd: spent, message: e.message, hardCap: true };
     }
     await finishJob(job.id, skip ? 'omitido' : 'error', { error: message, costUsd: total.toFixed(6) });

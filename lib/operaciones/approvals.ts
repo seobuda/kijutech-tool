@@ -16,7 +16,7 @@ import { and, asc, desc, eq, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { opsApprovalAssignments, opsApprovalPolicies, opsSettings, type OpsApprovalAssignment, type OpsApprovalPolicy } from '@/lib/db/schema';
 import { clampDefault, isActionClass, isHumanClass, type ActionClass, type DefaultAction } from '@/lib/core/action-classes';
-import { approvalSource, approvalSources, emitDecision, readSwitch, type ApprovalItem, type ApprovalSource } from '@/lib/core/capabilities';
+import { approvalSource, approvalSources, emitDecision, readSwitch, type ApprovalItem, type ApprovalSource, type DecidedBy } from '@/lib/core/capabilities';
 import { getAuto, num } from '@/lib/operaciones/automations';
 import { agencyHolidays, getCalendar } from '@/lib/operaciones/calendar';
 import { logEvent } from '@/lib/operaciones/events';
@@ -340,13 +340,13 @@ async function markError(tenantId: string, a: OpsApprovalAssignment, message: st
 }
 
 /** Aplica la decisión en la cola de origen tras reclamar la asignación. */
-async function applyToSource(tenantId: string, claimed: OpsApprovalAssignment, decision: 'aprobar' | 'rechazar', byName: string, via: 'telegram' | 'panel' | 'plazo', how: 'dueno' | 'delegado' | 'plazo', note: string | null): Promise<{ ok: boolean; message: string }> {
+async function applyToSource(tenantId: string, claimed: OpsApprovalAssignment, decision: 'aprobar' | 'rechazar', byName: string, via: 'telegram' | 'panel' | 'plazo', how: 'dueno' | 'delegado' | 'plazo', note: string | null, decidedBy: DecidedBy): Promise<{ ok: boolean; message: string }> {
   const src = approvalSource(claimed.sourceKey);
   let r: { ok: boolean; message: string };
   if (!src) r = { ok: false, message: 'La fuente ya no está disponible.' };
   else {
     try {
-      r = await src.decide(tenantId, claimed.itemId, { decision, byName, via, how, ...(note ? { note } : {}) });
+      r = await src.decide(tenantId, claimed.itemId, { decision, byName, via, how, decidedBy, ...(note ? { note } : {}) });
     } catch (e) {
       const um = (e as { userMessage?: unknown })?.userMessage;
       r = { ok: false, message: typeof um === 'string' ? um : 'No se pudo aplicar en su cola.' };
@@ -377,7 +377,7 @@ async function applyToSource(tenantId: string, claimed: OpsApprovalAssignment, d
 export async function decideAssignment(
   tenantId: string,
   id: string,
-  d: { decision: 'aprobar' | 'rechazar' | 'escalar'; byName: string; via: 'telegram' | 'panel'; note?: string | null; actor: { clickupUserId: string | null; isOwner: boolean } },
+  d: { decision: 'aprobar' | 'rechazar' | 'escalar'; byName: string; via: 'telegram' | 'panel'; note?: string | null; actor: { clickupUserId: string | null; isOwner: boolean; userId?: number | null } },
   now = new Date()
 ): Promise<{ ok: boolean; message: string; forbidden?: boolean }> {
   const a = await getAssignment(tenantId, id);
@@ -403,7 +403,8 @@ export async function decideAssignment(
     .returning();
   if (!claimed) return { ok: false, message: 'Otra persona acaba de decidirla.' };
   await logEvent(tenantId, { actor: { clickupUserId: d.actor.clickupUserId, name: d.byName }, type: 'autonomia', payload: { kind: 'aprobacion', what: d.decision, source: a.sourceKey, itemId: a.itemId, how: who.how, via: d.via } });
-  return applyToSource(tenantId, claimed, d.decision, d.byName, d.via, who.how, note);
+  // Tanda 2: la fuente (y su ejecutor) sabe que decidió una persona y con qué identificador comprobado.
+  return applyToSource(tenantId, claimed, d.decision, d.byName, d.via, who.how, note, { kind: 'persona', userId: d.actor.userId ?? null, clickupUserId: d.actor.clickupUserId });
 }
 
 /** Al vencer el plazo: lo que diga la regla, recortado por la clase. Reclamo atómico por etapa y sin pausa. */
@@ -435,7 +436,7 @@ export async function applyDefault(tenantId: string, a: OpsApprovalAssignment, n
     )
     .returning();
   if (!claimed) return 'ya_decidida';
-  await applyToSource(tenantId, claimed, decision, 'Plazo vencido', 'plazo', 'plazo', null);
+  await applyToSource(tenantId, claimed, decision, 'Plazo vencido', 'plazo', 'plazo', null, { kind: 'plazo' });
   return d;
 }
 

@@ -161,8 +161,12 @@ describe('módulo Web: WordPress con el conector', () => {
     expect(r.ok).toBe(false);
     expect(r.content).toMatch(/aprobación de una persona/);
     expect((await readPageSchema(tenantId, site.id, 30)).nodes[0].texto).toBe(n.texto);
-    // Aprobada por una persona sí se aplica.
-    const ok = await changeExecutor('web_wp_proponer_parche')!(tenantId, { siteId: site.id, pageId: 30, ops: [{ id: n.id, campo: n.campo, hash_anterior: n.hash, valor_nuevo: '<p>Cambiado</p>' }] }, 'Enric');
+    // Tanda 2: con un nombre de persona pero sin que el núcleo diga quién decidió, no se aplica.
+    const noWho = await changeExecutor('web_wp_proponer_parche')!(tenantId, { siteId: site.id, pageId: 30, ops: [{ id: n.id, campo: n.campo, hash_anterior: n.hash, valor_nuevo: '<p>Cambiado</p>' }] }, 'Enric');
+    expect(noWho.ok).toBe(false);
+    expect((await readPageSchema(tenantId, site.id, 30)).nodes[0].texto).toBe(n.texto);
+    // Aprobada por una persona identificada sí se aplica.
+    const ok = await changeExecutor('web_wp_proponer_parche')!(tenantId, { siteId: site.id, pageId: 30, ops: [{ id: n.id, campo: n.campo, hash_anterior: n.hash, valor_nuevo: '<p>Cambiado</p>' }] }, 'Enric', { kind: 'persona', userId: 1, clickupUserId: null });
     expect(ok.ok, ok.content).toBe(true);
     expect((await readPageSchema(tenantId, site.id, 30)).nodes[0].texto).toBe('<p>Cambiado</p>');
     // Revisión Sonnet: el plazo vencido nunca aplica en una web de cliente.

@@ -19,14 +19,29 @@ describe('revisión Web: quién puede ejecutar en una web de cliente', () => {
       expect(isHumanExecutor(by), by).toBe(false);
       expect(executorAllowed('cliente', by), by).toBe(false);
     }
-    expect(executorAllowed('cliente', 'Enric')).toBe(true);
+    expect(executorAllowed('cliente', 'Enric', null, { kind: 'persona', userId: 1, clickupUserId: null })).toBe(true);
+    expect(executorAllowed('cliente', 'Enric')).toBe(false); // tanda 2: sin decidedBy del núcleo, no basta el nombre
     expect(executorAllowed('propia', 'Plazo vencido')).toBe(true);
   });
 
   it('si la web cambió de dueño entre la propuesta y la ejecución, se niega', () => {
     expect(executorAllowed('cliente', 'Enric', 'propia')).toBe(false);
     expect(executorAllowed('propia', 'Enric', 'cliente')).toBe(false);
-    expect(executorAllowed('cliente', 'Enric', 'cliente')).toBe(true);
+    expect(executorAllowed('cliente', 'Enric', 'cliente', { kind: 'persona', userId: 1, clickupUserId: null })).toBe(true);
+  });
+
+  it('tanda 2: en una web de cliente manda el dato del núcleo (persona identificada) y el nombre es la segunda capa', () => {
+    // El plazo, el agente o el sistema nunca valen, aunque el nombre parezca de una persona.
+    for (const kind of ['plazo', 'agente', 'sistema'] as const) expect(executorAllowed('cliente', 'Enric', null, { kind }), kind).toBe(false);
+    // Persona sin ningún identificador: no está identificada.
+    expect(executorAllowed('cliente', 'Enric', null, { kind: 'persona', userId: null, clickupUserId: null })).toBe(false);
+    expect(executorAllowed('cliente', 'Enric', null, { kind: 'persona', userId: 0, clickupUserId: '  ' })).toBe(false);
+    // Miembro de Telegram identificado por su id de ClickUp: sí.
+    expect(executorAllowed('cliente', 'Laura', null, { kind: 'persona', userId: null, clickupUserId: '81234' })).toBe(true);
+    // Segunda capa: aunque diga «persona», un nombre de ejecutor automático se niega.
+    expect(executorAllowed('cliente', 'Plazo vencido', null, { kind: 'persona', userId: 1, clickupUserId: null })).toBe(false);
+    // Webs propias: sin cambios.
+    expect(executorAllowed('propia', 'Agente (desarrollador_web)', null, { kind: 'agente' })).toBe(true);
   });
 });
 

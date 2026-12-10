@@ -8,6 +8,7 @@
 import { revalidatePath } from 'next/cache';
 import { checkPermission, requirePermission } from '@/lib/auth/permissions';
 import { publicError } from '@/lib/errors';
+import type { DecidedBy } from '@/lib/core/decided-by';
 import type { PatchOp } from '@/lib/web/page-schema';
 import { normalizeDomain, type Ownership, type SiteKind } from '@/lib/web/rules';
 import { applyPatchVerified, checkDeployment, listBackups, previewPatch, readPageSchema, restoreBackup, runProvision, testConnector, testCredential } from '@/lib/web/service';
@@ -16,6 +17,8 @@ import { createSite, deleteCredential, deleteSite, getSite, getWebSettings, rota
 type Ok<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 const fail = (e: unknown, fallback: string): { ok: false; error: string } => ({ ok: false, error: e instanceof WebError ? e.userMessage : publicError(e, fallback) });
 const who = (u: { name: string | null; email: string }) => (u.name || u.email).slice(0, 120);
+// Tanda 2: en el panel decide la persona con sesión (ya pasó su guard); el ejecutor de webs de cliente lo exige.
+const asPerson = (u: { id: number }): DecidedBy => ({ kind: 'persona', userId: u.id, clickupUserId: null });
 const refresh = () => revalidatePath('/dashboard/webs');
 const CLIENT_ONLY_ADMIN = 'No tienes permiso: en una web de cliente, este paso lo aprueba un administrador.';
 const WEB_MODULE_OFF ='El módulo Web está apagado. Enciéndelo en Clientes → Webs gestionadas → Ajustes para crear webs, aplicar cambios, restaurar copias o generar la clave del conector.';
@@ -235,7 +238,7 @@ export async function applyPatchAction(id: string, pageId: number, ops: PatchOp[
     const user = await requirePermission('edit');
     const denied = (await clientSiteNeedsAdmin(user.tenantId, String(id))) ?? (await moduleOff(user.tenantId));
     if (denied) return { ok: false, error: denied };
-    const r = await applyPatchVerified(user.tenantId, String(id), Number(pageId), cleanOps(ops), who(user));
+    const r = await applyPatchVerified(user.tenantId, String(id), Number(pageId), cleanOps(ops), who(user), { decidedBy: asPerson(user) });
     refresh();
     return r.ok ? { ok: true, text: r.text } : { ok: false, error: r.text };
   } catch (e) {
@@ -259,7 +262,7 @@ export async function restoreBackupAction(id: string, pageId: number, backupId: 
     if (denied) return { ok: false, error: denied };
     const b = String(backupId ?? '');
     if (!/^[a-z0-9_-]{6,64}$/i.test(b)) return { ok: false, error: 'Copia no válida.' };
-    const r = await restoreBackup(user.tenantId, String(id), Number(pageId), b, who(user));
+    const r = await restoreBackup(user.tenantId, String(id), Number(pageId), b, who(user), { decidedBy: asPerson(user) });
     refresh();
     return r.ok ? { ok: true, text: r.text } : { ok: false, error: r.text };
   } catch (e) {

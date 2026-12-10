@@ -99,9 +99,13 @@ describe('auditoría de acciones del servidor', () => {
   });
 
   it('el webhook de Telegram valida el secreto con comparación de tiempo constante', () => {
+    // Tanda 2: la ruta ya no compara a mano; delega en las dos funciones de comparación (bot principal y departamentos),
+    // y cada una usa timingSafeEqual.
     const src = read(path.join(ROOT, 'app/api/telegram/webhook/route.ts'));
-    expect(src).toMatch(/timingSafeEqual/);
     expect(src).toMatch(/x-telegram-bot-api-secret-token/);
+    expect(src).toMatch(/webhookSecretMatches\(cfg, given\)/);
+    expect(src).toMatch(/deptWebhookSecretMatches\(dept, given\)/);
+    for (const f of ['lib/operaciones/telegram-config.ts', 'lib/operaciones/dept-bots.ts']) expect(read(path.join(ROOT, f)), f).toMatch(/timingSafeEqual/);
   });
 });
 

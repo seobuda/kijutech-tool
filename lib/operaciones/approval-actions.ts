@@ -92,7 +92,7 @@ export async function decideAssignmentAction(id: string, decision: string, note?
       byName: user.name || user.email,
       via: 'panel',
       note: v.data.note ?? null,
-      actor: { clickupUserId: profile?.clickupUserId ?? null, isOwner: await isInboxOwner(user) }
+      actor: { clickupUserId: profile?.clickupUserId ?? null, isOwner: await isInboxOwner(user), userId: user.id }
     });
     revalidatePath(PATH);
     return r.ok ? { ok: true, message: r.message } : { ok: false, error: r.message };

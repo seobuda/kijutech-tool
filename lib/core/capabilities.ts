@@ -9,6 +9,8 @@
 // Se guarda en globalThis porque Next.js puede cargar este archivo en varios paquetes dentro del mismo proceso.
 // Este archivo no importa nada de ningún módulo.
 import type { ActionClass } from '@/lib/core/action-classes';
+import type { DecidedBy } from '@/lib/core/decided-by';
+export { isIdentifiedPerson, type DecidedBy } from '@/lib/core/decided-by';
 
 export type ToolRisk = 'lectura' | 'cambio';
 export type ChannelKind = 'telegram' | 'email' | 'web' | 'job';
@@ -459,7 +461,10 @@ export async function moduleHealthChecks(tenantId: string): Promise<ModuleCheck[
 // El motor de propuestas (✅ Hacerlo / ✖️ Descartar, autonomía por herramienta) es de Operaciones. Otro módulo que tenga
 // una herramienta de cambio (p. ej. Rendimiento: anotar un hito) registra aquí cómo se ejecuta y la propone con
 // proposeChange; Operaciones registra el motor. Sin motor registrado, el cambio se hace directamente.
-export type ChangeExecutor = (tenantId: string, data: Record<string, unknown>, by: string) => Promise<ToolResult>;
+// Tanda 2 (10 dic 2026): el ejecutor recibe quién decidió (decidedBy, lib/core/decided-by.ts). Lo rellena el motor de
+// propuestas y el registro de aprobaciones; el ejecutor de un módulo lo usa en sus líneas rojas (p. ej. Web: en una web de
+// cliente solo una persona identificada) sin fiarse solo del nombre. Sin decidedBy = no es una persona.
+export type ChangeExecutor = (tenantId: string, data: Record<string, unknown>, by: string, decidedBy?: DecidedBy) => Promise<ToolResult>;
 type ChangeProposer = (ctx: ToolContext, tool: string, summaryHtml: string, data: Record<string, unknown>) => Promise<ToolResult>;
 const GP = globalThis as unknown as { __kijuChangeExecutors?: Map<string, ChangeExecutor>; __kijuChangeProposer?: ChangeProposer | null };
 
@@ -475,7 +480,7 @@ export function setChangeProposer(fn: ChangeProposer): void {
 export async function proposeChange(ctx: ToolContext, tool: string, summaryHtml: string, data: Record<string, unknown>): Promise<ToolResult> {
   if (GP.__kijuChangeProposer) return GP.__kijuChangeProposer(ctx, tool, summaryHtml, data);
   const exec = changeExecutor(tool);
-  return exec ? exec(ctx.tenantId, data, `Agente (${ctx.agentKey})`) : { ok: false, content: 'Esa acción no está disponible.' };
+  return exec ? exec(ctx.tenantId, data, `Agente (${ctx.agentKey})`, { kind: 'agente' }) : { ok: false, content: 'Esa acción no está disponible.' };
 }
 
 // --- Estrategia (15 nov 2026): cifras, trabajo hecho y calendario, sin que un módulo importe a otro ------------------
@@ -1084,6 +1089,8 @@ export type ApprovalDecision = {
   /** Quién decidió (M2): el dueño, un aprobador delegado o el plazo vencido. Solo lo del dueño cuenta para la escalera. */
   how: 'dueno' | 'delegado' | 'plazo';
   note?: string;
+  /** Tanda 2: quién decidió, con su identificador (persona) o el plazo. Lo rellena el registro de aprobaciones. */
+  decidedBy?: DecidedBy;
 };
 export type ApprovalSource = {
   key: string;

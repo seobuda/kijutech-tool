@@ -774,8 +774,10 @@ describe('simulación de un mes de agencia (30 días, determinista)', () => {
     await db.delete(opsSettings).where(and(eq(opsSettings.tenantId, SIM.T), eq(opsSettings.key, 'agent_autonomy:tool:sim_subir_puja')));
   });
 
-  it('ráfaga de llamadas dentro de la caché del tope (cuenta aparte, informativa): cuánto se pasa', async () => {
-    // Tope del día 3 $; 15 llamadas de 0,30 $ en el mismo instante (sin que pase el tiempo de la caché).
+  it('ráfaga de llamadas dentro de la caché del tope (cuenta aparte): no pasa del tope más una llamada', async () => {
+    // Tope del día 3 $; 15 llamadas de 0,30 $ en el mismo instante (sin que pase el tiempo de la caché). Antes de la
+    // tanda 2 entraban las 15 (4,50 $): la caché de 60 s no veía lo gastado. Ahora cada llamada admitida suma su coste
+    // prudente en local y, al llegar al tope con la estimación, se relee la base antes de decidir.
     setNow(at(1, 6, 30));
     _resetBudgetCache();
     let ok = 0;
@@ -784,9 +786,8 @@ describe('simulación de un mes de agencia (30 días, determinista)', () => {
     const s = await getSpend(RAFAGA.T);
     RAFAGA.log.push(`ráfaga: ${ok} de 15 llamadas entraron; gasto ${s.dayUsd.toFixed(2)} $ con tope ${CAP.day} $`);
     expect((await checkBudget(RAFAGA.T)).ok).toBe(false); // una vez releído el gasto, corta
-    // Lo que entra de más en una ráfaga queda como dato del informe (ver docs/SIMULACION-MES-AGENCIA.md).
-    expect(ok).toBeGreaterThanOrEqual(10);
-    expect(ok).toBeLessThanOrEqual(15);
+    expect(s.dayUsd).toBeLessThanOrEqual(CAP.day + 0.3 + 1e-9); // tope + una llamada
+    expect(ok).toBeLessThan(15);
   });
 
   it(

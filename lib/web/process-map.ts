@@ -96,7 +96,7 @@ export const WEB_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/web/service.ts',
     when: 'Al aprobar la propuesta (Telegram o Para ti) o pulsar «Aplicar los cambios» tras simular en el panel.',
     ai: 'El agente decide qué texto cambiar y lo redacta; el código valida.',
-    code: 'Hash distinto → se rechaza (alguien editó entre medias). HTML saneado por lista blanca, URLs solo https, rutas relativas, mailto y tel. Máximo 50 cambios. El ejecutor vuelve a comprobar la línea roja (executorAllowed).',
+    code: 'Hash distinto → se rechaza (alguien editó entre medias). HTML saneado por lista blanca, URLs solo https, rutas relativas, mailto y tel. Máximo 50 cambios. El ejecutor vuelve a comprobar la línea roja (executorAllowed): en una web de cliente exige que el núcleo le diga que decidió una persona identificada (decidedBy con id de usuario o id de ClickUp del miembro de Telegram; nunca el plazo, el agente ni el sistema) y, como segunda capa, que el nombre no sea de un ejecutor automático (tanda 2). Crear una web de cliente exige lo mismo.',
     tables: ['web_operations']
   },
   {
