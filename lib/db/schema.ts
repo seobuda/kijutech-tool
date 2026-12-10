@@ -2683,6 +2683,169 @@ export const agtTeamQuestions = pgTable(
 );
 export type AgtTeamQuestion = typeof agtTeamQuestions.$inferSelect;
 
+// --- Agencia autónoma, fase 3 (0105, 11 dic 2026): el sistema aprende ---------------------------------------------------
+// Reglas y procedimientos versionados, correcciones de Enric y memoria de agencia (los hechos de cliente siguen en
+// client_memory). Lo derivado de correos o webs (derived_external / trust externo) nunca se activa sin una persona: lo
+// impone el código y un CHECK basado en human_approved (M7: no en approved_by/decided_by, que se anulan al borrar usuarios).
+export const agtSkills = pgTable(
+  'agt_skills',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    key: varchar('key', { length: 80 }).notNull(),
+    // regla | procedimiento
+    kind: varchar('kind', { length: 14 }).notNull(),
+    title: varchar('title', { length: 200 }).notNull().default(''),
+    body: text('body').notNull().default(''),
+    // global | agente | herramienta | entregable
+    scopeType: varchar('scope_type', { length: 14 }).notNull().default('global'),
+    scopeValue: varchar('scope_value', { length: 80 }),
+    // propuesta | activa | obsoleta | archivada | rechazada
+    status: varchar('status', { length: 10 }).notNull().default('propuesta'),
+    locked: boolean('locked').notNull().default(false),
+    version: integer('version').notNull().default(1),
+    // correccion | agente | manual | curador
+    sourceType: varchar('source_type', { length: 12 }).notNull(),
+    evidence: jsonb('evidence').notNull().default([]),
+    related: jsonb('related').notNull().default([]),
+    derivedExternal: boolean('derived_external').notNull().default(false),
+    humanApproved: boolean('human_approved').notNull().default(false),
+    timesUsed: integer('times_used').notNull().default(0),
+    lastUsedAt: timestamp('last_used_at'),
+    embedding: vector('embedding', { dimensions: 1536 }),
+    embeddingModel: varchar('embedding_model', { length: 80 }),
+    proposedBy: varchar('proposed_by', { length: 255 }),
+    approvedBy: integer('approved_by').references(() => users.id, { onDelete: 'set null' }),
+    approvedAt: timestamp('approved_at'),
+    statusChangedAt: timestamp('status_changed_at').notNull().defaultNow(),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  },
+  (table) => [
+    unique('agt_skills_key_unique').on(table.tenantId, table.key),
+    index('agt_skills_status_idx').on(table.tenantId, table.status, table.kind),
+    check('agt_skills_kind_check', sql`${table.kind} IN ('regla', 'procedimiento')`),
+    check('agt_skills_scope_check', sql`${table.scopeType} IN ('global', 'agente', 'herramienta', 'entregable')`),
+    check('agt_skills_status_check', sql`${table.status} IN ('propuesta', 'activa', 'obsoleta', 'archivada', 'rechazada')`),
+    check('agt_skills_source_check', sql`${table.sourceType} IN ('correccion', 'agente', 'manual', 'curador')`),
+    check('agt_skills_external_check', sql`NOT (${table.derivedExternal} AND ${table.status} = 'activa' AND NOT ${table.humanApproved})`),
+  ]
+);
+export type AgtSkill = typeof agtSkills.$inferSelect;
+
+export const agtSkillVersions = pgTable(
+  'agt_skill_versions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    skillId: uuid('skill_id')
+      .notNull()
+      .references(() => agtSkills.id, { onDelete: 'cascade' }),
+    version: integer('version').notNull(),
+    title: varchar('title', { length: 200 }).notNull().default(''),
+    body: text('body').notNull().default(''),
+    scopeType: varchar('scope_type', { length: 14 }).notNull(),
+    scopeValue: varchar('scope_value', { length: 80 }),
+    status: varchar('status', { length: 10 }).notNull(),
+    changedBy: varchar('changed_by', { length: 255 }).notNull().default(''),
+    reason: text('reason'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (table) => [unique('agt_skill_versions_unique').on(table.skillId, table.version)]
+);
+export type AgtSkillVersion = typeof agtSkillVersions.$inferSelect;
+
+export const agtCorrections = pgTable(
+  'agt_corrections',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    source: varchar('source', { length: 30 }).notNull(),
+    refId: varchar('ref_id', { length: 64 }).notNull(),
+    agentKey: varchar('agent_key', { length: 40 }),
+    tool: varchar('tool', { length: 64 }),
+    // corregido | rechazado | revertido | verificacion_fallida
+    outcome: varchar('outcome', { length: 22 }).notNull(),
+    before: jsonb('before'),
+    after: jsonb('after'),
+    note: text('note'),
+    byName: varchar('by_name', { length: 255 }).notNull().default(''),
+    // M9: la propuesta corregida venía de contenido de fuera (correo de cliente, web leída).
+    external: boolean('external').notNull().default(false),
+    embedding: vector('embedding', { dimensions: 1536 }),
+    embeddingModel: varchar('embedding_model', { length: 80 }),
+    skillId: uuid('skill_id').references(() => agtSkills.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  },
+  (table) => [
+    unique('agt_corrections_ref_unique').on(table.tenantId, table.source, table.refId, table.outcome),
+    index('agt_corrections_agent_idx').on(table.tenantId, table.agentKey, table.createdAt),
+    check('agt_corrections_outcome_check', sql`${table.outcome} IN ('corregido', 'rechazado', 'revertido', 'verificacion_fallida')`),
+  ]
+);
+export type AgtCorrection = typeof agtCorrections.$inferSelect;
+
+export const agtMemories = pgTable(
+  'agt_memories',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    // agencia | agente | persona
+    scopeType: varchar('scope_type', { length: 10 }).notNull().default('agencia'),
+    scopeValue: varchar('scope_value', { length: 80 }),
+    text: text('text').notNull(),
+    // propuesto | activo | retirado
+    status: varchar('status', { length: 10 }).notNull().default('propuesto'),
+    // conversacion | decision | manual | consolidacion
+    provenance: varchar('provenance', { length: 14 }).notNull(),
+    // interno | externo
+    trust: varchar('trust', { length: 8 }).notNull().default('interno'),
+    sourceRef: varchar('source_ref', { length: 120 }),
+    version: integer('version').notNull().default(1),
+    humanApproved: boolean('human_approved').notNull().default(false),
+    embedding: vector('embedding', { dimensions: 1536 }),
+    embeddingModel: varchar('embedding_model', { length: 80 }),
+    createdBy: varchar('created_by', { length: 255 }).notNull().default(''),
+    decidedBy: integer('decided_by').references(() => users.id, { onDelete: 'set null' }),
+    decidedAt: timestamp('decided_at'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  },
+  (table) => [
+    index('agt_memories_scope_idx').on(table.tenantId, table.scopeType, table.status),
+    check('agt_memories_scope_check', sql`${table.scopeType} IN ('agencia', 'agente', 'persona')`),
+    check('agt_memories_status_check', sql`${table.status} IN ('propuesto', 'activo', 'retirado')`),
+    check('agt_memories_provenance_check', sql`${table.provenance} IN ('conversacion', 'decision', 'manual', 'consolidacion')`),
+    check('agt_memories_trust_check', sql`${table.trust} IN ('interno', 'externo')`),
+    check('agt_memories_external_check', sql`NOT (${table.trust} = 'externo' AND ${table.status} = 'activo' AND NOT ${table.humanApproved})`),
+  ]
+);
+export type AgtMemory = typeof agtMemories.$inferSelect;
+
+export const agtMemoryVersions = pgTable(
+  'agt_memory_versions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    memoryId: uuid('memory_id')
+      .notNull()
+      .references(() => agtMemories.id, { onDelete: 'cascade' }),
+    version: integer('version').notNull(),
+    text: text('text').notNull(),
+    status: varchar('status', { length: 10 }).notNull(),
+    changedBy: varchar('changed_by', { length: 255 }).notNull().default(''),
+    reason: text('reason'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (table) => [unique('agt_memory_versions_unique').on(table.memoryId, table.version)]
+);
+export type AgtMemoryVersion = typeof agtMemoryVersions.$inferSelect;
+
 // --- Módulo Rendimiento (0049): histórico diario de Search Console, Analytics 4 y Business Profile por cliente ---------
 // Lo llena lib/rendimiento/sync.ts con las fuentes de métricas que registran otros módulos en el núcleo (Agentes: Google).
 
