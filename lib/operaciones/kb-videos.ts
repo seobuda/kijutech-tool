@@ -17,12 +17,14 @@ import 'server-only';
 //  - Tope de gasto por tanda: antes de cada vídeo se estima su coste (por duración o tamaño); si se pasaría, se para.
 //  - Interruptor «kb_videos» del panel de Automatizaciones, APAGADO por defecto; tanda como mucho una vez por hora.
 //  - Lo pesado corre en el trabajador de la cola del núcleo (lib/core/jobs.ts, contenedor aparte), un vídeo cada vez.
-//  - Al fusionar con feature/agencia-autonoma: la barrera G4 exigirá assertBudget (lib/ai/budget.ts) antes de cada
-//    llamada de IA nueva (transcribeVideo y structureTranscript). En main todavía no existe.
+//  - Tope duro de gasto de IA (G4, lib/ai/budget.ts): se comprueba ANTES de reclamar el trabajo y de descargar el vídeo.
+//    Si salta a mitad (transcribeVideo o callAI lo vuelven a comprobar), el trabajo vuelve a «pendiente» SIN gastar el
+//    intento y la tanda se para: el tope no es un fallo del vídeo (revisión global, 11 dic 2026).
 import { and, eq, inArray, lt, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { opsKbVideoJobs, type OpsKbVideoJob } from '@/lib/db/schema';
 import { callAI, getModelPricing, getPrompt } from '@/lib/ai/gateway';
+import { assertBudget, isBudgetError } from '@/lib/ai/budget';
 import { extractJsonFromLLMResponse } from '@/lib/ai/parsers/json-extractor';
 import { fetchPublic } from '@/lib/core/net';
 import { applySourceDraft, getArticle, listCategories } from '@/lib/core/knowledge';
@@ -69,7 +71,8 @@ export class KbVideoError extends Error {
 /** Fallo que no se arregla reintentando: el trabajo queda «omitido» con este motivo. */
 class SkipVideo extends Error {}
 
-export type ConvertOutcome = { status: KbVideoStatus | 'saltado' | 'sin_presupuesto'; costUsd: number; message: string };
+/** `hardCap`: lo ha parado el tope duro de gasto de IA (G4), no el de la tanda: la tanda debe pararse, no seguir. */
+export type ConvertOutcome = { status: KbVideoStatus | 'saltado' | 'sin_presupuesto'; costUsd: number; message: string; hardCap?: boolean };
 
 // --- Descarga ----------------------------------------------------------------------------------------------------------
 
@@ -193,6 +196,13 @@ export async function convertVideo(
   const a = await getArticle(tenantId, articleId);
   if (!a) throw new KbVideoError('Esa entrada ya no existe.');
   if (!canConvertArticle(a)) throw new KbVideoError('Solo se convierten entradas importadas de ClickUp que no estén publicadas ni archivadas.');
+  // Tope duro de gasto de IA antes de reclamar (no gasta un intento) y de descargar nada.
+  try {
+    await assertBudget(tenantId);
+  } catch (e) {
+    if (isBudgetError(e)) return { status: 'sin_presupuesto', costUsd: 0, message: e.message, hardCap: true };
+    throw e;
+  }
   await ensureJob(tenantId, articleId, opts.userId ?? null);
   const job = await claimJob(tenantId, articleId, Boolean(opts.manual));
   if (!job) {
@@ -255,6 +265,11 @@ export async function convertVideo(
     const [cur] = await db.select({ costUsd: opsKbVideoJobs.costUsd }).from(opsKbVideoJobs).where(eq(opsKbVideoJobs.id, job.id)).limit(1);
     // Lo ya anotado en la fila (transcripción) más lo gastado después; el total del intento nunca baja de lo de antes.
     const total = Math.max(Number(cur?.costUsd ?? 0), Number(job.costUsd ?? 0) + spent);
+    if (isBudgetError(e)) {
+      // El tope duro no es un fallo del vídeo: vuelve a la cola sin gastar el intento (la transcripción guardada se queda).
+      await finishJob(job.id, 'pendiente', { attempts: Math.max(0, job.attempts - 1), costUsd: total.toFixed(6), error: null });
+      return { status: 'sin_presupuesto', costUsd: spent, message: e.message, hardCap: true };
+    }
     await finishJob(job.id, skip ? 'omitido' : 'error', { error: message, costUsd: total.toFixed(6) });
     if (!skip) console.error('[conocimiento/vídeos]', articleId, message);
     return { status: skip ? 'omitido' : 'error', costUsd: spent, message };
@@ -300,8 +315,11 @@ export async function runVideoBatch(
     await opts.heartbeat?.();
     const r = await convertVideo(tenantId, id, { userId: opts.userId ?? null, maxBytes: opts.maxBytes, budgetLeftUsd: left, runCapUsd: opts.maxUsd, signal: opts.signal });
     if (r.status === 'sin_presupuesto') {
-      // Este no cabe en lo que queda; los siguientes (más baratos) quizá sí.
       out.stoppedByBudget = true;
+      out.costUsd += r.costUsd;
+      // Tope duro de gasto de IA: no se prueba ninguno más (todos saltarían igual).
+      if (r.hardCap) break;
+      // Este no cabe en lo que queda de la tanda; los siguientes (más baratos) quizá sí.
       continue;
     }
     out.tried++;
