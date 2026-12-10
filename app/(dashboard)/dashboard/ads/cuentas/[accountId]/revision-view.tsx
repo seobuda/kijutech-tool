@@ -14,7 +14,7 @@ import type { VisibilityView } from '@/lib/ads/share-views';
 import type { marginView } from '@/lib/ads/plan-views';
 import { LIGHT_LABEL } from '@/lib/ads/plan-labels';
 import { REVIEW_DAYS, REVIEW_DAYS_NO_LEVEL } from '@/lib/ads/finding-rules';
-import { changeLabel } from '@/lib/ads/glossary';
+import { changeFieldsText, changeLabel } from '@/lib/ads/glossary';
 import { when } from '@/lib/ads/format';
 import { resumenHref } from '@/lib/ads/vistas';
 import { Block } from '../../block';
@@ -85,7 +85,7 @@ export function RevisionView({ d, canEdit, audit, signals, script, margin, visib
                           {when(c.at)} · {c.email || '—'} <Badge tone={c.actor === 'agencia' ? 'outline' : 'warning'}>{ACTOR[c.actor] ?? 'sin identificar'}</Badge>
                         </span>
                       </div>
-                      {c.fields.length > 0 && <div className="text-xs text-muted-foreground">{c.fields.join(', ')}</div>}
+                      {c.fields.length > 0 && <div className="text-xs text-muted-foreground">{changeFieldsText(c.fields, 4)}</div>}
                     </li>
                   ))}
                 </ul>

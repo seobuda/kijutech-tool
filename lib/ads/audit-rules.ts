@@ -12,6 +12,8 @@ import { AUDIT_CONTROLS, AUDIT_RESPONSE_LABEL, AUDIT_STATUS_LABEL, CONTROL_INFO,
 import type { AdTypeRow, AuditCampaign, AutomationRow, CallAssetRow, ExclusionRow, GeoNameRow, GeoTargetRow, MigrationRow, NegativeRow, NegativesData, NetworkRow, RecommendationRow, RecSubscriptionRow, SearchTermRow, SitelinkRow, UserLocationRow } from '@/lib/ads/audit-queries';
 import type { Thresholds } from '@/lib/ads/thresholds';
 import { classifyLanding, countsMany } from '@/lib/ads/finding-rules';
+import { changeResourceLabel } from '@/lib/ads/glossary';
+import { day as dayEs } from '@/lib/ads/format';
 
 export { AUDIT_CONTROLS, CONTROL_INFO, type AuditControl, type AuditStatus, type FichaFact };
 
@@ -1159,7 +1161,8 @@ export function regressionCause(campaignNativeIds: string[], changes: AuditInput
   // D11: un cambio sin autor conocido se dice así (mismo actor que la regla 11, para ir como evidencia suya).
   const actor = h.actorClass === 'google' ? 'google' : h.actorClass === 'desconocido' ? 'desconocido' : (h.userEmail ?? 'cliente').toLowerCase();
   const who = h.actorClass === 'google' ? 'Google' : h.actorClass === 'desconocido' ? 'Alguien sin identificar' : (h.userEmail ?? 'el cliente');
-  return { actor, text: `${who} cambió ${h.resourceType ?? 'algo'} el ${h.changeAt.toISOString().slice(0, 10)}` };
+  // Tanda 2: tipo en castellano y fecha corta («dueno@… hizo un cambio en presupuesto el 22 nov»).
+  return { actor, text: `${who} hizo un cambio en ${changeResourceLabel(h.resourceType)} el ${dayEs(h.changeAt.toISOString().slice(0, 10))}` };
 }
 
 // --- Los 3 del guion y el informe ---------------------------------------------------------------------------------------

@@ -148,13 +148,50 @@ const CHANGE_RESOURCE: Record<string, string> = {
   CAMPAIGN_ASSET_SET: 'conjunto de recursos de la campaña',
   UNKNOWN: 'otro elemento'
 };
-const CHANGE_OPERATION: Record<string, string> = { CREATE: 'creado', UPDATE: 'cambiado', REMOVE: 'quitado' };
+const CHANGE_OPERATION: Record<string, string> = { CREATE: 'Alta de', UPDATE: 'Cambio en', REMOVE: 'Baja de' };
 
-/** «presupuesto · cambiado» para una fila del historial de cambios. Lo desconocido, en minúsculas y sin guiones bajos. */
+/**
+ * «Cambio en presupuesto», «Alta de anuncio», «Baja de campaña» para una fila del historial de cambios. Tanda 2: el
+ * sustantivo va delante (antes «campaña · cambiado», con el participio sin concordar) y es la misma forma que la línea
+ * del cambio ajeno (`foreignChangeLine`). Un tipo desconocido o ausente sale como «otro elemento» y una operación
+ * desconocida como «Cambio en»: nunca el nombre de la API.
+ */
 export function changeLabel(resourceType: string | null | undefined, operation: string | null | undefined): string {
-  const r = resourceType ? (CHANGE_RESOURCE[resourceType.toUpperCase()] ?? resourceType.toLowerCase().replace(/_/g, ' ')) : 'cambio';
-  const o = operation ? (CHANGE_OPERATION[operation.toUpperCase()] ?? operation.toLowerCase().replace(/_/g, ' ')) : null;
-  return o ? `${r} · ${o}` : r;
+  const noun = (operation && CHANGE_OPERATION[operation.toUpperCase()]) || 'Cambio en';
+  return `${noun} ${changeResourceLabel(resourceType)}`;
+}
+
+/**
+ * Tanda 2: textos del historial que se guardaron en la base antes de traducirse (el «Aplicado:» de Planificación y la
+ * causa de la auditoría, p. ej. «CAMPAIGN_BUDGET de x@…» o «x cambió CAMPAIGN el …»). Al pintarlos, cada tipo de la API
+ * conocido se cambia por su nombre; el resto del texto no se toca.
+ */
+export function humanizeStoredChange(text: string): string {
+  return text.replace(/\b[A-Z]+(?:_[A-Z]+)+\b|\b(?:CAMPAIGN|ASSET|FEED|AD)\b/g, (m) => CHANGE_RESOURCE[m] ?? m);
+}
+
+/**
+ * Tanda 2: campos cambiados en castellano, sin repetir y como mucho `max`: «estado; presupuesto diario y 2 más». Los que
+ * no están en `CHANGE_FIELD` se cuentan como «otro ajuste» / «otros N ajustes», nunca con su nombre de la API. '' si no hay.
+ */
+export function changeFieldsText(fields: readonly string[], max = 3): string {
+  const parts: string[] = [];
+  let unknown = 0;
+  for (const f of fields) {
+    const name = changeFieldLabel(f);
+    if (!name) unknown++;
+    else if (!parts.includes(name)) parts.push(name);
+  }
+  if (unknown) parts.push(unknown === 1 ? 'otro ajuste' : `otros ${unknown} ajustes`);
+  const shown = parts.slice(0, max);
+  const more = parts.length - shown.length;
+  return shown.length ? `${shown.join('; ')}${more > 0 ? ` y ${more} más` : ''}` : '';
+}
+
+/** Tanda 2: una fila del historial en una frase: «Cambio en presupuesto (presupuesto diario)». */
+export function changeRowText(resourceType: string | null | undefined, operation: string | null | undefined, fields: readonly string[], max = 3): string {
+  const f = changeFieldsText(fields, max);
+  return `${changeLabel(resourceType, operation)}${f ? ` (${f})` : ''}`;
 }
 
 /** H-07: tipo de recurso del historial en castellano; lo que no está en la tabla, «otro elemento» (nunca el de la API). */

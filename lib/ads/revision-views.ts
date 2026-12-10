@@ -6,6 +6,7 @@ import 'server-only';
 import * as fs from '@/lib/ads/findings-store';
 import * as rs from '@/lib/ads/revision-store';
 import { addDays } from '@/lib/ads/rules';
+import { changeRowText } from '@/lib/ads/glossary';
 import { clientNames, getAccount, latestShareSnapshots, shareDays } from '@/lib/ads/store';
 import { bestShare } from '@/lib/ads/share';
 import { currentAudit, listItems } from '@/lib/ads/audit-store';
@@ -110,7 +111,7 @@ export async function scriptView(tenantId: string, accountId: string, detail: Ac
       since: since.toISOString(),
       total: changes.length,
       byActor,
-      lines: changes.slice(0, 6).map((c) => ({ at: c.changeAt.toISOString(), actor: c.actorClass, text: `${c.resourceType ?? 'cambio'}${c.operation ? ` (${c.operation.toLowerCase()})` : ''}${c.changedFields.length ? `: ${c.changedFields.slice(0, 3).join(', ')}` : ''}${c.userEmail ? ` · ${c.userEmail}` : ''}` }))
+      lines: changes.slice(0, 6).map((c) => ({ at: c.changeAt.toISOString(), actor: c.actorClass, text: `${changeRowText(c.resourceType, c.operation, c.changedFields)}${c.userEmail ? ` · ${c.userEmail}` : ''}` }))
     },
     margin,
     thirdParties: { pendings: asks.pendings.map((p) => ({ id: p.id, kind: p.kind, title: p.title, askedOn: p.askedOn, dueOn: p.dueOn, overdue: Boolean(p.dueOn && p.dueOn < d.today), askedTo: p.askedTo })), waiting },

@@ -16,6 +16,7 @@ import { estimateK, money } from '@/lib/ads/finding-rules';
 import { mentionsObsolete, PLATFORM_CHANGES, specialPeriod } from '@/lib/ads/diagnosis-calendar';
 import { biddingKind, pujObservations } from '@/lib/ads/bidding-status';
 import type { Thresholds } from '@/lib/ads/thresholds';
+import { changeRowText } from '@/lib/ads/glossary';
 
 // --- Entrada -----------------------------------------------------------------------------------------------------------
 
@@ -801,7 +802,7 @@ export function diagnose(a: DiagInput): Diagnosis {
 
   // 1b. Cambio de definición: una acción de conversión tocada en la ventana.
   const convChanges = a.changes.filter((c) => classifyChange(c) === 'conversion' && c.day >= addDays(startDay, -7) && c.day <= to);
-  for (const c of convChanges) causes.push({ kind: 'definicion', label: `Se cambió una acción de conversión el ${c.day} (${ACTOR_LABEL[c.actorClass] ?? c.actorClass})`, confidence: 'alta', evidence: [`Historial: ${c.resourceType} · ${c.changedFields.slice(0, 4).join(', ')}${c.userEmail ? ` · ${c.userEmail}` : ''}`], explains: null, day: c.day, checks: { date: true, magnitude: null, contrast: null }, campaignNativeIds: [], step: 1 });
+  for (const c of convChanges) causes.push({ kind: 'definicion', label: `Se cambió una acción de conversión el ${c.day} (${ACTOR_LABEL[c.actorClass] ?? c.actorClass})`, confidence: 'alta', evidence: [`Historial: ${changeRowText(c.resourceType, c.operation, c.changedFields, 4)}${c.userEmail ? ` · ${c.userEmail}` : ''}`], explains: null, day: c.day, checks: { date: true, magnitude: null, contrast: null }, campaignNativeIds: [], step: 1 });
 
   // 2. Medición: una acción primaria con peso que cae a casi cero con los clics de siempre (firma de MED-03).
   if (an.kpi !== 'clics') {

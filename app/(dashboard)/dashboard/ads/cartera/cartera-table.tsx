@@ -208,7 +208,10 @@ export function CarteraTable({
           </Button>
         </div>
       ) : (
-    <div role="region" aria-label="Tabla de cuentas (se desplaza en horizontal)" tabIndex={0} className="relative overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+    // Tanda 2 (auditor de UX): con muchas cuentas, la barra horizontal quedaba bajo la última fila y costaba llegar a
+    // «Próxima». La tabla tiene su propia altura máxima (65 % de la pantalla, para que quepa con la cabecera y los filtros a 768 px de alto) y scroll vertical, así que la barra se ve
+    // siempre al pie del recuadro. Sin cabecera fija (decisión aparte). Con pocas cuentas no cambia nada.
+    <div role="region" aria-label="Tabla de cuentas (se desplaza dentro del recuadro)" tabIndex={0} className="relative max-h-[65dvh] overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
       {!periods && (
         <p role="status" className="border-b px-5 py-2 text-xs text-warning-strong">
           No se han podido leer las cifras del periodo: sus columnas salen con «{NONE}» (no son ceros). El estado de hoy sí está al día.

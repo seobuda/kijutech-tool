@@ -127,10 +127,11 @@ describe('5C · glosario único (lib/ads/glossary.ts)', () => {
     expect(Object.keys(RISK_LABEL)).toEqual(['R0', 'R1', 'R2', 'R3']);
   });
   it('historial de cambios sin claves en crudo', () => {
-    expect(changeLabel('CAMPAIGN_BUDGET', 'UPDATE')).toBe('presupuesto · cambiado');
-    expect(changeLabel('AD_GROUP_AD', 'create')).toBe('anuncio · creado');
-    expect(changeLabel('SOMETHING_NEW', null)).toBe('something new');
-    expect(changeLabel(null, null)).toBe('cambio');
+    expect(changeLabel('CAMPAIGN_BUDGET', 'UPDATE')).toBe('Cambio en presupuesto');
+    expect(changeLabel('AD_GROUP_AD', 'create')).toBe('Alta de anuncio');
+    expect(changeLabel('SOMETHING_NEW', null)).toBe('Cambio en otro elemento');
+    expect(changeLabel('CAMPAIGN', 'WEIRD_OP')).toBe('Cambio en campaña');
+    expect(changeLabel(null, null)).toBe('Cambio en otro elemento');
   });
   it('T6: cuentas sin vigilar, no «fuentes propias»', () => {
     expect(ownSourcesDownText(1)).toBe('1 cuenta sin vigilar porque falló nuestra descarga de datos.');

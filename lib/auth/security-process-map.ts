@@ -50,6 +50,7 @@ export const SECURITY_PROCESS_MAP: ProcessStep[] = [
       keyDecisions: [
         'Las funciones internas de SEO (ensure*, upsert*, assert*) viven en lib/seo/access.ts con server-only: no son endpoints',
         'Mismo mensaje para «no existe» y «es de otra cuenta»: no revela qué ids hay',
+        'Una página sin permiso (requirePagePermission) devuelve a Inicio con ?sin_permiso=<nivel> y un aviso que se puede cerrar; solo viaja el nivel que falta (lista cerrada), nunca la pantalla de origen ni sus datos (tanda 2, 10 dic 2026)',
       ],
     },
   },

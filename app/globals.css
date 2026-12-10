@@ -30,7 +30,7 @@
   --accent: oklch(0.955 0.006 260);
   --accent-foreground: oklch(0.24 0.014 265);
 
-  --brand: oklch(0.68 0.19 44);
+  --brand: oklch(0.54 0.19 44); /* tanda 2 (H-01): ≈ #c23800, blanco encima 5,46:1 (antes 0.68 = #f36717, 3,10:1) */
   --brand-foreground: oklch(0.99 0.01 60);
   --brand-soft: oklch(0.96 0.035 55);
 
@@ -241,6 +241,15 @@
   .data-table tbody tr:last-child td {
     @apply border-b-0;
   }
+}
+
+/* Tema oscuro, botones de marca (tanda 2, H-01, 10 dic 2026). El naranja de .dark es claro (bien como texto sobre fondo
+   oscuro: 6,2-7,3:1), pero el blanco encima da 2,64:1. Los botones de marca llevan `bg-brand text-white` en ~70 sitios;
+   en vez de cambiarlos uno a uno, aquí el texto pasa a --brand-foreground (7,13:1; con el hover bg-brand/90, 5,9:1).
+   Va fuera de @layer para ganar a la utilidad `text-white` de Tailwind. En tema claro no cambia nada (blanco 5,46:1).
+   Lo comprueba tests/ux-perfiles-11dic.test.ts. */
+.dark .bg-brand.text-white {
+  color: var(--brand-foreground);
 }
 
 /* Visita guiada (fase 5 UX, 21 nov 2026): la ventanita se ancla al elemento que se explica con CSS Anchor

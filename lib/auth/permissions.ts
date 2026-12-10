@@ -81,11 +81,13 @@ export async function getUserIfAllowed(permission: Permission): Promise<User | n
 }
 
 /**
- * Para páginas (componentes de servidor): sin sesión → inicio de sesión; sin permiso → /dashboard.
+ * Para páginas (componentes de servidor): sin sesión → inicio de sesión; sin permiso → Inicio con
+ * `?sin_permiso=<nivel>`, para que Inicio diga por qué se ha vuelto allí (tanda 2, H-03 b). Solo viaja el
+ * nivel que faltaba (un valor fijo de `Permission`), nunca la pantalla de origen ni sus datos.
  * Es solo comodidad de navegación: lo que protege los datos son las comprobaciones de las acciones.
  */
 export async function requirePagePermission(permission: Permission): Promise<User> {
   const res = await checkPermission(permission);
-  if (!res.ok) redirect(res.error === 'No autenticado' ? '/sign-in' : '/dashboard');
+  if (!res.ok) redirect(res.error === 'No autenticado' ? '/sign-in' : `/dashboard?sin_permiso=${permission}`);
   return res.user;
 }
