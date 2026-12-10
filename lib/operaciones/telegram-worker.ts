@@ -34,6 +34,8 @@ import { runInfraWatch } from '@/lib/operaciones/infra-watch';
 import { runSystemDigest } from '@/lib/operaciones/system-report';
 import { runRetentionCleanup } from '@/lib/operaciones/retention';
 import { runScheduled } from '@/lib/core/capabilities';
+import { runApprovals } from '@/lib/operaciones/approvals';
+import { runActionVerify } from '@/lib/operaciones/verify';
 
 const LOCK_KEY = 74200126; // identifica "oyente de Telegram de Kijutech"
 const POLL_TIMEOUT_S = 50;
@@ -263,6 +265,8 @@ async function schedulerLoop(state: WorkerState) {
         await step('plazos del dueño', () => runOwnerSla(t)); // lo que espera de Enric y pasó su plazo: un recordatorio
         await step('informes', () => runReports(t)); // parte de la mañana, semanal y aviso mensual
         await step('piloto automático', () => runAutopilot(t)); // limpieza semanal y autonomía del agente
+        await step('aprobaciones delegadas', () => runApprovals(t)); // agencia, fase 1 (apagado por defecto): asigna, avisa y aplica lo vencido
+        await step('verificación de acciones', () => runActionVerify(t)); // agencia, fase 1 (con «confianza»): comprueba lo que hizo un agente
         await step('vigía de IA', () => runAiWatch(t)); // cada 15 min: picos, previsión y umbrales del presupuesto de IA
         await step('servidor y costes', () => runInfraWatch(t)); // cada hora: DigitalOcean (coste del mes y capacidad del servidor)
         await step('parte de sistema', () => runSystemDigest(t)); // una vez al día: el parte del departamento de Sistema (organigrama)

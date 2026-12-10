@@ -349,6 +349,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   departamentos: 'Departamentos',
   conversaciones: 'Conversaciones',
   trabajos: 'Trabajos',
+  aprobaciones: 'Aprobaciones',
   voz: 'Voz',
   integraciones: 'Integraciones',
   persona: 'Persona',

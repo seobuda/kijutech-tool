@@ -164,3 +164,33 @@ export async function markReverted(tenantId: string, actionId: string, byName: s
   await emitDecision({ tenantId, source: 'ops.agent_tool', refId: row.id, agentKey: row.agentKey, tool: row.tool, outcome: 'revertido', before: row.proposal, after: null, note, byName, how: 'dueno', at: new Date() });
   return true;
 }
+
+// --- Ofertas de subida (botón ap:to:<código>) -----------------------------------------------------------------------
+// El botón de Telegram solo lleva un código de 8 caracteres; la herramienta y el agente se guardan en ops_settings.
+// Al pulsarlo: solo el dueño, caduca a los 7 días y se vuelve a evaluar con los datos de ese momento (M2).
+export const TRUST_OFFER_TTL_MS = 7 * 86_400_000;
+export type TrustOffer = { tool: string; agent: string; at: string };
+
+export async function saveTrustOffer(tenantId: string, tool: string, agent: string, now = new Date()): Promise<string> {
+  const code = createHash('sha256').update(`${tenantId}:${tool}:${agent}:${now.toISOString()}`).digest('hex').slice(0, 8);
+  await writeSetting(tenantId, `trust_offer:${code}`, JSON.stringify({ tool, agent, at: now.toISOString() } satisfies TrustOffer));
+  return code;
+}
+
+export async function readTrustOffer(tenantId: string, code: string): Promise<TrustOffer | null> {
+  if (!/^[0-9a-f]{8}$/.test(code)) return null;
+  const raw = await readSetting(tenantId, `trust_offer:${code}`);
+  if (!raw) return null;
+  try {
+    const o = JSON.parse(raw) as TrustOffer;
+    return typeof o.tool === 'string' && typeof o.agent === 'string' && typeof o.at === 'string' ? o : null;
+  } catch {
+    return null;
+  }
+}
+
+/** ¿Ya no vale la oferta? Pura. */
+export function offerExpired(o: TrustOffer, now: Date): boolean {
+  const t = Date.parse(o.at);
+  return !Number.isFinite(t) || now.getTime() - t > TRUST_OFFER_TTL_MS;
+}

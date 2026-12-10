@@ -48,6 +48,7 @@ import { handleJornadaCallback, handleJornadaCommand, handleJornadaPending, JORN
 import { handleTiemposCallback, handleTiemposPending } from '@/lib/operaciones/tiempos-bot';
 import { handleAutopilotCallback } from '@/lib/operaciones/autopilot';
 import { AGENT_TOOL_CALLBACK_RE, decideAgentTool } from '@/lib/operaciones/agent-capabilities';
+import { handleApprovalCallback, rejectWithNote } from '@/lib/operaciones/approvals';
 import { dispatchInbound, MODULE_BUTTON_RE, moduleButtons, taskAnswerHandler } from '@/lib/core/capabilities';
 import { TASK_QUESTION_CALLBACK_RE } from '@/lib/operaciones/work-source';
 
@@ -247,8 +248,8 @@ const OPEN_WORK = ['asignado', 'en_curso', 'devuelto', 'bloqueado'];
 async function setPending(
   tenantId: string,
   chatId: number,
-  kind: 'done_note' | 'done_review' | 'block_question' | 'return_reason' | 'owner_reply' | 'suggestion' | 'agent_correct' | `mq:${string}` | `x:${string}`,
-  ids: { requestId?: string; blockerId?: string; agentActionId?: string }
+  kind: 'done_note' | 'done_review' | 'block_question' | 'return_reason' | 'owner_reply' | 'suggestion' | 'agent_correct' | 'dl_note' | `mq:${string}` | `x:${string}`,
+  ids: { requestId?: string; blockerId?: string; agentActionId?: string; approvalAssignmentId?: string }
 ) {
   const row = {
     tenantId,
@@ -256,6 +257,7 @@ async function setPending(
     requestId: ids.requestId ?? null,
     blockerId: ids.blockerId ?? null,
     agentActionId: ids.agentActionId ?? null,
+    approvalAssignmentId: ids.approvalAssignmentId ?? null,
     expiresAt: new Date(Date.now() + num(await getAuto(tenantId, 'delivery'), 'pendingMinutes') * 60_000),
     createdAt: new Date()
   };
@@ -412,6 +414,13 @@ async function handlePending(
     if (!blocker || !text) return void (await reply(token, chatId, 'Escribe tu respuesta.'));
     const res = await ownerAnswerBlocker(blocker, actorOf(member), text);
     await reply(token, chatId, res.ok ? '💬 Enviado. La persona recibe tu respuesta y queda como comentario en ClickUp.' : res.reason);
+  }
+
+  // Agencia, fase 1: motivo del rechazo de una aprobación delegada («📝 Con motivo»). El servidor vuelve a comprobar quién es.
+  if (p.kind === 'dl_note' && p.approvalAssignmentId) {
+    if (!text) return void (await reply(token, chatId, 'Escribe el motivo.'));
+    const res = await rejectWithNote(tenantId, p.approvalAssignmentId, text, { clickupUserId: member.clickupUserId, username: member.username }, isOwner);
+    return void (await reply(token, chatId, res));
   }
 
   // Motor de acciones: Enric corrige la respuesta de correo propuesta por el agente.
@@ -693,6 +702,16 @@ async function handleCallback(tenantId: string, token: string, cb: TgCallbackQue
       await setPending(tenantId, chatId, `x:${mx[1]}`, {});
       await reply(token, chatId, `${r.awaitText}\n<i>(o /cancelar)</i>`);
     }
+    if (r.reply) await reply(token, chatId, r.reply);
+    return void (await answer(r.answer, r.alert));
+  }
+  // Agencia, fase 1: aprobaciones delegadas (dl:ok|no|nota|esc:<asignación>). Solo el asignado o el dueño (lo comprueba
+  // handleApprovalCallback, nunca el botón).
+  if (cb.data?.startsWith('dl:')) {
+    const owner = await getOwnerMember(tenantId);
+    const r = await handleApprovalCallback(tenantId, cb.data, { clickupUserId: presser.clickupUserId, username: presser.username }, owner?.id === presser.id);
+    if (r.closeKeyboard) await tg(token, 'editMessageReplyMarkup', { chat_id: chatId, message_id: messageId, reply_markup: { inline_keyboard: [] } }).catch(() => undefined);
+    if (r.awaitNote) await setPending(tenantId, chatId, 'dl_note', { approvalAssignmentId: r.awaitNote });
     if (r.reply) await reply(token, chatId, r.reply);
     return void (await answer(r.answer, r.alert));
   }
