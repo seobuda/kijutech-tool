@@ -5,7 +5,7 @@ import 'server-only';
 // extra a ClickUp (regla de la caché): se mira la bandeja de salida (ops_clickup_outbox, estados pendiente/hecho/fallido)
 // y los encargos (ops_requests con su tarea de ClickUp). Lo que no tiene verificador queda «sin_comprobar».
 // Puerta (M4): nada de esto corre con «Agencia: confianza» apagada o con «Comprobar el resultado» en «no».
-import { and, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { opsAgentActions, opsClickupOutbox, opsRequests } from '@/lib/db/schema';
 import { actionVerifier, emitDecision, registerActionVerifier, type VerifyResult } from '@/lib/core/capabilities';
@@ -122,6 +122,6 @@ export async function verifyFailuresSince(tenantId: string, since: Date): Promis
   const [r] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(opsAgentActions)
-    .where(and(eq(opsAgentActions.tenantId, tenantId), eq(opsAgentActions.verifyStatus, 'fallo'), sql`${opsAgentActions.verifiedAt} >= ${since}`));
+    .where(and(eq(opsAgentActions.tenantId, tenantId), eq(opsAgentActions.verifyStatus, 'fallo'), gte(opsAgentActions.verifiedAt, since)));
   return Number(r?.n ?? 0);
 }

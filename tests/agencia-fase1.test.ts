@@ -378,6 +378,13 @@ describe('aprobaciones delegadas (base de datos)', () => {
     pending.delete('gone-1');
   });
 
+  it('simulación del mes: las comprobaciones fallidas se cuentan en la base sin error (alarma agencia_verificacion)', async () => {
+    const { verifyFailuresSince } = await import('@/lib/operaciones/verify');
+    await db.insert(opsAgentActions).values({ tenantId: T, kind: 'agent_tool', status: 'auto', autonomy: 'autonomo', summary: 's', proposal: {}, dedupeKey: 'agf1:vf', tool: 'mover_fecha', agentKey: 'principal', verifyStatus: 'fallo', verifiedAt: new Date() });
+    expect(await verifyFailuresSince(T, new Date(Date.now() - 3600_000))).toBe(1);
+    await db.delete(opsAgentActions).where(eq(opsAgentActions.tenantId, T));
+  });
+
   it('la estadística de la escalera no cuenta lo aprobado por un delegado (M2)', async () => {
     await db.insert(opsAgentActions).values([
       { tenantId: T, kind: 'agent_tool', status: 'aprobado', autonomy: 'aprobacion', summary: 's', proposal: {}, dedupeKey: 'agf1:1', tool: 'mover_fecha', agentKey: 'principal', decidedHow: 'delegado' },
