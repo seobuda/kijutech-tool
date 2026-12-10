@@ -10,6 +10,7 @@ import { getOwnerTimezone, getScheduleMap, scheduleOrDefault } from '@/lib/opera
 import { getAuto } from '@/lib/operaciones/automations';
 import { getWorkerState } from '@/lib/operaciones/telegram-worker';
 import { TelegramAjustes, type TelegramView } from '../ajustes/telegram-ajustes';
+import { canTouchOwner } from '@/lib/operaciones/owner-guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,6 +34,8 @@ export default async function TelegramPage() {
     : [];
   const worker = getWorkerState();
   const schedules = await getScheduleMap(user.tenantId);
+  // A2 (auditoría 11 dic): el enlace de vinculación del dueño solo lo ve el propio dueño o un super_admin.
+  const seesOwnerLink = await canTouchOwner(user);
 
   const telegram: TelegramView = {
     hasBot: Boolean(tgCfg),
@@ -53,7 +56,7 @@ export default async function TelegramPage() {
       isOwner: owner?.id === m.id,
       linked: m.telegramChatId !== null,
       telegramUsername: m.telegramUsername,
-      linkUrl: linkUrl(tgCfg?.botUsername ?? null, m.linkCode),
+      linkUrl: owner?.id === m.id && !seesOwnerLink ? null : linkUrl(tgCfg?.botUsername ?? null, m.linkCode),
       timezone: scheduleOrDefault(schedules, m.clickupUserId).timezone,
       workStart: scheduleOrDefault(schedules, m.clickupUserId).workStart,
       dailyEnabled: m.dailyEnabled

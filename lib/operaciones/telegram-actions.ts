@@ -23,6 +23,7 @@ import {
 } from '@/lib/operaciones/notifications';
 import { publicError } from '@/lib/errors';
 import { logEvent } from '@/lib/operaciones/events';
+import { guardOwnerOp, ownerClickupId } from '@/lib/operaciones/owner-guard';
 
 type Ok<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -167,6 +168,11 @@ export async function saveMemberSettings(input: {
 export async function regenerateLinkCode(clickupUserId: string): Promise<Ok> {
   try {
     const user = await requireUser('admin');
+    // A2 (auditoría 11 dic): con el enlace del dueño, otro admin vincularía SU chat como si fuera el dueño.
+    if (clickupUserId === (await ownerClickupId(user.tenantId))) {
+      const denied = await guardOwnerOp(user, 'telegram_enlace', { clickupUserId });
+      if (denied) return { ok: false, error: denied };
+    }
     await db
       .update(opsTelegramMembers)
       .set({ linkCode: newLinkCode(), updatedAt: new Date() })
@@ -186,6 +192,10 @@ export async function regenerateLinkCode(clickupUserId: string): Promise<Ok> {
 export async function unlinkMember(clickupUserId: string): Promise<Ok> {
   try {
     const user = await requireUser('admin');
+    if (clickupUserId === (await ownerClickupId(user.tenantId))) {
+      const denied = await guardOwnerOp(user, 'telegram_desvincular', { clickupUserId });
+      if (denied) return { ok: false, error: denied };
+    }
     await db
       .update(opsTelegramMembers)
       .set({ telegramChatId: null, telegramUsername: null, linkedAt: null, updatedAt: new Date() })

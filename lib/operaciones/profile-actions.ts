@@ -22,6 +22,7 @@ import {
   type WorkTypeRole
 } from '@/lib/operaciones/team-profiles';
 import { publicError } from '@/lib/errors';
+import { guardOwnerOp, ownerClickupId as getOwnerClickupId } from '@/lib/operaciones/owner-guard';
 
 type Ok<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -32,6 +33,18 @@ const fail = (e: unknown, fallback: string): { ok: false; error: string } => ({
 
 async function requireManager(permission: Permission = 'edit') {
   return requirePermission(permission);
+}
+
+// ¿Es la ficha del dueño (la del miembro de ClickUp dueño del token)? No se exporta: este archivo es 'use server'.
+async function isOwnerProfile(tenantId: string, profileId: string): Promise<boolean> {
+  const owner = await getOwnerClickupId(tenantId);
+  if (!owner) return false;
+  const [p] = await db
+    .select({ clickupUserId: opsTeamProfiles.clickupUserId })
+    .from(opsTeamProfiles)
+    .where(and(eq(opsTeamProfiles.id, profileId), eq(opsTeamProfiles.tenantId, tenantId)))
+    .limit(1);
+  return p?.clickupUserId === owner;
 }
 
 const refresh = () => {
@@ -111,6 +124,11 @@ export async function saveProfile(input: ProfileInput): Promise<Ok<{ id: string 
     const changesMember = input.id ? (current?.clickupUserId ?? null) !== clickupUserId : Boolean(clickupUserId && clickupUserId === ownerClickupId);
     if (changesMember && !(await checkPermission('admin')).ok) {
       return { ok: false, error: 'Cambiar el miembro de ClickUp de una ficha es de administración: pídeselo a Enric.' };
+    }
+    // A2 (auditoría 11 dic): quitar el miembro del dueño de su ficha o ponérselo a otra exige ser el dueño o super_admin.
+    if (changesMember && ownerClickupId && (clickupUserId === ownerClickupId || (current?.clickupUserId ?? null) === ownerClickupId)) {
+      const denied = await guardOwnerOp(user, 'ficha_miembro_clickup', { profileId: input.id, from: current?.clickupUserId ?? null, to: clickupUserId });
+      if (denied) return { ok: false, error: denied };
     }
 
     const validKeys = new Set(
@@ -232,6 +250,11 @@ export async function setProfileWebUser(profileId: string, userId: number | null
         .limit(1);
       if (dup) return { ok: false, error: `Ese usuario ya está enlazado a la ficha de ${dup.name}` };
     }
+    // A2 (auditoría 11 dic): el usuario enlazado a la ficha del dueño ES el dueño (isInboxOwner).
+    if (await isOwnerProfile(user.tenantId, parsed.data.profileId)) {
+      const denied = await guardOwnerOp(user, 'ficha_usuario_web', { profileId: parsed.data.profileId, to: parsed.data.userId });
+      if (denied) return { ok: false, error: denied };
+    }
     const [row] = await db
       .update(opsTeamProfiles)
       .set({ userId: parsed.data.userId, updatedAt: new Date() })
@@ -248,6 +271,10 @@ export async function setProfileWebUser(profileId: string, userId: number | null
 export async function deleteProfile(id: string): Promise<Ok> {
   try {
     const user = await requireManager('admin');
+    if (await isOwnerProfile(user.tenantId, id)) {
+      const denied = await guardOwnerOp(user, 'ficha_borrar', { profileId: id });
+      if (denied) return { ok: false, error: denied };
+    }
     await db.delete(opsTeamProfiles).where(and(eq(opsTeamProfiles.id, id), eq(opsTeamProfiles.tenantId, user.tenantId)));
     refresh();
     return { ok: true };
