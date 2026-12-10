@@ -113,7 +113,8 @@ export async function prepareRequestWithAI(input: {
 // ---------------------------------------------------------------------------
 
 const createSchema = z.object({
-  listId: z.string().min(1, 'Elige una lista de destino'),
+  // M5 (auditoría 11 dic): el id va dentro de la ruta de la API de ClickUp (/list/${id}/task): solo dígitos.
+  listId: z.string().regex(/^\d{1,20}$/, 'Elige una lista de destino'),
   listName: z.string().default(''),
   title: z.string().trim().min(1, 'El título es obligatorio').max(500),
   request: z.string().trim().min(1, 'La petición es obligatoria'),
@@ -143,6 +144,9 @@ export async function createRequest(
   const parsed = createSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, error: parsed.error.errors[0].message };
   const d = parsed.data;
+  // M5: y además tiene que ser una lista real de la caché de ClickUp de la cuenta (como `sendNoteRequests`).
+  const structure = await getStructure(user.tenantId);
+  if (!structure.spaces.some((s) => s.lists.some((l) => l.id === d.listId))) return { ok: false, error: 'Esa lista no está entre las de ClickUp de la cuenta' };
 
   // 1) Se guarda SIEMPRE primero, como pendiente_clickup.
   const [row] = await db
@@ -159,7 +163,7 @@ export async function createRequest(
       assigneeName: d.assigneeName,
       dueDate: d.dueDate,
       priority: d.priority,
-      ...validClient(await getStructure(user.tenantId), d.listId, d.clientOptionId),
+      ...validClient(structure, d.listId, d.clientOptionId),
       workTypeKey: await validWorkTypeKey(user.tenantId, d.workTypeKey),
       reviewerKey: d.requiresReview ? 'owner' : null,
       status: 'pendiente_clickup'
