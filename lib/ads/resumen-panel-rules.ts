@@ -213,7 +213,7 @@ export function campaignChanges(camps: PanelCampaign[], opts: { compare: boolean
 
 // --- Cambios en la cuenta ------------------------------------------------------------------------------------------------
 
-/** Total de cambios y los `n` tipos principales, con el rótulo de Revisión («presupuesto · cambiado»). */
+/** Total de cambios y los `n` tipos principales, con el rótulo de Revisión («Cambio en presupuesto»). */
 export function changeSummary(groups: PanelChangeGroup[], n = 3): { total: number; top: { label: string; n: number; pct: number }[]; others: number } {
   const byLabel = new Map<string, number>();
   for (const g of groups) {

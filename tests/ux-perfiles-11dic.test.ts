@@ -123,7 +123,7 @@ describe('H-04: colores de estado con contraste AA en el tema claro', () => {
 describe('H-02, H-05, H-06: maquetación de Ads y Proyectos', () => {
   it('H-02: el contenedor con scroll de la Cartera es relative (los sr-only absolutos no escapan)', () => {
     // Tanda 2: además con altura máxima y scroll propio, para que la barra horizontal quede a la vista.
-    expect(src(`${ADS}/cartera/cartera-table.tsx`)).toMatch(/role="region" aria-label="[^"]+" tabIndex=\{0\} className="relative max-h-\[75dvh\] overflow-auto/);
+    expect(src(`${ADS}/cartera/cartera-table.tsx`)).toMatch(/role="region" aria-label="[^"]+" tabIndex=\{0\} className="relative max-h-\[65dvh\] overflow-auto/);
   });
   it('H-05: «Abrir el hallazgo» y «Ver estos datos» miden al menos 24 px de alto', () => {
     const card = src(`${ADS}/finding-card.tsx`);
@@ -263,7 +263,7 @@ describe('H-07: el cambio ajeno en castellano y con «anterior → nuevo»', () 
     expect(l).toMatch(/: estado, ahora en pausa$/);
   });
   it('el glosario traduce tipos y campos; lo desconocido de campo devuelve null', () => {
-    expect(changeLabel('campaign_budget', 'update')).toBe('presupuesto · cambiado');
+    expect(changeLabel('campaign_budget', 'update')).toBe('Cambio en presupuesto');
     expect(changeFieldLabel('campaign.status')).toBe('estado');
     expect(changeFieldLabel('amountMicros')).toBe('presupuesto diario');
     expect(changeFieldLabel('xyz_nada')).toBeNull();

@@ -140,7 +140,7 @@ describe('Ads · panel de la cuenta · reglas puras', () => {
       { resourceType: null, operation: null, n: 0 }
     ]);
     expect(s.total).toBe(12);
-    expect(s.top.map((t) => t.label)).toEqual(['presupuesto · cambiado', 'anuncio · creado', 'palabra clave o segmentación del grupo · quitado']);
+    expect(s.top.map((t) => t.label)).toEqual(['Cambio en presupuesto', 'Alta de anuncio', 'Baja de palabra clave o segmentación del grupo']);
     expect(s.top[0]).toMatchObject({ n: 6, pct: 50 });
     expect(s.others).toBe(1);
     expect(changeSummary([])).toEqual({ total: 0, top: [], others: 0 });
@@ -476,7 +476,7 @@ describe('Ads · panel de la cuenta · tarjetas', () => {
     expect(t).toMatch(/Impresiones\s+\+33 %\s+· pesa/);
     expect(t).toMatch(/CTR\s+−0,1 p\.\s+· dentro de lo normal/);
     expect(t).toContain('9 cambios en 30 días');
-    expect(t).toContain('presupuesto · cambiado');
+    expect(t).toContain('Cambio en presupuesto');
     expect(t).toContain('7 de 13 controles bien');
     expect(t).toContain('2 a corregir');
     expect(t).toContain('Seguimiento de conversiones: Hay dos acciones principales que cuentan lo mismo');

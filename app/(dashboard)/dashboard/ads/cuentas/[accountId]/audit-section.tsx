@@ -16,7 +16,7 @@ import { confirmAdsFichaFactAction, markAdsAuditReadAction, respondAdsAuditItemA
 import { AUDIT_DATA_LABEL, AUDIT_RESPONSES, AUDIT_RESPONSE_LABEL, AUDIT_RESPONSE_NEEDS_REASON, AUDIT_STATUS_LABEL, TANDA_LABEL, type AuditResponse } from '@/lib/ads/audit-labels';
 import type { AuditItemView, AuditView } from '@/lib/ads/audit-views';
 import { day, money } from '@/lib/ads/format';
-import { riskLabel, UNCHECKED } from '@/lib/ads/glossary';
+import { humanizeStoredChange, riskLabel, UNCHECKED } from '@/lib/ads/glossary';
 
 type Msg = { ok: boolean; text: string } | null;
 const fmtDay = (iso: string | null) => day(iso, { year: true });
@@ -132,7 +132,7 @@ function ItemCard({ i, canEdit, compact = false }: { i: AuditItemView; canEdit: 
           {i.regressedAt && i.status === 'mal' && (
             <p className="rounded-lg bg-destructive-soft px-3 py-2 text-xs text-destructive">
               Estaba bien y volvió el {fmtDay(i.regressedAt)}
-              {i.regressionCount > 1 ? ` (${i.regressionCount} veces)` : ''}. {i.regressionCause}
+              {i.regressionCount > 1 ? ` (${i.regressionCount} veces)` : ''}. {i.regressionCause ? humanizeStoredChange(i.regressionCause) : null}
             </p>
           )}
           {i.fixedAt && i.status === 'bien' && <p className="text-xs text-success">Corregido el {fmtDay(i.fixedAt)} (lo vio la vigilancia diaria).</p>}

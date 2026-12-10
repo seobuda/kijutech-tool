@@ -8,7 +8,7 @@
 // (cero frente a «sin dato», §3.1): si no, la regla NO afirma nada. Todo va en la moneda de la cuenta.
 import { addDays, CORE_SOURCES, daysBetween, SOURCE_LABEL, type AdsSource, type SourceHealth } from '@/lib/ads/rules';
 import { SHARE_FLOOR } from '@/lib/ads/share';
-import { CHANGE_STATUS, changeFieldKey, changeFieldLabel, changeResourceLabel, changeRowText } from '@/lib/ads/glossary';
+import { CHANGE_STATUS, changeFieldKey, changeFieldLabel, changeLabel, changeRowText } from '@/lib/ads/glossary';
 import { day as dayEs, money as moneyEs } from '@/lib/ads/format';
 
 // --- Tipos ------------------------------------------------------------------------------------------------------------
@@ -460,14 +460,15 @@ export const STATUS_CHANGE_DAYS = 6;
 /** D4-4: la «parada» con un cambio propio reciente va al parte, con confianza media, y cita el cambio. */
 function softenForOwnChange(f: FindingDraft, ch: ChangeIn | null, changeDayOf: (d: Date) => string): FindingDraft {
   if (!ch) return f;
-  // Tanda 2: en castellano («presupuesto · cambiado (presupuesto diario)»), nunca «CAMPAIGN_BUDGET (amount_micros)».
+  // Tanda 2: en castellano y con la fecha corta («El 23 nov … : cambio en campaña (estrategia de puja)»), nunca
+  // «CAMPAIGN (bidding_strategy_type)».
   const what = changeRowText(ch.resourceType ?? 'CAMPAIGN', ch.operation, ch.changedFields);
   return {
     ...f,
     channel: 'parte',
     severity: 'media',
     confidence: 'media',
-    lines: [...f.lines, `El ${changeDayOf(ch.changeAt)} ${ch.userEmail ?? 'la agencia'} hizo un cambio que puede explicarlo: ${what}. Va en el parte, no como aviso urgente.`],
+    lines: [...f.lines, `El ${dayEs(changeDayOf(ch.changeAt))} ${ch.userEmail ?? 'la agencia'} hizo un cambio que puede explicarlo: ${what.charAt(0).toLowerCase()}${what.slice(1)}. Va en el parte, no como aviso urgente.`],
     data: { ...f.data, ownChange: { day: changeDayOf(ch.changeAt), by: ch.userEmail, resourceType: ch.resourceType, fields: ch.changedFields.slice(0, 5) } }
   };
 }
@@ -2183,9 +2184,8 @@ function changeValueText(key: string, v: unknown, currency: string | null): stri
  */
 export function foreignChangeLine(ch: ChangeIn, day: string, campaignName: string | null, currency: string | null): string {
   // Sustantivo de la operación delante (sin concordancia de género) y el tipo del glosario; lo desconocido, genérico.
-  const op = (ch.operation ?? '').toUpperCase();
-  const what = op === 'CREATE' ? 'Alta de' : op === 'REMOVE' ? 'Baja de' : 'Cambio en';
-  const head = `${dayEs(day)} · ${what} ${changeResourceLabel(ch.resourceType)}${campaignName ? ` en ${campaignName}` : ''}`;
+  // Tanda 2: el mismo rótulo que el resto del historial (`changeLabel`: «Cambio en presupuesto», «Alta de anuncio»).
+  const head = `${dayEs(day)} · ${changeLabel(ch.resourceType, ch.operation)}${campaignName ? ` en ${campaignName}` : ''}`;
   const isBudget = (ch.resourceType ?? '').toUpperCase() === 'CAMPAIGN_BUDGET';
   const fields = ch.changedFields.length ? ch.changedFields : isBudget && (ch.operation ?? '').toUpperCase() === 'UPDATE' ? ['amount_micros'] : [];
   const parts: string[] = [];

@@ -15,6 +15,7 @@ import { PLAN_RESPONSES, PLAN_RESPONSE_LABEL, PLAN_RESPONSE_NEEDS_REASON, type P
 import type { PlanItemView, PlanView } from '@/lib/ads/plan-views';
 import { SECTOR_OPTIONS, sectorKeyFromText, sectorLabel } from '@/lib/ads/sector-options';
 import { money } from '@/lib/ads/format';
+import { humanizeStoredChange } from '@/lib/ads/glossary';
 
 type Msg = { ok: boolean; text: string } | null;
 
@@ -173,7 +174,7 @@ export function ItemCard({ i, canEdit, compact = false }: { i: PlanItemView; can
             </div>
           )}
           {i.responseReason && <p className="text-xs text-muted-foreground">Motivo: {i.responseReason}{i.respondedBy ? ` (${i.respondedBy})` : ''}</p>}
-          {i.appliedEvent && <p className="text-xs text-muted-foreground">Aplicado: {i.appliedEvent}.</p>}
+          {i.appliedEvent && <p className="text-xs text-muted-foreground">Aplicado: {humanizeStoredChange(i.appliedEvent)}.</p>}
           {canEdit && i.status !== 'bien' && i.status !== 'apagada' && i.status !== 'no_comprobado' && i.kind !== 'evidencia' && <Responses i={i} />}
           {canEdit && i.kind === 'evidencia' && i.status === 'mal' && <Responses i={i} />}
         </div>

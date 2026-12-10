@@ -148,16 +148,26 @@ const CHANGE_RESOURCE: Record<string, string> = {
   CAMPAIGN_ASSET_SET: 'conjunto de recursos de la campaña',
   UNKNOWN: 'otro elemento'
 };
-const CHANGE_OPERATION: Record<string, string> = { CREATE: 'creado', UPDATE: 'cambiado', REMOVE: 'quitado' };
+const CHANGE_OPERATION: Record<string, string> = { CREATE: 'Alta de', UPDATE: 'Cambio en', REMOVE: 'Baja de' };
 
 /**
- * «presupuesto · cambiado» para una fila del historial de cambios. Un tipo desconocido sale como «otro elemento» y una
- * operación desconocida no se pinta (tanda 2: antes salían en minúsculas, p. ej. «shared set», que sigue siendo la API).
+ * «Cambio en presupuesto», «Alta de anuncio», «Baja de campaña» para una fila del historial de cambios. Tanda 2: el
+ * sustantivo va delante (antes «campaña · cambiado», con el participio sin concordar) y es la misma forma que la línea
+ * del cambio ajeno (`foreignChangeLine`). Un tipo desconocido o ausente sale como «otro elemento» y una operación
+ * desconocida como «Cambio en»: nunca el nombre de la API.
  */
 export function changeLabel(resourceType: string | null | undefined, operation: string | null | undefined): string {
-  const r = resourceType ? changeResourceLabel(resourceType) : 'cambio';
-  const o = operation ? (CHANGE_OPERATION[operation.toUpperCase()] ?? null) : null;
-  return o ? `${r} · ${o}` : r;
+  const noun = (operation && CHANGE_OPERATION[operation.toUpperCase()]) || 'Cambio en';
+  return `${noun} ${changeResourceLabel(resourceType)}`;
+}
+
+/**
+ * Tanda 2: textos del historial que se guardaron en la base antes de traducirse (el «Aplicado:» de Planificación y la
+ * causa de la auditoría, p. ej. «CAMPAIGN_BUDGET de x@…» o «x cambió CAMPAIGN el …»). Al pintarlos, cada tipo de la API
+ * conocido se cambia por su nombre; el resto del texto no se toca.
+ */
+export function humanizeStoredChange(text: string): string {
+  return text.replace(/\b[A-Z]+(?:_[A-Z]+)+\b|\b(?:CAMPAIGN|ASSET|FEED|AD)\b/g, (m) => CHANGE_RESOURCE[m] ?? m);
 }
 
 /**
@@ -178,7 +188,7 @@ export function changeFieldsText(fields: readonly string[], max = 3): string {
   return shown.length ? `${shown.join('; ')}${more > 0 ? ` y ${more} más` : ''}` : '';
 }
 
-/** Tanda 2: una fila del historial en una frase: «presupuesto · cambiado (presupuesto diario)». */
+/** Tanda 2: una fila del historial en una frase: «Cambio en presupuesto (presupuesto diario)». */
 export function changeRowText(resourceType: string | null | undefined, operation: string | null | undefined, fields: readonly string[], max = 3): string {
   const f = changeFieldsText(fields, max);
   return `${changeLabel(resourceType, operation)}${f ? ` (${f})` : ''}`;
