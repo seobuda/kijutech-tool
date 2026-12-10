@@ -1747,6 +1747,8 @@ export const opsTelegramPending = pgTable('ops_telegram_pending', {
   cleanupItemId: uuid('cleanup_item_id').references(() => opsCleanupItems.id, { onDelete: 'cascade' }),
   // Motor de acciones: Enric está escribiendo la corrección de una propuesta (p. ej. una respuesta de correo).
   agentActionId: uuid('agent_action_id').references((): AnyPgColumn => opsAgentActions.id, { onDelete: 'cascade' }),
+  // Agencia (0103): el aprobador delegado está escribiendo el motivo de un rechazo (botón «📝 Con motivo»).
+  approvalAssignmentId: uuid('approval_assignment_id').references((): AnyPgColumn => opsApprovalAssignments.id, { onDelete: 'cascade' }),
   expiresAt: timestamp('expires_at').notNull(),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 });
@@ -2050,10 +2052,26 @@ export const opsAgentActions = pgTable(
     error: varchar('error', { length: 500 }),
     dedupeKey: varchar('dedupe_key', { length: 200 }).notNull(),
     createdAt: timestamp('created_at').notNull().defaultNow(),
+    // Agencia autónoma, fase 1 (0103, 11 dic 2026): herramienta, agente y clase de cada acción; quién decidió (M2: solo lo
+    // del dueño cuenta para la escalera de confianza); motivo; verificación tras actuar y reversión.
+    tool: varchar('tool', { length: 64 }),
+    agentKey: varchar('agent_key', { length: 40 }),
+    actionClass: varchar('action_class', { length: 10 }),
+    decisionNote: text('decision_note'),
+    decidedHow: varchar('decided_how', { length: 10 }),
+    verifyStatus: varchar('verify_status', { length: 14 }),
+    verifyDetail: varchar('verify_detail', { length: 500 }),
+    verifiedAt: timestamp('verified_at'),
+    revertedAt: timestamp('reverted_at'),
+    revertedByName: varchar('reverted_by_name', { length: 255 }),
   },
   (table) => [
     unique('ops_agent_actions_dedupe_unique').on(table.tenantId, table.dedupeKey),
     index('ops_agent_actions_kind_idx').on(table.tenantId, table.kind, table.createdAt),
+    index('ops_agent_actions_tool_idx').on(table.tenantId, table.tool, table.agentKey, table.createdAt),
+    check('ops_agent_actions_how_check', sql`${table.decidedHow} IS NULL OR ${table.decidedHow} IN ('dueno', 'delegado', 'plazo', 'ia')`),
+    check('ops_agent_actions_verify_check', sql`${table.verifyStatus} IS NULL OR ${table.verifyStatus} IN ('pendiente', 'ok', 'fallo', 'sin_comprobar')`),
+    check('ops_agent_actions_class_check', sql`${table.actionClass} IS NULL OR ${table.actionClass} IN ('leer', 'preparar', 'interno', 'enviar', 'gastar', 'publicar', 'borrar', 'nunca')`),
     check('ops_agent_actions_kind_check', sql`${table.kind} IN ('blocker_answer', 'note_conversion', 'email_reply', 'agent_tool')`),
     check(
       'ops_agent_actions_status_check',
@@ -2258,6 +2276,84 @@ export const opsHealthIncidents = pgTable(
 );
 
 export type OpsHealthIncident = typeof opsHealthIncidents.$inferSelect;
+
+// Agencia autónoma, fase 1 (0103, 11 dic 2026; docs/DISENO-AGENCIA-AUTONOMA.md §3.1): quién aprueba cada fuente (reglas)
+// y a quién le toca ahora cada elemento pendiente (asignaciones). Las colas de cada módulo siguen siendo la verdad: aquí
+// solo se guarda «quién, etapa, plazo y qué pasa al vencer». Sin reglas, todo sigue yendo al dueño como antes.
+export const opsApprovalPolicies = pgTable(
+  'ops_approval_policies',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    sourceKey: varchar('source_key', { length: 40 }).notNull(),
+    // '*', 'cliente:<uuid>' o 'herramienta:<nombre>' (gana la más concreta).
+    scopeKey: varchar('scope_key', { length: 120 }).notNull().default('*'),
+    // [{ type: 'persona', key: <miembro de ClickUp>, name, hours }]; el dueño es siempre la última etapa implícita.
+    stages: jsonb('stages').notNull().default([]),
+    defaultAction: varchar('default_action', { length: 10 }).notNull().default('escalar'),
+    enabled: boolean('enabled').notNull().default(true),
+    updatedBy: integer('updated_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  },
+  (table) => [
+    unique('ops_approval_policies_scope_unique').on(table.tenantId, table.sourceKey, table.scopeKey),
+    check('ops_approval_policies_default_check', sql`${table.defaultAction} IN ('escalar', 'descartar', 'hacer', 'esperar')`),
+  ]
+);
+
+export const opsApprovalAssignments = pgTable(
+  'ops_approval_assignments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    sourceKey: varchar('source_key', { length: 40 }).notNull(),
+    itemId: varchar('item_id', { length: 64 }).notNull(),
+    policyId: uuid('policy_id').references(() => opsApprovalPolicies.id, { onDelete: 'set null' }),
+    title: varchar('title', { length: 300 }).notNull().default(''),
+    actionClass: varchar('action_class', { length: 10 }).notNull(),
+    stage: integer('stage').notNull().default(0),
+    assigneeType: varchar('assignee_type', { length: 8 }).notNull(),
+    assigneeKey: varchar('assignee_key', { length: 60 }),
+    assigneeName: varchar('assignee_name', { length: 255 }),
+    dueAt: timestamp('due_at'),
+    // M5: mientras alguien escribe el motivo de un rechazo, el plazo no corre.
+    pausedUntil: timestamp('paused_until'),
+    defaultAction: varchar('default_action', { length: 10 }).notNull(),
+    status: varchar('status', { length: 10 }).notNull().default('abierta'),
+    decision: varchar('decision', { length: 10 }),
+    decidedByName: varchar('decided_by_name', { length: 255 }),
+    decidedVia: varchar('decided_via', { length: 10 }),
+    note: text('note'),
+    history: jsonb('history').notNull().default([]),
+    notifiedAt: timestamp('notified_at'),
+    closedAt: timestamp('closed_at'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  },
+  (table) => [
+    // M5: único PARCIAL (solo las abiertas): algo que se reabre puede volver a asignarse.
+    uniqueIndex('ops_approval_assignments_open_unique')
+      .on(table.tenantId, table.sourceKey, table.itemId)
+      .where(sql`${table.status} = 'abierta'`),
+    index('ops_approval_assignments_due_idx').on(table.tenantId, table.status, table.dueAt),
+    index('ops_approval_assignments_assignee_idx').on(table.tenantId, table.assigneeKey, table.status),
+    index('ops_approval_assignments_item_idx').on(table.tenantId, table.sourceKey, table.itemId, table.createdAt),
+    check('ops_approval_assignments_class_check', sql`${table.actionClass} IN ('leer', 'preparar', 'interno', 'enviar', 'gastar', 'publicar', 'borrar', 'nunca')`),
+    check('ops_approval_assignments_type_check', sql`${table.assigneeType} IN ('persona', 'ia', 'dueno')`),
+    check('ops_approval_assignments_default_check', sql`${table.defaultAction} IN ('escalar', 'descartar', 'hacer', 'esperar')`),
+    check('ops_approval_assignments_status_check', sql`${table.status} IN ('abierta', 'decidida', 'vencida', 'cerrada', 'error')`),
+    check('ops_approval_assignments_decision_check', sql`${table.decision} IS NULL OR ${table.decision} IN ('aprobar', 'rechazar', 'escalar')`),
+    check('ops_approval_assignments_via_check', sql`${table.decidedVia} IS NULL OR ${table.decidedVia} IN ('telegram', 'panel', 'plazo', 'ia', 'fuera')`),
+  ]
+);
+
+export type OpsApprovalPolicy = typeof opsApprovalPolicies.$inferSelect;
+export type OpsApprovalAssignment = typeof opsApprovalAssignments.$inferSelect;
 
 // Jornada real (paso 5A): cada registro de la jornada de una persona (entrada, descanso, comida, salida
 // urgente, vuelta, salida, ausencia). El estado del día se calcula a partir de estos registros

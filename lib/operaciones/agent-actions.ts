@@ -95,6 +95,8 @@ export async function recordAction(input: {
   decidedByName?: string | null;
   decidedVia?: 'telegram' | 'panel' | 'agente' | null;
   dedupeKey: string;
+  /** Agencia, fase 1 (0103): herramienta, agente, clase y verificación (columnas nuevas, anulables). */
+  extra?: Partial<Pick<OpsAgentAction, 'tool' | 'agentKey' | 'actionClass' | 'verifyStatus' | 'verifyDetail' | 'verifiedAt' | 'decidedHow'>>;
 }): Promise<OpsAgentAction | null> {
   const decided = input.status !== 'propuesto' && input.status !== 'sombra';
   const [row] = await db
@@ -115,7 +117,8 @@ export async function recordAction(input: {
       decidedVia: input.decidedVia ?? null,
       decidedAt: decided ? new Date() : null,
       executedAt: input.status === 'auto' || input.status === 'aprobado' || input.status === 'corregido' ? new Date() : null,
-      dedupeKey: input.dedupeKey
+      dedupeKey: input.dedupeKey,
+      ...(input.extra ?? {})
     })
     .onConflictDoNothing()
     .returning();
@@ -152,7 +155,16 @@ export async function getOpenActionForBlocker(tenantId: string, blockerId: strin
 export async function decideAction(
   tenantId: string,
   id: string,
-  decision: { status: 'aprobado' | 'corregido' | 'rechazado'; via: 'telegram' | 'panel'; byName: string; final?: unknown }
+  decision: {
+    status: 'aprobado' | 'corregido' | 'rechazado';
+    /** 'agente' = lo decidió el plazo vencido (agencia, fase 1; el CHECK de decided_via ya lo admite). */
+    via: 'telegram' | 'panel' | 'agente';
+    byName: string;
+    final?: unknown;
+    /** M2: quién decidió (sin él, NULL = el dueño, como siempre). */
+    how?: 'dueno' | 'delegado' | 'plazo';
+    note?: string | null;
+  }
 ): Promise<OpsAgentAction | null> {
   const [current] = await db
     .select({ status: opsAgentActions.status })
@@ -172,7 +184,9 @@ export async function decideAction(
       decidedByName: decision.byName,
       decidedVia: decision.via,
       decidedAt: new Date(),
-      executedAt: decision.status === 'rechazado' ? null : new Date()
+      executedAt: decision.status === 'rechazado' ? null : new Date(),
+      ...(decision.how ? { decidedHow: decision.how } : {}),
+      ...(decision.note ? { decisionNote: decision.note.slice(0, 2000) } : {})
     })
     .where(
       and(

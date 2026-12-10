@@ -7,7 +7,9 @@ import { z } from 'zod';
 import { requirePermission } from '@/lib/auth/permissions';
 import { publicError } from '@/lib/errors';
 import { decideAgentTool, setToolAutonomy } from '@/lib/operaciones/agent-capabilities';
-import { requireInboxOwner } from '@/lib/operaciones/inbox-owner';
+import { isInboxOwner, requireInboxOwner } from '@/lib/operaciones/inbox-owner';
+import { autonomyAllowed, classOfTool, CLASS_POLICY } from '@/lib/core/action-classes';
+import { getTool } from '@/lib/core/capabilities';
 import { closeDecidedNotice } from '@/lib/operaciones/notifications';
 import { logEvent } from '@/lib/operaciones/events';
 
@@ -17,7 +19,14 @@ export async function setToolAutonomyAction(tool: string, level: string): Promis
     const t = z.string().regex(/^[a-z][a-z0-9_]{1,63}$/).safeParse(tool);
     const l = z.enum(['sombra', 'aprobacion', 'autonomo']).safeParse(level);
     if (!t.success || !l.success) return { ok: false, error: 'Datos no válidos' };
-    await setToolAutonomy(user.tenantId, t.data, l.data);
+    // Agencia, fase 1 (M3): solo herramientas de cambio registradas, con el tope de su clase, y subir a «autónomo» solo
+    // lo puede hacer quien lleva las operaciones (un admin cualquiera puede bajar, nunca subir a autónomo).
+    const def = getTool(t.data);
+    if (!def || def.risk !== 'cambio') return { ok: false, error: 'Esa herramienta no existe.' };
+    const cls = classOfTool(def);
+    if (!autonomyAllowed(cls, l.data)) return { ok: false, error: `Esta acción (${CLASS_POLICY[cls].label}) siempre necesita una persona: no puede ser autónoma.` };
+    if (l.data === 'autonomo' && !(await isInboxOwner(user))) return { ok: false, error: 'Solo quien lleva las operaciones puede dejar una herramienta en autónomo.' };
+    await setToolAutonomy(user.tenantId, t.data, l.data, cls);
     await logEvent(user.tenantId, { actor: { clickupUserId: null, name: user.name || user.email }, type: 'autonomia', payload: { kind: 'agent_tool', tool: t.data, to: l.data, via: 'web' } });
     revalidatePath('/dashboard/agentes');
     return { ok: true };

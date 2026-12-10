@@ -8,6 +8,7 @@
 // La conexión entre módulos se hace al arrancar en lib/app-wiring.ts (capa de aplicación, no es un módulo).
 // Se guarda en globalThis porque Next.js puede cargar este archivo en varios paquetes dentro del mismo proceso.
 // Este archivo no importa nada de ningún módulo.
+import type { ActionClass } from '@/lib/core/action-classes';
 
 export type ToolRisk = 'lectura' | 'cambio';
 export type ChannelKind = 'telegram' | 'email' | 'web' | 'job';
@@ -47,6 +48,11 @@ export type ToolResult = {
    * así llega un solo mensaje con la frase del agente, la propuesta y sus botones, en vez de dos.
    */
   card?: { html: string; buttons: OutboundButton[][] };
+  /**
+   * Qué se creó o encoló (agencia, fase 1, 11 dic 2026): lo usa la verificación tras actuar para comprobar el estado
+   * real sin preguntar a ClickUp. Una acción puede crear varias cosas (p. ej. varios encargos), por eso es una lista.
+   */
+  refs?: { kind: string; id: string }[];
 };
 
 export type JsonSchema = { type: 'object'; properties: Record<string, unknown>; required?: string[]; additionalProperties?: boolean };
@@ -61,6 +67,13 @@ export type AgentTool = {
   /** Si existe y devuelve false, la herramienta no se ofrece (p. ej. integración sin conectar). */
   available?: (tenantId: string) => Promise<boolean>;
   run: (ctx: ToolContext, input: Record<string, unknown>) => Promise<ToolResult>;
+  /**
+   * Clase de acción (agencia, fase 1; lib/core/action-classes.ts). Toda herramienta de cambio la declara; «nunca» no se
+   * ofrece a ningún agente. Sin ella, una herramienta de cambio cuenta como «enviar» (lo más estricto).
+   */
+  actionClass?: ActionClass;
+  /** G3: clase según los datos de la acción concreta (p. ej. quitar contactos = «borrar»). Gana la más estricta. */
+  classify?: (data: Record<string, unknown>) => ActionClass | null;
 };
 
 export type InboundMessage = {
@@ -190,6 +203,8 @@ export async function availableTools(tenantId: string, allowed: string[]): Promi
   for (const name of allowed) {
     const t = getTool(name);
     if (!t) continue;
+    // Lista de «nunca» (agencia, fase 1): una herramienta con esa clase no se ofrece a ningún agente.
+    if (t.actionClass === 'nunca') continue;
     if (t.available && !(await t.available(tenantId).catch(() => false))) continue;
     out.push(t);
   }
@@ -1006,4 +1021,142 @@ export async function smokeRoutes(simTenantId: string): Promise<{ routes: string
     }
   }
   return { routes, errors };
+}
+
+// --- Agencia autónoma, fase 1 (11 dic 2026; docs/DISENO-AGENCIA-AUTONOMA.md §0.2 y «Auditoría») ------------------------
+// Registros para que Operaciones (dueño de las aprobaciones, la confianza y las alarmas) trabaje con las colas de otros
+// módulos sin importarlos, y para que otros módulos lean los interruptores de la agencia sin importar Operaciones.
+
+/** Un elemento pendiente de decisión en la cola de un módulo (la cola sigue siendo la verdad). */
+export type ApprovalItem = {
+  sourceKey: string;
+  itemId: string;
+  title: string;
+  /** Texto completo (HTML de Telegram) para el dueño. */
+  summaryHtml: string;
+  /**
+   * M13: resumen reducido para un aprobador delegado (sin datos solo del dueño, como el contrato). Si falta, el delegado
+   * ve solo `title`.
+   */
+  delegateSummaryHtml?: string;
+  clientId: string | null;
+  /** Herramienta que lo originó (para las reglas «herramienta:<nombre>»). */
+  tool?: string | null;
+  /** Área libre para la pantalla (no es un nombre de módulo del núcleo). */
+  area: string;
+  actionClass: ActionClass;
+  createdAt: Date;
+  href: string | null;
+  /** M13: este elemento concreto no se delega (p. ej. una ficha de cliente que puede llevar el contrato). */
+  delegable?: boolean;
+};
+export type ApprovalDecision = {
+  decision: 'aprobar' | 'rechazar';
+  byName: string;
+  via: 'telegram' | 'panel' | 'plazo';
+  /** Quién decidió (M2): el dueño, un aprobador delegado o el plazo vencido. Solo lo del dueño cuenta para la escalera. */
+  how: 'dueno' | 'delegado' | 'plazo';
+  note?: string;
+};
+export type ApprovalSource = {
+  key: string;
+  module: string;
+  label: string;
+  /** M13 y decisiones de Enric: si es false, todo va siempre al dueño (no admite reglas de delegación). */
+  delegable: boolean;
+  /** Clases que pueden tener sus elementos (M3: si alguna es enviar/gastar/publicar/borrar, sus reglas son del dueño). */
+  classes: ActionClass[];
+  listPending(tenantId: string, limit: number): Promise<ApprovalItem[]>;
+  /** Un elemento concreto (si falta, se busca en listPending). */
+  getItem?(tenantId: string, itemId: string): Promise<ApprovalItem | null>;
+  isPending(tenantId: string, itemId: string): Promise<boolean>;
+  /** Decide en la cola de origen. `ok: false` (o una excepción) = la cola sigue pendiente (M5: la asignación pasa a error). */
+  decide(tenantId: string, itemId: string, d: ApprovalDecision): Promise<{ ok: boolean; message: string }>;
+};
+const GAP = globalThis as unknown as {
+  __kijuApprovalSources?: Map<string, ApprovalSource>;
+  __kijuActionVerifiers?: Map<string, ActionVerifier>;
+  __kijuMorningBrief?: MorningBriefProvider | null;
+  __kijuDecisionListeners?: Map<string, (e: DecisionEvent) => Promise<void>>;
+  __kijuSwitchReader?: SwitchReader | null;
+};
+export function registerApprovalSource(s: ApprovalSource): void {
+  if (!/^[a-z]+\.[a-z_]+$/.test(s.key)) throw new Error(`Clave de fuente de aprobación no válida: ${s.key}`);
+  (GAP.__kijuApprovalSources ??= new Map()).set(s.key, s);
+}
+export function approvalSources(): ApprovalSource[] {
+  return [...(GAP.__kijuApprovalSources ?? new Map<string, ApprovalSource>()).values()].sort((a, b) => a.key.localeCompare(b.key));
+}
+export function approvalSource(key: string): ApprovalSource | null {
+  return GAP.__kijuApprovalSources?.get(key) ?? null;
+}
+
+/** Verificación tras actuar: ¿el cambio llegó de verdad? (sin peticiones extra a servicios externos). */
+export type VerifyResult = { status: 'ok' | 'fallo' | 'pendiente'; detail: string };
+export type ActionVerifier = (tenantId: string, data: Record<string, unknown>, refs: { kind: string; id: string }[]) => Promise<VerifyResult>;
+export function registerActionVerifier(tool: string, fn: ActionVerifier): void {
+  (GAP.__kijuActionVerifiers ??= new Map()).set(tool, fn);
+}
+export function actionVerifier(tool: string): ActionVerifier | null {
+  return GAP.__kijuActionVerifiers?.get(tool) ?? null;
+}
+
+/** Bloque priorizado del parte de la mañana (lo da la capa de aplicación, que lee de todos los módulos). */
+export type MorningBriefProvider = (tenantId: string, now: Date) => Promise<{ lines: string[]; notable: boolean }>;
+export function setMorningBriefProvider(fn: MorningBriefProvider): void {
+  GAP.__kijuMorningBrief = fn;
+}
+export function morningBriefProvider(): MorningBriefProvider | null {
+  return GAP.__kijuMorningBrief ?? null;
+}
+
+/** Una decisión humana o del plazo sobre lo que propuso un agente (la escucharán las fases 2 y 3). */
+export type DecisionEvent = {
+  tenantId: string;
+  source: string;
+  refId: string;
+  agentKey: string | null;
+  tool: string | null;
+  outcome: 'aprobado' | 'corregido' | 'rechazado' | 'revertido' | 'verificacion_fallida';
+  before: unknown;
+  after: unknown;
+  note: string | null;
+  byName: string;
+  how: 'dueno' | 'delegado' | 'plazo' | 'sistema';
+  at: Date;
+};
+export function registerDecisionListener(key: string, fn: (e: DecisionEvent) => Promise<void>): void {
+  (GAP.__kijuDecisionListeners ??= new Map()).set(key, fn);
+}
+/**
+ * Aislado: un oyente que falla no rompe al que decide. M4: sin oyentes registrados no hace nada (en la fase 1 no hay
+ * ninguno); cada oyente futuro (fase 3, correcciones) comprueba su propio interruptor antes de escribir o gastar.
+ */
+export async function emitDecision(e: DecisionEvent): Promise<void> {
+  for (const [key, fn] of GAP.__kijuDecisionListeners ?? new Map<string, (e: DecisionEvent) => Promise<void>>()) {
+    try {
+      await fn(e);
+    } catch (err) {
+      console.error(`[decisiones] oyente ${key}:`, err instanceof Error ? err.message : err);
+    }
+  }
+}
+export function decisionListenerCount(): number {
+  return GAP.__kijuDecisionListeners?.size ?? 0;
+}
+
+/** Interruptores de la agencia (automatizaciones de Operaciones). Sin lector registrado, todo se lee apagado. */
+export type SwitchState = { on: boolean; cfg: Record<string, unknown> };
+export type SwitchReader = (tenantId: string, key: string) => Promise<SwitchState>;
+export function setSwitchReader(fn: SwitchReader): void {
+  GAP.__kijuSwitchReader = fn;
+}
+export async function readSwitch(tenantId: string, key: string): Promise<SwitchState> {
+  const fn = GAP.__kijuSwitchReader;
+  if (!fn) return { on: false, cfg: {} };
+  try {
+    return await fn(tenantId, key);
+  } catch {
+    return { on: false, cfg: {} };
+  }
 }

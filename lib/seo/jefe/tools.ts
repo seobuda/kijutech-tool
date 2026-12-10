@@ -102,6 +102,7 @@ const proposeTool: AgentTool = {
   description:
     'Deja PROPUESTO un cambio al plan de servicio de un proyecto (añadir, quitar, mover de trimestre o ajustar un frente). No cambia el plan: un administrador lo acepta o lo rechaza en Plan de servicio, y lo aceptado entra en la versión siguiente. Úsala solo si los datos lo justifican o si quien habla contigo lo pide; cita evidencias del expediente ([Q:…], [H:…], [L:…]). Antes mira el plan con seo_plan_maestro (claves de los frentes y cambios ya pendientes).',
   risk: 'cambio',
+  actionClass: 'preparar',
   inputSchema: {
     type: 'object',
     properties: {

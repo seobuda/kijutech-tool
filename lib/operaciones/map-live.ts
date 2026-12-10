@@ -69,7 +69,7 @@ export async function getMapLive(tenantId: string): Promise<LiveData> {
   const settings = await db
     .select()
     .from(opsSettings)
-    .where(and(eq(opsSettings.tenantId, tenantId), inArray(opsSettings.key, ['client_activity_last_run', 'client_activity_last_error', 'worker_heartbeat', 'retention_last'])));
+    .where(and(eq(opsSettings.tenantId, tenantId), inArray(opsSettings.key, ['client_activity_last_run', 'client_activity_last_error', 'worker_heartbeat', 'retention_last', 'agencia_aprobaciones_last'])));
   const setting = (k: string) => settings.find((s) => s.key === k)?.value ?? '';
 
   const notif = (await db.execute(sql`
@@ -194,6 +194,7 @@ export async function getMapLive(tenantId: string): Promise<LiveData> {
       error: null,
       note: sugg ? `${sugg.total} en total, ${sugg.pending} aún sin salir en un resumen` : null
     },
+    agencia: agencyRun(setting('agencia_aprobaciones_last')),
     clickup_cache: {
       label: 'Estructura sincronizada',
       at: ms(conn?.structureSyncedAt),
@@ -214,4 +215,15 @@ export async function getMapLive(tenantId: string): Promise<LiveData> {
     runs,
     prompts: Object.fromEntries(promptRows.map((p) => [p.key, { name: p.name, active: p.active }]))
   };
+}
+
+/** Agencia, fase 1: última pasada de las aprobaciones delegadas (la guarda runApprovals en ops_settings). */
+function agencyRun(raw: string): LiveRun {
+  if (!raw) return { label: 'Última pasada', at: null, error: null, note: 'Sin pasadas: «Agencia: aprobadores delegados» está apagada o no ha corrido' };
+  try {
+    const v = JSON.parse(raw) as { at?: string; created?: number; closed?: number; applied?: number };
+    return { label: 'Última pasada', at: v.at ? Date.parse(v.at) : null, error: null, note: `${v.created ?? 0} asignada(s), ${v.closed ?? 0} cerrada(s) por otro camino, ${v.applied ?? 0} vencida(s) aplicada(s)` };
+  } catch {
+    return { label: 'Última pasada', at: null, error: 'Dato ilegible', note: null };
+  }
 }

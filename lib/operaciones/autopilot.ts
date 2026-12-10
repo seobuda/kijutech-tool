@@ -7,6 +7,9 @@ import 'server-only';
 //   - Limpieza semanal de vencidas (lunes, a la hora de entrada de cada persona, si tiene al menos N vencidas).
 //   - Autonomía del agente: los lunes, propuesta de subirla cuando los datos lo avalan (botón); a diario, bajada
 //     automática de «Autónomo» a «Con tu aprobación» si falla (dirección segura: solo baja sola, nunca sube sola).
+//   - Agencia, fase 1 (11 dic 2026), solo con «Agencia: confianza» encendida: lo mismo por herramienta y agente
+//     (runTrustLadder). Los lunes, propuesta con el botón ap:to:<código> (solo el dueño, caduca a 7 días y se reevalúa al
+//     pulsarlo); a diario, bajada sola si una acción se revirtió, falló su comprobación o bajan las aprobaciones.
 import { and, eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { opsNotifications, type OpsTelegramMember } from '@/lib/db/schema';
@@ -19,9 +22,12 @@ import { enqueueNotification, localParts } from '@/lib/operaciones/notifications
 import { enqueueOutbox } from '@/lib/operaciones/outbox';
 import { escapeHtml, type TgCallbackQuery } from '@/lib/operaciones/telegram';
 import { getOwnerMember } from '@/lib/operaciones/telegram-config';
+import { classOfTool, type ActionClass } from '@/lib/core/action-classes';
+import { getTool } from '@/lib/core/capabilities';
+import { effectiveToolAutonomy, getTrustStats, offerExpired, readTrustOffer, saveTrustOffer, setAgentToolAutonomy, shouldDemoteTool, shouldPromoteTool, trustSwitch } from '@/lib/operaciones/trust';
 
 const TZ = 'Europe/Madrid';
-export const AUTOPILOT_CALLBACK_RE = /^ap:(due|up|as):([\w-]{1,40})(?::(\d{1,20}):(\d{1,20}))?$/;
+export const AUTOPILOT_CALLBACK_RE = /^ap:(due|up|as|to):([\w-]{1,40})(?::(\d{1,20}):(\d{1,20}))?$/;
 export const DEMOTE_MIN_DECIDED = 10;
 export const DEMOTE_BELOW = 0.8;
 
@@ -85,8 +91,67 @@ export async function autonomyProposal(tenantId: string): Promise<{ text: string
   };
 }
 
+/** Clase base de la herramienta registrada (null si ya no existe). */
+function toolClass(tool: string): ActionClass | null {
+  const t = getTool(tool);
+  return t ? classOfTool(t) : null;
+}
+
+const toolLabel = (tool: string) => getTool(tool)?.title ?? tool;
+
+/**
+ * Escalera de confianza por herramienta y agente (agencia, fase 1). Apagada «Agencia: confianza», no hace nada (M4).
+ * Exportada para las pruebas.
+ */
+export async function runTrustLadder(tenantId: string, now = new Date()): Promise<{ demoted: number; offered: number }> {
+  const sw = await trustSwitch(tenantId);
+  if (!sw.on) return { demoted: 0, offered: 0 };
+  const lp = localParts(TZ, now);
+  const today = lp.date;
+  let demoted = 0;
+  let offered = 0;
+  // Bajada (a diario, una vez por pareja y día): dirección segura, la hace sola.
+  for (const s of await getTrustStats(tenantId, 7)) {
+    const cls = toolClass(s.tool);
+    if (!cls) continue;
+    const current = await effectiveToolAutonomy(tenantId, s.tool, s.agentKey, cls, true);
+    if (!shouldDemoteTool(s, current, sw.cfg)) continue;
+    const key = `ap:tdemote:${s.tool}:${s.agentKey}:${today}`.slice(0, 200);
+    if (await sent(tenantId, key)) continue;
+    await setAgentToolAutonomy(tenantId, s.tool, s.agentKey, 'aprobacion', cls);
+    demoted++;
+    const why = s.reverted > 0 ? 'una persona deshizo una de sus acciones' : s.verifyFailed > 0 ? 'una de sus acciones no se pudo comprobar' : 'bajaron sus aprobaciones';
+    await logEvent(tenantId, { actor: { clickupUserId: null, name: 'Piloto automático' }, type: 'autonomia', payload: { kind: 'agent_tool', tool: s.tool, agent: s.agentKey, from: 'autonomo', to: 'aprobacion', why } });
+    await toOwner(tenantId, key, `🛡 <b>He bajado «${escapeHtml(toolLabel(s.tool))}» del agente ${escapeHtml(s.agentKey)}</b> a «${AUTONOMY_LABEL.aprobacion}»: ${why} (7 días). Te lo propondrá antes de actuar.`);
+  }
+  // Propuesta de subida (lunes laborable de 8:30 a 13:00): nunca sube sola.
+  const weekend = lp.weekday === 'Sat' || lp.weekday === 'Sun';
+  if (lp.weekday !== 'Mon' || weekend || lp.minutes < 8 * 60 + 30 || lp.minutes >= 13 * 60) return { demoted, offered };
+  if (agencyHolidays(await getCalendar(tenantId)).has(today)) return { demoted, offered };
+  const key = `ap:trust:${today}`;
+  if (await sent(tenantId, key)) return { demoted, offered };
+  const lines: string[] = [];
+  const buttons: { text: string; data: string }[][] = [];
+  for (const s of await getTrustStats(tenantId, 30)) {
+    const cls = toolClass(s.tool);
+    if (!cls) continue;
+    const current = await effectiveToolAutonomy(tenantId, s.tool, s.agentKey, cls, true);
+    if (!shouldPromoteTool(s, cls, current, sw.cfg)) continue;
+    const decided = s.approved + s.corrected + s.rejected;
+    const code = await saveTrustOffer(tenantId, s.tool, s.agentKey, now);
+    lines.push(`• <b>${escapeHtml(toolLabel(s.tool))}</b> (agente ${escapeHtml(s.agentKey)}): ${Math.round((s.approved / decided) * 100)} % aprobadas por ti tal cual en ${decided} (30 días).`);
+    buttons.push([{ text: `⬆️ ${toolLabel(s.tool)} · ${s.agentKey}`.slice(0, 60), data: `ap:to:${code}` }]);
+    offered++;
+    if (buttons.length >= 5) break;
+  }
+  if (!buttons.length) return { demoted, offered };
+  await toOwner(tenantId, key, `🤖 <b>Herramientas listas para actuar solas</b>\n${lines.join('\n')}\n\nSi la subes, el agente lo hará sin preguntar y quedará registrado; si algo sale mal, vuelve sola a «${AUTONOMY_LABEL.aprobacion}». La oferta caduca en 7 días.`, buttons);
+  return { demoted, offered };
+}
+
 /** Planificador (cada 30 s). */
 export async function runAutopilot(tenantId: string, now = new Date()): Promise<void> {
+  await runTrustLadder(tenantId, now).catch((e) => console.error('[piloto] escalera de confianza:', e instanceof Error ? e.message : e));
   const auto = await getAuto(tenantId, 'autopilot');
   if (!auto.enabled) return;
   const lp = localParts(TZ, now);
@@ -172,6 +237,24 @@ export async function handleAutopilotCallback(
     await enqueueOutbox({ tenantId, action: 'set_due', payload: { taskId, dueYmd: due }, dedupeKey: `ap:due:${taskId}:${today}` });
     await logEvent(tenantId, { actor, type: 'autonomia', payload: { kind: 'mover_a_manana', taskId, due } });
     return void (await answer(`📅 Movida al ${due.slice(8, 10)}/${due.slice(5, 7)} en ClickUp.`));
+  }
+
+  if (m[1] === 'to') {
+    // Agencia, fase 1: subir una herramienta de un agente a autónomo. Caduca a 7 días y se reevalúa ahora.
+    const offer = await readTrustOffer(tenantId, m[2]);
+    if (!offer) return void (await answer('Esta oferta ya no existe.', true));
+    if (offerExpired(offer, new Date())) return void (await answer('Esta oferta caducó (7 días). Volverá el lunes si los datos lo siguen avalando.', true));
+    const sw = await trustSwitch(tenantId);
+    if (!sw.on) return void (await answer('«Agencia: confianza» está apagada.', true));
+    const cls = toolClass(offer.tool);
+    if (!cls) return void (await answer('Esa herramienta ya no existe.', true));
+    const stats = (await getTrustStats(tenantId, 30)).find((x) => x.tool === offer.tool && x.agentKey === offer.agent);
+    const current = await effectiveToolAutonomy(tenantId, offer.tool, offer.agent, cls, true);
+    if (current === 'autonomo') return void (await answer('Ya era autónoma.'));
+    if (!stats || !shouldPromoteTool(stats, cls, current, sw.cfg)) return void (await answer('Los datos de hoy ya no lo avalan: sigue con tu aprobación.', true));
+    await setAgentToolAutonomy(tenantId, offer.tool, offer.agent, 'autonomo', cls);
+    await logEvent(tenantId, { actor, type: 'autonomia', payload: { kind: 'agent_tool', tool: offer.tool, agent: offer.agent, from: current, to: 'autonomo', via: 'telegram' } });
+    return void (await answer(`⬆️ «${toolLabel(offer.tool)}» ahora es autónoma para ${offer.agent}.`));
   }
 
   const kind = m[2];

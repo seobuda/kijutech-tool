@@ -10,7 +10,7 @@ import { registerHealthCheck, registerRetention, registerTools, type AgentTool }
 import { sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { purgeOldJobs } from '@/lib/core/jobs';
-import { createClientMessage, registerCommsJobs } from '@/lib/core/comms';
+import { createClientMessage, registerCommsApprovalSource, registerCommsJobs } from '@/lib/core/comms';
 import { COMMS_KINDS, type CommsKind } from '@/lib/core/comms-rules';
 import { registerGscJobs } from '@/lib/core/gsc';
 import { registerCrawlJobs } from '@/lib/core/crawler';
@@ -27,6 +27,7 @@ const escribirAlCliente: AgentTool = {
   description:
     'Prepara un correo para un cliente (una pregunta, un aviso, un informe o una petición de aprobación). Los destinatarios los elige el sistema según lo que recibe cada contacto de la ficha; si no hay ninguno, lo dice y hay que añadir el contacto. Por defecto pasa por la aprobación de Enric antes de salir.',
   risk: 'cambio',
+  actionClass: 'enviar',
   inputSchema: {
     type: 'object',
     properties: {
@@ -78,6 +79,8 @@ export function registerPlatformCapabilities(): void {
   registerUsageRetention(); // 27 nov 2026: uso de las pantallas (línea base del rediseño de UX)
   registerFeedEvents(); // Hito 1 SEO: actualizaciones e incidencias de Google como eventos externos
   registerTools([escribirAlCliente]);
+  // Agencia autónoma, fase 1: los correos a clientes por aprobar, como fuente (no delegable: siempre el dueño).
+  registerCommsApprovalSource();
   // Trabajos terminados de la cola: se borran con la limpieza semanal (los fallidos se guardan el doble de tiempo).
   registerRetention('núcleo: trabajos de la cola', (tenantId, cutoff) => purgeOldJobs(tenantId, cutoff));
   // Salud: si hay trabajos esperando mucho, el trabajador está parado; si fallan, se ve aquí.

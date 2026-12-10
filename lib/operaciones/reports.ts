@@ -12,7 +12,7 @@ import 'server-only';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { opsHealthIncidents, opsNotifications } from '@/lib/db/schema';
-import { weeklyReportSections } from '@/lib/core/capabilities';
+import { morningBriefProvider, weeklyReportSections } from '@/lib/core/capabilities';
 import { getAuto } from '@/lib/operaciones/automations';
 import { getAgentStats, AUTONOMY_LABEL } from '@/lib/operaciones/agent-actions';
 import { agencyHolidays, getCalendar, KIND_LABEL, offEntry } from '@/lib/operaciones/calendar';
@@ -198,7 +198,19 @@ export async function buildMorningBrief(tenantId: string, now = new Date()): Pro
     sections.push(`🩺 <b>Salud</b>: ${open.map((o) => `${o.severity === 'critico' ? '🔴' : '🟠'} ${escapeHtml(o.title)}`).join(' · ')}`);
   }
 
-  const date = new Intl.DateTimeFormat('es-ES', { timeZone: REPORT_TZ, weekday: 'long', day: 'numeric', month: 'long' }).format(now);
+  // Agencia autónoma, fase 1: con «Agencia: resumen priorizado» encendida, su bloque va el primero (apagado, idéntico).
+  const brief = morningBriefProvider();
+  if (brief && (await getAuto(tenantId, 'agencia_resumen'))?.enabled) {
+    try {
+      const pb = await brief(tenantId, now);
+      if (pb.lines.length) sections.unshift(pb.lines.join('\n'));
+      if (pb.notable) notable = true;
+    } catch (e) {
+      console.error('[informes] resumen priorizado:', e instanceof Error ? e.message : e);
+    }
+  }
+
+  const date =new Intl.DateTimeFormat('es-ES', { timeZone: REPORT_TZ, weekday: 'long', day: 'numeric', month: 'long' }).format(now);
   const text = clampMessage(`☀️ <b>Parte de la mañana</b> · ${escapeHtml(date)}\n\n${sections.length ? sections.join('\n\n') : 'Todo en orden.'}`);
   return { text, buttons, notable };
 }

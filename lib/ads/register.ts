@@ -18,6 +18,7 @@ const manualQuota = (p: Record<string, unknown>): QuotaOpts | undefined => (p.ma
 import { adsHealth } from '@/lib/ads/health';
 import { ADS_ALERTS_TASK, runAdsAlerts } from '@/lib/ads/alerts';
 import { ADS_TASKS_TASK, registerAdsTaskButtons, runAdsTasks } from '@/lib/ads/avisos-tasks';
+import { registerAdsApprovalSource } from '@/lib/ads/approval-source';
 import { evaluateAccount, evaluateAgency, evaluateSourceHealth } from '@/lib/ads/findings';
 import { checkLandings } from '@/lib/ads/landing';
 import { syncSignals } from '@/lib/ads/signals';
@@ -229,6 +230,7 @@ export function registerAdsCapabilities(): void {
     }
   });
   registerAdsTaskButtons();
+  registerAdsApprovalSource();
   // --- fin Avisos y tareas
 
   // --- Escritura (paquete C, decisión 10a; desde el 30 nov 2026 SOLO PROPONE): detecta páginas caídas y páginas que vuelven
