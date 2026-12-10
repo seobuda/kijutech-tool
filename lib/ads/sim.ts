@@ -636,7 +636,9 @@ function rowsFor(acc: SimAccount, query: AdsQuery, now: Date): ApiRow[] {
       // Escenarios del paso 2 («cambio ajeno»): el dueño de Abogados cambia un presupuesto ayer y Google aplica una
       // recomendación en la clínica hace 2 días. Deterministas y sobre campañas con gasto en 14 días.
       const foreign: { acc: string; days: number; email: string; clientType: string; campaign: string; budget: string }[] = [
-        { acc: '9990000003', days: 1, email: 'dueno.cliente@gmail.com', clientType: 'GOOGLE_ADS_WEB_CLIENT', campaign: '3300001', budget: '3309999' },
+        // Presupuesto compartido (Despidos y Accidentes): el cambio no es de una campaña. Si colgara de «Despidos», la caída
+        // del recorte del paso 6 (parada de campaña, más precedencia) lo taparía según la fecha y la prueba fallaba a ratos.
+        { acc: '9990000003', days: 1, email: 'dueno.cliente@gmail.com', clientType: 'GOOGLE_ADS_WEB_CLIENT', campaign: '', budget: '3309999' },
         { acc: '9990000001', days: 2, email: '', clientType: 'GOOGLE_ADS_RECOMMENDATIONS_SUBSCRIPTION', campaign: '1100002', budget: '11000029' }
       ];
       for (const f of foreign.filter((x) => x.acc === acc.id)) {
@@ -651,7 +653,7 @@ function rowsFor(acc: SimAccount, query: AdsQuery, now: Date): ApiRow[] {
             clientType: f.clientType,
             changeResourceType: 'CAMPAIGN_BUDGET',
             changeResourceName: `customers/${acc.id}/campaignBudgets/${f.budget}`,
-            campaign: `customers/${acc.id}/campaigns/${f.campaign}`,
+            ...(f.campaign ? { campaign: `customers/${acc.id}/campaigns/${f.campaign}` } : {}),
             resourceChangeOperation: 'UPDATE',
             changedFields: 'amountMicros',
             oldResource: { campaignBudget: { amountMicros: micros(40) } },
