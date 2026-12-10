@@ -91,10 +91,12 @@ export async function runConsolidation(tenantId: string, deps: ConsolidationDeps
   }
   let clientFacts = 0;
   for (const f of draft.clientFacts) {
+    // Igual que los recuerdos: con contenido de fuera, nada con señales de riesgo, y el origen lo dice.
+    if (input.external && riskFlags(f.hecho).length) continue;
     const { client } = await findCoreClient(tenantId, f.cliente);
     if (!client) continue;
     try {
-      await addMemory(tenantId, client.id, { kind: 'contexto', text: f.hecho, status: 'propuesto', sourceType: 'agente', sourceId: `consolidacion:${day}` });
+      await addMemory(tenantId, client.id, { kind: 'contexto', text: f.hecho, status: 'propuesto', sourceType: 'agente', sourceId: `consolidacion:${day}${input.external ? ':externo' : ''}` });
       clientFacts++;
     } catch {
       /* hecho no válido: se salta */

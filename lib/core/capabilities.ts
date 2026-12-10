@@ -268,6 +268,25 @@ export async function runScheduled(tenantId: string): Promise<void> {
   }
 }
 
+/**
+ * Agencia, fase 3: reglas aprendidas para quien redacta fuera del motor de agentes (p. ej. las respuestas de correo de
+ * Operaciones). Lo publica Agentes; sin proveedor (o con el aprendizaje apagado) devuelve '' y el prompt no cambia.
+ */
+export type LearnedRulesProvider = (tenantId: string, scope: { agentKey: string; tools: string[] }) => Promise<string>;
+const GLR = globalThis as unknown as { __kijuLearnedRules?: LearnedRulesProvider | null };
+export function setLearnedRulesProvider(fn: LearnedRulesProvider): void {
+  GLR.__kijuLearnedRules = fn;
+}
+export async function learnedRulesFor(tenantId: string, scope: { agentKey: string; tools: string[] }): Promise<string> {
+  const fn = GLR.__kijuLearnedRules;
+  if (!fn) return '';
+  try {
+    return await fn(tenantId, scope);
+  } catch {
+    return '';
+  }
+}
+
 // --- Retención de datos (D5, 19 nov 2026) ------------------------------------------------------------------------
 // La limpieza semanal (Operaciones, lib/operaciones/retention.ts) decide la fecha de corte; cada módulo borra lo suyo
 // anterior a esa fecha sin que Operaciones conozca sus tablas (Agentes: mensajes de conversaciones).

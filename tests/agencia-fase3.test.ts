@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { agtAgents, agtConversations, agtCorrections, agtMemories, agtMessages, agtSkills, agtSkillVersions, opsAgentActions, tenants, users, type AgtAgent } from '@/lib/db/schema';
-import { decisionListenerCount, emitDecision, setSwitchReader, type DecisionEvent } from '@/lib/core/capabilities';
+import { decisionListenerCount, emitDecision, learnedRulesFor, setSwitchReader, type DecisionEvent } from '@/lib/core/capabilities';
 import { centroid, clusterBySimilarity, formatLearningBlock, isConsolidableChannel, parseRuleDraft, readExternal, rewriteLosesTooMuch, riskFlags, withLearning } from '@/lib/agentes/learning/rules';
 import { casesForPrompt, purgeCorrections, recordCorrection, runLearningPass, type LearningDeps } from '@/lib/agentes/learning/corrections';
 import { approveSkill, editSkill, proposeSkill, rollbackSkill, setSkillStatus, skillVersions, SkillError } from '@/lib/agentes/learning/skills';
@@ -223,6 +223,13 @@ describe('aprendizaje con base de datos', () => {
     const approved = await approveSkill(T, rule.id, person());
     expect(approved.status).toBe('activa');
     expect(approved.humanApproved).toBe(true);
+  });
+
+  it('M9: las reglas aprobadas de las respuestas de correo llegan a quien redacta el correo (apagado, nada)', async () => {
+    learnOff();
+    expect(await learnedRulesFor(T, { agentKey: 'correo', tools: ['email_reply'] })).toBe('');
+    learnOn();
+    expect(await learnedRulesFor(T, { agentKey: 'correo', tools: ['email_reply'] })).toContain('remite a la tarifa vigente');
   });
 
   it('versiones: editar sube versión, volver a una versión crea otra nueva y no reescribe la historia', async () => {

@@ -207,7 +207,7 @@ export async function activeRulesFor(tenantId: string, agentKey: string, tools: 
  * Procedimientos activos relevantes para un texto (máx. 3). Búsqueda de texto de PostgreSQL, sin IA: es gratis y no
  * añade una llamada de embeddings a cada mensaje (directiva de optimización de IA).
  */
-export async function relevantProcedures(tenantId: string, agentKey: string, text: string, k = MAX_PROCEDURES_IN_PROMPT): Promise<AgtSkill[]> {
+export async function relevantProcedures(tenantId: string, agentKey: string, text: string, k = MAX_PROCEDURES_IN_PROMPT, tools: string[] = []): Promise<AgtSkill[]> {
   const q = text.replace(/\s+/g, ' ').trim().slice(0, 500);
   if (!q) return [];
   const doc = sql`to_tsvector('spanish', ${agtSkills.title} || ' ' || ${agtSkills.body})`;
@@ -221,7 +221,7 @@ export async function relevantProcedures(tenantId: string, agentKey: string, tex
         eq(agtSkills.tenantId, tenantId),
         eq(agtSkills.kind, 'procedimiento'),
         eq(agtSkills.status, 'activa'),
-        or(eq(agtSkills.scopeType, 'global'), and(eq(agtSkills.scopeType, 'agente'), eq(agtSkills.scopeValue, agentKey)), inArray(agtSkills.scopeType, ['herramienta', 'entregable'])),
+        or(eq(agtSkills.scopeType, 'global'), eq(agtSkills.scopeType, 'entregable'), and(eq(agtSkills.scopeType, 'agente'), eq(agtSkills.scopeValue, agentKey)), tools.length ? and(eq(agtSkills.scopeType, 'herramienta'), inArray(agtSkills.scopeValue, tools)) : undefined),
         sql`${doc} @@ ${query}`
       )
     )

@@ -10,7 +10,7 @@ import { memoriesFor } from '@/lib/agentes/learning/memory';
 export async function learningContext(tenantId: string, agent: { key: string; tools: string[] }, userText: string, opts: { memories?: boolean } = {}): Promise<string> {
   try {
     if (!(await readSwitch(tenantId, LEARN_SWITCH)).on) return '';
-    const [rules, procedures, memories] = await Promise.all([activeRulesFor(tenantId, agent.key, agent.tools), relevantProcedures(tenantId, agent.key, userText), opts.memories === false ? Promise.resolve([]) : memoriesFor(tenantId, agent.key)]);
+    const [rules, procedures, memories] = await Promise.all([activeRulesFor(tenantId, agent.key, agent.tools), relevantProcedures(tenantId, agent.key, userText, undefined, agent.tools), opts.memories === false ? Promise.resolve([]) : memoriesFor(tenantId, agent.key)]);
     const ids = [...rules, ...procedures].map((s) => s.id);
     if (ids.length) void markUsed(tenantId, ids).catch(() => undefined);
     return formatLearningBlock(rules, procedures, memories);
