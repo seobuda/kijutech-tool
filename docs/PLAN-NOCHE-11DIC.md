@@ -73,3 +73,10 @@ arrastre, leer `C:/astro/kijutech-web` y copiar sus credenciales. Las 4 claves d
   - Interruptor `kb_videos` apagado, botón «Probar con 5». Coste estimado de los ~59 vídeos: unos 3,7 $ (precios sin verificar).
   - Migración 0108.
   - Al fusionar se añadió `assertBudget` a la transcripción y la sección de ESTADO pasó a §6.110. Tsc limpio, mapa OK y 163/163 pruebas en 7 archivos.
+- **Bloque F HECHO y fusionado** (rama `fix/deuda-noche-11dic`, sin migración):
+  - Zona horaria de cada cuenta en Cartera y «Últimos 7 días» de Hoy (solo en «últimos N días»; los meses naturales siguen con fechas comunes).
+  - Hoy: 40 → 24 consultas por carga, con el mismo resultado exigido por prueba.
+  - Prueba de restauración: no estaba rota (ok en producción el 3 dic); guarda nueva contra los tres fallos de diciembre. Falta que Enric la relance en el servidor.
+  - §16 de ESTADO revisada contra el código. Su sección pasó a §6.111 al fusionar.
+  - Revisor (Fable): sin graves; 1 medio y 3 bajos arreglados. Tras fusionar: tsc limpio, mapa OK, 186/186 pruebas en 8 archivos.
+  - Sin diagnosticar: 2 fallos de `tests/ads-hallazgos.test.ts` que **también fallan en `main`**.
