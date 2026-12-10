@@ -469,6 +469,145 @@ export const aiPromptEvals = pgTable('ai_prompt_evals', {
   check('ai_prompt_evals_status_check', sql`${table.status} IN ('en_curso', 'ok', 'error')`),
 ]);
 
+// --- Agencia autónoma, fase 2 (migración 0104, 11 dic 2026; docs/DISENO-AGENCIA-AUTONOMA.md §3.2 y «Auditoría»).
+// Núcleo IA (lib/ai/quality): juez de calidad por rúbrica, ficha y mecánico de prompts. Los tipos de entregable los
+// registra cada módulo; aquí solo se guardan rúbricas, revisiones, problemas agrupados, arreglos propuestos y los
+// casos que el mecánico añade a los exámenes (M11).
+
+// Rúbrica por tipo de entregable, con versiones (editar = versión nueva; una sola activa por tipo). Nace «apagado»; el
+// juez cuenta como «en sombra» hasta coincidir con las personas (≥ 85 % en ≥ 30 casos, M8).
+export const aiRubrics = pgTable('ai_rubrics', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  deliverableType: varchar('deliverable_type', { length: 60 }).notNull(),
+  version: integer('version').notNull(),
+  title: varchar('title', { length: 200 }),
+  // [{ key, label, weight, kind: 'codigo' | 'ia', must?: boolean }]
+  criteria: jsonb('criteria').notNull(),
+  passScore: decimal('pass_score', { precision: 4, scale: 3 }).notNull().default('0.700'),
+  // M8: por defecto el juez es otro modelo de Anthropic; otro proveedor solo por rúbrica y con la decisión del dueño.
+  judgeProvider: varchar('judge_provider', { length: 20 }),
+  judgeModel: varchar('judge_model', { length: 100 }),
+  samplePct: integer('sample_pct').notNull().default(10),
+  mode: varchar('mode', { length: 10 }).notNull().default('apagado'),
+  status: varchar('status', { length: 10 }).notNull().default('activa'),
+  createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (table) => [
+  unique('ai_rubrics_version_unique').on(table.tenantId, table.deliverableType, table.version),
+  uniqueIndex('ai_rubrics_active_unique').on(table.tenantId, table.deliverableType).where(sql`${table.status} = 'activa'`),
+  check('ai_rubrics_sample_check', sql`${table.samplePct} BETWEEN 0 AND 100`),
+  check('ai_rubrics_mode_check', sql`${table.mode} IN ('apagado', 'sombra', 'previo', 'muestreo', 'ambos')`),
+  check('ai_rubrics_status_check', sql`${table.status} IN ('activa', 'borrador', 'retirada')`),
+]);
+export type AiRubric = typeof aiRubrics.$inferSelect;
+
+// Una revisión del juez sobre un entregable (previa, por muestreo o a mano). `independent` = el juez no es el modelo que lo
+// produjo (si lo es, no cuenta para la ficha). `human_outcome` se rellena cuando la persona decide.
+export const aiQualityReviews = pgTable('ai_quality_reviews', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  deliverableType: varchar('deliverable_type', { length: 60 }).notNull(),
+  refId: varchar('ref_id', { length: 64 }).notNull(),
+  mode: varchar('mode', { length: 10 }).notNull(),
+  agentKey: varchar('agent_key', { length: 40 }),
+  producerModel: varchar('producer_model', { length: 100 }),
+  promptKey: varchar('prompt_key', { length: 100 }),
+  promptVersion: integer('prompt_version'),
+  rubricId: uuid('rubric_id').references(() => aiRubrics.id, { onDelete: 'set null' }),
+  judgeModel: varchar('judge_model', { length: 100 }),
+  independent: boolean('independent').notNull().default(true),
+  codeChecks: jsonb('code_checks'),
+  criteria: jsonb('criteria'),
+  score: decimal('score', { precision: 4, scale: 3 }),
+  passed: boolean('passed'),
+  feedback: text('feedback'),
+  costUsd: decimal('cost_usd', { precision: 10, scale: 6 }),
+  aiJobId: uuid('ai_job_id'),
+  humanOutcome: varchar('human_outcome', { length: 12 }),
+  judgeDisputed: boolean('judge_disputed').notNull().default(false),
+  status: varchar('status', { length: 10 }).notNull().default('hecha'),
+  error: text('error'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (table) => [
+  unique('ai_quality_reviews_ref_unique').on(table.tenantId, table.deliverableType, table.refId, table.mode),
+  index('ai_quality_reviews_agent_idx').on(table.tenantId, table.agentKey, table.createdAt),
+  index('ai_quality_reviews_type_idx').on(table.tenantId, table.deliverableType, table.createdAt),
+  check('ai_quality_reviews_mode_check', sql`${table.mode} IN ('previo', 'muestreo', 'manual')`),
+  check('ai_quality_reviews_status_check', sql`${table.status} IN ('hecha', 'error', 'omitida')`),
+  check('ai_quality_reviews_outcome_check', sql`${table.humanOutcome} IS NULL OR ${table.humanOutcome} IN ('aprobado', 'corregido', 'rechazado')`),
+]);
+export type AiQualityReview = typeof aiQualityReviews.$inferSelect;
+
+// Problemas agrupados por el mecánico: suspensos del mismo criterio con comentarios parecidos (embeddings).
+export const aiQualityIssues = pgTable('ai_quality_issues', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  deliverableType: varchar('deliverable_type', { length: 60 }).notNull(),
+  criterionKey: varchar('criterion_key', { length: 60 }).notNull(),
+  signature: varchar('signature', { length: 200 }).notNull(),
+  title: varchar('title', { length: 255 }).notNull(),
+  examples: jsonb('examples').notNull().default([]),
+  occurrences: integer('occurrences').notNull().default(1),
+  promptKey: varchar('prompt_key', { length: 100 }),
+  status: varchar('status', { length: 10 }).notNull().default('abierta'),
+  firstSeen: timestamp('first_seen').notNull().defaultNow(),
+  lastSeen: timestamp('last_seen').notNull().defaultNow(),
+}, (table) => [
+  unique('ai_quality_issues_signature_unique').on(table.tenantId, table.deliverableType, table.signature),
+  check('ai_quality_issues_status_check', sql`${table.status} IN ('abierta', 'probando', 'propuesta', 'resuelta', 'descartada')`),
+]);
+export type AiQualityIssue = typeof aiQualityIssues.$inferSelect;
+
+// Casos que se añaden al examen de un prompt (M11): el mecánico solo propone un arreglo si añade el caso que falló, para
+// que «probada» mida que lo arregla y no solo que no empeora. Nunca se borran: se retiran.
+export const aiEvalCases = pgTable('ai_eval_cases', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  promptKey: varchar('prompt_key', { length: 100 }).notNull(),
+  title: varchar('title', { length: 255 }).notNull(),
+  input: jsonb('input').notNull(),
+  expect: jsonb('expect').notNull(),
+  source: varchar('source', { length: 10 }).notNull().default('mecanico'),
+  issueId: uuid('issue_id').references(() => aiQualityIssues.id, { onDelete: 'set null' }),
+  reviewId: uuid('review_id').references(() => aiQualityReviews.id, { onDelete: 'set null' }),
+  status: varchar('status', { length: 10 }).notNull().default('activo'),
+  createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (table) => [
+  index('ai_eval_cases_prompt_idx').on(table.tenantId, table.promptKey, table.status),
+  check('ai_eval_cases_source_check', sql`${table.source} IN ('mecanico', 'manual')`),
+  check('ai_eval_cases_status_check', sql`${table.status} IN ('activo', 'retirado')`),
+]);
+export type AiEvalCase = typeof aiEvalCases.$inferSelect;
+
+// Arreglo de prompt propuesto por el mecánico, con su examen antes y después. Solo lo aplica un super_admin con un clic.
+export const aiFixProposals = pgTable('ai_fix_proposals', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  issueId: uuid('issue_id').notNull().references(() => aiQualityIssues.id, { onDelete: 'cascade' }),
+  promptKey: varchar('prompt_key', { length: 100 }),
+  baseVersion: integer('base_version'),
+  proposedSystem: text('proposed_system'),
+  proposedUser: text('proposed_user'),
+  rationale: text('rationale'),
+  evalCaseId: uuid('eval_case_id').references(() => aiEvalCases.id, { onDelete: 'set null' }),
+  evalBeforeId: uuid('eval_before_id'),
+  evalAfterId: uuid('eval_after_id'),
+  scoreBefore: decimal('score_before', { precision: 4, scale: 3 }),
+  scoreAfter: decimal('score_after', { precision: 4, scale: 3 }),
+  status: varchar('status', { length: 10 }).notNull().default('preparando'),
+  error: text('error'),
+  decidedBy: integer('decided_by').references(() => users.id, { onDelete: 'set null' }),
+  decidedAt: timestamp('decided_at'),
+  costUsd: decimal('cost_usd', { precision: 10, scale: 6 }),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (table) => [
+  index('ai_fix_proposals_status_idx').on(table.tenantId, table.status, table.createdAt),
+  check('ai_fix_proposals_status_check', sql`${table.status} IN ('preparando', 'probada', 'propuesta', 'aplicada', 'rechazada', 'fallida')`),
+]);
+export type AiFixProposal = typeof aiFixProposals.$inferSelect;
+
 export const aiClusteringExamples = pgTable('ai_clustering_examples', {
   id: uuid('id').primaryKey().defaultRandom(),
   tenantId: uuid('tenant_id')
