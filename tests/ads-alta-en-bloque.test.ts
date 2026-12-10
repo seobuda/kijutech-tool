@@ -28,6 +28,10 @@ describe('alta en bloque · nombres y dominios', () => {
     expect(normalizeName('Reformas Núñez S. L. U.')).toBe('reformas nunez');
     expect(normalizeName('Pérez & Hijos')).toBe('perez hijos');
     expect(nameTokens('Cuenta Google Ads')).toEqual([]);
+    // Las formas jurídicas solo se quitan al final y las palabras de la plataforma solo en los extremos.
+    expect(normalizeName('Grupo SA Norte')).toBe('grupo sa norte');
+    expect(normalizeName('Google Ads - Fontanería López')).toBe('fontaneria lopez');
+    expect(normalizeName('Ads Media Lab SL')).toBe('media lab');
   });
 
   it('dominio registrable con y sin «www», con ruta y con terminación de dos niveles', () => {
@@ -36,6 +40,10 @@ describe('alta en bloque · nombres y dominios', () => {
     expect(registrableDomain('http://tienda.ejemplo.com.es/x')).toBe('ejemplo.com.es');
     expect(registrableDomain('no es una web')).toBeNull();
     expect(registrableDomain(null)).toBeNull();
+    // Dominios compartidos: cuenta el subdominio propio; sin él, nada. Los de la agencia, nada.
+    expect(registrableDomain('https://pepe.wixsite.com/clinica')).toBe('pepe.wixsite.com');
+    expect(registrableDomain('https://www.doctoralia.es/pepe-perez')).toBeNull();
+    expect(registrableDomain('https://landings.kijutech.com/x', new Set(['kijutech.com']))).toBeNull();
   });
 });
 
@@ -95,6 +103,21 @@ describe('alta en bloque · propuesta de cliente', () => {
   it('solo palabras comunes a varios clientes no bastan → sin propuesta', () => {
     const p = proposeClient(acc('Autoescuela Rápida'), [c('1', 'Autoescuela Rápida Norte'), c('2', 'Autoescuela Rápida Sur')]);
     expect(p).toMatchObject({ clientId: null, confidence: 'ninguna', candidates: [] });
+  });
+
+  it('dos sitios de un constructor de webs no se confunden; un dominio de varias cuentas baja a media; el de la agencia no cuenta', () => {
+    const clients = [c('1', 'Clínica Ana', { domains: ['https://ana.wixsite.com'] }), c('2', 'Clínica Pepe', { domains: ['https://pepe.wixsite.com'] })];
+    expect(proposeClient(acc('X', ['https://pepe.wixsite.com/inicio']), clients)).toMatchObject({ clientId: '2', confidence: 'alta' });
+    const franq = proposeClient(acc('Sede 3', ['https://franquicia.com/sede3']), [c('1', 'Franquicia Centro', { domains: ['franquicia.com'] })], { domainsInSeveralAccounts: new Set(['franquicia.com']) });
+    expect(franq).toMatchObject({ clientId: '1', confidence: 'media' });
+    expect(franq.reason).toContain('otra cuenta');
+    const agencia = proposeClient(acc('X', ['https://kijutech.com/landing']), [c('1', 'Kijutech interno', { domains: ['kijutech.com'] })], { ignoreDomains: new Set(['kijutech.com']) });
+    expect(agencia.confidence).toBe('ninguna');
+  });
+
+  it('un nombre que se queda vacío o muy corto no empareja con otro vacío', () => {
+    expect(proposeClient(acc('Google Ads'), [c('1', 'SL'), c('2', 'Ads')]).confidence).toBe('ninguna');
+    expect(proposeClient(acc('AB'), [c('1', 'AB')]).confidence).toBe('ninguna');
   });
 
   it('nombre genérico sin URL → sin propuesta, y lo dice', () => {

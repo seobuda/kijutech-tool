@@ -9,30 +9,29 @@
 //    cliente); o el dominio sin su terminación es el nombre del cliente sin espacios;
 //  - baja: comparten una palabra distintiva y la mitad de las palabras (índice de Jaccard ≥ 0,5).
 // Si dos clientes empatan en la señal más fuerte, no hay propuesta: se dice entre quiénes duda.
-import { domainOf } from '@/lib/core/client-rules';
+import { domainOf, normClientName } from '@/lib/core/client-rules';
 import { regionOfPostalCode } from '@/lib/ads/festivos-es';
 
 export type Confidence = 'alta' | 'media' | 'baja' | 'ninguna';
 export const CONFIDENCE_LABEL: Record<Confidence, string> = { alta: 'Confianza alta', media: 'Confianza media', baja: 'Confianza baja', ninguna: 'Sin propuesta' };
 const RANK: Record<Exclude<Confidence, 'ninguna'>, number> = { alta: 3, media: 2, baja: 1 };
 
-/** Palabras que no distinguen a nadie: formas jurídicas, la plataforma y artículos. */
-export const STOP_WORDS = new Set([
-  'sl', 'slu', 'sa', 'sau', 'slp', 'sll', 'scp', 'cb', 'sc', 'scoop', 'coop', 'ltd', 'inc', 'llc', 'gmbh',
-  'google', 'ads', 'adwords', 'gads', 'sem', 'ppc', 'cuenta', 'account', 'mcc', 'campana', 'campanas', 'publicidad',
-  'de', 'del', 'la', 'el', 'los', 'las', 'y', 'e', 'en', 'the', 'and', 'of', 'es'
-]);
+/** Formas jurídicas: solo se quitan al final del nombre («Grupo SA Norte» conserva «sa»). */
+export const LEGAL_FORMS = new Set(['sl', 'slu', 'sa', 'sau', 'slp', 'sll', 'scp', 'cb', 'sc', 'scoop', 'coop', 'ltd', 'inc', 'llc', 'gmbh']);
+/** Palabras de la plataforma: solo se quitan al principio o al final («Google Ads - X», «X (cuenta SEM)»). */
+export const PLATFORM_WORDS = new Set(['google', 'ads', 'adwords', 'gads', 'sem', 'ppc', 'cuenta', 'account', 'mcc', 'campana', 'campanas', 'publicidad']);
+/** Artículos y nexos: no cuentan al comparar (en cualquier sitio). */
+export const LINK_WORDS = new Set(['de', 'del', 'la', 'el', 'los', 'las', 'y', 'e', 'en', 'the', 'and', 'of']);
+/** Un nombre normalizado más corto que esto no sirve para emparejar (ni «» = «»). */
+export const MIN_NAME_LENGTH = 3;
 
-/** Palabras del nombre: minúsculas, sin tildes, «&» = «y», sin puntuación, letras sueltas seguidas juntas («s l u» → «slu»), sin palabras vacías. */
+/**
+ * Palabras del nombre: la normalización de nombres del núcleo (`normClientName`: minúsculas, sin tildes, sin signos)
+ * después de juntar «S.L.» → «sl», «&» = «y» y letras sueltas seguidas («s l u» → «slu»); fuera las formas jurídicas del
+ * final, las palabras de la plataforma de los extremos y los artículos.
+ */
 export function nameTokens(raw: string | null | undefined): string[] {
-  const base = String(raw ?? '')
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/&/g, ' y ')
-    .replace(/[.'’`´]/g, '')
-    .replace(/[^a-z0-9ñ]+/g, ' ')
-    .trim();
+  const base = normClientName(String(raw ?? '').replace(/&/g, ' y ').replace(/[.'’`´]/g, ''));
   if (!base) return [];
   const merged: string[] = [];
   let run = '';
@@ -45,7 +44,10 @@ export function nameTokens(raw: string | null | undefined): string[] {
     }
   }
   if (run) merged.push(run);
-  return merged.filter((w) => !STOP_WORDS.has(w));
+  const words = merged.filter((w) => !LINK_WORDS.has(w));
+  while (words.length && PLATFORM_WORDS.has(words[0])) words.shift();
+  while (words.length && (LEGAL_FORMS.has(words[words.length - 1]) || PLATFORM_WORDS.has(words[words.length - 1]))) words.pop();
+  return words;
 }
 
 /** Nombre normalizado para comparar («Clínica Dental Pérez, S.L.» → «clinica dental perez»). */
@@ -53,20 +55,39 @@ export const normalizeName = (raw: string | null | undefined): string => nameTok
 
 /** Terminaciones de dos niveles habituales (el dominio registrable lleva tres partes). */
 const SECOND_LEVEL = new Set(['com.es', 'org.es', 'nom.es', 'gob.es', 'edu.es', 'co.uk', 'org.uk', 'com.ar', 'com.mx', 'com.br', 'com.pt', 'com.co', 'co.es']);
+/**
+ * Dominios compartidos por muchos negocios (constructores de webs, directorios, redes, acortadores). Con subdominio propio
+ * («x.wixsite.com») cuenta el subdominio entero; sin él («doctoralia.es/perfil», «facebook.com/x») no dice nada.
+ */
+export const SHARED_HOSTS = [
+  'wixsite.com', 'business.site', 'negocio.site', 'linktr.ee', 'doctoralia.es', 'doctoralia.com', 'wordpress.com', 'blogspot.com', 'webnode.es', 'webnode.com',
+  'jimdosite.com', 'jimdo.com', 'site123.me', 'sites.google.com', 'godaddysites.com', 'square.site', 'carrd.co', 'canva.site', 'webflow.io', 'netlify.app',
+  'vercel.app', 'github.io', 'google.com', 'goo.gl', 'g.page', 'facebook.com', 'instagram.com', 'wa.me', 'whatsapp.com', 'linkedin.com', 'youtube.com',
+  'bit.ly', 'calendly.com', 'tiktok.com', 'booksy.com', 'treatwell.es', 'thefork.es', 'tripadvisor.es', 'booking.com', 'idealista.com', 'fotocasa.es', 'milanuncios.com'
+];
 
-/** Dominio registrable de una URL o dominio («https://www.Tienda.Ejemplo.com.es/x» → «ejemplo.com.es»); null si no lo es. */
-export function registrableDomain(url: string | null | undefined): string | null {
+/**
+ * Dominio registrable de una URL o dominio («https://www.Tienda.Ejemplo.com.es/x» → «ejemplo.com.es»); null si no lo es,
+ * si es un dominio compartido sin subdominio propio o si está en `ignore` (los dominios de la agencia).
+ */
+export function registrableDomain(url: string | null | undefined, ignore: ReadonlySet<string> = new Set()): string | null {
   const host = domainOf(url);
   if (!host) return null;
+  const shared = SHARED_HOSTS.find((h) => host === h || host.endsWith(`.${h}`));
+  if (shared) {
+    if (host === shared) return null;
+    const label = host.slice(0, -shared.length - 1).split('.').pop()!;
+    return `${label}.${shared}`;
+  }
   const parts = host.split('.');
-  if (parts.length <= 2) return host;
-  const last2 = parts.slice(-2).join('.');
-  return SECOND_LEVEL.has(last2) ? parts.slice(-3).join('.') : last2;
+  const rd = parts.length <= 2 ? host : SECOND_LEVEL.has(parts.slice(-2).join('.')) ? parts.slice(-3).join('.') : parts.slice(-2).join('.');
+  return ignore.has(rd) ? null : rd;
 }
 
 /** El dominio sin su terminación («clinica-perez.com.es» → «clinicaperez»). */
 function domainLabel(domain: string): string {
   const parts = domain.split('.');
+  if (SHARED_HOSTS.some((h) => domain.endsWith(`.${h}`))) return parts[0].replace(/[^a-z0-9]/g, '');
   const keep = SECOND_LEVEL.has(parts.slice(-2).join('.')) ? parts.length - 2 : parts.length - 1;
   return parts.slice(0, Math.max(1, keep)).join('').replace(/[^a-z0-9]/g, '');
 }
@@ -86,18 +107,21 @@ export type ClientProposal = {
 type Signal = { rank: number; reason: string };
 
 /** Mejor señal de un cliente para una cuenta (o null). `distinct`: palabras que solo tiene un cliente de la lista. */
-function signalFor(acc: { tokens: string[]; norm: string; domains: Set<string> }, c: ClientCandidate, distinct: Set<string>): Signal | null {
+function signalFor(acc: { tokens: string[]; norm: string; domains: Set<string> }, c: ClientCandidate, distinct: Set<string>, opts: MatchOptions): Signal | null {
   const signals: Signal[] = [];
   for (const d of c.domains) {
-    const rd = registrableDomain(d);
-    if (rd && acc.domains.has(rd)) signals.push({ rank: RANK.alta, reason: `el dominio de las URL de los anuncios (${rd}) es el de la ficha del cliente` });
+    const rd = registrableDomain(d, opts.ignoreDomains);
+    if (!rd || !acc.domains.has(rd)) continue;
+    // Un dominio que sale en varias cuentas (franquicias, una web para varias sedes) no basta para «alta».
+    if (opts.domainsInSeveralAccounts?.has(rd)) signals.push({ rank: RANK.media, reason: `el dominio de los anuncios (${rd}) es el de la ficha, pero también sale en otra cuenta` });
+    else signals.push({ rank: RANK.alta, reason: `el dominio de las URL de los anuncios (${rd}) es el de la ficha del cliente` });
   }
   const names = [c.name, ...c.aliases].filter((n) => normalizeName(n));
   for (const n of names) {
     const toks = nameTokens(n);
     const norm = toks.join(' ');
     const isAlias = n !== c.name;
-    if (acc.norm && norm === acc.norm) {
+    if (acc.norm.length >= MIN_NAME_LENGTH && norm === acc.norm) {
       signals.push({ rank: RANK.alta, reason: isAlias ? `el nombre de la cuenta es el alias «${n}» del cliente` : 'el nombre de la cuenta es el del cliente (sin tildes, mayúsculas ni «S.L.»)' });
       continue;
     }
@@ -121,6 +145,11 @@ function signalFor(acc: { tokens: string[]; norm: string; domains: Set<string> }
   return signals[0];
 }
 
+/** Dominios registrables de las URL finales de una cuenta. */
+export function accountDomains(urls: string[], ignore?: ReadonlySet<string>): Set<string> {
+  return new Set(urls.map((u) => registrableDomain(u, ignore)).filter((d): d is string => Boolean(d)));
+}
+
 /** Palabras que aparecen en un solo cliente (nombre o alias): las que distinguen. */
 export function distinctiveTokens(clients: ClientCandidate[]): Set<string> {
   const seen = new Map<string, number>();
@@ -131,11 +160,21 @@ export function distinctiveTokens(clients: ClientCandidate[]): Set<string> {
   return new Set([...seen].filter(([t, n]) => n === 1 && t.length >= 3).map(([t]) => t));
 }
 
-/** Propuesta de cliente para una cuenta. `distinct` se puede pasar ya calculado (una vez para todas las cuentas). */
-export function proposeClient(account: AccountForMatch, clients: ClientCandidate[], distinct: Set<string> = distinctiveTokens(clients)): ClientProposal {
+export type MatchOptions = {
+  /** Palabras distintivas ya calculadas (una vez para todas las cuentas). */
+  distinct?: Set<string>;
+  /** Dominios que no dicen nada del cliente (los de la agencia). */
+  ignoreDomains?: ReadonlySet<string>;
+  /** Dominios registrables que salen en más de una cuenta: como mucho «media». */
+  domainsInSeveralAccounts?: ReadonlySet<string>;
+};
+
+/** Propuesta de cliente para una cuenta. */
+export function proposeClient(account: AccountForMatch, clients: ClientCandidate[], opts: MatchOptions = {}): ClientProposal {
+  const distinct = opts.distinct ?? distinctiveTokens(clients);
   const tokens = nameTokens(account.name);
-  const acc = { tokens, norm: tokens.join(' '), domains: new Set(account.finalUrls.map(registrableDomain).filter((d): d is string => Boolean(d))) };
-  const scored = clients.map((c) => ({ c, s: signalFor(acc, c, distinct) })).filter((x): x is { c: ClientCandidate; s: Signal } => x.s !== null);
+  const acc = { tokens, norm: tokens.join(' '), domains: accountDomains(account.finalUrls, opts.ignoreDomains) };
+  const scored = clients.map((c) => ({ c, s: signalFor(acc, c, distinct, opts) })).filter((x): x is { c: ClientCandidate; s: Signal } => x.s !== null);
   if (!scored.length) {
     return { clientId: null, clientName: null, confidence: 'ninguna', reason: acc.domains.size ? 'ni el nombre ni el dominio de los anuncios encajan con ningún cliente' : 'el nombre no encaja con ningún cliente (y aún no hay URL de anuncios descargadas para mirar el dominio)', candidates: [] };
   }
@@ -170,6 +209,11 @@ export type RowFacts = {
   hasCpl: boolean;
   /** Código postal del local principal de la ficha (o null). */
   postalCode: string | null;
+  /**
+   * La comunidad (los festivos) sale de la ficha del cliente: la misma lectura que el paso 3b del día cero
+   * (`guessRegion` sin las campañas). Si no se pasa, vale un código postal válido.
+   */
+  regionFromFicha?: boolean;
 };
 export type Missing = 'cliente' | 'gestor' | 'cpl' | 'codigo_postal';
 export const MISSING_LABEL: Record<Missing, string> = { cliente: 'cliente', gestor: 'gestor', cpl: 'CPL máximo', codigo_postal: 'código postal' };
@@ -181,7 +225,7 @@ export function missingOf(f: RowFacts): Missing[] {
   if (!f.clientId) out.push('cliente');
   if (!f.gestorId) out.push('gestor');
   if (!f.hasCpl) out.push('cpl');
-  if (!cleanPostalCode(f.postalCode)) out.push('codigo_postal');
+  if (!(f.regionFromFicha ?? Boolean(cleanPostalCode(f.postalCode)))) out.push('codigo_postal');
   return out;
 }
 

@@ -188,35 +188,55 @@ export async function reviewAccount(tenantId: string, user: Who, accountId: stri
   return { next };
 }
 
+export type ProvisionalPreview =
+  | { ok: true; clientId: string; cpl: number; monthly: number; conversions: number; cost: number; from: string; to: string; accounts: number; currency: string | null }
+  | { ok: false; error: string };
+
 /**
- * «Fijar objetivo provisional» (por cliente, congelado): coste / conversiones primarias de los 90 días previos sin los 7
- * últimos, de todas las cuentas del cliente (misma moneda). Con menos de 15 conversiones no se fija. Un cliente de nivel
- * A no puede tener objetivo provisional (necesita uno acordado).
+ * Lo que fijaría «Fijar objetivo provisional» para un cliente, sin escribir nada (alta en bloque, 11 dic 2026): las mismas
+ * comprobaciones y la misma regla que `setProvisionalGoal`, que la usa. `extraAccountId`: una cuenta que aún no está
+ * vinculada a ese cliente pero lo estará al aplicar (cuenta para el cálculo, como lo hará después de vincularla).
  */
-export async function setProvisionalGoal(tenantId: string, user: Who, accountId: string, now: Date = new Date()): Promise<{ cpl: number; monthly: number; conversions: number; currency: string | null }> {
-  const acc = await getAccount(tenantId, accountId);
-  if (!acc) throw new AdsDecisionError('Esa cuenta no existe.');
-  if (acc.simulated) throw new AdsDecisionError('Las cuentas simuladas no tienen cliente: el objetivo es del cliente.');
-  if (!acc.clientId) throw new AdsDecisionError('Vincula antes la cuenta con su cliente (Ajustes de Google Ads).');
+export async function provisionalGoalPreview(tenantId: string, clientId: string, opts: { extraAccountId?: string | null; now?: Date } = {}): Promise<ProvisionalPreview> {
+  const now = opts.now ?? new Date();
   const settings = await getSettingsRow(tenantId);
-  if (!settings || settings.authMode === 'sim') throw new AdsDecisionError('Con datos simulados no se fijan objetivos.');
-  const level = (await clientLevels(tenantId)).get(acc.clientId) ?? null;
-  if (level === 'A') throw new AdsDecisionError('Un cliente de nivel A necesita un objetivo acordado: baja el nivel a B en Ajustes si quieres fijar uno provisional.');
-  const existing = await fs.latestGoal(tenantId, acc.clientId);
-  if (existing) throw new AdsDecisionError(existing.kind === 'provisional' ? 'Ya tiene un objetivo provisional congelado.' : 'Ya tiene un objetivo acordado con el cliente.');
-  const accounts = (await fs.accountsOfClient(tenantId, acc.clientId)).filter((a) => !a.simulated);
+  if (!settings || settings.authMode === 'sim') return { ok: false, error: 'Con datos simulados no se fijan objetivos.' };
+  const level = (await clientLevels(tenantId)).get(clientId) ?? null;
+  if (level === 'A') return { ok: false, error: 'Un cliente de nivel A necesita un objetivo acordado: baja el nivel a B en Ajustes si quieres fijar uno provisional.' };
+  const existing = await fs.latestGoal(tenantId, clientId);
+  if (existing) return { ok: false, error: existing.kind === 'provisional' ? 'Ya tiene un objetivo provisional congelado.' : 'Ya tiene un objetivo acordado con el cliente.' };
+  const own = await fs.accountsOfClient(tenantId, clientId);
+  const extra = opts.extraAccountId && !own.some((a) => a.id === opts.extraAccountId) ? await getAccount(tenantId, opts.extraAccountId) : null;
+  const accounts = [...own, ...(extra ? [extra] : [])].filter((a) => !a.simulated);
+  if (!accounts.length) return { ok: false, error: 'El cliente no tiene cuentas reales vinculadas.' };
   const currencies = [...new Set(accounts.map((a) => a.currency).filter(Boolean))];
-  if (currencies.length > 1) throw new AdsDecisionError(`Las cuentas de este cliente usan monedas distintas (${currencies.join(', ')}): no se pueden sumar.`);
+  if (currencies.length > 1) return { ok: false, error: `Las cuentas de este cliente usan monedas distintas (${currencies.join(', ')}): no se pueden sumar.` };
   const t = today(now);
   // Sin los 90 días descargados y completos (histórico aún bajando, huecos), el supuesto quedaría congelado y sesgado.
   const winTo = addDays(t, -8);
   const winFrom = addDays(winTo, -89);
   const cov = await fs.coveredDaysByAccount(accounts.map((a) => a.id), winFrom, winTo);
   const short = accounts.filter((a) => (cov.get(a.id)?.size ?? 0) < 85);
-  if (short.length) throw new AdsDecisionError(`Faltan días descargados y completos de los 90 que se usan (${short.map((a) => a.name ?? a.customerId).join(', ')}): espera a que termine el histórico.`);
+  if (short.length) return { ok: false, error: `Faltan días descargados y completos de los 90 que se usan (${short.map((a) => a.name ?? a.customerId).join(', ')}): espera a que termine el histórico.` };
   const rows = await fs.dailyTotalsByAccount(accounts.map((a) => a.id), addDays(t, -100), t);
   const g = provisionalGoal(rows, t);
+  if (!g.ok) return { ok: false, error: g.error };
+  return { ok: true, clientId, cpl: g.cpl, monthly: g.monthly, conversions: g.conversions, cost: g.cost, from: g.from, to: g.to, accounts: accounts.length, currency: currencies[0] ?? null };
+}
+
+/**
+ * «Fijar objetivo provisional» (por cliente, congelado): coste / conversiones primarias de los 90 días previos sin los 7
+ * últimos, de todas las cuentas del cliente (misma moneda). Con menos de 15 conversiones no se fija. Un cliente de nivel
+ * A no puede tener objetivo provisional (necesita uno acordado). La regla vive en `provisionalGoalPreview`.
+ */
+export async function setProvisionalGoal(tenantId: string, user: Who, accountId: string, now: Date = new Date()): Promise<{ cpl: number; monthly: number; conversions: number; currency: string | null }> {
+  const acc = await getAccount(tenantId, accountId);
+  if (!acc) throw new AdsDecisionError('Esa cuenta no existe.');
+  if (acc.simulated) throw new AdsDecisionError('Las cuentas simuladas no tienen cliente: el objetivo es del cliente.');
+  if (!acc.clientId) throw new AdsDecisionError('Vincula antes la cuenta con su cliente (Ajustes de Google Ads).');
+  const g = await provisionalGoalPreview(tenantId, acc.clientId, { now });
   if (!g.ok) throw new AdsDecisionError(g.error);
+  const t = today(now);
   await fs.insertGoal({
     tenantId,
     clientId: acc.clientId,
@@ -227,11 +247,11 @@ export async function setProvisionalGoal(tenantId: string, user: Who, accountId:
     validFrom: t,
     frozenBaselineFrom: g.from,
     frozenBaselineTo: g.to,
-    dataQuality: { conversions: g.conversions, cost: g.cost, accounts: accounts.length, excluded: 'últimos 7 días (conversiones aún por madurar)', currency: currencies[0] ?? null },
+    dataQuality: { conversions: g.conversions, cost: g.cost, accounts: g.accounts, excluded: 'últimos 7 días (conversiones aún por madurar)', currency: g.currency },
     notes: 'Supuesto: línea base de los 90 días previos (coste total / conversiones primarias). No es un objetivo de negocio: sustituir por el acordado con el cliente.',
     agreedBy: null,
     createdBy: user.id
   });
-  return { cpl: g.cpl, monthly: g.monthly, conversions: g.conversions, currency: currencies[0] ?? null };
+  return { cpl: g.cpl, monthly: g.monthly, conversions: g.conversions, currency: g.currency };
 }
 
