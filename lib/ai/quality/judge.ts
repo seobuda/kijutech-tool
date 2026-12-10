@@ -22,6 +22,7 @@ import {
   weightedScore,
   type CriterionResult,
   type RubricCriterion,
+  neutralizeUntrusted,
   type RubricMode
 } from '@/lib/ai/quality/rules';
 
@@ -133,10 +134,14 @@ export async function activateRubric(tenantId: string, rubricId: string): Promis
 export async function typeCalibration(tenantId: string, typeKey: string, days = 90): Promise<{ n: number; agree: number; pct: number | null; calibrated: boolean }> {
   const since = new Date(Date.now() - days * 86_400_000);
   const rows = await db
-    .select({ passed: aiQualityReviews.passed, humanOutcome: aiQualityReviews.humanOutcome, judgeDisputed: aiQualityReviews.judgeDisputed, independent: aiQualityReviews.independent })
+    .select({ refId: aiQualityReviews.refId, passed: aiQualityReviews.passed, humanOutcome: aiQualityReviews.humanOutcome, judgeDisputed: aiQualityReviews.judgeDisputed, independent: aiQualityReviews.independent })
     .from(aiQualityReviews)
-    .where(and(eq(aiQualityReviews.tenantId, tenantId), eq(aiQualityReviews.deliverableType, typeKey), eq(aiQualityReviews.status, 'hecha'), gte(aiQualityReviews.createdAt, since)));
-  const a = agreement(rows);
+    .where(and(eq(aiQualityReviews.tenantId, tenantId), eq(aiQualityReviews.deliverableType, typeKey), eq(aiQualityReviews.status, 'hecha'), gte(aiQualityReviews.createdAt, since)))
+    .orderBy(desc(aiQualityReviews.createdAt));
+  // Un caso por elemento: el mismo entregable revisado en varios modos (previo, muestra, a mano) cuenta una vez.
+  const byRef = new Map<string, (typeof rows)[number]>();
+  for (const r of rows) if (!byRef.has(r.refId)) byRef.set(r.refId, r);
+  const a = agreement([...byRef.values()]);
   return { ...a, calibrated: isCalibrated(a) };
 }
 
@@ -161,7 +166,7 @@ export async function judgeSpentToday(tenantId: string): Promise<number> {
 }
 
 const fillTemplate = (tpl: string, vals: Record<string, string>) => tpl.replace(/\{(tipo|criterios|contexto|entregable)\}/g, (_m, k: string) => vals[k] ?? '');
-const neutralize = (s: string) => s.replace(/<\/?datos_no_fiables>/gi, '');
+const neutralize = neutralizeUntrusted;
 
 export type JudgeCall = (args: { tenantId: string; provider: string; model: string | null; system: string; user: string }) => Promise<{ content: string; model: string; jobId: string | null }>;
 

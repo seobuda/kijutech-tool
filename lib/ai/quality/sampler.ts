@@ -82,7 +82,7 @@ export async function runQualityTick(tenantId: string, ctx?: Pick<JobContext, 's
     const done = await db
       .select({ refId: aiQualityReviews.refId })
       .from(aiQualityReviews)
-      .where(and(eq(aiQualityReviews.tenantId, tenantId), eq(aiQualityReviews.deliverableType, t.key), eq(aiQualityReviews.mode, 'muestreo'), inArray(aiQualityReviews.refId, ids.map((i) => i.slice(0, 64)))));
+      .where(and(eq(aiQualityReviews.tenantId, tenantId), eq(aiQualityReviews.deliverableType, t.key), eq(aiQualityReviews.mode, 'muestreo'), eq(aiQualityReviews.status, 'hecha'), inArray(aiQualityReviews.refId, ids.map((i) => i.slice(0, 64)))));
     const seen = new Set(done.map((d) => d.refId));
     for (const id of ids) {
       if (ctx?.signal.aborted || out.reviewed! >= MAX_REVIEWS_PER_RUN) break;
@@ -100,8 +100,11 @@ export async function runQualityTick(tenantId: string, ctx?: Pick<JobContext, 's
     if ((await judgeSpentToday(tenantId)) < s.dailyUsd) {
       // Un problema con un intento en los últimos 7 días (también fallido: «sin examen») no se vuelve a intentar solo.
       const weekAgo = Date.now() - 7 * 86_400_000;
-      const tried = new Set((await listFixes(tenantId, 200)).filter((f) => f.createdAt.getTime() >= weekAgo).map((f) => f.issueId));
-      const cand = (await listIssues(tenantId, 50)).find((i) => i.status === 'abierta' && i.occurrences >= MECHANIC_MIN_OCCURRENCES && i.promptKey && !tried.has(i.id));
+      const fixes = await listFixes(tenantId, 200);
+      const tried = new Set(fixes.filter((f) => f.createdAt.getTime() >= weekAgo).map((f) => f.issueId));
+      // Cada arreglo lanza dos exámenes del prompt (que no cuentan en el tope del juez): como mucho uno automático al día.
+      const autoToday = fixes.some((f) => f.createdAt.getTime() >= Date.now() - 86_400_000 && f.evalCaseId);
+      const cand = autoToday ? undefined : (await listIssues(tenantId, 50)).find((i) => i.status === 'abierta' && i.occurrences >= MECHANIC_MIN_OCCURRENCES && i.promptKey && !tried.has(i.id));
       if (cand) {
         const r = await prepareFix(tenantId, cand.id, null);
         out.prepared = r.ok ? 1 : 0;

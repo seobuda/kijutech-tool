@@ -194,3 +194,18 @@ export function fixVerdict(scoreBefore: number | null, scoreAfter: number | null
   if (scoreAfter + 1e-9 < scoreBefore) return { ok: false, why: `Empeora el examen (${Math.round(scoreBefore * 100)} % → ${Math.round(scoreAfter * 100)} %).` };
   return { ok: true, why: `Arregla el caso y el examen pasa de ${Math.round(scoreBefore * 100)} % a ${Math.round(scoreAfter * 100)} %.` };
 }
+
+/**
+ * Quita las etiquetas del bloque de datos no fiables (también con espacios o anidadas para recomponerse), para que un
+ * texto de terceros no pueda cerrar el bloque y hablarle al juez o al mecánico como si fueran instrucciones.
+ */
+export function neutralizeUntrusted(s: string): string {
+  const re = /<\s*\/?\s*datos_no_fiables\s*>/gi;
+  let prev: string;
+  let out = s;
+  do {
+    prev = out;
+    out = out.replace(re, '');
+  } while (out !== prev);
+  return out;
+}

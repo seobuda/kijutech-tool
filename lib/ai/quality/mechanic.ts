@@ -15,7 +15,7 @@ import { embedTexts } from '@/lib/ai/clustering/layers/1-embeddings';
 import { assertBudget, isBudgetError } from '@/lib/ai/budget';
 import { getPromptEvalSuite, startPromptEval, storedCaseKey, type EvalCaseResult } from '@/lib/ai/prompt-evals';
 import { deliverableType } from '@/lib/ai/quality/registry';
-import { cosine, fixVerdict, keepsPlaceholders, type CriterionResult } from '@/lib/ai/quality/rules';
+import { cosine, fixVerdict, keepsPlaceholders, type CriterionResult, neutralizeUntrusted } from '@/lib/ai/quality/rules';
 import { reportError } from '@/lib/core/errors';
 
 export const MECHANIC_PROMPT = 'ai_quality_mechanic';
@@ -130,7 +130,7 @@ const realMechanicCall: MechanicCall = async ({ tenantId, system, user }) => {
     requireProvider: 'anthropic',
     noFallback: true,
     maxTokens: 12000,
-    timeoutMs: 300_000,
+    timeoutMs: 200_000, // por debajo del timeoutS del trabajo (240 s): si no, no quedaría ni la fila «fallida»
     messages: [
       { role: 'system', content: system },
       { role: 'user', content: user }
@@ -182,16 +182,10 @@ export async function prepareFix(tenantId: string, issueId: string, userId: numb
   const mech = await getPrompt(MECHANIC_PROMPT);
   if (!mech) return fail(tenantId, issueId, 'Falta el prompt del mecánico (ai_quality_mechanic) o está desactivado.', { promptKey });
 
-  // El caso que falló entra en el examen ANTES de examinar: así «antes» lo suspende y «después» mide si lo arregla.
-  const [kase] = await db
-    .insert(aiEvalCases)
-    .values({ tenantId, promptKey, title: spec.title.slice(0, 255), input: spec.input, expect: spec.expect, source: 'mecanico', issueId, reviewId: latest.id, createdBy: userId })
-    .returning();
-
   const examples = reviews.map((r) => ((r.criteria ?? []) as CriterionResult[]).find((c) => c.key === issue.criterionKey)?.reason ?? r.feedback ?? '').filter(Boolean);
-  const neutral = (s: string) => s.replace(/<\/?datos_no_fiables>/gi, '');
+  const neutral = neutralizeUntrusted;
   const user = mech.user_prompt_template.replace(/\{(prompt_key|problema|ejemplos|system_actual|user_actual)\}/g, (_m, k: string) =>
-    k === 'prompt_key' ? promptKey : k === 'problema' ? neutral(issue.title) : k === 'ejemplos' ? neutral(examples.map((e) => `- ${e}`).join('\n')).slice(0, 6000) : k === 'system_actual' ? current.systemPrompt : current.userPromptTemplate
+    k === 'prompt_key' ? promptKey : k === 'problema' ? `<datos_no_fiables>${neutral(issue.title)}</datos_no_fiables>` : k === 'ejemplos' ? neutral(examples.map((e) => `- ${e}`).join('\n')).slice(0, 6000) : k === 'system_actual' ? current.systemPrompt : current.userPromptTemplate
   );
   let proposed: { system: string; user: string; why: string };
   try {
@@ -201,13 +195,19 @@ export async function prepareFix(tenantId: string, issueId: string, userId: numb
     proposed = { system: String(j.system_prompt ?? '').trim(), user: String(j.user_prompt_template ?? '').trim(), why: String(j.motivo ?? '').slice(0, 1000) };
   } catch (e) {
     if (!isBudgetError(e)) reportError({ error: e, source: 'ia', area: 'mecánico de prompts', tenantId, context: { promptKey } });
-    return fail(tenantId, issueId, isBudgetError(e) ? e.message : 'El mecánico no devolvió un arreglo válido.', { promptKey, evalCaseId: kase.id });
+    return fail(tenantId, issueId, isBudgetError(e) ? e.message : 'El mecánico no devolvió un arreglo válido.', { promptKey });
   }
-  if (!proposed.system || !proposed.user) return fail(tenantId, issueId, `El mecánico no propone cambios: ${proposed.why || 'sin motivo'}`, { promptKey, evalCaseId: kase.id, rationale: proposed.why });
-  if (proposed.system === current.systemPrompt && proposed.user === current.userPromptTemplate) return fail(tenantId, issueId, `El mecánico no propone cambios: ${proposed.why || 'sin motivo'}`, { promptKey, evalCaseId: kase.id, rationale: proposed.why });
+  if (!proposed.system || !proposed.user) return fail(tenantId, issueId, `El mecánico no propone cambios: ${proposed.why || 'sin motivo'}`, { promptKey, rationale: proposed.why });
+  if (proposed.system === current.systemPrompt && proposed.user === current.userPromptTemplate) return fail(tenantId, issueId, `El mecánico no propone cambios: ${proposed.why || 'sin motivo'}`, { promptKey, rationale: proposed.why });
   const lost = keepsPlaceholders({ system: current.systemPrompt, user: current.userPromptTemplate }, proposed);
-  if (lost.length) return fail(tenantId, issueId, `El arreglo quitaba huecos del prompt (${lost.map((p) => `{${p}}`).join(', ')}): descartado.`, { promptKey, evalCaseId: kase.id, rationale: proposed.why });
+  if (lost.length) return fail(tenantId, issueId, `El arreglo quitaba huecos del prompt (${lost.map((p) => `{${p}}`).join(', ')}): descartado.`, { promptKey, rationale: proposed.why });
 
+  // El caso que falló entra en el examen ANTES de examinar (así «antes» lo suspende y «después» mide si lo arregla), y solo
+  // cuando hay un arreglo válido que probar: un intento fallido no deja casos repetidos en el examen.
+  const [kase] = await db
+    .insert(aiEvalCases)
+    .values({ tenantId, promptKey, title: spec.title.slice(0, 255), input: spec.input, expect: spec.expect, source: 'mecanico', issueId, reviewId: latest.id, createdBy: userId })
+    .returning();
   const [row] = await db
     .insert(aiFixProposals)
     .values({ tenantId, issueId, promptKey, baseVersion: current.version, proposedSystem: proposed.system, proposedUser: proposed.user, rationale: proposed.why, evalCaseId: kase.id, status: 'preparando' })
