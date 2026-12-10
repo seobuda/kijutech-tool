@@ -251,7 +251,7 @@ const restaurar: AgentTool = {
   title: 'Restaurar una copia de una página WordPress',
   description: 'Propone devolver una página a una copia anterior (web_wp_copias). Siempre pide aprobación (en webs de clientes, de una persona).',
   risk: 'cambio',
-  external: true, // M7: va justo después de leer las copias de la web remota
+  external: true, // M7: se marca tras ejecutarse (protege el resto del turno, no su propia propuesta, que ya pide aprobación)
   inputSchema: { type: 'object', properties: { sitio: { type: 'string' }, pagina_id: { type: 'integer' }, copia: { type: 'string' } }, required: ['sitio', 'pagina_id', 'copia'], additionalProperties: false },
   available: enabled,
   async run(ctx, input) {

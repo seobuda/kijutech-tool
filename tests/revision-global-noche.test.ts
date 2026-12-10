@@ -14,7 +14,8 @@ const h = vi.hoisted(() => ({
   budgetChecks: 0,
   /** Número de comprobaciones del tope que pasan antes de que empiece a cortar (null = nunca corta). */
   budgetOkChecks: null as number | null,
-  notices: [] as { dedupeKey: string; toOwner: boolean }[]
+  notices: [] as { dedupeKey: string; toOwner: boolean }[],
+  noOwner: false
 }));
 
 vi.mock('@anthropic-ai/sdk', () => {
@@ -45,7 +46,7 @@ vi.mock('@/lib/ai/budget', async (orig) => {
 });
 vi.mock('@/lib/operaciones/telegram-config', async (orig) => ({
   ...(await orig<typeof import('@/lib/operaciones/telegram-config')>()),
-  getOwnerMember: async () => ({ id: 'dueno-prueba', clickupUserId: '900000099', username: 'Enric', telegramChatId: 777 })
+  getOwnerMember: async () => (h.noOwner ? null : { id: 'dueno-prueba', clickupUserId: '900000099', username: 'Enric', telegramChatId: 777 })
 }));
 vi.mock('@/lib/operaciones/notifications', async (orig) => ({
   ...(await orig<typeof import('@/lib/operaciones/notifications')>()),
@@ -198,5 +199,17 @@ describe('4 · aprobaciones delegadas: sin aviso doble al escalar', () => {
     const toOwner = h.notices.filter((n) => n.toOwner);
     expect(toOwner).toHaveLength(1);
     expect(toOwner[0].dedupeKey).toMatch(/^dl:n:/); // el del escalado; ya no llega además el «at:prop:»
+  });
+
+  it('si tampoco hay dueño con Telegram, no da la propuesta por enviada', async () => {
+    h.noOwner = true;
+    try {
+      const r = await getTool('apuntar_ausencia')!.run(ctx({ agentKey: 'principal' }), ausencia('Sin dueño', '2026-12-27'));
+      expect(r.ok).toBe(false);
+      expect(r.content).toMatch(/No hay dueño con Telegram/);
+      expect(h.notices).toHaveLength(0);
+    } finally {
+      h.noOwner = false;
+    }
   });
 });

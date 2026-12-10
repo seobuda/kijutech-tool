@@ -273,7 +273,10 @@ async function assignItem(tenantId: string, src: ApprovalSource, item: ApprovalI
     // M5: si no se puede avisar, no espera al plazo: pasa ya a la siguiente etapa (o al dueño), que ya avisa él.
     // Revisión global (11 dic): se devuelve «ya enrutado» (escalated) para que quien propone no avise otra vez al dueño.
     await escalate(tenantId, row, `No se pudo avisar a ${first.name} por Telegram`, now);
-    const [cur] = await db.select({ assigneeName: opsApprovalAssignments.assigneeName }).from(opsApprovalAssignments).where(eq(opsApprovalAssignments.id, row.id)).limit(1);
+    const [cur] = await db.select({ assigneeName: opsApprovalAssignments.assigneeName, assigneeType: opsApprovalAssignments.assigneeType }).from(opsApprovalAssignments).where(eq(opsApprovalAssignments.id, row.id)).limit(1);
+    // Revisión del revisor: si acabó en el dueño y no hay dueño con Telegram, nadie recibió aviso: null, para que quien
+    // propone diga «No hay dueño con Telegram vinculado» en vez de dar la propuesta por enviada.
+    if (cur?.assigneeType === 'dueno' && !(await getOwnerMember(tenantId))) return null;
     return { assignee: cur?.assigneeName ?? 'quien lleva las operaciones', assignmentId: row.id, escalated: true };
   }
   if (!(await testModeOn(tenantId))) await db.update(opsApprovalAssignments).set({ notifiedAt: now, updatedAt: now }).where(eq(opsApprovalAssignments.id, row.id));
