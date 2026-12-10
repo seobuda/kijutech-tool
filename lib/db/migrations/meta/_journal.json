@@ -715,6 +715,13 @@
       "when": 1799920000000,
       "tag": "0101_ads_segmento_diario",
       "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1799990000000,
+      "tag": "0108_kb_videos",
+      "breakpoints": true
     }
   ]
 }

@@ -357,6 +357,44 @@ export const kbArticles = pgTable(
 );
 export type KbArticle = typeof kbArticles.$inferSelect;
 
+// Vídeo → borrador de conocimiento (Operaciones, 11 dic 2026; migración 0108). Una fila por entrada (idempotencia): el
+// vídeo de ClickUp se transcribe y la IA lo convierte en un borrador «Pendiente de revisar». Nunca publica.
+// status: pendiente | procesando | hecho | error (se reintenta hasta 3 veces) | omitido (no se puede: sin vídeo, muy grande…)
+export const opsKbVideoJobs = pgTable(
+  'ops_kb_video_jobs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    articleId: uuid('article_id')
+      .notNull()
+      .references(() => kbArticles.id, { onDelete: 'cascade' }),
+    status: varchar('status', { length: 12 }).notNull().default('pendiente'),
+    attempts: integer('attempts').notNull().default(0),
+    // Enlace al vídeo SIN el token firmado (el firmado da acceso y caduca: nunca se guarda).
+    videoUrl: varchar('video_url', { length: 500 }),
+    videoName: varchar('video_name', { length: 255 }),
+    videoBytes: integer('video_bytes'),
+    mimeType: varchar('mime_type', { length: 80 }),
+    durationSec: integer('duration_sec'),
+    transcript: text('transcript'),
+    costUsd: decimal('cost_usd', { precision: 10, scale: 6 }),
+    error: text('error'),
+    requestedBy: integer('requested_by').references(() => users.id, { onDelete: 'set null' }),
+    startedAt: timestamp('started_at'),
+    finishedAt: timestamp('finished_at'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('ops_kb_video_jobs_article_unique').on(table.articleId),
+    index('ops_kb_video_jobs_status_idx').on(table.tenantId, table.status),
+    check('ops_kb_video_jobs_status_check', sql`${table.status} IN ('pendiente', 'procesando', 'hecho', 'error', 'omitido')`),
+  ]
+);
+export type OpsKbVideoJob = typeof opsKbVideoJobs.$inferSelect;
+
 export const aiProviderSettings = pgTable(
   'ai_provider_settings',
   {
