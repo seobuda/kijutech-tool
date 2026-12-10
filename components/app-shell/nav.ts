@@ -308,6 +308,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   porque: '¿Por qué?',
   leads: 'Leads',
   aprendizaje: 'Aprendizaje',
+  objetivos: 'Objetivos',
   cuentas: 'Cuentas',
   ajustes: 'Ajustes',
   // Product Architect, piloto (decisión 8 de Enric, 1 dic 2026): los siete tramos de Ads que salían en crudo.

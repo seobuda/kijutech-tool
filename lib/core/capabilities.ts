@@ -1183,3 +1183,66 @@ export async function readSwitch(tenantId: string, key: string): Promise<SwitchS
     return { on: false, cfg: {} };
   }
 }
+
+// --- Agencia autónoma, fase 4 (11 dic 2026; docs/DISENO-AGENCIA-AUTONOMA.md §0.2, §4.4 y «Auditoría» G4 y bloque H) ----
+// Pasos de objetivos: cada módulo registra lo que sabe hacer (SEO: palabras clave, estructura, brief…; el agente de
+// Desarrollo web: web.*) y el jefe de objetivos (Agentes) los ejecuta sin importar el módulo. Métricas del objetivo, igual.
+
+/** Contexto de un paso: el proyecto ya viene validado por el jefe (y, si el paso toca webs, es un proyecto propio). */
+export type GoalStepContext = { tenantId: string; goalId: string; cardId: string | null; projectId: string | null; clientId: string | null; by: string };
+export type GoalStepResult = {
+  /** hecho | en_curso (sigue en marcha, se comprueba con verify en los turnos siguientes) | fallo | necesita_persona */
+  status: 'hecho' | 'en_curso' | 'fallo' | 'necesita_persona';
+  output: string;
+  ref?: { kind: string; id: string; url?: string | null };
+  /** G4: lo que ha gastado el paso por dentro (IA, DataForSEO…), en USD. Se suma al objetivo. 0 si no gastó. */
+  costUsd: number;
+  /** Con «necesita_persona»: la tarea que se crea para una persona (título e instrucciones). */
+  humanTask?: { title: string; instructions: string };
+};
+export type GoalStepKind = {
+  /** «modulo.accion» (p. ej. «seo.brief», «web.crear_sitio»). */
+  key: string;
+  module: string;
+  title: string;
+  description: string;
+  actionClass: ActionClass;
+  /** Toca una web (crea borradores, publica, cambia contenido): SOLO se ejecuta sobre proyectos propios (is_own). */
+  effectsWeb?: boolean;
+  inputSchema: JsonSchema;
+  run(ctx: GoalStepContext, input: Record<string, unknown>): Promise<GoalStepResult>;
+  /** Comprueba un paso «en_curso» por su referencia (sin peticiones caras). costUsd opcional si la comprobación gastó. */
+  verify?(tenantId: string, ref: { kind: string; id: string }): Promise<VerifyResult & { costUsd?: number; output?: string }>;
+};
+export type GoalMetricReader = (tenantId: string, spec: Record<string, unknown>) => Promise<{ value: number | null; asOf: string | null; detail: string }>;
+const GGO = globalThis as unknown as {
+  __kijuGoalSteps?: Map<string, GoalStepKind>;
+  __kijuGoalMetrics?: Map<string, { label: string; read: GoalMetricReader }>;
+};
+export function registerGoalStepKind(k: GoalStepKind): void {
+  if (!/^[a-z]+\.[a-z_]+$/.test(k.key)) throw new Error(`Clave de paso de objetivo no válida: ${k.key}`);
+  (GGO.__kijuGoalSteps ??= new Map()).set(k.key, k);
+}
+export function goalStepKinds(): GoalStepKind[] {
+  return [...(GGO.__kijuGoalSteps ?? new Map<string, GoalStepKind>()).values()].sort((a, b) => a.key.localeCompare(b.key));
+}
+export function goalStepKind(key: string): GoalStepKind | null {
+  return GGO.__kijuGoalSteps?.get(key) ?? null;
+}
+/** Solo para pruebas: quita un paso registrado (p. ej. para simular que web.crear_sitio aún no existe). */
+export function _unregisterGoalStepKind(key: string): void {
+  GGO.__kijuGoalSteps?.delete(key);
+}
+export function registerGoalMetric(key: string, label: string, read: GoalMetricReader): void {
+  (GGO.__kijuGoalMetrics ??= new Map()).set(key, { label, read });
+}
+export function goalMetric(key: string): GoalMetricReader | null {
+  return GGO.__kijuGoalMetrics?.get(key)?.read ?? null;
+}
+export function goalMetrics(): { key: string; label: string }[] {
+  return [...(GGO.__kijuGoalMetrics ?? new Map<string, { label: string; read: GoalMetricReader }>()).entries()].map(([key, v]) => ({ key, label: v.label }));
+}
+/** ¿Hay motor de propuestas (Operaciones)? Sin él, proposeChange ejecutaría directamente: un paso que exige persona no debe usarlo. */
+export function hasChangeProposer(): boolean {
+  return Boolean(GP.__kijuChangeProposer);
+}
