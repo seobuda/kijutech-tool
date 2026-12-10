@@ -1,0 +1,42 @@
+# Plan de la noche del 11 dic 2026 (aprobado por Enric a la 1:00)
+
+**Rama base:** `feature/agencia-autonoma` (sale de `main` con los estudios de `docs/investigacion-agentes-mercado`).
+**Aprobado:** bloques A a H, el cambio de `Dockerfile.dev` (git, wrangler, Chromium/Playwright), las dependencias que eso
+arrastre, leer `C:/astro/kijutech-web` y copiar sus credenciales. Las 4 claves de Keystatic ya se copiaron al `.env`.
+
+## Límites de la noche
+- No se despliega ni se toca producción. No se crean repositorios, no se tocan DNS de verdad y no se edita ninguna web real.
+- Nada hacia el equipo, los clientes o el dinero. Ninguna migración destructiva. Nada de login ni sesión.
+- Las pruebas, en contenedores de un solo uso. La app local, si hace falta, con Telegram en modo simulado (nunca el bot real).
+- Construyo con Opus. **Auditorías con un modelo distinto:** Fable para diseño, protocolo y UX; Sonnet para el código
+  (`revisor-codigo`).
+
+## Bloques, en orden
+- **A. Agencia de humanos y agentes de IA, fases 1 a 4** (`docs/INVESTIGACION-AGENTES-MERCADO.md`, las 15 capacidades).
+  Todo apagado por defecto. Fase 1: aprobadores delegados, decisión por defecto al vencer el plazo, alarmas, clases de
+  acción, escalera de confianza, resumen matinal, verificar antes de «hecho». Fase 2: evaluador con rúbrica y otro modelo,
+  juez por muestreo y ficha de calidad, mecánico de calidad. Fase 3: correcciones a reglas, procedimientos con curador,
+  memoria con procedencia. Fase 4: órdenes permanentes y objetivos con juez y tope, tablero entre agentes, presupuesto
+  duro y coste por resultado.
+- **B. Simulación funcional de un mes de agencia** en el entorno de pruebas, para validar A.
+- **C. Pruebas de usabilidad con ~12 perfiles simulados** (niño de 12 años, adulto de software antiguo, joven nativo
+  digital, baja visión o daltonismo, móvil con prisa, persona nueva, Eury en Ads…). Tareas reales en la app local con
+  capturas y estructura de la página. Cada hallazgo se contrasta con la investigación (Nielsen, ISO 9241-11, WCAG 2.2,
+  NN/g niños y mayores, estudios de usuarios simulados con IA). Sin respaldo, queda como hipótesis.
+- **D. Agente de Desarrollo web:** webs nuevas con la plantilla Astro, Keystatic y Cloudflare desde Telegram (con
+  confirmación), y edición de WordPress sin navegador (protocolo: API, plugin propio o conector oficial). Captura para
+  comprobar el resultado. Webs propias primero; las de clientes, con la aprobación de cada cambio.
+- **E. Auditoría de seguridad completa con Fable** y arreglos fuera de login y sesión.
+- **F. Deuda técnica:** zona horaria de Ads, prueba de restauración, carga de Hoy, §16 de ESTADO.
+- **G. Vídeos → base de conocimiento:** construido y probado, sin lanzarlo (`memory: base-conocimiento-plan-11dic`).
+- **H. Proyectos propios con objetivo (horizonte):** el jefe orquesta SEO (keyword research, estructura, pilares y
+  satélites, enlazado), diseñador (web Astro a revisión de Enric), artículos programados, alta en Search Console y
+  Analytics (o tarea humana) y bucle medir-mejorar hasta el objetivo. Reutiliza el módulo SEO. Solo proyectos propios.
+
+## Para mañana (Enric)
+- Crear un token de GitHub con permiso para crear repositorios (la sesión de `gh` de su PC no está en ningún archivo).
+- Comprobar que el token de Cloudflare de la herramienta puede leer y crear DNS y desplegar Workers.
+- Revisar el informe de la noche y decidir qué se despliega.
+
+## Registro de avance
+(se va rellenando durante la noche)

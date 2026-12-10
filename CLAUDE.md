@@ -461,8 +461,9 @@ ellos decide solo, sin esperar a Enric (salvo las líneas rojas de «Reglas de a
    supervisión); una solución que solo sirve para probar se marca como provisional.
 3. **Escribe la decisión como hipótesis** y cuestiónala tres veces desde ángulos distintos (¿cumple el objetivo final?;
    ¿qué coste o riesgo oculto tiene a semanas vista?; ¿hay algo que ya tenemos y no usamos?).
-4. **Auditoría independiente con Opus 5.5 en esfuerzo alto**: lanza un subagente (herramienta Agent, `model: opus`,
-   `effort: high`) al que se le da el problema, las alternativas y los ficheros relevantes, y se le pide que busque fallos
+4. **Auditoría independiente con un modelo distinto del que hizo el trabajo** (regla de Enric, 11 dic 2026: auditar con el
+   mismo modelo comparte sus puntos ciegos). Si construye Opus, audita Fable 5.2 (`model: fable`) o Sonnet; nunca Opus.
+   Lanza un subagente (herramienta Agent, esfuerzo alto) al que se le da el problema, las alternativas y los ficheros relevantes, y se le pide que busque fallos
    en la decisión, no que la confirme. Si encuentra un fallo serio, vuelve al paso 1. Cuando la decisión se traduce en
    código, pasa además el revisor de código (`.claude/agents/revisor-codigo.md`) sobre el diff.
 5. **Deja constancia** en el documento de diseño o de sesión: los 3 puntos de vista, las alternativas descartadas con su
