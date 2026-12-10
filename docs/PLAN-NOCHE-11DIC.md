@@ -46,3 +46,10 @@ arrastre, leer `C:/astro/kijutech-web` y copiar sus credenciales. Las 4 claves d
 - **Diseño de las fases 1-4 (bloque A), Opus:** `docs/DISENO-AGENCIA-AUTONOMA.md` (f705a050). Prevé 16 tablas aditivas (0102-0105), 8 interruptores `agencia_*` apagados y 17 pasos. Está en auditoría con Fable.
 - **Agente de Desarrollo web (bloque D):** en construcción en la rama `feature/agente-web`, contra un simulador de GitHub y Cloudflare.
 - **Entorno:** la app local estuvo 3 minutos encendida por error. Se paró sin efectos (no tiene configuración de Telegram); producción sigue recibiendo por webhook sin errores.
+- **Auditoría de Fable del diseño:** encontró 4 fallos graves (choque de migración 0102, correos a clientes sin aprobación forzada, «actualizar cliente» que borra, topes de gasto saltables) y 13 medios. Está en `docs/AUDITORIA-DISENO-AGENCIA-AUTONOMA.md` y se incorporó al diseño (3840d482).
+- **Fase 1 HECHA** (rama `feature/agencia-fase1`, fusionada en `feature/agencia-autonoma` en c02add95):
+  - Incluye clases de acción, confianza por agente, comprobación tras actuar, aprobadores delegados con botones `dl:`, pantalla Aprobaciones, alarmas y resumen matinal. Todo queda tras 4 interruptores apagados.
+  - Migración 0103, aplicada solo en local.
+  - Pruebas: 27 nuevas y 143 de 145 archivos; `http.test.ts` necesita la app arrancada. El revisor (Sonnet) no dio nada grave y se arreglaron 6 hallazgos.
+  - Pendiente: el recorrido Ads → Eury con el simulador de Telegram, y el bloque Seguridad del mapa (está en `lib/auth/`, así que necesita el OK de Enric).
+- **Fases 2 (con el tope de gasto G4) y 3:** en construcción en paralelo (migraciones 0104 y 0105).
