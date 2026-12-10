@@ -7551,3 +7551,106 @@ export const adsDailySegment = pgTable(
   },
   (table) => [unique('ads_daily_segment_unique').on(table.accountId, table.campaignNativeId, table.device, table.network, table.day), index('ads_daily_segment_account_idx').on(table.accountId, table.day)]
 );
+
+// --- Módulo Web (agente de Desarrollo web, 11 dic 2026, migración 0102; docs/web/DISENO-AGENTE-WEB.md) -------------------
+// Ajustes del módulo por cuenta: apagado y en modo simulado de serie (ninguna llamada real a GitHub ni a Cloudflare).
+export const webSettings = pgTable(
+  'web_settings',
+  {
+    tenantId: uuid('tenant_id')
+      .primaryKey()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    enabled: boolean('enabled').notNull().default(false),
+    mode: varchar('mode', { length: 12 }).notNull().default('simulado'),
+    githubOwner: varchar('github_owner', { length: 100 }).notNull().default('seobuda'),
+    templateRepo: varchar('template_repo', { length: 200 }).notNull().default('seobuda/kijutech-web'),
+    cloudflareAccountId: varchar('cloudflare_account_id', { length: 64 }),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [check('web_settings_mode_check', sql`${table.mode} IN ('simulado', 'real')`)]
+);
+export type WebSettingsRow = typeof webSettings.$inferSelect;
+
+// Tokens del módulo (GitHub, Cloudflare), cifrados con AES-256-GCM. Nunca vuelven al navegador: solo su pista.
+export const webCredentials = pgTable(
+  'web_credentials',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    provider: varchar('provider', { length: 20 }).notNull(),
+    secret: text('secret').notNull(),
+    hint: varchar('hint', { length: 20 }).notNull().default(''),
+    status: varchar('status', { length: 20 }).notNull().default('sin_probar'),
+    lastError: text('last_error'),
+    lastOkAt: timestamp('last_ok_at'),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [
+    unique('web_credentials_provider_unique').on(table.tenantId, table.provider),
+    check('web_credentials_provider_check', sql`${table.provider} IN ('github', 'cloudflare')`),
+    check('web_credentials_status_check', sql`${table.status} IN ('sin_probar', 'conectada', 'error')`)
+  ]
+);
+
+// Webs gestionadas: las Astro creadas con la plantilla y las WordPress con el conector propio. «propia» = de la agencia
+// (la autonomía del agente se puede ajustar); «cliente» = cada cambio necesita aprobación humana explícita.
+export const webSites = pgTable(
+  'web_sites',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    clientId: uuid('client_id').references(() => clients.id, { onDelete: 'set null' }),
+    name: varchar('name', { length: 160 }).notNull(),
+    kind: varchar('kind', { length: 12 }).notNull(),
+    ownership: varchar('ownership', { length: 10 }).notNull().default('cliente'),
+    domain: varchar('domain', { length: 253 }).notNull(),
+    status: varchar('status', { length: 16 }).notNull().default('borrador'),
+    repo: varchar('repo', { length: 200 }),
+    workerName: varchar('worker_name', { length: 63 }),
+    connectorKeyId: varchar('connector_key_id', { length: 40 }),
+    connectorSecret: text('connector_secret'),
+    brief: jsonb('brief').notNull().default({}),
+    provision: jsonb('provision').notNull().default({}),
+    notes: text('notes'),
+    lastError: text('last_error'),
+    createdBy: varchar('created_by', { length: 120 }),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [
+    unique('web_sites_domain_unique').on(table.tenantId, table.domain),
+    check('web_sites_kind_check', sql`${table.kind} IN ('astro', 'wordpress')`),
+    check('web_sites_ownership_check', sql`${table.ownership} IN ('propia', 'cliente')`),
+    check('web_sites_status_check', sql`${table.status} IN ('borrador', 'creando', 'desplegando', 'activa', 'error', 'pausada')`)
+  ]
+);
+export type WebSite = typeof webSites.$inferSelect;
+
+// Registro de operaciones de cada web: quién, qué, antes y después (parches, restauraciones, pasos de la creación).
+export const webOperations = pgTable(
+  'web_operations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    siteId: uuid('site_id')
+      .notNull()
+      .references(() => webSites.id, { onDelete: 'cascade' }),
+    kind: varchar('kind', { length: 24 }).notNull(),
+    status: varchar('status', { length: 12 }).notNull(),
+    summary: text('summary').notNull().default(''),
+    detail: jsonb('detail').notNull().default({}),
+    by: varchar('by', { length: 120 }).notNull().default(''),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (table) => [
+    index('web_operations_site_idx').on(table.siteId, table.createdAt),
+    check('web_operations_status_check', sql`${table.status} IN ('ok', 'error', 'aviso', 'simulado')`)
+  ]
+);
+export type WebOperation = typeof webOperations.$inferSelect;
