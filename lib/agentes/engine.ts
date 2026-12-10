@@ -13,6 +13,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { db } from '@/lib/db/drizzle';
 import { aiJobs, type AgtAgent } from '@/lib/db/schema';
 import { getModelPricing, resolveActiveProvider } from '@/lib/ai/gateway';
+import { assertBudget, isBudgetError } from '@/lib/ai/budget';
 import { availableTools, getTool, type ToolContext, type ToolResult } from '@/lib/core/capabilities';
 import { agentMonthSpend, SERVER_TOOLS } from '@/lib/agentes/store';
 
@@ -118,6 +119,14 @@ export async function runAgent(params: {
   if (agent.monthlyBudgetUsd && (await agentMonthSpend(tenantId, agent.key)) >= Number(agent.monthlyBudgetUsd)) {
     run.text = `He llegado a mi presupuesto del mes (${Number(agent.monthlyBudgetUsd).toFixed(2)} $). Enric puede subirlo en Agentes.`;
     run.error = 'presupuesto agotado';
+    return run;
+  }
+  // Tope duro global de gasto (G4, núcleo IA): apagado no hace nada; en el tope, mismo trato amable que el del agente.
+  try {
+    await assertBudget(tenantId);
+  } catch (e) {
+    run.text = isBudgetError(e) ? e.message : 'No puedo comprobar el presupuesto de IA ahora mismo.';
+    run.error = 'tope duro de gasto';
     return run;
   }
 
@@ -244,6 +253,12 @@ export async function runAgent(params: {
 /** Resumen corto de una conversación larga (para mantener el contexto barato). */
 export async function summarize(tenantId: string, agent: AgtAgent, previous: string | null, history: HistoryItem[]): Promise<string | null> {
   if (!history.length) return previous;
+  // Tope duro de gasto (G4): en el tope se sigue con el resumen anterior, sin llamar a la IA ni anotar un error.
+  try {
+    await assertBudget(tenantId);
+  } catch {
+    return previous;
+  }
   try {
     const provider = await resolveActiveProvider(tenantId, 'anthropic');
     const client = new Anthropic({ apiKey: provider.apiKey, maxRetries: 1, timeout: 60_000 });

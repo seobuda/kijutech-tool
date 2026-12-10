@@ -11,6 +11,7 @@ import { db } from '@/lib/db/drizzle';
 import { kbArticles, kbCategories, type KbArticle, type KbCategory } from '@/lib/db/schema';
 import { callAI, getEmbeddingConfig, getPrompt, resolveActiveProvider } from '@/lib/ai/gateway';
 import { embedTexts } from '@/lib/ai/clustering/layers/1-embeddings';
+import { assertBudget } from '@/lib/ai/budget';
 import { extractJsonFromLLMResponse } from '@/lib/ai/parsers/json-extractor';
 import { registerModuleButtons, registerScheduled, registerTools, telegramOutbound, type AgentTool, type OutboundButton } from '@/lib/core/capabilities';
 import {
@@ -320,6 +321,12 @@ function embeddingFailed(tenantId: string, e: unknown): void {
 }
 
 async function safeEmbed(tenantId: string, c: EmbedCfg, texts: string[]): Promise<number[][] | null> {
+  // Tope duro de gasto (G4): en el tope, búsqueda por palabras (sin marcar los embeddings como rotos).
+  try {
+    await assertBudget(tenantId);
+  } catch {
+    return null;
+  }
   try {
     return await embedTexts(texts, c.provider, c.apiKey, c.model);
   } catch (e) {

@@ -16,6 +16,7 @@ import { syncFindings } from '@/lib/core/findings';
 import { enqueueJob, hasPendingJobWithPrefix, registerJobKind } from '@/lib/core/jobs';
 import { getEmbeddingConfig } from '@/lib/ai/gateway';
 import { embedTexts } from '@/lib/ai/clustering/layers/1-embeddings';
+import { assertBudget } from '@/lib/ai/budget';
 import { brandTokens } from '@/lib/seo/expediente/rules';
 import { MAPA_KINDS } from '@/lib/seo/salud/kinds';
 import { anonymousShare, buildTopics, cannibalization, lexicalGroups, opportunities, queryHash, queryStats, seasonality, topicGain, topicValue, type MonthRow, type QueryPageRow, type ValueContext, type WeekRow } from '@/lib/seo/mapa/rules';
@@ -71,6 +72,13 @@ async function semanticGroups(tenantId: string, queries: string[], round = 0): P
   for (let i = 0; i < missing.length; i += EMBED_CHUNK) {
     if (Date.now() - t0 > EMBED_BUDGET_MS) break;
     const chunk = missing.slice(i, i + EMBED_CHUNK);
+    // Tope duro de gasto (G4): en el tope se agrupa por palabras con lo que ya hay.
+    try {
+      await assertBudget(tenantId);
+    } catch (e) {
+      lastError = e;
+      break;
+    }
     let vecs: number[][] | null = null;
     for (let attempt = 0; attempt < 2 && !vecs; attempt++) {
       try {

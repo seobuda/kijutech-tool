@@ -17,6 +17,7 @@ import { db } from '@/lib/db/drizzle';
 import { aiJobs, aiPromptEvals, aiPrompts } from '@/lib/db/schema';
 import { callAI, getEmbeddingConfig, getPrompt, resolveActiveProvider } from '@/lib/ai/gateway';
 import { embedTexts } from '@/lib/ai/clustering/layers/1-embeddings';
+import { assertBudget } from '@/lib/ai/budget';
 import { evalState } from '@/lib/ai/prompt-evals';
 import { adsAiSpentThisMonth, extractJsonObject, trigramSimilarity } from '@/lib/ads/term-ai';
 import { normTerm } from '@/lib/ads/term-rules';
@@ -56,6 +57,7 @@ export async function tuningSimilarities(tenantId: string, simulated: boolean, p
     if ((await adsAiSpentThisMonth(tenantId, now)) >= capUsd) return { ...out, error: 'tope de IA de Google Ads del mes alcanzado' };
     let cfg: { provider: string; model: string; apiKey: string };
     try {
+      await assertBudget(tenantId); // tope duro de gasto (G4)
       const { keyMode } = await resolveActiveProvider(tenantId);
       cfg = await getEmbeddingConfig(tenantId, keyMode === 'byok' ? 'byok' : 'platform');
     } catch (e) {

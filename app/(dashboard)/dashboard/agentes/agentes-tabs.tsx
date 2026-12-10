@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { AudioLines, Bot, Building2, GraduationCap, MessagesSquare, ListChecks, Plug, UsersRound, Vote } from 'lucide-react';
+import { AudioLines, Bot, Building2, Gauge, GraduationCap, MessagesSquare, ListChecks, Plug, UsersRound, Vote } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const TABS = [
@@ -13,6 +13,7 @@ const TABS = [
   { href: '/dashboard/agentes/trabajos', label: 'Trabajos', icon: ListChecks },
   { href: '/dashboard/agentes/aprobaciones', label: 'Aprobaciones', icon: Vote },
   { href: '/dashboard/agentes/aprendizaje', label: 'Aprendizaje', icon: GraduationCap },
+  { href: '/dashboard/agentes/calidad', label: 'Calidad', icon: Gauge },
   { href: '/dashboard/agentes/voz', label: 'Voz', icon: AudioLines },
   { href: '/dashboard/agentes/integraciones', label: 'Integraciones', icon: Plug }
 ];

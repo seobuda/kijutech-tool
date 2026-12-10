@@ -24,6 +24,7 @@ import { closeDecidedNotice, enqueueNotification, localParts } from '@/lib/opera
 import { notifyMember } from '@/lib/operaciones/team-bridge';
 import { clampMessage, escapeHtml } from '@/lib/operaciones/telegram';
 import { getOwnerMember, getTelegramConfig } from '@/lib/operaciones/telegram-config';
+import { requestPreviewReview } from '@/lib/ai/quality/sampler';
 
 export const APPROVALS_SWITCH = 'agencia_aprobaciones';
 const TZ = 'Europe/Madrid';
@@ -268,6 +269,9 @@ async function assignItem(tenantId: string, src: ApprovalSource, item: ApprovalI
   }
   if (!(await testModeOn(tenantId))) await db.update(opsApprovalAssignments).set({ notifiedAt: now, updatedAt: now }).where(eq(opsApprovalAssignments.id, row.id));
   await logEvent(tenantId, { actor: { clickupUserId: null, name: 'Aprobaciones' }, type: 'autonomia', payload: { kind: 'aprobacion', what: 'asignada', source: src.key, itemId: item.itemId, to: first.name } });
+  // Fase 2 (etapa «ia»): si la fuente dice qué tipo de entregable es, el juez lo revisa en segundo plano. Solo anota (en
+  // sombra) y solo con «Agencia: juez de calidad» encendida y una rúbrica que revise antes de aprobar.
+  if (item.deliverableType) await requestPreviewReview(tenantId, item.deliverableType, item.itemId);
   return { assignee: first.name, assignmentId: row.id };
 }
 
