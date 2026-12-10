@@ -919,7 +919,11 @@ export function registerOperacionesCapabilities(): void {
   setClientServicesSource({
     all: async (tenantId) => (await getServices(tenantId)).filter((s) => s.active).map((s) => ({ key: s.key, label: s.label })),
     ofClient: async (tenantId, clientId) => (await listClients(tenantId)).find((c) => c.id === clientId)?.services.map((s) => s.serviceKey) ?? [],
-    clientsWithServices: async (tenantId) => (await listClients(tenantId)).filter((c) => c.services.length > 0 && c.status !== 'baja').map((c) => c.id)
+    clientsWithServices: async (tenantId) => (await listClients(tenantId)).filter((c) => c.services.length > 0 && c.status !== 'baja').map((c) => c.id),
+    setResponsible: async (tenantId, clientId, serviceKey, responsibleId) => {
+      const { setServiceResponsible } = await import('@/lib/operaciones/client-ops');
+      await setServiceResponsible(tenantId, clientId, serviceKey, responsibleId);
+    }
   });
   // Un cliente con encargos no se borra (se le da de baja): así no se pierde el historial.
   registerClientDeleteGuard('operaciones', async (tenantId, clientId) => {

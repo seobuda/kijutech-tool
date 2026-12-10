@@ -948,6 +948,12 @@ export type ClientServicesSource = {
   ofClient: (tenantId: string, clientId: string) => Promise<string[]>;
   /** Clientes que tienen algún servicio (para la pasada diaria). */
   clientsWithServices: (tenantId: string) => Promise<string[]>;
+  /**
+   * Cambia el responsable de un servicio que el cliente ya tiene (null = sin responsable). Nunca contrata el servicio:
+   * si no lo tiene, lanza un error con mensaje para el usuario (`userMessage`). Opcional; lo usa el alta en bloque de
+   * Google Ads (11 dic 2026). Quien llama ya comprobó el permiso.
+   */
+  setResponsible?: (tenantId: string, clientId: string, serviceKey: string, responsibleId: string | null) => Promise<void>;
 };
 export type ModuleQuestion = {
   /** Única y estable mientras el dato siga faltando («seo:<proyecto>:telefono»). */
