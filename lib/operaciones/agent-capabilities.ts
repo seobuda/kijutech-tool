@@ -14,7 +14,7 @@ import { db } from '@/lib/db/drizzle';
 import { opsAgentActions, opsRequests, roles, userRoles, users } from '@/lib/db/schema';
 import { getPrompt } from '@/lib/ai/gateway';
 import { classOfAction, isActionClass, type ActionClass } from '@/lib/core/action-classes';
-import { changeExecutor, emitDecision, getTool, registerApprovalSource, registerClientDeleteGuard, setSwitchReader, type ApprovalItem, type ApprovalSource, registerTools, registerWorkSource, setChangeProposer, setClientServicesSource, setEmailOutbound, setOwnerChecker, setTeamDirectory, setTeamMail, setTelegramOutbound, type AgentTool, type ToolContext, type ToolResult } from '@/lib/core/capabilities';
+import { changeExecutor, emitDecision, getTool, registerApprovalSource, registerClientDeleteGuard, setSwitchReader, type ApprovalItem, type ApprovalSource, registerTools, registerWorkSource, setChangeProposer, setClientServicesSource, setEmailOutbound, setTeamDirectory, setTeamMail, setTelegramOutbound, type AgentTool, type ToolContext, type ToolResult } from '@/lib/core/capabilities';
 import { decideAction, getAction, recordAction, type Autonomy } from '@/lib/operaciones/agent-actions';
 import { OPS_WORK_SOURCE } from '@/lib/operaciones/work-source';
 import { getCalendar, saveCalendar, validateEntry, KIND_LABEL, type CalendarEntry } from '@/lib/operaciones/calendar';
@@ -40,7 +40,6 @@ import { effectiveToolAutonomy, getToolAutonomy, trustSwitch } from '@/lib/opera
 import { verifyAction, verifySuffix } from '@/lib/operaciones/verify';
 import { routeNewItem } from '@/lib/operaciones/approvals';
 import { getAuto } from '@/lib/operaciones/automations';
-import { isInboxOwner } from '@/lib/operaciones/inbox-owner';
 import type { ProposalItem } from '@/lib/operaciones/note-types';
 
 const TZ = 'Europe/Madrid';
@@ -908,8 +907,6 @@ export function registerOperacionesCapabilities(): void {
     return a ? { on: a.enabled, cfg: a.cfg } : { on: false, cfg: {} };
   });
   registerApprovalSource(OPS_AGENT_TOOL_SOURCE);
-  // Agencia, fase 4: quién es el dueño, para que Agentes (objetivos, proyecto propio) lo compruebe sin importar Operaciones.
-  setOwnerChecker((user) => isInboxOwner(user));
   // Encargos terminados, carga del cliente y preguntas sobre un encargo, para otros módulos (Estrategia).
   registerWorkSource(OPS_WORK_SOURCE);
   // Qué servicios le hacemos a cada cliente: de aquí salen sus Preguntas del banco (núcleo, 25 nov 2026).

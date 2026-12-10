@@ -1218,7 +1218,6 @@ export type GoalMetricReader = (tenantId: string, spec: Record<string, unknown>)
 const GGO = globalThis as unknown as {
   __kijuGoalSteps?: Map<string, GoalStepKind>;
   __kijuGoalMetrics?: Map<string, { label: string; read: GoalMetricReader }>;
-  __kijuOwnerChecker?: ((user: { id: number; tenantId: string }) => Promise<boolean>) | null;
 };
 export function registerGoalStepKind(k: GoalStepKind): void {
   if (!/^[a-z]+\.[a-z_]+$/.test(k.key)) throw new Error(`Clave de paso de objetivo no válida: ${k.key}`);
@@ -1246,20 +1245,4 @@ export function goalMetrics(): { key: string; label: string }[] {
 /** ¿Hay motor de propuestas (Operaciones)? Sin él, proposeChange ejecutaría directamente: un paso que exige persona no debe usarlo. */
 export function hasChangeProposer(): boolean {
   return Boolean(GP.__kijuChangeProposer);
-}
-/**
- * Quién es el dueño (quien lleva las operaciones). Operaciones registra su comprobación (isInboxOwner); otros módulos la
- * usan sin importarla. Sin comprobación registrada devuelve null y quien pregunta decide (lo prudente: solo super_admin).
- */
-export function setOwnerChecker(fn: (user: { id: number; tenantId: string }) => Promise<boolean>): void {
-  GGO.__kijuOwnerChecker = fn;
-}
-export async function isOwnerUser(user: { id: number; tenantId: string }): Promise<boolean | null> {
-  const fn = GGO.__kijuOwnerChecker;
-  if (!fn) return null;
-  try {
-    return await fn(user);
-  } catch {
-    return false;
-  }
 }

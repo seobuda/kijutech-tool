@@ -224,7 +224,7 @@ describe('objetivos con base de datos', () => {
     await db.delete(tenants).where(eq(tenants.id, t.id));
   };
 
-  const input = (over: Partial<GoalInput> = {}): GoalInput => ({ title: 'Objetivo de prueba', objective: 'probar', template: null, projectId: OWN, metric: null, deadline: null, period: 'semana', periodMaxTurns: 20, periodMaxUsd: 5, maxTurns: 200, maxUsd: 50, ...over });
+  const input = (over: Partial<GoalInput> = {}): GoalInput => ({ title: 'Objetivo de prueba', objective: 'probar', template: null, projectId: OWN, metric: { key: 'sim.clics', op: '>=', target: 1000 }, deadline: null, period: 'semana', periodMaxTurns: 20, periodMaxUsd: 5, maxTurns: 200, maxUsd: 50, ...over });
   const goal = async (id: string): Promise<AgtGoal> => (await db.select().from(agtGoals).where(eq(agtGoals.id, id)))[0];
   const startAt = async (id: string, at: Date) => db.update(agtGoals).set({ nextRunAt: at }).where(eq(agtGoals.id, id));
 
@@ -309,6 +309,23 @@ describe('objetivos con base de datos', () => {
     expect(ran).toBe(false);
     await setProjectOwn(T, OWN, true);
     _unregisterGoalStepKind('sim.publicar_web');
+    await cancelGoal(T, g.id, 'prueba');
+  });
+
+  it('proyecto propio: si cambia de cliente, el objetivo se para; sin plantilla ni métrica no hay objetivo', async () => {
+    goalOn();
+    await expect(createGoal(T, input({ metric: null }), { id: USER })).rejects.toThrow(/plantilla o una métrica/);
+    const g = await createGoal(T, input({ title: 'Cambio de cliente' }), { id: USER });
+    await activateGoal(T, g.id, { id: USER });
+    const at = new Date('2027-01-04T09:00:00Z');
+    await startAt(g.id, at);
+    const [otro] = await db.insert(clients).values({ tenantId: T, name: 'Cliente real' }).returning();
+    await db.update(projects).set({ clientId: otro.id }).where(eq(projects.id, OWN));
+    expect((await runGoalTurn(T, g.id, { now: () => at, judge: null })).ran).toBe(false);
+    expect((await goal(g.id)).lastReason).toMatch(/cambió de cliente/);
+    await db.update(projects).set({ clientId: CLIENT }).where(eq(projects.id, OWN));
+    // Y al editar el proyecto, cambiar el cliente le quita la marca de propio.
+    expect(read('lib/projects/actions.ts')).toMatch(/project\.isOwn && project\.clientId !== client\.id \? \{ isOwn: false \}/);
     await cancelGoal(T, g.id, 'prueba');
   });
 
@@ -489,15 +506,14 @@ describe('objetivos con base de datos', () => {
     expect(done.finishedAt).toBeTruthy();
     // Ya no corre más.
     expect((await turn(plus(30 * 24 * H))).ran).toBe(false);
-    // Gasto (G4): palabras clave 0,09 + artículos (0,05 + 0,08 + 0,05) + juez 0,001 por turno no cerrado.
+    // Gasto (G4): palabras clave 0,09 + artículos (0,05 + 0,08 + 0,05). El juez solo se llama cuando puede cambiar algo
+    // («seguir» sin avance): en este escenario todos los turnos avanzan o esperan, así que no se le llama (sin gasto).
     const turns = await db.select().from(agtGoalTurns).where(eq(agtGoalTurns.goalId, g0.id));
     expect(turns).toHaveLength(done.turnsUsed);
     const sum = turns.reduce((s, t) => s + Number(t.costUsd) + Number(t.judgeCostUsd), 0);
     expect(Number(done.spentUsd)).toBeCloseTo(sum, 5);
-    expect(sum).toBeCloseTo(0.09 + 0.05 + 0.08 + 0.05 + 0.001 * (done.turnsUsed - 1), 5);
-    expect(judgeCalls.length).toBe(done.turnsUsed - 1);
-    // El juez recibe datos (título, estados), no instrucciones: el tablero va como texto.
-    expect(judgeCalls[0].tablero).toContain('Investigación de palabras clave');
+    expect(sum).toBeCloseTo(0.09 + 0.05 + 0.08 + 0.05, 5);
+    expect(judgeCalls).toHaveLength(0);
     // Serie de la métrica: un punto por turno con la fecha del dato.
     const series = await db.select().from(agtGoalMetrics).where(eq(agtGoalMetrics.goalId, g0.id));
     expect(series).toHaveLength(done.turnsUsed);

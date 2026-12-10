@@ -959,7 +959,7 @@ objetivo del periodo (prueba). Mientras dure la fase, **solo sobre proyectos pro
 - **Interruptor** (Sistema → Automatizaciones): `agencia_objetivos` «Agencia: objetivos de los agentes» (campos
   `turnEveryMin` 60, `maxTurns` 20 y `goalUsd` 5 por periodo por defecto, `globalDailyUsd` 3, `globalMonthlyUsd` 20).
 - **Proyecto propio (núcleo):** columna `projects.is_own` (por defecto false); la marca solo quien lleva las operaciones
-  (`isInboxOwner` por el registro `setOwnerChecker`; sin registro, super_admin). Crear, activar, correr un turno y ejecutar
+  (`TeamDirectory.isOwnerUser` = `isInboxOwner`; sin directorio, super_admin); cambiar el cliente del proyecto le quita la marca y para sus objetivos. Crear, activar, correr un turno y ejecutar
   un paso con efectos en la web lo comprueban en el servidor.
 - **Objetivos** (`agt_goals`, `agt_goal_turns`, `agt_goal_metrics`): criterio de éxito con una métrica registrada por un
   módulo, fecha límite opcional, topes de turnos y gasto de por vida (→ «sin presupuesto») y por periodo día/semana/mes y

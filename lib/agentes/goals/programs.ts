@@ -6,9 +6,10 @@ import 'server-only';
 // (orden, clave del periodo) impide duplicados aunque dos pasadas coincidan.
 import { and, eq, inArray, ne, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { agtGoals, agtPrograms, projects } from '@/lib/db/schema';
+import { agtBoardCards, agtGoals, agtPrograms, projects } from '@/lib/db/schema';
 import { GOAL_TEMPLATES, OPEN_GOAL, periodKey, type Period } from '@/lib/agentes/goals/rules';
 import { goalSwitch } from '@/lib/agentes/goals/store';
+import { cancelCard } from '@/lib/agentes/goals/board';
 
 type Tpl = { objective?: string; template?: string | null; metric?: { key: string; op: '>=' | '<='; target: number } | null; periodMaxTurns?: number | null; periodMaxUsd?: number | null };
 
@@ -22,7 +23,7 @@ export async function runProgramsTick(tenantId: string, now: Date): Promise<{ cr
     const key = periodKey(now, p.period as Period);
     // El proyecto tiene que seguir siendo propio; si no, la orden no crea nada (lo verá el dueño en la pantalla).
     if (p.projectId) {
-      const [pr] = await db.select({ isOwn: projects.isOwn }).from(projects).where(eq(projects.id, p.projectId)).limit(1);
+      const [pr] = await db.select({ isOwn: projects.isOwn }).from(projects).where(and(eq(projects.tenantId, tenantId), eq(projects.id, p.projectId))).limit(1);
       if (!pr?.isOwn) continue;
     }
     const tpl = (p.goalTemplate ?? {}) as Tpl;
@@ -34,6 +35,11 @@ export async function runProgramsTick(tenantId: string, now: Date): Promise<{ cr
       .where(and(eq(agtGoals.tenantId, tenantId), eq(agtGoals.programId, p.id), ne(agtGoals.periodKey, key), inArray(agtGoals.status, [...OPEN_GOAL])))
       .returning({ id: agtGoals.id });
     closed += old.length;
+    // Sus tarjetas abiertas también se cierran (las tareas ya creadas en ClickUp siguen allí).
+    if (old.length) {
+      const open = await db.select({ id: agtBoardCards.id }).from(agtBoardCards).where(and(inArray(agtBoardCards.goalId, old.map((o) => o.id)), inArray(agtBoardCards.status, ['pendiente', 'en_curso', 'bloqueada', 'revision', 'triaje'])));
+      for (const c of open) await cancelCard(tenantId, c.id, 'Jefe de objetivos', 'Terminó el periodo');
+    }
     const rows = await db
       .insert(agtGoals)
       .values({

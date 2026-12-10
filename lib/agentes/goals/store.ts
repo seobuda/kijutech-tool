@@ -57,6 +57,7 @@ export async function createGoal(tenantId: string, input: GoalInput, by: { id: n
     if (!goalMetric(input.metric.key)) throw new GoalError('Esa métrica no está disponible.');
     if (!Number.isFinite(input.metric.target)) throw new GoalError('El objetivo de la métrica tiene que ser un número.');
   }
+  if (!input.template && !input.metric) throw new GoalError('Elige una plantilla o una métrica: sin ninguna de las dos no hay nada que hacer ni que medir.');
   if (input.deadline && !/^\d{4}-\d{2}-\d{2}$/.test(input.deadline)) throw new GoalError('Fecha límite no válida.');
   const { clientId } = await assertGoalProject(tenantId, input.projectId, needsOwnFor(input.template, input.projectId));
   const cfg = (await goalSwitch(tenantId));

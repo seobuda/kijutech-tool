@@ -127,8 +127,18 @@ export async function claimGoal(tenantId: string, goalId: string, now: Date): Pr
   return g ?? null;
 }
 
-async function release(goalId: string, set: PgUpdateSetSource<typeof agtGoals>): Promise<void> {
-  await db.update(agtGoals).set({ ...set, turnStartedAt: null, updatedAt: new Date() }).where(eq(agtGoals.id, goalId));
+/**
+ * Suelta el objetivo al acabar el turno. Solo cambia algo si sigue activo o esperando: si alguien lo pausó, lo canceló o
+ * lo bloqueó mientras corría el turno, gana esa decisión (el turno no lo resucita). Devuelve si escribió.
+ */
+async function release(goalId: string, set: PgUpdateSetSource<typeof agtGoals>): Promise<boolean> {
+  const rows = await db
+    .update(agtGoals)
+    .set({ ...set, turnStartedAt: null, updatedAt: new Date() })
+    .where(and(eq(agtGoals.id, goalId), inArray(agtGoals.status, ['activo', 'esperando'])))
+    .returning({ id: agtGoals.id });
+  if (!rows.length) await db.update(agtGoals).set({ turnStartedAt: null }).where(eq(agtGoals.id, goalId));
+  return rows.length > 0;
 }
 
 async function notifyOwner(tenantId: string, key: string, html: string): Promise<void> {
@@ -200,6 +210,8 @@ async function runCard(goal: AgtGoal, card: AgtBoardCard, all: AgtBoardCard[], p
     await blockCard(goal.tenantId, card.id, 'falta_info', 'Este paso toca una web y el proyecto no está marcado como propio: no se ejecuta.', BY);
     return log('rechazado_no_propio');
   }
+  // Tope duro de IA ANTES de reclamar: si salta, la tarjeta sigue pendiente (no se queda «en curso» huérfana).
+  if (!GATED.has(kind.actionClass)) await assertBudget(goal.tenantId);
   const claimed = await claimCard(goal.tenantId, card.id, BY);
   if (!claimed) return log('ya_tomada');
   if (GATED.has(kind.actionClass)) {
@@ -214,12 +226,15 @@ async function runCard(goal: AgtGoal, card: AgtBoardCard, all: AgtBoardCard[], p
       `🎯 <b>Objetivo «${esc(goal.title)}»</b>\nPaso: <b>${esc(kind.title)}</b> (${kind.actionClass}). ${esc(card.title)}`,
       { goalId: goal.id, cardId: card.id, step: kind.key }
     );
+    if (!res.ok) {
+      await blockCard(goal.tenantId, card.id, 'transitorio', `No se pudo proponer al dueño: ${res.content}`.slice(0, 1800), BY);
+      return log('error_propuesta');
+    }
     await finishCard(goal.tenantId, card.id, res.content, null, 0, BY, false);
     await addEvent(goal.tenantId, card.id, 'propuesta', BY, 'Propuesto al dueño para aprobar', 'en_curso', 'revision');
-    return log(res.ok ? 'propuesto' : 'error_propuesta');
+    return log('propuesto');
   }
   try {
-    await assertBudget(goal.tenantId);
     const input = { ...(card.input as Record<string, unknown>), deps: depsOutputs(card, all) };
     const r = await kind.run({ tenantId: goal.tenantId, goalId: goal.id, cardId: card.id, projectId: goal.projectId, clientId: goal.clientId, by: BY }, input);
     const cost = Math.max(0, Number(r.costUsd) || 0);
@@ -247,9 +262,8 @@ async function runCard(goal: AgtGoal, card: AgtBoardCard, all: AgtBoardCard[], p
 }
 
 /** Comprueba las tarjetas en marcha: las de agentes con su paso (verify) y las de personas con la fuente de trabajo. */
-async function refreshRunning(goal: AgtGoal, cards: AgtBoardCard[], now: Date): Promise<{ progressed: boolean; costUsd: number }> {
+async function refreshRunning(goal: AgtGoal, cards: AgtBoardCard[], now: Date, acc: { usd: number }, project: ProjectInfo): Promise<{ progressed: boolean }> {
   let progressed = false;
-  let costUsd = 0;
   await reapStaleCards(goal.tenantId, cards, now, BY);
   // Personas: UNA consulta agrupada a la fuente de trabajo (sin preguntar a ClickUp tarea por tarea).
   const human = cards.filter((c) => c.status === 'en_curso' && c.assigneeType === 'persona' && c.refId);
@@ -270,11 +284,13 @@ async function refreshRunning(goal: AgtGoal, cards: AgtBoardCard[], now: Date): 
   for (const c of cards.filter((x) => x.status === 'en_curso' && x.assigneeType === 'agente' && x.refKind && x.refId)) {
     const kind = c.stepKind ? goalStepKind(c.stepKind) : null;
     if (!kind?.verify) continue;
+    // La comprobación también puede tocar la web (p. ej. el borrador en WordPress): misma guarda que al ejecutar.
+    if (kind.effectsWeb && !(project && project.isOwn)) continue;
     try {
       await assertBudget(goal.tenantId);
       const v = await kind.verify(goal.tenantId, { kind: c.refKind!, id: c.refId! });
       const cost = Math.max(0, Number(v.costUsd) || 0);
-      costUsd += cost;
+      acc.usd += cost;
       if (v.status === 'ok') {
         await finishCard(goal.tenantId, c.id, v.output ?? v.detail ?? c.output ?? '', { kind: c.refKind!, id: c.refId!, url: c.refUrl }, cost, BY, true);
         progressed = true;
@@ -290,7 +306,7 @@ async function refreshRunning(goal: AgtGoal, cards: AgtBoardCard[], now: Date): 
       console.error('[objetivos] comprobar tarjeta:', e instanceof Error ? e.message : e);
     }
   }
-  return { progressed, costUsd };
+  return { progressed };
 }
 
 /** Crea el plan de la plantilla (primer turno) resolviendo las dependencias por clave local. */
@@ -344,14 +360,18 @@ export async function runGoalTurn(tenantId: string, goalId: string, deps: TurnDe
   const goal = await claimGoal(tenantId, goalId, now);
   if (!goal) return { ran: false, reason: 'No toca (no está activo, espera una fecha u otro turno está en marcha)' };
   const nTurn = goal.turnsUsed + 1;
+  // Gasto del turno, fuera del try: si el turno falla a mitad, lo ya gastado se apunta igualmente (G4).
+  const acc = { usd: 0 };
+  const steps: StepLog[] = [];
   try {
     // 1. Proyecto propio (el objetivo con proyecto solo corre sobre proyectos propios).
     let project: ProjectInfo = null;
     if (goal.projectId) {
       const [p] = await db.select({ id: projects.id, isOwn: projects.isOwn, clientId: projects.clientId, name: projects.name }).from(projects).where(and(eq(projects.tenantId, tenantId), eq(projects.id, goal.projectId))).limit(1);
       project = p ?? null;
-      if (!p || !p.isOwn) {
-        await release(goal.id, { status: 'bloqueado', lastReason: 'El proyecto ya no está marcado como propio: el objetivo se para.' });
+      // La web la decide el cliente del proyecto: si cambió desde que se creó el objetivo, se para (M12).
+      if (!p || !p.isOwn || p.clientId !== goal.clientId) {
+        await release(goal.id, { status: 'bloqueado', lastReason: !p || !p.isOwn ? 'El proyecto ya no está marcado como propio: el objetivo se para.' : 'El proyecto cambió de cliente: el objetivo se para.' });
         await notifyOwner(tenantId, `agt_goal:${goal.id}:no_propio`, `🎯 <b>Objetivo «${esc(goal.title)}» parado</b>\nEl proyecto ya no está marcado como propio.`);
         return { ran: false, reason: 'Proyecto no propio' };
       }
@@ -408,19 +428,16 @@ export async function runGoalTurn(tenantId: string, goalId: string, deps: TurnDe
       cards = await goalCards(tenantId, goal.id);
       progressed = true;
     }
-    let costUsd = 0;
-    const steps: StepLog[] = [];
     let budgetStop: string | null = null;
     try {
-      const r = await refreshRunning(goal, cards, now);
+      const r = await refreshRunning(goal, cards, now, acc, project);
       progressed ||= r.progressed;
-      costUsd += r.costUsd;
       cards = await goalCards(tenantId, goal.id);
       for (const card of readyCards(cards.map((c) => ({ ...c, dependsOn: c.dependsOn ?? [] })), now).slice(0, MAX_STEPS_PER_TURN)) {
         const fresh = cards.find((c) => c.id === card.id)!;
         const s = await runCard(goal, fresh, cards, project);
         steps.push(s);
-        costUsd += s.costUsd;
+        acc.usd += s.costUsd;
         if (!['ya_tomada'].includes(s.status)) progressed = true;
         cards = await goalCards(tenantId, goal.id);
       }
@@ -458,7 +475,8 @@ export async function runGoalTurn(tenantId: string, goalId: string, deps: TurnDe
     }
     let judge: JudgeResult = null;
     const judgeFn = deps.judge === undefined ? defaultJudge : deps.judge;
-    if (judgeFn && code.verdict !== 'hecho' && !budgetStop) {
+    // El juez solo puede cambiar un «seguir» sin avance (bucle) a «bloqueado»: solo se le llama entonces (directiva de IA).
+    if (judgeFn && code.verdict === 'seguir' && !progressed && !budgetStop) {
       const serie = success.metric ? `${success.metric.key}: ${value ?? 'sin dato'} (objetivo ${success.metric.op} ${success.metric.target})` : 'Sin métrica.';
       judge = await judgeFn(tenantId, {
         objetivo: `${goal.title}. ${goal.objective}`.slice(0, 1500),
@@ -472,6 +490,7 @@ export async function runGoalTurn(tenantId: string, goalId: string, deps: TurnDe
       });
     }
     const final = budgetStop ? { verdict: 'esperar' as Verdict, reason: budgetStop } : combineVerdicts(code, judge ? { verdict: judge.verdict, reason: judge.reason } : null, { progressed });
+    const costUsd = acc.usd;
     const judgeCost = judge?.costUsd ?? 0;
     const total = costUsd + judgeCost;
 
@@ -496,8 +515,8 @@ export async function runGoalTurn(tenantId: string, goalId: string, deps: TurnDe
     let status = 'activo';
     if (final.verdict === 'hecho') {
       status = 'logrado';
-      await release(goal.id, { ...base, status, finishedAt: now, nextRunAt: null, wakeAt: null });
-      await notifyOwner(tenantId, `agt_goal:${goal.id}:logrado`, `🎯 <b>Objetivo logrado: «${esc(goal.title)}»</b>\n${esc(final.reason)}`);
+      if (await release(goal.id, { ...base, status, finishedAt: now, nextRunAt: null, wakeAt: null }))
+        await notifyOwner(tenantId, `agt_goal:${goal.id}:logrado`, `🎯 <b>Objetivo logrado: «${esc(goal.title)}»</b>\n${esc(final.reason)}`);
     } else if (final.verdict === 'seguir') {
       await release(goal.id, { ...base, status, nextRunAt: new Date(now.getTime() + cfg.turnEveryMin * 60_000), wakeAt: null, wakeReason: null });
     } else if (final.verdict === 'esperar') {
@@ -521,13 +540,23 @@ export async function runGoalTurn(tenantId: string, goalId: string, deps: TurnDe
       await release(goal.id, { ...base, status, wakeAt: wake, wakeReason: why.slice(0, 200), nextRunAt: wake });
     } else {
       status = 'bloqueado';
-      await release(goal.id, { ...base, status, nextRunAt: null });
-      await notifyOwner(tenantId, `agt_goal:${goal.id}:bloqueado:${nTurn}`, `🎯 <b>Objetivo bloqueado: «${esc(goal.title)}»</b>\n${esc(final.reason)}\nMíralo en Agentes de IA → Objetivos.`);
+      if (await release(goal.id, { ...base, status, nextRunAt: null }))
+        await notifyOwner(tenantId, `agt_goal:${goal.id}:bloqueado:${nTurn}`, `🎯 <b>Objetivo bloqueado: «${esc(goal.title)}»</b>\n${esc(final.reason)}\nMíralo en Agentes de IA → Objetivos.`);
     }
     return { ran: true, n: nTurn, verdict: final.verdict, status, reason: final.reason, costUsd: total, steps };
   } catch (e) {
-    // Nunca deja el objetivo reclamado: el siguiente turno llega por su fecha.
-    await release(goal.id, { lastReason: `El turno falló: ${e instanceof Error ? e.message.slice(0, 300) : 'error'}`, nextRunAt: new Date(now.getTime() + cfg.turnEveryMin * 60_000) });
+    // Nunca deja el objetivo reclamado: el siguiente turno llega por su fecha. Lo gastado cuenta (turno y topes, G4).
+    const why = `El turno falló: ${e instanceof Error ? e.message.slice(0, 300) : 'error'}`;
+    try {
+      await db
+        .insert(agtGoalTurns)
+        .values({ tenantId, goalId: goal.id, n: nTurn, agentKey: goal.ownerAgentKey, summary: why, steps, costUsd: n6(acc.usd), verdict: 'esperar', judgeCostUsd: n6(0), createdAt: now })
+        .onConflictDoNothing();
+      await db.update(agtGoals).set({ turnsUsed: nTurn, spentUsd: sql`${agtGoals.spentUsd} + ${n6(acc.usd)}::numeric` }).where(eq(agtGoals.id, goal.id));
+    } catch (e2) {
+      console.error('[objetivos] apuntar el turno fallido:', e2 instanceof Error ? e2.message : e2);
+    }
+    await release(goal.id, { lastReason: why, nextRunAt: new Date(now.getTime() + cfg.turnEveryMin * 60_000) });
     throw e;
   }
 }
@@ -567,17 +596,24 @@ export async function runApprovedStep(tenantId: string, data: Record<string, unk
   const kind = goalStepKind(step);
   if (!kind || CLASS_POLICY[kind.actionClass].maxAutonomy === 'prohibido') return { ok: false, content: 'Ese paso no está disponible.' };
   if (kind.effectsWeb) {
-    const [p] = goal.projectId ? await db.select({ isOwn: projects.isOwn }).from(projects).where(eq(projects.id, goal.projectId)).limit(1) : [];
-    if (!p?.isOwn) return { ok: false, content: 'El proyecto no está marcado como propio: no se ejecuta.' };
+    const [p] = goal.projectId ? await db.select({ isOwn: projects.isOwn, clientId: projects.clientId }).from(projects).where(and(eq(projects.tenantId, tenantId), eq(projects.id, goal.projectId))).limit(1) : [];
+    if (!p?.isOwn || p.clientId !== goal.clientId) return { ok: false, content: 'El proyecto no está marcado como propio (o cambió de cliente): no se ejecuta.' };
   }
   await assertBudget(tenantId);
-  const r = await kind.run({ tenantId, goalId, cardId, projectId: goal.projectId, clientId: goal.clientId, by }, { ...(card.input as Record<string, unknown>), deps: depsOutputs(card, cards) });
+  // Reclamo atómico (revisión → en curso): dos aprobaciones a la vez no ejecutan el paso dos veces.
+  const claimed = await db.execute(sql`UPDATE agt_board_cards SET status = 'en_curso', claimed_at = now(), updated_at = now() WHERE id = ${cardId} AND tenant_id = ${tenantId} AND status = 'revision' RETURNING id`);
+  if (!(claimed as unknown as unknown[]).length) return { ok: false, content: 'Ese paso ya se está ejecutando.' };
+  let r: Awaited<ReturnType<GoalStepKind['run']>>;
+  try {
+    r = await kind.run({ tenantId, goalId, cardId, projectId: goal.projectId, clientId: goal.clientId, by }, { ...(card.input as Record<string, unknown>), deps: depsOutputs(card, cards) });
+  } catch (e) {
+    await blockCard(tenantId, cardId, 'transitorio', e instanceof Error ? e.message.slice(0, 500) : 'Error', by);
+    return { ok: false, content: 'El paso falló; la tarjeta queda bloqueada para revisarla.' };
+  }
   const cost = Math.max(0, Number(r.costUsd) || 0);
   await db.update(agtGoals).set({ spentUsd: sql`${agtGoals.spentUsd} + ${n6(cost)}::numeric`, updatedAt: new Date() }).where(eq(agtGoals.id, goalId));
   if (r.status === 'hecho') await finishCard(tenantId, cardId, r.output, r.ref ?? null, cost, by, true);
-  else if (r.status === 'en_curso') {
-    await db.execute(sql`UPDATE agt_board_cards SET status = 'en_curso', updated_at = now() WHERE id = ${cardId} AND status = 'revision'`);
-    await markRunning(tenantId, cardId, r.ref ?? null, r.output, cost, by);
-  } else await blockCard(tenantId, cardId, 'transitorio', r.output, by);
+  else if (r.status === 'en_curso') await markRunning(tenantId, cardId, r.ref ?? null, r.output, cost, by);
+  else await blockCard(tenantId, cardId, 'transitorio', r.output, by);
   return { ok: r.status !== 'fallo', content: r.output.slice(0, 500) };
 }
