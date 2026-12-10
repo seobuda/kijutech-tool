@@ -81,6 +81,9 @@ export const projects = pgTable('projects', {
   monthlyHours: decimal('monthly_hours', { precision: 6, scale: 1 }),
   // Resumen del expediente (el detalle vive en el módulo del servicio).
   brief: jsonb('brief'),
+  // Proyecto PROPIO de la agencia (agencia, fase 4 / bloque H, 0106, 11 dic 2026): solo sobre estos actúan los objetivos y
+  // pasos con efecto en webs. Solo lo marca quien lleva las operaciones (isInboxOwner). Aditiva, por defecto false.
+  isOwn: boolean('is_own').notNull().default(false),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
   createdBy: integer('created_by')
@@ -2984,6 +2987,228 @@ export const agtMemoryVersions = pgTable(
   (table) => [unique('agt_memory_versions_unique').on(table.memoryId, table.version)]
 );
 export type AgtMemoryVersion = typeof agtMemoryVersions.$inferSelect;
+
+// --- Agencia autónoma, fase 4 (0106, 11 dic 2026): dirigir por objetivos + base del bloque H -----------------------------
+// Órdenes permanentes (programas que crean el «objetivo del periodo»), objetivos con juez y topes por periodo y de por
+// vida, turnos, serie de la métrica (medir-mejorar), tablero de agentes con tarjetas programadas y sus eventos.
+// Las tareas de personas siguen en ClickUp (la tarjeta guarda su referencia). Todo nace en borrador/propuesto.
+export const agtPrograms = pgTable(
+  'agt_programs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    key: varchar('key', { length: 60 }).notNull(),
+    title: varchar('title', { length: 200 }).notNull(),
+    ownerAgentKey: varchar('owner_agent_key', { length: 40 }).notNull().default('principal'),
+    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+    clientId: uuid('client_id').references(() => clients.id, { onDelete: 'set null' }),
+    // semana | mes: cada periodo crea (o reanuda) su objetivo del periodo
+    period: varchar('period', { length: 8 }).notNull().default('mes'),
+    // { objective, template, success, periodMaxUsd, periodMaxTurns }
+    goalTemplate: jsonb('goal_template').notNull().default({}),
+    instructions: text('instructions').notNull().default(''),
+    escalation: jsonb('escalation').notNull().default({}),
+    // borrador | activo | pausado | retirado
+    status: varchar('status', { length: 10 }).notNull().default('borrador'),
+    createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+    approvedBy: integer('approved_by').references(() => users.id, { onDelete: 'set null' }),
+    approvedAt: timestamp('approved_at'),
+    lastRunAt: timestamp('last_run_at'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  },
+  (table) => [
+    unique('agt_programs_key_unique').on(table.tenantId, table.key),
+    check('agt_programs_period_check', sql`${table.period} IN ('semana', 'mes')`),
+    check('agt_programs_status_check', sql`${table.status} IN ('borrador', 'activo', 'pausado', 'retirado')`),
+  ]
+);
+export type AgtProgram = typeof agtPrograms.$inferSelect;
+
+export const agtGoals = pgTable(
+  'agt_goals',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    programId: uuid('program_id').references(() => agtPrograms.id, { onDelete: 'set null' }),
+    // Objetivo del periodo de una orden: «2026-12» (mes) o «2026-W50» (semana ISO). Null = objetivo suelto.
+    periodKey: varchar('period_key', { length: 10 }),
+    title: varchar('title', { length: 200 }).notNull(),
+    objective: text('objective').notNull().default(''),
+    // { metric?: { key, spec, op: '>=' | '<=', target }, deadline?: 'AAAA-MM-DD' }
+    success: jsonb('success').notNull().default({}),
+    // Plantilla del plan (p. ej. «web_propia»): qué tarjetas crea el primer turno.
+    template: varchar('template', { length: 40 }),
+    clientId: uuid('client_id').references(() => clients.id, { onDelete: 'set null' }),
+    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+    ownerAgentKey: varchar('owner_agent_key', { length: 40 }).notNull().default('principal'),
+    judgeModel: varchar('judge_model', { length: 100 }),
+    maxTurns: integer('max_turns').notNull().default(200),
+    turnsUsed: integer('turns_used').notNull().default(0),
+    maxUsd: decimal('max_usd', { precision: 10, scale: 2 }).notNull().default('50'),
+    spentUsd: decimal('spent_usd', { precision: 10, scale: 6 }).notNull().default('0'),
+    // Topes por periodo (dia | semana | mes): un objetivo de meses no se agota con los de por vida.
+    period: varchar('period', { length: 8 }).notNull().default('mes'),
+    periodMaxTurns: integer('period_max_turns').notNull().default(20),
+    periodMaxUsd: decimal('period_max_usd', { precision: 10, scale: 2 }).notNull().default('5'),
+    // propuesto | activo | esperando | pausado | bloqueado | logrado | fallido | cancelado | sin_presupuesto
+    status: varchar('status', { length: 16 }).notNull().default('propuesto'),
+    nextRunAt: timestamp('next_run_at'),
+    // Esperar por fecha (bloque H): ningún turno antes de wake_at.
+    wakeAt: timestamp('wake_at'),
+    wakeReason: varchar('wake_reason', { length: 200 }),
+    // Reclamo del turno en curso (uno a la vez por objetivo aunque la cola se equivoque).
+    turnStartedAt: timestamp('turn_started_at'),
+    lastVerdict: varchar('last_verdict', { length: 10 }),
+    lastReason: text('last_reason'),
+    createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+    approvedBy: integer('approved_by').references(() => users.id, { onDelete: 'set null' }),
+    approvedAt: timestamp('approved_at'),
+    finishedAt: timestamp('finished_at'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  },
+  (table) => [
+    index('agt_goals_due_idx').on(table.tenantId, table.status, table.nextRunAt),
+    index('agt_goals_project_idx').on(table.tenantId, table.projectId),
+    uniqueIndex('agt_goals_period_unique').on(table.programId, table.periodKey).where(sql`${table.programId} IS NOT NULL AND ${table.periodKey} IS NOT NULL`),
+    check('agt_goals_period_check', sql`${table.period} IN ('dia', 'semana', 'mes')`),
+    check('agt_goals_status_check', sql`${table.status} IN ('propuesto', 'activo', 'esperando', 'pausado', 'bloqueado', 'logrado', 'fallido', 'cancelado', 'sin_presupuesto')`),
+  ]
+);
+export type AgtGoal = typeof agtGoals.$inferSelect;
+
+export const agtGoalTurns = pgTable(
+  'agt_goal_turns',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    goalId: uuid('goal_id')
+      .notNull()
+      .references(() => agtGoals.id, { onDelete: 'cascade' }),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    n: integer('n').notNull(),
+    agentKey: varchar('agent_key', { length: 40 }),
+    summary: text('summary').notNull().default(''),
+    // Pasos ejecutados en el turno: [{ card, step, status, costUsd }]
+    steps: jsonb('steps').notNull().default([]),
+    costUsd: decimal('cost_usd', { precision: 10, scale: 6 }).notNull().default('0'),
+    // hecho | seguir | bloqueado | esperar
+    verdict: varchar('verdict', { length: 10 }).notNull(),
+    judgeReason: text('judge_reason'),
+    judgeModel: varchar('judge_model', { length: 100 }),
+    judgeCostUsd: decimal('judge_cost_usd', { precision: 10, scale: 6 }).notNull().default('0'),
+    metricValue: doublePrecision('metric_value'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (table) => [
+    unique('agt_goal_turns_n_unique').on(table.goalId, table.n),
+    index('agt_goal_turns_tenant_idx').on(table.tenantId, table.createdAt),
+    check('agt_goal_turns_verdict_check', sql`${table.verdict} IN ('hecho', 'seguir', 'bloqueado', 'esperar')`),
+  ]
+);
+export type AgtGoalTurn = typeof agtGoalTurns.$inferSelect;
+
+// Serie de la métrica del objetivo (un valor por turno o lectura): el bucle medir-mejorar la compara con el objetivo.
+export const agtGoalMetrics = pgTable(
+  'agt_goal_metrics',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    goalId: uuid('goal_id')
+      .notNull()
+      .references(() => agtGoals.id, { onDelete: 'cascade' }),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    turnN: integer('turn_n'),
+    metricKey: varchar('metric_key', { length: 60 }).notNull(),
+    value: doublePrecision('value'),
+    asOf: varchar('as_of', { length: 20 }),
+    detail: varchar('detail', { length: 300 }).notNull().default(''),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (table) => [index('agt_goal_metrics_goal_idx').on(table.goalId, table.createdAt)]
+);
+export type AgtGoalMetric = typeof agtGoalMetrics.$inferSelect;
+
+export const agtBoardCards = pgTable(
+  'agt_board_cards',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    goalId: uuid('goal_id').references(() => agtGoals.id, { onDelete: 'set null' }),
+    programId: uuid('program_id').references(() => agtPrograms.id, { onDelete: 'set null' }),
+    parentId: uuid('parent_id'),
+    title: varchar('title', { length: 300 }).notNull(),
+    detail: text('detail').notNull().default(''),
+    // Clave de un GoalStepKind registrado (null = tarjeta solo de persona)
+    stepKind: varchar('step_kind', { length: 60 }),
+    input: jsonb('input').notNull().default({}),
+    // agente | persona
+    assigneeType: varchar('assignee_type', { length: 8 }).notNull().default('agente'),
+    assigneeKey: varchar('assignee_key', { length: 60 }),
+    // pendiente | en_curso | bloqueada | revision | hecha | cancelada | triaje
+    status: varchar('status', { length: 10 }).notNull().default('pendiente'),
+    blockKind: varchar('block_kind', { length: 16 }),
+    blockDetail: text('block_detail'),
+    blockSignature: varchar('block_signature', { length: 120 }),
+    sameBlockCount: integer('same_block_count').notNull().default(0),
+    startFailures: integer('start_failures').notNull().default(0),
+    dependsOn: uuid('depends_on').array().notNull().default(sql`'{}'::uuid[]`),
+    // Fecha programada (artículos semanales): no se ejecuta antes.
+    scheduledFor: timestamp('scheduled_for'),
+    position: integer('position').notNull().default(0),
+    output: text('output'),
+    refKind: varchar('ref_kind', { length: 30 }),
+    refId: varchar('ref_id', { length: 64 }),
+    refUrl: varchar('ref_url', { length: 500 }),
+    verifyStatus: varchar('verify_status', { length: 12 }),
+    costUsd: decimal('cost_usd', { precision: 10, scale: 6 }).notNull().default('0'),
+    claimedAt: timestamp('claimed_at'),
+    finishedAt: timestamp('finished_at'),
+    createdBy: varchar('created_by', { length: 255 }).notNull().default(''),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  },
+  (table) => [
+    index('agt_board_cards_status_idx').on(table.tenantId, table.status, table.updatedAt),
+    index('agt_board_cards_goal_idx').on(table.goalId),
+    index('agt_board_cards_sched_idx').on(table.tenantId, table.status, table.scheduledFor),
+    check('agt_board_cards_assignee_check', sql`${table.assigneeType} IN ('agente', 'persona')`),
+    check('agt_board_cards_status_check', sql`${table.status} IN ('pendiente', 'en_curso', 'bloqueada', 'revision', 'hecha', 'cancelada', 'triaje')`),
+    check('agt_board_cards_block_check', sql`${table.blockKind} IS NULL OR ${table.blockKind} IN ('dependencia', 'falta_info', 'falta_capacidad', 'transitorio')`),
+  ]
+);
+export type AgtBoardCard = typeof agtBoardCards.$inferSelect;
+
+export const agtBoardEvents = pgTable(
+  'agt_board_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    cardId: uuid('card_id')
+      .notNull()
+      .references(() => agtBoardCards.id, { onDelete: 'cascade' }),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    // creada | tomada | bloqueada | desbloqueada | hecha | verificada | triaje | cancelada | comentario | propuesta
+    type: varchar('type', { length: 20 }).notNull(),
+    fromStatus: varchar('from_status', { length: 10 }),
+    toStatus: varchar('to_status', { length: 10 }),
+    byName: varchar('by_name', { length: 255 }).notNull().default(''),
+    detail: text('detail'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (table) => [index('agt_board_events_card_idx').on(table.cardId, table.createdAt)]
+);
+export type AgtBoardEvent = typeof agtBoardEvents.$inferSelect;
 
 // --- Módulo Rendimiento (0049): histórico diario de Search Console, Analytics 4 y Business Profile por cliente ---------
 // Lo llena lib/rendimiento/sync.ts con las fuentes de métricas que registran otros módulos en el núcleo (Agentes: Google).
