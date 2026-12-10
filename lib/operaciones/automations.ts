@@ -347,6 +347,20 @@ export const AUTOMATIONS: AutomationDef[] = [
     testNote: 'No envía mensajes por sí misma: la prueba te confirma su estado y su configuración. El resultado de la última limpieza sale en el Mapa Visual.'
   },
   {
+    key: 'kb_videos',
+    title: 'Vídeos de ClickUp → borradores de conocimiento',
+    what: 'Cada hora, convierte una tanda de las entradas de «Para más tarde» que son un vídeo de ClickUp: transcribe el vídeo (Gemini, con notas de lo que se hace en pantalla) y la IA lo ordena en un borrador «Pendiente de revisar» (título, resumen, pasos, a quién aplica y departamento). Nunca publica: lo apruebas tú. Para cuando el tope de gasto de la tanda se alcanzaría con el vídeo siguiente.',
+    canDisable: true,
+    defaultEnabled: false,
+    link: { href: '/dashboard/conocimiento?estado=mas_tarde', label: 'Conocimiento → Para más tarde («Probar con 5» antes de encenderla)' },
+    fields: [
+      { key: 'perRun', label: 'Vídeos por tanda', type: 'number', unit: 'vídeos', min: 1, max: 20, default: 5 },
+      { key: 'maxCentsRun', label: 'Tope de gasto por tanda', type: 'number', unit: 'céntimos de USD', min: 10, max: 2000, default: 100, help: 'Estimado antes de cada vídeo por su tamaño (precios no verificados); el coste real queda en Gasto de IA' },
+      { key: 'maxMb', label: 'Tamaño máximo del vídeo', type: 'number', unit: 'MB', min: 5, max: 300, default: 100, help: 'Los más grandes se marcan como «no se puede convertir» (se descargan en memoria)' }
+    ],
+    testNote: 'No envía mensajes: la prueba te confirma su estado y su configuración. El resultado de cada vídeo sale en Conocimiento.'
+  },
+  {
     key: 'delivery',
     title: 'Envío y respuestas por Telegram',
     what: 'Reintenta los avisos que fallan y da un tiempo para contestar cuando el bot te pide una nota o una respuesta.',

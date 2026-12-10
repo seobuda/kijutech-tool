@@ -35,6 +35,7 @@ import { clampMessage, escapeHtml, htmlToPlain, tg, tgSendVoice } from '@/lib/op
 import { readyDeptBotToken } from '@/lib/operaciones/dept-bots';
 import { estadoSistemaTool } from '@/lib/operaciones/system-report';
 import { getTeamToday } from '@/lib/operaciones/team-today';
+import { registerKbVideoJobs } from '@/lib/operaciones/kb-videos';
 import type { ProposalItem } from '@/lib/operaciones/note-types';
 
 const TZ = 'Europe/Madrid';
@@ -773,6 +774,7 @@ let registered = false;
 export function registerOperacionesCapabilities(): void {
   if (registered) return;
   registered = true;
+  registerKbVideoJobs(); // vídeo de ClickUp → borrador de conocimiento, en el trabajador de la cola (11 dic 2026)
   registerCommsBridge(); // cimientos (23 nov 2026): envío de mensajes a clientes y su aprobación por Telegram
   registerTools(OPS_AGENT_TOOLS);
   registerTools([estadoSistemaTool]); // organigrama: herramienta del jefe de Sistema

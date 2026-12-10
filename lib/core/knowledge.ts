@@ -563,6 +563,46 @@ export async function reviseWithInstruction(tenantId: string, id: string, instru
   return { ok: true, message: 'Hecho: te paso la nueva versión.' };
 }
 
+/** Hasta dónde se guarda como «texto original» el material de origen de un borrador hecho fuera (una transcripción). */
+const SOURCE_TEXT_MAX = 50_000;
+
+/**
+ * Borrador preparado por otro módulo a partir de su material de origen (hoy: Operaciones, la transcripción de un vídeo de
+ * ClickUp). Queda «Pendiente de revisar» con el material como texto original (así «Volver a redactar desde el original»
+ * funciona) y la versión de la IA guardada. NUNCA publica, y no toca una entrada publicada o archivada. Sin aviso por
+ * Telegram: llegan por tandas y se revisan en la pestaña «Pendientes de revisar».
+ */
+export async function applySourceDraft(tenantId: string, id: string, d: KbDraft, sourceText: string): Promise<KbArticle | null> {
+  const a = await getArticle(tenantId, id);
+  if (!a || a.status === 'publicada' || a.status === 'archivada') return null;
+  // Lo que había antes queda en edit_notes (se puede recuperar) y se conservan sus enlaces (vídeo y tarea original).
+  const before: EditNote = { at: new Date().toISOString(), by: 'borrador automático', instruction: 'Sustituido por el borrador hecho desde el material de origen', before: { title: a.title, problem: a.problem, solution: a.solution } };
+  const links = cleanLinks([...((a.links as KbLink[]) ?? []), ...d.links]);
+  // Atómico: si Enric la publicó o archivó entre medias, no se toca.
+  const [row] = await db
+    .update(kbArticles)
+    .set({
+      title: d.title,
+      problem: d.problem,
+      solution: d.solution,
+      categoryId: (await categoryIdByKey(tenantId, d.category)) ?? a.categoryId,
+      tags: cleanTags([...d.tags, ...a.tags]),
+      links,
+      status: 'propuesta',
+      requestText: sourceText.slice(0, SOURCE_TEXT_MAX),
+      aiDraft: d,
+      editNotes: [...((a.editNotes as EditNote[]) ?? []), before],
+      embedding: null,
+      embeddedAt: null,
+      updatedAt: new Date()
+    })
+    .where(and(eq(kbArticles.tenantId, tenantId), eq(kbArticles.id, id), inArray(kbArticles.status, ['borrador', 'propuesta', 'mas_tarde'])))
+    .returning();
+  if (!row) return null;
+  void embedArticle(tenantId, id).catch((e) => console.error('[conocimiento] embedding:', e instanceof Error ? e.message : e));
+  return row;
+}
+
 /** Con el texto de la pantalla (sin IA): la IA redacta la solicitud original otra vez. */
 export async function redraftArticle(tenantId: string, id: string): Promise<boolean> {
   const a = await getArticle(tenantId, id);

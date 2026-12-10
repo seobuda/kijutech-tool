@@ -34,6 +34,7 @@ import { runInfraWatch } from '@/lib/operaciones/infra-watch';
 import { runSystemDigest } from '@/lib/operaciones/system-report';
 import { runRetentionCleanup } from '@/lib/operaciones/retention';
 import { runScheduled } from '@/lib/core/capabilities';
+import { runKbVideoQueue } from '@/lib/operaciones/kb-videos';
 
 const LOCK_KEY = 74200126; // identifica "oyente de Telegram de Kijutech"
 const POLL_TIMEOUT_S = 50;
@@ -267,6 +268,7 @@ async function schedulerLoop(state: WorkerState) {
         await step('servidor y costes', () => runInfraWatch(t)); // cada hora: DigitalOcean (coste del mes y capacidad del servidor)
         await step('parte de sistema', () => runSystemDigest(t)); // una vez al día: el parte del departamento de Sistema (organigrama)
         await step('limpieza de registros', () => runRetentionCleanup(t)); // domingo de madrugada: registros antiguos y textos de IA
+        await step('vídeos de conocimiento', () => runKbVideoQueue(t)); // solo encola una tanda (cada hora) si «kb_videos» está encendida
         await step('tareas de módulos', () => runScheduled(t)); // las que registran otros módulos en el núcleo (trabajos de subagentes)
         await step('actividad de clientes', () => runActivityDaily(t)); // una vez al día, de madrugada
       }

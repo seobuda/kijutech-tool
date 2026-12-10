@@ -10,6 +10,7 @@ import { registerPromptEvalSuite, type EvalCaseResult, type EvalPrompt, type Pro
 import { ALL_SPACES, NOTE_PROMPT_KEY, proposeRequests } from '@/lib/operaciones/request-proposer';
 import { getStructure } from '@/lib/operaciones/structure';
 import { listClients, normText, type ClientWithServices } from '@/lib/operaciones/clients';
+import { KB_VIDEO_EVAL_SUITE } from '@/lib/operaciones/kb-video-evals';
 import { gradeNoteItems, type EvalCheck, type NoteExpect } from '@/lib/operaciones/prompt-evals-rules';
 
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -117,4 +118,5 @@ export const NOTE_EVAL_SUITE: PromptEvalSuite = {
 /** Lo llama la capa de aplicación (wireApp). Idempotente. */
 export function registerOperacionesPromptEvals(): void {
   registerPromptEvalSuite(NOTE_EVAL_SUITE);
+  registerPromptEvalSuite(KB_VIDEO_EVAL_SUITE); // vídeo de ClickUp → borrador de conocimiento (11 dic 2026)
 }

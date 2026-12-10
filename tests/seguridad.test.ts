@@ -32,6 +32,7 @@ import { POST as pruebasRunPost } from '@/app/api/pruebas/run/route';
 import { checkDeptBotAction, removeDeptBotAction, saveDeptBotAction } from '@/lib/operaciones/dept-bot-actions';
 import { archiveCategoryAction, deleteArticleAction, markReviewedAction, redraftArticleAction, reviseArticleAction, saveArticleAction, saveCategoryAction, setArticleStatusAction, submitRequestAction } from '@/lib/core/knowledge-actions';
 import { importKnowledgeAction } from '@/lib/operaciones/kb-import-actions';
+import { convertVideoAction, tryVideoBatchAction } from '@/lib/operaciones/kb-videos-actions';
 import { answerQuestionAction, approveQuestionAction, discardQuestionAction, saveTeamSettingsAction } from '@/lib/agentes/team-actions';
 import { deleteAnnotationAction, getClientPerformanceAction, getMonthlyReportAction, resyncClientAction, saveAnnotationAction, savePerfSettingsAction } from '@/lib/rendimiento/actions';
 import { errorBriefAction, requestDiagnosisAction, saveErrorNoteAction, saveErrorSettingsAction, setErrorStatusAction } from '@/app/(dashboard)/dashboard/errores/actions';
@@ -204,6 +205,8 @@ const ACCIONES_ADMIN: [string, () => unknown][] = [
   ['saveCategoryAction (conocimiento: categorías)', () => saveCategoryAction(null, '')],
   ['archiveCategoryAction (conocimiento: archivar categoría)', () => archiveCategoryAction(ZERO, true)],
   ['importKnowledgeAction (conocimiento: importar de ClickUp)', () => importKnowledgeAction('no_valido')],
+  ['convertVideoAction (conocimiento: convertir vídeo en borrador)', () => convertVideoAction('no_valido')],
+  ['tryVideoBatchAction (conocimiento: probar con 5 vídeos)', () => tryVideoBatchAction()],
   ['saveDeptBotAction (organigrama: token del bot de un departamento)', () => saveDeptBotAction('no_existe', 'x')],
   ['checkDeptBotAction (organigrama: comprobar bot)', () => checkDeptBotAction('no_existe')],
   ['removeDeptBotAction (organigrama: quitar bot)', () => removeDeptBotAction('no_existe')],
