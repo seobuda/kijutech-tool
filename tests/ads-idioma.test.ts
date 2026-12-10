@@ -129,7 +129,8 @@ describe('5C · glosario único (lib/ads/glossary.ts)', () => {
   it('historial de cambios sin claves en crudo', () => {
     expect(changeLabel('CAMPAIGN_BUDGET', 'UPDATE')).toBe('presupuesto · cambiado');
     expect(changeLabel('AD_GROUP_AD', 'create')).toBe('anuncio · creado');
-    expect(changeLabel('SOMETHING_NEW', null)).toBe('something new');
+    expect(changeLabel('SOMETHING_NEW', null)).toBe('otro elemento');
+    expect(changeLabel('CAMPAIGN', 'WEIRD_OP')).toBe('campaña');
     expect(changeLabel(null, null)).toBe('cambio');
   });
   it('T6: cuentas sin vigilar, no «fuentes propias»', () => {

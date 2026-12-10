@@ -38,6 +38,7 @@ import { safeFetcher } from '@/lib/core/crawler';
 import { extractMain, extractPage } from '@/lib/core/crawl-extract';
 import { reportError } from '@/lib/core/errors';
 import type { AdsAccount } from '@/lib/db/schema';
+import { changeLabel } from '@/lib/ads/glossary';
 
 const DEFAULT_TZ = 'Europe/Madrid';
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -452,7 +453,7 @@ export async function collectApplied(tenantId: string, acc: AdsAccount, now: Dat
         const hit = re && camps.length ? changes.find((c) => c.changeAt > it.createdAt && c.campaignNativeId && camps.includes(c.campaignNativeId) && re.test(c.resourceType ?? '')) : null;
         if (hit) {
           appliedAt = hit.changeAt;
-          ev = `${hit.resourceType ?? 'cambio'} de ${hit.userEmail ?? 'la agencia'}`.slice(0, 300);
+          ev = `${changeLabel(hit.resourceType, null)} de ${hit.userEmail ?? 'la agencia'}`.slice(0, 300);
           await ps.updateItem(tenantId, it.id, { appliedAt, appliedEvent: ev });
         } else if (it.response === 'hecho' && it.respondedAt) appliedAt = it.respondedAt;
       }

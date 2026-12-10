@@ -8,7 +8,7 @@
 // (cero frente a «sin dato», §3.1): si no, la regla NO afirma nada. Todo va en la moneda de la cuenta.
 import { addDays, CORE_SOURCES, daysBetween, SOURCE_LABEL, type AdsSource, type SourceHealth } from '@/lib/ads/rules';
 import { SHARE_FLOOR } from '@/lib/ads/share';
-import { CHANGE_STATUS, changeFieldKey, changeFieldLabel, changeResourceLabel } from '@/lib/ads/glossary';
+import { CHANGE_STATUS, changeFieldKey, changeFieldLabel, changeResourceLabel, changeRowText } from '@/lib/ads/glossary';
 import { day as dayEs, money as moneyEs } from '@/lib/ads/format';
 
 // --- Tipos ------------------------------------------------------------------------------------------------------------
@@ -460,13 +460,14 @@ export const STATUS_CHANGE_DAYS = 6;
 /** D4-4: la «parada» con un cambio propio reciente va al parte, con confianza media, y cita el cambio. */
 function softenForOwnChange(f: FindingDraft, ch: ChangeIn | null, changeDayOf: (d: Date) => string): FindingDraft {
   if (!ch) return f;
-  const what = ch.changedFields.length ? ch.changedFields.slice(0, 3).join(', ') : 'sin detalle de campos';
+  // Tanda 2: en castellano («presupuesto · cambiado (presupuesto diario)»), nunca «CAMPAIGN_BUDGET (amount_micros)».
+  const what = changeRowText(ch.resourceType ?? 'CAMPAIGN', ch.operation, ch.changedFields);
   return {
     ...f,
     channel: 'parte',
     severity: 'media',
     confidence: 'media',
-    lines: [...f.lines, `El ${changeDayOf(ch.changeAt)} ${ch.userEmail ?? 'la agencia'} cambió ${ch.resourceType ?? 'la campaña'} (${what}): puede explicarlo. Va en el parte, no como aviso urgente.`],
+    lines: [...f.lines, `El ${changeDayOf(ch.changeAt)} ${ch.userEmail ?? 'la agencia'} hizo un cambio que puede explicarlo: ${what}. Va en el parte, no como aviso urgente.`],
     data: { ...f.data, ownChange: { day: changeDayOf(ch.changeAt), by: ch.userEmail, resourceType: ch.resourceType, fields: ch.changedFields.slice(0, 5) } }
   };
 }

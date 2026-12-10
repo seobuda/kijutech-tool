@@ -224,7 +224,9 @@ describe('D4-4 · «parada» con un cambio propio reciente', () => {
   it('cambio de puja de la agencia anteayer: al parte, confianza media, y lo cita', () => {
     const [f] = ruleCampaignStoppedOrRunaway(input({ campaigns: [camp('1')], daily, covered: cover(35), changes: [change({ changedFields: ['bidding_strategy_type'] })] }), dayOf).findings;
     expect(f).toMatchObject({ causeKey: 'parada:acc:1', channel: 'parte', severity: 'media', confidence: 'media' });
-    expect(f.lines.join(' ')).toMatch(/El 2026-11-23 gestor@kijutech.com cambió CAMPAIGN \(bidding_strategy_type\): puede explicarlo/);
+    expect(f.lines.join(' ')).toMatch(/El 2026-11-23 gestor@kijutech.com hizo un cambio que puede explicarlo: campaña · cambiado \(estrategia de puja\)\./);
+    // Tanda 2: ni el tipo ni el campo de la API en la frase.
+    expect(f.lines.join(' ')).not.toMatch(/CAMPAIGN|bidding_strategy_type/);
     expect(f.data).toMatchObject({ ownChange: { day: '2026-11-23', resourceType: 'CAMPAIGN' } });
   });
 

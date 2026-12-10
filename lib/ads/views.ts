@@ -437,7 +437,7 @@ export async function accountDetail(tenantId: string, accountId: string, nowArg?
     goal: goalRow ? { version: goalRow.version, kind: goalRow.kind, cplMax: goalRow.cplMax ? Number(goalRow.cplMax) : null, budgetUsual: goalRow.budgetUsual ? Number(goalRow.budgetUsual) : null, validFrom: goalRow.validFrom, baselineFrom: goalRow.frozenBaselineFrom, baselineTo: goalRow.frozenBaselineTo, notes: goalRow.notes } : null,
     provisional,
     findings: await findingViews(tenantId, { accountId, includeClosedDays: 30 }, sim, now),
-    changes: (await fs.changesOf(accountId, 60)).map((c) => ({ at: c.changeAt.toISOString(), email: c.userEmail, actor: c.actorClass, resourceType: c.resourceType, operation: c.operation, campaign: c.campaignNativeId ? (campName.get(c.campaignNativeId) ?? c.campaignNativeId) : null, fields: c.changedFields.slice(0, 4) })),
+    changes: (await fs.changesOf(accountId, 60)).map((c) => ({ at: c.changeAt.toISOString(), email: c.userEmail, actor: c.actorClass, resourceType: c.resourceType, operation: c.operation, campaign: c.campaignNativeId ? (campName.get(c.campaignNativeId) ?? c.campaignNativeId) : null, fields: c.changedFields.slice(0, 20) })),
     reviews: (await fs.listReviews(tenantId, accountId, 20)).map((r) => ({ at: r.reviewedAt.toISOString(), by: r.reviewer, note: r.note, next: r.nextReviewOn })),
     rules: (await fs.listRuleRuns(tenantId, accountId)).map((r) => ({ rule: r.rule, label: KIND_INFO[r.rule as FindingKind]?.label ?? r.rule, outcome: r.outcome, reason: r.reason, at: r.evaluatedAt.toISOString() })).sort((x, y) => (KIND_INFO[x.rule as FindingKind]?.n ?? 99) - (KIND_INFO[y.rule as FindingKind]?.n ?? 99)),
     suggestedNextReview: nextReviewDate(today, account.level)

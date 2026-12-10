@@ -26,6 +26,7 @@ import * as ws from '@/lib/ads/write-store';
 import { WQ, parseAdUrls, parseLiveCampaigns, parseLiveChanges } from '@/lib/ads/write-queries';
 import { currentUrlsAllDown, nextOkChecks, otherAuthor, pausePlan, probeVerdict, resumeVerdict, trackerHealthy } from '@/lib/ads/write-rules';
 import type { AdsAccount, AdsEmergencyPauseRow, AdsWriteSettingsRow } from '@/lib/db/schema';
+import { changeLabel } from '@/lib/ads/glossary';
 
 export type Probe = (url: string) => Promise<{ status: number; body: string | null; headers?: Record<string, string | null>; error?: string | null }>;
 
@@ -259,7 +260,7 @@ export async function watchUnexplainedApiChanges(tenantId: string, conn: AdsConn
   const near = (accountId: string, at: Date) => writes.some((w) => w.accountId === accountId && at.getTime() >= w.at.getTime() - 30 * 60_000 && at.getTime() <= (w.end ?? w.at).getTime() + 30 * 60_000);
   const odd = changes.filter((c) => !near(c.accountId, c.changeAt));
   for (const c of odd.slice(0, 5)) {
-    await notify(tenantId, false, `ads:api-ajeno:${c.id}`, `<b>Google Ads · cambio por API con tu correo que no ha hecho la herramienta</b>\n${esc(c.accountName ?? '')}: ${esc(c.resourceType ?? 'cambio')} ${esc(c.operation ?? '')}${c.campaignNativeId ? ` (campaña ${esc(c.campaignNativeId)})` : ''} el ${esc(zonedParts(c.changeAt, 'Europe/Madrid').date)}. Si no lo hiciste tú con otra herramienta, revisa quién usa tu acceso.`);
+    await notify(tenantId, false, `ads:api-ajeno:${c.id}`, `<b>Google Ads · cambio por API con tu correo que no ha hecho la herramienta</b>\n${esc(c.accountName ?? '')}: ${esc(changeLabel(c.resourceType, c.operation))}${c.campaignNativeId ? ` (campaña ${esc(c.campaignNativeId)})` : ''} el ${esc(zonedParts(c.changeAt, 'Europe/Madrid').date)}. Si no lo hiciste tú con otra herramienta, revisa quién usa tu acceso.`);
   }
   return odd.length;
 }

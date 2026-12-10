@@ -150,11 +150,38 @@ const CHANGE_RESOURCE: Record<string, string> = {
 };
 const CHANGE_OPERATION: Record<string, string> = { CREATE: 'creado', UPDATE: 'cambiado', REMOVE: 'quitado' };
 
-/** «presupuesto · cambiado» para una fila del historial de cambios. Lo desconocido, en minúsculas y sin guiones bajos. */
+/**
+ * «presupuesto · cambiado» para una fila del historial de cambios. Un tipo desconocido sale como «otro elemento» y una
+ * operación desconocida no se pinta (tanda 2: antes salían en minúsculas, p. ej. «shared set», que sigue siendo la API).
+ */
 export function changeLabel(resourceType: string | null | undefined, operation: string | null | undefined): string {
-  const r = resourceType ? (CHANGE_RESOURCE[resourceType.toUpperCase()] ?? resourceType.toLowerCase().replace(/_/g, ' ')) : 'cambio';
-  const o = operation ? (CHANGE_OPERATION[operation.toUpperCase()] ?? operation.toLowerCase().replace(/_/g, ' ')) : null;
+  const r = resourceType ? changeResourceLabel(resourceType) : 'cambio';
+  const o = operation ? (CHANGE_OPERATION[operation.toUpperCase()] ?? null) : null;
   return o ? `${r} · ${o}` : r;
+}
+
+/**
+ * Tanda 2: campos cambiados en castellano, sin repetir y como mucho `max`: «estado; presupuesto diario y 2 más». Los que
+ * no están en `CHANGE_FIELD` se cuentan como «otro ajuste» / «otros N ajustes», nunca con su nombre de la API. '' si no hay.
+ */
+export function changeFieldsText(fields: readonly string[], max = 3): string {
+  const parts: string[] = [];
+  let unknown = 0;
+  for (const f of fields) {
+    const name = changeFieldLabel(f);
+    if (!name) unknown++;
+    else if (!parts.includes(name)) parts.push(name);
+  }
+  if (unknown) parts.push(unknown === 1 ? 'otro ajuste' : `otros ${unknown} ajustes`);
+  const shown = parts.slice(0, max);
+  const more = parts.length - shown.length;
+  return shown.length ? `${shown.join('; ')}${more > 0 ? ` y ${more} más` : ''}` : '';
+}
+
+/** Tanda 2: una fila del historial en una frase: «presupuesto · cambiado (presupuesto diario)». */
+export function changeRowText(resourceType: string | null | undefined, operation: string | null | undefined, fields: readonly string[], max = 3): string {
+  const f = changeFieldsText(fields, max);
+  return `${changeLabel(resourceType, operation)}${f ? ` (${f})` : ''}`;
 }
 
 /** H-07: tipo de recurso del historial en castellano; lo que no está en la tabla, «otro elemento» (nunca el de la API). */
