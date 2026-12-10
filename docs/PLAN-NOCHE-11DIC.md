@@ -68,3 +68,8 @@ arrastre, leer `C:/astro/kijutech-web` y copiar sus credenciales. Las 4 claves d
   - Pruebas: 192/192. Escenario simulado «posicionar web propia X» de 7 turnos.
   - Revisor: nada grave, 3 medios arreglados. Fable auditó `is_own` y se cerró el fallo del cambio de cliente.
 - **Límite de 5 h a las ~4:30:** cortó la fase 4 y el bloque G; se retomaron sin perder trabajo.
+- **Bloque G HECHO y fusionado, SIN lanzar** (rama `feature/videos-conocimiento`):
+  - Vídeo de ClickUp → transcripción con Gemini (acepta .mov y mp4 tal cual; la imagen no tiene ffmpeg) → Haiku lo ordena → borrador «Pendiente de revisar». Nunca publica.
+  - Interruptor `kb_videos` apagado, botón «Probar con 5». Coste estimado de los ~59 vídeos: unos 3,7 $ (precios sin verificar).
+  - Migración 0108.
+  - Al fusionar se añadió `assertBudget` a la transcripción y la sección de ESTADO pasó a §6.110. Tsc limpio, mapa OK y 163/163 pruebas en 7 archivos.
