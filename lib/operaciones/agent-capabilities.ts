@@ -9,11 +9,12 @@ import 'server-only';
 //     ✅ Hacerlo / ✖️ Descartar; en «autónomo» se hace y queda registrado. La autonomía es por herramienta.
 //   - Salida por Telegram para el agente (texto, nota de voz, «escribiendo…» y aviso fiable al dueño).
 import { randomUUID } from 'crypto';
-import { and, desc, eq, notInArray } from 'drizzle-orm';
+import { and, asc, desc, eq, notInArray } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { opsRequests, opsSettings, roles, userRoles, users } from '@/lib/db/schema';
+import { opsAgentActions, opsRequests, roles, userRoles, users } from '@/lib/db/schema';
 import { getPrompt } from '@/lib/ai/gateway';
-import { changeExecutor, registerClientDeleteGuard, registerTools, registerWorkSource, setChangeProposer, setClientServicesSource, setEmailOutbound, setTeamDirectory, setTeamMail, setTelegramOutbound, type AgentTool, type ToolContext, type ToolResult } from '@/lib/core/capabilities';
+import { classOfAction, isActionClass, type ActionClass } from '@/lib/core/action-classes';
+import { changeExecutor, emitDecision, getTool, registerApprovalSource, registerClientDeleteGuard, setSwitchReader, type ApprovalItem, type ApprovalSource, registerTools, registerWorkSource, setChangeProposer, setClientServicesSource, setEmailOutbound, setTeamDirectory, setTeamMail, setTelegramOutbound, type AgentTool, type ToolContext, type ToolResult } from '@/lib/core/capabilities';
 import { decideAction, getAction, recordAction, type Autonomy } from '@/lib/operaciones/agent-actions';
 import { OPS_WORK_SOURCE } from '@/lib/operaciones/work-source';
 import { getCalendar, saveCalendar, validateEntry, KIND_LABEL, type CalendarEntry } from '@/lib/operaciones/calendar';
@@ -35,6 +36,11 @@ import { clampMessage, escapeHtml, htmlToPlain, tg, tgSendVoice } from '@/lib/op
 import { readyDeptBotToken } from '@/lib/operaciones/dept-bots';
 import { estadoSistemaTool } from '@/lib/operaciones/system-report';
 import { getTeamToday } from '@/lib/operaciones/team-today';
+import { effectiveToolAutonomy, getToolAutonomy, trustSwitch } from '@/lib/operaciones/trust';
+import { verifyAction, verifySuffix } from '@/lib/operaciones/verify';
+import { routeNewItem } from '@/lib/operaciones/approvals';
+import { getAuto } from '@/lib/operaciones/automations';
+import { registerKbVideoJobs } from '@/lib/operaciones/kb-videos';
 import type { ProposalItem } from '@/lib/operaciones/note-types';
 
 const TZ = 'Europe/Madrid';
@@ -90,32 +96,38 @@ async function findTask(tenantId: string, text: string): Promise<{ task: FoundTa
 
 // --- Autonomía por herramienta y propuestas ----------------------------------------------------------
 
-const autonomyKey = (tool: string) => `agent_autonomy:tool:${tool}`;
-
-export async function getToolAutonomy(tenantId: string, tool: string): Promise<Autonomy> {
-  const [r] = await db.select({ value: opsSettings.value }).from(opsSettings).where(and(eq(opsSettings.tenantId, tenantId), eq(opsSettings.key, autonomyKey(tool)))).limit(1);
-  return r?.value === 'autonomo' || r?.value === 'sombra' ? r.value : 'aprobacion';
-}
-
-export async function setToolAutonomy(tenantId: string, tool: string, level: Autonomy): Promise<void> {
-  await db
-    .insert(opsSettings)
-    .values({ tenantId, key: autonomyKey(tool), value: level })
-    .onConflictDoUpdate({ target: [opsSettings.tenantId, opsSettings.key], set: { value: level, updatedAt: new Date() } });
-}
+// La autonomía por herramienta vive en trust.ts (agencia, fase 1) y se reexporta aquí para quien ya la usaba.
+export { getToolAutonomy, setToolAutonomy } from '@/lib/operaciones/trust';
 
 type Executor = (tenantId: string, input: Record<string, unknown>, by: string) => Promise<ToolResult>;
 const EXECUTORS: Record<string, Executor> = {};
 
-/** Herramienta de cambio: prepara la propuesta (texto legible + datos ya resueltos) y la ejecuta o la manda a aprobar. */
+/** Clase de una acción concreta (G3): la de su herramienta registrada y la de sus datos; sin herramienta, «enviar». */
+export function actionClassFor(tool: string, data: Record<string, unknown>): ActionClass {
+  return classOfAction(getTool(tool), data);
+}
+
+/**
+ * Herramienta de cambio: prepara la propuesta (texto legible + datos ya resueltos) y la ejecuta o la manda a aprobar.
+ * Agencia, fase 1 (11 dic 2026), todo detrás de su interruptor (M4: apagado, idéntico a antes):
+ *   - «Agencia: confianza»: autonomía por agente con el tope de la clase y verificación tras actuar.
+ *   - «Agencia: aprobadores delegados»: si una regla delega esta propuesta, el aviso va al aprobador y NO al dueño (M1:
+ *     sin aviso doble para las propuestas de los agentes; ver el documento de sesión del 11 dic).
+ * La herramienta, el agente y la clase se guardan siempre en la fila (columnas nuevas; no cambian ninguna salida).
+ */
 async function proposeOrRun(ctx: ToolContext, tool: string, summaryHtml: string, data: Record<string, unknown>): Promise<ToolResult> {
-  const configured = await getToolAutonomy(ctx.tenantId, tool);
+  const trust = await trustSwitch(ctx.tenantId);
+  const cls = actionClassFor(tool, data);
+  const configured = await effectiveToolAutonomy(ctx.tenantId, tool, ctx.agentKey, cls, trust.on);
   // Si el agente leyó una web en este turno, nada se ejecuta solo (I13).
   const autonomy: Autonomy = configured === 'autonomo' && ctx.untrustedInput ? 'aprobacion' : configured;
   const exec = EXECUTORS[tool] ?? changeExecutor(tool);
   if (!exec) return fail('Esa acción no está disponible.');
+  const cols = { tool, agentKey: ctx.agentKey.slice(0, 40), actionClass: cls };
   if (autonomy === 'autonomo') {
     const res = await exec(ctx.tenantId, data, `Agente (${ctx.agentKey})`);
+    // Verificación tras actuar: solo con la puerta encendida (M4).
+    const verify = trust.on && trust.cfg.verify && res.ok ? await verifyAction(ctx.tenantId, tool, data, res.refs) : null;
     await recordAction({
       tenantId: ctx.tenantId,
       kind: 'agent_tool',
@@ -123,11 +135,12 @@ async function proposeOrRun(ctx: ToolContext, tool: string, summaryHtml: string,
       autonomy,
       summary: htmlToPlain(summaryHtml).slice(0, 480),
       proposal: { tool, data, agent: ctx.agentKey, requestedBy: ctx.actor.name },
-      final: { result: res.content },
+      final: trust.on ? { result: res.content, refs: res.refs ?? [] } : { result: res.content },
       decidedVia: 'agente',
-      dedupeKey: `agent_tool:${randomUUID()}`
+      dedupeKey: `agent_tool:${randomUUID()}`,
+      extra: { ...cols, ...(verify ? { verifyStatus: verify.status, verifyDetail: verify.detail.slice(0, 500), verifiedAt: verify.status === 'pendiente' ? null : new Date() } : {}) }
     });
-    return res;
+    return verify ? { ...res, content: `${res.content}${verifySuffix(verify)}` } : res;
   }
   const action = await recordAction({
     tenantId: ctx.tenantId,
@@ -135,8 +148,9 @@ async function proposeOrRun(ctx: ToolContext, tool: string, summaryHtml: string,
     status: autonomy === 'sombra' ? 'sombra' : 'propuesto',
     autonomy,
     summary: htmlToPlain(summaryHtml).slice(0, 480),
-    proposal: { tool, data, agent: ctx.agentKey, requestedBy: ctx.actor.name, conversationId: ctx.conversationId },
-    dedupeKey: `agent_tool:${randomUUID()}`
+    proposal: { tool, data, agent: ctx.agentKey, requestedBy: ctx.actor.name, conversationId: ctx.conversationId, ...(ctx.untrustedInput ? { untrusted: true } : {}) },
+    dedupeKey: `agent_tool:${randomUUID()}`,
+    extra: cols
   });
   if (!action) return fail('No se pudo registrar la propuesta.');
   if (autonomy === 'sombra') return ok('Modo sombra: la acción queda anotada para medir, pero no se ejecuta ni se pide aprobación. Díselo a quien te habla.');
@@ -151,6 +165,13 @@ async function proposeOrRun(ctx: ToolContext, tool: string, summaryHtml: string,
         'Propuesta preparada: se enseña a Enric justo debajo de tu respuesta, con los botones ✅ Hacerlo / ✖️ Descartar. No está hecha todavía. No repitas su contenido: di en una o dos frases qué le propones y, si falta algo importante, pregúntalo.'
     };
   }
+  // Aprobadores delegados (apagado: routeNewItem devuelve null sin tocar nada).
+  const routed = await routeNewItem(ctx.tenantId, 'ops.agent_tool', action.id).catch((e) => {
+    console.error('[agente] aprobación delegada:', e instanceof Error ? e.message : e);
+    return null;
+  });
+  // Ya enrutada (también si se escaló por no poder avisar al delegado: el aviso ya salió, no se duplica al dueño).
+  if (routed) return { ok: true, proposed: true, content: routed.escalated ? `Propuesta enviada a ${routed.assignee} para que la apruebe (no se pudo avisar a quien la aprueba normalmente). No está hecha todavía: dilo así.` : `Propuesta enviada a ${routed.assignee}, que es quien la aprueba, con un plazo. No está hecha todavía: dilo así.` };
   const owner = await getOwnerMember(ctx.tenantId);
   if (!owner) return fail('No hay dueño con Telegram vinculado para aprobar.');
   await enqueueNotification({
@@ -171,28 +192,107 @@ async function proposeOrRun(ctx: ToolContext, tool: string, summaryHtml: string,
 /** Botones at:ok/at:no (solo el dueño) y Para ti en la web (via «panel»). Devuelve el texto de respuesta para el botón y la línea para el mensaje. */
 export const AGENT_TOOL_CALLBACK_RE = /^at:(ok|no):([0-9a-f-]{36})$/;
 
+/**
+ * Decide una propuesta. `opts.how` (M2): quién decidió (sin él, el dueño, como siempre); con el plazo vencido la vía es
+ * «agente» y el nombre «Plazo vencido» (el CHECK de decided_via ya lo admite).
+ */
 export async function decideAgentTool(
   tenantId: string,
   actionId: string,
   approve: boolean,
   byName: string,
-  via: 'telegram' | 'panel' = 'telegram'
+  via: 'telegram' | 'panel' | 'agente' = 'telegram',
+  opts: { how?: 'dueno' | 'delegado' | 'plazo'; note?: string | null } = {}
 ): Promise<{ answer: string; line: string }> {
   const action = await getAction(tenantId, actionId);
   if (!action || action.kind !== 'agent_tool') return { answer: 'Esta propuesta ya no existe.', line: '' };
   if (action.status !== 'propuesto') return { answer: 'Esta propuesta ya estaba decidida.', line: '' };
-  const p = action.proposal as { tool: string; data: Record<string, unknown> };
+  const p = action.proposal as { tool: string; data: Record<string, unknown>; agent?: string; untrusted?: boolean };
+  const event = (outcome: 'aprobado' | 'rechazado') =>
+    emitDecision({ tenantId, source: 'ops.agent_tool', refId: actionId, agentKey: action.agentKey ?? p.agent ?? null, tool: action.tool ?? p.tool, outcome, before: p.data, after: null, note: opts.note ?? null, byName, how: opts.how ?? 'dueno', at: new Date(), untrusted: p.untrusted === true });
   if (!approve) {
-    await decideAction(tenantId, actionId, { status: 'rechazado', via, byName });
+    const done = await decideAction(tenantId, actionId, { status: 'rechazado', via, byName, how: opts.how, note: opts.note });
+    if (!done) return { answer: 'Esta propuesta ya estaba decidida.', line: '' };
+    await event('rechazado');
     return { answer: 'Descartada.', line: '✖️ Descartada' };
   }
   const exec = EXECUTORS[p.tool] ?? changeExecutor(p.tool);
   if (!exec) return { answer: 'Esa acción ya no está disponible.', line: '' };
-  const decided = await decideAction(tenantId, actionId, { status: 'aprobado', via, byName });
+  const decided = await decideAction(tenantId, actionId, { status: 'aprobado', via, byName, how: opts.how, note: opts.note });
   if (!decided) return { answer: 'Esta propuesta ya estaba decidida.', line: '' };
   const res = await exec(tenantId, p.data, byName);
-  return { answer: res.ok ? '✅ Hecho.' : 'No se pudo hacer.', line: `${res.ok ? '✅' : '⚠️'} ${res.content}` };
+  let suffix = '';
+  const trust = await trustSwitch(tenantId);
+  if (trust.on && trust.cfg.verify && res.ok) {
+    const v = await verifyAction(tenantId, p.tool, p.data, res.refs);
+    await db
+      .update(opsAgentActions)
+      .set({ verifyStatus: v.status, verifyDetail: v.detail.slice(0, 500), verifiedAt: v.status === 'pendiente' ? null : new Date(), final: { result: res.content, refs: res.refs ?? [] } })
+      .where(eq(opsAgentActions.id, actionId));
+    suffix = verifySuffix(v);
+  }
+  await event('aprobado');
+  return { answer: res.ok ? '✅ Hecho.' : 'No se pudo hacer.', line: `${res.ok ? '✅' : '⚠️'} ${res.content}${suffix}` };
 }
+
+// --- Fuente de aprobaciones «ops.agent_tool» (agencia, fase 1) ------------------------------------------------------
+// Las propuestas de los agentes como fuente del registro del núcleo. Delegable; las fichas de cliente (pueden llevar el
+// contrato) y lo de clases que siempre necesitan una persona no se delegan nunca (M13).
+const NOT_DELEGABLE_TOOLS = new Set(['crear_cliente', 'actualizar_cliente']);
+
+function agentToolItem(a: { id: string; summary: string; tool: string | null; actionClass: string | null; proposal: unknown; createdAt: Date }): ApprovalItem {
+  const p = (a.proposal ?? {}) as { tool?: string; data?: Record<string, unknown>; untrusted?: boolean };
+  const tool = a.tool ?? p.tool ?? null;
+  const cls = isActionClass(a.actionClass) ? a.actionClass : actionClassFor(tool ?? '', p.data ?? {});
+  const t = tool ? getTool(tool) : null;
+  const clientId = typeof p.data?.clientId === 'string' ? p.data.clientId : null;
+  return {
+    sourceKey: 'ops.agent_tool',
+    itemId: a.id,
+    title: (t ? `${t.title}: ${a.summary}` : a.summary).slice(0, 200),
+    summaryHtml: escapeHtml(a.summary),
+    delegateSummaryHtml: escapeHtml(a.summary),
+    clientId,
+    tool,
+    area: 'operaciones',
+    actionClass: cls,
+    createdAt: a.createdAt,
+    href: '/dashboard/para-ti',
+    // I13: si el agente leyó una web al proponerlo, lo decide el dueño (nunca un delegado ni el plazo).
+    delegable: !(tool && NOT_DELEGABLE_TOOLS.has(tool)) && p.untrusted !== true
+  };
+}
+
+export const OPS_AGENT_TOOL_SOURCE: ApprovalSource = {
+  key: 'ops.agent_tool',
+  module: 'operaciones',
+  label: 'Propuestas de los agentes',
+  delegable: true,
+  // Lo que puede delegarse por aquí; lo de enviar/gastar/publicar/borrar nunca se delega (va al dueño, como hoy).
+  classes: ['preparar', 'interno'],
+  async listPending(tenantId, limit) {
+    const rows = await db
+      .select({ id: opsAgentActions.id, summary: opsAgentActions.summary, tool: opsAgentActions.tool, actionClass: opsAgentActions.actionClass, proposal: opsAgentActions.proposal, createdAt: opsAgentActions.createdAt })
+      .from(opsAgentActions)
+      .where(and(eq(opsAgentActions.tenantId, tenantId), eq(opsAgentActions.kind, 'agent_tool'), eq(opsAgentActions.status, 'propuesto')))
+      .orderBy(asc(opsAgentActions.createdAt))
+      .limit(limit);
+    return rows.map(agentToolItem);
+  },
+  async getItem(tenantId, itemId) {
+    const a = await getAction(tenantId, itemId);
+    return a && a.kind === 'agent_tool' && a.status === 'propuesto' ? agentToolItem(a) : null;
+  },
+  async isPending(tenantId, itemId) {
+    const a = await getAction(tenantId, itemId);
+    return Boolean(a && a.status === 'propuesto');
+  },
+  async decide(tenantId, itemId, d) {
+    const r = await decideAgentTool(tenantId, itemId, d.decision === 'aprobar', d.byName, d.via === 'plazo' ? 'agente' : d.via, { how: d.how, note: d.note ?? null });
+    if (!r.line) return { ok: false, message: r.answer };
+    return { ok: true, message: r.line.replace(/^\S+\s/, '') || r.answer };
+  }
+};
 
 // --- Herramientas de lectura ---------------------------------------------------------------------
 
@@ -258,6 +358,7 @@ const fichaCliente: AgentTool = {
   description:
     'Ficha completa de un cliente: estado, empresa, negocio, objetivos y estrategia, contactos (con rol y canal preferido), locales, webs y cuentas (con su acceso), competencia, memoria, nivel, servicios con responsable y ClickUp, y qué le falta a la ficha. Léela antes de editar una ficha o de trabajar para un cliente.',
   risk: 'lectura',
+  external: true, // M7: memoria y datos con texto de clientes y de webs
   inputSchema: { type: 'object', properties: { cliente: { type: 'string' } }, required: ['cliente'], additionalProperties: false },
   async run(ctx, input) {
     const { client, options } = await findClient(ctx.tenantId, str(input.cliente));
@@ -286,6 +387,7 @@ const encargosRecientes: AgentTool = {
   title: 'Encargos recientes',
   description: 'Últimos encargos creados en la herramienta, filtrables por cliente o persona, con su estado (asignado, en curso, en revisión, completado…).',
   risk: 'lectura',
+  external: true, // M7: títulos y peticiones con texto de clientes
   inputSchema: { type: 'object', properties: { cliente: { type: 'string' }, persona: { type: 'string' } }, additionalProperties: false },
   async run(ctx, input) {
     const rows = await db.select().from(opsRequests).where(eq(opsRequests.tenantId, ctx.tenantId)).orderBy(desc(opsRequests.createdAt)).limit(200);
@@ -410,6 +512,7 @@ const crearEncargo: AgentTool = {
   description:
     'Crea uno o varios encargos (tareas de ClickUp con aviso a la persona) a partir de lo que pide quien te habla, también tareas internas de la agencia (formación, investigación) sin cliente. Pasa en «texto» la petición completa en lenguaje natural, con persona, cliente y fecha si los dijo: el sistema elige lista, cliente, responsable y fecha con las fichas. Si Enric dice (o elige después) la lista de ClickUp, pásala en «lista». Si la herramienta responde que falta la lista, pregúntale a Enric cuál con las opciones que te da y vuelve a llamarla con el mismo texto y «lista».',
   risk: 'cambio',
+  actionClass: 'interno',
   inputSchema: {
     type: 'object',
     properties: {
@@ -466,6 +569,7 @@ EXECUTORS.crear_encargo = async (tenantId, data, by) => {
   const structure = await getStructure(tenantId);
   const lists = new Map(structure.spaces.flatMap((s) => s.lists.map((l) => [l.id, l.name])));
   const out: string[] = [];
+  const refs: { kind: string; id: string }[] = [];
   for (const item of items) {
     const [row] = await db
       .insert(opsRequests)
@@ -485,10 +589,11 @@ EXECUTORS.crear_encargo = async (tenantId, data, by) => {
         status: 'pendiente_clickup'
       })
       .returning({ id: opsRequests.id });
+    refs.push({ kind: 'request', id: row.id });
     const res = await syncToClickUp(row.id, tenantId, false);
     out.push(res.ok ? `«${item.title}» creada${res.taskUrl ? ` (${res.taskUrl})` : ''}` : `«${item.title}» guardada, pero ClickUp falló: reinténtalo desde Encargos o Salud`);
   }
-  return ok(out.join('; '));
+  return { ...ok(out.join('; ')), refs };
 };
 
 const reasignar: AgentTool = {
@@ -497,6 +602,7 @@ const reasignar: AgentTool = {
   title: 'Reasignar una tarea',
   description: 'Cambia el responsable de una tarea en ClickUp (quita a los actuales y pone a la persona nueva; la persona nueva recibe el aviso).',
   risk: 'cambio',
+  actionClass: 'interno',
   inputSchema: { type: 'object', properties: { tarea: { type: 'string', description: 'Nombre (o parte) de la tarea' }, persona: { type: 'string' } }, required: ['tarea', 'persona'], additionalProperties: false },
   async run(ctx, input) {
     const { task, options } = await findTask(ctx.tenantId, str(input.tarea));
@@ -508,8 +614,9 @@ const reasignar: AgentTool = {
 };
 EXECUTORS.reasignar_tarea = async (tenantId, data) => {
   const task = data.task as FoundTask;
-  await enqueueOutbox({ tenantId, action: 'set_assignee', payload: { taskId: task.taskId, add: [String(data.to)], rem: task.assigneeIds.filter((a) => a !== String(data.to)) }, dedupeKey: `agt:as:${task.taskId}:${data.to}:${Date.now()}` });
-  return ok(`«${task.title}» reasignada a ${String(data.toName)} (ClickUp se actualiza en segundos).`);
+  const dedupeKey = `agt:as:${task.taskId}:${data.to}:${Date.now()}`;
+  await enqueueOutbox({ tenantId, action: 'set_assignee', payload: { taskId: task.taskId, add: [String(data.to)], rem: task.assigneeIds.filter((a) => a !== String(data.to)) }, dedupeKey });
+  return { ...ok(`«${task.title}» reasignada a ${String(data.toName)} (ClickUp se actualiza en segundos).`), refs: [{ kind: 'outbox', id: dedupeKey }] };
 };
 
 const moverFecha: AgentTool = {
@@ -518,6 +625,7 @@ const moverFecha: AgentTool = {
   title: 'Cambiar la fecha de una tarea',
   description: 'Cambia la fecha de entrega de una tarea en ClickUp. La fecha en formato AAAA-MM-DD (calcúlala tú a partir de «mañana», «el viernes»…, con la fecha de hoy del contexto).',
   risk: 'cambio',
+  actionClass: 'interno',
   inputSchema: { type: 'object', properties: { tarea: { type: 'string' }, fecha: { type: 'string', description: 'AAAA-MM-DD' } }, required: ['tarea', 'fecha'], additionalProperties: false },
   async run(ctx, input) {
     const fecha = str(input.fecha, 10);
@@ -529,8 +637,9 @@ const moverFecha: AgentTool = {
 };
 EXECUTORS.mover_fecha = async (tenantId, data) => {
   const task = data.task as FoundTask;
-  await enqueueOutbox({ tenantId, requestId: task.requestId, action: 'set_due', payload: { taskId: task.taskId, dueYmd: String(data.fecha) }, dedupeKey: `agt:due:${task.taskId}:${data.fecha}:${Date.now()}` });
-  return ok(`«${task.title}» movida al ${String(data.fecha)}.`);
+  const dedupeKey = `agt:due:${task.taskId}:${data.fecha}:${Date.now()}`;
+  await enqueueOutbox({ tenantId, requestId: task.requestId, action: 'set_due', payload: { taskId: task.taskId, dueYmd: String(data.fecha) }, dedupeKey });
+  return { ...ok(`«${task.title}» movida al ${String(data.fecha)}.`), refs: [{ kind: 'outbox', id: dedupeKey }] };
 };
 
 const comentar: AgentTool = {
@@ -539,6 +648,7 @@ const comentar: AgentTool = {
   title: 'Comentar en una tarea',
   description: 'Añade un comentario a una tarea de ClickUp (por ejemplo, una instrucción o un dato que falta).',
   risk: 'cambio',
+  actionClass: 'interno',
   inputSchema: { type: 'object', properties: { tarea: { type: 'string' }, texto: { type: 'string' } }, required: ['tarea', 'texto'], additionalProperties: false },
   async run(ctx, input) {
     const texto = str(input.texto, 3000);
@@ -550,8 +660,9 @@ const comentar: AgentTool = {
 };
 EXECUTORS.comentar_tarea = async (tenantId, data) => {
   const task = data.task as FoundTask;
-  await enqueueOutbox({ tenantId, requestId: task.requestId, action: 'comment', payload: { taskId: task.taskId, text: String(data.texto) }, dedupeKey: `agt:cm:${task.taskId}:${Date.now()}` });
-  return ok(`Comentario añadido en «${task.title}».`);
+  const dedupeKey = `agt:cm:${task.taskId}:${Date.now()}`;
+  await enqueueOutbox({ tenantId, requestId: task.requestId, action: 'comment', payload: { taskId: task.taskId, text: String(data.texto) }, dedupeKey });
+  return { ...ok(`Comentario añadido en «${task.title}».`), refs: [{ kind: 'outbox', id: dedupeKey }] };
 };
 
 const ausencia: AgentTool = {
@@ -560,6 +671,7 @@ const ausencia: AgentTool = {
   title: 'Apuntar vacaciones, ausencia o festivo',
   description: 'Apunta en el calendario del equipo unas vacaciones, una ausencia (médico, permiso) o un festivo, por rango de fechas AAAA-MM-DD. La jornada, los recordatorios y los plazos lo respetan.',
   risk: 'cambio',
+  actionClass: 'interno',
   inputSchema: {
     type: 'object',
     properties: { tipo: { type: 'string', enum: ['vacaciones', 'ausencia', 'festivo'] }, desde: { type: 'string' }, hasta: { type: 'string' }, motivo: { type: 'string' }, persona: { type: 'string', description: 'Vacío para un festivo de toda la agencia' } },
@@ -673,6 +785,7 @@ const crearCliente: AgentTool = {
   description:
     'Crea la ficha de un cliente nuevo con todo lo que se sepa: empresa, negocio, objetivos, contactos, locales, webs y cuentas, competencia y memoria. Redacta de forma profesional y completa a partir de lo que cuenta Enric (y de su web si la has leído), sin inventar teléfonos, correos, cifras ni servicios contratados. Lo que deduces de la web, dilo («según su web…»). Se enseña a Enric con ✅ / ✖️ antes de guardarse.',
   risk: 'cambio',
+  actionClass: 'interno',
   inputSchema: { type: 'object', properties: CLIENT_PROPS, required: ['nombre'], additionalProperties: false },
   async run(ctx, input) {
     const res = await planClientChange(ctx.tenantId, 'crear', input as AgentClientInput, null, { withContract: ctx.actor.isOwner });
@@ -681,6 +794,15 @@ const crearCliente: AgentTool = {
   }
 };
 
+/** G3 (auditoría): un plan de ficha que quita algo o da de baja al cliente es «borrar»; si no, se queda en la clase base. */
+export function classifyClientPlan(plan: Pick<ClientPlan, 'remove' | 'servicesRemove' | 'profile'> | undefined | null): ActionClass | null {
+  if (!plan) return null;
+  const r = plan.remove;
+  const removes = (r?.contacts?.length ?? 0) + (r?.locations?.length ?? 0) + (r?.assets?.length ?? 0) + (r?.competitors?.length ?? 0) + (plan.servicesRemove?.length ?? 0);
+  if (removes > 0 || plan.profile?.status === 'baja') return 'borrar';
+  return null;
+}
+
 const actualizarCliente: AgentTool = {
   name: 'actualizar_cliente',
   module: 'operaciones',
@@ -688,6 +810,9 @@ const actualizarCliente: AgentTool = {
   description:
     'Completa o corrige la ficha de un cliente que ya existe. Lee antes la ficha con ficha_cliente. Pasa SOLO lo que cambia: los textos (negocio, objetivos, estrategia, notas…) se REEMPLAZAN, así que para añadir algo pasa el texto completo nuevo. Contactos, locales, webs y cuentas, competidores, servicios y memoria se SUMAN (si ya existe uno con el mismo correo, nombre o dominio, se completa). Para quitar algo usa servicios_quitar o quitar. Para dar de baja un cliente: estado «baja». Se enseña a Enric con ✅ / ✖️.',
   risk: 'cambio',
+  actionClass: 'interno',
+  // G3: quitar contactos, locales, cuentas, competidores o servicios, o dar de baja al cliente, es «borrar».
+  classify: (data) => classifyClientPlan(data.plan as ClientPlan | undefined),
   inputSchema: {
     type: 'object',
     properties: {
@@ -732,6 +857,7 @@ const anotarMemoria: AgentTool = {
   description:
     'Guarda en la memoria de un cliente algo que hay que recordar siempre: una preferencia («no quiere que le llamen por la mañana»), una promesa hecha, una decisión, una restricción o contexto. Lo usan los encargos, los correos y los agentes. Una nota por llamada, en una frase clara.',
   risk: 'cambio',
+  actionClass: 'interno',
   inputSchema: {
     type: 'object',
     properties: { cliente: { type: 'string' }, tipo: { type: 'string', enum: [...MEMORY_KINDS] }, texto: { type: 'string' } },
@@ -773,11 +899,19 @@ let registered = false;
 export function registerOperacionesCapabilities(): void {
   if (registered) return;
   registered = true;
+  registerKbVideoJobs(); // vídeo de ClickUp → borrador de conocimiento, en el trabajador de la cola (10 dic 2026)
   registerCommsBridge(); // cimientos (23 nov 2026): envío de mensajes a clientes y su aprobación por Telegram
   registerTools(OPS_AGENT_TOOLS);
   registerTools([estadoSistemaTool]); // organigrama: herramienta del jefe de Sistema
   // El motor de propuestas queda disponible para las herramientas de cambio de otros módulos (núcleo: proposeChange).
   setChangeProposer(proposeOrRun);
+  // Agencia autónoma, fase 1: los interruptores (automatizaciones «agencia_*») los leen otros módulos por el núcleo, y
+  // las propuestas de los agentes son una fuente de aprobaciones.
+  setSwitchReader(async (tenantId, key) => {
+    const a = await getAuto(tenantId, key);
+    return a ? { on: a.enabled, cfg: a.cfg } : { on: false, cfg: {} };
+  });
+  registerApprovalSource(OPS_AGENT_TOOL_SOURCE);
   // Encargos terminados, carga del cliente y preguntas sobre un encargo, para otros módulos (Estrategia).
   registerWorkSource(OPS_WORK_SOURCE);
   // Qué servicios le hacemos a cada cliente: de aquí salen sus Preguntas del banco (núcleo, 25 nov 2026).

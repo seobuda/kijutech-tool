@@ -8,7 +8,7 @@ import 'server-only';
 // Cuesta céntimos por pasada: solo se lanza a mano, nunca en el despliegue ni en el planificador.
 import { and, desc, eq, inArray, lt, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { aiJobs, aiPromptEvals, aiPrompts } from '@/lib/db/schema';
+import { aiEvalCases, aiJobs, aiPromptEvals, aiPrompts } from '@/lib/db/schema';
 import { reportError } from '@/lib/core/errors';
 import { withEvalRunId } from '@/lib/ai/eval-tag';
 
@@ -28,7 +28,16 @@ export type PromptEvalSuite = {
   costHint: string;
   /** Construye los casos con los datos de la cuenta y los pasa a la IA con ese prompt. Cada caso atrapa sus fallos. */
   run(tenantId: string, prompt: EvalPrompt): Promise<EvalOutcome>;
+  /**
+   * Agencia, fase 2 (M11): pasa UN caso guardado en ai_eval_cases (los que añade el mecánico con el fallo real). Si el
+   * examen no lo tiene, no admite casos nuevos y el mecánico no propone arreglos para ese prompt.
+   */
+  runCase?(tenantId: string, prompt: EvalPrompt, c: StoredEvalCase): Promise<EvalCaseResult>;
 };
+
+export type StoredEvalCase = { id: string; title: string; input: Record<string, unknown>; expect: Record<string, unknown> };
+/** Clave del resultado de un caso guardado dentro del examen (así se encuentra después). */
+export const storedCaseKey = (id: string) => `caso:${id}`;
 
 // Un examen que lleva más de esto «en curso» se cortó (el servidor se reinició a mitad): se da por interrumpido.
 export const EVAL_STALE_MS = 30 * 60_000;
@@ -134,6 +143,23 @@ export async function executeEval(runId: string, suite: PromptEvalSuite, tenantI
   let error: string | null = null;
   try {
     outcome = await withEvalRunId(runId, () => suite.run(tenantId, prompt));
+    // Casos añadidos por el mecánico (M11). Sin casos guardados (lo normal hoy) no cambia nada.
+    if (suite.runCase) {
+      const extra = await db
+        .select()
+        .from(aiEvalCases)
+        .where(and(eq(aiEvalCases.tenantId, tenantId), eq(aiEvalCases.promptKey, suite.promptKey), eq(aiEvalCases.status, 'activo')))
+        .limit(50);
+      for (const c of extra) {
+        const stored: StoredEvalCase = { id: c.id, title: c.title, input: (c.input ?? {}) as Record<string, unknown>, expect: (c.expect ?? {}) as Record<string, unknown> };
+        try {
+          const r = await withEvalRunId(runId, () => suite.runCase!(tenantId, prompt, stored));
+          outcome.cases.push({ ...r, key: storedCaseKey(c.id), title: r.title ?? c.title });
+        } catch (e) {
+          outcome.cases.push({ key: storedCaseKey(c.id), title: c.title, checks: [{ name: 'caso guardado', pass: false, detail: e instanceof Error ? e.message.slice(0, 200) : 'error' }] });
+        }
+      }
+    }
     if (!outcome.cases.length) error = 'Sin datos para construir casos (¿caché de ClickUp vacía o sin clientes vinculados?).';
   } catch (e) {
     error = e instanceof Error ? e.message : String(e);

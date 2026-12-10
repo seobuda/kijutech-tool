@@ -197,7 +197,7 @@ export const AUTOMATIONS: AutomationDef[] = [
   {
     key: 'ai_budget',
     title: 'Vigía de gasto de IA',
-    what: 'Vigila lo que cuesta la IA: previsión de fin de mes frente al presupuesto, picos anormales por función con su porqué y recomendaciones de ahorro. Avisa al 50/80/100 % del presupuesto, si la previsión lo supera (una vez por semana) y ante un pico (una vez por función y día). En Salud abre incidencia al 80 % y al 100 % de los topes.',
+    what: 'Vigila lo que cuesta la IA: previsión de fin de mes frente al presupuesto, picos anormales por función con su porqué y recomendaciones de ahorro. Avisa al 50/80/100 % del presupuesto, si la previsión lo supera (una vez por semana) y ante un pico (una vez por función y día). En Salud abre incidencia al 80 % y al 100 % de los topes. Solo avisa: para que la IA se pare de verdad al llegar a un tope, enciende «Agencia: tope duro de gasto de IA».',
     canDisable: true,
     link: { href: '/dashboard/operaciones/gasto-ia', label: 'Detalle en Sistema → Gasto de IA' },
     fields: [
@@ -206,6 +206,35 @@ export const AUTOMATIONS: AutomationDef[] = [
       { key: 'spikeFactor', label: 'Pico: veces lo normal', type: 'number', unit: '×', min: 2, max: 10, default: 3, help: 'Una función es un pico si hoy gasta este múltiplo de su mediana de 14 días (y al menos 0,30 $)' },
       { key: 'alerts', label: 'Avisos por Telegram', type: 'bool', default: true, help: 'Umbrales del mes, previsión y picos, de 8:00 a 21:00' }
     ]
+  },
+  // --- Agencia autónoma, fase 2 (11 dic 2026; docs/DISENO-AGENCIA-AUTONOMA.md §0.3 y «Auditoría» G4, M12). Nacen
+  // APAGADAS: mientras lo están, el comportamiento es idéntico al de antes.
+  {
+    key: 'agencia_presupuesto',
+    title: 'Agencia: tope duro de gasto de IA',
+    what: 'Corta de verdad: al llegar al tope del día o del mes, toda la IA se para (agentes, correos, voz, transcripción, embeddings y clustering) hasta el día o el mes siguiente. Las llamadas sin precio cuentan con un coste estimado, nunca como cero. El «Vigía de gasto de IA» solo avisa; este interruptor es el que corta. Solo lo cambia quien lleva las operaciones.',
+    canDisable: true,
+    defaultEnabled: false,
+    link: { href: '/dashboard/operaciones/gasto-ia', label: 'El gasto de hoy y del mes está en Sistema → Gasto de IA' },
+    fields: [
+      { key: 'hardMonthlyUsd', label: 'Tope duro del mes', type: 'number', unit: 'USD', min: 5, max: 5000, default: 120, help: 'Gasto de la herramienta (ai_jobs) en el mes, hora de Madrid' },
+      { key: 'hardDailyUsd', label: 'Tope duro del día', type: 'number', unit: 'USD', min: 1, max: 500, default: 8 }
+    ],
+    testNote: 'No envía mensajes por sí misma: la prueba te confirma su estado y su configuración.'
+  },
+  {
+    key: 'agencia_calidad',
+    title: 'Agencia: juez de calidad y mecánico',
+    what: 'Un juez de IA (otro modelo de Anthropic, nunca el que lo escribió) puntúa una muestra de lo que producen los agentes con la rúbrica de cada tipo. Nace en sombra: solo anota, y no cuenta hasta que coincide con tus decisiones en el 85 % de al menos 30 casos. El mecánico propone arreglos de prompts solo si puede añadir al examen el caso que falló; aplicar un arreglo es siempre un clic de un super_admin.',
+    canDisable: true,
+    defaultEnabled: false,
+    link: { href: '/dashboard/agentes/calidad', label: 'Rúbricas, revisiones y arreglos en Equipo → Agentes de IA → Calidad' },
+    fields: [
+      { key: 'samplePct', label: 'Muestra que revisa el juez', type: 'number', unit: '%', min: 1, max: 100, default: 10, help: 'Determinista: el mismo elemento siempre entra o no entra' },
+      { key: 'dailyUsd', label: 'Gasto máximo del juez al día', type: 'number', unit: 'USD', min: 1, max: 50, default: 1 },
+      { key: 'mechanic', label: 'Mecánico de prompts', type: 'bool', default: false, help: 'Agrupa los suspensos y prepara arreglos con su examen antes y después. Nunca aplica nada solo.' }
+    ],
+    testNote: 'No envía mensajes por sí misma: la prueba te confirma su estado y su configuración.'
   },
   {
     key: 'infra',
@@ -347,6 +376,20 @@ export const AUTOMATIONS: AutomationDef[] = [
     testNote: 'No envía mensajes por sí misma: la prueba te confirma su estado y su configuración. El resultado de la última limpieza sale en el Mapa Visual.'
   },
   {
+    key: 'kb_videos',
+    title: 'Vídeos de ClickUp → borradores de conocimiento',
+    what: 'Cada hora, convierte una tanda de las entradas de «Para más tarde» que son un vídeo de ClickUp: transcribe el vídeo (Gemini, con notas de lo que se hace en pantalla) y la IA lo ordena en un borrador «Pendiente de revisar» (título, resumen, pasos, a quién aplica y departamento). Nunca publica: lo apruebas tú. Para cuando el tope de gasto de la tanda se alcanzaría con el vídeo siguiente.',
+    canDisable: true,
+    defaultEnabled: false,
+    link: { href: '/dashboard/conocimiento?estado=mas_tarde', label: 'Conocimiento → Para más tarde («Probar con 5» antes de encenderla)' },
+    fields: [
+      { key: 'perRun', label: 'Vídeos por tanda', type: 'number', unit: 'vídeos', min: 1, max: 20, default: 5 },
+      { key: 'maxCentsRun', label: 'Tope de gasto por tanda', type: 'number', unit: 'céntimos de USD', min: 10, max: 2000, default: 100, help: 'Estimado antes de cada vídeo por su tamaño (precios no verificados); el coste real queda en Gasto de IA' },
+      { key: 'maxMb', label: 'Tamaño máximo del vídeo', type: 'number', unit: 'MB', min: 5, max: 200, default: 100, help: 'Los más grandes se marcan como «no se puede convertir» (se descargan en memoria)' }
+    ],
+    testNote: 'No envía mensajes: la prueba te confirma su estado y su configuración. El resultado de cada vídeo sale en Conocimiento.'
+  },
+  {
     key: 'delivery',
     title: 'Envío y respuestas por Telegram',
     what: 'Reintenta los avisos que fallan y da un tiempo para contestar cuando el bot te pide una nota o una respuesta.',
@@ -356,8 +399,105 @@ export const AUTOMATIONS: AutomationDef[] = [
       { key: 'pendingMinutes', label: 'Tiempo para contestar al bot', type: 'number', unit: 'min', min: 5, max: 240, default: 30 }
     ],
     testNote: 'Mensaje de prueba sencillo para comprobar que el bot te llega.'
+  },
+  // --- Agencia autónoma, fase 1 (11 dic 2026; docs/DISENO-AGENCIA-AUTONOMA.md §0.3). Todas nacen APAGADAS: mientras lo
+  // están, el comportamiento es idéntico al de antes. Solo entran las que usa la fase 1 (auditoría M12).
+  {
+    key: 'agencia_aprobaciones',
+    title: 'Agencia: aprobadores delegados',
+    what: 'Lo que proponen los agentes, Google Ads o el plan SEO lo decide primero la persona que digas en Equipo → Agentes de IA → Aprobaciones, por Telegram, con un plazo; si no decide, pasa lo que diga la regla (casi siempre, llegarte a ti). Sin reglas, todo sigue llegándote a ti como hoy.',
+    canDisable: true,
+    defaultEnabled: false,
+    link: { href: '/dashboard/agentes/aprobaciones', label: 'Quién aprueba qué se configura en Equipo → Agentes de IA → Aprobaciones' },
+    fields: [
+      { key: 'syncEveryMin', label: 'Cada cuánto mira las colas', type: 'number', unit: 'min', min: 1, max: 30, default: 2 },
+      { key: 'defaultHours', label: 'Plazo por defecto de una etapa', type: 'number', unit: 'h laborables', min: 1, max: 168, default: 24, help: 'Se usa si la regla no dice otro' }
+    ],
+    testNote: 'No envía mensajes por sí misma: la prueba te confirma su estado y su configuración.'
+  },
+  {
+    key: 'agencia_confianza',
+    title: 'Agencia: confianza por herramienta y agente',
+    what: 'Cada acción de un agente tiene una clase (enviar, gastar, publicar o borrar nunca son autónomas). La autonomía se mide por herramienta y agente con tus decisiones (no las de un delegado ni las del plazo); los lunes te propone subirla y baja sola si falla. Tras actuar, comprueba que el cambio llegó de verdad.',
+    canDisable: true,
+    defaultEnabled: false,
+    link: { href: '/dashboard/operaciones/agente', label: 'La autonomía de cada herramienta está en Propuestas del agente' },
+    fields: [
+      { key: 'promoteMin', label: 'Decisiones para proponer subir', type: 'number', unit: 'decisiones', min: 10, max: 200, default: 30 },
+      { key: 'promotePct', label: 'Aprobadas tal cual para subir', type: 'number', unit: '%', min: 80, max: 100, default: 95 },
+      { key: 'demoteMin', label: 'Decisiones para bajar sola', type: 'number', unit: 'decisiones', min: 5, max: 100, default: 10 },
+      { key: 'demotePct', label: 'Bajar si las aprobadas son menos del', type: 'number', unit: '%', min: 50, max: 99, default: 80 },
+      { key: 'verify', label: 'Comprobar el resultado tras actuar', type: 'bool', default: true, help: 'Sin peticiones extra a ClickUp: mira la cola de envío y los encargos' }
+    ],
+    testNote: 'No envía mensajes por sí misma: la prueba te confirma su estado y su configuración.'
+  },
+  {
+    key: 'agencia_alarmas',
+    title: 'Agencia: alarmas de los agentes',
+    what: 'Abre una incidencia en Salud (y te avisa una vez) si fallan muchas acciones de los agentes, si una comprobación tras actuar falla, si se acumulan aprobaciones vencidas o si fallan los trabajos de los subagentes.',
+    canDisable: true,
+    defaultEnabled: false,
+    link: { href: '/dashboard/operaciones/salud', label: 'Las incidencias salen en Operaciones → Salud' },
+    fields: [
+      { key: 'failPct', label: 'Alarma si fallan o se rechazan más del', type: 'number', unit: '%', min: 1, max: 100, default: 8 },
+      { key: 'minEvents', label: 'Con al menos', type: 'number', unit: 'acciones', min: 1, max: 500, default: 10 },
+      { key: 'windowMin', label: 'En la ventana de', type: 'number', unit: 'min', min: 15, max: 1440, default: 60 },
+      { key: 'overdueMax', label: 'Aprobaciones vencidas sin aplicar', type: 'number', unit: 'como máximo', min: 0, max: 100, default: 5 }
+    ],
+    testNote: 'No envía mensajes por sí misma: la prueba te confirma su estado y su configuración.'
+  },
+  {
+    key: 'agencia_resumen',
+    title: 'Agencia: resumen priorizado en el parte',
+    what: 'Pone al principio del parte de la mañana lo que necesita tu decisión hoy (ordenado por código: urgente, plazo, cliente Top y clase), lo que ha fallado y una línea con lo que ha salido bien. Lo delegado y en plazo no sale.',
+    canDisable: true,
+    defaultEnabled: false,
+    fields: [
+      { key: 'maxDecide', label: 'Decisiones como máximo', type: 'number', unit: 'líneas', min: 1, max: 20, default: 5 },
+      { key: 'maxFailed', label: 'Fallos como máximo', type: 'number', unit: 'líneas', min: 1, max: 20, default: 3 }
+    ],
+    testNote: 'No envía mensajes por sí misma: sale dentro del parte de la mañana.'
+  },
+  // --- Agencia autónoma, fase 3 (11 dic 2026): solo el interruptor que usa esta fase (M12). Nace APAGADO.
+  {
+    key: 'agencia_aprender',
+    title: 'Agencia: los agentes aprenden de tus correcciones',
+    what: 'Guarda lo que rechazas o corriges de los agentes; cuando corriges lo mismo dos veces propone una regla, y los agentes usan las reglas, procedimientos y recuerdos que TÚ apruebes. Nada se activa sin una persona; lo que viene de correos o webs va marcado. Apagado, los agentes trabajan como siempre y no se guarda ni se paga nada.',
+    canDisable: true,
+    defaultEnabled: false,
+    link: { href: '/dashboard/agentes/aprendizaje', label: 'Reglas, procedimientos y memoria en Equipo → Agentes de IA → Aprendizaje' },
+    fields: [
+      { key: 'minCluster', label: 'Correcciones parecidas para proponer una regla', type: 'number', unit: 'casos', min: 2, max: 10, default: 2 },
+      { key: 'staleDays', label: 'Sin usarse, pasa a obsoleta a los', type: 'number', unit: 'días', min: 7, max: 180, default: 14 },
+      { key: 'archiveDays', label: 'Obsoleta, se archiva a los', type: 'number', unit: 'días', min: 7, max: 365, default: 30 },
+      { key: 'consolidate', label: 'Consolidar de noche la memoria', type: 'bool', default: false, help: 'Lee las conversaciones del día por canales internos (nunca correos) y propone recuerdos para aprobar' }
+    ],
+    testNote: 'No envía mensajes por sí misma: lo aprendido sale en Equipo → Agentes de IA → Aprendizaje.'
+  },
+  // --- Agencia autónoma, fase 4 (11 dic 2026; docs/DISENO-AGENCIA-AUTONOMA.md §4.4 y «Auditoría» G4, M10, bloque H).
+  {
+    key: 'agencia_objetivos',
+    title: 'Agencia: objetivos y órdenes permanentes',
+    what: 'El jefe persigue los objetivos que TÚ activas (p. ej. «posicionar la web propia X») turno a turno: ejecuta los pasos que registran los módulos (SEO, Desarrollo web), crea tareas en ClickUp para lo que es de personas, espera por fecha o a que las cierren, mide la métrica y un juez decide si seguir. Para cuando se cumple, o al llegar a un tope de turnos o de gasto (por objetivo y global, por periodo). Solo actúa sobre proyectos marcados como propios. Apagado, no corre ningún turno.',
+    canDisable: true,
+    defaultEnabled: false,
+    link: { href: '/dashboard/agentes/objetivos', label: 'Objetivos, órdenes y tablero en Equipo → Agentes de IA → Objetivos' },
+    fields: [
+      { key: 'turnEveryMin', label: 'Tras «seguir», siguiente turno en', type: 'number', unit: 'min', min: 15, max: 1440, default: 60 },
+      { key: 'maxTurns', label: 'Turnos por objetivo y periodo (valor por defecto)', type: 'number', unit: 'turnos', min: 1, max: 200, default: 20 },
+      { key: 'goalUsd', label: 'Gasto por objetivo y periodo (valor por defecto)', type: 'number', unit: 'USD', min: 1, max: 200, default: 5 },
+      { key: 'globalMonthlyUsd', label: 'Gasto de TODOS los objetivos en el mes', type: 'number', unit: 'USD', min: 1, max: 1000, default: 20, help: 'Al llegar, ningún objetivo sigue hasta el mes siguiente (además del tope duro de IA)' },
+      { key: 'globalDailyUsd', label: 'Gasto de TODOS los objetivos en el día', type: 'number', unit: 'USD', min: 1, max: 200, default: 3 }
+    ],
+    testNote: 'No envía mensajes por sí misma: los objetivos y su tablero están en Equipo → Agentes de IA → Objetivos.'
   }
 ];
+
+/**
+ * M3 (auditoría): automatizaciones que solo puede cambiar el dueño (quien lleva las operaciones), no cualquier admin:
+ * la confianza decide cuánto actúan solos los agentes y el tope duro de gasto corta toda la IA (G4).
+ */
+export const OWNER_ONLY_AUTOMATIONS = new Set(['agencia_confianza', 'agencia_presupuesto']);
 
 export const DEF = new Map(AUTOMATIONS.map((d) => [d.key, d]));
 
@@ -392,7 +532,34 @@ export function validateTemplate(def: AutomationDef, tpl: string): string | null
   }
   if (stack.length) return `Falta cerrar la etiqueta <${stack.at(-1)}>`;
   if (/<(?!\/?(b|i|u|code|a)\b)/i.test(text)) return 'Hay un «<» suelto: escríbelo como &lt;';
+  // A1 (auditoría 11 dic): una etiqueta sin cerrar («<b onmouseover=… {hueco}») pasaba lo anterior y el «>» de la
+  // muestra la cerraba. Se quitan las etiquetas exactas permitidas y no puede quedar ningún «<» ni «>».
+  if (/[<>]/.test(stripAllowedTags(text))) return 'Hay un «<» o «>» suelto o una etiqueta mal escrita: escríbelos como &lt; y &gt;';
   return null;
+}
+
+const ALLOWED_TAG_RE = /<\/?(?:b|i|u|code)>|<a\s+href="(?:\{url\}|https?:\/\/[^"<>]+)"\s*>|<\/a>/gi;
+
+function stripAllowedTags(text: string): string {
+  return text.replace(ALLOWED_TAG_RE, '');
+}
+
+/**
+ * A1 (auditoría 11 dic): HTML seguro para pintar la vista previa en el panel (`dangerouslySetInnerHTML`). Se escapa TODO
+ * y solo se reponen las etiquetas exactas que admite Telegram (sin atributos, salvo enlaces http/https), como `tgHtml()`
+ * en Pruebas. Así ni una plantilla guardada antes del arreglo ni una muestra pueden meter código en la página.
+ */
+export function previewHtml(html: string): string {
+  const esc = html.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return esc
+    .replace(/&lt;(\/?)(b|i|u|code)&gt;/gi, '<$1$2>')
+    .replace(/&lt;a href="(https?:\/\/[^"<>\s&]*)"&gt;/gi, '<a href="$1" target="_blank" rel="noopener noreferrer">')
+    .replace(/&lt;\/a&gt;/gi, '</a>');
+}
+
+/** Vista previa de una plantilla con los datos de ejemplo, ya saneada para el navegador. */
+export function renderPreview(def: AutomationDef, tpl: string): string {
+  return previewHtml(renderTemplate(def, tpl, sampleValues(def)));
 }
 
 // Rellena los huecos. Los valores deben venir ya escapados. Una línea con un hueco opcional vacío desaparece.

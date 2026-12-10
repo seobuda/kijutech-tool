@@ -81,6 +81,9 @@ export const projects = pgTable('projects', {
   monthlyHours: decimal('monthly_hours', { precision: 6, scale: 1 }),
   // Resumen del expediente (el detalle vive en el módulo del servicio).
   brief: jsonb('brief'),
+  // Proyecto PROPIO de la agencia (agencia, fase 4 / bloque H, 0106, 11 dic 2026): solo sobre estos actúan los objetivos y
+  // pasos con efecto en webs. Solo lo marca quien lleva las operaciones (isInboxOwner). Aditiva, por defecto false.
+  isOwn: boolean('is_own').notNull().default(false),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
   createdBy: integer('created_by')
@@ -357,6 +360,44 @@ export const kbArticles = pgTable(
 );
 export type KbArticle = typeof kbArticles.$inferSelect;
 
+// Vídeo → borrador de conocimiento (Operaciones, 10 dic 2026; migración 0108). Una fila por entrada (idempotencia): el
+// vídeo de ClickUp se transcribe y la IA lo convierte en un borrador «Pendiente de revisar». Nunca publica.
+// status: pendiente | procesando | hecho | error (se reintenta hasta 3 veces) | omitido (no se puede: sin vídeo, muy grande…)
+export const opsKbVideoJobs = pgTable(
+  'ops_kb_video_jobs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    articleId: uuid('article_id')
+      .notNull()
+      .references(() => kbArticles.id, { onDelete: 'cascade' }),
+    status: varchar('status', { length: 12 }).notNull().default('pendiente'),
+    attempts: integer('attempts').notNull().default(0),
+    // Enlace al vídeo SIN el token firmado (el firmado da acceso y caduca: nunca se guarda).
+    videoUrl: varchar('video_url', { length: 500 }),
+    videoName: varchar('video_name', { length: 255 }),
+    videoBytes: integer('video_bytes'),
+    mimeType: varchar('mime_type', { length: 80 }),
+    durationSec: integer('duration_sec'),
+    transcript: text('transcript'),
+    costUsd: decimal('cost_usd', { precision: 10, scale: 6 }),
+    error: text('error'),
+    requestedBy: integer('requested_by').references(() => users.id, { onDelete: 'set null' }),
+    startedAt: timestamp('started_at'),
+    finishedAt: timestamp('finished_at'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('ops_kb_video_jobs_article_unique').on(table.articleId),
+    index('ops_kb_video_jobs_status_idx').on(table.tenantId, table.status),
+    check('ops_kb_video_jobs_status_check', sql`${table.status} IN ('pendiente', 'procesando', 'hecho', 'error', 'omitido')`),
+  ]
+);
+export type OpsKbVideoJob = typeof opsKbVideoJobs.$inferSelect;
+
 export const aiProviderSettings = pgTable(
   'ai_provider_settings',
   {
@@ -468,6 +509,145 @@ export const aiPromptEvals = pgTable('ai_prompt_evals', {
   index('ai_prompt_evals_key_started_idx').on(table.promptKey, table.startedAt),
   check('ai_prompt_evals_status_check', sql`${table.status} IN ('en_curso', 'ok', 'error')`),
 ]);
+
+// --- Agencia autónoma, fase 2 (migración 0104, 11 dic 2026; docs/DISENO-AGENCIA-AUTONOMA.md §3.2 y «Auditoría»).
+// Núcleo IA (lib/ai/quality): juez de calidad por rúbrica, ficha y mecánico de prompts. Los tipos de entregable los
+// registra cada módulo; aquí solo se guardan rúbricas, revisiones, problemas agrupados, arreglos propuestos y los
+// casos que el mecánico añade a los exámenes (M11).
+
+// Rúbrica por tipo de entregable, con versiones (editar = versión nueva; una sola activa por tipo). Nace «apagado»; el
+// juez cuenta como «en sombra» hasta coincidir con las personas (≥ 85 % en ≥ 30 casos, M8).
+export const aiRubrics = pgTable('ai_rubrics', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  deliverableType: varchar('deliverable_type', { length: 60 }).notNull(),
+  version: integer('version').notNull(),
+  title: varchar('title', { length: 200 }),
+  // [{ key, label, weight, kind: 'codigo' | 'ia', must?: boolean }]
+  criteria: jsonb('criteria').notNull(),
+  passScore: decimal('pass_score', { precision: 4, scale: 3 }).notNull().default('0.700'),
+  // M8: por defecto el juez es otro modelo de Anthropic; otro proveedor solo por rúbrica y con la decisión del dueño.
+  judgeProvider: varchar('judge_provider', { length: 20 }),
+  judgeModel: varchar('judge_model', { length: 100 }),
+  samplePct: integer('sample_pct').notNull().default(10),
+  mode: varchar('mode', { length: 10 }).notNull().default('apagado'),
+  status: varchar('status', { length: 10 }).notNull().default('activa'),
+  createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (table) => [
+  unique('ai_rubrics_version_unique').on(table.tenantId, table.deliverableType, table.version),
+  uniqueIndex('ai_rubrics_active_unique').on(table.tenantId, table.deliverableType).where(sql`${table.status} = 'activa'`),
+  check('ai_rubrics_sample_check', sql`${table.samplePct} BETWEEN 0 AND 100`),
+  check('ai_rubrics_mode_check', sql`${table.mode} IN ('apagado', 'sombra', 'previo', 'muestreo', 'ambos')`),
+  check('ai_rubrics_status_check', sql`${table.status} IN ('activa', 'borrador', 'retirada')`),
+]);
+export type AiRubric = typeof aiRubrics.$inferSelect;
+
+// Una revisión del juez sobre un entregable (previa, por muestreo o a mano). `independent` = el juez no es el modelo que lo
+// produjo (si lo es, no cuenta para la ficha). `human_outcome` se rellena cuando la persona decide.
+export const aiQualityReviews = pgTable('ai_quality_reviews', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  deliverableType: varchar('deliverable_type', { length: 60 }).notNull(),
+  refId: varchar('ref_id', { length: 64 }).notNull(),
+  mode: varchar('mode', { length: 10 }).notNull(),
+  agentKey: varchar('agent_key', { length: 40 }),
+  producerModel: varchar('producer_model', { length: 100 }),
+  promptKey: varchar('prompt_key', { length: 100 }),
+  promptVersion: integer('prompt_version'),
+  rubricId: uuid('rubric_id').references(() => aiRubrics.id, { onDelete: 'set null' }),
+  judgeModel: varchar('judge_model', { length: 100 }),
+  independent: boolean('independent').notNull().default(true),
+  codeChecks: jsonb('code_checks'),
+  criteria: jsonb('criteria'),
+  score: decimal('score', { precision: 4, scale: 3 }),
+  passed: boolean('passed'),
+  feedback: text('feedback'),
+  costUsd: decimal('cost_usd', { precision: 10, scale: 6 }),
+  aiJobId: uuid('ai_job_id'),
+  humanOutcome: varchar('human_outcome', { length: 12 }),
+  judgeDisputed: boolean('judge_disputed').notNull().default(false),
+  status: varchar('status', { length: 10 }).notNull().default('hecha'),
+  error: text('error'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (table) => [
+  unique('ai_quality_reviews_ref_unique').on(table.tenantId, table.deliverableType, table.refId, table.mode),
+  index('ai_quality_reviews_agent_idx').on(table.tenantId, table.agentKey, table.createdAt),
+  index('ai_quality_reviews_type_idx').on(table.tenantId, table.deliverableType, table.createdAt),
+  check('ai_quality_reviews_mode_check', sql`${table.mode} IN ('previo', 'muestreo', 'manual')`),
+  check('ai_quality_reviews_status_check', sql`${table.status} IN ('hecha', 'error', 'omitida')`),
+  check('ai_quality_reviews_outcome_check', sql`${table.humanOutcome} IS NULL OR ${table.humanOutcome} IN ('aprobado', 'corregido', 'rechazado')`),
+]);
+export type AiQualityReview = typeof aiQualityReviews.$inferSelect;
+
+// Problemas agrupados por el mecánico: suspensos del mismo criterio con comentarios parecidos (embeddings).
+export const aiQualityIssues = pgTable('ai_quality_issues', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  deliverableType: varchar('deliverable_type', { length: 60 }).notNull(),
+  criterionKey: varchar('criterion_key', { length: 60 }).notNull(),
+  signature: varchar('signature', { length: 200 }).notNull(),
+  title: varchar('title', { length: 255 }).notNull(),
+  examples: jsonb('examples').notNull().default([]),
+  occurrences: integer('occurrences').notNull().default(1),
+  promptKey: varchar('prompt_key', { length: 100 }),
+  status: varchar('status', { length: 10 }).notNull().default('abierta'),
+  firstSeen: timestamp('first_seen').notNull().defaultNow(),
+  lastSeen: timestamp('last_seen').notNull().defaultNow(),
+}, (table) => [
+  unique('ai_quality_issues_signature_unique').on(table.tenantId, table.deliverableType, table.signature),
+  check('ai_quality_issues_status_check', sql`${table.status} IN ('abierta', 'probando', 'propuesta', 'resuelta', 'descartada')`),
+]);
+export type AiQualityIssue = typeof aiQualityIssues.$inferSelect;
+
+// Casos que se añaden al examen de un prompt (M11): el mecánico solo propone un arreglo si añade el caso que falló, para
+// que «probada» mida que lo arregla y no solo que no empeora. Nunca se borran: se retiran.
+export const aiEvalCases = pgTable('ai_eval_cases', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  promptKey: varchar('prompt_key', { length: 100 }).notNull(),
+  title: varchar('title', { length: 255 }).notNull(),
+  input: jsonb('input').notNull(),
+  expect: jsonb('expect').notNull(),
+  source: varchar('source', { length: 10 }).notNull().default('mecanico'),
+  issueId: uuid('issue_id').references(() => aiQualityIssues.id, { onDelete: 'set null' }),
+  reviewId: uuid('review_id').references(() => aiQualityReviews.id, { onDelete: 'set null' }),
+  status: varchar('status', { length: 10 }).notNull().default('activo'),
+  createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (table) => [
+  index('ai_eval_cases_prompt_idx').on(table.tenantId, table.promptKey, table.status),
+  check('ai_eval_cases_source_check', sql`${table.source} IN ('mecanico', 'manual')`),
+  check('ai_eval_cases_status_check', sql`${table.status} IN ('activo', 'retirado')`),
+]);
+export type AiEvalCase = typeof aiEvalCases.$inferSelect;
+
+// Arreglo de prompt propuesto por el mecánico, con su examen antes y después. Solo lo aplica un super_admin con un clic.
+export const aiFixProposals = pgTable('ai_fix_proposals', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  issueId: uuid('issue_id').notNull().references(() => aiQualityIssues.id, { onDelete: 'cascade' }),
+  promptKey: varchar('prompt_key', { length: 100 }),
+  baseVersion: integer('base_version'),
+  proposedSystem: text('proposed_system'),
+  proposedUser: text('proposed_user'),
+  rationale: text('rationale'),
+  evalCaseId: uuid('eval_case_id').references(() => aiEvalCases.id, { onDelete: 'set null' }),
+  evalBeforeId: uuid('eval_before_id'),
+  evalAfterId: uuid('eval_after_id'),
+  scoreBefore: decimal('score_before', { precision: 4, scale: 3 }),
+  scoreAfter: decimal('score_after', { precision: 4, scale: 3 }),
+  status: varchar('status', { length: 10 }).notNull().default('preparando'),
+  error: text('error'),
+  decidedBy: integer('decided_by').references(() => users.id, { onDelete: 'set null' }),
+  decidedAt: timestamp('decided_at'),
+  costUsd: decimal('cost_usd', { precision: 10, scale: 6 }),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, (table) => [
+  index('ai_fix_proposals_status_idx').on(table.tenantId, table.status, table.createdAt),
+  check('ai_fix_proposals_status_check', sql`${table.status} IN ('preparando', 'probada', 'propuesta', 'aplicada', 'rechazada', 'fallida')`),
+]);
+export type AiFixProposal = typeof aiFixProposals.$inferSelect;
 
 export const aiClusteringExamples = pgTable('ai_clustering_examples', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -1507,6 +1687,9 @@ export const opsTelegramConfig = pgTable('ops_telegram_config', {
   // 'polling' (consulta periódica, en local) o 'webhook' (en un servidor con URL pública).
   receiveMode: varchar('receive_mode', { length: 10 }).notNull().default('polling'),
   webhookUrl: text('webhook_url'),
+  // M1 (auditoría 11 dic): huella SHA-256 del secreto aleatorio del webhook, nuevo en cada activación. Nula = webhook
+  // activado antes del arreglo: se sigue aceptando el secreto derivado de AUTH_SECRET hasta que se reactive.
+  webhookSecretHash: varchar('webhook_secret_hash', { length: 64 }),
   lastUpdateId: bigint('last_update_id', { mode: 'number' }).notNull().default(0),
   lastPollAt: timestamp('last_poll_at'),
   // Último error de la escucha (p. ej. "CONFLICTO: otro proceso escucha este bot").
@@ -1747,6 +1930,8 @@ export const opsTelegramPending = pgTable('ops_telegram_pending', {
   cleanupItemId: uuid('cleanup_item_id').references(() => opsCleanupItems.id, { onDelete: 'cascade' }),
   // Motor de acciones: Enric está escribiendo la corrección de una propuesta (p. ej. una respuesta de correo).
   agentActionId: uuid('agent_action_id').references((): AnyPgColumn => opsAgentActions.id, { onDelete: 'cascade' }),
+  // Agencia (0103): el aprobador delegado está escribiendo el motivo de un rechazo (botón «📝 Con motivo»).
+  approvalAssignmentId: uuid('approval_assignment_id').references((): AnyPgColumn => opsApprovalAssignments.id, { onDelete: 'cascade' }),
   expiresAt: timestamp('expires_at').notNull(),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 });
@@ -2050,10 +2235,26 @@ export const opsAgentActions = pgTable(
     error: varchar('error', { length: 500 }),
     dedupeKey: varchar('dedupe_key', { length: 200 }).notNull(),
     createdAt: timestamp('created_at').notNull().defaultNow(),
+    // Agencia autónoma, fase 1 (0103, 11 dic 2026): herramienta, agente y clase de cada acción; quién decidió (M2: solo lo
+    // del dueño cuenta para la escalera de confianza); motivo; verificación tras actuar y reversión.
+    tool: varchar('tool', { length: 64 }),
+    agentKey: varchar('agent_key', { length: 40 }),
+    actionClass: varchar('action_class', { length: 10 }),
+    decisionNote: text('decision_note'),
+    decidedHow: varchar('decided_how', { length: 10 }),
+    verifyStatus: varchar('verify_status', { length: 14 }),
+    verifyDetail: varchar('verify_detail', { length: 500 }),
+    verifiedAt: timestamp('verified_at'),
+    revertedAt: timestamp('reverted_at'),
+    revertedByName: varchar('reverted_by_name', { length: 255 }),
   },
   (table) => [
     unique('ops_agent_actions_dedupe_unique').on(table.tenantId, table.dedupeKey),
     index('ops_agent_actions_kind_idx').on(table.tenantId, table.kind, table.createdAt),
+    index('ops_agent_actions_tool_idx').on(table.tenantId, table.tool, table.agentKey, table.createdAt),
+    check('ops_agent_actions_how_check', sql`${table.decidedHow} IS NULL OR ${table.decidedHow} IN ('dueno', 'delegado', 'plazo', 'ia')`),
+    check('ops_agent_actions_verify_check', sql`${table.verifyStatus} IS NULL OR ${table.verifyStatus} IN ('pendiente', 'ok', 'fallo', 'sin_comprobar')`),
+    check('ops_agent_actions_class_check', sql`${table.actionClass} IS NULL OR ${table.actionClass} IN ('leer', 'preparar', 'interno', 'enviar', 'gastar', 'publicar', 'borrar', 'nunca')`),
     check('ops_agent_actions_kind_check', sql`${table.kind} IN ('blocker_answer', 'note_conversion', 'email_reply', 'agent_tool')`),
     check(
       'ops_agent_actions_status_check',
@@ -2258,6 +2459,84 @@ export const opsHealthIncidents = pgTable(
 );
 
 export type OpsHealthIncident = typeof opsHealthIncidents.$inferSelect;
+
+// Agencia autónoma, fase 1 (0103, 11 dic 2026; docs/DISENO-AGENCIA-AUTONOMA.md §3.1): quién aprueba cada fuente (reglas)
+// y a quién le toca ahora cada elemento pendiente (asignaciones). Las colas de cada módulo siguen siendo la verdad: aquí
+// solo se guarda «quién, etapa, plazo y qué pasa al vencer». Sin reglas, todo sigue yendo al dueño como antes.
+export const opsApprovalPolicies = pgTable(
+  'ops_approval_policies',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    sourceKey: varchar('source_key', { length: 40 }).notNull(),
+    // '*', 'cliente:<uuid>' o 'herramienta:<nombre>' (gana la más concreta).
+    scopeKey: varchar('scope_key', { length: 120 }).notNull().default('*'),
+    // [{ type: 'persona', key: <miembro de ClickUp>, name, hours }]; el dueño es siempre la última etapa implícita.
+    stages: jsonb('stages').notNull().default([]),
+    defaultAction: varchar('default_action', { length: 10 }).notNull().default('escalar'),
+    enabled: boolean('enabled').notNull().default(true),
+    updatedBy: integer('updated_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  },
+  (table) => [
+    unique('ops_approval_policies_scope_unique').on(table.tenantId, table.sourceKey, table.scopeKey),
+    check('ops_approval_policies_default_check', sql`${table.defaultAction} IN ('escalar', 'descartar', 'hacer', 'esperar')`),
+  ]
+);
+
+export const opsApprovalAssignments = pgTable(
+  'ops_approval_assignments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    sourceKey: varchar('source_key', { length: 40 }).notNull(),
+    itemId: varchar('item_id', { length: 64 }).notNull(),
+    policyId: uuid('policy_id').references(() => opsApprovalPolicies.id, { onDelete: 'set null' }),
+    title: varchar('title', { length: 300 }).notNull().default(''),
+    actionClass: varchar('action_class', { length: 10 }).notNull(),
+    stage: integer('stage').notNull().default(0),
+    assigneeType: varchar('assignee_type', { length: 8 }).notNull(),
+    assigneeKey: varchar('assignee_key', { length: 60 }),
+    assigneeName: varchar('assignee_name', { length: 255 }),
+    dueAt: timestamp('due_at'),
+    // M5: mientras alguien escribe el motivo de un rechazo, el plazo no corre.
+    pausedUntil: timestamp('paused_until'),
+    defaultAction: varchar('default_action', { length: 10 }).notNull(),
+    status: varchar('status', { length: 10 }).notNull().default('abierta'),
+    decision: varchar('decision', { length: 10 }),
+    decidedByName: varchar('decided_by_name', { length: 255 }),
+    decidedVia: varchar('decided_via', { length: 10 }),
+    note: text('note'),
+    history: jsonb('history').notNull().default([]),
+    notifiedAt: timestamp('notified_at'),
+    closedAt: timestamp('closed_at'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  },
+  (table) => [
+    // M5: único PARCIAL (solo las abiertas): algo que se reabre puede volver a asignarse.
+    uniqueIndex('ops_approval_assignments_open_unique')
+      .on(table.tenantId, table.sourceKey, table.itemId)
+      .where(sql`${table.status} = 'abierta'`),
+    index('ops_approval_assignments_due_idx').on(table.tenantId, table.status, table.dueAt),
+    index('ops_approval_assignments_assignee_idx').on(table.tenantId, table.assigneeKey, table.status),
+    index('ops_approval_assignments_item_idx').on(table.tenantId, table.sourceKey, table.itemId, table.createdAt),
+    check('ops_approval_assignments_class_check', sql`${table.actionClass} IN ('leer', 'preparar', 'interno', 'enviar', 'gastar', 'publicar', 'borrar', 'nunca')`),
+    check('ops_approval_assignments_type_check', sql`${table.assigneeType} IN ('persona', 'ia', 'dueno')`),
+    check('ops_approval_assignments_default_check', sql`${table.defaultAction} IN ('escalar', 'descartar', 'hacer', 'esperar')`),
+    check('ops_approval_assignments_status_check', sql`${table.status} IN ('abierta', 'decidida', 'vencida', 'cerrada', 'error')`),
+    check('ops_approval_assignments_decision_check', sql`${table.decision} IS NULL OR ${table.decision} IN ('aprobar', 'rechazar', 'escalar')`),
+    check('ops_approval_assignments_via_check', sql`${table.decidedVia} IS NULL OR ${table.decidedVia} IN ('telegram', 'panel', 'plazo', 'ia', 'fuera')`),
+  ]
+);
+
+export type OpsApprovalPolicy = typeof opsApprovalPolicies.$inferSelect;
+export type OpsApprovalAssignment = typeof opsApprovalAssignments.$inferSelect;
 
 // Jornada real (paso 5A): cada registro de la jornada de una persona (entrada, descanso, comida, salida
 // urgente, vuelta, salida, ausencia). El estado del día se calcula a partir de estos registros
@@ -2586,6 +2865,391 @@ export const agtTeamQuestions = pgTable(
   ]
 );
 export type AgtTeamQuestion = typeof agtTeamQuestions.$inferSelect;
+
+// --- Agencia autónoma, fase 3 (0105, 11 dic 2026): el sistema aprende ---------------------------------------------------
+// Reglas y procedimientos versionados, correcciones de Enric y memoria de agencia (los hechos de cliente siguen en
+// client_memory). Lo derivado de correos o webs (derived_external / trust externo) nunca se activa sin una persona: lo
+// impone el código y un CHECK basado en human_approved (M7: no en approved_by/decided_by, que se anulan al borrar usuarios).
+export const agtSkills = pgTable(
+  'agt_skills',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    key: varchar('key', { length: 80 }).notNull(),
+    // regla | procedimiento
+    kind: varchar('kind', { length: 14 }).notNull(),
+    title: varchar('title', { length: 200 }).notNull().default(''),
+    body: text('body').notNull().default(''),
+    // global | agente | herramienta | entregable
+    scopeType: varchar('scope_type', { length: 14 }).notNull().default('global'),
+    scopeValue: varchar('scope_value', { length: 80 }),
+    // propuesta | activa | obsoleta | archivada | rechazada
+    status: varchar('status', { length: 10 }).notNull().default('propuesta'),
+    locked: boolean('locked').notNull().default(false),
+    version: integer('version').notNull().default(1),
+    // correccion | agente | manual | curador
+    sourceType: varchar('source_type', { length: 12 }).notNull(),
+    evidence: jsonb('evidence').notNull().default([]),
+    related: jsonb('related').notNull().default([]),
+    derivedExternal: boolean('derived_external').notNull().default(false),
+    humanApproved: boolean('human_approved').notNull().default(false),
+    timesUsed: integer('times_used').notNull().default(0),
+    lastUsedAt: timestamp('last_used_at'),
+    embedding: vector('embedding', { dimensions: 1536 }),
+    embeddingModel: varchar('embedding_model', { length: 80 }),
+    proposedBy: varchar('proposed_by', { length: 255 }),
+    approvedBy: integer('approved_by').references(() => users.id, { onDelete: 'set null' }),
+    approvedAt: timestamp('approved_at'),
+    statusChangedAt: timestamp('status_changed_at').notNull().defaultNow(),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  },
+  (table) => [
+    unique('agt_skills_key_unique').on(table.tenantId, table.key),
+    index('agt_skills_status_idx').on(table.tenantId, table.status, table.kind),
+    check('agt_skills_kind_check', sql`${table.kind} IN ('regla', 'procedimiento')`),
+    check('agt_skills_scope_check', sql`${table.scopeType} IN ('global', 'agente', 'herramienta', 'entregable')`),
+    check('agt_skills_status_check', sql`${table.status} IN ('propuesta', 'activa', 'obsoleta', 'archivada', 'rechazada')`),
+    check('agt_skills_source_check', sql`${table.sourceType} IN ('correccion', 'agente', 'manual', 'curador')`),
+    check('agt_skills_external_check', sql`NOT (${table.derivedExternal} AND ${table.status} = 'activa' AND NOT ${table.humanApproved})`),
+  ]
+);
+export type AgtSkill = typeof agtSkills.$inferSelect;
+
+export const agtSkillVersions = pgTable(
+  'agt_skill_versions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    skillId: uuid('skill_id')
+      .notNull()
+      .references(() => agtSkills.id, { onDelete: 'cascade' }),
+    version: integer('version').notNull(),
+    title: varchar('title', { length: 200 }).notNull().default(''),
+    body: text('body').notNull().default(''),
+    scopeType: varchar('scope_type', { length: 14 }).notNull(),
+    scopeValue: varchar('scope_value', { length: 80 }),
+    status: varchar('status', { length: 10 }).notNull(),
+    changedBy: varchar('changed_by', { length: 255 }).notNull().default(''),
+    reason: text('reason'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (table) => [unique('agt_skill_versions_unique').on(table.skillId, table.version)]
+);
+export type AgtSkillVersion = typeof agtSkillVersions.$inferSelect;
+
+export const agtCorrections = pgTable(
+  'agt_corrections',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    source: varchar('source', { length: 30 }).notNull(),
+    refId: varchar('ref_id', { length: 64 }).notNull(),
+    agentKey: varchar('agent_key', { length: 40 }),
+    tool: varchar('tool', { length: 64 }),
+    // corregido | rechazado | revertido | verificacion_fallida
+    outcome: varchar('outcome', { length: 22 }).notNull(),
+    before: jsonb('before'),
+    after: jsonb('after'),
+    note: text('note'),
+    byName: varchar('by_name', { length: 255 }).notNull().default(''),
+    // M9: la propuesta corregida venía de contenido de fuera (correo de cliente, web leída).
+    external: boolean('external').notNull().default(false),
+    embedding: vector('embedding', { dimensions: 1536 }),
+    embeddingModel: varchar('embedding_model', { length: 80 }),
+    skillId: uuid('skill_id').references(() => agtSkills.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  },
+  (table) => [
+    unique('agt_corrections_ref_unique').on(table.tenantId, table.source, table.refId, table.outcome),
+    index('agt_corrections_agent_idx').on(table.tenantId, table.agentKey, table.createdAt),
+    check('agt_corrections_outcome_check', sql`${table.outcome} IN ('corregido', 'rechazado', 'revertido', 'verificacion_fallida')`),
+  ]
+);
+export type AgtCorrection = typeof agtCorrections.$inferSelect;
+
+export const agtMemories = pgTable(
+  'agt_memories',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    // agencia | agente | persona
+    scopeType: varchar('scope_type', { length: 10 }).notNull().default('agencia'),
+    scopeValue: varchar('scope_value', { length: 80 }),
+    text: text('text').notNull(),
+    // propuesto | activo | retirado
+    status: varchar('status', { length: 10 }).notNull().default('propuesto'),
+    // conversacion | decision | manual | consolidacion
+    provenance: varchar('provenance', { length: 14 }).notNull(),
+    // interno | externo
+    trust: varchar('trust', { length: 8 }).notNull().default('interno'),
+    sourceRef: varchar('source_ref', { length: 120 }),
+    version: integer('version').notNull().default(1),
+    humanApproved: boolean('human_approved').notNull().default(false),
+    embedding: vector('embedding', { dimensions: 1536 }),
+    embeddingModel: varchar('embedding_model', { length: 80 }),
+    createdBy: varchar('created_by', { length: 255 }).notNull().default(''),
+    decidedBy: integer('decided_by').references(() => users.id, { onDelete: 'set null' }),
+    decidedAt: timestamp('decided_at'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  },
+  (table) => [
+    index('agt_memories_scope_idx').on(table.tenantId, table.scopeType, table.status),
+    check('agt_memories_scope_check', sql`${table.scopeType} IN ('agencia', 'agente', 'persona')`),
+    check('agt_memories_status_check', sql`${table.status} IN ('propuesto', 'activo', 'retirado')`),
+    check('agt_memories_provenance_check', sql`${table.provenance} IN ('conversacion', 'decision', 'manual', 'consolidacion')`),
+    check('agt_memories_trust_check', sql`${table.trust} IN ('interno', 'externo')`),
+    check('agt_memories_external_check', sql`NOT (${table.trust} = 'externo' AND ${table.status} = 'activo' AND NOT ${table.humanApproved})`),
+  ]
+);
+export type AgtMemory = typeof agtMemories.$inferSelect;
+
+export const agtMemoryVersions = pgTable(
+  'agt_memory_versions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    memoryId: uuid('memory_id')
+      .notNull()
+      .references(() => agtMemories.id, { onDelete: 'cascade' }),
+    version: integer('version').notNull(),
+    text: text('text').notNull(),
+    status: varchar('status', { length: 10 }).notNull(),
+    changedBy: varchar('changed_by', { length: 255 }).notNull().default(''),
+    reason: text('reason'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (table) => [unique('agt_memory_versions_unique').on(table.memoryId, table.version)]
+);
+export type AgtMemoryVersion = typeof agtMemoryVersions.$inferSelect;
+
+// --- Agencia autónoma, fase 4 (0106, 11 dic 2026): dirigir por objetivos + base del bloque H -----------------------------
+// Órdenes permanentes (programas que crean el «objetivo del periodo»), objetivos con juez y topes por periodo y de por
+// vida, turnos, serie de la métrica (medir-mejorar), tablero de agentes con tarjetas programadas y sus eventos.
+// Las tareas de personas siguen en ClickUp (la tarjeta guarda su referencia). Todo nace en borrador/propuesto.
+export const agtPrograms = pgTable(
+  'agt_programs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    key: varchar('key', { length: 60 }).notNull(),
+    title: varchar('title', { length: 200 }).notNull(),
+    ownerAgentKey: varchar('owner_agent_key', { length: 40 }).notNull().default('principal'),
+    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+    clientId: uuid('client_id').references(() => clients.id, { onDelete: 'set null' }),
+    // semana | mes: cada periodo crea (o reanuda) su objetivo del periodo
+    period: varchar('period', { length: 8 }).notNull().default('mes'),
+    // { objective, template, success, periodMaxUsd, periodMaxTurns }
+    goalTemplate: jsonb('goal_template').notNull().default({}),
+    instructions: text('instructions').notNull().default(''),
+    escalation: jsonb('escalation').notNull().default({}),
+    // borrador | activo | pausado | retirado
+    status: varchar('status', { length: 10 }).notNull().default('borrador'),
+    createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+    approvedBy: integer('approved_by').references(() => users.id, { onDelete: 'set null' }),
+    approvedAt: timestamp('approved_at'),
+    lastRunAt: timestamp('last_run_at'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  },
+  (table) => [
+    unique('agt_programs_key_unique').on(table.tenantId, table.key),
+    check('agt_programs_period_check', sql`${table.period} IN ('semana', 'mes')`),
+    check('agt_programs_status_check', sql`${table.status} IN ('borrador', 'activo', 'pausado', 'retirado')`),
+  ]
+);
+export type AgtProgram = typeof agtPrograms.$inferSelect;
+
+export const agtGoals = pgTable(
+  'agt_goals',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    programId: uuid('program_id').references(() => agtPrograms.id, { onDelete: 'set null' }),
+    // Objetivo del periodo de una orden: «2026-12» (mes) o «2026-W50» (semana ISO). Null = objetivo suelto.
+    periodKey: varchar('period_key', { length: 10 }),
+    title: varchar('title', { length: 200 }).notNull(),
+    objective: text('objective').notNull().default(''),
+    // { metric?: { key, spec, op: '>=' | '<=', target }, deadline?: 'AAAA-MM-DD' }
+    success: jsonb('success').notNull().default({}),
+    // Plantilla del plan (p. ej. «web_propia»): qué tarjetas crea el primer turno.
+    template: varchar('template', { length: 40 }),
+    clientId: uuid('client_id').references(() => clients.id, { onDelete: 'set null' }),
+    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+    ownerAgentKey: varchar('owner_agent_key', { length: 40 }).notNull().default('principal'),
+    judgeModel: varchar('judge_model', { length: 100 }),
+    maxTurns: integer('max_turns').notNull().default(200),
+    turnsUsed: integer('turns_used').notNull().default(0),
+    maxUsd: decimal('max_usd', { precision: 10, scale: 2 }).notNull().default('50'),
+    spentUsd: decimal('spent_usd', { precision: 10, scale: 6 }).notNull().default('0'),
+    // Topes por periodo (dia | semana | mes): un objetivo de meses no se agota con los de por vida.
+    period: varchar('period', { length: 8 }).notNull().default('mes'),
+    periodMaxTurns: integer('period_max_turns').notNull().default(20),
+    periodMaxUsd: decimal('period_max_usd', { precision: 10, scale: 2 }).notNull().default('5'),
+    // propuesto | activo | esperando | pausado | bloqueado | logrado | fallido | cancelado | sin_presupuesto
+    status: varchar('status', { length: 16 }).notNull().default('propuesto'),
+    nextRunAt: timestamp('next_run_at'),
+    // Esperar por fecha (bloque H): ningún turno antes de wake_at.
+    wakeAt: timestamp('wake_at'),
+    wakeReason: varchar('wake_reason', { length: 200 }),
+    // Reclamo del turno en curso (uno a la vez por objetivo aunque la cola se equivoque).
+    turnStartedAt: timestamp('turn_started_at'),
+    lastVerdict: varchar('last_verdict', { length: 10 }),
+    lastReason: text('last_reason'),
+    createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+    approvedBy: integer('approved_by').references(() => users.id, { onDelete: 'set null' }),
+    approvedAt: timestamp('approved_at'),
+    finishedAt: timestamp('finished_at'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  },
+  (table) => [
+    index('agt_goals_due_idx').on(table.tenantId, table.status, table.nextRunAt),
+    index('agt_goals_project_idx').on(table.tenantId, table.projectId),
+    uniqueIndex('agt_goals_period_unique').on(table.programId, table.periodKey).where(sql`${table.programId} IS NOT NULL AND ${table.periodKey} IS NOT NULL`),
+    check('agt_goals_period_check', sql`${table.period} IN ('dia', 'semana', 'mes')`),
+    check('agt_goals_status_check', sql`${table.status} IN ('propuesto', 'activo', 'esperando', 'pausado', 'bloqueado', 'logrado', 'fallido', 'cancelado', 'sin_presupuesto')`),
+  ]
+);
+export type AgtGoal = typeof agtGoals.$inferSelect;
+
+export const agtGoalTurns = pgTable(
+  'agt_goal_turns',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    goalId: uuid('goal_id')
+      .notNull()
+      .references(() => agtGoals.id, { onDelete: 'cascade' }),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    n: integer('n').notNull(),
+    agentKey: varchar('agent_key', { length: 40 }),
+    summary: text('summary').notNull().default(''),
+    // Pasos ejecutados en el turno: [{ card, step, status, costUsd }]
+    steps: jsonb('steps').notNull().default([]),
+    costUsd: decimal('cost_usd', { precision: 10, scale: 6 }).notNull().default('0'),
+    // hecho | seguir | bloqueado | esperar
+    verdict: varchar('verdict', { length: 10 }).notNull(),
+    judgeReason: text('judge_reason'),
+    judgeModel: varchar('judge_model', { length: 100 }),
+    judgeCostUsd: decimal('judge_cost_usd', { precision: 10, scale: 6 }).notNull().default('0'),
+    metricValue: doublePrecision('metric_value'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (table) => [
+    unique('agt_goal_turns_n_unique').on(table.goalId, table.n),
+    index('agt_goal_turns_tenant_idx').on(table.tenantId, table.createdAt),
+    check('agt_goal_turns_verdict_check', sql`${table.verdict} IN ('hecho', 'seguir', 'bloqueado', 'esperar')`),
+  ]
+);
+export type AgtGoalTurn = typeof agtGoalTurns.$inferSelect;
+
+// Serie de la métrica del objetivo (un valor por turno o lectura): el bucle medir-mejorar la compara con el objetivo.
+export const agtGoalMetrics = pgTable(
+  'agt_goal_metrics',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    goalId: uuid('goal_id')
+      .notNull()
+      .references(() => agtGoals.id, { onDelete: 'cascade' }),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    turnN: integer('turn_n'),
+    metricKey: varchar('metric_key', { length: 60 }).notNull(),
+    value: doublePrecision('value'),
+    asOf: varchar('as_of', { length: 20 }),
+    detail: varchar('detail', { length: 300 }).notNull().default(''),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (table) => [index('agt_goal_metrics_goal_idx').on(table.goalId, table.createdAt)]
+);
+export type AgtGoalMetric = typeof agtGoalMetrics.$inferSelect;
+
+export const agtBoardCards = pgTable(
+  'agt_board_cards',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    goalId: uuid('goal_id').references(() => agtGoals.id, { onDelete: 'set null' }),
+    programId: uuid('program_id').references(() => agtPrograms.id, { onDelete: 'set null' }),
+    parentId: uuid('parent_id'),
+    title: varchar('title', { length: 300 }).notNull(),
+    detail: text('detail').notNull().default(''),
+    // Clave de un GoalStepKind registrado (null = tarjeta solo de persona)
+    stepKind: varchar('step_kind', { length: 60 }),
+    input: jsonb('input').notNull().default({}),
+    // agente | persona
+    assigneeType: varchar('assignee_type', { length: 8 }).notNull().default('agente'),
+    assigneeKey: varchar('assignee_key', { length: 60 }),
+    // pendiente | en_curso | bloqueada | revision | hecha | cancelada | triaje
+    status: varchar('status', { length: 10 }).notNull().default('pendiente'),
+    blockKind: varchar('block_kind', { length: 16 }),
+    blockDetail: text('block_detail'),
+    blockSignature: varchar('block_signature', { length: 120 }),
+    sameBlockCount: integer('same_block_count').notNull().default(0),
+    startFailures: integer('start_failures').notNull().default(0),
+    dependsOn: uuid('depends_on').array().notNull().default(sql`'{}'::uuid[]`),
+    // Fecha programada (artículos semanales): no se ejecuta antes.
+    scheduledFor: timestamp('scheduled_for'),
+    position: integer('position').notNull().default(0),
+    output: text('output'),
+    refKind: varchar('ref_kind', { length: 30 }),
+    refId: varchar('ref_id', { length: 64 }),
+    refUrl: varchar('ref_url', { length: 500 }),
+    verifyStatus: varchar('verify_status', { length: 12 }),
+    costUsd: decimal('cost_usd', { precision: 10, scale: 6 }).notNull().default('0'),
+    claimedAt: timestamp('claimed_at'),
+    finishedAt: timestamp('finished_at'),
+    createdBy: varchar('created_by', { length: 255 }).notNull().default(''),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  },
+  (table) => [
+    index('agt_board_cards_status_idx').on(table.tenantId, table.status, table.updatedAt),
+    index('agt_board_cards_goal_idx').on(table.goalId),
+    index('agt_board_cards_sched_idx').on(table.tenantId, table.status, table.scheduledFor),
+    check('agt_board_cards_assignee_check', sql`${table.assigneeType} IN ('agente', 'persona')`),
+    check('agt_board_cards_status_check', sql`${table.status} IN ('pendiente', 'en_curso', 'bloqueada', 'revision', 'hecha', 'cancelada', 'triaje')`),
+    check('agt_board_cards_block_check', sql`${table.blockKind} IS NULL OR ${table.blockKind} IN ('dependencia', 'falta_info', 'falta_capacidad', 'transitorio')`),
+  ]
+);
+export type AgtBoardCard = typeof agtBoardCards.$inferSelect;
+
+export const agtBoardEvents = pgTable(
+  'agt_board_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    cardId: uuid('card_id')
+      .notNull()
+      .references(() => agtBoardCards.id, { onDelete: 'cascade' }),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    // creada | tomada | bloqueada | desbloqueada | hecha | verificada | triaje | cancelada | comentario | propuesta
+    type: varchar('type', { length: 20 }).notNull(),
+    fromStatus: varchar('from_status', { length: 10 }),
+    toStatus: varchar('to_status', { length: 10 }),
+    byName: varchar('by_name', { length: 255 }).notNull().default(''),
+    detail: text('detail'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (table) => [index('agt_board_events_card_idx').on(table.cardId, table.createdAt)]
+);
+export type AgtBoardEvent = typeof agtBoardEvents.$inferSelect;
 
 // --- Módulo Rendimiento (0049): histórico diario de Search Console, Analytics 4 y Business Profile por cliente ---------
 // Lo llena lib/rendimiento/sync.ts con las fuentes de métricas que registran otros módulos en el núcleo (Agentes: Google).
@@ -7551,3 +8215,106 @@ export const adsDailySegment = pgTable(
   },
   (table) => [unique('ads_daily_segment_unique').on(table.accountId, table.campaignNativeId, table.device, table.network, table.day), index('ads_daily_segment_account_idx').on(table.accountId, table.day)]
 );
+
+// --- Módulo Web (agente de Desarrollo web, 11 dic 2026, migración 0109; docs/web/DISENO-AGENTE-WEB.md) -------------------
+// Ajustes del módulo por cuenta: apagado y en modo simulado de serie (ninguna llamada real a GitHub ni a Cloudflare).
+export const webSettings = pgTable(
+  'web_settings',
+  {
+    tenantId: uuid('tenant_id')
+      .primaryKey()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    enabled: boolean('enabled').notNull().default(false),
+    mode: varchar('mode', { length: 12 }).notNull().default('simulado'),
+    githubOwner: varchar('github_owner', { length: 100 }).notNull().default('seobuda'),
+    templateRepo: varchar('template_repo', { length: 200 }).notNull().default('seobuda/kijutech-web'),
+    cloudflareAccountId: varchar('cloudflare_account_id', { length: 64 }),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [check('web_settings_mode_check', sql`${table.mode} IN ('simulado', 'real')`)]
+);
+export type WebSettingsRow = typeof webSettings.$inferSelect;
+
+// Tokens del módulo (GitHub, Cloudflare), cifrados con AES-256-GCM. Nunca vuelven al navegador: solo su pista.
+export const webCredentials = pgTable(
+  'web_credentials',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    provider: varchar('provider', { length: 20 }).notNull(),
+    secret: text('secret').notNull(),
+    hint: varchar('hint', { length: 20 }).notNull().default(''),
+    status: varchar('status', { length: 20 }).notNull().default('sin_probar'),
+    lastError: text('last_error'),
+    lastOkAt: timestamp('last_ok_at'),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [
+    unique('web_credentials_provider_unique').on(table.tenantId, table.provider),
+    check('web_credentials_provider_check', sql`${table.provider} IN ('github', 'cloudflare')`),
+    check('web_credentials_status_check', sql`${table.status} IN ('sin_probar', 'conectada', 'error')`)
+  ]
+);
+
+// Webs gestionadas: las Astro creadas con la plantilla y las WordPress con el conector propio. «propia» = de la agencia
+// (la autonomía del agente se puede ajustar); «cliente» = cada cambio necesita aprobación humana explícita.
+export const webSites = pgTable(
+  'web_sites',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    clientId: uuid('client_id').references(() => clients.id, { onDelete: 'set null' }),
+    name: varchar('name', { length: 160 }).notNull(),
+    kind: varchar('kind', { length: 12 }).notNull(),
+    ownership: varchar('ownership', { length: 10 }).notNull().default('cliente'),
+    domain: varchar('domain', { length: 253 }).notNull(),
+    status: varchar('status', { length: 16 }).notNull().default('borrador'),
+    repo: varchar('repo', { length: 200 }),
+    workerName: varchar('worker_name', { length: 63 }),
+    connectorKeyId: varchar('connector_key_id', { length: 40 }),
+    connectorSecret: text('connector_secret'),
+    brief: jsonb('brief').notNull().default({}),
+    provision: jsonb('provision').notNull().default({}),
+    notes: text('notes'),
+    lastError: text('last_error'),
+    createdBy: varchar('created_by', { length: 120 }),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [
+    unique('web_sites_domain_unique').on(table.tenantId, table.domain),
+    check('web_sites_kind_check', sql`${table.kind} IN ('astro', 'wordpress')`),
+    check('web_sites_ownership_check', sql`${table.ownership} IN ('propia', 'cliente')`),
+    check('web_sites_status_check', sql`${table.status} IN ('borrador', 'creando', 'desplegando', 'activa', 'error', 'pausada')`)
+  ]
+);
+export type WebSite = typeof webSites.$inferSelect;
+
+// Registro de operaciones de cada web: quién, qué, antes y después (parches, restauraciones, pasos de la creación).
+export const webOperations = pgTable(
+  'web_operations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    siteId: uuid('site_id')
+      .notNull()
+      .references(() => webSites.id, { onDelete: 'cascade' }),
+    kind: varchar('kind', { length: 24 }).notNull(),
+    status: varchar('status', { length: 12 }).notNull(),
+    summary: text('summary').notNull().default(''),
+    detail: jsonb('detail').notNull().default({}),
+    by: varchar('by', { length: 120 }).notNull().default(''),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (table) => [
+    index('web_operations_site_idx').on(table.siteId, table.createdAt),
+    check('web_operations_status_check', sql`${table.status} IN ('ok', 'error', 'aviso', 'simulado')`)
+  ]
+);
+export type WebOperation = typeof webOperations.$inferSelect;

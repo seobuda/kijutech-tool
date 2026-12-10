@@ -31,8 +31,15 @@ export function decodeDeptBotToken(b: OpsTelegramBot): string {
   return decrypt(b.botTokenEncrypted, b.botTokenIv);
 }
 
+// Bajo de la auditoría de seguridad del 11 dic: sin valor de reserva (''): sin AUTH_SECRET, falla.
+function authSecret(): string {
+  const s = process.env.AUTH_SECRET;
+  if (!s) throw new Error('Falta AUTH_SECRET');
+  return s;
+}
+
 export function deptWebhookSecret(tenantId: string, key: string): string {
-  return createHmac('sha256', process.env.AUTH_SECRET ?? '')
+  return createHmac('sha256', authSecret())
     .update(`telegram-webhook:${tenantId}:${key}`)
     .digest('hex')
     .slice(0, 48);

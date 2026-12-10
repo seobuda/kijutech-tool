@@ -15,6 +15,13 @@ import { registerSeoJefePromptEvals } from '@/lib/seo/jefe/plan-evals';
 import { registerPlatformCapabilities } from '@/lib/core/platform';
 import { registerSeoCapabilities } from '@/lib/seo/register';
 import { registerAdsCapabilities } from '@/lib/ads/register';
+import { setMorningBriefProvider } from '@/lib/core/capabilities';
+import { buildPriorityBrief } from '@/lib/inicio/resumen-matinal';
+import { registerAiQuality } from '@/lib/ai/quality/register';
+import { registerOperacionesQualityTypes } from '@/lib/operaciones/quality-types';
+import { registerAgentesQualityTypes } from '@/lib/agentes/quality-types';
+import { registerSeoQualityTypes } from '@/lib/seo/quality-types';
+import { registerWebCapabilities } from '@/lib/web/register';
 
 let wired = false;
 export function wireApp(): void {
@@ -23,6 +30,7 @@ export function wireApp(): void {
   registerPlatformCapabilities(); // cimientos (23 nov 2026): cola de trabajos, mensajes a clientes, Search Console, rastreador
   registerSeoCapabilities(); // Hito 1 SEO (23 nov 2026): hallazgos de Salud técnica y la auditoría en la cola
   registerAdsCapabilities(); // Google Ads paso 1 (28 nov 2026): descarga de solo lectura en la cola y MED-00 en Salud
+  registerWebCapabilities(); // agente de Desarrollo web (11 dic 2026): webs Astro nuevas y WordPress con el conector, apagado de serie
   registerOperacionesCapabilities();
   registerAgentesCapabilities();
   registerRendimientoCapabilities();
@@ -31,4 +39,10 @@ export function wireApp(): void {
   registerKnowledgeCapabilities(); // base de conocimiento del núcleo: herramientas, botones de revisión y embeddings
   registerOperacionesPromptEvals(); // examen del prompt «Convertir nota en encargos» (IA → Prompts)
   registerSeoJefePromptEvals(); // examen del plan de servicio del Jefe SEO (IA → Prompts)
+  setMorningBriefProvider(buildPriorityBrief); // agencia, fase 1: bloque priorizado del parte (solo con «Agencia: resumen priorizado»)
+  // Agencia, fase 2: juez de calidad y mecánico (núcleo IA) y los tipos de entregable de cada módulo (solo con «Agencia: juez de calidad»).
+  registerAiQuality();
+  registerOperacionesQualityTypes();
+  registerAgentesQualityTypes();
+  registerSeoQualityTypes();
 }

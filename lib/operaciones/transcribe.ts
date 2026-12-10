@@ -3,6 +3,7 @@ import { db } from '@/lib/db/drizzle';
 import { aiJobs } from '@/lib/db/schema';
 import { getEmbeddingConfig, getModelPricing, resolveActiveProvider } from '@/lib/ai/gateway';
 import { getTranscriptionModel } from '@/lib/operaciones/settings';
+import { assertBudget } from '@/lib/ai/budget';
 
 const TRANSCRIBE_MAX_TOKENS = 8192;
 const TRANSCRIBE_TIMEOUT_MS = 180_000;
@@ -14,7 +15,7 @@ const INSTRUCTION =
 
 // La clave de Gemini es la que ya está guardada en IA & Modelos: la de
 // embeddings (si el proveedor de embeddings es Gemini) o la de chat.
-async function resolveGeminiKey(tenantId: string): Promise<{ apiKey: string; keyMode: string }> {
+export async function resolveGeminiKey(tenantId: string): Promise<{ apiKey: string; keyMode: string }> {
   const active = await resolveActiveProvider(tenantId);
   try {
     const emb = await getEmbeddingConfig(tenantId, active.keyMode as 'platform' | 'byok');
@@ -39,6 +40,8 @@ export async function transcribeAudio(params: {
   // Gemini no admite parámetros en el tipo ("audio/webm;codecs=opus" → "audio/webm").
   const mimeType = params.mimeType.split(';')[0].trim() || 'audio/webm';
   const model = await getTranscriptionModel(tenantId);
+  // Tope duro de gasto (G4): antes de crear el trabajo; apagado no hace nada.
+  await assertBudget(tenantId);
 
   const [job] = await db
     .insert(aiJobs)

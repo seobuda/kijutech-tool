@@ -106,4 +106,91 @@ export const AGENTES_PROCESS_MAP: ProcessStep[] = [
     code: 'Botones x:tq:… registrados en el núcleo; los de Enric solo los acepta el dueño y los de la persona solo quien preguntó. Para aprender se guardan la primera propuesta, cada indicación de Enric con la versión anterior y la respuesta final; en dudas parecidas, el jefe recibe esos ejemplos (no se reentrena nada). Las dudas resueltas se vectorizan para casos_anteriores. Sección «Dudas del equipo» en el informe semanal (por fuente, escaladas, si sirvió, coste y temas que más cuestan).',
     tables: ['agt_team_questions', 'kb_articles']
   }
+  ,
+  {
+    id: 'agt-aprender-correcciones',
+    lane: 'Aprendizaje',
+    name: 'Correcciones → reglas propuestas',
+    description:
+      'Agencia autónoma, fase 3 (11 dic 2026; apagado por defecto: «Agencia: los agentes aprenden» en Sistema → Automatizaciones). Cada rechazo, corrección, reversión o comprobación fallida de lo que propone un agente llega por el núcleo (emitDecision) y queda como corrección. Cuando hay dos parecidas sin regla, se propone una regla con su evidencia y las reglas activas parecidas al lado.',
+    status: 'built',
+    file: 'lib/agentes/learning/corrections.ts',
+    when: 'Al decidir una propuesta (se guarda al momento, sin IA). El trabajo «agt.aprender» de la cola (cada hora, un intento, uno a la vez) calcula los vectores y agrupa.',
+    ai: 'Embeddings para agrupar (coseno ≥ 0,85, mismo agente y herramienta). Haiku (prompt «agt_rule_from_corrections») redacta UNA frase de regla o dice que no hay regla.',
+    code: 'Puerta explícita: apagado, el oyente no escribe ni paga embeddings. El texto de las correcciones va al modelo como dato no fiable; lo que venía de un correo de cliente o de una web marca la regla como «derivada de contenido externo», y si además tiene señales de riesgo (dar permisos, enviar, credenciales, dinero) ni se propone. Ninguna regla se activa sin una persona (código y CHECK sobre human_approved). Retención: las copias de texto se vacían a los días del panel (aiTextDays) y lo que no sostiene ninguna regla se borra a los meses del panel. Los procesos de la cola se dan de alta solo al encender el interruptor.',
+    tables: ['agt_corrections', 'agt_skills', 'agt_skill_versions'],
+    prompts: ['agt_rule_from_corrections'],
+    to: ['agt-aprender-reglas']
+  },
+  {
+    id: 'agt-aprender-reglas',
+    lane: 'Aprendizaje',
+    name: 'Reglas y procedimientos versionados, y curador',
+    description:
+      'Equipo → Agentes de IA → Aprendizaje: aprobar, rechazar (con motivo), editar, desactivar, restaurar, bloquear, historial de versiones y «Volver a esta versión» (crea una versión nueva; la historia no se reescribe). Las reglas activas entran siempre en el prompt del agente (máx. 12); los procedimientos, solo los 3 más parecidos a la petición.',
+    status: 'built',
+    file: 'lib/agentes/learning/skills.ts',
+    when: 'En cada mensaje o trabajo de un agente (si el interruptor está encendido). El curador («agt.curador»), una vez al día.',
+    ai: 'Nada al responder: los procedimientos se eligen con la búsqueda de texto de PostgreSQL (gratis, sin embeddings por mensaje).',
+    code: 'Apagado, el prompt del agente es exactamente el de siempre (prueba de texto). Lo aprendido entra por extraSystem desde inbound, chat, trabajos y dudas del equipo (a las dudas del equipo, sin la memoria de la agencia). Curador: activa sin usarse 14 días → obsoleta; obsoleta 30 días → archivada; salta lo bloqueado; nunca borra ni activa; dos activas casi iguales (coseno ≥ 0,92) → propuesta «fusionar».',
+    tables: ['agt_skills', 'agt_skill_versions'],
+    to: ['agt-motor']
+  },
+  {
+    id: 'agt-aprender-memoria',
+    lane: 'Aprendizaje',
+    name: 'Memoria de la agencia y búsqueda en conversaciones',
+    description:
+      'Recuerdos de la agencia (preferencias de Enric, formas de trabajar) con procedencia, confianza (interno o externo) y versiones. Los hechos de un cliente siguen en su ficha (client_memory). Buscador de lo hablado con los agentes, con fecha y canal en cada resultado.',
+    status: 'built',
+    file: 'lib/agentes/learning/memory.ts',
+    when: 'Los agentes proponen con «recordar» y «proponer_procedimiento» (quedan propuestos). La consolidación nocturna («agt.consolidar») solo con el campo «Consolidar de noche» encendido.',
+    ai: 'Consolidación: Haiku (prompt «agt_memory_consolidate») propone recuerdos y hechos de cliente a partir de las conversaciones del día por canales internos (Telegram y web), nunca del cuerpo de correos.',
+    code: 'Todo nace «propuesto» y solo una persona lo activa; lo externo (un turno que leyó una web, el canal de correo) nunca se activa sin persona (código y CHECK sobre human_approved, que no se rompe al borrar un usuario). Una reescritura del sistema que pierde más del 25 % del texto se rechaza. Búsqueda: índice GIN en español sobre agt_messages (sin IA). Herramienta buscar_conversaciones, solo con Enric.',
+    tables: ['agt_memories', 'agt_memory_versions', 'agt_messages', 'client_memory'],
+    prompts: ['agt_memory_consolidate']
+  }
+  ,
+  {
+    id: 'agt-objetivos-turno',
+    lane: 'Objetivos',
+    name: 'Objetivos con juez y topes (fase 4)',
+    description:
+      'Agencia autónoma, fase 4 (11 dic 2026; apagado por defecto: «Agencia: objetivos de los agentes» en Sistema → Automatizaciones). Un objetivo tiene criterio de éxito (métrica registrada por un módulo), fecha límite opcional, topes de turnos y de gasto de por vida y POR PERIODO (día, semana o mes) y topes globales del panel (día y mes). Cada turno: refresca lo que está en curso, ejecuta hasta 3 tarjetas listas, mide la métrica (serie con la fecha del dato) y decide con el código y el juez. Equipo → Agentes de IA → Objetivos: crear (queda propuesto), activar o reanudar (solo el dueño), pausar, cancelar con confirmación, turnos, coste, serie y tablero.',
+    status: 'built',
+    file: 'lib/agentes/goals/runner.ts',
+    when: 'El proceso «agt.objetivos» (cada 15 min; se da de alta solo al encender el interruptor) encola «agt.objetivo_turno» (uno a la vez, un intento, 10 min como mucho) para los objetivos cuya fecha (next_run_at o wake_at) ya llegó, con clave única goal:<id>. El turno NUNCA encola el siguiente: deja la fecha.',
+    ai: 'El juez (Haiku, prompt «agt_goal_judge») lee el objetivo, el criterio, la serie y el tablero como datos y responde hecho, seguir, esperar o bloqueado. La IA de cada paso la pone el módulo dueño del paso.',
+    code: 'El plan sale de una plantilla (código, sin IA). assertBudget antes de cada turno y de cada paso; cada paso devuelve su coste y se suma al objetivo. Topes: de por vida → «sin presupuesto»; del periodo o globales → «esperando» con wake_at al empezar el periodo siguiente. Si la métrica ya cumple, el código manda (el juez no lo contradice). Sin avance → espera por fecha. Proyecto que deja de ser propio → bloqueado. Apagado: no corre nada (prueba).',
+    tables: ['agt_goals', 'agt_goal_turns', 'agt_goal_metrics', 'projects'],
+    prompts: ['agt_goal_judge'],
+    to: ['agt-objetivos-tablero']
+  },
+  {
+    id: 'agt-objetivos-tablero',
+    lane: 'Objetivos',
+    name: 'Tablero de tarjetas y pasos registrados',
+    description:
+      'Cada tarjeta es un paso registrado por un módulo en el núcleo (registerGoalStepKind; SEO registra palabras clave, estructura, enlazado, linkbuilding, alta en Search Console, artículo y medir). Las de persona (o un paso que no está registrado, como web.crear_sitio mientras no exista el agente web) se crean como tarea en ClickUp con instrucciones y se sigue su estado. Los artículos semanales llevan fecha programada; al terminar el plan sin llegar a la métrica, otra tanda.',
+    status: 'built',
+    file: 'lib/agentes/goals/board.ts',
+    when: 'Dentro del turno del objetivo.',
+    ai: 'La que use cada paso (p. ej. el artículo con IA de SEO); el tablero en sí es código.',
+    code: 'Transiciones atómicas con registro de eventos. El mismo bloqueo dos veces → triaje; dos fallos al arrancar → bloqueada; una tarjeta en curso olvidada 30 min vuelve a pendiente. Un paso con efectos en la web solo corre si el proyecto es PROPIO (si no, se bloquea). Clase «nunca» → cancelada; enviar, gastar, publicar o borrar → propuesta al dueño (ejecutor «paso_objetivo» del motor del núcleo) y solo corre tras aprobarla.',
+    tables: ['agt_board_cards', 'agt_board_events'],
+    to: ['agt-objetivos-ordenes']
+  },
+  {
+    id: 'agt-objetivos-ordenes',
+    lane: 'Objetivos',
+    name: 'Órdenes permanentes y objetivo del periodo',
+    description:
+      'Una orden activa (la activa el dueño) crea su «objetivo del periodo» (semana o mes) ya activo, con su clave de periodo; el del periodo anterior que siga abierto se cierra como fallido. Idempotente por índice único (orden, periodo).',
+    status: 'built',
+    file: 'lib/agentes/goals/programs.ts',
+    when: 'En cada pasada del proceso «agt.objetivos».',
+    ai: 'Nada.',
+    code: 'Solo crea objetivos si el proyecto de la orden sigue siendo propio y la plantilla existe.',
+    tables: ['agt_programs', 'agt_goals']
+  }
 ];

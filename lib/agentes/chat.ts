@@ -11,6 +11,8 @@ import { AGENT_THREAD_RE, type AgentChat, type AgentChatMessage, type AgentChatS
 import { enqueueJob, registerJobKind } from '@/lib/core/jobs';
 import { reportError } from '@/lib/core/errors';
 import { runAgent, summarize, type HistoryItem } from '@/lib/agentes/engine';
+import { learningContext } from '@/lib/agentes/learning/context';
+import { withLearning } from '@/lib/agentes/learning/rules';
 import { addMessage, countMessages, ensureDefaultAgents, getAgent, getOrCreateConversation, recentMessages, setSummary } from '@/lib/agentes/store';
 
 export const CHAT_JOB = 'agt.chat';
@@ -87,6 +89,8 @@ export async function answerChat(tenantId: string, p: ChatPayload, signal?: Abor
   const recent = await recentMessages(conv.id, 18);
   const history: HistoryItem[] = recent.filter((m) => m.id !== p.userMessageId).slice(-16).map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content }));
   let run: Awaited<ReturnType<typeof runAgent>>;
+  // Agencia, fase 3: lo aprendido entra por extraSystem (apagado, el texto extra es el de siempre).
+  const learned = await learningContext(tenantId, agent, p.text);
   try {
     run = await runAgent({
       tenantId,
@@ -95,7 +99,7 @@ export async function answerChat(tenantId: string, p: ChatPayload, signal?: Abor
       userText: p.text,
       history,
       summary: conv.summary,
-      extraSystem: p.context ?? undefined,
+      extraSystem: withLearning(p.context ?? undefined, learned),
       maxTokens: p.maxTokens
     });
   } catch (e) {

@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { aiJobs } from '@/lib/db/schema';
 import { getModelPricing } from '@/lib/ai/gateway';
+import { assertBudget } from '@/lib/ai/budget';
 import { detectBrandKeywords, brandGroupToProposal } from './layers/0b-brand-detection';
 import { normalizeByIntent } from './layers/0-intent-normalizer';
 import { embedKeywords } from './layers/1-embeddings';
@@ -227,6 +228,8 @@ export async function clusterKeywords(
   // Capa 0 — normalización por intención (raíz + modificador). Va antes de
   // los embeddings porque su resultado (qué keywords comparten raíz) se
   // usa para forzar su agrupación después de la Capa 1 — ver más abajo.
+  // Tope duro de gasto (G4): antes de la primera capa que llama a un proveedor (y otra vez antes de los embeddings).
+  await assertBudget(input.tenantId);
   const normalizedGroups = await normalizeByIntent(
     remainingKeywords,
     input.provider,
@@ -238,6 +241,7 @@ export async function clusterKeywords(
   layersUsed.push('intent_normalizer');
 
   // Capa 1 — embeddings
+  await assertBudget(input.tenantId);
   const embedded = await embedKeywords(
     remainingKeywords,
     input.embeddingProvider,
@@ -324,7 +328,8 @@ export async function clusterKeywords(
       examples,
       input.provider,
       input.model,
-      input.apiKey
+      input.apiKey,
+      input.tenantId
     );
 
     const llmPricing = await getModelPricing(input.provider, input.model);

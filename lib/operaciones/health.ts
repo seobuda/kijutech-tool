@@ -9,7 +9,9 @@ import 'server-only';
 import { and, count, desc, eq, gte, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import {
+  agtJobs,
   aiJobs,
+  opsAgentActions,
   opsClickupOutbox,
   opsClickupRequests,
   opsClickupWatch,
@@ -72,7 +74,85 @@ export type Snapshot = {
   // Servidor (DigitalOcean, de la caché horaria de infra-watch): memoria p95 de 24 h y carga p95 por CPU.
   serverMem?: { p95: number; max: number; limit: number; upgrade: string | null } | null;
   serverLoadPerCpu?: number | null;
+  /** Agencia autónoma, fase 1: contadores de la ventana. Solo con «Agencia: alarmas» encendida; sin él, nada cambia (M4). */
+  agencia?: AgencySnapshot;
 };
+
+export type AgencySnapshot = {
+  failPct: number;
+  minEvents: number;
+  overdueMax: number;
+  windowMin: number;
+  actionsTotal: number;
+  actionsBad: number;
+  verifyFailed: number;
+  overdue: number;
+  jobsTotal: number;
+  jobsFailed: number;
+};
+
+/** Las cuatro alarmas de la agencia (pura). */
+export function evaluateAgency(a: AgencySnapshot): Check[] {
+  const out: Check[] = [];
+  const pct = (bad: number, total: number) => (total ? Math.round((bad / total) * 100) : 0);
+  const win = `en ${a.windowMin} min`;
+  const actPct = pct(a.actionsBad, a.actionsTotal);
+  out.push(
+    a.actionsTotal >= a.minEvents && actPct >= a.failPct
+      ? { key: 'agencia_fallos', label: 'Agencia: acciones de los agentes', status: 'aviso', detail: `${actPct} % de ${a.actionsTotal} acciones rechazadas o fallidas ${win}.`, recommendation: 'Mira Equipo → Agentes de IA: qué herramienta falla. La escalera de confianza la baja sola si sigue.' }
+      : { key: 'agencia_fallos', label: 'Agencia: acciones de los agentes', status: 'ok', detail: '', recommendation: '' }
+  );
+  out.push(
+    a.verifyFailed > 0
+      ? { key: 'agencia_verificacion', label: 'Agencia: comprobación tras actuar', status: 'aviso', detail: `${plural(a.verifyFailed, 'acción no se pudo', 'acciones no se pudieron')} comprobar ${win}.`, recommendation: 'Revisa en ClickUp si el cambio llegó; la herramienta vuelve sola a «con tu aprobación».' }
+      : { key: 'agencia_verificacion', label: 'Agencia: comprobación tras actuar', status: 'ok', detail: '', recommendation: '' }
+  );
+  out.push(
+    a.overdue > a.overdueMax
+      ? { key: 'agencia_aprob_vencidas', label: 'Agencia: aprobaciones vencidas', status: 'aviso', detail: `${a.overdue} aprobaciones delegadas pasaron su plazo sin aplicarse.`, recommendation: 'Mira Equipo → Agentes de IA → Aprobaciones: decide tú o revisa las reglas.' }
+      : { key: 'agencia_aprob_vencidas', label: 'Agencia: aprobaciones vencidas', status: 'ok', detail: '', recommendation: '' }
+  );
+  const jobPct = pct(a.jobsFailed, a.jobsTotal);
+  out.push(
+    a.jobsTotal >= a.minEvents && jobPct >= a.failPct
+      ? { key: 'agencia_trabajos', label: 'Agencia: trabajos de los subagentes', status: 'aviso', detail: `${jobPct} % de ${a.jobsTotal} trabajos fallidos ${win}.`, recommendation: 'Mira Equipo → Agentes de IA → Trabajos: el error de cada uno.' }
+      : { key: 'agencia_trabajos', label: 'Agencia: trabajos de los subagentes', status: 'ok', detail: '', recommendation: '' }
+  );
+  return out;
+}
+
+/** Contadores de la agencia (null con «Agencia: alarmas» apagada). */
+export async function collectAgencySnapshot(tenantId: string, now = Date.now()): Promise<AgencySnapshot | null> {
+  const a = await getAuto(tenantId, 'agencia_alarmas');
+  if (!a?.enabled) return null;
+  const windowMin = num(a, 'windowMin') || 60;
+  const since = new Date(now - windowMin * 60_000);
+  const [act] = await db
+    .select({
+      total: sql<number>`count(*) FILTER (WHERE ${opsAgentActions.status} IN ('auto', 'aprobado', 'corregido', 'rechazado'))::int`,
+      bad: sql<number>`count(*) FILTER (WHERE ${opsAgentActions.status} = 'rechazado' OR ${opsAgentActions.verifyStatus} = 'fallo')::int`
+    })
+    .from(opsAgentActions)
+    .where(and(eq(opsAgentActions.tenantId, tenantId), eq(opsAgentActions.kind, 'agent_tool'), gte(opsAgentActions.createdAt, since)));
+  const [jobs] = await db
+    .select({ total: sql<number>`count(*) FILTER (WHERE ${agtJobs.status} IN ('hecho', 'fallido'))::int`, failed: sql<number>`count(*) FILTER (WHERE ${agtJobs.status} = 'fallido')::int` })
+    .from(agtJobs)
+    .where(and(eq(agtJobs.tenantId, tenantId), gte(agtJobs.createdAt, since)));
+  const { verifyFailuresSince } = await import('@/lib/operaciones/verify');
+  const { overdueAssignments } = await import('@/lib/operaciones/approvals');
+  return {
+    failPct: num(a, 'failPct'),
+    minEvents: num(a, 'minEvents'),
+    overdueMax: num(a, 'overdueMax'),
+    windowMin,
+    actionsTotal: Number(act?.total ?? 0),
+    actionsBad: Number(act?.bad ?? 0),
+    verifyFailed: await verifyFailuresSince(tenantId, since),
+    overdue: await overdueAssignments(tenantId, new Date(now)),
+    jobsTotal: Number(jobs?.total ?? 0),
+    jobsFailed: Number(jobs?.failed ?? 0)
+  };
+}
 
 export const EMAIL_DAILY_LIMIT = 100;
 
@@ -84,6 +164,7 @@ export function evaluate(s: Snapshot): Check[] {
   const checks: Check[] = [];
   const add = (key: string, label: string, status: CheckStatus, detail: string, recommendation = '') =>
     checks.push({ key, label, status, detail, recommendation });
+  if (s.agencia) checks.push(...evaluateAgency(s.agencia));
 
   if (s.heartbeatAgeS === null) add('planificador', 'Planificador', 'aviso', 'Todavía no hay latido registrado.', 'Espera un minuto tras arrancar.');
   else if (s.heartbeatAgeS > HEARTBEAT_STALE_S)
@@ -402,11 +483,21 @@ export async function runHealthChecks(tenantId: string, now = Date.now()): Promi
   if (now - (lastRun.get(tenantId) ?? 0) < HEALTH_EVERY_MS) return;
   lastRun.set(tenantId, now);
   // El latido lo vigila desde fuera scripts/watchdog.sh: si este código se ejecuta, el planificador vive.
-  const checks = [...evaluate(await collectSnapshot(tenantId)), ...(await moduleHealthChecks(tenantId))].filter((c) => c.key !== 'planificador');
+  const snap = await collectSnapshot(tenantId);
+  let agenciaFailed = false;
+  const agencia = await collectAgencySnapshot(tenantId, now).catch((e) => {
+    agenciaFailed = true;
+    console.error('[salud] alarmas de la agencia:', e instanceof Error ? e.message : e);
+    return null;
+  });
+  if (agencia) snap.agencia = agencia;
+  const checks = [...evaluate(snap), ...(await moduleHealthChecks(tenantId))].filter((c) => c.key !== 'planificador');
   const open = await db
     .select()
     .from(opsHealthIncidents)
     .where(and(eq(opsHealthIncidents.tenantId, tenantId), isNull(opsHealthIncidents.resolvedAt)));
+  // Alarmas de la agencia apagadas: lo que quedara abierto se cierra (no se queda colgado para siempre).
+  if (!agencia && !agenciaFailed) for (const o of open.filter((x) => x.checkKey.startsWith('agencia_'))) checks.push({ key: o.checkKey, label: o.title, status: 'ok', detail: '', recommendation: '' });
 
   for (const c of checks) {
     const current = open.find((o) => o.checkKey === c.key);

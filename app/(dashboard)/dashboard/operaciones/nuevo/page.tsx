@@ -1,7 +1,5 @@
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { PlugZap } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/page';
 import { and, eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
@@ -12,7 +10,8 @@ import { ensureFresh, getStructure, selectedSpaces } from '@/lib/operaciones/str
 import { getWorkTypeOptions } from '@/lib/operaciones/work-types';
 import { SyncPending } from '../sync-pending';
 import { NuevoEncargoForm } from './nuevo-encargo-form';
-import { requirePagePermission } from '@/lib/auth/permissions';
+import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
+import { ClickUpAdminAction } from '../clickup-admin-action';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,9 +41,7 @@ export default async function NuevoEncargoPage({ searchParams }: { searchParams:
         title="Todavía no has conectado ClickUp"
         description="Hace falta el token para elegir la lista de destino y crear la tarea."
         action={
-          <Button asChild className="bg-brand text-white hover:bg-brand/90">
-            <Link href="/dashboard/operaciones/ajustes">Ir a Ajustes ClickUp</Link>
-          </Button>
+          <ClickUpAdminAction isAdmin={(await checkPermission('admin')).ok} />
         }
       />
     );
@@ -55,7 +52,7 @@ export default async function NuevoEncargoPage({ searchParams }: { searchParams:
   void ensureFresh(user.tenantId);
   if (!structure.syncedAt) return <SyncPending reason="never" />;
   const spaces = selectedSpaces(structure);
-  if (spaces.length === 0) return <SyncPending reason="no-spaces" />;
+  if (spaces.length === 0) return <SyncPending reason="no-spaces" isAdmin={(await checkPermission('admin')).ok} />;
 
   const preset = await clientPreset(user.tenantId, (await searchParams).cliente);
 

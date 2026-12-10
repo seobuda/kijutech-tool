@@ -5,6 +5,9 @@ import { CrumbLabel } from '@/components/app-shell/crumb-label';
 import { getArticle, listCategories } from '@/lib/core/knowledge';
 import { needsReview, type KbLink } from '@/lib/core/knowledge-rules';
 import { ArticleEditor, type ArticleData } from '../article-editor';
+import { videoJobView } from '@/lib/operaciones/kb-videos';
+import { canConvertArticle, KB_VIDEO_PRICING } from '@/lib/operaciones/kb-videos-rules';
+import { VideoBox } from './video-box';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,6 +19,7 @@ export default async function EntradaPage({ params }: { params: Promise<{ id: st
   const a = await getArticle(user.tenantId, id);
   if (!a || (!isAdmin && a.status !== 'publicada')) notFound();
   const cats = await listCategories(user.tenantId, true);
+  const video = isAdmin && canConvertArticle(a) ? await videoJobView(user.tenantId, a.id) : null;
   const notes = (Array.isArray(a.editNotes) ? a.editNotes : []) as { at: string; instruction: string }[];
   const data: ArticleData = {
     id: a.id,
@@ -42,6 +46,16 @@ export default async function EntradaPage({ params }: { params: Promise<{ id: st
   return (
     <PageContainer>
       <CrumbLabel label={a.title} />
+      {video && (
+        <VideoBox
+          articleId={a.id}
+          v={
+            video.status === null
+              ? { status: null, attempts: 0, error: null, costUsd: 0, estimateUsd: video.estimateUsd, videoName: null, durationSec: null, pricesVerified: KB_VIDEO_PRICING.verified }
+              : { status: video.status, attempts: video.attempts, error: video.error, costUsd: video.costUsd, estimateUsd: video.estimateUsd, videoName: video.videoName, durationSec: video.durationSec, pricesVerified: KB_VIDEO_PRICING.verified }
+          }
+        />
+      )}
       <ArticleEditor data={data} isAdmin={isAdmin} categories={cats.map((c) => ({ id: c.id, name: c.name, archived: Boolean(c.archivedAt) }))} />
     </PageContainer>
   );

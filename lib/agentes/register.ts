@@ -15,6 +15,8 @@ import { createJob, encargarAgente, estadoTrabajos, runAgentJobs } from '@/lib/a
 import { ensureDefaultAgents } from '@/lib/agentes/store';
 import { AGENT_CHAT, registerAgentChatJobs } from '@/lib/agentes/chat';
 import { registerTeamCapabilities } from '@/lib/agentes/team';
+import { registerLearning } from '@/lib/agentes/learning/register';
+import { registerGoals } from '@/lib/agentes/goals/register';
 import {
   clarityInsights,
   dataForSeoSerp,
@@ -104,6 +106,7 @@ export const INTEGRATION_TOOLS: AgentTool[] = [
     title: 'DataForSEO: resultados de Google',
     description: 'Los primeros resultados orgánicos de Google para una búsqueda (por defecto España, español). Sirve para ver quién posiciona y en qué puesto está un cliente.',
     risk: 'lectura',
+    external: true, // M7: títulos y fragmentos de páginas de terceros
     inputSchema: { type: 'object', properties: { keyword: { type: 'string' }, ubicacion: { type: 'string', description: 'Por defecto Spain' }, idioma: { type: 'string', description: 'Código, por defecto es' }, profundidad: { type: 'number', description: '10 a 100' } }, required: ['keyword'], additionalProperties: false },
     available: (t) => isConnected(t, 'dataforseo'),
     run: (ctx, i) => guard(() => dataForSeoSerp(ctx.tenantId, s(i.keyword, 200), s(i.ubicacion, 80) || 'Spain', s(i.idioma, 5) || 'es', n(i.profundidad, 10, 10, 100), toolSpend(ctx, 'seo_serp_google')))
@@ -267,6 +270,8 @@ export function registerAgentesCapabilities(): void {
   if (done) return;
   done = true;
   registerTools(AGENTES_TOOLS);
+  registerLearning(); // agencia, fase 3 (11 dic 2026): correcciones, reglas, memoria; todo apagado por defecto
+  registerGoals(); // agencia, fase 4 (11 dic 2026): objetivos, órdenes y tablero; apagado por defecto (agencia_objetivos)
   registerTeamCapabilities(); // 20 nov 2026: jefe de Operaciones (dudas del equipo): herramientas, botones x:tq e informe
   setInboundHandler('agentes', handleInbound);
   // En segundo plano (17 nov 2026): un trabajo tarda minutos (varias vueltas con la IA) y bloqueaba el planificador entero

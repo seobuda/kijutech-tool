@@ -3,7 +3,7 @@
 > **Documento vivo y de referencia.** Recoge todo lo que existe, cómo funciona, qué está decidido, qué se ha probado y qué falta. Se actualiza al cerrar cada paso de trabajo (junto al documento de sesión y al Mapa Visual).
 > **No contiene claves, contraseñas ni valores de `.env`** (solo sus nombres).
 
-**Fecha de esta versión:** 2026-12-05. **Último cambio (rama `feature/ads-rediseno`, sin migración):** **Google Ads, tarjetas de recomendaciones de Google y de canales de Máximo rendimiento, y prueba de los competidores en la sonda** (§6.105): las dos tarjetas salen de datos que ya se descargaban; el informe de subastas se le pregunta a Google con una consulta de prueba. **Antes, en la misma rama (sin migración):** **Google Ads, selector de fechas común y Cartera y Hoy con el lenguaje del panel** (§6.104): el mismo selector (últimos 7, 14, 30 y 90 días, este mes, mes pasado o fechas a mano) en Resumen, Rendimiento, Datos, «¿por qué?» y Cartera; la Cartera gana su panel (tira de cifras por moneda y tarjetas de salud, cambios y ritmo) y la tabla pasa a las cifras del periodo; Hoy cambia su bloque de texto por una franja de tarjetas. Sin consultas nuevas a Google ni IA. **Antes, en la misma rama (sin migración):** **Google Ads, panel de la cuenta** (§6.103): el Resumen de cada cuenta pasa a ser un panel denso, con la tira de 8 cifras y once tarjetas bajo el gráfico diario (dónde se va el dinero, qué ha cambiado, por dispositivo y red, auditoría, nivel de calidad, páginas de destino e ideas rápidas), sin consultas nuevas a Google ni IA. **Antes, en la misma rama (sin migración):** mejoras puntuales del Resumen y del chat (§6.102). **Antes, en la misma rama (sin migración):** **Google Ads, tanda 2 del piloto de estructura** (§6.101): Términos, Mes e informe y Planificación repartidas en vistas con `?vista=` (3, 2 y 5), sin quitar ninguna pieza ni acción; guarda de cambios sin guardar al cambiar de vista. **Antes, en la misma rama (migración aditiva 0101):** **Google Ads, bloques 2 y 3 de la lista aprobada** (§6.100): «¿por qué?» por dispositivo, red y palabra; Rendimiento con términos y dispositivos; 90 días bajo petición; la ficha en las pruebas tras el despliegue. **Antes, en la misma rama (migración aditiva 0100):** **Rediseño de Google Ads, tanda 5** (§6.99): botón «Pregunta a la IA» en cada sección de la cuenta; el código calcula las cifras y Haiku solo las explica, aislado a la cuenta abierta. **Antes, en la misma rama (sin migración):** **Rediseño de Google Ads, tanda 4** (§6.98): salud de cada cuenta en la Cartera (Mal · Sin comprobar · Vigilar · Bien, con sus motivos) y acceso a Rendimiento. **Antes, en la misma rama (migración aditiva 0099):** **Rediseño de Google Ads, tanda 3** (§6.97): datos diarios por grupo, palabra clave y anuncio, y la pestaña Rendimiento de cada cuenta (la mesa de trabajo de Eury). **Antes, en la misma rama (sin migración):** **Rediseño de Google Ads, tanda 2** (§6.96): cada hallazgo explica por qué importa y qué hacer, página «¿por qué?» de conversiones y CPL por campaña, y «Por hacer» de Hoy como bandeja con el avance del día. **Antes, en la misma rama:** **Rediseño de Google Ads, tanda 1** (§6.95): guía de diseño con Optmyzr como referencia y auditoría de Fable, Fase 0 con la cuenta real (68/70 consultas; cifras cuadradas con Google Ads), sistema visual nuevo y Resumen de la cuenta con «En pocas palabras», tira de cifras y día a día. **Antes (rama `fix/errores-panel`, sin migración):** **Errores del panel: los 34 abiertos revisados, sus causas arregladas y el registro sin ruido** (§6.94): simulaciones de Ads (una por campaña y tipo), DataForSEO en pausa sin saldo, palabras clave limpias, sondeos de escáneres y pestañas con la versión anterior, fallos de proceso sin triplicar, herramientas del agente que piden un dato, Business Profile sin cuota y prueba mensual de restauración. **Antes (rama `feature/ads-arquitecto-producto`, sin migración; Enric pidió desplegarla el 1 dic por la mañana):** **Ajustes de Google Ads en cinco vistas, ayuda «(?)» junto a cada título del módulo y en las columnas, y el descubrimiento OAuth que dice por qué no puede leer las cuentas** (§6.93). **Antes, en la misma rama:** **Product Architect, piloto de estructura, tanda 1** (§6.92): Hoy en cuatro vistas, el Resumen de la cuenta en Estado y Revisión, cabecera persistente de la cuenta en sus seis pestañas, Datos con barra de periodo y la regla PA-PRES-01 propuesta. **Sin validar en navegador:** N1-N15 pendientes y todas las alturas son estimaciones. **Antes, en la misma rama:** **Product Architect, fase A** (§6.91): skill `/arquitecto-producto`, agentes `arquitecto-producto` (Fable) y `auditor-ux` (Opus), regla por ruta para las pantallas de Ads, tres documentos de conocimiento en `docs/ads/` y pruebas `tests/ads-ux-*.test.ts`; ninguna pantalla cambia. **Antes (rama `feature/ads-oauth`, migración aditiva **0098**):** **Google Ads: «Conectar con Google» (OAuth) y bloqueo de escrituras sin confirmación humana** (§6.90). Enric conecta con su correo y elige las cuentas de todas sus MCC; ningún cambio llega a Google Ads sin que una persona lo confirme en el panel (la pausa por página caída pasa a propuesta). **Antes (rama `feature/ads-vista-datos`, sin migración, desplegada el 29 nov en `e5c4978e`):** **Google Ads: pestaña «Datos» de cada cuenta** (§6.89), con los datos por días, campaña, acción de conversión y horas. Es de solo lectura, se comprueba un hallazgo con «Ver estos datos» y tiene CSV. **Antes (rama `feature/ads-fable-tanda6`, sin migración, desplegada el 29 nov en `469bc4c7`):** **Google Ads: tanda 6 y lote final, listo para conectar la primera cuenta real y que Eury pruebe** (§6.88). Incluye:
+**Fecha de esta versión:** 2026-12-11. **Noche del 11 dic cerrada (rama `feature/agencia-autonoma`, migraciones aditivas 0103-0106 y 0108-0110, SIN desplegar): bloques A-H fusionados y revisión global arreglada; resumen y decisiones pendientes en `docs/INFORME-NOCHE-11DIC.md`.** **Últimos cambios: los arreglos de usabilidad del bloque C (§6.114, rama `fix/ux-perfiles-11dic`, sin migración; el naranja de marca espera a Enric); también la simulación de un mes de agencia (bloque B, §6.112, sin migración: 3 fallos del bloque A arreglados), el bloque D (módulo Web: agente de Desarrollo web, plugin conector de WordPress y webs Astro desde Telegram, §6.113, migración 0109, apagado y en modo simulado), el bloque F (deuda técnica: zona horaria de Ads, carga de Hoy 40 → 24 consultas, guarda de la prueba de restauración y §16 revisada; §6.111, sin migración) y el bloque G (vídeos de ClickUp → borradores, §6.110, migración 0108, sin lanzar).** **Último cambio (rama `feature/agencia-fase4`, migración aditiva 0106, sin fusionar ni desplegar):** **agencia autónoma, fase 4 y base del bloque H** (§6.109): objetivos con juez, topes por periodo, tablero, órdenes del periodo, proyecto propio y pasos SEO; detrás de `agencia_objetivos` apagado. **Antes (rama `feature/agencia-fase2`, migración aditiva 0104, sin fusionar ni desplegar):** **agencia autónoma, G4 y fase 2** (§6.107): tope duro de gasto de IA en todos los puntos que llaman a un proveedor, y juez de calidad con rúbricas, ficha por agente y mecánico de prompts; todo detrás de dos interruptores apagados. **Antes (rama `feature/agencia-fase1`, migración aditiva 0103):** **agencia autónoma, fase 1** (§6.111): clases de acción con tope, aprobadores delegados con plazo, escalera de confianza por herramienta y agente, comprobación tras actuar, alarmas y bloque priorizado del parte; todo detrás de cuatro interruptores apagados. **Antes (rama `docs/investigacion-agentes-mercado`, solo documentación):** **estudio de qué le falta al sistema frente a otros sistemas de agentes de IA** (Hermes, OpenClaw, Letta, Claude Managed Agents, Relevance, Paperclip, Devin…), guardado en `docs/INVESTIGACION-AGENTES-MERCADO.md`: 15 capacidades ordenadas por cuánto liberan a Enric y una hoja de ruta en fases 0-5 (§17). No se ha construido nada; falta que Enric elija fase. **Antes (rama `feature/ads-rediseno`, sin migración):** **Google Ads, tarjetas de recomendaciones de Google y de canales de Máximo rendimiento, y prueba de los competidores en la sonda** (§6.105): las dos tarjetas salen de datos que ya se descargaban; el informe de subastas se le pregunta a Google con una consulta de prueba. **Antes, en la misma rama (sin migración):** **Google Ads, selector de fechas común y Cartera y Hoy con el lenguaje del panel** (§6.104): el mismo selector (últimos 7, 14, 30 y 90 días, este mes, mes pasado o fechas a mano) en Resumen, Rendimiento, Datos, «¿por qué?» y Cartera; la Cartera gana su panel (tira de cifras por moneda y tarjetas de salud, cambios y ritmo) y la tabla pasa a las cifras del periodo; Hoy cambia su bloque de texto por una franja de tarjetas. Sin consultas nuevas a Google ni IA. **Antes, en la misma rama (sin migración):** **Google Ads, panel de la cuenta** (§6.103): el Resumen de cada cuenta pasa a ser un panel denso, con la tira de 8 cifras y once tarjetas bajo el gráfico diario (dónde se va el dinero, qué ha cambiado, por dispositivo y red, auditoría, nivel de calidad, páginas de destino e ideas rápidas), sin consultas nuevas a Google ni IA. **Antes, en la misma rama (sin migración):** mejoras puntuales del Resumen y del chat (§6.102). **Antes, en la misma rama (sin migración):** **Google Ads, tanda 2 del piloto de estructura** (§6.101): Términos, Mes e informe y Planificación repartidas en vistas con `?vista=` (3, 2 y 5), sin quitar ninguna pieza ni acción; guarda de cambios sin guardar al cambiar de vista. **Antes, en la misma rama (migración aditiva 0101):** **Google Ads, bloques 2 y 3 de la lista aprobada** (§6.100): «¿por qué?» por dispositivo, red y palabra; Rendimiento con términos y dispositivos; 90 días bajo petición; la ficha en las pruebas tras el despliegue. **Antes, en la misma rama (migración aditiva 0100):** **Rediseño de Google Ads, tanda 5** (§6.99): botón «Pregunta a la IA» en cada sección de la cuenta; el código calcula las cifras y Haiku solo las explica, aislado a la cuenta abierta. **Antes, en la misma rama (sin migración):** **Rediseño de Google Ads, tanda 4** (§6.98): salud de cada cuenta en la Cartera (Mal · Sin comprobar · Vigilar · Bien, con sus motivos) y acceso a Rendimiento. **Antes, en la misma rama (migración aditiva 0099):** **Rediseño de Google Ads, tanda 3** (§6.97): datos diarios por grupo, palabra clave y anuncio, y la pestaña Rendimiento de cada cuenta (la mesa de trabajo de Eury). **Antes, en la misma rama (sin migración):** **Rediseño de Google Ads, tanda 2** (§6.96): cada hallazgo explica por qué importa y qué hacer, página «¿por qué?» de conversiones y CPL por campaña, y «Por hacer» de Hoy como bandeja con el avance del día. **Antes, en la misma rama:** **Rediseño de Google Ads, tanda 1** (§6.95): guía de diseño con Optmyzr como referencia y auditoría de Fable, Fase 0 con la cuenta real (68/70 consultas; cifras cuadradas con Google Ads), sistema visual nuevo y Resumen de la cuenta con «En pocas palabras», tira de cifras y día a día. **Antes (rama `fix/errores-panel`, sin migración):** **Errores del panel: los 34 abiertos revisados, sus causas arregladas y el registro sin ruido** (§6.94): simulaciones de Ads (una por campaña y tipo), DataForSEO en pausa sin saldo, palabras clave limpias, sondeos de escáneres y pestañas con la versión anterior, fallos de proceso sin triplicar, herramientas del agente que piden un dato, Business Profile sin cuota y prueba mensual de restauración. **Antes (rama `feature/ads-arquitecto-producto`, sin migración; Enric pidió desplegarla el 1 dic por la mañana):** **Ajustes de Google Ads en cinco vistas, ayuda «(?)» junto a cada título del módulo y en las columnas, y el descubrimiento OAuth que dice por qué no puede leer las cuentas** (§6.93). **Antes, en la misma rama:** **Product Architect, piloto de estructura, tanda 1** (§6.92): Hoy en cuatro vistas, el Resumen de la cuenta en Estado y Revisión, cabecera persistente de la cuenta en sus seis pestañas, Datos con barra de periodo y la regla PA-PRES-01 propuesta. **Sin validar en navegador:** N1-N15 pendientes y todas las alturas son estimaciones. **Antes, en la misma rama:** **Product Architect, fase A** (§6.91): skill `/arquitecto-producto`, agentes `arquitecto-producto` (Fable) y `auditor-ux` (Opus), regla por ruta para las pantallas de Ads, tres documentos de conocimiento en `docs/ads/` y pruebas `tests/ads-ux-*.test.ts`; ninguna pantalla cambia. **Antes (rama `feature/ads-oauth`, migración aditiva **0098**):** **Google Ads: «Conectar con Google» (OAuth) y bloqueo de escrituras sin confirmación humana** (§6.90). Enric conecta con su correo y elige las cuentas de todas sus MCC; ningún cambio llega a Google Ads sin que una persona lo confirme en el panel (la pausa por página caída pasa a propuesta). **Antes (rama `feature/ads-vista-datos`, sin migración, desplegada el 29 nov en `e5c4978e`):** **Google Ads: pestaña «Datos» de cada cuenta** (§6.89), con los datos por días, campaña, acción de conversión y horas. Es de solo lectura, se comprueba un hallazgo con «Ver estos datos» y tiene CSV. **Antes (rama `feature/ads-fable-tanda6`, sin migración, desplegada el 29 nov en `469bc4c7`):** **Google Ads: tanda 6 y lote final, listo para conectar la primera cuenta real y que Eury pruebe** (§6.88). Incluye:
 - las correcciones R1-R5 de la subasta y G7 por regla;
 - la vista previa de los avisos como puerta del interruptor;
 - la pantalla «Día de la cuenta real»;
@@ -920,6 +920,287 @@ Diseño aprobado: `docs/DISENO-TECNICO-HITO2.md`. El proyecto tiene una pestaña
 **Sus webs frente a la del cliente (24 nov, rama `feature/seo-competencia-webs`, sin migración).** `lib/seo/competencia/compare.ts` (reglas puras) y `crawlCompetitors` / `competitorComparison` en `competencia.ts`. Al confirmar un competidor (o con «Rastrear sus webs» en Proyectos → Palabras) se rastrean 50 páginas de su web con el rastreador del núcleo (objetivo `competidor`), hasta 5 competidores directos y como mucho una vez por web cada 30 días. Se compara con el último rastreo de la web del cliente: servicios de la ficha con página propia (sin contar etiquetas, categorías ni autores), datos estructurados (los subtipos de LocalBusiness cuentan como LocalBusiness), mediana de respuesta del servidor y de palabras. Salen frases con lo que le falta al cliente. La búsqueda de competencia guarda además, por competidor, los **huecos**: búsquedas donde sale él y la web del cliente no (top 20); se ven en la lista de competidores. **Núcleo:** el rastreador ordena las URLs del sitemap por longitud de ruta (portada y secciones antes que el blog), para que un rastreo con tope vea primero las páginas principales.
 
 **Integración Google Places (25 nov, rama `feature/places-integracion`, sin migración).** Nuevo proveedor `places` en `lib/agentes/integrations.ts`: clave de API de «Places API (New)», cifrada en `agt_integrations`. Al guardarla se prueba con `testPlaces`, que pide solo el id de una ficha de ejemplo. Servirá para la nota, el número de reseñas y las últimas reseñas de la competencia; la descarga todavía no está hecha.
+
+### 6.114 Usabilidad: arreglos del bloque C (10 dic 2026, rama `fix/ux-perfiles-11dic`, sin migración, sin fusionar ni desplegar)
+
+Aplica la lista «Aplicar ya» del veredicto del juez Fable en `docs/ux/PRUEBAS-UX-PERFILES-11DIC.md`. Sesión:
+`docs/sessions/2026-12-10-11-ux-perfiles-arreglos-bloque-c.md`. Pruebas: `tests/ux-perfiles-11dic.test.ts` (37).
+
+- **H-04, contraste (tema claro, `app/globals.css`):** `--success` `oklch(0.5 0.14 155)`, `--destructive` `oklch(0.54 0.21 25)`,
+  `--info` `oklch(0.52 0.15 250)`. Sobre su fondo suave: 3,34 → 4,97; 3,81 → 4,91; 3,50 → 4,89. Blanco sobre rojo: 4,26 → 5,49.
+  Sin opacidad en el gris de Encargos (2,97 → 5,51) ni en los grupos de la barra lateral (3,43 → 5,28). El tema oscuro no cambia.
+  **`--brand` no cambia (H-01, decisión de Enric):** hoy blanco encima 3,10:1; el juez propone `oklch(0.54 0.19 44)` (≈ `#c23800`, 5,46:1).
+- **H-02:** la tabla de la Cartera ya no desborda la página (`relative overflow-x-auto`).
+- **H-05 / H-06:** objetivos de 24 px en la tarjeta de hallazgo, las bandas de «Por hacer» y los nombres de «Salud de la cartera»;
+  insignia «No comprobado desde…» que parte línea; rejilla de Proyectos SEO con `grid-cols-1`.
+- **H-07:** las líneas del hallazgo «Cambio ajeno» salen en castellano y con «anterior → nuevo» («24 nov · Cambio en presupuesto en «Marca»: presupuesto diario 30 € → 45 €»):
+  `foreignChangeLine` (pura, `lib/ads/finding-rules.ts`), tabla `CHANGE_FIELD` en `lib/ads/glossary.ts`, `oldValue` desde
+  `findings-store.ts`. Un campo desconocido sale como «otro ajuste».
+- **H-03 a):** «Ir a Ajustes ClickUp» solo para administración (`ClickUpAdminAction`, `checkPermission('admin')` en el servidor);
+  el resto lee «Pide a un administrador que conecte ClickUp».
+- **Baratos:** enlace `tel:` en contactos y locales (`telHref`, solo teléfonos limpios), «Saltar al contenido» con
+  `<main id="contenido">`, fecha límite de Encargos como «Creado» (con año si es de otro año), errata «proponlo».
+- **Pendiente:** H-01 (Enric), H-03 b) (vive en `lib/auth/`), buscador de Encargos, cabecera fija de la Cartera, los otros 18
+  `text-muted-foreground/NN` y el resto de hipótesis del juez.
+
+### 6.113 Módulo Web: agente de Desarrollo web (11 dic 2026, migración aditiva 0109, rama `feature/agente-web`, sin desplegar)
+
+Módulo propio `lib/web`, con tablas `web_*`.
+
+**Apagado de serie y en modo simulado.** GitHub, Cloudflare y WordPress los imita un simulador en memoria: no se ha llamado
+nunca a las APIs reales. Diseño y protocolo de decisión: `docs/web/DISENO-AGENTE-WEB.md`.
+
+**Crear webs.** `web_crear_sitio` (por Telegram, al principal o al agente nuevo «Desarrollador web») o «Nueva web» en
+Clientes → Webs gestionadas:
+- comprueba el DNS sin tocarlo: se para si el nombre ya sirve otra cosa; el correo nunca se toca;
+- propone y una persona aprueba (nunca autónomo);
+- crea un repositorio privado desde `seobuda/kijutech-web` y ajusta el dominio, el repositorio de Keystatic, el Worker con
+  su dominio propio y los textos base;
+- deja dos tareas humanas: conectar Workers Builds (por API, sin verificar y apagado) y la GitHub App de Keystatic;
+- devuelve la URL y `/keystatic`;
+- «Comprobar si está publicada» la pasa a «activa».
+
+**WordPress.** Plugin `integrations/wordpress-connector/kijutech-connector`:
+- firma HMAC (5 min y nonce de un uso), rol a medida, rutas en lista blanca;
+- esquema de Elementor, Divi 4, Divi 5 y Gutenberg;
+- parche con hash previo y simulación, copia previa y restauración;
+- `Document::save()` en Elementor, purga de caché y registro.
+
+Herramientas del agente: `web_wp_esquema`, `web_wp_proponer_parche`, `web_wp_copias` y `web_wp_restaurar`. Tras aplicar,
+se comprueba descargando la página: texto nuevo presente, texto viejo ausente y CSS con respuesta 200.
+
+**Línea roja.** En webs de cliente, cada parche o restauración necesita aprobación humana siempre (dos capas: la propuesta
+forzada y el guard del ejecutor). En webs propias también se pide aprobación: las herramientas de cambio cuentan como clase
+«enviar» y el tope por clase no las deja en autónomo (revisión global, 11 dic). Esquema, simulación, copias y restaurar
+están marcadas `external` (M7): tras usarlas, nada del turno se ejecuta solo.
+
+**Permisos.**
+- `edit`: registrar, leer, simular, y crear o cambiar webs propias.
+- `admin`: ajustes, tokens (cifrados y enmascarados), clave del conector, borrar, y crear o cambiar webs de cliente.
+
+**Tablas** (4):
+- `web_settings`: interruptor, modo, propietario de GitHub, plantilla y cuenta de Cloudflare;
+- `web_credentials`: tokens de GitHub y Cloudflare cifrados;
+- `web_sites`;
+- `web_operations`.
+
+**Agente** `desarrollador_web` (subagente, apagado, 10 $/mes), en el departamento nuevo «Desarrollo web». El principal
+recibe `web_listar_sitios`, `web_crear_sitio` y `web_estado_sitio` (mejora `2026-12-11-web`); solo se le ofrecen con el
+módulo encendido.
+
+**Mapa Visual.** Nodo «Desarrollo web» → mapa `web` (9 pasos).
+
+**Pruebas:**
+- `tests/web-hmac.test.ts`, `web-esquema`, `web-reglas`, `web-creacion` y `web-agente` (con base de datos y simulador);
+- bloque nuevo en `tests/seguridad.test.ts`;
+- en PHP, `php -l` de todo el plugin, `tests/vector.php` y `tests/parity.php` (en `php:8.3-cli-alpine`).
+
+**Revisión final de Sonnet, arreglada** (rama `fix/web-revision`, sin migración; `docs/web/REVISION-SONNET-AGENTE-WEB.md`):
+- Línea roja más firme:
+  - la propuesta guarda de quién era la web y el ejecutor se niega si cambió;
+  - en webs de cliente solo ejecuta una persona (nunca el agente, el «Plazo vencido» ni marcas de sistema);
+  - las propuestas antiguas sin el dato cuentan como «cliente».
+- Un parche cuya comprobación falla ya no dice «hecho»: queda «aplicado con avisos» con la copia para restaurar.
+- La comprobación de campos URL busca en `href` y `src`.
+- La tarjeta de aprobación avisa si el saneado va a quitar etiquetas o atributos (`markupLost`). Se eligió avisar en vez de
+  ampliar lo permitido, por ser lo más seguro.
+- Correcciones menores:
+  - `compactSchema` no deja cerrar `<datos_web>`;
+  - Keystatic se parchea con reemplazo por función;
+  - `patchWrangler` falla si no queda `routes`;
+  - siempre se registra tras un parche aplicado;
+  - los mensajes del conector ya no reenvían el texto de la web;
+  - candado de creación por web (15 min);
+  - el dominio, el cliente y de quién es una web solo los cambia un admin;
+  - `clientId` se valida contra la cuenta;
+  - las peticiones firmadas no siguen redirecciones;
+  - el plugin vuelve a comprobar la página y bloquea la página mientras guarda (`kiju_cambiada`, `kiju_ocupada`);
+  - comprobar el despliegue repite la mirada al DNS si el dominio aún no está enganchado.
+- Revisión del arreglo:
+  - si la creación falla a medias, la web pasa a «error» y no queda bloqueada;
+  - las URLs relativas y los fondos CSS cuentan en la comprobación;
+  - restaurar usa el candado por página.
+- Pruebas: `tests/web-revision.test.ts` y casos nuevos en `web-agente` y `seguridad`.
+
+**Pendiente.**
+- Que Enric dé los tokens reales.
+- Instalar el plugin en una web propia de pruebas.
+- Probar Gutenberg y Divi 5 en un WordPress real: `parse_blocks` solo existe allí.
+- Verificar la API de Workers Builds.
+- Verificación visual (Browser Rendering, de pago, con OK de Enric).
+
+### 6.112 Simulación de un mes de agencia (11 dic 2026, rama `test/simulacion-mes-agencia`, sin migración, SIN fusionar ni desplegar)
+
+- **Qué:** `tests/simulacion-mes-agencia.test.ts` simula 30 días (14 sep - 13 oct 2026) de la agencia autónoma (fases 1-4
+  y G4) en una cuenta de pruebas con los 8 interruptores `agencia_*` encendidos (filas reales de `ops_automations`) y
+  una cuenta de control apagada con los mismos sucesos. Determinista, unos 15 s, todo simulado (IA, ClickUp, Telegram
+  con token `SIM:`, correo; `fetch` bloqueado). Detalle, escenario y limitaciones: `docs/SIMULACION-MES-AGENCIA.md`.
+- **Cubre:** aprobaciones de varias clases, delegados (botón `dl:ok`) y plazos vencidos («hacer», «descartar»,
+  «esperar»), subida de escalón (día 15) y bajada sola tras un fallo de comprobación (día 19), reversión, alarmas
+  `agencia_verificacion` y `agencia_aprob_vencidas`, parte de la mañana, juez por muestreo, correcciones → regla
+  aprobada, procedimiento sin uso → obsoleto, memoria con procedencia (la inyección nunca entra), objetivo logrado y
+  objetivo que agota su tope, tope del día (día 3) y del mes (corta del 12 al 30 sep y se reabre el 1 oct).
+- **Invariantes diarias (ninguna falló):** nada hacia fuera sin el dueño; control apagado idéntico; gasto ≤ tope más una
+  llamada; ningún «comprobado» sin confirmación.
+- **Fallos del bloque A encontrados y arreglados (con prueba):** `verifyFailuresSince` (`lib/operaciones/verify.ts`) y
+  `clusterFailures` (`lib/ai/quality/mechanic.ts`) pasaban un `Date` a un `sql` crudo y fallaban siempre (las 4 alarmas
+  de la agencia no se abrían nunca; el mecánico no agrupaba); `recordCorrection` aprendía de lo descartado por plazo
+  vencido.
+- **Gancho de pruebas:** `_setBudgetClock` en `lib/ai/budget.ts` (sin él, idéntico en producción).
+- **Para Enric:** en una ráfaga dentro de la caché del tope (60 s; 10 s cerca), entraron 15 de 15 llamadas con un tope
+  del día de 3 $ (4,50 $, +50 %). Decisión pendiente (ver el documento: dejarlo, sumar el coste a la caché o no usar
+  caché cerca del tope).
+
+### 6.111 Deuda técnica: zona horaria de Ads, carga de Hoy y prueba de restauración (10 dic 2026, sin migración)
+
+Bloque F de `docs/PLAN-NOCHE-11DIC.md`, rama `fix/deuda-noche-11dic` (sin fusionar ni desplegar). Solo lógica: no cambia lo
+que se ve.
+- **Zona horaria de cada cuenta (Cartera y «Últimos 7 días» de Hoy).** Las cifras de Google Ads van por días de la zona de
+  cada cuenta y el periodo se calculaba con el «hoy» de Madrid. En los «últimos N días» (7/14/30/90) cada cuenta usa
+  ahora la misma opción con su propio «hoy» (`accountRanges` y `rangeSpan` en `lib/ads/cartera-rules.ts`; `carteraPeriod`
+  recibe la zona de cada cuenta y `now`). En los meses naturales y con fechas a mano mandan las fechas para todas (revisor:
+  cambiar de mes entero una cuenta enseñaría otro mes bajo el mismo rótulo). Es lo mismo que enseña la ficha de la cuenta con el mismo selector, y la fila de la Cartera ya usaba la zona
+  de cada cuenta. En la serie diaria del total, un día fuera del periodo propio de alguna cuenta del grupo queda sin punto (no dibuja una caída falsa). `PortfolioRow` lleva
+  `timeZone`.
+- **Carga de Hoy.** `hoyScreenData` (`lib/ads/views.ts`) lee una vez ajustes, cobertura, cuentas, hallazgos con sus respuestas
+  y pasadas de las reglas (`adsScreenBase`), y se lo pasa a `todayView`, `portfolioView` y `carteraPeriod`, que siguen
+  funcionando solas. `portfolioView` hace sus 11 lecturas en paralelo (antes, una tras otra), y en la página el diagnóstico
+  en sombra va en paralelo con las tareas. Medido con la cuenta simulada (5 cuentas): **40 → 24 consultas** por carga; la
+  prueba exige el mismo resultado entero (`tests/ads-hoy-carga.test.ts`).
+- **Prueba de restauración.** El fallo del 1 dic («database does not exist») se arregló el 2 dic y la prueba pasó **ok** en
+  producción el 3 dic. `tests/restore-test-script.test.ts` guarda que no vuelvan los tres fallos de diciembre. Simulado en
+  local (volcado de la base local restaurado en una base desechable): 0 errores y los mismos recuentos (259 tablas, 1
+  partición, 103 migraciones).
+- **§16 revisada** contra el código: lo hecho, tachado con su evidencia; lo repetido de Google Ads, agrupado arriba.
+
+### 6.108 Agencia autónoma, fase 3: los agentes aprenden de las correcciones (11 dic 2026, migración aditiva 0105, rama `feature/agencia-fase3`, SIN fusionar ni desplegar)
+
+Diseño: `docs/DISENO-AGENCIA-AUTONOMA.md` (§4.3, pasos 3.1-3.3, y «Auditoría»: M4, M7, M9, M12). **Apagado por defecto:**
+con el interruptor `agencia_aprender` apagado no se guarda ni se paga nada y el prompt de los agentes es idéntico (prueba).
+
+- **Interruptor** (Sistema → Automatizaciones): `agencia_aprender` «Agencia: los agentes aprenden de tus correcciones»
+  (campos `minCluster` 2, `staleDays` 14, `archiveDays` 30, `consolidate` apagado). Solo este (M12).
+- **Correcciones** (`lib/agentes/learning/corrections.ts`): oyente de `emitDecision` con puerta explícita (M4). Emiten
+  decisiones las propuestas de los agentes, las aprobaciones delegadas y ahora las **respuestas de correo** (flujo `ag:`,
+  marcadas «de fuera»; `lib/operaciones/decision-notes.ts`). Al descartar con ✖️ (`at:no`, `ag:no`) el bot ofrece decir el
+  motivo (pendiente `reject_note`), solo con el interruptor encendido (M9).
+- **Reglas y procedimientos** (`agt_skills`, `agt_skill_versions`): trabajo de cola `agt.aprender` (cada hora): vectores,
+  grupos parecidos (coseno ≥ 0,85) y regla redactada por Haiku (prompt `agt_rule_from_corrections`), siempre «propuesta».
+  Curador `agt.curador` (diario): 14 días sin uso → obsoleta, 30 → archivada, salta lo bloqueado, propone fusionar
+  duplicados. Las reglas activas entran en el prompt (máx. 12) y los procedimientos más parecidos (máx. 3, búsqueda de
+  texto sin IA) por `extraSystem` desde inbound, chat, trabajos y dudas del equipo.
+- **Memoria de la agencia** (`agt_memories`, `agt_memory_versions`): procedencia y confianza; herramientas `recordar` y
+  `proponer_procedimiento` (quedan propuestos) y `buscar_conversaciones` (solo el dueño; índice GIN en `agt_messages`).
+  Consolidación nocturna `agt.consolidar` (prompt `agt_memory_consolidate`), apagada: nunca lee correos; los hechos de
+  cliente van a `client_memory` como «propuesto».
+- **Inyección de prompts:** lo derivado de correos o webs lleva la marca «derivada de contenido externo» (visible al
+  aprobar, con señales de riesgo); nunca se activa sin persona (código y CHECK sobre `human_approved`, M7); una regla o
+  memoria de fuera con señales de riesgo ni se propone.
+- **Retención:** las copias de texto de `agt_corrections` se vacían a `aiTextDays` y lo que no sostiene una regla se borra a
+  `logMonths` (`registerRetention`).
+- **Pantalla:** Equipo → Agentes de IA → **Aprendizaje** (aprobar, rechazar con motivo, editar, desactivar, restaurar,
+  bloquear, historial y «Volver a esta versión»; memoria; buscador; últimas correcciones; diario de la consolidación).
+- **Tablas nuevas (5):** `agt_skills`, `agt_skill_versions`, `agt_corrections`, `agt_memories`, `agt_memory_versions`.
+  Prompts nuevos (2). Mapa Visual: 3 pasos en el mapa de Agentes y el paso `ops-aprender-correcciones` en `ops_agencia`.
+### 6.109 Agencia autónoma, fase 4: objetivos con juez y topes por periodo, y base del bloque H (11 dic 2026, migración aditiva 0106, rama `feature/agencia-fase4`, SIN fusionar ni desplegar)
+
+Diseño: `docs/DISENO-AGENCIA-AUTONOMA.md` (§4.4, pasos 4.1-4.3, y «Auditoría»: G4, M10, M12 y bloque H). **Apagado por
+defecto:** con `agencia_objetivos` apagado no se crea el proceso periódico, no corre ningún turno y no se crea ningún
+objetivo del periodo (prueba). Mientras dure la fase, **solo sobre proyectos propios**.
+
+- **Interruptor** (Sistema → Automatizaciones): `agencia_objetivos` «Agencia: objetivos de los agentes» (campos
+  `turnEveryMin` 60, `maxTurns` 20 y `goalUsd` 5 por periodo por defecto, `globalDailyUsd` 3, `globalMonthlyUsd` 20).
+- **Proyecto propio (núcleo):** columna `projects.is_own` (por defecto false); la marca solo quien lleva las operaciones
+  (`TeamDirectory.isOwnerUser` = `isInboxOwner`; sin directorio, super_admin); cambiar el cliente del proyecto le quita la marca y para sus objetivos. Crear, activar, correr un turno y ejecutar
+  un paso con efectos en la web lo comprueban en el servidor.
+- **Objetivos** (`agt_goals`, `agt_goal_turns`, `agt_goal_metrics`): criterio de éxito con una métrica registrada por un
+  módulo, fecha límite opcional, topes de turnos y gasto de por vida (→ «sin presupuesto») y por periodo día/semana/mes y
+  globales del panel (→ «esperando» con `wake_at` al empezar el periodo siguiente). Turno = trabajo `agt.objetivo_turno`
+  (uno a la vez, un intento, 600 s); lo encola solo el proceso `agt.objetivos` (cada 15 min, alta perezosa) para lo que ya
+  tiene su fecha (`next_run_at` / `wake_at`), con clave única `goal:<id>`; el turno nunca encola el siguiente (M10).
+  `assertBudget` antes del turno y de cada paso; cada paso devuelve `costUsd` y se suma al objetivo (G4). Juez Haiku
+  (prompt `agt_goal_judge`); la métrica cumplida manda sobre el juez.
+- **Tablero** (`agt_board_cards`, `agt_board_events`): pasos registrados por los módulos (`registerGoalStepKind`), tareas
+  de persona por la herramienta de trabajo del núcleo (ClickUp), el mismo bloqueo dos veces → triaje, dos fallos al
+  arrancar → bloqueada, clases enviar/gastar/publicar/borrar → propuesta al dueño (ejecutor `paso_objetivo`), «nunca» →
+  cancelada. Un paso no registrado (p. ej. `web.crear_sitio` sin el agente web) se convierte en tarea de persona.
+- **Órdenes permanentes** (`agt_programs`): «objetivo del periodo» = el objetivo que una orden activa crea para una
+  semana o un mes concretos (clave de periodo, índice único); al cambiar de periodo, el anterior abierto se cierra como
+  fallido.
+- **Bloque H, pasos SEO** (`lib/seo/goal-steps.ts`, reglas puras en `lib/seo/goal-rules.ts`): `seo.palabras_clave`
+  (DataForSEO, reutiliza ideas de 30 días), `seo.estructura` (transaccional/informativa, pilares y satélites, sin IA),
+  `seo.enlazado` (sin IA), `seo.linkbuilding` y `seo.alta_search_console` (tareas de persona con instrucciones),
+  `seo.articulo` (brief → artículo con IA → borrador en WordPress; efectos en la web, solo propios) y `seo.medir`;
+  métricas `gsc.clics_28d` y `gsc.impresiones_28d`. Plantilla `web_propia` con 4 artículos semanales programados y ciclo de
+  mejora.
+- **Pantalla:** Equipo → Agentes de IA → **Objetivos** (admin): proyectos propios, crear objetivo (queda propuesto) y
+  orden (borrador), activar/reanudar (solo el dueño), pausar, cancelar con confirmación, detalle con topes, tablero en
+  columnas, serie de la métrica, turnos y coste por cliente y por resultado.
+- **Pruebas:** `tests/agencia-fase4.test.ts` (reglas, apagado = idéntico, proyecto propio, clases, triaje, topes de vida,
+  periodo y global, órdenes, cola con clave única y el escenario simulado «posicionar web propia X» de 7 turnos);
+  acciones nuevas en `tests/seguridad.test.ts`.
+- **Pendiente:** el paso `web.crear_sitio` (rama `feature/agente-web`); probar el escenario con datos reales en un proyecto
+  propio; el coste de un paso aprobado (`runApprovedStep`) suma al objetivo pero no a los topes del periodo.
+
+### 6.107 Agencia autónoma, G4 y fase 2: tope duro de gasto y calidad de la IA (11 dic 2026, migración aditiva 0104, rama `feature/agencia-fase2`, SIN fusionar ni desplegar)
+
+Diseño: `docs/DISENO-AGENCIA-AUTONOMA.md` §4.2 y «Auditoría» (G4, M4, M8, M10, M11, M12). Sesión: `docs/sessions/2026-12-11-03-agencia-fase2.md`.
+Con los dos interruptores nuevos apagados, todo funciona como antes (pruebas en `tests/agencia-presupuesto.test.ts` y `tests/agencia-fase2.test.ts`).
+
+- **G4, tope duro de gasto** (`lib/ai/budget.ts`, núcleo): `assertBudget(tenantId)` antes de cada llamada a un proveedor (callAI, motor de agentes,
+  resumen de conversaciones, voz, transcripción, embeddings de conocimiento, capturas, mapa SEO, Ads y clustering). Con el tope alcanzado no se
+  crea el trabajo ni se usa la IA de reserva. Las llamadas con coste NULL se estiman (nunca cuentan cero). Interruptor **«Agencia: tope duro de
+  gasto de IA»** (`agencia_presupuesto`, apagado; 120 $/mes y 8 $/día por defecto; solo lo cambia quien lleva las operaciones). La tarjeta
+  `ai_budget` sigue siendo solo un aviso. Una prueba-barrera estática falla si un archivo llama a un proveedor sin pasar por el tope (7 excepciones
+  con su motivo).
+- **Calidad de la IA** (`lib/ai/quality/`, núcleo; tablas `ai_rubrics`, `ai_quality_reviews`, `ai_quality_issues`, `ai_eval_cases`,
+  `ai_fix_proposals`; prompts `ai_quality_judge` y `ai_quality_mechanic`). Interruptor **«Agencia: juez de calidad y mecánico»** (`agencia_calidad`,
+  apagado; 10 % de muestra, tope del juez 1 $/día, mecánico automático apagado).
+  - Tipos de entregable que registra cada módulo: `email_reply` (Operaciones), `agent_job_report` y `team_answer` (Agentes), `seo_article` (SEO).
+  - Juez: primero comprobaciones por código (un obligatorio que falla = nota 0 sin IA). Después, otro modelo de Anthropic distinto del que lo escribió
+    (Sonnet para Opus o Haiku; Opus para Sonnet), sin IA de reserva. Nace **en sombra**: solo anota hasta coincidir con las personas en el 85 % de al menos 30 casos.
+    Otro proveedor solo lo elige un super_admin.
+  - Cola: `ai.calidad_muestreo` (cada hora, proceso `ai.calidad`, alta perezosa al activar una rúbrica) y `ai.calidad_previo` (cuando una aprobación
+    delegada declara su tipo de entregable; hoy ninguna fuente lo declara). Las dos con maxConcurrent 1, maxAttempts 1 y timeoutS.
+  - Mecánico: agrupa los suspensos por criterio y parecido (embeddings) y solo prepara un arreglo si puede añadir al examen del prompt el caso que
+    falló. Examina antes y después. Aplicar es un clic de super_admin y exige que el prompt no haya cambiado. Hoy ninguno de los 4 tipos tiene un prompt
+    con examen que admita casos, así que dirá «sin examen» (el mecanismo está probado con un tipo y un examen simulados).
+  - Pantalla **Equipo → Agentes de IA → Calidad** (`/dashboard/agentes/calidad`, admin): rúbricas con versiones (borrador separado de activar),
+    «Revisar el último», ficha por agente, últimas revisiones con «el juez se equivoca», problemas y arreglos con su nota antes y después.
+- Mapa Visual: nodo «Calidad de la IA (juez y mecánico)» con su mapa `ai_calidad`, y pasos «Tope duro de gasto» y «Juez de calidad» en el Vigía de
+  IA de Operaciones. La comprobación exige ahora que las tablas de calidad aparezcan en su mapa.
+
+### 6.106 Agencia autónoma, fase 1: clases de acción, aprobadores delegados, confianza, verificación y alarmas (11 dic 2026, migración aditiva 0103, rama `feature/agencia-fase1`, SIN fusionar ni desplegar)
+
+Diseño: `docs/DISENO-AGENCIA-AUTONOMA.md` (§4.1 y la sección final «Auditoría», que manda). **Todo apagado por defecto:**
+con los cuatro interruptores nuevos apagados el comportamiento es el de antes (pruebas en `tests/agencia-fase1.test.ts`).
+
+- **Clases de acción** (`lib/core/action-classes.ts`): cada herramienta de cambio declara `actionClass` (leer, preparar,
+  interno, enviar, gastar, publicar, borrar, nunca). Enviar/gastar/publicar/borrar nunca son autónomas ni «se hacen» por
+  plazo; «nunca» no se ofrece al agente. `actualizar_cliente` quitando datos o dando de baja cuenta como «borrar» (G3).
+  Un agente que escribe a un cliente siempre pasa por aprobación (G2, `lib/core/comms.ts`).
+- **Interruptores** (Sistema → Automatizaciones, todos apagados): `agencia_aprobaciones` (aprobadores delegados),
+  `agencia_confianza` (escalera por herramienta y agente y comprobación tras actuar; solo la cambia quien lleva las
+  operaciones), `agencia_alarmas` (4 alarmas en Salud) y `agencia_resumen` (bloque priorizado del parte).
+- **Aprobadores delegados** (`lib/operaciones/approvals.ts`): reglas en `ops_approval_policies` (por fuente y alcance:
+  herramienta > cliente > todo; hasta 3 personas con su plazo en horas laborables 9-18 L-V; al final, el dueño) y
+  asignaciones en `ops_approval_assignments`. Fuentes: `ops.agent_tool` (propuestas de los agentes; las fichas de cliente
+  no se delegan), `ads.task` (tareas de Google Ads), `seo.plan` (plan de mejora) y `core.client_message` (no delegable).
+  Telegram con botones `dl:ok|no|nota|esc`; el servidor comprueba que quien pulsa es el asignado o el dueño. Pantalla
+  Equipo → Agentes de IA → **Aprobaciones**; en Para ti, «Delegado a…» (no suma al contador); en Mis tareas,
+  «Aprobaciones que te tocan». Planificador: paso «aprobaciones delegadas» (`runApprovals`).
+- **Confianza** (`lib/operaciones/trust.ts`, `autopilot.ts`): autonomía por herramienta y agente en `ops_settings`; lunes,
+  propuesta con botón `ap:to:<código>` (caduca a 7 días, se reevalúa); a diario, baja sola ante una reversión, un fallo de
+  comprobación o pocas aprobaciones. Solo cuentan las decisiones del dueño. Subir una herramienta a «autónomo» desde la
+  pantalla solo lo puede hacer quien lleva las operaciones y nunca en clases que no lo admiten.
+- **Comprobación tras actuar** (`lib/operaciones/verify.ts`): encargos y bandeja de salida, sin peticiones extra a
+  ClickUp; el agente dice «hecho y comprobado» o «encolado, pendiente de comprobar». Paso «verificación de acciones».
+- **Alarmas** (`health.ts`): `agencia_fallos`, `agencia_verificacion`, `agencia_aprob_vencidas`, `agencia_trabajos`.
+- **Parte de la mañana** (`lib/inicio/resumen-matinal.ts`): «Necesita tu decisión hoy», «Ha fallado» y «Ha salido bien»,
+  ordenado por código (sin IA).
+- **Tablas nuevas:** `ops_approval_policies`, `ops_approval_assignments`. **Columnas nuevas** en `ops_agent_actions`
+  (tool, agent_key, action_class, decision_note, decided_how, verify_*, reverted_*) y `ops_telegram_pending.approval_assignment_id`.
+- Mapa Visual: nodo «Agencia: aprobaciones, confianza y alarmas» (`ops_agencia`, 7 pasos).
 
 ### 6.105 Google Ads: recomendaciones de Google, canales de Máximo rendimiento y prueba de competidores (4 dic 2026, sin migración)
 
@@ -2876,6 +3157,15 @@ Diseño completo y alternativas descartadas: `docs/DISENO-PREGUNTAS-CLIENTE.md`.
 
 **Pruebas:** `tests/preguntas-cliente.test.ts` (20 pruebas) y nuevas entradas en `tests/seguridad.test.ts`.
 
+### 6.110 Conocimiento: vídeos de ClickUp → borradores (10 dic, rama `feature/videos-conocimiento`, migración 0108, sin lanzar)
+
+- **Qué:** las ~59 entradas de «Para más tarde» importadas de ClickUp que son un vídeo (etiqueta «vídeo en clickup») se convierten en un borrador «Pendiente de revisar» (título, resumen, pasos, a quién aplica, departamento). **Nunca publica**; la transcripción queda como «texto original» y lo anterior en `edit_notes`.
+- **Cómo:** adjuntos pedidos otra vez por el cliente con contador (`getTaskFiles`, 1 petición por vídeo: la URL importada no lleva token); descarga con `fetchPublic` (SSRF), tope de MB en streaming y tiempo máximo; la URL firmada nunca se guarda. **Transcripción con Gemini** (misma clave y modelo que la voz del Bloc, `lib/operaciones/kb-video-transcribe.ts`): la imagen no tiene ffmpeg y Gemini acepta el vídeo tal cual (≤14 MB en la petición, más grande por la Files API, borrado al terminar), ve la pantalla y escribe «[credencial omitida]» en lugar de claves. **Ordenar con Haiku** (`claude-haiku-5-5`, prompt `ops_kb_video_entrada` con examen). Entra por el núcleo con `applySourceDraft` (atómico: no toca publicadas ni archivadas).
+- **Cola:** trabajos `ops.kbvideo` y `ops.kbvideo.tanda` en la cola del núcleo (trabajador aparte, uno cada vez, latido cada 30 s). Tabla `ops_kb_video_jobs` (una fila por entrada: idempotencia; hasta 3 intentos; «omitido» con motivo; si falla al ordenar se reutiliza la transcripción). Tope de gasto por tanda estimado antes de cada vídeo.
+- **Panel:** automatización `kb_videos` (**apagada por defecto**): vídeos por tanda 5, tope 100 céntimos por tanda, 100 MB máx. Tarea del planificador `runKbVideoQueue` (solo encola, como mucho cada hora). Botones admin: «Probar con 5» (Conocimiento → Para más tarde / Pendientes de revisar) y «Convertir vídeo en borrador» (ficha), con coste estimado.
+- **Coste estimado (precios NO verificados):** ~0,0078 $/min de vídeo (resolución normal; con la baja que se pide, menos) + ~0,002 $ por ordenar → ~0,06 $ por vídeo de 8 min; los ~59, unos 3,7 $ (de ~1,5 $ con vídeos de 3 min a ~7 $ con vídeos de 15 min).
+- **Pruebas:** `tests/kb-videos.test.ts` (16, todo simulado). Al fusionar con `feature/agencia-autonoma`, la barrera G4 exigirá `assertBudget` en `transcribeVideo` y `structureTranscript`.
+
 ## 7. Panel de Automatizaciones: todos los valores
 
 Los valores por defecto viven en el código (`lib/operaciones/automations.ts`); la tabla `ops_automations` solo guarda lo que se cambia (restaurar = borrar la fila). Caché de 10 s. Textos en formato de Telegram (`<b>`, `<i>`, `<u>`, `<code>`, `<a href>`) con huecos validados; una línea con un hueco opcional vacío desaparece.
@@ -3059,6 +3349,21 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
 
 - **Google Ads, integración del 29 nov (§6.77-§6.80):** la escritura en Google Ads tiene una sola puerta (`runMutate`) con lista blanca de operaciones y credencial **aparte** de la de lectura (cifrada, solo pista enmascarada), y todo apagado por defecto; aplicar negativas pide `edit` más estar en la lista de personas que pueden escribir, y lo demás `admin`. La Data Manager API solo se llama desde `lib/ads/datamanager.ts` (barrera en `tests/arquitectura-guardrails.test.ts`), con credencial propia; la consulta legal, la subida y la captura en sector sensible son de **super_admin**; el núcleo no guarda identificadores de clic y el consentimiento solo se lee de campos ocultos. Informe, avisos y lista semanal al cliente salen solo por `createClientMessage` con aprobación. Todas las acciones nuevas tienen guard y prueba en `tests/seguridad.test.ts`.
 
+- **Auditoría de seguridad de la noche del 11 dic (`docs/AUDITORIA-SEGURIDAD-11DIC.md`), arreglos [FUERA]** (rama `fix/seguridad-noche-11dic`, migración aditiva **0110** (antes 0107), sin fusionar ni desplegar; pruebas en `tests/seguridad-noche-11dic.test.ts`):
+  - **A1:** la vista previa de Automatizaciones escapa todo y solo repone las etiquetas exactas (`previewHtml`); `validateTemplate` no deja ningún «<» ni «>» suelto.
+  - **A2:** la ficha, el miembro de ClickUp, el token de ClickUp y el Telegram del dueño solo los toca el dueño o un `super_admin` (`lib/operaciones/owner-guard.ts`): se deniega, queda en `ops_request_events` (tipo `seguridad`) y avisa al dueño por `ops_notifications`. Su enlace de vinculación ya no se pinta a otros admins.
+  - **M1:** el webhook de Telegram usa siempre `BASE_URL` (ya no se escribe la dirección) y un secreto aleatorio nuevo por activación; se guarda solo su huella (`ops_telegram_config.webhook_secret_hash`, 0110). Sin huella se acepta el secreto antiguo hasta reactivar.
+  - **M2:** los clusters de SEO construyen las filas campo a campo con zod (sin `projectId` ni `clusterId` colados).
+  - **M4:** lista de leads, aviso de medición y envío de preguntas al cliente van con `forceApproval`.
+  - **M5:** `createRequest` solo acepta un `listId` numérico que esté en la caché de ClickUp.
+  - **M6:** la propuesta de ficha descarta `quitar.contactos` si quien la aplica no es admin.
+  - **M7:** el canal de correo y las herramientas marcadas `external` (errores, SERP, ficha, encargos, conocimiento) ponen `untrustedInput`; `error_detalle` y `fixBrief` etiquetan mensaje y traza como datos.
+  - **M8:** el tope por clase (`clampAutonomy`) se aplica también con «Agencia: confianza» apagada.
+  - **M9:** `scripts/rotate-encryption-key.js` cubre todos los secretos cifrados (bots de departamento, conexiones de clientes, Google Ads, integraciones de Agentes y claves de `ops_settings`); una prueba falla si aparece un `*_encrypted` o un `encrypt(` sin entrada.
+  - **M10:** `.gitignore` ignora `backups/` y `*.sql.gz` (el volcado de agosto sigue en disco: borrarlo lo decide Enric).
+  - **Bajos:** el motivo de un rechazo delegado (`dl_note`) ya no se pierde; el webhook responde 404 si la cuenta no es un UUID; `isSeoProcessKey` con `Object.hasOwn`; `/api/pruebas/run` compara bytes; `/api/errores` y las dos rutas de audio rechazan por `content-length`; sin valores de reserva de `AUTH_SECRET` fuera de `lib/auth`.
+  - **Quedan para Enric:** A3, M3 (decisión: aprobar correos con `admin` o solo el dueño), M11, M12 y el resto de [LOGIN] y Docker. El bloque Seguridad del Mapa Visual vive en `lib/auth/security-process-map.ts` (zona de Enric): no se ha tocado.
+
 ## 14. Datos y elementos de prueba (a limpiar antes de servidor)
 
 > **Paso 7:** antes del piloto se borran de la base de datos los encargos, eventos, avisos y notas de prueba anteriores (sin tocar fichas, clientes, configuración, cachés ni `ops_clickup_task_snapshots`), con recuento previo y OK de Enric. El usuario de pruebas se queda hasta antes de subir a un servidor.
@@ -3087,6 +3392,38 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
 
 ## 16. Pendientes y deuda técnica
 
+**Revisión del 10 dic 2026 (bloque F de `docs/PLAN-NOCHE-11DIC.md`, rama `fix/deuda-noche-11dic`, sin migración).**
+Se revisó la lista contra el código. Lo hecho se marca en su sitio (tachado y «Hecho», con la evidencia) y no se borra;
+lo repetido se agrupa aquí abajo.
+- **Arreglado en esta rama:**
+  - **Zona horaria de las cuentas de Google Ads en Cartera y en «Últimos 7 días» de Hoy** (deuda del 4 dic, §6.104): en
+    los «últimos N días» del periodo cada cuenta usa su propio «hoy» (`accountRanges` en `lib/ads/cartera-rules.ts`); una
+    cuenta de América ya no sale de madrugada con «falta 1 día». Pruebas puras y con base de datos.
+  - **Carga de Hoy** (deuda del 4 dic): `hoyScreenData` (`lib/ads/views.ts`) lee una vez lo común de la bandeja, la salud de
+    la cartera y las cifras de 7 días. Medido con la cuenta simulada: **40 → 24 consultas** por carga, mismo resultado
+    (`tests/ads-hoy-carga.test.ts`). `portfolioView` hace sus 11 lecturas en paralelo y el diagnóstico va en paralelo
+    con las tareas.
+  - **Prueba de restauración:** ya estaba arreglada (2-3 dic) y pasó **ok** en producción el 3 dic (lanzada por Enric; ver
+    `docs/sessions/2026-12-03-12-ads-tanda2-arquitecto.md`). La última versión del script (particiones de Search Console
+    aparte) aún no ha corrido en el servidor: la próxima pasada del cron es el 1 ene a las 04:00, o antes con
+    `bash scripts/run-restore-test.sh` (lo lanza Enric: Claude no tiene SSH). Simulado en local con una base desechable:
+    restauración sin un solo error y mismos recuentos. Nueva guarda: `tests/restore-test-script.test.ts`.
+- **Hecho según el código (marcado abajo):** negativas con un clic (`lib/ads/writes.ts`, con confirmación humana);
+  `notifyMember` en el núcleo (`lib/core/capabilities.ts`); «Reabrir» un hallazgo descartado (`reopenAdsFindingAction`);
+  pruebas de Ads aisladas del trabajador local (`tests/mocks/ads-quiet.ts`) y la de las 00:00-04:00 (`dayReady` en
+  `tests/ads-hallazgos.test.ts`); el «ID de cliente de OAuth» y «Conectar con Google» (30 nov, §6.90); la API ya probada
+  contra Google (nivel Explorer el 1 dic, sonda real del 4 dic: 75 de 77, §6.105); permisos del arnés (`.claude/settings.json`,
+  commit `5fd153c0` de Enric); cimientos (0060) y examen de prompts (0059) desplegados; Hito 1 del SEO hecho (§9).
+- **Nuevo:** `tests/ads-hallazgos.test.ts` falla también en `main` (comprobado el 10 dic a las 08:50 de Madrid, fuera de la
+  ventana de 00:00-04:00): «descarga, evalúa y encuentra los escenarios del simulado» no encuentra el «cambio ajeno» del dueño
+  de Abogados (ayer) y la prueba siguiente falla en cadena. No lo causa esta rama; queda por diagnosticar.
+- **Pendientes de Enric en Google Ads, agrupados** (salían repetidos en varias tandas de abajo): acceso Basic del token;
+  ficha de Eury (usuario de edición, Telegram vinculado, correo y zona horaria); responsable del servicio `google_ads`,
+  gestor, CPL máximo y código postal en la ficha de cada cliente; `BASE_URL` en producción (sin comprobar desde aquí);
+  copia de seguridad externa; festivos de la agencia en el horario de avisos; E2 (cola del núcleo) y E3 (guardia); OK a las
+  purgas R11; borrar `calibration` y `calibrationMarks` de `ads_settings.state` (borrar datos: su OK); encender avisos
+  y la pausa de emergencia; límites de Resend del plan.
+
 **Errores del panel (2 dic, §6.94):**
 - Tras desplegar: marcar resueltos en Errores los grupos ya arreglados; los sondeos y el desfase de versión, después de
   24-48 h sin repetirse como error.
@@ -3101,7 +3438,8 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
 - Decisiones de Enric y Eury: A/B en «Por decidir», Estado/Revisión, Visibilidad, PA-PRES-01, miga «Detalle», tanda 2.
 - Quien no puede aprobar tareas ve «Por hacer (N)» contando tareas que no le toca aprobar mientras el titular sale verde.
 - La comparación con el periodo anterior de las 7 cifras secundarias de Datos queda tras un clic (mejora apuntada).
-- `tests/ads-hallazgos.test.ts` falla de 00:00 a 04:00 de Madrid (también sin el piloto): fijar la hora en la prueba.
+- ~~`tests/ads-hallazgos.test.ts` falla de 00:00 a 04:00 de Madrid (también sin el piloto): fijar la hora en la prueba.~~
+  **Hecho:** la prueba distingue esa ventana (`dayReady`). Hoy falla por otro motivo, también en `main` (revisión del 10 dic, arriba).
 - Criterio 24.3 de la fase A (carga de la regla por ruta) sin verificar: hace falta una sesión nueva en el worktree.
 
 **Google Ads, conexión OAuth (30 nov, §6.90):**
@@ -3115,7 +3453,7 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
 
 **Google Ads, tanda 6 y lote final (29 nov, §6.88): listo para conectar.**
 - **Solo Enric, para conectar** (`docs/ads/VEREDICTO-FABLE-FINAL.md`):
-  - Google Cloud: en el proyecto con la API de Google Ads, un **ID de cliente de OAuth nuevo** («Aplicación web», pantalla de consentimiento «Interno» o publicada) y después «Conectar con Google» en Ajustes (§6.90). La cuenta de servicio queda como alternativa en «Avanzado».
+  - ~~Google Cloud: en el proyecto con la API de Google Ads, un **ID de cliente de OAuth nuevo** («Aplicación web», pantalla de consentimiento «Interno» o publicada) y después «Conectar con Google» en Ajustes (§6.90). La cuenta de servicio queda como alternativa en «Avanzado».~~ **Hecho el 30 nov** (OAuth con el correo de Enric, §6.90).
   - `BASE_URL` en producción.
   - Fichas de los clientes: gestor de Google Ads, CPL máximo y código postal.
   - Ficha de Eury: usuario con rol de edición, Telegram, correo y zona horaria.
@@ -3128,9 +3466,10 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
   - Borrar `calibration` y `calibrationMarks` de `ads_settings.state`.
 - **Antes de encender los avisos:** mirar `ads_alert_routes` en producción. Con el cambio, «Nada» calla un estadístico.
 - **Sin verificar hasta la cuenta real:**
-  - ninguna consulta se ha ejecutado contra Google;
+  - ~~ninguna consulta se ha ejecutado contra Google;~~ **Superado:** sonda real del 4 dic, 75 de 77 consultas (§6.105);
   - el cupo, los campos de la API v26, el retraso horario y todos los umbrales;
-  - si hace falta token de desarrollador o basta el proyecto (el plan y la investigación se contradicen; se ve en el paso 1).
+  - ~~si hace falta token de desarrollador o basta el proyecto~~ **Resuelto:** token con nivel Explorer desde el 1 dic
+    (`docs/ads/ACCESO-API-GOOGLE-ADS.md`); falta Basic.
 
 **Google Ads, tanda 5 (29 nov, §6.87):**
 - **Tanda 6.0, antes de la cuenta real** (`docs/ads/REVISION-FABLE-TANDA5.md`):
@@ -3154,8 +3493,9 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
   su prueba (lista en la cabecera de `lib/ads/links.ts`).
 - **Siguiente, tanda 5:** según Fable, G7 primero; luego 5A (la cuota y el profesor de subasta, con la tabla de campañas en la
   ficha) y 5C (glosario, U10, «Visto», la tarea propuesta en la tarjeta, y el dato de ayer y su tendencia).
-- **Pruebas:** `ads-hallazgos` y `ads.test` aún encienden la descarga (la necesitan). Si vuelven a fallar a ratos, la
-  solución de fondo es una base de pruebas aislada.
+- ~~**Pruebas:** `ads-hallazgos` y `ads.test` aún encienden la descarga (la necesitan). Si vuelven a fallar a ratos, la
+  solución de fondo es una base de pruebas aislada.~~ **Hecho el 3 dic:** `quietAdsTenant` (`tests/mocks/ads-quiet.ts`) aísla
+  la empresa de pruebas del trabajador local; la base de pruebas aislada sigue siendo la solución de fondo.
 
 **Google Ads, tanda 3 (29 nov, §6.85), listo para conectar la primera cuenta:**
 - **Solo Enric** (`docs/ads/REVISION-FABLE-TANDA3.md`):
@@ -3176,9 +3516,9 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
 - **Calibración:** con 2 cuentas y 90 días ninguna regla puede salir «lista» (hacen falta unos 265 días-cuenta). La
   calibración pasa a tabla propia antes de las 25 cuentas.
 - **Sin R4 (cola del núcleo, E2):** no desplegar de 06:15 a 07:00 ni de 09:15 a 12:15.
-- **Pruebas:** la base de pruebas es la de la app local, cuyo planificador corre con la imagen anterior. Varias pruebas
+- ~~**Pruebas:** la base de pruebas es la de la app local, cuyo planificador corre con la imagen anterior. Varias pruebas
   de Ads (`ads-terminos`, `ads-auditoria`, `ads-hallazgos`, `ads-diagnostico`) fallan a ratos en la batería completa y pasan
-  solas. Conviene una base de pruebas aislada.
+  solas.~~ **Hecho el 3 dic** con `quietAdsTenant` (mismo arreglo que en la tanda 4). Conviene una base de pruebas aislada.
 
 **Google Ads, tanda 2 (29 nov, §6.84):**
 - **Tras desplegar:** pasar en IA → Prompts el examen del juez de términos v2, que queda apagado hasta entonces. Comprobar
@@ -3255,7 +3595,8 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
 
 **Google Ads, paso 4 (28 nov, §6.75):**
 - ~~**La imagen no se construye**~~ **Resuelto el 29 nov** (`Dockerfile.dev`: `NODE_OPTIONS=--max-old-space-size=3072` solo en `pnpm build`, con OK de Enric; el servidor de producción necesitará lo mismo al desplegar). Era: `next build` se queda sin memoria al comprobar los tipos (`JavaScript heap out of memory`, límite de unos 1,7 GB; `tsc` completo usa ~1,6 GB, al borde ya antes de este paso). Las pruebas y la comprobación de tipos pasan dentro del contenedor (con más memoria para `tsc`). Hace falta subir la memoria de Node en la construcción (p. ej. `NODE_OPTIONS=--max-old-space-size=3072` en el paso de `pnpm build` de `Dockerfile.dev` y del servidor): **es tocar Docker, decisión de Enric** antes de fusionar o desplegar.
-- Aplicar negativas con un clic: decisión 9 de Enric (paquete C). Hasta entonces, salida para pegar y cierre por el historial.
+- ~~Aplicar negativas con un clic: decisión 9 de Enric (paquete C).~~ **Hecho** (paquete C, aprobado el 29 nov): `lib/ads/writes.ts`,
+  siempre con «Aplicar» y «Confirmar» de una persona (§6.78 y §6.90).
 - Pasar el examen de `ads_juez_terminos` (IA → Prompts) antes de usar el juez real.
 - Sin verificar en la v26: `segments.search_term_match_source`, `campaign_search_term_view`, el formato de `new_resource` de un criterio negativo en el historial (y si salen los cambios de Editor y de listas compartidas), el formato del CSV de Editor y el enlace a la cuenta; el precio de los embeddings.
 - La estadística nunca propone negativa sobre un término que convirtió (va a «vigilar»): más prudente que 5.3, que sí cortaría «1 conversión en 120 clics». Decisión para Enric.
@@ -3272,8 +3613,8 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
 - Umbrales de partida sin calibrar con las 25 cuentas reales.
 
 **Google Ads, paso 2 (28 nov, §6.73):**
-- Avisos a Eury: `notifyMember` en el núcleo (decisión de Enric). Calibrar umbrales (y α de la medición) en modo sombra antes de encender los avisos.
-- Festivos de la agencia en el horario de avisos; «Reabrir» un hallazgo descartado; silencios de la investigación aún no aplicados (tras un cambio propio, cuenta en alta, temporadas y cierres, modo ausencia).
+- ~~Avisos a Eury: `notifyMember` en el núcleo (decisión de Enric).~~ **Hecho** (`lib/core/capabilities.ts`, aditivo). Calibrar umbrales (y α de la medición) en modo sombra antes de encender los avisos.
+- Festivos de la agencia en el horario de avisos; ~~«Reabrir» un hallazgo descartado~~ (**hecho**: `reopenAdsFindingAction`); silencios de la investigación aún no aplicados (tras un cambio propio, cuenta en alta, temporadas y cierres, modo ausencia).
 - «Parada por horas» y «cuenta sin impresiones» necesitan 2 semanas de latido guardado; hasta entonces, rama diaria.
 - Gasto por grupo de anuncios (regla 2) y grupos de recursos de PMax tras la prueba de acceso.
 - Confirmar con Enric que un hallazgo vencido no reenvía Telegram (hoy solo vuelve a Hoy y Para ti).
@@ -3282,7 +3623,7 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
 - Probar la API de verdad (paquete A): las consultas GAQL están escritas contra la documentación v26 y pueden necesitar ajustes de nombres de campo (p. ej. `campaign.start_date`, las métricas por fecha de conversión, `change_event`); la primera respuesta real sustituye a las de `tests/fixtures/ads/`.
 - Grupos de recursos de Performance Max en las políticas (`ads_ad_group_policy_daily` ya admite `asset_group`): consulta tras la prueba de acceso.
 - `ads_goals`, `ads_clients` y `ads_findings` viven en Ads de forma provisional; candidatos al núcleo.
-- Avisos a Eury: necesita `notifyMember` en el núcleo (decisión de Enric).
+- ~~Avisos a Eury: necesita `notifyMember` en el núcleo (decisión de Enric).~~ **Hecho** (ver paso 2).
 - El modo simulado no sabe si está en producción: no activarlo allí.
 - La tarea del planificador «google ads» (alta horaria de los procesos y descarga de las 06:30) corre dentro del planificador de Operaciones, que solo recorre las cuentas con Telegram configurado (la misma deuda que la vigilancia SEO). En producción Kijutech lo tiene; en local hay que encolar `ads.descubrir` a mano o pulsar «Descargar ahora».
 - Del revisor de código (menores): ~~`ads_settings.state` se reescribe entero~~ (arreglado en el paso 2: se fusiona con `jsonb ||`), y la espera ante «ve más despacio» de Google no se limita al tiempo que le queda al trabajo.
@@ -3296,10 +3637,12 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
   sin presupuesto; el agente principal sin tope); tratamiento común del texto ajeno (`untrustedInput` también en herramientas
   propias, competencia y equipo delimitados, batería de inyección); candados de autonomía; quitar el `|| 'dev'` del HMAC de
   Google OAuth.
-- **Permisos (lo decide Enric):** las reglas `deny` de `curl|sh` probablemente no saltan (Claude Code evalúa cada tramo del
+- ~~**Permisos (lo decide Enric):** las reglas `deny` de `curl|sh` probablemente no saltan (Claude Code evalúa cada tramo del
   comando por separado): sustituirlas por `ask` de `Bash(sh)`, `Bash(sh *)`, `Bash(bash)` y `Bash(bash -c*)`; acotar
   `Bash(*ANTHROPIC_BASE_URL*)` a `Bash(*ANTHROPIC_BASE_URL=*)`; quitar `Edit(lib/db/schema.ts)` y `Edit(lib/db/migrations/**)`
-  de `ask` si se quiere autonomía completa en migraciones aditivas.
+  de `ask` si se quiere autonomía completa en migraciones aditivas.~~ **Hecho por Enric** (commit `5fd153c0`): `ask` de
+  `sh`/`bash`, `Bash(*ANTHROPIC_BASE_URL=*)` en `deny` y sin las dos entradas de esquema y migraciones. El párrafo de
+  `CLAUDE.md` que dice que el arnés aún pregunta al editar el esquema quedó desfasado (lo actualiza Enric).
 - **Plan de mejora (26 nov, §6.42):**
   - **Mover una propuesta de mes a mano o fijarla:** necesita una columna nueva en `seo_plan_items` (migración, con aprobación).
   - **Aprobación automática de lo que cabe:** como ajuste por proyecto, cuando Enric lo quiera.
@@ -3316,12 +3659,12 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
   - mostrar en Para ti las respuestas que dicen algo distinto de la ficha;
   - los borradores de un cuestionario que caduca se entregan en la pasada diaria, no en el momento.
 - **Cimientos de la plataforma (23 nov, §6.36):**
-  - **Despliegue:** sin desplegar, a la espera del servidor de 4 GB. Con `deploy.sh --migrate`, que hace backup, y el OK de Enric.
+  - ~~**Despliegue:** sin desplegar, a la espera del servidor de 4 GB.~~ **Desplegado el 23 nov** (`5ff3234e`, 0060).
   - **Por comprobar en producción:**
     - si Resend respeta el Message-ID propio (hilos de respuesta);
     - el volumen real de `gsc_daily` por propiedad.
   - **Trasladar a la cola:** Estrategia y Rendimiento todavía usan el planificador antiguo.
-  - **Siguiente, el Hito 1 del SEO** (`docs/DISENO-MODULO-SEO.md` §10):
+  - ~~**Siguiente, el Hito 1 del SEO**~~ **Hecho** (§9 y §6.37-§6.38; el SEO quedó cerrado en `seo-v1` el 28 nov) (`docs/DISENO-MODULO-SEO.md` §10):
     - expediente provisional;
     - reglas de auditoría sobre el rastreo, con hallazgos;
     - JSON-LD con su código;
@@ -3331,7 +3674,7 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
     - técnica e hipótesis en cada encargo.
 
 - **Verificación y barreras (22 nov, §22):**
-  - **Examen de prompts (22 nov):** migración 0059 pendiente de aplicar en producción (`deploy.sh --migrate`, OK de Enric). Ideas siguientes: añadir casos desde el panel, examen para otros prompts (`ops_email_reply`, `ops_prepare_request`) y repetir cada caso 2-3 veces para separar ruido de empeoramiento (hoy cada pasada cuesta ~0,20 $; repetir la multiplica).
+  - **Examen de prompts (22 nov):** ~~migración 0059 pendiente de aplicar en producción~~ desplegada el 22 nov (`86546d53`). Ideas siguientes: añadir casos desde el panel, examen para otros prompts (`ops_email_reply`, `ops_prepare_request`) y repetir cada caso 2-3 veces para separar ruido de empeoramiento (hoy cada pasada cuesta ~0,20 $; repetir la multiplica).
   - ~~Comprobar las pantallas tras desplegar~~ **Hecho el 22 nov** con el OK de Enric (usuarios admin/editor/lector en la cuenta de pruebas y arreglo de raíz en `lib/core/errors.ts`). Quedan fuera: las pantallas con `[id]` (la cuenta de pruebas no tiene clientes ni proyectos) y las 5 de solo `super_admin` (Usuarios, ajustes de IA, Cerebro, Arquitectura y ajustes SEO), que no se recorrerán hasta separar el rol de plataforma (S2/S3).
   - **Tokens del entorno para cualquier cuenta:** al construir las pruebas de pantallas se vio que Servidor y costes usa `DO_API_TOKEN` del entorno si la cuenta no tiene token propio, así que el `admin` de cualquier cuenta vería los costes de DigitalOcean de la plataforma (misma familia que S2/S3; hoy solo hay una cuenta real). A revisar junto a S2/S3.
   - **Excepción conocida de las barreras:** `lib/agentes/actions.ts`, `lib/estrategia/actions.ts` y `lib/rendimiento/actions.ts` importan `lib/app-wiring` (llaman a `wireApp()` para tener el registro de capacidades cargado en la acción), así que de forma indirecta cada uno carga todos los módulos. Pendiente sacar ese arranque a la capa de aplicación; mientras tanto la prueba solo admite esas tres.
@@ -3404,9 +3747,15 @@ Cada uno con su nodo en el nivel 1 del Mapa Visual:
 - **Módulo SEO definitivo** (`docs/LISTA-CERRADA-SEO.md`, 26 nov): parte 0 hecha (§6.44). Quedan, en orden: 1 técnico completo, 2 demanda y palabras, 3 contenido, 3b WordPress, 4 local completo, 5 posiciones y visibilidad, 6 autoridad, 7 medir y explicar, 8 orquestar y aprender, y migraciones de web.
 - **SEO v2** (`docs/DISENO-MODULO-SEO.md` §10): cimientos hechos (§6.36); **Hito 1** hecho: Salud técnica (§6.37), expediente, plan de mejora → encargos, intervenciones, I+D fase A y local sin Places (§6.38). Quedan reseñas y Core Web Vitals, que esperan a una clave de API de Google Cloud con Places y CrUX activados. **Hito 2** en curso (§6.39): mapa de palabras, competencia y estratega hechos; faltan el correo de 3 preguntas, las visitas desde IA y Bing. Después, hitos 2 a 4 (competencia y palabras, estratega, cerebro).
 - **Módulo Google Ads** (`lib/ads`, tablas `ads_*`, empezado el 28 nov): investigación terminada (`docs/ads/INVESTIGACION-GOOGLE-ADS.md` v3) y **diseño técnico v2** de los pasos 1 y 2 con la auditoría R5 aplicada (`docs/ads/DISENO-TECNICO-ADS.md`). **Paso 1 construido** en `feature/ads-paso1` (§6.72, migración 0084, sin fusionar): conexión de solo lectura, almacén, descarga, cobertura y MED-00. **Paso 2 construido** en la misma rama (§6.73, sin migración): hallazgos de la lista cerrada, Hoy, Cartera, Cuenta, respuestas, revisiones, objetivo provisional y avisos en modo sombra. **Paso 3 construido** en `feature/ads-paso3` (§6.74, migración 0085, sin fusionar): auditoría de higiene de entrada y vigilancia. **Paso 4 construido** en `feature/ads-paso4` (§6.75, migración 0086, sin fusionar): lote de términos, versión delgada. **Paso 5 construido** en `feature/ads-paso5` (§6.76, migración 0087, sin fusionar): lo que no se ve desde las métricas (el lead que no llega, llamadas, formulario sin envío, cierres, lanzamientos, casos de oro). Al cerrarlo tocaban las cuatro semanas de comparación con TrueClicks (decisión 24 de Enric). **Pasos 7, escrituras (paquete C), leads (paquete D) y 10/final construidos** en ramas paralelas e integrados con el paso 5 en `feature/ads-integracion` (29 nov, §6.77-§6.80, migraciones 0087 y 0089-0092, sin fusionar en `main`); falta `feature/ads-diagnostico` (0088). Siguiente: memoria de la construcción (Enric), punto de parada (medir la semana de Eury), calibrar en sombra, decidir `notifyMember` y la decisión 9 (aplicar con un clic) y, en paralelo, el paquete A de Enric (clave de la cuenta de servicio y acceso a la MCC) para pasar del modo simulado a la API real.
+- **Agencia de humanos y agentes de IA (propuesta del 9 dic, sin aprobar):** `docs/INVESTIGACION-AGENTES-MERCADO.md`. Fase 0 encender lo que ya existe (embeddings, salir del modo pruebas, Jefe de operaciones, importar ClickUp, IA de reserva, equipo dentro); fase 1 que Enric deje de ser el embudo (aprobadores delegados, decisión por defecto al vencer el plazo, clases de acción, escalera de confianza con datos, resumen matinal priorizado, verificar antes de decir «hecho»); fase 2 calidad por rúbrica y muestreo; fase 3 aprender de las correcciones y memoria; fase 4 dirigir por objetivos y presupuesto duro; fase 5 capa de cliente. Sin nodos en el mapa hasta que se apruebe una fase.
+- **Conocimiento común para agentes de fuera (futuro, decidido por Enric el 10 dic):** servidor MCP propio sobre la base de conocimiento (solo lectura y luego propuestas con aprobación humana) para que Claude Code, Codex, Cursor o un Hermes personal lean el contexto de la agencia. Aparcado porque hoy no hay consumidores de fuera (el equipo no produce con su propia IA) y la base tiene poco contenido. Se retoma cuando el equipo produzca con Claude o ChatGPT o se monte un Hermes personal. Detalle: `docs/INVESTIGACION-HERMES-CONOCIMIENTO-COMUN.md`.
 - **Deuda técnica:** ver §16 (nodo propio en el mapa con sus 4 partidas).
 
 ## 18. Cronología de la construcción
+- **11 dic, arreglos de la revisión global de la noche** (rama `fix/revision-global-noche` desde `feature/agencia-autonoma`, sin migración, sin fusionar): el tope duro de gasto ya no agota los intentos de los vídeos (vuelven a «pendiente» y la tanda se para), el motor de agentes comprueba el tope en cada vuelta, las herramientas de WordPress que traen texto de la web remota son `external` (M7), sin aviso doble al escalar una aprobación delegada, las acciones con efectos del módulo Web se niegan con el módulo apagado y los comentarios y el Mapa Visual dicen que los cambios en webs propias también piden aprobación. Ver `docs/sessions/2026-12-11-11-revision-global-noche.md`.
+- **10 dic, usabilidad: arreglos del bloque C** (rama `fix/ux-perfiles-11dic`, sin migración, sin fusionar): contraste de los colores de estado, Cartera sin desbordar, objetivos de 24 px, cambio ajeno de Ads en castellano con «anterior → nuevo», botón de Ajustes ClickUp solo para administración y cuatro arreglos baratos; el naranja de marca (H-01) espera a Enric. Ver §6.114 y `docs/sessions/2026-12-10-11-ux-perfiles-arreglos-bloque-c.md`.
+- **11 dic, simulación de un mes de agencia (bloque B)** (rama `test/simulacion-mes-agencia`, sin migración, sin fusionar): 30 días deterministas con invariantes diarias; 3 fallos del bloque A arreglados (alarmas que nunca se abrían, mecánico de calidad, aprendizaje de plazos vencidos). Ver §6.112 y `docs/SIMULACION-MES-AGENCIA.md`.
+- **10 dic, deuda técnica (bloque F)** (rama `fix/deuda-noche-11dic`, sin migración, sin desplegar): zona horaria de cada cuenta en Cartera y Hoy, carga de Hoy (40 → 24 consultas), guarda de la prueba de restauración y §16 revisada. Ver §6.111 y `docs/sessions/2026-12-10-09-deuda-tecnica-bloque-f.md`.
 - **1 dic, Product Architect, piloto de estructura, tanda 1** (rama `feature/ads-arquitecto-producto`, sin migración, sin fusionar, **sin validar en navegador**): Hoy en cuatro vistas, Resumen en Estado y Revisión, cabecera persistente de la cuenta, Datos con barra de periodo, regla PA-PRES-01 propuesta (§6.92). Ver `docs/sessions/2026-12-01-03-ads-piloto-estructura.md`.
 - **1 dic, Product Architect fase A** (rama `feature/ads-arquitecto-producto`, sin migración, sin fusionar): skill `/arquitecto-producto`, agentes `arquitecto-producto` y `auditor-ux`, regla por ruta, tres documentos de Ads y pruebas `tests/ads-ux-*` (§6.91). Ver `docs/sessions/2026-12-01-02-ads-arquitecto-producto-fase-a.md`.
 - **30 nov, Google Ads: «Conectar con Google» y bloqueo de escrituras** (rama `feature/ads-oauth`, migración 0098): OAuth propio con el correo de Enric, elección de cuentas de varias MCC, ningún cambio sin confirmación humana y la pausa automática pasa a propuesta (§6.90). Ver `docs/sessions/2026-11-30-20-ads-oauth.md`.
@@ -3537,6 +3886,8 @@ Cada uno con su nodo en el nivel 1 del Mapa Visual:
 - **4 dic, Google Ads, selector de fechas común y Cartera y Hoy con el lenguaje del panel** (rama `feature/ads-rediseno`, sin migración). Ver §6.104 y `docs/sessions/2026-12-04-10-ads-selector-fechas-cartera-hoy.md`.
 - **4 dic, Google Ads, recomendaciones de Google, canales de Máximo rendimiento y prueba de competidores** (rama `feature/ads-rediseno`, sin migración). Ver §6.105 y `docs/sessions/2026-12-04-12-ads-recomendaciones-pmax-competidores.md`.
 - **5 dic, Google Ads, sonda: consulta de competidores informativa y texto del error corregido** (rama `feature/ads-rediseno`, sin migración). Ver §6.105 y `docs/sessions/2026-12-05-23-ads-sonda-informativa.md`.
+- **11 dic, agencia autónoma, G4 y fase 2** (rama `feature/agencia-fase2`, migración aditiva 0104): tope duro de gasto de IA, juez de calidad, ficha por agente y mecánico de prompts. Ver §6.107 y `docs/sessions/2026-12-11-03-agencia-fase2.md`.
+- **9 dic, estudio de sistemas de agentes de IA** (rama `docs/investigacion-agentes-mercado`, solo documentación): comparativa con Hermes y similares hecha de madrugada con dos agentes Fable 5.2 y guardada en `docs/INVESTIGACION-AGENTES-MERCADO.md`. Ver `docs/sessions/2026-12-09-23-estudio-agentes-mercado.md`.
 - **3 dic, Google Ads, bloques 2 y 3** (rama `feature/ads-rediseno`, migración aditiva 0101). Ver §6.100 y `docs/sessions/2026-12-03-01-ads-bloques-2-3.md`.
 - **2 dic, rediseño de Google Ads, tanda 5** (rama `feature/ads-rediseno`, migración aditiva 0100): «Pregunta a la IA» en cada sección de la cuenta. Ver §6.99 y `docs/sessions/2026-12-02-22-ads-rediseno-tanda5-experto.md`.
 - **2 dic, rediseño de Google Ads, tanda 4** (rama `feature/ads-rediseno`, sin migración): salud de cada cuenta en la Cartera. Ver §6.98 y `docs/sessions/2026-12-02-19-ads-rediseno-tanda4.md`.

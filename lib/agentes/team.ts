@@ -30,6 +30,8 @@ import { reportError } from '@/lib/core/errors';
 import { embedQuery, listCategories, publishedIds, recordFeedback, submitRequest } from '@/lib/core/knowledge';
 import { addMessage, getAgent, getOrCreateConversation, OPS_HEAD_KEY } from '@/lib/agentes/store';
 import { runAgent, tidyForChannel, type ToolCallLog } from '@/lib/agentes/engine';
+import { learningContext } from '@/lib/agentes/learning/context';
+import { withLearning } from '@/lib/agentes/learning/rules';
 import { transcribe } from '@/lib/agentes/voice';
 
 export type Tier = 'ficha' | 'base' | 'casos' | 'general';
@@ -383,7 +385,9 @@ async function answerWithAgent(q: AgtTeamQuestion, jefe: AgtAgent, conversationI
   ].join('\n');
   const userText = opts.instruction ? `${context}\n\nTu propuesta anterior: «${clip(q.aiAnswer ?? '', 3000)}»\nEnric te pide este cambio: «${opts.instruction}»\nRehaz la respuesta aplicándolo y llama a responder_al_equipo.` : context;
   captures.delete(capKey(ctx));
-  const run = await runAgent({ tenantId: q.tenantId, agent: jefe, ctx, userText, extraSystem: extra, maxTokens: 6000 });
+  // Agencia, fase 3: reglas y procedimientos aprobados (sin la memoria de la agencia: habla con alguien del equipo).
+  const learned = await learningContext(q.tenantId, jefe, context, { memories: false });
+  const run = await runAgent({ tenantId: q.tenantId, agent: jefe, ctx, userText, extraSystem: withLearning(extra, learned), maxTokens: 6000 });
   const cap = captures.get(capKey(ctx));
   captures.delete(capKey(ctx));
   const cost = Number(q.costUsd ?? 0) + run.costUsd;

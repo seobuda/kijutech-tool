@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { getUser } from '@/lib/db/queries';
 import { requirePagePermission } from '@/lib/auth/permissions';
-import { AUTOMATIONS, DEF, getAutoAll, listChanges, sampleValues, renderTemplate } from '@/lib/operaciones/automations';
+import { AUTOMATIONS, DEF, getAutoAll, listChanges, renderPreview } from '@/lib/operaciones/automations';
 import { getUpcoming } from '@/lib/operaciones/upcoming';
 import { getTelegramConfig } from '@/lib/operaciones/telegram-config';
 import { getCleanupPeople } from '@/lib/operaciones/cleanup';
@@ -48,7 +48,7 @@ export default async function AutomatizacionesPage() {
             isDefault: !a.customTemplate,
             defaultText: d.template.default,
             placeholders: d.template.placeholders.map((p) => ({ name: p.name, label: p.label })),
-            preview: renderTemplate(d, a.template, sampleValues(d))
+            preview: renderPreview(d, a.template)
           }
         : null,
       customized: a.customTemplate || a.changedFields.length > 0 || (d.key !== 'watch' && !a.enabled)

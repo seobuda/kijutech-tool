@@ -2,13 +2,14 @@ import Link from 'next/link';
 import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 import { AlertTriangle, PlugZap } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { EmptyState, Skeleton } from '@/components/ui/page';
 import { getUser } from '@/lib/db/queries';
 import { getClickUpConnection } from '@/lib/operaciones/queries';
 import { ensureFresh } from '@/lib/operaciones/structure';
 import { getTeamToday } from '@/lib/operaciones/team-today';
 import { TeamGrid, type JornadaBadge } from './team-grid';
+import { ClickUpAdminAction } from '../clickup-admin-action';
+import { checkPermission } from '@/lib/auth/permissions';
 import { getCurrentDays, jornadaSettings } from '@/lib/operaciones/jornada';
 import { breakOver, fmtDuration, STATUS_ICON, STATUS_LABEL } from '@/lib/operaciones/jornada-core';
 
@@ -28,9 +29,7 @@ export default async function EquipoHoyPage() {
         title="Todavía no has conectado ClickUp"
         description="Pega tu token personal para ver las tareas de hoy de todo el equipo."
         action={
-          <Button asChild className="bg-brand text-white hover:bg-brand/90">
-            <Link href="/dashboard/operaciones/ajustes">Ir a Ajustes ClickUp</Link>
-          </Button>
+          <ClickUpAdminAction isAdmin={(await checkPermission('admin')).ok} />
         }
       />
     );

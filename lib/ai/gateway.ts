@@ -10,6 +10,7 @@ import { deepseekAdapter } from '@/lib/ai/adapters/deepseek';
 import { AIBilledError, type AIAdapter, type AIMessage, type AIResponse } from '@/lib/ai/types';
 import { reportError } from '@/lib/core/errors';
 import { currentEvalRunId } from '@/lib/ai/eval-tag';
+import { assertBudget } from '@/lib/ai/budget';
 
 const ADAPTERS: Record<string, AIAdapter> = {
   anthropic: anthropicAdapter,
@@ -298,6 +299,9 @@ export async function callAI(
   const { tenantId, projectId, function: fn, messages, preferredProvider, promptKey, maxTokens } = params;
   const timeoutMs = Math.min(900_000, Math.max(10_000, params.timeoutMs ?? CALL_TIMEOUT_MS));
   const modelFor = (provider: string, configured: string) => (params.model && provider === 'anthropic' && /^claude-[a-z0-9-]+$/.test(params.model) ? params.model : configured);
+
+  // Tope duro de gasto (G4): antes de crear el trabajo y FUERA del try, así nunca dispara la IA de reserva. Apagado: no hace nada.
+  await assertBudget(tenantId);
 
   // Si se pasa promptKey, se carga aquí únicamente para dejar constancia
   // en el job de qué prompt estaba activo en el momento de la llamada —

@@ -9,10 +9,15 @@ import path from 'node:path';
 const ROOT = path.resolve(__dirname, '..');
 const SKIP_DIRS = new Set(['node_modules', '.next', '.git', 'backups', 'tests', 'docs']);
 
+// Lo que `.dockerignore` deja fuera de la imagen y solo existe al montar el repo del PC: las copias de trabajo de los
+// subagentes (otras ramas, a medias) y el `.env` real. Sin esto, la auditoría falla al pasarla con el repo montado.
+const SKIP_PATHS = new Set(['.claude/worktrees', '.env']);
+
 function walk(dir: string, filter: (f: string) => boolean, out: string[] = []): string[] {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     if (SKIP_DIRS.has(entry.name)) continue;
     const full = path.join(dir, entry.name);
+    if (SKIP_PATHS.has(path.relative(ROOT, full).replace(/\\/g, '/'))) continue;
     if (entry.isDirectory()) walk(full, filter, out);
     else if (filter(full)) out.push(full);
   }
@@ -196,5 +201,12 @@ describe('política de borrados (S7)', () => {
     expect(start).toBeGreaterThan(-1);
     const body = src.slice(start, start + 400);
     expect(body).toContain(`requirePermission('${level}')`);
+  });
+  // M6 (auditoría de seguridad, 11 dic): la propuesta de ficha («Rellenar con IA») tampoco deja a un editor quitar
+  // contactos. La prueba de comportamiento está en tests/seguridad-noche-11dic.test.ts.
+  it('applyClientProposal descarta quitar.contactos si no es admin', () => {
+    const src = read(path.join(ROOT, 'lib/operaciones/client-actions.ts'));
+    const start = src.indexOf('export async function applyClientProposal(');
+    expect(src.slice(start, start + 900)).toMatch(/withContract \? input : withoutContactRemovals\(input\)/);
   });
 });

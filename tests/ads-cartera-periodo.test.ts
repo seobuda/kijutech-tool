@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { accountMovers, accountPeriods, carteraFigures, currencyKey, currencyTotals, dailySeries, healthSummary, paceState, paceSummary, periodShort, type CarteraDailyRow, type CarteraRange } from '@/lib/ads/cartera-rules';
+import { accountMovers, accountPeriods, accountRanges, carteraFigures, rangeSpan, currencyKey, currencyTotals, dailySeries, healthSummary, paceState, paceSummary, periodShort, type CarteraDailyRow, type CarteraRange } from '@/lib/ads/cartera-rules';
 import { daysOf, parsePeriod } from '@/lib/ads/datos';
 import { carteraFromQuery, CARTERA_SORT_KEYS } from '@/lib/ads/hoy-cartera';
 import { periodParams } from '@/lib/ads/periodo';
@@ -236,6 +236,64 @@ describe('Ads · cartera en un periodo · reglas puras', () => {
     expect(periodShort(parsePeriod({ desde: '2026-11-03', hasta: '2026-11-09' }, TODAY))).toBe('3 nov → 9 nov');
     for (const k of ['spent', 'cpl', 'conv7', 'pace', 'health', 'impr', 'clicks', 'ctr', 'cpc']) expect(CARTERA_SORT_KEYS as readonly string[]).toContain(k);
     expect(carteraFromQuery(new URLSearchParams('o=ctr')).sort).toEqual({ key: 'ctr', dir: -1 });
+  });
+});
+
+// Deuda del 4 dic (arreglada el 10 dic 2026): la Cartera calculaba el periodo con el «hoy» de Madrid para todas las cuentas.
+// Una cuenta de una zona por detrás (América), de madrugada en Madrid, salía con «falta 1 día» (su ayer de Madrid es su
+// hoy, en curso) y dejaba sin comparar el total de su moneda.
+describe('Ads · cartera en un periodo · zona horaria de cada cuenta', () => {
+  // 04:00 del 5 dic en Madrid = 23:00 del 4 dic en Santo Domingo: para la agencia ya cerró el 4; para la cuenta, aún no.
+  const MADRID = '2026-12-05';
+  const SD = '2026-12-04';
+  const agency = parsePeriod({ p: '7' }, MADRID);
+  const range: CarteraRange = { from: agency.from, to: agency.to, prevFrom: agency.prevFrom, prevTo: agency.prevTo, days: agency.days };
+  // Cuenta S (Santo Domingo): datos y cobertura completa hasta su ayer (3 dic); el 4 dic está en curso (sin cobertura).
+  const sDays = daysOf('2026-11-20', '2026-12-03');
+  const sRows = [...sDays.map((day) => d('S', day, 10, 100, 5, 1)), d('S', '2026-12-04', 3, 30, 1, 0)];
+  const covered = new Map([['S', new Set(sDays)]]);
+
+  it('sin arreglo (periodo común): la cuenta de América sale con 1 día que falta y su moneda sin comparar', () => {
+    const fig = carteraFigures([{ id: 'S', currency: 'USD' }], sRows, covered, range);
+    expect(fig.periods.S.gapCur).toBe(1);
+    expect(fig.totals[0].gap).toBe(true);
+  });
+
+  it('accountRanges: en las opciones rápidas cada cuenta usa la misma opción con su «hoy»; solo las que cambian', () => {
+    const ranges = accountRanges('7', MADRID, new Map([['S', SD], ['M', MADRID]]));
+    expect([...ranges.keys()]).toEqual(['S']);
+    expect(ranges.get('S')).toEqual({ from: '2026-11-27', to: '2026-12-03', prevFrom: '2026-11-20', prevTo: '2026-11-26', days: 7 });
+    // Meses naturales: el mismo mes para todas (el 1 de mes de madrugada la cuenta no salta a octubre bajo el rótulo
+    // «Mes pasado»; su día en curso sale como tal).
+    expect(accountRanges('mes', '2026-12-01', new Map([['S', '2026-11-30']])).size).toBe(0);
+    expect(accountRanges('mes_pasado', '2026-12-01', new Map([['S', '2026-11-30']])).size).toBe(0);
+    expect(accountRanges('30', MADRID, new Map([['S', SD]])).get('S')).toMatchObject({ from: '2026-11-04', to: '2026-12-03', days: 30 });
+    // Una zona por delante (Asia) también usa su propio «hoy».
+    expect(accountRanges('7', MADRID, new Map([['T', '2026-12-06']])).get('T')).toMatchObject({ from: '2026-11-29', to: '2026-12-05' });
+    // Con fechas a mano mandan las fechas para todas: no hay periodo propio.
+    expect(accountRanges('custom', MADRID, new Map([['S', SD]])).size).toBe(0);
+    expect(accountRanges(undefined, MADRID, new Map([['S', SD]])).size).toBe(0);
+  });
+
+  it('con su periodo propio: sin días que falten, cifras de sus 7 días cerrados y la moneda se compara', () => {
+    const ranges = accountRanges('7', MADRID, new Map([['S', SD]]));
+    const fig = carteraFigures([{ id: 'S', currency: 'USD' }], sRows, covered, range, ranges);
+    expect(fig.periods.S).toMatchObject({ gapCur: 0, gapPrev: 0 });
+    // 7 días × 10 (el día en curso, 3, no entra) y los 7 anteriores.
+    expect(fig.periods.S.cur).toMatchObject({ cost: 70, conversions: 7 });
+    expect(fig.periods.S.prev).toMatchObject({ cost: 70, conversions: 7 });
+    expect(fig.totals[0]).toMatchObject({ gap: false, gapAccounts: 0 });
+    // La serie no suma el día en curso de la cuenta: ese punto se queda vacío (ni con ni sin ella).
+    expect(fig.totals[0].series.find((x) => x.day === '2026-12-04')?.m).toBeNull();
+    expect(fig.totals[0].series.find((x) => x.day === '2026-12-03')?.m).toMatchObject({ cost: 10 });
+  });
+
+  it('las cuentas de Madrid no cambian y la consulta cubre los periodos de todas', () => {
+    const ranges = accountRanges('7', MADRID, new Map([['S', SD]]));
+    const a = accountPeriods(['A'], ROWS, COVERED, RANGE, ranges);
+    expect(a.A).toEqual(accountPeriods(['A'], ROWS, COVERED, RANGE).A);
+    expect(rangeSpan(range, ranges)).toEqual({ from: '2026-11-20', to: '2026-12-04' });
+    expect(rangeSpan(range)).toEqual({ from: range.prevFrom, to: range.to });
   });
 });
 
@@ -465,8 +523,12 @@ describe('Ads · Cartera y Hoy · las páginas y la carga (código fuente)', () 
     expect(page).not.toContain('PeriodPicker');
     expect(page).toContain("requirePagePermission('view')");
     expect(page).toContain('<HoyFranja');
-    expect(page).toMatch(/portfolioView\(user\.tenantId\)\.catch\(/);
-    expect(page).toMatch(/carteraPeriod\(user\.tenantId, carteraPeriodOf\(\{ p: '7' \}\)\)\.catch\(/);
+    // 10 dic 2026: la página pide las tres cosas con `hoyScreenData` (lecturas comunes compartidas), en paralelo con los
+    // permisos; dentro, la salud y las cifras de 7 días siguen aisladas con su `.catch`.
+    expect(page).toContain('hoyScreenData(user.tenantId)');
+    const views = read('lib', 'ads', 'views.ts');
+    expect(views).toMatch(/portfolioView\(tenantId, now, undefined, base\)\.catch\(/);
+    expect(views).toMatch(/carteraPeriod\(tenantId, carteraPeriodOf\(\{ p: '7' \}, now\)[\s\S]*?\.catch\(/);
     // Lo de siempre sigue: las cuatro vistas, «Solo lo mío», la bandeja y el glosario.
     for (const piece of ['<ViewTabs tabs={tabs} active={vista} label="Vistas de Hoy" />', 'Solo lo mío', '<BandejaIndex', 'Palabras de esta pantalla']) expect(page).toContain(piece);
   });

@@ -786,3 +786,20 @@ export async function getTaskAttachments(token: string, taskId: string): Promise
   const t = await cu<{ attachments?: { title?: string; url?: string; extension?: string }[] }>(token, `/task/${taskId}`);
   return (t.attachments ?? []).filter((a) => a.url).map((a) => ({ title: a.title || `Adjunto${a.extension ? ` (${a.extension})` : ''}`, url: String(a.url) }));
 }
+
+export type TaskFile = { title: string; url: string; extension: string; mimeType: string; bytes: number | null };
+
+/**
+ * Adjuntos de una tarea con su tipo y tamaño (1 petición, con el contador). Para «vídeo → borrador de conocimiento»: la
+ * URL que devuelve ClickUp lleva el token firmado (da acceso y caduca), así que solo se usa para descargar al momento y
+ * nunca se guarda ni se registra.
+ */
+export async function getTaskFiles(token: string, taskId: string): Promise<TaskFile[]> {
+  const t = await cu<{ attachments?: { title?: string; url?: string; extension?: string; mimetype?: string; size?: number | string }[] }>(token, `/task/${encodeURIComponent(taskId)}`);
+  return (t.attachments ?? [])
+    .filter((a) => a.url)
+    .map((a) => {
+      const size = Number(a.size);
+      return { title: a.title || 'Adjunto', url: String(a.url), extension: String(a.extension ?? '').toLowerCase(), mimeType: String(a.mimetype ?? '').toLowerCase(), bytes: Number.isFinite(size) && size > 0 ? size : null };
+    });
+}

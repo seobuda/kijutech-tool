@@ -715,6 +715,55 @@
       "when": 1799920000000,
       "tag": "0101_ads_segmento_diario",
       "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1799940000000,
+      "tag": "0103_agencia_fase1",
+      "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1799950000000,
+      "tag": "0104_agencia_fase2",
+      "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1799960000000,
+      "tag": "0105_agencia_fase3",
+      "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1799970000000,
+      "tag": "0106_agencia_fase4",
+      "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1799990000000,
+      "tag": "0108_kb_videos",
+      "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "7",
+      "when": 1800000000000,
+      "tag": "0109_web_agente",
+      "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1800010000000,
+      "tag": "0110_seguridad_webhook_telegram",
+      "breakpoints": true
     }
   ]
 }

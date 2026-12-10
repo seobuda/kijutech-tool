@@ -4,8 +4,7 @@ import { Button } from '@/components/ui/button';
 import { EmptyState, PageContainer } from '@/components/ui/page';
 import { PageHeader } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
-import { portfolioView, todayView } from '@/lib/ads/views';
-import { carteraPeriod, carteraPeriodOf } from '@/lib/ads/cartera-periodo';
+import { hoyScreenData } from '@/lib/ads/views';
 import { healthSummary } from '@/lib/ads/cartera-rules';
 import { shadowBadge } from '@/lib/ads/diagnosis-views';
 import { HACER_BANDS, hoyTabCounts, technicalAccountCount, TODAY_BAND_LABEL, todayCounts, todayHeadline, type TodayBand } from '@/lib/ads/hoy-cartera';
@@ -35,19 +34,12 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
   const sp = (await searchParams) ?? {};
   // Franja de hoy (4 dic 2026): la salud de la cartera y las cifras de los últimos 7 días cerrados (la misma consulta
   // agrupada que la Cartera) se piden EN PARALELO con la bandeja y cada una aislada: si fallan, su tarjeta lo dice y el
-  // resto de la página sigue.
-  const [full, isAdmin, canEdit, portfolio, week] = await Promise.all([
-    todayView(user.tenantId),
+  // resto de la página sigue. Desde el 10 dic las tres comparten las lecturas comunes (`hoyScreenData`: ajustes, cobertura,
+  // cuentas, hallazgos y pasadas de las reglas se leen una vez, no tres).
+  const [{ full, portfolio, week }, isAdmin, canEdit] = await Promise.all([
+    hoyScreenData(user.tenantId),
     checkPermission('admin').then((r) => r.ok),
-    checkPermission('edit').then((r) => r.ok),
-    portfolioView(user.tenantId).catch((e) => {
-      console.error('[ads] Hoy: salud de la cartera', e instanceof Error ? e.message : e);
-      return null;
-    }),
-    carteraPeriod(user.tenantId, carteraPeriodOf({ p: '7' })).catch((e) => {
-      console.error('[ads] Hoy: cifras de 7 días', e instanceof Error ? e.message : e);
-      return null;
-    })
+    checkPermission('edit').then((r) => r.ok)
   ]);
   const vista = parseVista(HOY_VISTAS, sp.vista, { isAdmin });
   // --- Avisos y tareas (29 nov 2026): filtro «lo mío» (los hallazgos cuyo aviso te toca) y «Tareas por aprobar».
@@ -57,11 +49,15 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
   const view = mine ? filterTodayView(full, mine.ids) : full;
   // Las tareas se piden en todas las vistas (es una consulta pequeña): el titular y el recuento de «Por hacer» tienen que
   // decir lo mismo en las cuatro (CA2). Decisión del ejecutor, a reevaluar por Fable (el diseño las pedía solo en «Por hacer»).
-  const [proposals, canApprove] = await Promise.all([tasksTodayView(user.tenantId), canEdit ? canApproveAdsTasks(user) : Promise.resolve(false)]);
+  // Paso 6: diagnóstico de caídas en sombra (lo que habría avisado y lo que te falta puntuar). Desde el 10 dic va en
+  // paralelo con las tareas (antes, detrás).
+  const [proposals, canApprove, diag] = await Promise.all([
+    tasksTodayView(user.tenantId),
+    canEdit ? canApproveAdsTasks(user) : Promise.resolve(false),
+    shadowBadge(user.tenantId, user.id).catch(() => null)
+  ]);
   // --- fin Avisos y tareas
   const { coverage, accounts, changes } = view;
-  // Paso 6: diagnóstico de caídas en sombra (lo que habría avisado y lo que te falta puntuar).
-  const diag = await shadowBadge(user.tenantId, user.id).catch(() => null);
   // B1 (Fable, tanda 4): con «Solo lo mío» las tareas por aprobar (que son de todos) no cuentan ni se pintan.
   const counts = todayCounts(view, mine ? 0 : proposals.length);
   const headline = todayHeadline(counts, { checked: coverage.checked, total: coverage.total, evaluated: Boolean(view.evaluatedAt), mine: Boolean(mine), blindRules: view.unchecked.accounts, canApprove });

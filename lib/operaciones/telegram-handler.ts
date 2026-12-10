@@ -48,6 +48,8 @@ import { handleJornadaCallback, handleJornadaCommand, handleJornadaPending, JORN
 import { handleTiemposCallback, handleTiemposPending } from '@/lib/operaciones/tiempos-bot';
 import { handleAutopilotCallback } from '@/lib/operaciones/autopilot';
 import { AGENT_TOOL_CALLBACK_RE, decideAgentTool } from '@/lib/operaciones/agent-capabilities';
+import { addRejectionNote, REJECT_REASON_PROMPT, wantsRejectReason } from '@/lib/operaciones/decision-notes';
+import { handleApprovalCallback, rejectWithNote } from '@/lib/operaciones/approvals';
 import { dispatchInbound, MODULE_BUTTON_RE, moduleButtons, taskAnswerHandler } from '@/lib/core/capabilities';
 import { TASK_QUESTION_CALLBACK_RE } from '@/lib/operaciones/work-source';
 
@@ -247,8 +249,8 @@ const OPEN_WORK = ['asignado', 'en_curso', 'devuelto', 'bloqueado'];
 async function setPending(
   tenantId: string,
   chatId: number,
-  kind: 'done_note' | 'done_review' | 'block_question' | 'return_reason' | 'owner_reply' | 'suggestion' | 'agent_correct' | `mq:${string}` | `x:${string}`,
-  ids: { requestId?: string; blockerId?: string; agentActionId?: string }
+  kind: 'done_note' | 'done_review' | 'block_question' | 'return_reason' | 'owner_reply' | 'suggestion' | 'agent_correct' | 'dl_note' | 'reject_note' | `mq:${string}` | `x:${string}`,
+  ids: { requestId?: string; blockerId?: string; agentActionId?: string; approvalAssignmentId?: string }
 ) {
   const row = {
     tenantId,
@@ -256,6 +258,7 @@ async function setPending(
     requestId: ids.requestId ?? null,
     blockerId: ids.blockerId ?? null,
     agentActionId: ids.agentActionId ?? null,
+    approvalAssignmentId: ids.approvalAssignmentId ?? null,
     expiresAt: new Date(Date.now() + num(await getAuto(tenantId, 'delivery'), 'pendingMinutes') * 60_000),
     createdAt: new Date()
   };
@@ -396,6 +399,15 @@ async function handlePending(
     return void (await reply(token, chatId, await handleCleanupDateReply(tenantId, token, member, chatId, p.cleanupItemId, text)));
   }
 
+  // Agencia, fase 1: motivo del rechazo de una aprobación delegada («📝 Con motivo»). El servidor vuelve a comprobar quién es.
+  // Bajo de la auditoría de seguridad del 11 dic: va ANTES del corte del dueño; si no, el motivo de un aprobador delegado
+  // (que no es el dueño) se perdía en silencio.
+  if (p.kind === 'dl_note' && p.approvalAssignmentId) {
+    if (!text) return void (await reply(token, chatId, 'Escribe el motivo.'));
+    const res = await rejectWithNote(tenantId, p.approvalAssignmentId, text, { clickupUserId: member.clickupUserId, username: member.username }, isOwner);
+    return void (await reply(token, chatId, res));
+  }
+
   // Lo que sigue solo lo hace el dueño.
   if (!isOwner) return;
 
@@ -412,6 +424,13 @@ async function handlePending(
     if (!blocker || !text) return void (await reply(token, chatId, 'Escribe tu respuesta.'));
     const res = await ownerAnswerBlocker(blocker, actorOf(member), text);
     await reply(token, chatId, res.ok ? '💬 Enviado. La persona recibe tu respuesta y queda como comentario en ClickUp.' : res.reason);
+  }
+
+  // Agencia, fase 3: motivo (opcional) de un descarte de at:no / ag:no, para que los agentes aprendan.
+  if (p.kind === 'reject_note' && p.agentActionId) {
+    if (!text) return void (await reply(token, chatId, 'Escribe el motivo (o /cancelar).'));
+    const res = await addRejectionNote(tenantId, p.agentActionId, text, member.username);
+    return void (await reply(token, chatId, res.message));
   }
 
   // Motor de acciones: Enric corrige la respuesta de correo propuesta por el agente.
@@ -696,6 +715,16 @@ async function handleCallback(tenantId: string, token: string, cb: TgCallbackQue
     if (r.reply) await reply(token, chatId, r.reply);
     return void (await answer(r.answer, r.alert));
   }
+  // Agencia, fase 1: aprobaciones delegadas (dl:ok|no|nota|esc:<asignación>). Solo el asignado o el dueño (lo comprueba
+  // handleApprovalCallback, nunca el botón).
+  if (cb.data?.startsWith('dl:')) {
+    const owner = await getOwnerMember(tenantId);
+    const r = await handleApprovalCallback(tenantId, cb.data, { clickupUserId: presser.clickupUserId, username: presser.username }, owner?.id === presser.id);
+    if (r.closeKeyboard) await tg(token, 'editMessageReplyMarkup', { chat_id: chatId, message_id: messageId, reply_markup: { inline_keyboard: [] } }).catch(() => undefined);
+    if (r.awaitNote) await setPending(tenantId, chatId, 'dl_note', { approvalAssignmentId: r.awaitNote });
+    if (r.reply) await reply(token, chatId, r.reply);
+    return void (await answer(r.answer, r.alert));
+  }
   // Piloto automático (ap:…): «Mover a mañana» del parte y «Pasar a autónomo» (solo el dueño).
   if (cb.data?.startsWith('ap:')) return handleAutopilotCallback(tenantId, cb, presser, answer);
   // Propuestas de un agente desde la conversación (at:ok / at:no): solo el dueño.
@@ -706,6 +735,11 @@ async function handleCallback(tenantId: string, token: string, cb: TgCallbackQue
     const r = await decideAgentTool(tenantId, at[2], at[1] === 'ok', presser.username);
     await tg(token, 'editMessageReplyMarkup', { chat_id: chatId, message_id: messageId, reply_markup: { inline_keyboard: [] } }).catch(() => undefined);
     if (r.line) await reply(token, chatId, escapeHtml(r.line));
+    // Agencia, fase 3 (M9): motivo opcional del descarte, solo con «Agencia: aprender» encendida.
+    if (at[1] === 'no' && r.line && (await wantsRejectReason(tenantId))) {
+      await setPending(tenantId, chatId, 'reject_note', { agentActionId: at[2] });
+      await reply(token, chatId, REJECT_REASON_PROMPT);
+    }
     await logEvent(tenantId, { actor: { clickupUserId: presser.clickupUserId, name: presser.username }, type: 'autonomia', payload: { kind: 'agent_tool', decision: at[1], actionId: at[2] } });
     return void (await answer(r.answer));
   }
@@ -764,6 +798,11 @@ async function handleCallback(tenantId: string, token: string, cb: TgCallbackQue
           ? await approveBlockerProposal(tenantId, action.id, actor, 'telegram')
           : await rejectBlockerProposal(tenantId, action.id, actor, 'telegram');
     if (res.ok) await closeButtons(token, chatId, messageId);
+    // Agencia, fase 3 (M9): motivo opcional al descartar una respuesta de correo, solo con «Agencia: aprender» encendida.
+    if (res.ok && ag[2] === 'no' && action.kind === 'email_reply' && (await wantsRejectReason(tenantId))) {
+      await setPending(tenantId, chatId, 'reject_note', { agentActionId: action.id });
+      await reply(token, chatId, REJECT_REASON_PROMPT);
+    }
     const created = res.ok && 'created' in res && res.created ? ` y ${res.created} encargo(s) creado(s) en ClickUp` : '';
     return void (await answer(res.ok ? (ag[2] === 'no' ? 'Propuesta descartada' : `✅ Enviada${created}`) : res.reason, !res.ok));
   }

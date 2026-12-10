@@ -31,6 +31,7 @@ import {
   BarChart3,
   Compass,
   Megaphone,
+  Globe,
   NotebookText,
   Circle,
   ArrowLeft,
@@ -67,6 +68,7 @@ const ICONS: Record<string, LucideIcon> = {
   BarChart3,
   Compass,
   Megaphone,
+  Globe,
   NotebookText,
   Circle,
 };

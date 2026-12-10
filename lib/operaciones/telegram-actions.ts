@@ -13,7 +13,8 @@ import {
   ensureTelegramMembers,
   getTelegramConfig,
   newLinkCode,
-  webhookSecret
+  newWebhookSecret,
+  webhookUrlFor
 } from '@/lib/operaciones/telegram-config';
 import {
   enqueueTestNotification,
@@ -21,6 +22,8 @@ import {
   sendDailySummariesNow
 } from '@/lib/operaciones/notifications';
 import { publicError } from '@/lib/errors';
+import { logEvent } from '@/lib/operaciones/events';
+import { guardOwnerOp, ownerClickupId } from '@/lib/operaciones/owner-guard';
 
 type Ok<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -165,6 +168,11 @@ export async function saveMemberSettings(input: {
 export async function regenerateLinkCode(clickupUserId: string): Promise<Ok> {
   try {
     const user = await requireUser('admin');
+    // A2 (auditoría 11 dic): con el enlace del dueño, otro admin vincularía SU chat como si fuera el dueño.
+    if (clickupUserId === (await ownerClickupId(user.tenantId))) {
+      const denied = await guardOwnerOp(user, 'telegram_enlace', { clickupUserId });
+      if (denied) return { ok: false, error: denied };
+    }
     await db
       .update(opsTelegramMembers)
       .set({ linkCode: newLinkCode(), updatedAt: new Date() })
@@ -184,6 +192,10 @@ export async function regenerateLinkCode(clickupUserId: string): Promise<Ok> {
 export async function unlinkMember(clickupUserId: string): Promise<Ok> {
   try {
     const user = await requireUser('admin');
+    if (clickupUserId === (await ownerClickupId(user.tenantId))) {
+      const denied = await guardOwnerOp(user, 'telegram_desvincular', { clickupUserId });
+      if (denied) return { ok: false, error: denied };
+    }
     await db
       .update(opsTelegramMembers)
       .set({ telegramChatId: null, telegramUsername: null, linkedAt: null, updatedAt: new Date() })
@@ -236,26 +248,29 @@ export async function retryFailedNotification(id: string): Promise<Ok> {
 
 // --- Webhook (para cuando la aplicación esté en un servidor con URL pública) -----------
 
-export async function activateWebhook(publicBaseUrl: string): Promise<Ok> {
+// M1 (auditoría 11 dic): la dirección ya no se recibe del navegador (se ignora cualquier argumento): sale de BASE_URL.
+// El secreto es aleatorio y nuevo en cada activación; se guarda solo su huella. Reactivar = rotar el secreto.
+export async function activateWebhook(): Promise<Ok> {
   try {
     const user = await requireUser('admin');
     const cfg = await getTelegramConfig(user.tenantId);
     if (!cfg) return { ok: false, error: 'Primero guarda el token del bot' };
 
-    const base = publicBaseUrl.trim().replace(/\/+$/, '');
-    if (!/^https:\/\/[^\s/]+/.test(base)) {
-      return { ok: false, error: 'Telegram solo admite URLs https públicas (en local no se puede usar webhook)' };
+    const url = webhookUrlFor(process.env.BASE_URL, user.tenantId);
+    if (!url) {
+      return { ok: false, error: 'El webhook solo funciona en el servidor (dirección https pública en BASE_URL); en local se usa la consulta periódica' };
     }
-    const url = `${base}/api/telegram/webhook?t=${user.tenantId}`;
+    const { secret, hash } = newWebhookSecret();
     await tg(decodeBotToken(cfg), 'setWebhook', {
       url,
-      secret_token: webhookSecret(user.tenantId),
+      secret_token: secret,
       allowed_updates: ['message', 'callback_query']
     });
     await db
       .update(opsTelegramConfig)
-      .set({ receiveMode: 'webhook', webhookUrl: url, lastError: null, lastErrorAt: null, updatedAt: new Date() })
+      .set({ receiveMode: 'webhook', webhookUrl: url, webhookSecretHash: hash, lastError: null, lastErrorAt: null, updatedAt: new Date() })
       .where(eq(opsTelegramConfig.tenantId, user.tenantId));
+    await logEvent(user.tenantId, { type: 'seguridad', actor: { clickupUserId: null, name: user.name || user.email }, payload: { accion: 'webhook_activado', userId: user.id, url } });
     refresh();
     return { ok: true };
   } catch (e) {

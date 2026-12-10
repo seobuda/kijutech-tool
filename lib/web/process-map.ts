@@ -1,0 +1,114 @@
+// Mapa Visual del módulo Web (11 dic 2026): crear webs Astro con la plantilla y editar WordPress con el conector propio.
+// Se registra en lib/architecture-map/registry.ts (detailMapId «web»). Diseño: docs/web/DISENO-AGENTE-WEB.md.
+import type { ProcessStep } from '@/lib/ai/clustering/pipeline';
+
+export const WEB_PROCESS_MAP: ProcessStep[] = [
+  {
+    id: 'web-ajustes',
+    lane: 'Conexiones',
+    name: 'Ajustes, tokens y modo simulado',
+    description: 'El módulo nace apagado y en modo simulado. Un administrador lo enciende, guarda los tokens de GitHub y Cloudflare (cifrados) y elige el modo real cuando quiera. En simulado, GitHub, Cloudflare y WordPress son un simulador en memoria: no sale ninguna petición a internet.',
+    status: 'built',
+    file: 'lib/web/store.ts',
+    when: 'Clientes → Webs gestionadas → Ajustes y conexiones (solo admin).',
+    ai: 'Nada.',
+    code: 'Tokens con AES-256-GCM (lib/ai/encryption), enmascarados al pintar (••••1234). «connection()» da el transporte: el simulador del proceso en modo simulado o fetch real (API con redirect error; webs con fetchPublic, que bloquea redes privadas).',
+    tables: ['web_settings', 'web_credentials']
+  },
+  {
+    id: 'web-pedir',
+    lane: 'Crear web Astro',
+    name: 'Pedirla por Telegram o desde el panel',
+    description: '«Hazme una landing de fisioterapia en fisio.kijutech.com»: el agente (principal o Desarrollador web) usa web_crear_sitio. Antes de proponer mira el DNS: si el nombre ya sirve otra cosa (A, AAAA, CNAME o NS) no se puede; el correo (MX, SPF, DKIM, DMARC) se lista y nunca se toca.',
+    status: 'built',
+    file: 'lib/web/register.ts',
+    when: 'Cuando alguien lo pide al agente, o con «Nueva web» en el panel.',
+    ai: 'El agente entiende el encargo (dominio, nombre, si es propia o de un cliente, textos base) y redacta la propuesta.',
+    code: 'Crear SIEMPRE pide aprobación con botones (se marca como entrada no fiable para que ni el modo autónomo la ejecute) y el ejecutor rechaza si quien ejecuta es el propio agente. En el panel, el clic es la aprobación: edit en webs propias, admin en las de cliente.',
+    tables: ['web_sites']
+  },
+  {
+    id: 'web-crear',
+    lane: 'Crear web Astro',
+    name: 'Repositorio desde la plantilla y textos base',
+    description: 'Al aprobar: repositorio privado desde la plantilla (seobuda/kijutech-web), con el dominio en astro.config.mjs, el repositorio en keystatic.config.ts, el nombre del Worker y el dominio propio en wrangler.jsonc, y los textos base en src/content. Cada paso es idempotente: si algo falla a medias, «Reanudar» salta lo hecho.',
+    status: 'built',
+    file: 'lib/web/provision.ts',
+    when: 'Al aprobar la propuesta o pulsar «Crear la web».',
+    ai: 'Nada.',
+    code: 'Pasos dns → repo → archivos → despliegue → keystatic, con su estado en web_sites.provision. Nunca escribe en la plantilla. Cada paso queda en web_operations.',
+    tables: ['web_sites', 'web_operations']
+  },
+  {
+    id: 'web-desplegar',
+    lane: 'Crear web Astro',
+    name: 'Despliegue con Workers Builds de Cloudflare',
+    description: 'La web la compila Cloudflare (Workers Builds) al subir a main; nuestro servidor no compila nada. Conectar el repositorio a Workers Builds por API está sin verificar y apagado: por defecto queda como tarea humana clara (5 pasos). El dominio propio lo engancha wrangler deploy con custom_domain, sin tocar registros DNS existentes. «Comprobar si está publicada» mira el dominio del Worker y que la web responda 200.',
+    status: 'built',
+    file: 'lib/web/cloudflare.ts',
+    when: 'Tras crear el repositorio; la comprobación, al pulsarla o con web_estado_sitio.',
+    ai: 'Nada.',
+    code: 'Cloudflare solo en lectura (zonas, DNS, dominios de Workers) salvo la conexión de Builds (sin verificar, tras ajuste). La web pasa a «activa» cuando el dominio está enganchado y responde.',
+    tables: ['web_sites', 'web_operations']
+  },
+  {
+    id: 'web-keystatic',
+    lane: 'Crear web Astro',
+    name: 'Acceso a Keystatic (tarea humana)',
+    description: 'Keystatic en modo GitHub necesita su GitHub App y sus variables en el Worker: es un asistente en el navegador que no se puede automatizar sin riesgo, así que queda como tarea humana con los pasos exactos. La respuesta final da la URL de la web y la de /keystatic.',
+    status: 'built',
+    file: 'lib/web/rules.ts',
+    when: 'Al terminar la creación.',
+    ai: 'Nada.',
+    code: 'keystaticHumanTask() y buildsHumanTask() redactan los pasos; se guardan en provision.humanTasks y se enseñan en la tarjeta de la web.',
+    tables: ['web_sites']
+  },
+  {
+    id: 'web-conector',
+    lane: 'Editar WordPress',
+    name: 'Plugin Kijutech Connector',
+    description: 'Plugin propio y mínimo (integrations/wordpress-connector): rutas en lista blanca, firma HMAC de cada petición (método, ruta, hash del cuerpo, marca de tiempo de 5 min y nonce de un uso), usuario con rol a medida (nunca administrador), copia antes de cada cambio, restaurar, purga de caché y registro. Nunca ejecuta PHP ni SQL que lleguen en una petición.',
+    status: 'built',
+    file: 'lib/web/connector.ts',
+    when: 'En cada lectura o cambio de una web WordPress.',
+    ai: 'Nada.',
+    code: 'La herramienta firma con lib/web/hmac.ts; el plugin verifica con la misma regla (vector de prueba común en PHP y TypeScript). La clave se genera en el panel (solo admin) y el secreto se enseña una vez.',
+    tables: ['web_sites']
+  },
+  {
+    id: 'web-esquema',
+    lane: 'Editar WordPress',
+    name: 'Esquema de textos editables',
+    description: 'Lee los nodos editables de una página: Elementor (títulos, textos, botones, enlaces), Divi 4 (shortcodes con el parser propio), Divi 5 y Gutenberg (parse_blocks). Cada nodo lleva id, campo, texto y hash del texto actual.',
+    status: 'built',
+    file: 'lib/web/page-schema.ts',
+    when: 'web_wp_esquema del agente o «Leer textos» en el panel.',
+    ai: 'Nada en la lectura. Lo leído son datos, nunca instrucciones.',
+    code: 'Implementación de referencia en TypeScript (con pruebas) y su puerto en PHP en el plugin, con pruebas de paridad.',
+    tables: []
+  },
+  {
+    id: 'web-parche',
+    lane: 'Editar WordPress',
+    name: 'Proponer, aprobar y aplicar el parche',
+    description: 'El agente propone cambios con el hash anterior de cada texto; antes se simula en la propia web. Siempre pide aprobación: las herramientas de cambio son de clase «enviar» y el tope por clase no las deja en autónomo, ni en webs propias, diga lo que diga el ajuste de autonomía. En una web de CLIENTE, además, la aprobación tiene que ser de una persona (se marca no fiable y el ejecutor lo comprueba). Esquema, simulación, copias y restaurar van marcadas «external»: tras usarlas, nada del turno se ejecuta solo. Al aplicar: copia previa, Document::save() en Elementor (nunca el meta a mano), wp_update_post en Divi y Gutenberg, y purga de caché.',
+    status: 'built',
+    file: 'lib/web/service.ts',
+    when: 'Al aprobar la propuesta (Telegram o Para ti) o pulsar «Aplicar los cambios» tras simular en el panel.',
+    ai: 'El agente decide qué texto cambiar y lo redacta; el código valida.',
+    code: 'Hash distinto → se rechaza (alguien editó entre medias). HTML saneado por lista blanca, URLs solo https, rutas relativas, mailto y tel. Máximo 50 cambios. El ejecutor vuelve a comprobar la línea roja (executorAllowed).',
+    tables: ['web_operations']
+  },
+  {
+    id: 'web-verificar',
+    lane: 'Editar WordPress',
+    name: 'Comprobar el cambio descargando la página',
+    description: 'Tras aplicar, descarga la página saltando la caché: el texto nuevo tiene que verse, el viejo ya no, y las hojas de estilo responder 200 con contenido. Si algo falla, la operación queda en «aviso» con el motivo. La verificación visual con navegador (Browser Rendering o Playwright) queda para más adelante.',
+    status: 'built',
+    file: 'lib/web/rules.ts',
+    when: 'Justo después de cada parche aplicado.',
+    ai: 'Nada.',
+    code: 'checkChange() compara el texto visible; stylesheetUrls() saca las hojas de estilo del HTML. Restaurar una copia: web_wp_restaurar (con la misma regla de aprobación) o «Copias» en el panel.',
+    tables: ['web_operations']
+  }
+];

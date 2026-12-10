@@ -32,7 +32,11 @@ import { POST as pruebasRunPost } from '@/app/api/pruebas/run/route';
 import { checkDeptBotAction, removeDeptBotAction, saveDeptBotAction } from '@/lib/operaciones/dept-bot-actions';
 import { archiveCategoryAction, deleteArticleAction, markReviewedAction, redraftArticleAction, reviseArticleAction, saveArticleAction, saveCategoryAction, setArticleStatusAction, submitRequestAction } from '@/lib/core/knowledge-actions';
 import { importKnowledgeAction } from '@/lib/operaciones/kb-import-actions';
+import { convertVideoAction, tryVideoBatchAction } from '@/lib/operaciones/kb-videos-actions';
 import { answerQuestionAction, approveQuestionAction, discardQuestionAction, saveTeamSettingsAction } from '@/lib/agentes/team-actions';
+// Agencia, fase 3 (11 dic 2026): Equipo → Agentes de IA → Aprendizaje, todo de administración.
+import { activateGoalAction, cancelCardAction, cancelGoalAction, createGoalAction, createProgramAction, editGoalAction, pauseGoalAction, setProgramStatusAction, setProjectOwnAction, unblockCardAction } from '@/lib/agentes/goals-actions';
+import { activateMemoryAction, approveSkillAction, createMemoryAction, createSkillAction, editMemoryAction, editSkillAction, lockSkillAction, rejectSkillAction, retireMemoryAction, rollbackMemoryAction, rollbackSkillAction, searchConversationsAction, setSkillStatusAction, versionsAction } from '@/lib/agentes/learning-actions';
 import { deleteAnnotationAction, getClientPerformanceAction, getMonthlyReportAction, resyncClientAction, saveAnnotationAction, savePerfSettingsAction } from '@/lib/rendimiento/actions';
 import { errorBriefAction, requestDiagnosisAction, saveErrorNoteAction, saveErrorSettingsAction, setErrorStatusAction } from '@/app/(dashboard)/dashboard/errores/actions';
 import { addKeywordsAction, backfillWorkAction, closeObjectiveAction, decideSuggestionAction, requestAnalysisAction, saveStrategistSettingsAction, deleteEventAction, deleteKeywordAction, deleteObjectiveAction, deletePlanAction, deleteTrackedUrlAction, getClientStrategyAction, objectiveBaselineAction, pauseClientAction, runProcessNowAction, saveClientOverrideAction, saveEstSettingsAction, saveEventAction, saveObjectiveAction, savePlanAction, setClientPlanAction, setSignalStatusAction, setWorkUrlAction, suggestKeywordsAction, updateKeywordAction } from '@/lib/estrategia/actions';
@@ -107,6 +111,9 @@ import { updateAdsClosureAction } from '@/lib/ads/actions';
 // feature/ads-final-avisos2: el resumen antes de encender los avisos (admin).
 import { previewAdsAlertsSwitchOnAction } from '@/lib/ads/actions';
 import { updateAdsPendingAction } from '@/lib/ads/revision-actions';
+import { applyPatchAction, checkWebSiteAction, createWebSiteAction, deleteWebSiteAction, deleteWebTokenAction, listBackupsAction, previewPatchAction, provisionWebSiteAction, readPageSchemaAction, restoreBackupAction, rotateConnectorAction, saveWebSettingsAction, saveWebTokenAction, testConnectorAction, testWebTokenAction, updateWebSiteAction } from '@/lib/web/actions';
+import { webSites } from '@/lib/db/schema';
+import { getWebSettings, saveWebSettings } from '@/lib/web/store';
 import ProjectsPage from '@/app/(dashboard)/dashboard/projects/page';
 import ArchivedProjectsPage from '@/app/(dashboard)/dashboard/projects/archived/page';
 import NewProjectPage from '@/app/(dashboard)/dashboard/projects/new/page';
@@ -144,6 +151,7 @@ import { POST as postEquipoAudioRoute } from '@/app/api/operaciones/equipo-audio
 import { GET as getSuggestionPhotoRoute } from '@/app/api/operaciones/suggestion-photo/[id]/route';
 import { proxy } from '@/proxy';
 import { requirePagePermission } from '@/lib/auth/permissions';
+import { activateRubricAction, checkFixAction, decideFixAction, discardIssueAction, disputeReviewAction, prepareFixAction, reviewLatestAction, reviewNowAction, saveRubricAction } from '@/lib/ai/quality/actions';
 
 const ZERO = '00000000-0000-0000-0000-000000000000';
 
@@ -195,6 +203,20 @@ const ACCIONES_ADMIN: [string, () => unknown][] = [
   ['approveQuestionAction (dudas del equipo: enviar propuesta)', () => approveQuestionAction(ZERO)],
   ['answerQuestionAction (dudas del equipo: responder)', () => answerQuestionAction(ZERO, 'x')],
   ['discardQuestionAction (dudas del equipo: descartar)', () => discardQuestionAction(ZERO)],
+  ['createSkillAction (aprendizaje: crear regla)', () => createSkillAction({ kind: 'regla', title: 'xxxx', body: 'xxxxxxxxxxxx', scopeType: 'global' })],
+  ['approveSkillAction (aprendizaje: aprobar regla)', () => approveSkillAction(ZERO)],
+  ['rejectSkillAction (aprendizaje: rechazar regla)', () => rejectSkillAction(ZERO, null)],
+  ['setSkillStatusAction (aprendizaje: desactivar/restaurar)', () => setSkillStatusAction(ZERO, 'activa')],
+  ['editSkillAction (aprendizaje: editar regla)', () => editSkillAction(ZERO, { title: 'xxxx', body: 'xxxxxxxxxxxx', scopeType: 'global' }, null)],
+  ['rollbackSkillAction (aprendizaje: volver a versión)', () => rollbackSkillAction(ZERO, 1)],
+  ['lockSkillAction (aprendizaje: bloquear)', () => lockSkillAction(ZERO, true)],
+  ['createMemoryAction (aprendizaje: crear recuerdo)', () => createMemoryAction({ text: 'xxxxxxx', scopeType: 'agencia' })],
+  ['activateMemoryAction (aprendizaje: activar recuerdo)', () => activateMemoryAction(ZERO)],
+  ['retireMemoryAction (aprendizaje: retirar recuerdo)', () => retireMemoryAction(ZERO, null)],
+  ['editMemoryAction (aprendizaje: editar recuerdo)', () => editMemoryAction(ZERO, { text: 'xxxxxxx', scopeType: 'agencia' }, null)],
+  ['rollbackMemoryAction (aprendizaje: volver a versión)', () => rollbackMemoryAction(ZERO, 1)],
+  ['searchConversationsAction (aprendizaje: buscar en conversaciones)', () => searchConversationsAction('hola')],
+  ['versionsAction (aprendizaje: historial)', () => versionsAction('skill', ZERO)],
   ['saveArticleAction (conocimiento: guardar/publicar)', () => saveArticleAction(ZERO, { title: '', problem: '', solution: '', categoryId: null, tags: [], links: [] })],
   ['setArticleStatusAction (conocimiento: estado)', () => setArticleStatusAction(ZERO, 'publicada')],
   ['markReviewedAction (conocimiento: revisada)', () => markReviewedAction(ZERO)],
@@ -204,6 +226,8 @@ const ACCIONES_ADMIN: [string, () => unknown][] = [
   ['saveCategoryAction (conocimiento: categorías)', () => saveCategoryAction(null, '')],
   ['archiveCategoryAction (conocimiento: archivar categoría)', () => archiveCategoryAction(ZERO, true)],
   ['importKnowledgeAction (conocimiento: importar de ClickUp)', () => importKnowledgeAction('no_valido')],
+  ['convertVideoAction (conocimiento: convertir vídeo en borrador)', () => convertVideoAction('no_valido')],
+  ['tryVideoBatchAction (conocimiento: probar con 5 vídeos)', () => tryVideoBatchAction()],
   ['saveDeptBotAction (organigrama: token del bot de un departamento)', () => saveDeptBotAction('no_existe', 'x')],
   ['checkDeptBotAction (organigrama: comprobar bot)', () => checkDeptBotAction('no_existe')],
   ['removeDeptBotAction (organigrama: quitar bot)', () => removeDeptBotAction('no_existe')],
@@ -335,7 +359,35 @@ const ACCIONES_ADMIN: [string, () => unknown][] = [
   // Google Ads · lote final: encender o apagar las purgas semanales (borran filas), de administración.
   ['setAdsPurgeEnabledAction (Google Ads: purgas semanales)', () => setAdsPurgeEnabledAction(true)],
   // Google Ads · lote final de avisos: el resumen que se confirma antes de encender, de administración.
-  ['previewAdsAlertsSwitchOnAction (Google Ads: resumen antes de encender los avisos)', () => previewAdsAlertsSwitchOnAction()]
+  ['previewAdsAlertsSwitchOnAction (Google Ads: resumen antes de encender los avisos)', () => previewAdsAlertsSwitchOnAction()],
+  // Agencia, fase 2: calidad de la IA (rúbricas, juez, mecánico), de administración (gasta IA y cambia cómo se juzga).
+  ['saveRubricAction (Calidad: guardar rúbrica)', () => saveRubricAction({ typeKey: 'email_reply', criteria: [], passScore: 0.7, mode: 'sombra', samplePct: 10, activate: false })],
+  ['activateRubricAction (Calidad: activar rúbrica)', () => activateRubricAction(ZERO)],
+  ['reviewNowAction (Calidad: revisar un entregable)', () => reviewNowAction('email_reply', ZERO)],
+  ['reviewLatestAction (Calidad: revisar el último)', () => reviewLatestAction('email_reply')],
+  ['disputeReviewAction (Calidad: el juez se equivoca)', () => disputeReviewAction(ZERO, true)],
+  ['prepareFixAction (Calidad: preparar arreglo de prompt)', () => prepareFixAction(ZERO)],
+  ['checkFixAction (Calidad: comprobar arreglo)', () => checkFixAction(ZERO)],
+  ['decideFixAction descartar (Calidad: descartar arreglo)', () => decideFixAction(ZERO, 'descartar')],
+  ['discardIssueAction (Calidad: descartar problema)', () => discardIssueAction(ZERO)],
+  // Agencia, fase 4: objetivos, órdenes y tablero (admin); activar y marcar proyecto propio, además solo el dueño.
+  ['createGoalAction (Objetivos: crear)', () => createGoalAction({ title: 'x', objective: '', template: null, projectId: null, metric: null, deadline: null, period: 'semana', periodMaxTurns: null, periodMaxUsd: null, maxTurns: null, maxUsd: null })],
+  ['activateGoalAction (Objetivos: activar)', () => activateGoalAction(ZERO)],
+  ['pauseGoalAction (Objetivos: pausar)', () => pauseGoalAction(ZERO)],
+  ['cancelGoalAction (Objetivos: cancelar)', () => cancelGoalAction(ZERO)],
+  ['editGoalAction (Objetivos: editar)', () => editGoalAction(ZERO, { title: 'x', objective: '', periodMaxTurns: 1, periodMaxUsd: 1, maxTurns: 1, maxUsd: 1 })],
+  ['createProgramAction (Objetivos: crear orden)', () => createProgramAction({ title: 'x', instructions: '', projectId: null, period: 'mes', template: null, objective: '', metric: null, periodMaxTurns: null, periodMaxUsd: null })],
+  ['setProgramStatusAction (Objetivos: activar orden)', () => setProgramStatusAction(ZERO, 'activo')],
+  ['setProjectOwnAction (Objetivos: proyecto propio)', () => setProjectOwnAction(ZERO, true)],
+  ['unblockCardAction (Objetivos: desbloquear tarjeta)', () => unblockCardAction(ZERO)],
+  ['cancelCardAction (Objetivos: cancelar tarjeta)', () => cancelCardAction(ZERO)],
+  // Módulo Web (11 dic 2026): ajustes, tokens, clave del conector y borrar, solo administración.
+  ['saveWebSettingsAction (Web: ajustes)', () => saveWebSettingsAction({ enabled: true, mode: 'simulado', githubOwner: 'seobuda', templateRepo: 'seobuda/kijutech-web', cloudflareAccountId: null })],
+  ['saveWebTokenAction (Web: guardar token)', () => saveWebTokenAction('github', 'x'.repeat(30))],
+  ['deleteWebTokenAction (Web: quitar token)', () => deleteWebTokenAction('github')],
+  ['testWebTokenAction (Web: probar token)', () => testWebTokenAction('github')],
+  ['rotateConnectorAction (Web: clave del conector)', () => rotateConnectorAction(ZERO)],
+  ['deleteWebSiteAction (Web: borrar web)', () => deleteWebSiteAction(ZERO)]
 ];
 const ACCIONES_EDITOR: [string, () => unknown][] = [
   ['requestBriefAction (SEO: preparar brief)', () => requestBriefAction(ZERO, 'reforma cocina', null, null)],
@@ -508,7 +560,18 @@ const ACCIONES_EDITOR: [string, () => unknown][] = [
   ['removeAdsDiagEventAction (Google Ads: quitar del calendario)', () => removeAdsDiagEventAction(ZERO)],
   // Google Ads · Avisos y tareas (29 nov 2026): aprobar o descartar una tarea exige edición (y además ser el dueño o admin).
   ['approveAdsTaskAction (Google Ads: aprobar tarea)', () => approveAdsTaskAction(ZERO)],
-  ['discardAdsTaskAction (Google Ads: descartar tarea)', () => discardAdsTaskAction(ZERO)]
+  ['discardAdsTaskAction (Google Ads: descartar tarea)', () => discardAdsTaskAction(ZERO)],
+  // Módulo Web (11 dic 2026): registrar, leer y simular son de edición; aplicar en web de cliente además pide admin.
+  ['createWebSiteAction (Web: registrar web)', () => createWebSiteAction({ name: '', kind: 'astro', ownership: 'propia', domain: '', clientId: null })],
+  ['updateWebSiteAction (Web: editar web)', () => updateWebSiteAction(ZERO, { name: '', kind: 'astro', ownership: 'propia', domain: '', clientId: null })],
+  ['provisionWebSiteAction (Web: crear la web)', () => provisionWebSiteAction(ZERO)],
+  ['checkWebSiteAction (Web: comprobar publicación)', () => checkWebSiteAction(ZERO)],
+  ['testConnectorAction (Web: probar conector)', () => testConnectorAction(ZERO)],
+  ['readPageSchemaAction (Web: leer textos)', () => readPageSchemaAction(ZERO, 1)],
+  ['previewPatchAction (Web: simular parche)', () => previewPatchAction(ZERO, 1, [])],
+  ['applyPatchAction (Web: aplicar parche)', () => applyPatchAction(ZERO, 1, [])],
+  ['listBackupsAction (Web: copias)', () => listBackupsAction(ZERO, 1)],
+  ['restoreBackupAction (Web: restaurar)', () => restoreBackupAction(ZERO, 1, 'copia_x')]
 ];
 
 describe('sin sesión no se accede a nada privado', () => {
@@ -625,6 +688,57 @@ describe('un lector no puede modificar nada', () => {
   });
 });
 
+describe('módulo Web: en una web de cliente, crear, aplicar y restaurar los aprueba un administrador', () => {
+  it('un editor no puede (aunque tenga edit), un admin sí pasa el permiso', async () => {
+    const [site] = await db.insert(webSites).values({ tenantId: fx.kijutechTenantId, name: 'seg web cliente', kind: 'wordpress', ownership: 'cliente', domain: `${PREFIX}cliente.example.com`.replace(/_/g, '-') }).returning();
+    try {
+      await loginAs(fx.users.editor);
+      expect(await outcome(() => applyPatchAction(site.id, 1, [])), 'aplicar').toBe('denegado');
+      expect(await outcome(() => restoreBackupAction(site.id, 1, 'copia_123456')), 'restaurar').toBe('denegado');
+      expect(await outcome(() => provisionWebSiteAction(site.id)), 'crear').toBe('denegado');
+      // Pasar la web de cliente a «propia» la sacaría de la línea roja: un editor no puede.
+      expect(await outcome(() => updateWebSiteAction(site.id, { name: 'seg web cliente', kind: 'wordpress', ownership: 'propia', domain: site.domain, clientId: null })), 'cambiar de quién es').toBe('denegado');
+      // Revisión Sonnet: el dominio de una web (al que va el conector) tampoco lo cambia un editor.
+      expect(await outcome(() => updateWebSiteAction(site.id, { name: 'seg web cliente', kind: 'wordpress', ownership: 'cliente', domain: 'otro-dominio.example.com', clientId: null })), 'cambiar el dominio').toBe('denegado');
+      await loginAs(fx.users.admin);
+      expect(await outcome(() => applyPatchAction(site.id, 1, [])), 'admin aplica').toBe('permitido');
+    } finally {
+      await db.delete(webSites).where(eq(webSites.id, site.id));
+    }
+  });
+
+  // Revisión global (11 dic 2026): con el módulo apagado, las acciones con efectos no corren (el guard sigue primero).
+  it('con el módulo apagado, crear, registrar, aplicar, restaurar y la clave del conector se rechazan con un mensaje claro', async () => {
+    const T = fx.kijutechTenantId;
+    const wasOn = (await getWebSettings(T)).enabled;
+    if (wasOn) await saveWebSettings(T, { enabled: false });
+    const [site] = await db.insert(webSites).values({ tenantId: T, name: 'seg web apagada', kind: 'wordpress', ownership: 'propia', domain: `${PREFIX}apagada.example.com`.replace(/_/g, '-') }).returning();
+    try {
+      await loginAs(fx.users.admin);
+      const OFF = /módulo Web está apagado/;
+      for (const [nombre, fn] of [
+        ['crear', () => provisionWebSiteAction(site.id)],
+        ['registrar', () => createWebSiteAction({ name: 'x', kind: 'wordpress', ownership: 'propia', domain: `${PREFIX}otra.example.com`.replace(/_/g, '-'), clientId: null })],
+        ['aplicar', () => applyPatchAction(site.id, 1, [])],
+        ['restaurar', () => restoreBackupAction(site.id, 1, 'copia_123456')],
+        ['clave del conector', () => rotateConnectorAction(site.id)]
+      ] as const) {
+        const r = (await fn()) as { ok: boolean; error?: string };
+        expect(r.ok, nombre).toBe(false);
+        expect(r.error, nombre).toMatch(OFF);
+      }
+      const [after] = await db.select().from(webSites).where(eq(webSites.id, site.id));
+      expect(after.connectorKeyId).toBeNull(); // no se generó la clave
+      // El permiso sigue mandando primero: un lector no ve el mensaje del módulo, ve el de permisos.
+      await loginAs(fx.users.lector);
+      expect(await outcome(() => applyPatchAction(site.id, 1, []))).toBe('denegado');
+    } finally {
+      await db.delete(webSites).where(eq(webSites.id, site.id));
+      if (wasOn) await saveWebSettings(T, { enabled: true });
+    }
+  });
+});
+
 describe('un editor no puede tocar tokens, automatizaciones ni usuarios', () => {
   it('las acciones de administración se niegan', async () => {
     await loginAs(fx.users.editor);
@@ -684,6 +798,24 @@ describe('un editor no puede tocar tokens, automatizaciones ni usuarios', () => 
     expect(await outcome(() => saveLeadsDmKeyAction(null))).toBe('denegado');
     expect(await outcome(() => setLeadSensitiveCaptureAction(ZERO, true, 'asesoría dijo sí'))).toBe('denegado');
     expect(await outcome(() => setLeadUploadAction(ZERO, true))).toBe('denegado');
+  });
+
+  it('un admin que no es el dueño no activa objetivos ni órdenes ni marca proyectos propios (agencia, fase 4)', async () => {
+    await loginAs(fx.users.admin);
+    expect(await outcome(() => activateGoalAction(ZERO))).toBe('denegado');
+    expect(await outcome(() => setProgramStatusAction(ZERO, 'activo'))).toBe('denegado');
+    expect(await outcome(() => setProjectOwnAction(ZERO, true))).toBe('denegado');
+    // Control positivo: pausar sí es de admin (no existe → mensaje propio, no de permisos).
+    expect(await outcome(() => pauseGoalAction(ZERO))).toBe('permitido');
+  });
+
+  it('un admin no aplica arreglos de prompts ni elige un juez de otro proveedor (solo super_admin)', async () => {
+    await loginAs(fx.users.admin);
+    expect(await outcome(() => decideFixAction(ZERO, 'aplicar'))).toBe('denegado');
+    const otro = { typeKey: 'email_reply', criteria: [{ key: 'x', label: 'x', weight: 1, kind: 'ia' as const }], passScore: 0.7, mode: 'sombra' as const, samplePct: 10, judgeProvider: 'openai' as const, activate: false };
+    expect(await outcome(() => saveRubricAction(otro), /solo lo puede elegir un super_admin/)).toBe('denegado');
+    // Control positivo: descartar un arreglo sí es de admin (no existe → mensaje propio, no de permisos).
+    expect(await outcome(() => decideFixAction(ZERO, 'descartar'))).toBe('permitido');
   });
 
   it('un admin no toca lo de Google Ads reservado a super_admin (conexión con Google, interruptores, personas y credencial de escritura)', async () => {

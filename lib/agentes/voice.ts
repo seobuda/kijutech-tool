@@ -13,6 +13,7 @@ import { and, desc, eq, inArray } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { agtIntegrations, aiJobs, aiProviderSettings } from '@/lib/db/schema';
 import { decrypt } from '@/lib/ai/encryption';
+import { assertBudget, isBudgetError } from '@/lib/ai/budget';
 
 export const VOICES = ['marin', 'cedar', 'coral', 'sage', 'nova', 'ash', 'ballad', 'verse', 'alloy', 'echo', 'shimmer', 'onyx', 'fable'] as const;
 const STT_USD_PER_MIN = 0.006; // aproximado (por confirmar con la página de precios de OpenAI)
@@ -92,6 +93,12 @@ export async function transcribe(tenantId: string, audio: { data: ArrayBuffer; m
   const key = await getOpenAiKey(tenantId);
   if (!key) return { ok: false, error: 'No hay clave de OpenAI activa (IA y modelos): hace falta para entender audios.' };
   if (audio.data.byteLength > 25 * 1024 * 1024) return { ok: false, error: 'El audio pasa de 25 MB.' };
+  // Tope duro de gasto (G4): apagado no hace nada.
+  try {
+    await assertBudget(tenantId);
+  } catch (e) {
+    return { ok: false, error: isBudgetError(e) ? e.message : 'No he podido comprobar el presupuesto de IA.' };
+  }
   const { sttModels } = await getVoiceSettings(tenantId);
   let lastError = '';
   for (const model of sttModels) {
@@ -153,6 +160,11 @@ export async function speak(tenantId: string, text: string, voice: string | null
   const s = { ...(await getVoiceSettings(tenantId)), ...(opts.override ?? {}) };
   const input = text.slice(0, 4000);
   if (!input) return { ok: false, error: 'Nada que decir.' };
+  try {
+    await assertBudget(tenantId);
+  } catch (e) {
+    return { ok: false, error: isBudgetError(e) ? e.message : 'No he podido comprobar el presupuesto de IA.' };
+  }
   const chosen = opts.override?.voice ?? voice ?? s.defaultVoice;
   const format = opts.format ?? 'opus';
   try {

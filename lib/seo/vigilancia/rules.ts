@@ -26,7 +26,8 @@ export const SEO_PROCESSES = {
 } as const;
 export type SeoProcessKey = keyof typeof SEO_PROCESSES;
 export const SEO_PROCESS_KEYS = Object.keys(SEO_PROCESSES) as SeoProcessKey[];
-export const isSeoProcessKey = (k: string): k is SeoProcessKey => k in SEO_PROCESSES;
+// Bajo de la auditoría de seguridad del 11 dic: `in` aceptaba «constructor» o «toString» (heredados) y encolaba basura.
+export const isSeoProcessKey = (k: string): k is SeoProcessKey => typeof k === 'string' && Object.hasOwn(SEO_PROCESSES, k);
 
 export function everyLabel(min: number): string {
   if (min < 1440) return min % 60 === 0 ? `cada ${min / 60} h` : `cada ${min} min`;

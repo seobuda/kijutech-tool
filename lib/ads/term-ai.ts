@@ -16,6 +16,7 @@ import { db } from '@/lib/db/drizzle';
 import { adsTermJudgments, aiJobs, aiPromptEvals, aiPrompts } from '@/lib/db/schema';
 import { callAI, getEmbeddingConfig, getPrompt, resolveActiveProvider } from '@/lib/ai/gateway';
 import { embedTexts } from '@/lib/ai/clustering/layers/1-embeddings';
+import { assertBudget } from '@/lib/ai/budget';
 import { evalState } from '@/lib/ai/prompt-evals';
 import { judgeQueue, normTerm, type JudgeVerdict, type TermFicha } from '@/lib/ads/term-rules';
 
@@ -241,6 +242,7 @@ export async function similarities(tenantId: string, simulated: boolean, refs: s
   }
   let cfg: { provider: string; model: string; apiKey: string };
   try {
+    await assertBudget(tenantId); // tope duro de gasto (G4)
     const { keyMode } = await resolveActiveProvider(tenantId);
     cfg = await getEmbeddingConfig(tenantId, keyMode === 'byok' ? 'byok' : 'platform');
   } catch (e) {

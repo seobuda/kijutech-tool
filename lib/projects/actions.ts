@@ -89,6 +89,9 @@ export const updateProject = validatedActionWithUser(
         name: data.name,
         clientId: client.id,
         clientName: client.name,
+        // Agencia, fase 4: la marca «propio» va con su cliente (la web la decide el cliente). Si un editor cambia el
+        // cliente, el proyecto deja de ser propio y lo vuelve a marcar el dueño.
+        ...(project.isOwn && project.clientId !== client.id ? { isOwn: false } : {}),
         service: data.service,
         monthlyHours: data.monthlyHours === undefined ? null : String(data.monthlyHours),
         location: data.location ?? null,

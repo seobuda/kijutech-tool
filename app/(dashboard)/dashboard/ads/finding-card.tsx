@@ -157,7 +157,7 @@ export function FindingCard({
             {f.status === 'resuelto' && <Badge tone="success">Resuelto{f.resolvedAt ? ` el ${fmtDay(f.resolvedAt)}` : ''}</Badge>}
             {f.status === 'descartado' && <Badge tone="neutral">Descartado</Badge>}
             {f.status === 'silenciado' && !f.overdue && f.silencedUntil && <Badge tone="neutral">Silenciado hasta el {fmtDay(f.silencedUntil)}</Badge>}
-            {f.uncheckedSince && live && <Badge tone="warning">No comprobado desde {fmtDate(f.uncheckedSince)}: no se cierra a ciegas</Badge>}
+            {f.uncheckedSince && live && <Badge tone="warning" className="whitespace-normal">No comprobado desde {fmtDate(f.uncheckedSince)}: no se cierra a ciegas</Badge>}
           </div>
           <h3 className="text-sm font-semibold text-pretty">{f.title}</h3>
           {showAccount && (f.accountName || f.campaignName) && (
@@ -183,12 +183,12 @@ export function FindingCard({
           </span>
           {f.exposure !== null && <span>{money(f.exposure, f.currency)} al día en riesgo</span>}
           {/* Paso 6: la pantalla Hallazgo (evidencia, lo descartado, lo no comprobado y enlace a Google Ads). */}
-          <Link className="underline underline-offset-2" href={`/dashboard/ads/hallazgos/${f.id}`}>
+          <Link className="inline-flex min-h-6 items-center underline underline-offset-2" href={`/dashboard/ads/hallazgos/${f.id}`}>
             Abrir el hallazgo
           </Link>
           {/* Pestaña Datos: las fechas y la campaña de la evidencia, para comprobar lo que dice el hallazgo. */}
           {f.datosHref && (
-            <Link className="underline underline-offset-2" href={f.datosHref}>
+            <Link className="inline-flex min-h-6 items-center underline underline-offset-2" href={f.datosHref}>
               Ver estos datos
             </Link>
           )}

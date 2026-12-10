@@ -13,7 +13,8 @@ import Anthropic from '@anthropic-ai/sdk';
 import { db } from '@/lib/db/drizzle';
 import { aiJobs, type AgtAgent } from '@/lib/db/schema';
 import { getModelPricing, resolveActiveProvider } from '@/lib/ai/gateway';
-import { availableTools, getTool, type ToolContext, type ToolResult } from '@/lib/core/capabilities';
+import { assertBudget, isBudgetError } from '@/lib/ai/budget';
+import { availableTools, getTool, type AgentTool, type ToolContext, type ToolResult } from '@/lib/core/capabilities';
 import { agentMonthSpend, SERVER_TOOLS } from '@/lib/agentes/store';
 
 const TZ = 'Europe/Madrid';
@@ -99,6 +100,16 @@ async function logRun(tenantId: string, agent: AgtAgent, provider: string, model
   });
 }
 
+/** M7 (auditoría de seguridad, 11 dic): un correo trae texto de fuera (aunque lo reenvíe el dueño): nada se ejecuta solo. */
+export function markUntrustedChannel(ctx: ToolContext): void {
+  if (ctx.channel === 'email') ctx.untrustedInput = true;
+}
+
+/** M7: tras usar una herramienta marcada `external`, los cambios del turno se proponen, no se ejecutan solos. */
+export function markUntrustedTool(ctx: ToolContext, tool: Pick<AgentTool, 'external'>): void {
+  if (tool.external) ctx.untrustedInput = true;
+}
+
 export async function runAgent(params: {
   tenantId: string;
   agent: AgtAgent;
@@ -112,12 +123,21 @@ export async function runAgent(params: {
   maxIterations?: number;
 }): Promise<AgentRun> {
   const { tenantId, agent, ctx } = params;
+  markUntrustedChannel(ctx);
   const maxIterations = Math.min(20, Math.max(1, params.maxIterations ?? MAX_ITERATIONS));
   const run: AgentRun = { text: '', toolCalls: [], costUsd: 0, inputTokens: 0, outputTokens: 0, error: null, cards: [] };
 
   if (agent.monthlyBudgetUsd && (await agentMonthSpend(tenantId, agent.key)) >= Number(agent.monthlyBudgetUsd)) {
     run.text = `He llegado a mi presupuesto del mes (${Number(agent.monthlyBudgetUsd).toFixed(2)} $). Enric puede subirlo en Agentes.`;
     run.error = 'presupuesto agotado';
+    return run;
+  }
+  // Tope duro global de gasto (G4, núcleo IA): apagado no hace nada; en el tope, mismo trato amable que el del agente.
+  try {
+    await assertBudget(tenantId);
+  } catch (e) {
+    run.text = isBudgetError(e) ? e.message : 'No puedo comprobar el presupuesto de IA ahora mismo.';
+    run.error = 'tope duro de gasto';
     return run;
   }
 
@@ -158,6 +178,18 @@ export async function runAgent(params: {
 
   try {
     for (let i = 0; i < maxIterations; i++) {
+      // Tope duro (G4) también entre vueltas: un turno largo (hasta 20) no puede seguir gastando tras llegar al tope.
+      // assertBudget tiene caché corta, así que no añade consultas a cada vuelta. Se sale del bucle (no return) para
+      // anotar en ai_jobs lo ya gastado en las vueltas anteriores.
+      if (i > 0) {
+        try {
+          await assertBudget(tenantId);
+        } catch (e) {
+          run.text = isBudgetError(e) ? e.message : 'No puedo comprobar el presupuesto de IA ahora mismo.';
+          run.error = 'tope duro de gasto';
+          break;
+        }
+      }
       const response = await client.messages.create({
         model,
         max_tokens: params.maxTokens ?? 4096,
@@ -213,6 +245,7 @@ export async function runAgent(params: {
         }
         try {
           const r = await tool.run(ctx, (block.input ?? {}) as Record<string, unknown>);
+          markUntrustedTool(ctx, tool);
           // Una herramienta que contesta «no he podido» queda registrada como aviso (patrones de fallo para el Técnico).
           // Si solo pide un dato a la persona (needsInput), no es un fallo: queda en el historial de la conversación
           // (toolCalls con needsInput) y no en el registro de errores (2 dic 2026).
@@ -244,6 +277,12 @@ export async function runAgent(params: {
 /** Resumen corto de una conversación larga (para mantener el contexto barato). */
 export async function summarize(tenantId: string, agent: AgtAgent, previous: string | null, history: HistoryItem[]): Promise<string | null> {
   if (!history.length) return previous;
+  // Tope duro de gasto (G4): en el tope se sigue con el resumen anterior, sin llamar a la IA ni anotar un error.
+  try {
+    await assertBudget(tenantId);
+  } catch {
+    return previous;
+  }
   try {
     const provider = await resolveActiveProvider(tenantId, 'anthropic');
     const client = new Anthropic({ apiKey: provider.apiKey, maxRetries: 1, timeout: 60_000 });

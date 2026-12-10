@@ -8,6 +8,8 @@
 // (cero frente a «sin dato», §3.1): si no, la regla NO afirma nada. Todo va en la moneda de la cuenta.
 import { addDays, CORE_SOURCES, daysBetween, SOURCE_LABEL, type AdsSource, type SourceHealth } from '@/lib/ads/rules';
 import { SHARE_FLOOR } from '@/lib/ads/share';
+import { CHANGE_STATUS, changeFieldKey, changeFieldLabel, changeResourceLabel } from '@/lib/ads/glossary';
+import { day as dayEs, money as moneyEs } from '@/lib/ads/format';
 
 // --- Tipos ------------------------------------------------------------------------------------------------------------
 
@@ -161,6 +163,8 @@ export type ChangeIn = {
   operation: string | null;
   changedFields: string[];
   newValue: Record<string, unknown> | null;
+  /** H-07: valor anterior (old_resource), para escribir «30 € → 45 €» en el cambio ajeno. */
+  oldValue?: Record<string, unknown> | null;
   /** Mejora D3: recurso cambiado (customers/…/campaignBudgets/ID en un cambio de presupuesto). */
   changedResource?: string | null;
 };
@@ -2138,6 +2142,75 @@ export function rulePausedContributor(a: AccountInput, changeDayOf: (d: Date) =>
 
 // --- Regla 11: cambio ajeno en algo con gasto (PRO-08) -----------------------------------------------------------------
 
+/** Campos genéricos: solo se buscan en el recurso cambiado (raíz o su envoltorio), nunca en un sub-recurso anidado. */
+const GENERIC_CHANGE_KEYS = new Set(['status', 'name', 'startdate', 'enddate', 'text']);
+
+/** Hoja de un recurso del historial cuyo nombre (sin guiones bajos ni mayúsculas) coincide con `key`. */
+function changeLeaf(v: unknown, key: string, depth = 0): unknown {
+  const maxDepth = GENERIC_CHANGE_KEYS.has(key) ? 1 : 6;
+  if (!v || typeof v !== 'object' || Array.isArray(v) || depth > maxDepth) return undefined;
+  for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+    if (k.replace(/_/g, '').toLowerCase() === key && (x === null || typeof x !== 'object')) return x;
+  }
+  for (const x of Object.values(v as Record<string, unknown>)) {
+    const inner = changeLeaf(x, key, depth + 1);
+    if (inner !== undefined) return inner;
+  }
+  return undefined;
+}
+
+/** Valor legible de una hoja: micros a moneda, ROAS a %, estados en castellano. null si no se puede decir bien. */
+function changeValueText(key: string, v: unknown, currency: string | null): string | null {
+  if (v === null || v === undefined || v === '') return null;
+  if (key.endsWith('micros')) {
+    const n = typeof v === 'number' ? v : typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : NaN;
+    return Number.isFinite(n) ? moneyEs(n / 1e6, currency) : null;
+  }
+  if (key === 'targetroas') {
+    const n = Number(v);
+    return Number.isFinite(n) ? `${Math.round(n * 100)} %` : null;
+  }
+  if (key === 'status') return typeof v === 'string' ? (CHANGE_STATUS[v.toUpperCase()] ?? null) : null;
+  if (key === 'startdate' || key === 'enddate' || key === 'name') return typeof v === 'string' ? v : null;
+  return null;
+}
+
+/**
+ * H-07 (pruebas de usabilidad del 11 dic): una línea del cambio ajeno en castellano, con el valor anterior y el nuevo
+ * cuando Google los da: «24 nov · Cambio en presupuesto en «Marca»: presupuesto diario 30 € → 45 €». Nunca deja el
+ * identificador de la API a secas: un campo que no está en la tabla sale como «otro ajuste».
+ */
+export function foreignChangeLine(ch: ChangeIn, day: string, campaignName: string | null, currency: string | null): string {
+  // Sustantivo de la operación delante (sin concordancia de género) y el tipo del glosario; lo desconocido, genérico.
+  const op = (ch.operation ?? '').toUpperCase();
+  const what = op === 'CREATE' ? 'Alta de' : op === 'REMOVE' ? 'Baja de' : 'Cambio en';
+  const head = `${dayEs(day)} · ${what} ${changeResourceLabel(ch.resourceType)}${campaignName ? ` en ${campaignName}` : ''}`;
+  const isBudget = (ch.resourceType ?? '').toUpperCase() === 'CAMPAIGN_BUDGET';
+  const fields = ch.changedFields.length ? ch.changedFields : isBudget && (ch.operation ?? '').toUpperCase() === 'UPDATE' ? ['amount_micros'] : [];
+  const parts: string[] = [];
+  let unknown = 0;
+  for (const f of fields) {
+    const key = changeFieldKey(f);
+    const name = changeFieldLabel(f);
+    if (!name) {
+      unknown++;
+      continue;
+    }
+    const before = changeValueText(key, changeLeaf(ch.oldValue, key), currency);
+    const after = changeValueText(key, changeLeaf(ch.newValue, key), currency);
+    let text: string;
+    if (before && after) text = before === after ? name : `${name} ${before} → ${after}`;
+    else if (after) text = `${name}, ahora ${after}`;
+    else if (key === 'amountmicros') text = 'cambió el presupuesto (Google no da la cifra)';
+    else text = name;
+    if (!parts.includes(text)) parts.push(text);
+  }
+  if (unknown) parts.push(unknown === 1 ? 'otro ajuste' : `otros ${unknown} ajustes`);
+  const shown = parts.slice(0, 3);
+  const more = parts.length - shown.length;
+  return `${head}${shown.length ? `: ${shown.join('; ')}${more > 0 ? ` y ${more} más` : ''}` : ''}`;
+}
+
 export function ruleForeignChange(a: AccountInput, changeDayOf: (d: Date) => string): RuleResult {
   const since = new Date(a.now.getTime() - a.t.cambioDias * 86_400_000);
   const cost14 = costByCampaign(a.daily, a.today, 14);
@@ -2174,7 +2247,7 @@ export function ruleForeignChange(a: AccountInput, changeDayOf: (d: Date) => str
         severity: 'media',
         title: google ? `Google cambió ${n} en ${a.name} (recomendaciones aplicadas solas)` : unknown ? `Cambio de autor desconocido en ${a.name}: ${n}` : `${key} (cliente) cambió ${n} en ${a.name}`,
         lines: [
-          ...list.slice(0, 6).map((ch) => `${changeDayOf(ch.changeAt)} · ${ch.resourceType ?? 'cambio'}${ch.operation ? ` (${ch.operation.toLowerCase()})` : ''}${ch.campaignNativeId ? ` en ${cname(byId.get(ch.campaignNativeId), ch.campaignNativeId)}` : ''}${ch.changedFields.length ? `: ${ch.changedFields.slice(0, 3).join(', ')}` : ''}`),
+          ...list.slice(0, 6).map((ch) => foreignChangeLine(ch, changeDayOf(ch.changeAt), ch.campaignNativeId ? cname(byId.get(ch.campaignNativeId), ch.campaignNativeId) : null, a.currency)),
           ...(list.length > 6 ? [`…y ${list.length - 6} más.`] : []),
           ...(burst ? ['Ráfaga: 10 o más cambios en un mismo día.'] : []),
           ...(unknown ? ['Google no dice quién lo hizo (sin correo): puede ser alguien desde Editor, desde la interfaz con un usuario que la MCC no ve, o Google. No se le atribuye a nadie.'] : []),

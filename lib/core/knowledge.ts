@@ -11,6 +11,7 @@ import { db } from '@/lib/db/drizzle';
 import { kbArticles, kbCategories, type KbArticle, type KbCategory } from '@/lib/db/schema';
 import { callAI, getEmbeddingConfig, getPrompt, resolveActiveProvider } from '@/lib/ai/gateway';
 import { embedTexts } from '@/lib/ai/clustering/layers/1-embeddings';
+import { assertBudget } from '@/lib/ai/budget';
 import { extractJsonFromLLMResponse } from '@/lib/ai/parsers/json-extractor';
 import { registerModuleButtons, registerScheduled, registerTools, telegramOutbound, type AgentTool, type OutboundButton } from '@/lib/core/capabilities';
 import {
@@ -320,6 +321,12 @@ function embeddingFailed(tenantId: string, e: unknown): void {
 }
 
 async function safeEmbed(tenantId: string, c: EmbedCfg, texts: string[]): Promise<number[][] | null> {
+  // Tope duro de gasto (G4): en el tope, búsqueda por palabras (sin marcar los embeddings como rotos).
+  try {
+    await assertBudget(tenantId);
+  } catch {
+    return null;
+  }
   try {
     return await embedTexts(texts, c.provider, c.apiKey, c.model);
   } catch (e) {
@@ -563,6 +570,47 @@ export async function reviseWithInstruction(tenantId: string, id: string, instru
   return { ok: true, message: 'Hecho: te paso la nueva versión.' };
 }
 
+/** Hasta dónde se guarda como «texto original» el material de origen de un borrador hecho fuera (una transcripción). */
+const SOURCE_TEXT_MAX = 50_000;
+
+/**
+ * Borrador preparado por otro módulo a partir de su material de origen (hoy: Operaciones, la transcripción de un vídeo de
+ * ClickUp). Queda «Pendiente de revisar» con el material como texto original (así «Volver a redactar desde el original»
+ * funciona) y la versión de la IA guardada. NUNCA publica, y no toca una entrada publicada o archivada. Sin aviso por
+ * Telegram: llegan por tandas y se revisan en la pestaña «Pendientes de revisar».
+ */
+export async function applySourceDraft(tenantId: string, id: string, d: KbDraft, sourceText: string, onlyStatuses: KbStatus[] = ['borrador', 'propuesta', 'mas_tarde']): Promise<KbArticle | null> {
+  const allowed: KbStatus[] = onlyStatuses.filter((s) => s !== 'publicada' && s !== 'archivada');
+  const a = await getArticle(tenantId, id);
+  if (!a || !allowed.includes(a.status as KbStatus)) return null;
+  // Lo que había antes queda en edit_notes (se puede recuperar) y se conservan sus enlaces (vídeo y tarea original).
+  const before: EditNote & { requestTextBefore: string | null } = { at: new Date().toISOString(), by: 'borrador automático', instruction: 'Sustituido por el borrador hecho desde el material de origen', before: { title: a.title, problem: a.problem, solution: a.solution }, requestTextBefore: a.requestText };
+  const links = cleanLinks([...((a.links as KbLink[]) ?? []), ...d.links]);
+  // Atómico: si Enric la publicó o archivó entre medias, no se toca.
+  const [row] = await db
+    .update(kbArticles)
+    .set({
+      title: d.title,
+      problem: d.problem,
+      solution: d.solution,
+      categoryId: (await categoryIdByKey(tenantId, d.category)) ?? a.categoryId,
+      tags: cleanTags([...d.tags, ...a.tags]),
+      links,
+      status: 'propuesta',
+      requestText: sourceText.slice(0, SOURCE_TEXT_MAX),
+      aiDraft: d,
+      editNotes: [...((a.editNotes as EditNote[]) ?? []), before],
+      embedding: null,
+      embeddedAt: null,
+      updatedAt: new Date()
+    })
+    .where(and(eq(kbArticles.tenantId, tenantId), eq(kbArticles.id, id), inArray(kbArticles.status, allowed)))
+    .returning();
+  if (!row) return null;
+  void embedArticle(tenantId, id).catch((e) => console.error('[conocimiento] embedding:', e instanceof Error ? e.message : e));
+  return row;
+}
+
 /** Con el texto de la pantalla (sin IA): la IA redacta la solicitud original otra vez. */
 export async function redraftArticle(tenantId: string, id: string): Promise<boolean> {
   const a = await getArticle(tenantId, id);
@@ -656,6 +704,7 @@ const buscarConocimiento: AgentTool = {
   description:
     'Busca en la base de conocimiento de la agencia (lo que sabemos hacer y resolver: procedimientos, soluciones, tutoriales con vídeo). Úsala antes de responder una duda de cómo se hace algo. Devuelve las entradas publicadas más parecidas con su id, su solución y sus enlaces. Cita la entrada en la que te apoyes (título y enlace del vídeo si lo hay).',
   risk: 'lectura',
+  external: true, // M7: entradas con texto importado (vídeos, peticiones del equipo)
   inputSchema: { type: 'object', properties: { pregunta: { type: 'string' } }, required: ['pregunta'], additionalProperties: false },
   async run(ctx, input) {
     const q = s(input.pregunta, 500);

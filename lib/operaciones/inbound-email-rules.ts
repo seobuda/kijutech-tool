@@ -137,9 +137,16 @@ export function detectIgnorable(input: {
 
 // --- Firma del aviso de Cloudflare ----------------------------------------------------------------
 
-/** Secreto de la cuenta para firmar los avisos: derivado de AUTH_SECRET, igual que el del webhook de Telegram. */
+// Bajo de la auditoría de seguridad del 11 dic: sin valor de reserva (''): sin AUTH_SECRET, falla.
+function authSecret(): string {
+  const s = process.env.AUTH_SECRET;
+  if (!s) throw new Error('Falta AUTH_SECRET');
+  return s;
+}
+
+/** Secreto de la cuenta para firmar los avisos: derivado de AUTH_SECRET. */
 export function inboundSecret(tenantId: string): string {
-  return createHmac('sha256', process.env.AUTH_SECRET ?? '')
+  return createHmac('sha256', authSecret())
     .update(`email-inbound:${tenantId}`)
     .digest('hex');
 }

@@ -23,6 +23,8 @@ export async function POST(req: Request) {
   budget().set(user.id, cur);
   if (budget().size > 500) budget().clear();
 
+  // Bajo de la auditoría de seguridad del 11 dic: se rechaza por la cabecera antes de leer el cuerpo entero.
+  if (Number(req.headers.get('content-length') ?? 0) > 80_000) return Response.json({ ok: false }, { status: 413 });
   let body: Record<string, unknown> = {};
   try {
     const raw = await req.text();

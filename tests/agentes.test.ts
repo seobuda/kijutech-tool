@@ -44,7 +44,7 @@ import { agentJobCreator, availableTools, dispatchInbound, getTool, registerAsse
 import { runAgent, systemPrompt, toMessages } from '@/lib/agentes/engine';
 import { isOgg, speakableText } from '@/lib/agentes/voice';
 import { signState, sumGbpSeries, verifyState } from '@/lib/agentes/integrations';
-import { _resetUpgradeCache, ensureDefaultAgents, getAgent, listAgents, MAINTENANCE_KEY, PRINCIPAL_KEY, SYSTEM_HEAD_KEY, OPS_HEAD_KEY, SEO_HEAD_KEY, WEB_REVIEWER_KEY } from '@/lib/agentes/store';
+import { _resetUpgradeCache, ensureDefaultAgents, getAgent, listAgents, MAINTENANCE_KEY, PRINCIPAL_KEY, SYSTEM_HEAD_KEY, OPS_HEAD_KEY, SEO_HEAD_KEY, WEB_DEV_KEY, WEB_REVIEWER_KEY } from '@/lib/agentes/store';
 import { createJob, processJob } from '@/lib/agentes/jobs';
 import { handleInbound, waitIdle } from '@/lib/agentes/inbound';
 import { AGENT_TOOL_CALLBACK_RE, decideAgentTool, OPS_AGENT_TOOLS, setToolAutonomy } from '@/lib/operaciones/agent-capabilities';
@@ -183,7 +183,9 @@ describe('agentes con la base de datos', () => {
     await ensureDefaultAgents(tenantId);
     const agents = await listAgents(tenantId);
     // 20 nov 2026: organigrama, también el jefe de sistema (con su propio bot).
-    expect(agents.map((a) => a.key).sort()).toEqual([PRINCIPAL_KEY, WEB_REVIEWER_KEY, MAINTENANCE_KEY, SYSTEM_HEAD_KEY, OPS_HEAD_KEY, SEO_HEAD_KEY].sort());
+    expect(agents.map((a) => a.key).sort()).toEqual([PRINCIPAL_KEY, WEB_REVIEWER_KEY, MAINTENANCE_KEY, SYSTEM_HEAD_KEY, OPS_HEAD_KEY, SEO_HEAD_KEY, WEB_DEV_KEY].sort());
+    // Desarrollador web (11 dic 2026): nace apagado.
+    expect(agents.find((a) => a.key === WEB_DEV_KEY)?.active).toBe(false);
     // 17 nov 2026: el Técnico de mantenimiento es subagente y solo tiene herramientas de lectura del registro de errores y del código.
     expect(agents.find((a) => a.key === MAINTENANCE_KEY)).toMatchObject({ kind: 'subagente', tools: ['errores_lista', 'error_detalle', 'codigo_buscar', 'codigo_leer', 'ia_llamada', 'guardar_diagnostico'] });
     expect(agents.find((a) => a.key === PRINCIPAL_KEY)?.tools).toContain('crear_encargo');
@@ -343,10 +345,10 @@ describe('agentes con la base de datos', () => {
       nivel: 'VIP',
       servicios: [{ servicio: 'Google Ads' }],
       contactos: [{ email: 'jose@joseperez.com', whatsapp: '600 111 111' }, { nombre: 'Marta', rol: 'facturacion', email: 'facturas@joseperez.com' }],
-      objetivos: '30 leads al mes.',
-      quitar: { competidores: ['deportesgarcia.es'] }
+      objetivos: '30 leads al mes.'
     });
     expect(e.ok).toBe(true);
+    expect(e.proposed).toBeFalsy();
     const [c2] = await db.select().from(clients).where(eq(clients.id, c.id));
     expect(c2.goals).toBe('30 leads al mes.');
     expect(c2.business).toBe('Tienda de deportes en Valencia.');
@@ -355,6 +357,14 @@ describe('agentes con la base de datos', () => {
     expect(contacts2).toHaveLength(2);
     expect(contacts2.find((x) => x.email === 'jose@joseperez.com')?.whatsapp).toBe('600 111 111');
     expect((await db.select().from(opsClientServices).where(eq(opsClientServices.clientId, c.id))).map((x) => x.serviceKey).sort()).toEqual(['ads', 'seo']);
+    // G3 (agencia, fase 1): quitar algo de la ficha es «borrar» y nunca va en autónomo, aunque la herramienta lo esté.
+    const q = await getTool('actualizar_cliente')!.run(ctx, { cliente: 'José Pérez', quitar: { competidores: ['deportesgarcia.es'] } });
+    expect(q.proposed).toBe(true);
+    expect(await db.select().from(clientCompetitors).where(eq(clientCompetitors.clientId, c.id))).toHaveLength(1);
+    const [qa] = (await db.select().from(opsAgentActions).where(eq(opsAgentActions.tenantId, tenantId))).filter(
+      (x) => x.status === 'propuesto' && (x.proposal as { tool: string }).tool === 'actualizar_cliente'
+    );
+    await decideAgentTool(tenantId, qa.id, true, 'Enric');
     expect(await db.select().from(clientCompetitors).where(eq(clientCompetitors.clientId, c.id))).toHaveLength(0);
     expect((await getTool('actualizar_cliente')!.run(ctx, { cliente: 'José Pérez' })).content).toContain('nada que cambiar');
     expect((await getTool('actualizar_cliente')!.run(ctx, { cliente: 'Nadie' })).content).toContain('crear_cliente');
@@ -384,7 +394,7 @@ describe('agentes con la base de datos', () => {
     _resetUpgradeCache();
     await ensureDefaultAgents(tenantId);
     const [after] = await db.select().from(agtAgents).where(eq(agtAgents.id, p.id));
-    expect(after.tools).toEqual(['estado_equipo', 'crear_cliente', 'actualizar_cliente', 'anotar_memoria_cliente', 'web_fetch', 'gsc_rendimiento', 'ga4_informe', 'gbp_rendimiento', 'rendimiento_cliente', 'anotar_hito', 'estrategia_cliente', 'errores_lista', 'buscar_conocimiento', 'guardar_conocimiento', 'seo_proyecto']);
+    expect(after.tools).toEqual(['estado_equipo', 'crear_cliente', 'actualizar_cliente', 'anotar_memoria_cliente', 'web_fetch', 'gsc_rendimiento', 'ga4_informe', 'gbp_rendimiento', 'rendimiento_cliente', 'anotar_hito', 'estrategia_cliente', 'errores_lista', 'buscar_conocimiento', 'guardar_conocimiento', 'seo_proyecto', 'web_listar_sitios', 'web_crear_sitio', 'web_estado_sitio']);
     expect(after.instructions).toBe('Mis instrucciones');
     // Si Enric quita una herramienta después, no vuelve a aparecer.
     await db.update(agtAgents).set({ tools: ['estado_equipo'] }).where(eq(agtAgents.id, p.id));

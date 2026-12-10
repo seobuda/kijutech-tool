@@ -15,6 +15,8 @@ import { encrypt } from '@/lib/ai/encryption';
 import { setTranscriptionModel } from '@/lib/operaciones/settings';
 import { getWorkspaces, registerTokenTenant, ClickUpError } from '@/lib/operaciones/clickup';
 import { getStructure, setSelectedSpaces, syncStructure } from '@/lib/operaciones/structure';
+import { getClickUpConnection } from '@/lib/operaciones/queries';
+import { guardOwnerOp } from '@/lib/operaciones/owner-guard';
 
 export async function saveClickUpToken(
   token: string
@@ -24,6 +26,12 @@ export async function saveClickUpToken(
 
   const clean = token.trim();
   if (!clean) return { ok: false, error: 'Pega el token de ClickUp' };
+  // A2 (auditoría 11 dic): el dueño de las operaciones es el usuario del token. Con un token ya guardado, cambiarlo
+  // exige ser el dueño o super_admin (la primera conexión la hace cualquier admin).
+  if (await getClickUpConnection(user.tenantId)) {
+    const denied = await guardOwnerOp(user, 'token_clickup');
+    if (denied) return { ok: false, error: denied };
+  }
 
   // Se valida contra ClickUp antes de guardar, para no almacenar un token roto.
   registerTokenTenant(clean, user.tenantId);
@@ -59,6 +67,11 @@ export async function saveClickUpToken(
 export async function removeClickUpToken(): Promise<{ ok: true } | { ok: false; error: string }> {
   const user = await getUserIfAllowed('admin');
   if (!user) return { ok: false, error: 'No tienes permiso para hacer esto' };
+  // A2: quitar el token y poner otro sería la misma vía de cambio de dueño.
+  if (await getClickUpConnection(user.tenantId)) {
+    const denied = await guardOwnerOp(user, 'token_clickup_quitar');
+    if (denied) return { ok: false, error: denied };
+  }
   await db.delete(opsClickupConnections).where(eq(opsClickupConnections.tenantId, user.tenantId));
   // La caché pertenece a esa conexión: sin token no tiene sentido conservarla.
   await db.delete(opsClickupLists).where(eq(opsClickupLists.tenantId, user.tenantId));

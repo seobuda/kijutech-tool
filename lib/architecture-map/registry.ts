@@ -9,9 +9,11 @@ import { PLATAFORMA_PROCESS_MAP } from '@/lib/core/platform-process-map';
 import { SEO_SALUD_PROCESS_MAP } from '@/lib/seo/salud/process-map';
 import { RENDIMIENTO_PROCESS_MAP } from '@/lib/rendimiento/process-map';
 import { ADS_PROCESS_MAP } from '@/lib/ads/process-map';
+import { WEB_PROCESS_MAP } from '@/lib/web/process-map';
 import { ESTRATEGIA_PROCESS_MAP } from '@/lib/estrategia/process-map';
 import { ERRORES_PROCESS_MAP } from '@/lib/core/errors-process-map';
 import { CONOCIMIENTO_PROCESS_MAP } from '@/lib/core/knowledge-process-map';
+import { AI_QUALITY_PROCESS_MAP } from '@/lib/ai/quality/process-map';
 
 export interface SystemNode {
   id: string;
@@ -293,6 +295,27 @@ const CORE_NODES: SystemNode[] = [
     }
   },
   {
+    id: 'web',
+    name: 'Desarrollo web',
+    description:
+      'Módulo Web (11 dic 2026, apagado de serie y en modo simulado): crear webs nuevas con la plantilla Astro + Keystatic + Cloudflare pedidas por Telegram (propuesta, aprobación, repositorio desde la plantilla, Workers Builds y tareas humanas claras) y cambiar textos de webs WordPress con el plugin propio Kijutech Connector (firma HMAC, copia previa, verificación descargando la página). En webs de clientes, cada cambio lo aprueba una persona.',
+    status: 'in_progress',
+    icon: 'Globe',
+    detailMapId: 'web',
+    group: 'infrastructure',
+    technicalDetail: {
+      summary:
+        'Módulo propio (lib/web, tablas web_*, migración 0109). No importa otros módulos: las herramientas y la aprobación pasan por el núcleo (registerTools, proposeChange, registerChangeExecutor). Tokens cifrados en web_credentials. Plugin PHP en integrations/wordpress-connector.',
+      stack: ['API de GitHub (repositorio desde plantilla, contenidos)', 'API de Cloudflare (zonas, DNS y dominios de Workers en lectura; Workers Builds)', 'Plugin de WordPress con REST firmado (HMAC-SHA256)'],
+      keyDecisions: [
+        'Despliegue con Workers Builds (Cloudflare compila): sin secretos de Cloudflare en repositorios de clientes y sin compilar en nuestro servidor',
+        'Conector propio con lista blanca en vez de usuario administrador o contraseña de aplicación',
+        'Verificación solo con HTML por ahora (sin Chromium en la imagen)',
+        'Todo funciona contra un simulador hasta que haya tokens reales'
+      ]
+    }
+  },
+  {
     id: 'integraciones',
     name: 'Integraciones',
     description: 'Las conexiones con el exterior: ClickUp (caché y contador de peticiones), Telegram y la IA, con el prompt que usa cada función.',
@@ -349,6 +372,21 @@ const FUTURE_NODES: SystemNode[] = [
 // no como paso propio y secuencial del wizard. Se muestra en su propia
 // fila para no confundirla con los pilares de infraestructura.
 const SUPPORT_NODES: SystemNode[] = [
+  {
+    id: 'ai-calidad',
+    name: 'Calidad de la IA (juez y mecánico)',
+    description:
+      'Agencia autónoma, fase 2: un juez de otro modelo puntúa con rúbrica lo que producen los agentes (respuestas a clientes, informes, dudas del equipo, artículos SEO), nace en sombra hasta coincidir con las personas, y un mecánico propone arreglos de prompts con examen antes y después. Todo apagado por defecto.',
+    status: 'built',
+    icon: 'Target',
+    detailMapId: 'ai_calidad',
+    group: 'support',
+    technicalDetail: {
+      summary: 'Núcleo IA (lib/ai/quality, tablas ai_rubrics, ai_quality_reviews, ai_quality_issues, ai_eval_cases y ai_fix_proposals, migración 0104). Interruptor «Agencia: juez de calidad y mecánico». Los tipos de entregable los registra cada módulo.',
+      stack: ['lib/ai/quality/', 'app/(dashboard)/dashboard/agentes/calidad/'],
+      keyDecisions: ['Juez por defecto: otro modelo de Anthropic, sin IA de reserva (M8)', 'El mecánico solo propone si añade al examen el caso que falló (M11)', 'Aplicar un arreglo: solo super_admin']
+    },
+  },
   {
     id: 'seo-salud',
     name: 'SEO v2: Salud, expediente, palabras y plan',
@@ -434,7 +472,7 @@ export function getSystemMap(): SystemNode[] {
 }
 
 // Todos los mapas de detalle conocidos (el Server Component los resuelve y los pasa al cliente).
-export const PROCESS_MAP_IDS = ['clustering', 'competitor_analysis', 'security', 'agentes', 'clientes', 'plataforma', 'rendimiento', 'estrategia', 'errores', 'conocimiento', 'seo_salud', 'ads', ...Object.keys(OPS_MAPS)];
+export const PROCESS_MAP_IDS = ['clustering', 'competitor_analysis', 'security', 'agentes', 'clientes', 'plataforma', 'rendimiento', 'estrategia', 'errores', 'conocimiento', 'seo_salud', 'ads', 'ai_calidad', 'web', ...Object.keys(OPS_MAPS)];
 
 export function getProcessMap(detailMapId: string): ProcessStep[] {
   switch (detailMapId) {
@@ -456,12 +494,16 @@ export function getProcessMap(detailMapId: string): ProcessStep[] {
       return RENDIMIENTO_PROCESS_MAP;
     case 'ads':
       return ADS_PROCESS_MAP;
+    case 'web':
+      return WEB_PROCESS_MAP;
     case 'estrategia':
       return ESTRATEGIA_PROCESS_MAP;
     case 'errores':
       return ERRORES_PROCESS_MAP;
     case 'conocimiento':
       return CONOCIMIENTO_PROCESS_MAP;
+    case 'ai_calidad':
+      return AI_QUALITY_PROCESS_MAP;
     default:
       return OPS_MAPS[detailMapId] ?? [];
   }
