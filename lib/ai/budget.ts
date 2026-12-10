@@ -79,8 +79,19 @@ export function capsFromCfg(cfg: Record<string, unknown>): BudgetCaps {
   return { dailyUsd: n(cfg.hardDailyUsd, BUDGET_DEFAULTS.hardDailyUsd), monthlyUsd: n(cfg.hardMonthlyUsd, BUDGET_DEFAULTS.hardMonthlyUsd) };
 }
 
+// Reloj inyectable SOLO para pruebas (simulación de un mes, tests/simulacion-mes-agencia.test.ts): el gasto del día y
+// del mes se suma con la fecha simulada. Sin reloj (siempre en producción), manda now() de la base, como siempre.
+const GC = globalThis as unknown as { __kijuBudgetClock?: (() => Date) | null };
+/** Solo para pruebas: fija (o quita, con null) el «ahora» con el que se suma el gasto. Olvida la caché. */
+export function _setBudgetClock(fn: (() => Date) | null): void {
+  GC.__kijuBudgetClock = fn;
+  cache.clear();
+}
+
 /** Gasto de IA del día y del mes en hora de Madrid, con el coste NULL estimado. */
 export async function getSpend(tenantId: string): Promise<{ dayUsd: number; monthUsd: number; estimatedCalls: number }> {
+  const at = GC.__kijuBudgetClock?.() ?? null;
+  const nowSql = at ? sql`${at.toISOString()}::timestamptz` : sql`now()`;
   const rows = (await db.execute(sql`
     WITH j AS (
       SELECT (created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Madrid') AS local_at, estimated_cost,
@@ -93,10 +104,10 @@ export async function getSpend(tenantId: string): Promise<{ dayUsd: number; mont
              END AS usd
       FROM ai_jobs
       WHERE tenant_id = ${tenantId}
-        AND (created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Madrid') >= date_trunc('month', now() AT TIME ZONE 'Europe/Madrid')
+        AND (created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Madrid') >= date_trunc('month', ${nowSql} AT TIME ZONE 'Europe/Madrid')
     )
     SELECT coalesce(sum(usd), 0)::float AS month_usd,
-           coalesce(sum(usd) FILTER (WHERE local_at::date = (now() AT TIME ZONE 'Europe/Madrid')::date), 0)::float AS day_usd,
+           coalesce(sum(usd) FILTER (WHERE local_at::date = (${nowSql} AT TIME ZONE 'Europe/Madrid')::date), 0)::float AS day_usd,
            count(*) FILTER (WHERE estimated_cost IS NULL AND usd > 0)::int AS estimated
     FROM j`)) as unknown as { month_usd: number; day_usd: number; estimated: number }[];
   const r = rows[0];
