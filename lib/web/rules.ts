@@ -88,11 +88,17 @@ export type SiteBrief = { siteName: string; tagline?: string; email?: string; he
 
 const TEMPLATE_REPO = 'seobuda/kijutech-web';
 
-/** keystatic.config.ts: el repositorio de Keystatic y la marca del panel. Solo cadenas literales conocidas. */
+/** Literal seguro para una cadena entre comillas simples: sin comillas, barras ni caracteres de control. */
+const safeLiteral = (v: string, max = 120) => v.replace(/[\u0000-\u001f\u007f'\\`]/g, '').trim().slice(0, max);
+
+/**
+ * keystatic.config.ts: el repositorio de Keystatic y la marca del panel. Solo cadenas literales conocidas. El reemplazo va
+ * con función: un «$'» o «$&» en la marca no se interpreta como patrón de String.replace.
+ */
 export function patchKeystaticConfig(src: string, repo: string, brand: string): { out: string; changed: boolean } {
-  const out = src
-    .replace(/repo:\s*'[^']*'/, `repo: '${repo.replace(/'/g, '')}'`)
-    .replace(/brand:\s*\{\s*name:\s*'[^']*'\s*\}/, `brand: { name: '${brand.replace(/['\\]/g, '')}' }`);
+  const r = safeLiteral(repo, 140);
+  const b = safeLiteral(brand);
+  const out = src.replace(/repo:\s*'[^']*'/, () => `repo: '${r}'`).replace(/brand:\s*\{\s*name:\s*'[^']*'\s*\}/, () => `brand: { name: '${b}' }`);
   return { out, changed: out !== src };
 }
 
@@ -107,9 +113,13 @@ export function patchAstroConfig(src: string, domain: string): { out: string; ch
  * responda (RUNBOOK §4.3: se apagan después, a mano). Se trabaja sobre el texto para no perder los comentarios.
  */
 export function patchWrangler(src: string, workerName: string, domain: string): { out: string; changed: boolean } {
-  let out = src.replace(/"name":\s*"[^"]*"/, `"name": "${workerName}"`);
-  if (/"routes":\s*\[[^\]]*\]/.test(out)) out = out.replace(/"routes":\s*\[[^\]]*\]/, `"routes": [{ "pattern": "${domain}", "custom_domain": true }]`);
-  else out = out.replace(/\}\s*$/, `,\n  "routes": [{ "pattern": "${domain}", "custom_domain": true }]\n}\n`);
+  const routes = `"routes": [{ "pattern": "${domain}", "custom_domain": true }]`;
+  let out = src.replace(/"name":\s*"[^"]*"/, () => `"name": "${workerName}"`);
+  if (/"routes":\s*\[[^\]]*\]/.test(out)) out = out.replace(/"routes":\s*\[[^\]]*\]/, () => routes);
+  // Sin «routes»: se añade antes de la última llave (respetando una coma final). Si el archivo acaba en un comentario u otra
+  // forma rara, no se adivina: la comprobación de abajo lo detecta y el paso falla en vez de quedar en verde.
+  else out = out.replace(/,?\s*\}\s*$/, () => `,\n  ${routes}\n}\n`);
+  if (!out.includes(routes) || !out.includes(`"name": "${workerName}"`) || /,\s*,/.test(out)) throw new Error('No se pudo poner el dominio propio en wrangler.jsonc: revísalo a mano.');
   return { out, changed: out !== src };
 }
 
@@ -140,9 +150,24 @@ export function mustAskHuman(ownership: Ownership): boolean {
   return ownership !== 'propia';
 }
 
-/** Quién ejecuta: el motor pasa «Agente (<clave>)» cuando actúa solo. En una web de cliente eso nunca vale. */
-export function executorAllowed(ownership: Ownership, by: string): boolean {
-  return !(mustAskHuman(ownership) && /^Agente \(/.test(by));
+/**
+ * Ejecutores que NO son una persona identificada: el propio agente («Agente (<clave>)»), el plazo vencido del registro de
+ * aprobaciones y cualquier marca de sistema. En una web de cliente solo vale una persona. Los delegados no llegan aquí en
+ * webs de cliente: la propuesta se marca como no fiable y el registro de aprobaciones la hace no delegable (solo el dueño).
+ */
+const AUTOMATED_EXECUTOR = /^(agente\b|agent\b|plazo\b|sistema\b|system\b|autom[aá]tic|delegad|planificador|simulaci)/i;
+export function isHumanExecutor(by: string): boolean {
+  const b = by.trim();
+  return b.length >= 2 && b.length <= 120 && !AUTOMATED_EXECUTOR.test(b);
+}
+
+/**
+ * ¿Puede ejecutar este cambio? En una web de cliente, solo una persona identificada. Si la propuesta guardó de quién era la
+ * web al proponerse y ahora es otra cosa (p. ej. se pasó de «propia» a «cliente»), se niega: lo aprobado ya no es lo mismo.
+ */
+export function executorAllowed(ownership: Ownership, by: string, proposedOwnership?: string | null): boolean {
+  if (proposedOwnership != null && proposedOwnership !== ownership) return false;
+  return !mustAskHuman(ownership) || isHumanExecutor(by);
 }
 
 // --- Tareas humanas (lo que no se puede automatizar) ------------------------------------------------------------------
@@ -216,12 +241,45 @@ export type VerifyOutcome = { ok: boolean; problems: string[]; checked: { newPre
  * ¿Se ve el cambio? El texto nuevo aparece y el viejo ya no (comparando texto visible, no el HTML: un `<strong>` en medio no
  * debe dar un falso negativo). Los textos muy cortos o que siguen en otra parte de la página no se pueden juzgar: se avisa.
  */
-export function checkChange(html: string, changes: { antes: string; despues: string }[]): VerifyOutcome {
+/** Un campo que guarda una URL (link.url, image.url, button_url, href:n…): no es texto visible, se busca en href/src. */
+export function isUrlField(campo: string): boolean {
+  return /(^|[.:_])url$/i.test(campo) || /^href:/i.test(campo);
+}
+
+function urlsInHtml(html: string): string[] {
+  return [...html.matchAll(/\b(?:href|src)\s*=\s*["']([^"']+)["']/gi)].map((m) => decodeEntities(m[1]).trim());
+}
+
+export function checkChange(html: string, changes: { antes: string; despues: string; campo?: string }[], pageUrl?: string): VerifyOutcome {
   const text = visibleText(html).toLowerCase();
+  // También las URL de fondos CSS (url(...)), y todas resueltas contra la página: «/contacto» y su forma absoluta son la misma.
+  const abs = (u: string) => {
+    try {
+      return pageUrl ? new URL(u, pageUrl).toString() : u;
+    } catch {
+      return u;
+    }
+  };
+  const norm = (u: string) => abs(u.trim()).replace(/\/$/, '');
+  const urls = [...urlsInHtml(html), ...[...html.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/gi)].map((m) => decodeEntities(m[1]).trim())].map(norm);
+  const sameUrl = (a: string, b: string) => a === norm(b);
   const problems: string[] = [];
   const newPresent: string[] = [];
   const oldAbsent: string[] = [];
   for (const c of changes) {
+    if (c.campo && isUrlField(c.campo)) {
+      const now = c.despues.trim();
+      const before = c.antes.trim();
+      if (now) {
+        if (urls.some((u) => sameUrl(u, now))) newPresent.push(now.slice(0, 60));
+        else problems.push(`No aparece el enlace nuevo «${now.slice(0, 60)}».`);
+      }
+      if (before && before !== now) {
+        if (!urls.some((u) => sameUrl(u, before))) oldAbsent.push(before.slice(0, 60));
+        else problems.push(`Sigue apareciendo el enlace anterior «${before.slice(0, 60)}» (¿caché o se repite en otra parte?).`);
+      }
+      continue;
+    }
     const now = visibleText(c.despues).toLowerCase();
     const before = visibleText(c.antes).toLowerCase();
     if (now.length >= 3) {

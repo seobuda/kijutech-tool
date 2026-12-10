@@ -971,6 +971,33 @@ módulo encendido.
 - bloque nuevo en `tests/seguridad.test.ts`;
 - en PHP, `php -l` de todo el plugin, `tests/vector.php` y `tests/parity.php` (en `php:8.3-cli-alpine`).
 
+**Revisión final de Sonnet, arreglada** (rama `fix/web-revision`, sin migración; `docs/web/REVISION-SONNET-AGENTE-WEB.md`):
+- Línea roja más firme:
+  - la propuesta guarda de quién era la web y el ejecutor se niega si cambió;
+  - en webs de cliente solo ejecuta una persona (nunca el agente, el «Plazo vencido» ni marcas de sistema);
+  - las propuestas antiguas sin el dato cuentan como «cliente».
+- Un parche cuya comprobación falla ya no dice «hecho»: queda «aplicado con avisos» con la copia para restaurar.
+- La comprobación de campos URL busca en `href` y `src`.
+- La tarjeta de aprobación avisa si el saneado va a quitar etiquetas o atributos (`markupLost`). Se eligió avisar en vez de
+  ampliar lo permitido, por ser lo más seguro.
+- Correcciones menores:
+  - `compactSchema` no deja cerrar `<datos_web>`;
+  - Keystatic se parchea con reemplazo por función;
+  - `patchWrangler` falla si no queda `routes`;
+  - siempre se registra tras un parche aplicado;
+  - los mensajes del conector ya no reenvían el texto de la web;
+  - candado de creación por web (15 min);
+  - el dominio, el cliente y de quién es una web solo los cambia un admin;
+  - `clientId` se valida contra la cuenta;
+  - las peticiones firmadas no siguen redirecciones;
+  - el plugin vuelve a comprobar la página y bloquea la página mientras guarda (`kiju_cambiada`, `kiju_ocupada`);
+  - comprobar el despliegue repite la mirada al DNS si el dominio aún no está enganchado.
+- Revisión del arreglo:
+  - si la creación falla a medias, la web pasa a «error» y no queda bloqueada;
+  - las URLs relativas y los fondos CSS cuentan en la comprobación;
+  - restaurar usa el candado por página.
+- Pruebas: `tests/web-revision.test.ts` y casos nuevos en `web-agente` y `seguridad`.
+
 **Pendiente.**
 - Que Enric dé los tokens reales.
 - Instalar el plugin en una web propia de pruebas.

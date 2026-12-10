@@ -9,8 +9,8 @@ import 'server-only';
 // el ajuste de autonomía (Agentes → herramientas).
 import { proposeChange, registerChangeExecutor, registerTools, type AgentTool, type ToolContext, type ToolResult } from '@/lib/core/capabilities';
 import { findCoreClient } from '@/lib/core/clients';
-import { compactSchema, type PatchOp } from '@/lib/web/page-schema';
-import { mustAskHuman, normalizeDomain, type Ownership } from '@/lib/web/rules';
+import { compactSchema, markupLost, type PatchOp } from '@/lib/web/page-schema';
+import { isHumanExecutor, mustAskHuman, normalizeDomain, type Ownership } from '@/lib/web/rules';
 import { applyPatchVerified, checkDeployment, listBackups, previewDomain, previewPatch, readPageSchema, restoreBackup, runProvision } from '@/lib/web/service';
 import { createSite, findSiteByDomain, getSite, getWebSettings, listSites, WebError } from '@/lib/web/store';
 
@@ -201,7 +201,9 @@ const proponer: AgentTool = {
     const own = site.ownership as Ownership;
     const lines = dry.cambios.map((c) => {
       const added = linksIn(c.despues).filter((l) => !linksIn(c.antes).includes(l));
-      return `• <i>${esc(plain(c.antes).slice(0, 200))}</i> → <b>${esc(plain(c.despues))}</b>${added.length ? `\n  🔗 Enlace nuevo: ${added.map(esc).join(', ')}` : ''}`;
+      // El saneado reescribe el campo entero: si quita etiquetas o atributos que había (target, class, <img>…), se avisa.
+      const lost = markupLost(c.antes, c.despues);
+      return `• <i>${esc(plain(c.antes).slice(0, 200))}</i> → <b>${esc(plain(c.despues))}</b>${added.length ? `\n  🔗 Enlace nuevo: ${added.map(esc).join(', ')}` : ''}${lost.length ? `\n  ⚠️ Se quitará del formato: ${lost.slice(0, 8).map(esc).join(', ')}` : ''}`;
     });
     const html = [
       `✏️ <b>Cambio en ${esc(site.domain)}</b> · página ${pageId}${own === 'cliente' ? ' · <b>web de cliente</b>' : ' · web propia'}`,
@@ -211,7 +213,7 @@ const proponer: AgentTool = {
     ]
       .filter(Boolean)
       .join('\n');
-    return proposeChange(mustAskHuman(own) ? forceApproval(ctx) : ctx, 'web_wp_proponer_parche', html, { siteId: site.id, pageId, ops });
+    return proposeChange(mustAskHuman(own) ? forceApproval(ctx) : ctx, 'web_wp_proponer_parche', html, { siteId: site.id, pageId, ops, ownership: own });
   }
 };
 
@@ -251,13 +253,13 @@ const restaurar: AgentTool = {
     const pageId = Number(input.pagina_id);
     const own = site.ownership as Ownership;
     const html = `↩️ <b>Restaurar</b> la página ${pageId} de ${esc(site.domain)} a la copia <code>${esc(copia)}</code>${own === 'cliente' ? ' · <b>web de cliente</b>' : ''}`;
-    return proposeChange(mustAskHuman(own) ? forceApproval(ctx) : ctx, 'web_wp_restaurar', html, { siteId: site.id, pageId, copia });
+    return proposeChange(mustAskHuman(own) ? forceApproval(ctx) : ctx, 'web_wp_restaurar', html, { siteId: site.id, pageId, copia, ownership: own });
   }
 };
 
 /** Crear una web: el motor llama aquí al aprobarse. Nunca con «by» del propio agente (crear no es autónomo). */
 async function execCreate(tenantId: string, data: Record<string, unknown>, by: string): Promise<ToolResult> {
-  if (/^Agente \(/.test(by)) return fail('Crear una web necesita la aprobación de una persona.');
+  if (!isHumanExecutor(by)) return fail('Crear una web necesita la aprobación de una persona.');
   try {
     const domain = String(data.domain ?? '');
     let site = await findSiteByDomain(tenantId, domain);
@@ -269,11 +271,14 @@ async function execCreate(tenantId: string, data: Record<string, unknown>, by: s
   }
 }
 
+/** De quién era la web al proponer. Sin dato (propuesta anterior a este cambio) cuenta como «cliente»: lo más prudente. */
+const proposedOwnership = (data: Record<string, unknown>): Ownership => (data.ownership === 'propia' ? 'propia' : 'cliente');
+
 async function execPatch(tenantId: string, data: Record<string, unknown>, by: string): Promise<ToolResult> {
   const site = await getSite(tenantId, String(data.siteId ?? ''));
   if (!site) return fail('Esa web ya no existe.');
   try {
-    const r = await applyPatchVerified(tenantId, site.id, Number(data.pageId), (data.ops as PatchOp[]) ?? [], by);
+    const r = await applyPatchVerified(tenantId, site.id, Number(data.pageId), (data.ops as PatchOp[]) ?? [], by, { proposedOwnership: proposedOwnership(data) });
     return { ok: r.ok, content: r.text };
   } catch (e) {
     return fail(errText(e, 'No se pudo aplicar el cambio.'));
@@ -282,7 +287,7 @@ async function execPatch(tenantId: string, data: Record<string, unknown>, by: st
 
 async function execRestore(tenantId: string, data: Record<string, unknown>, by: string): Promise<ToolResult> {
   try {
-    const r = await restoreBackup(tenantId, String(data.siteId ?? ''), Number(data.pageId), String(data.copia ?? ''), by);
+    const r = await restoreBackup(tenantId, String(data.siteId ?? ''), Number(data.pageId), String(data.copia ?? ''), by, { proposedOwnership: proposedOwnership(data) });
     return { ok: r.ok, content: r.text };
   } catch (e) {
     return fail(errText(e, 'No se pudo restaurar.'));

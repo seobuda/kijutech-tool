@@ -57,6 +57,19 @@ class Kiju_Connector_Pages {
 		return $id;
 	}
 
+	/** Candado por página (fila única en wp_options, INSERT IGNORE atómico). Uno colgado caduca a los 2 minutos. */
+	public static function lock( $post_id ) {
+		global $wpdb;
+		$name = 'kiju_l_' . intval( $post_id );
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value < %s", $name, (string) ( time() - 120 ) ) );
+		return 1 === intval( $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')", $name, (string) time() ) ) );
+	}
+
+	public static function unlock( $post_id ) {
+		global $wpdb;
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s", 'kiju_l_' . intval( $post_id ) ) );
+	}
+
 	public static function backups( $post ) {
 		$list = get_post_meta( $post->ID, self::BACKUP_META, true );
 		$out  = array();

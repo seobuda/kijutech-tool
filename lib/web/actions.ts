@@ -9,7 +9,7 @@ import { revalidatePath } from 'next/cache';
 import { checkPermission, requirePermission } from '@/lib/auth/permissions';
 import { publicError } from '@/lib/errors';
 import type { PatchOp } from '@/lib/web/page-schema';
-import type { Ownership, SiteKind } from '@/lib/web/rules';
+import { normalizeDomain, type Ownership, type SiteKind } from '@/lib/web/rules';
 import { applyPatchVerified, checkDeployment, listBackups, previewPatch, readPageSchema, restoreBackup, runProvision, testConnector, testCredential } from '@/lib/web/service';
 import { createSite, deleteCredential, deleteSite, getSite, rotateConnectorSecret, saveCredential, saveWebSettings, updateSite, WebError } from '@/lib/web/store';
 
@@ -115,9 +115,11 @@ export async function updateWebSiteAction(id: string, input: WebSiteFormInput): 
   try {
     const user = await requirePermission('edit');
     const next = asInput(input);
-    // La línea roja de webs de cliente cuelga de «ownership»: cambiar de quién es una web (o su cliente) es de admin.
     const cur = await getSite(user.tenantId, String(id));
-    if (cur && (cur.ownership !== next.ownership || (cur.clientId ?? null) !== next.clientId) && !(await checkPermission('admin')).ok) return { ok: false, error: 'No tienes permiso: cambiar de quién es una web lo hace un administrador.' };
+    // La línea roja de webs de cliente cuelga de «ownership», y el conector y el Worker del dominio: cambiar de quién es una
+    // web, su cliente o su dominio es de admin.
+    const domainChanged = cur ? normalizeDomain(next.domain) !== cur.domain : false;
+    if (cur && (cur.ownership !== next.ownership || (cur.clientId ?? null) !== next.clientId || domainChanged) && !(await checkPermission('admin')).ok) return { ok: false, error: 'No tienes permiso: cambiar de quién es una web, su cliente o su dominio lo hace un administrador.' };
     await updateSite(user.tenantId, String(id), next);
     refresh();
     return { ok: true };
