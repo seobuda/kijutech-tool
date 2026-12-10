@@ -18,6 +18,8 @@ import { getSettingsRow, lastChangeEvents } from '@/lib/ads/store';
 import { auditStatusByAccount } from '@/lib/ads/audit-store';
 import { dataFreshness, type DataFreshness } from '@/lib/ads/hoy-cartera';
 import { findingDatosHref } from '@/lib/ads/datos';
+import { carteraPeriod, carteraPeriodOf } from '@/lib/ads/cartera-periodo';
+import type { CarteraFigures } from '@/lib/ads/cartera-rules';
 
 const DEFAULT_TZ = 'Europe/Madrid';
 const round2 = (v: number) => Math.round(v * 100) / 100;
@@ -142,12 +144,56 @@ function freshnessOf(accounts: { lastCoverage: string | null }[], coverage: Cove
   return dataFreshness({ lastComplete: accounts.map((a) => a.lastCoverage), lastDownloads: coverage.accounts.map((c) => c.sources.find((x) => x.source === 'metricas')?.lastOkAt ?? null) }, now);
 }
 
-export async function todayView(tenantId: string, now: Date = new Date()): Promise<TodayView> {
+// --- Lecturas comunes de Hoy y la Cartera (11 dic 2026, deuda «carga de Hoy») -------------------------------------------
+// Hoy pide en la misma petición la bandeja (`todayView`), la salud de la cartera (`portfolioView`) y las cifras de 7 días
+// (`carteraPeriod`). Las tres leían por su cuenta los ajustes, la cobertura, la lista de cuentas, todos los hallazgos con sus
+// respuestas y las pasadas de las reglas: lo mismo dos o tres veces. `adsScreenBase` lo lee UNA vez (en paralelo) y las
+// tres lo reciben; cada función sigue funcionando sola (sin base, lee lo suyo como antes). Mismo resultado, menos consultas.
+export type AdsScreenBase = {
+  settings: Awaited<ReturnType<typeof getSettingsRow>>;
+  coverage: CoverageSummary;
+  /** Todas las cuentas del modo actual (seguidas o no): cada vista filtra lo suyo. */
+  accounts: AdsAccountView[];
+  /** Todos los hallazgos del modo actual, ya en su forma de vista (con `now`). */
+  findings: FindingView[];
+  runs: Awaited<ReturnType<typeof fs.listRuleRuns>>;
+};
+
+export async function adsScreenBase(tenantId: string, now: Date = new Date()): Promise<AdsScreenBase> {
   const settings = await getSettingsRow(tenantId);
   const sim = settings?.authMode === 'sim';
-  const coverage = await coverageSummary(tenantId, now);
-  const accounts = (await accountViews(tenantId)).filter((a) => a.tracked);
-  const all = await findingViews(tenantId, {}, sim, now);
+  const [coverage, accounts, findings, runs] = await Promise.all([coverageSummary(tenantId, now), accountViews(tenantId), findingViews(tenantId, {}, sim, now), fs.listRuleRuns(tenantId)]);
+  return { settings, coverage, accounts, findings, runs };
+}
+
+/**
+ * Todo lo que pinta la página Hoy de una vez: la bandeja, la salud de la cartera y las cifras de los últimos 7 días, con
+ * las lecturas comunes compartidas. La salud y las cifras van aisladas (si fallan, `null` y su tarjeta lo dice); la bandeja
+ * no (sin ella no hay página).
+ */
+export async function hoyScreenData(tenantId: string, now: Date = new Date()): Promise<{ full: TodayView; portfolio: Awaited<ReturnType<typeof portfolioView>> | null; week: CarteraFigures | null }> {
+  const base = adsScreenBase(tenantId, now);
+  const [full, portfolio, week] = await Promise.all([
+    todayView(tenantId, now, base),
+    portfolioView(tenantId, now, undefined, base).catch((e) => {
+      console.error('[ads] Hoy: salud de la cartera', e instanceof Error ? e.message : e);
+      return null;
+    }),
+    base
+      .then((b) => carteraPeriod(tenantId, carteraPeriodOf({ p: '7' }, now), b.accounts.filter((a) => a.tracked).map((a) => ({ id: a.id, currency: a.currency, timeZone: a.timeZone })), now))
+      .catch((e) => {
+        console.error('[ads] Hoy: cifras de 7 días', e instanceof Error ? e.message : e);
+        return null;
+      })
+  ]);
+  return { full, portfolio, week };
+}
+
+export async function todayView(tenantId: string, now: Date = new Date(), shared?: Promise<AdsScreenBase>): Promise<TodayView> {
+  const base = await (shared ?? adsScreenBase(tenantId, now));
+  const { settings, coverage } = base;
+  const accounts = base.accounts.filter((a) => a.tracked);
+  const all = base.findings;
   const live = all.filter((f) => f.status === 'abierto' || f.status === 'silenciado');
   const technical = live.filter((f) => f.recipient === 'tecnico' && f.status === 'abierto');
   const gestor = live.filter((f) => f.recipient !== 'tecnico');
@@ -164,7 +210,7 @@ export async function todayView(tenantId: string, now: Date = new Date()): Promi
   const waiting = silenced.filter((f) => f.lastResponse === 'esperando_cliente' || f.lastResponse === 'encargar');
   const following = silenced.filter((f) => !waiting.includes(f));
   // Reglas que no se pudieron comprobar (cabecera: «comprobadas X de Y»; aquí, cuántas cuentas tienen alguna regla ciega).
-  const runs = await fs.listRuleRuns(tenantId);
+  const runs = base.runs;
   const tracked = new Set(accounts.map((a) => a.id));
   const blind = new Map<string, string[]>();
   for (const r of runs) if (r.outcome === 'no_comprobado' && r.accountId && tracked.has(r.accountId)) blind.set(r.accountId, [...(blind.get(r.accountId) ?? []), `${KIND_INFO[r.rule as FindingKind]?.label ?? r.rule}: ${r.reason ?? 'sin motivo'}`]);
@@ -202,6 +248,8 @@ export type PortfolioRow = {
   clientName: string | null;
   level: string | null;
   currency: string | null;
+  /** Zona horaria de la cuenta en Google Ads (las cifras de las opciones rápidas de la Cartera van con su «hoy»). */
+  timeZone?: string | null;
   checked: boolean;
   problems: string[];
   /** U12: último día con datos completos de la cuenta (AAAA-MM-DD). */
@@ -240,26 +288,30 @@ export type PortfolioRow = {
   audit: { state: 'sin_auditar' | 'por_leer' | 'leida'; at: string | null; mal: number; confirmar: number; regressed: number; pending: number };
 };
 
-export async function portfolioView(tenantId: string, now: Date = new Date(), onlyAccountId?: string): Promise<{ rows: PortfolioRow[]; coverage: CoverageSummary; currencies: string[]; freshness: DataFreshness }> {
-  const settings = await getSettingsRow(tenantId);
+export async function portfolioView(tenantId: string, now: Date = new Date(), onlyAccountId?: string, shared?: Promise<AdsScreenBase>): Promise<{ rows: PortfolioRow[]; coverage: CoverageSummary; currencies: string[]; freshness: DataFreshness }> {
+  const base = shared ? await shared : null;
+  const settings = base ? base.settings : await getSettingsRow(tenantId);
   const thresholds = mergeThresholds((settings?.state as { thresholds?: unknown } | undefined)?.thresholds);
   const sim = settings?.authMode === 'sim';
-  const coverage = await coverageSummary(tenantId, now);
-  const accounts = (await accountViews(tenantId)).filter((a) => a.tracked && (!onlyAccountId || a.id === onlyAccountId));
+  const coverage = base ? base.coverage : await coverageSummary(tenantId, now);
+  const accounts = (base ? base.accounts : await accountViews(tenantId)).filter((a) => a.tracked && (!onlyAccountId || a.id === onlyAccountId));
   const ids = accounts.map((a) => a.id);
   const minToday = zonedParts(now, DEFAULT_TZ).date;
-  const daily = await fs.dailyTotalsByAccount(ids, addDays(minToday, -125), addDays(minToday, 1));
-  const covered = await fs.coveredDaysByAccount(ids, addDays(minToday, -125), addDays(minToday, 1));
-  const budgets = ids.length ? await db.select().from(adsBudgets).where(and(eq(adsBudgets.tenantId, tenantId), inArray(adsBudgets.accountId, ids))) : [];
-  const camps = ids.length ? await db.select().from(adsCampaigns).where(and(eq(adsCampaigns.tenantId, tenantId), inArray(adsCampaigns.accountId, ids))) : [];
-  const goals = await fs.latestGoals(tenantId);
-  const runs = await fs.listRuleRuns(tenantId);
-  const findings = await findingViews(tenantId, {}, sim, now);
-  const changes = await fs.lastChangeByAccount(tenantId);
-  // B1: cambios de importe de presupuestos de los últimos días: el nivel del ritmo empieza después del último.
-  const budgetChanges = await fs.budgetChangesByAccount(tenantId, ids, new Date(now.getTime() - 9 * 86_400_000));
-  const reviews = await fs.lastReviews(tenantId);
-  const audits = await auditStatusByAccount(tenantId, ids);
+  // 11 dic 2026: las lecturas son independientes entre sí; van en paralelo (antes, una detrás de otra).
+  const [daily, covered, budgets, camps, goals, runs, findings, changes, budgetChanges, reviews, audits] = await Promise.all([
+    fs.dailyTotalsByAccount(ids, addDays(minToday, -125), addDays(minToday, 1)),
+    fs.coveredDaysByAccount(ids, addDays(minToday, -125), addDays(minToday, 1)),
+    ids.length ? db.select().from(adsBudgets).where(and(eq(adsBudgets.tenantId, tenantId), inArray(adsBudgets.accountId, ids))) : Promise.resolve([]),
+    ids.length ? db.select().from(adsCampaigns).where(and(eq(adsCampaigns.tenantId, tenantId), inArray(adsCampaigns.accountId, ids))) : Promise.resolve([]),
+    fs.latestGoals(tenantId),
+    base ? base.runs : fs.listRuleRuns(tenantId),
+    base ? base.findings : findingViews(tenantId, {}, sim, now),
+    fs.lastChangeByAccount(tenantId),
+    // B1: cambios de importe de presupuestos de los últimos días: el nivel del ritmo empieza después del último.
+    fs.budgetChangesByAccount(tenantId, ids, new Date(now.getTime() - 9 * 86_400_000)),
+    fs.lastReviews(tenantId),
+    auditStatusByAccount(tenantId, ids)
+  ]);
   const rows: PortfolioRow[] = accounts.map((a) => {
     const acc = coverage.accounts.find((c) => c.accountId === a.id) as AccountCoverage | undefined;
     // El día y el mes en la zona de cada cuenta, como las reglas (revisor, 28 nov).
@@ -299,6 +351,7 @@ export async function portfolioView(tenantId: string, now: Date = new Date(), on
       clientName: a.clientName,
       level: a.level,
       currency: a.currency,
+      timeZone: a.timeZone,
       checked: acc?.checked ?? false,
       problems: (acc?.problems ?? []).map((p) => `${p.label}: ${HEALTH_LABEL[p.health] ?? p.health}`),
       lastComplete: a.lastCoverage,
