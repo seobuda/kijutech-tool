@@ -42,6 +42,12 @@ describe('revisión Web: comprobar un cambio de enlace', () => {
     expect(bad.ok).toBe(false);
     expect(bad.problems.join(' ')).toMatch(/enlace nuevo/);
   });
+
+  it('una URL relativa cuenta igual que su forma absoluta, y también un fondo CSS', () => {
+    const page = '<a href="https://web.example.com/contacto/">Contacto</a><div style="background-image:url(\'/img/fondo.jpg\')"></div>';
+    expect(checkChange(page, [{ campo: 'link.url', antes: '/viejo', despues: '/contacto' }], 'https://web.example.com/inicio/').ok).toBe(true);
+    expect(checkChange(page, [{ campo: 'image.url', antes: '', despues: 'https://web.example.com/img/fondo.jpg' }], 'https://web.example.com/').ok).toBe(true);
+  });
 });
 
 describe('revisión Web: aviso cuando el saneado quita formato', () => {

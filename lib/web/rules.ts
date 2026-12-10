@@ -250,10 +250,19 @@ function urlsInHtml(html: string): string[] {
   return [...html.matchAll(/\b(?:href|src)\s*=\s*["']([^"']+)["']/gi)].map((m) => decodeEntities(m[1]).trim());
 }
 
-export function checkChange(html: string, changes: { antes: string; despues: string; campo?: string }[]): VerifyOutcome {
+export function checkChange(html: string, changes: { antes: string; despues: string; campo?: string }[], pageUrl?: string): VerifyOutcome {
   const text = visibleText(html).toLowerCase();
-  const urls = urlsInHtml(html);
-  const sameUrl = (a: string, b: string) => a === b || a.replace(/\/$/, '') === b.replace(/\/$/, '');
+  // También las URL de fondos CSS (url(...)), y todas resueltas contra la página: «/contacto» y su forma absoluta son la misma.
+  const abs = (u: string) => {
+    try {
+      return pageUrl ? new URL(u, pageUrl).toString() : u;
+    } catch {
+      return u;
+    }
+  };
+  const norm = (u: string) => abs(u.trim()).replace(/\/$/, '');
+  const urls = [...urlsInHtml(html), ...[...html.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/gi)].map((m) => decodeEntities(m[1]).trim())].map(norm);
+  const sameUrl = (a: string, b: string) => a === norm(b);
   const problems: string[] = [];
   const newPresent: string[] = [];
   const oldAbsent: string[] = [];

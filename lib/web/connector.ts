@@ -27,6 +27,7 @@ const CONNECTOR_CODES: Record<string, string> = {
   kiju_no_backup: 'No existe esa copia.',
   kiju_sin_permiso: 'El usuario del conector no puede editar esa página.',
   kiju_sin_usuario: 'Falta el usuario del conector con el rol «Kijutech Connector».',
+  kiju_ocupada: 'Ya se está cambiando esa página: inténtalo en un minuto.',
   kiju_cambiada: 'La página ha cambiado mientras tanto (alguien la ha editado): vuelve a leer los textos.',
   kiju_sin_elementor: 'Elementor no está activo en esa web.'
 };

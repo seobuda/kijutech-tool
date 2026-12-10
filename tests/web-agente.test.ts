@@ -1,7 +1,7 @@
 // Módulo Web con base de datos y simulador (11 dic 2026): herramientas del agente, líneas rojas de aprobación, creación
 // de una web Astro de punta a punta y edición de WordPress con verificación. Nada sale a internet (modo simulado).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { tenants, webOperations, webSites } from '@/lib/db/schema';
 import { availableTools, changeExecutor, getTool, type ToolContext } from '@/lib/core/capabilities';
@@ -91,6 +91,14 @@ describe('revisión Sonnet: candado de creación y cliente de otra cuenta', () =
     // Un candado de hace más de 15 minutos (intento colgado) sí deja reanudar.
     await db.update(webSites).set({ updatedAt: new Date(Date.now() - 16 * 60_000) }).where(eq(webSites.id, site.id));
     expect((await runProvision(tenantId, site.id, 'Enric')).ok).toBe(true);
+  });
+
+  it('si la creación lanza a medias, no deja el candado puesto (pasa a «error»)', async () => {
+    const site = await createSite(tenantId, { name: 'Falla', kind: 'astro', ownership: 'propia', domain: `falla-${RUN}.kijutech.com`, clientId: null }, 'Prueba');
+    // Un brief JSON null (no NULL de SQL) hace fallar la creación antes de terminar.
+    await db.update(webSites).set({ brief: sql`'null'::jsonb` }).where(eq(webSites.id, site.id));
+    await expect(runProvision(tenantId, site.id, 'Enric')).rejects.toThrow();
+    expect((await getSite(tenantId, site.id))!.status).toBe('error');
   });
 
   it('no acepta un cliente que no es de la cuenta', async () => {

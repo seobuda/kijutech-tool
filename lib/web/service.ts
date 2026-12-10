@@ -67,6 +67,17 @@ export async function runProvision(tenantId: string, siteId: string, by: string)
   const c = await connection(tenantId);
   if (!c.github || !c.cloudflare) throw new WebError('Faltan los tokens de GitHub y Cloudflare (Conexiones).');
   if (!(await takeProvisionLock(tenantId, siteId))) throw new WebError('Esa web ya se está creando: espera a que termine.');
+  try {
+    return await provisionLocked(tenantId, siteId, by, site, c);
+  } catch (e) {
+    // Si algo lanza a medias, el candado no puede quedar puesto 15 minutos: la web pasa a «error» y se puede reanudar.
+    await setSiteStatus(tenantId, siteId, 'error', { lastError: msg(e, 'La creación se interrumpió.') }).catch(() => undefined);
+    throw e;
+  }
+}
+
+async function provisionLocked(tenantId: string, siteId: string, by: string, site: WebSite, c: Awaited<ReturnType<typeof connection>>): Promise<ProvisionSummary> {
+  if (!c.github || !c.cloudflare) throw new WebError('Faltan los tokens de GitHub y Cloudflare (Conexiones).');
   const brief = site.brief as { siteName?: string; tagline?: string; email?: string; heroTitle?: string; heroText?: string };
   const out = await provisionAstroSite(
     {
@@ -213,7 +224,7 @@ export async function applyPatchVerified(tenantId: string, siteId: string, pageI
 async function verifyPage(http: Awaited<ReturnType<typeof connection>>['http'], url: string, cambios: { antes: string; despues: string; campo?: string }[]): Promise<{ ok: boolean; text: string; problems: string[]; css: { url: string; status: number }[] }> {
   const page = await http({ method: 'GET', url: cacheBust(url), headers: { 'User-Agent': 'kijutech-tool', 'Cache-Control': 'no-cache' } }).catch(() => ({ status: 0, body: '' }));
   if (page.status !== 200) return { ok: false, text: `No se pudo descargar la página para comprobarla (${page.status || 'sin conexión'}).`, problems: [], css: [] };
-  const r = checkChange(page.body, cambios);
+  const r = checkChange(page.body, cambios, url);
   // La hoja de estilos tiene que responder 200 y con contenido (mirar solo «?ver=» da falsos positivos).
   const css: { url: string; status: number }[] = [];
   for (const u of stylesheetUrls(page.body, url).slice(0, 3)) {

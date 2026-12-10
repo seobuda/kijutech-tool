@@ -992,6 +992,10 @@ módulo encendido.
   - las peticiones firmadas no siguen redirecciones;
   - el plugin vuelve a comprobar la página y bloquea la página mientras guarda (`kiju_cambiada`, `kiju_ocupada`);
   - comprobar el despliegue repite la mirada al DNS si el dominio aún no está enganchado.
+- Revisión del arreglo:
+  - si la creación falla a medias, la web pasa a «error» y no queda bloqueada;
+  - las URLs relativas y los fondos CSS cuentan en la comprobación;
+  - restaurar usa el candado por página.
 - Pruebas: `tests/web-revision.test.ts` y casos nuevos en `web-agente` y `seguridad`.
 
 **Pendiente.**

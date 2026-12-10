@@ -157,8 +157,16 @@ class Kiju_Connector_Rest {
 		if ( Kiju_Connector_Pages::would_lose_markup( $d['builder'], $d['content'], $d['elementor'] ) ) {
 			return new WP_Error( 'kiju_html_filtrado', 'La página tiene ahora HTML que WordPress quitaría al guardar: restáurala a mano desde las revisiones.', array( 'status' => 409 ) );
 		}
-		Kiju_Connector_Pages::backup( $post, $d['builder'] );
-		$r = Kiju_Connector_Pages::restore( $post, $id );
+		// Mismo candado por página que el parche: una restauración no se cruza con un parche en curso.
+		if ( ! Kiju_Connector_Pages::lock( $post->ID ) ) {
+			return new WP_Error( 'kiju_ocupada', 'Ya se está cambiando esta página: inténtalo en un minuto.', array( 'status' => 409 ) );
+		}
+		try {
+			Kiju_Connector_Pages::backup( $post, $d['builder'] );
+			$r = Kiju_Connector_Pages::restore( $post, $id );
+		} finally {
+			Kiju_Connector_Pages::unlock( $post->ID );
+		}
 		if ( is_wp_error( $r ) ) {
 			return $r;
 		}
