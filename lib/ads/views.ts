@@ -248,7 +248,7 @@ export type PortfolioRow = {
   clientName: string | null;
   level: string | null;
   currency: string | null;
-  /** Zona horaria de la cuenta en Google Ads (las cifras de las opciones rápidas de la Cartera van con su «hoy»). */
+  /** Zona horaria de la cuenta en Google Ads (las cifras de los «últimos N días» de la Cartera van con su «hoy»). */
   timeZone?: string | null;
   checked: boolean;
   problems: string[];

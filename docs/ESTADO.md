@@ -926,11 +926,11 @@ Diseño aprobado: `docs/DISENO-TECNICO-HITO2.md`. El proyecto tiene una pestaña
 Bloque F de `docs/PLAN-NOCHE-11DIC.md`, rama `fix/deuda-noche-11dic` (sin fusionar ni desplegar). Solo lógica: no cambia lo
 que se ve.
 - **Zona horaria de cada cuenta (Cartera y «Últimos 7 días» de Hoy).** Las cifras de Google Ads van por días de la zona de
-  cada cuenta y el periodo se calculaba con el «hoy» de Madrid. En las opciones rápidas (7/14/30/90 días, este mes, mes
-  pasado) cada cuenta usa ahora la misma opción con su propio «hoy» (`accountRanges` y `rangeSpan` en
-  `lib/ads/cartera-rules.ts`; `carteraPeriod` recibe la zona de cada cuenta y `now`). Con fechas a mano mandan las fechas
-  para todas. Es lo mismo que enseña la ficha de la cuenta con el mismo selector, y la fila de la Cartera ya usaba la zona
-  de cada cuenta. La serie diaria del total no suma el día en curso de una cuenta de otra zona. `PortfolioRow` lleva
+  cada cuenta y el periodo se calculaba con el «hoy» de Madrid. En los «últimos N días» (7/14/30/90) cada cuenta usa
+  ahora la misma opción con su propio «hoy» (`accountRanges` y `rangeSpan` en `lib/ads/cartera-rules.ts`; `carteraPeriod`
+  recibe la zona de cada cuenta y `now`). En los meses naturales y con fechas a mano mandan las fechas para todas (revisor:
+  cambiar de mes entero una cuenta enseñaría otro mes bajo el mismo rótulo). Es lo mismo que enseña la ficha de la cuenta con el mismo selector, y la fila de la Cartera ya usaba la zona
+  de cada cuenta. En la serie diaria del total, un día fuera del periodo propio de alguna cuenta del grupo queda sin punto (no dibuja una caída falsa). `PortfolioRow` lleva
   `timeZone`.
 - **Carga de Hoy.** `hoyScreenData` (`lib/ads/views.ts`) lee una vez ajustes, cobertura, cuentas, hallazgos con sus respuestas
   y pasadas de las reglas (`adsScreenBase`), y se lo pasa a `todayView`, `portfolioView` y `carteraPeriod`, que siguen
@@ -3114,7 +3114,7 @@ Se revisó la lista contra el código. Lo hecho se marca en su sitio (tachado y 
 lo repetido se agrupa aquí abajo.
 - **Arreglado en esta rama:**
   - **Zona horaria de las cuentas de Google Ads en Cartera y en «Últimos 7 días» de Hoy** (deuda del 4 dic, §6.104): en
-    las opciones rápidas del periodo cada cuenta usa su propio «hoy» (`accountRanges` en `lib/ads/cartera-rules.ts`); una
+    los «últimos N días» del periodo cada cuenta usa su propio «hoy» (`accountRanges` en `lib/ads/cartera-rules.ts`); una
     cuenta de América ya no sale de madrugada con «falta 1 día». Pruebas puras y con base de datos.
   - **Carga de Hoy** (deuda del 4 dic): `hoyScreenData` (`lib/ads/views.ts`) lee una vez lo común de la bandeja, la salud de
     la cartera y las cifras de 7 días. Medido con la cuenta simulada: **40 → 24 consultas** por carga, mismo resultado

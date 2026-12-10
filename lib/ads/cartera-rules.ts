@@ -67,14 +67,18 @@ export type CarteraFigures = {
  * (Madrid). Con una cuenta de una zona por detrás (América), de madrugada en Madrid su «ayer de Madrid» es aún su hoy, en
  * curso: salía cada mañana con «falta 1 día» y dejaba sin comparar el total de su moneda.
  *
- * Regla: en las opciones rápidas (últimos N días, este mes, mes pasado), cada cuenta usa la MISMA opción con SU «hoy»
- * (lo mismo que verías en su ficha con el mismo selector). Con fechas a mano, las fechas mandan para todas (un día en
- * curso en la zona de la cuenta sale como tal). Solo devuelve las cuentas cuyo periodo cambia; el resto usa el común.
+ * Regla: en los «últimos N días» (7, 14, 30, 90), cada cuenta usa la MISMA opción con SU «hoy» (lo mismo que verías en
+ * su ficha con el mismo selector). En los meses naturales («este mes», «mes pasado») y con fechas a mano, las fechas
+ * mandan para todas: cambiar de mes entero una cuenta enseñaría otro mes bajo el mismo rótulo (revisor, 10 dic); un día
+ * en curso en la zona de la cuenta sale como tal. Solo devuelve las cuentas cuyo periodo cambia; el resto usa el común.
  *  - `todayOf`: el «hoy» (AAAA-MM-DD) de cada cuenta en su zona; sin entrada, el de la agencia.
  */
+/** Las opciones del selector que son «últimos N días cerrados» (las únicas con periodo propio por cuenta). */
+const ROLLING_KEYS = ['7', '14', '30', '90'] as const;
+
 export function accountRanges(key: PeriodKey | null | undefined, agencyToday: string, todayOf: Map<string, string>): CarteraAccountRanges {
   const out: CarteraAccountRanges = new Map();
-  if (!key || key === 'custom') return out;
+  if (!key || !(ROLLING_KEYS as readonly string[]).includes(key)) return out;
   const byToday = new Map<string, CarteraRange>();
   for (const [id, today] of todayOf) {
     if (!today || today === agencyToday) continue;
@@ -183,7 +187,15 @@ export function dailySeries(accountIds: string[], rows: CarteraDailyRow[], cover
     if (own && (r.day < own.from || r.day > own.to)) continue;
     byDay.set(r.day, addPerf(byDay.get(r.day) ?? ZERO_PERF, sumsOf(r)));
   }
+  // Un día que no está en el periodo propio de alguna cuenta del grupo (su día en curso, o uno de antes de su periodo) se
+  // queda sin punto: sumarlo sin esa cuenta dibujaría una caída falsa (revisor, 10 dic).
+  const partial = (day: string) =>
+    accountIds.some((id) => {
+      const own = ranges?.get(id);
+      return Boolean(own && (day < own.from || day > own.to));
+    });
   return daysOf(from, to).map((day) => {
+    if (partial(day)) return { day, m: null };
     const s = byDay.get(day);
     if (s) return { day, m: derivePerf(s) };
     return { day, m: accountIds.some((id) => covered.get(id)?.has(day)) ? derivePerf(ZERO_PERF) : null };

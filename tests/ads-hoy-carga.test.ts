@@ -90,8 +90,9 @@ describe('Google Ads · Hoy: lecturas comunes compartidas y zona horaria de cada
       expect(p.gapCur, 'su ayer está completo: no falta ningún día').toBe(0);
       expect(p.cur!.cost).toBeCloseTo(Number(sum.cost), 1);
       // Las demás cuentas (Madrid) siguen con el periodo de la agencia.
-      const other = accs.find((a) => a.id !== sd.id);
-      if (other) expect(week!.periods[other.id]).toBeDefined();
+      const { carteraPeriod, carteraPeriodOf } = await import('@/lib/ads/cartera-periodo');
+      const plain = await carteraPeriod(tid, carteraPeriodOf({ p: '7' }, now), accs.filter((a) => a.id !== sd.id).map((a) => ({ id: a.id, currency: a.currency })), now);
+      for (const a of accs.filter((x) => x.id !== sd.id)) expect(week!.periods[a.id], a.name ?? a.id).toEqual(plain.periods[a.id]);
     } finally {
       await db.update(adsAccounts).set({ timeZone: sd.timeZone }).where(eq(adsAccounts.id, sd.id));
     }

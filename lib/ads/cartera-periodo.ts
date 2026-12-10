@@ -6,7 +6,7 @@ import 'server-only';
 //    y sus días con cobertura completa (`ads_daily_coverage`, `complete = true`). Las dos filtran por `tenantId` ADEMÁS de
 //    por las cuentas: con el tenant equivocado no sale ni una fila.
 //  - El cálculo (sumas, ratios, totales por moneda, serie diaria) vive en lib/ads/cartera-rules.ts, puro y con pruebas.
-//  - Zona horaria (10 dic 2026): en las opciones rápidas cada cuenta usa su propio «hoy» (`accountRanges`), así una cuenta
+//  - Zona horaria (10 dic 2026): en los «últimos N días» cada cuenta usa su propio «hoy» (`accountRanges`), así una cuenta
 //    de América no sale cada mañana con «falta 1 día» por un día que en su zona aún está en curso.
 import { and, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';

@@ -263,9 +263,11 @@ describe('Ads · cartera en un periodo · zona horaria de cada cuenta', () => {
     const ranges = accountRanges('7', MADRID, new Map([['S', SD], ['M', MADRID]]));
     expect([...ranges.keys()]).toEqual(['S']);
     expect(ranges.get('S')).toEqual({ from: '2026-11-27', to: '2026-12-03', prevFrom: '2026-11-20', prevTo: '2026-11-26', days: 7 });
-    // Este mes y el mes pasado, con el «hoy» de la cuenta (el 1 de mes de madrugada, la cuenta sigue en el mes anterior).
-    expect(accountRanges('mes', '2026-12-01', new Map([['S', '2026-11-30']])).get('S')).toMatchObject({ from: '2026-11-01', to: '2026-11-29' });
-    expect(accountRanges('mes_pasado', '2026-12-01', new Map([['S', '2026-11-30']])).get('S')).toMatchObject({ from: '2026-10-01', to: '2026-10-31' });
+    // Meses naturales: el mismo mes para todas (el 1 de mes de madrugada la cuenta no salta a octubre bajo el rótulo
+    // «Mes pasado»; su día en curso sale como tal).
+    expect(accountRanges('mes', '2026-12-01', new Map([['S', '2026-11-30']])).size).toBe(0);
+    expect(accountRanges('mes_pasado', '2026-12-01', new Map([['S', '2026-11-30']])).size).toBe(0);
+    expect(accountRanges('30', MADRID, new Map([['S', SD]])).get('S')).toMatchObject({ from: '2026-11-04', to: '2026-12-03', days: 30 });
     // Una zona por delante (Asia) también usa su propio «hoy».
     expect(accountRanges('7', MADRID, new Map([['T', '2026-12-06']])).get('T')).toMatchObject({ from: '2026-11-29', to: '2026-12-05' });
     // Con fechas a mano mandan las fechas para todas: no hay periodo propio.
@@ -281,8 +283,9 @@ describe('Ads · cartera en un periodo · zona horaria de cada cuenta', () => {
     expect(fig.periods.S.cur).toMatchObject({ cost: 70, conversions: 7 });
     expect(fig.periods.S.prev).toMatchObject({ cost: 70, conversions: 7 });
     expect(fig.totals[0]).toMatchObject({ gap: false, gapAccounts: 0 });
-    // La serie no suma el día en curso de la cuenta.
+    // La serie no suma el día en curso de la cuenta: ese punto se queda vacío (ni con ni sin ella).
     expect(fig.totals[0].series.find((x) => x.day === '2026-12-04')?.m).toBeNull();
+    expect(fig.totals[0].series.find((x) => x.day === '2026-12-03')?.m).toMatchObject({ cost: 10 });
   });
 
   it('las cuentas de Madrid no cambian y la consulta cubre los periodos de todas', () => {
