@@ -40,3 +40,9 @@ arrastre, leer `C:/astro/kijutech-web` y copiar sus credenciales. Las 4 claves d
 
 ## Registro de avance
 (se va rellenando durante la noche)
+
+- **Investigación WordPress (bloque D), Fable:** `docs/web/INVESTIGACION-EDITAR-WORDPRESS.md`. Recomienda un plugin conector propio (esquema + parche con hash, `Document::save()` de Elementor, copias, purga) más la REST estándar; el MCP Adapter oficial aún no escribe contenido y el MCP de Elementor solo edita V4.
+- **Investigación UX con perfiles simulados (bloque C), Fable:** `docs/ux/INVESTIGACION-UX-PERFILES-SIMULADOS.md`. Los usuarios simulados sirven para generar hipótesis, no como datos de comportamiento. Hay 3 capas de evidencia (medida, observada y declarada), 3 pasadas por perfil, un juez de otro modelo y una regla de decisión, con 12 perfiles.
+- **Diseño de las fases 1-4 (bloque A), Opus:** `docs/DISENO-AGENCIA-AUTONOMA.md` (f705a050). Prevé 16 tablas aditivas (0102-0105), 8 interruptores `agencia_*` apagados y 17 pasos. Está en auditoría con Fable.
+- **Agente de Desarrollo web (bloque D):** en construcción en la rama `feature/agente-web`, contra un simulador de GitHub y Cloudflare.
+- **Entorno:** la app local estuvo 3 minutos encendida por error. Se paró sin efectos (no tiene configuración de Telegram); producción sigue recibiendo por webhook sin errores.
