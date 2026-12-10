@@ -1,6 +1,7 @@
 import { db } from '@/lib/db/drizzle';
 import { aiClusteringExamples } from '@/lib/db/schema';
 import { embedTexts } from '../layers/1-embeddings';
+import { assertBudget } from '@/lib/ai/budget';
 import type { ClusterProposal } from '../types';
 
 export async function captureClusteringFeedback(
@@ -22,6 +23,7 @@ export async function captureClusteringFeedback(
 
   try {
     const text = `${confirmedCluster.title}: ${confirmedCluster.keywords.map((k) => k.keyword).join(', ')}`;
+    await assertBudget(tenantId);
     const [embedding] = await embedTexts([text], embeddingProvider, embeddingApiKey, embeddingModel);
 
     // ClusterProposal.keywords no lleva position/difficulty/serp_features

@@ -1,4 +1,5 @@
 import { getAdapter, getPrompt, withTimeout, CALL_TIMEOUT_MS } from '@/lib/ai/gateway';
+import { assertBudget } from '@/lib/ai/budget';
 import type { AIMessage } from '@/lib/ai/types';
 import type { ClusterGroup, ClusterProposal, ClusteringExample } from '../types';
 
@@ -273,7 +274,9 @@ export async function classifyStrategically(
   examples: ClusteringExample[],
   provider: string,
   model: string,
-  apiKey: string
+  apiKey: string,
+  /** Cuenta que paga: tope duro de gasto (G4). */
+  tenantId: string
 ): Promise<{
   clusters: ClusterProposal[];
   suggested: ClusterProposal[];
@@ -291,6 +294,7 @@ export async function classifyStrategically(
     throw new Error(`Proveedor de IA desconocido: ${provider}`);
   }
 
+  await assertBudget(tenantId);
   const dbPrompt = await getPrompt('cluster_strategic');
   const { system, user } = buildPrompt(groups, suggestedCount, examples, dbPrompt);
 

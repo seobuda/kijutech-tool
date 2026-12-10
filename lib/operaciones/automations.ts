@@ -197,7 +197,7 @@ export const AUTOMATIONS: AutomationDef[] = [
   {
     key: 'ai_budget',
     title: 'Vigía de gasto de IA',
-    what: 'Vigila lo que cuesta la IA: previsión de fin de mes frente al presupuesto, picos anormales por función con su porqué y recomendaciones de ahorro. Avisa al 50/80/100 % del presupuesto, si la previsión lo supera (una vez por semana) y ante un pico (una vez por función y día). En Salud abre incidencia al 80 % y al 100 % de los topes.',
+    what: 'Vigila lo que cuesta la IA: previsión de fin de mes frente al presupuesto, picos anormales por función con su porqué y recomendaciones de ahorro. Avisa al 50/80/100 % del presupuesto, si la previsión lo supera (una vez por semana) y ante un pico (una vez por función y día). En Salud abre incidencia al 80 % y al 100 % de los topes. Solo avisa: para que la IA se pare de verdad al llegar a un tope, enciende «Agencia: tope duro de gasto de IA».',
     canDisable: true,
     link: { href: '/dashboard/operaciones/gasto-ia', label: 'Detalle en Sistema → Gasto de IA' },
     fields: [
@@ -206,6 +206,35 @@ export const AUTOMATIONS: AutomationDef[] = [
       { key: 'spikeFactor', label: 'Pico: veces lo normal', type: 'number', unit: '×', min: 2, max: 10, default: 3, help: 'Una función es un pico si hoy gasta este múltiplo de su mediana de 14 días (y al menos 0,30 $)' },
       { key: 'alerts', label: 'Avisos por Telegram', type: 'bool', default: true, help: 'Umbrales del mes, previsión y picos, de 8:00 a 21:00' }
     ]
+  },
+  // --- Agencia autónoma, fase 2 (11 dic 2026; docs/DISENO-AGENCIA-AUTONOMA.md §0.3 y «Auditoría» G4, M12). Nacen
+  // APAGADAS: mientras lo están, el comportamiento es idéntico al de antes.
+  {
+    key: 'agencia_presupuesto',
+    title: 'Agencia: tope duro de gasto de IA',
+    what: 'Corta de verdad: al llegar al tope del día o del mes, toda la IA se para (agentes, correos, voz, transcripción, embeddings y clustering) hasta el día o el mes siguiente. Las llamadas sin precio cuentan con un coste estimado, nunca como cero. El «Vigía de gasto de IA» solo avisa; este interruptor es el que corta. Solo lo cambia quien lleva las operaciones.',
+    canDisable: true,
+    defaultEnabled: false,
+    link: { href: '/dashboard/operaciones/gasto-ia', label: 'El gasto de hoy y del mes está en Sistema → Gasto de IA' },
+    fields: [
+      { key: 'hardMonthlyUsd', label: 'Tope duro del mes', type: 'number', unit: 'USD', min: 5, max: 5000, default: 120, help: 'Gasto de la herramienta (ai_jobs) en el mes, hora de Madrid' },
+      { key: 'hardDailyUsd', label: 'Tope duro del día', type: 'number', unit: 'USD', min: 1, max: 500, default: 8 }
+    ],
+    testNote: 'No envía mensajes por sí misma: la prueba te confirma su estado y su configuración.'
+  },
+  {
+    key: 'agencia_calidad',
+    title: 'Agencia: juez de calidad y mecánico',
+    what: 'Un juez de IA (otro modelo de Anthropic, nunca el que lo escribió) puntúa una muestra de lo que producen los agentes con la rúbrica de cada tipo. Nace en sombra: solo anota, y no cuenta hasta que coincide con tus decisiones en el 85 % de al menos 30 casos. El mecánico propone arreglos de prompts solo si puede añadir al examen el caso que falló; aplicar un arreglo es siempre un clic de un super_admin.',
+    canDisable: true,
+    defaultEnabled: false,
+    link: { href: '/dashboard/agentes/calidad', label: 'Rúbricas, revisiones y arreglos en Equipo → Agentes de IA → Calidad' },
+    fields: [
+      { key: 'samplePct', label: 'Muestra que revisa el juez', type: 'number', unit: '%', min: 1, max: 100, default: 10, help: 'Determinista: el mismo elemento siempre entra o no entra' },
+      { key: 'dailyUsd', label: 'Gasto máximo del juez al día', type: 'number', unit: 'USD', min: 1, max: 50, default: 1 },
+      { key: 'mechanic', label: 'Mecánico de prompts', type: 'bool', default: false, help: 'Agrupa los suspensos y prepara arreglos con su examen antes y después. Nunca aplica nada solo.' }
+    ],
+    testNote: 'No envía mensajes por sí misma: la prueba te confirma su estado y su configuración.'
   },
   {
     key: 'infra',
@@ -419,9 +448,9 @@ export const AUTOMATIONS: AutomationDef[] = [
 
 /**
  * M3 (auditoría): automatizaciones que solo puede cambiar el dueño (quien lleva las operaciones), no cualquier admin:
- * la confianza decide cuánto actúan solos los agentes. (El tope duro de gasto de la fase 4 entrará aquí.)
+ * la confianza decide cuánto actúan solos los agentes y el tope duro de gasto corta toda la IA (G4).
  */
-export const OWNER_ONLY_AUTOMATIONS = new Set(['agencia_confianza']);
+export const OWNER_ONLY_AUTOMATIONS = new Set(['agencia_confianza', 'agencia_presupuesto']);
 
 export const DEF = new Map(AUTOMATIONS.map((d) => [d.key, d]));
 

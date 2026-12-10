@@ -3,6 +3,7 @@ import { db } from '@/lib/db/drizzle';
 import { aiIntentModifiers, aiJobs } from '@/lib/db/schema';
 import { getAdapter, getModelPricing, withTimeout, CALL_TIMEOUT_MS } from '@/lib/ai/gateway';
 import { AIBilledError, type AIMessage } from '@/lib/ai/types';
+import { assertBudget } from '@/lib/ai/budget';
 import type { KeywordInput, ModifierDecision, NormalizedGroup } from '../types';
 
 // Umbral de solape de palabras para considerar dos keywords "candidatas al
@@ -167,6 +168,8 @@ async function classifyUnknownModifiers(
   const todo = modifiers.slice(0, MODIFIER_MAX);
   for (let i = 0; i < todo.length; i += MODIFIER_BATCH) {
     const batch = todo.slice(i, i + MODIFIER_BATCH);
+    // Tope duro de gasto (G4): el pipeline siempre pasa la cuenta (jobRef).
+    if (jobRef) await assertBudget(jobRef.tenantId);
     const messages: AIMessage[] = [
       {
         role: 'system',
