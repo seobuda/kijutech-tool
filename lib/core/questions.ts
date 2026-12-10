@@ -629,7 +629,7 @@ export async function prepareQuestionsSend(tenantId: string, clientId: string, i
     body = fillTemplate(ensureLink(body), { enlace: `${baseUrl()}/cuestionario/${token}`, caduca: expiresAt.toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' }) });
   }
 
-  const r = await createClientMessage({ tenantId, clientId, kind: 'preguntas', subject, body, author, dedupeKey: `cq:${clientId}:${crypto.randomUUID()}` });
+  const r = await createClientMessage({ tenantId, clientId, kind: 'preguntas', subject, body, author, dedupeKey: `cq:${clientId}:${crypto.randomUUID()}`, forceApproval: true }); // M4 (auditoría 11 dic): asunto y cuerpo libres de un editor: siempre pasa por el dueño
   if (!r.ok) {
     if (questionnaire) await db.update(clientQuestionnaires).set({ status: 'anulado' }).where(eq(clientQuestionnaires.id, questionnaire.id));
     throw new QuestionsError(r.detail);
