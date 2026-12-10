@@ -108,7 +108,8 @@ describe('autonomía: webs de clientes siempre con aprobación', () => {
   it('cliente: siempre pregunta, y el agente solo no puede ejecutar', () => {
     expect(mustAskHuman('cliente')).toBe(true);
     expect(executorAllowed('cliente', 'Agente (desarrollador_web)')).toBe(false);
-    expect(executorAllowed('cliente', 'Enric')).toBe(true);
+    expect(executorAllowed('cliente', 'Enric', null, { kind: 'persona', userId: 1, clickupUserId: null })).toBe(true);
+    expect(executorAllowed('cliente', 'Enric')).toBe(false); // tanda 2: sin decidedBy del núcleo, no basta el nombre
   });
   it('propia: manda el ajuste de autonomía', () => {
     expect(mustAskHuman('propia')).toBe(false);

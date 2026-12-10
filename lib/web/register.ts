@@ -9,10 +9,12 @@ import 'server-only';
 // ejecutor exige una persona). En webs PROPIAS también pasan por aprobación: las herramientas de cambio no declaran clase,
 // así que cuentan como «enviar»; el tope por clase (clampAutonomy) nunca las deja en autónomo, diga lo que diga el ajuste
 // de autonomía, y al ser una clase humana no se delegan ni las hace el plazo vencido. Hoy la diferencia entre propia y de
-// cliente está solo en la comprobación del ejecutor (isHumanExecutor) y en la marca de no fiable.
+// cliente está en la comprobación del ejecutor y en la marca de no fiable. Tanda 2: el ejecutor exige que el núcleo diga
+// que decidió una persona identificada (decidedBy, lib/core/decided-by.ts) y, como segunda capa, que el nombre no sea el
+// de un ejecutor automático (isHumanExecutor).
 // Las herramientas que devuelven texto de la web remota (esquema, simulación del parche, copias, restaurar) van marcadas
 // `external` (M7): tras usarlas, ningún cambio del turno se ejecuta solo.
-import { proposeChange, registerChangeExecutor, registerTools, type AgentTool, type ToolContext, type ToolResult } from '@/lib/core/capabilities';
+import { isIdentifiedPerson, proposeChange, registerChangeExecutor, registerTools, type AgentTool, type DecidedBy, type ToolContext, type ToolResult } from '@/lib/core/capabilities';
 import { findCoreClient } from '@/lib/core/clients';
 import { compactSchema, markupLost, type PatchOp } from '@/lib/web/page-schema';
 import { isHumanExecutor, mustAskHuman, normalizeDomain, type Ownership } from '@/lib/web/rules';
@@ -267,8 +269,10 @@ const restaurar: AgentTool = {
 };
 
 /** Crear una web: el motor llama aquí al aprobarse. Nunca con «by» del propio agente (crear no es autónomo). */
-async function execCreate(tenantId: string, data: Record<string, unknown>, by: string): Promise<ToolResult> {
+async function execCreate(tenantId: string, data: Record<string, unknown>, by: string, decidedBy?: DecidedBy): Promise<ToolResult> {
   if (!isHumanExecutor(by)) return fail('Crear una web necesita la aprobación de una persona.');
+  // Tanda 2: una web de cliente solo la crea una persona identificada por el núcleo (no basta el nombre).
+  if (data.ownership !== 'propia' && !isIdentifiedPerson(decidedBy)) return fail('Crear una web de cliente necesita la aprobación de una persona identificada.');
   try {
     const domain = String(data.domain ?? '');
     let site = await findSiteByDomain(tenantId, domain);
@@ -283,20 +287,20 @@ async function execCreate(tenantId: string, data: Record<string, unknown>, by: s
 /** De quién era la web al proponer. Sin dato (propuesta anterior a este cambio) cuenta como «cliente»: lo más prudente. */
 const proposedOwnership = (data: Record<string, unknown>): Ownership => (data.ownership === 'propia' ? 'propia' : 'cliente');
 
-async function execPatch(tenantId: string, data: Record<string, unknown>, by: string): Promise<ToolResult> {
+async function execPatch(tenantId: string, data: Record<string, unknown>, by: string, decidedBy?: DecidedBy): Promise<ToolResult> {
   const site = await getSite(tenantId, String(data.siteId ?? ''));
   if (!site) return fail('Esa web ya no existe.');
   try {
-    const r = await applyPatchVerified(tenantId, site.id, Number(data.pageId), (data.ops as PatchOp[]) ?? [], by, { proposedOwnership: proposedOwnership(data) });
+    const r = await applyPatchVerified(tenantId, site.id, Number(data.pageId), (data.ops as PatchOp[]) ?? [], by, { proposedOwnership: proposedOwnership(data), decidedBy: decidedBy ?? null });
     return { ok: r.ok, content: r.text };
   } catch (e) {
     return fail(errText(e, 'No se pudo aplicar el cambio.'));
   }
 }
 
-async function execRestore(tenantId: string, data: Record<string, unknown>, by: string): Promise<ToolResult> {
+async function execRestore(tenantId: string, data: Record<string, unknown>, by: string, decidedBy?: DecidedBy): Promise<ToolResult> {
   try {
-    const r = await restoreBackup(tenantId, String(data.siteId ?? ''), Number(data.pageId), String(data.copia ?? ''), by, { proposedOwnership: proposedOwnership(data) });
+    const r = await restoreBackup(tenantId, String(data.siteId ?? ''), Number(data.pageId), String(data.copia ?? ''), by, { proposedOwnership: proposedOwnership(data), decidedBy: decidedBy ?? null });
     return { ok: r.ok, content: r.text };
   } catch (e) {
     return fail(errText(e, 'No se pudo restaurar.'));

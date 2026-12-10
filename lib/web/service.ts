@@ -8,6 +8,7 @@ import { wpBackups, wpPageSchema, wpPatch, wpRestore, wpSiteInfo, type PageSchem
 import { provisionAstroSite, checkDomainDns, type HumanTask, type ProvisionState } from '@/lib/web/provision';
 import { cacheBust, checkChange, executorAllowed, stylesheetUrls, type DnsCheck, type Ownership } from '@/lib/web/rules';
 import { WebHttpError } from '@/lib/web/http';
+import type { DecidedBy } from '@/lib/core/decided-by';
 import { publicError } from '@/lib/errors';
 import { db } from '@/lib/db/drizzle';
 import { webSites } from '@/lib/db/schema';
@@ -180,9 +181,9 @@ export type ApplyOutcome = { ok: boolean; text: string; operationId: string | nu
  * Aplica un parche YA APROBADO y lo comprueba descargando la página (texto nuevo presente, viejo ausente, CSS 200).
  * Defensa en profundidad de la línea roja: en una web de cliente, si quien ejecuta es el propio agente, se niega.
  */
-export async function applyPatchVerified(tenantId: string, siteId: string, pageId: number, ops: PatchOp[], by: string, opts: { proposedOwnership?: string | null } = {}): Promise<ApplyOutcome> {
+export async function applyPatchVerified(tenantId: string, siteId: string, pageId: number, ops: PatchOp[], by: string, opts: { proposedOwnership?: string | null; decidedBy?: DecidedBy | null } = {}): Promise<ApplyOutcome> {
   const { site, conn, http, mode } = await wpContext(tenantId, siteId);
-  if (!executorAllowed(site.ownership as Ownership, by, opts.proposedOwnership)) {
+  if (!executorAllowed(site.ownership as Ownership, by, opts.proposedOwnership, opts.decidedBy)) {
     await logOperation(tenantId, site.id, { kind: 'parche', status: 'error', summary: 'Bloqueado: en una web de cliente cada parche necesita la aprobación de una persona.', detail: { pageId, ops }, by });
     return { ok: false, text: 'En una web de cliente cada cambio necesita la aprobación de una persona: no se ha aplicado.', operationId: null };
   }
@@ -241,9 +242,9 @@ export async function listBackups(tenantId: string, siteId: string, pageId: numb
   return (await wpBackups(http, conn, pageId)).copias;
 }
 
-export async function restoreBackup(tenantId: string, siteId: string, pageId: number, backupId: string, by: string, opts: { proposedOwnership?: string | null } = {}): Promise<ApplyOutcome> {
+export async function restoreBackup(tenantId: string, siteId: string, pageId: number, backupId: string, by: string, opts: { proposedOwnership?: string | null; decidedBy?: DecidedBy | null } = {}): Promise<ApplyOutcome> {
   const { site, conn, http, mode } = await wpContext(tenantId, siteId);
-  if (!executorAllowed(site.ownership as Ownership, by, opts.proposedOwnership)) return { ok: false, text: 'En una web de cliente restaurar necesita la aprobación de una persona.', operationId: null };
+  if (!executorAllowed(site.ownership as Ownership, by, opts.proposedOwnership, opts.decidedBy)) return { ok: false, text: 'En una web de cliente restaurar necesita la aprobación de una persona.', operationId: null };
   try {
     await wpRestore(http, conn, pageId, backupId);
   } catch (e) {

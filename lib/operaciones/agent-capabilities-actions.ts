@@ -41,7 +41,7 @@ export async function decideAgentToolAction(actionId: string, approve: boolean):
     const id = z.string().uuid().safeParse(actionId);
     if (!id.success) return { ok: false, error: 'Propuesta no válida' };
     const by = user.name || 'Operaciones';
-    const r = await decideAgentTool(user.tenantId, id.data, Boolean(approve), by, 'panel');
+    const r = await decideAgentTool(user.tenantId, id.data, Boolean(approve), by, 'panel', { decidedBy: { kind: 'persona', userId: user.id, clickupUserId: null } });
     await logEvent(user.tenantId, { actor: { clickupUserId: null, name: by }, type: 'autonomia', payload: { kind: 'agent_tool', decision: approve ? 'ok' : 'no', actionId: id.data, via: 'web' } });
     revalidatePath('/dashboard/para-ti');
     revalidatePath('/dashboard/operaciones/agente');

@@ -2,6 +2,8 @@
 // tests/web-reglas.test.ts. Dominio y nombre del repositorio, análisis de DNS (nunca se borra nada), cambios en los
 // archivos de la plantilla, autonomía según la web sea propia o de un cliente, tareas humanas y la verificación del HTML.
 
+import { isIdentifiedPerson, type DecidedBy } from '@/lib/core/decided-by';
+
 export type Ownership = 'propia' | 'cliente';
 export type SiteKind = 'astro' | 'wordpress';
 
@@ -164,12 +166,14 @@ export function isHumanExecutor(by: string): boolean {
 }
 
 /**
- * ¿Puede ejecutar este cambio? En una web de cliente, solo una persona identificada. Si la propuesta guardó de quién era la
- * web al proponerse y ahora es otra cosa (p. ej. se pasó de «propia» a «cliente»), se niega: lo aprobado ya no es lo mismo.
+ * ¿Puede ejecutar este cambio? En una web de cliente, solo una persona identificada: el núcleo tiene que decir que decidió
+ * una persona con su identificador (decidedBy, tanda 2) Y el nombre no puede ser el de un ejecutor automático (segunda
+ * capa). Si la propuesta guardó de quién era la web al proponerse y ahora es otra cosa (p. ej. se pasó de «propia» a
+ * «cliente»), se niega: lo aprobado ya no es lo mismo.
  */
-export function executorAllowed(ownership: Ownership, by: string, proposedOwnership?: string | null): boolean {
+export function executorAllowed(ownership: Ownership, by: string, proposedOwnership?: string | null, decidedBy?: DecidedBy | null): boolean {
   if (proposedOwnership != null && proposedOwnership !== ownership) return false;
-  return !mustAskHuman(ownership) || isHumanExecutor(by);
+  return !mustAskHuman(ownership) || (isIdentifiedPerson(decidedBy) && isHumanExecutor(by));
 }
 
 // --- Tareas humanas (lo que no se puede automatizar) ------------------------------------------------------------------

@@ -732,7 +732,7 @@ async function handleCallback(tenantId: string, token: string, cb: TgCallbackQue
   if (at) {
     const owner = await getOwnerMember(tenantId);
     if (!owner || owner.id !== presser.id) return void (await answer('Este botón es solo de quien lleva las operaciones.', true));
-    const r = await decideAgentTool(tenantId, at[2], at[1] === 'ok', presser.username);
+    const r = await decideAgentTool(tenantId, at[2], at[1] === 'ok', presser.username, 'telegram', { decidedBy: { kind: 'persona', userId: null, clickupUserId: presser.clickupUserId } });
     await tg(token, 'editMessageReplyMarkup', { chat_id: chatId, message_id: messageId, reply_markup: { inline_keyboard: [] } }).catch(() => undefined);
     if (r.line) await reply(token, chatId, escapeHtml(r.line));
     // Agencia, fase 3 (M9): motivo opcional del descarte, solo con «Agencia: aprender» encendida.

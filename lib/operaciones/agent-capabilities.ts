@@ -14,7 +14,7 @@ import { db } from '@/lib/db/drizzle';
 import { opsAgentActions, opsRequests, roles, userRoles, users } from '@/lib/db/schema';
 import { getPrompt } from '@/lib/ai/gateway';
 import { classOfAction, isActionClass, type ActionClass } from '@/lib/core/action-classes';
-import { changeExecutor, emitDecision, getTool, registerApprovalSource, registerClientDeleteGuard, setSwitchReader, type ApprovalItem, type ApprovalSource, registerTools, registerWorkSource, setChangeProposer, setClientServicesSource, setEmailOutbound, setTeamDirectory, setTeamMail, setTelegramOutbound, type AgentTool, type ToolContext, type ToolResult } from '@/lib/core/capabilities';
+import { changeExecutor, type DecidedBy, emitDecision, getTool, registerApprovalSource, registerClientDeleteGuard, setSwitchReader, type ApprovalItem, type ApprovalSource, registerTools, registerWorkSource, setChangeProposer, setClientServicesSource, setEmailOutbound, setTeamDirectory, setTeamMail, setTelegramOutbound, type AgentTool, type ToolContext, type ToolResult } from '@/lib/core/capabilities';
 import { decideAction, getAction, recordAction, type Autonomy } from '@/lib/operaciones/agent-actions';
 import { OPS_WORK_SOURCE } from '@/lib/operaciones/work-source';
 import { getCalendar, saveCalendar, validateEntry, KIND_LABEL, type CalendarEntry } from '@/lib/operaciones/calendar';
@@ -99,7 +99,7 @@ async function findTask(tenantId: string, text: string): Promise<{ task: FoundTa
 // La autonomía por herramienta vive en trust.ts (agencia, fase 1) y se reexporta aquí para quien ya la usaba.
 export { getToolAutonomy, setToolAutonomy } from '@/lib/operaciones/trust';
 
-type Executor = (tenantId: string, input: Record<string, unknown>, by: string) => Promise<ToolResult>;
+type Executor = (tenantId: string, input: Record<string, unknown>, by: string, decidedBy?: DecidedBy) => Promise<ToolResult>;
 const EXECUTORS: Record<string, Executor> = {};
 
 /** Clase de una acción concreta (G3): la de su herramienta registrada y la de sus datos; sin herramienta, «enviar». */
@@ -125,7 +125,7 @@ async function proposeOrRun(ctx: ToolContext, tool: string, summaryHtml: string,
   if (!exec) return fail('Esa acción no está disponible.');
   const cols = { tool, agentKey: ctx.agentKey.slice(0, 40), actionClass: cls };
   if (autonomy === 'autonomo') {
-    const res = await exec(ctx.tenantId, data, `Agente (${ctx.agentKey})`);
+    const res = await exec(ctx.tenantId, data, `Agente (${ctx.agentKey})`, { kind: 'agente' });
     // Verificación tras actuar: solo con la puerta encendida (M4).
     const verify = trust.on && trust.cfg.verify && res.ok ? await verifyAction(ctx.tenantId, tool, data, res.refs) : null;
     await recordAction({
@@ -202,7 +202,7 @@ export async function decideAgentTool(
   approve: boolean,
   byName: string,
   via: 'telegram' | 'panel' | 'agente' = 'telegram',
-  opts: { how?: 'dueno' | 'delegado' | 'plazo'; note?: string | null } = {}
+  opts: { how?: 'dueno' | 'delegado' | 'plazo'; note?: string | null; decidedBy?: DecidedBy } = {}
 ): Promise<{ answer: string; line: string }> {
   const action = await getAction(tenantId, actionId);
   if (!action || action.kind !== 'agent_tool') return { answer: 'Esta propuesta ya no existe.', line: '' };
@@ -220,7 +220,8 @@ export async function decideAgentTool(
   if (!exec) return { answer: 'Esa acción ya no está disponible.', line: '' };
   const decided = await decideAction(tenantId, actionId, { status: 'aprobado', via, byName, how: opts.how, note: opts.note });
   if (!decided) return { answer: 'Esta propuesta ya estaba decidida.', line: '' };
-  const res = await exec(tenantId, p.data, byName);
+  // Tanda 2: el ejecutor sabe quién decidió (persona identificada, plazo o sistema). Sin dato, «sistema»: nunca una persona.
+  const res = await exec(tenantId, p.data, byName, opts.decidedBy ?? { kind: 'sistema' });
   let suffix = '';
   const trust = await trustSwitch(tenantId);
   if (trust.on && trust.cfg.verify && res.ok) {
@@ -288,7 +289,7 @@ export const OPS_AGENT_TOOL_SOURCE: ApprovalSource = {
     return Boolean(a && a.status === 'propuesto');
   },
   async decide(tenantId, itemId, d) {
-    const r = await decideAgentTool(tenantId, itemId, d.decision === 'aprobar', d.byName, d.via === 'plazo' ? 'agente' : d.via, { how: d.how, note: d.note ?? null });
+    const r = await decideAgentTool(tenantId, itemId, d.decision === 'aprobar', d.byName, d.via === 'plazo' ? 'agente' : d.via, { how: d.how, note: d.note ?? null, decidedBy: d.how === 'plazo' ? { kind: 'plazo' } : d.decidedBy });
     if (!r.line) return { ok: false, message: r.answer };
     return { ok: true, message: r.line.replace(/^\S+\s/, '') || r.answer };
   }
