@@ -170,7 +170,8 @@ async function proposeOrRun(ctx: ToolContext, tool: string, summaryHtml: string,
     console.error('[agente] aprobación delegada:', e instanceof Error ? e.message : e);
     return null;
   });
-  if (routed) return { ok: true, proposed: true, content: `Propuesta enviada a ${routed.assignee}, que es quien la aprueba, con un plazo. No está hecha todavía: dilo así.` };
+  // Ya enrutada (también si se escaló por no poder avisar al delegado: el aviso ya salió, no se duplica al dueño).
+  if (routed) return { ok: true, proposed: true, content: routed.escalated ? `Propuesta enviada a ${routed.assignee} para que la apruebe (no se pudo avisar a quien la aprueba normalmente). No está hecha todavía: dilo así.` : `Propuesta enviada a ${routed.assignee}, que es quien la aprueba, con un plazo. No está hecha todavía: dilo así.` };
   const owner = await getOwnerMember(ctx.tenantId);
   if (!owner) return fail('No hay dueño con Telegram vinculado para aprobar.');
   await enqueueNotification({

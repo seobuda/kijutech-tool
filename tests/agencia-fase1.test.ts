@@ -267,6 +267,7 @@ describe('aprobaciones delegadas (base de datos)', () => {
   it('encendido sin Telegram: no se puede avisar al aprobador y pasa al dueño sin esperar al plazo', async () => {
     SW.agencia_aprobaciones = { on: true, cfg: { syncEveryMin: 2, defaultHours: 24 } };
     FAKE.pending.add('on-1');
+    // Sin dueño con Telegram nadie recibe el aviso: null (con dueño devuelve «ya enrutado», ver revision-global-noche).
     expect(await routeNewItem(T, 'test.fuente', 'on-1')).toBeNull();
     const [a] = await db.select().from(opsApprovalAssignments).where(and(eq(opsApprovalAssignments.tenantId, T), eq(opsApprovalAssignments.itemId, 'on-1')));
     expect(a.assigneeType).toBe('dueno');

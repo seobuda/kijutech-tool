@@ -11,8 +11,23 @@ const h = vi.hoisted(() => ({
   transcribeCalls: 0,
   aiReplies: [] as string[],
   aiCalls: 0,
-  clickupCalls: 0
+  clickupCalls: 0,
+  // Tope duro de gasto de IA simulado (G4): assertBudget lanza cuando `budgetCut`; la transcripción, con `transcribeCut`.
+  budgetCut: false,
+  transcribeCut: false,
+  budgetChecks: 0
 }));
+
+vi.mock('@/lib/ai/budget', async (orig) => {
+  const m = await orig<typeof import('@/lib/ai/budget')>();
+  return {
+    ...m,
+    assertBudget: async () => {
+      h.budgetChecks++;
+      if (h.budgetCut) throw new m.AIBudgetError('Se ha llegado al tope duro de gasto de IA de hoy (prueba).', 'dia', 8, 8);
+    }
+  };
+});
 
 vi.mock('@/lib/operaciones/clickup', async (orig) => ({
   ...(await orig<typeof import('@/lib/operaciones/clickup')>()),
@@ -36,6 +51,10 @@ vi.mock('@/lib/operaciones/kb-video-transcribe', () => ({
   KB_VIDEO_TRANSCRIBE_FN: 'kb_video_transcripcion',
   transcribeVideo: async () => {
     h.transcribeCalls++;
+    if (h.transcribeCut) {
+      const { AIBudgetError } = await import('@/lib/ai/budget');
+      throw new AIBudgetError('Se ha llegado al tope duro de gasto de IA de hoy (prueba).', 'dia', 8, 8);
+    }
     return { text: h.transcripts.shift() ?? '', costUsd: 0.01, audioSeconds: 120, model: 'gemini-test', via: 'inline', truncated: false };
   }
 }));
@@ -185,6 +204,9 @@ describe('vídeo → borrador (con la base de datos)', () => {
     h.transcribeCalls = 0;
     h.aiCalls = 0;
     h.clickupCalls = 0;
+    h.budgetCut = false;
+    h.transcribeCut = false;
+    h.budgetChecks = 0;
   });
 
   it('convierte el vídeo en un borrador «Pendiente de revisar» sin publicar y sin guardar el token', async () => {
@@ -324,5 +346,58 @@ describe('vídeo → borrador (con la base de datos)', () => {
     expect((await enqueueVideoConversion(tenant, id, null, 1e8)).created).toBe(false);
     const after = await db.select().from(jobs).where(eq(jobs.tenantId, tenant));
     expect(after.map((j) => j.kind)).toEqual(['ops.kbvideo']);
+  });
+
+  // Revisión global (11 dic 2026): el tope duro de gasto de IA no es un fallo del vídeo. Antes, assertBudget saltaba
+  // después de reclamar (un intento gastado) y de descargar, y el catch lo contaba como error: a las 3 tandas todos los
+  // vídeos quedaban con «intentos agotados» sin ningún fallo real.
+  describe('tope duro de gasto de IA (G4)', () => {
+    const quietOthers = () => db.update(kbArticles).set({ status: 'archivada' }).where(and(eq(kbArticles.tenantId, tenant), eq(kbArticles.status, 'mas_tarde')));
+
+    it('si salta a mitad (al transcribir), el vídeo vuelve a «pendiente» sin gastar el intento y la tanda se para', async () => {
+      await quietOthers();
+      const a = await importVideo('cu-g4-1');
+      const b = await importVideo('cu-g4-2');
+      h.transcribeCut = true;
+      for (let tanda = 0; tanda < 3; tanda++) {
+        const r = await runVideoBatch(tenant, { limit: 5, maxUsd: 5 });
+        expect(r.stoppedByBudget).toBe(true);
+        expect(r.failed).toBe(0);
+        expect(r.tried).toBe(0);
+      }
+      expect(h.transcribeCalls).toBe(3); // un vídeo por tanda: tras el primer corte no se prueba el siguiente
+      for (const id of [a, b]) {
+        const j = await jobOf(id);
+        if (!j) continue; // el segundo ni se llegó a reclamar
+        expect(j.status).toBe('pendiente');
+        expect(j.attempts).toBe(0);
+        expect(j.error).toBeNull();
+      }
+      // Con presupuesto otra vez, se convierten con normalidad.
+      h.transcribeCut = false;
+      h.transcripts.push('Uno.', 'Dos.');
+      h.aiReplies.push(okDraft({ titulo: 'Uno' }), okDraft({ titulo: 'Dos' }));
+      const ok = await runVideoBatch(tenant, { limit: 5, maxUsd: 5 });
+      expect(ok.done).toBe(2);
+      expect((await jobOf(a)).attempts).toBe(1);
+    });
+
+    it('con el tope ya alcanzado, ni se reclama ni se descarga nada (tampoco a mano)', async () => {
+      await quietOthers();
+      const id = await importVideo('cu-g4-3');
+      h.budgetCut = true;
+      const manual = await convertVideo(tenant, id, { manual: true });
+      expect(manual.status).toBe('sin_presupuesto');
+      expect(manual.hardCap).toBe(true);
+      expect(manual.message).toMatch(/tope duro/);
+      const batch = await runVideoBatch(tenant, { limit: 5, maxUsd: 5 });
+      expect(batch.stoppedByBudget).toBe(true);
+      expect(batch.tried).toBe(0);
+      expect(h.budgetChecks).toBe(2); // uno a mano y uno en la tanda, que se para en el primero
+      expect(h.clickupCalls).toBe(0);
+      expect(h.fetched).toEqual([]);
+      expect(h.transcribeCalls).toBe(0);
+      expect(await jobOf(id)).toBeUndefined();
+    });
   });
 });

@@ -5,8 +5,13 @@ import 'server-only';
 // aprobar con botones. Todas solo se ofrecen si el módulo está encendido (Clientes → Webs gestionadas → Ajustes).
 //
 // LÍNEAS ROJAS: crear una web siempre pide aprobación (nunca autónoma); en una web de CLIENTE cada parche y cada
-// restauración piden aprobación humana explícita, diga lo que diga la autonomía de la herramienta. En webs propias manda
-// el ajuste de autonomía (Agentes → herramientas).
+// restauración piden aprobación humana explícita de una persona (no delegable: se marca como entrada no fiable y el
+// ejecutor exige una persona). En webs PROPIAS también pasan por aprobación: las herramientas de cambio no declaran clase,
+// así que cuentan como «enviar»; el tope por clase (clampAutonomy) nunca las deja en autónomo, diga lo que diga el ajuste
+// de autonomía, y al ser una clase humana no se delegan ni las hace el plazo vencido. Hoy la diferencia entre propia y de
+// cliente está solo en la comprobación del ejecutor (isHumanExecutor) y en la marca de no fiable.
+// Las herramientas que devuelven texto de la web remota (esquema, simulación del parche, copias, restaurar) van marcadas
+// `external` (M7): tras usarlas, ningún cambio del turno se ejecuta solo.
 import { proposeChange, registerChangeExecutor, registerTools, type AgentTool, type ToolContext, type ToolResult } from '@/lib/core/capabilities';
 import { findCoreClient } from '@/lib/core/clients';
 import { compactSchema, markupLost, type PatchOp } from '@/lib/web/page-schema';
@@ -143,6 +148,7 @@ const esquema: AgentTool = {
   risk: 'lectura',
   inputSchema: { type: 'object', properties: { sitio: { type: 'string' }, pagina_id: { type: 'integer', description: 'Id de la página o entrada en WordPress' } }, required: ['sitio', 'pagina_id'], additionalProperties: false },
   available: enabled,
+  external: true, // M7: textos de la web remota
   async run(ctx, input) {
     const { site, options } = await findSite(ctx.tenantId, str(input.sitio));
     if (!site) return fail(`¿Qué web? ${options.join(', ') || 'No hay webs registradas.'}`, true);
@@ -162,8 +168,9 @@ const proponer: AgentTool = {
   module: 'web',
   title: 'Proponer un cambio de textos en una página WordPress',
   description:
-    'Propone cambiar textos o enlaces de una página WordPress por el conector. Antes lo simula en la web (comprueba hashes y campos sin guardar). En webs de clientes SIEMPRE pide aprobación humana; al aprobarse se aplica con copia previa, se purga la caché y se comprueba descargando la página.',
+    'Propone cambiar textos o enlaces de una página WordPress por el conector. Antes lo simula en la web (comprueba hashes y campos sin guardar). Siempre pide aprobación (en webs de clientes, de una persona); al aprobarse se aplica con copia previa, se purga la caché y se comprueba descargando la página.',
   risk: 'cambio',
+  external: true, // M7: los errores de la simulación los escribe la web remota
   inputSchema: {
     type: 'object',
     properties: {
@@ -225,6 +232,7 @@ const copias: AgentTool = {
   risk: 'lectura',
   inputSchema: { type: 'object', properties: { sitio: { type: 'string' }, pagina_id: { type: 'integer' } }, required: ['sitio', 'pagina_id'], additionalProperties: false },
   available: enabled,
+  external: true, // M7: la lista de copias la devuelve la web remota
   async run(ctx, input) {
     const { site, options } = await findSite(ctx.tenantId, str(input.sitio));
     if (!site) return fail(`¿Qué web? ${options.join(', ') || 'No hay webs registradas.'}`, true);
@@ -241,8 +249,9 @@ const restaurar: AgentTool = {
   name: 'web_wp_restaurar',
   module: 'web',
   title: 'Restaurar una copia de una página WordPress',
-  description: 'Propone devolver una página a una copia anterior (web_wp_copias). En webs de clientes siempre pide aprobación.',
+  description: 'Propone devolver una página a una copia anterior (web_wp_copias). Siempre pide aprobación (en webs de clientes, de una persona).',
   risk: 'cambio',
+  external: true, // M7: se marca tras ejecutarse (protege el resto del turno, no su propia propuesta, que ya pide aprobación)
   inputSchema: { type: 'object', properties: { sitio: { type: 'string' }, pagina_id: { type: 'integer' }, copia: { type: 'string' } }, required: ['sitio', 'pagina_id', 'copia'], additionalProperties: false },
   available: enabled,
   async run(ctx, input) {

@@ -220,10 +220,17 @@ async function notifyStage(tenantId: string, a: OpsApprovalAssignment, item: App
 }
 
 /**
- * Crea la asignación de un elemento nuevo si una regla lo delega (etapa 0) y avisa al aprobador. Devuelve el nombre de
- * quien lo tiene ahora, o null si va al dueño como siempre (sin regla, fuente no delegable, interruptor apagado…).
+ * Elemento ya enrutado por una regla. `escalated`: no se pudo avisar al aprobador y pasó a la etapa siguiente (o al
+ * dueño), que YA recibió su aviso: quien llama no debe avisar otra vez.
  */
-export async function routeNewItem(tenantId: string, sourceKey: string, itemId: string, now = new Date()): Promise<{ assignee: string; assignmentId: string } | null> {
+export type RoutedItem = { assignee: string; assignmentId: string; escalated?: boolean };
+
+/**
+ * Crea la asignación de un elemento nuevo si una regla lo delega (etapa 0) y avisa al aprobador. Devuelve quien lo tiene
+ * ahora (también si se escaló por no poder avisar), o null si va al dueño como siempre (sin regla, fuente no delegable,
+ * interruptor apagado…).
+ */
+export async function routeNewItem(tenantId: string, sourceKey: string, itemId: string, now = new Date()): Promise<RoutedItem | null> {
   const sw = await approvalsOn(tenantId);
   if (!sw.on) return null;
   const src = approvalSource(sourceKey);
@@ -233,7 +240,7 @@ export async function routeNewItem(tenantId: string, sourceKey: string, itemId: 
   return assignItem(tenantId, src, item, await listPolicies(tenantId), sw.defaultHours, now);
 }
 
-async function assignItem(tenantId: string, src: ApprovalSource, item: ApprovalItem, policies: OpsApprovalPolicy[], defaultHours: number, now: Date): Promise<{ assignee: string; assignmentId: string } | null> {
+async function assignItem(tenantId: string, src: ApprovalSource, item: ApprovalItem, policies: OpsApprovalPolicy[], defaultHours: number, now: Date): Promise<RoutedItem | null> {
   if (item.delegable === false || isHumanClass(item.actionClass) || item.actionClass === 'nunca') return null;
   const policy = pickPolicy(policies, item);
   if (!policy) return null;
@@ -263,9 +270,14 @@ async function assignItem(tenantId: string, src: ApprovalSource, item: ApprovalI
   if (!row) return null; // ya tenía una abierta (dos sincronizaciones a la vez)
   const delivered = await notifyStage(tenantId, row, item);
   if (!delivered) {
-    // M5: si no se puede avisar, no espera al plazo: pasa ya a la siguiente etapa (o al dueño).
+    // M5: si no se puede avisar, no espera al plazo: pasa ya a la siguiente etapa (o al dueño), que ya avisa él.
+    // Revisión global (11 dic): se devuelve «ya enrutado» (escalated) para que quien propone no avise otra vez al dueño.
     await escalate(tenantId, row, `No se pudo avisar a ${first.name} por Telegram`, now);
-    return null;
+    const [cur] = await db.select({ assigneeName: opsApprovalAssignments.assigneeName, assigneeType: opsApprovalAssignments.assigneeType }).from(opsApprovalAssignments).where(eq(opsApprovalAssignments.id, row.id)).limit(1);
+    // Revisión del revisor: si acabó en el dueño y no hay dueño con Telegram, nadie recibió aviso: null, para que quien
+    // propone diga «No hay dueño con Telegram vinculado» en vez de dar la propuesta por enviada.
+    if (cur?.assigneeType === 'dueno' && !(await getOwnerMember(tenantId))) return null;
+    return { assignee: cur?.assigneeName ?? 'quien lleva las operaciones', assignmentId: row.id, escalated: true };
   }
   if (!(await testModeOn(tenantId))) await db.update(opsApprovalAssignments).set({ notifiedAt: now, updatedAt: now }).where(eq(opsApprovalAssignments.id, row.id));
   await logEvent(tenantId, { actor: { clickupUserId: null, name: 'Aprobaciones' }, type: 'autonomia', payload: { kind: 'aprobacion', what: 'asignada', source: src.key, itemId: item.itemId, to: first.name } });

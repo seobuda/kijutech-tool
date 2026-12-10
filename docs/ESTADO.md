@@ -970,7 +970,9 @@ Herramientas del agente: `web_wp_esquema`, `web_wp_proponer_parche`, `web_wp_cop
 se comprueba descargando la página: texto nuevo presente, texto viejo ausente y CSS con respuesta 200.
 
 **Línea roja.** En webs de cliente, cada parche o restauración necesita aprobación humana siempre (dos capas: la propuesta
-forzada y el guard del ejecutor). En webs propias manda la autonomía de la herramienta.
+forzada y el guard del ejecutor). En webs propias también se pide aprobación: las herramientas de cambio cuentan como clase
+«enviar» y el tope por clase no las deja en autónomo (revisión global, 11 dic). Esquema, simulación, copias y restaurar
+están marcadas `external` (M7): tras usarlas, nada del turno se ejecuta solo.
 
 **Permisos.**
 - `edit`: registrar, leer, simular, y crear o cambiar webs propias.
@@ -3750,6 +3752,7 @@ Cada uno con su nodo en el nivel 1 del Mapa Visual:
 - **Deuda técnica:** ver §16 (nodo propio en el mapa con sus 4 partidas).
 
 ## 18. Cronología de la construcción
+- **11 dic, arreglos de la revisión global de la noche** (rama `fix/revision-global-noche` desde `feature/agencia-autonoma`, sin migración, sin fusionar): el tope duro de gasto ya no agota los intentos de los vídeos (vuelven a «pendiente» y la tanda se para), el motor de agentes comprueba el tope en cada vuelta, las herramientas de WordPress que traen texto de la web remota son `external` (M7), sin aviso doble al escalar una aprobación delegada, las acciones con efectos del módulo Web se niegan con el módulo apagado y los comentarios y el Mapa Visual dicen que los cambios en webs propias también piden aprobación. Ver `docs/sessions/2026-12-11-11-revision-global-noche.md`.
 - **10 dic, usabilidad: arreglos del bloque C** (rama `fix/ux-perfiles-11dic`, sin migración, sin fusionar): contraste de los colores de estado, Cartera sin desbordar, objetivos de 24 px, cambio ajeno de Ads en castellano con «anterior → nuevo», botón de Ajustes ClickUp solo para administración y cuatro arreglos baratos; el naranja de marca (H-01) espera a Enric. Ver §6.114 y `docs/sessions/2026-12-10-11-ux-perfiles-arreglos-bloque-c.md`.
 - **11 dic, simulación de un mes de agencia (bloque B)** (rama `test/simulacion-mes-agencia`, sin migración, sin fusionar): 30 días deterministas con invariantes diarias; 3 fallos del bloque A arreglados (alarmas que nunca se abrían, mecánico de calidad, aprendizaje de plazos vencidos). Ver §6.112 y `docs/SIMULACION-MES-AGENCIA.md`.
 - **10 dic, deuda técnica (bloque F)** (rama `fix/deuda-noche-11dic`, sin migración, sin desplegar): zona horaria de cada cuenta en Cartera y Hoy, carga de Hoy (40 → 24 consultas), guarda de la prueba de restauración y §16 revisada. Ver §6.111 y `docs/sessions/2026-12-10-09-deuda-tecnica-bloque-f.md`.
