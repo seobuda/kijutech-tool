@@ -382,6 +382,9 @@ describe('comunicaciones con clientes (base de datos)', () => {
     // Aunque la política sea «nunca», un agente que ha leído webs no envía solo.
     const r3 = await createClientMessage({ tenantId: T, clientId: CLIENT, kind: 'informes', subject: 'Informe 3', body: 'Texto', author: { kind: 'agente', name: 'A' }, forceApproval: true });
     expect(r3.ok && r3.status).toBe('pendiente_aprobacion');
+    // G2 (agencia, fase 1): un agente, aunque no haya leído webs y la política sea «nunca», nunca escribe solo a un cliente.
+    const r4 = await createClientMessage({ tenantId: T, clientId: CLIENT, kind: 'informes', subject: 'Informe 4', body: 'Texto', author: { kind: 'agente', name: 'A', agentKey: 'seo' } });
+    expect(r4.ok && r4.status).toBe('pendiente_aprobacion');
     await db.update(clients).set({ commsApproval: 'heredar' }).where(eq(clients.id, CLIENT));
   });
 });

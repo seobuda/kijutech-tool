@@ -93,14 +93,15 @@ export function defaultOnDue(a: Pick<OpsApprovalAssignment, 'actionClass' | 'def
   return d;
 }
 
-/** Plazo en horas laborables (lunes a viernes sin festivos de la agencia, hora de Madrid). Pura. */
+/** Plazo en horas laborables (9:00-18:00 de lunes a viernes sin festivos de la agencia, hora de Madrid). Pura. */
 export function dueAtFrom(from: Date, hours: number, holidays: Set<string>): Date {
   let cursor = from.getTime();
   let remaining = Math.max(1, Math.round(hours)) * 60;
   for (let i = 0; i < 24 * 60 && remaining > 0; i++) {
     const lp = localParts(TZ, new Date(cursor));
     const weekend = lp.weekday === 'Sat' || lp.weekday === 'Sun';
-    if (!weekend && !holidays.has(lp.date)) remaining -= 60;
+    // Horas laborables: de 9:00 a 18:00 (hora de Madrid), lunes a viernes, sin festivos de la agencia.
+    if (!weekend && !holidays.has(lp.date) && lp.minutes >= 9 * 60 && lp.minutes < 18 * 60) remaining -= 60;
     cursor += 3_600_000;
   }
   return new Date(cursor);

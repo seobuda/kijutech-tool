@@ -15,6 +15,8 @@ import { registerSeoJefePromptEvals } from '@/lib/seo/jefe/plan-evals';
 import { registerPlatformCapabilities } from '@/lib/core/platform';
 import { registerSeoCapabilities } from '@/lib/seo/register';
 import { registerAdsCapabilities } from '@/lib/ads/register';
+import { setMorningBriefProvider } from '@/lib/core/capabilities';
+import { buildPriorityBrief } from '@/lib/inicio/resumen-matinal';
 
 let wired = false;
 export function wireApp(): void {
@@ -31,4 +33,5 @@ export function wireApp(): void {
   registerKnowledgeCapabilities(); // base de conocimiento del núcleo: herramientas, botones de revisión y embeddings
   registerOperacionesPromptEvals(); // examen del prompt «Convertir nota en encargos» (IA → Prompts)
   registerSeoJefePromptEvals(); // examen del plan de servicio del Jefe SEO (IA → Prompts)
+  setMorningBriefProvider(buildPriorityBrief); // agencia, fase 1: bloque priorizado del parte (solo con «Agencia: resumen priorizado»)
 }

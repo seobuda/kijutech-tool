@@ -12,6 +12,7 @@ import { getInbox, type InboxItem } from '@/lib/operaciones/inbox';
 import { getPendingEmailProposals, type PendingEmail } from '@/lib/operaciones/owner-queue';
 import { pendingEmailProposal } from '@/lib/operaciones/email-agent';
 import { pendingClientMessages, type PendingMessage } from '@/lib/core/comms';
+import { approvalsOn, openDelegations } from '@/lib/operaciones/approvals';
 
 export type KindKey = 'bloqueos' | 'revisiones' | 'correos' | 'mensajes' | 'dudas' | 'agente' | 'estratega' | 'seo' | 'ads' | 'adsTareas' | 'fichas' | 'base' | 'errores';
 export type DeptKey = 'operaciones' | 'cuentas' | 'sistema';
@@ -50,6 +51,8 @@ export type ParaTiEntry = {
   urgent: boolean;
   /** Dónde se resuelve. null si se resuelve aquí mismo (revisiones y bloqueos, con los botones de Mi bandeja). */
   href: string | null;
+  /** Agencia, fase 1: delegado a otra persona y en plazo (solo con «Agencia: aprobadores delegados» encendida). */
+  delegated?: { to: string; dueAt: Date | null };
 };
 
 export type ParaTi = {
@@ -154,6 +157,7 @@ export async function getParaTi(tenantId: string): Promise<ParaTi> {
   for (const g of errors) push({ key: `e-${g.id}`, kind: 'errores', title: g.title, detail: `${g.source}${g.area ? ` · ${g.area}` : ''} · ${g.occurrences} vez/veces`, clientName: null, since: g.firstSeen, href: `/dashboard/errores?id=${g.id}` });
 
   entries.sort((a, b) => Number(b.urgent) - Number(a.urgent) || a.since.getTime() - b.since.getTime());
+  await markDelegated(tenantId, entries);
 
   const names = new Map(deptRows.map((d) => [d.key, d.name]));
   const depts = (Object.keys(DEPT_FALLBACK) as DeptKey[]).map((key) => ({ key, label: names.get(key) ?? DEPT_FALLBACK[key] }));
@@ -187,10 +191,33 @@ async function seoEventsCached(tenantId: string): Promise<SeoEventRow[]> {
   return v;
 }
 
-/** Recuento por tipo (Inicio y barra lateral). */
+/** Clave de la fuente de aprobaciones de una entrada de Para ti (las que se pueden delegar una a una). Pura. */
+export function approvalRefOf(e: Pick<ParaTiEntry, 'key'>): string | null {
+  if (e.key.startsWith('a-')) return `ops.agent_tool:${e.key.slice(2)}`;
+  if (e.key.startsWith('adst-')) return `ads.task:${e.key.slice(5)}`;
+  return null;
+}
+
+/** Marca lo delegado y en plazo (apagado, no toca nada: la salida es idéntica a la de antes). */
+async function markDelegated(tenantId: string, entries: ParaTiEntry[]): Promise<void> {
+  try {
+    if (!(await approvalsOn(tenantId)).on) return;
+    const open = await openDelegations(tenantId);
+    if (!open.size) return;
+    for (const e of entries) {
+      const ref = approvalRefOf(e);
+      const d = ref ? open.get(ref) : undefined;
+      if (d && !d.overdue) e.delegated = { to: d.to, dueAt: d.dueAt };
+    }
+  } catch (err) {
+    console.error('[para-ti] delegados:', err instanceof Error ? err.message : err);
+  }
+}
+
+/** Recuento por tipo (Inicio y barra lateral). Lo delegado y en plazo no cuenta: no espera de ti. */
 export function countByKind(entries: ParaTiEntry[]): { kind: KindKey; count: number; oldest: Date | null; urgent: boolean }[] {
   return KIND_ORDER.map((kind) => {
-    const list = entries.filter((e) => e.kind === kind);
+    const list = entries.filter((e) => e.kind === kind && !e.delegated);
     return { kind, count: list.length, oldest: list.length ? list.reduce((m, e) => (e.since < m ? e.since : m), list[0].since) : null, urgent: list.some((e) => e.urgent) };
   });
 }

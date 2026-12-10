@@ -217,6 +217,12 @@ function EntryRow({ e, owner }: { e: ParaTiEntry; owner: boolean }) {
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <Badge tone={e.urgent ? 'danger' : 'neutral'}>{KINDS[e.kind].label}</Badge>
           <span className="font-medium">{e.title}</span>
+          {e.delegated && (
+            <Badge tone="info">
+              Delegado a {e.delegated.to}
+              {e.delegated.dueAt ? ` · vence ${new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid', weekday: 'short', hour: '2-digit', minute: '2-digit' }).format(e.delegated.dueAt)}` : ''}
+            </Badge>
+          )}
         </span>
         <span className="mt-0.5 block text-xs text-muted-foreground">
           {meta ? `${meta} · ` : ''}espera {waitLabel(e.since)}

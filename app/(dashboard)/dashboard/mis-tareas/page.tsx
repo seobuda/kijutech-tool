@@ -8,6 +8,8 @@ import { getMyTasks, HORIZON_DAYS } from '@/lib/operaciones/my-tasks';
 import { getClickUpConnection } from '@/lib/operaciones/queries';
 import { Loading, Unavailable } from '../_inicio/parts';
 import { TaskList } from './task-list';
+import { listAssignments } from '@/lib/operaciones/approvals';
+import { AssignmentButtons } from '../agentes/aprobaciones/approvals-client';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,10 +41,32 @@ export default async function MisTareasPage() {
   return (
     <PageContainer className="space-y-6">
       {header}
+      <MyApprovals tenantId={user.tenantId} clickupUserId={profile.clickupUserId} />
       <Suspense fallback={<Section><div className="p-5"><Loading text="Cargando tus tareas…" /></div></Section>}>
         <AllTasks tenantId={user.tenantId} clickupUserId={profile.clickupUserId} />
       </Suspense>
     </PageContainer>
+  );
+}
+
+// Agencia, fase 1: aprobaciones que una regla te ha delegado. Vacía (o con el interruptor apagado): no se muestra.
+async function MyApprovals({ tenantId, clickupUserId }: { tenantId: string; clickupUserId: string }) {
+  const rows = await safeBlock(tenantId, 'aprobaciones delegadas', () => listAssignments(tenantId, { statuses: ['abierta'], assigneeKey: clickupUserId, limit: 30 }));
+  if (!rows?.length) return null;
+  const fmt = (d: Date | null) => (d ? new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid', weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(d) : 'sin plazo');
+  return (
+    <Section title="Aprobaciones que te tocan" description="Te las ha delegado quien lleva las operaciones. Si no decides a tiempo, pasa lo que diga su regla.">
+      <ul className="divide-y">
+        {rows.map((a) => (
+          <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm">
+            <span className="min-w-0">
+              <span className="font-medium">{a.title}</span> <span className="text-muted-foreground">· vence {fmt(a.dueAt)}</span>
+            </span>
+            <AssignmentButtons id={a.id} canPass />
+          </li>
+        ))}
+      </ul>
+    </Section>
   );
 }
 
