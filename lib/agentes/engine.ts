@@ -178,6 +178,18 @@ export async function runAgent(params: {
 
   try {
     for (let i = 0; i < maxIterations; i++) {
+      // Tope duro (G4) también entre vueltas: un turno largo (hasta 20) no puede seguir gastando tras llegar al tope.
+      // assertBudget tiene caché corta, así que no añade consultas a cada vuelta. Se sale del bucle (no return) para
+      // anotar en ai_jobs lo ya gastado en las vueltas anteriores.
+      if (i > 0) {
+        try {
+          await assertBudget(tenantId);
+        } catch (e) {
+          run.text = isBudgetError(e) ? e.message : 'No puedo comprobar el presupuesto de IA ahora mismo.';
+          run.error = 'tope duro de gasto';
+          break;
+        }
+      }
       const response = await client.messages.create({
         model,
         max_tokens: params.maxTokens ?? 4096,
