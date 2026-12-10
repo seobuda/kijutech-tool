@@ -165,3 +165,8 @@ Búsqueda del mismo patrón (`Date` dentro de `sql` crudo) en todos los archivos
   trabajador lo envíe.
 - **Pantallas:** nada de la interfaz (Para ti, Calidad, Objetivos, Ajustes); eso lo cubren las pruebas `pantallas-*`.
 - **Cambio de hora** (25 oct): el periodo simulado no lo cruza.
+- **Red fuera de `fetch`:** el bloqueo de red es `vi.stubGlobal('fetch')`; un cliente que guardara su propio `fetch` al
+  construirse o que no lo use no se contaría. Hoy todos los caminos de IA, Telegram y correo de la simulación están
+  sustituidos (revisor de código, hallazgo medio, anotado).
+- **El sellado de fechas** supone que el reloj real es posterior al 13 oct 2026 (lo es); con el reloj de la máquina mal
+  puesto, la simulación daría resultados raros.

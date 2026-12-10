@@ -696,6 +696,7 @@ describe('simulación de un mes de agencia (30 días, determinista)', () => {
       throw new Error('Red bloqueada en la simulación');
     });
     realOutbound = telegramOutbound();
+    expect(realOutbound, 'wireApp debe registrar la salida de Telegram para poder sustituirla').toBeTruthy();
     if (realOutbound)
       setTelegramOutbound({
         ...realOutbound,
@@ -773,7 +774,7 @@ describe('simulación de un mes de agencia (30 días, determinista)', () => {
     await db.delete(opsSettings).where(and(eq(opsSettings.tenantId, SIM.T), eq(opsSettings.key, 'agent_autonomy:tool:sim_subir_puja')));
   });
 
-  it('ráfaga de llamadas dentro de la caché del tope (cuenta aparte): cuánto se pasa', async () => {
+  it('ráfaga de llamadas dentro de la caché del tope (cuenta aparte, informativa): cuánto se pasa', async () => {
     // Tope del día 3 $; 15 llamadas de 0,30 $ en el mismo instante (sin que pase el tiempo de la caché).
     setNow(at(1, 6, 30));
     _resetBudgetCache();
@@ -785,6 +786,7 @@ describe('simulación de un mes de agencia (30 días, determinista)', () => {
     expect((await checkBudget(RAFAGA.T)).ok).toBe(false); // una vez releído el gasto, corta
     // Lo que entra de más en una ráfaga queda como dato del informe (ver docs/SIMULACION-MES-AGENCIA.md).
     expect(ok).toBeGreaterThanOrEqual(10);
+    expect(ok).toBeLessThanOrEqual(15);
   });
 
   it(
