@@ -580,7 +580,7 @@ describe('sin sesión no se accede a nada privado', () => {
     const res = await proxy(new NextRequest('http://127.0.0.1:3000/dashboard/operaciones'));
     expect(res.status).toBe(307);
     expect(new URL(res.headers.get('location')!).pathname).toBe('/sign-in');
-    await expect(requirePagePermission('view')).rejects.toThrow('NEXT_REDIRECT:/sign-in');
+    await expect(requirePagePermission('view')).rejects.toThrow(/^NEXT_REDIRECT:\/sign-in$/);
   });
 
   it('las acciones del servidor se niegan', async () => {
@@ -779,8 +779,9 @@ describe('un editor no puede tocar tokens, automatizaciones ni usuarios', () => 
 
   it('no accede a las pantallas de administración, pero sí a las de edición (control positivo)', async () => {
     await loginAs(fx.users.editor);
-    await expect(requirePagePermission('admin')).rejects.toThrow('NEXT_REDIRECT:/dashboard');
-    await expect(requirePagePermission('users')).rejects.toThrow('NEXT_REDIRECT:/dashboard');
+    // Tanda 2 (H-03 b): vuelve a Inicio diciendo qué nivel faltaba, y nada más (ni la pantalla de origen ni sus datos).
+    await expect(requirePagePermission('admin')).rejects.toThrow(/^NEXT_REDIRECT:\/dashboard\?sin_permiso=admin$/);
+    await expect(requirePagePermission('users')).rejects.toThrow(/^NEXT_REDIRECT:\/dashboard\?sin_permiso=users$/);
     await expect(requirePagePermission('edit')).resolves.toBeTruthy();
   });
 
