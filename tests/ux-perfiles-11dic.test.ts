@@ -8,7 +8,7 @@ import { changeFieldLabel, changeLabel } from '@/lib/ads/glossary';
 import { telHref } from '@/lib/core/client-rules';
 
 const ROOT = process.cwd();
-const src = (p: string) => readFileSync(join(ROOT, p), 'utf8');
+const src = (p: string) => readFileSync(join(ROOT, p), 'utf8').replace(/\r\n/g, '\n'); // la copia de trabajo en Windows puede venir con CRLF
 const ADS = 'app/(dashboard)/dashboard/ads';
 const OPS = 'app/(dashboard)/dashboard/operaciones';
 
