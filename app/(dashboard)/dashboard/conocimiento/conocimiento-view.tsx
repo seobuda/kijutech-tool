@@ -187,7 +187,7 @@ export function ConocimientoView({
               : status === 'publicada'
                 ? isAdmin
                   ? 'Escribe la primera, importa lo que tienes en ClickUp o publica las propuestas del equipo.'
-                  : 'Si sabes resolver algo que a otros les sirva, propónlo: Enric lo revisa y lo publica.'
+                  : 'Si sabes resolver algo que a otros les sirva, proponlo: Enric lo revisa y lo publica.'
                 : status === 'propuesta'
                   ? 'Cuando alguien del equipo proponga una entrada o la dictes por Telegram, aparecerá aquí ya redactada.'
                   : status === 'mas_tarde'

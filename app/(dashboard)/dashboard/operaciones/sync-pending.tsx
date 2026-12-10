@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useTransition } from 'react';
-import Link from 'next/link';
+import { ClickUpAdminAction } from './clickup-admin-action';
 import { useRouter } from 'next/navigation';
 import { FolderKanban, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -12,7 +12,8 @@ import { syncClickUpNow } from '@/lib/operaciones/actions';
 // La estructura de ClickUp (espacios, listas, miembros) vive en la base de datos.
 // Si todavía no se ha sincronizado nunca (p. ej. justo tras pegar el token), se
 // espera unos segundos recargando sola, o se puede sincronizar a mano.
-export function SyncPending({ reason }: { reason: 'never' | 'no-spaces' }) {
+// isAdmin: lo calcula la página en el servidor con checkPermission('admin'); solo decide qué se enseña.
+export function SyncPending({ reason, isAdmin = false }: { reason: 'never' | 'no-spaces'; isAdmin?: boolean }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -41,12 +42,8 @@ export function SyncPending({ reason }: { reason: 'never' | 'no-spaces' }) {
       <EmptyState
         icon={FolderKanban}
         title="No hay espacios seleccionados"
-        description="Elige en Ajustes qué espacios de ClickUp se sincronizan para que aparezcan aquí."
-        action={
-          <Button asChild className="bg-brand text-white hover:bg-brand/90">
-            <Link href="/dashboard/operaciones/ajustes">Ir a Ajustes ClickUp</Link>
-          </Button>
-        }
+        description="Hay que elegir en Ajustes qué espacios de ClickUp se sincronizan para que aparezcan aquí."
+        action={<ClickUpAdminAction isAdmin={isAdmin} askText="Pide a un administrador que elija los espacios en Ajustes ClickUp." />}
       />
     );
   }
