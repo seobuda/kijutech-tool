@@ -1,6 +1,5 @@
-import { timingSafeEqual } from 'crypto';
 import { getTelegramConfig, decodeBotToken, webhookSecretMatches } from '@/lib/operaciones/telegram-config';
-import { decodeDeptBotToken, DEPT_BOT_KEY_RE, deptWebhookSecret, getDeptBot } from '@/lib/operaciones/dept-bots';
+import { decodeDeptBotToken, DEPT_BOT_KEY_RE, deptWebhookSecretMatches, getDeptBot } from '@/lib/operaciones/dept-bots';
 import { handleUpdate } from '@/lib/operaciones/telegram-handler';
 import { wireApp } from '@/lib/app-wiring';
 
@@ -11,14 +10,9 @@ import type { TgUpdate } from '@/lib/operaciones/telegram';
 // En local no se usa (se escucha por consulta periódica). Se activa desde Ajustes →
 // Telegram → «Activar webhook»; entonces Telegram envía aquí cada mensaje con el secreto aleatorio de esa
 // activación (M1, 11 dic: se guarda su huella), y esta ruta rechaza cualquier petición que no lo traiga.
-// Bots de departamento (organigrama, 20 nov 2026): llegan con &b=<clave> y su propio secreto (dept-bots.ts).
+// Bots de departamento (organigrama, 20 nov 2026): llegan con &b=<clave> y su propio secreto (dept-bots.ts; tanda 2:
+// aleatorio por activación con su huella guardada, como el principal).
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-const same = (given: string, expected: string) => {
-  const a = Buffer.from(given);
-  const b = Buffer.from(expected);
-  return a.length === b.length && timingSafeEqual(a, b);
-};
 
 export async function POST(request: Request) {
   const params = new URL(request.url).searchParams;
@@ -33,7 +27,7 @@ export async function POST(request: Request) {
   if (botKey && !dept) return new Response('Not found', { status: 404 });
 
   const given = request.headers.get('x-telegram-bot-api-secret-token') ?? '';
-  if (botKey ? !same(given, deptWebhookSecret(tenantId, botKey)) : !webhookSecretMatches(cfg, given)) {
+  if (dept ? !deptWebhookSecretMatches(dept, given) : !webhookSecretMatches(cfg, given)) {
     return new Response('Forbidden', { status: 403 });
   }
 

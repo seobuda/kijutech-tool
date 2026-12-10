@@ -35,6 +35,7 @@ import { handleInbound, waitIdle } from '@/lib/agentes/inbound';
 import { registerOperacionesCapabilities } from '@/lib/operaciones/agent-capabilities';
 import { enqueueNotification, processNotifications } from '@/lib/operaciones/notifications';
 import { DeptBotError, deptWebhookSecret, saveDeptBot } from '@/lib/operaciones/dept-bots';
+import { webhookSecretHash } from '@/lib/operaciones/telegram-config';
 import { handleUpdate } from '@/lib/operaciones/telegram-handler';
 import { estadoSistemaTool, queueSystemDigest } from '@/lib/operaciones/system-report';
 import { POST as webhookPost } from '@/app/api/telegram/webhook/route';
@@ -49,6 +50,8 @@ let tenant = '';
 type Call = { token: string; method: string; body: Record<string, unknown> };
 const calls: Call[] = [];
 let failSysSend = false;
+// Tanda 2: el secreto aleatorio con el que se activó el webhook del bot de Sistema (lo captura la prueba de guardar).
+let sysSecret = '';
 const fakeFetch = vi.fn(async (url: string | URL, init?: RequestInit) => {
   const m = String(url).match(/\/bot([^/]+)\/(\w+)$/);
   if (!m) return new Response('{}', { status: 404 });
@@ -132,7 +135,12 @@ describe('organigrama y bot de Sistema', () => {
     expect(r).toMatchObject({ botUsername: 'kiju_sistema_bot', ready: true });
     const hook = sentBy(SYS, 'setWebhook')[0].body;
     expect(hook.url).toBe(`https://brain.test/api/telegram/webhook?t=${tenant}&b=sistema`);
-    expect(hook.secret_token).toBe(deptWebhookSecret(tenant, 'sistema'));
+    // Tanda 2: secreto aleatorio por activación (no el derivado de AUTH_SECRET) y en la base solo su huella.
+    sysSecret = String(hook.secret_token);
+    expect(sysSecret).toMatch(/^[0-9a-f]{64}$/);
+    expect(sysSecret).not.toBe(deptWebhookSecret(tenant, 'sistema'));
+    const [saved] = await db.select().from(opsTelegramBots).where(eq(opsTelegramBots.tenantId, tenant));
+    expect(saved.webhookSecretHash).toBe(webhookSecretHash(sysSecret));
     expect(sentBy(SYS)[0].body.chat_id).toBe(OWNER_CHAT);
   });
 
@@ -167,16 +175,32 @@ describe('organigrama y bot de Sistema', () => {
     const msg = (chat: number, text: string) => ({ update_id: 1, message: { message_id: 1, chat: { id: chat, type: 'private' }, from: { id: chat }, text } });
     expect((await post('mal', msg(OWNER_CHAT, '/start'))).status).toBe(403);
     expect((await post(deptWebhookSecret(tenant, 'otro'), msg(OWNER_CHAT, '/start'))).status).toBe(403);
+    // Tanda 2: con la huella guardada, el secreto antiguo derivado de AUTH_SECRET ya no vale.
+    expect((await post(deptWebhookSecret(tenant, 'sistema'), msg(OWNER_CHAT, '/start'))).status).toBe(403);
 
     await db.update(opsTelegramBots).set({ readyAt: null }).where(eq(opsTelegramBots.tenantId, tenant));
-    expect((await post(deptWebhookSecret(tenant, 'sistema'), msg(OWNER_CHAT, '/start'))).status).toBe(200);
+    expect((await post(sysSecret, msg(OWNER_CHAT, '/start'))).status).toBe(200);
     const [b] = await db.select().from(opsTelegramBots).where(eq(opsTelegramBots.tenantId, tenant));
     expect(b.readyAt).not.toBeNull();
     expect(String(sentBy(SYS)[0].body.text)).toContain('jefe de Sistema');
 
     calls.length = 0;
-    await post(deptWebhookSecret(tenant, 'sistema'), msg(555002, 'hola'));
+    await post(sysSecret, msg(555002, 'hola'));
     expect(String(sentBy(SYS)[0].body.text)).toContain('solo para la dirección');
+  });
+
+  it('tanda 2: un bot activado antes del cambio (sin huella) sigue aceptando el secreto antiguo, para no cortar al desplegar', async () => {
+    const post = (secret: string) =>
+      webhookPost(new Request(`https://brain.test/api/telegram/webhook?t=${tenant}&b=sistema`, { method: 'POST', headers: { 'x-telegram-bot-api-secret-token': secret }, body: JSON.stringify({ update_id: 9, message: { message_id: 9, chat: { id: 555003, type: 'private' }, from: { id: 555003 }, text: 'hola' } }) }));
+    const [before] = await db.select({ h: opsTelegramBots.webhookSecretHash }).from(opsTelegramBots).where(eq(opsTelegramBots.tenantId, tenant));
+    await db.update(opsTelegramBots).set({ webhookSecretHash: null }).where(eq(opsTelegramBots.tenantId, tenant));
+    try {
+      expect((await post(deptWebhookSecret(tenant, 'sistema'))).status).toBe(200);
+      expect((await post(sysSecret)).status).toBe(403); // sin huella, solo el antiguo
+      expect((await post('mal')).status).toBe(403);
+    } finally {
+      await db.update(opsTelegramBots).set({ webhookSecretHash: before.h }).where(eq(opsTelegramBots.tenantId, tenant));
+    }
   });
 
   it('sin «Iniciar», los avisos vuelven al bot principal', async () => {

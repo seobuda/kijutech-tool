@@ -1721,6 +1721,9 @@ export const opsTelegramBots = pgTable(
     // El dueño pulsó «Iniciar» (o el bot ya le pudo escribir): desde entonces los avisos salen por aquí.
     readyAt: timestamp('ready_at'),
     webhookSetAt: timestamp('webhook_set_at'),
+    // Tanda 2 (0111, 10 dic 2026): huella SHA-256 del secreto aleatorio de la última activación del webhook (como M1 en el
+    // bot principal). Nula = bot activado antes: se sigue aceptando el secreto antiguo derivado de AUTH_SECRET.
+    webhookSecretHash: varchar('webhook_secret_hash', { length: 64 }),
     lastError: text('last_error'),
     lastErrorAt: timestamp('last_error_at'),
     createdAt: timestamp('created_at').notNull().defaultNow(),

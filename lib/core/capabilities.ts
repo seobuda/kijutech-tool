@@ -461,7 +461,7 @@ export async function moduleHealthChecks(tenantId: string): Promise<ModuleCheck[
 // El motor de propuestas (✅ Hacerlo / ✖️ Descartar, autonomía por herramienta) es de Operaciones. Otro módulo que tenga
 // una herramienta de cambio (p. ej. Rendimiento: anotar un hito) registra aquí cómo se ejecuta y la propone con
 // proposeChange; Operaciones registra el motor. Sin motor registrado, el cambio se hace directamente.
-// Tanda 2 (12 dic 2026): el ejecutor recibe quién decidió (decidedBy, lib/core/decided-by.ts). Lo rellena el motor de
+// Tanda 2 (10 dic 2026): el ejecutor recibe quién decidió (decidedBy, lib/core/decided-by.ts). Lo rellena el motor de
 // propuestas y el registro de aprobaciones; el ejecutor de un módulo lo usa en sus líneas rojas (p. ej. Web: en una web de
 // cliente solo una persona identificada) sin fiarse solo del nombre. Sin decidedBy = no es una persona.
 export type ChangeExecutor = (tenantId: string, data: Record<string, unknown>, by: string, decidedBy?: DecidedBy) => Promise<ToolResult>;

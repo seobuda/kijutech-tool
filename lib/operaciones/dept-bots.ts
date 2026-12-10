@@ -3,16 +3,17 @@ import 'server-only';
 // departamento puede tener su propio bot de Telegram (el primero: «Kijutech Sistema»). Reglas:
 //   - Solo hablan con el dueño. En un chat privado el id del chat es el id del usuario, el mismo que con el bot principal:
 //     no hay que vincular nada, basta con que el dueño pulse «Iniciar» (Telegram no deja a un bot escribir antes).
-//   - Solo por webhook (en el servidor). Cada bot tiene su URL (?t=cuenta&b=clave) y su secreto, derivado de AUTH_SECRET.
+//   - Solo por webhook (en el servidor). Cada bot tiene su URL (?t=cuenta&b=clave) y su secreto: aleatorio y nuevo en cada
+//     activación, con su huella guardada (tanda 2; antes, derivado de AUTH_SECRET, que se acepta mientras no haya huella).
 //   - Los avisos dicen por qué bot salen (payload.bot de ops_notifications). Si el bot no está listo, salen por el
 //     principal: un aviso nunca se pierde por un bot mal configurado.
-import { createHmac } from 'crypto';
+import { createHmac, timingSafeEqual } from 'crypto';
 import { and, eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { opsTelegramBots, type OpsTelegramBot } from '@/lib/db/schema';
 import { decrypt, encrypt } from '@/lib/ai/encryption';
 import { escapeHtml, tg, TelegramError } from '@/lib/operaciones/telegram';
-import { getOwnerMember, getTelegramConfig } from '@/lib/operaciones/telegram-config';
+import { getOwnerMember, getTelegramConfig, newWebhookSecret, webhookSecretHash } from '@/lib/operaciones/telegram-config';
 
 export const DEPT_BOT_KEY_RE = /^[a-z][a-z0-9_]{1,39}$/;
 
@@ -38,11 +39,31 @@ function authSecret(): string {
   return s;
 }
 
+/**
+ * Secreto ANTIGUO del webhook de un bot de departamento: derivado de AUTH_SECRET, fijo para siempre. Tanda 2: solo se
+ * acepta mientras el bot no se haya vuelto a guardar tras el cambio (columna `webhook_secret_hash` nula).
+ */
 export function deptWebhookSecret(tenantId: string, key: string): string {
   return createHmac('sha256', authSecret())
     .update(`telegram-webhook:${tenantId}:${key}`)
     .digest('hex')
     .slice(0, 48);
+}
+
+/**
+ * ¿Es este el secreto que espera el webhook de este bot de departamento? (tanda 2, mismo esquema que M1 en el bot
+ * principal). Con huella guardada, se compara la huella; sin ella (bot activado antes), el secreto antiguo. Tiempo constante.
+ */
+export function deptWebhookSecretMatches(bot: Pick<OpsTelegramBot, 'tenantId' | 'key' | 'webhookSecretHash'>, given: string): boolean {
+  const expected = bot.webhookSecretHash ?? null;
+  const a = Buffer.from(expected ? webhookSecretHash(given) : given);
+  let b: Buffer;
+  try {
+    b = Buffer.from(expected ?? deptWebhookSecret(bot.tenantId, bot.key));
+  } catch {
+    return false;
+  }
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 /**
@@ -102,10 +123,12 @@ export async function saveDeptBot(tenantId: string, key: string, rawToken: strin
 
   const origin = new URL(main.webhookUrl).origin;
   const url = `${origin}/api/telegram/webhook?t=${tenantId}&b=${key}`;
-  await tg(token, 'setWebhook', { url, secret_token: deptWebhookSecret(tenantId, key), allowed_updates: ['message', 'callback_query'] });
+  // Tanda 2 (M1 en los bots de departamento): secreto aleatorio nuevo en cada activación; se guarda solo su huella.
+  const secret = newWebhookSecret();
+  await tg(token, 'setWebhook', { url, secret_token: secret.secret, allowed_updates: ['message', 'callback_query'] });
 
   const { encrypted, iv } = encrypt(token);
-  const values = { botTokenEncrypted: encrypted, botTokenIv: iv, botUsername: me.username, botName: me.first_name, readyAt: null, webhookSetAt: new Date(), lastError: null, lastErrorAt: null, updatedAt: new Date() };
+  const values = { botTokenEncrypted: encrypted, botTokenIv: iv, botUsername: me.username, botName: me.first_name, readyAt: null, webhookSetAt: new Date(), webhookSecretHash: secret.hash, lastError: null, lastErrorAt: null, updatedAt: new Date() };
   const [row] = await db
     .insert(opsTelegramBots)
     .values({ tenantId, key, ...values })

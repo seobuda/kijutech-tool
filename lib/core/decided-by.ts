@@ -1,4 +1,4 @@
-// Núcleo · quién decidió que un cambio se ejecute (tanda 2, 12 dic 2026). Pura, sin base de datos: la usan el registro de
+// Núcleo · quién decidió que un cambio se ejecute (tanda 2, 10 dic 2026). Pura, sin base de datos: la usan el registro de
 // capacidades (lib/core/capabilities.ts, que la reexporta), el motor de propuestas y aprobaciones de Operaciones (que la
 // rellena) y las reglas de un módulo (p. ej. lib/web/rules.ts) sin cargar la base de datos.
 //
