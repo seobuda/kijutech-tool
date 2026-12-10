@@ -11,13 +11,23 @@ import { publicError } from '@/lib/errors';
 import type { PatchOp } from '@/lib/web/page-schema';
 import { normalizeDomain, type Ownership, type SiteKind } from '@/lib/web/rules';
 import { applyPatchVerified, checkDeployment, listBackups, previewPatch, readPageSchema, restoreBackup, runProvision, testConnector, testCredential } from '@/lib/web/service';
-import { createSite, deleteCredential, deleteSite, getSite, rotateConnectorSecret, saveCredential, saveWebSettings, updateSite, WebError } from '@/lib/web/store';
+import { createSite, deleteCredential, deleteSite, getSite, getWebSettings, rotateConnectorSecret, saveCredential, saveWebSettings, updateSite, WebError } from '@/lib/web/store';
 
 type Ok<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 const fail = (e: unknown, fallback: string): { ok: false; error: string } => ({ ok: false, error: e instanceof WebError ? e.userMessage : publicError(e, fallback) });
 const who = (u: { name: string | null; email: string }) => (u.name || u.email).slice(0, 120);
 const refresh = () => revalidatePath('/dashboard/webs');
 const CLIENT_ONLY_ADMIN = 'No tienes permiso: en una web de cliente, este paso lo aprueba un administrador.';
+const WEB_MODULE_OFF ='El módulo Web está apagado. Enciéndelo en Clientes → Webs gestionadas → Ajustes para crear webs, aplicar cambios, restaurar copias o generar la clave del conector.';
+
+/**
+ * Revisión global (11 dic 2026): las acciones con efectos (crear o registrar una web, aplicar, restaurar, clave del
+ * conector) no corren con el módulo apagado. Va DESPUÉS del guard de permiso. Ajustes y tokens siguen funcionando para
+ * poder configurarlo antes de encenderlo.
+ */
+async function moduleOff(tenantId: string): Promise<string | null> {
+  return (await getWebSettings(tenantId)).enabled ? null : WEB_MODULE_OFF;
+}
 
 export type WebSiteFormInput = { name: string; kind: string; ownership: string; domain: string; clientId: string | null; notes?: string | null; brief?: { tagline?: string; email?: string; heroTitle?: string; heroText?: string } };
 
@@ -103,6 +113,8 @@ export async function testWebTokenAction(provider: string): Promise<Ok<{ text: s
 export async function createWebSiteAction(input: WebSiteFormInput): Promise<Ok<{ id: string }>> {
   try {
     const user = await requirePermission('edit');
+    const off = await moduleOff(user.tenantId);
+    if (off) return { ok: false, error: off };
     const site = await createSite(user.tenantId, asInput(input), who(user), { brief: cleanBrief(input?.brief) });
     refresh();
     return { ok: true, id: site.id };
@@ -144,7 +156,7 @@ export async function deleteWebSiteAction(id: string): Promise<Ok> {
 export async function provisionWebSiteAction(id: string): Promise<Ok<{ text: string }>> {
   try {
     const user = await requirePermission('edit');
-    const denied = await clientSiteNeedsAdmin(user.tenantId, String(id));
+    const denied = (await clientSiteNeedsAdmin(user.tenantId, String(id))) ?? (await moduleOff(user.tenantId));
     if (denied) return { ok: false, error: denied };
     const r = await runProvision(user.tenantId, String(id), who(user));
     refresh();
@@ -172,6 +184,8 @@ export async function checkWebSiteAction(id: string): Promise<Ok<{ text: string;
 export async function rotateConnectorAction(id: string): Promise<Ok<{ keyId: string; secret: string }>> {
   try {
     const user = await requirePermission('admin');
+    const off = await moduleOff(user.tenantId);
+    if (off) return { ok: false, error: off };
     const k = await rotateConnectorSecret(user.tenantId, String(id));
     refresh();
     return { ok: true, ...k };
@@ -219,7 +233,7 @@ export async function previewPatchAction(id: string, pageId: number, ops: PatchO
 export async function applyPatchAction(id: string, pageId: number, ops: PatchOp[]): Promise<Ok<{ text: string }>> {
   try {
     const user = await requirePermission('edit');
-    const denied = await clientSiteNeedsAdmin(user.tenantId, String(id));
+    const denied = (await clientSiteNeedsAdmin(user.tenantId, String(id))) ?? (await moduleOff(user.tenantId));
     if (denied) return { ok: false, error: denied };
     const r = await applyPatchVerified(user.tenantId, String(id), Number(pageId), cleanOps(ops), who(user));
     refresh();
@@ -241,7 +255,7 @@ export async function listBackupsAction(id: string, pageId: number): Promise<Ok<
 export async function restoreBackupAction(id: string, pageId: number, backupId: string): Promise<Ok<{ text: string }>> {
   try {
     const user = await requirePermission('edit');
-    const denied = await clientSiteNeedsAdmin(user.tenantId, String(id));
+    const denied = (await clientSiteNeedsAdmin(user.tenantId, String(id))) ?? (await moduleOff(user.tenantId));
     if (denied) return { ok: false, error: denied };
     const b = String(backupId ?? '');
     if (!/^[a-z0-9_-]{6,64}$/i.test(b)) return { ok: false, error: 'Copia no válida.' };

@@ -113,6 +113,7 @@ import { previewAdsAlertsSwitchOnAction } from '@/lib/ads/actions';
 import { updateAdsPendingAction } from '@/lib/ads/revision-actions';
 import { applyPatchAction, checkWebSiteAction, createWebSiteAction, deleteWebSiteAction, deleteWebTokenAction, listBackupsAction, previewPatchAction, provisionWebSiteAction, readPageSchemaAction, restoreBackupAction, rotateConnectorAction, saveWebSettingsAction, saveWebTokenAction, testConnectorAction, testWebTokenAction, updateWebSiteAction } from '@/lib/web/actions';
 import { webSites } from '@/lib/db/schema';
+import { getWebSettings, saveWebSettings } from '@/lib/web/store';
 import ProjectsPage from '@/app/(dashboard)/dashboard/projects/page';
 import ArchivedProjectsPage from '@/app/(dashboard)/dashboard/projects/archived/page';
 import NewProjectPage from '@/app/(dashboard)/dashboard/projects/new/page';
@@ -703,6 +704,37 @@ describe('módulo Web: en una web de cliente, crear, aplicar y restaurar los apr
       expect(await outcome(() => applyPatchAction(site.id, 1, [])), 'admin aplica').toBe('permitido');
     } finally {
       await db.delete(webSites).where(eq(webSites.id, site.id));
+    }
+  });
+
+  // Revisión global (11 dic 2026): con el módulo apagado, las acciones con efectos no corren (el guard sigue primero).
+  it('con el módulo apagado, crear, registrar, aplicar, restaurar y la clave del conector se rechazan con un mensaje claro', async () => {
+    const T = fx.kijutechTenantId;
+    const wasOn = (await getWebSettings(T)).enabled;
+    if (wasOn) await saveWebSettings(T, { enabled: false });
+    const [site] = await db.insert(webSites).values({ tenantId: T, name: 'seg web apagada', kind: 'wordpress', ownership: 'propia', domain: `${PREFIX}apagada.example.com`.replace(/_/g, '-') }).returning();
+    try {
+      await loginAs(fx.users.admin);
+      const OFF = /módulo Web está apagado/;
+      for (const [nombre, fn] of [
+        ['crear', () => provisionWebSiteAction(site.id)],
+        ['registrar', () => createWebSiteAction({ name: 'x', kind: 'wordpress', ownership: 'propia', domain: `${PREFIX}otra.example.com`.replace(/_/g, '-'), clientId: null })],
+        ['aplicar', () => applyPatchAction(site.id, 1, [])],
+        ['restaurar', () => restoreBackupAction(site.id, 1, 'copia_123456')],
+        ['clave del conector', () => rotateConnectorAction(site.id)]
+      ] as const) {
+        const r = (await fn()) as { ok: boolean; error?: string };
+        expect(r.ok, nombre).toBe(false);
+        expect(r.error, nombre).toMatch(OFF);
+      }
+      const [after] = await db.select().from(webSites).where(eq(webSites.id, site.id));
+      expect(after.connectorKeyId).toBeNull(); // no se generó la clave
+      // El permiso sigue mandando primero: un lector no ve el mensaje del módulo, ve el de permisos.
+      await loginAs(fx.users.lector);
+      expect(await outcome(() => applyPatchAction(site.id, 1, []))).toBe('denegado');
+    } finally {
+      await db.delete(webSites).where(eq(webSites.id, site.id));
+      if (wasOn) await saveWebSettings(T, { enabled: true });
     }
   });
 });
