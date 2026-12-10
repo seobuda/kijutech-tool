@@ -457,6 +457,27 @@ export function applyPatch(p: PageInput, ops: PatchOp[], builder: Builder = dete
 }
 
 /** Esquema compacto para el modelo: una línea por nodo, texto recortado (ahorra tokens). */
+/** Texto de un nodo dentro del bloque <datos_web>: nadie puede cerrar ni abrir el delimitador desde la web. */
+const fenceSafe = (t: string) => t.replace(/<(\/?\s*datos_web)/gi, '&lt;$1').replace(/\s+/g, ' ');
+
 export function compactSchema(nodes: EditableNode[], maxText = 160): string {
-  return nodes.map((n) => `${n.id} | ${n.campo} | ${n.tipo} | ${n.hash} | ${n.texto.replace(/\s+/g, ' ').slice(0, maxText)}`).join('\n');
+  return nodes.map((n) => [n.id, n.campo, n.tipo, n.hash, n.texto.slice(0, maxText)].map(fenceSafe).join(' | ')).join('\n');
+}
+
+/**
+ * Etiquetas y atributos que tenía el texto anterior y que el saneado quita del nuevo (p. ej. «<a target>», «<img>» o
+ * «<span style>»). El saneado reescribe el campo entero, así que quien aprueba tiene que verlo antes.
+ */
+export function markupLost(antes: string, despues: string): string[] {
+  const sig = (html: string) => {
+    const out = new Set<string>();
+    for (const m of html.matchAll(/<([a-zA-Z][a-zA-Z0-9]*)([^>]*)>/g)) {
+      const tag = m[1].toLowerCase();
+      out.add(`<${tag}>`);
+      for (const a of m[2].matchAll(/([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=/g)) out.add(`<${tag} ${a[1].toLowerCase()}>`);
+    }
+    return out;
+  };
+  const after = sig(despues);
+  return [...sig(antes)].filter((x) => !after.has(x));
 }

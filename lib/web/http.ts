@@ -23,8 +23,10 @@ export const realHttp: HttpFn = async (req) => {
     return { status: res.status, body: await res.text() };
   }
   if (!/^https:\/\//i.test(req.url)) return { status: 0, body: 'Solo https.' };
-  // Un POST no sigue redirecciones (la firma va ligada a la ruta y el cuerpo no debe viajar a otro sitio).
-  const r = await fetchPublic(req.url, init, req.method === 'GET' ? 3 : 0);
+  // Ni un POST ni una petición firmada siguen redirecciones: la firma va ligada a la ruta, y las cabeceras X-Kiju-* y el
+  // cuerpo no deben viajar a otro origen (fetchPublic reenviaría las cabeceras). Solo las descargas sin firma las siguen.
+  const signed = Object.keys(req.headers).some((h) => /^x-kiju-/i.test(h));
+  const r = await fetchPublic(req.url, init, req.method === 'GET' && !signed ? 3 : 0);
   if ('error' in r) return { status: 0, body: r.error };
   return { status: r.res.status, body: (await r.res.text()).slice(0, 3_000_000) };
 };

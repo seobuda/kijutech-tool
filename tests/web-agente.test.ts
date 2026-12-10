@@ -83,6 +83,21 @@ describe('módulo Web: crear una web Astro', () => {
   });
 });
 
+describe('revisión Sonnet: candado de creación y cliente de otra cuenta', () => {
+  it('una creación en marcha no se pisa con otra', async () => {
+    const site = await createSite(tenantId, { name: 'Candado', kind: 'astro', ownership: 'propia', domain: `candado-${RUN}.kijutech.com`, clientId: null }, 'Prueba');
+    await db.update(webSites).set({ status: 'creando', updatedAt: new Date() }).where(eq(webSites.id, site.id));
+    await expect(runProvision(tenantId, site.id, 'Enric')).rejects.toThrow(/ya se está creando/);
+    // Un candado de hace más de 15 minutos (intento colgado) sí deja reanudar.
+    await db.update(webSites).set({ updatedAt: new Date(Date.now() - 16 * 60_000) }).where(eq(webSites.id, site.id));
+    expect((await runProvision(tenantId, site.id, 'Enric')).ok).toBe(true);
+  });
+
+  it('no acepta un cliente que no es de la cuenta', async () => {
+    await expect(createSite(tenantId, { name: 'X', kind: 'wordpress', ownership: 'cliente', domain: `otro-${RUN}.example.com`, clientId: '00000000-0000-0000-0000-000000000000' }, 'Prueba')).rejects.toThrow(/no existe en esta cuenta/);
+  });
+});
+
 describe('módulo Web: WordPress con el conector', () => {
   async function wpSite(ownership: 'propia' | 'cliente') {
     const site = await createSite(tenantId, { name: `WP ${ownership}`, kind: 'wordpress', ownership, domain: `wp-${ownership}-${RUN}.example.com`, clientId: null }, 'Prueba').catch(async (e) => {
@@ -124,6 +139,9 @@ describe('módulo Web: WordPress con el conector', () => {
     const [op] = await db.select().from(webOperations).where(eq(webOperations.id, r.operationId!));
     expect(['aviso', 'simulado']).toContain(op.status);
     expect(r.text).toMatch(/Comprobación:/);
+    // Revisión Sonnet: si la comprobación falla, no es «hecho» (ok false) y se ofrece restaurar la copia.
+    expect(r.ok).toBe(false);
+    expect(r.text).toMatch(/Aplicado con avisos.*restaura la copia/);
   });
 
   it('LÍNEA ROJA: en una web de cliente el agente nunca aplica solo, ni con la herramienta en autónomo', async () => {
@@ -139,6 +157,25 @@ describe('módulo Web: WordPress con el conector', () => {
     const ok = await changeExecutor('web_wp_proponer_parche')!(tenantId, { siteId: site.id, pageId: 30, ops: [{ id: n.id, campo: n.campo, hash_anterior: n.hash, valor_nuevo: '<p>Cambiado</p>' }] }, 'Enric');
     expect(ok.ok, ok.content).toBe(true);
     expect((await readPageSchema(tenantId, site.id, 30)).nodes[0].texto).toBe('<p>Cambiado</p>');
+    // Revisión Sonnet: el plazo vencido nunca aplica en una web de cliente.
+    const n2 = (await readPageSchema(tenantId, site.id, 30)).nodes[0];
+    const late = await changeExecutor('web_wp_proponer_parche')!(tenantId, { siteId: site.id, pageId: 30, ownership: 'cliente', ops: [{ id: n2.id, campo: n2.campo, hash_anterior: n2.hash, valor_nuevo: '<p>Otra</p>' }] }, 'Plazo vencido');
+    expect(late.ok).toBe(false);
+    expect((await readPageSchema(tenantId, site.id, 30)).nodes[0].texto).toBe('<p>Cambiado</p>');
+  });
+
+  it('revisión Sonnet: lo propuesto sobre una web propia no se aplica si la web pasó a ser de un cliente', async () => {
+    const [site] = await db.select().from(webSites).where(eq(webSites.domain, `wp-propia-${RUN}.example.com`));
+    const n = (await readPageSchema(tenantId, site.id, 10)).nodes.find((x) => x.campo === 'title')!;
+    const data = { siteId: site.id, pageId: 10, ownership: 'propia', ops: [{ id: n.id, campo: n.campo, hash_anterior: n.hash, valor_nuevo: 'Cambio' }] };
+    await db.update(webSites).set({ ownership: 'cliente' }).where(eq(webSites.id, site.id));
+    try {
+      const r = await changeExecutor('web_wp_proponer_parche')!(tenantId, data, 'Enric');
+      expect(r.ok).toBe(false);
+      expect((await readPageSchema(tenantId, site.id, 10)).nodes.find((x) => x.campo === 'title')!.texto).toBe(n.texto);
+    } finally {
+      await db.update(webSites).set({ ownership: 'propia' }).where(eq(webSites.id, site.id));
+    }
   });
 
   it('leer una web marca el turno como entrada no fiable (ningún cambio posterior se ejecuta solo)', async () => {

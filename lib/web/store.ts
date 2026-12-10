@@ -4,7 +4,7 @@ import 'server-only';
 // (migración 0109). Los secretos se guardan con AES-256-GCM (lib/ai/encryption) y nunca salen de aquí sin máscara.
 import { and, desc, eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { webCredentials, webOperations, webSettings, webSites, type WebOperation, type WebSettingsRow, type WebSite } from '@/lib/db/schema';
+import { clients, webCredentials, webOperations, webSettings, webSites, type WebOperation, type WebSettingsRow, type WebSite } from '@/lib/db/schema';
 import { decrypt, encrypt } from '@/lib/ai/encryption';
 import { newConnectorSecret } from '@/lib/web/hmac';
 import { realHttp, type HttpFn } from '@/lib/web/http';
@@ -105,6 +105,13 @@ function cleanSite(input: SiteInput): SiteInput {
   return { ...input, name, domain, notes: input.notes?.trim().slice(0, 2000) || null };
 }
 
+/** El cliente tiene que ser de la misma cuenta (un id de otra cuenta no se acepta). */
+async function assertClientInTenant(tenantId: string, clientId: string | null): Promise<void> {
+  if (!clientId) return;
+  const [c] = await db.select({ id: clients.id }).from(clients).where(and(eq(clients.tenantId, tenantId), eq(clients.id, clientId))).limit(1);
+  if (!c) throw new WebError('Ese cliente no existe en esta cuenta.');
+}
+
 export async function listSites(tenantId: string): Promise<WebSite[]> {
   return db.select().from(webSites).where(eq(webSites.tenantId, tenantId)).orderBy(desc(webSites.updatedAt));
 }
@@ -124,6 +131,7 @@ export async function findSiteByDomain(tenantId: string, domain: string): Promis
 
 export async function createSite(tenantId: string, input: SiteInput, by: string, extra: { brief?: Record<string, unknown>; status?: WebSite['status'] } = {}): Promise<WebSite> {
   const s = cleanSite(input);
+  await assertClientInTenant(tenantId, s.clientId);
   if (await findSiteByDomain(tenantId, s.domain)) throw new WebError('Ya hay una web con ese dominio.');
   const [row] = await db
     .insert(webSites)
@@ -136,6 +144,7 @@ export async function updateSite(tenantId: string, id: string, input: SiteInput)
   const cur = await getSite(tenantId, id);
   if (!cur) throw new WebError('Esa web ya no existe.');
   const s = cleanSite(input);
+  await assertClientInTenant(tenantId, s.clientId);
   // El tipo y el dominio de una web Astro ya creada no se cambian aquí (su repositorio y su Worker dependen de ellos).
   if (cur.kind === 'astro' && cur.repo && (s.domain !== cur.domain || s.kind !== cur.kind)) throw new WebError('El dominio y el tipo de una web ya creada no se cambian desde aquí.');
   if (s.domain !== cur.domain && (await findSiteByDomain(tenantId, s.domain))) throw new WebError('Ya hay una web con ese dominio.');

@@ -20,6 +20,17 @@ const ROUTES = {
   purge: () => '/kijutech/v1/cache/purgar'
 };
 
+const CONNECTOR_CODES: Record<string, string> = {
+  kiju_html_filtrado: 'La página tiene HTML que WordPress quitaría al guardar (iframe, script, formulario o bloque HTML): no se toca; hay que cambiarla a mano.',
+  kiju_solo_lectura: 'El conector está en solo lectura en esa web.',
+  kiju_no_page: 'No existe esa página.',
+  kiju_no_backup: 'No existe esa copia.',
+  kiju_sin_permiso: 'El usuario del conector no puede editar esa página.',
+  kiju_sin_usuario: 'Falta el usuario del conector con el rol «Kijutech Connector».',
+  kiju_cambiada: 'La página ha cambiado mientras tanto (alguien la ha editado): vuelve a leer los textos.',
+  kiju_sin_elementor: 'Elementor no está activo en esa web.'
+};
+
 function pageId(n: number): number {
   const id = Math.trunc(Number(n));
   if (!Number.isFinite(id) || id <= 0 || id > 2_147_483_647) throw new WebHttpError(400, 'Id de página no válido.');
@@ -35,9 +46,12 @@ async function call<T>(http: HttpFn, site: ConnectorSite, method: 'GET' | 'POST'
     body: raw || undefined
   });
   const data = parseJson<T & { code?: string; message?: string }>(res.body);
-  if (res.status === 401 || res.status === 403) throw new WebHttpError(res.status, `El conector rechazó la firma (${data?.code ?? res.status}). Revisa la clave de la web o la hora del servidor.`);
-  if (res.status === 404 && data?.code === 'rest_no_route') throw new WebHttpError(404, 'El plugin Kijutech Connector no está instalado o activo en esa web.');
-  if (res.status >= 400 || !data) throw new WebHttpError(res.status, `El conector respondió ${res.status}${data?.message ? `: ${String(data.message).slice(0, 160)}` : ''}.`);
+  // Lo que escribe la web no llega al usuario: solo códigos conocidos del plugin, con textos propios.
+  const code = typeof data?.code === 'string' && /^(kiju|rest)_[a-z_]{2,40}$/.test(data.code) ? data.code : null;
+  if (res.status >= 300 && res.status < 400) throw new WebHttpError(res.status, 'La web redirige a otra dirección: registra el dominio final (las peticiones firmadas no siguen redirecciones).');
+  if (res.status === 401 || res.status === 403) throw new WebHttpError(res.status, `El conector rechazó la firma o el acceso${code ? ` (${code})` : ''}. Revisa la clave de la web, el usuario del conector o la hora del servidor.`);
+  if (res.status === 404 && code === 'rest_no_route') throw new WebHttpError(404, 'El plugin Kijutech Connector no está instalado o activo en esa web.');
+  if (res.status >= 400 || !data) throw new WebHttpError(res.status, (code && CONNECTOR_CODES[code]) || `El conector respondió ${res.status}${code ? ` (${code})` : ''}.`);
   return data;
 }
 

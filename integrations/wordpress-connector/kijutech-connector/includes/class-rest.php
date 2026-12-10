@@ -103,8 +103,24 @@ class Kiju_Connector_Rest {
 			Kiju_Connector_Log::add( 'parche', $post->ID, 'rechazado', array( 'errores' => array( 'html_filtrado' ) ) );
 			return new WP_Error( 'kiju_html_filtrado', 'La página tiene HTML que WordPress quitaría al guardar (iframe, script, formulario o bloque HTML): no se toca. Hay que cambiarla a mano.', array( 'status' => 409 ) );
 		}
-		$backup = Kiju_Connector_Pages::backup( $post, $d['builder'] );
-		$saved  = Kiju_Connector_Pages::save( $post, $d['builder'], $r );
+		// Un parche a la vez por página, y la página tiene que seguir igual que cuando se validaron los hashes: si alguien la
+		// guardó entre medias (otro parche o una persona en el editor), no se pisa.
+		if ( ! Kiju_Connector_Pages::lock( $post->ID ) ) {
+			return new WP_Error( 'kiju_ocupada', 'Ya se está cambiando esta página: inténtalo en un minuto.', array( 'status' => 409 ) );
+		}
+		try {
+			clean_post_cache( $post->ID );
+			$fresh = get_post( $post->ID );
+			$now   = $fresh ? Kiju_Connector_Pages::data( $fresh ) : null;
+			if ( ! $now || $now['content'] !== $d['content'] || $now['elementor'] !== $d['elementor'] ) {
+				Kiju_Connector_Log::add( 'parche', $post->ID, 'rechazado', array( 'errores' => array( 'cambiada' ) ) );
+				return new WP_Error( 'kiju_cambiada', 'La página ha cambiado mientras tanto: vuelve a leer los textos.', array( 'status' => 409 ) );
+			}
+			$backup = Kiju_Connector_Pages::backup( $fresh, $d['builder'] );
+			$saved  = Kiju_Connector_Pages::save( $fresh, $d['builder'], $r );
+		} finally {
+			Kiju_Connector_Pages::unlock( $post->ID );
+		}
 		if ( is_wp_error( $saved ) ) {
 			Kiju_Connector_Log::add( 'parche', $post->ID, 'error', array( 'error' => $saved->get_error_code(), 'copia' => $backup ) );
 			return $saved;

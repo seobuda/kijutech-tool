@@ -7,11 +7,29 @@ import { githubWhoAmI } from '@/lib/web/github';
 import { wpBackups, wpPageSchema, wpPatch, wpRestore, wpSiteInfo, type PageSchema, type PatchResponse } from '@/lib/web/connector';
 import { provisionAstroSite, checkDomainDns, type HumanTask, type ProvisionState } from '@/lib/web/provision';
 import { cacheBust, checkChange, executorAllowed, stylesheetUrls, type DnsCheck, type Ownership } from '@/lib/web/rules';
+import { WebHttpError } from '@/lib/web/http';
+import { publicError } from '@/lib/errors';
+import { db } from '@/lib/db/drizzle';
+import { webSites } from '@/lib/db/schema';
+import { and, eq, lt, ne, or } from 'drizzle-orm';
 import type { PatchOp } from '@/lib/web/page-schema';
 import { connection, connectorFor, getSite, logOperation, markCredential, setSiteStatus, WebError, type Provider } from '@/lib/web/store';
 import type { WebSite } from '@/lib/db/schema';
 
-const msg = (e: unknown, fallback: string) => (e instanceof Error && e.message.length < 300 ? e.message : fallback);
+/** Mensaje para el usuario: los nuestros tal cual; el resto, genérico (publicError) y el detalle a los logs. */
+const msg = (e: unknown, fallback: string) => (e instanceof WebError ? e.userMessage : e instanceof WebHttpError ? e.message.slice(0, 300) : publicError(e, fallback));
+
+/** Candado de creación: pasa a «creando» solo si no lo estaba ya (o lleva más de 15 min, un intento colgado). Atómico. */
+const PROVISION_LOCK_MS = 15 * 60_000;
+async function takeProvisionLock(tenantId: string, siteId: string): Promise<boolean> {
+  const stale = new Date(Date.now() - PROVISION_LOCK_MS);
+  const rows = await db
+    .update(webSites)
+    .set({ status: 'creando', updatedAt: new Date() })
+    .where(and(eq(webSites.tenantId, tenantId), eq(webSites.id, siteId), or(ne(webSites.status, 'creando'), lt(webSites.updatedAt, stale))))
+    .returning({ id: webSites.id });
+  return rows.length === 1;
+}
 
 export async function testCredential(tenantId: string, provider: Provider): Promise<string> {
   const c = await connection(tenantId);
@@ -48,7 +66,7 @@ export async function runProvision(tenantId: string, siteId: string, by: string)
   if (!site || site.kind !== 'astro') throw new WebError('Esa web no existe o no es una web Astro.');
   const c = await connection(tenantId);
   if (!c.github || !c.cloudflare) throw new WebError('Faltan los tokens de GitHub y Cloudflare (Conexiones).');
-  await setSiteStatus(tenantId, siteId, 'creando');
+  if (!(await takeProvisionLock(tenantId, siteId))) throw new WebError('Esa web ya se está creando: espera a que termine.');
   const brief = site.brief as { siteName?: string; tagline?: string; email?: string; heroTitle?: string; heroText?: string };
   const out = await provisionAstroSite(
     {
@@ -96,6 +114,11 @@ export async function checkDeployment(tenantId: string, siteId: string, by: stri
       const d = await cloudflareWorkerDomains(c.http, c.cloudflare, c.settings.cloudflareAccountId, site.domain);
       attached = d.some((x) => x.hostname === site.domain);
       notes.push(attached ? `Dominio enganchado al Worker ${d[0]?.service}.` : 'El dominio aún no está enganchado a ningún Worker (¿falta el primer build?).');
+      if (!attached) {
+        // Entre el alta y el primer build alguien pudo crear un registro en ese nombre: se vuelve a mirar (sin tocar nada).
+        const dns = await checkDomainDns(c.http, c.cloudflare, c.settings.cloudflareAccountId, site.domain);
+        if (!dns.check.ok) notes.push(`Ojo: el nombre ya no está libre (${dns.check.blockers.join(' ')}). No lo enganches hasta revisarlo.`);
+      }
     } catch (e) {
       notes.push(msg(e, 'No se pudo consultar Cloudflare.'));
     }
@@ -146,9 +169,9 @@ export type ApplyOutcome = { ok: boolean; text: string; operationId: string | nu
  * Aplica un parche YA APROBADO y lo comprueba descargando la página (texto nuevo presente, viejo ausente, CSS 200).
  * Defensa en profundidad de la línea roja: en una web de cliente, si quien ejecuta es el propio agente, se niega.
  */
-export async function applyPatchVerified(tenantId: string, siteId: string, pageId: number, ops: PatchOp[], by: string): Promise<ApplyOutcome> {
+export async function applyPatchVerified(tenantId: string, siteId: string, pageId: number, ops: PatchOp[], by: string, opts: { proposedOwnership?: string | null } = {}): Promise<ApplyOutcome> {
   const { site, conn, http, mode } = await wpContext(tenantId, siteId);
-  if (!executorAllowed(site.ownership as Ownership, by)) {
+  if (!executorAllowed(site.ownership as Ownership, by, opts.proposedOwnership)) {
     await logOperation(tenantId, site.id, { kind: 'parche', status: 'error', summary: 'Bloqueado: en una web de cliente cada parche necesita la aprobación de una persona.', detail: { pageId, ops }, by });
     return { ok: false, text: 'En una web de cliente cada cambio necesita la aprobación de una persona: no se ha aplicado.', operationId: null };
   }
@@ -160,18 +183,34 @@ export async function applyPatchVerified(tenantId: string, siteId: string, pageI
     await logOperation(tenantId, site.id, { kind: 'parche', status: 'error', summary: text, detail: { pageId, ops }, by });
     return { ok: false, text, operationId: null };
   }
-  const verify = await verifyPage(http, res.url ?? `https://${site.domain}/`, res.cambios);
-  const op = await logOperation(tenantId, site.id, {
-    kind: 'parche',
-    status: mode === 'simulado' ? 'simulado' : verify.ok ? 'ok' : 'aviso',
-    summary: `${res.cambios.length} cambio(s) en la página ${pageId}. ${verify.text}`,
-    detail: { pageId, cambios: res.cambios, copia: res.copia_id ?? null, purgado: res.purgado ?? [], verificacion: verify },
-    by
-  });
-  return { ok: true, text: `${mode === 'simulado' ? 'MODO SIMULADO (no se ha cambiado la web real). ' : ''}Aplicado (${res.cambios.length} cambio(s), copia ${res.copia_id ?? '—'}). ${verify.text}`, operationId: op.id };
+  // El cambio YA está en la web: pase lo que pase con la comprobación o el registro, se registra y se informa.
+  const sim = mode === 'simulado' ? 'MODO SIMULADO (no se ha cambiado la web real). ' : '';
+  const copy = res.copia_id ?? null;
+  let verify: Awaited<ReturnType<typeof verifyPage>>;
+  try {
+    verify = await verifyPage(http, res.url ?? `https://${site.domain}/`, res.cambios);
+  } catch (e) {
+    verify = { ok: false, text: `No se pudo comprobar la página: ${msg(e, 'error')}`, problems: [], css: [] };
+  }
+  let operationId: string | null = null;
+  try {
+    const op = await logOperation(tenantId, site.id, {
+      kind: 'parche',
+      status: mode === 'simulado' ? 'simulado' : verify.ok ? 'ok' : 'aviso',
+      summary: `${res.cambios.length} cambio(s) en la página ${pageId}. ${verify.text}`,
+      detail: { pageId, cambios: res.cambios, copia: copy, purgado: res.purgado ?? [], verificacion: verify },
+      by
+    });
+    operationId = op.id;
+  } catch (e) {
+    console.error('[web] no se pudo registrar el parche aplicado', e);
+  }
+  // Si la comprobación falla, NO es «hecho»: el cambio se guardó (con copia) pero hay que mirarlo o restaurarlo.
+  if (!verify.ok) return { ok: false, text: `${sim}Aplicado con avisos (${res.cambios.length} cambio(s)). ${verify.text}${copy ? ` Si algo está mal, restaura la copia ${copy} (web_wp_restaurar o Copias en el panel).` : ''}`, operationId };
+  return { ok: true, text: `${sim}Aplicado (${res.cambios.length} cambio(s), copia ${copy ?? '—'}). ${verify.text}`, operationId };
 }
 
-async function verifyPage(http: Awaited<ReturnType<typeof connection>>['http'], url: string, cambios: { antes: string; despues: string }[]): Promise<{ ok: boolean; text: string; problems: string[]; css: { url: string; status: number }[] }> {
+async function verifyPage(http: Awaited<ReturnType<typeof connection>>['http'], url: string, cambios: { antes: string; despues: string; campo?: string }[]): Promise<{ ok: boolean; text: string; problems: string[]; css: { url: string; status: number }[] }> {
   const page = await http({ method: 'GET', url: cacheBust(url), headers: { 'User-Agent': 'kijutech-tool', 'Cache-Control': 'no-cache' } }).catch(() => ({ status: 0, body: '' }));
   if (page.status !== 200) return { ok: false, text: `No se pudo descargar la página para comprobarla (${page.status || 'sin conexión'}).`, problems: [], css: [] };
   const r = checkChange(page.body, cambios);
@@ -191,9 +230,9 @@ export async function listBackups(tenantId: string, siteId: string, pageId: numb
   return (await wpBackups(http, conn, pageId)).copias;
 }
 
-export async function restoreBackup(tenantId: string, siteId: string, pageId: number, backupId: string, by: string): Promise<ApplyOutcome> {
+export async function restoreBackup(tenantId: string, siteId: string, pageId: number, backupId: string, by: string, opts: { proposedOwnership?: string | null } = {}): Promise<ApplyOutcome> {
   const { site, conn, http, mode } = await wpContext(tenantId, siteId);
-  if (!executorAllowed(site.ownership as Ownership, by)) return { ok: false, text: 'En una web de cliente restaurar necesita la aprobación de una persona.', operationId: null };
+  if (!executorAllowed(site.ownership as Ownership, by, opts.proposedOwnership)) return { ok: false, text: 'En una web de cliente restaurar necesita la aprobación de una persona.', operationId: null };
   try {
     await wpRestore(http, conn, pageId, backupId);
   } catch (e) {
@@ -201,6 +240,9 @@ export async function restoreBackup(tenantId: string, siteId: string, pageId: nu
     await logOperation(tenantId, site.id, { kind: 'restaurar', status: 'error', summary: text, detail: { pageId, backupId }, by });
     return { ok: false, text, operationId: null };
   }
-  const op = await logOperation(tenantId, site.id, { kind: 'restaurar', status: mode === 'simulado' ? 'simulado' : 'ok', summary: `Página ${pageId} restaurada a la copia ${backupId}.`, detail: { pageId, backupId }, by });
-  return { ok: true, text: `${mode === 'simulado' ? 'MODO SIMULADO (no se ha cambiado la web real). ' : ''}Restaurada la página ${pageId} a la copia ${backupId}.`, operationId: op.id };
+  const op = await logOperation(tenantId, site.id, { kind: 'restaurar', status: mode === 'simulado' ? 'simulado' : 'ok', summary: `Página ${pageId} restaurada a la copia ${backupId}.`, detail: { pageId, backupId }, by }).catch((e) => {
+    console.error('[web] no se pudo registrar la restauración', e);
+    return null;
+  });
+  return { ok: true, text: `${mode === 'simulado' ? 'MODO SIMULADO (no se ha cambiado la web real). ' : ''}Restaurada la página ${pageId} a la copia ${backupId}.`, operationId: op?.id ?? null };
 }
