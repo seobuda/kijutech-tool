@@ -1,4 +1,4 @@
-// Reglas puras de «vídeo → borrador de conocimiento» (Operaciones, 11 dic 2026). Sin base de datos ni red: las usan el
+// Reglas puras de «vídeo → borrador de conocimiento» (Operaciones, 10 dic 2026). Sin base de datos ni red: las usan el
 // proceso (kb-videos.ts), las pantallas y las pruebas.
 //
 // PRECIOS NO VERIFICADOS: los de abajo son los de lista que se conocían al escribirlo (Gemini Flash para transcribir el

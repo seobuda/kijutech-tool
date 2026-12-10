@@ -1,4 +1,4 @@
-// Vídeo de ClickUp → borrador de conocimiento (11 dic 2026). ClickUp, la descarga, la transcripción y la IA se SIMULAN
+// Vídeo de ClickUp → borrador de conocimiento (10 dic 2026). ClickUp, la descarga, la transcripción y la IA se SIMULAN
 // (nada sale a la red); la base de datos es la de desarrollo, con una cuenta de prueba propia que se borra al terminar.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { and, eq } from 'drizzle-orm';
@@ -272,19 +272,38 @@ describe('vídeo → borrador (con la base de datos)', () => {
     expect((await articleOf(id)).solution).toBe('Escrita por Enric');
   });
 
-  it('la tanda respeta el tope de gasto: si el vídeo no cabe, para sin gastar y lo deja en cola', async () => {
-    // Quedan en cola las entradas de esta prueba que no se han convertido; con un tope de 0,001 $ no cabe ninguna.
+  it('tope de gasto: si el vídeo no cabe en lo que queda, vuelve a la cola sin gastar; si no cabe nunca, se aparta', async () => {
     const id = await importVideo('cu-9');
-    const r = await runVideoBatch(tenant, { limit: 5, maxUsd: 0.001 });
-    expect(r.stoppedByBudget).toBe(true);
-    expect(r.tried).toBe(0);
+    const r = await convertVideo(tenant, id, { budgetLeftUsd: 0.001, runCapUsd: 5 });
+    expect(r.status).toBe('sin_presupuesto');
     expect(h.fetched).toEqual([]);
     const j = await jobOf(id);
-    expect(j?.status ?? 'pendiente').toBe('pendiente');
-    expect(j?.attempts ?? 0).toBe(0);
+    expect(j.status).toBe('pendiente');
+    expect(j.attempts).toBe(0);
+    // En una tanda con tope de 0,001 $ no cabría nunca: «no se puede» con su motivo y la cola no se bloquea.
+    const batch = await runVideoBatch(tenant, { limit: 1, maxUsd: 0.001 });
+    expect(batch.tried).toBe(1);
+    expect(batch.skipped).toBe(1);
+    expect(h.fetched).toEqual([]);
+    const j2 = await jobOf(id);
+    expect(j2.status).toBe('omitido');
+    expect(j2.error).toMatch(/no cabe en el tope/);
+  });
+
+  it('la tanda no pisa una entrada que Enric ya pasó a borrador', async () => {
+    const id = await importVideo('cu-11');
+    h.transcripts.push('Algo.');
+    h.aiReplies.push(okDraft());
+    await setArticleStatus(tenant, id, 'borrador', null);
+    // Simula la carrera: la tanda la reclamó cuando aún estaba en «Para más tarde».
+    const r = await convertVideo(tenant, id, {});
+    expect(r.status).toBe('omitido');
+    expect((await articleOf(id)).status).toBe('borrador');
   });
 
   it('la tanda convierte como mucho las que se le piden y la cuenta de la pantalla cuadra', async () => {
+    await importVideo('cu-12');
+    await importVideo('cu-13');
     h.transcripts.push('Uno.', 'Dos.');
     h.aiReplies.push(okDraft({ titulo: 'Uno' }), okDraft({ titulo: 'Dos' }));
     const r = await runVideoBatch(tenant, { limit: 1, maxUsd: 5 });

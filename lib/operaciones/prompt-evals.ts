@@ -118,5 +118,5 @@ export const NOTE_EVAL_SUITE: PromptEvalSuite = {
 /** Lo llama la capa de aplicación (wireApp). Idempotente. */
 export function registerOperacionesPromptEvals(): void {
   registerPromptEvalSuite(NOTE_EVAL_SUITE);
-  registerPromptEvalSuite(KB_VIDEO_EVAL_SUITE); // vídeo de ClickUp → borrador de conocimiento (11 dic 2026)
+  registerPromptEvalSuite(KB_VIDEO_EVAL_SUITE); // vídeo de ClickUp → borrador de conocimiento (10 dic 2026)
 }

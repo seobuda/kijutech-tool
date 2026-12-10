@@ -1,7 +1,7 @@
 'use client';
 
 // Ficha de una entrada importada de ClickUp: «Convertir vídeo en borrador» con su coste estimado y el estado del último
-// intento (11 dic 2026). Solo admin. Solo encola; el borrador aparece aquí mismo al recargar.
+// intento (10 dic 2026). Solo admin. Solo encola; el borrador aparece aquí mismo al recargar.
 import { Film } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { fmtUsd, KB_VIDEO_STATUS_LABEL, type KbVideoStatus } from '@/lib/operaciones/kb-videos-rules';

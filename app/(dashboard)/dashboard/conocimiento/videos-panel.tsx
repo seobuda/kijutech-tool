@@ -1,6 +1,6 @@
 'use client';
 
-// Vídeos de ClickUp → borradores de conocimiento (11 dic 2026). Resumen de la cola, coste estimado antes de lanzar
+// Vídeos de ClickUp → borradores de conocimiento (10 dic 2026). Resumen de la cola, coste estimado antes de lanzar
 // (precios no verificados) y «Probar con 5». Solo admin. El trabajo lo hace la cola del núcleo: aquí solo se encola.
 import Link from 'next/link';
 import { Film, Play, RefreshCw } from 'lucide-react';

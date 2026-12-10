@@ -1,5 +1,5 @@
 import 'server-only';
-// Examen del prompt «Convertir la transcripción de un vídeo en una entrada» (ops_kb_video_entrada), 11 dic 2026. Se pasa
+// Examen del prompt «Convertir la transcripción de un vídeo en una entrada» (ops_kb_video_entrada), 10 dic 2026. Se pasa
 // desde IA → Prompts (cuesta céntimos: 3 llamadas a un modelo pequeño). Transcripciones inventadas, sin datos reales.
 import type { EvalCaseResult, EvalCheck, EvalPrompt, PromptEvalSuite } from '@/lib/ai/prompt-evals';
 import { KB_VIDEO_PROMPT, structureTranscript } from '@/lib/operaciones/kb-videos';

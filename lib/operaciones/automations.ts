@@ -356,7 +356,7 @@ export const AUTOMATIONS: AutomationDef[] = [
     fields: [
       { key: 'perRun', label: 'Vídeos por tanda', type: 'number', unit: 'vídeos', min: 1, max: 20, default: 5 },
       { key: 'maxCentsRun', label: 'Tope de gasto por tanda', type: 'number', unit: 'céntimos de USD', min: 10, max: 2000, default: 100, help: 'Estimado antes de cada vídeo por su tamaño (precios no verificados); el coste real queda en Gasto de IA' },
-      { key: 'maxMb', label: 'Tamaño máximo del vídeo', type: 'number', unit: 'MB', min: 5, max: 300, default: 100, help: 'Los más grandes se marcan como «no se puede convertir» (se descargan en memoria)' }
+      { key: 'maxMb', label: 'Tamaño máximo del vídeo', type: 'number', unit: 'MB', min: 5, max: 200, default: 100, help: 'Los más grandes se marcan como «no se puede convertir» (se descargan en memoria)' }
     ],
     testNote: 'No envía mensajes: la prueba te confirma su estado y su configuración. El resultado de cada vídeo sale en Conocimiento.'
   },

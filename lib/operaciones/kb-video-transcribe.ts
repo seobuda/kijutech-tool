@@ -1,6 +1,6 @@
 import 'server-only';
 
-// Transcripción de un vídeo tutorial con Gemini (Operaciones, 11 dic 2026), para «vídeo → borrador de conocimiento».
+// Transcripción de un vídeo tutorial con Gemini (Operaciones, 10 dic 2026), para «vídeo → borrador de conocimiento».
 //  - Misma clave y mismo ajuste de modelo que la voz del Bloc (lib/operaciones/transcribe.ts): no hace falta otra cuenta.
 //  - Sin ffmpeg (la imagen no lo tiene y el Dockerfile no se toca): Gemini acepta el vídeo tal cual (mp4, webm, mov…).
 //    Hasta KB_VIDEO_INLINE_MAX_BYTES va en la misma petición; por encima se sube con la Files API (subida reanudable) y se
@@ -37,12 +37,12 @@ export type VideoTranscript = { text: string; costUsd: number; audioSeconds: num
 type GeminiPart = { text?: string; thought?: boolean };
 type GeminiResponse = { candidates?: { content?: { parts?: GeminiPart[] }; finishReason?: string }[]; usageMetadata?: Parameters<typeof geminiUsageCost>[0] };
 
-async function generate(apiKey: string, model: string, mediaPart: Record<string, unknown>): Promise<GeminiResponse> {
+async function generate(apiKey: string, model: string, mediaPart: Record<string, unknown>, signal?: AbortSignal): Promise<GeminiResponse> {
   const send = (tuned: boolean) =>
     fetch(`${API}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-      signal: AbortSignal.timeout(GENERATE_TIMEOUT_MS),
+      signal: signal ? AbortSignal.any([AbortSignal.timeout(GENERATE_TIMEOUT_MS), signal]) : AbortSignal.timeout(GENERATE_TIMEOUT_MS),
       body: JSON.stringify({
         contents: [{ role: 'user', parts: [{ text: INSTRUCTION }, mediaPart] }],
         generationConfig: {
@@ -111,7 +111,7 @@ async function deleteFile(apiKey: string, name: string): Promise<void> {
 }
 
 /** Transcribe un vídeo (con notas de lo que se hace en pantalla) y deja constancia en ai_jobs. */
-export async function transcribeVideo(params: { tenantId: string; articleId: string; data: Uint8Array; mimeType: string }): Promise<VideoTranscript> {
+export async function transcribeVideo(params: { tenantId: string; articleId: string; data: Uint8Array; mimeType: string; signal?: AbortSignal }): Promise<VideoTranscript> {
   const { tenantId, articleId, data, mimeType } = params;
   const model = await getTranscriptionModel(tenantId);
   const via: VideoTranscript['via'] = data.byteLength <= KB_VIDEO_INLINE_MAX_BYTES ? 'inline' : 'files';
@@ -130,7 +130,7 @@ export async function transcribeVideo(params: { tenantId: string; articleId: str
       uploaded = await uploadFile(apiKey, data, mimeType);
       mediaPart = { file_data: { mime_type: mimeType, file_uri: uploaded.uri } };
     }
-    const json = await generate(apiKey, model, mediaPart);
+    const json = await generate(apiKey, model, mediaPart, params.signal);
     const text = (json.candidates?.[0]?.content?.parts ?? [])
       .filter((p) => !p.thought)
       .map((p) => p.text ?? '')

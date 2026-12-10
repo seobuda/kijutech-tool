@@ -357,7 +357,7 @@ export const kbArticles = pgTable(
 );
 export type KbArticle = typeof kbArticles.$inferSelect;
 
-// Vídeo → borrador de conocimiento (Operaciones, 11 dic 2026; migración 0108). Una fila por entrada (idempotencia): el
+// Vídeo → borrador de conocimiento (Operaciones, 10 dic 2026; migración 0108). Una fila por entrada (idempotencia): el
 // vídeo de ClickUp se transcribe y la IA lo convierte en un borrador «Pendiente de revisar». Nunca publica.
 // status: pendiente | procesando | hecho | error (se reintenta hasta 3 veces) | omitido (no se puede: sin vídeo, muy grande…)
 export const opsKbVideoJobs = pgTable(

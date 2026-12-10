@@ -572,11 +572,12 @@ const SOURCE_TEXT_MAX = 50_000;
  * funciona) y la versión de la IA guardada. NUNCA publica, y no toca una entrada publicada o archivada. Sin aviso por
  * Telegram: llegan por tandas y se revisan en la pestaña «Pendientes de revisar».
  */
-export async function applySourceDraft(tenantId: string, id: string, d: KbDraft, sourceText: string): Promise<KbArticle | null> {
+export async function applySourceDraft(tenantId: string, id: string, d: KbDraft, sourceText: string, onlyStatuses: KbStatus[] = ['borrador', 'propuesta', 'mas_tarde']): Promise<KbArticle | null> {
+  const allowed: KbStatus[] = onlyStatuses.filter((s) => s !== 'publicada' && s !== 'archivada');
   const a = await getArticle(tenantId, id);
-  if (!a || a.status === 'publicada' || a.status === 'archivada') return null;
+  if (!a || !allowed.includes(a.status as KbStatus)) return null;
   // Lo que había antes queda en edit_notes (se puede recuperar) y se conservan sus enlaces (vídeo y tarea original).
-  const before: EditNote = { at: new Date().toISOString(), by: 'borrador automático', instruction: 'Sustituido por el borrador hecho desde el material de origen', before: { title: a.title, problem: a.problem, solution: a.solution } };
+  const before: EditNote & { requestTextBefore: string | null } = { at: new Date().toISOString(), by: 'borrador automático', instruction: 'Sustituido por el borrador hecho desde el material de origen', before: { title: a.title, problem: a.problem, solution: a.solution }, requestTextBefore: a.requestText };
   const links = cleanLinks([...((a.links as KbLink[]) ?? []), ...d.links]);
   // Atómico: si Enric la publicó o archivó entre medias, no se toca.
   const [row] = await db
@@ -596,7 +597,7 @@ export async function applySourceDraft(tenantId: string, id: string, d: KbDraft,
       embeddedAt: null,
       updatedAt: new Date()
     })
-    .where(and(eq(kbArticles.tenantId, tenantId), eq(kbArticles.id, id), inArray(kbArticles.status, ['borrador', 'propuesta', 'mas_tarde'])))
+    .where(and(eq(kbArticles.tenantId, tenantId), eq(kbArticles.id, id), inArray(kbArticles.status, allowed)))
     .returning();
   if (!row) return null;
   void embedArticle(tenantId, id).catch((e) => console.error('[conocimiento] embedding:', e instanceof Error ? e.message : e));

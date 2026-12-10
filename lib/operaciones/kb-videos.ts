@@ -1,7 +1,7 @@
 import 'server-only';
 
-// Vídeo de ClickUp → borrador de la base de conocimiento (Operaciones, 11 dic 2026). Diseño y decisiones en el documento
-// de sesión docs/sessions/2026-12-11-*-videos-conocimiento.md.
+// Vídeo de ClickUp → borrador de la base de conocimiento (Operaciones, 10 dic 2026). Diseño y decisiones en el documento
+// de sesión docs/sessions/2026-12-10-04-videos-conocimiento.md.
 //  - Para las entradas importadas de ClickUp que son sobre todo un vídeo (etiqueta «vídeo en clickup», en «Para más
 //    tarde»). La URL guardada al importar no sirve para descargar (se le quitó el token firmado), así que se pide la tarea
 //    otra vez por el cliente con contador (getTaskFiles: 1 petición por vídeo).
@@ -124,7 +124,7 @@ export async function structureTranscript(tenantId: string, originalTitle: strin
   const user = fillVideoTemplate(prompt.user_prompt_template, {
     categorias: cats.map((c) => `${c.key} (${c.name})`).join(', '),
     titulo_original: originalTitle.replace(/[{}<>]/g, '').slice(0, 200),
-    transcripcion: `<<<DATO NO FIABLE\n${transcript.slice(0, TRANSCRIPT_TO_AI_MAX)}\nFIN>>>`
+    transcripcion: `<<<DATO NO FIABLE\n${transcript.slice(0, TRANSCRIPT_TO_AI_MAX).replace(/<<<|>>>/g, '«»')}\nFIN>>>`
   });
   const res = await callAI({
     tenantId,
@@ -175,7 +175,8 @@ async function finishJob(jobId: string, status: KbVideoStatus, patch: Partial<ty
   await db
     .update(opsKbVideoJobs)
     .set({ ...patch, status, finishedAt: status === 'pendiente' ? null : new Date(), updatedAt: new Date() })
-    .where(eq(opsKbVideoJobs.id, jobId));
+    // Solo si sigue en curso: otro reclamo (tras caducar este) no se pisa.
+    .where(and(eq(opsKbVideoJobs.id, jobId), eq(opsKbVideoJobs.status, 'procesando')));
 }
 
 const addCost = (prev: string | null | undefined, add: number) => (Number(prev ?? 0) + add).toFixed(6);
@@ -187,7 +188,7 @@ const addCost = (prev: string | null | undefined, add: number) => (Number(prev ?
 export async function convertVideo(
   tenantId: string,
   articleId: string,
-  opts: { userId?: number | null; manual?: boolean; maxBytes?: number; budgetLeftUsd?: number; signal?: AbortSignal } = {}
+  opts: { userId?: number | null; manual?: boolean; maxBytes?: number; budgetLeftUsd?: number; runCapUsd?: number; signal?: AbortSignal } = {}
 ): Promise<ConvertOutcome> {
   const a = await getArticle(tenantId, articleId);
   if (!a) throw new KbVideoError('Esa entrada ya no existe.');
@@ -210,6 +211,8 @@ export async function convertVideo(
       if (!video) throw new SkipVideo('La tarea no tiene un vídeo adjunto que se pueda descargar (un clip o enlace de ClickUp no se puede bajar por la API).');
       if (video.bytes && video.bytes > maxBytes) throw new SkipVideo(`El vídeo pesa ${Math.round(video.bytes / 1024 / 1024)} MB y el tope es ${Math.round(maxBytes / 1024 / 1024)} MB.`);
       const estimate = estimateVideoCostUsd(estimateSeconds(video.bytes));
+      // No cabría nunca en una tanda: se aparta con su motivo (si no, bloquearía la cola cada hora). A mano sí se puede.
+      if (opts.runCapUsd !== undefined && estimate > opts.runCapUsd) throw new SkipVideo(`Costaría unos ${estimate.toFixed(2)} $ y no cabe en el tope de la tanda: conviértelo a mano o sube el tope.`);
       if (opts.budgetLeftUsd !== undefined && estimate > opts.budgetLeftUsd) {
         // Sin gastar nada: vuelve a la cola tal cual estaba (el intento no cuenta).
         await finishJob(job.id, 'pendiente', { attempts: Math.max(0, job.attempts - 1) });
@@ -218,7 +221,7 @@ export async function convertVideo(
       await finishJob(job.id, 'procesando', { videoUrl: stripClickUpToken(video.url).slice(0, 500), videoName: video.title.slice(0, 255), mimeType: video.geminiMime, videoBytes: video.bytes });
       const data = await downloadVideo(video.url, maxBytes, opts.signal);
       const durationSec = /mp4|mov/.test(video.geminiMime) ? mp4DurationSec(data) : null;
-      const t = await transcribeVideo({ tenantId, articleId, data, mimeType: video.geminiMime });
+      const t = await transcribeVideo({ tenantId, articleId, data, mimeType: video.geminiMime, signal: opts.signal });
       if (t.truncated) t.text = `${t.text}\n\n[Transcripción cortada: el vídeo es demasiado largo para una sola pasada; revisa el final en el vídeo]`;
       spent += t.costUsd;
       transcript = t.text.trim();
@@ -236,10 +239,11 @@ export async function convertVideo(
     const s = await structureTranscript(tenantId, a.title, transcript);
     spent += s.costUsd;
     if (!s.draft) throw new Error('La IA no ha devuelto un borrador válido (la transcripción queda guardada para reintentarlo).');
-    const saved = await applySourceDraft(tenantId, articleId, s.draft, transcript);
+    // La tanda solo toca lo que sigue en «Para más tarde»; el botón (Enric lo pide) también un borrador o una propuesta.
+    const saved = await applySourceDraft(tenantId, articleId, s.draft, transcript, opts.manual ? ['borrador', 'propuesta', 'mas_tarde'] : ['mas_tarde']);
     if (!saved) {
-      await finishJob(job.id, 'omitido', { costUsd: addCost(job.costUsd, spent), error: 'La entrada se publicó o archivó mientras se convertía: no se toca.' });
-      return { status: 'omitido', costUsd: spent, message: 'La entrada ya está publicada o archivada.' };
+      await finishJob(job.id, 'omitido', { costUsd: addCost(job.costUsd, spent), error: 'La entrada cambió de estado mientras se convertía (publicada, archivada o ya revisada): no se toca.' });
+      return { status: 'omitido', costUsd: spent, message: 'La entrada cambió de estado: no se toca.' };
     }
     const [cur] = await db.select({ costUsd: opsKbVideoJobs.costUsd }).from(opsKbVideoJobs).where(eq(opsKbVideoJobs.id, job.id)).limit(1);
     // La transcripción queda en un solo sitio: el texto original de la entrada.
@@ -294,10 +298,11 @@ export async function runVideoBatch(
       break;
     }
     await opts.heartbeat?.();
-    const r = await convertVideo(tenantId, id, { userId: opts.userId ?? null, maxBytes: opts.maxBytes, budgetLeftUsd: left, signal: opts.signal });
+    const r = await convertVideo(tenantId, id, { userId: opts.userId ?? null, maxBytes: opts.maxBytes, budgetLeftUsd: left, runCapUsd: opts.maxUsd, signal: opts.signal });
     if (r.status === 'sin_presupuesto') {
+      // Este no cabe en lo que queda; los siguientes (más baratos) quizá sí.
       out.stoppedByBudget = true;
-      break;
+      continue;
     }
     out.tried++;
     out.costUsd += r.costUsd;

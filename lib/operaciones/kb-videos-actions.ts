@@ -1,6 +1,6 @@
 'use server';
 
-// Acciones de «vídeo de ClickUp → borrador de conocimiento» (11 dic 2026). Solo admin. Solo encolan: el trabajo pesado lo
+// Acciones de «vídeo de ClickUp → borrador de conocimiento» (10 dic 2026). Solo admin. Solo encolan: el trabajo pesado lo
 // hace el trabajador de la cola del núcleo y el resultado se ve en Conocimiento (pestaña «Pendientes de revisar»).
 import { revalidatePath } from 'next/cache';
 import { requirePermission } from '@/lib/auth/permissions';
