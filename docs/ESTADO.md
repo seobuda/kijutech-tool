@@ -3,7 +3,7 @@
 > **Documento vivo y de referencia.** Recoge todo lo que existe, cómo funciona, qué está decidido, qué se ha probado y qué falta. Se actualiza al cerrar cada paso de trabajo (junto al documento de sesión y al Mapa Visual).
 > **No contiene claves, contraseñas ni valores de `.env`** (solo sus nombres).
 
-**Fecha de esta versión:** 2026-12-05. **Último cambio (rama `feature/ads-rediseno`, sin migración):** **Google Ads, tarjetas de recomendaciones de Google y de canales de Máximo rendimiento, y prueba de los competidores en la sonda** (§6.105): las dos tarjetas salen de datos que ya se descargaban; el informe de subastas se le pregunta a Google con una consulta de prueba. **Antes, en la misma rama (sin migración):** **Google Ads, selector de fechas común y Cartera y Hoy con el lenguaje del panel** (§6.104): el mismo selector (últimos 7, 14, 30 y 90 días, este mes, mes pasado o fechas a mano) en Resumen, Rendimiento, Datos, «¿por qué?» y Cartera; la Cartera gana su panel (tira de cifras por moneda y tarjetas de salud, cambios y ritmo) y la tabla pasa a las cifras del periodo; Hoy cambia su bloque de texto por una franja de tarjetas. Sin consultas nuevas a Google ni IA. **Antes, en la misma rama (sin migración):** **Google Ads, panel de la cuenta** (§6.103): el Resumen de cada cuenta pasa a ser un panel denso, con la tira de 8 cifras y once tarjetas bajo el gráfico diario (dónde se va el dinero, qué ha cambiado, por dispositivo y red, auditoría, nivel de calidad, páginas de destino e ideas rápidas), sin consultas nuevas a Google ni IA. **Antes, en la misma rama (sin migración):** mejoras puntuales del Resumen y del chat (§6.102). **Antes, en la misma rama (sin migración):** **Google Ads, tanda 2 del piloto de estructura** (§6.101): Términos, Mes e informe y Planificación repartidas en vistas con `?vista=` (3, 2 y 5), sin quitar ninguna pieza ni acción; guarda de cambios sin guardar al cambiar de vista. **Antes, en la misma rama (migración aditiva 0101):** **Google Ads, bloques 2 y 3 de la lista aprobada** (§6.100): «¿por qué?» por dispositivo, red y palabra; Rendimiento con términos y dispositivos; 90 días bajo petición; la ficha en las pruebas tras el despliegue. **Antes, en la misma rama (migración aditiva 0100):** **Rediseño de Google Ads, tanda 5** (§6.99): botón «Pregunta a la IA» en cada sección de la cuenta; el código calcula las cifras y Haiku solo las explica, aislado a la cuenta abierta. **Antes, en la misma rama (sin migración):** **Rediseño de Google Ads, tanda 4** (§6.98): salud de cada cuenta en la Cartera (Mal · Sin comprobar · Vigilar · Bien, con sus motivos) y acceso a Rendimiento. **Antes, en la misma rama (migración aditiva 0099):** **Rediseño de Google Ads, tanda 3** (§6.97): datos diarios por grupo, palabra clave y anuncio, y la pestaña Rendimiento de cada cuenta (la mesa de trabajo de Eury). **Antes, en la misma rama (sin migración):** **Rediseño de Google Ads, tanda 2** (§6.96): cada hallazgo explica por qué importa y qué hacer, página «¿por qué?» de conversiones y CPL por campaña, y «Por hacer» de Hoy como bandeja con el avance del día. **Antes, en la misma rama:** **Rediseño de Google Ads, tanda 1** (§6.95): guía de diseño con Optmyzr como referencia y auditoría de Fable, Fase 0 con la cuenta real (68/70 consultas; cifras cuadradas con Google Ads), sistema visual nuevo y Resumen de la cuenta con «En pocas palabras», tira de cifras y día a día. **Antes (rama `fix/errores-panel`, sin migración):** **Errores del panel: los 34 abiertos revisados, sus causas arregladas y el registro sin ruido** (§6.94): simulaciones de Ads (una por campaña y tipo), DataForSEO en pausa sin saldo, palabras clave limpias, sondeos de escáneres y pestañas con la versión anterior, fallos de proceso sin triplicar, herramientas del agente que piden un dato, Business Profile sin cuota y prueba mensual de restauración. **Antes (rama `feature/ads-arquitecto-producto`, sin migración; Enric pidió desplegarla el 1 dic por la mañana):** **Ajustes de Google Ads en cinco vistas, ayuda «(?)» junto a cada título del módulo y en las columnas, y el descubrimiento OAuth que dice por qué no puede leer las cuentas** (§6.93). **Antes, en la misma rama:** **Product Architect, piloto de estructura, tanda 1** (§6.92): Hoy en cuatro vistas, el Resumen de la cuenta en Estado y Revisión, cabecera persistente de la cuenta en sus seis pestañas, Datos con barra de periodo y la regla PA-PRES-01 propuesta. **Sin validar en navegador:** N1-N15 pendientes y todas las alturas son estimaciones. **Antes, en la misma rama:** **Product Architect, fase A** (§6.91): skill `/arquitecto-producto`, agentes `arquitecto-producto` (Fable) y `auditor-ux` (Opus), regla por ruta para las pantallas de Ads, tres documentos de conocimiento en `docs/ads/` y pruebas `tests/ads-ux-*.test.ts`; ninguna pantalla cambia. **Antes (rama `feature/ads-oauth`, migración aditiva **0098**):** **Google Ads: «Conectar con Google» (OAuth) y bloqueo de escrituras sin confirmación humana** (§6.90). Enric conecta con su correo y elige las cuentas de todas sus MCC; ningún cambio llega a Google Ads sin que una persona lo confirme en el panel (la pausa por página caída pasa a propuesta). **Antes (rama `feature/ads-vista-datos`, sin migración, desplegada el 29 nov en `e5c4978e`):** **Google Ads: pestaña «Datos» de cada cuenta** (§6.89), con los datos por días, campaña, acción de conversión y horas. Es de solo lectura, se comprueba un hallazgo con «Ver estos datos» y tiene CSV. **Antes (rama `feature/ads-fable-tanda6`, sin migración, desplegada el 29 nov en `469bc4c7`):** **Google Ads: tanda 6 y lote final, listo para conectar la primera cuenta real y que Eury pruebe** (§6.88). Incluye:
+**Fecha de esta versión:** 2026-12-10. **Último cambio (rama `fix/deuda-noche-11dic`, sin migración, sin desplegar):** **deuda técnica del bloque F** (§6.106): zona horaria de cada cuenta en Cartera y Hoy, carga de Hoy con las lecturas comunes compartidas (40 → 24 consultas), guarda de la prueba de restauración y §16 revisada contra el código. **Antes (rama `feature/ads-rediseno`, sin migración):** **Google Ads, tarjetas de recomendaciones de Google y de canales de Máximo rendimiento, y prueba de los competidores en la sonda** (§6.105): las dos tarjetas salen de datos que ya se descargaban; el informe de subastas se le pregunta a Google con una consulta de prueba. **Antes, en la misma rama (sin migración):** **Google Ads, selector de fechas común y Cartera y Hoy con el lenguaje del panel** (§6.104): el mismo selector (últimos 7, 14, 30 y 90 días, este mes, mes pasado o fechas a mano) en Resumen, Rendimiento, Datos, «¿por qué?» y Cartera; la Cartera gana su panel (tira de cifras por moneda y tarjetas de salud, cambios y ritmo) y la tabla pasa a las cifras del periodo; Hoy cambia su bloque de texto por una franja de tarjetas. Sin consultas nuevas a Google ni IA. **Antes, en la misma rama (sin migración):** **Google Ads, panel de la cuenta** (§6.103): el Resumen de cada cuenta pasa a ser un panel denso, con la tira de 8 cifras y once tarjetas bajo el gráfico diario (dónde se va el dinero, qué ha cambiado, por dispositivo y red, auditoría, nivel de calidad, páginas de destino e ideas rápidas), sin consultas nuevas a Google ni IA. **Antes, en la misma rama (sin migración):** mejoras puntuales del Resumen y del chat (§6.102). **Antes, en la misma rama (sin migración):** **Google Ads, tanda 2 del piloto de estructura** (§6.101): Términos, Mes e informe y Planificación repartidas en vistas con `?vista=` (3, 2 y 5), sin quitar ninguna pieza ni acción; guarda de cambios sin guardar al cambiar de vista. **Antes, en la misma rama (migración aditiva 0101):** **Google Ads, bloques 2 y 3 de la lista aprobada** (§6.100): «¿por qué?» por dispositivo, red y palabra; Rendimiento con términos y dispositivos; 90 días bajo petición; la ficha en las pruebas tras el despliegue. **Antes, en la misma rama (migración aditiva 0100):** **Rediseño de Google Ads, tanda 5** (§6.99): botón «Pregunta a la IA» en cada sección de la cuenta; el código calcula las cifras y Haiku solo las explica, aislado a la cuenta abierta. **Antes, en la misma rama (sin migración):** **Rediseño de Google Ads, tanda 4** (§6.98): salud de cada cuenta en la Cartera (Mal · Sin comprobar · Vigilar · Bien, con sus motivos) y acceso a Rendimiento. **Antes, en la misma rama (migración aditiva 0099):** **Rediseño de Google Ads, tanda 3** (§6.97): datos diarios por grupo, palabra clave y anuncio, y la pestaña Rendimiento de cada cuenta (la mesa de trabajo de Eury). **Antes, en la misma rama (sin migración):** **Rediseño de Google Ads, tanda 2** (§6.96): cada hallazgo explica por qué importa y qué hacer, página «¿por qué?» de conversiones y CPL por campaña, y «Por hacer» de Hoy como bandeja con el avance del día. **Antes, en la misma rama:** **Rediseño de Google Ads, tanda 1** (§6.95): guía de diseño con Optmyzr como referencia y auditoría de Fable, Fase 0 con la cuenta real (68/70 consultas; cifras cuadradas con Google Ads), sistema visual nuevo y Resumen de la cuenta con «En pocas palabras», tira de cifras y día a día. **Antes (rama `fix/errores-panel`, sin migración):** **Errores del panel: los 34 abiertos revisados, sus causas arregladas y el registro sin ruido** (§6.94): simulaciones de Ads (una por campaña y tipo), DataForSEO en pausa sin saldo, palabras clave limpias, sondeos de escáneres y pestañas con la versión anterior, fallos de proceso sin triplicar, herramientas del agente que piden un dato, Business Profile sin cuota y prueba mensual de restauración. **Antes (rama `feature/ads-arquitecto-producto`, sin migración; Enric pidió desplegarla el 1 dic por la mañana):** **Ajustes de Google Ads en cinco vistas, ayuda «(?)» junto a cada título del módulo y en las columnas, y el descubrimiento OAuth que dice por qué no puede leer las cuentas** (§6.93). **Antes, en la misma rama:** **Product Architect, piloto de estructura, tanda 1** (§6.92): Hoy en cuatro vistas, el Resumen de la cuenta en Estado y Revisión, cabecera persistente de la cuenta en sus seis pestañas, Datos con barra de periodo y la regla PA-PRES-01 propuesta. **Sin validar en navegador:** N1-N15 pendientes y todas las alturas son estimaciones. **Antes, en la misma rama:** **Product Architect, fase A** (§6.91): skill `/arquitecto-producto`, agentes `arquitecto-producto` (Fable) y `auditor-ux` (Opus), regla por ruta para las pantallas de Ads, tres documentos de conocimiento en `docs/ads/` y pruebas `tests/ads-ux-*.test.ts`; ninguna pantalla cambia. **Antes (rama `feature/ads-oauth`, migración aditiva **0098**):** **Google Ads: «Conectar con Google» (OAuth) y bloqueo de escrituras sin confirmación humana** (§6.90). Enric conecta con su correo y elige las cuentas de todas sus MCC; ningún cambio llega a Google Ads sin que una persona lo confirme en el panel (la pausa por página caída pasa a propuesta). **Antes (rama `feature/ads-vista-datos`, sin migración, desplegada el 29 nov en `e5c4978e`):** **Google Ads: pestaña «Datos» de cada cuenta** (§6.89), con los datos por días, campaña, acción de conversión y horas. Es de solo lectura, se comprueba un hallazgo con «Ver estos datos» y tiene CSV. **Antes (rama `feature/ads-fable-tanda6`, sin migración, desplegada el 29 nov en `469bc4c7`):** **Google Ads: tanda 6 y lote final, listo para conectar la primera cuenta real y que Eury pruebe** (§6.88). Incluye:
 - las correcciones R1-R5 de la subasta y G7 por regla;
 - la vista previa de los avisos como puerta del interruptor;
 - la pantalla «Día de la cuenta real»;
@@ -920,6 +920,28 @@ Diseño aprobado: `docs/DISENO-TECNICO-HITO2.md`. El proyecto tiene una pestaña
 **Sus webs frente a la del cliente (24 nov, rama `feature/seo-competencia-webs`, sin migración).** `lib/seo/competencia/compare.ts` (reglas puras) y `crawlCompetitors` / `competitorComparison` en `competencia.ts`. Al confirmar un competidor (o con «Rastrear sus webs» en Proyectos → Palabras) se rastrean 50 páginas de su web con el rastreador del núcleo (objetivo `competidor`), hasta 5 competidores directos y como mucho una vez por web cada 30 días. Se compara con el último rastreo de la web del cliente: servicios de la ficha con página propia (sin contar etiquetas, categorías ni autores), datos estructurados (los subtipos de LocalBusiness cuentan como LocalBusiness), mediana de respuesta del servidor y de palabras. Salen frases con lo que le falta al cliente. La búsqueda de competencia guarda además, por competidor, los **huecos**: búsquedas donde sale él y la web del cliente no (top 20); se ven en la lista de competidores. **Núcleo:** el rastreador ordena las URLs del sitemap por longitud de ruta (portada y secciones antes que el blog), para que un rastreo con tope vea primero las páginas principales.
 
 **Integración Google Places (25 nov, rama `feature/places-integracion`, sin migración).** Nuevo proveedor `places` en `lib/agentes/integrations.ts`: clave de API de «Places API (New)», cifrada en `agt_integrations`. Al guardarla se prueba con `testPlaces`, que pide solo el id de una ficha de ejemplo. Servirá para la nota, el número de reseñas y las últimas reseñas de la competencia; la descarga todavía no está hecha.
+
+### 6.106 Deuda técnica: zona horaria de Ads, carga de Hoy y prueba de restauración (10 dic 2026, sin migración)
+
+Bloque F de `docs/PLAN-NOCHE-11DIC.md`, rama `fix/deuda-noche-11dic` (sin fusionar ni desplegar). Solo lógica: no cambia lo
+que se ve.
+- **Zona horaria de cada cuenta (Cartera y «Últimos 7 días» de Hoy).** Las cifras de Google Ads van por días de la zona de
+  cada cuenta y el periodo se calculaba con el «hoy» de Madrid. En las opciones rápidas (7/14/30/90 días, este mes, mes
+  pasado) cada cuenta usa ahora la misma opción con su propio «hoy» (`accountRanges` y `rangeSpan` en
+  `lib/ads/cartera-rules.ts`; `carteraPeriod` recibe la zona de cada cuenta y `now`). Con fechas a mano mandan las fechas
+  para todas. Es lo mismo que enseña la ficha de la cuenta con el mismo selector, y la fila de la Cartera ya usaba la zona
+  de cada cuenta. La serie diaria del total no suma el día en curso de una cuenta de otra zona. `PortfolioRow` lleva
+  `timeZone`.
+- **Carga de Hoy.** `hoyScreenData` (`lib/ads/views.ts`) lee una vez ajustes, cobertura, cuentas, hallazgos con sus respuestas
+  y pasadas de las reglas (`adsScreenBase`), y se lo pasa a `todayView`, `portfolioView` y `carteraPeriod`, que siguen
+  funcionando solas. `portfolioView` hace sus 11 lecturas en paralelo (antes, una tras otra), y en la página el diagnóstico
+  en sombra va en paralelo con las tareas. Medido con la cuenta simulada (5 cuentas): **40 → 24 consultas** por carga; la
+  prueba exige el mismo resultado entero (`tests/ads-hoy-carga.test.ts`).
+- **Prueba de restauración.** El fallo del 1 dic («database does not exist») se arregló el 2 dic y la prueba pasó **ok** en
+  producción el 3 dic. `tests/restore-test-script.test.ts` guarda que no vuelvan los tres fallos de diciembre. Simulado en
+  local (volcado de la base local restaurado en una base desechable): 0 errores y los mismos recuentos (259 tablas, 1
+  partición, 103 migraciones).
+- **§16 revisada** contra el código: lo hecho, tachado con su evidencia; lo repetido de Google Ads, agrupado arriba.
 
 ### 6.105 Google Ads: recomendaciones de Google, canales de Máximo rendimiento y prueba de competidores (4 dic 2026, sin migración)
 
@@ -3087,6 +3109,38 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
 
 ## 16. Pendientes y deuda técnica
 
+**Revisión del 10 dic 2026 (bloque F de `docs/PLAN-NOCHE-11DIC.md`, rama `fix/deuda-noche-11dic`, sin migración).**
+Se revisó la lista contra el código. Lo hecho se marca en su sitio (tachado y «Hecho», con la evidencia) y no se borra;
+lo repetido se agrupa aquí abajo.
+- **Arreglado en esta rama:**
+  - **Zona horaria de las cuentas de Google Ads en Cartera y en «Últimos 7 días» de Hoy** (deuda del 4 dic, §6.104): en
+    las opciones rápidas del periodo cada cuenta usa su propio «hoy» (`accountRanges` en `lib/ads/cartera-rules.ts`); una
+    cuenta de América ya no sale de madrugada con «falta 1 día». Pruebas puras y con base de datos.
+  - **Carga de Hoy** (deuda del 4 dic): `hoyScreenData` (`lib/ads/views.ts`) lee una vez lo común de la bandeja, la salud de
+    la cartera y las cifras de 7 días. Medido con la cuenta simulada: **40 → 24 consultas** por carga, mismo resultado
+    (`tests/ads-hoy-carga.test.ts`). `portfolioView` hace sus 11 lecturas en paralelo y el diagnóstico va en paralelo
+    con las tareas.
+  - **Prueba de restauración:** ya estaba arreglada (2-3 dic) y pasó **ok** en producción el 3 dic (lanzada por Enric; ver
+    `docs/sessions/2026-12-03-12-ads-tanda2-arquitecto.md`). La última versión del script (particiones de Search Console
+    aparte) aún no ha corrido en el servidor: la próxima pasada del cron es el 1 ene a las 04:00, o antes con
+    `bash scripts/run-restore-test.sh` (lo lanza Enric: Claude no tiene SSH). Simulado en local con una base desechable:
+    restauración sin un solo error y mismos recuentos. Nueva guarda: `tests/restore-test-script.test.ts`.
+- **Hecho según el código (marcado abajo):** negativas con un clic (`lib/ads/writes.ts`, con confirmación humana);
+  `notifyMember` en el núcleo (`lib/core/capabilities.ts`); «Reabrir» un hallazgo descartado (`reopenAdsFindingAction`);
+  pruebas de Ads aisladas del trabajador local (`tests/mocks/ads-quiet.ts`) y la de las 00:00-04:00 (`dayReady` en
+  `tests/ads-hallazgos.test.ts`); el «ID de cliente de OAuth» y «Conectar con Google» (30 nov, §6.90); la API ya probada
+  contra Google (nivel Explorer el 1 dic, sonda real del 4 dic: 75 de 77, §6.105); permisos del arnés (`.claude/settings.json`,
+  commit `5fd153c0` de Enric); cimientos (0060) y examen de prompts (0059) desplegados; Hito 1 del SEO hecho (§9).
+- **Nuevo:** `tests/ads-hallazgos.test.ts` falla también en `main` (comprobado el 10 dic a las 08:50 de Madrid, fuera de la
+  ventana de 00:00-04:00): «descarga, evalúa y encuentra los escenarios del simulado» no encuentra el «cambio ajeno» del dueño
+  de Abogados (ayer) y la prueba siguiente falla en cadena. No lo causa esta rama; queda por diagnosticar.
+- **Pendientes de Enric en Google Ads, agrupados** (salían repetidos en varias tandas de abajo): acceso Basic del token;
+  ficha de Eury (usuario de edición, Telegram vinculado, correo y zona horaria); responsable del servicio `google_ads`,
+  gestor, CPL máximo y código postal en la ficha de cada cliente; `BASE_URL` en producción (sin comprobar desde aquí);
+  copia de seguridad externa; festivos de la agencia en el horario de avisos; E2 (cola del núcleo) y E3 (guardia); OK a las
+  purgas R11; borrar `calibration` y `calibrationMarks` de `ads_settings.state` (borrar datos: su OK); encender avisos
+  y la pausa de emergencia; límites de Resend del plan.
+
 **Errores del panel (2 dic, §6.94):**
 - Tras desplegar: marcar resueltos en Errores los grupos ya arreglados; los sondeos y el desfase de versión, después de
   24-48 h sin repetirse como error.
@@ -3101,7 +3155,8 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
 - Decisiones de Enric y Eury: A/B en «Por decidir», Estado/Revisión, Visibilidad, PA-PRES-01, miga «Detalle», tanda 2.
 - Quien no puede aprobar tareas ve «Por hacer (N)» contando tareas que no le toca aprobar mientras el titular sale verde.
 - La comparación con el periodo anterior de las 7 cifras secundarias de Datos queda tras un clic (mejora apuntada).
-- `tests/ads-hallazgos.test.ts` falla de 00:00 a 04:00 de Madrid (también sin el piloto): fijar la hora en la prueba.
+- ~~`tests/ads-hallazgos.test.ts` falla de 00:00 a 04:00 de Madrid (también sin el piloto): fijar la hora en la prueba.~~
+  **Hecho:** la prueba distingue esa ventana (`dayReady`). Hoy falla por otro motivo, también en `main` (revisión del 10 dic, arriba).
 - Criterio 24.3 de la fase A (carga de la regla por ruta) sin verificar: hace falta una sesión nueva en el worktree.
 
 **Google Ads, conexión OAuth (30 nov, §6.90):**
@@ -3115,7 +3170,7 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
 
 **Google Ads, tanda 6 y lote final (29 nov, §6.88): listo para conectar.**
 - **Solo Enric, para conectar** (`docs/ads/VEREDICTO-FABLE-FINAL.md`):
-  - Google Cloud: en el proyecto con la API de Google Ads, un **ID de cliente de OAuth nuevo** («Aplicación web», pantalla de consentimiento «Interno» o publicada) y después «Conectar con Google» en Ajustes (§6.90). La cuenta de servicio queda como alternativa en «Avanzado».
+  - ~~Google Cloud: en el proyecto con la API de Google Ads, un **ID de cliente de OAuth nuevo** («Aplicación web», pantalla de consentimiento «Interno» o publicada) y después «Conectar con Google» en Ajustes (§6.90). La cuenta de servicio queda como alternativa en «Avanzado».~~ **Hecho el 30 nov** (OAuth con el correo de Enric, §6.90).
   - `BASE_URL` en producción.
   - Fichas de los clientes: gestor de Google Ads, CPL máximo y código postal.
   - Ficha de Eury: usuario con rol de edición, Telegram, correo y zona horaria.
@@ -3128,9 +3183,10 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
   - Borrar `calibration` y `calibrationMarks` de `ads_settings.state`.
 - **Antes de encender los avisos:** mirar `ads_alert_routes` en producción. Con el cambio, «Nada» calla un estadístico.
 - **Sin verificar hasta la cuenta real:**
-  - ninguna consulta se ha ejecutado contra Google;
+  - ~~ninguna consulta se ha ejecutado contra Google;~~ **Superado:** sonda real del 4 dic, 75 de 77 consultas (§6.105);
   - el cupo, los campos de la API v26, el retraso horario y todos los umbrales;
-  - si hace falta token de desarrollador o basta el proyecto (el plan y la investigación se contradicen; se ve en el paso 1).
+  - ~~si hace falta token de desarrollador o basta el proyecto~~ **Resuelto:** token con nivel Explorer desde el 1 dic
+    (`docs/ads/ACCESO-API-GOOGLE-ADS.md`); falta Basic.
 
 **Google Ads, tanda 5 (29 nov, §6.87):**
 - **Tanda 6.0, antes de la cuenta real** (`docs/ads/REVISION-FABLE-TANDA5.md`):
@@ -3154,8 +3210,9 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
   su prueba (lista en la cabecera de `lib/ads/links.ts`).
 - **Siguiente, tanda 5:** según Fable, G7 primero; luego 5A (la cuota y el profesor de subasta, con la tabla de campañas en la
   ficha) y 5C (glosario, U10, «Visto», la tarea propuesta en la tarjeta, y el dato de ayer y su tendencia).
-- **Pruebas:** `ads-hallazgos` y `ads.test` aún encienden la descarga (la necesitan). Si vuelven a fallar a ratos, la
-  solución de fondo es una base de pruebas aislada.
+- ~~**Pruebas:** `ads-hallazgos` y `ads.test` aún encienden la descarga (la necesitan). Si vuelven a fallar a ratos, la
+  solución de fondo es una base de pruebas aislada.~~ **Hecho el 3 dic:** `quietAdsTenant` (`tests/mocks/ads-quiet.ts`) aísla
+  la empresa de pruebas del trabajador local; la base de pruebas aislada sigue siendo la solución de fondo.
 
 **Google Ads, tanda 3 (29 nov, §6.85), listo para conectar la primera cuenta:**
 - **Solo Enric** (`docs/ads/REVISION-FABLE-TANDA3.md`):
@@ -3176,9 +3233,9 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
 - **Calibración:** con 2 cuentas y 90 días ninguna regla puede salir «lista» (hacen falta unos 265 días-cuenta). La
   calibración pasa a tabla propia antes de las 25 cuentas.
 - **Sin R4 (cola del núcleo, E2):** no desplegar de 06:15 a 07:00 ni de 09:15 a 12:15.
-- **Pruebas:** la base de pruebas es la de la app local, cuyo planificador corre con la imagen anterior. Varias pruebas
+- ~~**Pruebas:** la base de pruebas es la de la app local, cuyo planificador corre con la imagen anterior. Varias pruebas
   de Ads (`ads-terminos`, `ads-auditoria`, `ads-hallazgos`, `ads-diagnostico`) fallan a ratos en la batería completa y pasan
-  solas. Conviene una base de pruebas aislada.
+  solas.~~ **Hecho el 3 dic** con `quietAdsTenant` (mismo arreglo que en la tanda 4). Conviene una base de pruebas aislada.
 
 **Google Ads, tanda 2 (29 nov, §6.84):**
 - **Tras desplegar:** pasar en IA → Prompts el examen del juez de términos v2, que queda apagado hasta entonces. Comprobar
@@ -3255,7 +3312,8 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
 
 **Google Ads, paso 4 (28 nov, §6.75):**
 - ~~**La imagen no se construye**~~ **Resuelto el 29 nov** (`Dockerfile.dev`: `NODE_OPTIONS=--max-old-space-size=3072` solo en `pnpm build`, con OK de Enric; el servidor de producción necesitará lo mismo al desplegar). Era: `next build` se queda sin memoria al comprobar los tipos (`JavaScript heap out of memory`, límite de unos 1,7 GB; `tsc` completo usa ~1,6 GB, al borde ya antes de este paso). Las pruebas y la comprobación de tipos pasan dentro del contenedor (con más memoria para `tsc`). Hace falta subir la memoria de Node en la construcción (p. ej. `NODE_OPTIONS=--max-old-space-size=3072` en el paso de `pnpm build` de `Dockerfile.dev` y del servidor): **es tocar Docker, decisión de Enric** antes de fusionar o desplegar.
-- Aplicar negativas con un clic: decisión 9 de Enric (paquete C). Hasta entonces, salida para pegar y cierre por el historial.
+- ~~Aplicar negativas con un clic: decisión 9 de Enric (paquete C).~~ **Hecho** (paquete C, aprobado el 29 nov): `lib/ads/writes.ts`,
+  siempre con «Aplicar» y «Confirmar» de una persona (§6.78 y §6.90).
 - Pasar el examen de `ads_juez_terminos` (IA → Prompts) antes de usar el juez real.
 - Sin verificar en la v26: `segments.search_term_match_source`, `campaign_search_term_view`, el formato de `new_resource` de un criterio negativo en el historial (y si salen los cambios de Editor y de listas compartidas), el formato del CSV de Editor y el enlace a la cuenta; el precio de los embeddings.
 - La estadística nunca propone negativa sobre un término que convirtió (va a «vigilar»): más prudente que 5.3, que sí cortaría «1 conversión en 120 clics». Decisión para Enric.
@@ -3272,8 +3330,8 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
 - Umbrales de partida sin calibrar con las 25 cuentas reales.
 
 **Google Ads, paso 2 (28 nov, §6.73):**
-- Avisos a Eury: `notifyMember` en el núcleo (decisión de Enric). Calibrar umbrales (y α de la medición) en modo sombra antes de encender los avisos.
-- Festivos de la agencia en el horario de avisos; «Reabrir» un hallazgo descartado; silencios de la investigación aún no aplicados (tras un cambio propio, cuenta en alta, temporadas y cierres, modo ausencia).
+- ~~Avisos a Eury: `notifyMember` en el núcleo (decisión de Enric).~~ **Hecho** (`lib/core/capabilities.ts`, aditivo). Calibrar umbrales (y α de la medición) en modo sombra antes de encender los avisos.
+- Festivos de la agencia en el horario de avisos; ~~«Reabrir» un hallazgo descartado~~ (**hecho**: `reopenAdsFindingAction`); silencios de la investigación aún no aplicados (tras un cambio propio, cuenta en alta, temporadas y cierres, modo ausencia).
 - «Parada por horas» y «cuenta sin impresiones» necesitan 2 semanas de latido guardado; hasta entonces, rama diaria.
 - Gasto por grupo de anuncios (regla 2) y grupos de recursos de PMax tras la prueba de acceso.
 - Confirmar con Enric que un hallazgo vencido no reenvía Telegram (hoy solo vuelve a Hoy y Para ti).
@@ -3282,7 +3340,7 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
 - Probar la API de verdad (paquete A): las consultas GAQL están escritas contra la documentación v26 y pueden necesitar ajustes de nombres de campo (p. ej. `campaign.start_date`, las métricas por fecha de conversión, `change_event`); la primera respuesta real sustituye a las de `tests/fixtures/ads/`.
 - Grupos de recursos de Performance Max en las políticas (`ads_ad_group_policy_daily` ya admite `asset_group`): consulta tras la prueba de acceso.
 - `ads_goals`, `ads_clients` y `ads_findings` viven en Ads de forma provisional; candidatos al núcleo.
-- Avisos a Eury: necesita `notifyMember` en el núcleo (decisión de Enric).
+- ~~Avisos a Eury: necesita `notifyMember` en el núcleo (decisión de Enric).~~ **Hecho** (ver paso 2).
 - El modo simulado no sabe si está en producción: no activarlo allí.
 - La tarea del planificador «google ads» (alta horaria de los procesos y descarga de las 06:30) corre dentro del planificador de Operaciones, que solo recorre las cuentas con Telegram configurado (la misma deuda que la vigilancia SEO). En producción Kijutech lo tiene; en local hay que encolar `ads.descubrir` a mano o pulsar «Descargar ahora».
 - Del revisor de código (menores): ~~`ads_settings.state` se reescribe entero~~ (arreglado en el paso 2: se fusiona con `jsonb ||`), y la espera ante «ve más despacio» de Google no se limita al tiempo que le queda al trabajo.
@@ -3296,10 +3354,12 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
   sin presupuesto; el agente principal sin tope); tratamiento común del texto ajeno (`untrustedInput` también en herramientas
   propias, competencia y equipo delimitados, batería de inyección); candados de autonomía; quitar el `|| 'dev'` del HMAC de
   Google OAuth.
-- **Permisos (lo decide Enric):** las reglas `deny` de `curl|sh` probablemente no saltan (Claude Code evalúa cada tramo del
+- ~~**Permisos (lo decide Enric):** las reglas `deny` de `curl|sh` probablemente no saltan (Claude Code evalúa cada tramo del
   comando por separado): sustituirlas por `ask` de `Bash(sh)`, `Bash(sh *)`, `Bash(bash)` y `Bash(bash -c*)`; acotar
   `Bash(*ANTHROPIC_BASE_URL*)` a `Bash(*ANTHROPIC_BASE_URL=*)`; quitar `Edit(lib/db/schema.ts)` y `Edit(lib/db/migrations/**)`
-  de `ask` si se quiere autonomía completa en migraciones aditivas.
+  de `ask` si se quiere autonomía completa en migraciones aditivas.~~ **Hecho por Enric** (commit `5fd153c0`): `ask` de
+  `sh`/`bash`, `Bash(*ANTHROPIC_BASE_URL=*)` en `deny` y sin las dos entradas de esquema y migraciones. El párrafo de
+  `CLAUDE.md` que dice que el arnés aún pregunta al editar el esquema quedó desfasado (lo actualiza Enric).
 - **Plan de mejora (26 nov, §6.42):**
   - **Mover una propuesta de mes a mano o fijarla:** necesita una columna nueva en `seo_plan_items` (migración, con aprobación).
   - **Aprobación automática de lo que cabe:** como ajuste por proyecto, cuando Enric lo quiera.
@@ -3316,12 +3376,12 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
   - mostrar en Para ti las respuestas que dicen algo distinto de la ficha;
   - los borradores de un cuestionario que caduca se entregan en la pasada diaria, no en el momento.
 - **Cimientos de la plataforma (23 nov, §6.36):**
-  - **Despliegue:** sin desplegar, a la espera del servidor de 4 GB. Con `deploy.sh --migrate`, que hace backup, y el OK de Enric.
+  - ~~**Despliegue:** sin desplegar, a la espera del servidor de 4 GB.~~ **Desplegado el 23 nov** (`5ff3234e`, 0060).
   - **Por comprobar en producción:**
     - si Resend respeta el Message-ID propio (hilos de respuesta);
     - el volumen real de `gsc_daily` por propiedad.
   - **Trasladar a la cola:** Estrategia y Rendimiento todavía usan el planificador antiguo.
-  - **Siguiente, el Hito 1 del SEO** (`docs/DISENO-MODULO-SEO.md` §10):
+  - ~~**Siguiente, el Hito 1 del SEO**~~ **Hecho** (§9 y §6.37-§6.38; el SEO quedó cerrado en `seo-v1` el 28 nov) (`docs/DISENO-MODULO-SEO.md` §10):
     - expediente provisional;
     - reglas de auditoría sobre el rastreo, con hallazgos;
     - JSON-LD con su código;
@@ -3331,7 +3391,7 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
     - técnica e hipótesis en cada encargo.
 
 - **Verificación y barreras (22 nov, §22):**
-  - **Examen de prompts (22 nov):** migración 0059 pendiente de aplicar en producción (`deploy.sh --migrate`, OK de Enric). Ideas siguientes: añadir casos desde el panel, examen para otros prompts (`ops_email_reply`, `ops_prepare_request`) y repetir cada caso 2-3 veces para separar ruido de empeoramiento (hoy cada pasada cuesta ~0,20 $; repetir la multiplica).
+  - **Examen de prompts (22 nov):** ~~migración 0059 pendiente de aplicar en producción~~ desplegada el 22 nov (`86546d53`). Ideas siguientes: añadir casos desde el panel, examen para otros prompts (`ops_email_reply`, `ops_prepare_request`) y repetir cada caso 2-3 veces para separar ruido de empeoramiento (hoy cada pasada cuesta ~0,20 $; repetir la multiplica).
   - ~~Comprobar las pantallas tras desplegar~~ **Hecho el 22 nov** con el OK de Enric (usuarios admin/editor/lector en la cuenta de pruebas y arreglo de raíz en `lib/core/errors.ts`). Quedan fuera: las pantallas con `[id]` (la cuenta de pruebas no tiene clientes ni proyectos) y las 5 de solo `super_admin` (Usuarios, ajustes de IA, Cerebro, Arquitectura y ajustes SEO), que no se recorrerán hasta separar el rol de plataforma (S2/S3).
   - **Tokens del entorno para cualquier cuenta:** al construir las pruebas de pantallas se vio que Servidor y costes usa `DO_API_TOKEN` del entorno si la cuenta no tiene token propio, así que el `admin` de cualquier cuenta vería los costes de DigitalOcean de la plataforma (misma familia que S2/S3; hoy solo hay una cuenta real). A revisar junto a S2/S3.
   - **Excepción conocida de las barreras:** `lib/agentes/actions.ts`, `lib/estrategia/actions.ts` y `lib/rendimiento/actions.ts` importan `lib/app-wiring` (llaman a `wireApp()` para tener el registro de capacidades cargado en la acción), así que de forma indirecta cada uno carga todos los módulos. Pendiente sacar ese arranque a la capa de aplicación; mientras tanto la prueba solo admite esas tres.
@@ -3407,6 +3467,7 @@ Cada uno con su nodo en el nivel 1 del Mapa Visual:
 - **Deuda técnica:** ver §16 (nodo propio en el mapa con sus 4 partidas).
 
 ## 18. Cronología de la construcción
+- **10 dic, deuda técnica (bloque F)** (rama `fix/deuda-noche-11dic`, sin migración, sin desplegar): zona horaria de cada cuenta en Cartera y Hoy, carga de Hoy (40 → 24 consultas), guarda de la prueba de restauración y §16 revisada. Ver §6.106 y `docs/sessions/2026-12-10-09-deuda-tecnica-bloque-f.md`.
 - **1 dic, Product Architect, piloto de estructura, tanda 1** (rama `feature/ads-arquitecto-producto`, sin migración, sin fusionar, **sin validar en navegador**): Hoy en cuatro vistas, Resumen en Estado y Revisión, cabecera persistente de la cuenta, Datos con barra de periodo, regla PA-PRES-01 propuesta (§6.92). Ver `docs/sessions/2026-12-01-03-ads-piloto-estructura.md`.
 - **1 dic, Product Architect fase A** (rama `feature/ads-arquitecto-producto`, sin migración, sin fusionar): skill `/arquitecto-producto`, agentes `arquitecto-producto` y `auditor-ux`, regla por ruta, tres documentos de Ads y pruebas `tests/ads-ux-*` (§6.91). Ver `docs/sessions/2026-12-01-02-ads-arquitecto-producto-fase-a.md`.
 - **30 nov, Google Ads: «Conectar con Google» y bloqueo de escrituras** (rama `feature/ads-oauth`, migración 0098): OAuth propio con el correo de Enric, elección de cuentas de varias MCC, ningún cambio sin confirmación humana y la pausa automática pasa a propuesta (§6.90). Ver `docs/sessions/2026-11-30-20-ads-oauth.md`.

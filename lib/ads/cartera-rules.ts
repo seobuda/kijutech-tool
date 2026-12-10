@@ -60,7 +60,7 @@ export type CarteraFigures = {
   totals: CurrencyTotal[];
 };
 
-// --- El periodo de cada cuenta en su zona horaria (deuda del 4 dic, arreglada el 11 dic 2026) -------------------------------
+// --- El periodo de cada cuenta en su zona horaria (deuda del 4 dic, arreglada el 10 dic 2026) -------------------------------
 
 /**
  * Las cifras de Google Ads van por días de la zona de cada cuenta, y la Cartera calcula su periodo con el «hoy» de la agencia

@@ -239,7 +239,7 @@ describe('Ads · cartera en un periodo · reglas puras', () => {
   });
 });
 
-// Deuda del 4 dic (arreglada el 11 dic 2026): la Cartera calculaba el periodo con el «hoy» de Madrid para todas las cuentas.
+// Deuda del 4 dic (arreglada el 10 dic 2026): la Cartera calculaba el periodo con el «hoy» de Madrid para todas las cuentas.
 // Una cuenta de una zona por detrás (América), de madrugada en Madrid, salía con «falta 1 día» (su ayer de Madrid es su
 // hoy, en curso) y dejaba sin comparar el total de su moneda.
 describe('Ads · cartera en un periodo · zona horaria de cada cuenta', () => {
@@ -520,7 +520,7 @@ describe('Ads · Cartera y Hoy · las páginas y la carga (código fuente)', () 
     expect(page).not.toContain('PeriodPicker');
     expect(page).toContain("requirePagePermission('view')");
     expect(page).toContain('<HoyFranja');
-    // 11 dic 2026: la página pide las tres cosas con `hoyScreenData` (lecturas comunes compartidas), en paralelo con los
+    // 10 dic 2026: la página pide las tres cosas con `hoyScreenData` (lecturas comunes compartidas), en paralelo con los
     // permisos; dentro, la salud y las cifras de 7 días siguen aisladas con su `.catch`.
     expect(page).toContain('hoyScreenData(user.tenantId)');
     const views = read('lib', 'ads', 'views.ts');

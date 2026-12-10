@@ -1,5 +1,5 @@
 // Prueba mensual de restauración (scripts/restore-test.sh, cron del servidor el día 1 a las 04:00): guarda que no vuelvan
-// los tres fallos que tuvo (11 dic 2026, bloque F). El script corre en el servidor con Docker y no se puede ejecutar en
+// los tres fallos que tuvo (10 dic 2026, bloque F). El script corre en el servidor con Docker y no se puede ejecutar en
 // las pruebas; aquí se comprueba su texto:
 //  1. 1 dic: restauró antes de que existiera la base («database "kijutech_db" does not exist»). pg_isready no basta: la
 //     imagen arranca primero un servidor temporal solo por socket. Hay que esperar a un `SELECT 1` por TCP.

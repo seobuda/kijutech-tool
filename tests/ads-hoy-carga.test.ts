@@ -1,4 +1,4 @@
-// Google Ads · carga de la pantalla Hoy (deuda «carga de Hoy sin medir», 4 dic; arreglada el 11 dic 2026).
+// Google Ads · carga de la pantalla Hoy (deuda «carga de Hoy sin medir», 4 dic; arreglada el 10 dic 2026).
 // Hoy pide en la misma petición la bandeja (`todayView`), la salud de la cartera (`portfolioView`) y las cifras de 7 días
 // (`carteraPeriod`). Antes cada una leía por su cuenta ajustes, cobertura, cuentas, hallazgos y pasadas de las reglas;
 // ahora `hoyScreenData` las lee una vez. Esta prueba, con la base de datos real y una cuenta simulada propia:

@@ -34,7 +34,7 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
   const sp = (await searchParams) ?? {};
   // Franja de hoy (4 dic 2026): la salud de la cartera y las cifras de los últimos 7 días cerrados (la misma consulta
   // agrupada que la Cartera) se piden EN PARALELO con la bandeja y cada una aislada: si fallan, su tarjeta lo dice y el
-  // resto de la página sigue. Desde el 11 dic las tres comparten las lecturas comunes (`hoyScreenData`: ajustes, cobertura,
+  // resto de la página sigue. Desde el 10 dic las tres comparten las lecturas comunes (`hoyScreenData`: ajustes, cobertura,
   // cuentas, hallazgos y pasadas de las reglas se leen una vez, no tres).
   const [{ full, portfolio, week }, isAdmin, canEdit] = await Promise.all([
     hoyScreenData(user.tenantId),
@@ -49,7 +49,7 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
   const view = mine ? filterTodayView(full, mine.ids) : full;
   // Las tareas se piden en todas las vistas (es una consulta pequeña): el titular y el recuento de «Por hacer» tienen que
   // decir lo mismo en las cuatro (CA2). Decisión del ejecutor, a reevaluar por Fable (el diseño las pedía solo en «Por hacer»).
-  // Paso 6: diagnóstico de caídas en sombra (lo que habría avisado y lo que te falta puntuar). Desde el 11 dic va en
+  // Paso 6: diagnóstico de caídas en sombra (lo que habría avisado y lo que te falta puntuar). Desde el 10 dic va en
   // paralelo con las tareas (antes, detrás).
   const [proposals, canApprove, diag] = await Promise.all([
     tasksTodayView(user.tenantId),

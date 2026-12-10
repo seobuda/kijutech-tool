@@ -144,7 +144,7 @@ function freshnessOf(accounts: { lastCoverage: string | null }[], coverage: Cove
   return dataFreshness({ lastComplete: accounts.map((a) => a.lastCoverage), lastDownloads: coverage.accounts.map((c) => c.sources.find((x) => x.source === 'metricas')?.lastOkAt ?? null) }, now);
 }
 
-// --- Lecturas comunes de Hoy y la Cartera (11 dic 2026, deuda «carga de Hoy») -------------------------------------------
+// --- Lecturas comunes de Hoy y la Cartera (10 dic 2026, deuda «carga de Hoy») -------------------------------------------
 // Hoy pide en la misma petición la bandeja (`todayView`), la salud de la cartera (`portfolioView`) y las cifras de 7 días
 // (`carteraPeriod`). Las tres leían por su cuenta los ajustes, la cobertura, la lista de cuentas, todos los hallazgos con sus
 // respuestas y las pasadas de las reglas: lo mismo dos o tres veces. `adsScreenBase` lo lee UNA vez (en paralelo) y las
@@ -297,7 +297,7 @@ export async function portfolioView(tenantId: string, now: Date = new Date(), on
   const accounts = (base ? base.accounts : await accountViews(tenantId)).filter((a) => a.tracked && (!onlyAccountId || a.id === onlyAccountId));
   const ids = accounts.map((a) => a.id);
   const minToday = zonedParts(now, DEFAULT_TZ).date;
-  // 11 dic 2026: las lecturas son independientes entre sí; van en paralelo (antes, una detrás de otra).
+  // 10 dic 2026: las lecturas son independientes entre sí; van en paralelo (antes, una detrás de otra).
   const [daily, covered, budgets, camps, goals, runs, findings, changes, budgetChanges, reviews, audits] = await Promise.all([
     fs.dailyTotalsByAccount(ids, addDays(minToday, -125), addDays(minToday, 1)),
     fs.coveredDaysByAccount(ids, addDays(minToday, -125), addDays(minToday, 1)),

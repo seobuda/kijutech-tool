@@ -434,7 +434,7 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/ads/views.ts',
     when: 'Al abrirlas.',
     ai: 'Nada.',
-    code: 'Sin llamadas a Google para pintarse (todo sale de lo guardado), salvo «Probar conexión» (1 operación). Las cifras en la moneda de cada cuenta, sin sumar monedas. Permisos: ver con «view».',
+    code: 'Sin llamadas a Google para pintarse (todo sale de lo guardado), salvo «Probar conexión» (1 operación). Las cifras en la moneda de cada cuenta, sin sumar monedas. Desde el 10 dic 2026: Hoy lee una sola vez lo común de la bandeja, la salud de la cartera y las cifras de 7 días (`hoyScreenData`: 40 → 24 consultas con la cuenta simulada), y en las opciones rápidas del periodo de la Cartera y de Hoy cada cuenta usa su propio «hoy» según su zona horaria (`accountRanges`). Permisos: ver con «view».',
     tables: ['ads_accounts', 'ads_settings', 'ads_change_events', 'ads_findings', 'ads_rule_runs', 'ads_account_reviews']
   },
   // --- Lote 5C «Un solo idioma» (29 nov 2026) ---------------------------------------------------------------------------
