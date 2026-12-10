@@ -335,3 +335,81 @@ que el juez no lo marque como falso positivo.
 3. Repetir el bloque con un **usuario admin** en la copia para Aprobaciones, Calidad, Aprendizaje, Objetivos y Para ti.
 4. Una sesión corta con **Eury** sobre H-07 y H-11, y con alguien del equipo sobre H-08 (§1.4.10: una persona real calibra
    más que cien pasadas).
+
+## Veredicto del juez (Fable)
+
+> Juez independiente (§1.4.8): Fable 5.2 (`claude-fable-5-2`), modelo distinto del que hizo las pruebas (Opus 5.5).
+> 10 dic 2026. Instrucción: buscar falsos positivos y errores de clasificación, no confirmar. No se ha cambiado código.
+
+**Cómo se ha comprobado**
+
+- **Código** de la rama `feature/agencia-autonoma` (`app/`, `components/`, `lib/`, `app/globals.css`).
+- **Contraste recalculado** a mano con la fórmula de WCAG (luminancia relativa) a partir de los `oklch` de
+  `app/globals.css`, convertidos a sRGB. Coincide con lo medido: blanco sobre `--brand` 3,10:1 · `--brand` sobre blanco
+  3,10, sobre `--background` 2,97, sobre `--muted` 2,78, sobre `--brand-soft` 2,70 · `muted-foreground/70` sobre blanco
+  2,97 · `--success` sobre `--success-soft` 3,34 · `muted-foreground/80` sobre la barra 3,43. Límite: los `oklch` fuera
+  de la gama sRGB se han recortado; el navegador puede dar una centésima de diferencia.
+- **Medición propia en la app aislada** (`kijutech_ux`, `127.0.0.1:3100`, misma sesión de editor, ventana emergente
+  redimensionada): desbordamiento del documento y del elemento que lo causa, y tamaño de objetivo con la excepción de
+  espaciado de 2.5.8 aplicada como la define la norma (círculo de 24 px centrado que no toque otro objetivo ni el
+  círculo de otro objetivo pequeño) y la de texto en línea.
+
+**Resultado en una frase:** las medidas son correctas (ningún número era falso), pero **tres causas estaban mal
+atribuidas** (H-02, H-06 y parte de H-05), con lo que el arreglo propuesto no habría funcionado; **H-03 y H-08 contaban
+perfiles que no eran evidencia** (artefactos del entorno y una opinión declarada); y H-07 estaba clasificado por debajo
+de lo que el código demuestra.
+
+### Tabla de veredictos
+
+| ID | Veredicto | Motivo | Arreglo mínimo |
+|---|---|---|---|
+| H-01 | **CONFIRMADO** (APLICAR a) | Recalculado: 3,10:1. Texto de 14 px y peso 500: no es texto grande ni negrita, no es logo ni control desactivado. 76 usos de `bg-brand … text-white`. Añadido del juez: en tema oscuro `text-white` sobre `--brand` da 2,64:1 (calculado, no medido por las pruebas) | `app/globals.css`, `:root`: `--brand: oklch(0.54 0.19 44)` (≈ `#c23800`; blanco encima 5,46:1). Un solo valor arregla también los enlaces naranjas de H-04. Cambia el tono de marca: **avisar a Enric**. Tema oscuro: sustituir `text-white` por `text-brand-foreground` en los botones `bg-brand` (7,13:1), como hipótesis a medir |
+| H-02 | **CONFIRMADO, causa corregida** (APLICAR a) | Reproducido: `scrollWidth` 2117 a 1280 px y 1845 a 328 px. Pero el contenedor `overflow-x-auto` **sí** contiene la tabla (mide 959 px con 1840 dentro). Lo que desborda son los `<span class="sr-only">` («: hacer la revisión») de la última columna: son `position:absolute` y su bloque contenedor es `<main>`, así que escapan del contenedor con scroll. La primera columna **ya es** `sticky left-0` en el código (`cartera-table.tsx:167, 275, 430`): no «se queda quieta» solo porque quien se desplaza es la página. El arreglo propuesto (`min-w-0`) **no habría servido**. 1.4.10 sí aplica: la excepción es para la tabla, no para la página | `app/(dashboard)/dashboard/ads/cartera/cartera-table.tsx:211`: `overflow-x-auto` → `relative overflow-x-auto`. Comprobado en la app: el documento vuelve a 1280 px y la columna «Cuenta» queda fija. **La cabecera fija (`sticky top`) sale de APLICAR**: no es WCAG, exige dar altura y scroll vertical propio a la tabla (cambio de diseño) → HIPÓTESIS para el arquitecto de producto. Pantalla de Ads: **auditor de UX** |
+| H-03 | **RECLASIFICAR** (se parte en dos) | Los «4 perfiles» no son 4 observaciones: P12 (T-25) quedó bloqueado porque el usuario de pruebas es editor y el perfil real sería administrador (artefacto); P1 y P4 (T-01, T-08) dependen de que la copia no tiene ClickUp conectado. Quedan dos hechos distintos, los dos ciertos en el código. **a) Botón sin salida:** `Ir a Ajustes ClickUp` se pinta a cualquier rol y su destino exige `admin` (`operaciones/ajustes/page.tsx:21`). Es determinista, no depende de la pasada → **APLICAR (b)**, gravedad **2** (solo se ve sin ClickUp conectado; en producción está conectado). **b) Redirección muda:** ocurre en un único punto, `requirePagePermission` (`lib/auth/permissions.ts:89`, `redirect('/dashboard')`), que usan 88 páginas (34 con `admin`). Un solo perfil válido (P10), una pasada; el menú ya oculta esas entradas; que los enlaces de Telegram lleguen a no administradores no está comprobado → **HIPÓTESIS**, gravedad 2 | **a)** En `operaciones/page.tsx:36`, `operaciones/nuevo/page.tsx:46`, `operaciones/equipo-hoy/page.tsx:32` y `operaciones/sync-pending.tsx:47`: con `checkPermission('admin')` (ya exportado; así lo usa `ads/layout.tsx`), enseñar el botón solo a administración y, al resto, el texto «Pide a un administrador que conecte ClickUp». No toca `lib/auth/`. **b)** El único arreglo de un solo punto vive en `lib/auth/` (línea roja 3): no se propone; **decisión de Enric**. Hacerlo página a página son 34 archivos y roza la auditoría estática de guards: no es «barato» |
+| H-04 | **CONFIRMADO** (APLICAR a), con dos correcciones | Recalculado: coincide. Correcciones: (1) el «texto ámbar 3,83:1 (`gravedad`)» de §3.1 no es ámbar: es la insignia `danger` (`--destructive` sobre `--destructive-soft` = 3,81:1); lo medido fue el `sr-only` «gravedad…», invisible, pero la etiqueta visible lleva el mismo color, así que el fallo es real. La insignia `warning` sí cumple (5,64:1). (2) Falta en la lista la insignia `info` (3,50:1) y el texto blanco sobre `--destructive` (4,38:1). El «—» de celda vacía es discutible (casi decorativo), pero «Sin cliente» y «Sin asignar» son información | `app/globals.css`, `:root`: `--success: oklch(0.5 0.14 155)` (4,97 sobre su fondo suave), `--destructive: oklch(0.54 0.21 25)` (4,91; blanco encima 5,65), `--info: oklch(0.52 0.15 250)` (4,89); el naranja, con H-01. `operaciones/encargos/page.tsx:231, 240, 251, 282`: `text-muted-foreground/70` → `text-muted-foreground` (5,51:1). `components/app-shell/app-shell.tsx:101`: quitar `/80` (5,28:1). Volver a medir después; hay 18 usos de `text-muted-foreground/NN` en total por revisar. Las pantallas de Ads cambian de color sin tocar sus archivos: conviene pasar el **auditor de UX** igualmente |
+| H-05 | **CONFIRMADO en parte** (APLICAR a) | Medido con la excepción de espaciado bien aplicada: Ads Hoy 8 fallos a 1280 y 12 a 328; ficha de cuenta 10; **Cartera 0**. `Abrir el hallazgo` y `Ver estos datos` no están «uno junto a otro» sino **apilados** con 2 px de separación (`finding-card.tsx:180`, `flex-col gap-0.5`): centros a 18 px, los círculos se cortan. No hay control equivalente en la tarjeta (el título no es enlace). **Falso positivo en Cartera:** `Rendimiento` (69 × 15) va dentro de la línea «número de cuenta · Rendimiento · Preguntar», con texto que no es objetivo: excepción de texto en línea de 2.5.8 | `app/(dashboard)/dashboard/ads/finding-card.tsx:186 y 191`: añadir `inline-flex min-h-6 items-center` a los dos enlaces. En móvil, lo mismo (`min-h-6`) en las píldoras de «Por hacer» (82-130 × 21) y en los nombres de cuenta de «Salud de la cartera» de `hoy-franja.tsx`. Pantalla de Ads: **auditor de UX** |
+| H-06 | **CONFIRMADO, causa corregida** (APLICAR a) | El desbordamiento existe (387 y 359 px reproducidos), pero **ninguna barra de pestañas es la causa**: las tres ya llevan `overflow-x-auto` (`ads-tabs.tsx:19`, `view-tabs.tsx:62`, `components/clientes-tabs.tsx:20`); el arreglo propuesto ya está hecho y no cambia nada. Causas reales medidas: en Ads Hoy y la ficha de cuenta, la insignia «No comprobado desde …: no se cierra a ciegas» (`whitespace-nowrap`, llega a 386 px); en Proyectos SEO, la rejilla de tarjetas, cuya columna única se ensancha hasta el contenido (343 px) | `app/(dashboard)/dashboard/ads/finding-card.tsx:160`: `<Badge tone="warning" className="whitespace-normal">` (o acortar el texto). `app/(dashboard)/dashboard/projects/page.tsx:92`: `grid gap-4 …` → `grid grid-cols-1 gap-4 …`. El primero es pantalla de Ads: **auditor de UX** |
+| H-07 | **RECLASIFICAR → APLICAR (b)** lo mínimo; el resto, HIPÓTESIS | Existe y es determinista: `lib/ads/finding-rules.ts:2177` compone la línea con `resourceType`, `operation` y `changedFields` tal cual llegan de la API. No es una convención de dominio de Ads: la interfaz de Google Ads dice «Presupuesto», nunca `CAMPAIGN_BUDGET` ni `amountMicros`; es un identificador de API que se cuela, no algo que el LLM pueda haber «reconocido mal». Dos perfiles reales (P11, P12) y pauta [V] (lenguaje llano, también para expertos; H2). **Error de coste en la ficha:** no «hay que guardar» nada; `ads_change_events` ya tiene `old_value` y `new_value` (`schema.ts:6212`) y `plan-rules.ts:406` ya lee `amountMicros` con `numericLeaf` | `lib/ads/findings-store.ts:103`: pasar también `oldValue` a la regla. `lib/ads/finding-rules.ts:2177`: traducir tipo de recurso y operación con una tabla de etiquetas y, si el campo es `amountMicros` y hay los dos valores, escribir «Presupuesto diario: 30 € → 45 €»; sin valores, «cambió el presupuesto (Google no da la cifra)». Coste S-M, con sus pruebas de reglas. No toca archivos de `dashboard/ads/**` (basta el revisor de código). La redacción fina de cada tipo de cambio sí se valida con Eury |
+| H-08 | **RECLASIFICAR → HIPÓTESIS** (fecha: se mantiene APLICAR SI ES BARATO) | No cumple §5.4 b: la segunda «observación» citada (T-23/T-24, P11) son tareas de **Ads**, no de Encargos; lo de P11 es una frase de §4.2, es decir, evidencia **declarada**, que siempre es hipótesis. Queda un perfil extremo (P8) y una pasada. Además la tarea de T-16 ya tiene camino: la ficha del cliente tiene pestaña «Encargos» (`clientes/[id]/tab-trabajo.tsx`), que el agente no probó. Lo descrito sí existe (solo «Todos / Sin cliente»; el título no enlaza; `fmt` en `page.tsx:50` frente a `toLocaleDateString` en `:243`). Un buscador y filtros nuevos son función nueva: decisión de Enric | Solo la fecha: `operaciones/encargos/page.tsx:243`, usar un formateador `es-ES` con `day: 'numeric', month: 'short'` como el de «Creado» |
+| H-09 | **CONFIRMADO** (HIPÓTESIS) | Existe (`webs/webs-view.tsx:62`, mensaje general abajo, sin `aria-invalid`). Un perfil, una pasada; 3.3.1 se cumple | — |
+| H-10 | **RECLASIFICAR** el tamaño → HIPÓTESIS | Contraste (3,43:1): confirmado, va en H-04. Tamaño de 12 px: WCAG no fija mínimo y el umbral de NN/g es para mayores en webs; subir la escala tipográfica de tablas densas no es «coste S sin riesgo de regresión», condición de APLICAR SI ES BARATO | Contraste: `app-shell.tsx:101` (en H-04). Tamaño: nada hasta verlo con una persona real |
+| H-11 | **CONFIRMADO** (HIPÓTESIS) | Un perfil; ordenación de pantalla de Ads = arquitectura | — |
+| H-12 | **CONFIRMADO** (APLICAR SI ES BARATO) | Existe: `clientes/[id]/tab-contactos.tsx:119 y 209` pintan `Tel. {phone}` como texto | En esas dos líneas, envolver el número en un enlace `<a href="tel:…">` (el número sin espacios ni guiones, conservando el `+`) con `underline-offset-2 hover:underline` |
+| H-13 | **CONFIRMADO** (HIPÓTESIS) | La paleta es de navegación por diseño (`command-palette.tsx:119`: «Ir a… (encargos, clientes, bloc, ajustes)»); el rótulo «Buscar en la herramienta» promete más | — |
+| H-14 | **CONFIRMADO** (HIPÓTESIS) | Un perfil extremo, una pasada | — |
+| H-15 | **CONFIRMADO** (descartado como fallo; HIPÓTESIS el aviso) | `tab-contactos.tsx:166`: `isAdmin &&`. Borrar = administración es convención del proyecto | — |
+| H-16 | **CONFIRMADO** (HIPÓTESIS) | No se encuentra CPL ni CTR en `dashboard/ayuda`; la ayuda «?» de cada pantalla sí los explica | — |
+| H-17 | **CONFIRMADO** (HIPÓTESIS), respaldo corregido | Existe: grupo «Resultados» → sección «Leads y visitas» (`seo-nav.tsx:39`) → título «En vivo · cliente» (`vivo/page.tsx:54`). WCAG 3.2.4 no aplica (trata de componentes con la misma función en varias páginas); vale H4 | — |
+| H-18 | **CONFIRMADO** (HIPÓTESIS) | Un perfil | — |
+| H-19 | **RECLASIFICAR → APLICAR SI ES BARATO** | No es que falte respaldo: el criterio es WCAG 2.4.1 (A), pero **se cumple** con los puntos de referencia que ya hay (`<main>`, `<nav aria-label>`, encabezados), así que no es APLICAR por a). El enlace de salto ayuda a quien usa teclado y ve la pantalla, y es coste S | `components/app-shell/app-shell.tsx`: primer hijo de `#app-root`, `<a href="#contenido" className="sr-only focus:not-sr-only …">Saltar al contenido</a>`, y `id="contenido" tabIndex={-1}` en `<main>` (línea 570) |
+| H-20 | **CONFIRMADO** (HIPÓTESIS) | Existe (`webs-view.tsx:190-193`, `aria-label` + texto de ejemplo). Fuente [F] | — |
+| H-21 | **CONFIRMADO** (corrección de texto) | «propón» + «lo» = «proponlo», sin tilde. Está también en una instrucción de agente (`lib/agentes/store.ts:90`): esa no se toca sin su proceso de cambio de prompts | `conocimiento/conocimiento-view.tsx:190`: «propónlo» → «proponlo» |
+| H-22 | **CONFIRMADO** (APLICAR SI ES BARATO, dudoso) | Una etiqueta más recortada con el espaciado de 1.4.12; las otras 7 ya se recortan sin él. No verificado por el juez | Solo si sale al tocar esa tarjeta |
+| H-23 | **CONFIRMADO** (DESCARTADO) | El código añade texto a la gravedad (`finding-card.tsx:124`, `sr-only`) y el estado va escrito | — |
+| H-24 | **CONFIRMADO** (DESCARTADO), con reserva | Solo se probaron 14 tabulaciones en una pantalla: es «sin hallazgo», no prueba de que el foco se vea en todas | — |
+
+Falsos positivos completos: ninguno. Falsos positivos **parciales**: los 5 de Cartera en H-05; la causa de H-02 y de H-06;
+el conteo de perfiles de H-03 y H-08; el «ámbar» de §3.1.
+
+### Aplicar ya (por gravedad)
+
+1. **H-02 · gravedad 3.** `cartera-table.tsx:211`: `relative overflow-x-auto`. Una palabra; comprobado en la app. Ads →
+   auditor de UX.
+2. **H-01 + H-04 · gravedad 3.** Tonos de `app/globals.css` (`--brand`, `--success`, `--destructive`, `--info`) y quitar
+   las opacidades `/70` y `/80` del texto gris. Antes, **avisar a Enric del cambio de naranja**; después, volver a medir.
+3. **H-07 · gravedad 3 para quien decide.** Etiquetas en castellano y «valor anterior → nuevo» en la línea del cambio
+   ajeno (`finding-rules.ts:2177`, `findings-store.ts:103`). Los datos ya están guardados.
+4. **H-05 · gravedad 2.** `min-h-6` en `Abrir el hallazgo` / `Ver estos datos` (`finding-card.tsx:186, 191`) y en las
+   píldoras y nombres de `hoy-franja.tsx`. Ads → auditor de UX. Cartera no se toca.
+5. **H-06 · gravedad 2.** Insignia que no parte línea (`finding-card.tsx:160`) y `grid-cols-1` en
+   `projects/page.tsx:92`. Las barras de pestañas no se tocan.
+6. **H-03 a) · gravedad 2.** Botón «Ir a Ajustes ClickUp» solo para administración, con texto alternativo para el resto
+   (4 archivos de `operaciones/`).
+7. **Si es barato (coste S):** H-12 (enlace `tel:`), H-19 (saltar al contenido), H-08 solo la fecha, H-21 (errata).
+
+**No aplicar sin persona real o sin Enric:** H-03 b) (vive en `lib/auth/`, línea roja), H-08 (buscador y filtros), la
+cabecera fija de H-02, el tamaño de letra de H-10, y H-09, H-11, H-13 a H-18 y H-20.
+
+**Límites de este veredicto:** una sola valoración de gravedad (no la mediana de tres); los tonos propuestos están
+calculados, no medidos en pantalla; no se ha revisado el tema oscuro más allá del naranja; H-16, H-18 y H-22 no se han
+reproducido. Para medir se abrió y cerró una ventana emergente de la app aislada; no se guardó ni cambió ningún dato.
