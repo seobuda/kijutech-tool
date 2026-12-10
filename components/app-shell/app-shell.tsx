@@ -98,7 +98,7 @@ function NavList({
       {groups.map((g) => (
         <div key={g.label} className="flex flex-col gap-0.5">
           {!collapsed && (
-            <div className="px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/80">
+            <div className="px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
               {g.label}
             </div>
           )}
@@ -466,6 +466,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <GuideProvider isAdmin={roles.isAdmin}>
     <div id="app-root" className="flex min-h-[100dvh] w-full bg-background">
+      <a
+        href="#contenido"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-card focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-lg focus:ring-2 focus:ring-ring"
+      >
+        Saltar al contenido
+      </a>
       {/* Barra lateral (escritorio) */}
       <aside
         className={cn(
@@ -567,7 +573,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="flex-1 animate-fade-up">{children}</main>
+        <main id="contenido" tabIndex={-1} className="flex-1 animate-fade-up focus:outline-none">{children}</main>
       </div>
 
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} groups={groups} roles={roles} />

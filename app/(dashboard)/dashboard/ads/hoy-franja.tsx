@@ -171,7 +171,7 @@ export function HoyFranja({ headline, hacer, bands, view, coverage, hasAccounts,
               <ul className="mt-2 space-y-1 text-sm">
                 {bands.map((b) => (
                   <li key={b.band}>
-                    <Link href={hoyHref('hacer', { mio, detalle, hash: b.band })} className={cn('font-medium underline-offset-2 hover:underline', b.band === 'urgente' && 'text-destructive')}>
+                    <Link href={hoyHref('hacer', { mio, detalle, hash: b.band })} className={cn('inline-flex min-h-6 items-center font-medium underline-offset-2 hover:underline', b.band === 'urgente' && 'text-destructive')}>
                       {b.band === 'urgente' && <TriangleAlert className="mr-1 inline size-3.5 -translate-y-px" aria-hidden />}
                       {b.label}
                     </Link>

@@ -39,7 +39,7 @@ export function HealthAttention({ summary, max = 5, href, moreHint }: { summary:
       {ranked.slice(0, max).map(({ r, h }) => (
         <li key={r.accountId} className="flex flex-wrap items-baseline gap-x-2">
           <span className={cn('size-2 shrink-0 translate-y-[-1px] rounded-full', HEALTH_DOT[h.level])} aria-hidden />
-          <Link href={href(r.accountId)} className="font-medium underline-offset-2 hover:underline">
+          <Link href={href(r.accountId)} className="inline-flex min-h-6 items-center font-medium underline-offset-2 hover:underline">
             {r.name}
           </Link>
           <span className="text-xs text-muted-foreground">

@@ -1,7 +1,5 @@
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { PlugZap } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/page';
 import { and, asc, desc, eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
@@ -13,6 +11,8 @@ import { normalizeConversionState, type NoteAudioInfo } from '@/lib/operaciones/
 import { getWorkTypeOptions } from '@/lib/operaciones/work-types';
 import { BlocNotas } from './bloc-notas';
 import { SyncPending } from './sync-pending';
+import { ClickUpAdminAction } from './clickup-admin-action';
+import { checkPermission } from '@/lib/auth/permissions';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,9 +32,7 @@ export default async function BlocNotasPage({
         title="Todavía no has conectado ClickUp"
         description="El Bloc de notas necesita el token para elegir el espacio y crear las tareas."
         action={
-          <Button asChild className="bg-brand text-white hover:bg-brand/90">
-            <Link href="/dashboard/operaciones/ajustes">Ir a Ajustes ClickUp</Link>
-          </Button>
+          <ClickUpAdminAction isAdmin={(await checkPermission('admin')).ok} />
         }
       />
     );
@@ -114,7 +112,7 @@ export default async function BlocNotasPage({
     void ensureFresh(user.tenantId);
     if (!structure.syncedAt) return <SyncPending reason="never" />;
     const spaces = selectedSpaces(structure);
-    if (spaces.length === 0) return <SyncPending reason="no-spaces" />;
+    if (spaces.length === 0) return <SyncPending reason="no-spaces" isAdmin={(await checkPermission('admin')).ok} />;
 
     return (
       <BlocNotas

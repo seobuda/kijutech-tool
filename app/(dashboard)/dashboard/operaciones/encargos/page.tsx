@@ -55,6 +55,16 @@ const fmt = new Intl.DateTimeFormat('es-ES', {
   minute: '2-digit'
 });
 
+// Fecha límite (solo día, guardada como AAAA-MM-DD): mismo estilo que «Creado», sin hora. En UTC para que no cambie de día.
+const fmtDay = new Intl.DateTimeFormat('es-ES', { timeZone: 'UTC', day: 'numeric', month: 'short' });
+const fmtDayYear = new Intl.DateTimeFormat('es-ES', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
+/** «12 dic»; con el año si no es el de ahora (en Madrid), para que un plazo de otro año no se confunda. */
+function fmtDue(day: string): string {
+  const thisYear = new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid', year: 'numeric' }).format(new Date());
+  const d = new Date(`${day}T00:00:00Z`);
+  return day.slice(0, 4) === thisYear ? fmtDay.format(d) : fmtDayYear.format(d);
+}
+
 // ?cliente=sin: los encargos que no son de ningún cliente con ficha (sin cliente en ClickUp, o con una opción de
 // «Cliente» que no está vinculada a ninguna ficha). Así no se pierden en la ficha de nadie.
 export default async function EncargosPage({ searchParams }: { searchParams: Promise<{ cliente?: string }> }) {
@@ -228,7 +238,7 @@ export default async function EncargosPage({ searchParams }: { searchParams: Pro
                     <td className="text-muted-foreground">{r.clickupListName ?? r.clickupListId}</td>
                     <td className="whitespace-nowrap">
                       {!r.clientOptionId ? (
-                        <span className="text-muted-foreground/70">Sin cliente</span>
+                        <span className="text-muted-foreground">Sin cliente</span>
                       ) : (
                         <>
                           {r.clientName ?? '—'}
@@ -237,10 +247,10 @@ export default async function EncargosPage({ searchParams }: { searchParams: Pro
                       )}
                     </td>
                     <td className="whitespace-nowrap">
-                      {r.assigneeName ?? <span className="text-muted-foreground/70">Sin asignar</span>}
+                      {r.assigneeName ?? <span className="text-muted-foreground">Sin asignar</span>}
                     </td>
                     <td className="whitespace-nowrap">
-                      {r.dueDate ? new Date(r.dueDate + 'T00:00:00').toLocaleDateString('es-ES') : '—'}
+                      {r.dueDate ? fmtDue(r.dueDate) : '—'}
                     </td>
                     <td>
                       <Badge tone={st.tone} dot>
@@ -248,7 +258,7 @@ export default async function EncargosPage({ searchParams }: { searchParams: Pro
                       </Badge>
                     </td>
                     <td className="whitespace-nowrap text-xs">
-                      {r.status === 'creado' ? <Badge tone={work.tone}>{work.label}</Badge> : <span className="text-muted-foreground/70">—</span>}
+                      {r.status === 'creado' ? <Badge tone={work.tone}>{work.label}</Badge> : <span className="text-muted-foreground">—</span>}
                       {r.reviewerKey && <span className="mt-1 block text-muted-foreground">Con revisión</span>}
                     </td>
                     <td className="whitespace-nowrap">
@@ -279,7 +289,7 @@ export default async function EncargosPage({ searchParams }: { searchParams: Pro
                           <span className="whitespace-nowrap text-muted-foreground">{fmt.format(r.seenAt)}</span>
                         </span>
                       ) : (
-                        <span className="text-muted-foreground/70">—</span>
+                        <span className="text-muted-foreground">—</span>
                       )}
                     </td>
                   </tr>

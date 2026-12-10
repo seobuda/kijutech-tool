@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/page';
 import { cn } from '@/lib/utils';
-import { CHANNEL_LABEL, CHANNELS, CONTACT_ROLE_LABEL, CONTACT_ROLES } from '@/lib/core/client-rules';
+import { CHANNEL_LABEL, CHANNELS, CONTACT_ROLE_LABEL, CONTACT_ROLES, telHref } from '@/lib/core/client-rules';
 import { deleteContactAction, deleteLocationAction, saveContactAction, saveLocationAction, setClientCommsApprovalAction, setContactSubscriptionsAction } from '@/lib/core/client-actions';
 import { COMMS_KIND_LABELS, COMMS_KINDS, SUBSCRIPTION_KINDS, type SubscriptionKind } from '@/lib/core/comms-rules';
 import { areaClass, brandBtn, checkClass, ConfirmDelete, MsgLine, selectClass, useRun } from '../ui';
@@ -116,7 +116,7 @@ export function ContactosTab({
                       </p>
                       <p className="flex flex-wrap gap-x-3 text-muted-foreground">
                         {p.email && <span>{p.email}</span>}
-                        {p.phone && <span>Tel. {p.phone}</span>}
+                        {p.phone && <span>Tel. <PhoneLink phone={p.phone} /></span>}
                         {p.whatsapp && <span>WhatsApp {p.whatsapp}</span>}
                         {p.preferredChannel && <span>Prefiere {CHANNEL_LABEL[p.preferredChannel as keyof typeof CHANNEL_LABEL] ?? p.preferredChannel}</span>}
                       </p>
@@ -206,7 +206,7 @@ export function ContactosTab({
                       </p>
                       <p className="text-muted-foreground">{[l.address, l.postalCode, l.city, l.region, l.country].filter(Boolean).join(', ')}</p>
                       <p className="flex flex-wrap gap-x-3 text-muted-foreground">
-                        {l.phone && <span>Tel. {l.phone}</span>}
+                        {l.phone && <span>Tel. <PhoneLink phone={l.phone} /></span>}
                         {l.hours && <span>{l.hours}</span>}
                       </p>
                     </div>
@@ -385,5 +385,16 @@ export function Field({ label, required, wide, children }: { label: string; requ
       </span>
       {children}
     </label>
+  );
+}
+
+// H-12: el teléfono se puede pulsar para llamar (móvil) o abrir la aplicación de llamadas.
+function PhoneLink({ phone }: { phone: string }) {
+  const href = telHref(phone);
+  if (!href) return <>{phone}</>;
+  return (
+    <a href={href} className="underline-offset-2 hover:underline">
+      {phone}
+    </a>
   );
 }
