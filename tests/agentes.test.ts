@@ -345,10 +345,10 @@ describe('agentes con la base de datos', () => {
       nivel: 'VIP',
       servicios: [{ servicio: 'Google Ads' }],
       contactos: [{ email: 'jose@joseperez.com', whatsapp: '600 111 111' }, { nombre: 'Marta', rol: 'facturacion', email: 'facturas@joseperez.com' }],
-      objetivos: '30 leads al mes.',
-      quitar: { competidores: ['deportesgarcia.es'] }
+      objetivos: '30 leads al mes.'
     });
     expect(e.ok).toBe(true);
+    expect(e.proposed).toBeFalsy();
     const [c2] = await db.select().from(clients).where(eq(clients.id, c.id));
     expect(c2.goals).toBe('30 leads al mes.');
     expect(c2.business).toBe('Tienda de deportes en Valencia.');
@@ -357,6 +357,14 @@ describe('agentes con la base de datos', () => {
     expect(contacts2).toHaveLength(2);
     expect(contacts2.find((x) => x.email === 'jose@joseperez.com')?.whatsapp).toBe('600 111 111');
     expect((await db.select().from(opsClientServices).where(eq(opsClientServices.clientId, c.id))).map((x) => x.serviceKey).sort()).toEqual(['ads', 'seo']);
+    // G3 (agencia, fase 1): quitar algo de la ficha es «borrar» y nunca va en autónomo, aunque la herramienta lo esté.
+    const q = await getTool('actualizar_cliente')!.run(ctx, { cliente: 'José Pérez', quitar: { competidores: ['deportesgarcia.es'] } });
+    expect(q.proposed).toBe(true);
+    expect(await db.select().from(clientCompetitors).where(eq(clientCompetitors.clientId, c.id))).toHaveLength(1);
+    const [qa] = (await db.select().from(opsAgentActions).where(eq(opsAgentActions.tenantId, tenantId))).filter(
+      (x) => x.status === 'propuesto' && (x.proposal as { tool: string }).tool === 'actualizar_cliente'
+    );
+    await decideAgentTool(tenantId, qa.id, true, 'Enric');
     expect(await db.select().from(clientCompetitors).where(eq(clientCompetitors.clientId, c.id))).toHaveLength(0);
     expect((await getTool('actualizar_cliente')!.run(ctx, { cliente: 'José Pérez' })).content).toContain('nada que cambiar');
     expect((await getTool('actualizar_cliente')!.run(ctx, { cliente: 'Nadie' })).content).toContain('crear_cliente');
