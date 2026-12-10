@@ -118,7 +118,9 @@ export async function claimGoal(tenantId: string, goalId: string, now: Date): Pr
         eq(agtGoals.id, goalId),
         inArray(agtGoals.status, ['activo', 'esperando']),
         or(isNull(agtGoals.turnStartedAt), lt(agtGoals.turnStartedAt, stale)),
-        or(isNull(agtGoals.wakeAt), sql`${agtGoals.wakeAt} <= ${now.toISOString()}::timestamp`)
+        or(isNull(agtGoals.wakeAt), sql`${agtGoals.wakeAt} <= ${now.toISOString()}::timestamp`),
+        // Un trabajo repetido o atrasado no adelanta el turno: la fecha manda (M10).
+        or(isNull(agtGoals.nextRunAt), sql`${agtGoals.nextRunAt} <= ${now.toISOString()}::timestamp`)
       )
     )
     .returning();
@@ -435,7 +437,7 @@ export async function runGoalTurn(tenantId: string, goalId: string, deps: TurnDe
         try {
           const m = await reader(tenantId, { ...(success.metric.spec ?? {}), projectId: goal.projectId, clientId: goal.clientId });
           value = m.value;
-          await db.insert(agtGoalMetrics).values({ tenantId, goalId: goal.id, turnN: nTurn, metricKey: success.metric.key.slice(0, 60), value: m.value, asOf: m.asOf?.slice(0, 20) ?? null, detail: m.detail.slice(0, 300) });
+          await db.insert(agtGoalMetrics).values({ tenantId, goalId: goal.id, createdAt: now, turnN: nTurn, metricKey: success.metric.key.slice(0, 60), value: m.value, asOf: m.asOf?.slice(0, 20) ?? null, detail: m.detail.slice(0, 300) });
         } catch (e) {
           console.error('[objetivos] métrica:', e instanceof Error ? e.message : e);
         }
@@ -486,7 +488,9 @@ export async function runGoalTurn(tenantId: string, goalId: string, deps: TurnDe
       judgeReason: judge?.reason ?? null,
       judgeModel: judge?.model ?? null,
       judgeCostUsd: n6(judgeCost),
-      metricValue: value
+      metricValue: value,
+      // Con la fecha del turno (no la del reloj de la base): los topes por periodo cuentan por esta fecha.
+      createdAt: now
     });
     const base = { turnsUsed: nTurn, spentUsd: sql`${agtGoals.spentUsd} + ${n6(total)}::numeric`, lastVerdict: final.verdict, lastReason: final.reason.slice(0, 2000) };
     let status = 'activo';

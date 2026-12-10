@@ -34,6 +34,7 @@ import { archiveCategoryAction, deleteArticleAction, markReviewedAction, redraft
 import { importKnowledgeAction } from '@/lib/operaciones/kb-import-actions';
 import { answerQuestionAction, approveQuestionAction, discardQuestionAction, saveTeamSettingsAction } from '@/lib/agentes/team-actions';
 // Agencia, fase 3 (11 dic 2026): Equipo → Agentes de IA → Aprendizaje, todo de administración.
+import { activateGoalAction, cancelCardAction, cancelGoalAction, createGoalAction, createProgramAction, editGoalAction, pauseGoalAction, setProgramStatusAction, setProjectOwnAction, unblockCardAction } from '@/lib/agentes/goals-actions';
 import { activateMemoryAction, approveSkillAction, createMemoryAction, createSkillAction, editMemoryAction, editSkillAction, lockSkillAction, rejectSkillAction, retireMemoryAction, rollbackMemoryAction, rollbackSkillAction, searchConversationsAction, setSkillStatusAction, versionsAction } from '@/lib/agentes/learning-actions';
 import { deleteAnnotationAction, getClientPerformanceAction, getMonthlyReportAction, resyncClientAction, saveAnnotationAction, savePerfSettingsAction } from '@/lib/rendimiento/actions';
 import { errorBriefAction, requestDiagnosisAction, saveErrorNoteAction, saveErrorSettingsAction, setErrorStatusAction } from '@/app/(dashboard)/dashboard/errores/actions';
@@ -362,7 +363,18 @@ const ACCIONES_ADMIN: [string, () => unknown][] = [
   ['prepareFixAction (Calidad: preparar arreglo de prompt)', () => prepareFixAction(ZERO)],
   ['checkFixAction (Calidad: comprobar arreglo)', () => checkFixAction(ZERO)],
   ['decideFixAction descartar (Calidad: descartar arreglo)', () => decideFixAction(ZERO, 'descartar')],
-  ['discardIssueAction (Calidad: descartar problema)', () => discardIssueAction(ZERO)]
+  ['discardIssueAction (Calidad: descartar problema)', () => discardIssueAction(ZERO)],
+  // Agencia, fase 4: objetivos, órdenes y tablero (admin); activar y marcar proyecto propio, además solo el dueño.
+  ['createGoalAction (Objetivos: crear)', () => createGoalAction({ title: 'x', objective: '', template: null, projectId: null, metric: null, deadline: null, period: 'semana', periodMaxTurns: null, periodMaxUsd: null, maxTurns: null, maxUsd: null })],
+  ['activateGoalAction (Objetivos: activar)', () => activateGoalAction(ZERO)],
+  ['pauseGoalAction (Objetivos: pausar)', () => pauseGoalAction(ZERO)],
+  ['cancelGoalAction (Objetivos: cancelar)', () => cancelGoalAction(ZERO)],
+  ['editGoalAction (Objetivos: editar)', () => editGoalAction(ZERO, { title: 'x', objective: '', periodMaxTurns: 1, periodMaxUsd: 1, maxTurns: 1, maxUsd: 1 })],
+  ['createProgramAction (Objetivos: crear orden)', () => createProgramAction({ title: 'x', instructions: '', projectId: null, period: 'mes', template: null, objective: '', metric: null, periodMaxTurns: null, periodMaxUsd: null })],
+  ['setProgramStatusAction (Objetivos: activar orden)', () => setProgramStatusAction(ZERO, 'activo')],
+  ['setProjectOwnAction (Objetivos: proyecto propio)', () => setProjectOwnAction(ZERO, true)],
+  ['unblockCardAction (Objetivos: desbloquear tarjeta)', () => unblockCardAction(ZERO)],
+  ['cancelCardAction (Objetivos: cancelar tarjeta)', () => cancelCardAction(ZERO)]
 ];
 const ACCIONES_EDITOR: [string, () => unknown][] = [
   ['requestBriefAction (SEO: preparar brief)', () => requestBriefAction(ZERO, 'reforma cocina', null, null)],
@@ -711,6 +723,15 @@ describe('un editor no puede tocar tokens, automatizaciones ni usuarios', () => 
     expect(await outcome(() => saveLeadsDmKeyAction(null))).toBe('denegado');
     expect(await outcome(() => setLeadSensitiveCaptureAction(ZERO, true, 'asesoría dijo sí'))).toBe('denegado');
     expect(await outcome(() => setLeadUploadAction(ZERO, true))).toBe('denegado');
+  });
+
+  it('un admin que no es el dueño no activa objetivos ni órdenes ni marca proyectos propios (agencia, fase 4)', async () => {
+    await loginAs(fx.users.admin);
+    expect(await outcome(() => activateGoalAction(ZERO))).toBe('denegado');
+    expect(await outcome(() => setProgramStatusAction(ZERO, 'activo'))).toBe('denegado');
+    expect(await outcome(() => setProjectOwnAction(ZERO, true))).toBe('denegado');
+    // Control positivo: pausar sí es de admin (no existe → mensaje propio, no de permisos).
+    expect(await outcome(() => pauseGoalAction(ZERO))).toBe('permitido');
   });
 
   it('un admin no aplica arreglos de prompts ni elige un juez de otro proveedor (solo super_admin)', async () => {

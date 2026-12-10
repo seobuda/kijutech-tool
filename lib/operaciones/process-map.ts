@@ -1699,6 +1699,21 @@ const OPS_AGENCIA: ProcessStep[] = [
     settings: [{ automation: 'agencia_aprender' }],
     detailMapId: 'agentes',
   },
+  {
+    id: 'ops-objetivos-agentes',
+    lane: 'Objetivos',
+    name: 'Objetivos de los agentes (fase 4)',
+    description:
+      'Interruptor y topes de los objetivos de los agentes: cada cuánto puede correr un turno, turnos y gasto por periodo por defecto, y topes globales de gasto al día y al mes. Mientras dure la fase, solo sobre proyectos propios. Los pasos con clase enviar, gastar, publicar o borrar llegan como propuesta a Mi bandeja (ejecutor «paso_objetivo»).',
+    status: 'built',
+    file: 'lib/agentes/goals/register.ts',
+    when: 'Proceso «agt.objetivos» cada 15 min (alta perezosa al encender).',
+    ai: 'El juez de objetivos (Haiku) en Agentes.',
+    code: 'Apagado: no se crea el proceso ni corre ningún turno. Topes del panel aplicados por el código antes de cada turno.',
+    tables: ['ops_agent_actions'],
+    settings: [{ automation: 'agencia_objetivos' }],
+    detailMapId: 'agentes',
+  },
 ];
 
 export const OPS_MAPS: Record<string, ProcessStep[]> = {
