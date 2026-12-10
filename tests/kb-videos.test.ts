@@ -397,7 +397,39 @@ describe('vídeo → borrador (con la base de datos)', () => {
       expect(h.clickupCalls).toBe(0);
       expect(h.fetched).toEqual([]);
       expect(h.transcribeCalls).toBe(0);
-      expect(await jobOf(id)).toBeUndefined();
+      // Tanda 2: a mano, el motivo queda en la ficha para quien pulsó, sin gastar intento ni reclamar.
+      const j = await jobOf(id);
+      expect(j.status).toBe('pendiente');
+      expect(j.attempts).toBe(0);
+      expect(j.error).toMatch(/^No se ha convertido \(no gasta ningún intento\): .*tope duro.*vuelve a pulsar/);
+      h.budgetCut = false;
+    });
+
+    it('tanda 2: una conversión a mano cortada a mitad por el tope deja el motivo visible y no gasta el intento', async () => {
+      await quietOthers();
+      const id = await importVideo('cu-g4-4');
+      h.transcribeCut = true;
+      const r = await convertVideo(tenant, id, { manual: true });
+      h.transcribeCut = false;
+      expect(r.status).toBe('sin_presupuesto');
+      expect(r.hardCap).toBe(true);
+      const j = await jobOf(id);
+      expect(j.status).toBe('pendiente');
+      expect(j.attempts).toBe(0);
+      expect(j.error).toMatch(/^No se ha convertido.*tope duro/);
+    });
+
+    it('tanda 2: con el tope activo, un vídeo ya convertido dice «Ya se convirtió» y no «sin presupuesto»', async () => {
+      await quietOthers();
+      const id = await importVideo('cu-g4-5');
+      h.transcripts.push('Hecho.');
+      h.aiReplies.push(okDraft({ titulo: 'Hecho' }));
+      expect((await convertVideo(tenant, id, { manual: true })).status).toBe('hecho');
+      h.budgetCut = true;
+      const again = await convertVideo(tenant, id, { manual: true });
+      h.budgetCut = false;
+      expect(again.status).toBe('saltado');
+      expect(again.message).toMatch(/^Ya se convirtió/);
     });
   });
 });

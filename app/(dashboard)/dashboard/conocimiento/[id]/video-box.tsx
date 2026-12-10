@@ -39,7 +39,7 @@ export function VideoBox({ articleId, v }: { articleId: string; v: VideoBoxData 
             Transcribe el vídeo y la IA lo ordena en un borrador «Pendiente de revisar» (nunca se publica solo). Coste estimado: unos <b>{fmtUsd(v.estimateUsd)}</b>
             {v.pricesVerified ? '' : ' (precios no verificados)'}.
           </p>
-          {v.error && <p className="rounded-md bg-warning-soft px-2.5 py-1 text-sm">Último intento ({v.attempts}): {v.error}</p>}
+          {v.error && <p className="rounded-md bg-warning-soft px-2.5 py-1 text-sm">{v.attempts ? `Último intento (${v.attempts}): ` : ''}{v.error}</p>}
           <div className="flex flex-wrap items-center gap-2">
             <Button className={brandBtn} disabled={pending || busy} onClick={() => run(() => convertVideoAction(articleId), 'Encolado: recarga en unos minutos para ver el borrador.')}>
               <Film aria-hidden />
