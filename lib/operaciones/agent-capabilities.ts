@@ -205,9 +205,9 @@ export async function decideAgentTool(
   const action = await getAction(tenantId, actionId);
   if (!action || action.kind !== 'agent_tool') return { answer: 'Esta propuesta ya no existe.', line: '' };
   if (action.status !== 'propuesto') return { answer: 'Esta propuesta ya estaba decidida.', line: '' };
-  const p = action.proposal as { tool: string; data: Record<string, unknown>; agent?: string };
+  const p = action.proposal as { tool: string; data: Record<string, unknown>; agent?: string; untrusted?: boolean };
   const event = (outcome: 'aprobado' | 'rechazado') =>
-    emitDecision({ tenantId, source: 'ops.agent_tool', refId: actionId, agentKey: action.agentKey ?? p.agent ?? null, tool: action.tool ?? p.tool, outcome, before: p.data, after: null, note: opts.note ?? null, byName, how: opts.how ?? 'dueno', at: new Date() });
+    emitDecision({ tenantId, source: 'ops.agent_tool', refId: actionId, agentKey: action.agentKey ?? p.agent ?? null, tool: action.tool ?? p.tool, outcome, before: p.data, after: null, note: opts.note ?? null, byName, how: opts.how ?? 'dueno', at: new Date(), untrusted: p.untrusted === true });
   if (!approve) {
     const done = await decideAction(tenantId, actionId, { status: 'rechazado', via, byName, how: opts.how, note: opts.note });
     if (!done) return { answer: 'Esta propuesta ya estaba decidida.', line: '' };

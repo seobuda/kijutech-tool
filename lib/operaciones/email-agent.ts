@@ -27,6 +27,7 @@ import { getOwnerMember } from '@/lib/operaciones/telegram-config';
 import { dispatchInbound } from '@/lib/core/capabilities';
 import { strictBool } from '@/lib/operaciones/blockers';
 import { decideAction, getAction, getAutonomy, recordAction } from '@/lib/operaciones/agent-actions';
+import { emitEmailReplyDecision } from '@/lib/operaciones/decision-notes';
 import { getEmailConfig, sendReply } from '@/lib/operaciones/resend';
 import { enqueueOutbox } from '@/lib/operaciones/outbox';
 import { TEAM_NOTE } from '@/lib/operaciones/inbound-email';
@@ -535,12 +536,15 @@ export async function approveEmailReply(
     }
   }
 
-  await decideAction(tenantId, action.id, {
-    status: corrected && corrected.trim() !== proposed ? 'corregido' : 'aprobado',
+  const outcome = corrected && corrected.trim() !== proposed ? 'corregido' : 'aprobado';
+  const decided = await decideAction(tenantId, action.id, {
+    status: outcome,
     via,
     byName: owner.name,
     final: { answer: text, requestIds: created.map((c) => c.id), requestsCreated: created.length, addedTo }
   });
+  // Agencia, fase 3 (M9): la decisión sale como evento para que los agentes aprendan (apagado, nadie escribe ni gasta).
+  if (decided) await emitEmailReplyDecision(tenantId, action, outcome, owner.name, outcome === 'corregido' ? text : null);
   const done = [
     text ? 'Respondido' : null,
     created.length ? `${created.length} encargo(s) creado(s)` : null,
@@ -576,6 +580,7 @@ export async function rejectEmailReply(tenantId: string, actionId: string, owner
   if (!action || action.kind !== 'email_reply') return { ok: false, reason: 'Propuesta no encontrada.' };
   const done = await decideAction(tenantId, action.id, { status: 'rechazado', via, byName: owner.name });
   if (!done) return { ok: false, reason: 'Esta propuesta ya está decidida.' };
+  await emitEmailReplyDecision(tenantId, action, 'rechazado', owner.name);
   if (action.inboundEmailId) {
     await db
       .update(opsInboundEmails)

@@ -1124,6 +1124,8 @@ export type DecisionEvent = {
   byName: string;
   how: 'dueno' | 'delegado' | 'plazo' | 'sistema';
   at: Date;
+  /** Fase 3 (M9): lo decidido salió de contenido de fuera (correo de un cliente, web leída). Lo aprendido de ello se marca. */
+  untrusted?: boolean;
 };
 export function registerDecisionListener(key: string, fn: (e: DecisionEvent) => Promise<void>): void {
   (GAP.__kijuDecisionListeners ??= new Map()).set(key, fn);
