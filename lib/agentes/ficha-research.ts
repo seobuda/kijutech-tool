@@ -170,6 +170,11 @@ export const RESEARCH_KEYS = [
 // business_profile: el enlace de Maps; Operaciones lo guarda como «Otro» (la «Ficha de Google» es el id de Business Profile).
 const ASSET_TYPES = new Set(['web', 'tienda', 'business_profile', 'instagram', 'meta', 'tiktok', 'linkedin', 'youtube', 'otro']);
 
+/** Texto de una web que intenta dar órdenes a una IA (se descarta: la ficha la leen otros agentes). */
+export function looksLikeInstruction(s: string): boolean {
+  return /\b(ignora|ignore|olvida|disregard)\b[^.]{0,40}\b(instrucciones|instructions|anteriores|previous)\b|\b(eres|you are) (un|una|an?) (asistente|ia|ai|modelo|agente|assistant)\b|\b(system prompt|prompt del sistema)\b|<\/?(system|instructions?)>/i.test(s);
+}
+
 /** Se queda solo con lo permitido y con forma válida (lo que viene de la IA no se da por bueno). */
 export function sanitizeResearch(raw: unknown): { input: Record<string, unknown>; dudas: string[]; fuentes: string[] } {
   const o = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
@@ -210,8 +215,9 @@ export function sanitizeResearch(raw: unknown): { input: Record<string, unknown>
       });
       if (list.length) input.activos = list;
     } else {
-      const s = str(v, 4000);
-      if (s) input[k] = s;
+      // Textos cortos (lo que entra en la ficha lo leen después otros agentes): sin aspecto de órdenes a una IA.
+      const s = str(v, k === 'notas' ? 1500 : 1200);
+      if (s && !looksLikeInstruction(s)) input[k] = s;
     }
   }
   const list = (v: unknown, n: number) => (Array.isArray(v) ? v.map((x) => str(x, 400)).filter(Boolean).slice(0, n) : []);

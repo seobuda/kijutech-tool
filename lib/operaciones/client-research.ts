@@ -69,7 +69,10 @@ export function onlyEmpty(raw: Record<string, unknown>, sheet: ClientSheet): Age
       locales.push({ ...l, principal: sheet.locations.length === 0 && locales.length === 0 });
       continue;
     }
-    const keep: NonNullable<AgentClientInput['locales']>[number] = { nombre: ex.name ?? l.nombre };
+    // Se identifica igual que lo hará planClientChange (nombre o dirección): si el local no tiene nombre, va su
+    // dirección actual y el nombre investigado entra como un hueco más.
+    const keep: NonNullable<AgentClientInput['locales']>[number] = filled(ex.name) ? { nombre: ex.name! } : { nombre: l.nombre, direccion: ex.address ?? undefined };
+    let any = !filled(ex.name) && filled(l.nombre);
     const pairs: [keyof typeof l, keyof typeof ex][] = [
       ['direccion', 'address'],
       ['codigo_postal', 'postalCode'],
@@ -79,7 +82,6 @@ export function onlyEmpty(raw: Record<string, unknown>, sheet: ClientSheet): Age
       ['telefono', 'phone'],
       ['horario', 'hours']
     ];
-    let any = false;
     for (const [k, col] of pairs) {
       if (filled(l[k]) && !filled(ex[col])) {
         (keep as Record<string, unknown>)[k] = l[k];
@@ -102,7 +104,9 @@ export function onlyEmpty(raw: Record<string, unknown>, sheet: ClientSheet): Age
     const url = a.url ? normalizeUrl(a.url) : '';
     if (!url) continue;
     const dom = domainOf(url);
-    const exists = sheet.assets.some((x) => x.kind === kind && x.value && (sameUrl(x.value, url) || (!PLATFORM_KINDS.has(kind) && dom && domainOf(x.value) === dom)));
+    // Redes y enlaces de Maps (todos en google.com) solo casan por la misma URL; las webs propias, por dominio.
+    const byUrlOnly = PLATFORM_KINDS.has(kind) || tipo === 'business_profile' || kind === 'otro';
+    const exists = sheet.assets.some((x) => x.kind === kind && x.value && (sameUrl(x.value, url) || (!byUrlOnly && dom && domainOf(x.value) === dom)));
     if (exists || activos.some((x) => x.tipo === kind && x.url && sameUrl(x.url, url))) continue;
     const firstOfKind = !sheet.assets.some((x) => x.kind === kind) && !activos.some((x) => x.tipo === kind);
     activos.push({ tipo: kind, url, nombre: a.nombre, nota: a.nota, principal: firstOfKind });
@@ -180,4 +184,24 @@ export async function researchInput(tenantId: string, clientId: string, jobId: s
   if (!j || j.status !== 'hecho' || !r.input || typeof r.input !== 'object') return { error: 'Esa investigación ya no está disponible.' };
   if (r.visto) return { error: 'Esa investigación ya se aplicó o se descartó.' };
   return { input: onlyEmpty(r.input as Record<string, unknown>, sheet) };
+}
+
+/**
+ * Reserva la investigación para aplicarla (una sola vez aunque se pulse «Aplicar» en dos pestañas): la marca como vista
+ * solo si aún no lo estaba. Si luego falla, releaseResearch la devuelve.
+ */
+export async function claimResearch(tenantId: string, jobId: string, clientId: string): Promise<boolean> {
+  const rows = await db
+    .update(jobs)
+    .set({ result: sql`coalesce(${jobs.result}, '{}'::jsonb) || '{"visto": true}'::jsonb` })
+    .where(and(eq(jobs.id, jobId), eq(jobs.tenantId, tenantId), eq(jobs.kind, RESEARCH_JOB_KIND), eq(jobs.scopeId, clientId), sql`coalesce((${jobs.result}->>'visto')::boolean, false) = false`))
+    .returning({ id: jobs.id });
+  return rows.length > 0;
+}
+
+export async function releaseResearch(tenantId: string, jobId: string, clientId: string): Promise<void> {
+  await db
+    .update(jobs)
+    .set({ result: sql`${jobs.result} - 'visto'` })
+    .where(and(eq(jobs.id, jobId), eq(jobs.tenantId, tenantId), eq(jobs.kind, RESEARCH_JOB_KIND), eq(jobs.scopeId, clientId)));
 }

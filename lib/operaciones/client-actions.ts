@@ -19,7 +19,7 @@ import { getMonthWork, runActivityNow, type MonthWorkItem } from '@/lib/operacio
 import { replaceServices, upsertOpsSettings, type OpsSettingsInput } from '@/lib/operaciones/client-ops';
 import { applyClientPlan, loadTarget, planClientChange, planLines, type AgentClientInput, type PlanLine } from '@/lib/operaciones/client-write';
 import { ClientError } from '@/lib/core/clients';
-import { enqueueResearch, latestResearch, markResearchSeen, onlyEmpty, researchInput } from '@/lib/operaciones/client-research';
+import { claimResearch, enqueueResearch, latestResearch, markResearchSeen, onlyEmpty, releaseResearch, researchInput } from '@/lib/operaciones/client-research';
 import { publicError } from '@/lib/errors';
 
 type Ok<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -341,6 +341,9 @@ export async function startClientResearch(clientId: string): Promise<Ok<{ alread
     const user = await requireManager('edit');
     const target = await loadTarget(user.tenantId, clientId);
     if (!target) return { ok: false, error: 'La ficha no existe' };
+    // Cada investigación cuesta: con una sin revisar, primero se aplica o se descarta.
+    const last = await latestResearch(user.tenantId, clientId);
+    if (last.status === 'lista') return { ok: false, error: 'Hay una investigación sin revisar: aplícala o descártala antes de lanzar otra.' };
     const job = await enqueueResearch(user.tenantId, clientId, user.name || user.email);
     return { ok: true, already: !job.created };
   } catch (e) {
@@ -391,9 +394,15 @@ export async function applyClientResearch(clientId: string, jobId: string): Prom
     if ('error' in r) return { ok: false, error: r.error };
     const res = await planClientChange(user.tenantId, 'editar', r.input, target, { withContract: false, fromWeb: true });
     if ('error' in res) return { ok: false, error: res.error };
-    const applied = await applyClientPlan(user.tenantId, res.plan, user.id);
-    if (!applied.ok) return { ok: false, error: applied.text };
-    await markResearchSeen(user.tenantId, jobId, clientId);
+    if (!(await claimResearch(user.tenantId, jobId, clientId))) return { ok: false, error: 'Esa investigación ya se aplicó o se descartó.' };
+    const applied = await applyClientPlan(user.tenantId, res.plan, user.id).catch(async (e) => {
+      await releaseResearch(user.tenantId, jobId, clientId);
+      throw e;
+    });
+    if (!applied.ok) {
+      await releaseResearch(user.tenantId, jobId, clientId);
+      return { ok: false, error: applied.text };
+    }
     refresh(clientId);
     return { ok: true, problems: applied.problems };
   } catch (e) {
