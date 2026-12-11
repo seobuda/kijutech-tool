@@ -78,7 +78,7 @@ function researchAgent(tenantId: string, instructions: string): AgtAgent {
     kind: 'subagente',
     role: 'Investiga en internet a un cliente de la agencia y propone cómo rellenar su ficha.',
     instructions,
-    tools: ['web_search', 'web_fetch', GOOGLE_TOOL],
+    tools: ['web_search', 'web_fetch', GOOGLE_TOOL, DELIVER_TOOL],
     model: null,
     voice: null,
     monthlyBudgetUsd: null,
@@ -232,6 +232,7 @@ export async function runFichaResearch(tenantId: string, p: FichaResearchPayload
   const instructions = prompt?.system_prompt?.trim() || FICHA_SKILL_SYSTEM;
   const today = new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
   lookups.delete(jobId);
+  delivered.delete(jobId);
   let run: Awaited<ReturnType<typeof runAgent>>;
   try {
     run = await runAgent({
@@ -240,13 +241,19 @@ export async function runFichaResearch(tenantId: string, p: FichaResearchPayload
       // conversationId = el trabajo: así el tope de consultas de ficha es por investigación.
       ctx: { tenantId, agentKey: AGENT_KEY, channel: 'job', conversationId: jobId, actor: { name: p.actor.slice(0, 120), isOwner: false, clickupUserId: null } },
       userText: researchBrief(sheet, today),
-      extraSystem: 'Formato de la respuesta final: SOLO el objeto JSON descrito en tus instrucciones (aquí no se escribe un informe).',
+      extraSystem: `Al terminar, entrega el objeto descrito en tus instrucciones llamando UNA vez a la herramienta ${DELIVER_TOOL} (argumento «propuesta»), no como texto. Aquí no se escribe un informe.`,
       maxTokens: 12_000,
       // Pocas vueltas: cada una puede hacer varias búsquedas y lecturas (topes del motor por petición).
       maxIterations: 8
     });
   } finally {
     lookups.delete(jobId);
+  }
+  const handed = delivered.get(jobId);
+  delivered.delete(jobId);
+  if (handed && typeof handed === 'object') {
+    const { input, dudas, fuentes } = sanitizeResearch(handed);
+    return { input, dudas, fuentes, costUsd: run.costUsd, searches: run.toolCalls.length };
   }
   if (signal?.aborted) return { error: 'La investigación tardó demasiado.', costUsd: run.costUsd };
   if (run.error && !run.text.trim().startsWith('{')) return { error: run.text.slice(0, 300) || 'La IA falló.', costUsd: run.costUsd };
@@ -264,11 +271,34 @@ export async function runFichaResearch(tenantId: string, p: FichaResearchPayload
   return { input, dudas, fuentes, costUsd: run.costUsd, searches: run.toolCalls.length };
 }
 
+// Herramienta de entrega (11 dic 2026, primera prueba real): el JSON escrito como respuesta final pasaba por el retoque
+// de texto del canal «job» (pensado para informes) y llegaba roto. Entregado como argumento de una herramienta llega
+// como datos, sin retoques ni cortes de texto.
+const delivered = new Map<string, unknown>();
+const DELIVER_TOOL = 'ficha_entregar';
+const DELIVER_TOOL_DEF: AgentTool = {
+  name: DELIVER_TOOL,
+  module: 'agentes',
+  title: 'Entregar la propuesta de la ficha',
+  description:
+    'Entrega el resultado de la investigación (las claves descritas en tus instrucciones: sector, descripcion, negocio, ..., locales, activos, dudas, fuentes). Llámala UNA vez al terminar; después responde solo «Entregado».',
+  risk: 'lectura',
+  inputSchema: { type: 'object', properties: { propuesta: { type: 'object', description: 'El objeto con las claves de la ficha' } }, required: ['propuesta'] },
+  // Solo tiene sentido dentro de una investigación (el agente efímero la lleva en su lista; otros no la ven útil).
+  run: async (ctx, input) => {
+    const key = ctx.conversationId;
+    if (!key || ctx.agentKey !== AGENT_KEY) return { ok: false, content: 'Solo se usa dentro de una investigación de ficha.' };
+    const p = input.propuesta && typeof input.propuesta === 'object' ? input.propuesta : input;
+    delivered.set(key, p);
+    return { ok: true, content: 'Recibido. Responde solo «Entregado».' };
+  }
+};
+
 let registered = false;
 export function registerFichaResearch(): void {
   if (registered) return;
   registered = true;
-  registerTools([GOOGLE_TOOL_DEF]);
+  registerTools([GOOGLE_TOOL_DEF, DELIVER_TOOL_DEF]);
   registerJobKind({
     kind: FICHA_RESEARCH_JOB,
     // Hasta 8 vueltas con la IA (120 s cada una como mucho); un solo intento (reintentar cobraría dos veces).
