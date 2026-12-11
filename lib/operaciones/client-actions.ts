@@ -19,6 +19,7 @@ import { getMonthWork, runActivityNow, type MonthWorkItem } from '@/lib/operacio
 import { replaceServices, upsertOpsSettings, type OpsSettingsInput } from '@/lib/operaciones/client-ops';
 import { applyClientPlan, loadTarget, planClientChange, planLines, type AgentClientInput, type PlanLine } from '@/lib/operaciones/client-write';
 import { ClientError } from '@/lib/core/clients';
+import { enqueueResearch, latestResearch, markResearchSeen, onlyEmpty, researchInput } from '@/lib/operaciones/client-research';
 import { publicError } from '@/lib/errors';
 
 type Ok<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -322,6 +323,92 @@ export async function applyClientProposal(input: AgentClientInput, clientId: str
     return { ok: true, id: applied.id, problems: applied.problems };
   } catch (e) {
     return fail(e, 'No se pudo aplicar la propuesta');
+  }
+}
+
+// --- Investigar en internet (11 dic 2026) -----------------------------------------------------------------------------
+// El trabajo lo hace Agentes en la cola; aquí: encolar, ver cómo va y convertir lo investigado en la propuesta de
+// siempre, solo con lo que la ficha no tiene. Se aplica con applyClientProposal (vuelve a validarlo todo).
+
+export type ClientResearchView =
+  | { status: 'ninguna' }
+  | { status: 'en_curso'; since: string }
+  | { status: 'fallida'; jobId: string; error: string }
+  | { status: 'lista'; jobId: string; finishedAt: string; proposal: ClientProposal; dudas: string[]; fuentes: string[]; costUsd: number | null };
+
+export async function startClientResearch(clientId: string): Promise<Ok<{ already: boolean }>> {
+  try {
+    const user = await requireManager('edit');
+    const target = await loadTarget(user.tenantId, clientId);
+    if (!target) return { ok: false, error: 'La ficha no existe' };
+    const job = await enqueueResearch(user.tenantId, clientId, user.name || user.email);
+    return { ok: true, already: !job.created };
+  } catch (e) {
+    return fail(e, 'No se pudo empezar la investigación');
+  }
+}
+
+export async function getClientResearch(clientId: string): Promise<Ok<{ research: ClientResearchView }>> {
+  try {
+    const user = await requireManager('edit');
+    const state = await latestResearch(user.tenantId, clientId);
+    if (state.status === 'ninguna') return { ok: true, research: state };
+    if (state.status === 'en_curso') return { ok: true, research: { status: 'en_curso', since: state.since } };
+    if (state.status === 'fallida') return { ok: true, research: state };
+    const target = await loadTarget(user.tenantId, clientId);
+    if (!target) return { ok: false, error: 'La ficha no existe' };
+    const input = onlyEmpty(state.raw, target.sheet);
+    const levels = await getLevels(user.tenantId);
+    const res = await planClientChange(user.tenantId, 'editar', input, target, { withContract: false, fromWeb: true });
+    if ('error' in res) return { ok: true, research: { status: 'fallida', jobId: state.jobId, error: res.error } };
+    return {
+      ok: true,
+      research: {
+        status: 'lista',
+        jobId: state.jobId,
+        finishedAt: state.finishedAt,
+        proposal: { mode: 'editar', name: res.plan.name, input, lines: planLines(res.plan, levels), warnings: res.plan.warnings },
+        dudas: state.dudas,
+        fuentes: state.fuentes,
+        costUsd: state.costUsd
+      }
+    };
+  } catch (e) {
+    return fail(e, 'No se pudo leer la investigación');
+  }
+}
+
+/**
+ * Aplica la investigación: se relee del trabajo en el servidor (el navegador solo manda su id), se vuelve a quedar con
+ * los huecos de la ficha tal como está AHORA y se valida como cualquier propuesta.
+ */
+export async function applyClientResearch(clientId: string, jobId: string): Promise<Ok<{ problems: string[] }>> {
+  try {
+    const user = await requireManager('edit');
+    const target = await loadTarget(user.tenantId, clientId);
+    if (!target) return { ok: false, error: 'La ficha no existe' };
+    const r = await researchInput(user.tenantId, clientId, jobId, target.sheet);
+    if ('error' in r) return { ok: false, error: r.error };
+    const res = await planClientChange(user.tenantId, 'editar', r.input, target, { withContract: false, fromWeb: true });
+    if ('error' in res) return { ok: false, error: res.error };
+    const applied = await applyClientPlan(user.tenantId, res.plan, user.id);
+    if (!applied.ok) return { ok: false, error: applied.text };
+    await markResearchSeen(user.tenantId, jobId, clientId);
+    refresh(clientId);
+    return { ok: true, problems: applied.problems };
+  } catch (e) {
+    return fail(e, 'No se pudo aplicar la investigación');
+  }
+}
+
+/** Aplicada o descartada: deja de mostrarse en la ficha. */
+export async function closeClientResearch(clientId: string, jobId: string): Promise<Ok> {
+  try {
+    const user = await requireManager('edit');
+    await markResearchSeen(user.tenantId, jobId, clientId);
+    return { ok: true };
+  } catch (e) {
+    return fail(e, 'No se pudo cerrar la investigación');
   }
 }
 

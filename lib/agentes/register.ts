@@ -14,6 +14,7 @@ import { handleInbound } from '@/lib/agentes/inbound';
 import { createJob, encargarAgente, estadoTrabajos, runAgentJobs } from '@/lib/agentes/jobs';
 import { ensureDefaultAgents } from '@/lib/agentes/store';
 import { AGENT_CHAT, registerAgentChatJobs } from '@/lib/agentes/chat';
+import { registerFichaResearch } from '@/lib/agentes/ficha-research';
 import { registerTeamCapabilities } from '@/lib/agentes/team';
 import { registerLearning } from '@/lib/agentes/learning/register';
 import { registerGoals } from '@/lib/agentes/goals/register';
@@ -288,6 +289,8 @@ export function registerAgentesCapabilities(): void {
   // Un módulo (SEO: el Jefe SEO en Plan de servicio) conversa con un agente desde su pantalla sin importar este módulo.
   setAgentChat(AGENT_CHAT);
   registerAgentChatJobs();
+  // «Investigar en internet» de la ficha del cliente (11 dic 2026): trabajo en cola que Operaciones encola por su nombre.
+  registerFichaResearch();
   // El núcleo (registro de errores) encarga diagnósticos al Técnico de mantenimiento sin importar este módulo.
   setAgentJobCreator(async (r) => {
     // Los agentes por defecto (el Técnico de mantenimiento entre ellos) se crean al primer uso: asegurarlos antes.

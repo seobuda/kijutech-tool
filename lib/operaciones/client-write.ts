@@ -56,6 +56,7 @@ import {
 import { getLevels, getServices, listClients, normText, type ClientWithServices, type LevelRow } from '@/lib/operaciones/clients';
 import { changeServices, upsertOpsSettings } from '@/lib/operaciones/client-ops';
 import { getStructure } from '@/lib/operaciones/structure';
+import { businessTypeLabel, isBusinessType } from '@/lib/core/business-types';
 import { escapeHtml } from '@/lib/operaciones/telegram';
 
 export { MEMORY_KINDS };
@@ -67,6 +68,8 @@ export type AgentClientInput = {
   alias?: string[];
   estado?: string;
   sector?: string;
+  /** Tipo de negocio para Google (schema.org, lista fija de lib/core/business-types.ts). */
+  tipo_negocio?: string;
   descripcion?: string;
   razon_social?: string;
   cif?: string;
@@ -121,6 +124,13 @@ export type ClientPlan = {
 const s = (v: unknown, max = 8000) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const nn = (v: string) => normText(v).replace(/[^a-z0-9 ]/g, '').trim();
 const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+/** Tipos cuyo enlace es de una plataforma compartida (no del cliente): se comparan por URL, no por dominio. */
+export const PLATFORM_KINDS = new Set<string>(['business_profile', 'instagram', 'meta', 'tiktok', 'linkedin', 'youtube', 'google_ads', 'search_console', 'analytics']);
+/** Misma URL sin fijarse en http/https, www ni la barra final. */
+export function sameUrl(a: string, b: string): boolean {
+  const k = (u: string) => u.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/+$/, '');
+  return k(a) === k(b);
+}
 
 const PROFILE_KEYS: [keyof AgentClientInput, keyof ClientProfileInput, string][] = [
   ['sector', 'sector', 'Sector'],
@@ -149,7 +159,14 @@ export async function planClientChange(
   mode: 'crear' | 'editar',
   input: AgentClientInput,
   target: { sheet: ClientSheet; ops: ClientWithServices | null } | null,
-  opts: { withContract?: boolean } = {}
+  opts: {
+    withContract?: boolean;
+    /**
+     * Propuesta que viene de leer webs de fuera («Investigar en internet», 11 dic 2026): las webs nuevas NO reconocen
+     * correos (una web manipulada podría hacer pasar el dominio de otro por el del cliente) y no se vincula ClickUp solo.
+     */
+    fromWeb?: boolean;
+  } = {}
 ): Promise<{ plan: ClientPlan } | { error: string }> {
   if (hasSecret(JSON.stringify(input))) return { error: 'En la ficha no se guardan contraseñas ni claves: quítalas y vuelve a intentarlo.' };
   const [levels, services, structure, all] = await Promise.all([getLevels(tenantId), getServices(tenantId), getStructure(tenantId), listClients(tenantId)]);
@@ -190,6 +207,11 @@ export async function planClientChange(
     if (v !== ((cur?.[col as keyof typeof cur] as string | null) ?? '')) (profile as Record<string, unknown>)[col] = v;
   }
 
+  // Tipo de negocio (lista fija de schema.org): uno que no esté en la lista no se pone.
+  const bt = s(input.tipo_negocio, 60);
+  if (bt && isBusinessType(bt) && bt !== (cur?.businessType ?? '')) profile.businessType = bt;
+  else if (bt && !isBusinessType(bt)) warnings.push(`Tipo de negocio «${bt}» no reconocido: no lo pongo.`);
+
   // Contrato (solo si quien propone puede verlo).
   const hasContract = ['contrato_servicios', 'cuota_mensual', 'contrato_inicio', 'contrato_renovacion'].some((k) => input[k as keyof AgentClientInput] !== undefined && input[k as keyof AgentClientInput] !== '' && input[k as keyof AgentClientInput] !== null);
   if (hasContract && !opts.withContract) warnings.push('Los datos del contrato solo los puede poner un administrador: no los incluyo.');
@@ -212,7 +234,7 @@ export async function planClientChange(
     else if (!lv) warnings.push(`No reconozco el nivel «${lvlText}»: lo dejo como está.`);
   }
   if (typeof input.horas_mes === 'number' && input.horas_mes > 0 && input.horas_mes <= 1000) ops.monthlyHours = input.horas_mes;
-  if (!target?.ops?.clickupOptionId) {
+  if (!target?.ops?.clickupOptionId && !opts.fromWeb) {
     const names = new Set([name || cur?.name || '', ...(profile.aliases ?? curAliases)].map(nn).filter(Boolean));
     const linked = new Set(all.map((c) => c.clickupOptionId).filter(Boolean));
     const opt = Object.values(structure.clientFields).flatMap((f) => f.options).find((o) => names.has(nn(o.label)) && !linked.has(o.id));
@@ -317,7 +339,10 @@ export async function planClientChange(
     const label = s(a.nombre, 255);
     if (!url && !label) continue;
     const dom = domainOf(url);
-    const ex = sheet?.assets.find((x) => x.kind === k && ((url && x.value && (x.value === url || (dom && domainOf(x.value) === dom))) || (!url && label && x.label && nn(x.label) === nn(label))));
+    // En una plataforma (Google Maps, Instagram, Facebook…) el dominio es el de la plataforma: dos fichas o perfiles
+    // distintos comparten dominio, así que ahí solo vale la misma URL (11 dic 2026: dos locales se pisaban la ficha).
+    const byDomain = !PLATFORM_KINDS.has(k);
+    const ex = sheet?.assets.find((x) => x.kind === k && ((url && x.value && (sameUrl(x.value, url) || (byDomain && dom && domainOf(x.value) === dom))) || (!url && label && x.label && nn(x.label) === nn(label))));
     if (assets.some((x) => x.kind === k && x.value === url && url)) continue;
     const item: AssetInput = { id: ex?.id ?? null, kind: k };
     if (url && url !== ex?.value) item.value = url;
@@ -327,7 +352,7 @@ export async function planClientChange(
     if (s(a.donde_accesos) && s(a.donde_accesos) !== ex?.accessNotes) item.accessNotes = s(a.donde_accesos, 1000);
     if (s(a.nota) && s(a.nota) !== ex?.notes) item.notes = s(a.nota, 2000);
     if (a.principal === true && !ex?.isPrimary) item.isPrimary = true;
-    if ((k === 'web' || k === 'dominio') && !ex?.emailDomain) {
+    if ((k === 'web' || k === 'dominio') && !ex?.emailDomain && !opts.fromWeb) {
       const rd = recognizableDomain(url);
       const owner = rd ? taken.get(rd) : undefined;
       if (rd && (!owner || owner === sheet?.client.id)) {
@@ -335,6 +360,8 @@ export async function planClientChange(
         taken.set(rd, sheet?.client.id ?? 'nuevo');
       } else if (rd && owner) warnings.push(`Los correos de ${rd} ya son de otro cliente: esta ficha no los reconocerá.`);
     }
+    if ((k === 'web' || k === 'dominio') && !ex && opts.fromWeb && !warnings.some((w) => w.startsWith('Las webs nuevas')))
+      warnings.push('Las webs nuevas no reconocen correos por esta vía: si es su dominio, márcalo en «Webs y cuentas».');
     if (Object.keys(item).length > 2 || !ex) assets.push({ ...item, label: `${ASSET_KIND_LABEL[k]}${label ? ` «${label}»` : ''}${url ? ` ${url}` : ''}` });
   }
 
@@ -410,6 +437,7 @@ export function planLines(plan: ClientPlan, levels: LevelRow[]): PlanLine[] {
   if (p.name && plan.mode === 'editar') out.push({ section: 'Empresa', label: 'Nombre', value: p.name, kind: 'change' });
   if (p.status) out.push({ section: 'Empresa', label: 'Estado', value: STATUS_LABEL[p.status as ClientStatus] ?? p.status, kind: 'change' });
   if (p.aliases) out.push({ section: 'Empresa', label: 'También se le llama', value: p.aliases.join(', ') });
+  if (p.businessType) out.push({ section: 'Empresa', label: 'Tipo de negocio', value: businessTypeLabel(p.businessType), kind: plan.mode === 'editar' ? 'change' : 'add' });
   for (const [, col, label] of PROFILE_KEYS) {
     const v = (p as Record<string, string | undefined>)[col];
     if (v !== undefined) out.push({ section: 'Empresa', label, value: v || '(vacío)', kind: plan.mode === 'editar' ? 'change' : 'add' });

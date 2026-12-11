@@ -114,6 +114,19 @@ export const CLIENTES_PROCESS_MAP: ProcessStep[] = [
     tables: ['clients', 'client_contacts', 'client_locations', 'client_assets', 'client_competitors', 'client_memory', 'ops_clients', 'ops_client_services']
   },
   {
+    id: 'cli-investigar',
+    lane: 'Completar la ficha',
+    name: 'Investigar en internet (habilidad)',
+    description: 'Botón «Investigar en internet» de la ficha: una IA busca al cliente en Google, en su ficha de Google (DataForSEO) y en su web (aviso legal, contacto, redes) y propone SOLO lo que la ficha no tiene, con la misma vista previa que «Rellenar con IA». Lo escrito por una persona no se toca. Diseño: docs/DISENO-INVESTIGAR-FICHA.md.',
+    status: 'built',
+    file: 'lib/agentes/ficha-research.ts',
+    when: 'Al pulsar «Investigar en internet» en la ficha de un cliente. Va a la cola de trabajos (agt.ficha_investigar, 1 intento, hasta 15 min) y la pantalla consulta cada 5 s.',
+    ai: 'Un agente efímero (no está en el organigrama) con búsqueda y lectura web y la ficha de Google, guiado por el procedimiento agt_ficha_investigar (en código hasta que se siembre en IA → Prompts). Devuelve un JSON con los textos de empresa, datos legales, locales, webs y redes, dudas y fuentes.',
+    code: 'Lista blanca de claves (nunca nombre, estado, contactos, servicios, contrato, memoria ni «quitar»), solo URLs http(s) y tipos de web o redes (nunca Search Console, Analytics ni Google Ads; el enlace de Maps se guarda como «Otro»). Operaciones se queda con los huecos (textos vacíos; en un local existente solo sus campos vacíos; las notas se añaden), no reconoce correos por las webs nuevas ni vincula ClickUp, y al «Aplicar» relee el resultado en el servidor y vuelve a validarlo. Tope de 6 consultas a la ficha de Google por investigación. El trabajo y su resultado quedan en la tabla jobs; el coste (IA, búsquedas y DataForSEO) en ai_jobs como agt_ficha_investigar.',
+    prompts: ['agt_ficha_investigar'],
+    tables: ['clients', 'client_locations', 'client_assets']
+  },
+  {
     id: 'cli-preguntas-banco',
     lane: 'Preguntas al cliente',
     name: 'Banco de preguntas por servicio',
