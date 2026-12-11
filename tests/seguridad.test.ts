@@ -5,7 +5,7 @@ import { db } from '@/lib/db/drizzle';
 import { clientContacts, clientMemory, clients, opsInboundEmails, projects, users } from '@/lib/db/schema';
 import { cleanupFixtures, createFixtures, emailFor, FIXTURE_PASSWORD, loginAs, PREFIX, type Fixtures } from './fixtures';
 
-import { aiProposeClient, applyClientProposal, saveClientOps } from '@/lib/operaciones/client-actions';
+import { aiProposeClient, applyClientProposal, applyClientResearch, closeClientResearch, getClientResearch, saveClientOps, startClientResearch } from '@/lib/operaciones/client-actions';
 import { decideSaludFindingAction, startSaludAuditAction, saveSeoBusinessTypeAction } from '@/lib/seo/salud-actions';
 import { applyFactToFichaAction, collectDossierAction, decideDossierFactAction, savePersonaFactAction } from '@/lib/seo/expediente-actions';
 import {
@@ -439,6 +439,10 @@ const ACCIONES_EDITOR: [string, () => unknown][] = [
   ['saveClientOps (fichas)', () => saveClientOps(ZERO, { clickupOptionId: '', usualSpaceId: '', usualListIds: [], level: 'x', deliveryDays: null, inactivityDays: null, planningDays: null, alertsEnabled: true, monthlyHours: null, workDays: [], services: [] })],
   ['aiProposeClient (fichas)', () => aiProposeClient('', null)],
   ['applyClientProposal (fichas)', () => applyClientProposal({}, ZERO)],
+  ['startClientResearch (fichas: investigar en internet)', () => startClientResearch(ZERO)],
+  ['getClientResearch (fichas: ver la investigación)', () => getClientResearch(ZERO)],
+  ['applyClientResearch (fichas: aplicar la investigación)', () => applyClientResearch(ZERO, ZERO)],
+  ['closeClientResearch (fichas: descartar la investigación)', () => closeClientResearch(ZERO, ZERO)],
   ['saveContactAction (contactos)', () => saveContactAction(ZERO, { name: 'x' })],
   ['setContactSubscriptionsAction (qué recibe un contacto)', () => setContactSubscriptionsAction(ZERO, ZERO, ['informes'])],
   ['saveLocationAction (locales)', () => saveLocationAction(ZERO, { name: 'x' })],

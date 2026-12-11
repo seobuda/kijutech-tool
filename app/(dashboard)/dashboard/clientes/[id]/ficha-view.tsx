@@ -143,7 +143,8 @@ export function FichaView({ data }: { data: FichaData }) {
   const tabParam = params.get('tab');
   const tab: TabKey = TABS.some((t) => t.key === tabParam) ? (tabParam as TabKey) : 'resumen';
   const go = (t: TabKey) => router.replace(`${pathname}${t === 'resumen' ? '' : `?tab=${t}`}`, { scroll: false });
-  const [showAi, setShowAi] = useState(false);
+  // false = cerrado; 'texto' = «Rellenar con IA»; 'web' = abierto lanzando «Investigar en internet».
+  const [showAi, setShowAi] = useState<false | 'texto' | 'web'>(false);
   const [askBaja, setAskBaja] = useState(false);
   const [reason, setReason] = useState('');
   const [askDelete, setAskDelete] = useState(false);
@@ -196,7 +197,11 @@ export function FichaView({ data }: { data: FichaData }) {
               ))}
             </select>
           </label>
-          <Button size="sm" variant="outline" className="border-brand/40 text-brand hover:bg-brand-soft hover:text-brand" onClick={() => setShowAi((v) => !v)} aria-expanded={showAi}>
+          <Button size="sm" variant="outline" className="border-brand/40 text-brand hover:bg-brand-soft hover:text-brand" onClick={() => setShowAi((v) => (v === 'web' ? false : 'web'))} aria-expanded={showAi === 'web'} title="Busca al cliente en Google, su ficha de Google y su web, y propone lo que falta">
+            <Globe aria-hidden />
+            Investigar en internet
+          </Button>
+          <Button size="sm" variant="outline" className="border-brand/40 text-brand hover:bg-brand-soft hover:text-brand" onClick={() => setShowAi((v) => (v === 'texto' ? false : 'texto'))} aria-expanded={showAi === 'texto'}>
             <Sparkles aria-hidden />
             Rellenar con IA
           </Button>
@@ -272,7 +277,7 @@ export function FichaView({ data }: { data: FichaData }) {
         </div>
       )}
 
-      {showAi && <AiFill clientId={c.id} onClose={() => setShowAi(false)} />}
+      {showAi && <AiFill key={showAi} clientId={c.id} research={showAi === 'web'} onClose={() => setShowAi(false)} />}
 
       {/* Pestañas */}
       <div role="tablist" aria-label="Secciones de la ficha" className="-mx-1 flex gap-1 overflow-x-auto border-b px-1">
@@ -455,7 +460,7 @@ function Resumen({ data, go }: { data: FichaData; go: (t: TabKey) => void }) {
               ))}
             </ul>
           )}
-          {missing.length > 0 && <p className="mt-3 text-xs text-muted-foreground">Consejo: pulsa «Rellenar con IA» y cuéntaselo en un audio; o pídeselo al Operations manager por Telegram.</p>}
+          {missing.length > 0 && <p className="mt-3 text-xs text-muted-foreground">Consejo: pulsa «Investigar en internet» para que la IA busque su web y su ficha de Google, o «Rellenar con IA» y cuéntaselo en un audio.</p>}
         </Card>
         <Card title="Operaciones" onEdit={() => go('operaciones')}>
           <div className="space-y-2 text-sm">
