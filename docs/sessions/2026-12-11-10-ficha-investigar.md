@@ -1,7 +1,7 @@
 # Fichas de las cuentas de Ads y habilidad «Investigar en internet»
 **Fecha:** 2026-12-11  
 **Rama:** feature/ficha-investigar  
-**Commit:** COMMIT_PENDIENTE
+**Commit:** 8ba49c7
 
 ## Qué se construyó
 
