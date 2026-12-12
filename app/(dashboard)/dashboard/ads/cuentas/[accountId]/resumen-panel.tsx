@@ -550,7 +550,7 @@ export function PmaxChannelsCard({ x, accountId, currency, per, className }: { x
             <Note>
               {/* Ningún código de Google en crudo (tanda 2): se suman como «Otras redes»; el código queda en data-red. */}
               <span data-red={c.unknown.map((u) => u.network).join(',')}>
-                Otras redes: {money(c.unknown.reduce((x, u) => x + u.cost, 0), currency)} · {formatMetric('decimal', c.unknown.reduce((x, u) => x + u.conversions, 0))} conv.
+                Otras redes: {money(c.unknown.reduce((s, u) => s + u.cost, 0), currency)} · {formatMetric('decimal', c.unknown.reduce((s, u) => s + u.conversions, 0))} conv.
               </span>
             </Note>
           )}

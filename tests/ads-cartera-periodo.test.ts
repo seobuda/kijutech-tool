@@ -387,7 +387,7 @@ describe('Ads · Cartera · tabla con las cifras del periodo (pintado)', () => {
 
   it('si no se pudieron leer las cifras del periodo, lo dice, no pinta totales y el estado de hoy sigue', () => {
     const html = render({ periods: null });
-    expect(html).toContain('No se han podido leer las cifras del periodo');
+    expect(html).toContain('No se pudieron leer las cifras del periodo.');
     expect(html).not.toContain('<tfoot>');
     expect(html).toContain('Cuenta B');
     expect(html).toContain('1 urgente');
@@ -456,7 +456,9 @@ describe('Ads · Hoy · franja de arriba (pintado)', () => {
     expect(html).toContain('Puntuar');
     expect(html).toContain('Solo lectura: no puedes responder hallazgos.');
     expect(html.match(/<li/g)?.length ?? 0).toBeGreaterThanOrEqual(3); // un asunto por elemento (tanda 2)
-    expect(html).toContain('2 de 3 cuentas comprobadas');
+    // Tanda 2: con tarjetas, la cifra grande dice «2 de 3» y el plegado ya no la repite.
+    expect(html).toContain('2 de 3');
+    expect(html).toContain('evaluado hoy');
     expect(html).toContain('ver cuáles no');
     expect(html).toContain('Métricas atrasada');
     expect(html).toContain('Reglas que no se pudieron comprobar (1 cuenta)');
@@ -531,7 +533,7 @@ describe('Ads · Cartera y Hoy · las páginas y la carga (código fuente)', () 
     expect(views).toMatch(/portfolioView\(tenantId, now, undefined, base\)\.catch\(/);
     expect(views).toMatch(/carteraPeriod\(tenantId, carteraPeriodOf\(\{ p: '7' \}, now\)[\s\S]*?\.catch\(/);
     // Lo de siempre sigue: las cuatro vistas, «Solo lo mío», la bandeja y el glosario.
-    for (const piece of ['<ViewTabs tabs={tabs} active={vista} label="Vistas de Hoy" />', 'Solo lo mío', '<BandejaIndex', 'Palabras de esta pantalla']) expect(page).toContain(piece);
+    for (const piece of ['<ViewTabs tabs={tabs} active={vista} label="Vistas de Hoy" />', 'Solo lo mío', '<BandejaAvance', 'Palabras de esta pantalla']) expect(page).toContain(piece);
   });
 
   it('la carga es de servidor, filtra por tenant en las dos consultas, agrupa (no va cuenta a cuenta) y no llama a Google ni a la IA', () => {

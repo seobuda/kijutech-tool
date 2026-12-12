@@ -46,7 +46,7 @@ describe('U6: Hoy en treinta segundos', () => {
     expect(blind.text).toBe('Sin hallazgos en las 20 cuentas comprobadas; 5 no se pudieron comprobar.');
     const notEval = todayHeadline(empty, { checked: 25, total: 25, evaluated: false });
     expect(notEval.tone).toBe('warning');
-    expect(notEval.text).toMatch(/aún no se han evaluado/);
+    expect(notEval.text).toMatch(/aún sin evaluar/);
     expect(todayHeadline(empty, { checked: 0, total: 3, evaluated: true }).tone).toBe('warning');
     expect(todayHeadline(empty, { checked: 25, total: 25, evaluated: true }).tone).toBe('success');
     expect(todayHeadline(todayCounts(view({ decisions: 1 }), 0), { checked: 2, total: 3, evaluated: true }).text).toMatch(/^Nada urgente en las 2 cuentas comprobadas/);

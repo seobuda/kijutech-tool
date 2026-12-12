@@ -29,7 +29,7 @@ export type HealthInput = {
   cpl30: number | null;
   conv30: number;
   target: { value: number; kind: 'acordado' | 'provisional' | 'linea_base' } | null;
-  /** Bloque 2 (3 dic): cuenta simulada (cifras inventadas): se dice siempre, también cuando sale «Bien». */
+  /** Bloque 2 (3 dic): cuenta simulada (cifras inventadas). Desde la tanda 2 lo dice solo su etiqueta («Bien (simulada)»). */
   simulated?: boolean;
 };
 export type Health = { level: HealthLevel; label: string; tone: Tone; reasons: string[] };
