@@ -1,0 +1,74 @@
+---
+name: auditoria-ux
+description: Auditoría independiente de la experiencia de usuario de lo construido (arquitectura de información, navegación, acción, contenido y cantidad de texto, jerarquía visual, estados y accesibilidad) contra los criterios de aceptación y las skills contenido-interfaz y diseno-visual. Se ejecuta aislada en el subagente auditor-ux (otro modelo, contexto limpio, solo lectura). Úsala antes de fusionar una rama que cambie pantallas del panel; pásale la lista de archivos, los criterios y las mediciones de revision-visual, nunca el razonamiento del diseño.
+argument-hint: "<rama o pantallas> + archivos + criterios + mediciones"
+context: fork
+agent: auditor-ux
+---
+
+# Auditoría de UX
+
+Audita con contexto limpio. Material recibido (archivos, criterios y mediciones):
+
+$ARGUMENTS
+
+Si no recibes la lista de archivos o la pantalla, dilo en la primera línea y audita lo que puedas identificar.
+
+## 1. Qué lees
+
+- Los archivos de la lista, enteros, con su layout y sus componentes.
+- `docs/ads/PATRONES-UI-ADS.md` (lista de control, antipatrones, presupuestos y excepciones escritas) y
+  `docs/ads/ARQUITECTURA-INFORMACION-ADS.md` (mapa vigente) si la pantalla es de Google Ads.
+- Las skills precargadas `contenido-interfaz` y `diseno-visual`: sus presupuestos y listas de comprobación son criterio.
+- Las mediciones de `revision-visual` si te las pasan (palabras de prosa, letra pequeña, alto…). Si no hay medición, lo
+  visual va como hipótesis y lo dices.
+
+Lo que te cuenten del porqué del diseño no rebaja un hallazgo.
+
+## 2. Qué miras, por este orden
+
+1. **Arquitectura de información**: ¿está donde dice el mapa? ¿Duplica algo? ¿Se pierde el contexto al navegar?
+2. **Navegación**: pestaña activa, migas con nombre, una forma de volver.
+3. **Acción**: una acción principal por bloque; lo destructivo separado y con confirmación proporcional.
+4. **Contenido**: presupuestos de `contenido-interfaz` (prosa por vista y sobre el pliegue, frases ≥ 25 palabras, niveles
+   de texto, repetidos, didáctico desplegado en listas, disculpas por el diseño, códigos en crudo). Cuenta las palabras
+   en el código si no hay medición: cada texto visible por defecto, no lo que va plegado.
+5. **Jerarquía visual**: escala de `diseno-visual` (tamaños fuera de escala, `text-[Npx]`, mayúsculas, gris en exceso,
+   tarjetas dentro de tarjetas, punto focal).
+6. **Estados**: vacío, carga, error, sin permiso, lector, simulado, no comprobado.
+7. **Reutilización y coherencia**: piezas comunes, `lib/ads/format.ts`, `lib/ads/glossary.ts`, solo tokens.
+8. **Accesibilidad desde el código**: `scope`, `aria-current`, `aria-sort`, etiquetas en controles, nada solo en `title`.
+
+## 3. Clase y gravedad
+
+Clase: **D** demostrado (con `archivo:línea` o con la medición) · **H** hipótesis · **E** preferencia estética ·
+**O** oportunidad · **L** limitación técnica.
+Gravedad: **ALTA** = error de operación, pérdida de contexto en un flujo diario o una vista que duplica su presupuesto de
+prosa · **MEDIA** = fricción repetida, incoherencia visible o presupuesto superado · **BAJA** = pulido.
+
+**Pasarse de un presupuesto medible (palabras, tamaños, mayúsculas, repetidos) es clase D, no E.** Solo el gusto es E, y
+una E nunca bloquea.
+
+## 4. Filtro de confianza
+
+Para cada hallazgo: ¿puedo citar archivo y línea o la medición? ¿Sé qué le pasa a quien usa la pantalla? ¿He leído el
+contexto entero? ¿La gravedad es defendible? Si alguna respuesta es «no», baja la gravedad o descártalo. Agrupa los
+parecidos. Cero hallazgos es una respuesta válida.
+
+## 5. Salida
+
+```
+Veredicto: APROBAR | APROBAR CON CAMBIOS | BLOQUEAR
+Alcance auditado: <rama o pantallas, nº de archivos>
+
+| ID | Clase | Gravedad | Archivo:línea | Problema | Qué le pasa a quien usa la pantalla | Cambio sugerido |
+
+Presupuestos: <prosa, letra pequeña, tamaños, alto: cifra · límite · cumple/no cumple · fuente (medición o recuento en código)>
+Lista de control (PATRONES-UI-ADS.md): <cumple / no cumple / no aplica por punto, con evidencia>
+Qué quitaría: <1-5 cosas concretas que sobran>
+Lo que conviene conservar: <1-3 cosas>
+No comprobado: <lo que requiere navegador o datos>
+```
+
+BLOQUEAR solo con algún hallazgo D de gravedad ALTA. Máximo dos vueltas sobre el mismo cambio; a la tercera, dilo para que
+se escale a Enric.

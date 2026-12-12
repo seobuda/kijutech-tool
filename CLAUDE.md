@@ -265,16 +265,27 @@ tenga que pedirlo explícitamente:
 a continuación, falta un botón o un mensaje. Añadirlo es parte del trabajo,
 no un extra que Enric tiene que pedir.
 
-### Arquitecto de producto y auditor de UX (Google Ads, desde el 1 dic 2026)
+### Skills de diseño: producto, contenido, visual, revisión y auditoría (desde el 12 dic 2026)
 
-En las pantallas de Google Ads, la Regla de UX mínima se completa con un **paso previo de inventario** (qué existe ya para
-esa necesidad) y una revisión independiente después. Antes de un cambio medio o mayor de pantalla, pestaña, sección,
-tabla o navegación en Ads se usa la skill `/arquitecto-producto` (`planificar`, `diseñar`); en los cambios mayores, el
-agente `arquitecto-producto` (Fable, solo lectura) revisa el diseño antes de construir. Al terminar, el agente
-`auditor-ux` (Opus, solo lectura) audita lo construido. Dónde va cada cosa y cómo se construye:
-`docs/ads/ARQUITECTURA-INFORMACION-ADS.md` y `docs/ads/PATRONES-UI-ADS.md`; la regla `.claude/rules/ads-ui.md` lo recuerda
-al tocar esos archivos. Es orientación: lo objetivo lo imponen las pruebas `tests/ads-ux-*.test.ts`. Como mucho dos
-vueltas entre auditor y ejecutor; a la tercera, se presenta la discrepancia a Enric.
+La Regla de UX mínima se completa con cinco skills de `.claude/skills/` (son procedimientos, no agentes, como recomienda
+Anthropic; solo la auditoría corre en un subagente aislado para ser independiente):
+
+- `/arquitecto-producto` (`planificar`, `diseñar`, `auditar`): inventario de lo que ya existe, **qué se quita**, dónde va,
+  punto focal, presupuesto de atención y criterios. En cambios mayores de Ads, el agente `arquitecto-producto` (Fable)
+  revisa el diseño antes de construir.
+- `contenido-interfaz`: cuánto texto y dónde. **La lectora es experta en PPC** (Eury); ≤ 150 palabras de prosa por vista,
+  ≤ 60 sobre el pliegue, ninguna frase de 25 o más; lo didáctico plegado; la honestidad del dato con estados visuales.
+- `diseno-visual`: escala tipográfica y de espaciado con valores, color con significado, anatomía de piezas, gráficas.
+- `revision-visual`: capturas y medición con script en navegador real, prueba de desenfoque y de los 5 segundos. Un cambio
+  medio o mayor de pantalla no se cierra con «sin validar»: o se mira, o se declara qué no se vio y por qué.
+- `auditoria-ux`: auditoría independiente en el subagente `auditor-ux` (Fable, solo lectura, contexto limpio). Pasarse
+  de un presupuesto medible es un hallazgo objetivo, no estética.
+
+Origen: Eury y Enric vieron Google Ads «agobiante, demasiado texto» (12 dic 2026); investigación y decisiones en
+`docs/diseno/INVESTIGACION-SKILLS-DISENO-2026-12-12.md`. Dónde va cada cosa y cómo se construye en Ads:
+`docs/ads/ARQUITECTURA-INFORMACION-ADS.md` y `docs/ads/PATRONES-UI-ADS.md`; la regla `.claude/rules/ads-ui.md` lo recuerda.
+Lo objetivo lo imponen las pruebas `tests/ads-ux-*.test.ts`. Como mucho dos vueltas entre auditor y ejecutor; a la
+tercera, se presenta la discrepancia a Enric.
 
 ## Directiva de optimización de IA
 
