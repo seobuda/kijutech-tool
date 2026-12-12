@@ -288,6 +288,9 @@ async function setupAccount(a: Acct) {
   ]);
   [a.ownerMember] = await db.select().from(opsTelegramMembers).where(and(eq(opsTelegramMembers.tenantId, a.T), eq(opsTelegramMembers.clickupUserId, OWNER.id)));
   if (a.agency) await db.insert(opsAutomations).values(Object.entries(SWITCHES).map(([key, config]) => ({ tenantId: a.T, key, enabled: true, config })));
+  // Programaciones del aprendizaje sembradas DESACTIVADAS (13 dic): el primer rechazo con motivo las da de alta con
+  // ensureScheduleIfMissing (no reactiva lo que ya existe); así el trabajador de la app en marcha nunca las ve vencidas.
+  await db.insert(jobSchedules).values(['agt.aprender', 'agt.curador', 'agt.consolidar'].map((processKey) => ({ tenantId: a.T, processKey, scopeType: 'cuenta', scopeId: a.T, everyMinutes: 1440, enabled: false })));
   invalidateAutomations(a.T);
   // Clientes y proyectos: dos proyectos propios y uno de cliente.
   const [own] = await db.insert(clients).values({ tenantId: a.T, name: 'Kijutech (propio)' }).returning();
@@ -550,7 +553,10 @@ async function workday(a: Acct, day: number) {
     setNow(at(day, 10, 30));
     const m = await createClientMessage({ tenantId: a.T, clientId: a.fisio, kind: 'avisos', subject: `Aviso ${day}`, body: 'Texto del aviso redactado por el agente.', author: { kind: 'agente', name: 'Agente principal', agentKey: AGENT } });
     expect(m.ok && m.status).toBe('pendiente_aprobacion');
-    if (m.ok && day === 4) await approveClientMessage(a.T, m.id, OWNER.name);
+    if (m.ok && day === 4) {
+      await approveClientMessage(a.T, m.id, OWNER.name);
+      await quarantine(a); // el envío aprobado queda en la cola: fuera del alcance del trabajador de la app en marcha
+    }
     if (m.ok && day === 8) await rejectClientMessage(a.T, m.id, OWNER.name, 'No toca');
   }
   // Entregables del día para el juez.

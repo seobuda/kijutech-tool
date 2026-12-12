@@ -24,6 +24,11 @@ todo apagado que recibe los mismos sucesos. Sin IA real, sin ClickUp, sin Telegr
   prueba «sella» con la hora simulada las filas de la cuenta posteriores al mes simulado (`stamp()`, en
   `ops_agent_actions`, `ops_approval_assignments`, `ops_approval_policies`, `agt_corrections`, `agt_skills`,
   `agt_memories`). No toca el código de producción.
+- **Aislada de la app en marcha (13 dic).** El trabajador de la cola de la app (`claimNextJob`) reclama trabajos de
+  cualquier cuenta, y su planificador recorre todas las cuentas. Con `kijutech_app` arrancado movían las cuentas simuladas
+  con la fecha real, y la prueba fallaba 2 de cada 3 veces. Por eso las cuentas van con `receive_mode = 'simulado'`, que el
+  planificador se salta. Además, `quarantine()` aplaza sus trabajos pendientes y desactiva sus programaciones tras cada
+  suceso: la simulación nunca ejecuta la cola.
 - **Interruptores reales.** En la cuenta simulada se insertan filas reales de `ops_automations` con los 8 interruptores
   encendidos. Así se usa el lector de interruptores de Operaciones de verdad (`wireApp()`), no uno interceptado.
 - **Telegram.** La cuenta tiene un token cifrado con el prefijo centinela `SIM:`: todo aviso al equipo va al simulador de

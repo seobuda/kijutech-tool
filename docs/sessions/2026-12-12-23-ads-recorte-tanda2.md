@@ -55,6 +55,20 @@ Ninguna.
 - Revisor de código (Fable): 4 aserciones antiguas que habrían fallado, arregladas, y dos detalles. Auditoría de UX (Fable,
   primera vuelta): «aprobar con cambios», sin hallazgos altos; arreglados los cinco medios (U1-U5), U6, U7, U14, U15 y U17.
 
+### Arreglo de la prueba de la simulación de un mes (13 dic, rama `fix/simulacion-mes-reloj`)
+El despliegue de la tanda 2 se paró 3 veces por `tests/simulacion-mes-agencia.test.ts`, que no tocaba a Ads y fallaba
+2 de cada 3 veces. **Causa:** con `kijutech_app` arrancado, la app trabajaba sobre las cuentas de la simulación con la
+fecha real (13 dic) mientras la prueba simulaba septiembre. Su trabajador de la cola (`claimNextJob`) reclama trabajos
+de cualquier cuenta, y su planificador recorre todas las cuentas. Por eso el curador marcaba la regla «Fechas en
+festivo» como obsoleta y los turnos del objetivo A se descuadraban. Arreglos, todos en la prueba salvo el 1:
+1. `lib/agentes/goals/runner.ts`: `dueGoals` desempata por `created_at` e `id`. Antes, los empates salían en
+   cualquier orden. No era la causa, pero hace el orden determinista.
+2. Cuentas simuladas con `receive_mode = 'simulado'`: el planificador de la app ya se salta ese modo.
+3. `quarantine()` tras cada sello: los trabajos pendientes de la cuenta se aplazan al año 2999 y sus programaciones se
+   desactivan. La simulación nunca ejecuta la cola; solo comprueba que existen.
+
+Resultado: 8 de 8 pasadas en verde. La hipótesis de los «90 días» que le di a Enric antes de investigar era falsa.
+
 ## Qué verificar manualmente
 - **Pruebas:** `bash scripts/test-commit.sh` sobre 4c4ef62: 2.390 bien, 1 omitida, 13 pendientes; Mapa Visual OK. En la primera
   pasada fallaron tres aserciones de texto (frescura de «Datos al día», hora en «Última comprobación», vacío de Máximo
