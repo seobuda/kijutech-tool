@@ -935,7 +935,14 @@ Diseño aprobado: `docs/DISENO-TECNICO-HITO2.md`. El proyecto tiene una pestaña
   - El límite diario falla en seguida.
   - El mensaje empieza por «(429, límite por minuto | límite diario, cuota)», así que los 200 caracteres que guarda Ads
     ya dicen cuál saltó.
-  - El mapa de palabras de SEO sigue igual: sus tandas y su reintento se suman a este.
+  - Plazo por llamada de reloj de pared (por defecto 240 s) y modo parcial (`embedTextsPartial`): lo calculado vuelve
+    aunque no dé tiempo a todo. El ritmo está en `globalThis`.
+  - Términos de Ads: parcial, primero los de más gasto, con 200 s en la cola y 45 s desde el botón «Crear lote». El resto
+    se calcula en la pasada siguiente. La sintonía corta en 30 pares (≤ 90 textos) y cabe.
+  - Conocimiento: una búsqueda suelta tiene 8 s de plazo y cae a palabras en vez de esperar.
+  - Mapa de SEO: la capa respeta su presupuesto de 170 s, con tandas de 60. Su reintento de 62 s queda solo para otros
+    proveedores.
+  - Lo señaló el revisor de código (Fable).
 - **Pruebas:** `tests/embeddings-gemini.test.ts` (sin red).
 
 ### 6.121 Ads: menos texto, tanda 2 (12 dic 2026, rama `feature/ads-recorte-tanda2`, sin migración)
