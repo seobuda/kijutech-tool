@@ -77,9 +77,9 @@ describe('U6: Hoy en treinta segundos', () => {
   it('B2: con vencidos y sin urgentes, la frase manda empezar por lo vencido', () => {
     const h = todayHeadline(todayCounts(view({ overdue: 2, decisions: 1 }), 0));
     expect(h.text).not.toMatch(/puede esperar/);
-    expect(h.text).toBe('Nada urgente. Empieza por lo vencido (2): ya pasó su fecha.');
+    expect(h.text).toBe('Nada urgente. Empieza por lo vencido (2).');
     expect(todayHeadline(todayCounts(view({ overdue: 1 }), 0), { checked: 25, total: 25, evaluated: true, mine: true }).text).toMatch(/Empieza por lo vencido \(1\)/);
-    expect(todayHeadline(todayCounts(view({ decisions: 1 }), 0)).text).toMatch(/puede esperar/);
+    expect(todayHeadline(todayCounts(view({ decisions: 1 }), 0)).text).toBe('Nada urgente.'); // tanda 2: sin relleno
   });
   it('B2: con reglas «no comprobado» en alguna cuenta, no dice «todas las cuentas comprobadas»', () => {
     const empty = todayCounts(view({}), 0);

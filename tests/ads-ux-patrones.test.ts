@@ -79,6 +79,74 @@ describe('Google Ads · patrones de interfaz que se pueden comprobar hoy', () =>
   it.todo('ninguna explicación solo en «title» en las pantallas de Ads (P17): cuando se arreglen los 7, este trinquete pasa a cero');
 });
 
+// Tanda 2 del recorte de texto (12 dic 2026, docs/diseno/PLAN-RECORTE-ADS-2026-12-12.md): trinquetes de lo que ya se
+// recortó. Si arreglas casos, baja el número; si una pantalla nueva necesita uno más, usa la escala o la pieza común.
+const HELP_FILES = [
+  'page.tsx',
+  'hoy-franja.tsx',
+  'hoy-views.tsx',
+  'task-proposals.tsx',
+  'cuentas/[accountId]/resumen-panel.tsx',
+  'cuentas/[accountId]/resumen-top.tsx',
+  'cuentas/[accountId]/watch-panel.tsx',
+  'cuentas/[accountId]/estado-view.tsx',
+  'cartera/page.tsx',
+  'cartera/cartera-panel.tsx',
+  'cartera/cartera-table.tsx',
+  'cartera/week-summary.tsx'
+];
+
+/** Palabras de dos o más letras; cada `${…}` cuenta como 3 (un dato interpolado suele ser una o dos palabras más). */
+function helpWords(t: string): number {
+  const vars = (t.match(/\$\{[^}]*\}/g) ?? []).length * 3;
+  return vars + (t.replace(/\$\{[^}]*\}/g, ' ').match(/[\p{L}\d]{2,}/gu) ?? []).length;
+}
+
+describe('Google Ads · recorte de texto, tanda 2: trinquetes', () => {
+  it('letra fuera de escala: como mucho 3 text-[Npx] distintos de 15 px y 5 de 15 px; ninguna mayúscula decorativa', () => {
+    const odd = count(/text-\[(?!15px)\d+px\]/g);
+    expect(odd.total, odd.where.join(', ')).toBeLessThanOrEqual(3);
+    expect(count(/text-\[15px\]/g).total).toBeLessThanOrEqual(5);
+    const upper = count(/\buppercase\b/g);
+    expect(upper.total, upper.where.join(', ')).toBe(0);
+  });
+  it('la honestidad va en estados visuales: «eso no es» y «no es «bien»» como mucho una vez cada una', () => {
+    const a = count(/eso no es/g);
+    const b = count(/no es «(?:todo )?bien»/g);
+    expect(a.total, a.where.join(', ')).toBeLessThanOrEqual(1);
+    expect(b.total, b.where.join(', ')).toBeLessThanOrEqual(1);
+  });
+  it('ninguna ayuda «(?)» de Hoy, Resumen y Cartera pasa de 40 palabras (salvo «Ideas rápidas», pendiente de Enric)', () => {
+    const long: string[] = [];
+    const re = /(?:help|description)=(?:"([^"]*)"|\{`([^`]*)`\}|\{'([^']*)'\})|<What>([\s\S]*?)<\/What>/g;
+    for (const f of HELP_FILES) {
+      const src = readFileSync(join(ADS, f), 'utf8');
+      for (const m of src.matchAll(re)) {
+        const t = m.slice(1).find((g) => g !== undefined) ?? '';
+        if (helpWords(t) > 40) long.push(`${f}: ${t.slice(0, 60)}…`);
+      }
+    }
+    expect(long.length, long.join('\n')).toBeLessThanOrEqual(1);
+  });
+  it('ningún código de red de Google en crudo en el panel de la cuenta', () => {
+    const src = readFileSync(join(ADS, 'cuentas', '[accountId]', 'resumen-panel.tsx'), 'utf8');
+    expect(src).not.toMatch(/[>\s]\{u\.network\}|\$\{u\.network\}/);
+  });
+  it('Cartera: la frescura de los datos a la vista (no dentro del «(?)») y sin pies que lleven a la tabla de debajo', () => {
+    const page = readFileSync(join(ADS, 'cartera', 'page.tsx'), 'utf8');
+    expect(page).not.toMatch(/description=\{[\s\S]{0,400}freshness\.text/);
+    expect(page).toContain('{freshness.text}');
+    expect(readFileSync(join(ADS, 'cartera', 'cartera-panel.tsx'), 'utf8')).not.toContain("href: '#cuentas'");
+    expect(readFileSync(join(ADS, 'cartera', 'week-summary.tsx'), 'utf8')).not.toContain('cuenta(s)');
+  });
+  it('«sin comprobar» es un estado gris con icono, no un aviso naranja (PA-06)', () => {
+    const card = readFileSync(join(ADS, 'finding-card.tsx'), 'utf8');
+    expect(card).not.toMatch(/<Badge tone="warning">sin comprobar/);
+    const watch = readFileSync(join(ADS, 'cuentas', '[accountId]', 'watch-panel.tsx'), 'utf8');
+    expect(watch).not.toMatch(/sin_comprobar: '(?:text|bg)-warning/);
+  });
+});
+
 describe('Product Architect · definición de los agentes, la skill y la regla', () => {
   const frontmatter = (file: string): Record<string, string> => {
     const text = readFileSync(join(ROOT, file), 'utf8');

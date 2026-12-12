@@ -112,7 +112,7 @@ export function EstadoView({ d, canEdit, visibility, golden, triggers, sampleAgr
               ))}
             </div>
           ) : unchecked > 0 || d.rules.length === 0 ? (
-            // Cero frente a sin dato: sin hallazgos con reglas sin comprobar no es «todo bien» (estado gris, no verde).
+            // Cero frente a sin dato: sin hallazgos, pero con reglas sin comprobar, el estado es gris (nunca verde).
             <EmptyState
               icon={CircleDashed}
               title={d.rules.length === 0 ? 'Reglas aún sin evaluar' : 'Ningún hallazgo abierto'}

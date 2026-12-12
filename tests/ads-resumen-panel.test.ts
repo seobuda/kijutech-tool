@@ -490,7 +490,7 @@ describe('Ads · panel de la cuenta · tarjetas', () => {
     expect(t).toContain('+25 %');
     expect(t).toContain('−67 %'); // Genérica: de 12 a 4 conversiones (base ≥ 10: porcentaje)
     expect(t).toMatch(/Impresiones\s+\+33 %\s+· pesa/);
-    expect(t).toMatch(/CTR\s+−0,1 p\.\s+· dentro de lo normal/);
+    expect(t).toMatch(/CTR\s+−0,1 p\.\s+· normal/);
     expect(t).toContain('9 cambios en 30 días');
     expect(t).toContain('Cambio en presupuesto');
     expect(t).toContain('7 de 13 controles bien');
@@ -606,7 +606,7 @@ describe('Ads · panel de la cuenta · tarjetas', () => {
     expect(pending).not.toContain('role="img"');
     // La descarga falló: «no comprobado», nunca un 0 % ni «sin pendientes».
     const failed = rec({ state: 'no_comprobado', at: '2026-12-02T08:00:00.000Z' });
-    expect(text(failed)).toContain('No comprobado: la última descarga de las recomendaciones de Google (2 dic) falló');
+    expect(text(failed)).toContain('Sin comprobar: la descarga del 2 dic falló.');
     expect(text(failed)).not.toMatch(/\d+ % de nivel/);
     expect(text(failed)).not.toContain('Sin recomendaciones pendientes');
     expect(failed).not.toContain('role="img"');
@@ -616,7 +616,7 @@ describe('Ads · panel de la cuenta · tarjetas', () => {
     expect(clean).toContain('Sin recomendaciones pendientes.');
     expect(clean).not.toContain('Higiene útil');
     const noScore = rec({ ...REC_OK, score: null });
-    expect(text(noScore)).toContain('Google no da nivel de optimización para esta cuenta (sin dato, no un 0 %).');
+    expect(text(noScore)).toContain('Sin nivel de optimización de Google.');
     expect(noScore).not.toContain('role="img"');
     expect(text(noScore)).toContain('6 recomendaciones pendientes, cribadas');
     // Solo gasto pendiente: el grupo de higiene dice que no hay nada, no desaparece.
@@ -650,24 +650,27 @@ describe('Ads · panel de la cuenta · tarjetas', () => {
     expect(week).toMatch(/rendimiento\?nivel=dispositivos&amp;p=7"/);
     // Todo «mixto»: lo dice y no pinta ninguna barra.
     const mixed = card({ ...PMAX_OK, campaigns: 1, rows: [{ network: 'MIXED', label: 'Varias redes', cost: 500, impressions: 8000, conversions: 12 }] });
-    expect(text(mixed)).toContain('Google no separa las redes de Máximo rendimiento en esta cuenta: da todo el gasto como «varias redes».');
+    expect(text(mixed)).toContain('Google da todo el gasto como «varias redes»: sin reparto.');
     expect(text(mixed)).toContain('500 € de gasto, 8.000 impresiones y 12 conversiones en 1 campaña de Máximo rendimiento.');
     expect(mixed).not.toContain('role="img"');
     expect(mixed).not.toContain('<table');
     // Casi todo «mixto»: dice qué parte, y tampoco reparte.
     const almost = card({ ...PMAX_OK, rows: [{ network: 'MIXED', label: 'Varias redes', cost: 95, impressions: 100, conversions: 1 }, { network: 'SEARCH', label: 'Búsqueda de Google', cost: 5, impressions: 10, conversions: 0 }] });
-    expect(text(almost)).toContain('da el 95 % del gasto como «varias redes». No se pinta un reparto que no existe.');
+    expect(text(almost)).toContain('Google da el 95 % del gasto como «varias redes»: sin reparto.');
     expect(almost).not.toContain('role="img"');
     // Una parte «mixta» por debajo del umbral: se reparte y se avisa.
     const some = text(card({ ...PMAX_OK, rows: [...PMAX_OK.rows, { network: 'MIXED', label: 'Varias redes', cost: 250, impressions: 1000, conversions: 0 }] }));
-    expect(some).toContain('Google da el 20 % del gasto como «varias redes», sin separar: esa parte no se puede repartir.');
-    // Redes sin reconocer: tramo propio (gris) y la lista con su código; no engordan Display ni Búsqueda.
+    expect(some).toContain('20 % del gasto en «varias redes», sin repartir.');
+    // Redes sin reconocer: tramo propio (gris) y una línea «Otras redes» sin el código de Google en el texto (tanda 2:
+    // el código queda en data-red); no engordan Display ni Búsqueda.
     const odd = card({ ...PMAX_OK, rows: [...PMAX_OK.rows, { network: 'GMAIL', label: null, cost: 1000, impressions: 5000, conversions: 5 }] });
-    expect(text(odd)).toContain('Redes que la herramienta aún no reconoce (no se cuentan como Display ni como Búsqueda): GMAIL 1.000 € y 5 conversiones.');
+    expect(text(odd)).toContain('Otras redes: 1.000 € · 5 conv.');
+    expect(text(odd)).not.toContain('GMAIL');
+    expect(odd).toContain('data-red="GMAIL"');
     expect(odd).toContain('aria-label="Reparto del gasto de Máximo rendimiento: Búsqueda de Google 30 %, Display 20 %, Redes sin reconocer 50 %"');
     // Sin conversiones: se dice, sin barra ni columna de conversiones.
     const noConv = card({ ...PMAX_OK, rows: PMAX_OK.rows.map((r) => ({ ...r, conversions: 0 })) });
-    expect(text(noConv)).toContain('Sin conversiones en el periodo: no hay reparto que enseñar.');
+    expect(text(noConv)).toContain('Sin conversiones en el periodo.');
     expect(noConv.match(/role="img"/g)?.length).toBe(2);
     expect(text(noConv)).not.toContain('Conv.');
     // Cobertura parcial del periodo.
@@ -676,13 +679,13 @@ describe('Ads · panel de la cuenta · tarjetas', () => {
     // Con campañas pero sin actividad en el periodo, y con el detalle sin descargar.
     expect(text(card({ ...PMAX_OK, rows: [] }))).toContain('Las 2 campañas de Máximo rendimiento no tienen gasto ni impresiones en los últimos 30 días.');
     const pending = card({ ...PMAX_OK, state: 'sin_descargar', rows: [] });
-    expect(text(pending)).toContain('Aún no se ha descargado el reparto por redes de las campañas de Máximo rendimiento');
+    expect(text(pending)).toContain('Aún no se ha descargado el reparto por redes de Máximo rendimiento');
     expect(pending).not.toContain('role="img"');
     // La cuenta no tiene Máximo rendimiento: una línea, sin tarjeta ni enlace.
     const none = card({ state: 'sin_pmax', campaigns: 0, rows: [], coverageFrom: null, lastDay: null });
     expect(none).not.toContain('<section');
     expect(none).not.toContain('<a ');
-    expect(text(none)).toContain('esta cuenta no tiene campañas de Máximo rendimiento, así que no hay reparto que enseñar.');
+    expect(text(none)).toContain('Sin campañas de Máximo rendimiento.');
   });
 
   it('casos límite: sin referencia de gasto, solo Máximo rendimiento, días sin datos y palabras sin nota', () => {
@@ -701,7 +704,7 @@ describe('Ads · panel de la cuenta · tarjetas', () => {
     // Sin comparar, el periodo exacto se escribe igual.
     expect(gap).toContain('los 30 días hasta el 1 dic frente a los 30 anteriores · sin comparar: días sin datos');
     const noQs = text(render(createElement(QualityPanel, { q: { day: '2026-12-03', rows: [{ qs: null, impressions: 10, predictedCtr: null, creative: null, postClick: null }] }, accountId: ID })));
-    expect(noQs).toContain('ninguna tiene nota de Google');
+    expect(noQs).toContain('ninguna con nota de Google');
     expect(noQs).not.toContain('de 10 ·');
     const partial = text(render(createElement(IdeasPanel, { k: { ...FULL.keywords!, coverageFrom: '2026-11-20' }, q: null, accountId: ID, currency: 'EUR' })));
     expect(partial).toContain('desde el 20 nov');
@@ -720,7 +723,7 @@ describe('Ads · panel de la cuenta · tarjetas', () => {
     expect(text(good)).toContain('Última comprobación: hoy');
     // Una falló una vez: ni verde ni «todas bien».
     const once = landing([okRow, { ...okRow, url: 'https://clinica.example/otra', ok: false, status: '500', failures: 1 }]);
-    expect(text(once)).toContain('1 responde bien, 1 falló una vez (se confirma en la siguiente comprobación).');
+    expect(text(once)).toContain('1 responde bien, 1 falló una vez (por confirmar)');
     expect(text(once)).toContain('0 con problema de 2 comprobadas');
     expect(once).not.toContain('text-success');
     expect(once).not.toContain('bg-success');
@@ -729,13 +732,13 @@ describe('Ads · panel de la cuenta · tarjetas', () => {
     const old = landing([okRow], '2026-12-05T12:00:00.000Z');
     expect(text(old)).toContain('Todas las comprobadas respondían bien en la última comprobación.');
     expect(text(old)).toContain('Última comprobación: 3 dic');
-    expect(text(old)).toContain('(hace más de 24 h: puede no ser el estado de ahora)');
+    expect(text(old)).toContain('Última comprobación: 3 dic · antigua');
     expect(old).not.toContain('text-success');
     expect(old).not.toContain('bg-success');
     // Con problema: rojo, y el fallo suelto va en la nota.
     const bad = landing([FULL.landings![0], { ...okRow, ok: false, status: '500', failures: 1 }]);
     expect(bad).toContain('text-destructive');
-    expect(text(bad)).toContain('1 falló una vez (se confirma en la siguiente comprobación)');
+    expect(text(bad)).toContain('1 por confirmar');
   });
 
   it('barras apiladas: «Resto» agrupa lo que no cabe y ninguna clave de React se repite', () => {
