@@ -62,35 +62,100 @@ async function embedBatchOpenAI(
   return data.data.map((d: { embedding: number[] }) => d.embedding);
 }
 
-async function embedBatchGemini(
-  texts: string[],
-  apiKey: string,
-  model: string
-): Promise<number[][]> {
-  // La API de Gemini (embedContent) no tiene endpoint de lote como
-  // Voyage/OpenAI — un texto por llamada, paralelizadas dentro del lote.
-  const results = await Promise.all(
-    texts.map(async (text) => {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:embedContent?key=${apiKey}`,
-        {
-          method: 'POST',
-    signal: AbortSignal.timeout(EMBED_TIMEOUT_MS),
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            content: { parts: [{ text }] },
-            outputDimensionality: TARGET_DIMENSIONS,
-          }),
-        }
-      );
-      if (!res.ok) {
-        throw new Error(`Gemini embeddings error (${res.status}): ${await res.text()}`);
+// --- Gemini: ritmo y reintento ante el límite (13 dic 2026) ------------------------------------------------------------
+// La capa gratuita de Gemini cuenta cada texto como una petición (unas 100 por minuto; sin verificar). Antes se lanzaban
+// las 100 de cada tanda a la vez y las tandas seguidas: con 300 textos saltaba el límite POR MINUTO (429) aunque el día
+// estuviera casi sin gastar, y un solo 429 tiraba todo el cálculo. Ahora:
+//   - como mucho GEMINI_CONCURRENCY a la vez y una salida cada GEMINI_GAP_MS (≈ 85 por minuto), compartido por todo el
+//     proceso (una búsqueda suelta espera como mucho unos segundos detrás de un cálculo grande);
+//   - ante un 429 por minuto se espera lo que diga Gemini (retryDelay, entre 5 y 65 s) y se reintenta ese texto, sin
+//     perder lo ya calculado, hasta GEMINI_MAX_WAIT_MS de esperas en total por llamada;
+//   - el límite DIARIO no se espera: falla en seguida y el mensaje lo dice primero (Ads guarda 200 caracteres).
+export const GEMINI_GAP_MS = 700;
+const GEMINI_CONCURRENCY = 4;
+const GEMINI_MAX_RETRIES = 4;
+const GEMINI_MAX_WAIT_MS = 240_000;
+let geminiNextSlot = 0;
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Reserva la siguiente salida (ritmo compartido por todo el proceso). */
+async function geminiSlot(gapMs: number): Promise<void> {
+  const now = Date.now();
+  const at = Math.max(now, geminiNextSlot);
+  geminiNextSlot = at + gapMs;
+  if (at > now) await sleep(at - now);
+}
+
+export type GeminiLimit = { kind: 'minuto' | 'diario' | 'otro'; retryMs: number | null; quota: string | null };
+
+/** Lee el cuerpo de un 429 de Gemini: qué límite saltó y cuánto pide esperar. */
+export function classifyGemini429(body: string): GeminiLimit {
+  const quota = body.match(/"quotaId"\s*:\s*"([^"]+)"/)?.[1] ?? body.match(/"quotaMetric"\s*:\s*"([^"]+)"/)?.[1] ?? null;
+  const delay = body.match(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/)?.[1];
+  const retryMs = delay ? Math.round(Number(delay) * 1000) : null;
+  const kind = /PerDay|per.?day|daily/i.test(body) ? 'diario' : /PerMinute|per.?minute/i.test(body) || retryMs !== null ? 'minuto' : 'otro';
+  return { kind, retryMs, quota };
+}
+
+export class GeminiRateLimitError extends Error {
+  constructor(public limit: GeminiLimit, body: string) {
+    const what = limit.kind === 'diario' ? 'límite diario' : limit.kind === 'minuto' ? 'límite por minuto' : 'límite';
+    super(`Gemini embeddings error (429, ${what}${limit.quota ? `, ${limit.quota}` : ''}): ${body.replace(/\s+/g, ' ').slice(0, 600)}`);
+  }
+}
+
+type GeminiDeps = { fetch: typeof fetch; sleep: (ms: number) => Promise<void>; gapMs: number };
+const realGeminiDeps = (): GeminiDeps => ({ fetch: globalThis.fetch, sleep, gapMs: GEMINI_GAP_MS });
+
+/** Uno a uno (Gemini no tiene lote equivalente en esta API), a ritmo, con reintento ante el límite por minuto. */
+export async function embedTextsGemini(texts: string[], apiKey: string, model: string, deps: GeminiDeps = realGeminiDeps()): Promise<number[][]> {
+  const out: number[][] = new Array(texts.length);
+  let waited = 0;
+  let next = 0;
+  let failure: Error | null = null;
+  const one = async (text: string): Promise<number[]> => {
+    for (let attempt = 0; ; attempt++) {
+      if (failure) throw failure;
+      await (deps.gapMs > 0 ? geminiSlot(deps.gapMs) : Promise.resolve());
+      const res = await deps.fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:embedContent?key=${apiKey}`, {
+        method: 'POST',
+        signal: AbortSignal.timeout(EMBED_TIMEOUT_MS),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: { parts: [{ text }] }, outputDimensionality: TARGET_DIMENSIONS })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        return data.embedding.values as number[];
       }
-      const data = await res.json();
-      return data.embedding.values as number[];
-    })
-  );
-  return results;
+      const body = await res.text();
+      if (res.status !== 429) throw new Error(`Gemini embeddings error (${res.status}): ${body.slice(0, 600)}`);
+      const limit = classifyGemini429(body);
+      const wait = Math.min(65_000, Math.max(5_000, (limit.retryMs ?? 60_000) + 1_000));
+      if (limit.kind === 'diario' || attempt >= GEMINI_MAX_RETRIES || waited + wait > GEMINI_MAX_WAIT_MS) throw new GeminiRateLimitError(limit, body);
+      waited += wait;
+      // Todos los hilos se paran: el límite es de la clave, no de esta petición.
+      geminiNextSlot = Math.max(geminiNextSlot, Date.now() + wait);
+      await deps.sleep(wait);
+    }
+  };
+  const worker = async () => {
+    while (!failure && next < texts.length) {
+      const i = next++;
+      try {
+        out[i] = await one(texts[i]);
+      } catch (e) {
+        failure ??= e instanceof Error ? e : new Error(String(e));
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(GEMINI_CONCURRENCY, texts.length) }, worker));
+  if (failure) throw failure;
+  return out;
+}
+
+async function embedBatchGemini(texts: string[], apiKey: string, model: string): Promise<number[][]> {
+  return embedTextsGemini(texts, apiKey, model);
 }
 
 // `provider` aquí es el proveedor de EMBEDDINGS ya resuelto por
