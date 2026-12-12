@@ -1,6 +1,6 @@
 // Un miembro del equipo (persona o agente) en el organigrama. 12 dic 2026 (lecciones de Google Ads): por defecto es una
-// fila de una línea dentro de su departamento (foto, nombre, estado), sin tarjeta dentro de tarjeta ni insignia
-// «Humano»; la IA se distingue por su icono. El cargo va en la ficha, no en la portada.
+// fila dentro de su departamento (foto, nombre, estado y, debajo, en qué está o su cargo), sin tarjeta dentro de tarjeta
+// ni insignia «Humano»; la IA se distingue por su avatar (robot y marca «IA»).
 import Link from 'next/link';
 import { Badge } from '@/components/ui/page';
 import { MemberAvatar } from '@/components/equipo/member-avatar';
@@ -20,11 +20,13 @@ export const memberHref = (m: Pick<Member, 'kind' | 'id'>) => `/dashboard/equipo
 export function MemberCard({ m, linkable, head }: { m: Member; linkable: boolean; head?: boolean }) {
   const body = (
     <>
-      <MemberAvatar name={m.name} kind={m.kind} avatarUrl={m.avatarUrl} initials={m.initials} hue={m.hue} size="sm" />
-      <span className="min-w-0 flex-1 truncate font-medium">{m.name}</span>
+      <MemberAvatar name={m.name} kind={m.kind} avatarUrl={m.avatarUrl} initials={m.initials} hue={m.hue} size="sm" decorative />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium">{m.name}</span>
+        {(m.status.detail || m.role) && <span className="block truncate text-xs text-muted-foreground">{m.status.detail || m.role}</span>}
+      </span>
       {head && <Badge tone="brand">Jefe</Badge>}
-      {m.kind === 'agente' && <Badge tone="info">IA</Badge>}
-      <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground" title={m.status.detail ?? undefined}>
+      <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
         <span className={cn('size-1.5 rounded-full', DOT[m.status.tone])} aria-hidden />
         {m.status.label}
       </span>

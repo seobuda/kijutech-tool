@@ -26,6 +26,16 @@ export function WebUserSelect({ profileId, value, options }: { profileId: string
       setMsg(res.ok ? { ok: true, text: v ? 'Usuario enlazado.' : 'Usuario desenlazado.' } : { ok: false, text: res.error });
       if (res.ok) router.refresh();
     });
+  if (options.length === 0 && current === null)
+    return (
+      <p className="text-sm text-muted-foreground">
+        Sin usuario de la herramienta: créalo en{' '}
+        <a className="underline underline-offset-2" href="/dashboard/usuarios">
+          Usuarios
+        </a>{' '}
+        y vuelve aquí para enlazarlo.
+      </p>
+    );
   return (
     <div className="flex flex-wrap items-center gap-2">
       <label htmlFor="web-user" className="text-sm text-muted-foreground">

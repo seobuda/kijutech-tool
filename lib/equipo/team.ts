@@ -232,6 +232,20 @@ const AI_AREA: [RegExp, string][] = [
   [/^ai_quality_/, 'Control de calidad de la IA']
 ];
 const AI_AGENT_BY_FUNCTION: Record<string, string> = { seo_jefe_plan: 'jefe_seo', seo_jefe_investigador: 'jefe_seo' };
+/** Nombre legible de las funciones que no tienen prompt con su misma clave (auditoría U3: nunca la clave en crudo). */
+const AI_FUNCTION_LABEL: Record<string, string> = {
+  ads_terminos_embeddings: 'parecido entre términos de búsqueda',
+  ads_sintonia_embeddings: 'parecido entre anuncios y búsquedas',
+  ads_juez_terminos: 'juicio de términos de búsqueda',
+  ads_redactor_anuncios: 'redacción de anuncios',
+  ads_experto: 'preguntas al experto de Google Ads',
+  seo_jefe_plan: 'plan SEO',
+  seo_jefe_investigador: 'investigación SEO',
+  ops_note_to_requests: 'notas del Bloc a encargos',
+  ops_transcribe_audio: 'transcripción de audios',
+  ai_quality_judge: 'revisión de respuestas de la IA',
+  ai_quality_mechanic: 'revisión de respuestas de la IA'
+};
 
 /** Una fila por función de IA, ya contada en la base: veces, cuántas fallaron y la última. */
 export type AiJobRow = { function: string; n: number; failed: number; at: Date };
@@ -252,7 +266,10 @@ export function aiWorkItems(rows: AiJobRow[], agents: { key: string; name: strin
     const err = g.failed ? ` (${g.failed} con error)` : '';
     let text: string;
     if (ownAgent) text = `${base.endsWith('_resumen') ? 'resumió una conversación' : 'respondió en una conversación'} ${times}${err}`;
-    else text = `${exam ? 'pasó el examen de' : 'trabajó en'} «${promptName(base) ?? base.replace(/_/g, ' ')}» ${times}${err}`;
+    else {
+      const what = promptName(base) ?? AI_FUNCTION_LABEL[base] ?? null;
+      text = what ? `${exam ? 'pasó el examen de' : 'trabajó en'} «${what}» ${times}${err}` : `${exam ? 'pasó un examen' : 'hizo tareas de IA'} ${times}${err}`;
+    }
     out.push({ key: `ai-${fn}`, at: g.at, who, whoKind: 'agente', text, clickupUserId: null, agentKey: agent?.key ?? null });
   }
   return out;
@@ -324,7 +341,8 @@ export async function getActivityToday(tenantId: string, opts: { limit?: number;
     db
       .select({ function: aiJobs.function, at: sql<Date>`max(${aiJobs.createdAt})`.mapWith(aiJobs.createdAt), n: sql<number>`count(*)::int`, failed: sql<number>`(count(*) FILTER (WHERE ${aiJobs.status} IN ('failed', 'error')))::int` })
       .from(aiJobs)
-      .where(and(eq(aiJobs.tenantId, tenantId), gte(aiJobs.createdAt, since)))
+      // Sin las filas de coste de herramientas (DataForSEO) que se apuntan con la función del agente: no son trabajo de IA.
+      .where(and(eq(aiJobs.tenantId, tenantId), gte(aiJobs.createdAt, since), sql`coalesce(${aiJobs.provider}, '') <> 'dataforseo'`))
       .groupBy(aiJobs.function),
     db.select({ key: aiPrompts.key, name: aiPrompts.name }).from(aiPrompts),
     db

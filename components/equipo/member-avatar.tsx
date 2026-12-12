@@ -21,7 +21,8 @@ export function MemberAvatar({
   initials,
   hue,
   size = 'md',
-  className
+  className,
+  decorative = false
 }: {
   name: string;
   kind: 'persona' | 'agente';
@@ -29,6 +30,8 @@ export function MemberAvatar({
   initials: string;
   hue: number;
   size?: 'sm' | 'md' | 'lg';
+  /** El nombre ya va al lado (filas del organigrama): el avatar no lo repite para el lector de pantalla. */
+  decorative?: boolean;
   className?: string;
 }) {
   const box = { sm: 'size-8 text-xs', md: 'size-11 text-sm', lg: 'size-20 text-2xl' }[size];
@@ -37,18 +40,18 @@ export function MemberAvatar({
     <span className={cn('relative inline-flex shrink-0', className)}>
       {avatarUrl ? (
         // eslint-disable-next-line @next/next/no-img-element -- imagen propia servida por /api/equipo/avatar
-        <img src={avatarUrl} alt={name} className={cn(box, 'rounded-full object-cover ring-1 ring-border')} />
+        <img src={avatarUrl} alt={decorative ? '' : name} className={cn(box, 'rounded-full object-cover ring-1 ring-border')} />
       ) : kind === 'agente' ? (
-        <span className={cn(box, 'grid place-items-center rounded-full bg-brand-soft text-brand ring-1 ring-border')} role="img" aria-label={name}>
+        <span className={cn(box, 'grid place-items-center rounded-full bg-brand-soft text-brand ring-1 ring-border')} {...(decorative ? { 'aria-hidden': true } : { role: 'img', 'aria-label': name })}>
           <Bot className={icon} aria-hidden />
         </span>
       ) : (
-        <span className={cn(box, 'grid place-items-center rounded-full font-semibold ring-1 ring-border', HUES[hue % HUES.length])} role="img" aria-label={name}>
+        <span className={cn(box, 'grid place-items-center rounded-full font-semibold ring-1 ring-border', HUES[hue % HUES.length])} {...(decorative ? { 'aria-hidden': true } : { role: 'img', 'aria-label': name })}>
           {initials}
         </span>
       )}
       {kind === 'agente' && (
-        <span className="absolute -bottom-0.5 -right-1 rounded-full border bg-card px-1 text-[9px] font-semibold leading-tight text-brand shadow-xs" aria-hidden>
+        <span className="absolute -bottom-0.5 -right-1 rounded-full border bg-card px-1 text-xs font-semibold leading-tight text-brand shadow-xs" aria-hidden>
           IA
         </span>
       )}

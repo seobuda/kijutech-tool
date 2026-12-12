@@ -70,8 +70,8 @@ describe('Actividad: el trabajo automático, agrupado', () => {
     );
     expect(items.map((i) => `${i.who}: ${i.text}`)).toEqual([
       'IA de Google Ads: trabajó en «Experto de Google Ads» 3 veces (1 con error)',
-      'Jefe SEO: trabajó en «seo jefe plan» una vez',
-      'Jefe SEO: pasó el examen de «seo jefe plan» 2 veces',
+      'Jefe SEO: trabajó en «plan SEO» una vez',
+      'Jefe SEO: pasó el examen de «plan SEO» 2 veces',
       'Técnico de mantenimiento: respondió en una conversación una vez',
       'Técnico de mantenimiento: resumió una conversación 2 veces'
     ]);
@@ -104,10 +104,15 @@ describe('Portada de Equipo: rejilla, filas y 24 h', () => {
   it('departamentos en rejilla de dos columnas, sin tarjeta dentro de tarjeta, y la actividad con su propio desplazamiento', () => {
     const page = src(`${EQ}/page.tsx`);
     expect(page).toContain('grid items-start gap-4 md:grid-cols-2');
-    expect(page).toContain('<div className="divide-y">{children}</div>');
+    expect(page).toContain("'divide-y'}>{children}</div>");
     expect(page).toContain('title="Últimas 24 horas"');
     expect(page).toContain('max-h-[70dvh] overflow-y-auto');
-    expect(page).toMatch(/getActivityToday\(tenantId, \{ limit: 60, hours: 24 \}\)/);
+    expect(page).toContain('xl:sticky xl:top-20');
+    expect(page).toMatch(/getActivityToday\(tenantId, \{ limit: 30, hours: 24 \}\)/);
+    // Auditoría: la ficha usa la misma ventana y la fila dice en qué está o su cargo, sin `title`.
+    expect(src(`${EQ}/[tipo]/[id]/page.tsx`)).toContain('getActivityToday(user.tenantId, { limit: 200, hours: 24 })');
+    expect(src(`${EQ}/member-card.tsx`)).toContain('{m.status.detail || m.role}');
+    expect(src(`${EQ}/member-card.tsx`)).not.toContain('title=');
     expect(src(`${EQ}/member-card.tsx`)).not.toMatch(/rounded-lg border/);
   });
 });

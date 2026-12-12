@@ -170,9 +170,12 @@ export function AvisosTareasView({ view }: { view: AvisosAdminView }) {
                   c.missing.map((m) =>
                     // 12 dic: «sin usuario» lleva a la ficha de la persona en Equipo, donde se enlaza en un clic.
                     m === 'sin usuario' && c.target.startsWith('p:') ? (
-                      <Link key={m} href={`/dashboard/equipo/persona/${c.target.slice(2)}`} className="rounded-full focus-visible:outline-2 focus-visible:outline-ring">
-                        <Badge tone="warning">sin usuario · enlazar</Badge>
-                      </Link>
+                      <span key={m} className="inline-flex items-center gap-1.5">
+                        <Badge tone="warning">sin usuario</Badge>
+                        <Link href={`/dashboard/equipo/persona/${c.target.slice(2)}`} className="text-xs font-medium underline underline-offset-2">
+                          Enlazar
+                        </Link>
+                      </span>
                     ) : (
                       <Badge key={m} tone="warning">
                         {m}
@@ -188,7 +191,7 @@ export function AvisosTareasView({ view }: { view: AvisosAdminView }) {
         </ul>
         {missingAny && (
           <p className="mt-4 text-xs text-muted-foreground">
-            El usuario y el correo se enlazan en <Link className="underline" href="/dashboard/operaciones/equipo">Operaciones → Equipo</Link>; el Telegram, en <Link className="underline" href="/dashboard/operaciones/telegram">Operaciones → Telegram</Link>. Fuera de las columnas quedan el usuario de pruebas de desarrollo y los usuarios borrados.
+            El correo se enlaza en <Link className="underline" href="/dashboard/operaciones/equipo">Operaciones → Equipo</Link>; el Telegram, en <Link className="underline" href="/dashboard/operaciones/telegram">Operaciones → Telegram</Link>. Fuera de las columnas quedan el usuario de pruebas de desarrollo y los usuarios borrados.
           </p>
         )}
       </Section>

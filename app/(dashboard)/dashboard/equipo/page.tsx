@@ -57,7 +57,7 @@ export default async function EquipoPage() {
       >
         {org && (
           <p className="text-sm text-muted-foreground">
-            {people} persona(s) · {agents} agente(s) activos · <span className="text-foreground">{working} trabajando ahora</span>
+            {people} {people === 1 ? 'persona' : 'personas'} · {agents} {agents === 1 ? 'agente activo' : 'agentes activos'} · <span className="text-foreground">{working} trabajando ahora</span>
           </p>
         )}
       </PageHeader>
@@ -79,7 +79,7 @@ export default async function EquipoPage() {
             </p>
             {/* Sin departamento, primero: es lo que hay que arreglar. */}
             {org.unassigned.length > 0 && (
-              <DeptCard title={`Sin departamento (${org.unassigned.length})`} note={isAdmin ? 'Asígnalo desde su ficha' : undefined} warn>
+              <DeptCard title={`Sin departamento (${org.unassigned.length})`} note={isAdmin ? 'Asígnalo desde su ficha' : undefined} warn wide>
                 {org.unassigned.map((m) => (
                   <MemberCard key={`${m.kind}-${m.id}`} m={m} linkable={linkable(m.id)} />
                 ))}
@@ -97,8 +97,8 @@ export default async function EquipoPage() {
             </div>
           </div>
           {isAdmin && (
-            <Section title="Últimas 24 horas" className="self-start xl:sticky xl:top-4">
-              <div className="max-h-[70dvh] overflow-y-auto p-4">
+            <Section title="Últimas 24 horas" className="self-start xl:sticky xl:top-20">
+              <div className="-m-1 max-h-[70dvh] overflow-y-auto p-1" tabIndex={0} aria-label="Actividad de las últimas 24 horas">
                 <Suspense fallback={<Loading text="Cargando la actividad…" />}>
                   <TodayFeed tenantId={user.tenantId} />
                 </Suspense>
@@ -125,20 +125,20 @@ function sortDepts(depts: OrgDept[]): OrgDept[] {
   return top.flatMap((d) => (d.key === 'gabinete' ? [d, ...under] : [d])).concat(top.some((d) => d.key === 'gabinete') ? [] : under);
 }
 
-function DeptCard({ title, note, warn, children }: { title: string; note?: string; warn?: boolean; children: React.ReactNode }) {
+function DeptCard({ title, note, warn, wide, children }: { title: string; note?: string; warn?: boolean; wide?: boolean; children: React.ReactNode }) {
   return (
     <section className={warn ? 'rounded-xl border border-warning/50 bg-card shadow-xs' : 'rounded-xl border bg-card shadow-xs'}>
       <h2 className="flex items-baseline justify-between gap-2 border-b px-3 py-2">
         <span className="text-[15px] font-semibold">{title}</span>
         {note && <span className="text-xs font-normal text-muted-foreground">{note}</span>}
       </h2>
-      <div className="divide-y">{children}</div>
+      <div className={wide ? 'grid divide-y md:grid-cols-2 md:divide-y-0 md:[&>*]:border-b' : 'divide-y'}>{children}</div>
     </section>
   );
 }
 
 async function TodayFeed({ tenantId }: { tenantId: string }) {
-  const items = await safeBlock(tenantId, 'actividad de hoy', () => getActivityToday(tenantId, { limit: 60, hours: 24 }));
+  const items = await safeBlock(tenantId, 'actividad de hoy', () => getActivityToday(tenantId, { limit: 30, hours: 24 }));
   if (!items) return <Unavailable what="la actividad" />;
-  return <ActivityFeed items={items} empty="Nada en las últimas 24 horas: ni personas, ni agentes, ni la IA de los módulos." />;
+  return <ActivityFeed items={items} empty="Nada en las últimas 24 horas." />;
 }
