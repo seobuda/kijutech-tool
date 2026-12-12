@@ -292,7 +292,7 @@ export function EquipoView({
                   {webUsers && (
                     <div className="flex flex-wrap items-center gap-2 text-xs">
                       <label htmlFor={`wu-${p.id}`} className="text-muted-foreground">
-                        Mi panel:
+                        Usuario de la herramienta:
                       </label>
                       <select
                         id={`wu-${p.id}`}
@@ -306,7 +306,7 @@ export function EquipoView({
                           )
                         }
                       >
-                        <option value="">— sin usuario web —</option>
+                        <option value="">Sin usuario</option>
                         {webUsers.map((u) => (
                           <option key={u.id} value={u.id}>
                             {u.label}

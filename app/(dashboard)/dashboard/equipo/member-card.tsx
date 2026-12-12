@@ -1,4 +1,6 @@
-// Tarjeta de un miembro del equipo (persona o agente) en el organigrama.
+// Un miembro del equipo (persona o agente) en el organigrama. 12 dic 2026 (lecciones de Google Ads): por defecto es una
+// fila dentro de su departamento (foto, nombre, estado y, debajo, en qué está o su cargo), sin tarjeta dentro de tarjeta
+// ni insignia «Humano»; la IA se distingue por su avatar (robot y marca «IA»).
 import Link from 'next/link';
 import { Badge } from '@/components/ui/page';
 import { MemberAvatar } from '@/components/equipo/member-avatar';
@@ -18,23 +20,19 @@ export const memberHref = (m: Pick<Member, 'kind' | 'id'>) => `/dashboard/equipo
 export function MemberCard({ m, linkable, head }: { m: Member; linkable: boolean; head?: boolean }) {
   const body = (
     <>
-      <MemberAvatar name={m.name} kind={m.kind} avatarUrl={m.avatarUrl} initials={m.initials} hue={m.hue} />
+      <MemberAvatar name={m.name} kind={m.kind} avatarUrl={m.avatarUrl} initials={m.initials} hue={m.hue} size="sm" decorative />
       <span className="min-w-0 flex-1">
-        <span className="flex flex-wrap items-center gap-1.5">
-          <span className="truncate font-medium">{m.name}</span>
-          {head && <Badge tone="brand">Jefe</Badge>}
-          <Badge tone={m.kind === 'agente' ? 'info' : 'neutral'}>{m.kind === 'agente' ? 'IA' : 'Humano'}</Badge>
-        </span>
-        {m.role && <span className="block truncate text-xs text-muted-foreground">{m.role}</span>}
-        <span className="mt-0.5 flex items-center gap-1.5 text-xs">
-          <span className={cn('size-1.5 shrink-0 rounded-full', DOT[m.status.tone])} aria-hidden />
-          <span>{m.status.label}</span>
-          {m.status.detail && <span className="truncate text-muted-foreground">· {m.status.detail}</span>}
-        </span>
+        <span className="block truncate font-medium">{m.name}</span>
+        {(m.status.detail || m.role) && <span className="block truncate text-xs text-muted-foreground">{m.status.detail || m.role}</span>}
+      </span>
+      {head && <Badge tone="brand">Jefe</Badge>}
+      <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+        <span className={cn('size-1.5 rounded-full', DOT[m.status.tone])} aria-hidden />
+        {m.status.label}
       </span>
     </>
   );
-  const cls = cn('flex items-center gap-3 rounded-lg border bg-card px-3 py-2.5 text-sm', head && 'border-brand/40', !m.active && 'opacity-60');
+  const cls = cn('flex items-center gap-2.5 px-3 py-2 text-sm', !m.active && 'opacity-60');
   return linkable ? (
     <Link href={memberHref(m)} className={cn(cls, 'transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring')}>
       {body}

@@ -225,6 +225,8 @@ export const DEFAULT_DEPARTMENTS: Omit<typeof agtDepartments.$inferInsert, 'tena
   { key: 'cuentas', name: 'Cuentas y Estrategia', description: 'Cada cliente: ficha, estrategia, métricas y alertas. Convierte lo que se pide para un cliente en un encargo con contexto.', headAgentKey: null, reportsTo: 'gabinete', sort: 2 },
   { key: 'sistema', name: 'Sistema y Plataforma', description: 'Errores, salud, pruebas, despliegues, copias, gasto de IA y servidor. Te habla por su propio chat de Telegram.', headAgentKey: SYSTEM_HEAD_KEY, reportsTo: 'direccion', botKey: 'sistema', sort: 3 },
   { key: 'seo', name: 'SEO', description: 'Plan de servicio de cada proyecto SEO: el Jefe SEO lo diseña con datos, lo explica y propone cambios que aprueba un administrador.', headAgentKey: SEO_HEAD_KEY, reportsTo: 'gabinete', sort: 3 },
+  // 12 dic 2026: Enric no podía asignar a Eury a un departamento de publicidad de pago. Sin jefe IA todavía.
+  { key: 'paid', name: 'Paid Media (Google Ads)', description: 'Campañas de pago de los clientes: hoy Google Ads (hallazgos, avisos, revisión de cuentas); mañana, otras plataformas de pago.', headAgentKey: null, reportsTo: 'gabinete', sort: 3 },
   { key: 'web', name: 'Desarrollo web', description: 'Webs nuevas con la plantilla Astro + Keystatic + Cloudflare y cambios en webs WordPress con el conector propio. Todo con propuesta y aprobación.', headAgentKey: null, reportsTo: 'gabinete', sort: 4 },
   { key: 'seguridad', name: 'Seguridad', description: 'Permisos por rol, accesos, secretos y pruebas de seguridad. De momento, bajo el jefe de Sistema.', headAgentKey: null, reportsTo: 'direccion', sort: 4 }
 ];

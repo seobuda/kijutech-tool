@@ -167,11 +167,21 @@ export function AvisosTareasView({ view }: { view: AvisosAdminView }) {
                 {c.type === 'gestor' ? (
                   <span className="text-xs text-muted-foreground">Cambia según la cuenta; si la cuenta no tiene responsable, ese aviso va al dueño.</span>
                 ) : c.missing.length ? (
-                  c.missing.map((m) => (
-                    <Badge key={m} tone="warning">
-                      {m}
-                    </Badge>
-                  ))
+                  c.missing.map((m) =>
+                    // 12 dic: «sin usuario» lleva a la ficha de la persona en Equipo, donde se enlaza en un clic.
+                    m === 'sin usuario' && c.target.startsWith('p:') ? (
+                      <span key={m} className="inline-flex items-center gap-1.5">
+                        <Badge tone="warning">sin usuario</Badge>
+                        <Link href={`/dashboard/equipo/persona/${c.target.slice(2)}`} className="text-xs font-medium underline underline-offset-2">
+                          Enlazar
+                        </Link>
+                      </span>
+                    ) : (
+                      <Badge key={m} tone="warning">
+                        {m}
+                      </Badge>
+                    )
+                  )
                 ) : (
                   <Badge tone="success">Telegram y correo listos</Badge>
                 )}
@@ -181,7 +191,7 @@ export function AvisosTareasView({ view }: { view: AvisosAdminView }) {
         </ul>
         {missingAny && (
           <p className="mt-4 text-xs text-muted-foreground">
-            El usuario y el correo se enlazan en <Link className="underline" href="/dashboard/operaciones/equipo">Operaciones → Equipo</Link>; el Telegram, en <Link className="underline" href="/dashboard/operaciones/telegram">Operaciones → Telegram</Link>. Fuera de las columnas quedan el usuario de pruebas de desarrollo y los usuarios borrados.
+            El correo se enlaza en <Link className="underline" href="/dashboard/operaciones/equipo">Operaciones → Equipo</Link>; el Telegram, en <Link className="underline" href="/dashboard/operaciones/telegram">Operaciones → Telegram</Link>. Fuera de las columnas quedan el usuario de pruebas de desarrollo y los usuarios borrados.
           </p>
         )}
       </Section>

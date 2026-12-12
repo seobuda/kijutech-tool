@@ -3,9 +3,9 @@
 // ahora y la actividad del día en un solo registro. Es una vista de la aplicación, como el Inicio: solo LEE de los dos
 // módulos; cada módulo sigue siendo dueño de sus datos.
 import 'server-only';
-import { and, desc, eq, gte, inArray, isNotNull, isNull, notInArray } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNotNull, isNull, notInArray, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { agtAgentAvatars, agtJobs, agtTeamQuestions, opsAgentActions, opsRequestEvents, opsRequests, opsTeamAvatars, opsTeamProfiles, opsWorkEvents } from '@/lib/db/schema';
+import { adsAccounts, adsFindings, agtAgentAvatars, agtJobs, agtTeamQuestions, aiJobs, aiPrompts, opsAgentActions, opsRequestEvents, opsRequests, opsTeamAvatars, opsTeamProfiles, opsWorkEvents } from '@/lib/db/schema';
 import { listAgents, listDepartments } from '@/lib/agentes/store';
 import { getCurrentDays } from '@/lib/operaciones/jornada';
 import { STATUS_LABEL, type DayStatus } from '@/lib/operaciones/jornada-core';
@@ -217,11 +217,81 @@ function startOfDayMadrid(now: Date): Date {
   return new Date(utcMidnight.getTime() - offsetMin * 60_000);
 }
 
-/** Actividad de hoy de personas y agentes, lo más reciente primero (como mucho `limit`). */
-export async function getActivityToday(tenantId: string, opts: { limit?: number; now?: Date } = {}): Promise<ActivityItem[]> {
-  const since = startOfDayMadrid(opts.now ?? new Date());
+// --- Trabajo automático (12 dic 2026) ----------------------------------------------------------------------------------
+// Enric veía «Actividad» vacía aunque la herramienta trabaja sola cada día: con los agentes autónomos apagados, agt_jobs y
+// ops_agent_actions no tienen nada, pero la IA de cada módulo (ai_jobs) y la vigilancia de Google Ads (hallazgos) sí. Se
+// enseñan agrupados (una línea por función, no una por llamada) para que no inunden el registro.
+
+/** Quién firma el trabajo de IA de una función: el agente si la función es suya; si no, el área del módulo. */
+const AI_AREA: [RegExp, string][] = [
+  [/^ads_/, 'IA de Google Ads'],
+  [/^seo_|^cluster_|^content_plan|^competitor_/, 'IA de SEO'],
+  [/^ops_/, 'IA de Operaciones'],
+  [/^est_/, 'IA de Estrategia'],
+  [/^kb_/, 'IA de Conocimiento'],
+  [/^ai_quality_/, 'Control de calidad de la IA']
+];
+const AI_AGENT_BY_FUNCTION: Record<string, string> = { seo_jefe_plan: 'jefe_seo', seo_jefe_investigador: 'jefe_seo' };
+/** Nombre legible de las funciones que no tienen prompt con su misma clave (auditoría U3: nunca la clave en crudo). */
+const AI_FUNCTION_LABEL: Record<string, string> = {
+  ads_terminos_embeddings: 'parecido entre términos de búsqueda',
+  ads_sintonia_embeddings: 'parecido entre anuncios y búsquedas',
+  ads_juez_terminos: 'juicio de términos de búsqueda',
+  ads_redactor_anuncios: 'redacción de anuncios',
+  ads_experto: 'preguntas al experto de Google Ads',
+  seo_jefe_plan: 'plan SEO',
+  seo_jefe_investigador: 'investigación SEO',
+  ops_note_to_requests: 'notas del Bloc a encargos',
+  ops_transcribe_audio: 'transcripción de audios',
+  ai_quality_judge: 'revisión de respuestas de la IA',
+  ai_quality_mechanic: 'revisión de respuestas de la IA'
+};
+
+/** Una fila por función de IA, ya contada en la base: veces, cuántas fallaron y la última. */
+export type AiJobRow = { function: string; n: number; failed: number; at: Date };
+
+/** Una línea por función de IA usada en la ventana: cuántas veces, cuántas fallaron y la última hora. Sin pruebas internas. */
+export function aiWorkItems(rows: AiJobRow[], agents: { key: string; name: string }[], promptName: (fn: string) => string | null): ActivityItem[] {
+  const out: ActivityItem[] = [];
+  for (const g of rows) {
+    const fn = g.function;
+    if (fn === 'test_prompt' || g.n <= 0) continue;
+    const exam = fn.endsWith('_examen');
+    const base = exam ? fn.slice(0, -'_examen'.length) : fn;
+    // Revisor (12 dic): el motor de agentes registra `agt_<clave>` (conversación) y `agt_<clave>_resumen`.
+    const ownAgent = base.startsWith('agt_') ? [...agents].sort((a, b) => b.key.length - a.key.length).find((a) => base === `agt_${a.key}` || base.startsWith(`agt_${a.key}_`)) : undefined;
+    const agent = ownAgent ?? (AI_AGENT_BY_FUNCTION[base] ? agents.find((a) => a.key === AI_AGENT_BY_FUNCTION[base]) : undefined);
+    const who = agent?.name ?? AI_AREA.find(([re]) => re.test(base))?.[1] ?? 'IA de la herramienta';
+    const times = g.n === 1 ? 'una vez' : `${g.n} veces`;
+    const err = g.failed ? ` (${g.failed} con error)` : '';
+    let text: string;
+    if (ownAgent) text = `${base.endsWith('_resumen') ? 'resumió una conversación' : 'respondió en una conversación'} ${times}${err}`;
+    else {
+      const what = promptName(base) ?? AI_FUNCTION_LABEL[base] ?? null;
+      text = what ? `${exam ? 'pasó el examen de' : 'trabajó en'} «${what}» ${times}${err}` : `${exam ? 'pasó un examen' : 'hizo tareas de IA'} ${times}${err}`;
+    }
+    out.push({ key: `ai-${fn}`, at: g.at, who, whoKind: 'agente', text, clickupUserId: null, agentKey: agent?.key ?? null });
+  }
+  return out;
+}
+
+/** Hallazgos que abrió la vigilancia de Google Ads en la ventana, en una línea (cuántos y cuántos de gravedad alta). */
+export function adsWatchItem(c: { n: number; high: number; at: Date | null } | null): ActivityItem | null {
+  if (!c || c.n <= 0 || !c.at) return null;
+  const { n, high, at } = c;
+  const text = `abrió ${n === 1 ? 'un hallazgo' : `${n} hallazgos`}${high ? ` (${high} de gravedad alta)` : ''}`;
+  return { key: 'ads-watch', at, who: 'Vigilancia de Google Ads', whoKind: 'sistema', text, clickupUserId: null, agentKey: null };
+}
+
+/**
+ * Actividad de personas y agentes, lo más reciente primero (como mucho `limit`). Por defecto, la de hoy (hora de Madrid);
+ * con `hours`, la de las últimas N horas (la portada de Equipo usa 24: a primera hora «hoy» está vacío).
+ */
+export async function getActivityToday(tenantId: string, opts: { limit?: number; now?: Date; hours?: number } = {}): Promise<ActivityItem[]> {
+  const now = opts.now ?? new Date();
+  const since = opts.hours ? new Date(now.getTime() - opts.hours * 3600_000) : startOfDayMadrid(now);
   const limit = opts.limit ?? 60;
-  const [events, jobs, answers, actions, agents, work, web, decisions] = await Promise.all([
+  const [events, jobs, answers, actions, agents, work, web, decisions, aiRows, prompts, findings] = await Promise.all([
     db
       .select({ id: opsRequestEvents.id, at: opsRequestEvents.createdAt, type: opsRequestEvents.eventType, who: opsRequestEvents.personName, cu: opsRequestEvents.personClickupUserId, title: opsRequests.title })
       .from(opsRequestEvents)
@@ -266,7 +336,20 @@ export async function getActivityToday(tenantId: string, opts: { limit?: number;
       .from(opsAgentActions)
       .where(and(eq(opsAgentActions.tenantId, tenantId), gte(opsAgentActions.decidedAt, since), isNotNull(opsAgentActions.decidedByName), inArray(opsAgentActions.decidedVia, ['panel', 'telegram'])))
       .orderBy(desc(opsAgentActions.decidedAt))
-      .limit(limit)
+      .limit(limit),
+    // Trabajo de IA de los módulos, ya agrupado por función en la base (una fila por función).
+    db
+      .select({ function: aiJobs.function, at: sql<Date>`max(${aiJobs.createdAt})`.mapWith(aiJobs.createdAt), n: sql<number>`count(*)::int`, failed: sql<number>`(count(*) FILTER (WHERE ${aiJobs.status} IN ('failed', 'error')))::int` })
+      .from(aiJobs)
+      // Sin las filas de coste de herramientas (DataForSEO) que se apuntan con la función del agente: no son trabajo de IA.
+      .where(and(eq(aiJobs.tenantId, tenantId), gte(aiJobs.createdAt, since), sql`coalesce(${aiJobs.provider}, '') <> 'dataforseo'`))
+      .groupBy(aiJobs.function),
+    db.select({ key: aiPrompts.key, name: aiPrompts.name }).from(aiPrompts),
+    db
+      .select({ n: sql<number>`count(*)::int`, high: sql<number>`(count(*) FILTER (WHERE ${adsFindings.severity} = 'alta'))::int`, at: sql<Date | null>`max(${adsFindings.episodeStartedAt})`.mapWith(adsFindings.episodeStartedAt) })
+      .from(adsFindings)
+      .leftJoin(adsAccounts, eq(adsAccounts.id, adsFindings.accountId))
+      .where(and(eq(adsFindings.tenantId, tenantId), gte(adsFindings.episodeStartedAt, since), sql`coalesce(${adsAccounts.simulated}, false) = false`))
   ]);
   const agentById = new Map(agents.map((a) => [a.id, a]));
   const manager = agents.find((a) => a.kind === 'principal');
@@ -314,6 +397,10 @@ export async function getActivityToday(tenantId: string, opts: { limit?: number;
     const text = d.at && d.by ? decisionText(d.status, d.via, d.summary) : null;
     if (text && d.at && d.by) items.push({ key: `d-${d.id}`, at: d.at, who: d.by, whoKind: 'persona', text, clickupUserId: null, agentKey: null });
   }
+  const promptByKey = new Map(prompts.map((p) => [p.key, p.name]));
+  items.push(...aiWorkItems(aiRows, agents, (fn) => promptByKey.get(fn) ?? null));
+  const watch = adsWatchItem(findings[0] ?? null);
+  if (watch) items.push(watch);
   return items.sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, limit);
 }
 

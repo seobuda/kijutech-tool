@@ -262,6 +262,8 @@ export async function setProfileWebUser(profileId: string, userId: number | null
       .returning({ id: opsTeamProfiles.id });
     if (!row) return { ok: false, error: 'Esa ficha no existe' };
     refresh();
+    // 12 dic: también se enlaza desde Equipo y se mira en los avisos de Google Ads.
+    revalidatePath('/dashboard', 'layout');
     return { ok: true };
   } catch (e) {
     return fail(e, 'No se pudo enlazar el usuario');

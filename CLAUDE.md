@@ -284,7 +284,8 @@ Anthropic; solo la auditoría corre en un subagente aislado para ser independien
 Origen: Eury y Enric vieron Google Ads «agobiante, demasiado texto» (12 dic 2026); investigación y decisiones en
 `docs/diseno/INVESTIGACION-SKILLS-DISENO-2026-12-12.md`. Dónde va cada cosa y cómo se construye en Ads:
 `docs/ads/ARQUITECTURA-INFORMACION-ADS.md` y `docs/ads/PATRONES-UI-ADS.md`; la regla `.claude/rules/ads-ui.md` lo recuerda.
-Lo objetivo lo imponen las pruebas `tests/ads-ux-*.test.ts`. Como mucho dos vueltas entre auditor y ejecutor; a la
+Lo objetivo lo imponen las pruebas `tests/ads-ux-*.test.ts`. Toda mejora de Ads que valga para otras pantallas se apunta en
+`docs/diseno/APLICAR-AL-RESTO.md` para aplicarla después al resto de la herramienta (pedido de Enric, 12 dic 2026). Como mucho dos vueltas entre auditor y ejecutor; a la
 tercera, se presenta la discrepancia a Enric.
 
 ## Directiva de optimización de IA
