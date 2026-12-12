@@ -328,7 +328,9 @@ async function safeEmbed(tenantId: string, c: EmbedCfg, texts: string[]): Promis
     return null;
   }
   try {
-    return await embedTexts(texts, c.provider, c.apiKey, c.model);
+    // Un texto suelto es una búsqueda o un alta interactiva: plazo corto (13 dic 2026). Si Gemini está en su límite, cae
+    // a palabras en segundos en vez de esperar minutos detrás de un cálculo grande; las tandas de reindexado, plazo normal.
+    return await embedTexts(texts, c.provider, c.apiKey, c.model, texts.length === 1 ? { deadline: Date.now() + 8_000 } : {});
   } catch (e) {
     embeddingFailed(tenantId, e);
     return null;

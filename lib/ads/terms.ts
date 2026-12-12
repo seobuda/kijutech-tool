@@ -309,7 +309,7 @@ export async function buildBatch(tenantId: string, accountId: string, opts: { no
   const services = serviceParts(ficha?.services);
   const candidates = [...aggs.values()].filter((a) => a.win.cost > 0 && !a.googleStatus);
   const known = await ts.termStates(tenantId, acc.id);
-  const simRun = services.length ? await similarities(tenantId, Boolean(acc.simulated), services, candidates.map((a) => ({ termNorm: a.termNorm, display: a.display, known: known.get(a.termNorm)?.similarity !== null && known.get(a.termNorm) ? { value: known.get(a.termNorm)!.similarity!, ref: known.get(a.termNorm)!.similarityRef } : null }))) : { values: new Map<string, number>(), ref: null, error: null, embedded: 0 };
+  const simRun = services.length ? await similarities(tenantId, Boolean(acc.simulated), services, [...candidates].sort((x, y) => y.win.cost - x.win.cost).map((a) => ({ termNorm: a.termNorm, display: a.display, known: known.get(a.termNorm)?.similarity !== null && known.get(a.termNorm) ? { value: known.get(a.termNorm)!.similarity!, ref: known.get(a.termNorm)!.similarityRef } : null })), { deadlineMs: opts.userId ? 45_000 : 200_000 }) : { values: new Map<string, number>(), ref: null, error: null, embedded: 0 };
   const hardSims = candidates.filter((a) => hardProtection(a, ficha, protegidos, cpl.value)).map((a) => simRun.values.get(a.termNorm)).filter((x): x is number => typeof x === 'number');
   const simHigh = simRun.values.size ? relativeSimHigh(hardSims, t.terminosSimSuelo) : null;
 

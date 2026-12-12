@@ -31,7 +31,7 @@ export class MapaError extends Error {
 }
 
 /** Tanda de embeddings por llamada: la capa gratuita de Gemini cuenta cada texto como una petición (≈100/min). */
-const EMBED_CHUNK = 90;
+const EMBED_CHUNK = 60; // 13 dic: a ≈ 85 por minuto, una tanda ≈ 42 s; se guarda al llegar
 /** Tiempo máximo que una ejecución dedica a pedir embeddings (el trabajo tiene 300 s). */
 const EMBED_BUDGET_MS = 170_000;
 /** Ejecuciones de seguimiento si quedan consultas sin vector (el límite puede ser por minuto o por día). */
@@ -82,10 +82,11 @@ async function semanticGroups(tenantId: string, queries: string[], round = 0): P
     let vecs: number[][] | null = null;
     for (let attempt = 0; attempt < 2 && !vecs; attempt++) {
       try {
-        vecs = await embedTexts(chunk, cfg.provider, cfg.apiKey, cfg.model);
+        vecs = await embedTexts(chunk, cfg.provider, cfg.apiKey, cfg.model, { deadline: t0 + EMBED_BUDGET_MS }); // la capa no pasa del presupuesto (13 dic)
       } catch (e) {
         lastError = e;
-        if (attempt === 0 && isRateLimit(e) && Date.now() - t0 + 62_000 < EMBED_BUDGET_MS) await pause(62_000);
+        // Gemini ya espera y reintenta dentro de la capa (13 dic); este reintento queda para los demás proveedores.
+        if (attempt === 0 && cfg.provider !== 'gemini' && isRateLimit(e) && Date.now() - t0 + 62_000 < EMBED_BUDGET_MS) await pause(62_000);
         else break;
       }
     }

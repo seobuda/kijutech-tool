@@ -2,7 +2,7 @@ import 'server-only';
 
 // Módulo Google Ads · IA del lote de términos (paso 4; diseño §14.5 con los cambios de la auditoría, §14.12).
 //
-//  - Embeddings (capa `embedTexts` de lib/ai, no un módulo): similitud de cada término NUEVO con los servicios de la ficha y
+//  - Embeddings (capa `embedTextsPartial` de lib/ai, no un módulo): similitud de cada término NUEVO con los servicios de la ficha y
 //    con los términos con protección dura. Solo sirve para no preguntar al juez lo claramente relacionado; nunca protege ni
 //    propone. Su coste queda en ai_jobs («ads_terminos_embeddings»), estimado por arriba.
 //  - Juez pequeño (Haiku 5.5, prompt «ads_juez_terminos») solo para la zona gris, por lotes de 25, con caché por término y
@@ -15,7 +15,7 @@ import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { adsTermJudgments, aiJobs, aiPromptEvals, aiPrompts } from '@/lib/db/schema';
 import { callAI, getEmbeddingConfig, getPrompt, resolveActiveProvider } from '@/lib/ai/gateway';
-import { embedTexts } from '@/lib/ai/clustering/layers/1-embeddings';
+import { embedTextsPartial } from '@/lib/ai/clustering/layers/1-embeddings';
 import { assertBudget } from '@/lib/ai/budget';
 import { evalState } from '@/lib/ai/prompt-evals';
 import { judgeQueue, normTerm, type JudgeVerdict, type TermFicha } from '@/lib/ads/term-rules';
@@ -231,7 +231,7 @@ export type SimilarityRun = { values: Map<string, number>; ref: string | null; e
  * Similitud de cada término con la referencia (servicios de la ficha y términos con protección dura): la máxima. Solo se
  * calculan los que no la tienen con esta misma referencia. Sin proveedor de embeddings: no hay similitud (el juez decide).
  */
-export async function similarities(tenantId: string, simulated: boolean, refs: string[], terms: { termNorm: string; display: string; known: { value: number; ref: string | null } | null }[]): Promise<SimilarityRun> {
+export async function similarities(tenantId: string, simulated: boolean, refs: string[], terms: { termNorm: string; display: string; known: { value: number; ref: string | null } | null }[], opts: { deadlineMs?: number } = {}): Promise<SimilarityRun> {
   const cleanRefs = [...new Set(refs.map((r) => r.trim()).filter(Boolean))].slice(0, 60);
   const out: SimilarityRun = { values: new Map(), ref: null, error: null, embedded: 0 };
   if (!cleanRefs.length || !terms.length) return out;
@@ -256,17 +256,26 @@ export async function similarities(tenantId: string, simulated: boolean, refs: s
   const texts = [...cleanRefs, ...todo.map((t) => t.display.slice(0, 120))];
   const chars = texts.reduce((s, x) => s + x.length, 0);
   const [job] = await db.insert(aiJobs).values({ tenantId, function: 'ads_terminos_embeddings', status: 'processing', provider: cfg.provider.slice(0, 20), model: cfg.model.slice(0, 100), input: { texts: texts.length } }).returning({ id: aiJobs.id });
-  try {
-    const vecs = await embedTexts(texts, cfg.provider, cfg.apiKey, cfg.model);
-    const refV = vecs.slice(0, cleanRefs.length);
-    todo.forEach((t, i) => out.values.set(t.termNorm, Math.max(...refV.map((r) => cosine(r, vecs[cleanRefs.length + i])))));
-    out.embedded = todo.length;
-    const tokens = Math.ceil(chars / 4);
-    await db.update(aiJobs).set({ status: 'completed', inputTokens: tokens, outputTokens: 0, estimatedCost: ((tokens / 1000) * EMBED_USD_PER_1K).toFixed(6), completedAt: new Date() }).where(eq(aiJobs.id, job.id));
-  } catch (e) {
-    out.error = e instanceof Error ? e.message.slice(0, 200) : 'error de embeddings';
-    await db.update(aiJobs).set({ status: 'failed', error: out.error, completedAt: new Date() }).where(eq(aiJobs.id, job.id));
+  // Parcial y con plazo (13 dic 2026): Gemini va a ritmo (≈ 85 textos por minuto). Lo que no cabe en el plazo se queda
+  // sin similitud (decide el juez, como sin embeddings) y se calcula en la pasada siguiente, porque solo se piden los que
+  // no la tienen. Quien llama pasa los términos de más gasto primero.
+  const r = await embedTextsPartial(texts, cfg.provider, cfg.apiKey, cfg.model, { deadline: Date.now() + (opts.deadlineMs ?? 200_000) });
+  const refV = r.vectors.slice(0, cleanRefs.length);
+  if (refV.every((v): v is number[] => v !== null)) {
+    todo.forEach((t, i) => {
+      const v = r.vectors[cleanRefs.length + i];
+      if (v) {
+        out.values.set(t.termNorm, Math.max(...refV.map((rv) => cosine(rv, v))));
+        out.embedded++;
+      }
+    });
   }
+  const tokens = Math.ceil(chars / 4); // estimación por arriba (cuenta también lo que no dio tiempo)
+  if (r.error) out.error = `${out.embedded ? `parcial: ${out.embedded} de ${todo.length} · ` : ''}${r.error.message}`.slice(0, 200);
+  await db
+    .update(aiJobs)
+    .set({ status: out.embedded ? 'completed' : 'failed', error: out.error, inputTokens: tokens, outputTokens: 0, estimatedCost: ((tokens / 1000) * EMBED_USD_PER_1K).toFixed(6), completedAt: new Date() })
+    .where(eq(aiJobs.id, job.id));
   return out;
 }
 

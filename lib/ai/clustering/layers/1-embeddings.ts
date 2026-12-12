@@ -9,7 +9,7 @@ const EMBED_TIMEOUT_MS = 60_000;
 // Voyage (1024) devuelve menos dimensiones — se rellena con ceros hasta
 // 1536 para poder guardarlo en la misma columna. Gemini (gemini-embedding-001)
 // soporta Matryoshka Representation Learning y se le pide 1536 nativamente
-// (ver embedBatchGemini), así que para Gemini este padding es un no-op.
+// (ver embedTextsGeminiPartial), así que para Gemini este padding es un no-op.
 // Añadir dimensiones en cero no cambia el producto escalar ni la norma
 // de un vector, así que la similitud coseno entre dos vectores del MISMO
 // proveedor se preserva exactamente. Lo que este padding NO resuelve es
@@ -67,25 +67,22 @@ async function embedBatchOpenAI(
 // las 100 de cada tanda a la vez y las tandas seguidas: con 300 textos saltaba el límite POR MINUTO (429) aunque el día
 // estuviera casi sin gastar, y un solo 429 tiraba todo el cálculo. Ahora:
 //   - como mucho GEMINI_CONCURRENCY a la vez y una salida cada GEMINI_GAP_MS (≈ 85 por minuto), compartido por todo el
-//     proceso (una búsqueda suelta espera como mucho unos segundos detrás de un cálculo grande);
+//     proceso (en globalThis: un solo ritmo aunque el módulo se empaquete dos veces);
 //   - ante un 429 por minuto se espera lo que diga Gemini (retryDelay, entre 5 y 65 s) y se reintenta ese texto, sin
-//     perder lo ya calculado, hasta GEMINI_MAX_WAIT_MS de esperas en total por llamada;
+//     perder lo ya calculado;
+//   - todo dentro de un PLAZO por llamada (reloj de pared; por defecto 240 s): ni las esperas ni la cola pasan de él.
+//     Las búsquedas interactivas piden un plazo corto y caen en seguida a su respaldo (por palabras);
 //   - el límite DIARIO no se espera: falla en seguida y el mensaje lo dice primero (Ads guarda 200 caracteres).
 export const GEMINI_GAP_MS = 700;
 const GEMINI_CONCURRENCY = 4;
 const GEMINI_MAX_RETRIES = 4;
-const GEMINI_MAX_WAIT_MS = 240_000;
-let geminiNextSlot = 0;
+export const DEFAULT_EMBED_DEADLINE_MS = 240_000;
 
+/** Opciones de una llamada: `deadline` = instante (ms) a partir del cual no se espera ni se lanza nada más. */
+export type EmbedOptions = { deadline?: number };
+
+const GS = globalThis as unknown as { __kijuGeminiNextSlot?: number };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-/** Reserva la siguiente salida (ritmo compartido por todo el proceso). */
-async function geminiSlot(gapMs: number): Promise<void> {
-  const now = Date.now();
-  const at = Math.max(now, geminiNextSlot);
-  geminiNextSlot = at + gapMs;
-  if (at > now) await sleep(at - now);
-}
 
 export type GeminiLimit = { kind: 'minuto' | 'diario' | 'otro'; retryMs: number | null; quota: string | null };
 
@@ -99,25 +96,42 @@ export function classifyGemini429(body: string): GeminiLimit {
 }
 
 export class GeminiRateLimitError extends Error {
-  constructor(public limit: GeminiLimit, body: string) {
+  constructor(public limit: GeminiLimit, body: string, why = '') {
     const what = limit.kind === 'diario' ? 'límite diario' : limit.kind === 'minuto' ? 'límite por minuto' : 'límite';
-    super(`Gemini embeddings error (429, ${what}${limit.quota ? `, ${limit.quota}` : ''}): ${body.replace(/\s+/g, ' ').slice(0, 600)}`);
+    super(`Gemini embeddings error (429, ${what}${limit.quota ? `, ${limit.quota}` : ''})${why ? ` ${why}` : ''}: ${body.replace(/\s+/g, ' ').slice(0, 600)}`);
   }
 }
 
-type GeminiDeps = { fetch: typeof fetch; sleep: (ms: number) => Promise<void>; gapMs: number };
-const realGeminiDeps = (): GeminiDeps => ({ fetch: globalThis.fetch, sleep, gapMs: GEMINI_GAP_MS });
+/** Plazo agotado sin haber recibido un 429 (ritmo + volumen): el mensaje lo dice para no confundirlo con la cuota. */
+export class EmbedDeadlineError extends Error {
+  constructor(done: number, total: number) {
+    super(`Embeddings: plazo agotado (rate limit propio) con ${done} de ${total} textos`);
+  }
+}
 
-/** Uno a uno (Gemini no tiene lote equivalente en esta API), a ritmo, con reintento ante el límite por minuto. */
-export async function embedTextsGemini(texts: string[], apiKey: string, model: string, deps: GeminiDeps = realGeminiDeps()): Promise<number[][]> {
-  const out: number[][] = new Array(texts.length);
-  let waited = 0;
+type GeminiDeps = { fetch: typeof fetch; sleep: (ms: number) => Promise<void>; gapMs: number; now: () => number };
+const realGeminiDeps = (): GeminiDeps => ({ fetch: globalThis.fetch, sleep, gapMs: GEMINI_GAP_MS, now: Date.now });
+
+/**
+ * Uno a uno (Gemini no tiene lote equivalente en esta API), a ritmo, con reintento ante el límite por minuto y dentro
+ * del plazo. Devuelve lo calculado (null en lo que no dio tiempo) y el primer error; nunca lanza.
+ */
+export async function embedTextsGeminiPartial(texts: string[], apiKey: string, model: string, opts: EmbedOptions = {}, deps: GeminiDeps = realGeminiDeps()): Promise<{ vectors: (number[] | null)[]; error: Error | null }> {
+  const vectors: (number[] | null)[] = new Array(texts.length).fill(null);
+  const deadline = opts.deadline ?? deps.now() + DEFAULT_EMBED_DEADLINE_MS;
   let next = 0;
   let failure: Error | null = null;
+  let done = 0;
   const one = async (text: string): Promise<number[]> => {
     for (let attempt = 0; ; attempt++) {
       if (failure) throw failure;
-      await (deps.gapMs > 0 ? geminiSlot(deps.gapMs) : Promise.resolve());
+      // Turno en el ritmo compartido; si llega después del plazo, no se espera.
+      const now = deps.now();
+      const at = deps.gapMs > 0 ? Math.max(now, GS.__kijuGeminiNextSlot ?? 0) : now;
+      if (at > deadline) throw new EmbedDeadlineError(done, texts.length);
+      if (deps.gapMs > 0) GS.__kijuGeminiNextSlot = at + deps.gapMs;
+      if (at > now) await deps.sleep(at - now);
+      if (failure) throw failure;
       const res = await deps.fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:embedContent?key=${apiKey}`, {
         method: 'POST',
         signal: AbortSignal.timeout(EMBED_TIMEOUT_MS),
@@ -131,11 +145,12 @@ export async function embedTextsGemini(texts: string[], apiKey: string, model: s
       const body = await res.text();
       if (res.status !== 429) throw new Error(`Gemini embeddings error (${res.status}): ${body.slice(0, 600)}`);
       const limit = classifyGemini429(body);
+      if (limit.kind === 'diario') throw new GeminiRateLimitError(limit, body);
       const wait = Math.min(65_000, Math.max(5_000, (limit.retryMs ?? 60_000) + 1_000));
-      if (limit.kind === 'diario' || attempt >= GEMINI_MAX_RETRIES || waited + wait > GEMINI_MAX_WAIT_MS) throw new GeminiRateLimitError(limit, body);
-      waited += wait;
+      if (attempt >= GEMINI_MAX_RETRIES) throw new GeminiRateLimitError(limit, body, `tras ${attempt} reintentos`);
+      if (deps.now() + wait > deadline) throw new GeminiRateLimitError(limit, body, 'sin tiempo para esperar dentro del plazo');
       // Todos los hilos se paran: el límite es de la clave, no de esta petición.
-      geminiNextSlot = Math.max(geminiNextSlot, Date.now() + wait);
+      if (deps.gapMs > 0) GS.__kijuGeminiNextSlot = Math.max(GS.__kijuGeminiNextSlot ?? 0, deps.now() + wait);
       await deps.sleep(wait);
     }
   };
@@ -143,20 +158,24 @@ export async function embedTextsGemini(texts: string[], apiKey: string, model: s
     while (!failure && next < texts.length) {
       const i = next++;
       try {
-        out[i] = await one(texts[i]);
+        vectors[i] = await one(texts[i]);
+        done++;
       } catch (e) {
         failure ??= e instanceof Error ? e : new Error(String(e));
       }
     }
   };
   await Promise.all(Array.from({ length: Math.min(GEMINI_CONCURRENCY, texts.length) }, worker));
-  if (failure) throw failure;
-  return out;
+  return { vectors, error: failure };
 }
 
-async function embedBatchGemini(texts: string[], apiKey: string, model: string): Promise<number[][]> {
-  return embedTextsGemini(texts, apiKey, model);
+/** Como la parcial, pero todo o nada: lanza el primer error. */
+export async function embedTextsGemini(texts: string[], apiKey: string, model: string, opts: EmbedOptions = {}, deps?: GeminiDeps): Promise<number[][]> {
+  const r = await embedTextsGeminiPartial(texts, apiKey, model, opts, deps);
+  if (r.error) throw r.error;
+  return r.vectors as number[][];
 }
+
 
 // `provider` aquí es el proveedor de EMBEDDINGS ya resuelto por
 // getEmbeddingConfig() (lib/ai/gateway.ts) — puede ser 'voyage' explícito
@@ -176,9 +195,7 @@ function getEmbedBatchFn(provider: string) {
       ? embedBatchVoyage
       : provider === 'openai'
         ? embedBatchOpenAI
-        : provider === 'gemini'
-          ? embedBatchGemini
-          : null;
+        : null;
 
   if (!embedBatch) {
     throw new Error(`Proveedor de embeddings desconocido: ${provider}`);
@@ -196,18 +213,42 @@ export async function embedTexts(
   texts: string[],
   provider: string,
   apiKey: string,
-  model: string = DEFAULT_EMBEDDING_MODEL[provider] ?? ''
+  model: string = DEFAULT_EMBEDDING_MODEL[provider] ?? '',
+  opts: EmbedOptions = {}
 ): Promise<number[][]> {
-  const embedBatch = getEmbedBatchFn(provider);
-  const results: number[][] = [];
+  const r = await embedTextsPartial(texts, provider, apiKey, model, opts);
+  if (r.error) throw r.error;
+  return r.vectors as number[][];
+}
 
-  for (let i = 0; i < texts.length; i += BATCH_SIZE) {
-    const batch = texts.slice(i, i + BATCH_SIZE);
-    const embeddings = await embedBatch(batch, apiKey, model);
-    embeddings.forEach((e) => results.push(padToTargetDimensions(e)));
+/**
+ * Parcial (13 dic 2026): devuelve lo que dio tiempo a calcular dentro del plazo (null en el resto) y el primer error,
+ * para guardar el avance y completar el resto en la pasada siguiente. Nunca lanza por el proveedor (sí si no existe).
+ */
+export async function embedTextsPartial(
+  texts: string[],
+  provider: string,
+  apiKey: string,
+  model: string = DEFAULT_EMBEDDING_MODEL[provider] ?? '',
+  opts: EmbedOptions = {}
+): Promise<{ vectors: (number[] | null)[]; error: Error | null }> {
+  if (provider === 'gemini') {
+    const r = await embedTextsGeminiPartial(texts, apiKey, model, opts);
+    return { vectors: r.vectors.map((v) => (v ? padToTargetDimensions(v) : null)), error: r.error };
   }
-
-  return results;
+  const embedBatch = getEmbedBatchFn(provider);
+  const vectors: (number[] | null)[] = new Array(texts.length).fill(null);
+  const deadline = opts.deadline ?? Date.now() + DEFAULT_EMBED_DEADLINE_MS;
+  for (let i = 0; i < texts.length; i += BATCH_SIZE) {
+    if (Date.now() > deadline) return { vectors, error: new EmbedDeadlineError(i, texts.length) };
+    try {
+      const embeddings = await embedBatch(texts.slice(i, i + BATCH_SIZE), apiKey, model);
+      embeddings.forEach((e, j) => (vectors[i + j] = padToTargetDimensions(e)));
+    } catch (e) {
+      return { vectors, error: e instanceof Error ? e : new Error(String(e)) };
+    }
+  }
+  return { vectors, error: null };
 }
 
 export async function embedKeywords(
