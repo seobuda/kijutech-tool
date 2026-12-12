@@ -1,7 +1,7 @@
 # Ads: menos texto, tanda 2 (Hoy, Resumen y Cartera) y una sola lista en Hoy
 **Fecha:** 2026-12-12  
 **Rama:** feature/ads-recorte-tanda2  
-**Commit:** fdecd8e
+**Commit:** 4c4ef62
 
 ## Qué se construyó
 Solo presentación: sin consultas, acciones de servidor, permisos, esquema ni migraciones nuevos. Lista ejecutable rehecha
@@ -52,8 +52,9 @@ Ninguna.
   primera vuelta): «aprobar con cambios», sin hallazgos altos; arreglados los cinco medios (U1-U5), U6, U7, U14, U15 y U17.
 
 ## Qué verificar manualmente
-- **Pruebas sin pasar:** Docker Desktop estaba parado. Hay que pasar `bash scripts/test-commit.sh` con `kijutech_app` en
-  marcha antes de fusionar.
+- **Pruebas:** `bash scripts/test-commit.sh` sobre 4c4ef62: 2.390 bien, 1 omitida, 13 pendientes; Mapa Visual OK. En la primera
+  pasada fallaron tres aserciones de texto (frescura de «Datos al día», hora en «Última comprobación», vacío de Máximo
+  rendimiento), ajustadas en 4c4ef62.
 - Hoy → Por hacer: una sola columna; la tira «Bandeja de hoy» con la barra; al responder un hallazgo se abre el siguiente.
   Con «Solo lo mío», sin tira.
 - Hoy, franja: «Pendiente aparte» en una línea por asunto; «Datos al día» en gris si solo faltan reglas.
