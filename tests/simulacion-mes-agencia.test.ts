@@ -332,6 +332,18 @@ async function stamp(a: Acct, when: Date = NOW) {
   for (const table of STAMPED) {
     await db.execute(sql`UPDATE ${sql.raw(table)} SET created_at = (${when.toISOString()}::timestamptz AT TIME ZONE 'UTC') WHERE tenant_id = ${a.T} AND created_at > (${SIM_END.toISOString()}::timestamptz AT TIME ZONE 'UTC')`);
   }
+  await quarantine(a);
+}
+
+/**
+ * Aísla la cola (13 dic 2026). El trabajador de la app en marcha (`claimNextJob`, lib/core/jobs.ts) reclama trabajos de
+ * CUALQUIER cuenta y su reloj convierte en trabajos las programaciones vencidas: con kijutech_app arrancado, ejecutaba
+ * los de la simulación (curador, turnos) con la fecha real (y con su salida real, no con los dobles de esta prueba). La
+ * simulación nunca ejecuta la cola: solo comprueba que los trabajos existen. Por eso los suyos quedan fuera de alcance.
+ */
+async function quarantine(a: Acct) {
+  await db.update(jobs).set({ runAt: new Date('2999-01-01T00:00:00Z') }).where(and(eq(jobs.tenantId, a.T), eq(jobs.status, 'pendiente')));
+  await db.update(jobSchedules).set({ enabled: false }).where(eq(jobSchedules.tenantId, a.T));
 }
 
 // =====================================================================================================================
