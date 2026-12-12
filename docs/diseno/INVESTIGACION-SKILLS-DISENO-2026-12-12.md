@@ -23,6 +23,18 @@ DINERO») que los propios principios rechazaban; códigos de la API en pantalla 
 cada hallazgo abre a la vez evidencia, «Por qué importa» y «Qué hacer» con tres pasos; en Cartera, frases dentro de las
 celdas («sin presupuesto en 18 de cada 100») fila a fila.
 
+### Línea base con el script v2 (`revision-visual/scripts/medir-pantalla.js`), 12 dic ~01:00, ventana real 1707×791
+
+La ventana no se pudo poner a 1440×900 (Chrome maximizado): las medidas futuras se comparan con este mismo tamaño.
+
+| Vista | Palabras | Prosa (obj. ≤ 150) | Prosa sobre el pliegue (obj. ≤ 60) | Frases ≥ 25 | Frases en ≤ 12 px (obj. ≤ 40) | Tamaños (obj. ≤ 4) | Pantallas | Repetidos ≥ 3× |
+|---|---|---|---|---|---|---|---|---|
+| Hoy | 3.442 | 1.317 | 125 | 1 | 382 | 8 | 7,0 | 9 (la receta de «página caída» 6 veces) |
+| Cuenta · Resumen | 2.730 | 1.280 | 132 | 1 | 728 | 9 | 9,6 | 11 |
+| Cartera | 3.085 | 603 | 186 | 1 | 179 | 7 | 4,2 | 0 |
+
+Rótulos en mayúsculas: Hoy 6 («Dónde y con qué cifras», «Por qué importa», «Qué hacer»…), Resumen 15, Cartera 3.
+
 ## 2. Qué recomienda Anthropic (skills frente a agentes)
 
 Leído en code.claude.com/docs/en/skills, code.claude.com/docs/en/sub-agents, platform.claude.com/…/agent-skills/best-practices,

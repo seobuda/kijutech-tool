@@ -15,7 +15,8 @@
   const isWord = (t) => /\p{L}{2,}/u.test(t);
   const words = (t) => (t || '').trim().split(/\s+/).filter(isWord).length;
   const visible = (e) => {
-    if (!(e instanceof HTMLElement)) return false;
+    // nodeType y no instanceof: desde la extensión el script corre en otro contexto y HTMLElement es otro objeto.
+    if (!e || e.nodeType !== 1) return false;
     if (e.closest('.sr-only')) return false;
     if (typeof e.checkVisibility === 'function') {
       if (!e.checkVisibility({ visibilityProperty: true, opacityProperty: true, contentVisibilityAuto: true })) return false;
