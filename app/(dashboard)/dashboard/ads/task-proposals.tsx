@@ -23,7 +23,7 @@ export function TaskProposals({ proposals, canApprove }: { proposals: TaskPropos
     <>
       <Section
         title={`${canApprove ? 'Tareas por aprobar' : 'Tareas esperando aprobación'} (${proposals.length})`}
-        description={canApprove ? 'Tareas que propone la herramienta para un hallazgo: al aprobar se crea la tarea en ClickUp (como «Crear tarea…» del hallazgo) y el hallazgo queda en espera hasta la fecha de entrega. Si el hallazgo se cierra antes, la tarea propuesta caduca sola.' : 'Tareas que propone la herramienta para un hallazgo. Las aprueba quien lleva las operaciones o un administrador: no tienes que hacer nada.'}
+        description={canApprove ? 'Al aprobar se crea la tarea en ClickUp y el hallazgo queda en espera hasta la entrega. Si el hallazgo se cierra antes, la tarea propuesta caduca.' : 'Las aprueba quien lleva las operaciones o un administrador: no tienes que hacer nada.'}
       >
         <ul className="-m-5 divide-y">
           {proposals.map((p) => (
@@ -76,13 +76,13 @@ function ProposalRow({ p, canApprove }: { p: TaskProposalView; canApprove: boole
           </div>
         </div>
         <span className="flex flex-wrap gap-1">
-          {p.simulated && <Badge tone="warning">Simulada: no crea nada real</Badge>}
+          {p.simulated && <Badge tone="warning">Simulada</Badge>}
           {p.mode === 'automatica' && <Badge tone="info">Automática</Badge>}
           <Badge tone={p.status === 'fallida' ? 'danger' : p.status === 'creando' ? 'info' : 'neutral'}>{p.statusLabel}</Badge>
         </span>
       </div>
       {p.message && <p className="text-xs text-muted-foreground">{p.message}</p>}
-      {p.status === 'creando' && <p className="text-xs text-muted-foreground">Se está creando. Si se queda así varios minutos, mira en Operaciones → Encargos si llegó a crearse: no se reintenta sola para no duplicarla.</p>}
+      {p.status === 'creando' && <p className="text-xs text-muted-foreground">Creando… Si tarda minutos, mira Operaciones → Encargos: no se reintenta sola.</p>}
       {open && canApprove && (
         <div className="flex flex-wrap items-end gap-3">
           {!p.simulated && (

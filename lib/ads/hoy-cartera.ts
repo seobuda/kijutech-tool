@@ -91,11 +91,11 @@ export function todayHeadline(
   // «Cero frente a sin dato»: sin evaluación o con cuentas sin comprobar, «nada pendiente» nunca sale en verde.
   const blind = !cov.evaluated || cov.checked < cov.total;
   const tone = c.urgente > 0 ? 'danger' : pending || blind || cov.mine ? 'warning' : 'success';
-  const rest = c.vencido > 0 ? `Empieza por lo vencido (${c.vencido}): ya pasó su fecha.` : 'Lo demás puede esperar a que lo mires con calma.';
+  const rest = c.vencido > 0 ? `Empieza por lo vencido (${c.vencido}).` : '';
   let text: string;
   if (c.urgente > 0) text = cov.mine ? `${c.urgente} urgente${c.urgente > 1 ? 's' : ''} tuyo${c.urgente > 1 ? 's' : ''}: empieza por ahí.` : `${c.urgente} urgente${c.urgente > 1 ? 's' : ''}: empieza por ahí.`;
-  else if (!cov.evaluated) text = 'Las reglas aún no se han evaluado: que no haya nada no significa que todo esté bien.';
-  else if (bands.length) text = cov.mine ? `Nada urgente tuyo. ${rest}` : `Nada urgente${blind ? ` en las ${cov.checked} cuentas comprobadas` : ''}. ${rest}`;
+  else if (!cov.evaluated) text = 'Reglas aún sin evaluar: todavía no se sabe si hay hallazgos.';
+  else if (bands.length) text = (cov.mine ? `Nada urgente tuyo. ${rest}` : `Nada urgente${blind ? ` en las ${cov.checked} cuentas comprobadas` : ''}. ${rest}`).trim();
   else if (cov.mine) text = 'Nada tuyo pendiente hoy. Estás viendo solo lo tuyo: puede haber hallazgos de otras personas.';
   else if (blind) text = `Sin hallazgos en ${cov.checked === 1 ? 'la cuenta comprobada' : `las ${cov.checked} cuentas comprobadas`}; ${cov.total - cov.checked} no se ${cov.total - cov.checked === 1 ? 'pudo' : 'pudieron'} comprobar.`;
   else if (cov.blindRules) text = `Nada pendiente hoy. En ${cov.blindRules} cuenta${cov.blindRules > 1 ? 's' : ''} alguna regla quedó sin comprobar (mira «ver cuáles no»).`;
@@ -156,7 +156,12 @@ export function hoyTabCounts(c: Record<TodayBand, number>, opts: { mine?: boolea
 /** Una línea de cobertura: «23 de 25 cuentas comprobadas · evaluado hoy 09:12». */
 export function coverageLine(c: { checked: number; total: number }, evaluatedAt: string | null, now: Date = new Date()): string {
   const acc = `${c.checked} de ${c.total} cuenta${c.total === 1 ? '' : 's'} comprobada${c.total === 1 ? '' : 's'}`;
-  return `${acc} · ${evaluatedAt ? `evaluado ${whenEs(evaluatedAt, now)}` : 'aún sin evaluar'}`;
+  return `${acc} · ${evaluatedLine(evaluatedAt, now)}`;
+}
+
+/** La segunda mitad de `coverageLine` («evaluado hoy 09:12»), para donde la cifra de cuentas ya está a la vista. */
+export function evaluatedLine(evaluatedAt: string | null, now: Date = new Date()): string {
+  return evaluatedAt ? `evaluado ${whenEs(evaluatedAt, now)}` : 'aún sin evaluar';
 }
 
 // --- U8: respuestas del hallazgo, tres a la vista y el resto en «Otra respuesta» -------------------------------------------------
@@ -169,14 +174,14 @@ export type ResponseOption = { key: ResponseKey; label: string; needs?: 'reason'
  * explicaciones dicen lo que pasa de verdad (`responseEffect` de finding-rules.ts).
  */
 export const RESPONSE_OPTIONS: ResponseOption[] = [
-  { key: 'hecho', label: RESPONSE_BUTTON.hecho, primary: true, hint: 'Ya lo has arreglado en Google Ads. La herramienta lo comprueba sola: si deja de verlo, lo cierra; si a los 2 días sigue ahí, vuelve como vencido.' },
-  { key: 'lo_hago_yo', label: RESPONSE_BUTTON.lo_hago_yo, primary: true, hint: 'Te lo quedas tú: tienes 2 días para arreglarlo en Google Ads. Si deja de verlo, lo cierra sola; si no, vuelve como vencido.' },
-  { key: 'esperando_cliente', label: RESPONSE_BUTTON.esperando_cliente, needs: 'until', primary: true, hint: 'Pasa a «Esperando a terceros» hasta la fecha que pongas; si sigue ahí ese día, vuelve como vencido.' },
-  { key: 'encargar', label: RESPONSE_BUTTON.encargar, needs: 'untilOptional', primary: false, hint: 'Crea una tarea en ClickUp para el equipo (en la lista de ese cliente) con el hallazgo dentro. No vuelve a pedir atención hasta la entrega (7 días si no pones fecha). Si la cuenta no tiene cliente vinculado, solo queda anotado.' },
-  { key: 'posponer', label: RESPONSE_BUTTON.posponer, needs: 'days', primary: false, hint: 'Vuelve dentro de 1, 7 o 28 días. Se puede posponer como mucho dos veces.' },
+  { key: 'hecho', label: RESPONSE_BUTTON.hecho, primary: true, hint: 'La herramienta lo comprueba: si deja de verlo, lo cierra; si sigue a los 2 días, vuelve como vencido.' },
+  { key: 'lo_hago_yo', label: RESPONSE_BUTTON.lo_hago_yo, primary: true, hint: 'Tienes 2 días. Si deja de verse, se cierra; si no, vuelve como vencido.' },
+  { key: 'esperando_cliente', label: RESPONSE_BUTTON.esperando_cliente, needs: 'until', primary: true, hint: 'En «Esperando a terceros» hasta la fecha; si sigue ahí, vuelve como vencido.' },
+  { key: 'encargar', label: RESPONSE_BUTTON.encargar, needs: 'untilOptional', primary: false, hint: 'Crea una tarea en ClickUp para el equipo, en la lista del cliente. En espera hasta la entrega (7 días sin fecha). Sin cliente vinculado, solo queda anotado.' },
+  { key: 'posponer', label: RESPONSE_BUTTON.posponer, needs: 'days', primary: false, hint: 'Vuelve en 1, 7 o 28 días. Máximo dos veces.' },
   { key: 'ya_lo_sabia', label: RESPONSE_BUTTON.ya_lo_sabia, primary: false, hint: 'No hace falta hacer nada ahora. Se guarda y no vuelve a salir en 7 días.' },
-  { key: 'cliente_lo_quiere', label: RESPONSE_BUTTON.cliente_lo_quiere, needs: 'reason', primary: false, hint: 'Escribe en una frase qué quiere el cliente: no se vuelve a avisar de esta causa en un año.' },
-  { key: 'no_es_problema', label: RESPONSE_BUTTON.no_es_problema, needs: 'reason', primary: false, hint: 'No era un problema de verdad. Explica por qué: no se vuelve a avisar de esta causa en 90 días.' }
+  { key: 'cliente_lo_quiere', label: RESPONSE_BUTTON.cliente_lo_quiere, needs: 'reason', primary: false, hint: 'Di qué quiere el cliente. No se avisa de esta causa en un año.' },
+  { key: 'no_es_problema', label: RESPONSE_BUTTON.no_es_problema, needs: 'reason', primary: false, hint: 'Explica por qué. No se avisa de esta causa en 90 días.' }
 ];
 
 /**

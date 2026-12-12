@@ -10,7 +10,7 @@ import Link from 'next/link';
 import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { ExpertAsk } from './expert-ask';
-import { ChevronDown, CircleCheck, Clock, ExternalLink, RotateCcw, TriangleAlert } from 'lucide-react';
+import { ChevronDown, CircleAlert, CircleCheck, CircleDashed, Clock, ExternalLink, Info, RotateCcw, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/page';
@@ -29,6 +29,29 @@ import { OPEN_FINDING_EVENT } from './bandeja-index';
 const SEVERITY_TONE = { alta: 'danger', media: 'warning', baja: 'neutral' } as const;
 // Piloto (F9): la gravedad también en texto (para lectores de pantalla), no solo en el color de la insignia.
 const SEVERITY_WORD: Record<string, string> = { alta: 'alta', media: 'media', baja: 'baja' };
+// Tanda 2 del recorte (12 dic): la gravedad también por forma, no solo por color (quien no distingue rojo y naranja).
+const SEVERITY_ICON = { alta: TriangleAlert, media: CircleAlert, baja: Info } as const;
+
+function SeverityBadge({ f }: { f: FindingView }) {
+  const Icon = SEVERITY_ICON[f.severity as keyof typeof SEVERITY_ICON] ?? Info;
+  return (
+    <Badge tone={SEVERITY_TONE[f.severity as keyof typeof SEVERITY_TONE] ?? 'neutral'}>
+      <Icon className="size-3.5" aria-hidden />
+      <span className="sr-only">gravedad {SEVERITY_WORD[f.severity] ?? f.severity}: </span>
+      {f.kindLabel}
+    </Badge>
+  );
+}
+
+/** «Sin comprobar» es un estado, no un aviso: gris con su icono, igual en toda la herramienta (PA-06). */
+function UncheckedBadge({ children }: { children: React.ReactNode }) {
+  return (
+    <Badge tone="neutral">
+      <CircleDashed className="size-3" aria-hidden />
+      {children}
+    </Badge>
+  );
+}
 
 // 5C (glosario y formato comunes): fechas, importes y nombres de las respuestas salen de lib/ads/format.ts y
 // lib/ads/glossary.ts. «Para que lo sepas» lleva un solo botón, «Visto» (T2); si el hallazgo ya tiene una tarea propuesta
@@ -133,13 +156,10 @@ export function FindingCard({
       <article id={`h-${f.id}`} tabIndex={-1} className="scroll-mt-20 rounded-lg border bg-card outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <button type="button" aria-expanded={false} onClick={() => setExpanded(true)} className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2.5 text-left text-sm hover:bg-muted/50">
           <ChevronDown className="size-4 shrink-0 -rotate-90 text-muted-foreground" aria-hidden />
-          <Badge tone={SEVERITY_TONE[f.severity as keyof typeof SEVERITY_TONE] ?? 'neutral'}>
-            <span className="sr-only">gravedad {SEVERITY_WORD[f.severity] ?? f.severity}: </span>
-            {f.kindLabel}
-          </Badge>
+          <SeverityBadge f={f} />
           {f.overdue && <Badge tone="danger">Vencido</Badge>}
           {/* F8: «no comprobado no es bien» y la tarea propuesta, también con la tarjeta plegada. */}
-          {f.uncheckedSince && live && <Badge tone="warning">sin comprobar</Badge>}
+          {f.uncheckedSince && live && <UncheckedBadge>sin comprobar</UncheckedBadge>}
           {proposal && live && <Badge tone="info">tarea propuesta</Badge>}
           <span className="min-w-0 flex-1 font-medium text-pretty">{f.title}</span>
           <span className="text-xs text-muted-foreground">
@@ -160,17 +180,14 @@ export function FindingCard({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
-            <Badge tone={SEVERITY_TONE[f.severity as keyof typeof SEVERITY_TONE] ?? 'neutral'}>
-            <span className="sr-only">gravedad {SEVERITY_WORD[f.severity] ?? f.severity}: </span>
-            {f.kindLabel}
-          </Badge>
+            <SeverityBadge f={f} />
             {f.fyi && <Badge tone="info">Para que lo sepas</Badge>}
             {f.recipient === 'tecnico' && <Badge tone="outline">Responsable técnico</Badge>}
             {f.overdue && <Badge tone="danger">Vencido</Badge>}
             {f.status === 'resuelto' && <Badge tone="success">Resuelto{f.resolvedAt ? ` el ${fmtDay(f.resolvedAt)}` : ''}</Badge>}
             {f.status === 'descartado' && <Badge tone="neutral">Descartado</Badge>}
             {f.status === 'silenciado' && !f.overdue && f.silencedUntil && <Badge tone="neutral">Silenciado hasta el {fmtDay(f.silencedUntil)}</Badge>}
-            {f.uncheckedSince && live && <Badge tone="warning">sin comprobar desde {fmtDay(f.uncheckedSince)}</Badge>}
+            {f.uncheckedSince && live && <UncheckedBadge>sin comprobar desde {fmtDay(f.uncheckedSince)}</UncheckedBadge>}
           </div>
           <h3 className="text-sm font-semibold text-pretty">{f.title}</h3>
           {showAccount && (f.accountName || f.campaignName) && (
@@ -248,7 +265,8 @@ export function FindingCard({
             {link.label}
             {f.campaignName && !link.deep ? ` (busca la campaña «${f.campaignName}»)` : ''} <ExternalLink className="size-3" aria-hidden />
           </a>
-          {!link.deep && link.checkAccount && (
+          {/* En la ficha de la cuenta (showAccount={false}) la cabecera ya tiene el número con «Copiar»: no se repite. */}
+          {showAccount && !link.deep && link.checkAccount && (
             <>
               <span>comprueba la cuenta:</span>
               <AccountIdCopy label={link.checkAccount} />

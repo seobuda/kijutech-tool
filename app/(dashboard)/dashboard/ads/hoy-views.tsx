@@ -5,7 +5,7 @@
 //  - «Técnico» (solo administración): cifras de la descarga · Descargas caídas.
 // Presentación pura: reciben los datos y los permisos por propiedades; sin `await` ni guard (los hace la página).
 import Link from 'next/link';
-import { Activity, CircleDashed, Gauge, Hourglass, Inbox, ListFilter, Stethoscope } from 'lucide-react';
+import { Activity, CircleDashed, Gauge, Inbox, ListFilter, Stethoscope } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge, EmptyState, StatCard } from '@/components/ui/page';
 import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
@@ -91,7 +91,7 @@ export function HacerView({ view, decideTotal, proposals, canApprove, mine, tota
       <EmptyState
         icon={Inbox}
         title="Nada que decidir hoy"
-        description={view.evaluatedAt ? 'Sin hallazgos en las cuentas comprobadas.' : 'Aún no hay evaluación. Se hace sola tras cada descarga; un administrador puede forzarla en Ajustes.'}
+        description={view.evaluatedAt ? 'Sin hallazgos en las cuentas comprobadas.' : 'Aún sin evaluar: se hace sola tras cada descarga.'}
         action={
           waiting > 0 ? (
             <Button asChild variant="outline">
@@ -136,7 +136,7 @@ export function HacerView({ view, decideTotal, proposals, canApprove, mine, tota
                     {ctx.detalle ? 'Plegar en filas' : 'Desplegar todas'}
                   </Link>
                 )}
-                <What>Como mucho 5 con decisión y 3 «para que lo sepas», de más a menos grave y dinero en riesgo. Los demás, plegados al final de esta banda. Cada fila se despliega en el sitio.</What>
+                <What>Como mucho 5 con decisión y 3 «para que lo sepas», de más a menos grave y dinero en riesgo. Los demás, plegados al final de esta banda.</What>
               </span>
             }
           >
@@ -203,12 +203,9 @@ export function EsperaView({ waiting, following, ctx }: { waiting: FindingView[]
       )}
       {following.length > 0 && (
         <Block id="seguimiento">
-          <details className="rounded-xl border bg-card p-4 shadow-xs" open>
-            <summary className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
-              <Hourglass className="size-4" aria-hidden /> En seguimiento ({following.length}): dados por arreglados y pendientes de confirmar, pospuestos y «ya lo sabía»
-            </summary>
-            <div className="mt-3 space-y-2">{following.map(card)}</div>
-          </details>
+          <Section title={`En seguimiento (${following.length})`} actions={<What>Dados por arreglados pendientes de confirmar, pospuestos y «ya lo sabía».</What>}>
+            <div className="space-y-2">{following.map(card)}</div>
+          </Section>
         </Block>
       )}
     </>
@@ -220,7 +217,7 @@ export function EsperaView({ waiting, following, ctx }: { waiting: FindingView[]
 export type DiagBadge = { enabled: boolean; wouldAlert: number; pending: number } | null;
 
 export function diagText(diag: NonNullable<DiagBadge>): string {
-  return diag.wouldAlert ? `${diag.wouldAlert} caída${diag.wouldAlert > 1 ? 's' : ''} con su porqué en 14 días${diag.pending ? `; te falta${diag.pending > 1 ? 'n' : ''} ${diag.pending} por puntuar` : '; todas puntuadas'}.` : 'Ninguna caída de leads o subida de CPL en 14 días.';
+  return diag.wouldAlert ? `${diag.wouldAlert} caída${diag.wouldAlert > 1 ? 's' : ''} en 14 días · ${diag.pending ? `${diag.pending} por puntuar` : 'todas puntuadas'}` : 'Sin caídas en 14 días';
 }
 
 export function ActividadView({ changes, diag, mio }: { changes: TodayView['changes']; diag: DiagBadge; mio: boolean }) {
@@ -280,7 +277,7 @@ export function TecnicoView({ coverage, technical, ctx }: { coverage: TodayView[
         </div>
       </Block>
       <Block id="tecnico">
-        <Section title={`Cuentas sin vigilar (${accounts})`} actions={<What>Mientras una descarga nuestra falla, esa cuenta no se vigila y sus reglas dicen «no comprobado». El detalle por cuenta está en Cartera y en Ajustes.</What>}>
+        <Section title={`Cuentas sin vigilar (${accounts})`} actions={<What>Mientras una descarga nuestra falla, esa cuenta no se vigila y sus reglas quedan sin comprobar.</What>}>
           {accounts !== technical.length && (
             <p className="mb-3 text-sm text-muted-foreground">
               {technical.length} descarga{technical.length === 1 ? '' : 's'} caída{technical.length === 1 ? '' : 's'} en {accounts} cuenta{accounts === 1 ? '' : 's'}.

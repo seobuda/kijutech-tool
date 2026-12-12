@@ -3,7 +3,7 @@
 // defecto). Las reglas pasaron arriba el 3 dic como «Vigilancia de la cuenta» (watch-panel.tsx, en resumen-top).
 // Presentación pura: recibe los datos y el permiso por propiedades, sin consultas ni guard (los hace la página).
 import Link from 'next/link';
-import { Inbox, Target } from 'lucide-react';
+import { CircleDashed, Inbox, Target } from 'lucide-react';
 import { Badge, EmptyState } from '@/components/ui/page';
 import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import type { AccountDetail } from '@/lib/ads/views';
@@ -11,6 +11,8 @@ import type { VisibilityView } from '@/lib/ads/share-views';
 import type { GoldenCaseView } from '@/lib/ads/signals';
 import { day, money } from '@/lib/ads/format';
 import { MEASUREMENT_TITLE } from '@/lib/ads/glossary';
+import { resumenHref } from '@/lib/ads/vistas';
+import { watchSummary } from './watch-panel';
 import { FindingCard } from '../../finding-card';
 import { GoldenCasesList } from '../../golden-cases';
 import { Block } from '../../block';
@@ -34,6 +36,7 @@ export function EstadoView({ d, canEdit, visibility, golden, triggers, sampleAgr
   const r = d.row;
   const live = d.findings.filter((f) => f.status === 'abierto' || f.status === 'silenciado');
   const closed = d.findings.filter((f) => f.status !== 'abierto' && f.status !== 'silenciado');
+  const unchecked = watchSummary(d.rules).counts.sin_comprobar;
   const cur = r?.currency ?? a.currency;
   const g = d.goal;
   const activeCamps = (visibility?.table ?? []).filter((c) => c.status === 'ENABLED');
@@ -82,7 +85,7 @@ export function EstadoView({ d, canEdit, visibility, golden, triggers, sampleAgr
               </>
             ) : (
               <>
-                <span className="text-muted-foreground">Sin objetivo: el CPL se compara con su línea base (sin objetivo de negocio).</span>
+                <span className="text-muted-foreground">Sin objetivo · CPL frente a su línea base</span>
                 {canEdit && <ProvisionalGoalButton accountId={a.id} allowed={d.provisional.allowed} reason={d.provisional.reason} />}
                 <Link className="ml-auto underline-offset-2 hover:underline" href={`/dashboard/ads/cuentas/${a.id}/acuerdo`}>
                   Pactar el acuerdo →
@@ -101,17 +104,30 @@ export function EstadoView({ d, canEdit, visibility, golden, triggers, sampleAgr
       <Block id="hallazgos">
         <Section title={`Hallazgos abiertos (${live.length})`}>
           {live.length ? (
-            <div className="space-y-3">
-              {live.map((f) => (
-                <FindingCard key={f.id} f={f} canEdit={canEdit} showAccount={false} />
+            // Tanda 2 del recorte (12 dic): en filas como en Hoy, la primera abierta. Antes, siete «Página de destino caída»
+            // enteras repetían la misma receta y el mismo número de cuenta.
+            <div className="space-y-2">
+              {live.map((f, i) => (
+                <FindingCard key={f.id} f={f} canEdit={canEdit} showAccount={false} compact defaultExpanded={i === 0} />
               ))}
             </div>
-          ) : (
+          ) : unchecked > 0 || d.rules.length === 0 ? (
+            // Cero frente a sin dato: sin hallazgos con reglas sin comprobar no es «todo bien» (estado gris, no verde).
             <EmptyState
-              icon={Inbox}
-              title="Ningún hallazgo abierto"
+              icon={CircleDashed}
+              title={d.rules.length === 0 ? 'Reglas aún sin evaluar' : 'Ningún hallazgo abierto'}
+              description={d.rules.length === 0 ? undefined : `${unchecked} de ${d.rules.length} reglas sin comprobar`}
+              action={
+                d.rules.length === 0 ? undefined : (
+                  <Link className="text-sm font-medium underline-offset-2 hover:underline" href={resumenHref(a.id, 'estado', 'reglas')}>
+                    Ver la vigilancia
+                  </Link>
+                )
+              }
               className="py-8"
             />
+          ) : (
+            <EmptyState icon={Inbox} title="Ningún hallazgo abierto" className="py-8" />
           )}
           {(golden.length > 0 || closed.length > 0) && (
             <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2">
@@ -126,9 +142,9 @@ export function EstadoView({ d, canEdit, visibility, golden, triggers, sampleAgr
               {closed.length > 0 && (
                 <details className="min-w-0 flex-1">
                   <summary className="cursor-pointer text-sm text-muted-foreground">Cerrados en los últimos 30 días ({closed.length})</summary>
-                  <div className="mt-3 space-y-3">
+                  <div className="mt-3 space-y-2">
                     {closed.map((f) => (
-                      <FindingCard key={f.id} f={f} canEdit={canEdit} canGolden={canEdit} showAccount={false} />
+                      <FindingCard key={f.id} f={f} canEdit={canEdit} canGolden={canEdit} showAccount={false} compact />
                     ))}
                   </div>
                 </details>

@@ -14,7 +14,9 @@ describe('Google Ads · Hoy como bandeja (E5)', () => {
   it('la bandeja solo envuelve «Por hacer»: las otras vistas y la lógica de HacerView no cambian', () => {
     expect(page).toMatch(/const bandeja = ready && vista === 'hacer'/);
     expect(page.match(/<HacerView /g)?.length).toBe(2); // con y sin bandeja, mismas props
-    expect(page).toContain('<BandejaIndex items={bandejaItems} reviewedToday={reviewedToday} remaining={tabCounts.hacer} />');
+    // Una sola lista (Enric, 12 dic): la tira de avance sustituye a la lista lateral, que repetía las filas.
+    expect(page).toContain('<BandejaAvance items={bandejaItems} reviewedToday={reviewedToday} remaining={tabCounts.hacer} />');
+    expect(page).not.toContain('<BandejaIndex ');
     expect(page).toMatch(/bandeja && !mine\s*\? await respondedToday/); // con «Solo lo mío», sin avance del equipo
   });
   it('cada fila apunta a un ancla que existe: la tarjeta (h-<id>) o el bloque de tareas y lotes', () => {

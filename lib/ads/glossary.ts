@@ -47,6 +47,9 @@ export const GLOSSARY: { term: string; meaning: string }[] = [
 export const NO_DATA = 'sin datos';
 export const UNCHECKED = 'no comprobado';
 
+/** Ayuda corta de los tres estados de salud (Hoy y Cartera la dicen igual; tanda 2 del recorte, 12 dic 2026). */
+export const HEALTH_HELP = 'Mal: pierde dinero o no mide. Sin comprobar: faltan datos al día. Vigilar: algo por decidir, ritmo fuera de banda o revisión vencida.';
+
 /** Estado de la medición en Cartera: una sola palabra por carencia (antes, tres en la misma columna). */
 export const MEASUREMENT_LABEL: Record<'sana' | 'rota' | 'sin_datos' | 'no_comprobado' | 'sin_evaluar', { label: string; tone: 'success' | 'danger' | 'neutral' | 'warning'; why: string }> = {
   sana: { label: 'sana', tone: 'success', why: 'Las conversiones cuentan lo que deben.' },

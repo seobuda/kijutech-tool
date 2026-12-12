@@ -18,7 +18,7 @@ import { ViewTabs } from './view-tabs';
 import { MovedNotice } from './moved-notice';
 import { ActividadView, EsperaView, HacerView, TecnicoView, type CardCtx } from './hoy-views';
 import { HoyFranja } from './hoy-franja';
-import { BandejaIndex, type BandejaItem } from './bandeja-index';
+import { BandejaAvance, type BandejaItem } from './bandeja-index';
 
 export const dynamic = 'force-dynamic';
 
@@ -128,7 +128,7 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
         <EmptyState
           icon={Megaphone}
           title="Google Ads aún no está conectado"
-          description={isAdmin ? 'Conecta con Google (o activa el modo simulado para probar), elige las cuentas de los clientes y activa la descarga.' : 'Un administrador tiene que conectar la cuenta de la agencia (Google Ads → Ajustes).'}
+          description={isAdmin ? 'Conecta con Google, elige las cuentas y activa la descarga.' : 'Un administrador tiene que conectar la cuenta de la agencia (Google Ads → Ajustes).'}
           action={isAdmin ? <Button asChild><Link href="/dashboard/ads/ajustes/conexion">Conectar con Google</Link></Button> : undefined}
         />
       ) : (
@@ -159,7 +159,7 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
           )}
 
           {coverage.syncEnabled && !accounts.length && (
-            <EmptyState icon={CircleDashed} title="Aún no hay cuentas" description="La primera descarga de la lista de cuentas tarda unos minutos. Si no aparece ninguna, revisa la conexión con Google y las cuentas elegidas." action={isAdmin ? <Button asChild variant="outline"><Link href="/dashboard/ads/ajustes/conexion">Revisar la conexión</Link></Button> : undefined} />
+            <EmptyState icon={CircleDashed} title="Aún no hay cuentas" description="La primera descarga tarda unos minutos." action={isAdmin ? <Button asChild variant="outline"><Link href="/dashboard/ads/ajustes/conexion">Revisar la conexión</Link></Button> : undefined} />
           )}
 
           {/* --- Avisos y tareas (29 nov 2026) --- */}
@@ -167,11 +167,8 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
             <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-brand-soft px-4 py-3 text-sm">
               <span>
                 <strong>Solo lo tuyo{mine.name ? ` (${mine.name})` : ''}:</strong>{' '}
-                {mine.target ? `los hallazgos cuyo aviso te toca con el reparto actual (${mine.ids.size}).` : 'tu usuario no tiene ficha de equipo enlazada, así que no te toca ningún aviso. Pide que la enlacen en Operaciones → Equipo.'}
+                {mine.target ? `${mine.ids.size} hallazgo${mine.ids.size === 1 ? '' : 's'} cuyo aviso te toca.` : 'sin ficha de equipo enlazada, no te toca ningún aviso. Pídela en Operaciones → Equipo.'}
               </span>
-              <Button asChild size="sm" variant="outline">
-                <Link href={hoyHref(vista, { detalle })}>Ver todo</Link>
-              </Button>
             </div>
           )}
           {/* --- fin Avisos y tareas --- */}
@@ -188,13 +185,10 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
 
           {ready && vista === 'hacer' &&
             (bandeja ? (
-              <div className="lg:grid lg:grid-cols-[minmax(240px,300px)_minmax(0,1fr)] lg:items-start lg:gap-5">
-                <div className="hidden lg:block">
-                  <BandejaIndex items={bandejaItems} reviewedToday={reviewedToday} remaining={tabCounts.hacer} />
-                </div>
-                <div className="min-w-0 space-y-5">
-                  <HacerView view={view} decideTotal={counts.por_decidir} proposals={proposals} canApprove={canApprove} mine={Boolean(mine)} total={tabCounts.hacer} waiting={tabCounts.espera} ctx={ctx} />
-                </div>
+              // Una sola lista (Enric, 12 dic): la tira de avance encima y las bandas de siempre debajo.
+              <div className="space-y-5">
+                <BandejaAvance items={bandejaItems} reviewedToday={reviewedToday} remaining={tabCounts.hacer} />
+                <HacerView view={view} decideTotal={counts.por_decidir} proposals={proposals} canApprove={canApprove} mine={Boolean(mine)} total={tabCounts.hacer} waiting={tabCounts.espera} ctx={ctx} />
               </div>
             ) : (
               <HacerView view={view} decideTotal={counts.por_decidir} proposals={proposals} canApprove={canApprove} mine={Boolean(mine)} total={tabCounts.hacer} waiting={tabCounts.espera} ctx={ctx} />

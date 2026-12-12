@@ -30,7 +30,7 @@ export default async function AdsCarteraPage({ searchParams }: { searchParams?: 
   const now = new Date();
   const period = carteraPeriodOf(periodQuery(sp, 30), now);
   const today = carteraToday(now);
-  const [{ rows, coverage, currencies, freshness }, isAdmin] = await Promise.all([portfolioView(user.tenantId, now), checkPermission('admin').then((r) => r.ok)]);
+  const [{ rows, coverage, freshness }, isAdmin] = await Promise.all([portfolioView(user.tenantId, now), checkPermission('admin').then((r) => r.ok)]);
   const ids = rows.map((r) => r.accountId);
   // Las cifras del periodo (dos consultas agrupadas para toda la cartera) y «Sale en» (tanda 6.2), cada una aislada: si una
   // falla, la Cartera se enseña igual (sus columnas salen con «—» y el panel lo dice).
@@ -54,17 +54,12 @@ export default async function AdsCarteraPage({ searchParams }: { searchParams?: 
       <PageHeader
         icon={Briefcase}
         title="Google Ads · Cartera"
-        description={
-          <>
-            Cómo va la cartera y cada cuenta en el periodo que elijas arriba. Busca o filtra encima de la tabla, pulsa una columna para ordenar y una cuenta para abrir su ficha con el mismo periodo.
-            {/* U12: de cuándo son los datos. */}
-            {rows.length > 0 && <span className="mt-1 block font-medium text-foreground">{freshness.text}.</span>}
-          </>
-        }
+        // U12: de cuándo son los datos, a la vista y una vez (tanda 2: antes iba escondida en el «(?)» del título).
+        actions={rows.length > 0 ? <span className="text-xs text-muted-foreground">{freshness.text}</span> : undefined}
       />
       {coverage.mode === 'sim' && (
         <div role="status" className="rounded-xl border bg-warning-soft px-4 py-3 text-sm text-warning-strong">
-          <strong>SIMULADO.</strong> Cuentas y cifras inventadas: no tienen cliente ni objetivo, y el CPL se compara con su línea base.
+          <strong>SIMULADO.</strong> Cuentas y cifras inventadas; no generan avisos.
         </div>
       )}
       {!rows.length ? (
@@ -78,12 +73,12 @@ export default async function AdsCarteraPage({ searchParams }: { searchParams?: 
         <>
           {/* Selector de fechas común (4 dic 2026): manda en la tira de cifras, en «Qué cuentas han cambiado más» y en las
               columnas de cifras de la tabla. */}
-          <PeriodPicker period={period} today={today} note="la salud, el ritmo del mes, los hallazgos y «Sale en» son de hoy, no del periodo" />
+          <PeriodPicker period={period} today={today} />
           <CarteraPanel rows={rows} figures={figures} period={period} today={today} />
           <div id="cuentas" className="scroll-mt-24">
             <Section
               title={`${rows.length} cuenta${rows.length > 1 ? 's' : ''}`}
-              description={`${coverage.headline}${currencies.length > 1 ? ` Hay cuentas en ${currencies.join(', ')}: cada cifra va en la moneda de su cuenta y los totales van por moneda (no se suman entre sí).` : ''} Las columnas de cifras (gasto, impresiones, clics, CTR, CPC medio, conversiones y CPL) son del periodo elegido arriba (${dayRange(period.from, period.to)}). Lo demás es el estado de hoy y no cambia con el periodo: salud, ritmo del mes (proyección a fin de mes frente al presupuesto acordado o, sin acuerdo, la suma de presupuestos diarios), medición, hallazgos, auditoría, revisiones y «Sale en» (de cada 100 búsquedas en las que la cuenta podía salir en Búsqueda, en 30 días, en cuántas salió).`}
+              description={`${coverage.headline} Las cifras son del periodo elegido; el resto de columnas, de hoy. «Sale en»: cuota de impresiones de Búsqueda, 30 días.`}
             >
               <CarteraTable rows={rows} shares={shares} periods={figures?.periods ?? null} period={{ label: periodShort(period), range: dayRange(period.from, period.to), compare: period.compare, q: periodParams(period) }} />
             </Section>

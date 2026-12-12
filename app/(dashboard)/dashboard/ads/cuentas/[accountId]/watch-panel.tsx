@@ -1,12 +1,12 @@
 // Google Ads · Resumen de la cuenta · «Vigilancia de la cuenta» (3 dic 2026, pedido de Enric). Las comprobaciones que el
 // módulo hace solo en cada descarga (página de destino caída con gasto, medición rota, ritmo de gasto…), arriba y a la
 // vista, junto a «En pocas palabras». Antes era el plegado «Reglas» al final de la página.
-//  - Un donut con el reparto: con problema (rojo), sin comprobar (naranja) y bien (verde). El color nunca va solo: cada
+//  - Un donut con el reparto: con problema (rojo), sin comprobar (gris) y bien (verde). El color nunca va solo: cada
 //    tramo tiene su cifra y su palabra en la leyenda.
 //  - La lista, por gravedad: primero los problemas, luego lo no comprobado, luego lo que va bien. A la vista, las 3
 //    primeras; el resto se despliega dentro de la tarjeta con su propio scroll (no alarga la página).
 // Presentación pura (sin consultas): recibe las reglas ya evaluadas de `accountDetail`.
-import { CircleAlert, CircleCheck, CircleHelp, ShieldCheck } from 'lucide-react';
+import { CircleAlert, CircleCheck, CircleDashed, ShieldCheck } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { when } from '@/lib/ads/format';
 import { Panel } from '../../_ui/panel';
@@ -17,11 +17,12 @@ type Level = 'mal' | 'sin_comprobar' | 'bien';
 const LEVEL_OF = (outcome: string): Level => (outcome === 'hallazgo' ? 'mal' : outcome === 'ok' ? 'bien' : 'sin_comprobar');
 const ORDER: Record<Level, number> = { mal: 0, sin_comprobar: 1, bien: 2 };
 const WORD: Record<Level, string> = { mal: 'con problema', sin_comprobar: 'sin comprobar', bien: 'bien' };
-const TEXT: Record<Level, string> = { mal: 'text-destructive', sin_comprobar: 'text-warning-strong', bien: 'text-success' };
-const DOT: Record<Level, string> = { mal: 'bg-destructive', sin_comprobar: 'bg-warning-strong', bien: 'bg-success' };
+// «Sin comprobar» en gris (PA-06, tanda 2 del recorte): es un estado sin dato, no un aviso. El naranja queda para «nuestras descargas fallan».
+const TEXT: Record<Level, string> = { mal: 'text-destructive', sin_comprobar: 'text-muted-foreground', bien: 'text-success' };
+const DOT: Record<Level, string> = { mal: 'bg-destructive', sin_comprobar: 'bg-muted-foreground/60', bien: 'bg-success' };
 const ICON: Record<Level, React.ReactNode> = {
   mal: <CircleAlert className="size-4 text-destructive" aria-hidden />,
-  sin_comprobar: <CircleHelp className="size-4 text-warning-strong" aria-hidden />,
+  sin_comprobar: <CircleDashed className="size-4 text-muted-foreground" aria-hidden />,
   bien: <CircleCheck className="size-4 text-success" aria-hidden />
 };
 /** Comprobaciones a la vista antes de «Ver todas». */
@@ -53,7 +54,7 @@ function Donut({ counts, total }: { counts: Record<Level, number>; total: number
       {arcs.map((a) => (
         <circle key={a.l} cx="40" cy="40" r={R} fill="none" strokeWidth="10" stroke="currentColor" className={TEXT[a.l]} strokeDasharray={`${Math.max(0, a.len - (arcs.length > 1 ? 1.5 : 0))} ${C}`} strokeDashoffset={-a.offset} transform="rotate(-90 40 40)" />
       ))}
-      <text x="40" y="46" textAnchor="middle" className="fill-foreground text-[18px] font-semibold tabular-nums">
+      <text x="40" y="46" textAnchor="middle" className="fill-foreground text-lg font-semibold tabular-nums">
         {total}
       </text>
     </svg>
@@ -84,10 +85,10 @@ export function WatchPanel({ rules }: { rules: WatchRule[] }) {
         className="flex-1"
         title="Vigilancia de la cuenta"
         icon={<ShieldCheck />}
-        help="Lo que la herramienta comprueba sola después de cada descarga: la página de destino, la medición, el gasto, las campañas paradas… «Con problema» = ha encontrado algo y está en los hallazgos. «Sin comprobar» = faltan datos sanos o días completos: no afirma nada, y eso no es «todo bien»."
+        help="Reglas que se evalúan tras cada descarga. Con problema: hay hallazgo abierto. Sin comprobar: faltan datos o días completos; no afirma nada."
       >
         {total === 0 ? (
-          <p className="text-sm text-muted-foreground">Aún sin evaluar: las comprobaciones se hacen solas al terminar cada descarga.</p>
+          <p className="text-sm text-muted-foreground">Aún sin evaluar.</p>
         ) : (
           <>
             <div className="flex items-center gap-4">

@@ -5,7 +5,6 @@
 // por su nombre: dos cuentas con el mismo nombre o prefijo ya no se mezclan.
 import Link from 'next/link';
 import { Badge } from '@/components/ui/page';
-import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { weekData } from '@/lib/ads/revision';
 import { weekSummaryRows } from '@/lib/ads/hoy-cartera';
 import { day as fmtDay } from '@/lib/ads/format';
@@ -16,26 +15,37 @@ export async function WeekSummary({ tenantId }: { tenantId: string }) {
   const w = await weekData(tenantId);
   if (!w.accounts.length) return null;
   const { rows, quiet, risky } = weekSummaryRows(w.accounts);
+  // Tanda 2 del recorte (12 dic): plegado, con el recuento en el título (la vista pasaba de 600 palabras con él abierto).
+  // Las cuentas con riesgo ya salen en su fila con insignia: abajo solo se nombran las que no tienen fila (máximo 5).
+  const loose = risky.filter((a) => !rows.some((r) => r.accountId === a.accountId));
+  const tail = [quiet ? `${quiet} sin novedad` : null, loose.length ? `a vigilar sin novedad: ${loose.slice(0, 5).map((a) => a.name).join(', ')}${loose.length > 5 ? ` y ${loose.length - 5} más` : ''}` : null].filter(Boolean).join(' · ');
   return (
-    <Section title={`Resumen de la semana (${day(w.from)} a ${day(w.to)})`} description="Solo las cuentas con algo que decir. Riesgo de baja: semáforo con señales sencillas (CPL alto dos meses, leads a la baja, presupuesto tocado por el cliente, usuario nuevo, peticiones vencidas, informe sin enviar).">
-      {rows.length ? (
-        <ul className="-m-5 divide-y text-sm">
-          {rows.map((a) => (
-            <li key={a.accountId} className="px-5 py-2">
-              <Link className="font-medium underline-offset-2 hover:underline" href={`/dashboard/ads/cuentas/${a.accountId}`}>
-                {a.name}
-              </Link>{' '}
-              {a.churn !== 'verde' && <Badge tone={a.churn === 'rojo' ? 'danger' : 'warning'}>{a.churn === 'rojo' ? 'riesgo de baja' : 'vigilar'}</Badge>}
-              <span className="block text-muted-foreground">{a.text}</span>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="text-sm text-muted-foreground">Ninguna cuenta con novedades esta semana.</p>
-      )}
-      <p className="mt-3 text-xs text-muted-foreground">
-        {quiet ? `${quiet} cuenta(s) sin novedad.` : ''} {risky.length ? `Con señales de riesgo de baja: ${risky.map((a) => a.name).join(', ')}.` : 'Ninguna con señales de riesgo de baja.'}
-      </p>
-    </Section>
+    <details className="group rounded-xl border bg-card shadow-xs">
+      <summary className="flex cursor-pointer flex-wrap items-baseline gap-x-2 px-5 py-3 text-sm">
+        <span className="font-semibold">Resumen de la semana ({day(w.from)} a {day(w.to)})</span>
+        <span className="text-muted-foreground">
+          · {rows.length} con novedades{risky.length ? ` · ${risky.length} con riesgo de baja` : ''}
+        </span>
+      </summary>
+      <div className="border-t px-5 py-3">
+        <p className="mb-2 text-xs text-muted-foreground">Riesgo de baja: CPL alto dos meses, leads a la baja, presupuesto tocado por el cliente, usuario nuevo, peticiones vencidas o informe sin enviar.</p>
+        {rows.length ? (
+          <ul className="-mx-5 divide-y text-sm">
+            {rows.map((a) => (
+              <li key={a.accountId} className="px-5 py-2">
+                <Link className="font-medium underline-offset-2 hover:underline" href={`/dashboard/ads/cuentas/${a.accountId}`}>
+                  {a.name}
+                </Link>{' '}
+                {a.churn !== 'verde' && <Badge tone={a.churn === 'rojo' ? 'danger' : 'warning'}>{a.churn === 'rojo' ? 'riesgo de baja' : 'vigilar'}</Badge>}
+                <span className="block text-muted-foreground">{a.text}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted-foreground">Ninguna cuenta con novedades esta semana.</p>
+        )}
+        {tail && <p className="mt-3 text-xs text-muted-foreground">{tail}</p>}
+      </div>
+    </details>
   );
 }
