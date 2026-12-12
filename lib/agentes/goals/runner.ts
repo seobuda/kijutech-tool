@@ -578,7 +578,9 @@ export async function dueGoals(tenantId: string, now: Date, limit = 20): Promise
         or(isNull(agtGoals.turnStartedAt), lt(agtGoals.turnStartedAt, stale))
       )
     )
-    .orderBy(agtGoals.nextRunAt)
+    // Desempate fijo (13 dic 2026): con el mismo «próximo turno», el más antiguo primero. Sin él, Postgres devolvía los
+    // empates en cualquier orden y dos objetivos que comparten el tope de gasto se lo repartían distinto cada vez.
+    .orderBy(agtGoals.nextRunAt, agtGoals.createdAt, agtGoals.id)
     .limit(limit);
   return rows.map((r) => r.id);
 }
