@@ -24,6 +24,12 @@ marca su fila de «Pendiente» como hecha con la fecha y el commit.
 | L10 | Un mismo índice o enlace no se repite (índice lateral + «Ir a:» + tarjeta de bandas). | Tres índices de lo mismo antes de la primera fila. | Hoy: fuera «Ir a:» | Auditoría U10 |
 | L11 | Un aviso que obliga a arreglar algo enlaza al sitio donde se arregla («sin usuario · enlazar»). | Eury salía «sin usuario» y no había dónde pulsar. | Ajustes de Ads → Avisos | 12 dic, Enric |
 | L12 | Medir antes y después con `revision-visual` (palabras de prosa, letra pequeña, pantallas de alto, repetidos) en vez de opinar. | La queja era «agobia»; la medida dice cuánto y dónde. | Medidas en `docs/sessions/2026-12-12-03-*` | Skill `revision-visual` |
+| L13 | «Sin comprobar» es un estado: una palabra, gris y con su icono (círculo discontinuo) en toda la pantalla. El naranja queda para un aviso de verdad («nuestras descargas fallan»). | Salía en naranja en unos sitios y en gris en otros, y como «no comprobado» o «sin comprobar». | Insignias del hallazgo, Vigilancia de la cuenta, filtro de la Cartera | Tanda 2, 12 dic |
+| L14 | La gravedad también por forma (triángulo, círculo con exclamación, «i»), no solo por color. | Rojo y naranja se confunden en pequeño y para quien no distingue colores. | Insignia del tipo de hallazgo | Tanda 2 |
+| L15 | Si las filas ya son de una línea, una sola lista: un índice lateral con las mismas filas sobra. Lo útil del índice (avance del día, saltar al siguiente) se queda en una tira encima. | Dos columnas decían lo mismo. | Hoy → Por hacer (decisión de Enric) | Tanda 2 |
+| L16 | Ayudas «(?)» de 40 palabras como mucho; errores de carga en una frase con qué hacer («No se pudo cargar. Recarga la página.»), sin «el resto de la página sigue». | Ayudas de 50 a 95 palabras; la frase de consuelo se repetía en cada tarjeta. | Hoy, Resumen y Cartera | Tanda 2 |
+| L17 | Un bloque secundario largo nace plegado y dice en su título cuánto hay dentro («· 3 con novedades · 1 con riesgo de baja»). | El resumen semanal duplicaba la prosa de la Cartera. | Cartera: resumen de la semana | Tanda 2 |
+| L18 | Una frase que crece con los datos (lista de nombres) se cambia por un recuento y, como mucho, cinco nombres «y N más», solo los que no se ven ya en otra parte. | Una frase de 78 palabras con todas las cuentas con riesgo. | Cartera: resumen de la semana | Tanda 2 |
 
 ## Pendiente en el resto de la herramienta
 

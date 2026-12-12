@@ -24,6 +24,31 @@ Decisiones: Q quitar · A acortar · D convertir en dato · P plegar · U decir 
 | C1-C4 | `cartera/cartera-table.tsx` | Celdas sin frases: «Sin presupuesto 18 %», «base 55 €», ritmo con sublínea solo por excepción, auditoría corta |
 | Pulir | `_ui/panel.tsx` y otros | `SectionLabel` sin mayúsculas (14 px semibold); `text-[26px]` → `text-2xl`; `text-[10px]`/`[11px]` → `text-xs` |
 
+## Tanda 2 (hecha el 12 dic 2026, rama `feature/ads-recorte-tanda2`)
+
+El detalle de los IDs antiguos no se guardó; el agente `arquitecto-producto` (Fable) rehízo la lista sobre el código
+(serie nueva T2-H, T2-R, T2-C y T2-X). Hecho:
+
+- **Hoy:** «Pendiente aparte» en lista; ayudas de las cuatro tarjetas ≤ 40 palabras; «Datos al día» sin repetir «N de M
+  cuentas comprobadas»; errores en una frase; «En seguimiento» como sección; titular y vacíos cortos; respuestas del
+  hallazgo más cortas; tareas propuestas; gravedad por icono. **Una sola lista** (decisión de Enric): fuera la lista
+  lateral; quedan la tira de avance y el salto al siguiente (`BandejaAvance`). La franja de cuatro tarjetas **se queda
+  como está** (decisión de Enric).
+- **Resumen:** hallazgos en filas con el primero abierto (también los cerrados); vacío gris si hay reglas sin comprobar;
+  sin «comprueba la cuenta» en la ficha; sin la nota del selector ni la de ritmo bajo Gasto; ayudas de PMax, auditoría,
+  recomendaciones, nivel de calidad y páginas de destino ≤ 40 palabras; «normal» en vez de «dentro de lo normal»; «Otras
+  redes» en vez del código; vacíos y notas cortos.
+- **Cartera:** frescura a la vista; sin descripción de pantalla; sin la nota del selector; ayuda de la tabla corta; tira
+  sin «las monedas no se suman» (queda al pie de la tabla); rótulo del panel solo para lectores de pantalla; sin los tres
+  pies a `#cuentas`; motivos de «Necesitan atención» cortos; resumen semanal plegado y sin la frase de 78 palabras.
+- **Transversal:** «sin comprobar» gris con icono en hallazgos, vigilancia y filtro de la Cartera.
+- **Pruebas:** trinquetes en `tests/ads-ux-patrones.test.ts`.
+
+**No hecho en la tanda 2:** T2-R21 (pies «Ver…» a la cabecera de cada tarjeta: hay que verlo pintado a 1024 px) y el
+recuento de prosa pintada por vista en `tests/ads-ux-vistas.test.ts` (hay que calibrar la línea base ejecutando las pruebas).
+Preguntas nuevas: una sola palabra («sin comprobar») en todo el módulo, incluidos avisos y `lib/ads` (55 literales); tira de
+8 cifras en 4 + 4.
+
 ## Tandas siguientes (detalle en la auditoría; resumen)
 
 - **Hoy:** H4 modo sombra (una línea o insignia: decisión de Enric), H5-H7, H9-H10 (fila de una línea con gravedad por
