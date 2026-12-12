@@ -28,4 +28,7 @@ Estás tocando una pantalla del módulo Google Ads. Esto orienta; no sustituye a
 8. **No toques** sin aprobación de Enric: `components/` compartidos, `app/globals.css`, `components/app-shell/nav.ts`,
    otros módulos, dependencias ni Docker.
 
+9. **Apunta la lección** (pedido de Enric, 12 dic 2026): toda mejora de diseño o de texto en Ads que valga para otras
+   pantallas va a `docs/diseno/APLICAR-AL-RESTO.md` («Lecciones» y, si toca, «Pendiente en el resto»).
+
 Si el cambio es solo de lógica (`lib/ads/**`) y no cambia lo que se ve, esto no aplica.

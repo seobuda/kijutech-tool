@@ -167,11 +167,18 @@ export function AvisosTareasView({ view }: { view: AvisosAdminView }) {
                 {c.type === 'gestor' ? (
                   <span className="text-xs text-muted-foreground">Cambia según la cuenta; si la cuenta no tiene responsable, ese aviso va al dueño.</span>
                 ) : c.missing.length ? (
-                  c.missing.map((m) => (
-                    <Badge key={m} tone="warning">
-                      {m}
-                    </Badge>
-                  ))
+                  c.missing.map((m) =>
+                    // 12 dic: «sin usuario» lleva a la ficha de la persona en Equipo, donde se enlaza en un clic.
+                    m === 'sin usuario' && c.target.startsWith('p:') ? (
+                      <Link key={m} href={`/dashboard/equipo/persona/${c.target.slice(2)}`} className="rounded-full focus-visible:outline-2 focus-visible:outline-ring">
+                        <Badge tone="warning">sin usuario · enlazar</Badge>
+                      </Link>
+                    ) : (
+                      <Badge key={m} tone="warning">
+                        {m}
+                      </Badge>
+                    )
+                  )
                 ) : (
                   <Badge tone="success">Telegram y correo listos</Badge>
                 )}

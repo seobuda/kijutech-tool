@@ -1,0 +1,104 @@
+// Equipo, 12 dic 2026 (lo aprendido en Google Ads aplicado a Equipo; docs/diseno/APLICAR-AL-RESTO.md):
+//  - departamento Paid Media para poder asignar a quien lleva Google Ads;
+//  - el usuario de la herramienta se enlaza desde la ficha de la persona, con el que coincide sugerido;
+//  - la actividad incluye el trabajo automático (IA de los módulos y vigilancia de Google Ads), agrupado;
+//  - la portada en rejilla y filas, con la actividad de 24 h.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { db } from '@/lib/db/drizzle';
+import { opsTeamProfiles } from '@/lib/db/schema';
+import { DEFAULT_DEPARTMENTS } from '@/lib/agentes/store';
+import { userMatchesProfile } from '@/lib/equipo/web-users';
+import { adsWatchItem, aiWorkItems, getActivityToday } from '@/lib/equipo/team';
+import { whenLabel } from '@/app/(dashboard)/dashboard/equipo/activity-feed';
+
+const src = (p: string) => readFileSync(join(process.cwd(), p), 'utf8').replace(/\r\n/g, '\n');
+const EQ = 'app/(dashboard)/dashboard/equipo';
+
+describe('Departamento de publicidad de pago', () => {
+  it('existe por defecto, depende de Gabinete y no tiene jefe IA todavía', () => {
+    const d = DEFAULT_DEPARTMENTS.find((x) => x.key === 'paid');
+    expect(d?.name).toBe('Paid Media (Google Ads)');
+    expect(d?.reportsTo).toBe('gabinete');
+    expect(d?.headAgentKey).toBeNull();
+  });
+});
+
+describe('Usuario de la herramienta sugerido', () => {
+  it('coincide por el primer nombre, en el nombre o en el correo, sin acentos ni mayúsculas', () => {
+    expect(userMatchesProfile('Eury Genaro', { name: 'Eury', email: 'x@kijutech.com' })).toBe(true);
+    expect(userMatchesProfile('Eury Genaro', { name: null, email: 'eury.genaro@kijutech.com' })).toBe(true);
+    expect(userMatchesProfile('Ángela Ruiz', { name: 'angela', email: 'a@x.com' })).toBe(true);
+    expect(userMatchesProfile('Eury Genaro', { name: 'Enric', email: 'hola@x.com' })).toBe(false);
+    expect(userMatchesProfile('', { name: 'Eury', email: 'e@x.com' })).toBe(false);
+  });
+  it('la ficha de persona lo ofrece a administración, y el aviso de Ads enlaza a esa ficha', () => {
+    const ficha = src(`${EQ}/[tipo]/[id]/page.tsx`);
+    expect(ficha).toMatch(/isAdmin && m\.kind === 'persona'/);
+    expect(ficha).toContain('<WebUserSelect');
+    // Solo columnas seguras de users.
+    expect(ficha).toMatch(/select\(\{ id: users\.id, name: users\.name, email: users\.email \}\)/);
+    expect(src('app/(dashboard)/dashboard/ads/ajustes/avisos/avisos-tareas-view.tsx')).toMatch(/href=\{`\/dashboard\/equipo\/persona\/\$\{c\.target\.slice\(2\)\}`\}/);
+    expect(src('components/equipo/web-user-select.tsx')).toContain("from '@/lib/operaciones/profile-actions'");
+  });
+});
+
+describe('Actividad: el trabajo automático, agrupado', () => {
+  const at = new Date('2026-12-12T08:00:00Z');
+  const agents = [{ key: 'jefe_seo', name: 'Jefe SEO' }, { key: 'mantenimiento', name: 'Técnico de mantenimiento' }];
+  it('una línea por función, con su agente o su área, el nombre del prompt y los errores', () => {
+    const items = aiWorkItems(
+      [
+        { function: 'ads_experto', n: 3, failed: 1, at },
+        { function: 'seo_jefe_plan', n: 1, failed: 0, at },
+        { function: 'seo_jefe_plan_examen', n: 2, failed: 0, at },
+        { function: 'agt_mantenimiento', n: 1, failed: 0, at },
+        { function: 'test_prompt', n: 9, failed: 0, at }
+      ],
+      agents,
+      (fn) => (fn === 'ads_experto' ? 'Experto de Google Ads' : null)
+    );
+    expect(items.map((i) => `${i.who}: ${i.text}`)).toEqual([
+      'IA de Google Ads: trabajó en «Experto de Google Ads» 3 veces (1 con error)',
+      'Jefe SEO: trabajó en «seo jefe plan» una vez',
+      'Jefe SEO: pasó el examen de «seo jefe plan» 2 veces',
+      'Técnico de mantenimiento: trabajó en «agt mantenimiento» una vez'
+    ]);
+    expect(items[1].agentKey).toBe('jefe_seo');
+    expect(items.every((i) => i.whoKind === 'agente')).toBe(true);
+  });
+  it('la vigilancia de Google Ads, en una línea con los de gravedad alta', () => {
+    expect(adsWatchItem([])).toBeNull();
+    const w = adsWatchItem([
+      { severity: 'alta', at },
+      { severity: 'media', at: new Date('2026-12-12T09:00:00Z') }
+    ]);
+    expect(w?.text).toBe('abrió 2 hallazgos (1 de gravedad alta)');
+    expect(w?.whoKind).toBe('sistema');
+    expect(w?.at.toISOString()).toBe('2026-12-12T09:00:00.000Z');
+  });
+  it('la hora dice «ayer» fuera del día de hoy (hora de Madrid)', () => {
+    const now = new Date('2026-12-12T10:00:00Z');
+    expect(whenLabel(new Date('2026-12-12T08:05:00Z'), now)).toBe('09:05');
+    expect(whenLabel(new Date('2026-12-11T20:30:00Z'), now)).toBe('ayer 21:30');
+  });
+  it('la consulta de 24 h funciona contra la base de datos y sale ordenada', async () => {
+    const [kiju] = await db.select({ id: opsTeamProfiles.tenantId }).from(opsTeamProfiles).limit(1);
+    if (!kiju) return;
+    const items = await getActivityToday(kiju.id, { limit: 50, hours: 24 });
+    for (let i = 1; i < items.length; i++) expect(items[i - 1].at.getTime()).toBeGreaterThanOrEqual(items[i].at.getTime());
+  });
+});
+
+describe('Portada de Equipo: rejilla, filas y 24 h', () => {
+  it('departamentos en rejilla de dos columnas, sin tarjeta dentro de tarjeta, y la actividad con su propio desplazamiento', () => {
+    const page = src(`${EQ}/page.tsx`);
+    expect(page).toContain('grid items-start gap-4 md:grid-cols-2');
+    expect(page).toContain('<div className="divide-y">{children}</div>');
+    expect(page).toContain('title="Últimas 24 horas"');
+    expect(page).toContain('max-h-[70dvh] overflow-y-auto');
+    expect(page).toMatch(/getActivityToday\(tenantId, \{ limit: 60, hours: 24 \}\)/);
+    expect(src(`${EQ}/member-card.tsx`)).not.toMatch(/rounded-lg border/);
+  });
+});

@@ -6,6 +6,11 @@ import { Badge, PageContainer, Section, StatCard } from '@/components/ui/page';
 import { MemberAvatar } from '@/components/equipo/member-avatar';
 import { AvatarEditor } from '@/components/equipo/avatar-editor';
 import { DepartmentSelect } from '@/components/equipo/department-select';
+import { WebUserSelect } from '@/components/equipo/web-user-select';
+import { and, eq, isNull } from 'drizzle-orm';
+import { db } from '@/lib/db/drizzle';
+import { opsTeamProfiles, users } from '@/lib/db/schema';
+import { userMatchesProfile } from '@/lib/equipo/web-users';
 import { activityOf, getActivityToday, getTeamOrg } from '@/lib/equipo/team';
 import { getAgentsSummary, getMyProfile, getMyStats, safeBlock } from '@/lib/inicio/panel';
 import { agentMonthSpend, listAgents, listDepartments } from '@/lib/agentes/store';
@@ -36,6 +41,23 @@ export default async function MiembroPage({ params }: { params: Promise<{ tipo: 
   const m = org.all.find((x) => x.kind === tipo && x.id === id);
   if (!m) notFound();
   const dept = depts.find((d) => d.key === m.deptKey);
+  // 12 dic 2026: el usuario de la herramienta se enlaza aquí también (antes solo en Operaciones → Fichas). Solo admin y
+  // solo columnas seguras de users (nunca password_hash).
+  const link =
+    isAdmin && m.kind === 'persona'
+      ? await Promise.all([
+          db.select({ userId: opsTeamProfiles.userId }).from(opsTeamProfiles).where(and(eq(opsTeamProfiles.tenantId, user.tenantId), eq(opsTeamProfiles.id, m.id))).limit(1),
+          db.select({ id: users.id, name: users.name, email: users.email }).from(users).where(and(eq(users.tenantId, user.tenantId), isNull(users.deletedAt))),
+          db.select({ userId: opsTeamProfiles.userId }).from(opsTeamProfiles).where(eq(opsTeamProfiles.tenantId, user.tenantId))
+        ]).then(([[row], all, taken]) => {
+          const current = row?.userId ?? null;
+          const used = new Set(taken.map((t) => t.userId).filter((x): x is number => x !== null && x !== current));
+          return {
+            value: current,
+            options: all.filter((u) => !used.has(u.id)).map((u) => ({ id: u.id, label: u.name ? `${u.name} (${u.email})` : u.email, suggested: userMatchesProfile(m.name, u) }))
+          };
+        })
+      : null;
   const mine = activity ? activityOf(activity, m) : null;
 
   return (
@@ -64,6 +86,7 @@ export default async function MiembroPage({ params }: { params: Promise<{ tipo: 
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3 pt-1">
             {(isAdmin || isMe) && <AvatarEditor kind={m.kind} id={m.id} hasPhoto={Boolean(m.avatarUrl)} />}
             {isAdmin && m.kind === 'persona' && <DepartmentSelect profileId={m.id} value={m.deptKey} options={depts.filter((d) => d.active).map((d) => ({ key: d.key, name: d.name }))} />}
+            {link && <WebUserSelect profileId={m.id} value={link.value} options={link.options} />}
             {isAdmin && m.kind === 'agente' && (
               <span className="text-sm text-muted-foreground">El departamento de un agente se cambia en sus instrucciones.</span>
             )}

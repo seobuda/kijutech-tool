@@ -15,6 +15,9 @@ export const dynamic = 'force-dynamic';
 // Equipo (fase 3 de la reorganización UX, 21 nov 2026): personas y agentes de IA como un solo equipo. Portada con el
 // organigrama (Dirección → departamentos con su jefe → personas y agentes), el estado de cada uno y, para administración,
 // la actividad de hoy en un solo registro. El resto del equipo ve el organigrama y entra solo en su propia ficha.
+// 12 dic 2026 (lo aprendido en Google Ads, docs/diseno/APLICAR-AL-RESTO.md): departamentos en rejilla y cada persona en una
+// fila, para no bajar hasta el final; la actividad, de las últimas 24 h y con el trabajo automático, en su columna con su
+// propio desplazamiento.
 export default async function EquipoPage() {
   const user = await requirePagePermission('view');
   const roles = await getTenantRoleNames(user.id);
@@ -35,7 +38,6 @@ export default async function EquipoPage() {
       <PageHeader
         icon={UsersRound}
         title="Equipo"
-        description="Personas y agentes de IA como un solo equipo: quién está en cada departamento, qué está haciendo cada uno y lo que ha pasado hoy."
         actions={
           isAdmin && (
             <>
@@ -69,31 +71,34 @@ export default async function EquipoPage() {
       ) : (
         <div className={isAdmin ? 'grid gap-6 xl:grid-cols-3' : ''}>
           <div className="space-y-4 xl:col-span-2" data-testid="organigrama">
-            <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3 shadow-xs">
-              <span className="grid size-11 place-items-center rounded-full bg-brand text-white" aria-hidden>
-                <Crown className="size-5" />
-              </span>
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Crown className="size-4 text-brand" aria-hidden />
               <span>
-                <span className="block font-semibold">Dirección</span>
-                <span className="block text-sm text-muted-foreground">{direccionLine(org.depts)}</span>
+                <span className="font-medium text-foreground">Dirección</span> · {direccionLine(org.depts)}
               </span>
-            </div>
-            {sortDepts(org.depts).map((d) => (
-              <DeptBlock key={d.key} d={d} linkable={linkable} nested={d.reportsTo === 'gabinete'} />
-            ))}
+            </p>
+            {/* Sin departamento, primero: es lo que hay que arreglar. */}
             {org.unassigned.length > 0 && (
-              <Section title="Sin departamento" description={isAdmin ? 'Asígnalos desde su ficha para que aparezcan en su departamento.' : undefined}>
-                <div className="grid gap-2 p-4 sm:grid-cols-2">
-                  {org.unassigned.map((m) => (
+              <DeptCard title={`Sin departamento (${org.unassigned.length})`} note={isAdmin ? 'Asígnalo desde su ficha' : undefined} warn>
+                {org.unassigned.map((m) => (
+                  <MemberCard key={`${m.kind}-${m.id}`} m={m} linkable={linkable(m.id)} />
+                ))}
+              </DeptCard>
+            )}
+            <div className="grid items-start gap-4 md:grid-cols-2">
+              {sortDepts(org.depts).map((d) => (
+                <DeptCard key={d.key} title={d.name} note={d.reportsTo === 'gabinete' ? 'de Gabinete' : 'de Dirección'}>
+                  {d.head ? <MemberCard m={d.head} head linkable={linkable(d.head.id)} /> : <p className="px-3 py-2 text-sm text-muted-foreground">Sin jefe todavía</p>}
+                  {d.members.map((m) => (
                     <MemberCard key={`${m.kind}-${m.id}`} m={m} linkable={linkable(m.id)} />
                   ))}
-                </div>
-              </Section>
-            )}
+                </DeptCard>
+              ))}
+            </div>
           </div>
           {isAdmin && (
-            <Section title="Actividad de hoy" description="Lo que han hecho personas y agentes, lo más reciente arriba." className="self-start">
-              <div className="p-4">
+            <Section title="Últimas 24 horas" className="self-start xl:sticky xl:top-4">
+              <div className="max-h-[70dvh] overflow-y-auto p-4">
                 <Suspense fallback={<Loading text="Cargando la actividad…" />}>
                   <TodayFeed tenantId={user.tenantId} />
                 </Suspense>
@@ -110,7 +115,7 @@ function direccionLine(depts: OrgDept[]): string {
   const list = (xs: OrgDept[]) => xs.map((d) => d.name).join(', ');
   const top = depts.filter((d) => d.reportsTo !== 'gabinete');
   const under = depts.filter((d) => d.reportsTo === 'gabinete');
-  return `De Dirección dependen: ${list(top) || 'nadie todavía'}.${under.length ? ` De Gabinete: ${list(under)}.` : ''}`;
+  return `${list(top) || 'nadie todavía'}${under.length ? ` · Gabinete: ${list(under)}` : ''}`;
 }
 
 /** Primero lo que reporta a Dirección; Gabinete seguido de sus departamentos. */
@@ -120,31 +125,20 @@ function sortDepts(depts: OrgDept[]): OrgDept[] {
   return top.flatMap((d) => (d.key === 'gabinete' ? [d, ...under] : [d])).concat(top.some((d) => d.key === 'gabinete') ? [] : under);
 }
 
-function DeptBlock({ d, linkable, nested }: { d: OrgDept; linkable: (id: string) => boolean; nested: boolean }) {
+function DeptCard({ title, note, warn, children }: { title: string; note?: string; warn?: boolean; children: React.ReactNode }) {
   return (
-    <Section title={d.name} description={nested ? 'Depende de Gabinete' : 'Depende de Dirección'} className={nested ? 'ml-4 border-l-4 border-l-brand/30 sm:ml-8' : undefined}>
-      <div className="space-y-2 p-4">
-        {d.head ? (
-          <MemberCard m={d.head} head linkable={linkable(d.head.id)} />
-        ) : (
-          <p className="text-sm text-muted-foreground">Todavía sin jefe.</p>
-        )}
-        {d.members.length > 0 ? (
-          <div className="grid gap-2 sm:grid-cols-2">
-            {d.members.map((m) => (
-              <MemberCard key={`${m.kind}-${m.id}`} m={m} linkable={linkable(m.id)} />
-            ))}
-          </div>
-        ) : (
-          <p className="text-sm text-muted-foreground">Nadie más en este departamento todavía.</p>
-        )}
-      </div>
-    </Section>
+    <section className={warn ? 'rounded-xl border border-warning/50 bg-card shadow-xs' : 'rounded-xl border bg-card shadow-xs'}>
+      <h2 className="flex items-baseline justify-between gap-2 border-b px-3 py-2">
+        <span className="text-[15px] font-semibold">{title}</span>
+        {note && <span className="text-xs font-normal text-muted-foreground">{note}</span>}
+      </h2>
+      <div className="divide-y">{children}</div>
+    </section>
   );
 }
 
 async function TodayFeed({ tenantId }: { tenantId: string }) {
-  const items = await safeBlock(tenantId, 'actividad de hoy', () => getActivityToday(tenantId, { limit: 40 }));
+  const items = await safeBlock(tenantId, 'actividad de hoy', () => getActivityToday(tenantId, { limit: 60, hours: 24 }));
   if (!items) return <Unavailable what="la actividad" />;
-  return <ActivityFeed items={items} empty="Nada todavía hoy. Aquí irá apareciendo lo que hagan personas y agentes." />;
+  return <ActivityFeed items={items} empty="Nada en las últimas 24 horas: ni personas, ni agentes, ni la IA de los módulos." />;
 }
