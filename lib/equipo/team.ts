@@ -5,7 +5,7 @@
 import 'server-only';
 import { and, desc, eq, gte, inArray, isNotNull, isNull, notInArray, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { adsFindings, agtAgentAvatars, agtJobs, agtTeamQuestions, aiJobs, aiPrompts, opsAgentActions, opsRequestEvents, opsRequests, opsTeamAvatars, opsTeamProfiles, opsWorkEvents } from '@/lib/db/schema';
+import { adsAccounts, adsFindings, agtAgentAvatars, agtJobs, agtTeamQuestions, aiJobs, aiPrompts, opsAgentActions, opsRequestEvents, opsRequests, opsTeamAvatars, opsTeamProfiles, opsWorkEvents } from '@/lib/db/schema';
 import { listAgents, listDepartments } from '@/lib/agentes/store';
 import { getCurrentDays } from '@/lib/operaciones/jornada';
 import { STATUS_LABEL, type DayStatus } from '@/lib/operaciones/jornada-core';
@@ -244,23 +244,25 @@ export function aiWorkItems(rows: AiJobRow[], agents: { key: string; name: strin
     if (fn === 'test_prompt' || g.n <= 0) continue;
     const exam = fn.endsWith('_examen');
     const base = exam ? fn.slice(0, -'_examen'.length) : fn;
-    const agentKey = AI_AGENT_BY_FUNCTION[base] ?? (base.startsWith('agt_') ? base.slice(4) : null);
-    const agent = agentKey ? agents.find((a) => a.key === agentKey) : undefined;
+    // Revisor (12 dic): el motor de agentes registra `agt_<clave>` (conversación) y `agt_<clave>_resumen`.
+    const ownAgent = base.startsWith('agt_') ? [...agents].sort((a, b) => b.key.length - a.key.length).find((a) => base === `agt_${a.key}` || base.startsWith(`agt_${a.key}_`)) : undefined;
+    const agent = ownAgent ?? (AI_AGENT_BY_FUNCTION[base] ? agents.find((a) => a.key === AI_AGENT_BY_FUNCTION[base]) : undefined);
     const who = agent?.name ?? AI_AREA.find(([re]) => re.test(base))?.[1] ?? 'IA de la herramienta';
-    const what = promptName(base) ?? base.replace(/_/g, ' ');
     const times = g.n === 1 ? 'una vez' : `${g.n} veces`;
-    const text = `${exam ? 'pasó el examen de' : 'trabajó en'} «${what}» ${times}${g.failed ? ` (${g.failed} con error)` : ''}`;
+    const err = g.failed ? ` (${g.failed} con error)` : '';
+    let text: string;
+    if (ownAgent) text = `${base.endsWith('_resumen') ? 'resumió una conversación' : 'respondió en una conversación'} ${times}${err}`;
+    else text = `${exam ? 'pasó el examen de' : 'trabajó en'} «${promptName(base) ?? base.replace(/_/g, ' ')}» ${times}${err}`;
     out.push({ key: `ai-${fn}`, at: g.at, who, whoKind: 'agente', text, clickupUserId: null, agentKey: agent?.key ?? null });
   }
   return out;
 }
 
 /** Hallazgos que abrió la vigilancia de Google Ads en la ventana, en una línea (cuántos y cuántos de gravedad alta). */
-export function adsWatchItem(rows: { severity: string; at: Date }[]): ActivityItem | null {
-  if (!rows.length) return null;
-  const high = rows.filter((r) => r.severity === 'alta').length;
-  const at = rows.reduce((m, r) => (r.at > m ? r.at : m), rows[0]!.at);
-  const text = `abrió ${rows.length === 1 ? 'un hallazgo' : `${rows.length} hallazgos`}${high ? ` (${high} de gravedad alta)` : ''}`;
+export function adsWatchItem(c: { n: number; high: number; at: Date | null } | null): ActivityItem | null {
+  if (!c || c.n <= 0 || !c.at) return null;
+  const { n, high, at } = c;
+  const text = `abrió ${n === 1 ? 'un hallazgo' : `${n} hallazgos`}${high ? ` (${high} de gravedad alta)` : ''}`;
   return { key: 'ads-watch', at, who: 'Vigilancia de Google Ads', whoKind: 'sistema', text, clickupUserId: null, agentKey: null };
 }
 
@@ -320,16 +322,16 @@ export async function getActivityToday(tenantId: string, opts: { limit?: number;
       .limit(limit),
     // Trabajo de IA de los módulos, ya agrupado por función en la base (una fila por función).
     db
-      .select({ function: aiJobs.function, at: sql<string>`max(${aiJobs.createdAt})`, n: sql<number>`count(*)::int`, failed: sql<number>`(count(*) FILTER (WHERE ${aiJobs.status} IN ('failed', 'error')))::int` })
+      .select({ function: aiJobs.function, at: sql<Date>`max(${aiJobs.createdAt})`.mapWith(aiJobs.createdAt), n: sql<number>`count(*)::int`, failed: sql<number>`(count(*) FILTER (WHERE ${aiJobs.status} IN ('failed', 'error')))::int` })
       .from(aiJobs)
       .where(and(eq(aiJobs.tenantId, tenantId), gte(aiJobs.createdAt, since)))
       .groupBy(aiJobs.function),
     db.select({ key: aiPrompts.key, name: aiPrompts.name }).from(aiPrompts),
     db
-      .select({ severity: adsFindings.severity, at: adsFindings.episodeStartedAt })
+      .select({ n: sql<number>`count(*)::int`, high: sql<number>`(count(*) FILTER (WHERE ${adsFindings.severity} = 'alta'))::int`, at: sql<Date | null>`max(${adsFindings.episodeStartedAt})`.mapWith(adsFindings.episodeStartedAt) })
       .from(adsFindings)
-      .where(and(eq(adsFindings.tenantId, tenantId), gte(adsFindings.episodeStartedAt, since)))
-      .limit(500)
+      .leftJoin(adsAccounts, eq(adsAccounts.id, adsFindings.accountId))
+      .where(and(eq(adsFindings.tenantId, tenantId), gte(adsFindings.episodeStartedAt, since), sql`coalesce(${adsAccounts.simulated}, false) = false`))
   ]);
   const agentById = new Map(agents.map((a) => [a.id, a]));
   const manager = agents.find((a) => a.kind === 'principal');
@@ -378,8 +380,8 @@ export async function getActivityToday(tenantId: string, opts: { limit?: number;
     if (text && d.at && d.by) items.push({ key: `d-${d.id}`, at: d.at, who: d.by, whoKind: 'persona', text, clickupUserId: null, agentKey: null });
   }
   const promptByKey = new Map(prompts.map((p) => [p.key, p.name]));
-  items.push(...aiWorkItems(aiRows.map((r) => ({ ...r, at: new Date(r.at) })), agents, (fn) => promptByKey.get(fn) ?? null));
-  const watch = adsWatchItem(findings);
+  items.push(...aiWorkItems(aiRows, agents, (fn) => promptByKey.get(fn) ?? null));
+  const watch = adsWatchItem(findings[0] ?? null);
   if (watch) items.push(watch);
   return items.sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, limit);
 }

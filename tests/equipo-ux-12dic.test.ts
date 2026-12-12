@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { db } from '@/lib/db/drizzle';
 import { opsTeamProfiles } from '@/lib/db/schema';
 import { DEFAULT_DEPARTMENTS } from '@/lib/agentes/store';
-import { userMatchesProfile } from '@/lib/equipo/web-users';
+import { singleSuggestion, userMatchesProfile } from '@/lib/equipo/web-users';
 import { adsWatchItem, aiWorkItems, getActivityToday } from '@/lib/equipo/team';
 import { whenLabel } from '@/app/(dashboard)/dashboard/equipo/activity-feed';
 
@@ -32,6 +32,14 @@ describe('Usuario de la herramienta sugerido', () => {
     expect(userMatchesProfile('Ángela Ruiz', { name: 'angela', email: 'a@x.com' })).toBe(true);
     expect(userMatchesProfile('Eury Genaro', { name: 'Enric', email: 'hola@x.com' })).toBe(false);
     expect(userMatchesProfile('', { name: 'Eury', email: 'e@x.com' })).toBe(false);
+    // Revisor: sin prefijos y sin nombres de menos de 3 letras.
+    expect(userMatchesProfile('Ana Gómez', { name: null, email: 'anabel@x.com' })).toBe(false);
+    expect(userMatchesProfile('Jo Pérez', { name: 'Luis Pérez', email: 'l@x.com' })).toBe(false);
+  });
+  it('el clic directo solo se ofrece con una única coincidencia', () => {
+    expect(singleSuggestion([{ suggested: true }, { suggested: false }])).toEqual({ suggested: true });
+    expect(singleSuggestion([{ suggested: true }, { suggested: true }])).toBeNull();
+    expect(singleSuggestion([{ suggested: false }])).toBeNull();
   });
   it('la ficha de persona lo ofrece a administración, y el aviso de Ads enlaza a esa ficha', () => {
     const ficha = src(`${EQ}/[tipo]/[id]/page.tsx`);
@@ -54,6 +62,7 @@ describe('Actividad: el trabajo automático, agrupado', () => {
         { function: 'seo_jefe_plan', n: 1, failed: 0, at },
         { function: 'seo_jefe_plan_examen', n: 2, failed: 0, at },
         { function: 'agt_mantenimiento', n: 1, failed: 0, at },
+        { function: 'agt_mantenimiento_resumen', n: 2, failed: 0, at },
         { function: 'test_prompt', n: 9, failed: 0, at }
       ],
       agents,
@@ -63,17 +72,17 @@ describe('Actividad: el trabajo automático, agrupado', () => {
       'IA de Google Ads: trabajó en «Experto de Google Ads» 3 veces (1 con error)',
       'Jefe SEO: trabajó en «seo jefe plan» una vez',
       'Jefe SEO: pasó el examen de «seo jefe plan» 2 veces',
-      'Técnico de mantenimiento: trabajó en «agt mantenimiento» una vez'
+      'Técnico de mantenimiento: respondió en una conversación una vez',
+      'Técnico de mantenimiento: resumió una conversación 2 veces'
     ]);
+    expect(items[4].agentKey).toBe('mantenimiento');
     expect(items[1].agentKey).toBe('jefe_seo');
     expect(items.every((i) => i.whoKind === 'agente')).toBe(true);
   });
   it('la vigilancia de Google Ads, en una línea con los de gravedad alta', () => {
-    expect(adsWatchItem([])).toBeNull();
-    const w = adsWatchItem([
-      { severity: 'alta', at },
-      { severity: 'media', at: new Date('2026-12-12T09:00:00Z') }
-    ]);
+    expect(adsWatchItem(null)).toBeNull();
+    expect(adsWatchItem({ n: 0, high: 0, at: null })).toBeNull();
+    const w = adsWatchItem({ n: 2, high: 1, at: new Date('2026-12-12T09:00:00Z') });
     expect(w?.text).toBe('abrió 2 hallazgos (1 de gravedad alta)');
     expect(w?.whoKind).toBe('sistema');
     expect(w?.at.toISOString()).toBe('2026-12-12T09:00:00.000Z');
