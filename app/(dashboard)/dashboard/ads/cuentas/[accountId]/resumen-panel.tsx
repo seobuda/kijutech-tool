@@ -10,7 +10,7 @@
 // dice «No se pudo cargar», sin tumbar a las demás; sin datos, lo dice (nunca un cero falso). El color nunca va solo
 // (siempre cifra o palabra), los gráficos son barras CSS con `aria-label` y las cifras salen de lib/ads/format.ts.
 import Link from 'next/link';
-import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, Minus, TriangleAlert } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { AccountDetail } from '@/lib/ads/views';
 import { day, money, num, plural, when } from '@/lib/ads/format';
@@ -110,7 +110,10 @@ export function coverageNote(k: { coverageFrom: string | null; lastDay: string |
   return k.coverageFrom ? `Solo hay detalle desde el ${day(k.coverageFrom)}: todavía no cubre ${all}.` : null;
 }
 
-/** Una sola línea para todo el panel: hasta qué día llega el detalle de palabras clave, dispositivos y redes, y Máximo rendimiento. */
+/**
+ * Una sola línea para todo el panel. `lastDay` solo viene cuando la última descarga buena va por detrás del periodo
+ * (lib/ads/resumen-panel.ts), así que la línea es un aviso: «detalle atrasado» y hasta qué día llega cada parte.
+ */
 export function freshnessLine(p: Pick<ResumenPanelData, 'keywords' | 'segments' | 'pmax'>): string | null {
   const last = (x: unknown): string | null => {
     if (!x || typeof x !== 'object' || (x as { state?: string }).state !== 'ok') return null;
@@ -123,8 +126,8 @@ export function freshnessLine(p: Pick<ResumenPanelData, 'keywords' | 'segments' 
   ].filter((x): x is [string, string] => Boolean(x[1]));
   if (!parts.length) return null;
   const days = new Set(parts.map((x) => x[1]));
-  if (days.size === 1) return `Detalle de ${parts.map((x) => x[0]).join(', ')} hasta el ${day(parts[0][1])}.`;
-  return `Detalle hasta el día: ${parts.map(([k, v]) => `${k} ${day(v)}`).join(' · ')}.`;
+  if (days.size === 1) return `Detalle atrasado: ${parts.map((x) => x[0]).join(', ')} llega hasta el ${day(parts[0][1])}.`;
+  return `Detalle atrasado: ${parts.map(([k, v]) => `${k} hasta el ${day(v)}`).join(' · ')}.`;
 }
 
 // --- Dónde se va el dinero -----------------------------------------------------------------------------------------------
@@ -882,7 +885,11 @@ export function ResumenPanel({ d, p }: { d: AccountDetail; p: ResumenPanelData |
   const fresh = freshnessLine(p);
   return (
     <div className="space-y-2">
-    {fresh && <p className="text-xs text-muted-foreground">{fresh}</p>}
+    {fresh && (
+      <p data-frescura="" className="flex items-center gap-1.5 text-sm font-medium text-warning-strong">
+        <TriangleAlert className="size-4 shrink-0" aria-hidden /> {fresh}
+      </p>
+    )}
     <div className="grid gap-4 lg:grid-cols-3" data-panel="cuenta">
       <div className="min-w-0 space-y-5 lg:col-span-2">
         <div>

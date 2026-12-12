@@ -73,6 +73,10 @@ export function FindingCard({
   const [days, setDays] = useState('7');
   const [msg, setMsg] = useState<{ ok: boolean; text: string; url?: string | null } | null>(null);
   const [expanded, setExpanded] = useState(!compact || defaultExpanded);
+  // Revisor (12 dic): si al responder la primera esta pasa a ser la primera urgente, se abre.
+  useEffect(() => {
+    if (defaultExpanded) setExpanded(true);
+  }, [defaultExpanded]);
   // E5: la bandeja de Hoy pide desplegar esta tarjeta al elegirla en su lista.
   useEffect(() => {
     const onOpen = (e: Event) => {
@@ -233,7 +237,8 @@ export function FindingCard({
         <p className="mt-2 text-xs">
           <Link className="font-medium text-foreground underline underline-offset-2" href={proposal.href}>
             Tarea propuesta, pendiente de aprobar {proposal.away ? '→ Por hacer' : '↓'}
-          </Link>
+          </Link>{' '}
+          <span className="text-muted-foreground">· no crees otra</span>
         </p>
       )}
 
@@ -289,8 +294,8 @@ export function FindingCard({
               Otra respuesta <ChevronDown className={more ? 'rotate-180 transition-transform' : 'transition-transform'} aria-hidden />
             </Button>
           </div>
-          {/* Recorte del 12 dic (H13): sin la pista de «Visto» en cada tarjeta; lo que hace lo confirma el mensaje de resultado
-              (role="status"), y nada depende de `title` (U26 sigue cumplida). */}
+          {/* U26, recortada el 12 dic: lo que hace «Visto», a la vista y en cuatro palabras. */}
+          {f.fyi && <p className="text-xs text-muted-foreground">«{FYI_SEEN_BUTTON}»: no vuelve en 7 días</p>}
           {more && (
             <ul className="space-y-1.5 rounded-md border p-2" aria-label="Otras respuestas">
               {OPTIONS.filter((o) => !primary.includes(o.key)).map((o) => (

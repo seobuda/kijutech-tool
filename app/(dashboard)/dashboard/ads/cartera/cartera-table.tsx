@@ -408,7 +408,7 @@ export function CarteraTable({
                   {r.audit.regressed > 0 && <Badge className="ml-1" tone="danger">{r.audit.regressed} reapareció</Badge>}
                   {r.audit.confirmar > 0 && <div className="mt-0.5 text-muted-foreground">{r.audit.confirmar} por confirmar</div>}
                 </td>
-                <td className="px-3 py-2.5 text-xs">{r.lastChange ? `${day(r.lastChange.at)} · ${ACTOR[r.lastChange.actor] ?? r.lastChange.actor}` : NONE}</td>
+                <td className="px-3 py-2.5 text-xs">{r.lastChange ? `${day(r.lastChange.at)} · ${r.lastChange.email && (r.lastChange.actor === 'desconocido' || !ACTOR[r.lastChange.actor]) ? r.lastChange.email : ACTOR[r.lastChange.actor] ?? r.lastChange.actor}` : NONE}</td>
                 <td className="px-3 py-2.5 text-xs">{r.lastReview ? `${day(r.lastReview.at)}${r.lastReview.by ? ` · ${r.lastReview.by}` : ''}` : <span className="text-muted-foreground">nunca</span>}</td>
                 <td className="px-3 py-2.5 text-xs">
                   {/* Piloto PA-PRES-01 (I4): con la revisión vencida, la celda lleva directa a la vista «Revisión» de la cuenta. */}

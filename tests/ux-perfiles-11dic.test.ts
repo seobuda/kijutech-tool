@@ -139,6 +139,16 @@ describe('H-02, H-05, H-06: maquetación de Ads y Proyectos', () => {
   });
   it('H-06: la insignia «sin comprobar desde…» (corta desde el 12 dic) y la rejilla de proyectos no se ensancha', () => {
     expect(src(`${ADS}/finding-card.tsx`)).toMatch(/<Badge tone="warning">sin comprobar desde/);
+  });
+  it('recorte del 12 dic: receta plegada (abierta en la pantalla del hallazgo) y Urgente en filas con la primera abierta', () => {
+    const card = src(`${ADS}/finding-card.tsx`);
+    expect(card).toMatch(/<details open=\{guideOpen \|\| undefined\}/);
+    expect(card).toContain('Cómo se resuelve');
+    expect(src(`${ADS}/hallazgos/[findingId]/page.tsx`)).toMatch(/<FindingCard f=\{f\} canEdit=\{canEdit\} guideOpen \/>/);
+    const hoy = src(`${ADS}/hoy-views.tsx`);
+    expect(hoy).toMatch(/export const URGENTE_COMPACTO = true;/);
+    expect(hoy).toMatch(/const urgentCard = cardOf\(ctx, URGENTE_COMPACTO, false, true\);/);
+    expect(hoy).toMatch(/view\.urgent\.map\(\(f, i\) => urgentCard\(f, i\)\)/);
     expect(src('app/(dashboard)/dashboard/projects/page.tsx')).toMatch(/<ul className="grid grid-cols-1 gap-4/);
   });
 });

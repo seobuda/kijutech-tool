@@ -78,6 +78,13 @@ export function HacerView({ view, decideTotal, proposals, canApprove, mine, tota
   const decisionCard = cardOf(ctx, DECIDIR_COMPACTO);
   const smallCard = cardOf(ctx, true);
   const anyCompact = view.decide.fyi.length > 0 || view.decide.below.length > 0 || (DECIDIR_COMPACTO && view.decide.decisions.length > 0);
+  // Revisor (12 dic): con Urgente y Vencido en filas, «Desplegar todas» también va en la primera de esas bandas.
+  const urgentRows = URGENTE_COMPACTO && view.urgent.length + view.overdue.length > 1;
+  const toggleAll = (hash: string) => (
+    <Link className="text-xs font-medium underline-offset-2 hover:underline" href={hoyHref('hacer', { mio: ctx.mio, detalle: !ctx.detalle, hash })} scroll={false}>
+      {ctx.detalle ? 'Plegar en filas' : 'Desplegar todas'}
+    </Link>
+  );
   const shownDecide = view.decide.decisions.length + view.decide.fyi.length;
   if (total === 0) {
     return (
@@ -103,7 +110,7 @@ export function HacerView({ view, decideTotal, proposals, canApprove, mine, tota
     <>
       {view.urgent.length > 0 && (
         <Block id="urgente">
-          <Section title={`Urgente (${view.urgent.length})`} actions={<What>Pierde dinero cada hora y tiene arreglo ahora: cuenta que no sirve, campaña parada o desbocada, página caída, rechazo en lo que más gasta.</What>}>
+          <Section title={`Urgente (${view.urgent.length})`} actions={<span className="flex flex-wrap items-center gap-3">{urgentRows && toggleAll('urgente')}<What>Pierde dinero cada hora y tiene arreglo ahora: cuenta que no sirve, campaña parada o desbocada, página caída, rechazo en lo que más gasta.</What></span>}>
             <div className="space-y-2">{view.urgent.map((f, i) => urgentCard(f, i))}</div>
           </Section>
         </Block>
@@ -111,7 +118,7 @@ export function HacerView({ view, decideTotal, proposals, canApprove, mine, tota
 
       {view.overdue.length > 0 && (
         <Block id="vencido">
-          <Section title={`Vencido (${view.overdue.length})`} actions={<What>Se esperaba, pospuso o dio por hecho, y la fecha ya pasó sin que desaparezca: decide de nuevo.</What>}>
+          <Section title={`Vencido (${view.overdue.length})`} actions={<span className="flex flex-wrap items-center gap-3">{urgentRows && view.urgent.length === 0 && toggleAll('vencido')}<What>Se esperaba, pospuso o dio por hecho, y la fecha ya pasó sin que desaparezca: decide de nuevo.</What></span>}>
             <div className="space-y-2">{view.overdue.map((f, i) => overdueCard(f, i))}</div>
           </Section>
         </Block>

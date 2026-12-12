@@ -372,8 +372,13 @@ describe('Ads · panel de la cuenta · reglas puras', () => {
   it('frescura del detalle: una sola línea para todo el panel, con el día de cada parte solo si no coinciden (recorte del 12 dic)', () => {
     const ok = (lastDay: string | null) => ({ state: 'ok', lastDay }) as never;
     expect(freshnessLine({ keywords: null, segments: null, pmax: null })).toBeNull();
-    expect(freshnessLine({ keywords: ok('2026-12-01'), segments: ok('2026-12-01'), pmax: null })).toBe('Detalle de palabras clave, dispositivos y redes hasta el 1 dic.');
-    expect(freshnessLine({ keywords: ok('2026-12-01'), segments: ok('2026-11-30'), pmax: null })).toBe('Detalle hasta el día: palabras clave 1 dic · dispositivos y redes 30 nov.');
+    expect(freshnessLine({ keywords: ok('2026-12-01'), segments: ok('2026-12-01'), pmax: null })).toBe('Detalle atrasado: palabras clave, dispositivos y redes llega hasta el 1 dic.');
+    expect(freshnessLine({ keywords: ok('2026-12-01'), segments: ok('2026-11-30'), pmax: null })).toBe('Detalle atrasado: palabras clave hasta el 1 dic · dispositivos y redes hasta el 30 nov.');
+    // Y el panel la pinta una vez, arriba, como aviso.
+    const html = render(createElement(ResumenPanel, { d: DETAIL, p: { ...FULL, keywords: { ...FULL.keywords!, lastDay: '2026-12-01' } } }));
+    expect(html.match(/data-frescura/g)?.length).toBe(1);
+    expect(text(html)).toContain('Detalle atrasado: palabras clave llega hasta el 1 dic.');
+    expect(render(createElement(ResumenPanel, { d: DETAIL, p: FULL }))).not.toContain('data-frescura');
     expect(freshnessLine({ keywords: ok(null), segments: { state: 'error', lastDay: '2026-12-01' } as never, pmax: null })).toBeNull();
   });
 });
