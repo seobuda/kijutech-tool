@@ -460,7 +460,7 @@ describe('Ads · Hoy · franja de arriba (pintado)', () => {
     expect(html).not.toMatch(/<li[^>]*>Solo lectura/);
     // Tanda 2: con tarjetas, la cifra grande dice «2 de 3» y el plegado ya no la repite.
     expect(html).toContain('2 de 3');
-    expect(html).toContain('evaluado hoy');
+    expect(html).toContain('evaluado 4 dic 09:12 · ver cuáles no');
     expect(html).toContain('ver cuáles no');
     expect(html).toContain('Métricas atrasada');
     expect(html).toContain('Reglas que no se pudieron comprobar (1 cuenta)');

@@ -571,7 +571,7 @@ describe('Ads · panel de la cuenta · tarjetas', () => {
     expect(t).toContain('Aún sin datos: las ideas salen de las palabras clave');
     expect(t).toContain('Aún no se han descargado las recomendaciones de Google de esta cuenta');
     // Sin campañas de Máximo rendimiento: una línea, no una tarjeta más.
-    expect(t).toContain('esta cuenta no tiene campañas de Máximo rendimiento');
+    expect(t).toContain('Sin campañas de Máximo rendimiento.');
     expect(t).not.toContain('No se pudo cargar');
     expect(html).not.toContain('role="img"');
     expect(html.match(/<section/g)?.length).toBe(12);
@@ -732,7 +732,7 @@ describe('Ads · panel de la cuenta · tarjetas', () => {
     const old = landing([okRow], '2026-12-05T12:00:00.000Z');
     expect(text(old)).toContain('Todas las comprobadas respondían bien en la última comprobación.');
     expect(text(old)).toContain('Última comprobación: 3 dic');
-    expect(text(old)).toContain('Última comprobación: 3 dic · antigua');
+    expect(text(old)).toMatch(/Última comprobación: 3 dic [\d:]+ · antigua/);
     expect(old).not.toContain('text-success');
     expect(old).not.toContain('bg-success');
     // Con problema: rojo, y el fallo suelto va en la nota.
