@@ -26,8 +26,9 @@ Gasto (?)                 ← etiqueta ≤ 3 palabras, text-xs font-medium muted
 - Si el título se trunca, el texto entero se lee **abriendo la fila** (no con `title`, que vigila AP-09).
 - Al abrir: evidencia del caso (cifras, URL, fechas) y acciones. «Por qué importa» y «Qué hacer» genéricos, plegados en
   «Cómo se resuelve».
-- Maestro-detalle: la lista a la izquierda y el detalle a la derecha sin perder la lista (ya existe en Hoy); el detalle no
-  repite lo que la fila ya dice.
+- Maestro-detalle: la lista a la izquierda y el detalle a la derecha sin perder la lista; el detalle no repite lo que la
+  fila ya dice. Solo si el detalle no cabe en la fila: con filas de una línea que se despliegan en su sitio, una sola
+  lista (Hoy, decisión de Enric del 12 dic 2026).
 
 ## Panel con título y pie
 

@@ -54,7 +54,7 @@ function Donut({ counts, total }: { counts: Record<Level, number>; total: number
       {arcs.map((a) => (
         <circle key={a.l} cx="40" cy="40" r={R} fill="none" strokeWidth="10" stroke="currentColor" className={TEXT[a.l]} strokeDasharray={`${Math.max(0, a.len - (arcs.length > 1 ? 1.5 : 0))} ${C}`} strokeDashoffset={-a.offset} transform="rotate(-90 40 40)" />
       ))}
-      <text x="40" y="46" textAnchor="middle" className="fill-foreground text-lg font-semibold tabular-nums">
+      <text x="40" y="46" textAnchor="middle" className="fill-foreground text-base font-semibold tabular-nums">
         {total}
       </text>
     </svg>

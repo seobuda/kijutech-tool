@@ -114,7 +114,8 @@ async function segments(tenantId: string, accountId: string, r: Range, cursor: D
     state: 'ok',
     coverageFrom: since > r.from ? since : null,
     lastDay: last < r.to ? last : null,
-    rows: rows.map((x) => ({ device: DEVICE_LABEL[x.device] ?? x.device, network: NETWORK_LABEL[x.network] ?? x.network, cost: n(x.cost), impressions: n(x.impressions) }))
+    // Ningún código de Google en crudo (tanda 2): lo que no tiene rótulo se suma en «Otros dispositivos» / «Otras redes».
+    rows: rows.map((x) => ({ device: DEVICE_LABEL[x.device] ?? 'Otros dispositivos', network: NETWORK_LABEL[x.network] ?? 'Otras redes', cost: n(x.cost), impressions: n(x.impressions) }))
   };
 }
 

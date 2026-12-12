@@ -338,7 +338,7 @@ export function ChangesCard({ groups, accountId, per }: { groups: PanelChangeGro
   return (
     <Panel
       title="Cambios en la cuenta"
-      help={`Cuántos cambios recoge el historial de Google Ads en ${pw.last} (los haga la agencia, el cliente o Google) y de qué tipo son los más frecuentes. La línea de tiempo, con quién hizo cada uno, está en Revisión.`}
+      help={`Cuántos cambios recoge el historial de Google Ads en ${pw.last} (los haga la agencia, el cliente o Google) y de qué tipo son los más frecuentes.`}
       footer={{ href: resumenHref(accountId, 'revision', 'cambios'), label: 'Ver la línea de tiempo en Revisión' }}
     >
       {!s ? (

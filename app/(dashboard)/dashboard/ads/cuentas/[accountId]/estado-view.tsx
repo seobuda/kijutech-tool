@@ -34,7 +34,12 @@ export type EstadoData = {
 export function EstadoView({ d, canEdit, visibility, golden, triggers, sampleAgreement = false }: EstadoData) {
   const a = d.account;
   const r = d.row;
-  const live = d.findings.filter((f) => f.status === 'abierto' || f.status === 'silenciado');
+  // Auditoría UX (tanda 2): el que nace abierto es el que más pide hacer algo: abiertos antes que silenciados, luego
+  // vencidos, gravedad y dinero en riesgo (sort estable: a igualdad, el orden de siempre).
+  const SEV: Record<string, number> = { alta: 0, media: 1, baja: 2 };
+  const live = d.findings
+    .filter((f) => f.status === 'abierto' || f.status === 'silenciado')
+    .sort((x, y) => Number(x.status === 'silenciado') - Number(y.status === 'silenciado') || Number(y.overdue) - Number(x.overdue) || (SEV[x.severity] ?? 3) - (SEV[y.severity] ?? 3) || (y.exposure ?? 0) - (x.exposure ?? 0));
   const closed = d.findings.filter((f) => f.status !== 'abierto' && f.status !== 'silenciado');
   const unchecked = watchSummary(d.rules).counts.sin_comprobar;
   const cur = r?.currency ?? a.currency;

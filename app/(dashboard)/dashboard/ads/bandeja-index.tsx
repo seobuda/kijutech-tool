@@ -119,6 +119,8 @@ function Avance({ reviewedToday, remaining }: { reviewedToday: number | null; re
  */
 export function BandejaAvance({ items, reviewedToday, remaining }: { items: BandejaItem[]; reviewedToday: number | null; remaining: number }) {
   useBandeja(items);
+  // Sin avance que enseñar (con «Solo lo mío»), la tira solo repetiría el número de la pestaña: no se pinta.
+  if (reviewedToday === null) return null;
   return (
     <div className="space-y-1.5 rounded-xl border bg-card px-4 py-2.5">
       <Avance reviewedToday={reviewedToday} remaining={remaining} />

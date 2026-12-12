@@ -94,7 +94,8 @@ export function ResumenTop({ d, v, period: asked, today }: { d: AccountDetail; v
         </ul>
         {live.length > 1 && (
           <p className="mt-3 text-xs text-muted-foreground">
-            {live.length} hallazgos abiertos ·{' '}
+            {/* El mismo recuento que la pestaña y «Hallazgos abiertos (N)»: abiertos y silenciados. */}
+            {d.findings.filter((f) => f.status === 'abierto' || f.status === 'silenciado').length} hallazgos abiertos ·{' '}
             <Link href="#hallazgos" className="text-brand hover:underline">
               ver
             </Link>

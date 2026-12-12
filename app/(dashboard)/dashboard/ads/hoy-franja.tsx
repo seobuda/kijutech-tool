@@ -56,7 +56,8 @@ export function HoyFranja({ headline, hacer, bands, view, coverage, hasAccounts,
   // Con las tarjetas a la vista, «N de M cuentas comprobadas» ya es la cifra grande: el resumen no la repite.
   const coverageDetails = (full: boolean) => (
     <details className="text-xs text-muted-foreground">
-      <summary className={`cursor-pointer ${blind ? 'font-medium text-warning-strong' : ''}`}>
+      {/* Naranja solo si falla una descarga nuestra; las reglas sin comprobar son un estado gris (auditoría UX, tanda 2). */}
+      <summary className={`cursor-pointer ${unchecked.length > 0 ? 'font-medium text-warning-strong' : ''}`}>
         {full ? coverageLine(coverage, view.evaluatedAt) : evaluatedLine(view.evaluatedAt)}
         {blind ? ' · ver cuáles no' : ' · ver detalle'}
       </summary>
@@ -117,7 +118,7 @@ export function HoyFranja({ headline, hacer, bands, view, coverage, hasAccounts,
             ) : null}
           </p>
         )}
-        {(technicalAccounts > 0 || showDiag || readOnly) && (
+        {(technicalAccounts > 0 || (showDiag && diag)) && (
           <div className="flex flex-wrap items-baseline gap-x-2 text-xs font-medium text-warning-strong">
             <span>Pendiente aparte:</span>
             {/* Un asunto por elemento (tanda 2 del recorte): antes iban seguidos en un solo párrafo de ~40 palabras. */}
@@ -139,14 +140,15 @@ export function HoyFranja({ headline, hacer, bands, view, coverage, hasAccounts,
                 <li>
                   {diag.enabled ? SHADOW.diagnosisOn : SHADOW.diagnosisTesting} · {diagText(diag)}{' '}
                   <Link className="underline" href="/dashboard/ads/hallazgos">
-                    {diag.pending ? 'Puntuar' : 'Ver el diagnóstico'}
+                    {diag.pending ? 'Ir a puntuar' : 'Ver el diagnóstico'}
                   </Link>
                 </li>
               )}
-              {readOnly && <li className="font-normal text-muted-foreground">Solo lectura: no puedes responder hallazgos.</li>}
             </ul>
           </div>
         )}
+        {/* Solo lectura no es un pendiente: va aparte (auditoría UX, tanda 2). */}
+        {readOnly && <p className="text-xs text-muted-foreground">Solo lectura: no puedes responder hallazgos.</p>}
         {/* Sin cuentas no hay tarjetas: la frescura y la cobertura se quedan aquí, como siempre. */}
         {!hasAccounts && (
           <>

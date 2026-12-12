@@ -453,9 +453,11 @@ describe('Ads · Hoy · franja de arriba (pintado)', () => {
     expect(html).toContain('1 cuenta sin vigilar porque falló nuestra descarga de datos.');
     expect(html).toContain('href="/dashboard/ads?vista=tecnico"');
     expect(html).toContain('Diagnóstico de caídas: en pruebas');
-    expect(html).toContain('Puntuar');
+    expect(html).toContain('Ir a puntuar');
     expect(html).toContain('Solo lectura: no puedes responder hallazgos.');
-    expect(html.match(/<li/g)?.length ?? 0).toBeGreaterThanOrEqual(3); // un asunto por elemento (tanda 2)
+    // Tanda 2: un asunto por elemento; «Solo lectura» no es un pendiente y va fuera de la lista.
+    expect(html).toMatch(/<li>1 cuenta sin vigilar/);
+    expect(html).not.toMatch(/<li[^>]*>Solo lectura/);
     // Tanda 2: con tarjetas, la cifra grande dice «2 de 3» y el plegado ya no la repite.
     expect(html).toContain('2 de 3');
     expect(html).toContain('evaluado hoy');
