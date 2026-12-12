@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 import { InfoTip } from '../info-tip';
 
 export function SectionLabel({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <h2 className={cn('mb-2 mt-6 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground first:mt-0', className)}>{children}</h2>;
+  return <h2 className={cn('mb-2 mt-6 text-sm font-semibold text-foreground first:mt-0', className)}>{children}</h2>;
 }
 
 export function Panel({

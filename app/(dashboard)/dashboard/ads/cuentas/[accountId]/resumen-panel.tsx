@@ -60,7 +60,7 @@ const PART_BG = ['bg-chart-1', 'bg-chart-2', 'bg-chart-3', 'bg-chart-4', 'bg-cha
 // --- Piezas comunes ------------------------------------------------------------------------------------------------------
 
 function Unavailable() {
-  return <p className="text-sm text-muted-foreground">No se pudo cargar esta tarjeta. El resto del panel sigue disponible; vuelve a abrir la página en un momento.</p>;
+  return <p className="text-sm text-muted-foreground">No se pudo cargar. Recarga la página en un momento.</p>;
 }
 function Empty({ children }: { children: React.ReactNode }) {
   return <p className="text-sm text-muted-foreground">{children}</p>;
@@ -99,11 +99,32 @@ function Change({ c, tone = 'neutral', what }: { c: PeriodChange | null; tone?: 
   );
 }
 
-const TH = 'pb-1.5 text-left text-[11px] font-medium uppercase tracking-wide text-muted-foreground';
-/** Qué parte de los 30 días cubre el detalle: desde cuándo hay y hasta qué día llegó la última descarga buena (las dos si aplican). */
+/** Constante de Google sin traducir (p. ej. FORECASTING_SET_TARGET_CPA): nunca en pantalla. */
+const RAW_CODE = /^[A-Z0-9_]+$/;
+const TH = 'pb-1.5 text-left text-xs font-medium text-muted-foreground';
+/**
+ * Qué parte del periodo cubre el detalle (solo si empieza tarde). Recorte del 12 dic (R3, skill contenido-interfaz): hasta
+ * qué día llegó la última descarga buena ya no va al pie de cada tarjeta, sino una vez al inicio del panel (`freshnessLine`).
+ */
 export function coverageNote(k: { coverageFrom: string | null; lastDay: string | null }, all: string = 'los 30 días'): string | null {
-  const parts = [k.coverageFrom ? `Solo hay detalle desde el ${day(k.coverageFrom)}: todavía no cubre ${all}.` : null, k.lastDay ? `La última descarga buena de este detalle llega hasta el ${day(k.lastDay)}.` : null].filter(Boolean);
-  return parts.length ? parts.join(' ') : null;
+  return k.coverageFrom ? `Solo hay detalle desde el ${day(k.coverageFrom)}: todavía no cubre ${all}.` : null;
+}
+
+/** Una sola línea para todo el panel: hasta qué día llega el detalle de palabras clave, dispositivos y redes, y Máximo rendimiento. */
+export function freshnessLine(p: Pick<ResumenPanelData, 'keywords' | 'segments' | 'pmax'>): string | null {
+  const last = (x: unknown): string | null => {
+    if (!x || typeof x !== 'object' || (x as { state?: string }).state !== 'ok') return null;
+    return (x as { lastDay?: string | null }).lastDay ?? null;
+  };
+  const parts = [
+    ['palabras clave', last(p.keywords)],
+    ['dispositivos y redes', last(p.segments)],
+    ['Máximo rendimiento', last(p.pmax)]
+  ].filter((x): x is [string, string] => Boolean(x[1]));
+  if (!parts.length) return null;
+  const days = new Set(parts.map((x) => x[1]));
+  if (days.size === 1) return `Detalle de ${parts.map((x) => x[0]).join(', ')} hasta el ${day(parts[0][1])}.`;
+  return `Detalle hasta el día: ${parts.map(([k, v]) => `${k} ${day(v)}`).join(' · ')}.`;
 }
 
 // --- Dónde se va el dinero -----------------------------------------------------------------------------------------------
@@ -176,7 +197,7 @@ export function PacePanel({ row, accountId, currency }: { row: AccountDetail['ro
         <Empty>Aún no hay datos de gasto de este mes para esta cuenta.</Empty>
       ) : (
         <>
-          <p className="text-[26px] font-semibold leading-tight tabular-nums tracking-tight">{money(p.spent, currency)}</p>
+          <p className="text-2xl font-semibold leading-tight tabular-nums tracking-tight">{money(p.spent, currency)}</p>
           <p className="text-xs text-muted-foreground">gastado este mes</p>
           {p.reference && p.spentBar !== null && p.projectedBar !== null && (
             <div
@@ -222,7 +243,7 @@ export function CampaignChangesCard({ w, accountId, currency, per }: { w: PanelW
   return (
     <Panel
       title="Campañas: cambio frente al periodo anterior"
-      help="Cada campaña con gasto en alguno de los dos periodos: su gasto y sus conversiones, y cuánto han cambiado. El periodo acaba 2 días antes que el de la tira de cifras (los 2 últimos días aún reciben conversiones), así que sus cifras no coinciden con las de arriba: es la misma ventana que la página «¿por qué?». Con menos de 10 conversiones antes, el cambio se da en unidades (un porcentaje engañaría). Solo se colorean las conversiones, y solo si el cambio supera lo normal."
+      help="Gasto y conversiones de cada campaña frente al periodo anterior, sin los 2 últimos días (aún reciben conversiones). Con menos de 10 conversiones antes, el cambio va en unidades."
       footer={{ href: withPeriod(`/dashboard/ads/cuentas/${accountId}/porque?m=conversiones&p=30`, per?.q), label: 'Ver el mismo periodo en «¿por qué?»' }}
     >
       {!w ? (
@@ -256,9 +277,7 @@ export function CampaignChangesCard({ w, accountId, currency, per }: { w: PanelW
             </table>
           </div>
           <Note>
-            {rows.length > shown.length ? `Y ${plural(rows.length - shown.length, 'campaña')} más con menos gasto. ` : ''}
-            Periodo: {w.periodLabel}.
-            {compare ? '' : w.gap ? ' Hay días sin datos o en curso en alguno de los dos periodos: se enseñan las cifras, sin comparar.' : ' No se pudo leer el periodo anterior: se enseñan las cifras, sin comparar.'}
+            {[rows.length > shown.length ? `+${plural(rows.length - shown.length, 'campaña')}` : null, w.periodLabel, compare ? null : w.gap ? 'sin comparar: días sin datos' : 'sin comparar: no se pudo leer el periodo anterior'].filter(Boolean).join(' · ')}
           </Note>
         </>
       )}
@@ -301,7 +320,7 @@ export function WhyMiniCard({ w, accountId, currency, per }: { w: PanelWhy | nul
             ))}
           </ul>
           {w.headline && <Note>{w.headline}</Note>}
-          <Note>Periodo: {w.periodLabel}.</Note>
+          <Note>{w.periodLabel}</Note>
         </>
       )}
     </Panel>
@@ -323,7 +342,7 @@ export function ChangesCard({ groups, accountId, per }: { groups: PanelChangeGro
         <Empty>El historial descargado no tiene ningún cambio en {pw.last}.</Empty>
       ) : (
         <>
-          <p className="text-[26px] font-semibold leading-tight tabular-nums tracking-tight">{num(s.total, 0)}</p>
+          <p className="text-2xl font-semibold leading-tight tabular-nums tracking-tight">{num(s.total, 0)}</p>
           <p className="text-xs text-muted-foreground">{s.total === 1 ? 'cambio' : 'cambios'} {pw.within}</p>
           <ul className="mt-3 space-y-2">
             {s.top.map((t) => (
@@ -566,8 +585,8 @@ export function AuditPanel({ a, accountId }: { a: PanelAudit | null; accountId: 
         <Empty>Esta cuenta aún no tiene auditoría. Se lanza desde la vista Revisión.</Empty>
       ) : (
         <>
-          <p className="text-[26px] font-semibold leading-tight tabular-nums tracking-tight">
-            {num(c.bien, 0)} <span className="text-base font-medium text-muted-foreground">de {num(c.total, 0)} controles bien</span>
+          <p className="text-2xl font-semibold leading-tight tabular-nums tracking-tight">
+            {num(c.bien, 0)} <span className="text-sm font-medium text-muted-foreground">de {num(c.total, 0)} controles bien</span>
           </p>
           <p className="text-xs text-muted-foreground">auditoría del {day(a.date)}</p>
           <div className="mt-3">
@@ -625,11 +644,10 @@ export function RecommendationsPanel({ r, accountId, now }: { r: PanelRecommenda
         <>
           {c.scorePct !== null ? (
             <>
-              <p className="text-[26px] font-semibold leading-tight tabular-nums tracking-tight">
-                {c.scorePct} % <span className="text-base font-medium text-muted-foreground">de nivel de optimización</span>
+              <p className="text-2xl font-semibold leading-tight tabular-nums tracking-tight">
+                {c.scorePct} % <span className="text-sm font-medium text-muted-foreground">de nivel de optimización</span>
               </p>
               <Bar pct={c.scorePct} label={`Nivel de optimización de Google: ${c.scorePct} %`} className="mt-2" />
-              <p className="mt-2 text-xs text-muted-foreground">Mide cuánto se siguen las recomendaciones de Google, no si la cuenta va bien.</p>
             </>
           ) : (
             <p className="text-sm text-muted-foreground">Google no da nivel de optimización para esta cuenta (sin dato, no un 0 %).</p>
@@ -652,13 +670,19 @@ export function RecommendationsPanel({ r, accountId, now }: { r: PanelRecommenda
                       <p className="text-xs text-muted-foreground">{g.key === 'util' ? 'Nada de higiene pendiente.' : 'Ninguna.'}</p>
                     ) : (
                       <ul className="mt-0.5 space-y-0.5">
-                        {g.types.slice(0, PANEL_REC_ROWS).map((t) => (
+                        {/* Recorte del 12 dic (R7): un tipo sin traducción no enseña la constante de Google; se suma en «Otros tipos». */}
+                        {g.types.filter((t) => !RAW_CODE.test(t.label)).slice(0, PANEL_REC_ROWS).map((t) => (
                           <li key={t.label} className="flex items-baseline justify-between gap-3 text-muted-foreground">
                             <span className="min-w-0 break-words">{t.label}</span>
                             <span className="shrink-0 text-xs tabular-nums">{num(t.n, 0)}</span>
                           </li>
                         ))}
-                        {g.types.length > PANEL_REC_ROWS && <li className="text-xs text-muted-foreground">Y {plural(g.types.length - PANEL_REC_ROWS, 'tipo')} más.</li>}
+                        {(() => {
+                          const named = g.types.filter((t) => !RAW_CODE.test(t.label));
+                          const raw = g.types.filter((t) => RAW_CODE.test(t.label)).reduce((a, t) => a + t.n, 0);
+                          const more = Math.max(0, named.length - PANEL_REC_ROWS);
+                          return more > 0 || raw > 0 ? <li className="text-xs text-muted-foreground">{[more > 0 ? `+${plural(more, 'tipo')}` : null, raw > 0 ? `otros tipos · ${num(raw, 0)}` : null].filter(Boolean).join(' · ')}</li> : null;
+                        })()}
                       </ul>
                     )}
                   </li>
@@ -667,7 +691,7 @@ export function RecommendationsPanel({ r, accountId, now }: { r: PanelRecommenda
             </>
           )}
           <Note>
-            Foto del {day(r.at)} (se renueva cada 7 días con la auditoría); no depende del periodo elegido.{c.stale ? ' Tiene más de 10 días: puede no ser lo pendiente hoy.' : ''}
+            Foto del {day(r.at)} · semanal{c.stale ? <span className="text-warning-strong"> · antigua</span> : null}
           </Note>
         </>
       )}
@@ -697,8 +721,8 @@ export function QualityPanel({ q, accountId }: { q: PanelQuality | null; account
         <Empty>La foto del {day(q.day)} tiene {plural(c.total, 'palabra', 'palabras')} y ninguna tiene nota de Google (es normal con pocas impresiones).</Empty>
       ) : (
         <>
-          <p className="text-[26px] font-semibold leading-tight tabular-nums tracking-tight">
-            <span className={TONE_TEXT[tone]}>{formatMetric('qs', c.avg)}</span> <span className="text-base font-medium text-muted-foreground">de 10 · {QS_WORD[tone]}</span>
+          <p className="text-2xl font-semibold leading-tight tabular-nums tracking-tight">
+            <span className={TONE_TEXT[tone]}>{formatMetric('qs', c.avg)}</span> <span className="text-sm font-medium text-muted-foreground">de 10 · {QS_WORD[tone]}</span>
           </p>
           <p className="text-xs text-muted-foreground">
             media {c.byImpressions ? 'ponderada por impresiones' : 'por palabra (sin impresiones en la foto)'} · {c.withQs} de {plural(c.total, 'palabra', 'palabras')} con nota · foto del {day(q.day)}
@@ -766,9 +790,9 @@ export function LandingPanel({ rows, accountId, currency, now }: { rows: PanelLa
         </Empty>
       ) : (
         <>
-          <p className="text-[26px] font-semibold leading-tight tabular-nums tracking-tight">
+          <p className="text-2xl font-semibold leading-tight tabular-nums tracking-tight">
             <span className={c.tone === 'bad' ? 'text-destructive' : c.tone === 'good' ? 'text-success' : undefined}>{num(c.problems.length, 0)}</span>{' '}
-            <span className="text-base font-medium text-muted-foreground">
+            <span className="text-sm font-medium text-muted-foreground">
               con problema de {plural(c.checked, 'comprobada')}
             </span>
           </p>
@@ -855,7 +879,10 @@ export function ResumenPanel({ d, p }: { d: AccountDetail; p: ResumenPanelData |
   const cur = p?.currency ?? d.row?.currency ?? d.account.currency;
   if (!p) return <p className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">No se ha podido cargar el panel de la cuenta. El resto de la ficha sigue abajo.</p>;
   const per = p.period ?? null;
+  const fresh = freshnessLine(p);
   return (
+    <div className="space-y-2">
+    {fresh && <p className="text-xs text-muted-foreground">{fresh}</p>}
     <div className="grid gap-4 lg:grid-cols-3" data-panel="cuenta">
       <div className="min-w-0 space-y-5 lg:col-span-2">
         <div>
@@ -894,6 +921,7 @@ export function ResumenPanel({ d, p }: { d: AccountDetail; p: ResumenPanelData |
           <IdeasPanel k={p.keywords} q={p.quality} accountId={id} currency={cur} per={per} />
         </div>
       </div>
+    </div>
     </div>
   );
 }

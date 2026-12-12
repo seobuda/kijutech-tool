@@ -60,7 +60,6 @@ export function HoyFranja({ headline, hacer, bands, view, coverage, hasAccounts,
         {blind ? ' · ver cuáles no' : ' · ver detalle'}
       </summary>
       <div className="mt-2 space-y-2">
-        <p>Una cuenta sin datos al día no cuenta como «bien»: sus reglas dicen «no comprobado».</p>
         {unchecked.length > 0 && (
           <ul className="list-disc space-y-0.5 pl-5">
             {unchecked.map((a) => (
@@ -88,7 +87,7 @@ export function HoyFranja({ headline, hacer, bands, view, coverage, hasAccounts,
         {view.afterClick.total > 0 && (
           <p>
             Después del clic: entrega del lead comprobada en {view.afterClick.lead} de {view.afterClick.total} cuentas y llamadas en {view.afterClick.calls} de {view.afterClick.total}.
-            {view.afterClick.lead < view.afterClick.total ? ' En las demás falta el CRM (GoHighLevel en la ficha del cliente) o sus datos no están al día: eso no es «todo bien».' : ''}
+            {view.afterClick.lead < view.afterClick.total ? ' En las demás falta el CRM o sus datos no están al día.' : ''}
           </p>
         )}
       </div>
@@ -164,7 +163,7 @@ export function HoyFranja({ headline, hacer, bands, view, coverage, hasAccounts,
             footer={{ href: hoyHref('hacer', { mio, detalle }), label: 'Ver «Por hacer»' }}
           >
             <p className="flex items-baseline gap-2">
-              <span className={cn('text-[26px] font-semibold leading-tight tabular-nums tracking-tight', hacer === 0 && 'text-muted-foreground')}>{hacer}</span>
+              <span className={cn('text-2xl font-semibold leading-tight tabular-nums tracking-tight', hacer === 0 && 'text-muted-foreground')}>{hacer}</span>
               <span className="text-xs text-muted-foreground">{mio ? (hacer === 1 ? 'tuyo' : 'tuyos') : hacer === 1 ? 'pendiente' : 'pendientes'}</span>
             </p>
             {bands.length ? (
@@ -256,7 +255,7 @@ export function HoyFranja({ headline, hacer, bands, view, coverage, hasAccounts,
             help="En cuántas cuentas seguidas están al día todas las descargas (solo esas se dan por comprobadas), hasta qué día hay datos completos y cuándo se evaluaron las reglas. Despliega el detalle para ver qué cuentas y qué reglas quedaron sin comprobar."
           >
             <p className="flex items-baseline gap-2">
-              <span className={cn('text-[26px] font-semibold leading-tight tabular-nums tracking-tight', coverage.checked < coverage.total && 'text-warning-strong')}>
+              <span className={cn('text-2xl font-semibold leading-tight tabular-nums tracking-tight', coverage.checked < coverage.total && 'text-warning-strong')}>
                 {coverage.checked} de {coverage.total}
               </span>
               <span className="text-xs text-muted-foreground">cuenta{coverage.total === 1 ? '' : 's'} comprobada{coverage.total === 1 ? '' : 's'}</span>

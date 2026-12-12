@@ -220,7 +220,7 @@ export function CarteraTable({
       <table className="w-full min-w-[1840px] text-sm">
         <thead className="text-left text-xs text-muted-foreground">
           {/* Qué columnas dependen del periodo elegido y cuáles son el estado de hoy. */}
-          <tr className="text-[11px] uppercase tracking-wide">
+          <tr className="text-xs">
             <th colSpan={3} className="px-3 pt-2 font-semibold">
               <span className="sr-only">Cuenta</span>
             </th>
@@ -331,7 +331,7 @@ export function CarteraTable({
                     {cpl.text}
                     {cplTone !== 'none' && TONE_MARK[cplTone] && (
                       <>
-                        <span className="ml-1 text-[10px]" aria-hidden>
+                        <span className="ml-1 text-xs" aria-hidden>
                           {TONE_MARK[cplTone]}
                         </span>
                         <span className="sr-only">{cpl.tone === 'danger' ? ' (sin leads)' : cplTone === 'good' ? ' (dentro del objetivo)' : cplTone === 'warn' ? ' (algo por encima del objetivo)' : ' (por encima del objetivo)'}</span>
@@ -340,7 +340,7 @@ export function CarteraTable({
                   </span>
                   {cpl.note && <div className="text-xs text-warning-strong">{cpl.note}</div>}
                   <div className="text-xs text-muted-foreground">
-                    {r.target ? (r.target.kind === 'linea_base' ? `frente a su línea base ${money(r.target.value, r.currency)}, sin objetivo de negocio` : `objetivo ${r.target.kind === 'provisional' ? 'provisional ' : ''}${money(r.target.value, r.currency)}`) : 'sin referencia'}
+                    {r.target ? (r.target.kind === 'linea_base' ? `base ${money(r.target.value, r.currency)}` : `obj.${r.target.kind === 'provisional' ? ' prov.' : ''} ${money(r.target.value, r.currency)}`) : 'sin referencia'}
                   </div>
                 </td>
                 <td className="border-l px-3 py-2.5 text-right tabular-nums">
@@ -350,15 +350,13 @@ export function CarteraTable({
                       {pct} %
                     </span>
                   )}
-                  <div className="text-xs text-muted-foreground">{r.reference ? (r.reference.mode === 'acuerdo' ? 'vs. acordado' : 'vs. presupuestos') : ''}{!r.paceComplete ? ' · faltan días' : r.pacePending ? ' · presupuesto recién cambiado' : ''}</div>
-                  {/* El gasto de este mes y el de ayer acompañan al ritmo (F4: ayer, solo si el día está completo; nunca un 0 que no es). */}
-                  <div className="text-xs text-muted-foreground">
-                    este mes {spent.text}
-                    {spent.note ? ` (${spent.note})` : ''}
-                  </div>
-                  <div className="text-xs text-muted-foreground">{r.yesterday ? `ayer ${money(r.yesterday.cost, r.currency)} · ${num(r.yesterday.conv)} conv.` : !r.checked ? `ayer: ${UNCHECKED}` : 'ayer: sin datos aún'}</div>
-                  <Explain className="ml-auto w-fit">
-                    {r.reference ? `Proyección a fin de mes ${money(r.projection, r.currency)} frente a ${money(r.reference.amount, r.currency)} (${r.reference.mode === 'acuerdo' ? 'presupuesto acordado' : 'suma de presupuestos diarios'}).` : 'Sin presupuesto de referencia: ni acuerdo ni presupuestos diarios.'}
+                  {/* Recorte del 12 dic (C1): bajo el ritmo, solo la excepción; «este mes», «ayer» y la proyección, dentro de «detalle». */}
+                  {(r.reference?.mode === 'presupuestos' || !r.paceComplete || r.pacePending) && (
+                    <div className="text-xs text-muted-foreground">{[r.reference?.mode === 'presupuestos' ? 'vs. presupuestos' : null, !r.paceComplete ? 'faltan días' : r.pacePending ? 'presupuesto recién cambiado' : null].filter(Boolean).join(' · ')}</div>
+                  )}
+                  <Explain label="detalle" className="ml-auto w-fit">
+                    {r.reference ? `Proyección a fin de mes ${money(r.projection, r.currency)} frente a ${money(r.reference.amount, r.currency)} (${r.reference.mode === 'acuerdo' ? 'presupuesto acordado' : 'suma de presupuestos diarios'}).` : 'Sin presupuesto de referencia: ni acuerdo ni presupuestos diarios.'}{' '}
+                    Este mes {spent.text}{spent.note ? ` (${spent.note})` : ''}. {r.yesterday ? `Ayer ${money(r.yesterday.cost, r.currency)} · ${num(r.yesterday.conv)} conv.` : !r.checked ? `Ayer: ${UNCHECKED}.` : 'Ayer: sin datos aún.'}
                   </Explain>
                 </td>
                 {/* Tanda 6.2: en cuántas búsquedas sale (30 días, Búsqueda); «sin cifra» o «sin Búsqueda», nunca un 0 inventado. */}
@@ -366,7 +364,7 @@ export function CarteraTable({
                   {share ? (
                     <>
                       <span className={share.is === null ? 'text-muted-foreground' : ''}>{share.text}</span>
-                      {share.budgetLost !== null && share.budgetLost >= 0.1 && <div className="text-xs text-warning-strong">sin presupuesto en {Math.round(share.budgetLost * 100)} de cada 100</div>}
+                      {share.budgetLost !== null && share.budgetLost >= 0.1 && <div className="text-xs text-warning-strong">sin presupuesto {Math.round(share.budgetLost * 100)} %</div>}
                       <Explain className="ml-auto w-fit">{share.note}</Explain>
                     </>
                   ) : (
@@ -393,24 +391,24 @@ export function CarteraTable({
                 <td className="px-3 py-2.5 text-xs">
                   {r.audit.state === 'sin_auditar' ? (
                     <>
-                      <Badge tone="neutral">pendiente · sin auditar</Badge>
+                      <Badge tone="neutral">sin auditar</Badge>
                       <Explain>La auditoría de higiene se hace sola cuando la cuenta tiene sus datos; también se puede pasar desde la cuenta.</Explain>
                     </>
                   ) : r.audit.state === 'por_leer' ? (
                     <>
-                      <Badge tone="warning">pendiente · {r.audit.pending} a corregir</Badge>
-                      <div className="mt-0.5 text-muted-foreground">auditoría del {day(r.audit.at)}, sin leer</div>
+                      <Badge tone="warning">{r.audit.pending} a corregir</Badge>
+                      <div className="mt-0.5 text-muted-foreground">{day(r.audit.at)} · sin leer</div>
                     </>
                   ) : (
                     <>
                       <Badge tone={r.audit.pending ? 'outline' : 'success'}>hecha{r.audit.pending ? ` · ${r.audit.pending} a corregir` : ''}</Badge>
-                      <div className="mt-0.5 text-muted-foreground">auditoría del {day(r.audit.at)}, leída</div>
+                      <div className="mt-0.5 text-muted-foreground">{day(r.audit.at)}</div>
                     </>
                   )}
                   {r.audit.regressed > 0 && <Badge className="ml-1" tone="danger">{r.audit.regressed} reapareció</Badge>}
-                  {r.audit.confirmar > 0 && <div className="mt-0.5 text-muted-foreground">{r.audit.confirmar} por confirmar en la ficha</div>}
+                  {r.audit.confirmar > 0 && <div className="mt-0.5 text-muted-foreground">{r.audit.confirmar} por confirmar</div>}
                 </td>
-                <td className="px-3 py-2.5 text-xs">{r.lastChange ? `${day(r.lastChange.at)} · ${ACTOR[r.lastChange.actor] ?? r.lastChange.actor}${r.lastChange.email ? ` (${r.lastChange.email})` : ''}` : NONE}</td>
+                <td className="px-3 py-2.5 text-xs">{r.lastChange ? `${day(r.lastChange.at)} · ${ACTOR[r.lastChange.actor] ?? r.lastChange.actor}` : NONE}</td>
                 <td className="px-3 py-2.5 text-xs">{r.lastReview ? `${day(r.lastReview.at)}${r.lastReview.by ? ` · ${r.lastReview.by}` : ''}` : <span className="text-muted-foreground">nunca</span>}</td>
                 <td className="px-3 py-2.5 text-xs">
                   {/* Piloto PA-PRES-01 (I4): con la revisión vencida, la celda lleva directa a la vista «Revisión» de la cuenta. */}

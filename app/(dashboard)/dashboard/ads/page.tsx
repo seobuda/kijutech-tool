@@ -120,7 +120,7 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
 
       {coverage.mode === 'sim' && (
         <div role="status" className="rounded-xl border bg-warning-soft px-4 py-3 text-sm text-warning-strong">
-          <strong>SIMULADO.</strong> Estas cuentas y cifras son inventadas (modo simulado para desarrollo y pruebas). Nunca se vinculan a clientes ni generan avisos.
+          <strong>SIMULADO.</strong> Cuentas y cifras inventadas; no generan avisos.
         </div>
       )}
 

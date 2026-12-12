@@ -137,8 +137,8 @@ describe('H-02, H-05, H-06: maquetación de Ads y Proyectos', () => {
     expect(src(`${ADS}/hoy-franja.tsx`)).toMatch(/hash: b\.band \}\)\} className=\{cn\('inline-flex min-h-6 items-center/);
     expect(src(`${ADS}/_ui/health-split.tsx`)).toMatch(/href=\{href\(r\.accountId\)\} className="inline-flex min-h-6 items-center/);
   });
-  it('H-06: la insignia «No comprobado desde…» parte línea y la rejilla de proyectos no se ensancha', () => {
-    expect(src(`${ADS}/finding-card.tsx`)).toMatch(/<Badge tone="warning" className="whitespace-normal">No comprobado desde/);
+  it('H-06: la insignia «sin comprobar desde…» (corta desde el 12 dic) y la rejilla de proyectos no se ensancha', () => {
+    expect(src(`${ADS}/finding-card.tsx`)).toMatch(/<Badge tone="warning">sin comprobar desde/);
     expect(src('app/(dashboard)/dashboard/projects/page.tsx')).toMatch(/<ul className="grid grid-cols-1 gap-4/);
   });
 });

@@ -52,7 +52,8 @@ import {
   RecommendationsPanel,
   ResumenPanel,
   WhyMiniCard,
-  coverageNote
+  coverageNote,
+  freshnessLine
 } from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/resumen-panel';
 import type { AccountDetail } from '@/lib/ads/views';
 import { PMAX_MIXED_SHARE, REC_SPEND, REC_USEFUL, recGroup } from '@/lib/ads/audit-rules';
@@ -364,8 +365,16 @@ describe('Ads · panel de la cuenta · reglas puras', () => {
   it('nota de cobertura: desde cuándo hay detalle y hasta dónde llegó la última descarga, las dos si vienen las dos', () => {
     expect(coverageNote({ coverageFrom: null, lastDay: null })).toBeNull();
     expect(coverageNote({ coverageFrom: '2026-11-20', lastDay: null })).toBe('Solo hay detalle desde el 20 nov: todavía no cubre los 30 días.');
-    expect(coverageNote({ coverageFrom: null, lastDay: '2026-12-01' })).toBe('La última descarga buena de este detalle llega hasta el 1 dic.');
-    expect(coverageNote({ coverageFrom: '2026-11-20', lastDay: '2026-12-01' })).toBe('Solo hay detalle desde el 20 nov: todavía no cubre los 30 días. La última descarga buena de este detalle llega hasta el 1 dic.');
+    // Recorte del 12 dic (R3): hasta qué día llega la descarga va una vez arriba del panel (freshnessLine), no en cada tarjeta.
+    expect(coverageNote({ coverageFrom: null, lastDay: '2026-12-01' })).toBeNull();
+    expect(coverageNote({ coverageFrom: '2026-11-20', lastDay: '2026-12-01' })).toBe('Solo hay detalle desde el 20 nov: todavía no cubre los 30 días.');
+  });
+  it('frescura del detalle: una sola línea para todo el panel, con el día de cada parte solo si no coinciden (recorte del 12 dic)', () => {
+    const ok = (lastDay: string | null) => ({ state: 'ok', lastDay }) as never;
+    expect(freshnessLine({ keywords: null, segments: null, pmax: null })).toBeNull();
+    expect(freshnessLine({ keywords: ok('2026-12-01'), segments: ok('2026-12-01'), pmax: null })).toBe('Detalle de palabras clave, dispositivos y redes hasta el 1 dic.');
+    expect(freshnessLine({ keywords: ok('2026-12-01'), segments: ok('2026-11-30'), pmax: null })).toBe('Detalle hasta el día: palabras clave 1 dic · dispositivos y redes 30 nov.');
+    expect(freshnessLine({ keywords: ok(null), segments: { state: 'error', lastDay: '2026-12-01' } as never, pmax: null })).toBeNull();
   });
 });
 
@@ -453,7 +462,7 @@ describe('Ads · panel de la cuenta · tarjetas', () => {
     expect(t.indexOf('Recomendaciones de Google')).toBeLessThan(t.indexOf('Nivel de calidad'));
     expect(t.indexOf('Canales de Máximo rendimiento')).toBeGreaterThan(t.indexOf('Redes'));
     expect(t).toContain('72 % de nivel de optimización');
-    expect(t).toContain('Mide cuánto se siguen las recomendaciones de Google, no si la cuenta va bien.');
+    expect(t).not.toContain('Mide cuánto se siguen');
     expect(t).toContain('6 recomendaciones pendientes, cribadas');
     expect(html).toContain('aria-label="Reparto del gasto de Máximo rendimiento: Búsqueda de Google 60 %, Display 40 %"');
     expect(html).toContain('aria-label="Reparto de las conversiones de Máximo rendimiento: Búsqueda de Google 75 %, Display 25 %"');
@@ -467,7 +476,7 @@ describe('Ads · panel de la cuenta · tarjetas', () => {
     // Campañas y mini «¿por qué?» enlazan a la misma ventana (dos enlaces) y escriben su periodo exacto.
     expect(html.match(/porque\?m=conversiones&amp;p=30"/g)?.length).toBe(2);
     expect(html).not.toContain(`href="${base}/rendimiento"`);
-    expect(t.match(/Periodo: los 30 días hasta el 1 dic frente a los 30 anteriores\./g)?.length).toBe(2);
+    expect(t.match(/los 30 días hasta el 1 dic frente a los 30 anteriores/g)?.length).toBe(2);
     // Cifras con su palabra: el color nunca va solo.
     expect(t).toContain('300 €');
     expect(t).toContain('+15 % · por encima de lo acordado');
@@ -499,7 +508,7 @@ describe('Ads · panel de la cuenta · tarjetas', () => {
     const broken: ResumenPanelData = { ...FULL, keywords: null, why: null, audit: null };
     const t = text(render(createElement(ResumenPanel, { d: DETAIL, p: broken })));
     // Palabras clave, campañas, mini «¿por qué?» y auditoría. Ideas rápidas sigue con lo del nivel de calidad y lo dice.
-    expect(t.match(/No se pudo cargar esta tarjeta/g)?.length).toBe(4);
+    expect(t.match(/No se pudo cargar. Recarga/g)?.length).toBe(4);
     expect(t).toContain('No se pudieron cargar las palabras clave: solo sale lo del nivel de calidad.');
     expect(t).toContain('9 cambios en 30 días');
     expect(t).toContain('5,6 de 10');
@@ -519,7 +528,7 @@ describe('Ads · panel de la cuenta · tarjetas', () => {
       createElement(IdeasPanel, { k: null, q: null, accountId: ID, currency: 'EUR' })
     ]) {
       const one = render(el);
-      expect(one).toContain('No se pudo cargar esta tarjeta');
+      expect(one).toContain('No se pudo cargar. Recarga');
       expect(one).toContain('href="/dashboard/ads/cuentas/');
     }
     // Si falla la carga entera, una línea y la ficha sigue.
@@ -567,21 +576,23 @@ describe('Ads · panel de la cuenta · tarjetas', () => {
     const t = text(ok);
     expect(t).toContain('72 % de nivel de optimización');
     expect(ok).toContain('aria-label="Nivel de optimización de Google: 72 %"');
-    expect(t).toContain('Mide cuánto se siguen las recomendaciones de Google, no si la cuenta va bien.');
+    expect(t).not.toContain('Mide cuánto se siguen');
     // Los tres grupos, con su recuento y el tipo en castellano; el que no tiene traducción, con su código.
     expect(t).toMatch(/Higiene útil · aplicar a mano 2 Añadir enlaces de sitio 2/);
     expect(t).toMatch(/Sirven sobre todo al gasto · descartar con motivo 3 Subir el presupuesto 3/);
-    expect(t).toMatch(/Otras · para mirar, sin juicio 1 ALGO_NUEVO_DE_GOOGLE 1/);
+    // Recorte del 12 dic (R7): la constante de Google sin traducir no se pinta; se suma en «otros tipos».
+    expect(t).toMatch(/Otras · para mirar, sin juicio 1 otros tipos · 1/);
+    expect(t).not.toContain('ALGO_NUEVO_DE_GOOGLE');
     expect(t).not.toContain('SITELINK_ASSET');
     expect(t).not.toContain('CAMPAIGN_BUDGET');
     // De cuándo es, que no depende del periodo y a dónde lleva.
-    expect(t).toContain('Foto del 1 dic (se renueva cada 7 días con la auditoría); no depende del periodo elegido.');
+    expect(t).toContain('Foto del 1 dic · semanal');
     expect(t).not.toContain('más de 10 días');
     expect(ok).toContain(`href="/dashboard/ads/cuentas/${ID}?vista=revision#dinero"`);
     // El color no dice nada por sí solo: ni verde ni rojo para un porcentaje que no mide si la cuenta va bien.
     expect(ok).not.toMatch(/text-success|bg-success|text-destructive|bg-destructive/);
     // Foto vieja: lo dice.
-    expect(text(rec(REC_OK, '2026-12-20T12:00:00.000Z'))).toContain('Tiene más de 10 días: puede no ser lo pendiente hoy.');
+    expect(text(rec(REC_OK, '2026-12-20T12:00:00.000Z'))).toContain('Foto del 1 dic · semanal · antigua');
     // Aún sin descargar.
     const pending = rec({ state: 'sin_descargar' });
     expect(text(pending)).toContain('Aún no se han descargado las recomendaciones de Google de esta cuenta');
@@ -604,8 +615,13 @@ describe('Ads · panel de la cuenta · tarjetas', () => {
     // Solo gasto pendiente: el grupo de higiene dice que no hay nada, no desaparece.
     expect(text(rec({ ...REC_OK, types: [{ type: 'CAMPAIGN_BUDGET', n: 1 }] }))).toMatch(/Higiene útil · aplicar a mano 0 Nada de higiene pendiente\./);
     // Muchos tipos en un grupo: los primeros y «y N tipos más».
-    const many = text(rec({ ...REC_OK, types: Array.from({ length: PANEL_REC_ROWS + 2 }, (_, i) => ({ type: `TIPO_RARO_${i}`, n: 1 })) }));
-    expect(many).toContain('Y 2 tipos más.');
+    // Muchos tipos con nombre legible: los primeros y «+N tipos».
+    const many = text(rec({ ...REC_OK, types: Array.from({ length: PANEL_REC_ROWS + 2 }, (_, i) => ({ type: `Tipo raro ${i}`, n: 1 })) }));
+    expect(many).toContain('+2 tipos');
+    // Las constantes sin traducir se suman en una línea, sin pintar el código.
+    const raw = text(rec({ ...REC_OK, types: Array.from({ length: 3 }, (_, i) => ({ type: `TIPO_RARO_${i}`, n: 2 })) }));
+    expect(raw).toContain('otros tipos · 6');
+    expect(raw).not.toContain('TIPO_RARO');
   });
 
   it('canales de Máximo rendimiento: reparto, «mixto», redes sin reconocer, cobertura parcial y cuenta sin esas campañas', () => {
@@ -648,7 +664,7 @@ describe('Ads · panel de la cuenta · tarjetas', () => {
     expect(noConv.match(/role="img"/g)?.length).toBe(2);
     expect(text(noConv)).not.toContain('Conv.');
     // Cobertura parcial del periodo.
-    expect(text(card({ ...PMAX_OK, coverageFrom: '2026-11-20', lastDay: '2026-12-01' }))).toContain('Solo hay detalle desde el 20 nov: todavía no cubre los 30 días. La última descarga buena de este detalle llega hasta el 1 dic.');
+    expect(text(card({ ...PMAX_OK, coverageFrom: '2026-11-20', lastDay: '2026-12-01' }))).toContain('Solo hay detalle desde el 20 nov: todavía no cubre los 30 días.');
     // Con campañas pero sin actividad en el periodo, y con el detalle sin descargar.
     expect(text(card({ ...PMAX_OK, rows: [] }))).toContain('Las 2 campañas de Máximo rendimiento no tienen gasto ni impresiones en los últimos 30 días.');
     const pending = card({ ...PMAX_OK, state: 'sin_descargar', rows: [] });
@@ -669,13 +685,13 @@ describe('Ads · panel de la cuenta · tarjetas', () => {
     expect(text(render(createElement(KeywordsCard, { k: { ...FULL.keywords!, state: 'solo_pmax', rows: [] }, accountId: ID, currency: 'EUR' })))).toContain('no tiene campañas de Búsqueda');
     expect(text(render(createElement(KeywordsCard, { k: { ...FULL.keywords!, rows: [kw('x', 0, 0)] }, accountId: ID, currency: 'EUR' })))).toContain('Ninguna palabra clave ha gastado');
     // Sin gasto, pero con el detalle a medias: lo dice (puede que el gasto esté en los días que faltan).
-    expect(text(render(createElement(KeywordsCard, { k: { ...FULL.keywords!, rows: [], coverageFrom: '2026-11-20', lastDay: '2026-12-01' }, accountId: ID, currency: 'EUR' })))).toContain('Ninguna palabra clave ha gastado en los últimos 30 días. Solo hay detalle desde el 20 nov: todavía no cubre los 30 días. La última descarga buena de este detalle llega hasta el 1 dic.');
+    expect(text(render(createElement(KeywordsCard, { k: { ...FULL.keywords!, rows: [], coverageFrom: '2026-11-20', lastDay: '2026-12-01' }, accountId: ID, currency: 'EUR' })))).toContain('Ninguna palabra clave ha gastado en los últimos 30 días. Solo hay detalle desde el 20 nov: todavía no cubre los 30 días.');
     const gap = text(render(createElement(CampaignChangesCard, { w: { ...FULL.why!, gap: true, chain: null }, accountId: ID, currency: 'EUR' })));
     expect(gap).toContain('sin comparar');
     expect(gap).toContain('sin comparación');
     expect(gap).not.toContain('+25 %');
     // Sin comparar, el periodo exacto se escribe igual.
-    expect(gap).toContain('Periodo: los 30 días hasta el 1 dic frente a los 30 anteriores.');
+    expect(gap).toContain('los 30 días hasta el 1 dic frente a los 30 anteriores · sin comparar: días sin datos');
     const noQs = text(render(createElement(QualityPanel, { q: { day: '2026-12-03', rows: [{ qs: null, impressions: 10, predictedCtr: null, creative: null, postClick: null }] }, accountId: ID })));
     expect(noQs).toContain('ninguna tiene nota de Google');
     expect(noQs).not.toContain('de 10 ·');

@@ -259,7 +259,7 @@ function Exchange({ q, open, onToggle, onNavigate }: { q: ExpertQuestionView; op
             </p>
           )}
           {q.status === 'respondida' && (
-            <p className="mt-1.5 text-[11px] text-muted-foreground">{q.mode === 'real' ? 'Redactado por IA · las cifras las pone y comprueba el código' : 'Respuesta sin IA: las cifras tal cual las calcula el código'}</p>
+            <p className="mt-1.5 text-xs text-muted-foreground">{q.mode === 'real' ? 'Redactado por IA · las cifras las pone y comprueba el código' : 'Respuesta sin IA: las cifras tal cual las calcula el código'}</p>
           )}
         </div>
       )}

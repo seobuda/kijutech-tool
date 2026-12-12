@@ -389,7 +389,11 @@ export const REC_LABEL: Record<string, string> = {
   LOWER_TARGET_CPA: 'Bajar el CPA objetivo',
   RAISE_TARGET_ROAS: 'Subir el ROAS objetivo',
   REFRESH_CUSTOMER_MATCH_LIST: 'Actualizar la lista de clientes',
-  CUSTOM_AUDIENCE_OPT_IN: 'Añadir audiencias personalizadas'
+  CUSTOM_AUDIENCE_OPT_IN: 'Añadir audiencias personalizadas',
+  // 12 dic 2026: vistos en crudo en producción (Flippo).
+  FORECASTING_SET_TARGET_CPA: 'Fijar un CPA objetivo por previsión',
+  FORECASTING_SET_TARGET_ROAS: 'Fijar un ROAS objetivo por previsión',
+  SHOPPING_FIX_DISAPPROVED_PRODUCTS: 'Corregir productos rechazados de Shopping'
 };
 
 /** Sin traducción, el código de Google tal cual. */

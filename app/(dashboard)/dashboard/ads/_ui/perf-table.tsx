@@ -183,7 +183,7 @@ export function PerfTable({
                           <Sparkles className="size-3.5" aria-hidden />
                         </button>
                       )}
-                      {colored && TONE_MARK[t] && <span className="ml-1 text-[10px]" aria-label={t === 'good' ? 'bien' : t === 'warn' ? 'vigilar' : 'mal'}>{TONE_MARK[t]}</span>}
+                      {colored && TONE_MARK[t] && <span className="ml-1 text-xs" aria-label={t === 'good' ? 'bien' : t === 'warn' ? 'vigilar' : 'mal'}>{TONE_MARK[t]}</span>}
                       {sub && <span className="block text-xs font-normal text-muted-foreground">{sub}</span>}
                     </td>
                   );

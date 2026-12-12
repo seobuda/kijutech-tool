@@ -158,10 +158,14 @@ export function DailyChart({ days, currency, compare }: { days: ChartDay[]; curr
           </div>
         )}
       </div>
-      <div className="flex justify-between text-[11px] text-muted-foreground" aria-hidden>
+      <div className="flex justify-between text-xs text-muted-foreground" aria-hidden>
         {pts.map((p, i) => (i % every === 0 || i === n - 1 ? <span key={p.day}>{fmtDay(p.day)}</span> : null))}
       </div>
-      <p className="text-xs text-muted-foreground">Máximo de la escala: {fmt(max / 1.08)}. Las líneas verticales marcan festivos y días con cambios. La tabla de abajo tiene las mismas cifras.</p>
+      {/* Recorte del 12 dic (R16): el máximo de la escala, como etiqueta del eje; las marcas, en una leyenda corta. */}
+      <p className="flex justify-between text-xs text-muted-foreground tabular-nums">
+        <span>máx. {fmt(max / 1.08)}</span>
+        <span>┊ festivo o cambio</span>
+      </p>
     </figure>
   );
 }

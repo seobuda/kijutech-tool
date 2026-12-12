@@ -34,18 +34,22 @@ export type CardCtx = { canEdit: boolean; proposed: string[]; mio: boolean; deta
  * Tarjeta compacta (piloto PA-PRES-01, G1, §3.3 del diseño v2): las 5 «con decisión» de «Por decidir» nacen en una fila
  * (variante B, recomendada) o enteras (variante A). Eligen Enric y Eury en la parada de validación con las medidas
  * delante: es esta constante. `?detalle=1` («Desplegar todas») las despliega todas sin cambiar el código.
- * Siempre compactas: «Para que lo sepas», «menor prioridad», «En espera» y «En seguimiento». Siempre enteras: «Urgente»
- * y «Vencido» (y la ficha de la cuenta).
+ * Siempre compactas: «Para que lo sepas», «menor prioridad», «En espera» y «En seguimiento».
  */
 export const DECIDIR_COMPACTO = true;
+/**
+ * Recorte del 12 dic 2026 (H2, cambia G1 del piloto): «Urgente» y «Vencido» también nacen en filas, con la primera urgente
+ * abierta. Eury y Enric vieron Hoy «agobiante»: seis urgencias enteras pintaban seis veces la misma receta.
+ */
+export const URGENTE_COMPACTO = true;
 
-function cardOf(ctx: CardCtx, compact = false, away = false) {
+function cardOf(ctx: CardCtx, compact = false, away = false, openFirst = false) {
   const proposed = new Set(ctx.proposed);
   // #tareas absoluto: «Para ti» y el aviso enlazan a /dashboard/ads#tareas, que cae en esta vista (la de por defecto).
   // F10: conserva «Solo lo mío» y «Desplegar todas»; fuera de «Por hacer» el enlace dice que cambia de vista.
   const href = hoyHref('hacer', { mio: ctx.mio, detalle: ctx.detalle, hash: 'tareas' });
-  return function Card(f: FindingView) {
-    return <FindingCard key={f.id} f={f} canEdit={ctx.canEdit} proposal={proposed.has(f.id) ? { href, away } : null} compact={compact && !ctx.detalle} />;
+  return function Card(f: FindingView, i = 0) {
+    return <FindingCard key={f.id} f={f} canEdit={ctx.canEdit} proposal={proposed.has(f.id) ? { href, away } : null} compact={compact && !ctx.detalle} defaultExpanded={openFirst && i === 0} />;
   };
 }
 
@@ -69,7 +73,8 @@ export type HacerData = {
 };
 
 export function HacerView({ view, decideTotal, proposals, canApprove, mine, total, waiting, ctx }: HacerData) {
-  const card = cardOf(ctx);
+  const urgentCard = cardOf(ctx, URGENTE_COMPACTO, false, true);
+  const overdueCard = cardOf(ctx, URGENTE_COMPACTO, false, view.urgent.length === 0);
   const decisionCard = cardOf(ctx, DECIDIR_COMPACTO);
   const smallCard = cardOf(ctx, true);
   const anyCompact = view.decide.fyi.length > 0 || view.decide.below.length > 0 || (DECIDIR_COMPACTO && view.decide.decisions.length > 0);
@@ -79,7 +84,7 @@ export function HacerView({ view, decideTotal, proposals, canApprove, mine, tota
       <EmptyState
         icon={Inbox}
         title="Nada que decidir hoy"
-        description={view.evaluatedAt ? 'Las reglas no han visto nada en las cuentas comprobadas. Si arriba alguna cuenta sale como no comprobada, eso no es «todo bien».' : 'Aún no hay evaluación. Se hace sola tras cada descarga; un administrador puede forzarla en Ajustes.'}
+        description={view.evaluatedAt ? 'Sin hallazgos en las cuentas comprobadas.' : 'Aún no hay evaluación. Se hace sola tras cada descarga; un administrador puede forzarla en Ajustes.'}
         action={
           waiting > 0 ? (
             <Button asChild variant="outline">
@@ -99,7 +104,7 @@ export function HacerView({ view, decideTotal, proposals, canApprove, mine, tota
       {view.urgent.length > 0 && (
         <Block id="urgente">
           <Section title={`Urgente (${view.urgent.length})`} actions={<What>Pierde dinero cada hora y tiene arreglo ahora: cuenta que no sirve, campaña parada o desbocada, página caída, rechazo en lo que más gasta.</What>}>
-            <div className="space-y-3">{view.urgent.map(card)}</div>
+            <div className="space-y-2">{view.urgent.map((f, i) => urgentCard(f, i))}</div>
           </Section>
         </Block>
       )}
@@ -107,7 +112,7 @@ export function HacerView({ view, decideTotal, proposals, canApprove, mine, tota
       {view.overdue.length > 0 && (
         <Block id="vencido">
           <Section title={`Vencido (${view.overdue.length})`} actions={<What>Se esperaba, pospuso o dio por hecho, y la fecha ya pasó sin que desaparezca: decide de nuevo.</What>}>
-            <div className="space-y-3">{view.overdue.map(card)}</div>
+            <div className="space-y-2">{view.overdue.map((f, i) => overdueCard(f, i))}</div>
           </Section>
         </Block>
       )}
