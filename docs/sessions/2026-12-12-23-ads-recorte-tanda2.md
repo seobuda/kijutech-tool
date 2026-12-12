@@ -1,7 +1,7 @@
 # Ads: menos texto, tanda 2 (Hoy, Resumen y Cartera) y una sola lista en Hoy
 **Fecha:** 2026-12-12  
 **Rama:** feature/ads-recorte-tanda2  
-**Commit:** 4c4ef62
+**Commit:** 8246d84
 
 ## Qué se construyó
 Solo presentación: sin consultas, acciones de servidor, permisos, esquema ni migraciones nuevos. Lista ejecutable rehecha
@@ -34,6 +34,10 @@ resumen en `docs/diseno/PLAN-RECORTE-ADS-2026-12-12.md`, sección «Tanda 2».
 - Documentos: plan del recorte, `docs/ads/PATRONES-UI-ADS.md` (PA-CONT-01), `docs/ads/ARQUITECTURA-INFORMACION-ADS.md`
   (vista Estado), `docs/diseno/APLICAR-AL-RESTO.md` (lecciones L13-L18), `.claude/skills/diseno-visual/referencia/anatomia.md`
   (maestro-detalle) y `docs/ESTADO.md` (§6.121).
+
+- **Una sola palabra (decisión de Enric):** «no comprobado/a» pasa a «sin comprobar» en todo el módulo (46 archivos:
+  pantallas, avisos de Telegram, auditoría, glosario, Mapa Visual y pruebas); la medición «sin comprobar» de la Cartera, en
+  gris. Ningún código dependía del texto. Pruebas sobre 8246d84: 2.390 bien. La tira de 8 cifras se queda (Enric).
 
 ## Migraciones aplicadas
 Ninguna.
@@ -74,5 +78,5 @@ Ninguna.
 - Revisión visual en navegador (`revision-visual`) sin hacer: el entorno local estaba parado.
 - **Decisión de Enric (12 dic):** los bloques del Resumen («Ideas rápidas», «Cambios en la cuenta», «Dispositivos» y
   «Redes», «Campañas» del final) **se quedan de momento**.
-- Preguntas para Enric: una sola palabra «sin comprobar» en todo el módulo; tira de 8 cifras en 4 + 4.
+- Resueltas: una sola palabra (hecho en 8246d84); la tira de 8 cifras se queda.
 - Mapa Visual: sin procesos nuevos (solo presentación); `node scripts/check-architecture-map.js` pasó («Mapa Visual OK»).

@@ -948,8 +948,7 @@ mayúsculas, «eso no es», códigos en crudo, frescura de la Cartera, «sin com
 en seis pruebas.
 
 **Pendiente.** Pies «Ver…» de las tarjetas del Resumen a su cabecera (ver a 1024 px); recuento de prosa pintada por vista;
-preguntas a Enric: bloques del Resumen («Ideas rápidas», «Cambios en la cuenta», «Redes», «Campañas» del final), una sola
-palabra «sin comprobar» en todo el módulo, tira de 8 cifras en 4 + 4.
+decisiones de Enric (12 dic): los bloques del Resumen y la tira de 8 cifras se quedan; «sin comprobar» como única palabra en todo el módulo, avisos incluidos (hecho en la misma rama).
 
 ### 6.120 Equipo: lo aprendido en Google Ads, Paid Media y usuario de la herramienta (12 dic 2026, rama `feature/equipo-ux`, sin migración)
 
