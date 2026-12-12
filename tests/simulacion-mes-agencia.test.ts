@@ -277,7 +277,10 @@ async function setupAccount(a: Acct) {
   await db.insert(opsClickupConnections).values({ tenantId: a.T, apiKeyEncrypted: 'sin-clave', apiKeyIv: 'sin-iv', meClickupId: OWNER.id, meUsername: OWNER.name });
   // Token centinela «SIM:»: todo lo que se envíe va al simulador registrado y nunca a internet.
   const tok = encrypt(`SIM:${a.slug}`);
-  await db.insert(opsTelegramConfig).values({ tenantId: a.T, botTokenEncrypted: tok.encrypted, botTokenIv: tok.iv, testMode: false });
+  // receiveMode «simulado» (13 dic 2026): el planificador de la app en marcha (telegram-worker) se salta estas cuentas. Sin
+  // esto, con kijutech_app arrancado, su planificador ejecutaba trabajos de la simulación (curador, turnos de objetivos)
+  // con la fecha REAL mientras la prueba iba por septiembre: la prueba fallaba 2 de cada 3 veces y bloqueaba deploy.sh.
+  await db.insert(opsTelegramConfig).values({ tenantId: a.T, botTokenEncrypted: tok.encrypted, botTokenIv: tok.iv, testMode: false, receiveMode: 'simulado' });
   await db.insert(opsTelegramMembers).values([
     { tenantId: a.T, clickupUserId: OWNER.id, username: OWNER.name, telegramChatId: 1001 },
     { tenantId: a.T, clickupUserId: EURY.id, username: EURY.name, telegramChatId: 1002 },
