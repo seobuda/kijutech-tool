@@ -322,7 +322,7 @@ describe('Ads · Cartera · panel de la cartera (pintado)', () => {
     expect(html).toContain('sin comparación: 1 cuenta con días sin datos o en curso en alguno de los dos periodos');
     expect(html).toContain('1 cuenta sin comparar');
     // La tira en dólares sí se compara (su única cuenta tiene los dos periodos completos).
-    expect(html).toMatch(/dentro de lo normal|sin comparación/);
+    expect(html).toMatch(/· normal|sin comparación/);
   });
 
   it('si las cifras del periodo no se pueden leer, lo dice y la salud y el ritmo siguen', () => {

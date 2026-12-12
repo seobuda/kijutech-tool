@@ -111,7 +111,8 @@ export function responseLabel(key: string | null | undefined): string {
 /** Las dos «sombras» de Hoy, con nombres distintos (antes las dos se llamaban «sombra»). */
 export const SHADOW = {
   notices: 'Avisos apagados (modo sombra)',
-  noticesText: 'los hallazgos se ven aquí, pero no se avisa a nadie por Telegram hasta que un administrador encienda los avisos',
+  // Recorte del 12 dic (auditoría U1): antes, una frase de 24 palabras en cada vista de Hoy.
+  noticesText: 'nadie recibe Telegram',
   diagnosisTesting: 'Diagnóstico de caídas: en pruebas',
   diagnosisOn: 'Diagnóstico de caídas: encendido'
 } as const;

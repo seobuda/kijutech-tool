@@ -7,10 +7,10 @@ de `docs/ads/` ni el sistema de diseño. De dónde sale cada idea: `fuentes.md`.
 
 | Persona | Qué necesita | Cómo se nota en pantalla |
 |---|---|---|
-| **Gestora** (consultora PPC, el día a día) | Qué hago ahora, en qué cuenta, y comprobarlo sin salir | Bandeja priorizada, la cuenta siempre a la vista, menos clics hasta «Abrir Google Ads» |
+| **Gestora experta** (Eury: consultora PPC, el día a día). **Persona por defecto** | Qué hago ahora, en qué cuenta, y comprobarlo sin salir. Conoce el oficio: no necesita que se le explique | Bandeja priorizada en filas de una línea, la cuenta siempre a la vista, menos clics hasta «Abrir Google Ads», jerga del oficio sin explicar, cifras antes que frases |
 | **Dueño** (supervisa, aprueba, ajusta) | Qué pide su decisión, cómo va la cartera, si los avisos sirven | Resumen por excepción, decisiones con su evidencia, ajustes juntos |
 | **Lector** (rol `view`) | Ver sin romper | Mismo contenido sin botones de acción; nunca un error por falta de permiso |
-| **Gestora nueva** | Entender qué significa cada cosa | Vocabulario del glosario, explicaciones visibles (no solo al pasar el ratón) |
+| **Persona nueva en la herramienta** (no en el oficio) | Entender qué significa algo concreto de la herramienta | «(?)» y Ayuda, a demanda. **No** se diseña la pantalla para ella: la ayuda se pide, no se impone (cambio del 12 dic 2026: diseñar para la aprendiz llenó Ads de explicaciones) |
 
 Escala real: dos personas y unas 25 cuentas de negocios locales. Lo que resuelve equipos de decenas de personas (paneles
 personalizables, reglas de reparto encadenadas, rotación de asignación) aquí es configuración que nadie mantiene.
@@ -22,6 +22,8 @@ Lo nuestro, aprobado para SEO (`docs/PLAN-UX-SEO.md` §3) y aplicable aquí:
 - **Honestidad del dato**: «no comprobado» nunca se pinta como «bien»; «en riesgo» y no «perdido»; una estimación se dice
   que lo es; con pocos datos, «sin datos suficientes» en vez de un porcentaje que engaña.
 - El color nunca va solo: siempre con texto (y a ser posible icono).
+- **La honestidad se pinta, no se escribe**: estado visual + una palabra, y la explicación una vez por pantalla
+  (`contenido-interfaz/referencia/honestidad-sin-prosa.md`). Repetir «eso no es todo bien» en cada bloque es ruido.
 
 ## 3. Modo «operar»: herramienta de trabajo, no web de marca
 
@@ -69,9 +71,15 @@ carpeta de Ads (nunca en `components/ui/` sin aprobación).
 ## 7. Divulgación progresiva
 
 Lista corta → detalle con evidencia → datos crudos. Lo que no se usa a diario va plegado (`<details>` o `Explain`), pero
-**el texto de trabajo** (la receta, «cómo se comprueba») se ve sin interacción: un tooltip no llega a teclado ni a táctil.
+solo **la frase de trabajo del caso** (nivel 3 de `contenido-interfaz`: la cifra, la URL, lo que falta) se ve sin
+interacción. La receta genérica y el «cómo se comprueba» van plegados con `Explain` o en el detalle (accesible con teclado
+y táctil, a diferencia de un `title`). Lo accesible también puede ser corto.
 
 ## 8. Presupuesto de pantalla (bloques de primer nivel por vista)
+
+**Desde el 12 dic 2026 hay además presupuesto de prosa** (≤ 150 palabras por vista, ≤ 60 sobre el pliegue; skill
+`contenido-interfaz`) y **visual** (≤ 4 tamaños de letra, letra pequeña ≤ 25 %; skill `diseno-visual`). Contar bloques no
+basta: un bloque con doce tarjetas desplegadas cuenta como uno.
 
 Contexto: Enric observó el 1 dic 2026 que al entrar al módulo y en la ficha de cuenta hay demasiadas secciones apiladas en
 vertical y mucho desplazamiento, y que las herramientas de marketing que conoce no muestran tantas secciones por pantalla.

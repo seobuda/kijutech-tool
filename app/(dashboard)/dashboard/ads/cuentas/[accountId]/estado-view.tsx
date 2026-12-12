@@ -110,9 +110,6 @@ export function EstadoView({ d, canEdit, visibility, golden, triggers, sampleAgr
             <EmptyState
               icon={Inbox}
               title="Ningún hallazgo abierto"
-              description={
-                <>Las comprobaciones no ven nada en esta cuenta. Mira arriba, en «Vigilancia de la cuenta», si alguna quedó sin comprobar: eso no es «todo bien».</>
-              }
               className="py-8"
             />
           )}

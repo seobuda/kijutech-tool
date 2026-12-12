@@ -21,7 +21,7 @@ import { adsDeepLink } from '@/lib/ads/links';
 import { FINDING_GUIDE } from '@/lib/ads/finding-guide';
 import type { FindingKind } from '@/lib/ads/finding-rules';
 import { day as fmtDay, money, when as fmtDate } from '@/lib/ads/format';
-import { FYI_SEEN_BUTTON, FYI_SEEN_HINT } from '@/lib/ads/glossary';
+import { FYI_SEEN_BUTTON } from '@/lib/ads/glossary';
 import { AccountIdCopy } from './account-id-copy';
 import { GoldenFromFinding } from './golden-cases';
 import { OPEN_FINDING_EVENT } from './bandeja-index';
@@ -39,7 +39,9 @@ export function FindingCard({
   showAccount = true,
   canGolden,
   proposal = null,
-  compact = false
+  compact = false,
+  defaultExpanded = false,
+  guideOpen = false
 }: {
   f: FindingView;
   canEdit: boolean;
@@ -54,6 +56,13 @@ export function FindingCard({
    * respuesta a medias o un mensaje a la vista.
    */
   compact?: boolean;
+  /** Recorte del 12 dic (H2): una tarjeta compacta que nace abierta (la primera urgente de Hoy). */
+  defaultExpanded?: boolean;
+  /**
+   * Recorte del 12 dic (H1, skill contenido-interfaz): «Por qué importa» y «Qué hacer» son la receta genérica del tipo de
+   * hallazgo; van plegados en «Cómo se resuelve» y solo nacen abiertos en la pantalla del hallazgo.
+   */
+  guideOpen?: boolean;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -63,7 +72,11 @@ export function FindingCard({
   const [until, setUntil] = useState('');
   const [days, setDays] = useState('7');
   const [msg, setMsg] = useState<{ ok: boolean; text: string; url?: string | null } | null>(null);
-  const [expanded, setExpanded] = useState(!compact);
+  const [expanded, setExpanded] = useState(!compact || defaultExpanded);
+  // Revisor (12 dic): si al responder la primera esta pasa a ser la primera urgente, se abre.
+  useEffect(() => {
+    if (defaultExpanded) setExpanded(true);
+  }, [defaultExpanded]);
   // E5: la bandeja de Hoy pide desplegar esta tarjeta al elegirla en su lista.
   useEffect(() => {
     const onOpen = (e: Event) => {
@@ -157,7 +170,7 @@ export function FindingCard({
             {f.status === 'resuelto' && <Badge tone="success">Resuelto{f.resolvedAt ? ` el ${fmtDay(f.resolvedAt)}` : ''}</Badge>}
             {f.status === 'descartado' && <Badge tone="neutral">Descartado</Badge>}
             {f.status === 'silenciado' && !f.overdue && f.silencedUntil && <Badge tone="neutral">Silenciado hasta el {fmtDay(f.silencedUntil)}</Badge>}
-            {f.uncheckedSince && live && <Badge tone="warning" className="whitespace-normal">No comprobado desde {fmtDate(f.uncheckedSince)}: no se cierra a ciegas</Badge>}
+            {f.uncheckedSince && live && <Badge tone="warning">sin comprobar desde {fmtDay(f.uncheckedSince)}</Badge>}
           </div>
           <h3 className="text-sm font-semibold text-pretty">{f.title}</h3>
           {showAccount && (f.accountName || f.campaignName) && (
@@ -195,41 +208,37 @@ export function FindingCard({
         </div>
       </div>
 
-      {/* Rediseño E3 (docs/ads/REDISENO-ADS.md §9): «Qué pasa» es el título; aquí «Dónde» (la evidencia), «Por qué importa» y
-          «Qué hacer» (lib/ads/finding-guide.ts), para que quien aprende sepa leerlo y actuar. */}
+      {/* Recorte del 12 dic (skill contenido-interfaz): la evidencia del caso, a la vista y sin rótulo; la receta genérica del
+          tipo (lib/ads/finding-guide.ts), plegada en «Cómo se resuelve» (abierta en la pantalla del hallazgo). */}
       {f.lines.length > 0 && (
-        <div className="mt-2">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">Dónde y con qué cifras</p>
-          <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm text-muted-foreground">
-            {f.lines.map((l, i) => (
-              <li key={i}>{l}</li>
-            ))}
-          </ul>
-        </div>
+        <ul data-evidencia="" className="mt-2 list-disc space-y-0.5 pl-5 text-sm">
+          {f.lines.map((l, i) => (
+            <li key={i}>{l}</li>
+          ))}
+        </ul>
       )}
       {guide && (
-        <div className="mt-3 grid gap-3 rounded-lg bg-muted/50 p-3 text-sm md:grid-cols-2">
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">Por qué importa</p>
-            <p className="mt-1">{guide.why}</p>
-          </div>
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">Qué hacer</p>
-            <ol className="mt-1 list-decimal space-y-1 pl-5">
+        <details open={guideOpen || undefined} className="group mt-2 text-sm">
+          <summary className="inline-flex min-h-6 cursor-pointer items-center gap-1 font-medium text-muted-foreground hover:text-foreground">
+            <ChevronDown className="size-3.5 -rotate-90 transition-transform group-open:rotate-0" aria-hidden /> Cómo se resuelve
+          </summary>
+          <div className="mt-1 space-y-2 pl-5">
+            <p>{guide.why}</p>
+            <ol className="list-decimal space-y-1 pl-5">
               {guide.steps.map((st, i) => (
                 <li key={i}>{st}</li>
               ))}
             </ol>
           </div>
-        </div>
+        </details>
       )}
-      {f.related.length > 0 && <p className="mt-2 text-xs text-muted-foreground">También visto (queda dentro de este, que manda): {f.related.join(' · ')}</p>}
+      {f.related.length > 0 && <p className="mt-2 text-xs text-muted-foreground">Incluye: {f.related.join(' · ')}</p>}
       {proposal && live && (
         <p className="mt-2 text-xs">
           <Link className="font-medium text-foreground underline underline-offset-2" href={proposal.href}>
             Tarea propuesta, pendiente de aprobar {proposal.away ? '→ Por hacer' : '↓'}
           </Link>{' '}
-          <span className="text-muted-foreground">(al aprobarla se crea en ClickUp; no hace falta «Crear tarea…» otra vez)</span>
+          <span className="text-muted-foreground">· no crees otra</span>
         </p>
       )}
 
@@ -241,7 +250,7 @@ export function FindingCard({
           </a>
           {!link.deep && link.checkAccount && (
             <>
-              <span>comprueba arriba que estás en</span>
+              <span>comprueba la cuenta:</span>
               <AccountIdCopy label={link.checkAccount} />
             </>
           )}
@@ -285,8 +294,8 @@ export function FindingCard({
               Otra respuesta <ChevronDown className={more ? 'rotate-180 transition-transform' : 'transition-transform'} aria-hidden />
             </Button>
           </div>
-          {/* U26: la explicación del botón a la vista, no solo al pasar el ratón. */}
-          {f.fyi && <p className="text-xs text-muted-foreground">«{FYI_SEEN_BUTTON}»: {FYI_SEEN_HINT}</p>}
+          {/* U26, recortada el 12 dic: lo que hace «Visto», a la vista y en cuatro palabras. */}
+          {f.fyi && <p className="text-xs text-muted-foreground">«{FYI_SEEN_BUTTON}»: no vuelve en 7 días</p>}
           {more && (
             <ul className="space-y-1.5 rounded-md border p-2" aria-label="Otras respuestas">
               {OPTIONS.filter((o) => !primary.includes(o.key)).map((o) => (

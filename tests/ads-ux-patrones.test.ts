@@ -94,7 +94,8 @@ describe('Product Architect · definición de los agentes, la skill y la regla',
 
   it.each([
     ['.claude/agents/arquitecto-producto.md', 'arquitecto-producto', 'fable'],
-    ['.claude/agents/auditor-ux.md', 'auditor-ux', 'opus']
+    // 12 dic 2026: el auditor pasa a Fable (regla de Enric del 11 dic: lo que construye Opus lo audita otro modelo).
+    ['.claude/agents/auditor-ux.md', 'auditor-ux', 'fable']
   ])('%s: solo lee (Read, Grep, Glob), modelo fijado y sin memoria propia', (file, name, model) => {
     const fm = frontmatter(file);
     expect(fm.name).toBe(name);
@@ -106,6 +107,46 @@ describe('Product Architect · definición de los agentes, la skill y la regla',
     // «memory» activa escritura en el agente (documentación de Claude Code): prohibido en agentes de solo lectura.
     expect(fm.memory).toBeUndefined();
     expect(fm.permissionMode).toBeUndefined();
+  });
+
+  it.each(['arquitecto-producto', 'contenido-interfaz', 'diseno-visual', 'revision-visual', 'auditoria-ux'])(
+    'skill de diseño %s: nombre, descripción, menos de 500 líneas, referencias y scripts citados y existentes',
+    (name) => {
+      const dir = join(ROOT, '.claude', 'skills', name);
+      const skill = readFileSync(join(dir, 'SKILL.md'), 'utf8');
+      const fm = frontmatter(`.claude/skills/${name}/SKILL.md`);
+      expect(fm.name).toBe(name);
+      expect(fm.description?.length ?? 0).toBeGreaterThan(120);
+      expect(fm.description?.length ?? 0).toBeLessThanOrEqual(1024);
+      expect(skill.split(/\r?\n/).length).toBeLessThan(500);
+      for (const sub of ['referencia', 'scripts']) {
+        let files: string[] = [];
+        try {
+          files = readdirSync(join(dir, sub));
+        } catch {
+          continue;
+        }
+        const cited = [...skill.matchAll(new RegExp(`${sub}/([a-z0-9-]+\\.(?:md|js))`, 'g'))].map((m) => m[1]);
+        for (const f of new Set(cited)) expect(files, `${name} cita ${sub}/${f}, que no existe`).toContain(f);
+        for (const f of files) expect(cited, `${name}: ${sub}/${f} no se cita desde SKILL.md (no se cargaría nunca)`).toContain(f);
+      }
+    }
+  );
+
+  it('la auditoría corre aislada en el subagente auditor-ux y los agentes precargan las skills de diseño', () => {
+    const fm = frontmatter('.claude/skills/auditoria-ux/SKILL.md');
+    expect(fm.context).toBe('fork');
+    expect(fm.agent).toBe('auditor-ux');
+    for (const [file, skills] of [
+      ['.claude/agents/auditor-ux.md', ['contenido-interfaz', 'diseno-visual']],
+      ['.claude/agents/arquitecto-producto.md', ['arquitecto-producto', 'contenido-interfaz', 'diseno-visual']]
+    ] as const) {
+      const text = readFileSync(join(ROOT, file), 'utf8');
+      const block = text.match(/^skills:\s*\r?\n((?:\s+-\s+[a-z-]+\r?\n)+)/m);
+      expect(block, `${file}: «skills» debe ser una lista YAML`).not.toBeNull();
+      const listed = [...block![1].matchAll(/-\s+([a-z-]+)/g)].map((m) => m[1]);
+      for (const s of skills) expect(listed, `${file} no precarga ${s}`).toContain(s);
+    }
   });
 
   it('la skill cabe en su presupuesto, cita sus referencias y todas existen', () => {

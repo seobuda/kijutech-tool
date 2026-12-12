@@ -58,12 +58,12 @@ export function MetricCard({
         <span className="truncate">{def.label}</span>
         <InfoTip label={`Qué es ${def.label}`}>{def.help}</InfoTip>
       </div>
-      <p className={cn('text-[26px] font-semibold leading-tight tabular-nums tracking-tight', vt)}>{shown}</p>
+      <p className={cn('text-2xl font-semibold leading-tight tabular-nums tracking-tight', vt)}>{shown}</p>
       <div className="flex min-h-4 flex-wrap items-center gap-x-2 text-xs">
         {d ? (
           d.normal ? (
             <span className="text-muted-foreground">
-              {deltaText(d)} · dentro de lo normal
+              {deltaText(d)} · normal
             </span>
           ) : (
             <span className={cn('inline-flex items-center gap-0.5 font-medium', TONE_TEXT[d.tone])}>

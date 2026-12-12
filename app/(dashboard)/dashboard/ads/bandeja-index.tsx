@@ -112,7 +112,7 @@ export function BandejaIndex({ items, reviewedToday, remaining }: { items: Bande
           lastBand = it.band;
           return (
             <li key={`${it.band}-${it.id}`}>
-              {head && <p className="px-3 pb-0.5 pt-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{head}</p>}
+              {head && <p className="px-3 pb-0.5 pt-2 text-xs font-semibold text-muted-foreground">{head}</p>}
               <button
                 type="button"
                 onClick={() => go(it)}

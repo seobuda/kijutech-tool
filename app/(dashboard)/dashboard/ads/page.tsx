@@ -120,7 +120,7 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
 
       {coverage.mode === 'sim' && (
         <div role="status" className="rounded-xl border bg-warning-soft px-4 py-3 text-sm text-warning-strong">
-          <strong>SIMULADO.</strong> Estas cuentas y cifras son inventadas (modo simulado para desarrollo y pruebas). Nunca se vinculan a clientes ni generan avisos.
+          <strong>SIMULADO.</strong> Cuentas y cifras inventadas; no generan avisos.
         </div>
       )}
 
@@ -179,16 +179,6 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
           {ready && (
             <div className="space-y-2">
               <ViewTabs tabs={tabs} active={vista} label="Vistas de Hoy" />
-              {vista === 'hacer' && jump.length >= 2 && (
-                <nav aria-label="Ir a" className="flex flex-wrap items-center gap-1.5 text-xs">
-                  <span className="text-muted-foreground">Ir a:</span>
-                  {jump.map((b) => (
-                    <a key={b.band} href={`#${b.band}`} className={`rounded-full border bg-card px-2.5 py-0.5 font-medium underline-offset-2 hover:underline ${b.band === 'urgente' ? 'border-destructive/50 text-destructive' : ''}`}>
-                      {b.label}
-                    </a>
-                  ))}
-                </nav>
-              )}
             </div>
           )}
           {/* I5: tras responder, «Ver» y «Deshacer» aunque la tarjeta se haya ido a «En espera». Hijo directo del

@@ -1,6 +1,7 @@
-# Redacción de interfaz
+# Redacción de interfaz: reglas de base
 
-Referencia de la skill `arquitecto-producto`. La fuente de verdad del vocabulario de Ads es `lib/ads/glossary.ts`, vigilado
+Referencia de la skill `contenido-interfaz` (antes en `arquitecto-producto`; las reglas de cantidad y de niveles están en
+el `SKILL.md`, que manda sobre esto). La fuente de verdad del vocabulario de Ads es `lib/ads/glossary.ts`, vigilado
 por `tests/ads-idioma.test.ts`. Esto no crea un segundo glosario: da criterio para los textos que no están centralizados.
 
 ## 1. Reglas
@@ -31,7 +32,8 @@ por `tests/ads-idioma.test.ts`. Esto no crea un segundo glosario: da criterio pa
 
 ## 3. Comprobación rápida de un texto
 
-1. ¿Lo entendería la gestora nueva sin preguntar?
-2. ¿Usa la palabra del glosario?
-3. ¿Dice qué pasa al pulsar?
-4. ¿Promete algo que el código no cumple?
+1. ¿Hace falta para decidir o actuar ahora? Si no, plegado o fuera (la lectora es experta en PPC).
+2. ¿Cabe en su presupuesto de palabras (`SKILL.md` §2)?
+3. ¿Usa la palabra del glosario?
+4. ¿Dice qué pasa al pulsar?
+5. ¿Promete algo que el código no cumple?

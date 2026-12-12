@@ -87,7 +87,7 @@ export default async function AdsFindingPage({ params }: { params: Promise<{ fin
         </div>
       )}
 
-      {f && <FindingCard f={f} canEdit={canEdit} />}
+      {f && <FindingCard f={f} canEdit={canEdit} guideOpen />}
 
       {d && (
         <>
