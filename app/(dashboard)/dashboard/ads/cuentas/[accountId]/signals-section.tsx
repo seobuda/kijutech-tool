@@ -4,7 +4,7 @@
 // revisión (no como avisos sueltos): leads del CRM frente a lo que cuenta Google, formularios de las páginas (prueba sin
 // envío), llamadas (perdidas por franja y duración), formularios de Google, leads de campañas que no son de esta cuenta,
 // respuesta al lead y cierres del cliente (apuntar y quitar, con permiso de edición). Nada cambia en Google Ads.
-// 5C: sin códigos del catálogo a la vista, fechas con el formato común (nada de AAAA-MM-DD) y «no comprobado».
+// 5C: sin códigos del catálogo a la vista, fechas con el formato común (nada de AAAA-MM-DD) y «sin comprobar».
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { CalendarOff, CircleCheck, Pencil, Phone, Trash2, TriangleAlert, Users } from 'lucide-react';
@@ -53,7 +53,7 @@ export function SignalsSection({ accountId, view, canEdit, today }: { accountId:
       <div className="grid gap-4 lg:grid-cols-2">
         <Block title="Leads del CRM frente a Google Ads (entrega del lead)">
           {!crm ? (
-            <p className="text-sm text-muted-foreground">Sin cliente vinculado: no hay CRM que mirar. La entrega del lead queda «no comprobado».</p>
+            <p className="text-sm text-muted-foreground">Sin cliente vinculado: no hay CRM que mirar. La entrega del lead queda «sin comprobar».</p>
           ) : !crm.connected ? (
             <p className="text-sm text-muted-foreground">El cliente no tiene GoHighLevel conectado (Clientes → ficha → Conexiones). Hasta entonces, «el lead no llega» no se puede comprobar.</p>
           ) : (
@@ -82,7 +82,7 @@ export function SignalsSection({ accountId, view, canEdit, today }: { accountId:
                     <Badge tone={FORM_STATUS[f.status ?? '']?.tone ?? 'neutral'}>{FORM_STATUS[f.status ?? '']?.label ?? UNCHECKED}</Badge>
                   </div>
                   <div className="text-xs text-muted-foreground">
-                    {f.checkedAt ? `Comprobado ${when(f.checkedAt)}` : 'Aún no comprobado'}
+                    {f.checkedAt ? `Comprobado ${when(f.checkedAt)}` : 'Aún sin comprobar'}
                     {f.fields ? ` · ${f.fields} campos` : ''}
                     {f.providers.length ? ` · ${f.providers.join(', ')}` : ''}
                     {f.tel ? ' · teléfono' : ''}
@@ -102,7 +102,7 @@ export function SignalsSection({ accountId, view, canEdit, today }: { accountId:
           {!calls ? (
             <p className="text-sm text-muted-foreground">Aún sin descargar (una vez al día).</p>
           ) : !calls.ok ? (
-            <p className="text-sm text-muted-foreground">No disponible: {calls.error ?? 'sin detalle'}. Las llamadas perdidas quedan «no comprobado»; las llamadas a cero se miran con la acción de conversión.</p>
+            <p className="text-sm text-muted-foreground">No disponible: {calls.error ?? 'sin detalle'}. Las llamadas perdidas quedan «sin comprobar»; las llamadas a cero se miran con la acción de conversión.</p>
           ) : calls.n14 === 0 && calls.answered30 === 0 ? (
             <p className="text-sm text-muted-foreground">Ninguna llamada con número de Google en 30 días (o la cuenta no usa el número de seguimiento de Google).</p>
           ) : (

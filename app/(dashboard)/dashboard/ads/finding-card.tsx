@@ -158,7 +158,7 @@ export function FindingCard({
           <ChevronDown className="size-4 shrink-0 -rotate-90 text-muted-foreground" aria-hidden />
           <SeverityBadge f={f} />
           {f.overdue && <Badge tone="danger">Vencido</Badge>}
-          {/* F8: «no comprobado no es bien» y la tarea propuesta, también con la tarjeta plegada. */}
+          {/* F8: «sin comprobar no es bien» y la tarea propuesta, también con la tarjeta plegada. */}
           {f.uncheckedSince && live && <UncheckedBadge>sin comprobar</UncheckedBadge>}
           {proposal && live && <Badge tone="info">tarea propuesta</Badge>}
           <span className="min-w-0 flex-1 font-medium text-pretty">{f.title}</span>
@@ -212,7 +212,7 @@ export function FindingCard({
             <Clock className="size-3" aria-hidden /> {f.daysOpen === 0 ? 'abierto hoy' : `${f.daysOpen} día${f.daysOpen > 1 ? 's' : ''} abierto`}
           </span>
           {f.exposure !== null && <span>{money(f.exposure, f.currency)} al día en riesgo</span>}
-          {/* Paso 6: la pantalla Hallazgo (evidencia, lo descartado, lo no comprobado y enlace a Google Ads). */}
+          {/* Paso 6: la pantalla Hallazgo (evidencia, lo descartado, lo que no se pudo comprobar y enlace a Google Ads). */}
           <Link className="inline-flex min-h-6 items-center underline underline-offset-2" href={`/dashboard/ads/hallazgos/${f.id}`}>
             Abrir el hallazgo
           </Link>

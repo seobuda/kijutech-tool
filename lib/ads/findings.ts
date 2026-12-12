@@ -6,7 +6,7 @@ import 'server-only';
 //   2. Cada regla con su comprobación previa (fuentes sanas y ventana cubierta). Las «horarias» (interrupciones y rechazo)
 //      van en cada evaluación; las «diarias» (medición, ritmo, pausado, cambio ajeno) solo cuando sus fuentes traen datos
 //      nuevos (métricas o cambios, cada 6 h y a las 06:30), al cambiar de día o si la última vez no se pudieron comprobar.
-//   3. Resultado de cada regla en ads_rule_runs (la cabecera de Hoy cuenta los «no comprobado»).
+//   3. Resultado de cada regla en ads_rule_runs (la cabecera de Hoy cuenta los «sin comprobar»).
 //   4. Ciclo de vida (§6.3): un hallazgo solo se resuelve si su regla se evaluó con fuentes sanas y ya no lo ve; con «no
 //      comprobado» se queda como estaba («sin comprobar desde…»). Una causa = un hallazgo vivo (índice único); cada
 //      aparición nueva es un episodio. Precedencia (§6.2): lo de rango inferior sobre la misma cuenta o campaña no se
@@ -100,7 +100,7 @@ export async function buildAccountInput(tenantId: string, acc: AdsAccount, now: 
 }
 
 /**
- * ¿Toca la evaluación de esta regla diaria? Nunca evaluada, «no comprobado» la última vez, día nuevo (tras las 06:00), o
+ * ¿Toca la evaluación de esta regla diaria? Nunca evaluada, «sin comprobar» la última vez, día nuevo (tras las 06:00), o
  * alguna de sus fuentes trajo datos después de la última evaluación (si no, una evaluación encolada por otra fuente,
  * p. ej. las páginas, la dejaría calculada con los datos de ayer todo el día).
  */

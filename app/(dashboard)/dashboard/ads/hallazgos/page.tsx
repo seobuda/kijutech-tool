@@ -11,7 +11,7 @@ import { day, money as fmtMoney, when } from '@/lib/ads/format';
 
 export const dynamic = 'force-dynamic';
 
-const STATUS_LABEL: Record<string, string> = { diagnosticado: 'Con su porqué', no_concluyente: 'No concluyente', anotado: 'Anotado (no avisa)', no_comprobado: 'No comprobado', sin_anomalia: 'Sin anomalía' };
+const STATUS_LABEL: Record<string, string> = { diagnosticado: 'Con su porqué', no_concluyente: 'No concluyente', anotado: 'Anotado (no avisa)', no_comprobado: 'Sin comprobar', sin_anomalia: 'Sin anomalía' };
 const STATUS_TONE: Record<string, 'success' | 'warning' | 'neutral' | 'info' | 'danger'> = { diagnosticado: 'info', no_concluyente: 'warning', anotado: 'neutral', no_comprobado: 'danger', sin_anomalia: 'neutral' };
 const SCORE_LABEL: Record<string, string> = { acertado: 'acertado', no_acertado: 'no acertado', no_se: 'no sé' };
 const KIND_LABEL: Record<string, string> = { cierre: 'Cierre', festivo: 'Festivo', marketing: 'Otro canal', precio: 'Precio u oferta', otro: 'Negocio', plataforma: 'Google' };
@@ -146,7 +146,7 @@ export default async function AdsShadowPage() {
 
           {quiet.length > 0 && (
             <details className="rounded-xl border bg-card p-4 shadow-xs">
-              <summary className="cursor-pointer text-sm font-semibold">Anotado sin avisar y no comprobado ({quiet.length})</summary>
+              <summary className="cursor-pointer text-sm font-semibold">Anotado sin avisar y sin comprobar ({quiet.length})</summary>
               <ul className="mt-3 divide-y text-sm">
                 {quiet.map((i) => (
                   <li key={i.id} className="flex flex-wrap items-center justify-between gap-2 py-2">

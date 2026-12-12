@@ -1,7 +1,7 @@
 // Módulo Google Ads · consultas GAQL del paso 5 (diseño §15.2) y su traducción (puro). Solo lectura.
 //
 // Aisladas como las de la auditoría: las dos usan recursos SIN PROBAR contra la v26 (investigación 3.C y MED-13). Si
-// Google rechaza una, solo esa parte queda «no comprobada» con su error literal; nada más se para.
+// Google rechaza una, solo esa parte queda «sin comprobar» con su error literal; nada más se para.
 //  - `call_view` (detalle de llamadas de los anuncios con número de Google): estado, duración, hora de inicio y campaña.
 //    NUNCA se piden el prefijo ni el país de quien llama: no hacen falta para medir (RGPD).
 //  - `lead_form_submission_data` (formularios de Google): solo la fecha y la campaña de cada envío. NUNCA los campos del

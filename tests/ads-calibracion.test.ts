@@ -4,7 +4,7 @@
 //    simulado: salta donde hay escenario y no donde no lo hay, y siempre igual;
 //  - N2: las acciones importadas o subidas no cuentan sus 2 últimos días;
 //  - N3: huella de etiquetas de la página y su desaparición (señal y hallazgo propio);
-//  - N5: clics por encima del doble sí se prueban; por debajo de la mitad, «no comprobado»; borrador al cliente suavizado;
+//  - N5: clics por encima del doble sí se prueban; por debajo de la mitad, «sin comprobar»; borrador al cliente suavizado;
 //  - D9-2: «más conversiones que clics» solo con 10 clics ese día; D9-3: acción nueva y legítima.
 // Reglas puras y el simulador (sin red; la base solo la carga el módulo).
 import { describe, expect, it } from 'vitest';
@@ -239,7 +239,7 @@ describe('N5: clics fuera de su banda', () => {
     expect(r.outcome).toBe('ok');
     expect(r.reason).toMatch(/fuera de su banda/);
     expect(r.uncheckedCauses).toContain(`medicion:acc:${act(1).resourceName}`);
-    // Sin la ventana de 7 días completa la inflada tampoco se comprueba: entonces la regla entera, «no comprobado».
+    // Sin la ventana de 7 días completa la inflada tampoco se comprueba: entonces la regla entera, «sin comprobar».
     const covered = new Set([...days(240)].filter((d) => d !== '2026-11-20'));
     const r2 = ruleMeasurementBroken(input({ ...s, covered }));
     expect(r2.outcome).toBe('no_comprobado');

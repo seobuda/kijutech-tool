@@ -131,7 +131,7 @@ export type DiagnosisRunSummary = { accounts: number; anomalous: number; wouldAl
 
 /**
  * Una pasada del diagnóstico para todas las cuentas seguidas del modo actual. `force`: rehace el de hoy aunque ya exista
- * (botón «Diagnosticar ahora»); sin él, solo las cuentas sin diagnóstico hoy o con «no comprobado».
+ * (botón «Diagnosticar ahora»); sin él, solo las cuentas sin diagnóstico hoy o con «sin comprobar».
  */
 export async function runDiagnosis(tenantId: string, opts: { now?: Date; force?: boolean; calibrate?: boolean } = {}): Promise<DiagnosisRunSummary> {
   const now = opts.now ?? new Date();
@@ -142,7 +142,7 @@ export async function runDiagnosis(tenantId: string, opts: { now?: Date; force?:
   const states = await listSyncStates(tenantId);
   const accounts = (await listAccounts(tenantId, { simulated: sim })).filter((a) => a.tracked);
   const calibrationDue = Boolean(opts.calibrate) || now.getTime() - (state.calibration?.at ? Date.parse(state.calibration.at) : 0) > CALIBRATE_EVERY_DAYS * 86_400_000;
-  // ¿Qué cuentas hay que rehacer? Sin diagnóstico de hoy, «no comprobado», o con métricas descargadas después del último.
+  // ¿Qué cuentas hay que rehacer? Sin diagnóstico de hoy, «sin comprobar», o con métricas descargadas después del último.
   const plan: { acc: AdsAccount; today: string; prev: Awaited<ReturnType<typeof ds.diagnosisOn>>; redo: boolean }[] = [];
   for (const acc of accounts) {
     const today = zonedParts(now, acc.timeZone || DEFAULT_TZ).date;

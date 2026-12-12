@@ -76,8 +76,8 @@ export function todayCounts(v: TodayCountsInput, proposals: number): Record<Toda
 /**
  * Las bandas con algo, en el orden de Hoy, para la línea de arriba («2 urgentes · 1 vencido · 4 por decidir»).
  * `mine`: la vista está filtrada con «Solo lo mío» (nunca verde: puede haber hallazgos de otras personas).
- * `blindRules`: cuentas con alguna regla «no comprobado» aunque sus fuentes estén sanas (el verde no afirma «todas
- * comprobadas» si las hay; el tono sigue verde porque «el lead no llega» sale «no comprobado» en toda cuenta sin CRM).
+ * `blindRules`: cuentas con alguna regla «sin comprobar» aunque sus fuentes estén sanas (el verde no afirma «todas
+ * comprobadas» si las hay; el tono sigue verde porque «el lead no llega» sale «sin comprobar» en toda cuenta sin CRM).
  * `canApprove: false` (5C): quien no puede aprobar tareas las ve como «esperando aprobación», y no cuentan como pendiente
  * suyo (no le ponen la cabecera en ámbar). Sin el campo, como siempre.
  */

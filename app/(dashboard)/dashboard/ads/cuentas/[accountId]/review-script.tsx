@@ -80,7 +80,7 @@ export function ScriptTop({ s, d }: { s: ScriptView; d: AccountDetail }) {
             <p>
               CPL 30 días:{' '}
               {(() => {
-                // U4: gastar sin leads, en rojo; «sin datos» y «no comprobado» no son un CPL vacío.
+                // U4: gastar sin leads, en rojo; «sin datos» y «sin comprobar» no son un CPL vacío.
                 const c = cplText(cplCell(r), (v) => money(v, cur));
                 return (
                   <>

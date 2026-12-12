@@ -85,7 +85,7 @@ function input(over: Partial<AccountInput> = {}): AccountInput {
 const defOf = (kind: string) => ruleDefs(dayOf).find((d) => d.kind === kind)!;
 
 describe('ads paso 2: comprobación previa (MED-00) y cero frente a «sin dato»', () => {
-  it('con una fuente caída la regla dice «no comprobado» y no afirma nada', () => {
+  it('con una fuente caída la regla dice «sin comprobar» y no afirma nada', () => {
     const a = input({ campaigns: [camp('1')], covered: cover(20), health: { ...SANA, metricas: 'caida' } });
     const r = runRule(defOf('campana_parada_desbocada'), a);
     expect(r.outcome).toBe('no_comprobado');
@@ -440,7 +440,7 @@ describe('ads paso 2: evaluación completa en modo simulado (base de datos real,
     const [t] = await db.select().from(tenants).where(eq(tenants.slug, SLUG));
     if (t) await db.delete(tenants).where(eq(tenants.id, t.id));
   };
-  // Antes de las 04:00 de Madrid el día de ayer aún no está cerrado (+3 h): las reglas con ventana dicen «no comprobado».
+  // Antes de las 04:00 de Madrid el día de ayer aún no está cerrado (+3 h): las reglas con ventana dicen «sin comprobar».
   const madridHour = zonedParts(new Date(), 'Europe/Madrid').hour;
   const dayReady = madridHour >= 4;
 
@@ -525,7 +525,7 @@ describe('ads paso 2: evaluación completa en modo simulado (base de datos real,
     const { evaluateAccount } = await import('@/lib/ads/findings');
     const fsx = await import('@/lib/ads/findings-store');
     const acc5 = await accountId('9990000005');
-    // Reloj y estado fijados: antes de las 04:00 de Madrid «medicion_rota» sale «no comprobado» (ayer aún no está cerrado)
+    // Reloj y estado fijados: antes de las 04:00 de Madrid «medicion_rota» sale «sin comprobar» (ayer aún no está cerrado)
     // y una regla sin comprobar se repite en cada pasada a propósito; la prueba fallaba de madrugada (29 nov, 00:30).
     // Se deja su última evaluación como firme en t0 y se evalúa un segundo después, sin depender de la hora real.
     const t0 = new Date();

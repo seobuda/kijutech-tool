@@ -22,7 +22,7 @@ export const dynamic = 'force-dynamic';
 // periodo?». Arriba, el selector de fechas común (de partida, los últimos 30 días frente a los 30 anteriores); debajo, el
 // panel de la cartera (tira de cifras por moneda y tres tarjetas: salud, qué cuentas han cambiado más y ritmo del mes) y la
 // tabla, una fila por cuenta seguida, con las cifras del periodo elegido y una fila de totales por moneda. La salud, el
-// ritmo, los hallazgos y «Sale en» son el estado de hoy: no dependen del periodo. Lo no comprobado sale en gris; el CPL se
+// ritmo, los hallazgos y «Sale en» son el estado de hoy: no dependen del periodo. Lo que no se pudo comprobar sale en gris; el CPL se
 // compara con el objetivo o, sin él, con su línea base. Sin llamadas a Google.
 export default async function AdsCarteraPage({ searchParams }: { searchParams?: Promise<RawPeriodQuery> }) {
   const user = await requirePagePermission('view');

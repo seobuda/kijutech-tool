@@ -67,7 +67,7 @@ export function registerAdsCapabilities(): void {
   registerJobKind({ kind: ADS_JOB.descubrir, timeoutS: 180, maxConcurrent: 1, maxAttempts: 2, run: async (ctx) => summary(await discoverAccounts(ctx.tenantId, { signal: ctx.signal, heartbeat: ctx.heartbeat })) });
   registerJobKind({ kind: ADS_JOB.estructura, timeoutS: 300, maxConcurrent: 2, maxAttempts: 2, run: async (ctx, p) => summary(await syncStructure(ctx.tenantId, accountOf(p), { signal: ctx.signal, heartbeat: ctx.heartbeat })) });
   // Paso 2: al terminar métricas, latido o páginas, se evalúan las reglas de esa cuenta (también si la descarga falló:
-  // así el hallazgo 15 y los «no comprobado» salen a tiempo). Una sola evaluación abierta por cuenta (dedupeKey).
+  // así el hallazgo 15 y los «sin comprobar» salen a tiempo). Una sola evaluación abierta por cuenta (dedupeKey).
   const thenEvaluate = async <T,>(tenantId: string, accountId: string, fn: () => Promise<T>): Promise<T> => {
     try {
       return await fn();

@@ -3,7 +3,7 @@
 // Tabla de la Cartera de Google Ads: una fila por cuenta seguida, ordenable por cualquier columna. En gris lo que no se
 // pudo comprobar. Las cifras van en la moneda de cada cuenta: nunca se suman entre monedas.
 // U9 (revisión del 29 nov): buscador por cuenta, número o cliente, filtros rápidos y la primera columna fija al desplazar.
-// 5C: formato y glosario comunes (lib/ads/format.ts y glossary.ts); dos carencias, «sin datos» y «no comprobado»;
+// 5C: formato y glosario comunes (lib/ads/format.ts y glossary.ts); dos carencias, «sin datos» y «sin comprobar»;
 // las explicaciones en un desplegable accesible (no solo al pasar el ratón); ayer y la tendencia de 7 días (F4); los
 // filtros y el orden viven en la URL (F2), así que al volver de una cuenta siguen puestos.
 // Panel de la cartera (4 dic 2026): gasto, impresiones, clics, CTR, CPC medio, conversiones y CPL son del periodo elegido

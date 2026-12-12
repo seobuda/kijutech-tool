@@ -7,7 +7,7 @@
 // coge» (llamadas), 14 «lanzamiento que no arranca» (lanzamiento) y, dentro de los que ya existían, 6 «cierre del cliente
 // sin pausar» (pausado_aportaba), 3 «formulario caído» (landing_caida) y 12 con la firma (a) del CRM (medicion_rota).
 //
-// MED-00: sin CRM con datos al día, lo que depende de él dice «no comprobado», nunca «bien» ni «roto».
+// MED-00: sin CRM con datos al día, lo que depende de él dice «sin comprobar», nunca «bien» ni «roto».
 import { addDays, daysBetween } from '@/lib/ads/rules';
 import {
   campaignActiveOn,

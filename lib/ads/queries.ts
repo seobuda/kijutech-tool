@@ -511,7 +511,7 @@ export function parseBiddingStatus(rows: ApiRow[]): Map<string, string | null> {
 /**
  * Une a las campañas lo que dieron las consultas aisladas. Si una falló (`null` + su error), se usa lo último guardado de
  * esa campaña (`previous`; nada si es nueva) y, si fueron las fechas, cada campaña lleva `datesError` con el error literal:
- * la regla de lanzamiento queda «no comprobada» en vez de afirmar nada con fechas viejas o ausentes.
+ * la regla de lanzamiento queda «sin comprobar» en vez de afirmar nada con fechas viejas o ausentes.
  */
 export function mergeCampaignExtras(
   campaigns: CampaignInfo[],

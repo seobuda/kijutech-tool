@@ -5,7 +5,7 @@
 //  - «mensaje al cliente»: lo que sale hacia el cliente (siempre lo aprueba y lo envía una persona);
 //  - «tarea»: la tarea de ClickUp para el equipo; «tarea propuesta»: la que propone la herramienta y espera aprobación
 //    (ya no «encargo» ni «propuesta» a secas);
-//  - las dos carencias: «sin datos» (no hay datos: pocas conversiones, nada descargado aún) y «no comprobado» (no se
+//  - las dos carencias: «sin datos» (no hay datos: pocas conversiones, nada descargado aún) y «sin comprobar» (no se
 //    pudo mirar: una fuente caída, una regla que no se evaluó). Un cero de verdad es un 0, nunca una de estas dos.
 // Sin importaciones ni servidor: lo usan las pantallas (también de cliente), los textos y las pruebas. Las CLAVES que se
 // guardan o se envían al servidor no cambian: aquí solo están los textos.
@@ -24,7 +24,7 @@ export const WORD = {
   task: 'tarea',
   proposedTask: 'tarea propuesta',
   noData: 'sin datos',
-  unchecked: 'no comprobado',
+  unchecked: 'sin comprobar',
   account: 'cuenta'
 } as const;
 
@@ -36,7 +36,7 @@ export const GLOSSARY: { term: string; meaning: string }[] = [
   { term: 'Tarea', meaning: 'Una tarea en ClickUp para el equipo, en la lista del cliente, con el hallazgo dentro.' },
   { term: 'Tarea propuesta', meaning: 'Una tarea que la herramienta propone y espera a que la apruebe quien lleva las operaciones o un administrador.' },
   { term: 'Sin datos', meaning: 'No hay datos con los que decir nada (pocas conversiones, nada descargado todavía). No es un cero.' },
-  { term: 'No comprobado', meaning: 'No se pudo mirar (una descarga falló, una regla no se evaluó). No significa «todo bien».' },
+  { term: 'Sin comprobar', meaning: 'No se pudo mirar (una descarga falló, una regla no se evaluó). No significa «todo bien».' },
   { term: 'Avisos apagados (modo sombra)', meaning: 'Los hallazgos se ven en Hoy, pero no se avisa a nadie por Telegram hasta que un administrador encienda los avisos.' },
   { term: 'Diagnóstico de caídas: en pruebas', meaning: 'El porqué de una caída de leads se calcula y se puntúa aquí antes de usarlo en los avisos.' },
   { term: 'Vencido', meaning: 'Algo que se dio por arreglado, se pospuso o se esperaba del cliente, y la fecha ya pasó sin que desaparezca.' }
@@ -45,7 +45,7 @@ export const GLOSSARY: { term: string; meaning: string }[] = [
 // --- Las dos carencias ------------------------------------------------------------------------------------------------
 
 export const NO_DATA = 'sin datos';
-export const UNCHECKED = 'no comprobado';
+export const UNCHECKED = 'sin comprobar';
 
 /** Ayuda corta de los tres estados de salud (Hoy y Cartera la dicen igual; tanda 2 del recorte, 12 dic 2026). */
 export const HEALTH_HELP = 'Mal: pierde dinero o no mide. Sin comprobar: faltan datos al día. Vigilar: algo por decidir, ritmo fuera de banda o revisión vencida.';
@@ -55,7 +55,7 @@ export const MEASUREMENT_LABEL: Record<'sana' | 'rota' | 'sin_datos' | 'no_compr
   sana: { label: 'sana', tone: 'success', why: 'Las conversiones cuentan lo que deben.' },
   rota: { label: 'rota', tone: 'danger', why: 'Las conversiones han dejado de contar o cuentan de más: mira el hallazgo de la cuenta.' },
   sin_datos: { label: NO_DATA, tone: 'neutral', why: 'Pocas conversiones para afirmar si la medición está bien o mal.' },
-  no_comprobado: { label: UNCHECKED, tone: 'warning', why: 'No se pudo mirar: faltan los datos de la cuenta al día.' },
+  no_comprobado: { label: UNCHECKED, tone: 'neutral', why: 'No se pudo mirar: faltan los datos de la cuenta al día.' },
   sin_evaluar: { label: UNCHECKED, tone: 'neutral', why: 'Las reglas aún no se han evaluado en esta cuenta.' }
 };
 
@@ -64,8 +64,8 @@ export const MEASUREMENT_TITLE: Record<'sana' | 'rota' | 'sin_datos' | 'no_compr
   sana: 'Sana',
   rota: 'Rota',
   sin_datos: 'Sin datos',
-  no_comprobado: 'No comprobada',
-  sin_evaluar: 'No comprobada'
+  no_comprobado: 'Sin comprobar',
+  sin_evaluar: 'Sin comprobar'
 };
 
 /** Salud de una fuente de datos (antes salía la clave en crudo: «caida»). */

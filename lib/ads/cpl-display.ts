@@ -4,8 +4,8 @@
 // El principio es el del motor: «cero» y «sin dato» no son lo mismo.
 //  - Con gasto y 0 conversiones en 30 días: «sin leads · 800 € gastados», en rojo, y es lo PEOR al ordenar por CPL.
 //  - Sin gasto ni conversiones: «sin datos» (no hay nada que medir).
-//  - Cuenta sin comprobar (fuentes caídas o días sin completar): un 0 no es un 0 → «—» y «no comprobado» a la vista.
-//    Si la cifra es mayor que 0, se enseña pero con «no comprobado» debajo (puede estar atrasada).
+//  - Cuenta sin comprobar (fuentes caídas o días sin completar): un 0 no es un 0 → «—» y «sin comprobar» a la vista.
+//    Si la cifra es mayor que 0, se enseña pero con «sin comprobar» debajo (puede estar atrasada).
 
 export type CplCell =
   | { kind: 'cpl'; value: number; ratio: number | null; unchecked: boolean }
@@ -40,18 +40,18 @@ export function cplSortValue(c: CplCell): number {
 export function cplText(c: CplCell, money: (v: number) => string): { text: string; tone: 'danger' | 'neutral' | 'muted'; note: string | null } {
   switch (c.kind) {
     case 'cpl':
-      return { text: money(c.value), tone: 'neutral', note: c.unchecked ? 'no comprobado' : null };
+      return { text: money(c.value), tone: 'neutral', note: c.unchecked ? 'sin comprobar' : null };
     case 'sin_leads':
       return { text: `sin leads · ${money(c.spent)} gastados`, tone: 'danger', note: null };
     case 'sin_datos':
       return { text: 'sin datos', tone: 'muted', note: null };
     case 'no_comprobado':
-      return { text: '—', tone: 'muted', note: c.spent > 0 ? `no comprobado · ${money(c.spent)} gastados` : 'no comprobado' };
+      return { text: '—', tone: 'muted', note: c.spent > 0 ? `sin comprobar · ${money(c.spent)} gastados` : 'sin comprobar' };
   }
 }
 
 /** Cifra de una cuenta que puede estar sin comprobar: un 0 sin comprobar es «—»; lo demás, con la nota si no se comprobó. */
 export function checkedCount(value: number, checked: boolean, fmt: (v: number) => string = String): { text: string; note: string | null } {
-  if (!checked && value === 0) return { text: '—', note: 'no comprobado' };
-  return { text: fmt(value), note: checked ? null : 'no comprobado' };
+  if (!checked && value === 0) return { text: '—', note: 'sin comprobar' };
+  return { text: fmt(value), note: checked ? null : 'sin comprobar' };
 }

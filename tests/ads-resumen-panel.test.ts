@@ -604,7 +604,7 @@ describe('Ads · panel de la cuenta · tarjetas', () => {
     const pending = rec({ state: 'sin_descargar' });
     expect(text(pending)).toContain('Aún no se han descargado las recomendaciones de Google de esta cuenta');
     expect(pending).not.toContain('role="img"');
-    // La descarga falló: «no comprobado», nunca un 0 % ni «sin pendientes».
+    // La descarga falló: «sin comprobar», nunca un 0 % ni «sin pendientes».
     const failed = rec({ state: 'no_comprobado', at: '2026-12-02T08:00:00.000Z' });
     expect(text(failed)).toContain('Sin comprobar: la descarga del 2 dic falló.');
     expect(text(failed)).not.toMatch(/\d+ % de nivel/);

@@ -336,7 +336,7 @@ const CASES: Case[] = [
   },
   {
     n: 27,
-    name: 'nuestra propia fuente se cae: «no comprobado», nunca «todo bien» ni «formulario roto»',
+    name: 'nuestra propia fuente se cae: «sin comprobar», nunca «todo bien» ni «formulario roto»',
     run: () => {
       const d = diagnose(build({ mod: (day) => (since(5)(day) ? { form: 0 } : {}), health: { metricas: 'caida', estructura: 'sana', cambios: 'sana' } }));
       return { d, detected: d.status === 'no_comprobado', explained: d.status === 'no_comprobado' && d.causes.length === 0 && !/formulario roto|todo bien\./i.test(d.lines.creo) && /no es «todo bien»/.test(d.lines.porQue) };

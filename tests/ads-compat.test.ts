@@ -1,7 +1,7 @@
 // Módulo Google Ads · mejora D2 (29 nov 2026; docs/ads/DISENO-TECNICO-ADS.md «Mejora D2»): un campo mal nombrado ya no
 // tumba la vigilancia.
 //  - puro: la consulta de campañas y la foto de estado sin campos dudosos, las consultas aisladas y su unión con lo
-//    guardado, la variante de respaldo de las fechas, la regla de lanzamiento «no comprobada» sin fechas, la lista de la
+//    guardado, la variante de respaldo de las fechas, la regla de lanzamiento «sin comprobar» sin fechas, la lista de la
 //    sonda (todas las consultas, LIMIT 1) y su resumen;
 //  - con la base de datos real (cuenta de prueba propia que se borra al terminar) y el simulador: la sonda al descubrir la
 //    primera cuenta, su rama de error (campo no reconocido del simulador), el cupo, y la fuente «estructura»/«métricas»
@@ -85,7 +85,7 @@ describe('ads D2: consultas sin campos dudosos y consultas aisladas (puro)', () 
     expect(isUnrecognizedFieldError(new Error('x'))).toBe(false);
   });
 
-  it('regla de lanzamiento: sin fechas leídas dice «no comprobado» con el error, nunca «todo bien»', () => {
+  it('regla de lanzamiento: sin fechas leídas dice «sin comprobar» con el error, nunca «todo bien»', () => {
     const TODAY = '2026-11-25';
     const SANA = Object.fromEntries(SOURCES.map((s) => [s, 'sana'])) as Record<AdsSource, SourceHealth>;
     const c = (over: Partial<CampaignIn> = {}): CampaignIn => ({ nativeId: '9', name: 'Nueva', status: 'ENABLED', servingStatus: 'SERVING', channelType: 'SEARCH', budgetNativeId: null, startDate: null, endDate: null, adSchedule: null, ...over });
@@ -207,7 +207,7 @@ describe('ads D2: con el simulador y la base de datos real (cuenta de prueba)', 
         expect(c.startDate).toBe(before.get(c.nativeId));
         expect((c.attrs as { datesError?: string }).datesError).toMatch(/UNRECOGNIZED_FIELD/);
       }
-      // La regla de lanzamiento lo ve (desde la base) y dice «no comprobado».
+      // La regla de lanzamiento lo ve (desde la base) y dice «sin comprobar».
       const raw = await loadAccountRaw(acc.id, addDays(pacificDay(), -30), addDays(pacificDay(), -1), new Date(Date.now() - 86_400_000));
       expect(raw.campaigns.some((c) => c.datesError)).toBe(true);
 

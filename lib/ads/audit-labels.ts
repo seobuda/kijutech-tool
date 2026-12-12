@@ -86,8 +86,8 @@ export const AUDIT_RESPONSE_LABEL: Record<AuditResponse, string> = {
 /** Respuestas que piden motivo (son una «no-acción» registrada, APR-01). */
 export const AUDIT_RESPONSE_NEEDS_REASON: AuditResponse[] = ['cliente_lo_quiere', 'no_aplica'];
 
-/** 5C: «mal» se dice «a corregir» (lo mismo que en Cartera); la carencia, «no comprobado» como en todo el módulo. */
-export const AUDIT_STATUS_LABEL: Record<AuditStatus, string> = { bien: 'bien', mal: 'a corregir', no_comprobado: 'no comprobado' };
+/** 5C: «mal» se dice «a corregir» (lo mismo que en Cartera); la carencia, «sin comprobar» como en todo el módulo. */
+export const AUDIT_STATUS_LABEL: Record<AuditStatus, string> = { bien: 'bien', mal: 'a corregir', no_comprobado: 'sin comprobar' };
 
 /** U18: nombre de cada grupo de datos de la auditoría (antes salía la clave: «ubicacion_usuario»). */
 export const AUDIT_DATA_LABEL: Record<string, string> = {

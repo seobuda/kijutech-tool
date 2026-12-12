@@ -3,7 +3,7 @@
 // vista, junto a «En pocas palabras». Antes era el plegado «Reglas» al final de la página.
 //  - Un donut con el reparto: con problema (rojo), sin comprobar (gris) y bien (verde). El color nunca va solo: cada
 //    tramo tiene su cifra y su palabra en la leyenda.
-//  - La lista, por gravedad: primero los problemas, luego lo no comprobado, luego lo que va bien. A la vista, las 3
+//  - La lista, por gravedad: primero los problemas, luego lo que no se pudo comprobar, luego lo que va bien. A la vista, las 3
 //    primeras; el resto se despliega dentro de la tarjeta con su propio scroll (no alarga la página).
 // Presentación pura (sin consultas): recibe las reglas ya evaluadas de `accountDetail`.
 import { CircleAlert, CircleCheck, CircleDashed, ShieldCheck } from 'lucide-react';

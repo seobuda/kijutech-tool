@@ -81,7 +81,7 @@ describe('U6: Hoy en treinta segundos', () => {
     expect(todayHeadline(todayCounts(view({ overdue: 1 }), 0), { checked: 25, total: 25, evaluated: true, mine: true }).text).toMatch(/Empieza por lo vencido \(1\)/);
     expect(todayHeadline(todayCounts(view({ decisions: 1 }), 0)).text).toBe('Nada urgente.'); // tanda 2: sin relleno
   });
-  it('B2: con reglas «no comprobado» en alguna cuenta, no dice «todas las cuentas comprobadas»', () => {
+  it('B2: con reglas «sin comprobar» en alguna cuenta, no dice «todas las cuentas comprobadas»', () => {
     const empty = todayCounts(view({}), 0);
     const two = todayHeadline(empty, { checked: 25, total: 25, evaluated: true, blindRules: 2 });
     expect(two.text).not.toMatch(/todas las cuentas comprobadas/);
