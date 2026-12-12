@@ -62,7 +62,7 @@ Preguntas nuevas: una sola palabra («sin comprobar») en todo el módulo, inclu
 ## Preguntas para Enric
 
 1. Resumen: ¿se retiran «Ideas rápidas», «Cambios en la cuenta», «Redes» y el bloque «Campañas» del final (repetido), y
-   suben los hallazgos encima del panel?
+   suben los hallazgos encima del panel? **Enric, 12 dic: se quedan de momento.**
 2. Hoy: con filas de una línea, la lista de la izquierda y la de la derecha dicen lo mismo. ¿Una sola lista (recomendado),
    solo el hallazgo elegido a la derecha, o las dos?
 3. Hoy: ¿la franja de cuatro tarjetas (~300 px) adelgaza a una tira de una línea? Revierte parte del pedido del 4 dic.

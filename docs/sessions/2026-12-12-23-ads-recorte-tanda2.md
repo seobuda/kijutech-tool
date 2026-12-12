@@ -72,6 +72,7 @@ Ninguna.
 - `helpWords` del trinquete cuenta de menos (no cuenta palabras de una letra y no usa el periodo más largo).
 - Recuento de prosa pintada por vista en `tests/ads-ux-vistas.test.ts`: falta calibrar la línea base ejecutando las pruebas.
 - Revisión visual en navegador (`revision-visual`) sin hacer: el entorno local estaba parado.
-- Preguntas para Enric: bloques del Resumen («Ideas rápidas», «Cambios en la cuenta», «Dispositivos» y «Redes», «Campañas» del
-  final); una sola palabra «sin comprobar» en todo el módulo; tira de 8 cifras en 4 + 4.
+- **Decisión de Enric (12 dic):** los bloques del Resumen («Ideas rápidas», «Cambios en la cuenta», «Dispositivos» y
+  «Redes», «Campañas» del final) **se quedan de momento**.
+- Preguntas para Enric: una sola palabra «sin comprobar» en todo el módulo; tira de 8 cifras en 4 + 4.
 - Mapa Visual: sin procesos nuevos (solo presentación); `node scripts/check-architecture-map.js` pasó («Mapa Visual OK»).
