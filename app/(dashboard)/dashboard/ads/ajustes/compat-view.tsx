@@ -125,7 +125,7 @@ export function CompatView({ compat, accounts, simulated }: { compat: CompatStat
             )}
             {criticalFailed.length > 0 && (
               <span className="block text-destructive">
-                {criticalFailed.length} consulta(s) de la descarga diaria fallan: su fuente queda sin datos y sus reglas dicen «no comprobado» hasta corregir el campo.
+                {criticalFailed.length} consulta(s) de la descarga diaria fallan: su fuente queda sin datos y sus reglas dicen «sin comprobar» hasta corregir el campo.
               </span>
             )}
           </div>

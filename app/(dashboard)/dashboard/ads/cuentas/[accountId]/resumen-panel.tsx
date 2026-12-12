@@ -149,9 +149,9 @@ export function KeywordsCard({ k, accountId, currency, per }: { k: PanelKeywords
       {!k ? (
         <Unavailable />
       ) : k.state === 'sin_descargar' ? (
-        <Empty>Aún no se han descargado las palabras clave de esta cuenta: llegan con la descarga diaria del detalle.</Empty>
+        <Empty>Aún no se han descargado las palabras clave.</Empty>
       ) : k.state === 'solo_pmax' ? (
-        <Empty>Esta cuenta no tiene campañas de Búsqueda, así que no hay palabras clave que enseñar.</Empty>
+        <Empty>Esta cuenta no tiene campañas de Búsqueda.</Empty>
       ) : !top || top.items.length === 0 ? (
         <Empty>
           Ninguna palabra clave ha gastado en {pw.last}.{coverageNote(k, pw.all) ? ` ${coverageNote(k, pw.all)}` : ''}
@@ -297,14 +297,14 @@ export function WhyMiniCard({ w, accountId, currency, per }: { w: PanelWhy | nul
   return (
     <Panel
       title="¿Por qué han cambiado las conversiones?"
-      help="El resultado y, debajo, los factores que lo explican (demanda o impresiones, CTR y tasa de conversión). «Pesa» = su cambio supera el ruido normal; «dentro de lo normal» = no se puede afirmar que haya cambiado."
+      help="El resultado y, debajo, los factores que lo explican (demanda o impresiones, CTR y tasa de conversión). «Pesa» = su cambio supera el ruido normal; «normal» = no se puede afirmar que haya cambiado."
       footer={{ href: withPeriod(`/dashboard/ads/cuentas/${accountId}/porque?m=conversiones&p=30`, per?.q), label: 'Ver la explicación completa' }}
     >
       {!w ? (
         <Unavailable />
       ) : !result ? (
         <Empty>
-          {w.gap ? 'No se compara: hay días sin datos o en curso en alguno de los dos periodos.' : 'Aún no hay dos periodos completos de datos para explicar el cambio.'} Periodo: {w.periodLabel}.
+          {w.gap ? 'No se compara: hay días sin datos.' : 'Aún no hay dos periodos completos de datos.'} Periodo: {w.periodLabel}.
         </Empty>
       ) : (
         <>
@@ -321,7 +321,7 @@ export function WhyMiniCard({ w, accountId, currency, per }: { w: PanelWhy | nul
                 <span>{f.label}</span>
                 <span className="tabular-nums">
                   {f.change ?? 'sin dato'}{' '}
-                  <span className={cn('text-xs', f.significant ? 'font-semibold text-foreground' : 'text-muted-foreground')}>· {f.significant ? 'pesa' : 'dentro de lo normal'}</span>
+                  <span className={cn('text-xs', f.significant ? 'font-semibold text-foreground' : 'text-muted-foreground')}>· {f.significant ? 'pesa' : 'normal'}</span>
                 </span>
               </li>
             ))}
@@ -338,7 +338,7 @@ export function ChangesCard({ groups, accountId, per }: { groups: PanelChangeGro
   return (
     <Panel
       title="Cambios en la cuenta"
-      help={`Cuántos cambios recoge el historial de Google Ads en ${pw.last} (los haga la agencia, el cliente o Google) y de qué tipo son los más frecuentes. La línea de tiempo, con quién hizo cada uno, está en Revisión.`}
+      help={`Cuántos cambios recoge el historial de Google Ads en ${pw.last} (los haga la agencia, el cliente o Google) y de qué tipo son los más frecuentes.`}
       footer={{ href: resumenHref(accountId, 'revision', 'cambios'), label: 'Ver la línea de tiempo en Revisión' }}
     >
       {!s ? (
@@ -432,7 +432,7 @@ function SegmentCard({ which, s, accountId, currency, per }: { which: 'devices' 
       {!s ? (
         <Unavailable />
       ) : s.state !== 'ok' ? (
-        <Empty>Aún no se ha descargado el detalle por dispositivo y red de esta cuenta: llega con la descarga diaria.</Empty>
+        <Empty>Aún no se ha descargado el detalle por dispositivo y red.</Empty>
       ) : !split || split.cost.length === 0 ? (
         <Empty>Sin gasto ni impresiones por dispositivo y red en {pw.last}.</Empty>
       ) : (
@@ -463,7 +463,7 @@ export function PmaxChannelsCard({ x, accountId, currency, per, className }: { x
   if (x?.state === 'sin_pmax') {
     return (
       <p className={cn('text-xs text-muted-foreground', className)} data-tarjeta="canales-pmax">
-        Canales de Máximo rendimiento: esta cuenta no tiene campañas de Máximo rendimiento, así que no hay reparto que enseñar.
+        Sin campañas de Máximo rendimiento.
       </p>
     );
   }
@@ -475,14 +475,14 @@ export function PmaxChannelsCard({ x, accountId, currency, per, className }: { x
   return (
     <Panel
       title="Canales de Máximo rendimiento"
-      help={`Cómo se reparten el gasto, las impresiones y las conversiones de las campañas de Máximo rendimiento entre la búsqueda de Google, sus socios, Display y YouTube en ${pw.last}. Si un canal se lleva mucho gasto y pocas conversiones, es donde mirar. Cuando Google no separa las redes («varias redes»), se dice y no se pinta ningún reparto; una red que la herramienta aún no reconoce se enseña aparte, con su código, sin sumarla a ninguna otra.`}
+      help={`Reparto de gasto, impresiones y conversiones de Máximo rendimiento por red en ${pw.last}. Si Google no separa las redes, no se pinta reparto.`}
       footer={{ href: withPeriod(perfHref(accountId, 'dispositivos', 30), per?.q), label: 'Ver «Dispositivos y redes» en Rendimiento' }}
       className={className}
     >
       {!x ? (
         <Unavailable />
       ) : x.state !== 'ok' ? (
-        <Empty>Aún no se ha descargado el reparto por redes de las campañas de Máximo rendimiento: llega con la descarga diaria del detalle.</Empty>
+        <Empty>Aún no se ha descargado el reparto por redes de Máximo rendimiento.</Empty>
       ) : !c || c.kind === 'vacio' ? (
         <Empty>
           {x.campaigns === 1 ? 'La campaña de Máximo rendimiento no tiene' : `Las ${num(x.campaigns, 0)} campañas de Máximo rendimiento no tienen`} gasto ni impresiones en {pw.last}.
@@ -490,7 +490,7 @@ export function PmaxChannelsCard({ x, accountId, currency, per, className }: { x
       ) : c.kind === 'mixto' ? (
         <>
           <p className="text-sm">
-            Google no separa las redes de Máximo rendimiento en esta cuenta: da {c.mixedPct >= 100 ? `${c.byCost ? 'todo el gasto' : 'todas las impresiones'}` : `el ${c.mixedPct} % ${c.byCost ? 'del gasto' : 'de las impresiones'}`} como «varias redes». No se pinta un reparto que no existe.
+            Google da {c.mixedPct >= 100 ? `${c.byCost ? 'todo el gasto' : 'todas las impresiones'}` : `el ${c.mixedPct} % ${c.byCost ? 'del gasto' : 'de las impresiones'}`} como «varias redes»: sin reparto.
           </p>
           <Note>
             En {pw.last}: {totalsLine(c.totals)} en {plural(x.campaigns, 'campaña')} de Máximo rendimiento.
@@ -519,7 +519,7 @@ export function PmaxChannelsCard({ x, accountId, currency, per, className }: { x
                   <span>Conversiones</span>
                   <span className="tabular-nums">{formatMetric('decimal', c.totals.conversions)}</span>
                 </p>
-                {withConv ? <StackedBar parts={of('conversions')} colors={colors} label="Reparto de las conversiones de Máximo rendimiento" /> : <p className="text-xs text-muted-foreground">Sin conversiones en el periodo: no hay reparto que enseñar.</p>}
+                {withConv ? <StackedBar parts={of('conversions')} colors={colors} label="Reparto de las conversiones de Máximo rendimiento" /> : <p className="text-xs text-muted-foreground">Sin conversiones en el periodo.</p>}
               </div>
             </div>
             <table className="w-full self-start text-sm">
@@ -548,12 +548,15 @@ export function PmaxChannelsCard({ x, accountId, currency, per, className }: { x
           </div>
           {c.unknown.length > 0 && (
             <Note>
-              Redes que la herramienta aún no reconoce (no se cuentan como Display ni como Búsqueda): {c.unknown.map((u) => `${u.network} ${money(u.cost, currency)} y ${formatMetric('decimal', u.conversions)} conversiones`).join('; ')}.
+              {/* Ningún código de Google en crudo (tanda 2): se suman como «Otras redes»; el código queda en data-red. */}
+              <span data-red={c.unknown.map((u) => u.network).join(',')}>
+                Otras redes: {money(c.unknown.reduce((s, u) => s + u.cost, 0), currency)} · {formatMetric('decimal', c.unknown.reduce((s, u) => s + u.conversions, 0))} conv.
+              </span>
             </Note>
           )}
           {c.mixedPct !== null && (
             <Note>
-              Google da el {c.mixedPct} % {c.byCost ? 'del gasto' : 'de las impresiones'} como «varias redes», sin separar: esa parte no se puede repartir.
+              {c.mixedPct} % {c.byCost ? 'del gasto' : 'de las impresiones'} en «varias redes», sin repartir.
             </Note>
           )}
           <Note>
@@ -579,7 +582,7 @@ export function AuditPanel({ a, accountId }: { a: PanelAudit | null; accountId: 
   return (
     <Panel
       title="Auditoría"
-      help="El resultado de la auditoría de higiene vigente: cuántos controles están bien, cuántos hay que corregir y cuáles no se han podido comprobar. No se resume en una nota única: «sin comprobar» no es «bien»."
+      help="Controles de la auditoría de higiene vigente: bien, a corregir, por confirmar y sin comprobar."
       footer={{ href: resumenHref(accountId, 'revision', 'dinero'), label: 'Ver la auditoría en Revisión' }}
     >
       {!a ? (
@@ -607,7 +610,7 @@ export function AuditPanel({ a, accountId }: { a: PanelAudit | null; accountId: 
           {c.regressed > 0 && <p className="mt-2 text-xs font-medium text-destructive">{c.regressed === 1 ? '1 punto ya corregido ha reaparecido.' : `${num(c.regressed, 0)} puntos ya corregidos han reaparecido.`}</p>}
           {a.top.length > 0 && (
             <>
-              <p className="mt-3 text-xs font-medium text-muted-foreground">Lo primero que hay que mirar</p>
+              <p className="mt-3 text-xs font-medium text-muted-foreground">A corregir primero</p>
               <ul className="mt-1 space-y-1.5 text-sm">
                 {a.top.map((i) => (
                   <li key={i.id} className="leading-snug">
@@ -632,16 +635,16 @@ export function RecommendationsPanel({ r, accountId, now }: { r: PanelRecommenda
   return (
     <Panel
       title="Recomendaciones de Google"
-      help="El «nivel de optimización» es de Google y mide cuánto se siguen sus recomendaciones, no si la cuenta va bien: sube también aplicando cosas que solo aumentan el gasto. Debajo, las recomendaciones pendientes cribadas como en la auditoría: higiene útil (recursos que faltan, conflictos, seguimiento: se aplican a mano), las que sirven sobre todo al gasto (se descartan con motivo) y otras, para mirar. Es la última foto semanal de la auditoría: no cambia con el periodo elegido arriba."
+      help="El nivel de optimización de Google mide cuánto se siguen sus recomendaciones, no el rendimiento. Debajo, las pendientes cribadas: higiene (aplicar a mano), gasto (descartar con motivo) y otras. Foto semanal."
       footer={{ href: resumenHref(accountId, 'revision', 'dinero'), label: 'Ver el cribado en la auditoría' }}
     >
       {!r ? (
         <Unavailable />
       ) : r.state === 'sin_descargar' ? (
-        <Empty>Aún no se han descargado las recomendaciones de Google de esta cuenta: llegan con la auditoría, que se lanza desde la vista Revisión.</Empty>
+        <Empty>Aún no se han descargado las recomendaciones de Google de esta cuenta.</Empty>
       ) : r.state === 'no_comprobado' ? (
         <Empty>
-          No comprobado: la última descarga de las recomendaciones de Google ({day(r.at)}) falló, así que no se enseña ningún porcentaje ni ninguna lista. Se vuelve a pedir con la siguiente pasada de la auditoría.
+          Sin comprobar: la descarga del {day(r.at)} falló. Se reintenta con la próxima auditoría.
         </Empty>
       ) : !c ? null : (
         <>
@@ -653,7 +656,7 @@ export function RecommendationsPanel({ r, accountId, now }: { r: PanelRecommenda
               <Bar pct={c.scorePct} label={`Nivel de optimización de Google: ${c.scorePct} %`} className="mt-2" />
             </>
           ) : (
-            <p className="text-sm text-muted-foreground">Google no da nivel de optimización para esta cuenta (sin dato, no un 0 %).</p>
+            <p className="text-sm text-muted-foreground">Sin nivel de optimización de Google.</p>
           )}
           {c.total === 0 ? (
             <p className="mt-3 text-sm">Sin recomendaciones pendientes.</p>
@@ -713,22 +716,22 @@ export function QualityPanel({ q, accountId }: { q: PanelQuality | null; account
   return (
     <Panel
       title="Nivel de calidad"
-      help="La nota de 1 a 10 que Google da a cada palabra clave, en media ponderada por impresiones, y sus tres componentes: CTR esperado, relevancia del anuncio y experiencia en la página. Es un diagnóstico (dónde mirar), no un objetivo. Tramos de Google: 1 a 3 pobre, 4 a 6 normal, 7 a 10 bueno."
+      help="Media ponderada por impresiones. Tramos: 1-3 pobre, 4-6 normal, 7-10 bueno."
       footer={{ href: perfHref(accountId, 'palabras', 30), label: 'Ver la nota de cada palabra' }}
     >
       {!q ? (
         <Unavailable />
       ) : !c ? (
-        <Empty>Aún no hay ninguna foto del nivel de calidad de esta cuenta: se guarda con la descarga diaria.</Empty>
+        <Empty>Aún no hay ninguna foto del nivel de calidad.</Empty>
       ) : c.avg === null ? (
-        <Empty>La foto del {day(q.day)} tiene {plural(c.total, 'palabra', 'palabras')} y ninguna tiene nota de Google (es normal con pocas impresiones).</Empty>
+        <Empty>Foto del {day(q.day)}: {plural(c.total, 'palabra', 'palabras')}, ninguna con nota de Google.</Empty>
       ) : (
         <>
           <p className="text-2xl font-semibold leading-tight tabular-nums tracking-tight">
             <span className={TONE_TEXT[tone]}>{formatMetric('qs', c.avg)}</span> <span className="text-sm font-medium text-muted-foreground">de 10 · {QS_WORD[tone]}</span>
           </p>
           <p className="text-xs text-muted-foreground">
-            media {c.byImpressions ? 'ponderada por impresiones' : 'por palabra (sin impresiones en la foto)'} · {c.withQs} de {plural(c.total, 'palabra', 'palabras')} con nota · foto del {day(q.day)}
+            {c.byImpressions ? '' : 'media por palabra · '}{c.withQs} de {plural(c.total, 'palabra', 'palabras')} con nota · foto del {day(q.day)}
           </p>
           <div className="mt-3">
             <StackedBar parts={c.bands.map((b) => ({ label: `nota ${b.label}`, pct: b.pct }))} colors={QS_BAND_BG} label={`Reparto por tramos${c.byImpressions ? ' (por impresiones)' : ''}`} />
@@ -775,20 +778,20 @@ const shortUrl = (u: string) => u.replace(/^https?:\/\//i, '').replace(/\/$/, ''
 
 export function LandingPanel({ rows, accountId, currency, now }: { rows: PanelLanding[] | null; accountId: string; currency: string | null; /** Momento de la carga (ISO). */ now: string }) {
   const c = rows ? landingCard(rows, now) : null;
-  const last = c?.lastCheckedAt ? `Última comprobación: ${when(c.lastCheckedAt, new Date(now))}${c.stale ? ' (hace más de 24 h: puede no ser el estado de ahora)' : ''}.` : null;
+  const last = c?.lastCheckedAt ? `Última comprobación: ${when(c.lastCheckedAt, new Date(now))}${c.stale ? ' · antigua' : ''}` : null;
   return (
     <Panel
       title="Páginas de destino"
-      help="Las páginas a las que llevan los anuncios con gasto en los últimos 7 días. La herramienta las abre sola en horario de servicio: «con problema» = no responde en dos comprobaciones seguidas, o carga pero ha perdido el formulario. Una que falló una sola vez aún no es problema, pero tampoco está «bien». Las que bloquean a los robots no se pueden comprobar, y eso no es «bien»."
+      help="Páginas con gasto en 7 días, comprobadas en horario de servicio. Con problema: no responde dos veces seguidas o ha perdido el formulario. Las que bloquean robots quedan sin comprobar."
       footer={{ href: resumenHref(accountId, 'estado', 'reglas'), label: 'Ver la vigilancia de la cuenta' }}
     >
       {!c ? (
         <Unavailable />
       ) : c.watched === 0 ? (
-        <Empty>Aún no hay páginas de destino con gasto que vigilar en esta cuenta.</Empty>
+        <Empty>Aún no hay páginas de destino con gasto.</Empty>
       ) : c.checked === 0 ? (
         <Empty>
-          {c.pending > 0 ? `${plural(c.pending, 'página')} con gasto, aún sin comprobar: se comprueban solas en horario de servicio.` : `Ninguna de las ${plural(c.watched, 'página')} con gasto se ha podido comprobar (bloquean a los robots).`}
+          {c.pending > 0 ? `${plural(c.pending, 'página')} con gasto, aún sin comprobar.` : `Ninguna de las ${plural(c.watched, 'página')} con gasto se ha podido comprobar (bloquean a los robots).`}
           {last ? ` ${last}` : ''}
         </Empty>
       ) : (
@@ -812,7 +815,7 @@ export function LandingPanel({ rows, accountId, currency, now }: { rows: PanelLa
             </ul>
           ) : c.toConfirm > 0 ? (
             <p className="mt-2 text-sm">
-              {c.ok === 1 ? '1 responde bien' : `${num(c.ok, 0)} responden bien`}, {c.toConfirm === 1 ? '1 falló una vez' : `${num(c.toConfirm, 0)} fallaron una vez`} (se confirma en la siguiente comprobación).
+              {c.ok === 1 ? '1 responde bien' : `${num(c.ok, 0)} responden bien`}, {c.toConfirm === 1 ? '1 falló una vez' : `${num(c.toConfirm, 0)} fallaron una vez`} (por confirmar)
             </p>
           ) : c.stale ? (
             <p className="mt-2 text-sm">Todas las comprobadas respondían bien en la última comprobación.</p>
@@ -821,15 +824,14 @@ export function LandingPanel({ rows, accountId, currency, now }: { rows: PanelLa
           )}
           <Note>
             {[
-              c.problems.length > PANEL_LANDING_ROWS ? `Y ${num(c.problems.length - PANEL_LANDING_ROWS, 0)} más con problema` : null,
-              c.problems.length > 0 && c.toConfirm > 0 ? `${num(c.toConfirm, 0)} ${c.toConfirm === 1 ? 'falló' : 'fallaron'} una vez (se confirma en la siguiente comprobación)` : null,
-              c.unverifiable > 0 ? `${num(c.unverifiable, 0)} no se ${c.unverifiable === 1 ? 'puede' : 'pueden'} comprobar (bloquean a los robots)` : null,
-              c.pending > 0 ? `${num(c.pending, 0)} aún sin comprobar` : null
+              c.problems.length > PANEL_LANDING_ROWS ? `+${num(c.problems.length - PANEL_LANDING_ROWS, 0)} con problema` : null,
+              c.problems.length > 0 && c.toConfirm > 0 ? `${num(c.toConfirm, 0)} por confirmar` : null,
+              c.unverifiable > 0 ? `${num(c.unverifiable, 0)} ${c.unverifiable === 1 ? 'bloquea' : 'bloquean'} robots` : null,
+              c.pending > 0 ? `${num(c.pending, 0)} sin comprobar` : null,
+              last
             ]
               .filter(Boolean)
-              .map((x) => `${x}. `)
-              .join('')}
-            {last}
+              .join(' · ')}
           </Note>
         </>
       )}
@@ -878,7 +880,7 @@ export function IdeasPanel({ k, q, accountId, currency, per }: { k: PanelKeyword
 export function ResumenPanel({ d, p }: { d: AccountDetail; p: ResumenPanelData | null }) {
   const id = d.account.id;
   const cur = p?.currency ?? d.row?.currency ?? d.account.currency;
-  if (!p) return <p className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">No se ha podido cargar el panel de la cuenta. El resto de la ficha sigue abajo.</p>;
+  if (!p) return <p className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">No se ha podido cargar el panel de la cuenta. Recarga la página.</p>;
   const per = p.period ?? null;
   const fresh = freshnessLine(p);
   return (

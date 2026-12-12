@@ -70,7 +70,7 @@ todas» (`detalle=1`) viajan con las pestañas de vista. **Sin validar en navega
 | Hoy | `espera` | ¿Qué está parado esperando a otros o a que se confirme? | Esperando a terceros · En seguimiento |
 | Hoy | `actividad` | ¿Qué ha pasado en las cuentas sin que yo lo pidiera? | Últimos cambios · Diagnóstico de caídas |
 | Hoy | `tecnico` (solo admin) | ¿Están funcionando nuestras descargas? | Cifras de la descarga · Cuentas sin vigilar |
-| Cuenta · Resumen | `estado` (por defecto) | ¿Cómo está esta cuenta y qué tengo que hacer en ella ahora? | Cifras y acuerdo · Hallazgos abiertos · Campañas · Reglas (plegado) |
+| Cuenta · Resumen | `estado` (por defecto) | ¿Cómo está esta cuenta y qué tengo que hacer en ella ahora? | Vigilancia de la cuenta (arriba) · Cifras y acuerdo · Hallazgos abiertos (en filas) · Campañas |
 | Cuenta · Resumen | `revision` | Hoy toca la revisión: ¿qué repaso, en orden, y cómo la cierro? | 1-3 · 4 · 5 · 6 «Después del clic» · 6 y 7 (excepción escrita) |
 | Cuenta · Términos | `lote` (por defecto) | ¿Qué búsquedas excluyo esta semana y cómo llegan a Google Ads? | Propuestas por motivo · Lista para pegar · Aplicar en Google Ads · Sin propuesta |
 | Cuenta · Términos | `explorar` | ¿Qué patrones hay en las búsquedas que la regla no propone? | Fragmentos (+ enlace a Rendimiento → Términos de búsqueda) |

@@ -1,6 +1,6 @@
 // Google Ads · mejoras de UX P0 de la revisión del 29 nov (docs/ads/REVISION-FABLE-29NOV.md §3.1):
 //  - U1: `parseEsNumber` (punto de millar y coma decimal), el eco «= 1.500,00 €» y la vuelta al campo sin releer mal;
-//  - U4: celda de CPL («sin leads · 800 € gastados», «sin datos», «no comprobado») y su orden (lo peor primero);
+//  - U4: celda de CPL («sin leads · 800 € gastados», «sin datos», «sin comprobar») y su orden (lo peor primero);
 //  - U3: reabrir / deshacer una respuesta (regla pura y, con la base de datos real, ciclo completo con rastro que la
 //    evaluación conserva). Cuenta de prueba propia que se borra al terminar.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -49,7 +49,7 @@ describe('U1: parseEsNumber', () => {
   });
 });
 
-describe('U4: CPL con gasto y sin leads, sin datos y no comprobado', () => {
+describe('U4: CPL con gasto y sin leads, sin datos y sin comprobar', () => {
   const eur = (v: number) => `${formatEs(v, 0, 2)} €`;
   const row = (p: Partial<Parameters<typeof cplCell>[0]>) => ({ checked: true, cpl30: null, cost30: 0, conv30: 0, target: null, ...p });
   it('estados', () => {
@@ -62,10 +62,10 @@ describe('U4: CPL con gasto y sin leads, sin datos y no comprobado', () => {
   it('textos', () => {
     expect(cplText(cplCell(row({ cost30: 800 })), eur)).toEqual({ text: 'sin leads · 800 € gastados', tone: 'danger', note: null });
     expect(cplText(cplCell(row({})), eur).text).toBe('sin datos');
-    expect(cplText(cplCell(row({ checked: false })), eur)).toEqual({ text: '—', tone: 'muted', note: 'no comprobado' });
-    expect(cplText(cplCell(row({ checked: false, cpl30: 30, conv30: 2, cost30: 60 })), eur).note).toBe('no comprobado');
+    expect(cplText(cplCell(row({ checked: false })), eur)).toEqual({ text: '—', tone: 'muted', note: 'sin comprobar' });
+    expect(cplText(cplCell(row({ checked: false, cpl30: 30, conv30: 2, cost30: 60 })), eur).note).toBe('sin comprobar');
   });
-  it('gastar sin leads es lo peor al ordenar; sin datos y no comprobado, al final', () => {
+  it('gastar sin leads es lo peor al ordenar; sin datos y sin comprobar, al final', () => {
     const rows = {
       sinLeads: cplSortValue(cplCell(row({ cost30: 800 }))),
       sinLeadsPoco: cplSortValue(cplCell(row({ cost30: 50 }))),
@@ -78,8 +78,8 @@ describe('U4: CPL con gasto y sin leads, sin datos y no comprobado', () => {
     expect(order).toEqual(['sinLeads', 'sinLeadsPoco', 'caro', 'bien', 'noComprobado', 'sinDatos']);
   });
   it('cifras de una cuenta sin comprobar', () => {
-    expect(checkedCount(0, false)).toEqual({ text: '—', note: 'no comprobado' });
-    expect(checkedCount(3, false)).toEqual({ text: '3', note: 'no comprobado' });
+    expect(checkedCount(0, false)).toEqual({ text: '—', note: 'sin comprobar' });
+    expect(checkedCount(3, false)).toEqual({ text: '3', note: 'sin comprobar' });
     expect(checkedCount(0, true)).toEqual({ text: '0', note: null });
   });
 });

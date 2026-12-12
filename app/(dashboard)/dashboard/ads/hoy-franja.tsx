@@ -13,8 +13,8 @@ import { CalendarRange, CircleCheck, DatabaseZap, HeartPulse, Inbox, ListTodo, T
 import { cn } from '@/lib/utils';
 import type { TodayView } from '@/lib/ads/views';
 import type { CoverageSummary } from '@/lib/ads/health';
-import { coverageLine, type TodayBand } from '@/lib/ads/hoy-cartera';
-import { HEALTH_LABEL as HEALTH_WORD, ownSourcesDownText, SHADOW } from '@/lib/ads/glossary';
+import { coverageLine, evaluatedLine, type TodayBand } from '@/lib/ads/hoy-cartera';
+import { HEALTH_HELP, HEALTH_LABEL as HEALTH_WORD, ownSourcesDownText, SHADOW } from '@/lib/ads/glossary';
 import { dayRange } from '@/lib/ads/format';
 import { METRICS } from '@/lib/ads/metric-rules';
 import { hoyHref } from '@/lib/ads/vistas';
@@ -53,10 +53,12 @@ export function HoyFranja({ headline, hacer, bands, view, coverage, hasAccounts,
   const unchecked = coverage.accounts.filter((a) => !a.checked);
   const blind = unchecked.length > 0 || view.unchecked.lines.length > 0;
   // El detalle de la cobertura de siempre (qué cuentas no, qué reglas no y «después del clic»).
-  const coverageDetails = (
+  // Con las tarjetas a la vista, «N de M cuentas comprobadas» ya es la cifra grande: el resumen no la repite.
+  const coverageDetails = (full: boolean) => (
     <details className="text-xs text-muted-foreground">
-      <summary className={`cursor-pointer ${blind ? 'font-medium text-warning-strong' : ''}`}>
-        {coverageLine(coverage, view.evaluatedAt)}
+      {/* Naranja solo si falla una descarga nuestra; las reglas sin comprobar son un estado gris (auditoría UX, tanda 2). */}
+      <summary className={`cursor-pointer ${unchecked.length > 0 ? 'font-medium text-warning-strong' : ''}`}>
+        {full ? coverageLine(coverage, view.evaluatedAt) : evaluatedLine(view.evaluatedAt)}
         {blind ? ' · ver cuáles no' : ' · ver detalle'}
       </summary>
       <div className="mt-2 space-y-2">
@@ -116,38 +118,42 @@ export function HoyFranja({ headline, hacer, bands, view, coverage, hasAccounts,
             ) : null}
           </p>
         )}
-        {(technicalAccounts > 0 || showDiag || readOnly) && (
-          <p className="text-xs font-medium text-warning-strong">
-            Pendiente aparte:{' '}
-            {technicalAccounts > 0 && (
-              <>
-                {/* T6 (Fable, tanda 4): «fuente propia» es jerga nuestra; se dice en cuentas. */}
-                {ownSourcesDownText(technicalAccounts)}{' '}
-                {isAdmin ? (
-                  <Link className="underline" href={hoyHref('tecnico', { mio, detalle })}>
-                    Ver en Técnico
+        {(technicalAccounts > 0 || (showDiag && diag)) && (
+          <div className="flex flex-wrap items-baseline gap-x-2 text-xs font-medium text-warning-strong">
+            <span>Pendiente aparte:</span>
+            {/* Un asunto por elemento (tanda 2 del recorte): antes iban seguidos en un solo párrafo de ~40 palabras. */}
+            <ul className="flex flex-wrap gap-x-4 gap-y-1">
+              {technicalAccounts > 0 && (
+                <li>
+                  {/* T6 (Fable, tanda 4): «fuente propia» es jerga nuestra; se dice en cuentas. */}
+                  {ownSourcesDownText(technicalAccounts)}{' '}
+                  {isAdmin ? (
+                    <Link className="underline" href={hoyHref('tecnico', { mio, detalle })}>
+                      Ver en Técnico
+                    </Link>
+                  ) : (
+                    'Avisa a administración.'
+                  )}
+                </li>
+              )}
+              {showDiag && diag && (
+                <li>
+                  {diag.enabled ? SHADOW.diagnosisOn : SHADOW.diagnosisTesting} · {diagText(diag)}{' '}
+                  <Link className="underline" href="/dashboard/ads/hallazgos">
+                    {diag.pending ? 'Ir a puntuar' : 'Ver el diagnóstico'}
                   </Link>
-                ) : (
-                  'Avisa a administración.'
-                )}{' '}
-              </>
-            )}
-            {showDiag && diag && (
-              <>
-                {diag.enabled ? SHADOW.diagnosisOn : SHADOW.diagnosisTesting}: {diagText(diag)}{' '}
-                <Link className="underline" href="/dashboard/ads/hallazgos">
-                  {diag.pending ? 'Puntuar' : 'Ver el diagnóstico'}
-                </Link>{' '}
-              </>
-            )}
-            {readOnly && <span className="font-normal text-muted-foreground">Tienes acceso de lectura: para responder a los hallazgos hace falta permiso de edición.</span>}
-          </p>
+                </li>
+              )}
+            </ul>
+          </div>
         )}
+        {/* Solo lectura no es un pendiente: va aparte (auditoría UX, tanda 2). */}
+        {readOnly && <p className="text-xs text-muted-foreground">Solo lectura: no puedes responder hallazgos.</p>}
         {/* Sin cuentas no hay tarjetas: la frescura y la cobertura se quedan aquí, como siempre. */}
         {!hasAccounts && (
           <>
             <p className="text-xs text-muted-foreground">{view.freshness.text}.</p>
-            {coverageDetails}
+            {coverageDetails(true)}
           </>
         )}
       </div>
@@ -157,7 +163,7 @@ export function HoyFranja({ headline, hacer, bands, view, coverage, hasAccounts,
           <Panel
             title="Por hacer"
             icon={<ListTodo />}
-            help={`Lo que pide una respuesta hoy${mio ? ' (solo lo tuyo)' : ''}: lo urgente, lo vencido, lo que hay que decidir, las tareas por aprobar y los lotes de términos. Cada línea salta a su banda. Lo que espera a un tercero o está en seguimiento va en «En espera».`}
+            help={`${mio ? 'Solo lo tuyo. ' : ''}Urgente, vencido, por decidir, tareas por aprobar y lotes de términos. Lo que espera a terceros o está en seguimiento va en «En espera».`}
             footer={{ href: hoyHref('hacer', { mio, detalle }), label: 'Ver «Por hacer»' }}
           >
             <p className="flex items-baseline gap-2">
@@ -183,12 +189,12 @@ export function HoyFranja({ headline, hacer, bands, view, coverage, hasAccounts,
           <Panel
             title="Salud de la cartera"
             icon={<HeartPulse />}
-            help="Cómo está hoy cada cuenta seguida, de toda la cartera (no solo lo tuyo). «Mal»: pierde dinero o no mide. «Sin comprobar»: faltan datos al día, y eso no es «bien». «Vigilar»: algo por decidir, el ritmo del mes se sale o la revisión está vencida."
+            help={`Estado de hoy de toda la cartera. ${HEALTH_HELP}`}
             footer={{ href: '/dashboard/ads/cartera?o=health&d=desc', label: 'Ver la Cartera' }}
           >
             {!health ? (
               <p role="status" className="text-sm text-warning-strong">
-                No se pudo cargar la salud de la cartera. El resto de la página sigue.
+                No se pudo cargar. Recarga la página.
               </p>
             ) : health.total === 0 ? (
               <p className="text-sm text-muted-foreground">Aún no hay cuentas seguidas.</p>
@@ -207,13 +213,13 @@ export function HoyFranja({ headline, hacer, bands, view, coverage, hasAccounts,
           <Panel
             title="Últimos 7 días"
             icon={<CalendarRange />}
-            help="Gasto, conversiones y CPL de toda la cartera en los 7 días cerrados (hasta ayer) frente a los 7 anteriores. El CPL se calcula de las sumas, no es una media. Las monedas no se suman. Si alguna cuenta tiene días sin datos, no se compara. Los 2 últimos días aún pueden recibir conversiones."
+            help="7 días cerrados frente a los 7 anteriores. CPL = gasto ÷ conversiones de la cartera. Sin comparación si alguna cuenta tiene días sin datos."
             action={week ? <span className="text-xs text-muted-foreground">{dayRange(week.range.from, week.range.to)}</span> : undefined}
             footer={{ href: '/dashboard/ads/cartera?p=7', label: 'Ver en la Cartera' }}
           >
             {!week ? (
               <p role="status" className="text-sm text-warning-strong">
-                No se han podido leer las cifras de los últimos 7 días. El resto de la página sigue.
+                No se pudo cargar. Recarga la página.
               </p>
             ) : week.totals.length === 0 ? (
               <p className="text-sm text-muted-foreground">Aún no hay cuentas con cifras.</p>
@@ -237,7 +243,7 @@ export function HoyFranja({ headline, hacer, bands, view, coverage, hasAccounts,
                     )}
                     {t.cur && t.gap && (
                       <p className="mt-1 text-xs text-warning-strong">
-                        Sin comparación: {t.gapAccounts} cuenta{t.gapAccounts === 1 ? '' : 's'} con días sin datos en alguna de las dos semanas.
+                        Sin comparación: {t.gapAccounts} cuenta{t.gapAccounts === 1 ? '' : 's'} con días sin datos
                       </p>
                     )}
                   </div>
@@ -250,7 +256,7 @@ export function HoyFranja({ headline, hacer, bands, view, coverage, hasAccounts,
           <Panel
             title="Datos al día"
             icon={<DatabaseZap />}
-            help="En cuántas cuentas seguidas están al día todas las descargas (solo esas se dan por comprobadas), hasta qué día hay datos completos y cuándo se evaluaron las reglas. Despliega el detalle para ver qué cuentas y qué reglas quedaron sin comprobar."
+            help="Cuentas con todas las descargas al día: solo esas cuentan como comprobadas."
           >
             <p className="flex items-baseline gap-2">
               <span className={cn('text-2xl font-semibold leading-tight tabular-nums tracking-tight', coverage.checked < coverage.total && 'text-warning-strong')}>
@@ -259,7 +265,7 @@ export function HoyFranja({ headline, hacer, bands, view, coverage, hasAccounts,
               <span className="text-xs text-muted-foreground">cuenta{coverage.total === 1 ? '' : 's'} comprobada{coverage.total === 1 ? '' : 's'}</span>
             </p>
             <p className="mt-2 text-xs text-muted-foreground">{view.freshness.text}.</p>
-            <div className="mt-2">{coverageDetails}</div>
+            <div className="mt-2">{coverageDetails(false)}</div>
           </Panel>
         </div>
       )}

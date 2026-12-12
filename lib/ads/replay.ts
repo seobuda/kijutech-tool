@@ -60,7 +60,7 @@ export const NOT_REPLAYABLE: Partial<Record<FindingKind, string>> = {
 
 export type ReplayExample = { id: string; day: string; title: string; channel: Channel; level: string; confidence: string };
 export type RuleTally = {
-  /** Días con resultado firme («bien» o «hallazgo») y días «no comprobado». */
+  /** Días con resultado firme («bien» o «hallazgo») y días «sin comprobar». */
   checked: number;
   unchecked: number;
   /** Días con al menos un hallazgo de esta regla. */
@@ -73,7 +73,7 @@ export type RuleTally = {
   levels: Record<string, number>;
   /** Los últimos ejemplos (como mucho 3). */
   examples: ReplayExample[];
-  /** Motivo del último «no comprobado» (para explicar «sin datos»). */
+  /** Motivo del último «sin comprobar» (para explicar «sin datos»). */
   lastUnchecked: string | null;
 };
 export type AccountReplay = { accountId: string; name: string; from: string; to: string; days: number; rules: Partial<Record<FindingKind, RuleTally>>; error?: string };
@@ -101,7 +101,7 @@ export function statusAt(c: { nativeId: string; status: string | null }, later: 
  * La foto de la cuenta el día `day` a partir de la foto con todo el histórico (`h`): solo los días anteriores, el historial
  * de cambios de los 32 días previos, el estado de cada campaña de entonces, y sin lo que es «en vivo» (dato horario,
  * políticas, comprobaciones de la página). Las fuentes se dan por sanas: se repiten las reglas, no las descargas; los
- * días que falten siguen diciendo «no comprobado» por su cobertura.
+ * días que falten siguen diciendo «sin comprobar» por su cobertura.
  */
 export function inputAt(h: AccountInput, day: string, changeDayOf: (d: Date) => string): AccountInput {
   const now = new Date(`${day}T${String(REPLAY_HOUR_UTC).padStart(2, '0')}:00:00Z`);

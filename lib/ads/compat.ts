@@ -34,7 +34,7 @@ export type ProbeFamily = 'Q' | 'AQ' | 'TQ' | 'SQ' | 'PQ' | 'DQ' | 'WQ' | 'RQ';
 type ProbeCtx = { customerId: string; from: string; to: string; fromLocal: string; toLocal: string };
 type ProbeDef = { family: ProbeFamily; affects: string; critical?: boolean; target?: 'mcc'; variant?: CampaignDatesVariant; build: (c: ProbeCtx) => AdsQuery };
 
-const daily = (key: keyof typeof QUERY_SOURCE) => `toda la fuente «${SOURCE_LABEL[QUERY_SOURCE[key]]}» (sus reglas quedan «no comprobado»)`;
+const daily = (key: keyof typeof QUERY_SOURCE) => `toda la fuente «${SOURCE_LABEL[QUERY_SOURCE[key]]}» (sus reglas quedan «sin comprobar»)`;
 
 /**
  * Todas las consultas, por clave. El tipo `Record<QueryKey, …>` obliga a añadir aquí cada consulta nueva (si no, tsc
@@ -46,7 +46,7 @@ const PROBES: Record<QueryKey, ProbeDef[]> = {
   customer: [{ family: 'Q', critical: true, affects: daily('customer'), build: () => Q.customer() }],
   campaigns: [{ family: 'Q', critical: true, affects: daily('campaigns'), build: () => Q.campaigns() }],
   campaign_dates: [
-    { family: 'Q', variant: 'date', affects: 'fechas de inicio y fin (si las dos variantes fallan, la regla de lanzamiento queda «no comprobada»)', build: () => Q.campaignDates('date') },
+    { family: 'Q', variant: 'date', affects: 'fechas de inicio y fin (si las dos variantes fallan, la regla de lanzamiento queda «sin comprobar»)', build: () => Q.campaignDates('date') },
     { family: 'Q', variant: 'date_time', affects: 'fechas de inicio y fin (variante de respaldo)', build: () => Q.campaignDates('date_time') }
   ],
   campaign_targets: [{ family: 'Q', affects: 'el objetivo de CPA o ROAS de cada campaña (se mantiene el último guardado)', build: () => Q.campaignTargets() }],

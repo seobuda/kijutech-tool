@@ -69,7 +69,7 @@ const FETCHERS: Record<AuditDataKind, (run: Run, period: { from: string; to: str
     const listItems: ReturnType<typeof parseNegativeListItems> = [];
     for (let i = 0; i < ids.length; i += NEG_LIST_CHUNK) {
       const rows = await run(AQ.negativeListItems(ids.slice(i, i + NEG_LIST_CHUNK)));
-      // Revisor: un trozo lleno puede haberse cortado; mejor «no comprobado» que un «bien» falso.
+      // Revisor: un trozo lleno puede haberse cortado; mejor «sin comprobar» que un «bien» falso.
       if (rows.length >= NEG_LIST_ROWS) throw new AdsAuditError('Las listas de negativas tienen más filas de las que se pueden leer de una vez: no se comprueban.');
       listItems.push(...parseNegativeListItems(rows, names).filter((n) => n.listId && names.has(n.listId)));
     }
@@ -159,7 +159,7 @@ export async function refreshAuditData(tenantId: string, acc: AdsAccount, conn: 
 
 // --- 2. Foto de la cuenta y ficha ----------------------------------------------------------------------------------------
 
-/** Ficha del cliente (o la simulada). Sin cliente vinculado: null (los controles que la necesitan dicen «no comprobado»). */
+/** Ficha del cliente (o la simulada). Sin cliente vinculado: null (los controles que la necesitan dicen «sin comprobar»). */
 export async function fichaFor(tenantId: string, acc: AdsAccount, now: Date): Promise<Ficha | null> {
   if (acc.simulated) {
     const s = SIM_FICHAS[acc.customerId];

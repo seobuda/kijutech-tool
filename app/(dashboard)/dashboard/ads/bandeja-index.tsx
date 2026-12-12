@@ -29,7 +29,8 @@ const remember = (id: string | null) => {
 
 const DOT: Record<string, string> = { alta: 'bg-destructive', media: 'bg-warning-strong', baja: 'bg-muted-foreground/50' };
 
-export function BandejaIndex({ items, reviewedToday, remaining }: { items: BandejaItem[]; reviewedToday: number | null; remaining: number }) {
+/** Elegir, recordar y avanzar: lo comparten la lista lateral (`BandejaIndex`) y la tira de avance (`BandejaAvance`). */
+function useBandeja(items: BandejaItem[]) {
   const [active, setActive] = useState<string | null>(null);
   const itemsRef = useRef(items);
   itemsRef.current = items;
@@ -87,24 +88,53 @@ export function BandejaIndex({ items, reviewedToday, remaining }: { items: Bande
       if (timer) clearTimeout(timer);
     };
   }, [go]);
-  // Avance del equipo hoy (null: no se enseña, con «Solo lo mío» o si la consulta falló). «Quedan» = el recuento de la pestaña.
+  return { active, go };
+}
+
+/** Avance del equipo hoy (null: no se enseña, con «Solo lo mío» o si la consulta falló). «Quedan» = el recuento de la pestaña. */
+function Avance({ reviewedToday, remaining }: { reviewedToday: number | null; remaining: number }) {
   const total = reviewedToday !== null ? reviewedToday + remaining : 0;
   const done = total > 0 && reviewedToday !== null ? Math.round((reviewedToday / total) * 100) : 0;
+  return (
+    <>
+      <p className="flex items-baseline justify-between text-xs">
+        <span className="font-semibold">Bandeja de hoy</span>
+        <span className="tabular-nums text-muted-foreground">
+          {reviewedToday !== null && `${reviewedToday} revisado${reviewedToday === 1 ? '' : 's'} hoy por el equipo · `}quedan {remaining}
+        </span>
+      </p>
+      {reviewedToday !== null && (
+        <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={done} aria-label="Avance del equipo hoy">
+          <div className="h-full rounded-full bg-success" style={{ width: `${done}%` }} />
+        </div>
+      )}
+    </>
+  );
+}
+
+/**
+ * Una sola lista (decisión de Enric, 12 dic 2026, tanda 2 del recorte): con las filas de una línea, la lista lateral repetía
+ * las mismas filas que «Por hacer». Queda la tira de avance encima de las bandas y, al responder un hallazgo, se abre el
+ * siguiente en su sitio. `BandejaIndex` (la lista lateral) se conserva por si se vuelve atrás: es reversible.
+ */
+export function BandejaAvance({ items, reviewedToday, remaining }: { items: BandejaItem[]; reviewedToday: number | null; remaining: number }) {
+  useBandeja(items);
+  // Sin avance que enseñar (con «Solo lo mío»), la tira solo repetiría el número de la pestaña: no se pinta.
+  if (reviewedToday === null) return null;
+  return (
+    <div className="space-y-1.5 rounded-xl border bg-card px-4 py-2.5">
+      <Avance reviewedToday={reviewedToday} remaining={remaining} />
+    </div>
+  );
+}
+
+export function BandejaIndex({ items, reviewedToday, remaining }: { items: BandejaItem[]; reviewedToday: number | null; remaining: number }) {
+  const { active, go } = useBandeja(items);
   let lastBand = '';
   return (
     <nav aria-label="Bandeja de hoy" className="flex max-h-[calc(100vh-2rem)] flex-col rounded-xl border bg-card lg:sticky lg:top-4">
       <div className="space-y-1.5 border-b px-3 py-2.5">
-        <p className="flex items-baseline justify-between text-xs">
-          <span className="font-semibold">Bandeja de hoy</span>
-          <span className="tabular-nums text-muted-foreground">
-            {reviewedToday !== null && `${reviewedToday} revisado${reviewedToday === 1 ? '' : 's'} hoy por el equipo · `}quedan {remaining}
-          </span>
-        </p>
-        {reviewedToday !== null && (
-          <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={done} aria-label="Avance del equipo hoy">
-            <div className="h-full rounded-full bg-success" style={{ width: `${done}%` }} />
-          </div>
-        )}
+        <Avance reviewedToday={reviewedToday} remaining={remaining} />
       </div>
       <ol className="min-h-0 flex-1 overflow-y-auto py-1">
         {items.map((it) => {

@@ -2,10 +2,10 @@
 // tests/ads-auditoria.test.ts.
 //
 // Cada control recibe la foto de UNA cuenta (lo del paso 1 más los datos de la auditoría y la ficha del cliente) y
-// devuelve «bien», «mal» o «no comprobado» con su evidencia, qué hacer (a mano en Google Ads: la herramienta no escribe
+// devuelve «bien», «mal» o «sin comprobar» con su evidencia, qué hacer (a mano en Google Ads: la herramienta no escribe
 // nada), el gasto expuesto en la moneda de la cuenta y, si la acción es R2 o R3, su predicción previa (APR-01). Un control
 // que depende de un dato de la ficha sin confirmar o viejo (NEG-07) no afirma «mal» a secas: queda «mal · confirmar con
-// el responsable». Un grupo de datos que no se pudo leer deja sus controles en «no comprobado» con el error.
+// el responsable». Un grupo de datos que no se pudo leer deja sus controles en «sin comprobar» con el error.
 import { addDays } from '@/lib/ads/rules';
 import { CITIES, NATIONAL_WORDS, PROVINCES } from '@/lib/ads/places-es';
 import { AUDIT_CONTROLS, AUDIT_RESPONSE_LABEL, AUDIT_STATUS_LABEL, CONTROL_INFO, FICHA_FACT_LABEL, TANDA_LABEL, type AuditControl, type AuditResponse, type AuditStatus, type FichaFact, type Risk } from '@/lib/ads/audit-labels';
@@ -1106,7 +1106,7 @@ const RUNNERS: Record<AuditControl, (a: AuditInput) => AuditResult> = {
   enlaces_sitio: ctlSitelinks
 };
 
-/** Pasa todos los controles. Un fallo de código en uno no tumba los demás: ese queda «no comprobado». */
+/** Pasa todos los controles. Un fallo de código en uno no tumba los demás: ese queda «sin comprobar». */
 export function runAuditControls(a: AuditInput): AuditResult[] {
   return AUDIT_CONTROLS.map((c) => {
     try {
@@ -1136,7 +1136,7 @@ export function auditSummary(items: { control: string; status: AuditStatus; need
 
 export type VigilanceState = { status: AuditStatus; fixedAt: Date | null; regressedAt: Date | null; regressionCount: number };
 /**
- * Lo que cambia la vigilancia diaria: «no comprobado» no cambia nada (no se acusa a ciegas); mal → bien = corregido;
+ * Lo que cambia la vigilancia diaria: «sin comprobar» no cambia nada (no se acusa a ciegas); mal → bien = corregido;
  * bien → mal = reapareció (estuviera bien desde la entrada o corregido después).
  */
 export function vigilanceStep(prev: VigilanceState, next: AuditStatus, now: Date): VigilanceState & { fixed: boolean; regressed: boolean } {
@@ -1178,7 +1178,7 @@ export function guionTop<T extends GuionItem>(items: T[], n = 3): T[] {
 
 /**
  * Informe de auditoría en texto (INF-05): por bloques, con el gasto en riesgo. Para copiar; no se envía a nadie.
- * 5C: con las palabras del glosario (bloques, «a corregir», «no comprobado») y la respuesta con su nombre, no su clave.
+ * 5C: con las palabras del glosario (bloques, «a corregir», «sin comprobar») y la respuesta con su nombre, no su clave.
  */
 export function auditReportText(input: { accountName: string; date: string; currency: string | null; items: { control: string; status: AuditStatus; needsConfirmation: boolean; title: string; lines: string[]; todo: string[]; exposure: number | null; response: string | null }[] }): string {
   const out = [`Auditoría de higiene · ${input.accountName} · ${input.date}`, ''];
@@ -1190,7 +1190,7 @@ export function auditReportText(input: { accountName: string; date: string; curr
     if (!list.length) continue;
     out.push(`## ${TANDA_LABEL[t] ?? `Bloque ${t + 1}`}`);
     for (const i of list) {
-      const mark = i.status === 'mal' ? (i.needsConfirmation ? 'CONFIRMAR' : 'A CORREGIR') : i.status === 'bien' ? 'BIEN' : 'NO COMPROBADO';
+      const mark = i.status === 'mal' ? (i.needsConfirmation ? 'CONFIRMAR' : 'A CORREGIR') : i.status === 'bien' ? 'BIEN' : 'SIN COMPROBAR';
       out.push(`- [${mark}] ${CONTROL_INFO[i.control as AuditControl]?.label ?? i.control}: ${i.title}${i.exposure ? ` (${money(i.exposure, input.currency)})` : ''}${i.response ? ` · respuesta: ${AUDIT_RESPONSE_LABEL[i.response as AuditResponse] ?? i.response}` : ''}`);
       if (i.status === 'mal') for (const td of i.todo.slice(0, 3)) out.push(`    Qué hacer: ${td}`);
     }

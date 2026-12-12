@@ -46,7 +46,7 @@ describe('U6: Hoy en treinta segundos', () => {
     expect(blind.text).toBe('Sin hallazgos en las 20 cuentas comprobadas; 5 no se pudieron comprobar.');
     const notEval = todayHeadline(empty, { checked: 25, total: 25, evaluated: false });
     expect(notEval.tone).toBe('warning');
-    expect(notEval.text).toMatch(/aún no se han evaluado/);
+    expect(notEval.text).toMatch(/aún sin evaluar/);
     expect(todayHeadline(empty, { checked: 0, total: 3, evaluated: true }).tone).toBe('warning');
     expect(todayHeadline(empty, { checked: 25, total: 25, evaluated: true }).tone).toBe('success');
     expect(todayHeadline(todayCounts(view({ decisions: 1 }), 0), { checked: 2, total: 3, evaluated: true }).text).toMatch(/^Nada urgente en las 2 cuentas comprobadas/);
@@ -77,11 +77,11 @@ describe('U6: Hoy en treinta segundos', () => {
   it('B2: con vencidos y sin urgentes, la frase manda empezar por lo vencido', () => {
     const h = todayHeadline(todayCounts(view({ overdue: 2, decisions: 1 }), 0));
     expect(h.text).not.toMatch(/puede esperar/);
-    expect(h.text).toBe('Nada urgente. Empieza por lo vencido (2): ya pasó su fecha.');
+    expect(h.text).toBe('Nada urgente. Empieza por lo vencido (2).');
     expect(todayHeadline(todayCounts(view({ overdue: 1 }), 0), { checked: 25, total: 25, evaluated: true, mine: true }).text).toMatch(/Empieza por lo vencido \(1\)/);
-    expect(todayHeadline(todayCounts(view({ decisions: 1 }), 0)).text).toMatch(/puede esperar/);
+    expect(todayHeadline(todayCounts(view({ decisions: 1 }), 0)).text).toBe('Nada urgente.'); // tanda 2: sin relleno
   });
-  it('B2: con reglas «no comprobado» en alguna cuenta, no dice «todas las cuentas comprobadas»', () => {
+  it('B2: con reglas «sin comprobar» en alguna cuenta, no dice «todas las cuentas comprobadas»', () => {
     const empty = todayCounts(view({}), 0);
     const two = todayHeadline(empty, { checked: 25, total: 25, evaluated: true, blindRules: 2 });
     expect(two.text).not.toMatch(/todas las cuentas comprobadas/);

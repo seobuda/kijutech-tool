@@ -3,7 +3,7 @@
 // Tabla de la Cartera de Google Ads: una fila por cuenta seguida, ordenable por cualquier columna. En gris lo que no se
 // pudo comprobar. Las cifras van en la moneda de cada cuenta: nunca se suman entre monedas.
 // U9 (revisión del 29 nov): buscador por cuenta, número o cliente, filtros rápidos y la primera columna fija al desplazar.
-// 5C: formato y glosario comunes (lib/ads/format.ts y glossary.ts); dos carencias, «sin datos» y «no comprobado»;
+// 5C: formato y glosario comunes (lib/ads/format.ts y glossary.ts); dos carencias, «sin datos» y «sin comprobar»;
 // las explicaciones en un desplegable accesible (no solo al pasar el ratón); ayer y la tendencia de 7 días (F4); los
 // filtros y el orden viven en la URL (F2), así que al volver de una cuenta siguen puestos.
 // Panel de la cartera (4 dic 2026): gasto, impresiones, clics, CTR, CPC medio, conversiones y CPL son del periodo elegido
@@ -187,7 +187,7 @@ export function CarteraTable({
         </label>
         {chip(filter.urgent, `Con urgentes (${counts.urgent})`, () => setFilter({ ...filter, urgent: !filter.urgent }))}
         {chip(filter.reviewOverdue, `Revisión vencida (${counts.reviewOverdue})`, () => setFilter({ ...filter, reviewOverdue: !filter.reviewOverdue }))}
-        {chip(filter.unchecked, `No comprobadas (${counts.unchecked})`, () => setFilter({ ...filter, unchecked: !filter.unchecked }))}
+        {chip(filter.unchecked, `Sin comprobar (${counts.unchecked})`, () => setFilter({ ...filter, unchecked: !filter.unchecked }))}
         {levels.map((l) =>
           chip(filter.levels.includes(l), `Nivel ${l}`, () => setFilter({ ...filter, levels: filter.levels.includes(l) ? filter.levels.filter((x) => x !== l) : [...filter.levels, l] }))
         )}
@@ -214,7 +214,7 @@ export function CarteraTable({
     <div role="region" aria-label="Tabla de cuentas (se desplaza dentro del recuadro)" tabIndex={0} className="relative max-h-[65dvh] overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
       {!periods && (
         <p role="status" className="border-b px-5 py-2 text-xs text-warning-strong">
-          No se han podido leer las cifras del periodo: sus columnas salen con «{NONE}» (no son ceros). El estado de hoy sí está al día.
+          No se pudieron leer las cifras del periodo.
         </p>
       )}
       <table className="w-full min-w-[1840px] text-sm">
@@ -288,8 +288,8 @@ export function CarteraTable({
                     <ExpertAsk accountId={r.accountId} accountName={r.name} section="cartera" compact />
                   </div>
                   {gray && (
-                    <Explain label={UNCHECKED} className="text-warning-strong">
-                      {r.problems.length ? `Faltan datos al día: ${r.problems.join(', ')}.` : 'Faltan datos al día.'} Sus cifras pueden estar atrasadas y un 0 no es un 0.
+                    <Explain label="sin comprobar">
+                      {r.problems.length ? `Faltan datos al día: ${r.problems.join(', ')}.` : 'Faltan datos al día.'}
                     </Explain>
                   )}
                 </td>
@@ -439,7 +439,7 @@ export function CarteraTable({
                   </div>
                 </th>
                 <td colSpan={2} className="px-3 py-2.5 text-xs font-normal text-muted-foreground">
-                  {totals.length > 1 ? 'Las monedas no se suman entre sí. ' : ''}Los ratios se calculan de las sumas.
+                  {totals.length > 1 ? 'Las monedas no se suman entre sí.' : ''}
                 </td>
                 <td className="border-l px-3 py-2.5 text-right tabular-nums">{formatMetric('money', t.cur?.cost, t.currency)}</td>
                 <td className="px-3 py-2.5 text-right tabular-nums">{formatMetric('int', t.cur?.impressions)}</td>

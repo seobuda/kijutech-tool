@@ -17,7 +17,7 @@ import { day, num } from '@/lib/ads/format';
 
 export const dynamic = 'force-dynamic';
 
-const STATUS_LABEL: Record<string, string> = { diagnosticado: 'Con su porqué', no_concluyente: 'No concluyente', anotado: 'Anotado (no avisa)', no_comprobado: 'No comprobado', sin_anomalia: 'Sin anomalía' };
+const STATUS_LABEL: Record<string, string> = { diagnosticado: 'Con su porqué', no_concluyente: 'No concluyente', anotado: 'Anotado (no avisa)', no_comprobado: 'Sin comprobar', sin_anomalia: 'Sin anomalía' };
 const CONF_TONE: Record<string, 'success' | 'info' | 'warning' | 'neutral'> = { alta: 'success', media: 'info', posible: 'warning', baja: 'neutral' };
 const SCORE_LABEL: Record<string, string> = { acertado: 'acertado', no_acertado: 'no acertado', no_se: 'no sé' };
 const METHOD_LABEL: Record<string, string> = { lmdi: 'Reparto exacto con logaritmos (LMDI): hay volumen para porcentajes.', aditiva: 'Cero leads: se reparte lo que falta entre «faltaron clics» y «los clics no convirtieron».', orden: 'Menos de 30 conversiones en la base: solo el orden de los factores, no porcentajes.', no_disponible: 'No hay volumen para repartir el cambio entre factores.' };

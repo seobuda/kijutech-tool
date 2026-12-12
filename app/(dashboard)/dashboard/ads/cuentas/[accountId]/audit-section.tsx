@@ -3,7 +3,7 @@
 // Google Ads · Cuenta · paso 4 del guion de revisión: «¿Dónde se va el dinero sin resultado?» (auditoría de higiene, paso 3;
 // diseño §13.7). Los 3 primeros controles en «mal» con su evidencia, qué hacer (a mano en Google Ads), la predicción si
 // es de riesgo medio o alto y las respuestas del gestor; la auditoría completa por bloques (también lo que está bien y lo
-// no comprobado); los datos de la ficha que usa, con su fecha de confirmación (NEG-07). Quien solo puede ver, ve sin
+// sin comprobar); los datos de la ficha que usa, con su fecha de confirmación (NEG-07). Quien solo puede ver, ve sin
 // botones. 5C: sin códigos del catálogo a la vista (van en «Detalles técnicos»), riesgo en palabras, formato común.
 import Link from 'next/link';
 import { useState, useTransition } from 'react';
@@ -384,7 +384,7 @@ export function AuditSection({ accountId, view, canEdit }: { accountId: string; 
           ))}
           {view.data.some((d) => !d.ok) && (
             <div className="text-xs text-muted-foreground">
-              <p className="font-medium">Datos que Google no devolvió (esos puntos dicen «no comprobado»):</p>
+              <p className="font-medium">Datos que Google no devolvió (esos puntos dicen «sin comprobar»):</p>
               <ul className="list-disc pl-5">
                 {view.data
                   .filter((d) => !d.ok)

@@ -29,7 +29,7 @@ export type HealthInput = {
   cpl30: number | null;
   conv30: number;
   target: { value: number; kind: 'acordado' | 'provisional' | 'linea_base' } | null;
-  /** Bloque 2 (3 dic): cuenta simulada (cifras inventadas): se dice siempre, también cuando sale «Bien». */
+  /** Bloque 2 (3 dic): cuenta simulada (cifras inventadas). Desde la tanda 2 lo dice solo su etiqueta («Bien (simulada)»). */
   simulated?: boolean;
 };
 export type Health = { level: HealthLevel; label: string; tone: Tone; reasons: string[] };
@@ -43,22 +43,22 @@ export function accountHealth(r: HealthInput): Health {
   const watch: string[] = [];
   const unknown: string[] = [];
   if (r.urgentFindings > 0) bad.push(`${r.urgentFindings} urgente${r.urgentFindings > 1 ? 's' : ''}`);
-  if (r.measurement === 'rota') bad.push('la medición está rota');
-  if (r.checked && r.noLeads) bad.push('gasta sin leads en 30 días');
+  if (r.measurement === 'rota') bad.push('medición rota');
+  if (r.checked && r.noLeads) bad.push('gasto sin leads (30 d)');
   // CPL: solo con la cuenta comprobada, objetivo de negocio (no la línea base) y base suficiente.
   if (r.checked && r.cpl30 !== null && r.target && r.target.kind !== 'linea_base' && r.target.value > 0 && r.conv30 >= METRICS.cpl.minBase) {
     const ratio = r.cpl30 / r.target.value;
     const pct = Math.round((ratio - 1) * 100);
-    if (ratio > 1.15 && r.target.kind === 'acordado') bad.push(`CPL un ${pct} % por encima del objetivo`);
-    else if (ratio > 1) watch.push(`CPL un ${pct} % por encima del objetivo${r.target.kind === 'provisional' ? ' provisional' : ''}`);
+    if (ratio > 1.15 && r.target.kind === 'acordado') bad.push(`CPL +${pct} % sobre objetivo`);
+    else if (ratio > 1) watch.push(`CPL +${pct} % sobre objetivo${r.target.kind === 'provisional' ? ' provisional' : ''}`);
   }
   if (r.decideFindings > 0) watch.push(`${r.decideFindings} por decidir`);
   if (r.paceReliable && r.paceRatio !== null && Math.abs(r.paceRatio - 1) > r.paceBand) watch.push(`ritmo del mes ${r.paceRatio > 1 ? '+' : '−'}${Math.abs(Math.round((r.paceRatio - 1) * 100))} %`);
   if (r.reviewOverdue) watch.push('revisión vencida');
-  if (!r.checked) unknown.push('faltan datos al día: sus cifras pueden estar atrasadas');
-  if (r.measurement === 'no_comprobado' || r.measurement === 'sin_evaluar') unknown.push('no se sabe si la medición funciona');
+  if (!r.checked) unknown.push('faltan datos al día');
+  if (r.measurement === 'no_comprobado' || r.measurement === 'sin_evaluar') unknown.push('medición sin comprobar');
   const level: HealthLevel = bad.length ? 'mal' : unknown.length ? 'sin_comprobar' : watch.length ? 'vigilar' : 'bien';
   const reasons = level === 'mal' ? [...bad, ...unknown, ...watch] : level === 'sin_comprobar' ? [...unknown, ...watch] : watch;
-  if (r.simulated) return { level, label: `${LABEL[level]} (simulada)`, tone: TONE[level], reasons: [...reasons, 'cuenta simulada: cifras inventadas'] };
+  if (r.simulated) return { level, label: `${LABEL[level]} (simulada)`, tone: TONE[level], reasons };
   return { level, label: LABEL[level], tone: TONE[level], reasons };
 }

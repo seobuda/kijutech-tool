@@ -12,7 +12,8 @@ import type { Period } from '@/lib/ads/datos';
 import { money, num } from '@/lib/ads/format';
 import { addDays } from '@/lib/ads/rules';
 import { METRICS, TONE_TEXT } from '@/lib/ads/metric-rules';
-import { periodName, periodParams, periodPhrase, withPeriod } from '@/lib/ads/periodo';
+import { periodName, periodParams, withPeriod } from '@/lib/ads/periodo';
+import { HEALTH_HELP } from '@/lib/ads/glossary';
 import { accountMovers, healthSummary, paceSummary, type AccountMover, type CarteraFigures, type CurrencyTotal, type PaceState } from '@/lib/ads/cartera-rules';
 import { MetricCard, MetricStrip } from '../_ui/metric-card';
 import { Panel, SectionLabel } from '../_ui/panel';
@@ -21,7 +22,8 @@ import { HealthAttention, HealthSplit } from '../_ui/health-split';
 type SeriesKey = 'cost' | 'conversions' | 'cpl' | 'convRate' | 'clicks' | 'cpc' | 'ctr' | 'impressions';
 
 /** La tira de cifras de una moneda: totales del periodo frente al anterior. */
-export function CarteraStrip({ t, compare, many, immature }: { t: CurrencyTotal; compare: boolean; /** Hay más de una moneda en la cartera. */ many: boolean; /** El periodo acaba ayer o después: los 2 últimos días aún reciben conversiones. */ immature: boolean }) {
+// Tanda 2: «las monedas no se suman» se dice una vez, al pie de la tabla; la tira ya no lo repite por moneda.
+export function CarteraStrip({ t, compare, immature }: { t: CurrencyTotal; compare: boolean; /** El periodo acaba ayer o después: los 2 últimos días aún reciben conversiones. */ immature: boolean }) {
   const c = t.cur;
   const p = t.prev;
   const prev = (v: number | null | undefined) => (compare ? (v ?? null) : undefined);
@@ -31,13 +33,12 @@ export function CarteraStrip({ t, compare, many, immature }: { t: CurrencyTotal;
   return (
     <div className="space-y-1.5">
       <p className="text-xs text-muted-foreground">
-        <strong className="font-semibold text-foreground">{t.currency}</strong> · suma de {t.accounts} cuenta{t.accounts === 1 ? '' : 's'}
-        {missing > 0 ? ` (${missing} sin cifras en el periodo: no cuenta${missing === 1 ? '' : 'n'} como 0)` : ''}
-        {many ? ' · las monedas no se suman entre sí: una tira por moneda' : ''}
+        <strong className="font-semibold text-foreground">{t.currency}</strong> · {t.accounts} cuenta{t.accounts === 1 ? '' : 's'}
+        {missing > 0 ? ` · ${missing} sin cifras` : ''}
         {compare && t.gap && c ? (
           <span className="text-warning-strong">
             {' '}
-            · sin comparación: {t.gapAccounts} cuenta{t.gapAccounts === 1 ? '' : 's'} con días sin datos o en curso en alguno de los dos periodos
+            · sin comparación: {t.gapAccounts} con días sin datos
           </span>
         ) : null}
       </p>
@@ -79,22 +80,22 @@ export function CarteraPanel({ rows, figures, period, today }: { rows: Portfolio
   const health = healthSummary(rows);
   const pace = paceSummary(rows);
   const movers = figures ? accountMovers(rows.map((r) => ({ id: r.accountId, name: r.name })), figures.periods) : null;
-  const many = (figures?.totals.length ?? 0) > 1;
   // Los 2 últimos días aún pueden recibir conversiones: punteados solo si el periodo llega hasta ellos.
   const immature = period.to >= addDays(today, -2);
   const account = (id: string) => withPeriod(`/dashboard/ads/cuentas/${id}`, pq);
   return (
     <section aria-label="Panel de la cartera" className="space-y-4">
-      <SectionLabel>Panel de la cartera · {periodName(period)}</SectionLabel>
+      {/* El título de la página y el selector ya lo dicen: el rótulo se queda solo para lectores de pantalla. */}
+      <SectionLabel className="sr-only">Panel de la cartera · {periodName(period)}</SectionLabel>
       {figures ? (
         figures.totals.length ? (
-          figures.totals.map((t) => <CarteraStrip key={t.currency} t={t} compare={period.compare} many={many} immature={immature} />)
+          figures.totals.map((t) => <CarteraStrip key={t.currency} t={t} compare={period.compare} immature={immature} />)
         ) : (
           <p className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">Aún no hay cuentas con cifras.</p>
         )
       ) : (
         <p role="status" className="rounded-xl border bg-card px-4 py-3 text-sm text-warning-strong">
-          No se han podido leer las cifras de {periodPhrase(period)}. La salud, el ritmo y la tabla siguen abajo; prueba a recargar la página.
+          No se pudieron leer las cifras del periodo. Recarga la página.
         </p>
       )}
 
@@ -102,8 +103,7 @@ export function CarteraPanel({ rows, figures, period, today }: { rows: Portfolio
         <Panel
           title="Salud de las cuentas"
           icon={<HeartPulse />}
-          help="Cómo está HOY cada cuenta (no depende del periodo elegido). «Mal»: pierde dinero o no mide. «Sin comprobar»: faltan datos al día, y eso no es «bien». «Vigilar»: hay algo por decidir, el ritmo se sale o la revisión está vencida. Debajo, las que necesitan atención, las peores primero, con su motivo."
-          footer={{ href: '#cuentas', label: 'Ver la salud de cada cuenta' }}
+          help={`Estado de hoy, no del periodo. ${HEALTH_HELP}`}
         >
           <HealthSplit summary={health} />
           <section aria-label="Necesitan atención" className="mt-3 border-t pt-3">
@@ -115,17 +115,16 @@ export function CarteraPanel({ rows, figures, period, today }: { rows: Portfolio
         <Panel
           title="Qué cuentas han cambiado más"
           icon={<TrendingUp />}
-          help="Las cuentas con el mayor cambio de conversiones (en unidades) frente al periodo anterior de la misma duración. Con menos de 10 conversiones antes, el cambio va en unidades y no en porcentaje (de 1 a 2 sería «+100 %»). No entran las cuentas con días sin datos o en curso. Cada una abre su «¿por qué?» con este periodo."
-          footer={{ href: '#cuentas', label: 'Ver las cifras de cada cuenta' }}
+          help="Mayor cambio de conversiones frente al periodo anterior. Con menos de 10 antes, en unidades. Sin las cuentas con días sin datos."
         >
           {!movers ? (
             <p className="text-sm text-muted-foreground">No se pudo cargar.</p>
           ) : !period.compare ? (
-            <p className="text-sm text-muted-foreground">La comparación está quitada. Pulsa «Comparar con el periodo anterior» arriba para ver qué cuentas han cambiado.</p>
+            <p className="text-sm text-muted-foreground">Comparación quitada: actívala en el selector de fechas.</p>
           ) : movers.comparable === 0 ? (
-            <p className="text-sm text-muted-foreground">Ninguna cuenta se puede comparar: todas tienen días sin datos o en curso en alguno de los dos periodos.</p>
+            <p className="text-sm text-muted-foreground">Ninguna cuenta comparable: todas con días sin datos.</p>
           ) : movers.items.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Ninguna cuenta ha cambiado de conversiones frente al periodo anterior.</p>
+            <p className="text-sm text-muted-foreground">Sin cambios de conversiones.</p>
           ) : (
             <ol className="divide-y text-sm">
               {movers.items.map((m) => (
@@ -151,8 +150,7 @@ export function CarteraPanel({ rows, figures, period, today }: { rows: Portfolio
         <Panel
           title="Ritmo del mes"
           icon={<Gauge />}
-          help="Proyección del gasto a fin de mes frente al presupuesto acordado o, sin acuerdo, la suma de presupuestos diarios. Es del MES EN CURSO, no del periodo elegido arriba. «Sin afirmar»: sin presupuesto de referencia, faltan días completos o el presupuesto se acaba de cambiar. La banda es la de Ajustes (más ancha a principios de mes)."
-          footer={{ href: '#cuentas', label: 'Ver el ritmo de cada cuenta' }}
+          help="Proyección a fin de mes frente al presupuesto acordado o la suma de presupuestos diarios. Mes en curso. Sin afirmar: sin referencia, faltan días o presupuesto recién cambiado."
         >
           <ul className="space-y-1 text-sm">
             {(['dentro', 'encima', 'debajo', 'sin_afirmar'] as const).map((s) => (

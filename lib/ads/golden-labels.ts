@@ -39,5 +39,5 @@ export const GOLDEN_CATALOG: { ref: string; label: string; kinds: string[] }[] =
   { ref: 'objetivo_google', label: 'Bajada de objetivo «porque lo pedía Google»', kinds: ['cambio_ajeno'] },
   { ref: 'agotado_manana', label: 'Presupuesto agotado a media mañana', kinds: ['ritmo_gasto'] },
   { ref: 'festivo_local', label: 'Festivo local', kinds: ['caida_leads'] },
-  { ref: 'fuente_caida', label: 'Nuestra propia fuente se cae (API o CRM): «no comprobado», no «todo bien»', kinds: ['fuente_sin_datos'] }
+  { ref: 'fuente_caida', label: 'Nuestra propia fuente se cae (API o CRM): «sin comprobar», no «todo bien»', kinds: ['fuente_sin_datos'] }
 ];

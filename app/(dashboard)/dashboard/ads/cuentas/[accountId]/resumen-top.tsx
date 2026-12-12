@@ -70,7 +70,7 @@ export function ResumenTop({ d, v, period: asked, today }: { d: AccountDetail; v
   return (
     <div className="space-y-4">
       {/* Selector de fechas (4 dic 2026): manda en la tira de cifras, el gráfico y las tarjetas del panel de debajo. */}
-      <PeriodPicker period={per} today={today} compare={false} note="cada cifra se compara con el periodo anterior de la misma duración" />
+      <PeriodPicker period={per} today={today} compare={false} />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       {v ? (
       <Panel
@@ -94,15 +94,16 @@ export function ResumenTop({ d, v, period: asked, today }: { d: AccountDetail; v
         </ul>
         {live.length > 1 && (
           <p className="mt-3 text-xs text-muted-foreground">
-            {live.length} cosas por resolver en esta cuenta ·{' '}
+            {/* El mismo recuento que la pestaña y «Hallazgos abiertos (N)»: abiertos y silenciados. */}
+            {d.findings.filter((f) => f.status === 'abierto' || f.status === 'silenciado').length} hallazgos abiertos ·{' '}
             <Link href="#hallazgos" className="text-brand hover:underline">
-              verlas todas
+              ver
             </Link>
           </p>
         )}
       </Panel>
       ) : (
-        <p className="self-start rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">No se han podido leer las cifras {usual ? 'de los últimos 30 días' : 'del periodo elegido'}. El resto de la ficha sigue abajo.</p>
+        <p className="self-start rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">No se pudieron leer las cifras del periodo. Recarga la página.</p>
       )}
       {/* 3 dic (Enric): la vigilancia, arriba y a la vista (antes, el plegado «Reglas» al final). */}
       <WatchPanel rules={d.rules} />
@@ -110,7 +111,7 @@ export function ResumenTop({ d, v, period: asked, today }: { d: AccountDetail; v
 
       {v && t ? (
         <MetricStrip cols={8}>
-          <MetricCard def={METRICS.cost} value={t.cost} prev={p?.cost ?? null} withheld={withheld('cost')} series={series('cost')} currency={cur} note={r && r.paceRatio !== null && r.reference ? `Mes: ${r.paceRatio >= 1 ? '+' : '−'}${Math.abs(Math.round((r.paceRatio - 1) * 100))} % de ritmo frente a ${r.reference.mode === 'acuerdo' ? 'lo acordado' : 'los presupuestos'}` : undefined} />
+          <MetricCard def={METRICS.cost} value={t.cost} prev={p?.cost ?? null} withheld={withheld('cost')} series={series('cost')} currency={cur} />
           <MetricCard def={METRICS.conversions} value={t.conversions} prev={p?.conversions ?? null} withheld={withheld('conversions')} series={series('conversions')} immatureFrom={immature} why={whyHref('conversiones')} />
           <MetricCard
             def={METRICS.cpl}

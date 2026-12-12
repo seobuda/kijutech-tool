@@ -155,7 +155,7 @@ describe('6C · negativas que bloquean (G6)', () => {
     expect(r.todo.join(' ')).toMatch(/Biblioteca compartida.*«Generales».*«gratis»/);
     expect(r.campaignNativeIds.sort()).toEqual(['1', '2']);
   });
-  it('sin conflictos: «bien»; sin términos descargados lo dice; sin datos: «no comprobado»', () => {
+  it('sin conflictos: «bien»; sin términos descargados lo dice; sin datos: «sin comprobar»', () => {
     const ok = ctlNegativeConflicts(input({ data: { negativas: slot({ negatives: [], links: [], keywords: [{ campaignNativeId: '1', text: 'x', match: 'EXACT' }] }) }, convertingTerms: null }));
     expect(ok.status).toBe('bien');
     expect(ok.lines.join(' ')).toMatch(/no se pudieron cruzar/);
@@ -184,7 +184,7 @@ describe('6C · enlaces de sitio rotos (G6)', () => {
     const rows = parseSitelinks([{ campaign: { id: '1' }, asset: { id: '5', sitelinkAsset: { linkText: 'Ofertas' }, finalUrls: ['https://x.example/o', 'https://x.example/b'] } }], [{ asset: { id: '6', sitelinkAsset: { linkText: 'Cita' }, finalUrls: ['ftp://x'] } }]);
     expect(rows).toEqual([{ level: 'campana', campaignNativeId: '1', assetId: '5', text: 'Ofertas', url: 'https://x.example/o' }]);
   });
-  it('control: rota → «a corregir» con el texto y la campaña; nada comprobable → «no comprobado»; sin enlaces → «bien»', () => {
+  it('control: rota → «a corregir» con el texto y la campaña; nada comprobable → «sin comprobar»; sin enlaces → «bien»', () => {
     const links = [
       { level: 'campana' as const, campaignNativeId: '1', assetId: '5', text: 'Ofertas', url: 'https://x.example/o' },
       { level: 'cuenta' as const, campaignNativeId: null, assetId: '6', text: 'Cita', url: 'https://x.example/c' }

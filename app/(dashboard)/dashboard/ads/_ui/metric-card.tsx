@@ -38,7 +38,7 @@ export function MetricCard({
   /** Índice desde el que la serie aún no es madura (conversiones que faltan por llegar): se dibuja punteada. */
   immatureFrom?: number;
   currency?: string | null;
-  /** Texto propio del valor (CPL sin leads, «no comprobado»). */
+  /** Texto propio del valor (CPL sin leads, «sin comprobar»). */
   valueText?: string;
   /** Tono del valor (frente al objetivo). */
   valueTone?: Tone;

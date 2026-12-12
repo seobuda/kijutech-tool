@@ -93,16 +93,16 @@ describe('5C · glosario único (lib/ads/glossary.ts)', () => {
     expect(WORD.clientMessage).toBe('mensaje al cliente');
     expect(WORD.task).toBe('tarea');
     const terms = GLOSSARY.map((g) => g.term);
-    for (const t of ['Hallazgo', 'Aviso', 'Mensaje al cliente', 'Tarea', 'Tarea propuesta', 'Sin datos', 'No comprobado']) expect(terms).toContain(t);
+    for (const t of ['Hallazgo', 'Aviso', 'Mensaje al cliente', 'Tarea', 'Tarea propuesta', 'Sin datos', 'Sin comprobar']) expect(terms).toContain(t);
     // «aviso» solo para lo interno: su definición dice que nunca le llega al cliente.
     expect(GLOSSARY.find((g) => g.term === 'Aviso')!.meaning).toMatch(/interno/);
     expect(GLOSSARY.find((g) => g.term === 'Mensaje al cliente')!.meaning).toMatch(/aprueba una persona/);
   });
-  it('dos carencias y solo dos: «sin datos» y «no comprobado»', () => {
+  it('dos carencias y solo dos: «sin datos» y «sin comprobar»', () => {
     expect(NO_DATA).toBe('sin datos');
-    expect(UNCHECKED).toBe('no comprobado');
+    expect(UNCHECKED).toBe('sin comprobar');
     const gaps = new Set(Object.entries(MEASUREMENT_LABEL).filter(([k]) => k !== 'sana' && k !== 'rota').map(([, v]) => v.label));
-    expect([...gaps].sort()).toEqual(['no comprobado', 'sin datos']);
+    expect([...gaps].sort()).toEqual(['sin comprobar', 'sin datos']);
     expect(HEALTH_LABEL.caida).toBe('caída');
     expect(HEALTH_LABEL.sin_datos).toBe(NO_DATA);
     expect(LIGHT_LABEL.gris).toBe(NO_DATA);

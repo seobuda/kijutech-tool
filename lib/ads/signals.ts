@@ -145,7 +145,7 @@ export async function syncSignals(tenantId: string, accountId: string, ctx: { no
         break;
       }
       if (!(e instanceof AdsApiError)) reportError({ source: 'ads', area: 'senales', tenantId, message: `Google Ads: error interno al pedir «${kind}»`, error: e, severity: 'error' });
-      // Recurso sin probar en v26: el error literal de Google queda guardado y la regla dice «no comprobado» con él.
+      // Recurso sin probar en v26: el error literal de Google queda guardado y la regla dice «sin comprobar» con él.
       const msg = e instanceof AdsApiError ? e.message : 'Error interno (detalle en el registro de errores).';
       await saveAuditData(tenantId, acc.id, kind, { ok: false, error: msg }, now);
       errors.push(`${kind}: ${msg}`);

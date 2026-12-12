@@ -300,14 +300,15 @@ describe('Ads · cartera en un periodo · zona horaria de cada cuenta', () => {
 describe('Ads · Cartera · panel de la cartera (pintado)', () => {
   const render = (over: Partial<Parameters<typeof CarteraPanel>[0]> = {}) => paint(createElement(CarteraPanel, { rows: PORTFOLIO, figures: FIGURES, period: PERIOD, today: TODAY, ...over }));
 
-  it('una tira por moneda, tres tarjetas con su pie, y los enlaces llevan el periodo', () => {
+  it('una tira por moneda, tres tarjetas sin pies a la tabla (tanda 2), y los enlaces llevan el periodo', () => {
     const html = render();
     expect(html).toContain('Panel de la cartera · Últimos 7 días');
     expect(html.match(/@container/g)?.length).toBe(2); // EUR y USD: no se suman
-    expect(html).toContain('las monedas no se suman entre sí');
+    // Tanda 2: «las monedas no se suman» se dice una vez, al pie de la tabla, no en cada tira.
+    expect(html).not.toContain('las monedas no se suman entre sí');
     for (const label of ['Gasto', 'Conversiones', 'CPL', 'Clics', 'CPC medio', 'CTR', 'Impresiones']) expect(html).toContain(label);
     for (const title of ['Salud de las cuentas', 'Qué cuentas han cambiado más', 'Ritmo del mes']) expect(html).toContain(title);
-    expect(html.match(/href="#cuentas"/g)?.length).toBe(3);
+    expect(html).not.toContain('href="#cuentas"');
     expect(html).toContain('aria-label="Necesitan atención"');
     expect(html).toContain('href="/dashboard/ads/cuentas/B/porque?m=conversiones&amp;p=7"');
     expect(html).toContain('href="/dashboard/ads/cuentas/B?p=7"');
@@ -318,8 +319,8 @@ describe('Ads · Cartera · panel de la cartera (pintado)', () => {
 
   it('honestidad: con una cuenta sin datos no se compara y se dice; la que falta no cuenta como 0', () => {
     const html = render();
-    expect(html).toContain('1 sin cifras en el periodo: no cuenta como 0');
-    expect(html).toContain('sin comparación: 1 cuenta con días sin datos o en curso en alguno de los dos periodos');
+    expect(html).toContain('· 1 sin cifras');
+    expect(html).toContain('sin comparación: 1 con días sin datos');
     expect(html).toContain('1 cuenta sin comparar');
     // La tira en dólares sí se compara (su única cuenta tiene los dos periodos completos).
     expect(html).toMatch(/· normal|sin comparación/);
@@ -327,7 +328,7 @@ describe('Ads · Cartera · panel de la cartera (pintado)', () => {
 
   it('si las cifras del periodo no se pueden leer, lo dice y la salud y el ritmo siguen', () => {
     const html = render({ figures: null });
-    expect(html).toContain('No se han podido leer las cifras de los últimos 7 días');
+    expect(html).toContain('No se pudieron leer las cifras del periodo. Recarga la página.');
     expect(html).toContain('No se pudo cargar.');
     expect(html).toContain('Salud de las cuentas');
     expect(html).toContain('Ritmo del mes');
@@ -336,7 +337,7 @@ describe('Ads · Cartera · panel de la cartera (pintado)', () => {
 
   it('sin comparación pedida, «Qué cuentas han cambiado más» explica cómo volver a comparar', () => {
     const html = render({ period: parsePeriod({ p: '7', comparar: '0' }, TODAY) });
-    expect(html).toContain('La comparación está quitada');
+    expect(html).toContain('Comparación quitada: actívala en el selector de fechas.');
     expect(html).not.toContain('frente al periodo anterior</span>');
   });
 
@@ -345,7 +346,7 @@ describe('Ads · Cartera · panel de la cartera (pintado)', () => {
     const figures = carteraFigures([{ id: 'A', currency: 'EUR' }, { id: 'C', currency: 'EUR' }], ROWS.filter((r) => r.accountId === 'C'), COVERED, RANGE);
     const html = paint(createElement(CarteraPanel, { rows: calm, figures, period: PERIOD, today: TODAY }));
     expect(html).toContain('Ninguna: todas las cuentas están bien.');
-    expect(html).toContain('Ninguna cuenta ha cambiado de conversiones frente al periodo anterior.');
+    expect(html).toContain('Sin cambios de conversiones.');
     expect(html).toContain('Ninguna cuenta se sale de la banda este mes.');
   });
 });
@@ -386,7 +387,7 @@ describe('Ads · Cartera · tabla con las cifras del periodo (pintado)', () => {
 
   it('si no se pudieron leer las cifras del periodo, lo dice, no pinta totales y el estado de hoy sigue', () => {
     const html = render({ periods: null });
-    expect(html).toContain('No se han podido leer las cifras del periodo');
+    expect(html).toContain('No se pudieron leer las cifras del periodo.');
     expect(html).not.toContain('<tfoot>');
     expect(html).toContain('Cuenta B');
     expect(html).toContain('1 urgente');
@@ -452,9 +453,14 @@ describe('Ads · Hoy · franja de arriba (pintado)', () => {
     expect(html).toContain('1 cuenta sin vigilar porque falló nuestra descarga de datos.');
     expect(html).toContain('href="/dashboard/ads?vista=tecnico"');
     expect(html).toContain('Diagnóstico de caídas: en pruebas');
-    expect(html).toContain('Puntuar');
-    expect(html).toContain('Tienes acceso de lectura');
-    expect(html).toContain('2 de 3 cuentas comprobadas');
+    expect(html).toContain('Ir a puntuar');
+    expect(html).toContain('Solo lectura: no puedes responder hallazgos.');
+    // Tanda 2: un asunto por elemento; «Solo lectura» no es un pendiente y va fuera de la lista.
+    expect(html).toMatch(/<li>1 cuenta sin vigilar/);
+    expect(html).not.toMatch(/<li[^>]*>Solo lectura/);
+    // Tanda 2: con tarjetas, la cifra grande dice «2 de 3» y el plegado ya no la repite.
+    expect(html).toContain('2 de 3');
+    expect(html).toContain('evaluado 4 dic 09:12 · ver cuáles no');
     expect(html).toContain('ver cuáles no');
     expect(html).toContain('Métricas atrasada');
     expect(html).toContain('Reglas que no se pudieron comprobar (1 cuenta)');
@@ -472,7 +478,7 @@ describe('Ads · Hoy · franja de arriba (pintado)', () => {
   it('últimos 7 días: una lista por moneda, sin comparar si hay cuentas con días sin datos, y nunca un 0 por un dato que falta', () => {
     const html = render();
     expect(html).toContain('Las monedas no se suman entre sí.');
-    expect(html).toContain('Sin comparación: 1 cuenta con días sin datos en alguna de las dos semanas.');
+    expect(html).toContain('Sin comparación: 1 cuenta con días sin datos');
     expect(html).toContain('100 €');
     expect(html).toContain('7,14 €');
     const empty = render({ week: carteraFigures([{ id: 'D', currency: 'EUR' }], [], new Map(), RANGE) });
@@ -481,8 +487,7 @@ describe('Ads · Hoy · franja de arriba (pintado)', () => {
 
   it('si la salud o las cifras de 7 días fallan, su tarjeta lo dice y el resto sigue', () => {
     const html = render({ week: null, health: null });
-    expect(html).toContain('No se han podido leer las cifras de los últimos 7 días. El resto de la página sigue.');
-    expect(html).toContain('No se pudo cargar la salud de la cartera. El resto de la página sigue.');
+    expect(html.match(/No se pudo cargar\. Recarga la página\./g)?.length).toBe(2);
     expect(html).toContain('2 urgentes: empieza por ahí.');
     expect(html).toContain('Datos al día');
   });
@@ -530,7 +535,7 @@ describe('Ads · Cartera y Hoy · las páginas y la carga (código fuente)', () 
     expect(views).toMatch(/portfolioView\(tenantId, now, undefined, base\)\.catch\(/);
     expect(views).toMatch(/carteraPeriod\(tenantId, carteraPeriodOf\(\{ p: '7' \}, now\)[\s\S]*?\.catch\(/);
     // Lo de siempre sigue: las cuatro vistas, «Solo lo mío», la bandeja y el glosario.
-    for (const piece of ['<ViewTabs tabs={tabs} active={vista} label="Vistas de Hoy" />', 'Solo lo mío', '<BandejaIndex', 'Palabras de esta pantalla']) expect(page).toContain(piece);
+    for (const piece of ['<ViewTabs tabs={tabs} active={vista} label="Vistas de Hoy" />', 'Solo lo mío', '<BandejaAvance', 'Palabras de esta pantalla']) expect(page).toContain(piece);
   });
 
   it('la carga es de servidor, filtra por tenant en las dos consultas, agrupa (no va cuenta a cuenta) y no llama a Google ni a la IA', () => {

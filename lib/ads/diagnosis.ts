@@ -642,7 +642,7 @@ const capConf = (c: Confidence, cap: Confidence): Confidence => (CONF_RANK[c] < 
 
 /**
  * El diagnóstico completo de una cuenta a fecha de hoy. Siempre devuelve algo: si la fuente de métricas no está sana,
- * «no comprobado» (caso 27: nunca «todo bien» ni «formulario roto»).
+ * «sin comprobar» (caso 27: nunca «todo bien» ni «formulario roto»).
  */
 export function diagnose(a: DiagInput): Diagnosis {
   const t = a.t;
@@ -685,7 +685,7 @@ export function diagnose(a: DiagInput): Diagnosis {
   // MED-00: sin métricas sanas no se afirma nada (caso 27).
   const mh = a.health.metricas ?? 'sin_datos';
   if (mh !== 'sana') {
-    const d = blank('no_comprobado', `métricas de Google Ads ${mh === 'sin_datos' ? 'sin datos' : mh === 'caida' ? 'caídas' : 'atrasadas'}`, `No comprobado: sin métricas al día de ${a.name}`);
+    const d = blank('no_comprobado', `métricas de Google Ads ${mh === 'sin_datos' ? 'sin datos' : mh === 'caida' ? 'caídas' : 'atrasadas'}`, `Sin comprobar: sin métricas al día de ${a.name}`);
     d.lines = {
       que: 'No he podido comprobar si los leads o el CPL se han movido.',
       porQue: 'Nuestra descarga de métricas no está al día: mientras tanto esta cuenta no se vigila, y eso no es «todo bien».',

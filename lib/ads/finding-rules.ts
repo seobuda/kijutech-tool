@@ -234,7 +234,7 @@ export type RuleDef = { kind: FindingKind; sources: AdsSource[]; windowDays: num
 
 /**
  * Comprobación previa (MED-00): fuentes sanas y ventana de días cubierta, que termina ayer. Si algo falla, la regla dice
- * «no comprobado» con el motivo y no afirma nada (ni hallazgo ni «todo bien»).
+ * «sin comprobar» con el motivo y no afirma nada (ni hallazgo ni «todo bien»).
  */
 export function gateRule(def: Pick<RuleDef, 'sources' | 'windowDays'>, health: Partial<Record<AdsSource, SourceHealth>>, covered: Set<string>, today: string): { ok: true } | { ok: false; reason: string } {
   for (const s of def.sources) {
@@ -634,7 +634,7 @@ export function ruleSourceHealth(a: SourceHealthInput): RuleResult {
         recipient: 'tecnico',
         severity: 'alta',
         title: `Sin datos al día de ${a.name}: no se puede vigilar`,
-        lines: [...lines, 'Mientras tanto, las reglas de esta cuenta dicen «no comprobado» en vez de «todo bien».'],
+        lines: [...lines, 'Mientras tanto, las reglas de esta cuenta dicen «sin comprobar» en vez de «todo bien».'],
         data: { sources: bad },
         exposure: null
       })
@@ -1345,7 +1345,7 @@ const dec1 = (v: number) => v.toFixed(1).replace('.', ',');
  * se comprueba. Si alguna acción ya avisa, la de la cuenta calla (es la misma causa). Mejora N2: las acciones importadas
  * o subidas no cuentan sus 2 últimos días. Mejora N3: la etiqueta desaparecida sin racha a cero es un hallazgo propio
  * del parte (rama «etiqueta»). Mejora N5: si ninguna serie se pudo probar porque los clics se hundieron, la regla dice
- * «no comprobado» con el motivo, no «bien».
+ * «sin comprobar» con el motivo, no «bien».
  */
 export function ruleMeasurementBroken(a: AccountInput): RuleResult {
   const yesterday = addDays(a.today, -1);

@@ -1,5 +1,5 @@
 // Módulo Google Ads, paso 3 (28 nov 2026; docs/ads/DISENO-TECNICO-ADS.md §13): auditoría de higiene.
-//  - controles puros con sus casos (bien / mal / no comprobado), la ficha vieja que baja un «mal» a «confirmar con el
+//  - controles puros con sus casos (bien / mal / sin comprobar), la ficha vieja que baja un «mal» a «confirmar con el
 //    responsable» (NEG-07), la predicción previa solo en R2/R3 (APR-01), lugares fuera de zona, marca y competencia;
 //  - vigilancia (corregido / reapareció) y su causa, los 3 del guion y el informe;
 //  - traducción de las consultas nuevas (contrato, NO grabadas de una cuenta real);
@@ -238,7 +238,7 @@ describe('ads paso 3: controles puros', () => {
     // Después con 10 conversiones (CPL 28, 1,4 ×): puede ser ruido con tan pocos datos.
     expect(cplAround({ today: TODAY, daily: [...days(-28, -1, 0.5), ...days(0, 27, 10 / 28)] }, '1', MIG, 1.3).worse).toBe(false);
     expect(poissonCdf(0, 0)).toBe(1);
-    // Migrada hace 5 días: aún no hay ventana; «no comprobado» (no «bien»), para que luego no salga un falso «reapareció».
+    // Migrada hace 5 días: aún no hay ventana; «sin comprobar» (no «bien»), para que luego no salga un falso «reapareció».
     const recent = ctlAiMax(input({ data: { automatizacion: slot<'automatizacion'>([{ nativeId: '1', aiMax: true, textAutomation: null, imageAutomation: null }]), migraciones: slot<'migraciones'>([{ nativeId: '1', acaMigrationAt: addDays(TODAY, -5), broadMatchMigrationAt: null }]) } }));
     expect(recent.status).toBe('no_comprobado');
   });
@@ -264,7 +264,7 @@ describe('ads paso 3: controles puros', () => {
 });
 
 describe('ads paso 3: vigilancia, guion e informe', () => {
-  it('corregido, reapareció y «no comprobado» que no cambia nada', () => {
+  it('corregido, reapareció y «sin comprobar» que no cambia nada', () => {
     const s0 = { status: 'mal' as const, fixedAt: null, regressedAt: null, regressionCount: 0 };
     const s1 = vigilanceStep(s0, 'bien', NOW);
     expect(s1).toMatchObject({ status: 'bien', fixed: true, fixedAt: NOW });

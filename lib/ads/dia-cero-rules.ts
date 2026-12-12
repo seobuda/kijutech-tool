@@ -488,7 +488,7 @@ const DEFS: Def[] = [
   },
   { id: 'llamadas', phase: 'dias1a3', n: '13', title: 'Llamadas', accept: 'La cuenta con número de desvío tiene filas; la otra dice «no mide llamadas», no «bien».', owner: 'enric_claude', auto: false, link: null, eval: manual() },
   { id: 'heredadas', phase: 'dias1a3', n: '14', title: 'Acciones de conversión heredadas de la MCC', accept: 'Aparecen con su dueño y la regla de medición las evalúa.', owner: 'enric_claude', auto: false, link: null, eval: manual() },
-  { id: 'auditoria', phase: 'dias1a3', n: '15', title: 'Auditoría de entrada, leída por Enric contra la cuenta', accept: 'Ningún control en «mal» que sea falso; los «no comprobado», explicados.', owner: 'enric', auto: false, link: null, eval: manual() },
+  { id: 'auditoria', phase: 'dias1a3', n: '15', title: 'Auditoría de entrada, leída por Enric contra la cuenta', accept: 'Ningún control en «mal» que sea falso; los «sin comprobar», explicados.', owner: 'enric', auto: false, link: null, eval: manual() },
   {
     id: 'calibracion',
     phase: 'dias1a3',

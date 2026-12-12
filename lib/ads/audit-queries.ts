@@ -105,7 +105,7 @@ export const AQ = {
   recommendations: (): AdsQuery => audq('audit_recommendations', `SELECT recommendation.resource_name, recommendation.type, recommendation.campaign FROM recommendation`),
   optimizationScore: (): AdsQuery => audq('audit_optimization_score', `SELECT customer.id, customer.optimization_score FROM customer`),
   // --- Lote 6C (G6): negativas ya puestas y enlaces de sitio. [no verificado en v26] Aisladas como las demás: si Google
-  // rechaza una, solo su control queda «no comprobado». Solo lectura.
+  // rechaza una, solo su control queda «sin comprobar». Solo lectura.
   /** Negativas de palabra clave a nivel de campaña. */
   negativesCampaign: (): AdsQuery =>
     audq(

@@ -147,7 +147,7 @@ export async function runAdsAlerts(tenantId: string, now: Date = new Date()): Pr
       const html =
         techSend.length === 1
           ? alertHtml(techSend[0])
-          : `<b>Google Ads · ${techSend.length} cuentas sin datos al día</b>\n${techSend.slice(0, 15).map((f) => `• ${esc(f.accountName ?? '')}: ${esc(f.title)}`).join('\n')}${techSend.length > 15 ? `\n…y ${techSend.length - 15} más` : ''}\nMientras tanto sus reglas dicen «no comprobado». Detalle en Google Ads → Hoy.`;
+          : `<b>Google Ads · ${techSend.length} cuentas sin datos al día</b>\n${techSend.slice(0, 15).map((f) => `• ${esc(f.accountName ?? '')}: ${esc(f.title)}`).join('\n')}${techSend.length > 15 ? `\n…y ${techSend.length - 15} más` : ''}\nMientras tanto sus reglas dicen «sin comprobar». Detalle en Google Ads → Hoy.`;
       for (const r of res.recipients) {
         for (const ch of ['telegram', 'email'] as const) {
           if (!r.channels[ch]) continue;
@@ -427,7 +427,7 @@ async function parteHtml(tenantId: string, now: Date, target: PersonTarget, name
   return [
     `<b>Google Ads · parte de hoy${owner ? '' : ` para ${esc(name)}`}</b>`,
     status ? esc(status) : '',
-    owner && weekday === 1 && o.blind.rules ? `⚠️ ${o.blind.rules} regla${o.blind.rules > 1 ? 's llevan' : ' lleva'} más de 7 días sin poder comprobarse en ${o.blind.accounts} cuenta${o.blind.accounts > 1 ? 's' : ''}: mira Google Ads → Ajustes (reglas «no comprobado»).` : '',
+    owner && weekday === 1 && o.blind.rules ? `⚠️ ${o.blind.rules} regla${o.blind.rules > 1 ? 's llevan' : ' lleva'} más de 7 días sin poder comprobarse en ${o.blind.accounts} cuenta${o.blind.accounts > 1 ? 's' : ''}: mira Google Ads → Ajustes (reglas «sin comprobar»).` : '',
     o.shadow ? '\n<i>Modo sombra: los hallazgos no se envían; están en Google Ads → Hoy.</i>' : '',
     shadowLine ? esc(shadowLine) : '',
     !o.shadow && !items.length ? (o.muted ? '\nNada que decidir en lo que te llega.' : '\nHoy no hay nada que decidir.') : '',

@@ -2,7 +2,7 @@ import 'server-only';
 
 // Módulo Google Ads · MED-00: salud de nuestras propias fuentes (diseño §5). Saber cuándo el vigilante está ciego.
 //  - `coverageSummary`: la cabecera de cobertura real («comprobadas X de Y cuentas; N sin datos desde…»).
-//  - `sourceHealthFor`: lo que leerán las reglas del paso 2 antes de afirmar nada (si no está sana → «no comprobado»).
+//  - `sourceHealthFor`: lo que leerán las reglas del paso 2 antes de afirmar nada (si no está sana → «sin comprobar»).
 //  - `adsHealth`: comprobación para Salud del sistema (registerHealthCheck), con el cupo, la edad de la clave y la fecha
 //    de retirada de la versión de la API (GOO-07).
 import type { ModuleCheck } from '@/lib/core/capabilities';
@@ -75,7 +75,7 @@ export async function coverageSummary(tenantId: string, now: Date = new Date()):
 
 /**
  * Lo que leen las reglas (paso 2): ¿está sana esta fuente de esta cuenta y cubierta la ventana de días que necesitan?
- * Si no, la regla devuelve «no comprobado» y no afirma nada.
+ * Si no, la regla devuelve «sin comprobar» y no afirma nada.
  */
 export async function sourceHealthFor(tenantId: string, accountId: string, sources: AdsSource[], window?: { from: string; to: string }, now: Date = new Date()): Promise<{ ok: boolean; reason: string | null }> {
   const states = (await listSyncStates(tenantId)).filter((s) => s.scopeKey === accountId);

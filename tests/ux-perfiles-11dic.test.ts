@@ -138,7 +138,9 @@ describe('H-02, H-05, H-06: maquetación de Ads y Proyectos', () => {
     expect(src(`${ADS}/_ui/health-split.tsx`)).toMatch(/href=\{href\(r\.accountId\)\} className="inline-flex min-h-6 items-center/);
   });
   it('H-06: la insignia «sin comprobar desde…» (corta desde el 12 dic) y la rejilla de proyectos no se ensancha', () => {
-    expect(src(`${ADS}/finding-card.tsx`)).toMatch(/<Badge tone="warning">sin comprobar desde/);
+    // Tanda 2 (12 dic): «sin comprobar» es un estado gris con icono (PA-06), no un aviso naranja.
+    expect(src(`${ADS}/finding-card.tsx`)).toMatch(/<UncheckedBadge>sin comprobar desde/);
+    expect(src(`${ADS}/finding-card.tsx`)).toMatch(/function UncheckedBadge[\s\S]{0,80}<Badge tone="neutral">/);
   });
   it('recorte del 12 dic: receta plegada (abierta en la pantalla del hallazgo) y Urgente en filas con la primera abierta', () => {
     const card = src(`${ADS}/finding-card.tsx`);

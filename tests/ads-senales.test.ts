@@ -69,7 +69,7 @@ function crm(leads: (d: string) => LeadDayIn, over: Partial<CrmIn> = {}): CrmIn 
 
 describe('ads paso 5: el lead no llega (MED-17, MED-02, firmas b y c)', () => {
   const steady = series(() => 3, () => 2);
-  it('sin CRM o con el CRM atrasado: «no comprobado», nunca «bien»', () => {
+  it('sin CRM o con el CRM atrasado: «sin comprobar», nunca «bien»', () => {
     expect(ruleLeadDelivery(input(steady)).outcome).toBe('no_comprobado');
     const r = ruleLeadDelivery(input({ ...steady, crm: crm((d) => ({ day: d, total: 4, paid: 3, google: 3 }), { health: 'atrasada' }) }));
     expect(r.outcome).toBe('no_comprobado');
