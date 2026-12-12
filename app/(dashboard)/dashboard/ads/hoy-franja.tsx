@@ -99,7 +99,7 @@ export function HoyFranja({ headline, hacer, bands, view, coverage, hasAccounts,
     <section aria-label="Resumen de hoy" className="space-y-3">
       {/* U6: el titular, lo primero y lo más visible. Sale en las cuatro vistas. */}
       <div className={`space-y-1.5 rounded-xl border px-4 py-3 text-sm ${HEADLINE_TONE[headline.tone]}`}>
-        <p className="flex items-start gap-2 text-lg font-semibold leading-snug">
+        <p className="flex items-start gap-2 text-[15px] font-semibold leading-snug">
           {headline.tone === 'danger' ? <TriangleAlert className="mt-0.5 size-5 shrink-0 text-destructive" aria-hidden /> : headline.tone === 'success' ? <CircleCheck className="mt-0.5 size-5 shrink-0 text-success" aria-hidden /> : <Inbox className="mt-0.5 size-5 shrink-0" aria-hidden />}
           {headline.text}
         </p>
@@ -108,14 +108,12 @@ export function HoyFranja({ headline, hacer, bands, view, coverage, hasAccounts,
             <strong>{SHADOW.notices}</strong>: {SHADOW.noticesText}
             {isAdmin ? (
               <>
-                {' '}
-                en{' '}
+                {' · '}
                 <Link className="underline" href="/dashboard/ads/ajustes?vista=avisos#avisos">
-                  Ajustes
+                  Encender en Ajustes
                 </Link>
               </>
             ) : null}
-            .
           </p>
         )}
         {(technicalAccounts > 0 || showDiag || readOnly) && (

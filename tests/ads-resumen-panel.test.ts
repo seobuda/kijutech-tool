@@ -372,12 +372,13 @@ describe('Ads · panel de la cuenta · reglas puras', () => {
   it('frescura del detalle: una sola línea para todo el panel, con el día de cada parte solo si no coinciden (recorte del 12 dic)', () => {
     const ok = (lastDay: string | null) => ({ state: 'ok', lastDay }) as never;
     expect(freshnessLine({ keywords: null, segments: null, pmax: null })).toBeNull();
-    expect(freshnessLine({ keywords: ok('2026-12-01'), segments: ok('2026-12-01'), pmax: null })).toBe('Detalle atrasado: palabras clave, dispositivos y redes llega hasta el 1 dic.');
+    expect(freshnessLine({ keywords: ok('2026-12-01'), segments: ok('2026-12-01'), pmax: null })).toBe('Detalle atrasado: palabras clave, dispositivos y redes hasta el 1 dic.');
+    expect(freshnessLine({ keywords: { state: 'ok', coverageFrom: '2026-11-20', lastDay: null } as never, segments: ok(null), pmax: null })).toBe('Detalle parcial: palabras clave desde el 20 nov.');
     expect(freshnessLine({ keywords: ok('2026-12-01'), segments: ok('2026-11-30'), pmax: null })).toBe('Detalle atrasado: palabras clave hasta el 1 dic · dispositivos y redes hasta el 30 nov.');
     // Y el panel la pinta una vez, arriba, como aviso.
     const html = render(createElement(ResumenPanel, { d: DETAIL, p: { ...FULL, keywords: { ...FULL.keywords!, lastDay: '2026-12-01' } } }));
     expect(html.match(/data-frescura/g)?.length).toBe(1);
-    expect(text(html)).toContain('Detalle atrasado: palabras clave llega hasta el 1 dic.');
+    expect(text(html)).toContain('Detalle atrasado: palabras clave hasta el 1 dic.');
     expect(render(createElement(ResumenPanel, { d: DETAIL, p: FULL }))).not.toContain('data-frescura');
     expect(freshnessLine({ keywords: ok(null), segments: { state: 'error', lastDay: '2026-12-01' } as never, pmax: null })).toBeNull();
   });
@@ -481,7 +482,8 @@ describe('Ads · panel de la cuenta · tarjetas', () => {
     // Campañas y mini «¿por qué?» enlazan a la misma ventana (dos enlaces) y escriben su periodo exacto.
     expect(html.match(/porque\?m=conversiones&amp;p=30"/g)?.length).toBe(2);
     expect(html).not.toContain(`href="${base}/rendimiento"`);
-    expect(t.match(/los 30 días hasta el 1 dic frente a los 30 anteriores/g)?.length).toBe(2);
+    // Auditoría U4: el periodo, una vez (en la tarjeta de campañas); el mini «¿por qué?» no lo repite.
+    expect(t.match(/los 30 días hasta el 1 dic frente a los 30 anteriores/g)?.length).toBe(1);
     // Cifras con su palabra: el color nunca va solo.
     expect(t).toContain('300 €');
     expect(t).toContain('+15 % · por encima de lo acordado');
@@ -669,7 +671,8 @@ describe('Ads · panel de la cuenta · tarjetas', () => {
     expect(noConv.match(/role="img"/g)?.length).toBe(2);
     expect(text(noConv)).not.toContain('Conv.');
     // Cobertura parcial del periodo.
-    expect(text(card({ ...PMAX_OK, coverageFrom: '2026-11-20', lastDay: '2026-12-01' }))).toContain('Solo hay detalle desde el 20 nov: todavía no cubre los 30 días.');
+    // Auditoría U5: la cobertura parcial ya no va al pie de la tarjeta, sino una vez arriba del panel (freshnessLine).
+    expect(text(card({ ...PMAX_OK, coverageFrom: '2026-11-20', lastDay: '2026-12-01' }))).not.toContain('Solo hay detalle');
     // Con campañas pero sin actividad en el periodo, y con el detalle sin descargar.
     expect(text(card({ ...PMAX_OK, rows: [] }))).toContain('Las 2 campañas de Máximo rendimiento no tienen gasto ni impresiones en los últimos 30 días.');
     const pending = card({ ...PMAX_OK, state: 'sin_descargar', rows: [] });
@@ -701,7 +704,7 @@ describe('Ads · panel de la cuenta · tarjetas', () => {
     expect(noQs).toContain('ninguna tiene nota de Google');
     expect(noQs).not.toContain('de 10 ·');
     const partial = text(render(createElement(IdeasPanel, { k: { ...FULL.keywords!, coverageFrom: '2026-11-20' }, q: null, accountId: ID, currency: 'EUR' })));
-    expect(partial).toContain('Solo hay detalle desde el 20 nov');
+    expect(partial).toContain('desde el 20 nov');
     expect(partial).toContain('han traído conversiones desde el 20 nov.');
     expect(partial).not.toContain('en 30 días');
     const few = text(render(createElement(IdeasPanel, { k: { ...FULL.keywords!, rows: [kw('x', 1.4, 0, 2)] }, q: null, accountId: ID, currency: 'EUR' })));

@@ -131,7 +131,7 @@ export function ExpertAsk({ accountId, accountName, section: fixed, compact, lis
             Preguntar
           </button>
         ) : (
-          <button type="button" className="mb-1 inline-flex shrink-0 items-center gap-1.5 rounded-md border border-brand/40 bg-brand/5 px-2.5 py-1.5 text-[13px] font-medium text-brand hover:bg-brand/10">
+          <button type="button" className="mb-1 inline-flex shrink-0 items-center gap-1.5 rounded-md border border-brand/40 bg-brand/5 px-2.5 py-1.5 text-xs font-medium text-brand hover:bg-brand/10">
             <Sparkles className="size-3.5" aria-hidden />
             Pregunta a la IA
           </button>
@@ -142,7 +142,7 @@ export function ExpertAsk({ accountId, accountName, section: fixed, compact, lis
         <DialogPrimitive.Content className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l bg-background shadow-xl focus:outline-none">
           <div className="flex items-start gap-3 border-b px-4 py-3">
             <div className="min-w-0 flex-1">
-              <DialogPrimitive.Title className="flex items-center gap-1.5 text-base font-semibold">
+              <DialogPrimitive.Title className="flex items-center gap-1.5 text-[15px] font-semibold">
                 <Sparkles className="size-4 text-brand" aria-hidden />
                 Pregunta a la IA
                 {accountName && <span className="min-w-0 truncate font-normal text-muted-foreground">· {accountName}</span>}

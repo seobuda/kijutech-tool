@@ -111,23 +111,28 @@ export function coverageNote(k: { coverageFrom: string | null; lastDay: string |
 }
 
 /**
- * Una sola línea para todo el panel. `lastDay` solo viene cuando la última descarga buena va por detrás del periodo
- * (lib/ads/resumen-panel.ts), así que la línea es un aviso: «detalle atrasado» y hasta qué día llega cada parte.
+ * Una sola línea para todo el panel (recorte del 12 dic, R3 y auditoría U5): qué detalle va atrasado (`lastDay` solo viene
+ * cuando la última descarga buena va por detrás del periodo, lib/ads/resumen-panel.ts) y cuál empieza dentro del periodo
+ * (`coverageFrom`, lo normal en una cuenta recién dada de alta). Antes, una nota al pie de hasta cinco tarjetas.
  */
 export function freshnessLine(p: Pick<ResumenPanelData, 'keywords' | 'segments' | 'pmax'>): string | null {
-  const last = (x: unknown): string | null => {
+  const field = (x: unknown, k: 'lastDay' | 'coverageFrom'): string | null => {
     if (!x || typeof x !== 'object' || (x as { state?: string }).state !== 'ok') return null;
-    return (x as { lastDay?: string | null }).lastDay ?? null;
+    return (x as Record<string, string | null | undefined>)[k] ?? null;
   };
-  const parts = [
-    ['palabras clave', last(p.keywords)],
-    ['dispositivos y redes', last(p.segments)],
-    ['Máximo rendimiento', last(p.pmax)]
-  ].filter((x): x is [string, string] => Boolean(x[1]));
-  if (!parts.length) return null;
-  const days = new Set(parts.map((x) => x[1]));
-  if (days.size === 1) return `Detalle atrasado: ${parts.map((x) => x[0]).join(', ')} llega hasta el ${day(parts[0][1])}.`;
-  return `Detalle atrasado: ${parts.map(([k, v]) => `${k} hasta el ${day(v)}`).join(' · ')}.`;
+  const named: [string, unknown][] = [
+    ['palabras clave', p.keywords],
+    ['dispositivos y redes', p.segments],
+    ['Máximo rendimiento', p.pmax]
+  ];
+  const line = (k: 'lastDay' | 'coverageFrom', head: string, joinWord: string) => {
+    const parts = named.map(([n, x]) => [n, field(x, k)] as const).filter((x): x is readonly [string, string] => Boolean(x[1]));
+    if (!parts.length) return null;
+    if (new Set(parts.map((x) => x[1])).size === 1) return `${head}: ${parts.map((x) => x[0]).join(', ')} ${joinWord} el ${day(parts[0][1])}.`;
+    return `${head}: ${parts.map(([n, v]) => `${n} ${joinWord} el ${day(v)}`).join(' · ')}.`;
+  };
+  const out = [line('lastDay', 'Detalle atrasado', 'hasta'), line('coverageFrom', 'Detalle parcial', 'desde')].filter(Boolean);
+  return out.length ? out.join(' ') : null;
 }
 
 // --- Dónde se va el dinero -----------------------------------------------------------------------------------------------
@@ -179,7 +184,6 @@ export function KeywordsCard({ k, accountId, currency, per }: { k: PanelKeywords
           <Note>
             {top.spending > top.items.length ? `${top.items.length} de ${plural(top.spending, 'palabra clave', 'palabras clave')} con gasto · ` : ''}
             {money(top.totalCost, currency)} en palabras clave {pw.within}.
-            {coverageNote(k) ? ` ${coverageNote(k)}` : ''}
           </Note>
         </>
       )}
@@ -322,8 +326,6 @@ export function WhyMiniCard({ w, accountId, currency, per }: { w: PanelWhy | nul
               </li>
             ))}
           </ul>
-          {w.headline && <Note>{w.headline}</Note>}
-          <Note>{w.periodLabel}</Note>
         </>
       )}
     </Panel>
@@ -436,7 +438,6 @@ function SegmentCard({ which, s, accountId, currency, per }: { which: 'devices' 
       ) : (
         <>
           <SplitBody split={split} currency={currency} />
-          {coverageNote(s) && <Note>{coverageNote(s)}</Note>}
         </>
       )}
     </Panel>
@@ -467,7 +468,6 @@ export function PmaxChannelsCard({ x, accountId, currency, per, className }: { x
     );
   }
   const c = x?.state === 'ok' ? pmaxChannels(x.rows) : null;
-  const note = x?.state === 'ok' ? coverageNote(x, pw.all) : null;
   const colors = c?.kind === 'reparto' ? c.parts.map((p, i) => (p.known ? PART_BG[i % PART_BG.length] : UNKNOWN_BG)) : [];
   const withConv = c?.kind === 'reparto' && c.totals.conversions > 0;
   const of = (which: 'cost' | 'impressions' | 'conversions') => (c?.kind === 'reparto' ? c.parts.map((p) => ({ label: p.label, pct: p.pct[which] })) : []);
@@ -485,7 +485,7 @@ export function PmaxChannelsCard({ x, accountId, currency, per, className }: { x
         <Empty>Aún no se ha descargado el reparto por redes de las campañas de Máximo rendimiento: llega con la descarga diaria del detalle.</Empty>
       ) : !c || c.kind === 'vacio' ? (
         <Empty>
-          {x.campaigns === 1 ? 'La campaña de Máximo rendimiento no tiene' : `Las ${num(x.campaigns, 0)} campañas de Máximo rendimiento no tienen`} gasto ni impresiones en {pw.last}.{note ? ` ${note}` : ''}
+          {x.campaigns === 1 ? 'La campaña de Máximo rendimiento no tiene' : `Las ${num(x.campaigns, 0)} campañas de Máximo rendimiento no tienen`} gasto ni impresiones en {pw.last}.
         </Empty>
       ) : c.kind === 'mixto' ? (
         <>
@@ -493,7 +493,7 @@ export function PmaxChannelsCard({ x, accountId, currency, per, className }: { x
             Google no separa las redes de Máximo rendimiento en esta cuenta: da {c.mixedPct >= 100 ? `${c.byCost ? 'todo el gasto' : 'todas las impresiones'}` : `el ${c.mixedPct} % ${c.byCost ? 'del gasto' : 'de las impresiones'}`} como «varias redes». No se pinta un reparto que no existe.
           </p>
           <Note>
-            En {pw.last}: {totalsLine(c.totals)} en {plural(x.campaigns, 'campaña')} de Máximo rendimiento.{note ? ` ${note}` : ''}
+            En {pw.last}: {totalsLine(c.totals)} en {plural(x.campaigns, 'campaña')} de Máximo rendimiento.
           </Note>
         </>
       ) : (
@@ -557,7 +557,7 @@ export function PmaxChannelsCard({ x, accountId, currency, per, className }: { x
             </Note>
           )}
           <Note>
-            {plural(x.campaigns, 'campaña')} de Máximo rendimiento · {pw.last}.{note ? ` ${note}` : ''}
+            {plural(x.campaigns, 'campaña')} de Máximo rendimiento · {pw.last}.
           </Note>
         </>
       )}
@@ -840,7 +840,6 @@ export function LandingPanel({ rows, accountId, currency, now }: { rows: PanelLa
 export function IdeasPanel({ k, q, accountId, currency, per }: { k: PanelKeywords | null; /** La misma foto que la tarjeta «Nivel de calidad». */ q: PanelQuality | null; accountId: string; currency: string | null; /** Periodo del selector de fechas (sin él, los últimos 30 días). */ per?: PanelRange | null }) {
   const pw = panelWords(per);
   const ideas = quickIdeas({ keywords: k?.state === 'ok' ? k.rows : null, quality: q, currency, since: k?.coverageFrom ?? null, within: pw.within });
-  const note = k?.state === 'ok' ? coverageNote(k) : null;
   return (
     <Panel
       title="Ideas rápidas"
@@ -868,7 +867,6 @@ export function IdeasPanel({ k, q, accountId, currency, per }: { k: PanelKeyword
             ))}
           </ul>
           {!k && <Note>No se pudieron cargar las palabras clave: solo sale lo del nivel de calidad.</Note>}
-          {note && <Note>{note}</Note>}
         </>
       )}
     </Panel>

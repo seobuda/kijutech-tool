@@ -30,7 +30,7 @@ export function FigureRow({
     <div className="flex items-baseline justify-between gap-3 py-1">
       <dt className="text-sm text-muted-foreground">{def.label}</dt>
       <dd className="text-right">
-        <span className={cn('text-base font-semibold tabular-nums', value == null && !valueText && 'text-muted-foreground')}>{valueText ?? formatMetric(def.kind, value, currency)}</span>
+        <span className={cn('text-sm font-semibold tabular-nums', value == null && !valueText && 'text-muted-foreground')}>{valueText ?? formatMetric(def.kind, value, currency)}</span>
         <span className="ml-2 text-xs">
           {d ? (
             d.normal ? (
