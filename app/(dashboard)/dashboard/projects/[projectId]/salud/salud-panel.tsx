@@ -141,7 +141,7 @@ export function SaludPanel({ view, canEdit, businessType, businessTypes }: { vie
           ) : (
             <>
               no está en el alcance del proyecto (sin ella no se cruzan las páginas con impresiones).{' '}
-              <Link href={`/dashboard/projects/${view.project.id}/edit`} className="underline underline-offset-2">
+              <Link href={`/dashboard/projects/${view.project.id}/edit`} className="text-brand underline underline-offset-2">
                 Editar el alcance
               </Link>
             </>
@@ -156,7 +156,7 @@ export function SaludPanel({ view, canEdit, businessType, businessTypes }: { vie
             total ? (
               <>
                 Ordenados por gravedad. <strong>Lo que hay que arreglar no se toca aquí:</strong> pasa solo al{' '}
-                <Link href={`/dashboard/projects/${view.project.id}/plan`} className="underline underline-offset-2">
+                <Link href={`/dashboard/projects/${view.project.id}/plan`} className="text-brand underline underline-offset-2">
                   Plan de mejora
                 </Link>
                 , agrupado en propuestas; al aprobar una se crea el encargo para el equipo. Los botones de cada caso son solo para quitar lo que no se va a hacer: «Dejar así» (lo sabemos y es a propósito) o «No es un problema» (falso aviso). Lo quitado no vuelve a salir.
@@ -452,7 +452,7 @@ function JsonLdSection({ view, canEdit, businessType, businessTypes }: { view: S
             ))}
           </ul>
           {view.project.clientId && (
-            <Link href={`/dashboard/clientes/${view.project.clientId}`} className="mt-2 inline-block underline underline-offset-2">
+            <Link href={`/dashboard/clientes/${view.project.clientId}`} className="mt-2 inline-block text-brand underline underline-offset-2">
               Abrir la ficha del cliente
             </Link>
           )}

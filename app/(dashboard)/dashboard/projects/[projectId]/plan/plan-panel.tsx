@@ -143,7 +143,7 @@ export function PlanPanel({ projectId, items, canEdit, ctx }: { projectId: strin
         <p className={msg.type === 'error' ? 'text-sm text-destructive' : 'text-sm text-success'} role={msg.type === 'error' ? 'alert' : 'status'}>
           {msg.text}{' '}
           {msg.url && (
-            <a href={msg.url} target="_blank" rel="noreferrer" className="underline underline-offset-2">
+            <a href={msg.url} target="_blank" rel="noreferrer" className="text-brand underline underline-offset-2">
               Abrir el encargo
             </a>
           )}
