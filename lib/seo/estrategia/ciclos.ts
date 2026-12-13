@@ -1,4 +1,5 @@
 import 'server-only';
+import { clientDirectives, directiveHours, type ClientDirectives } from '@/lib/core/capabilities';
 
 // SEO · Estrategias por ciclos (docs/PLAN-SEO-CICLOS.md, fases A+C; aprobado por Enric el 27 nov 2026, con la auditoría
 // Opus §11). Un ciclo es un periodo (trimestral por defecto) con 1-3 líneas del catálogo (playbooks.ts) repartidas en
@@ -40,9 +41,10 @@ async function openKinds(projectId: string, kinds: string[]): Promise<{ id: stri
 }
 
 /** Lo que el código sabe del proyecto para el catálogo (sin IA). */
-export async function eligibilityContext(tenantId: string, projectId: string): Promise<EligibilityContext & { services: string[]; monthlyHours: number | null }> {
+export async function eligibilityContext(tenantId: string, projectId: string): Promise<EligibilityContext & { services: string[]; monthlyHours: number | null; projectHours: number | null; directives: ClientDirectives | null }> {
   const [p] = await db.select({ clientId: projects.clientId, monthlyHours: projects.monthlyHours }).from(projects).where(and(eq(projects.id, projectId), eq(projects.tenantId, tenantId))).limit(1);
   if (!p) throw new CycleError('Proyecto no encontrado.');
+  const directives = p.clientId ? await clientDirectives(tenantId, p.clientId) : null;
   const [web, props, facts, comps, places, topics, f, link] = await Promise.all([
     projectWebUrl(tenantId, projectId),
     gscPropertiesForProject(tenantId, projectId).catch(() => []),
@@ -68,7 +70,10 @@ export async function eligibilityContext(tenantId: string, projectId: string): P
     schemaMissing: count('seo.schema_org_missing') + count('seo.schema_fields_missing') > 0,
     zonesWithoutPage: count('seo.zone_page_missing'),
     services: facts.services,
-    monthlyHours: p.monthlyHours != null ? Number(p.monthlyHours) : null
+    // Director de cuenta (M3): las horas SEO son el mínimo entre las del proyecto y las de la directriz vigente.
+    monthlyHours: directiveHours(p.monthlyHours != null ? Number(p.monthlyHours) : null, directives, 'seo'),
+    projectHours: p.monthlyHours != null ? Number(p.monthlyHours) : null,
+    directives
   };
 }
 

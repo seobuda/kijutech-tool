@@ -33,7 +33,7 @@ import { PQ, parseAds, parseAssetCoverage, parseAssetPerf, parseAudiences, parse
 import { runPlan, type CampaignIn, type PlanInput, type PlanItemDraft, type PlanSummary } from '@/lib/ads/plan-rules';
 import { evaluateOutcome, sectorCells, splitHalves, learningMemory, type AccountAgg, type Expect } from '@/lib/ads/plan-stats';
 import { tuningSimilarities, type TuningPair } from '@/lib/ads/plan-ai';
-import { metricSources, speedSource } from '@/lib/core/capabilities';
+import { metricSources, speedSource, clientDirectives, clientAdsLimits } from '@/lib/core/capabilities';
 import { safeFetcher } from '@/lib/core/crawler';
 import { extractMain, extractPage } from '@/lib/core/crawl-extract';
 import { reportError } from '@/lib/core/errors';
@@ -344,6 +344,9 @@ export async function buildPlanInput(tenantId: string, acc: AdsAccount, now: Dat
     goal: cpl.goal ? { budgetMin: cpl.goal.budgetMin ? Number(cpl.goal.budgetMin) : null, budgetUsual: cpl.goal.budgetUsual ? Number(cpl.goal.budgetUsual) : null, budgetMax: cpl.goal.budgetMax ? Number(cpl.goal.budgetMax) : null, calendar: cpl.goal.calendar ?? {} } : null,
     capacityPerWeek: cpl.goal?.capacityPerWeek ?? simProf?.capacityPerWeek ?? null,
     capacitySource: cpl.goal?.capacityPerWeek ? 'acuerdo de objetivos' : simProf?.capacityPerWeek ? 'capacidad simulada' : null,
+    directives: acc.clientId
+      ? await Promise.all([clientDirectives(tenantId, acc.clientId), clientAdsLimits(tenantId, acc.clientId)]).then(([d, l]) => (d ? { quarter: d.quarter, adsBudgetMin: d.adsBudgetMin, adsBudgetMax: d.adsBudgetMax, noHacer: d.noHacer, clientSpend30d: l?.spend30d ?? null } : null))
+      : null,
     ficha: f ? { brands: f.brands, competitors: f.competitors, zoneText: f.zoneText, phones: f.phones, hours: f.hours, sector: f.sector, services: f.services, notOffered, local: f.local } : null,
     campaigns,
     daily: base.daily,

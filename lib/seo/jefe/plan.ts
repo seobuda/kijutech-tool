@@ -1,4 +1,5 @@
 import 'server-only';
+import { directivesText } from '@/lib/core/capabilities';
 
 // SEO · Jefe SEO, D2: plan de servicio a 12-24 meses (docs/PLAN-SEO-JEFE.md §4, con la auditoría Opus).
 // Flujo: alguien pide el plan → se reserva una versión «borrador» (candado: una generación a la vez, como mucho 2 al día por
@@ -161,7 +162,7 @@ export async function generateMasterPlan(tenantId: string, planId: string): Prom
       .filter((p) => p.key !== 'cimientos')
       .map((p) => `- ${p.key}: ${p.label} — ${p.description} (${p.unitLabel}, ~${p.hoursPerUnit} h cada una)`)
       .join('\n'),
-    anterior: prevText
+    anterior: [directivesText(ectx.directives, 'seo'), prevText].join('\n\n')
   };
   const fill = (t: string) => t.replace(/\{(horizonte|trimestres|expediente|lineas|anterior)\}/g, (_m, k: string) => vals[k] ?? '');
   let res: Awaited<ReturnType<typeof callAI>>;
@@ -188,7 +189,7 @@ export async function generateMasterPlan(tenantId: string, planId: string): Prom
     await failPlan(planId, `La IA no respondió: ${e instanceof Error ? e.message.slice(0, 300) : 'error'}`);
     throw e;
   }
-  const v = validatePlan(extractJson(res.content), { evidence: dossier.evidence, eligible: el.eligible, blocked: el.blocked, horizonMonths: plan.horizonMonths, monthlyHours: dossier.summary.monthlyHours, services: ectx.services, previous: prevItems });
+  const v = validatePlan(extractJson(res.content), { evidence: dossier.evidence, eligible: el.eligible, blocked: el.blocked, horizonMonths: plan.horizonMonths, monthlyHours: ectx.monthlyHours ?? dossier.summary.monthlyHours, services: ectx.services, previous: prevItems });
   const [job] = await db.select({ cost: aiJobs.estimatedCost }).from(aiJobs).where(eq(aiJobs.id, res.jobId)).limit(1);
   if (!v.ok) {
     await failPlan(planId, `El plan no pasó la validación: ${v.errors.join(' ')}`, v.rejectedEvidence);

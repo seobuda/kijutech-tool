@@ -10,6 +10,7 @@ import { listKeywords, dueRuns, listClientSettings, syncRuns, updateRun } from '
 import { madridNow, nextRunAfter, addDays, type ProcessKey } from '@/lib/estrategia/rules';
 import { loadCtx, runCritico, runDetectores, runExtraction, runGbp, runGuardian, runKeywords, runObjetivos, runSalud, runUrls, runVelocidad, type Ctx, type ProcessOutcome } from '@/lib/estrategia/processes';
 import { runEstratega, runPendingAnalyses } from '@/lib/estrategia/strategist';
+import { runPendingDirections } from '@/lib/estrategia/director';
 
 const RUNNERS: Partial<Record<ProcessKey, (ctx: Ctx) => Promise<ProcessOutcome>>> = {
   critico: runCritico,
@@ -87,6 +88,7 @@ export async function runEstrategia(tenantId: string, opts: { budgetMs?: number;
   if (!clients.length) return { ran: 0, errors: 0 };
   // Análisis del estratega en cola: aparte y sin esperar (tiene su propio candado por cuenta).
   void runPendingAnalyses(tenantId).catch((e) => console.error('[estrategia] cola del estratega:', e instanceof Error ? e.message : e));
+  void runPendingDirections(tenantId).catch((e) => console.error('[estrategia] cola del Director:', e instanceof Error ? e.message : e));
   if (Date.now() - t.sync > 10 * 60_000) {
     t.sync = Date.now();
     for (const c of clients) await syncRuns(tenantId, c.clientId);

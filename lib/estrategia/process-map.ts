@@ -140,6 +140,19 @@ export const ESTRATEGIA_PROCESS_MAP: ProcessStep[] = [
     prompts: ['est_strategist']
   },
   {
+    id: 'est-director',
+    lane: 'Decidir',
+    name: 'Director de cuenta (Opus, trimestral)',
+    description: 'Estrategia del trimestre por cliente: diagnóstico, tesis, objetivos, horas por servicio, presupuesto de Ads, lo que no se hace, hipótesis, riesgos y alternativa descartada. La aprueba Enric desde su tarjeta (pedir cambios con una frase); la vigente manda sobre el plan SEO y el de Ads a través del núcleo (directrices). Con el Director encendido, el estratega semanal no corre en ese cliente y sus propuestas pendientes caducan.',
+    status: 'built',
+    file: 'lib/estrategia/director.ts',
+    when: 'A petición (ficha del cliente → Estrategia), con el proceso «Director de cuenta» encendido en su plan. Toca preparar la del trimestre siguiente 21 días antes de que acabe el actual. Va en cola; un trabajador la prepara aparte.',
+    ai: 'Opus 5.5 con el prompt editable est_director (IA y modelos → Prompts), sobre el expediente del estratega más las horas contratadas y los límites de Ads acordados. Los datos del cliente y los motivos de Enric van marcados como no fiables. El juez de calidad la revisa antes de que decida Enric (si está encendido; si no, la tarjeta lo dice).',
+    code: 'Comprobaciones (director-rules.ts): horas de las líneas ≤ contratadas y SEO ≤ proyecto, presupuesto de Ads dentro del acordado (sin acuerdo no puede fijarlo), metas dentro del rango del objetivo, tesis, hipótesis y alternativa. Las restricciones aceptadas del cliente entran literales en «no hacer». Como mucho 1 al día y 3 por trimestre por cliente, una sola preparándose, atascada a los 20 min = fallida, y tope de IA del módulo con la estimación. Vigente = la aprobada de mayor trimestre no posterior al actual. Aprobar es una transacción: sustituye a la aprobada del mismo trimestre y crea los objetivos nuevos.',
+    tables: ['est_directions', 'est_objectives', 'client_memory'],
+    prompts: ['est_director']
+  },
+  {
     id: 'est-calidad',
     lane: 'Aprender',
     name: 'Calidad del estratega',

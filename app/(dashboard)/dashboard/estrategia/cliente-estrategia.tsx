@@ -11,6 +11,7 @@ import { Activity, CheckCircle2, CircleSlash, Compass, Flag, Globe, KeyRound, Li
 import { Button } from '@/components/ui/button';
 import { Badge, EmptyState, Skeleton } from '@/components/ui/page';
 import { cn } from '@/lib/utils';
+import { DirectorSection } from './director-section';
 import {
   addKeywordsAction,
   backfillWorkAction,
@@ -57,7 +58,7 @@ const RUN_TONE: Record<string, 'success' | 'warning' | 'danger' | 'neutral'> = {
 const RUN_LABEL: Record<string, string> = { ok: 'Correcto', aviso: 'Con avisos', error: 'Error', omitido: 'Sin datos', pendiente: 'Pendiente' };
 const COST_LABEL: Record<string, string> = { gratis: 'Gratis', ia_minima: 'IA mínima', ia: 'IA (Opus)', dataforseo: 'DataForSEO' };
 
-type Section = 'resumen' | 'propuestas' | 'objetivos' | 'palabras' | 'web' | 'trabajo' | 'seguimiento';
+type Section = 'resumen' | 'director' | 'propuestas' | 'objetivos' | 'palabras' | 'web' | 'trabajo' | 'seguimiento';
 
 export function ClienteEstrategia({ clientId, isAdmin }: { clientId: string; isAdmin: boolean }) {
   const [data, setData] = useState<ClientStrategy | null>(null);
@@ -83,6 +84,7 @@ export function ClienteEstrategia({ clientId, isAdmin }: { clientId: string; isA
   const sections = useMemo(() => {
     const s: { key: Section; label: string; icon: typeof Compass; show: boolean }[] = [
       { key: 'resumen', label: 'Resumen', icon: Compass, show: true },
+      { key: 'director', label: 'Director', icon: Flag, show: on.has('director') },
       { key: 'propuestas', label: `Propuestas${pendingCount ? ` (${pendingCount})` : ''}`, icon: Sparkles, show: on.has('estratega') || (data?.strategist.suggestions.length ?? 0) > 0 },
       { key: 'objetivos', label: 'Objetivos', icon: Target, show: on.has('objetivos') },
       { key: 'palabras', label: 'Palabras clave', icon: KeyRound, show: on.has('keywords') },
@@ -130,6 +132,7 @@ export function ClienteEstrategia({ clientId, isAdmin }: { clientId: string; isA
         ))}
       </nav>
       {current === 'resumen' && <Resumen data={data} go={setSection} onChange={load} />}
+      {current === 'director' && <DirectorSection clientId={clientId} isAdmin={isAdmin} />}
       {current === 'propuestas' && <PropuestasEstratega data={data} onChange={load} />}
       {current === 'objetivos' && <Objetivos data={data} isAdmin={isAdmin} onChange={load} />}
       {current === 'palabras' && <Palabras data={data} onChange={load} />}
