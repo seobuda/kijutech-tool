@@ -50,7 +50,8 @@ function seedOf(s: string): number {
  */
 export function needsCheck(card: CheckCardLike, opts: { urgent?: boolean } = {}): boolean {
   if (opts.urgent) return false;
-  if (!clean(card.expected) && !clean(card.explain.why)) return false;
+  // Mismo criterio que checkQuestion: sin un texto de al menos 8 caracteres no hay pregunta posible, y no se exige.
+  if (clean(card.expected).length < 8 && clean(card.explain.why).length < 8) return false;
   return card.risk === 'medio' || card.risk === 'alto';
 }
 
@@ -58,10 +59,12 @@ export function needsCheck(card: CheckCardLike, opts: { urgent?: boolean } = {})
  * La pregunta: si la tarjeta dice el resultado esperado, se pregunta por él; si no, por el porqué. Los distractores salen
  * de otras tarjetas de OTRO tipo (para que no se parezcan demasiado) y, si faltan, del repertorio fijo.
  */
-export function checkQuestion(card: CheckCardLike, others: CheckCardLike[], seedKey: string): CheckQuestion | null {
-  const about: 'resultado' | 'porque' = clean(card.expected) ? 'resultado' : 'porque';
+export function checkQuestion(card: CheckCardLike, others: CheckCardLike[], seedKey: string, prefer?: 'resultado' | 'porque'): CheckQuestion | null {
+  const ok = { resultado: clean(card.expected).length >= 8, porque: clean(card.explain.why).length >= 8 };
+  // Tema: el preferido si se puede (tras fallar se pregunta por el otro); si no, el resultado esperado y después el porqué.
+  const about: 'resultado' | 'porque' | null = prefer && ok[prefer] ? prefer : ok.resultado ? 'resultado' : ok.porque ? 'porque' : null;
+  if (!about) return null;
   const right = about === 'resultado' ? clean(card.expected) : clean(card.explain.why);
-  if (right.length < 8) return null;
   const pick = (c: CheckCardLike) => (about === 'resultado' ? clean(c.expected) : clean(c.explain.why));
   const seen = new Set([norm(right)]);
   const pool: string[] = [];

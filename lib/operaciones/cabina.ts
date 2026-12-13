@@ -7,12 +7,13 @@ import 'server-only';
 import { and, asc, count, desc, eq, gt, gte, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { opsCardChallenges, opsCardEvents, opsCardTraps, opsCardVerifications, opsPilotCalibration, opsSettings, users, type OpsCardTrap } from '@/lib/db/schema';
-import { PILOT_FAMILIES, setExecutionRecorder, taskFamily, type ActionCard, type ExecutionRecord, type PilotFamily } from '@/lib/core/capabilities';
+import { PILOT_FAMILIES, setExecutionRecorder, taskFamily, taskType, type ActionCard, type ExecutionRecord, type PilotFamily } from '@/lib/core/capabilities';
 import { CHECK_TTL_MS, cardHash, checkQuestion, needsCheck } from '@/lib/operaciones/cabina-check';
 import { applyTrap, seedTrap, trapAlert, trapDue } from '@/lib/operaciones/cabina-trap';
 import { decideCard, listCards, type CardEntry, type DecideCardInput } from '@/lib/operaciones/cards';
 import { enqueueNotification } from '@/lib/operaciones/notifications';
 import { getOwnerMember } from '@/lib/operaciones/telegram-config';
+import { escapeHtml } from '@/lib/operaciones/telegram';
 
 // --- Pilotos por familia (§2.1) --------------------------------------------------------------------------------------
 
@@ -85,13 +86,15 @@ const MAX_TRAP_AGE_MS = 7 * 86_400_000;
  * Las tarjetas que ve una persona: las de sus familias (o todas si `families` es null) y, si es piloto, su trampa
  * activa en lugar de la tarjeta original (misma fuente e id: no se delata). Crea una trampa nueva cuando toca.
  */
-export async function cardsForUser(tenantId: string, userId: number, families: PilotFamily[] | null, pilotFamilies: PilotFamily[]): Promise<CabinaCard[]> {
+export async function cardsForUser(tenantId: string, userId: number, families: PilotFamily[] | null, pilotFamilies: PilotFamily[], opts: { readOnly?: boolean } = {}): Promise<CabinaCard[]> {
   const all = (await listCards(tenantId)).map((c) => ({ ...c, family: taskFamily(c.card.taskType) }));
   const mine = families ? all.filter((c) => families.includes(c.family)) : all;
   if (!pilotFamilies.length) return mine;
   try {
     let trap: OpsCardTrap | undefined = (await db.select().from(opsCardTraps).where(and(eq(opsCardTraps.tenantId, tenantId), eq(opsCardTraps.userId, userId), eq(opsCardTraps.status, 'activa'))).limit(1))[0];
-    if (trap) {
+    // Solo lectura (las acciones: decidir, preguntar, responder): nunca crea ni caduca trampas; así una decisión no puede
+    // caer sobre una trampa recién creada que la persona no llegó a ver (revisor, 13 dic).
+    if (trap && !opts.readOnly) {
       const target = mine.find((c) => c.sourceKey === trap!.sourceKey && c.itemId === trap!.itemId);
       // El original ya no está abierto (otra persona lo decidió) o la trampa es vieja: caduca sin contar.
       if (!target || Date.now() - trap.createdAt.getTime() > MAX_TRAP_AGE_MS) {
@@ -100,7 +103,7 @@ export async function cardsForUser(tenantId: string, userId: number, families: P
       }
     }
     // Para sembrar el error vale cualquier tarjeta pendiente de la cuenta (otro tipo u otro cliente), no solo las suyas.
-    if (!trap) trap = await maybeCreateTrap(tenantId, userId, mine.filter((c) => pilotFamilies.includes(c.family)), all);
+    if (!trap && !opts.readOnly) trap = await maybeCreateTrap(tenantId, userId, mine.filter((c) => pilotFamilies.includes(c.family)), all);
     if (!trap) return mine;
     const t = trap;
     return mine.map((c) => (c.sourceKey === t.sourceKey && c.itemId === t.itemId ? { ...c, card: applyTrap(c.card, { field: t.field as 'expected' | 'context', seeded: t.seeded }) } : c));
@@ -162,7 +165,7 @@ export async function resolveTrap(tenantId: string, who: { userId: number; name:
   const owner = await getOwnerMember(tenantId).catch(() => null);
   if (!approved) return { message: 'Bien visto: era una tarjeta de prueba del sistema con un error a propósito. No se ha ejecutado nada.', trap: 'detectada' };
   if (owner) {
-    const html = `🧪 <b>${who.name}</b> ha aprobado una tarjeta trampa (${t.family}).\nError sembrado en ${t.field === 'expected' ? 'el resultado esperado' : 'el cliente'}: «${t.seeded.replace(/</g, '&lt;')}» en vez de «${t.original.replace(/</g, '&lt;')}».\nNo se ejecutó nada.`;
+    const html = `🧪 <b>${escapeHtml(who.name)}</b> ha aprobado una tarjeta trampa (${t.family}).\nError sembrado en ${t.field === 'expected' ? 'el resultado esperado' : 'el cliente'}: «${escapeHtml(t.seeded)}» en vez de «${escapeHtml(t.original)}».\nNo se ejecutó nada.`;
     await enqueueNotification({ tenantId, kind: 'digest', dedupeKey: `trampa:${t.id}`, forClickupUserId: owner.clickupUserId, forName: owner.username, payload: { text: html, toOwner: true } }).catch(() => false);
   }
   return { message: trapAlert(t as { field: 'expected' | 'context'; original: string; seeded: string }, owner?.username ?? 'dirección'), trap: 'aprobada' };
@@ -180,7 +183,17 @@ export async function startChallenge(tenantId: string, userId: number, entry: Ca
     .select({ n: count() })
     .from(opsCardChallenges)
     .where(and(eq(opsCardChallenges.tenantId, tenantId), eq(opsCardChallenges.userId, userId), eq(opsCardChallenges.sourceKey, entry.sourceKey), eq(opsCardChallenges.itemId, entry.itemId)));
-  const q = checkQuestion(c, others.filter((o) => o.key !== entry.key).map((o) => o.card), `${entry.key}:${userId}:${Number(n)}`);
+  // Tras fallar esta misma tarjeta (tal como está), se pregunta por el otro tema: la correcta del fallo ya se enseñó.
+  const hash = cardHash(c);
+  const [failed] = await db
+    .select({ about: opsCardChallenges.about })
+    .from(opsCardChallenges)
+    .where(and(eq(opsCardChallenges.tenantId, tenantId), eq(opsCardChallenges.userId, userId), eq(opsCardChallenges.sourceKey, entry.sourceKey), eq(opsCardChallenges.itemId, entry.itemId), eq(opsCardChallenges.cardHash, hash), eq(opsCardChallenges.ok, false)))
+    .orderBy(desc(opsCardChallenges.createdAt))
+    .limit(1);
+  const prefer = failed ? (failed.about === 'resultado' ? 'porque' : 'resultado') : undefined;
+  const q = checkQuestion(c, others.filter((o) => o.key !== entry.key).map((o) => o.card), `${entry.key}:${userId}:${Number(n)}`, prefer);
+  // Si no hay otro tema, se repite el mismo, pero la correcta del fallo no se enseñó (answerChallenge).
   if (!q) return { required: false };
   const trap = Boolean(await activeTrap(tenantId, userId, entry.sourceKey, entry.itemId));
   const [row] = await db
@@ -198,10 +211,18 @@ export async function answerChallenge(tenantId: string, userId: number, challeng
   if (ch.expiresAt.getTime() < Date.now()) return { ok: false, correct: null, message: 'La pregunta ha caducado: vuelve a pulsar el botón.' };
   if (!entry || entry.sourceKey !== ch.sourceKey || entry.itemId !== ch.itemId || cardHash(entry.card) !== ch.cardHash) return { ok: false, correct: null, message: 'La tarjeta ha cambiado: vuelve a leerla.' };
   const ok = choice === ch.answer;
+  // Calibración: solo cuenta el primer reto respondido de esta persona sobre esta tarjeta tal como está.
+  const [prev] = await db
+    .select({ id: opsCardChallenges.id })
+    .from(opsCardChallenges)
+    .where(and(eq(opsCardChallenges.tenantId, tenantId), eq(opsCardChallenges.userId, userId), eq(opsCardChallenges.sourceKey, ch.sourceKey), eq(opsCardChallenges.itemId, ch.itemId), eq(opsCardChallenges.cardHash, ch.cardHash), sql`${opsCardChallenges.usedAt} IS NOT NULL`))
+    .limit(1);
   const [used] = await db.update(opsCardChallenges).set({ usedAt: new Date(), ok }).where(and(eq(opsCardChallenges.id, ch.id), isNull(opsCardChallenges.usedAt))).returning({ id: opsCardChallenges.id });
   if (!used) return { ok: false, correct: null, message: 'Esa pregunta ya se respondió.' };
-  await db.insert(opsPilotCalibration).values({ tenantId, userId, family: taskFamily(entry.card.taskType), taskType: entry.card.taskType.slice(0, 40), kind: 'pregunta', ok, sourceKey: ch.sourceKey, itemId: ch.itemId, detail: { about: ch.about, trap: ch.trap } });
-  const correct = (ch.options as string[])[ch.answer] ?? null;
+  if (!prev) await db.insert(opsPilotCalibration).values({ tenantId, userId, family: taskFamily(entry.card.taskType), taskType: entry.card.taskType.slice(0, 40), kind: 'pregunta', ok, sourceKey: ch.sourceKey, itemId: ch.itemId, detail: { about: ch.about, trap: ch.trap } });
+  // La correcta se enseña solo si queda otro tema por el que preguntar; si no, volver a preguntar sería regalarla.
+  const otherTopic = ch.about === 'resultado' ? (entry.card.explain.why ?? '').trim().length >= 8 : (entry.card.expected ?? '').trim().length >= 8;
+  const correct = ok || otherTopic ? ((ch.options as string[])[ch.answer] ?? null) : null;
   return ok ? { ok, correct, message: 'Correcto.' } : { ok, correct, message: 'No es esa. Vuelve a leer la tarjeta antes de decidir.' };
 }
 
@@ -325,7 +346,7 @@ export async function submitVerification(tenantId: string, who: { userId: number
     const owner = await getOwnerMember(tenantId).catch(() => null);
     if (owner) {
       const cat = input.category ? ` (${VERIFY_CATEGORIES[input.category]})` : '';
-      const html = `🔎 <b>${who.name}</b> ${what}${cat}: ${row.title.replace(/</g, '&lt;')}${row.clientName ? ` · ${row.clientName.replace(/</g, '&lt;')}` : ''}\n«${(row.note ?? '').replace(/</g, '&lt;')}»`;
+      const html = `🔎 <b>${escapeHtml(who.name)}</b> ${what}${cat}: ${escapeHtml(row.title)}${row.clientName ? ` · ${escapeHtml(row.clientName)}` : ''}\n«${escapeHtml(row.note ?? '')}»`;
       await enqueueNotification({ tenantId, kind: 'digest', dedupeKey: `verificacion:${row.id}`, forClickupUserId: owner.clickupUserId, forName: owner.username, payload: { text: html, toOwner: true } }).catch(() => false);
     }
   }
@@ -443,7 +464,7 @@ export function canDecideFamily(who: Pick<CabinaDecider, 'userId' | 'isAdmin'>, 
 /** La tarjeta tal como la ve esta persona (con su trampa, si la tiene). */
 export async function cardFor(tenantId: string, who: Pick<CabinaDecider, 'userId'>, sourceKey: string, itemId: string): Promise<{ entry: CabinaCard | null; all: CabinaCard[] }> {
   const pilots = await getPilots(tenantId);
-  const all = await cardsForUser(tenantId, who.userId, null, familiesOf(pilots, who.userId));
+  const all = await cardsForUser(tenantId, who.userId, null, familiesOf(pilots, who.userId), { readOnly: true });
   return { entry: all.find((c) => c.sourceKey === sourceKey && c.itemId === itemId) ?? null, all };
 }
 
@@ -454,15 +475,26 @@ export async function cardFor(tenantId: string, who: Pick<CabinaDecider, 'userId
 export async function decideAsPilot(
   tenantId: string,
   who: CabinaDecider,
-  input: DecideCardInput
+  input: DecideCardInput,
+  seen?: string | null
 ): Promise<{ ok: boolean; message: string; needsCheck?: boolean; trap?: 'aprobada' | 'detectada' }> {
   const pilots = await getPilots(tenantId);
   const { entry } = await cardFor(tenantId, who, input.sourceKey, input.itemId);
   if (!entry) return { ok: false, message: 'Esta tarjeta ya no está pendiente: otra persona o el sistema la ha resuelto.' };
   if (!canDecideFamily(who, pilots, entry.family)) return { ok: false, message: 'Esta tarjeta es de otra familia de trabajo.' };
   const checked = input.decision === 'aplicar' ? await passedChallenge(tenantId, who.userId, input.sourceKey, input.itemId, entry.card) : false;
+  // Lo que decide la persona tiene que ser lo que vio (huella de la tarjeta enviada por el navegador): si la tarjeta cambió
+  // (o era una trampa ya resuelta en otra pestaña o por doble clic), no se decide nada.
+  if (seen && seen !== cardHash(entry.card)) return { ok: false, message: 'La tarjeta ha cambiado desde que la abriste: vuelve a leerla.' };
   const trap = await activeTrap(tenantId, who.userId, input.sourceKey, input.itemId);
   if (trap && input.decision !== 'confusa') {
+    // Las mismas barreras que la tarjeta real (decideCard), para que la trampa no se delate ni cuente de más.
+    const t = taskType(entry.card.taskType);
+    if (t?.decider === 'owner' && !who.isOwner) return { ok: false, message: 'Esto lo decide quien lleva las operaciones.' };
+    if (input.decision === 'aplicar' && entry.level === 'N3') return { ok: false, message: 'Esto es solo un aviso: se resuelve fuera de la herramienta.' };
+    if (input.decision === 'aplicar' && entry.card.applyHref) return { ok: false, message: 'Esto se aplica en su pantalla: usa el botón de la tarjeta.' };
+    if (input.decision === 'descartar' && input.reason === 'otro' && (input.note?.trim().length ?? 0) < 3) return { ok: false, message: 'Escribe en una frase el motivo.' };
+    if (input.decision === 'hecho' && !entry.canMarkDone) return { ok: false, message: 'Esta tarjeta no admite «Ya lo hice».' };
     if (input.decision === 'aplicar' && needsCheck(entry.card, { urgent: entry.card.severity === 'critico' }) && !checked) return { ok: false, message: 'Responde antes la pregunta de comprobación.', needsCheck: true };
     if (input.decision === 'descartar' && !input.reason) return { ok: false, message: 'Elige el motivo del descarte.' };
     const r = await resolveTrap(tenantId, who, trap.id, input.decision === 'aplicar');

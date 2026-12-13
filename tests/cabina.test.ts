@@ -8,6 +8,7 @@ import { db } from '@/lib/db/drizzle';
 import { opsCardChallenges, opsCardEvents, opsCardTraps, opsCardVerifications, opsPilotCalibration, tenants, users } from '@/lib/db/schema';
 import { recordExecution, registerApprovalSource, registerTaskType, taskFamily, type ActionCard, type ApprovalDecision, type ApprovalItem } from '@/lib/core/capabilities';
 import { applyTrap, seedTrap, trapAlert, trapDue } from '@/lib/operaciones/cabina-trap';
+import { cardHash as cabinaHash, checkQuestion, needsCheck } from '@/lib/operaciones/cabina-check';
 import {
   answerChallenge,
   calibrationOf,
@@ -55,6 +56,19 @@ describe('tarjeta trampa (pura)', () => {
     expect(t).toMatch(/prueba del sistema/);
     expect(t).toMatch(/«B».*«A»/);
     expect(t).toMatch(/No se ha ejecutado nada\. Se ha avisado a Enric\./);
+  });
+});
+
+describe('pregunta: un solo criterio (revisor)', () => {
+  const c = { taskType: 'x', problem: 'p', solution: 's', context: null, severity: 'normal' as const, risk: 'medio' as const, explain: { why: 'corto' } };
+  it('sin texto de 8 caracteres no se exige ni se puede preguntar', () => {
+    expect(needsCheck({ ...c, expected: '+10 %' })).toBe(false);
+    expect(checkQuestion({ ...c, expected: '+10 %' }, [], 'k')).toBeNull();
+  });
+  it('con un resultado corto pero un porqué largo, se pregunta por el porqué', () => {
+    const card = { ...c, expected: '+10 %', explain: { why: 'La oferta de diciembre terminó y la landing la sigue prometiendo.' } };
+    expect(needsCheck(card)).toBe(true);
+    expect(checkQuestion(card, [], 'k')?.about).toBe('porque');
   });
 });
 
@@ -185,7 +199,11 @@ describe('cabina (base de datos)', () => {
     if (!q2.required) throw new Error('debía pedir pregunta');
     const [row2] = await db.select().from(opsCardChallenges).where(eq(opsCardChallenges.id, q2.challengeId));
     expect((await answerChallenge(T, P, q2.challengeId, row2.answer, entry)).ok).toBe(true);
-    const r = await decideAsPilot(T, pilot(), { sourceKey: 'test.cabina', itemId: 'w2', decision: 'aplicar' });
+    // Tras el fallo, la segunda pregunta es del otro tema (la correcta del primero ya se enseñó).
+    expect(row2.about).not.toBe(row1.about);
+    // Lo decidido tiene que ser lo que se vio: con otra huella no se decide nada.
+    expect((await decideAsPilot(T, pilot(), { sourceKey: 'test.cabina', itemId: 'w2', decision: 'aplicar' }, 'f'.repeat(64))).message).toMatch(/ha cambiado/);
+    const r = await decideAsPilot(T, pilot(), { sourceKey: 'test.cabina', itemId: 'w2', decision: 'aplicar' }, cabinaHash(card('w2')));
     expect(r).toMatchObject({ ok: true, message: 'Aplicada.' });
     expect(FAKE.decided.at(-1)).toMatchObject({ itemId: 'w2', d: { decision: 'aprobar', checked: true } });
   });
@@ -269,11 +287,20 @@ describe('cabina (base de datos)', () => {
     expect(v2.remindedAt).not.toBeNull();
   });
 
-  it('la calibración cuenta preguntas y trampas por familia', async () => {
+  it('las acciones no crean trampas: solo al pintar la lista', async () => {
+    FAKE.pending = new Set(['w7', 'ads7']);
+    await saveTrapEvery(T, 1);
+    for (let i = 0; i < 3; i++) await db.insert(opsCardEvents).values({ tenantId: T, sourceKey: 'x.y', itemId: `r${i}`, taskType: 'test.web_cab', event: 'aplicada', actorUserId: P });
+    await cardFor(T, { userId: P }, 'test.cabina', 'w7');
+    expect(await db.select().from(opsCardTraps).where(and(eq(opsCardTraps.tenantId, T), eq(opsCardTraps.status, 'activa')))).toEqual([]);
+    await saveTrapEvery(T, 0);
+  });
+
+  it('la calibración cuenta el primer intento de cada tarjeta y las trampas por familia', async () => {
     const [c] = await calibrationOf(T, P);
     expect(c.family).toBe('web');
-    expect(c.preguntas.total).toBeGreaterThanOrEqual(3);
-    expect(c.preguntas.ok).toBeGreaterThanOrEqual(2);
+    // w2: falló y luego acertó (cuenta solo el fallo); w4: acertó.
+    expect(c.preguntas).toEqual({ ok: 1, total: 2 });
     expect(c.trampas).toEqual({ detectadas: 1, total: 2 });
   });
 });

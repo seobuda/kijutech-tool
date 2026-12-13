@@ -8,6 +8,7 @@ import { PILOT_FAMILY_LABEL } from '@/lib/core/capabilities';
 import { waitLabel } from '@/lib/operaciones/inbox';
 import { calibrationOf, cardsForUser, familiesOf, getPilots, pendingVerifications, sweepVerifications } from '@/lib/operaciones/cabina';
 import { CARD_SECTION_LIMIT } from '@/lib/operaciones/cards';
+import { cardHash } from '@/lib/operaciones/cabina-check';
 import { ActionCardItem, type CardView } from '../para-ti/action-card';
 import { VerificationItem, type VerificationView } from '../para-ti/verification-card';
 
@@ -41,7 +42,8 @@ export default async function CabinaPage() {
     wait: waitLabel(c.since),
     delegatedTo: null,
     sameContext: i > 0 && Boolean(c.card.context) && visible[i - 1].card.context === c.card.context,
-    card: c.card
+    card: c.card,
+    seen: cardHash(c.card)
   }));
   const vviews: VerificationView[] = verifs.map((v) => ({
     id: v.id,

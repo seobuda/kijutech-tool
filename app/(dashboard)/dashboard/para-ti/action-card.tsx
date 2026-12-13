@@ -40,6 +40,8 @@ export type CardView = {
     expected?: string | null;
     measure?: string | null;
   };
+  /** Huella de la tarjeta tal como se pinta (cardHash, en el servidor). */
+  seen?: string | null;
 };
 
 export const REASONS: { key: string; label: string }[] = [
@@ -124,7 +126,7 @@ export function ActionCardItem({ c }: { c: CardView }) {
     if (decision !== 'confusa') lastDecisionAt = Date.now();
     startDecide(async () => {
       setMsg(null);
-      const r = await decideCardAction({ sourceKey: c.sourceKey, itemId: c.itemId, decision, reason: decision === 'descartar' ? reason : null, note: decision === 'descartar' ? note : null, msToDecide: ms });
+      const r = await decideCardAction({ sourceKey: c.sourceKey, itemId: c.itemId, decision, reason: decision === 'descartar' ? reason : null, note: decision === 'descartar' ? note : null, msToDecide: ms, seen: c.seen ?? null });
       if (!r.ok) {
         if (r.needsCheck) {
           const q = await startChallengeAction({ sourceKey: c.sourceKey, itemId: c.itemId });
@@ -160,7 +162,7 @@ export function ActionCardItem({ c }: { c: CardView }) {
         return;
       }
       if (!r.right) {
-        setWrong(r.correct);
+        setWrong(r.correct ?? '');
         return;
       }
       setCheck(null);
@@ -251,15 +253,17 @@ export function ActionCardItem({ c }: { c: CardView }) {
             <div className="space-y-1">
               {check.options.map((o, i) => (
                 <label key={i} className={cn('flex cursor-pointer items-start gap-2 rounded px-2 py-1 text-sm', choice === i ? 'bg-brand-soft' : 'hover:bg-muted')}>
-                  <input type="radio" name={`q-${c.key}`} className="mt-1" checked={choice === i} disabled={Boolean(wrong)} onChange={() => setChoice(i)} />
+                  <input type="radio" name={`q-${c.key}`} className="mt-1" checked={choice === i} disabled={wrong !== null} onChange={() => setChoice(i)} />
                   <span>{o}</span>
                 </label>
               ))}
             </div>
           </fieldset>
-          {wrong ? (
+          {wrong !== null ? (
             <div role="alert" className="space-y-2 text-sm">
-              <p>No es esa. La correcta: <span className="font-medium">{wrong}</span></p>
+              <p>
+                No es esa.{wrong ? <> La correcta: <span className="font-medium">{wrong}</span></> : ' Vuelve a leer la tarjeta y pulsa otra vez.'}
+              </p>
               <Button type="button" size="sm" variant="outline" onClick={reread}>
                 Volver a leer la tarjeta
               </Button>

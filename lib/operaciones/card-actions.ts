@@ -19,7 +19,9 @@ const schema = z.object({
   decision: z.enum(['aplicar', 'hecho', 'descartar', 'confusa']),
   reason: z.enum(Object.keys(CARD_REASONS) as [keyof typeof CARD_REASONS, ...(keyof typeof CARD_REASONS)[]]).nullable().optional(),
   note: z.string().max(1000).nullable().optional(),
-  msToDecide: z.number().int().min(0).max(86_400_000).nullable().optional()
+  msToDecide: z.number().int().min(0).max(86_400_000).nullable().optional(),
+  // Huella de la tarjeta tal como la vio la persona (sha256): lo decidido tiene que ser lo que vio.
+  seen: z.string().regex(/^[0-9a-f]{64}$/).nullable().optional()
 });
 
 async function decider(user: Awaited<ReturnType<typeof requirePermission>>) {
@@ -33,7 +35,8 @@ export async function decideCardAction(input: unknown): Promise<Res> {
     const { who } = await decider(user);
     const p = schema.safeParse(input);
     if (!p.success) return { ok: false, error: 'Datos no válidos' };
-    const r = await decideAsPilot(user.tenantId, who, p.data);
+    const { seen, ...decision } = p.data;
+    const r = await decideAsPilot(user.tenantId, who, decision, seen);
     revalidatePath('/dashboard/para-ti');
     revalidatePath('/dashboard/cabina');
     return r.ok ? { ok: true, message: r.message, ...(r.trap ? { trap: r.trap } : {}) } : { ok: false, error: r.message, ...(r.needsCheck ? { needsCheck: true } : {}) };

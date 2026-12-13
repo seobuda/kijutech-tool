@@ -17,6 +17,7 @@ import { CARD_REASONS } from '@/lib/core/capabilities';
 import { CARD_SECTION_LIMIT, cardHistory, decidesTooFast, recentAutoActions, type CardEntry } from '@/lib/operaciones/cards';
 import { cardsForUser, familiesOf, getPilots, pendingVerifications, sweepVerifications } from '@/lib/operaciones/cabina';
 import { VerificationItem, type VerificationView } from './verification-card';
+import { cardHash } from '@/lib/operaciones/cabina-check';
 import { ActionCardItem, type CardView } from './action-card';
 
 const EVENT_LABEL: Record<string, string> = { aplicada: 'Aplicada', hecha_humano: 'A mano', descartada: 'Descartada', deshecha: 'Deshecha' };
@@ -89,7 +90,8 @@ export default async function ParaTiPage({ searchParams }: { searchParams: Promi
     canMarkDone: c.canMarkDone,
     wait: waitLabel(c.since),
     delegatedTo: c.sourceKey === 'ads.task' ? (ownerOf.get(`adst-${c.itemId}`) ?? null) : null,
-    card: c.card
+    card: c.card,
+    seen: cardHash(c.card)
   });
   const criticalCards = visibleCards.filter((c) => c.card.severity === 'critico');
   // «Un clic» solo lleva lo que es de un clic (N0/N1); lo que pide criterio (N2) o es solo aviso (N3) va en su propia sección.
@@ -120,7 +122,7 @@ export default async function ParaTiPage({ searchParams }: { searchParams: Promi
   // Lo urgente que se resuelve en otra pantalla sube a «Crítico hoy», junto a las tarjetas críticas.
   const urgentRows = restAll.filter((e) => e.urgent);
   const rest = restAll.filter((e) => !e.urgent);
-  const total = entries.length + allCards.length;
+  const total = entries.length + allCards.length + verifViews.length;
   const ownerOnlyCount = owner ? 0 : shown.filter((e) => KINDS[e.kind].ownerOnly).length;
 
   const qs = (p: { area?: string | null; tipo?: string | null; todas?: boolean }) => {
@@ -149,6 +151,17 @@ export default async function ParaTiPage({ searchParams }: { searchParams: Promi
           <Timer className="mt-0.5 size-4 shrink-0" aria-hidden />
           Tus últimas decisiones han durado menos de 3 segundos. Abre «Ver por qué» antes de aplicar.
         </p>
+      )}
+
+      {/* Revisor (13 dic): lo pendiente de verificar no depende de los filtros ni de los estados vacíos de la bandeja. */}
+      {verifViews.length > 0 && (
+        <Section title={`Pendiente de verificar · ${verifViews.length}`} description="Lo que ha hecho la IA: compruébalo y califícalo.">
+          <div className="-m-5 divide-y">
+            {verifViews.map((v) => (
+              <VerificationItem key={v.id} v={v} />
+            ))}
+          </div>
+        </Section>
       )}
 
       {total === 0 ? (
@@ -194,15 +207,6 @@ export default async function ParaTiPage({ searchParams }: { searchParams: Promi
             />
           ) : (
             <>
-              {verifViews.length > 0 && (
-                <Section title={`Pendiente de verificar · ${verifViews.length}`} description="Lo que ha hecho la IA: compruébalo y califícalo.">
-                  <div className="-mx-5 -my-5 divide-y">
-                    {verifViews.map((v) => (
-                      <VerificationItem key={v.id} v={v} />
-                    ))}
-                  </div>
-                </Section>
-              )}
               {(criticalCards.length > 0 || urgentRows.length > 0) && (
                 <Section title={`Crítico hoy · ${criticalCards.length + urgentRows.length}`} description={criticalCards.length ? 'Nada sale a un cliente ni toca sus cuentas.' : undefined}>
                   {criticalCards.length > 0 && (

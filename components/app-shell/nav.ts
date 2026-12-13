@@ -349,6 +349,8 @@ const SEGMENT_LABELS: Record<string, string> = {
   general: 'Mi cuenta',
   'mis-tareas': 'Mis tareas',
   'para-ti': 'Para ti',
+  cabina: 'Mi cabina',
+  feedback: 'Feedback',
   equipo: 'Equipo',
   conocimiento: 'Conocimiento',
   nueva: 'Nueva entrada',
