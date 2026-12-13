@@ -24,6 +24,7 @@ import {
   type CardLevel,
   type CardReason
 } from '@/lib/core/capabilities';
+import { needsCheck } from '@/lib/operaciones/cabina-check';
 
 export type CardEntry = {
   key: string;
@@ -114,7 +115,7 @@ export type Decider = { userId: number; name: string; isOwner: boolean };
  *   - N3 no se aplica desde aquí (solo aviso) y descartar exige motivo.
  *   - «confusa» no decide nada: solo apunta que la explicación no se entiende (mejora de plantillas).
  */
-export async function decideCard(tenantId: string, who: Decider, input: DecideCardInput): Promise<{ ok: boolean; message: string }> {
+export async function decideCard(tenantId: string, who: Decider, input: DecideCardInput, opts: { checked?: boolean } = {}): Promise<{ ok: boolean; message: string; needsCheck?: boolean }> {
   const src = approvalSource(input.sourceKey);
   if (!src) return { ok: false, message: 'Esa fuente ya no existe.' };
   const item = src.getItem ? await src.getItem(tenantId, input.itemId) : (await src.listPending(tenantId, 200)).find((i) => i.itemId === input.itemId) ?? null;
@@ -136,6 +137,8 @@ export async function decideCard(tenantId: string, who: Decider, input: DecideCa
   if (input.decision === 'descartar' && !input.reason) return { ok: false, message: 'Elige el motivo del descarte.' };
   if (input.decision === 'descartar' && input.reason === 'otro' && (!note || note.length < 3)) return { ok: false, message: 'Escribe en una frase el motivo.' };
   if (input.decision === 'hecho' && !src.markDoneByHuman) return { ok: false, message: 'Esta tarjeta no admite «Ya lo hice».' };
+  // Modelo operativo §6.4: lo importante no se aplica sin la segunda verificación (la comprueba la cabina, cabina.ts).
+  if (input.decision === 'aplicar' && needsCheck(card, { urgent: card.severity === 'critico' }) && !opts.checked) return { ok: false, message: 'Responde antes la pregunta de comprobación.', needsCheck: true };
 
   let r: { ok: boolean; message: string };
   try {
@@ -151,7 +154,8 @@ export async function decideCard(tenantId: string, who: Decider, input: DecideCa
         note: note ?? undefined,
         reason: input.reason ?? undefined,
         userId: who.userId,
-        decidedBy: { kind: 'persona', userId: who.userId, clickupUserId: null }
+        decidedBy: { kind: 'persona', userId: who.userId, clickupUserId: null },
+        checked: Boolean(opts.checked)
       });
     }
   } catch (e) {

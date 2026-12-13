@@ -1584,6 +1584,124 @@ export const opsCardEvents = pgTable(
 );
 export type OpsCardEvent = typeof opsCardEvents.$inferSelect;
 
+// --- Cabina del piloto (M1 del modelo operativo, 13 dic 2026; docs/M1-CABINA-PILOTO.md). Migración 0113, solo aditiva. ---
+
+// Segunda verificación (§6.4): un reto de un solo uso por persona y tarjeta. Cuenta el primer intento; si la tarjeta
+// cambia (huella distinta), el reto no vale. La respuesta correcta nunca sale al navegador.
+export const opsCardChallenges = pgTable(
+  'ops_card_challenges',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+    userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    sourceKey: varchar('source_key', { length: 40 }).notNull(),
+    itemId: varchar('item_id', { length: 64 }).notNull(),
+    cardHash: varchar('card_hash', { length: 64 }).notNull(),
+    about: varchar('about', { length: 10 }).notNull(),
+    options: jsonb('options').$type<string[]>().notNull(),
+    answer: integer('answer').notNull(),
+    trap: boolean('trap').notNull().default(false),
+    expiresAt: timestamp('expires_at').notNull(),
+    usedAt: timestamp('used_at'),
+    ok: boolean('ok'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (table) => [
+    index('ops_card_challenges_item_idx').on(table.tenantId, table.userId, table.sourceKey, table.itemId),
+    check('ops_card_challenges_about_check', sql`${table.about} IN ('resultado', 'porque')`),
+  ]
+);
+export type OpsCardChallenge = typeof opsCardChallenges.$inferSelect;
+
+// Tarjetas trampa (§6.5): una tarjeta real con un error sembrado, solo para una persona. Nunca ejecuta nada: decideCard la
+// resuelve antes de llegar a la fuente. Viaja con la fuente y el id del original (no se delata).
+export const opsCardTraps = pgTable(
+  'ops_card_traps',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+    userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    sourceKey: varchar('source_key', { length: 40 }).notNull(),
+    itemId: varchar('item_id', { length: 64 }).notNull(),
+    taskType: varchar('task_type', { length: 40 }).notNull(),
+    family: varchar('family', { length: 20 }).notNull(),
+    field: varchar('field', { length: 20 }).notNull(),
+    original: text('original').notNull(),
+    seeded: text('seeded').notNull(),
+    status: varchar('status', { length: 12 }).notNull().default('activa'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    resolvedAt: timestamp('resolved_at'),
+  },
+  (table) => [
+    index('ops_card_traps_user_idx').on(table.tenantId, table.userId, table.status),
+    uniqueIndex('ops_card_traps_active_unique').on(table.tenantId, table.userId).where(sql`${table.status} = 'activa'`),
+    check('ops_card_traps_status_check', sql`${table.status} IN ('activa', 'detectada', 'aprobada', 'caducada')`),
+    check('ops_card_traps_field_check', sql`${table.field} IN ('expected', 'context')`),
+  ]
+);
+export type OpsCardTrap = typeof opsCardTraps.$inferSelect;
+
+// Pendiente de verificar (§6.8): lo que ejecutó la IA, a la espera de que el piloto lo califique. La crea el ejecutor
+// (capacidad recordExecution del núcleo), nunca la bandeja. Varias por elemento; sin borrado automático.
+export const opsCardVerifications = pgTable(
+  'ops_card_verifications',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+    sourceKey: varchar('source_key', { length: 40 }).notNull(),
+    itemId: varchar('item_id', { length: 64 }).notNull(),
+    taskType: varchar('task_type', { length: 40 }).notNull(),
+    family: varchar('family', { length: 20 }).notNull(),
+    title: varchar('title', { length: 300 }).notNull(),
+    clientName: varchar('client_name', { length: 255 }),
+    href: varchar('href', { length: 500 }),
+    checklist: jsonb('checklist').$type<{ text: string; href?: string | null }[]>().notNull().default([]),
+    executedBy: integer('executed_by').references(() => users.id, { onDelete: 'set null' }),
+    executedAt: timestamp('executed_at').notNull().defaultNow(),
+    dueAt: timestamp('due_at').notNull(),
+    remindedAt: timestamp('reminded_at'),
+    status: varchar('status', { length: 12 }).notNull().default('pendiente'),
+    fixMode: varchar('fix_mode', { length: 4 }),
+    category: varchar('category', { length: 30 }),
+    note: text('note'),
+    minutes: integer('minutes'),
+    openedLinks: integer('opened_links').notNull().default(0),
+    verifiedBy: integer('verified_by').references(() => users.id, { onDelete: 'set null' }),
+    verifiedAt: timestamp('verified_at'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (table) => [
+    index('ops_card_verifications_status_idx').on(table.tenantId, table.status, table.dueAt),
+    index('ops_card_verifications_type_idx').on(table.tenantId, table.taskType, table.createdAt),
+    check('ops_card_verifications_status_check', sql`${table.status} IN ('pendiente', 'todo_bien', 'algo_mal', 'deshecha', 'no_puedo', 'caducada')`),
+    check('ops_card_verifications_fix_check', sql`${table.fixMode} IS NULL OR ${table.fixMode} IN ('ia', 'yo')`),
+  ]
+);
+export type OpsCardVerification = typeof opsCardVerifications.$inferSelect;
+
+// Calibración del piloto (§6.6, §6.9 escalera B): segunda verificación, trampas y muestra de Enric. Solo añadir.
+export const opsPilotCalibration = pgTable(
+  'ops_pilot_calibration',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+    userId: integer('user_id').references(() => users.id, { onDelete: 'set null' }),
+    family: varchar('family', { length: 20 }).notNull(),
+    taskType: varchar('task_type', { length: 40 }).notNull(),
+    kind: varchar('kind', { length: 10 }).notNull(),
+    ok: boolean('ok').notNull(),
+    sourceKey: varchar('source_key', { length: 40 }),
+    itemId: varchar('item_id', { length: 64 }),
+    detail: jsonb('detail').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (table) => [
+    index('ops_pilot_calibration_user_idx').on(table.tenantId, table.userId, table.family, table.createdAt),
+    check('ops_pilot_calibration_kind_check', sql`${table.kind} IN ('pregunta', 'trampa', 'muestra')`),
+  ]
+);
+export type OpsPilotCalibration = typeof opsPilotCalibration.$inferSelect;
+
 export type OpsNote = typeof opsNotes.$inferSelect;
 export type OpsNoteAudio = typeof opsNoteAudios.$inferSelect;
 

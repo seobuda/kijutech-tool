@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { decideCardAction } from '@/lib/operaciones/card-actions';
+import { answerChallengeAction, decideCardAction, startChallengeAction } from '@/lib/operaciones/card-actions';
+import { savePilotsAction, saveTrapEveryAction, submitVerificationAction } from '@/lib/operaciones/cabina-actions';
 import { eq, like } from 'drizzle-orm';
 import { NextRequest } from 'next/server';
 import { db } from '@/lib/db/drizzle';
@@ -196,7 +197,8 @@ const form = (data: Record<string, string>) => {
 // una regresión en un guard hace fallar la prueba sin tocar datos reales.
 const ACCIONES_ADMIN: [string, () => unknown][] = [
   // Tarjeta de Acción (F1, 13 dic 2026): decidir una tarjeta de la bandeja es de administrador.
-  ['decideCardAction (Para ti: decidir una tarjeta)', () => decideCardAction({ sourceKey: 'ads.task', itemId: ZERO, decision: 'aplicar' })],
+  ['savePilotsAction (Cabina: pilotos)', () => savePilotsAction({})],
+  ['saveTrapEveryAction (Cabina: frecuencia de trampas)', () => saveTrapEveryAction(40)],
   ['createTemplateAction (Preguntas: añadir al banco)', () => createTemplateAction({ serviceKey: null, text: '', answerType: 'texto', target: 'memoria', askWhen: 'alta' })],
   ['updateTemplateAction (Preguntas: editar el banco)', () => updateTemplateAction(ZERO, { text: '', answerType: 'texto', target: 'memoria', askWhen: 'alta', active: true })],
   ['deleteTemplateAction (Preguntas: borrar del banco)', () => deleteTemplateAction(ZERO)],
@@ -396,6 +398,11 @@ const ACCIONES_ADMIN: [string, () => unknown][] = [
   ['deleteWebSiteAction (Web: borrar web)', () => deleteWebSiteAction(ZERO)]
 ];
 const ACCIONES_EDITOR: [string, () => unknown][] = [
+  // Cabina del piloto (M1, 13 dic 2026): decide un piloto con permiso de editor; la familia la comprueba el servidor.
+  ['decideCardAction (Cabina: decidir una tarjeta)', () => decideCardAction({ sourceKey: 'ads.task', itemId: ZERO, decision: 'aplicar' })],
+  ['startChallengeAction (Cabina: pregunta)', () => startChallengeAction({ sourceKey: 'ads.task', itemId: ZERO })],
+  ['answerChallengeAction (Cabina: responder)', () => answerChallengeAction({ sourceKey: 'ads.task', itemId: ZERO, challengeId: '00000000-0000-0000-0000-000000000000', choice: 0 })],
+  ['submitVerificationAction (Cabina: verificar)', () => submitVerificationAction({ id: '00000000-0000-0000-0000-000000000000', status: 'todo_bien' })],
   ['requestBriefAction (SEO: preparar brief)', () => requestBriefAction(ZERO, 'reforma cocina', null, null)],
   ['setBriefStatusAction (SEO: estado del brief)', () => setBriefStatusAction(ZERO, ZERO, 'listo')],
   ['markBriefUsedAction (SEO: brief publicado)', () => markBriefUsedAction(ZERO, ZERO, 'https://example.com/')],

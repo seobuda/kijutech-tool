@@ -1,8 +1,9 @@
 // Segunda verificación (modelo operativo §6.4; docs/M1-CABINA-PILOTO.md). Al pulsar «Hazlo» en una tarea importante, la
 // persona responde una pregunta de tres opciones que solo sabe quien ha leído la tarjeta: qué resultado esperamos o por
 // qué se hace. Puro (sin base de datos ni red), así se prueba entero. La respuesta correcta nunca va al navegador: el
-// servidor la firma (HMAC) junto con quién, qué elemento y hasta cuándo, y comprueba la firma al decidir.
-import { createHmac, timingSafeEqual } from 'node:crypto';
+// servidor la guarda en un reto de un solo uso (ops_card_challenges; auditoría Fable, 13 dic) ligado a la persona, al
+// elemento y a la huella de la tarjeta: cuenta el primer intento y, si la tarjeta cambia, el reto deja de valer.
+import { createHash } from 'node:crypto';
 
 export type CheckCardLike = {
   taskType: string;
@@ -87,32 +88,13 @@ export function checkQuestion(card: CheckCardLike, others: CheckCardLike[], seed
   };
 }
 
-// --- Firma de la respuesta -----------------------------------------------------------------------------------------
+// --- Huella de la tarjeta y caducidad del reto --------------------------------------------------------------------------
 
-export type CheckTicket = { token: string; expiresAt: number };
 export const CHECK_TTL_MS = 30 * 60_000;
 
-function secret(): string {
-  const s = process.env.AUTH_SECRET;
-  if (!s || s.length < 16) throw new Error('AUTH_SECRET no configurado');
-  return `segunda-verificacion:${s}`;
-}
-const mac = (payload: string) => createHmac('sha256', secret()).update(payload).digest('base64url');
-const payloadOf = (userId: number, sourceKey: string, itemId: string, answer: string, exp: number) => [userId, sourceKey, itemId, norm(answer), exp].join('|');
-
-/** Billete firmado: liga la respuesta correcta a la persona, al elemento y a una caducidad. */
-export function signCheck(userId: number, sourceKey: string, itemId: string, answerText: string, now = Date.now()): CheckTicket {
-  const exp = now + CHECK_TTL_MS;
-  return { token: `${exp}.${mac(payloadOf(userId, sourceKey, itemId, answerText, exp))}`, expiresAt: exp };
-}
-
-/** ¿La opción elegida es la correcta? Falso si el billete está caducado, es de otra persona o de otro elemento. */
-export function verifyCheck(token: string, userId: number, sourceKey: string, itemId: string, chosenText: string, now = Date.now()): 'ok' | 'fallo' | 'caducado' {
-  const [expStr, sig] = token.split('.');
-  const exp = Number(expStr);
-  if (!Number.isFinite(exp) || !sig) return 'caducado';
-  if (now > exp) return 'caducado';
-  const want = Buffer.from(mac(payloadOf(userId, sourceKey, itemId, chosenText, exp)));
-  const got = Buffer.from(sig);
-  return want.length === got.length && timingSafeEqual(want, got) ? 'ok' : 'fallo';
+/** Huella de lo que la persona leyó: si la tarjeta cambia entre la pregunta y la decisión, el reto ya no vale. */
+export function cardHash(card: { problem: string; solution?: string; expected?: string | null; context?: string | null; explain: { why: string } }): string {
+  return createHash('sha256')
+    .update(JSON.stringify([clean(card.problem), clean(card.solution), clean(card.expected), clean(card.context), clean(card.explain.why)]))
+    .digest('hex');
 }

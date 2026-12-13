@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkQuestion, needsCheck, signCheck, verifyCheck, CHECK_TTL_MS, type CheckCardLike } from '@/lib/operaciones/pilot-check';
-
-process.env.AUTH_SECRET ??= 'secreto-de-pruebas-de-al-menos-16';
+import { cardHash, checkQuestion, needsCheck, CHECK_TTL_MS, type CheckCardLike } from '@/lib/operaciones/cabina-check';
 
 const card = (over: Partial<CheckCardLike> = {}): CheckCardLike => ({
   taskType: 'web.textos',
@@ -51,23 +49,12 @@ describe('segunda verificación: cuándo se pide', () => {
   });
 });
 
-describe('segunda verificación: la firma', () => {
-  const now = 1_000_000;
-  it('acierta con la respuesta correcta y falla con otra', () => {
-    const t = signCheck(7, 'web.cambio', 'a1', 'Resultado bueno', now);
-    expect(verifyCheck(t.token, 7, 'web.cambio', 'a1', 'Resultado bueno', now + 1000)).toBe('ok');
-    expect(verifyCheck(t.token, 7, 'web.cambio', 'a1', 'Otra cosa', now + 1000)).toBe('fallo');
-  });
-  it('no sirve para otra persona, otro elemento ni pasado el plazo', () => {
-    const t = signCheck(7, 'web.cambio', 'a1', 'R', now);
-    expect(verifyCheck(t.token, 8, 'web.cambio', 'a1', 'R', now)).toBe('fallo');
-    expect(verifyCheck(t.token, 7, 'web.cambio', 'a2', 'R', now)).toBe('fallo');
-    expect(verifyCheck(t.token, 7, 'web.cambio', 'a1', 'R', now + CHECK_TTL_MS + 1)).toBe('caducado');
-    expect(verifyCheck('basura', 7, 'web.cambio', 'a1', 'R', now)).toBe('caducado');
-  });
-  it('un billete manipulado (otra caducidad) no vale', () => {
-    const t = signCheck(7, 's.k', 'a1', 'R', now);
-    const forged = `${now + 10 * CHECK_TTL_MS}.${t.token.split('.')[1]}`;
-    expect(verifyCheck(forged, 7, 's.k', 'a1', 'R', now)).toBe('fallo');
+describe('segunda verificación: huella de la tarjeta', () => {
+  it('cambia si cambia lo que la persona leyó y no si cambia otra cosa', () => {
+    const a = { problem: 'P', solution: 'S', expected: 'E', context: 'C', explain: { why: 'W' } };
+    expect(cardHash(a)).toBe(cardHash({ ...a }));
+    expect(cardHash(a)).not.toBe(cardHash({ ...a, expected: 'Otro' }));
+    expect(cardHash(a)).not.toBe(cardHash({ ...a, context: 'Otro cliente' }));
+    expect(CHECK_TTL_MS).toBe(30 * 60_000);
   });
 });

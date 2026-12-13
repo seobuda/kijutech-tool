@@ -1141,7 +1141,21 @@ export type ActionCard = {
   applyHref?: string | null;
   /** Dónde se ve el caso entero. */
   href: string | null;
+  /**
+   * Modelo operativo §6.1 (13 dic 2026): las cinco partes de toda tarjeta. Qué = problem + solution; Por qué = explain.why;
+   * Cómo = explain.steps; Resultado esperado = expected (métrica, cuánto y cuándo); Cómo lo mediremos = measure (qué mira
+   * el sistema y cuándo vuelve con el veredicto). Opcionales: una fuente sin ellos sigue funcionando.
+   */
+  expected?: string | null;
+  measure?: string | null;
+  /** Riesgo del cambio: medio o alto pide segunda verificación al pulsar (§6.4). */
+  risk?: 'bajo' | 'medio' | 'alto' | null;
 };
+
+/** Familias de trabajo de los pilotos (§2.1, §6.9): la calibración del piloto se mide por familia, no por tipo. */
+export type PilotFamily = 'web' | 'contenido' | 'ads' | 'operaciones';
+export const PILOT_FAMILIES: readonly PilotFamily[] = ['web', 'contenido', 'ads', 'operaciones'];
+export const PILOT_FAMILY_LABEL: Record<PilotFamily, string> = { web: 'Web', contenido: 'Contenido y SEO', ads: 'Google Ads', operaciones: 'Operaciones' };
 
 /** Un tipo de tarea de negocio con su nivel inicial y su techo (el nivel efectivo vive en ops_settings, lo lee Operaciones). */
 export type TaskTypeDef = {
@@ -1156,7 +1170,13 @@ export type TaskTypeDef = {
   /** Nunca se baja de aquí hacia N0 (D1: Ads tiene techo N1; D2: lo que sale fuera no llega a N0). */
   ceiling: CardLevel;
   actionClass: ActionClass;
+  /** Familia del piloto que decide sus tarjetas (§2.1). Sin ella, «operaciones». */
+  family?: PilotFamily;
 };
+/** Familia de un tipo de tarea (operaciones si el tipo no existe o no la declara). */
+export function taskFamily(key: string): PilotFamily {
+  return GTT.__kijuTaskTypes?.get(key)?.family ?? 'operaciones';
+}
 const GTT = globalThis as unknown as { __kijuTaskTypes?: Map<string, TaskTypeDef> };
 /** D2: N0 solo para clases internas o de preparación; lo que envía, gasta, publica o borra no puede llegar a N0. */
 export const N0_CLASSES: readonly ActionClass[] = ['leer', 'preparar', 'interno'];
@@ -1191,7 +1211,43 @@ export type ApprovalDecision = {
   reason?: CardReason;
   /** Tarjeta de Acción: usuario de la herramienta que decide desde el panel (null o ausente: Telegram o plazo). */
   userId?: number | null;
+  /**
+   * Modelo operativo §6.4: la persona superó la segunda verificación de esta tarjeta. Un ejecutor que cambie algo fuera
+   * (web, Ads) debe exigirlo cuando su tarjeta lo pida; hoy solo lo comprueba la bandeja (todo lo de hoy es «interno»).
+   */
+  checked?: boolean;
 };
+
+// --- Pendiente de verificar (modelo operativo §6.8; docs/M1-CABINA-PILOTO.md) ---------------------------------------
+// El EJECUTOR (no la bandeja) avisa de que ha hecho un cambio fuera; Operaciones lo deja pendiente de que el piloto lo
+// califique. Sin Operaciones registrado, no hace nada (y nunca lanza: un fallo aquí no deshace el cambio).
+export type ExecutionRecord = {
+  tenantId: string;
+  sourceKey: string;
+  itemId: string;
+  taskType: string;
+  title: string;
+  clientName?: string | null;
+  href?: string | null;
+  /** Lo que el código no puede comprobar: 2-4 comprobaciones con enlace directo. */
+  checklist: { text: string; href?: string | null }[];
+  executedBy?: number | null;
+  /** Plazo para verificar (por defecto 48 h). */
+  dueHours?: number;
+};
+const GER = globalThis as unknown as { __kijuExecutionRecorder?: ((r: ExecutionRecord) => Promise<void>) | null };
+export function setExecutionRecorder(fn: ((r: ExecutionRecord) => Promise<void>) | null): void {
+  GER.__kijuExecutionRecorder = fn;
+}
+export async function recordExecution(r: ExecutionRecord): Promise<void> {
+  const fn = GER.__kijuExecutionRecorder;
+  if (!fn) return;
+  try {
+    await fn(r);
+  } catch (e) {
+    console.error('[verificación] no se pudo dejar pendiente de verificar', r.sourceKey, r.itemId, e instanceof Error ? e.message : e);
+  }
+}
 export type ApprovalSource = {
   key: string;
   module: string;

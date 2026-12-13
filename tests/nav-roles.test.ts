@@ -68,8 +68,8 @@ describe('Barra lateral en cinco espacios (fase 1 UX)', () => {
     }
   });
 
-  it('los espacios son Inicio, Mis tareas, Para ti, Clientes, Equipo y Conocimiento, y lo técnico va en Ajustes', () => {
-    expect(NAV[0].items.map((i) => i.label)).toEqual(['Inicio', 'Mis tareas', 'Para ti', 'Clientes', 'Equipo', 'Conocimiento']);
+  it('los espacios son Inicio, Mis tareas, Mi cabina, Para ti, Clientes, Equipo y Conocimiento, y lo técnico va en Ajustes', () => {
+    expect(NAV[0].items.map((i) => i.label)).toEqual(['Inicio', 'Mis tareas', 'Mi cabina', 'Para ti', 'Clientes', 'Equipo', 'Conocimiento']);
     expect(NAV.map((g) => g.label)).toEqual(['Espacios', 'Ajustes', 'Cuenta']);
   });
 

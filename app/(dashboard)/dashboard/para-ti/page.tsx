@@ -14,7 +14,9 @@ import { toQuestionRow } from '../agentes/equipo/rows';
 import { EmailDecisionCard, MessageDecisionCard, ToolDecisionCard } from './decision-cards';
 import { FlashScope } from '@/components/ui/flash';
 import { CARD_REASONS } from '@/lib/core/capabilities';
-import { CARD_SECTION_LIMIT, cardHistory, decidesTooFast, listCards, recentAutoActions, type CardEntry } from '@/lib/operaciones/cards';
+import { CARD_SECTION_LIMIT, cardHistory, decidesTooFast, recentAutoActions, type CardEntry } from '@/lib/operaciones/cards';
+import { cardsForUser, familiesOf, getPilots, pendingVerifications, sweepVerifications } from '@/lib/operaciones/cabina';
+import { VerificationItem, type VerificationView } from './verification-card';
 import { ActionCardItem, type CardView } from './action-card';
 
 const EVENT_LABEL: Record<string, string> = { aplicada: 'Aplicada', hecha_humano: 'A mano', descartada: 'Descartada', deshecha: 'Deshecha' };
@@ -37,14 +39,27 @@ export const dynamic = 'force-dynamic';
 export default async function ParaTiPage({ searchParams }: { searchParams: Promise<{ area?: string; tipo?: string; todas?: string }> }) {
   const user = await requirePagePermission('admin');
   const sp = await searchParams;
-  const [data, owner, allCards, history, autoActions, tooFast] = await Promise.all([
+  // Cabina del piloto (M1, 13 dic 2026): si quien mira también pilota una familia, puede tocarle una tarjeta trampa.
+  const pilots = await getPilots(user.tenantId);
+  await sweepVerifications(user.tenantId).catch((e) => console.error('[para-ti] barrido:', e instanceof Error ? e.message : e));
+  const [data, owner, allCards, history, autoActions, tooFast, verifs] = await Promise.all([
     getParaTi(user.tenantId),
     isInboxOwner(user),
-    listCards(user.tenantId),
+    cardsForUser(user.tenantId, user.id, null, familiesOf(pilots, user.id)),
     cardHistory(user.tenantId),
     recentAutoActions(user.tenantId),
-    decidesTooFast(user.tenantId, user.id)
+    decidesTooFast(user.tenantId, user.id),
+    pendingVerifications(user.tenantId, null, 20)
   ]);
+  const verifViews: VerificationView[] = verifs.map((v) => ({
+    id: v.id,
+    title: v.title,
+    clientName: v.clientName,
+    href: v.href,
+    checklist: v.checklist ?? [],
+    due: v.dueAt.toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid' }),
+    late: v.dueAt.getTime() < Date.now()
+  }));
   const decisions = await getParaTiDecisions(user.tenantId, data.emails);
   const dept = data.depts.some((d) => d.key === sp.area) ? (sp.area as DeptKey) : null;
   const kind = sp.tipo && sp.tipo in KINDS ? (sp.tipo as KindKey) : null;
@@ -179,6 +194,15 @@ export default async function ParaTiPage({ searchParams }: { searchParams: Promi
             />
           ) : (
             <>
+              {verifViews.length > 0 && (
+                <Section title={`Pendiente de verificar · ${verifViews.length}`} description="Lo que ha hecho la IA: compruébalo y califícalo.">
+                  <div className="-mx-5 -my-5 divide-y">
+                    {verifViews.map((v) => (
+                      <VerificationItem key={v.id} v={v} />
+                    ))}
+                  </div>
+                </Section>
+              )}
               {(criticalCards.length > 0 || urgentRows.length > 0) && (
                 <Section title={`Crítico hoy · ${criticalCards.length + urgentRows.length}`} description={criticalCards.length ? 'Nada sale a un cliente ni toca sus cuentas.' : undefined}>
                   {criticalCards.length > 0 && (
