@@ -59,10 +59,9 @@ describe('Google Ads · Hoy: lecturas comunes compartidas y zona horaria de cada
     const [full, portfolio, week] = before.v;
     // El uso de la API de hoy (operaciones por tipo, errores) es un contador en vivo: la app en marcha lo sube con su sonda
     // de fondo entre las dos lecturas, así que fallaba 1 de cada 3 veces. Se compara todo lo demás.
-    const live = (v: unknown): unknown =>
-      Array.isArray(v) ? v.map(live) : v && typeof v === 'object' ? ('operations' in v && 'lastError' in v ? '(uso en vivo)' : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, live(x)]))) : v;
+    const live = <T extends { coverage: object }>(v: T) => ({ ...v, coverage: { ...v.coverage, usage: '(uso en vivo)' } });
     expect(live(after.v.full)).toEqual(live(full));
-    expect(after.v.portfolio).toEqual(portfolio);
+    expect(after.v.portfolio && live(after.v.portfolio)).toEqual(portfolio && live(portfolio));
     expect(after.v.week).toEqual(week);
     expect(after.v.full.accounts.length).toBeGreaterThan(0);
     expect(after.queries).toBeLessThan(before.queries);
