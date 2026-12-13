@@ -288,13 +288,43 @@ Una vez al mes, cada piloto recibe su resumen: lo que aprobó, qué funcionó, q
   calendario), resultado esperado (metas) y cómo se medirá. Los pilotos la leen: es la formación sobre el porqué de todo
   lo que aprobarán en los tres meses siguientes.
 
-### 6.4 Qué se mide del piloto (y se le explica)
+### 6.4 Segunda verificación en las tareas importantes (decisión de Enric, 13 dic 2026)
+
+Al pulsar «Hazlo» en una tarea de riesgo medio o alto (o compleja: muchas filas, web de cliente, sale al cliente,
+estrategia), la tarjeta no se ejecuta aún: aparece una **segunda verificación** que da la oportunidad de pararse
+(«espera, no la leí bien»).
+
+Para que no se convierta en otro clic automático (un «¿seguro? Sí» se aprende a pulsar sin leer), la verificación pide
+**una respuesta que solo se sabe si se ha leído la tarjeta**, generada por código a partir de la propia tarjeta:
+- elegir entre tres opciones **qué resultado esperamos** (parte 4), o **por qué** se hace (parte 2), o **qué fila** es la
+  de más riesgo;
+- si acierta → se ejecuta; si falla → se le enseña la respuesta correcta con la parte de la tarjeta que la explica y
+  vuelve a la tarjeta (no se ejecuta). Sin castigo: es formación.
+
+En las tareas simples y de bajo riesgo no hay segunda verificación (sería fricción sin beneficio). Qué tareas la llevan
+lo decide el código por tipo y riesgo; se puede ajustar por piloto (más al principio, menos al ganar calibración).
+
+### 6.5 Tarjetas trampa (decisión de Enric, 13 dic 2026: se mantienen)
+
+- El sistema siembra de vez en cuando una tarjeta con un error deliberado y plausible (p. ej. un precio que no coincide
+  con la ficha, un artículo que enlaza a la landing equivocada, una negativa que bloquea un término que convierte).
+- **Nunca ejecuta nada:** está marcada en el sistema y el ejecutor la rechaza siempre, la apruebe quien la apruebe.
+- Pasa por la **segunda verificación** como cualquier tarea importante.
+- Si el piloto la **rechaza** o la **sube a Enric**: se le dice que era una trampa y que la detectó bien.
+- Si la **acepta** tras la verificación: mensaje de alerta inmediato: *«Has aprobado una tarea que no era correcta. Era
+  una prueba del sistema para comprobar que se revisa lo que se aprueba. El error estaba aquí: […]. Se ha notificado a
+  Enric.»* Se le enseña el error (formación) y **se notifica a Enric**.
+- Frecuencia baja y adaptativa (orientativo: 1 de cada 30-50 tarjetas; más si falla, menos si las detecta). Nunca en
+  incidencias urgentes. Se reparten entre tipos de trabajo para medir cada tipo.
+- El equipo sabe que existen desde el primer día (se explica en M0).
+- Cuenta en la calibración del piloto (§9) y decide cuánta autonomía tiene en cada tipo.
+
+### 6.6 Qué se mide del piloto (y se le explica)
 
 - Lo que aprueba, lo que cambia y lo que rechaza, con su motivo.
+- Aciertos y fallos de la segunda verificación.
+- Tarjetas trampa detectadas y no detectadas.
 - La muestra que revisa Enric con su devolución.
-- Las **tarjetas trampa**: errores sembrados a propósito, como prueba de que la tarjeta se lee. Se le dice al equipo que
-  existen. Si a Enric no le encajan con el espíritu de «el piloto acepta», se quitan (decisión 16).
-
 
 ---
 
@@ -343,6 +373,7 @@ Contrato de toda herramienta de escritura: vista previa en filas, comprobación,
 | Filas corregidas por el piloto | > 10 % en un tipo |
 | Fallos de comprobación y deshaceres | Cualquier rotura en web de cliente |
 | **Tarjetas trampa no detectadas** por piloto | > 1 de cada 5 |
+| Fallos en la segunda verificación | > 20 % en un tipo |
 | Discrepancias Enric ↔ piloto en la muestra | > 20 % |
 | Horas de Enric | > 5 h/semana dos semanas seguidas |
 | Coste de IA por cliente | > 1,5 $/mes de media |
@@ -459,7 +490,7 @@ semanas seguidas → se para la extensión y se revisa.
 13. Cómo se explica al equipo lo que se mide (calibración, tarjetas trampa) y para qué.
 14. Ads: ¿la IA prepara recursos y anuncios para «Hazlo»? ¿Se enciende la escritura de negativas?
 15. Automático: ¿solo lo interno, como hasta ahora?
-16. Tarjetas trampa (§6.4): ¿se usan o se quitan?
+16. ~~Tarjetas trampa~~ **Decidido (13 dic):** se mantienen, con segunda verificación y aviso a Enric (§6.4-6.5).
 
 ---
 
