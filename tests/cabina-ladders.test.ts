@@ -27,6 +27,24 @@ describe('escalera A · calidad de la IA por tipo', () => {
   });
 });
 
+describe('revisión: lo que gasta o sale fuera nunca se relaja, y lo no verificado cuenta en contra', () => {
+  const ok = { verified: 40, bad: 1, undone: 0 };
+  it('A: gastar, publicar, enviar y borrar siempre se verifican', () => {
+    expect(aiLevel(ok, 'interno')).toBe('muestra');
+    for (const c of ['gastar', 'publicar', 'enviar', 'borrar']) expect(aiLevel(ok, c)).toBe('todo');
+    expect(aiLevelGap(ok, 'gastar')).toMatch(/siempre se verifica/);
+  });
+  it('A: con más del 20 % caducado o sin poder comprobar, no sube', () => {
+    expect(aiLevel({ ...ok, unchecked: 10 }, 'interno')).toBe('muestra');
+    expect(aiLevel({ ...ok, unchecked: 11 }, 'interno')).toBe('todo');
+    expect(aiLevelGap({ ...ok, unchecked: 40 }, 'interno')).toBe('50 % sin verificar (máximo 20 %)');
+  });
+  it('B: en lo que gasta, la pregunta va también en riesgo medio', () => {
+    expect(checkRequired(card('medio'), 'solo_alto', 'gastar')).toBe(true);
+    expect(checkRequired(card('medio'), 'solo_alto', 'interno')).toBe(false);
+  });
+});
+
 describe('escalera B · calibración del piloto', () => {
   const good = { preguntas: { ok: 10, total: 10 }, trampas: { detectadas: 3, total: 3 } };
   it('sin muestra suficiente no sube', () => {

@@ -48,8 +48,8 @@ export default async function FeedbackPage({ searchParams }: { searchParams: Pro
                 <span className="min-w-60 font-medium">{label(q.taskType)}</span>
                 <span>{q.verified} verificadas</span>
                 <span>{q.verified ? Math.round((100 * q.bad) / q.verified) : 0} % con algo mal o deshechas</span>
-                <span className={aiLevel(q) === 'muestra' ? 'font-medium text-emerald-700' : 'text-muted-foreground'}>
-                  {aiLevel(q) === 'muestra' ? 'Se verifica 1 de cada 5' : `Se verifica todo · ${aiLevelGap(q)}`}
+                <span className={aiLevel(q, taskType(q.taskType)?.actionClass) === 'muestra' ? 'font-medium text-emerald-700' : 'text-muted-foreground'}>
+                  {aiLevel(q, taskType(q.taskType)?.actionClass) === 'muestra' ? 'Se verifica 1 de cada 5 (con pocas, el margen de error es grande)' : `Se verifica todo · ${aiLevelGap(q, taskType(q.taskType)?.actionClass)}`}
                 </span>
               </li>
             ))}
