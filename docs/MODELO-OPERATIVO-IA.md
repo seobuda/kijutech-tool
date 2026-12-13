@@ -32,7 +32,7 @@ redirecciones) con las fuentes de la primera investigación.
   Ese feedback mejora la IA cada semana y decide cuánta autonomía gana cada tipo de trabajo (§6.8-6.9).
 - Los pilotos se asignan **por tipo de trabajo** (titular y suplente). El objetivo es multiplicar su productividad, no
   sustituirlos.
-- **Se empieza por ejecutar de verdad** (web propia y cambios de texto) en paralelo con los cimientos mínimos; el
+- **Se empieza por ejecutar de verdad** (web de rfserveis y cambios de texto) en paralelo con los cimientos mínimos; el
   Director de cuenta llega después, con datos de cómo se usan hoy los cerebros actuales.
 
 ---
@@ -69,7 +69,7 @@ redirecciones) con las fuentes de la primera investigación.
 
 | Rol | Quién | Qué hace |
 |---|---|---|
-| **Senior** | Enric (con un **suplente** para ausencias, por decidir) | Estrategia de cada cliente y cambios de rumbo; dinero por encima del umbral; lo irreversible; escalados; muestra semanal con devolución; relación estratégica con el cliente |
+| **Senior** | Enric. **Suplente: el agente Jefe de Gabinete con Fable 5.2** (Enric, 13 dic; Eury no lo es). En ausencia de Enric decide lo reversible y dentro de límites; lo de dinero, estrategia y lo que sale al cliente **espera a Enric**; ante una urgencia aplica la medida protectora reversible (p. ej. pausar) y avisa a Enric por Telegram. Usa otro modelo que el que propone, para no compartir sus puntos ciegos. El Gabinete ya existe (`lib/agentes/store.ts`) | Estrategia de cada cliente y cambios de rumbo; dinero por encima del umbral; lo irreversible; escalados; muestra semanal con devolución; relación estratégica con el cliente |
 | **Piloto** | Eury, Mayi (Mayelin), Jesús: **por tipo de trabajo**, no por departamento (tabla siguiente) | Cabina diaria; aprueba lo suyo dentro de sus límites; **verifica lo ejecutado y califica el trabajo de la IA** (§6.8); responde lo que el código no puede contestar; sube a Enric lo que no ve claro; hace el trabajo de persona (§3) |
 | **Cliente** | — | Información, accesos, autorizaciones; aprueba lo que se publica con su nombre si así se acuerda |
 
@@ -136,8 +136,8 @@ persona y tipo, no por la etiqueta «junior» (decisión 3 del §14).
   objetivos iniciales con su origen; lista de accesos que faltan.
 - **Piloto:** consigue los accesos (P5); responde lo que no está en el sistema.
 - **Enric:** contrato (horas, servicios, cuota) y envío de preguntas (P2).
-- **Cliente:** responde, da accesos y **autoriza los tipos de cambio** en su web y su cuenta (❌ registro nuevo; Ads ya
-  tiene su fecha de aviso).
+- **Cliente:** responde y da accesos. La gestión de su web ya la cede con el contrato: no se pide autorización aparte
+  por tipo de cambio (Enric, 13 dic).
 
 ### 4.2 Diagnóstico
 - **Reglas:** salud web, hallazgos, señales, caídas por capas, diagnóstico de Ads (✅).
@@ -221,12 +221,16 @@ La decide el código con estas reglas. Se construye **extendiendo los aprobadore
 | Decisión | Ejemplos | Aprueba |
 |---|---|---|
 | **Interno** | Reasignar, fechas, ordenar, borradores | Piloto; automático solo tras ganarlo con verdad de base |
-| **Cambio en web o cuenta de cliente, de bajo riesgo** — nueva subclase *publicar acotado*: con verificador, deshacer probado, autorización del cliente para ese tipo y tope de tamaño | Textos y enlaces de una página, alt, meta, negativas | **Piloto** con límites; fuera de cualquiera de los criterios → Enric |
+| **Cambio en web o cuenta de cliente** — nueva subclase *publicar acotado*: con verificador, deshacer probado y tope de tamaño. **No hace falta autorización aparte del cliente:** el contrato ya nos cede la gestión de su web (Enric, 13 dic) | Textos, enlaces, imágenes, alt, meta, negativas | **Piloto** con límites; fuera de los criterios → Enric |
+| **Borrar y redirigir, reversibles por diseño** (Enric, 13 dic) | Borrar una página o un artículo; redirecciones | **Piloto.** Antes de borrar, el sistema **siempre** guarda una copia restaurable (en WordPress/Elementor, un duplicado en borrador). Las redirecciones se pueden quitar; empiezan como temporales y pasan a definitivas tras comprobarlas (anexo) |
 | **Dinero dentro del presupuesto y del acuerdo** | Ajustes de puja dentro del CPL acordado | **Piloto** de Paid Media (Eury) |
-| **Dinero por encima del umbral** | Presupuesto total, contratar, superar X % | **Enric** |
-| **Sale al cliente** | Informes, correos, contenido nuevo publicado | Piloto autorizado por tipo; al principio, Enric |
-| **Irreversible o con memoria en Google** | Borrar, 301 definitiva, fusionar | **Enric** (las redirecciones empiezan como temporales: anexo) |
+| **Dinero por encima del umbral** | Cambiar el presupuesto total, superar un 20 % lo acordado, contratar | **Enric** |
+| **Sale al cliente** | Informes, correos, contenido nuevo publicado | Al principio, Enric; después, el piloto que se lo gane |
+| **Sin copia ni deshacer posible** | Lo que no tenga vuelta atrás (p. ej. borrar algo sin copia) | **Enric**; el sistema intenta antes convertirlo en reversible |
 | **Estrategia y cambios de rumbo** | Estrategia trimestral, nuevo objetivo | **Enric** |
+
+**Siempre pasa por Enric (Enric, 13 dic):** lo sensible, sobre todo **presupuesto y dinero**; además la estrategia, lo
+que sale al cliente mientras no se delegue y lo que no tenga vuelta atrás. Todo lo demás, el piloto.
 
 **Sube a Enric aunque sea del piloto** si: hay un dato sin origen; el juez discrepa; el cambio supera el tope de tamaño o
 de dinero; el cliente está en sus primeras 4 semanas; el piloto falló tarjetas trampa en ese tipo; el piloto pulsa
@@ -234,7 +238,8 @@ de dinero; el cliente está en sus primeras 4 semanas; el piloto falló tarjetas
 
 **Cambio de seguridad:** hoy las herramientas web del agente cuentan como «enviar», las clases humanas no se delegan y
 «publicar en la web de un cliente sin su aprobación» está en la lista de lo que nunca se hace. La subclase *publicar
-acotado* con sus criterios y la autorización registrada del cliente es lo que lo hace compatible. Se audita aparte
+acotado* con sus criterios, junto con la cesión de la gestión de la web en el contrato del cliente, es lo que lo hace
+compatible. Se audita aparte
 antes de activarlo. `lib/auth/` no se toca (línea roja 3).
 
 ---
@@ -556,7 +561,8 @@ La tasa de aprobación sin cambios **no** se usa para dar autonomía.
 - **Diseño elegido (~1 $/cliente/mes):** replanificación por reglas; Opus solo para la estrategia trimestral y por
   disparador; informe con plantilla + Sonnet; juez solo en estrategia y en lo que sale al cliente; preparar a demanda;
   estrategias escalonadas para no chocar con el tope diario.
-- Presupuesto propio del Director dentro del tope global (decisión 8).
+- Presupuesto propio del Director dentro del tope global. **Enric aprueba subir el tope** (13 dic): propuesto de 120
+  a 150 $/mes; se cambia al construir M3, con su valor diario.
 
 ---
 
@@ -567,7 +573,7 @@ La tasa de aprobación sin cambios **no** se usa para dar autonomía.
 | Aprobar sin leer | Código comprueba lo comprobable; pregunta escrita; tarjetas trampa; muestra de Enric |
 | Datos inventados | Origen obligatorio; «sin comprobar»; juez |
 | Estrategias calcadas | Tesis diferencial; comparación entre clientes del sector |
-| Romper una web | Web propia primero; copia, deshacer, captura; publicar acotado; interruptor |
+| Romper una web | Primera prueba inocua en rfserveis; copia, deshacer, captura; publicar acotado; interruptor |
 | Instrucciones maliciosas en webs o correos | El plan lo fija el sistema; peticiones del cliente a la web, al final y con defensas |
 | Claves de muchas webs en nuestra base | Permisos mínimos por web; ampliar por pasos; revocar en la baja |
 | Enric cuello de botella | Presupuesto de horas, cohortes, suplente, umbrales |
@@ -579,7 +585,10 @@ La tasa de aprobación sin cambios **no** se usa para dar autonomía.
 
 ## 11. Arranque
 
-**Dos clientes piloto + una web propia**, de punta a punta. Sirven para validar la **mecánica** (que la cadena funciona)
+**Clientes piloto: CentrosDym y rfserveis** (Enric, 13 dic). **El conector se estrena en la web de rfserveis** (no en
+una web propia). Como el conector nunca ha escrito en una web real, la primera prueba es **inocua**: un borrador o una
+página sin publicar ni indexar, y su vuelta atrás; después, un cambio de texto visible pequeño. Qué servicios tiene
+cada uno (WordPress, SEO, Ads) se comprueba en M0. De punta a punta. Sirven para validar la **mecánica** (que la cadena funciona)
 y la carga real; **no** para validar resultados (la ventana de medición por defecto es de 56 días) ni la autonomía
 (necesita al menos 30 decisiones por tipo).
 
@@ -622,7 +631,7 @@ Dos carriles en paralelo desde el principio.
 | Fase | Carril A · Ejecutar de verdad | Carril B · Dirigir | Sale cuando |
 |---|---|---|---|
 | **M0 · Acuerdo** (sin código) | — | Enric decide el §14; se explica al equipo; se mide el uso real de los cerebros actuales (cuántos análisis del estratega y planes del Jefe aprobados hay en producción) | Decisiones tomadas y datos de uso |
-| **M1 · Primeros pasos** | Prueba del conector en la web propia; cambios de texto en landings de punta a punta, **decidiendo Enric** | Tarjeta nueva (precomprobación por código + pregunta escrita) sobre las tarjetas actuales; **«Pendiente de verificar» con sus botones y categorías desde la primera ejecución** (sin feedback desde el día 1 no hay datos para la autonomía); escalera por código; minutos por tarea | 20 ejecuciones sin rotura, < 10 % de filas corregidas |
+| **M1 · Primeros pasos** | Prueba del conector en la web de rfserveis (primero inocua); cambios de texto en landings de punta a punta, **decidiendo Enric** | Tarjeta nueva (precomprobación por código + pregunta escrita) sobre las tarjetas actuales; **«Pendiente de verificar» con sus botones y categorías desde la primera ejecución** (sin feedback desde el día 1 no hay datos para la autonomía); escalera por código; minutos por tarea | 20 ejecuciones sin rotura, < 10 % de filas corregidas |
 | **M2 · Pilotos** | Subclase *publicar acotado* + aprobadores delegados (auditoría de seguridad); los pilotos aprueban textos dentro de límites; tarjetas trampa | Estratega y Jefe a la cola central; objetivos de negocio unificados | Sin roturas; tarjetas trampa detectadas ≥ 4 de 5; primer ciclo del bucle de mejora (§6.9) con Eury |
 | **M3 · Director de cuenta** | Más ejecutores web (meta, imágenes) | Director en los 2 clientes piloto: diagnóstico, estrategia trimestral con juez, límites al Jefe y al plan de Ads; interruptor que apaga el estratega allí | Enric aprueba con ≤ 1 vuelta de cambios; coste ≤ 1,5 $/cliente/mes |
 | **M4 · Cerrar el ciclo** | Ads: negativas desde la tarjeta (si Enric enciende la escritura) | `ads_outcomes` al núcleo; lectura del trimestre; informe consolidado; baja de cliente | Un trimestre completo de los pilotos con cierre escrito |
@@ -636,38 +645,41 @@ semanas seguidas → se para la extensión y se revisa.
 
 ## 14. Decisiones de Enric
 
-**De fondo**
-1. ¿Apruebas el modelo (un cerebro por cliente que sustituye a lo que hay, agentes que ejecutan, pilotos que comprueban
-   y aprueban dentro de límites, tú en estrategia, dinero sobre umbral e irreversible)?
-2. ~~Pilotos~~ **Decidido (13 dic):** Eury (Google Ads, I+D IA), Mayi (artículos SEO, *link building*, vídeo,
-   mantenimiento web, bajo nivel), Jesús (desarrollo web, landings, artículos). **Falta confirmar** la tabla de
-   titulares y suplentes por tipo de trabajo (§2.1).
-3. ¿Eury decide pujas y ajustes **dentro** del presupuesto y del acuerdo de objetivos? ¿Cuál es el umbral de dinero que
-   sube a ti (p. ej. +20 % del presupuesto o cambiar el total)?
-4. ¿Que los pilotos aprueben cambios acotados en webs de clientes (subclase *publicar acotado*, con su auditoría de
-   seguridad)?
-5. ¿Pedimos y registramos la autorización de cada cliente para esos cambios?
+**Decididas (13 dic 2026)**
+- **Pilotos:** Eury (Google Ads, I+D IA), Mayi (artículos SEO, *link building*, vídeo, mantenimiento web, bajo nivel),
+  Jesús (desarrollo web, landings, artículos).
+- **Siempre pasa por Enric** lo sensible, sobre todo presupuesto y dinero (umbral: cambiar el total o superar un 20 %
+  lo acordado), la estrategia, lo que sale al cliente mientras no se delegue y lo que no tenga vuelta atrás (§5).
+- **Borrar y redirigir no pasan por Enric:** el sistema guarda siempre una copia restaurable antes de borrar (duplicado
+  en borrador en WordPress/Elementor) y las redirecciones se pueden quitar (§5).
+- **Los pilotos aprueban cambios en webs de clientes** dentro de los límites (*publicar acotado*, con su auditoría de
+  seguridad). **No** se pide autorización aparte al cliente: el contrato ya cede la gestión de la web.
+- **Clientes piloto:** CentrosDym y rfserveis. El conector se estrena en la web de rfserveis, empezando por una prueba
+  inocua (§11).
+- **Suplente de Enric:** el agente Jefe de Gabinete con Fable 5.2 (§2.1). Eury no.
+- **Presupuesto de IA:** se sube el tope (propuesto 150 $/mes).
+- **Ads:** la IA prepara anuncios y recursos para «Hazlo»; se enciende la escritura de negativas, primero en el
+  cliente piloto.
+- **Si algo se rompe:** deshace el sistema, el piloto lo comprueba y, si hay que dar explicaciones, avisa a Enric, que es
+  quien habla con el cliente.
+- **Explicar al equipo:** lo hace Enric. El guion queda preparado en `docs/GUION-EQUIPO-PILOTOS.md` por si lo pide.
+- **Automático:** solo lo interno; lo que toca al cliente siempre con «Hazlo».
+- **Tarjetas trampa** con segunda verificación y aviso a Enric (§6.4-6.5).
+- **Mismo sistema en todos los departamentos**, ajustado por tipo de trabajo (§6.7).
+- **Botones tras ejecutar:** los cuatro de §6.8.
+- **Mejoras de la IA:** Eury las aprueba y las aplica (permiso nuevo).
+- **Plugins:** de momento los actualiza Mayi; más adelante, el sistema.
 
-**Para arrancar**
-6. Dos clientes piloto (uno web/SEO con WordPress, otro de Ads) y la web propia para estrenar el conector.
-7. Suplente para cuando no estés, y plazo para decidir antes de que suba al suplente.
-8. Presupuesto de IA del Director (propuesto ~1 $/cliente/mes) y si se sube el tope global.
-9. ¿Encendemos la medición de horas (jornada y tiempos)?
-10. ¿Se le envía la estrategia trimestral al cliente? ¿Quién aprueba los informes?
-
-**Responsabilidades**
-11. Si un cambio rompe una web o baja el tráfico: quién responde y qué se le dice al cliente.
-12. El plugin: quién lo instala y lo actualiza en cada web.
-13. Cómo se explica al equipo lo que se mide (calibración, tarjetas trampa) y para qué.
-14. Ads: ¿la IA prepara recursos y anuncios para «Hazlo»? ¿Se enciende la escritura de negativas?
-15. Automático: ¿solo lo interno, como hasta ahora?
-16. ~~Tarjetas trampa~~ **Decidido (13 dic):** se mantienen, con segunda verificación y aviso a Enric (§6.4-6.5).
-17. ~~Mismo sistema en todos los departamentos~~ **Decidido (13 dic):** sí, ajustado por tipo de trabajo (§6.7).
-18. ~~Botones tras ejecutar~~ **Decidido (13 dic):** los cuatro botones de §6.8.
-19. ~~Quién aplica las mejoras~~ **Decidido (13 dic):** Eury aprueba y aplica (permiso nuevo). A Enric siempre lo
-    sensible: presupuesto y dinero.
-20. **Dos escaleras (§6.9):** calidad de la IA (decide cuánto se verifica) y calibración del piloto (decide cuánto se le
-    enseña y pregunta), con lo que toca al cliente siempre con «Hazlo». ¿De acuerdo?
+**Pendientes**
+1. **Aprobar el modelo completo** para empezar M0/M1.
+2. **Dos escaleras** (§6.9): una nota para la IA por tipo de trabajo (decide cuánto se verifica) y otra para el piloto
+   (decide cuánto se le explica y pregunta), separadas para que avisar de errores nunca perjudique al piloto.
+3. **Tabla de titulares y suplentes** por tipo de trabajo (§2.1).
+4. **Estrategia trimestral:** ¿se le enseña al cliente o es solo interna?
+5. **Plugin del conector:** quién lo instala en rfserveis y CentrosDym (necesita acceso de administrador a su
+   WordPress).
+6. **Plazo de verificación** (propuesto 24-48 h) y **plazo para que decida Enric** antes de que el Gabinete actúe en su
+   ausencia en lo reversible.
 
 ---
 
