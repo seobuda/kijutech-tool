@@ -6,12 +6,14 @@
 // (sin borde ni sombra propios). Descartar pide motivo (lista común). Se mide el tiempo desde que la tarjeta entra en pantalla
 // o desde la decisión anterior, lo que pase después (anti «aprobar sin mirar»). Todo es texto: React lo escapa.
 import Link from 'next/link';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
+import { useFlash } from '@/components/ui/flash';
 import { AlertTriangle, ArrowRight, Check, CheckCheck, CircleHelp, Gauge, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/page';
 import { cn } from '@/lib/utils';
-import { decideCardAction } from '@/lib/operaciones/card-actions';
+import { answerChallengeAction, decideCardAction, startChallengeAction } from '@/lib/operaciones/card-actions';
 import { brandBtn, MsgLine, useRun } from '../clientes/ui';
 
 export type CardView = {
@@ -35,7 +37,11 @@ export type CardView = {
     applyLabel: string;
     applyHref?: string | null;
     href: string | null;
+    expected?: string | null;
+    measure?: string | null;
   };
+  /** Huella de la tarjeta tal como se pinta (cardHash, en el servidor). */
+  seen?: string | null;
 };
 
 export const REASONS: { key: string; label: string }[] = [
@@ -61,7 +67,16 @@ const CONF = {
 let lastDecisionAt = 0;
 
 export function ActionCardItem({ c }: { c: CardView }) {
-  const { run, pending, msg, setMsg } = useRun();
+  const { pending: runPending, msg, setMsg } = useRun();
+  const router = useRouter();
+  const flash = useFlash();
+  const [deciding, startDecide] = useTransition();
+  const pending = runPending || deciding;
+  const [check, setCheck] = useState<{ challengeId: string; prompt: string; options: string[] } | null>(null);
+  const [choice, setChoice] = useState<number | null>(null);
+  const [wrong, setWrong] = useState<string | null>(null);
+  const [trapAlert, setTrapAlert] = useState<string | null>(null);
+  const detailsRef = useRef<HTMLDetailsElement>(null);
   const ref = useRef<HTMLElement>(null);
   const seenAt = useRef<number>(0);
   const discardBtn = useRef<HTMLButtonElement>(null);
@@ -104,10 +119,61 @@ export function ActionCardItem({ c }: { c: CardView }) {
     const from = Math.max(seenAt.current, lastDecisionAt);
     return from ? Date.now() - from : null;
   };
+  // Decidir (§6.4-6.5 del modelo operativo): si la tarjeta pide la segunda verificación, el servidor lo dice y se
+  // enseña la pregunta; si era una tarjeta trampa aprobada, la alerta se queda a la vista hasta cerrarla.
   const send = (decision: 'aplicar' | 'hecho' | 'descartar' | 'confusa', ok: string) => {
     const ms = decision === 'confusa' ? null : elapsed();
     if (decision !== 'confusa') lastDecisionAt = Date.now();
-    run(() => decideCardAction({ sourceKey: c.sourceKey, itemId: c.itemId, decision, reason: decision === 'descartar' ? reason : null, note: decision === 'descartar' ? note : null, msToDecide: ms }), ok);
+    startDecide(async () => {
+      setMsg(null);
+      const r = await decideCardAction({ sourceKey: c.sourceKey, itemId: c.itemId, decision, reason: decision === 'descartar' ? reason : null, note: decision === 'descartar' ? note : null, msToDecide: ms, seen: c.seen ?? null });
+      if (!r.ok) {
+        if (r.needsCheck) {
+          const q = await startChallengeAction({ sourceKey: c.sourceKey, itemId: c.itemId });
+          if (q.ok && q.challenge.required) {
+            setChoice(null);
+            setWrong(null);
+            setCheck({ challengeId: q.challenge.challengeId, prompt: q.challenge.prompt, options: q.challenge.options });
+            return;
+          }
+          setMsg({ type: 'error', text: q.ok ? 'No se pudo preparar la pregunta.' : q.error });
+          return;
+        }
+        setMsg({ type: 'error', text: r.error });
+        return;
+      }
+      if (r.trap === 'aprobada') {
+        setTrapAlert(r.message ?? 'Has aprobado una tarjeta trampa.');
+        return;
+      }
+      const text = r.trap === 'detectada' ? (r.message ?? ok) : ok;
+      setMsg({ type: 'ok', text });
+      flash(text);
+      router.refresh();
+    });
+  };
+  const answer = () => {
+    if (!check || choice === null) return;
+    startDecide(async () => {
+      const r = await answerChallengeAction({ sourceKey: c.sourceKey, itemId: c.itemId, challengeId: check.challengeId, choice });
+      if (!r.ok) {
+        setMsg({ type: 'error', text: r.error });
+        setCheck(null);
+        return;
+      }
+      if (!r.right) {
+        setWrong(r.correct ?? '');
+        return;
+      }
+      setCheck(null);
+      send('aplicar', 'Hecho');
+    });
+  };
+  const reread = () => {
+    setCheck(null);
+    setWrong(null);
+    if (detailsRef.current) detailsRef.current.open = true;
+    ref.current?.scrollIntoView({ block: 'nearest' });
   };
   const openDiscard = (open: boolean) => {
     focusAfter.current = open ? 'form' : 'button';
@@ -156,8 +222,66 @@ export function ActionCardItem({ c }: { c: CardView }) {
           {k.solution}
         </span>
       </p>
+      {k.expected && (
+        <p className="mt-1 text-sm text-muted-foreground">
+          <span className="font-medium text-foreground">Esperamos:</span> {k.expected}
+        </p>
+      )}
 
-      {mode === 'idle' ? (
+      {trapAlert && (
+        <div role="alert" className="mt-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+          <p>{trapAlert}</p>
+          <Button size="sm" variant="outline" className="mt-2" onClick={() => {
+              setTrapAlert(null);
+              router.refresh();
+            }}>
+            Entendido
+          </Button>
+        </div>
+      )}
+
+      {check && !trapAlert && (
+        <form
+          className="mt-3 space-y-2 rounded-md border bg-muted/40 px-3 py-2.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            answer();
+          }}
+        >
+          <fieldset className="m-0 border-0 p-0">
+            <legend className="mb-1.5 text-sm font-medium">Antes de hacerlo: {check.prompt}</legend>
+            <div className="space-y-1">
+              {check.options.map((o, i) => (
+                <label key={i} className={cn('flex cursor-pointer items-start gap-2 rounded px-2 py-1 text-sm', choice === i ? 'bg-brand-soft' : 'hover:bg-muted')}>
+                  <input type="radio" name={`q-${c.key}`} className="mt-1" checked={choice === i} disabled={wrong !== null} onChange={() => setChoice(i)} />
+                  <span>{o}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          {wrong !== null ? (
+            <div role="alert" className="space-y-2 text-sm">
+              <p>
+                No es esa.{wrong ? <> La correcta: <span className="font-medium">{wrong}</span></> : ' Vuelve a leer la tarjeta y pulsa otra vez.'}
+              </p>
+              <Button type="button" size="sm" variant="outline" onClick={reread}>
+                Volver a leer la tarjeta
+              </Button>
+            </div>
+          ) : (
+            <div className="flex gap-2">
+              <Button type="submit" size="sm" className={brandBtn} disabled={pending || choice === null}>
+                Comprobar y hacerlo
+              </Button>
+              <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={() => setCheck(null)}>
+                Cancelar
+              </Button>
+            </div>
+          )}
+        </form>
+      )}
+
+      {check || trapAlert ? null : mode === 'idle' ? (
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {c.level !== 'N3' &&
             (k.applyHref ? (
@@ -252,12 +376,12 @@ export function ActionCardItem({ c }: { c: CardView }) {
       )}
       <MsgLine msg={msg} className="mt-2" />
 
-      <details className="group mt-2 text-sm">
+      <details ref={detailsRef} className="group mt-2 text-sm">
         <summary className="cursor-pointer text-sm text-muted-foreground hover:text-foreground">Ver por qué</summary>
         <div className="mt-2 space-y-2.5 border-l-2 pl-3">
-          <Part title="Por qué importa">{k.explain.why}</Part>
+          <Part title="Por qué">{k.explain.why}</Part>
           {k.explain.steps.length > 0 && (
-            <Part title="Qué hay que hacer">
+            <Part title="Cómo">
               {k.explain.steps.length === 1 ? (
                 k.explain.steps[0]
               ) : (
@@ -269,7 +393,7 @@ export function ActionCardItem({ c }: { c: CardView }) {
               )}
             </Part>
           )}
-          {k.explain.verify && <Part title="Cómo se comprueba">{k.explain.verify}</Part>}
+          {(k.measure ?? k.explain.verify) && <Part title="Cómo lo mediremos">{k.measure ?? k.explain.verify}</Part>}
           {missing.length > 0 && <Part title="Lo que no sabemos">{missing.join(' ')}</Part>}
           {k.explain.evidence.length > 0 && (
             <Part title="Evidencia">

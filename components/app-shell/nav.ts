@@ -32,6 +32,7 @@ import {
   Workflow,
   Building2,
   Gauge,
+  PlaneTakeoff,
   Home,
   FlaskConical,
   HeartPulse,
@@ -158,6 +159,8 @@ export const NAV: NavGroup[] = [
     items: [
       { href: '/dashboard', label: 'Inicio', icon: Home, keywords: 'inicio panel resumen hoy portada' },
       { href: '/dashboard/mis-tareas', label: 'Mis tareas', icon: ListTodo, keywords: 'tareas pendientes vencidas hoy semana mis encargos' },
+      // 13 dic 2026: cabina del piloto (modelo operativo M1): aprobar con «Hazlo» y verificar lo que hizo la IA.
+      { href: '/dashboard/cabina', label: 'Mi cabina', icon: PlaneTakeoff, prefix: true, keywords: 'piloto aprobar hazlo verificar tarjetas trampa feedback calibración', show: canEdit },
       {
         href: '/dashboard/para-ti',
         label: 'Para ti',
@@ -346,6 +349,8 @@ const SEGMENT_LABELS: Record<string, string> = {
   general: 'Mi cuenta',
   'mis-tareas': 'Mis tareas',
   'para-ti': 'Para ti',
+  cabina: 'Mi cabina',
+  feedback: 'Feedback',
   equipo: 'Equipo',
   conocimiento: 'Conocimiento',
   nueva: 'Nueva entrada',

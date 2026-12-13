@@ -64,8 +64,22 @@ export function seoPlanCard(i: SeoCardInput): ActionCard {
       evidence: [...i.urls.slice(0, 4), ...more].map((s) => plural(s))
     },
     applyLabel: 'Crear el encargo',
-    href: `/dashboard/projects/${i.projectId}/plan`
+    href: `/dashboard/projects/${i.projectId}/plan`,
+    // Modelo operativo §6.1: resultado esperado (de la hipótesis del plan) y cómo se mide. Crear el encargo es interno.
+    expected: expectedLine(h, ev),
+    measure: verify,
+    risk: 'bajo'
   };
+}
+
+/** «Más clics (≈ +15 %) en 56 días» a partir de la hipótesis; si falta, la ganancia estimada (pura). */
+export function expectedLine(h: SeoCardInput['hypothesis'], ev: SeoCardInput['evidence']): string | null {
+  if (h.metric) {
+    const what = { clics: 'clics', impresiones: 'impresiones', ctr: 'CTR', posicion: 'posición' }[h.metric] ?? h.metric;
+    const dir = h.direction === 'baja' ? (h.metric === 'posicion' ? 'Mejor' : 'Menos') : h.metric === 'posicion' ? 'Mejor' : 'Más';
+    return `${dir} ${what}${h.magnitudePct ? ` (≈ ${h.direction === 'baja' ? '−' : '+'}${h.magnitudePct} %)` : ''}${h.windowDays ? ` en ${h.windowDays} días` : ''} en estas páginas.`;
+  }
+  return ev.gainPerMonth ? `≈ +${n(ev.gainPerMonth)} clics al mes en estas páginas.` : null;
 }
 
 /** El motivo común de la tarjeta, traducido a los motivos del plan (que actúan: «ya está hecho» vuelve a auditar). */

@@ -778,6 +778,13 @@
       "when": 1800030000000,
       "tag": "0112_tarjeta_accion_eventos",
       "breakpoints": true
+    },
+    {
+      "idx": 113,
+      "version": "7",
+      "when": 1800040000000,
+      "tag": "0113_cabina_piloto",
+      "breakpoints": true
     }
   ]
 }

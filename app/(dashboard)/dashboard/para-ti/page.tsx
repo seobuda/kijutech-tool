@@ -14,7 +14,10 @@ import { toQuestionRow } from '../agentes/equipo/rows';
 import { EmailDecisionCard, MessageDecisionCard, ToolDecisionCard } from './decision-cards';
 import { FlashScope } from '@/components/ui/flash';
 import { CARD_REASONS } from '@/lib/core/capabilities';
-import { CARD_SECTION_LIMIT, cardHistory, decidesTooFast, listCards, recentAutoActions, type CardEntry } from '@/lib/operaciones/cards';
+import { CARD_SECTION_LIMIT, cardHistory, decidesTooFast, recentAutoActions, type CardEntry } from '@/lib/operaciones/cards';
+import { cardsForUser, familiesOf, getPilots, pendingVerifications, sweepVerifications } from '@/lib/operaciones/cabina';
+import { VerificationItem, type VerificationView } from './verification-card';
+import { cardHash } from '@/lib/operaciones/cabina-check';
 import { ActionCardItem, type CardView } from './action-card';
 
 const EVENT_LABEL: Record<string, string> = { aplicada: 'Aplicada', hecha_humano: 'A mano', descartada: 'Descartada', deshecha: 'Deshecha' };
@@ -37,14 +40,27 @@ export const dynamic = 'force-dynamic';
 export default async function ParaTiPage({ searchParams }: { searchParams: Promise<{ area?: string; tipo?: string; todas?: string }> }) {
   const user = await requirePagePermission('admin');
   const sp = await searchParams;
-  const [data, owner, allCards, history, autoActions, tooFast] = await Promise.all([
+  // Cabina del piloto (M1, 13 dic 2026): si quien mira también pilota una familia, puede tocarle una tarjeta trampa.
+  const pilots = await getPilots(user.tenantId);
+  await sweepVerifications(user.tenantId).catch((e) => console.error('[para-ti] barrido:', e instanceof Error ? e.message : e));
+  const [data, owner, allCards, history, autoActions, tooFast, verifs] = await Promise.all([
     getParaTi(user.tenantId),
     isInboxOwner(user),
-    listCards(user.tenantId),
+    cardsForUser(user.tenantId, user.id, null, familiesOf(pilots, user.id)),
     cardHistory(user.tenantId),
     recentAutoActions(user.tenantId),
-    decidesTooFast(user.tenantId, user.id)
+    decidesTooFast(user.tenantId, user.id),
+    pendingVerifications(user.tenantId, null, 20)
   ]);
+  const verifViews: VerificationView[] = verifs.map((v) => ({
+    id: v.id,
+    title: v.title,
+    clientName: v.clientName,
+    href: v.href,
+    checklist: v.checklist ?? [],
+    due: v.dueAt.toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid' }),
+    late: v.dueAt.getTime() < Date.now()
+  }));
   const decisions = await getParaTiDecisions(user.tenantId, data.emails);
   const dept = data.depts.some((d) => d.key === sp.area) ? (sp.area as DeptKey) : null;
   const kind = sp.tipo && sp.tipo in KINDS ? (sp.tipo as KindKey) : null;
@@ -74,7 +90,8 @@ export default async function ParaTiPage({ searchParams }: { searchParams: Promi
     canMarkDone: c.canMarkDone,
     wait: waitLabel(c.since),
     delegatedTo: c.sourceKey === 'ads.task' ? (ownerOf.get(`adst-${c.itemId}`) ?? null) : null,
-    card: c.card
+    card: c.card,
+    seen: cardHash(c.card)
   });
   const criticalCards = visibleCards.filter((c) => c.card.severity === 'critico');
   // «Un clic» solo lleva lo que es de un clic (N0/N1); lo que pide criterio (N2) o es solo aviso (N3) va en su propia sección.
@@ -105,7 +122,7 @@ export default async function ParaTiPage({ searchParams }: { searchParams: Promi
   // Lo urgente que se resuelve en otra pantalla sube a «Crítico hoy», junto a las tarjetas críticas.
   const urgentRows = restAll.filter((e) => e.urgent);
   const rest = restAll.filter((e) => !e.urgent);
-  const total = entries.length + allCards.length;
+  const total = entries.length + allCards.length + verifViews.length;
   const ownerOnlyCount = owner ? 0 : shown.filter((e) => KINDS[e.kind].ownerOnly).length;
 
   const qs = (p: { area?: string | null; tipo?: string | null; todas?: boolean }) => {
@@ -134,6 +151,17 @@ export default async function ParaTiPage({ searchParams }: { searchParams: Promi
           <Timer className="mt-0.5 size-4 shrink-0" aria-hidden />
           Tus últimas decisiones han durado menos de 3 segundos. Abre «Ver por qué» antes de aplicar.
         </p>
+      )}
+
+      {/* Revisor (13 dic): lo pendiente de verificar no depende de los filtros ni de los estados vacíos de la bandeja. */}
+      {verifViews.length > 0 && (
+        <Section title={`Pendiente de verificar · ${verifViews.length}`} description="Lo que ha hecho la IA: compruébalo y califícalo.">
+          <div className="-m-5 divide-y">
+            {verifViews.map((v) => (
+              <VerificationItem key={v.id} v={v} />
+            ))}
+          </div>
+        </Section>
       )}
 
       {total === 0 ? (

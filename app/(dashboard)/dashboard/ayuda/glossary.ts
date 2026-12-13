@@ -8,6 +8,7 @@ export const GLOSSARY: { group: string; terms: GlossaryTerm[] }[] = [
     terms: [
       { term: 'Inicio', href: '/dashboard', meaning: 'La portada: lo urgente y cómo va todo hoy. Cada persona ve la suya según su rol.' },
       { term: 'Mis tareas', href: '/dashboard/mis-tareas', meaning: 'Todas tus tareas por fecha: vencidas, de hoy, de la semana, más adelante y cuántas no tienen fecha.' },
+      { term: 'Mi cabina', href: '/dashboard/cabina', meaning: 'La pantalla de cada piloto: aprobar con «Hazlo» las tarjetas de su trabajo y verificar lo que ha hecho la IA.' },
       { term: 'Para ti', href: '/dashboard/para-ti', meaning: 'La bandeja única de administración: todo lo que espera una decisión, lo urgente primero.' },
       { term: 'Clientes', href: '/dashboard/clientes', meaning: 'Las fichas de los clientes. Cada ficha reúne sus encargos, su rendimiento web, su estrategia y su SEO.' },
       { term: 'Equipo', href: '/dashboard/equipo', meaning: 'El organigrama con personas y agentes de IA juntos, qué está haciendo cada uno y la actividad de hoy.' },

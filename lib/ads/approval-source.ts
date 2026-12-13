@@ -67,7 +67,7 @@ let wired = false;
 export function registerAdsApprovalSource(): void {
   if (wired) return;
   wired = true;
-  registerTaskType({ key: ADS_TASK_TYPE, label: 'Google Ads: hallazgo → tarea en ClickUp', module: 'ads', dept: 'cuentas', initial: 'N1', ceiling: 'N0', actionClass: 'interno' });
+  registerTaskType({ key: ADS_TASK_TYPE, label: 'Google Ads: hallazgo → tarea en ClickUp', module: 'ads', dept: 'cuentas', initial: 'N1', ceiling: 'N0', actionClass: 'interno', family: 'ads' });
   registerApprovalSource({
     key: 'ads.task',
     module: 'ads',

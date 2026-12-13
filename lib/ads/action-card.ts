@@ -63,6 +63,13 @@ export function adsTaskCard(i: AdsCardInput): ActionCard {
     },
     applyLabel: !i.listId ? 'Elegir lista' : i.failedMessage ? 'Reintentar la tarea' : 'Crear la tarea',
     applyHref: i.listId ? null : '/dashboard/ads#tareas',
-    href: `/dashboard/ads/hallazgos/${i.findingId}`
+    href: `/dashboard/ads/hallazgos/${i.findingId}`,
+    // Modelo operativo §6.1: resultado esperado y cómo se mide. Crear la tarea no toca la cuenta: riesgo bajo.
+    expected:
+      i.exposure !== null && i.exposure > 0
+        ? `Dejar de arriesgar ${money(i.exposure, i.currency)}/día: el hallazgo desaparece en la siguiente lectura de la cuenta.`
+        : 'Que el hallazgo desaparezca en la siguiente lectura de la cuenta.',
+    measure: 'La vigilancia vuelve a leer la cuenta cada día y cierra el hallazgo cuando ya no lo detecta.',
+    risk: 'bajo'
   };
 }
