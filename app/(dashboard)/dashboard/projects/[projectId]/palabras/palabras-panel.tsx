@@ -269,7 +269,7 @@ function CompetitorsSection({
   return (
     <Section
       title="Competencia en Google"
-      description={`Quién sale en Google por las búsquedas principales del proyecto (orgánico y mapa), con DataForSEO. Lo que propone la búsqueda lo confirmas tú; los directorios salen marcados.${r && typeof r.searches === 'number' ? ` Última búsqueda: ${r.searches} búsquedas, ${String(r.costUsd ?? '?')} $.` : ''}`}
+      description={r && typeof r.searches === 'number' ? `Última búsqueda: ${r.searches} búsquedas, ${String(r.costUsd ?? '?')} $` : undefined}
       actions={
         canEdit ? (
           <Button size="sm" variant="outline" disabled={pending || running} onClick={() => run(() => findCompetitorsAction(projectId), 'Buscando la competencia: tarda uno o dos minutos.')}>
