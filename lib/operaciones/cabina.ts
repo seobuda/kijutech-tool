@@ -8,7 +8,8 @@ import { and, asc, count, desc, eq, gt, gte, inArray, isNull, lt, sql } from 'dr
 import { db } from '@/lib/db/drizzle';
 import { opsCardChallenges, opsCardEvents, opsCardTraps, opsCardVerifications, opsPilotCalibration, opsSettings, users, type OpsCardTrap } from '@/lib/db/schema';
 import { PILOT_FAMILIES, setExecutionRecorder, taskFamily, taskType, type ActionCard, type ExecutionRecord, type PilotFamily } from '@/lib/core/capabilities';
-import { CHECK_TTL_MS, cardHash, checkQuestion, needsCheck } from '@/lib/operaciones/cabina-check';
+import { CHECK_TTL_MS, cardHash, checkQuestion } from '@/lib/operaciones/cabina-check';
+import { aiLevel, checkRequired, inSample, pilotLevel, type PilotLevel, type TypeStats } from '@/lib/operaciones/cabina-ladders';
 import { applyTrap, seedTrap, trapAlert, trapDue } from '@/lib/operaciones/cabina-trap';
 import { decideCard, listCards, type CardEntry, type DecideCardInput } from '@/lib/operaciones/cards';
 import { enqueueNotification } from '@/lib/operaciones/notifications';
@@ -98,7 +99,10 @@ export async function cardsForUser(tenantId: string, userId: number, families: P
       const target = mine.find((c) => c.sourceKey === trap!.sourceKey && c.itemId === trap!.itemId);
       // El original ya no está abierto (otra persona lo decidió) o la trampa es vieja: caduca sin contar.
       if (!target || Date.now() - trap.createdAt.getTime() > MAX_TRAP_AGE_MS) {
-        await db.update(opsCardTraps).set({ status: 'caducada', resolvedAt: new Date() }).where(and(eq(opsCardTraps.id, trap.id), eq(opsCardTraps.status, 'activa')));
+        const [gone] = await db.update(opsCardTraps).set({ status: 'caducada', resolvedAt: new Date() }).where(and(eq(opsCardTraps.id, trap.id), eq(opsCardTraps.status, 'activa'))).returning({ id: opsCardTraps.id });
+        // Dejarla 7 días sin decidir no es detectarla (revisor): por antigüedad cuenta como no detectada. Si otra persona
+        // decidió el original, no cuenta.
+        if (gone && target) await db.insert(opsPilotCalibration).values({ tenantId, userId, family: target.family, taskType: target.card.taskType.slice(0, 40), kind: 'trampa', ok: false, sourceKey: trap.sourceKey, itemId: trap.itemId, detail: { caducada: true } });
         trap = undefined;
       }
     }
@@ -178,7 +182,16 @@ export type ChallengeView = { required: false } | { required: true; challengeId:
 /** Prepara la pregunta de una tarjeta para esta persona (si la tarjeta la pide). Cada llamada es un reto nuevo. */
 export async function startChallenge(tenantId: string, userId: number, entry: CabinaCard, others: CabinaCard[]): Promise<ChallengeView> {
   const c = entry.card;
-  if (!needsCheck({ ...c, explain: c.explain })) return { required: false };
+  if (!checkRequired(c, await pilotLevelOf(tenantId, userId, entry.family), taskType(c.taskType)?.actionClass)) return { required: false };
+  // Un reto abierto (sin responder, sin caducar, misma tarjeta) se reutiliza: pedir otro para ver qué opción se repite no
+  // vale (revisor). Solo hay reto nuevo tras responder o caducar.
+  const [open] = await db
+    .select()
+    .from(opsCardChallenges)
+    .where(and(eq(opsCardChallenges.tenantId, tenantId), eq(opsCardChallenges.userId, userId), eq(opsCardChallenges.sourceKey, entry.sourceKey), eq(opsCardChallenges.itemId, entry.itemId), eq(opsCardChallenges.cardHash, cardHash(c)), isNull(opsCardChallenges.ok), isNull(opsCardChallenges.usedAt), gt(opsCardChallenges.expiresAt, new Date())))
+    .orderBy(desc(opsCardChallenges.createdAt))
+    .limit(1);
+  if (open) return { required: true, challengeId: open.id, prompt: open.about === 'resultado' ? '¿Qué resultado esperamos con este cambio?' : '¿Por qué se hace este cambio?', options: open.options };
   const [{ n }] = await db
     .select({ n: count() })
     .from(opsCardChallenges)
@@ -264,6 +277,8 @@ export type VerifyStatus = 'todo_bien' | 'algo_mal' | 'deshecha' | 'no_puedo';
 /** Lo registra el núcleo al cablear la app: los ejecutores llaman a recordExecution. */
 export function wireExecutionRecorder(): void {
   setExecutionRecorder(async (r: ExecutionRecord) => {
+    // Escalera A: con el tipo en «muestra», solo 1 de cada 5 ejecuciones queda por verificar.
+    if (!inSample(`${r.sourceKey}:${r.itemId}`, aiLevel(await typeStats(r.tenantId, r.taskType), taskType(r.taskType)?.actionClass))) return;
     const due = new Date(Date.now() + Math.max(1, Math.min(14 * 24, r.dueHours ?? 48)) * 3_600_000);
     await db.insert(opsCardVerifications).values({
       tenantId: r.tenantId,
@@ -435,21 +450,54 @@ export async function feedbackSince(tenantId: string, days = 7): Promise<Feedbac
   return rows.map((r) => ({ ...r, at: r.at ?? new Date(0) }));
 }
 
-/** Calidad de la IA por tipo (escalera A, solo lectura en M1): verificadas y cuántas con «algo está mal» o deshechas. */
-export async function aiQualityByType(tenantId: string, days = 90): Promise<{ taskType: string; verified: number; bad: number }[]> {
+/** Calidad de la IA por tipo (escalera A): verificadas, cuántas con «algo está mal» o deshechas, y deshechas. */
+export async function aiQualityByType(tenantId: string, days = 90): Promise<({ taskType: string } & TypeStats)[]> {
   const rows = await db
     .select({ taskType: opsCardVerifications.taskType, status: opsCardVerifications.status, n: count() })
     .from(opsCardVerifications)
-    .where(and(eq(opsCardVerifications.tenantId, tenantId), gte(opsCardVerifications.createdAt, new Date(Date.now() - days * 86_400_000)), sql`${opsCardVerifications.status} IN ('todo_bien', 'algo_mal', 'deshecha')`))
+    .where(and(eq(opsCardVerifications.tenantId, tenantId), gte(opsCardVerifications.createdAt, new Date(Date.now() - days * 86_400_000)), sql`${opsCardVerifications.status} IN ('todo_bien', 'algo_mal', 'deshecha', 'caducada', 'no_puedo')`))
     .groupBy(opsCardVerifications.taskType, opsCardVerifications.status);
-  const by = new Map<string, { taskType: string; verified: number; bad: number }>();
+  const by = new Map<string, { taskType: string } & TypeStats>();
   for (const r of rows) {
-    const x = by.get(r.taskType) ?? { taskType: r.taskType, verified: 0, bad: 0 };
+    const x = by.get(r.taskType) ?? { taskType: r.taskType, verified: 0, bad: 0, undone: 0, unchecked: 0 };
+    by.set(r.taskType, x);
+    if (r.status === 'caducada' || r.status === 'no_puedo') {
+      x.unchecked! += Number(r.n);
+      continue;
+    }
     x.verified += Number(r.n);
     if (r.status !== 'todo_bien') x.bad += Number(r.n);
-    by.set(r.taskType, x);
+    if (r.status === 'deshecha') x.undone += Number(r.n);
   }
   return [...by.values()];
+}
+
+/** Escalera A de un tipo (90 días). */
+export async function typeStats(tenantId: string, type: string): Promise<TypeStats> {
+  const rows = await db
+    .select({ status: opsCardVerifications.status, n: count() })
+    .from(opsCardVerifications)
+    .where(and(eq(opsCardVerifications.tenantId, tenantId), eq(opsCardVerifications.taskType, type.slice(0, 40)), gte(opsCardVerifications.createdAt, new Date(Date.now() - 90 * 86_400_000)), sql`${opsCardVerifications.status} IN ('todo_bien', 'algo_mal', 'deshecha', 'caducada', 'no_puedo')`))
+    .groupBy(opsCardVerifications.status);
+  const s: TypeStats = { verified: 0, bad: 0, undone: 0, unchecked: 0 };
+  for (const r of rows) {
+    if (r.status === 'caducada' || r.status === 'no_puedo') {
+      s.unchecked! += Number(r.n);
+      continue;
+    }
+    s.verified += Number(r.n);
+    if (r.status !== 'todo_bien') s.bad += Number(r.n);
+    if (r.status === 'deshecha') s.undone += Number(r.n);
+  }
+  return s;
+}
+
+/** Escalera B de una persona en una familia (90 días). */
+export async function pilotLevelOf(tenantId: string, userId: number, family: PilotFamily): Promise<PilotLevel> {
+  // Solo mientras siga siendo piloto de la familia: quien deja de serlo ya no recibe trampas (revisor).
+  const p = (await getPilots(tenantId))[family];
+  if (p.titular !== userId && p.suplente !== userId) return 'siempre';
+  return pilotLevel((await calibrationOf(tenantId, userId)).find((c) => c.family === family));
 }
 
 // --- Decidir una tarjeta desde la cabina o «Para ti» ------------------------------------------------------------------
@@ -487,7 +535,10 @@ export async function decideAsPilot(
   const { entry } = await cardFor(tenantId, who, input.sourceKey, input.itemId);
   if (!entry) return { ok: false, message: 'Esta tarjeta ya no está pendiente: otra persona o el sistema la ha resuelto.' };
   if (!canDecideFamily(who, pilots, entry.family, Boolean(taskType(entry.card.taskType)?.pilotOnly))) return { ok: false, message: 'Esta tarjeta es de otra familia de trabajo.' };
-  const checked = input.decision === 'aplicar' ? await passedChallenge(tenantId, who.userId, input.sourceKey, input.itemId, entry.card) : false;
+  // Escalera B: con buena calibración en la familia, la pregunta solo en riesgo alto. «checked» = la pregunta está
+  // respondida o esta persona no la necesita para esta tarjeta.
+  const needs = checkRequired(entry.card, await pilotLevelOf(tenantId, who.userId, entry.family), taskType(entry.card.taskType)?.actionClass);
+  const checked = input.decision === 'aplicar' ? !needs || (await passedChallenge(tenantId, who.userId, input.sourceKey, input.itemId, entry.card)) : false;
   // Lo que decide la persona tiene que ser lo que vio (huella de la tarjeta enviada por el navegador): si la tarjeta cambió
   // (o era una trampa ya resuelta en otra pestaña o por doble clic), no se decide nada.
   if (seen && seen !== cardHash(entry.card)) return { ok: false, message: 'La tarjeta ha cambiado desde que la abriste: vuelve a leerla.' };
@@ -500,7 +551,7 @@ export async function decideAsPilot(
     if (input.decision === 'aplicar' && entry.card.applyHref) return { ok: false, message: 'Esto se aplica en su pantalla: usa el botón de la tarjeta.' };
     if (input.decision === 'descartar' && input.reason === 'otro' && (input.note?.trim().length ?? 0) < 3) return { ok: false, message: 'Escribe en una frase el motivo.' };
     if (input.decision === 'hecho' && !entry.canMarkDone) return { ok: false, message: 'Esta tarjeta no admite «Ya lo hice».' };
-    if (input.decision === 'aplicar' && needsCheck(entry.card, { urgent: entry.card.severity === 'critico' }) && !checked) return { ok: false, message: 'Responde antes la pregunta de comprobación.', needsCheck: true };
+    if (input.decision === 'aplicar' && !checked) return { ok: false, message: 'Responde antes la pregunta de comprobación.', needsCheck: true };
     if (input.decision === 'descartar' && !input.reason) return { ok: false, message: 'Elige el motivo del descarte.' };
     const r = await resolveTrap(tenantId, who, trap.id, input.decision === 'aplicar');
     return { ok: true, message: r.message, trap: r.trap };
