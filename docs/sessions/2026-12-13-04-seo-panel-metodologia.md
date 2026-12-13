@@ -1,7 +1,7 @@
 # SEO: el proyecto sigue la metodología (Resumen, navegación, sin web)
 **Fecha:** 2026-12-13  
 **Rama:** feature/seo-panel-metodologia  
-**Commit:** (se rellena antes de commitear)
+**Commit:** dc4e554
 
 Pedido de Enric: «al entrar a un proyecto SEO no me da un panel con lo que necesito, ya ni me acuerdo qué proceso se realiza
 al crear un proyecto nuevo… el SEO tiene una metodología». Preparado con Fable 5.2 (diseño e inventario), construido con Opus.
@@ -42,6 +42,18 @@ Ninguna.
   a «¿qué hago ahora?» y se pasaban del presupuesto de atención.
 - **Tira de cifras propia del SEO** en vez de `KpiCard` (mayúsculas) o la de Ads (barreras).
 
+## Revisión y auditoría (Fable 5.2)
+- **Revisor de código**: aprobar con cambios; 0 graves. Medio arreglado: las fases ignoraban lo omitido por un administrador
+  («Seguir sin web» dejaba la fase 5 en rojo para siempre). Menores arreglados: filtros por cuenta en las consultas nuevas,
+  ideas de demanda descartadas fuera del brief, hecho confirmado primero, comparación de 28 días solo con historial completo,
+  enlaces a Editar proyecto solo con permiso de edición, palabras «hecho» que retrocedía al terminar la descarga.
+  Sin arreglar: `gatherFacts` corre dos veces por carga mientras el análisis está abierto (latencia, sin coste).
+- **Auditor de UX, vuelta 1**: bloquear por dos altos, arreglados: «Ahora» daba «Nada pendiente» con fases sin resolver
+  (ahora nombra la primera fase sin resolver, o «En marcha: …») y «Buscar competencia» estaba desactivado sin mapa de
+  palabras (ahora busca con los servicios). Medios arreglados: espaciado entre bloques, estados «rastreando» y «rastreo
+  fallido», tarjetas sin estado repetido, nombres (fase 6 «Plan de servicio», «Encargos medidos», nota de competidores),
+  confirmación al volver a analizar, un solo «Empezar análisis», error técnico sin crudo. Pendientes en el apartado de abajo.
+
 ## Qué verificar manualmente
 - Abrir un proyecto SEO con datos: tira de cifras con variación, «Ahora», 7 fases, tarjetas; enlaces de cada fase.
 - Proyecto recién creado: al crearlo entra en su Resumen; «Empezar análisis» desde «Ahora».
@@ -50,6 +62,11 @@ Ninguna.
 - Navegación: las 6 pestañas y «Editar proyecto»; al guardar vuelve al Resumen.
 
 ## Pendientes detectados
+- Prueba intermitente `tests/ads-hoy-carga.test.ts` (falla 1 de cada 3 veces sola, comparación profunda de Hoy): arreglar en
+  una rama de Ads, no en esta.
+- Auditoría UX pendiente de menor gravedad: Conexiones del panel (cajas dentro de caja), «Search Console sin permiso» en
+  «Ahora» lleva a Editar proyecto, cabecera larga de Palabras en la vista Competencia, enlaces en `text-primary` en vez de
+  `text-brand`, formulario de «continuar sin» sin etiqueta ni Cancelar, «Cancelar» de Editar proyecto vuelve a la lista.
 - Recortar los párrafos de `PageHeader description` de las sub-vistas SEO (Palabras, Salud, etc.), como en Ads.
 - Paso B de la web demo: encargo al agente de Desarrollo web vía núcleo cuando el módulo Web se encienda.
 - Medir con `revision-visual` en navegador (no se ha visto pintado: el entorno local con la app arrancada rompe el

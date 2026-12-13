@@ -69,7 +69,8 @@ describe('metodología: siete fases', () => {
     expect(s.web).toBe('sin_web');
     expect(s.datos).toBe('sin_datos');
     expect(st({ ...f, skipped: [] }).datos).toBe('bloqueado');
-    expect(st({ ...facts, competidores: { confirmados: 1, propuestos: 0 }, skipped: ['stage:mercado'] }).competencia).toBe('hecho');
+    expect(st({ ...facts, competidores: { confirmados: 1, propuestos: 0 }, skipped: ['stage:mercado'] }).competencia).toBe('sin_datos');
+    expect(st({ ...facts, crawl: 'error', skipped: ['stage:web'] }).web).toBe('sin_datos');
   });
 
   it('palabras: con Search Console descargando no se da por hecha (no retrocede luego)', () => {

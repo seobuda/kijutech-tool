@@ -52,14 +52,15 @@ export function evaluatePhases(f: Facts, x: PhaseExtras): PhaseRow[] {
   const skip = (k: string) => f.skipped.includes(k);
 
   // 1. Negocio y sector
-  if (f.negocio.confirmado) row('negocio', 'hecho', 'Servicios y zona confirmados');
+  if (skip('stage:negocio') && !f.negocio.confirmado) row('negocio', 'sin_datos', 'Se sigue sin confirmar el negocio');
+  else if (f.negocio.confirmado) row('negocio', 'hecho', 'Servicios y zona confirmados');
   else if (f.negocio.propuesto) row('negocio', 'te_toca', 'Confirma servicios y zona propuestos');
   else row('negocio', f.web.url && f.crawl !== 'nunca' ? 'en_curso' : 'pendiente', f.web.url ? 'Propuesta desde la web en preparación' : 'Rellena servicios y zona en el Expediente');
 
   // 2. Competencia
   if (f.competidores.confirmados >= 3) row('competencia', 'hecho', `${f.competidores.confirmados} competidores confirmados`);
   else if (pendingComps > 0) row('competencia', 'te_toca', `Confirma ${pendingComps} competidor${pendingComps === 1 ? '' : 'es'} propuesto${pendingComps === 1 ? '' : 's'}`);
-  else if (skip('stage:mercado')) row('competencia', 'hecho', `Se sigue sin buscar más (${f.competidores.confirmados} confirmados)`);
+  else if (skip('stage:mercado')) row('competencia', 'sin_datos', 'Se sigue sin buscar más');
   else if (!f.dataforseo) row('competencia', 'bloqueado', 'Falta conectar DataForSEO');
   else if (!f.negocio.confirmado) row('competencia', 'pendiente', 'Espera a confirmar el negocio');
   else row('competencia', 'en_curso', `Buscando competencia (${f.competidores.confirmados} confirmados)`);
@@ -67,6 +68,7 @@ export function evaluatePhases(f: Facts, x: PhaseExtras): PhaseRow[] {
   // 3. Palabras clave (sin historial de Search Console basta la demanda con volumen)
   if (f.temas > 0 && f.volumenes > 0) row('palabras', 'hecho', `${f.temas} temas · ${f.volumenes} búsquedas con volumen`);
   else if (f.volumenes > 0 && f.gsc !== 'con_datos' && f.gsc !== 'sin_descargar') row('palabras', 'hecho', `${f.volumenes} búsquedas con volumen; sin mapa por falta de historial`);
+  else if (skip('stage:mapa')) row('palabras', 'sin_datos', 'Se sigue sin mapa de palabras');
   else if (f.temas > 0 || f.volumenes > 0) row('palabras', 'en_curso', f.temas > 0 ? `${f.temas} temas; falta la demanda` : `${f.volumenes} búsquedas con volumen; falta el mapa`);
   else row('palabras', 'pendiente', 'Sin mapa de temas ni demanda todavía');
 
@@ -75,6 +77,7 @@ export function evaluatePhases(f: Facts, x: PhaseExtras): PhaseRow[] {
   else if (f.crawl === 'reciente') row('web', 'hecho', 'Auditoría al día');
   else if (f.crawl === 'antiguo') row('web', 'hecho', 'Auditoría de hace más de 30 días');
   else if (f.crawl === 'en_curso') row('web', 'en_curso', 'Rastreando la web');
+  else if (skip('stage:web')) row('web', 'sin_datos', 'Se sigue sin auditar la web');
   else if (f.crawl === 'error') row('web', 'bloqueado', 'El rastreo falló');
   else row('web', 'pendiente', 'Web sin rastrear');
 
@@ -82,12 +85,13 @@ export function evaluatePhases(f: Facts, x: PhaseExtras): PhaseRow[] {
   if ((f.gsc === 'sin_asignar' || f.gsc === 'error') && (skip('conn:search_console') || skip('stage:datos'))) row('datos', 'sin_datos', 'Se sigue sin Search Console');
   else if (f.gsc === 'sin_asignar') row('datos', 'bloqueado', 'Falta Search Console');
   else if (f.gsc === 'error') row('datos', 'bloqueado', 'Search Console sin permiso');
+  else if (skip('stage:datos') && f.gsc !== 'con_datos') row('datos', 'sin_datos', 'Se sigue sin datos de Search Console');
   else if (f.gsc === 'sin_descargar') row('datos', 'en_curso', 'Descargando Search Console');
   else if (f.gsc === 'propiedad_nueva' || f.gsc === 'poco_trafico') row('datos', 'sin_datos', f.gsc === 'propiedad_nueva' ? 'Search Console con poco historial' : 'Muy poco tráfico para analizar');
   else if (!x.positionsMeasured) row('datos', 'en_curso', 'Search Console listo; faltan posiciones');
   else row('datos', 'hecho', f.analytics ? 'Search Console, posiciones y Analytics' : 'Search Console y posiciones; sin Analytics');
 
-  // 6. Plan de mejoras (plan de servicio del Jefe SEO)
+  // 6. Plan de servicio (plan de servicio del Jefe SEO)
   if (x.plan === 'aprobado') row('plan', 'hecho', 'Plan de servicio aprobado');
   else if (x.plan === 'sombra' || x.plan === 'propuesto') row('plan', 'te_toca', 'Revisa el plan de servicio');
   else row('plan', 'pendiente', 'Pide el plan de servicio');

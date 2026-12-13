@@ -21,25 +21,15 @@ import { getLocalView } from '@/lib/seo/local/view';
 import { getGeogridView } from '@/lib/seo/local/geogrid-view';
 import { getDemoBrief, getHeadlineFigures, getMethodologyView } from '@/lib/seo/metodologia/view';
 import { GSC_CLASS_LABEL } from '@/lib/seo/arranque/rules';
-import { nowLines, PHASE_LABEL, PHASE_SECTION, type PhaseKey, type PhaseStatus } from '@/lib/seo/metodologia/rules';
-import { cn } from '@/lib/utils';
+import { nowLines, PHASE_LABEL, PHASE_SECTION, type PhaseKey } from '@/lib/seo/metodologia/rules';
 
 const num = (n: number) => n.toLocaleString('es-ES');
 const day = (s: string) => new Date(`${s}T12:00:00Z`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
-const STATUS_TEXT: Record<PhaseStatus, { text: string; cls: string }> = {
-  hecho: { text: 'hecho', cls: 'text-success' },
-  sin_datos: { text: 'sin datos suficientes', cls: 'text-muted-foreground' },
-  sin_web: { text: 'sin web', cls: 'text-muted-foreground' },
-  te_toca: { text: 'te toca', cls: 'text-warning-strong' },
-  en_curso: { text: 'en curso', cls: 'text-info' },
-  bloqueado: { text: 'bloqueado', cls: 'text-destructive' },
-  pendiente: { text: 'pendiente', cls: 'text-muted-foreground' }
-};
 const PLAN_TEXT = { ninguno: 'Sin plan de servicio', sombra: 'Plan en sombra, por revisar', propuesto: 'Plan propuesto, por revisar', aprobado: 'Plan de servicio aprobado' } as const;
 const CYCLE_TEXT = { ninguno: 'Sin estrategia del trimestre', propuesto: 'Estrategia propuesta, por aprobar', activo: 'Estrategia del trimestre activa' } as const;
 const GSC_STATE: Record<string, string> = { sin_asignar: 'sin Search Console', error: 'Search Console sin permiso', sin_descargar: 'descargando', propiedad_nueva: 'poco historial', poco_trafico: 'poco tráfico', con_datos: 'sin datos' };
 
-function PhaseCard({ n, title, status, lines, href, cta }: { n?: number; title: string; status?: PhaseStatus; lines: React.ReactNode[]; href: string; cta: string }) {
+function PhaseCard({ n, title, lines, href, cta }: { n?: number; title: string; lines: React.ReactNode[]; href: string; cta: string }) {
   return (
     <section className="flex flex-col rounded-xl border bg-card p-4">
       <div className="flex items-baseline justify-between gap-2">
@@ -155,28 +145,28 @@ export default async function ResumenPage({ params }: { params: Promise<{ projec
         <>
           <h2 className="sr-only">Por fase</h2>
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            <PhaseCard n={1} title={PHASE_LABEL.negocio} status={phase('negocio')?.status} lines={[phase('negocio')?.note]} href={`${base}/${PHASE_SECTION.negocio}`} cta="Expediente" />
+            <PhaseCard n={1} title={PHASE_LABEL.negocio} lines={[phase('negocio')?.note]} href={`${base}/${PHASE_SECTION.negocio}`} cta="Expediente" />
             <PhaseCard
               n={2}
               title={PHASE_LABEL.competencia}
-              status={phase('competencia')?.status}
-              lines={[`${f.competidores.confirmados} confirmados · ${f.competidores.propuestos} por revisar`, share != null ? `Cuota de visibilidad: ${Math.round(share)} %` : null]}
+             
+              lines={[`${f.competidores.confirmados} confirmado${f.competidores.confirmados === 1 ? '' : 's'} · ${f.competidores.propuestos} por revisar`, share != null ? `Cuota de visibilidad: ${Math.round(share)} %` : null]}
               href={`${base}/${PHASE_SECTION.competencia}`}
               cta="Competencia"
             />
-            <PhaseCard n={3} title={PHASE_LABEL.palabras} status={phase('palabras')?.status} lines={[`${num(f.temas)} temas · ${num(f.volumenes)} búsquedas con volumen`]} href={`${base}/${PHASE_SECTION.palabras}`} cta="Palabras y temas" />
+            <PhaseCard n={3} title={PHASE_LABEL.palabras} lines={[`${num(f.temas)} temas · ${num(f.volumenes)} búsquedas con volumen`]} href={`${base}/${PHASE_SECTION.palabras}`} cta="Palabras y temas" />
             <PhaseCard
               n={4}
               title={PHASE_LABEL.web}
-              status={phase('web')?.status}
-              lines={!f.web.url ? ['Proyecto sin web: añádela en Editar proyecto'] : [phase('web')?.note, f.crawl === 'reciente' || f.crawl === 'antiguo' ? (failed.has('hallazgos') ? 'Hallazgos: no se pudo cargar' : `${crit} graves · ${imp} importantes`) : null]}
+             
+              lines={!f.web.url ? [canEdit ? 'Proyecto sin web: añádela en Editar proyecto' : 'Proyecto sin web'] : [phase('web')?.note, f.crawl === 'reciente' || f.crawl === 'antiguo' ? (failed.has('hallazgos') ? 'Hallazgos: no se pudo cargar' : `${crit} graves · ${imp} importantes`) : null]}
               href={f.web.url || !canEdit ? `${base}/${PHASE_SECTION.web}` : `${base}/edit`}
               cta={f.web.url || !canEdit ? 'Salud técnica' : 'Editar proyecto'}
             />
             <PhaseCard
               n={5}
               title={PHASE_LABEL.datos}
-              status={phase('datos')?.status}
+             
               lines={[`Search Console: ${GSC_CLASS_LABEL[f.gsc].toLowerCase()}`, `Analytics: ${f.analytics ? 'conectado' : 'sin conectar'}`, pos ? `${pos.summary.tracked} búsquedas seguidas` : null]}
               href={`${base}/${PHASE_SECTION.datos}`}
               cta="Leads y visitas"
@@ -184,12 +174,12 @@ export default async function ResumenPage({ params }: { params: Promise<{ projec
             <PhaseCard
               n={6}
               title={PHASE_LABEL.plan}
-              status={phase('plan')?.status}
+             
               lines={[PLAN_TEXT[meth.extras.plan], failed.has('plan') ? 'Propuestas: no se pudo cargar' : `${thisMonth.length} propuesta${thisMonth.length === 1 ? '' : 's'} este mes · ${String(monthHours).replace('.', ',')} h`]}
               href={`${base}/${PHASE_SECTION.plan}`}
               cta="Plan de servicio"
             />
-            <PhaseCard n={7} title={PHASE_LABEL.contenido} status={phase('contenido')?.status} lines={[CYCLE_TEXT[meth.extras.cycle], `${meth.extras.briefs} brief${meth.extras.briefs === 1 ? '' : 's'} preparado${meth.extras.briefs === 1 ? '' : 's'}`]} href={`${base}/${PHASE_SECTION.contenido}`} cta="Estrategia" />
+            <PhaseCard n={7} title={PHASE_LABEL.contenido} lines={[CYCLE_TEXT[meth.extras.cycle], `${meth.extras.briefs} brief${meth.extras.briefs === 1 ? '' : 's'} preparado${meth.extras.briefs === 1 ? '' : 's'}`]} href={`${base}/${PHASE_SECTION.contenido}`} cta="Estrategia" />
             <PhaseCard
               title="Seguimiento"
               lines={[failed.has('resultados') ? 'No se pudo cargar' : ints.length ? `${ints.length} encargos hechos · ${measured} medidos · ${worked} funcionaron` : 'Aún no hay encargos hechos; se miden a las 4 semanas']}

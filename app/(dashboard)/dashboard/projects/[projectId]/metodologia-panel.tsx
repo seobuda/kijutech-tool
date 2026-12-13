@@ -79,7 +79,7 @@ export function MetodologiaPanel({
           Metodología · {index === null ? 'completa' : `fase ${index + 1} de ${phases.length}`}
         </h2>
         {canEdit && (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
             {!open && setup.run && !confirmRe && (
               <Button size="sm" variant="outline" disabled={pending} onClick={() => setConfirmRe(true)}>
                 <Play className="size-3.5" aria-hidden />
