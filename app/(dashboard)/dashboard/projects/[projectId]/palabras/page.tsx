@@ -25,7 +25,7 @@ export default async function PalabrasPage({ params, searchParams }: { params: P
   if (!/^[0-9a-f-]{36}$/i.test(projectId)) notFound();
   // Los briefs tienen su propia página desde el plan de UX v2 (Trabajo → Briefs y artículos).
   if (raw === 'briefs') redirect(`/dashboard/projects/${projectId}/briefs`);
-  const vista = pickView(raw, ['temas', 'demanda'] as const);
+  const vista = pickView(raw, ['temas', 'competencia', 'demanda'] as const);
   const [p] = await db
     .select({ id: projects.id, name: projects.name, clientId: projects.clientId, clientName: clients.name })
     .from(projects)
@@ -131,12 +131,14 @@ export default async function PalabrasPage({ params, searchParams }: { params: P
         base={`/dashboard/projects/${projectId}/palabras`}
         active={vista}
         items={[
-          { key: 'temas', label: 'Temas, oportunidades y competencia', count: opps.length },
+          { key: 'temas', label: 'Temas y oportunidades', count: opps.length },
+          { key: 'competencia', label: 'Competencia', count: comps.filter((c) => c.status === 'propuesto').length },
           { key: 'demanda', label: 'Demanda e ideas', count: demand.ideas.filter((i) => i.status === 'nueva').length }
         ]}
       />
-      {vista === 'temas' && (
+      {(vista === 'temas' || vista === 'competencia') && (
       <PalabrasPanel
+        part={vista}
         projectId={projectId}
         topics={view}
         canEdit={canEdit}

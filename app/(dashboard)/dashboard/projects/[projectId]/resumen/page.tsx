@@ -163,7 +163,7 @@ export default async function ResumenPage({ params }: { params: Promise<{ projec
               status={phase('competencia')?.status}
               lines={[`${f.competidores.confirmados} confirmados · ${f.competidores.propuestos} por revisar`, share != null ? `Cuota de visibilidad: ${Math.round(share)} %` : null]}
               href={`${base}/${PHASE_SECTION.competencia}`}
-              cta="Palabras y temas"
+              cta="Competencia"
             />
             <PhaseCard n={3} title={PHASE_LABEL.palabras} status={phase('palabras')?.status} lines={[`${num(f.temas)} temas · ${num(f.volumenes)} búsquedas con volumen`]} href={`${base}/${PHASE_SECTION.palabras}`} cta="Palabras y temas" />
             <PhaseCard

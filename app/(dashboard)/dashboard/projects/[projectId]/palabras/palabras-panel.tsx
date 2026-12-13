@@ -85,7 +85,8 @@ export function PalabrasPanel({
   clientId,
   competitors,
   compJob,
-  comparison
+  comparison,
+  part = 'temas'
 }: {
   projectId: string;
   topics: TopicView[];
@@ -98,6 +99,8 @@ export function PalabrasPanel({
   competitors: CompetitorView[];
   compJob: CompJob | null;
   comparison: CompetitorComparison;
+  /** 13 dic 2026: la competencia es su propia vista (fase 2 de la metodología) y se ve aunque no haya Search Console. */
+  part?: 'temas' | 'competencia';
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -131,6 +134,16 @@ export function PalabrasPanel({
   );
   const active = topics.filter((t) => t.status === 'activo');
   const r = job?.result ?? null;
+
+  if (part === 'competencia') {
+    return (
+      <div className="flex flex-col gap-6">
+        {msg && <p className={msg.type === 'error' ? 'text-sm text-destructive' : 'text-sm text-success'}>{msg.text}</p>}
+        <CompetitorsSection projectId={projectId} competitors={competitors} job={compJob} canEdit={canEdit} pending={pending} run={run} hasTopics={topics.length > 0} />
+        <ComparisonSection projectId={projectId} data={comparison} canEdit={canEdit} pending={pending} run={run} />
+      </div>
+    );
+  }
 
   if (!hasGsc) {
     return (
@@ -228,8 +241,6 @@ export function PalabrasPanel({
           </Section>
         </>
       )}
-      <CompetitorsSection projectId={projectId} competitors={competitors} job={compJob} canEdit={canEdit} pending={pending} run={run} hasTopics={topics.length > 0} />
-      <ComparisonSection projectId={projectId} data={comparison} canEdit={canEdit} pending={pending} run={run} />
     </div>
   );
 }

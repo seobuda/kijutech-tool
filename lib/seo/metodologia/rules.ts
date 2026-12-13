@@ -20,7 +20,7 @@ export const PHASE_LABEL: Record<PhaseKey, string> = {
 /** Sección del proyecto donde se trabaja cada fase (rutas existentes; no se cambia ninguna dirección). */
 export const PHASE_SECTION: Record<PhaseKey, string> = {
   negocio: 'expediente',
-  competencia: 'palabras',
+  competencia: 'palabras?vista=competencia',
   palabras: 'palabras',
   web: 'salud',
   datos: 'vivo',
