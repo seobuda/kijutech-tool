@@ -65,7 +65,8 @@ export default async function ParaTiPage({ searchParams }: { searchParams: Promi
   const hiddenCards = cards.length - visibleCards.length;
   const ownerOf = new Map<string, string>();
   for (const e of data.entries) if (e.delegated) ownerOf.set(e.key, e.delegated.to);
-  const toView = (c: CardEntry): CardView => ({
+  const toView = (c: CardEntry, i: number, list: CardEntry[]): CardView => ({
+    sameContext: i > 0 && Boolean(c.card.context) && list[i - 1].card.context === c.card.context,
     key: c.key,
     sourceKey: c.sourceKey,
     itemId: c.itemId,
@@ -182,9 +183,9 @@ export default async function ParaTiPage({ searchParams }: { searchParams: Promi
                 <Section title={`Crítico hoy · ${criticalCards.length + urgentRows.length}`} description={criticalCards.length ? 'Nada sale a un cliente ni toca sus cuentas.' : undefined}>
                   {criticalCards.length > 0 && (
                     <ul className={cn("-mx-5 -mt-5 divide-y", urgentRows.length === 0 && "-mb-5")} data-testid="para-ti-criticas">
-                      {criticalCards.map((c) => (
+                      {criticalCards.map((c, i, list) => (
                         <li key={c.key}>
-                          <ActionCardItem c={toView(c)} />
+                          <ActionCardItem c={toView(c, i, list)} />
                         </li>
                       ))}
                     </ul>
@@ -201,9 +202,9 @@ export default async function ParaTiPage({ searchParams }: { searchParams: Promi
               {oneClickCards.length > 0 && (
                 <Section title={`Un clic · ${oneClickCards.length}`} description="Nada sale a un cliente ni toca sus cuentas.">
                   <ul className="-m-5 divide-y" data-testid="para-ti-tarjetas">
-                    {oneClickCards.map((c) => (
+                    {oneClickCards.map((c, i, list) => (
                       <li key={c.key}>
-                        <ActionCardItem c={toView(c)} />
+                        <ActionCardItem c={toView(c, i, list)} />
                       </li>
                     ))}
                   </ul>
@@ -212,9 +213,9 @@ export default async function ParaTiPage({ searchParams }: { searchParams: Promi
               {judgeCards.length > 0 && (
                 <Section title={`Decides tú · ${judgeCards.length}`}>
                   <ul className="-m-5 divide-y" data-testid="para-ti-criterio">
-                    {judgeCards.map((c) => (
+                    {judgeCards.map((c, i, list) => (
                       <li key={c.key}>
-                        <ActionCardItem c={toView(c)} />
+                        <ActionCardItem c={toView(c, i, list)} />
                       </li>
                     ))}
                   </ul>

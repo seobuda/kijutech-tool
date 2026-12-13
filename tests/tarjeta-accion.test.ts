@@ -61,7 +61,7 @@ describe('plantillas sin IA (D4)', () => {
     expect(c.taskType).toBe('ads.tarea');
     expect(c.severity).toBe('critico');
     expect(c.impact?.eur).toBe(42.5);
-    expect(c.impact?.text).toMatch(/al día en riesgo/);
+    expect(c.impact?.text).toMatch(/\/día en riesgo/);
     expect(c.solution).toMatch(/Eury/);
     // Auditoría UX: la solución es una línea de datos, sin coletillas repetidas por tarjeta.
     expect(c.solution).not.toMatch(/Google Ads|\./);
@@ -84,7 +84,7 @@ describe('plantillas sin IA (D4)', () => {
     expect(c.applyHref).toBe('/dashboard/ads#tareas');
     expect(c.applyLabel).toBe('Elegir lista');
     // Es un dato conocido: a la vista en la línea de datos, no entre lo que no sabemos.
-    expect(c.solution).toMatch(/sin lista habitual/);
+    expect(c.solution).toMatch(/sin lista/);
     expect(adsTaskCard(ads).applyHref).toBeNull();
   });
   it('Ads: sin gasto en riesgo no hay impacto inventado', () => {
@@ -123,7 +123,7 @@ describe('plantillas sin IA (D4)', () => {
     expect(c.confidence.level).toBe('media');
     expect(c.confidence.missing).toHaveLength(1);
     // «No cabe este mes» es un dato conocido: a la vista, no entre lo que no sabemos.
-    expect(c.solution).toMatch(/no cabe este mes/);
+    expect(c.solution).toMatch(/supera las horas/);
     expect(c.explain.why).not.toMatch(/\d+ h/);
   });
   it('SEO: el motivo común se traduce al del plan sin inventar «el cliente no lo quiere»', () => {

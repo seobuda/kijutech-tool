@@ -46,8 +46,8 @@ export function adsTaskCard(i: AdsCardInput): ActionCard {
   return {
     taskType: ADS_TASK_TYPE,
     problem: i.title,
-    solution: ['Tarea en ClickUp', i.listId ? null : 'sin lista habitual', i.assigneeName, i.dueDate ? `vence ${day(i.dueDate)}` : null].filter(Boolean).join(' · '),
-    impact: i.exposure !== null && i.exposure > 0 ? { text: `${money(i.exposure, i.currency)} al día en riesgo`, eur: i.exposure } : null,
+    solution: ['Tarea ClickUp', i.listId ? null : 'sin lista', i.assigneeName, i.dueDate ? day(i.dueDate) : null].filter(Boolean).join(' · '),
+    impact: i.exposure !== null && i.exposure > 0 ? { text: `${money(i.exposure, i.currency)}/día en riesgo`, eur: i.exposure } : null,
     confidence: {
       level: i.uncheckedSince ? 'baja' : conf,
       ...(missing.length ? { missing } : {}),
