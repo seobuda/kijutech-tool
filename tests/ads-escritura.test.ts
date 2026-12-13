@@ -142,6 +142,7 @@ describe('Google Ads · escritura con la base de datos (modo simulado; desde el 
     await db.delete(tenants).where(eq(tenants.slug, SLUG));
   };
   beforeAll(async () => {
+    (await import('@/lib/operaciones/cabina')).wireExecutionRecorder(); // cabina M1: lo escrito queda por verificar
     await cleanup();
     const [t] = await db.insert(tenants).values({ name: 'Prueba Google Ads escritura', slug: SLUG }).returning();
     tid = t.id;
@@ -259,6 +260,12 @@ describe('Google Ads · escritura con la base de datos (modo simulado; desde el 
     // El modo simulado nunca sale a internet.
     expect(fetchSpy).not.toHaveBeenCalled();
   }, 240_000);
+
+  it('cabina (M1, tanda 2): en cuentas simuladas, aplicar negativas no deja nada pendiente de verificar', async () => {
+    const { opsCardVerifications } = await import('@/lib/db/schema');
+    // El registrador se cablea en el beforeAll: sin él recordExecution no haría nada y la prueba no podría fallar.
+    expect(await db.select().from(opsCardVerifications).where(eq(opsCardVerifications.tenantId, tid))).toEqual([]);
+  });
 
   it('el cliente no deja salir un mutate sin una prueba fabricada al gastar un billete válido', async () => {
     const { connectionFor } = await import('@/lib/ads/settings');

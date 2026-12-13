@@ -73,3 +73,60 @@ export function adsTaskCard(i: AdsCardInput): ActionCard {
     risk: 'bajo'
   };
 }
+
+// --- Modelo operativo M1, tanda 2 (13 dic 2026): negativas seguras del lote como tarjeta del piloto de Ads ------------
+
+export const ADS_NEGATIVES_TYPE = 'ads.negativas';
+
+export type NegativesCardInput = {
+  batchId: string;
+  accountId: string;
+  accountName: string | null;
+  currency: string | null;
+  periodFrom: string;
+  periodTo: string;
+  proposals: { text: string; matchType: string; motive: string; cost: number; clicks: number }[];
+  /** Etiqueta del motivo (term-labels), para no importar textos aquí. */
+  motiveLabel: (m: string) => string;
+};
+
+const daysBetween = (from: string, to: string) => Math.max(1, Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1);
+const matchLabel = (m: string) => (m === 'EXACT' ? 'exacta' : 'frase');
+
+/**
+ * La tarjeta de las negativas seguras (riesgo R1) pendientes de un lote: aprobar = aprobarlas en el lote; la escritura en
+ * Google Ads sigue en Términos con su plan y su confirmación (G2) o se pegan a mano. Riesgo medio: pide la pregunta.
+ */
+export function adsNegativesCard(i: NegativesCardInput): ActionCard {
+  const n = i.proposals.length;
+  const cost = i.proposals.reduce((s, p) => s + p.cost, 0);
+  const days = daysBetween(i.periodFrom, i.periodTo);
+  const month = (cost / days) * 30;
+  const motives = [...new Set(i.proposals.map((p) => i.motiveLabel(p.motive)))];
+  const first = i.proposals.slice(0, 4).map((p) => `«${p.text}»`).join(', ');
+  const href = `/dashboard/ads/cuentas/${i.accountId}/terminos`;
+  return {
+    taskType: ADS_NEGATIVES_TYPE,
+    problem: `${n} búsqueda${n === 1 ? '' : 's'} sin ventas ${n === 1 ? 'ha' : 'han'} gastado ${money(cost, i.currency)} en ${days} días`,
+    solution: `Aprobar ${n} negativa${n === 1 ? '' : 's'}: ${first}${n > 4 ? ` y ${n - 4} más` : ''}`,
+    impact: { text: `${money(month, i.currency)}/mes sin ventas`, eur: cost / days },
+    confidence: { level: 'alta' },
+    severity: 'normal',
+    context: i.accountName,
+    explain: {
+      why: `En ${days} días estas búsquedas han costado ${money(cost, i.currency)} sin ninguna conversión, y las reglas las marcan como seguras (${motives.join(', ')}).`,
+      steps: [
+        'Aprobar estas negativas en el lote de términos.',
+        'Aplicarlas en Términos (la herramienta prepara el cambio y lo confirmas) o pegarlas a mano en Google Ads.',
+        'A los 14 y 28 días, mirar el gasto en esas búsquedas y las conversiones de la cuenta.'
+      ],
+      verify: null,
+      evidence: i.proposals.slice(0, 12).map((p) => `${p.text} [${matchLabel(p.matchType)}] · ${money(p.cost, i.currency)} · ${p.clicks} clic${p.clicks === 1 ? '' : 's'} · ${i.motiveLabel(p.motive)}`)
+    },
+    applyLabel: 'Aprobar las negativas',
+    href,
+    expected: `Unos ${money(month, i.currency)} menos al mes en búsquedas que no venden, sin bajar las conversiones.`,
+    measure: 'Gasto en esas búsquedas a 14 y 28 días (debe quedar en 0) y conversiones de la cuenta iguales o mejores.',
+    risk: 'medio'
+  };
+}

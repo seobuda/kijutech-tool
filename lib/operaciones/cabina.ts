@@ -454,11 +454,16 @@ export async function aiQualityByType(tenantId: string, days = 90): Promise<{ ta
 
 // --- Decidir una tarjeta desde la cabina o «Para ti» ------------------------------------------------------------------
 
-export type CabinaDecider = { userId: number; name: string; isOwner: boolean; isAdmin: boolean };
+export type CabinaDecider = { userId: number; name: string; isOwner: boolean; isAdmin: boolean; isSuperAdmin?: boolean };
 
-/** Quién puede decidir una familia: la administración, o la persona que la pilota (titular o suplente). */
-export function canDecideFamily(who: Pick<CabinaDecider, 'userId' | 'isAdmin'>, pilots: PilotMap, family: PilotFamily): boolean {
-  return who.isAdmin || pilots[family].titular === who.userId || pilots[family].suplente === who.userId;
+/**
+ * Quién puede decidir una familia: la administración, o la persona que la pilota (titular o suplente). En los tipos
+ * «solo piloto» (pilotOnly: los arreglos de prompts, que cambian la IA de todas las cuentas), solo el piloto o un
+ * super_admin (revisor M2: antes de la cabina, aplicar un arreglo era solo super_admin).
+ */
+export function canDecideFamily(who: Pick<CabinaDecider, 'userId' | 'isAdmin' | 'isSuperAdmin'>, pilots: PilotMap, family: PilotFamily, pilotOnly = false): boolean {
+  const isPilot = pilots[family].titular === who.userId || pilots[family].suplente === who.userId;
+  return pilotOnly ? isPilot || Boolean(who.isSuperAdmin) : who.isAdmin || isPilot;
 }
 
 /** La tarjeta tal como la ve esta persona (con su trampa, si la tiene). */
@@ -481,7 +486,7 @@ export async function decideAsPilot(
   const pilots = await getPilots(tenantId);
   const { entry } = await cardFor(tenantId, who, input.sourceKey, input.itemId);
   if (!entry) return { ok: false, message: 'Esta tarjeta ya no está pendiente: otra persona o el sistema la ha resuelto.' };
-  if (!canDecideFamily(who, pilots, entry.family)) return { ok: false, message: 'Esta tarjeta es de otra familia de trabajo.' };
+  if (!canDecideFamily(who, pilots, entry.family, Boolean(taskType(entry.card.taskType)?.pilotOnly))) return { ok: false, message: 'Esta tarjeta es de otra familia de trabajo.' };
   const checked = input.decision === 'aplicar' ? await passedChallenge(tenantId, who.userId, input.sourceKey, input.itemId, entry.card) : false;
   // Lo que decide la persona tiene que ser lo que vio (huella de la tarjeta enviada por el navegador): si la tarjeta cambió
   // (o era una trampa ya resuelta en otra pestaña o por doble clic), no se decide nada.

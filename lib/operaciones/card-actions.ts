@@ -7,7 +7,7 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { getTenantRoleNames, requirePermission, roleAllows } from '@/lib/auth/permissions';
 import { publicError } from '@/lib/errors';
-import { CARD_REASONS } from '@/lib/core/capabilities';
+import { CARD_REASONS, taskType } from '@/lib/core/capabilities';
 import { answerChallenge, cardFor, decideAsPilot, getPilots, canDecideFamily, startChallenge, type ChallengeView } from '@/lib/operaciones/cabina';
 import { isInboxOwner } from '@/lib/operaciones/inbox-owner';
 
@@ -25,8 +25,8 @@ const schema = z.object({
 });
 
 async function decider(user: Awaited<ReturnType<typeof requirePermission>>) {
-  const isAdmin = roleAllows(await getTenantRoleNames(user.id), 'admin');
-  return { who: { userId: user.id, name: user.name || user.email, isOwner: await isInboxOwner(user), isAdmin } };
+  const roles = await getTenantRoleNames(user.id);
+  return { who: { userId: user.id, name: user.name || user.email, isOwner: await isInboxOwner(user), isAdmin: roleAllows(roles, 'admin'), isSuperAdmin: roleAllows(roles, 'users') } };
 }
 
 export async function decideCardAction(input: unknown): Promise<Res> {
@@ -54,7 +54,7 @@ export async function startChallengeAction(input: unknown): Promise<{ ok: true; 
     if (!p.success) return { ok: false, error: 'Datos no válidos' };
     const { entry, all } = await cardFor(user.tenantId, who, p.data.sourceKey, p.data.itemId);
     if (!entry) return { ok: false, error: 'Esta tarjeta ya no está pendiente.' };
-    if (!canDecideFamily(who, await getPilots(user.tenantId), entry.family)) return { ok: false, error: 'Esta tarjeta es de otra familia de trabajo.' };
+    if (!canDecideFamily(who, await getPilots(user.tenantId), entry.family, Boolean(taskType(entry.card.taskType)?.pilotOnly))) return { ok: false, error: 'Esta tarjeta es de otra familia de trabajo.' };
     return { ok: true, challenge: await startChallenge(user.tenantId, user.id, entry, all) };
   } catch (e) {
     return { ok: false, error: publicError(e, 'No se pudo preparar la pregunta') };

@@ -63,7 +63,7 @@ export const AI_QUALITY_PROCESS_MAP: ProcessStep[] = [
   {
     id: 'aiq-mecanico',
     name: 'Mecánico de prompts',
-    description: 'Agrupa los suspensos por criterio y por parecido del motivo (embeddings). Prepara un arreglo SOLO si puede añadir al examen del prompt el caso que falló (M11); si el prompt no tiene examen, lo dice y no inventa. Examina antes y después; aplicar es un clic de un super_admin.',
+    description: 'Agrupa los suspensos por criterio y por parecido del motivo (embeddings). Prepara un arreglo SOLO si puede añadir al examen del prompt el caso que falló (M11); si el prompt no tiene examen, lo dice y no inventa. Examina antes y después; aplicar es un clic de un super_admin o del piloto de I+D IA desde su cabina.',
     status: 'built',
     file: 'lib/ai/quality/mechanic.ts',
     technicalDetail: {
@@ -78,5 +78,12 @@ export const AI_QUALITY_PROCESS_MAP: ProcessStep[] = [
     description: 'Equipo → Agentes de IA → Calidad: rúbricas por tipo, fichas por agente, últimas revisiones con «el juez se equivoca», problemas agrupados y arreglos con su nota antes y después.',
     status: 'built',
     file: 'app/(dashboard)/dashboard/agentes/calidad/page.tsx'
+  },
+  {
+    id: 'aiq-cabina',
+    name: 'Arreglos en la cabina de I+D IA',
+    description: 'Modelo operativo M2 (13 dic 2026): cada arreglo examinado llega como tarjeta a Mi cabina del piloto de «I+D IA» (Eury), que lo aplica tras la pregunta de comprobación (riesgo alto). Solo desde el panel y por una persona; si el prompt cambió desde que se preparó, no se aplica. Descartar devuelve el problema a abierto.',
+    status: 'built',
+    file: 'lib/ai/quality/approval-source.ts'
   }
 ];

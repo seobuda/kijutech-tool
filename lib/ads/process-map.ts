@@ -542,8 +542,21 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/ads/writes.ts',
     when: 'Al pulsar «Preparar…» o «Deshacer…» en el lote de términos, y después «Confirmar».',
     ai: 'Nada (la IA solo propuso; aprobó una persona y otra confirma la escritura).',
-    code: 'planNegatives / planUndo y executeConfirmed (writes.ts); negativeConflicts y checkApplyRequest (write-rules.ts); lecturas en vivo de write-queries.ts. Mejoras D7 y D8: solo riesgo R1; las R2 (frases que a veces venden, cola larga del juez, fragmentos) se rechazan en el servidor y la pantalla las manda a la lista para pegar.',
+    code: 'planNegatives / planUndo y executeConfirmed (writes.ts); negativeConflicts y checkApplyRequest (write-rules.ts); lecturas en vivo de write-queries.ts. Mejoras D7 y D8: solo riesgo R1; las R2 (frases que a veces venden, cola larga del juez, fragmentos) se rechazan en el servidor y la pantalla las manda a la lista para pegar. Desde el 13 dic (modelo operativo, M1 tanda 2), lo escrito en una cuenta real queda «pendiente de verificar» en la cabina del piloto de Ads (recordExecution, tipo ads.negativas), con sus comprobaciones y el enlace a Deshacer.',
     tables: ['ads_write_log', 'ads_write_lists', 'ads_term_proposals', 'ads_term_batches']
+  },
+  {
+    id: 'ads-negativas-tarjeta',
+    lane: 'Escribir',
+    name: 'Negativas seguras como tarjeta del piloto (modelo operativo M1)',
+    description:
+      'Las negativas seguras de cada lote abierto (riesgo R1, de campaña, sin decidir) llegan como una tarjeta a Mi cabina del piloto de Ads y a Para ti: cuánto han gastado sin ventas, cuáles son, el resultado esperado y cómo se medirá. «Aprobar las negativas», tras la pregunta de comprobación, las aprueba en el lote como en Términos; la escritura sigue en Términos con su confirmación o se pegan a mano. Descartar las saca del lote con el motivo.',
+    status: 'built',
+    file: 'lib/ads/approval-source.ts',
+    when: 'Al abrir Mi cabina o Para ti (se lee del lote al momento).',
+    ai: 'Nada en la tarjeta: es una plantilla con los datos del lote (lo que propuso la IA ya está en el lote).',
+    code: 'pendingSafeNegatives (term-store.ts), adsNegativesCard (action-card.ts) y la fuente «ads.negativas» (approval-source.ts): solo desde el panel, por una persona y con la pregunta superada (nunca Telegram ni plazo vencido); aprobar y descartar usan decideProposals. Nunca escribe en Google Ads.',
+    tables: ['ads_term_proposals', 'ads_term_batches']
   },
   {
     id: 'ads-escritura-pausa',
