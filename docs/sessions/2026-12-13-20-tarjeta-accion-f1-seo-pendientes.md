@@ -81,6 +81,15 @@ CREATE INDEX IF NOT EXISTS "ops_card_events_recent_idx" ON "ops_card_events" ("t
 - La revisión visual en local no se pudo hacer (el arnés no deja leer la contraseña de pruebas): se hace en producción, en
   solo lectura, tras el despliegue.
 
+## Revisión visual (producción, solo lectura, ventana 1707×791)
+
+- Primera medición tras desplegar: prosa 336 palabras (195 de piezas heredadas: correo propuesto de 59 y «Lo que entendió el
+  agente» 47 ×2); la línea de datos de cada tarjeta contaba como frase (11 palabras) y el contexto se repetía 9 veces.
+- Retoque desplegado: línea de datos < 8 palabras y contexto solo si cambia. Segunda medición: **0 palabras de prosa y 0
+  repetidos dentro de las tarjetas**; prosa total 221 (toda heredada); 18 palabras en 12 px en tarjetas; sin desborde.
+- Desenfoque: destacan las filas críticas (rojo) y el botón principal naranja de cada tarjeta. Barra lateral = título (77).
+- No visto: anchos 1024 y 390, «Ver por qué» abierto y el formulario de descarte (en producción no se pulsa nada).
+
 ## Qué verificar manualmente
 
 - Para ti en producción: las propuestas del plan SEO salen como tarjetas en «Un clic» (o «Crítico hoy» si son críticas), con
