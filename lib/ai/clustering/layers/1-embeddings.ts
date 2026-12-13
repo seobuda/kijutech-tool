@@ -82,7 +82,7 @@ export const DEFAULT_EMBED_DEADLINE_MS = 240_000;
 export type EmbedOptions = { deadline?: number };
 
 const GS = globalThis as unknown as { __kijuGeminiNextSlot?: number };
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export type GeminiLimit = { kind: 'minuto' | 'diario' | 'otro'; retryMs: number | null; quota: string | null };
 
