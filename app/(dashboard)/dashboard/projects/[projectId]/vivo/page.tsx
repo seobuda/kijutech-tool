@@ -52,7 +52,6 @@ export default async function VivoPage({ params }: { params: Promise<{ projectId
       <PageHeader
         icon={Activity}
         title={`En vivo · ${v.clientName}`}
-        description="Lo que el cliente nota: contactos por la web, visitas desde Google, qué páginas los traen y qué hemos hecho. Desde aquí se prepara el informe del mes (se revisa y aprueba antes de enviarlo)."
         actions={canEdit ? <ReportButton projectId={projectId} /> : undefined}
       />
       <ProjectSeoNav projectId={projectId} active="vivo" />

@@ -119,12 +119,7 @@ export default async function PalabrasPage({ params, searchParams }: { params: P
       <PageHeader
         icon={KeyRound}
         title={`Palabras · ${p.name}`}
-        description={
-          <>
-            {p.clientName ? `Cliente: ${p.clientName}. ` : ''}
-            Las búsquedas por las que sale la web en Google (Search Console, 90 días), agrupadas en temas: cada uno con la página que Google le asigna o, si no hay ninguna clara, como «página nueva».
-          </>
-        }
+        description={p.clientName ? `Cliente: ${p.clientName}` : undefined}
       />
       <ProjectSeoNav projectId={projectId} active="palabras" />
       <SubNav

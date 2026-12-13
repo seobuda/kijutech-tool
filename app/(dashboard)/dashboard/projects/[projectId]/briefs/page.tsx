@@ -49,7 +49,7 @@ export default async function BriefsPage({ params }: { params: Promise<{ project
         <ArrowLeft className="size-3.5" />
         Proyectos
       </Link>
-      <PageHeader icon={FileText} title={`Briefs y artículos · ${p.clientName ?? p.name}`} description="Elige un tema o una búsqueda: el brief sale de la SERP real; el artículo, redactado con IA; y el borrador va a WordPress para revisarlo y publicarlo." />
+      <PageHeader icon={FileText} title={`Briefs y artículos · ${p.clientName ?? p.name}`} />
       <ProjectSeoNav projectId={projectId} active="briefs" />
       <BriefsPanel projectId={projectId} briefs={briefs} canEdit={canEdit} topics={briefTopics} />
     </PageContainer>

@@ -35,12 +35,7 @@ export default async function SaludPage({ params, searchParams }: { params: Prom
       <PageHeader
         icon={Stethoscope}
         title={`Salud técnica · ${view.project.name}`}
-        description={
-          <>
-            {view.project.clientName ? `Cliente: ${view.project.clientName}. ` : ''}
-            Rastreamos la web como lo haría Google, aplicamos las comprobaciones técnicas sin IA y lo que falla queda como hallazgo. Lo que se arregla se cierra solo en la siguiente auditoría.
-          </>
-        }
+        description={view.project.clientName ? `Cliente: ${view.project.clientName}` : undefined}
       />
       <ProjectSeoNav projectId={projectId} active="salud" />
       <SubNav

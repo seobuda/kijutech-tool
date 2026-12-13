@@ -30,7 +30,7 @@ export default async function AutoridadPage({ params }: { params: Promise<{ proj
       <PageHeader
         icon={Link2}
         title={`Autoridad · ${dossier.project.name}`}
-        description="Cuántas webs enlazan a este negocio frente a su competencia confirmada, cuáles gana y pierde cada mes, y qué webs enlazan a la competencia y no a él (las oportunidades de enlace más realistas). Datos de DataForSEO: son una estimación, no la lista completa de Google."
+        description="Enlaces frente a la competencia confirmada. Estimación de DataForSEO, no la lista completa."
       />
       <ProjectSeoNav projectId={projectId} active="autoridad" />
       <AutoridadPanel projectId={projectId} view={view} canEdit={canEdit} isAdmin={isAdmin} />

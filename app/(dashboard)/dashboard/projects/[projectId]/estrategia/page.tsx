@@ -30,7 +30,7 @@ export default async function EstrategiaPage({ params }: { params: Promise<{ pro
         <ArrowLeft className="size-3.5" />
         Proyectos
       </Link>
-      <PageHeader icon={Target} title={`Estrategia · ${p.clientName ?? p.name}`} description="El trabajo planificado del proyecto por periodos (trimestral por defecto): qué líneas se hacen, a qué ritmo y cuándo cae cada tarea. Los arreglos que van saliendo siguen en el Plan de mejora, con su reserva de horas." />
+      <PageHeader icon={Target} title={`Estrategia · ${p.clientName ?? p.name}`} description="Trabajo planificado por trimestres; los arreglos sueltos siguen en el Plan de mejora." />
       <ProjectSeoNav projectId={projectId} active="estrategia" />
       <EstrategiaPanel projectId={projectId} view={JSON.parse(JSON.stringify(view))} canEdit={canEdit} isAdmin={isAdmin} />
     </PageContainer>

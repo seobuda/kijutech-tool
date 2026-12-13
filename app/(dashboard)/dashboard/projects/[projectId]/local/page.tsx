@@ -31,7 +31,6 @@ export default async function LocalPage({ params, searchParams }: { params: Prom
       <PageHeader
         icon={MapPin}
         title={`Local · ${dossier.project.name}`}
-        description="Su ficha de Google: la vigilamos cada semana (si cambia el nombre, la categoría, el teléfono, la web o el horario, o si aparece cerrada) y comparamos sus reseñas con las de la competencia. En las otras vistas: el mapa por zonas y los teléfonos antiguos y directorios."
       />
       <ProjectSeoNav projectId={projectId} active="local" />
       <SubNav

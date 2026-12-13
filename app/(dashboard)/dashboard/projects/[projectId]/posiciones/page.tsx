@@ -25,7 +25,7 @@ export default async function PosicionesPage({ params }: { params: Promise<{ pro
       <PageHeader
         icon={TrendingUp}
         title={`Posiciones · ${dossier.project.name}`}
-        description="Dónde sale de verdad en Google cada semana, desde su zona y en móvil: el resultado normal, el mapa con negocios y el resumen de IA (AI Overview). Las búsquedas salen solas de Search Console, de sus servicios × su zona y de su marca; puedes añadir, pausar o quitar."
+        description="Google real cada semana, desde su zona y en móvil."
       />
       <ProjectSeoNav projectId={projectId} active="posiciones" />
       <PosicionesPanel projectId={projectId} view={view} canEdit={canEdit} />
