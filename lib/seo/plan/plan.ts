@@ -76,7 +76,10 @@ export async function regeneratePlan(tenantId: string, projectId: string): Promi
   // menos una auditoría completa (que los habría cerrado de estar arreglados) y 14 días: se vuelven a proponer.
   const VERIFY_MS = 14 * 86_400_000;
   const [lastAudit] = await db.select({ at: crawlRuns.finishedAt }).from(crawlRuns).where(and(eq(crawlRuns.projectId, projectId), eq(crawlRuns.target, 'propio'), eq(crawlRuns.status, 'hecho'))).orderBy(desc(crawlRuns.finishedAt)).limit(1);
-  const unverified = (i: (typeof items)[number]) => i.status === 'hecha' && Date.now() - i.updatedAt.getTime() > VERIFY_MS && Boolean(lastAudit?.at && lastAudit.at > i.updatedAt);
+  // Tarjeta de Acción (13 dic 2026): lo marcado «Ya lo hice» (hecha sin encargo) no espera 14 días: «Ya lo hice» lanza una
+  // auditoría completa y, si esa auditoría lo sigue viendo, se vuelve a proponer.
+  const manual = (i: (typeof items)[number]) => i.status === 'hecha' && !i.requestRef;
+  const unverified = (i: (typeof items)[number]) => i.status === 'hecha' && (manual(i) || Date.now() - i.updatedAt.getTime() > VERIFY_MS) && Boolean(lastAudit?.at && lastAudit.at > i.updatedAt);
   const covered = new Set(items.filter((i) => i.status !== 'pendiente' && i.status !== 'caducada' && !unverified(i)).flatMap((i) => i.findingIds));
   // Las búsquedas y temas del mapa traen sus impresiones y su valor de negocio en la evidencia.
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
