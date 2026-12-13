@@ -1,6 +1,6 @@
 # Modelo operativo: la IA dirige y ejecuta, las personas pilotan (13 dic 2026, v2)
 
-**Estado:** planificación para Enric. **No se construye nada hasta que Enric apruebe este documento.**
+**Estado:** **aprobado por Enric el 13 dic 2026** («encárgate sin parar… termínalo todo»). En construcción por fases (§13).
 Rama `feature/ejecucion-agentes`. v2 tras la auditoría de Fable (§16).
 **Sustituye** a `docs/VISION-IA-EJECUTA.md`. `docs/PLAN-EJECUCION-AGENTES.md` queda como anexo técnico (404 y
 redirecciones) con las fuentes de la primera investigación.
