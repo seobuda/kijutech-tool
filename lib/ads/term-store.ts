@@ -4,7 +4,7 @@ import 'server-only';
 // Todas las consultas filtran por tenant (defensa en profundidad, como el resto del módulo).
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { adsCampaigns, adsChangeEvents, adsDailyCampaign, adsTermAccounts, adsTermBatches, adsTermDaily, adsTermProposals, adsTermRules, adsTerms, users, type AdsTermAccountRow, type AdsTermBatchRow, type AdsTermProposalRow } from '@/lib/db/schema';
+import { adsAccounts, adsCampaigns, adsChangeEvents, adsDailyCampaign, adsTermAccounts, adsTermBatches, adsTermDaily, adsTermProposals, adsTermRules, adsTerms, users, type AdsTermAccountRow, type AdsTermBatchRow, type AdsTermProposalRow } from '@/lib/db/schema';
 import type { TermDayRow } from '@/lib/ads/term-rules';
 
 const n = (v: unknown) => Number(v ?? 0);
@@ -313,4 +313,46 @@ export async function unmarkByHandInBatch(tenantId: string, accountId: string, b
     if (last.status === 'cerrado') await tx.update(adsTermBatches).set({ status: 'abierto', closedAt: null }).where(eq(adsTermBatches.id, batchId));
     return { ids, reason: null };
   });
+}
+
+/**
+ * Modelo operativo M1, tanda 2 (13 dic 2026): las negativas seguras (riesgo R1, de campaña y sin aplicar) aún pendientes
+ * de cada lote abierto, con su cuenta, para la tarjeta del piloto de Ads. Las cuentas simuladas no salen.
+ */
+export async function pendingSafeNegatives(tenantId: string, batchId?: string) {
+  const rows = await db
+    .select({
+      batchId: adsTermBatches.id,
+      accountId: adsTermBatches.accountId,
+      periodFrom: adsTermBatches.periodFrom,
+      periodTo: adsTermBatches.periodTo,
+      createdAt: adsTermBatches.createdAt,
+      accountName: adsAccounts.name,
+      currency: adsAccounts.currency,
+      clientId: adsAccounts.clientId,
+      p: adsTermProposals
+    })
+    .from(adsTermProposals)
+    .innerJoin(adsTermBatches, eq(adsTermBatches.id, adsTermProposals.batchId))
+    .innerJoin(adsAccounts, eq(adsAccounts.id, adsTermBatches.accountId))
+    .where(
+      and(
+        eq(adsTermProposals.tenantId, tenantId),
+        eq(adsTermBatches.status, 'abierto'),
+        eq(adsAccounts.simulated, false),
+        eq(adsTermProposals.kind, 'negativa'),
+        eq(adsTermProposals.risk, 'R1'),
+        eq(adsTermProposals.level, 'campana'),
+        eq(adsTermProposals.decision, 'pendiente'),
+        isNull(adsTermProposals.appliedAt),
+        ...(batchId ? [eq(adsTermBatches.id, batchId)] : [])
+      )
+    )
+    .orderBy(desc(adsTermProposals.cost), asc(adsTermProposals.text));
+  const out = new Map<string, { batchId: string; accountId: string; accountName: string | null; currency: string | null; clientId: string | null; periodFrom: string; periodTo: string; createdAt: Date; proposals: AdsTermProposalRow[] }>();
+  for (const r of rows) {
+    const b = out.get(r.batchId) ?? out.set(r.batchId, { batchId: r.batchId, accountId: r.accountId, accountName: r.accountName, currency: r.currency, clientId: r.clientId, periodFrom: String(r.periodFrom), periodTo: String(r.periodTo), createdAt: r.createdAt, proposals: [] }).get(r.batchId)!;
+    b.proposals.push(r.p);
+  }
+  return [...out.values()];
 }

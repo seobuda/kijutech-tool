@@ -8,11 +8,15 @@ import 'server-only';
 // cada módulo es independiente; la asignación se crea en la sincronización del planificador (cada 2 min).
 // Tarjeta de Acción (F1, 13 dic 2026): cada elemento lleva su tarjeta (plantilla sin IA, lib/ads/action-card.ts) y la
 // fuente ofrece «Ya lo hice». Tipo de tarea «ads.tarea»: N1 con techo N0 por ser interno (D2), nunca toca la cuenta (D1).
-import { registerApprovalSource, registerTaskType, type ApprovalDecision, type ApprovalItem } from '@/lib/core/capabilities';
+import { CARD_REASONS, registerApprovalSource, registerTaskType, type ApprovalDecision, type ApprovalItem } from '@/lib/core/capabilities';
 import { findingsForCards, getProposal, listOpenProposals, type ProposalView } from '@/lib/ads/avisos-store';
 import { approveProposal, discardProposal, markProposalDoneByHuman } from '@/lib/ads/avisos-tasks';
 import { AdsDecisionError } from '@/lib/ads/decisions';
-import { ADS_TASK_TYPE, adsTaskCard } from '@/lib/ads/action-card';
+import { ADS_NEGATIVES_TYPE, ADS_TASK_TYPE, adsNegativesCard, adsTaskCard } from '@/lib/ads/action-card';
+import { pendingSafeNegatives } from '@/lib/ads/term-store';
+import { AdsTermError, decideProposals } from '@/lib/ads/terms';
+import { MOTIVE_INFO, type TermMotive } from '@/lib/ads/term-labels';
+
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 type CardData = Awaited<ReturnType<typeof findingsForCards>> extends Map<string, infer V> ? V : never;
@@ -67,9 +71,6 @@ let wired = false;
 export function registerAdsApprovalSource(): void {
   if (wired) return;
   wired = true;
-  // Modelo operativo M1, tanda 2 (13 dic 2026): las negativas que escribe la herramienta (G2, con confirmación humana en
-  // Términos) quedan «pendientes de verificar» en la cabina del piloto de Ads. Toca la cuenta: nunca N0.
-  registerTaskType({ key: 'ads.negativas', label: 'Google Ads: negativas aplicadas por la herramienta', module: 'ads', dept: 'cuentas', initial: 'N1', ceiling: 'N1', actionClass: 'gastar', family: 'ads' });
   registerTaskType({ key: ADS_TASK_TYPE, label: 'Google Ads: hallazgo → tarea en ClickUp', module: 'ads', dept: 'cuentas', initial: 'N1', ceiling: 'N0', actionClass: 'interno', family: 'ads' });
   registerApprovalSource({
     key: 'ads.task',
@@ -109,6 +110,87 @@ export function registerAdsApprovalSource(): void {
         return { ok: true, message: r.message };
       } catch (e) {
         if (e instanceof AdsDecisionError) return { ok: false, message: e.userMessage };
+        throw e;
+      }
+    }
+  });
+}
+
+// --- Modelo operativo M1, tanda 2 (13 dic 2026): negativas seguras del lote como tarjeta del piloto de Ads ---------------
+// Una tarjeta por lote abierto con negativas R1 de campaña pendientes. Aprobar = aprobarlas en el lote (decideProposals,
+// lo mismo que en Términos); la escritura en Google Ads sigue en Términos con su plan y su confirmación (G2), o se pegan a
+// mano. Solo desde el panel, por una persona y con la pregunta superada (riesgo medio): nunca Telegram ni plazo vencido.
+// Descartar = sacarlas del lote (no se vuelven a proponer en 90 días), con el motivo de la tarjeta.
+
+type SafeBatch = Awaited<ReturnType<typeof pendingSafeNegatives>>[number];
+const motiveLabel = (m: string) => MOTIVE_INFO[m as TermMotive]?.label ?? m;
+
+function negativesItem(b: SafeBatch): ApprovalItem {
+  const card = adsNegativesCard({
+    batchId: b.batchId,
+    accountId: b.accountId,
+    accountName: b.accountName,
+    currency: b.currency,
+    periodFrom: b.periodFrom,
+    periodTo: b.periodTo,
+    proposals: b.proposals.map((p) => ({ text: p.text, matchType: p.matchType, motive: p.motive, cost: Number(p.cost), clicks: p.clicks })),
+    motiveLabel
+  });
+  return {
+    sourceKey: 'ads.negativas',
+    itemId: b.batchId,
+    title: card.problem.slice(0, 200),
+    summaryHtml: `🚫 <b>${esc(card.problem)}</b>${b.accountName ? `\n${esc(b.accountName)}` : ''}`,
+    clientId: b.clientId,
+    tool: null,
+    area: 'ads',
+    actionClass: 'gastar',
+    createdAt: b.createdAt,
+    href: card.href,
+    card
+  };
+}
+
+let negativesWired = false;
+export function registerAdsNegativesSource(): void {
+  if (negativesWired) return;
+  negativesWired = true;
+  // Modelo operativo M1, tanda 2 (13 dic 2026): las negativas que escribe la herramienta (G2, con confirmación humana en
+  // Términos) quedan «pendientes de verificar» en la cabina del piloto de Ads. Toca la cuenta: nunca N0.
+  registerTaskType({ key: ADS_NEGATIVES_TYPE, label: 'Google Ads: negativas aplicadas por la herramienta', module: 'ads', dept: 'cuentas', initial: 'N1', ceiling: 'N1', actionClass: 'gastar', family: 'ads' });
+  registerApprovalSource({
+    key: 'ads.negativas',
+    module: 'ads',
+    label: 'Google Ads: negativas del lote',
+    delegable: false,
+    cards: true,
+    classes: ['gastar'],
+    async listPending(tenantId) {
+      return (await pendingSafeNegatives(tenantId)).map(negativesItem);
+    },
+    async getItem(tenantId, itemId) {
+      const [b] = await pendingSafeNegatives(tenantId, itemId);
+      return b ? negativesItem(b) : null;
+    },
+    async isPending(tenantId, itemId) {
+      return (await pendingSafeNegatives(tenantId, itemId)).length > 0;
+    },
+    async decide(tenantId, itemId, d: ApprovalDecision) {
+      if (d.via !== 'panel' || !d.userId) return { ok: false, message: 'Las negativas se deciden en el panel, por una persona.' };
+      if (d.decision === 'aprobar' && !d.checked) return { ok: false, message: 'Responde antes la pregunta de comprobación.' };
+      const [b] = await pendingSafeNegatives(tenantId, itemId);
+      if (!b) return { ok: false, message: 'Estas negativas ya no están pendientes.' };
+      try {
+        const ids = b.proposals.map((p) => p.id);
+        if (d.decision === 'aprobar') {
+          await decideProposals(tenantId, { id: d.userId }, ids, 'aprobada', null);
+          return { ok: true, message: `${ids.length} negativa${ids.length === 1 ? '' : 's'} aprobada${ids.length === 1 ? '' : 's'}: aplícalas en Términos o pégalas a mano.` };
+        }
+        const why = [d.reason ? CARD_REASONS[d.reason] : null, d.note].filter(Boolean).join(': ') || 'Descartadas desde la tarjeta';
+        await decideProposals(tenantId, { id: d.userId }, ids, 'excluida', why);
+        return { ok: true, message: `Sacadas del lote: no se volverán a proponer en 90 días.` };
+      } catch (e) {
+        if (e instanceof AdsTermError) return { ok: false, message: e.userMessage };
         throw e;
       }
     }
