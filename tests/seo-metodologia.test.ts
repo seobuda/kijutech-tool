@@ -148,3 +148,24 @@ describe('proyecto SEO: navegación y Resumen', () => {
     }
   });
 });
+
+describe('proyecto sin web: brief de la web demo (por código, sin IA)', () => {
+  it('junta negocio, una página por servicio con la zona, búsquedas y competidores, con topes', async () => {
+    const { buildDemoBrief } = await import('@/lib/seo/metodologia/rules');
+    const b = buildDemoBrief({
+      name: 'Fisio Ruiz',
+      negocio: 'Fisioterapia deportiva',
+      servicios: ['Fisioterapia', 'Punción seca'],
+      zona: 'Sabadell',
+      publico: null,
+      telefono: '+34 600 000 000',
+      competidores: [{ name: 'FisioCentro', domain: 'fisiocentro.es' }],
+      busquedas: Array.from({ length: 20 }, (_, i) => ({ keyword: `fisio ${i}`, volume: 100 - i }))
+    });
+    expect(b).toContain('# Web demo: Fisio Ruiz');
+    expect(b).toContain('- Punción seca en Sabadell: una página por servicio');
+    expect(b).toContain('- FisioCentro (fisiocentro.es)');
+    expect(b.match(/^- fisio \d+/gm)?.length).toBe(15);
+    expect(b).not.toContain('Público');
+  });
+});

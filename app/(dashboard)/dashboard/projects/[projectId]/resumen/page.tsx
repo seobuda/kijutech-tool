@@ -14,11 +14,12 @@ import { ProjectSeoNav } from '../seo-nav';
 import { MetodologiaPanel } from '../metodologia-panel';
 import { FigureStrip, type Figure } from '../_ui/cifras';
 import { Ahora } from './ahora';
+import { WebDemo } from './web-demo';
 import { listPlanItems, planSchedule } from '@/lib/seo/plan/plan';
 import { getPositionsView } from '@/lib/seo/posiciones/view';
 import { getLocalView } from '@/lib/seo/local/view';
 import { getGeogridView } from '@/lib/seo/local/geogrid-view';
-import { getHeadlineFigures, getMethodologyView } from '@/lib/seo/metodologia/view';
+import { getDemoBrief, getHeadlineFigures, getMethodologyView } from '@/lib/seo/metodologia/view';
 import { GSC_CLASS_LABEL } from '@/lib/seo/arranque/rules';
 import { nowLines, PHASE_LABEL, PHASE_SECTION, type PhaseKey, type PhaseStatus } from '@/lib/seo/metodologia/rules';
 import { cn } from '@/lib/utils';
@@ -86,6 +87,7 @@ export default async function ResumenPage({ params }: { params: Promise<{ projec
   ]);
   const meth = await safe(getMethodologyView(user.tenantId, projectId, Boolean(pos?.lastCheck)), null, 'metodologia');
   const isLocal = meth?.facts.isLocal ?? false;
+  const demoBrief = meth && !meth.facts.web.url ? await safe(getDemoBrief(user.tenantId, projectId), null, 'demo') : null;
   const [local, grid] = isLocal ? await Promise.all([safe(getLocalView(user.tenantId, projectId), null, 'local'), safe(getGeogridView(user.tenantId, projectId), null, 'local')]) : [null, null];
 
   const base = `/dashboard/projects/${projectId}`;
@@ -147,6 +149,8 @@ export default async function ResumenPage({ params }: { params: Promise<{ projec
           <p className="rounded-xl border bg-card p-4 text-sm text-muted-foreground lg:col-span-2">No se pudo cargar la metodología. Recarga la página.</p>
         )}
       </div>
+
+      {demoBrief && f && <WebDemo projectId={projectId} brief={demoBrief} isAdmin={isAdmin} skipped={f.skipped.includes('conn:web')} />}
 
       {meth && f && (
         <>

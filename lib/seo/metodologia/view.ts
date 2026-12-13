@@ -7,12 +7,12 @@ import 'server-only';
 //   descargado, frente a los 28 anteriores.
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { projects, seoBriefs, seoCycles, seoMasterPlans, seoSetupRuns } from '@/lib/db/schema';
+import { clientCompetitors, clients, projects, seoBriefs, seoCycles, seoDemand, seoDossierFacts, seoMasterPlans, seoSetupRuns } from '@/lib/db/schema';
 import { gscPeriodTotals, gscPropertiesForProject } from '@/lib/core/gsc';
 import { leadsSummary } from '@/lib/core/connections';
 import { gatherFacts, getSetupView, type SetupView } from '@/lib/seo/arranque/arranque';
 import type { Facts } from '@/lib/seo/arranque/rules';
-import { evaluatePhases, phaseProgress, type PhaseExtras, type PhaseRow } from '@/lib/seo/metodologia/rules';
+import { buildDemoBrief, evaluatePhases, phaseProgress, type PhaseExtras, type PhaseRow } from '@/lib/seo/metodologia/rules';
 
 export type MethodologyView = {
   facts: Facts;
@@ -68,4 +68,29 @@ export async function getHeadlineFigures(tenantId: string, projectId: string): P
   }
   const leads = p?.clientId ? await leadsSummary(tenantId, p.clientId, 2).then((l) => ({ connected: l.connected, thisMonth: l.thisMonth, prevMonth: l.prevMonth })).catch(() => null) : null;
   return { gsc, leads };
+}
+
+const asText = (v: unknown): string | null => (typeof v === 'string' ? v.trim() || null : v && typeof v === 'object' && 'name' in v ? String((v as { name: unknown }).name ?? '').trim() || null : null);
+
+/** Brief de la web demo de un proyecto sin web, con lo que ya sabe el proyecto (solo lectura, sin IA). */
+export async function getDemoBrief(tenantId: string, projectId: string): Promise<string | null> {
+  const [p] = await db.select({ name: projects.name, clientId: projects.clientId, clientName: clients.name }).from(projects).leftJoin(clients, eq(clients.id, projects.clientId)).where(and(eq(projects.id, projectId), eq(projects.tenantId, tenantId))).limit(1);
+  if (!p) return null;
+  const [facts, comps, demand] = await Promise.all([
+    db.select({ field: seoDossierFacts.field, value: seoDossierFacts.value, status: seoDossierFacts.status }).from(seoDossierFacts).where(eq(seoDossierFacts.projectId, projectId)),
+    p.clientId ? db.select({ name: clientCompetitors.name, domain: clientCompetitors.domain }).from(clientCompetitors).where(and(eq(clientCompetitors.clientId, p.clientId), eq(clientCompetitors.status, 'confirmado'))).limit(6) : Promise.resolve([]),
+    db.select({ keyword: seoDemand.keyword, volume: seoDemand.volume }).from(seoDemand).where(eq(seoDemand.projectId, projectId)).orderBy(desc(sql`coalesce(${seoDemand.volume}, 0)`)).limit(15)
+  ]);
+  const fact = (k: string) => facts.find((f) => f.field === k && f.status !== 'descartado')?.value;
+  const list = fact('servicios');
+  return buildDemoBrief({
+    name: p.clientName ?? p.name,
+    negocio: asText(fact('negocio')),
+    servicios: Array.isArray(list) ? list.map(asText).filter((x): x is string => Boolean(x)) : [],
+    zona: asText(fact('zona')),
+    publico: asText(fact('publico')),
+    telefono: asText(fact('telefono')),
+    competidores: comps,
+    busquedas: demand
+  });
 }

@@ -62,3 +62,22 @@ export async function skipSetupItemAction(projectId: string, key: string, reason
     return fail(e);
   }
 }
+
+/**
+ * «Seguir sin web» (13 dic 2026, diseño §4): proyecto de un cliente sin web (se le hará una demo). Salta de una vez la web,
+ * Search Console y la etapa de rastreo, apuntado con quién y por qué; el resto del análisis (negocio, competencia,
+ * demanda) sigue. Solo administradores, como «Continuar sin esto».
+ */
+export async function continueWithoutWebAction(projectId: string): Promise<Ok> {
+  try {
+    const user = await requirePermission('admin');
+    if (!(await ownProject(user.tenantId, projectId))) return { ok: false, error: 'Proyecto no encontrado' };
+    const by = user.name || user.email;
+    for (const key of ['conn:web', 'conn:search_console', 'stage:web', 'stage:datos']) await skipItem(user.tenantId, projectId, key, by, 'Cliente sin web: se prepara una web demo');
+    await advance(user.tenantId, projectId).catch(() => []);
+    paths(projectId);
+    return { ok: true, message: 'Apuntado: el análisis sigue sin web (negocio, competencia y demanda).' };
+  } catch (e) {
+    return fail(e);
+  }
+}

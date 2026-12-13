@@ -130,3 +130,38 @@ export function nowLines(i: NowInput): NowLine[] {
   if (i.mesPropuestas > 0) out.push({ key: 'mes', text: `${i.mesPropuestas} propuesta${i.mesPropuestas === 1 ? '' : 's'} este mes · ${String(Math.round(i.mesHoras * 10) / 10).replace('.', ',')} h`, tone: 'info', href: `${i.base}/plan` });
   return out.length ? out.slice(0, 3) : [{ key: 'nada', text: 'Nada pendiente', tone: 'info' }];
 }
+
+// --- Proyecto sin web → brief de la web demo (diseño §4, paso A) ------------------------------------------------------
+// Hecho por CÓDIGO (sin IA, 0 $): junta lo que el proyecto ya sabe para que el agente de Desarrollo web (o una persona)
+// monte una demo. El SEO no llama al módulo Web (barreras de arquitectura): se copia el brief y se lleva a Webs.
+export type DemoBriefInput = {
+  name: string;
+  negocio: string | null;
+  servicios: string[];
+  zona: string | null;
+  publico: string | null;
+  telefono: string | null;
+  competidores: { name: string; domain: string | null }[];
+  busquedas: { keyword: string; volume: number | null }[];
+};
+
+export function buildDemoBrief(i: DemoBriefInput): string {
+  const lines: string[] = [`# Web demo: ${i.name}`, ''];
+  lines.push(`- A qué se dedica: ${i.negocio ?? 'sin confirmar'}`);
+  lines.push(`- Zona: ${i.zona ?? 'sin confirmar'}`);
+  if (i.publico) lines.push(`- Público: ${i.publico}`);
+  if (i.telefono) lines.push(`- Teléfono: ${i.telefono}`);
+  lines.push('', '## Páginas');
+  lines.push('- Inicio: propuesta de valor, servicios, zona, prueba social y llamada a contactar');
+  for (const s of i.servicios.slice(0, 12)) lines.push(`- ${s}${i.zona ? ` en ${i.zona}` : ''}: una página por servicio`);
+  lines.push('- Contacto: teléfono, formulario y mapa');
+  if (i.busquedas.length) {
+    lines.push('', '## Búsquedas que debe cubrir (volumen mensual)');
+    for (const b of i.busquedas.slice(0, 15)) lines.push(`- ${b.keyword}${b.volume != null ? ` (${b.volume})` : ''}`);
+  }
+  if (i.competidores.length) {
+    lines.push('', '## Competidores de referencia');
+    for (const c of i.competidores.slice(0, 6)) lines.push(`- ${c.name}${c.domain ? ` (${c.domain})` : ''}`);
+  }
+  return lines.join('\n');
+}
