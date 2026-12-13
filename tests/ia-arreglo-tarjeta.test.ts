@@ -20,7 +20,10 @@ describe('tarjeta del arreglo (pura)', () => {
     const c = aiFixCard({ id: 'x', promptKey: 'ops_note', baseVersion: 3, rationale: 'El prompt no dice que la fecha es obligatoria.', scoreBefore: '0.600', scoreAfter: '0.900', proposedSystem: 'Eres útil.\nLa fecha es obligatoria.', proposedUser: '{nota}' }, { title: 'Encargos sin fecha', deliverableType: 'encargo', occurrences: 4 }, { system: 'Eres útil.\nSé breve.', user: '{nota}' });
     expect(c.explain.evidence).toContain('Instrucciones + La fecha es obligatoria.');
     expect(c.explain.evidence).toContain('Instrucciones − Sé breve.');
-    expect(promptDiff({ system: 'a', user: 'b' }, { system: 'a ', user: 'b' })).toEqual(['El texto del prompt no cambia (solo espacios).']);
+    expect(promptDiff({ system: 'a', user: 'b' }, { system: 'a ', user: 'b' })).toEqual(['El texto del prompt no cambia.']);
+    expect(promptDiff({ system: 'a\nb', user: 'u' }, { system: 'b\na', user: 'u' })[0]).toMatch(/orden/);
+    const many = Array.from({ length: 45 }, (_, i) => `l${i}`).join('\n');
+    expect(promptDiff({ system: '', user: 'u' }, { system: many, user: 'u' }).at(-1)).toMatch(/y 5 líneas más/);
     expect(c.problem).toBe('Encargos sin fecha (4 veces)');
     expect(c.solution).toBe('Aplicar el arreglo del prompt «ops_note» (versión 4)');
     expect(c.impact?.text).toBe('Examen 60 % → 90 %');

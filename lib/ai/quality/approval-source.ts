@@ -17,8 +17,9 @@ export const AI_FIX_TYPE = 'ia.arreglo_prompt';
 const pct = (v: string | null) => (v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Math.round(Number(v) * 100));
 /**
  * Lo que cambia en el prompt, línea a línea (revisor M2: quien aplica tiene que leer el cambio, y la pantalla Calidad es
- * de administración). Como mucho 20 líneas por lado, cada una recortada a 240 caracteres.
+ * de administración). Como mucho 40 líneas por lado (avisa de las que no caben), cada una hasta 600 caracteres.
  */
+const MAX_DIFF = 40;
 export function promptDiff(before: { system: string; user: string } | null, after: { system: string; user: string }): string[] {
   const out: string[] = [];
   for (const part of ['system', 'user'] as const) {
@@ -27,12 +28,16 @@ export function promptDiff(before: { system: string; user: string } | null, afte
     const inA = new Set(a);
     const inB = new Set(b);
     const label = part === 'system' ? 'Instrucciones' : 'Plantilla';
-    const cut = (l: string) => (l.length > 240 ? `${l.slice(0, 239)}…` : l);
-    const removed = a.filter((l) => !inB.has(l)).slice(0, 20).map((l) => `${label} − ${cut(l)}`);
-    const added = b.filter((l) => !inA.has(l)).slice(0, 20).map((l) => `${label} + ${cut(l)}`);
-    out.push(...removed, ...added);
+    const cut = (l: string) => (l.length > 600 ? `${l.slice(0, 599)}… (línea recortada)` : l);
+    const removedAll = a.filter((l) => !inB.has(l));
+    const addedAll = b.filter((l) => !inA.has(l));
+    out.push(...removedAll.slice(0, MAX_DIFF).map((l) => `${label} − ${cut(l)}`), ...addedAll.slice(0, MAX_DIFF).map((l) => `${label} + ${cut(l)}`));
+    const hidden = Math.max(0, removedAll.length - MAX_DIFF) + Math.max(0, addedAll.length - MAX_DIFF);
+    if (hidden) out.push(`${label}: y ${hidden} línea${hidden === 1 ? '' : 's'} más que no caben aquí: pide a un super_admin que lo revise en Calidad.`);
   }
-  return out.length ? out : ['El texto del prompt no cambia (solo espacios).'];
+  if (out.length) return out;
+  const same = (before?.system ?? '').trim() === after.system.trim() && (before?.user ?? '').trim() === after.user.trim();
+  return [same ? 'El texto del prompt no cambia.' : 'Cambia el orden de las líneas o quita líneas repetidas (el texto de cada línea es el mismo).'];
 }
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
