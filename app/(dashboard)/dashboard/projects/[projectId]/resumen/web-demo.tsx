@@ -57,7 +57,7 @@ export function WebDemo({ projectId, brief, isAdmin, skipped }: { projectId: str
         <summary className="cursor-pointer text-sm text-muted-foreground">Ver el brief</summary>
         <pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap rounded-md bg-muted p-3 text-xs">{brief}</pre>
       </details>
-      <Link href="/dashboard/webs" className="mt-2 inline-flex items-center gap-1 text-sm text-primary hover:underline">
+      <Link href="/dashboard/webs" className="mt-2 inline-flex items-center gap-1 text-sm text-brand hover:underline">
         Llevarlo a Webs gestionadas
         <ArrowRight className="size-3.5" aria-hidden />
       </Link>

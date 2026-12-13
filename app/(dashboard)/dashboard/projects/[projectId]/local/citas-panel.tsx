@@ -59,7 +59,7 @@ export function CitasPanel({ projectId, citas, canEdit, name, category, projectP
                 <ul className="mt-1 flex flex-col gap-1">
                   {o.urls.map((u) => (
                     <li key={u}>
-                      <a href={u} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 break-all text-primary hover:underline">
+                      <a href={u} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 break-all text-brand hover:underline">
                         {u}
                         <ExternalLink className="size-3 shrink-0" />
                       </a>
@@ -72,7 +72,7 @@ export function CitasPanel({ projectId, citas, canEdit, name, category, projectP
         ) : (
           <p className="text-sm text-muted-foreground">
             {citas.lastRunAt ? `Última búsqueda: ${fmt(citas.lastRunAt)}. No hay teléfonos antiguos publicados que sepamos.` : 'Aún no se ha buscado.'} Los teléfonos antiguos se añaden en el{' '}
-            <a href={`${projectPath}/expediente`} className="text-primary hover:underline">
+            <a href={`${projectPath}/expediente`} className="text-brand hover:underline">
               Expediente
             </a>{' '}
             («Teléfonos antiguos»); los de la ficha de Google que cambiaron se buscan solos.
@@ -84,7 +84,7 @@ export function CitasPanel({ projectId, citas, canEdit, name, category, projectP
         <ul className="grid gap-2 text-sm sm:grid-cols-2">
           {dirs.map((d) => (
             <li key={d.name}>
-              <a href={d.search(q)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
+              <a href={d.search(q)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-brand hover:underline">
                 {d.name}
                 <ExternalLink className="size-3" />
               </a>

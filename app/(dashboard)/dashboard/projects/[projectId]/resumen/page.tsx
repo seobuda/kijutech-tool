@@ -43,7 +43,7 @@ function PhaseCard({ n, title, lines, href, cta }: { n?: number; title: string; 
           <li key={i}>{l}</li>
         ))}
       </ul>
-      <Link href={href} className="mt-3 inline-flex items-center gap-1 self-start text-sm text-primary hover:underline">
+      <Link href={href} className="mt-3 inline-flex items-center gap-1 self-start text-sm text-brand hover:underline">
         {cta}
         <ArrowRight className="size-3.5" aria-hidden />
       </Link>
