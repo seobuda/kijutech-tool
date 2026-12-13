@@ -49,6 +49,10 @@ export async function savePilotsAction(input: unknown): Promise<Res> {
     const user = await requirePermission('admin');
     const p = pilotsSchema.safeParse(input);
     if (!p.success) return { ok: false, error: 'Datos no válidos' };
+    // El piloto de I+D IA aplica cambios de prompts que valen para todas las cuentas: lo nombra solo un super_admin.
+    const before = await getPilots(user.tenantId);
+    const iaChanged = before.ia.titular !== p.data.ia.titular || before.ia.suplente !== p.data.ia.suplente;
+    if (iaChanged && !roleAllows(await getTenantRoleNames(user.id), 'users')) return { ok: false, error: 'El piloto de I+D IA lo nombra un super_admin.' };
     await savePilots(user.tenantId, p.data);
     revalidatePath('/dashboard/cabina');
     return { ok: true, message: 'Pilotos guardados.' };

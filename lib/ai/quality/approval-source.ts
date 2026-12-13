@@ -8,17 +8,41 @@ import 'server-only';
 // abierto). La pantalla Calidad (super_admin) sigue igual.
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { aiFixProposals, aiQualityIssues, type AiFixProposal } from '@/lib/db/schema';
+import { aiFixProposals, aiPrompts, aiQualityIssues, type AiFixProposal } from '@/lib/db/schema';
 import { registerApprovalSource, registerTaskType, type ActionCard, type ApprovalDecision, type ApprovalItem } from '@/lib/core/capabilities';
 import { applyFix, rejectFix } from '@/lib/ai/quality/mechanic';
 
 export const AI_FIX_TYPE = 'ia.arreglo_prompt';
 
 const pct = (v: string | null) => (v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Math.round(Number(v) * 100));
+/**
+ * Lo que cambia en el prompt, línea a línea (revisor M2: quien aplica tiene que leer el cambio, y la pantalla Calidad es
+ * de administración). Como mucho 20 líneas por lado, cada una recortada a 240 caracteres.
+ */
+export function promptDiff(before: { system: string; user: string } | null, after: { system: string; user: string }): string[] {
+  const out: string[] = [];
+  for (const part of ['system', 'user'] as const) {
+    const a = (before?.[part] ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
+    const b = after[part].split('\n').map((l) => l.trim()).filter(Boolean);
+    const inA = new Set(a);
+    const inB = new Set(b);
+    const label = part === 'system' ? 'Instrucciones' : 'Plantilla';
+    const cut = (l: string) => (l.length > 240 ? `${l.slice(0, 239)}…` : l);
+    const removed = a.filter((l) => !inB.has(l)).slice(0, 20).map((l) => `${label} − ${cut(l)}`);
+    const added = b.filter((l) => !inA.has(l)).slice(0, 20).map((l) => `${label} + ${cut(l)}`);
+    out.push(...removed, ...added);
+  }
+  return out.length ? out : ['El texto del prompt no cambia (solo espacios).'];
+}
+
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /** La tarjeta de un arreglo examinado (pura). */
-export function aiFixCard(p: Pick<AiFixProposal, 'id' | 'promptKey' | 'baseVersion' | 'rationale' | 'scoreBefore' | 'scoreAfter'>, issue: { title: string; deliverableType: string; occurrences: number }): ActionCard {
+export function aiFixCard(
+  p: Pick<AiFixProposal, 'id' | 'promptKey' | 'baseVersion' | 'rationale' | 'scoreBefore' | 'scoreAfter' | 'proposedSystem' | 'proposedUser'>,
+  issue: { title: string; deliverableType: string; occurrences: number },
+  current: { system: string; user: string } | null = null
+): ActionCard {
   const before = pct(p.scoreBefore);
   const after = pct(p.scoreAfter);
   const exam = before !== null && after !== null ? `${before} % → ${after} %` : 'sin nota';
@@ -34,10 +58,10 @@ export function aiFixCard(p: Pick<AiFixProposal, 'id' | 'promptKey' | 'baseVersi
       why: p.rationale?.trim() || `El juez de calidad ha encontrado este fallo ${issue.occurrences} veces en «${issue.deliverableType}».`,
       steps: ['Leer el porqué y el examen (antes y después).', 'Aplicar: el prompt pasa a la versión nueva (si alguien lo cambió entretanto, no se aplica).', 'Vigilar las siguientes revisiones del juez de este tipo.'],
       verify: null,
-      evidence: [`Prompt: ${p.promptKey} (versión base ${p.baseVersion ?? '—'})`, `Examen del caso: ${exam}`]
+      evidence: [`Prompt: ${p.promptKey} (versión base ${p.baseVersion ?? '—'}; cambia para todas las cuentas)`, `Examen del caso: ${exam}`, ...promptDiff(current, { system: p.proposedSystem ?? '', user: p.proposedUser ?? '' })]
     },
     applyLabel: 'Aplicar el arreglo',
-    href: '/dashboard/agentes/calidad',
+    href: '/dashboard/cabina',
     expected: `El fallo «${issue.title}» deja de aparecer en las revisiones del juez de «${issue.deliverableType}».`,
     measure: 'Revisiones del juez de calidad de este tipo en las 2 semanas siguientes, y el examen del prompt.',
     risk: 'alto'
@@ -46,15 +70,16 @@ export function aiFixCard(p: Pick<AiFixProposal, 'id' | 'promptKey' | 'baseVersi
 
 async function readyFixes(tenantId: string, id?: string) {
   return db
-    .select({ p: aiFixProposals, title: aiQualityIssues.title, deliverableType: aiQualityIssues.deliverableType, occurrences: aiQualityIssues.occurrences })
+    .select({ p: aiFixProposals, title: aiQualityIssues.title, deliverableType: aiQualityIssues.deliverableType, occurrences: aiQualityIssues.occurrences, curSystem: aiPrompts.systemPrompt, curUser: aiPrompts.userPromptTemplate })
     .from(aiFixProposals)
     .innerJoin(aiQualityIssues, eq(aiQualityIssues.id, aiFixProposals.issueId))
+    .leftJoin(aiPrompts, eq(aiPrompts.key, aiFixProposals.promptKey))
     .where(and(eq(aiFixProposals.tenantId, tenantId), inArray(aiFixProposals.status, ['propuesta']), ...(id ? [eq(aiFixProposals.id, id)] : [])))
     .limit(50);
 }
 
 function item(r: Awaited<ReturnType<typeof readyFixes>>[number]): ApprovalItem {
-  const card = aiFixCard(r.p, { title: r.title, deliverableType: r.deliverableType, occurrences: r.occurrences });
+  const card = aiFixCard(r.p, { title: r.title, deliverableType: r.deliverableType, occurrences: r.occurrences }, r.curSystem === null ? null : { system: r.curSystem, user: r.curUser ?? '' });
   return {
     sourceKey: 'ia.arreglo',
     itemId: r.p.id,
@@ -74,7 +99,7 @@ let wired = false;
 export function registerFixApprovalSource(): void {
   if (wired) return;
   wired = true;
-  registerTaskType({ key: AI_FIX_TYPE, label: 'IA: arreglo de prompt examinado', module: 'ia', dept: 'sistema', initial: 'N1', ceiling: 'N1', actionClass: 'interno', family: 'ia' });
+  registerTaskType({ key: AI_FIX_TYPE, label: 'IA: arreglo de prompt examinado', module: 'ia', dept: 'sistema', initial: 'N1', ceiling: 'N1', actionClass: 'interno', family: 'ia', pilotOnly: true });
   registerApprovalSource({
     key: 'ia.arreglo',
     module: 'ia',

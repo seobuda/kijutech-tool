@@ -834,6 +834,9 @@ describe('un editor no puede tocar tokens, automatizaciones ni usuarios', () => 
     expect(await outcome(() => saveRubricAction(otro), /solo lo puede elegir un super_admin/)).toBe('denegado');
     // Control positivo: descartar un arreglo sí es de admin (no existe → mensaje propio, no de permisos).
     expect(await outcome(() => decideFixAction(ZERO, 'descartar'))).toBe('permitido');
+    // M2: el piloto de I+D IA (aplica arreglos desde su cabina) lo nombra solo un super_admin.
+    const slots = Object.fromEntries(['web', 'contenido', 'ads', 'operaciones', 'ia'].map((f) => [f, { titular: null, suplente: null }]));
+    expect(await outcome(() => savePilotsAction({ ...slots, ia: { titular: 999999, suplente: null } }), /lo nombra un super_admin/)).toBe('denegado');
   });
 
   it('un admin no toca lo de Google Ads reservado a super_admin (conexión con Google, interruptores, personas y credencial de escritura)', async () => {

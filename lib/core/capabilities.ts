@@ -1173,6 +1173,8 @@ export type TaskTypeDef = {
   actionClass: ActionClass;
   /** Familia del piloto que decide sus tarjetas (§2.1). Sin ella, «operaciones». */
   family?: PilotFamily;
+  /** Solo lo decide el piloto (titular o suplente) de su familia o un super_admin; la administración, no (M2: arreglos de prompts). */
+  pilotOnly?: boolean;
 };
 /** Familia de un tipo de tarea (operaciones si el tipo no existe o no la declara). */
 export function taskFamily(key: string): PilotFamily {
