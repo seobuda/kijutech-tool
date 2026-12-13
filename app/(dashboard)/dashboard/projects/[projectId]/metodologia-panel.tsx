@@ -50,6 +50,7 @@ export function MetodologiaPanel({
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [skipping, setSkipping] = useState<string | null>(null);
   const [why, setWhy] = useState('');
+  const [confirmRe, setConfirmRe] = useState(false);
   const act = (fn: () => Promise<{ ok: true; message?: string } | { ok: false; error: string }>) =>
     start(async () => {
       const r = await fn();
@@ -79,11 +80,22 @@ export function MetodologiaPanel({
         </h2>
         {canEdit && (
           <div className="flex gap-2">
-            {!open && (
-              <Button size="sm" variant={setup.run ? 'outline' : 'default'} disabled={pending} onClick={() => act(() => startAnalysisAction(projectId))}>
+            {!open && setup.run && !confirmRe && (
+              <Button size="sm" variant="outline" disabled={pending} onClick={() => setConfirmRe(true)}>
                 <Play className="size-3.5" aria-hidden />
-                {setup.run ? 'Volver a analizar' : 'Empezar análisis'}
+                Volver a analizar
               </Button>
+            )}
+            {!open && setup.run && confirmRe && (
+              <>
+                <span className="self-center text-xs text-muted-foreground">Relanza los trabajos y olvida lo omitido</span>
+                <Button size="sm" disabled={pending} onClick={() => { setConfirmRe(false); act(() => startAnalysisAction(projectId)); }}>
+                  Sí, volver a analizar
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setConfirmRe(false)}>
+                  Cancelar
+                </Button>
+              </>
             )}
             {open && (
               <Button size="sm" variant="outline" disabled={pending} onClick={() => act(() => advanceNowAction(projectId))}>
@@ -105,7 +117,7 @@ export function MetodologiaPanel({
           const m = ST[p.status];
           const Icon = m.icon;
           return (
-            <li key={p.key} className={cn('flex items-center gap-3 rounded-md px-2 py-1.5 text-sm', i === index && 'bg-muted')}>
+            <li key={p.key} aria-current={i === index ? 'step' : undefined} className={cn('flex items-center gap-3 rounded-md px-2 py-1.5 text-sm', i === index && 'bg-muted font-medium')}>
               <Icon className={cn('size-4 shrink-0', m.cls, p.status === 'en_curso' && 'animate-spin')} aria-hidden />
               <Link href={`${base}/${PHASE_SECTION[p.key]}`} className="min-w-0 flex-1 truncate hover:underline">
                 <span className="tabular-nums text-muted-foreground">{i + 1}</span> {PHASE_LABEL[p.key]}
@@ -115,7 +127,6 @@ export function MetodologiaPanel({
           );
         })}
       </ol>
-      {index !== null && <p className="mt-2 px-2 text-xs text-muted-foreground">Fase {index + 1}: {phases[index].note}.</p>}
 
       {open && setup.progress.needsPerson.length > 0 && (
         <details className="mt-3">
@@ -139,7 +150,7 @@ export function MetodologiaPanel({
       )}
 
       {setup.connections.length > 0 && (
-        <details className="mt-3" open={blocking || undefined}>
+        <details className="mt-3">
           <summary className="cursor-pointer text-sm font-medium">Conexiones</summary>
           <ul className="mt-2 grid gap-2 sm:grid-cols-2">
             {setup.connections.map((c) => (
@@ -163,7 +174,7 @@ export function MetodologiaPanel({
       {setup.run?.lastError && (
         <p className="mt-2 flex items-center gap-1 text-xs text-destructive">
           <Clock className="size-3" aria-hidden />
-          Último empujón con error: {setup.run.lastError}
+          El último avance automático falló; se reintenta solo.
         </p>
       )}
     </section>

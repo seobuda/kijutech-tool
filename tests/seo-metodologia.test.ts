@@ -112,6 +112,15 @@ describe('metodología: «Ahora»', () => {
     expect(now(facts)).toEqual([{ key: 'nada', text: 'Nada pendiente', tone: 'info' }]);
   });
 
+  it('«Nada pendiente» solo con las 7 fases resueltas: si falta pedir el plan o algo está en marcha, lo dice (auditoría UX A1)', () => {
+    const l = now(facts, { ...extras, plan: 'ninguno', cycle: 'ninguno', briefs: 0 });
+    expect(l).toEqual([{ key: 'fase:plan', text: 'Pide el plan de servicio', tone: 'accion', href: `${base}/servicio` }]);
+    const l2 = now({ ...facts, crawl: 'en_curso' });
+    expect(l2[0]).toMatchObject({ key: 'fase:web', tone: 'info', text: 'En marcha: Rastreando la web' });
+    // Sin Search Console no se repite: ya lo dice la conexión que falta.
+    expect(now({ ...facts, gsc: 'sin_asignar' }).map((x) => x.key)).toEqual(['conn:search_console']);
+  });
+
   it('cada línea con enlace o botón y como mucho 14 palabras (presupuesto de contenido-interfaz)', () => {
     const cases: Facts[] = [
       { ...facts, web: { url: null }, gsc: 'error', monthlyHours: null },

@@ -47,7 +47,6 @@ function PhaseCard({ n, title, status, lines, href, cta }: { n?: number; title: 
           {n != null && <span className="tabular-nums text-muted-foreground">{n} </span>}
           {title}
         </h3>
-        {status && <span className={cn('text-xs', STATUS_TEXT[status].cls)}>{STATUS_TEXT[status].text}</span>}
       </div>
       <ul className="mt-2 flex-1 space-y-1 text-sm text-muted-foreground">
         {lines.filter(Boolean).map((l, i) => (
@@ -112,8 +111,8 @@ export default async function ResumenPage({ params }: { params: Promise<{ projec
       ? { label: 'Salud técnica', value: null, state: 'no se pudo cargar', href: `${base}/salud` }
       : f && !f.web.url
         ? { label: 'Salud técnica', value: null, state: 'sin web' }
-        : f && f.crawl === 'nunca'
-          ? { label: 'Salud técnica', value: null, state: 'sin rastrear', href: `${base}/salud` }
+        : f && (f.crawl === 'nunca' || f.crawl === 'en_curso' || f.crawl === 'error')
+          ? { label: 'Salud técnica', value: null, state: f.crawl === 'en_curso' ? 'rastreando' : f.crawl === 'error' ? 'rastreo fallido' : 'sin rastrear', href: `${base}/salud` }
           : { label: 'Salud técnica', value: `${crit} grave${crit === 1 ? '' : 's'}`, sub: `${imp} importante${imp === 1 ? '' : 's'}`, tone: crit > 0 ? 'grave' : null, href: `${base}/salud` }
   ];
 
@@ -124,7 +123,7 @@ export default async function ResumenPage({ params }: { params: Promise<{ projec
   const lastGrid = grid?.runs[0];
 
   return (
-    <PageContainer>
+    <PageContainer className="space-y-6">
       <Link href="/dashboard/projects" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-3.5" aria-hidden />
         Proyectos
@@ -139,7 +138,7 @@ export default async function ResumenPage({ params }: { params: Promise<{ projec
       )}
       <FigureStrip figures={strip} />
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-4 lg:grid-cols-2">
         {meth ? (
           <>
             <Ahora projectId={projectId} lines={lines} canEdit={canEdit} />
@@ -170,7 +169,7 @@ export default async function ResumenPage({ params }: { params: Promise<{ projec
               n={4}
               title={PHASE_LABEL.web}
               status={phase('web')?.status}
-              lines={!f.web.url ? ['Proyecto sin web: añádela en Editar proyecto'] : [phase('web')?.note, failed.has('hallazgos') ? 'Hallazgos: no se pudo cargar' : `${crit} graves · ${imp} importantes`]}
+              lines={!f.web.url ? ['Proyecto sin web: añádela en Editar proyecto'] : [phase('web')?.note, f.crawl === 'reciente' || f.crawl === 'antiguo' ? (failed.has('hallazgos') ? 'Hallazgos: no se pudo cargar' : `${crit} graves · ${imp} importantes`) : null]}
               href={f.web.url || !canEdit ? `${base}/${PHASE_SECTION.web}` : `${base}/edit`}
               cta={f.web.url || !canEdit ? 'Salud técnica' : 'Editar proyecto'}
             />
@@ -195,7 +194,7 @@ export default async function ResumenPage({ params }: { params: Promise<{ projec
               title="Seguimiento"
               lines={[failed.has('resultados') ? 'No se pudo cargar' : ints.length ? `${ints.length} encargos hechos · ${measured} medidos · ${worked} funcionaron` : 'Aún no hay encargos hechos; se miden a las 4 semanas']}
               href={`${base}/plan?vista=resultados`}
-              cta="Resultados"
+              cta="Encargos medidos"
             />
             {isLocal && (
               <PhaseCard

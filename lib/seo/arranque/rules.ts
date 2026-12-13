@@ -188,7 +188,7 @@ export function evaluate(f: Facts): StageRow[] {
   else if (!f.budgetOk) set({ key: 'mercado', status: 'error', note: 'El proyecto ha gastado su tope de datos de este mes: sigue el mes que viene o súbelo.', who: 'admin' });
   else if (f.competidores.confirmados >= 3 && f.volumenes > 0) set({ key: 'mercado', status: 'hecho', note: `${f.competidores.confirmados} competidores confirmados y demanda con volumen.` });
   else if (f.competidores.propuestos > f.competidores.confirmados && f.competidores.confirmados < 3)
-    set({ key: 'mercado', status: 'esperando_persona', note: `Hay ${f.competidores.propuestos - f.competidores.confirmados} competidor(es) propuesto(s): confírmalos o descártalos en el Expediente. Si en su zona hay menos de 3, un administrador puede continuar.`, who: 'equipo' });
+    set({ key: 'mercado', status: 'esperando_persona', note: `Hay ${f.competidores.propuestos - f.competidores.confirmados} competidor(es) propuesto(s): confírmalos o descártalos en Palabras y temas → Competencia. Si en su zona hay menos de 3, un administrador puede continuar.`, who: 'equipo' });
   else set({ key: 'mercado', status: 'en_curso', note: `Buscando competencia y demanda (${f.competidores.confirmados} competidores confirmados, ${f.volumenes} búsquedas con volumen).` });
   // Diagnóstico: código puro en cuanto todo lo anterior está resuelto.
   if (!ready('diagnostico')) set(wait('diagnostico'));

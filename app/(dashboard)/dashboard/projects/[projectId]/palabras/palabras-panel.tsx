@@ -272,7 +272,7 @@ function CompetitorsSection({
       description={`Quién sale en Google por las búsquedas principales del proyecto (orgánico y mapa), con DataForSEO. Lo que propone la búsqueda lo confirmas tú; los directorios salen marcados.${r && typeof r.searches === 'number' ? ` Última búsqueda: ${r.searches} búsquedas, ${String(r.costUsd ?? '?')} $.` : ''}`}
       actions={
         canEdit ? (
-          <Button size="sm" variant="outline" disabled={pending || running || !hasTopics} onClick={() => run(() => findCompetitorsAction(projectId), 'Buscando la competencia: tarda uno o dos minutos.')}>
+          <Button size="sm" variant="outline" disabled={pending || running} onClick={() => run(() => findCompetitorsAction(projectId), 'Buscando la competencia: tarda uno o dos minutos.')}>
             {running ? <Loader2 className="size-3.5 animate-spin" /> : <Search className="size-3.5" />}
             {running ? 'Buscando…' : 'Buscar competencia'}
           </Button>
@@ -280,9 +280,9 @@ function CompetitorsSection({
       }
     >
       {job?.status === 'fallido' && <p className="mb-3 text-sm text-destructive">{job.error?.slice(0, 240) ?? 'La búsqueda falló'}</p>}
-      {!hasTopics && <p className="mb-3 text-sm text-muted-foreground">Primero calcula el mapa de palabras: sus temas son las búsquedas de partida.</p>}
+      {!hasTopics && <p className="mb-3 text-sm text-muted-foreground">Sin mapa de palabras: se busca con los servicios de la ficha.</p>}
       {list.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Sin competidores todavía.</p>
+        <p className="text-sm text-muted-foreground">Sin competidores todavía.{canEdit ? ' Pulsa «Buscar competencia».' : ''}</p>
       ) : (
         <ul className="divide-y">
           {list.map((c) => {
