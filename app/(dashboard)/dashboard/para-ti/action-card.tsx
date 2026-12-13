@@ -7,7 +7,7 @@
 // o desde la decisión anterior, lo que pase después (anti «aprobar sin mirar»). Todo es texto: React lo escapa.
 import Link from 'next/link';
 import { useEffect, useId, useRef, useState } from 'react';
-import { AlertTriangle, ArrowRight, Check, CheckCheck, CircleHelp, Gauge, Info, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Check, CheckCheck, CircleHelp, Gauge, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/page';
 import { cn } from '@/lib/utils';
@@ -26,7 +26,7 @@ export type CardView = {
     problem: string;
     solution: string;
     impact: { text: string } | null;
-    confidence: { level: 'alta' | 'media' | 'baja'; missing?: string[] };
+    confidence: { level: 'alta' | 'media' | 'baja'; missing?: string[]; short?: string };
     severity: 'critico' | 'alta' | 'normal';
     context: string | null;
     explain: { why: string; steps: string[]; verify: string | null; evidence: string[] };
@@ -53,12 +53,13 @@ const CONF = {
   media: { label: 'Confianza media', tone: 'warning' as const },
   baja: { label: 'Confianza baja', tone: 'neutral' as const }
 };
+// Auditoría UX v2 (N1): REASONS es un valor de este archivo de cliente; el servidor (page.tsx) no lo usa, usa CARD_REASONS.
 
 /** Última decisión tomada en esta pestaña: el tiempo de la siguiente cuenta desde aquí si es más reciente. */
 let lastDecisionAt = 0;
 
 export function ActionCardItem({ c }: { c: CardView }) {
-  const { run, pending, msg } = useRun();
+  const { run, pending, msg, setMsg } = useRun();
   const ref = useRef<HTMLElement>(null);
   const seenAt = useRef<number>(0);
   const discardBtn = useRef<HTMLButtonElement>(null);
@@ -141,21 +142,18 @@ export function ActionCardItem({ c }: { c: CardView }) {
                 {level}
               </Badge>
             )}
-            {conf && <Badge tone={conf.tone}>{conf.label}</Badge>}
+            {conf && <Badge tone={conf.tone}>{k.confidence.short ?? conf.label}</Badge>}
           </div>
         )}
       </header>
 
-      <p className="mt-2 text-sm">
+      <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
         {k.impact ? <span className="font-semibold">{k.impact.text}</span> : <span className="text-muted-foreground">Impacto sin estimar</span>}
-        <span className="text-muted-foreground"> · {k.solution}</span>
+        <span className="inline-flex items-center gap-1 text-muted-foreground">
+          <ArrowRight className="size-3.5" aria-label="Crea:" />
+          {k.solution}
+        </span>
       </p>
-      {k.confidence.level === 'baja' && missing.length > 0 && (
-        <p className="mt-1 flex items-start gap-1.5 text-sm text-muted-foreground">
-          <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-          {missing[0]}
-        </p>
-      )}
 
       {mode === 'idle' ? (
         <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -291,9 +289,11 @@ export function ActionCardItem({ c }: { c: CardView }) {
               type="button"
               className="inline-flex items-center gap-1 text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
               disabled={pending}
-              onClick={() => {
-                setConfusaSent(true);
-                send('confusa', 'Gracias: se revisará la explicación');
+              onClick={async () => {
+                // Una sola confirmación, en línea y cuando el servidor responde bien (auditoría UX v2, N5).
+                const r = await decideCardAction({ sourceKey: c.sourceKey, itemId: c.itemId, decision: 'confusa', reason: null, note: null, msToDecide: null });
+                if (r.ok) setConfusaSent(true);
+                else setMsg({ type: 'error', text: r.error ?? 'No se pudo completar' });
               }}
             >
               <CircleHelp className="size-3.5" aria-hidden />

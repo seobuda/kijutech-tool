@@ -13,8 +13,9 @@ import { QuestionCard } from '../agentes/equipo/equipo-view';
 import { toQuestionRow } from '../agentes/equipo/rows';
 import { EmailDecisionCard, MessageDecisionCard, ToolDecisionCard } from './decision-cards';
 import { FlashScope } from '@/components/ui/flash';
+import { CARD_REASONS } from '@/lib/core/capabilities';
 import { CARD_SECTION_LIMIT, cardHistory, decidesTooFast, listCards, recentAutoActions, type CardEntry } from '@/lib/operaciones/cards';
-import { ActionCardItem, REASONS, type CardView } from './action-card';
+import { ActionCardItem, type CardView } from './action-card';
 
 const EVENT_LABEL: Record<string, string> = { aplicada: 'Aplicada', hecha_humano: 'A mano', descartada: 'Descartada', deshecha: 'Deshecha' };
 
@@ -180,7 +181,7 @@ export default async function ParaTiPage({ searchParams }: { searchParams: Promi
               {(criticalCards.length > 0 || urgentRows.length > 0) && (
                 <Section title={`Crítico hoy · ${criticalCards.length + urgentRows.length}`} description={criticalCards.length ? 'Nada sale a un cliente ni toca sus cuentas.' : undefined}>
                   {criticalCards.length > 0 && (
-                    <ul className="divide-y" data-testid="para-ti-criticas">
+                    <ul className={cn("-mx-5 -mt-5 divide-y", urgentRows.length === 0 && "-mb-5")} data-testid="para-ti-criticas">
                       {criticalCards.map((c) => (
                         <li key={c.key}>
                           <ActionCardItem c={toView(c)} />
@@ -197,27 +198,20 @@ export default async function ParaTiPage({ searchParams }: { searchParams: Promi
                   )}
                 </Section>
               )}
-              {(oneClickCards.length > 0 || (hiddenCards > 0 && judgeCards.length === 0)) && (
+              {oneClickCards.length > 0 && (
                 <Section title={`Un clic · ${oneClickCards.length}`} description="Nada sale a un cliente ni toca sus cuentas.">
-                  <ul className="divide-y" data-testid="para-ti-tarjetas">
+                  <ul className="-m-5 divide-y" data-testid="para-ti-tarjetas">
                     {oneClickCards.map((c) => (
                       <li key={c.key}>
                         <ActionCardItem c={toView(c)} />
                       </li>
                     ))}
                   </ul>
-                  {hiddenCards > 0 && (
-                    <p className="border-t px-5 py-3 text-sm">
-                      <Link href={qs({ area: dept, tipo: kind, todas: true })} className="text-brand underline-offset-2 hover:underline">
-                        Ver {hiddenCards} más
-                      </Link>
-                    </p>
-                  )}
                 </Section>
               )}
               {judgeCards.length > 0 && (
                 <Section title={`Decides tú · ${judgeCards.length}`}>
-                  <ul className="divide-y" data-testid="para-ti-criterio">
+                  <ul className="-m-5 divide-y" data-testid="para-ti-criterio">
                     {judgeCards.map((c) => (
                       <li key={c.key}>
                         <ActionCardItem c={toView(c)} />
@@ -225,6 +219,14 @@ export default async function ParaTiPage({ searchParams }: { searchParams: Promi
                     ))}
                   </ul>
                 </Section>
+              )}
+              {/* Fuera de las secciones (auditoría UX v2, N4): alcanzable aunque las visibles sean todas críticas o de criterio. */}
+              {hiddenCards > 0 && (
+                <p className="text-sm">
+                  <Link href={qs({ area: dept, tipo: kind, todas: true })} className="text-brand underline-offset-2 hover:underline">
+                    Ver {hiddenCards} tarjetas más
+                  </Link>
+                </p>
               )}
               {bandeja.length > 0 && (
                 <Section title={`Revisiones y bloqueos · ${bandeja.length}`} description="Decide aquí mismo: aceptar, devolver o responder.">
@@ -334,7 +336,7 @@ export default async function ParaTiPage({ searchParams }: { searchParams: Promi
                     <Badge tone={h.event === 'aplicada' || h.event === 'hecha_humano' ? 'success' : 'neutral'}>{EVENT_LABEL[h.event] ?? h.event}</Badge>
                     <span className="min-w-0 flex-1">{h.title}</span>
                     <span className="text-xs text-muted-foreground">
-                      {[h.clientName, h.actorName, h.reason ? REASONS.find((r) => r.key === h.reason)?.label : null, `hace ${waitLabel(h.at)}`].filter(Boolean).join(' · ')}
+                      {[h.clientName, h.actorName, h.reason && h.reason in CARD_REASONS ? CARD_REASONS[h.reason as keyof typeof CARD_REASONS] : null, `hace ${waitLabel(h.at)}`].filter(Boolean).join(' · ')}
                     </span>
                   </li>
                 ))}

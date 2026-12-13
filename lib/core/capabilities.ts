@@ -1124,7 +1124,8 @@ export type ActionCard = {
   solution: string;
   /** Lo que está en juego (antes del botón). `eur` solo sirve para ordenar. */
   impact: { text: string; eur?: number | null } | null;
-  confidence: { level: CardConfidence; missing?: string[] };
+  /** short: la confianza dicha en la insignia (p. ej. «Sin comprobar · 12 dic»), en vez de una frase en cada tarjeta. */
+  confidence: { level: CardConfidence; missing?: string[]; short?: string };
   /** Gravedad para ordenar la bandeja: lo crítico va a «Crítico hoy». */
   severity: 'critico' | 'alta' | 'normal';
   /** Cliente · cuenta o proyecto. */

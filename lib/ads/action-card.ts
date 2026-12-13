@@ -40,16 +40,19 @@ export function adsTaskCard(i: AdsCardInput): ActionCard {
   const conf = i.confidence === 'alta' || i.confidence === 'media' || i.confidence === 'baja' ? i.confidence : 'media';
   const missing: string[] = [];
   if (i.uncheckedSince) missing.push(`No se ha podido comprobar la cuenta desde el ${i.uncheckedSince.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', timeZone: 'Europe/Madrid' })}.`);
-  if (!i.listId) missing.push('El cliente no tiene lista de ClickUp habitual: elígela en Google Ads → Hoy.');
   if (conf !== 'alta' && !missing.length) missing.push('La evidencia es parcial: confírmalo en Google Ads antes de dar la tarea por buena.');
   // Auditoría UX (13 dic): la línea de solución es dato, sin coletilla; la garantía («no toca la cuenta») va una vez por
   // sección en la bandeja.
   return {
     taskType: ADS_TASK_TYPE,
     problem: i.title,
-    solution: ['Tarea en ClickUp', i.assigneeName, i.dueDate ? `vence ${day(i.dueDate)}` : null].filter(Boolean).join(' · '),
+    solution: ['Tarea en ClickUp', i.listId ? null : 'sin lista habitual', i.assigneeName, i.dueDate ? `vence ${day(i.dueDate)}` : null].filter(Boolean).join(' · '),
     impact: i.exposure !== null && i.exposure > 0 ? { text: `${money(i.exposure, i.currency)} al día en riesgo`, eur: i.exposure } : null,
-    confidence: { level: i.uncheckedSince ? 'baja' : conf, ...(missing.length ? { missing } : {}) },
+    confidence: {
+      level: i.uncheckedSince ? 'baja' : conf,
+      ...(missing.length ? { missing } : {}),
+      ...(i.uncheckedSince ? { short: `Sin comprobar · ${i.uncheckedSince.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', timeZone: 'Europe/Madrid' })}` } : {})
+    },
     severity: i.channel === 'interrupcion' || i.severity === 'alta' ? 'critico' : i.severity === 'media' ? 'alta' : 'normal',
     context: [i.clientName, i.accountName].filter(Boolean).join(' · ') || null,
     explain: {
@@ -58,7 +61,7 @@ export function adsTaskCard(i: AdsCardInput): ActionCard {
       verify: 'Se comprueba solo: el hallazgo se cierra cuando la siguiente lectura de la cuenta ya no lo detecta.',
       evidence: [...(i.failedMessage ? [`Último intento: ${i.failedMessage}`] : []), ...i.lines].slice(0, 6)
     },
-    applyLabel: !i.listId ? 'Elegir la lista en Hoy' : i.failedMessage ? 'Reintentar la tarea' : 'Crear la tarea',
+    applyLabel: !i.listId ? 'Elegir lista' : i.failedMessage ? 'Reintentar la tarea' : 'Crear la tarea',
     applyHref: i.listId ? null : '/dashboard/ads#tareas',
     href: `/dashboard/ads/hallazgos/${i.findingId}`
   };

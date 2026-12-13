@@ -74,6 +74,7 @@ describe('plantillas sin IA (D4)', () => {
   it('Ads: sin comprobar baja la confianza y lo dice; un intento fallido se reintenta', () => {
     const c = adsTaskCard({ ...ads, uncheckedSince: new Date('2026-12-10T10:00:00Z'), failedMessage: 'ClickUp no respondió' });
     expect(c.confidence.level).toBe('baja');
+    expect(c.confidence.short).toBe('Sin comprobar · 10 dic');
     expect(c.confidence.missing?.[0]).toMatch(/No se ha podido comprobar/);
     expect(c.applyLabel).toBe('Reintentar la tarea');
     expect(c.explain.evidence[0]).toMatch(/ClickUp no respondió/);
@@ -81,8 +82,9 @@ describe('plantillas sin IA (D4)', () => {
   it('Ads: sin lista de ClickUp, el botón lleva a Hoy y lo dice', () => {
     const c = adsTaskCard({ ...ads, listId: null });
     expect(c.applyHref).toBe('/dashboard/ads#tareas');
-    expect(c.applyLabel).toBe('Elegir la lista en Hoy');
-    expect(c.confidence.missing?.some((m) => /lista de ClickUp/.test(m))).toBe(true);
+    expect(c.applyLabel).toBe('Elegir lista');
+    // Es un dato conocido: a la vista en la línea de datos, no entre lo que no sabemos.
+    expect(c.solution).toMatch(/sin lista habitual/);
     expect(adsTaskCard(ads).applyHref).toBeNull();
   });
   it('Ads: sin gasto en riesgo no hay impacto inventado', () => {
