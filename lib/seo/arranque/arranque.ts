@@ -10,7 +10,7 @@ import 'server-only';
 // - Se completa cuando el diagnóstico está resuelto; el plan de servicio (D2) llegará después.
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clientAssets, clientCompetitors, clientConnections, projects, seoDemand, seoDossierFacts, seoLocalPlaces, seoRankKeywords, seoSetupRuns, seoTopics } from '@/lib/db/schema';
+import { clientAssets, clientCompetitors, clientConnections, projects, seoDemand, seoDossierFacts, seoLocalPlaces, seoMasterPlans, seoRankKeywords, seoSetupRuns, seoTopics } from '@/lib/db/schema';
 import { serpSource } from '@/lib/core/capabilities';
 import { enqueueJob } from '@/lib/core/jobs';
 import { gscPropertiesForProject } from '@/lib/core/gsc';
@@ -34,7 +34,7 @@ export async function gatherFacts(tenantId: string, projectId: string, skipped: 
   const [p] = await db.select({ clientId: projects.clientId, monthlyHours: projects.monthlyHours }).from(projects).where(and(eq(projects.id, projectId), eq(projects.tenantId, tenantId))).limit(1);
   if (!p) throw new SetupError('Proyecto no encontrado.');
   const cid = p.clientId;
-  const [web, props, crawl, facts, comps, demand, rank, topics, places, assets, conns, dfs, budget] = await Promise.all([
+  const [web, props, crawl, facts, comps, demand, rank, topics, places, assets, conns, dfs, budget, plans] = await Promise.all([
     projectWebUrl(tenantId, projectId),
     gscPropertiesForProject(tenantId, projectId).catch(() => []),
     latestProjectCrawl(projectId),
@@ -47,7 +47,9 @@ export async function gatherFacts(tenantId: string, projectId: string, skipped: 
     cid ? db.select({ kind: clientAssets.kind, access: clientAssets.access }).from(clientAssets).where(eq(clientAssets.clientId, cid)) : Promise.resolve([]),
     cid ? db.select({ kind: clientConnections.kind, status: clientConnections.status }).from(clientConnections).where(eq(clientConnections.clientId, cid)) : Promise.resolve([]),
     serpSource()?.isConnected(tenantId).catch(() => false) ?? Promise.resolve(false),
-    canSpend(projectId, 0.5).catch(() => ({ ok: true }))
+    canSpend(projectId, 0.5).catch(() => ({ ok: true })),
+    // Plan de servicio del Jefe SEO (13 dic 2026): antes se fijaba «ninguno» y la etapa «plan» nunca salía hecha.
+    db.select({ status: seoMasterPlans.status }).from(seoMasterPlans).where(and(eq(seoMasterPlans.projectId, projectId), eq(seoMasterPlans.tenantId, tenantId)))
   ]);
   // Search Console: una propiedad por web (la de dominio si hay), con la descarga del histórico terminada.
   const prop = [...props].sort((a, b) => Number(b.kind === 'dominio') - Number(a.kind === 'dominio'))[0] ?? null;
@@ -87,7 +89,7 @@ export async function gatherFacts(tenantId: string, projectId: string, skipped: 
     competidores: { confirmados: cnt('confirmado'), propuestos: cnt('propuesto') },
     volumenes: Number(demand[0]?.n ?? 0) + Number(rank[0]?.n ?? 0),
     temas: Number(topics[0]?.n ?? 0),
-    planMaestro: 'ninguno',
+    planMaestro: (plans as { status: string }[]).some((x) => ['sombra', 'propuesto', 'aprobado'].includes(x.status)) ? 'hecho' : 'ninguno',
     skipped
   };
 }

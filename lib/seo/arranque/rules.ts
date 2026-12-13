@@ -195,7 +195,7 @@ export function evaluate(f: Facts): StageRow[] {
   else set({ key: 'diagnostico', status: 'hecho', note: 'Prioridades calculadas con lo que hay.' });
   // Plan (fase D2)
   if (!ready('plan')) set(wait('plan'));
-  else set(f.planMaestro === 'hecho' ? { key: 'plan', status: 'hecho', note: 'Plan de servicio propuesto.' } : { key: 'plan', status: f.planMaestro === 'en_curso' ? 'en_curso' : 'pendiente', note: 'El plan de servicio del Jefe SEO llega en la fase D2 (en preparación).' });
+  else set(f.planMaestro === 'hecho' ? { key: 'plan', status: 'hecho', note: 'Plan de servicio propuesto.' } : { key: 'plan', status: f.planMaestro === 'en_curso' ? 'en_curso' : 'pendiente', note: 'Pide el plan en Plan → Plan de servicio.' });
   // Lo que sigue «en curso» pero ya agotó sus intentos pasa a esperar a una persona (que puede continuar sin la etapa).
   for (const [k, acts] of Object.entries(STAGE_ACTIONS) as [StageKey, string[]][]) {
     const r = res.get(k);

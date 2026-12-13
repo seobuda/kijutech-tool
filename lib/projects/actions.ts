@@ -59,7 +59,8 @@ export const createProject = validatedActionWithUser(
     const domain = await primaryDomainOf(user.tenantId, row.id);
     if (domain) await db.update(projects).set({ domain }).where(eq(projects.id, row.id));
 
-    redirect('/dashboard/projects');
+    // 13 dic 2026: un proyecto SEO nuevo entra en su Resumen («Empezar análisis» a la vista) en vez de volver a la lista.
+    redirect(data.service === 'seo' ? `/dashboard/projects/${row.id}` : '/dashboard/projects');
   },
   'edit'
 );
@@ -102,7 +103,8 @@ export const updateProject = validatedActionWithUser(
     const domain = await primaryDomainOf(user.tenantId, data.id);
     await db.update(projects).set({ domain }).where(eq(projects.id, data.id));
 
-    redirect('/dashboard/projects');
+    // 13 dic 2026: desde «Editar proyecto» (enlace dentro del proyecto SEO) se vuelve a su Resumen.
+    redirect(data.service === 'seo' ? `/dashboard/projects/${data.id}` : '/dashboard/projects');
   },
   'edit'
 );

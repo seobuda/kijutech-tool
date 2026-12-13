@@ -1,0 +1,132 @@
+// SEO · La metodología como columna vertebral del proyecto (docs/seo/DISENO-PANEL-METODOLOGIA-2026-12-13.md, 13 dic 2026).
+// Pedido de Enric: «al entrar a un proyecto SEO quiero ver el proceso». Siete fases del trabajo de agencia, calculadas
+// SIEMPRE con los datos actuales (los Facts del análisis inicial y tres recuentos), sin guardar un «hecho» que envejezca.
+// PURO: sin base de datos ni red; se prueba en tests/seo-metodologia.test.ts. «Ahora» son reglas, sin IA.
+import { blockers, CONN_LABEL, connections, type Facts } from '@/lib/seo/arranque/rules';
+
+export const PHASE_KEYS = ['negocio', 'competencia', 'palabras', 'web', 'datos', 'plan', 'contenido'] as const;
+export type PhaseKey = (typeof PHASE_KEYS)[number];
+
+export const PHASE_LABEL: Record<PhaseKey, string> = {
+  negocio: 'Negocio y sector',
+  competencia: 'Competencia',
+  palabras: 'Palabras clave',
+  web: 'Web',
+  datos: 'Datos y rendimiento',
+  plan: 'Plan de mejoras',
+  contenido: 'Estrategia de contenido'
+};
+
+/** Sección del proyecto donde se trabaja cada fase (rutas existentes; no se cambia ninguna dirección). */
+export const PHASE_SECTION: Record<PhaseKey, string> = {
+  negocio: 'expediente',
+  competencia: 'palabras',
+  palabras: 'palabras',
+  web: 'salud',
+  datos: 'vivo',
+  plan: 'servicio',
+  contenido: 'estrategia'
+};
+
+export type PhaseStatus = 'hecho' | 'te_toca' | 'en_curso' | 'pendiente' | 'sin_datos' | 'sin_web' | 'bloqueado';
+export const PHASE_DONE: PhaseStatus[] = ['hecho', 'sin_datos', 'sin_web'];
+
+export type PhaseExtras = {
+  /** Plan de servicio del Jefe SEO más avanzado que exista. */
+  plan: 'ninguno' | 'sombra' | 'propuesto' | 'aprobado';
+  /** Estrategia del trimestre (ciclos). */
+  cycle: 'ninguno' | 'propuesto' | 'activo';
+  /** Briefs preparados (borrador, listo o usado). */
+  briefs: number;
+  /** Hay posiciones medidas al menos una vez. */
+  positionsMeasured: boolean;
+};
+
+export type PhaseRow = { key: PhaseKey; status: PhaseStatus; note: string };
+
+export function evaluatePhases(f: Facts, x: PhaseExtras): PhaseRow[] {
+  const out: PhaseRow[] = [];
+  const row = (key: PhaseKey, status: PhaseStatus, note: string) => out.push({ key, status, note });
+  const pendingComps = f.competidores.propuestos;
+
+  // 1. Negocio y sector
+  if (f.negocio.confirmado) row('negocio', 'hecho', 'Servicios y zona confirmados');
+  else if (f.negocio.propuesto) row('negocio', 'te_toca', 'Confirma servicios y zona propuestos');
+  else row('negocio', f.web.url && f.crawl !== 'nunca' ? 'en_curso' : 'pendiente', f.web.url ? 'Propuesta desde la web en preparación' : 'Rellena servicios y zona en el Expediente');
+
+  // 2. Competencia
+  if (f.competidores.confirmados >= 3) row('competencia', 'hecho', `${f.competidores.confirmados} competidores confirmados`);
+  else if (pendingComps > 0) row('competencia', 'te_toca', `Confirma ${pendingComps} competidor${pendingComps === 1 ? '' : 'es'} propuesto${pendingComps === 1 ? '' : 's'}`);
+  else if (!f.dataforseo) row('competencia', 'bloqueado', 'Falta conectar DataForSEO');
+  else if (!f.negocio.confirmado) row('competencia', 'pendiente', 'Espera a confirmar el negocio');
+  else row('competencia', 'en_curso', `Buscando competencia (${f.competidores.confirmados} confirmados)`);
+
+  // 3. Palabras clave (sin historial de Search Console basta la demanda con volumen)
+  if (f.temas > 0 && f.volumenes > 0) row('palabras', 'hecho', `${f.temas} temas · ${f.volumenes} búsquedas con volumen`);
+  else if (f.volumenes > 0 && f.gsc !== 'con_datos') row('palabras', 'hecho', `${f.volumenes} búsquedas con volumen; sin mapa por falta de historial`);
+  else if (f.temas > 0 || f.volumenes > 0) row('palabras', 'en_curso', f.temas > 0 ? `${f.temas} temas; falta la demanda` : `${f.volumenes} búsquedas con volumen; falta el mapa`);
+  else row('palabras', 'pendiente', 'Sin mapa de temas ni demanda todavía');
+
+  // 4. Web
+  if (!f.web.url) row('web', 'sin_web', 'Proyecto sin web');
+  else if (f.crawl === 'reciente') row('web', 'hecho', 'Auditoría al día');
+  else if (f.crawl === 'antiguo') row('web', 'hecho', 'Auditoría de hace más de 30 días');
+  else if (f.crawl === 'en_curso') row('web', 'en_curso', 'Rastreando la web');
+  else if (f.crawl === 'error') row('web', 'bloqueado', 'El rastreo falló');
+  else row('web', 'pendiente', 'Web sin rastrear');
+
+  // 5. Datos y rendimiento
+  if (f.gsc === 'sin_asignar') row('datos', 'bloqueado', 'Falta Search Console');
+  else if (f.gsc === 'error') row('datos', 'bloqueado', 'Search Console sin permiso');
+  else if (f.gsc === 'sin_descargar') row('datos', 'en_curso', 'Descargando Search Console');
+  else if (f.gsc === 'propiedad_nueva' || f.gsc === 'poco_trafico') row('datos', 'sin_datos', f.gsc === 'propiedad_nueva' ? 'Search Console con poco historial' : 'Muy poco tráfico para analizar');
+  else if (!x.positionsMeasured) row('datos', 'en_curso', 'Search Console listo; faltan posiciones');
+  else row('datos', 'hecho', f.analytics ? 'Search Console, posiciones y Analytics' : 'Search Console y posiciones; sin Analytics');
+
+  // 6. Plan de mejoras (plan de servicio del Jefe SEO)
+  if (x.plan === 'aprobado') row('plan', 'hecho', 'Plan de servicio aprobado');
+  else if (x.plan === 'sombra' || x.plan === 'propuesto') row('plan', 'te_toca', 'Revisa el plan de servicio');
+  else row('plan', 'pendiente', 'Sin plan de servicio');
+
+  // 7. Estrategia de contenido
+  if (x.cycle === 'activo' && x.briefs > 0) row('contenido', 'hecho', `Estrategia activa · ${x.briefs} brief${x.briefs === 1 ? '' : 's'}`);
+  else if (x.cycle === 'propuesto') row('contenido', 'te_toca', 'Aprueba la estrategia del trimestre');
+  else if (x.cycle === 'activo') row('contenido', 'en_curso', 'Estrategia activa; sin briefs aún');
+  else row('contenido', 'pendiente', x.plan === 'aprobado' ? 'Sin estrategia del trimestre' : 'Espera al plan de servicio');
+
+  return out;
+}
+
+/** Fase actual: la primera sin terminar (0-based) o null si las siete están hechas. */
+export function phaseProgress(rows: PhaseRow[]): { done: number; total: number; current: PhaseRow | null; index: number | null } {
+  const i = rows.findIndex((r) => !PHASE_DONE.includes(r.status));
+  return { done: rows.filter((r) => PHASE_DONE.includes(r.status)).length, total: rows.length, current: i === -1 ? null : rows[i], index: i === -1 ? null : i };
+}
+
+export type NowLine = { key: string; text: string; tone: 'accion' | 'grave' | 'info'; href?: string; action?: 'empezar' };
+
+export type NowInput = {
+  facts: Facts;
+  phases: PhaseRow[];
+  /** Hay ejecución del análisis inicial (abierta o completada). */
+  started: boolean;
+  criticos: number;
+  mesPropuestas: number;
+  mesHoras: number;
+  base: string;
+};
+
+
+/**
+ * «Ahora»: hasta 3 líneas por prioridad (diseño §3.3). Cada una lleva enlace o botón; ninguna pasa de 14 palabras
+ * (presupuesto de la skill contenido-interfaz: lo comprueba la prueba).
+ */
+export function nowLines(i: NowInput): NowLine[] {
+  const out: NowLine[] = [];
+  if (!i.started) out.push({ key: 'empezar', text: 'Proyecto sin analizar', tone: 'accion', action: 'empezar' });
+  for (const b of blockers(connections(i.facts))) out.push({ key: `conn:${b.key}`, text: `Falta: ${CONN_LABEL[b.key]}`, tone: 'accion', href: `${i.base}/edit` }); // web, Search Console y horas se ponen en Editar proyecto
+  for (const p of i.phases.filter((r) => r.status === 'te_toca')) out.push({ key: `fase:${p.key}`, text: p.note, tone: 'accion', href: `${i.base}/${PHASE_SECTION[p.key]}` });
+  if (i.criticos > 0) out.push({ key: 'criticos', text: `${i.criticos} problema${i.criticos === 1 ? '' : 's'} grave${i.criticos === 1 ? '' : 's'} en la web`, tone: 'grave', href: `${i.base}/salud` });
+  if (i.mesPropuestas > 0) out.push({ key: 'mes', text: `${i.mesPropuestas} propuesta${i.mesPropuestas === 1 ? '' : 's'} este mes · ${String(Math.round(i.mesHoras * 10) / 10).replace('.', ',')} h`, tone: 'info', href: `${i.base}/plan` });
+  return out.length ? out.slice(0, 3) : [{ key: 'nada', text: 'Nada pendiente', tone: 'info' }];
+}

@@ -1,42 +1,61 @@
-// Proyecto → Resumen (UX del 27 nov 2026): una sola pantalla con lo que importa del proyecto SEO (qué es urgente, qué toca
-// este mes, cómo va en Google y en el mapa, qué vigila el sistema y qué ha funcionado). Cada bloque enlaza a su pestaña;
-// aquí no hay listas largas: resúmenes y como mucho 5 líneas.
+// Proyecto SEO → Resumen (rehecho el 13 dic 2026: docs/seo/DISENO-PANEL-METODOLOGIA-2026-12-13.md). Pregunta de la pantalla:
+// «¿cómo va este proyecto y qué hago ahora?». Orden: tira de 5 cifras → «Ahora» (punto focal, reglas sin IA) y la
+// metodología en 7 fases (siempre a la vista, también con el análisis completado) → una tarjeta por fase con datos y un
+// enlace. Un bloque que falla no tumba el resumen: dice «No se pudo cargar» en su sitio (no un estado vacío falso).
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { and, eq, inArray } from 'drizzle-orm';
-import { AlertTriangle, ArrowLeft, ArrowRight, CalendarCheck, Eye, LayoutDashboard, MapPin, Rocket, TrendingUp, Trophy } from 'lucide-react';
+import { ArrowLeft, ArrowRight, LayoutDashboard } from 'lucide-react';
 import { db } from '@/lib/db/drizzle';
 import { clients, findings, interventions, projects } from '@/lib/db/schema';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
-import { getSetupView } from '@/lib/seo/arranque/arranque';
-import { AnalisisInicial } from '../analisis-inicial';
-import { Badge, PageContainer, PageHeader } from '@/components/ui/page';
+import { PageContainer, PageHeader } from '@/components/ui/page';
 import { ProjectSeoNav } from '../seo-nav';
-import { SeverityBadge } from '@/components/ui/severity';
-import { projectReadiness } from '@/lib/seo/alta/alta';
+import { MetodologiaPanel } from '../metodologia-panel';
+import { FigureStrip, type Figure } from '../_ui/cifras';
+import { Ahora } from './ahora';
 import { listPlanItems, planSchedule } from '@/lib/seo/plan/plan';
 import { getPositionsView } from '@/lib/seo/posiciones/view';
 import { getLocalView } from '@/lib/seo/local/view';
 import { getGeogridView } from '@/lib/seo/local/geogrid-view';
-import { listMoneyPages } from '@/lib/seo/cambios/dinero';
-import { listChanges } from '@/lib/seo/cambios/registro';
-import { getVigilanciaView } from '@/lib/seo/vigilancia/view';
-import { SEO_KINDS } from '@/lib/seo/salud/kinds';
+import { getHeadlineFigures, getMethodologyView } from '@/lib/seo/metodologia/view';
+import { GSC_CLASS_LABEL } from '@/lib/seo/arranque/rules';
+import { nowLines, PHASE_LABEL, PHASE_SECTION, type PhaseKey, type PhaseStatus } from '@/lib/seo/metodologia/rules';
+import { cn } from '@/lib/utils';
 
-const KIND_TITLE = new Map(SEO_KINDS.map((k) => [k.kind, k.title]));
-const SEV_ORDER: Record<string, number> = { critico: 0, importante: 1, aviso: 2, info: 3 };
+const num = (n: number) => n.toLocaleString('es-ES');
+const day = (s: string) => new Date(`${s}T12:00:00Z`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+const STATUS_TEXT: Record<PhaseStatus, { text: string; cls: string }> = {
+  hecho: { text: 'hecho', cls: 'text-success' },
+  sin_datos: { text: 'sin datos suficientes', cls: 'text-muted-foreground' },
+  sin_web: { text: 'sin web', cls: 'text-muted-foreground' },
+  te_toca: { text: 'te toca', cls: 'text-warning-strong' },
+  en_curso: { text: 'en curso', cls: 'text-info' },
+  bloqueado: { text: 'bloqueado', cls: 'text-destructive' },
+  pendiente: { text: 'pendiente', cls: 'text-muted-foreground' }
+};
+const PLAN_TEXT = { ninguno: 'Sin plan de servicio', sombra: 'Plan en sombra, por revisar', propuesto: 'Plan propuesto, por revisar', aprobado: 'Plan de servicio aprobado' } as const;
+const CYCLE_TEXT = { ninguno: 'Sin estrategia del trimestre', propuesto: 'Estrategia propuesta, por aprobar', activo: 'Estrategia del trimestre activa' } as const;
+const GSC_STATE: Record<string, string> = { sin_asignar: 'sin Search Console', error: 'Search Console sin permiso', sin_descargar: 'descargando', propiedad_nueva: 'poco historial', poco_trafico: 'poco tráfico', con_datos: 'sin datos' };
 
-function Card({ title, icon: Icon, href, cta, children }: { title: string; icon: typeof Rocket; href: string; cta: string; children: React.ReactNode }) {
+function PhaseCard({ n, title, status, lines, href, cta }: { n?: number; title: string; status?: PhaseStatus; lines: React.ReactNode[]; href: string; cta: string }) {
   return (
     <section className="flex flex-col rounded-xl border bg-card p-4">
-      <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold">
-        <Icon className="size-4 text-muted-foreground" />
-        {title}
-      </h2>
-      <div className="flex-1 text-sm">{children}</div>
+      <div className="flex items-baseline justify-between gap-2">
+        <h3 className="text-sm font-semibold">
+          {n != null && <span className="tabular-nums text-muted-foreground">{n} </span>}
+          {title}
+        </h3>
+        {status && <span className={cn('text-xs', STATUS_TEXT[status].cls)}>{STATUS_TEXT[status].text}</span>}
+      </div>
+      <ul className="mt-2 flex-1 space-y-1 text-sm text-muted-foreground">
+        {lines.filter(Boolean).map((l, i) => (
+          <li key={i}>{l}</li>
+        ))}
+      </ul>
       <Link href={href} className="mt-3 inline-flex items-center gap-1 self-start text-sm text-primary hover:underline">
         {cta}
-        <ArrowRight className="size-3.5" />
+        <ArrowRight className="size-3.5" aria-hidden />
       </Link>
     </section>
   );
@@ -48,200 +67,146 @@ export default async function ResumenPage({ params }: { params: Promise<{ projec
   if (!/^[0-9a-f-]{36}$/i.test(projectId)) notFound();
   const [p] = await db.select({ id: projects.id, name: projects.name, clientName: clients.name }).from(projects).leftJoin(clients, eq(clients.id, projects.clientId)).where(and(eq(projects.id, projectId), eq(projects.tenantId, user.tenantId))).limit(1);
   if (!p) notFound();
-  // Un bloque que falla no tumba el resumen: se registra y la tarjeta dice «no disponible» (no un estado vacío falso).
   const failed = new Set<string>();
-  const safe = <T,>(x: Promise<T>, fallback: T, name = '') =>
+  const safe = <T,>(x: Promise<T>, fallback: T, name: string) =>
     x.catch((e) => {
       console.error(`[seo] resumen ${name}:`, e instanceof Error ? e.message : e);
-      if (name) failed.add(name);
+      failed.add(name);
       return fallback;
     });
-  const [ready, sched, pos, local, grid, money, changes, vig, ints, open, planItems] = await Promise.all([
-    safe(projectReadiness(user.tenantId, projectId), null),
-    safe(planSchedule(user.tenantId, projectId), null, 'plan'),
+  const [pos, figures, sched, planItems, open, ints, canEdit, isAdmin] = await Promise.all([
     safe(getPositionsView(user.tenantId, projectId), null, 'posiciones'),
-    safe(getLocalView(user.tenantId, projectId), null),
-    safe(getGeogridView(user.tenantId, projectId), null),
-    safe(listMoneyPages(user.tenantId, projectId), []),
-    safe(listChanges(user.tenantId, projectId), []),
-    safe(getVigilanciaView(user.tenantId, projectId), null),
-    safe(db.select({ domain: interventions.domain, status: interventions.status, outcome: interventions.outcome }).from(interventions).where(and(eq(interventions.projectId, projectId), eq(interventions.tenantId, user.tenantId), eq(interventions.domain, 'seo'), eq(interventions.status, 'hecha'))), [], 'resultados'),
-    safe(db.select({ kind: findings.kind, severity: findings.severity }).from(findings).where(and(eq(findings.projectId, projectId), eq(findings.tenantId, user.tenantId), eq(findings.status, 'abierto'), inArray(findings.severity, ['critico', 'importante']))), [], 'hallazgos'),
-    safe(listPlanItems(user.tenantId, projectId), [])
-  ]);
-  const [setup, canEdit, isAdmin] = await Promise.all([
-    getSetupView(user.tenantId, projectId).catch((e) => {
-      console.error('[seo] resumen: análisis inicial', e instanceof Error ? e.message : e);
-      return null;
-    }),
+    safe(getHeadlineFigures(user.tenantId, projectId), { gsc: null, leads: null }, 'cifras'),
+    safe(planSchedule(user.tenantId, projectId), null, 'plan'),
+    safe(listPlanItems(user.tenantId, projectId), [], 'plan'),
+    safe(db.select({ severity: findings.severity }).from(findings).where(and(eq(findings.projectId, projectId), eq(findings.tenantId, user.tenantId), eq(findings.status, 'abierto'), inArray(findings.severity, ['critico', 'importante']))), [], 'hallazgos'),
+    safe(db.select({ outcome: interventions.outcome }).from(interventions).where(and(eq(interventions.projectId, projectId), eq(interventions.tenantId, user.tenantId), eq(interventions.domain, 'seo'), eq(interventions.status, 'hecha'))), [], 'resultados'),
     checkPermission('edit').then((r) => r.ok),
     checkPermission('admin').then((r) => r.ok)
   ]);
+  const meth = await safe(getMethodologyView(user.tenantId, projectId, Boolean(pos?.lastCheck)), null, 'metodologia');
+  const isLocal = meth?.facts.isLocal ?? false;
+  const [local, grid] = isLocal ? await Promise.all([safe(getLocalView(user.tenantId, projectId), null, 'local'), safe(getGeogridView(user.tenantId, projectId), null, 'local')]) : [null, null];
+
   const base = `/dashboard/projects/${projectId}`;
-  // Urgente: tipos de hallazgo grave, agrupados.
-  const byKind = new Map<string, { n: number; sev: string }>();
-  for (const f of open) byKind.set(f.kind, { n: (byKind.get(f.kind)?.n ?? 0) + 1, sev: f.severity });
-  const urgent = [...byKind].sort((a, b) => SEV_ORDER[a[1].sev] - SEV_ORDER[b[1].sev] || b[1].n - a[1].n);
   const crit = open.filter((f) => f.severity === 'critico').length;
-  // Este mes.
+  const imp = open.length - crit;
   const monthIds = new Set((sched?.items ?? []).filter((i) => i.month === 0).map((i) => i.id));
   const thisMonth = planItems.filter((i) => i.status === 'pendiente' && monthIds.has(i.id));
-  // Resultados.
-  const done = ints;
+  const monthHours = Math.round(thisMonth.reduce((s, i) => s + Number(i.estHours), 0) * 10) / 10;
   const verdict = (i: (typeof ints)[number]) => ((i.outcome ?? {}) as { verdict?: string }).verdict;
-  const worked = done.filter((i) => verdict(i) === 'funciono').length;
-  const measured = done.filter((i) => verdict(i) && verdict(i) !== 'no_medible').length;
-  // Vigilancia.
-  const recentChanges = changes.filter((c) => Date.now() - new Date(c.detectedAt).getTime() < 7 * 86_400_000).length;
-  const moneyIssues = money.filter((m) => m.pending || (m.status != null && (m.status < 200 || m.status >= 300 || m.indexable === false))).length;
-  const lastGrid = grid?.runs[0];
+  const worked = ints.filter((i) => verdict(i) === 'funciono').length;
+  const measured = ints.filter((i) => verdict(i) && verdict(i) !== 'no_medible').length;
+  const f = meth?.facts;
+  const g = figures.gsc;
+  const gscState = failed.has('cifras') ? 'no se pudo cargar' : f ? GSC_STATE[f.gsc] : 'sin datos';
+
+  const strip: Figure[] = [
+    g ? { label: 'Clics', value: num(g.clicks), now: g.clicks, prev: g.prevClicks, href: `${base}/vivo` } : { label: 'Clics', value: null, state: gscState, href: `${base}/vivo` },
+    g ? { label: 'Impresiones', value: num(g.impressions), now: g.impressions, prev: g.prevImpressions, href: `${base}/vivo` } : { label: 'Impresiones', value: null, state: gscState, href: `${base}/vivo` },
+    figures.leads?.connected ? { label: 'Leads del mes', value: num(figures.leads.thisMonth), sub: `${num(figures.leads.prevMonth)} el mes anterior`, href: `${base}/vivo` } : { label: 'Leads del mes', value: null, state: failed.has('cifras') ? 'no se pudo cargar' : 'sin conectar' },
+    pos && pos.summary.tracked > 0 ? { label: 'Top 10', value: `${pos.summary.top10} de ${pos.summary.tracked}`, sub: `${pos.summary.top3} en el top 3`, href: `${base}/posiciones` } : { label: 'Top 10', value: null, state: failed.has('posiciones') ? 'no se pudo cargar' : 'sin medir', href: `${base}/posiciones` },
+    failed.has('hallazgos')
+      ? { label: 'Salud técnica', value: null, state: 'no se pudo cargar', href: `${base}/salud` }
+      : f && !f.web.url
+        ? { label: 'Salud técnica', value: null, state: 'sin web' }
+        : f && f.crawl === 'nunca'
+          ? { label: 'Salud técnica', value: null, state: 'sin rastrear', href: `${base}/salud` }
+          : { label: 'Salud técnica', value: `${crit} grave${crit === 1 ? '' : 's'}`, sub: `${imp} importante${imp === 1 ? '' : 's'}`, tone: crit > 0 ? 'grave' : null, href: `${base}/salud` }
+  ];
+
+  const lines = meth ? nowLines({ facts: meth.facts, phases: meth.phases, started: meth.started, criticos: crit, mesPropuestas: thisMonth.length, mesHoras: monthHours, base }) : [];
+  const phase = (k: PhaseKey) => meth?.phases.find((x) => x.key === k);
+  const share = pos?.share.find((s) => s.isClient)?.share;
   const snap = local?.client?.snap;
+  const lastGrid = grid?.runs[0];
 
   return (
     <PageContainer>
       <Link href="/dashboard/projects" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-3.5" />
+        <ArrowLeft className="size-3.5" aria-hidden />
         Proyectos
       </Link>
-      <PageHeader icon={LayoutDashboard} title={`Resumen · ${p.name}`} description={`${p.clientName ? `Cliente: ${p.clientName}. ` : ''}Lo importante del proyecto en una pantalla. Cada bloque lleva a su pestaña con el detalle.`} />
+      <PageHeader icon={LayoutDashboard} title={`Resumen · ${p.clientName ?? p.name}`} />
       <ProjectSeoNav projectId={projectId} active="resumen" />
-      {setup && (setup.run?.status !== 'completada' || setup.progress.needsPerson.length > 0) && <AnalisisInicial projectId={projectId} view={JSON.parse(JSON.stringify(setup))} canEdit={canEdit} isAdmin={isAdmin} />}
 
-      {ready && ready.done < ready.total && (
-        <Link href={`${base}/expediente`} className="flex flex-wrap items-center gap-3 rounded-xl border border-warning/40 bg-warning-soft px-4 py-3 text-sm hover:underline">
-          <Rocket className="size-4" />
-          <span>
-            <strong>Puesta en marcha: {ready.done} de {ready.total}.</strong> Falta: {ready.items.filter((x) => !x.ok).slice(0, 3).map((x) => x.label.toLowerCase()).join(', ')}
-            {ready.items.filter((x) => !x.ok).length > 3 ? '…' : ''}
-          </span>
-        </Link>
+      {g && (
+        <p className="text-xs text-muted-foreground">
+          Search Console hasta el {day(g.to)} · 28 días frente a los 28 anteriores
+        </p>
       )}
+      <FigureStrip figures={strip} />
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <Card title="Lo urgente" icon={AlertTriangle} href={`${base}/salud`} cta="Ver los problemas">
-          {failed.has('hallazgos') ? (
-            <p className="text-muted-foreground">No disponible ahora mismo.</p>
-          ) : urgent.length ? (
-            <>
-              <p className="mb-2">
-                {crit ? <SeverityBadge severity="critico" count={crit} /> : null} <SeverityBadge severity="importante" count={open.length - crit} />
-              </p>
-              <ul className="space-y-1 text-muted-foreground">
-                {urgent.slice(0, 5).map(([k, v]) => (
-                  <li key={k}>
-                    {KIND_TITLE.get(k) ?? k} {v.n > 1 ? <span className="text-xs">({v.n})</span> : null}
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : (
-            <p className="text-muted-foreground">Nada crítico ni importante abierto. 🎉</p>
-          )}
-        </Card>
-
-        <Card title="Este mes" icon={CalendarCheck} href={`${base}/plan`} cta="Abrir el plan">
-          {failed.has('plan') ? (
-            <p className="text-muted-foreground">No disponible ahora mismo.</p>
-          ) : thisMonth.length ? (
-            <>
-              <p className="mb-2 text-muted-foreground">
-                {thisMonth.length} propuesta{thisMonth.length === 1 ? '' : 's'} · {Math.round(thisMonth.reduce((s, i) => s + Number(i.estHours), 0) * 10) / 10} h
-              </p>
-              <ul className="space-y-1">
-                {thisMonth.slice(0, 4).map((i) => (
-                  <li key={i.id} className="truncate">
-                    {i.title}
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : (
-            <p className="text-muted-foreground">No hay propuestas pendientes para este mes.</p>
-          )}
-        </Card>
-
-        <Card title="En Google" icon={TrendingUp} href={`${base}/posiciones`} cta="Ver posiciones">
-          {failed.has('posiciones') ? (
-            <p className="text-muted-foreground">No disponible ahora mismo.</p>
-          ) : pos && pos.summary.tracked ? (
-            <ul className="space-y-1">
-              <li>
-                <strong>{pos.summary.top3}</strong> en el top 3 y <strong>{pos.summary.top10}</strong> en el top 10, de {pos.summary.tracked} búsquedas seguidas
-              </li>
-              {pos.summary.packs > 0 && (
-                <li>
-                  En el mapa en <strong>{pos.summary.inPack}</strong> de {pos.summary.packs}
-                </li>
-              )}
-              {pos.summary.aio > 0 && (
-                <li className="text-muted-foreground">
-                  Respuesta de IA en {pos.summary.aio} búsquedas; le cita en {pos.summary.aioCites}
-                </li>
-              )}
-            </ul>
-          ) : (
-            <p className="text-muted-foreground">Aún no hay posiciones medidas.</p>
-          )}
-        </Card>
-
-        <Card title="Local" icon={MapPin} href={`${base}/local`} cta="Ver la ficha y el mapa">
-          {snap ? (
-            <ul className="space-y-1">
-              <li>
-                {snap.rating != null ? (
-                  <>
-                    <strong>{snap.rating}★</strong> con {snap.votes ?? 0} reseñas
-                  </>
-                ) : (
-                  'Sin valoración'
-                )}
-              </li>
-              {lastGrid && (
-                <li>
-                  Mapa por zonas: puesto medio <strong>{lastGrid.avg ?? '—'}</strong>, top 3 en el {lastGrid.top3Pct} % de la zona
-                </li>
-              )}
-              {grid?.nextAt && !lastGrid && <li className="text-muted-foreground">Mapa por zonas programado.</li>}
-            </ul>
-          ) : (
-            <p className="text-muted-foreground">Ficha de Google sin confirmar.</p>
-          )}
-        </Card>
-
-        <Card title="Lo que vigila el sistema" icon={Eye} href={`${base}/salud?vista=vigilancia`} cta="Ver la vigilancia">
-          <ul className="space-y-1">
-            <li>
-              {money.length} página{money.length === 1 ? '' : 's'} importante{money.length === 1 ? '' : 's'} vigilada{money.length === 1 ? '' : 's'}
-              {moneyIssues ? (
-                <>
-                  {' '}
-                  · <span className="text-destructive">{moneyIssues} con problema</span>
-                </>
-              ) : (
-                ' · todas bien'
-              )}
-            </li>
-            <li className="text-muted-foreground">{recentChanges} cambio{recentChanges === 1 ? '' : 's'} en la web esta semana</li>
-            {vig && (
-              <li className="text-muted-foreground">
-                Gasto en datos: {vig.spend.spent.toFixed(2)} $ de {vig.spend.budget} $ este mes
-              </li>
-            )}
-          </ul>
-        </Card>
-
-        <Card title="Qué ha funcionado" icon={Trophy} href={`${base}/plan?vista=resultados`} cta="Ver resultados">
-          {failed.has('resultados') ? (
-            <p className="text-muted-foreground">No disponible ahora mismo.</p>
-          ) : done.length ? (
-            <p>
-              {done.length} encargo{done.length === 1 ? '' : 's'} hecho{done.length === 1 ? '' : 's'} · {measured} medido{measured === 1 ? '' : 's'} · <strong>{worked}</strong> funcionaron
-            </p>
-          ) : (
-            <p className="text-muted-foreground">Aún no hay encargos hechos. Se miden a las 4 semanas.</p>
-          )}
-        </Card>
+      <div className="grid gap-4 lg:grid-cols-2">
+        {meth ? (
+          <>
+            <Ahora projectId={projectId} lines={lines} canEdit={canEdit} />
+            <MetodologiaPanel projectId={projectId} phases={meth.phases} index={meth.progress.index} setup={JSON.parse(JSON.stringify(meth.setup))} canEdit={canEdit} isAdmin={isAdmin} />
+          </>
+        ) : (
+          <p className="rounded-xl border bg-card p-4 text-sm text-muted-foreground lg:col-span-2">No se pudo cargar la metodología. Recarga la página.</p>
+        )}
       </div>
+
+      {meth && f && (
+        <>
+          <h2 className="sr-only">Por fase</h2>
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <PhaseCard n={1} title={PHASE_LABEL.negocio} status={phase('negocio')?.status} lines={[phase('negocio')?.note]} href={`${base}/${PHASE_SECTION.negocio}`} cta="Expediente" />
+            <PhaseCard
+              n={2}
+              title={PHASE_LABEL.competencia}
+              status={phase('competencia')?.status}
+              lines={[`${f.competidores.confirmados} confirmados · ${f.competidores.propuestos} por revisar`, share != null ? `Cuota de visibilidad: ${Math.round(share)} %` : null]}
+              href={`${base}/${PHASE_SECTION.competencia}`}
+              cta="Palabras y temas"
+            />
+            <PhaseCard n={3} title={PHASE_LABEL.palabras} status={phase('palabras')?.status} lines={[`${num(f.temas)} temas · ${num(f.volumenes)} búsquedas con volumen`]} href={`${base}/${PHASE_SECTION.palabras}`} cta="Palabras y temas" />
+            <PhaseCard
+              n={4}
+              title={PHASE_LABEL.web}
+              status={phase('web')?.status}
+              lines={!f.web.url ? ['Proyecto sin web: añádela en Editar proyecto'] : [phase('web')?.note, failed.has('hallazgos') ? 'Hallazgos: no se pudo cargar' : `${crit} graves · ${imp} importantes`]}
+              href={f.web.url ? `${base}/${PHASE_SECTION.web}` : `${base}/edit`}
+              cta={f.web.url ? 'Salud técnica' : 'Editar proyecto'}
+            />
+            <PhaseCard
+              n={5}
+              title={PHASE_LABEL.datos}
+              status={phase('datos')?.status}
+              lines={[`Search Console: ${GSC_CLASS_LABEL[f.gsc].toLowerCase()}`, `Analytics: ${f.analytics ? 'conectado' : 'sin conectar'}`, pos ? `${pos.summary.tracked} búsquedas seguidas` : null]}
+              href={`${base}/${PHASE_SECTION.datos}`}
+              cta="Leads y visitas"
+            />
+            <PhaseCard
+              n={6}
+              title={PHASE_LABEL.plan}
+              status={phase('plan')?.status}
+              lines={[PLAN_TEXT[meth.extras.plan], failed.has('plan') ? 'Propuestas: no se pudo cargar' : `${thisMonth.length} propuesta${thisMonth.length === 1 ? '' : 's'} este mes · ${String(monthHours).replace('.', ',')} h`]}
+              href={`${base}/${PHASE_SECTION.plan}`}
+              cta="Plan de servicio"
+            />
+            <PhaseCard n={7} title={PHASE_LABEL.contenido} status={phase('contenido')?.status} lines={[CYCLE_TEXT[meth.extras.cycle], `${meth.extras.briefs} brief${meth.extras.briefs === 1 ? '' : 's'} preparado${meth.extras.briefs === 1 ? '' : 's'}`]} href={`${base}/${PHASE_SECTION.contenido}`} cta="Estrategia" />
+            <PhaseCard
+              title="Seguimiento"
+              lines={[failed.has('resultados') ? 'No se pudo cargar' : ints.length ? `${ints.length} encargos hechos · ${measured} medidos · ${worked} funcionaron` : 'Aún no hay encargos hechos; se miden a las 4 semanas']}
+              href={`${base}/plan?vista=resultados`}
+              cta="Resultados"
+            />
+            {isLocal && (
+              <PhaseCard
+                title="Local"
+                lines={[
+                  failed.has('local') ? 'No se pudo cargar' : snap ? (snap.rating != null ? `${String(snap.rating).replace('.', ',')} de 5 · ${snap.votes ?? 0} reseñas` : 'Sin valoración') : 'Ficha de Google sin confirmar',
+                  lastGrid ? `Mapa por zonas: puesto medio ${lastGrid.avg ?? '—'}` : null
+                ]}
+                href={`${base}/local`}
+                cta="Local"
+              />
+            )}
+          </div>
+        </>
+      )}
     </PageContainer>
   );
 }

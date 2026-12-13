@@ -1,11 +1,13 @@
-// Navegación SEO de un proyecto (plan de UX del SEO v2, fase 1, 27 nov 2026, aprobado por Enric): 6 pestañas (Resumen ·
-// Trabajo · Técnico · Búsquedas · Local · Resultados) con una segunda fila de secciones, el selector de proyecto (cambia
-// de cliente sin volver a la lista, manteniendo la sección) y el engranaje con el expediente y la puesta en marcha.
-// Registra la visita (fase 0: línea base del rediseño). Sustituye a las 10 pestañas en fila.
+// Navegación SEO de un proyecto. 13 dic 2026 (docs/seo/DISENO-PANEL-METODOLOGIA-2026-12-13.md): 6 pestañas por momento del
+// trabajo (Resumen · Análisis · Plan · Contenido · Local · Resultados) en vez de por tipo de dato; Análisis sigue el orden de
+// la metodología (Expediente → Palabras → Salud → Autoridad). Ninguna ruta cambia (hay enlaces desde lib/**). El engranaje
+// del Expediente desaparece (pasa a Análisis) y en su sitio va «Editar proyecto» (web, Search Console y horas), al que
+// antes no se llegaba desde dentro. Antes (27 nov): Resumen · Trabajo · Técnico · Búsquedas · Local · Resultados.
+// Registra la visita (logPageView) con las mismas claves de sección.
 import Link from 'next/link';
 import { unstable_cache } from 'next/cache';
 import { and, asc, eq, ne } from 'drizzle-orm';
-import { Activity, ClipboardList, LayoutDashboard, MapPin, Settings2, Stethoscope, TrendingUp } from 'lucide-react';
+import { Activity, ClipboardList, FileText, LayoutDashboard, MapPin, Pencil, Search } from 'lucide-react';
 import { db } from '@/lib/db/drizzle';
 import { clients, projects } from '@/lib/db/schema';
 import { getUserIfAllowed } from '@/lib/auth/permissions';
@@ -15,30 +17,31 @@ import { ProjectSwitcher } from './project-switcher';
 
 const GROUPS = [
   { key: 'resumen', label: 'Resumen', icon: LayoutDashboard },
-  { key: 'trabajo', label: 'Trabajo', icon: ClipboardList },
-  { key: 'tecnico', label: 'Técnico', icon: Stethoscope },
-  { key: 'busquedas', label: 'Búsquedas', icon: TrendingUp },
+  { key: 'analisis', label: 'Análisis', icon: Search },
+  { key: 'plan', label: 'Plan', icon: ClipboardList },
+  { key: 'contenido', label: 'Contenido', icon: FileText },
   { key: 'local', label: 'Local', icon: MapPin },
   { key: 'resultados', label: 'Resultados', icon: Activity }
 ] as const;
-type GroupKey = (typeof GROUPS)[number]['key'] | 'proyecto';
+type GroupKey = (typeof GROUPS)[number]['key'];
 
 /** Cada sección (una ruta del proyecto) y su grupo. El orden dentro del grupo es el de la segunda fila. */
-const SECTIONS = {
+export const SECTIONS = {
   resumen: { group: 'resumen', label: 'Resumen' },
-  servicio: { group: 'trabajo', label: 'Plan de servicio' },
-  estrategia: { group: 'trabajo', label: 'Estrategia' },
-  plan: { group: 'trabajo', label: 'Plan de mejora' },
-  briefs: { group: 'trabajo', label: 'Briefs y artículos' },
-  salud: { group: 'tecnico', label: 'Salud técnica' },
-  autoridad: { group: 'tecnico', label: 'Autoridad' },
-  posiciones: { group: 'busquedas', label: 'Posiciones' },
-  palabras: { group: 'busquedas', label: 'Palabras y temas' },
-  ia: { group: 'busquedas', label: 'Asistentes de IA' },
+  expediente: { group: 'analisis', label: 'Expediente' },
+  palabras: { group: 'analisis', label: 'Palabras y temas' },
+  salud: { group: 'analisis', label: 'Salud técnica' },
+  autoridad: { group: 'analisis', label: 'Autoridad' },
+  servicio: { group: 'plan', label: 'Plan de servicio' },
+  estrategia: { group: 'plan', label: 'Estrategia' },
+  plan: { group: 'plan', label: 'Plan de mejora' },
+  briefs: { group: 'contenido', label: 'Briefs y artículos' },
   local: { group: 'local', label: 'Local' },
   vivo: { group: 'resultados', label: 'Leads y visitas' },
-  expediente: { group: 'proyecto', label: 'Expediente y puesta en marcha' }
+  posiciones: { group: 'resultados', label: 'Posiciones' },
+  ia: { group: 'resultados', label: 'Asistentes de IA' }
 } as const satisfies Record<string, { group: GroupKey; label: string }>;
+export const SEO_GROUPS = GROUPS.map((g) => ({ key: g.key, label: g.label }));
 export type SeoSection = keyof typeof SECTIONS;
 
 /** Proyectos SEO de la cuenta para el selector, en caché 60 s por cuenta (no se consulta en cada pantalla). */
@@ -71,13 +74,9 @@ export async function ProjectSeoNav({ projectId, active }: { projectId: string; 
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <ProjectSwitcher current={current ? { id: current.id, name: current.clientName ?? current.name } : null} projects={list.map((p) => ({ id: p.id, name: p.clientName ?? p.name, detail: p.clientName ? p.name : null }))} section={active} />
-        <Link
-          href={`${base}/expediente`}
-          aria-current={active === 'expediente' ? 'page' : undefined}
-          className={cn('inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-sm', active === 'expediente' ? 'border-brand bg-brand-soft text-brand' : 'text-muted-foreground hover:bg-accent hover:text-foreground')}
-        >
-          <Settings2 className="size-4" aria-hidden />
-          Expediente y puesta en marcha
+        <Link href={`${base}/edit`} className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-sm text-muted-foreground hover:bg-accent hover:text-foreground">
+          <Pencil className="size-4" aria-hidden />
+          Editar proyecto
         </Link>
       </div>
       <nav aria-label="Secciones del proyecto" className="flex gap-1 overflow-x-auto overflow-y-hidden border-b">

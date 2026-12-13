@@ -1,0 +1,150 @@
+// SEO · Metodología como columna vertebral del proyecto (13 dic 2026, docs/seo/DISENO-PANEL-METODOLOGIA-2026-12-13.md):
+// las 7 fases con los datos de ahora, la fase actual, «Ahora» por prioridad (≤ 3 líneas, ≤ 14 palabras, siempre con
+// enlace o botón) y la navegación de 6 pestañas sin cambiar rutas. También el Resumen sin texto de relleno.
+import { readdirSync, readFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import type { Facts } from '@/lib/seo/arranque/rules';
+import { evaluatePhases, nowLines, PHASE_KEYS, phaseProgress, type PhaseExtras } from '@/lib/seo/metodologia/rules';
+
+const facts: Facts = {
+  web: { url: 'https://cliente.com' },
+  gsc: 'con_datos',
+  monthlyHours: 10,
+  analytics: true,
+  isLocal: false,
+  ficha: false,
+  accesoWeb: true,
+  dataforseo: true,
+  budgetOk: true,
+  wordpress: 'falta',
+  gohighlevel: 'falta',
+  crawl: 'reciente',
+  crawlError: null,
+  negocio: { propuesto: true, confirmado: true },
+  competidores: { confirmados: 4, propuestos: 0 },
+  volumenes: 20,
+  temas: 12,
+  planMaestro: 'ninguno',
+  skipped: []
+};
+const extras: PhaseExtras = { plan: 'aprobado', cycle: 'activo', briefs: 2, positionsMeasured: true };
+const st = (f: Facts, x: PhaseExtras = extras) => Object.fromEntries(evaluatePhases(f, x).map((r) => [r.key, r.status]));
+const base = '/dashboard/projects/p1';
+const now = (f: Facts, x: PhaseExtras = extras, more: Partial<{ started: boolean; criticos: number; mesPropuestas: number; mesHoras: number }> = {}) =>
+  nowLines({ facts: f, phases: evaluatePhases(f, x), started: true, criticos: 0, mesPropuestas: 0, mesHoras: 0, base, ...more });
+
+describe('metodología: siete fases', () => {
+  it('un proyecto completo tiene las 7 fases hechas y ninguna actual', () => {
+    const rows = evaluatePhases(facts, extras);
+    expect(rows.map((r) => r.key)).toEqual([...PHASE_KEYS]);
+    expect(rows.every((r) => r.status === 'hecho')).toBe(true);
+    expect(phaseProgress(rows)).toMatchObject({ done: 7, index: null, current: null });
+  });
+
+  it('proyecto recién creado: todo pendiente y la fase actual es la 1', () => {
+    const fresh: Facts = { ...facts, gsc: 'sin_asignar', crawl: 'nunca', negocio: { propuesto: false, confirmado: false }, competidores: { confirmados: 0, propuestos: 0 }, volumenes: 0, temas: 0 };
+    const x: PhaseExtras = { plan: 'ninguno', cycle: 'ninguno', briefs: 0, positionsMeasured: false };
+    const s = st(fresh, x);
+    expect(s).toMatchObject({ negocio: 'pendiente', palabras: 'pendiente', web: 'pendiente', datos: 'bloqueado', plan: 'pendiente', contenido: 'pendiente' });
+    expect(phaseProgress(evaluatePhases(fresh, x)).index).toBe(0);
+  });
+
+  it('«te toca» en lo que espera a una persona: negocio propuesto, competidores, plan en sombra, estrategia propuesta', () => {
+    expect(st({ ...facts, negocio: { propuesto: true, confirmado: false } }).negocio).toBe('te_toca');
+    expect(st({ ...facts, competidores: { confirmados: 1, propuestos: 4 } }).competencia).toBe('te_toca');
+    expect(st(facts, { ...extras, plan: 'sombra' }).plan).toBe('te_toca');
+    expect(st(facts, { ...extras, cycle: 'propuesto' }).contenido).toBe('te_toca');
+  });
+
+  it('sin web: la fase Web cuenta como resuelta («sin web») y no bloquea el avance', () => {
+    const rows = evaluatePhases({ ...facts, web: { url: null } }, extras);
+    expect(rows.find((r) => r.key === 'web')?.status).toBe('sin_web');
+    expect(phaseProgress(rows).index).toBeNull();
+  });
+
+  it('Search Console: bloqueado sin asignar, en curso descargando y «sin datos suficientes» con poco historial', () => {
+    expect(st({ ...facts, gsc: 'sin_asignar' }).datos).toBe('bloqueado');
+    expect(st({ ...facts, gsc: 'sin_descargar' }).datos).toBe('en_curso');
+    expect(st({ ...facts, gsc: 'propiedad_nueva' }).datos).toBe('sin_datos');
+    expect(st(facts, { ...extras, positionsMeasured: false }).datos).toBe('en_curso');
+  });
+
+  it('palabras: sin historial de Search Console basta la demanda con volumen', () => {
+    expect(st({ ...facts, gsc: 'propiedad_nueva', temas: 0, volumenes: 30 }).palabras).toBe('hecho');
+    expect(st({ ...facts, temas: 0, volumenes: 30 }).palabras).toBe('en_curso');
+  });
+
+  it('competencia sin DataForSEO y sin propuestos: bloqueada', () => {
+    expect(st({ ...facts, dataforseo: false, competidores: { confirmados: 0, propuestos: 0 } }).competencia).toBe('bloqueado');
+  });
+});
+
+describe('metodología: «Ahora»', () => {
+  it('sin analizar va primero, con botón (no enlace)', () => {
+    const l = now(facts, extras, { started: false });
+    expect(l[0]).toMatchObject({ key: 'empezar', action: 'empezar' });
+  });
+
+  it('orden: conexiones que bloquean → fases que te tocan → graves → propuestas del mes; como mucho 3', () => {
+    const f: Facts = { ...facts, gsc: 'sin_asignar', negocio: { propuesto: true, confirmado: false } };
+    const l = now(f, { ...extras, plan: 'sombra' }, { criticos: 2, mesPropuestas: 3, mesHoras: 6.5 });
+    expect(l.map((x) => x.key)).toEqual(['conn:search_console', 'fase:negocio', 'fase:plan']);
+    const l2 = now(facts, extras, { criticos: 2, mesPropuestas: 3, mesHoras: 6.5 });
+    expect(l2.map((x) => x.key)).toEqual(['criticos', 'mes']);
+    expect(l2[1].text).toBe('3 propuestas este mes · 6,5 h');
+  });
+
+  it('nada pendiente: una sola línea sin enlace', () => {
+    expect(now(facts)).toEqual([{ key: 'nada', text: 'Nada pendiente', tone: 'info' }]);
+  });
+
+  it('cada línea con enlace o botón y como mucho 14 palabras (presupuesto de contenido-interfaz)', () => {
+    const cases: Facts[] = [
+      { ...facts, web: { url: null }, gsc: 'error', monthlyHours: null },
+      { ...facts, negocio: { propuesto: true, confirmado: false }, competidores: { confirmados: 0, propuestos: 12 } }
+    ];
+    for (const f of cases)
+      for (const l of [...now(f, { ...extras, plan: 'propuesto', cycle: 'propuesto' }, { criticos: 120, mesPropuestas: 14, mesHoras: 33.25 }), ...now(f, extras, { started: false })]) {
+        expect(Boolean(l.href || l.action), l.key).toBe(true);
+        expect(l.text.split(/\s+/).length, l.text).toBeLessThanOrEqual(14);
+      }
+  });
+});
+
+const P = join('app', '(dashboard)', 'dashboard', 'projects', '[projectId]');
+
+describe('proyecto SEO: navegación y Resumen', () => {
+  const nav = readFileSync(join(P, 'seo-nav.tsx'), 'utf8');
+
+  it('6 pestañas; toda sección con página figura en la navegación; ningún grupo con más de 4 secciones', () => {
+    const groups = [...nav.matchAll(/\{ key: '([a-z]+)', label: '[^']+', icon: /g)].map((m) => m[1]);
+    expect(groups).toEqual(['resumen', 'analisis', 'plan', 'contenido', 'local', 'resultados']);
+    const sections = [...nav.matchAll(/^\s+([a-z]+): \{ group: '([a-z]+)'/gm)].map((m) => ({ key: m[1], group: m[2] }));
+    const folders = readdirSync(P, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && existsSync(join(P, d.name, 'page.tsx')) && !['seo', 'edit'].includes(d.name))
+      .map((d) => d.name);
+    for (const f of folders) expect(sections.map((s) => s.key), f).toContain(f);
+    for (const g of groups) expect(sections.filter((s) => s.group === g).length, g).toBeLessThanOrEqual(4);
+    expect(nav).toContain('/edit');
+  });
+
+  it('el Resumen: sin párrafo de cabecera, sin tamaños fijos, sin mayúsculas decorativas ni emojis; tira, «Ahora» y fases', () => {
+    const src = readFileSync(join(P, 'resumen', 'page.tsx'), 'utf8');
+    expect(src).not.toMatch(/description=/);
+    expect(src).not.toMatch(/text-\[/);
+    expect(src).not.toMatch(/uppercase/);
+    expect(src).not.toMatch(/\p{Extended_Pictographic}/u);
+    const order = ['<FigureStrip', '<Ahora', '<MetodologiaPanel', '<PhaseCard'].map((t) => src.indexOf(t));
+    expect(order.every((i) => i > 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+
+  it('el SEO no importa piezas de Ads ni de Web (barreras de arquitectura)', () => {
+    for (const f of [join(P, 'resumen', 'page.tsx'), join(P, 'resumen', 'ahora.tsx'), join(P, 'metodologia-panel.tsx'), join(P, '_ui', 'cifras.tsx'), 'lib/seo/metodologia/rules.ts', 'lib/seo/metodologia/view.ts']) {
+      const src = readFileSync(f, 'utf8');
+      expect(src, f).not.toMatch(/from '@\/lib\/(ads|web)\//);
+      expect(src, f).not.toMatch(/dashboard\/ads/);
+    }
+  });
+});
