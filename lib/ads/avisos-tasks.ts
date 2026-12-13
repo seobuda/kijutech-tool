@@ -196,6 +196,33 @@ export async function discardProposal(tenantId: string, id: string, who: Approve
 }
 
 /**
+ * Tarjeta de Acción · «Ya lo hice»: una persona lo arregló a mano. La propuesta queda «anotada» sin crear tarea y el
+ * hallazgo recibe la respuesta «hecho» (se comprueba solo en las próximas evaluaciones: si sigue, vuelve en 2 días).
+ * Nunca toca la cuenta de Google Ads. Quien llama ya comprobó el permiso.
+ */
+export async function markProposalDoneByHuman(tenantId: string, id: string, who: Approver, now: Date = new Date()): Promise<{ message: string }> {
+  const cur = await getProposal(tenantId, id);
+  if (!cur) throw new AdsDecisionError('Esa propuesta ya no existe.');
+  const name = (who.name || who.email || 'Alguien').slice(0, 120);
+  const claimed = await claimProposal(tenantId, id, [...OPEN_PROPOSAL], { userId: who.id, name, via: 'para_ti' });
+  if (!claimed) throw new AdsDecisionError(cur.status === 'creando' ? 'La tarea se está creando ahora mismo.' : 'Esta propuesta ya está decidida.');
+  let message = 'Anotado como hecho a mano.';
+  try {
+    message = (await respondToFinding(tenantId, { id: who.id, name, email: who.email }, claimed.findingId, 'hecho', {}, now)).message;
+  } catch (e) {
+    // El hallazgo ya se cerró por otra vía: la propuesta queda anotada igualmente. Otro fallo: vuelve a «fallida» (nunca
+    // se queda en «creando»), y se puede reintentar.
+    if (!(e instanceof AdsDecisionError)) {
+      await setProposal(tenantId, id, { status: 'fallida', message: 'No se pudo anotar como hecho: reinténtalo.' }).catch(() => undefined);
+      throw e;
+    }
+  }
+  await setProposal(tenantId, id, { status: 'anotada', message: `Hecho a mano por ${name}.` });
+  if (claimed.noticeKey) await telegramOutbound()?.closeNotice?.(tenantId, claimed.noticeKey, `✅ Hecho a mano por ${name}.`).catch(() => undefined);
+  return { message };
+}
+
+/**
  * A3 · quién pulsó un botón de respuesta de un aviso, como usuario de la herramienta con permiso de edición. El dueño, por
  * su usuario enlazado; una persona, por su miembro de ClickUp y su ficha. null = no puede responder en su nombre.
  */

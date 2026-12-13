@@ -1087,7 +1087,89 @@ export type ApprovalItem = {
   delegable?: boolean;
   /** Fase 2: tipo de entregable (lib/ai/quality) que el juez revisa antes de aprobar; si falta, no hay revisión previa. */
   deliverableType?: string;
+  /**
+   * Tarjeta de Acción (F1, 13 dic 2026; docs/PLAN-TARJETA-ACCION.md v2): la propuesta explicada para decidir de un vistazo.
+   * Se DERIVA al leer de la fuente (no se copia en ninguna tabla), así que no puede desincronizarse. Opcional: una fuente
+   * sin tarjeta sigue saliendo como hasta ahora.
+   */
+  card?: ActionCard;
 };
+
+// --- Tarjeta de Acción (F1, 13 dic 2026) ---------------------------------------------------------------------------
+// N0 lo hace la IA sola (solo interno o de preparación, D2) · N1 la IA lo deja preparado y una persona confirma con un clic
+// · N2 una persona decide con criterio (sin aprobación en bloque) · N3 solo aviso: lo resuelve una persona fuera.
+
+export type CardLevel = 'N0' | 'N1' | 'N2' | 'N3';
+export const CARD_LEVELS: readonly CardLevel[] = ['N0', 'N1', 'N2', 'N3'];
+export type CardConfidence = 'alta' | 'media' | 'baja';
+
+/** Motivos comunes de descarte: alimentan el aprendizaje y la utilidad de cada tipo de tarea. */
+export const CARD_REASONS = {
+  ya_hecho: 'Ya está hecho',
+  no_problema: 'No es un problema',
+  no_encaja: 'No encaja con este cliente',
+  dato_mal: 'El dato está mal',
+  ahora_no: 'Ahora no',
+  otro: 'Otro motivo'
+} as const;
+export type CardReason = keyof typeof CARD_REASONS;
+export const isCardReason = (v: unknown): v is CardReason => typeof v === 'string' && Object.prototype.hasOwnProperty.call(CARD_REASONS, v);
+
+export type ActionCard = {
+  /** Tipo de tarea de negocio (registerTaskType), p. ej. «ads.tarea». Fija el nivel y el techo. */
+  taskType: string;
+  /** El problema, en una línea. */
+  problem: string;
+  /** Lo que pasa al pulsar «Aplicar», en una línea. */
+  solution: string;
+  /** Lo que está en juego (antes del botón). `eur` solo sirve para ordenar. */
+  impact: { text: string; eur?: number | null } | null;
+  confidence: { level: CardConfidence; missing?: string[] };
+  /** Gravedad para ordenar la bandeja: lo crítico va a «Crítico hoy». */
+  severity: 'critico' | 'alta' | 'normal';
+  /** Cliente · cuenta o proyecto. */
+  context: string | null;
+  /** «Ver por qué» (plantilla por tipo rellenada con datos del caso, sin IA). */
+  explain: { why: string; steps: string[]; verify: string | null; evidence: string[] };
+  /** Texto del botón principal (p. ej. «Crear la tarea»). */
+  applyLabel: string;
+  /** Dónde se ve el caso entero. */
+  href: string | null;
+};
+
+/** Un tipo de tarea de negocio con su nivel inicial y su techo (el nivel efectivo vive en ops_settings, lo lee Operaciones). */
+export type TaskTypeDef = {
+  key: string;
+  label: string;
+  module: string;
+  /** Clave del departamento (agt_departments) para filtrar la bandeja. */
+  dept: string;
+  initial: CardLevel;
+  /** Nunca se baja de aquí hacia N0 (D1: Ads tiene techo N1; D2: lo que sale fuera no llega a N0). */
+  ceiling: CardLevel;
+  actionClass: ActionClass;
+};
+const GTT = globalThis as unknown as { __kijuTaskTypes?: Map<string, TaskTypeDef> };
+/** D2: N0 solo para clases internas o de preparación; lo que envía, gasta, publica o borra no puede llegar a N0. */
+export const N0_CLASSES: readonly ActionClass[] = ['leer', 'preparar', 'interno'];
+export function registerTaskType(t: TaskTypeDef): void {
+  if (!/^[a-z]+\.[a-z_]+$/.test(t.key)) throw new Error(`Clave de tipo de tarea no válida: ${t.key}`);
+  if (t.ceiling === 'N0' && !N0_CLASSES.includes(t.actionClass)) throw new Error(`El tipo ${t.key} (clase ${t.actionClass}) no puede tener techo N0`);
+  if (CARD_LEVELS.indexOf(t.initial) < CARD_LEVELS.indexOf(t.ceiling)) throw new Error(`El nivel inicial de ${t.key} está por debajo de su techo`);
+  (GTT.__kijuTaskTypes ??= new Map()).set(t.key, t);
+}
+export function taskTypes(): TaskTypeDef[] {
+  return [...(GTT.__kijuTaskTypes ?? new Map<string, TaskTypeDef>()).values()].sort((a, b) => a.key.localeCompare(b.key));
+}
+export function taskType(key: string): TaskTypeDef | null {
+  return GTT.__kijuTaskTypes?.get(key) ?? null;
+}
+/** Recorta un nivel por el techo del tipo y por su clase (pura). Un nivel «más autónomo» que el techo se sube al techo. */
+export function clampCardLevel(t: Pick<TaskTypeDef, 'ceiling' | 'actionClass'>, level: CardLevel): CardLevel {
+  let i = Math.max(CARD_LEVELS.indexOf(level), CARD_LEVELS.indexOf(t.ceiling));
+  if (i === 0 && !N0_CLASSES.includes(t.actionClass)) i = 1;
+  return CARD_LEVELS[i];
+}
 export type ApprovalDecision = {
   decision: 'aprobar' | 'rechazar';
   byName: string;
@@ -1097,6 +1179,10 @@ export type ApprovalDecision = {
   note?: string;
   /** Tanda 2: quién decidió, con su identificador (persona) o el plazo. Lo rellena el registro de aprobaciones. */
   decidedBy?: DecidedBy;
+  /** Tarjeta de Acción: motivo común del descarte (cada fuente lo traduce a sus propios motivos si los tiene). */
+  reason?: CardReason;
+  /** Tarjeta de Acción: usuario de la herramienta que decide desde el panel (null o ausente: Telegram o plazo). */
+  userId?: number | null;
 };
 export type ApprovalSource = {
   key: string;
@@ -1112,6 +1198,11 @@ export type ApprovalSource = {
   isPending(tenantId: string, itemId: string): Promise<boolean>;
   /** Decide en la cola de origen. `ok: false` (o una excepción) = la cola sigue pendiente (M5: la asignación pasa a error). */
   decide(tenantId: string, itemId: string, d: ApprovalDecision): Promise<{ ok: boolean; message: string }>;
+  /**
+   * Tarjeta de Acción: «Ya lo hice» (lo resolvió una persona a mano). Cierra el elemento sin ejecutar nada y, si la fuente
+   * puede, pide comprobarlo (p. ej. volver a auditar). Si falta, la tarjeta no ofrece el botón.
+   */
+  markDoneByHuman?(tenantId: string, itemId: string, who: { userId: number | null; name: string }): Promise<{ ok: boolean; message: string }>;
 };
 const GAP = globalThis as unknown as {
   __kijuApprovalSources?: Map<string, ApprovalSource>;

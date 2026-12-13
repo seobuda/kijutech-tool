@@ -296,6 +296,25 @@ export async function discardPlanItem(tenantId: string, projectId: string, itemI
   return true;
 }
 
+/**
+ * Tarjeta de Acción · «Ya lo hice»: una persona lo hizo a mano, sin encargo. Pasa de «pendiente» a «hecha» (reclamo
+ * atómico) y vuelve a pasar la auditoría del proyecto: lo arreglado se cierra solo y lo que siga mal volverá a proponerse.
+ */
+export async function markPlanItemDoneByHuman(tenantId: string, projectId: string, itemId: string, by: string): Promise<boolean> {
+  const r = await db
+    .update(seoPlanItems)
+    .set({ status: 'hecha', decidedBy: by.slice(0, 120), decidedAt: new Date(), rejectNote: 'Hecho a mano (sin encargo)', updatedAt: new Date() })
+    .where(and(eq(seoPlanItems.id, itemId), eq(seoPlanItems.projectId, projectId), eq(seoPlanItems.tenantId, tenantId), eq(seoPlanItems.status, 'pendiente')))
+    .returning({ id: seoPlanItems.id });
+  if (!r.length) return false;
+  try {
+    await startProjectAudit(tenantId, projectId);
+  } catch (e) {
+    console.error('[seo] auditoría tras «ya lo hice»:', e instanceof Error ? e.message : e);
+  }
+  return true;
+}
+
 /** Vuelve a proponer una descartada (sus hallazgos vuelven a contar en el siguiente plan). */
 export async function reopenPlanItem(tenantId: string, projectId: string, itemId: string): Promise<boolean> {
   const r = await db

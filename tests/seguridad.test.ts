@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { decideCardAction } from '@/lib/operaciones/card-actions';
 import { eq, like } from 'drizzle-orm';
 import { NextRequest } from 'next/server';
 import { db } from '@/lib/db/drizzle';
@@ -194,6 +195,8 @@ const form = (data: Record<string, string>) => {
 // Acciones que NO hacen nada si llegaran a ejecutarse (ids que no existen, entradas vacías): así
 // una regresión en un guard hace fallar la prueba sin tocar datos reales.
 const ACCIONES_ADMIN: [string, () => unknown][] = [
+  // Tarjeta de Acción (F1, 13 dic 2026): decidir una tarjeta de la bandeja es de administrador.
+  ['decideCardAction (Para ti: decidir una tarjeta)', () => decideCardAction({ sourceKey: 'ads.task', itemId: ZERO, decision: 'aplicar' })],
   ['createTemplateAction (Preguntas: añadir al banco)', () => createTemplateAction({ serviceKey: null, text: '', answerType: 'texto', target: 'memoria', askWhen: 'alta' })],
   ['updateTemplateAction (Preguntas: editar el banco)', () => updateTemplateAction(ZERO, { text: '', answerType: 'texto', target: 'memoria', askWhen: 'alta', active: true })],
   ['deleteTemplateAction (Preguntas: borrar del banco)', () => deleteTemplateAction(ZERO)],

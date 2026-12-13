@@ -1548,6 +1548,42 @@ export const opsSettings = pgTable(
   (table) => [unique('ops_settings_tenant_key_unique').on(table.tenantId, table.key)]
 );
 
+// Tarjeta de Acción (F1, 13 dic 2026; docs/PLAN-TARJETA-ACCION.md §4.2): eventos de SOLO AÑADIR de las tarjetas (aplicada,
+// hecha a mano, descartada con motivo, explicación confusa…). No guarda estado: lo abierto lo dice siempre la fuente. Sirve
+// para el historial, el tiempo hasta decidir, la utilidad de cada tipo de tarea y la escalera de confianza (F3).
+export const opsCardEvents = pgTable(
+  'ops_card_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    sourceKey: varchar('source_key', { length: 40 }).notNull(),
+    itemId: varchar('item_id', { length: 64 }).notNull(),
+    taskType: varchar('task_type', { length: 40 }).notNull(),
+    event: varchar('event', { length: 20 }).notNull(),
+    title: varchar('title', { length: 300 }),
+    clientName: varchar('client_name', { length: 255 }),
+    actorUserId: integer('actor_user_id').references(() => users.id, { onDelete: 'set null' }),
+    actorName: varchar('actor_name', { length: 120 }),
+    reason: varchar('reason', { length: 20 }),
+    note: text('note'),
+    msToDecide: integer('ms_to_decide'),
+    level: varchar('level', { length: 2 }),
+    message: text('message'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (table) => [
+    index('ops_card_events_type_idx').on(table.tenantId, table.taskType, table.createdAt),
+    index('ops_card_events_item_idx').on(table.tenantId, table.sourceKey, table.itemId),
+    index('ops_card_events_recent_idx').on(table.tenantId, table.createdAt),
+    check('ops_card_events_event_check', sql`${table.event} IN ('aplicada', 'hecha_humano', 'descartada', 'deshecha', 'explicacion_confusa', 'fallo')`),
+    check('ops_card_events_reason_check', sql`${table.reason} IS NULL OR ${table.reason} IN ('ya_hecho', 'no_problema', 'no_encaja', 'dato_mal', 'ahora_no', 'otro')`),
+    check('ops_card_events_level_check', sql`${table.level} IS NULL OR ${table.level} IN ('N0', 'N1', 'N2', 'N3')`),
+  ]
+);
+export type OpsCardEvent = typeof opsCardEvents.$inferSelect;
+
 export type OpsNote = typeof opsNotes.$inferSelect;
 export type OpsNoteAudio = typeof opsNoteAudios.$inferSelect;
 

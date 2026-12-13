@@ -771,6 +771,13 @@
       "when": 1800020000000,
       "tag": "0111_seguridad_webhook_bots_departamento",
       "breakpoints": true
+    },
+    {
+      "idx": 112,
+      "version": "7",
+      "when": 1800030000000,
+      "tag": "0112_tarjeta_accion_eventos",
+      "breakpoints": true
     }
   ]
 }
