@@ -1630,6 +1630,18 @@ const OPS_AGENCIA: ProcessStep[] = [
     live: 'agencia',
   },
   {
+    id: 'ops-tarjeta-accion',
+    lane: 'Tarjeta de Acción',
+    name: 'Tarjetas en Para ti (informar → ejecutar con permiso)',
+    description: 'Cada propuesta llega como tarjeta: problema, impacto, lo que hará «Aplicar», «Ya lo hice», «Descartar» con motivo y «Ver por qué» plegado. Para ti la ordena en Crítico hoy · Un clic · Hecho por la IA · Historial. Hoy: tareas de Google Ads y plan de mejora SEO.',
+    status: 'built',
+    file: 'lib/operaciones/cards.ts',
+    when: 'Al abrir Para ti (se lee de cada cola al momento) y al pulsar un botón de la tarjeta.',
+    ai: 'Nada: la explicación es una plantilla por tipo rellenada con los datos del caso.',
+    code: 'La tarjeta se deriva de la cola de origen, que sigue siendo la verdad (sin copia). Nivel por tipo N0-N3 recortado por su techo y su clase: Ads como mucho N1 (la IA nunca toca la cuenta) y nada que envíe, gaste, publique o borre llega a N0. Descartar exige motivo; cada decisión queda como evento con el tiempo hasta decidir, y si alguien decide en menos de 3 s de mediana, Para ti lo avisa.',
+    tables: ['ops_card_events', 'ops_settings', 'ops_agent_actions'],
+  },
+  {
     id: 'ops-aprob-plazo',
     lane: 'Aprobadores delegados',
     name: 'Plazo vencido',

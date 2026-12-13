@@ -53,6 +53,8 @@ export type ParaTiEntry = {
   href: string | null;
   /** Agencia, fase 1: delegado a otra persona y en plazo (solo con «Agencia: aprobadores delegados» encendida). */
   delegated?: { to: string; dueAt: Date | null };
+  /** Cuántas decisiones lleva dentro (el resumen del plan SEO de un proyecto = una por propuesta). Por defecto, 1. */
+  weight?: number;
 };
 
 export type ParaTi = {
@@ -145,7 +147,7 @@ export async function getParaTi(tenantId: string): Promise<ParaTi> {
   }
   for (const k of kb) push({ key: `k-${k.id}`, kind: 'base', title: k.title, detail: null, clientName: null, since: k.createdAt, href: `/dashboard/conocimiento/${k.id}` });
   for (const s of suggestions) push({ key: `s-${s.id}`, kind: 'estratega', title: s.title, detail: null, clientName: s.client, since: s.createdAt, href: `/dashboard/clientes/${s.clientId}?tab=estrategia` });
-  for (const p of seoPlans) push({ key: `p-${p.projectId}`, kind: 'seo', title: `${Number(p.n)} propuesta(s) para ${p.project}`, detail: `${Number(p.hours).toLocaleString('es-ES', { maximumFractionDigits: 1 })} h estimadas`, clientName: p.client, since: new Date(p.since), href: `/dashboard/projects/${p.projectId}/plan` });
+  for (const p of seoPlans) push({ key: `p-${p.projectId}`, kind: 'seo', title: `${Number(p.n)} propuesta(s) para ${p.project}`, detail: `${Number(p.hours).toLocaleString('es-ES', { maximumFractionDigits: 1 })} h estimadas`, clientName: p.client, since: new Date(p.since), href: `/dashboard/projects/${p.projectId}/plan`, weight: Number(p.n) });
   for (const e of seoEvents) {
     if (Number(e.drop) > 0) push({ key: `se-${e.projectId}-caida`, kind: 'seo', title: `Caída de visitas en ${e.project}`, detail: 'Diagnóstico por capas en Salud', clientName: e.client, since: new Date(e.since), href: `/dashboard/projects/${e.projectId}/salud`, urgent: true });
     if (Number(e.crit) > 0) push({ key: `se-${e.projectId}-critico`, kind: 'seo', title: `${Number(e.crit)} problema(s) crítico(s) en ${e.project}`, detail: 'Mira el Resumen del proyecto', clientName: e.client, since: new Date(e.since), href: `/dashboard/projects/${e.projectId}/resumen`, urgent: true });

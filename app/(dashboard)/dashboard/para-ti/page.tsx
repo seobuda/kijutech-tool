@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowRight, CheckCircle2, Inbox, Lock } from 'lucide-react';
+import { ArrowRight, Bot, CheckCircle2, History, Inbox, Lock, Timer } from 'lucide-react';
 import { requirePagePermission } from '@/lib/auth/permissions';
 import { AutoRefresh } from '@/components/ui/auto-refresh';
 import { Badge, EmptyState, PageContainer, PageHeader, Section } from '@/components/ui/page';
@@ -13,6 +13,14 @@ import { QuestionCard } from '../agentes/equipo/equipo-view';
 import { toQuestionRow } from '../agentes/equipo/rows';
 import { EmailDecisionCard, MessageDecisionCard, ToolDecisionCard } from './decision-cards';
 import { FlashScope } from '@/components/ui/flash';
+import { CARD_REASONS } from '@/lib/core/capabilities';
+import { CARD_SECTION_LIMIT, cardHistory, decidesTooFast, listCards, recentAutoActions, type CardEntry } from '@/lib/operaciones/cards';
+import { ActionCardItem, type CardView } from './action-card';
+
+const EVENT_LABEL: Record<string, string> = { aplicada: 'Aplicada', hecha_humano: 'A mano', descartada: 'Descartada', deshecha: 'Deshecha' };
+
+/** Tipo de Para ti de cada fuente con tarjeta (para el filtro por tipo). */
+const CARD_KIND: Record<string, KindKey> = { 'ads.task': 'adsTareas', 'seo.plan': 'seo' };
 
 export const dynamic = 'force-dynamic';
 
@@ -22,15 +30,57 @@ export const dynamic = 'force-dynamic';
 // los botones de Mi bandeja), correos (la respuesta que propone el agente) y propuestas de los agentes, que solo decide
 // quien lleva las operaciones (el resto de administradores los ve para estar al tanto), y las dudas del equipo, que
 // decide cualquier administrador. Lo demás enlaza a su elemento concreto.
-export default async function ParaTiPage({ searchParams }: { searchParams: Promise<{ area?: string; tipo?: string }> }) {
+// Tarjeta de Acción (F1, 13 dic 2026; D3 aprobada por Enric): Para ti es la bandeja. Arriba «Crítico hoy» (tarjetas
+// críticas y lo urgente), después «Un clic» (tarjetas: problema, impacto, lo que hará Aplicar, Ya lo hice, Descartar con
+// motivo y «Ver por qué» plegado), lo que se decide aquí con sus propios botones, «Lo demás», y plegados «Hecho por la IA»
+// e «Historial». Las propuestas con tarjeta (tareas de Ads, plan SEO) dejan de salir como filas.
+export default async function ParaTiPage({ searchParams }: { searchParams: Promise<{ area?: string; tipo?: string; todas?: string }> }) {
   const user = await requirePagePermission('admin');
   const sp = await searchParams;
-  const [data, owner] = await Promise.all([getParaTi(user.tenantId), isInboxOwner(user)]);
+  const [data, owner, allCards, history, autoActions, tooFast] = await Promise.all([
+    getParaTi(user.tenantId),
+    isInboxOwner(user),
+    listCards(user.tenantId),
+    cardHistory(user.tenantId),
+    recentAutoActions(user.tenantId),
+    decidesTooFast(user.tenantId, user.id)
+  ]);
   const decisions = await getParaTiDecisions(user.tenantId, data.emails);
   const dept = data.depts.some((d) => d.key === sp.area) ? (sp.area as DeptKey) : null;
   const kind = sp.tipo && sp.tipo in KINDS ? (sp.tipo as KindKey) : null;
 
-  const inDept = filterEntries(data.entries, { dept });
+  // Las filas que ahora son tarjetas: cada propuesta de tarea de Ads y el resumen por proyecto del plan SEO.
+  const covered = new Set<string>();
+  for (const c of allCards) {
+    if (c.sourceKey === 'ads.task') covered.add(`adst-${c.itemId}`);
+    // href del plan: /dashboard/projects/<id>/plan → la fila resumen «p-<id>».
+    const pid = c.sourceKey === 'seo.plan' ? /^\/dashboard\/projects\/([^/]+)\/plan$/.exec(c.card.href ?? '')?.[1] : null;
+    if (pid) covered.add(`p-${pid}`);
+  }
+  const entries = data.entries.filter((e) => !covered.has(e.key));
+  const cardsIn = (d: DeptKey | null, k: KindKey | null) => allCards.filter((c) => (!d || c.dept === d) && (!k || CARD_KIND[c.sourceKey] === k));
+  const cards = cardsIn(dept, kind);
+  const showAll = sp.todas === '1';
+  const visibleCards = showAll ? cards : cards.slice(0, CARD_SECTION_LIMIT);
+  const hiddenCards = cards.length - visibleCards.length;
+  const ownerOf = new Map<string, string>();
+  for (const e of data.entries) if (e.delegated) ownerOf.set(e.key, e.delegated.to);
+  const toView = (c: CardEntry): CardView => ({
+    key: c.key,
+    sourceKey: c.sourceKey,
+    itemId: c.itemId,
+    level: c.level,
+    canMarkDone: c.canMarkDone,
+    wait: waitLabel(c.since),
+    delegatedTo: c.sourceKey === 'ads.task' ? (ownerOf.get(`adst-${c.itemId}`) ?? null) : null,
+    card: c.card
+  });
+  const criticalCards = visibleCards.filter((c) => c.card.severity === 'critico');
+  // «Un clic» solo lleva lo que es de un clic (N0/N1); lo que pide criterio (N2) o es solo aviso (N3) va en su propia sección.
+  const oneClickCards = visibleCards.filter((c) => c.card.severity !== 'critico' && (c.level === 'N0' || c.level === 'N1'));
+  const judgeCards = visibleCards.filter((c) => c.card.severity !== 'critico' && c.level !== 'N0' && c.level !== 'N1');
+
+  const inDept = filterEntries(entries, { dept });
   const shown = filterEntries(inDept, { kind });
   // Lo que se decide aquí mismo, respetando los filtros. Revisiones, bloqueos, correos y propuestas de los agentes, solo el
   // dueño; el resto de administradores los ve en la lista, sin botones. Las dudas del equipo, cualquier administrador.
@@ -50,30 +100,42 @@ export default async function ParaTiPage({ searchParams }: { searchParams: Promi
     ...questionCards.map((q) => decisionKey.question(q.id)),
     ...messageCards.map((m) => decisionKey.message(m.id))
   ]);
-  const rest = shown.filter((e) => !decideKeys.has(e.key));
+  const restAll = shown.filter((e) => !decideKeys.has(e.key));
+  // Lo urgente que se resuelve en otra pantalla sube a «Crítico hoy», junto a las tarjetas críticas.
+  const urgentRows = restAll.filter((e) => e.urgent);
+  const rest = restAll.filter((e) => !e.urgent);
+  const total = entries.length + allCards.length;
   const ownerOnlyCount = owner ? 0 : shown.filter((e) => KINDS[e.kind].ownerOnly).length;
 
-  const qs = (p: { area?: string | null; tipo?: string | null }) => {
+  const qs = (p: { area?: string | null; tipo?: string | null; todas?: boolean }) => {
     const q = new URLSearchParams();
     if (p.area) q.set('area', p.area);
     if (p.tipo) q.set('tipo', p.tipo);
+    if (p.todas) q.set('todas', '1');
     const s = q.toString();
     return `/dashboard/para-ti${s ? `?${s}` : ''}`;
   };
-  const countIn = (d: DeptKey | null) => filterEntries(data.entries, { dept: d }).length;
-  const kindCounts = KIND_ORDER.map((k) => ({ k, n: inDept.filter((e) => e.kind === k).length })).filter((x) => x.n > 0);
+  const countIn = (d: DeptKey | null) => filterEntries(entries, { dept: d }).length + cardsIn(d, null).length;
+  const kindCounts = KIND_ORDER.map((k) => ({ k, n: inDept.filter((e) => e.kind === k).length + cardsIn(dept, k).length })).filter((x) => x.n > 0);
+  const nothingShown = shown.length === 0 && cards.length === 0;
 
   return (
     <FlashScope>
     <PageContainer className="space-y-5">
       <PageHeader
         icon={Inbox}
-        title={data.entries.length ? `Para ti · ${data.entries.length}` : 'Para ti'}
-        description="Todo lo que espera una decisión, en un solo sitio: lo urgente primero y, dentro, lo que más espera. Al resolverlo, desaparece de aquí."
+        title={total ? `Para ti · ${total}` : 'Para ti'}
         actions={<AutoRefresh className="text-sm" />}
       />
 
-      {data.entries.length === 0 ? (
+      {tooFast && (
+        <p className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning-soft px-3 py-2 text-sm text-warning-strong" role="status">
+          <Timer className="mt-0.5 size-4 shrink-0" aria-hidden />
+          Tus últimas decisiones han durado menos de 3 segundos. Abre «Ver por qué» antes de aplicar.
+        </p>
+      )}
+
+      {total === 0 ? (
         <EmptyState
           icon={CheckCircle2}
           title="Nada espera tu decisión"
@@ -107,7 +169,7 @@ export default async function ParaTiPage({ searchParams }: { searchParams: Promi
             </p>
           )}
 
-          {shown.length === 0 ? (
+          {nothingShown ? (
             <EmptyState
               icon={CheckCircle2}
               title="Nada en este filtro"
@@ -116,6 +178,56 @@ export default async function ParaTiPage({ searchParams }: { searchParams: Promi
             />
           ) : (
             <>
+              {(criticalCards.length > 0 || urgentRows.length > 0) && (
+                <Section title={`Crítico hoy · ${criticalCards.length + urgentRows.length}`} description={criticalCards.length ? 'Nada sale a un cliente ni toca sus cuentas.' : undefined}>
+                  {criticalCards.length > 0 && (
+                    <ul className={cn("-mx-5 -mt-5 divide-y", urgentRows.length === 0 && "-mb-5")} data-testid="para-ti-criticas">
+                      {criticalCards.map((c) => (
+                        <li key={c.key}>
+                          <ActionCardItem c={toView(c)} />
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {urgentRows.length > 0 && (
+                    <ul className={cn('divide-y', criticalCards.length > 0 && 'border-t')} data-testid="para-ti-urgente">
+                      {urgentRows.map((e) => (
+                        <EntryRow key={e.key} e={e} owner={owner} />
+                      ))}
+                    </ul>
+                  )}
+                </Section>
+              )}
+              {oneClickCards.length > 0 && (
+                <Section title={`Un clic · ${oneClickCards.length}`} description="Nada sale a un cliente ni toca sus cuentas.">
+                  <ul className="-m-5 divide-y" data-testid="para-ti-tarjetas">
+                    {oneClickCards.map((c) => (
+                      <li key={c.key}>
+                        <ActionCardItem c={toView(c)} />
+                      </li>
+                    ))}
+                  </ul>
+                </Section>
+              )}
+              {judgeCards.length > 0 && (
+                <Section title={`Decides tú · ${judgeCards.length}`}>
+                  <ul className="-m-5 divide-y" data-testid="para-ti-criterio">
+                    {judgeCards.map((c) => (
+                      <li key={c.key}>
+                        <ActionCardItem c={toView(c)} />
+                      </li>
+                    ))}
+                  </ul>
+                </Section>
+              )}
+              {/* Fuera de las secciones (auditoría UX v2, N4): alcanzable aunque las visibles sean todas críticas o de criterio. */}
+              {hiddenCards > 0 && (
+                <p className="text-sm">
+                  <Link href={qs({ area: dept, tipo: kind, todas: true })} className="text-brand underline-offset-2 hover:underline">
+                    Ver {hiddenCards} tarjetas más
+                  </Link>
+                </p>
+              )}
               {bandeja.length > 0 && (
                 <Section title={`Revisiones y bloqueos · ${bandeja.length}`} description="Decide aquí mismo: aceptar, devolver o responder.">
                   <div className="p-4">
@@ -173,7 +285,7 @@ export default async function ParaTiPage({ searchParams }: { searchParams: Promi
                 </Section>
               )}
               {rest.length > 0 && (
-                <Section title={decideKeys.size ? `Lo demás · ${rest.length}` : undefined}>
+                <Section title={decideKeys.size || cards.length || urgentRows.length ? `Lo demás · ${rest.length}` : undefined}>
                   <ul className="divide-y" data-testid="para-ti-lista">
                     {rest.map((e) => (
                       <EntryRow key={e.key} e={e} owner={owner} />
@@ -184,6 +296,54 @@ export default async function ParaTiPage({ searchParams }: { searchParams: Promi
             </>
           )}
         </>
+      )}
+
+      {(autoActions.length > 0 || history.length > 0) && (
+        <div className="space-y-2">
+          {autoActions.length > 0 && (
+            <details className="rounded-xl border bg-card" data-testid="para-ti-ia">
+              <summary className="flex cursor-pointer items-center gap-2 px-5 py-3 text-sm font-medium">
+                <Bot className="size-4 text-muted-foreground" aria-hidden />
+                Hecho por la IA
+                <span className="font-normal text-muted-foreground">últimos 7 días</span>
+              </summary>
+              <ul className="divide-y border-t">
+                {autoActions.map((a) => (
+                  <li key={a.id} className="flex items-start gap-3 px-5 py-2.5 text-sm">
+                    <span className="min-w-0 flex-1">{a.summary}</span>
+                    {a.reverted && <Badge tone="warning">Revertida</Badge>}
+                    <span className="shrink-0 text-xs text-muted-foreground">hace {waitLabel(a.at)}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="border-t px-5 py-2.5 text-sm">
+                <Link href="/dashboard/operaciones/agente" className="text-brand underline-offset-2 hover:underline">
+                  Revisar en Propuestas del agente
+                </Link>
+              </p>
+            </details>
+          )}
+          {history.length > 0 && (
+            <details className="rounded-xl border bg-card" data-testid="para-ti-historial">
+              <summary className="flex cursor-pointer items-center gap-2 px-5 py-3 text-sm font-medium">
+                <History className="size-4 text-muted-foreground" aria-hidden />
+                Historial
+                <span className="font-normal text-muted-foreground">últimos 7 días</span>
+              </summary>
+              <ul className="divide-y border-t">
+                {history.map((h) => (
+                  <li key={h.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-5 py-2.5 text-sm">
+                    <Badge tone={h.event === 'aplicada' || h.event === 'hecha_humano' ? 'success' : 'neutral'}>{EVENT_LABEL[h.event] ?? h.event}</Badge>
+                    <span className="min-w-0 flex-1">{h.title}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {[h.clientName, h.actorName, h.reason && h.reason in CARD_REASONS ? CARD_REASONS[h.reason as keyof typeof CARD_REASONS] : null, `hace ${waitLabel(h.at)}`].filter(Boolean).join(' · ')}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
       )}
     </PageContainer>
     </FlashScope>

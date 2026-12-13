@@ -76,7 +76,10 @@ export async function regeneratePlan(tenantId: string, projectId: string): Promi
   // menos una auditoría completa (que los habría cerrado de estar arreglados) y 14 días: se vuelven a proponer.
   const VERIFY_MS = 14 * 86_400_000;
   const [lastAudit] = await db.select({ at: crawlRuns.finishedAt }).from(crawlRuns).where(and(eq(crawlRuns.projectId, projectId), eq(crawlRuns.target, 'propio'), eq(crawlRuns.status, 'hecho'))).orderBy(desc(crawlRuns.finishedAt)).limit(1);
-  const unverified = (i: (typeof items)[number]) => i.status === 'hecha' && Date.now() - i.updatedAt.getTime() > VERIFY_MS && Boolean(lastAudit?.at && lastAudit.at > i.updatedAt);
+  // Tarjeta de Acción (13 dic 2026): lo marcado «Ya lo hice» (hecha sin encargo) no espera 14 días: «Ya lo hice» lanza una
+  // auditoría completa y, si esa auditoría lo sigue viendo, se vuelve a proponer.
+  const manual = (i: (typeof items)[number]) => i.status === 'hecha' && !i.requestRef;
+  const unverified = (i: (typeof items)[number]) => i.status === 'hecha' && (manual(i) || Date.now() - i.updatedAt.getTime() > VERIFY_MS) && Boolean(lastAudit?.at && lastAudit.at > i.updatedAt);
   const covered = new Set(items.filter((i) => i.status !== 'pendiente' && i.status !== 'caducada' && !unverified(i)).flatMap((i) => i.findingIds));
   // Las búsquedas y temas del mapa traen sus impresiones y su valor de negocio en la evidencia.
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -292,6 +295,25 @@ export async function discardPlanItem(tenantId: string, projectId: string, itemI
     }
   } catch (e) {
     console.error('[seo] motivo del descarte:', e instanceof Error ? e.message : e);
+  }
+  return true;
+}
+
+/**
+ * Tarjeta de Acción · «Ya lo hice»: una persona lo hizo a mano, sin encargo. Pasa de «pendiente» a «hecha» (reclamo
+ * atómico) y vuelve a pasar la auditoría del proyecto: lo arreglado se cierra solo y lo que siga mal volverá a proponerse.
+ */
+export async function markPlanItemDoneByHuman(tenantId: string, projectId: string, itemId: string, by: string): Promise<boolean> {
+  const r = await db
+    .update(seoPlanItems)
+    .set({ status: 'hecha', decidedBy: by.slice(0, 120), decidedAt: new Date(), rejectNote: 'Hecho a mano (sin encargo)', updatedAt: new Date() })
+    .where(and(eq(seoPlanItems.id, itemId), eq(seoPlanItems.projectId, projectId), eq(seoPlanItems.tenantId, tenantId), eq(seoPlanItems.status, 'pendiente')))
+    .returning({ id: seoPlanItems.id });
+  if (!r.length) return false;
+  try {
+    await startProjectAudit(tenantId, projectId);
+  } catch (e) {
+    console.error('[seo] auditoría tras «ya lo hice»:', e instanceof Error ? e.message : e);
   }
   return true;
 }

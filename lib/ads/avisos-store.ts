@@ -246,10 +246,10 @@ export async function lastTaskOfCause(tenantId: string, causeKey: string): Promi
  * Reclamar una propuesta de forma atómica: pasa a «creando» solo si sigue en uno de `from`. Devuelve la fila reclamada o
  * null si otra vía ya la decidió. Así web, Para ti y Telegram a la vez crean UNA sola tarea.
  */
-export async function claimProposal(tenantId: string, id: string, from: string[], who: { userId: number | null; name: string; via: string }, patch: Partial<ProposalInsert> = {}): Promise<AdsTaskProposalRow | null> {
+export async function claimProposal(tenantId: string, id: string, from: string[], who: { userId: number | null; name: string; via: string }, patch: Partial<ProposalInsert> = {}, to: 'creando' | 'anotada' = 'creando'): Promise<AdsTaskProposalRow | null> {
   const rows = await db
     .update(adsTaskProposals)
-    .set({ ...patch, status: 'creando', decidedBy: who.userId, decidedByName: who.name.slice(0, 120), decidedVia: who.via, decidedAt: new Date(), updatedAt: new Date() })
+    .set({ ...patch, status: to, decidedBy: who.userId, decidedByName: who.name.slice(0, 120), decidedVia: who.via, decidedAt: new Date(), updatedAt: new Date() })
     .where(and(eq(adsTaskProposals.tenantId, tenantId), eq(adsTaskProposals.id, id), inArray(adsTaskProposals.status, from)))
     .returning();
   return rows[0] ?? null;
@@ -291,6 +291,21 @@ export async function listOpenProposals(tenantId: string): Promise<ProposalView[
     .orderBy(adsTaskProposals.createdAt)
     .limit(100);
   return rows.map((r) => ({ ...r.p, findingTitle: r.findingTitle, findingStatus: r.findingStatus, accountName: r.accountName, clientName: r.clientName }));
+}
+
+/** Tarjeta de Acción: los datos de los hallazgos de unas propuestas (para explicar la tarjeta sin IA). */
+export async function findingsForCards(tenantId: string, findingIds: string[]): Promise<Map<string, { kind: string; severity: string; channel: string; confidence: string | null; exposure: number | null; currency: string | null; lines: string[]; uncheckedSince: Date | null }>> {
+  if (!findingIds.length) return new Map();
+  const rows = await db
+    .select({ id: adsFindings.id, kind: adsFindings.kind, severity: adsFindings.severity, channel: adsFindings.channel, confidence: adsFindings.confidence, exposure: adsFindings.exposure, currency: adsFindings.currency, evidence: adsFindings.evidence, uncheckedSince: adsFindings.uncheckedSince })
+    .from(adsFindings)
+    .where(and(eq(adsFindings.tenantId, tenantId), inArray(adsFindings.id, findingIds)));
+  return new Map(
+    rows.map((r) => {
+      const lines = (r.evidence as { lines?: unknown }).lines;
+      return [r.id, { kind: r.kind, severity: r.severity, channel: r.channel, confidence: r.confidence, exposure: r.exposure === null ? null : Number(r.exposure), currency: r.currency, lines: Array.isArray(lines) ? lines.filter((l): l is string => typeof l === 'string') : [], uncheckedSince: r.uncheckedSince }];
+    })
+  );
 }
 
 // --- Lote 6C (R11): purga de entregas ------------------------------------------------------------------------------------
