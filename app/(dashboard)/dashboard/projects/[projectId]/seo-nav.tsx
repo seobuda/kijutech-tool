@@ -10,7 +10,7 @@ import { and, asc, eq, ne } from 'drizzle-orm';
 import { Activity, ClipboardList, FileText, LayoutDashboard, MapPin, Pencil, Search } from 'lucide-react';
 import { db } from '@/lib/db/drizzle';
 import { clients, projects } from '@/lib/db/schema';
-import { getUserIfAllowed } from '@/lib/auth/permissions';
+import { checkPermission, getUserIfAllowed } from '@/lib/auth/permissions';
 import { logPageView } from '@/lib/core/usage';
 import { cn } from '@/lib/utils';
 import { ProjectSwitcher } from './project-switcher';
@@ -65,7 +65,7 @@ export async function ProjectSeoNav({ projectId, active }: { projectId: string; 
   const user = await getUserIfAllowed('view');
   const group = SECTIONS[active].group;
   const base = `/dashboard/projects/${projectId}`;
-  const list = user ? await seoProjectsOf(user.tenantId).catch(() => []) : [];
+  const [list, canEdit] = user ? await Promise.all([seoProjectsOf(user.tenantId).catch(() => []), checkPermission('edit').then((r) => r.ok)]) : [[], false];
   if (user) logPageView(user.tenantId, user.id, 'seo', active, projectId);
   const current = list.find((p) => p.id === projectId);
   const siblings = (Object.keys(SECTIONS) as SeoSection[]).filter((k) => SECTIONS[k].group === group);
@@ -74,10 +74,12 @@ export async function ProjectSeoNav({ projectId, active }: { projectId: string; 
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <ProjectSwitcher current={current ? { id: current.id, name: current.clientName ?? current.name } : null} projects={list.map((p) => ({ id: p.id, name: p.clientName ?? p.name, detail: p.clientName ? p.name : null }))} section={active} />
+        {canEdit && (
         <Link href={`${base}/edit`} className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-sm text-muted-foreground hover:bg-accent hover:text-foreground">
           <Pencil className="size-4" aria-hidden />
           Editar proyecto
         </Link>
+        )}
       </div>
       <nav aria-label="Secciones del proyecto" className="flex gap-1 overflow-x-auto overflow-y-hidden border-b">
         {GROUPS.map((g) => (

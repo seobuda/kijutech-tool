@@ -5,7 +5,7 @@ import 'server-only';
 //   proceso al terminar). Reutiliza los Facts del análisis inicial (solo tablas propias y la cola: ninguna llamada externa).
 // - Las cifras salen de Search Console (núcleo) y de los leads de GoHighLevel (núcleo): 28 días hasta el último día
 //   descargado, frente a los 28 anteriores.
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { clientCompetitors, clients, projects, seoBriefs, seoCycles, seoDemand, seoDossierFacts, seoMasterPlans, seoSetupRuns } from '@/lib/db/schema';
 import { gscPeriodTotals, gscPropertiesForProject } from '@/lib/core/gsc';
@@ -32,8 +32,8 @@ export async function getMethodologyView(tenantId: string, projectId: string, po
     gatherFacts(tenantId, projectId, run?.skipped.map((s) => s.key) ?? []),
     getSetupView(tenantId, projectId),
     db.select({ status: seoMasterPlans.status }).from(seoMasterPlans).where(and(eq(seoMasterPlans.projectId, projectId), eq(seoMasterPlans.tenantId, tenantId))),
-    db.select({ status: seoCycles.status }).from(seoCycles).where(and(eq(seoCycles.projectId, projectId), inArray(seoCycles.status, ['propuesto', 'activo']))),
-    db.select({ n: sql<number>`count(*)::int` }).from(seoBriefs).where(and(eq(seoBriefs.projectId, projectId), inArray(seoBriefs.status, ['borrador', 'listo', 'usado'])))
+    db.select({ status: seoCycles.status }).from(seoCycles).where(and(eq(seoCycles.projectId, projectId), eq(seoCycles.tenantId, tenantId), inArray(seoCycles.status, ['propuesto', 'activo']))),
+    db.select({ n: sql<number>`count(*)::int` }).from(seoBriefs).where(and(eq(seoBriefs.projectId, projectId), eq(seoBriefs.tenantId, tenantId), inArray(seoBriefs.status, ['borrador', 'listo', 'usado'])))
   ]);
   const best = plans.reduce<string>((b, p) => ((PLAN_RANK[p.status] ?? 0) > (PLAN_RANK[b] ?? 0) ? p.status : b), 'ninguno');
   const extras: PhaseExtras = {
@@ -47,7 +47,7 @@ export async function getMethodologyView(tenantId: string, projectId: string, po
 }
 
 export type HeadlineFigures = {
-  gsc: { clicks: number; impressions: number; prevClicks: number; prevImpressions: number; position: number | null; from: string; to: string } | null;
+  gsc: { clicks: number; impressions: number; prevClicks: number | null; prevImpressions: number | null; position: number | null; from: string; to: string } | null;
   leads: { connected: boolean; thisMonth: number; prevMonth: number } | null;
 };
 
@@ -64,7 +64,9 @@ export async function getHeadlineFigures(tenantId: string, projectId: string): P
     const to = String(prop.lastDate).slice(0, 10);
     const from = addDays(to, -27);
     const [cur, prev] = await Promise.all([gscPeriodTotals(prop.id, from, to), gscPeriodTotals(prop.id, addDays(from, -28), addDays(from, -1))]);
-    gsc = { clicks: cur.clicks, impressions: cur.impressions, prevClicks: prev.clicks, prevImpressions: prev.impressions, position: cur.position, from, to };
+    // Si el historial no cubre entero el periodo anterior, no hay comparación (si no, «+200 %» por falta de días).
+    const prevComplete = !prop.firstDate || String(prop.firstDate).slice(0, 10) <= addDays(from, -28);
+    gsc = { clicks: cur.clicks, impressions: cur.impressions, prevClicks: prevComplete ? prev.clicks : null, prevImpressions: prevComplete ? prev.impressions : null, position: cur.position, from, to };
   }
   const leads = p?.clientId ? await leadsSummary(tenantId, p.clientId, 2).then((l) => ({ connected: l.connected, thisMonth: l.thisMonth, prevMonth: l.prevMonth })).catch(() => null) : null;
   return { gsc, leads };
@@ -77,11 +79,12 @@ export async function getDemoBrief(tenantId: string, projectId: string): Promise
   const [p] = await db.select({ name: projects.name, clientId: projects.clientId, clientName: clients.name }).from(projects).leftJoin(clients, eq(clients.id, projects.clientId)).where(and(eq(projects.id, projectId), eq(projects.tenantId, tenantId))).limit(1);
   if (!p) return null;
   const [facts, comps, demand] = await Promise.all([
-    db.select({ field: seoDossierFacts.field, value: seoDossierFacts.value, status: seoDossierFacts.status }).from(seoDossierFacts).where(eq(seoDossierFacts.projectId, projectId)),
-    p.clientId ? db.select({ name: clientCompetitors.name, domain: clientCompetitors.domain }).from(clientCompetitors).where(and(eq(clientCompetitors.clientId, p.clientId), eq(clientCompetitors.status, 'confirmado'))).limit(6) : Promise.resolve([]),
-    db.select({ keyword: seoDemand.keyword, volume: seoDemand.volume }).from(seoDemand).where(eq(seoDemand.projectId, projectId)).orderBy(desc(sql`coalesce(${seoDemand.volume}, 0)`)).limit(15)
+    db.select({ field: seoDossierFacts.field, value: seoDossierFacts.value, status: seoDossierFacts.status }).from(seoDossierFacts).where(and(eq(seoDossierFacts.projectId, projectId), eq(seoDossierFacts.tenantId, tenantId))),
+    p.clientId ? db.select({ name: clientCompetitors.name, domain: clientCompetitors.domain }).from(clientCompetitors).where(and(eq(clientCompetitors.clientId, p.clientId), eq(clientCompetitors.tenantId, tenantId), eq(clientCompetitors.status, 'confirmado'))).limit(6) : Promise.resolve([]),
+    db.select({ keyword: seoDemand.keyword, volume: seoDemand.volume }).from(seoDemand).where(and(eq(seoDemand.projectId, projectId), eq(seoDemand.tenantId, tenantId), ne(seoDemand.status, 'descartada'))).orderBy(desc(sql`coalesce(${seoDemand.volume}, 0)`)).limit(15)
   ]);
-  const fact = (k: string) => facts.find((f) => f.field === k && f.status !== 'descartado')?.value;
+  // Primero lo confirmado; si no, cualquier propuesta no descartada.
+  const fact = (k: string) => (facts.find((f) => f.field === k && f.status === 'confirmado') ?? facts.find((f) => f.field === k && f.status !== 'descartado'))?.value;
   const list = fact('servicios');
   return buildDemoBrief({
     name: p.clientName ?? p.name,

@@ -150,7 +150,7 @@ export default async function ResumenPage({ params }: { params: Promise<{ projec
         )}
       </div>
 
-      {demoBrief && f && <WebDemo projectId={projectId} brief={demoBrief} isAdmin={isAdmin} skipped={f.skipped.includes('conn:web')} />}
+      {demoBrief && f && canEdit && <WebDemo projectId={projectId} brief={demoBrief} isAdmin={isAdmin} skipped={f.skipped.includes('conn:web')} />}
 
       {meth && f && (
         <>
@@ -171,8 +171,8 @@ export default async function ResumenPage({ params }: { params: Promise<{ projec
               title={PHASE_LABEL.web}
               status={phase('web')?.status}
               lines={!f.web.url ? ['Proyecto sin web: añádela en Editar proyecto'] : [phase('web')?.note, failed.has('hallazgos') ? 'Hallazgos: no se pudo cargar' : `${crit} graves · ${imp} importantes`]}
-              href={f.web.url ? `${base}/${PHASE_SECTION.web}` : `${base}/edit`}
-              cta={f.web.url ? 'Salud técnica' : 'Editar proyecto'}
+              href={f.web.url || !canEdit ? `${base}/${PHASE_SECTION.web}` : `${base}/edit`}
+              cta={f.web.url || !canEdit ? 'Salud técnica' : 'Editar proyecto'}
             />
             <PhaseCard
               n={5}

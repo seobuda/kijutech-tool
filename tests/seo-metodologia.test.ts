@@ -63,6 +63,19 @@ describe('metodología: siete fases', () => {
     expect(phaseProgress(rows).index).toBeNull();
   });
 
+  it('«Seguir sin web» de verdad: sin web, sin Search Console y lo saltado cuenta como resuelto (sin rojo eterno)', () => {
+    const f: Facts = { ...facts, web: { url: null }, gsc: 'sin_asignar', crawl: 'nunca', skipped: ['conn:web', 'conn:search_console', 'stage:web', 'stage:datos'] };
+    const s = st(f);
+    expect(s.web).toBe('sin_web');
+    expect(s.datos).toBe('sin_datos');
+    expect(st({ ...f, skipped: [] }).datos).toBe('bloqueado');
+    expect(st({ ...facts, competidores: { confirmados: 1, propuestos: 0 }, skipped: ['stage:mercado'] }).competencia).toBe('hecho');
+  });
+
+  it('palabras: con Search Console descargando no se da por hecha (no retrocede luego)', () => {
+    expect(st({ ...facts, gsc: 'sin_descargar', temas: 0, volumenes: 30 }).palabras).toBe('en_curso');
+  });
+
   it('Search Console: bloqueado sin asignar, en curso descargando y «sin datos suficientes» con poco historial', () => {
     expect(st({ ...facts, gsc: 'sin_asignar' }).datos).toBe('bloqueado');
     expect(st({ ...facts, gsc: 'sin_descargar' }).datos).toBe('en_curso');

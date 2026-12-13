@@ -48,6 +48,8 @@ export function evaluatePhases(f: Facts, x: PhaseExtras): PhaseRow[] {
   const out: PhaseRow[] = [];
   const row = (key: PhaseKey, status: PhaseStatus, note: string) => out.push({ key, status, note });
   const pendingComps = f.competidores.propuestos;
+  // Lo que un administrador saltó en el análisis («Continuar sin esto», «Seguir sin web») cuenta como resuelto aquí también.
+  const skip = (k: string) => f.skipped.includes(k);
 
   // 1. Negocio y sector
   if (f.negocio.confirmado) row('negocio', 'hecho', 'Servicios y zona confirmados');
@@ -57,13 +59,14 @@ export function evaluatePhases(f: Facts, x: PhaseExtras): PhaseRow[] {
   // 2. Competencia
   if (f.competidores.confirmados >= 3) row('competencia', 'hecho', `${f.competidores.confirmados} competidores confirmados`);
   else if (pendingComps > 0) row('competencia', 'te_toca', `Confirma ${pendingComps} competidor${pendingComps === 1 ? '' : 'es'} propuesto${pendingComps === 1 ? '' : 's'}`);
+  else if (skip('stage:mercado')) row('competencia', 'hecho', `Se sigue sin buscar más (${f.competidores.confirmados} confirmados)`);
   else if (!f.dataforseo) row('competencia', 'bloqueado', 'Falta conectar DataForSEO');
   else if (!f.negocio.confirmado) row('competencia', 'pendiente', 'Espera a confirmar el negocio');
   else row('competencia', 'en_curso', `Buscando competencia (${f.competidores.confirmados} confirmados)`);
 
   // 3. Palabras clave (sin historial de Search Console basta la demanda con volumen)
   if (f.temas > 0 && f.volumenes > 0) row('palabras', 'hecho', `${f.temas} temas · ${f.volumenes} búsquedas con volumen`);
-  else if (f.volumenes > 0 && f.gsc !== 'con_datos') row('palabras', 'hecho', `${f.volumenes} búsquedas con volumen; sin mapa por falta de historial`);
+  else if (f.volumenes > 0 && f.gsc !== 'con_datos' && f.gsc !== 'sin_descargar') row('palabras', 'hecho', `${f.volumenes} búsquedas con volumen; sin mapa por falta de historial`);
   else if (f.temas > 0 || f.volumenes > 0) row('palabras', 'en_curso', f.temas > 0 ? `${f.temas} temas; falta la demanda` : `${f.volumenes} búsquedas con volumen; falta el mapa`);
   else row('palabras', 'pendiente', 'Sin mapa de temas ni demanda todavía');
 
@@ -76,7 +79,8 @@ export function evaluatePhases(f: Facts, x: PhaseExtras): PhaseRow[] {
   else row('web', 'pendiente', 'Web sin rastrear');
 
   // 5. Datos y rendimiento
-  if (f.gsc === 'sin_asignar') row('datos', 'bloqueado', 'Falta Search Console');
+  if ((f.gsc === 'sin_asignar' || f.gsc === 'error') && (skip('conn:search_console') || skip('stage:datos'))) row('datos', 'sin_datos', 'Se sigue sin Search Console');
+  else if (f.gsc === 'sin_asignar') row('datos', 'bloqueado', 'Falta Search Console');
   else if (f.gsc === 'error') row('datos', 'bloqueado', 'Search Console sin permiso');
   else if (f.gsc === 'sin_descargar') row('datos', 'en_curso', 'Descargando Search Console');
   else if (f.gsc === 'propiedad_nueva' || f.gsc === 'poco_trafico') row('datos', 'sin_datos', f.gsc === 'propiedad_nueva' ? 'Search Console con poco historial' : 'Muy poco tráfico para analizar');
