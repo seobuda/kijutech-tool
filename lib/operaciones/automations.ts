@@ -217,7 +217,7 @@ export const AUTOMATIONS: AutomationDef[] = [
     defaultEnabled: false,
     link: { href: '/dashboard/operaciones/gasto-ia', label: 'El gasto de hoy y del mes está en Sistema → Gasto de IA' },
     fields: [
-      { key: 'hardMonthlyUsd', label: 'Tope duro del mes', type: 'number', unit: 'USD', min: 5, max: 5000, default: 120, help: 'Gasto de la herramienta (ai_jobs) en el mes, hora de Madrid' },
+      { key: 'hardMonthlyUsd', label: 'Tope duro del mes', type: 'number', unit: 'USD', min: 5, max: 5000, default: 150, help: 'Gasto de la herramienta (ai_jobs) en el mes, hora de Madrid' },
       { key: 'hardDailyUsd', label: 'Tope duro del día', type: 'number', unit: 'USD', min: 1, max: 500, default: 8 }
     ],
     testNote: 'No envía mensajes por sí misma: la prueba te confirma su estado y su configuración.'

@@ -16,7 +16,7 @@ import { db } from '@/lib/db/drizzle';
 import { readSwitch } from '@/lib/core/capabilities';
 
 export const BUDGET_SWITCH = 'agencia_presupuesto';
-export const BUDGET_DEFAULTS = { hardMonthlyUsd: 120, hardDailyUsd: 8 } as const;
+export const BUDGET_DEFAULTS = { hardMonthlyUsd: 150, hardDailyUsd: 8 } as const;
 
 /**
  * Estimación para una llamada sin coste guardado. Prudente a propósito: con tokens, al precio del modelo más caro de
