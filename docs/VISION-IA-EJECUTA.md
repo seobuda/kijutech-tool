@@ -1,6 +1,6 @@
 # La IA ejecuta, el humano pilota — rediseño de toda la herramienta (13 dic 2026)
 
-**Estado:** propuesta para Enric, sin construir. Rama `feature/ejecucion-agentes`. Auditada por Fable (§8).
+**Estado:** superado por `docs/MODELO-OPERATIVO-IA.md` (13 dic 2026). Se conserva como antecedente.
 **Regla de Enric (13 dic 2026):** *trabajo que pueda ejecutar la IA no lo hace un humano.* El humano es piloto y
 estratega: decide, revisa y dice «Hazlo». No ejecuta.
 **Relación con otros documentos:** `docs/PLAN-EJECUCION-AGENTES.md` es el anexo de un caso (404 y redirecciones,

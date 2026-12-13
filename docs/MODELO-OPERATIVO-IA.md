@@ -1,0 +1,455 @@
+# Modelo operativo: la IA dirige y ejecuta, las personas pilotan (13 dic 2026, v2)
+
+**Estado:** planificación para Enric. **No se construye nada hasta que Enric apruebe este documento.**
+Rama `feature/ejecucion-agentes`. v2 tras la auditoría de Fable (§16).
+**Sustituye** a `docs/VISION-IA-EJECUTA.md`. `docs/PLAN-EJECUCION-AGENTES.md` queda como anexo técnico (404 y
+redirecciones) con las fuentes de la primera investigación.
+
+**Lo que pide Enric (13 dic 2026):**
+1. Trabajo que pueda ejecutar la IA no lo hace un humano.
+2. También la estrategia la propone la IA; las personas la aprueban o piden cambios.
+3. Quienes manejan la herramienta son **juniors**: la herramienta usa a las personas solo para lo que la IA no puede.
+4. No se empieza hasta tener claro cómo funciona todo.
+
+---
+
+## 0. Resumen
+
+- Cada cliente tiene **un solo cerebro**, el *Director de cuenta* (IA): propone la estrategia trimestral de todos sus
+  servicios; de ella salen los planes de cada departamento y, de ellos, el trabajo. **Sustituye** a lo que hay (no se
+  suma): al encenderlo en un cliente, se apaga allí el estratega semanal.
+- Cada departamento tiene su **agente** (Web, SEO, Paid Media, Contenido, Operaciones), que **prepara y ejecuta**.
+- Cada departamento tiene un **piloto**. No juzga la estrategia: responde lo que el código no puede comprobar, aprueba
+  lo de bajo riesgo dentro de unos límites, hace lo que la IA no puede y enseña al sistema.
+- **Enric** decide la estrategia, el dinero por encima de un umbral, lo irreversible y lo que el código le sube, con
+  una **carga acotada y escrita** (§7).
+- Lo que el código puede comprobar **lo comprueba el código**, no una persona.
+- Todo se comprueba después, se puede deshacer y se mide con resultado de negocio.
+- **Se empieza por ejecutar de verdad** (web propia y cambios de texto) en paralelo con los cimientos mínimos; el
+  Director de cuenta llega después, con datos de cómo se usan hoy los cerebros actuales.
+
+---
+
+## 1. Principios
+
+1. **IA primero.** Para cada trabajo: «¿por qué no lo hace la IA?». Si el motivo no está en la lista del §3, lo hace la IA.
+2. **Código antes que persona.** Lo que se puede comprobar con código (horas, precios de la ficha, idioma, marcas de
+   otro cliente, cifras de un informe) lo comprueba el código. A la persona solo se le pregunta lo que no está en el sistema.
+3. **Un cliente, un cerebro.** Una estrategia por cliente; los planes derivan de ella.
+4. **La persona aprueba objetivos, límites y cambios concretos; la IA optimiza dentro.**
+5. **El junior comprueba hechos; el juicio estratégico es del senior.** Los novatos sufren más el sesgo de
+   automatización y no aprenden si solo delegan.
+6. **El escalado lo decide el código** con señales objetivas (dato sin origen, tamaño del cambio, dinero, cobertura del
+   verificador), no la confianza que declara la IA ni la del junior.
+7. **Cada dato con su origen;** sin origen, «sin comprobar».
+8. **Explicación corta y comprobable;** «¿por qué?» plegado.
+9. **Medir con resultado de negocio.**
+10. **La autonomía se gana con verdad de base, no con la tasa de aprobación:** muestra revisada por Enric,
+    comprobaciones sin fallo y **tarjetas trampa** (errores sembrados a propósito para ver si el piloto los detecta).
+11. **Cada corrección enseña** (caso de prueba del prompt).
+12. **El junior aprende** con la devolución de Enric sobre la muestra.
+13. **Anti-plantilla:** cada estrategia dice qué hace distinto a este cliente.
+14. **Ante el cliente responde la agencia:** nada sale sin aprobación humana.
+15. **Solo cambios aditivos en la base de datos:** tablas y columnas nuevas; lo viejo se deja de usar, no se borra.
+
+---
+
+## 2. Quién es quién
+
+### 2.1 Personas
+
+| Rol | Quién | Qué hace |
+|---|---|---|
+| **Senior** | Enric (con un **suplente** para ausencias, por decidir) | Estrategia de cada cliente y cambios de rumbo; dinero por encima del umbral; lo irreversible; escalados; muestra semanal con devolución; relación estratégica con el cliente |
+| **Piloto de departamento** | Web → Jesús · Paid Media → Eury · Contenido/SEO → Mayelin (a confirmar) | Cabina diaria; aprueba lo de su departamento dentro de sus límites; responde las preguntas que el código no puede contestar; sube a Enric lo que no ve claro; hace el trabajo de persona (§3) |
+| **Cliente** | — | Información, accesos, autorizaciones; aprueba lo que se publica con su nombre si así se acuerda |
+
+Nota: Eury es experta en PPC (`CLAUDE.md`). Los límites de cada piloto se fijan por persona, no por la etiqueta
+«junior» (decisión 3 del §14).
+
+### 2.2 Agentes
+
+| Agente | Qué hace | Base actual |
+|---|---|---|
+| **Director de cuenta** | Diagnóstico consolidado, estrategia trimestral multi-servicio, cambios de rumbo, informe mensual, cierre trimestral | Nuevo **como capa por cliente**, encima de lo que hay: da objetivos y límites al plan del Jefe SEO y al plan de Ads. Reutiliza los expedientes del estratega y del Jefe |
+| **Agente SEO** | Plan maestro (Jefe SEO, 12-24 meses, versionado), ciclos y plan de mejora | `lib/seo/jefe`, `lib/seo/estrategia`, `lib/seo/plan` (se mantienen) |
+| **Agente Paid Media** | Revisión de planificación, términos, negativas, recursos y anuncios preparados, informes, predicción frente a resultado | `lib/ads/plan.ts`, `terms.ts`, `revision.ts`, `writes.ts`, `ads_outcomes` |
+| **Agente Web** | Cambios en webs con vista previa, comprobación y deshacer | `lib/web/*`, conector WordPress |
+| **Agente de Contenido** | Mapas, briefs, redacción, borradores, publicar con «Hazlo» | `lib/seo/contenido/briefs.ts` |
+| **Agente de Operaciones** | Peticiones → trabajo, reparto, plazos, ausencias, capacidad del equipo | `lib/operaciones/*` |
+| **Juez / crítico** | Revisa con otro modelo la estrategia y lo que sale al cliente | **Ya existe** el juez de calidad (`lib/ai/quality/judge.ts`); se amplía |
+| **Verificador** (código) | Comprueba cada ejecución; si falla, deshace y avisa | `registerActionVerifier`, `checkChange` (se amplía con captura y móvil) |
+
+---
+
+## 3. Lo que solo puede hacer una persona (lista cerrada)
+
+| # | Trabajo | Motivo |
+|---|---|---|
+| P1 | Hablar con el cliente (llamadas, reuniones, negociar) | Relación y responsabilidad |
+| P2 | Aprobar lo que sale al cliente o a terceros | Responde la agencia |
+| P3 | Decidir dinero **por encima del umbral** (cambiar el presupuesto total, contratar, superar un X % del acordado). Dentro del presupuesto y del acuerdo de objetivos de Ads, decide el piloto | Riesgo económico |
+| P4 | Aprobar la estrategia y los cambios de rumbo (Enric) | Juicio y responsabilidad |
+| P5 | Accesos: altas, verificaciones, doble factor, instalar el plugin | Credenciales e identidad |
+| P6 | Material que la IA no puede producir (fotos, vídeos, información interna del cliente) | Físico |
+| P7 | Lo que aún no tiene conexión de escritura (hosting, caché, plugins, GoHighLevel…), **con el trabajo preparado** | Temporal: encoge con cada conexión |
+| P8 | Responder lo que el código no puede comprobar y enseñar al sistema | Supervisión |
+| P9 | Decidir cuando la IA no sabe, con la pregunta concreta que formula | Ambigüedad |
+
+---
+
+## 4. El ciclo de vida de un cliente
+
+✅ existe · 🟡 a medias · ❌ no existe.
+
+### 4.1 Alta
+- **IA:** ficha desde web, Search Console, Ads e internet (✅); expediente SEO (✅ Haiku); preguntas al cliente (✅);
+  objetivos iniciales con su origen; lista de accesos que faltan.
+- **Piloto:** consigue los accesos (P5); responde lo que no está en el sistema.
+- **Enric:** contrato (horas, servicios, cuota) y envío de preguntas (P2).
+- **Cliente:** responde, da accesos y **autoriza los tipos de cambio** en su web y su cuenta (❌ registro nuevo; Ads ya
+  tiene su fecha de aviso).
+
+### 4.2 Diagnóstico
+- **Reglas:** salud web, hallazgos, señales, caídas por capas, diagnóstico de Ads (✅).
+- **Director:** diagnóstico consolidado con origen de cada dato (❌; hoy disperso por módulos).
+
+### 4.3 Estrategia trimestral
+- **Director:** objetivos de negocio con meta (✅ `proposeTargets`), límites (horas, presupuesto de Ads, lo que el
+  cliente no quiere), tesis diferencial, líneas por servicio, reparto de horas, hipótesis, riesgos y alternativa
+  descartada. En SEO **da los objetivos y límites al plan maestro del Jefe** (✅ se mantiene, con versiones, cambios por
+  conversación y revisión); en Ads, al plan de Ads (🟡 hoy por reglas, sin estrategia).
+- **Juez** (otro modelo): siempre.
+- **Código:** comprueba horas (✅ `validatePlan`, `fitToHours`), presupuesto y datos con origen.
+- **Pilotos:** responden lo que el código no puede (¿hay algo del cliente que el sistema no sabe?).
+- **Enric:** aprueba, pide cambios o rechaza. Si no decide en el plazo, **sigue vigente la estrategia anterior** (no se
+  para el trabajo).
+- **Escalonado:** los clientes se reparten en tres cohortes para no concentrar las estrategias al cambiar de trimestre.
+
+### 4.4 Plan del mes
+- **Reglas:** cada plan deriva de la estrategia (✅ ciclos SEO desde el plan maestro; 🟡 Ads). El lote mensual de los dos
+  primeros ciclos lo sigue aprobando un administrador, como hoy.
+- **Agente de Operaciones:** comprueba la **capacidad del equipo** (no solo las horas del cliente) y avisa si no cabe.
+
+### 4.5 Ejecución
+Cada trabajo (del plan, de un hallazgo o de una petición) pasa por:
+1. **Ejecuta la IA:** hay herramienta con vista previa, comprobación y deshacer → «Hazlo» → ejecuta → comprueba → registra.
+2. **Prepara la IA:** falta la conexión → la persona aplica (P7).
+3. **Persona** (§3).
+Quién aprueba: §5. Aspecto de la tarjeta: §6.
+
+### 4.6 Peticiones fuera de la estrategia
+Correos, notas, vídeos del cliente o de Enric. El agente de Operaciones las convierte en trabajo (✅ notas y correos →
+encargos). Si caben en la estrategia, siguen el 4.5. Si no caben (horas o rumbo), el Director lo dice y Enric decide.
+Convertir una petición en cambios concretos en la web («antes → después» con la cita literal y remitente contrastado)
+llega con M5.
+
+### 4.7 Incidencias urgentes
+Web caída, hackeo, cuenta de Ads sin servir, gasto desbocado (✅ detectores). Avisan al piloto y a Enric; si nadie
+responde en el plazo, sube al suplente. Lo que se puede hacer sin riesgo (pausar por página caída) se prepara para un
+clic.
+
+### 4.8 Medición
+- **Reglas:** hipótesis por cambio y veredicto en su ventana (✅ intervenciones en SEO y Estrategia; ✅ `ads_outcomes` en
+  Ads, falta el puente al núcleo). Lectura de cada línea del trimestre (❌ columnas vacías).
+- **Al Director:** las tendencias por técnica ya llegan al Jefe SEO (✅) y el antes y después al estratega (✅); falta que
+  la lectura del trimestre llegue a la estrategia siguiente (❌).
+
+### 4.9 Replanificación semanal
+- **Reglas** (ICE, horas, evidencia; ✅ ya existen) reordenan la semana dentro de la estrategia. El Director con Opus solo
+  entra **por disparador** (alerta, caída, objetivo en riesgo; ✅ `maybeAlertAnalysis`), no cada semana.
+
+### 4.10 Informe mensual
+- **Código + plantilla** (✅ informes por servicio) y Sonnet para el texto consolidado (❌ informe único). Las cifras las
+  comprueba el código.
+- **Aprueba el envío:** Enric o el piloto autorizado (P2).
+
+### 4.11 Revisión trimestral, renovación y baja
+- **Director:** cierre (qué hipótesis se cumplieron) y estrategia siguiente (❌).
+- **Renovación o riesgo de baja:** aviso con antelación (✅ `churnRisk` en Ads; ❌ general).
+- **Baja:** revocar claves de la web, parar procesos, archivar (❌ lista de baja).
+
+### 4.12 Cosas que se rompen
+- **Cliente que no responde o no da accesos:** recordatorios y, tras el plazo, la línea pasa a «bloqueada por el cliente»
+  y lo dice el informe.
+- **Cambios hechos fuera de la herramienta:** el rastreo y el historial de Ads los detectan (✅ cambio ajeno en Ads);
+  el plan se recalcula.
+- **Piloto ausente:** sus tarjetas pasan a Enric o al suplente (✅ ausencias en Operaciones).
+- **ClickUp:** mientras exista, el trabajo de persona sigue llegando como tarea; la cabina es la bandeja de decisiones.
+  No hay dos bandejas para lo mismo.
+
+### 4.13 Aprendizaje
+Rechazos con motivo → casos de prueba (✅ base); resultados → tendencias (✅) → estrategia siguiente (❌); verdad de base
+para la autonomía (§1.10).
+
+---
+
+## 5. Quién aprueba qué
+
+La decide el código con estas reglas. Se construye **extendiendo los aprobadores delegados que ya existen**
+(`lib/operaciones/approvals.ts`, `ops_approval_policies`), no con un sistema nuevo.
+
+| Decisión | Ejemplos | Aprueba |
+|---|---|---|
+| **Interno** | Reasignar, fechas, ordenar, borradores | Piloto; automático solo tras ganarlo con verdad de base |
+| **Cambio en web o cuenta de cliente, de bajo riesgo** — nueva subclase *publicar acotado*: con verificador, deshacer probado, autorización del cliente para ese tipo y tope de tamaño | Textos y enlaces de una página, alt, meta, negativas | **Piloto** con límites; fuera de cualquiera de los criterios → Enric |
+| **Dinero dentro del presupuesto y del acuerdo** | Ajustes de puja dentro del CPL acordado | **Piloto** de Paid Media (Eury) |
+| **Dinero por encima del umbral** | Presupuesto total, contratar, superar X % | **Enric** |
+| **Sale al cliente** | Informes, correos, contenido nuevo publicado | Piloto autorizado por tipo; al principio, Enric |
+| **Irreversible o con memoria en Google** | Borrar, 301 definitiva, fusionar | **Enric** (las redirecciones empiezan como temporales: anexo) |
+| **Estrategia y cambios de rumbo** | Estrategia trimestral, nuevo objetivo | **Enric** |
+
+**Sube a Enric aunque sea del piloto** si: hay un dato sin origen; el juez discrepa; el cambio supera el tope de tamaño o
+de dinero; el cliente está en sus primeras 4 semanas; el piloto falló tarjetas trampa en ese tipo; el piloto pulsa
+«Subir a Enric».
+
+**Cambio de seguridad:** hoy las herramientas web del agente cuentan como «enviar», las clases humanas no se delegan y
+«publicar en la web de un cliente sin su aprobación» está en la lista de lo que nunca se hace. La subclase *publicar
+acotado* con sus criterios y la autorización registrada del cliente es lo que lo hace compatible. Se audita aparte
+antes de activarlo. `lib/auth/` no se toca (línea roja 3).
+
+---
+
+## 6. La tarjeta que ve el piloto
+
+```
+Web · Club Pilates Indautxu                                 Agente Web
+Cambiar 6 textos de la landing «Poblenou»                  → 6 cambios · deshacer disponible
+──────────────────────────────────────────────────────────────────────────────
+COMPROBADO POR EL SISTEMA: ✓ precios = ficha · ✓ sin otro idioma · ✓ sin marcas de otro cliente · ✓ cabe en móvil
+ANTES → DESPUÉS (tabla; filas dudosas resaltadas y sin marcar)
+UNA PREGUNTA PARA TI: «El texto 2 dice "primera clase gratis". ¿Qué promoción tiene hoy el club?» [respuesta escrita]
+QUÉ PODRÍA SALIR MAL: el texto 4 es más largo → captura antes/después tras ejecutar
+[Hazlo]  [Cambiar]  [No, porque…]  [Subir a Enric]                ¿Por qué? (plegado) · Juez (a petición)
+```
+
+- Lo comprobable lo comprueba el código y se enseña como hecho.
+- A la persona solo se le pregunta lo que **no está en el sistema**, con **respuesta escrita** (no casilla).
+- Nunca «aprobar todo» con filas dudosas. Tras «Hazlo»: ejecución, comprobación (texto, captura y móvil) y «Deshacer».
+- **Tarjetas trampa:** de vez en cuando el sistema siembra un error conocido; si el piloto lo aprueba, cuenta en su
+  calibración (y se le explica). Se le dice al equipo que existen.
+
+---
+
+## 7. La carga de cada persona
+
+**Piloto (cada día):** excepciones → tarjetas de su departamento → trabajo de persona → preguntas de la IA.
+
+**Enric — presupuesto escrito, objetivo ≤ 5 h/semana** (estimación de la auditoría con 30 clientes; con 52 serían
+7-10 h si no se reduce):
+
+| Concepto | Cómo se acota | h/semana |
+|---|---|---|
+| Estrategias trimestrales | Cohortes escalonadas; si no decide a tiempo, sigue la anterior | ~1-1,25 |
+| Muestra de pilotos | Proporcional al riesgo, no un número fijo; más al principio, menos al ganar calibración | ~1 |
+| Escalados | Umbrales de dinero y tamaño; suplente | ~1-2 |
+| Informes al cliente | Delegados al piloto autorizado cuando su calibración lo permita | ~0,5-1 |
+
+Si se pasa del presupuesto dos semanas seguidas, el sistema lo avisa y propone qué delegar.
+
+**Qué clientes tienen Director:** primero los dos pilotos; después por nivel u horas contratadas (decisión de Enric).
+
+---
+
+## 8. Ejecución: qué puede hacer cada agente hoy
+
+| Departamento | Ejecuta ya | Prepara (la persona aplica) | Falta para ejecutar |
+|---|---|---|---|
+| Web (WordPress) | Nada en real (conector construido, nunca probado) | Todo | Prueba real; luego, por pasos: meta SEO, imágenes, redirecciones, menús, plugins (cada permiso con su prueba) |
+| Contenido | Borrador en WordPress | Publicar | Publicar con «Hazlo» |
+| Paid Media | Negativas y pausas (construidas, apagadas) | Recursos, anuncios, conversiones | Encender la escritura; ampliar (decisión de Enric) |
+| Local (ficha de Google) | — | Reseñas, horarios | Código de escritura (el permiso ya está) |
+| Operaciones | Encargos, reasignar, fechas, ausencias | — | — |
+| Altas repetitivas | — | Checklist | WordPress + GoHighLevel con escritura |
+
+Contrato de toda herramienta de escritura: vista previa en filas, comprobación, deshacer, clase de acción. Se amplía
+`ChangeExecutor`; G2 de Ads no se toca.
+
+---
+
+## 9. Medidas
+
+| Medida | Alarma |
+|---|---|
+| % del trabajo hecho por la IA | Se estanca |
+| Horas humanas por cliente (jornada y tiempos, hoy apagados) | No baja |
+| Filas corregidas por el piloto | > 10 % en un tipo |
+| Fallos de comprobación y deshaceres | Cualquier rotura en web de cliente |
+| **Tarjetas trampa no detectadas** por piloto | > 1 de cada 5 |
+| Discrepancias Enric ↔ piloto en la muestra | > 20 % |
+| Horas de Enric | > 5 h/semana dos semanas seguidas |
+| Coste de IA por cliente | > 1,5 $/mes de media |
+| Resultado de negocio por cliente | Baja dos meses seguidos |
+
+La tasa de aprobación sin cambios **no** se usa para dar autonomía.
+
+---
+
+## 10. Coste de IA
+
+- Con Opus cada semana por cliente serían ~3 $/cliente/mes (80-155 $/mes con 30-52 clientes): choca con el tope duro
+  actual (120 $/mes, 8 $/día).
+- **Diseño elegido (~1 $/cliente/mes):** replanificación por reglas; Opus solo para la estrategia trimestral y por
+  disparador; informe con plantilla + Sonnet; juez solo en estrategia y en lo que sale al cliente; preparar a demanda;
+  estrategias escalonadas para no chocar con el tope diario.
+- Presupuesto propio del Director dentro del tope global (decisión 8).
+
+---
+
+## 10b. Riesgos
+
+| Riesgo | Tratamiento |
+|---|---|
+| Aprobar sin leer | Código comprueba lo comprobable; pregunta escrita; tarjetas trampa; muestra de Enric |
+| Datos inventados | Origen obligatorio; «sin comprobar»; juez |
+| Estrategias calcadas | Tesis diferencial; comparación entre clientes del sector |
+| Romper una web | Web propia primero; copia, deshacer, captura; publicar acotado; interruptor |
+| Instrucciones maliciosas en webs o correos | El plan lo fija el sistema; peticiones del cliente a la web, al final y con defensas |
+| Claves de muchas webs en nuestra base | Permisos mínimos por web; ampliar por pasos; revocar en la baja |
+| Enric cuello de botella | Presupuesto de horas, cohortes, suplente, umbrales |
+| Un quinto cerebro | El Director sustituye (interruptor que apaga el estratega en ese cliente) y se construye después de medir el uso actual |
+| Proyecto que no llega a producción | Ejecutar en real desde el principio; criterios de salida y de parada por fase |
+| El equipo se siente vigilado | Explicar antes qué se mide y para qué (tarjetas trampa incluidas) |
+
+---
+
+## 11. Arranque
+
+**Dos clientes piloto + una web propia**, de punta a punta. Sirven para validar la **mecánica** (que la cadena funciona)
+y la carga real; **no** para validar resultados (la ventana de medición por defecto es de 56 días) ni la autonomía
+(necesita al menos 30 decisiones por tipo).
+
+---
+
+## 12. Qué cambia en el código
+
+### 12.1 Orden de unificación (siempre aditivo)
+1. **Aprobaciones:** el estratega y el Jefe SEO pasan a la cola central (`ApprovalSource`), como ya lo están Ads y el plan
+   SEO. Se unifica quién puede decidir (hoy el estratega se aprueba con `edit` en la web y solo por el dueño en Telegram).
+2. **Objetivos de negocio del cliente:** los de Estrategia y el acuerdo de Ads se leen desde un mismo sitio. Los
+   «objetivos de agentes» **no** se fusionan: son otra cosa (proyectos propios con topes de gasto).
+3. **Horas:** ya son una cascada cliente → proyecto → ciclo; se añade la capacidad del equipo, no se cambia la cascada.
+4. **Director de cuenta:** tabla nueva por cliente; da objetivos y límites al plan maestro del Jefe y al plan de Ads; un
+   interruptor por cliente apaga el estratega semanal allí. Se mantienen el horizonte largo del Jefe, sus versiones, sus
+   cambios por conversación, su revisión y sus casos de examen.
+
+### 12.2 Se añade
+Subclase *publicar acotado* y extensión de los aprobadores delegados (con auditoría de seguridad); autorizaciones del
+cliente por tipo de cambio; precomprobaciones por código y pregunta escrita en la tarjeta; tarjetas trampa; ampliación
+del juez existente; puente de `ads_outcomes` a las intervenciones del núcleo; lectura del trimestre; informe
+consolidado; lista de baja; ampliación de `ChangeExecutor` y primer ejecutor real; medición de horas.
+
+### 12.3 Se retira (se deja de usar, no se borra)
+En los clientes con Director: el estratega semanal con Opus (sus reglas siguen en la replanificación). El botón «Crear
+encargo» como acción principal de las tarjetas donde haya ejecutor.
+
+### 12.4 No se toca
+G2 de Ads, copias del conector, comunicaciones con aprobación forzada, `lib/auth/`, líneas rojas de `CLAUDE.md`.
+
+---
+
+## 13. Hoja de ruta
+
+Dos carriles en paralelo desde el principio.
+
+| Fase | Carril A · Ejecutar de verdad | Carril B · Dirigir | Sale cuando |
+|---|---|---|---|
+| **M0 · Acuerdo** (sin código) | — | Enric decide el §14; se explica al equipo; se mide el uso real de los cerebros actuales (cuántos análisis del estratega y planes del Jefe aprobados hay en producción) | Decisiones tomadas y datos de uso |
+| **M1 · Primeros pasos** | Prueba del conector en la web propia; cambios de texto en landings de punta a punta, **decidiendo Enric** | Tarjeta nueva (precomprobación por código + pregunta escrita) sobre las tarjetas actuales; escalera por código; medición de horas encendida | 20 ejecuciones sin rotura, < 10 % de filas corregidas |
+| **M2 · Pilotos** | Subclase *publicar acotado* + aprobadores delegados (auditoría de seguridad); los pilotos aprueban textos dentro de límites; tarjetas trampa | Estratega y Jefe a la cola central; objetivos de negocio unificados | Sin roturas; tarjetas trampa detectadas ≥ 4 de 5 |
+| **M3 · Director de cuenta** | Más ejecutores web (meta, imágenes) | Director en los 2 clientes piloto: diagnóstico, estrategia trimestral con juez, límites al Jefe y al plan de Ads; interruptor que apaga el estratega allí | Enric aprueba con ≤ 1 vuelta de cambios; coste ≤ 1,5 $/cliente/mes |
+| **M4 · Cerrar el ciclo** | Ads: negativas desde la tarjeta (si Enric enciende la escritura) | `ads_outcomes` al núcleo; lectura del trimestre; informe consolidado; baja de cliente | Un trimestre completo de los pilotos con cierre escrito |
+| **M5 · Extender** | Redirecciones (anexo), contenido hasta publicar, ficha de Google, peticiones del cliente → cambios | Estrategia de Ads propuesta por IA | Cada tipo con su criterio |
+| **M6 · Escalar** | Más clientes; automático para lo interno ganado con verdad de base | Director en más clientes por cohortes | Medidas del §9 en verde |
+
+**Criterio de parada en cualquier fase:** una rotura en web de cliente sin deshacer limpio, o Enric > 5 h/semana tres
+semanas seguidas → se para la extensión y se revisa.
+
+---
+
+## 14. Decisiones de Enric
+
+**De fondo**
+1. ¿Apruebas el modelo (un cerebro por cliente que sustituye a lo que hay, agentes que ejecutan, pilotos que comprueban
+   y aprueban dentro de límites, tú en estrategia, dinero sobre umbral e irreversible)?
+2. Pilotos: ¿Jesús (Web), Eury (Paid Media), Mayelin (Contenido/SEO)?
+3. ¿Eury decide pujas y ajustes **dentro** del presupuesto y del acuerdo de objetivos? ¿Cuál es el umbral de dinero que
+   sube a ti (p. ej. +20 % del presupuesto o cambiar el total)?
+4. ¿Que los pilotos aprueben cambios acotados en webs de clientes (subclase *publicar acotado*, con su auditoría de
+   seguridad)?
+5. ¿Pedimos y registramos la autorización de cada cliente para esos cambios?
+
+**Para arrancar**
+6. Dos clientes piloto (uno web/SEO con WordPress, otro de Ads) y la web propia para estrenar el conector.
+7. Suplente para cuando no estés, y plazo para decidir antes de que suba al suplente.
+8. Presupuesto de IA del Director (propuesto ~1 $/cliente/mes) y si se sube el tope global.
+9. ¿Encendemos la medición de horas (jornada y tiempos)?
+10. ¿Se le envía la estrategia trimestral al cliente? ¿Quién aprueba los informes?
+
+**Responsabilidades**
+11. Si un cambio rompe una web o baja el tráfico: quién responde y qué se le dice al cliente.
+12. El plugin: quién lo instala y lo actualiza en cada web.
+13. Cómo se explica al equipo lo que se mide (calibración, tarjetas trampa) y para qué.
+14. Ads: ¿la IA prepara recursos y anuncios para «Hazlo»? ¿Se enciende la escritura de negativas?
+15. Automático: ¿solo lo interno, como hasta ahora?
+
+---
+
+## 15. Fuentes
+
+Primera investigación: `docs/PLAN-EJECUCION-AGENTES.md` §9. Segunda (13 dic 2026):
+- Dell'Acqua et al., «Jagged Technological Frontier»: https://papers.ssrn.com/abstract=4573321
+- Brynjolfsson, Li y Raymond, «Generative AI at Work»: https://www.nber.org/papers/w31161
+- BCG 2024: https://www.bcg.com/publications/2024/gen-ai-increases-productivity-and-expands-capabilities
+- Dratsch et al. (RSNA): https://www.rsna.org/news/2023/may/ai-bias-may-impair-accuracy
+- Anthropic, IA y habilidades: https://www.anthropic.com/research/AI-assistance-coding-skills
+- Bastani et al.: https://papers.ssrn.com/abstract=4895486
+- Lee et al. (Microsoft/CMU): https://www.microsoft.com/en-us/research/?p=1135061
+- Bansal et al.: https://arxiv.org/abs/2006.14779 · Vasconcelos et al.: https://arxiv.org/abs/2212.06823
+- Segunda opinión a petición: https://arxiv.org/abs/2401.07058 · Abogado del diablo: https://arxiv.org/abs/2403.01791
+- Anthropic, «Measuring agent autonomy»: https://www.anthropic.com/research/measuring-agent-autonomy
+- McKinsey vía Diginomica: https://diginomica.com/re-inventing-marketing-agentic-ai-mckinsey-method
+- Gartner: https://www.gartner.com/en/newsroom/press-releases/2025-06-25-gartner-predicts-over-40-percent-of-agentic-ai-projects-will-be-canceled-by-end-of-2027
+- Google Ads: https://support.google.com/google-ads/answer/13775965
+- Microsoft, aprender de correcciones: https://learn.microsoft.com/en-us/training/modules/aaai-design-human-in-loop-approval-workflows/4-build-active-learn-human-feedback
+- BCG 2023: https://www.bcg.com/publications/2023/how-people-create-and-destroy-value-with-gen-ai
+- Deloitte Australia: https://www.theregister.com/2025/10/06/deloitte_ai_report_australia/
+- Air Canada: https://www.americanbar.org/groups/business_law/resources/business-law-today/2024-february/bc-tribunal-confirms-companies-remain-liable-information-provided-ai-chatbot/
+
+**No verificado:**
+- Cifras de McKinsey.
+- No hay estudios de juniors aprobando estrategia de marketing.
+- Clientes por persona: solo cifras de proveedores.
+- Cuántos clientes están activos (la caché de actividad tiene 52) y cuántos análisis o planes de los cerebros actuales hay aprobados en producción: lo mide M0.
+
+## 16. Auditoría independiente (Fable 5.2, esfuerzo alto, 13 dic)
+
+Veredicto de la v1: **seguir con cambios.** Aplicados los seis imprescindibles:
+1. **Orden:** dos carriles, con ejecución real desde M1 y el Director en M3, después de medir el uso de los cerebros actuales.
+2. **El Director sustituye:** es una capa por cliente con interruptor que apaga el estratega. Lo que se retira queda escrito y los cambios en la base son solo aditivos.
+3. **Escalera coherente con el código:**
+   - subclase *publicar acotado* con criterios;
+   - extensión de los aprobadores delegados;
+   - la autonomía se gana con verdad de base y nunca con la tasa de aprobación (antes contradecía a `trust.ts`).
+4. **El código comprueba lo comprobable.** La persona solo responde lo que no está en el sistema, por escrito, y hay tarjetas trampa.
+5. **Carga de Enric acotada:** presupuesto de 5 h/semana, cohortes, prórroga de la estrategia anterior, suplente, umbral de dinero y muestra por riesgo.
+6. **Coste de unos 1 $/cliente/mes:** reglas y Opus solo por disparador. Vuelven las decisiones caídas: responsabilidad, plugin, parada y baja.
+
+Correcciones de hechos:
+- Ads ya mide predicción frente a resultado (`ads_outcomes`).
+- El juez de otro modelo ya existe.
+- Las tendencias ya llegan al Jefe.
+- Las horas son una cascada, no tres fuentes que se pisan.
+- Los objetivos de agentes no son objetivos de cliente.
+- Las webs de cliente hoy las parchea cualquier administrador desde el panel; solo la vía del agente es exclusiva del dueño.
+- Eury es experta en PPC.
+
+Huecos añadidos:
+- Peticiones fuera de estrategia.
+- Urgencias.
+- Renovación y baja.
+- Cliente que no responde.
+- Cambios hechos fuera de la herramienta.
+- Piloto ausente.
+- Convivencia con ClickUp.
+- Capacidad del equipo.
