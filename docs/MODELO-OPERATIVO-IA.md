@@ -24,6 +24,8 @@ redirecciones) con las fuentes de la primera investigación.
 - **Enric** decide la estrategia, el dinero por encima de un umbral, lo irreversible y lo que el código le sube, con
   una **carga acotada y escrita** (§7).
 - Lo que el código puede comprobar **lo comprueba el código**, no una persona.
+- **La IA hace, el piloto entiende:** cada tarjeta dice qué, por qué, cómo, qué resultado esperamos y cómo lo
+  mediremos; semanas después le llega el resultado real. Es formación continua (§6).
 - Todo se comprueba después, se puede deshacer y se mide con resultado de negocio.
 - **Se empieza por ejecutar de verdad** (web propia y cambios de texto) en paralelo con los cimientos mínimos; el
   Director de cuenta llega después, con datos de cómo se usan hoy los cerebros actuales.
@@ -50,7 +52,9 @@ redirecciones) con las fuentes de la primera investigación.
 12. **El junior aprende** con la devolución de Enric sobre la muestra.
 13. **Anti-plantilla:** cada estrategia dice qué hace distinto a este cliente.
 14. **Ante el cliente responde la agencia:** nada sale sin aprobación humana.
-15. **Solo cambios aditivos en la base de datos:** tablas y columnas nuevas; lo viejo se deja de usar, no se borra.
+15. **Aceptar no es no saber.** La IA nunca hace sola e informa después (salvo lo interno ganado); el piloto aprueba
+    sabiendo qué, por qué, cómo y qué resultado se espera, y recibe el resultado real.
+16. **Solo cambios aditivos en la base de datos:** tablas y columnas nuevas; lo viejo se deja de usar, no se borra.
 
 ---
 
@@ -210,24 +214,87 @@ antes de activarlo. `lib/auth/` no se toca (línea roja 3).
 
 ---
 
-## 6. La tarjeta que ve el piloto
+## 6. La tarjeta: la IA lo hace, el piloto lo entiende y aprende
 
-```
-Web · Club Pilates Indautxu                                 Agente Web
-Cambiar 6 textos de la landing «Poblenou»                  → 6 cambios · deshacer disponible
-──────────────────────────────────────────────────────────────────────────────
-COMPROBADO POR EL SISTEMA: ✓ precios = ficha · ✓ sin otro idioma · ✓ sin marcas de otro cliente · ✓ cabe en móvil
-ANTES → DESPUÉS (tabla; filas dudosas resaltadas y sin marcar)
-UNA PREGUNTA PARA TI: «El texto 2 dice "primera clase gratis". ¿Qué promoción tiene hoy el club?» [respuesta escrita]
-QUÉ PODRÍA SALIR MAL: el texto 4 es más largo → captura antes/después tras ejecutar
-[Hazlo]  [Cambiar]  [No, porque…]  [Subir a Enric]                ¿Por qué? (plegado) · Juez (a petición)
-```
+**Regla de Enric (13 dic 2026):** la IA ejecuta, pero **el piloto nunca acepta a ciegas** y **la IA nunca hace las cosas
+sola para informar después** (salvo lo interno que se haya ganado el automático). Toda tarjeta sirve para tres cosas a
+la vez: **(1)** que la IA lo haga, **(2)** que el piloto lo apruebe sabiendo lo que aprueba y **(3)** que el piloto
+aprenda (formación continua). El piloto no trabaja: acepta. Pero aceptar no es no saber.
 
-- Lo comprobable lo comprueba el código y se enseña como hecho.
-- A la persona solo se le pregunta lo que **no está en el sistema**, con **respuesta escrita** (no casilla).
-- Nunca «aprobar todo» con filas dudosas. Tras «Hazlo»: ejecución, comprobación (texto, captura y móvil) y «Deshacer».
-- **Tarjetas trampa:** de vez en cuando el sistema siembra un error conocido; si el piloto lo aprueba, cuenta en su
-  calibración (y se le explica). Se le dice al equipo que existen.
+### 6.1 Las cinco partes de toda tarjeta
+
+| Parte | Qué dice | Cómo se ve |
+|---|---|---|
+| **1. Qué** | El cambio exacto y cómo quedará | Antes → después (texto, captura o el artículo entero) |
+| **2. Por qué** | El dato que lo justifica, con su origen, y cómo encaja en la estrategia del cliente | 1-3 líneas con enlaces a la fuente |
+| **3. Cómo** | Los pasos que haría un experto, que son los que va a dar la IA | Lista corta de pasos (es la parte que enseña) |
+| **4. Resultado esperado** | Qué debería pasar, en qué métrica, cuánto y en cuánto tiempo | Una línea: «top 10 para "x" en 8 semanas» |
+| **5. Cómo lo mediremos** | Qué mira el sistema y cuándo vuelve con el veredicto | Fecha del veredicto |
+
+Debajo: lo que el sistema ya ha comprobado (✓ precios = ficha, ✓ idioma, ✓ cabe en móvil…) y los botones
+**[Hazlo] [Cambiar] [No, porque…] [Subir a Enric]**.
+
+Presentación: las partes 1, 4 y 5 siempre a la vista; 2 y 3 en una línea con «ver más». Para el piloto nuevo se abren
+desplegadas; a medida que gana calibración en ese tipo de trabajo, se pliegan (se ajusta por persona y tipo). Es la
+excepción escrita al presupuesto de texto de `contenido-interfaz`: aquí el texto es formación, no adorno.
+
+### 6.2 La lección se cierra con el resultado
+
+Cuando llega la fecha del veredicto, el piloto recibe la **vuelta**: «El cambio que aprobaste el 15 de enero: esperábamos
+X; ha pasado Y. Se cumplió / no se cumplió / no se puede saber aún (motivo)». Si no se cumplió, qué ha cambiado la IA por
+eso. Así el piloto ve con sus propios casos qué funciona y qué no. Base existente: intervenciones con hipótesis
+(`lib/core/interventions.ts`), veredicto en su ventana (`lib/core/measure.ts`) y tendencias por técnica de la agencia
+(`lib/core/technique-trends.ts`), que ya alimentan el plan de mejora y el Jefe SEO. Falta enseñárselo al piloto y que
+llegue a la estrategia de cada cliente.
+
+Una vez al mes, cada piloto recibe su resumen: lo que aprobó, qué funcionó, qué no, y qué aprendió el sistema.
+
+### 6.3 Ejemplos concretos (ilustrativos)
+
+**Web · cambio en una landing (Agente Web → piloto Jesús)**
+- **Qué:** 6 textos de la landing «Poblenou» de Club Pilates: antes → después.
+- **Por qué:** la promoción de diciembre terminó (ficha del club, actualizada el 2 dic); la landing recibe el 40 % del
+  tráfico de la campaña de Ads de Poblenou y promete una oferta que ya no existe.
+- **Cómo:** editar los 6 bloques de texto en Elementor sin tocar el diseño; copia de seguridad antes; vaciar la caché
+  de esa página; comprobar en escritorio y móvil.
+- **Resultado esperado:** que no haya quejas por la oferta; conversión de la landing igual o mejor (hoy 4,1 %).
+- **Medición:** conversión de la landing a 14 y 28 días frente a las 4 semanas anteriores.
+
+**Contenido · el artículo de hoy (Agente de Contenido → piloto Mayelin)**
+- **Qué:** el artículo ya escrito, con título, texto, imagen, enlaces y schema, tal como quedará publicado.
+- **Por qué este y por qué hoy:** es el satélite 3 de 6 del pilar «Pilates para embarazadas»; cubre la intención
+  informativa «¿es seguro hacer pilates en el primer trimestre?» (720 búsquedas/mes, ninguna página nuestra en el top 50).
+  Toca hoy según el calendario de la estrategia del trimestre.
+- **Cómo:** se publica en el blog; enlaza al pilar y a la landing transaccional «Clases de pilates prenatal»; el pilar
+  recibe un enlace de vuelta; se envía a indexar.
+- **Resultado esperado:** top 20 para la consulta principal en 6 semanas y top 10 en 12; +5 % de clics a la landing
+  transaccional desde el blog.
+- **Medición:** Search Console de esa URL a 6 y 12 semanas; clics internos hacia la landing.
+
+**SEO técnico · 404 (Agente Web → piloto Jesús).** Ver el anexo `PLAN-EJECUCION-AGENTES.md`: la IA clasifica la causa
+(enlace roto, página borrada por error, URL con historia o spam) y propone el arreglo de cada una.
+
+**Paid Media · negativas (Agente Paid Media → piloto Eury)**
+- **Qué:** 14 términos como negativos en la lista «[Kijutech] Genéricos».
+- **Por qué:** 92 € en 30 días sin ninguna conversión; ejemplos de términos y por qué no encajan con los servicios del
+  cliente.
+- **Cómo:** añadir a la lista compartida (afecta a 3 campañas); comprobar con la vista previa de Google que no bloquea
+  términos que convierten.
+- **Resultado esperado:** −90 € al mes de gasto inútil sin bajar las conversiones.
+- **Medición:** gasto y conversiones de esas campañas a 14 y 30 días.
+
+**Estrategia · el trimestre (Director de cuenta → Enric, con los pilotos en copia)**
+- Las mismas cinco partes a escala de trimestre: objetivos, por qué (diagnóstico), cómo (líneas de trabajo y
+  calendario), resultado esperado (metas) y cómo se medirá. Los pilotos la leen: es la formación sobre el porqué de todo
+  lo que aprobarán en los tres meses siguientes.
+
+### 6.4 Qué se mide del piloto (y se le explica)
+
+- Lo que aprueba, lo que cambia y lo que rechaza, con su motivo.
+- La muestra que revisa Enric con su devolución.
+- Las **tarjetas trampa**: errores sembrados a propósito, como prueba de que la tarjeta se lee. Se le dice al equipo que
+  existen. Si a Enric no le encajan con el espíritu de «el piloto acepta», se quitan (decisión 16).
+
 
 ---
 
@@ -392,6 +459,7 @@ semanas seguidas → se para la extensión y se revisa.
 13. Cómo se explica al equipo lo que se mide (calibración, tarjetas trampa) y para qué.
 14. Ads: ¿la IA prepara recursos y anuncios para «Hazlo»? ¿Se enciende la escritura de negativas?
 15. Automático: ¿solo lo interno, como hasta ahora?
+16. Tarjetas trampa (§6.4): ¿se usan o se quitan?
 
 ---
 
