@@ -200,7 +200,7 @@ export function ProjectForm({ project, clients, scope, defaultClient }: Props) {
               )}
             </Button>
             <Button asChild variant="ghost">
-              <Link href="/dashboard/projects">Cancelar</Link>
+              <Link href={project && project.service === 'seo' ? `/dashboard/projects/${project.id}` : '/dashboard/projects'}>Cancelar</Link>
             </Button>
           </div>
         </form>
