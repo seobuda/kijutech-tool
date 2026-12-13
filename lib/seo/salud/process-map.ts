@@ -428,7 +428,7 @@ export const SEO_SALUD_PROCESS_MAP: ProcessStep[] = [
     id: 'analisis-inicial',
     lane: 'Puesta en marcha',
     name: 'Análisis inicial con etapas y puertas',
-    description: 'Arriba del Resumen. «Empezar análisis» recorre: conexiones → web → negocio → datos propios → mapa de palabras → mercado → diagnóstico → plan de servicio (Jefe SEO, fase D2). Cada etapa dice si está hecha, en curso, sin datos, esperando a una persona (y quién), con error, bloqueada u omitida. Bloquean solo la web, Search Console y las horas (decisión de Enric); lo demás avisa y un administrador puede continuar sin ello, y queda apuntado.',
+    description: 'En el Resumen, dentro del panel «Metodología» (7 fases siempre a la vista: negocio, competencia, palabras, web, datos, plan y contenido; lib/seo/metodologia/rules.ts, sin IA) junto a «Ahora» (de 1 a 3 cosas por hacer, por reglas). Un proyecto sin web enseña el brief de la web demo (hecho por código) y un administrador puede «Seguir sin web». «Empezar análisis» recorre: conexiones → web → negocio → datos propios → mapa de palabras → mercado → diagnóstico → plan de servicio (Jefe SEO; la etapa sale hecha con un plan en sombra, propuesto o aprobado). Cada etapa dice si está hecha, en curso, sin datos, esperando a una persona (y quién), con error, bloqueada u omitida. Bloquean solo la web, Search Console y las horas (decisión de Enric); lo demás avisa y un administrador puede continuar sin ello, y queda apuntado.',
     status: 'built',
     file: 'lib/seo/arranque/arranque.ts',
     when: 'A mano («Empezar análisis», «Avanzar ahora») y una pasada cada 10 min por cuenta (tarea del planificador «seo: avanzar el análisis inicial de los proyectos») mientras haya ejecuciones abiertas.',

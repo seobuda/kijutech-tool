@@ -41,3 +41,4 @@ marca su fila de «Pendiente» como hecha con la fecha y el commit.
 | Ficha de persona: enlazar el usuario de la herramienta (antes solo en Operaciones → Fichas, rotulado «Mi panel»). | Equipo | L11 | Hecho 12 dic (rama `feature/equipo-ux`) |
 | Medir con `revision-visual` cada sección principal (Inicio, Operaciones, SEO, Estrategia) y hacer su plan de recorte como el de Ads. | Todas | L12 | Pendiente |
 | Explicaciones largas a la vista en cabeceras de página (`PageHeader description`). | Todas | L1, L3 | Pendiente |
+| SEO de un proyecto: Resumen con tira de 5 cifras, «Ahora» (≤ 3 líneas por reglas), metodología en 7 fases siempre a la vista; navegación por momentos del trabajo; sin párrafo de cabecera. | SEO | L1, L2, L4, L5, L9 | Hecho 13 dic (rama `feature/seo-panel-metodologia`); quedan las sub-vistas con `PageHeader description` |
