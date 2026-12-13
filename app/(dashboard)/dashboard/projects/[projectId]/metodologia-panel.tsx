@@ -7,10 +7,10 @@
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, Check, Circle, CircleDashed, Clock, Globe, Hand, Loader2, Play, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Check, Circle, CircleDashed, Clock, Globe, Hand, Loader2, Minus, Play, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/page';
+import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 import type { SetupView } from '@/lib/seo/arranque/arranque';
 import { CONN_LABEL, STAGE_LABEL } from '@/lib/seo/arranque/rules';
@@ -26,8 +26,15 @@ const ST: Record<PhaseStatus, { label: string; icon: typeof Check; cls: string }
   bloqueado: { label: 'bloqueado', icon: AlertTriangle, cls: 'text-destructive' },
   pendiente: { label: 'pendiente', icon: Circle, cls: 'text-muted-foreground' }
 };
-const CONN_TONE: Record<string, 'success' | 'warning' | 'danger' | 'neutral' | 'info'> = { conectado: 'success', conectado_sin_datos: 'info', falta: 'warning', error: 'danger', no_aplica: 'neutral' };
-const CONN_TEXT: Record<string, string> = { conectado: 'Conectado', conectado_sin_datos: 'Sin datos aún', falta: 'Falta', error: 'Error', no_aplica: 'No aplica' };
+// Estado de una conexión: icono y palabra, nunca solo color (una fila por conexión, sin cajas dentro de la caja).
+const CONN_ST: Record<string, { label: string; icon: typeof Check; cls: string }> = {
+  conectado: { label: 'Conectado', icon: Check, cls: 'text-success' },
+  conectado_sin_datos: { label: 'Sin datos aún', icon: CircleDashed, cls: 'text-info' },
+  falta: { label: 'Falta', icon: Circle, cls: 'text-warning-strong' },
+  error: { label: 'Error', icon: AlertTriangle, cls: 'text-destructive' },
+  no_aplica: { label: 'No aplica', icon: Minus, cls: 'text-muted-foreground' },
+  omitido: { label: 'Omitido', icon: CircleDashed, cls: 'text-muted-foreground' }
+};
 
 export function MetodologiaPanel({
   projectId,
@@ -62,13 +69,23 @@ export function MetodologiaPanel({
   const base = `/dashboard/projects/${projectId}`;
   const blocking = setup.connections.some((c) => c.blocking && !c.skipped && (c.status === 'falta' || c.status === 'error'));
 
+  const openSkip = (key: string) => {
+    setWhy('');
+    setSkipping(key);
+  };
   const skipBox = (key: string) =>
     skipping === key && (
-      <div className="mt-1 flex flex-wrap gap-2">
-        <Input value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Por qué se continúa sin esto" aria-label={`Por qué se continúa sin ${key}`} className="h-8 max-w-xs" />
-        <Button size="sm" variant="outline" disabled={pending} onClick={() => act(() => skipSetupItemAction(projectId, key, why))}>
-          Continuar sin esto
-        </Button>
+      <div className="mt-2 flex flex-col gap-1.5">
+        <Label htmlFor={`motivo-${key}`}>Motivo (obligatorio)</Label>
+        <div className="flex flex-wrap gap-2">
+          <Input id={`motivo-${key}`} value={why} onChange={(e) => setWhy(e.target.value)} required autoFocus className="h-8 max-w-xs" />
+          <Button size="sm" variant="outline" disabled={pending || why.trim().length < 3} onClick={() => act(() => skipSetupItemAction(projectId, key, why))}>
+            Continuar sin esto
+          </Button>
+          <Button size="sm" variant="ghost" disabled={pending} onClick={() => setSkipping(null)}>
+            Cancelar
+          </Button>
+        </div>
       </div>
     );
 
@@ -138,7 +155,7 @@ export function MetodologiaPanel({
                   <strong>{STAGE_LABEL[s.key]}:</strong> {s.note}
                 </p>
                 {isAdmin && ['web', 'negocio', 'datos', 'mapa', 'mercado'].includes(s.key) && skipping !== `stage:${s.key}` && (
-                  <button type="button" className="mt-1 text-xs text-muted-foreground underline" aria-label={`Continuar sin la etapa ${STAGE_LABEL[s.key]}`} onClick={() => setSkipping(`stage:${s.key}`)}>
+                  <button type="button" className="mt-1 text-xs text-muted-foreground underline" aria-label={`Continuar sin la etapa ${STAGE_LABEL[s.key]}`} onClick={() => openSkip(`stage:${s.key}`)}>
                     Continuar sin esta etapa…
                   </button>
                 )}
@@ -152,22 +169,31 @@ export function MetodologiaPanel({
       {setup.connections.length > 0 && (
         <details className="mt-3">
           <summary className="cursor-pointer text-sm font-medium">Conexiones</summary>
-          <ul className="mt-2 grid gap-2 sm:grid-cols-2">
-            {setup.connections.map((c) => (
-              <li key={c.key} className="rounded-md border p-2 text-sm">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium">{CONN_LABEL[c.key]}</span>
-                  <Badge tone={CONN_TONE[c.status] ?? 'neutral'}>{c.skipped ? 'Omitido' : CONN_TEXT[c.status]}</Badge>
-                </div>
-                <p className="text-xs text-muted-foreground">{c.note}</p>
-                {isAdmin && c.blocking && !c.skipped && (c.status === 'falta' || c.status === 'error') && skipping !== `conn:${c.key}` && (
-                  <button type="button" className="mt-1 text-xs text-muted-foreground underline" aria-label={`Continuar sin ${CONN_LABEL[c.key]}`} onClick={() => setSkipping(`conn:${c.key}`)}>
-                    Continuar sin esto…
-                  </button>
-                )}
-                {skipBox(`conn:${c.key}`)}
-              </li>
-            ))}
+          <ul className="mt-1 flex flex-col divide-y">
+            {setup.connections.map((c) => {
+              const st = CONN_ST[c.skipped ? 'omitido' : c.status] ?? CONN_ST.no_aplica;
+              const StIcon = st.icon;
+              return (
+                <li key={c.key} className="py-2 text-sm">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium">{CONN_LABEL[c.key]}</p>
+                      {c.note !== st.label && <p className="break-words text-xs text-muted-foreground">{c.note}</p>}
+                    </div>
+                    <span className={cn('inline-flex shrink-0 items-center gap-1 text-xs', st.cls)}>
+                      <StIcon className="size-4" aria-hidden />
+                      {st.label}
+                    </span>
+                    {isAdmin && c.blocking && !c.skipped && (c.status === 'falta' || c.status === 'error') && skipping !== `conn:${c.key}` && (
+                      <Button size="sm" variant="ghost" aria-label={`Continuar sin ${CONN_LABEL[c.key]}`} onClick={() => openSkip(`conn:${c.key}`)}>
+                        Continuar sin esto
+                      </Button>
+                    )}
+                  </div>
+                  {skipBox(`conn:${c.key}`)}
+                </li>
+              );
+            })}
           </ul>
         </details>
       )}
