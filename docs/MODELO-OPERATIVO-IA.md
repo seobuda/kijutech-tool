@@ -631,6 +631,29 @@ y la carga real; **no** para validar resultados (la ventana de medición por def
 
 ---
 
+### 11.1 Resultado de M0 (13 dic 2026, producción en solo lectura)
+
+| | rfserveis.com | centrosdym.com |
+|---|---|---|
+| Negocio | Escaleras, barandillas y marquesinas de cristal (Sant Boi) | Artes marciales y defensa personal (3 centros) |
+| Google Ads | Sí (2 campañas activas, CPL 90 días ~16,9 €) | Sí (1 campaña activa, 12 €/día) |
+| Proyecto SEO | Sí: 53 importantes, **20 propuestas sin aprobar** | Sí: 9 importantes, **20 propuestas sin aprobar** |
+| Search Console | Acceso | Acceso |
+| Web | WordPress + **Divi** + Yoast + **plugin Redirection** | WordPress + **Elementor Pro** + Yoast + **plugin Redirection** |
+
+**Uso real de los cerebros actuales:** el estratega semanal tiene **1 cliente** activo (AlergiaDexus, sin objetivos). Los
+3 proyectos SEO (CentrosDym, RFserveis, cm-iberica) acumulan **~20 propuestas cada uno sin aprobar**. Confirma la tesis:
+la IA ya propone, pero nadie pilota. La prioridad es la cabina del piloto (tarjeta, «Hazlo», verificación), no otro
+cerebro.
+
+**Consecuencias técnicas:**
+- Las dos webs tienen el plugin **Redirection**, que tiene API propia: las redirecciones pueden hacerse a través de él
+  (con su registro y su deshacer) en vez de con código nuevo en el plugin del conector. Hay que comprobar el permiso que
+  pide en M5.
+- El conector edita Divi 4 (rfserveis) y Elementor (CentrosDym): cubre las dos webs piloto.
+- API de Google Ads: nivel Explorer (~2.880 operaciones al día). Para 2 cuentas piloto basta.
+- El plugin del conector lo instala Enric (decisión de §14). Hasta entonces, el carril A espera y el carril B avanza.
+
 ## 12. Qué cambia en el código
 
 ### 12.1 Orden de unificación (siempre aditivo)
