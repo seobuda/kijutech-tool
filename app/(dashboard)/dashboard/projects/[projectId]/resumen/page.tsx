@@ -55,7 +55,7 @@ export default async function ResumenPage({ params }: { params: Promise<{ projec
   const user = await requirePagePermission('view');
   const { projectId } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(projectId)) notFound();
-  const [p] = await db.select({ id: projects.id, name: projects.name, clientName: clients.name }).from(projects).leftJoin(clients, eq(clients.id, projects.clientId)).where(and(eq(projects.id, projectId), eq(projects.tenantId, user.tenantId))).limit(1);
+  const [p] = await db.select({ id: projects.id, name: projects.name, clientId: projects.clientId, clientName: clients.name }).from(projects).leftJoin(clients, eq(clients.id, projects.clientId)).where(and(eq(projects.id, projectId), eq(projects.tenantId, user.tenantId))).limit(1);
   if (!p) notFound();
   const failed = new Set<string>();
   const safe = <T,>(x: Promise<T>, fallback: T, name: string) =>
@@ -106,7 +106,7 @@ export default async function ResumenPage({ params }: { params: Promise<{ projec
           : { label: 'Salud técnica', value: `${crit} grave${crit === 1 ? '' : 's'}`, sub: `${imp} importante${imp === 1 ? '' : 's'}`, tone: crit > 0 ? 'grave' : null, href: `${base}/salud` }
   ];
 
-  const lines = meth ? nowLines({ facts: meth.facts, phases: meth.phases, started: meth.started, criticos: crit, mesPropuestas: thisMonth.length, mesHoras: monthHours, base }) : [];
+  const lines = meth ? nowLines({ facts: meth.facts, phases: meth.phases, started: meth.started, criticos: crit, mesPropuestas: thisMonth.length, mesHoras: monthHours, base, clientBase: p.clientId ? `/dashboard/clientes/${p.clientId}` : null }) : [];
   const phase = (k: PhaseKey) => meth?.phases.find((x) => x.key === k);
   const share = pos?.share.find((s) => s.isClient)?.share;
   const snap = local?.client?.snap;

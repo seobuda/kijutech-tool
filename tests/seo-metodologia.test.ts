@@ -122,6 +122,16 @@ describe('metodología: «Ahora»', () => {
     expect(now({ ...facts, gsc: 'sin_asignar' }).map((x) => x.key)).toEqual(['conn:search_console']);
   });
 
+  it('Search Console sin permiso lleva a la ficha del cliente (Webs y cuentas), no a Editar proyecto', () => {
+    const f: Facts = { ...facts, gsc: 'error' };
+    const con = nowLines({ facts: f, phases: evaluatePhases(f, extras), started: true, criticos: 0, mesPropuestas: 0, mesHoras: 0, base, clientBase: '/dashboard/clientes/c1' });
+    expect(con).toEqual([{ key: 'conn:search_console', text: 'Search Console sin permiso', tone: 'accion', href: '/dashboard/clientes/c1?tab=webs' }]);
+    // Proyecto sin cliente: no hay ficha a la que ir.
+    expect(now(f)[0]).toMatchObject({ key: 'conn:search_console', text: 'Search Console sin permiso', href: `${base}/edit` });
+    // Si falta asignarlo, sigue siendo el alcance del proyecto.
+    expect(now({ ...facts, gsc: 'sin_asignar' })[0]).toMatchObject({ text: 'Falta: Search Console', href: `${base}/edit` });
+  });
+
   it('cada línea con enlace o botón y como mucho 14 palabras (presupuesto de contenido-interfaz)', () => {
     const cases: Facts[] = [
       { ...facts, web: { url: null }, gsc: 'error', monthlyHours: null },
