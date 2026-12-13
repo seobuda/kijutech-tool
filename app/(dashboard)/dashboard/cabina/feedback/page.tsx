@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { MessageSquareWarning } from 'lucide-react';
 import { requirePagePermission } from '@/lib/auth/permissions';
 import { EmptyState, PageContainer, PageHeader, Section } from '@/components/ui/page';
+import { aiLevel, aiLevelGap } from '@/lib/operaciones/cabina-ladders';
 import { aiQualityByType, feedbackSince, VERIFY_CATEGORIES, type VerifyCategory } from '@/lib/operaciones/cabina';
 import { taskType } from '@/lib/core/capabilities';
 
@@ -47,6 +48,9 @@ export default async function FeedbackPage({ searchParams }: { searchParams: Pro
                 <span className="min-w-60 font-medium">{label(q.taskType)}</span>
                 <span>{q.verified} verificadas</span>
                 <span>{q.verified ? Math.round((100 * q.bad) / q.verified) : 0} % con algo mal o deshechas</span>
+                <span className={aiLevel(q) === 'muestra' ? 'font-medium text-emerald-700' : 'text-muted-foreground'}>
+                  {aiLevel(q) === 'muestra' ? 'Se verifica 1 de cada 5' : `Se verifica todo · ${aiLevelGap(q)}`}
+                </span>
               </li>
             ))}
           </ul>

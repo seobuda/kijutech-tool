@@ -303,4 +303,27 @@ describe('cabina (base de datos)', () => {
     expect(c.preguntas).toEqual({ ok: 1, total: 2 });
     expect(c.trampas).toEqual({ detectadas: 1, total: 2 });
   });
+
+  it('escalera B: con buena calibración en su familia, el riesgo medio ya no pide pregunta', async () => {
+    const rows = [
+      ...Array.from({ length: 3 }, () => ({ kind: 'trampa', ok: true })),
+      ...Array.from({ length: 10 }, () => ({ kind: 'pregunta', ok: true }))
+    ].map((r) => ({ ...r, tenantId: T, userId: P, family: 'web', taskType: 'test.web_cab' }));
+    await db.insert(opsPilotCalibration).values(rows);
+    FAKE.pending = new Set(['w9']);
+    FAKE.decided = [];
+    const { entry, all } = await cardFor(T, { userId: P }, 'test.cabina', 'w9');
+    expect(await startChallenge(T, P, entry!, all)).toEqual({ required: false });
+    const r = await decideAsPilot(T, pilot(), { sourceKey: 'test.cabina', itemId: 'w9', decision: 'aplicar' });
+    expect(r.ok).toBe(true);
+    expect(FAKE.decided[0].d.checked).toBe(true);
+  });
+
+  it('escalera A: con el tipo en muestra, solo 1 de cada 5 ejecuciones queda por verificar', async () => {
+    await db.insert(opsCardVerifications).values(Array.from({ length: 30 }, (_, i) => ({ tenantId: T, sourceKey: 'test.muestra', itemId: `old${i}`, taskType: 'test.ads_cab', family: 'ads', title: 'x', dueAt: new Date(), status: 'todo_bien' })));
+    for (let i = 0; i < 50; i++) await recordExecution({ tenantId: T, sourceKey: 'test.muestra', itemId: `n${i}`, taskType: 'test.ads_cab', title: 'Negativas', clientName: null, href: null, checklist: [{ text: 'Mirar' }] });
+    const fresh = await db.select().from(opsCardVerifications).where(and(eq(opsCardVerifications.tenantId, T), eq(opsCardVerifications.status, 'pendiente'), eq(opsCardVerifications.sourceKey, 'test.muestra')));
+    expect(fresh.length).toBeGreaterThan(3);
+    expect(fresh.length).toBeLessThan(20);
+  });
 });

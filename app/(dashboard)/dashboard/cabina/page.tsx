@@ -6,6 +6,7 @@ import { EmptyState, PageContainer, PageHeader, Section } from '@/components/ui/
 import { FlashScope } from '@/components/ui/flash';
 import { PILOT_FAMILY_LABEL } from '@/lib/core/capabilities';
 import { waitLabel } from '@/lib/operaciones/inbox';
+import { pilotLevel } from '@/lib/operaciones/cabina-ladders';
 import { calibrationOf, cardsForUser, familiesOf, getPilots, pendingVerifications, sweepVerifications } from '@/lib/operaciones/cabina';
 import { CARD_SECTION_LIMIT } from '@/lib/operaciones/cards';
 import { cardHash } from '@/lib/operaciones/cabina-check';
@@ -127,6 +128,7 @@ export default async function CabinaPage() {
                       <span>
                         Trampas detectadas: {c.trampas.detectadas} de {c.trampas.total}
                       </span>
+                      <span className="text-muted-foreground">{pilotLevel(c) === 'solo_alto' ? 'Pregunta solo en riesgo alto' : 'Pregunta en riesgo medio y alto'}</span>
                     </li>
                   ))}
                 </ul>

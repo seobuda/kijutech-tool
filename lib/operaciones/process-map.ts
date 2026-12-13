@@ -1678,6 +1678,18 @@ const OPS_AGENCIA: ProcessStep[] = [
     tables: ['ops_card_verifications', 'ops_notifications'],
   },
   {
+    id: 'ops-cabina-escaleras',
+    lane: 'Cabina del piloto',
+    name: 'Las dos escaleras',
+    description: 'A · calidad de la IA por tipo: con 30+ verificadas en 90 días, menos del 10 % mal y ningún deshacer, se verifica solo 1 de cada 5 ejecuciones. B · calibración del piloto por familia: con 3+ trampas (80 % detectadas) y 10+ preguntas (90 % bien), la pregunta solo en riesgo alto. Informar nunca baja la B.',
+    status: 'built',
+    file: 'lib/operaciones/cabina-ladders.ts',
+    when: 'A: cada vez que un ejecutor registra una ejecución. B: al pulsar «Hazlo» y al preparar la pregunta.',
+    ai: 'Nada: reglas de código con umbrales fijos.',
+    code: 'Ventana de 90 días. A se calcula con ops_card_verifications del tipo y la muestra es estable por elemento. B se calcula con ops_pilot_calibration de la persona en la familia. Se ven en Mi cabina (calibración) y en Feedback (nivel por tipo).',
+    tables: ['ops_card_verifications', 'ops_pilot_calibration'],
+  },
+  {
     id: 'ops-aprob-plazo',
     lane: 'Aprobadores delegados',
     name: 'Plazo vencido',
