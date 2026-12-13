@@ -1,4 +1,5 @@
 import 'server-only';
+import { registerDirector } from '@/lib/estrategia/director';
 
 // Registro del módulo Estrategia en el núcleo (lo llama lib/app-wiring.ts al arrancar):
 //   - tarea del planificador «estrategia de clientes» (procesos por plan y frecuencia, extracción de encargos);
@@ -65,6 +66,8 @@ export async function strategyHealth(tenantId: string): Promise<ModuleCheck[]> {
 let done = false;
 const inBackground = new Set<string>();
 export function registerEstrategiaCapabilities(): void {
+  // Director de cuenta (M3): directrices al núcleo, su tarjeta para Enric y su tipo de entregable para el juez.
+  registerDirector();
   if (done) return;
   done = true;
   registerTools(ESTRATEGIA_TOOLS);

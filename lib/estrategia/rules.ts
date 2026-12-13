@@ -48,7 +48,8 @@ export type ProcessKey =
   | 'estratega'
   | 'alerta_estratega'
   | 'informe_mensual'
-  | 'revision_trimestral';
+  | 'revision_trimestral'
+  | 'director';
 
 export type ProcessDef = {
   key: ProcessKey;
@@ -85,7 +86,8 @@ export const PROCESSES: ProcessDef[] = [
   { key: 'estratega', label: 'Análisis del estratega (Opus)', description: 'Relaciona el rendimiento con el trabajo hecho y propone tareas con evidencias, horas e impacto esperado, dentro de las horas contratadas.', cost: 'ia', frequencies: [7, 15, 30], defaultEvery: 7, needs: ['detectores', 'objetivos'], phase: 2 },
   { key: 'alerta_estratega', label: 'Análisis por alerta', description: 'El estratega actúa al momento ante algo grave (objetivo desviado, caída fuerte, web caída). Como mucho 2 al mes por cliente.', cost: 'ia', frequencies: [0], defaultEvery: 0, needs: ['estratega'], phase: 2 },
   { key: 'informe_mensual', label: 'Informe mensual', description: 'Informe interno y borrador para el cliente (el día 5).', cost: 'ia', frequencies: [30], defaultEvery: 30, needs: ['objetivos'], phase: 3 },
-  { key: 'revision_trimestral', label: 'Revisión trimestral de estrategia', description: 'Objetivos y previsión, qué funcionó y plan del trimestre siguiente.', cost: 'ia', frequencies: [90], defaultEvery: 90, needs: ['objetivos'], phase: 3 }
+  { key: 'director', label: 'Director de cuenta (Opus, trimestral)', description: 'Estrategia del trimestre con objetivos, horas por servicio, presupuesto de Ads y lo que no se hace; la aprueba Enric y manda sobre el plan SEO y el de Ads. Encendido, el estratega semanal no corre en este cliente.', cost: 'ia', frequencies: [0], defaultEvery: 0, needs: ['objetivos'], phase: 2 },
+  { key: 'revision_trimestral', label: 'Revisión trimestral de estrategia', description: 'Sustituida por el Director de cuenta (M3). Objetivos y previsión, qué funcionó y plan del trimestre siguiente.', cost: 'ia', frequencies: [90], defaultEvery: 90, needs: ['objetivos'], phase: 3 }
 ];
 export const PROCESS: Record<ProcessKey, ProcessDef> = Object.fromEntries(PROCESSES.map((p) => [p.key, p])) as Record<ProcessKey, ProcessDef>;
 export const isProcessKey = (k: string): k is ProcessKey => k in PROCESS;

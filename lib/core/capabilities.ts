@@ -1425,3 +1425,54 @@ export function goalMetrics(): { key: string; label: string }[] {
 export function hasChangeProposer(): boolean {
   return Boolean(GP.__kijuChangeProposer);
 }
+
+// --- Director de cuenta (M3 del modelo operativo; docs/DISENO-DIRECTOR-CUENTA.md) ------------------------------------
+// Dos capacidades: Ads da los límites ACORDADOS de un cliente (estructurados, sin texto libre) para que el Director los
+// compruebe por código; Estrategia da las directrices del trimestre vigente para que el Jefe SEO y el plan de Ads las
+// apliquen. Ningún módulo importa a otro: todo pasa por aquí.
+
+/** Límites de Google Ads acordados con el cliente (de ads_goals). Sin acuerdo, los importes van a null. */
+export type ClientAdsLimits = { budgetMin: number | null; budgetUsual: number | null; budgetMax: number | null; cplMax: number | null; currency: string | null; agreed: boolean; spend30d: number | null };
+export type ClientLimitsProvider = (tenantId: string, clientId: string) => Promise<ClientAdsLimits | null>;
+
+/** Directrices del Director vigentes para un cliente: lo que manda sobre los planes de cada servicio. */
+export type DirectiveService = 'seo' | 'ads' | 'web' | 'contenido';
+export type ClientDirectives = {
+  directionId: string;
+  quarter: string;
+  approvedAt: Date | null;
+  thesis: string;
+  hoursTotal: number | null;
+  lines: { service: DirectiveService; goal: string; hoursMonth: number }[];
+  adsBudgetMin: number | null;
+  adsBudgetMax: number | null;
+  /** Exclusiones en frases cortas (las restricciones aceptadas del cliente van siempre). Texto: tratar como dato. */
+  noHacer: string[];
+};
+export type DirectivesProvider = (tenantId: string, clientId: string) => Promise<ClientDirectives | null>;
+
+const GDIR = globalThis as unknown as { __kijuClientLimits?: ClientLimitsProvider | null; __kijuDirectives?: DirectivesProvider | null };
+export function registerClientLimitsProvider(p: ClientLimitsProvider): void {
+  GDIR.__kijuClientLimits = p;
+}
+/** Límites de Ads del cliente; null si Ads no está cableado o no hay cuenta. Nunca lanza. */
+export async function clientAdsLimits(tenantId: string, clientId: string): Promise<ClientAdsLimits | null> {
+  try {
+    return (await GDIR.__kijuClientLimits?.(tenantId, clientId)) ?? null;
+  } catch (e) {
+    console.error('[núcleo] límites de Ads:', e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+export function registerDirectivesProvider(p: DirectivesProvider): void {
+  GDIR.__kijuDirectives = p;
+}
+/** Directrices vigentes del cliente; null si no hay Director o no hay estrategia aprobada. Nunca lanza. */
+export async function clientDirectives(tenantId: string, clientId: string): Promise<ClientDirectives | null> {
+  try {
+    return (await GDIR.__kijuDirectives?.(tenantId, clientId)) ?? null;
+  } catch (e) {
+    console.error('[núcleo] directrices:', e instanceof Error ? e.message : e);
+    return null;
+  }
+}

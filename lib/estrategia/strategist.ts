@@ -91,6 +91,9 @@ export async function queueAnalysis(tenantId: string, clientId: string, trigger:
   // Solo clientes de la cuenta con plan de seguimiento (el cliente puede venir de una acción web).
   const eff = await clientEffective(tenantId, clientId);
   if (!eff) return { ok: false, message: 'Ese cliente no tiene plan de seguimiento: actívalo antes en Estrategia.', id: null };
+  // Director de cuenta (M3; auditoría M1): con el Director encendido, el estratega no corre en este cliente por ningún
+  // disparador (programado, alerta o a mano). Un solo cerebro por cliente.
+  if (eff.processes.find((p) => p.key === 'director')?.on) return { ok: false, message: 'Este cliente tiene el Director de cuenta encendido: el estratega semanal no corre aquí.', id: null };
   const [open] = await db
     .select({ id: estAnalyses.id })
     .from(estAnalyses)

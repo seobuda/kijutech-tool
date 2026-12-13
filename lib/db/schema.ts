@@ -3934,6 +3934,47 @@ export const estAnalyses = pgTable(
 );
 export type EstAnalysis = typeof estAnalyses.$inferSelect;
 
+// Director de cuenta (M3 del modelo operativo, 0114; docs/DISENO-DIRECTOR-CUENTA.md): la estrategia trimestral
+// versionada de un cliente. La aprueba el dueño (Enric) desde su tarjeta; la vigente es la aprobada de mayor trimestre que
+// no sea posterior al actual. Una sola «preparando» por cliente a la vez.
+export const estDirections = pgTable(
+  'est_directions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    clientId: uuid('client_id')
+      .notNull()
+      .references(() => clients.id, { onDelete: 'cascade' }),
+    quarter: varchar('quarter', { length: 7 }).notNull(),
+    version: integer('version').notNull(),
+    status: varchar('status', { length: 12 }).notNull().default('preparando'),
+    content: jsonb('content').$type<Record<string, unknown>>(),
+    checks: jsonb('checks').$type<{ key: string; ok: boolean; detail: string }[]>().notNull().default([]),
+    reviewId: uuid('review_id'),
+    reviewNote: varchar('review_note', { length: 300 }),
+    model: varchar('model', { length: 80 }),
+    aiJobId: uuid('ai_job_id'),
+    promptVersion: integer('prompt_version'),
+    costUsd: decimal('cost_usd', { precision: 10, scale: 6 }),
+    error: text('error'),
+    reason: text('reason'),
+    requestedBy: varchar('requested_by', { length: 120 }),
+    decidedBy: integer('decided_by').references(() => users.id, { onDelete: 'set null' }),
+    decidedAt: timestamp('decided_at'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    finishedAt: timestamp('finished_at')
+  },
+  (table) => [
+    uniqueIndex('est_directions_version_uq').on(table.clientId, table.quarter, table.version),
+    uniqueIndex('est_directions_preparing_uq').on(table.clientId).where(sql`${table.status} = 'preparando'`),
+    index('est_directions_client_idx').on(table.tenantId, table.clientId, table.status, table.quarter),
+    check('est_directions_status_check', sql`${table.status} IN ('preparando', 'propuesta', 'aprobada', 'sustituida', 'rechazada', 'cambios', 'fallida')`)
+  ]
+);
+export type EstDirection = typeof estDirections.$inferSelect;
+
 export const estSuggestions = pgTable(
   'est_suggestions',
   {

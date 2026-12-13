@@ -1,4 +1,6 @@
 import 'server-only';
+import { adsClientLimits } from '@/lib/ads/client-limits';
+import { registerClientLimitsProvider } from '@/lib/core/capabilities';
 
 // Módulo Google Ads: alta en el núcleo al arrancar (lo llama wireApp() en la web y en el trabajador).
 //  - Tipos de trabajo de la cola (ads.descubrir, ads.estructura, ads.sincronizar, ads.cambios, ads.latido, ads.historico)
@@ -232,6 +234,8 @@ export function registerAdsCapabilities(): void {
   registerAdsTaskButtons();
   registerAdsApprovalSource();
   registerAdsNegativesSource();
+  // Director de cuenta (M3): los límites acordados del cliente, para Estrategia.
+  registerClientLimitsProvider(adsClientLimits);
   // --- fin Avisos y tareas
 
   // --- Escritura (paquete C, decisión 10a; desde el 30 nov 2026 SOLO PROPONE): detecta páginas caídas y páginas que vuelven
