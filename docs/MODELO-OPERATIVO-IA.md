@@ -26,7 +26,11 @@ redirecciones) con las fuentes de la primera investigación.
 - Lo que el código puede comprobar **lo comprueba el código**, no una persona.
 - **La IA hace, el piloto entiende:** cada tarjeta dice qué, por qué, cómo, qué resultado esperamos y cómo lo
   mediremos; semanas después le llega el resultado real. Es formación continua (§6).
-- Todo se comprueba después, se puede deshacer y se mide con resultado de negocio.
+- Todo se comprueba después, se puede deshacer y se mide con resultado de negocio. Lo ejecutado queda **«Pendiente de
+  verificar»**: el piloto lo califica (todo bien / que lo corrija la IA / intervine / deshacer / no puedo comprobarlo).
+  Ese feedback mejora la IA cada semana y decide cuánta autonomía gana cada tipo de trabajo (§6.8-6.9).
+- Los pilotos se asignan **por tipo de trabajo** (titular y suplente). El objetivo es multiplicar su productividad, no
+  sustituirlos.
 - **Se empieza por ejecutar de verdad** (web propia y cambios de texto) en paralelo con los cimientos mínimos; el
   Director de cuenta llega después, con datos de cómo se usan hoy los cerebros actuales.
 
@@ -65,11 +69,31 @@ redirecciones) con las fuentes de la primera investigación.
 | Rol | Quién | Qué hace |
 |---|---|---|
 | **Senior** | Enric (con un **suplente** para ausencias, por decidir) | Estrategia de cada cliente y cambios de rumbo; dinero por encima del umbral; lo irreversible; escalados; muestra semanal con devolución; relación estratégica con el cliente |
-| **Piloto de departamento** | Web → Jesús · Paid Media → Eury · Contenido/SEO → Mayelin (a confirmar) | Cabina diaria; aprueba lo de su departamento dentro de sus límites; responde las preguntas que el código no puede contestar; sube a Enric lo que no ve claro; hace el trabajo de persona (§3) |
+| **Piloto** | Eury, Mayi (Mayelin), Jesús: **por tipo de trabajo**, no por departamento (tabla siguiente) | Cabina diaria; aprueba lo suyo dentro de sus límites; **verifica lo ejecutado y califica el trabajo de la IA** (§6.8); responde lo que el código no puede contestar; sube a Enric lo que no ve claro; hace el trabajo de persona (§3) |
 | **Cliente** | — | Información, accesos, autorizaciones; aprueba lo que se publica con su nombre si así se acuerda |
 
-Nota: Eury es experta en PPC (`CLAUDE.md`). Los límites de cada piloto se fijan por persona, no por la etiqueta
-«junior» (decisión 3 del §14).
+**Pilotos por tipo de trabajo (Enric, 13 dic 2026; titular y suplente propuestos por Claude, a confirmar).** Jesús y
+Mayi se solapan en web y artículos: en vez de repartir por departamento, cada **tipo de trabajo** tiene un titular y un
+suplente. Así hay cobertura en ausencias y la calibración se mide por persona y tipo.
+
+| Tipo de trabajo | Titular | Suplente | Nota |
+|---|---|---|---|
+| Google Ads (todo) | Eury | Enric | Experta en PPC |
+| **I+D IA: bucle de mejora** (§6.9) | Eury | Enric | Revisa con Enric las mejoras que el sistema propone a partir del feedback |
+| Artículos SEO del blog | Mayi | Jesús | |
+| Artículos de *link building* | Mayi | Jesús | Publicar en webs de terceros es trabajo de persona (P2/P7): la IA lo escribe, Mayi lo envía |
+| Mantenimiento web (plugins, actualizaciones) | Mayi | Jesús | Hoy sin conexión de escritura (P7): la IA prepara la lista, el riesgo y la copia; tras actualizar, comprueba la web sola |
+| Edición de vídeo | Mayi | — | Persona (P6) mientras no haya herramienta fiable; la IA prepara guion, cortes y subtítulos |
+| Tareas de bajo nivel | Mayi | Jesús | Cada una pasa por «¿por qué no lo hace la IA?» (§1.1) |
+| Desarrollo web y cambios en landings | Jesús | Mayi | |
+| Artículos (resto) | Jesús | Mayi | |
+
+**Objetivo con las personas (Enric):** no se sustituye a nadie; se **multiplica su productividad**. Cada piloto pasa de
+hacer el trabajo a dirigir mucho más trabajo del que podía hacer. Se mide con los minutos de piloto por tarea (§9), que
+el sistema registra solo, sin partes de horas.
+
+Nota: Eury es experta en PPC (`CLAUDE.md`); Jesús, el más antiguo, es junior. Los límites de cada piloto se fijan por
+persona y tipo, no por la etiqueta «junior» (decisión 3 del §14).
 
 ### 2.2 Agentes
 
@@ -325,6 +349,107 @@ lo decide el código por tipo y riesgo; se puede ajustar por piloto (más al pri
 - Aciertos y fallos de la segunda verificación.
 - Tarjetas trampa detectadas y no detectadas.
 - La muestra que revisa Enric con su devolución.
+- Cómo verifica lo ejecutado (§6.8): a tiempo o no, y si un «todo bien» lo contradice después la muestra de Enric o el
+  verificador.
+- Minutos por tarea (abrir la tarjeta → «Hazlo»; verificación).
+
+### 6.7 El mismo sistema en cada tipo de trabajo (13 dic 2026, de acuerdo con Enric)
+
+El sistema es el mismo en todos los departamentos. Cambia el contenido: qué cuenta como importante, qué se pregunta,
+qué trampa es plausible y cuándo vuelve el resultado.
+
+| | Web (Jesús) | Google Ads (Eury) | Contenido/SEO (Mayi) | Mantenimiento web (Mayi) |
+|---|---|---|---|---|
+| Tarjeta típica | 5 redirecciones de 404; textos de una landing | 20 negativas; pausar un anuncio | El artículo del día | Actualizar 4 plugins |
+| Segunda verificación | Siempre que toca la web de un cliente | Si mueve dinero o tiene muchas filas | Si se publica o cambia una página que ya posiciona | Si un plugin es de los que rompen (constructor, caché, formularios) |
+| Pregunta de ejemplo | «¿A qué página va esta redirección?» | «¿Qué término tiene más riesgo?» | «¿Qué intención de búsqueda cubre?» | «¿Qué plugin puede romper la web?» |
+| Trampa de ejemplo | Redirección a una página que no tiene nada que ver | Excluir un término con conversiones | Artículo que compite con un pilar existente | — (no se siembran trampas en trabajo que hace la persona) |
+| Verificación tras ejecutar (§6.8) | Ver la página en móvil y escritorio | Ver que no bajan impresiones de términos buenos (48 h) | Ver la entrada publicada y sus enlaces | Navegar 3 páginas clave y enviar un formulario de prueba |
+| Resultado (§6.2) | 1-2 semanas | Días | 6-12 semanas | Inmediato (web estable) |
+
+**Google Ads en concreto:** Eury es experta, así que sus tarjetas se pliegan antes y la tarjeta le explica el porqué
+en esa cuenta, no PPC. En su caso, la trampa no mide si sabe, sino si sigue mirando (el riesgo de un experto es la
+confianza excesiva). Es el departamento con el resultado más rápido (`ads_outcomes`), así que es donde antes se gana
+(o se pierde) autonomía. Las tarjetas con muchas filas preguntan por la fila de más riesgo. La trampa puede ser una
+sola fila mala dentro de un lote bueno. Nunca llega a Google: G2 la bloquea antes.
+
+**Dos reglas comunes:**
+- La trampa tiene que poder detectarse con lo que muestra la tarjeta (las 3 conversiones del término se ven en su fila).
+- En urgencias no hay segunda verificación ni trampas.
+
+### 6.8 Después de «Hazlo»: la tarea queda pendiente de verificar (propuesta de Enric, 13 dic 2026)
+
+Cuando la IA ejecuta, la tarea **no** se cierra: pasa a **«Pendiente de verificar»** y el piloto califica el trabajo de
+la IA. Hay **dos comprobaciones distintas** que no deben mezclarse:
+
+| | Comprobación de la ejecución | Comprobación del resultado |
+|---|---|---|
+| Pregunta | ¿Se hizo bien? | ¿Funcionó? |
+| Quién | Primero el código (verificador); después el piloto | El sistema (§6.2) |
+| Cuándo | En horas (plazo orientativo: 24-48 h) | En semanas |
+
+**1. Primero el código, después la persona.** El verificador comprueba solo lo comprobable: la página responde, el
+texto nuevo está, la redirección da el código correcto, la negativa existe en Google, la captura en móvil no se ha
+descuadrado. Si falla, deshace y avisa sin esperar al piloto. Al piloto le llega solo lo que el código no puede ver,
+como una **lista guiada de 2-4 comprobaciones con enlace directo**. Ejemplo: «abre la landing en el móvil: ¿el bloque
+de precios se lee bien?». No se pide un «revísalo» genérico. Objetivo: 2-5 minutos por tarea.
+
+**2. Los estados (los de Enric, con dos mejoras):**
+
+| Botón | Qué pide | Qué hace el sistema |
+|---|---|---|
+| ✅ **Verificado: todo bien** | Nada más | Cierra la verificación; queda esperando el resultado (§6.2) |
+| 🔁 **Hay que corregirlo: que lo corrija la IA** *(nuevo)* | Qué está mal (categoría + una frase) | La IA prepara una tarjeta corregida; el piloto la aprueba como cualquier otra. **Es la opción por defecto**: corregir también lo hace la IA, no la persona (§1.1) |
+| ✏️ **He tenido que intervenir** | Qué hizo (categoría + texto) y cuántos minutos | El sistema detecta **solo** lo que cambió (copia del conector en web, historial de cambios en Ads) y lo guarda junto al texto. Así el aprendizaje no depende de lo bien que se escriba |
+| ↩️ **Deshacer** | Por qué (categoría + texto) | Deshace de verdad con la copia del conector o el deshacer de G2. Si no se puede (un artículo ya indexado), ofrece la vía que sí existe (retirar, despublicar) y lo sube a Enric |
+| ⏸ **No puedo comprobarlo / necesito ayuda** *(nuevo)* | Por qué | Sube a Enric o al suplente. No cuenta como «todo bien» |
+
+- **Categorías fijas por tipo de trabajo** (dato incorrecto, tono o estilo, diseño o maquetación, enlace, intención de
+  búsqueda, no era lo que pidió el cliente, roto o técnico, otro). Sin categorías, el feedback no se puede agrupar ni
+  contar. El texto libre va además, en una o dos frases; también se puede dictar (nota de voz por Telegram, que ya
+  existe).
+- **Sin verificar no es «todo bien».** Si pasa el plazo, llega un recordatorio. Si sigue sin verificar, pasa al
+  suplente y cuenta en la medida del piloto.
+- **El «todo bien» también se comprueba.** La muestra semanal de Enric incluye tareas marcadas «todo bien». Si Enric (o
+  el verificador después) encuentra un error en una de ellas, cuenta igual que una trampa no detectada. Esto evita que
+  «todo bien» sea el clic rápido para quitarse la tarea. El sistema registra además si el piloto abrió los enlaces de la
+  lista guiada.
+- **Nunca se siembran errores reales** en webs o cuentas de clientes para probar la verificación. Las trampas son solo
+  de aprobación (§6.5).
+- **Sin castigo por informar.** Marcar «he tenido que intervenir» o «deshacer» no penaliza al piloto: penaliza a la IA
+  de ese tipo. Lo que cuenta en contra del piloto es aprobar o verificar mal, no avisar.
+
+### 6.9 Del feedback a la mejora, y de la mejora a la autonomía
+
+Todo lo que pulsa y escribe el piloto (aprobar, cambiar, rechazar, segunda verificación, trampa, estados de §6.8,
+minutos) se guarda **por tipo de trabajo, agente, piloto y cliente**. **No se parte de cero:** ya existen la tabla de
+correcciones (`agt_corrections`, con antes y después, motivo y embedding) y el **mecánico de prompts**
+(`lib/ai/quality/mechanic.ts`). El mecánico agrupa los fallos parecidos con embeddings (es similitud, no hace falta
+razonar), propone un arreglo **solo si añade el caso que falló al examen del prompt** y lo aplica un super_admin con un
+clic. Se amplía, no se rehace.
+
+**El bucle (semanal, por tipo de trabajo):**
+1. **Agrupar:** el código cuenta por categoría y agrupa los textos parecidos (embeddings, sin modelo caro).
+2. **Proponer:** el agente de ese departamento recibe los grupos y propone una mejora concreta, con las mismas cinco
+   partes de toda tarjeta. Puede ser un cambio de prompt, de regla, de la lista guiada de verificación o de la
+   plantilla. Ejemplo: «3 de 11 artículos de este mes: Mayi corrigió el enlace a la landing → la regla de enlaces
+   internos cambia así».
+3. **Examen:** cada caso que el piloto corrigió entra en el examen del prompt, para que el error no vuelva. El arreglo
+   pasa el examen antes de activarse (regla ya vigente en `CLAUDE.md`).
+4. **Aprobar:** Eury (I+D IA) y, en lo que cambia la estrategia o el riesgo, Enric.
+5. **Cerrar el bucle con el piloto:** «Tu comentario del 3 de febrero cambió esto». Si el piloto ve que su feedback no
+   sirve para nada, deja de darlo. Es lo que mantiene el sistema vivo.
+
+**De ahí sale la autonomía, por tipo de trabajo y con verdad de base (§1.10), nunca con la tasa de «todo bien» sola.**
+
+| Nivel | Aprobación | Verificación tras ejecutar | Se sube cuando |
+|---|---|---|---|
+| 1 · Al empezar | Piloto, tarjeta desplegada, segunda verificación | Todas | 30+ tareas verificadas, intervenciones < 10 %, 0 deshaceres por rotura, trampas detectadas ≥ 4 de 5, muestra de Enric sin discrepancias graves |
+| 2 · Calibrado | Piloto, tarjeta plegada, segunda verificación solo en riesgo alto | Una muestra (p. ej. 1 de cada 5), elegida por el código | Igual, sostenido 2 meses |
+| 3 · Ganado (decisión de Enric por tipo) | Solo lo **interno** pasa a automático; lo que toca al cliente **sigue necesitando «Hazlo»** (principio 15) | Muestra baja | — |
+
+Un deshacer por rotura o una trampa no detectada **baja un nivel** en ese tipo. Así, la mejora de productividad viene
+de menos verificación y menos lectura por tarea en lo ya probado, no de quitar la aprobación.
 
 ---
 
@@ -374,6 +499,11 @@ Contrato de toda herramienta de escritura: vista previa en filas, comprobación,
 | Fallos de comprobación y deshaceres | Cualquier rotura en web de cliente |
 | **Tarjetas trampa no detectadas** por piloto | > 1 de cada 5 |
 | Fallos en la segunda verificación | > 20 % en un tipo |
+| Tareas sin verificar pasado el plazo | > 10 % de un piloto en una semana |
+| «Todo bien» que luego resultó erróneo (muestra de Enric o verificador) | Cualquiera en web de cliente; > 1 de cada 10 en el resto |
+| «Hay que corregirlo» + «intervenir» + «deshacer» por tipo de trabajo | > 15 % en un tipo (la IA de ese tipo no está lista) |
+| Minutos de piloto por tarea | No bajan mes a mes |
+| Feedback que acabó en una mejora aprobada | Se queda en 0 dos meses seguidos (el bucle no funciona) |
 | Discrepancias Enric ↔ piloto en la muestra | > 20 % |
 | Horas de Enric | > 5 h/semana dos semanas seguidas |
 | Coste de IA por cliente | > 1,5 $/mes de media |
@@ -434,7 +564,9 @@ y la carga real; **no** para validar resultados (la ventana de medición por def
 ### 12.2 Se añade
 Subclase *publicar acotado* y extensión de los aprobadores delegados (con auditoría de seguridad); autorizaciones del
 cliente por tipo de cambio; precomprobaciones por código y pregunta escrita en la tarjeta; tarjetas trampa; ampliación
-del juez existente; puente de `ads_outcomes` a las intervenciones del núcleo; lectura del trimestre; informe
+del juez existente; estado «Pendiente de verificar» con lista guiada y los cinco botones de §6.8 (guardados en
+`agt_corrections`, ampliando sus resultados de forma aditiva); bucle semanal de mejora sobre el mecánico de prompts
+(§6.9); niveles de autonomía por tipo y piloto; puente de `ads_outcomes` a las intervenciones del núcleo; lectura del trimestre; informe
 consolidado; lista de baja; ampliación de `ChangeExecutor` y primer ejecutor real; medición de horas.
 
 ### 12.3 Se retira (se deja de usar, no se borra)
@@ -453,8 +585,8 @@ Dos carriles en paralelo desde el principio.
 | Fase | Carril A · Ejecutar de verdad | Carril B · Dirigir | Sale cuando |
 |---|---|---|---|
 | **M0 · Acuerdo** (sin código) | — | Enric decide el §14; se explica al equipo; se mide el uso real de los cerebros actuales (cuántos análisis del estratega y planes del Jefe aprobados hay en producción) | Decisiones tomadas y datos de uso |
-| **M1 · Primeros pasos** | Prueba del conector en la web propia; cambios de texto en landings de punta a punta, **decidiendo Enric** | Tarjeta nueva (precomprobación por código + pregunta escrita) sobre las tarjetas actuales; escalera por código; medición de horas encendida | 20 ejecuciones sin rotura, < 10 % de filas corregidas |
-| **M2 · Pilotos** | Subclase *publicar acotado* + aprobadores delegados (auditoría de seguridad); los pilotos aprueban textos dentro de límites; tarjetas trampa | Estratega y Jefe a la cola central; objetivos de negocio unificados | Sin roturas; tarjetas trampa detectadas ≥ 4 de 5 |
+| **M1 · Primeros pasos** | Prueba del conector en la web propia; cambios de texto en landings de punta a punta, **decidiendo Enric** | Tarjeta nueva (precomprobación por código + pregunta escrita) sobre las tarjetas actuales; **«Pendiente de verificar» con sus botones y categorías desde la primera ejecución** (sin feedback desde el día 1 no hay datos para la autonomía); escalera por código; minutos por tarea | 20 ejecuciones sin rotura, < 10 % de filas corregidas |
+| **M2 · Pilotos** | Subclase *publicar acotado* + aprobadores delegados (auditoría de seguridad); los pilotos aprueban textos dentro de límites; tarjetas trampa | Estratega y Jefe a la cola central; objetivos de negocio unificados | Sin roturas; tarjetas trampa detectadas ≥ 4 de 5; primer ciclo del bucle de mejora (§6.9) con Eury |
 | **M3 · Director de cuenta** | Más ejecutores web (meta, imágenes) | Director en los 2 clientes piloto: diagnóstico, estrategia trimestral con juez, límites al Jefe y al plan de Ads; interruptor que apaga el estratega allí | Enric aprueba con ≤ 1 vuelta de cambios; coste ≤ 1,5 $/cliente/mes |
 | **M4 · Cerrar el ciclo** | Ads: negativas desde la tarjeta (si Enric enciende la escritura) | `ads_outcomes` al núcleo; lectura del trimestre; informe consolidado; baja de cliente | Un trimestre completo de los pilotos con cierre escrito |
 | **M5 · Extender** | Redirecciones (anexo), contenido hasta publicar, ficha de Google, peticiones del cliente → cambios | Estrategia de Ads propuesta por IA | Cada tipo con su criterio |
@@ -470,7 +602,9 @@ semanas seguidas → se para la extensión y se revisa.
 **De fondo**
 1. ¿Apruebas el modelo (un cerebro por cliente que sustituye a lo que hay, agentes que ejecutan, pilotos que comprueban
    y aprueban dentro de límites, tú en estrategia, dinero sobre umbral e irreversible)?
-2. Pilotos: ¿Jesús (Web), Eury (Paid Media), Mayelin (Contenido/SEO)?
+2. ~~Pilotos~~ **Decidido (13 dic):** Eury (Google Ads, I+D IA), Mayi (artículos SEO, *link building*, vídeo,
+   mantenimiento web, bajo nivel), Jesús (desarrollo web, landings, artículos). **Falta confirmar** la tabla de
+   titulares y suplentes por tipo de trabajo (§2.1).
 3. ¿Eury decide pujas y ajustes **dentro** del presupuesto y del acuerdo de objetivos? ¿Cuál es el umbral de dinero que
    sube a ti (p. ej. +20 % del presupuesto o cambiar el total)?
 4. ¿Que los pilotos aprueben cambios acotados en webs de clientes (subclase *publicar acotado*, con su auditoría de
@@ -491,6 +625,11 @@ semanas seguidas → se para la extensión y se revisa.
 14. Ads: ¿la IA prepara recursos y anuncios para «Hazlo»? ¿Se enciende la escritura de negativas?
 15. Automático: ¿solo lo interno, como hasta ahora?
 16. ~~Tarjetas trampa~~ **Decidido (13 dic):** se mantienen, con segunda verificación y aviso a Enric (§6.4-6.5).
+17. ~~Mismo sistema en todos los departamentos~~ **Decidido (13 dic):** sí, ajustado por tipo de trabajo (§6.7).
+18. **Verificación tras ejecutar (propuesta de Enric, mejorada, §6.8):** ¿de acuerdo con los cinco botones, con que
+    «que lo corrija la IA» sea la opción por defecto y con que la muestra de Enric también revise los «todo bien»?
+19. **Bucle de mejora y niveles (§6.9):** ¿Eury aprueba las mejoras con Enric? ¿Te parecen bien los niveles 1-3, con
+    lo que toca al cliente siempre con «Hazlo»?
 
 ---
 
