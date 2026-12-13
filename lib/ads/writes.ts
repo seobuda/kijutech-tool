@@ -18,7 +18,7 @@ import 'server-only';
 import { decrypt, encrypt } from '@/lib/ai/encryption';
 import { maskSecret } from '@/lib/auth/mask';
 import { reportError } from '@/lib/core/errors';
-import { telegramOutbound } from '@/lib/core/capabilities';
+import { recordExecution, telegramOutbound } from '@/lib/core/capabilities';
 import { AdsApiError, consumeWriteTicket, forgetAdsToken, runMutate, runQuery, type AdsConnection } from '@/lib/ads/client';
 import { connectionFor } from '@/lib/ads/settings';
 import { fichaFor } from '@/lib/ads/audit';
@@ -506,6 +506,26 @@ async function executeNegatives(tenantId: string, user: Who, plan: AdsWriteConfi
   const twins = (await ws.approvedTwins(tenantId, ctx.acc.id)).filter((t) => keys.has(proposalKey({ text: t.text, matchType: t.matchType, campaignNativeId: t.campaignNativeId })));
   await ws.updateProposalsById(tenantId, twins.map((t) => t.id), mark);
   for (const b of new Set([...found, ...twins].map((p) => p.batchId))) await maybeCloseBatch(tenantId, b, now);
+  // Modelo operativo §6.8: lo escrito queda «pendiente de verificar» para el piloto de Ads (nunca lanza). Las cuentas
+  // simuladas no, para no llenar la cabina de pruebas.
+  if (!res.simulated && !ctx.acc.simulated) {
+    const termsHref = `/dashboard/ads/cuentas/${ctx.acc.id}/terminos`;
+    await recordExecution({
+      tenantId,
+      sourceKey: 'ads.negativas',
+      itemId: writeId,
+      taskType: 'ads.negativas',
+      title: `${n} negativa${n === 1 ? '' : 's'} en ${ctx.acc.name ?? formatCustomerId(ctx.acc.customerId)}`,
+      clientName: ctx.acc.name ?? null,
+      href: termsHref,
+      checklist: [
+        { text: 'En Google Ads, abre las listas «[Kijutech] Negativas» de las campañas y mira que estén las negativas' },
+        { text: 'Repasa que ninguna corte algo que el cliente vende', href: termsHref },
+        { text: 'Si hay que quitarlas: «Deshacer» en el registro de escrituras de Términos', href: termsHref }
+      ],
+      executedBy: user.id
+    });
+  }
   return { writeId, message: `${res.simulated ? 'SIMULADO: ' : ''}${n} negativa${n === 1 ? '' : 's'} aplicada${n === 1 ? '' : 's'} en ${formatCustomerId(ctx.acc.customerId)} (listas «[Kijutech] Negativas»). Puedes deshacerlo abajo.` };
 }
 

@@ -542,7 +542,7 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/ads/writes.ts',
     when: 'Al pulsar «Preparar…» o «Deshacer…» en el lote de términos, y después «Confirmar».',
     ai: 'Nada (la IA solo propuso; aprobó una persona y otra confirma la escritura).',
-    code: 'planNegatives / planUndo y executeConfirmed (writes.ts); negativeConflicts y checkApplyRequest (write-rules.ts); lecturas en vivo de write-queries.ts. Mejoras D7 y D8: solo riesgo R1; las R2 (frases que a veces venden, cola larga del juez, fragmentos) se rechazan en el servidor y la pantalla las manda a la lista para pegar.',
+    code: 'planNegatives / planUndo y executeConfirmed (writes.ts); negativeConflicts y checkApplyRequest (write-rules.ts); lecturas en vivo de write-queries.ts. Mejoras D7 y D8: solo riesgo R1; las R2 (frases que a veces venden, cola larga del juez, fragmentos) se rechazan en el servidor y la pantalla las manda a la lista para pegar. Desde el 13 dic (modelo operativo, M1 tanda 2), lo escrito en una cuenta real queda «pendiente de verificar» en la cabina del piloto de Ads (recordExecution, tipo ads.negativas), con sus comprobaciones y el enlace a Deshacer.',
     tables: ['ads_write_log', 'ads_write_lists', 'ads_term_proposals', 'ads_term_batches']
   },
   {

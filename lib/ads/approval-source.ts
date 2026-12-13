@@ -67,6 +67,9 @@ let wired = false;
 export function registerAdsApprovalSource(): void {
   if (wired) return;
   wired = true;
+  // Modelo operativo M1, tanda 2 (13 dic 2026): las negativas que escribe la herramienta (G2, con confirmación humana en
+  // Términos) quedan «pendientes de verificar» en la cabina del piloto de Ads. Toca la cuenta: nunca N0.
+  registerTaskType({ key: 'ads.negativas', label: 'Google Ads: negativas aplicadas por la herramienta', module: 'ads', dept: 'cuentas', initial: 'N1', ceiling: 'N1', actionClass: 'gastar', family: 'ads' });
   registerTaskType({ key: ADS_TASK_TYPE, label: 'Google Ads: hallazgo → tarea en ClickUp', module: 'ads', dept: 'cuentas', initial: 'N1', ceiling: 'N0', actionClass: 'interno', family: 'ads' });
   registerApprovalSource({
     key: 'ads.task',

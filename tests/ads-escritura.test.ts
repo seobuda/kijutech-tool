@@ -260,6 +260,11 @@ describe('Google Ads · escritura con la base de datos (modo simulado; desde el 
     expect(fetchSpy).not.toHaveBeenCalled();
   }, 240_000);
 
+  it('cabina (M1, tanda 2): en cuentas simuladas, aplicar negativas no deja nada pendiente de verificar', async () => {
+    const { opsCardVerifications } = await import('@/lib/db/schema');
+    expect(await db.select().from(opsCardVerifications).where(eq(opsCardVerifications.tenantId, tid))).toEqual([]);
+  });
+
   it('el cliente no deja salir un mutate sin una prueba fabricada al gastar un billete válido', async () => {
     const { connectionFor } = await import('@/lib/ads/settings');
     const { runMutate, consumeWriteTicket } = await import('@/lib/ads/client');
