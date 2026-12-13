@@ -46,6 +46,11 @@ Ninguna.
   Gemini u otro proveedor de embeddings.
 
 ## Pendientes detectados
+- `tests/ads-hoy-carga.test.ts` («hoyScreenData pinta lo mismo… con menos consultas») falló una vez en la batería
+  completa (13 dic, sobre ba63155) y pasó sola y en la batería de `deploy.sh`. Es intermitente y anterior a este cambio.
+- El primer intento de despliegue (6c3be9e) lo paró `next build` por un tipo (`Promise<unknown>`). Vitest no comprueba
+  tipos y `tsc` sobre el proyecto entero se queda sin memoria con el límite por defecto: hace falta
+  `NODE_OPTIONS=--max-old-space-size=3072`. Producción no se tocó.
 - Los vectores de referencia de términos (servicios de la ficha, hasta 60) se vuelven a pedir en cada pasada: no están
   en caché. Desde el botón pueden comerse casi todo el plazo de 45 s. Mejora futura: guardarlos por texto y modelo, como
   en el mapa de SEO.
