@@ -42,12 +42,12 @@ export function adsTaskCard(i: AdsCardInput): ActionCard {
   if (i.uncheckedSince) missing.push(`No se ha podido comprobar la cuenta desde el ${i.uncheckedSince.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', timeZone: 'Europe/Madrid' })}.`);
   if (!i.listId) missing.push('El cliente no tiene lista de ClickUp habitual: elígela en Google Ads → Hoy.');
   if (conf !== 'alta' && !missing.length) missing.push('La evidencia es parcial: confírmalo en Google Ads antes de dar la tarea por buena.');
-  const who = i.assigneeName ? ` para ${i.assigneeName}` : '';
-  const due = i.dueDate ? `, vence el ${day(i.dueDate)}` : '';
+  // Auditoría UX (13 dic): la línea de solución es dato, sin coletilla; la garantía («no toca la cuenta») va una vez por
+  // sección en la bandeja.
   return {
     taskType: ADS_TASK_TYPE,
     problem: i.title,
-    solution: `Crear la tarea en ClickUp${who}${due}. No cambia nada en Google Ads.`,
+    solution: ['Tarea en ClickUp', i.assigneeName, i.dueDate ? `vence ${day(i.dueDate)}` : null].filter(Boolean).join(' · '),
     impact: i.exposure !== null && i.exposure > 0 ? { text: `${money(i.exposure, i.currency)} al día en riesgo`, eur: i.exposure } : null,
     confidence: { level: i.uncheckedSince ? 'baja' : conf, ...(missing.length ? { missing } : {}) },
     severity: i.channel === 'interrupcion' || i.severity === 'alta' ? 'critico' : i.severity === 'media' ? 'alta' : 'normal',

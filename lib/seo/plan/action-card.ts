@@ -23,6 +23,12 @@ export type SeoCardInput = {
   projectName: string | null;
 };
 
+/** El porqué del puesto sin cifras que la tarjeta ya enseña (pura). */
+function whyPlain(ev: SeoCardInput['evidence']): string {
+  const parts = whyLine({ severity: ev.severity, valor: ev.valor }, 0).split(' · ').slice(0, -1);
+  return parts.length ? `${parts.join(' y ').replace(/^./, (c) => c.toUpperCase())}.` : 'Sale de la auditoría de la web y de los datos del proyecto.';
+}
+
 const METRIC: Record<string, string> = { clics: 'los clics', impresiones: 'las impresiones', ctr: 'el CTR', posicion: 'la posición' };
 const n = (v: number) => v.toLocaleString('es-ES', { maximumFractionDigits: 1 });
 
@@ -30,7 +36,6 @@ export function seoPlanCard(i: SeoCardInput): ActionCard {
   const ev = i.evidence ?? {};
   const h = i.hypothesis ?? {};
   const missing: string[] = [];
-  if (ev.overHours) missing.push('No cabe en las horas de este mes del proyecto.');
   if (!ev.impressions && !ev.gainPerMonth) missing.push('Sin datos de Search Console de estas páginas: el impacto no se puede estimar.');
   const impact = ev.gainPerMonth
     ? { text: `≈ +${n(ev.gainPerMonth)} clics/mes posibles`, eur: null }
@@ -44,13 +49,15 @@ export function seoPlanCard(i: SeoCardInput): ActionCard {
   return {
     taskType: SEO_PLAN_TYPE,
     problem: plural(i.title),
-    solution: `Crear el encargo en Operaciones (${n(i.estHours)} h estimadas). La web no se toca hasta que alguien lo haga.`,
+    // Auditoría UX (13 dic): dato, sin coletilla; «no cabe este mes» a la vista (es un dato conocido, no una incógnita).
+    solution: ['Encargo en Operaciones', `${n(i.estHours)} h`, ev.overHours ? 'no cabe este mes' : null].filter(Boolean).join(' · '),
     impact,
     confidence: { level: i.origin === 'ia' ? 'media' : missing.length ? 'media' : 'alta', ...(missing.length ? { missing } : {}) },
     severity: ev.severity === 'critico' ? 'critico' : ev.severity === 'importante' || i.priority === 1 ? 'alta' : 'normal',
     context: [i.clientName, i.projectName].filter(Boolean).join(' · ') || null,
     explain: {
-      why: whyLine(ev, i.estHours),
+      // Sin repetir el impacto ni las horas (ya están en la tarjeta): solo la gravedad y si toca un servicio del cliente.
+      why: whyPlain(ev),
       steps: i.description ? [i.description] : [],
       verify,
       evidence: [...i.urls.slice(0, 4), ...more].map((s) => plural(s))

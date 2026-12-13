@@ -16,7 +16,7 @@ import { FlashScope } from '@/components/ui/flash';
 import { CARD_SECTION_LIMIT, cardHistory, decidesTooFast, listCards, recentAutoActions, type CardEntry } from '@/lib/operaciones/cards';
 import { ActionCardItem, REASONS, type CardView } from './action-card';
 
-const EVENT_LABEL: Record<string, string> = { aplicada: 'Aplicada', hecha_humano: 'Hecha a mano', descartada: 'Descartada', deshecha: 'Deshecha' };
+const EVENT_LABEL: Record<string, string> = { aplicada: 'Aplicada', hecha_humano: 'A mano', descartada: 'Descartada', deshecha: 'Deshecha' };
 
 /** Tipo de Para ti de cada fuente con tarjeta (para el filtro por tipo). */
 const CARD_KIND: Record<string, KindKey> = { 'ads.task': 'adsTareas', 'seo.plan': 'seo' };
@@ -75,7 +75,9 @@ export default async function ParaTiPage({ searchParams }: { searchParams: Promi
     card: c.card
   });
   const criticalCards = visibleCards.filter((c) => c.card.severity === 'critico');
-  const oneClickCards = visibleCards.filter((c) => c.card.severity !== 'critico');
+  // «Un clic» solo lleva lo que es de un clic (N0/N1); lo que pide criterio (N2) o es solo aviso (N3) va en su propia sección.
+  const oneClickCards = visibleCards.filter((c) => c.card.severity !== 'critico' && (c.level === 'N0' || c.level === 'N1'));
+  const judgeCards = visibleCards.filter((c) => c.card.severity !== 'critico' && c.level !== 'N0' && c.level !== 'N1');
 
   const inDept = filterEntries(entries, { dept });
   const shown = filterEntries(inDept, { kind });
@@ -122,7 +124,6 @@ export default async function ParaTiPage({ searchParams }: { searchParams: Promi
       <PageHeader
         icon={Inbox}
         title={total ? `Para ti · ${total}` : 'Para ti'}
-        description="Lo que espera tu decisión: lo crítico primero, después lo que se resuelve con un clic."
         actions={<AutoRefresh className="text-sm" />}
       />
 
@@ -177,9 +178,9 @@ export default async function ParaTiPage({ searchParams }: { searchParams: Promi
           ) : (
             <>
               {(criticalCards.length > 0 || urgentRows.length > 0) && (
-                <Section title={`Crítico hoy · ${criticalCards.length + urgentRows.length}`}>
+                <Section title={`Crítico hoy · ${criticalCards.length + urgentRows.length}`} description={criticalCards.length ? 'Nada sale a un cliente ni toca sus cuentas.' : undefined}>
                   {criticalCards.length > 0 && (
-                    <ul className="space-y-3 p-4" data-testid="para-ti-criticas">
+                    <ul className="divide-y" data-testid="para-ti-criticas">
                       {criticalCards.map((c) => (
                         <li key={c.key}>
                           <ActionCardItem c={toView(c)} />
@@ -196,9 +197,9 @@ export default async function ParaTiPage({ searchParams }: { searchParams: Promi
                   )}
                 </Section>
               )}
-              {(oneClickCards.length > 0 || hiddenCards > 0) && (
-                <Section title={`Un clic · ${oneClickCards.length}`} description="Preparado para aplicar. Nada sale a un cliente ni toca sus cuentas.">
-                  <ul className="space-y-3 p-4" data-testid="para-ti-tarjetas">
+              {(oneClickCards.length > 0 || (hiddenCards > 0 && judgeCards.length === 0)) && (
+                <Section title={`Un clic · ${oneClickCards.length}`} description="Nada sale a un cliente ni toca sus cuentas.">
+                  <ul className="divide-y" data-testid="para-ti-tarjetas">
                     {oneClickCards.map((c) => (
                       <li key={c.key}>
                         <ActionCardItem c={toView(c)} />
@@ -212,6 +213,17 @@ export default async function ParaTiPage({ searchParams }: { searchParams: Promi
                       </Link>
                     </p>
                   )}
+                </Section>
+              )}
+              {judgeCards.length > 0 && (
+                <Section title={`Decides tú · ${judgeCards.length}`}>
+                  <ul className="divide-y" data-testid="para-ti-criterio">
+                    {judgeCards.map((c) => (
+                      <li key={c.key}>
+                        <ActionCardItem c={toView(c)} />
+                      </li>
+                    ))}
+                  </ul>
                 </Section>
               )}
               {bandeja.length > 0 && (
@@ -290,14 +302,14 @@ export default async function ParaTiPage({ searchParams }: { searchParams: Promi
             <details className="rounded-xl border bg-card" data-testid="para-ti-ia">
               <summary className="flex cursor-pointer items-center gap-2 px-5 py-3 text-sm font-medium">
                 <Bot className="size-4 text-muted-foreground" aria-hidden />
-                Hecho por la IA · {autoActions.length}
+                Hecho por la IA
                 <span className="font-normal text-muted-foreground">últimos 7 días</span>
               </summary>
               <ul className="divide-y border-t">
                 {autoActions.map((a) => (
                   <li key={a.id} className="flex items-start gap-3 px-5 py-2.5 text-sm">
                     <span className="min-w-0 flex-1">{a.summary}</span>
-                    {a.reverted && <Badge tone="warning">Marcada como mal</Badge>}
+                    {a.reverted && <Badge tone="warning">Revertida</Badge>}
                     <span className="shrink-0 text-xs text-muted-foreground">hace {waitLabel(a.at)}</span>
                   </li>
                 ))}
@@ -313,13 +325,13 @@ export default async function ParaTiPage({ searchParams }: { searchParams: Promi
             <details className="rounded-xl border bg-card" data-testid="para-ti-historial">
               <summary className="flex cursor-pointer items-center gap-2 px-5 py-3 text-sm font-medium">
                 <History className="size-4 text-muted-foreground" aria-hidden />
-                Historial · {history.length}
+                Historial
                 <span className="font-normal text-muted-foreground">últimos 7 días</span>
               </summary>
               <ul className="divide-y border-t">
                 {history.map((h) => (
                   <li key={h.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-5 py-2.5 text-sm">
-                    <Badge tone={h.event === 'descartada' ? 'neutral' : 'success'}>{EVENT_LABEL[h.event] ?? h.event}</Badge>
+                    <Badge tone={h.event === 'aplicada' || h.event === 'hecha_humano' ? 'success' : 'neutral'}>{EVENT_LABEL[h.event] ?? h.event}</Badge>
                     <span className="min-w-0 flex-1">{h.title}</span>
                     <span className="text-xs text-muted-foreground">
                       {[h.clientName, h.actorName, h.reason ? REASONS.find((r) => r.key === h.reason)?.label : null, `hace ${waitLabel(h.at)}`].filter(Boolean).join(' · ')}

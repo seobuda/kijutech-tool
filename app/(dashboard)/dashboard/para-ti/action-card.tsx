@@ -1,12 +1,13 @@
 'use client';
 
 // Tarjeta de Acción (F1, 13 dic 2026; docs/PLAN-TARJETA-ACCION.md §7). Anatomía: problema (1 línea) · contexto · impacto
-// ANTES de los botones · lo que hará «Aplicar» · botones · «Ver por qué» plegado (desplegado si la confianza es baja).
-// Descartar pide motivo (lista común). Se mide el tiempo desde que se pinta hasta que se decide (anti «aprobar sin mirar»).
-// Todo es texto: React lo escapa.
+// y lo que se crea (una línea de datos, sin coletillas) ANTES de los botones · botones · «Ver por qué» plegado. Con confianza
+// baja se ve una línea con lo que no sabemos (auditoría UX: no se despliega la guía entera). Es una fila dentro de su sección
+// (sin borde ni sombra propios). Descartar pide motivo (lista común). Se mide el tiempo desde que la tarjeta entra en pantalla
+// o desde la decisión anterior, lo que pase después (anti «aprobar sin mirar»). Todo es texto: React lo escapa.
 import Link from 'next/link';
 import { useEffect, useId, useRef, useState } from 'react';
-import { AlertTriangle, ArrowRight, Check, CheckCheck, CircleHelp, Gauge, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Check, CheckCheck, CircleHelp, Gauge, Info, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/page';
 import { cn } from '@/lib/utils';
@@ -44,46 +45,87 @@ export const REASONS: { key: string; label: string }[] = [
   { key: 'otro', label: 'Otro motivo' }
 ];
 
-const LEVEL: Record<CardView['level'], { label: string; title: string }> = {
-  N0: { label: 'Lo hace la IA', title: 'Nivel N0: lo hace la IA y queda en el historial con opción de deshacer.' },
-  N1: { label: 'Un clic', title: 'Nivel N1: la IA lo deja preparado y tú confirmas con un clic.' },
-  N2: { label: 'Decides tú', title: 'Nivel N2: necesita tu criterio; nunca se aprueba en bloque.' },
-  N3: { label: 'Solo aviso', title: 'Nivel N3: se resuelve fuera de la herramienta.' }
-};
+// Insignia de nivel solo cuando no es el de su sección («Un clic» = N1); lo que va bien (confianza alta) va callado; la
+// confianza baja en gris (casi siempre es «sin comprobar»), sin competir con el rojo de «crítico».
+const LEVEL: Record<CardView['level'], string | null> = { N0: 'Automática', N1: null, N2: 'Decides tú', N3: 'Solo aviso' };
 const CONF = {
-  alta: { label: 'Confianza alta', tone: 'success' as const },
+  alta: null,
   media: { label: 'Confianza media', tone: 'warning' as const },
-  baja: { label: 'Confianza baja', tone: 'danger' as const }
+  baja: { label: 'Confianza baja', tone: 'neutral' as const }
 };
+
+/** Última decisión tomada en esta pestaña: el tiempo de la siguiente cuenta desde aquí si es más reciente. */
+let lastDecisionAt = 0;
 
 export function ActionCardItem({ c }: { c: CardView }) {
   const { run, pending, msg } = useRun();
-  const shownAt = useRef<number>(0);
+  const ref = useRef<HTMLElement>(null);
+  const seenAt = useRef<number>(0);
+  const discardBtn = useRef<HTMLButtonElement>(null);
+  const firstReason = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState<'idle' | 'descartar'>('idle');
   const [reason, setReason] = useState<string | null>(null);
   const [note, setNote] = useState('');
+  const [reasonError, setReasonError] = useState<string | null>(null);
   const [noteError, setNoteError] = useState<string | null>(null);
+  const [confusaSent, setConfusaSent] = useState(false);
+  const focusAfter = useRef<'form' | 'button' | null>(null);
   const titleId = useId();
   const noteId = useId();
+  const reasonErrId = useId();
   useEffect(() => {
-    shownAt.current = Date.now();
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      seenAt.current = Date.now();
+      return;
+    }
+    const io = new IntersectionObserver(
+      (es) => {
+        if (es.some((e) => e.isIntersecting) && !seenAt.current) {
+          seenAt.current = Date.now();
+          io.disconnect();
+        }
+      },
+      { threshold: 0.5 }
+    );
+    io.observe(el);
+    return () => io.disconnect();
   }, []);
+  useEffect(() => {
+    if (focusAfter.current === 'form') firstReason.current?.focus();
+    if (focusAfter.current === 'button') discardBtn.current?.focus();
+    focusAfter.current = null;
+  }, [mode]);
   const k = c.card;
-  const elapsed = () => (shownAt.current ? Date.now() - shownAt.current : null);
-  const send = (decision: 'aplicar' | 'hecho' | 'descartar' | 'confusa', ok: string) =>
-    run(() => decideCardAction({ sourceKey: c.sourceKey, itemId: c.itemId, decision, reason: decision === 'descartar' ? reason : null, note: decision === 'descartar' ? note : null, msToDecide: decision === 'confusa' ? null : elapsed() }), ok);
-  const confirmDiscard = () => {
-    if (!reason) return setNoteError('Elige un motivo.');
-    if (reason === 'otro' && note.trim().length < 3) return setNoteError('Escribe el motivo en una frase.');
+  const elapsed = () => {
+    const from = Math.max(seenAt.current, lastDecisionAt);
+    return from ? Date.now() - from : null;
+  };
+  const send = (decision: 'aplicar' | 'hecho' | 'descartar' | 'confusa', ok: string) => {
+    const ms = decision === 'confusa' ? null : elapsed();
+    if (decision !== 'confusa') lastDecisionAt = Date.now();
+    run(() => decideCardAction({ sourceKey: c.sourceKey, itemId: c.itemId, decision, reason: decision === 'descartar' ? reason : null, note: decision === 'descartar' ? note : null, msToDecide: ms }), ok);
+  };
+  const openDiscard = (open: boolean) => {
+    focusAfter.current = open ? 'form' : 'button';
+    setReasonError(null);
     setNoteError(null);
+    setMode(open ? 'descartar' : 'idle');
+  };
+  const confirmDiscard = () => {
+    if (!reason) return setReasonError('Elige un motivo.');
+    if (reason === 'otro' && note.trim().length < 3) return setNoteError('Escribe el motivo en una frase.');
     send('descartar', 'Descartada');
   };
+  const conf = CONF[k.confidence.level];
+  const level = LEVEL[c.level];
+  const missing = k.confidence.missing ?? [];
 
   return (
-    <article className={cn('rounded-xl border bg-card p-4 shadow-xs', k.severity === 'critico' && 'border-l-4 border-l-destructive')} aria-labelledby={titleId}>
+    <article ref={ref} className={cn('px-5 py-4', k.severity === 'critico' && 'border-l-4 border-l-destructive pl-4')} aria-labelledby={titleId}>
       <header className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
         <div className="min-w-0 flex-1">
-          <h3 id={titleId} className="font-medium leading-snug text-pretty">
+          <h3 id={titleId} className="text-sm font-semibold leading-snug text-pretty">
             {k.severity === 'critico' && <AlertTriangle className="mr-1.5 inline size-4 -translate-y-px text-destructive" aria-label="Crítico" />}
             {k.problem}
           </h3>
@@ -91,20 +133,29 @@ export function ActionCardItem({ c }: { c: CardView }) {
             {[k.context, `espera ${c.wait}`, c.delegatedTo ? `delegada a ${c.delegatedTo}` : null].filter(Boolean).join(' · ')}
           </p>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-          <Badge tone="brand" title={LEVEL[c.level].title}>
-            <Gauge aria-hidden />
-            {LEVEL[c.level].label}
-          </Badge>
-          <Badge tone={CONF[k.confidence.level].tone}>{CONF[k.confidence.level].label}</Badge>
-        </div>
+        {(level || conf) && (
+          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+            {level && (
+              <Badge tone="brand">
+                <Gauge aria-hidden />
+                {level}
+              </Badge>
+            )}
+            {conf && <Badge tone={conf.tone}>{conf.label}</Badge>}
+          </div>
+        )}
       </header>
 
-      {k.impact && <p className="mt-3 text-sm font-semibold">{k.impact.text}</p>}
-      <p className={cn('text-sm text-muted-foreground', k.impact ? 'mt-0.5' : 'mt-3')}>
-        <span className="font-medium text-foreground">Al aplicar: </span>
-        {k.solution}
+      <p className="mt-2 text-sm">
+        {k.impact ? <span className="font-semibold">{k.impact.text}</span> : <span className="text-muted-foreground">Impacto sin estimar</span>}
+        <span className="text-muted-foreground"> · {k.solution}</span>
       </p>
+      {k.confidence.level === 'baja' && missing.length > 0 && (
+        <p className="mt-1 flex items-start gap-1.5 text-sm text-muted-foreground">
+          <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+          {missing[0]}
+        </p>
+      )}
 
       {mode === 'idle' ? (
         <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -128,7 +179,7 @@ export function ActionCardItem({ c }: { c: CardView }) {
               Ya lo hice
             </Button>
           )}
-          <Button size="sm" variant="ghost" disabled={pending} onClick={() => setMode('descartar')}>
+          <Button ref={discardBtn} size="sm" variant="ghost" disabled={pending} onClick={() => openDiscard(true)}>
             <X aria-hidden />
             Descartar
           </Button>
@@ -140,28 +191,49 @@ export function ActionCardItem({ c }: { c: CardView }) {
         </div>
       ) : (
         <form
-          className="mt-3 space-y-2 rounded-lg bg-muted/50 p-3"
+          className="mt-3 space-y-2"
           onSubmit={(e) => {
             e.preventDefault();
             confirmDiscard();
           }}
         >
-          <fieldset className="m-0 border-0 p-0">
+          <fieldset className="m-0 border-0 p-0" aria-describedby={reasonError ? reasonErrId : undefined}>
             <legend className="mb-1.5 text-sm font-medium">¿Por qué la descartas?</legend>
             <div className="flex flex-wrap gap-1.5">
-              {REASONS.map((r) => (
-                <label key={r.key} className={cn('cursor-pointer rounded-full border px-3 py-1 text-sm has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring', reason === r.key ? 'border-brand bg-brand-soft text-brand' : 'bg-card hover:bg-muted')}>
-                  <input type="radio" name={`r-${c.key}`} value={r.key} checked={reason === r.key} onChange={() => setReason(r.key)} className="sr-only" />
+              {REASONS.map((r, i) => (
+                <label key={r.key} className={cn('inline-flex cursor-pointer items-center gap-1 rounded-full border px-3 py-1 text-sm has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring', reason === r.key ? 'border-brand bg-brand-soft text-brand' : 'bg-card hover:bg-muted')}>
+                  <input
+                    ref={i === 0 ? firstReason : undefined}
+                    type="radio"
+                    name={`r-${c.key}`}
+                    value={r.key}
+                    checked={reason === r.key}
+                    onChange={() => {
+                      setReason(r.key);
+                      setReasonError(null);
+                      setNoteError(null);
+                    }}
+                    className="sr-only"
+                  />
+                  {reason === r.key && <Check className="size-3.5" aria-hidden />}
                   {r.label}
                 </label>
               ))}
             </div>
+            {reasonError && (
+              <p id={reasonErrId} role="alert" className="mt-1 text-xs text-destructive">
+                {reasonError}
+              </p>
+            )}
           </fieldset>
           <div>
             <label htmlFor={noteId} className="text-xs text-muted-foreground">
               Nota {reason === 'otro' ? '(obligatoria)' : '(opcional)'}
             </label>
-            <input id={noteId} value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} className="mt-0.5 h-8 w-full rounded-md border bg-card px-2 text-sm" aria-invalid={Boolean(noteError)} aria-describedby={noteError ? `${noteId}-e` : undefined} />
+            <input id={noteId} value={note} onChange={(e) => {
+                setNote(e.target.value);
+                setNoteError(null);
+              }} maxLength={1000} className="mt-0.5 h-8 w-full rounded-md border bg-card px-2 text-sm" aria-invalid={Boolean(noteError)} aria-describedby={noteError ? `${noteId}-e` : undefined} />
             {noteError && (
               <p id={`${noteId}-e`} role="alert" className="mt-1 text-xs text-destructive">
                 {noteError}
@@ -172,7 +244,7 @@ export function ActionCardItem({ c }: { c: CardView }) {
             <Button type="submit" size="sm" variant="outline" disabled={pending}>
               Descartar
             </Button>
-            <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={() => { setMode('idle'); setNoteError(null); }}>
+            <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={() => openDiscard(false)}>
               Cancelar
             </Button>
           </div>
@@ -180,8 +252,8 @@ export function ActionCardItem({ c }: { c: CardView }) {
       )}
       <MsgLine msg={msg} className="mt-2" />
 
-      <details className="group mt-3 text-sm" open={k.confidence.level === 'baja'}>
-        <summary className="cursor-pointer text-xs font-medium text-muted-foreground hover:text-foreground">Ver por qué</summary>
+      <details className="group mt-2 text-sm">
+        <summary className="cursor-pointer text-sm text-muted-foreground hover:text-foreground">Ver por qué</summary>
         <div className="mt-2 space-y-2.5 border-l-2 pl-3">
           <Part title="Por qué importa">{k.explain.why}</Part>
           {k.explain.steps.length > 0 && (
@@ -198,7 +270,7 @@ export function ActionCardItem({ c }: { c: CardView }) {
             </Part>
           )}
           {k.explain.verify && <Part title="Cómo se comprueba">{k.explain.verify}</Part>}
-          {k.confidence.missing && k.confidence.missing.length > 0 && <Part title="Lo que no sabemos">{k.confidence.missing.join(' ')}</Part>}
+          {missing.length > 0 && <Part title="Lo que no sabemos">{missing.join(' ')}</Part>}
           {k.explain.evidence.length > 0 && (
             <Part title="Evidencia">
               <ul className="space-y-0.5">
@@ -210,10 +282,24 @@ export function ActionCardItem({ c }: { c: CardView }) {
               </ul>
             </Part>
           )}
-          <button type="button" className="inline-flex items-center gap-1 text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" disabled={pending} onClick={() => send('confusa', 'Gracias: se revisará la explicación')}>
-            <CircleHelp className="size-3.5" aria-hidden />
-            La explicación no se entiende
-          </button>
+          {confusaSent ? (
+            <p className="text-xs text-muted-foreground" role="status">
+              Anotado: se revisará la explicación.
+            </p>
+          ) : (
+            <button
+              type="button"
+              className="inline-flex items-center gap-1 text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+              disabled={pending}
+              onClick={() => {
+                setConfusaSent(true);
+                send('confusa', 'Gracias: se revisará la explicación');
+              }}
+            >
+              <CircleHelp className="size-3.5" aria-hidden />
+              La explicación no se entiende
+            </button>
+          )}
         </div>
       </details>
     </article>

@@ -63,7 +63,8 @@ describe('plantillas sin IA (D4)', () => {
     expect(c.impact?.eur).toBe(42.5);
     expect(c.impact?.text).toMatch(/al día en riesgo/);
     expect(c.solution).toMatch(/Eury/);
-    expect(c.solution).toMatch(/No cambia nada en Google Ads/);
+    // Auditoría UX: la solución es una línea de datos, sin coletillas repetidas por tarjeta.
+    expect(c.solution).not.toMatch(/Google Ads|\./);
     expect(c.explain.why.length).toBeGreaterThan(20);
     expect(c.explain.steps.length).toBeGreaterThan(0);
     expect(c.explain.evidence).toEqual(ads.lines);
@@ -118,7 +119,10 @@ describe('plantillas sin IA (D4)', () => {
     const c = seoPlanCard({ ...seo, evidence: { severity: 'aviso', overHours: true } });
     expect(c.impact).toBeNull();
     expect(c.confidence.level).toBe('media');
-    expect(c.confidence.missing).toHaveLength(2);
+    expect(c.confidence.missing).toHaveLength(1);
+    // «No cabe este mes» es un dato conocido: a la vista, no entre lo que no sabemos.
+    expect(c.solution).toMatch(/no cabe este mes/);
+    expect(c.explain.why).not.toMatch(/\d+ h/);
   });
   it('SEO: el motivo común se traduce al del plan sin inventar «el cliente no lo quiere»', () => {
     expect(seoDiscardReason('ya_hecho')).toBe('ya_hecho');
