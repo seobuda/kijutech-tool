@@ -23,6 +23,8 @@
   - `tests/ads-escritura.test.ts`, ajustada;
   - la batería completa da 2.479 bien.
 
+- **Las dos escaleras** (`lib/operaciones/cabina-ladders.ts`, `cabina.ts`, pantallas de Mi cabina y Feedback, `tests/cabina-ladders.test.ts`): ver `docs/ESTADO.md` §6.128.
+
 ## Migraciones aplicadas
 Ninguna.
 
@@ -36,6 +38,8 @@ Ninguna.
 - **Revisión de Fable (M2), un hallazgo grave arreglado:** con la primera versión, cualquier admin podía aplicar un arreglo de prompt desde la cabina; antes solo podía super_admin. Ahora solo el piloto o un super_admin, y lo prueban `tests/ia-arreglo-tarjeta.test.ts` y `tests/seguridad.test.ts`.
 - **Las mejoras de la IA de Eury son tarjetas de una familia nueva «I+D IA».** No es un permiso nuevo en `lib/auth`. Solo aplica arreglos ya examinados (nota antes y después). La edición libre de prompts sigue siendo de super_admin.
 - **El tope de IA cambia el valor por defecto.** No se ha tocado el valor guardado en producción: si hay uno, Enric lo cambia en Sistema → Automatizaciones.
+
+- **Escaleras:** solo relajan el trabajo interno. Lo que gasta, publica, envía o borra no se relaja nunca. La escalera B no despliega «Ver por qué» para respetar el recorte de texto. Revisión de Fable: 0 graves; 4 medios y 3 bajos arreglados, con dos desviaciones apuntadas.
 
 ## Qué verificar manualmente
 - Mi cabina → Pilotos: aparece la familia «I+D IA». Enric (super_admin) nombra a Eury como titular.

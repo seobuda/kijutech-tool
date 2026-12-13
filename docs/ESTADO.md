@@ -943,6 +943,19 @@ Diseño aprobado: `docs/DISENO-TECNICO-HITO2.md`. El proyecto tiene una pestaña
   registrador cableado). Revisión Fable 5.2: 2 medios y 3 menores, arreglados. Mapa Visual: pasos «Negativas seguras como
   tarjeta del piloto» (Ads) y «Arreglos en la cabina de I+D IA» (Calidad de la IA).
 
+### 6.128 Las dos escaleras del modelo operativo (14 dic 2026, rama `feature/ejecucion-agentes`, sin migración)
+
+- `lib/operaciones/cabina-ladders.ts` (reglas puras) y `cabina.ts` (`typeStats`, `pilotLevelOf`).
+- **A · calidad de la IA por tipo:** con 30+ verificadas en 90 días, menos del 10 % mal, ningún deshacer y como mucho
+  20 % sin verificar (caducadas o «no puedo»), solo 1 de cada 5 ejecuciones queda por verificar (muestra estable por
+  elemento). Lo que gasta, publica, envía o borra siempre se verifica.
+- **B · calibración del piloto por familia:** con 3+ trampas (80 % detectadas) y 10+ preguntas (90 % bien) en 90 días, y
+  solo mientras sea piloto de la familia, la pregunta de comprobación va solo en riesgo alto (salvo lo que gasta, publica,
+  envía o borra). Una trampa caducada por antigüedad cuenta como no detectada; un reto abierto se reutiliza.
+- Se ven en Mi cabina (tu calibración) y en Mi cabina → Feedback (nivel por tipo y qué le falta).
+- Desviaciones apuntadas: la frecuencia de trampas no sube sola con poco volumen; la B no despliega «Ver por qué»; la A
+  no tiene aún la muestra de Enric. Revisión Fable: 0 graves, arreglos aplicados.
+
 ### 6.126 Cabina del piloto: M1 del modelo operativo (13 dic 2026, rama `feature/ejecucion-agentes`, migración aditiva 0113)
 
 Regla de Enric: lo que pueda ejecutar la IA no lo hace una persona; la persona pilota. Modelo en `docs/MODELO-OPERATIVO-IA.md`
@@ -4107,6 +4120,7 @@ Cada uno con su nodo en el nivel 1 del Mapa Visual:
 - **Deuda técnica:** ver §16 (nodo propio en el mapa con sus 4 partidas).
 
 ## 18. Cronología de la construcción
+- **14 dic, las dos escaleras** (calidad de la IA por tipo y calibración del piloto, sin migración). Ver §6.128.
 - **13 dic, modelo operativo M1 tanda 2 y M2** (rama `feature/ejecucion-agentes`, sin migración): negativas de Ads como tarjeta del piloto, verificación tras escribir, arreglos de la IA en la cabina de I+D IA y tope de IA a 150 USD. Ver §6.127.
 - **13 dic, cabina del piloto (M1 del modelo operativo)** (rama `feature/ejecucion-agentes`, migración aditiva 0113): pilotos por familia, pregunta antes de «Hazlo», tarjeta trampa, pendiente de verificar con cuatro botones y feedback. Ver §6.126.
 - **11 dic, Ads: alta en bloque de cuentas** (rama `feature/ads-alta-en-bloque`, sin migración, sin fusionar ni desplegar): pantalla «Cuentas: completar las fichas» en Ajustes, con la propuesta de cliente sin IA (nombre y dominio, con su confianza y su motivo) y gestor, código postal y CPL provisional por cliente. Aplica con confirmación y las mismas funciones que la edición a mano; capacidad opcional `ClientServicesSource.setResponsible` en el núcleo, pendiente del OK de Enric (§6.117).
