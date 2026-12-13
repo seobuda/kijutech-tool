@@ -27,7 +27,8 @@ redirecciones) con las fuentes de la primera investigación.
 - **La IA hace, el piloto entiende:** cada tarjeta dice qué, por qué, cómo, qué resultado esperamos y cómo lo
   mediremos; semanas después le llega el resultado real. Es formación continua (§6).
 - Todo se comprueba después, se puede deshacer y se mide con resultado de negocio. Lo ejecutado queda **«Pendiente de
-  verificar»**: el piloto lo califica (todo bien / que lo corrija la IA / intervine / deshacer / no puedo comprobarlo).
+  verificar»**: el piloto lo califica (todo bien / algo está mal → que lo corrija la IA o lo arreglé yo / deshacer / no
+  puedo comprobarlo).
   Ese feedback mejora la IA cada semana y decide cuánta autonomía gana cada tipo de trabajo (§6.8-6.9).
 - Los pilotos se asignan **por tipo de trabajo** (titular y suplente). El objetivo es multiplicar su productividad, no
   sustituirlos.
@@ -388,68 +389,98 @@ la IA. Hay **dos comprobaciones distintas** que no deben mezclarse:
 | Quién | Primero el código (verificador); después el piloto | El sistema (§6.2) |
 | Cuándo | En horas (plazo orientativo: 24-48 h) | En semanas |
 
-**1. Primero el código, después la persona.** El verificador comprueba solo lo comprobable: la página responde, el
-texto nuevo está, la redirección da el código correcto, la negativa existe en Google, la captura en móvil no se ha
-descuadrado. Si falla, deshace y avisa sin esperar al piloto. Al piloto le llega solo lo que el código no puede ver,
-como una **lista guiada de 2-4 comprobaciones con enlace directo**. Ejemplo: «abre la landing en el móvil: ¿el bloque
-de precios se lee bien?». No se pide un «revísalo» genérico. Objetivo: 2-5 minutos por tarea.
+En Ads, «todo bien» a las 48 h solo dice que el cambio está hecho y no ha roto nada visible: es una verificación de
+**ejecución**, nunca un veredicto de resultado, que llega aparte con `ads_outcomes`.
 
-**2. Los estados (los de Enric, con dos mejoras):**
+**1. Primero el código, después la persona.** El verificador comprueba lo comprobable: la página responde, el texto
+nuevo está, la redirección da el código correcto, la negativa existe en Google. Al piloto le llega solo lo que el código
+no puede ver, como una **lista guiada de 2-4 comprobaciones con enlace directo** («abre la landing en el móvil: ¿el bloque
+de precios se lee bien?»), no un «revísalo». Objetivo: 2-5 minutos por tarea.
+
+*Lo que hay hoy y lo que falta (auditoría Fable, comprobado en el código):*
+- La comprobación web solo mira texto y enlaces del HTML (`lib/web/rules.ts`); captura y móvil están por hacer.
+- Si la comprobación falla, hoy **no** se deshace sola: queda «Aplicado con avisos» (`lib/web/service.ts`). Deshacer
+  solo es nuevo y solo debe restaurar si nadie ha tocado la página después (si no, restaurar la copia entera se llevaría
+  también otros cambios).
+- En Ads, el deshacer existe solo para negativas (`lib/ads/writes.ts`) y solo para quien tiene permiso de escritura.
+
+**2. Los botones (los tres de Enric, agrupados para que sea simple):**
 
 | Botón | Qué pide | Qué hace el sistema |
 |---|---|---|
-| ✅ **Verificado: todo bien** | Nada más | Cierra la verificación; queda esperando el resultado (§6.2) |
-| 🔁 **Hay que corregirlo: que lo corrija la IA** *(nuevo)* | Qué está mal (categoría + una frase) | La IA prepara una tarjeta corregida; el piloto la aprueba como cualquier otra. **Es la opción por defecto**: corregir también lo hace la IA, no la persona (§1.1) |
-| ✏️ **He tenido que intervenir** | Qué hizo (categoría + texto) y cuántos minutos | El sistema detecta **solo** lo que cambió (copia del conector en web, historial de cambios en Ads) y lo guarda junto al texto. Así el aprendizaje no depende de lo bien que se escriba |
-| ↩️ **Deshacer** | Por qué (categoría + texto) | Deshace de verdad con la copia del conector o el deshacer de G2. Si no se puede (un artículo ya indexado), ofrece la vía que sí existe (retirar, despublicar) y lo sube a Enric |
-| ⏸ **No puedo comprobarlo / necesito ayuda** *(nuevo)* | Por qué | Sube a Enric o al suplente. No cuenta como «todo bien» |
+| ✅ **Verificado: todo bien** | Nada más | Cierra la verificación de la ejecución; el resultado llega después (§6.2) |
+| ⚠️ **Algo está mal** | Categoría + una frase, y elegir: **«que lo corrija la IA»** (por defecto) o **«ya lo he arreglado yo»** (+ minutos) | Si lo corrige la IA: tarjeta corregida que el piloto aprueba como cualquier otra (corregir también lo hace la IA, §1.1). Si lo arregló el piloto: se guarda lo que hizo; detectar el cambio exacto solo (comparar con la copia en web, historial de cambios en Ads) **es nuevo, se construye** |
+| ↩️ **Deshacer** | Categoría + por qué | Deshace con la copia (web) o el deshacer de G2 (negativas). Si no se puede (un artículo ya indexado, un cambio de Ads sin deshacer), ofrece lo que sí existe (despublicar, retirar) y sube a Enric |
+| ⏸ **No puedo comprobarlo** | Por qué | Pasa al suplente o a Enric; no cuenta como «todo bien» |
 
 - **Categorías fijas por tipo de trabajo** (dato incorrecto, tono o estilo, diseño o maquetación, enlace, intención de
-  búsqueda, no era lo que pidió el cliente, roto o técnico, otro). Sin categorías, el feedback no se puede agrupar ni
-  contar. El texto libre va además, en una o dos frases; también se puede dictar (nota de voz por Telegram, que ya
-  existe).
-- **Sin verificar no es «todo bien».** Si pasa el plazo, llega un recordatorio. Si sigue sin verificar, pasa al
-  suplente y cuenta en la medida del piloto.
-- **El «todo bien» también se comprueba.** La muestra semanal de Enric incluye tareas marcadas «todo bien». Si Enric (o
-  el verificador después) encuentra un error en una de ellas, cuenta igual que una trampa no detectada. Esto evita que
-  «todo bien» sea el clic rápido para quitarse la tarea. El sistema registra además si el piloto abrió los enlaces de la
-  lista guiada.
+  búsqueda, no era lo que pidió el cliente, roto o técnico, otro). Si «otro» pasa del 30 % en un tipo, se revisan las
+  categorías. El texto libre va además (una o dos frases); también se puede dictar por Telegram.
+- **Sin verificar no es «todo bien».** Pasado el plazo, recordatorio; después, al suplente.
+- **El «todo bien» también se comprueba:** la muestra semanal de Enric (un número fijo pequeño, no un porcentaje)
+  incluye tareas marcadas «todo bien»; si una estaba mal, cuenta como una trampa no detectada.
+- **Trabajo que hace la persona (P6/P7, p. ej. Mayi actualizando plugins):** no se lo verifica ella misma para la
+  calibración. Lo comprueba el código cuando puede (la web sigue respondiendo, los formularios funcionan) y entra en la
+  muestra de Enric.
+- **Titular y suplente:** cuenta en la calibración de quien pulsa, no del titular.
 - **Nunca se siembran errores reales** en webs o cuentas de clientes para probar la verificación. Las trampas son solo
   de aprobación (§6.5).
-- **Sin castigo por informar.** Marcar «he tenido que intervenir» o «deshacer» no penaliza al piloto: penaliza a la IA
-  de ese tipo. Lo que cuenta en contra del piloto es aprobar o verificar mal, no avisar.
+- **Sin castigo por informar, de verdad:** avisar de un fallo («algo está mal», «deshacer») baja la nota **de la IA** de
+  ese tipo, nunca la del piloto. Por eso hay dos escaleras separadas (§6.9).
+- **No es vigilancia:** los minutos por tarea y si se abrieron los enlaces de la lista se usan **solo en agregado** (por
+  tipo de trabajo, para medir la productividad del sistema), nunca como alarma sobre una persona ni para meter prisa.
+  Se explica así en M0.
+
+**Dónde se guarda:** tabla nueva del núcleo de **verificaciones** (piloto, cliente, tipo de trabajo, botón, categoría,
+texto, minutos, sin borrado a los 90 días y con varias verificaciones por tarea). `agt_corrections` **no sirve** como
+almacén: no tiene piloto, cliente, tipo, categoría ni minutos; descarta los «todo bien» (sin ellos no hay porcentajes);
+una segunda intervención en la misma tarea pisa la primera; con «Agencia: aprender» apagado no guarda nada, y su limpieza
+vacía los datos a los 90 días. Lo negativo («algo está mal», «deshacer») se copia además a `agt_corrections` para su
+circuito de reglas (respetando su interruptor).
 
 ### 6.9 Del feedback a la mejora, y de la mejora a la autonomía
 
-Todo lo que pulsa y escribe el piloto (aprobar, cambiar, rechazar, segunda verificación, trampa, estados de §6.8,
-minutos) se guarda **por tipo de trabajo, agente, piloto y cliente**. **No se parte de cero:** ya existen la tabla de
-correcciones (`agt_corrections`, con antes y después, motivo y embedding) y el **mecánico de prompts**
-(`lib/ai/quality/mechanic.ts`). El mecánico agrupa los fallos parecidos con embeddings (es similitud, no hace falta
-razonar), propone un arreglo **solo si añade el caso que falló al examen del prompt** y lo aplica un super_admin con un
-clic. Se amplía, no se rehace.
+**Lo que ya existe y cuánto sirve (comprobado en el código):** hay **dos circuitos distintos**.
+- **Correcciones → reglas** (`lib/agentes/learning/corrections.ts`): parte de las correcciones humanas y Haiku redacta
+  reglas para el agente. **Es la base del bucle**, con dos cambios: su prompt da por hecho que corrige Enric (pasa a
+  saber qué piloto y en qué tipo) y lee de la tabla de verificaciones.
+- **Mecánico de prompts** (`lib/ai/quality/mechanic.ts`): agrupa los suspensos **del juez**, no las correcciones de los
+  pilotos, y solo propone un arreglo si el tipo de entregable sabe convertir el fallo en caso de examen (`evalCase`).
+  **Hoy ningún tipo lo implementa.** Convertir las correcciones en casos de examen requiere escribir `evalCase` tipo a
+  tipo: es trabajo presupuestado, empezando por los tipos con más volumen (artículos, negativas).
 
 **El bucle (semanal, por tipo de trabajo):**
 1. **Agrupar:** el código cuenta por categoría y agrupa los textos parecidos (embeddings, sin modelo caro).
-2. **Proponer:** el agente de ese departamento recibe los grupos y propone una mejora concreta, con las mismas cinco
-   partes de toda tarjeta. Puede ser un cambio de prompt, de regla, de la lista guiada de verificación o de la
-   plantilla. Ejemplo: «3 de 11 artículos de este mes: Mayi corrigió el enlace a la landing → la regla de enlaces
-   internos cambia así».
-3. **Examen:** cada caso que el piloto corrigió entra en el examen del prompt, para que el error no vuelva. El arreglo
-   pasa el examen antes de activarse (regla ya vigente en `CLAUDE.md`).
-4. **Aprobar:** Eury (I+D IA) y, en lo que cambia la estrategia o el riesgo, Enric.
-5. **Cerrar el bucle con el piloto:** «Tu comentario del 3 de febrero cambió esto». Si el piloto ve que su feedback no
-   sirve para nada, deja de darlo. Es lo que mantiene el sistema vivo.
+2. **Proponer:** el agente del departamento propone una mejora concreta con las cinco partes de toda tarjeta (cambio
+   de regla, de prompt, de la lista guiada o de la plantilla). Ejemplo: «3 de 11 artículos: Mayi corrigió el enlace a la
+   landing → la regla de enlaces internos cambia así».
+3. **Examen:** cuando el tipo ya tiene `evalCase`, el caso corregido entra en el examen y el arreglo lo pasa antes de
+   activarse (regla de `CLAUDE.md`).
+4. **Aprobar:** Eury (I+D IA) da el visto bueno; **aplicar lo hace Enric con un clic**, porque hoy aplicar un arreglo de
+   prompt exige super_admin. Si Enric quiere que Eury aplique sola, es un permiso nuevo (decisión 19).
+5. **Cerrar el bucle con el piloto:** «Tu comentario del 3 de febrero cambió esto».
 
-**De ahí sale la autonomía, por tipo de trabajo y con verdad de base (§1.10), nunca con la tasa de «todo bien» sola.**
+**Dos escaleras separadas (para que informar nunca perjudique al piloto):**
 
-| Nivel | Aprobación | Verificación tras ejecutar | Se sube cuando |
+| Escalera | Qué mide | Con qué | Qué decide |
 |---|---|---|---|
-| 1 · Al empezar | Piloto, tarjeta desplegada, segunda verificación | Todas | 30+ tareas verificadas, intervenciones < 10 %, 0 deshaceres por rotura, trampas detectadas ≥ 4 de 5, muestra de Enric sin discrepancias graves |
-| 2 · Calibrado | Piloto, tarjeta plegada, segunda verificación solo en riesgo alto | Una muestra (p. ej. 1 de cada 5), elegida por el código | Igual, sostenido 2 meses |
-| 3 · Ganado (decisión de Enric por tipo) | Solo lo **interno** pasa a automático; lo que toca al cliente **sigue necesitando «Hazlo»** (principio 15) | Muestra baja | — |
+| **A · Calidad de la IA por tipo de trabajo** | Si la IA hace bien ese tipo | «Algo está mal», deshaceres, fallos del verificador | Cuánto se verifica después: **todo** → **muestra** (1 de cada 5) |
+| **B · Calibración del piloto por familia de trabajo** | Si el piloto revisa de verdad | Trampas, segunda verificación, «todo bien» desmentidos por la muestra de Enric | Cuánto se le enseña y se le pregunta: tarjeta desplegada o plegada; segunda verificación siempre o solo en riesgo alto |
 
-Un deshacer por rotura o una trampa no detectada **baja un nivel** en ese tipo. Así, la mejora de productividad viene
-de menos verificación y menos lectura por tarea en lo ya probado, no de quitar la aprobación.
+- **A sube** con 30+ tareas verificadas del tipo en una ventana de 90 días, < 10 % de «algo está mal», 0 deshaceres por
+  rotura. Un deshacer por rotura la baja. En nivel de muestra, la tasa se calcula sobre la muestra: con pocas tareas, el
+  margen de error es grande y se dice.
+- **B se mide por familia** (web, contenido, Ads), no por tipo: con una trampa cada 30-50 tarjetas no se llega a 5
+  trampas por tipo en meses. En los meses de poco volumen, la frecuencia de trampas sube hasta tener al menos 3 por
+  familia y trimestre. **Sin muestra suficiente, no se sube:** se queda desplegada y con segunda verificación.
+- **Lo que nunca cambia:** lo que toca al cliente **siempre necesita «Hazlo»** (principio 15). Solo lo interno puede
+  pasar a automático, y por decisión de Enric por tipo.
+- **Esta escalera manda.** `lib/operaciones/trust.ts` sube por tasa de aprobación (95 % de 30), que el principio 10
+  prohíbe, y solo cuenta decisiones del dueño: no se aplica a los pilotos ni a estos tipos de trabajo.
+
+**Para M1, la versión simple:** los cuatro botones con categoría y una muestra fija de Enric. Las escaleras y el bucle
+automático se encienden cuando haya volumen medido; hasta entonces todo queda en nivel 1 y el bucle lo hace Eury a mano
+con el listado semanal.
 
 ---
 
@@ -466,6 +497,10 @@ de menos verificación y menos lectura por tarea en lo ya probado, no de quitar 
 | Muestra de pilotos | Proporcional al riesgo, no un número fijo; más al principio, menos al ganar calibración | ~1 |
 | Escalados | Umbrales de dinero y tamaño; suplente | ~1-2 |
 | Informes al cliente | Delegados al piloto autorizado cuando su calibración lo permita | ~0,5-1 |
+| Verificación (§6.8-6.9) | Suplencia de Ads e I+D, «no puedo comprobarlo», lo que no se puede deshacer, aplicar las mejoras que aprueba Eury; muestra fija y pequeña | ~0,5-1 |
+
+Con esta fila, la suma llega a 4-6,25 h: el presupuesto de 5 h solo se cumple si los escalados quedan en la parte baja.
+Es lo primero que mide M1.
 
 Si se pasa del presupuesto dos semanas seguidas, el sistema lo avisa y propone qué delegar.
 
@@ -501,8 +536,8 @@ Contrato de toda herramienta de escritura: vista previa en filas, comprobación,
 | Fallos en la segunda verificación | > 20 % en un tipo |
 | Tareas sin verificar pasado el plazo | > 10 % de un piloto en una semana |
 | «Todo bien» que luego resultó erróneo (muestra de Enric o verificador) | Cualquiera en web de cliente; > 1 de cada 10 en el resto |
-| «Hay que corregirlo» + «intervenir» + «deshacer» por tipo de trabajo | > 15 % en un tipo (la IA de ese tipo no está lista) |
-| Minutos de piloto por tarea | No bajan mes a mes |
+| «Algo está mal» + «deshacer» por tipo de trabajo (cuenta contra la IA, no contra el piloto) | > 15 % en un tipo (la IA de ese tipo no está lista) |
+| Minutos de piloto por tarea (solo en agregado por tipo, nunca por persona) | No bajan mes a mes |
 | Feedback que acabó en una mejora aprobada | Se queda en 0 dos meses seguidos (el bucle no funciona) |
 | Discrepancias Enric ↔ piloto en la muestra | > 20 % |
 | Horas de Enric | > 5 h/semana dos semanas seguidas |
@@ -564,9 +599,10 @@ y la carga real; **no** para validar resultados (la ventana de medición por def
 ### 12.2 Se añade
 Subclase *publicar acotado* y extensión de los aprobadores delegados (con auditoría de seguridad); autorizaciones del
 cliente por tipo de cambio; precomprobaciones por código y pregunta escrita en la tarjeta; tarjetas trampa; ampliación
-del juez existente; estado «Pendiente de verificar» con lista guiada y los cinco botones de §6.8 (guardados en
-`agt_corrections`, ampliando sus resultados de forma aditiva); bucle semanal de mejora sobre el mecánico de prompts
-(§6.9); niveles de autonomía por tipo y piloto; puente de `ads_outcomes` a las intervenciones del núcleo; lectura del trimestre; informe
+del juez existente; estado «Pendiente de verificar» con lista guiada y los botones de §6.8, en una **tabla nueva de
+verificaciones** (lo negativo se copia también a `agt_corrections`); detección del cambio que hizo el piloto; deshacer
+solo si falla la comprobación y nadie tocó después; bucle semanal sobre el circuito de correcciones → reglas, y
+`evalCase` tipo a tipo para el mecánico (§6.9); las dos escaleras (calidad de la IA y calibración del piloto); puente de `ads_outcomes` a las intervenciones del núcleo; lectura del trimestre; informe
 consolidado; lista de baja; ampliación de `ChangeExecutor` y primer ejecutor real; medición de horas.
 
 ### 12.3 Se retira (se deja de usar, no se borra)
@@ -626,10 +662,13 @@ semanas seguidas → se para la extensión y se revisa.
 15. Automático: ¿solo lo interno, como hasta ahora?
 16. ~~Tarjetas trampa~~ **Decidido (13 dic):** se mantienen, con segunda verificación y aviso a Enric (§6.4-6.5).
 17. ~~Mismo sistema en todos los departamentos~~ **Decidido (13 dic):** sí, ajustado por tipo de trabajo (§6.7).
-18. **Verificación tras ejecutar (propuesta de Enric, mejorada, §6.8):** ¿de acuerdo con los cinco botones, con que
-    «que lo corrija la IA» sea la opción por defecto y con que la muestra de Enric también revise los «todo bien»?
-19. **Bucle de mejora y niveles (§6.9):** ¿Eury aprueba las mejoras con Enric? ¿Te parecen bien los niveles 1-3, con
-    lo que toca al cliente siempre con «Hazlo»?
+18. **Verificación tras ejecutar (propuesta de Enric, mejorada, §6.8):** ¿de acuerdo con los cuatro botones (todo
+    bien / algo está mal → que lo corrija la IA o lo arreglé yo / deshacer / no puedo comprobarlo) y con que tu muestra
+    también revise los «todo bien»?
+19. **Bucle de mejora (§6.9):** Eury da el visto bueno y tú aplicas con un clic, ¿o le damos a Eury un permiso nuevo
+    para aplicar ella?
+20. **Dos escaleras (§6.9):** calidad de la IA (decide cuánto se verifica) y calibración del piloto (decide cuánto se le
+    enseña y pregunta), con lo que toca al cliente siempre con «Hazlo». ¿De acuerdo?
 
 ---
 
@@ -691,3 +730,20 @@ Huecos añadidos:
 - Piloto ausente.
 - Convivencia con ClickUp.
 - Capacidad del equipo.
+
+### 16.1 Segunda auditoría (Fable 5.2, 13 dic): verificación tras ejecutar y bucle de mejora
+
+Veredicto: **seguir con cambios.** Comprobado en el código y aplicado en §6.8-6.9, §7, §9, §12.2 y §14:
+1. `agt_corrections` no sirve de almacén (sin piloto, cliente, tipo, categoría ni minutos; descarta los «todo bien»;
+   clave única que pisa; interruptor apagado; limpieza a 90 días) → tabla nueva de verificaciones.
+2. El mecánico agrupa suspensos del juez y ningún tipo implementa `evalCase` → el bucle parte del circuito
+   correcciones → reglas; `evalCase` se presupuesta tipo a tipo.
+3. Detectar solo lo que cambió el piloto y deshacer solo si falla la comprobación no existen → se construyen; el deshacer
+   de Ads solo cubre negativas.
+4. «Sin castigo por informar» era falso con una sola escalera → dos escaleras (calidad de la IA y calibración del piloto).
+5. Umbrales de trampas imposibles por tipo → calibración por familia, ventana de 90 días, sin muestra no se sube.
+6. `trust.ts` sube por tasa de aprobación → no se aplica a pilotos; manda la escalera nueva.
+7. Huecos: trabajo de persona, Ads provisional, suplente, aplicar exige super_admin, carga de Enric → resueltos o
+   llevados a decisión.
+8. Vigilancia → minutos y enlaces abiertos solo en agregado.
+Opcional aplicado: versión simple para M1 (cuatro botones, muestra fija, escaleras cuando haya volumen).
