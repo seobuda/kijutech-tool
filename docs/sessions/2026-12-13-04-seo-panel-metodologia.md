@@ -1,7 +1,7 @@
 # SEO: el proyecto sigue la metodología (Resumen, navegación, sin web)
 **Fecha:** 2026-12-13  
 **Rama:** feature/seo-panel-metodologia  
-**Commit:** dc4e554
+**Commit:** 8fa4340
 
 Pedido de Enric: «al entrar a un proyecto SEO no me da un panel con lo que necesito, ya ni me acuerdo qué proceso se realiza
 al crear un proyecto nuevo… el SEO tiene una metodología». Preparado con Fable 5.2 (diseño e inventario), construido con Opus.
@@ -52,7 +52,7 @@ Ninguna.
   (ahora nombra la primera fase sin resolver, o «En marcha: …») y «Buscar competencia» estaba desactivado sin mapa de
   palabras (ahora busca con los servicios). Medios arreglados: espaciado entre bloques, estados «rastreando» y «rastreo
   fallido», tarjetas sin estado repetido, nombres (fase 6 «Plan de servicio», «Encargos medidos», nota de competidores),
-  confirmación al volver a analizar, un solo «Empezar análisis», error técnico sin crudo. Pendientes en el apartado de abajo.
+  confirmación al volver a analizar, un solo «Empezar análisis», error técnico sin crudo. **Vuelta 2: aprobar**; sus dos medios (lo omitido en todas las etapas, competencia omitida en gris) también arreglados.
 
 ## Qué verificar manualmente
 - Abrir un proyecto SEO con datos: tira de cifras con variación, «Ahora», 7 fases, tarjetas; enlaces de cada fase.
