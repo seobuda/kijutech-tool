@@ -132,7 +132,7 @@ export default async function ResumenPage({ params }: { params: Promise<{ projec
         {meth ? (
           <>
             <Ahora projectId={projectId} lines={lines} canEdit={canEdit} />
-            <MetodologiaPanel projectId={projectId} phases={meth.phases} index={meth.progress.index} setup={JSON.parse(JSON.stringify(meth.setup))} canEdit={canEdit} isAdmin={isAdmin} />
+            <MetodologiaPanel projectId={projectId} phases={meth.phases} index={meth.progress.index} setup={JSON.parse(JSON.stringify(meth.setup))} canEdit={canEdit} isAdmin={isAdmin} clientId={p.clientId} />
           </>
         ) : (
           <p className="rounded-xl border bg-card p-4 text-sm text-muted-foreground lg:col-span-2">No se pudo cargar la metodología. Recarga la página.</p>

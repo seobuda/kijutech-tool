@@ -42,9 +42,12 @@ export function MetodologiaPanel({
   index,
   setup,
   canEdit,
-  isAdmin
+  isAdmin,
+  clientId
 }: {
   projectId: string;
+  /** Cliente del proyecto: su ficha (Webs y cuentas) es donde se arreglan las cuentas de Google y las conexiones. */
+  clientId?: string | null;
   phases: PhaseRow[];
   /** Fase actual (0-based) o null si las siete están hechas. */
   index: number | null;
@@ -57,6 +60,7 @@ export function MetodologiaPanel({
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [skipping, setSkipping] = useState<string | null>(null);
   const [why, setWhy] = useState('');
+  const [skipErr, setSkipErr] = useState<string | null>(null);
   const [confirmRe, setConfirmRe] = useState(false);
   const act = (fn: () => Promise<{ ok: true; message?: string } | { ok: false; error: string }>) =>
     start(async () => {
@@ -71,23 +75,51 @@ export function MetodologiaPanel({
 
   const openSkip = (key: string) => {
     setWhy('');
+    setSkipErr(null);
     setSkipping(key);
   };
+  const submitSkip = (key: string) =>
+    start(async () => {
+      const r = await skipSetupItemAction(projectId, key, why);
+      if (r.ok) {
+        setSkipping(null);
+        setMsg({ ok: true, text: r.message ?? 'Hecho.' });
+      } else setSkipErr(r.error); // el error, junto al campo
+      router.refresh();
+    });
   const skipBox = (key: string) =>
     skipping === key && (
-      <div className="mt-2 flex flex-col gap-1.5">
+      <form
+        className="mt-2 flex flex-col gap-1.5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (why.trim().length >= 3) submitSkip(key);
+        }}
+      >
         <Label htmlFor={`motivo-${key}`}>Motivo (obligatorio)</Label>
         <div className="flex flex-wrap gap-2">
-          <Input id={`motivo-${key}`} value={why} onChange={(e) => setWhy(e.target.value)} required autoFocus className="h-8 max-w-xs" />
-          <Button size="sm" variant="outline" disabled={pending || why.trim().length < 3} onClick={() => act(() => skipSetupItemAction(projectId, key, why))}>
+          <Input id={`motivo-${key}`} value={why} onChange={(e) => setWhy(e.target.value)} required minLength={3} autoFocus aria-describedby={`motivo-ayuda-${key}`} aria-invalid={skipErr ? true : undefined} className="h-8 max-w-xs" />
+          <Button type="submit" size="sm" variant="outline" disabled={pending || why.trim().length < 3}>
             Continuar sin esto
           </Button>
-          <Button size="sm" variant="ghost" disabled={pending} onClick={() => setSkipping(null)}>
+          <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={() => setSkipping(null)}>
             Cancelar
           </Button>
         </div>
-      </div>
+        <p id={`motivo-ayuda-${key}`} role={skipErr ? 'alert' : undefined} className={cn('text-xs', skipErr ? 'text-destructive' : 'text-muted-foreground')}>
+          {skipErr ?? 'Mínimo 3 caracteres'}
+        </p>
+      </form>
     );
+  // Dónde se arregla una conexión que falta o da error (auditoría UX, 13 dic 2026). Sin permiso para abrir el destino, no hay enlace.
+  const fixLink = (c: SetupView['connections'][number]): { href: string; label: string } | null => {
+    if (c.skipped || (c.status !== 'falta' && c.status !== 'error')) return null;
+    if (c.key === 'dataforseo') return c.status === 'falta' && isAdmin ? { href: '/dashboard/agentes/integraciones', label: 'Integraciones' } : null;
+    if (c.key === 'ficha') return { href: `${base}/local`, label: 'Abrir Local' };
+    if (!canEdit) return null;
+    if (c.key === 'web' || c.key === 'horas' || !clientId) return { href: `${base}/edit`, label: 'Editar proyecto' };
+    return { href: `/dashboard/clientes/${clientId}?tab=webs`, label: 'Ficha del cliente' };
+  };
 
   return (
     <section className="flex flex-col rounded-xl border bg-card p-4" aria-labelledby="metodologia-t" data-metodologia>
@@ -148,17 +180,20 @@ export function MetodologiaPanel({
       {open && setup.progress.needsPerson.length > 0 && (
         <details className="mt-3">
           <summary className="cursor-pointer text-sm font-medium">Espera a una persona ({setup.progress.needsPerson.length})</summary>
-          <ul className="mt-2 flex flex-col gap-2">
+          <ul className="mt-1 flex flex-col divide-y">
             {setup.progress.needsPerson.map((s) => (
-              <li key={s.key} className="rounded-md border p-2 text-sm">
-                <p>
-                  <strong>{STAGE_LABEL[s.key]}:</strong> {s.note}
-                </p>
-                {isAdmin && ['web', 'negocio', 'datos', 'mapa', 'mercado'].includes(s.key) && skipping !== `stage:${s.key}` && (
-                  <button type="button" className="mt-1 text-xs text-muted-foreground underline" aria-label={`Continuar sin la etapa ${STAGE_LABEL[s.key]}`} onClick={() => openSkip(`stage:${s.key}`)}>
-                    Continuar sin esta etapa…
-                  </button>
-                )}
+              <li key={s.key} className="py-2 text-sm">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium">{STAGE_LABEL[s.key]}</p>
+                    <p className="break-words text-xs text-muted-foreground">{s.note}</p>
+                  </div>
+                  {isAdmin && ['web', 'negocio', 'datos', 'mapa', 'mercado'].includes(s.key) && skipping !== `stage:${s.key}` && (
+                    <Button size="sm" variant="ghost" aria-label={`Continuar sin esta etapa: ${STAGE_LABEL[s.key]}`} onClick={() => openSkip(`stage:${s.key}`)}>
+                      Continuar sin esta etapa
+                    </Button>
+                  )}
+                </div>
                 {skipBox(`stage:${s.key}`)}
               </li>
             ))}
@@ -173,6 +208,7 @@ export function MetodologiaPanel({
             {setup.connections.map((c) => {
               const st = CONN_ST[c.skipped ? 'omitido' : c.status] ?? CONN_ST.no_aplica;
               const StIcon = st.icon;
+              const fix = fixLink(c);
               return (
                 <li key={c.key} className="py-2 text-sm">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -184,8 +220,13 @@ export function MetodologiaPanel({
                       <StIcon className="size-4" aria-hidden />
                       {st.label}
                     </span>
+                    {fix && (
+                      <Link href={fix.href} className="shrink-0 text-brand hover:underline" aria-label={`${fix.label}: ${CONN_LABEL[c.key]}`}>
+                        {fix.label}
+                      </Link>
+                    )}
                     {isAdmin && c.blocking && !c.skipped && (c.status === 'falta' || c.status === 'error') && skipping !== `conn:${c.key}` && (
-                      <Button size="sm" variant="ghost" aria-label={`Continuar sin ${CONN_LABEL[c.key]}`} onClick={() => openSkip(`conn:${c.key}`)}>
+                      <Button size="sm" variant="ghost" aria-label={`Continuar sin esto: ${CONN_LABEL[c.key]}`} onClick={() => openSkip(`conn:${c.key}`)}>
                         Continuar sin esto
                       </Button>
                     )}
