@@ -24,6 +24,8 @@ export type AdsCardInput = {
   assigneeName: string | null;
   dueDate: string | null;
   failedMessage: string | null;
+  /** Lista de ClickUp de la tarea (null: el cliente no tiene lista habitual y hay que elegirla en Hoy). */
+  listId: string | null;
 };
 
 const money = (n: number, cur: string | null) => n.toLocaleString('es-ES', { style: 'currency', currency: cur || 'EUR', maximumFractionDigits: 0 });
@@ -38,6 +40,7 @@ export function adsTaskCard(i: AdsCardInput): ActionCard {
   const conf = i.confidence === 'alta' || i.confidence === 'media' || i.confidence === 'baja' ? i.confidence : 'media';
   const missing: string[] = [];
   if (i.uncheckedSince) missing.push(`No se ha podido comprobar la cuenta desde el ${i.uncheckedSince.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', timeZone: 'Europe/Madrid' })}.`);
+  if (!i.listId) missing.push('El cliente no tiene lista de ClickUp habitual: elígela en Google Ads → Hoy.');
   if (conf !== 'alta' && !missing.length) missing.push('La evidencia es parcial: confírmalo en Google Ads antes de dar la tarea por buena.');
   const who = i.assigneeName ? ` para ${i.assigneeName}` : '';
   const due = i.dueDate ? `, vence el ${day(i.dueDate)}` : '';
@@ -55,7 +58,8 @@ export function adsTaskCard(i: AdsCardInput): ActionCard {
       verify: 'Se comprueba solo: el hallazgo se cierra cuando la siguiente lectura de la cuenta ya no lo detecta.',
       evidence: [...(i.failedMessage ? [`Último intento: ${i.failedMessage}`] : []), ...i.lines].slice(0, 6)
     },
-    applyLabel: i.failedMessage ? 'Reintentar la tarea' : 'Crear la tarea',
+    applyLabel: !i.listId ? 'Elegir la lista en Hoy' : i.failedMessage ? 'Reintentar la tarea' : 'Crear la tarea',
+    applyHref: i.listId ? null : '/dashboard/ads#tareas',
     href: `/dashboard/ads/hallazgos/${i.findingId}`
   };
 }

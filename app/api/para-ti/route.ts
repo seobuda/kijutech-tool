@@ -9,7 +9,9 @@ export async function GET() {
   if (!user) return Response.json({ count: 0, urgent: 0 }, { status: 403 });
   try {
     const { entries } = await getParaTi(user.tenantId);
-    return Response.json({ count: entries.length, urgent: entries.filter((e) => e.urgent).length }, { headers: { 'Cache-Control': 'no-store' } });
+    // Tarjeta de Acción (13 dic): cada propuesta del plan SEO es una tarjeta en Para ti; la barra cuenta lo mismo.
+    const count = entries.reduce((n, e) => n + (e.weight ?? 1), 0);
+    return Response.json({ count, urgent: entries.filter((e) => e.urgent).length }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     reportError({ error, source: 'inicio', area: 'contador de Para ti', tenantId: user.tenantId });
     return Response.json({ count: 0, urgent: 0 });

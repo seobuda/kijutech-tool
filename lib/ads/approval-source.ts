@@ -50,7 +50,8 @@ function item(p: ProposalView, f?: CardData): ApprovalItem {
             accountName: p.accountName,
             assigneeName: p.assigneeName,
             dueDate: p.dueDate,
-            failedMessage: p.status === 'fallida' ? p.message : null
+            failedMessage: p.status === 'fallida' ? p.message : null,
+            listId: p.listId
           })
         }
       : {})
@@ -72,6 +73,7 @@ export function registerAdsApprovalSource(): void {
     module: 'ads',
     label: 'Tareas de Google Ads por aprobar',
     delegable: true,
+    cards: true,
     classes: ['interno'],
     async listPending(tenantId, limit) {
       return withCards(tenantId, (await listOpenProposals(tenantId)).filter((p) => p.status === 'pendiente' || p.status === 'fallida').slice(0, limit));

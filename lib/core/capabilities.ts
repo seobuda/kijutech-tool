@@ -1133,6 +1133,11 @@ export type ActionCard = {
   explain: { why: string; steps: string[]; verify: string | null; evidence: string[] };
   /** Texto del botón principal (p. ej. «Crear la tarea»). */
   applyLabel: string;
+  /**
+   * Si aplicar necesita algo que la tarjeta no puede dar (p. ej. elegir la lista de ClickUp), el botón principal lleva a
+   * esta pantalla en vez de decidir aquí. decideCard rechaza «aplicar» en ese caso.
+   */
+  applyHref?: string | null;
   /** Dónde se ve el caso entero. */
   href: string | null;
 };
@@ -1145,6 +1150,8 @@ export type TaskTypeDef = {
   /** Clave del departamento (agt_departments) para filtrar la bandeja. */
   dept: string;
   initial: CardLevel;
+  /** Quién decide sus tarjetas: cualquier administrador o solo quien lleva las operaciones (por defecto, admin). */
+  decider?: 'admin' | 'owner';
   /** Nunca se baja de aquí hacia N0 (D1: Ads tiene techo N1; D2: lo que sale fuera no llega a N0). */
   ceiling: CardLevel;
   actionClass: ActionClass;
@@ -1203,6 +1210,8 @@ export type ApprovalSource = {
    * puede, pide comprobarlo (p. ej. volver a auditar). Si falta, la tarjeta no ofrece el botón.
    */
   markDoneByHuman?(tenantId: string, itemId: string, who: { userId: number | null; name: string }): Promise<{ ok: boolean; message: string }>;
+  /** Tarjeta de Acción: sus elementos llevan tarjeta (la bandeja solo consulta estas fuentes). */
+  cards?: boolean;
 };
 const GAP = globalThis as unknown as {
   __kijuApprovalSources?: Map<string, ApprovalSource>;

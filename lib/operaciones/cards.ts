@@ -87,7 +87,9 @@ export async function listCards(tenantId: string): Promise<CardEntry[]> {
   const levels = await cardLevels(tenantId);
   const out: CardEntry[] = [];
   await Promise.all(
-    approvalSources().map(async (s) => {
+    approvalSources()
+      .filter((s) => s.cards)
+      .map(async (s) => {
       try {
         for (const i of await s.listPending(tenantId, PER_SOURCE)) {
           const e = toEntry(i, levels);
@@ -128,7 +130,9 @@ export async function decideCard(tenantId: string, who: Decider, input: DecideCa
     await db.insert(opsCardEvents).values({ ...base, event: 'explicacion_confusa', note, msToDecide: null });
     return { ok: true, message: 'Gracias: la explicación se revisará.' };
   }
+  if (t?.decider === 'owner' && !who.isOwner) return { ok: false, message: 'Esto lo decide quien lleva las operaciones.' };
   if (input.decision === 'aplicar' && level === 'N3') return { ok: false, message: 'Esto es solo un aviso: se resuelve fuera de la herramienta.' };
+  if (input.decision === 'aplicar' && card.applyHref) return { ok: false, message: 'Esto se aplica en su pantalla: usa el botón de la tarjeta.' };
   if (input.decision === 'descartar' && !input.reason) return { ok: false, message: 'Elige el motivo del descarte.' };
   if (input.decision === 'descartar' && input.reason === 'otro' && (!note || note.length < 3)) return { ok: false, message: 'Escribe en una frase el motivo.' };
   if (input.decision === 'hecho' && !src.markDoneByHuman) return { ok: false, message: 'Esta tarjeta no admite «Ya lo hice».' };
@@ -137,13 +141,14 @@ export async function decideCard(tenantId: string, who: Decider, input: DecideCa
   try {
     if (input.decision === 'hecho') r = await src.markDoneByHuman!(tenantId, input.itemId, { userId: who.userId, name: who.name });
     else {
-      const reasonText = input.reason ? CARD_REASONS[input.reason] : null;
       r = await src.decide(tenantId, input.itemId, {
         decision: input.decision === 'aplicar' ? 'aprobar' : 'rechazar',
         byName: who.name,
         via: 'panel',
         how: who.isOwner ? 'dueno' : 'delegado',
-        note: [reasonText, note].filter(Boolean).join(': ') || undefined,
+        // Revisor (13 dic): a la fuente solo va la nota libre; el motivo va aparte y cada fuente compone su texto (el plan
+        // SEO lo traduce a los suyos). Así no sale «Ya está hecho: Ya está hecho».
+        note: note ?? undefined,
         reason: input.reason ?? undefined,
         userId: who.userId,
         decidedBy: { kind: 'persona', userId: who.userId, clickupUserId: null }

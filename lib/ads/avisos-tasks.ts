@@ -204,7 +204,9 @@ export async function markProposalDoneByHuman(tenantId: string, id: string, who:
   const cur = await getProposal(tenantId, id);
   if (!cur) throw new AdsDecisionError('Esa propuesta ya no existe.');
   const name = (who.name || who.email || 'Alguien').slice(0, 120);
-  const claimed = await claimProposal(tenantId, id, [...OPEN_PROPOSAL], { userId: who.id, name, via: 'para_ti' });
+  // Revisor (13 dic): sin estado intermedio. Aquí no se crea nada fuera, así que se reclama directamente como «anotada»
+  // en el mismo UPDATE atómico: un reinicio a mitad nunca la deja en «creando».
+  const claimed = await claimProposal(tenantId, id, [...OPEN_PROPOSAL], { userId: who.id, name, via: 'para_ti' }, { message: `Hecho a mano por ${name}.` }, 'anotada');
   if (!claimed) throw new AdsDecisionError(cur.status === 'creando' ? 'La tarea se está creando ahora mismo.' : 'Esta propuesta ya está decidida.');
   let message = 'Anotado como hecho a mano.';
   try {
@@ -217,7 +219,6 @@ export async function markProposalDoneByHuman(tenantId: string, id: string, who:
       throw e;
     }
   }
-  await setProposal(tenantId, id, { status: 'anotada', message: `Hecho a mano por ${name}.` });
   if (claimed.noticeKey) await telegramOutbound()?.closeNotice?.(tenantId, claimed.noticeKey, `✅ Hecho a mano por ${name}.`).catch(() => undefined);
   return { message };
 }

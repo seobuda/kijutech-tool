@@ -6,7 +6,7 @@
 // Todo es texto: React lo escapa.
 import Link from 'next/link';
 import { useEffect, useId, useRef, useState } from 'react';
-import { AlertTriangle, Check, CheckCheck, CircleHelp, Gauge, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Check, CheckCheck, CircleHelp, Gauge, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/page';
 import { cn } from '@/lib/utils';
@@ -30,6 +30,7 @@ export type CardView = {
     context: string | null;
     explain: { why: string; steps: string[]; verify: string | null; evidence: string[] };
     applyLabel: string;
+    applyHref?: string | null;
     href: string | null;
   };
 };
@@ -107,12 +108,20 @@ export function ActionCardItem({ c }: { c: CardView }) {
 
       {mode === 'idle' ? (
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          {c.level !== 'N3' && (
-            <Button size="sm" className={brandBtn} disabled={pending} onClick={() => send('aplicar', 'Hecho')}>
-              <Check aria-hidden />
-              {k.applyLabel}
-            </Button>
-          )}
+          {c.level !== 'N3' &&
+            (k.applyHref ? (
+              <Button size="sm" className={brandBtn} asChild>
+                <Link href={k.applyHref}>
+                  <ArrowRight aria-hidden />
+                  {k.applyLabel}
+                </Link>
+              </Button>
+            ) : (
+              <Button size="sm" className={brandBtn} disabled={pending} onClick={() => send('aplicar', 'Hecho')}>
+                <Check aria-hidden />
+                {k.applyLabel}
+              </Button>
+            ))}
           {c.canMarkDone && (
             <Button size="sm" variant="outline" disabled={pending} onClick={() => send('hecho', 'Anotado como hecho')}>
               <CheckCheck aria-hidden />

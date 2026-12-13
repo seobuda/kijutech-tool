@@ -53,7 +53,8 @@ describe('plantillas sin IA (D4)', () => {
     accountName: 'Cuenta X',
     assigneeName: 'Eury',
     dueDate: '2026-12-15',
-    failedMessage: null
+    failedMessage: null,
+    listId: 'lista-1'
   };
   it('Ads: crítica, con impacto, guía del tipo y sin tocar la cuenta', () => {
     const c = adsTaskCard(ads);
@@ -75,6 +76,13 @@ describe('plantillas sin IA (D4)', () => {
     expect(c.confidence.missing?.[0]).toMatch(/No se ha podido comprobar/);
     expect(c.applyLabel).toBe('Reintentar la tarea');
     expect(c.explain.evidence[0]).toMatch(/ClickUp no respondió/);
+  });
+  it('Ads: sin lista de ClickUp, el botón lleva a Hoy y lo dice', () => {
+    const c = adsTaskCard({ ...ads, listId: null });
+    expect(c.applyHref).toBe('/dashboard/ads#tareas');
+    expect(c.applyLabel).toBe('Elegir la lista en Hoy');
+    expect(c.confidence.missing?.some((m) => /lista de ClickUp/.test(m))).toBe(true);
+    expect(adsTaskCard(ads).applyHref).toBeNull();
   });
   it('Ads: sin gasto en riesgo no hay impacto inventado', () => {
     expect(adsTaskCard({ ...ads, exposure: null }).impact).toBeNull();
@@ -144,14 +152,16 @@ describe('orden de la bandeja y mediana', () => {
 
 // --- Integración con la base de datos --------------------------------------------------------------------------------
 const FAKE = { pending: new Set<string>(), decided: [] as { itemId: string; d: ApprovalDecision }[], done: [] as string[], fail: false };
-const fakeCard = (id: string): ActionCard => ({ taskType: 'test.tarjeta', problem: `Problema ${id}`, solution: 'Hacer la prueba', impact: { text: '10 €', eur: 10 }, confidence: { level: 'alta' }, severity: id.startsWith('crit') ? 'critico' : 'normal', context: 'Cliente de prueba', explain: { why: 'Porque sí', steps: [], verify: null, evidence: [] }, applyLabel: 'Aplicar', href: null });
+const fakeCard = (id: string): ActionCard => ({ taskType: id.startsWith('own') ? 'test.dueno' : 'test.tarjeta', applyHref: id.startsWith('href') ? '/dashboard/otra' : null, problem: `Problema ${id}`, solution: 'Hacer la prueba', impact: { text: '10 €', eur: 10 }, confidence: { level: 'alta' }, severity: id.startsWith('crit') ? 'critico' : 'normal', context: 'Cliente de prueba', explain: { why: 'Porque sí', steps: [], verify: null, evidence: [] }, applyLabel: 'Aplicar', href: null });
 const fakeItem = (id: string): ApprovalItem => ({ sourceKey: 'test.tarjetas', itemId: id, title: id, summaryHtml: id, clientId: null, tool: null, area: 'pruebas', actionClass: 'interno', createdAt: new Date(), href: null, card: fakeCard(id) });
 registerTaskType({ key: 'test.tarjeta', label: 'Tarjeta de prueba', module: 'pruebas', dept: 'operaciones', initial: 'N1', ceiling: 'N1', actionClass: 'interno' });
+registerTaskType({ key: 'test.dueno', label: 'Tarjeta del dueño', module: 'pruebas', dept: 'operaciones', initial: 'N1', ceiling: 'N1', actionClass: 'interno', decider: 'owner' });
 registerApprovalSource({
   key: 'test.tarjetas',
   module: 'pruebas',
   label: 'Tarjetas de prueba',
   delegable: false,
+  cards: true,
   classes: ['interno'],
   async listPending() {
     return [...FAKE.pending].map(fakeItem);
@@ -232,7 +242,7 @@ describe('decideCard (base de datos)', () => {
     expect((await decideCard(T, who(), { sourceKey: 'test.tarjetas', itemId: 'd1', decision: 'descartar', reason: 'otro', note: '' })).ok).toBe(false);
     const r = await decideCard(T, who(), { sourceKey: 'test.tarjetas', itemId: 'd1', decision: 'descartar', reason: 'no_encaja', note: 'solo trabaja en Girona' });
     expect(r.ok).toBe(true);
-    expect(FAKE.decided.at(-1)?.d).toMatchObject({ decision: 'rechazar', reason: 'no_encaja', note: 'No encaja con este cliente: solo trabaja en Girona' });
+    expect(FAKE.decided.at(-1)?.d).toMatchObject({ decision: 'rechazar', reason: 'no_encaja', note: 'solo trabaja en Girona' });
     const e = (await events()).find((x) => x.itemId === 'd1');
     expect(e).toMatchObject({ event: 'descartada', reason: 'no_encaja', note: 'solo trabaja en Girona' });
   });
@@ -271,9 +281,22 @@ describe('decideCard (base de datos)', () => {
     expect(FAKE.decided.at(-1)?.d.how).toBe('delegado');
   });
 
+  it('si aplicar se hace en otra pantalla, aquí no se aplica', async () => {
+    FAKE.pending = new Set(['href1']);
+    const r = await decideCard(T, who(), { sourceKey: 'test.tarjetas', itemId: 'href1', decision: 'aplicar' });
+    expect(r.ok).toBe(false);
+    expect(FAKE.pending.has('href1')).toBe(true);
+  });
+
+  it('un tipo «solo dueño» no lo decide otro administrador', async () => {
+    FAKE.pending = new Set(['own1']);
+    expect((await decideCard(T, { ...who(), isOwner: false }, { sourceKey: 'test.tarjetas', itemId: 'own1', decision: 'aplicar' })).ok).toBe(false);
+    expect((await decideCard(T, who(), { sourceKey: 'test.tarjetas', itemId: 'own1', decision: 'aplicar' })).ok).toBe(true);
+  });
+
   it('el historial muestra lo decidido, no los fallos ni las explicaciones confusas', async () => {
     const h = await cardHistory(T);
-    expect(h.map((x) => x.event).sort()).toEqual(['aplicada', 'aplicada', 'descartada', 'hecha_humano']);
+    expect(h.map((x) => x.event).sort()).toEqual(['aplicada', 'aplicada', 'aplicada', 'descartada', 'hecha_humano']);
   });
 
   it('aviso de «aprobar sin mirar»: 10 decisiones con mediana < 3 s', async () => {
@@ -284,6 +307,6 @@ describe('decideCard (base de datos)', () => {
     }
     expect(await decidesTooFast(T, U)).toBe(true);
     const n = await db.select().from(opsCardEvents).where(and(eq(opsCardEvents.tenantId, T), eq(opsCardEvents.event, 'aplicada')));
-    expect(n.length).toBe(12);
+    expect(n.length).toBe(13);
   });
 });

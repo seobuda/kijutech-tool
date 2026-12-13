@@ -246,10 +246,10 @@ export async function lastTaskOfCause(tenantId: string, causeKey: string): Promi
  * Reclamar una propuesta de forma atómica: pasa a «creando» solo si sigue en uno de `from`. Devuelve la fila reclamada o
  * null si otra vía ya la decidió. Así web, Para ti y Telegram a la vez crean UNA sola tarea.
  */
-export async function claimProposal(tenantId: string, id: string, from: string[], who: { userId: number | null; name: string; via: string }, patch: Partial<ProposalInsert> = {}): Promise<AdsTaskProposalRow | null> {
+export async function claimProposal(tenantId: string, id: string, from: string[], who: { userId: number | null; name: string; via: string }, patch: Partial<ProposalInsert> = {}, to: 'creando' | 'anotada' = 'creando'): Promise<AdsTaskProposalRow | null> {
   const rows = await db
     .update(adsTaskProposals)
-    .set({ ...patch, status: 'creando', decidedBy: who.userId, decidedByName: who.name.slice(0, 120), decidedVia: who.via, decidedAt: new Date(), updatedAt: new Date() })
+    .set({ ...patch, status: to, decidedBy: who.userId, decidedByName: who.name.slice(0, 120), decidedVia: who.via, decidedAt: new Date(), updatedAt: new Date() })
     .where(and(eq(adsTaskProposals.tenantId, tenantId), eq(adsTaskProposals.id, id), inArray(adsTaskProposals.status, from)))
     .returning();
   return rows[0] ?? null;

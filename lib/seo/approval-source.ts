@@ -103,6 +103,7 @@ export function registerSeoApprovalSource(): void {
     module: 'seo',
     label: 'Plan de mejora SEO',
     delegable: true,
+    cards: true,
     classes: ['interno'],
     listPending: (tenantId, limit) => pendingRows(tenantId, limit).then((rows) => rows.map(item)),
     getItem: (tenantId, itemId) => pendingRows(tenantId, 1, itemId).then((rows) => (rows[0] ? item(rows[0]) : null)),
