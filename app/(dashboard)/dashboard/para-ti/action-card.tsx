@@ -22,6 +22,8 @@ export type CardView = {
   canMarkDone: boolean;
   wait: string;
   delegatedTo: string | null;
+  /** El contexto es el mismo que el de la tarjeta de encima: no se repite. */
+  sameContext?: boolean;
   card: {
     problem: string;
     solution: string;
@@ -131,7 +133,7 @@ export function ActionCardItem({ c }: { c: CardView }) {
             {k.problem}
           </h3>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            {[k.context, `espera ${c.wait}`, c.delegatedTo ? `delegada a ${c.delegatedTo}` : null].filter(Boolean).join(' · ')}
+            {[c.sameContext ? null : k.context, `espera ${c.wait}`, c.delegatedTo ? `delegada a ${c.delegatedTo}` : null].filter(Boolean).join(' · ')}
           </p>
         </div>
         {(level || conf) && (

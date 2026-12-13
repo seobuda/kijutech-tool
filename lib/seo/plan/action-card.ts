@@ -38,9 +38,9 @@ export function seoPlanCard(i: SeoCardInput): ActionCard {
   const missing: string[] = [];
   if (!ev.impressions && !ev.gainPerMonth) missing.push('Sin datos de Search Console de estas páginas: el impacto no se puede estimar.');
   const impact = ev.gainPerMonth
-    ? { text: `≈ +${n(ev.gainPerMonth)} clics/mes posibles`, eur: null }
+    ? { text: `≈ +${n(ev.gainPerMonth)} clics/mes`, eur: null }
     : ev.impressions
-      ? { text: `${n(ev.impressions)} impresiones en 90 días afectadas`, eur: null }
+      ? { text: `${n(ev.impressions)} impresiones (90 días)`, eur: null }
       : null;
   const verify =
     h.verify?.how ??
@@ -50,7 +50,8 @@ export function seoPlanCard(i: SeoCardInput): ActionCard {
     taskType: SEO_PLAN_TYPE,
     problem: plural(i.title),
     // Auditoría UX (13 dic): dato, sin coletilla; «no cabe este mes» a la vista (es un dato conocido, no una incógnita).
-    solution: ['Encargo en Operaciones', `${n(i.estHours)} h`, ev.overHours ? 'no cabe este mes' : null].filter(Boolean).join(' · '),
+    // Medición en producción (13 dic): la línea de datos se queda en menos de 8 palabras (no es prosa).
+    solution: ['Encargo', `${n(i.estHours)} h`, ev.overHours ? 'supera las horas' : null].filter(Boolean).join(' · '),
     impact,
     confidence: { level: i.origin === 'ia' ? 'media' : missing.length ? 'media' : 'alta', ...(missing.length ? { missing } : {}) },
     severity: ev.severity === 'critico' ? 'critico' : ev.severity === 'importante' || i.priority === 1 ? 'alta' : 'normal',
