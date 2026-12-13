@@ -1476,3 +1476,24 @@ export async function clientDirectives(tenantId: string, clientId: string): Prom
     return null;
   }
 }
+
+/** Horas al mes para un servicio: el mínimo entre las del proyecto y las de la directriz vigente (auditoría G4). */
+export function directiveHours(projectHours: number | null, d: ClientDirectives | null, service: DirectiveService): number | null {
+  const lines = d?.lines.filter((l) => l.service === service) ?? [];
+  if (!lines.length) return projectHours;
+  const h = lines.reduce((a, l) => a + l.hoursMonth, 0);
+  return projectHours === null ? h : Math.min(projectHours, h);
+}
+
+/** Las directrices en texto para el prompt de un plan (acotado; ya aprobadas por Enric). Sin directrices, lo dice. */
+export function directivesText(d: ClientDirectives | null, service: DirectiveService): string {
+  if (!d) return 'Directrices del Director de cuenta: ninguna vigente (el cliente no tiene Director o no hay estrategia aprobada).';
+  const clip = (s: string, n: number) => s.replace(/<<<|>>>/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
+  const mine = d.lines.filter((l) => l.service === service);
+  return [
+    `Directrices del Director de cuenta (estrategia ${d.quarter}, aprobada por Enric; MANDAN sobre este plan):`,
+    `- Tesis del trimestre: ${clip(d.thesis, 300)}`,
+    ...mine.map((l) => `- Línea ${service}: ${clip(l.goal, 300)} · ${l.hoursMonth} h/mes como máximo`),
+    d.noHacer.length ? `- No hacer: ${d.noHacer.map((x) => clip(x, 200)).join(' · ')}` : ''
+  ].filter(Boolean).join('\n');
+}

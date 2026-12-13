@@ -83,6 +83,8 @@ export type PlanInput = {
   goal: { budgetMin: number | null; budgetUsual: number | null; budgetMax: number | null; calendar: Record<string, unknown> } | null;
   capacityPerWeek: number | null;
   capacitySource: string | null;
+  /** Director de cuenta (M3): directrices vigentes del cliente (presupuesto y exclusiones). Solo informan: nunca escriben. */
+  directives?: { quarter: string; adsBudgetMin: number | null; adsBudgetMax: number | null; noHacer: string[] } | null;
   ficha: FichaIn;
   campaigns: CampaignIn[];
   /** Diario por campaña de los últimos ~200 días (sin fila = 0 solo en días cubiertos). */
@@ -159,6 +161,7 @@ export const CAP_LABEL: Record<string, string> = {
   'ESC-04': 'Escalar donde hay margen',
   'ESC-05': 'Estacionalidad propia',
   'ESC-06': 'Zonas y servicios sin cubrir',
+  'ESC-07': 'Dentro de la estrategia del Director',
   'NEG-02': 'Capacidad del cliente',
   'AGE-03': 'Venta adicional con evidencia',
   'TER-07': 'Higiene de palabras',
@@ -1304,6 +1307,19 @@ function seasonality(a: PlanInput, ctx: Ctx): PlanItemDraft[] {
   return [item('ESC-05', 'planificacion', 'evidencia', 'info', 'Estacionalidad propia de la cuenta', { lines, todo: ['Presupuesto por temporada en la revisión trimestral.'], data: { seasonal: ctx.seasonal } })];
 }
 
+/** ESC-07 · el gasto de la cuenta frente al rango de la estrategia aprobada del Director (solo aviso; nunca toca la cuenta). */
+function withinDirectives(a: PlanInput): PlanItemDraft[] {
+  const d = a.directives;
+  if (!d) return [];
+  const spend = totals(a.daily, addDays(a.today, -30), yesterday(a), () => true).cost;
+  const lines = [`Estrategia ${d.quarter}: presupuesto de ${d.adsBudgetMin === null ? '—' : money(d.adsBudgetMin, a.currency)} a ${d.adsBudgetMax === null ? '—' : money(d.adsBudgetMax, a.currency)} al mes; esta cuenta ha gastado ${money(spend, a.currency)} en 30 días.`];
+  if (d.noHacer.length) lines.push(`No hacer: ${d.noHacer.slice(0, 6).join(' · ')}.`);
+  const out = (d.adsBudgetMax !== null && spend > d.adsBudgetMax * 1.05) || (d.adsBudgetMin !== null && spend < d.adsBudgetMin * 0.8);
+  return out
+    ? [item('ESC-07', 'planificacion', 'evidencia', 'mal', 'El gasto sale del rango de la estrategia del trimestre', { lines, todo: ['Ajustar presupuestos en la cuenta (con su confirmación) o pedir a Enric que cambie la estrategia.'] })]
+    : [fine('ESC-07', 'planificacion', 'Gasto dentro de la estrategia del trimestre')];
+}
+
 /** ESC-06 · zonas y servicios sin cubrir. */
 function uncovered(a: PlanInput): PlanItemDraft[] {
   const out: PlanItemDraft[] = [];
@@ -1575,6 +1591,7 @@ export function runPlan(a: PlanInput, outcomes: { title: string; verdict: string
     ...channelPriority(a),
     ...seoBridge(a),
     ...seasonality(a, ctx),
+    ...withinDirectives(a),
     ...esc06,
     ...expansion(a, ctx, esc06),
     ...decompositionItem(a, ctx),

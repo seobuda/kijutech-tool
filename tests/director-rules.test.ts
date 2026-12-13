@@ -71,3 +71,20 @@ describe('vigencia, directrices y rondas', () => {
     expect(roundsOf(rows, '2026-Q4')).toBe(1);
   });
 });
+
+describe('directrices en el núcleo (Jefe SEO y plan de Ads)', async () => {
+  const { directiveHours, directivesText } = await import('@/lib/core/capabilities');
+  const d = toDirectives({ id: 'a', quarter: '2026-Q4', decidedAt: null, content: { ...raw, limites: { ...raw.limites, noHacer: ['No tocar <<<la home>>>'] } } });
+  it('horas SEO = mínimo entre proyecto y directriz; sin línea del servicio, las del proyecto', () => {
+    expect(directiveHours(12, d, 'seo')).toBe(10);
+    expect(directiveHours(null, d, 'seo')).toBe(10);
+    expect(directiveHours(12, d, 'web')).toBe(12);
+  });
+  it('el texto para el plan dice que mandan, su línea y lo que no se hace, sin marcas de dato no fiable', () => {
+    const t = directivesText(d, 'seo');
+    expect(t).toMatch(/MANDAN/);
+    expect(t).toMatch(/10 h\/mes como máximo/);
+    expect(t).not.toMatch(/<<<|>>>/);
+    expect(directivesText(null, 'seo')).toMatch(/ninguna vigente/);
+  });
+});

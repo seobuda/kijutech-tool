@@ -6,6 +6,7 @@
 //     objetivos: «admin» (cambian qué se hace y cuánto cuesta).
 //   - estratega (fase 2): pedir un análisis y decidir propuestas (crear encargo, ajustar, más adelante, no): «edit»;
 //     sus ajustes (máximo de propuestas, análisis por alerta al mes, caducidad): «admin».
+//   - Director de cuenta (M3): ver sus estrategias, «edit»; prepararlas (Opus), «admin». Las decide Enric en su tarjeta.
 import { revalidatePath } from 'next/cache';
 import { requirePermission } from '@/lib/auth/permissions';
 import { publicError } from '@/lib/errors';
@@ -42,6 +43,8 @@ import { runProcess } from '@/lib/estrategia/scheduler';
 import { isProcessKey, isRunnable } from '@/lib/estrategia/rules';
 import { StrategistError, decideSuggestion, queueAnalysis, runPendingAnalyses, saveStrategistSettings, type Decision } from '@/lib/estrategia/strategist';
 import { REJECT_REASONS } from '@/lib/estrategia/strategist-rules';
+import { directorOn, listDirections, queueDirection, runPendingDirections } from '@/lib/estrategia/director';
+import { cleanDirection, type DirectionView } from '@/lib/estrategia/director-rules';
 
 type Ok<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 const fail = (e: unknown, fallback: string): { ok: false; error: string } => ({ ok: false, error: e instanceof EstError || e instanceof StrategistError ? e.userMessage : publicError(e, fallback) });
@@ -349,5 +352,38 @@ export async function saveStrategistSettingsAction(input: { maxSuggestions?: num
     return { ok: true };
   } catch (e) {
     return fail(e, 'No se pudieron guardar los ajustes del estratega');
+  }
+}
+
+// --- Director de cuenta (M3) ----------------------------------------------------------------------------------------
+
+
+/** Las estrategias trimestrales del cliente (la vigente, la propuesta y las anteriores). Ver: «edit». */
+export async function getDirectionsAction(clientId: string): Promise<Ok<{ rows: DirectionView[]; on: boolean }>> {
+  try {
+    const user = await requirePermission('edit');
+    wireApp();
+    const cid = id(clientId);
+    const rows = await listDirections(user.tenantId, cid);
+    return {
+      ok: true,
+      on: await directorOn(user.tenantId, cid),
+      rows: rows.map((r) => ({ id: r.id, quarter: r.quarter, version: r.version, status: r.status, content: r.content ? cleanDirection(r.content) : null, checks: r.checks ?? [], reviewNote: r.reviewNote, error: r.error, reason: r.reason, costUsd: r.costUsd === null ? null : Number(r.costUsd), createdAt: r.createdAt.toISOString() }))
+    };
+  } catch (e) {
+    return fail(e, 'No se pudo cargar el Director');
+  }
+}
+
+/** «Preparar estrategia»: pone en cola la estrategia del trimestre que toca (Opus). Cuesta dinero: «admin». */
+export async function prepareDirectionAction(clientId: string, reason: string | null): Promise<Ok<{ message: string }>> {
+  try {
+    const user = await requirePermission('admin');
+    wireApp();
+    const r = await queueDirection(user.tenantId, id(clientId), user.name ?? user.email ?? 'Panel', typeof reason === 'string' ? reason.slice(0, 1000) : null);
+    if (r.ok) void runPendingDirections(user.tenantId).catch((e) => console.error('[estrategia] Director a mano:', e instanceof Error ? e.message : e));
+    return r.ok ? { ok: true, message: r.message } : { ok: false, error: r.message };
+  } catch (e) {
+    return fail(e, 'No se pudo pedir la estrategia');
   }
 }

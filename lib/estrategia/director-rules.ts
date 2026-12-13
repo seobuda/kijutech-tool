@@ -175,3 +175,18 @@ export function hoursWithDirective(projectHours: number | null, d: ClientDirecti
 export function roundsOf(rows: { quarter: string; status: string }[], quarter: string): number {
   return rows.filter((r) => r.quarter === quarter && (r.status === 'rechazada' || r.status === 'cambios')).length;
 }
+
+/** Lo que ve la pantalla de una estrategia (sin datos internos). */
+export type DirectionView = {
+  id: string;
+  quarter: string;
+  version: number;
+  status: string;
+  content: DirectionContent | null;
+  checks: { key: string; ok: boolean; detail: string }[];
+  reviewNote: string | null;
+  error: string | null;
+  reason: string | null;
+  costUsd: number | null;
+  createdAt: string;
+};
