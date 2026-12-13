@@ -44,7 +44,7 @@ import { isProcessKey, isRunnable } from '@/lib/estrategia/rules';
 import { StrategistError, decideSuggestion, queueAnalysis, runPendingAnalyses, saveStrategistSettings, type Decision } from '@/lib/estrategia/strategist';
 import { REJECT_REASONS } from '@/lib/estrategia/strategist-rules';
 import { directorOn, listDirections, queueDirection, runPendingDirections } from '@/lib/estrategia/director';
-import { cleanDirection, type DirectionView } from '@/lib/estrategia/director-rules';
+import { cleanDirection, pickCurrent, type DirectionView } from '@/lib/estrategia/director-rules';
 
 type Ok<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 const fail = (e: unknown, fallback: string): { ok: false; error: string } => ({ ok: false, error: e instanceof EstError || e instanceof StrategistError ? e.userMessage : publicError(e, fallback) });
@@ -365,10 +365,11 @@ export async function getDirectionsAction(clientId: string): Promise<Ok<{ rows: 
     wireApp();
     const cid = id(clientId);
     const rows = await listDirections(user.tenantId, cid);
+    const cur = pickCurrent(rows, new Date())?.id ?? null;
     return {
       ok: true,
       on: await directorOn(user.tenantId, cid),
-      rows: rows.map((r) => ({ id: r.id, quarter: r.quarter, version: r.version, status: r.status, content: r.content ? cleanDirection(r.content) : null, checks: r.checks ?? [], reviewNote: r.reviewNote, error: r.error, reason: r.reason, costUsd: r.costUsd === null ? null : Number(r.costUsd), createdAt: r.createdAt.toISOString() }))
+      rows: rows.map((r) => ({ id: r.id, quarter: r.quarter, version: r.version, status: r.status, content: r.content ? cleanDirection(r.content) : null, checks: r.checks ?? [], reviewNote: r.reviewNote, error: r.error, reason: r.reason, costUsd: r.costUsd === null ? null : Number(r.costUsd), createdAt: r.createdAt.toISOString(), current: r.id === cur }))
     };
   } catch (e) {
     return fail(e, 'No se pudo cargar el Director');

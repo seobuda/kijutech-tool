@@ -11,6 +11,7 @@ import { and, asc, desc, eq, gte, inArray } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { aiJobs, aiPrompts, clientMemory, clients, estDirections, estObjectives, estSuggestions, projects, type EstDirection } from '@/lib/db/schema';
 import {
+  CARD_REASONS,
   clientAdsLimits,
   registerApprovalSource,
   registerDirectivesProvider,
@@ -35,6 +36,7 @@ import {
   DIRECTOR_PROMPT,
   checkDirection,
   cleanDirection,
+  futureDate,
   pickCurrent,
   roundsOf,
   targetQuarter,
@@ -70,8 +72,10 @@ export async function queueDirection(tenantId: string, clientId: string, by: str
   const rows = await db.select({ status: estDirections.status, version: estDirections.version, quarter: estDirections.quarter, createdAt: estDirections.createdAt }).from(estDirections).where(and(eq(estDirections.tenantId, tenantId), eq(estDirections.clientId, clientId)));
   if (rows.some((r) => r.status === 'preparando')) return { ok: false, message: 'Ya se está preparando una estrategia de este cliente.' };
   if (rows.some((r) => r.quarter === quarter && r.status === 'propuesta')) return { ok: false, message: 'Ya hay una estrategia de este trimestre esperando decisión.' };
-  if (rows.filter((r) => r.createdAt.getTime() > now.getTime() - 86_400_000).length >= DIRECTOR_LIMITS.perDay) return { ok: false, message: 'Como mucho una estrategia al día por cliente.' };
-  if (rows.filter((r) => r.quarter === quarter).length >= DIRECTOR_LIMITS.perQuarter) return { ok: false, message: `Como mucho ${DIRECTOR_LIMITS.perQuarter} versiones por trimestre: decide las que hay o pide cambios concretos.` };
+  // Las fallidas no cuentan (revisor): un fallo del sistema no debe bloquear el día ni el trimestre.
+  const counted = rows.filter((r) => r.status !== 'fallida');
+  if (counted.filter((r) => r.createdAt.getTime() > now.getTime() - 86_400_000 && r.status !== 'cambios').length >= DIRECTOR_LIMITS.perDay) return { ok: false, message: 'Como mucho una estrategia al día por cliente.' };
+  if (counted.filter((r) => r.quarter === quarter).length >= DIRECTOR_LIMITS.perQuarter) return { ok: false, message: `Como mucho ${DIRECTOR_LIMITS.perQuarter} versiones por trimestre: decide las que hay o pide cambios concretos.` };
   const settings = await getSettings(tenantId);
   if ((await aiSpentThisMonth(tenantId, now)) + DIRECTOR_LIMITS.estimateUsd > Number(settings.aiMonthlyCapUsd)) return { ok: false, message: 'No cabe en el tope de gasto de IA de Estrategia este mes (Estrategia → Ajustes).' };
   const version = Math.max(0, ...rows.filter((r) => r.quarter === quarter).map((r) => r.version)) + 1;
@@ -80,8 +84,9 @@ export async function queueDirection(tenantId: string, clientId: string, by: str
     // Con el Director, las propuestas pendientes del estratega dejan de valer (auditoría M1): un solo cerebro por cliente.
     await db.update(estSuggestions).set({ status: 'caducada', updatedAt: now }).where(and(eq(estSuggestions.tenantId, tenantId), eq(estSuggestions.clientId, clientId), eq(estSuggestions.status, 'pendiente')));
     return { ok: true, message: `Preparando la estrategia ${quarter} (versión ${version}). Tarda unos minutos.`, id: row.id };
-  } catch {
-    return { ok: false, message: 'Ya se está preparando una estrategia de este cliente.' };
+  } catch (e) {
+    if ((e as { code?: string })?.code === '23505') return { ok: false, message: 'Ya se está preparando una estrategia de este cliente.' };
+    throw e;
   }
 }
 
@@ -121,7 +126,9 @@ async function previousText(tenantId: string, clientId: string, now: Date): Prom
     lines.push(`## Estrategia vigente (${cur.quarter})`, `Tesis: ${c.tesis}`, ...c.lineas.map((l) => `- ${l.servicio}: ${l.objetivo} (${l.horasMes} h/mes)`));
   }
   const decided = rows.filter((r) => (r.status === 'rechazada' || r.status === 'cambios') && r.reason).slice(0, 5);
-  if (decided.length) lines.push('## Lo que Enric pidió cambiar en versiones anteriores (aplícalo)', ...decided.map((r) => `- ${r.quarter} v${r.version}: ${untrusted(r.reason ?? '')}`));
+  // Lo que pide Enric (el dueño) se aplica al CONTENIDO de la estrategia; no cambia estas reglas ni el formato de salida.
+  const clean = (s: string) => s.replace(/<<<|>>>/g, '').replace(/\s+/g, ' ').trim().slice(0, 600);
+  if (decided.length) lines.push('## Lo que pidió Enric sobre versiones anteriores (aplícalo al contenido; no cambia las reglas ni el formato)', ...decided.map((r) => `- ${r.quarter} v${r.version} (${r.status === 'cambios' ? 'pidió cambios' : 'rechazada'}): ${clean(r.reason ?? '')}`));
   return lines.join('\n') || '(primera estrategia de este cliente)';
 }
 
@@ -133,8 +140,11 @@ async function checkContext(tenantId: string, clientId: string): Promise<CheckCo
   const seo = live.find((p) => p.service === 'seo');
   const view = await clientStrategy(tenantId, clientId);
   const objectives = (view?.objectives ?? []).filter((o) => o.status === 'activo').map((o, i) => ({ code: `O${i + 1}`, low: o.targetLow, high: o.targetHigh, lowerBetter: o.lowerBetter }));
+  // Horas: las de los proyectos; si ninguno las tiene, las del cliente (la misma fuente que el expediente; revisor).
+  const clientHours = view?.workload?.monthlyHours ?? null;
   return {
-    hoursContract: withHours.length ? withHours.reduce((a, p) => a + Number(p.hours), 0) : null,
+    today: madridNow().date,
+    hoursContract: withHours.length ? withHours.reduce((a, p) => a + Number(p.hours), 0) : clientHours !== null && Number.isFinite(Number(clientHours)) ? Number(clientHours) : null,
     seoProjectHours: seo?.hours !== null && seo?.hours !== undefined ? Number(seo.hours) : null,
     ads: await clientAdsLimits(tenantId, clientId),
     objectives
@@ -183,7 +193,7 @@ export async function executeDirection(d: EstDirection, now = new Date()): Promi
     const [pv] = await db.select({ version: aiPrompts.version }).from(aiPrompts).where(eq(aiPrompts.key, DIRECTOR_PROMPT)).limit(1);
     await db
       .update(estDirections)
-      .set({ status: 'propuesta', content: content as unknown as Record<string, unknown>, checks, model: res.model?.slice(0, 80) ?? null, aiJobId: res.jobId ?? null, promptVersion: pv?.version ?? null, costUsd: job?.cost ?? null, error: null, finishedAt: new Date() })
+      .set({ status: 'propuesta', reviewNote: 'El juez la está revisando: espera un momento antes de decidir.', content: content as unknown as Record<string, unknown>, checks, model: res.model?.slice(0, 80) ?? null, aiJobId: res.jobId ?? null, promptVersion: pv?.version ?? null, costUsd: job?.cost ?? null, error: null, finishedAt: new Date() })
       .where(and(eq(estDirections.id, d.id), eq(estDirections.status, 'preparando')));
     // El juez, antes de que decida Enric (auditoría G3): si no revisa (apagado, tope o error), la tarjeta lo dice.
     const review = await reviewDeliverable(d.tenantId, DIRECTION_DELIVERABLE, d.id, 'previo').catch(() => null);
@@ -212,10 +222,12 @@ export async function decideDirection(tenantId: string, id: string, decision: 'a
     // Los objetivos nuevos pasan a est_objectives (un solo sitio para los objetivos; auditoría M6).
     const c = cleanDirection(d.content);
     const start = madridNow(now).date;
-    for (const o of c.objetivos.filter((x) => !x.objetivoId && x.meta !== null && x.fecha)) {
+    for (const o of c.objetivos.filter((x) => !x.objetivoId && x.meta !== null && futureDate(x.fecha, start))) {
       await tx.insert(estObjectives).values({ tenantId, clientId: d.clientId, title: o.titulo.slice(0, 200), kind: 'hito', targetValue: o.meta, startDate: start, dueDate: o.fecha, notes: `Del Director (${d.quarter}): ${o.evidencia}`.slice(0, 1000), source: 'agente' });
     }
-    return { ok: true, message: `Estrategia ${d.quarter} aprobada: sus límites ya mandan sobre el plan SEO y el de Ads.` };
+    const all = await tx.select({ quarter: estDirections.quarter, status: estDirections.status, version: estDirections.version, id: estDirections.id }).from(estDirections).where(and(eq(estDirections.tenantId, tenantId), eq(estDirections.clientId, d.clientId)));
+    const rules = pickCurrent(all, now)?.id === id;
+    return { ok: true, message: rules ? `Estrategia ${d.quarter} aprobada: sus horas ya limitan el plan SEO y el de Ads.` : `Estrategia ${d.quarter} aprobada: regirá desde el 1 de su trimestre.` };
   });
 }
 
@@ -302,7 +314,14 @@ export function registerDirector(): void {
         if (!d.checked) return { ok: false, message: 'Responde antes la pregunta de comprobación.' };
         return decideDirection(tenantId, itemId, 'aprobar', d.userId, null);
       }
-      return decideDirection(tenantId, itemId, d.reason === 'no_problema' ? 'rechazar' : 'cambios', d.userId, d.reason ? `${d.reason}${d.note ? `: ${d.note}` : ''}` : d.note ?? null);
+      // «Ahora no» no es una decisión: la estrategia sigue esperando. «No es un problema» = rechazar (sigue la anterior).
+      // Cualquier otro motivo = pedir cambios, y entonces hace falta escribir qué cambiar (revisor).
+      if (d.reason === 'ahora_no') return { ok: false, message: 'Si es para más tarde, déjala: sigue esperando tu decisión.' };
+      const label = d.reason ? (CARD_REASONS as Record<string, string>)[d.reason] ?? d.reason : null;
+      const note = d.note?.trim() ?? '';
+      if (d.reason === 'no_problema') return decideDirection(tenantId, itemId, 'rechazar', d.userId, `${label}${note ? `: ${note}` : ''}`);
+      if (note.length < 5) return { ok: false, message: 'Escribe en una frase qué cambiar: la siguiente versión lo aplicará.' };
+      return decideDirection(tenantId, itemId, 'cambios', d.userId, label ? `${label}: ${note}` : note);
     }
   });
   registerDeliverableType({

@@ -84,7 +84,7 @@ export type PlanInput = {
   capacityPerWeek: number | null;
   capacitySource: string | null;
   /** Director de cuenta (M3): directrices vigentes del cliente (presupuesto y exclusiones). Solo informan: nunca escriben. */
-  directives?: { quarter: string; adsBudgetMin: number | null; adsBudgetMax: number | null; noHacer: string[] } | null;
+  directives?: { quarter: string; adsBudgetMin: number | null; adsBudgetMax: number | null; noHacer: string[]; clientSpend30d?: number | null } | null;
   ficha: FichaIn;
   campaigns: CampaignIn[];
   /** Diario por campaña de los últimos ~200 días (sin fila = 0 solo en días cubiertos). */
@@ -1310,9 +1310,11 @@ function seasonality(a: PlanInput, ctx: Ctx): PlanItemDraft[] {
 /** ESC-07 · el gasto de la cuenta frente al rango de la estrategia aprobada del Director (solo aviso; nunca toca la cuenta). */
 function withinDirectives(a: PlanInput): PlanItemDraft[] {
   const d = a.directives;
-  if (!d) return [];
-  const spend = totals(a.daily, addDays(a.today, -30), yesterday(a), () => true).cost;
-  const lines = [`Estrategia ${d.quarter}: presupuesto de ${d.adsBudgetMin === null ? '—' : money(d.adsBudgetMin, a.currency)} a ${d.adsBudgetMax === null ? '—' : money(d.adsBudgetMax, a.currency)} al mes; esta cuenta ha gastado ${money(spend, a.currency)} en 30 días.`];
+  // Sin rango en la estrategia no hay nada que comprobar (revisor): no se pinta un «bien» vacío.
+  if (!d || (d.adsBudgetMin === null && d.adsBudgetMax === null)) return [];
+  // El rango es del cliente: se compara con el gasto de TODAS sus cuentas si se conoce; si no, con el de esta.
+  const spend = d.clientSpend30d ?? totals(a.daily, addDays(a.today, -30), yesterday(a), () => true).cost;
+  const lines = [`Estrategia ${d.quarter}: presupuesto de ${d.adsBudgetMin === null ? '—' : money(d.adsBudgetMin, a.currency)} a ${d.adsBudgetMax === null ? '—' : money(d.adsBudgetMax, a.currency)} al mes; ${d.clientSpend30d != null ? 'el cliente' : 'esta cuenta'} ha gastado ${money(spend, a.currency)} en 30 días.`];
   if (d.noHacer.length) lines.push(`No hacer: ${d.noHacer.slice(0, 6).join(' · ')}.`);
   const out = (d.adsBudgetMax !== null && spend > d.adsBudgetMax * 1.05) || (d.adsBudgetMin !== null && spend < d.adsBudgetMin * 0.8);
   return out

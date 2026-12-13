@@ -943,6 +943,44 @@ Diseño aprobado: `docs/DISENO-TECNICO-HITO2.md`. El proyecto tiene una pestaña
   registrador cableado). Revisión Fable 5.2: 2 medios y 3 menores, arreglados. Mapa Visual: pasos «Negativas seguras como
   tarjeta del piloto» (Ads) y «Arreglos en la cabina de I+D IA» (Calidad de la IA).
 
+### 6.129 Director de cuenta (M3 del modelo operativo; 14 dic 2026, rama `feature/ejecucion-agentes`, migración 0114)
+
+- Diseño, alternativas y auditoría de Fable: `docs/DISENO-DIRECTOR-CUENTA.md`.
+- **Datos:** `est_directions`, estrategia trimestral versionada por cliente y trimestre (una sola «preparando» por cliente), y prompt `est_director` (Opus 5.5).
+- **Encendido por cliente:** proceso «Director de cuenta» del plan de seguimiento.
+  - Encendido, el estratega semanal no corre en ese cliente por ningún disparador (`queueAnalysis`) y sus propuestas pendientes caducan al pedir la primera estrategia.
+  - El proceso «Revisión trimestral» queda sustituido.
+- **Preparar** (ficha → Estrategia → Director → «Preparar estrategia», solo admin):
+  - topes: como mucho 1 al día y 3 por trimestre por cliente;
+  - tope de IA del módulo, contando la estimación;
+  - una estrategia atascada pasa a «fallida» a los 20 minutos;
+  - expediente del estratega más las horas contratadas y los límites de Ads acordados (`clientAdsLimits`, que registra Ads).
+- **Comprobaciones de código** (`director-rules.ts`):
+  - horas de las líneas ≤ contratadas, y las de SEO ≤ las del proyecto;
+  - presupuesto de Ads dentro del acordado (sin acuerdo, no se fija);
+  - metas dentro del rango del objetivo;
+  - tesis, hipótesis y alternativa descartada;
+  - las restricciones aceptadas del cliente entran literales en «no hacer».
+- **Juez de calidad:** revisa antes de que decida Enric, si está encendido. Si no puede, la tarjeta lo dice.
+- **Decide Enric** desde su tarjeta (fuente `est.direccion`, solo el dueño, desde el panel, con pregunta):
+  - **aprobar** sustituye a la aprobada del mismo trimestre y crea los objetivos nuevos;
+  - **pedir cambios** o **rechazar** exigen una frase y cuentan como ronda.
+- **Directrices** (`clientDirectives` del núcleo). La vigente es la aprobada de mayor trimestre que no sea posterior al actual; si el cliente no tiene ninguna así, rige ya su primera aprobada.
+  - El **Jefe SEO** usa como horas el mínimo entre las del proyecto y las de la directriz, en el plan maestro y en los ciclos, y recibe las directrices en su prompt.
+  - El **plan de Ads** tiene la regla ESC-07, que avisa si el gasto de 30 días de todas las cuentas del cliente sale del rango; sin rango, no sale; nunca toca la cuenta.
+  - El texto libre (tesis, objetivo, «no hacer») llega a los prompts marcado como dato. Las horas son el único límite que impone el código: «no hacer» todavía no bloquea líneas en `validatePlan`.
+- **Topes:** las fallidas no cuentan; tras «pedir cambios» se puede pedir la siguiente el mismo día. «Ahora no» deja la tarjeta esperando y pedir cambios exige una frase.
+- **Lo que hace falta de Enric** para estrenarlo en CentrosDym y rfserveis:
+  - asignarles un plan de seguimiento con «Director de cuenta» encendido;
+  - cargar sus objetivos y las horas de sus proyectos;
+  - pulsar «Preparar estrategia».
+- **Pendiente:**
+  - examen del prompt `est_director`, y que «no hacer» bloquee líneas por código en el Jefe SEO;
+  - reclamo atómico de la fila al ejecutar (hoy protege un candado en memoria: un solo proceso web);
+  - marcar el plan SEO aprobado como «anterior a la directriz»;
+  - informe mensual consolidado y revisión trimestral con cierre;
+  - replanificación por reglas (sin el estratega no se proponen tareas que no sean de SEO; es provisional).
+
 ### 6.128 Las dos escaleras del modelo operativo (14 dic 2026, rama `feature/ejecucion-agentes`, sin migración)
 
 - `lib/operaciones/cabina-ladders.ts` (reglas puras) y `cabina.ts` (`typeStats`, `pilotLevelOf`).
@@ -4120,6 +4158,7 @@ Cada uno con su nodo en el nivel 1 del Mapa Visual:
 - **Deuda técnica:** ver §16 (nodo propio en el mapa con sus 4 partidas).
 
 ## 18. Cronología de la construcción
+- **14 dic, Director de cuenta (M3)**: estrategia trimestral por cliente que aprueba Enric y que manda sobre el plan SEO y el de Ads (migración 0114). Ver §6.129.
 - **14 dic, las dos escaleras** (calidad de la IA por tipo y calibración del piloto, sin migración). Ver §6.128.
 - **13 dic, modelo operativo M1 tanda 2 y M2** (rama `feature/ejecucion-agentes`, sin migración): negativas de Ads como tarjeta del piloto, verificación tras escribir, arreglos de la IA en la cabina de I+D IA y tope de IA a 150 USD. Ver §6.127.
 - **13 dic, cabina del piloto (M1 del modelo operativo)** (rama `feature/ejecucion-agentes`, migración aditiva 0113): pilotos por familia, pregunta antes de «Hazlo», tarjeta trampa, pendiente de verificar con cuatro botones y feedback. Ver §6.126.

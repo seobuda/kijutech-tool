@@ -80,11 +80,33 @@ describe('directrices en el núcleo (Jefe SEO y plan de Ads)', async () => {
     expect(directiveHours(null, d, 'seo')).toBe(10);
     expect(directiveHours(12, d, 'web')).toBe(12);
   });
-  it('el texto para el plan dice que mandan, su línea y lo que no se hace, sin marcas de dato no fiable', () => {
+  it('el texto para el plan: horas como límite y el texto libre marcado como dato (sin marcas inyectadas)', () => {
     const t = directivesText(d, 'seo');
-    expect(t).toMatch(/MANDAN/);
+    expect(t).toMatch(/LÍMITE/);
     expect(t).toMatch(/10 h\/mes como máximo/);
-    expect(t).not.toMatch(/<<<|>>>/);
+    expect(t).toMatch(/<<<DATO NO FIABLE No tocar la home FIN>>>/);
+    expect(t.match(/<<<|>>>/g)!.length % 2).toBe(0);
     expect(directivesText(null, 'seo')).toMatch(/ninguna vigente/);
+  });
+});
+
+describe('arreglos de la revisión del Director', async () => {
+  const { directiveHours } = await import('@/lib/core/capabilities');
+  const { futureDate, pickCurrent, checkDirection, cleanDirection } = await import('@/lib/estrategia/director-rules');
+  it('una línea SEO de 0 h no quita el tope y falla la comprobación', () => {
+    const d0 = toDirectives({ id: 'a', quarter: '2026-Q4', decidedAt: null, content: { ...raw, lineas: [{ servicio: 'seo', objetivo: 'x', horasMes: 0 }] } });
+    expect(directiveHours(12, d0, 'seo')).toBe(12);
+    const c = cleanDirection({ ...raw, lineas: [{ servicio: 'seo', objetivo: 'x' }] });
+    expect(checkDirection(c, { hoursContract: 20, seoProjectHours: 12, ads: null, objectives: [] }).some((x) => x.key === 'horas_linea' && !x.ok)).toBe(true);
+  });
+  it('fechas: reales y futuras', () => {
+    expect(futureDate('2027-02-30', '2026-12-14')).toBe(false);
+    expect(futureDate('2026-12-14', '2026-12-14')).toBe(false);
+    expect(futureDate('2027-03-31', '2026-12-14')).toBe(true);
+  });
+  it('la primera estrategia aprobada para el trimestre siguiente rige ya si no hay otra', () => {
+    const now = new Date('2026-12-14T12:00:00Z');
+    expect(pickCurrent([{ quarter: '2027-Q1', status: 'aprobada', version: 1 }], now)?.quarter).toBe('2027-Q1');
+    expect(pickCurrent([{ quarter: '2027-Q1', status: 'aprobada', version: 1 }, { quarter: '2026-Q4', status: 'aprobada', version: 2 }], now)?.quarter).toBe('2026-Q4');
   });
 });

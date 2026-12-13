@@ -11,7 +11,7 @@ import { getDirectionsAction, prepareDirectionAction } from '@/lib/estrategia/ac
 import type { DirectionView } from '@/lib/estrategia/director-rules';
 
 const STATUS: Record<string, { label: string; tone: 'success' | 'warning' | 'danger' | 'neutral' }> = {
-  aprobada: { label: 'Vigente', tone: 'success' },
+  aprobada: { label: 'Aprobada', tone: 'neutral' },
   propuesta: { label: 'Esperando a Enric', tone: 'warning' },
   preparando: { label: 'Preparando', tone: 'neutral' },
   cambios: { label: 'Cambios pedidos', tone: 'warning' },
@@ -36,10 +36,21 @@ export function DirectorSection({ clientId, isAdmin }: { clientId: string; isAdm
     });
   }, [clientId]);
   useEffect(load, [load]);
+  // Mientras se prepara, se refresca sola cada 20 s (revisor: se quedaba en «Preparando» hasta recargar).
+  const preparing = rows?.some((r) => r.status === 'preparando') ?? false;
+  useEffect(() => {
+    if (!preparing) return;
+    const t = setInterval(load, 20_000);
+    return () => clearInterval(t);
+  }, [preparing, load]);
 
   if (!rows) return msg ? <p role="alert" className="text-sm text-destructive">{msg.text}</p> : <Skeleton className="h-40 w-full" />;
-  const main = rows.find((r) => r.status === 'propuesta' || r.status === 'preparando') ?? rows.find((r) => r.status === 'aprobada') ?? rows[0];
-  const rest = rows.filter((r) => r !== main).slice(0, 6);
+  // Se ven a la vez la que rige y la que espera a Enric (diseño), para comparar.
+  const open = rows.find((r) => r.status === 'propuesta' || r.status === 'preparando') ?? null;
+  const current = rows.find((r) => r.current) ?? null;
+  const shown = [open, current].filter((x): x is DirectionView => Boolean(x));
+  const main = shown[0] ?? rows[0];
+  const rest = rows.filter((r) => !shown.includes(r) && r !== main).slice(0, 6);
 
   const prepare = () =>
     start(async () => {
@@ -54,7 +65,7 @@ export function DirectorSection({ clientId, isAdmin }: { clientId: string; isAdm
       {!main ? (
         <EmptyState icon={Compass} title="Sin estrategia del trimestre" description={on ? 'Pídela y llegará a Enric para aprobarla.' : 'Enciende el proceso «Director de cuenta» en Plan y frecuencias.'} />
       ) : (
-        <Direction d={main} />
+        (shown.length ? shown : [main]).map((d) => <Direction key={d.id} d={d} />)
       )}
 
       {isAdmin && on && (
@@ -95,7 +106,7 @@ export function DirectorSection({ clientId, isAdmin }: { clientId: string; isAdm
 }
 
 function Direction({ d }: { d: DirectionView }) {
-  const st = STATUS[d.status] ?? { label: d.status, tone: 'neutral' as const };
+  const st = d.current ? { label: 'Vigente', tone: 'success' as const } : STATUS[d.status] ?? { label: d.status, tone: 'neutral' as const };
   const c = d.content;
   const fails = d.checks.filter((x) => !x.ok);
   return (
@@ -105,6 +116,7 @@ function Direction({ d }: { d: DirectionView }) {
           Estrategia {d.quarter} · v{d.version}
         </h3>
         <Badge tone={st.tone}>{st.label}</Badge>
+        {fails.length > 0 && d.status === 'propuesta' && <Badge tone="danger">{fails.length} con fallo</Badge>}
         {d.status === 'propuesta' && (
           <Link href="/dashboard/para-ti" className="text-sm underline">
             Decidir en Para ti

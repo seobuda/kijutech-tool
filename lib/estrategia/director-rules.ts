@@ -94,7 +94,16 @@ export type CheckContext = {
   ads: ClientAdsLimits | null;
   /** Objetivos activos: código O1…, y el rango prudente-ambicioso de proposeTargets si hay línea base. */
   objectives: { code: string; low: number | null; high: number | null; lowerBetter: boolean }[];
+  /** Hoy (AAAA-MM-DD); sin él, se usa la fecha del sistema. */
+  today?: string;
 };
+
+/** ¿Es una fecha real (no 2027-02-30) y posterior a hoy? */
+export function futureDate(d: string, today = new Date().toISOString().slice(0, 10)): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+  const t = new Date(`${d}T00:00:00Z`);
+  return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d && d > today;
+}
 
 const fmt = (n: number) => (Math.round(n * 10) / 10).toLocaleString('es-ES');
 
@@ -120,6 +129,10 @@ export function checkDirection(c: DirectionContent, ctx: CheckContext): Directio
   }
   for (const o of c.objetivos) {
     if (!o.objetivoId) {
+      if (o.fecha && !futureDate(o.fecha, ctx.today)) {
+        out.push({ key: 'meta', ok: false, detail: `Objetivo nuevo «${o.titulo}»: la fecha ${o.fecha} no es válida o ya pasó (no se creará).` });
+        continue;
+      }
       out.push({ key: 'meta', ok: o.meta !== null && Boolean(o.fecha) && o.evidencia.length >= 8, detail: `Objetivo nuevo «${o.titulo}»: ${o.meta === null || !o.fecha ? 'falta meta o fecha' : o.evidencia.length < 8 ? 'falta el dato de partida' : 'con meta, fecha y dato'}.` });
       continue;
     }
@@ -137,16 +150,24 @@ export function checkDirection(c: DirectionContent, ctx: CheckContext): Directio
   out.push({ key: 'tesis', ok: c.tesis.length >= 15, detail: c.tesis.length >= 15 ? 'Tiene tesis.' : 'Falta la tesis del trimestre.' });
   out.push({ key: 'hipotesis', ok: c.hipotesis.length > 0, detail: c.hipotesis.length ? `${c.hipotesis.length} hipótesis.` : 'Falta al menos una hipótesis.' });
   out.push({ key: 'alternativa', ok: Boolean(c.alternativaDescartada), detail: c.alternativaDescartada ? 'Dice la alternativa descartada.' : 'Falta la alternativa descartada.' });
+  const zero = c.lineas.filter((l) => !(l.horasMes > 0));
+  if (zero.length) out.push({ key: 'horas_linea', ok: false, detail: `Líneas sin horas: ${zero.map((l) => l.servicio).join(', ')} (pon sus horas o quítalas).` });
   out.push({ key: 'lineas', ok: c.lineas.length > 0, detail: c.lineas.length ? `${c.lineas.length} líneas de servicio.` : 'No reparte horas entre servicios.' });
   return out;
 }
 
 // --- Vigencia y directrices ------------------------------------------------------------------------------------------
 
-/** La vigente: la aprobada de mayor trimestre que no sea posterior al actual (auditoría G5). */
+/**
+ * La vigente: la aprobada de mayor trimestre que no sea posterior al actual (auditoría G5). Si el cliente aún no tiene
+ * ninguna de ese tipo (su primera estrategia se aprobó para el trimestre siguiente), rige ya la primera aprobada
+ * (revisor: si no, el cliente pasaría semanas sin estratega ni directrices).
+ */
 export function pickCurrent<T extends { quarter: string; status: string; version: number }>(rows: T[], now: Date): T | null {
   const cur = quarterOf(now);
-  return rows.filter((r) => r.status === 'aprobada' && r.quarter <= cur).sort((a, b) => (a.quarter === b.quarter ? b.version - a.version : a.quarter < b.quarter ? 1 : -1))[0] ?? null;
+  const ok = rows.filter((r) => r.status === 'aprobada');
+  const byNewest = (a: T, b: T) => (a.quarter === b.quarter ? b.version - a.version : a.quarter < b.quarter ? 1 : -1);
+  return ok.filter((r) => r.quarter <= cur).sort(byNewest)[0] ?? ok.sort((a, b) => (a.quarter === b.quarter ? b.version - a.version : a.quarter < b.quarter ? -1 : 1))[0] ?? null;
 }
 
 export function toDirectives(row: { id: string; quarter: string; decidedAt: Date | null; content: unknown }): ClientDirectives {
@@ -189,4 +210,6 @@ export type DirectionView = {
   reason: string | null;
   costUsd: number | null;
   createdAt: string;
+  /** Es la que rige hoy (pickCurrent). */
+  current: boolean;
 };
