@@ -520,13 +520,50 @@ Si se pasa del presupuesto dos semanas seguidas, el sistema lo avisa y propone q
 |---|---|---|---|
 | Web (WordPress) | Nada en real (conector construido, nunca probado) | Todo | Prueba real; luego, por pasos: meta SEO, imágenes, redirecciones, menús, plugins (cada permiso con su prueba) |
 | Contenido | Borrador en WordPress | Publicar | Publicar con «Hazlo» |
-| Paid Media | Negativas y pausas (construidas, apagadas) | Recursos, anuncios, conversiones | Encender la escritura; ampliar (decisión de Enric) |
+| Paid Media | Negativas, deshacer negativas, pausar y reanudar campañas por web caída (construidas, apagadas) | Todo lo demás | **Todo lo que hace un experto** (§8.1, Enric, 13 dic) |
 | Local (ficha de Google) | — | Reseñas, horarios | Código de escritura (el permiso ya está) |
 | Operaciones | Encargos, reasignar, fechas, ausencias | — | — |
 | Altas repetitivas | — | Checklist | WordPress + GoHighLevel con escritura |
 
 Contrato de toda herramienta de escritura: vista previa en filas, comprobación, deshacer, clase de acción. Se amplía
-`ChangeExecutor`; G2 de Ads no se toca.
+`ChangeExecutor`. En Ads, **G2 se amplía sin saltárselo**: cada tipo nuevo de cambio entra por el mismo camino (billete
+de confirmación, prueba previa con `validateOnly`, registro y deshacer).
+
+### 8.1 Google Ads: todo lo que hace un experto (Enric, 13 dic 2026)
+
+**Regla:** todo lo que se modifica y comprueba en una cuenta de Google Ads lo hace la IA, no Eury. Eury pilota: aprueba
+con «Hazlo», verifica y enseña. El objetivo es que al cliente le vaya cada vez mejor. Hoy solo están construidas las
+negativas y pausar o reanudar campañas por web caída; el resto se construye.
+
+| Familia | Qué hace la IA | Deshacer | Aprueba |
+|---|---|---|---|
+| **Palabras clave** | Añadir (con concordancia), pausar las que gastan sin convertir, cambiar concordancia, negativas (ya existe) | Volver al estado anterior; las nuevas se pausan | Eury |
+| **Términos de búsqueda** | Pasar términos buenos a palabras clave y malos a negativas | Ídem | Eury |
+| **Anuncios** | Redactar anuncios nuevos, pausar los flojos, probar variantes | Pausar el nuevo / reactivar el viejo | Eury. **Ojo:** en Google, editar un anuncio crea uno nuevo y pierde su historial; la tarjeta lo dice |
+| **Recursos** | Extensiones (enlaces, textos destacados, llamada), imágenes, recursos de Performance Max | Quitar o reactivar | Eury |
+| **Pujas y objetivos** | Ajustar pujas, CPA o ROAS objetivo, ajustes por dispositivo, horario o ubicación | Volver al valor anterior | Eury **dentro del acuerdo**; si sube el gasto previsto por encima del umbral → Enric |
+| **Presupuestos** | Mover presupuesto entre campañas sin cambiar el total | Volver al reparto anterior | Eury; **cambiar el total o pasar de un 20 % → Enric** |
+| **Estrategia de puja y campañas nuevas** | Cambiar de estrategia de puja; crear campañas o grupos | Volver o pausar | Cambiar la estrategia de puja: Eury con segunda verificación. Campaña nueva (dinero nuevo): Enric |
+| **Segmentación** | Ubicaciones, horarios, audiencias, exclusiones | Volver al anterior | Eury |
+| **Conversiones** | Crear o corregir conversiones; cambiar cuáles cuentan para la puja | Volver al anterior | Eury con segunda verificación (cambia lo que optimiza Google) |
+| **Pausar y reanudar** | Campañas, grupos, anuncios y palabras clave | Reanudar o pausar | Eury (ya existe por web caída) |
+
+**Lo que comprueba el código antes y después** (no Eury):
+- Antes: la prueba de Google (`validateOnly`), el presupuesto acordado y el umbral de dinero, la lista de términos
+  protegidos y las marcas, y que la campaña **no esté en periodo de aprendizaje**. No se amontonan cambios sobre una
+  campaña que aún está aprendiendo: como mucho un cambio de puja, objetivo o estrategia por campaña y semana (orientativo,
+  lo ajusta Eury); palabras clave, negativas y anuncios no tienen ese límite.
+- Después: que el cambio existe en Google y, a las 48 h, que no se han hundido las impresiones ni el gasto de lo que
+  funcionaba. El resultado (conversiones, CPA) llega con `ads_outcomes`.
+- **Las recomendaciones automáticas de Google** (las que Google aplica solo) se desactivan en las cuentas piloto, para
+  que todo cambio pase por la tarjeta.
+
+**Orden de construcción** (de más valor y menos riesgo a más): palabras clave y términos → anuncios y recursos →
+pujas y objetivos → presupuestos entre campañas → segmentación → conversiones y estrategia de puja. Cada tipo se
+enciende **uno a uno en la cuenta piloto**: tocar cuentas reales de Ads es línea roja, así que Claude avisa a Enric
+antes de encender cada tipo.
+
+**Por verificar en M0:** si el nivel de acceso de la API (hoy Explorer, ~2.880 operaciones al día) basta para el volumen.
 
 ---
 
@@ -620,7 +657,7 @@ En los clientes con Director: el estratega semanal con Opus (sus reglas siguen e
 encargo» como acción principal de las tarjetas donde haya ejecutor.
 
 ### 12.4 No se toca
-G2 de Ads, copias del conector, comunicaciones con aprobación forzada, `lib/auth/`, líneas rojas de `CLAUDE.md`.
+Las garantías de G2 en Ads (se amplía, nunca se salta), copias del conector, comunicaciones con aprobación forzada, `lib/auth/`, líneas rojas de `CLAUDE.md`.
 
 ---
 
@@ -634,8 +671,8 @@ Dos carriles en paralelo desde el principio.
 | **M1 · Primeros pasos** | Prueba del conector en la web de rfserveis (primero inocua); cambios de texto en landings de punta a punta, **decidiendo Enric** | Tarjeta nueva (precomprobación por código + pregunta escrita) sobre las tarjetas actuales; **«Pendiente de verificar» con sus botones y categorías desde la primera ejecución** (sin feedback desde el día 1 no hay datos para la autonomía); escalera por código; minutos por tarea | 20 ejecuciones sin rotura, < 10 % de filas corregidas |
 | **M2 · Pilotos** | Subclase *publicar acotado* + aprobadores delegados (auditoría de seguridad); los pilotos aprueban textos dentro de límites; tarjetas trampa | Estratega y Jefe a la cola central; objetivos de negocio unificados | Sin roturas; tarjetas trampa detectadas ≥ 4 de 5; primer ciclo del bucle de mejora (§6.9) con Eury |
 | **M3 · Director de cuenta** | Más ejecutores web (meta, imágenes) | Director en los 2 clientes piloto: diagnóstico, estrategia trimestral con juez, límites al Jefe y al plan de Ads; interruptor que apaga el estratega allí | Enric aprueba con ≤ 1 vuelta de cambios; coste ≤ 1,5 $/cliente/mes |
-| **M4 · Cerrar el ciclo** | Ads: negativas desde la tarjeta (si Enric enciende la escritura) | `ads_outcomes` al núcleo; lectura del trimestre; informe consolidado; baja de cliente | Un trimestre completo de los pilotos con cierre escrito |
-| **M5 · Extender** | Redirecciones (anexo), contenido hasta publicar, ficha de Google, peticiones del cliente → cambios | Estrategia de Ads propuesta por IA | Cada tipo con su criterio |
+| **M4 · Cerrar el ciclo** | Ads: palabras clave, términos, anuncios y recursos desde la tarjeta (§8.1), uno a uno en la cuenta piloto | `ads_outcomes` al núcleo; lectura del trimestre; informe consolidado; baja de cliente | Un trimestre completo de los pilotos con cierre escrito |
+| **M5 · Extender** | Ads: pujas, presupuestos entre campañas, segmentación, conversiones (§8.1); redirecciones (anexo), contenido hasta publicar, ficha de Google, peticiones del cliente → cambios | Estrategia de Ads propuesta por IA | Cada tipo con su criterio |
 | **M6 · Escalar** | Más clientes; automático para lo interno ganado con verdad de base | Director en más clientes por cohortes | Medidas del §9 en verde |
 
 **Criterio de parada en cualquier fase:** una rotura en web de cliente sin deshacer limpio, o Enric > 5 h/semana tres
@@ -670,16 +707,15 @@ semanas seguidas → se para la extensión y se revisa.
 - **Mejoras de la IA:** Eury las aprueba y las aplica (permiso nuevo).
 - **Plugins:** de momento los actualiza Mayi; más adelante, el sistema.
 
-**Pendientes**
+- **Dos escaleras** separadas, una para la IA y otra para el piloto (§6.9).
+- **Titulares y suplentes** por tipo de trabajo, como en §2.1.
+- **Estrategia trimestral:** solo interna, no se le enseña al cliente.
+- **Plugin del conector:** lo instala Enric en rfserveis y CentrosDym.
+- **Plazos:** 24-48 h para verificar; 48 h para que decida Enric antes de que el Gabinete actúe en lo reversible.
+- **Google Ads:** la IA hace todo lo que hace un experto, no solo negativas (§8.1).
+
+**Pendiente**
 1. **Aprobar el modelo completo** para empezar M0/M1.
-2. **Dos escaleras** (§6.9): una nota para la IA por tipo de trabajo (decide cuánto se verifica) y otra para el piloto
-   (decide cuánto se le explica y pregunta), separadas para que avisar de errores nunca perjudique al piloto.
-3. **Tabla de titulares y suplentes** por tipo de trabajo (§2.1).
-4. **Estrategia trimestral:** ¿se le enseña al cliente o es solo interna?
-5. **Plugin del conector:** quién lo instala en rfserveis y CentrosDym (necesita acceso de administrador a su
-   WordPress).
-6. **Plazo de verificación** (propuesto 24-48 h) y **plazo para que decida Enric** antes de que el Gabinete actúe en su
-   ausencia en lo reversible.
 
 ---
 
