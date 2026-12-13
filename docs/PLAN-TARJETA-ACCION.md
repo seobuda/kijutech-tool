@@ -1,6 +1,6 @@
 # Plan: de INFORMAR a EJECUTAR CON PERMISO (Tarjeta de Acción)
 
-**Fecha:** 13 dic 2026 · **Estado:** PROPUESTA, sin código hasta que Enric la apruebe.
+**Fecha:** 13 dic 2026 · **Estado:** PROPUESTA (versión 2, tras la auditoría), sin código hasta que Enric la apruebe.
 **Base:** inventario de lo construido (Fable 5.2, solo lectura) y la propuesta de Enric del 13 dic.
 Plan escrito por Opus 5.5; auditoría independiente con Sonnet al final (§10).
 
@@ -8,10 +8,14 @@ Plan escrito por Opus 5.5; auditoría independiente con Sonnet al final (§10).
 
 ## 0. En una frase
 
-Más de la mitad del modelo ya existe, pero repartido en unas 10 tablas de propuesta con formas distintas. El plan **no
-rehace nada**: pone encima un **sobre común** (la Tarjeta) al que cada fuente se adapta, una **configuración única de
-niveles por tipo de tarea**, un **registro común con Deshacer** y una **bandeja** con el orden que pides. Se pilota con 4
-tipos de tarea que ya tienen ejecutor o verificación, sin pedir ningún permiso de escritura nuevo.
+Más de la mitad del modelo ya existe: el contrato de adaptador (`ApprovalSource`), la política de aprobación con plazo, la
+escalera de confianza, los verificadores y el aprendizaje por decisiones. El plan **no crea una tabla espejo**: la Tarjeta
+es un `ApprovalItem` **enriquecido y derivado al leer** (explicación, confianza, impacto, deshacer, «ya lo hice»), con una
+única tabla nueva de **eventos de solo añadir** (mostrada, decidida, motivo) y **una sola fuente de verdad del nivel** (la
+que ya usa `trust.ts`). La bandeja es «Para ti» reordenada. Piloto con 4 tareas, sin permisos de escritura nuevos.
+
+*(La versión 1 proponía una tabla `core_action_cards` espejo; la auditoría demostró que duplicaba `ApprovalSource` y se
+desincronizaba. Ver §11.)*
 
 ---
 
@@ -55,56 +59,50 @@ con datos por código** (IA solo cuando la confianza es baja o se pide), y la ba
 
 ## 3. Alternativas comparadas (modelo de datos)
 
-| | A. Tabla única que sustituye a todas | **B. Sobre común + adaptadores (recomendada)** | C. Solo agregación al leer (como «Para ti») | D. No hacer nada |
+| | A. Tabla única que sustituye a todas | B. Tabla espejo (sobre) + adaptadores *(versión 1)* | C. Solo agregación al leer, sin nada más | **D. Extender `ApprovalSource` + eventos de solo añadir (elegida)** |
 |---|---|---|---|---|
-| Qué es | Migrar las 10 tablas a `core_action_cards` | Tabla `core_action_cards` con los campos comunes, que apunta a la fila de origen (`source`, `source_id`); cada fuente tiene su adaptador | Cada pantalla junta las fuentes al pintar | — |
-| Coste | Muy alto; migración destructiva (línea roja) | Medio; migraciones aditivas | Bajo | 0 |
-| Riesgo | Rompe Ads (barreras de escritura), Web, el bot | Desincronía sobre/fuente (se evita escribiendo ambos en la misma transacción) | — | Las tarjetas siguen siendo 10 cosas distintas |
-| Lo que se pierde | Meses de lógica probada | Nada | Registro común, métricas de tiempo hasta decidir, aprendizaje común, niveles comunes | El modelo entero |
-| Veredicto | Descartada | **Elegida** | Descartada: no permite registro ni aprendizaje comunes | Descartada |
+| Qué es | Migrar las 10 tablas a una | `core_action_cards` con estado copiado de la fuente | «Para ti» tal cual, con otro orden | La tarjeta se deriva al leer de cada fuente; solo se guardan eventos |
+| Coste | Muy alto; destructiva (línea roja) | Medio | Bajo | Medio-bajo |
+| Riesgo | Rompe Ads, Web y el bot | **Desincronía**: `syncFindings`, el historial de Google en las negativas, Telegram y el planificador cambian la fuente sin pasar por el sobre → tarjetas huérfanas; segunda fuente de verdad del nivel | — | Hay que enriquecer adaptadores uno a uno |
+| Lo que se pierde | Meses de lógica probada | Nada, pero se duplica `ApprovalSource`, `ops_agent_actions` y `trust.ts` | Tiempo hasta decidir, motivo común, explicación, confianza | Nada |
+| Veredicto | Descartada | Descartada por la auditoría | Insuficiente | **Elegida** |
 
-**Hipótesis:** con B, cualquier departamento entra al modelo escribiendo un adaptador (cómo se aplica, cómo se deshace,
-cómo se explica), sin tocar su tabla. Cuestionada tres veces: (1) ¿cumple el objetivo final «Operaciones sustituye a un
-humano con supervisión»? Sí: el nivel por tipo y la promoción son justo esa supervisión graduable. (2) ¿coste oculto a
-semanas vista? Mantener los adaptadores; se limita con un contrato pequeño (5 funciones) y una prueba que obliga a que
-cada tipo tenga adaptador. (3) ¿algo que ya tenemos y no usamos? Sí: `registerApprovalSource`, `trust.ts`,
-`action-classes.ts` y `para-ti.ts` son el 60 % de B; el plan los extiende en vez de duplicarlos.
-
----
-
-## 4. Modelo de datos propuesto (todo aditivo)
-
-**`core_action_cards`** (el sobre; núcleo, sin dependencia de ningún módulo):
-- `id`, `tenant_id`, `source` (p. ej. `ads.term`, `seo.finding`, `ops.agent_action`), `source_id`
-- `task_type` (clave del catálogo de §5), `department`, `client_id`, `scope_label` (web / cuenta / proyecto)
-- `problem` (1 línea), `solution` (1 línea: qué hará exactamente), `impact` (texto corto) + `impact_eur` / `impact_score`
-  opcionales para ordenar
-- `level` (N0-N3, copiado del catálogo al crear), `risk_class` (de `action-classes`), `confidence` (alta / media / baja) y
-  `missing_data` (qué le falta a la IA si no es alta)
-- `status`: `abierta`, `aplicada_ia`, `hecha_humano`, `descartada`, `deshecha`, `caducada`
-- `discard_reason` (lista corta común) + `discard_note`; `explanation_flag` («explicación incorrecta o confusa»)
-- `shown_at`, `decided_at`, `decided_by` (para medir el tiempo hasta decidir), `urgent_until`
-
-**`core_task_types`** (la configuración de niveles, editable en el panel):
-- `key`, `department`, `label`, `level` (N0-N3), `ceiling` (el máximo que permite su clase de acción: un tipo de clase
-  enviar/gastar/publicar/borrar nunca baja de N1), `executor` (sí / no: si no hay ejecutor, «Aplicar (IA)» no aparece),
-  `explain_template`, estadísticas para la promoción (decisiones, % aprobadas, reversiones).
-
-**`core_action_log`** (registro común, obligatorio en N0 y N1):
-- `card_id`, `actor` (ia / persona), `trigger`, `scope`, `before`, `after`, `undo` (lo que hace falta para deshacer),
-  `undone_at`, `verify_status`. Ads y Web **siguen** con `ads_write_log` y sus copias: el registro común apunta a ellas
-  (no se duplica la operación inversa).
-
-**Contrato del adaptador** (cada fuente, en su módulo, registrado en el núcleo como hoy `registerApprovalSource`):
-`toCard(row)`, `apply(card, actor)` (opcional), `undo(logEntry)` (obligatorio si hay `apply`), `markDoneByHuman(card)`,
-`discard(card, reason)`, `explain(card)` → datos para la plantilla. El núcleo nunca importa un módulo (regla de
-arquitectura): los módulos se registran en `wireApp()`.
-
-**Motivos de descarte comunes:** ya hecho · no es un problema · no encaja con este cliente · el dato está mal ·
-explicación confusa · ahora no (pospone) · otro (texto). Se guardan en la tarjeta y alimentan el aprendizaje existente
-(`agt_corrections` → reglas que aprueba una persona), con la clave cliente + departamento + tipo.
+**Hipótesis (v2):** la tarjeta es una vista de cada fuente, no una copia; así no puede desincronizarse, y cada
+departamento entra enriqueciendo su `ApprovalSource`. Cuestionada: (1) ¿objetivo final? Sí: niveles por tipo y promoción
+son la supervisión graduable. (2) ¿coste a semanas vista? Las fuentes que aún no son `ApprovalSource` (negativas, pausas,
+plan de Ads, Jefe SEO, estratega, web) hay que adaptarlas desde cero: F4 es más trabajo del que parecía en la v1.
+(3) ¿algo sin usar? `emitDecision` ya alimenta el aprendizaje: basta pasarle el motivo tipado.
 
 ---
+
+## 4. Modelo de datos propuesto (v2, todo aditivo)
+
+**1. `ApprovalSource` ampliado** (`lib/core/capabilities.ts`, campos **opcionales**; las 4 fuentes actuales siguen igual
+hasta que se enriquezcan): `explain(item)` → datos para la plantilla del tipo; `confidence` (alta / media / baja) y
+`missingData`; `impact` (texto + `impactEur` opcional para ordenar); `taskType`; `markDoneByHuman?(item, user)`;
+`undo?(item, user)`. Cada botón conserva su guard: `requirePermission` del nivel que corresponda y, en Ads, además estar
+en `writerUserIds`.
+
+**2. Una tabla nueva de solo añadir, `card_events`** (nombre a ajustar a la lista `CORE_TABLES` de las barreras, que se
+amplía con su motivo): `tenant_id`, `source`, `item_id`, `event` (mostrada, abierta, aplicada, hecha_humano, descartada,
+deshecha, explicacion_confusa), `actor`, `reason` (lista común) + `note`, `ms_to_decide`. Sin estado: la bandeja nunca la
+usa para saber qué está abierto (eso lo dice la fuente), solo para métricas y aprendizaje. El «mostrada→decidida» se mide
+en el navegador al abrir la tarjeta y se envía una vez, no una escritura por tarjeta pintada.
+
+**3. Niveles: una sola fuente de verdad.** El nivel por tipo vive donde ya vive la autonomía (`ops_settings`, leído por
+`trust.ts` y limitado por `clampAutonomy` y `CLASS_POLICY`). El núcleo expone un registro (`registerTaskType`) con el
+techo de cada tipo; la pantalla de niveles lee y escribe ahí, no en una tabla nueva. Hay que generalizar la estadística de
+`getTrustStats` (hoy solo cuenta `agent_tool`) para contar por tipo con los eventos de `card_events`.
+
+**4. Deshacer:** lo hace cada fuente con su mecanismo (`ads_write_log` + `planUndo` en Ads, que **también** es Preparar →
+Confirmar; copias del plugin en Web). No hay deshacer genérico de un clic para lo que escribe fuera.
+
+**5. Motivos de descarte comunes** (ya hecho · no es un problema · no encaja con este cliente · el dato está mal ·
+explicación confusa · ahora no · otro) → `card_events` y `emitDecision` (nota), que ya alimenta el aprendizaje. Ads no
+reescribe prompts con ello (no escribe por IA): solo cuenta para la utilidad de los avisos (`usefulness.ts`).
+
+**6. Si falla un N0:** la fuente lo marca con su verificador (`registerActionVerifier`); la tarjeta vuelve a la bandeja
+como crítica, el tipo baja a N1 (`shouldDemoteTool` generalizado) y se avisa por `ops_notifications`.
 
 ## 5. Mapa departamento → tipos de tarea → nivel inicial
 
@@ -118,7 +116,7 @@ Departamentos tal como están en la herramienta (`agt_departments`).
 | | Hallazgo → tarea en ClickUp (`ads_task_rules`) | N1 | N0 (interno) | Sí |
 | | Pujas, presupuestos, estructura de campañas | N2 | N2 | No (no hay escritura) |
 | | Cambio ajeno en la cuenta, medición rota, cuenta que no sirve | N3 (aviso) | N3 | — |
-| **SEO** | Hallazgo técnico verificable por rastreo (4xx, redirecciones, canonical, noindex, sitemap) → «Ya lo hice» + verificación en el siguiente rastreo | N1 | N1 | Verificación sí; ejecución no |
+| **SEO** | Hallazgo técnico por (proyecto × tipo), p. ej. «12 páginas en 4xx» → «Ya lo hice» + nuevo rastreo de esas URL | N1 | N1 | Hay que construir el estado «hecho por persona» y el re-rastreo de las URL afectadas |
 | | On-page: título/meta vacíos o duplicados, alt de imágenes | N1 | N0 cuando haya ejecutor probado | No (conector WP apagado y sin probar en real) |
 | | Propuesta del plan de mejora (`seo_plan_items`) → encargo | N1 | N1 | Sí (crea encargo) |
 | | Plan de servicio y estrategia del trimestre (`seo_jefe_proposals`) | N2 | N2 | — |
@@ -127,7 +125,7 @@ Departamentos tal como están en la herramienta (`agt_departments`).
 | **Web / WordPress** | Parche en la web de cliente (`web_operations`) | N2 | N2 (aprobación obligatoria hoy) | Sí, apagado y simulado |
 | | Web propia de la agencia | N1 | N1 | Sí, apagado |
 | | Borrar, dominios, DNS | N3 | N3 | — |
-| **Operaciones** | Nota → encargos de ClickUp (`note_conversion`) | N1 | N0 | Sí (examen 90-100 %) |
+| **Operaciones** | Nota → encargos de ClickUp (`note_conversion`) | N1 (revisión en pantalla) | N1 (hoy `allowed = ['aprobacion']`; subirlo es decisión aparte) | Sí (examen 90-100 %) |
 | | Responder un bloqueo del equipo (`blocker_answer`) | N1 | N0 | Sí |
 | | Respuesta de correo a cliente (`email_reply`, `client_messages`) | N2 | N2 (nunca sin aprobación) | Sí |
 | **Cuentas / CRM (GoHighLevel)** | Lead que no llega, fuente sin datos | N3 | N3 | Solo lectura |
@@ -177,33 +175,32 @@ resumen semanal (no bloquea).
 
 ---
 
-## 8. Piloto: las 4 primeras tareas
+## 8. Piloto: las 4 primeras tareas (v2, corregido por la auditoría)
 
-Criterios: la IA (o el código) acierta casi siempre, ya hay ejecutor o verificación, es reversible o interno, y no pide
-permisos nuevos.
+1. **Ads · hallazgo → tarea de ClickUp (`ads.task`, N1).** Ya es `ApprovalSource`: valida el formato de tarjeta (explicación
+   por plantilla de `finding-guide.ts`, confianza, impacto, motivo común) sin escribir fuera de la casa.
+2. **SEO · propuesta del plan de mejora (`seo.plan`, N1).** Ya es `ApprovalSource`; al aplicar crea el encargo. Segundo
+   departamento con el mismo formato.
+3. **Ads · negativa de término (adaptador nuevo, N1, Preparar → Confirmar).** La de más valor para Eury; decisión por lote,
+   escritura y deshacer con billete y solo para `writerUserIds`, como hoy. Necesita que Enric encienda la escritura.
+4. **SEO · «Ya lo hice» en hallazgos técnicos por (proyecto × tipo) + re-rastreo de esas URL.** Hace falta un estado nuevo
+   en `findings` (aditivo: ampliar el CHECK es cambiar una restricción → se pregunta, línea roja 1) y un re-rastreo corto;
+   sin él, la confirmación llegaría con la auditoría mensual. Si no se aprueba el cambio de restricción, se sustituye por
+   **Operaciones · nota → encargos** como tarjeta N1 (sin promoción a N0).
 
-1. **Ads · negativa de término que come gasto (N1).** Ya tiene propuesta, historial de decisiones reinyectado, billete,
-   Deshacer y resultado medible. Pasa a tarjeta con explicación formativa.
-2. **Operaciones · nota → encargos de ClickUp (N1, candidata a N0).** Examen del prompt al 90-100 %, interno, se puede
-   corregir. Es la mejor candidata para probar la promoción N1 → N0.
-3. **SEO · hallazgo técnico con «Ya lo hice» + verificación automática (N1).** 4xx internos, redirecciones en cadena,
-   canonical roto, página en el sitemap con noindex: la persona lo arregla, pulsa «Ya lo hice» y el siguiente rastreo
-   confirma o reabre. Sin escribir en ninguna web.
-4. **Ads · hallazgo → tarea de ClickUp (N1, candidata a N0).** Ya existe la regla por tipo; pasa al catálogo común.
+Se aplaza: la promoción N1 → N0 de `note_conversion` (hoy prohibida por diseño).
 
-Medir 3-4 semanas: % aplicadas, % descartadas por motivo, reversiones, tiempo hasta decidir, explicaciones marcadas
-como confusas. Con eso se decide el siguiente departamento.
-
----
+Medir 3-4 semanas: % aplicadas, descartes por motivo, reversiones, tiempo hasta decidir, explicaciones marcadas como
+confusas.
 
 ## 9. Fases
 
 | Fase | Qué | Migración |
 |---|---|---|
 | F0 | Enric decide D1-D5 (abajo) | — |
-| F1 | Sobre, catálogo de tipos, contrato de adaptador; adaptadores de las 4 fuentes del piloto; componente Tarjeta; Bandeja con las 4 secciones; pruebas (cada tipo con adaptador; N2 sin aprobación masiva; techo de nivel respetado) | Aditiva: 3 tablas |
-| F2 | Registro común + Deshacer enlazado a `ads_write_log`; motivos de descarte → aprendizaje (`agt_corrections`) por cliente/departamento/tipo; tiempo hasta decidir y aviso | Aditiva |
-| F3 | Promoción por tipo con la escalera de `trust.ts` generalizada (oferta y confirmación humana, bajada automática) | — |
+| F1 | `ApprovalSource` ampliado; plantillas de explicación; componente Tarjeta; «Para ti» por las 4 secciones (mismas consultas, con tope y caché por cuenta); `card_events`; adaptadores 1 y 2; pruebas (N2 sin aprobación masiva, techo de nivel respetado, cada guard) | Aditiva: 1 tabla |
+| F2 | Adaptadores 3 y 4; motivos → `emitDecision`; tiempo hasta decidir y aviso | Aditiva (y la restricción de `findings` si se aprueba) |
+| F3 | Estadística de confianza por tipo (no solo `agent_tool`) y promoción con la oferta y confirmación de `trust.ts`; registro `registerTaskType` en el núcleo | — |
 | F4 | Resto de departamentos, uno a uno; ejecutores nuevos solo tras prueba real (WP en la web de Kijutech; reseñas de GBP) | Aditiva |
 
 ---
@@ -217,13 +214,25 @@ como confusas. Con eso se decide el siguiente departamento.
   que envíe, gaste, publique o borre puede llegar a N0 aunque acumule aciertos.
 - **D3 · La Bandeja sustituye a «Para ti»** (misma ruta, nuevo orden) en vez de una pantalla más. Recomiendo que sí.
 - **D4 · Explicación por plantilla + IA solo si hace falta** (coste casi 0). Recomiendo que sí.
-- **D5 · Piloto con las 4 tareas de §8** y sin encender ninguna escritura nueva. ¿Te valen o cambias alguna?
+- **D5 · Piloto con las 4 tareas de §8.** La 3 necesita encender la escritura de negativas (hoy apagada); la 4 necesita
+  ampliar los estados de `findings` (cambio de restricción, por eso te lo pregunto). ¿Te valen o cambias alguna?
 
 ---
 
-## 11. Auditoría independiente
+## 11. Auditoría independiente (Sonnet, contexto limpio)
 
-(Se completa con el informe de Sonnet: fallos encontrados y qué se cambió.)
+Encontró 4 fallos graves en la versión 1; todos cambiados en esta versión:
+1. La tabla espejo duplicaba `ApprovalSource`, la política de aprobación, los verificadores y `ops_agent_actions`, y creaba
+   una segunda fuente de verdad del nivel → ahora se amplía `ApprovalSource` y el nivel sigue en `ops_settings` (§4).
+2. La desincronía no se evitaba «en la misma transacción»: `syncFindings`, el cierre de negativas por historial de Google,
+   Telegram y el planificador cambian la fuente sin pasar por el sobre → ahora la tarjeta se deriva al leer (§3).
+3. «Nota → encargos candidata a N0» era falso (`allowed = ['aprobacion']`; la escalera no cuenta ese tipo) → aplazado (§8).
+4. «Ya lo hice» en SEO no existía y la verificación tardaría hasta 30 días; 300 URL serían 300 tarjetas → unidad
+   (proyecto × tipo), estado nuevo y re-rastreo corto (§8).
+Medios recogidos: Ads es Preparar → Confirmar también al deshacer; guards por botón; las barreras de tablas exigen añadir la
+tabla nueva a la lista con su motivo (se toca el núcleo: `capabilities.ts` y la lista de tablas); coste de «Para ti» en cada
+carga de la barra lateral (tope y caché por cuenta); qué pasa si un N0 falla. Solo hay 4 fuentes registradas como
+`ApprovalSource`, no 10: F4 cuesta más.
 
 ## 12. Sin verificar
 
