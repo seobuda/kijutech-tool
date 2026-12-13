@@ -80,10 +80,10 @@ suplente. Así hay cobertura en ausencias y la calibración se mide por persona 
 | Tipo de trabajo | Titular | Suplente | Nota |
 |---|---|---|---|
 | Google Ads (todo) | Eury | Enric | Experta en PPC |
-| **I+D IA: bucle de mejora** (§6.9) | Eury | Enric | Revisa con Enric las mejoras que el sistema propone a partir del feedback |
+| **I+D IA: bucle de mejora** (§6.9) | Eury | Enric | Aprueba y aplica las mejoras que el sistema propone a partir del feedback |
 | Artículos SEO del blog | Mayi | Jesús | |
 | Artículos de *link building* | Mayi | Jesús | Publicar en webs de terceros es trabajo de persona (P2/P7): la IA lo escribe, Mayi lo envía |
-| Mantenimiento web (plugins, actualizaciones) | Mayi | Jesús | Hoy sin conexión de escritura (P7): la IA prepara la lista, el riesgo y la copia; tras actualizar, comprueba la web sola |
+| Mantenimiento web (plugins, actualizaciones) | Mayi | Jesús | **De momento lo hace Mayi** (Enric, 13 dic). La IA prepara la lista, el riesgo y la copia; tras actualizar, comprueba la web sola. Más adelante lo hará el sistema (permiso de plugins en el conector, con su prueba) |
 | Edición de vídeo | Mayi | — | Persona (P6) mientras no haya herramienta fiable; la IA prepara guion, cortes y subtítulos |
 | Tareas de bajo nivel | Mayi | Jesús | Cada una pasa por «¿por qué no lo hace la IA?» (§1.1) |
 | Desarrollo web y cambios en landings | Jesús | Mayi | |
@@ -456,8 +456,9 @@ circuito de reglas (respetando su interruptor).
    landing → la regla de enlaces internos cambia así».
 3. **Examen:** cuando el tipo ya tiene `evalCase`, el caso corregido entra en el examen y el arreglo lo pasa antes de
    activarse (regla de `CLAUDE.md`).
-4. **Aprobar:** Eury (I+D IA) da el visto bueno; **aplicar lo hace Enric con un clic**, porque hoy aplicar un arreglo de
-   prompt exige super_admin. Si Enric quiere que Eury aplique sola, es un permiso nuevo (decisión 19).
+4. **Aprobar y aplicar: Eury (I+D IA)** (decisión 19, Enric, 13 dic). Hoy aplicar un arreglo de prompt exige
+   super_admin: se añade un permiso nuevo en `lib/auth/permissions.ts` (lo único que se permite tocar ahí). La mejora
+   sigue pasando su examen antes de activarse. A Enric solo le llega si toca dinero o estrategia.
 5. **Cerrar el bucle con el piloto:** «Tu comentario del 3 de febrero cambió esto».
 
 **Dos escaleras separadas (para que informar nunca perjudique al piloto):**
@@ -497,7 +498,7 @@ con el listado semanal.
 | Muestra de pilotos | Proporcional al riesgo, no un número fijo; más al principio, menos al ganar calibración | ~1 |
 | Escalados | Umbrales de dinero y tamaño; suplente | ~1-2 |
 | Informes al cliente | Delegados al piloto autorizado cuando su calibración lo permita | ~0,5-1 |
-| Verificación (§6.8-6.9) | Suplencia de Ads e I+D, «no puedo comprobarlo», lo que no se puede deshacer, aplicar las mejoras que aprueba Eury; muestra fija y pequeña | ~0,5-1 |
+| Verificación (§6.8-6.9) | Suplencia de Ads e I+D, «no puedo comprobarlo», lo que no se puede deshacer; muestra fija y pequeña | ~0,5-1 |
 
 Con esta fila, la suma llega a 4-6,25 h: el presupuesto de 5 h solo se cumple si los escalados quedan en la parte baja.
 Es lo primero que mide M1.
@@ -662,11 +663,9 @@ semanas seguidas → se para la extensión y se revisa.
 15. Automático: ¿solo lo interno, como hasta ahora?
 16. ~~Tarjetas trampa~~ **Decidido (13 dic):** se mantienen, con segunda verificación y aviso a Enric (§6.4-6.5).
 17. ~~Mismo sistema en todos los departamentos~~ **Decidido (13 dic):** sí, ajustado por tipo de trabajo (§6.7).
-18. **Verificación tras ejecutar (propuesta de Enric, mejorada, §6.8):** ¿de acuerdo con los cuatro botones (todo
-    bien / algo está mal → que lo corrija la IA o lo arreglé yo / deshacer / no puedo comprobarlo) y con que tu muestra
-    también revise los «todo bien»?
-19. **Bucle de mejora (§6.9):** Eury da el visto bueno y tú aplicas con un clic, ¿o le damos a Eury un permiso nuevo
-    para aplicar ella?
+18. ~~Botones tras ejecutar~~ **Decidido (13 dic):** los cuatro botones de §6.8.
+19. ~~Quién aplica las mejoras~~ **Decidido (13 dic):** Eury aprueba y aplica (permiso nuevo). A Enric siempre lo
+    sensible: presupuesto y dinero.
 20. **Dos escaleras (§6.9):** calidad de la IA (decide cuánto se verifica) y calibración del piloto (decide cuánto se le
     enseña y pregunta), con lo que toca al cliente siempre con «Hazlo». ¿De acuerdo?
 
