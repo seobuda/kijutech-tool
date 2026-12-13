@@ -122,7 +122,11 @@ export function registerAdsApprovalSource(): void {
 // mano. Solo desde el panel, por una persona y con la pregunta superada (riesgo medio): nunca Telegram ni plazo vencido.
 // Descartar = sacarlas del lote (no se vuelven a proponer en 90 días), con el motivo de la tarjeta.
 
+// Revisor (tanda 2): la tarjeta enseña TODAS las que aprueba. Como mucho 12 por tarjeta (las de más gasto); al aprobarlas
+// sale otra tarjeta con las siguientes.
+const MAX_PER_CARD = 12;
 type SafeBatch = Awaited<ReturnType<typeof pendingSafeNegatives>>[number];
+const shown = (b: SafeBatch) => ({ ...b, proposals: b.proposals.slice(0, MAX_PER_CARD) });
 const motiveLabel = (m: string) => MOTIVE_INFO[m as TermMotive]?.label ?? m;
 
 function negativesItem(b: SafeBatch): ApprovalItem {
@@ -166,11 +170,11 @@ export function registerAdsNegativesSource(): void {
     cards: true,
     classes: ['gastar'],
     async listPending(tenantId) {
-      return (await pendingSafeNegatives(tenantId)).map(negativesItem);
+      return (await pendingSafeNegatives(tenantId)).map((b) => negativesItem(shown(b)));
     },
     async getItem(tenantId, itemId) {
       const [b] = await pendingSafeNegatives(tenantId, itemId);
-      return b ? negativesItem(b) : null;
+      return b ? negativesItem(shown(b)) : null;
     },
     async isPending(tenantId, itemId) {
       return (await pendingSafeNegatives(tenantId, itemId)).length > 0;
@@ -178,8 +182,11 @@ export function registerAdsNegativesSource(): void {
     async decide(tenantId, itemId, d: ApprovalDecision) {
       if (d.via !== 'panel' || !d.userId) return { ok: false, message: 'Las negativas se deciden en el panel, por una persona.' };
       if (d.decision === 'aprobar' && !d.checked) return { ok: false, message: 'Responde antes la pregunta de comprobación.' };
-      const [b] = await pendingSafeNegatives(tenantId, itemId);
-      if (!b) return { ok: false, message: 'Estas negativas ya no están pendientes.' };
+      if (d.decision === 'rechazar' && (d.reason === 'ahora_no' || d.reason === 'ya_hecho'))
+        return { ok: false, message: d.reason === 'ahora_no' ? 'Si es para más tarde, déjalas: siguen en el lote. Descartar las saca 90 días.' : 'Si ya las pegaste, márcalo en Términos con «Marcar como pegadas a mano».' };
+      const [all] = await pendingSafeNegatives(tenantId, itemId);
+      if (!all) return { ok: false, message: 'Estas negativas ya no están pendientes.' };
+      const b = shown(all);
       try {
         const ids = b.proposals.map((p) => p.id);
         if (d.decision === 'aprobar') {

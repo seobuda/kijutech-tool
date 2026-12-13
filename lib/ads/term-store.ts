@@ -340,6 +340,7 @@ export async function pendingSafeNegatives(tenantId: string, batchId?: string) {
         eq(adsTermProposals.tenantId, tenantId),
         eq(adsTermBatches.status, 'abierto'),
         eq(adsAccounts.simulated, false),
+        eq(adsAccounts.tracked, true),
         eq(adsTermProposals.kind, 'negativa'),
         eq(adsTermProposals.risk, 'R1'),
         eq(adsTermProposals.level, 'campana'),

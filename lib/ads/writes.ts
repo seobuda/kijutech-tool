@@ -512,7 +512,7 @@ async function executeNegatives(tenantId: string, user: Who, plan: AdsWriteConfi
     const termsHref = `/dashboard/ads/cuentas/${ctx.acc.id}/terminos`;
     await recordExecution({
       tenantId,
-      sourceKey: 'ads.negativas',
+      sourceKey: 'ads.escritura',
       itemId: writeId,
       taskType: 'ads.negativas',
       title: `${n} negativa${n === 1 ? '' : 's'} en ${ctx.acc.name ?? formatCustomerId(ctx.acc.customerId)}`,

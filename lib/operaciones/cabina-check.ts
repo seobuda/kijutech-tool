@@ -96,8 +96,9 @@ export function checkQuestion(card: CheckCardLike, others: CheckCardLike[], seed
 export const CHECK_TTL_MS = 30 * 60_000;
 
 /** Huella de lo que la persona leyó: si la tarjeta cambia entre la pregunta y la decisión, el reto ya no vale. */
-export function cardHash(card: { problem: string; solution?: string; expected?: string | null; context?: string | null; explain: { why: string } }): string {
+// La evidencia también cuenta (revisor tanda 2): en las negativas es la lista exacta de lo que se aprueba.
+export function cardHash(card: { problem: string; solution?: string; expected?: string | null; context?: string | null; explain: { why: string; evidence?: string[] } }): string {
   return createHash('sha256')
-    .update(JSON.stringify([clean(card.problem), clean(card.solution), clean(card.expected), clean(card.context), clean(card.explain.why)]))
+    .update(JSON.stringify([clean(card.problem), clean(card.solution), clean(card.expected), clean(card.context), clean(card.explain.why), (card.explain.evidence ?? []).map(clean)]))
     .digest('hex');
 }

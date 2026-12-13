@@ -1153,9 +1153,10 @@ export type ActionCard = {
 };
 
 /** Familias de trabajo de los pilotos (§2.1, §6.9): la calibración del piloto se mide por familia, no por tipo. */
-export type PilotFamily = 'web' | 'contenido' | 'ads' | 'operaciones';
-export const PILOT_FAMILIES: readonly PilotFamily[] = ['web', 'contenido', 'ads', 'operaciones'];
-export const PILOT_FAMILY_LABEL: Record<PilotFamily, string> = { web: 'Web', contenido: 'Contenido y SEO', ads: 'Google Ads', operaciones: 'Operaciones' };
+// «ia» (M2, 13 dic 2026): I+D IA, quien aprueba y aplica las mejoras de la IA (arreglos de prompts examinados).
+export type PilotFamily = 'web' | 'contenido' | 'ads' | 'operaciones' | 'ia';
+export const PILOT_FAMILIES: readonly PilotFamily[] = ['web', 'contenido', 'ads', 'operaciones', 'ia'];
+export const PILOT_FAMILY_LABEL: Record<PilotFamily, string> = { web: 'Web', contenido: 'Contenido y SEO', ads: 'Google Ads', operaciones: 'Operaciones', ia: 'I+D IA' };
 
 /** Un tipo de tarea de negocio con su nivel inicial y su techo (el nivel efectivo vive en ops_settings, lo lee Operaciones). */
 export type TaskTypeDef = {

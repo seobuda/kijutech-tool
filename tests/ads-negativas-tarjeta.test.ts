@@ -27,6 +27,7 @@ describe('tarjeta de negativas (pura)', () => {
     expect(sp(c.explain.evidence[0])).toBe('trabajo fontanero [frase] · 30 € · 6 clics · empleo_curso');
     expect(c.href).toBe('/dashboard/ads/cuentas/a/terminos');
   });
+
 });
 
 describe('fuente ads.negativas (base de datos)', () => {
@@ -91,6 +92,17 @@ describe('fuente ads.negativas (base de datos)', () => {
     expect(await card()).toBeUndefined();
   });
 
+  it('«Ahora no» y «Ya está hecho» no sacan nada del lote', async () => {
+    const [x] = await db.select().from(adsTermProposals).where(and(eq(adsTermProposals.tenantId, T), eq(adsTermProposals.text, 'trabajo fontanero')));
+    await db.update(adsTermProposals).set({ decision: 'pendiente', decidedBy: null, decidedAt: null }).where(eq(adsTermProposals.id, x.id));
+    for (const reason of ['ahora_no', 'ya_hecho'] as const) {
+      const r = await decideCard(T, { userId: U, name: 'Piloto Ads', isOwner: false }, { sourceKey: 'ads.negativas', itemId: B, decision: 'descartar', reason });
+      expect(r.ok).toBe(false);
+    }
+    const [same] = await db.select().from(adsTermProposals).where(eq(adsTermProposals.id, x.id));
+    expect(same.decision).toBe('pendiente');
+  });
+
   it('descartar las saca del lote con el motivo', async () => {
     const [x] = await db.select().from(adsTermProposals).where(and(eq(adsTermProposals.tenantId, T), eq(adsTermProposals.text, 'trabajo fontanero')));
     await db.update(adsTermProposals).set({ decision: 'pendiente', decidedBy: null, decidedAt: null }).where(eq(adsTermProposals.id, x.id));
@@ -99,5 +111,17 @@ describe('fuente ads.negativas (base de datos)', () => {
     const [after] = await db.select().from(adsTermProposals).where(eq(adsTermProposals.id, x.id));
     expect(after.decision).toBe('excluida');
     expect(after.decisionReason).toBe('No encaja con este cliente');
+  });
+
+  it('con más de 12, la tarjeta enseña y aprueba solo 12 (las de más gasto)', async () => {
+    const [b] = await db.select().from(adsTermBatches).where(eq(adsTermBatches.id, B));
+    const rows = Array.from({ length: 15 }, (_, k) => ({ tenantId: T, batchId: B, accountId: b.accountId, matchType: 'PHRASE', level: 'campana', campaignNativeId: '123', currency: 'EUR', motive: 'gratis', text: `gratis ${k}`, cost: String(100 - k), clicks: 1 }));
+    await db.insert(adsTermProposals).values(rows);
+    const c = await card();
+    expect(c?.card.explain.evidence).toHaveLength(12);
+    const r = await decideCard(T, { userId: U, name: 'Piloto Ads', isOwner: false }, { sourceKey: 'ads.negativas', itemId: B, decision: 'aplicar' }, { checked: true });
+    expect(r.ok).toBe(true);
+    const left = await db.select().from(adsTermProposals).where(and(eq(adsTermProposals.batchId, B), eq(adsTermProposals.decision, 'pendiente')));
+    expect(left.map((x) => x.text).filter((t) => t.startsWith('gratis ')).sort()).toEqual(['gratis 12', 'gratis 13', 'gratis 14']);
   });
 });
