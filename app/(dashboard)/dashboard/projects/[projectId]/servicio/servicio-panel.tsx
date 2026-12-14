@@ -128,7 +128,7 @@ export function ServicioPanel({ projectId, view, isAdmin, changes, cycles, revis
                 : 'Cuando un administrador apruebe el plan, aparecerá aquí. Mientras tanto, el trabajo sigue en Estrategia y en el Plan de mejora.'
           }
           action={
-            <Link href={`/dashboard/projects/${projectId}/expediente`} className="text-sm text-primary underline-offset-4 hover:underline">
+            <Link href={`/dashboard/projects/${projectId}/expediente`} className="text-sm text-brand underline-offset-4 hover:underline">
               Ver el expediente del proyecto
             </Link>
           }

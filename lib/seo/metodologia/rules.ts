@@ -122,6 +122,8 @@ export type NowInput = {
   mesPropuestas: number;
   mesHoras: number;
   base: string;
+  /** Ficha del cliente del proyecto (`/dashboard/clientes/<id>`), si tiene cliente: allí se comprueban los accesos de Google. */
+  clientBase?: string | null;
 };
 
 
@@ -132,7 +134,12 @@ export type NowInput = {
 export function nowLines(i: NowInput): NowLine[] {
   const out: NowLine[] = [];
   if (!i.started) out.push({ key: 'empezar', text: 'Proyecto sin analizar', tone: 'accion', action: 'empezar' });
-  for (const b of blockers(connections(i.facts))) out.push({ key: `conn:${b.key}`, text: `Falta: ${CONN_LABEL[b.key]}`, tone: 'accion', href: `${i.base}/edit` }); // web, Search Console y horas se ponen en Editar proyecto
+  for (const b of blockers(connections(i.facts))) {
+    // Search Console asignado pero sin permiso no se arregla en Editar proyecto: se da acceso en Search Console y se
+    // comprueba en la ficha del cliente → Webs y cuentas («Comprobar accesos»). Auditoría UX, 13 dic 2026.
+    if (b.key === 'search_console' && b.status === 'error') out.push({ key: `conn:${b.key}`, text: 'Search Console sin permiso', tone: 'accion', href: i.clientBase ? `${i.clientBase}?tab=webs` : `${i.base}/edit` });
+    else out.push({ key: `conn:${b.key}`, text: `Falta: ${CONN_LABEL[b.key]}`, tone: 'accion', href: `${i.base}/edit` }); // web, Search Console y horas se ponen en Editar proyecto
+  }
   for (const p of i.phases.filter((r) => r.status === 'te_toca')) out.push({ key: `fase:${p.key}`, text: p.note, tone: 'accion', href: `${i.base}/${PHASE_SECTION[p.key]}` });
   // La primera fase sin resolver, si nada de lo anterior la nombra: lo que espera a una persona (pendiente o bloqueada) o, si
   // el sistema trabaja, «En marcha». Así «Nada pendiente» solo sale con las 7 fases resueltas (auditoría UX A1).

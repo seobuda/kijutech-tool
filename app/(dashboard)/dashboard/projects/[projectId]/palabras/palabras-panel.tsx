@@ -174,7 +174,7 @@ export function PalabrasPanel({
       {topics.length === 0 ? (
         <EmptyState
           title={running ? 'Calculando el mapa…' : 'Aún no hay mapa'}
-          description="Se calcula solo después de cada auditoría de Salud técnica, o ahora con el botón. Si Search Console aún se está descargando, puede salir corto: vuelve a calcularlo mañana."
+          description="Se calcula solo tras cada auditoría de Salud técnica, o ahora con el botón."
           action={rebuild || undefined}
         />
       ) : (
@@ -190,11 +190,11 @@ export function PalabrasPanel({
             <div className="rounded-lg border border-info/30 bg-info-soft p-3 text-sm">
               Para saber qué temas valen más para el negocio falta saber sus servicios, en orden de prioridad, y lo que no quiere atraer.{' '}
               {clientId ? (
-                <Link href={`/dashboard/clientes/${clientId}?tab=preguntas`} className="font-medium underline underline-offset-2">
+                <Link href={`/dashboard/clientes/${clientId}?tab=preguntas`} className="font-medium text-brand underline underline-offset-2">
                   Preguntárselo al cliente
                 </Link>
               ) : (
-                'Vincula el proyecto a su cliente para poder preguntárselo.'
+                'Vincula el proyecto a su cliente para poder preguntárselo'
               )}
               . Mientras tanto, todo se ordena solo por clics posibles.
             </div>
@@ -203,7 +203,7 @@ export function PalabrasPanel({
           {cannibal > 0 && (
             <div className="rounded-lg border border-warning/40 bg-warning-soft p-3 text-sm">
               {cannibal} búsqueda(s) con canibalización: Google alterna entre varias páginas.{' '}
-              <Link href={`/dashboard/projects/${projectId}/salud`} className="underline underline-offset-2">
+              <Link href={`/dashboard/projects/${projectId}/salud`} className="text-brand underline underline-offset-2">
                 Verlas en Salud técnica
               </Link>{' '}
               · ya están en el plan de mejora.
@@ -211,7 +211,7 @@ export function PalabrasPanel({
           )}
           <Section
             title="Temas"
-            description={`Agrupado ${r?.grouping === 'embeddings' ? 'por página y por significado' : 'por página y por palabras (sin embeddings disponibles)'}${Number(r?.pendingEmbeddings ?? 0) > 0 ? ` (${r?.pendingEmbeddings} búsquedas aún por palabras: el proveedor de embeddings limitó el uso; se completa solo en las próximas horas)` : ''}. «Sin página clara»: Google reparte el tema entre varias páginas y una ya sale en el top 20 (se refuerza esa). «Página nueva»: ninguna pasa de la 20. «Clics anónimos» es la parte de los clics cuya búsqueda Google no enseña.`}
+            description={`Agrupado ${r?.grouping === 'embeddings' ? 'por página y por significado' : 'por página y por palabras'}${Number(r?.pendingEmbeddings ?? 0) > 0 ? ` · ${r?.pendingEmbeddings} búsquedas aún por palabras` : ''}`}
             actions={
               <>
                 <select className="h-8 rounded-md border bg-background px-2 text-sm" value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)} aria-label="Filtrar temas">
@@ -229,6 +229,25 @@ export function PalabrasPanel({
               </>
             }
           >
+            <details className="mb-3 text-sm">
+              <summary className="cursor-pointer text-muted-foreground">Qué significa cada estado</summary>
+              <ul className="mt-2 flex flex-col gap-1 text-muted-foreground">
+                <li>
+                  <span className="font-medium text-foreground">Sin página clara:</span> Google reparte el tema entre varias páginas y una ya sale en el top 20; se refuerza esa.
+                </li>
+                <li>
+                  <span className="font-medium text-foreground">Página nueva:</span> ninguna página pasa de la posición 20.
+                </li>
+                <li>
+                  <span className="font-medium text-foreground">Clics anónimos:</span> clics cuya búsqueda Google no enseña.
+                </li>
+                {Number(r?.pendingEmbeddings ?? 0) > 0 && (
+                  <li>
+                    <span className="font-medium text-foreground">Aún por palabras:</span> el proveedor de embeddings limitó el uso; se completa solo en unas horas.
+                  </li>
+                )}
+              </ul>
+            </details>
             {shown.length === 0 ? (
               <p className="text-sm text-muted-foreground">Nada con este filtro.</p>
             ) : (
@@ -269,7 +288,7 @@ function CompetitorsSection({
   return (
     <Section
       title="Competencia en Google"
-      description={`Quién sale en Google por las búsquedas principales del proyecto (orgánico y mapa), con DataForSEO. Lo que propone la búsqueda lo confirmas tú; los directorios salen marcados.${r && typeof r.searches === 'number' ? ` Última búsqueda: ${r.searches} búsquedas, ${String(r.costUsd ?? '?')} $.` : ''}`}
+      description={r && typeof r.searches === 'number' ? `Última búsqueda: ${r.searches} búsqueda${r.searches === 1 ? '' : 's'}${r.costUsd != null ? `, ${String(r.costUsd)} $` : ''}` : undefined}
       actions={
         canEdit ? (
           <Button size="sm" variant="outline" disabled={pending || running} onClick={() => run(() => findCompetitorsAction(projectId), 'Buscando la competencia: tarda uno o dos minutos.')}>
@@ -294,7 +313,7 @@ function CompetitorsSection({
                   {c.name && c.domain && c.name !== c.domain && <span className="text-xs text-muted-foreground">{c.name}</span>}
                   <Badge tone={c.status === 'confirmado' ? 'success' : c.status === 'propuesto' ? 'warning' : 'neutral'}>{c.status === 'confirmado' ? 'Confirmado' : c.status === 'propuesto' ? 'Propuesto' : 'Descartado'}</Badge>
                   {c.kind === 'agregador' && <Badge tone="outline">Directorio</Badge>}
-                  {typeof e.apariciones === 'number' && <span className="text-xs text-muted-foreground">sale en {e.apariciones}{e.de ? ` de ${e.de}` : ''} búsquedas{e.posicionMedia ? `, posición media ${e.posicionMedia}` : ''}{e.enPaqueteLocal ? `, ${e.enPaqueteLocal} veces en el mapa` : ''}{e.valoracion ? ` · ★ ${e.valoracion}${e.resenas ? ` (${e.resenas})` : ''}` : ''}</span>}
+                  {typeof e.apariciones === 'number' && <span className="text-xs text-muted-foreground">sale en {e.apariciones}{e.de ? ` de ${e.de}` : ''} búsquedas{e.posicionMedia ? `, posición media ${e.posicionMedia}` : ''}{e.enPaqueteLocal ? `, ${e.enPaqueteLocal} ${e.enPaqueteLocal === 1 ? 'vez' : 'veces'} en el mapa` : ''}{e.valoracion ? ` · ★ ${e.valoracion}${e.resenas ? ` (${e.resenas})` : ''}` : ''}</span>}
                   {canEdit && (
                     <span className="ml-auto flex gap-1">
                       {c.status !== 'confirmado' && (
@@ -432,7 +451,7 @@ function TopicRow({
             </tbody>
           </table>
           {topic.url && (
-            <a href={topic.url} target="_blank" rel="noreferrer" className="mt-2 inline-block text-xs underline underline-offset-2">
+            <a href={topic.url} target="_blank" rel="noreferrer" className="mt-2 inline-block text-xs text-brand underline underline-offset-2">
               Abrir la página
             </a>
           )}

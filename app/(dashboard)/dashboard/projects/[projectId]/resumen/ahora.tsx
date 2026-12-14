@@ -59,9 +59,9 @@ export function Ahora({ projectId, lines, canEdit }: { projectId: string; lines:
                       Empezar análisis
                     </Button>
                   ) : null
-                ) : l.href && (canEdit || !l.href.endsWith('/edit')) ? (
-                  <Link href={l.href} className="inline-flex shrink-0 items-center gap-1 text-primary hover:underline" aria-label={`${l.text}: abrir`}>
-                    Abrir
+                ) : l.href && (canEdit || !(l.href.endsWith('/edit') || l.href.startsWith('/dashboard/clientes/'))) ? ( // Editar proyecto y la ficha del cliente piden permiso de edición
+                  <Link href={l.href} className="inline-flex shrink-0 items-center gap-1 text-brand hover:underline" aria-label={`${l.href.startsWith('/dashboard/clientes/') ? 'Revisar accesos' : l.href.endsWith('/edit') ? 'Editar proyecto' : 'Abrir'}: ${l.text}`}>
+                    {l.href.startsWith('/dashboard/clientes/') ? 'Revisar accesos' : l.href.endsWith('/edit') ? 'Editar proyecto' : 'Abrir'}
                     <ArrowRight className="size-3.5" aria-hidden />
                   </Link>
                 ) : null}

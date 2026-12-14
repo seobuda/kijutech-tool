@@ -234,7 +234,7 @@ export function BriefsPanel({ projectId, briefs, canEdit, topics }: { projectId:
                             </Button>
                           )}
                           {(b.data as { request?: { url?: string | null } }).request?.url && (
-                            <a href={(b.data as { request: { url: string } }).request.url} target="_blank" rel="noopener noreferrer" className="text-sm text-primary hover:underline">
+                            <a href={(b.data as { request: { url: string } }).request.url} target="_blank" rel="noopener noreferrer" className="text-sm text-brand hover:underline">
                               Ver el encargo
                             </a>
                           )}
@@ -244,7 +244,7 @@ export function BriefsPanel({ projectId, briefs, canEdit, topics }: { projectId:
                             </Button>
                           )}
                           {b.wpEditUrl && (
-                            <a href={b.wpEditUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-primary hover:underline">
+                            <a href={b.wpEditUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-brand hover:underline">
                               Abrir el borrador en WordPress
                             </a>
                           )}

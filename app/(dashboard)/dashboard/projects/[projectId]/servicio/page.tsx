@@ -50,7 +50,7 @@ export default async function ServicioPage({ params, searchParams }: { params: P
       <PageHeader
         icon={Compass}
         title={`Plan de servicio · ${p.clientName ?? p.name}`}
-        description="El rumbo del proyecto a 12-24 meses: qué se trabaja en cada trimestre y por qué, con los datos que lo respaldan. Lo propone el Jefe SEO y lo aprueba un administrador; las estrategias trimestrales salen de aquí."
+        description="Rumbo a 12-24 meses: lo propone el Jefe SEO y lo aprueba un administrador."
       />
       <ProjectSeoNav projectId={projectId} active="servicio" />
       <ServicioPanel projectId={projectId} view={JSON.parse(JSON.stringify(view))} isAdmin={isAdmin} changes={JSON.parse(JSON.stringify(changes))} cycles={JSON.parse(JSON.stringify(cycles))} revision={JSON.parse(JSON.stringify(revision))} canDecideCycles={canDecideCycles} />

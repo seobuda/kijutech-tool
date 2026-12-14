@@ -109,12 +109,7 @@ export default async function PlanPage({ params, searchParams }: { params: Promi
       <PageHeader
         icon={ClipboardList}
         title={`Plan de mejora · ${p.name}`}
-        description={
-          <>
-            {p.clientName ? `Cliente: ${p.clientName}. ` : ''}
-            Lo que hay que hacer, agrupado en encargos y repartido por meses con las horas del proyecto: primero lo grave y lo que más puede traer para el negocio. Sale de la auditoría técnica y del mapa de palabras, y se rehace solo. Al aprobar una propuesta (revisando antes a quién va y para cuándo) se crea el encargo.
-          </>
-        }
+        description={p.clientName ? `Cliente: ${p.clientName}` : undefined}
       />
       <ProjectSeoNav projectId={projectId} active="plan" />
       <SubNav

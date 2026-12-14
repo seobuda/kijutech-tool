@@ -28,12 +28,7 @@ export default async function ExpedientePage({ params }: { params: Promise<{ pro
       <PageHeader
         icon={IdCard}
         title={`Expediente · ${view.project.name}`}
-        description={
-          <>
-            {view.project.clientName ? `Cliente: ${view.project.clientName}. ` : ''}
-            El sistema reúne lo que se sabe del negocio desde la ficha, su web, el archivo de Internet y Search Console. Cada dato lleva de dónde sale y cuánto nos fiamos: tú confirmas o corriges.
-          </>
-        }
+        description={view.project.clientName ? `Cliente: ${view.project.clientName}` : undefined}
       />
       <ProjectSeoNav projectId={projectId} active="expediente" />
       {ready && view.project.clientId && <PuestaEnMarcha projectId={projectId} items={ready.items} done={ready.done} total={ready.total} canEdit={canEdit} audited={ready.items.find((i) => i.key === 'auditoria')?.ok ?? false} proposing={view.proposing} />}

@@ -25,7 +25,7 @@ export default async function IaPage({ params }: { params: Promise<{ projectId: 
       <PageHeader
         icon={Bot}
         title={`IA · ${dossier.project.name}`}
-        description="Qué responden ChatGPT, Gemini, Google (modo IA) y Perplexity a las preguntas que haría un cliente, y si nombran o citan a este negocio o a su competencia. Se pregunta tres veces al mes porque las respuestas cambian: es una muestra, no una verdad."
+        description="Tres consultas al mes a cada IA: es una muestra, no una verdad."
       />
       <ProjectSeoNav projectId={projectId} active="ia" />
       <IaPanel projectId={projectId} view={view} canEdit={canEdit} />
