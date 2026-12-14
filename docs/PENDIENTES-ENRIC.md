@@ -1,6 +1,6 @@
 # Pendientes de Enric
 
-Lista viva de lo que solo puede hacer Enric (accesos, decisiones, el equipo). Claude la actualiza al terminar cada bloque.
+Este listado conserva pendientes históricos por módulo. Comprueba [Seguimiento](SEGUIMIENTO.md), [Dirección](DIRECCION.md) y la última sesión de cada tema antes de repetir una petición a Enric. No implica que los puntos sigan abiertos.
 Detalle paso a paso de la activación en `docs/PRUEBAS-EN-VIVO.md`.
 
 **Última actualización:** 27 nov 2026, tarde (cierre del módulo SEO: partes 9b, 10, 10b, 11 y 12). En producción: `main` (Hito 2 del SEO casi completo, Google Places conectado), 64 migraciones.

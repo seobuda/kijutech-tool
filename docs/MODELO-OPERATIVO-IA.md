@@ -1,6 +1,8 @@
 # Modelo operativo: la IA dirige y ejecuta, las personas pilotan (13 dic 2026, v2)
 
-**Estado:** **aprobado por Enric el 13 dic 2026** («encárgate sin parar… termínalo todo»). En construcción por fases (§13).
+> Actualización del 15 de diciembre de 2026. Las decisiones operativas vigentes y su alcance están en [Dirección](DIRECCION.md). Las previsiones históricas no autorizan cambios ni publicaciones.
+
+**Histórico del 13 dic 2026:** **aprobado por Enric** («encárgate sin parar… termínalo todo»). En construcción por fases (§13).
 Rama `feature/ejecucion-agentes`. v2 tras la auditoría de Fable (§16).
 **Sustituye** a `docs/VISION-IA-EJECUTA.md`. `docs/PLAN-EJECUCION-AGENTES.md` queda como anexo técnico (404 y
 redirecciones) con las fuentes de la primera investigación.
@@ -70,24 +72,24 @@ redirecciones) con las fuentes de la primera investigación.
 | Rol | Quién | Qué hace |
 |---|---|---|
 | **Senior** | Enric. **Suplente: el agente Jefe de Gabinete con Fable 5.2** (Enric, 13 dic; Eury no lo es). En ausencia de Enric decide lo reversible y dentro de límites; lo de dinero, estrategia y lo que sale al cliente **espera a Enric**; ante una urgencia aplica la medida protectora reversible (p. ej. pausar) y avisa a Enric por Telegram. Usa otro modelo que el que propone, para no compartir sus puntos ciegos. El Gabinete ya existe (`lib/agentes/store.ts`) | Estrategia de cada cliente y cambios de rumbo; dinero por encima del umbral; lo irreversible; escalados; muestra semanal con devolución; relación estratégica con el cliente |
-| **Piloto** | Eury, Mayi (Mayelin), Jesús: **por tipo de trabajo**, no por departamento (tabla siguiente) | Cabina diaria; aprueba lo suyo dentro de sus límites; **verifica lo ejecutado y califica el trabajo de la IA** (§6.8); responde lo que el código no puede contestar; sube a Enric lo que no ve claro; hace el trabajo de persona (§3) |
+| **Piloto** | Eury, Mayi (Mayelin), Jesús, por tipo de trabajo | Revisa su cabina, decide dentro de sus límites y verifica el resultado |
 | **Cliente** | — | Información, accesos, autorizaciones; aprueba lo que se publica con su nombre si así se acuerda |
 
-**Pilotos por tipo de trabajo (Enric, 13 dic 2026; titular y suplente propuestos por Claude, a confirmar).** Jesús y
-Mayi se solapan en web y artículos: en vez de repartir por departamento, cada **tipo de trabajo** tiene un titular y un
-suplente. Así hay cobertura en ausencias y la calibración se mide por persona y tipo.
+**Pilotos por tipo de trabajo.** Reparto actualizado tras la reunión del 14 de diciembre. Las suplencias propuestas siguen sujetas a confirmación.
+Cada tipo de trabajo puede tener titular y suplente.
+El sistema debe comprobar los permisos efectivos antes de cada acción.
 
 | Tipo de trabajo | Titular | Suplente | Nota |
 |---|---|---|---|
 | Google Ads (todo) | Eury | Enric | Experta en PPC |
-| **I+D IA: bucle de mejora** (§6.9) | Eury | Enric | Aprueba y aplica las mejoras que el sistema propone a partir del feedback |
+| I+D IA | Por confirmar para cada iniciativa | Enric | Apoyo puntual de Eury solo si es compatible con Ads. Sin ampliar sus permisos. |
 | Artículos SEO del blog | Mayi | Jesús | |
 | Artículos de *link building* | Mayi | Jesús | Publicar en webs de terceros es trabajo de persona (P2/P7): la IA lo escribe, Mayi lo envía |
-| Mantenimiento web (plugins, actualizaciones) | Mayi | Jesús | **De momento lo hace Mayi** (Enric, 13 dic). La IA prepara la lista, el riesgo y la copia; tras actualizar, comprueba la web sola. Más adelante lo hará el sistema (permiso de plugins en el conector, con su prueba) |
+| Mantenimiento web (plugins, actualizaciones) | Por confirmar | Por confirmar | Mayelin deja esta tarea. Un aviso a Jesús no implica que la ejecute en toda la cartera. |
 | Edición de vídeo | Mayi | — | Persona (P6) mientras no haya herramienta fiable; la IA prepara guion, cortes y subtítulos |
-| Tareas de bajo nivel | Mayi | Jesús | Cada una pasa por «¿por qué no lo hace la IA?» (§1.1) |
+| Trabajo de apoyo | Según encargo | Según encargo | Comprobar si existe una alternativa automatizada. |
 | Desarrollo web y cambios en landings | Jesús | Mayi | |
-| Artículos (resto) | Jesús | Mayi | |
+| Otros artículos | Mayi | Por confirmar | Los textos de las landings corresponden a Jesús. |
 
 **Objetivo con las personas (Enric):** no se sustituye a nadie; se **multiplica su productividad**. Cada piloto pasa de
 hacer el trabajo a dirigir mucho más trabajo del que podía hacer. Se mide con los minutos de piloto por tarea (§9), que
@@ -364,7 +366,7 @@ lo decide el código por tipo y riesgo; se puede ajustar por piloto (más al pri
 El sistema es el mismo en todos los departamentos. Cambia el contenido: qué cuenta como importante, qué se pregunta,
 qué trampa es plausible y cuándo vuelve el resultado.
 
-| | Web (Jesús) | Google Ads (Eury) | Contenido/SEO (Mayi) | Mantenimiento web (Mayi) |
+| | Web (Jesús) | Google Ads (Eury) | Contenido/SEO (Mayi) | Mantenimiento web (por confirmar) |
 |---|---|---|---|---|
 | Tarjeta típica | 5 redirecciones de 404; textos de una landing | 20 negativas; pausar un anuncio | El artículo del día | Actualizar 4 plugins |
 | Segunda verificación | Siempre que toca la web de un cliente | Si mueve dinero o tiene muchas filas | Si se publica o cambia una página que ya posiciona | Si un plugin es de los que rompen (constructor, caché, formularios) |
@@ -424,7 +426,7 @@ de precios se lee bien?»), no un «revísalo». Objetivo: 2-5 minutos por tarea
 - **Sin verificar no es «todo bien».** Pasado el plazo, recordatorio; después, al suplente.
 - **El «todo bien» también se comprueba:** la muestra semanal de Enric (un número fijo pequeño, no un porcentaje)
   incluye tareas marcadas «todo bien»; si una estaba mal, cuenta como una trampa no detectada.
-- **Trabajo que hace la persona (P6/P7, p. ej. Mayi actualizando plugins):** no se lo verifica ella misma para la
+- **Trabajo que hace la persona (P6/P7, como actualizar plugins):** no se lo verifica ella misma para la
   calibración. Lo comprueba el código cuando puede (la web sigue respondiendo, los formularios funcionan) y entra en la
   muestra de Enric.
 - **Titular y suplente:** cuenta en la calibración de quien pulsa, no del titular.
@@ -461,7 +463,7 @@ circuito de reglas (respetando su interruptor).
    landing → la regla de enlaces internos cambia así».
 3. **Examen:** cuando el tipo ya tiene `evalCase`, el caso corregido entra en el examen y el arreglo lo pasa antes de
    activarse (regla de `CLAUDE.md`).
-4. **Aprobar y aplicar: Eury (I+D IA)** (decisión 19, Enric, 13 dic). Hoy aplicar un arreglo de prompt exige
+4. **Aprobar y aplicar mejoras.** Ver los límites de [Dirección](DIRECCION.md) y los permisos vigentes. Aplicar un arreglo de prompt exige
    super_admin: se añade un permiso nuevo en `lib/auth/permissions.ts` (lo único que se permite tocar ahí). La mejora
    sigue pasando su examen antes de activarse. A Enric solo le llega si toca dinero o estrategia.
 5. **Cerrar el bucle con el piloto:** «Tu comentario del 3 de febrero cambió esto».
@@ -706,8 +708,8 @@ semanas seguidas → se para la extensión y se revisa.
 ## 14. Decisiones de Enric
 
 **Decididas (13 dic 2026)**
-- **Pilotos:** Eury (Google Ads, I+D IA), Mayi (artículos SEO, *link building*, vídeo, mantenimiento web, bajo nivel),
-  Jesús (desarrollo web, landings, artículos).
+- **Actualización, 15 dic.** Eury mantiene el foco en Google Ads. Mayi gestiona artículos, marca personal y vídeo.
+  Jesús se ocupa de desarrollo web, landings, Club Pilates y acciones técnicas de SEO.
 - **Siempre pasa por Enric** lo sensible, sobre todo presupuesto y dinero (umbral: cambiar el total o superar un 20 %
   lo acordado), la estrategia, lo que sale al cliente mientras no se delegue y lo que no tenga vuelta atrás (§5).
 - **Borrar y redirigir no pasan por Enric:** el sistema guarda siempre una copia restaurable antes de borrar (duplicado
@@ -727,8 +729,8 @@ semanas seguidas → se para la extensión y se revisa.
 - **Tarjetas trampa** con segunda verificación y aviso a Enric (§6.4-6.5).
 - **Mismo sistema en todos los departamentos**, ajustado por tipo de trabajo (§6.7).
 - **Botones tras ejecutar:** los cuatro de §6.8.
-- **Mejoras de la IA:** Eury las aprueba y las aplica (permiso nuevo).
-- **Plugins:** de momento los actualiza Mayi; más adelante, el sistema.
+- **Mejoras de la IA.** Mantener los permisos vigentes. No asignar nuevas funciones de I+D a Eury por defecto.
+- **Plugins.** Desde el 14 dic no los actualiza Mayi. Confirmar titular y suplente por cliente.
 
 - **Dos escaleras** separadas, una para la IA y otra para el piloto (§6.9).
 - **Titulares y suplentes** por tipo de trabajo, como en §2.1.

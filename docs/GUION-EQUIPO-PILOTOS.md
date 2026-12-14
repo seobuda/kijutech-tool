@@ -13,8 +13,8 @@ pide. Duración orientativa: 20 minutos. Para Eury, Mayi y Jesús.
 - Si está bien, pulsáis **«Hazlo»** y la IA lo hace. Si no, «Cambiar», «No, porque…» o «Subir a Enric».
 - Aceptar no es no saber: la tarjeta está para que entendáis lo que aprobáis. Es también vuestra formación.
 - Semanas después os llega el **resultado real** de lo que aprobasteis.
-- Quién lleva qué: Eury, Google Ads e I+D IA; Mayi, artículos SEO, *link building*, vídeo, mantenimiento web y tareas
-  de bajo nivel; Jesús, desarrollo web, landings y artículos. Cada tipo tiene un suplente.
+- Eury se centra en Google Ads. Mayi lleva marca personal, vídeo y artículos. Jesús gestiona las webs, los textos de landings, Club Pilates y la operativa técnica de SEO.
+  Mayi deja las actualizaciones de plugins. La persona que las ejecute y la cobertura están pendientes de confirmación. Ver [Dirección](DIRECCION.md).
 
 ## 3. Después de «Hazlo» (4 min)
 La tarea queda **pendiente de verificar**. El sistema os da una lista corta de qué mirar y pulsáis:

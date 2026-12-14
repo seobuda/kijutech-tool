@@ -1,5 +1,7 @@
 # IDIOMA: Responde siempre en español, sin excepciones.
 
+@AGENTS.md
+
 \# CLAUDE.md — kijutech-tool
 
 
@@ -8,11 +10,11 @@
 
 
 
-Herramienta interna de la agencia Kijutech para gestionar proyectos SEO (y en el futuro, otros departamentos) de forma centralizada, sustituyendo ClickUp + Drive + chats sueltos. Fork de `nextjs/saas-starter`. Arquitectura núcleo + módulos, multi-tenant desde el esquema de datos pero single-tenant funcional en esta fase.
+Herramienta interna de KijuTech para operaciones, clientes, SEO, Google Ads, contenidos y agentes de IA. Mantén la arquitectura de núcleo y módulos. Se originó en `nextjs/saas-starter`.
 
 
 
-Documentación completa de arquitectura, decisiones y roadmap vive en el proyecto de Claude.ai asociado (no en este repo). Si necesitas contexto de diseño que no esté aquí, pregúntale a Enric antes de asumir.
+Consulta [Dirección](docs/DIRECCION.md) para el objetivo y las responsabilidades y [Seguimiento](docs/SEGUIMIENTO.md) para las entregas. Si las referencias históricas difieren, comprueba los acuerdos vigentes y el código. Los documentos no confirman por sí solos la configuración del servidor.
 
 
 
@@ -72,7 +74,7 @@ Esta regla cuesta horas de debugging si se rompe. El motivo: en una sesión ante
 
 \## Estado actual
 
-El estado vivo del proyecto (qué existe, qué está en producción, qué falta y la hoja de ruta) está en `docs/ESTADO.md`. La Fase A (Docker, auth, esquema núcleo, tenant Kijutech con sus 4 roles y la lista de proyectos) está terminada desde agosto de 2026. Antes de empezar un bloque nuevo (un módulo o una lista de trabajo), confírmalo con Enric; dentro del bloque confirmado, Claude avanza solo (ver «Reglas de autonomía»).
+Usa `docs/ESTADO.md` por secciones y los cambios reales en Git. Antes de empezar un bloque nuevo confírmalo con Enric. Dentro del trabajo confirmado avanza de acuerdo con los límites de autonomía.
 
 
 
@@ -92,23 +94,22 @@ No construyas nada fuera de lo que se confirme explícitamente — es fácil der
 
 
 
-## Reglas de autonomía (modelo del 26 nov 2026, aprobado por Enric)
+## Reglas de autonomía (26 nov 2026, actualizadas para la fase 0 el 15 dic)
 
-Enric quiere que Claude termine los módulos acordados **sin pararse a pedir permiso**. La frontera no es «local frente a
-producción», sino **código frente a efectos hacia fuera**: el código siempre se puede revertir (git, `rollback.sh`); un correo
-a un cliente, un cambio en Google Ads o datos reales borrados, no.
+Claude termina el trabajo autorizado sin pedir permisos redundantes. Respeta las restricciones del encargo, de Enric y de este repositorio. Los permisos técnicos no implican autoridad para publicar.
+Codex dirige los criterios de aceptación y la comprobación independiente según [Dirección](docs/DIRECCION.md). Una consulta de solo lectura y un encargo local se quedan dentro de su alcance.
 
-**Claude trabaja sin preguntar** (dentro del trabajo acordado con Enric, p. ej. la lista cerrada de un módulo):
+**Dentro del encargo aprobado y sus límites de riesgo, Claude avanza sin repetir consultas.**
 - Código, pantallas, rutas, ramas, commits, pruebas, Mapa Visual, `docs/ESTADO.md` y documentos de sesión.
-- **Migraciones aditivas**: tablas nuevas, columnas nuevas (con valor por defecto o anulables), índices, datos de semilla y
+- **Preparación de migraciones aditivas**: tablas nuevas, columnas nuevas (con valor por defecto o anulables), índices, datos de semilla y
   prompts nuevos. No rompen el código anterior, así que la vuelta atrás del código sigue funcionando.
-- Fusionar en `main`, subir y desplegar con `bash scripts/deploy.sh` o `bash scripts/deploy.sh --migrate`. Se despliega
-  **por tandas**, al cerrar cada sección, no tras cada cambio pequeño. Sin migración, si la verificación falla el script vuelve
+- Para integrar una entrega autorizada respeta los controles anteriores a main y los del riesgo más alto. Bajo admite muestra posterior de Codex. Medio requiere su validación antes de publicar. Alto exige además autorización expresa de Enric. No firmes en nombre de ninguno de ellos.
+  Publica por tandas solo cuando corresponda según [Despliegue](docs/DESPLIEGUE.md). Los comandos manuales no son una excepción. Sin migración, si la verificación falla el script vuelve
   solo a la versión anterior. **Con `--migrate` no vuelve solo** (la base ya cambió): como las migraciones son aditivas, Claude
   ejecuta `bash scripts/rollback.sh` (vuelve el código; las tablas o columnas nuevas no molestan al código anterior) y avisa a
   Enric; la base solo se restaura desde `backups/backup_pre_deploy_*.sql.gz` con su OK.
 - Antes de migrar **en local** las tablas de un módulo nuevo, sigue valiendo «Backup obligatorio» (`pg_dump` y rama propia).
-- Probar con efectos reales solo en lo nuestro: ClickUp en la lista «Pruebas Kiju», correo solo a direcciones de Kijutech,
+- En un encargo que ya contemple expresamente pruebas internas con efectos, limítate a la lista «Pruebas Kiju», direcciones de Kijutech y
   el usuario de pruebas de desarrollo.
 - Decisiones de producto e integraciones: con el **protocolo de decisión** (sección «Decisiones de diseño» más abajo),
   sin esperar a Enric. Cada decisión queda apuntada en el documento de sesión («Decisiones tomadas») para que Enric la
@@ -125,10 +126,11 @@ a un cliente, un cambio en Google Ads o datos reales borrados, no.
 5. `docker-compose*.yml`, `Dockerfile*` y dependencias nuevas (`pnpm add`): se preguntan, salvo que estén dentro de un
    plan ya aprobado que las nombre.
 
+Las líneas rojas y las restricciones del encargo se conservan aunque una herramienta permita la acción. No ejecutes una migración o un despliegue de alto riesgo por tu cuenta.
 **Controles que sustituyen la revisión manual** (obligatorios antes de cada fusión en `main`):
 - Pruebas (`pnpm test` en el contenedor) y `node scripts/check-architecture-map.js`. Sobre el commit exacto que se sube los
   pasa `bash scripts/test-commit.sh` (deja una marca de 24 h) o, si ese commit no tiene marca, `deploy.sh` (con
-  `--repetir-pruebas` siempre). `deploy.sh` además pasa las pruebas simuladas en producción y vuelve atrás si algo falla.
+  `--repetir-pruebas` siempre). `deploy.sh` además pasa las pruebas simuladas en producción. La vuelta automática solo aplica sin migración.
 - **Revisor de código** (`.claude/agents/revisor-codigo.md`) sobre el diff de la rama. Un hallazgo grave se arregla antes de
   fusionar; si no se puede, se apunta en el documento de sesión y se avisa a Enric.
 - **Auditor de UX** (`.claude/agents/auditor-ux.md`) si la rama cambia pantallas de Google Ads
@@ -219,8 +221,8 @@ Lista concreta de cosas que el usuario debe comprobar en el navegador
 o en la base de datos para validar que todo funciona.
 
 ## Pendientes detectados
-Cosas que Claude Code identificó durante la sesión que podrían necesitar
-atención futura — bugs potenciales, mejoras obvias, deuda técnica.
+Incluye el ID del encargo, base, criterios, pruebas, fallos y próxima acción. Si hay varias entregas, distingue cada una por separado.
+Identifica las limitaciones sin verificar y el enlace a la revisión independiente cuando exista.
 Si no hay nada: "Ninguno."
 ```
 
@@ -234,8 +236,8 @@ Si no hay nada: "Ninguno."
   de hacer el commit del documento, no después — así el hash siempre
   referencia un commit que ya existe
 - La carpeta /docs/sessions/ se crea si no existe
-- Estos archivos se suben al proyecto de Claude (chat) para mantener
-  el historial técnico accesible entre sesiones
+- El repositorio conserva el historial. No subas el contenido a otros sistemas sin autorización.
+- Al cerrar una entrega, actualiza la fila de `docs/SEGUIMIENTO.md` y la decisión en `docs/DIRECCION.md` solo si cambia. El registro del SHA final es posterior al commit.
 
 ## Regla de UX mínima — pensar antes de construir
 

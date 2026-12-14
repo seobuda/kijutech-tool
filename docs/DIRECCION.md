@@ -1,0 +1,48 @@
+# Dirección de Brain
+
+Vigente desde el 15 de diciembre de 2026. Enric define objetivos y límites. Antes de cambiar el reparto, la autoridad o el alcance, registra aquí la decisión que sustituye a la anterior, su fecha y el motivo. Los archivos de sesión conservan el histórico. Una instrucción de diseño no concede permisos sobre un cliente ni prueba el estado del servidor.
+
+## Resultado de negocio
+
+Queremos que Enric dedique una o dos horas al día a gestionar la operativa y que el equipo pueda seguir cuando él se desconecte. Las cinco horas semanales del modelo de pilotos son una meta específica de supervisión, no una medición de toda la jornada. Mediremos decisiones pendientes, interrupciones, minutos de gestión, trabajo reabierto e incidencias de clientes. Distinguir espera de tiempo activo. Una tarea sin observaciones no acredita inactividad.
+
+## Decisiones vigentes
+
+| Quién | Responsabilidad | Límite o dependencia |
+|---|---|---|
+| Mayelin | Vídeo y marca Enric Tabilo, guiones, artículos, aprendizaje y experimentación semanal con IA | Si falta material puede preparar guiones y archivo. Enric revisa y autoriza la publicación de reels. Desde la reunión del 14 de diciembre ya no actualiza plugins. |
+| Jesús | Web, landings y sus textos, Club Pilates, formularios y acciones técnicas de SEO aprobadas | Enric conserva la estrategia. El aviso de que le notifiquen una actualización no demuestra que la ejecute. |
+| Eury Genaro | Google Ads y comprobación de promociones en anuncios | Respetar la espera hasta la siguiente revisión si hacen falta datos. La I+D se limita a apoyo acordado compatible con Ads. No ampliar permisos por el puesto. |
+| Enric | Prioridades y estrategia, decisiones sensibles, autorizaciones y feedback sobre entregas | Si una pieza espera su decisión, el bloqueo es de dirección. |
+| Ejecución de plugins | Titular y suplencia por confirmar antes de la siguiente ronda | Comprobar el reparto efectivo por cliente. Una asignación de mantenimiento de un cliente no asigna toda la cartera. Avisar a Enric una vez si no está resuelto. |
+
+Estos acuerdos sustituyen el reparto anterior de [Modelo operativo](MODELO-OPERATIVO-IA.md) y [guion del equipo](GUION-EQUIPO-PILOTOS.md). Reutilizar la [cabina](../lib/operaciones/cabina.ts) para titulares y suplentes. Los permisos de servidor siguen siendo vinculantes. Las fichas operativas solo recogen información profesional autorizada.
+
+## Orden de trabajo
+
+| ID | Resultado que se comprobará | Alcance |
+|---|---|---|
+| F0 | Cualquier sesión con acceso recupera las decisiones, detecta cambios ya fusionados y puede devolver una entrega a Claude | Solo coordinación, documentación, pruebas y control previo. Sin publicar. |
+| F1 | A las 07:00 de Madrid, el último cierre esperado de cada persona y lo que necesita decisión aparecen una sola vez | Solo tras encargo. Web privada primero, correo opcional. Separar ausencia de fallo de lectura. |
+| F2 | «¿Qué hago ahora?» ofrece una tarea propia autorizada, motivo, enlace y alternativa | Reutilizar agente y fichas. Comprobar identidad por ID, aislamiento, casos y permisos antes de ampliar contexto. |
+| F3 | Una promoción de un solo club pasa de landing verificada a revisión de anuncios exactamente una vez | Ensayar oferta, vigencia, formulario, avisos y duplicados con datos ficticios. Sin campañas ni publicaciones reales. |
+
+Los desarrollos ya existentes de SEO, Ads y Director de cuenta siguen su curso acordado. Esta lista ordena la iniciativa de autonomía del equipo. No abre fases nuevas, no activa temporizadores y no permite rehacer módulos ya verificados.
+
+## Quién decide sobre el software
+
+Claude mantiene sus controles de arquitectura, agente revisor, pruebas, UX y reversión. Codex dirige el alcance autorizado y verifica el resultado sobre una versión identificable. Enric no necesita leer el historial completo. Si se requiere decisión, enviar el impacto, las alternativas y la recomendación. Conserva todos los límites de [CLAUDE.md](../CLAUDE.md).
+
+| Riesgo | Criterio y revisión |
+|---|---|
+| Bajo | Ayuda o documentación informativa sin cambios operativos. Controles normales de Claude y muestra posterior de Codex. Evitar despliegues innecesarios. |
+| Medio | Funcionalidad interna reversible o automatización sin efectos externos. Revisión independiente de Codex antes de producción. |
+| Alto | Datos reales, dinero, autenticación, permisos, acciones externas, migraciones, instrucciones de autoridad y publicación. Codex valida y Enric autoriza expresamente la versión y sus efectos. |
+
+Propón el riesgo antes de delegar. En caso de duda, usa el superior. El comprobador solo aplica mínimos por rutas. El código de interfaz cuenta al menos como medio aunque sea pequeño. Si el efecto lo exige, registrar un riesgo mayor. Una etiqueta no permite reducir el mínimo ni levantar una prohibición anterior.
+
+Antes de publicar, [el procedimiento técnico](DESPLIEGUE.md) contrasta la versión del servidor con el candidato final, incluida la fusión. Si la versión cambia, revalidar el nuevo rango. La aprobación de una entrega no concede permiso permanente para publicar webs, modificar campañas, enviar correos u operar con datos reales.
+
+## Qué conservar
+
+Mantener decisiones profesionales verificables, enlaces a pruebas autorizadas y resultados observados. No incluir salarios, problemas personales, secretos, mensajes privados ni datos individuales de clientes en el índice, registros o pruebas. Revisar la prioridad si una funcionalidad ya disponible no se usa o aumenta la carga de dirección.
