@@ -105,8 +105,9 @@ def assess(a, b, declared, migrate, data):
     if not delta:
         missing.append("sin diferencias publicables")
     validation = accepted(rows, "validado")
-    last = rows[-1]["evento"] if rows else None
-    if not validation and (level != "bajo" or last in ("corregir", "revisado")):
+    # Una observación posterior del servidor no anula una devolución pendiente.
+    pending = any(r["evento"] in ("corregir", "revisado") for r in rows)
+    if not validation and (level != "bajo" or pending):
         missing.append("validación independiente de Codex")
     if level == "alto" and not accepted(rows, "autorizado"):
         missing.append("autorización expresa de Enric")
@@ -140,8 +141,9 @@ def status(opt):
             print("Sin registros locales para el periodo. No inferir resultados.")
         for kind in EVENTS:
             print(kind, len({r["objetivo"] for r in window if r["evento"]==kind}))
-        usage = {r["objetivo"] for r in data if r["evento"]=="en-uso"}
-        missing = {r["objetivo"][:10] for r in window if r["evento"]=="desplegado" and r["objetivo"] not in usage}
+        usage = {(r["base"], r["objetivo"], r["migracion"]) for r in data if r["evento"]=="en-uso"}
+        missing = {r["objetivo"][:10] for r in window if r["evento"]=="desplegado"
+                   and (r["base"], r["objetivo"], r["migracion"]) not in usage}
         print("Versiones sin evidencia de uso vinculada:", ", ".join(sorted(missing)) or "ninguna identificada")
         print("Contrastar con Seguimiento y el resultado del flujo, sin declarar abandono por falta de datos.")
         if opt.periodo=="mensual":
@@ -217,8 +219,11 @@ def control(opt):
                 raise ValueError("Enric debe confirmar expresamente el SHA completo con --confirmo")
         if opt.evento in ("validado","autorizado") and a == b:
             raise ValueError("La base no puede ser el objetivo")
-        if opt.evento == "en-uso" and not any(r["objetivo"]==b and r["evento"]=="desplegado" for r in rows):
-            raise ValueError("Confirma el despliegue antes de registrar uso")
+        if opt.evento == "en-uso" and not any(
+            (r["base"], r["objetivo"], r["migracion"], r["evento"]) == (a, b, opt.migracion, "desplegado")
+            for r in rows
+        ):
+            raise ValueError("Confirma el despliegue de este rango y modo antes de registrar uso")
         record={k:res[k] for k in ("base","objetivo","riesgo","migracion")}
         write_event({**record,"evento":opt.evento,"evidencia":opt.evidencia.strip()})
         print("Registrado",opt.evento,b)

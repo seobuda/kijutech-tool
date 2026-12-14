@@ -113,7 +113,7 @@ fi
 EXPECTED="$(git show "$MAIN_SHA:lib/db/migrations/meta/_journal.json" | grep -c '"tag"')"
 APPLIED="$("${SSH[@]}" "docker exec kijutech_db psql -U kijutech -d kijutech_db -tAc 'select count(*) from drizzle.__drizzle_migrations'" | tr -d '[:space:]')"
 if [[ $MIGRATE -eq 0 && "$APPLIED" -lt "$EXPECTED" ]]; then
-  echo "✗ Hay $((EXPECTED - APPLIED)) migración(es) pendiente(s) en producción: hace falta --migrate (solo migraciones aditivas sin preguntar; ver CLAUDE.md). NO se despliega." >&2
+  echo "✗ Hay $((EXPECTED - APPLIED)) migración(es) pendiente(s) en producción: hace falta --migrate (requiere revisión y autorización de Enric para este rango). NO se despliega." >&2
   exit 1
 fi
 if [[ "$APPLIED" -gt "$EXPECTED" ]]; then

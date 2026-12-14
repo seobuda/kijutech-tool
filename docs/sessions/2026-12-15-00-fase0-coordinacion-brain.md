@@ -4,7 +4,7 @@
 
 **Rama** ops/fase0-coordinacion-brain
 
-**Commit** 5866990c5ad16ca06faa9748c41a61d71c9fd959
+**Primer commit técnico** 5866990c5ad16ca06faa9748c41a61d71c9fd959
 
 **Base** b75f412f2a4a90a1991abfee82a93669900076fa
 
@@ -30,6 +30,8 @@ Ninguna. No hay cambios en las tablas, rutas, pantallas, agentes de Brain, cuent
 | F0.3 · Control de publicación | Casos aislados de riesgo, migración, aprobación incompleta, cambio de versión, devolución, nueva base y registro ilegible. Comprobación estática del contrato del script. |
 | F0.4 · Intercambio | Ensayo local con repositorios sintéticos. Encargo, entrega y devolución con el mismo ID. Un mensaje no valida una entrega. |
 | F0.5 · Continuidad | Informes por entrega, diario, semanal y mensual disponibles bajo demanda. Sin calendario activo. |
+
+En la revisión de la rama se reprodujeron tres fallos y se añadieron pruebas de regresión. Una observación de publicación no levanta una devolución. La evidencia de uso exige el mismo rango y modo de migración. Una respuesta de solo lectura solo se admite para el commit consultado. El identificador de la entrega completa se comprueba con Git en la rama candidata.
 
 Pruebas reproducibles con `python -I -B -X utf8 scripts/test_brain.py`. Se usaron repositorios temporales, sin abrir conexiones a producción ni enviar mensajes del equipo. No se firmó ninguna aprobación de la versión candidata.
 

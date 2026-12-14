@@ -202,6 +202,36 @@ class Fixture(unittest.TestCase):
             with self.assertRaises(ValueError):
                 worker.valid_key(key)
 
+    def test_observed_deployment_does_not_clear_rejection(self):
+        target = self.commit("docs/mensaje.md")
+        self.check("corregir", a=self.target, b=target)
+        self.check("desplegado", a=self.target, b=target)
+        self.assertEqual(self.check(a=self.target, b=target), 2)
+        self.check("en-uso", a=self.target, b=target)
+        self.assertEqual(self.check(a=self.target, b=target), 2)
+        self.check("validado", a=self.target, b=target)
+        self.assertEqual(self.check(a=self.target, b=target), 0)
+
+    def test_usage_must_match_deployment_range_and_migration(self):
+        target = self.commit("docs/alcance.md")
+        self.check("desplegado", b=target)
+        with self.assertRaises(ValueError):
+            self.check("en-uso", b=target, migrate=True)
+        with self.assertRaises(ValueError):
+            self.check("en-uso", a=self.target, b=target)
+        self.check("en-uso", b=target)
+
+    def test_read_only_reply_cannot_follow_a_different_version(self):
+        opt = SimpleNamespace(cmd="consulta", id="F0", intento=1, guardar=True, sha=self.target,
+                              texto="Analiza la versión indicada sin editar ningún archivo del repositorio.")
+        with redirect_stdout(io.StringIO()):
+            worker.run(opt)
+            opt.cmd = "respuesta"
+            opt.sha = self.commit("docs/cambio.md")
+            with self.assertRaises(ValueError):
+                worker.run(opt)
+        self.assertEqual(list(worker.inbox().glob("*.respuesta.json")), [])
+
     def test_deploy_contract(self):
         s=(HERE/"deploy.sh").read_text(encoding="utf-8")
         self.assertIn("scripts/brain.py control",s)

@@ -108,6 +108,8 @@ def run(opt):
     if (original["rama"] != repo("branch","--show-current") or opt.sha != repo("rev-parse","HEAD")
             or repo("merge-base", original["base"], opt.sha) != original["base"]):
         raise ValueError("La entrega no corresponde a la rama y base de este encargo")
+    if original["tipo"] == "consulta" and opt.sha != original["base"]:
+        raise ValueError("La versión cambió durante la consulta. No atribuyas el análisis a otra versión")
     if original["tipo"] != "consulta" and repo("status","--porcelain"):
         raise ValueError("Confirma el resultado en la rama antes de registrar la entrega")
     save_once(reply, {"id": opt.id, "intento": opt.intento, "base": original["base"],
