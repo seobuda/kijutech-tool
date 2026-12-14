@@ -43,8 +43,9 @@ export function extractJsonFromLLMResponse(text: string): unknown {
   // 4. Reparación prudente (14 dic 2026: el estratega falló por un JSON casi bueno): sobre el trozo entre llaves (o el
   // bloque ```), quitar comas finales y escapar saltos de línea y tabuladores reales dentro de las cadenas. No inventa
   // contenido: si aun así no parsea, falla igual.
-  const candidate = fenceMatch ? fenceMatch[1] : firstBrace !== -1 && lastBrace > firstBrace ? trimmed.slice(firstBrace, lastBrace + 1) : null;
-  if (candidate) {
+  const candidates = [firstBrace !== -1 && lastBrace > firstBrace ? trimmed.slice(firstBrace, lastBrace + 1) : null, fenceMatch ? fenceMatch[1] : null];
+  for (const candidate of candidates) {
+    if (!candidate) continue;
     try {
       return JSON.parse(repairJson(candidate));
     } catch {
@@ -78,7 +79,12 @@ export function repairJson(src: string): string {
       continue;
     }
     if (ch === '"') inStr = true;
+    // Coma final antes de cerrar (solo fuera de las cadenas): se quita la coma y se conservan los espacios.
+    if (ch === '}' || ch === ']') {
+      const m = out.match(/,(\s*)$/);
+      if (m) out = out.slice(0, out.length - m[0].length) + m[1];
+    }
     out += ch;
   }
-  return out.replace(/,(\s*[}\]])/g, '$1');
+  return out;
 }

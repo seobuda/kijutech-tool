@@ -37,9 +37,11 @@ const WEB_SERVICES = new Set(['seo', 'web', 'mantenimiento']);
 export function missingServices(data: FichaData): { key: string; why: string }[] {
   const keys = new Set(data.ops.services.map((x) => x.key));
   const out: { key: string; why: string }[] = [];
-  if (!keys.has('seo') && data.work.projects.length) out.push({ key: 'seo', why: `tiene ${data.work.projects.length === 1 ? 'un proyecto SEO' : `${data.work.projects.length} proyectos SEO`}` });
+  const projects = data.work.projects.filter((p) => p.linkedById && p.status !== 'archived');
+  if (!keys.has('seo') && projects.length) out.push({ key: 'seo', why: `tiene ${projects.length === 1 ? 'un proyecto SEO' : `${projects.length} proyectos SEO`}` });
   if (!keys.has('google_ads') && data.setup.adsAccounts.length) out.push({ key: 'google_ads', why: 'tiene una cuenta de Google Ads vinculada' });
-  if (!keys.has('web') && !keys.has('mantenimiento') && data.connections.some((c) => c.kind === 'wordpress')) out.push({ key: 'mantenimiento', why: 'tiene su WordPress conectado' });
+  // WordPress conectado sin SEO: el SEO también lo usa para borradores, así que solo sugiere mantenimiento sin SEO.
+  if (!keys.has('web') && !keys.has('mantenimiento') && !keys.has('seo') && !out.some((o) => o.key === 'seo') && data.connections.some((c) => c.kind === 'wordpress')) out.push({ key: 'mantenimiento', why: 'tiene su WordPress conectado' });
   return out.filter((x) => data.services.some((s) => s.key === x.key));
 }
 
@@ -71,7 +73,8 @@ export function setupSteps(data: FichaData, go: Go): Step[] {
     {
       key: 'servicios',
       label: 'Servicios contratados',
-      done: keys.length > 0 && missing.length === 0,
+      // La sugerencia no reabre el paso: es un aviso, no un requisito.
+      done: keys.length > 0,
       detail: missing.length
         ? `¿Falta ${missing.map((m) => label.get(m.key) ?? m.key).join(' y ')}? ${missing.map((m) => m.why).join('; ')}.`
         : keys.length

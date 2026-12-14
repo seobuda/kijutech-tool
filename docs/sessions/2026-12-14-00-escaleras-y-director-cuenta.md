@@ -83,3 +83,16 @@
 - Pruebas frágiles:
   - `tests/ads-compat.test.ts` P1-1 dependía de una sonda que dejaba en cola una prueba anterior; arreglada;
   - «aislamiento», del mismo archivo, sigue fallando a veces con la batería en paralelo (ya pasaba antes; pendiente).
+
+### Recorrido como un junior en Chrome (producción, super_admin, CentrosDym) y arreglos
+- Visto: Resumen «Puesta en marcha 3 de 5»; pestaña Servicios y alias `?tab=seo`; «Comprobar todo ahora» con la lista en vivo hasta «8 de 8».
+- Hallazgos y arreglos (desplegados):
+  1. Solo figuraba «Google Ads», pero tiene proyecto y seguimiento SEO y WordPress → aviso «¿Falta SEO y Mantenimiento?» y botón «Revisar servicios».
+  2. «8 h/mes» sin decir de dónde salía → «(de sus proyectos)» y explicación en el campo de Operaciones.
+  3. «Asignar» y «Elegir servicios» dejaban arriba del formulario largo → ancla `sec-servicios`, desplazamiento y resaltado.
+  4. Proyecto SEO suelto en la pestaña Servicios → título «Proyectos SEO».
+  5. La comprobación daba «7 sin poder comprobar» cuando 3 los vigila el proyecto SEO → estado «Lo hace su proyecto SEO»; tarjeta Web sin el engañoso «llega en la próxima hora».
+- Verificado tras desplegar: el aviso de servicios que faltan y el salto a Operaciones → Servicios funcionan.
+- El «1 error nuevo» del primer despliegue era el estratega con JSON no válido (11:44): reparación prudente del JSON y más contexto en el error.
+- La prueba «aislamiento» frenó un despliegue: causa encontrada (descarga en paralelo del trabajador local) y arreglada; dos baterías completas limpias.
+- No se ha tocado ningún dato de CentrosDym en producción: elegir responsable, añadir servicios y objetivos lo decide Enric.

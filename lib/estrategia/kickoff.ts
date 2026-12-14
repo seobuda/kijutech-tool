@@ -1,4 +1,5 @@
 import 'server-only';
+import { isSeoCovered } from './seo-covered';
 
 // Arranque de un cliente con progreso visible (puesta en marcha, 14 dic 2026). Al activar la vigilancia, o al pulsar
 // «Comprobar todo ahora», se ejecutan YA los procesos GRATUITOS del cliente, uno detrás de otro (las cuotas de Google
@@ -99,7 +100,7 @@ export async function kickoffStatus(tenantId: string, clientId: string, since: s
     if (done) {
       // «Omitido» (sin Search Console, sin web…) no es «hecho»: no se ha comprobado nada y se dice por qué (Fable).
       // «Lo vigila el módulo SEO…» no es un hueco: esa comprobación se hace en el proyecto SEO (recorrido del 14 dic).
-      const elsewhere = r!.status === 'omitido' && /módulo SEO/.test(r!.summary ?? '');
+      const elsewhere = isSeoCovered(r!.status, r!.summary);
       const st = r!.status === 'error' ? 'error' : r!.status === 'aviso' ? 'aviso' : elsewhere ? 'otro_sitio' : r!.status === 'omitido' ? 'omitido' : 'hecho';
       return { key: k, label: PROCESS[k as ProcessKey].label, state: st, summary: (r!.lastError ?? r!.summary ?? '').slice(0, 200) || null };
     }

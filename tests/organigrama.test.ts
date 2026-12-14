@@ -64,8 +64,9 @@ const fakeFetch = vi.fn(async (url: string | URL, init?: RequestInit) => {
 });
 const sentBy = (token: string, method = 'sendMessage') => calls.filter((c) => c.token === token && c.method === method);
 
+// Hasta 10 s: con la batería en paralelo, otra prueba puede tener la cola de avisos ocupada (fallo suelto del 14 dic).
 async function waitStatus(key: string) {
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 200; i++) {
     await processNotifications(tenant);
     const [r] = await db.select().from(opsNotifications).where(and(eq(opsNotifications.tenantId, tenant), eq(opsNotifications.dedupeKey, key)));
     if (r && r.status !== 'pendiente') return r;

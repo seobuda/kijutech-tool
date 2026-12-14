@@ -971,6 +971,14 @@ Diseño aprobado: `docs/DISENO-TECNICO-HITO2.md`. El proyecto tiene una pestaña
   - El Director sale como «A petición» y el análisis por alerta como «Ante algo grave».
   - La revisión trimestral retirada ya no se enseña.
   - En la pantalla sin seguimiento aparece un nivel «Recomendado» según los servicios contratados.
+- **Recorrido como un junior en producción** (CentrosDym, mismo día) y lo que se arregló:
+  - «Servicios contratados» avisa de lo que se le hace sin estar marcado (proyecto SEO, cuenta de Ads, WordPress): «¿Falta SEO y Mantenimiento?».
+  - Los botones llevan a Operaciones → Servicios directamente (`?sec=servicios`); el bloque se resalta un momento.
+  - Las horas dicen si salen de sus proyectos; el campo «Horas al mes» de Operaciones explica cuál manda.
+  - La pestaña Servicios titula «Proyectos SEO».
+  - En la comprobación, lo que vigila el proyecto SEO sale como hecho («Lo hace su proyecto SEO»), no como «sin poder comprobar»; la tarjeta Web de Estrategia deja de decir «llega en la próxima hora».
+- **Estratega:** el 14 dic falló una vez con «La respuesta de la IA no es JSON válido». El extractor común (`lib/ai/parsers/json-extractor.ts`) hace ahora una reparación prudente (comas finales, saltos de línea crudos dentro de cadenas) y el error del estratega lleva el id de la llamada y el principio y el final del texto.
+- **Prueba frágil de Ads («aislamiento»)** arreglada: el trabajador local corría en paralelo la descarga que encola «descubrir cuentas»; las pruebas aplazan esos trabajos (`deferTenantJobs`).
 
 ### 6.129 Director de cuenta (M3 del modelo operativo; 14 dic 2026, rama `feature/ejecucion-agentes`, migración 0114)
 
