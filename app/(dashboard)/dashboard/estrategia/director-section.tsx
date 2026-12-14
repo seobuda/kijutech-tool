@@ -79,7 +79,8 @@ export function DirectorSection({ clientId, isAdmin }: { clientId: string; isAdm
           </Button>
         </div>
       )}
-      {msg && (
+      {/* «Preparando…» solo mientras se prepara (recorrido del 14 dic: seguía visible con la estrategia ya hecha). */}
+      {msg && (!msg.ok || preparing) && (
         <p role={msg.ok ? 'status' : 'alert'} className={msg.ok ? 'text-sm text-emerald-700' : 'text-sm text-destructive'}>
           {msg.text}
         </p>
@@ -137,8 +138,16 @@ function Direction({ d }: { d: DirectionView }) {
           </ul>
           {c.limites.noHacer.length > 0 && <p className="text-sm">No hacer: {c.limites.noHacer.join(' · ')}</p>}
           <p className="text-sm text-muted-foreground">
-            {d.reviewNote ?? 'Sin revisar por el juez.'} {fails.length ? `${fails.length} comprobación${fails.length === 1 ? '' : 'es'} con fallo.` : 'Comprobaciones en regla.'}
+            {d.reviewNote ?? 'Sin segunda revisión de calidad.'} {fails.length ? '' : 'Comprobaciones en regla.'}
           </p>
+          {/* Lo que falla, a la vista (antes solo «1 con fallo» y el detalle dentro de «Ver por qué»). */}
+          {fails.length > 0 && (
+            <ul className="list-disc pl-5 text-sm text-destructive">
+              {fails.map((x) => (
+                <li key={x.key + x.detail}>{x.detail}</li>
+              ))}
+            </ul>
+          )}
           <details className="text-sm">
             <summary className="cursor-pointer">Ver por qué</summary>
             <div className="mt-2 space-y-2">
@@ -147,7 +156,6 @@ function Direction({ d }: { d: DirectionView }) {
               {c.hipotesis.length > 0 && <p>Hipótesis: {c.hipotesis.join(' · ')}</p>}
               {c.riesgos.length > 0 && <p>Riesgos: {c.riesgos.join(' · ')}</p>}
               {c.alternativaDescartada && <p>Descartado: {c.alternativaDescartada.que}. {c.alternativaDescartada.porque}</p>}
-              {fails.length > 0 && <ul className="list-disc pl-5 text-destructive">{fails.map((x) => <li key={x.key + x.detail}>{x.detail}</li>)}</ul>}
             </div>
           </details>
         </>

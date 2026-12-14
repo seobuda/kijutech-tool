@@ -276,7 +276,19 @@ function progress(b: number, t: number, v: number): number | null {
 export const perMonth = (value: number | null, days: number, summable: boolean): number | null => (value === null ? null : summable ? (value * 30) / Math.max(1, days) : value);
 
 /** Metas orientativas a partir de la partida (sin IA): prudente, esperada y ambiciosa, según los meses de plazo. */
-export function proposeTargets(baseline: number, months: number, lowerBetter: boolean): { low: number; mid: number; high: number } {
+/** `whole`: cifras que se cuentan (clics, llamadas): metas enteras, sin «380,98 clics» (recorrido del 14 dic). */
+export function proposeTargets(baseline: number, months: number, lowerBetter: boolean, whole = false): { low: number; mid: number; high: number } {
+  const r = proposeRaw(baseline, months, lowerBetter);
+  // «Esperada» = punto medio de prudente y ambiciosa (la misma que ve la pantalla).
+  if (!whole || lowerBetter) return { ...r, mid: round2((r.low + r.high) / 2) };
+  // Enteras y siempre por encima de la partida, en orden estricto (con partidas pequeñas, p. ej. 1 llamada, el redondeo
+  // dejaba metas iguales a la partida y el objetivo salía «logrado» el primer día; revisión de Fable del 14 dic).
+  const low = Math.max(Math.ceil(r.low), Math.floor(baseline) + 1);
+  const high = Math.max(Math.ceil(r.high), low + 2);
+  return { low, mid: Math.max(low + 1, Math.round((low + high) / 2)), high };
+}
+
+function proposeRaw(baseline: number, months: number, lowerBetter: boolean): { low: number; mid: number; high: number } {
   const k = Math.max(1, months) / 6;
   const rates = [0.1 * k, 0.2 * k, 0.35 * k].map((r) => Math.min(r, 1.5));
   if (lowerBetter) {

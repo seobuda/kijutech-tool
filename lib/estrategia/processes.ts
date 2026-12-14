@@ -348,7 +348,7 @@ export async function runKeywords(ctx: Ctx, opts: { onlyUrgent?: boolean } = {})
     const recent = new Set(tracked.filter((t) => daysBetween(t.changedOn, ctx.today) <= 28).map((t) => urlKey(t.url) ?? t.url));
     words = words.filter((k) => k.critical || (k.targetUrl && recent.has(urlKey(k.targetUrl) ?? k.targetUrl)));
   }
-  if (!words.length) return { status: 'omitido', summary: opts.onlyUrgent ? 'Sin palabras urgentes.' : 'Aún no hay palabras clave que seguir (añádelas en la pestaña Estrategia).' };
+  if (!words.length) return { status: 'omitido', summary: opts.onlyUrgent ? 'Sin palabras urgentes.' : 'Aún no hay palabras clave que seguir (añádelas en Estrategia → Palabras clave).' };
   const to = addDays(ctx.today, -3);
   const history: { keywordId: string; date: string; position: number; clicks: number; impressions: number }[] = [];
   const byWord = new Map(words.map((w) => [w.keyword, w]));
