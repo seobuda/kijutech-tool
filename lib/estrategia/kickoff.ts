@@ -22,7 +22,7 @@ const CLAIM_MS = 2 * 3600_000;
 const G = globalThis as unknown as { __kijuKickoff?: Map<string, { startedAt: string; current: string | null; keys: string[] }> };
 const state = () => (G.__kijuKickoff ??= new Map());
 
-export type KickoffStep = { key: string; label: string; state: 'hecho' | 'en_marcha' | 'en_cola' | 'error' | 'aviso' | 'omitido'; summary: string | null };
+export type KickoffStep = { key: string; label: string; state: 'hecho' | 'en_marcha' | 'en_cola' | 'error' | 'aviso' | 'omitido' | 'otro_sitio'; summary: string | null };
 export type KickoffView = { startedAt: string | null; running: boolean; steps: KickoffStep[] };
 
 // Fuera del arranque: el guardián avisaría al momento de «sin objetivos» o «sin trabajo planificado» en cada alta (lo
@@ -98,7 +98,9 @@ export async function kickoffStatus(tenantId: string, clientId: string, since: s
     const done = r?.lastRunAt && r.lastRunAt.getTime() >= from.getTime();
     if (done) {
       // «Omitido» (sin Search Console, sin web…) no es «hecho»: no se ha comprobado nada y se dice por qué (Fable).
-      const st = r!.status === 'error' ? 'error' : r!.status === 'aviso' ? 'aviso' : r!.status === 'omitido' ? 'omitido' : 'hecho';
+      // «Lo vigila el módulo SEO…» no es un hueco: esa comprobación se hace en el proyecto SEO (recorrido del 14 dic).
+      const elsewhere = r!.status === 'omitido' && /módulo SEO/.test(r!.summary ?? '');
+      const st = r!.status === 'error' ? 'error' : r!.status === 'aviso' ? 'aviso' : elsewhere ? 'otro_sitio' : r!.status === 'omitido' ? 'omitido' : 'hecho';
       return { key: k, label: PROCESS[k as ProcessKey].label, state: st, summary: (r!.lastError ?? r!.summary ?? '').slice(0, 200) || null };
     }
     const running = current === k;

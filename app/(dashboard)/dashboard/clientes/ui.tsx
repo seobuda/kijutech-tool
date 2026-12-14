@@ -34,9 +34,9 @@ export function MsgLine({ msg, className }: { msg: Msg; className?: string }) {
 }
 
 /** Bloque de formulario: título y explicación a la izquierda (en pantallas anchas) y campos a la derecha. */
-export function FormSection({ title, description, children }: { title: string; description?: ReactNode; children: ReactNode }) {
+export function FormSection({ title, description, children, id }: { title: string; description?: ReactNode; children: ReactNode; /** Ancla para llegar directo (p. ej. desde la puesta en marcha). */ id?: string }) {
   return (
-    <fieldset className="m-0 grid min-w-0 gap-4 border-0 border-t px-4 py-5 first:border-t-0 sm:px-5 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-8">
+    <fieldset id={id} className="m-0 scroll-mt-24 grid min-w-0 gap-4 border-0 border-t px-4 py-5 first:border-t-0 sm:px-5 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-8">
       <legend className="sr-only">{title}</legend>
       <div aria-hidden>
         <p className="text-sm font-semibold">{title}</p>

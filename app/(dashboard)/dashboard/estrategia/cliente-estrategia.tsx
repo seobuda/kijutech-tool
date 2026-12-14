@@ -288,6 +288,9 @@ function Resumen({ data, go, onChange }: { data: ClientStrategy; go: (s: Section
   const open = data.signals.filter((s) => s.status === 'abierta');
   const active = data.objectives.filter((o) => o.status === 'activo');
   const crit = data.health.critico;
+  // Sin comprobación propia: si la hace el proyecto SEO, decirlo (no «llega en la próxima hora»; recorrido del 14 dic).
+  const critRun = data.processes.find((p) => p.key === 'critico');
+  const critElsewhere = !crit && critRun?.status === 'omitido' && /módulo SEO/.test(critRun.summary ?? '');
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-3">
@@ -311,8 +314,8 @@ function Resumen({ data, go, onChange }: { data: ClientStrategy; go: (s: Section
         </div>
         <button onClick={() => go('web')} className="rounded-xl border bg-card p-4 text-left shadow-xs hover:border-brand/40">
           <p className="text-xs text-muted-foreground">Web</p>
-          <p className="mt-1 text-lg font-semibold">{crit ? (crit.status === 'ok' ? 'Correcta' : crit.status === 'critico' ? 'Con problemas' : 'Con avisos') : 'Sin comprobar'}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{crit ? `Comprobada ${when(crit.checkedAt)}` : 'La primera comprobación llega en la próxima hora.'}</p>
+          <p className="mt-1 text-lg font-semibold">{crit ? (crit.status === 'ok' ? 'Correcta' : crit.status === 'critico' ? 'Con problemas' : 'Con avisos') : critElsewhere ? 'En su proyecto SEO' : 'Sin comprobar'}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{crit ? `Comprobada ${when(crit.checkedAt)}` : critElsewhere ? 'La vigila el módulo SEO (pestaña Salud del proyecto).' : critRun?.on ? 'Pulsa «Comprobar todo ahora» o espera a la próxima vuelta.' : 'La vigilancia de la web está apagada.'}</p>
         </button>
       </div>
       {data.warnings.length > 0 && (

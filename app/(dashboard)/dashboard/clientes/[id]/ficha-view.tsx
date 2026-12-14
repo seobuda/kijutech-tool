@@ -2,7 +2,7 @@
 
 // Ficha del cliente: cabecera (estado, completitud, «Rellenar con IA») y pestañas. La pestaña activa va en la URL
 // (?tab=) para poder enlazarla y volver con el botón Atrás.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, Brain, Building2, ChevronDown, CircleCheck, CircleDashed, ClipboardList, Compass, FolderKanban, Globe, Layers, LayoutDashboard, LineChart, Map as MapIcon, MessageCircleQuestion, Settings2, Sparkles, Swords, Trash2, Users } from 'lucide-react';
@@ -150,6 +150,13 @@ export function FichaView({ data }: { data: FichaData }) {
   const go = (t: TabKey) => router.replace(`${pathname}${t === 'resumen' ? '' : `?tab=${t}`}`, { scroll: false });
   // Ir a una pestaña y, en Estrategia, a una de sus secciones (?sec=objetivos | director | seguimiento).
   const goTo: Go = (t, sec) => router.replace(`${pathname}?tab=${t}${sec ? `&sec=${sec}` : ''}`, { scroll: false });
+  // Con ?sec= en una pestaña de formulario (Operaciones), se baja directo a esa parte (p. ej. «Servicios»).
+  const secParam = params.get('sec');
+  useEffect(() => {
+    if (!secParam || tab === 'estrategia') return;
+    const t = setTimeout(() => document.getElementById(`sec-${secParam}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
+    return () => clearTimeout(t);
+  }, [secParam, tab]);
   // false = cerrado; 'texto' = «Rellenar con IA»; 'web' = abierto lanzando «Investigar en internet».
   const [showAi, setShowAi] = useState<false | 'texto' | 'web'>(false);
   const [askBaja, setAskBaja] = useState(false);
