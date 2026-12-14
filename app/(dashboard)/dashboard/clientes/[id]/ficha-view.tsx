@@ -5,7 +5,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeft, Brain, Building2, ChevronDown, CircleCheck, CircleDashed, ClipboardList, Compass, FolderKanban, Globe, LayoutDashboard, LineChart, Map as MapIcon, MessageCircleQuestion, Settings2, Sparkles, Swords, Trash2, Users } from 'lucide-react';
+import { ArrowLeft, Brain, Building2, ChevronDown, CircleCheck, CircleDashed, ClipboardList, Compass, FolderKanban, Globe, Layers, LayoutDashboard, LineChart, Map as MapIcon, MessageCircleQuestion, Settings2, Sparkles, Swords, Trash2, Users } from 'lucide-react';
 import { DropdownMenu as DM } from 'radix-ui';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/page';
@@ -24,6 +24,7 @@ import { CompetenciaTab } from './tab-competencia';
 import { ClienteRendimiento } from '../../rendimiento/cliente-rendimiento';
 import { ClienteEstrategia } from '../../estrategia/cliente-estrategia';
 import { EncargosTab, openRequests, SeoTab, type ProjectView, type RequestView } from './tab-trabajo';
+import { PuestaEnMarcha, ServiciosTab, type ClientSetupView, type Go } from './tab-servicios';
 import { PreguntasTab } from './tab-preguntas';
 import type { ClientQuestionsView } from '@/lib/core/questions';
 
@@ -86,16 +87,19 @@ export type FichaData = {
   work: { requests: RequestView[]; projects: ProjectView[] };
   /** Preguntas al cliente (25 nov 2026): las de sus servicios, su envío y sus respuestas. */
   questions: ClientQuestionsView;
+  /** Puesta en marcha (14 dic 2026): cuentas de Ads, seguimiento, objetivos y estrategia del trimestre. */
+  setup: ClientSetupView;
 };
 
 // Fase 4 UX (21 nov 2026): a la vista, lo del día a día (como mucho 5 + «Más»); los datos de la ficha, en «Más».
 // Las claves no cambian, así que los enlaces ?tab= de siempre siguen valiendo.
 const TABS = [
   { key: 'resumen', label: 'Resumen', icon: LayoutDashboard, more: false },
+  // 14 dic 2026: «Servicios» sustituye a «SEO»: qué se le hace y dónde se trabaja cada servicio (también Google Ads).
+  { key: 'servicios', label: 'Servicios', icon: Layers, more: false },
   { key: 'encargos', label: 'Encargos', icon: ClipboardList, more: false },
   { key: 'rendimiento', label: 'Rendimiento', icon: LineChart, more: false },
   { key: 'estrategia', label: 'Estrategia', icon: Compass, more: false },
-  { key: 'seo', label: 'SEO', icon: FolderKanban, more: false },
   // 25 nov 2026: a la vista (no en «Más») para no tener que buscarla; el número = las que hay por preguntar.
   { key: 'preguntas', label: 'Preguntas', icon: MessageCircleQuestion, more: false },
   { key: 'empresa', label: 'Empresa y negocio', icon: Building2, more: true },
@@ -140,9 +144,12 @@ export function FichaView({ data }: { data: FichaData }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const tabParam = params.get('tab');
+  // ?tab=seo (enlaces de antes) lleva a Servicios.
+  const tabParam = params.get('tab') === 'seo' ? 'servicios' : params.get('tab');
   const tab: TabKey = TABS.some((t) => t.key === tabParam) ? (tabParam as TabKey) : 'resumen';
   const go = (t: TabKey) => router.replace(`${pathname}${t === 'resumen' ? '' : `?tab=${t}`}`, { scroll: false });
+  // Ir a una pestaña y, en Estrategia, a una de sus secciones (?sec=objetivos | director | seguimiento).
+  const goTo: Go = (t, sec) => router.replace(`${pathname}?tab=${t}${sec ? `&sec=${sec}` : ''}`, { scroll: false });
   // false = cerrado; 'texto' = «Rellenar con IA»; 'web' = abierto lanzando «Investigar en internet».
   const [showAi, setShowAi] = useState<false | 'texto' | 'web'>(false);
   const [askBaja, setAskBaja] = useState(false);
@@ -156,7 +163,7 @@ export function FichaView({ data }: { data: FichaData }) {
     webs: data.assets.length,
     competencia: data.competitors.length,
     encargos: openRequests(data.work.requests),
-    seo: data.work.projects.length,
+    servicios: data.ops.services.length,
     preguntas: data.questions.questions.filter((q) => q.status === 'pendiente').length
   };
   const moreActive = TABS.find((t) => t.more && t.key === tab);
@@ -335,16 +342,16 @@ export function FichaView({ data }: { data: FichaData }) {
       </div>
 
       <div role="tabpanel" aria-label={TABS.find((t) => t.key === tab)?.label}>
-        {tab === 'resumen' && <Resumen data={data} go={go} />}
+        {tab === 'resumen' && <Resumen data={data} go={go} goTo={goTo} />}
         {tab === 'empresa' && <EmpresaTab client={c} contract={data.contract} />}
         {tab === 'contactos' && <ContactosTab clientId={c.id} contacts={data.contacts} locations={data.locations} isAdmin={data.isAdmin} comms={data.comms} />}
         {tab === 'webs' && <WebsTab clientId={c.id} assets={data.assets} integrations={data.integrations} connections={data.connections} isAdmin={data.isAdmin} />}
         {tab === 'competencia' && <CompetenciaTab clientId={c.id} competitors={data.competitors} />}
         {tab === 'encargos' && <EncargosTab clientId={c.id} requests={data.work.requests} linked={Boolean(data.ops.clickupOptionId)} />}
-        {tab === 'seo' && <SeoTab projects={data.work.projects} clientName={c.name} />}
+        {tab === 'servicios' && <ServiciosTab data={data} go={goTo} seoProjects={<SeoTab projects={data.work.projects} clientName={c.name} />} />}
         {tab === 'preguntas' && <PreguntasTab view={data.questions} isAdmin={data.isAdmin} comms={data.comms} go={go} />}
         {tab === 'rendimiento' && <ClienteRendimiento clientId={c.id} clientName={c.name} />}
-        {tab === 'estrategia' && <ClienteEstrategia clientId={c.id} isAdmin={data.isAdmin} />}
+        {tab === 'estrategia' && <ClienteEstrategia clientId={c.id} isAdmin={data.isAdmin} services={data.ops.services.map((s) => s.key)} initialSection={params.get('sec')} />}
         {tab === 'memoria' && (
           <div className="rounded-xl border bg-card p-4 shadow-xs sm:p-5">
             <ClientMemoria clientId={c.id} />
@@ -366,7 +373,7 @@ export function FichaView({ data }: { data: FichaData }) {
 
 // --- Resumen -------------------------------------------------------------------------------------------------------
 
-function Resumen({ data, go }: { data: FichaData; go: (t: TabKey) => void }) {
+function Resumen({ data, go, goTo }: { data: FichaData; go: (t: TabKey) => void; goTo: Go }) {
   const c = data.client;
   const primary = data.contacts.find((x) => x.isPrimary && x.active) ?? data.contacts.find((x) => x.active);
   const web = data.assets.find((a) => a.kind === 'web' && a.isPrimary) ?? data.assets.find((a) => a.kind === 'web');
@@ -379,6 +386,7 @@ function Resumen({ data, go }: { data: FichaData; go: (t: TabKey) => void }) {
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
       <div className="space-y-4">
+        <PuestaEnMarcha data={data} go={goTo} />
         <WorkStrip data={data} go={go} />
         <div className="grid gap-3 sm:grid-cols-2">
           <Card title="Contacto principal" onEdit={() => go('contactos')}>
@@ -507,7 +515,7 @@ function WorkStrip({ data, go }: { data: FichaData; go: (t: TabKey) => void }) {
         <span className="font-semibold tabular-nums">{open}</span> encargo(s) abierto(s)
         {blocked > 0 && <span className="text-destructive">· {blocked} bloqueado(s) o devuelto(s)</span>}
       </button>
-      <button type="button" onClick={() => go('seo')} className="inline-flex items-center gap-1.5 hover:underline">
+      <button type="button" onClick={() => go('servicios')} className="inline-flex items-center gap-1.5 hover:underline">
         <FolderKanban className="size-4 text-muted-foreground" aria-hidden />
         <span className="font-semibold tabular-nums">{data.work.projects.length}</span> proyecto(s) SEO
       </button>

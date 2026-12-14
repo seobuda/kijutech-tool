@@ -69,3 +69,17 @@
   - falta el reclamo atómico de la fila en `executeDirection`;
   - el expediente del Jefe muestra las horas del proyecto, no las efectivas;
   - las propuestas del estratega caducan al pedir la primera estrategia, no al encender el proceso.
+
+## Anexo: puesta en marcha del cliente (14 dic, tarde; rama feature/puesta-en-marcha-cliente)
+- Enric probó CentrosDym y no encontró el camino. Se construyó todo el plan acordado:
+  - pestaña **Servicios**;
+  - tarjeta **Puesta en marcha** con los pasos que le aplican a cada cliente;
+  - **comprobación con progreso en vivo** al activar el seguimiento, o con «Comprobar todo ahora»;
+  - nombres más claros;
+  - activar un nivel SEO ya no gasta Opus.
+- Diseño, alternativas y auditoría de Fable 5.2 («seguir con cambios», 1 grave): `docs/diseno/DISENO-PUESTA-EN-MARCHA-CLIENTE.md`.
+- Revisión del código por Fable 5.2: 0 graves, 4 medios y 6 menores. Arreglado todo salvo un caso aceptado: una fila de pago que aún no ha corrido conserva su primera fecha aunque se acorte la frecuencia.
+- Sin migración. Detalle en `docs/ESTADO.md` §6.130.
+- Pruebas frágiles:
+  - `tests/ads-compat.test.ts` P1-1 dependía de una sonda que dejaba en cola una prueba anterior; arreglada;
+  - «aislamiento», del mismo archivo, sigue fallando a veces con la batería en paralelo (ya pasaba antes; pendiente).

@@ -255,6 +255,8 @@ describe('ads D2: con el simulador y la base de datos real (cuenta de prueba)', 
     await ageCompat();
     expect(await queueProbeNow(tid, a.id, 'prueba', a.id)).toMatchObject({ ok: false, error: expect.stringMatching(/distinta de la primera/) });
     expect(await queueProbeNow(tid, null, 'prueba', b.id)).toMatchObject({ ok: false, error: expect.stringMatching(/primera cuenta/) });
+    // Una sonda que dejó en cola una prueba anterior haría responder «ya hay una en cola» (prueba frágil, 14 dic).
+    await db.delete(jobs).where(and(eq(jobs.tenantId, tid), eq(jobs.kind, PROBE_JOB)));
     expect(await queueProbeNow(tid, a.id, 'prueba', b.id)).toMatchObject({ ok: true });
     const [job] = (await probeJobs()).filter((j) => j.status === 'pendiente');
     expect(job.payload).toMatchObject({ accountId: a.id, secondAccountId: b.id });
