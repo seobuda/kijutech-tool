@@ -6,7 +6,7 @@
 //  - con la base de datos real (cuenta de prueba propia que se borra al terminar) y el simulador: la sonda al descubrir la
 //    primera cuenta, su rama de error (campo no reconocido del simulador), el cupo, y la fuente «estructura»/«métricas»
 //    sana aunque fallen las consultas aisladas.
-import { quietAdsTenant } from './mocks/ads-quiet';
+import { deferTenantJobs, quietAdsTenant } from './mocks/ads-quiet';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -158,6 +158,7 @@ describe('ads D2: con el simulador y la base de datos real (cuenta de prueba)', 
   it('al descubrir la primera cuenta se encola la sonda (lote 3A): la rama de error guarda el error literal y la variante de respaldo pasa', async () => {
     const before = await usage();
     await discoverAccounts(tid);
+    await deferTenantJobs(tid); // que el trabajador local no descargue en paralelo (tests/mocks/ads-quiet.ts)
     // Ya no corre dentro de «descubrir»: queda un trabajo «ads.sonda» en la cola, y lo ejecuta el trabajador.
     expect((await probeJobs()).filter((j) => j.status === 'pendiente')).toHaveLength(1);
     expect(readCompat((await store.getSettingsRow(tid))?.state)).toBeNull();
@@ -192,6 +193,7 @@ describe('ads D2: con el simulador y la base de datos real (cuenta de prueba)', 
   });
 
   it('aislamiento: si fallan las dos variantes de fechas y el estado de Smart Bidding, estructura y métricas siguen sanas', async () => {
+    await deferTenantJobs(tid);
     const acc = (await store.listAccounts(tid, { trackedOnly: true })).find((a) => a.customerId === '9990000001')!;
     const before = new Map((await db.select().from(adsCampaigns).where(eq(adsCampaigns.accountId, acc.id))).map((c) => [c.nativeId, c.startDate]));
     SIM_UNRECOGNIZED_FIELDS.push('campaign.start_date_time', 'campaign.bidding_strategy_system_status');
