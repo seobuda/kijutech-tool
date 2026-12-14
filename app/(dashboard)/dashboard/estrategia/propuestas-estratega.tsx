@@ -50,7 +50,7 @@ export function PropuestasEstratega({ data, onChange }: { data: ClientStrategy; 
           <p className="mt-1 text-sm text-muted-foreground">
             Revisa objetivos, cifras, señales, el trabajo hecho y su efecto, y propone las tareas con más impacto por hora dentro de las horas del contrato. Cada propuesta lleva su evidencia; nada se crea sin tu aprobación (aquí o por Telegram).
           </p>
-          {!enabled && <p className="mt-2 text-xs text-warning">Su plan no incluye el análisis periódico del estratega; puedes pedirlo a mano o activarlo en «Plan y frecuencias».</p>}
+          {!enabled && <p className="mt-2 text-xs text-warning">Su plan no incluye el análisis periódico del estratega; puedes pedirlo a mano o activarlo en «Seguimiento».</p>}
         </div>
         <div className="flex flex-col items-end gap-1">
           <Button size="sm" onClick={ask} disabled={pending || Boolean(running)}>

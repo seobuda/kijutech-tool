@@ -63,6 +63,10 @@ export type ProcessDef = {
   needs: ProcessKey[];
   /** Fase en la que se construye: los de fases posteriores se ven en el panel como «próximamente» y no se ejecutan. */
   phase: 1 | 2 | 3;
+  /** Qué significa la frecuencia 0 en este proceso (por defecto «Al cerrar cada encargo»). */
+  eventLabel?: string;
+  /** Retirado (sustituido por otro): no se enseña ni en «Próximamente». */
+  retired?: boolean;
 };
 
 export const FREQUENCY_LABEL: Record<number, string> = { 0: 'Al cerrar cada encargo', 1: 'Cada día', 3: 'Cada 3 días', 7: 'Cada semana', 15: 'Cada 15 días', 30: 'Cada mes', 90: 'Cada trimestre' };
@@ -84,10 +88,10 @@ export const PROCESSES: ProcessDef[] = [
   { key: 'competencia', label: 'Competencia', description: 'Quién aparece en Google para las palabras del cliente y qué cambia.', cost: 'dataforseo', frequencies: [15, 30, 90], defaultEvery: 30, needs: ['keywords'], phase: 3 },
   { key: 'visibilidad_ia', label: 'Visibilidad en IA', description: 'Impresiones en AI Overviews y AI Mode (informe de IA de Search Console) y, si se contrata, un proveedor para ChatGPT y Perplexity.', cost: 'gratis', frequencies: [15, 30, 90], defaultEvery: 30, needs: [], phase: 3 },
   { key: 'estratega', label: 'Análisis del estratega (Opus)', description: 'Relaciona el rendimiento con el trabajo hecho y propone tareas con evidencias, horas e impacto esperado, dentro de las horas contratadas.', cost: 'ia', frequencies: [7, 15, 30], defaultEvery: 7, needs: ['detectores', 'objetivos'], phase: 2 },
-  { key: 'alerta_estratega', label: 'Análisis por alerta', description: 'El estratega actúa al momento ante algo grave (objetivo desviado, caída fuerte, web caída). Como mucho 2 al mes por cliente.', cost: 'ia', frequencies: [0], defaultEvery: 0, needs: ['estratega'], phase: 2 },
+  { key: 'alerta_estratega', label: 'Análisis por alerta', description: 'El estratega actúa al momento ante algo grave (objetivo desviado, caída fuerte, web caída). Como mucho 2 al mes por cliente.', cost: 'ia', frequencies: [0], defaultEvery: 0, needs: ['estratega'], phase: 2, eventLabel: 'Ante algo grave' },
   { key: 'informe_mensual', label: 'Informe mensual', description: 'Informe interno y borrador para el cliente (el día 5).', cost: 'ia', frequencies: [30], defaultEvery: 30, needs: ['objetivos'], phase: 3 },
-  { key: 'director', label: 'Director de cuenta (Opus, trimestral)', description: 'Estrategia del trimestre con objetivos, horas por servicio, presupuesto de Ads y lo que no se hace; la aprueba Enric y manda sobre el plan SEO y el de Ads. Encendido, el estratega semanal no corre en este cliente.', cost: 'ia', frequencies: [0], defaultEvery: 0, needs: ['objetivos'], phase: 2 },
-  { key: 'revision_trimestral', label: 'Revisión trimestral de estrategia', description: 'Sustituida por el Director de cuenta (M3). Objetivos y previsión, qué funcionó y plan del trimestre siguiente.', cost: 'ia', frequencies: [90], defaultEvery: 90, needs: ['objetivos'], phase: 3 }
+  { key: 'director', label: 'Director de cuenta (Opus, trimestral)', description: 'Estrategia del trimestre con objetivos, horas por servicio, presupuesto de Ads y lo que no se hace; la aprueba Enric y manda sobre el plan SEO y el de Ads. Encendido, el estratega semanal no corre en este cliente.', cost: 'ia', frequencies: [0], defaultEvery: 0, needs: ['objetivos'], phase: 2, eventLabel: 'A petición' },
+  { key: 'revision_trimestral', label: 'Revisión trimestral de estrategia', description: 'Sustituida por el Director de cuenta (M3). Objetivos y previsión, qué funcionó y plan del trimestre siguiente.', cost: 'ia', frequencies: [90], defaultEvery: 90, needs: ['objetivos'], phase: 3, retired: true }
 ];
 export const PROCESS: Record<ProcessKey, ProcessDef> = Object.fromEntries(PROCESSES.map((p) => [p.key, p])) as Record<ProcessKey, ProcessDef>;
 export const isProcessKey = (k: string): k is ProcessKey => k in PROCESS;

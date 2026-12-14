@@ -59,6 +59,7 @@ import {
   type QP
 } from '@/lib/estrategia/rules';
 import { isPublicUrl } from '@/lib/estrategia/web';
+import { kickoffKeys } from '@/lib/estrategia/kickoff';
 import { addKeywords, clientEffective, getSettings, listKeywords, listObjectives, listPlans, listRuns, listSignals, saveClientOverride, saveEvent, saveObjective, setClientPlan, pauseClient, trackUrl } from '@/lib/estrategia/store';
 import { loadCtx, runCritico, runDetectores, runExtraction, runGuardian, runKeywords, runObjetivos, runUrls, answerUrlQuestion } from '@/lib/estrategia/processes';
 import { _resetSchedulerState, runEstrategia } from '@/lib/estrategia/scheduler';
@@ -409,7 +410,14 @@ describe('estrategia con la base de datos', () => {
     await setClientPlan(tid, clientId, plans.find((p) => p.key === 'seo_estrategico')!.id);
     const runs = await listRuns(tid, clientId);
     expect(runs.map((r) => r.process).sort()).toEqual(['critico', 'detectores', 'estratega', 'gbp', 'guardian', 'keywords', 'objetivos', 'salud', 'urls', 'velocidad']); // ni «por evento» ni fase 3
-    expect(runs.every((r) => r.nextRunAt.getTime() <= Date.now() + 61 * 60_000)).toBe(true); // en la próxima hora
+    // Los gratuitos, en la próxima hora; el estratega (Opus, de pago) a su frecuencia: activar no gasta IA sin un clic.
+    expect(runs.filter((r) => r.process !== 'estratega').every((r) => r.nextRunAt.getTime() <= Date.now() + 61 * 60_000)).toBe(true);
+    expect(runs.find((r) => r.process === 'estratega')!.nextRunAt.getTime()).toBeGreaterThan(Date.now() + 6 * 86_400_000);
+    // El arranque con progreso: solo gratuitos y sin el guardián (avisaría de «sin objetivos» en cada alta).
+    const keys = kickoffKeys((await clientEffective(tid, clientId))!.processes);
+    expect(keys).toContain('critico');
+    expect(keys).not.toContain('estratega');
+    expect(keys).not.toContain('guardian');
     expect(await clientEffective(tid, other)).toBeNull(); // sin plan: nada
   });
 

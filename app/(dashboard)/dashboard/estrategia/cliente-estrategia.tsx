@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Badge, EmptyState, Skeleton } from '@/components/ui/page';
 import { cn } from '@/lib/utils';
 import { DirectorSection } from './director-section';
+import { KickoffProgress } from './kickoff-progress';
 import {
   addKeywordsAction,
   backfillWorkAction,
@@ -29,7 +30,9 @@ import {
   setSignalStatusAction,
   setWorkUrlAction,
   suggestKeywordsAction,
-  updateKeywordAction
+  updateKeywordAction,
+  kickoffStatusAction,
+  startKickoffAction
 } from '@/lib/estrategia/actions';
 import type { ClientStrategy, ObjectiveView, ProcessView } from '@/lib/estrategia/report';
 import { FREQUENCY_LABEL, addDays, fmtDayYear, type Health } from '@/lib/estrategia/rules';
@@ -60,11 +63,22 @@ const COST_LABEL: Record<string, string> = { gratis: 'Gratis', ia_minima: 'IA m�
 
 type Section = 'resumen' | 'director' | 'propuestas' | 'objetivos' | 'palabras' | 'web' | 'trabajo' | 'seguimiento';
 
-export function ClienteEstrategia({ clientId, isAdmin }: { clientId: string; isAdmin: boolean }) {
+export function ClienteEstrategia({ clientId, isAdmin, services = [], initialSection = null }: { clientId: string; isAdmin: boolean; /** Claves de los servicios contratados (Operaciones): para recomendar el nivel de seguimiento. */ services?: string[]; /** Sección con la que se abre (?sec=, desde la puesta en marcha). */ initialSection?: string | null }) {
   const [data, setData] = useState<ClientStrategy | null>(null);
+  // Comprobación en marcha (puesta en marcha): hora de arranque; mientras exista se pinta el progreso en vivo.
+  const [kick, setKick] = useState<string | null>(null);
+  const [kickMsg, setKickMsg] = useState<string | null>(null);
+  useEffect(() => {
+    void kickoffStatusAction(clientId, null).then((r) => {
+      if (r.ok && r.view.running && r.view.startedAt) setKick(r.view.startedAt);
+    });
+  }, [clientId]);
   const [error, setError] = useState<string | null>(null);
   const [loading, start] = useTransition();
-  const [section, setSection] = useState<Section>('resumen');
+  const [section, setSection] = useState<Section>((initialSection as Section | null) ?? 'resumen');
+  useEffect(() => {
+    if (initialSection) setSection(initialSection as Section);
+  }, [initialSection]);
   const reqId = useRef(0);
   const load = useCallback(() => {
     const id = ++reqId.current;
@@ -78,6 +92,7 @@ export function ClienteEstrategia({ clientId, isAdmin }: { clientId: string; isA
     });
   }, [clientId]);
   useEffect(load, [load]);
+  const onKickFinish = useCallback(() => load(), [load]);
 
   const on = useMemo(() => new Set((data?.processes ?? []).filter((p) => p.on).map((p) => p.key)), [data]);
   const pendingCount = data?.strategist.suggestions.filter((s) => s.status === 'pendiente').length ?? 0;
@@ -90,7 +105,7 @@ export function ClienteEstrategia({ clientId, isAdmin }: { clientId: string; isA
       { key: 'palabras', label: 'Palabras clave', icon: KeyRound, show: on.has('keywords') },
       { key: 'web', label: 'Salud de la web', icon: Globe, show: on.has('critico') || on.has('salud') || on.has('velocidad') },
       { key: 'trabajo', label: 'Trabajo e impacto', icon: Wrench, show: on.has('extraccion') || on.has('urls') },
-      { key: 'seguimiento', label: 'Plan y frecuencias', icon: ListChecks, show: true }
+      { key: 'seguimiento', label: 'Seguimiento', icon: ListChecks, show: true }
     ];
     return s.filter((x) => x.show);
   }, [on, data, pendingCount]);
@@ -98,7 +113,18 @@ export function ClienteEstrategia({ clientId, isAdmin }: { clientId: string; isA
   if (error) return <p role="alert" className="text-sm text-destructive">{error}</p>;
   if (!data) return <Skeleton className="h-64 w-full" />;
 
-  if (!data.planId) return <NoPlan data={data} isAdmin={isAdmin} onDone={load} />;
+  if (!data.planId)
+    return (
+      <NoPlan
+        data={data}
+        isAdmin={isAdmin}
+        services={services}
+        onDone={(startedAt) => {
+          if (startedAt) setKick(startedAt);
+          load();
+        }}
+      />
+    );
   const current = sections.some((s) => s.key === section) ? section : 'resumen';
   const plan = data.plans.find((p) => p.id === data.planId);
 
@@ -106,7 +132,10 @@ export function ClienteEstrategia({ clientId, isAdmin }: { clientId: string; isA
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">
-          Plan <b className="text-foreground">{plan?.name}</b>
+          Seguimiento automático: <b className="text-foreground">{plan?.name}</b>
+          <button type="button" className="ml-1 text-xs underline" onClick={() => setSection('seguimiento')}>
+            ver o cambiar
+          </button>
           {data.pausedUntil && data.pausedUntil >= data.today && (
             <Badge tone="warning" className="ml-2">
               En pausa hasta el {fmtDayYear(data.pausedUntil)}
@@ -114,10 +143,32 @@ export function ClienteEstrategia({ clientId, isAdmin }: { clientId: string; isA
           )}
           {!data.hasGsc && <span className="ml-2 text-xs">· Sin Search Console asignado: palabras clave, URLs y detectores no tienen datos.</span>}
         </p>
-        <Button size="sm" variant="ghost" onClick={load} disabled={loading}>
-          <RefreshCw className={cn(loading && 'animate-spin')} aria-hidden /> Actualizar
-        </Button>
+        <div className="flex items-center gap-1">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={Boolean(kick)}
+            onClick={async () => {
+              const r = await startKickoffAction(clientId);
+              if (r.ok) {
+                setKick(r.startedAt);
+                setKickMsg(null);
+              } else setKickMsg(r.error);
+            }}
+          >
+            <Play aria-hidden /> Comprobar todo ahora
+          </Button>
+          <Button size="sm" variant="ghost" onClick={load} disabled={loading}>
+            <RefreshCw className={cn(loading && 'animate-spin')} aria-hidden /> Actualizar
+          </Button>
+        </div>
       </div>
+      {kickMsg && (
+        <p role="alert" className="text-sm text-destructive">
+          {kickMsg}
+        </p>
+      )}
+      {kick && <KickoffProgress clientId={clientId} since={kick} onFinish={onKickFinish} />}
       <nav className="flex gap-1 overflow-x-auto border-b" aria-label="Secciones de la estrategia">
         {sections.map((s) => (
           <button
@@ -160,32 +211,59 @@ function useAct(onDone: () => void) {
 
 // --- Sin plan -------------------------------------------------------------------------------------------------------
 
-function NoPlan({ data, isAdmin, onDone }: { data: ClientStrategy; isAdmin: boolean; onDone: () => void }) {
-  const { pending, run, Msg } = useAct(onDone);
+/** Nivel recomendado según los servicios contratados: con SEO, «SEO local»; con web, mantenimiento o Ads, «Mantenimiento web». */
+function recommendedPlan(services: string[]): string | null {
+  if (services.includes('seo')) return 'seo_local';
+  if (services.some((s) => s === 'web' || s === 'mantenimiento' || s === 'google_ads')) return 'mantenimiento';
+  return null;
+}
+
+function NoPlan({ data, isAdmin, services, onDone }: { data: ClientStrategy; isAdmin: boolean; services: string[]; onDone: (startedAt?: string) => void }) {
+  const [pending, start] = useTransition();
+  const [err, setErr] = useState<string | null>(null);
+  const rec = recommendedPlan(services);
+  const activate = (planId: string) =>
+    start(async () => {
+      const r = await setClientPlanAction(data.clientId, planId);
+      if (r.ok) onDone(r.startedAt);
+      else setErr(r.error);
+    });
   return (
     <div className="space-y-4">
       <EmptyState
         icon={Compass}
-        title="Este cliente no tiene seguimiento activo"
-        description={isAdmin ? 'Elige un plan: decide qué se revisa y cada cuánto (la web, la ficha de Google, palabras clave, objetivos y oportunidades). Luego puedes ajustar cada frecuencia solo para este cliente.' : 'Un administrador puede activarlo eligiendo un plan de seguimiento.'}
+        title="Este cliente aún no tiene seguimiento automático"
+        description={
+          isAdmin
+            ? 'Elige un nivel. Al activarlo se comprueba todo en el momento (gratis, unos minutos) y después se repite solo. Los niveles SEO incluyen el análisis del estratega con IA de pago: el primero llega a su frecuencia, no hoy.'
+            : 'Un administrador puede activarlo eligiendo un nivel de seguimiento.'
+        }
       />
       {isAdmin && (
         <div className="grid gap-3 md:grid-cols-3">
           {data.plans.map((p) => (
-            <div key={p.id} className="flex flex-col rounded-xl border bg-card p-4 shadow-xs">
-              <h3 className="text-sm font-semibold">{p.name}</h3>
+            <div key={p.id} className={cn('flex flex-col rounded-xl border bg-card p-4 shadow-xs', rec === p.key && 'border-brand ring-1 ring-brand/30')}>
+              <h3 className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+                {p.name}
+                {rec === p.key && <Badge tone="brand">Recomendado</Badge>}
+              </h3>
               <p className="mt-1 flex-1 text-sm text-muted-foreground">{p.description}</p>
-              <Button size="sm" className="mt-3 self-start" disabled={pending} onClick={() => run(() => setClientPlanAction(data.clientId, p.id))}>
-                <Play aria-hidden /> Activar con este plan
+              <Button size="sm" variant={rec === p.key ? 'default' : 'outline'} className="mt-3 self-start" disabled={pending} onClick={() => activate(p.id)}>
+                <Play aria-hidden /> Activar y comprobar ahora
               </Button>
             </div>
           ))}
         </div>
       )}
-      <Msg />
+      {err && (
+        <p role="alert" className="text-sm text-destructive">
+          {err}
+        </p>
+      )}
       {isAdmin && (
         <p className="text-xs text-muted-foreground">
-          Los planes y sus frecuencias se editan en <Link href="/dashboard/estrategia?tab=planes" className="underline">Trabajo → Estrategia → Planes</Link>.
+          {rec ? 'Recomendado según sus servicios contratados. ' : 'Sin servicios contratados en la ficha: elige el que encaje. '}
+          Qué incluye cada nivel: <Link href="/dashboard/estrategia?tab=planes" className="underline">Estrategia → Planes</Link>.
         </p>
       )}
     </div>
@@ -586,7 +664,7 @@ function Palabras({ data, onChange }: { data: ClientStrategy; onChange: () => vo
       setText('');
       setPicked(new Set());
       setSugg(null);
-      return { ok: true, message: `${r.added} palabra(s) añadida(s). Se revisan con la frecuencia de su plan (o pulsa «Ejecutar ahora» en Plan y frecuencias).` };
+      return { ok: true, message: `${r.added} palabra(s) añadida(s). Se revisan con la frecuencia de su plan (o pulsa «Ejecutar ahora» en Seguimiento).` };
     });
   const suggest = () =>
     startS(async () => {
@@ -935,7 +1013,7 @@ function Seguimiento({ data, isAdmin, onChange }: { data: ClientStrategy; isAdmi
   const { pending, run, Msg } = useAct(onChange);
   const [pause, setPause] = useState(data.pausedUntil ?? '');
   const runnable = data.processes.filter((p) => p.runnable);
-  const later = data.processes.filter((p) => !p.runnable);
+  const later = data.processes.filter((p) => !p.runnable && !p.retired);
   return (
     <div className="space-y-4">
       <section className="rounded-xl border bg-card p-4 shadow-xs">
@@ -1025,7 +1103,7 @@ function ProcessRow({ p, data, isAdmin, pending, run }: { p: ProcessView; data: 
             <option value="off">Apagado</option>
             {p.frequencies.map((f) => (
               <option key={f} value={String(f)}>
-                {FREQUENCY_LABEL[f] ?? `Cada ${f} días`}
+                {f === 0 ? p.eventLabel : FREQUENCY_LABEL[f] ?? `Cada ${f} días`}
               </option>
             ))}
           </select>
@@ -1048,7 +1126,7 @@ function ProcessRow({ p, data, isAdmin, pending, run }: { p: ProcessView; data: 
         </span>
       </td>
       <td className="max-w-[300px]">
-        {p.status ? <Badge tone={RUN_TONE[p.status] ?? 'neutral'}>{RUN_LABEL[p.status] ?? p.status}</Badge> : <span className="text-xs text-muted-foreground">{p.every === 0 ? 'Por evento' : '—'}</span>}
+        {p.status ? <Badge tone={RUN_TONE[p.status] ?? 'neutral'}>{RUN_LABEL[p.status] ?? p.status}</Badge> : <span className="text-xs text-muted-foreground">{p.every === 0 ? p.eventLabel : '—'}</span>}
         {p.lastRunAt && <span className="ml-1 text-xs text-muted-foreground">{when(p.lastRunAt)}</span>}
         {(p.lastError || p.summary) && <span className="mt-0.5 block text-xs text-muted-foreground">{p.lastError ?? p.summary}</span>}
       </td>

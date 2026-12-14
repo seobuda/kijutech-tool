@@ -27,7 +27,7 @@ import {
   type EstSettingsState
 } from '@/lib/db/schema';
 import { getClient } from '@/lib/core/clients';
-import { DEFAULT_PLANS, cleanConfig, effectiveProcesses, isYmd, jitterMinutes, type EffectiveProcess, type ProcessConfig, type Signal } from '@/lib/estrategia/rules';
+import { DEFAULT_PLANS, PROCESS, cleanConfig, effectiveProcesses, isYmd, jitterMinutes, type EffectiveProcess, type ProcessConfig, type ProcessKey, type Signal } from '@/lib/estrategia/rules';
 
 export class EstError extends Error {
   constructor(public userMessage: string) {
@@ -203,10 +203,12 @@ export async function syncRuns(tenantId: string, clientId: string): Promise<void
   for (const [key, p] of wanted) {
     const cur = existing.find((r) => r.process === key);
     if (!cur) {
-      // Primera vez: en la próxima hora, repartido por cliente y proceso.
+      // Primera vez: en la próxima hora, repartido por cliente y proceso. Los de IA de pago (el estratega con Opus), a su
+      // frecuencia: activar un seguimiento no gasta Opus sin un clic, y así llega con datos ya recogidos (Fable, 14 dic).
+      const paid = PROCESS[key as ProcessKey]?.cost === 'ia';
       await db
         .insert(estProcessRuns)
-        .values({ tenantId, clientId, process: key, nextRunAt: new Date(now + jitterMinutes(`${clientId}:${key}`) * 60_000) })
+        .values({ tenantId, clientId, process: key, nextRunAt: new Date(now + (paid ? p.every * 86_400_000 : 0) + jitterMinutes(`${clientId}:${key}`) * 60_000) })
         .onConflictDoNothing();
     } else if (cur.lastRunAt && !paused && cur.errorCount === 0) {
       // Solo se adelanta si la frecuencia se acortó (la próxima queda más allá de la nueva). Una próxima más cercana

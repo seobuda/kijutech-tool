@@ -41,7 +41,7 @@ import { activateGoalAction, cancelCardAction, cancelGoalAction, createGoalActio
 import { activateMemoryAction, approveSkillAction, createMemoryAction, createSkillAction, editMemoryAction, editSkillAction, lockSkillAction, rejectSkillAction, retireMemoryAction, rollbackMemoryAction, rollbackSkillAction, searchConversationsAction, setSkillStatusAction, versionsAction } from '@/lib/agentes/learning-actions';
 import { deleteAnnotationAction, getClientPerformanceAction, getMonthlyReportAction, resyncClientAction, saveAnnotationAction, savePerfSettingsAction } from '@/lib/rendimiento/actions';
 import { errorBriefAction, requestDiagnosisAction, saveErrorNoteAction, saveErrorSettingsAction, setErrorStatusAction } from '@/app/(dashboard)/dashboard/errores/actions';
-import { getDirectionsAction, prepareDirectionAction } from '@/lib/estrategia/actions';
+import { getDirectionsAction, prepareDirectionAction, startKickoffAction, kickoffStatusAction } from '@/lib/estrategia/actions';
 import { addKeywordsAction, backfillWorkAction, closeObjectiveAction, decideSuggestionAction, requestAnalysisAction, saveStrategistSettingsAction, deleteEventAction, deleteKeywordAction, deleteObjectiveAction, deletePlanAction, deleteTrackedUrlAction, getClientStrategyAction, objectiveBaselineAction, pauseClientAction, runProcessNowAction, saveClientOverrideAction, saveEstSettingsAction, saveEventAction, saveObjectiveAction, savePlanAction, setClientPlanAction, setSignalStatusAction, setWorkUrlAction, suggestKeywordsAction, updateKeywordAction } from '@/lib/estrategia/actions';
 import {
   createClientAction,
@@ -485,6 +485,8 @@ const ACCIONES_EDITOR: [string, () => unknown][] = [
   ['deleteTrackedUrlAction (estrategia: URLs)', () => deleteTrackedUrlAction(ZERO)],
   ['requestAnalysisAction (estrategia: estratega)', () => requestAnalysisAction(ZERO)],
   ['getDirectionsAction (estrategia: Director)', () => getDirectionsAction(ZERO)],
+  ['startKickoffAction (estrategia: comprobar todo ahora)', () => startKickoffAction(ZERO)],
+  ['kickoffStatusAction (estrategia: progreso)', () => kickoffStatusAction(ZERO, null)],
   ['decideSuggestionAction (estrategia: estratega)', () => decideSuggestionAction(ZERO, { kind: 'aplazar' })],
   ['saveCompetitorAction (competencia)', () => saveCompetitorAction(ZERO, { name: 'x' })],
   ['deleteCompetitorAction (competencia)', () => deleteCompetitorAction(ZERO, ZERO)],

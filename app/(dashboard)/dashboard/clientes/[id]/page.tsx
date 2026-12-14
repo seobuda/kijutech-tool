@@ -3,7 +3,8 @@ import { listConnections } from '@/lib/core/connections';
 import { and, desc, eq, inArray, ne, or, sql } from 'drizzle-orm';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { db } from '@/lib/db/drizzle';
-import { opsClientActivity, opsRequests, projects } from '@/lib/db/schema';
+import { adsAccounts, estClientSettings, estDirections, estObjectives, estPlans, opsClientActivity, opsRequests, projects } from '@/lib/db/schema';
+import type { ClientSetupView } from './tab-servicios';
 import { completeness } from '@/lib/core/client-rules';
 import { clientHistory, getClientSheet } from '@/lib/core/clients';
 import { contactsForRouting } from '@/lib/core/comms';
@@ -120,7 +121,8 @@ export default async function FichaClientePage({ params }: { params: Promise<{ i
     isAdmin,
     history: isAdmin ? await clientHistory(user.tenantId, id).catch(() => []) : [],
     work: await clientWork(user.tenantId, id, ops.clickupOptionId, [c.name, ...c.aliases]),
-    questions: await clientQuestionsView(user.tenantId, id)
+    questions: await clientQuestionsView(user.tenantId, id),
+    setup: await clientSetup(user.tenantId, id)
   };
   return (
     <>
@@ -128,6 +130,52 @@ export default async function FichaClientePage({ params }: { params: Promise<{ i
       <FichaView data={data} />
     </>
   );
+}
+
+/**
+ * Puesta en marcha (14 dic 2026): lo que hace falta para la pestaña Servicios y la tarjeta de pasos. Se leen tablas de
+ * varios módulos desde la página (capa app), sin que un módulo importe a otro. Si algo falla, el paso sale como pendiente.
+ */
+async function clientSetup(tenantId: string, clientId: string): Promise<ClientSetupView> {
+  const [ads, tracking, objectives, direction, settings] = await Promise.all([
+    db
+      .select({ id: adsAccounts.id, name: adsAccounts.name, customerId: adsAccounts.customerId })
+      .from(adsAccounts)
+      .where(and(eq(adsAccounts.tenantId, tenantId), eq(adsAccounts.clientId, clientId), eq(adsAccounts.simulated, false), eq(adsAccounts.isTest, false), eq(adsAccounts.tracked, true)))
+      .catch(() => []),
+    db
+      .select({ planName: estPlans.name, pausedUntil: estClientSettings.pausedUntil, overrides: estClientSettings.overrides, processes: estPlans.processes })
+      .from(estClientSettings)
+      .innerJoin(estPlans, eq(estPlans.id, estClientSettings.planId))
+      .where(and(eq(estClientSettings.tenantId, tenantId), eq(estClientSettings.clientId, clientId)))
+      .limit(1)
+      .catch(() => []),
+    db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(estObjectives)
+      .where(and(eq(estObjectives.tenantId, tenantId), eq(estObjectives.clientId, clientId), eq(estObjectives.status, 'activo')))
+      .catch(() => [{ n: 0 }]),
+    db
+      .select({ status: estDirections.status })
+      .from(estDirections)
+      .where(and(eq(estDirections.tenantId, tenantId), eq(estDirections.clientId, clientId), inArray(estDirections.status, ['aprobada', 'propuesta', 'preparando'])))
+      .catch(() => []),
+    Promise.resolve(null)
+  ]);
+  void settings;
+  const t = tracking[0];
+  const today = new Date().toISOString().slice(0, 10);
+  const eff = (k: string) => (t ? ((t.overrides as Record<string, { on: boolean }>)?.[k] ?? (t.processes as Record<string, { on: boolean }>)?.[k]) : undefined);
+  const dir = eff('director');
+  const st = direction.map((d) => d.status);
+  return {
+    adsAccounts: ads.map((a) => ({ id: a.id, name: a.name ?? '', customerId: a.customerId })),
+    tracking: t ? { planName: t.planName, paused: Boolean(t.pausedUntil && t.pausedUntil >= today) } : null,
+    objectives: objectives[0]?.n ?? 0,
+    direction: st.includes('aprobada') ? 'aprobada' : st.includes('propuesta') ? 'propuesta' : st.includes('preparando') ? 'preparando' : null,
+    directorOn: Boolean(dir?.on),
+    objectivesOn: Boolean(eff('objetivos')?.on)
+  };
 }
 
 /**
@@ -155,12 +203,12 @@ async function clientWork(tenantId: string, clientId: string, optionId: string |
       .orderBy(desc(opsRequests.createdAt))
       .limit(150),
     db
-      .select({ id: projects.id, name: projects.name, status: projects.status, createdAt: projects.createdAt, clientId: projects.clientId })
+      .select({ id: projects.id, name: projects.name, status: projects.status, createdAt: projects.createdAt, clientId: projects.clientId, monthlyHours: projects.monthlyHours })
       .from(projects)
       .where(and(eq(projects.tenantId, tenantId), ne(projects.status, 'archived'), or(eq(projects.clientId, clientId), byName(projects.clientName))))
       .orderBy(desc(projects.createdAt))
   ]);
   const requests: RequestView[] = reqs.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }));
-  const projectViews: ProjectView[] = projs.map((p) => ({ id: p.id, name: p.name, status: p.status, createdAt: p.createdAt.toISOString(), linkedById: p.clientId === clientId }));
+  const projectViews: ProjectView[] = projs.map((p) => ({ id: p.id, name: p.name, status: p.status, createdAt: p.createdAt.toISOString(), linkedById: p.clientId === clientId, monthlyHours: p.monthlyHours != null ? Number(p.monthlyHours) : null }));
   return { requests, projects: projectViews };
 }

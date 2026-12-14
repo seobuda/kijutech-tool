@@ -21,6 +21,7 @@ import {
   deleteObjective,
   deletePlan,
   deleteTrackedUrl,
+  getClientSettings,
   getWorkFact,
   listRuns,
   pauseClient,
@@ -43,6 +44,7 @@ import { runProcess } from '@/lib/estrategia/scheduler';
 import { isProcessKey, isRunnable } from '@/lib/estrategia/rules';
 import { StrategistError, decideSuggestion, queueAnalysis, runPendingAnalyses, saveStrategistSettings, type Decision } from '@/lib/estrategia/strategist';
 import { REJECT_REASONS } from '@/lib/estrategia/strategist-rules';
+import { kickoffStatus, startKickoff, type KickoffView } from '@/lib/estrategia/kickoff';
 import { directorOn, listDirections, queueDirection, runPendingDirections } from '@/lib/estrategia/director';
 import { cleanDirection, pickCurrent, type DirectionView } from '@/lib/estrategia/director-rules';
 
@@ -64,11 +66,18 @@ export async function getClientStrategyAction(clientId: string): Promise<Ok<{ da
 
 // --- Plan y frecuencias del cliente (admin) -------------------------------------------------------------------------
 
-export async function setClientPlanAction(clientId: string, planId: string | null): Promise<Ok> {
+export async function setClientPlanAction(clientId: string, planId: string | null): Promise<Ok<{ startedAt?: string }>> {
   try {
     const user = await requirePermission('admin');
+    const had = await getClientSettings(user.tenantId, id(clientId));
     await setClientPlan(user.tenantId, id(clientId), planId ? id(planId) : null);
     revalidatePath('/dashboard/estrategia');
+    // Puesta en marcha: al activar el seguimiento por primera vez, las comprobaciones gratuitas empiezan YA.
+    if (planId && !had) {
+      wireApp();
+      const k = await startKickoff(user.tenantId, id(clientId));
+      if (k.ok) return { ok: true, startedAt: k.startedAt };
+    }
     return { ok: true };
   } catch (e) {
     return fail(e, 'No se pudo cambiar el plan');
@@ -386,5 +395,30 @@ export async function prepareDirectionAction(clientId: string, reason: string | 
     return r.ok ? { ok: true, message: r.message } : { ok: false, error: r.message };
   } catch (e) {
     return fail(e, 'No se pudo pedir la estrategia');
+  }
+}
+
+// --- Puesta en marcha: comprobar todo ahora con progreso (14 dic 2026) -----------------------------------------------
+
+/** «Comprobar todo ahora»: ejecuta ya las comprobaciones gratuitas del cliente, una detrás de otra. Como «Ejecutar ahora»: «edit». */
+export async function startKickoffAction(clientId: string): Promise<Ok<{ startedAt: string }>> {
+  try {
+    const user = await requirePermission('edit');
+    wireApp();
+    const r = await startKickoff(user.tenantId, id(clientId));
+    return r.ok ? { ok: true, startedAt: r.startedAt } : { ok: false, error: r.message };
+  } catch (e) {
+    return fail(e, 'No se pudo empezar la comprobación');
+  }
+}
+
+/** Cómo va la comprobación en marcha (lo pinta la pantalla cada pocos segundos). */
+export async function kickoffStatusAction(clientId: string, since: string | null): Promise<Ok<{ view: KickoffView }>> {
+  try {
+    const user = await requirePermission('edit');
+    const view = await kickoffStatus(user.tenantId, id(clientId), typeof since === 'string' ? since.slice(0, 40) : null);
+    return { ok: true, view };
+  } catch (e) {
+    return fail(e, 'No se pudo leer el progreso');
   }
 }

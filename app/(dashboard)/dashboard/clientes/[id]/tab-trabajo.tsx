@@ -17,7 +17,7 @@ export type RequestView = {
   url: string | null;
   createdAt: string;
 };
-export type ProjectView = { id: string; name: string; status: string; createdAt: string; linkedById: boolean };
+export type ProjectView = { id: string; name: string; status: string; createdAt: string; linkedById: boolean; monthlyHours?: number | null };
 
 type Tone = 'neutral' | 'brand' | 'success' | 'warning' | 'danger' | 'info';
 const WORK: Record<string, { label: string; tone: Tone }> = {

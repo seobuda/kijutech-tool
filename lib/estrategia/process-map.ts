@@ -11,7 +11,7 @@ export const ESTRATEGIA_PROCESS_MAP: ProcessStep[] = [
     description: 'Catálogo de procesos (vigilancia crítica, salud técnica, velocidad, palabras clave, ficha de Google, URLs trabajadas, detectores, objetivos, guardián, extracción de encargos…) con su frecuencia editable. Los planes (Mantenimiento web, SEO local, SEO estratégico y los que se creen) dicen qué procesos y cada cuánto. Cada cliente elige un plan en su ficha y puede ajustar cualquier proceso solo para él, o pausarse.',
     status: 'built',
     file: 'lib/estrategia/rules.ts',
-    when: 'Al editar los planes (Trabajo → Estrategia → Planes) o el plan de un cliente (ficha → Estrategia → Plan y frecuencias).',
+    when: 'Al editar los planes (Trabajo → Estrategia → Planes) o el plan de un cliente (ficha → Estrategia → Seguimiento).',
     ai: 'Nada.',
     code: 'Sin plan no se hace nada con el cliente. Configuración efectiva = la del plan + los ajustes propios del cliente. Los procesos declaran dependencias y el panel avisa si falta alguna. Solo los administradores cambian planes y frecuencias (cambian el coste).',
     tables: ['est_plans', 'est_client_settings', 'est_settings']
@@ -138,6 +138,17 @@ export const ESTRATEGIA_PROCESS_MAP: ProcessStep[] = [
     code: 'Valida cada propuesta: evidencia que esté de verdad en el expediente (si no, fuera), sin repetir encargos abiertos, trabajo hecho ni propuestas anteriores; horas = mediana del equipo para ese tipo de trabajo si hay al menos 3 casos; prioridad ICE (impacto × confianza / horas) y recorte a las horas que quedan del mes. Tope de gasto de IA del módulo. Decidir: edición; quien lleva las operaciones decide por Telegram. Una propuesta se reclama antes de crear el encargo (nunca dos). Caducan si no se deciden; «Más adelante» vuelve a poder proponerse pasado el plazo. Ajustes en Trabajo → Estrategia → Ajustes → Estratega (propuestas por análisis, alertas al mes, caducidad y «Más adelante»). Nunca cambia nada en la web del cliente.',
     tables: ['est_analyses', 'est_suggestions', 'est_settings'],
     prompts: ['est_strategist']
+  },
+  {
+    id: 'est-arranque',
+    lane: 'Vigilar',
+    name: 'Puesta en marcha: comprobar todo ahora',
+    description: 'Al activar el seguimiento de un cliente (o con «Comprobar todo ahora») se ejecutan YA sus comprobaciones gratuitas, una detrás de otra, y la pantalla enseña el progreso real en vivo (hecho, en marcha, en cola, error). La ficha tiene además la pestaña Servicios y la tarjeta «Puesta en marcha» con los pasos que faltan.',
+    status: 'built',
+    file: 'lib/estrategia/kickoff.ts',
+    when: 'Al activar el seguimiento por primera vez (ficha → Estrategia) o a mano; como mucho uno cada 10 minutos por cliente; nunca en pausa.',
+    code: 'Solo procesos gratuitos, ya construidos y periódicos; sin el guardián (avisaría en cada alta). Cada fila se reclama en la base antes de ejecutarla (se aplaza su próxima hora), así el planificador no la repite. El progreso sale de last_run_at frente a la hora de arranque. Activar un nivel SEO no gasta Opus: la primera ejecución del estratega llega a su frecuencia.',
+    tables: ['est_process_runs']
   },
   {
     id: 'est-director',

@@ -43,7 +43,7 @@ import type { AnalysisView, SuggestionView } from '@/lib/estrategia/strategist';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-export type ProcessView = EffectiveProcess & { label: string; description: string; cost: string; frequencies: number[]; phase: number; frequencyLabel: string; lastRunAt: string | null; nextRunAt: string | null; status: string | null; summary: string | null; lastError: string | null };
+export type ProcessView = EffectiveProcess & { label: string; description: string; cost: string; frequencies: number[]; phase: number; frequencyLabel: string; eventLabel: string; retired: boolean; lastRunAt: string | null; nextRunAt: string | null; status: string | null; summary: string | null; lastError: string | null };
 export type ObjectiveView = {
   id: string;
   title: string;
@@ -77,7 +77,7 @@ export type WorkView = { taskId: string; title: string; category: string; catego
 export type ClientStrategy = {
   clientId: string;
   clientName: string;
-  plans: { id: string; name: string; description: string }[];
+  plans: { id: string; key: string; name: string; description: string }[];
   planId: string | null;
   pausedUntil: string | null;
   processes: ProcessView[];
@@ -111,7 +111,7 @@ export async function clientStrategy(tenantId: string, clientId: string): Promis
   const base: ClientStrategy = {
     clientId,
     clientName: client.name,
-    plans: plans.map((p) => ({ id: p.id, name: p.name, description: p.description })),
+    plans: plans.map((p) => ({ id: p.id, key: p.key, name: p.name, description: p.description })),
     planId: eff?.plan.id ?? null,
     pausedUntil: eff?.settings.pausedUntil ?? null,
     processes: [],
@@ -134,7 +134,7 @@ export async function clientStrategy(tenantId: string, clientId: string): Promis
   base.processes = eff.processes.map((p) => {
     const d = PROCESS[p.key];
     const r = runs.find((x) => x.process === p.key);
-    return { ...p, label: d.label, description: d.description, cost: d.cost, frequencies: d.frequencies, phase: d.phase, frequencyLabel: frequencyLabel(p.every), lastRunAt: r?.lastRunAt?.toISOString() ?? null, nextRunAt: r?.nextRunAt.toISOString() ?? null, status: r?.status ?? null, summary: r?.summary ?? null, lastError: r?.lastError ?? null };
+    return { ...p, label: d.label, description: d.description, cost: d.cost, frequencies: d.frequencies, phase: d.phase, frequencyLabel: p.every === 0 && d.eventLabel ? d.eventLabel : frequencyLabel(p.every), eventLabel: d.eventLabel ?? 'Al cerrar cada encargo', retired: Boolean(d.retired), lastRunAt: r?.lastRunAt?.toISOString() ?? null, nextRunAt: r?.nextRunAt.toISOString() ?? null, status: r?.status ?? null, summary: r?.summary ?? null, lastError: r?.lastError ?? null };
   });
   base.warnings = dependencyWarnings(eff.processes.filter((p) => p.runnable));
   const ctx = await loadCtx(tenantId, clientId);

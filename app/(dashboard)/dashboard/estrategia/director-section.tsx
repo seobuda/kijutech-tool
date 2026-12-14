@@ -63,7 +63,7 @@ export function DirectorSection({ clientId, isAdmin }: { clientId: string; isAdm
   return (
     <div className="space-y-4">
       {!main ? (
-        <EmptyState icon={Compass} title="Sin estrategia del trimestre" description={on ? 'Pídela y llegará a Enric para aprobarla.' : 'Enciende el proceso «Director de cuenta» en Plan y frecuencias.'} />
+        <EmptyState icon={Compass} title="Sin estrategia del trimestre" description={on ? 'Pídela y llegará a Enric para aprobarla.' : 'Enciende el proceso «Director de cuenta» en la sección Seguimiento.'} />
       ) : (
         (shown.length ? shown : [main]).map((d) => <Direction key={d.id} d={d} />)
       )}
