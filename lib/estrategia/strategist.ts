@@ -426,7 +426,14 @@ export async function executeAnalysis(a: EstAnalysis, now = new Date()): Promise
         { role: 'user', content: fill(prompt.user_prompt_template) }
       ]
     });
-    const out = cleanStrategistOutput(extractJsonFromLLMResponse(res.content), cfg.maxSuggestions);
+    let parsed: unknown;
+    try {
+      parsed = extractJsonFromLLMResponse(res.content);
+    } catch {
+      // Con el id de la llamada (ai_jobs) y el principio y el final del texto, para poder diagnosticarlo (14 dic 2026).
+      throw new Error(`La respuesta de la IA no es JSON válido (llamada ${res.jobId ?? '¿?'}; empieza «${res.content.slice(0, 160).replace(/\s+/g, ' ')}» y acaba «${res.content.slice(-160).replace(/\s+/g, ' ')}»)`);
+    }
+    const out = cleanStrategistOutput(parsed, cfg.maxSuggestions);
 
     // Validación en el código: evidencia del expediente, sin duplicados, tipo de trabajo conocido, horas y prioridad.
     const discarded: { title: string; reason: string }[] = [];

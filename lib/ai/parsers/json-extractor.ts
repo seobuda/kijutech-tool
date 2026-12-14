@@ -40,6 +40,45 @@ export function extractJsonFromLLMResponse(text: string): unknown {
     }
   }
 
-  // 4. Ninguna estrategia funcionó.
+  // 4. Reparación prudente (14 dic 2026: el estratega falló por un JSON casi bueno): sobre el trozo entre llaves (o el
+  // bloque ```), quitar comas finales y escapar saltos de línea y tabuladores reales dentro de las cadenas. No inventa
+  // contenido: si aun así no parsea, falla igual.
+  const candidate = fenceMatch ? fenceMatch[1] : firstBrace !== -1 && lastBrace > firstBrace ? trimmed.slice(firstBrace, lastBrace + 1) : null;
+  if (candidate) {
+    try {
+      return JSON.parse(repairJson(candidate));
+    } catch {
+      // sigue
+    }
+  }
+
+  // 5. Ninguna estrategia funcionó.
   throw new Error('La respuesta de la IA no es JSON válido');
+}
+
+/** Repara lo típico de un JSON escrito por un modelo: comas finales y saltos de línea crudos dentro de cadenas. */
+export function repairJson(src: string): string {
+  let out = '';
+  let inStr = false;
+  let esc = false;
+  for (const ch of src) {
+    if (inStr) {
+      if (esc) esc = false;
+      else if (ch === '\\') esc = true;
+      else if (ch === '"') inStr = false;
+      else if (ch === '\n') {
+        out += '\\n';
+        continue;
+      } else if (ch === '\r') continue;
+      else if (ch === '\t') {
+        out += '\\t';
+        continue;
+      }
+      out += ch;
+      continue;
+    }
+    if (ch === '"') inStr = true;
+    out += ch;
+  }
+  return out.replace(/,(\s*[}\]])/g, '$1');
 }
