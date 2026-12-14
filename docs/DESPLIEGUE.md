@@ -16,7 +16,27 @@ Backups de DigitalOcean activados (semanales). Sin secretos en este documento.
 contenedor de un solo uso ANTES de sustituir la app (desde el 17 nov: si la migración falla, la app anterior sigue en marcha). Exige que
 `main` local coincida con `origin/main`.
 
-**Protocolo de despliegue autónomo (19 nov, aprobado por Enric).** Claude despliega solo, con estas garantías:
+**Protocolo de publicación por riesgo, fase 0.** Antes de publicar comprueba [Dirección](DIRECCION.md) y el estado del encargo. Los permisos locales del ejecutable no sustituyen esa decisión.
+
+- El control local necesita Git y Python 3.10+ del equipo de desarrollo. No instala dependencias en la aplicación. La primera columna del marcador DEPLOYED del servidor identifica la versión de origen. Debe resolver de forma inequívoca en Git. La versión de destino es el SHA completo de main tras la fusión. No uses como origen un commit intermedio elegido para reducir el alcance.
+- Consulta previa sin conexión al servidor desde PowerShell. Sustituye la base por la realmente observada y añade `--migracion` en todos los pasos si corresponde. Si el nivel por efecto supera el mínimo de la herramienta, declara el más alto con `--riesgo alto` o `--riesgo medio`.
+
+```powershell
+$base = 'SHA_VERIFICADO_DEL_SERVIDOR'
+$candidato = git rev-parse main
+python -I -X utf8 scripts/brain.py control $base $candidato
+```
+
+La salida 2 indica control pendiente o un error de lectura. El comando de control no registra nada. Usa los siguientes pasos solo con evidencia real.
+
+1. Codex comprueba criterios y pruebas. Si falta algo, registra `python -I -X utf8 scripts/brain.py registrar $base $candidato corregir --evidencia "ID y referencia del fallo"`. Existe además el evento `revisado` para una inspección sin aceptación. Ambos anulan la aceptación anterior del mismo alcance. Un bloqueo de calidad del mismo rango impide publicar.
+2. Solo tras validar, Codex registra `python -I -X utf8 scripts/brain.py registrar $base $candidato validado --evidencia "ID y referencia a pruebas y dictamen"`. Cuando cambia el SHA, revisa la diferencia frente a la versión que se probó. Repite pruebas si afecta al resultado. Nunca traslades una aprobación a otra versión automáticamente.
+3. En alto riesgo, solo Enric, tras ver versión, motivos y efectos, puede registrar `python -I -X utf8 scripts/brain.py registrar $base $candidato autorizado --confirmo $candidato --evidencia "ID y decisión concreta"`. Es una declaración local, no una firma criptográfica ni un permiso permanente. Ningún agente debe autorizarse. Si cambia un límite o el riesgo, vuelve a evaluar el alcance.
+4. Antes de publicar se comprueba la misma pareja de versiones y el modo de migración. La existencia de una marca de pruebas de Docker no elude el control. El paquete se crea con el hash fijado. El procedimiento conserva el mecanismo de reversión. No uses el método manual para saltarte el control.
+5. El script registra `desplegado` tras comprobar el marcador. Si falta el registro o hay una reversión, reconciliar con la versión real y aportar evidencia antes de actualizarlo manualmente. Ante un uso real observado, añade `en-uso`. Solo estos hitos permiten afirmar los resultados respectivos. Una reversión requiere reconfirmar la versión activa.
+
+El historial de revisión es una ayuda operativa local en el directorio Git común (`brain-fase0`), compartida por worktrees de esa copia. No se envía al servidor. Quien tenga escritura local puede modificarlo. No sustituye una protección independiente en el remoto. No copies credenciales, correos ni comentarios privados en evidencias. La publicación exige también:
+
 - **`deploy.sh` se niega si:**
   - no estás en `main` o hay cambios sin commit;
   - las pruebas (Vitest) o la comprobación del Mapa Visual fallan sobre el commit exacto que se sube. Se pasan en una copia temporal dentro del contenedor local `kijutech_app`, que tiene que estar en marcha;

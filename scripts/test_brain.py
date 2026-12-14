@@ -1,0 +1,253 @@
+"""Pruebas administrativas aisladas. Sin red, Claude, despliegues ni datos del equipo."""
+from contextlib import redirect_stdout
+import importlib.util
+import io
+import json
+from pathlib import Path
+import subprocess as sp
+import sys
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+HERE = Path(__file__).resolve().parent
+
+
+def module(name):
+    spec = importlib.util.spec_from_file_location(name, HERE / (name + ".py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+brain = module("brain")
+worker = module("encargo-claude")
+
+
+class Fixture(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        for mod in (brain,worker):
+            p = patch.object(mod,"ROOT",self.root)
+            p.start()
+            self.addCleanup(p.stop)
+        self.git("init","-b","main")
+        self.base = self.commit("README.md")
+        self.target = self.commit("lib/ejemplo.ts")
+
+    def git(self,*args):
+        return sp.check_output(["git","-C",str(self.root),"-c","user.name=Prueba F0",
+                                "-c","user.email=prueba@example.invalid","-c","commit.gpgsign=false",
+                                "-c","core.autocrlf=false",*args],stderr=sp.PIPE, encoding="utf-8").strip()
+
+    def commit(self,name):
+        f = self.root/name
+        f.parent.mkdir(exist_ok=True,parents=True)
+        f.write_text(name+"\n",encoding="utf-8")
+        self.git("add","--",name)
+        self.git("commit","-qm","Entrega simulada")
+        return self.git("rev-parse","HEAD")
+
+    def check(self,event=None,a=None,b=None,migrate=False,level="bajo",confirm=None):
+        opts=SimpleNamespace(base=a or self.base, objetivo=b or self.target,
+                             migracion=migrate,riesgo=level,cmd="registrar" if event else "control",
+                             evento=event,confirmo=confirm,evidencia="Caso ficticio")
+        with redirect_stdout(io.StringIO()):
+            return brain.control(opts)
+
+    def test_integration_already_merged(self):
+        self.git("switch","-c","feature")
+        self.commit("app/pantalla.ts")
+        self.git("switch","main")
+        self.git("merge","--no-ff","feature","-m","Simulación")
+        self.git("switch","feature")
+        self.assertEqual(self.git("diff","--name-only","main...HEAD"),"")
+        self.assertEqual(brain.paths(self.target,brain.sha("main")),["app/pantalla.ts"])
+        (self.root/"nuevo.md").write_text("sin seguimiento",encoding="utf-8")
+        with redirect_stdout(io.StringIO()) as out:
+            brain.status(SimpleNamespace(desde=self.target))
+        self.assertIn("Integraciones en main: 1",out.getvalue())
+        self.assertIn("nuevo.md",out.getvalue())
+
+    def test_medium_and_rejection(self):
+        self.assertEqual(self.check(),2)
+        self.check("validado")
+        self.assertEqual(self.check(),0)
+        self.check("corregir")
+        self.assertEqual(self.check(),2)
+
+    def test_manual_high_requires_separate_enric(self):
+        self.check("validado",level="alto")
+        self.assertEqual(self.check(),2)
+        with self.assertRaises(ValueError):
+            self.check("autorizado",confirm=self.base)
+        self.check("autorizado",confirm=self.target)
+        self.assertEqual(self.check(),0)
+        self.check("corregir")
+        self.check("validado")
+        self.assertEqual(self.check(),2)
+
+    def test_sensitive_change_cannot_be_downgraded(self):
+        t = self.commit("scripts/deploy.sh")
+        self.assertEqual(self.check(b=t),2)
+        with self.assertRaises(ValueError):
+            self.check("autorizado",b=t,confirm=t)
+        self.check("validado",b=t)
+        self.assertEqual(self.check(b=t),2)
+        self.check("autorizado",b=t,confirm=t)
+        self.assertEqual(self.check(b=t),0)
+
+    def test_change_in_sha_or_base_requires_new_evidence(self):
+        self.check("validado")
+        t = self.commit("docs/demo.md")
+        self.assertEqual(self.check(b=t),2)
+        self.assertEqual(self.check(a=self.target,b=t),0)
+        self.check("corregir",a=self.target,b=t)
+        self.assertEqual(self.check(a=self.target,b=t),2)
+
+    def test_migration_separate(self):
+        self.check("validado")
+        self.assertEqual(self.check(migrate=True),2)
+        self.check("validado",migrate=True)
+        self.assertEqual(self.check(migrate=True),2)
+        self.check("autorizado",migrate=True,confirm=self.target)
+        self.assertEqual(self.check(migrate=True),0)
+
+    def test_fail_closed_missing_head_divergent_empty(self):
+        self.assertEqual(self.check(b=self.base),2)
+        for ref in ["main","HEAD","-h","00abca","bad-hash"]:
+            with self.assertRaises(ValueError):
+                self.check(b=ref)
+        with self.assertRaises(ValueError):
+            self.check(a=self.target,b=self.base)
+        self.assertFalse(brain.registry().exists())
+
+    def test_record_use_after_deployment(self):
+        with self.assertRaises(ValueError):
+            self.check("en-uso")
+        self.check("desplegado")
+        self.check("en-uso")
+        self.assertEqual(self.check(),2)
+        self.assertEqual([x["evento"] for x in brain.history()],["desplegado","en-uso"])
+
+    def test_shared_local_record(self):
+        self.check("validado")
+        wt=self.root/"otra-copia"
+        self.git("worktree","add","--detach",str(wt),self.target)
+        original = brain.registry().resolve()
+        with patch.object(brain,"ROOT",wt):
+            self.assertEqual(original,brain.registry().resolve())
+            self.assertEqual(self.check(),0)
+
+    def test_corrupt_record_fails(self):
+        self.check("validado")
+        next(brain.registry().glob("*.json")).write_text("{",encoding="utf-8")
+        with self.assertRaises(ValueError):
+            self.check()
+
+    def test_claude_preview(self):
+        text = "Comprobar el último salto de versión en el historial sin hacer modificaciones."
+        args=["consulta","F0","--sha",self.target,"--texto",text]
+        with patch.object(sys,"argv",["test",*args]),redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(worker.main(),0)
+        self.assertIn("sin guardar ni enviar",out.getvalue())
+        self.assertFalse(worker.inbox().is_dir())
+        for mode,sha in [("desarrollo",self.target),("correccion",self.target),("consulta",self.base)]:
+            with self.assertRaises(ValueError):
+                worker.build(mode,"F0",text,sha)
+        self.git("switch","-c","fix/uno")
+        self.assertIn("regresión",worker.build("correccion","F0",text,self.target))
+        (self.root/"otro.md").write_text("pendiente",encoding="utf-8")
+        with self.assertRaises(ValueError):
+            worker.build("desarrollo","F0",text,self.target)
+
+    def test_local_handoff_and_rework(self):
+        self.git("switch","-c","feature/prueba")
+        opt=SimpleNamespace(cmd="desarrollo",id="F0",intento=1,guardar=True,sha=self.target,
+                            texto="Aislar el caso y comprobar que el resultado coincide con el criterio.")
+        with redirect_stdout(io.StringIO()) as out:
+            worker.run(opt)
+            with self.assertRaises(ValueError):
+                worker.run(opt)
+            opt.intento=2
+            with self.assertRaises(ValueError):
+                worker.run(opt)
+            opt.intento=1
+            opt.cmd="respuesta"
+            opt.sha=self.commit("app/prueba.ts")
+            worker.run(opt)
+            opt.cmd="leer"
+            worker.run(opt)
+            opt.cmd="correccion"
+            opt.intento=2
+            worker.run(opt)
+            worker.run(SimpleNamespace(cmd="listar"))
+        self.assertIn("sin valor de aprobación",out.getvalue())
+        self.assertIn("F0 2",out.getvalue())
+        self.assertEqual(brain.history(),[])
+
+    def test_local_handoff_rejects_other_branch(self):
+        opt=SimpleNamespace(cmd="consulta",id="F0",intento=1,guardar=True,sha=self.target,
+                            texto="Comprueba si hay ramas divergentes antes de registrar la entrega.")
+        with redirect_stdout(io.StringIO()):
+            worker.run(opt)
+        self.git("switch","-c","feature/distinta")
+        opt.cmd="respuesta"
+        with self.assertRaises(ValueError):
+            worker.run(opt)
+        for key in ["../prueba", "a/b", ""]:
+            with self.assertRaises(ValueError):
+                worker.valid_key(key)
+
+    def test_deploy_contract(self):
+        s=(HERE/"deploy.sh").read_text(encoding="utf-8")
+        self.assertIn("scripts/brain.py control",s)
+        self.assertIn('BRAIN_OPTS+=(--migracion)',s)
+        self.assertEqual(s.count("\ncheck_review\n"),2)
+        self.assertLess(s.index("\ncheck_review\n"),s.index('MARK='))
+        self.assertLess(s.rindex("\ncheck_review\n"),s.index("scp -i"))
+        self.assertIn('git archive "$MAIN_SHA"',s)
+        self.assertIn('kijutech.tgz" "$MAIN_SHA"',s)
+        self.assertNotIn("git archive main",s)
+        self.assertIn('scripts/rollback.sh',s)
+        self.assertIn('registrar "$BASE_SHA" "$MAIN_SHA" desplegado',s)
+        self.assertLess(s.rindex('scripts/run-scenarios.sh'),s.rindex('registrar "$BASE_SHA"'))
+        self.assertLess(s.rindex('registrar "$BASE_SHA"'),s.rindex("notify_sistema ok"))
+
+    def test_daily_silent_and_delivery_even_after_merge(self):
+        test = SimpleNamespace(desde=self.target,periodo="diaria")
+        with redirect_stdout(io.StringIO()) as out:
+            brain.status(test)
+        self.assertEqual(out.getvalue(),"")
+        test.desde=self.base
+        test.periodo="entrega"
+        with redirect_stdout(io.StringIO()) as out:
+            brain.status(test)
+        self.assertIn("Riesgo mínimo de integraciones: medio",out.getvalue())
+
+    def test_reports_distinguish_release_from_usage(self):
+        self.check("desplegado")
+        with redirect_stdout(io.StringIO()) as out:
+            brain.status(SimpleNamespace(periodo="semanal"))
+        self.assertIn(self.target[:10],out.getvalue())
+        self.check("en-uso")
+        with redirect_stdout(io.StringIO()) as out:
+            brain.status(SimpleNamespace(periodo="mensual"))
+        self.assertIn("ninguna identificada",out.getvalue())
+        self.assertIn("línea base",out.getvalue())
+
+    def test_malformed_evidence_is_not_validation(self):
+        self.check("validado")
+        path=next(brain.registry().glob("*.json"))
+        row=json.loads(path.read_text(encoding="utf-8"))
+        del row["evidencia"]
+        path.write_text(json.dumps(row),encoding="utf-8")
+        with self.assertRaises(ValueError):
+            self.check()
+
+
+if __name__=="__main__":
+    unittest.main(verbosity=2)
