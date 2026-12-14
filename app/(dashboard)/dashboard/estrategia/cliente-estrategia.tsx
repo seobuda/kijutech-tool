@@ -1,4 +1,5 @@
 'use client';
+import { isSeoCovered } from '@/lib/estrategia/seo-covered';
 
 // Pestaña «Estrategia» de la ficha del cliente (módulo Estrategia, fase 1, 15 nov 2026; propuestas del estratega en la
 // fase 2, 16 nov): plan de seguimiento y la
@@ -290,7 +291,7 @@ function Resumen({ data, go, onChange }: { data: ClientStrategy; go: (s: Section
   const crit = data.health.critico;
   // Sin comprobación propia: si la hace el proyecto SEO, decirlo (no «llega en la próxima hora»; recorrido del 14 dic).
   const critRun = data.processes.find((p) => p.key === 'critico');
-  const critElsewhere = !crit && critRun?.status === 'omitido' && /módulo SEO/.test(critRun.summary ?? '');
+  const critElsewhere = !crit && isSeoCovered(critRun?.status, critRun?.summary);
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-3">

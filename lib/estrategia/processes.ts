@@ -1,4 +1,5 @@
 import 'server-only';
+import { SEO_COVERED } from './seo-covered';
 
 // Módulo Estrategia: los procesos que se ejecutan por cliente según su plan (los elige scheduler.ts). Cada uno guarda su
 // resultado (salud, señales, objetivos, palabras, URLs) y devuelve un resumen para la agenda. Sin IA salvo la
@@ -112,7 +113,6 @@ export async function seoCoverage(tenantId: string, clientId: string): Promise<S
   return new Set(Object.entries(SEO_COVER).filter(([proc, seo]) => active.has(seo) && (proc !== 'velocidad' || hasSpeedKey)).map(([proc]) => proc));
 }
 
-const SEO_COVERED = 'Lo vigila el módulo SEO en el proyecto del cliente (pestaña Salud).';
 
 /** Lo que necesita cualquier proceso de un cliente: su propiedad de Search Console, su web y su configuración. */
 export async function loadCtx(tenantId: string, clientId: string, now = new Date()): Promise<Ctx | null> {

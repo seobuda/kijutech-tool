@@ -154,8 +154,19 @@ export function FichaView({ data }: { data: FichaData }) {
   const secParam = params.get('sec');
   useEffect(() => {
     if (!secParam || tab === 'estrategia') return;
-    const t = setTimeout(() => document.getElementById(`sec-${secParam}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
-    return () => clearTimeout(t);
+    let off: ReturnType<typeof setTimeout> | undefined;
+    const t = setTimeout(() => {
+      const el = document.getElementById(`sec-${secParam}`);
+      if (!el) return;
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      // Un momento resaltada, para que se vea dónde hay que mirar.
+      el.classList.add('bg-brand/5', 'ring-2', 'ring-brand/40', 'rounded-lg');
+      off = setTimeout(() => el.classList.remove('bg-brand/5', 'ring-2', 'ring-brand/40', 'rounded-lg'), 2500);
+    }, 150);
+    return () => {
+      clearTimeout(t);
+      if (off) clearTimeout(off);
+    };
   }, [secParam, tab]);
   // false = cerrado; 'texto' = «Rellenar con IA»; 'web' = abierto lanzando «Investigar en internet».
   const [showAi, setShowAi] = useState<false | 'texto' | 'web'>(false);
