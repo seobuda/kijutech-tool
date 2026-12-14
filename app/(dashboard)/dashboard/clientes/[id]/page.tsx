@@ -137,7 +137,7 @@ export default async function FichaClientePage({ params }: { params: Promise<{ i
  * varios módulos desde la página (capa app), sin que un módulo importe a otro. Si algo falla, el paso sale como pendiente.
  */
 async function clientSetup(tenantId: string, clientId: string): Promise<ClientSetupView> {
-  const [ads, tracking, objectives, direction, settings] = await Promise.all([
+  const [ads, tracking, objectives, direction] = await Promise.all([
     db
       .select({ id: adsAccounts.id, name: adsAccounts.name, customerId: adsAccounts.customerId })
       .from(adsAccounts)
@@ -159,10 +159,8 @@ async function clientSetup(tenantId: string, clientId: string): Promise<ClientSe
       .select({ status: estDirections.status })
       .from(estDirections)
       .where(and(eq(estDirections.tenantId, tenantId), eq(estDirections.clientId, clientId), inArray(estDirections.status, ['aprobada', 'propuesta', 'preparando'])))
-      .catch(() => []),
-    Promise.resolve(null)
+      .catch(() => [])
   ]);
-  void settings;
   const t = tracking[0];
   const today = new Date().toISOString().slice(0, 10);
   const eff = (k: string) => (t ? ((t.overrides as Record<string, { on: boolean }>)?.[k] ?? (t.processes as Record<string, { on: boolean }>)?.[k]) : undefined);

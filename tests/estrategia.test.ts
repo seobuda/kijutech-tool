@@ -411,8 +411,9 @@ describe('estrategia con la base de datos', () => {
     const runs = await listRuns(tid, clientId);
     expect(runs.map((r) => r.process).sort()).toEqual(['critico', 'detectores', 'estratega', 'gbp', 'guardian', 'keywords', 'objetivos', 'salud', 'urls', 'velocidad']); // ni «por evento» ni fase 3
     // Los gratuitos, en la próxima hora; el estratega (Opus, de pago) a su frecuencia: activar no gasta IA sin un clic.
-    expect(runs.filter((r) => r.process !== 'estratega').every((r) => r.nextRunAt.getTime() <= Date.now() + 61 * 60_000)).toBe(true);
+    expect(runs.filter((r) => r.process !== 'estratega' && r.process !== 'guardian').every((r) => r.nextRunAt.getTime() <= Date.now() + 61 * 60_000)).toBe(true);
     expect(runs.find((r) => r.process === 'estratega')!.nextRunAt.getTime()).toBeGreaterThan(Date.now() + 6 * 86_400_000);
+    expect(runs.find((r) => r.process === 'guardian')!.nextRunAt.getTime()).toBeGreaterThan(Date.now() + 20 * 3_600_000); // no avisa de «sin objetivos» en el alta
     // El arranque con progreso: solo gratuitos y sin el guardián (avisaría de «sin objetivos» en cada alta).
     const keys = kickoffKeys((await clientEffective(tid, clientId))!.processes);
     expect(keys).toContain('critico');

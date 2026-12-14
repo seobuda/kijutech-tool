@@ -943,6 +943,35 @@ Diseño aprobado: `docs/DISENO-TECNICO-HITO2.md`. El proyecto tiene una pestaña
   registrador cableado). Revisión Fable 5.2: 2 medios y 3 menores, arreglados. Mapa Visual: pasos «Negativas seguras como
   tarjeta del piloto» (Ads) y «Arreglos en la cabina de I+D IA» (Calidad de la IA).
 
+### 6.130 Puesta en marcha del cliente (14 dic 2026, rama `feature/puesta-en-marcha-cliente`, sin migración)
+
+- **Origen:** Enric probó CentrosDym y no encontró el camino («no puedo soltar a un junior aquí»). Diseño, alternativas y auditoría de Fable 5.2: `docs/diseno/DISENO-PUESTA-EN-MARCHA-CLIENTE.md`.
+- **Ficha → Servicios** (sustituye a «SEO»; `?tab=seo` sigue valiendo):
+  - una tarjeta por servicio contratado (`ops_client_services`), con su responsable y dónde se trabaja:
+    - SEO: proyectos y horas;
+    - Google Ads: cuentas vinculadas;
+    - Web y mantenimiento: web y conexión WordPress;
+    - GoHighLevel: su conexión;
+    - cualquier otro servicio: «en sus encargos»;
+  - el seguimiento automático, y el botón «Añadir o quitar servicios».
+- **Ficha → Resumen → «Puesta en marcha»:** los pasos que le aplican, con barra «n de N» y un botón en cada uno.
+  - Pasos: servicios, responsables, horas (con la regla del Director), Google conectado (Search Console o la cuenta de Ads), seguimiento automático (si tiene web o SEO), objetivos medibles (si su seguimiento los vigila) y estrategia del trimestre (si tiene el Director).
+  - Se muestra en clientes activos y en onboarding; no en prospectos, pausados ni bajas.
+  - Se puede ocultar en ese navegador.
+  - Un editor ve «lo activa un administrador» donde no tiene permiso.
+- **Arranque con progreso** (`lib/estrategia/kickoff.ts`):
+  - Al activar el seguimiento por primera vez, o con «Comprobar todo ahora» (`edit`), se ejecutan ya las comprobaciones gratuitas, una tras otra.
+  - La lista en vivo se refresca cada 4 s.
+  - No incluye el guardián, que avisaría en cada alta.
+  - Como mucho uno cada 10 minutos por cliente, y nunca en pausa.
+  - Antes de ejecutar cada fila, la reclama en la base para que el planificador no la repita.
+- **Activar un nivel SEO ya no gasta Opus:** la primera ejecución del estratega llega a su frecuencia.
+- **Nombres:**
+  - «Plan y frecuencias» pasa a llamarse «Seguimiento».
+  - El Director sale como «A petición» y el análisis por alerta como «Ante algo grave».
+  - La revisión trimestral retirada ya no se enseña.
+  - En la pantalla sin seguimiento aparece un nivel «Recomendado» según los servicios contratados.
+
 ### 6.129 Director de cuenta (M3 del modelo operativo; 14 dic 2026, rama `feature/ejecucion-agentes`, migración 0114)
 
 - Diseño, alternativas y auditoría de Fable: `docs/DISENO-DIRECTOR-CUENTA.md`.
@@ -4158,6 +4187,7 @@ Cada uno con su nodo en el nivel 1 del Mapa Visual:
 - **Deuda técnica:** ver §16 (nodo propio en el mapa con sus 4 partidas).
 
 ## 18. Cronología de la construcción
+- **14 dic, puesta en marcha del cliente**: pestaña Servicios, pasos guiados y comprobación con progreso en vivo (§6.130).
 - **14 dic, Director de cuenta (M3)**: estrategia trimestral por cliente que aprueba Enric y que manda sobre el plan SEO y el de Ads (migración 0114). Ver §6.129.
 - **14 dic, las dos escaleras** (calidad de la IA por tipo y calibración del piloto, sin migración). Ver §6.128.
 - **13 dic, modelo operativo M1 tanda 2 y M2** (rama `feature/ejecucion-agentes`, sin migración): negativas de Ads como tarjeta del piloto, verificación tras escribir, arreglos de la IA en la cabina de I+D IA y tope de IA a 150 USD. Ver §6.127.

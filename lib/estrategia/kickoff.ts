@@ -22,11 +22,11 @@ const CLAIM_MS = 2 * 3600_000;
 const G = globalThis as unknown as { __kijuKickoff?: Map<string, { startedAt: string; current: string | null; keys: string[] }> };
 const state = () => (G.__kijuKickoff ??= new Map());
 
-export type KickoffStep = { key: string; label: string; state: 'hecho' | 'en_marcha' | 'en_cola' | 'error' | 'aviso'; summary: string | null };
+export type KickoffStep = { key: string; label: string; state: 'hecho' | 'en_marcha' | 'en_cola' | 'error' | 'aviso' | 'omitido'; summary: string | null };
 export type KickoffView = { startedAt: string | null; running: boolean; steps: KickoffStep[] };
 
 // Fuera del arranque: el guardián avisaría al momento de «sin objetivos» o «sin trabajo planificado» en cada alta (lo
-// natural en un cliente que empieza); corre a su hora, cuando ya se ha completado la puesta en marcha (Fable, 14 dic).
+// natural en un cliente que empieza). Su primera vuelta llega a su frecuencia (syncRuns), no en la primera hora.
 const SKIP = new Set<string>(['guardian']);
 const COOLDOWN_MS = 10 * 60_000;
 
@@ -69,6 +69,8 @@ export async function startKickoff(tenantId: string, clientId: string): Promise<
         if (!row) continue;
         await runProcess(tenantId, row).catch((e) => console.error('[estrategia] arranque:', k, e instanceof Error ? e.message : e));
       }
+    } catch (e) {
+      console.error('[estrategia] arranque (reclamo):', e instanceof Error ? e.message : e);
     } finally {
       s.current = null;
     }
@@ -95,7 +97,8 @@ export async function kickoffStatus(tenantId: string, clientId: string, since: s
     const r = by.get(k);
     const done = r?.lastRunAt && r.lastRunAt.getTime() >= from.getTime();
     if (done) {
-      const st = r!.status === 'error' ? 'error' : r!.status === 'aviso' ? 'aviso' : 'hecho';
+      // «Omitido» (sin Search Console, sin web…) no es «hecho»: no se ha comprobado nada y se dice por qué (Fable).
+      const st = r!.status === 'error' ? 'error' : r!.status === 'aviso' ? 'aviso' : r!.status === 'omitido' ? 'omitido' : 'hecho';
       return { key: k, label: PROCESS[k as ProcessKey].label, state: st, summary: (r!.lastError ?? r!.summary ?? '').slice(0, 200) || null };
     }
     const running = current === k;

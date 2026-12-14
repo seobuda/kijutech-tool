@@ -68,9 +68,13 @@ export function ClienteEstrategia({ clientId, isAdmin, services = [], initialSec
   // Comprobación en marcha (puesta en marcha): hora de arranque; mientras exista se pinta el progreso en vivo.
   const [kick, setKick] = useState<string | null>(null);
   const [kickMsg, setKickMsg] = useState<string | null>(null);
+  const [kickRunning, setKickRunning] = useState(false);
   useEffect(() => {
     void kickoffStatusAction(clientId, null).then((r) => {
-      if (r.ok && r.view.running && r.view.startedAt) setKick(r.view.startedAt);
+      if (r.ok && r.view.running && r.view.startedAt) {
+        setKick(r.view.startedAt);
+        setKickRunning(true);
+      }
     });
   }, [clientId]);
   const [error, setError] = useState<string | null>(null);
@@ -92,7 +96,11 @@ export function ClienteEstrategia({ clientId, isAdmin, services = [], initialSec
     });
   }, [clientId]);
   useEffect(load, [load]);
-  const onKickFinish = useCallback(() => load(), [load]);
+  const onKickFinish = useCallback(() => {
+    setKickRunning(false);
+    load();
+  }, [load]);
+  const onKickClose = useCallback(() => setKick(null), []);
 
   const on = useMemo(() => new Set((data?.processes ?? []).filter((p) => p.on).map((p) => p.key)), [data]);
   const pendingCount = data?.strategist.suggestions.filter((s) => s.status === 'pendiente').length ?? 0;
@@ -120,7 +128,10 @@ export function ClienteEstrategia({ clientId, isAdmin, services = [], initialSec
         isAdmin={isAdmin}
         services={services}
         onDone={(startedAt) => {
-          if (startedAt) setKick(startedAt);
+          if (startedAt) {
+            setKick(startedAt);
+            setKickRunning(true);
+          }
           load();
         }}
       />
@@ -147,11 +158,12 @@ export function ClienteEstrategia({ clientId, isAdmin, services = [], initialSec
           <Button
             size="sm"
             variant="outline"
-            disabled={Boolean(kick)}
+            disabled={kickRunning}
             onClick={async () => {
               const r = await startKickoffAction(clientId);
               if (r.ok) {
                 setKick(r.startedAt);
+                setKickRunning(true);
                 setKickMsg(null);
               } else setKickMsg(r.error);
             }}
@@ -168,7 +180,7 @@ export function ClienteEstrategia({ clientId, isAdmin, services = [], initialSec
           {kickMsg}
         </p>
       )}
-      {kick && <KickoffProgress clientId={clientId} since={kick} onFinish={onKickFinish} />}
+      {kick && <KickoffProgress key={kick} clientId={clientId} since={kick} onFinish={onKickFinish} onClose={onKickClose} />}
       <nav className="flex gap-1 overflow-x-auto border-b" aria-label="Secciones de la estrategia">
         {sections.map((s) => (
           <button

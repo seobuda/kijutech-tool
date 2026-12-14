@@ -32,7 +32,7 @@ const WEB_SERVICES = new Set(['seo', 'web', 'mantenimiento']);
 
 /** Horas al mes con la misma regla que el Director: la suma de los proyectos si alguno las tiene; si no, las del cliente. */
 export function contractHours(data: FichaData): number | null {
-  const withHours = data.work.projects.filter((p) => p.monthlyHours != null);
+  const withHours = data.work.projects.filter((p) => p.linkedById && p.monthlyHours != null);
   if (withHours.length) return withHours.reduce((n, p) => n + (p.monthlyHours ?? 0), 0);
   return data.ops.monthlyHours;
 }
