@@ -64,6 +64,8 @@ const COST_LABEL: Record<string, string> = { gratis: 'Gratis', ia_minima: 'IA m�
 
 type Section = 'resumen' | 'director' | 'propuestas' | 'objetivos' | 'palabras' | 'web' | 'trabajo' | 'seguimiento';
 
+const midTarget = (low: number, high: number, whole: boolean) => (whole ? Math.round((low + high) / 2) : Math.round(((low + high) / 2) * 100) / 100);
+
 export function ClienteEstrategia({ clientId, isAdmin, services = [], initialSection = null }: { clientId: string; isAdmin: boolean; /** Claves de los servicios contratados (Operaciones): para recomendar el nivel de seguimiento. */ services?: string[]; /** Sección con la que se abre (?sec=, desde la puesta en marcha). */ initialSection?: string | null }) {
   const [data, setData] = useState<ClientStrategy | null>(null);
   // Comprobación en marcha (puesta en marcha): hora de arranque; mientras exista se pinta el progreso en vivo.
@@ -525,7 +527,8 @@ function ObjectiveForm({ data, initial, onClose, onSaved }: { data: ClientStrate
       const r = await objectiveBaselineAction(data.clientId, f.kpiKey, months);
       if (!r.ok) return setInfo(r.error);
       if (r.baseline === null) return setInfo('No hay datos de esa cifra para este cliente (¿falta asignar la propiedad en Webs y cuentas?). Puedes poner la partida a mano.');
-      setF((x) => ({ ...x, baseline: r.baseline, baselineYoy: r.yoy, targetLow: r.proposals?.low ?? null, target: r.proposals?.mid ?? x.target, targetHigh: r.proposals?.high ?? null }));
+      setF((x) => ({ ...x, baseline: r.baseline, baselineYoy: r.yoy, targetLow: r.proposals?.low ?? null, // La misma «Esperada» que el botón (punto medio de prudente y ambiciosa), para que no salgan dos cifras distintas.
+        target: r.proposals ? midTarget(r.proposals.low, r.proposals.high, Boolean(kpi?.summable)) : x.target, targetHigh: r.proposals?.high ?? null }));
       setInfo(`Partida: media mensual de los 3 últimos meses completos${r.yoy !== null ? ` (hace un año: ${n1(r.yoy, kpi?.format)})` : ''}. Metas orientativas para ${months} meses; ajústalas a lo que sabes del cliente.`);
     });
   const num = (v: string) => (v.trim() === '' ? null : Number(v.replace(',', '.')));
@@ -603,7 +606,7 @@ function ObjectiveForm({ data, initial, onClose, onSaved }: { data: ClientStrate
                 <div className="mt-1 flex flex-wrap gap-1 text-xs">
                   {[
                     ['Prudente', f.targetLow],
-                    ['Esperada', f.targetLow !== null && f.targetHigh !== null ? Math.round(((f.targetLow + f.targetHigh) / 2) * 100) / 100 : null],
+                    ['Esperada', f.targetLow !== null && f.targetHigh !== null ? midTarget(f.targetLow, f.targetHigh, Boolean(kpi?.summable)) : null],
                     ['Ambiciosa', f.targetHigh]
                   ].map(([label, v]) =>
                     v === null ? null : (
@@ -680,7 +683,9 @@ function Palabras({ data, onChange }: { data: ClientStrategy; onChange: () => vo
       setText('');
       setPicked(new Set());
       setSugg(null);
-      return { ok: true, message: `${r.added} palabra(s) añadida(s). Se revisan con la frecuencia de su plan (o pulsa «Ejecutar ahora» en Seguimiento).` };
+      // Su posición en el momento (gratis, Search Console), sin esperar a la próxima vuelta del plan (recorrido del 14 dic).
+      const now = r.added > 0 ? await runProcessNowAction(data.clientId, 'keywords').catch(() => null) : null;
+      return { ok: true, message: now?.ok ? `${r.added} palabra(s) añadida(s) y comprobadas: ${now.summary}` : `${r.added} palabra(s) añadida(s). Se revisan con la frecuencia de su plan (o pulsa «Ejecutar ahora» en Seguimiento).` };
     });
   const suggest = () =>
     startS(async () => {
@@ -693,7 +698,7 @@ function Palabras({ data, onChange }: { data: ClientStrategy; onChange: () => vo
       <section className="rounded-xl border bg-card p-4 shadow-xs">
         <h3 className="text-sm font-semibold">Añadir palabras clave</h3>
         <p className="mt-1 text-xs text-muted-foreground">Una por línea. La posición sale de Search Console (posición media). Las críticas se miran cada día y avisan si bajan.</p>
-        <textarea className={cn(inputCls, 'mt-2 h-24 py-2')} value={text} onChange={(e) => setText(e.target.value)} placeholder={'abogado laboralista barcelona\ndespido improcedente'} />
+        <textarea className={cn(inputCls, 'mt-2 h-24 py-2')} value={text} onChange={(e) => setText(e.target.value)} placeholder={'Una palabra clave por línea'} />
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-1.5 text-sm">
             <input type="checkbox" checked={critical} onChange={(e) => setCritical(e.target.checked)} className="size-4 accent-[var(--brand)]" /> Críticas

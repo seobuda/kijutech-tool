@@ -164,6 +164,8 @@ describe('estrategia: objetivos', () => {
   it('metas orientativas en rango', () => {
     expect(proposeTargets(100, 6, false)).toEqual({ low: 110, mid: 120, high: 135 });
     expect(proposeTargets(100, 12, false).mid).toBe(140);
+    // Cifras que se cuentan: metas enteras (14 dic).
+    expect(proposeTargets(311, 6, false, true)).toEqual({ low: 342, mid: 373, high: 420 });
     const pos = proposeTargets(11, 6, true);
     expect(pos.low).toBeLessThan(11);
     expect(pos.high).toBeLessThan(pos.low);

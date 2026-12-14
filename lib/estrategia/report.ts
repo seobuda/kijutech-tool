@@ -230,7 +230,7 @@ export async function objectiveBaseline(tenantId: string, clientId: string, kpiK
   };
   const baseline = avg(vals.slice(0, 3), ms);
   const yoy = avg(vals.slice(3), ms.map((m) => addMonths(m, -12)));
-  return { info, baseline, yoy, proposals: baseline !== null ? proposeTargets(baseline, months, info.lowerBetter) : null, last };
+  return { info, baseline, yoy, proposals: baseline !== null ? proposeTargets(baseline, months, info.lowerBetter, info.summable) : null, last };
 }
 
 /** Consultas con más impresiones que aún no se siguen (para «Sugerir palabras»). */

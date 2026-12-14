@@ -91,7 +91,7 @@ describe('Director de cuenta (base de datos)', () => {
     expect(d.quarter).toBe(targetQuarter(new Date()));
     expect((d.content as { limites: { noHacer: string[] } }).limites.noHacer).toContain('No hacer descuentos');
     expect(d.checks.filter((x) => !x.ok)).toEqual([]); // 13 h de 15; SEO 10 de 12
-    expect(d.reviewNote).toMatch(/Sin revisar por el juez/);
+    expect(d.reviewNote).toMatch(/Sin segunda revisión de calidad/);
     expect((await queueDirection(T, C, 'Enric', null)).ok).toBe(false); // una al día
   });
 

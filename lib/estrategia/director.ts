@@ -197,7 +197,7 @@ export async function executeDirection(d: EstDirection, now = new Date()): Promi
       .where(and(eq(estDirections.id, d.id), eq(estDirections.status, 'preparando')));
     // El juez, antes de que decida Enric (auditoría G3): si no revisa (apagado, tope o error), la tarjeta lo dice.
     const review = await reviewDeliverable(d.tenantId, DIRECTION_DELIVERABLE, d.id, 'previo').catch(() => null);
-    const note = !review ? 'Sin revisar por el juez (calidad apagada, tope o error).' : review.passed === false ? `El juez la suspende (${Math.round(Number(review.score ?? 0) * 100)} %).` : review.passed ? `El juez la aprueba (${Math.round(Number(review.score ?? 0) * 100)} %).` : 'El juez no pudo decidir.';
+    const note = !review ? 'Sin segunda revisión de calidad (está apagada o no se pudo hacer).' : review.passed === false ? `El juez la suspende (${Math.round(Number(review.score ?? 0) * 100)} %).` : review.passed ? `El juez la aprueba (${Math.round(Number(review.score ?? 0) * 100)} %).` : 'El juez no pudo decidir.';
     await db.update(estDirections).set({ reviewId: review?.id ?? null, reviewNote: note.slice(0, 300) }).where(eq(estDirections.id, d.id));
   } catch (e) {
     await finish(d.id, { status: 'fallida', error: publicError(e, 'No se pudo preparar la estrategia') });
