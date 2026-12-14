@@ -458,7 +458,7 @@ export function OpsForm({
         </div>
       </FormSection>
 
-      <FormSection title="Servicios" description="Qué tiene contratado, quién lo lleva y cuánta dedicación necesita.">
+      <FormSection id="sec-servicios" title="Servicios" description="Qué tiene contratado, quién lo lleva y cuánta dedicación necesita.">
         <div className="grid gap-2 sm:grid-cols-2">
           {services.map((s) => {
             const on = svc(s.key);
@@ -487,6 +487,7 @@ export function OpsForm({
           <div className="space-y-1.5">
             <Label htmlFor="c-hours">Horas al mes</Label>
             <Input id="c-hours" type="number" min={0} step={0.5} className="w-28" value={f.monthlyHours ?? ''} onChange={(e) => set({ monthlyHours: e.target.value === '' ? null : Number(e.target.value) })} />
+            <p className={fieldHint}>Total del cliente. Si sus proyectos tienen horas propias, mandan esas.</p>
           </div>
           <div className="space-y-1.5">
             <Label id="c-workdays-label">Días de la semana en que se le trabaja (ninguno = L–V)</Label>

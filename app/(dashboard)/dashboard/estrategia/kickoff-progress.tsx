@@ -34,6 +34,7 @@ export function KickoffProgress({ clientId, since, onFinish, onClose }: { client
   const finished = done === total;
   const stalled = !finished && !view.running;
   const skipped = view.steps.filter((s) => s.state === 'omitido').length;
+  // otro_sitio cuenta como hecho (lo vigila el proyecto SEO).
   return (
     <section aria-live="polite" className="rounded-xl border bg-card p-4 shadow-xs">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -58,10 +59,12 @@ export function KickoffProgress({ clientId, since, onFinish, onClose }: { client
             {s.state === 'error' && <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-label="Error" />}
             {s.state === 'en_marcha' && <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin text-brand" aria-label="En marcha" />}
             {s.state === 'en_cola' && <CircleDashed className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-label="En cola" />}
-            {s.state === 'omitido' && <CircleMinus className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-label="Sin comprobar" />}
+            {s.state === 'omitido' && <CircleMinus className="mt-0.5 size-4 shrink-0 text-warning" aria-label="Sin comprobar" />}
+            {s.state === 'otro_sitio' && <CircleCheck className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-label="Lo hace el proyecto SEO" />}
             <span className="min-w-0">
               <span className={s.state === 'en_cola' ? 'text-muted-foreground' : ''}>{s.label}</span>
               {s.summary && (s.state === 'error' || s.state === 'aviso' || s.state === 'omitido') && <span className="block text-xs text-muted-foreground">{s.summary}</span>}
+              {s.state === 'otro_sitio' && <span className="block text-xs text-muted-foreground">Lo hace su proyecto SEO (pestaña Salud).</span>}
             </span>
           </li>
         ))}

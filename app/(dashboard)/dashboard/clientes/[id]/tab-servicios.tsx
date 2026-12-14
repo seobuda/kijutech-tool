@@ -30,6 +30,19 @@ type Step = { key: string; label: string; done: boolean; detail: string; action:
 
 const WEB_SERVICES = new Set(['seo', 'web', 'mantenimiento']);
 
+/**
+ * Servicios que se le hacen de hecho pero no figuran como contratados (recorrido del 14 dic: CentrosDym tenía proyecto y
+ * seguimiento SEO con solo «Google Ads» marcado). Se sugiere añadirlos; no se marcan solos.
+ */
+export function missingServices(data: FichaData): { key: string; why: string }[] {
+  const keys = new Set(data.ops.services.map((x) => x.key));
+  const out: { key: string; why: string }[] = [];
+  if (!keys.has('seo') && data.work.projects.length) out.push({ key: 'seo', why: `tiene ${data.work.projects.length === 1 ? 'un proyecto SEO' : `${data.work.projects.length} proyectos SEO`}` });
+  if (!keys.has('google_ads') && data.setup.adsAccounts.length) out.push({ key: 'google_ads', why: 'tiene una cuenta de Google Ads vinculada' });
+  if (!keys.has('web') && !keys.has('mantenimiento') && data.connections.some((c) => c.kind === 'wordpress')) out.push({ key: 'mantenimiento', why: 'tiene su WordPress conectado' });
+  return out.filter((x) => data.services.some((s) => s.key === x.key));
+}
+
 /** Horas al mes con la misma regla que el Director: la suma de los proyectos si alguno las tiene; si no, las del cliente. */
 export function contractHours(data: FichaData): number | null {
   const withHours = data.work.projects.filter((p) => p.linkedById && p.monthlyHours != null);
@@ -52,10 +65,22 @@ export function setupSteps(data: FichaData, go: Go): Step[] {
   const needAds = keys.includes('google_ads');
   const googleMissing = [needGsc && !gsc ? 'Search Console' : null, needAds && !s.adsAccounts.length ? 'su cuenta de Google Ads' : null].filter(Boolean) as string[];
   const hours = contractHours(data);
+  const fromProjects = data.work.projects.some((p) => p.linkedById && p.monthlyHours != null);
+  const missing = missingServices(data);
   const steps: (Step | null)[] = [
-    { key: 'servicios', label: 'Servicios contratados', done: keys.length > 0, detail: keys.length ? keys.map((k) => label.get(k) ?? k).join(', ') : 'Marca qué se le hace (SEO, Google Ads, web…).', action: { label: 'Elegir servicios', go: () => go('operaciones') } },
-    { key: 'responsables', label: 'Un responsable por servicio', done: keys.length > 0 && noResp.length === 0, detail: noResp.length ? `Sin responsable: ${noResp.join(', ')}.` : keys.length ? 'Todos tienen responsable.' : 'Primero, los servicios.', action: { label: 'Asignar', go: () => go('operaciones') } },
-    { key: 'horas', label: 'Horas al mes', done: hours != null, detail: hours != null ? `${hours} h/mes.` : 'Las horas que se le dedican al mes.', action: { label: 'Poner horas', go: () => go('operaciones') } },
+    {
+      key: 'servicios',
+      label: 'Servicios contratados',
+      done: keys.length > 0 && missing.length === 0,
+      detail: missing.length
+        ? `¿Falta ${missing.map((m) => label.get(m.key) ?? m.key).join(' y ')}? ${missing.map((m) => m.why).join('; ')}.`
+        : keys.length
+          ? keys.map((k) => label.get(k) ?? k).join(', ')
+          : 'Marca qué se le hace (SEO, Google Ads, web…).',
+      action: { label: missing.length ? 'Revisar servicios' : 'Elegir servicios', go: () => go('operaciones', 'servicios') }
+    },
+    { key: 'responsables', label: 'Un responsable por servicio', done: keys.length > 0 && noResp.length === 0, detail: noResp.length ? `Sin responsable: ${noResp.join(', ')}.` : keys.length ? 'Todos tienen responsable.' : 'Primero, los servicios.', action: { label: 'Asignar', go: () => go('operaciones', 'servicios') } },
+    { key: 'horas', label: 'Horas al mes', done: hours != null, detail: hours != null ? `${hours} h/mes${fromProjects ? ' (de sus proyectos)' : ''}.` : 'Las horas que se le dedican al mes.', action: { label: 'Poner horas', go: () => go('operaciones', 'servicios') } },
     needGsc || needAds
       ? {
           key: 'google',
@@ -267,15 +292,23 @@ export function ServiciosTab({ data, go, seoProjects }: { data: FichaData; go: G
         <p className="text-sm text-muted-foreground">
           {contractHours(data) != null ? `${contractHours(data)} h/mes contratadas en total.` : 'Sin horas al mes contratadas.'}
         </p>
-        <Button size="sm" variant="outline" onClick={() => go('operaciones')}>
+        <Button size="sm" variant="outline" onClick={() => go('operaciones', 'servicios')}>
           <Plus aria-hidden /> Añadir o quitar servicios
         </Button>
       </div>
+      {missingServices(data).length > 0 && (
+        <p className="rounded-md border border-warning/30 bg-warning-soft px-3 py-2 text-sm">
+          No figura como contratado, pero se le hace: {missingServices(data).map((m) => `${label.get(m.key) ?? m.key} (${m.why})`).join('; ')}.{' '}
+          <button type="button" className="font-medium underline" onClick={() => go('operaciones', 'servicios')}>
+            Añadirlo
+          </button>
+        </p>
+      )}
       {data.ops.services.length === 0 ? (
         <div className="rounded-xl border border-dashed p-6 text-center">
           <p className="font-medium">Todavía no tiene servicios contratados</p>
           <p className="mt-1 text-sm text-muted-foreground">Marca qué se le hace (SEO, Google Ads, web…) y quién lo lleva.</p>
-          <Button size="sm" className="mt-3" onClick={() => go('operaciones')}>
+          <Button size="sm" className="mt-3" onClick={() => go('operaciones', 'servicios')}>
             Elegir servicios
           </Button>
         </div>
@@ -292,7 +325,12 @@ export function ServiciosTab({ data, go, seoProjects }: { data: FichaData; go: G
           ))}
         </div>
       )}
-      {seoProjects}
+      <section aria-labelledby="seo-projects" className="space-y-2">
+        <h3 id="seo-projects" className="text-sm font-semibold">
+          Proyectos SEO
+        </h3>
+        {seoProjects}
+      </section>
     </div>
   );
 }
