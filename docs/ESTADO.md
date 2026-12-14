@@ -979,6 +979,14 @@ Diseño aprobado: `docs/DISENO-TECNICO-HITO2.md`. El proyecto tiene una pestaña
   - En la comprobación, lo que vigila el proyecto SEO sale como hecho («Lo hace su proyecto SEO»), no como «sin poder comprobar»; la tarjeta Web de Estrategia deja de decir «llega en la próxima hora».
 - **Estratega:** el 14 dic falló una vez con «La respuesta de la IA no es JSON válido». El extractor común (`lib/ai/parsers/json-extractor.ts`) hace ahora una reparación prudente (comas finales, saltos de línea crudos dentro de cadenas) y el error del estratega lleva el id de la llamada y el principio y el final del texto.
 - **Prueba frágil de Ads («aislamiento»)** arreglada: el trabajador local corría en paralelo la descarga que encola «descubrir cuentas»; las pruebas aplazan esos trabajos (`deferTenantJobs`).
+- **F4: puesta en marcha real de CentrosDym y rfserveis** (14 dic, por Claude desde el panel, a petición de Enric):
+  - Servicios: CentrosDym = SEO (Enric), Google Ads (Eury) y Mantenimiento (Jesús); rfserveis = SEO (Enric) y Google Ads (Eury). En SEO no hay persona en el departamento (solo el Jefe SEO, IA): queda Enric hasta que diga otra cosa.
+  - Seguimiento «SEO estratégico» en los dos (rfserveis activado con la comprobación en vivo).
+  - Objetivo «Más visitas desde Google con sus palabras clave principales» (clics desde Google, meta esperada a 6 meses): CentrosDym 311 → 381; rfserveis 1.404 → 1.720.
+  - 12 palabras clave principales en cada uno, elegidas de Search Console por intención de compra.
+  - Google Ads: los dos ya tenían CPL máximo provisional (14,58 € y 16,54 €); se deja provisional (acordarlo es del cliente).
+  - Director encendido («A petición») y estrategia 2027-Q1 preparada en los dos: **esperan la aprobación de Enric en Para ti**.
+- **Arreglos de lo visto como junior en esa puesta en marcha:** metas enteras en cifras que se cuentan y la misma «Esperada» en el botón y en la meta; el aviso «Preparando…» del Director desaparece al terminar y sus fallos se ven a la vista, sin la jerga del «juez»; el cuadro de palabras clave tiene un ejemplo neutro y, al añadir palabras, se comprueba su posición en el momento.
 
 ### 6.129 Director de cuenta (M3 del modelo operativo; 14 dic 2026, rama `feature/ejecucion-agentes`, migración 0114)
 

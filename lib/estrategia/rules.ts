@@ -279,7 +279,13 @@ export const perMonth = (value: number | null, days: number, summable: boolean):
 /** `whole`: cifras que se cuentan (clics, llamadas): metas enteras, sin «380,98 clics» (recorrido del 14 dic). */
 export function proposeTargets(baseline: number, months: number, lowerBetter: boolean, whole = false): { low: number; mid: number; high: number } {
   const r = proposeRaw(baseline, months, lowerBetter);
-  return whole ? { low: Math.round(r.low), mid: Math.round(r.mid), high: Math.round(r.high) } : r;
+  // «Esperada» = punto medio de prudente y ambiciosa (la misma que ve la pantalla).
+  if (!whole || lowerBetter) return { ...r, mid: round2((r.low + r.high) / 2) };
+  // Enteras y siempre por encima de la partida, en orden estricto (con partidas pequeñas, p. ej. 1 llamada, el redondeo
+  // dejaba metas iguales a la partida y el objetivo salía «logrado» el primer día; revisión de Fable del 14 dic).
+  const low = Math.max(Math.ceil(r.low), Math.floor(baseline) + 1);
+  const high = Math.max(Math.ceil(r.high), low + 2);
+  return { low, mid: Math.max(low + 1, Math.round((low + high) / 2)), high };
 }
 
 function proposeRaw(baseline: number, months: number, lowerBetter: boolean): { low: number; mid: number; high: number } {

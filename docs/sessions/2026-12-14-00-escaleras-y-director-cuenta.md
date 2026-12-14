@@ -96,3 +96,8 @@
 - El «1 error nuevo» del primer despliegue era el estratega con JSON no válido (11:44): reparación prudente del JSON y más contexto en el error.
 - La prueba «aislamiento» frenó un despliegue: causa encontrada (descarga en paralelo del trabajador local) y arreglada; dos baterías completas limpias.
 - No se ha tocado ningún dato de CentrosDym en producción: elegir responsable, añadir servicios y objetivos lo decide Enric.
+
+### F4: puesta en marcha real de CentrosDym y rfserveis (a petición de Enric: «hazlo tú»)
+- Hecho desde el panel con la cuenta de Enric (ver ESTADO §6.130): servicios y responsables, seguimiento SEO estratégico, objetivo de clics, 12 palabras clave por cliente y Director encendido con estrategia 2027-Q1 preparada.
+- Decisiones tomadas: responsable SEO = Enric (el departamento SEO no tiene persona); Mantenimiento solo en CentrosDym (Enric dijo que se le hace); rfserveis en «SEO estratégico» por sus 18 h/mes; el CPL de Ads queda provisional (pactarlo es con el cliente); **no apruebo las estrategias del Director**: ese control es de Enric por diseño.
+- Lo que el Director dijo que falta medir: CentrosDym no tiene Analytics ni registro de reservas; los dos tienen 0 h de Ads en contrato.
