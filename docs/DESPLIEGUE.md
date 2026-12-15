@@ -66,10 +66,11 @@ administrador `super_admin` creado con contraseña generada en el servidor (se c
 Los tokens de ClickUp, Telegram y claves de IA se introducen de nuevo en el panel (se guardan cifrados con la clave nueva).
 
 ## Backups
-- Cron diario (03:00) `pg_dump` → `/opt/kijutech/backups/`, 7 días de retención (`/opt/kijutech/backup.sh`).
-- Snapshots de DigitalOcean (semanales).
-- **Pendiente:** sacar los dumps fuera de DigitalOcean (NAS y Google Drive de la agencia).
-- Restaurar: `docker exec -i kijutech_db psql -U kijutech -d kijutech_db < backups/<archivo>.sql` sobre una BD limpia.
+- Producción ejecuta [la copia diaria](../scripts/backup.sh) a las 03:00 UTC desde `/opt/kijutech/scripts/backup.sh`. Guarda `backup_daily_*.sql.gz` en `/opt/kijutech/backups/`, comprueba gzip y la tabla tenants y aplica rotación con `-mtime +7`. Conserva también las últimas 15 copias previas a despliegues con migración.
+- `deploy.sh --migrate` exige una copia comprobada antes de migrar. Un despliegue ordinario no activa esa copia. En desarrollo, [CLAUDE.md](../CLAUDE.md) exige volcado antes de migrar las tablas de un módulo nuevo. Una función sin migración puede no tener copia propia.
+- El día 1 a las 04:00 UTC, [la prueba mensual](../scripts/restore-test.sh) restaura el último volcado diario en PostgreSQL desechable y anota el resultado. Para consultar las últimas evidencias basta `bash scripts/server-status.sh`. Lanzar la prueba manual modifica el registro de salud.
+- DigitalOcean figura con copias semanales en la documentación. Comprobarlas por separado en el proveedor. La copia externa es opcional en el script. [Última comprobación de F0](sessions/2026-12-15-00-fase0-coordinacion-brain.md#comprobación-de-copias).
+- Antes de recuperar datos, verificar el entorno, el volcado y la compatibilidad con el código. Los archivos diarios están comprimidos y se deben descomprimir para pasarlos a psql. Ensayar primero en una base limpia y aislada. Restaurar producción exige autorización expresa de Enric.
 
 ## Telegram
 Mientras la app local escuche con el mismo token, Telegram da 409: parar la local (`docker compose stop app`) antes de poner el token en el servidor.

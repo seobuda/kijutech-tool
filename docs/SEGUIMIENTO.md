@@ -4,7 +4,7 @@ Punto de partida del 15 de diciembre de 2026. Para cada encargo, una fila abiert
 
 | ID | Estado inicial y responsable | Próxima comprobación |
 |---|---|---|
-| F0 | Preparado en rama por Codex. [Registro inicial](sessions/2026-12-15-00-fase0-coordinacion-brain.md) | Confirmar carga de instrucciones en el proyecto, pasar controles del entorno y revisar la versión candidata antes de integrar. Sin autorización de publicación. |
+| F0 | Codex dirige y supervisa. [Ciclo de texto con límite de correcciones](sessions/2026-12-15-00-fase0-coordinacion-brain.md#ciclo-de-texto-con-límite-de-correcciones) probado en cambios locales posteriores a `240b7aa`. | Sigue pendiente la revisión real de F0, intento 1. Verificar límites de red e instrucciones antes de compartir material del proyecto. Sin publicación. |
 | OPS-01 | Enric, por decidir | Confirmar quién ejecuta las actualizaciones de plugins y qué clientes cubre antes de la siguiente ronda. No duplicar avisos. |
 | F1 | En espera de encargo explícito | Probar tres cierres con datos simulados sin cambiar ClickUp ni enviar avisos. |
 | F2, F3 | Planificación | [Criterios y orden](DIRECCION.md). Sin desarrollo autorizado. |
