@@ -6,7 +6,8 @@ Punto de partida del 15 de diciembre de 2026. Para cada encargo, una fila abiert
 |---|---|---|
 | F0 | [Integración local y dos consolas](sessions/2026-12-16-11-f0-consolas.md). Probados el intercambio directo y la corrección supervisada. | Sin publicar. Consultar la validación del SHA de `main` en el registro local. F0-001 sobre `240b7aa` conserva su estado histórico. |
 | OPS-01 | Enric, por decidir | Confirmar quién ejecuta las actualizaciones de plugins y qué clientes cubre antes de la siguiente ronda. No duplicar avisos. |
-| F1 | En espera de encargo explícito | Probar tres cierres con datos simulados sin cambiar ClickUp ni enviar avisos. |
+| OPT | **Prioridad actual.** [Retomar la optimización de Brain](sessions/2026-12-16-12-retomar-optimizacion-brain.md) en `codex/ahorro-brain`. | Continuar en el punto 2. Comprobar el modelo efectivo y la delegación antes de cerrar los puntos 3 y 4. |
+| F1 | En pausa por OPT. Conservar `codex/f1-parte-privado` | Probar tres cierres con datos simulados sin cambiar ClickUp ni enviar avisos. |
 | F2, F3 | Planificación | [Criterios y orden](DIRECCION.md). Sin desarrollo autorizado. |
 
 ## Recuperar el estado
@@ -60,7 +61,7 @@ Ejecuta `python -I -X utf8 scripts/brain.py estado --periodo entrega`. Sustituye
 
 En una revisión sin novedades no generar un informe repetido. Una fuente inaccesible se registra como fallo de cobertura. Evita avisos duplicados del mismo bloqueo.
 
-## Primera prueba de producto cuando Enric autorice F1
+## Primera prueba de producto al retomar F1
 
 Leer los tres hilos privados por ID estable y validar autor y fecha local. Una tarea reutilizada no es una entrega. Un comentario válido de la noche dominicana puede caer en el día siguiente de Madrid. Probar fin de semana, ausencias, edición tardía, paginación, bloqueo y error parcial. Una avería no equivale a un cierre ausente. El cálculo debe funcionar sin Telegram configurado y sin depender de la entrada de hoy. El planificador actual recorre organizaciones con configuración de Telegram. Probar desde el inicio del planificador, no solo el resumen aislado. No duplicar el parte existente.
 

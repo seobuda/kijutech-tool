@@ -23,6 +23,7 @@ Estos acuerdos sustituyen el reparto anterior de [Modelo operativo](MODELO-OPERA
 | ID | Resultado que se comprobará | Alcance |
 |---|---|---|
 | F0 | Cualquier sesión con acceso recupera las decisiones, detecta cambios ya fusionados y puede devolver una entrega a Claude | Solo coordinación, documentación, pruebas y control previo. Sin publicar. |
+| OPT | Optimizar el consumo antes de continuar F1. Separar perfiles de modelos y medir el coste por tarea resuelta. | [Puntos 2, 3 y 4](sessions/2026-12-16-12-retomar-optimizacion-brain.md). Trabajo local sin publicación ni aumento de presupuesto. |
 | F1 | A las 07:00 de Madrid, el último cierre esperado de cada persona y lo que necesita decisión aparecen una sola vez | Solo tras encargo. Web privada primero, correo opcional. Separar ausencia de fallo de lectura. |
 | F2 | «¿Qué hago ahora?» ofrece una tarea propia autorizada, motivo, enlace y alternativa | Reutilizar agente y fichas. Comprobar identidad por ID, aislamiento, casos y permisos antes de ampliar contexto. |
 | F3 | Una promoción de un solo club pasa de landing verificada a revisión de anuncios exactamente una vez | Ensayar oferta, vigencia, formulario, avisos y duplicados con datos ficticios. Sin campañas ni publicaciones reales. |
