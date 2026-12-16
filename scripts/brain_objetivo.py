@@ -319,6 +319,12 @@ def cmd_abrir(opt):
         raise ValueError("La bandeja ya tiene encargos con este ID. Usa un ID nuevo")
     if not 1 <= len(opt.fase) <= MAX_FASES:
         raise ValueError("Indica de 1 a %d fases" % MAX_FASES)
+    # Mismo criterio que encargo-claude.py para desarrollo y corrección: si no, la bandeja
+    # rechazaría el pedido después y el objetivo quedaría atrapado.
+    rama = brain.git("branch", "--show-current")
+    if not rama or rama in ("main", "master") or brain.ROOT.name == "kiju-deploy":
+        raise ValueError("Prepara antes una rama de trabajo limpia y aislada (no main, master, "
+                         "HEAD separado ni kiju-deploy)")
     fases = []
     for raw in opt.fase:
         name, sep, crit = raw.partition("::")
@@ -330,7 +336,7 @@ def cmd_abrir(opt):
                       "sha": None, "evidencia": None})
     fases[0]["estado"] = "en-curso"
     obj = {"id": opt.id, "objetivo": text(opt.objetivo, "Objetivo"), "base": brain.sha("HEAD"),
-           "rama": brain.git("branch", "--show-current") or "(separada)", "estado": "activo",
+           "rama": rama, "estado": "activo",
            "actual": 0, "intento": 1, "fases": fases, "eventos": [], "rev": 0}
     log(obj, "abrir", "%d fases" % len(fases))
     save(obj, None)
