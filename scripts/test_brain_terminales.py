@@ -57,6 +57,57 @@ class Vigilancia(unittest.TestCase):
         self.assertEqual(calls[1], 'Vigilancia recuperada')
 
 
+    def test_bandeja_rechazos(self):
+        base = vigila.brain.sha('HEAD')
+        row = dict(id='F0', intento=1, base=base, tipo='consulta', texto='privado')
+        for tipo in ('consulta', 'desarrollo', 'correccion'):
+            with tempfile.TemporaryDirectory() as d:
+                (Path(d)/'F0-001.pedido.json').write_text(json.dumps(dict(row, tipo=tipo)))
+                self.assertIn('F0-001', vigila.inbox(Path(d)))
+        sin_tipo = {k: v for k, v in row.items() if k != 'tipo'}
+        bad = [json.dumps(sin_tipo), json.dumps(dict(row, tipo='otro')),
+               json.dumps(row)[:-1] + ', "texto": "privado"}',
+               json.dumps(row)[:-1] + ', "extra": {"a": 1, "a": 2}}',
+               json.dumps(row)[:-1] + ', "extra": ' + '[' * 10000 + ']' * 10000 + '}']
+        self.assertLess(len(bad[-1].encode('utf8')), 100000)
+        for text in bad:
+            with tempfile.TemporaryDirectory() as d:
+                (Path(d)/'F0-001.pedido.json').write_text(text)
+                with self.assertRaises(ValueError) as ctx:
+                    vigila.inbox(Path(d))
+                self.assertNotIn('privado', str(ctx.exception))
+
+    def test_vigilante_bandeja(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d)
+            pedido = path/'F0-001.pedido.json'
+            row = dict(id='F0', intento=1, base=vigila.brain.sha('HEAD'), tipo='consulta', texto='privado')
+            pedido.write_text(json.dumps(dict(row, tipo='otro')))
+            calls, count = [], [0]
+            stop = threading.Event()
+            def fake():
+                count[0] += 1
+                if count[0] == 3:
+                    pedido.write_text(json.dumps(row))
+                if count[0] > 20:
+                    stop.set()
+                return ({}, vigila.inbox(path))
+            def capture(text):
+                calls.append(text)
+                if text.splitlines()[0] == 'Vigilancia recuperada':
+                    stop.set()
+            with patch.object(vigila, 'snapshot', side_effect=fake):
+                vigila.watch(stop, capture, 0)
+        self.assertLessEqual(count[0], 21)
+        self.assertEqual(sum('Sin cobertura' in c for c in calls), 1)
+        self.assertIn('Sin cobertura', calls[0])
+        recuperados = [c for c in calls if c.splitlines()[0] == 'Vigilancia recuperada']
+        self.assertEqual(len(recuperados), 1)
+        self.assertIn('F0-001', recuperados[0])
+        self.assertIn('Pendiente', recuperados[0])
+        self.assertNotIn('privado', str(calls))
+
+
 class Sala(unittest.TestCase):
     def test_leer_y_esperar_sin_perdidas(self):
         with tempfile.TemporaryDirectory() as d:

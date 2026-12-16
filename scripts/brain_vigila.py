@@ -21,7 +21,20 @@ def inbox(directory):
         if not match or path.is_symlink() or path.stat().st_size > 100000:
             raise ValueError('Registro no reconocido')
         key, attempt, kind = match.groups()
-        row = json.loads(path.read_text(encoding='utf8'))
+        def unique(pairs):
+            if len({k for k, _ in pairs}) != len(pairs):
+                raise ValueError('Clave duplicada')
+            return dict(pairs)
+        try:
+            row = json.loads(path.read_text(encoding='utf8'), object_pairs_hook=unique)
+        except RecursionError:
+            raise ValueError('JSON demasiado profundo') from None
+        except ValueError:
+            raise ValueError('JSON inválido') from None
+        if not isinstance(row, dict):
+            raise ValueError('Registro inválido')
+        if kind == 'pedido' and row.get('tipo') not in ('consulta', 'desarrollo', 'correccion'):
+            raise ValueError('Tipo inválido')
         if (row['id'] != key or type(row['intento']) is not int
                 or row['intento'] != int(attempt) or not int(attempt)
                 or not re.fullmatch('[a-f0-9]{40}', row['base'])):
