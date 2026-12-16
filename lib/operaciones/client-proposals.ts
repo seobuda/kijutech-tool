@@ -45,7 +45,8 @@ export function serviceFor(spaceName: string, listName: string, services: Pick<S
   return best?.key ?? null;
 }
 
-export type ProposedService = { key: string; label: string; tasks: number; responsible: { id: string; name: string } | null };
+/** `responsibleTasks`: cuántas tareas de ese servicio lleva el responsable propuesto (para saber si es claro o dudoso). */
+export type ProposedService = { key: string; label: string; tasks: number; responsible: { id: string; name: string } | null; responsibleTasks?: number };
 export type ClientProposal = {
   clientId: string;
   name: string;
@@ -91,7 +92,8 @@ export function proposeFor(
         key,
         label: services.find((x) => x.key === key)?.label ?? key,
         tasks: s.tasks,
-        responsible: top ? { id: top[0], name: names.get(top[0]) ?? 'Persona de ClickUp' } : null
+        responsible: top ? { id: top[0], name: names.get(top[0]) ?? 'Persona de ClickUp' } : null,
+        responsibleTasks: top ? top[1] : 0
       };
     });
   return { tasks: tasks.length, lastDays: last ? Math.floor((now - last) / 86_400_000) : null, lists, services: proposed };

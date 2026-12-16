@@ -63,13 +63,8 @@ export function ClientProposals({ incomplete }: { incomplete: number }) {
         <div className="flex items-start gap-3">
           <History className="mt-0.5 size-4 shrink-0 text-info" aria-hidden />
           <div>
-            <p className="text-sm font-medium">
-              {incomplete} ficha(s) sin servicios o sin listas habituales: no generan alertas ni proponen responsable.
-            </p>
-            <p className="text-sm text-muted-foreground">
-              Propuestas a partir de sus tareas de ClickUp de los últimos 6 meses (servicio por el nombre del espacio y la lista, responsable
-              por quién más tareas lleva). Revisa y aplica: nunca se sobrescribe lo que ya está en la ficha.
-            </p>
+            <p className="text-sm font-medium">{incomplete} ficha{incomplete === 1 ? '' : 's'} sin servicios o listas habituales: no generan alertas.</p>
+            <p className="text-sm text-muted-foreground">Propuestas desde ClickUp (6 meses). Revisa y aplica; no sobrescribe.</p>
           </div>
         </div>
         <Button size="sm" variant={open ? 'outline' : 'default'} onClick={() => (open ? setOpen(false) : load())} disabled={loading}>

@@ -6,8 +6,8 @@
 #   bash scripts/deploy.sh --repetir-pruebas   pasa la batería aunque el commit ya tenga marca de scripts/test-commit.sh
 #   (sin ese flag, si el MISMO commit pasó la batería en las últimas 24 h con test-commit.sh o un despliegue, no se repite)
 #
-# Protocolo de autonomía (19 nov 2026, ampliado el 26 nov; ver CLAUDE.md «Reglas de autonomía»): Claude puede lanzar
-# `bash scripts/deploy.sh` y, con migraciones solo aditivas, `--migrate` sin preguntar. Por eso el script:
+# La política por riesgo de docs/DIRECCION.md y la evidencia del rango exacto se comprueban
+# antes de las pruebas y de nuevo antes de subir. Sin cambios en los límites de rollback.
 #   1. se niega si no estás en main, hay cambios sin commit o main no está subida;
 #   2. pasa las pruebas y la comprobación del Mapa Visual sobre el commit EXACTO que se sube (copia en el contenedor local);
 #   3. se niega si hay migraciones pendientes y no se pidió --migrate;
@@ -40,7 +40,7 @@ done
 
 cd "$(dirname "$0")/.."
 
-if [[ "$(git rev-parse HEAD)" != "$(git rev-parse main)" ]]; then
+if [[ "$(git rev-parse HEAD)" != "$(git rev-parse refs/heads/main)" ]]; then
   echo "✗ No estás en main (o main no apunta a tu commit): git checkout main antes de desplegar." >&2
   exit 1
 fi
@@ -49,16 +49,47 @@ if ! git diff --quiet || ! git diff --cached --quiet; then
   exit 1
 fi
 git fetch -q origin main
-if [[ "$(git rev-parse main)" != "$(git rev-parse origin/main)" ]]; then
+if [[ "$(git rev-parse refs/heads/main)" != "$(git rev-parse refs/remotes/origin/main)" ]]; then
   echo "✗ main local y origin/main no coinciden: haz push (o pull) antes de desplegar." >&2
   exit 1
 fi
-echo "→ Desplegando main $(git rev-parse --short main)"
+MAIN_SHA="$(git rev-parse --verify refs/heads/main)"
+SHORT_SHA="$(git rev-parse --short "$MAIN_SHA")"
+if [[ "$(git branch --show-current)" != main ]]; then
+  echo "✗ El despliegue requiere la rama main." >&2
+  exit 1
+fi
+
+# Herramienta local de coordinación. El proceso de la aplicación sigue dentro de Docker.
+if python3 -c 'import sys; sys.exit(sys.version_info < (3,10))' 2>/dev/null; then
+  BRAIN_PY=python3
+elif python -c 'import sys; sys.exit(sys.version_info < (3,10))' 2>/dev/null; then
+  BRAIN_PY=python
+else
+  echo "✗ El control local requiere Python 3.10+." >&2
+  exit 1
+fi
+BRAIN_OPTS=()
+if [[ "$MIGRATE" == 1 ]]; then BRAIN_OPTS+=(--migracion); fi
+current_base() {
+  "${SSH[@]}" "cd $REMOTE_DIR && cut -d ' ' -f 1 DEPLOYED"
+}
+BASE_SHA="$(current_base)"
+check_review() {
+  if [[ "$(git rev-parse HEAD)" != "$MAIN_SHA" || "$(git rev-parse refs/heads/main)" != "$MAIN_SHA" ||
+        "$(git rev-parse refs/remotes/origin/main)" != "$MAIN_SHA" || "$(git branch --show-current)" != main ]] ||
+     ! git diff --quiet || ! git diff --cached --quiet; then
+    echo "✗ La versión local cambió. Repite la comprobación." >&2
+    exit 1
+  fi
+  "$BRAIN_PY" -I -X utf8 scripts/brain.py control "$BASE_SHA" "$MAIN_SHA" "${BRAIN_OPTS[@]}"
+}
+check_review
+echo "→ Desplegando main $SHORT_SHA"
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-MAIN_SHA="$(git rev-parse main)"
 MARK="$HOME/.kiju-tested/$MAIN_SHA"
 # La marca vale 24 h (revisor): una marca vieja no cubre una imagen local reconstruida ni un reloj distinto.
 if [[ $RETEST -eq 0 && -n "$(find "$MARK" -mmin -1440 2>/dev/null)" ]]; then
@@ -70,7 +101,7 @@ rm -f "$MARK" # revisor: si esta pasada falla, no queda una marca anterior que l
 echo "→ Pruebas y Mapa Visual sobre el commit que se sube (contenedor local)"
 # Copia exacta de main en una carpeta temporal del contenedor, con los node_modules de la imagen (vitest directo: pnpm
 # intentaría reinstalar). Así se prueba lo que se sube, no lo que haya en el contenedor.
-if ! git archive main | docker exec -i kijutech_app sh -c 'D=$(mktemp -d /tmp/kiju-ci.XXXXXX) && tar -x -C "$D" && ln -s /app/node_modules "$D/node_modules" && cd "$D" && node scripts/check-architecture-map.js && ./node_modules/.bin/vitest run' > "$TMP/tests.log" 2>&1; then
+if ! git archive "$MAIN_SHA" | docker exec -i kijutech_app sh -c 'D=$(mktemp -d /tmp/kiju-ci.XXXXXX) && tar -x -C "$D" && ln -s /app/node_modules "$D/node_modules" && cd "$D" && node scripts/check-architecture-map.js && ./node_modules/.bin/vitest run' > "$TMP/tests.log" 2>&1; then
   grep -E 'FAIL|✗|×|Error:' "$TMP/tests.log" | head -20 >&2
   echo "✗ Las pruebas o el Mapa Visual fallan (o el contenedor local kijutech_app no está en marcha): NO se despliega." >&2
   exit 1
@@ -79,10 +110,10 @@ grep -E 'Mapa Visual OK|Tests ' "$TMP/tests.log" | sed 's/^/  /'
 mkdir -p "$HOME/.kiju-tested" && date -Is > "$MARK"
 fi
 
-EXPECTED="$(git show main:lib/db/migrations/meta/_journal.json | grep -c '"tag"')"
+EXPECTED="$(git show "$MAIN_SHA:lib/db/migrations/meta/_journal.json" | grep -c '"tag"')"
 APPLIED="$("${SSH[@]}" "docker exec kijutech_db psql -U kijutech -d kijutech_db -tAc 'select count(*) from drizzle.__drizzle_migrations'" | tr -d '[:space:]')"
 if [[ $MIGRATE -eq 0 && "$APPLIED" -lt "$EXPECTED" ]]; then
-  echo "✗ Hay $((EXPECTED - APPLIED)) migración(es) pendiente(s) en producción: hace falta --migrate (solo migraciones aditivas sin preguntar; ver CLAUDE.md). NO se despliega." >&2
+  echo "✗ Hay $((EXPECTED - APPLIED)) migración(es) pendiente(s) en producción: hace falta --migrate (requiere revisión y autorización de Enric para este rango). NO se despliega." >&2
   exit 1
 fi
 if [[ "$APPLIED" -gt "$EXPECTED" ]]; then
@@ -90,7 +121,17 @@ if [[ "$APPLIED" -gt "$EXPECTED" ]]; then
   exit 1
 fi
 
-git archive --format=tar.gz -o "$TMP/kijutech.tgz" main
+git archive --format=tar.gz -o "$TMP/kijutech.tgz" "$MAIN_SHA"
+check_upload() {
+  local observed
+  observed="$(current_base)"
+  if [[ "$observed" != "$BASE_SHA" ]]; then
+    echo "✗ La versión del servidor ha cambiado desde la revisión." >&2
+    exit 1
+  fi
+  check_review
+}
+check_upload
 
 if [[ $MIGRATE -eq 1 ]]; then
   STAMP="$(date +%Y%m%d_%H%M)"
@@ -100,6 +141,8 @@ if [[ $MIGRATE -eq 1 ]]; then
     echo "✗ La copia de seguridad falló o salió vacía: NO se despliega ni se migra." >&2
     exit 1
   }
+  # Durante la copia pueden cambiar tanto la versión de origen como el dictamen local.
+  check_upload
 fi
 
 echo "→ Subiendo código"
@@ -120,7 +163,7 @@ echo "→ Guardando la versión en marcha para poder volver atrás"
 echo "→ Reconstruyendo la imagen (unos minutos)"
 # Si la compilación falla, aquí se para: producción sigue con la versión anterior, sin migrar.
 # Con prioridad baja (scripts/build-image.sh): la app en marcha sigue respondiendo mientras se compila.
-"${SSH[@]}" "bash $REMOTE_DIR/scripts/build-image.sh $(git rev-parse --short main)" || {
+"${SSH[@]}" "bash $REMOTE_DIR/scripts/build-image.sh $SHORT_SHA" || {
   echo "✗ La reconstrucción falló: producción sigue con la versión anterior y NO se ha migrado. Log en el servidor: /tmp/kiju-build.log" >&2
   exit 1
 }
@@ -147,7 +190,7 @@ VERIFY="$("${SSH[@]}" "for i in 1 2 3 4 5 6 7 8 9 10 11 12; do sleep 5; C=\$(cur
 read -r WEB JSERR <<< "$VERIFY"
 if [[ "$WEB" != "200" || "$JSERR" != "0" ]]; then
   echo "  ✗ web: $WEB · errores de JavaScript: $JSERR" >&2
-  notify_sistema fallo "🔴 <b>Despliegue fallido</b> ($(git rev-parse --short main)): la verificación falló (web $WEB, errores de JavaScript $JSERR). $([[ $MIGRATE -eq 0 ]] && echo "Se vuelve sola a la versión anterior." || echo "Con migración no se vuelve sola: lo decides tú.")"
+  notify_sistema fallo "🔴 <b>Despliegue fallido</b> ($SHORT_SHA): la verificación falló (web $WEB, errores de JavaScript $JSERR). $([[ $MIGRATE -eq 0 ]] && echo "Se vuelve sola a la versión anterior." || echo "Con migración no se vuelve sola: lo decides tú.")"
   if [[ $MIGRATE -eq 0 ]]; then
     echo "→ La versión nueva no está bien: volviendo sola a la anterior" >&2
     bash scripts/rollback.sh || echo "✗ La vuelta atrás también falló: hay que mirarlo YA (bash scripts/server-status.sh --logs)." >&2
@@ -159,11 +202,11 @@ fi
 echo "→ Pruebas simuladas en producción (cuenta de pruebas aislada)"
 # Las mismas que Sistema → Pruebas, con el código y la base reales del servidor. Si alguna falla, la versión nueva rompe
 # un flujo que funcionaba: se vuelve a la anterior (sin migración) y el detalle queda en Sistema → Pruebas.
-if bash scripts/run-scenarios.sh --despliegue "$(git rev-parse --short main)" > "$TMP/sim.log" 2>&1; then
+if bash scripts/run-scenarios.sh --despliegue "$SHORT_SHA" > "$TMP/sim.log" 2>&1; then
   tail -1 "$TMP/sim.log" | sed 's/^/  /'
 else
   grep -E '✗' "$TMP/sim.log" | head -12 | sed 's/^/  /' >&2
-  notify_sistema fallo "🔴 <b>Despliegue fallido</b> ($(git rev-parse --short main)): una prueba simulada falla con la versión nueva. $([[ $MIGRATE -eq 0 ]] && echo "Se vuelve sola a la versión anterior." || echo "Con migración no se vuelve sola: lo decides tú.") Detalle en Sistema → Pruebas."
+  notify_sistema fallo "🔴 <b>Despliegue fallido</b> ($SHORT_SHA): una prueba simulada falla con la versión nueva. $([[ $MIGRATE -eq 0 ]] && echo "Se vuelve sola a la versión anterior." || echo "Con migración no se vuelve sola: lo decides tú.") Detalle en Sistema → Pruebas."
   if [[ $MIGRATE -eq 0 ]]; then
     echo "→ Una prueba simulada falla con la versión nueva: volviendo sola a la anterior" >&2
     bash scripts/rollback.sh || echo "✗ La vuelta atrás también falló: hay que mirarlo YA (bash scripts/server-status.sh --logs)." >&2
@@ -172,7 +215,7 @@ else
   fi
   exit 1
 fi
-"${SSH[@]}" "cd $REMOTE_DIR && echo '$(git rev-parse --short main) $(date -u +%Y-%m-%dT%H:%MZ)' > DEPLOYED && docker image prune -f > /dev/null 2>&1 || true"
+"${SSH[@]}" "cd $REMOTE_DIR && echo '$MAIN_SHA $(date -u +%Y-%m-%dT%H:%MZ)' > DEPLOYED && docker image prune -f > /dev/null 2>&1 || true"
 APPLIED="$("${SSH[@]}" "docker exec kijutech_db psql -U kijutech -d kijutech_db -tAc 'select count(*) from drizzle.__drizzle_migrations'" | tr -d '[:space:]')"
 if [[ "$APPLIED" != "$EXPECTED" ]]; then
   echo "  ⚠ migraciones: $APPLIED aplicadas de $EXPECTED en main (¿falta --migrate o falló?)" >&2
@@ -185,5 +228,13 @@ fi
   NI=\$(ps -o ni= -p \$(docker inspect -f '{{.State.Pid}}' kijutech_app) | tr -d ' '); echo \"  prioridad de la app: \$NI\$([ \"\$NI\" = 0 ] || echo '  ⚠ debería ser 0')\";   ERR=\$(docker logs --since 5m kijutech_app 2>&1 | grep -ciE 'ReferenceError|TypeError' || true); echo \"  errores en logs: \$ERR\";   echo \"  errores nuevos en el registro de la cuenta real (10 min; sin la cuenta de pruebas): \$(docker exec kijutech_db psql -U kijutech -d kijutech_db -tAc \"select count(distinct e.group_id) from sys_error_events e where e.created_at > now() - interval '10 minutes' and (e.tenant_id is null or e.tenant_id not in (select sim_tenant_id from ops_sim_environments))\" 2>/dev/null || echo '—')\""
 # El vigilante externo usa el bot de Sistema en cuanto está listo (watchdog-env.mjs lo elige); si falla, se queda el que había.
 "${SSH[@]}" "cd $REMOTE_DIR && docker exec kijutech_app node scripts/watchdog-env.mjs > watchdog.env.new 2>/dev/null && chmod 600 watchdog.env.new && mv watchdog.env.new watchdog.env || rm -f watchdog.env.new" || true
-notify_sistema ok "🚀 <b>Desplegado</b> $(git rev-parse --short main)$([[ $MIGRATE -eq 1 ]] && echo " con migración"): verificación y pruebas simuladas correctas."
+if [[ "$(current_base)" == "$MAIN_SHA" ]]; then
+  "$BRAIN_PY" -I -X utf8 scripts/brain.py registrar "$BASE_SHA" "$MAIN_SHA" desplegado "${BRAIN_OPTS[@]}" \
+    --evidencia "deploy.sh: verificación, simulaciones y marcador DEPLOYED" ||
+    echo "⚠ Despliegue verificado sin anotación local. Reconciliar el registro." >&2
+else
+  echo "✗ No se ha podido confirmar DEPLOYED. Comprobar el estado antes de continuar." >&2
+  exit 1
+fi
+notify_sistema ok "🚀 <b>Desplegado</b> $SHORT_SHA$([[ $MIGRATE -eq 1 ]] && echo " con migración"): verificación y pruebas simuladas correctas."
 echo "✓ Despliegue terminado"

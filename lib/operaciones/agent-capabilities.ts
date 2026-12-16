@@ -41,6 +41,7 @@ import { verifyAction, verifySuffix } from '@/lib/operaciones/verify';
 import { routeNewItem } from '@/lib/operaciones/approvals';
 import { getAuto } from '@/lib/operaciones/automations';
 import { registerKbVideoJobs } from '@/lib/operaciones/kb-videos';
+import { registerClientBatch } from '@/lib/operaciones/client-batch';
 import type { ProposalItem } from '@/lib/operaciones/note-types';
 
 const TZ = 'Europe/Madrid';
@@ -901,6 +902,7 @@ export function registerOperacionesCapabilities(): void {
   if (registered) return;
   registered = true;
   registerKbVideoJobs(); // vídeo de ClickUp → borrador de conocimiento, en el trabajador de la cola (10 dic 2026)
+  registerClientBatch(); // lote «Completar fichas desde internet» (16 dic 2026), en el trabajador de la cola
   registerCommsBridge(); // cimientos (23 nov 2026): envío de mensajes a clientes y su aprobación por Telegram
   registerTools(OPS_AGENT_TOOLS);
   registerTools([estadoSistemaTool]); // organigrama: herramienta del jefe de Sistema

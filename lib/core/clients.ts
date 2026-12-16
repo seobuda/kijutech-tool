@@ -403,6 +403,8 @@ export async function saveLocation(tenantId: string, clientId: string, input: Lo
   };
   if (!input.id && !values.name && !values.address && !values.city && !values.phone) throw new ClientError('Pon al menos el nombre, la dirección, la ciudad o el teléfono del local.');
   return db.transaction(async (tx) => {
+    // Mismo candado que fillClientGaps (fila del cliente): una edición a mano y un relleno automático no se cruzan.
+    await lockClientRow(tx, tenantId, clientId);
     let id = input.id ?? null;
     if (id) {
       const res = await tx.update(clientLocations).set(values).where(and(eq(clientLocations.id, id), eq(clientLocations.clientId, clientId), eq(clientLocations.tenantId, tenantId))).returning({ id: clientLocations.id });
@@ -472,6 +474,7 @@ export async function saveAsset(tenantId: string, clientId: string, input: Asset
     updatedAt: new Date()
   };
   return db.transaction(async (tx) => {
+    await lockClientRow(tx, tenantId, clientId);
     let id = input.id ?? null;
     if (id) {
       await tx.update(clientAssets).set(values).where(eq(clientAssets.id, id));
@@ -585,6 +588,154 @@ export async function addMemory(
     })
     .returning({ id: clientMemory.id });
   return row.id;
+}
+
+// --- Rellenar huecos de forma atómica (lote «Completar fichas desde internet», 16 dic 2026) ----------------------------
+// Quien rellena SOLO (sin que una persona revise cada dato) no puede pisar lo que alguien escribe a la vez. Todo va en
+// la transacción de quien llama: se bloquea la fila del cliente (y sus locales y webs), se RELEE cada hueco bajo ese
+// candado y solo se escribe lo que sigue vacío. Nunca cambia la principal de nada (un local o web nuevo solo es principal
+// si es el primero de su tipo), nunca reconoce correos ni toca contactos, contrato, nombre o estado. Cualquier error
+// lanza y deshace TODO: nada queda a medias ni figura como aplicado. saveLocation y saveAsset toman el mismo candado.
+
+export type ClientTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/** Bloquea la fila del cliente hasta el final de la transacción (versión de la ficha). null = no existe en la cuenta. */
+async function lockClientRow(tx: ClientTx, tenantId: string, clientId: string): Promise<Client | null> {
+  const [c] = await tx.select().from(clients).where(and(eq(clients.id, clientId), eq(clients.tenantId, tenantId))).for('update').limit(1);
+  return c ?? null;
+}
+
+/** Textos del perfil que se pueden rellenar solos (descriptivos y públicos). Nunca notas, objetivos, datos fiscales… */
+export const GAP_PROFILE_KEYS = ['sector', 'summary', 'business', 'offerings', 'audience', 'area', 'businessType'] as const;
+export type GapProfileKey = (typeof GAP_PROFILE_KEYS)[number];
+export type GapLocation = Partial<Record<'name' | 'address' | 'city' | 'postalCode' | 'region' | 'country' | 'phone' | 'hours', string>>;
+export type GapAsset = { kind: AssetKind; value: string; label?: string };
+/** `held`: locales que no se tocaron por no saber con certeza a qué sede van (quedan para revisar a mano). */
+export type GapFillResult = { profile: GapProfileKey[]; locations: string[]; assets: string[]; held: string[] };
+export type GapFill = {
+  profile: Partial<Record<GapProfileKey, string>>;
+  locations: GapLocation[];
+  assets: GapAsset[];
+  /** Nota de procedencia para la memoria, a partir de lo que de verdad se escribió (null = ninguna). */
+  memory?: (r: GapFillResult) => { kind: MemoryKind; text: string } | null;
+};
+
+const GAP_ASSET_KINDS = new Set<string>(['web', 'tienda', 'otro', 'instagram', 'meta', 'tiktok', 'linkedin', 'youtube']);
+const GAP_OWN_SITE = new Set<string>(['web', 'tienda']);
+const GAP_LOC_COLS: [keyof GapLocation, number][] = [
+  ['name', 255],
+  ['address', 500],
+  ['city', 120],
+  ['postalCode', 20],
+  ['region', 120],
+  ['country', 80],
+  ['phone', 40],
+  ['hours', 1000]
+];
+const blank = (v: unknown) => typeof v !== 'string' || v.trim() === '';
+const urlKey = (u: string) => u.trim().toLowerCase().replace(/#.*$/, '').replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/+$/, '');
+
+/**
+ * ¿A qué sede existente va un local encontrado? (pura). Manda la dirección exacta: si coincide con UNA sola sede, es esa.
+ * El nombre solo sirve si no contradice: sin dirección, una única sede con ese nombre; con dirección que no coincide con
+ * ninguna, una única sede con ese nombre y SIN dirección. Varias sedes posibles, o un nombre igual con otra dirección
+ * (otra sede o un dato contradictorio): 'ambiguous', no se mezcla ni se inventa (queda para revisar). null = local nuevo.
+ */
+export function matchGapLocation<L extends { name: string | null; address: string | null }>(locs: L[], l: GapLocation): L | null | 'ambiguous' {
+  const name = blank(l.name) ? '' : normName(l.name as string);
+  const addr = blank(l.address) ? '' : normName(l.address as string);
+  if (addr) {
+    const byAddr = locs.filter((x) => !blank(x.address) && normName(x.address as string) === addr);
+    if (byAddr.length === 1) return byAddr[0];
+    if (byAddr.length > 1) return 'ambiguous';
+  }
+  const byName = name ? locs.filter((x) => !blank(x.name) && normName(x.name as string) === name) : [];
+  if (!byName.length) return null;
+  if (byName.length > 1) return 'ambiguous';
+  const [x] = byName;
+  if (addr && !blank(x.address)) return 'ambiguous';
+  return x;
+}
+
+/** ¿Es un hueco? (pura; la usa la prueba y el lote para decidir antes de abrir la transacción). */
+export function isGap(v: unknown): boolean {
+  return blank(v);
+}
+
+/**
+ * Rellena SOLO huecos de la ficha dentro de `tx` (ver la cabecera de esta sección). Devuelve lo que de verdad escribió
+ * (puede ser nada) o null si el cliente no existe en la cuenta. Lanza ClientError si algún dato no es válido.
+ */
+export async function fillClientGaps(tx: ClientTx, tenantId: string, clientId: string, fill: GapFill, by: number | null): Promise<(GapFillResult & { client: Client }) | null> {
+  let c = await lockClientRow(tx, tenantId, clientId);
+  if (!c) return null;
+  const out: GapFillResult = { profile: [], locations: [], assets: [], held: [] };
+
+  const prof: ClientProfileInput = {};
+  for (const k of GAP_PROFILE_KEYS) {
+    const v = fill.profile[k];
+    if (typeof v !== 'string' || !v.trim() || !blank(c[k])) continue;
+    prof[k] = v;
+    out.profile.push(k);
+  }
+  if (out.profile.length) {
+    const v = profileValues(prof);
+    await tx.update(clients).set({ ...v, updatedAt: new Date() }).where(and(eq(clients.id, clientId), eq(clients.tenantId, tenantId)));
+    c = { ...c, ...v } as Client;
+  }
+
+  const locs = await tx.select().from(clientLocations).where(and(eq(clientLocations.clientId, clientId), eq(clientLocations.tenantId, tenantId))).for('update');
+  for (const l of fill.locations.slice(0, 10)) {
+    if (hasSecret(...Object.values(l))) throw new ClientError('Aquí no se guardan contraseñas.');
+    const m = matchGapLocation(locs, l);
+    if (m === 'ambiguous') {
+      out.held.push(t(l.name, 255) ?? t(l.address, 500) ?? 'Local');
+      continue;
+    }
+    const ex = m;
+    const set: GapLocation = {};
+    for (const [k, max] of GAP_LOC_COLS) {
+      const v = t(l[k], max);
+      if (v && (!ex || blank(ex[k]))) set[k] = v;
+    }
+    if (!Object.keys(set).length) continue;
+    if (ex) {
+      await tx.update(clientLocations).set({ ...set, updatedAt: new Date() }).where(eq(clientLocations.id, ex.id));
+      Object.assign(ex, set);
+    } else {
+      if (!set.name && !set.address && !set.city && !set.phone) continue;
+      const [row] = await tx.insert(clientLocations).values({ ...set, tenantId, clientId, isPrimary: locs.length === 0 }).returning();
+      locs.push(row);
+    }
+    out.locations.push(set.name ?? ex?.name ?? set.address ?? ex?.address ?? 'Local');
+  }
+
+  const assets = await tx.select().from(clientAssets).where(and(eq(clientAssets.clientId, clientId), eq(clientAssets.tenantId, tenantId))).for('update');
+  for (const a of fill.assets.slice(0, 15)) {
+    if (!GAP_ASSET_KINDS.has(a.kind)) continue;
+    const value = t(normalizeUrl(a.value), 500);
+    if (!value) continue;
+    if (hasSecret(a.label, value)) throw new ClientError('Aquí no se guardan contraseñas: solo dónde están los accesos.');
+    const dom = domainOf(value);
+    const exists = assets.some((x) => x.kind === a.kind && x.value && (urlKey(x.value) === urlKey(value) || (GAP_OWN_SITE.has(a.kind) && dom && domainOf(x.value) === dom)));
+    if (exists) continue;
+    const [row] = await tx
+      .insert(clientAssets)
+      .values({ tenantId, clientId, kind: a.kind, value, label: t(a.label, 255), isPrimary: !assets.some((x) => x.kind === a.kind), emailDomain: null })
+      .returning();
+    assets.push(row);
+    out.assets.push(`${ASSET_KIND_LABEL[a.kind] ?? a.kind} ${value}`);
+  }
+
+  const memo = out.profile.length || out.locations.length || out.assets.length ? fill.memory?.(out) : null;
+  if (memo) {
+    if (!isMemoryKind(memo.kind)) throw new ClientError('Tipo de dato no válido.');
+    const v = validateMemoryText(memo.text);
+    if (!v.ok) throw new ClientError(v.error);
+    await tx.insert(clientMemory).values({ tenantId, clientId, kind: memo.kind, text: v.text, status: 'aceptado', sourceType: 'agente', createdBy: by, decidedBy: by, decidedAt: new Date() });
+  }
+  // `client`: la ficha tal como queda bajo el candado (para decidir qué sigue siendo un hueco sin releer).
+  return { ...out, client: c };
 }
 
 // --- Texto de la ficha para los agentes --------------------------------------------------------------------------

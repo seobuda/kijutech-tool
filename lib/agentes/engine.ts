@@ -21,7 +21,36 @@ const TZ = 'Europe/Madrid';
 export const MAX_ITERATIONS = 8;
 
 export type ToolCallLog = { name: string; input: unknown; ok: boolean; proposed?: boolean; needsInput?: boolean; preview?: string };
-export type AgentRun = { text: string; toolCalls: ToolCallLog[]; costUsd: number; inputTokens: number; outputTokens: number; error: string | null; cards: NonNullable<ToolResult['card']>[]; unpriced?: boolean };
+export type AgentRun = {
+  text: string;
+  toolCalls: ToolCallLog[];
+  costUsd: number;
+  inputTokens: number;
+  outputTokens: number;
+  error: string | null;
+  cards: NonNullable<ToolResult['card']>[];
+  unpriced?: boolean;
+  /** URLs que web_fetch leyó CON ÉXITO en este turno (anotadas por el código desde la respuesta de la API, 16 dic 2026). */
+  fetchedUrls?: string[];
+};
+
+/**
+ * URLs de las lecturas web que salieron bien (pura). Solo bloques `web_fetch_tool_result` cuyo contenido es un
+ * `web_fetch_result` con URL http(s); los errores (`web_fetch_tool_result_error`) no cuentan como evidencia.
+ */
+export function successfulFetchUrls(content: unknown[]): string[] {
+  const out: string[] = [];
+  for (const b of content) {
+    if (!b || typeof b !== 'object') continue;
+    const blk = b as { type?: unknown; content?: unknown };
+    if (blk.type !== 'web_fetch_tool_result' || !blk.content || typeof blk.content !== 'object') continue;
+    const c = blk.content as { type?: unknown; url?: unknown };
+    if (c.type !== 'web_fetch_result' || typeof c.url !== 'string') continue;
+    const url = c.url.trim().slice(0, 500);
+    if (/^https?:\/\/[^\s/]+/i.test(url) && !out.includes(url)) out.push(url);
+  }
+  return out;
+}
 
 /** Precio de lista de la búsqueda web de Anthropic: 10 $ por 1.000 búsquedas (I10). */
 export const WEB_SEARCH_USD = 0.01;
@@ -202,6 +231,8 @@ export async function runAgent(params: {
       addUsage(response.usage);
       // Lectura de una web o búsqueda en este turno: a partir de aquí, los cambios se proponen, no se ejecutan solos (I13).
       if (response.content.some((b) => b.type === 'server_tool_use' || b.type === 'web_fetch_tool_result' || b.type === 'web_search_tool_result')) ctx.untrustedInput = true;
+      const fetchedNow = successfulFetchUrls(response.content as unknown[]);
+      if (fetchedNow.length) run.fetchedUrls = [...new Set([...(run.fetchedUrls ?? []), ...fetchedNow])].slice(0, 50);
       // Solo el texto posterior al último uso de herramientas del servidor (lectura web): lo de antes es «pensar en voz alta».
       let lastToolIdx = -1;
       response.content.forEach((b, idx) => {
