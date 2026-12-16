@@ -15,6 +15,12 @@ Codex define resultado y pruebas, coordina y verifica de forma independiente. Cl
 
 Usa el mismo ID en el encargo y en cada corrección. La entrega queda identificada por la base y el commit exacto. Prueba comportamiento y excepciones. En caso de fallo devuelve reproducción, resultado esperado y observado, impacto y prueba pendiente. Si el mismo bloqueo se repite dos veces sin avances, escala una decisión concreta. No programes a dos agentes para editar lo mismo.
 
+## Objetivos completos (AUTONOMIA-001)
+
+Comportamiento por defecto en sesión activa. Enric encarga el objetivo una vez. Codex concreta criterios y fases y los registra con `python -I -X utf8 scripts/brain_objetivo.py abrir ID --objetivo "…" --fase "Nombre :: criterios"`. Después sigue la línea `SIGUIENTE` de cada respuesta. Encarga la fase a Claude Code con `--model opus`, valida de forma independiente y registra `aceptar ID --sha … --evidencia "…"` o `corregir ID --motivo "…" [--bloqueo clave]` con el mismo ID. Continúa con la fase siguiente en el mismo turno, sin pedir permiso ni parar por hitos. Las actualizaciones intermedias son breves e informativas. Solo informa al final o ante un bloqueo real: `bloquear`, el mismo bloqueo dos veces o el límite de correcciones. Al retomar, `estado` lista los objetivos y `estado ID` devuelve la siguiente acción desde la evidencia.
+
+Una consulta no abre objetivos ni ejecuta nada. La pausa o cancelación de Enric se registra con `pausar` o `cancelar` y detiene el trabajo. Solo se reanuda con su instrucción expresa: `reanudar ID --evidencia "…"`. El registro no concede permisos ni amplía el alcance. Tampoco autoriza riesgo alto, datos reales, publicación ni despliegue: siguen vigentes los controles de arriba y `brain.py`. La CLI no lanza procesos y su texto es dato. No hay servicio residente.
+
 Mantén el índice corto. Actualiza el criterio en Dirección, la situación en Seguimiento y el detalle en la sesión. Valida las rutas con `python -I -X utf8 scripts/brain.py indice`. Los controles administrativos de Git usan Python local. La aplicación, sus dependencias, compilación y pruebas de producto se ejecutan en Docker.
 
 ## Índice
@@ -31,4 +37,4 @@ Mantén el índice corto. Actualiza el criterio en Dirección, la situación en 
 | ¿Qué cubre cada módulo? | [Inventario SEO](docs/INVENTARIO-SEO.md), [SEO](docs/seo/), [Ads](docs/ads/PRODUCTO-ADS.md), [Web](docs/web/DISENO-AGENTE-WEB.md) | [SEO](lib/seo/), [Ads](lib/ads/), [Web](lib/web/) y documentos del módulo |
 | ¿Cómo lo usa una persona? | [Recorrido](docs/recorrido/), [UX](docs/ux/), [diseño](docs/diseno/) | [Pantallas](app/), flujos completos y estados de error |
 | ¿Cómo se valida y entrega? | [Simulación](docs/SIMULACION-MES-AGENCIA.md), [pruebas en vivo](docs/PRUEBAS-EN-VIVO.md), [despliegue](docs/DESPLIEGUE.md) | ESTADO §§13, 15, 20, [pruebas](tests/), [scripts](package.json) y resultado observado |
-| ¿Cómo coordinar a Claude? | [Encargo](scripts/encargo-claude.py) y [control de versión](scripts/brain.py) | [Pruebas locales](scripts/test_brain.py) y [publicación](scripts/deploy.sh) |
+| ¿Cómo coordinar a Claude? | [Encargo](scripts/encargo-claude.py), [objetivos multifase](scripts/brain_objetivo.py) y [control de versión](scripts/brain.py) | [Pruebas locales](scripts/test_brain.py), [de objetivos](scripts/test_brain_objetivo.py) y [publicación](scripts/deploy.sh) |

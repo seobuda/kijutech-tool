@@ -36,6 +36,8 @@ Claude mantiene sus controles de arquitectura, agente revisor, pruebas, UX y rev
 
 Reparto de modelos ([MODELOS-001](sessions/2026-12-16-modelos-001.md)), decisión de Enric. Codex es el estratega ligero: `gpt-6-astra` con esfuerzo bajo para coordinar, encargar y revisar. `gpt-6-luna` queda solo para pruebas sintéticas de comunicación. Claude Code con Opus ejecuta siempre el trabajo intensivo: desarrollo, investigación extensa, depuración y correcciones. Los scripts pasan `--model opus` aunque no haya configuración local. Una sola ruta por llamada, sin doble lanzamiento ni modelo de reserva. Si Claude no está disponible, se detiene y se escala. Enric no necesita leer el historial completo. Si se requiere decisión, enviar el impacto, las alternativas y la recomendación. Conserva todos los límites de [CLAUDE.md](../CLAUDE.md).
 
+Objetivos completos ([AUTONOMIA-001](sessions/2026-12-16-autonomia-001.md)), decisión de Enric del 16 de diciembre de 2026. Sustituye las paradas entre fases para pedir permiso. Enric encarga un objetivo una vez. Codex fija criterios y fases, delega cada fase en Claude Code con Opus, valida y corrige con el mismo ID y continúa sin detenerse por hitos. Solo informa al final o si hay un bloqueo real. El estado local de [objetivos](../scripts/brain_objetivo.py) da continuidad, pero no concede permisos ni sustituye la autorización de riesgo alto ni el control previo a publicar. Se respetan las consultas sin ejecución, la pausa y la cancelación. Motivo: reducir las interrupciones de dirección.
+
 | Riesgo | Criterio y revisión |
 |---|---|
 | Bajo | Ayuda o documentación informativa sin cambios operativos. Controles normales de Claude y muestra posterior de Codex. Evitar despliegues innecesarios. |
