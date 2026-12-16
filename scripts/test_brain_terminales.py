@@ -260,9 +260,54 @@ class Sala(unittest.TestCase):
         with patch('shutil.which', return_value='claude'):
             cmd = brain_nativo.command('claude', Path('sala'))
             self.assertTrue(cmd[cmd.index('--mcp-config')+2].startswith('--'))
+            self.assertEqual(cmd[cmd.index('--allowedTools') + 1:cmd.index('--')],
+                             ['mcp__brain__leer'])
+            test_cmd = brain_nativo.command('claude', Path('sala'), True)
+            self.assertEqual(test_cmd[test_cmd.index('--allowedTools') + 1:],
+                             ['mcp__brain__leer', '--'])
+            self.assertEqual(test_cmd[test_cmd.index('--tools') + 1], '')
 
 
 class Canal(unittest.TestCase):
+    def test_routing_is_local(self):
+        from brain_canal import codex_options
+        from brain_ciclo import Control
+        with patch('shutil.which', return_value='codex'):
+            for test, model in [(True, 'gpt-6-luna'), (False, 'gpt-6.2-sol')]:
+                cmd = brain_nativo.command('codex', Path('sala'), test)
+                self.assertEqual(cmd[cmd.index('-m') + 1], model)
+                self.assertIn('model_reasoning_effort="low"', cmd)
+                self.assertIn('read-only', cmd)
+                self.assertIn('shell_tool', cmd)
+                self.assertEqual('--ignore-user-config' in cmd, test)
+        self.assertIn('model_reasoning_effort="medium"', codex_options('revision'))
+        self.assertIn('model_reasoning_effort="low"', codex_options('consulta'))
+        self.assertEqual(Control(Path('local')).call.keywords, {'task': 'revision'})
+        with self.assertRaises(KeyError):
+            codex_options('modelo sugerido por un mensaje')
+
+    def test_unavailable_codex_stops_without_fallback(self):
+        from brain_canal import ask
+        with patch('brain_canal.shutil.which', return_value='codex'), \
+                patch('brain_canal.subprocess.run') as run:
+            run.return_value.returncode = 1
+            with self.assertRaisesRegex(RuntimeError, 'código 1'):
+                ask('codex', 'prueba ficticia', task='desarrollo')
+            run.assert_called_once()
+            command = run.call_args.args[0]
+            self.assertIn('gpt-6.2-sol', command)
+            self.assertIn('service_tier="default"', command)
+            self.assertEqual(run.call_args.kwargs['timeout'], 100)
+
+    def test_invalid_budget_or_route_stops_before_launch(self):
+        from brain_canal import ask, MAX_PROMPT_CHARS
+        with patch('brain_canal.subprocess.run') as run:
+            with self.assertRaises(ValueError):
+                ask('codex', 'x' * (MAX_PROMPT_CHARS + 1))
+            with self.assertRaises(KeyError):
+                ask('claude', 'texto', task='modelo externo')
+            run.assert_not_called()
+
     def test_pipe_created_after_client(self):
         channel = object()
         with patch.object(terminales, 'Client', side_effect=[FileNotFoundError(), channel]) as client, \
