@@ -9,6 +9,8 @@ import { evaluateClient, getLevels, getServices, listClients, possibleDuplicates
 import { getActivityRunInfo } from '@/lib/operaciones/client-activity';
 import { ClientesView, type ClientRow } from './clientes-view';
 import { ClientProposals } from './client-proposals';
+import { BATCH_LIMITS, getBatchView } from '@/lib/operaciones/client-batch';
+import { FichasBatch } from './fichas-batch';
 
 export const dynamic = 'force-dynamic';
 
@@ -63,6 +65,9 @@ export default async function ClientesPage({ searchParams }: { searchParams: Pro
     };
   });
 
+  // Lote «Completar fichas desde internet» (solo administración): solo lee la base; nada se lanza al abrir la página.
+  const batch = isAdmin ? await getBatchView(user.tenantId).catch(() => null) : null;
+
   const linked = new Set(clients.map((c) => c.clickupOptionId).filter(Boolean));
   const optionIds = new Set(Object.values(structure.clientFields).flatMap((f) => f.options.map((o) => o.id)));
   const missingOptions = [...optionIds].filter((id) => !linked.has(id)).length;
@@ -72,6 +77,7 @@ export default async function ClientesPage({ searchParams }: { searchParams: Pro
     <div className="space-y-4">
       <ClientesTabs active="fichas" />
       {incomplete > 0 && <ClientProposals incomplete={incomplete} />}
+      {isAdmin && <FichasBatch initial={batch} limits={BATCH_LIMITS} />}
       <ClientesView rows={rows} levels={levels} services={services} runInfo={runInfo} missingOptions={missingOptions} duplicates={possibleDuplicates(clients.filter((c) => c.active))} isAdmin={isAdmin} startCreating={nuevo === '1'} />
     </div>
   );

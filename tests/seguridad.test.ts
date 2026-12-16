@@ -93,6 +93,7 @@ import { deleteProfile, setProfileActive, setProfileWebUser } from '@/lib/operac
 import { correctTaskTimeAction, saveBandAction, voidTaskTimeAction } from '@/lib/operaciones/tiempos-actions';
 import { addCalendarEntryAction, removeCalendarEntryAction } from '@/lib/operaciones/calendar-actions';
 import { applyClientProposalAction, getClientProposalsAction } from '@/lib/operaciones/client-proposal-actions';
+import { cancelFichasBatchAction, getFichasBatchAction, retryFichasBatchAction, startFichasBatchAction } from '@/lib/operaciones/client-batch-actions';
 import { connectAnthropicAdminAction, disconnectAnthropicAdminAction, refreshOrgCostAction } from '@/lib/operaciones/ai-watch-actions';
 import { connectDoTokenAction, disconnectDoTokenAction, refreshInfraAction } from '@/lib/operaciones/infra-actions';
 import { chatWithAgentAction, deleteAgentAction, deleteIntegrationAction, previewVoiceAction, retryJobAction, saveAgentAction, saveIntegrationAction, saveVoiceSettingsAction } from '@/lib/agentes/actions';
@@ -211,6 +212,11 @@ const form = (data: Record<string, string>) => {
 const ACCIONES_ADMIN: [string, () => unknown][] = [
   // Tarjeta de Acción (F1, 13 dic 2026): decidir una tarjeta de la bandeja es de administrador.
   ['savePilotsAction (Cabina: pilotos)', () => savePilotsAction({})],
+  // Lote «Completar fichas desde internet» (16 dic 2026): gasta IA y escribe en las fichas, solo administración.
+  ['getFichasBatchAction (Clientes: ver el lote de fichas)', () => getFichasBatchAction(true)],
+  ['startFichasBatchAction (Clientes: lanzar lote de fichas)', () => startFichasBatchAction({ clientIds: [ZERO], maxUsd: 1 })],
+  ['cancelFichasBatchAction (Clientes: cancelar lote de fichas)', () => cancelFichasBatchAction()],
+  ['retryFichasBatchAction (Clientes: reintentar lote de fichas)', () => retryFichasBatchAction()],
   ['saveTrapEveryAction (Cabina: frecuencia de trampas)', () => saveTrapEveryAction(40)],
   ['createTemplateAction (Preguntas: añadir al banco)', () => createTemplateAction({ serviceKey: null, text: '', answerType: 'texto', target: 'memoria', askWhen: 'alta' })],
   ['updateTemplateAction (Preguntas: editar el banco)', () => updateTemplateAction(ZERO, { text: '', answerType: 'texto', target: 'memoria', askWhen: 'alta', active: true })],

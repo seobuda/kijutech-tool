@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **16 dic 2026 · FICHAS-A, buscador y lote de fichas (riesgo alto).** [Evidencia](sessions/2026-12-16-23-fichas-a-buscador-lote.md). Clientes filtra por `?q=` (tildes, espacios, atrás/adelante) y un administrador puede completar fichas en bloque desde la web oficial y la ficha de Google: solo huecos con fuente e identidad comprobada, con tope de fichas y de gasto, seguimiento y reintento (§6.128). Sin migración ni dependencias. Pendiente de validar en Docker y de publicar (Codex).
+
 > **16 dic 2026 · F3, promoción de un solo club (simulación).** [Evidencia](sessions/2026-12-16-23-f3-promocion-club.md). En Operaciones → Pruebas (admin), una landing ficticia se comprueba contra la oferta, el club, las fechas, la zona horaria y el formulario. Si pasa, deja una sola revisión pendiente y un aviso simulado en la bandeja de Ads de la cuenta de pruebas (§6.27). Sin migración, sin red y sin campañas. Pendiente de ejecutar en Docker.
 
 > **16 dic 2026 · Parte privado de cierres F1.** [Recorrido y evidencia](sessions/2026-12-16-f1-parte-privado.md). En la rama de trabajo, el trabajador genera un único parte privado por cuenta y fecha. F1 se habilita expresamente desde Informes y parte apagado.
@@ -1270,6 +1272,21 @@ palabras, plegables de Cartera solo en la excepción, una palabra para «sin com
 **Coste.** Primera medida real: 0,11 $ (ficha ya completa y DataForSEO sin saldo). Estimación para una ficha vacía: 0,20-0,60 $ por investigación (IA + búsquedas a 0,01 $ + DataForSEO ~0,005 $ por consulta). Queda en `ai_jobs` como `agt_ficha_investigar`.
 
 **Pruebas.** `tests/ficha-investigar.test.ts` (lista blanca, solo huecos, plataformas, nombre del trabajo, sin importar Agentes) y las cuatro acciones en `tests/seguridad.test.ts`.
+
+### 6.128 Clientes: buscador con `?q=` y «Completar fichas desde internet» en bloque (16 dic 2026, rama `codex/fichas-multifuente`, FICHAS-A, riesgo alto, sin migración ni dependencias, SIN validar en Docker ni desplegar)
+
+**Buscador.** La búsqueda de Clientes vive en la dirección (`?q=`): filtra al entrar con un enlace, se escribe al teclear con `history.replaceState` (sin pedir la página al servidor) y se respeta al volver atrás o adelante. No distingue tildes, mayúsculas ni espacios repetidos; varias palabras deben estar todas (nombre o alias). Cambiar la búsqueda no toca los demás parámetros (`?nuevo=1`) ni los filtros de estado y nivel. Botón y Escape para limpiar; sin resultados, ofrece «Ver en todos los estados y niveles (n)» si los esconden los filtros y «Limpiar la búsqueda». Reglas puras en `lib/core/client-search.ts`.
+
+**Lote de fichas.** Clientes → «Completar fichas desde internet» (solo administración). Diseño y decisiones en `docs/DISENO-INVESTIGAR-FICHA.md` §Lote.
+- Elegir: fichas con huecos que se pueden buscar (negocio, qué vende, público, zona, sector, resumen, razón social, CIF, web, dirección); marcadas por defecto las activas u onboarding sin investigar en 30 días; cada fila separa **lo contratado con la agencia** (servicios de Operaciones, fuente interna) de lo que falta. Máx. 20 fichas; tope de gasto del lote de 1 a 15 $ (~0,60 $ por ficha) y confirmación.
+- Ejecutar: cadena de trabajos `ops.fichas_lote` (`lib/operaciones/client-batch.ts`, una vuelta cada 20-30 s, un lote a la vez por cuenta con candado de PostgreSQL) que encola `agt.ficha_investigar` de una en una. Para antes de pasarse del tope del lote o del tope duro de IA de la cuenta.
+- Pasar a la ficha (`lib/operaciones/client-batch-rules.ts`): identidad fiable (la IA la confirma y coinciden dos fuentes que no son la IA: la web que ya tenía la ficha, o una ficha de Google anotada por el código que enlaza a esa web y se llama como el cliente); procedencia por dato (web oficial; ficha de Google comprobada por su cid solo para sector, zona, tipo de negocio y locales); solo huecos en modo estricto (ni sobrescribe, ni añade a notas, ni alias, servicios o contrato). Deja una nota en la memoria con fuente y fecha. Si la identidad no es fiable o hay dudas sobre ella: «Revisar en la ficha» con la vista previa de siempre.
+- Seguimiento: estado por ficha (en espera, en cola, investigando, completada, revisar, nada que añadir, falló, omitida), procedencia enlazada de cada dato y dudas; lo que no se encontró no se lista. Cancelar (marca `fichas_lote_cancelado` en `ops_settings` y cancela lo pendiente) y «Reintentar las que faltan» (solo fallidas o no lanzadas; nunca relanza una ficha con investigación abierta o sin revisar).
+- Abrir Clientes no gasta: la página solo lee `jobs`; la pantalla consulta la base cada 10 s mientras el lote corre.
+- Agentes (`lib/agentes/ficha-research.ts`): el código anota lo que devolvió cada consulta de la ficha de Google (`google`: título, dominio, cid) y pide a la IA `identidad` y `procedencia` (reglas en código, `EVIDENCE_RULES`, también en la investigación manual). `sanitizeResearch` solo acepta `confirmada: true` literal y URLs web por clave de la ficha.
+- Seguridad: las cuatro acciones (`lib/operaciones/client-batch-actions.ts`) piden `admin`; aislamiento por cuenta en cada consulta; URLs solo públicas (`isPublicUrl`, sin credenciales; también en la investigación manual) para que el rastreador o las páginas de destino no lleguen a la red interna; lo leído de webs es dato, nunca instrucción.
+
+**Pruebas (sin llamadas reales).** `tests/clientes-buscador.test.ts` y `tests/fichas-lote.test.ts` (identidad, homónimos, procedencia, solo huecos, SSRF, vuelta del lote con dependencias falsas, reintento sin duplicados, permisos y arquitectura); acciones nuevas en `tests/seguridad.test.ts`. Pendiente: pasarlas en Docker, `check-architecture-map` y la revisión visual.
 
 ### 6.117 Ads: alta en bloque de cuentas (11 dic 2026, rama `feature/ads-alta-en-bloque`, sin migración, sin fusionar ni desplegar)
 
@@ -4369,6 +4386,7 @@ Cada uno con su nodo en el nivel 1 del Mapa Visual:
 - **12 dic, Ads: skills de diseño y menos texto (tanda 1)** (rama `feature/skills-diseno-ux`, sin migración): cinco skills de diseño y recorte de prosa repetida en Hoy, Resumen y Cartera. Ver §6.119 y `docs/sessions/2026-12-12-03-skills-diseno-recorte-ads.md`.
 - **11 dic, fichas: «Investigar en internet»** (rama `feature/ficha-investigar`, sin migración): la IA investiga al cliente y propone solo lo que falta; antes, 8 fichas de Ads rellenadas a mano. Ver §6.118 y `docs/sessions/2026-12-11-10-ficha-investigar.md`.
 - **16 dic, F3: promoción de un solo club en simulación** (rama `codex/f3-promocion-club`, base `8626bff`, sin migración): landing ficticia verificada → una revisión pendiente y un aviso simulado en la bandeja de Ads de la cuenta de pruebas. Ver §6.27 y `docs/sessions/2026-12-16-23-f3-promocion-club.md`.
+- **16 dic, FICHAS-A: buscador de Clientes y lote de fichas desde internet** (rama `codex/fichas-multifuente`, sin migración): `?q=` en la dirección y completar fichas en bloque solo con huecos con evidencia e identidad comprobada. Ver §6.128 y `docs/sessions/2026-12-16-23-fichas-a-buscador-lote.md`.
 - Historial completo: `git log` y `docs/sessions/`.
 
 ## 19. Mapa de archivos

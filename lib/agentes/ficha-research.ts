@@ -89,8 +89,31 @@ function researchAgent(tenantId: string, instructions: string): AgtAgent {
   };
 }
 
+/**
+ * Lo que devolvió la ficha de Google, anotado por el CÓDIGO (no lo que la IA diga que vio). Operaciones lo usa para
+ * comprobar la identidad del cliente antes de rellenar nada solo (lote de fichas, 16 dic 2026).
+ */
+export type GoogleEvidence = { busqueda: string; titulo: string; dominio: string | null; cid: string | null; direccion: string | null; telefono: string | null; categoria: string | null };
+
+/** Evidencia de una consulta (pura): textos recortados y solo un dominio con forma de dominio y un cid numérico. */
+export function googleEvidence(q: string, i: { title?: string | null; domain?: string | null; cid?: string | number | null; address?: string | null; phone?: string | null; category?: string | null }): GoogleEvidence {
+  const t = (v: unknown, n: number) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
+  const dom = t(i.domain, 200).toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split(/[/?#:\s]/)[0];
+  const cid = String(i.cid ?? '').trim();
+  return {
+    busqueda: t(q, 200),
+    titulo: t(i.title, 255),
+    dominio: /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(dom) ? dom : null,
+    cid: /^\d{1,30}$/.test(cid) ? cid : null,
+    direccion: t(i.address, 500) || null,
+    telefono: t(i.phone, 40) || null,
+    categoria: t(i.category, 120) || null
+  };
+}
+
 // Herramienta: la ficha de Google de un negocio (DataForSEO). Solo para el investigador (no se da a otros agentes).
 const lookups = new Map<string, number>();
+const seen = new Map<string, GoogleEvidence[]>();
 const GOOGLE_TOOL_DEF: AgentTool = {
   name: GOOGLE_TOOL,
   module: 'agentes',
@@ -124,6 +147,7 @@ const GOOGLE_TOOL_DEF: AgentTool = {
         .catch(() => undefined);
     const i = r.info;
     if (!i) return { ok: true, content: `Sin ficha de Google para «${q}». Prueba con otro nombre o la población.` };
+    seen.set(key, [...(seen.get(key) ?? []), googleEvidence(q, i)].slice(0, MAX_GOOGLE_LOOKUPS));
     const maps = i.cid ? `https://www.google.com/maps?cid=${i.cid}` : null;
     const hours = i.hours ? Object.entries(i.hours).map(([d, h]) => `${d}: ${h || 'cerrado'}`).join('; ') : null;
     return {
@@ -145,7 +169,19 @@ const GOOGLE_TOOL_DEF: AgentTool = {
   }
 };
 
-export type FichaResearchPayload = { clientId: string; actor: string };
+/** `lote`: id del lote de fichas que la lanzó (Operaciones, «Completar fichas desde internet»); solo para seguirlo. */
+export type FichaResearchPayload = { clientId: string; actor: string; lote?: string };
+
+/**
+ * Lo que se pide además de la propuesta (16 dic 2026): con qué web y ficha de Google se ha identificado al cliente y de
+ * dónde sale cada dato. Va en código (no en el prompt editable) para que el lote pueda comprobarlo siempre.
+ */
+export const EVIDENCE_RULES = [
+  'Además de las claves de la ficha, entrega:',
+  '- «identidad»: {"confirmada": true|false, "web_oficial": "https://… (la web del propio negocio, no un directorio)", "motivo": "cómo lo has comprobado"}. «confirmada» = true SOLO si la web y la ficha de Google (o la web que ya tiene la ficha) son sin duda del mismo negocio; si hay homónimos o dudas, false.',
+  '- «procedencia»: un objeto {clave: URL} con la página exacta de la que sale cada dato que propones (p. ej. {"cif": "https://…/aviso-legal", "locales": "https://www.google.com/maps?cid=…"}). Lo que no tenga procedencia no se usará.',
+  '«productos_servicios» es lo que VENDE el cliente a sus propios clientes. Los servicios que el cliente contrata a la agencia no se investigan ni se deducen de su web.'
+].join('\n');
 
 /** Claves que la investigación puede proponer. Todo lo demás (nombre, estado, contactos, servicios, nivel, contrato, quitar…) se descarta. */
 export const RESEARCH_KEYS = [
@@ -175,8 +211,16 @@ export function looksLikeInstruction(s: string): boolean {
   return /\b(ignora|ignore|olvida|disregard)\b[^.]{0,40}\b(instrucciones|instructions|anteriores|previous)\b|\b(eres|you are) (un|una|an?) (asistente|ia|ai|modelo|agente|assistant)\b|\b(system prompt|prompt del sistema)\b|<\/?(system|instructions?)>/i.test(s);
 }
 
+export type ResearchIdentity = { confirmada: boolean; web_oficial: string; motivo: string };
+
 /** Se queda solo con lo permitido y con forma válida (lo que viene de la IA no se da por bueno). */
-export function sanitizeResearch(raw: unknown): { input: Record<string, unknown>; dudas: string[]; fuentes: string[] } {
+export function sanitizeResearch(raw: unknown): {
+  input: Record<string, unknown>;
+  dudas: string[];
+  fuentes: string[];
+  identidad: ResearchIdentity | null;
+  procedencia: Record<string, string>;
+} {
   const o = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
   const input: Record<string, unknown> = {};
@@ -221,7 +265,21 @@ export function sanitizeResearch(raw: unknown): { input: Record<string, unknown>
     }
   }
   const list = (v: unknown, n: number) => (Array.isArray(v) ? v.map((x) => str(x, 400)).filter(Boolean).slice(0, n) : []);
-  return { input, dudas: list(o.dudas, 10), fuentes: list(o.fuentes, 20) };
+  const webUrl = (v: unknown) => {
+    const u = str(v, 500);
+    return /^https?:\/\/[^\s/]+\.[^\s]+$/i.test(u) ? u : '';
+  };
+  // Identidad: solo un «true» literal cuenta como confirmada (un «sí», «probablemente»… no).
+  const id = o.identidad && typeof o.identidad === 'object' && !Array.isArray(o.identidad) ? (o.identidad as Record<string, unknown>) : null;
+  const identidad: ResearchIdentity | null = id ? { confirmada: id.confirmada === true, web_oficial: webUrl(id.web_oficial), motivo: str(id.motivo, 400) } : null;
+  // Procedencia: solo claves de la ficha y una URL web por clave.
+  const procedencia: Record<string, string> = {};
+  const pr = o.procedencia && typeof o.procedencia === 'object' && !Array.isArray(o.procedencia) ? (o.procedencia as Record<string, unknown>) : {};
+  for (const k of RESEARCH_KEYS) {
+    const u = webUrl(pr[k]);
+    if (u) procedencia[k] = u;
+  }
+  return { input, dudas: list(o.dudas, 10), fuentes: list(o.fuentes, 20), identidad, procedencia };
 }
 
 /** El trabajo. Devuelve { input, dudas, fuentes, costUsd } o { error }. */
@@ -233,7 +291,9 @@ export async function runFichaResearch(tenantId: string, p: FichaResearchPayload
   const today = new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
   lookups.delete(jobId);
   delivered.delete(jobId);
+  seen.delete(jobId);
   let run: Awaited<ReturnType<typeof runAgent>>;
+  let google: GoogleEvidence[] = [];
   try {
     run = await runAgent({
       tenantId,
@@ -241,19 +301,21 @@ export async function runFichaResearch(tenantId: string, p: FichaResearchPayload
       // conversationId = el trabajo: así el tope de consultas de ficha es por investigación.
       ctx: { tenantId, agentKey: AGENT_KEY, channel: 'job', conversationId: jobId, actor: { name: p.actor.slice(0, 120), isOwner: false, clickupUserId: null } },
       userText: researchBrief(sheet, today),
-      extraSystem: `Al terminar, entrega el objeto descrito en tus instrucciones llamando UNA vez a la herramienta ${DELIVER_TOOL} (argumento «propuesta»), no como texto. Aquí no se escribe un informe.`,
+      extraSystem: `Al terminar, entrega el objeto descrito en tus instrucciones llamando UNA vez a la herramienta ${DELIVER_TOOL} (argumento «propuesta»), no como texto. Aquí no se escribe un informe.\n\n${EVIDENCE_RULES}`,
       maxTokens: 12_000,
       // Pocas vueltas: cada una puede hacer varias búsquedas y lecturas (topes del motor por petición).
       maxIterations: 8
     });
   } finally {
     lookups.delete(jobId);
+    google = seen.get(jobId) ?? [];
+    seen.delete(jobId);
   }
   const handed = delivered.get(jobId);
   delivered.delete(jobId);
   if (handed && typeof handed === 'object') {
-    const { input, dudas, fuentes } = sanitizeResearch(handed);
-    return { input, dudas, fuentes, costUsd: run.costUsd, searches: run.toolCalls.length };
+    const { input, dudas, fuentes, identidad, procedencia } = sanitizeResearch(handed);
+    return { input, dudas, fuentes, identidad, procedencia, google, costUsd: run.costUsd, searches: run.toolCalls.length };
   }
   if (signal?.aborted) return { error: 'La investigación tardó demasiado.', costUsd: run.costUsd };
   if (run.error && !run.text.trim().startsWith('{')) return { error: run.text.slice(0, 300) || 'La IA falló.', costUsd: run.costUsd };
@@ -267,8 +329,8 @@ export async function runFichaResearch(tenantId: string, p: FichaResearchPayload
     reportError({ message: 'La investigación de la ficha no devolvió un JSON válido', source: 'agentes', area: 'investigar ficha', tenantId, severity: 'aviso', context: { clientId: p.clientId, texto: run.text.slice(0, 500) } });
     return { error: 'La IA no devolvió una propuesta válida. Prueba otra vez.', costUsd: run.costUsd };
   }
-  const { input, dudas, fuentes } = sanitizeResearch(raw);
-  return { input, dudas, fuentes, costUsd: run.costUsd, searches: run.toolCalls.length };
+  const { input, dudas, fuentes, identidad, procedencia } = sanitizeResearch(raw);
+  return { input, dudas, fuentes, identidad, procedencia, google, costUsd: run.costUsd, searches: run.toolCalls.length };
 }
 
 // Herramienta de entrega (11 dic 2026, primera prueba real): el JSON escrito como respuesta final pasaba por el retoque

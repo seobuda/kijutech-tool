@@ -2,9 +2,12 @@
 
 // Lista de clientes (núcleo): estado, completitud de la ficha y semáforo de Operaciones. Cada fila abre la ficha.
 // «Nuevo cliente» crea la ficha con nombre y estado (o con «Rellenar con IA») y lleva a ella.
-import { useState, useTransition } from 'react';
+// Buscador (16 dic 2026): la búsqueda vive en la dirección (?q=): filtra al entrar, se actualiza al escribir sin pedir
+// nada al servidor (history.replaceState) y se respeta al volver atrás o adelante. Los demás parámetros no se tocan.
+import { useEffect, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { cleanQuery, matchesSearch, searchHref } from '@/lib/core/client-search';
 import { AlertTriangle, Building2, CalendarClock, ChevronRight, ClipboardList, Clock, Link2Off, Plus, RefreshCw, Search, Settings2, Sparkles, Users, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -83,17 +86,44 @@ export function ClientesView({
   const [creating, setCreating] = useState<null | 'form' | 'ia'>(startCreating ? 'form' : null);
   const [newName, setNewName] = useState('');
   const [newStatus, setNewStatus] = useState<ClientStatus>('onboarding');
-  const [q, setQ] = useState('');
+  const searchParams = useSearchParams();
+  const urlQ = cleanQuery(searchParams.get('q'));
+  const [q, setQ] = useState(urlQ);
+  // Lo último que escribimos nosotros en la dirección: así un cambio que no viene de aquí (atrás/adelante, un enlace)
+  // se distingue del eco de lo que se está tecleando y no pisa el campo mientras se escribe.
+  const lastWritten = useRef(urlQ);
   const [levelFilter, setLevelFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('trabajando');
 
-  const needle = q.trim().toLowerCase();
-  const shown = rows.filter(
-    (c) =>
-      (statusFilter === 'todos' || (statusFilter === 'trabajando' ? c.status === 'activo' || c.status === 'onboarding' : c.status === statusFilter)) &&
-      (!levelFilter || c.level === levelFilter) &&
-      (!needle || [c.name, ...c.aliases].some((t) => t.toLowerCase().includes(needle)))
-  );
+  useEffect(() => {
+    if (urlQ === lastWritten.current) return;
+    lastWritten.current = urlQ;
+    setQ(urlQ);
+  }, [urlQ]);
+
+  useEffect(() => {
+    const next = cleanQuery(q);
+    if (next === lastWritten.current) return;
+    const t = setTimeout(() => {
+      lastWritten.current = next;
+      window.history.replaceState(window.history.state, '', searchHref(window.location.pathname, window.location.search, next, window.location.hash));
+    }, 250);
+    return () => clearTimeout(t);
+  }, [q]);
+
+  const statusOk = (c: ClientRow) => statusFilter === 'todos' || (statusFilter === 'trabajando' ? c.status === 'activo' || c.status === 'onboarding' : c.status === statusFilter);
+  const matching = rows.filter((c) => matchesSearch(q, [c.name, ...c.aliases]));
+  const shown = matching.filter((c) => statusOk(c) && (!levelFilter || c.level === levelFilter));
+  // Coinciden con la búsqueda pero los esconde el estado o el nivel elegidos.
+  const hiddenByFilters = matching.length - shown.length;
+  const hasQuery = cleanQuery(q) !== '';
+  // Limpiar se refleja en la dirección al momento (sin esperar a la pausa de escritura).
+  const clearSearch = () => {
+    setQ('');
+    if (lastWritten.current === '') return;
+    lastWritten.current = '';
+    window.history.replaceState(window.history.state, '', searchHref(window.location.pathname, window.location.search, '', window.location.hash));
+  };
 
   const working = rows.filter((c) => c.status === 'activo' || c.status === 'onboarding');
   const redCount = working.filter((c) => c.alert.state === 'red').length;
@@ -245,7 +275,31 @@ export function ClientesView({
       <div className="flex flex-col gap-2 rounded-xl border bg-card p-2 shadow-xs sm:flex-row sm:items-center">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input aria-label="Buscar cliente" placeholder="Buscar por nombre o alias…" className="h-9 pl-8" value={q} onChange={(e) => setQ(e.target.value)} />
+          <Input
+            type="search"
+            aria-label="Buscar cliente"
+            placeholder="Buscar por nombre o alias…"
+            className="h-9 pl-8 pr-8 [&::-webkit-search-cancel-button]:hidden"
+            maxLength={100}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && q) {
+                e.preventDefault();
+                clearSearch();
+              }
+            }}
+          />
+          {q && (
+            <button
+              type="button"
+              aria-label="Limpiar la búsqueda"
+              className="absolute right-1.5 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand"
+              onClick={clearSearch}
+            >
+              <X className="size-4" aria-hidden />
+            </button>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <select aria-label="Filtrar por estado" className={cn(selectClass, 'min-w-0 flex-1 sm:flex-none')} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
@@ -267,6 +321,7 @@ export function ClientesView({
           </select>
           <span className="px-1 text-xs tabular-nums text-muted-foreground" aria-live="polite">
             {shown.length} de {rows.length}
+            {hasQuery && shown.length > 0 && hiddenByFilters > 0 && ` · ${hiddenByFilters} más con otro estado o nivel`}
           </span>
         </div>
       </div>
@@ -284,7 +339,35 @@ export function ClientesView({
           }
         />
       ) : shown.length === 0 ? (
-        <EmptyState icon={Search} title="Ningún cliente coincide con el filtro." className="py-10" />
+        <EmptyState
+          icon={Search}
+          title={hasQuery ? `Ningún cliente coincide con «${cleanQuery(q)}»${hiddenByFilters > 0 ? ' con estos filtros' : ''}.` : 'Ningún cliente coincide con el filtro.'}
+          className="py-10"
+          action={
+            hasQuery || hiddenByFilters > 0 ? (
+              <div className="flex flex-wrap justify-center gap-2">
+                {hiddenByFilters > 0 && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setStatusFilter('todos');
+                      setLevelFilter('');
+                    }}
+                  >
+                    Ver en todos los estados y niveles ({hiddenByFilters})
+                  </Button>
+                )}
+                {hasQuery && (
+                  <Button size="sm" variant="ghost" onClick={clearSearch}>
+                    <X aria-hidden />
+                    Limpiar la búsqueda
+                  </Button>
+                )}
+              </div>
+            ) : undefined
+          }
+        />
       ) : (
         <ul className="divide-y overflow-hidden rounded-xl border bg-card shadow-xs" aria-label="Lista de clientes">
           {shown.map((c) => (

@@ -88,3 +88,45 @@ Hipótesis: con C, una ficha nueva queda al 80-90 % con un clic y una revisión,
 
 Fase 2 (después): datos de Ads del cliente (campañas, presupuesto, CPL) por una capacidad del núcleo; encolarlo solo al
 crear un cliente; examen del prompt con 3-4 casos reales.
+
+## Lote: completar fichas en bloque (16 dic 2026, FICHAS-A, riesgo alto)
+
+**Pedido.** Completar en bloque las fichas incompletas, no solo con el historial de ClickUp: web oficial y ficha de Google.
+Solo huecos con evidencia e identidad fiable; nunca sobrescribir ni usar coincidencias ambiguas. Distinguir lo que el
+cliente contrata a la agencia (fuente interna) de lo que vende. Control del lote por un administrador, seguimiento y
+límites, sin gasto al abrir la pantalla.
+
+**Tres puntos de vista.**
+- *Arquitectura:* reutilizar la investigación de siempre (`agt.ficha_investigar`), `businessSource`, la cola `jobs`,
+  `onlyEmpty`, `planClientChange`/`applyClientPlan` y `claimResearch`. Operaciones coordina por el nombre del trabajo (no
+  importa Agentes). Sin tablas: el estado del lote vive en `jobs` y la cancelación en `ops_settings`.
+- *Agencia (SEO/Ads):* lo peor es un dato bueno en la ficha equivocada (homónimos, franquicias, directorios). La identidad
+  la deciden fuentes que no son la IA: la web que ya tenía la ficha o la ficha de Google tal como la devolvió DataForSEO
+  (anotada por el código). Los servicios contratados salen de Operaciones y nunca de la web.
+- *Seguridad y costes:* todo lo leído es dato; URLs solo públicas y sin credenciales (el rastreador las leerá después);
+  una investigación a la vez, tope de fichas y de gasto por lote más el tope duro de IA; acciones de administración.
+
+**Alternativas.**
+
+| Alternativa | Coste | Riesgo | Qué se pierde |
+|---|---|---|---|
+| A. No hacer nada (botón por ficha) | 0 | — | 15-20 min por ficha entre clic, espera y revisión |
+| B. Encolar todas a la vez y que una persona revise cada vista previa | igual | gasto en ráfaga; 20 revisiones | la automatización |
+| **C. Cadena coordinadora: una a una, rellena sola lo comprobado y deja lo dudoso para revisar (elegida)** | ~0,60 $/ficha | identidad mal comprobada (mitigado con dos fuentes que no son la IA) | nada |
+| D. Tabla nueva de lotes | igual que C | migración (el encargo pide evitarlas) | — |
+| E. Leer las webs con nuestro propio rastreador | menor IA | SSRF y otro código que mantener; no da la ficha de Google | — |
+
+**Hipótesis y tres preguntas.** Con C, la mayoría de fichas activas con web conocida o ficha de Google propia se completan
+sin intervención; el resto queda como hoy (revisión en la ficha).
+1. *¿Objetivo final?* Sí: el sistema trabaja solo con supervisión, y lo dudoso vuelve a la persona.
+2. *¿Coste o riesgo oculto?* Una ficha de Google mal enlazada por el propio negocio confirmaría la identidad equivocada:
+   se exige además que la IA la confirme, que se llame como el cliente y que no haya otra ficha homónima con otra web.
+   Queda una ventana mínima entre releer la ficha y guardar en la que una persona podría escribir el mismo campo (la
+   capa del núcleo no tiene escritura condicional; no se toca el núcleo por esto).
+3. *¿Algo que ya tenemos y no usamos?* Sí y se usa: `claimResearch` evita aplicar dos veces; `latestResearch` evita pagar
+   dos veces; la vista previa de la ficha sirve de «revisar».
+
+**No verificado:** el coste real por ficha (estimación 0,20-0,60 $); que la IA entregue `identidad` y `procedencia` con un
+prompt de la base que no las pida (van en código, `EVIDENCE_RULES`, también en la investigación manual). La auditoría
+independiente con otro modelo y el revisor de código quedan para Codex (este encargo no permite lanzar subagentes ni
+ejecutar comandos).

@@ -10,6 +10,7 @@ import { db } from '@/lib/db/drizzle';
 import { jobs } from '@/lib/db/schema';
 import { enqueueJob } from '@/lib/core/jobs';
 import { domainOf, normalizeUrl } from '@/lib/core/client-rules';
+import { isPublicUrl } from '@/lib/core/net';
 import type { ClientSheet } from '@/lib/core/clients';
 import { normText } from '@/lib/operaciones/clients';
 import { PLATFORM_KINDS, sameUrl, type AgentClientInput } from '@/lib/operaciones/client-write';
@@ -45,7 +46,12 @@ const filled = (v: unknown) => typeof v === 'string' && v.trim() !== '';
  * Lo investigado → propuesta que SOLO rellena huecos. Nunca nombre, estado, contactos, servicios, nivel, contrato ni
  * «quitar» (la investigación lee webs de fuera: lo que no es un dato de la ficha no entra por aquí).
  */
-export function onlyEmpty(raw: Record<string, unknown>, sheet: ClientSheet): AgentClientInput {
+export function onlyEmpty(
+  raw: Record<string, unknown>,
+  sheet: ClientSheet,
+  /** `strict` (lote automático, 16 dic 2026): ni se añade a unas notas que ya tienen texto ni se proponen alias. */
+  opts: { strict?: boolean } = {}
+): AgentClientInput {
   const c = sheet.client;
   const out: AgentClientInput = { nombre: c.name };
   for (const [k, col] of TEXT_KEYS) {
@@ -53,9 +59,9 @@ export function onlyEmpty(raw: Record<string, unknown>, sheet: ClientSheet): Age
     if (typeof v !== 'string' || !v.trim()) continue;
     if (!filled(c[col])) (out as Record<string, unknown>)[k] = v.trim();
     // Las notas se AÑADEN a las que haya (fuente y fecha incluidas); el resto de textos con valor no se tocan.
-    else if (k === 'notas' && !String(c.notes).includes(v.trim())) out.notas = `${String(c.notes).trim()}\n\n${v.trim()}`;
+    else if (k === 'notas' && !opts.strict && !String(c.notes).includes(v.trim())) out.notas = `${String(c.notes).trim()}\n\n${v.trim()}`;
   }
-  if (Array.isArray(raw.alias)) {
+  if (Array.isArray(raw.alias) && !opts.strict) {
     const have = new Set([c.name, ...c.aliases].map(nn));
     const add = raw.alias.filter((a): a is string => typeof a === 'string' && a.trim() !== '' && !have.has(nn(a)));
     if (add.length) out.alias = add;
@@ -102,7 +108,9 @@ export function onlyEmpty(raw: Record<string, unknown>, sheet: ClientSheet): Age
     const kind = tipo === 'business_profile' ? 'otro' : tipo;
     if (tipo === 'business_profile') a.nombre = `Ficha de Google (Maps)${a.nombre ? `: ${a.nombre}` : ''}`;
     const url = a.url ? normalizeUrl(a.url) : '';
-    if (!url) continue;
+    // Viene de webs de fuera y otros procesos la leerán después (rastreador SEO, páginas de destino): solo webs públicas,
+    // nunca la red interna (SSRF), una IP privada ni una URL con usuario y contraseña.
+    if (!url || !isPublicUrl(url) || /^[a-z]+:\/\/[^/]*@/i.test(url)) continue;
     const dom = domainOf(url);
     // Redes y enlaces de Maps (todos en google.com) solo casan por la misma URL; las webs propias, por dominio.
     const byUrlOnly = PLATFORM_KINDS.has(kind) || tipo === 'business_profile' || kind === 'otro';
@@ -148,16 +156,19 @@ export async function latestResearch(tenantId: string, clientId: string): Promis
   };
 }
 
-/** Encola la investigación (una abierta por cliente: si ya hay una, devuelve esa). */
-export async function enqueueResearch(tenantId: string, clientId: string, actor: string): Promise<{ id: string; created: boolean }> {
+/**
+ * Encola la investigación (una abierta por cliente: si ya hay una, devuelve esa). `lote`: la lanza un lote de fichas
+ * (va detrás de las que pide una persona desde la ficha).
+ */
+export async function enqueueResearch(tenantId: string, clientId: string, actor: string, lote?: string): Promise<{ id: string; created: boolean }> {
   return enqueueJob({
     tenantId,
     kind: RESEARCH_JOB_KIND,
-    payload: { clientId, actor: actor.slice(0, 120) },
+    payload: { clientId, actor: actor.slice(0, 120), ...(lote ? { lote } : {}) },
     scopeType: 'cliente',
     scopeId: clientId,
     dedupeKey: dedupe(clientId),
-    priority: 3,
+    priority: lote ? 6 : 3,
     maxAttempts: 1
   });
 }
