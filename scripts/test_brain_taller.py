@@ -93,6 +93,20 @@ class Taller(unittest.TestCase):
             job.edit('codigo', '# prueba', '# sustituir')
         self.assertEqual(self.path.read_text(), '# cambio ajeno\n')
 
+    def test_read_exact_marks_and_disable_code(self):
+        spec = dict(self.spec, codigo='-', pruebas='1:1')
+        job = t.Job(spec)
+        self.assertEqual(job.fragments()['codigo'], '')
+        with self.assertRaises(ValueError):
+            job.edit('codigo', 'a', 'b')
+        job.edit('pruebas', job.fragments()['pruebas'], "import json  # a\u0301\n")
+        returned = t.dispatch(job, 'tools/call', dict(name='leer'))['content'][0]['text']
+        self.assertIn(r'\u0301', returned)
+        literal = json.loads(returned)['pruebas']
+        self.assertEqual(literal, "import json  # a\u0301\n")
+        job.edit('pruebas', literal, 'import json\n')
+        self.assertEqual(job.fragments()['pruebas'], 'import json\n')
+
     def test_hardlink_and_dirty(self):
         outside = self.root / 'otro'
         outside.hardlink_to(self.path)

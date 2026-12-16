@@ -58,6 +58,8 @@ def read(name):
 
 
 def section(text, span):
+    if span == '-':
+        return text, '', ''
     require(re.fullmatch(r'[1-9]\d{0,3}:[1-9]\d{0,3}', span), 'Usa inicio:fin, desde la línea 1')
     start, end = map(int, span.split(':'))
     lines = text.splitlines(keepends=True)
@@ -87,6 +89,7 @@ class Job:
             raw = read(name)
             require(raw.replace('\r\n', '\n').rstrip('\n') == brain.git('show', self.base + ':scripts/' + name))
             self.parts[label] = section(raw, spec[label])
+        require(any(self.fragments().values()), 'Selecciona al menos un fragmento')
         self.prompt = task['texto'] + GUIA
         self.preview = dict(alcance=spec, rama=self.branch, base=self.base, prueba=self.suite,
                             texto=self.prompt, fragmentos=self.fragments(),
@@ -194,7 +197,7 @@ def tool(name, desc, *keys):
         properties={k: dict(type='string') for k in keys}))
 
 
-TOOLS = [tool('leer', 'Ver los dos fragmentos permitidos.'),
+TOOLS = [tool('leer', 'Lee las secciones permitidas en JSON. Conserva los escapes Unicode al editar.'),
          tool('editar', 'Una sustitución literal única en seccion codigo o pruebas. Saltos LF.',
               'seccion', 'antes', 'despues'),
          tool('probar', 'Cerrar la edición y pedir la prueba a Codex. Espera al supervisor.')]
@@ -212,7 +215,8 @@ def dispatch(job, method, params):
     job.check()
     name, args = params['name'], params.get('arguments', {})
     if name == 'leer' and args == {}:
-        out = json.dumps(job.fragments(), ensure_ascii=False)
+        # Los clientes pueden recomponer las tildes al copiar un fragmento literal.
+        out = json.dumps(job.fragments(), ensure_ascii=True)
     elif name == 'editar' and set(args) == {'seccion', 'antes', 'despues'}:
         job.edit(args['seccion'], args['antes'], args['despues'])
         out = 'Guardado en la rama'
@@ -291,8 +295,8 @@ def main():
         sub.add_argument('--intento', type=int, default=1)
         if action == 'preparar':
             sub.add_argument('perfil', choices=PERFILES)
-            sub.add_argument('codigo', help='inicio:fin en el módulo')
-            sub.add_argument('pruebas', help='inicio:fin en las pruebas')
+            sub.add_argument('codigo', help='inicio:fin en el módulo o - para excluirlo')
+            sub.add_argument('pruebas', help='inicio:fin en las pruebas o - para excluirlas')
             sub.add_argument('--enviar', help='Huella exacta de la vista previa autorizada')
         if action == 'probar':
             sub.add_argument('huella', help='Huella revisada por Codex')

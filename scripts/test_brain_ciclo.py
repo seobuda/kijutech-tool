@@ -70,19 +70,16 @@ class Cycle(unittest.TestCase):
         self.assertEqual(self.call.call_count, 3)
 
     def test_repeat_unicode_canonical(self):
+        import unicodedata
         composed = 'Decisión sí'
-        decomposed = 'Decisión  sí'
-        composed = 'Decisión sí'
-        decomposed = 'Decisión sí'
-        composed = 'Decisi' + chr(0xF3) + 'n s' + chr(0xED)
-        decomposed = 'Decisio' + chr(0x301) + 'n si' + chr(0x301)
+        decomposed = unicodedata.normalize('NFD', composed)
         self.assertNotEqual(composed, decomposed)
         self.assertIn('repetida', self.finish(answer('ENTREGA', composed), answer('CORREGIR'),
                                               answer('ENTREGA', decomposed)))
         self.assertEqual(self.call.call_count, 3)
 
     def test_accent_still_distinct(self):
-        result = self.finish(answer('ENTREGA', 'Respuesta s' + chr(0xED)), answer('CORREGIR'),
+        result = self.finish(answer('ENTREGA', 'Respuesta sí'), answer('CORREGIR'),
                              answer('ENTREGA', 'Respuesta si'), answer('CERRAR'))
         self.assertIn('CERRADO', result)
         self.assertEqual(self.call.call_count, 4)
