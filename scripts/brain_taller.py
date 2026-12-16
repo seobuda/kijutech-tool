@@ -141,10 +141,9 @@ class Job:
         sha = fingerprint(req, texts)
         publish(self.folder / 'borrador.json', texts)
         publish(self.folder / 'solicitud', dict(req, huella=sha))
-        for _ in range(180):
-            if (self.folder / 'cerrado').exists():
-                break
-            result = self.folder / 'resultado'
+        result = self.folder / 'resultado'
+        # Leer también después de la última espera, antes de caducar la solicitud.
+        for elapsed in range(181):
             if result.exists():
                 guard(self.branch, self.base)
                 data = json.loads(result.read_text(encoding='utf8'))
@@ -152,6 +151,8 @@ class Job:
                 expected = texts if data['ok'] else self.originals
                 require(all(read(n) == value for n, value in expected.items()))
                 return 'Prueba superada' if data['ok'] else 'Prueba fallida. Devuelve el cambio a Codex.'
+            if elapsed == 180 or (self.folder / 'cerrado').exists():
+                break
             time.sleep(1)
         (self.folder / 'cerrado').touch()
         return 'Sin prueba confirmada. Detente y entrega a Codex.'

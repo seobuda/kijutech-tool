@@ -231,6 +231,25 @@ class Taller(unittest.TestCase):
         self.assertEqual(t.read(self.path.name), originals[self.path.name])
         self.assertEqual(other.read_text(), '# ajeno\n')
 
+    def test_result_during_last_second(self):
+        job = self.job
+        job.folder.mkdir(parents=True)
+        (job.folder / 'inicio').write_text(job.token)
+        job.edit('codigo', 'def parse', '# prueba\ndef parse')
+        ticks = 0
+
+        def finish(_):
+            nonlocal ticks
+            ticks += 1
+            if ticks == 180:
+                req = json.loads((job.folder / 'solicitud').read_text())
+                with patch('builtins.print'):
+                    self.assertTrue(t.verify(job.key, req['huella']))
+
+        with patch.object(t.time, 'sleep', side_effect=finish):
+            self.assertEqual(job.request(), 'Prueba superada')
+        self.assertEqual(ticks, 180)
+
     def test_denies_modified_snapshot(self):
         job = self.job
         job.folder.mkdir(parents=True)
