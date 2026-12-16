@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **16 dic 2026 · F3, promoción de un solo club (simulación).** [Evidencia](sessions/2026-12-16-23-f3-promocion-club.md). En Operaciones → Pruebas (admin), una landing ficticia se comprueba contra la oferta, el club, las fechas, la zona horaria y el formulario. Si pasa, deja una sola revisión pendiente y un aviso simulado en la bandeja de Ads de la cuenta de pruebas (§6.27). Sin migración, sin red y sin campañas. Pendiente de ejecutar en Docker.
+
 > **16 dic 2026 · Parte privado de cierres F1.** [Recorrido y evidencia](sessions/2026-12-16-f1-parte-privado.md). En la rama de trabajo, el trabajador genera un único parte privado por cuenta y fecha. F1 se habilita expresamente desde Informes y parte apagado.
 
 > **16 dic 2026 · Optimización local de Brain.** [Evidencia OPT](sessions/2026-12-16-12-retomar-optimizacion-brain.md#cierre-local). La rama de ahorro corrige la lectura MCP de Claude, centraliza los perfiles de Codex y añade un comprobador local de fuentes públicas. El Vigía de la aplicación conserva su circuito.
@@ -489,6 +491,8 @@ ClickUp de verdad (`scenarios-clickup.ts`, fase 2, **externo**): con el token re
 - **después de cada despliegue** (fase 2): `deploy.sh` las pasa en producción (`run-scenarios.sh --despliegue <commit>`, ejecuciones marcadas «tras desplegar») y, si alguna falla y no hubo migración, vuelve sola a la versión anterior.
 
 **Pedir una prueba (fase 2, `requests.ts`):** en Sistema → Pruebas, Enric describe un caso (qué hace, qué debería pasar). Se guarda en `ops_settings` (`sim_test_requests`, sin tabla nueva); `scripts/server-status.sh` muestra las pendientes a Claude, que escribe el escenario con `fromRequest: <id>`; al ejecutarse, la petición pasa sola a «hecha». Se puede retirar una pendiente. Es texto para Claude, nunca código que se ejecute.
+
+**Promoción de un solo club, F3 (16 dic 2026, `promo-club-core.ts` y `promo-club.ts`, sin migración):** sección propia en Operaciones → Pruebas, solo admin. Se rellena la oferta esperada (identificador, club, oferta, fechas, zona IANA) y la landing **ficticia** (dirección https de dominio reservado, club, oferta, fechas, zona y formulario descrito con campos, obligatorios y destino «simulado»). La comprobación es pura y sin red: club sin tildes ni mayúsculas, oferta idéntica tras normalizar (contenerla no basta: «15% de descuento» no vale por «5% de descuento»), fechas reales e iguales, zona igual y vigencia con la fecha **local** del club. El formulario se prueba en memoria con un contacto ficticio válido (positiva) y tres envíos que deben rechazarse (sin consentimiento, correo no válido, vacío). Un bloqueo no escribe nada y dice cómo corregir cada punto; el borrador queda en el navegador para corregir y reintentar. Si pasa todo, en la **cuenta de pruebas** del tenant, `ops_settings` recibe `promo_ads_review:<id>` (ON CONFLICT DO NOTHING) y `promo_ads_notice:<id>` en la misma transacción. Una repetición, dos pulsaciones a la vez o un corte a mitad no dejan dos revisiones ni una revisión sin aviso. El primer uso en frío (cuenta sin entorno de pruebas) crea el entorno una sola vez por tenant aunque lleguen varios ensayos a la vez, y nunca adopta por slug una cuenta que no esté registrada como su entorno. La bandeja simulada de Ads (en la misma sección, persistente) permite «Marcar revisada» y «Descartar ensayo». Nunca publica, no toca campañas, no envía avisos y no toca pantallas de Ads. Pruebas: `tests/promo-club.test.ts` y cuatro acciones en `tests/seguridad.test.ts`.
 
 **Hallazgos:**
 - «Empezar» guardaba cuándo se vio el aviso pero no quién. Corregido en `startWork`.
@@ -4364,6 +4368,7 @@ Cada uno con su nodo en el nivel 1 del Mapa Visual:
 - **12 dic, Equipo con lo aprendido en Ads** (rama `feature/equipo-ux`, sin migración): Paid Media, usuario de la herramienta desde la ficha, portada en rejilla y actividad de 24 h. Ver §6.120 y `docs/sessions/2026-12-12-12-equipo-paid-media-actividad.md`.
 - **12 dic, Ads: skills de diseño y menos texto (tanda 1)** (rama `feature/skills-diseno-ux`, sin migración): cinco skills de diseño y recorte de prosa repetida en Hoy, Resumen y Cartera. Ver §6.119 y `docs/sessions/2026-12-12-03-skills-diseno-recorte-ads.md`.
 - **11 dic, fichas: «Investigar en internet»** (rama `feature/ficha-investigar`, sin migración): la IA investiga al cliente y propone solo lo que falta; antes, 8 fichas de Ads rellenadas a mano. Ver §6.118 y `docs/sessions/2026-12-11-10-ficha-investigar.md`.
+- **16 dic, F3: promoción de un solo club en simulación** (rama `codex/f3-promocion-club`, base `8626bff`, sin migración): landing ficticia verificada → una revisión pendiente y un aviso simulado en la bandeja de Ads de la cuenta de pruebas. Ver §6.27 y `docs/sessions/2026-12-16-23-f3-promocion-club.md`.
 - Historial completo: `git log` y `docs/sessions/`.
 
 ## 19. Mapa de archivos

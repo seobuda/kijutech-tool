@@ -922,6 +922,18 @@ const OPS_RELIABILITY: ProcessStep[] = [
     tables: ['ops_settings'],
   },
   {
+    id: 'ops-sim-promo',
+    lane: 'Pruebas simuladas',
+    name: 'Promoción de un club (F3, simulación)',
+    description: 'Ensayo de una promoción de un solo club: la landing FICTICIA se comprueba contra la oferta esperada (club, oferta, fechas, zona horaria y vigencia) y su formulario con un envío válido y un control negativo. Solo si pasa todo, queda una revisión humana pendiente y un aviso interno simulado en la bandeja simulada de Ads. Nunca publica, no toca campañas y no envía nada.',
+    status: 'built',
+    file: 'lib/operaciones/sim/promo-club.ts',
+    when: 'Al pulsar «Comprobar y pasar a revisión» en Operaciones → Pruebas (solo administración).',
+    ai: 'Nada.',
+    code: 'promo-club-core.ts (puro, sin red): esquema estricto, dirección https de dominio reservado (.example, .invalid, .test), club sin tildes ni mayúsculas, oferta idéntica tras normalizar (no basta con contenerla), fechas reales e iguales, zona IANA igual y vigencia con la fecha local del club; formulario descrito (campos, obligatorios, destino «simulado») y enviado en memoria. Un bloqueo no escribe nada y dice cómo corregir cada punto. Al pasar, en la CUENTA DE PRUEBAS del tenant: ops_settings promo_ads_review:<id> con ON CONFLICT DO NOTHING y promo_ads_notice:<id> en la misma transacción. Repetición, pulsaciones simultáneas o corte a mitad: nunca dos revisiones ni una sin aviso. «Marcar revisada» y «Descartar ensayo» (borra las dos claves) solo tocan esos registros ficticios.',
+    tables: ['ops_settings'],
+  },
+  {
     id: 'ops-sim-chat',
     lane: 'Pruebas simuladas',
     name: 'Telegram simulado',

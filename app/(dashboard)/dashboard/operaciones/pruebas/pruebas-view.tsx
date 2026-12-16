@@ -17,6 +17,8 @@ import {
 } from '@/lib/operaciones/sim/actions';
 import type { ChatMessageView, ScenarioView } from '@/lib/operaciones/sim/runner';
 import type { TestRequest } from '@/lib/operaciones/sim/requests';
+import type { PromoInbox } from '@/lib/operaciones/sim/promo-club';
+import { PromoClubSection } from './promo-club';
 
 type ChatKey = 'employee' | 'owner';
 type ChatInfo = { key: ChatKey; name: string; role: string };
@@ -54,11 +56,15 @@ export function PruebasView({
   initialScenarios,
   initialMessages,
   initialRequests,
+  initialPromoInbox,
+  promoDraftScope,
   chats
 }: {
   initialScenarios: ScenarioView[];
   initialMessages: ChatMessageView[];
   initialRequests: TestRequest[];
+  initialPromoInbox: PromoInbox;
+  promoDraftScope: string;
   chats: ChatInfo[];
 }) {
   const [scenarios, setScenarios] = useState(initialScenarios);
@@ -313,6 +319,8 @@ export function PruebasView({
             </div>
           )}
         </Section>
+
+        <PromoClubSection key={promoDraftScope} draftScope={promoDraftScope} initialInbox={initialPromoInbox} />
 
         <Section
           title="Pedir una prueba"

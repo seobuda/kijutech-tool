@@ -29,7 +29,19 @@ import {
 } from '@/lib/core/questions-actions';
 import { approvePlanItemAction, approveThisMonthAction, discardPlanItemAction, regeneratePlanAction, reopenPlanItemAction } from '@/lib/seo/plan-actions';
 import { buildKeywordMapAction, crawlCompetitorsAction, decideCompetitorAction, findCompetitorsAction, updateTopicAction } from '@/lib/seo/mapa-actions';
-import { addTestRequestAction, createSimRequestAction, getPruebasAction, pressSimButtonAction, runScenariosAction, sendSimTextAction, withdrawTestRequestAction } from '@/lib/operaciones/sim/actions';
+import {
+  addTestRequestAction,
+  createSimRequestAction,
+  discardPromoRehearsalAction,
+  getPromoInboxAction,
+  getPruebasAction,
+  markPromoReviewedAction,
+  pressSimButtonAction,
+  runPromoPilotAction,
+  runScenariosAction,
+  sendSimTextAction,
+  withdrawTestRequestAction
+} from '@/lib/operaciones/sim/actions';
 import { POST as pruebasRunPost } from '@/app/api/pruebas/run/route';
 import { checkDeptBotAction, removeDeptBotAction, saveDeptBotAction } from '@/lib/operaciones/dept-bot-actions';
 import { archiveCategoryAction, deleteArticleAction, markReviewedAction, redraftArticleAction, reviseArticleAction, saveArticleAction, saveCategoryAction, setArticleStatusAction, submitRequestAction } from '@/lib/core/knowledge-actions';
@@ -246,6 +258,11 @@ const ACCIONES_ADMIN: [string, () => unknown][] = [
   ['createSimRequestAction (pruebas simuladas: encargo)', () => createSimRequestAction('x', false)],
   ['addTestRequestAction (pruebas simuladas: pedir una prueba)', () => addTestRequestAction('Un caso de prueba suficientemente largo')],
   ['withdrawTestRequestAction (pruebas simuladas: retirar petición)', () => withdrawTestRequestAction('abcd1234')],
+  // F3 · promoción de un solo club (simulación): entradas que no escriben nada aunque el guard fallara.
+  ['runPromoPilotAction (pruebas simuladas: ensayar promoción)', () => runPromoPilotAction({})],
+  ['getPromoInboxAction (pruebas simuladas: bandeja de Ads simulada)', () => getPromoInboxAction()],
+  ['markPromoReviewedAction (pruebas simuladas: marcar revisada)', () => markPromoReviewedAction('no-existe-f3')],
+  ['discardPromoRehearsalAction (pruebas simuladas: descartar ensayo)', () => discardPromoRehearsalAction('NO VALIDO')],
   ['setErrorStatusAction (errores: estado)', () => setErrorStatusAction(ZERO, 'resuelto')],
   ['saveErrorNoteAction (errores: nota)', () => saveErrorNoteAction(ZERO, 'x')],
   ['requestDiagnosisAction (errores: diagnóstico con IA)', () => requestDiagnosisAction(ZERO)],

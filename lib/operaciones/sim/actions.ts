@@ -11,6 +11,7 @@ import { createSimRequest } from '@/lib/operaciones/sim/scenarios';
 import { processNotifications } from '@/lib/operaciones/notifications';
 import { registerSimTransport } from '@/lib/operaciones/sim/transport';
 import { addTestRequest, listTestRequests, TestRequestError, withdrawTestRequest, type TestRequest } from '@/lib/operaciones/sim/requests';
+import { discardPromoRehearsal, listPromoInbox, markPromoReviewed, PromoPilotError, runPromoPilot, type PilotOutcome, type PromoInbox } from '@/lib/operaciones/sim/promo-club';
 
 type Fail = { ok: false; error: string };
 type ChatKey = 'employee' | 'owner';
@@ -129,5 +130,50 @@ export async function withdrawTestRequestAction(id: string): Promise<{ ok: true;
     return { ok: true, requests: await listTestRequests(user.tenantId) };
   } catch (e) {
     return { ok: false, error: e instanceof TestRequestError ? e.message : publicError(e, 'No se pudo retirar') };
+  }
+}
+
+// --- F3 · Promoción de un solo club (simulación) ------------------------------------------------------------------
+// Comprobar la landing ficticia y, si pasa, dejar UNA revisión pendiente y un aviso simulado en la bandeja de Ads de la
+// cuenta de pruebas. Nunca publica, no toca campañas ni envía nada.
+
+const promoError = (e: unknown, fallback: string) => (e instanceof PromoPilotError ? e.message : publicError(e, fallback));
+
+export async function runPromoPilotAction(input: unknown): Promise<{ ok: true; outcome: PilotOutcome; inbox: PromoInbox } | Fail> {
+  try {
+    const user = await requirePermission('admin');
+    const outcome = await runPromoPilot(user.tenantId, input, user.name ?? user.email);
+    return { ok: true, outcome, inbox: await listPromoInbox(user.tenantId) };
+  } catch (e) {
+    return { ok: false, error: promoError(e, 'No se pudo ensayar la promoción') };
+  }
+}
+
+export async function getPromoInboxAction(): Promise<{ ok: true; inbox: PromoInbox } | Fail> {
+  try {
+    const user = await requirePermission('admin');
+    return { ok: true, inbox: await listPromoInbox(user.tenantId) };
+  } catch (e) {
+    return { ok: false, error: promoError(e, 'No se pudo cargar la bandeja simulada') };
+  }
+}
+
+export async function markPromoReviewedAction(promoId: string): Promise<{ ok: true; inbox: PromoInbox } | Fail> {
+  try {
+    const user = await requirePermission('admin');
+    await markPromoReviewed(user.tenantId, promoId, user.name ?? user.email);
+    return { ok: true, inbox: await listPromoInbox(user.tenantId) };
+  } catch (e) {
+    return { ok: false, error: promoError(e, 'No se pudo marcar como revisada') };
+  }
+}
+
+export async function discardPromoRehearsalAction(promoId: string): Promise<{ ok: true; inbox: PromoInbox } | Fail> {
+  try {
+    const user = await requirePermission('admin');
+    await discardPromoRehearsal(user.tenantId, promoId);
+    return { ok: true, inbox: await listPromoInbox(user.tenantId) };
+  } catch (e) {
+    return { ok: false, error: promoError(e, 'No se pudo descartar el ensayo') };
   }
 }

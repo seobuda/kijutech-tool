@@ -9,7 +9,7 @@ Punto de partida del 15 de diciembre de 2026. Para cada encargo, una fila abiert
 | OPT | Validación local en `codex/ahorro-brain`. [Evidencia de OPT-2 a OPT-4](sessions/2026-12-16-12-retomar-optimizacion-brain.md#cierre-local). | Comprobar créditos reales en uso y revalidar el rango si se decide integrar. |
 | F1 | [Parte privado de cierres](sessions/2026-12-16-f1-parte-privado.md) en la rama `codex/f1-parte-privado`. | Validación integral con datos ficticios. La activación real y la publicación requieren su propia autorización. |
 | F2 | [«¿Qué hago ahora?» sin IA](sessions/2026-12-16-f2-siguiente-tarea.md) en `codex/f2-siguiente-tarea` sobre `5ba2933`. Implementado por Claude; corrección 1 (enlaces canónicos por ID, `mis_tareas` por ID vía `tareas_propias`, regresiones con `getMyTasks` real y ClickUp ficticio) sin ejecutar. | Codex: pruebas en Docker y tipos de la corrección 1, revisión y commit. Sin publicar ni encender el jefe. |
-| F3 | Planificación | [Criterios y orden](DIRECCION.md). Sin desarrollo autorizado. |
+| F3 | [Promoción de un solo club en simulación](sessions/2026-12-16-23-f3-promocion-club.md) en `codex/f3-promocion-club` sobre `8626bff`. Enric autorizó el piloto local, solo con datos ficticios. Claude lo implementó en Operaciones → Pruebas, sin migración ni permisos nuevos. Codex: `tsc` sin errores; en Docker pasan 20 pruebas F3, 49 de seguridad y 70 de arquitectura y auditoría, y el mapa da OK. Revisión de código y UX hechas, con correcciones aplicadas. En Chrome, la vista estática aislada no se desborda a 390, 1024 ni 1440 px. No hay script `lint` en `package.json`. | Comprobar la página viva. Suite completa y SHA: ver el registro de Brain posterior. Sin publicar ni activar nada real. |
 
 ## Recuperar el estado
 
