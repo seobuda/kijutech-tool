@@ -104,7 +104,7 @@ async function generate(tenantId: string, signal: AbortSignal, heartbeat: () => 
   const date = todayIn(PRIVATE_BRIEF_TZ, now);
   const cutoff = localTimeMs(PRIVATE_BRIEF_TZ, date, PRIVATE_BRIEF_HOUR);
   if (!briefWorkday(date)) {
-    await planNextBrief(tenantId, date);
+    await planNextBrief(tenantId, date, cfg);
     return;
   }
   if (now.getTime() < cutoff) return;
@@ -116,7 +116,7 @@ async function generate(tenantId: string, signal: AbortSignal, heartbeat: () => 
   const existing = stored ? parseBrief(stored.value) : null;
   const previous = existing?.sourceVersion === sourceVersion ? existing : null;
   if (previous && (previous.attempts >= 3 || previous.rows.every((row) => row.status !== 'unavailable'))) {
-    await planNextBrief(tenantId, date);
+    await planNextBrief(tenantId, date, cfg);
     return;
   }
 
@@ -187,14 +187,19 @@ async function generate(tenantId: string, signal: AbortSignal, heartbeat: () => 
     return inserted.length > 0;
   });
   if (!saved) return;
-  if (attempts >= 3 || rows.every((row) => row.status !== 'unavailable')) await planNextBrief(tenantId, date);
+  if (attempts >= 3 || rows.every((row) => row.status !== 'unavailable')) await planNextBrief(tenantId, date, cfg);
   await db.delete(opsSettings).where(and(eq(opsSettings.tenantId, tenantId),
     like(opsSettings.key, 'private\\_brief\\_f1:%'), lt(opsSettings.key, PREFIX + shiftDate(date, -14))));
 }
 
-async function planNextBrief(tenantId: string, day: string) {
-  await db.update(jobSchedules).set({ nextRunAt: nextBriefCutoff(day), updatedAt: new Date() })
-    .where(and(eq(jobSchedules.tenantId, tenantId), eq(jobSchedules.processKey, PRIVATE_BRIEF_PROCESS), eq(jobSchedules.scopeId, '')));
+async function planNextBrief(tenantId: string, day: string, config: PrivateBriefConfig) {
+  await db.transaction(async (tx) => {
+    const [active] = await tx.select({ value: opsSettings.value }).from(opsSettings)
+      .where(owned(tenantId, CONFIG_KEY)).for('update');
+    if (!active || active.value !== JSON.stringify(config)) return;
+    await tx.update(jobSchedules).set({ nextRunAt: nextBriefCutoff(day), updatedAt: new Date() })
+      .where(and(eq(jobSchedules.tenantId, tenantId), eq(jobSchedules.processKey, PRIVATE_BRIEF_PROCESS), eq(jobSchedules.scopeId, '')));
+  });
 }
 
 export function registerPrivateBrief(): void {
