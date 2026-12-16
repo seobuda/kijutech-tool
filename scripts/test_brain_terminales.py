@@ -58,6 +58,124 @@ class Vigilancia(unittest.TestCase):
 
 
 class Sala(unittest.TestCase):
+    def test_leer_y_esperar_sin_perdidas(self):
+        with tempfile.TemporaryDirectory() as d:
+            ruta = str(Path(d) / "brain.db")
+            a = brain_mcp.connect(ruta)
+            b = brain_mcp.connect(ruta)
+            t = [0.0]
+
+            def dormir(s):
+                t[0] += s
+
+            def c(db, rol, op, args=None):
+                return brain_mcp.call(db, rol, op, args or {})
+
+            fin = "Sin novedades. No repitas la espera."
+            try:
+                with patch.object(brain_mcp.time, "monotonic", lambda: t[0]), \
+                        patch.object(brain_mcp.time, "sleep", side_effect=dormir) as sl:
+                    c(b, "claude", "enviar", {"texto": "hola ñ"})
+                    r = c(a, "codex", "leer")
+                    self.assertIn("ñ", r)
+                    self.assertEqual(json.loads(r), [[1, "claude", "hola ñ"]])
+                    c(b, "claude", "enviar", {"texto": "entre"})
+                    self.assertEqual(json.loads(c(a, "codex", "esperar")),
+                                     [[2, "claude", "entre"]])
+                    c(a, "codex", "enviar", {"texto": "propio"})
+                    self.assertEqual(c(a, "codex", "esperar"), fin)
+                    self.assertLessEqual(t[0], 25.0)
+                    self.assertGreater(sl.call_count, 0)
+                    sl.side_effect = lambda s: c(b, "claude", "enviar", {"texto": "durante"})
+                    self.assertEqual(json.loads(c(a, "codex", "esperar")),
+                                     [[4, "claude", "durante"]])
+                    sl.side_effect = dormir
+                    for i in range(12):
+                        c(b, "claude", "enviar", {"texto": "r%d" % i})
+                    p1 = json.loads(c(a, "codex", "esperar"))
+                    p2 = json.loads(c(a, "codex", "esperar"))
+                    self.assertEqual([m[0] for m in p1], list(range(5, 15)))
+                    self.assertEqual([m[0] for m in p2], [15, 16])
+                    self.assertEqual(c(a, "codex", "esperar"), fin)
+                    self.assertEqual(json.loads(c(b, "claude", "esperar")),
+                                     [[3, "codex", "propio"]])
+                    self.assertFalse(a.in_transaction)
+                    self.assertFalse(b.in_transaction)
+            finally:
+                a.close()
+                b.close()
+
+    def test_sala_entre_dos_procesos(self):
+        # El cliente MCP conserva la conexión entre llamadas.
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'sala.sqlite'
+            brain_mcp.connect(path).close()
+            def start(role):
+                return subprocess.Popen(
+                    [sys.executable, '-I', '-B', '-X', 'utf8', brain_mcp.__file__, role, path],
+                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding='utf8')
+            def send(client, name, args=None):
+                req = dict(jsonrpc='2.0', id=1, method='tools/call',
+                           params=dict(name=name, arguments=args or {}))
+                client.stdin.write(json.dumps(req) + '\n')
+                client.stdin.flush()
+            def receive(client):
+                result = json.loads(client.stdout.readline())
+                self.assertNotIn('error', result)
+                return result['result']['content'][0]['text']
+            with start('codex') as a, start('claude') as b:
+                timer = threading.Timer(8, lambda: (a.kill(), b.kill()))
+                timer.start()
+                try:
+                    send(a, 'leer')
+                    self.assertEqual(json.loads(receive(a)), [])
+                    send(b, 'enviar', {'texto': 'entrega'})
+                    self.assertIn('guardado', receive(b))
+                    send(a, 'esperar')
+                    self.assertEqual(json.loads(receive(a)), [[1, 'claude', 'entrega']])
+                    send(b, 'esperar')
+                    send(a, 'enviar', {'texto': 'dictamen'})
+                    self.assertIn('guardado', receive(a))
+                    self.assertEqual(json.loads(receive(b)), [[2, 'codex', 'dictamen']])
+                finally:
+                    timer.cancel()
+                    timer.join()
+                    for client in (a, b):
+                        client.stdin.close()
+                        client.wait(timeout=5)
+            db = brain_mcp.connect(path)
+            try:
+                tables = db.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+                self.assertEqual(tables, [('mensajes',)])
+            finally:
+                db.close()
+
+    def test_ultimo_sondeo_y_aislamiento(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'sala.sqlite'
+            db = brain_mcp.connect(path)
+            peer = brain_mcp.connect(path)
+            clock = [0.0]
+            def advance(delay):
+                clock[0] += delay
+                if clock[0] == 25:
+                    brain_mcp.call(peer, 'claude', 'enviar', {'texto': 'al límite'})
+            try:
+                with patch.object(brain_mcp.time, 'monotonic', lambda: clock[0]), \
+                        patch.object(brain_mcp.time, 'sleep', side_effect=advance):
+                    for connection in (db, peer):
+                        msg = brain_mcp.call(connection, 'codex', 'esperar', {})
+                        self.assertEqual(json.loads(msg), [[1, 'claude', 'al límite']])
+                        self.assertEqual(clock[0], 25)
+                    db.execute("INSERT INTO mensajes (autor, texto) VALUES ('codex', 'provisional')")
+                    brain_mcp.call(db, 'codex', 'leer', {})
+                    self.assertTrue(db.in_transaction)
+                    db.rollback()
+                    self.assertEqual(peer.execute('SELECT count(*) FROM mensajes').fetchone(), (1,))
+            finally:
+                db.close()
+                peer.close()
+
     def test_stdio(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d)/'room.db'
