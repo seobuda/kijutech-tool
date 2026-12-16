@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **16 dic 2026 · Optimización local de Brain.** [Evidencia OPT](sessions/2026-12-16-12-retomar-optimizacion-brain.md#cierre-local). La rama de ahorro corrige la lectura MCP de Claude, centraliza los perfiles de Codex y añade un comprobador local de fuentes públicas. El Vigía de la aplicación conserva su circuito.
+
 > **15 dic 2026 · Fase 0, preparación en rama.** [Dirección](DIRECCION.md) identifica responsabilidades y límites. [Seguimiento](SEGUIMIENTO.md) enlaza el registro por ID y las pruebas. [Entrada compartida](../AGENTS.md). Sin cambios del producto ni despliegue de esta fase. Los estados de las entregas anteriores son históricos. Verifica los hashes y el entorno antes de afirmar qué está activo.
 > **Documento vivo y de referencia.** Recoge todo lo que existe, cómo funciona, qué está decidido, qué se ha probado y qué falta. Se actualiza al cerrar cada paso de trabajo (junto al documento de sesión y al Mapa Visual).
 > **No contiene claves, contraseñas ni valores de `.env`** (solo sus nombres).

@@ -6,7 +6,7 @@ Punto de partida del 15 de diciembre de 2026. Para cada encargo, una fila abiert
 |---|---|---|
 | F0 | [Integración local y dos consolas](sessions/2026-12-16-11-f0-consolas.md). Probados el intercambio directo y la corrección supervisada. | Sin publicar. Consultar la validación del SHA de `main` en el registro local. F0-001 sobre `240b7aa` conserva su estado histórico. |
 | OPS-01 | Enric, por decidir | Confirmar quién ejecuta las actualizaciones de plugins y qué clientes cubre antes de la siguiente ronda. No duplicar avisos. |
-| OPT | **Prioridad actual.** [Retomar la optimización de Brain](sessions/2026-12-16-12-retomar-optimizacion-brain.md) en `codex/ahorro-brain`. | Continuar en el punto 2. Comprobar el modelo efectivo y la delegación antes de cerrar los puntos 3 y 4. |
+| OPT | Validación local en `codex/ahorro-brain`. [Evidencia de OPT-2 a OPT-4](sessions/2026-12-16-12-retomar-optimizacion-brain.md#cierre-local). | Comprobar créditos reales en uso y revalidar el rango si se decide integrar. |
 | F1 | En pausa por OPT. Conservar `codex/f1-parte-privado` | Probar tres cierres con datos simulados sin cambiar ClickUp ni enviar avisos. |
 | F2, F3 | Planificación | [Criterios y orden](DIRECCION.md). Sin desarrollo autorizado. |
 

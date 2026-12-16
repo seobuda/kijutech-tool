@@ -64,17 +64,35 @@ def configure_proxy(proxy, env):
     threading.Thread(target=proxy.serve_forever, daemon=True).start()
 
 
+CODEX_PROFILES = {
+    'economico': ('gpt-6-luna', 'low'),
+    'habitual': ('gpt-6.2-sol', 'low'),
+    'profundo': ('gpt-6.2-sol', 'medium'),
+}
+CODEX_RESPONSIBILITIES = {
+    'prueba': 'economico',
+    'consulta': 'habitual',
+    'desarrollo': 'habitual',
+    'depuracion': 'profundo',
+    'revision': 'profundo',
+}
+TURN_TIMEOUT_SECONDS = 100
+MAX_PROMPT_CHARS = 32_000
+
+
 def codex_options(task):
-    # La ruta la fija el llamador local, nunca el contenido del mensaje.
-    model, effort = {
-        'prueba': ('gpt-6-luna', 'low'),
-        'consulta': ('gpt-6.2-sol', 'low'),
-        'revision': ('gpt-6.2-sol', 'medium'),
-    }[task]
-    return ['-m', model, '-c', f'model_reasoning_effort="{effort}"']
+    # La responsabilidad la fija el llamador local antes de leer el mensaje.
+    model, effort = CODEX_PROFILES[CODEX_RESPONSIBILITIES[task]]
+    return ['-m', model, '-c', f'model_reasoning_effort="{effort}"',
+            '-c', 'service_tier="default"']
 
 
 def ask(role, prompt, *, task='consulta'):
+    if role not in ('claude', 'codex'):
+        raise ValueError('Cliente desconocido')
+    if not prompt.strip() or len(prompt) > MAX_PROMPT_CHARS:
+        raise ValueError('Encargo vacío o demasiado largo')
+    options = codex_options(task)
     exe = shutil.which(role)
     if not exe:
         raise RuntimeError(f'No se encuentra {role} en PATH')
@@ -86,12 +104,12 @@ def ask(role, prompt, *, task='consulta'):
             cmd = [exe, '--safe-mode', '--tools', '', '--strict-mcp-config',
                    '--no-session-persistence', '--disable-slash-commands', '-p']
         else:
-            cmd = [exe, *codex_options(task), '-a', 'never', 'exec', '--ignore-user-config', '--ephemeral',
+            cmd = [exe, *options, '-a', 'never', 'exec', '--ignore-user-config', '--ephemeral',
                    '--skip-git-repo-check', '--sandbox', 'read-only', '--disable', 'shell_tool',
                    '-o', str(output), '-']
         try:
             result = subprocess.run(cmd, input=prompt, text=True, encoding='utf8', errors='replace',
-                                    capture_output=True, env=env, cwd=work, timeout=100)
+                                    capture_output=True, env=env, cwd=work, timeout=TURN_TIMEOUT_SECONDS)
         finally:
             if role == 'claude':
                 proxy.shutdown()
