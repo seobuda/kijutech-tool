@@ -122,11 +122,16 @@ if [[ "$APPLIED" -gt "$EXPECTED" ]]; then
 fi
 
 git archive --format=tar.gz -o "$TMP/kijutech.tgz" "$MAIN_SHA"
-if [[ "$(current_base)" != "$BASE_SHA" ]]; then
-  echo "✗ La versión del servidor ha cambiado desde la revisión." >&2
-  exit 1
-fi
-check_review
+check_upload() {
+  local observed
+  observed="$(current_base)"
+  if [[ "$observed" != "$BASE_SHA" ]]; then
+    echo "✗ La versión del servidor ha cambiado desde la revisión." >&2
+    exit 1
+  fi
+  check_review
+}
+check_upload
 
 if [[ $MIGRATE -eq 1 ]]; then
   STAMP="$(date +%Y%m%d_%H%M)"
@@ -136,6 +141,8 @@ if [[ $MIGRATE -eq 1 ]]; then
     echo "✗ La copia de seguridad falló o salió vacía: NO se despliega ni se migra." >&2
     exit 1
   }
+  # Durante la copia pueden cambiar tanto la versión de origen como el dictamen local.
+  check_upload
 fi
 
 echo "→ Subiendo código"
