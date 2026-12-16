@@ -5,6 +5,7 @@ Punto de partida del 15 de diciembre de 2026. Para cada encargo, una fila abiert
 | ID | Estado inicial y responsable | Próxima comprobación |
 |---|---|---|
 | F0 | Codex dirige y supervisa. [Ciclo de texto con límite de correcciones](sessions/2026-12-15-00-fase0-coordinacion-brain.md#ciclo-de-texto-con-límite-de-correcciones) probado en cambios locales posteriores a `240b7aa`. | Sigue pendiente la revisión real de F0, intento 1. Verificar límites de red e instrucciones antes de compartir material del proyecto. Sin publicación. |
+| F0-SALA | [Prueba de F0.5 y F0.6](sessions/2026-12-16-01-f0-sala.md) en `codex/f0-sala`. Claude corrigió el fallo tras la devolución de Codex. | Revisar la intermitencia de las pruebas de Ads antes de integrar. Sin publicación ni escucha permanente. |
 | OPS-01 | Enric, por decidir | Confirmar quién ejecuta las actualizaciones de plugins y qué clientes cubre antes de la siguiente ronda. No duplicar avisos. |
 | F1 | En espera de encargo explícito | Probar tres cierres con datos simulados sin cambiar ClickUp ni enviar avisos. |
 | F2, F3 | Planificación | [Criterios y orden](DIRECCION.md). Sin desarrollo autorizado. |
