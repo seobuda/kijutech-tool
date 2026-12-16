@@ -6,10 +6,10 @@
 //  - con la base de datos real (cuenta de prueba propia que se borra al terminar) y el simulador: la sonda al descubrir la
 //    primera cuenta, su rama de error (campo no reconocido del simulador), el cupo, y la fuente «estructura»/«métricas»
 //    sana aunque fallen las consultas aisladas.
-import { deferTenantJobs, quietAdsTenant } from './mocks/ads-quiet';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { aroundAll, describe, expect, it, vi } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { adsApiUsage, adsCampaigns, adsCampaignStatusDaily, adsSyncState, jobs, tenants } from '@/lib/db/schema';
@@ -24,6 +24,20 @@ import { connectionFor, saveCredentials, saveGeneral } from '@/lib/ads/settings'
 import { discoverAccounts, syncMetrics, syncStructure } from '@/lib/ads/sync';
 import { loadAccountRaw, patchSettingsState } from '@/lib/ads/findings-store';
 import * as store from '@/lib/ads/store';
+
+// El trabajador local puede reclamar la sonda incluso antes de que la prueba aplace la cola.
+// Todos los módulos de esta suite usan la misma transacción real, invisible para el trabajador.
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+const scope = vi.hoisted(() => ({ tx: null as Tx | null }));
+vi.mock('@/lib/db/drizzle', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/lib/db/drizzle')>();
+  return {
+    ...real,
+    get db() {
+      return scope.tx ?? real.db;
+    }
+  };
+});
 
 const fixture = (name: string) => JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'ads', name), 'utf8'));
 
@@ -131,21 +145,25 @@ describe('ads D2: sonda de compatibilidad (puro)', () => {
 });
 
 describe('ads D2: con el simulador y la base de datos real (cuenta de prueba)', () => {
-  const SLUG = 'ads-test-d2-compat';
   let tid = '';
-  const cleanup = async () => {
-    const [t] = await db.select().from(tenants).where(eq(tenants.slug, SLUG));
-    if (t) await db.delete(tenants).where(eq(tenants.id, t.id));
-  };
-  beforeAll(async () => {
-    await cleanup();
-    const [t] = await db.insert(tenants).values({ name: 'Prueba Google Ads D2', slug: SLUG }).returning();
-    tid = t.id;
-    await saveCredentials(tid, 'SIM', 'prueba');
-    await saveGeneral(tid, { syncEnabled: true, historyMonths: 1 }, 'prueba');
-    await quietAdsTenant(tid); // sin el trabajador local en paralelo (tests/mocks/ads-quiet.ts)
+  aroundAll(async (runSuite) => {
+    const rollback = new Error('Fin de la prueba de compatibilidad');
+    try {
+      await db.transaction(async (tx) => {
+        scope.tx = tx;
+        const [t] = await tx.insert(tenants).values({ name: 'Prueba Google Ads D2', slug: `ads-test-d2-${randomUUID()}` }).returning();
+        tid = t.id;
+        await saveCredentials(tid, 'SIM', 'prueba');
+        await saveGeneral(tid, { syncEnabled: true, historyMonths: 1 }, 'prueba');
+        await runSuite();
+        throw rollback;
+      });
+    } catch (error) {
+      if (error !== rollback) throw error;
+    } finally {
+      scope.tx = null;
+    }
   });
-  afterAll(cleanup);
   /** La sonda no se repite en menos de un minuto: las pruebas envejecen la anterior. */
   const ageCompat = async () => {
     const c = readCompat((await store.getSettingsRow(tid))?.state);
@@ -158,9 +176,10 @@ describe('ads D2: con el simulador y la base de datos real (cuenta de prueba)', 
   it('al descubrir la primera cuenta se encola la sonda (lote 3A): la rama de error guarda el error literal y la variante de respaldo pasa', async () => {
     const before = await usage();
     await discoverAccounts(tid);
-    await deferTenantJobs(tid); // que el trabajador local no descargue en paralelo (tests/mocks/ads-quiet.ts)
     // Ya no corre dentro de «descubrir»: queda un trabajo «ads.sonda» en la cola, y lo ejecuta el trabajador.
     expect((await probeJobs()).filter((j) => j.status === 'pendiente')).toHaveLength(1);
+    const { db: observer } = await vi.importActual<typeof import('@/lib/db/drizzle')>('@/lib/db/drizzle');
+    expect(await observer.select({ kind: jobs.kind }).from(jobs).where(eq(jobs.tenantId, tid))).toHaveLength(0);
     expect(readCompat((await store.getSettingsRow(tid))?.state)).toBeNull();
     await db.delete(jobs).where(and(eq(jobs.tenantId, tid), eq(jobs.kind, PROBE_JOB)));
     const run = await runProbeNow(tid, null, 'sistema (primera cuenta o versión nueva)');
@@ -193,7 +212,6 @@ describe('ads D2: con el simulador y la base de datos real (cuenta de prueba)', 
   });
 
   it('aislamiento: si fallan las dos variantes de fechas y el estado de Smart Bidding, estructura y métricas siguen sanas', async () => {
-    await deferTenantJobs(tid);
     const acc = (await store.listAccounts(tid, { trackedOnly: true })).find((a) => a.customerId === '9990000001')!;
     const before = new Map((await db.select().from(adsCampaigns).where(eq(adsCampaigns.accountId, acc.id))).map((c) => [c.nativeId, c.startDate]));
     SIM_UNRECOGNIZED_FIELDS.push('campaign.start_date_time', 'campaign.bidding_strategy_system_status');
