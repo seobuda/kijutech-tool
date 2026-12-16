@@ -1,4 +1,5 @@
 """Arranca una pareja nueva de clientes nativos con una sala MCP de F0."""
+import argparse
 import json
 from pathlib import Path
 import shutil
@@ -102,5 +103,11 @@ def launch(test):
             print('Conexiones a Anthropic', proxy.allowed, 'rechazos', proxy.denied)
 
 
+def main(args=None):
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument('--prueba', action='store_true', help='Comprobar la sala con los dos clientes')
+    launch(parser.parse_args(args).prueba)
+
+
 if __name__ == '__main__':
-    launch(sys.argv[1:] == ['--prueba'])
+    main()

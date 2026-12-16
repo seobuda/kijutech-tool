@@ -34,7 +34,14 @@ def git(*args):
 def sha(ref):
     if not re.fullmatch(r"[a-f0-9]{7,40}|HEAD|main", ref):
         raise ValueError("Se necesita un commit de Git, main o HEAD")
-    return git("rev-parse", "--verify", ref + "^{commit}")
+    if ref in ("HEAD", "main"):
+        name = "refs/heads/main" if ref == "main" else "HEAD"
+        return git("rev-parse", "--verify", name + "^{commit}")
+    # Un marcador histórico abreviado identifica objetos, nunca una etiqueta o una rama.
+    matches = git("rev-parse", "--disambiguate=" + ref).splitlines()
+    if len(matches) != 1 or git("cat-file", "-t", matches[0]) != "commit":
+        raise ValueError("El SHA no identifica un único commit")
+    return matches[0]
 
 
 def ancestor(a, b):

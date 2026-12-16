@@ -109,6 +109,18 @@ class Vigilancia(unittest.TestCase):
 
 
 class Sala(unittest.TestCase):
+    def test_native_launch_requires_exact_arguments(self):
+        with patch.object(brain_nativo, 'launch') as launch:
+            for option, status in [('--help', 0), ('--prue', 2), ('--pruebaa', 2)]:
+                with patch('sys.stdout'), patch('sys.stderr'), self.assertRaises(SystemExit) as exc:
+                    brain_nativo.main([option])
+                self.assertEqual(exc.exception.code, status)
+            launch.assert_not_called()
+            brain_nativo.main([])
+            launch.assert_called_once_with(False)
+            brain_nativo.main(['--prueba'])
+            launch.assert_called_with(True)
+
     def test_leer_y_esperar_sin_perdidas(self):
         with tempfile.TemporaryDirectory() as d:
             ruta = str(Path(d) / "brain.db")

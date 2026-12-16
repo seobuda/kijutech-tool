@@ -40,7 +40,7 @@ done
 
 cd "$(dirname "$0")/.."
 
-if [[ "$(git rev-parse HEAD)" != "$(git rev-parse main)" ]]; then
+if [[ "$(git rev-parse HEAD)" != "$(git rev-parse refs/heads/main)" ]]; then
   echo "✗ No estás en main (o main no apunta a tu commit): git checkout main antes de desplegar." >&2
   exit 1
 fi
@@ -49,11 +49,11 @@ if ! git diff --quiet || ! git diff --cached --quiet; then
   exit 1
 fi
 git fetch -q origin main
-if [[ "$(git rev-parse main)" != "$(git rev-parse origin/main)" ]]; then
+if [[ "$(git rev-parse refs/heads/main)" != "$(git rev-parse refs/remotes/origin/main)" ]]; then
   echo "✗ main local y origin/main no coinciden: haz push (o pull) antes de desplegar." >&2
   exit 1
 fi
-MAIN_SHA="$(git rev-parse --verify main)"
+MAIN_SHA="$(git rev-parse --verify refs/heads/main)"
 SHORT_SHA="$(git rev-parse --short "$MAIN_SHA")"
 if [[ "$(git branch --show-current)" != main ]]; then
   echo "✗ El despliegue requiere la rama main." >&2
@@ -76,8 +76,8 @@ current_base() {
 }
 BASE_SHA="$(current_base)"
 check_review() {
-  if [[ "$(git rev-parse HEAD)" != "$MAIN_SHA" || "$(git rev-parse main)" != "$MAIN_SHA" ||
-        "$(git rev-parse origin/main)" != "$MAIN_SHA" || "$(git branch --show-current)" != main ]] ||
+  if [[ "$(git rev-parse HEAD)" != "$MAIN_SHA" || "$(git rev-parse refs/heads/main)" != "$MAIN_SHA" ||
+        "$(git rev-parse refs/remotes/origin/main)" != "$MAIN_SHA" || "$(git branch --show-current)" != main ]] ||
      ! git diff --quiet || ! git diff --cached --quiet; then
     echo "✗ La versión local cambió. Repite la comprobación." >&2
     exit 1
@@ -215,7 +215,7 @@ else
   fi
   exit 1
 fi
-"${SSH[@]}" "cd $REMOTE_DIR && echo '$SHORT_SHA $(date -u +%Y-%m-%dT%H:%MZ)' > DEPLOYED && docker image prune -f > /dev/null 2>&1 || true"
+"${SSH[@]}" "cd $REMOTE_DIR && echo '$MAIN_SHA $(date -u +%Y-%m-%dT%H:%MZ)' > DEPLOYED && docker image prune -f > /dev/null 2>&1 || true"
 APPLIED="$("${SSH[@]}" "docker exec kijutech_db psql -U kijutech -d kijutech_db -tAc 'select count(*) from drizzle.__drizzle_migrations'" | tr -d '[:space:]')"
 if [[ "$APPLIED" != "$EXPECTED" ]]; then
   echo "  ⚠ migraciones: $APPLIED aplicadas de $EXPECTED en main (¿falta --migrate o falló?)" >&2
@@ -228,7 +228,7 @@ fi
   NI=\$(ps -o ni= -p \$(docker inspect -f '{{.State.Pid}}' kijutech_app) | tr -d ' '); echo \"  prioridad de la app: \$NI\$([ \"\$NI\" = 0 ] || echo '  ⚠ debería ser 0')\";   ERR=\$(docker logs --since 5m kijutech_app 2>&1 | grep -ciE 'ReferenceError|TypeError' || true); echo \"  errores en logs: \$ERR\";   echo \"  errores nuevos en el registro de la cuenta real (10 min; sin la cuenta de pruebas): \$(docker exec kijutech_db psql -U kijutech -d kijutech_db -tAc \"select count(distinct e.group_id) from sys_error_events e where e.created_at > now() - interval '10 minutes' and (e.tenant_id is null or e.tenant_id not in (select sim_tenant_id from ops_sim_environments))\" 2>/dev/null || echo '—')\""
 # El vigilante externo usa el bot de Sistema en cuanto está listo (watchdog-env.mjs lo elige); si falla, se queda el que había.
 "${SSH[@]}" "cd $REMOTE_DIR && docker exec kijutech_app node scripts/watchdog-env.mjs > watchdog.env.new 2>/dev/null && chmod 600 watchdog.env.new && mv watchdog.env.new watchdog.env || rm -f watchdog.env.new" || true
-if [[ "$(current_base)" == "$SHORT_SHA" ]]; then
+if [[ "$(current_base)" == "$MAIN_SHA" ]]; then
   "$BRAIN_PY" -I -X utf8 scripts/brain.py registrar "$BASE_SHA" "$MAIN_SHA" desplegado "${BRAIN_OPTS[@]}" \
     --evidencia "deploy.sh: verificación, simulaciones y marcador DEPLOYED" ||
     echo "⚠ Despliegue verificado sin anotación local. Reconciliar el registro." >&2

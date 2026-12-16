@@ -1,5 +1,6 @@
 """Encargo supervisado de F0. Ver primero la vista previa local. Sin permisos de Git para Claude."""
 import argparse
+import difflib
 import hashlib
 import json
 import os
@@ -95,8 +96,12 @@ class Job:
                             texto=self.prompt, fragmentos=self.fragments(),
                             archivos={k: digest(''.join(v)) for k, v in self.parts.items()})
         self.token = digest(self.preview)
+        self.originals = self.texts()
         self.count = 0
         self.closed = False
+
+    def texts(self):
+        return {name: ''.join(self.parts[k]) for k, name in self.names.items()}
 
     def fragments(self):
         return {k: v[1].replace('\r\n', '\n') for k, v in self.parts.items()}
@@ -104,8 +109,8 @@ class Job:
     def check(self):
         guard(self.branch, self.base)
         require(not (self.folder / 'cerrado').exists(), 'Sesión caducada')
-        for k, name in self.names.items():
-            require(read(name) == ''.join(self.parts[k]), 'Cambio concurrente. Se detiene la edición')
+        for name, original in self.originals.items():
+            require(read(name) == original, 'Cambio concurrente. Se detiene la edición')
 
     def edit(self, label, old, new):
         require(not self.closed and self.count < 8 and label in self.parts)
@@ -120,14 +125,8 @@ class Job:
         candidate = left + replacement + right
         require(not right or replacement.endswith('\n'))
         compile(candidate, 'candidato', 'exec')
-        path = source(self.names[label])
-        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
-            tmp.write(candidate.encode())
-        try:
-            self.check()
-            os.replace(tmp.name, path)
-        finally:
-            Path(tmp.name).unlink(missing_ok=True)
+        # El borrador no debe ser importable por otra terminal antes de la revisión.
+        self.check()
         self.parts[label] = left, replacement, right
         self.count += 1
 
@@ -136,18 +135,25 @@ class Job:
         self.check()
         self.closed = True
         req = dict(base=self.base, rama=self.branch, perfil=self.spec['perfil'], plan=self.token)
-        sha = fingerprint(req, {n: read(n) for n in self.names.values()})
+        req['originales'] = digest(self.originals)
+        texts = self.texts()
+        require(texts != self.originals, 'Sin cambios que revisar')
+        sha = fingerprint(req, texts)
+        publish(self.folder / 'borrador.json', texts)
         publish(self.folder / 'solicitud', dict(req, huella=sha))
         for _ in range(180):
             if (self.folder / 'cerrado').exists():
                 break
             result = self.folder / 'resultado'
             if result.exists():
-                self.check()
+                guard(self.branch, self.base)
                 data = json.loads(result.read_text(encoding='utf8'))
                 require(data['huella'] == sha and type(data['ok']) is bool)
+                expected = texts if data['ok'] else self.originals
+                require(all(read(n) == value for n, value in expected.items()))
                 return 'Prueba superada' if data['ok'] else 'Prueba fallida. Devuelve el cambio a Codex.'
             time.sleep(1)
+        (self.folder / 'cerrado').touch()
         return 'Sin prueba confirmada. Detente y entrega a Codex.'
 
 
@@ -158,18 +164,68 @@ def publish(path, data):
 
 
 def fingerprint(req, texts):
-    return digest([req['plan'], req['base'], req['rama'], req['perfil'], texts])
+    return digest([req['plan'], req['base'], req['rama'], req['perfil'], req['originales'], texts])
+
+
+def snapshot(folder):
+    req = json.loads((folder / 'solicitud').read_text(encoding='utf8'))
+    code, tests, _ = PERFILES[req['perfil']]
+    guard(req['rama'], req['base'])
+    originals = {name: read(name) for name in (code, tests)}
+    require(digest(originals) == req['originales'], 'Cambió la copia de trabajo')
+    texts = json.loads((folder / 'borrador.json').read_text(encoding='utf8'))
+    require(set(texts) == {code, tests} and req['huella'] == fingerprint(req, texts),
+            'Cambió el borrador')
+    require((folder / 'inicio').read_text() == req['plan'])
+    return req, originals, texts
+
+
+def show_draft(folder):
+    req, originals, texts = snapshot(folder)
+    for name in originals:
+        lines = difflib.unified_diff(originals[name].splitlines(keepends=True),
+                                     texts[name].splitlines(keepends=True), name, name)
+        for line in lines:
+            # Hacer visibles caracteres de control, espacios finales y Unicode ambiguo.
+            print(ascii(line))
+    print('Huella del borrador', req['huella'])
+
+
+def replace_checked(name, expected, value):
+    path = source(name)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+        tmp.write(value.encode())
+    try:
+        require(read(name) == expected, 'Edición concurrente. Revisa los archivos del taller')
+        os.replace(tmp.name, path)
+    finally:
+        Path(tmp.name).unlink(missing_ok=True)
+
+
+def apply_reviewed(folder, req, originals, texts):
+    applied = []
+    try:
+        for name, value in texts.items():
+            if value != originals[name]:
+                guard(req['rama'], req['base'])
+                require(not (folder / 'cerrado').exists(), 'Sesión caducada')
+                replace_checked(name, originals[name], value)
+                applied.append(name)
+        require(not (folder / 'cerrado').exists() and all(read(n) == v for n, v in texts.items()))
+    except (OSError, ValueError):
+        # Si falla el segundo archivo, retirar solo cambios propios que sigan intactos.
+        guard(req['rama'], req['base'])
+        for name in reversed(applied):
+            replace_checked(name, texts[name], originals[name])
+        raise
 
 
 def verify(jobkey, reviewed):
     # Solo el supervisor puede invocar este comando. Claude recibe únicamente el veredicto.
     folder = brain.registry() / 'taller' / jobkey
-    req = json.loads((folder / 'solicitud').read_text(encoding='utf8'))
-    code, tests, suite = PERFILES[req['perfil']]
-    guard(req['rama'], req['base'])
-    texts = {name: read(name) for name in (code, tests)}
-    require(reviewed == req['huella'] == fingerprint(req, texts), 'Revisar de nuevo el cambio exacto')
-    require((folder / 'inicio').read_text() == req['plan'])
+    req, originals, texts = snapshot(folder)
+    _, tests, suite = PERFILES[req['perfil']]
+    require(reviewed == req['huella'], 'Revisar de nuevo el cambio exacto')
     require(not (folder / 'cerrado').exists() and not (folder / 'resultado').exists())
     with (folder / 'revision').open('x'):
         pass
@@ -185,8 +241,9 @@ def verify(jobkey, reviewed):
                         capture_output=True, timeout=35, encoding='utf8', errors='replace')
     print(canal.clean(result.stderr)[-3000:])
     ok = result.returncode == 0 and bool(re.search(r'^Ran [1-9]\d* tests? in ', result.stderr, re.M))
-    guard(req['rama'], req['base'])
-    require(all(read(n) == value for n, value in texts.items()) and not (folder / 'cerrado').exists())
+    require(not (folder / 'cerrado').exists() and snapshot(folder) == (req, originals, texts))
+    if ok:
+        apply_reviewed(folder, req, originals, texts)
     publish(folder / 'resultado', dict(huella=reviewed, ok=ok))
     return ok
 
@@ -219,7 +276,7 @@ def dispatch(job, method, params):
         out = json.dumps(job.fragments(), ensure_ascii=True)
     elif name == 'editar' and set(args) == {'seccion', 'antes', 'despues'}:
         job.edit(args['seccion'], args['antes'], args['despues'])
-        out = 'Guardado en la rama'
+        out = 'Borrador pendiente de revisión'
     elif name == 'probar' and args == {}:
         out = job.request()
     else:
@@ -318,6 +375,8 @@ def main():
         folder = brain.registry() / 'taller' / jobkey
         require(folder.is_dir(), 'Sin sesión')
         print('Cerrada' if (folder / 'cerrado').exists() else 'Sin cierre registrado')
+        if (folder / 'solicitud').exists() and not (folder / 'resultado').exists():
+            show_draft(folder)
         for name in ('solicitud', 'resultado'):
             if (folder / name).exists():
                 print(name, (folder / name).read_text())

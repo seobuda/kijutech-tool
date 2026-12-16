@@ -86,7 +86,8 @@ class Taller(unittest.TestCase):
             t.dispatch(job, 'tools/call', dict(name='probar', arguments={'cmd': 'nada'}))
         self.assertEqual(self.path.read_bytes(), before)
         job.edit('codigo', 'def parse', '# prueba\ndef parse')
-        self.assertEqual(self.path.read_text(), before.decode().replace('\r\n', '\n').replace(
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertEqual(job.texts()[self.path.name].replace('\r\n', '\n'), before.decode().replace('\r\n', '\n').replace(
             'def parse', '# prueba\ndef parse', 1))
         self.path.write_text('# cambio ajeno\n')
         with self.assertRaises(ValueError):
@@ -131,14 +132,20 @@ class Taller(unittest.TestCase):
                 job.folder.mkdir(parents=True, exist_ok=True)
                 (job.folder / 'inicio').write_text(job.token)
                 first = job.fragments()['codigo']
+                original = t.read(job.names['codigo'])
                 job.edit('codigo', first, first + '# prueba\n')
 
                 def approve(_):
                     req = json.loads((job.folder / 'solicitud').read_text())
+                    with patch('builtins.print') as output:
+                        t.show_draft(job.folder)
+                    self.assertIn('# prueba', str(output.call_args_list))
+                    self.assertIn(req['huella'], str(output.call_args_list))
                     with self.assertRaises(ValueError):
                         job.edit('codigo', '# prueba', '# otro')
                     with self.assertRaises(ValueError):
                         t.verify(job.key, '0'*64)
+                    self.assertEqual(t.read(job.names['codigo']), original)
                     with patch('builtins.print'):
                         self.assertTrue(t.verify(job.key, req['huella']))
                     with self.assertRaises(ValueError):
@@ -148,10 +155,81 @@ class Taller(unittest.TestCase):
                     self.assertEqual(job.request(), 'Prueba superada')
                 with self.assertRaises(ValueError):
                     job.request()
+                self.assertEqual(t.read(job.names['codigo']), job.texts()[job.names['codigo']])
                 # Solo sobre la copia desechable de esta prueba.
                 shutil.copyfile(self.repo / 'scripts' / job.names['codigo'], t.source(job.names['codigo']))
-                for n in ('solicitud', 'resultado', 'revision'):
+                for n in ('solicitud', 'resultado', 'revision', 'borrador.json'):
                     (job.folder / n).unlink()
+
+    def test_unreviewed_draft_is_not_imported_even_after_timeout(self):
+        for profile in t.PERFILES:
+            with self.subTest(profile=profile):
+                spec = dict(self.spec, perfil=profile, codigo='1:1', pruebas='-')
+                job = t.Job(spec)
+                job.folder.mkdir(parents=True)
+                (job.folder / 'inicio').write_text(job.token)
+                first = job.fragments()['codigo']
+                job.edit('codigo', first, first + 'raise RuntimeError("borrador")\n')
+                def check_imports():
+                    subprocess.run([*t.PY, '-c', 'import sys; sys.path.insert(0,sys.argv[1]); '
+                                    'import brain_nativo, brain_terminales, brain_mcp, importlib; '
+                                    'importlib.reload(brain_mcp)', str(self.wt / 'scripts')], check=True)
+                check_imports()
+                with patch.object(t.time, 'sleep'):
+                    self.assertIn('Sin prueba', job.request())
+                req = json.loads((job.folder / 'solicitud').read_text())
+                with self.assertRaises(ValueError):
+                    t.verify(job.key, req['huella'])
+                check_imports()
+                self.assertFalse(t.brain.git('status', '--porcelain'))
+                shutil.rmtree(job.folder)
+
+    def test_failed_checks_leave_both_files_untouched(self):
+        job = t.Job(dict(self.spec, codigo='1:1', pruebas='1:1'))
+        job.folder.mkdir(parents=True)
+        (job.folder / 'inicio').write_text(job.token)
+        for label in job.names:
+            first = job.fragments()[label]
+            job.edit(label, first, first + '# revisión\n')
+        job.edit('pruebas', '# revisión', 'raise RuntimeError("prueba fallida")')
+
+        def approve(_):
+            req = json.loads((job.folder / 'solicitud').read_text())
+            with patch('builtins.print'):
+                self.assertFalse(t.verify(job.key, req['huella']))
+
+        with patch.object(t.time, 'sleep', side_effect=approve):
+            self.assertIn('Prueba fallida', job.request())
+        self.assertFalse(t.brain.git('status', '--porcelain'))
+
+    def test_modified_draft_cannot_be_applied(self):
+        job = self.job
+        job.folder.mkdir(parents=True)
+        (job.folder / 'inicio').write_text(job.token)
+        job.edit('codigo', 'def parse', '# prueba\ndef parse')
+
+        def tamper(_):
+            req = json.loads((job.folder / 'solicitud').read_text())
+            (job.folder / 'borrador.json').write_text(json.dumps(job.originals))
+            with self.assertRaises(ValueError):
+                t.verify(job.key, req['huella'])
+            self.assertFalse((job.folder / 'revision').exists())
+            (job.folder / 'cerrado').touch()
+
+        with patch.object(t.time, 'sleep', side_effect=tamper):
+            self.assertIn('Sin prueba', job.request())
+        self.assertFalse(t.brain.git('status', '--porcelain'))
+
+    def test_conflict_on_second_file_preserves_external_edit(self):
+        job = self.job
+        originals = job.originals
+        texts = {name: value + '# prueba\n' for name, value in originals.items()}
+        other = t.source(job.names['pruebas'])
+        other.write_text('# ajeno\n')
+        with self.assertRaises(ValueError):
+            t.apply_reviewed(job.folder, self.record, originals, texts)
+        self.assertEqual(t.read(self.path.name), originals[self.path.name])
+        self.assertEqual(other.read_text(), '# ajeno\n')
 
     def test_denies_modified_snapshot(self):
         job = self.job

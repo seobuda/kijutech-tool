@@ -58,6 +58,20 @@ class Fixture(unittest.TestCase):
         with redirect_stdout(io.StringIO()):
             return brain.control(opts)
 
+    def test_hex_prefix_is_an_object_not_a_ref(self):
+        prefix = self.base[:9]
+        self.git("tag", prefix, self.target)
+        self.git("branch", prefix, self.target)
+        self.git("tag", "main", self.base)
+        self.assertEqual(brain.sha("main"), self.target)
+        self.assertEqual(brain.sha(prefix), self.base)
+        self.assertEqual(brain.sha(self.base), self.base)
+        with self.assertRaises(ValueError):
+            brain.sha(self.git("rev-parse", "HEAD^{tree}"))
+        with patch.object(brain, "git", return_value=self.base + "\n" + self.target):
+            with self.assertRaises(ValueError):
+                brain.sha(prefix)
+
     def test_integration_already_merged(self):
         self.git("switch","-c","feature")
         self.commit("app/pantalla.ts")
@@ -235,6 +249,8 @@ class Fixture(unittest.TestCase):
     def test_deploy_contract(self):
         s=(HERE/"deploy.sh").read_text(encoding="utf-8")
         self.assertIn("scripts/brain.py control",s)
+        self.assertIn("echo '$MAIN_SHA $(date", s)
+        self.assertIn('"$(current_base)" == "$MAIN_SHA"', s)
         self.assertIn('BRAIN_OPTS+=(--migracion)',s)
         self.assertLess(s.index("\ncheck_review\n"), s.index('MARK='))
         guard = s[s.index('check_upload() {'):].split('\n}', 1)[0]
