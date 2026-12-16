@@ -106,7 +106,8 @@ export function ClientesView({
     if (next === lastWritten.current) return;
     const t = setTimeout(() => {
       lastWritten.current = next;
-      window.history.replaceState(window.history.state, '', searchHref(window.location.pathname, window.location.search, next, window.location.hash));
+      // null (no window.history.state, que lleva el __NA interno de Next): así Next sincroniza useSearchParams.
+      window.history.replaceState(null, '', searchHref(window.location.pathname, window.location.search, next, window.location.hash));
     }, 250);
     return () => clearTimeout(t);
   }, [q]);
@@ -122,7 +123,7 @@ export function ClientesView({
     setQ('');
     if (lastWritten.current === '') return;
     lastWritten.current = '';
-    window.history.replaceState(window.history.state, '', searchHref(window.location.pathname, window.location.search, '', window.location.hash));
+    window.history.replaceState(null, '', searchHref(window.location.pathname, window.location.search, '', window.location.hash));
   };
 
   const working = rows.filter((c) => c.status === 'activo' || c.status === 'onboarding');

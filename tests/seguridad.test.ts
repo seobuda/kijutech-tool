@@ -93,7 +93,7 @@ import { deleteProfile, setProfileActive, setProfileWebUser } from '@/lib/operac
 import { correctTaskTimeAction, saveBandAction, voidTaskTimeAction } from '@/lib/operaciones/tiempos-actions';
 import { addCalendarEntryAction, removeCalendarEntryAction } from '@/lib/operaciones/calendar-actions';
 import { applyClientProposalAction, getClientProposalsAction } from '@/lib/operaciones/client-proposal-actions';
-import { cancelFichasBatchAction, getFichasBatchAction, retryFichasBatchAction, startFichasBatchAction } from '@/lib/operaciones/client-batch-actions';
+import { applyFichasServicesAction, cancelFichasBatchAction, getFichasBatchAction, getFichasClickupAction, retryFichasBatchAction, startFichasBatchAction } from '@/lib/operaciones/client-batch-actions';
 import { connectAnthropicAdminAction, disconnectAnthropicAdminAction, refreshOrgCostAction } from '@/lib/operaciones/ai-watch-actions';
 import { connectDoTokenAction, disconnectDoTokenAction, refreshInfraAction } from '@/lib/operaciones/infra-actions';
 import { chatWithAgentAction, deleteAgentAction, deleteIntegrationAction, previewVoiceAction, retryJobAction, saveAgentAction, saveIntegrationAction, saveVoiceSettingsAction } from '@/lib/agentes/actions';
@@ -216,7 +216,9 @@ const ACCIONES_ADMIN: [string, () => unknown][] = [
   ['getFichasBatchAction (Clientes: ver el lote de fichas)', () => getFichasBatchAction(true)],
   ['startFichasBatchAction (Clientes: lanzar lote de fichas)', () => startFichasBatchAction({ clientIds: [ZERO], maxUsd: 1 })],
   ['cancelFichasBatchAction (Clientes: cancelar lote de fichas)', () => cancelFichasBatchAction()],
-  ['retryFichasBatchAction (Clientes: reintentar lote de fichas)', () => retryFichasBatchAction()],
+  ['retryFichasBatchAction (Clientes: reintentar lote de fichas)', () => retryFichasBatchAction({ count: 1 })],
+  ['getFichasClickupAction (Clientes: servicios internos del lote)', () => getFichasClickupAction()],
+  ['applyFichasServicesAction (Clientes: completar servicios en bloque)', () => applyFichasServicesAction({ confirm: true, picks: [{ clientId: ZERO, keys: ['seo'] }] })],
   ['saveTrapEveryAction (Cabina: frecuencia de trampas)', () => saveTrapEveryAction(40)],
   ['createTemplateAction (Preguntas: añadir al banco)', () => createTemplateAction({ serviceKey: null, text: '', answerType: 'texto', target: 'memoria', askWhen: 'alta' })],
   ['updateTemplateAction (Preguntas: editar el banco)', () => updateTemplateAction(ZERO, { text: '', answerType: 'texto', target: 'memoria', askWhen: 'alta', active: true })],

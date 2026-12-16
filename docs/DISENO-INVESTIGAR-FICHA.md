@@ -121,8 +121,7 @@ sin intervención; el resto queda como hoy (revisión en la ficha).
 1. *¿Objetivo final?* Sí: el sistema trabaja solo con supervisión, y lo dudoso vuelve a la persona.
 2. *¿Coste o riesgo oculto?* Una ficha de Google mal enlazada por el propio negocio confirmaría la identidad equivocada:
    se exige además que la IA la confirme, que se llame como el cliente y que no haya otra ficha homónima con otra web.
-   Queda una ventana mínima entre releer la ficha y guardar en la que una persona podría escribir el mismo campo (la
-   capa del núcleo no tiene escritura condicional; no se toca el núcleo por esto).
+   La ventana entre releer la ficha y guardar se cerró en el intento 2 (abajo): escritura condicional en el núcleo.
 3. *¿Algo que ya tenemos y no usamos?* Sí y se usa: `claimResearch` evita aplicar dos veces; `latestResearch` evita pagar
    dos veces; la vista previa de la ficha sirve de «revisar».
 
@@ -130,3 +129,19 @@ sin intervención; el resto queda como hoy (revisión en la ficha).
 prompt de la base que no las pida (van en código, `EVIDENCE_RULES`, también en la investigación manual). La auditoría
 independiente con otro modelo y el revisor de código quedan para Codex (este encargo no permite lanzar subagentes ni
 ejecutar comandos).
+
+### Intento 2 (revisión de Codex): reglas vigentes
+- **Escritura:** núcleo `fillClientGaps(tx)` (bloquea ficha, locales y webs; relee cada hueco; nunca cambia la principal
+  ni reconoce correos; todo o nada). El lote lo llama en una transacción con el candado del lote y la investigación
+  bloqueada; el estado se anota una sola vez. `saveLocation`/`saveAsset` toman el mismo candado de fila.
+- **Cancelar** comparte el candado (`pg_advisory_xact_lock`) con pasar a la ficha y encolar: después no se escribe ni se
+  encola nada (`enqueueJob` acepta la transacción de quien llama).
+- **Procedencia:** web = página que `web_fetch` leyó con éxito (anotada por el motor en `leidas`); Google = enlace oficial
+  de Maps (https, hosts exactos, ruta de Maps, un único `cid` comprobado). Nombres por palabras enteras.
+- **Sin web:** la ficha de Google vale si casa con un dato previo (mismo `cid` o teléfono + nombre); solo entran sus
+  datos observados (categoría, dirección, teléfono, enlace).
+- **Solo descriptivo:** notas, objetivos, datos fiscales, tono, propuesta de valor y alias nunca se guardan solos.
+- **ClickUp en el lote:** servicios internos propuestos por el historial (opcional al preparar; fiables con 3+ tareas;
+  responsable solo con mayoría clara), añadidos en bloque con confirmación y revalidación del servidor.
+- **Presupuesto estimado** (no tope duro) y reintento confirmado con número y estimación.
+Detalle y pruebas: `docs/sessions/2026-12-16-23-fichas-a-buscador-lote.md#intento-2-correcciones-de-la-revisión`.

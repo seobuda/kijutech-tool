@@ -313,9 +313,11 @@ export async function runFichaResearch(tenantId: string, p: FichaResearchPayload
   }
   const handed = delivered.get(jobId);
   delivered.delete(jobId);
+  // Páginas que el motor leyó de verdad (no las que la IA dice haber leído): el lote solo acepta procedencia de estas.
+  const leidas = run.fetchedUrls ?? [];
   if (handed && typeof handed === 'object') {
     const { input, dudas, fuentes, identidad, procedencia } = sanitizeResearch(handed);
-    return { input, dudas, fuentes, identidad, procedencia, google, costUsd: run.costUsd, searches: run.toolCalls.length };
+    return { input, dudas, fuentes, identidad, procedencia, google, leidas, costUsd: run.costUsd, searches: run.toolCalls.length };
   }
   if (signal?.aborted) return { error: 'La investigación tardó demasiado.', costUsd: run.costUsd };
   if (run.error && !run.text.trim().startsWith('{')) return { error: run.text.slice(0, 300) || 'La IA falló.', costUsd: run.costUsd };
@@ -330,7 +332,7 @@ export async function runFichaResearch(tenantId: string, p: FichaResearchPayload
     return { error: 'La IA no devolvió una propuesta válida. Prueba otra vez.', costUsd: run.costUsd };
   }
   const { input, dudas, fuentes, identidad, procedencia } = sanitizeResearch(raw);
-  return { input, dudas, fuentes, identidad, procedencia, google, costUsd: run.costUsd, searches: run.toolCalls.length };
+  return { input, dudas, fuentes, identidad, procedencia, google, leidas, costUsd: run.costUsd, searches: run.toolCalls.length };
 }
 
 // Herramienta de entrega (11 dic 2026, primera prueba real): el JSON escrito como respuesta final pasaba por el retoque

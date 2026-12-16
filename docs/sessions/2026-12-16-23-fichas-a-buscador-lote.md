@@ -1,6 +1,6 @@
 # FICHAS-A: buscador de Clientes y lote «Completar fichas desde internet»
-**Fecha:** 2026-12-16  
-**Rama:** codex/fichas-multifuente  
+**Fecha:** 2026-12-16
+**Rama:** codex/fichas-multifuente
 **Commit:** pendiente (este encargo no usa Git; Codex valida, hace el commit y rellena el hash)
 
 Encargo FICHAS-A, intento 1, riesgo alto. Base: `03bab4b9`. Sin migraciones, sin dependencias, sin llamadas reales ni
@@ -65,6 +65,81 @@ Ninguna.
   Próxima acción: Codex valida, revisa y publica; riesgo alto → autorización expresa de Enric antes de `main`.
 - Sin verificar: coste real por ficha (estimado 0,20-0,60 $; el lote cuenta 0,60 $ prudentes) y que la IA entregue
   `identidad`/`procedencia` en la práctica (si no, todo va a «Revisar en la ficha», que es el lado seguro).
-- Ventana mínima entre releer la ficha y guardarla en la que una persona podría escribir el mismo campo (el núcleo no
-  tiene escritura condicional; no se ha tocado).
-- `docs/SEGUIMIENTO.md` no tiene fila para FICHAS-A: la añade Codex con el SHA final.
+- ~~Ventana mínima entre releer la ficha y guardarla~~: resuelta en el intento 2 (`fillClientGaps`, escritura condicional
+  bajo candado).
+- `docs/SEGUIMIENTO.md` no tiene fila para FICHAS-A: la añade Codex con el SHA final. (Intento 2: fila añadida.)
+
+## Intento 2: correcciones de la revisión
+
+Base: `97c5b5f3` (intento 1: 143 ensayos OK; revisión de Codex BLOQUEA). Sin Git, shell, datos reales ni despliegue;
+sin dependencias nuevas ni migraciones. **No se ha ejecutado nada**: ni la suite, ni tipos, ni el mapa.
+
+### 1. Escritura atómica solo de huecos (`settleChild`)
+- Núcleo nuevo `fillClientGaps(tx, …)` en `lib/core/clients.ts`: bloquea la fila del cliente (`FOR UPDATE`) y sus
+  locales y webs, **relee cada hueco bajo el candado** y escribe solo lo que sigue vacío. Nunca cambia la principal (un
+  local o web nuevo solo es principal si es el primero de su tipo), nunca reconoce correos, no toca contactos, contrato,
+  nombre ni estado. Cualquier error lanza y la transacción se deshace entera. `saveLocation` y `saveAsset` toman el
+  mismo candado de fila (las rutas manuales no cambian de comportamiento; solo se serializan).
+- `settleChild` ya no usa `onlyEmpty` + `applyClientPlan` por separado: una única transacción con el candado del lote,
+  la investigación bloqueada y releída (de la cuenta, de la ficha y de ese lote), `fillClientGaps` y el estado
+  (`lote_estado`) anotado una sola vez (`markChild` condicional: idempotente ante vueltas o reintentos simultáneos).
+  Un error a medias queda «fallida — no se cambió nada»; nunca figura como aplicada.
+- Campos que se rellenan solos: sector, resumen, negocio, qué vende, público, zona, tipo de negocio (lista fija), locales,
+  webs y redes. **Nunca** notas, objetivos, CIF, razón social, dirección fiscal, tono, propuesta de valor ni alias: se
+  listan como «Para revisar en la ficha» y la investigación sigue visible en la ficha (no se marca vista) mientras quede
+  algún hueco pendiente.
+
+### 2. Cancelación serializada
+- Candado de cuenta `pg_advisory_xact_lock(fichas_lote:…)` compartido por lanzar, cancelar, pasar a la ficha y encolar.
+- `cancelBatch` marca la cancelación y cancela lo pendiente en la misma transacción con el candado.
+- `settleChild` comprueba la cancelación **dentro** del candado antes de escribir; `launchChild` comprueba la
+  cancelación y encola **dentro** de la misma transacción (`enqueueJob`/`enqueueResearch` aceptan ahora una transacción
+  opcional; por defecto, igual que antes). Si se cancela justo al lanzar, no se encola nada y la vuelta siguiente termina.
+
+### 3. Fuentes y nombres
+- Google: `mapsCid` solo acepta `https`, hosts exactos (`www.google.com`, `google.com`, `maps.google.com` y sus `.es`),
+  ruta de Maps, sin usuario ni puerto y **un único** `cid` numérico; `google.abc.es`, `google.com.evil.es`, `http`, dos
+  `cid` o `/search` se rechazan.
+- Web: el motor de agentes anota las URLs que `web_fetch` leyó **con éxito** (`successfulFetchUrls`, `AgentRun.fetchedUrls`)
+  y la investigación las guarda en `leidas`. Una procedencia web solo vale si su página está ahí; la URL declarada por la
+  IA no basta.
+- Sin web: la ficha de Google vale si casa con un dato **previo** de la ficha (el mismo `cid` de Maps, o su teléfono y su
+  nombre). Entonces solo entra lo que el código vio en esa ficha (categoría, dirección, teléfono, enlace), nunca el texto
+  de la IA. Varias fichas que casan, un homónimo o una web distinta → revisar.
+- `nameMatches` compara por palabras enteras (o palabras seguidas juntas, para dominios): «Solmar» ≠ «Solmarina».
+- Con web, de Google solo sale el sector (la categoría observada) y los locales observados.
+
+### 4. ClickUp dentro del lote
+- `lib/operaciones/client-batch-services.ts`: reutiliza las propuestas existentes del historial de ClickUp (misma caché).
+  Se piden al pulsar «Preparar lote», aparte y de forma opcional: si ClickUp falla, el lote de web y Google sigue igual.
+- Cada ficha enseña sus servicios internos con evidencia (tareas, última actividad). Fiable = 3 o más tareas y servicio
+  ausente; responsable solo si lleva al menos el 60 % de las tareas (si no, «responsable dudoso: sin responsable»).
+- «Añadir servicios marcados (n)» con confirmación explícita (`confirm: true`); el servidor relee las propuestas y solo
+  añade lo fiable, activo, ausente y de una ficha de la cuenta enlazada por su opción de ClickUp (nunca por la web ni
+  por el nombre). No toca contrato ni lanza automatizaciones.
+
+### 5. Pantalla
+- Nada preseleccionado; botón «Elegir las N recomendadas» y estado por ficha (Recomendada, En curso, última investigación).
+- «Presupuesto estimado» (no «tope» ni «hasta»): la última investigación puede superarlo. La confirmación avisa de que
+  lo encontrado con fuente se guarda solo en los huecos.
+- Reintentar pide confirmación con el número y la estimación adicional; el servidor exige ese número (`count`).
+- Texto inicial más corto (panel del lote y aviso de ClickUp; prueba con tope de 35 palabras entre los dos).
+- Buscador: `history.replaceState(null, …)` (el estado de Next lleva `__NA` y pasarlo impedía sincronizar `useSearchParams`).
+
+### Pruebas
+- `tests/fichas-lote.test.ts` reescrita: identidad (web, Google por cid y por teléfono+nombre, homónimos), nombres por
+  palabra entera, hosts y rutas de Maps, procedencia solo de páginas leídas, campos sensibles a revisar, motor
+  (`successfulFetchUrls`), servicios de ClickUp, cancelación al lanzar, arquitectura y textos de la pantalla.
+- `tests/fichas-lote-db.test.ts` (nueva, base ficticia de extremo a extremo, sin IA ni red): solo huecos con fuente
+  leída e idempotencia; edición concurrente (una persona bloquea la ficha y el lote no la pisa); error parcial que se
+  deshace entero; encolar sin duplicar; vuelta real del lote; tras cancelar no se escribe ni se encola; cancelar durante
+  el paso a la ficha espera al candado; aislamiento entre cuentas.
+- `tests/seguridad.test.ts`: las dos acciones nuevas piden `admin`. `tests/clientes-buscador.test.ts`: `replaceState(null`.
+
+### Pendiente (intento 2)
+- **Sin ejecutar**: `pnpm test` en Docker (incluida la prueba de base), `tsc`, `node scripts/check-architecture-map.js` y
+  revisión. Puntos a mirar al compilar: tipos de `enqueueJob(…, exec)` con una transacción de Drizzle y
+  `fillClientGaps` (`Object.assign` sobre la fila del local).
+- Riesgo residual: un formulario manual enviado con datos viejos puede vaciar después un campo que el lote rellenó (es
+  el comportamiento de siempre de las rutas manuales, que no se han tocado).
+- Riesgo alto → autorización expresa de Enric antes de `main`.

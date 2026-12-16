@@ -57,7 +57,9 @@ describe('la lista de Clientes usa el buscador de la dirección', () => {
   it('lee ?q= y la escribe sin pedir la página al servidor', () => {
     expect(src).toMatch(/useSearchParams\(\)/);
     expect(src).toMatch(/searchParams\.get\('q'\)/);
-    expect(src).toMatch(/window\.history\.replaceState/);
+    expect(src).toMatch(/window\.history\.replaceState\(null,/);
+    // window.history.state lleva el __NA interno de Next: pasarlo impide que Next sincronice useSearchParams.
+    expect(src).not.toMatch(/replaceState\(window\.history\.state/);
     expect(src).not.toMatch(/router\.(replace|push)\(`?\/dashboard\/clientes\?q/);
   });
   it('filtra con la regla sin tildes y ofrece limpiar', () => {

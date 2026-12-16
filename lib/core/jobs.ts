@@ -98,8 +98,14 @@ export type EnqueueInput = {
   maxAttempts?: number;
 };
 
-/** Crea un trabajo. Devuelve su id, o el del trabajo abierto con la misma clave si ya existía. */
-export async function enqueueJob(input: EnqueueInput): Promise<{ id: string; created: boolean }> {
+/** Transacción de Drizzle: quien encola puede hacerlo dentro de la suya (p. ej. tras comprobar con un candado que sigue vigente). */
+export type JobTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * Crea un trabajo. Devuelve su id, o el del trabajo abierto con la misma clave si ya existía. `exec`: la transacción en la
+ * que encolar (por defecto, la conexión de siempre); así el alta se deshace si la transacción de quien llama se deshace.
+ */
+export async function enqueueJob(input: EnqueueInput, exec: Pick<JobTx, 'insert' | 'execute' | 'select'> = db): Promise<{ id: string; created: boolean }> {
   const k = jobKind(input.kind);
   const values = {
     tenantId: input.tenantId,
@@ -114,11 +120,11 @@ export async function enqueueJob(input: EnqueueInput): Promise<{ id: string; cre
     timeoutS: k?.timeoutS ?? 300
   };
   if (!input.dedupeKey) {
-    const [row] = await db.insert(jobs).values(values).returning({ id: jobs.id });
+    const [row] = await exec.insert(jobs).values(values).returning({ id: jobs.id });
     return { id: row.id, created: true };
   }
   // Índice único parcial (solo abiertos): ON CONFLICT con su predicado.
-  const rows = await db.execute<{ id: string }>(sql`
+  const rows = await exec.execute<{ id: string }>(sql`
     INSERT INTO jobs (tenant_id, kind, payload, scope_type, scope_id, priority, run_at, dedupe_key, max_attempts, timeout_s)
     VALUES (${values.tenantId}, ${values.kind}, ${JSON.stringify(values.payload)}::jsonb, ${values.scopeType}, ${values.scopeId},
             ${values.priority}, ${values.runAt.toISOString()}::timestamp, ${values.dedupeKey}, ${values.maxAttempts}, ${values.timeoutS})
@@ -126,7 +132,7 @@ export async function enqueueJob(input: EnqueueInput): Promise<{ id: string; cre
     RETURNING id`);
   const created = [...rows][0];
   if (created) return { id: created.id, created: true };
-  const [open] = await db
+  const [open] = await exec
     .select({ id: jobs.id })
     .from(jobs)
     .where(and(eq(jobs.tenantId, input.tenantId), eq(jobs.dedupeKey, input.dedupeKey), sql`${jobs.status} IN ('pendiente', 'en_curso')`))

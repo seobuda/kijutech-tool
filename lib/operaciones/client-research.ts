@@ -160,17 +160,20 @@ export async function latestResearch(tenantId: string, clientId: string): Promis
  * Encola la investigación (una abierta por cliente: si ya hay una, devuelve esa). `lote`: la lanza un lote de fichas
  * (va detrás de las que pide una persona desde la ficha).
  */
-export async function enqueueResearch(tenantId: string, clientId: string, actor: string, lote?: string): Promise<{ id: string; created: boolean }> {
-  return enqueueJob({
-    tenantId,
-    kind: RESEARCH_JOB_KIND,
-    payload: { clientId, actor: actor.slice(0, 120), ...(lote ? { lote } : {}) },
-    scopeType: 'cliente',
-    scopeId: clientId,
-    dedupeKey: dedupe(clientId),
-    priority: lote ? 6 : 3,
-    maxAttempts: 1
-  });
+export async function enqueueResearch(tenantId: string, clientId: string, actor: string, lote?: string, exec?: Parameters<typeof enqueueJob>[1]): Promise<{ id: string; created: boolean }> {
+  return enqueueJob(
+    {
+      tenantId,
+      kind: RESEARCH_JOB_KIND,
+      payload: { clientId, actor: actor.slice(0, 120), ...(lote ? { lote } : {}) },
+      scopeType: 'cliente',
+      scopeId: clientId,
+      dedupeKey: dedupe(clientId),
+      priority: lote ? 6 : 3,
+      maxAttempts: 1
+    },
+    exec
+  );
 }
 
 /** Aplicada o descartada: deja de mostrarse (se conserva el resultado). */
