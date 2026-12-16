@@ -30,7 +30,9 @@ class Taller(unittest.TestCase):
         root = patch.object(t.brain, 'ROOT', self.wt)
         root.start()
         self.addCleanup(root.stop)
-        self.spec = dict(id='F0-TEST', intento=1, perfil='ciclo', codigo='42:43', pruebas='17:18')
+        lines = (self.wt / 'scripts' / 'brain_ciclo.py').read_text(encoding='utf8').splitlines()
+        start = next(i for i, line in enumerate(lines, 1) if line.startswith('def parse('))
+        self.spec = dict(id='F0-TEST', intento=1, perfil='ciclo', codigo=f'{start}:{start+1}', pruebas='17:18')
         self.record = dict(id='F0-TEST', intento=1, rama='codex/prueba', base=t.brain.sha('HEAD'),
                            tipo='desarrollo', texto='Criterio ficticio')
         self.order = t.brain.registry() / 'encargos' / 'F0-TEST-001.pedido.json'
@@ -59,7 +61,7 @@ class Taller(unittest.TestCase):
 
     def test_preview_not_authority(self):
         with patch.object(t, 'launch') as launch:
-            args = ['taller', 'preparar', 'F0-TEST', 'ciclo', '42:43', '17:18']
+            args = ['taller', 'preparar', 'F0-TEST', 'ciclo', self.spec['codigo'], self.spec['pruebas']]
             with patch.object(sys, 'argv', args), patch('builtins.print'):
                 self.assertEqual(t.main(), 0)
             self.order.write_text(json.dumps(dict(self.record, texto='Otro encargo')))

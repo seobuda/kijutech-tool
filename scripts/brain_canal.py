@@ -64,7 +64,17 @@ def configure_proxy(proxy, env):
     threading.Thread(target=proxy.serve_forever, daemon=True).start()
 
 
-def ask(role, prompt):
+def codex_options(task):
+    # La ruta la fija el llamador local, nunca el contenido del mensaje.
+    model, effort = {
+        'prueba': ('gpt-6-luna', 'low'),
+        'consulta': ('gpt-6.2-sol', 'low'),
+        'revision': ('gpt-6.2-sol', 'medium'),
+    }[task]
+    return ['-m', model, '-c', f'model_reasoning_effort="{effort}"']
+
+
+def ask(role, prompt, *, task='consulta'):
     exe = shutil.which(role)
     if not exe:
         raise RuntimeError(f'No se encuentra {role} en PATH')
@@ -76,7 +86,7 @@ def ask(role, prompt):
             cmd = [exe, '--safe-mode', '--tools', '', '--strict-mcp-config',
                    '--no-session-persistence', '--disable-slash-commands', '-p']
         else:
-            cmd = [exe, '-a', 'never', 'exec', '--ignore-user-config', '--ephemeral',
+            cmd = [exe, *codex_options(task), '-a', 'never', 'exec', '--ignore-user-config', '--ephemeral',
                    '--skip-git-repo-check', '--sandbox', 'read-only', '--disable', 'shell_tool',
                    '-o', str(output), '-']
         try:

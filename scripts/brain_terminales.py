@@ -86,12 +86,12 @@ def console(role, conn, auto):
 
     controller = brain_ciclo.Control(show=lambda text: show('F0', text)) if role == 'codex' else None
 
-    def remote(role_to_call, prompt):
+    def remote(role_to_call, prompt, *, task='consulta'):
         if stopped.is_set():
             raise ValueError('Canal cerrado')
         # La otra consola ejecuta su propio cliente. Solo viajan preguntas explícitas.
         if role_to_call == role:
-            return ask(role, prompt)
+            return ask(role, prompt, task=task)
         with sending:
             conn.send_bytes(b'?' + prompt.encode())
         try:
@@ -141,7 +141,7 @@ def console(role, conn, auto):
                     history.clear()
                     print('Contexto borrado.')
                 elif text == '/prueba' and role == 'codex':
-                    demo(remote, show)
+                    demo(lambda who, prompt: remote(who, prompt, task='prueba'), show)
                 else:
                     print('Consultando…', flush=True)
                     conversation(role, text, history, remote, show)

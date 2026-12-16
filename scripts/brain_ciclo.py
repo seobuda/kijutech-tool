@@ -1,4 +1,5 @@
 """Revisión acotada de texto. Solo el operador crea encargos desde la consola."""
+from functools import partial
 import json
 import os
 from pathlib import Path
@@ -99,7 +100,7 @@ def review(key, goal, call, show, cancelled):
 
 
 class Control:
-    def __init__(self, directory=None, call=ask, show=print):
+    def __init__(self, directory=None, call=partial(ask, task='revision'), show=print):
         self.directory = directory or brain.registry() / 'ciclos-f0'
         self.call, self.show = call, show
         self.cancel = threading.Event()

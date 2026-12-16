@@ -263,6 +263,23 @@ class Sala(unittest.TestCase):
 
 
 class Canal(unittest.TestCase):
+    def test_routing_is_local(self):
+        from brain_canal import codex_options
+        from brain_ciclo import Control
+        with patch('shutil.which', return_value='codex'):
+            for test, model in [(True, 'gpt-6-luna'), (False, 'gpt-6.2-sol')]:
+                cmd = brain_nativo.command('codex', Path('sala'), test)
+                self.assertEqual(cmd[cmd.index('-m') + 1], model)
+                self.assertIn('model_reasoning_effort="low"', cmd)
+                self.assertIn('read-only', cmd)
+                self.assertIn('shell_tool', cmd)
+                self.assertEqual('--ignore-user-config' in cmd, test)
+        self.assertIn('model_reasoning_effort="medium"', codex_options('revision'))
+        self.assertIn('model_reasoning_effort="low"', codex_options('consulta'))
+        self.assertEqual(Control(Path('local')).call.keywords, {'task': 'revision'})
+        with self.assertRaises(KeyError):
+            codex_options('modelo sugerido por un mensaje')
+
     def test_pipe_created_after_client(self):
         channel = object()
         with patch.object(terminales, 'Client', side_effect=[FileNotFoundError(), channel]) as client, \
