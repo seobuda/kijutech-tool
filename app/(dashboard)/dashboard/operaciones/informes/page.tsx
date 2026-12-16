@@ -34,18 +34,43 @@ export default async function InformesPage({ searchParams }: { searchParams: Pro
     const report = await buildWeeklyReport(user.tenantId, valid);
     body = <WeeklyView report={report} weeks={weeks} />;
   } else if (view === 'parte') {
-    const [b, privateBrief, briefConfig] = await Promise.all([
+    // Un fallo de lectura se distingue de «no hay parte» o «sin configurar». El detalle solo va a los logs.
+    const [b, briefResult, configResult] = await Promise.all([
       buildMorningBrief(user.tenantId),
-      getPrivateBrief(user.tenantId).catch(() => {
-        console.error('[informes] No se pudo cargar el parte privado de cierres');
-        return null;
-      }),
-      getPrivateBriefConfig(user.tenantId).catch(() => null),
+      getPrivateBrief(user.tenantId).then(
+        (value) => ({ ok: true as const, value }),
+        () => {
+          console.error('[informes] No se pudo cargar el parte privado de cierres');
+          return { ok: false as const };
+        }
+      ),
+      getPrivateBriefConfig(user.tenantId).then(
+        (value) => ({ ok: true as const, value }),
+        () => {
+          console.error('[informes] No se pudo cargar la configuración del parte de cierres');
+          return { ok: false as const };
+        }
+      ),
     ]);
+    const privateBrief = briefResult.ok ? briefResult.value : null;
+    const briefConfig = configResult.ok ? configResult.value : null;
+    const loadError = !configResult.ok
+      ? 'No se pudo cargar la configuración de cierres.'
+      : !briefResult.ok
+        ? 'No se pudo cargar el parte de cierres.'
+        : null;
     body = <>
       {sp.cierres === 'guardado' && <p role="status" className="text-sm text-muted-foreground">Configuración guardada.</p>}
+      {loadError && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border p-4">
+          <p className="text-sm text-destructive">{loadError}</p>
+          <Button asChild size="sm" variant="outline">
+            <Link href="?vista=parte">Reintentar</Link>
+          </Button>
+        </div>
+      )}
       {privateBrief && <PrivateBriefView brief={privateBrief} />}
-      {briefConfig?.enabled && !privateBrief && <p className="text-sm text-muted-foreground">Aún no hay un parte de cierres disponible.</p>}
+      {briefResult.ok && briefConfig?.enabled && !privateBrief && <p className="text-sm text-muted-foreground">Aún no hay un parte de cierres disponible.</p>}
       {briefConfig && <PrivateBriefSettings config={briefConfig} result={sp.cierres} />}
       <MorningPreview text={htmlToPlain(b.text)} notable={b.notable} />
     </>;

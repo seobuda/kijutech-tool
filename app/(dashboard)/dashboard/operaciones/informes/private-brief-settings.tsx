@@ -6,7 +6,13 @@ import { savePrivateBriefAction } from './private-brief-actions';
 export function PrivateBriefSettings({ config, result }: { config: PrivateBriefConfig; result?: string }) {
   return (
     <details className="space-y-3 rounded-lg border p-4" open={result === 'error' || undefined}>
-      <summary className="cursor-pointer text-sm font-medium">Configurar cierres del equipo</summary>
+      <summary className="cursor-pointer text-sm font-medium">
+        Configurar cierres del equipo
+        {/* Estado según la configuración guardada, visible con el resumen cerrado. */}
+        <span className="ml-2 rounded-full border px-2 py-0.5 text-xs font-normal text-muted-foreground">
+          {config.enabled ? 'Activo' : 'Desactivado'}
+        </span>
+      </summary>
       <form className="space-y-3" action={savePrivateBriefAction}>
         <p className="text-sm text-muted-foreground">
           Vincula hasta tres personas con sus tareas privadas de ClickUp. Cada comentario de entrega empieza por «Cierre:».
