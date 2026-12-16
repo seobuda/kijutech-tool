@@ -84,7 +84,9 @@ def review(key, goal, call, show, cancelled):
             if state == 'ESCALAR':
                 return 'DECISIÓN PENDIENTE'
             if role == 'claude':
-                signature = ' '.join(text.casefold().split())
+                import unicodedata
+                canonical = unicodedata.normalize('NFD', unicodedata.normalize('NFD', text).casefold())
+                signature = ' '.join(canonical.split())
                 if signature in drafts:
                     return 'DECISIÓN PENDIENTE · propuesta repetida'
                 drafts.add(signature)
