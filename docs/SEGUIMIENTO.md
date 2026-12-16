@@ -4,7 +4,7 @@ Punto de partida del 15 de diciembre de 2026. Para cada encargo, una fila abiert
 
 | ID | Estado inicial y responsable | Próxima comprobación |
 |---|---|---|
-| F0 | [Piloto local y revisión](sessions/2026-12-16-10-f0-cierre-local.md) en `codex/f0-sala`. Se corrigió el aislamiento de Ads y se reforzó el control previo tras la copia. | Sin integrar ni publicar. La consulta histórica sobre `240b7aa` se conserva sin respuesta literal de Claude. Revisar la versión final antes de integrar. |
+| F0 | [Preparación de la integración](sessions/2026-12-16-11-f0-integracion.md) en `codex/f0-integracion`. Base `b75f412`. | Sin fusionar ni publicar. Comprobar el dictamen del rango exacto y revalidar si cambia. F0-001 sobre `240b7aa` sigue sin respuesta literal de Claude. |
 | OPS-01 | Enric, por decidir | Confirmar quién ejecuta las actualizaciones de plugins y qué clientes cubre antes de la siguiente ronda. No duplicar avisos. |
 | F1 | En espera de encargo explícito | Probar tres cierres con datos simulados sin cambiar ClickUp ni enviar avisos. |
 | F2, F3 | Planificación | [Criterios y orden](DIRECCION.md). Sin desarrollo autorizado. |

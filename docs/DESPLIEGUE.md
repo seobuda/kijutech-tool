@@ -18,7 +18,7 @@ contenedor de un solo uso ANTES de sustituir la app (desde el 17 nov: si la migr
 
 **Protocolo de publicación por riesgo, fase 0.** Antes de publicar comprueba [Dirección](DIRECCION.md) y el estado del encargo. Los permisos locales del ejecutable no sustituyen esa decisión.
 
-- El control local necesita Git y Python 3.10+ del equipo de desarrollo. No instala dependencias en la aplicación. La primera columna del marcador DEPLOYED del servidor identifica la versión de origen. Debe resolver de forma inequívoca en Git. La versión de destino es el SHA completo de main tras la fusión. No uses como origen un commit intermedio elegido para reducir el alcance.
+- El control local necesita Git y Python 3.10+ del equipo de desarrollo. No instala dependencias en la aplicación. La primera columna del marcador DEPLOYED del servidor identifica la versión de origen. Los marcadores nuevos guardan el SHA completo. Un prefijo anterior solo se acepta si identifica un único objeto Git y es un commit. Una rama o etiqueta homónima no sustituye al objeto. La versión de destino es el SHA completo de main tras la fusión. No uses como origen un commit intermedio elegido para reducir el alcance.
 - Consulta previa sin conexión al servidor desde PowerShell. Sustituye la base por la realmente observada y añade `--migracion` en todos los pasos si corresponde. Si el nivel por efecto supera el mínimo de la herramienta, declara el más alto con `--riesgo alto` o `--riesgo medio`.
 
 ```powershell
