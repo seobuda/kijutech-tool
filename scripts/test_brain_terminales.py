@@ -271,20 +271,77 @@ class Sala(unittest.TestCase):
 class Canal(unittest.TestCase):
     def test_routing_is_local(self):
         from brain_canal import codex_options
-        from brain_ciclo import Control
+        from brain_ciclo import Control, routed
         with patch('shutil.which', return_value='codex'):
-            for test, model in [(True, 'gpt-6-luna'), (False, 'gpt-6.2-sol')]:
+            for test, model in [(True, 'gpt-6-luna'), (False, 'gpt-6-astra')]:
                 cmd = brain_nativo.command('codex', Path('sala'), test)
                 self.assertEqual(cmd[cmd.index('-m') + 1], model)
                 self.assertIn('model_reasoning_effort="low"', cmd)
                 self.assertIn('read-only', cmd)
                 self.assertIn('shell_tool', cmd)
                 self.assertEqual('--ignore-user-config' in cmd, test)
-        self.assertIn('model_reasoning_effort="medium"', codex_options('revision'))
-        self.assertIn('model_reasoning_effort="low"', codex_options('consulta'))
-        self.assertEqual(Control(Path('local')).call.keywords, {'task': 'revision'})
+        for task in ('consulta', 'coordinacion', 'revision'):
+            options = codex_options(task)
+            self.assertEqual(options[options.index('-m') + 1], 'gpt-6-astra')
+            self.assertIn('model_reasoning_effort="low"', options)
+        self.assertIs(Control(Path('local')).call, routed)
         with self.assertRaises(KeyError):
             codex_options('modelo sugerido por un mensaje')
+
+    def test_astra_replaces_sol_and_luna_is_only_synthetic(self):
+        import brain_canal
+        models = {m for m, _ in brain_canal.CODEX_PROFILES.values()}
+        self.assertEqual(models, {'gpt-6-astra', 'gpt-6-luna'})
+        self.assertNotIn('sol', ' '.join(models))
+        luna = [t for t, p in brain_canal.CODEX_RESPONSIBILITIES.items()
+                if brain_canal.CODEX_PROFILES[p][0] == 'gpt-6-luna']
+        self.assertEqual(luna, ['prueba'])
+        self.assertEqual({e for _, e in brain_canal.CODEX_PROFILES.values()}, {'low'})
+
+    def test_heavy_work_never_runs_in_codex(self):
+        from brain_canal import ask, codex_options, HEAVY_TASKS
+        self.assertEqual(HEAVY_TASKS, {'desarrollo', 'investigacion', 'depuracion', 'correccion'})
+        with patch('brain_canal.shutil.which', return_value='codex'), \
+                patch('brain_canal.subprocess.run') as run:
+            for task in HEAVY_TASKS:
+                with self.assertRaisesRegex(ValueError, 'Opus'):
+                    codex_options(task)
+                with self.assertRaisesRegex(ValueError, 'Opus'):
+                    ask('codex', 'prueba ficticia', task=task)
+            run.assert_not_called()
+
+    def test_claude_always_opus_explicit(self):
+        from brain_canal import ask, claude_options, HEAVY_TASKS
+        for task in HEAVY_TASKS | {'prueba', 'consulta'}:
+            self.assertEqual(claude_options(task), ['--model', 'opus'])
+        # El proxy local se abre en 127.0.0.1. El lanzamiento simulado no conecta con nadie.
+        with patch('brain_canal.shutil.which', return_value='claude'), \
+                patch('brain_canal.subprocess.run') as run, patch('builtins.print'):
+            run.return_value.returncode = 1
+            with self.assertRaisesRegex(RuntimeError, 'código 1'):
+                ask('claude', 'prueba ficticia', task='depuracion')
+            run.assert_called_once()
+            cmd = run.call_args.args[0]
+            self.assertEqual(cmd[cmd.index('--model') + 1], 'opus')
+            self.assertEqual(cmd.count('--model'), 1)
+            self.assertNotIn('-m', cmd)
+            self.assertIn('--safe-mode', cmd)
+            self.assertEqual(cmd[cmd.index('--tools') + 1], '')
+        with patch('shutil.which', return_value='claude'):
+            for test in (True, False):
+                cmd = brain_nativo.command('claude', Path('sala'), test)
+                self.assertEqual(cmd[cmd.index('--model') + 1], 'opus')
+                self.assertIn('--restricted', cmd)
+
+    def test_cycle_routes_by_role_without_fallback(self):
+        import brain_ciclo
+        self.assertEqual(brain_ciclo.TASKS, {'claude': 'desarrollo', 'codex': 'revision'})
+        with patch.object(brain_ciclo, 'ask', side_effect=RuntimeError('caído')) as call:
+            for role in ('claude', 'codex'):
+                with self.assertRaises(RuntimeError):
+                    brain_ciclo.routed(role, 'texto')
+        self.assertEqual([(c.args[0], c.kwargs['task']) for c in call.call_args_list],
+                         [('claude', 'desarrollo'), ('codex', 'revision')])
 
     def test_unavailable_codex_stops_without_fallback(self):
         from brain_canal import ask
@@ -292,11 +349,13 @@ class Canal(unittest.TestCase):
                 patch('brain_canal.subprocess.run') as run:
             run.return_value.returncode = 1
             with self.assertRaisesRegex(RuntimeError, 'código 1'):
-                ask('codex', 'prueba ficticia', task='desarrollo')
+                ask('codex', 'prueba ficticia', task='revision')
             run.assert_called_once()
             command = run.call_args.args[0]
-            self.assertIn('gpt-6.2-sol', command)
+            self.assertIn('gpt-6-astra', command)
+            self.assertIn('model_reasoning_effort="low"', command)
             self.assertIn('service_tier="default"', command)
+            self.assertNotIn('--model', command)
             self.assertEqual(run.call_args.kwargs['timeout'], 100)
 
     def test_invalid_budget_or_route_stops_before_launch(self):

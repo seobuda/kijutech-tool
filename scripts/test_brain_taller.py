@@ -126,6 +126,29 @@ class Taller(unittest.TestCase):
                 t.launch(self.job)
         self.assertFalse((self.job.folder.parent / 'activo').exists())
 
+    def test_launch_uses_opus_once(self):
+        # MODELOS-001. Sin red: se intercepta el lanzamiento antes de contactar con nadie.
+        real, launched = subprocess.run, []
+
+        def fake(cmd, *args, **kwargs):
+            if cmd[0] != 'claude':
+                return real(cmd, *args, **kwargs)
+            launched.append(cmd)
+            raise RuntimeError('simulado')
+
+        with patch('shutil.which', return_value='claude'), \
+                patch.object(t.sp, 'run', side_effect=fake), patch('builtins.print'):
+            with self.assertRaisesRegex(RuntimeError, 'simulado'):
+                t.launch(self.job)
+        self.assertEqual(len(launched), 1)
+        cmd = launched[0]
+        self.assertEqual(cmd[cmd.index('--model') + 1], 'opus')
+        self.assertEqual(cmd.count('--model'), 1)
+        self.assertIn('--restricted', cmd)
+        self.assertEqual(cmd[cmd.index('--max-turns') + 1], '12')
+        self.assertTrue((self.job.folder / 'cerrado').exists())
+        self.assertFalse((self.job.folder.parent / 'activo').exists())
+
     def test_both_profiles(self):
         for profile in t.PERFILES:
             with self.subTest(profile=profile):

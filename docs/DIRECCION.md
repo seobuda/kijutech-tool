@@ -32,7 +32,9 @@ Los desarrollos ya existentes de SEO, Ads y Director de cuenta siguen su curso a
 
 ## Quién decide sobre el software
 
-Claude mantiene sus controles de arquitectura, agente revisor, pruebas, UX y reversión. Codex dirige el alcance autorizado y verifica el resultado sobre una versión identificable. Enric no necesita leer el historial completo. Si se requiere decisión, enviar el impacto, las alternativas y la recomendación. Conserva todos los límites de [CLAUDE.md](../CLAUDE.md).
+Claude mantiene sus controles de arquitectura, agente revisor, pruebas, UX y reversión. Codex dirige el alcance autorizado y verifica el resultado sobre una versión identificable.
+
+Reparto de modelos ([MODELOS-001](sessions/2026-12-16-modelos-001.md)), decisión de Enric. Codex es el estratega ligero: `gpt-6-astra` con esfuerzo bajo para coordinar, encargar y revisar. `gpt-6-luna` queda solo para pruebas sintéticas de comunicación. Claude Code con Opus ejecuta siempre el trabajo intensivo: desarrollo, investigación extensa, depuración y correcciones. Los scripts pasan `--model opus` aunque no haya configuración local. Una sola ruta por llamada, sin doble lanzamiento ni modelo de reserva. Si Claude no está disponible, se detiene y se escala. Enric no necesita leer el historial completo. Si se requiere decisión, enviar el impacto, las alternativas y la recomendación. Conserva todos los límites de [CLAUDE.md](../CLAUDE.md).
 
 | Riesgo | Criterio y revisión |
 |---|---|

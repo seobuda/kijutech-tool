@@ -1,5 +1,4 @@
 """Revisión acotada de texto. Solo el operador crea encargos desde la consola."""
-from functools import partial
 import json
 import os
 from pathlib import Path
@@ -22,6 +21,12 @@ HELP = """
 /ciclo                             Consulta el estado local sin gastar cuota.
 Solo texto sin datos privados. Máximo 3 propuestas y 3 revisiones por ID.
 """
+# Claude produce y corrige con Opus. Codex solo verifica con su perfil ligero.
+TASKS = {'claude': 'desarrollo', 'codex': 'revision'}
+
+
+def routed(role, prompt):
+    return ask(role, prompt, task=TASKS[role])
 
 
 def reserve(directory):
@@ -100,7 +105,7 @@ def review(key, goal, call, show, cancelled):
 
 
 class Control:
-    def __init__(self, directory=None, call=partial(ask, task='revision'), show=print):
+    def __init__(self, directory=None, call=routed, show=print):
         self.directory = directory or brain.registry() / 'ciclos-f0'
         self.call, self.show = call, show
         self.cancel = threading.Event()

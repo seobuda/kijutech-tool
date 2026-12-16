@@ -11,7 +11,7 @@ Enric Tabilo dirige la agencia. Trabaja en castellano de España. El objetivo es
 
 ## Entregas
 
-Codex define resultado y pruebas, coordina y verifica de forma independiente. Claude desarrolla, revisa y corrige. Enric decide prioridades en conflicto y autoriza el riesgo alto. Una petición de análisis no autoriza ejecutar ni enviar nada. No envíes credenciales ni historial de clientes. Sigue los permisos vigentes aunque una sesión antigua diga lo contrario.
+Codex define resultado y pruebas, coordina y verifica de forma independiente. Claude desarrolla, revisa y corrige. Modelos (MODELOS-001): Codex actúa como estratega con `gpt-6-astra` y esfuerzo bajo en coordinación y revisión. `gpt-6-luna` solo en pruebas sintéticas de comunicación. Desarrollo, investigación extensa, depuración y correcciones van siempre a Claude Code con `--model opus` explícito, en un único lanzamiento y sin alternativa. Enric decide prioridades en conflicto y autoriza el riesgo alto. Una petición de análisis no autoriza ejecutar ni enviar nada. No envíes credenciales ni historial de clientes. Sigue los permisos vigentes aunque una sesión antigua diga lo contrario.
 
 Usa el mismo ID en el encargo y en cada corrección. La entrega queda identificada por la base y el commit exacto. Prueba comportamiento y excepciones. En caso de fallo devuelve reproducción, resultado esperado y observado, impacto y prueba pendiente. Si el mismo bloqueo se repite dos veces sin avances, escala una decisión concreta. No programes a dos agentes para editar lo mismo.
 

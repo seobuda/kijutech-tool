@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import brain_mcp
 import brain_vigila
 from brain_ciclo import Control
-from brain_canal import Proxy, Tunnel, codex_options, configure_proxy, environment
+from brain_canal import Proxy, Tunnel, claude_options, codex_options, configure_proxy, environment
 
 
 def command(role, room, test=False):
@@ -25,7 +25,8 @@ def command(role, room, test=False):
                   str(Path(brain_mcp.__file__).resolve()), role, str(room)])
     if role == 'claude':
         config = json.dumps({'mcpServers': {'brain': server}})
-        cmd = [executable, '--restricted', '--tools', '', '--strict-mcp-config',
+        cmd = [executable, *claude_options('prueba' if test else 'consulta'),
+               '--restricted', '--tools', '', '--strict-mcp-config',
                '--mcp-config', config, '--disable-slash-commands']
         if test:
             cmd += ['--no-session-persistence', '-p']

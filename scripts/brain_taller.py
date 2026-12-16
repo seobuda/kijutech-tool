@@ -306,7 +306,10 @@ def launch(job):
     require(exe, 'Claude Code no disponible')
     config = dict(mcpServers={'f0': dict(command=PY[0], args=[
         *PY[1:], str(Path(__file__).resolve()), '_mcp', json.dumps(job.spec), job.token])})
-    cmd = [exe, '--restricted', '--tools', '', '--strict-mcp-config', '--mcp-config', json.dumps(config),
+    # Edición supervisada: siempre Claude Code con Opus explícito, sin alternativa.
+    tipo = 'desarrollo' if job.spec['intento'] == 1 else 'correccion'
+    cmd = [exe, *canal.claude_options(tipo), '--restricted', '--tools', '', '--strict-mcp-config',
+           '--mcp-config', json.dumps(config),
            '--allowedTools', 'mcp__f0__leer,mcp__f0__editar,mcp__f0__probar',
            '--permission-mode', 'dontAsk', '--disable-slash-commands', '--no-session-persistence',
            '--max-turns', '12', '-p']

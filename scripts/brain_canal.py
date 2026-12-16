@@ -64,27 +64,48 @@ def configure_proxy(proxy, env):
     threading.Thread(target=proxy.serve_forever, daemon=True).start()
 
 
+# MODELOS-001. Codex coordina, encarga y verifica con un perfil ligero. Luna queda solo para
+# pruebas sintéticas de comunicación. El trabajo pesado nunca se ejecuta en Codex.
 CODEX_PROFILES = {
-    'economico': ('gpt-6-luna', 'low'),
-    'habitual': ('gpt-6.2-sol', 'low'),
-    'profundo': ('gpt-6.2-sol', 'medium'),
+    'sintetico': ('gpt-6-luna', 'low'),
+    'estratega': ('gpt-6-astra', 'low'),
 }
 CODEX_RESPONSIBILITIES = {
-    'prueba': 'economico',
-    'consulta': 'habitual',
-    'desarrollo': 'habitual',
-    'depuracion': 'profundo',
-    'revision': 'profundo',
+    'prueba': 'sintetico',
+    'consulta': 'estratega',
+    'coordinacion': 'estratega',
+    'revision': 'estratega',
 }
+# Claude Code usa Opus explícito en cada lanzamiento, aunque no exista configuración local.
+CLAUDE_MODEL = 'opus'
+CLAUDE_TASKS = frozenset({'prueba', 'consulta', 'desarrollo', 'investigacion', 'depuracion', 'correccion'})
+HEAVY_TASKS = frozenset({'desarrollo', 'investigacion', 'depuracion', 'correccion'})
 TURN_TIMEOUT_SECONDS = 100
 MAX_PROMPT_CHARS = 32_000
 
 
 def codex_options(task):
     # La responsabilidad la fija el llamador local antes de leer el mensaje.
+    if task in HEAVY_TASKS:
+        raise ValueError('Trabajo pesado reservado a Claude Code con Opus')
     model, effort = CODEX_PROFILES[CODEX_RESPONSIBILITIES[task]]
     return ['-m', model, '-c', f'model_reasoning_effort="{effort}"',
             '-c', 'service_tier="default"']
+
+
+def claude_options(task='consulta'):
+    if task not in CLAUDE_TASKS:
+        raise KeyError(task)
+    return ['--model', CLAUDE_MODEL]
+
+
+def route(role, task):
+    # Una sola ruta por llamada. Sin reintento en el otro cliente ni modelo alternativo.
+    if role == 'claude':
+        return claude_options(task)
+    if role == 'codex':
+        return codex_options(task)
+    raise ValueError('Cliente desconocido')
 
 
 def ask(role, prompt, *, task='consulta'):
@@ -92,7 +113,7 @@ def ask(role, prompt, *, task='consulta'):
         raise ValueError('Cliente desconocido')
     if not prompt.strip() or len(prompt) > MAX_PROMPT_CHARS:
         raise ValueError('Encargo vacío o demasiado largo')
-    options = codex_options(task)
+    options = route(role, task)
     exe = shutil.which(role)
     if not exe:
         raise RuntimeError(f'No se encuentra {role} en PATH')
@@ -101,7 +122,7 @@ def ask(role, prompt, *, task='consulta'):
         output = Path(work) / 'respuesta.txt'
         if role == 'claude':
             configure_proxy(proxy, env)
-            cmd = [exe, '--safe-mode', '--tools', '', '--strict-mcp-config',
+            cmd = [exe, *options, '--safe-mode', '--tools', '', '--strict-mcp-config',
                    '--no-session-persistence', '--disable-slash-commands', '-p']
         else:
             cmd = [exe, *options, '-a', 'never', 'exec', '--ignore-user-config', '--ephemeral',
