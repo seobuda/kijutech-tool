@@ -8,7 +8,8 @@ Punto de partida del 15 de diciembre de 2026. Para cada encargo, una fila abiert
 | OPS-01 | Enric, por decidir | Confirmar quién ejecuta las actualizaciones de plugins y qué clientes cubre antes de la siguiente ronda. No duplicar avisos. |
 | OPT | Validación local en `codex/ahorro-brain`. [Evidencia de OPT-2 a OPT-4](sessions/2026-12-16-12-retomar-optimizacion-brain.md#cierre-local). | Comprobar créditos reales en uso y revalidar el rango si se decide integrar. |
 | F1 | [Parte privado de cierres](sessions/2026-12-16-f1-parte-privado.md) en la rama `codex/f1-parte-privado`. | Validación integral con datos ficticios. La activación real y la publicación requieren su propia autorización. |
-| F2, F3 | Planificación | [Criterios y orden](DIRECCION.md). Sin desarrollo autorizado. |
+| F2 | [«¿Qué hago ahora?» sin IA](sessions/2026-12-16-f2-siguiente-tarea.md) en `codex/f2-siguiente-tarea` sobre `5ba2933`. Implementado por Claude; corrección 1 (enlaces canónicos por ID, `mis_tareas` por ID vía `tareas_propias`, regresiones con `getMyTasks` real y ClickUp ficticio) sin ejecutar. | Codex: pruebas en Docker y tipos de la corrección 1, revisión y commit. Sin publicar ni encender el jefe. |
+| F3 | Planificación | [Criterios y orden](DIRECCION.md). Sin desarrollo autorizado. |
 
 ## Recuperar el estado
 

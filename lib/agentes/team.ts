@@ -76,6 +76,27 @@ export async function saveTeamSettings(tenantId: string, v: Partial<TeamSettings
 
 /** Red de seguridad: temas que siempre decide Enric aunque el agente no los escale. */
 export const SENSITIVE_RE = /contrase(?:ñ|n)a|password|\bsueldo|n[oó]mina|salario|despid|aumento de sueldo|queja del cliente|cliente (?:est[aá] )?(?:muy )?(?:enfadad|cabread|molest)|reclamaci[oó]n/i;
+/**
+ * F2 · «¿Qué hago ahora?» y variantes cortas. Anclada al mensaje completo: «¿qué hago con el formulario de X?» es una duda
+ * normal y sigue al agente. Se compara sin tildes.
+ */
+const NEXT_TASK_RE = /^(?:y\s+)?(?:(?:que|con\s+que)\s+(?:hago|sigo|me\s+pongo|me\s+toca)(?:\s+(?:ahora|ya|hoy|luego|despues|primero))?|(?:cual\s+es\s+)?mi\s+siguiente\s+tarea|siguiente\s+tarea|que\s+tarea\s+hago(?:\s+ahora)?)(?:\s*,?\s*(?:jefe|porfa|por\s+favor))?$/;
+export function isNextTaskQuestion(text: string): boolean {
+  const t = String(text ?? '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[¿?¡!.…]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return t.length > 0 && t.length <= 60 && NEXT_TASK_RE.test(t);
+}
+/** Herramienta de Operaciones por el núcleo (lib/operaciones/next-task.ts): este módulo no la importa. */
+export const NEXT_TASK_TOOL = 'siguiente_tarea';
+/** Lo que usa «mis_tareas»: hoy y vencidas de quien pregunta, por su ID (lib/operaciones/next-task.ts, por el núcleo). */
+export const OWN_TASKS_TOOL = 'tareas_propias';
+const NEXT_TASK_DOWN = '⚠️ Ahora no puedo leer tus tareas: la fuente no está disponible. No es que no tengas nada. Ábrelas en «Mis tareas» o vuelve a preguntarme en unos minutos.';
+
 /** Mensajes que no son una pregunta («gracias», «ok»…): no se tratan como duda. */
 export const THANKS_RE = /^(?:¡)?(?:gracias|muchas gracias|ok|okey|vale|perfecto|genial|de acuerdo|entendido|guay|top|👍|🙏|👌)[!.\s👍🙏👌]*$/i;
 
@@ -128,9 +149,12 @@ const misTareas: AgentTool = {
   risk: 'lectura',
   inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   async run(ctx) {
-    const t = getTool('tareas_de_persona');
+    // F2: identidad SOLO por el ID estable que pone el canal (ctx.actor.clickupUserId) y la ficha activa del tenant, nunca
+    // por el nombre (dos personas pueden llamarse igual). La herramienta de Operaciones no tiene parámetros.
+    if (!String(ctx.actor.clickupUserId ?? '').trim()) return { ok: false, content: 'No tengo identificada a la persona que pregunta: no puedo mirar sus tareas.' };
+    const t = getTool(OWN_TASKS_TOOL);
     if (!t) return { ok: false, content: 'No puedo consultar las tareas ahora.' };
-    return t.run(ctx, { persona: ctx.actor.name });
+    return t.run(ctx, {});
   }
 };
 
@@ -320,6 +344,9 @@ async function processTeamMessage(m: InboundMessage, jefe: AgtAgent): Promise<vo
     text = [text, t.text].filter(Boolean).join('\n').trim();
   }
   if (!text) return;
+  // F2: «¿Qué hago ahora?» se contesta con reglas, sin IA ni registro de duda: la propia tarea de quien escribe, por su
+  // ID estable. Solo llega aquí con el jefe ya encendido (o la prueba «/jefe» de Enric): no activa nada nuevo.
+  if (isNextTaskQuestion(text)) return void (await answerNextTask(m));
   const settings = await getTeamSettings(m.tenantId);
 
   // ¿Sigue una duda abierta de hace poco?
@@ -372,6 +399,18 @@ async function processTeamMessage(m: InboundMessage, jefe: AgtAgent): Promise<vo
     m.replyToSummary ? `\nResponde a este encargo:\n${m.replyToSummary}` : ''
   ].join('\n');
   await answerWithAgent(q, jefe, conv.id, context, settings, { hadRequest: Boolean(m.replyToSummary) });
+}
+
+/** F2: la siguiente tarea de quien escribe (identidad por el ID que pone el canal, nunca por el nombre). */
+async function answerNextTask(m: InboundMessage): Promise<void> {
+  const t = getTool(NEXT_TASK_TOOL);
+  if (!t) return void (await sendTo(m.tenantId, m.peer, NEXT_TASK_DOWN));
+  const ctx: ToolContext = { tenantId: m.tenantId, agentKey: OPS_HEAD_KEY, channel: 'telegram', conversationId: null, actor: { name: m.peerName, isOwner: false, clickupUserId: m.clickupUserId } };
+  const res = await t.run(ctx, {}).catch((e) => {
+    console.error('[agentes] siguiente tarea:', e instanceof Error ? e.message : e);
+    return { ok: false, content: NEXT_TASK_DOWN };
+  });
+  await sendTo(m.tenantId, m.peer, res.content || NEXT_TASK_DOWN);
 }
 
 /** Ejecuta al jefe y entrega el resultado (a la persona, a la aprobación de Enric o escalado). */

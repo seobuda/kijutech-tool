@@ -35,6 +35,7 @@ import { closeNotice, notifyMember, OPS_TEAM_DIRECTORY, OPS_TEAM_MAIL } from '@/
 import { clampMessage, escapeHtml, htmlToPlain, tg, tgSendVoice } from '@/lib/operaciones/telegram';
 import { readyDeptBotToken } from '@/lib/operaciones/dept-bots';
 import { estadoSistemaTool } from '@/lib/operaciones/system-report';
+import { siguienteTareaTool, tareasPropiasTool } from '@/lib/operaciones/next-task';
 import { getTeamToday } from '@/lib/operaciones/team-today';
 import { effectiveToolAutonomy, getToolAutonomy, trustSwitch } from '@/lib/operaciones/trust';
 import { verifyAction, verifySuffix } from '@/lib/operaciones/verify';
@@ -904,6 +905,10 @@ export function registerOperacionesCapabilities(): void {
   registerCommsBridge(); // cimientos (23 nov 2026): envío de mensajes a clientes y su aprobación por Telegram
   registerTools(OPS_AGENT_TOOLS);
   registerTools([estadoSistemaTool]); // organigrama: herramienta del jefe de Sistema
+  // F2 (16 dic 2026): «¿Qué hago ahora?». Solo lectura, sin parámetros, por el ID del actor. No se añade a ningún agente:
+  // la usa el atajo del jefe de Operaciones (lib/agentes/team.ts) sin llamar a la IA.
+  // «mis_tareas» del jefe la usa por el núcleo: hoy y vencidas de quien pregunta, por su ID (nunca por el nombre).
+  registerTools([siguienteTareaTool, tareasPropiasTool]);
   // El motor de propuestas queda disponible para las herramientas de cambio de otros módulos (núcleo: proposeChange).
   setChangeProposer(proposeOrRun);
   // Agencia autónoma, fase 1: los interruptores (automatizaciones «agencia_*») los leen otros módulos por el núcleo, y

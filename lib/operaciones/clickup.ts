@@ -302,6 +302,7 @@ type RawTask = {
   status?: { status: string; type?: string };
   list?: { id: string; name: string };
   assignees: { id: number }[];
+  priority?: { id?: string } | null;
 };
 
 export type OpsTask = {
@@ -313,9 +314,12 @@ export type OpsTask = {
   listName: string;
   listId: string | null;
   assigneeIds: number[];
+  /** 1 urgente … 4 baja; null sin prioridad (F2, «¿Qué hago ahora?»). */
+  priority?: number | null;
 };
 
 function toOpsTask(t: RawTask): OpsTask {
+  const prio = Number(t.priority?.id);
   return {
     id: t.id,
     name: t.name,
@@ -324,7 +328,8 @@ function toOpsTask(t: RawTask): OpsTask {
     status: t.status?.status ?? '',
     listName: t.list?.name ?? '—',
     listId: t.list?.id ?? null,
-    assigneeIds: t.assignees.map((a) => a.id)
+    assigneeIds: t.assignees.map((a) => a.id),
+    priority: prio >= 1 && prio <= 4 ? prio : null
   };
 }
 

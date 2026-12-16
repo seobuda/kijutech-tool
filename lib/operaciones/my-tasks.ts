@@ -30,6 +30,10 @@ export type WorkTask = {
   /** Encargo de la herramienta enlazado (si lo hay) y su estado de trabajo. */
   requestId: string | null;
   workStatus: WorkStatus | null;
+  /** IDs estables de los responsables (F2: comprobar que la tarea es de quien pregunta). */
+  assigneeIds?: string[];
+  /** 1 urgente … 4 baja (la de ClickUp o, si no, la del encargo); null sin prioridad. */
+  priority?: number | null;
 };
 
 export type MyTasks = {
@@ -72,7 +76,8 @@ export function bucketTasks(tasks: WorkTask[], now = new Date()): Pick<MyTasks, 
 }
 
 /** Une una tarea de ClickUp con su encargo de la herramienta (si lo hay). */
-export function toWorkTask(t: OpsTask, req: { id: string; workStatus: string; clientName: string | null } | undefined): WorkTask {
+export function toWorkTask(t: OpsTask, req: { id: string; workStatus: string; clientName: string | null; priority?: number | null } | undefined): WorkTask {
+  const prio = t.priority ?? req?.priority ?? null;
   return {
     id: t.id,
     title: t.name,
@@ -82,7 +87,9 @@ export function toWorkTask(t: OpsTask, req: { id: string; workStatus: string; cl
     externalStatus: t.status || null,
     externalUrl: t.url || null,
     requestId: req?.id ?? null,
-    workStatus: (req?.workStatus as WorkStatus | undefined) ?? null
+    workStatus: (req?.workStatus as WorkStatus | undefined) ?? null,
+    assigneeIds: t.assigneeIds.map(String),
+    priority: prio !== null && prio >= 1 && prio <= 4 ? prio : null
   };
 }
 
@@ -100,7 +107,7 @@ async function load(tenantId: string, clickupUserId: string): Promise<Entry> {
   const ids = mine.map((t) => t.id);
   const reqs = ids.length
     ? await db
-        .select({ id: opsRequests.id, taskId: opsRequests.clickupTaskId, workStatus: opsRequests.workStatus, clientName: opsRequests.clientName })
+        .select({ id: opsRequests.id, taskId: opsRequests.clickupTaskId, workStatus: opsRequests.workStatus, clientName: opsRequests.clientName, priority: opsRequests.priority })
         .from(opsRequests)
         .where(and(eq(opsRequests.tenantId, tenantId), inArray(opsRequests.clickupTaskId, ids)))
     : [];
