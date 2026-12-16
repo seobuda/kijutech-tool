@@ -5,6 +5,7 @@ import 'server-only';
 // suyas (trabajos e integraciones) y programa sus tareas. Se llama desde instrumentation.ts, la ruta del webhook de
 // Telegram y las pantallas de Agentes; es idempotente.
 import { registerOperacionesCapabilities } from '@/lib/operaciones/agent-capabilities';
+import { registerPrivateBrief } from '@/lib/operaciones/private-brief';
 import { wireExecutionRecorder } from '@/lib/operaciones/cabina';
 import { registerAgentesCapabilities } from '@/lib/agentes/register';
 import { registerRendimientoCapabilities } from '@/lib/rendimiento/register';
@@ -33,6 +34,7 @@ export function wireApp(): void {
   registerAdsCapabilities(); // Google Ads paso 1 (28 nov 2026): descarga de solo lectura en la cola y MED-00 en Salud
   registerWebCapabilities(); // agente de Desarrollo web (11 dic 2026): webs Astro nuevas y WordPress con el conector, apagado de serie
   registerOperacionesCapabilities();
+  registerPrivateBrief();
   // Cabina del piloto (M1, 13 dic 2026): lo que ejecutan los agentes queda pendiente de verificar.
   wireExecutionRecorder();
   registerAgentesCapabilities();

@@ -1746,6 +1746,17 @@ const OPS_AGENCIA: ProcessStep[] = [
     runs: ['runHealthChecks'],
   },
   {
+    id: 'ops-parte-privado',
+    lane: 'Vigilancia',
+    name: 'Cierres del equipo en el parte privado',
+    description: 'El parte privado de administración muestra el último cierre esperado y las decisiones indicadas por el equipo.',
+    status: 'built',
+    file: 'lib/operaciones/private-brief.ts',
+    when: 'Desde las 07:00 de Madrid en días laborables, en el trabajador de la cola, con alta explícita por cuenta.',
+    code: 'Lee comentarios de ClickUp por ID y guarda un solo parte por cuenta y fecha. Reintenta fuentes incompletas sin pisar las lecturas confirmadas.',
+    tables: ['ops_settings'],
+  },
+  {
     id: 'ops-resumen-prioridad',
     lane: 'Vigilancia',
     name: 'Bloque priorizado del parte',

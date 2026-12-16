@@ -9,6 +9,7 @@
 // Las pantallas no deben llamar aquí para pintarse: usan la caché de la base de
 // datos (lib/operaciones/structure.ts) y consultas agrupadas.
 import { lt } from 'drizzle-orm';
+import { collectTaskComments } from '@/lib/operaciones/private-brief-comments';
 import { db } from '@/lib/db/drizzle';
 import { opsClickupRequests } from '@/lib/db/schema';
 
@@ -802,4 +803,21 @@ export async function getTaskFiles(token: string, taskId: string): Promise<TaskF
       const size = Number(a.size);
       return { title: a.title || 'Adjunto', url: String(a.url), extension: String(a.extension ?? '').toLowerCase(), mimeType: String(a.mimetype ?? '').toLowerCase(), bytes: Number.isFinite(size) && size > 0 ? size : null };
     });
+}
+
+/** F1: únicamente hilos de la misma conexión y ventana del último cierre. */
+export async function readPrivateClosureComments(
+  token: string, workspaceId: string, threadId: string, earliestMs: number, signal?: AbortSignal,
+  heartbeat?: () => Promise<void>,
+) {
+  const path = '/task/' + encodeURIComponent(threadId);
+  signal?.throwIfAborted();
+  const task = await cu<{ team_id?: unknown }>(token, path);
+  if (!workspaceId || String(task.team_id) !== workspaceId) throw new Error('Hilo fuera de la cuenta configurada');
+  return collectTaskComments(earliestMs, async (cursor) => {
+    signal?.throwIfAborted();
+    await heartbeat?.();
+    const query = cursor ? '?' + new URLSearchParams(cursor).toString() : '';
+    return cu<unknown>(token, path + '/comment' + query);
+  });
 }

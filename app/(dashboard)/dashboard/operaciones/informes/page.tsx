@@ -1,6 +1,9 @@
 import Link from 'next/link';
 import { requirePagePermission } from '@/lib/auth/permissions';
 import { Button } from '@/components/ui/button';
+import { getPrivateBrief, getPrivateBriefConfig } from '@/lib/operaciones/private-brief';
+import { PrivateBriefView } from './private-brief-view';
+import { PrivateBriefSettings } from './private-brief-settings';
 import { listClients } from '@/lib/operaciones/clients';
 import { getMonthWork, monthRange } from '@/lib/operaciones/client-activity';
 import { htmlToPlain } from '@/lib/operaciones/telegram';
@@ -18,7 +21,7 @@ const VIEWS = [
 
 // Operaciones → Informes (revisión de autonomía): el detalle de lo que llega por Telegram. Se calcula al abrir, de
 // los datos guardados. Solo administración.
-export default async function InformesPage({ searchParams }: { searchParams: Promise<{ vista?: string; semana?: string; mes?: string }> }) {
+export default async function InformesPage({ searchParams }: { searchParams: Promise<{ vista?: string; semana?: string; mes?: string; cierres?: string }> }) {
   const user = await requirePagePermission('admin');
   const sp = await searchParams;
   const view = VIEWS.find((v) => v.key === sp.vista)?.key ?? 'semana';
@@ -31,8 +34,21 @@ export default async function InformesPage({ searchParams }: { searchParams: Pro
     const report = await buildWeeklyReport(user.tenantId, valid);
     body = <WeeklyView report={report} weeks={weeks} />;
   } else if (view === 'parte') {
-    const b = await buildMorningBrief(user.tenantId);
-    body = <MorningPreview text={htmlToPlain(b.text)} notable={b.notable} />;
+    const [b, privateBrief, briefConfig] = await Promise.all([
+      buildMorningBrief(user.tenantId),
+      getPrivateBrief(user.tenantId).catch(() => {
+        console.error('[informes] No se pudo cargar el parte privado de cierres');
+        return null;
+      }),
+      getPrivateBriefConfig(user.tenantId).catch(() => null),
+    ]);
+    body = <>
+      {sp.cierres === 'guardado' && <p role="status" className="text-sm text-muted-foreground">Configuración guardada.</p>}
+      {privateBrief && <PrivateBriefView brief={privateBrief} />}
+      {briefConfig?.enabled && !privateBrief && <p className="text-sm text-muted-foreground">Aún no hay un parte de cierres disponible.</p>}
+      {briefConfig && <PrivateBriefSettings config={briefConfig} result={sp.cierres} />}
+      <MorningPreview text={htmlToPlain(b.text)} notable={b.notable} />
+    </>;
   } else {
     const offset: 0 | -1 = sp.mes === 'actual' ? 0 : -1;
     const clients = (await listClients(user.tenantId)).filter((c) => c.active && c.clickupOptionId);
