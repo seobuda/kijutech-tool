@@ -4,10 +4,7 @@ Punto de partida del 15 de diciembre de 2026. Para cada encargo, una fila abiert
 
 | ID | Estado inicial y responsable | Próxima comprobación |
 |---|---|---|
-| F0 | Codex dirige y supervisa. [Ciclo de texto con límite de correcciones](sessions/2026-12-15-00-fase0-coordinacion-brain.md#ciclo-de-texto-con-límite-de-correcciones) probado en cambios locales posteriores a `240b7aa`. | Sigue pendiente la revisión real de F0, intento 1. Verificar límites de red e instrucciones antes de compartir material del proyecto. Sin publicación. |
-| F0-SALA | [Prueba de F0.5 y F0.6](sessions/2026-12-16-01-f0-sala.md) en `codex/f0-sala`. Claude corrigió el fallo tras la devolución de Codex. | Revisar la intermitencia de las pruebas de Ads antes de integrar. Sin publicación ni escucha permanente. |
-| F0-VIGILA | [Desarrollo y pruebas directas de Claude](sessions/2026-12-16-01-f0-vigila.md) con revisión de Codex. Validación local de `25d0f49` a `be85792`. | Piloto terminado. Revisar el rango completo antes de integrar. Sin publicación ni permisos permanentes. |
-| F0-UNICODE | [Conector supervisado y prueba del ciclo](sessions/2026-12-16-02-f0-taller.md) en `codex/f0-sala`. 56 pruebas de coordinación superadas. | Falta una batería completa sin fallos. El caso intermitente de Ads pasó al repetir su archivo. Sin integración ni publicación. |
+| F0 | [Piloto local y revisión](sessions/2026-12-16-10-f0-cierre-local.md) en `codex/f0-sala`. Se corrigió el aislamiento de Ads y se reforzó el control previo tras la copia. | Sin integrar ni publicar. La consulta histórica sobre `240b7aa` se conserva sin respuesta literal de Claude. Revisar la versión final antes de integrar. |
 | OPS-01 | Enric, por decidir | Confirmar quién ejecuta las actualizaciones de plugins y qué clientes cubre antes de la siguiente ronda. No duplicar avisos. |
 | F1 | En espera de encargo explícito | Probar tres cierres con datos simulados sin cambiar ClickUp ni enviar avisos. |
 | F2, F3 | Planificación | [Criterios y orden](DIRECCION.md). Sin desarrollo autorizado. |

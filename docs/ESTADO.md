@@ -979,7 +979,7 @@ Diseño aprobado: `docs/DISENO-TECNICO-HITO2.md`. El proyecto tiene una pestaña
   - La pestaña Servicios titula «Proyectos SEO».
   - En la comprobación, lo que vigila el proyecto SEO sale como hecho («Lo hace su proyecto SEO»), no como «sin poder comprobar»; la tarjeta Web de Estrategia deja de decir «llega en la próxima hora».
 - **Estratega:** el 14 dic falló una vez con «La respuesta de la IA no es JSON válido». El extractor común (`lib/ai/parsers/json-extractor.ts`) hace ahora una reparación prudente (comas finales, saltos de línea crudos dentro de cadenas) y el error del estratega lleva el id de la llamada y el principio y el final del texto.
-- **Prueba frágil de Ads («aislamiento»)** arreglada: el trabajador local corría en paralelo la descarga que encola «descubrir cuentas»; las pruebas aplazan esos trabajos (`deferTenantJobs`).
+- **Prueba de aislamiento de Ads.** El 14 de diciembre se aplazaron los trabajos tras encolarlos. El trabajador local aún podía reclamarlos. El [16 de diciembre](sessions/2026-12-16-10-f0-cierre-local.md) se aisló la suite de compatibilidad en una transacción que revierte al terminar.
 - **F4: puesta en marcha real de CentrosDym y rfserveis** (14 dic, por Claude desde el panel, a petición de Enric):
   - Servicios: CentrosDym = SEO (Enric), Google Ads (Eury) y Mantenimiento (Jesús); rfserveis = SEO (Enric) y Google Ads (Eury). En SEO no hay persona en el departamento (solo el Jefe SEO, IA): queda Enric hasta que diga otra cosa.
   - Seguimiento «SEO estratégico» en los dos (rfserveis activado con la comprobación en vivo).
