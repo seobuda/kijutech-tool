@@ -10,6 +10,7 @@ import { clientAssets, clientLocations, clientMemory, clients, jobs, opsSettings
 import { RESEARCH_JOB_KIND } from '@/lib/operaciones/client-research';
 import { BATCH_JOB, batchDepsFor, cancelBatch, launchChild, runBatchStep, settleChild, type ChildRow, type Outcome } from '@/lib/operaciones/client-batch';
 import type { BatchPayload } from '@/lib/operaciones/client-batch-rules';
+import { matchGapLocation } from '@/lib/core/clients';
 
 const SLUG = 'seg-test-fichas-lote';
 const SLUG2 = 'seg-test-fichas-lote-otra';
@@ -238,6 +239,60 @@ describe('Lote de fichas contra la base de datos', () => {
     await cancel;
     expect(order).toEqual(['settle', 'cancel']);
     expect(await launchChild(T, c, p)).toEqual({ cancelled: true });
+  });
+
+  it('dos sedes con el mismo nombre: manda la dirección exacta; sin ella no se mezcla nada y queda para revisar', async () => {
+    const c = await newClient(T);
+    const [a, b] = await db
+      .insert(clientLocations)
+      .values([
+        { tenantId: T, clientId: c, name: 'Sede', address: 'C/ Mayor 1', isPrimary: true },
+        { tenantId: T, clientId: c, name: 'Sede', address: 'C/ Nueva 2', isPrimary: false }
+      ])
+      .returning();
+    const L = lote();
+    const row = await finished(
+      T,
+      c,
+      L,
+      result({
+        input: {
+          locales: [
+            { nombre: 'Sede', direccion: 'C/ Nueva 2', telefono: '938000002' },
+            { nombre: 'Sede', telefono: '938000009', horario: 'L-V 9-21' },
+            { nombre: 'Sede', direccion: 'C/ Otra 9', telefono: '938000007' }
+          ]
+        },
+        procedencia: { locales: page('/contacto') }
+      })
+    );
+    expect(await settleChild(T, payload(L, [c]), row)).toBe('aplicada');
+    const locs = await db.select().from(clientLocations).where(eq(clientLocations.clientId, c));
+    expect(locs).toHaveLength(2);
+    const byId = new Map(locs.map((l) => [l.id, l]));
+    // Solo la sede de la dirección exacta recibe su teléfono; la otra no recibe nada de ninguna de las dos.
+    expect(byId.get(b.id)).toMatchObject({ address: 'C/ Nueva 2', phone: '938000002', hours: null });
+    expect(byId.get(a.id)).toMatchObject({ address: 'C/ Mayor 1', phone: null, hours: null });
+    const r = await jobResult(row.id);
+    expect((r.lote_detalle as { pendiente: string[] }).pendiente).toContain('Locales');
+    expect(r.visto).toBeUndefined();
+  });
+
+  it('matchGapLocation: dirección única primero; el nombre nunca contra la dirección ni entre varias sedes', () => {
+    const sedes = [
+      { id: 1, name: 'Sede', address: 'C/ Mayor 1' },
+      { id: 2, name: 'Sede', address: 'C/ Nueva 2' },
+      { id: 3, name: 'Almacén', address: null }
+    ];
+    expect(matchGapLocation(sedes, { name: 'Sede', address: 'c/ nueva 2' })).toMatchObject({ id: 2 });
+    expect(matchGapLocation(sedes, { name: 'Otra', address: 'C/ Mayor 1' })).toMatchObject({ id: 1 });
+    expect(matchGapLocation(sedes, { name: 'Sede' })).toBe('ambiguous');
+    expect(matchGapLocation(sedes, { name: 'Sede', address: 'C/ Otra 9' })).toBe('ambiguous');
+    expect(matchGapLocation([sedes[0]], { name: 'Sede', address: 'C/ Otra 9' })).toBe('ambiguous');
+    expect(matchGapLocation(sedes, { name: 'Almacén', address: 'Polígono 3' })).toMatchObject({ id: 3 });
+    expect(matchGapLocation(sedes, { name: 'Almacén' })).toMatchObject({ id: 3 });
+    expect(matchGapLocation(sedes, { name: 'Tienda nueva', address: 'C/ Sol 5' })).toBeNull();
+    expect(matchGapLocation([...sedes, { id: 4, name: 'Duplicada', address: 'C/ Mayor 1' }], { address: 'C/ Mayor 1' })).toBe('ambiguous');
   });
 
   it('aislamiento: una investigación de OTRA cuenta no se toca ni se aplica', async () => {

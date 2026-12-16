@@ -38,7 +38,7 @@ const host = (u: string) => {
     return u;
   }
 };
-/** Presupuesto estimado para n fichas (misma regla que el servidor al reintentar). */
+/** Presupuesto propuesto para n fichas (solo rellena la casilla; el coste previsto es n × estUsd). */
 const estimateFor = (n: number, l: BatchLimits) => Math.min(l.maxUsd, Math.max(l.minUsd, Math.ceil(n * l.estUsd)));
 
 type Confirming = null | 'lanzar' | 'cancelar' | 'reintentar' | 'servicios';
@@ -317,7 +317,8 @@ export function FichasBatch({ initial, limits }: { initial: BatchView | null; li
                 <div className="ml-auto flex flex-wrap gap-2">
                   {confirming === 'lanzar' ? (
                     <span role="group" aria-label="Confirmar lote" className="flex max-w-xl flex-wrap items-center gap-1.5 rounded-md border border-brand/40 px-2 py-1 text-sm">
-                      ¿Lanzar {count} ficha{count === 1 ? '' : 's'} con ~{usd(cap)} estimados? Lo encontrado con fuente se guardará solo en los huecos; lo dudoso queda para revisar.
+                      ¿Lanzar {count} ficha{count === 1 ? '' : 's'}? Coste previsto: ~{usd(Math.min(count, fits) * limits.estUsd)} (estimado; la última puede superarlo). Presupuesto indicado: {usd(cap)}
+                      {fits < count ? `, alcanza para unas ${fits} de ${count}` : ''}. Lo encontrado con fuente se guardará solo en los huecos; lo dudoso queda para revisar.
                       <Button size="sm" className={brandBtn} onClick={launch} disabled={pending}>
                         Sí, lanzar
                       </Button>
@@ -371,7 +372,7 @@ export function FichasBatch({ initial, limits }: { initial: BatchView | null; li
                 retryCount > 0 &&
                 (confirming === 'reintentar' ? (
                   <span role="group" aria-label="Confirmar reintento" className="flex flex-wrap items-center gap-1.5 text-sm">
-                    ¿Reintentar {retryCount} ficha{retryCount === 1 ? '' : 's'}? ~{usd(estimateFor(retryCount, limits))} más (estimado).
+                    ¿Reintentar {retryCount} ficha{retryCount === 1 ? '' : 's'}? Coste previsto: ~{usd(retryCount * limits.estUsd)} más (estimado; la última puede superarlo).
                     <Button size="sm" className={brandBtn} onClick={retry} disabled={pending}>
                       Sí, reintentar
                     </Button>

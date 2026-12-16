@@ -63,7 +63,7 @@ export function ClientProposals({ incomplete }: { incomplete: number }) {
         <div className="flex items-start gap-3">
           <History className="mt-0.5 size-4 shrink-0 text-info" aria-hidden />
           <div>
-            <p className="text-sm font-medium">{incomplete} ficha(s) sin servicios o listas habituales: no generan alertas.</p>
+            <p className="text-sm font-medium">{incomplete} ficha{incomplete === 1 ? '' : 's'} sin servicios o listas habituales: no generan alertas.</p>
             <p className="text-sm text-muted-foreground">Propuestas desde ClickUp (6 meses). Revisa y aplica; no sobrescribe.</p>
           </div>
         </div>

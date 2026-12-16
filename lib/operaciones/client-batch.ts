@@ -249,7 +249,8 @@ export async function settleChild(tenantId: string, p: BatchPayload, row: ChildR
     }
     // Lo que queda para revisar a mano (datos sensibles o sin procedencia que siguen siendo un hueco): la investigación
     // sigue visible en la ficha con su vista previa de siempre. Si no queda nada, se marca como vista.
-    const pending = [...new Set([...ev.review, ...ev.omitted])]
+    // Locales sin sede clara (p. ej. dos sedes con el mismo nombre): no se tocan y quedan para revisar.
+    const pending = [...new Set([...ev.review, ...ev.omitted, ...(written.held.length ? ['locales'] : [])])]
       .filter((k) => {
         const col = REVIEW_COL[k] ?? AUTO_KEYS.find(([a]) => a === k)?.[1];
         // Releído bajo el candado: si alguien lo rellenó a la vez, ya no está pendiente.

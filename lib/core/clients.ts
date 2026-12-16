@@ -610,7 +610,8 @@ export const GAP_PROFILE_KEYS = ['sector', 'summary', 'business', 'offerings', '
 export type GapProfileKey = (typeof GAP_PROFILE_KEYS)[number];
 export type GapLocation = Partial<Record<'name' | 'address' | 'city' | 'postalCode' | 'region' | 'country' | 'phone' | 'hours', string>>;
 export type GapAsset = { kind: AssetKind; value: string; label?: string };
-export type GapFillResult = { profile: GapProfileKey[]; locations: string[]; assets: string[] };
+/** `held`: locales que no se tocaron por no saber con certeza a qué sede van (quedan para revisar a mano). */
+export type GapFillResult = { profile: GapProfileKey[]; locations: string[]; assets: string[]; held: string[] };
 export type GapFill = {
   profile: Partial<Record<GapProfileKey, string>>;
   locations: GapLocation[];
@@ -634,6 +635,28 @@ const GAP_LOC_COLS: [keyof GapLocation, number][] = [
 const blank = (v: unknown) => typeof v !== 'string' || v.trim() === '';
 const urlKey = (u: string) => u.trim().toLowerCase().replace(/#.*$/, '').replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/+$/, '');
 
+/**
+ * ¿A qué sede existente va un local encontrado? (pura). Manda la dirección exacta: si coincide con UNA sola sede, es esa.
+ * El nombre solo sirve si no contradice: sin dirección, una única sede con ese nombre; con dirección que no coincide con
+ * ninguna, una única sede con ese nombre y SIN dirección. Varias sedes posibles, o un nombre igual con otra dirección
+ * (otra sede o un dato contradictorio): 'ambiguous', no se mezcla ni se inventa (queda para revisar). null = local nuevo.
+ */
+export function matchGapLocation<L extends { name: string | null; address: string | null }>(locs: L[], l: GapLocation): L | null | 'ambiguous' {
+  const name = blank(l.name) ? '' : normName(l.name as string);
+  const addr = blank(l.address) ? '' : normName(l.address as string);
+  if (addr) {
+    const byAddr = locs.filter((x) => !blank(x.address) && normName(x.address as string) === addr);
+    if (byAddr.length === 1) return byAddr[0];
+    if (byAddr.length > 1) return 'ambiguous';
+  }
+  const byName = name ? locs.filter((x) => !blank(x.name) && normName(x.name as string) === name) : [];
+  if (!byName.length) return null;
+  if (byName.length > 1) return 'ambiguous';
+  const [x] = byName;
+  if (addr && !blank(x.address)) return 'ambiguous';
+  return x;
+}
+
 /** ¿Es un hueco? (pura; la usa la prueba y el lote para decidir antes de abrir la transacción). */
 export function isGap(v: unknown): boolean {
   return blank(v);
@@ -646,7 +669,7 @@ export function isGap(v: unknown): boolean {
 export async function fillClientGaps(tx: ClientTx, tenantId: string, clientId: string, fill: GapFill, by: number | null): Promise<(GapFillResult & { client: Client }) | null> {
   let c = await lockClientRow(tx, tenantId, clientId);
   if (!c) return null;
-  const out: GapFillResult = { profile: [], locations: [], assets: [] };
+  const out: GapFillResult = { profile: [], locations: [], assets: [], held: [] };
 
   const prof: ClientProfileInput = {};
   for (const k of GAP_PROFILE_KEYS) {
@@ -664,7 +687,12 @@ export async function fillClientGaps(tx: ClientTx, tenantId: string, clientId: s
   const locs = await tx.select().from(clientLocations).where(and(eq(clientLocations.clientId, clientId), eq(clientLocations.tenantId, tenantId))).for('update');
   for (const l of fill.locations.slice(0, 10)) {
     if (hasSecret(...Object.values(l))) throw new ClientError('Aquí no se guardan contraseñas.');
-    const ex = locs.find((x) => (l.name && x.name && normName(x.name) === normName(l.name)) || (l.address && x.address && normName(x.address) === normName(l.address)));
+    const m = matchGapLocation(locs, l);
+    if (m === 'ambiguous') {
+      out.held.push(t(l.name, 255) ?? t(l.address, 500) ?? 'Local');
+      continue;
+    }
+    const ex = m;
     const set: GapLocation = {};
     for (const [k, max] of GAP_LOC_COLS) {
       const v = t(l[k], max);

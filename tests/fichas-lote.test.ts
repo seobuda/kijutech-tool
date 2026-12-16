@@ -441,6 +441,15 @@ describe('arquitectura, permisos y pantalla', () => {
     expect(ui).toMatch(/confirming === 'reintentar'/);
     expect(ui).not.toMatch(/setSelected\(new Set\(rec/);
   });
+  it('confirmaciones: coste previsto aparte del presupuesto indicado; el reintento no enseña un falso límite', () => {
+    const lanzar = ui.slice(ui.indexOf('aria-label="Confirmar lote"'), ui.indexOf('Sí, lanzar'));
+    expect(lanzar).toMatch(/Coste previsto: ~\{usd\(Math\.min\(count, fits\) \* limits\.estUsd\)\}/);
+    expect(lanzar).toMatch(/Presupuesto indicado: \{usd\(cap\)\}/);
+    const reintento = ui.slice(ui.indexOf('aria-label="Confirmar reintento"'), ui.indexOf('Sí, reintentar'));
+    expect(reintento).toMatch(/Coste previsto: ~\{usd\(retryCount \* limits\.estUsd\)\}/);
+    expect(reintento).not.toMatch(/estimateFor|retryBudget|Presupuesto/);
+    expect(readFileSync('app/(dashboard)/dashboard/clientes/client-proposals.tsx', 'utf8')).not.toMatch(/ficha\(s\)/);
+  });
   it('texto inicial corto (panel del lote y aviso de ClickUp)', () => {
     const strip = (s: string) => s.replace(/\{[^}]*\}/g, ' x ').replace(/\s+/g, ' ').trim();
     const words = (s: string) => strip(s).split(' ').filter(Boolean).length;

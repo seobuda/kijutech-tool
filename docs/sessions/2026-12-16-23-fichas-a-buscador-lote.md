@@ -143,3 +143,24 @@ sin dependencias nuevas ni migraciones. **No se ha ejecutado nada**: ni la suite
 - Riesgo residual: un formulario manual enviado con datos viejos puede vaciar después un campo que el lote rellenó (es
   el comportamiento de siempre de las rutas manuales, que no se han tocado).
 - Riesgo alto → autorización expresa de Enric antes de `main`.
+
+## Intento 3: ajustes finales de la revisión
+
+Base: `854fef0b`. Verificación del intento 2 (hecha por Codex, no en este intento): Chrome aislado con datos ficticios
+(selección, filtros y confirmación), 169 pruebas específicas y tipos OK; ver el registro final. Sin Git, shell, datos
+reales, dependencias ni migraciones. **En este intento no se ha ejecutado nada.**
+
+- **Sedes con el mismo nombre** (`lib/core/clients.ts`): `matchGapLocation` (pura) sustituye al `find` por nombre O
+  dirección, que podía poner el teléfono de una sede en otra con el mismo nombre. Manda la coincidencia única por
+  dirección exacta; el nombre solo vale si es una única sede y no contradice la dirección (con dirección distinta, solo
+  si la sede no tiene dirección). Varias sedes posibles o contradicción → no se escribe nada de ese local
+  (`GapFillResult.held`) y el lote lo deja «Para revisar en la ficha: Locales».
+- **Mapa** (`lib/core/clients-process-map.ts`): `jobs` sale de `tables` de `cli-completar-lote` (es transversal y el
+  comprobador no la conoce en el esquema de Clientes); sigue citada en la prosa. Comprobador sin tocar.
+- **Pantalla** (`fichas-batch.tsx`): la confirmación de lanzar separa «Coste previsto» (fichas que caben × 0,60 $) del
+  «Presupuesto indicado»; la de reintentar enseña solo el coste previsto, sin el presupuesto mínimo que parecía un
+  límite. Banner de ClickUp (`client-proposals.tsx`) sin «ficha(s)».
+- **Pruebas:** `tests/fichas-lote-db.test.ts`, regresión con dos sedes «Sede» en una base ficticia (solo la de la
+  dirección exacta recibe su teléfono; sin dirección o con otra dirección no se toca nada y queda para revisar) y casos
+  puros de `matchGapLocation`. `tests/fichas-lote.test.ts`: textos de las dos confirmaciones y banner sin «ficha(s)».
+- **Pendiente:** `pnpm test` (incluida la prueba de base), `tsc` y `node scripts/check-architecture-map.js`.
