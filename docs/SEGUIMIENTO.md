@@ -4,7 +4,7 @@ Punto de partida del 15 de diciembre de 2026. Para cada encargo, una fila abiert
 
 | ID | Estado inicial y responsable | Próxima comprobación |
 |---|---|---|
-| F0 | [Preparación de la integración](sessions/2026-12-16-11-f0-integracion.md) en `codex/f0-integracion`. Base `b75f412`. | Sin fusionar ni publicar. Comprobar el dictamen del rango exacto y revalidar si cambia. F0-001 sobre `240b7aa` sigue sin respuesta literal de Claude. |
+| F0 | [Integración local y dos consolas](sessions/2026-12-16-11-f0-consolas.md). Probados el intercambio directo y la corrección supervisada. | Sin publicar. Consultar la validación del SHA de `main` en el registro local. F0-001 sobre `240b7aa` conserva su estado histórico. |
 | OPS-01 | Enric, por decidir | Confirmar quién ejecuta las actualizaciones de plugins y qué clientes cubre antes de la siguiente ronda. No duplicar avisos. |
 | F1 | En espera de encargo explícito | Probar tres cierres con datos simulados sin cambiar ClickUp ni enviar avisos. |
 | F2, F3 | Planificación | [Criterios y orden](DIRECCION.md). Sin desarrollo autorizado. |
