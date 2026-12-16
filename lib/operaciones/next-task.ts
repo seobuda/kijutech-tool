@@ -12,11 +12,14 @@ import 'server-only';
 //   - Fuente caída ≠ sin opciones. Lista truncada: se dice. Enlace a la ficha del cliente solo si el cliente es activo del
 //     mismo tenant y la persona tiene permiso de edición (el mismo que exige la página de la ficha).
 // La herramienta se registra en el núcleo pero NO se añade a ningún agente: la usa el atajo del jefe de Operaciones.
+//   - BRAIN-ENTREGA-01 (17 dic 2026): de momento SOLO Enric, con «/jefe ¿Qué hago ahora?», aunque el jefe esté encendido.
+//     La herramienta exige ctx.actor.isOwner y que su ID de ClickUp sea el del dueño del token (ops_clickup_connections.
+//     me_clickup_id): el equipo no puede usarla directamente aunque alguien se la añada a un agente.
 //   - Enlaces: siempre el canónico https://app.clickup.com/t/<id> del ID de la tarea (safeTaskUrl), nunca el texto que llega.
 //   - «tareas_propias»: lo que usa «mis_tareas» del jefe (hoy y vencidas de quien pregunta, en SU día local), con la misma identidad por ID.
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clients, opsClients, opsRequests, opsTeamProfiles, users } from '@/lib/db/schema';
+import { clients, opsClickupConnections, opsClients, opsRequests, opsTeamProfiles, users } from '@/lib/db/schema';
 import { getTenantRoleNames, roleAllows } from '@/lib/auth/permissions';
 import type { AgentTool } from '@/lib/core/capabilities';
 import { getMyTasks, type MyTasks, type WorkTask } from '@/lib/operaciones/my-tasks';
@@ -174,6 +177,8 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s
 export const SOURCE_DOWN_TEXT = '⚠️ Ahora no puedo leer tus tareas: la fuente (ClickUp) no responde. No es que no tengas nada. Ábrelas en «Mis tareas» o vuelve a preguntarme en unos minutos.';
 export const NO_IDENTITY_TEXT = '🙋 No te tengo identificado como persona activa del equipo, así que no puedo mirar tus tareas. Pídele a Enric que revise tu ficha de equipo.';
 
+export const OWNER_ONLY_TEXT = '🔒 «¿Qué hago ahora?» está de momento solo en pruebas de Enric (con «/jefe ¿Qué hago ahora?» desde su chat).';
+
 export function renderNextTask(r: NextTaskResult, links: { myTasks: string | null; ficha: Map<string, string> } = { myTasks: null, ficha: new Map() }): string {
   if (r.kind === 'fuente_no_disponible') return SOURCE_DOWN_TEXT;
   if (r.kind === 'sin_identidad') return NO_IDENTITY_TEXT;
@@ -208,7 +213,15 @@ export type NextTaskDeps = {
   fichas: (tenantId: string, requestIds: string[], userId: number | null) => Promise<Map<string, string>>;
   baseUrl: () => string;
   now: () => number;
+  /** ID de ClickUp del dueño del token del tenant (quien lleva las operaciones), o null si no hay conexión. */
+  ownerClickupId: (tenantId: string) => Promise<string | null>;
 };
+
+async function ownerClickupId(tenantId: string): Promise<string | null> {
+  const [c] = await db.select({ me: opsClickupConnections.meClickupId }).from(opsClickupConnections).where(eq(opsClickupConnections.tenantId, tenantId)).limit(1);
+  const me = String(c?.me ?? '').trim();
+  return me || null;
+}
 
 async function activePerson(tenantId: string, clickupUserId: string): Promise<NextTaskPerson | null> {
   const rows = await db
@@ -241,7 +254,8 @@ const DEFAULT_DEPS: NextTaskDeps = {
   tasks: (tenantId, id) => getMyTasks(tenantId, id),
   fichas: allowedFichas,
   baseUrl: () => String(process.env.BASE_URL || '').replace(/\/+$/, ''),
-  now: () => Date.now()
+  now: () => Date.now(),
+  ownerClickupId
 };
 let deps: NextTaskDeps = DEFAULT_DEPS;
 
@@ -282,15 +296,37 @@ export async function nextTaskFor(tenantId: string, clickupUserId: string | null
   return { result, html: renderNextTask(result, { myTasks: base ? `${base}/dashboard/mis-tareas` : null, ficha }) };
 }
 
-/** Herramienta de solo lectura, sin parámetros: siempre para quien pregunta. No se añade a ningún agente. */
+/**
+ * BRAIN-ENTREGA-01: ¿quien pregunta es el dueño, verificado por su ID de ClickUp? Exige el indicador de dueño que pone el
+ * canal (Telegram: el miembro vinculado del dueño) Y que su ID estable coincida con el del dueño del token. Ni el nombre ni
+ * un dato del modelo cuentan. Fallo al leer la conexión → null (fuente no disponible; no se consulta nada).
+ */
+export async function isVerifiedOwner(tenantId: string, actor: { isOwner: boolean; clickupUserId: string | null }): Promise<boolean | null> {
+  const id = String(actor.clickupUserId ?? '').trim();
+  if (actor.isOwner !== true || !id) return false;
+  try {
+    const owner = await deps.ownerClickupId(tenantId);
+    return Boolean(owner) && owner === id;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Herramienta de solo lectura, sin parámetros: siempre para quien pregunta. No se añade a ningún agente.
+ * BRAIN-ENTREGA-01: de momento solo para el dueño verificado (la prueba «/jefe» de Enric); al resto, aviso y nada más.
+ */
 export const siguienteTareaTool: AgentTool = {
   name: NEXT_TASK_TOOL,
   module: 'operaciones',
   title: 'Qué hago ahora',
-  description: 'Una tarea propia de quien pregunta para hacer ahora (de las suyas, sin bloqueadas ni en revisión), con el motivo, su enlace y una alternativa. Sin parámetros: siempre es para la persona que escribe.',
+  description: 'Una tarea propia de quien pregunta para hacer ahora (de las suyas, sin bloqueadas ni en revisión), con el motivo, su enlace y una alternativa. Sin parámetros: siempre es para la persona que escribe. De momento solo para Enric (prueba «/jefe»).',
   risk: 'lectura',
   inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   async run(ctx) {
+    const owner = await isVerifiedOwner(ctx.tenantId, ctx.actor);
+    if (owner === null) return { ok: false, content: SOURCE_DOWN_TEXT };
+    if (!owner) return { ok: false, content: OWNER_ONLY_TEXT };
     const { result, html } = await nextTaskFor(ctx.tenantId, ctx.actor.clickupUserId);
     return { ok: result.kind === 'tarea' || result.kind === 'sin_opciones', content: html };
   }

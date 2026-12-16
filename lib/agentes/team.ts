@@ -335,16 +335,17 @@ const feedbackButtons = (id: string): OutboundButton[][] => [
 ];
 
 /** Mensajes del equipo (no del dueño) por el bot principal. false = nadie lo atiende (jefe apagado): se ignora como antes. */
-export async function handleTeamInbound(m: InboundMessage, opts: { force?: boolean } = {}): Promise<boolean> {
+export async function handleTeamInbound(m: InboundMessage, opts: { force?: boolean; ownerTest?: boolean } = {}): Promise<boolean> {
   if (m.isOwner || m.channel !== 'telegram' || m.bot) return false;
   const jefe = await getAgent(m.tenantId, OPS_HEAD_KEY);
   // force: la prueba de Enric con «/jefe» funciona aunque el jefe esté apagado para el equipo.
   if (!jefe || (!jefe.active && !opts.force)) return false;
-  void inChain(`${m.tenantId}:${m.peer}`, () => processTeamMessage(m, jefe));
+  const ownerTest = opts.ownerTest === true;
+  void inChain(`${m.tenantId}:${m.peer}`, () => processTeamMessage(m, jefe, ownerTest));
   return true;
 }
 
-async function processTeamMessage(m: InboundMessage, jefe: AgtAgent): Promise<void> {
+async function processTeamMessage(m: InboundMessage, jefe: AgtAgent, ownerTest = false): Promise<void> {
   const out = telegramOutbound();
   if (out) await out.sendTyping(m.tenantId, m.peer, 'typing');
   let text = m.text.trim();
@@ -355,8 +356,10 @@ async function processTeamMessage(m: InboundMessage, jefe: AgtAgent): Promise<vo
   }
   if (!text) return;
   // F2: «¿Qué hago ahora?» se contesta con reglas, sin IA ni registro de duda: la propia tarea de quien escribe, por su
-  // ID estable. Solo llega aquí con el jefe ya encendido (o la prueba «/jefe» de Enric): no activa nada nuevo.
-  if (isNextTaskQuestion(text)) return void (await answerNextTask(m));
+  // ID estable. BRAIN-ENTREGA-01: de momento SOLO en la prueba «/jefe» de Enric, aunque el jefe esté encendido; el equipo
+  // sigue el camino ordinario de siempre (su mensaje es una duda más para el jefe). La herramienta vuelve a comprobar que
+  // es el dueño por su ID de ClickUp.
+  if (ownerTest && isNextTaskQuestion(text)) return void (await answerNextTask(m));
   const settings = await getTeamSettings(m.tenantId);
 
   // ¿Sigue una duda abierta de hace poco?
@@ -411,11 +414,15 @@ async function processTeamMessage(m: InboundMessage, jefe: AgtAgent): Promise<vo
   await answerWithAgent(q, jefe, conv.id, context, settings, { hadRequest: Boolean(m.replyToSummary) });
 }
 
-/** F2: la siguiente tarea de quien escribe (identidad por el ID que pone el canal, nunca por el nombre). */
+/**
+ * F2: la siguiente tarea de quien escribe (identidad por el ID que pone el canal, nunca por el nombre). Solo se llega desde
+ * la prueba «/jefe» del dueño (inbound.ts ya comprobó que el canal lo marcó como dueño): por eso va con isOwner, y la
+ * herramienta exige además que su ID de ClickUp sea el del dueño del token.
+ */
 async function answerNextTask(m: InboundMessage): Promise<void> {
   const t = getTool(NEXT_TASK_TOOL);
   if (!t) return void (await sendTo(m.tenantId, m.peer, NEXT_TASK_DOWN));
-  const ctx: ToolContext = { tenantId: m.tenantId, agentKey: OPS_HEAD_KEY, channel: 'telegram', conversationId: null, actor: { name: m.peerName, isOwner: false, clickupUserId: m.clickupUserId } };
+  const ctx: ToolContext = { tenantId: m.tenantId, agentKey: OPS_HEAD_KEY, channel: 'telegram', conversationId: null, actor: { name: m.peerName, isOwner: true, clickupUserId: m.clickupUserId } };
   const res = await t.run(ctx, {}).catch((e) => {
     console.error('[agentes] siguiente tarea:', e instanceof Error ? e.message : e);
     return { ok: false, content: NEXT_TASK_DOWN };

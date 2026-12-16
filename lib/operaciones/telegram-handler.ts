@@ -296,7 +296,7 @@ const HELP_TEXT = [
   '',
   '<b>Comandos</b>',
   '/sugerencia: cuéntanos qué mejorarías (texto o captura).',
-  '/jefe tu duda: (solo Enric) prueba al jefe de operaciones como si fueras del equipo.',
+  '/jefe tu duda: (solo Enric) prueba al jefe de operaciones como si fueras del equipo. «/jefe ¿Qué hago ahora?»: tu siguiente tarea (de momento, solo Enric).',
   '/ayuda: este mensaje.',
   '/cancelar: anula lo que el bot esté esperando.'
 ].join('\n');

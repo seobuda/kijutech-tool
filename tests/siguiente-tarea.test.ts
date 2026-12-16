@@ -3,6 +3,9 @@
 // real de Telegram del equipo, y se comprueba que no hay ninguna llamada a la IA. Corrección 1: enlaces canónicos por ID,
 // «mis_tareas» por ID (homónimas, actor ausente) y dos pruebas que atraviesan getMyTasks REAL con un ClickUp ficticio
 // (fetch sustituido: cualquier salida que no sea la consulta ficticia falla; no hay red).
+// BRAIN-ENTREGA-01 (17 dic 2026): el atajo es SOLO de Enric con «/jefe», aunque el jefe esté encendido. Las pruebas del
+// atajo entran como el dueño (isOwner + «/jefe …») y el ID de ClickUp del dueño del token es el de la persona de la prueba
+// (ops_clickup_connections.me_clickup_id ficticio). El equipo sigue el camino ordinario y no puede usar la herramienta.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { and, eq, inArray } from 'drizzle-orm';
 
@@ -83,7 +86,7 @@ vi.mock('@/lib/operaciones/team-today', async (orig) => {
 });
 
 import { db } from '@/lib/db/drizzle';
-import { agtAgents, agtMemories, clients, opsClients, opsRequests, opsTeamProfiles, roles, tenants, userRoles, users } from '@/lib/db/schema';
+import { agtAgents, agtMemories, clients, opsClickupConnections, opsClients, opsRequests, opsTeamProfiles, roles, tenants, userRoles, users } from '@/lib/db/schema';
 import { registerTools, setSwitchReader, setTelegramOutbound, type AgentTool, type ToolContext } from '@/lib/core/capabilities';
 import { ensureDefaultAgents, OPS_HEAD_KEY } from '@/lib/agentes/store';
 import { handleInbound } from '@/lib/agentes/inbound';
@@ -97,6 +100,7 @@ import {
   NO_IDENTITY_TEXT,
   OWN_TASKS_DOWN,
   OWN_TASKS_NO_IDENTITY,
+  OWNER_ONLY_TEXT,
   renderNextTask,
   safeTaskUrl,
   setNextTaskDepsForTests,
@@ -267,6 +271,17 @@ const ask = async (tenantId: string, clickupUserId: string | null, text: string,
   return { handled, html: sent.filter((s) => s.chat === chat).at(-1)?.html ?? '' };
 };
 
+/** Dueño del token ficticio de la cuenta (lo que la herramienta coteja con el ID del canal). */
+const setOwner = (tenantId: string, me: string | null) => db.update(opsClickupConnections).set({ meClickupId: me }).where(eq(opsClickupConnections.tenantId, tenantId));
+
+/** Enric desde su chat con «/jefe …»: el canal lo marca dueño y pone su ID; `owner` es el ID del dueño del token. */
+const askJefe = async (tenantId: string, clickupUserId: string | null, text: string, chat = `f2-jefe-${clickupUserId}`, owner: string | null = clickupUserId) => {
+  await setOwner(tenantId, owner);
+  const handled = await handleInbound({ tenantId, channel: 'telegram', peer: chat, peerName: 'Enric ficticio', isOwner: true, clickupUserId, text: `/jefe ${text}` });
+  await waitTeamIdle();
+  return { handled, html: sent.filter((s) => s.chat === chat).at(-1)?.html ?? '' };
+};
+
 describe('F2 · «¿Qué hago ahora?» desde Telegram', () => {
   beforeAll(async () => {
     await cleanup();
@@ -274,6 +289,11 @@ describe('F2 · «¿Qué hago ahora?» desde Telegram', () => {
     A = ta.id;
     B = tb.id;
     h.cuTenants.add(A);
+    // Conexión ficticia (sin token real): solo para saber quién es el dueño del token en cada cuenta.
+    await db.insert(opsClickupConnections).values([
+      { tenantId: A, apiKeyEncrypted: 'ficticio', apiKeyIv: 'ficticio', meClickupId: ANA },
+      { tenantId: B, apiKeyEncrypted: 'ficticio', apiKeyIv: 'ficticio', meClickupId: ANA }
+    ]);
     const allRoles = await db.select().from(roles).where(inArray(roles.name, ['editor', 'lector']));
     const role = (n: string) => allRoles.find((r) => r.name === n)?.id ?? (() => { throw new Error(`Falta el rol ${n}`); })();
     const stamp = Date.now();
@@ -351,6 +371,7 @@ describe('F2 · «¿Qué hago ahora?» desde Telegram', () => {
     h.script = [];
     h.aiRequests.length = 0;
     await db.update(agtAgents).set({ active: true }).where(and(inArray(agtAgents.tenantId, [A, B]), eq(agtAgents.key, OPS_HEAD_KEY)));
+    await db.update(opsClickupConnections).set({ meClickupId: ANA }).where(inArray(opsClickupConnections.tenantId, [A, B]));
   });
 
   it('Ana (Madrid, editora): su tarea urgente de hoy, motivo, enlaces seguros, ficha y alternativa; sin IA', async () => {
@@ -362,7 +383,7 @@ describe('F2 · «¿Qué hago ahora?» desde Telegram', () => {
       wt('a-normal', '2026-12-16T10:00:00Z', { title: 'Revisar <b>textos</b> ficticios', externalUrl: 'javascript:alert(1)' }),
       wt('a-urgente', '2026-12-16T15:00:00Z', { priority: 1, requestId: reqId.ana })
     ]));
-    const { handled, html } = await ask(A, ANA, '¿Qué hago ahora?');
+    const { handled, html } = await askJefe(A, ANA, '¿Qué hago ahora?');
     expect(handled).toBe(true);
     expect(h.aiCalls).toBe(0);
     expect(h.taskCalls).toEqual([`${A}:${ANA}`]);
@@ -381,7 +402,7 @@ describe('F2 · «¿Qué hago ahora?» desde Telegram', () => {
       wt('b-manana', '2026-12-16T05:00:00Z', { assigneeIds: [BRUNO] }),
       wt('b-hoy', '2026-12-15T20:00:00Z', { assigneeIds: [BRUNO], requestId: reqId.bruno })
     ], { truncated: true }));
-    const { html } = await ask(A, BRUNO, 'que hago ahora');
+    const { html } = await askJefe(A, BRUNO, 'que hago ahora');
     expect(h.aiCalls).toBe(0);
     expect(html).toContain('Tarea ficticia b-hoy');
     expect(html).toContain('Motivo:</i> Vence hoy.');
@@ -392,12 +413,12 @@ describe('F2 · «¿Qué hago ahora?» desde Telegram', () => {
 
   it('fuente caída ≠ sin opciones', async () => {
     h.fail = true;
-    const down = await ask(A, ANA, '¿Qué hago?');
+    const down = await askJefe(A, ANA, '¿Qué hago?');
     expect(down.html).toBe(SOURCE_DOWN_TEXT);
     expect(down.html).not.toContain('No tienes ninguna');
     h.fail = false;
     h.tasks.set(`${A}:${ANA}`, mt([wt('solo-bloqueada', '2026-12-16T10:00:00Z', { workStatus: 'bloqueado' })], { noDateCount: 2 }));
-    const none = await ask(A, ANA, '¿Qué hago?');
+    const none = await askJefe(A, ANA, '¿Qué hago?');
     expect(none.html).toContain('No tienes ninguna tarea tuya disponible');
     expect(none.html).toContain('Tienes 2 sin fecha');
     expect(none.html).toContain('No te propongo 1 bloqueada');
@@ -405,35 +426,111 @@ describe('F2 · «¿Qué hago ahora?» desde Telegram', () => {
     expect(h.aiCalls).toBe(0);
   });
 
-  it('identidad: sin ID, ID desconocido o ficha inactiva → no se consulta nada', async () => {
-    for (const id of [null, '9999', INACTIVA]) {
-      const { html } = await ask(A, id, '¿Qué hago ahora?', `f2-ident-${id}`);
+  it('identidad: dueño del token sin ficha activa (ID desconocido o ficha inactiva) → no se consulta nada', async () => {
+    for (const id of ['9999', INACTIVA]) {
+      const { html } = await askJefe(A, id, '¿Qué hago ahora?', `f2-ident-${id}`);
       expect(html).toBe(NO_IDENTITY_TEXT);
     }
     expect(h.taskCalls).toEqual([]);
     expect(h.aiCalls).toBe(0);
   });
 
+  it('identidad del dueño en la entrada: sin ID, ID que no es el del dueño del token o cuenta sin conexión → solo aviso', async () => {
+    h.tasks.set(`${A}:${BRUNO}`, mt([wt('no-debe-verse', '2026-12-16T10:00:00Z', { assigneeIds: [BRUNO] })]));
+    // El canal lo marca dueño, pero el ID que trae no es el del dueño del token (ANA): no vale.
+    const ajeno = await askJefe(A, BRUNO, '¿Qué hago ahora?', 'f2-dueno-ajeno', ANA);
+    expect(ajeno.html).toBe(OWNER_ONLY_TEXT);
+    const sinId = await askJefe(A, null, '¿Qué hago ahora?', 'f2-dueno-sin-id', ANA);
+    expect(sinId.html).toBe(OWNER_ONLY_TEXT);
+    const sinConexion = await askJefe(A, ANA, '¿Qué hago ahora?', 'f2-dueno-sin-conexion', null);
+    expect(sinConexion.html).toBe(OWNER_ONLY_TEXT);
+    for (const forbidden of ['no-debe-verse', 'Ahora:']) expect(ajeno.html + sinId.html + sinConexion.html).not.toContain(forbidden);
+    expect(h.taskCalls).toEqual([]);
+    expect(h.aiCalls).toBe(0);
+  });
+
   it('aislamiento: el mismo ID en otra cuenta solo ve lo de esa cuenta', async () => {
     h.tasks.set(`${A}:${ANA}`, mt([wt('de-la-cuenta-a', '2026-12-16T10:00:00Z')]));
-    const { html } = await ask(B, ANA, '¿Qué hago ahora?', 'f2-otra');
+    const { html } = await askJefe(B, ANA, '¿Qué hago ahora?', 'f2-otra');
     expect(h.taskCalls).toEqual([`${B}:${ANA}`]);
     expect(html).toContain('No tienes ninguna tarea tuya disponible');
     expect(html).not.toContain('de-la-cuenta-a');
   });
 
-  it('con el jefe apagado no responde nada (no se activa ningún flujo nuevo)', async () => {
+  it('con el jefe apagado el equipo no recibe nada; la prueba «/jefe» de Enric sí responde', async () => {
     await db.update(agtAgents).set({ active: false }).where(and(eq(agtAgents.tenantId, A), eq(agtAgents.key, OPS_HEAD_KEY)));
     const { handled, html } = await ask(A, ANA, '¿Qué hago ahora?');
     expect(handled).toBe(false);
     expect(html).toBe('');
     expect(h.taskCalls).toEqual([]);
+    h.tasks.set(`${A}:${ANA}`, mt([wt('apagado-hoy', '2026-12-16T10:00:00Z')]));
+    const jefe = await askJefe(A, ANA, '¿Qué hago ahora?', 'f2-jefe-apagado');
+    expect(jefe.handled).toBe(true);
+    expect(jefe.html).toContain('https://app.clickup.com/t/apagado-hoy');
+    expect(h.aiCalls).toBe(0);
+  });
+
+  it('BRAIN-ENTREGA-01: con el jefe ENCENDIDO, el equipo no tiene atajo: su «¿Qué hago ahora?» sigue el camino ordinario', async () => {
+    h.tasks.set(`${A}:${BRUNO}`, mt([wt('equipo-no-atajo', '2026-12-16T10:00:00Z', { assigneeIds: [BRUNO] })]));
+    registerTools(TEAM_TOOLS);
+    // Sin red en el camino ordinario: cualquier salida falla y queda anotada.
+    vi.stubGlobal('fetch', async (input: string | URL | Request) => {
+      h.fetchCalls.push(String(input instanceof Request ? input.url : input));
+      throw new Error('Red no permitida en la prueba');
+    });
+    const usage = { input_tokens: 1, output_tokens: 1 };
+    h.script = [
+      { content: [{ type: 'tool_use', id: 'tu-o1', name: 'responder_al_equipo', input: { respuesta: 'Respuesta ordinaria ficticia.', fuente: 'general', tema: 'tareas' } }], stop_reason: 'tool_use', usage },
+      { content: [{ type: 'text', text: 'Listo.' }], stop_reason: 'end_turn', usage }
+    ];
+    const { handled, html } = await ask(A, BRUNO, '¿Qué hago ahora?', 'f2-equipo-ordinario');
+    expect(handled).toBe(true);
+    // Fue al jefe como cualquier duda (antes de F2): modelo llamado, sin el atajo ni su herramienta.
+    expect(h.aiRequests.length).toBeGreaterThanOrEqual(1);
+    expect(h.taskCalls).toEqual([]);
+    for (const forbidden of ['Ahora:</b>', 'equipo-no-atajo', OWNER_ONLY_TEXT]) expect(html).not.toContain(forbidden);
+    // Escribir «/jefe …» desde el chat de alguien del equipo tampoco abre el atajo.
+    const before = h.aiRequests.length;
+    h.script = [
+      { content: [{ type: 'tool_use', id: 'tu-o2', name: 'responder_al_equipo', input: { respuesta: 'Otra respuesta ficticia.', fuente: 'general', tema: 'tareas' } }], stop_reason: 'tool_use', usage },
+      { content: [{ type: 'text', text: 'Listo.' }], stop_reason: 'end_turn', usage }
+    ];
+    const fake = await ask(A, BRUNO, '/jefe ¿Qué hago ahora?', 'f2-equipo-falso-jefe');
+    expect(fake.handled).toBe(true);
+    expect(h.aiRequests.length).toBeGreaterThan(before);
+    expect(h.taskCalls).toEqual([]);
+    expect(fake.html).not.toContain('equipo-no-atajo');
+  });
+
+  it('BRAIN-ENTREGA-01: la herramienta no la puede usar el equipo directamente (solo el dueño verificado por su ID)', async () => {
+    h.tasks.set(`${A}:${ANA}`, mt([wt('directa', '2026-12-16T10:00:00Z')]));
+    h.tasks.set(`${A}:${BRUNO}`, mt([wt('directa-b', '2026-12-16T10:00:00Z', { assigneeIds: [BRUNO] })]));
+    // Equipo (isOwner false), aunque su ID sea el del dueño del token.
+    expect(await siguienteTareaTool.run(teamCtx(A, ANA, 'Ana Ficticia'), {})).toEqual({ ok: false, content: OWNER_ONLY_TEXT });
+    expect(await siguienteTareaTool.run(teamCtx(A, BRUNO, 'Bruno Ficticio'), {})).toEqual({ ok: false, content: OWNER_ONLY_TEXT });
+    // Marcado como dueño pero con otro ID, o sin ID: tampoco.
+    expect(await siguienteTareaTool.run(ownerCtx(A, BRUNO), {})).toEqual({ ok: false, content: OWNER_ONLY_TEXT });
+    expect(await siguienteTareaTool.run(ownerCtx(A, null), {})).toEqual({ ok: false, content: OWNER_ONLY_TEXT });
+    expect(h.taskCalls).toEqual([]);
+    // Fallo al leer quién es el dueño → fuente no disponible, sin consultar tareas.
+    setNextTaskDepsForTests({ baseUrl: () => BASE, now: () => NOW, ownerClickupId: async () => { throw new Error('BD caída (ficticio)'); } });
+    expect(await siguienteTareaTool.run(ownerCtx(A, ANA), {})).toEqual({ ok: false, content: SOURCE_DOWN_TEXT });
+    expect(h.taskCalls).toEqual([]);
+    // El dueño verificado sí.
+    setNextTaskDepsForTests({ baseUrl: () => BASE, now: () => NOW });
+    const ok = await siguienteTareaTool.run(ownerCtx(A, ANA), {});
+    expect(ok.ok).toBe(true);
+    expect(ok.content).toContain('https://app.clickup.com/t/directa');
+    expect(h.taskCalls).toEqual([`${A}:${ANA}`]);
+    expect(h.aiCalls).toBe(0);
   });
 
   // --- «mis_tareas» del jefe: por ID, nunca por nombre ---------------------------------------------------------------
 
   const misTareas = TEAM_TOOLS.find((t) => t.name === 'mis_tareas')!;
   const teamCtx = (tenantId: string, clickupUserId: string | null, name = HOMONIMA): ToolContext => ({ tenantId, agentKey: OPS_HEAD_KEY, channel: 'telegram', conversationId: null, actor: { name, isOwner: false, clickupUserId } });
+  /** Como lo llama el atajo de la prueba «/jefe»: marcado como dueño, con el ID que puso el canal. */
+  const ownerCtx = (tenantId: string, clickupUserId: string | null): ToolContext => ({ tenantId, agentKey: OPS_HEAD_KEY, channel: 'telegram', conversationId: null, actor: { name: 'Enric (prueba)', isOwner: true, clickupUserId } });
 
   it('mis_tareas: actor sin ID, desconocido o inactivo → no se consulta nada ni se busca por nombre', async () => {
     const none = await misTareas.run(teamCtx(A, null, 'Ana Ficticia'), {});
@@ -517,7 +614,7 @@ describe('F2 · «¿Qué hago ahora?» desde Telegram', () => {
 
   it('fallo al leer la ficha de equipo → fuente no disponible (no «no te conozco») y no se consultan tareas', async () => {
     setNextTaskDepsForTests({ baseUrl: () => BASE, now: () => NOW, person: async () => { throw new Error('BD caída (ficticio)'); } });
-    const r = await siguienteTareaTool.run(teamCtx(A, ANA, 'Ana Ficticia'), {});
+    const r = await siguienteTareaTool.run(ownerCtx(A, ANA), {});
     expect(r).toEqual({ ok: false, content: SOURCE_DOWN_TEXT });
     expect(r.content).not.toBe(NO_IDENTITY_TEXT);
     expect(await misTareas.run(teamCtx(A, ANA, 'Ana Ficticia'), {})).toEqual({ ok: false, content: OWN_TASKS_DOWN });
@@ -551,7 +648,7 @@ describe('F2 · «¿Qué hago ahora?» desde Telegram', () => {
       raw('x-ajena', start - 86_400_000, DANA_1, 'https://app.clickup.com/t/x-ajena')
     ];
     fakeClickUp();
-    const { html } = await ask(A, CARLA, '¿Qué hago ahora?');
+    const { html } = await askJefe(A, CARLA, '¿Qué hago ahora?');
     expect(h.aiCalls).toBe(0);
     expect(h.taskCalls).toEqual([`${A}:${CARLA}`]);
     expect(h.fetchCalls).toHaveLength(1);
@@ -649,9 +746,9 @@ describe('F2 · «¿Qué hago ahora?» desde Telegram', () => {
       expect(html).toContain('Hoy tienes 1 tarea.');
       expect(h.fetchCalls).toEqual([]);
       expect(h.byName).toBe(0);
-      // El atajo determinista sigue igual: «¿Qué hago ahora?» no llama al modelo.
+      // El atajo determinista (prueba «/jefe» de Enric) sigue igual: no llama al modelo.
       const before = h.aiCalls;
-      const shortcut = await ask(A, ANA, '¿Qué hago ahora?', 'f2-modelo-atajo');
+      const shortcut = await askJefe(A, ANA, '¿Qué hago ahora?', 'f2-modelo-atajo');
       expect(shortcut.html).toContain('https://app.clickup.com/t/inj-hoy');
       expect(h.aiCalls).toBe(before);
       expect(h.fetchCalls).toEqual([]);

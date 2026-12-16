@@ -908,7 +908,8 @@ export function registerOperacionesCapabilities(): void {
   registerTools(OPS_AGENT_TOOLS);
   registerTools([estadoSistemaTool]); // organigrama: herramienta del jefe de Sistema
   // F2 (16 dic 2026): «¿Qué hago ahora?». Solo lectura, sin parámetros, por el ID del actor. No se añade a ningún agente:
-  // la usa el atajo del jefe de Operaciones (lib/agentes/team.ts) sin llamar a la IA.
+  // la usa el atajo del jefe de Operaciones (lib/agentes/team.ts) sin llamar a la IA, y de momento solo en la prueba
+  // «/jefe» de Enric (BRAIN-ENTREGA-01: la herramienta coteja su ID de ClickUp con el del dueño del token).
   // «mis_tareas» del jefe la usa por el núcleo: hoy y vencidas de quien pregunta, por su ID (nunca por el nombre).
   registerTools([siguienteTareaTool, tareasPropiasTool]);
   // El motor de propuestas queda disponible para las herramientas de cambio de otros módulos (núcleo: proposeChange).

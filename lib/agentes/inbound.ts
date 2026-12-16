@@ -43,7 +43,9 @@ export async function handleInbound(m: InboundMessage): Promise<boolean> {
   // el jefe esté apagado para el equipo. Le llegan a la vez la respuesta con sus botones y las aprobaciones o escaladas.
   const asTeam = m.text.match(TEST_AS_TEAM_RE);
   if (asTeam && m.channel === 'telegram' && !m.bot) {
-    return handleTeamInbound({ ...m, isOwner: false, peerName: 'Enric (prueba)', text: asTeam[1] }, { force: true });
+    // ownerTest (BRAIN-ENTREGA-01): solo aquí se habilita el atajo «¿Qué hago ahora?» (F2). El ID de ClickUp del dueño viaja
+    // tal cual lo puso el canal y la herramienta lo coteja con el del dueño del token.
+    return handleTeamInbound({ ...m, isOwner: false, peerName: 'Enric (prueba)', text: asTeam[1] }, { force: true, ownerTest: true });
   }
   const agent = await targetAgent(m);
   if (!agent) return false;
