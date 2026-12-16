@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from brain_canal import ask, clean
@@ -181,6 +182,18 @@ def console(role, conn, auto):
             jobs.put(text)
 
 
+def connect_console(address, key):
+    # Windows puede arrancar Claude antes de que Codex haya creado la tubería.
+    deadline = time.monotonic() + 10
+    while True:
+        try:
+            return Client(address, family='AF_PIPE', authkey=key)
+        except FileNotFoundError as err:
+            if time.monotonic() >= deadline:
+                raise TimeoutError('No se abrió el canal de Codex en 10 segundos. Reinicia las dos consolas.') from err
+            time.sleep(0.05)
+
+
 def start(auto):
     env = os.environ.copy()
     if not shutil.which('claude') or not shutil.which('codex'):
@@ -207,7 +220,9 @@ if __name__ == '__main__':
                     with listener.accept() as channel:
                         console(role, channel, sys.argv[-1] == 'demo')
             else:
-                with Client(address, family='AF_PIPE', authkey=key) as channel:
+                with connect_console(address, key) as channel:
                     console(role, channel, False)
+        except TimeoutError as err:
+            raise SystemExit(str(err)) from None
         except (EOFError, KeyboardInterrupt):
             pass

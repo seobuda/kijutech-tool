@@ -9,6 +9,7 @@ from unittest.mock import patch
 import subprocess
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import brain_terminales as terminales
 from brain_terminales import conversation, demo, TEST
 from brain_canal import Proxy, Tunnel, clean
 import brain_mcp
@@ -262,6 +263,29 @@ class Sala(unittest.TestCase):
 
 
 class Canal(unittest.TestCase):
+    def test_pipe_created_after_client(self):
+        channel = object()
+        with patch.object(terminales, 'Client', side_effect=[FileNotFoundError(), channel]) as client, \
+                patch.object(terminales.time, 'sleep') as sleep:
+            self.assertIs(terminales.connect_console('sala', b'clave'), channel)
+            self.assertEqual(client.call_count, 2)
+            client.assert_called_with('sala', family='AF_PIPE', authkey=b'clave')
+            sleep.assert_called_once_with(0.05)
+
+    def test_missing_pipe_expires(self):
+        with patch.object(terminales, 'Client', side_effect=FileNotFoundError), \
+                patch.object(terminales.time, 'monotonic', side_effect=[0, 10]), \
+                patch.object(terminales.time, 'sleep') as sleep:
+            with self.assertRaisesRegex(TimeoutError, 'canal de Codex'):
+                terminales.connect_console('sala', b'clave')
+            sleep.assert_not_called()
+
+    def test_pipe_denied_is_not_retried(self):
+        with patch.object(terminales, 'Client', side_effect=PermissionError) as client:
+            with self.assertRaises(PermissionError):
+                terminales.connect_console('sala', b'clave')
+            client.assert_called_once()
+
     def test_historial(self):
         requests = []
         def fake(role, text):
