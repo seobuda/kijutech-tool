@@ -97,7 +97,11 @@ def run(opt):
                          "rama": repo("branch","--show-current"), "texto": prompt})
         print("PREPARADO localmente. Sin envío ni ejecución.", prefix)
         return
+    if not path.is_file():
+        raise ValueError("No hay pedido guardado para " + prefix)
     original = load(path)
+    if not isinstance(original, dict) or original.get("id") != opt.id or original.get("intento") != opt.intento:
+        raise ValueError("El pedido guardado no corresponde a " + prefix)
     if opt.cmd == "leer":
         print(json.dumps(original, ensure_ascii=False, indent=2))
         if reply.exists():
@@ -112,12 +116,15 @@ def run(opt):
         raise ValueError("La versión cambió durante la consulta. No atribuyas el análisis a otra versión")
     if original["tipo"] != "consulta" and repo("status","--porcelain"):
         raise ValueError("Confirma el resultado en la rama antes de registrar la entrega")
+    if original["tipo"] != "consulta" and opt.sha == original["base"]:
+        # Sin commit nuevo no hay entrega: no se inventa una respuesta ni se consume el intento.
+        raise ValueError("No hay commit nuevo sobre la base del pedido. Sin entrega no se registra respuesta")
     save_once(reply, {"id": opt.id, "intento": opt.intento, "base": original["base"],
                       "objetivo": opt.sha, "texto": opt.texto})
     print("Respuesta local registrada. Pendiente de revisión independiente.", prefix)
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     subs = parser.add_subparsers(dest="cmd", required=True)
     subs.add_parser("listar", help="Solo metadatos de los encargos locales")
@@ -130,7 +137,7 @@ def main():
             p.add_argument("--texto", required=True, help="Texto mínimo revisado, sin datos privados")
         if action in TASKS:
             p.add_argument("--guardar", action="store_true", help="Anotar en la bandeja local sin enviar")
-    run(parser.parse_args())
+    run(parser.parse_args(argv))
     return 0
 
 
