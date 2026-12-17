@@ -4,6 +4,7 @@ Punto de partida del 15 de diciembre de 2026. Para cada encargo, una fila abiert
 
 | ID | Estado inicial y responsable | Próxima comprobación |
 |---|---|---|
+| [MODELOS-003](sessions/2026-12-17-reparto.md) | Selector local 50-50 por fases. | Integrar el registro en las demás copias al actualizar la rama. |
 | F0 | [Integración local y dos consolas](sessions/2026-12-16-11-f0-consolas.md). Probados el intercambio directo y la corrección supervisada. | Sin publicar. Consultar la validación del SHA de `main` en el registro local. F0-001 sobre `240b7aa` conserva su estado histórico. |
 | OPS-01 | Enric, por decidir. **Decisión de negocio**, fuera del cierre técnico. | Confirmar quién ejecuta las actualizaciones de plugins y qué clientes cubre antes de la siguiente ronda. No duplicar avisos. |
 | OPT | Integrado en main local en `c662e53` ([evidencia de OPT-2 a OPT-4](sessions/2026-12-16-12-retomar-optimizacion-brain.md#cierre-local)). Tarea local «Brain - Fuentes IA»: última ejecución el 16/12 a las 13:33:40 con código 0 y próxima el 17/12 a las 08:00. | Uso real, excluido del cierre: créditos de suscripción, coste por tarea fuera de la muestra y selección efectiva del chat de escritorio. |

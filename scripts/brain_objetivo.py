@@ -265,8 +265,8 @@ def next_action(obj):
                     ENC, modo, key, i, brain.sha("HEAD"),
                     ", motivo de la corrección" if modo == "correccion" else "", obj["rama"], key) + sigue)
     if respuesta is None and obj["fases"][n]["lanzado"] != i:
-        accion = ("agrupa el trabajo para Opus con el mismo ID mediante brain_apoyo.py"
-                  if canal.mode() == "claude" else "implementa con Codex en esta sesión")
+        accion = (f"agrupa el trabajo para Opus mediante brain_apoyo.py {key} --fase {n+1}"
+                  if canal.assigned(canal.mode(), n+1) == "claude" else "implementa con Codex en esta sesión")
         return (head + "2) Pedido %s preparado sobre %s. Comprueba antes que no hay actividad: ninguna sesión "
                 "de otro ejecutor abierta en la rama %s, sin commits nuevos sobre esa base y árbol limpio. Si la hay, "
                 "espera y no relances. Si no, reserva el lanzamiento con %s lanzar %s --intento %d y, solo si "
@@ -357,7 +357,9 @@ def cmd_lanzar(opt):
     if fase["lanzado"] == obj["intento"]:
         raise ValueError("%s ya se lanzó. No se repite: registra la respuesta real o el fallo" % prefix)
     fase["lanzado"] = obj["intento"]
-    log(obj, "lanzar", prefix + " · " + canal.mode())
+    profile = canal.mode()
+    owner = canal.assigned(profile, obj["actual"] + 1)
+    log(obj, "lanzar", f"{prefix} · {profile} · {owner}")
     save(obj, obj["rev"])
     report(obj, "LANZAMIENTO RESERVADO")
 

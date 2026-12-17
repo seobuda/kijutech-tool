@@ -115,16 +115,34 @@ def route(role, task):
 USAGE = Path.home() / '.kiju-brain' / 'opus'
 
 
+# Perfiles versionados. Cada posición representa una fase de esfuerzo comparable.
+PROFILES = {'codex': ('codex',), 'claude': ('claude',), '50-50': ('codex', 'claude')}
+
+
+def assigned(profile, phase):
+    if type(phase) is not int or phase < 1:
+        raise ValueError('Fase no válida')
+    cycle = PROFILES[profile]
+    return cycle[(phase - 1) % len(cycle)]
+
+
+def opus_allowed(profile, purpose, phase):
+    if profile == 'claude':
+        return True
+    return (profile == '50-50' and purpose == 'desarrollo' and phase is not None
+            and assigned(profile, phase) == 'claude')
+
+
 def mode():
     try:
         value = (USAGE / 'modo').read_text(encoding='ascii').strip()
     except (OSError, UnicodeError):
         return 'codex'
-    return 'claude' if value == 'claude' else 'codex'
+    return value if value in PROFILES else 'codex'
 
 
 def switch(value):
-    if value not in ('codex', 'claude'):
+    if value not in PROFILES:
         raise ValueError('Modo desconocido')
     USAGE.mkdir(parents=True, exist_ok=True)
     tmp = USAGE / uuid.uuid4().hex
@@ -153,9 +171,10 @@ def take_case():
 
 
 @contextmanager
-def opus_slot(purpose):
+def opus_slot(purpose, phase=None):
     # Se exige un ID de incidencia explícito. Nunca lo deducimos de mensajes.
-    if mode() != 'claude':
+    profile = mode()
+    if not opus_allowed(profile, purpose, phase):
         raise RuntimeError('Claude desactivado. Codex tiene el relevo.')
     key = take_case() or ({'sala': 'SALA-LOCAL', 'taller': 'TALLER-LOCAL'}.get(purpose, ''))
     if not re.fullmatch(r'[A-Z][A-Z0-9-]{1,39}', key):
@@ -166,12 +185,12 @@ def opus_slot(purpose):
         lock.mkdir()
     except FileExistsError:
         raise RuntimeError('Opus ocupado. Comprueba el proceso registrado antes de recuperar un cierre anómalo.')
-    record = dict(case=key, purpose=purpose, pid=os.getpid(), tokens=None)
+    record = dict(case=key, purpose=purpose, profile=profile, phase=phase, pid=os.getpid(), tokens=None)
     def log(event):
         with (USAGE / 'uso.jsonl').open('a', encoding='utf8') as f:
             print(json.dumps(dict(record, event=event, at=datetime.now(timezone.utc).isoformat())), file=f)
     try:
-        if mode() != 'claude':
+        if mode() != profile:
             raise RuntimeError('Codex tiene el relevo')
         log('inicio')
         try:
@@ -199,9 +218,9 @@ def opus_result(raw, record):
     return data['result']
 
 
-def ask(role, prompt, *, task='consulta'):
+def ask(role, prompt, *, task='consulta', phase=None):
     route(role, task)
-    with opus_slot(task) if role == 'claude' else nullcontext() as record:
+    with opus_slot(task, phase) if role == 'claude' else nullcontext() as record:
         return _ask(role, prompt, task=task, record=record)
 
 

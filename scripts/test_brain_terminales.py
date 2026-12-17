@@ -309,6 +309,28 @@ class Canal(unittest.TestCase):
                 brain_nativo.launch(False)
             run.assert_not_called()
 
+    def test_reparto_por_fase(self):
+        import brain_canal as c
+        with tempfile.TemporaryDirectory() as folder, patch.object(c, 'USAGE', Path(folder)), \
+                patch.object(c, 'take_case', return_value='CASO-1'), patch.object(c, '_ask') as send:
+            c.switch('50-50')
+            self.assertEqual(c.mode(), '50-50')
+            self.assertEqual([c.assigned(c.mode(), n) for n in (1,2,2,3,4)], ['codex','claude','claude','codex','claude'])
+            for task, phase in [('desarrollo', None), ('desarrollo', 1), ('sala', 2), ('taller', 2)]:
+                with self.assertRaises(RuntimeError):
+                    with c.opus_slot(task, phase):
+                        self.fail('Canal no autorizado')
+            send.assert_not_called()
+            c.ask('claude', 'prueba', task='desarrollo', phase=2)
+            self.assertEqual(send.call_args.kwargs['record']['phase'], 2)
+            c.switch('codex')
+            with self.assertRaises(RuntimeError):
+                c.ask('claude', 'prueba', task='desarrollo', phase=2)
+            send.assert_called_once()
+            with self.assertRaises(ValueError):
+                c.switch('gemini')
+            self.assertEqual(c.mode(), 'codex')
+
     def test_opus_lock_usage_and_resume(self):
         import brain_canal as c
         with tempfile.TemporaryDirectory() as folder, patch.object(c, 'USAGE', Path(folder)), \

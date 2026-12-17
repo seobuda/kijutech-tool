@@ -34,6 +34,8 @@ Los desarrollos ya existentes de SEO, Ads y Director de cuenta siguen su curso a
 
 Claude mantiene sus controles de arquitectura, agente revisor, pruebas, UX y reversión. Codex dirige el alcance autorizado y verifica el resultado sobre una versión identificable.
 
+[MODELOS-003](sessions/2026-12-17-reparto.md) amplía el selector con 50-50. Organiza el trabajo en pares de fases de esfuerzo comparable. Codex asume la primera y Opus apoya la segunda. Se conserva el responsable al corregir salvo cambio de modo. La cuota y los permisos tienen prioridad.
+
 [MODELOS-002](sessions/2026-12-17-selector.md) sustituye a MODELOS-001. El selector local conserva el reparto hasta que Enric lo cambie o se detecte un límite de Claude. Codex asume todo por defecto. Con Claude activo, una sesión de Opus por objetivo, sin paralelismo, con registro de consumo disponible y revisión de Codex. Las órdenes sobre cuota prevalecen sobre los repartos históricos.
 
 Objetivos completos ([AUTONOMIA-001](sessions/2026-12-16-autonomia-001.md)), decisión de Enric del 16 de diciembre de 2026. Sustituye las paradas entre fases para pedir permiso. Enric encarga un objetivo una vez. Codex fija criterios y fases, ejecuta según el selector local, valida y corrige con el mismo ID y continúa sin detenerse por hitos. Solo informa al final o si hay un bloqueo real. El estado local de [objetivos](../scripts/brain_objetivo.py) da continuidad, pero no concede permisos ni sustituye la autorización de riesgo alto ni el control previo a publicar. Se respetan las consultas sin ejecución, la pausa y la cancelación. Motivo: reducir las interrupciones de dirección.

@@ -246,8 +246,10 @@ def control(opt):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     subs=parser.add_subparsers(dest="cmd", required=True)
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import brain_canal as canal
     modes = subs.add_parser("modo", help="Selector local sin llamadas a modelos")
-    modes.add_argument("valor", choices=["codex","claude","estado"], nargs="?", default="estado")
+    modes.add_argument("valor", choices=[*canal.PROFILES,"estado","lista"], nargs="?", default="estado")
     overview = subs.add_parser("estado",help="Revisa main, rama y cambios locales")
     overview.add_argument("--desde")
     overview.add_argument("--periodo",choices=["entrega","diaria","semanal","mensual"])
@@ -264,8 +266,10 @@ def main():
             a.add_argument("--confirmo",help="Solo Enric y para esta versión de riesgo alto")
     opt=parser.parse_args()
     if opt.cmd in ("modo","estado"):
-        sys.path.insert(0, str(Path(__file__).resolve().parent))
-        import brain_canal as canal
+        if opt.cmd == "modo" and opt.valor == "lista":
+            for name, cycle in canal.PROFILES.items():
+                print(name, "·", " → ".join(cycle))
+            return 0
         if opt.cmd == "modo" and opt.valor != "estado":
             canal.switch(opt.valor)
         print("Ejecutor de Brain ·", canal.mode(), "· Opus activo" if (canal.USAGE / "activo").exists() else "")
