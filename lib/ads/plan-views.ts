@@ -1,4 +1,5 @@
 import 'server-only';
+import { relatedActions } from '@/lib/ads/execution/guidance';
 
 // Módulo Google Ads · datos de las pantallas de planificación y aprendizaje (paso 10 y paso final). Funciones internas (no
 // se exportan desde 'use server'): quien las llama ya comprobó el permiso. Sin llamadas a Google. La cuota de agencia
@@ -28,6 +29,7 @@ export type PlanItemView = {
   title: string;
   lines: string[];
   todo: string[];
+  operations?: ReturnType<typeof relatedActions>;
   exposure: number | null;
   currency: string | null;
   prediction: PlanPrediction | null;
@@ -85,6 +87,7 @@ export async function planView(tenantId: string, accountId: string): Promise<Pla
       title: r.title,
       lines: str(ev.lines),
       todo: str(ev.todo),
+      operations: r.status === 'mal' && r.kind === 'propuesta' ? relatedActions(ev.actionKey) : [],
       exposure: r.exposure === null ? null : Number(r.exposure),
       currency: r.currency,
       prediction: (r.prediction as PlanPrediction | null) ?? null,

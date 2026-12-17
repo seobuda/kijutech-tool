@@ -6,6 +6,9 @@ import { buildRehearsal } from '@/lib/ads/preview/build';
 import { exampleAccount } from '@/lib/ads/preview/example';
 import { loadRealRehearsal } from '@/lib/ads/preview/load';
 import type { RehearsalBundle } from '@/lib/ads/preview/contract';
+import { trainingCases } from '@/lib/ads/execution/sandbox';
+import { exerciseProgress, exerciseStep } from '@/lib/ads/preview/exercise-actions';
+import { Pilot65 } from './pilot65';
 import { ExecutionRehearsal } from './execution-rehearsal';
 
 /** Paquete «sin datos» cuando la cuenta no se puede leer: el flujo sigue con el ejemplo. */
@@ -32,5 +35,11 @@ export async function ExecutionSection({ tenantId, accountId }: { tenantId: stri
     console.error('[ads/preview] carga', e instanceof Error ? e.message : 'error');
     real = unavailableBundle(example, 'No se pudo leer la cuenta.');
   }
-  return <ExecutionFold accountId={accountId} real={real} example={example} />;
+  const saved = real.simulatedAccount ? await exerciseProgress(accountId).catch(()=>null) : null;
+  return <>
+    <ExecutionFold accountId={accountId} real={real} example={example} />
+    <Fold id="practica" block title="Practicar optimizaciones" summary="65 casos ficticios · sin conexión con Google Ads">
+      <Pilot65 key={accountId} rows={trainingCases()} saved={saved} save={saved ? exerciseStep.bind(null,accountId) : undefined} />
+    </Fold>
+  </>;
 }

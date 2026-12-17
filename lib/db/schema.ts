@@ -8613,3 +8613,19 @@ export const webOperations = pgTable(
   ]
 );
 export type WebOperation = typeof webOperations.$inferSelect;
+
+// Solo prácticas sobre cuentas simuladas. El registro de cambios de Google Ads va por separado.
+export const adsPilotExercises = pgTable('ads_pilot_exercises', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  accountId: uuid('account_id').notNull().references(() => adsAccounts.id, { onDelete: 'cascade' }),
+  userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  operation: integer('operation').notNull(),
+  revision: integer('revision').notNull(),
+  fingerprint: varchar('fingerprint',{length:64}).notNull(),
+  exercise: jsonb('exercise').$type<import('@/lib/ads/execution/training').Run>().notNull(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow()
+}, t=>[
+  unique('ads_pilot_exercises_revision').on(t.tenantId,t.accountId,t.userId,t.operation,t.revision),
+  check('ads_pilot_exercises_operation_check',sql`${t.operation} BETWEEN 1 AND 65`)
+]);

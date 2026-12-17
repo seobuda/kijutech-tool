@@ -1208,9 +1208,9 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
       'Planificación (vistas «margen» y «dinero», solo con «edit»), plegado «Ensayar un cambio»: para 14 técnicas (presupuesto, CPC, redes, tipo de zona, objetivo de CPA, zonas, dispositivo, horario, conversión principal, exclusión de datos) enseña antes y después, operaciones, riesgo, cómo volver atrás y la deriva desde la foto. Con la cuenta guardada o con un ejemplo ficticio. Por defecto todo sale en modo «manual» (pasos para hacerlo a mano). NO escribe en Google Ads: el transporte por defecto está bloqueado y el vivo no está autorizado (LIVE_TRANSPORT_AUTHORIZED = false).',
     status: 'in_progress',
     file: 'lib/ads/execution/engine.ts',
-    when: 'Al abrir Planificación (lee lo guardado) y al pulsar «Ensayar».',
+    when: 'Al abrir Planificación y al pulsar «Ensayar». El bloque Practicar optimizaciones ofrece 65 ejemplos ficticios. Guarda las revisiones por usuario solo en cuentas simuladas con cliente mediante exercise-actions.ts.',
     ai: 'Nada.',
     code: 'Foto desde lo guardado, por organización y cuenta (lib/ads/preview/load.ts), sin llamar a Google; al navegador, referencias opacas sin ids ni customerId. Motor puro (previewChange, prepareRevert, detectDrift); paso máximo por técnica (MAX_STEP_PCT) y tope de operaciones y campañas; límites del acuerdo (presupuesto máximo, CPL máximo). Una forma de operación solo podría salir «api» si figura verificada para v26 en la compatibilidad (por defecto, ninguna). Confirmación de un solo uso con clave de idempotencia (confirm.ts) y transporte inyectable (adapter.ts): simulado en pruebas; lib/ads/transport/ prepara validateOnly → mutate con lista blanca, pero createLiveRestTransport devuelve siempre «bloqueado». Las únicas escrituras reales siguen siendo las del paquete C (write-rules.ts). Sin verificar: nombres de campos v26.',
-    tables: ['ads_accounts', 'ads_campaigns', 'ads_budgets', 'ads_plan_items', 'ads_plan_reviews']
+    tables: ['ads_accounts', 'ads_campaigns', 'ads_budgets', 'ads_plan_items', 'ads_plan_reviews', 'ads_pilot_exercises']
   }
 ];

@@ -191,6 +191,16 @@ export function ItemDetail({ i, canEdit, className }: { i: PlanItemView; canEdit
               </ul>
             </div>
           )}
+          {canEdit && !!i.operations?.length && (
+            <details className="text-sm">
+              <summary className="cursor-pointer font-medium">Qué comprobar en Google Ads</summary>
+              {i.operations.map(op => <div key={op.id} className="mt-2 space-y-1">
+                <p className="font-medium">{op.title}</p>
+                <p>{op.guard}</p>
+                <p className="text-muted-foreground">{op.check}</p>
+              </div>)}
+            </details>
+          )}
           {i.prediction && (
             <div className="rounded-lg border border-dashed px-3 py-2 text-xs">
               <p className="font-medium">Predicción previa ({i.prediction.ventanaDias} días)</p>
