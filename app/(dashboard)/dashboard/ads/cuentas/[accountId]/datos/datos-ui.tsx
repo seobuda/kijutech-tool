@@ -9,6 +9,24 @@ import { ArrowDown, ArrowUp, Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { day as fmtDay, money, NONE, num, pct } from '@/lib/ads/format';
 import { lostShort, shareShort, sortByMetric, toCsv, type CsvValue } from '@/lib/ads/datos-csv';
+import {
+  HOUR_MATRIX_CSV_DECIMALS,
+  HOUR_MATRIX_CSV_HEADERS,
+  HOUR_MATRIX_METRIC_LABEL,
+  HOUR_MATRIX_METRICS,
+  HOURLY_CONV_PROVISIONAL,
+  hourCellValue,
+  hourMatrixCsvRows,
+  hourMatrixMax,
+  isConversionMetric,
+  isPartialCell,
+  WEEKDAY_SHORT,
+  type HourCellValue,
+  type HourMatrix,
+  type HourMatrixMetric,
+  type HourMatrixMode
+} from '@/lib/ads/hour-matrix';
+import { STICKY_COL, STICKY_HEAD, TABLE_BOX } from './table-styles';
 
 type MetricKey = 'cost' | 'impressions' | 'clicks' | 'ctr' | 'cpc' | 'conversions' | 'convRate' | 'cpl' | 'share' | 'budgetLost' | 'rankLost';
 type MetricValues = Partial<Record<MetricKey, number | null>>;
@@ -202,14 +220,14 @@ export function CampaignTable({ rows, currency, filename }: { rows: CampaignTabl
       <div className="flex justify-end">
         <CsvButton filename={filename} headers={['Campaña', 'Id', 'Tipo', 'Estado', 'Gasto', 'Impresiones', 'Clics', 'CTR', 'CPC', 'Conversiones', 'Tasa de conversión', 'CPL', 'Cuota de impresiones', 'Perdida por presupuesto', 'Perdida por ranking']} rows={csvRows} decimals={[0, 0, 0, 0, 2, 0, 0, 4, 2, 2, 4, 2, 4, 4, 4]} />
       </div>
-      <div className="overflow-x-auto rounded-lg border">
+      <div className={TABLE_BOX}>
         <table className="w-full text-sm">
-          <thead className="bg-muted/50 text-xs text-muted-foreground">
+          <thead className={STICKY_HEAD}>
             <tr>
               {COLS.map((c) => {
                 const active = sort.key === c.key;
                 return (
-                  <th key={c.key} scope="col" aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'} className={`px-3 py-2 font-medium ${c.num ? 'text-right' : 'text-left'}`}>
+                  <th key={c.key} scope="col" aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'} className={`px-3 py-2 font-medium ${c.num ? 'text-right' : 'sticky left-0 z-20 bg-muted text-left'}`}>
                     <button type="button" className="inline-flex items-center gap-1 hover:text-foreground" onClick={() => setSort((s) => ({ key: c.key, dir: s.key === c.key && s.dir === 'desc' ? 'asc' : c.key === 'name' && s.key !== 'name' ? 'asc' : 'desc' }))}>
                       {c.label}
                       {active && (sort.dir === 'asc' ? <ArrowUp className="size-3" aria-hidden /> : <ArrowDown className="size-3" aria-hidden />)}
@@ -222,7 +240,7 @@ export function CampaignTable({ rows, currency, filename }: { rows: CampaignTabl
           <tbody className="divide-y">
             {sorted.map((r) => (
               <tr key={r.nativeId}>
-                <th scope="row" className="px-3 py-1.5 text-left font-normal">
+                <th scope="row" className={`${STICKY_COL} min-w-40 px-3 py-1.5 text-left font-normal`}>
                   <Link href={r.href} className="underline-offset-2 hover:underline" title="Ver esta campaña por días">
                     {r.name}
                   </Link>
@@ -241,5 +259,130 @@ export function CampaignTable({ rows, currency, filename }: { rows: CampaignTabl
         </table>
       </div>
     </div>
+  );
+}
+
+// --- Matriz día de la semana × hora (ADS-17-DATOS) ---------------------------------------------------------------------
+
+function fmtHourValue(v: HourCellValue, metric: HourMatrixMetric, mode: HourMatrixMode, currency: string | null): string {
+  if (v.kind === 'sin_datos') return NONE;
+  if (v.kind === 'sin_dato_conversiones') return 'sin dato';
+  if (v.kind === 'sin_conversiones') return 'sin conv.';
+  if (metric === 'cost' || metric === 'cpl') return money(v.value, currency);
+  if (metric === 'conversions') return num(v.value, 1);
+  return num(v.value, mode === 'media' ? 1 : 0);
+}
+
+/**
+ * Matriz hora × día de la semana del periodo, con la cifra que se elija. Las horas van en filas y los días en columnas para
+ * que quepa en el móvil (8 columnas). «—»: no se vio ningún día (no es 0). «*»: solo se vieron algunos de sus días. Más
+ * intenso = cifra más alta; sin juicio de bueno o malo y sin recomendar excluir.
+ */
+export function HourMatrixGrid({ matrix, currency, filename }: { matrix: HourMatrix; currency: string | null; filename: string }) {
+  const [metric, setMetric] = useState<HourMatrixMetric>('cost');
+  const [mode, setMode] = useState<HourMatrixMode>('total');
+  const effMode: HourMatrixMode = metric === 'cpl' ? 'total' : mode;
+  const max = useMemo(() => hourMatrixMax(matrix, metric, effMode), [matrix, metric, effMode]);
+  const csvRows = useMemo(() => hourMatrixCsvRows(matrix), [matrix]);
+  const label = HOUR_MATRIX_METRIC_LABEL[metric];
+  return (
+    <figure className="min-w-0 space-y-2">
+      <figcaption className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-2">
+          {/* ADS-17-DATOS: en el móvil, el rótulo visible deja claro que los botones cambian la cifra de la matriz. */}
+          <div role="group" aria-label="Cifra de la matriz" className="flex flex-wrap items-center gap-1">
+            <span className="mr-1 text-xs text-muted-foreground" aria-hidden>
+              Ver
+            </span>
+            {HOUR_MATRIX_METRICS.map((k) => (
+              <Button key={k} type="button" size="sm" variant={k === metric ? 'default' : 'outline'} aria-pressed={k === metric} onClick={() => setMetric(k)}>
+                {HOUR_MATRIX_METRIC_LABEL[k]}
+              </Button>
+            ))}
+          </div>
+          {metric !== 'cpl' && (
+            <div role="group" aria-label="Total o media" className="flex gap-1">
+              <Button type="button" size="sm" variant={mode === 'total' ? 'default' : 'outline'} aria-pressed={mode === 'total'} onClick={() => setMode('total')}>
+                Total
+              </Button>
+              <Button type="button" size="sm" variant={mode === 'media' ? 'default' : 'outline'} aria-pressed={mode === 'media'} onClick={() => setMode('media')}>
+                Media por día
+              </Button>
+            </div>
+          )}
+        </div>
+        <CsvButton filename={filename} headers={HOUR_MATRIX_CSV_HEADERS} rows={csvRows} decimals={HOUR_MATRIX_CSV_DECIMALS} />
+      </figcaption>
+      {/* ADS-17-DATOS (auditoría de datos): antes de leer conversiones o CPL, siempre a la vista; resaltado al elegirlas. */}
+      <p role="note" className={`text-sm ${isConversionMetric(metric) ? 'text-warning-strong' : 'text-muted-foreground'}`}>
+        Conversiones y CPL: {HOURLY_CONV_PROVISIONAL}
+      </p>
+      <div className={TABLE_BOX}>
+        <table className="w-full text-xs">
+          <caption className="sr-only">
+            {label}
+            {isConversionMetric(metric) ? ' (provisional, intradía)' : ''} por hora y día de la semana{effMode === 'media' ? ', media por día con datos' : ''}
+          </caption>
+          <thead className={STICKY_HEAD}>
+            <tr>
+              <th scope="col" className="sticky left-0 z-20 bg-muted px-2 py-2 text-left font-medium">
+                Hora
+              </th>
+              {matrix.weekdayTotals.map((t) => (
+                <th key={t.weekday} scope="col" className="px-2 py-2 text-right font-medium">
+                  {WEEKDAY_SHORT[t.weekday]}
+                  <span className="block font-normal tabular-nums" aria-label={`${t.daysSeen} de ${t.daysTotal} días con datos`}>
+                    {t.daysSeen}/{t.daysTotal} d
+                  </span>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {matrix.cells.map((row, h) => (
+              <tr key={h} className="border-t">
+                <th scope="row" className={`${STICKY_COL} px-2 py-1 text-left font-normal tabular-nums`}>
+                  {String(h).padStart(2, '0')}:00
+                </th>
+                {row.map((c) => {
+                  const v = hourCellValue(c.sums, c.daysCovered, metric, effMode);
+                  const partial = isPartialCell(c);
+                  const share = v.kind === 'valor' && max > 0 ? v.value / max : 0;
+                  const text = fmtHourValue(v, metric, effMode, currency);
+                  const why = v.kind === 'sin_datos' ? 'sin datos' : v.kind === 'sin_dato_conversiones' ? `sin dato de conversiones, ${c.daysCovered} de ${c.daysTotal} días con datos` : `${text}${isConversionMetric(metric) ? ' provisional' : ''}, ${c.daysCovered} de ${c.daysTotal} días con datos`;
+                  return (
+                    <td
+                      key={c.weekday}
+                      className={`px-2 py-1 text-right tabular-nums whitespace-nowrap ${v.kind === 'valor' ? '' : 'text-muted-foreground'}`}
+                      style={share > 0 ? { backgroundColor: `color-mix(in oklab, var(--chart-2) ${Math.round(8 + share * 37)}%, transparent)` } : undefined}
+                      aria-label={`${WEEKDAY_SHORT[c.weekday]} ${String(h).padStart(2, '0')}:00, ${why}`}
+                    >
+                      {text}
+                      {partial ? '*' : ''}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+          <tfoot className="border-t-2 bg-muted/30 font-medium">
+            <tr>
+              <th scope="row" className={`${STICKY_COL} px-2 py-1.5 text-left`}>
+                Total
+              </th>
+              {matrix.weekdayTotals.map((t) => {
+                const v = hourCellValue(t.sums, t.daysSeen, metric, effMode);
+                return (
+                  <td key={t.weekday} className="px-2 py-1.5 text-right tabular-nums whitespace-nowrap">
+                    {fmtHourValue(v, metric, effMode, currency)}
+                  </td>
+                );
+              })}
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <p className="text-xs text-muted-foreground">{NONE} sin datos (no es 0) · «sin dato»: Google no dio las conversiones (no es 0) · * no se vieron todos sus días · color más intenso, cifra más alta</p>
+    </figure>
   );
 }

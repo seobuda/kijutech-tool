@@ -6,11 +6,15 @@ import { Badge, EmptyState, PageContainer, StatCard } from '@/components/ui/page
 import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { requirePagePermission } from '@/lib/auth/permissions';
 import { datosView, type DatosView } from '@/lib/ads/datos-views';
-import { changeActorLabel, DAY_STATUS_LABEL, datosHref, METRIC_LABEL, type DatosQuery, type DatosVista, type Delta, type DayRow, type MetricKey } from '@/lib/ads/datos';
+import type React from 'react';
+import { changeActorLabel, DAY_STATUS_LABEL, datosHref, HOURLY_KEEP_DAYS, METRIC_LABEL, type DatosQuery, type DatosVista, type Delta, type DayRow, type MetricKey } from '@/lib/ads/datos';
+import { HOURLY_CONV_CSV_SUFFIX, HOURLY_CONV_PROVISIONAL, hourMatrixEmptyReason, type HourMatrixEmpty } from '@/lib/ads/hour-matrix';
 import { lostShort, shareShort, type CsvValue } from '@/lib/ads/datos-csv';
 import { day as fmtDay, dayRange, money, NONE, num, pct } from '@/lib/ads/format';
 import { PeriodPicker } from '../../../_ui/period-picker';
-import { CampaignTable, CsvButton, DailyChart, type CampaignTableRow, type ChartDay } from './datos-ui';
+import { CampaignTable, CsvButton, DailyChart, HourMatrixGrid, type CampaignTableRow, type ChartDay } from './datos-ui';
+import { hourMatrixView, type HourMatrixView } from './hour-matrix-data';
+import { STICKY_COL, STICKY_HEAD, TABLE_BOX } from './table-styles';
 import { ViewTabs } from '../../../view-tabs';
 import { Explain } from '../../../explain';
 
@@ -22,10 +26,11 @@ export const dynamic = 'force-dynamic';
 // la URL (se puede enlazar, y los hallazgos enlazan aquí con sus fechas), y el CSV se arma en el navegador.
 
 const WEEKDAY = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+// ADS-17-DATOS: etiquetas cortas para que a 390 px «Por horas» se vea sin desplazar la fila de pestañas.
 const VISTAS: { key: DatosVista; label: string }[] = [
   { key: 'dias', label: 'Por días' },
   { key: 'campanas', label: 'Por campaña' },
-  { key: 'conversiones', label: 'Por acción de conversión' },
+  { key: 'conversiones', label: 'Por conversión' },
   { key: 'horas', label: 'Por horas' }
 ];
 const STATUS_TONE: Record<string, 'warning' | 'neutral' | 'info'> = { incompleto: 'warning', sin_confirmar: 'neutral', sin_datos: 'neutral', en_curso: 'info' };
@@ -85,7 +90,18 @@ export default async function AdsDatosPage({ params, searchParams }: { params: P
   const q = await searchParams;
   const v = await datosView(user.tenantId, accountId, q);
   if (!v) notFound();
-  const cur = v.currency;
+  // ADS-17-DATOS: la matriz del periodo solo se lee en «Por horas» (de ads_hourly_campaign, sin llamar a Google). Si falla,
+  // se dice en la sección y el resto de la pantalla sigue.
+  const hm: HourMatrixView | null | 'error' =
+    v.vista === 'horas'
+      ? await hourMatrixView(user.tenantId, v.accountId, { from: v.period.from, to: v.period.to, campaign: v.campaign }).catch((e) => {
+          console.error('[ads] datos · matriz por horas:', e instanceof Error ? e.message : e);
+          return 'error' as const;
+        })
+      : null;
+  // ADS-17-DATOS: un `?dia=` válido en la URL (los avisos enlazan así) pone el detalle de ese día arriba; sin él, la matriz
+  // del periodo va primero y el día queda plegado. Solo se arrastra `dia` en los enlaces si llegó explícito.
+  const diaExplicit = v.vista === 'horas' && typeof q.dia === 'string' && v.hourly?.day === q.dia;
   const p = v.period;
   // Selector de fechas (4 dic 2026): «este mes» y «mes pasado» viajan como `p`, igual que los «últimos N días».
   const custom = p.key === 'custom';
@@ -98,7 +114,7 @@ export default async function AdsDatosPage({ params, searchParams }: { params: P
       ...(over.from !== undefined ? { from: over.from, to: over.to } : {}),
       campaign: over.campaign !== undefined ? over.campaign : v.campaign,
       compare: over.compare ?? p.compare,
-      dia: over.dia !== undefined ? over.dia : v.vista === 'horas' ? (v.hourly?.day ?? null) : null
+      dia: over.dia !== undefined ? over.dia : diaExplicit ? (v.hourly?.day ?? null) : null
     });
   const slug = `${v.customerIdLabel.replace(/\D/g, '')}_${p.from}_${p.to}${v.campaign ? `_${v.campaign}` : ''}`;
 
@@ -130,7 +146,7 @@ export default async function AdsDatosPage({ params, searchParams }: { params: P
               <input type="hidden" name="p" value={p.key} />
             )}
             {!p.compare && <input type="hidden" name="comparar" value="0" />}
-            {v.vista === 'horas' && v.hourly && <input type="hidden" name="dia" value={v.hourly.day} />}
+            {diaExplicit && v.hourly && <input type="hidden" name="dia" value={v.hourly.day} />}
             <label className="grid gap-1">
               <span className="text-xs text-muted-foreground">Campaña</span>
               <select name="campana" defaultValue={v.campaign ?? ''} className="h-9 max-w-72 rounded-md border bg-background px-2">
@@ -155,7 +171,18 @@ export default async function AdsDatosPage({ params, searchParams }: { params: P
       {v.vista === 'dias' && <DaysView v={v} slug={slug} />}
       {v.vista === 'campanas' && <CampaignsView v={v} slug={slug} link={link} />}
       {v.vista === 'conversiones' && <ConversionsView v={v} slug={slug} />}
-      {v.vista === 'horas' && <HoursView v={v} slug={slug} link={link} />}
+      {v.vista === 'horas' &&
+        (diaExplicit ? (
+          <>
+            <HoursView v={v} slug={slug} link={link} />
+            <HourMatrixSection v={v} hm={hm} slug={slug} link={link} folded />
+          </>
+        ) : (
+          <>
+            <HourMatrixSection v={v} hm={hm} slug={slug} link={link} />
+            <HoursView v={v} slug={slug} link={link} folded />
+          </>
+        ))}
     </PageContainer>
   );
 }
@@ -241,11 +268,11 @@ function DaysView({ v, slug }: { v: DatosView; slug: string }) {
         summary={`Conversiones por día del clic (como Google Ads) y, aparte, por día de la conversión. La cuota y lo perdido por presupuesto y por ranking son de las campañas de Búsqueda, ponderados por las búsquedas en las que se podía salir. Los cambios cuentan todos: de la agencia, del cliente, de Google, de una herramienta y de autor desconocido.${!v.eventsKnown ? ' No se pudo leer el calendario: faltan las marcas de festivos.' : ''}${!v.changesKnown ? ' No se pudo leer el historial de cambios: faltan sus marcas (no quiere decir que no los hubiera).' : ''}`}
         actions={<CsvButton filename={`datos_dias_${slug}.csv`} headers={csvHeaders} rows={csvRows} decimals={csvDecimals} />}
       >
-        <div className="overflow-x-auto rounded-lg border">
+        <div className={TABLE_BOX}>
           <table className="w-full text-sm">
-            <thead className="bg-muted/50 text-xs text-muted-foreground">
+            <thead className={STICKY_HEAD}>
               <tr>
-                <th scope="col" className="px-3 py-2 text-left font-medium">
+                <th scope="col" className="sticky left-0 z-20 bg-muted px-3 py-2 text-left font-medium">
                   Día
                 </th>
                 {DAY_COLS.map((k) => (
@@ -264,7 +291,7 @@ function DaysView({ v, slug }: { v: DatosView; slug: string }) {
             <tbody className="divide-y">
               {[...v.days].reverse().map((d) => (
                 <tr key={d.day} className={d.m ? undefined : 'text-muted-foreground'}>
-                  <th scope="row" className="px-3 py-1.5 text-left font-normal whitespace-nowrap">
+                  <th scope="row" className={`${STICKY_COL} px-3 py-1.5 text-left font-normal whitespace-nowrap`}>
                     {WEEKDAY[d.weekday]} {fmtDay(d.day)}
                   </th>
                   {DAY_COLS.map((k) => (
@@ -371,11 +398,11 @@ function ConversionsView({ v, slug }: { v: DatosView; slug: string }) {
       </Section>
       {pv.columns.length > 0 && (
         <Section title="Por día y acción" description="«*»: días que esa acción aún puede recibir (importadas o subidas): un 0 ahí puede no ser definitivo." actions={<CsvButton filename={`datos_conversiones_${slug}.csv`} headers={headers} rows={csvRows} />}>
-          <div className="overflow-x-auto rounded-lg border">
+          <div className={TABLE_BOX}>
             <table className="w-full text-sm">
-              <thead className="bg-muted/50 text-xs text-muted-foreground">
+              <thead className={STICKY_HEAD}>
                 <tr>
-                  <th scope="col" className="px-3 py-2 text-left font-medium">
+                  <th scope="col" className="sticky left-0 z-20 bg-muted px-3 py-2 text-left font-medium">
                     Día
                   </th>
                   {pv.columns.map((c) => (
@@ -389,7 +416,7 @@ function ConversionsView({ v, slug }: { v: DatosView; slug: string }) {
               <tbody className="divide-y">
                 {[...pv.rows].reverse().map((r) => (
                   <tr key={r.day}>
-                    <th scope="row" className="px-3 py-1.5 text-left font-normal whitespace-nowrap">
+                    <th scope="row" className={`${STICKY_COL} px-3 py-1.5 text-left font-normal whitespace-nowrap`}>
                       {fmtDay(r.day)} {r.status !== 'completo' && <Badge tone={STATUS_TONE[r.status] ?? 'neutral'}>{DAY_STATUS_LABEL[r.status]}</Badge>}
                     </th>
                     {r.cells.map((c, i) => (
@@ -421,17 +448,129 @@ function ConversionsView({ v, slug }: { v: DatosView; slug: string }) {
   );
 }
 
+// --- Por horas: matriz del periodo (ADS-17-DATOS) ----------------------------------------------------------------------------
+
+/**
+ * Sección normal o plegada (ADS-17-DATOS). Plegada, el título y la línea corta van en el `summary` y el contenido se abre
+ * con un clic; la ayuda del «(?)» se omite y las acciones (CSV) pasan dentro, para no anidar tarjetas.
+ */
+function Panel({ fold, title, description, summary, actions, children }: { fold?: boolean; title: string; description?: string; summary?: string; actions?: React.ReactNode; children: React.ReactNode }) {
+  if (!fold)
+    return (
+      <Section title={title} description={description} summary={summary} actions={actions}>
+        {children}
+      </Section>
+    );
+  return (
+    <details className="rounded-xl border bg-card shadow-xs">
+      <summary className="flex cursor-pointer flex-wrap items-baseline gap-x-2 gap-y-0.5 px-5 py-3 text-sm">
+        <span className="font-semibold">{title}</span>
+        {summary && <span className="text-muted-foreground">{summary}</span>}
+      </summary>
+      <div className="space-y-3 border-t p-5">
+        {actions && <div className="flex flex-wrap justify-end gap-2">{actions}</div>}
+        {children}
+      </div>
+    </details>
+  );
+}
+
+const diasN = (n: number) => `${n} día${n === 1 ? '' : 's'}`;
+
+/** Título y texto del estado vacío de la matriz, sin fechas ISO: los días van con el formato corto de la pantalla. */
+function emptyText(e: HourMatrixEmpty): { title: string; description: string; today?: boolean } {
+  switch (e.kind) {
+    case 'sin_historico':
+      return { title: 'Aún sin datos por horas', description: 'Esta cuenta todavía no tiene descargas por horas.' };
+    case 'historico_reciente':
+      return e.startsToday
+        ? { title: 'Histórico por horas recién iniciado', description: 'Empezó hoy: el periodo es anterior. Mira hoy o vuelve mañana.', today: true }
+        : { title: 'Histórico por horas recién iniciado', description: `Empezó el ${fmtDay(e.firstDay)}: el periodo es anterior. Elige uno desde ese día.` };
+    case 'fuera_de_lo_guardado':
+      return { title: 'Periodo fuera de lo guardado', description: `Por horas solo se guardan los últimos ${e.keepDays} días. Elige un periodo más reciente.` };
+    case 'futuro':
+      return { title: 'Periodo aún por llegar', description: 'Ningún día del periodo ha empezado todavía.' };
+    default:
+      return { title: 'Sin datos por horas en este periodo', description: 'Ningún día del periodo se descargó por horas (no es un cero).' };
+  }
+}
+
+function HourMatrixSection({ v, hm, slug, link, folded }: { v: DatosView; hm: HourMatrixView | null | 'error'; slug: string; link: (o: { dia?: string | null }) => string; folded?: boolean }) {
+  const title = 'Semana × hora';
+  const scope = v.campaignName ? `campaña «${v.campaignName}»` : 'todas las campañas';
+  if (hm === 'error' || hm === null) {
+    return (
+      <Panel fold={folded} title={title}>
+        <EmptyState icon={TriangleAlert} title="No se pudo leer la matriz" description="El resto de la pantalla sí está bien. Vuelve a cargar en un rato." />
+      </Panel>
+    );
+  }
+  const m = hm.matrix;
+  const empty = hourMatrixEmptyReason(m, hm.firstHourlyDay, v.today, HOURLY_KEEP_DAYS);
+  if (!m.from || !m.to || empty) {
+    const t = emptyText(empty ?? { kind: 'sin_dias_vistos' });
+    return (
+      <Panel fold={folded} title={title} summary={`${dayRange(v.period.from, v.period.to)} · ${scope}`}>
+        <EmptyState
+          icon={Clock}
+          title={t.title}
+          description={t.description}
+          action={
+            t.today ? (
+              <Button asChild size="sm" variant="outline">
+                <Link href={link({ dia: v.today })}>Ver hoy hora a hora</Link>
+              </Button>
+            ) : undefined
+          }
+        />
+      </Panel>
+    );
+  }
+  const notes = [
+    `${m.daysSeen} de ${diasN(m.days)} con datos`,
+    m.daysPartial ? `${m.daysPartial} a medias` : null,
+    m.daysBeforeHistory ? `${diasN(m.daysBeforeHistory)} antes de empezar el histórico por horas` : null,
+    m.daysOld ? `${diasN(m.daysOld)} fuera (solo se guardan ${HOURLY_KEEP_DAYS})` : null,
+    m.includesToday ? 'hoy, en curso' : null,
+    m.total?.convMissing ? `${m.total.convMissing} fila${m.total.convMissing === 1 ? '' : 's'} sin dato de conversiones` : null
+  ].filter(Boolean);
+  return (
+    <Panel fold={folded} title={title} summary={`${dayRange(m.from, m.to)} · ${scope}`} description="Horas en filas y días de la semana en columnas. «Cómo se cuenta», al pie.">
+      <div className="space-y-3">
+        <p role="status" className={`text-sm ${m.daysSeen < m.days || m.daysPartial || m.total?.convMissing ? 'text-warning-strong' : 'text-muted-foreground'}`}>
+          {notes.join(' · ')}.
+        </p>
+        <HourMatrixGrid matrix={m} currency={v.currency} filename={`datos_horas_matriz_${slug}.csv`} />
+        <p className="text-sm text-muted-foreground">Describe lo que pasó; no es una recomendación de excluir horas. Con pocos días por celda, una diferencia puede ser azar.</p>
+        <details className="text-sm">
+          <summary className="cursor-pointer text-muted-foreground underline-offset-2 hover:underline">Cómo se cuenta</summary>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">
+            <li>Sale de la descarga por horas que ya se guarda; no se pide nada nuevo a Google.</li>
+            <li>Un día cuenta hasta la última hora que vio la descarga, con unas 2 horas de retraso. Las horas siguientes quedan sin datos.</li>
+            <li>Una hora vista sin filas es 0: Google no devuelve horas sin impresiones.</li>
+            <li>Las conversiones van a la hora del clic. Son lo que vio el latido ese día: las tardías no se añaden después.</li>
+            <li>«sin dato»: Google no dio las conversiones de alguna fila. No se cuenta como 0 ni se calcula el CPL.</li>
+            <li>Horas de la cuenta ({hm.timeZone}).</li>
+          </ul>
+        </details>
+      </div>
+    </Panel>
+  );
+}
+
 // --- Por horas -------------------------------------------------------------------------------------------------------------
 
-function HoursView({ v, slug, link }: { v: DatosView; slug: string; link: (o: { vista?: DatosVista; dia?: string | null }) => string }) {
+function HoursView({ v, slug, link, folded }: { v: DatosView; slug: string; link: (o: { vista?: DatosVista; dia?: string | null }) => string; folded?: boolean }) {
   const h = v.hourly!;
   const st = h.state;
   const cur = v.currency;
   return (
-    <Section
-      title={`Por horas · ${fmtDay(h.day, { year: true })}`}
-      description="Solo se guardan los últimos 60 días, y solo desde que se sigue la cuenta: se descargan cada hora del día en curso (de 7 a 23) con unas 2 horas de retraso."
-      actions={st.ok ? <CsvButton filename={`datos_horas_${slug.split('_')[0]}_${h.day}${v.campaign ? `_${v.campaign}` : ''}.csv`} headers={['Hora', 'Impresiones', 'Clics', 'CTR', 'Gasto', 'CPC', 'Conversiones']} rows={st.rows.map((r) => [`${String(r.hour).padStart(2, '0')}:00`, r.m?.impressions, r.m?.clicks, r.m?.ctr, r.m?.cost, r.m?.cpc, r.m?.conversions])} decimals={[0, 0, 0, 4, 2, 2, 2]} /> : undefined}
+    <Panel
+      fold={folded}
+      title={folded ? 'Un día hora a hora' : `Un día hora a hora · ${fmtDay(h.day, { year: true })}`}
+      summary={folded ? fmtDay(h.day, { year: true }) : undefined}
+      description={`Solo se guardan los últimos ${HOURLY_KEEP_DAYS} días, y solo desde que se sigue la cuenta: se descargan cada hora del día en curso (de 7 a 23) con unas 2 horas de retraso.`}
+      actions={st.ok ? <CsvButton filename={`datos_horas_${slug.split('_')[0]}_${h.day}${v.campaign ? `_${v.campaign}` : ''}.csv`} headers={['Hora', 'Impresiones', 'Clics', 'CTR', 'Gasto', 'CPC', `Conversiones${HOURLY_CONV_CSV_SUFFIX}`]}rows={st.rows.map((r) => [`${String(r.hour).padStart(2, '0')}:00`, r.m?.impressions, r.m?.clicks, r.m?.ctr, r.m?.cost, r.m?.cpc, r.m?.conversions])} decimals={[0, 0, 0, 4, 2, 2, 2]} /> : undefined}
     >
       <div className="space-y-3">
         <form method="get" className="flex flex-wrap items-end gap-3 text-sm">
@@ -461,10 +600,14 @@ function HoursView({ v, slug, link }: { v: DatosView; slug: string; link: (o: { 
           <EmptyState icon={Clock} title="Sin datos por horas de ese día" description={st.reason} />
         ) : (
           <>
+            {/* ADS-17-DATOS (auditoría de datos): antes de la tabla, que se lea antes que las conversiones. */}
+            <p role="note" className="text-sm text-warning-strong">
+              Conversiones: {HOURLY_CONV_PROVISIONAL}
+            </p>
             {st.partial && <p className="text-sm text-muted-foreground">Datos hasta las {String(st.lastHour).padStart(2, '0')}:59. Las horas siguientes no se descargaron (—): no son ceros. Una hora anterior sin filas es un 0 (no hubo impresiones).</p>}
-            <div className="overflow-x-auto rounded-lg border">
+            <div className={TABLE_BOX}>
               <table className="w-full text-sm">
-                <thead className="bg-muted/50 text-xs text-muted-foreground">
+                <thead className={STICKY_HEAD}>
                   <tr>
                     {['Hora', 'Impresiones', 'Clics', 'CTR', 'Gasto', 'CPC', 'Conversiones'].map((c, i) => (
                       <th key={c} scope="col" className={`px-3 py-2 font-medium ${i ? 'text-right' : 'text-left'}`}>
@@ -509,6 +652,6 @@ function HoursView({ v, slug, link }: { v: DatosView; slug: string; link: (o: { 
           </>
         )}
       </div>
-    </Section>
+    </Panel>
   );
 }

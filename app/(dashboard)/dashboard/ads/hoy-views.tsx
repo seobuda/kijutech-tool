@@ -1,16 +1,19 @@
 // Google Ads · Hoy · las cuatro vistas (piloto PA-PRES-01, 1 dic 2026; lib/ads/vistas.ts):
-//  - «Por hacer» (por defecto): Urgente · Vencido · Por decidir · Tareas por aprobar · Lotes (≤ 5 bloques).
+//  - «Por hacer» (por defecto): Urgente · Vencido · Por decidir · Tareas por aprobar · Lotes (≤ 5 bloques). Desde
+//    ADS-17-HOY, «tareas» lleva también lo del piloto de Ads y «lotes» lo aprobado sin aplicar (sin bloques nuevos).
 //  - «En espera»: Esperando a terceros · En seguimiento.
 //  - «Actividad»: Últimos cambios · Diagnóstico de caídas.
 //  - «Técnico» (solo administración): cifras de la descarga · Descargas caídas.
 // Presentación pura: reciben los datos y los permisos por propiedades; sin `await` ni guard (los hace la página).
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { Activity, CircleDashed, Gauge, Inbox, ListFilter, Stethoscope } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge, EmptyState, StatCard } from '@/components/ui/page';
 import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import type { FindingView, TodayView } from '@/lib/ads/views';
 import type { TaskProposalView } from '@/lib/ads/avisos-views';
+import type { LotApply } from '@/lib/ads/pilot-inbox';
 import { changeLabel, HEALTH_LABEL as HEALTH_WORD, SHADOW } from '@/lib/ads/glossary';
 import { when } from '@/lib/ads/format';
 import { hoyHref } from '@/lib/ads/vistas';
@@ -70,9 +73,20 @@ export type HacerData = {
   total: number;
   waiting: number;
   ctx: CardCtx;
+  /**
+   * ADS-17-HOY: lo del piloto de Ads (tarjetas y pendiente de verificar, o la línea para asignar piloto). Va dentro de la
+   * banda «tareas», no en un bloque más. La página decide quién lo ve.
+   */
+  pilot?: ReactNode;
+  /** ADS-17-HOY: lotes con negativas aprobadas sin aplicar, por cuenta (en las filas de lote) y los que no tienen fila. */
+  lotApply?: { byAccount: Map<string, LotApply>; extra: LotApply[] };
+  /** ADS-17-HOY: la lectura de lotes por aplicar falló; el aviso (con «Reintentar») va en la banda «lotes». */
+  lotsNotice?: ReactNode;
+  /** Alguna lectura falló: con total 0 no se pinta «Nada que decidir hoy» (sería un falso cero). */
+  incomplete?: boolean;
 };
 
-export function HacerView({ view, decideTotal, proposals, canApprove, mine, total, waiting, ctx }: HacerData) {
+export function HacerView({ view, decideTotal, proposals, canApprove, mine, total, waiting, ctx, pilot, lotApply, lotsNotice, incomplete }: HacerData) {
   const urgentCard = cardOf(ctx, URGENTE_COMPACTO, false, true);
   const overdueCard = cardOf(ctx, URGENTE_COMPACTO, false, view.urgent.length === 0);
   const decisionCard = cardOf(ctx, DECIDIR_COMPACTO);
@@ -86,9 +100,15 @@ export function HacerView({ view, decideTotal, proposals, canApprove, mine, tota
     </Link>
   );
   const shownDecide = view.decide.decisions.length + view.decide.fyi.length;
+  const applyExtra = lotApply?.extra ?? [];
+  const lotCount = view.lots.length + applyExtra.length;
   if (total === 0) {
     return (
-      <EmptyState
+      <>
+      {/* Sin nada que hacer, la línea para asignar piloto (solo administración) sigue a la vista. */}
+      {pilot && <Block id="tareas">{pilot}</Block>}
+      {lotsNotice && <Block id="lotes">{lotsNotice}</Block>}
+      {!incomplete && <EmptyState
         icon={Inbox}
         title="Nada que decidir hoy"
         description={view.evaluatedAt ? 'Sin hallazgos en las cuentas comprobadas.' : 'Aún sin evaluar: se hace sola tras cada descarga.'}
@@ -103,7 +123,8 @@ export function HacerView({ view, decideTotal, proposals, canApprove, mine, tota
             </Button>
           )
         }
-      />
+      />}
+      </>
     );
   }
   return (
@@ -155,28 +176,50 @@ export function HacerView({ view, decideTotal, proposals, canApprove, mine, tota
         </Block>
       )}
 
-      {proposals.length > 0 && !mine && (
+      {((proposals.length > 0 && !mine) || pilot) && (
         <Block id="tareas">
-          <TaskProposals proposals={proposals} canApprove={canApprove} />
+          <div className="space-y-3">
+            {pilot}
+            {proposals.length > 0 && !mine && <TaskProposals proposals={proposals} canApprove={canApprove} />}
+          </div>
         </Block>
       )}
 
-      {view.lots.length > 0 && (
+      {lotsNotice && lotCount === 0 && <Block id="lotes">{lotsNotice}</Block>}
+      {lotCount > 0 && (
         <Block id="lotes">
-          <Section title={`Lotes de términos (${view.lots.length})`} actions={<What>Búsquedas que conviene excluir, una lista por cuenta (semanal en nivel A y B, quincenal en C). Se cierra sola cuando todo está decidido y lo aprobado aparece en Google Ads.</What>}>
+          {lotsNotice && <div className="mb-3">{lotsNotice}</div>}
+          <Section title={`Lotes de términos (${lotCount})`} actions={<What>Búsquedas que conviene excluir, una lista por cuenta (semanal en nivel A y B, quincenal en C). Se cierra sola cuando todo está decidido y lo aprobado aparece en Google Ads.</What>}>
             <ul className="-m-5 divide-y text-sm">
-              {view.lots.map((f) => (
-                <li key={f.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5">
-                  <span>
+              {view.lots.map((f) => {
+                const ap = f.accountId ? lotApply?.byAccount.get(f.accountId) : undefined;
+                return (
+                  <li key={f.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5">
+                    <span className="min-w-0 flex-1">
+                      <ListFilter className="mr-1 inline size-3.5 text-muted-foreground" aria-hidden />
+                      {f.title}
+                      {ap && <LotStage approved={ap.approved} pending={ap.pending} />}
+                      {f.lines.length > 0 && <span className="block truncate text-xs text-muted-foreground">{f.lines.slice(0, 4).join(' · ')}</span>}
+                    </span>
+                    {f.accountId && (
+                      <span className="flex flex-wrap gap-2">
+                        {ap && <ApplyButton accountId={f.accountId} n={ap.approved} canEdit={ctx.canEdit} />}
+                        <Button asChild size="sm" variant="outline">
+                          <Link href={`/dashboard/ads/cuentas/${f.accountId}/terminos`}>Abrir el lote</Link>
+                        </Button>
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+              {applyExtra.map((a) => (
+                <li key={a.batchId} className="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5" data-testid="lote-por-aplicar">
+                  <span className="min-w-0 flex-1">
                     <ListFilter className="mr-1 inline size-3.5 text-muted-foreground" aria-hidden />
-                    {f.title}
-                    {f.lines.length > 0 && <span className="block text-xs text-muted-foreground">{f.lines.slice(0, 4).join(' · ')}</span>}
+                    {a.accountName ?? 'Cuenta sin nombre'}: aprobadas sin aplicar
+                    <LotStage approved={a.approved} pending={a.pending} />
                   </span>
-                  {f.accountId && (
-                    <Button asChild size="sm" variant="outline">
-                      <Link href={`/dashboard/ads/cuentas/${f.accountId}/terminos`}>Abrir el lote</Link>
-                    </Button>
-                  )}
+                  <ApplyButton accountId={a.accountId} n={a.approved} canEdit={ctx.canEdit} />
                 </li>
               ))}
             </ul>
@@ -184,6 +227,29 @@ export function HacerView({ view, decideTotal, proposals, canApprove, mine, tota
         </Block>
       )}
     </>
+  );
+}
+
+/** ADS-17-HOY: en qué paso está el lote. «Por aprobar» se decide en el lote; «por aplicar» ya está aprobado. */
+function LotStage({ approved, pending }: { approved: number; pending: number }) {
+  return (
+    <span className="ml-2 inline-flex flex-wrap gap-1 align-middle">
+      {pending > 0 && <Badge tone="neutral">{pending} por aprobar</Badge>}
+      <Badge tone="warning">{approved} por aplicar</Badge>
+    </span>
+  );
+}
+
+/**
+ * Lleva al bloque «Aplicar» de Términos de esa cuenta (allí se prepara y confirma, o se pegan a mano). ADS-17-HOY: el
+ * rótulo es «Revisar N por aplicar» para todos. Desde aquí no se aplica nada. Términos decide si hay escritura, modo
+ * manual o permiso.
+ */
+function ApplyButton({ accountId, n, canEdit }: { accountId: string; n: number; canEdit: boolean }) {
+  return (
+    <Button asChild size="sm" variant={canEdit ? 'default' : 'outline'}>
+      <Link href={`/dashboard/ads/cuentas/${accountId}/terminos#aplicar`}>{`Revisar ${n} por aplicar`}</Link>
+    </Button>
   );
 }
 

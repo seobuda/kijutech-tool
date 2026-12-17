@@ -7,7 +7,8 @@ import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { hoyScreenData } from '@/lib/ads/views';
 import { healthSummary } from '@/lib/ads/cartera-rules';
 import { shadowBadge } from '@/lib/ads/diagnosis-views';
-import { HACER_BANDS, hoyTabCounts, technicalAccountCount, TODAY_BAND_LABEL, todayCounts, todayHeadline, type TodayBand } from '@/lib/ads/hoy-cartera';
+import { HACER_BANDS, hoyTabCounts, mineLots, routedTo, technicalAccountCount, TODAY_BAND_LABEL, todayCounts, todayHeadline, type TodayBand } from '@/lib/ads/hoy-cartera';
+import { routingContext } from '@/lib/ads/avisos';
 import { respondedToday } from '@/lib/ads/findings-store';
 import { money } from '@/lib/ads/format';
 import type { FindingView } from '@/lib/ads/views';
@@ -19,6 +20,10 @@ import { MovedNotice } from './moved-notice';
 import { ActividadView, EsperaView, HacerView, TecnicoView, type CardCtx } from './hoy-views';
 import { HoyFranja } from './hoy-franja';
 import { BandejaAvance, type BandejaItem } from './bandeja-index';
+import { FlashScope } from '@/components/ui/flash';
+import { approvedUnappliedLots, mergeLotApply, parsePilotPage, pilotHref, pilotLabel, withPilotBands, type LotApply } from '@/lib/ads/pilot-inbox';
+import { loadPilot, type PilotResult } from './_piloto/pilot-data';
+import { LoadError, PilotInbox } from './_piloto/pilot-inbox';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,7 +34,7 @@ export const dynamic = 'force-dynamic';
 // defecto: Urgente → Vencido → Por decidir → Tareas → Lotes), «En espera», «Actividad» y «Técnico» (solo administración).
 // «Solo lo mío» (`mio=1`) viaja con todas las pestañas. Hoy no lleva selector de fechas: es una bandeja, no un periodo.
 // Sin llamadas a Google.
-export default async function AdsHomePage({ searchParams }: { searchParams?: Promise<{ mio?: string; vista?: string; detalle?: string }> }) {
+export default async function AdsHomePage({ searchParams }: { searchParams?: Promise<{ mio?: string; vista?: string; detalle?: string; pa?: string; pv?: string }> }) {
   const user = await requirePagePermission('view');
   const sp = (await searchParams) ?? {};
   // Franja de hoy (4 dic 2026): la salud de la cartera y las cifras de los últimos 7 días cerrados (la misma consulta
@@ -51,22 +56,97 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
   // decir lo mismo en las cuatro (CA2). Decisión del ejecutor, a reevaluar por Fable (el diseño las pedía solo en «Por hacer»).
   // Paso 6: diagnóstico de caídas en sombra (lo que habría avisado y lo que te falta puntuar). Desde el 10 dic va en
   // paralelo con las tareas (antes, detrás).
-  const [proposals, canApprove, diag] = await Promise.all([
+  const [allProposals, canApprove, diag] = await Promise.all([
     tasksTodayView(user.tenantId),
     canEdit ? canApproveAdsTasks(user) : Promise.resolve(false),
     shadowBadge(user.tenantId, user.id).catch(() => null)
   ]);
   // --- fin Avisos y tareas
   const { coverage, accounts, changes } = view;
+  const ready = coverage.configured && coverage.syncEnabled && accounts.length > 0;
+  // ADS-17-HOY: lo del piloto de Ads (tarjetas y pendiente de verificar de Mi cabina, solo de Ads y solo para quien lo
+  // decide) y los lotes con negativas aprobadas sin aplicar. Cada lectura aislada: si falla, se registra (sin detalle al
+  // navegador) y Hoy lo dice con «Reintentar», nunca como un cero (revisión del 17 dic). Las tarjetas se paginan (`pa`,
+  // `pv`): los recuentos son del total y ninguna acción queda fuera de alcance.
+  const pa = parsePilotPage(sp.pa);
+  const pv = parsePilotPage(sp.pv);
+  const hidden: PilotResult = { kind: 'hidden' };
+  type LotsResult = { ok: true; rows: LotApply[] } | { ok: false };
+  const noLots: LotsResult = { ok: true, rows: [] };
+  const [pilotRes, lotsRes] = await Promise.all([
+    ready
+      ? loadPilot(user, { isAdmin, canEdit, mine: Boolean(mine), proposalsActionable: canApprove, pa, pv }).catch((e): PilotResult => {
+          console.error('[ads] Hoy: piloto', e instanceof Error ? e.message : e);
+          return canEdit ? { kind: 'error' } : hidden;
+        })
+      : Promise.resolve(hidden),
+    // ADS-17-MIO: también con «Solo lo mío» (si puede editar); abajo se filtra a sus cuentas.
+    ready && (!mine || canEdit)
+      ? approvedUnappliedLots(user.tenantId).then(
+          (rows): LotsResult => ({ ok: true, rows }),
+          (e): LotsResult => {
+            console.error('[ads] Hoy: lotes por aplicar', e instanceof Error ? e.message : e);
+            return { ok: false };
+          }
+        )
+      : Promise.resolve(noLots)
+  ]);
+  const pilot = pilotRes.kind === 'ok' ? pilotRes.data : null;
+  const pilotError = pilotRes.kind === 'error';
+  // ADS-17-MIO: con «Solo lo mío», loadPilot solo devuelve datos (sin «sin piloto») a quien pilota Ads.
+  const isPilotMine = Boolean(mine) && pilot !== null && !pilot.unassigned;
+  let lotRows: LotApply[] = lotsRes.ok ? lotsRes.rows : [];
+  let lotsFailed = !lotsRes.ok;
+  if (mine && lotRows.length) {
+    let mineAccounts = new Set<string>();
+    if (!isPilotMine && canEdit && mine.target) {
+      try {
+        const rctx = await routingContext(user.tenantId);
+        const clientOf = new Map(full.accounts.map((a) => [a.id, a.clientId]));
+        const hits = await Promise.all(lotRows.map(async (r) => (routedTo(await rctx.resolve({ kind: 'lote_terminos', clientId: clientOf.get(r.accountId) ?? null }), mine.target) ? r.accountId : null)));
+        mineAccounts = new Set(hits.filter((x): x is string => x !== null));
+      } catch (e) {
+        console.error('[ads] Hoy: reparto de lotes por aplicar', e instanceof Error ? e.message : e);
+        lotsFailed = true;
+      }
+    }
+    lotRows = lotsFailed ? [] : mineLots(lotRows, { canEdit, isPilot: isPilotMine, mineAccounts });
+  }
+  const lotsError = lotsFailed;
+  const incomplete = pilotError || lotsError;
+  // Sin duplicar: las propuestas que el piloto decide como tarjeta salen solo en su tarjeta (todas las páginas son
+  // alcanzables, así que se quitan todas).
+  const proposals = pilot?.moved.size ? allProposals.filter((p) => !pilot.moved.has(p.id)) : allProposals;
+  const lotApply = mergeLotApply(lotRows, view.lots.map((f) => f.accountId));
+  const pilotTotal = pilot?.counts.total ?? 0;
+  const extraLots = lotApply?.extra.length ?? 0;
   // B1 (Fable, tanda 4): con «Solo lo mío» las tareas por aprobar (que son de todos) no cuentan ni se pintan.
   const counts = todayCounts(view, mine ? 0 : proposals.length);
-  const headline = todayHeadline(counts, { checked: coverage.checked, total: coverage.total, evaluated: Boolean(view.evaluatedAt), mine: Boolean(mine), blindRules: view.unchecked.accounts, canApprove });
+  // Un solo recuento para titular, pestaña, franja y «Ir a»: lo del piloto y los lotes por aplicar son pendiente (nunca
+  // «nada pendiente» en verde) y una lectura fallida no da verde.
+  const headline = todayHeadline(counts, {
+    checked: coverage.checked,
+    total: coverage.total,
+    evaluated: Boolean(view.evaluatedAt),
+    mine: Boolean(mine),
+    blindRules: view.unchecked.accounts,
+    canApprove,
+    extraPending: pilotTotal + extraLots,
+    incomplete
+  });
   const technicalAccounts = technicalAccountCount(view.technical);
-  const tabCounts = hoyTabCounts(counts, { mine: Boolean(mine), technical: technicalAccounts });
+  const baseTabs = hoyTabCounts(counts, { mine: Boolean(mine), technical: technicalAccounts });
+  // «Por hacer» cuenta también lo del piloto y los lotes que solo esperan aplicarse (lo mismo que pinta la vista).
+  const tabCounts = { ...baseTabs, hacer: baseTabs.hacer + pilotTotal + extraLots };
   const ctx: CardCtx = { canEdit, proposed: mine ? [] : proposals.map((p) => p.findingId), mio, detalle };
-  const ready = coverage.configured && coverage.syncEnabled && accounts.length > 0;
-  // «Ir a» (I1): solo en «Por hacer» y con dos bandas o más de esa vista.
-  const jump = headline.bands.filter((b) => (HACER_BANDS as readonly string[]).includes(b.band));
+  // «Ir a» (I1): solo en «Por hacer» y con dos bandas o más de esa vista. El piloto va en la banda «tareas».
+  const jump = withPilotBands(
+    headline.bands.filter((b) => (HACER_BANDS as readonly string[]).includes(b.band)),
+    pilot?.counts ?? null,
+    extraLots,
+    { pilot: pilotError, lots: lotsError }
+  );
+  const retryHref = pilotHref({ mio, detalle, pa, pv });
   // «Pendiente aparte»: lo que no es de esta vista pero no puede quedar escondido (M4: el diagnóstico sale también con
   // caídas ya puntuadas, durante la sombra).
   const showDiag = Boolean(diag && (diag.pending > 0 || diag.wouldAlert > 0));
@@ -94,16 +174,28 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
         ...view.urgent.map(row('urgente')),
         ...view.overdue.map(row('vencido')),
         ...[...view.decide.decisions, ...view.decide.fyi, ...view.decide.below].map(row('por_decidir')),
+        ...(pilotTotal ? [{ id: 'piloto', title: `Piloto: ${pilotLabel(pilot!.counts)}`, meta: '', severity: 'media', band: 'tareas', bandLabel: TODAY_BAND_LABEL.tareas, anchor: 'tareas' }] : []),
         ...(proposals.length && !mine ? [{ id: 'tareas', title: `${proposals.length} tarea${proposals.length === 1 ? '' : 's'} por aprobar`, meta: '', severity: 'media', band: 'tareas', bandLabel: TODAY_BAND_LABEL.tareas, anchor: 'tareas' }] : []),
-        ...(view.lots.length ? [{ id: 'lotes', title: `${view.lots.length} lote${view.lots.length === 1 ? '' : 's'} de términos`, meta: view.lots.map((f) => f.accountName).filter(Boolean).slice(0, 3).join(' · '), severity: 'baja', band: 'lotes', bandLabel: TODAY_BAND_LABEL.lotes, anchor: 'lotes' }] : [])
+        ...(view.lots.length + extraLots
+          ? [{ id: 'lotes', title: `${view.lots.length + extraLots} lote${view.lots.length + extraLots === 1 ? '' : 's'} de términos`, meta: [...view.lots.map((f) => f.accountName), ...(lotApply?.extra ?? []).map((a) => a.accountName)].filter(Boolean).slice(0, 3).join(' · '), severity: 'baja', band: 'lotes', bandLabel: TODAY_BAND_LABEL.lotes, anchor: 'lotes' }]
+          : [])
       ]
     : [];
+  // El piloto va dentro de la banda «tareas»: tarjetas y verificaciones, o solo la línea para asignarlo (administración).
+  // Si la lectura falló, el aviso con «Reintentar» en el mismo sitio (solo a quien lo decidiría: lo filtra loadPilot).
+  const pilotNode = pilotError ? (
+    <LoadError what="lo del piloto de Google Ads" retryHref={retryHref} testId="ads-piloto-error" />
+  ) : pilot && (pilotTotal > 0 || pilot.unassigned) ? (
+    <PilotInbox cards={pilot.cards} verifications={pilot.verifications} counts={pilot.counts} unassigned={pilot.unassigned} isAdmin={isAdmin} pages={pilot.pages} nav={{ mio, detalle }} />
+  ) : undefined;
+  const lotsNotice = lotsError ? <LoadError what="los lotes con negativas aprobadas sin aplicar" retryHref={retryHref} testId="ads-lotes-error" /> : undefined;
   const tabs = visibleVistas(HOY_VISTAS, isAdmin).map((v) => ({
     key: v.key,
     label: v.label,
     href: hoyHref(v.key, { mio, detalle }),
-    count: v.key === 'hacer' ? tabCounts.hacer : v.key === 'espera' ? tabCounts.espera : v.key === 'tecnico' ? tabCounts.tecnico : null,
-    warn: (v.key === 'hacer' && counts.urgente > 0) || (v.key === 'tecnico' && tabCounts.tecnico > 0)
+    // Con una lectura fallida y nada más, «Por hacer» no enseña un 0 que no se sabe.
+    count: v.key === 'hacer' ? (incomplete && tabCounts.hacer === 0 ? null : tabCounts.hacer) : v.key === 'espera' ? tabCounts.espera : v.key === 'tecnico' ? tabCounts.tecnico : null,
+    warn: (v.key === 'hacer' && (counts.urgente > 0 || incomplete)) || (v.key === 'tecnico' && tabCounts.tecnico > 0)
   }));
 
   const actions = (
@@ -183,16 +275,19 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
               contenedor está en pantalla (segunda vuelta del auditor UX, S1). */}
           {ready && <MovedNotice key={vista} esperaHref={hoyHref('espera', { mio, detalle })} />}
 
-          {ready && vista === 'hacer' &&
-            (bandeja ? (
-              // Una sola lista (Enric, 12 dic): la tira de avance encima y las bandas de siempre debajo.
-              <div className="space-y-5">
-                <BandejaAvance items={bandejaItems} reviewedToday={reviewedToday} remaining={tabCounts.hacer} />
-                <HacerView view={view} decideTotal={counts.por_decidir} proposals={proposals} canApprove={canApprove} mine={Boolean(mine)} total={tabCounts.hacer} waiting={tabCounts.espera} ctx={ctx} />
-              </div>
-            ) : (
-              <HacerView view={view} decideTotal={counts.por_decidir} proposals={proposals} canApprove={canApprove} mine={Boolean(mine)} total={tabCounts.hacer} waiting={tabCounts.espera} ctx={ctx} />
-            ))}
+          {ready && vista === 'hacer' && (
+            <FlashScope>
+              {bandeja ? (
+                // Una sola lista (Enric, 12 dic): la tira de avance encima y las bandas de siempre debajo.
+                <div className="space-y-5">
+                  <BandejaAvance items={bandejaItems} reviewedToday={reviewedToday} remaining={tabCounts.hacer} />
+                  <HacerView view={view} decideTotal={counts.por_decidir} proposals={proposals} canApprove={canApprove} mine={Boolean(mine)} total={tabCounts.hacer} waiting={tabCounts.espera} ctx={ctx} pilot={pilotNode} lotApply={lotApply} lotsNotice={lotsNotice} incomplete={incomplete} />
+                </div>
+              ) : (
+                <HacerView view={view} decideTotal={counts.por_decidir} proposals={proposals} canApprove={canApprove} mine={Boolean(mine)} total={tabCounts.hacer} waiting={tabCounts.espera} ctx={ctx} pilot={pilotNode} lotApply={lotApply} lotsNotice={lotsNotice} incomplete={incomplete} />
+              )}
+            </FlashScope>
+          )}
           {ready && vista === 'espera' && <EsperaView waiting={view.waiting} following={view.following} ctx={ctx} />}
           {ready && vista === 'actividad' && <ActividadView changes={changes} diag={diag} mio={mio} />}
           {ready && vista === 'tecnico' && isAdmin && <TecnicoView coverage={coverage} technical={view.technical} ctx={ctx} />}

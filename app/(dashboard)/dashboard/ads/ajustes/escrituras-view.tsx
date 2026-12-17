@@ -57,7 +57,21 @@ export function EscriturasView({ view, simulated, canManage }: { view: WritesAdm
   };
   const busy = pending || flow.pending || Boolean(flow.plan);
   const active = view.pauses.filter((p) => p.status === 'activa');
+  const closedPauses = view.pauses.filter((p) => p.status !== 'activa');
   const lock = !canManage;
+  const pauseItem = (p: WritesAdminView['pauses'][number]) => (
+    <li key={p.id} className="flex flex-wrap items-start justify-between gap-2 px-4 py-2">
+      <span>
+        {p.accountName}: «{p.campaign}» <span className="text-xs text-muted-foreground">· {fmtWhen(p.pausedAt)}</span> <Badge tone={p.status === 'activa' ? 'warning' : 'neutral'}>{PAUSE_LABEL[p.status] ?? p.status}</Badge>
+        <span className="block text-xs text-muted-foreground">{p.urls.slice(0, 3).join(' · ')}{p.reason ? ` · ${p.reason}` : ''}</span>
+      </span>
+      {p.status === 'activa' && view.canWrite && (
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => flow.prepare(() => prepareAdsResumeAction({ pauseId: p.id }))}>
+          <Play aria-hidden /> Reanudar…
+        </Button>
+      )}
+    </li>
+  );
   return (
     <Section
       title="Escrituras en Google Ads"
@@ -223,36 +237,30 @@ export function EscriturasView({ view, simulated, canManage }: { view: WritesAdm
           )}
         </div>
 
+        {/* ADS-17-RESTO: las pausas activas (piden decisión) a la vista; las cerradas y el registro, plegados con recuento. */}
         <div className="space-y-2">
-          <p className="font-medium">Pausas de emergencia (30 días)</p>
+          <p className="font-medium">
+            Pausas de emergencia (30 días) <span className="font-normal text-muted-foreground">· {active.length} {active.length === 1 ? 'activa' : 'activas'}</span>
+          </p>
           {active.length > 0 && <p className="text-xs text-muted-foreground">La herramienta nunca reanuda sola: cuando la página vuelva, aparecerá arriba la propuesta. También puedes reanudar a mano (funciona aunque las escrituras estén apagadas).</p>}
-          {view.pauses.length ? (
-            <ul className="divide-y rounded-lg border">
-              {view.pauses.map((p) => (
-                <li key={p.id} className="flex flex-wrap items-start justify-between gap-2 px-4 py-2">
-                  <span>
-                    {p.accountName}: «{p.campaign}» <span className="text-xs text-muted-foreground">· {fmtWhen(p.pausedAt)}</span> <Badge tone={p.status === 'activa' ? 'warning' : 'neutral'}>{PAUSE_LABEL[p.status] ?? p.status}</Badge>
-                    <span className="block text-xs text-muted-foreground">{p.urls.slice(0, 3).join(' · ')}{p.reason ? ` · ${p.reason}` : ''}</span>
-                  </span>
-                  {p.status === 'activa' && view.canWrite && (
-                    <Button size="sm" variant="outline" disabled={busy} onClick={() => flow.prepare(() => prepareAdsResumeAction({ pauseId: p.id }))}>
-                      <Play aria-hidden /> Reanudar…
-                    </Button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-muted-foreground">Ninguna pausa de emergencia en 30 días.</p>
+          {active.length > 0 && <ul className="divide-y rounded-lg border">{active.map(pauseItem)}</ul>}
+          {!view.pauses.length && <p className="text-muted-foreground">Ninguna pausa de emergencia en 30 días.</p>}
+          {closedPauses.length > 0 && (
+            <details className="rounded-lg border px-3 py-2">
+              <summary className="cursor-pointer text-sm">
+                Pausas ya cerradas <span className="text-muted-foreground">· {closedPauses.length}</span>
+              </summary>
+              <ul className="-mx-3 mt-2 max-h-72 divide-y overflow-auto border-t">{closedPauses.map(pauseItem)}</ul>
+            </details>
           )}
         </div>
 
-        <div className="space-y-2">
-          <p className="flex items-center gap-1.5 font-medium">
-            <PenLine className="size-4" aria-hidden /> Registro de escrituras
-          </p>
+        <details className="space-y-2">
+          <summary className="flex cursor-pointer items-center gap-1.5 font-medium">
+            <PenLine className="size-4" aria-hidden /> Registro de escrituras <span className="font-normal text-muted-foreground">· {view.writes.length ? `${view.writes.length} · la última ${fmtWhen(view.writes[0].createdAt)}` : 'ninguna'}</span>
+          </summary>
           {view.writes.length ? (
-            <ul className="divide-y rounded-lg border text-xs">
+            <ul className="mt-2 max-h-80 divide-y overflow-auto rounded-lg border text-xs">
               {view.writes.map((w) => (
                 <li key={w.id} className="px-4 py-2">
                   <span className="font-medium">{w.summary}</span> · {fmtWhen(w.createdAt)} · {w.status}
@@ -263,9 +271,9 @@ export function EscriturasView({ view, simulated, canManage }: { view: WritesAdm
               ))}
             </ul>
           ) : (
-            <p className="text-muted-foreground">La herramienta todavía no ha escrito nada en Google Ads.</p>
+            <p className="mt-2 text-muted-foreground">La herramienta todavía no ha escrito nada en Google Ads.</p>
           )}
-        </div>
+        </details>
         <Flash msg={msg} />
       </div>
     </Section>

@@ -27,7 +27,31 @@ import { JUDGE_MODEL, judgeGate, judgeTerms, relativeSimHigh, similarities, type
 import { BY_HAND_PREFIX, isByHand, MOTIVE_INFO, type TermMotive } from '@/lib/ads/term-labels';
 import { reportError } from '@/lib/core/errors';
 import { inflightProposalIds, ourResources } from '@/lib/ads/write-store';
+import { terminosHref } from '@/lib/ads/vistas';
 import type { AdsAccount } from '@/lib/db/schema';
+
+// --- Dónde se trabaja un hallazgo de términos (ADS-17-AVISOS) -------------------------------------------------------------
+
+/** Los hallazgos que se resuelven en la pantalla Términos de su cuenta: el 9 (gasto en búsquedas) y el 10 (lote). */
+export const TERM_FINDING_KINDS = ['termino_come_gasto', 'lote_terminos'] as const;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Ruta interna de Términos (vista «Lote») de la cuenta del hallazgo. Sale del `accountId` de la fila, nunca de la evidencia
+ * guardada. null si no es de términos o no tiene una cuenta válida (entonces se usa el enlace normal del hallazgo).
+ */
+export function termFindingPath(f: { kind: string; accountId?: string | null }): string | null {
+  if (!(TERM_FINDING_KINDS as readonly string[]).includes(f.kind)) return null;
+  if (!f.accountId || !UUID_RE.test(f.accountId)) return null;
+  return terminosHref(f.accountId, 'lote');
+}
+
+/** La misma ruta con la dirección pública (solo http o https); null sin BASE_URL válida o si no es de términos. */
+export function termFindingUrl(baseUrl: string | null | undefined, f: { kind: string; accountId?: string | null }): string | null {
+  const path = termFindingPath(f);
+  const b = String(baseUrl ?? '').replace(/\/+$/, '');
+  return path && /^https?:\/\//.test(b) ? `${b}${path}` : null;
+}
 
 const DEFAULT_TZ = 'Europe/Madrid';
 const KEYWORDS_KIND = 'palabras_clave';
@@ -514,7 +538,7 @@ export async function refreshLotFinding(tenantId: string, acc: AdsAccount, now =
   const cost = (s.groups ?? []).reduce((x, g) => x + g.cost, 0);
   const title = `Lote de términos de ${acc.name ?? acc.customerId}: ${pending} propuesta${pending === 1 ? '' : 's'} por decidir`;
   const lines = [...(s.groups ?? []).map((g) => `${MOTIVE_INFO[g.motive]?.label ?? g.motive}: ${g.count} · ${r2(g.cost)} ${acc.currency ?? ''}`.trim()), `Periodo: ${batch.periodFrom} a ${batch.periodTo}.`];
-  const evidence = { lines, data: { batchId: batch.id, pending, href: `/dashboard/ads/cuentas/${acc.id}/terminos` }, fyi: false, campaignNativeId: null };
+  const evidence = { lines, data: { batchId: batch.id, pending, href: termFindingPath({ kind: 'lote_terminos', accountId: acc.id }) ?? `/dashboard/ads/cuentas/${acc.id}/terminos` }, fyi: false, campaignNativeId: null };
   const f = live.find((x) => x.causeKey === causeKey);
   if (f) await fs.updateFinding(tenantId, f.id, { title: title.slice(0, 300), evidence, exposure: cost.toFixed(2), lastSeenAt: now, lastCheckedAt: now });
   else await fs.insertFinding({ tenantId, accountId: acc.id, scope: 'cuenta', kind: 'lote_terminos', causeKey, episodeStartedAt: now, channel: 'lote', recipient: 'gestor', severity: 'baja', title: title.slice(0, 300), evidence, exposure: cost.toFixed(2), currency: acc.currency, confidence: 'alta', status: 'abierto', firstSeenAt: now, lastSeenAt: now, lastCheckedAt: now });

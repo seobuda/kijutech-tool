@@ -32,6 +32,20 @@ export function missingSentence(m: Map<string, string>): string | null {
   return `Falta${xs.length === 1 ? '' : 'n'}: ${list}. Están marcados en rojo.`;
 }
 
+/** ADS-17-PLAN: grupos plegables del formulario, en su orden. */
+export const AGREEMENT_GROUPS = ['compra', 'economia', 'inversion', 'calendario', 'reglas', 'pacto'] as const;
+export type AgreementGroup = (typeof AGREEMENT_GROUPS)[number];
+
+/** Grupo al que pertenece un campo de `missingAgreementFields` (para abrirlo y marcarlo si falta algo). */
+export function groupOfField(key: string): AgreementGroup {
+  if (key.startsWith('svc.')) return 'economia';
+  if (key === 'investShare' || key === 'budgetUsual') return 'inversion';
+  return 'pacto';
+}
+
+/** Grupos con algún campo que falta. */
+export const groupsWithMissing = (m: Map<string, string>): Set<AgreementGroup> => new Set([...m.keys()].map(groupOfField));
+
 /** Borrador guardado en este navegador (por cuenta). */
 export type AgreementDraft = { at: string; form: AgreementForm; reason: string };
 export const draftKey = (accountId: string) => `kiju-ads-acuerdo-borrador:${accountId}`;

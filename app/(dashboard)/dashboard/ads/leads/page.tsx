@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowLeft, BookOpen, Megaphone } from 'lucide-react';
+import { BookOpen, Megaphone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PageContainer } from '@/components/ui/page';
 import { PageHeader } from '@/app/(dashboard)/dashboard/ads/ads-section';
@@ -29,18 +29,12 @@ export default async function AdsLeadsPage() {
         title="Leads y medición"
         description="Qué contactos de Google Ads acaban siendo clientes: captura del identificador de clic, lista semanal al cliente, calidad del lead, saneamiento de la medición y subida a Google. Apagado hasta marcar la consulta legal y autorizar a cada cliente."
         actions={
-          <>
-            <Button asChild variant="outline" size="sm">
-              <Link href="/dashboard/ads/leads/guia">
-                <BookOpen aria-hidden /> Guía de instalación
-              </Link>
-            </Button>
-            <Button asChild variant="outline" size="sm">
-              <Link href="/dashboard/ads">
-                <ArrowLeft aria-hidden /> Volver a Google Ads
-              </Link>
-            </Button>
-          </>
+          // ADS-17-RESTO: sin «Volver a Google Ads»: las pestañas del módulo ya llevan a Hoy (AP-10).
+          <Button asChild variant="outline" size="sm">
+            <Link href="/dashboard/ads/leads/guia">
+              <BookOpen aria-hidden /> Guía de instalación
+            </Link>
+          </Button>
         }
       />
       <LeadsOverviewView view={view} plan={plan} canEdit={canEdit} isAdmin={isAdmin} isSuper={isSuper} />

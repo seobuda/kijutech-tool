@@ -31,6 +31,7 @@ import { isByHand } from '@/lib/ads/term-labels';
 import { provisionalGoal, REVIEW_DAYS, REVIEW_DAYS_NO_LEVEL } from '@/lib/ads/finding-rules';
 import { PQ, parseAds, parseAssetCoverage, parseAssetPerf, parseAudiences, parseBidCaps, parseGeo, parseKeywordPerf, parseLandingPerf, parsePlanGeoNames, parseQuality, parseSegments, parseSimulations, pickSimulations, type AdRow, type AssetPerfRow, type QualityRow, type SimulationRow } from '@/lib/ads/plan-queries';
 import { runPlan, type CampaignIn, type PlanInput, type PlanItemDraft, type PlanSummary } from '@/lib/ads/plan-rules';
+import { HOUR_RULES } from '@/lib/ads/hour-opportunities';
 import { evaluateOutcome, sectorCells, splitHalves, learningMemory, type AccountAgg, type Expect } from '@/lib/ads/plan-stats';
 import { tuningSimilarities, type TuningPair } from '@/lib/ads/plan-ai';
 import { metricSources, speedSource, clientDirectives, clientAdsLimits } from '@/lib/core/capabilities';
@@ -312,6 +313,11 @@ export async function buildPlanInput(tenantId: string, acc: AdsAccount, now: Dat
   const settings = await store.getSettingsRow(tenantId);
   const t = thresholdsOf(settings);
   const base = await ps.loadPlanBase(tenantId, acc.id, addDays(today, -200), new Date(now.getTime() - 40 * 86_400_000));
+  // ADS-17-HORAS: la ventana horaria llega hasta 90 + 14 días atrás (desglose de hasta 14 días de antigüedad); los 40 días
+  // de `changes` no la cubren. Se lee aparte (con 2 días de margen por el huso) para no alterar las demás reglas. No hay
+  // registro de cobertura de la sincronización de cambios: `coveredFrom` queda null y las franjas lo dicen como límite.
+  const hourReadFrom = addDays(today, -(HOUR_RULES.windowDays + HOUR_RULES.staleDays + 2));
+  const hourChanges = await ps.changesSince(acc.id, new Date(`${hourReadFrom}T00:00:00Z`));
   const f = await fichaFor(tenantId, acc, now);
   const rules = await termRules(tenantId, acc.id);
   const notOffered = [...new Set([...rules.filter((r) => r.kind === 'no_ofrece').map((r) => r.value), ...(acc.simulated ? (SIM_FICHAS[acc.customerId]?.notOffered ?? []) : [])])];
@@ -338,6 +344,7 @@ export async function buildPlanInput(tenantId: string, acc: AdsAccount, now: Dat
     currency: acc.currency,
     today,
     now,
+    timeZone: tz,
     t,
     lowVolumeOn: new Set(pa?.lowVolumeOn ?? []),
     cpl: { value: cpl.value, source: cpl.source, note: cpl.note },
@@ -353,6 +360,7 @@ export async function buildPlanInput(tenantId: string, acc: AdsAccount, now: Dat
     covered: base.covered,
     history: base.history,
     changes: base.changes.map((c) => ({ ...c, day: zonedParts(c.changeAt, tz).date })),
+    changeHistory: { readFrom: hourReadFrom, coveredFrom: null, changes: hourChanges.map((c) => ({ ...c, day: zonedParts(c.changeAt, tz).date })) },
     learning: base.learning,
     measurement: await ps.measurementState(tenantId, acc.id),
     leadQuality: pa?.leadQuality ?? null,
@@ -421,6 +429,9 @@ const RESOURCE_FOR_ACTION: Record<string, RegExp> = {
   objetivo_realista: /CAMPAIGN$|BIDDING_STRATEGY/,
   ajuste_dispositivo: /CRITERION/,
   programacion_horaria: /CRITERION|ASSET/,
+  // ADS-17-HORAS: solo para propuestas antiguas ya guardadas. Hoy las franjas son «Revisar» (revisar_franja_horaria):
+  // sin predicción, no generan resultado por medir ni orden de ajuste.
+  ajuste_franja_horaria: /CRITERION/,
   subir_tope_cpc: /BIDDING_STRATEGY/,
   marca_cuota_tope: /CAMPAIGN$|BIDDING_STRATEGY/,
   redes_prioridad_baja: /CAMPAIGN$/,

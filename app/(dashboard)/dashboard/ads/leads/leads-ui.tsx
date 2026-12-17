@@ -117,22 +117,24 @@ export function QualityPanel({ q, currency = 'EUR' }: { q: Quality; currency?: s
           ))}
         </div>
       </div>
-      <div className="overflow-x-auto">
+      {/* ADS-17-RESTO: altura acotada y cabecera fija; con muchas campañas no empuja el resto del análisis. */}
+      <div className="max-h-[50dvh] overflow-auto">
         <table className="w-full min-w-[640px] text-left">
-          <thead className="text-xs text-muted-foreground">
-            <tr>
-              <th className="py-1 pr-2 font-medium">Campaña</th>
-              <th className="py-1 pr-2 font-medium">Leads</th>
-              <th className="py-1 pr-2 font-medium">Marcados</th>
-              <th className="py-1 pr-2 font-medium">CPL</th>
-              <th className="py-1 pr-2 font-medium">Cualificación</th>
-              <th className="py-1 pr-2 font-medium">Coste por cualificado</th>
-              <th className="py-1 pr-2 font-medium">Cierre</th>
+          <caption className="sr-only">Calidad del lead por campaña</caption>
+          <thead className="sticky top-0 z-10 bg-card text-xs text-muted-foreground">
+            <tr className="border-b">
+              <th scope="col" className="py-1.5 pr-2 font-medium">Campaña</th>
+              <th scope="col" className="py-1.5 pr-2 font-medium">Leads</th>
+              <th scope="col" className="py-1.5 pr-2 font-medium">Marcados</th>
+              <th scope="col" className="py-1.5 pr-2 font-medium">CPL</th>
+              <th scope="col" className="py-1.5 pr-2 font-medium">Cualificación</th>
+              <th scope="col" className="py-1.5 pr-2 font-medium">Coste por cualificado</th>
+              <th scope="col" className="py-1.5 pr-2 font-medium">Cierre</th>
             </tr>
           </thead>
           <tbody>
             {q.campaigns.rows.map((r) => (
-              <tr key={r.nativeId ?? 'none'} className="border-t">
+              <tr key={r.nativeId ?? 'none'} className="border-b last:border-b-0">
                 <td className="py-1.5 pr-2">
                   {r.name} {r.cheapNotClosing && <Badge tone="warning">Barata pero no cierra</Badge>}
                 </td>
@@ -146,8 +148,8 @@ export function QualityPanel({ q, currency = 'EUR' }: { q: Quality; currency?: s
             ))}
           </tbody>
         </table>
-        {q.campaigns.rows.some((r) => r.cheapNotClosing) && <p className="mt-1 text-xs text-muted-foreground">Antes de culpar a la campaña: si la mezcla de términos no cambió, la causa puede ser comercial (cómo se atiende al lead).</p>}
       </div>
+      {q.campaigns.rows.some((r) => r.cheapNotClosing) && <p className="-mt-4 text-xs text-muted-foreground">Antes de culpar a la campaña: si la mezcla de términos no cambió, la causa puede ser comercial (cómo se atiende al lead).</p>}
       <div className="grid gap-4 md:grid-cols-2">
         <div>
           <h4 className="mb-1 font-medium">Qué optimizar</h4>
@@ -213,31 +215,13 @@ export function PlanPanel({ rows, standing, canEdit }: { rows: PlanView[]; stand
       setMsg(r.ok ? { ok: true, text: okText, at } : { ok: false, text: r.error ?? 'Error', at });
       if (r.ok) router.refresh();
     });
-  const weeks = [...new Set(rows.map((r) => r.week))];
-  return (
-    <Section
-      title="Saneamiento de la medición"
-      description="Cuentas con algo que arreglar en la medición, 2-3 por semana, por nivel de cliente, una acción cada vez. Antes de cambiar algo que hará caer las conversiones del informe, un mensaje al cliente que revisa y envía una persona. Después, las dos series en paralelo 4-6 semanas. La herramienta no cambia nada en Google Ads."
-      actions={
-        canEdit ? (
-          <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => refreshMeasurementPlanAction(), 'Plan recalculado.', 'plan')}>
-            Recalcular el plan
-          </Button>
-        ) : undefined
-      }
-    >
-      <FlashAt msg={msg} at="plan" />
-      {!rows.length ? (
-        <p className="text-sm text-muted-foreground">Nada que sanear ahora (o falta descargar las cuentas). El plan se recalcula cada día.</p>
-      ) : (
-        <div className="space-y-4">
-          {weeks.map((w) => (
-            <div key={w}>
-              <h4 className="mb-2 text-sm font-medium">Semana del {day(w)}</h4>
-              <ul className="space-y-2">
-                {rows
-                  .filter((r) => r.week === w)
-                  .map((r) => (
+  // ADS-17-RESTO: lo abierto (lo que pide una acción) a la vista, por semana; lo cerrado o descartado, plegado con su
+  // recuento. Ninguna acción cambia: los cerrados nunca tenían botones.
+  const isClosed = (r: PlanView) => r.status === 'hecho' || r.status === 'descartado';
+  const openRows = rows.filter((r) => !isClosed(r));
+  const closedRows = rows.filter(isClosed);
+  const weeks = [...new Set(openRows.map((r) => r.week))];
+  const renderItem = (r: PlanView) => (
                     <li key={r.id} className="rounded-lg border p-3 text-sm">
                       <div className="flex flex-wrap items-center gap-2">
                         <strong>{r.accountName}</strong>
@@ -330,22 +314,56 @@ export function PlanPanel({ rows, standing, canEdit }: { rows: PlanView[]; stand
                         <FlashAt msg={msg} at={`plan:${r.id}`} />
                       </div>
                     </li>
-                  ))}
-              </ul>
+  );
+  return (
+    <Section
+      title="Saneamiento de la medición"
+      description="Cuentas con algo que arreglar en la medición, 2-3 por semana, por nivel de cliente, una acción cada vez. Antes de cambiar algo que hará caer las conversiones del informe, un mensaje al cliente que revisa y envía una persona. Después, las dos series en paralelo 4-6 semanas. La herramienta no cambia nada en Google Ads."
+      summary={rows.length ? `${openRows.length} ${openRows.length === 1 ? 'paso abierto' : 'pasos abiertos'} · ${closedRows.length} ${closedRows.length === 1 ? 'cerrado' : 'cerrados'}` : undefined}
+      actions={
+        canEdit ? (
+          <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => refreshMeasurementPlanAction(), 'Plan recalculado.', 'plan')}>
+            Recalcular el plan
+          </Button>
+        ) : undefined
+      }
+    >
+      <FlashAt msg={msg} at="plan" />
+      {!rows.length ? (
+        <p className="text-sm text-muted-foreground">Nada que sanear ahora (o falta descargar las cuentas). El plan se recalcula cada día.</p>
+      ) : (
+        <div className="space-y-4">
+          {!openRows.length && <p className="text-sm text-muted-foreground">Ningún paso abierto: todo lo propuesto está cerrado o descartado.</p>}
+          {weeks.map((w) => (
+            <div key={w}>
+              <h4 className="mb-2 text-sm font-medium">Semana del {day(w)}</h4>
+              <ul className="space-y-2">{openRows.filter((r) => r.week === w).map(renderItem)}</ul>
             </div>
           ))}
+          {closedRows.length > 0 && (
+            <details className="text-sm">
+              <summary className="cursor-pointer font-medium">
+                Cerrados y descartados <span className="font-normal text-muted-foreground">· {closedRows.length}</span>
+              </summary>
+              <ul className="mt-2 max-h-[50dvh] space-y-2 overflow-auto">{closedRows.map(renderItem)}</ul>
+            </details>
+          )}
         </div>
       )}
-      <div className="mt-4 text-sm">
-        <h4 className="mb-1 font-medium">En cada cuenta de la semana, además</h4>
-        <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
-          {standing.map((t) => (
-            <li key={t.kind}>
-              <span className="text-foreground">{t.title}.</span> {t.detail}
-            </li>
-          ))}
-        </ul>
-      </div>
+      {standing.length > 0 && (
+        <details className="mt-4 text-sm">
+          <summary className="cursor-pointer font-medium">
+            En cada cuenta de la semana, además <span className="font-normal text-muted-foreground">· {standing.length}</span>
+          </summary>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">
+            {standing.map((t) => (
+              <li key={t.kind}>
+                <span className="text-foreground">{t.title}.</span> {t.detail}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </Section>
   );
 }

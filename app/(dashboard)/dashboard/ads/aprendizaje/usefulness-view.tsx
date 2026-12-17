@@ -49,23 +49,41 @@ export function UsefulnessView({ view, isAdmin }: { view: View; isAdmin: boolean
       }
     });
 
-  const shown = view.kinds.filter((k) => k.decided + k.criterio + k.aplazado + k.sinRespuesta > 0);
+  // ADS-17-RESTO: los avisos con propuesta de umbral (lo que pide decisión) van primero; el resto, en su orden de catálogo.
+  const active = view.kinds.filter((k) => k.decided + k.criterio + k.aplazado + k.sinRespuesta > 0);
+  const shown = [...active.filter((k) => k.proposal), ...active.filter((k) => !k.proposal)];
   const hidden = view.kinds.length - shown.length;
+  const proposals = shown.filter((k) => k.proposal).length;
+  const noisy = shown.filter((k) => k.verdict === 'ruidosa').length;
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">
-        Últimos 90 días (o desde la última decisión sobre el umbral de cada aviso). Útil: «{R.hecho}», «{R.lo_hago_yo}», «{R.encargar}», «{R.esperando_cliente}» y «Era real» en la calibración. Ruido: «{R.no_es_problema}» y «Falsa» en la calibración. No
-        cuentan «{R.cliente_lo_quiere}» (el aviso era correcto), «{R.ya_lo_sabia}» (es un acuse, no un aviso que sobraba), «{R.posponer}» ni los avisos sin respuesta. Objetivo: al menos un 60 % útiles; en los cinco avisos críticos (medición, lead
-        que no llega, llamadas, campaña parada o desbocada y anuncio rechazado con gasto), un 40 %, porque perder uno de esos cuesta más que uno de sobra. Lo que no mide: lo que no se avisó y luego fue un problema (eso lo dicen la calibración y
-        los casos de oro).
-      </p>
-      {view.totals.decided > 0 && (
-        <p className="text-sm">
-          En total, <strong>{view.totals.useful}</strong> de <strong>{view.totals.decided}</strong> avisos con respuesta sirvieron ({pct(view.totals.rate)}).
-          {view.totals.sinRespuesta > 0 && <span className="text-muted-foreground"> {view.totals.sinRespuesta} se quedaron sin respuesta.</span>}
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        {proposals > 0 ? (
+          <Badge tone="warning">
+            {proposals} propuesta{proposals === 1 ? '' : 's'} de umbral por decidir
+          </Badge>
+        ) : (
+          <Badge tone="neutral">Ninguna propuesta de umbral pendiente</Badge>
+        )}
+        {noisy > 0 && <Badge tone="danger">{noisy} ruidoso{noisy === 1 ? '' : 's'}</Badge>}
+        {view.totals.decided > 0 && (
+          <span>
+            <strong>{view.totals.useful}</strong> de <strong>{view.totals.decided}</strong> con respuesta sirvieron ({pct(view.totals.rate)}).
+            {view.totals.sinRespuesta > 0 && <span className="text-muted-foreground"> {view.totals.sinRespuesta} sin respuesta.</span>}
+          </span>
+        )}
+        {proposals > 0 && !isAdmin && <span className="text-xs text-muted-foreground">Las decide una persona de administración.</span>}
+      </div>
+      <details className="text-sm text-muted-foreground">
+        <summary className="cursor-pointer text-xs">Cómo se cuenta (90 días, útil frente a ruido, objetivos)</summary>
+        <p className="mt-2">
+          Últimos 90 días (o desde la última decisión sobre el umbral de cada aviso). Útil: «{R.hecho}», «{R.lo_hago_yo}», «{R.encargar}», «{R.esperando_cliente}» y «Era real» en la calibración. Ruido: «{R.no_es_problema}» y «Falsa» en la calibración. No
+          cuentan «{R.cliente_lo_quiere}» (el aviso era correcto), «{R.ya_lo_sabia}» (es un acuse, no un aviso que sobraba), «{R.posponer}» ni los avisos sin respuesta. Objetivo: al menos un 60 % útiles; en los cinco avisos críticos (medición, lead
+          que no llega, llamadas, campaña parada o desbocada y anuncio rechazado con gasto), un 40 %, porque perder uno de esos cuesta más que uno de sobra. Lo que no mide: lo que no se avisó y luego fue un problema (eso lo dicen la calibración y
+          los casos de oro).
         </p>
-      )}
+      </details>
       {msg && (
         <p role="status" className={`flex items-start gap-1.5 text-sm ${msg.ok ? 'text-success' : 'text-destructive'}`}>
           {msg.ok ? <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden /> : <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />}
@@ -78,16 +96,16 @@ export function UsefulnessView({ view, isAdmin }: { view: View; isAdmin: boolean
           Aún no hay avisos en estos 90 días. La tasa se llena sola con las respuestas de la tarjeta de cada hallazgo («{R.hecho}», «{R.no_es_problema}»…) y con las marcas de Ajustes → Calibración.
         </div>
       ) : (
-        <div className="-mx-5 overflow-x-auto">
+        <div className="-mx-5 max-h-[65dvh] overflow-auto border-y">
           <table className="w-full text-sm">
             <caption className="sr-only">Tasa de avisos útiles por aviso</caption>
-            <thead className="text-left text-xs text-muted-foreground">
+            <thead className="sticky top-0 z-10 bg-card text-left text-xs text-muted-foreground">
               <tr className="border-b">
-                <th className="px-5 py-2 font-medium">Aviso</th>
-                <th className="px-3 py-2 font-medium">Útiles</th>
-                <th className="px-3 py-2 text-right font-medium">Útil / ruido</th>
-                <th className="px-3 py-2 text-right font-medium">Sin respuesta</th>
-                <th className="px-3 py-2 text-right font-medium">Primera respuesta (mediana)</th>
+                <th scope="col" className="px-5 py-2 font-medium">Aviso</th>
+                <th scope="col" className="px-3 py-2 font-medium">Útiles</th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">Útil / ruido</th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">Sin respuesta</th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">Primera respuesta (mediana)</th>
               </tr>
             </thead>
             <tbody>
@@ -211,9 +229,11 @@ export function UsefulnessView({ view, isAdmin }: { view: View; isAdmin: boolean
       )}
       {hidden > 0 && shown.length > 0 && <p className="text-xs text-muted-foreground">Otros {hidden} avisos no saltaron en estos 90 días.</p>}
       {view.decisions.length > 0 && (
-        <div>
-          <h3 className="text-sm font-medium">Decisiones sobre umbrales</h3>
-          <ul className="mt-1 space-y-1 text-sm">
+        <details>
+          <summary className="cursor-pointer text-sm font-medium">
+            Decisiones sobre umbrales <span className="font-normal text-muted-foreground">· {view.decisions.length} · la última el {dayEs(view.decisions[0].at)}</span>
+          </summary>
+          <ul className="mt-2 max-h-64 space-y-1 overflow-auto text-sm">
             {view.decisions.map((d) => (
               <li key={d.id} className="text-muted-foreground">
                 <span className="text-foreground">{dayEs(d.at)}</span> · {d.label}: {d.decision === 'aprobada' ? `cambiado de ${numEs(d.from)} a ${numEs(d.to)}` : `se dejó en ${numEs(d.from)} (proponía ${numEs(d.to)})`} con {d.useful} útiles y {d.noise} de ruido
@@ -222,7 +242,7 @@ export function UsefulnessView({ view, isAdmin }: { view: View; isAdmin: boolean
               </li>
             ))}
           </ul>
-        </div>
+        </details>
       )}
     </div>
   );

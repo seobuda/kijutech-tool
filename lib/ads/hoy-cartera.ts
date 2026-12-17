@@ -80,22 +80,27 @@ export function todayCounts(v: TodayCountsInput, proposals: number): Record<Toda
  * comprobadas» si las hay; el tono sigue verde porque «el lead no llega» sale «sin comprobar» en toda cuenta sin CRM).
  * `canApprove: false` (5C): quien no puede aprobar tareas las ve como «esperando aprobación», y no cuentan como pendiente
  * suyo (no le ponen la cabecera en ámbar). Sin el campo, como siempre.
+ * `extraPending` (ADS-17-HOY): lo que «Por hacer» pinta fuera de estas bandas (tarjetas y verificaciones del piloto, lotes
+ * con negativas aprobadas sin aplicar): cuenta como pendiente, así que el titular nunca dice «nada pendiente» en verde.
+ * `incomplete`: alguna de esas lecturas falló; no se sabe si hay algo, así que ni verde ni «nada pendiente».
  */
 export function todayHeadline(
   c: Record<TodayBand, number>,
-  cov: { checked: number; total: number; evaluated: boolean; mine?: boolean; blindRules?: number; canApprove?: boolean } = { checked: 1, total: 1, evaluated: true }
+  cov: { checked: number; total: number; evaluated: boolean; mine?: boolean; blindRules?: number; canApprove?: boolean; extraPending?: number; incomplete?: boolean } = { checked: 1, total: 1, evaluated: true }
 ): { tone: 'danger' | 'warning' | 'success'; text: string; bands: { band: TodayBand; count: number; label: string }[] } {
   const waitApproval = cov.canApprove === false;
   const bands = TODAY_ORDER.filter((b) => c[b] > 0 && b !== 'seguimiento').map((b) => ({ band: b, count: c[b], label: `${c[b]} ${bandWord(b, c[b], waitApproval)}` }));
-  const pending = c.vencido + c.por_decidir + (waitApproval ? 0 : c.tareas) + c.lotes > 0;
+  const extra = (cov.extraPending ?? 0) > 0;
+  const pending = c.vencido + c.por_decidir + (waitApproval ? 0 : c.tareas) + c.lotes > 0 || extra;
   // «Cero frente a sin dato»: sin evaluación o con cuentas sin comprobar, «nada pendiente» nunca sale en verde.
   const blind = !cov.evaluated || cov.checked < cov.total;
-  const tone = c.urgente > 0 ? 'danger' : pending || blind || cov.mine ? 'warning' : 'success';
+  const tone = c.urgente > 0 ? 'danger' : pending || blind || cov.mine || cov.incomplete ? 'warning' : 'success';
   const rest = c.vencido > 0 ? `Empieza por lo vencido (${c.vencido}).` : '';
   let text: string;
   if (c.urgente > 0) text = cov.mine ? `${c.urgente} urgente${c.urgente > 1 ? 's' : ''} tuyo${c.urgente > 1 ? 's' : ''}: empieza por ahí.` : `${c.urgente} urgente${c.urgente > 1 ? 's' : ''}: empieza por ahí.`;
   else if (!cov.evaluated) text = 'Reglas aún sin evaluar: todavía no se sabe si hay hallazgos.';
-  else if (bands.length) text = (cov.mine ? `Nada urgente tuyo. ${rest}` : `Nada urgente${blind ? ` en las ${cov.checked} cuentas comprobadas` : ''}. ${rest}`).trim();
+  else if (!bands.length && !extra && cov.incomplete) text = 'No se pudo leer todo lo pendiente: reintenta en «Por hacer».';
+  else if (bands.length || extra) text = (cov.mine ? `Nada urgente tuyo. ${rest}` : `Nada urgente${blind ? ` en las ${cov.checked} cuentas comprobadas` : ''}. ${rest}`).trim();
   else if (cov.mine) text = 'Nada tuyo pendiente hoy. Estás viendo solo lo tuyo: puede haber hallazgos de otras personas.';
   else if (blind) text = `Sin hallazgos en ${cov.checked === 1 ? 'la cuenta comprobada' : `las ${cov.checked} cuentas comprobadas`}; ${cov.total - cov.checked} no se ${cov.total - cov.checked === 1 ? 'pudo' : 'pudieron'} comprobar.`;
   else if (cov.blindRules) text = `Nada pendiente hoy. En ${cov.blindRules} cuenta${cov.blindRules > 1 ? 's' : ''} alguna regla quedó sin comprobar (mira «ver cuáles no»).`;
@@ -151,6 +156,26 @@ export function hoyTabCounts(c: Record<TodayBand, number>, opts: { mine?: boolea
   const hacer = HACER_BANDS.reduce((s, b) => s + (b === 'tareas' && opts.mine ? 0 : c[b]), 0);
   const espera = ESPERA_BANDS.reduce((s, b) => s + c[b], 0);
   return { hacer, espera, tecnico: opts.technical ?? 0 };
+}
+
+// --- ADS-17-MIO: «Solo lo mío» y los lotes aprobados sin aplicar ---------------------------------------------------------
+// El aviso del lote se resuelve al aprobar la última propuesta (terms.ts, refreshLotFinding), así que con «Solo lo mío» lo
+// aprobado quedaba sin camino a Términos. Se recupera solo para quien puede editar, y sin cuentas ajenas: el piloto de Ads
+// (decide lo de Ads de todas las cuentas) o las cuentas cuyo aviso de lote le toca con el reparto actual.
+
+export type RouteLike = { recipients: { target: string }[]; muted?: boolean };
+
+/** El aviso le toca a `target` (misma regla que el filtro «lo mío»: lo silenciado es del dueño). */
+export function routedTo(res: RouteLike, target: string | null): boolean {
+  if (!target) return false;
+  return res.recipients.some((r) => r.target === target) || (Boolean(res.muted) && target === 'dueno');
+}
+
+/** Lotes aprobados sin aplicar que «Solo lo mío» enseña. Sin permiso de edición, ninguno. */
+export function mineLots<T extends { accountId: string }>(rows: T[], o: { canEdit: boolean; isPilot: boolean; mineAccounts: ReadonlySet<string> }): T[] {
+  if (!o.canEdit) return [];
+  if (o.isPilot) return rows;
+  return rows.filter((r) => o.mineAccounts.has(r.accountId));
 }
 
 /** Una línea de cobertura: «23 de 25 cuentas comprobadas · evaluado hoy 09:12». */

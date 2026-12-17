@@ -986,5 +986,72 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     ai: 'Nada.',
     code: 'Puro en lib/ads/datos.ts (periodo, agregación, comparación, marcas, enlace desde el hallazgo) y lib/ads/datos-csv.ts (CSV y orden, también en el navegador). Lecturas agregadas en SQL por tenant y cuenta (por día, por campaña, por día y acción, por hora); la cuota se lee por campaña y día solo de Búsqueda. Ver con «view»; sin acciones de servidor ni llamadas a Google.',
     tables: ['ads_daily_campaign', 'ads_daily_conversion', 'ads_daily_coverage', 'ads_hourly_campaign', 'ads_campaign_status_daily', 'ads_change_events', 'ads_conversion_actions', 'ads_campaigns']
+  },
+  // --- ADS-17 (17 dic 2026, rama codex/ads-departamento-17): cambios locales sin revisión de Codex ni publicación. ------
+  // Por eso van «in_progress». Ninguno escribe en Google Ads ni amplía permisos; método en docs/ads/OPTIMIZACION-PPC.md.
+  {
+    id: 'ads-datos-matriz-horas',
+    lane: 'Ver',
+    name: 'Datos → Por horas: matriz día de la semana × hora del periodo (ADS-17-DATOS)',
+    description:
+      'En la vista «Por horas» de Datos, además del día suelto, una matriz lunes-domingo × 0-23 h del periodo elegido con coste, clics, conversiones o CPL, en total o en media por día visto, y su CSV. Describe; no recomienda excluir horas ni días. Una celda sin ningún día visto es «sin datos» (nunca 0), la vista en parte es «parcial» y el CPL sin conversiones es «sin conversiones». Mezcla todas las acciones de conversión y no separa dispositivo (OPTIMIZACION-PPC.md, T12 y §4).',
+    status: 'in_progress',
+    file: 'lib/ads/hour-matrix.ts',
+    when: 'Al abrir Datos en la vista «Por horas»; solo entonces se lee la matriz.',
+    ai: 'Nada.',
+    code: 'Puro en lib/ads/hour-matrix.ts (sin importaciones: también lo usa el componente de cliente). Lectura en datos/hour-matrix-data.ts de ads_hourly_campaign, que ya guarda el latido: sin llamadas nuevas a Google. Solo existen los 60 días que guarda el latido. Si la lectura falla, la vista lo dice y el resto de Datos sigue. Ver con «view»; sin acciones de servidor.',
+    tables: ['ads_hourly_campaign']
+  },
+  {
+    id: 'ads-franjas-horarias',
+    lane: 'Vigilar',
+    name: 'Franjas horarias a revisar por campaña (ADS-17-HORAS, amplía PUJ-07; diagnóstico exploratorio)',
+    description:
+      'Dentro de la revisión de planificación, PUJ-07 busca además franjas de 2 a 6 horas seguidas fuera de la madrugada que convierten la mitad o menos de lo esperado con la tasa del resto del día. Sale un «Revisar» R0 por franja (como mucho 2 por campaña), de tipo evidencia y sin predicción: nunca propone porcentaje de puja, exclusión, ahorro ni probabilidad de azar (se prueban 120 franjas). Los pasos son validar en otro periodo, comprobar retardo, calidad y seguimiento; nada se aplica desde aquí. Con Smart Bidding también se señala, solo para investigar. La madrugada de PUJ-07 con datos insuficientes pasa también a «Revisar». Si los datos no bastan, «Franjas horarias: sin comprobar» con el motivo, y una nota con las campañas de búsqueda que no se pudieron evaluar. Umbrales provisionales, sin validar con una cuenta real.',
+    status: 'in_progress',
+    file: 'lib/ads/hour-opportunities.ts',
+    when: 'En cada revisión de planificación, bajo el mismo apagado por volumen de PUJ-07.',
+    ai: 'Nada (cribado de Poisson y cuentas).',
+    code: 'Puro: lee el desglose de segmentos ya descargado (90 días, campaña × dispositivo × día × hora en la hora de la cuenta). Solo señala con medición sana, datos horarios de ≤ 14 días que cuadran con el diario (tolerancia de HOUR_RULES), campaña de Búsqueda, sin cambio de estrategia ni pérdida por presupuesto por encima del tope, y los mínimos de días, clics y conversiones de HOUR_RULES. La franja pasa un cribado interno de Poisson corregido por las franjas probadas (Bonferroni), gasto ≥ 2 CPA del resto y, con desglose por día, repetirse en ≥ 3 días; el cribado nunca se enseña como probabilidad. La madrugada de PUJ-07 no se repite (una sola definición: nightTotals, nightFlagged; nightGaps decide si es propuesta o «Revisar»). Umbrales fijos (HOUR_RULES), no del panel. actionKey revisar_franja_horaria; ajuste_franja_horaria queda en lib/ads/plan.ts solo para propuestas antiguas ya guardadas.',
+    tables: ['ads_plan_data', 'ads_plan_items', 'ads_campaigns', 'ads_daily_campaign', 'ads_change_events']
+  },
+  {
+    id: 'ads-piloto-hoy',
+    lane: 'Decidir',
+    name: 'Lo del piloto de Ads en Hoy → «Por hacer» (ADS-17-HOY)',
+    description:
+      'Dentro de la banda «Tareas» de Hoy (no es un bloque nuevo): «Por aprobar» con las mismas tarjetas de Mi cabina y Para ti, y «Por verificar» con lo que ya hizo la herramienta. Tres filas de cada a la vista, el resto plegado y paginado (`pa`, `pv`). Sin piloto asignado, solo administración ve la línea «Asignar piloto». En «Lotes», los lotes con negativas aprobadas sin aplicar, aunque no quede nada por aprobar. Aprobar no escribe en Google Ads: las negativas se aplican en Términos con su confirmación.',
+    status: 'in_progress',
+    file: 'lib/ads/pilot-inbox.ts',
+    when: 'Al abrir Hoy en la vista «hacer».',
+    ai: 'Nada.',
+    code: 'Reglas puras en lib/ads/pilot-inbox.ts (pilotAccess: lo ve el piloto titular o suplente o administración, siempre con «edit»; splitPilotCards: sin duplicar «Tareas por aprobar»; withPilotBands: «Ir a» sin cifras inventadas si una lectura falla). La página une la bandeja de Operaciones en app/(dashboard)/dashboard/ads/_piloto/ (un módulo no importa a otro). Solo lee: no barre verificaciones ni crea tarjetas trampa. Decidir y verificar son las acciones de siempre, con permiso y familia comprobados en el servidor. Lotes por aplicar: una consulta agrupada por tenant (approvedUnappliedLots).',
+    tables: ['ads_term_batches', 'ads_term_proposals', 'ads_accounts']
+  },
+  {
+    id: 'ads-avisos-terminos',
+    lane: 'Avisar',
+    name: 'Los avisos de términos llevan a Términos de su cuenta (ADS-17-AVISOS)',
+    description:
+      'El término que se come el gasto (9) y el lote (10) se trabajan en Términos de su cuenta, no en Hoy. Su aviso, su línea del parte y su línea agrupada llevan el enlace a Términos (vista «Lote») o, sin BASE_URL, el camino en palabras. El parte ya no promete el lote: el lote va por su canal propio y no cuenta para encender el parte en el día de la cuenta real; entra en su lugar el término que se come el gasto.',
+    status: 'in_progress',
+    file: 'lib/ads/terms.ts',
+    when: 'Al componer cada aviso, el parte y los avisos agrupados.',
+    ai: 'Nada.',
+    code: 'termFindingPath y termFindingUrl (lib/ads/terms.ts): la cuenta sale del accountId de la fila, nunca de la evidencia; solo http o https. Uso en lib/ads/alerts.ts; PARTE_KINDS y OUTSIDE_PARTE_KINDS en lib/ads/dia-cero-rules.ts. No cambia el reparto ni el modo sombra.',
+    tables: ['ads_findings']
+  },
+  {
+    id: 'ads-pantallas-compactas',
+    lane: 'Ver',
+    name: 'Planificación, Términos, Acuerdo, Mes y resto en listas compactas (ADS-17-PLAN, TERMINOS y RESTO)',
+    description:
+      'Planificación: cada sección es una lista compacta con impacto, riesgo, estado y siguiente acción por fila; respuestas agrupadas en «Registrar como hecho», «Aplazar» y «Descartar». Acuerdo: lectura del vigente arriba y edición por grupos plegables con el guardado siempre a la vista. Mes: el cierre a la vista y lo de consulta plegado con resumen. Términos: tabla paginada y de altura acotada con filtros, revisión múltiple con «Deshacer» y una franja con el siguiente paso. Ajustes, Avisos y tareas, Calibración, Escrituras, Aprendizaje y Leads: tablas largas con altura acotada y cabecera fija, y lo cerrado plegado con su recuento.',
+    status: 'in_progress',
+    file: 'app/(dashboard)/dashboard/ads/cuentas/[accountId]/planificacion/plan-rows.ts',
+    when: 'Al abrir esas pantallas.',
+    ai: 'Nada.',
+    code: 'Solo presentación: mismas acciones, guards y respuestas de antes. Planificación no ejecuta nada en Google Ads; todo se aplica a mano. En Términos, «Aplicar» sigue con «Preparar» y «Confirmar» (apply-section.tsx), y el motivo de no poder aplicar se dice arriba, sin permisos nuevos. En cuentas simuladas no se invita a pegar ni a abrir Google Ads.',
+    tables: []
   }
 ];

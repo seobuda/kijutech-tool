@@ -66,6 +66,7 @@ import {
 import { routingContext, targetOfUser, type RoutingContext } from '@/lib/ads/avisos';
 import { evaluateCommonCause } from '@/lib/ads/findings';
 import { parteStatusLine, rediscoverOnCredentialError, trackBlindRules } from '@/lib/ads/health';
+import { termFindingPath, termFindingUrl } from '@/lib/ads/terms';
 
 export const ADS_ALERTS_TASK = 'ads avisos';
 
@@ -413,7 +414,6 @@ async function runPartes(
 async function parteHtml(tenantId: string, now: Date, target: PersonTarget, name: string, items: FindingListRow[], o: { shadow: boolean; blind: { rules: number; accounts: number }; muted?: number }, weekday: number): Promise<string> {
   const owner = target === 'dueno';
   const cut = morningCut(items.map((f) => ({ id: f.id, severity: f.severity, firstSeenAt: f.firstSeenAt, exposure: f.exposure === null ? null : Number(f.exposure), fyi: Boolean((f.evidence as { fyi?: boolean }).fyi), accountName: f.accountName, title: f.title })));
-  const line = (f: { accountName: string | null; title: string }) => `• ${esc(f.accountName ?? '')}: ${esc(f.title)}`;
   // B3 (revisión de la tanda 3): si el estado no se puede calcular, el parte lo dice (nunca sale sin la línea en silencio).
   const status = owner ? await parteStatusLine(tenantId, now).catch(() => STATUS_LINE_FAILED) : null;
   // P1-4: en sombra, la cifra de las últimas 24 h (lo que habría llegado), que invita a abrir Hoy.
@@ -424,6 +424,13 @@ async function parteHtml(tenantId: string, now: Date, target: PersonTarget, name
           .catch(() => null)
       : null;
   const url = baseUrl() ? `${baseUrl().replace(/\/+$/, '')}/dashboard/ads` : null;
+  // ADS-17-AVISOS: el gasto en búsquedas se trabaja en Términos de su cuenta, no en Hoy: cada línea lleva su enlace.
+  const byId = new Map(items.map((f) => [f.id, f]));
+  const line = (x: { id: string; accountName: string | null; title: string }) => {
+    const f = byId.get(x.id);
+    return `• ${esc(x.accountName ?? '')}: ${esc(x.title)}${f ? termLinkSuffix(f) : ''}`;
+  };
+  const allTerms = items.length > 0 && items.every((f) => termFindingPath(f));
   return [
     `<b>Google Ads · parte de hoy${owner ? '' : ` para ${esc(name)}`}</b>`,
     status ? esc(status) : '',
@@ -435,7 +442,8 @@ async function parteHtml(tenantId: string, now: Date, target: PersonTarget, name
     cut.decisions.length ? `\n<b>Por decidir</b>\n${cut.decisions.map(line).join('\n')}` : '',
     cut.fyi.length ? `\n<b>Para que lo sepas</b>\n${cut.fyi.map(line).join('\n')}` : '',
     cut.below.length ? `\n${cut.below.length} más por debajo del corte.` : '',
-    items.length ? `\nResponde en Google Ads → Hoy${url ? `: ${url}` : '.'}` : ''
+    items.length && !allTerms ? `\nResponde en Google Ads → Hoy${url ? `: ${url}` : '.'}` : '',
+    allTerms ? '\nSe revisa en Términos de cada cuenta (enlace en cada línea).' : ''
   ]
     .filter(Boolean)
     .join('\n');
@@ -452,20 +460,34 @@ function accountLabel(f: { accountName: string | null; customerId?: string | nul
   return `${f.accountName ?? ''}${cid ? ` (${cid})` : ''}`.trim();
 }
 
+/**
+ * ADS-17-AVISOS: un hallazgo de términos (gasto en búsquedas o lote) se trabaja en Términos de SU cuenta. Devuelve lo que
+ * se añade a su línea: el enlace absoluto si hay BASE_URL, o el camino en palabras si no. Vacío si no es de términos.
+ */
+function termLinkSuffix(f: { kind: string; accountId?: string | null; accountName?: string | null }): string {
+  if (!termFindingPath(f)) return '';
+  const url = termFindingUrl(baseUrl(), f);
+  return url ? ` · Términos: ${url}` : ` · en Google Ads → ${esc(f.accountName ?? 'su cuenta')} → Términos`;
+}
+
 /** A3: tipo, cuenta con su número, título, hasta cuatro líneas de evidencia y el enlace directo al hallazgo. */
 function alertHtml(f: { id: string; kind: string; title: string; accountName: string | null; customerId?: string | null; accountId?: string | null; evidence: Record<string, unknown> }): string {
   const lines = ((f.evidence as { lines?: string[] }).lines ?? []).slice(0, 4);
   const info = KIND_INFO[f.kind as FindingKind];
-  const url = findingUrl(baseUrl(), f.id);
-  return `<b>Google Ads · ${esc(info?.label ?? f.kind)}</b>\n${esc(accountLabel(f))}: ${esc(f.title)}\n${lines.map((l) => `• ${esc(l)}`).join('\n')}\n${url ? `Ábrelo: ${url}` : 'Responde en Google Ads → Hoy.'}`;
+  // Los de términos llevan a Términos de su cuenta; el resto, a la pantalla del hallazgo (o a Hoy sin BASE_URL).
+  const isTerm = Boolean(termFindingPath(f));
+  const url = isTerm ? termFindingUrl(baseUrl(), f) : findingUrl(baseUrl(), f.id);
+  const fallback = isTerm ? `Revísalo en Google Ads → ${esc(f.accountName ?? 'su cuenta')} → Términos.` : 'Responde en Google Ads → Hoy.';
+  return `<b>Google Ads · ${esc(info?.label ?? f.kind)}</b>\n${esc(accountLabel(f))}: ${esc(f.title)}\n${lines.map((l) => `• ${esc(l)}`).join('\n')}\n${url ? `Ábrelo${isTerm ? ' en Términos' : ''}: ${url}` : fallback}`;
 }
 
 function groupHtml(fs: Pending[], max: number): string {
   const url = baseUrl() ? `${baseUrl().replace(/\/+$/, '')}/dashboard/ads` : null;
+  const allTerms = fs.length > 0 && fs.every((f) => termFindingPath(f));
   return `<b>Google Ads: ${fs.length} aviso${fs.length > 1 ? 's' : ''} más</b> (tope de ${max} al día alcanzado; van juntos como mucho cada 2 horas)\n${fs
     .slice(0, 10)
-    .map((f) => `• ${esc(accountLabel(f))}: ${esc(f.title)}`)
-    .join('\n')}${fs.length > 10 ? `\n…y ${fs.length - 10} más` : ''}\nTodos en Google Ads → Hoy${url ? `: ${url}` : '.'}`;
+    .map((f) => `• ${esc(accountLabel(f))}: ${esc(f.title)}${termLinkSuffix(f)}`)
+    .join('\n')}${fs.length > 10 ? `\n…y ${fs.length - 10} más` : ''}\n${allTerms ? 'Cada uno en Términos de su cuenta (enlace en cada línea).' : `Todos en Google Ads → Hoy${url ? `: ${url}` : '.'}`}`;
 }
 
 function mailGroupHtml(fs: Pending[]): string {

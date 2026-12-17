@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { PageContainer } from '@/components/ui/page';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { termBatchView } from '@/lib/ads/term-views';
-import { TermBatch } from './term-batch';
+import { TermBatch, type ApplyInfo } from './term-batch';
 import { accountWriteView } from '@/lib/ads/writes';
 import { ApplySection } from './apply-section';
 import { day, money, num } from '@/lib/ads/format';
@@ -27,13 +27,17 @@ export default async function AdsTermsPage({ params, searchParams }: { params: P
   const [view, canEdit] = await Promise.all([termBatchView(user.tenantId, accountId), checkPermission('edit').then((r) => r.ok)]);
   if (!view) notFound();
   let apply: React.ReactNode = null;
+  let applyInfo: ApplyInfo | undefined;
   if (vista === 'lote' && view.batch) {
     // Escritura (paquete C, decisión 9): aplicar lo aprobado con un clic y deshacer. Solo se pide en la vista que lo pinta.
     const write = await accountWriteView(user.tenantId, view.account.id, user.id);
     // Mejora D7/D8: las de riesgo R2 (frases que a veces venden, cola larga del juez, n-gramas) se pegan a mano.
     const approved = view.groups.flatMap((g) => g.proposals).filter((p) => p.kind === 'negativa' && p.decision === 'aprobada' && !p.appliedAt);
     const approvedIds = approved.filter((p) => p.risk !== 'R2' && p.risk !== 'R3').map((p) => p.id);
-    apply = <ApplySection write={write} approvedIds={approvedIds} manualOnly={approved.length - approvedIds.length} canEdit={canEdit} breakdown={view.applyBreakdown} />;
+    const manualOnly = approved.length - approvedIds.length;
+    // ADS-17: la franja de arriba dice el siguiente paso y, si no se puede aplicar, por qué (sin permisos nuevos).
+    applyInfo = { count: approvedIds.length, manualOnly, canWrite: canEdit && write.canWrite, reason: write.reason ?? null };
+    apply = <ApplySection write={write} approvedIds={approvedIds} manualOnly={manualOnly} canEdit={canEdit} breakdown={view.applyBreakdown} simulated={view.account.simulated} />;
   }
   const b = view.batch;
   const cur = view.account.currency;
@@ -46,13 +50,13 @@ export default async function AdsTermsPage({ params, searchParams }: { params: P
     { key: 'listas', label: 'Listas y estado', href: terminosHref(accountId, 'listas'), note: failed ? 'error en la descarga' : null, warn: failed }
   ];
   return (
-    <PageContainer className="space-y-4">
+    <PageContainer className="space-y-3">
       {/* Piloto PA-PRES-01: nombre, número y «Abrir Google Ads» van en la cabecera de la cuenta (layout); volver a la cuenta,
           en las sub-pestañas. Se queda el aviso SIMULADO propio de esta pantalla (dice algo más que «simulada»). */}
       <h2 className="sr-only">Lote de términos · {TERMINOS_VISTAS.find((v) => v.key === vista)?.label}</h2>
       {view.account.simulated && (
-        <div role="status" className="rounded-xl border bg-warning-soft px-4 py-3 text-sm text-warning-strong">
-          <strong>SIMULADO.</strong> Términos inventados para desarrollo y pruebas; el juez y los embeddings también son simulados (sin gasto de IA).
+        <div role="status" className="rounded-xl border bg-warning-soft px-4 py-2 text-sm text-warning-strong">
+          <strong>SIMULADO.</strong> Términos, juez y embeddings inventados para pruebas (sin gasto de IA).
         </div>
       )}
       {/* Línea de estado (no es un bloque): «¿de cuándo es?» sin bajar al final ni cambiar de vista. */}
@@ -72,7 +76,7 @@ export default async function AdsTermsPage({ params, searchParams }: { params: P
         )}
       </p>
       <ViewTabs tabs={tabs} active={vista} label="Vistas del lote de términos" />
-      <TermBatch view={view} canEdit={canEdit} vista={vista} apply={apply} />
+      <TermBatch view={view} canEdit={canEdit} vista={vista} apply={apply} applyInfo={applyInfo} />
     </PageContainer>
   );
 }

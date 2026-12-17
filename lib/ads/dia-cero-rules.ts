@@ -108,9 +108,15 @@ export const PARTE_USEFUL_MIN = 0.6;
 export const PARTE_KIND_FLOOR = 0.4;
 /** Respuestas mínimas para juzgar un tipo (como `MIN_DECIDED` de usefulness.ts). */
 export const SHADOW_MIN_DECIDED = 5;
-/** Los tres hechos del día 5 y los tipos del parte de la mañana a Eury (plan §4). */
+/**
+ * Los tres hechos del día 5 y los tipos del parte de la mañana a Eury (plan §4). ADS-17-AVISOS: el parte solo recoge el
+ * canal `parte`; el lote de términos va por su canal `lote` y se revisa en Términos de cada cuenta, así que no se promete
+ * en el parte ni cuenta para encenderlo. En su lugar entra el término que se come el gasto (canal `parte`).
+ */
 export const FACT_KINDS = ['cuenta_no_sirve', 'rechazo_con_gasto', 'landing_caida'] as const;
-export const PARTE_KINDS = ['ritmo_gasto', 'pausado_aportaba', 'cambio_ajeno', 'lote_terminos'] as const;
+export const PARTE_KINDS = ['ritmo_gasto', 'pausado_aportaba', 'cambio_ajeno', 'termino_come_gasto'] as const;
+/** Tipos que no van en el parte: tienen canal propio y pantalla propia (Términos de la cuenta). */
+export const OUTSIDE_PARTE_KINDS = ['lote_terminos'] as const;
 
 /** ¿Están encendidas las purgas semanales? Solo con `state.purgeEnabled === true` (apagadas por defecto). */
 export function purgeEnabledOf(state: unknown): boolean {
@@ -575,7 +581,7 @@ const DEFS: Def[] = [
       return { status: 'ok', detail: d };
     }
   },
-  { id: 'sombra_terminos', phase: 'sombra', n: '23', title: 'Lote de términos: Eury revisa a mano los términos de 3 cuentas', accept: 'La herramienta propone al menos el 70 % de lo que ella negativizaría y ninguna frase que bloquee una búsqueda buena.', owner: 'enric_claude', auto: false, link: null, eval: manual() },
+  { id: 'sombra_terminos', phase: 'sombra', n: '23', title: 'Lote de términos: Eury revisa a mano los términos de 3 cuentas', accept: 'La herramienta propone al menos el 70 % de lo que ella negativizaría y ninguna frase que bloquee una búsqueda buena.', owner: 'enric_claude', auto: false, link: null, eval: manual(['El lote no va en el parte: se revisa en Términos de cada cuenta (ficha de la cuenta → Términos).']) },
   { id: 'sombra_ia', phase: 'sombra', n: '24', title: 'Coste de IA proyectado a un mes', accept: 'Por debajo de 15 $ al mes.', owner: 'enric_claude', auto: false, link: null, eval: manual(['Se mira en el panel de IA (gasto del módulo Google Ads) y se proyecta a 30 días.']) },
   // --- Cuándo se enciende cada cosa ---
   { id: 'aviso_prueba_eury', phase: 'encendido', n: '25', title: 'Eury recibió su aviso de prueba por Telegram y por correo', accept: 'Le llegan los dos y sabe qué hacer con ellos (condición del día 10).', owner: 'enric_claude', auto: false, link: { href: `${AJ}/avisos`, label: 'Avisos y tareas' }, eval: manual() },
@@ -607,7 +613,7 @@ const DEFS: Def[] = [
     id: 'encender_parte_eury',
     phase: 'encendido',
     n: '29',
-    title: 'Día 17 · Parte de la mañana a Eury: ritmo, pausado que aportaba, cambio ajeno y lote de términos',
+    title: 'Día 17 · Parte de la mañana a Eury: ritmo, pausado que aportaba, cambio ajeno y término que se come el gasto',
     accept: `Al menos el ${Math.round(PARTE_USEFUL_MIN * 100)} % marcados útiles en sombra. Un tipo por debajo del ${Math.round(PARTE_KIND_FLOOR * 100)} % no entra: se recalibra.`,
     owner: 'enric',
     auto: true,
@@ -620,6 +626,7 @@ const DEFS: Def[] = [
       const out = rows.filter((r) => r.decided >= SHADOW_MIN_DECIDED && r.useful / r.decided < PARTE_KIND_FLOOR).map((r) => r.label);
       const d = rows.map((r) => `${r.label}: ${r.decided} con respuesta${r.decided ? `, ${Math.round((r.useful / r.decided) * 100)} % útiles` : ''}.`);
       if (out.length) d.push(`No entran (se recalibran antes): ${out.join(', ')}.`);
+      d.push(`${OUTSIDE_PARTE_KINDS.map(kindLabel).join(', ')}: no va en el parte; se revisa en Términos de cada cuenta.`);
       if (f.simulated) return { status: 'simulado', detail: d };
       if (decided < SHADOW_MIN_DECIDED) return { status: 'pendiente', detail: [`Solo ${plural(decided, 'respuesta', 'respuestas')} entre los cuatro tipos: aún no se puede juzgar.`, ...d] };
       const rate = useful / decided;

@@ -1,26 +1,32 @@
-import Link from 'next/link';
-import { ArrowLeft, Briefcase, GraduationCap } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { GraduationCap } from 'lucide-react';
 import { Badge, PageContainer } from '@/components/ui/page';
 import { PageHeader } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
+import { Fold } from '@/app/(dashboard)/dashboard/ads/fold';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { agencyView } from '@/lib/ads/plan-views';
 import { VERDICT_LABEL } from '@/lib/ads/plan-labels';
 import { usefulnessView } from '@/lib/ads/usefulness';
 import { UsefulnessView } from './usefulness-view';
 import { expertUsage } from '@/lib/ads/expert';
-import { day as fmtDay } from '@/lib/ads/format';
+import { day as fmtDay, num, pct as fmtPct } from '@/lib/ads/format';
 
 export const dynamic = 'force-dynamic';
 
-const pct = (v: number | null) => (v === null ? '—' : `${(v * 100).toLocaleString('es-ES', { maximumFractionDigits: 1 })} %`);
-const eur = (v: number | null) => (v === null ? '—' : v.toLocaleString('es-ES', { maximumFractionDigits: 2 }));
+// ADS-17-RESTO: formato común (lib/ads/format.ts) en vez de formateadores locales.
+const pct = (v: number | null) => fmtPct(v, 1);
+const eur = (v: number | null) => num(v, 2);
+
+// Tablas largas: altura acotada con su propio scroll y la cabecera fija (patrón de la Cartera, PA-12).
+const SCROLL = '-mx-5 max-h-[55dvh] overflow-auto';
+const HEAD = 'sticky top-0 z-10 bg-card text-left text-xs text-muted-foreground';
 
 // Google Ads · Aprendizaje de la agencia (paso final; investigación 5.3, 6.2 y 8). Memoria de resultados medidos por tipo
 // de acción (con caducidad de 12 meses, nunca conclusiones en prosa), lo aplicado y su resultado, experimentos, y la
 // referencia del sector (solo búsqueda de no marca y solo celdas con 3 o más cuentas; uso interno, decisión 22). AGE-01
 // (cuota frente a horas) solo para administradores.
+// ADS-17-RESTO: sin botones de cabecera que repiten las pestañas del módulo (AP-10); lo que pide decisión (propuestas de
+// umbral) arriba; los históricos («Lo aplicado», «Experimentos») plegados con su recuento a la vista.
 export default async function AdsLearningPage() {
   const user = await requirePagePermission('view');
   const isAdmin = (await checkPermission('admin')).ok;
@@ -37,26 +43,17 @@ export default async function AdsLearningPage() {
       return null;
     })
   ]);
+  const measured = v.outcomes.filter((o) => o.verdict);
+  const worked = measured.filter((o) => o.verdict === 'funciono').length;
+  const harmed = measured.filter((o) => o.verdict === 'perjudico').length;
+  const waiting = v.outcomes.length - measured.length;
+  const runningExperiments = v.experiments.filter((e) => !e.verdict).length;
   return (
     <PageContainer className="space-y-6">
       <PageHeader
         icon={GraduationCap}
         title="Aprendizaje de Google Ads"
         description="Qué ha funcionado de verdad en la agencia (medido contra su predicción), los experimentos y la referencia de cada sector. Uso interno."
-        actions={
-          <div className="flex flex-wrap gap-2">
-            <Button asChild variant="outline" size="sm">
-              <Link href="/dashboard/ads">
-                <ArrowLeft aria-hidden /> Hoy
-              </Link>
-            </Button>
-            <Button asChild variant="outline" size="sm">
-              <Link href="/dashboard/ads/cartera">
-                <Briefcase aria-hidden /> Cartera
-              </Link>
-            </Button>
-          </div>
-        }
       />
       {v.simulated && (
         <div role="status" className="rounded-xl border bg-warning-soft px-4 py-3 text-sm text-warning-strong">
@@ -70,6 +67,134 @@ export default async function AdsLearningPage() {
       >
         {useful ? <UsefulnessView view={useful} isAdmin={isAdmin} /> : <p className="text-sm text-destructive">No se pudo calcular la tasa de avisos útiles ahora mismo (detalle en el registro). Recarga en un momento.</p>}
       </Section>
+
+      <Section title="Memoria de resultados por tipo de acción" description="Solo resultados medidos de los últimos 12 meses. Con estos volúmenes, «no concluyente» será lo más frecuente, y se dice. Nunca deja de proponer algo por esto: solo lo enseña junto a la propuesta.">
+        {v.memory.length ? (
+          <div className={SCROLL}>
+            <table className="w-full text-sm">
+              <caption className="sr-only">Resultados medidos por tipo de acción</caption>
+              <thead className={HEAD}>
+                <tr className="border-b">
+                  <th scope="col" className="px-5 py-2 font-medium">Acción</th>
+                  <th scope="col" className="px-3 py-2 text-right font-medium">Funcionó</th>
+                  <th scope="col" className="px-3 py-2 text-right font-medium">No concluyente</th>
+                  <th scope="col" className="px-5 py-2 text-right font-medium">Perjudicó</th>
+                </tr>
+              </thead>
+              <tbody>
+                {v.memory.map((m) => (
+                  <tr key={m.actionKey} className="border-b last:border-b-0">
+                    <td className="px-5 py-1.5">{m.actionKey.replace(/_/g, ' ')}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums">{m.funciono}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums">{m.no_concluyente}</td>
+                    <td className={`px-5 py-1.5 text-right tabular-nums ${m.perjudico ? 'text-destructive' : ''}`}>{m.perjudico}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">Aún no hay nada medido. Cada propuesta de riesgo medio o alto aplicada se evalúa al cerrar su ventana (28 días por defecto, más 3 de madurez).</p>
+        )}
+      </Section>
+
+      <Section title="Referencia del sector" description="Medianas por cuenta de búsqueda sin marca (90 días) y punto de partida bayesiano de la tasa de conversión. Solo celdas con 3 o más cuentas: con una o dos no hay benchmark.">
+        {v.sectors.length ? (
+          <div className={SCROLL}>
+            <table className="w-full text-sm">
+              <caption className="sr-only">Medianas por sector</caption>
+              <thead className={HEAD}>
+                <tr className="border-b">
+                  <th scope="col" className="px-5 py-2 font-medium">Sector</th>
+                  <th scope="col" className="px-3 py-2 text-right font-medium">Cuentas</th>
+                  <th scope="col" className="px-3 py-2 text-right font-medium">CPC</th>
+                  <th scope="col" className="px-3 py-2 text-right font-medium">CTR</th>
+                  <th scope="col" className="px-3 py-2 text-right font-medium">Tasa de conv.</th>
+                  <th scope="col" className="px-3 py-2 text-right font-medium">CPL</th>
+                  <th scope="col" className="px-5 py-2 font-medium">Punto de partida</th>
+                </tr>
+              </thead>
+              <tbody>
+                {v.sectors.map((s) => (
+                  <tr key={`${s.sector}-${s.campaignType}`} className="border-b last:border-b-0">
+                    <td className="px-5 py-1.5">{s.sector}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums">{s.nAccounts}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums">{eur(s.cpc)}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums">{pct(s.ctr)}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums">{pct(s.cr)}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums">{eur(s.cpl)}</td>
+                    <td className="px-5 py-1.5">{s.prior ? `${pct(s.prior.mu)} · fuerza ${s.prior.m}` : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">Ningún sector llega a 3 cuentas con datos.</p>
+        )}
+        {Object.keys(v.sectorCounts).length > 0 && (
+          <p className="mt-2 text-xs text-muted-foreground">
+            Cuentas por sector: {Object.entries(v.sectorCounts).map(([k, n]) => `${k} ${n}`).join(' · ')}.
+          </p>
+        )}
+      </Section>
+
+      <Fold
+        id="aplicado"
+        block
+        title="Lo aplicado y su resultado"
+        summary={
+          v.outcomes.length
+            ? `${v.outcomes.length} aplicadas · ${worked} funcionaron · ${harmed} perjudicaron · ${waiting} por medir`
+            : 'Nada aplicado con predicción todavía.'
+        }
+      >
+        <p className="mb-3 text-xs text-muted-foreground">De planificación, de la auditoría y del lote de términos. Control: experimento, campañas no tocadas de la cuenta o, si no hay, antes y después.</p>
+        {v.outcomes.length ? (
+          <ul className="-mx-5 max-h-[55dvh] divide-y overflow-auto border-y text-sm">
+            {v.outcomes.map((o) => (
+              <li key={o.id} className="px-5 py-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    {o.account} · {o.title}
+                  </span>
+                  <Badge tone={o.verdict === 'funciono' ? 'success' : o.verdict === 'perjudico' ? 'danger' : 'neutral'}>{o.verdict ? (VERDICT_LABEL[o.verdict] ?? o.verdict) : o.status === 'sin_datos' ? 'sin datos' : `se mide el ${o.evalOn}`}</Badge>
+                </div>
+                <div className="text-xs text-muted-foreground">
+                  {o.capability} · aplicado el {o.appliedOn}. {o.note ?? ''}
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted-foreground">Nada aplicado con predicción todavía.</p>
+        )}
+      </Fold>
+
+      <Fold
+        id="experimentos"
+        block
+        title="Experimentos"
+        summary={v.experiments.length ? `${v.experiments.length} en total · ${runningExperiments} en curso` : 'Ninguno todavía.'}
+      >
+        <p className="mb-3 text-xs text-muted-foreground">Siempre dentro de una cuenta: entre cuentas no hay potencia y no se puede explicar a un cliente por qué no recibió una mejora.</p>
+        {v.experiments.length ? (
+          <ul className="-mx-5 max-h-[55dvh] divide-y overflow-auto border-y text-sm">
+            {v.experiments.map((e) => (
+              <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-2">
+                <span>
+                  {e.account} · {e.title}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  {e.startsOn} → {e.endsOn} · {e.verdict ? (VERDICT_LABEL[e.verdict] ?? e.verdict) : e.status}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted-foreground">Ninguno todavía.</p>
+        )}
+      </Fold>
 
       <Section
         title="«Pregunta a la IA»: qué se pregunta y qué no sabe responder"
@@ -116,9 +241,9 @@ export default async function AdsLearningPage() {
               </div>
             )}
             <div>
-              <h3 className="mb-1 text-xs font-medium text-muted-foreground">Lo que no supo responder (últimos 30 días)</h3>
+              <h3 className="mb-1 text-xs font-medium text-muted-foreground">Lo que no supo responder (últimos 30 días){expert.unanswered.length ? ` · ${expert.unanswered.length}` : ''}</h3>
               {expert.unanswered.length ? (
-                <ul className="divide-y rounded-lg border">
+                <ul className="max-h-72 divide-y overflow-auto rounded-lg border">
                   {expert.unanswered.map((q, i) => (
                     <li key={i} className="flex flex-wrap justify-between gap-x-3 px-3 py-2">
                       <span className="min-w-0">«{q.text}»</span>
@@ -136,135 +261,32 @@ export default async function AdsLearningPage() {
         )}
       </Section>
 
-      <Section title="Memoria de resultados por tipo de acción" description="Solo resultados medidos de los últimos 12 meses. Con estos volúmenes, «no concluyente» será lo más frecuente, y se dice. Nunca deja de proponer algo por esto: solo lo enseña junto a la propuesta.">
-        {v.memory.length ? (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-xs text-muted-foreground">
-                <th className="py-1">Acción</th>
-                <th>Funcionó</th>
-                <th>No concluyente</th>
-                <th>Perjudicó</th>
-              </tr>
-            </thead>
-            <tbody>
-              {v.memory.map((m) => (
-                <tr key={m.actionKey} className="border-t">
-                  <td className="py-1">{m.actionKey.replace(/_/g, ' ')}</td>
-                  <td>{m.funciono}</td>
-                  <td>{m.no_concluyente}</td>
-                  <td>{m.perjudico}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <p className="text-sm text-muted-foreground">Aún no hay nada medido. Cada propuesta de riesgo medio o alto aplicada se evalúa al cerrar su ventana (28 días por defecto, más 3 de madurez).</p>
-        )}
-      </Section>
-
-      <Section title="Referencia del sector" description="Medianas por cuenta de búsqueda sin marca (90 días) y punto de partida bayesiano de la tasa de conversión. Solo celdas con 3 o más cuentas: con una o dos no hay benchmark.">
-        {v.sectors.length ? (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-xs text-muted-foreground">
-                <th className="py-1">Sector</th>
-                <th>Cuentas</th>
-                <th>CPC</th>
-                <th>CTR</th>
-                <th>Tasa de conv.</th>
-                <th>CPL</th>
-                <th>Punto de partida</th>
-              </tr>
-            </thead>
-            <tbody>
-              {v.sectors.map((s) => (
-                <tr key={`${s.sector}-${s.campaignType}`} className="border-t">
-                  <td className="py-1">{s.sector}</td>
-                  <td>{s.nAccounts}</td>
-                  <td>{eur(s.cpc)}</td>
-                  <td>{pct(s.ctr)}</td>
-                  <td>{pct(s.cr)}</td>
-                  <td>{eur(s.cpl)}</td>
-                  <td>{s.prior ? `${pct(s.prior.mu)} · fuerza ${s.prior.m}` : '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <p className="text-sm text-muted-foreground">Ningún sector llega a 3 cuentas con datos.</p>
-        )}
-        {Object.keys(v.sectorCounts).length > 0 && (
-          <p className="mt-2 text-xs text-muted-foreground">
-            Cuentas por sector: {Object.entries(v.sectorCounts).map(([k, n]) => `${k} ${n}`).join(' · ')}.
-          </p>
-        )}
-      </Section>
-
-      <Section title="Lo aplicado y su resultado" description="De planificación, de la auditoría y del lote de términos. Control: experimento, campañas no tocadas de la cuenta o, si no hay, antes y después.">
-        {v.outcomes.length ? (
-          <ul className="-m-5 divide-y text-sm">
-            {v.outcomes.map((o) => (
-              <li key={o.id} className="px-5 py-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span>
-                    {o.account} · {o.title}
-                  </span>
-                  <Badge tone={o.verdict === 'funciono' ? 'success' : o.verdict === 'perjudico' ? 'danger' : 'neutral'}>{o.verdict ? (VERDICT_LABEL[o.verdict] ?? o.verdict) : o.status === 'sin_datos' ? 'sin datos' : `se mide el ${o.evalOn}`}</Badge>
-                </div>
-                <div className="text-xs text-muted-foreground">
-                  {o.capability} · aplicado el {o.appliedOn}. {o.note ?? ''}
-                </div>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-sm text-muted-foreground">Nada aplicado con predicción todavía.</p>
-        )}
-      </Section>
-
-      <Section title="Experimentos" description="Siempre dentro de una cuenta: entre cuentas no hay potencia y no se puede explicar a un cliente por qué no recibió una mejora.">
-        {v.experiments.length ? (
-          <ul className="-m-5 divide-y text-sm">
-            {v.experiments.map((e) => (
-              <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-2">
-                <span>
-                  {e.account} · {e.title}
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {e.startsOn} → {e.endsOn} · {e.verdict ? (VERDICT_LABEL[e.verdict] ?? e.verdict) : e.status}
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-sm text-muted-foreground">Ninguno todavía.</p>
-        )}
-      </Section>
-
       {v.profitability && (
         <Section title="Horas y rentabilidad por cuenta (solo administradores)" description="Cuota del contrato frente a las horas del mes de los encargos del cliente. La línea base se mide antes de sacar conclusiones.">
           {v.profitability.length ? (
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-left text-xs text-muted-foreground">
-                  <th className="py-1">Cliente</th>
-                  <th>Cuota al mes</th>
-                  <th>Horas del mes</th>
-                  <th>Ingreso por hora</th>
-                </tr>
-              </thead>
-              <tbody>
-                {v.profitability.map((p) => (
-                  <tr key={p.client} className="border-t">
-                    <td className="py-1">{p.client}</td>
-                    <td>{eur(p.fee)}</td>
-                    <td>{p.hoursMonth === null ? '—' : p.hoursMonth.toLocaleString('es-ES', { maximumFractionDigits: 1 })}</td>
-                    <td>{eur(p.perHour)}</td>
+            <div className={SCROLL}>
+              <table className="w-full text-sm">
+                <caption className="sr-only">Cuota frente a horas por cliente</caption>
+                <thead className={HEAD}>
+                  <tr className="border-b">
+                    <th scope="col" className="px-5 py-2 font-medium">Cliente</th>
+                    <th scope="col" className="px-3 py-2 text-right font-medium">Cuota al mes</th>
+                    <th scope="col" className="px-3 py-2 text-right font-medium">Horas del mes</th>
+                    <th scope="col" className="px-5 py-2 text-right font-medium">Ingreso por hora</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {v.profitability.map((p) => (
+                    <tr key={p.client} className="border-b last:border-b-0">
+                      <td className="px-5 py-1.5">{p.client}</td>
+                      <td className="px-3 py-1.5 text-right tabular-nums">{eur(p.fee)}</td>
+                      <td className="px-3 py-1.5 text-right tabular-nums">{num(p.hoursMonth, 1)}</td>
+                      <td className="px-5 py-1.5 text-right tabular-nums">{eur(p.perHour)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           ) : (
             <p className="text-sm text-muted-foreground">Ninguna cuenta de Ads vinculada a un cliente (las simuladas nunca se vinculan).</p>
           )}

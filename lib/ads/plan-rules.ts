@@ -11,6 +11,8 @@ import type { Thresholds } from '@/lib/ads/thresholds';
 import { pickSimulations, type AdRow, type AssetCoverage, type AssetPerfRow, type AudienceRow, type BidCapRow, type GeoRow, type KeywordPerfRow, type LandingPerfRow, type QualityRow, type SegmentRow, type SimulationRow } from '@/lib/ads/plan-queries';
 import { budgetScenarios, cusumDrift, decomposeKpi, fitPowerCurve, hierarchicalRate, marginalAllocation, marginalCplAt, median, mixVsRate, seasonalIndex, weeklyNoise, wilson, type AccountAgg, type Curve, type Decomposition, type Expect, type PeriodTotals, type Scenario, type SectorCell } from '@/lib/ads/plan-stats';
 // Lote 5A (D5, D12): la cuota se agrega con un único ayudante (ponderada por elegibles o la cifra de Google).
+// ADS-17-HORAS: franjas horarias a revisar, exploratorias (ese archivo solo importa tipos de este: no hay ciclo en ejecución).
+import { REVIEW_TODO, hourOpportunities, nightFlagged, nightGaps, nightTotals } from '@/lib/ads/hour-opportunities';
 import { bestShare, budgetHeadroom, budgetLostPhrase, combineShares, rankLostPhrase, usableShare, type BudgetHeadroom, type ShareSnapshot, type ShareWindow } from '@/lib/ads/share';
 
 // --- Tipos ----------------------------------------------------------------------------------------------------------------
@@ -77,6 +79,8 @@ export type PlanInput = {
   currency: string | null;
   today: string;
   now: Date;
+  /** ADS-17-HORAS: huso de la cuenta (las horas de Google Ads van en él). Opcional: sin él se supone Europe/Madrid. */
+  timeZone?: string;
   t: Thresholds;
   lowVolumeOn: Set<string>;
   cpl: { value: number | null; source: string | null; note: string };
@@ -93,6 +97,12 @@ export type PlanInput = {
   /** Totales diarios de la cuenta de todo el histórico guardado (ESC-05). */
   history: { day: string; clicks: number; conversions: number }[];
   changes: ChangeIn[];
+  /**
+   * ADS-17-HORAS: historial de cambios leído para cubrir la ventana horaria (90 días + 14 de antigüedad del desglose),
+   * aparte de `changes` (40 días) para no alterar las demás reglas. `coveredFrom` = primer día ACREDITADO como completo;
+   * sin él (lo normal hoy: no hay registro de cobertura de esa sincronización) no se afirma que la puja no cambiara.
+   */
+  changeHistory?: { readFrom: string; coveredFrom: string | null; changes: ChangeIn[] } | null;
   learning: { campaignNativeId: string; day: string; biddingStatus: string | null }[];
   measurement: { open: { startedAt: Date } | null; resolved: { startedAt: Date; resolvedAt: Date }[]; auditBad: boolean; ruleOutcome: string | null };
   leadQuality: { status: 'ok' | 'mal'; note: string | null; at: string } | null;
@@ -723,11 +733,39 @@ function hourDevice(a: PlanInput): PlanItemDraft[] {
         out.push(item('PUJ-07', 'margen', 'propuesta', 'mal', `«${c.name}»: en ${dev.toLowerCase()} el lead cuesta ${money(cpaD, a.currency)} frente a ${money(cpaR, a.currency)} en el resto`, { risk: 'R2', entityKey: `${c.nativeId}:${dev}`, campaignNativeIds: [c.nativeId], lines: [`90 días: ${round(x.conv, 1)} conversiones en ${x.clicks} clics; tasa ${pct(x.conv / x.clicks)} (intervalo ${pct(wi.low)}–${pct(wi.high)}) frente a ${pct(rest.conv / rest.clicks)}.`], todo: ['Con Smart Bidding solo sirven tres cosas: −100 % en ese dispositivo, CPA objetivo distinto por dispositivo, o nada. Preferir el CPA distinto.'], prediction: predict('Pagar menos donde el lead sale caro baja el CPL sin perder leads baratos.', 'CPL', { metric: 'cpl', low: -0.15, high: 0 }, 'Si las conversiones caen más de un 15 % en 28 días, quitar el ajuste.', 28, a), actionKey: 'ajuste_dispositivo', priority: 4 }));
     }
     // Franja de madrugada (0-6 h) con gasto y sin ninguna conversión en 90 días. Formulario y llamada se deciden aparte.
-    const night = rows.filter((r) => r.hour !== null && r.hour < 7).reduce((s, r) => ({ clicks: s.clicks + r.clicks, cost: s.cost + r.cost, conv: s.conv + r.conversions }), { clicks: 0, cost: 0, conv: 0 });
-    if (cpl && night.conv === 0 && night.cost >= 2 * cpl && night.clicks >= 20)
+    // ADS-17-HORAS: la misma definición que excluye estas horas de las franjas de hour-opportunities.ts (sin solaparse).
+    // Si faltan datos (desglose viejo, medición rota, pocas conversiones esperadas, días sin madurar) no hay orden de
+    // recorte ni predicción: se enseña como «Revisar», igual que las franjas exploratorias.
+    const night = nightTotals(rows);
+    const gaps = nightFlagged(night, cpl) ? nightGaps(a, c.nativeId, rows) : [];
+    if (nightFlagged(night, cpl) && gaps.length)
+      out.push(
+        item('PUJ-07', 'margen', 'evidencia', 'mal', `Revisar «${c.name}» de madrugada: ${money(night.cost, a.currency)} y ${night.clicks} clics sin conversiones`, {
+          entityKey: `${c.nativeId}:madrugada`,
+          campaignNativeIds: [c.nativeId],
+          lines: [`${night.clicks} clics entre las 0 y las 7 h en 90 días.`, 'Señal exploratoria: faltan datos para proponer un recorte.', ...gaps.map((g) => `Falta: ${g}.`)],
+          todo: [...REVIEW_TODO],
+          actionKey: 'revisar_franja_horaria',
+          priority: 2,
+          data: { exploratory: true, gaps }
+        })
+      );
+    else if (nightFlagged(night, cpl))
       out.push(item('PUJ-07', 'margen', 'propuesta', 'mal', `«${c.name}»: ${money(night.cost, a.currency)} de madrugada en 90 días sin ninguna conversión`, { risk: 'R2', entityKey: `${c.nativeId}:madrugada`, campaignNativeIds: [c.nativeId], lines: [`${night.clicks} clics entre las 0 y las 7 h.`], todo: ['Quitar el recurso de llamada fuera del horario de la ficha (no la campaña: los formularios nocturnos suelen ser los leads más baratos). Apagar la franja solo si tampoco llegan formularios.'], prediction: predict('El gasto nocturno sin leads se recorta sin perder conversiones.', 'Coste', { metric: 'coste', low: -0.1, high: 0 }, 'Si las conversiones caen más de un 10 % en 28 días, volver a la programación anterior.', 28, a), actionKey: 'programacion_horaria', priority: 4 }));
   }
   return out.length ? out : [fine('PUJ-07', 'margen', 'Horario y dispositivo sin diferencias que se puedan afirmar (≥ 10 conversiones por segmento)')];
+}
+
+/**
+ * PUJ-07 completo: dispositivo y madrugada (arriba) más las franjas horarias del resto del día (ADS-17-HORAS,
+ * hour-opportunities.ts), bajo el mismo apagado por volumen. Las franjas son diagnósticos «Revisar» (exploratorios, sin
+ * ajuste ni predicción); si hay alguno, se quita el «sin diferencias» para no contradecirlo.
+ */
+function hourDeviceAndBands(a: PlanInput): PlanItemDraft[] {
+  const base = hourDevice(a);
+  const bands = hourOpportunities(a);
+  if (!bands.some((b) => b.status === 'mal')) return [...base, ...bands];
+  return [...base.filter((b) => !(b.capability === 'PUJ-07' && b.status === 'bien')), ...bands];
 }
 
 /** PUJ-08 · exclusión de datos con las fechas ya calculadas (medición rota). */
@@ -1567,7 +1605,7 @@ export function runPlan(a: PlanInput, outcomes: { title: string; verdict: string
     ...strategyVolume(a),
     ...unrealTarget(a),
     ...handsOffItems(a, ctx),
-    ...gated('PUJ-07', 'margen', () => hourDevice(a)),
+    ...gated('PUJ-07', 'margen', () => hourDeviceAndBands(a)),
     ...dataExclusion(a),
     ...cpcAnomaly(a),
     ...brandRules(a),

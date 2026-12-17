@@ -5,14 +5,14 @@
 // administrador. Guardar crea una versión nueva (las anteriores se conservan). Si se sale con cambios sin guardar, avisa.
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { CircleCheck, FileText, Plus, Save, Trash2, TriangleAlert } from 'lucide-react';
+import { ChevronDown, CircleCheck, FileText, Plus, Save, Trash2, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { esEcho, parseEsNumber, toEsInput } from '@/lib/ads/es-number';
 import { saveAdsAgreementAction } from '@/lib/ads/revision-actions';
 import { agreementCpl, CALENDAR_KIND_LABEL, OUTCOME_LABEL, OUTCOMES, QUALITY, QUALITY_LABEL, type AgreementForm, type CalendarEntry, type Quality, type ServiceEconomy } from '@/lib/ads/revision-rules';
 import { money as fmtMoney, when as fmtWhen } from '@/lib/ads/format';
-import { draftKey, missingAgreementFields, missingSentence, parseDraft, type AgreementDraft } from './agreement-check';
+import { AGREEMENT_GROUPS, draftKey, groupsWithMissing, missingAgreementFields, missingSentence, parseDraft, type AgreementDraft, type AgreementGroup } from './agreement-check';
 
 type Msg = { ok: boolean; text: string } | null;
 const area = 'w-full rounded-md border bg-transparent p-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50';
@@ -69,6 +69,25 @@ function Field({ label, children, hint, required, invalid }: { label: string; ch
   );
 }
 
+/**
+ * ADS-17-PLAN: grupo plegable del formulario. Cerrado se lee su resumen (lo que hay ahora) y, si falta algo tras intentar
+ * pactar, lo dice en rojo. El estado abierto lo lleva el formulario para abrir solo los grupos con campos que faltan.
+ */
+function Group({ title, summary, open, onToggle, missing, children }: { title: string; summary: string; open: boolean; onToggle: (open: boolean) => void; missing?: boolean; children: React.ReactNode }) {
+  return (
+    <details open={open} onToggle={(e) => onToggle((e.currentTarget as HTMLDetailsElement).open)} className="group rounded-lg border">
+      <summary className="flex cursor-pointer list-none items-start justify-between gap-3 px-4 py-2.5 hover:bg-muted/40 [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0">
+          <span className="block text-sm font-semibold">{title}</span>
+          <span className={missing ? 'block text-xs text-destructive' : 'block truncate text-xs text-muted-foreground'}>{missing ? `Falta algo · ${summary}` : summary}</span>
+        </span>
+        <ChevronDown className="mt-1 size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
+      </summary>
+      <div className="border-t p-4">{children}</div>
+    </details>
+  );
+}
+
 function QualitySelect({ value, onChange, label }: { value: Quality; onChange: (q: Quality) => void; label: string }) {
   return (
     <select className={sel} value={value} onChange={(e) => onChange(e.target.value as Quality)} aria-label={label}>
@@ -90,7 +109,8 @@ export function AgreementFormView({
   cannotSave,
   feeHidden,
   needsReason,
-  storedCplMax
+  storedCplMax,
+  collapsed = false
 }: {
   accountId: string;
   initial: AgreementForm;
@@ -101,6 +121,8 @@ export function AgreementFormView({
   feeHidden: boolean;
   needsReason: boolean;
   storedCplMax: number | null;
+  /** Con un acuerdo vigente, los grupos arrancan cerrados (la página ya enseña la lectura compacta). */
+  collapsed?: boolean;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -136,6 +158,24 @@ export function AgreementFormView({
   const cpl = useMemo(() => agreementCpl(f, leadsPerMonth), [f, leadsPerMonth]);
   const missing = useMemo(() => missingAgreementFields(f, { needsReason, reason }), [f, needsReason, reason]);
   const bad = (k: string) => tried && missing.has(k);
+  // ADS-17-PLAN: grupos plegables. Al intentar pactar con algo que falta, se abren los grupos afectados.
+  const [openGroups, setOpenGroups] = useState<Set<AgreementGroup>>(() => new Set(collapsed ? [] : AGREEMENT_GROUPS));
+  const missingGroups = useMemo(() => groupsWithMissing(missing), [missing]);
+  const groupProps = (g: AgreementGroup) => ({
+    open: openGroups.has(g),
+    missing: tried && missingGroups.has(g),
+    onToggle: (open: boolean) =>
+      setOpenGroups((p) => {
+        if (p.has(g) === open) return p;
+        const n = new Set(p);
+        if (open) n.add(g);
+        else n.delete(g);
+        return n;
+      })
+  });
+  const openThese = (gs: Iterable<AgreementGroup>) => setOpenGroups((p) => new Set([...p, ...gs]));
+  const pct = (x: number | null) => (x === null ? '—' : `${Math.round(x * 1000) / 10} %`);
+  const rulesCount = [f.rulesNoHace, f.rulesNoTocar, f.rulesSeparaciones].filter((x) => x.trim()).length;
   const saveDraft = () => {
     try {
       const d: AgreementDraft = { at: new Date().toISOString(), form: f, reason };
@@ -169,11 +209,13 @@ export function AgreementFormView({
         const miss = missingSentence(missing);
         if (miss) {
           setTried(true);
+          openThese(missingGroups);
           setMsg({ ok: false, text: miss });
           return;
         }
         if (cpl.error && !feeHidden) {
           setTried(true);
+          openThese(['economia', 'inversion']);
           setMsg({ ok: false, text: cpl.error });
           return;
         }
@@ -210,8 +252,10 @@ export function AgreementFormView({
           </Button>
         </div>
       )}
+      <div className="space-y-2">
+      <Group title="Qué compra el cliente" summary={`${OUTCOME_LABEL[f.outcome]} · cierre sobre lead ${f.leadType === 'cualificado' ? 'cualificado' : 'bruto'}`} {...groupProps('compra')}>
       <fieldset className="grid gap-3 sm:grid-cols-2">
-        <legend className="mb-2 text-sm font-semibold">Qué compra el cliente</legend>
+        <legend className="sr-only">Qué compra el cliente</legend>
         <Field label="Resultado que compra" required hint="Lo más abajo del embudo que el cliente sea capaz de informar.">
           <select className={sel} value={f.outcome} onChange={(e) => set('outcome', e.target.value as AgreementForm['outcome'])}>
             {OUTCOMES.map((o) => (
@@ -237,9 +281,11 @@ export function AgreementFormView({
           <Input value={f.whoMarks} onChange={(e) => set('whoMarks', e.target.value)} maxLength={200} placeholder="p. ej. el cliente, en la lista semanal" />
         </Field>
       </fieldset>
+      </Group>
 
+      <Group title="Economía por servicio" summary={`${f.services.length} servicio${f.services.length === 1 ? '' : 's'}${f.services.some((s) => s.name.trim()) ? `: ${f.services.map((s) => s.name.trim()).filter(Boolean).join(', ')}` : ''}`} {...groupProps('economia')}>
       <fieldset className="space-y-2">
-        <legend className="mb-2 text-sm font-semibold">Economía por servicio</legend>
+        <legend className="sr-only">Economía por servicio</legend>
         <p className="text-xs text-muted-foreground">Valor del lead = ticket × margen × tasa de cierre × recurrencia. Si no se dice la parte de los leads de cada servicio, se reparten por igual.</p>
         <div className="space-y-3">
           {f.services.map((s, i) => (
@@ -284,9 +330,11 @@ export function AgreementFormView({
           </Button>
         )}
       </fieldset>
+      </Group>
 
+      <Group title="Cuánto se invierte" summary={`${pct(f.investShare)} del margen · habitual ${money(f.budgetUsual, currency)}/mes${f.capacityPerWeek ? ` · capacidad ${f.capacityPerWeek}/sem.` : ''}`} {...groupProps('inversion')}>
       <fieldset className="grid gap-3 sm:grid-cols-3">
-        <legend className="mb-2 text-sm font-semibold">Cuánto se invierte</legend>
+        <legend className="sr-only">Cuánto se invierte</legend>
         <Field label="% del margen que acepta invertir en captar" required invalid={bad('investShare')}>
           <NumInput kind="pct" value={f.investShare} onChange={(v) => set('investShare', v)} invalid={bad('investShare')} />
         </Field>
@@ -313,6 +361,7 @@ export function AgreementFormView({
           <NumInput kind="num" value={f.capacityPerWeek} onChange={(v) => set('capacityPerWeek', v)} />
         </Field>
       </fieldset>
+      </Group>
 
       <div className="rounded-lg border bg-muted/30 p-4 text-sm" aria-live="polite">
         <p className="font-semibold">CPL máximo de medios (calculado)</p>
@@ -340,8 +389,9 @@ export function AgreementFormView({
         )}
       </div>
 
+      <Group title="Calendario comercial" summary={f.calendar.length ? `${f.calendar.length} fecha${f.calendar.length === 1 ? '' : 's'} marcada${f.calendar.length === 1 ? '' : 's'}` : 'Sin fechas'} {...groupProps('calendario')}>
       <fieldset className="space-y-2">
-        <legend className="mb-2 text-sm font-semibold">Calendario comercial</legend>
+        <legend className="sr-only">Calendario comercial</legend>
         <p className="text-xs text-muted-foreground">Cierres, picos, temporadas y servicios que se apagan. Los cierres reparten el presupuesto del mes y bajan la previsión.</p>
         {f.calendar.map((c, i) => (
           <div key={i} className="grid gap-2 sm:grid-cols-[9rem_9rem_12rem_1fr_auto]">
@@ -364,9 +414,11 @@ export function AgreementFormView({
           <Plus aria-hidden /> Añadir fecha
         </Button>
       </fieldset>
+      </Group>
 
+      <Group title="Reglas del cliente" summary={rulesCount ? `${rulesCount} de 3 con texto` : 'Sin reglas escritas'} {...groupProps('reglas')}>
       <fieldset className="grid gap-3 sm:grid-cols-3">
-        <legend className="mb-2 text-sm font-semibold">Reglas del cliente</legend>
+        <legend className="sr-only">Reglas del cliente</legend>
         <Field label="Lo que no hace">
           <textarea className={`${area} h-20`} value={f.rulesNoHace} onChange={(e) => set('rulesNoHace', e.target.value)} maxLength={1000} />
         </Field>
@@ -377,9 +429,11 @@ export function AgreementFormView({
           <textarea className={`${area} h-20`} value={f.rulesSeparaciones} onChange={(e) => set('rulesSeparaciones', e.target.value)} maxLength={1000} />
         </Field>
       </fieldset>
+      </Group>
 
+      <Group title="Quién lo pactó" summary={`${f.agreedWith.trim() || 'Sin persona'} · ${f.agreedOn || 'sin fecha'}`} {...groupProps('pacto')}>
       <fieldset className="grid gap-3 sm:grid-cols-3">
-        <legend className="mb-2 text-sm font-semibold">Quién lo pactó</legend>
+        <legend className="sr-only">Quién lo pactó</legend>
         <Field label="Con quién (persona del cliente)" required invalid={bad('agreedWith')}>
           <Input value={f.agreedWith} onChange={(e) => set('agreedWith', e.target.value)} maxLength={120} aria-invalid={bad('agreedWith') || undefined} />
         </Field>
@@ -397,27 +451,33 @@ export function AgreementFormView({
           </div>
         )}
       </fieldset>
-
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="button" variant="outline" disabled={pending || current === savedDraftJson} onClick={saveDraft}>
-          <FileText aria-hidden /> Guardar borrador
-        </Button>
-        <Button type="submit" disabled={pending || !canSave} title={cannotSave ?? undefined}>
-          <Save aria-hidden /> {pending ? 'Pactando…' : 'Pactar y activar (versión nueva)'}
-        </Button>
-        {dirty && canSave && <span className="text-xs text-warning-strong">Cambios sin guardar</span>}
-        {!dirty && savedDraftJson && current === savedDraftJson && <span className="text-xs text-muted-foreground">Borrador guardado en este navegador, sin pactar.</span>}
-        {!canSave && cannotSave && <span className="text-xs text-muted-foreground">{cannotSave}</span>}
+      </Group>
       </div>
+
       <p className="text-xs text-muted-foreground">
-        «Guardar borrador» lo deja en este navegador sin tocar el acuerdo vigente (Cartera y las reglas siguen con el actual). «Pactar y activar» crea una versión nueva que se usa desde ese momento; las anteriores se conservan.
+        «Guardar borrador» queda en este navegador y no toca el acuerdo vigente. «Pactar y activar» crea una versión nueva; las anteriores se conservan.
       </p>
-      {msg && (
-        <p role="status" className={msg.ok ? 'flex items-start gap-1.5 text-sm text-success' : 'flex items-start gap-1.5 text-sm text-destructive'}>
-          {msg.ok ? <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden /> : <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />}
-          <span>{msg.text}</span>
-        </p>
-      )}
+      {/* ADS-17-PLAN: el guardado siempre a la vista (barra fija al pie mientras se edita), con el estado y el mensaje. */}
+      <div className="sticky bottom-0 z-10 -mx-5 -mb-5 space-y-2 rounded-b-xl border-t bg-card/95 px-5 py-3 backdrop-blur supports-[backdrop-filter]:bg-card/80">
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="button" variant="outline" disabled={pending || current === savedDraftJson} onClick={saveDraft}>
+            <FileText aria-hidden /> Guardar borrador
+          </Button>
+          <Button type="submit" disabled={pending || !canSave} title={cannotSave ?? undefined}>
+            <Save aria-hidden /> {pending ? 'Pactando…' : 'Pactar y activar (versión nueva)'}
+          </Button>
+          {dirty && canSave && <span className="text-xs text-warning-strong">Cambios sin guardar</span>}
+          {!dirty && savedDraftJson && current === savedDraftJson && <span className="text-xs text-muted-foreground">Borrador guardado en este navegador, sin pactar.</span>}
+          {!dirty && !(savedDraftJson && current === savedDraftJson) && canSave && <span className="text-xs text-muted-foreground">Sin cambios</span>}
+          {!canSave && cannotSave && <span className="text-xs text-muted-foreground">{cannotSave}</span>}
+        </div>
+        {msg && (
+          <p role="status" className={msg.ok ? 'flex items-start gap-1.5 text-sm text-success' : 'flex items-start gap-1.5 text-sm text-destructive'}>
+            {msg.ok ? <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden /> : <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />}
+            <span>{msg.text}</span>
+          </p>
+        )}
+      </div>
     </form>
   );
 }

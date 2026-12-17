@@ -45,6 +45,8 @@ type Run = (fn: () => Promise<Res>, ok: string | ((r: Res) => string), at: strin
 /** Lote final: lo que pasó con las marcas quitadas («Sin marcar» en un contacto ya marcado desde una lista). */
 const listMarkNote = (r: Res): string =>
   `${r.reverted ? ` ${r.reverted} marca${r.reverted === 1 ? '' : 's'} quitada${r.reverted === 1 ? '' : 's'}.` : ''}${r.kept ? ` ${r.kept} no se ha${r.kept === 1 ? '' : 'n'} podido quitar: ya se subi${r.kept === 1 ? 'ó' : 'eron'} a Google (márcalo en el lead si cambia).` : ''}`;
+/** Listas que ya no piden nada (ADS-17-RESTO: van plegadas en «Listas anteriores»). */
+const LIST_DONE = new Set(['cerrada', 'descartada']);
 /** U23: qué acción espera su motivo (se pide junto a su botón). */
 type Ask = 'autorizar' | 'conservar' | 'sensible' | 'no_sensible' | 'captura_sensible' | null;
 
@@ -204,10 +206,29 @@ export function ClientLeads({ view, canEdit, isSuper }: { view: ClientLeadsView;
         <FlashAt msg={msg} at="preparar" />
         {!view.gate.weeklyList && <p className="text-sm text-muted-foreground">{view.gate.reasons.weeklyList}</p>}
         {view.lists.length ? (
+          // ADS-17-RESTO: las listas que piden algo (borrador, enviada, respondida) a la vista; las cerradas o descartadas,
+          // plegadas con su recuento.
           <div className="space-y-3">
-            {view.lists.map((l) => (
-              <ListCard key={l.id} l={l} canEdit={canEdit} pending={pending} run={run} msg={msg} />
-            ))}
+            {view.lists
+              .filter((l) => !LIST_DONE.has(l.status))
+              .map((l) => (
+                <ListCard key={l.id} l={l} canEdit={canEdit} pending={pending} run={run} msg={msg} />
+              ))}
+            {view.lists.every((l) => LIST_DONE.has(l.status)) && <p className="text-sm text-muted-foreground">Ninguna lista abierta.</p>}
+            {view.lists.some((l) => LIST_DONE.has(l.status)) && (
+              <details className="text-sm">
+                <summary className="cursor-pointer font-medium">
+                  Listas anteriores <span className="font-normal text-muted-foreground">· {view.lists.filter((l) => LIST_DONE.has(l.status)).length}</span>
+                </summary>
+                <div className="mt-2 max-h-[50dvh] space-y-3 overflow-auto">
+                  {view.lists
+                    .filter((l) => LIST_DONE.has(l.status))
+                    .map((l) => (
+                      <ListCard key={l.id} l={l} canEdit={canEdit} pending={pending} run={run} msg={msg} />
+                    ))}
+                </div>
+              </details>
+            )}
           </div>
         ) : (
           view.gate.weeklyList && <p className="text-sm text-muted-foreground">Ninguna lista todavía: el lunes se prepara la de la semana anterior.</p>
@@ -223,16 +244,18 @@ export function ClientLeads({ view, canEdit, isSuper }: { view: ClientLeadsView;
         ) : !view.links.length ? (
           <EmptyState title="Sin leads todavía" description={view.crm && view.crm.state !== 'al_dia' ? 'La descarga del CRM no está al día: puede que sí haya leads que aún no han llegado.' : 'Llegan con la descarga diaria de GoHighLevel una vez autorizado el cliente.'} />
         ) : (
-          <div className="overflow-x-auto">
+          // ADS-17-RESTO: 90 días de leads pueden ser cientos de filas: altura acotada con la cabecera fija (PA-12).
+          <div className="-mx-5 max-h-[60dvh] overflow-auto border-y">
             <table className="w-full min-w-[760px] text-left text-sm">
-              <thead className="text-xs text-muted-foreground">
-                <tr>
-                  <th className="py-1 pr-2 font-medium">Fecha</th>
-                  <th className="py-1 pr-2 font-medium">Formulario</th>
-                  <th className="py-1 pr-2 font-medium">Campaña</th>
-                  <th className="py-1 pr-2 font-medium">Clic</th>
-                  <th className="py-1 pr-2 font-medium">Etapa</th>
-                  <th className="py-1 pr-2 font-medium">
+              <caption className="sr-only">Leads de los últimos 90 días</caption>
+              <thead className="sticky top-0 z-10 bg-card text-xs text-muted-foreground">
+                <tr className="border-b">
+                  <th scope="col" className="py-2 pl-5 pr-2 font-medium">Fecha</th>
+                  <th scope="col" className="py-2 pr-2 font-medium">Formulario</th>
+                  <th scope="col" className="py-2 pr-2 font-medium">Campaña</th>
+                  <th scope="col" className="py-2 pr-2 font-medium">Clic</th>
+                  <th scope="col" className="py-2 pr-2 font-medium">Etapa</th>
+                  <th scope="col" className="py-2 pr-5 font-medium">
                     <span className="sr-only">Acciones</span>
                   </th>
                 </tr>
@@ -400,8 +423,8 @@ function LeadRow({ l, canEdit, isAdmin, pending, run, msg }: { l: ClientLeadsVie
   const dirty = stage !== l.stage || (stage === 'no_valido' && reason !== l.invalidReason) || value !== toEsInput(l.value) || service !== (l.service ?? '');
   const at = `lead:${l.id}`;
   return (
-    <tr className="border-t align-top">
-      <td className="py-1.5 pr-2 text-xs">{when(l.submittedAt)}{l.isTest && <Badge className="ml-1">prueba</Badge>}</td>
+    <tr className="border-b align-top last:border-b-0">
+      <td className="py-1.5 pl-5 pr-2 text-xs">{when(l.submittedAt)}{l.isTest && <Badge className="ml-1">prueba</Badge>}</td>
       <td className="py-1.5 pr-2 text-xs">{l.formName ?? '—'}</td>
       <td className="py-1.5 pr-2 text-xs">{l.campaign ?? '—'}</td>
       <td className="py-1.5 pr-2 text-xs">
@@ -441,7 +464,7 @@ function LeadRow({ l, canEdit, isAdmin, pending, run, msg }: { l: ClientLeadsVie
           </span>
         )}
       </td>
-      <td className="py-1.5 pr-2 text-xs">
+      <td className="py-1.5 pr-5 text-xs">
         <div className="flex gap-1">
           {canEdit && dirty && (
             <Button size="sm" disabled={pending || (value.trim() !== '' && parseEsNumber(value) === null)} onClick={() => run(() => markLeadAction(l.id, { stage, invalidReason: stage === 'no_valido' ? reason : null, value: value.trim() === '' ? null : parseEsNumber(value), service: service || null }), 'Marcado.', at)}>
@@ -529,7 +552,8 @@ function UploadSection({ view, isSuper, pending, run, msg }: { view: ClientLeads
         {u.reconciliations.length > 0 && (
           <div className="text-xs">
             <p className="font-medium">Conciliación (enviadas frente a contadas por Google, 14 días con 3 de retraso):</p>
-            <ul>
+            <ul className="max-h-48 overflow-auto">
+              {/* ADS-17-RESTO: altura acotada; la cifra fuera de rango sigue marcada en su línea. */}
               {u.reconciliations.map((r) => (
                 <li key={`${r.action}-${r.day}`} className={r.alert ? 'text-warning-strong' : ''}>
                   {r.day} · {r.account}: {r.counted ?? '—'} de {r.sent} ({r.ratio === null ? '—' : pct(r.ratio)}){r.noConsent ? ` · ${r.noConsent} sin consentimiento (no subidos)` : ''}{r.alert === 'baja' ? ' · por debajo del 85 %' : r.alert === 'alta' ? ' · por encima del 115 %: ¿otro sistema sube a la misma acción?' : ''}

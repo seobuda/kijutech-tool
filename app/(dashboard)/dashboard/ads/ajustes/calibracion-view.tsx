@@ -65,6 +65,8 @@ export function CalibracionView({ view }: { view: View }) {
       title="Calibración: repetición de 90 días"
       description="Antes de encender los avisos con cuentas reales: se repiten los últimos 90 días de cada cuenta seguida con las reglas de hoy, día a día, sin crear avisos ni gastar cupo (solo lee lo ya descargado). Cuenta cuántas veces habría saltado cada aviso. Objetivo por cuenta: menos de 1 interrupción al mes y menos de 4 avisos del parte a la semana. Se repite sola cada lunes."
     >
+      {/* ADS-17-RESTO: `Section` ya pone su relleno; `-m-5` evita el doble margen de los bloques con borde. */}
+      <div className="-m-5">
       <div className="flex flex-wrap items-center gap-3 px-5 py-4">
         <Button variant="outline" onClick={run} disabled={pending}>
           <RotateCcw aria-hidden /> {pending ? 'Un momento…' : 'Repetir 90 días'}
@@ -96,16 +98,17 @@ export function CalibracionView({ view }: { view: View }) {
         />
       ) : (
         <>
-          <div className="overflow-x-auto border-t">
+          {/* ADS-17-RESTO: ~30 avisos con sus ejemplos: altura acotada y cabecera fija (PA-12). */}
+          <div className="max-h-[65dvh] overflow-auto border-t">
             <table className="w-full text-sm">
               <caption className="sr-only">Recomendación por aviso</caption>
-              <thead className="text-left text-xs text-muted-foreground">
+              <thead className="sticky top-0 z-10 bg-card text-left text-xs text-muted-foreground">
                 <tr className="border-b">
-                  <th className="px-5 py-2 font-medium">Aviso</th>
-                  <th className="px-3 py-2 font-medium">Recomendación</th>
-                  <th className="px-3 py-2 text-right font-medium">Veces</th>
-                  <th className="px-3 py-2 text-right font-medium">Interrupciones por cuenta y mes</th>
-                  <th className="px-3 py-2 text-right font-medium">Parte por cuenta y semana</th>
+                  <th scope="col" className="px-5 py-2 font-medium">Aviso</th>
+                  <th scope="col" className="px-3 py-2 font-medium">Recomendación</th>
+                  <th scope="col" className="px-3 py-2 text-right font-medium">Veces</th>
+                  <th scope="col" className="px-3 py-2 text-right font-medium">Interrupciones por cuenta y mes</th>
+                  <th scope="col" className="px-3 py-2 text-right font-medium">Parte por cuenta y semana</th>
                 </tr>
               </thead>
               <tbody>
@@ -191,7 +194,7 @@ export function CalibracionView({ view }: { view: View }) {
             {view.accounts.length === 0 ? (
               <p className="mt-1 text-sm text-muted-foreground">No hay cuentas seguidas que repetir. Activa el seguimiento de las cuentas en esta página.</p>
             ) : (
-              <ul className="mt-2 space-y-1 text-sm">
+              <ul className="mt-2 max-h-64 space-y-1 overflow-auto text-sm">
                 {view.accounts.map((a) => (
                   <li key={a.accountId} className="flex flex-wrap items-center gap-2">
                     <span className="font-medium">{a.name}</span>
@@ -211,8 +214,10 @@ export function CalibracionView({ view }: { view: View }) {
             )}
           </div>
 
-          <div className="border-t px-5 py-4">
-            <h3 className="text-sm font-medium">No se pueden repetir</h3>
+          <details className="border-t px-5 py-4">
+            <summary className="cursor-pointer text-sm font-medium">
+              No se pueden repetir <span className="font-normal text-muted-foreground">· {notReplayable.length} {notReplayable.length === 1 ? 'aviso' : 'avisos'} y el límite general</span>
+            </summary>
             <ul className="mt-2 space-y-1 text-sm text-muted-foreground">
               {notReplayable.map((v) => (
                 <li key={v.kind}>
@@ -226,9 +231,10 @@ export function CalibracionView({ view }: { view: View }) {
                 <span className="text-foreground">Límite general:</span> el estado de cada campaña y los presupuestos de entonces se reconstruyen con el historial de cambios guardado desde que se conectó la cuenta; antes de eso se usa el de hoy. Si un presupuesto cambió después de un día, ese día no se mira su gasto. Los avisos que no se pueden repetir (página caída, cuenta que no sirve, fuente sin datos) no tapan aquí a los demás como en la evaluación real: las cifras son un techo, algo por encima de lo que llegaría.
               </li>
             </ul>
-          </div>
+          </details>
         </>
       )}
+      </div>
     </Section>
   );
 }

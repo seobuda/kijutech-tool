@@ -6,6 +6,8 @@
 //    de hoy), «Últimos 7 días» (gasto, conversiones y CPL de la cartera frente a los 7 anteriores; las monedas no se suman y
 //    con días sin datos no se compara) y «Datos al día» (cuentas comprobadas, de cuándo son los datos y el detalle de la
 //    cobertura, con las reglas sin comprobar y «después del clic»).
+// ADS-17-FRANJA (17 dic 2026): a 1440 px la franja pasaba de 700 px y alejaba la primera acción. Las listas se pliegan
+// (cuentas de la salud tras la peor, monedas tras la primera), las bandas van en fila y los estados comparten línea.
 // Hoy no lleva selector de fechas: es una bandeja, no un periodo. Presentación pura (sin consultas): la página hace las
 // lecturas y el permiso; si la salud o las cifras de 7 días fallan, su tarjeta lo dice y el resto sigue.
 import Link from 'next/link';
@@ -22,7 +24,7 @@ import type { CarteraFigures, HealthSummary } from '@/lib/ads/cartera-rules';
 import { diagText, type DiagBadge } from './hoy-views';
 import { Panel } from './_ui/panel';
 import { FigureRow } from './_ui/figure-row';
-import { HealthAttention, HealthSplit } from './_ui/health-split';
+import { HEALTH_DOT, HealthAttention, HealthSplit } from './_ui/health-split';
 
 const HEALTH_LABEL = HEALTH_WORD as Record<'sana' | 'atrasada' | 'caida' | 'sin_datos', string>;
 const HEADLINE_TONE = { danger: 'border-destructive/40 bg-destructive-soft', warning: 'border-warning-strong/30 bg-warning-soft', success: 'bg-success-soft' } as const;
@@ -96,27 +98,60 @@ export function HoyFranja({ headline, hacer, bands, view, coverage, hasAccounts,
     </details>
   );
   const manyCurrencies = (week?.totals.length ?? 0) > 1;
+  // La cuenta que más atención pide (ya vienen de peor a mejor).
+  const worst = health?.ranked[0] ?? null;
+  // Las tres cifras de 7 días de una moneda (gasto, conversiones y CPL), sin comparar si hay días sin datos.
+  const figuresOf = (t: CarteraFigures['totals'][number]) => (
+    <div key={t.currency}>
+      {manyCurrencies && (
+        <p className="text-xs font-semibold text-foreground">
+          {t.currency} <span className="font-normal text-muted-foreground">· {t.accounts} cuenta{t.accounts === 1 ? '' : 's'}</span>
+        </p>
+      )}
+      {t.cur ? (
+        <dl className="divide-y">
+          <FigureRow def={METRICS.cost} value={t.cur.cost} prev={t.prev?.cost ?? null} withheld={t.gap} currency={t.currency} />
+          <FigureRow def={METRICS.conversions} value={t.cur.conversions} prev={t.prev?.conversions ?? null} withheld={t.gap} />
+          <FigureRow def={METRICS.cpl} value={t.cur.cpl} prev={t.prev?.cpl ?? null} base={t.prev?.conversions ?? null} withheld={t.gap} currency={t.currency} />
+        </dl>
+      ) : (
+        <p className="text-sm text-muted-foreground">Sin cifras de estos días: faltan por descargar.</p>
+      )}
+      {t.cur && t.gap && (
+        <p className="mt-1 text-xs text-warning-strong">
+          Sin comparación: {t.gapAccounts} cuenta{t.gapAccounts === 1 ? '' : 's'} con días sin datos
+        </p>
+      )}
+    </div>
+  );
 
   return (
     <section aria-label="Resumen de hoy" className="space-y-3">
       {/* U6: el titular, lo primero y lo más visible. Sale en las cuatro vistas. */}
-      <div className={`space-y-1.5 rounded-xl border px-4 py-3 text-sm ${HEADLINE_TONE[headline.tone]}`}>
+      <div className={`space-y-1 rounded-xl border px-4 py-2.5 text-sm ${HEADLINE_TONE[headline.tone]}`}>
         <p className="flex items-start gap-2 text-[15px] font-semibold leading-snug">
           {headline.tone === 'danger' ? <TriangleAlert className="mt-0.5 size-5 shrink-0 text-destructive" aria-hidden /> : headline.tone === 'success' ? <CircleCheck className="mt-0.5 size-5 shrink-0 text-success" aria-hidden /> : <Inbox className="mt-0.5 size-5 shrink-0" aria-hidden />}
           {headline.text}
         </p>
-        {view.shadow && (
-          <p className="text-xs text-muted-foreground">
-            <strong>{SHADOW.notices}</strong>: {SHADOW.noticesText}
-            {isAdmin ? (
-              <>
-                {' · '}
-                <Link className="underline" href="/dashboard/ads/ajustes?vista=avisos#avisos">
-                  Encender en Ajustes
-                </Link>
-              </>
-            ) : null}
-          </p>
+        {/* ADS-17-FRANJA: modo sombra y solo lectura comparten línea (dos estados, no pendientes). */}
+        {(view.shadow || readOnly) && (
+          <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
+            {view.shadow && (
+              <p>
+                <strong>{SHADOW.notices}</strong>: {SHADOW.noticesText}
+                {isAdmin ? (
+                  <>
+                    {' · '}
+                    <Link className="underline" href="/dashboard/ads/ajustes?vista=avisos#avisos">
+                      Encender en Ajustes
+                    </Link>
+                  </>
+                ) : null}
+              </p>
+            )}
+            {/* Solo lectura no es un pendiente: va aparte (auditoría UX, tanda 2). */}
+            {readOnly && <p>Solo lectura: no puedes responder hallazgos.</p>}
+          </div>
         )}
         {(technicalAccounts > 0 || (showDiag && diag)) && (
           <div className="flex flex-wrap items-baseline gap-x-2 text-xs font-medium text-warning-strong">
@@ -147,8 +182,6 @@ export function HoyFranja({ headline, hacer, bands, view, coverage, hasAccounts,
             </ul>
           </div>
         )}
-        {/* Solo lectura no es un pendiente: va aparte (auditoría UX, tanda 2). */}
-        {readOnly && <p className="text-xs text-muted-foreground">Solo lectura: no puedes responder hallazgos.</p>}
         {/* Sin cuentas no hay tarjetas: la frescura y la cobertura se quedan aquí, como siempre. */}
         {!hasAccounts && (
           <>
@@ -159,7 +192,7 @@ export function HoyFranja({ headline, hacer, bands, view, coverage, hasAccounts,
       </div>
 
       {hasAccounts && (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <Panel
             title="Por hacer"
             icon={<ListTodo />}
@@ -171,7 +204,8 @@ export function HoyFranja({ headline, hacer, bands, view, coverage, hasAccounts,
               <span className="text-xs text-muted-foreground">{mio ? (hacer === 1 ? 'tuyo' : 'tuyos') : hacer === 1 ? 'pendiente' : 'pendientes'}</span>
             </p>
             {bands.length ? (
-              <ul className="mt-2 space-y-1 text-sm">
+              // ADS-17-FRANJA: las bandas en fila (antes una por línea), en el orden de prioridad que traen.
+              <ul className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-sm">
                 {bands.map((b) => (
                   <li key={b.band}>
                     <Link href={hoyHref('hacer', { mio, detalle, hash: b.band })} className={cn('inline-flex min-h-6 items-center font-medium underline-offset-2 hover:underline', b.band === 'urgente' && 'text-destructive')}>
@@ -201,9 +235,23 @@ export function HoyFranja({ headline, hacer, bands, view, coverage, hasAccounts,
             ) : (
               <>
                 <HealthSplit summary={health} />
-                {health.ranked.length > 0 && (
-                  <div className="mt-3 border-t pt-2.5">
-                    <HealthAttention summary={health} max={3} href={(id) => `/dashboard/ads/cuentas/${id}`} />
+                {/* ADS-17-FRANJA: antes, tres cuentas con sus motivos una debajo de otra (la tarjeta más alta de la fila).
+                    Ahora la peor a la vista, en una línea, y el resto con sus motivos plegado. */}
+                {worst && (
+                  <div className="mt-2 border-t pt-2 text-sm">
+                    <p className="flex min-w-0 items-center gap-2">
+                      <span className={cn('size-2 shrink-0 rounded-full', HEALTH_DOT[worst.h.level])} aria-hidden />
+                      <Link href={`/dashboard/ads/cuentas/${worst.r.accountId}`} className="inline-flex min-h-6 min-w-0 items-center font-medium underline-offset-2 hover:underline">
+                        <span className="truncate">{worst.r.name}</span>
+                      </Link>
+                      <span className="shrink-0 text-xs text-muted-foreground">{worst.h.label}</span>
+                    </p>
+                    <details className="mt-1 text-xs text-muted-foreground">
+                      <summary className="cursor-pointer">{health.ranked.length > 1 ? `Motivos y ${health.ranked.length - 1} más` : 'Motivos'}</summary>
+                      <div className="mt-1.5">
+                        <HealthAttention summary={health} max={5} href={(id) => `/dashboard/ads/cuentas/${id}`} moreHint="el resto, en la Cartera" />
+                      </div>
+                    </details>
                   </div>
                 )}
               </>
@@ -224,31 +272,19 @@ export function HoyFranja({ headline, hacer, bands, view, coverage, hasAccounts,
             ) : week.totals.length === 0 ? (
               <p className="text-sm text-muted-foreground">Aún no hay cuentas con cifras.</p>
             ) : (
-              <div className="space-y-3">
-                {week.totals.map((t) => (
-                  <div key={t.currency}>
-                    {manyCurrencies && (
-                      <p className="text-xs font-semibold">
-                        {t.currency} <span className="font-normal text-muted-foreground">· {t.accounts} cuenta{t.accounts === 1 ? '' : 's'}</span>
-                      </p>
-                    )}
-                    {t.cur ? (
-                      <dl className="divide-y">
-                        <FigureRow def={METRICS.cost} value={t.cur.cost} prev={t.prev?.cost ?? null} withheld={t.gap} currency={t.currency} />
-                        <FigureRow def={METRICS.conversions} value={t.cur.conversions} prev={t.prev?.conversions ?? null} withheld={t.gap} />
-                        <FigureRow def={METRICS.cpl} value={t.cur.cpl} prev={t.prev?.cpl ?? null} base={t.prev?.conversions ?? null} withheld={t.gap} currency={t.currency} />
-                      </dl>
-                    ) : (
-                      <p className="text-sm text-muted-foreground">Sin cifras de estos días: faltan por descargar.</p>
-                    )}
-                    {t.cur && t.gap && (
-                      <p className="mt-1 text-xs text-warning-strong">
-                        Sin comparación: {t.gapAccounts} cuenta{t.gapAccounts === 1 ? '' : 's'} con días sin datos
-                      </p>
-                    )}
-                  </div>
-                ))}
-                {manyCurrencies && <p className="text-xs text-muted-foreground">Las monedas no se suman entre sí.</p>}
+              // ADS-17-FRANJA: con varias monedas, la primera a la vista y las demás plegadas (antes, tres cifras por moneda
+              // una debajo de otra). Un hueco de datos en una moneda plegada se avisa en el propio resumen.
+              <div className="space-y-2">
+                {figuresOf(week.totals[0])}
+                {manyCurrencies && (
+                  <details className="text-xs text-muted-foreground">
+                    <summary className={cn('cursor-pointer', week.totals.slice(1).some((t) => t.gap || !t.cur) && 'font-medium text-warning-strong')}>
+                      Las monedas no se suman entre sí. Ver {week.totals.length - 1} más
+                      {week.totals.slice(1).some((t) => t.gap || !t.cur) ? ' (con huecos)' : ''}
+                    </summary>
+                    <div className="mt-2 space-y-3">{week.totals.slice(1).map(figuresOf)}</div>
+                  </details>
+                )}
               </div>
             )}
           </Panel>

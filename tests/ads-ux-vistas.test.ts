@@ -26,6 +26,8 @@ import { TermBatch } from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/t
 import { ApplySection } from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/terminos/apply-section';
 import { MesView, mesTabNotes } from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/mes/mes-view';
 import { PlanBar, PlanVistaView, planVistaCounts } from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/planificacion/plan-view';
+import { needsConsult, nextStep } from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/planificacion/plan-rows';
+import { SAFETY_NOTE } from '@/lib/ads/glossary';
 import { hoyTabCounts, RESPONSE_OPTIONS, todayCounts } from '@/lib/ads/hoy-cartera';
 import { ActividadView, EsperaView, HacerView, TecnicoView } from '@/app/(dashboard)/dashboard/ads/hoy-views';
 import { EstadoView } from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/estado-view';
@@ -573,7 +575,9 @@ describe('Google Ads · cada vista se pinta con admin, editor y lector (CA3) y s
     await ensureExtras();
     const { planView } = await import('@/lib/ads/plan-views');
     const EXPECTED: Record<string, string[]> = {
-      margen: ['cifras', 'semaforo', 'escenarios', 'sec-margen', 'sec-planificacion'],
+      // ADS-17-PLAN: las decisiones (secciones «5 · margen» y «Planificación») antes que el contexto lateral (semáforo,
+      // cifras y escenarios plegados).
+      margen: ['sec-margen', 'sec-planificacion', 'semaforo', 'cifras', 'escenarios'],
       dinero: ['sec-dinero', 'sec-anuncios'],
       cliente: ['sec-terceros', 'trimestral'],
       resultados: ['aplicado', 'experimentos'],
@@ -582,6 +586,14 @@ describe('Google Ads · cada vista se pinta con admin, editor y lector (CA3) y s
     const responses = Object.values(PLAN_RESPONSE_LABEL);
     let withReview = 0;
     let responseSeen = false;
+    let r3Seen = false;
+    // La fila de un elemento: desde su `<li id="elemento-…">` hasta la siguiente fila.
+    const rowHtml = (html: string, id: string) => {
+      const start = html.indexOf(`id="elemento-${id}"`);
+      expect(start, `fila del elemento ${id}`).toBeGreaterThanOrEqual(0);
+      const next = html.indexOf('id="elemento-', start + 1);
+      return html.slice(start, next === -1 ? undefined : next);
+    };
     for (const [tenant, acc] of all()) {
       const v = await planView(tenant, acc);
       expect(v, acc).not.toBeNull();
@@ -604,6 +616,20 @@ describe('Google Ads · cada vista se pinta con admin, editor y lector (CA3) y s
         if (vista.key === 'dinero' && reviewed) expect(got.html).toContain(`/dashboard/ads/cuentas/${acc}/rendimiento?nivel=palabras`);
         html += got.html;
       }
+      // Salvaguardas de la barra con cualquier rol: todo se aplica a mano y nada cambia en Google Ads sin una persona.
+      expect(html, `${v!.account.name}: «Todo se aplica a mano»`).toContain('Todo se aplica a mano.');
+      expect(html, `${v!.account.name}: nota de seguridad`).toContain(SAFETY_NOTE);
+      expect(hasButton(html, 'Ejecutar'), `${v!.account.name}: Planificación no ejecuta nada en Google Ads`).toBe(false);
+      // Riesgo alto pendiente (en los datos simulados): control «Consultar antes de aplicar» y aviso en el detalle.
+      // (Un borrador, un argumento o lo bloqueado tienen su propia siguiente acción; el aviso del detalle sale igual.)
+      for (const item of v!.items.filter((i) => reviewed && needsConsult(i) && Object.values(PLAN_VISTA_SECTIONS).some((s) => s.includes(i.section)))) {
+        const row = rowHtml(html, item.id);
+        expect(row, `${item.title}: aviso de riesgo alto`).toContain('Riesgo alto: consúltalo antes de aplicarlo a mano.');
+        expect(hasButton(row, 'Probar en la mitad'), `${item.title}: el riesgo alto no se prueba en la mitad`).toBe(false);
+        if (item.blockedUntil || item.kind === 'borrador' || item.kind === 'argumento') continue;
+        expect(nextStep(item)).toMatchObject({ label: 'Consultar antes de aplicar', decide: true });
+        expect(row, `${item.title}: control de riesgo alto`).toContain('Consultar antes de aplicar');
+      }
       if (role === 'lector') {
         for (const label of [...responses, 'Probar en la mitad', 'Rehacer', 'Hacer la revisión ahora', 'Marcar leída', 'Refrescar textos y sintonía', 'Son buenos', 'No son buenos', 'Pedir borrador', 'Guardar']) expect(hasButton(html, label), `${v!.account.name}: el lector no ve «${label}»`).toBe(false);
       } else {
@@ -612,7 +638,27 @@ describe('Google Ads · cada vista se pinta con admin, editor y lector (CA3) y s
         expect(hasButton(html, 'Son buenos'), `${v!.account.name}: ajustes de la cuenta`).toBe(true);
         if (responses.some((l) => hasButton(html, l))) responseSeen = true;
       }
+      // Riesgo alto forzado sobre un elemento real (por si los datos simulados no traen ninguno pendiente): en «Margen» la
+      // fila enseña el control «Consultar antes de aplicar» y el aviso; quien edita responde a mano, el lector no ve botones.
+      const base = reviewed ? v!.items.find((i) => i.section === 'margen' || i.section === 'planificacion') : undefined;
+      if (base && !r3Seen) {
+        r3Seen = true;
+        const forced = { ...base, id: `${base.id}-r3`, kind: 'propuesta', status: 'mal', risk: 'R3', response: null, responseLabel: null, responseReason: null, respondedBy: null, respondedAt: null, appliedAt: null, appliedEvent: null, blockedUntil: null, draft: null, campaignCount: 10 };
+        expect(needsConsult(forced)).toBe(true);
+        expect(nextStep(forced)).toEqual({ label: 'Consultar antes de aplicar', tone: 'danger', decide: true });
+        const got = check(`margen con riesgo alto (${v!.account.name}, ${role})`, createElement(PlanVistaView, { v: { ...v!, items: [forced, ...v!.items] }, canEdit: r.canEdit, vista: 'margen' }));
+        expect(got.st.blocks).toEqual(EXPECTED.margen);
+        const row = rowHtml(got.html, forced.id);
+        expect(row).toContain('Consultar antes de aplicar');
+        expect(row).toContain('Riesgo alto: consúltalo antes de aplicarlo a mano.');
+        expect(hasButton(row, 'Probar en la mitad'), 'el riesgo alto no se prueba en la mitad').toBe(false);
+        expect(hasButton(row, 'Ejecutar')).toBe(false);
+        const rowResponses = responses.filter((l) => hasButton(row, l));
+        if (role === 'lector') expect(rowResponses, 'el lector no responde al riesgo alto').toEqual([]);
+        else expect(rowResponses.length, 'quien edita registra a mano lo decidido').toBeGreaterThan(0);
+      }
     }
+    expect(r3Seen, 'se ha comprobado el control de riesgo alto').toBe(true);
     expect(withReview, 'las cuentas simuladas tienen revisión de planificación').toBeGreaterThan(0);
     if (role !== 'lector') expect(responseSeen, 'quien edita ve respuestas de planificación en alguna cuenta').toBe(true);
   }, 240_000);

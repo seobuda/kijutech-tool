@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **17 dic 2026 · ADS-17, departamento de Ads (cambios locales).** [Sesión](sessions/2026-12-17-ads-piloto.md). En la rama `codex/ads-departamento-17`, el piloto de Ads entra en Hoy, Datos muestra una matriz por horas y PUJ-07 señala franjas horarias a revisar (exploratorio). Planificación, Términos y otras pantallas pasan a listas compactas. Los avisos de términos llevan a Términos (§6.131). Sin migración ni escrituras nuevas en Google Ads. Pendiente: pruebas en Docker, revisión de Codex y publicación.
+
 > **17 dic 2026 · BRAIN-ENTREGA-01, F2 solo para Enric.** «¿Qué hago ahora?» responde únicamente a la prueba «/jefe» del dueño verificado por su ID de ClickUp, también con el jefe encendido. El equipo sigue el camino ordinario (§ Operaciones, F2). Sin migración. F1 sigue apagado por defecto y F3 solo en simulación. Pendiente: pruebas en Docker y revisión de Codex.
 
 > **16 dic 2026 · FICHAS-A, buscador y lote de fichas (riesgo alto).** [Evidencia](sessions/2026-12-16-23-fichas-a-buscador-lote.md). Clientes filtra por `?q=` (tildes, espacios, atrás/adelante) y un administrador puede completar fichas en bloque desde la web oficial y la ficha de Google: solo huecos con fuente e identidad comprobada, con tope de fichas y de gasto, seguimiento y reintento (§6.128). Sin migración ni dependencias. Pendiente de validar en Docker y de publicar (Codex).
@@ -934,6 +936,27 @@ Diseño aprobado: `docs/DISENO-TECNICO-HITO2.md`. El proyecto tiene una pestaña
 **Sus webs frente a la del cliente (24 nov, rama `feature/seo-competencia-webs`, sin migración).** `lib/seo/competencia/compare.ts` (reglas puras) y `crawlCompetitors` / `competitorComparison` en `competencia.ts`. Al confirmar un competidor (o con «Rastrear sus webs» en Proyectos → Palabras) se rastrean 50 páginas de su web con el rastreador del núcleo (objetivo `competidor`), hasta 5 competidores directos y como mucho una vez por web cada 30 días. Se compara con el último rastreo de la web del cliente: servicios de la ficha con página propia (sin contar etiquetas, categorías ni autores), datos estructurados (los subtipos de LocalBusiness cuentan como LocalBusiness), mediana de respuesta del servidor y de palabras. Salen frases con lo que le falta al cliente. La búsqueda de competencia guarda además, por competidor, los **huecos**: búsquedas donde sale él y la web del cliente no (top 20); se ven en la lista de competidores. **Núcleo:** el rastreador ordena las URLs del sitemap por longitud de ruta (portada y secciones antes que el blog), para que un rastreo con tope vea primero las páginas principales.
 
 **Integración Google Places (25 nov, rama `feature/places-integracion`, sin migración).** Nuevo proveedor `places` en `lib/agentes/integrations.ts`: clave de API de «Places API (New)», cifrada en `agt_integrations`. Al guardarla se prueba con `testPlaces`, que pide solo el id de una ficha de ejemplo. Servirá para la nota, el número de reseñas y las últimas reseñas de la competencia; la descarga todavía no está hecha.
+
+### 6.131 Google Ads: ADS-17, departamento de Ads (17 dic 2026, rama `codex/ads-departamento-17`, sin migración, cambios locales SIN validar ni publicar)
+
+Detalle en `docs/sessions/2026-12-17-ads-piloto.md`; dónde va cada cosa, `docs/ads/ARQUITECTURA-INFORMACION-ADS.md` (AI-11).
+
+- **Hoy:** lo del piloto va dentro de «Tareas por aprobar»: tarjetas de Mi cabina y «pendiente de verificar». Se incluyen
+  los lotes con negativas aprobadas sin aplicar (`lib/ads/pilot-inbox.ts`). **Diagnóstico y decisión, sin escrituras.**
+- **Datos → Por horas:** matriz día × hora del periodo con CSV, de `ads_hourly_campaign` (`lib/ads/hour-matrix.ts`).
+  **Solo diagnóstico.**
+- **Planificación, PUJ-07:** franjas de 2-6 h como «Revisar» R0 exploratorio, sin porcentaje, exclusión ni predicción
+  (`lib/ads/hour-opportunities.ts`). La madrugada con datos insuficientes también pasa a «Revisar». **Solo diagnóstico;**
+  umbrales provisionales.
+- **Pantallas compactas:** Planificación, Términos, Acuerdo, Mes, Ajustes, Aprendizaje y Leads. Mismas acciones y guards.
+  Codex lo vio en la simulación a 1440 × 900: Planificación pasa de 2168 a 1111 px y la primera acción manual, de 1106 a
+  517 px. Son datos simulados.
+- **Avisos de términos** (9 y 10): enlace a Términos de su cuenta. El parte ya no promete el lote (`lib/ads/terms.ts`,
+  `alerts.ts`, `dia-cero-rules.ts`).
+- **Método:** `docs/ads/OPTIMIZACION-PPC.md` (53 técnicas y T13 bis, con su estado: implementado, solo diagnóstico,
+  manual o falta).
+- **Mapa Visual:** cinco pasos `in_progress` en `lib/ads/process-map.ts`. **No se ha ejecutado** `check-architecture-map`.
+- `ads17-visual.test.ts` en la raíz es una fixture temporal de una base efímera: no se versiona.
 
 ### 6.127 Modelo operativo: M1 tanda 2 (negativas de Ads) y M2 (arreglos de la IA) (13 dic 2026, rama `feature/ejecucion-agentes`, sin migración)
 

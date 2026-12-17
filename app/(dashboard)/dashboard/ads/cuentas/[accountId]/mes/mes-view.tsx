@@ -4,10 +4,13 @@
 //  - «Informe al cliente»: el informe (antes, la sexta pieza; aquí la primera), la ficha de reunión, el registro de valor y
 //    de dónde vienen los leads (3 cifras). Las 7 cifras destacadas de antes quedan 4 + 3 (CA11: como mucho 4 por vista).
 // Sin estado ni llamadas: los formularios siguen en `revision-ui.tsx`. Quien solo puede ver, ve sin botones de guardar.
+// ADS-17-PLAN (17 dic 2026): a la vista, el cierre y sus decisiones; plegados con resumen, el histórico de previsiones,
+// las notas de la propuesta, la ficha de reunión, el registro de valor y el origen de los leads (mismos bloques y anclas).
 import { CalendarRange, LineChart } from 'lucide-react';
 import { Badge, EmptyState, StatCard } from '@/components/ui/page';
 import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { Block } from '@/app/(dashboard)/dashboard/ads/block';
+import { Fold } from '@/app/(dashboard)/dashboard/ads/fold';
 import type { MonthView } from '@/lib/ads/revision-views';
 import type { MesVista } from '@/lib/ads/vistas';
 import { CloseMonthForm, CopyButton, ReportEditor, TimeLogForm } from '../revision-ui';
@@ -24,6 +27,19 @@ const VERDICT: Record<string, { label: string; tone: 'success' | 'warning' | 'da
   por_debajo: { label: 'por debajo de lo pactado', tone: 'warning' },
   sin_referencia: { label: 'sin referencia', tone: 'neutral' }
 };
+
+/** ADS-17-PLAN: lo que se lee con el histórico de previsiones plegado (cuántas y cuántas cayeron dentro del rango). */
+export function historySummary(list: MonthView['forecastHistory']): string {
+  const judged = list.filter((f) => f.inRange !== null);
+  const inside = judged.filter((f) => f.inRange).length;
+  return `Previsiones anteriores (${list.length})${judged.length ? ` · ${inside} de ${judged.length} dentro del rango` : ''}`;
+}
+
+/** ADS-17-PLAN: resumen del plegado «De dónde vienen los leads» (leads de cada origen). */
+export function originSummary(v: MonthView): string {
+  const s = v.computed.split;
+  return `Sin marca ${n1(s.nonBrand.conversions)} · marca ${s.termsAvailable ? n1(s.brand.conversions) : 'no separable'} · automático ${n1(s.automatic.conversions)}`;
+}
 
 /** Estado del cierre y del informe en pocas palabras, para las pestañas de vista y sus avisos. */
 export function mesTabNotes(v: MonthView): { cierre: string; cierreWarn: boolean; informe: string } {
@@ -93,11 +109,17 @@ function CierreView({ v, canEdit }: { v: MonthView; canEdit: boolean }) {
                   ))}
                 </ul>
               ) : null}
-              <ul className="mt-1 list-disc pl-5 text-xs text-muted-foreground">
-                {p.notes.map((n, i) => (
-                  <li key={i}>{n}</li>
-                ))}
-              </ul>
+              {/* ADS-17-PLAN: las notas de cómo se calculó la propuesta, plegadas (la decisión es la tabla de arriba). */}
+              {p.notes.length > 0 && (
+                <details open={p.lines.length === 0 || undefined} className="mt-1 text-xs text-muted-foreground">
+                  <summary className="cursor-pointer hover:text-foreground">Cómo se calculó ({p.notes.length})</summary>
+                  <ul className="mt-1 list-disc pl-5">
+                    {p.notes.map((n, i) => (
+                      <li key={i}>{n}</li>
+                    ))}
+                  </ul>
+                </details>
+              )}
             </div>
           </div>
         </Section>
@@ -116,7 +138,9 @@ function CierreView({ v, canEdit }: { v: MonthView; canEdit: boolean }) {
               <p className="text-muted-foreground">{v.computed.next.note}</p>
             )}
             {v.forecastHistory.length ? (
-              <ul className="divide-y">
+              <details className="text-sm">
+                <summary className="cursor-pointer text-muted-foreground hover:text-foreground">{historySummary(v.forecastHistory)}</summary>
+              <ul className="mt-2 divide-y">
                 {v.forecastHistory.map((f) => (
                   <li key={f.month} className="flex flex-wrap justify-between gap-2 py-1">
                     <span>
@@ -131,6 +155,7 @@ function CierreView({ v, canEdit }: { v: MonthView; canEdit: boolean }) {
                   </li>
                 ))}
               </ul>
+              </details>
             ) : (
               <EmptyState icon={LineChart} title="Sin previsiones guardadas" description="Se guardan solas cada día (o con «Recalcular ahora»)." className="py-6" />
             )}
@@ -171,15 +196,16 @@ function InformeView({ v, canEdit }: { v: MonthView; canEdit: boolean }) {
         </Section>
       </Block>
 
-      <Block id="reunion">
-        <Section title="Ficha de reunión" description="Una página antes de cada llamada: qué pasó, qué hicimos, qué funcionó, qué le pedimos y no ha hecho, qué proponemos, y la respuesta sin jerga a «¿por qué han bajado los leads?».">
-          <pre className="mb-3 whitespace-pre-wrap rounded-lg border bg-muted/30 p-3 text-sm">{v.meeting}</pre>
-          <CopyButton text={v.meeting} label="Copiar la ficha" />
-        </Section>
-      </Block>
+      {/* ADS-17-PLAN: reunión, registro de valor y origen de los leads se consultan de vez en cuando: van plegados con su
+          resumen. Siguen siendo bloques con su ancla (#reunion, #valor, #origen). */}
+      <Fold id="reunion" block title="Ficha de reunión" summary="Una página para antes de la llamada, lista para copiar.">
+        <p className="mb-2 text-xs text-muted-foreground">Qué pasó, qué hicimos, qué funcionó, qué falta del cliente y qué proponemos.</p>
+        <pre className="mb-3 whitespace-pre-wrap rounded-lg border bg-muted/30 p-3 text-sm">{v.meeting}</pre>
+        <CopyButton text={v.meeting} label="Copiar la ficha" />
+      </Fold>
 
-      <Block id="valor">
-        <Section title="Qué hicimos y qué efecto tuvo" description="Registro de valor: el gasto evitado solo se afirma con un hecho (página caída, medición rota); lo demás va como rango o «no concluyente».">
+      <Fold id="valor" block title="Qué hicimos y qué efecto tuvo" summary={`${v.computed.value.lines.length} anotaciones · ${hours(v.computed.value.minutes)} registradas`}>
+          <p className="mb-2 text-xs text-muted-foreground">El gasto evitado solo se afirma con un hecho; lo demás va como rango o «no concluyente».</p>
           <ul className="list-disc space-y-1 pl-5 text-sm">
             {v.computed.value.lines.map((l, i) => (
               <li key={i}>{l}</li>
@@ -199,21 +225,16 @@ function InformeView({ v, canEdit }: { v: MonthView; canEdit: boolean }) {
             <p className="mb-2 text-sm">Tiempo registrado este mes: {hours(v.computed.value.minutes)}.</p>
             {canEdit && <TimeLogForm accountId={v.accountId} />}
           </div>
-        </Section>
-      </Block>
+      </Fold>
 
-      <Block id="origen">
-        <Section
-          title="De dónde vienen los leads"
-          description="Marca aparte (gasto de defensa), y lo automático de Google sin desglose (Performance Max y AI Max): no está demostrado que sean leads que no habrían llegado igual."
-        >
+      <Fold id="origen" block title="De dónde vienen los leads" summary={originSummary(v)}>
+          <p className="mb-3 text-xs text-muted-foreground">Marca y automático sin desglose (Performance Max, AI Max) van aparte: no está demostrado que sean leads nuevos.</p>
           <div className="grid gap-3 sm:grid-cols-3">
             <StatCard label="Sin marca (captación)" value={n1(v.computed.split.nonBrand.conversions)} hint={money(v.computed.split.nonBrand.cost, cur)} />
             <StatCard label="Marca" value={v.computed.split.termsAvailable ? n1(v.computed.split.brand.conversions) : NONE} hint={v.computed.split.termsAvailable ? money(v.computed.split.brand.cost, cur) : `No separable: ${v.computed.split.note}`} />
             <StatCard label="Automático sin desglose" value={n1(v.computed.split.automatic.conversions)} hint={`${money(v.computed.split.automatic.cost, cur)}${v.computed.split.automaticNames.length ? ` · ${v.computed.split.automaticNames.slice(0, 2).join(', ')}` : ''}`} />
           </div>
-        </Section>
-      </Block>
+      </Fold>
     </>
   );
 }

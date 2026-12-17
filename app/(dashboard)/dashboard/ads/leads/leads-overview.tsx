@@ -45,33 +45,40 @@ export function LeadsOverviewView({ view, plan, canEdit, isAdmin, isSuper }: { v
           : 'Consulta legal sin hacer: todo está apagado (no se guarda ni se sube nada). La marca un super_admin en «Configuración (administración)», al final.'}
       </p>
 
-      <Section title="Clientes" description="Clientes con cuenta de Google Ads o con GoHighLevel conectado. La fuga del identificador de clic se calcula con datos sin información personal, aunque el cliente no esté autorizado." actions={<Users className="size-4 text-muted-foreground" aria-hidden />}>
+      <Section
+        title="Clientes"
+        description="Clientes con cuenta de Google Ads o con GoHighLevel conectado. La fuga del identificador de clic se calcula con datos sin información personal, aunque el cliente no esté autorizado."
+        summary={view.clients.length ? <ClientsSummary clients={view.clients} /> : undefined}
+        actions={<Users className="size-4 text-muted-foreground" aria-hidden />}
+      >
         {!view.clients.length ? (
           <EmptyState title="Ningún cliente con Google Ads ni GoHighLevel" description="Vincula una cuenta de Google Ads a la ficha del cliente o conecta su GoHighLevel (ficha → Conexiones)." />
         ) : (
-          <div className="overflow-x-auto">
+          // ADS-17-RESTO: altura acotada con la cabecera fija (patrón de la Cartera, PA-12).
+          <div className="-m-5 max-h-[60dvh] overflow-auto">
             <table className="w-full min-w-[820px] text-left text-sm">
-              <thead className="text-xs text-muted-foreground">
-                <tr>
-                  <th className="py-1 pr-2 font-medium">Cliente</th>
-                  <th className="py-1 pr-2 font-medium">Autorizado</th>
-                  <th className="py-1 pr-2 font-medium">Sector</th>
-                  <th className="py-1 pr-2 font-medium">Captura</th>
-                  <th className="py-1 pr-2 font-medium">Fuga del identificador</th>
-                  <th className="py-1 pr-2 font-medium">Leads del CRM</th>
-                  <th className="py-1 pr-2 font-medium">Lista</th>
-                  <th className="py-1 pr-2 font-medium">Subida</th>
+              <caption className="sr-only">Clientes con leads de Google Ads</caption>
+              <thead className="sticky top-0 z-10 bg-card text-xs text-muted-foreground">
+                <tr className="border-b">
+                  <th scope="col" className="py-2 pl-5 pr-2 font-medium">Cliente</th>
+                  <th scope="col" className="py-2 pr-2 font-medium">Autorizado</th>
+                  <th scope="col" className="py-2 pr-2 font-medium">Sector</th>
+                  <th scope="col" className="py-2 pr-2 font-medium">Captura</th>
+                  <th scope="col" className="py-2 pr-2 font-medium">Fuga del identificador</th>
+                  <th scope="col" className="py-2 pr-2 font-medium">Leads del CRM</th>
+                  <th scope="col" className="py-2 pr-2 font-medium">Lista</th>
+                  <th scope="col" className="py-2 pr-5 font-medium">Subida</th>
                 </tr>
               </thead>
               <tbody>
                 {view.clients.map((c) => (
-                  <tr key={c.clientId} className="border-t">
-                    <td className="py-1.5 pr-2">
+                  <tr key={c.clientId} className="border-b last:border-b-0">
+                    <td className="py-1.5 pl-5 pr-2">
                       <Link className="font-medium underline-offset-2 hover:underline" href={`/dashboard/ads/leads/${c.clientId}`}>
                         {c.name}
                       </Link>
                       <div className="text-xs text-muted-foreground">
-                        {c.accounts} cuenta(s) de Ads · {c.hasGhl ? 'GoHighLevel conectado' : 'sin GoHighLevel'}
+                        {c.accounts} {c.accounts === 1 ? 'cuenta' : 'cuentas'} de Ads · {c.hasGhl ? 'GoHighLevel conectado' : 'sin GoHighLevel'}
                       </div>
                     </td>
                     <td className="py-1.5 pr-2">{c.authorized ? <Badge tone="success">Sí</Badge> : c.revokedAt ? <Badge tone="warning">Retirada</Badge> : <Badge>No</Badge>}</td>
@@ -84,7 +91,7 @@ export function LeadsOverviewView({ view, plan, canEdit, isAdmin, isSuper }: { v
                       {!c.crm ? <span className="text-muted-foreground">sin CRM</span> : c.crm.state === 'al_dia' ? <Badge tone="success">al día</Badge> : <span className="text-warning-strong">{c.crm.text}</span>}
                     </td>
                     <td className="py-1.5 pr-2">{c.gate.weeklyList ? <Badge tone="info">Activa</Badge> : <Badge>No</Badge>}</td>
-                    <td className="py-1.5 pr-2">{c.uploadEnabled ? <Badge tone="warning">Encendida</Badge> : <Badge>Apagada</Badge>}</td>
+                    <td className="py-1.5 pr-5">{c.uploadEnabled ? <Badge tone="warning">Encendida</Badge> : <Badge>Apagada</Badge>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -188,4 +195,22 @@ export function LeadsOverviewView({ view, plan, canEdit, isAdmin, isSuper }: { v
       </details>
     </div>
   );
+}
+
+/**
+ * ADS-17-RESTO: qué pide atención en la tabla de clientes, sin abrirla fila a fila. Solo recuentos (ningún dato de un
+ * lead); va dentro del `<p>` del resumen de la sección, así que solo lleva elementos en línea.
+ */
+function ClientsSummary({ clients }: { clients: LeadsOverview['clients'] }) {
+  const unreviewed = clients.filter((c) => c.sensitive === null).length;
+  const leaking = clients.filter((c) => c.leak.enough && c.leak.signal).length;
+  const crmLate = clients.filter((c) => c.crm && c.crm.state !== 'al_dia').length;
+  const authorized = clients.filter((c) => c.authorized).length;
+  const parts = [
+    `${clients.length} ${clients.length === 1 ? 'cliente' : 'clientes'} · ${authorized} ${authorized === 1 ? 'autorizado' : 'autorizados'}`,
+    unreviewed ? `${unreviewed} con sector sin revisar` : null,
+    leaking ? `${leaking} con fuga del identificador` : null,
+    crmLate ? `${crmLate} con el CRM atrasado` : null
+  ].filter(Boolean);
+  return <span className={unreviewed || leaking || crmLate ? 'text-warning-strong' : undefined}>{parts.join(' · ')}</span>;
 }

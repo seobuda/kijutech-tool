@@ -249,13 +249,15 @@ export function AvisosTareasView({ view }: { view: AvisosAdminView }) {
           </Button>
           <span className="basis-full text-xs text-muted-foreground">Recomendado: los hechos al gestor de la cuenta por Telegram y al dueño por correo; los estadísticos y de revisión, al gestor; los técnicos, al dueño por Telegram. No se guarda hasta pulsar «Guardar el reparto».</span>
         </div>
-        <div className="-mx-5 overflow-x-auto">
+        {/* ADS-17-RESTO: ~30 tipos de aviso por persona: altura acotada y la cabecera (las personas) fija al desplazar. */}
+        <div className="-mx-5 max-h-[65dvh] overflow-auto border-y">
           <table className="w-full text-sm">
-            <thead className="text-left text-xs text-muted-foreground">
+            <caption className="sr-only">Quién recibe cada aviso y por qué canal</caption>
+            <thead className="sticky top-0 z-10 bg-card text-left text-xs text-muted-foreground">
               <tr className="border-b">
-                <th className="px-5 py-2 font-medium">Tipo de aviso</th>
+                <th scope="col" className="px-5 py-2 font-medium">Tipo de aviso</th>
                 {view.columns.map((c) => (
-                  <th key={c.target} className="px-2 py-2 font-medium">
+                  <th key={c.target} scope="col" className="px-2 py-2 font-medium">
                     {c.name}
                   </th>
                 ))}
@@ -308,14 +310,15 @@ export function AvisosTareasView({ view }: { view: AvisosAdminView }) {
         title="Tareas"
         description="Si el aviso pide una acción, se puede crear la tarea en ClickUp con la lista habitual del cliente, el responsable y la fecha (sin IA). «Con aprobación»: sale en Google Ads → Hoy («Tareas por aprobar»), en Para ti y en tu Telegram. «Automática»: solo en los hechos, con lista habitual y avisos encendidos. Nunca en cuentas sin cliente ni simuladas, y nunca dos tareas de la misma causa. Ojo (A10): «Encargar» desde el hallazgo también resuelve la propuesta y lo puede pulsar cualquiera con permiso de edición; una propuesta sin decidir no caduca (las de más de 24 h salen en la Vista previa de los avisos)."
       >
-        <div className="-mx-5 overflow-x-auto">
+        <div className="-mx-5 max-h-[65dvh] overflow-auto border-y">
           <table className="w-full text-sm">
-            <thead className="text-left text-xs text-muted-foreground">
+            <caption className="sr-only">Tarea que crea cada aviso</caption>
+            <thead className="sticky top-0 z-10 bg-card text-left text-xs text-muted-foreground">
               <tr className="border-b">
-                <th className="px-5 py-2 font-medium">Tipo de aviso</th>
-                <th className="px-2 py-2 font-medium">Crear tarea</th>
-                <th className="px-2 py-2 font-medium">Para</th>
-                <th className="px-2 py-2 font-medium">Plazo (días)</th>
+                <th scope="col" className="px-5 py-2 font-medium">Tipo de aviso</th>
+                <th scope="col" className="px-2 py-2 font-medium">Crear tarea</th>
+                <th scope="col" className="px-2 py-2 font-medium">Para</th>
+                <th scope="col" className="px-2 py-2 font-medium">Plazo (días)</th>
               </tr>
             </thead>
             <tbody>

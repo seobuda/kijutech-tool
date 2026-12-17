@@ -14,8 +14,9 @@ import { createAdsExperimentAction, markAdsPlanReadAction, refreshAdsPlanSources
 import { PLAN_RESPONSES, PLAN_RESPONSE_LABEL, PLAN_RESPONSE_NEEDS_REASON, type PlanResponse } from '@/lib/ads/plan-labels';
 import type { PlanItemView, PlanView } from '@/lib/ads/plan-views';
 import { SECTOR_OPTIONS, sectorKeyFromText, sectorLabel } from '@/lib/ads/sector-options';
-import { money } from '@/lib/ads/format';
+import { day, money } from '@/lib/ads/format';
 import { humanizeStoredChange } from '@/lib/ads/glossary';
+import { canExperiment, canRespond, needsConsult, responseGroups, responseOptions, statusOf } from './plan-rows';
 
 type Msg = { ok: boolean; text: string } | null;
 
@@ -45,18 +46,20 @@ function useAction() {
 }
 
 export function StatusBadge({ s }: { s: string }) {
-  if (s === 'mal') return <Badge tone="danger">a mirar</Badge>;
-  if (s === 'bien') return <Badge tone="success">bien</Badge>;
-  if (s === 'apagada') return <Badge tone="outline">apagada por volumen</Badge>;
-  if (s === 'info') return <Badge tone="neutral">información</Badge>;
-  return <Badge tone="warning">sin comprobar</Badge>;
+  const x = statusOf(s);
+  return <Badge tone={x.tone}>{x.label}</Badge>;
 }
 
+/**
+ * Respuestas de un elemento (ADS-17-PLAN): agrupadas en «Registrar como hecho» (aplicado a mano o borrador aprobado),
+ * «Aplazar» y «Descartar» (con motivo), y «Probar en la mitad» donde la regla lo permite. No hay «Ejecutar»: desde
+ * Planificación nada se aplica en Google Ads. Se resalta la respuesta ya dada.
+ */
 function Responses({ i }: { i: PlanItemView }) {
   const { pending, msg, run } = useAction();
   const [chosen, setChosen] = useState<PlanResponse | null>(null);
   const [reason, setReason] = useState('');
-  const options = (PLAN_RESPONSES as readonly PlanResponse[]).filter((r) => (i.kind === 'borrador' ? r === 'aprobado' || r === 'descartado' : r !== 'aprobado' && r !== 'descartado' && (r !== 'hecho' || i.kind !== 'evidencia')));
+  const groups = responseGroups(responseOptions(i, PLAN_RESPONSES));
   const send = (r: PlanResponse) =>
     run(async () => {
       const res = await respondAdsPlanItemAction(i.id, r, PLAN_RESPONSE_NEEDS_REASON.includes(r) ? reason : null);
@@ -68,16 +71,24 @@ function Responses({ i }: { i: PlanItemView }) {
     });
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap gap-1.5">
-        {options.map((r) => (
-          <Button key={r} type="button" size="sm" variant={chosen === r ? 'default' : 'outline'} disabled={pending} onClick={() => (PLAN_RESPONSE_NEEDS_REASON.includes(r) ? setChosen(chosen === r ? null : r) : send(r))}>
-            {PLAN_RESPONSE_LABEL[r]}
-          </Button>
+      <div className="space-y-1.5">
+        {groups.map((g) => (
+          <div key={g.key} role="group" aria-label={g.label} className="flex flex-wrap items-center gap-1.5">
+            <span className="w-full text-xs font-medium text-muted-foreground sm:w-40">{g.label}</span>
+            {g.options.map((r) => (
+              <Button key={r} type="button" size="sm" variant={chosen === r || i.response === r ? 'default' : 'outline'} disabled={pending} aria-pressed={i.response === r} onClick={() => (PLAN_RESPONSE_NEEDS_REASON.includes(r) ? setChosen(chosen === r ? null : r) : send(r))}>
+                {PLAN_RESPONSE_LABEL[r]}
+              </Button>
+            ))}
+          </div>
         ))}
-        {(i.risk === 'R1' || i.risk === 'R0') && i.campaignCount >= 4 && i.kind !== 'borrador' && (
-          <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => run(() => createAdsExperimentAction(i.id))}>
-            <FlaskConical aria-hidden /> Probar en la mitad
-          </Button>
+        {canExperiment(i) && (
+          <div role="group" aria-label="Probar" className="flex flex-wrap items-center gap-1.5">
+            <span className="w-full text-xs font-medium text-muted-foreground sm:w-40">Probar antes de aplicar</span>
+            <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => run(() => createAdsExperimentAction(i.id))}>
+              <FlaskConical aria-hidden /> Probar en la mitad
+            </Button>
+          </div>
         )}
       </div>
       {chosen && (
@@ -113,7 +124,7 @@ export function ItemCard({ i, canEdit, compact = false }: { i: PlanItemView; can
             <span className="text-xs text-muted-foreground">
               {i.capLabel} · {i.capability} · {i.risk === 'RC' ? 'decisión del cliente' : i.risk}
             </span>
-            {i.blockedUntil && <Badge tone="warning">manos quietas hasta el {i.blockedUntil}</Badge>}
+            {i.blockedUntil && <Badge tone="warning">manos quietas hasta el {day(i.blockedUntil)}</Badge>}
             {i.responseLabel && <Badge tone="outline">{i.responseLabel}</Badge>}
             {i.appliedAt && <Badge tone="success">visto en el historial</Badge>}
           </div>
@@ -128,8 +139,23 @@ export function ItemCard({ i, canEdit, compact = false }: { i: PlanItemView; can
           )}
         </div>
       </header>
-      {open && (
-        <div className="mt-2 space-y-2">
+      {open && <ItemDetail i={i} canEdit={canEdit} className="mt-2" />}
+    </article>
+  );
+}
+
+/**
+ * Detalle de un elemento (evidencia, borrador, qué hacer, predicción, respuesta dada y respuestas). Lo comparten la
+ * tarjeta (`ItemCard`, en la Revisión del Resumen) y la fila desplegable de la lista de Planificación.
+ */
+export function ItemDetail({ i, canEdit, className }: { i: PlanItemView; canEdit: boolean; className?: string }) {
+  return (
+        <div className={`space-y-2 ${className ?? ''}`}>
+          {needsConsult(i) && (
+            <p role="note" className="flex items-start gap-1.5 font-medium text-destructive">
+              <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /> Riesgo alto: consúltalo antes de aplicarlo a mano.
+            </p>
+          )}
           {i.lines.length > 0 && (
             <ul className="list-disc space-y-0.5 pl-5">
               {i.lines.map((l, k) => (
@@ -175,11 +201,8 @@ export function ItemCard({ i, canEdit, compact = false }: { i: PlanItemView; can
           )}
           {i.responseReason && <p className="text-xs text-muted-foreground">Motivo: {i.responseReason}{i.respondedBy ? ` (${i.respondedBy})` : ''}</p>}
           {i.appliedEvent && <p className="text-xs text-muted-foreground">Aplicado: {humanizeStoredChange(i.appliedEvent)}.</p>}
-          {canEdit && i.status !== 'bien' && i.status !== 'apagada' && i.status !== 'no_comprobado' && i.kind !== 'evidencia' && <Responses i={i} />}
-          {canEdit && i.kind === 'evidencia' && i.status === 'mal' && <Responses i={i} />}
+          {canEdit && canRespond(i) && <Responses i={i} />}
         </div>
-      )}
-    </article>
   );
 }
 
@@ -201,12 +224,9 @@ export function PlanHeaderActions({ v, canEdit, showQuarterly = false }: { v: Pl
           </Button>
         )}
         {canEdit && v.review && !v.review.readAt && (
-          <>
-            <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => run(() => markAdsPlanReadAction(v.review!.id), 'Marcada como leída.')}>
-              <Eye aria-hidden /> Marcar leída
-            </Button>
-            <span className="self-center text-xs text-muted-foreground">(o «Marcar revisada» en el resumen de la cuenta, que también la da por leída)</span>
-          </>
+          <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => run(() => markAdsPlanReadAction(v.review!.id), 'Marcada como leída.')} title="«Marcar revisada» en el resumen de la cuenta también la da por leída">
+            <Eye aria-hidden /> Marcar leída
+          </Button>
         )}
         {canEdit && (
           <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => run(() => refreshAdsPlanSourcesAction(v.account.id))}>
@@ -273,7 +293,7 @@ export function AccountSettings({ v, canEdit }: { v: PlanView; canEdit: boolean 
       <div className="space-y-2">
         <p className="font-medium">Calidad del lead (luz 2 del semáforo)</p>
         <p className="text-xs text-muted-foreground">
-          {lq ? `El cliente dijo «${lq.status === 'ok' ? 'son buenos' : 'no son buenos'}» el ${lq.at.slice(0, 10)}${lq.by ? ` (anotado por ${lq.by})` : ''}${lq.note ? `: ${lq.note}` : ''}. Caduca a los 90 días.` : 'Sin dato: hasta que el cliente diga qué leads eran buenos (o los marque en Leads), no se propone escalar.'}
+          {lq ? `El cliente dijo «${lq.status === 'ok' ? 'son buenos' : 'no son buenos'}» el ${day(lq.at)}${lq.by ? ` (anotado por ${lq.by})` : ''}${lq.note ? `: ${lq.note}` : ''}. Caduca a los 90 días.` : 'Sin dato: hasta que el cliente diga qué leads eran buenos (o los marque en Leads), no se propone escalar.'}
         </p>
         {canEdit && (
           <div className="flex flex-wrap items-end gap-2">

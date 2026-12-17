@@ -109,6 +109,22 @@ todas» (`detalle=1`) viajan con las pestañas de vista. **Sin validar en navega
   - **Cambios sin guardar:** las pestañas de vista navegan sin recargar, así que el aviso del navegador no salta. Si un
     formulario tiene cambios (marcador `data-sin-guardar`: el informe y el cierre de mes), el primer clic en otra vista no
     navega y avisa; el segundo sale. Los botones de mes todavía no tienen esta guarda.
+- **ADS-17 (17 dic 2026, cambios locales en `codex/ads-departamento-17`; sin revisión de Codex ni publicación).** Ninguna
+  ruta ni vista nueva: la tabla de §2 y las listas de `lib/ads/vistas.ts` no cambian. `_piloto/` es carpeta privada de
+  Next.js, no una ruta. Decisión AI-11.
+  - **Hoy · `hacer`:** lo del piloto de Ads va **dentro** de «Tareas por aprobar» («Por aprobar» y «Por verificar», 3 filas
+    a la vista, resto plegado y paginado con `pa` y `pv`). Los lotes con negativas aprobadas sin aplicar van dentro de
+    «Lotes». «Asignar piloto» solo para administración y enlaza a `/dashboard/cabina/ajustes`.
+  - **Datos · `horas`:** debajo del día suelto, la matriz día de la semana × hora del periodo, con CSV. Solo describe.
+  - **Planificación (las cinco vistas):** secciones en lista compacta; respuestas en tres grupos. Las franjas horarias de
+    PUJ-07 salen en la sección «Planificación» de la vista `margen` (`section: 'planificacion'`), como «Revisar» sin
+    botón de ajuste.
+  - **Términos · `lote`:** franja de siguiente paso encima, tabla paginada con filtros y ancla `#aplicar`.
+  - **Acuerdo y Mes · `cierre`:** lectura arriba y lo demás plegado con resumen.
+  - **Avisos de términos** (Telegram y correo): llevan a Términos · `lote` de su cuenta, no a Hoy.
+  - **Manual frente a diagnóstico:** toda acción nueva se aplica a mano en Google Ads o es una decisión dentro de la
+    herramienta. Matriz y franjas son diagnóstico; aprobar en el piloto no escribe. Estados por técnica en
+    `docs/ads/OPTIMIZACION-PPC.md`.
 
 ## 3. Árbol y profundidad
 
@@ -168,6 +184,7 @@ decisiones de Enric del 1 dic 2026.
 | AI-08 | 2026-12-01 | Vistas con `?vista=` (Hoy: `hacer`, `espera`, `actividad`, `tecnico`; Resumen: `estado`, `revision`), cabecera persistente de la cuenta en el layout, «Por decidir» en filas compactas (variante B) y regla PA-PRES-01 | Hoy tenía hasta 11 bloques y el Resumen 12 más un índice de 11 anclas; diseño v2 de Fable tras la auditoría de Opus; construido por Opus y supervisado por Fable | **pendiente de Enric y de Eury** (A/B, Estado/Revisión, Visibilidad, PA-PRES-01) | propuesta, construida en la rama, sin validar en navegador |
 | AI-09 | 2026-12-11 | Alta en bloque de las cuentas como hija de Ajustes (`/ajustes/cuentas`, miga «Cuentas» ya existente, sin tocar `nav.ts`), no como sexta vista de Ajustes ni ampliando la tabla de cuentas de «Conexión y cuentas». Gestor, código postal y CPL son del cliente: se editan en la primera fila de cada cliente. «Seguir» va por fila, nunca marcado por defecto y con tope de 5 cuentas nuevas por envío. Los correos de la agencia son globales: línea de estado con enlace a «Descarga y cupo», sin segundo editor | Lo que frena a la gestora es completar la ficha cuenta por cuenta en tres pantallas (Ajustes, ficha del cliente, Acuerdo). Revisión de Fable (arquitecto-producto) y auditoría de Fable sobre los datos; agrava P5 (otra subpágina de Ajustes por botón) | Enric aprobó la función; ubicación por el protocolo, pendiente de su revisión | construida en la rama, sin validar en navegador |
 | AI-10 | 2026-12-12 | Recorte de texto (tanda 1): «Urgente» y «Vencido» de Hoy también nacen en filas, con la primera abierta (`URGENTE_COMPACTO` en `hoy-views.tsx`; antes, G1 del piloto las dejaba enteras). La receta genérica de cada hallazgo («por qué importa» y «qué hacer») va plegada en «Cómo se resuelve», abierta solo en la pantalla del hallazgo. La frescura del detalle del Resumen, una vez arriba del panel | Eury y Enric vieron Ads «agobiante»: seis urgencias enteras repetían seis veces la misma receta (medido el 12 dic, docs/diseno/PLAN-RECORTE-ADS-2026-12-12.md) | Claude (skills contenido-interfaz y diseno-visual), pendiente de revisión de Enric y Eury | construida; si no gusta, se vuelve con la constante |
+| AI-11 | 2026-12-17 | ADS-17: lo nuevo entra en bloques que ya existen, sin rutas, pestañas ni vistas nuevas. El piloto va dentro de «Tareas por aprobar» de Hoy, la matriz por horas dentro de Datos · `horas`, las franjas dentro de PUJ-07 y los avisos de términos llevan a Términos · `lote`. Tablas largas con altura acotada y cabecera fija; lo cerrado, plegado con recuento | Eury trabaja desde Hoy y la cuenta; un bloque o ruta más agrava P3 y el presupuesto PA-PRES-01. El método de referencia es `docs/ads/OPTIMIZACION-PPC.md` (análisis propio con Optmyzr como referencia de oficio, sin copiar su producto) | Encargo ADS-17 de Codex; pendiente de su revisión y de Enric | cambios locales en la rama, sin validar ni publicar |
 
 ### Decisiones abiertas (no tomadas)
 

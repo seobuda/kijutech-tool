@@ -61,6 +61,7 @@ function CupoSection({ quota }: { quota: QuotaView }) {
       title="Cupo de operaciones de hoy"
       description={`El día del cupo de Google acaba a medianoche del Pacífico (las ${new Date(f.resetsAt).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid' })} de Madrid). Cada consulta tiene su clase: lo de fondo para al 60 % del tope, lo diario al 85 % y la vigilancia puede llegar al 100 %, así la descarga de la mañana nunca se queda sin cupo.`}
     >
+      <div className="-m-5">
       <div className="grid gap-4 p-5 md:grid-cols-3">
         <div className="space-y-1">
           <div className="text-xs text-muted-foreground">Gastado hoy</div>
@@ -131,18 +132,23 @@ function CupoSection({ quota }: { quota: QuotaView }) {
           </p>
         )}
       </div>
+      {/* ADS-17-RESTO: el histórico de días, plegado con su recuento y acotado. */}
       {quota.days.length > 1 && (
-        <div className="overflow-x-auto border-t">
+        <details className="border-t">
+          <summary className="cursor-pointer px-5 py-3 text-sm font-medium">
+            Últimos días (día del cupo de Google) <span className="font-normal text-muted-foreground">· {quota.days.length}</span>
+          </summary>
+          <div className="max-h-72 overflow-auto border-t">
           <table className="w-full text-sm">
-            <caption className="px-5 py-2 text-left text-xs text-muted-foreground">Últimos días (día del cupo de Google)</caption>
-            <thead className="text-left text-xs text-muted-foreground">
+            <caption className="sr-only">Operaciones de los últimos días</caption>
+            <thead className="sticky top-0 z-10 bg-card text-left text-xs text-muted-foreground">
               <tr className="border-b">
-                <th className="px-5 py-2 font-medium">Día</th>
-                <th className="px-3 py-2 font-medium">Total</th>
-                <th className="px-3 py-2 font-medium">Vigilancia</th>
-                <th className="px-3 py-2 font-medium">Diaria</th>
-                <th className="px-3 py-2 font-medium">Fondo</th>
-                <th className="px-5 py-2 font-medium">Aplazadas</th>
+                <th scope="col" className="px-5 py-2 font-medium">Día</th>
+                <th scope="col" className="px-3 py-2 font-medium">Total</th>
+                <th scope="col" className="px-3 py-2 font-medium">Vigilancia</th>
+                <th scope="col" className="px-3 py-2 font-medium">Diaria</th>
+                <th scope="col" className="px-3 py-2 font-medium">Fondo</th>
+                <th scope="col" className="px-5 py-2 font-medium">Aplazadas</th>
               </tr>
             </thead>
             <tbody>
@@ -158,8 +164,10 @@ function CupoSection({ quota }: { quota: QuotaView }) {
               ))}
             </tbody>
           </table>
-        </div>
+          </div>
+        </details>
       )}
+      </div>
     </Section>
   );
 }
@@ -250,6 +258,8 @@ export function AjustesView({ settings, accounts, clients, quota, part = 'conexi
       {part === 'conexion' && (
         <>
       <Section title="Conexión" description="La herramienta entra en Google Ads con tu correo de Google («Conectar con Google») y lee las cuentas que eliges. Nunca cambia nada sin que una persona lo confirme.">
+        {/* ADS-17-RESTO: `Section` ya pone su relleno; `-m-5` evita el doble margen de los bloques con borde. */}
+        <div className="-m-5">
         <div className="flex flex-wrap items-center justify-between gap-3 p-5">
           <div className="space-y-1 text-sm">
             {isSim ? (
@@ -370,17 +380,21 @@ export function AjustesView({ settings, accounts, clients, quota, part = 'conexi
             </ul>
           )}
         </div>
+        </div>
       </Section>
 
       <Section title="Cuentas que se siguen" description="Las cuentas que se siguen se eligen en «Conexión con Google → Elegir cuentas» (desde qué MCC se entra a cada una lo recuerda la herramienta). Aquí se ven las guardadas: actívalas o apágalas de pocas en pocas (cada una gasta cupo). El cliente se vincula solo si su ficha tiene la cuenta en «Webs y cuentas → Google Ads»; si no, elígelo aquí. El nivel A/B/C es del cliente.">
+        <div className="-m-5">
         {accounts.length === 0 ? (
           <EmptyState className="m-5" icon={Plug} title="Aún no hay cuentas" description="Pulsa «Conectar con Google», elige las cuentas de los clientes y activa la descarga." />
         ) : (
-          <div className="overflow-x-auto">
+          // ADS-17-RESTO: con muchas cuentas, altura acotada y cabecera fija (PA-12).
+          <div className="max-h-[65dvh] overflow-auto">
             <table className="w-full text-sm">
-              <thead className="text-left text-xs text-muted-foreground">
+              <caption className="sr-only">Cuentas guardadas y si se siguen</caption>
+              <thead className="sticky top-0 z-10 bg-card text-left text-xs text-muted-foreground">
                 <tr className="border-b">
-                  <th className="px-5 py-2 font-medium">
+                  <th scope="col" className="px-5 py-2 font-medium">
                     <WithTip tip="El nombre de la cuenta en Google Ads y su número (el que sale arriba a la derecha en Google Ads).">Cuenta</WithTip>
                   </th>
                   <th className="px-3 py-2 font-medium">
@@ -506,8 +520,11 @@ export function AjustesView({ settings, accounts, clients, quota, part = 'conexi
             </table>
           </div>
         )}
-        <div className="px-5 py-3">
-          <Flash msg={accMsg} />
+        {accMsg && (
+          <div className="px-5 py-3">
+            <Flash msg={accMsg} />
+          </div>
+        )}
         </div>
       </Section>
         </>
@@ -516,6 +533,7 @@ export function AjustesView({ settings, accounts, clients, quota, part = 'conexi
       {part === 'descarga' && (
         <>
       <Section title="Descarga" description="Lista de cuentas cada día, estructura cada día, métricas de 10 días a las 06:30, 13:00 y 19:00, cambios cada 6 h, un latido cada hora de 07:00 a 23:00 y un repaso semanal de las conversiones que llegan tarde. El histórico se baja una vez: los últimos 180 días al momento y el resto poco a poco.">
+        <div className="-m-5">
         <div className="grid gap-4 p-5 md:grid-cols-2">
           <div className="flex items-center gap-3">
             <Switch id="ads-sync" checked={settings.syncEnabled} onCheckedChange={(v) => saveSync(v)} disabled={pending || !settings.hasCredentials} />
@@ -556,8 +574,11 @@ export function AjustesView({ settings, accounts, clients, quota, part = 'conexi
             </Button>
           </div>
         </div>
-        <div className="border-t px-5 py-4">
-          <Flash msg={syncMsg} />
+        {syncMsg && (
+          <div className="border-t px-5 py-4">
+            <Flash msg={syncMsg} />
+          </div>
+        )}
         </div>
       </Section>
 

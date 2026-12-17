@@ -8,33 +8,40 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { BarChart3, BookOpenCheck, Briefcase, CalendarRange, Compass, Handshake, Inbox, LayoutDashboard, ListFilter, Settings2, Table2, UserRoundCheck } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { hasPeriod, periodQuery, withPeriod } from '@/lib/ads/periodo';
+import { TabRowFrame, useTabRow } from './view-tabs';
 
 const BASE = '/dashboard/ads';
 type Tab = { href: string; label: string; icon: typeof Inbox; active: (path: string) => boolean };
 const under = (path: string, href: string) => path === href || path.startsWith(`${href}/`);
 
+// ADS-17-FRANJA (17 dic 2026): en móvil la fila se desplaza en horizontal; la activa se trae a la vista moviendo solo la
+// fila (nunca la página) y un degradado en cada borde avisa de que hay más pestañas. Misma pieza que las vistas.
 function Tabs({ tabs, label, small }: { tabs: Tab[]; label: string; small?: boolean }) {
   const path = usePathname() ?? '';
+  const { rowRef, activeRef, edges } = useTabRow(path);
   return (
-    <nav aria-label={label} className="-mx-1 flex gap-1 overflow-x-auto border-b px-1">
-      {tabs.map((t) => {
-        const active = t.active(path);
-        return (
-          <Link
-            key={t.href}
-            href={t.href}
-            aria-current={active ? 'page' : undefined}
-            className={cn(
-              '-mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-3 whitespace-nowrap',
-              small ? 'py-1.5 text-[13px]' : 'py-2 text-sm',
-              active ? 'border-primary font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
-            )}
-          >
-            <t.icon className="size-4" aria-hidden /> {t.label}
-          </Link>
-        );
-      })}
-    </nav>
+    <TabRowFrame edges={edges}>
+      <nav ref={rowRef} aria-label={label} className="relative -mx-1 flex gap-1 overflow-x-auto overscroll-x-contain border-b px-1">
+        {tabs.map((t) => {
+          const active = t.active(path);
+          return (
+            <Link
+              key={t.href}
+              ref={active ? activeRef : undefined}
+              href={t.href}
+              aria-current={active ? 'page' : undefined}
+              className={cn(
+                '-mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-3 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                small ? 'py-1.5 text-[13px]' : 'py-2 text-sm',
+                active ? 'border-primary font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
+              )}
+            >
+              <t.icon className="size-4" aria-hidden /> {t.label}
+            </Link>
+          );
+        })}
+      </nav>
+    </TabRowFrame>
   );
 }
 

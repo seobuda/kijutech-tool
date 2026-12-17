@@ -6,6 +6,7 @@ import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { agreementView } from '@/lib/ads/revision-views';
 import { AgreementFormView } from './agreement-form';
 import { day, money as fmtMoney } from '@/lib/ads/format';
+import { OUTCOME_LABEL } from '@/lib/ads/revision-rules';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,6 +23,7 @@ export default async function AdsAgreementPage({ params }: { params: Promise<{ a
   const [canEdit, isAdmin] = await Promise.all([checkPermission('edit').then((r) => r.ok), checkPermission('admin').then((r) => r.ok)]);
   const v = await agreementView(user.tenantId, accountId, isAdmin);
   if (!v) notFound();
+  const current = v.versions[0] ?? null;
   return (
     <PageContainer className="space-y-6">
       {/* Piloto PA-PRES-01: cuenta y cliente, en la cabecera de la cuenta (layout); volver, en las sub-pestañas. Se queda el
@@ -38,18 +40,56 @@ export default async function AdsAgreementPage({ params }: { params: Promise<{ a
           <strong>Toca revisar el acuerdo:</strong> {v.triggers.map((t) => t.label).join(' ')}
         </div>
       )}
+      {/* ADS-17-PLAN: primero, la lectura compacta del acuerdo vigente; debajo, editarlo por grupos plegables. */}
+      {v.hasCurrent && (
+        <Section title={`Acuerdo vigente${v.currentKind === 'provisional' ? ' (provisional)' : ''}`} actions={current ? <Badge tone={current.kind === 'acordado' ? 'success' : 'warning'}>v{current.version} · desde {current.validFrom}</Badge> : null}>
+          <dl id="vigente" className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <dt className="text-xs text-muted-foreground">CPL máximo de medios</dt>
+              <dd className="font-semibold tabular-nums">{money(v.breakdown.cplMax, v.currency)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Presupuesto habitual</dt>
+              <dd className="tabular-nums">
+                {money(v.form.budgetUsual, v.currency)}/mes
+                {canEdit && (v.form.budgetMin !== null || v.form.budgetMax !== null) && (
+                  <span className="block text-xs text-muted-foreground">
+                    banda {money(v.form.budgetMin, v.currency)} – {money(v.form.budgetMax, v.currency)}
+                  </span>
+                )}
+              </dd>
+            </div>
+            {canEdit && (
+              <div>
+                <dt className="text-xs text-muted-foreground">Qué compra · servicios</dt>
+                <dd>
+                  {OUTCOME_LABEL[v.form.outcome]}
+                  <span className="block text-xs text-muted-foreground">{v.form.services.map((s) => s.name.trim()).filter(Boolean).join(', ') || 'sin servicios'}{v.form.capacityPerWeek ? ` · capacidad ${v.form.capacityPerWeek}/sem.` : ''}</span>
+                </dd>
+              </div>
+            )}
+            <div>
+              <dt className="text-xs text-muted-foreground">Pactado con</dt>
+              <dd>
+                {(current?.agreedBy ?? v.form.agreedWith) || '—'}
+                <span className="block text-xs text-muted-foreground">{v.form.agreedOn ? when(v.form.agreedOn) : 'sin fecha'}</span>
+              </dd>
+            </div>
+          </dl>
+        </Section>
+      )}
       <Section
-        title={v.hasCurrent ? `Acuerdo vigente${v.currentKind === 'provisional' ? ' (provisional)' : ''}` : 'Pactar el acuerdo'}
+        title={v.hasCurrent ? 'Editar el acuerdo' : 'Pactar el acuerdo'}
         description={
           v.hasCurrent
-            ? 'Cambia lo que haga falta. «Guardar borrador» no toca el acuerdo vigente; «Pactar y activar» lo deja como versión nueva y la anterior se conserva.'
+            ? 'Abre el grupo que cambie. «Guardar borrador» no toca el acuerdo vigente; «Pactar y activar» lo deja como versión nueva y la anterior se conserva.'
             : v.currentKind === 'provisional'
               ? 'Hoy rige un objetivo provisional (supuesto congelado). Al guardar el acuerdo real, lo sustituye.'
               : 'Sin acuerdo: el CPL de la cuenta se compara con su propia línea base. Rellena lo que el cliente sepa y marca la calidad de cada dato.'
         }
       >
         {canEdit ? (
-          <AgreementFormView accountId={v.accountId} initial={v.form} currency={v.currency} leadsPerMonth={v.leadsPerMonth} canSave={v.canSave} cannotSave={v.cannotSave} feeHidden={v.feeHidden} needsReason={v.versions.length > 0} storedCplMax={v.breakdown.cplMax} />
+          <AgreementFormView accountId={v.accountId} initial={v.form} currency={v.currency} leadsPerMonth={v.leadsPerMonth} canSave={v.canSave} cannotSave={v.cannotSave} feeHidden={v.feeHidden} needsReason={v.versions.length > 0} storedCplMax={v.breakdown.cplMax} collapsed={v.hasCurrent} />
         ) : (
           <p className="text-sm text-muted-foreground">Hace falta permiso de edición para cambiar el acuerdo. CPL máximo vigente: {money(v.breakdown.cplMax, v.currency)}.</p>
         )}
