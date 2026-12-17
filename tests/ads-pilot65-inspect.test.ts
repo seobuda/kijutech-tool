@@ -35,6 +35,7 @@ describe('inspectTestAccount', () => {
     expect(await inspectPausedAccount(T,C,C,'123')).toBeNull();
   });
   beforeEach(() => {
+    vi.stubEnv('ADS_ANALYSIS_CUSTOMER',O);
     vi.resetAllMocks();
     connectionFor.mockResolvedValue({ conn });
   });

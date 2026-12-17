@@ -3,14 +3,14 @@ import { connectionFor } from '@/lib/ads/settings';
 import { runQuery } from '@/lib/ads/client';
 import { Q } from '@/lib/ads/queries';
 import { trialPreflight } from '@/lib/ads/execution/trial';
+import { trialTarget } from '@/lib/ads/execution/trial-target';
 import cases from '@/lib/ads/execution/cases.json';
 
 // Lectura técnica interna. Nunca recibe una lista de copias desde el navegador.
 // No se infiere que una campaña sea desechable por su nombre ni por estar pausada.
 export async function inspectPausedAccount(tenantId:string,customer:string,sourceCustomer:string,targetId:string){
-  const allowedCustomer=process.env.ADS_TRIAL_CUSTOMER;
-  if(!tenantId||!allowedCustomer||!/^[1-9][0-9]{9}$/.test(allowedCustomer)||
-     allowedCustomer!==customer||sourceCustomer!==customer)return null;
+  const allowedCustomer=trialTarget({trial:process.env.ADS_TRIAL_CUSTOMER,analysis:process.env.ADS_ANALYSIS_CUSTOMER},customer);
+  if(!tenantId||!allowedCustomer||sourceCustomer!==customer)return null;
   const {conn}=await connectionFor(tenantId);
   if(!conn||conn.tenantId!==tenantId||conn.mode==='sim')return null;
   const checkedAt=Date.now();

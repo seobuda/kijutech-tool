@@ -6,6 +6,7 @@
 #   bash scripts/server-status.sh --logs   además, las últimas 60 líneas del log de la app
 #   bash scripts/server-status.sh --ads-cobertura  solo recuentos de cuentas y cobertura de Ads
 #   bash scripts/server-status.sh --ads-resumen nombre_normalizado  agregados de una sola cuenta
+#   bash scripts/server-status.sh --ads-segmentos nombre_normalizado  informe sin identificadores para análisis aislado
 #   bash scripts/server-status.sh --tablas además, la lista de tablas de la base (solo lectura)
 #   bash scripts/server-status.sh --errores [palabra]  además, los últimos 25 fallos del registro de errores (cuenta real),
 #                                                    con su mensaje; con palabra (letras, números, guion bajo), solo las zonas que la contienen
@@ -22,6 +23,11 @@ ADS=0
 TABLAS=0
 [[ "${1:-}" == "--tablas" ]] && TABLAS=1
 FILTER=""
+if [[ "${1:-}" == "--ads-segmentos" ]]; then
+  FILTER="${2:-}"
+  [[ "$FILTER" =~ ^[a-z0-9]{5,60}$ ]] || exit 2
+  ADS=3
+fi
 if [[ "${1:-}" == "--ads-resumen" ]]; then
   FILTER="${2:-}"
   [[ "$FILTER" =~ ^[a-z0-9]{5,60}$ ]] || exit 2
@@ -36,6 +42,36 @@ fi
 ssh -i "$KEY" -o BatchMode=yes "$HOST" "LOGS=$LOGS ERRS=$ERRS FILTER=$FILTER TABLAS=$TABLAS ADS=$ADS bash -s" <<'REMOTE'
 cd /opt/kijutech
 q() { docker exec kijutech_db psql -U kijutech -d kijutech_db -tAc "$1" 2>/dev/null; }
+if [ "$ADS" = 3 ]; then
+  docker exec -i kijutech_db psql -XqAt -v ON_ERROR_STOP=1 -v needle="$FILTER" -U kijutech -d kijutech_db <<'SQL'
+BEGIN READ ONLY;
+SET LOCAL statement_timeout = '8s';
+WITH account_scope AS (
+  SELECT a.id,a.tenant_id,a.time_zone,count(*) OVER () AS choices
+  FROM ads_accounts a JOIN tenants t ON t.id=a.tenant_id
+  WHERE t.slug='kijutech' AND a.tracked AND a.platform='google' AND a.status='ENABLED'
+    AND NOT a.is_test AND NOT a.simulated AND a.currency='EUR'
+    AND regexp_replace(lower(a.name),'[^a-z0-9]','','g')=:'needle'
+), active AS (
+  SELECT a.*,c.native_id,count(*) OVER () AS campaigns FROM account_scope a
+  JOIN ads_campaigns c ON c.account_id=a.id AND c.tenant_id=a.tenant_id
+  WHERE a.choices=1 AND c.platform='google' AND c.status='ENABLED'
+)
+SELECT jsonb_build_object('from',p.data_from,'to',p.data_to,'rows',
+  jsonb_agg(jsonb_build_object('campaignNativeId','1','hour',(r->>'hour')::int,
+    'dayOfWeek',CASE WHEN r->>'dayOfWeek' IN ('MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY','SUNDAY') THEN r->>'dayOfWeek' END,
+    'device',CASE WHEN r->>'device' IN ('MOBILE','DESKTOP','TABLET','OTHER','CONNECTED_TV','UNKNOWN','UNSPECIFIED') THEN r->>'device' END,
+    'clicks',(r->>'clicks')::bigint,'cost',(r->>'cost')::numeric,'conversions',(r->>'conversions')::numeric)))
+FROM active a JOIN ads_plan_data p ON p.tenant_id=a.tenant_id AND p.account_id=a.id
+CROSS JOIN LATERAL jsonb_array_elements(p.data) r
+WHERE a.campaigns=1 AND p.kind='segmentos' AND p.ok AND p.data_to-p.data_from=89
+  AND p.data_to BETWEEN (now() AT TIME ZONE a.time_zone)::date-7 AND (now() AT TIME ZONE a.time_zone)::date-1
+  AND p.synced_at BETWEEN now()-interval '7 days' AND now() AND r->>'campaignNativeId'=a.native_id
+GROUP BY p.data_from,p.data_to HAVING count(*) BETWEEN 1 AND 2000;
+ROLLBACK;
+SQL
+  exit $?
+fi
 if [ "$ADS" = 2 ]; then
   docker exec -i kijutech_db psql -X -v ON_ERROR_STOP=1 -v needle="$FILTER" -U kijutech -d kijutech_db <<'SQL'
 BEGIN READ ONLY;
