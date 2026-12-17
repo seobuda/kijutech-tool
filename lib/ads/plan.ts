@@ -32,6 +32,7 @@ import { provisionalGoal, REVIEW_DAYS, REVIEW_DAYS_NO_LEVEL } from '@/lib/ads/fi
 import { PQ, parseAds, parseAssetCoverage, parseAssetPerf, parseAudiences, parseBidCaps, parseGeo, parseKeywordPerf, parseLandingPerf, parsePlanGeoNames, parseQuality, parseSegments, parseSimulations, pickSimulations, type AdRow, type AssetPerfRow, type QualityRow, type SimulationRow } from '@/lib/ads/plan-queries';
 import { runPlan, type CampaignIn, type PlanInput, type PlanItemDraft, type PlanSummary } from '@/lib/ads/plan-rules';
 import { HOUR_RULES } from '@/lib/ads/hour-opportunities';
+import { SIM_GA4_PROPERTY, fetchFunnel, reportRunnerOf, simGa4ReportRunner } from '@/lib/ads/funnel';
 import { evaluateOutcome, sectorCells, splitHalves, learningMemory, type AccountAgg, type Expect } from '@/lib/ads/plan-stats';
 import { tuningSimilarities, type TuningPair } from '@/lib/ads/plan-ai';
 import { metricSources, speedSource, clientDirectives, clientAdsLimits } from '@/lib/core/capabilities';
@@ -71,7 +72,9 @@ export const PLAN_DATA_KINDS = {
   gsc: { days: 7, ads: false },
   velocidad: { days: 7, ads: false },
   textos_landing: { days: 7, ads: false },
-  sintonia: { days: 7, ads: false }
+  sintonia: { days: 7, ads: false },
+  // ADS-17-GA4: embudo por página de destino (GA4 runReport), LAN-07.
+  embudo: { days: 7, ads: false }
 } as const;
 export type PlanDataKind = keyof typeof PLAN_DATA_KINDS;
 
@@ -246,6 +249,28 @@ export async function refreshExternal(tenantId: string, acc: AdsAccount, now: Da
       out.push(t ? { url, ok: true, ...t } : { url, ok: false, title: null, h1: null, text: '', hasTel: false, formFields: null, mentionsReviews: false });
     }
     return { ok: true, data: out };
+  });
+  // ADS-17-GA4 (LAN-07): sesiones de Búsqueda de pago y form_start/form_submit por página, 90 días como «paginas». Solo
+  // lectura y solo la propiedad de la ficha de ESTE cliente y tenant. Sin la función de informes en la fuente del núcleo
+  // queda «sin comprobar»; los datos se guardan ya saneados (rutas sin dominio ni parámetros).
+  await save('embudo', async () => {
+    const from90 = addDays(today, -90);
+    if (sim) {
+      const list = (await ps.planDataRows(tenantId, acc.id)).find((r) => r.kind === 'paginas' && r.ok)?.data;
+      const pages = Array.isArray(list) ? (list as { url: string; clicks: number; conversions: number }[]) : [];
+      return fetchFunnel(simGa4ReportRunner(acc.customerId, pages), tenantId, SIM_GA4_PROPERTY, from90, to);
+    }
+    if (!acc.clientId) return { ok: false, error: 'la cuenta no tiene cliente vinculado' };
+    const src = metricSources().find((s) => s.kinds.some((k) => k.source === 'ga4'));
+    const value = await assetValue(tenantId, acc.clientId, 'analytics');
+    if (!src || !value || !(await src.isConnected(tenantId))) return { ok: false, error: 'sin Analytics conectado en la ficha del cliente' };
+    const prop = src.normalize('ga4', value);
+    if (!prop) return { ok: false, error: 'la propiedad de Analytics de la ficha no es válida' };
+    const runner = reportRunnerOf(src);
+    if (!runner) return { ok: false, error: 'la fuente de Analytics del núcleo aún no ofrece informes por página de destino' };
+    const r = await fetchFunnel(runner, tenantId, prop, from90, to);
+    if (!r.ok && r.detail) reportError({ source: 'ads', area: 'planificacion', tenantId, message: 'Google Ads: Analytics no devolvió el embudo por página de destino', error: new Error(r.detail), severity: 'aviso' });
+    return r.ok ? { ok: true, data: r.data } : { ok: false, error: r.error };
   });
   await save('sintonia', async () => {
     const rows = await ps.planDataRows(tenantId, acc.id);

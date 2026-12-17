@@ -4,6 +4,7 @@ import { CONFIDENCE_LABEL } from '@/lib/ads/share';
 import { day, money, NONE, num, pct } from '@/lib/ads/format';
 import { NO_DATA, SHARE_GLOSSARY } from '@/lib/ads/glossary';
 import type { CampaignRowView, VisibilityCampaign, VisibilityView } from '@/lib/ads/share-views';
+import { AuctionsView } from './auctions-view';
 
 // Google Ads · ficha de cuenta · «Visibilidad» (el profesor de subasta, G1) y la tabla de campañas (F3). Lote 5A, 29 nov 2026.
 // Componente de servidor sin interacción: los «¿qué significa?» son <details> (llegan a teclado y táctil, U26). Todo es
@@ -140,6 +141,8 @@ export function VisibilitySection({ view }: { view: VisibilityView }) {
       ) : (
         <EmptyState icon={Eye} title="Sin campañas de Búsqueda activas" description="La cuota de impresiones solo existe en Búsqueda. Performance Max y Display no la dan." className="py-8" />
       )}
+      {/* ADS-17-SUBASTAUI: informe de subastas importado a mano; se lee en el navegador y no recibe datos del servidor. */}
+      <AuctionsView />
       <details className="rounded-lg border p-3 text-sm">
         <summary className="cursor-pointer font-medium">¿Qué significa cada cifra?</summary>
         <dl className="mt-2 space-y-2">

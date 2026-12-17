@@ -1,6 +1,6 @@
 # ESTADO — kijutech-tool
 
-> **17 dic 2026 · ADS-17, departamento de Ads (cambios locales).** [Sesión](sessions/2026-12-17-ads-piloto.md). En la rama `codex/ads-departamento-17`, el piloto de Ads entra en Hoy, Datos muestra una matriz por horas y PUJ-07 señala franjas horarias a revisar (exploratorio). Planificación, Términos y otras pantallas pasan a listas compactas. Los avisos de términos llevan a Términos (§6.131). Sin migración ni escrituras nuevas en Google Ads. Pendiente: pruebas en Docker, revisión de Codex y publicación.
+> **17 dic 2026 · ADS-17, departamento de Ads (cambios locales).** [Sesión](sessions/2026-12-17-ads-piloto.md). En la rama `codex/ads-departamento-17`, el piloto de Ads entra en Hoy, Datos muestra una matriz por horas y PUJ-07 señala franjas horarias a revisar (exploratorio). Planificación, Términos y otras pantallas pasan a listas compactas. Los avisos de términos llevan a Términos (§6.131). Después, en la misma rama ([sesión de integraciones](sessions/2026-12-17-ads-integraciones.md)): reparto de formularios de GoHighLevel, recepción de etapas nativas (apagada, firma Ed25519 o secreto por cliente guardado en hash; migración aditiva 0115 con tres tablas), oportunidades del CRM, cohortes, embudo con GA4, recorrido de la medición, desgloses de Datos, CSV de subastas, guía del manual, ensayo de ejecución simulado y laboratorio. Ninguna escritura nueva en Google Ads ni en GoHighLevel; nada usado con un cliente real. Pendiente: pruebas en Docker, revisión de Codex y publicación.
 
 > **17 dic 2026 · BRAIN-ENTREGA-01, F2 solo para Enric.** «¿Qué hago ahora?» responde únicamente a la prueba «/jefe» del dueño verificado por su ID de ClickUp, también con el jefe encendido. El equipo sigue el camino ordinario (§ Operaciones, F2). Sin migración. F1 sigue apagado por defecto y F3 solo en simulación. Pendiente: pruebas en Docker y revisión de Codex.
 
@@ -937,7 +937,7 @@ Diseño aprobado: `docs/DISENO-TECNICO-HITO2.md`. El proyecto tiene una pestaña
 
 **Integración Google Places (25 nov, rama `feature/places-integracion`, sin migración).** Nuevo proveedor `places` en `lib/agentes/integrations.ts`: clave de API de «Places API (New)», cifrada en `agt_integrations`. Al guardarla se prueba con `testPlaces`, que pide solo el id de una ficha de ejemplo. Servirá para la nota, el número de reseñas y las últimas reseñas de la competencia; la descarga todavía no está hecha.
 
-### 6.131 Google Ads: ADS-17, departamento de Ads (17 dic 2026, rama `codex/ads-departamento-17`, sin migración, cambios locales SIN validar ni publicar)
+### 6.131 Google Ads: ADS-17, departamento de Ads (17 dic 2026, rama `codex/ads-departamento-17`, migración aditiva 0115 en la segunda parte, cambios locales SIN validar ni publicar)
 
 Detalle en `docs/sessions/2026-12-17-ads-piloto.md`; dónde va cada cosa, `docs/ads/ARQUITECTURA-INFORMACION-ADS.md` (AI-11).
 
@@ -957,6 +957,39 @@ Detalle en `docs/sessions/2026-12-17-ads-piloto.md`; dónde va cada cosa, `docs/
   manual o falta).
 - **Mapa Visual:** cinco pasos `in_progress` en `lib/ads/process-map.ts`. **No se ha ejecutado** `check-architecture-map`.
 - `ads17-visual.test.ts` en la raíz es una fixture temporal de una base efímera: no se versiona.
+
+**Integraciones, medición y laboratorio (ADS-17, segunda parte; [sesión](sessions/2026-12-17-ads-integraciones.md)).**
+Código local de varios encargos en la misma rama; todo `in_progress`, sin pruebas en Docker ni revisión de Codex.
+
+- **Migración aditiva 0115** (`0115_ads_ghl_stages.sql`, ya en `_journal.json`, **no aplicada** por esta sesión): tres
+  tablas nuevas, sin tocar las existentes. `ads_ghl_stage_configs` (etapas por cliente y embudo, apagadas por defecto),
+  `ads_ghl_stage_secrets` (solo el hash del secreto del workflow, uno activo por cliente, revocable) y
+  `ads_ghl_stage_events` (eventos mínimos seudonimizados con caducidad: sin contacto, subcuenta ni id de oportunidad en
+  claro). Tablas `ads_*`: 87 en el esquema.
+- **GoHighLevel · formularios** (`lib/ads/ghl/`, núcleo `lib/core/connections.ts` y `leads-rules.ts`): Leads → cliente
+  asigna cada formulario a su cuenta y campaña; el núcleo sigue guardando todos los envíos y el reparto (en
+  `client_connections.detail.formRouting`) solo decide qué entra en `ads_lead_links`. Lista paginada de formularios.
+  Guardar: admin.
+- **GoHighLevel · etapas nativas** (`lib/ads/stages/`, `app/api/ads/ghl/events`): ruta apagada salvo
+  `ADS_GHL_EVENTS_ENABLED=1`; firma Ed25519 de Marketplace o `Bearer` con secreto por cliente. **Falta
+  `lib/ads/stages/store.ts`**, que la ruta importa: hasta que exista, no compila.
+- **Oportunidades del CRM** (`lib/ads/opportunities/`): GoHighLevel solo lectura, CSV anonimizado o simulación; apagado
+  por defecto y sin pantalla montada. **Cohortes del CRM** (`lib/ads/cohorts/`): en Leads → cliente.
+- **Embudo con GA4** (LAN-07, `lib/ads/funnel/`): dentro de «ads.planificar», por página; usa `runReport` de la fuente de
+  métricas del núcleo (`lib/core/capabilities.ts`, implementado en `lib/agentes/metrics.ts`). Sin ella, «sin comprobar».
+- **Medición y Datos:** recorrido de la medición en la auditoría (`lib/ads/trace/`), tabla por dispositivo y llamadas o
+  formularios por franja desde CSV (`lib/ads/breakdown/`), CSV de subastas en Visibilidad (`lib/ads/lab/auctions.ts`).
+  Todo en lectura; los CSV no se guardan.
+- **Planificación:** «Manual de técnicas» (`lib/ads/guidance/`, 54 técnicas, enlaces solo a rutas del módulo) y
+  «Ensayar un cambio» (`lib/ads/execution/`, `preview/`, `transport/`): simulación y pasos manuales; transporte vivo
+  bloqueado (`LIVE_TRANSPORT_AUTHORIZED = false`). Las únicas escrituras siguen siendo las del paquete C.
+- **Laboratorio** (`lib/ads/lab/`): pruebas por semanas alternas, experimentos, anuncios y rentabilidad por servicio, en
+  `ads_plan_data` con tipos `lab_*` (sin migración). Acciones listas; panel sin montar.
+- **Mapa Visual:** 12 pasos nuevos `in_progress` (de `ads-ghl-formularios` a `ads-ensayo-ejecucion`) con las tres
+  tablas de 0115, y la entrada de Conexiones y Leads del mapa de Clientes ampliada. **`check-architecture-map` no
+  ejecutado** en esta sesión (lo pasa Codex).
+- **Método y fuentes:** `docs/ads/OPTIMIZACION-PPC.md` (estado «en curso» y §4 bis de fuentes, alternativas y límites) y
+  `docs/ads/ALTA-GHL-ADS.md` (guía de alta; su §4 sobre el webhook está desactualizada).
 
 ### 6.127 Modelo operativo: M1 tanda 2 (negativas de Ads) y M2 (arreglos de la IA) (13 dic 2026, rama `feature/ejecucion-agentes`, sin migración)
 

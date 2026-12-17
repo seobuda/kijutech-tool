@@ -37,6 +37,7 @@ import {
   suppressLeadAction
 } from '@/lib/ads/lead-actions';
 import { CrmLine, FlashAt, NoteAsk, QualityPanel, SimBanner, money, pct, type Msg } from '../leads-ui';
+import { CohortSection } from './cohort-view';
 import { when } from '@/lib/ads/format';
 import { initialMarks, pickedMarks, unmarkedCount, type ListMark } from '@/lib/ads/lead-list-marks';
 
@@ -275,6 +276,10 @@ export function ClientLeads({ view, canEdit, isSuper }: { view: ClientLeadsView;
           <QualityPanel q={view.quality} />
         </Section>
       )}
+
+      {/* ADS-17-COHORTUI: cohortes del CRM junto a Calidad. Solo lee; con los leads apagados, solo la demo. El selector de
+          origen del CRM (GoHighLevel) entrará por `sourceSlot` y `reloadKey`. */}
+      <CohortSection clientId={id} enabled={view.gate.quality && sw.authorized} disabledReason={view.gate.reasons.capture ?? null} canEdit={canEdit} />
 
       {view.uploads && <UploadSection view={view} isSuper={isSuper} pending={pending} run={run} msg={msg} />}
 

@@ -668,7 +668,7 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     lane: 'Ver',
     name: 'Pantallas: Leads y medición, leads del cliente y guía',
     description:
-      'Leads y medición (Google Ads → Leads y medición): arriba una línea con el estado de la consulta legal, los clientes (autorización, sector, captura, fuga, si los leads del CRM están al día, lista y subida) y el plan de saneamiento; la consulta legal, la credencial y los valores, plegados en «Configuración (administración)» (lote 6A, U28); demostración y aviso «SIMULADO» en modo simulado. Cada mensaje sale junto a su botón (U15) y el motivo se pide junto al botón que lo necesita (U23). «Leads del CRM» dice «Datos del 12 nov: pueden faltar leads» si la descarga de GoHighLevel va atrasada o falla (U32). Leads del cliente: interruptores, captura y prueba de instalación, listas semanales, leads de 90 días con sus marcas y supresión, calidad y subida (admin). Guía: el script para copiar, cómo marcar los formularios, el sufijo de URL final y la comprobación.',
+      'Leads y medición (Google Ads → Leads y medición): arriba una línea con el estado de la consulta legal, los clientes (autorización, sector, captura, fuga, si los leads del CRM están al día, lista y subida) y el plan de saneamiento; la consulta legal, la credencial y los valores, plegados en «Configuración (administración)» (lote 6A, U28); demostración y aviso «SIMULADO» en modo simulado. Cada mensaje sale junto a su botón (U15) y el motivo se pide junto al botón que lo necesita (U23). «Leads del CRM» dice «Datos del 12 nov: pueden faltar leads» si la descarga de GoHighLevel va atrasada o falla (U32). Leads del cliente: interruptores, captura y prueba de instalación, listas semanales, leads de 90 días con sus marcas y supresión, calidad y subida (admin); desde ADS-17 (en curso), además, el reparto de formularios de GoHighLevel (paso «ads-ghl-formularios») y las cohortes del CRM («ads-cohortes-crm»). Guía: el script para copiar, cómo marcar los formularios, el sufijo de URL final y la comprobación.',
     status: 'built',
     file: 'app/(dashboard)/dashboard/ads/leads/page.tsx',
     when: 'Al abrirlas y al pulsar los botones.',
@@ -1053,5 +1053,164 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     ai: 'Nada.',
     code: 'Solo presentación: mismas acciones, guards y respuestas de antes. Planificación no ejecuta nada en Google Ads; todo se aplica a mano. En Términos, «Aplicar» sigue con «Preparar» y «Confirmar» (apply-section.tsx), y el motivo de no poder aplicar se dice arriba, sin permisos nuevos. En cuentas simuladas no se invita a pegar ni a abrir Google Ads.',
     tables: []
+  },
+  // --- ADS-17, integraciones y laboratorio (17 dic 2026; ADS-17-MAPA documenta lo que hay en la copia de trabajo). ------
+  // Todo «in_progress»: código local sin revisión de Codex, sin pruebas en Docker y sin uso con una cuenta o subcuenta real.
+  // Ninguna pieza escribe en Google Ads ni en GoHighLevel. Guía de alta: docs/ads/ALTA-GHL-ADS.md.
+  {
+    id: 'ads-ghl-formularios',
+    lane: 'Conectar',
+    name: 'GoHighLevel: qué formulario entra en Ads y a qué cuenta (ADS-17-GHL)',
+    description:
+      'Leads → cliente → bloque de GoHighLevel. La lista de formularios de la subcuenta (lectura con forms.readonly, paginada) y, por formulario, la cuenta de Ads y, si se quiere, la campaña. La simulación con envíos sintéticos enseña qué entraría, a qué cuenta y por qué, sin guardar ni llamar a nadie. Estados: desconectado, error, sin configurar (Ads ingiere como antes) y configurado (solo entran los formularios asignados). Los formularios asignados que ya no existen siguen valiendo para envíos antiguos. Sin cliente real: ejemplo ficticio.',
+    status: 'in_progress',
+    file: 'lib/ads/ghl/rules.ts',
+    when: 'Al abrir Leads del cliente (lee lo guardado), al pulsar «Actualizar formularios» (lee GoHighLevel) y «Guardar reparto»; la simulación, al cambiar el borrador.',
+    ai: 'Nada.',
+    code: 'El núcleo sigue guardando TODOS los envíos en client_leads; el reparto solo decide qué pasa a ads_lead_links (decideIngest dentro del sumidero de lead-store.ts). El reparto vive en client_connections.detail.formRouting.ads con versión (concurrencia optimista: si otra persona guardó antes, «recarga»); el núcleo comprueba que el formulario es de la subcuenta (lib/core/connections.ts: saveGhlFormRouting, refreshGhlForms; lib/core/leads-rules.ts: collectGhlForms, hasta 500) y Ads que la cuenta y la campaña son del cliente. Rotar el token de la misma subcuenta conserva el reparto; cambiar de subcuenta lo descarta. La campaña sale de kj_cid / utm_campaign; la fijada en el formulario solo con evidencia de clic de Google. Ver con «view», actualizar con «edit», guardar con «admin» (lib/ads/ghl/actions.ts). Nunca salen token, id de subcuenta, contactos ni identificadores de clic. Sin verificar: paginación de /forms/ por encima de 50.',
+    tables: ['ads_lead_links', 'client_connections', 'client_leads', 'ads_accounts', 'ads_campaigns']
+  },
+  {
+    id: 'ads-ghl-etapas-recepcion',
+    lane: 'Descargar',
+    name: 'Etapas nativas de GoHighLevel: recepción firmada o con secreto (ADS-17-HOOK)',
+    description:
+      'Ruta POST /api/ads/ghl/events para que GoHighLevel avise del cambio de etapa de una oportunidad con sus workflows nativos. APAGADA salvo ADS_GHL_EVENTS_ENABLED=1 (si no, 404). Dos canales, elegidos por la cabecera: app de Marketplace con firma Ed25519 (X-GHL-Signature) verificada con la clave pública oficial, o acción «Webhook» de un workflow con «Authorization: Bearer» y un secreto propio de cada cliente. Solo guarda el evento: no escribe en GoHighLevel ni en Google Ads. Ninguna subcuenta real configurada.',
+    status: 'in_progress',
+    file: 'lib/ads/stages/webhook.ts',
+    when: 'Cuando GoHighLevel envía un evento (si la ruta está encendida).',
+    ai: 'Nada.',
+    code: 'Cuerpo ≤ 64 KB leído como flujo; solo JSON. Si hay firma, solo cuenta la firma (la RSA antigua X-WH-Signature no se acepta; la clave Ed25519 antigua solo hasta el 21 dic 2026 07:30 UTC). Workflow: JSON cerrado (locationId, pipelineId, stageId, opportunityId, eventId, occurredAt con zona, status; submissionId y contactId opcionales), fecha exacta ≤ 5 min al futuro y ≤ 180 días atrás. Marketplace: OpportunityCreate, StageUpdate y StatusUpdate; dateAdded no se usa, la hora es la de recepción («observed»). El cliente sale de la subcuenta en el almacén, nunca de la URL. Respuestas sin eco del cuerpo; registros con canal y tipo de error. PENDIENTE: la ruta importa lib/ads/stages/store.ts (ingestStageEvent), que aún no existe en esta copia; hasta que exista, no compila. Sin verificar contra GoHighLevel real: firma byte a byte, campos de StatusUpdate y webhookId.',
+    tables: ['ads_ghl_stage_events', 'ads_ghl_stage_secrets']
+  },
+  {
+    id: 'ads-ghl-etapas-modelo',
+    lane: 'Vigilar',
+    name: 'Etapas por cliente: configuración, secreto en hash y recorrido (ADS-17-MODEL, ADS-17-STORE)',
+    description:
+      'Por cliente y embudo, qué etapas de GoHighLevel cuentan como paso, «cualificado» o «venta» (no hay embudo fijo: se mapea el de cada cliente). Del secreto del workflow solo se guarda su hash; uno activo por cliente, revocable. De cada evento, lo mínimo y seudonimizado: sin contacto, sin subcuenta y sin id de oportunidad en claro, con fecha de caducidad. El informe del recorrido (stageReport) da conversiones entre etapas y bloqueos sin identificadores personales; si llegan eventos de más de una subcuenta, se bloquea en vez de sumar clientes. Demostración ficticia con stageDemo. Nada cambia la marca de los leads ni sube nada a Google.',
+    status: 'in_progress',
+    file: 'lib/ads/stages/model.ts',
+    when: 'Al guardar la configuración y al leer el informe; los eventos, al llegar por la recepción.',
+    ai: 'Nada.',
+    code: 'Migración aditiva 0115 (tres tablas nuevas, sin tocar las existentes): ads_ghl_stage_configs (único por tenant, cliente y embudo; steps jsonb, enabled falso por defecto, versión), ads_ghl_stage_secrets (secret_hash de 64 caracteres; índice único del activo por cliente donde revoked_at es nulo) y ads_ghl_stage_events (opportunity_key, event_key y content_key de 64; estado open/won/lost/abandoned; time_source exact/observed; auth_kind signed/workflow; match exacto/heredado/sin_envio/no_encontrado/ambiguo con enlace opcional a ads_lead_links; únicos por contenido y por evento; expires_at indexado). Validación pura: validateStageConfig (≤ 30 etapas), validateStageEvent, deduplicación por eventId o por contenido. El almacén y la pantalla de configuración no están en esta copia. Sin verificar: algoritmo exacto del hash y la caducidad (los fija el almacén).',
+    tables: ['ads_ghl_stage_configs', 'ads_ghl_stage_secrets', 'ads_ghl_stage_events', 'ads_lead_links']
+  },
+  {
+    id: 'ads-oportunidades',
+    lane: 'Vigilar',
+    name: 'Oportunidades del CRM: calidad y cierre por cohorte (ADS-17-OPORT; T11, T31, T32)',
+    description:
+      'Instantánea de las oportunidades del cliente desde tres fuentes alternativas: GoHighLevel en solo lectura (reutiliza el token ya guardado; sin el permiso de oportunidades, «sin permiso»), un CSV anonimizado leído en memoria (rechaza columnas de datos personales y filas con algo que parezca correo o teléfono) o datos simulados. Cruza cada oportunidad con su envío de formulario (único, ambiguo, sin envío o sin cruzar), da la curva de cualificación por días, la tasa de cierre y el árbitro de leads del negocio por mes. Apagado por defecto (OPPORTUNITIES_ENABLED_BY_DEFAULT = false). La vista de pantalla existe (opportunities-view.tsx) pero no está montada en Leads.',
+    status: 'in_progress',
+    file: 'lib/ads/opportunities/source.ts',
+    when: 'Bajo petición, si alguien lo enciende; no hay tarea periódica.',
+    ai: 'Nada.',
+    code: 'La etapa de GoHighLevel es la ACTUAL con su fecha de entrada: una etapa anterior solo tiene cota («antes de…»), nunca fecha exacta; la venta usa el cambio de estado a «won»; updatedAt no se usa. Cruce: envío hasta 30 días antes del alta y 1 h después. Curva con ≥ 10 eventos de fecha exacta. A la pantalla, referencias opacas (O1, O2…), como mucho 500 filas, sin ids externos ni datos personales. Quien llama comprueba «view». No escribe en ninguna tabla. Sin verificar: nombre exacto del permiso de oportunidades en Private Integrations.',
+    tables: ['client_connections', 'clients']
+  },
+  {
+    id: 'ads-cohortes-crm',
+    lane: 'Ver',
+    name: 'Cohortes del CRM y árbitro del negocio en Leads (ADS-17-CRM; T11, T31)',
+    description:
+      'Leads → cliente: por mes del lead, cuántos se cualificaron y vendieron y en cuántos días (curva de madurez), con los meses que aún no han madurado marcados; y el árbitro de leads del negocio por mes con llamadas y WhatsApp que se pegan como texto agregado (se valida y NO se guarda). Hay simulación con parámetros. Necesita la calidad del lead habilitada y el cliente autorizado (si no, dice por qué).',
+    status: 'in_progress',
+    file: 'lib/ads/cohorts/data.ts',
+    when: 'Al abrir Leads del cliente.',
+    ai: 'Nada (cuentas).',
+    code: 'Reglas puras en lib/ads/cohorts/rules.ts; lectura por tenant Y cliente, sin llamar a Google ni al CRM; al navegador solo agregados (sin ids de lead, identificadores de clic ni personas). Acciones getCrmCohortsAction, previewCrmCohortImportAction y simulateCrmCohortsAction (lib/ads/cohorts/actions.ts).',
+    tables: ['ads_lead_links', 'ads_lead_clients', 'client_leads', 'clients', 'ads_daily_conversion', 'ads_conversion_actions']
+  },
+  {
+    id: 'ads-embudo-ga4',
+    lane: 'Descargar',
+    name: 'Embudo después del clic con GA4 por página (LAN-07, T39; ADS-17-GA4)',
+    description:
+      'Dentro de «ads.planificar»: por página de destino, clics de Ads frente a sesiones de Búsqueda de pago de GA4 y los eventos form_start y form_submit por separado, 90 días. Con la propiedad de Analytics de la ficha de ESE cliente. Si la fuente de Analytics del núcleo no ofrece informes por página, o la ficha no tiene propiedad, LAN-07 queda «sin comprobar» y la planificación sigue. En simulado, GA4 simulado y determinista. Sin uso con una propiedad real.',
+    status: 'in_progress',
+    file: 'lib/ads/funnel/rules.ts',
+    when: 'En cada revisión de planificación (lectura semanal, como el resto de «ads.planificar»).',
+    ai: 'Nada.',
+    code: 'runReport de la fuente de métricas del núcleo (MetricSourceReportExtension en lib/core/capabilities.ts; la implementa lib/agentes/metrics.ts con listas autorizadas): Ads no importa lib/agentes. Páginas de 2.000 filas, como mucho 5; páginas con < 10 sesiones van a «otras»; ≤ 150 por cuenta. Rutas saneadas (sin dominio ni parámetros; segmentos sensibles fuera, lib/ads/funnel/privacy.ts). Se guarda como tipo «embudo»; un fallo de GA4 va al registro de errores como «aviso». Apagado en cuentas de poco volumen (LOW_VOLUME_CAPS). Solo lectura.',
+    tables: ['ads_plan_data', 'ads_plan_items', 'client_assets']
+  },
+  {
+    id: 'ads-recorrido-medicion',
+    lane: 'Ver',
+    name: 'Recorrido de la medición: del clic al CRM, por etapas (ADS-17-TAGS; T04, T06, T09, T10)',
+    description:
+      'Cuenta → Resumen → auditoría, plegado. Estado por etapa (consentimiento, GTM, formulario, GoHighLevel, GA4, duplicados, gclid, CRM): probado a mano, detectado por un control actual o «sin comprobar» (nunca «bien» por defecto). Simulador de escenarios que razona sin leer ni enviar nada, y evidencia a mano con Tag Assistant que se limpia de datos personales, se queda en la pantalla y se puede copiar.',
+    status: 'in_progress',
+    file: 'lib/ads/trace/evidence.ts',
+    when: 'Al abrir la auditoría de la cuenta.',
+    ai: 'Nada.',
+    code: 'Puro y apto para el navegador (lib/ads/trace/*): traceStatus ignora señales de otra cuenta; signalsFromAudit traduce los controles de la auditoría (TRACE_CONTROL_STAGE). Evidencia manual con caducidad (TRACE_EVIDENCE_MAX_DAYS) y nota acotada. Sin acciones de servidor ni red: no cambia nada en Google Ads, la web ni el CRM. La prueba de punta a punta real sigue siendo manual (no se envía ningún formulario).',
+    tables: ['ads_audit_items']
+  },
+  {
+    id: 'ads-datos-desgloses',
+    lane: 'Ver',
+    name: 'Datos: tabla por dispositivo y llamadas o formularios por franja (ADS-17-DATOS18; T36, T12, T13)',
+    description:
+      'Datos → «Por campaña»: tabla por dispositivo con filtro de red, cobertura y una regla de evidencia (intervalos de Wilson, mínimos de conversiones) que dice cuándo la diferencia no basta; con CSV. Datos → «Por horas»: llamadas y formularios separados por franja a partir de un CSV que la persona descarga de Google Ads y abre en el navegador (no se sube ni se guarda), contrastado con lo guardado. Describe, no recomienda.',
+    status: 'in_progress',
+    file: 'lib/ads/breakdown/data.ts',
+    when: 'Al abrir Datos en «Por campaña» o «Por horas».',
+    ai: 'Nada.',
+    code: 'Lecturas por tenant y cuenta de lo ya descargado (campaña × dispositivo × red por día, acciones de conversión clasificadas en llamada, formulario u otra); sin llamadas a Google; a la página solo cifras agregadas. Reglas puras en lib/ads/breakdown/device.ts y hour-action.ts (CSV con tope de tamaño y filas). Si una lectura falla, la vista lo dice y el resto de Datos sigue. Ver con «view».',
+    tables: ['ads_daily_segment', 'ads_daily_campaign', 'ads_daily_conversion', 'ads_conversion_actions', 'ads_campaigns']
+  },
+  {
+    id: 'ads-subastas',
+    lane: 'Ver',
+    name: 'Competidores en la subasta desde el CSV de Google Ads (ADS-17-SUBASTAUI; T17, T19, T25)',
+    description:
+      'Cuenta → Resumen → Visibilidad, plegado. La API no devuelve las Estadísticas de subastas: la persona descarga el CSV en Google Ads y lo abre aquí. Lectura y señales (competidor nuevo, cifras «< 10 %» tal cual) en el navegador: sin acciones de servidor, sin red, sin guardar. Al salir de la pantalla desaparece. Ejemplo sintético con dominios .example.',
+    status: 'in_progress',
+    file: 'lib/ads/lab/auctions.ts',
+    when: 'Cuando una persona abre un CSV en la pantalla.',
+    ai: 'Nada.',
+    code: 'parseAuctionCsv y analyzeAuctions (puros, con límites AUCTION_LIMITS). No recibe datos del servidor, así que no puede mezclar cuentas ni clientes. El laboratorio tiene además importAuctionReport para guardarlo (tipo «lab_subastas»), sin pantalla montada.',
+    tables: []
+  },
+  {
+    id: 'ads-laboratorio',
+    lane: 'Aprender',
+    name: 'Laboratorio: pruebas por semanas alternas, experimentos y rentabilidad por servicio (ADS-17-LAB; T19, T26, T42, T48, T50)',
+    description:
+      'Registrar y evaluar pruebas manuales: semanas alternas (marca, socios, remarketing), experimentos nativos de Google y pruebas de anuncios, con diseño, fechas, métrica y veredicto honesto («no concluyente» con poco volumen); simulación previa del tamaño necesario. Rentabilidad por servicio para topes de CPL y mezcla de servicios (T26). El cuerpo para la API de Google es solo una vista previa (sendable: false). Las acciones existen; el panel (lab-experiments.tsx) no está montado en ninguna pantalla.',
+    status: 'in_progress',
+    file: 'lib/ads/lab/service.ts',
+    when: 'Cuando una persona simula, guarda o apunta resultados.',
+    ai: 'Nada (estadística: comparación de Poisson y de proporciones).',
+    code: 'Sin migración: guarda en ads_plan_data con tipos propios «lab_subastas», «lab_experimentos» y «lab_rentabilidad», separados por cliente dentro de la fila (si la cuenta cambia de cliente, lo anterior ni se enseña ni se pierde) y con bloqueo de fila al escribir. Acciones con permiso (lib/ads/lab/actions.ts): «view» leer, simular y vista previa; «edit» guardar y apuntar. Nada escribe en Google Ads.',
+    tables: ['ads_plan_data', 'ads_campaigns']
+  },
+  {
+    id: 'ads-guia-manual',
+    lane: 'Ver',
+    name: 'Planificación → «Manual de técnicas»: la guía operativa (ADS-17-GUIA)',
+    description:
+      'Botón «Manual de técnicas» en la barra de Planificación: las 54 técnicas de docs/ads/OPTIMIZACION-PPC.md (T01-T53 y T13 bis) como lista compacta y filtrable. Cada fila dice si la revisión vigente trae evidencia (mirar, revisado, sin comprobar, apagada, sin elemento, sin revisión, en otro panel o manual) y, al abrirla, los pasos, enlaces internos y una preparación manual para copiar.',
+    status: 'in_progress',
+    file: 'lib/ads/guidance/evaluate.ts',
+    when: 'Al pulsar «Manual de técnicas» en Planificación.',
+    ai: 'Nada.',
+    code: 'Catálogo en lib/ads/guidance/catalog.ts; enlaces en lib/ads/guidance/links.ts, solo rutas del módulo (Hoy, Diagnóstico de caídas, Resumen y su revisión, Porqué, Rendimiento, Datos, Términos, las cinco vistas de Planificación, Mes, Acuerdo, Leads, Leads · guía y Aprendizaje); con un id de cuenta que no es UUID, no se arma el enlace. Solo usa lo que la pantalla ya recibe. Los botones copian o enlazan; nada escribe.',
+    tables: []
+  },
+  {
+    id: 'ads-ensayo-ejecucion',
+    lane: 'Escribir',
+    name: 'Ensayar un cambio: motor de ejecución simulado (ADS-17-EXEC, EXECUI, TRANSPORT)',
+    description:
+      'Planificación (vistas «margen» y «dinero», solo con «edit»), plegado «Ensayar un cambio»: para 14 técnicas (presupuesto, CPC, redes, tipo de zona, objetivo de CPA, zonas, dispositivo, horario, conversión principal, exclusión de datos) enseña antes y después, operaciones, riesgo, cómo volver atrás y la deriva desde la foto. Con la cuenta guardada o con un ejemplo ficticio. Por defecto todo sale en modo «manual» (pasos para hacerlo a mano). NO escribe en Google Ads: el transporte por defecto está bloqueado y el vivo no está autorizado (LIVE_TRANSPORT_AUTHORIZED = false).',
+    status: 'in_progress',
+    file: 'lib/ads/execution/engine.ts',
+    when: 'Al abrir Planificación (lee lo guardado) y al pulsar «Ensayar».',
+    ai: 'Nada.',
+    code: 'Foto desde lo guardado, por organización y cuenta (lib/ads/preview/load.ts), sin llamar a Google; al navegador, referencias opacas sin ids ni customerId. Motor puro (previewChange, prepareRevert, detectDrift); paso máximo por técnica (MAX_STEP_PCT) y tope de operaciones y campañas; límites del acuerdo (presupuesto máximo, CPL máximo). Una forma de operación solo podría salir «api» si figura verificada para v26 en la compatibilidad (por defecto, ninguna). Confirmación de un solo uso con clave de idempotencia (confirm.ts) y transporte inyectable (adapter.ts): simulado en pruebas; lib/ads/transport/ prepara validateOnly → mutate con lista blanca, pero createLiveRestTransport devuelve siempre «bloqueado». Las únicas escrituras reales siguen siendo las del paquete C (write-rules.ts). Sin verificar: nombres de campos v26.',
+    tables: ['ads_accounts', 'ads_campaigns', 'ads_budgets', 'ads_plan_items', 'ads_plan_reviews']
   }
 ];

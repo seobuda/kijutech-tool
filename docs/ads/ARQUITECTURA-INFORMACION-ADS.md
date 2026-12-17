@@ -110,7 +110,7 @@ todas» (`detalle=1`) viajan con las pestañas de vista. **Sin validar en navega
     formulario tiene cambios (marcador `data-sin-guardar`: el informe y el cierre de mes), el primer clic en otra vista no
     navega y avisa; el segundo sale. Los botones de mes todavía no tienen esta guarda.
 - **ADS-17 (17 dic 2026, cambios locales en `codex/ads-departamento-17`; sin revisión de Codex ni publicación).** Ninguna
-  ruta ni vista nueva: la tabla de §2 y las listas de `lib/ads/vistas.ts` no cambian. `_piloto/` es carpeta privada de
+  ruta nueva (§2 igual); solo Leads → cliente gana vistas, declaradas en su `page.tsx`. `_piloto/` es carpeta privada de
   Next.js, no una ruta. Decisión AI-11.
   - **Hoy · `hacer`:** lo del piloto de Ads va **dentro** de «Tareas por aprobar» («Por aprobar» y «Por verificar», 3 filas
     a la vista, resto plegado y paginado con `pa` y `pv`). Los lotes con negativas aprobadas sin aplicar van dentro de
@@ -125,6 +125,20 @@ todas» (`detalle=1`) viajan con las pestañas de vista. **Sin validar en navega
   - **Manual frente a diagnóstico:** toda acción nueva se aplica a mano en Google Ads o es una decisión dentro de la
     herramienta. Matriz y franjas son diagnóstico; aprobar en el piloto no escribe. Estados por técnica en
     `docs/ads/OPTIMIZACION-PPC.md`.
+  - **Integraciones, medición y laboratorio (ADS-17-MAPA, mismo criterio AI-11: dentro de bloques existentes, plegados).**
+    Todo en curso, sin revisión de Codex ni uso real:
+    - **Datos · `campanas`:** tabla por dispositivo con CSV. **Datos · `horas`:** llamadas y formularios por franja desde
+      un CSV abierto en el navegador.
+    - **Resumen → auditoría:** «Recorrido de la medición». **Resumen → Visibilidad:** «Competidores en la subasta» (CSV en
+      el navegador).
+    - **Planificación:** botón «Manual de técnicas» en la barra común (la guía; sus enlaces solo usan rutas de §2 y vistas
+      de `lib/ads/vistas.ts`). Plegado «Ensayar un cambio» en `margen` y `dinero`, solo con «edit». LAN-07 (embudo con
+      GA4) entra como un elemento más de la revisión.
+    - **Leads → cliente (ADS-17-UXNAV):** tres vistas exclusivas `?vista=` en lugar de anclas: `seguimiento` (por
+      defecto; leads, calidad y cohortes), `embudo` (etapas y oportunidades) y `formularios` (reparto de GoHighLevel).
+    - **Planificación · `resultados`:** plegados del laboratorio al final de cada bloque (`lab-services.tsx` y
+      `lab-experiments.tsx`), cerrados hasta abrirlos.
+    - **Sin pantalla:** `/api/ads/ghl/events` es una ruta de API (no `page.tsx`, no entra en §2), apagada por defecto.
 
 ## 3. Árbol y profundidad
 
@@ -162,6 +176,8 @@ cuenta y vistas de Datos) más los botones de periodo; en Resumen, cuatro más u
 | Anuncio, palabra clave, grupo | Sin tabla propia (fotos y políticas) | Planificación y auditoría | Sin vista |
 | Hallazgo | `ads_findings`, `ads_finding_responses` | Hoy, ficha, pantalla propia | 15 tipos (`lib/ads/finding-rules.ts`) |
 | Lead | `ads_lead_links`, `ads_lead_lists`, `ads_lead_uploads` | Leads | Por cliente |
+| Etapa y oportunidad del CRM (ADS-17, en curso) | `ads_ghl_stage_configs`, `ads_ghl_stage_secrets`, `ads_ghl_stage_events` (0115); el reparto de formularios en `client_connections.detail` | Leads → cliente · `embudo` (cohortes en `seguimiento`) | Por cliente y embudo; sin datos personales ni ids en claro |
+| Prueba del laboratorio (ADS-17, en curso) | `ads_plan_data` con tipos `lab_*` | Planificación · `resultados` (plegados) | Por cuenta, separado por cliente |
 
 **Consecuencia:** una función nueva sobre landings, anuncios o palabras clave no tiene hoy dónde colgar. Es la primera
 decisión de arquitectura de información que pedirá una petición así (P8): se resuelve con `/arquitecto-producto planificar`.

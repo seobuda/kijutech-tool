@@ -27,6 +27,8 @@ import { SAFETY_NOTE } from '@/lib/ads/glossary';
 import { day, dayRange, money, num, when as fmtWhen } from '@/lib/ads/format';
 import { AccountSettings, ItemDetail, PlanHeaderActions } from './plan-section';
 import { impactOf, isMain, isPending, nextStep, riskOf, sortRows, statusOf, type Tone } from './plan-rows';
+import { LabExperimentsPanel } from './lab-experiments';
+import { LabServicesPanel } from './lab-services';
 
 // P14 (piloto PA-PRES-01): el formato común de lib/ads/format.ts, no formateadores locales.
 const when = (iso: string) => fmtWhen(iso);
@@ -330,13 +332,16 @@ function ClienteView({ v, canEdit }: { v: PlanView; canEdit: boolean }) {
   );
 }
 
-function ResultadosView({ v }: { v: PlanView }) {
+// ADS-17-LABUI (17 dic 2026): cada bloque lleva al final su plegado del laboratorio (`lab-services.tsx` en «aplicado»,
+// `lab-experiments.tsx` en «experimentos»). Cerrados y sin pedir nada al servidor hasta abrirlos; siguen siendo dos bloques.
+// Una columna: las tablas y los formularios del laboratorio no caben a media anchura. Subastas no va aquí (Visibilidad).
+function ResultadosView({ v, canEdit }: { v: PlanView; canEdit: boolean }) {
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
+    <div className="space-y-6">
       <Block id="aplicado">
         <Section title="Lo aplicado y su resultado" description="Cada propuesta R2/R3 aplicada, su predicción previa frente a lo medido al cerrar la ventana, con el mejor control disponible.">
           {v.outcomes.length ? (
-            <ul className="-m-5 divide-y text-sm">
+            <ul className="-mx-5 -mt-5 divide-y text-sm">
               {v.outcomes.map((o) => (
                 <li key={o.id} className="px-5 py-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -352,12 +357,13 @@ function ResultadosView({ v }: { v: PlanView }) {
           ) : (
             <p className="text-sm text-muted-foreground">Nada aplicado con predicción todavía. Al responder «Hecho» a una propuesta de riesgo medio o alto, se medirá sola.</p>
           )}
+          <LabServicesPanel accountId={v.account.id} canEdit={canEdit} />
         </Section>
       </Block>
       <Block id="experimentos">
         <Section title="Experimentos en esta cuenta" description="Una mitad al azar se trata y la otra es el control, 2-4 semanas. Solo dentro de una cuenta.">
           {v.experiments.length ? (
-            <ul className="-m-5 divide-y text-sm">
+            <ul className="-mx-5 -mt-5 divide-y text-sm">
               {v.experiments.map((e) => (
                 <li key={e.id} className="px-5 py-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -373,6 +379,7 @@ function ResultadosView({ v }: { v: PlanView }) {
           ) : (
             <p className="text-sm text-muted-foreground">Ninguno. Una propuesta de riesgo bajo en 4 o más campañas se puede probar en la mitad.</p>
           )}
+          <LabExperimentsPanel accountId={v.account.id} canEdit={canEdit} />
         </Section>
       </Block>
     </div>
@@ -410,7 +417,7 @@ function AjustesView({ v, canEdit }: { v: PlanView; canEdit: boolean }) {
 export function PlanVistaView({ v, canEdit, vista }: { v: PlanView; canEdit: boolean; vista: PlanVista }) {
   return (
     <div className="space-y-6">
-      {vista === 'dinero' ? <DineroView v={v} canEdit={canEdit} /> : vista === 'cliente' ? <ClienteView v={v} canEdit={canEdit} /> : vista === 'resultados' ? <ResultadosView v={v} /> : vista === 'ajustes' ? <AjustesView v={v} canEdit={canEdit} /> : <MargenView v={v} canEdit={canEdit} />}
+      {vista === 'dinero' ? <DineroView v={v} canEdit={canEdit} /> : vista === 'cliente' ? <ClienteView v={v} canEdit={canEdit} /> : vista === 'resultados' ? <ResultadosView v={v} canEdit={canEdit} /> : vista === 'ajustes' ? <AjustesView v={v} canEdit={canEdit} /> : <MargenView v={v} canEdit={canEdit} />}
     </div>
   );
 }

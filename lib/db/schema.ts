@@ -7413,6 +7413,102 @@ export const adsLeadLinks = pgTable(
 );
 export type AdsLeadLinkRow = typeof adsLeadLinks.$inferSelect;
 
+// ---------------------------------------------------------------------------
+// Etapas de GoHighLevel en Ads (ADS-17-STORE, 17 dic 2026; migración 0115, aditiva). Configuración por tenant + cliente +
+// embudo, secreto del workflow (solo su hash) y eventos mínimos pseudonimizados: ni contacto, ni subcuenta, ni id de
+// oportunidad en claro. Nada de esto cambia la marca del lead ni sube nada a Google. Lógica: lib/ads/stages/store.ts.
+// ---------------------------------------------------------------------------
+
+/** Embudo de GoHighLevel que Ads escucha para un cliente: etapas permitidas y su significado. */
+export const adsGhlStageConfigs = pgTable(
+  'ads_ghl_stage_configs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    clientId: uuid('client_id')
+      .notNull()
+      .references(() => clients.id, { onDelete: 'cascade' }),
+    pipelineId: varchar('pipeline_id', { length: 128 }).notNull(),
+    steps: jsonb('steps').$type<{ id: string; label: string; kind: 'step' | 'qualified' | 'won' }[]>().notNull().default([]),
+    enabled: boolean('enabled').notNull().default(false),
+    version: integer('version').notNull().default(1),
+    updatedBy: varchar('updated_by', { length: 120 }),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [unique('ads_ghl_stage_configs_unique').on(table.tenantId, table.clientId, table.pipelineId)]
+);
+export type AdsGhlStageConfigRow = typeof adsGhlStageConfigs.$inferSelect;
+
+/** Secreto del workflow de un cliente: solo el hash SHA-256. Uno activo como mucho; rotar revoca el anterior. */
+export const adsGhlStageSecrets = pgTable(
+  'ads_ghl_stage_secrets',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    clientId: uuid('client_id')
+      .notNull()
+      .references(() => clients.id, { onDelete: 'cascade' }),
+    secretHash: varchar('secret_hash', { length: 64 }).notNull(),
+    createdBy: varchar('created_by', { length: 120 }),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    revokedAt: timestamp('revoked_at'),
+    revokedBy: varchar('revoked_by', { length: 120 })
+  },
+  (table) => [
+    uniqueIndex('ads_ghl_stage_secrets_active_uq').on(table.tenantId, table.clientId).where(sql`${table.revokedAt} IS NULL`),
+    index('ads_ghl_stage_secrets_client_idx').on(table.tenantId, table.clientId)
+  ]
+);
+
+/** Evento de etapa recibido. Claves pseudónimas (HMAC); se borra al caducar, con su embudo o con el cliente. */
+export const adsGhlStageEvents = pgTable(
+  'ads_ghl_stage_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    clientId: uuid('client_id')
+      .notNull()
+      .references(() => clients.id, { onDelete: 'cascade' }),
+    configId: uuid('config_id')
+      .notNull()
+      .references(() => adsGhlStageConfigs.id, { onDelete: 'cascade' }),
+    stageId: varchar('stage_id', { length: 128 }).notNull(),
+    // open | won | lost | abandoned
+    status: varchar('status', { length: 10 }).notNull(),
+    opportunityKey: varchar('opportunity_key', { length: 64 }).notNull(),
+    eventKey: varchar('event_key', { length: 64 }),
+    contentKey: varchar('content_key', { length: 64 }).notNull(),
+    occurredAt: timestamp('occurred_at').notNull(),
+    // exact (fecha del emisor) | observed (hora de recepción)
+    timeSource: varchar('time_source', { length: 8 }).notNull(),
+    // signed | workflow
+    authKind: varchar('auth_kind', { length: 8 }).notNull(),
+    leadLinkId: uuid('lead_link_id').references(() => adsLeadLinks.id, { onDelete: 'set null' }),
+    // exacto | heredado | sin_envio | no_encontrado | ambiguo
+    match: varchar('match', { length: 14 }).notNull().default('sin_envio'),
+    receivedAt: timestamp('received_at').notNull().defaultNow(),
+    expiresAt: timestamp('expires_at').notNull()
+  },
+  (table) => [
+    unique('ads_ghl_stage_events_content_unique').on(table.tenantId, table.clientId, table.contentKey),
+    uniqueIndex('ads_ghl_stage_events_event_uq').on(table.tenantId, table.clientId, table.eventKey).where(sql`${table.eventKey} IS NOT NULL`),
+    index('ads_ghl_stage_events_config_idx').on(table.clientId, table.configId, table.occurredAt),
+    index('ads_ghl_stage_events_opp_idx').on(table.clientId, table.opportunityKey, table.occurredAt),
+    index('ads_ghl_stage_events_expires_idx').on(table.expiresAt),
+    check('ads_ghl_stage_events_status_check', sql`${table.status} IN ('open', 'won', 'lost', 'abandoned')`),
+    check('ads_ghl_stage_events_time_check', sql`${table.timeSource} IN ('exact', 'observed') AND ${table.authKind} IN ('signed', 'workflow')`),
+    check('ads_ghl_stage_events_match_check', sql`${table.match} IN ('exacto', 'heredado', 'sin_envio', 'no_encontrado', 'ambiguo')`)
+  ]
+);
+export type AdsGhlStageEventRow = typeof adsGhlStageEvents.$inferSelect;
+
 /** Lista semanal «¿cuáles eran buenos?» (NEG-05): borrador, envío por el núcleo, respuesta y marcas confirmadas. */
 export const adsLeadLists = pgTable(
   'ads_lead_lists',

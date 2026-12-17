@@ -226,7 +226,7 @@ export const CLIENTES_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/core/connections.ts',
     when: 'A mano (administrador): conectar, comprobar o quitar. WordPress se vuelve a comprobar antes de cada borrador.',
     ai: 'Nada.',
-    code: 'WordPress: lista blanca (solo rol «contributor», sin publish_*, upload_files, unfiltered_html, edit_published/others ni manage_*), https en el puerto estándar, host de una web del cliente, sin seguir redirecciones (publicFetch), cambiar la URL o el usuario obliga a reescribir la contraseña, solo POST de entradas nuevas en borrador; enlace de edición construido por nosotros. GoHighLevel: host fijo, token de solo lectura (forms.readonly), cabecera Version 2021-07-28 (comprobada el 27 nov con una subcuenta real). Nunca se registran cabeceras ni cuerpos. Auditoría Opus: docs/DISENO-SEO-CIERRE.md.',
+    code: 'WordPress: lista blanca (solo rol «contributor», sin publish_*, upload_files, unfiltered_html, edit_published/others ni manage_*), https en el puerto estándar, host de una web del cliente, sin seguir redirecciones (publicFetch), cambiar la URL o el usuario obliga a reescribir la contraseña, solo POST de entradas nuevas en borrador; enlace de edición construido por nosotros. GoHighLevel: host fijo, token de solo lectura (forms.readonly), cabecera Version 2021-07-28 (comprobada el 27 nov con una subcuenta real). Nunca se registran cabeceras ni cuerpos. Auditoría Opus: docs/DISENO-SEO-CIERRE.md. ADS-17-GHL (17 dic, en curso, sin revisión de Codex): la lista de formularios se pide paginada (GET /forms/ con skip y limit de 50, hasta 500; collectGhlForms en lib/core/leads-rules.ts) y se fusiona con detail sin pisar nada; el núcleo guarda en detail.formRouting[consumidor] el reparto formulario → ruta de cada módulo con versión (ghlFormRouting, saveGhlFormRouting, refreshGhlForms, ghlFormsView) y solo comprueba que el formulario es de la subcuenta: qué significa la ruta lo decide el módulo. Rotar el token de la misma subcuenta conserva el reparto; otra subcuenta lo descarta y reinicia la fecha de descarga. Sin verificar con más de 50 formularios reales.',
     tables: ['client_connections', 'client_assets', 'clients']
   },
   {
@@ -238,7 +238,7 @@ export const CLIENTES_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/core/connections.ts',
     when: 'Una vez al día (proceso «clientes.leads», se da de alta al conectar el primer cliente) o «Descargar ahora».',
     ai: 'Nada.',
-    code: 'GET /forms/submissions por páginas de 100 desde la última descarga − 2 días (35 días la primera vez), clave única por envío. RGPD: ni nombre, ni correo, ni teléfono, ni IP, ni id del contacto; URL sin parámetros y solo los utm_*. Retención 25 meses. Espera ante el 429.',
+    code: 'GET /forms/submissions por páginas de 100 desde la última descarga − 2 días (35 días la primera vez), clave única por envío. RGPD: ni nombre, ni correo, ni teléfono, ni IP, ni id del contacto; URL sin parámetros y solo los utm_*. Retención 25 meses. Espera ante el 429. El identificador de clic no se guarda aquí: se pasa a los sumideros registrados (registerLeadSink; Ads decide con su reparto de formularios qué entra en ads_lead_links) y, si uno falla, la fecha no avanza.',
     tables: ['client_leads', 'client_connections']
   }
 ];

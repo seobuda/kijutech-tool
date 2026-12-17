@@ -9,14 +9,36 @@ import 'server-only';
 //   contraseña otra vez; solo se CREAN entradas en borrador, nunca se edita nada existente.
 // - GoHighLevel: host fijo, solo lectura (forms.readonly). De cada lead, lo mínimo (lib/core/leads-rules.ts).
 // - Nunca se registran cabeceras ni cuerpos de respuesta en los errores.
-import { and, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lt, sql, type SQL } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { clientAssets, clientConnections, clientLeads, clients, type ClientConnection } from '@/lib/db/schema';
 import { decrypt, encrypt } from '@/lib/ai/encryption';
 import { publicFetch } from '@/lib/core/net';
 import { ensureScheduleIfMissing, registerJobKind, registerProcess } from '@/lib/core/jobs';
 import { maskTail, siteHost, wpBaseUrl, wpEditUrl, wpUserProblem } from '@/lib/core/connections-rules';
-import { leadClickData, parseGhlSubmission, type LeadChannel } from '@/lib/core/leads-rules';
+import { createHash } from 'node:crypto';
+import {
+  cleanFormRoutes,
+  collectGhlForms,
+  formsOfDetail,
+  GHL_LEADS_PAGE_LIMIT,
+  leadClickData,
+  leadsSyncMessage,
+  makeLeadsCursor,
+  nextLeadsStep,
+  parseGhlSubmission,
+  planLeadsWindow,
+  readFormRouting,
+  readLeadsCursor,
+  readLeadsPage,
+  ROUTING_CONSUMER,
+  type FormRoute,
+  type FormRouting,
+  type GhlForm,
+  type GhlLeadsStep,
+  type GhlLeadsSyncState,
+  type LeadChannel
+} from '@/lib/core/leads-rules';
 import { leadSinks, type NewLeadClick } from '@/lib/core/capabilities';
 
 export class ConnectionError extends Error {
@@ -187,13 +209,118 @@ export async function connectGoHighLevel(tenantId: string, clientId: string, inp
     if (!prev || prev.externalId !== locationId) throw new ConnectionError('Escribe el token de la integración privada.');
     token = secretOf(prev);
   }
-  const forms = await ghlGet<{ forms?: { id: string; name: string }[]; total?: number }>(token, `/forms/?locationId=${encodeURIComponent(locationId)}&limit=50`);
-  await save(tenantId, clientId, 'gohighlevel', { baseUrl: null, externalId: locationId, username: null, secret: token, detail: { forms: (forms.forms ?? []).map((f) => ({ id: f.id, name: String(f.name).slice(0, 120) })).slice(0, 50) }, by });
+  const forms = await ghlForms(token, locationId);
+  // ADS-17-GHL: al rotar el token de la MISMA subcuenta se conserva el reparto de formularios; con otra subcuenta se
+  // descarta (sus formularios ya no son los de antes).
+  const keepRouting = prev && prev.externalId === locationId && prev.detail?.formRouting ? { formRouting: prev.detail.formRouting } : {};
+  await save(tenantId, clientId, 'gohighlevel', { baseUrl: null, externalId: locationId, username: null, secret: token, detail: { forms: forms.forms, formsTruncated: forms.truncated, ...keepRouting }, by });
+  // ADS-17-GHL: con otra subcuenta, la fecha de la última descarga era de la anterior; se reinicia para que la nueva baje
+  // sus 35 días y no herede la ventana (el punto de control ya se descartó al reescribir `detail`).
+  if (prev && prev.externalId !== locationId) {
+    await db
+      .update(clientConnections)
+      .set({ lastSyncAt: null })
+      .where(and(eq(clientConnections.tenantId, tenantId), eq(clientConnections.clientId, clientId), eq(clientConnections.kind, 'gohighlevel'), eq(clientConnections.externalId, locationId)));
+  }
   await ensureScheduleIfMissing(tenantId, LEADS_SYNC, '', 1440, new Date(Date.now() + 60_000));
-  return { forms: forms.forms?.length ?? 0 };
+  return { forms: forms.forms.length };
 }
 
-const ymd = (d: Date) => d.toISOString().slice(0, 10);
+/** Todos los formularios de la subcuenta, paginados (ADS-17-GHL). Solo lectura (forms.readonly). */
+function ghlForms(token: string, locationId: string): Promise<{ forms: GhlForm[]; truncated: boolean }> {
+  return collectGhlForms((skip, limit) => ghlGet<unknown>(token, `/forms/?locationId=${encodeURIComponent(locationId)}&skip=${skip}&limit=${limit}`));
+}
+
+/** Guarda la lista de formularios FUSIONANDO con `detail` (nunca pisa el reparto que otra persona guardó a la vez). */
+async function mergeFormsDetail(id: string, forms: { forms: GhlForm[]; truncated: boolean }, extra: Partial<typeof clientConnections.$inferInsert> = {}) {
+  await db
+    .update(clientConnections)
+    .set({ ...extra, detail: sql`${clientConnections.detail} || ${JSON.stringify({ forms: forms.forms, formsTruncated: forms.truncated })}::jsonb`, updatedAt: new Date() })
+    .where(eq(clientConnections.id, id));
+}
+
+// --- Reparto de formularios por consumidor (ADS-17-GHL) -------------------------------------------------------------
+
+export type GhlFormsView = {
+  connected: boolean;
+  status: 'ok' | 'error' | null;
+  forms: GhlForm[];
+  formsTruncated: boolean;
+  lastSyncAt: string | null;
+  lastError: string | null;
+};
+
+/** Formularios conocidos de la conexión (sin llamar a GoHighLevel). Nunca devuelve el token ni el id de la subcuenta. */
+export async function ghlFormsView(tenantId: string, clientId: string): Promise<GhlFormsView> {
+  if (!(await ownClient(tenantId, clientId))) throw new ConnectionError('Cliente no encontrado.');
+  const c = await getConn(tenantId, clientId, 'gohighlevel');
+  if (!c) return { connected: false, status: null, forms: [], formsTruncated: false, lastSyncAt: null, lastError: null };
+  return {
+    connected: true,
+    status: c.status === 'error' ? 'error' : 'ok',
+    forms: formsOfDetail(c.detail),
+    formsTruncated: Boolean(c.detail?.formsTruncated),
+    lastSyncAt: c.lastSyncAt?.toISOString() ?? null,
+    lastError: c.lastError
+  };
+}
+
+/** Vuelve a pedir la lista de formularios a GoHighLevel (lectura) y la guarda sin tocar el reparto. */
+export async function refreshGhlForms(tenantId: string, clientId: string): Promise<{ forms: number; truncated: boolean }> {
+  if (!(await ownClient(tenantId, clientId))) throw new ConnectionError('Cliente no encontrado.');
+  const c = await getConn(tenantId, clientId, 'gohighlevel');
+  if (!c || !c.externalId) throw new ConnectionError('Este cliente no tiene GoHighLevel conectado (ficha → Webs y cuentas → Conexiones).');
+  try {
+    const forms = await ghlForms(secretOf(c), c.externalId);
+    await mergeFormsDetail(c.id, forms, { status: 'ok', lastOkAt: new Date(), lastError: null });
+    return { forms: forms.forms.length, truncated: forms.truncated };
+  } catch (e) {
+    await markError(c.id, e instanceof ConnectionError ? e.userMessage : 'Fallo al leer los formularios.');
+    throw e;
+  }
+}
+
+/** Reparto de un consumidor. null = el cliente no tiene GoHighLevel conectado. */
+export async function ghlFormRouting(tenantId: string, clientId: string, consumer: string): Promise<FormRouting | null> {
+  if (!ROUTING_CONSUMER.test(consumer)) throw new ConnectionError('Consumidor no válido.');
+  const c = await getConn(tenantId, clientId, 'gohighlevel');
+  return c ? readFormRouting(c.detail, consumer) : null;
+}
+
+/**
+ * Guarda el reparto de un consumidor. Comprueba en el servidor que el cliente es de la cuenta, que hay conexión y que cada
+ * formulario es de la subcuenta conectada. Concurrencia optimista: si otra persona guardó antes (otra versión) o cambió la
+ * subcuenta entre medias, no guarda y pide recargar. Fusiona con `detail` en una sola sentencia.
+ */
+export async function saveGhlFormRouting(tenantId: string, clientId: string, consumer: string, routes: Record<string, FormRoute>, opts: { expectedVersion: number; by: string }): Promise<FormRouting> {
+  if (!ROUTING_CONSUMER.test(consumer)) throw new ConnectionError('Consumidor no válido.');
+  if (!(await ownClient(tenantId, clientId))) throw new ConnectionError('Cliente no encontrado.');
+  const c = await getConn(tenantId, clientId, 'gohighlevel');
+  if (!c || !c.externalId) throw new ConnectionError('Este cliente no tiene GoHighLevel conectado.');
+  const cur = readFormRouting(c.detail, consumer);
+  if (!Number.isInteger(opts.expectedVersion) || opts.expectedVersion !== cur.version) throw new ConnectionError('Otra persona cambió este reparto mientras lo editabas: recarga la página.');
+  const clean = cleanFormRoutes(routes, new Set(formsOfDetail(c.detail).map((f) => f.id)), new Set(Object.keys(cur.routes)));
+  if (!clean.ok) throw new ConnectionError(clean.error);
+  const next: FormRouting = { version: cur.version + 1, updatedAt: new Date().toISOString(), updatedBy: opts.by.slice(0, 120), routes: clean.routes };
+  const done = await db
+    .update(clientConnections)
+    .set({
+      detail: sql`${clientConnections.detail} || jsonb_build_object('formRouting', coalesce(${clientConnections.detail}->'formRouting', '{}'::jsonb) || jsonb_build_object(${consumer}::text, ${JSON.stringify(next)}::jsonb))`,
+      updatedAt: new Date()
+    })
+    .where(
+      and(
+        eq(clientConnections.id, c.id),
+        eq(clientConnections.tenantId, tenantId),
+        eq(clientConnections.clientId, clientId),
+        eq(clientConnections.externalId, c.externalId),
+        sql`coalesce((${clientConnections.detail}->'formRouting'->${consumer}::text->>'version')::int, 0) = ${cur.version}`
+      )
+    )
+    .returning({ id: clientConnections.id });
+  if (!done.length) throw new ConnectionError('Otra persona cambió este reparto mientras lo editabas: recarga la página.');
+  return next;
+}
 
 /**
  * Pasa a los sumideros registrados los leads de una página con su identificador de clic (nunca se guarda aquí). Devuelve
@@ -225,44 +352,116 @@ async function notifyLeadSinks(tenantId: string, clientId: string, raws: unknown
   return ok;
 }
 
-/** Descarga los envíos nuevos de un cliente (desde la última vez − 2 días, o 35 días la primera). */
-export async function syncClientLeads(tenantId: string, clientId: string): Promise<{ added: number; pages: number }> {
+/**
+ * Huella de la subcuenta para el punto de control (ADS-17-GHL): atada a cuenta, cliente y subcuenta, sin guardar el id de
+ * la subcuenta en el cursor. Un cursor de otra subcuenta (o copiado de otro cliente) no coincide y se descarta.
+ */
+const leadsLoc = (tenantId: string, clientId: string, locationId: string) => createHash('sha256').update(`${tenantId}:${clientId}:${locationId}`).digest('hex').slice(0, 32);
+
+/** Filtro de la conexión EXACTA con la que empezó la descarga: si cambian la subcuenta entre medias, ya no coincide. */
+const sameConn = (c: ClientConnection, tenantId: string, clientId: string, locationId: string) =>
+  and(eq(clientConnections.id, c.id), eq(clientConnections.tenantId, tenantId), eq(clientConnections.clientId, clientId), eq(clientConnections.kind, 'gohighlevel'), eq(clientConnections.externalId, locationId));
+
+export type LeadsSyncResult = { added: number; pages: number; state: GhlLeadsSyncState; complete: boolean };
+
+/**
+ * Descarga los envíos de un cliente por ventanas con punto de control (ADS-17-GHL; reglas en lib/core/leads-rules.ts).
+ * - Ventana nueva: desde la última descarga completa − 2 días (35 días la primera). A medias: retoma la misma ventana.
+ * - Cada página se guarda en una transacción que bloquea la fila de la conexión y comprueba que sigue siendo la misma
+ *   subcuenta: si alguien conecta otra entre medias, la descarga se cancela sin guardar ni cursor ni fecha ni formularios.
+ * - Si un sumidero falla, la ventana termina «incompleta» y `lastSyncAt` no avanza (la siguiente vuelve a pasar esos envíos).
+ */
+export async function syncClientLeads(tenantId: string, clientId: string): Promise<LeadsSyncResult> {
   const c = await getConn(tenantId, clientId, 'gohighlevel');
-  if (!c || !c.externalId) return { added: 0, pages: 0 };
+  if (!c || !c.externalId) return { added: 0, pages: 0, state: 'completo', complete: true };
+  const locationId = c.externalId;
   const token = secretOf(c);
-  const from = c.lastSyncAt ? new Date(c.lastSyncAt.getTime() - 2 * 86_400_000) : new Date(Date.now() - 35 * 86_400_000);
-  const to = new Date(Date.now() + 86_400_000);
+  const loc = leadsLoc(tenantId, clientId, locationId);
+  const w = planLeadsWindow(readLeadsCursor(c.detail, loc), c.lastSyncAt, new Date());
+  const where = sameConn(c, tenantId, clientId, locationId);
+  const cancelled = (added: number, pages: number): LeadsSyncResult => ({ added, pages, state: 'cancelado', complete: false });
+  let added = 0;
+  let pages = 0;
   try {
-    const forms = await ghlGet<{ forms?: { id: string; name: string }[] }>(token, `/forms/?locationId=${encodeURIComponent(c.externalId)}&limit=50`);
-    const names = new Map((forms.forms ?? []).map((f) => [f.id, String(f.name).slice(0, 200)]));
-    let added = 0;
-    let sinkFailed = false;
-    let page = 1;
-    for (; page <= 30; page++) {
-      const r = await ghlGet<{ submissions?: unknown[]; meta?: { nextPage?: number | null } }>(token, `/forms/submissions?locationId=${encodeURIComponent(c.externalId)}&startAt=${ymd(from)}&endAt=${ymd(to)}&page=${page}&limit=100`);
-      const raws = r.submissions ?? [];
+    const forms = await ghlForms(token, locationId);
+    const names = new Map(forms.forms.map((f) => [f.id, f.name]));
+    let sinkFailed = w.sinkFailed;
+    let page = w.startPage;
+    let step: GhlLeadsStep;
+    for (;;) {
+      const r = await ghlGet<unknown>(token, `/forms/submissions?locationId=${encodeURIComponent(locationId)}&startAt=${w.from}&endAt=${w.to}&page=${page}&limit=${GHL_LEADS_PAGE_LIMIT}`);
+      pages++;
+      // ADS-17-CURSOR: una respuesta 200 inesperada o incoherente no es «vacía». Se valida ANTES de guardar nada y, si no
+      // vale, falla cerrada: el catch de abajo marca el error, conserva el cursor anterior y no avanza `lastSyncAt`.
+      const pg = readLeadsPage(r, page, GHL_LEADS_PAGE_LIMIT);
+      if (!pg.ok) {
+        console.error('[núcleo] leads: respuesta de GoHighLevel no válida:', pg.reason);
+        throw new ConnectionError('GoHighLevel devolvió una respuesta incompleta o incoherente al descargar los leads: no se ha dado por terminada la descarga.');
+      }
+      const raws = pg.submissions;
       const leads = raws.map(parseGhlSubmission).filter((x): x is NonNullable<typeof x> => Boolean(x));
       if (leads.length) {
-        const ins = await db
-          .insert(clientLeads)
-          .values(leads.map((l) => ({ tenantId, clientId, provider: 'gohighlevel', externalId: l.externalId, formId: l.formId, formName: l.formId ? (names.get(l.formId) ?? null) : null, pageUrl: l.pageUrl, referrer: l.referrer, channel: l.channel, utm: l.utm, hasGclid: l.hasGclid, submittedAt: l.submittedAt })))
-          .onConflictDoNothing()
-          .returning({ id: clientLeads.id });
+        const ins = await db.transaction(async (tx) => {
+          const [still] = await tx.select({ id: clientConnections.id }).from(clientConnections).where(where).for('update');
+          if (!still) return null;
+          return tx
+            .insert(clientLeads)
+            .values(leads.map((l) => ({ tenantId, clientId, provider: 'gohighlevel', externalId: l.externalId, formId: l.formId, formName: l.formId ? (names.get(l.formId) ?? null) : null, pageUrl: l.pageUrl, referrer: l.referrer, channel: l.channel, utm: l.utm, hasGclid: l.hasGclid, submittedAt: l.submittedAt })))
+            .onConflictDoNothing()
+            .returning({ id: clientLeads.id });
+        });
+        if (!ins) return cancelled(added, pages);
         added += ins.length;
         // 29 nov 2026: sumideros de leads con su identificador de clic (lib/core/capabilities.ts, registerLeadSink). Se
-        // les pasan TODOS los leads de la página (también los ya guardados: la ventana se solapa 2 días), para que un
-        // sumidero que falló una vez los recoja en la siguiente; cada sumidero es idempotente. El núcleo no guarda nada de esto.
+        // les pasan TODOS los leads de la página (también los ya guardados: la ventana se solapa), para que un sumidero
+        // que falló una vez los recoja en la siguiente; cada sumidero es idempotente. El núcleo no guarda nada de esto.
         if (!(await notifyLeadSinks(tenantId, clientId, raws))) sinkFailed = true;
       }
-      if (!r.meta?.nextPage) break;
+      step = nextLeadsStep(page, pages, raws.length, pg.nextPage);
+      if (step.kind !== 'next') break;
+      page = step.page;
     }
-    // Si un sumidero falló, la próxima descarga vuelve a pedir desde la misma fecha (los sumideros son idempotentes).
-    await db.update(clientConnections).set({ status: 'ok', lastOkAt: new Date(), ...(sinkFailed ? {} : { lastSyncAt: new Date() }), lastError: null, detail: { ...c.detail, forms: [...names].map(([id, name]) => ({ id, name })).slice(0, 50) }, updatedAt: new Date() }).where(eq(clientConnections.id, c.id));
+
+    const now = new Date();
+    const formsJson = JSON.stringify({ forms: forms.forms, formsTruncated: forms.truncated });
+    let state: GhlLeadsSyncState;
+    let set: Partial<Pick<typeof clientConnections.$inferInsert, 'status' | 'lastOkAt' | 'lastError' | 'lastSyncAt'>>;
+    let detailExpr: SQL;
+    if (step.kind === 'checkpoint' || step.kind === 'stuck') {
+      // A medias o atascado: se guarda (o conserva) el punto de control y `lastSyncAt` NO avanza.
+      state = step.kind === 'checkpoint' ? 'parcial' : 'atascado';
+      const cursor = makeLeadsCursor(loc, w, step.kind === 'checkpoint' ? step.page : Math.max(2, page), sinkFailed);
+      const meta = JSON.stringify({ leadsCursor: cursor, leadsSync: { state, at: now.toISOString() } });
+      set = {
+        ...(state === 'parcial' ? { status: 'ok', lastOkAt: now } : { status: 'error' }),
+        lastError: leadsSyncMessage(state, step.kind === 'stuck' ? step.reason : undefined)
+      };
+      detailExpr = sql`${clientConnections.detail} || ${formsJson}::jsonb || ${meta}::jsonb`;
+    } else {
+      // Ventana terminada: se borra el cursor. Sin fallos de sumidero, `lastSyncAt` avanza a la hora en que EMPEZÓ la ventana.
+      state = sinkFailed ? 'incompleto' : 'completo';
+      const meta = JSON.stringify({ leadsSync: { state, at: now.toISOString() } });
+      set = { status: 'ok', lastOkAt: now, lastError: leadsSyncMessage(state), ...(sinkFailed ? {} : { lastSyncAt: w.startedAt }) };
+      detailExpr = sql`(${clientConnections.detail} - 'leadsCursor') || ${formsJson}::jsonb || ${meta}::jsonb`;
+    }
+    // ADS-17-GHL: se fusiona con `detail` (no se pisa el reparto guardado durante la descarga) y solo si la conexión sigue
+    // siendo la misma subcuenta.
+    const done = await db
+      .update(clientConnections)
+      .set({ ...set, detail: detailExpr, updatedAt: now })
+      .where(where)
+      .returning({ id: clientConnections.id });
+    if (!done.length) return cancelled(added, pages);
     // Retención: 25 meses (los leads de más de dos años ya no sirven para comparar con el año anterior).
-    await db.delete(clientLeads).where(and(eq(clientLeads.clientId, clientId), lt(clientLeads.submittedAt, new Date(Date.now() - 25 * 31 * 86_400_000))));
-    return { added, pages: page };
+    await db.delete(clientLeads).where(and(eq(clientLeads.tenantId, tenantId), eq(clientLeads.clientId, clientId), lt(clientLeads.submittedAt, new Date(Date.now() - 25 * 31 * 86_400_000))));
+    return { added, pages, state, complete: state === 'completo' };
   } catch (e) {
-    await markError(c.id, e instanceof ConnectionError ? e.userMessage : 'Fallo al descargar los leads.');
+    // El error solo se apunta en la conexión con la que empezó (no en una subcuenta nueva conectada entre medias). El cursor
+    // guardado se conserva: la siguiente pasada retoma sin saltarse nada.
+    await db
+      .update(clientConnections)
+      .set({ status: 'error', lastError: (e instanceof ConnectionError ? e.userMessage : 'Fallo al descargar los leads.').slice(0, 300), updatedAt: new Date() })
+      .where(where);
     throw e;
   }
 }

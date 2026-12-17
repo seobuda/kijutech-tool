@@ -13,6 +13,9 @@ import { budgetScenarios, cusumDrift, decomposeKpi, fitPowerCurve, hierarchicalR
 // Lote 5A (D5, D12): la cuota se agrega con un único ayudante (ponderada por elegibles o la cifra de Google).
 // ADS-17-HORAS: franjas horarias a revisar, exploratorias (ese archivo solo importa tipos de este: no hay ciclo en ejecución).
 import { REVIEW_TODO, hourOpportunities, nightFlagged, nightGaps, nightTotals } from '@/lib/ads/hour-opportunities';
+// ADS-17-GA4: embudo después del clic (LAN-07) con GA4 por página de destino (ese módulo solo importa tipos de este).
+import { funnelDiagnosis } from '@/lib/ads/funnel/rules';
+import type { FunnelData } from '@/lib/ads/funnel/contract';
 import { bestShare, budgetHeadroom, budgetLostPhrase, combineShares, rankLostPhrase, usableShare, type BudgetHeadroom, type ShareSnapshot, type ShareWindow } from '@/lib/ads/share';
 
 // --- Tipos ----------------------------------------------------------------------------------------------------------------
@@ -123,6 +126,8 @@ export type PlanInput = {
     gsc?: Slot<GscIn[]>;
     velocidad?: Slot<SpeedIn[]>;
     textos_landing?: Slot<LandingText[]>;
+    /** ADS-17-GA4: sesiones de pago y form_start/form_submit por página (saneado: solo rutas, sin parámetros). */
+    embudo?: Slot<FunnelData>;
   };
   qualityBefore: number | null;
   terms: TermIn[];
@@ -938,9 +943,16 @@ function landingNoResult(a: PlanInput): PlanItemDraft[] {
   });
 }
 
-/** LAN-07 · embudo después del clic: necesita GA4 por página de destino, que el núcleo no da todavía. */
-function funnel(): PlanItemDraft[] {
-  return [unchecked('LAN-07', 'terceros', 'necesita sesiones y formularios de GA4 por página de destino; la fuente de Analytics del núcleo solo da totales diarios por canal. Pendiente de ampliarla.')];
+/**
+ * LAN-07 · embudo después del clic (ADS-17-GA4): clics de Ads → sesiones de pago → form_start → form_submit por página,
+ * en lib/ads/funnel/. Un fallo inesperado no rompe la revisión: el elemento queda «sin comprobar».
+ */
+function funnel(a: PlanInput): PlanItemDraft[] {
+  try {
+    return funnelDiagnosis(a);
+  } catch {
+    return [unchecked('LAN-07', 'terceros', 'error interno al leer el embudo de Analytics; el resto de la revisión sigue')];
+  }
 }
 
 /** PRO-10 · clics sin sesión: picos de clics de Ads sin sesiones de pago en GA4 (por día; la API no da IP). */
@@ -1613,7 +1625,7 @@ export function runPlan(a: PlanInput, outcomes: { title: string; verdict: string
     ...gated('LAN-02', 'dinero', () => tuning(a)),
     ...speed(a),
     ...landingNoResult(a),
-    ...gated('LAN-07', 'terceros', () => funnel()),
+    ...gated('LAN-07', 'terceros', () => funnel(a)),
     ...clicksWithoutSession(a),
     ...adCoverage(a),
     ...gated('ANU-02', 'anuncios', () => weakAssets(a, a.now)),

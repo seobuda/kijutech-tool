@@ -17,6 +17,7 @@ import { AUDIT_DATA_LABEL, AUDIT_RESPONSES, AUDIT_RESPONSE_LABEL, AUDIT_RESPONSE
 import type { AuditItemView, AuditView } from '@/lib/ads/audit-views';
 import { day, money } from '@/lib/ads/format';
 import { humanizeStoredChange, riskLabel, UNCHECKED } from '@/lib/ads/glossary';
+import { TraceView } from './trace-view';
 
 type Msg = { ok: boolean; text: string } | null;
 const fmtDay = (iso: string | null) => day(iso, { year: true });
@@ -398,6 +399,9 @@ export function AuditSection({ accountId, view, canEdit }: { accountId: string; 
           )}
         </div>
       </details>
+
+      {/* ADS-17-TAGS: recorrido de la medición (T04, T06, T09, T10), plegado; simula y apunta, no lee ni envía nada. */}
+      <TraceView accountId={accountId} items={view.items} canEdit={canEdit} />
 
       {view.ficha ? (
         <details className="rounded-xl border p-3">

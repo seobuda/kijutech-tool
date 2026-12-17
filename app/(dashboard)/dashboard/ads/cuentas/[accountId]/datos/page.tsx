@@ -15,6 +15,8 @@ import { PeriodPicker } from '../../../_ui/period-picker';
 import { CampaignTable, CsvButton, DailyChart, HourMatrixGrid, type CampaignTableRow, type ChartDay } from './datos-ui';
 import { hourMatrixView, type HourMatrixView } from './hour-matrix-data';
 import { STICKY_COL, STICKY_HEAD, TABLE_BOX } from './table-styles';
+import { DeviceTableView, HourActionPanel } from './breakdown-ui';
+import { deviceBreakdownData, hourActionContext, type DeviceBreakdownData, type HourActionContext } from '@/lib/ads/breakdown/data';
 import { ViewTabs } from '../../../view-tabs';
 import { Explain } from '../../../explain';
 
@@ -99,6 +101,15 @@ export default async function AdsDatosPage({ params, searchParams }: { params: P
           return 'error' as const;
         })
       : null;
+  // ADS-17-DATOS18: dispositivo (en «Por campaña») y contexto de llamadas y formularios (en «Por horas»). Solo lo guardado,
+  // por tenant y cuenta; si una lectura falla, su sección lo dice y el resto sigue.
+  const scope = { from: v.period.from, to: v.period.to, campaign: v.campaign };
+  const fail = (what: string) => (e: unknown) => {
+    console.error(`[ads] datos · ${what}:`, e instanceof Error ? e.message : e);
+    return 'error' as const;
+  };
+  const dev: DeviceBreakdownData | null | 'error' = v.vista === 'campanas' ? await deviceBreakdownData(user.tenantId, v.accountId, scope).catch(fail('dispositivo')) : null;
+  const hac: HourActionContext | null | 'error' = v.vista === 'horas' ? await hourActionContext(user.tenantId, v.accountId, scope).catch(fail('llamadas y formularios')) : null;
   // ADS-17-DATOS: un `?dia=` válido en la URL (los avisos enlazan así) pone el detalle de ese día arriba; sin él, la matriz
   // del periodo va primero y el día queda plegado. Solo se arrastra `dia` en los enlaces si llegó explícito.
   const diaExplicit = v.vista === 'horas' && typeof q.dia === 'string' && v.hourly?.day === q.dia;
@@ -169,17 +180,24 @@ export default async function AdsDatosPage({ params, searchParams }: { params: P
       <ViewTabs tabs={VISTAS.map((t) => ({ key: t.key, label: t.label, href: link({ vista: t.key }) }))} active={v.vista} label="Vistas de los datos" />
 
       {v.vista === 'dias' && <DaysView v={v} slug={slug} />}
-      {v.vista === 'campanas' && <CampaignsView v={v} slug={slug} link={link} />}
+      {v.vista === 'campanas' && (
+        <>
+          <CampaignsView v={v} slug={slug} link={link} />
+          <DeviceSection v={v} dev={dev} slug={slug} />
+        </>
+      )}
       {v.vista === 'conversiones' && <ConversionsView v={v} slug={slug} />}
       {v.vista === 'horas' &&
         (diaExplicit ? (
           <>
             <HoursView v={v} slug={slug} link={link} />
             <HourMatrixSection v={v} hm={hm} slug={slug} link={link} folded />
+            <HourActionSection v={v} hac={hac} slug={slug} />
           </>
         ) : (
           <>
             <HourMatrixSection v={v} hm={hm} slug={slug} link={link} />
+            <HourActionSection v={v} hac={hac} slug={slug} />
             <HoursView v={v} slug={slug} link={link} folded />
           </>
         ))}
@@ -355,6 +373,53 @@ function CampaignsView({ v, slug, link }: { v: DatosView; slug: string; link: (o
         <EmptyState icon={Table2} title="No hay campañas con datos en este periodo" description="La cuenta no tiene campañas descargadas o ninguna tuvo actividad en estas fechas. Prueba con un periodo más largo." />
       )}
       {v.totals.daysNotComplete > 0 && <p className="mt-2 text-xs text-muted-foreground">{v.totals.daysNotComplete} día(s) del periodo no están completos: las cifras pueden quedarse cortas.</p>}
+    </Section>
+  );
+}
+
+// --- Por dispositivo (ADS-17-DATOS18, T36) -----------------------------------------------------------------------------------
+
+function DeviceSection({ v, dev, slug }: { v: DatosView; dev: DeviceBreakdownData | null | 'error'; slug: string }) {
+  const title = 'Por dispositivo';
+  const scope = v.campaignName ? `campaña «${v.campaignName}»` : 'todas las campañas';
+  if (dev === 'error' || dev === null)
+    return (
+      <Section title={title}>
+        <EmptyState icon={TriangleAlert} title="No se pudo leer el desglose" description="El resto de la pantalla sí está bien. Vuelve a cargar en un rato." />
+      </Section>
+    );
+  const c = dev.coverage;
+  if (dev.campaignUnknown || !dev.facts.length) {
+    return (
+      <Section title={title} summary={`${dayRange(v.period.from, v.period.to)} · ${scope}`}>
+        <EmptyState
+          icon={Table2}
+          title={!c.since || !c.lastOk ? 'Aún sin desglose por dispositivo' : 'Sin datos por dispositivo en este periodo'}
+          description={!c.since || !c.lastOk ? 'La descarga de dispositivos todavía no ha corrido en esta cuenta.' : 'Ningún día del periodo tiene desglose (no es un cero).'}
+        />
+      </Section>
+    );
+  }
+  const gaps = [
+    c.daysWithData < c.days ? `${c.daysWithData} de ${diasN(c.days)} con desglose` : `${diasN(c.days)} con desglose`,
+    c.matches === false ? 'no cuadra con el diario' : c.matches ? 'cuadra con el diario' : null,
+    c.lastOk && c.lastOk < v.period.to ? `hasta el ${fmtDay(c.lastOk)}` : null,
+    c.error ? 'la última descarga falló' : null
+  ].filter(Boolean);
+  const warn = c.daysWithData < c.days || c.matches === false || Boolean(c.error);
+  return (
+    <Section
+      title={title}
+      summary={`${dayRange(v.period.from, v.period.to)} · ${scope}`}
+      description="Sale del desglose campaña × dispositivo × red que ya se descarga. «Frente al resto» marca un CPL de más de 1,5 veces el del resto. Exige 10 conversiones en cada lado y tasas claramente distintas. Describe; no propone pujas."
+    >
+      <div className="space-y-3">
+        <p role="status" className={`flex flex-wrap items-center gap-1.5 text-sm ${warn ? 'text-warning-strong' : 'text-muted-foreground'}`}>
+          {v.simulated && <Badge tone="info">cuenta simulada</Badge>}
+          {gaps.join(' · ')}.
+        </p>
+        <DeviceTableView facts={dev.facts} currency={v.currency} filename={`datos_dispositivo_${slug}.csv`} />
+      </div>
     </Section>
   );
 }
@@ -554,6 +619,23 @@ function HourMatrixSection({ v, hm, slug, link, folded }: { v: DatosView; hm: Ho
           </ul>
         </details>
       </div>
+    </Panel>
+  );
+}
+
+// --- Por horas: llamadas y formularios (ADS-17-DATOS18, T12/T13) ------------------------------------------------------------
+
+function HourActionSection({ v, hac, slug }: { v: DatosView; hac: HourActionContext | null | 'error'; slug: string }) {
+  const title = 'Llamadas y formularios por hora';
+  const scope = v.campaignName ? `campaña «${v.campaignName}»` : 'todas las campañas';
+  // Plegada: es una lectura de apoyo que necesita un archivo; la matriz sigue siendo lo primero.
+  return (
+    <Panel fold title={title} summary={`${dayRange(v.period.from, v.period.to)} · ${scope}`}>
+      {hac === 'error' || hac === null ? (
+        <EmptyState icon={TriangleAlert} title="No se pudo preparar la lectura" description="El resto de la pantalla sí está bien. Vuelve a cargar en un rato." />
+      ) : (
+        <HourActionPanel known={hac.actions} stored={hac.stored} simulated={v.simulated} from={v.period.from} to={v.period.to} campaignName={hac.campaignName} filename={`datos_llamadas_formularios_${slug}.csv`} />
+      )}
     </Panel>
   );
 }

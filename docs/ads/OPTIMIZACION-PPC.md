@@ -24,6 +24,7 @@ recomendar al piloto, riesgo, cómo comprobarlo y cómo volver atrás.
 | **Solo diagnóstico** | La herramienta lo detecta, lo calcula o lo argumenta; la acción la hace una persona en Google Ads |
 | **Manual** | La herramienta no lo ve; se hace y se mira en Google Ads o en el CRM |
 | **Falta** | No existe; aparece en la matriz de botones (§4) como necesidad, sin decidir |
+| **En curso** | Código local de ADS-17 en la copia de trabajo, sin revisión de Codex ni pruebas en Docker; algunas piezas aún sin pantalla montada (se dice en cada técnica). No acredita uso real |
 
 **Riesgo** (definición de `docs/ads/INVESTIGACION-GOOGLE-ADS.md` §3, la misma que usa `lib/ads/plan-rules.ts`):
 R0 aviso o tarea · R1 cambio pequeño y reversible que no mueve volumen · R2 mueve volumen o varias entidades ·
@@ -43,6 +44,10 @@ acuerdo de la cuenta. Donde no hay cifra fiable, se dice.
 - La herramienta no cambia nada en Google Ads sin que una persona confirme. Las dos escrituras que existen (negativas y
   pausa por página caída) están apagadas por defecto (`writesEnabled`, `negativesEnabled`, `pauseEnabled`) y pasan por
   «Preparar» y «Confirmar» con billete de un solo uso (`lib/ads/write-rules.ts`).
+- El ensayo de cambios de ADS-17 (`lib/ads/execution/`, Planificación → «Ensayar un cambio») no es una tercera escritura:
+  prepara, valida y simula 14 técnicas (T01, T03, T05, T13, T13 bis, T15, T16, T18, T34-T37, T43, T47) y por defecto
+  devuelve pasos manuales. El transporte vivo está bloqueado en el código (`LIVE_TRANSPORT_AUTHORIZED = false`) y ninguna
+  forma de operación figura como verificada para la v26.
 
 ## 1. Las técnicas
 
@@ -82,7 +87,10 @@ Abreviaturas de pantallas (rutas en `docs/ads/ARQUITECTURA-INFORMACION-ADS.md` �
 - **Vuelta atrás:** una exclusión no se deshace; si el periodo estaba mal, se corrige su fecha (texto de la regla).
 
 #### T04 · Prueba de punta a punta y modo de consentimiento
-- **Estado:** manual (tareas fijas por cuenta: MED-07 y MED-11 en `lead-rules.ts`). **Dónde:** Leads → guía.
+- **Estado:** manual (tareas fijas por cuenta: MED-07 y MED-11 en `lead-rules.ts`). **Dónde:** Leads → guía. En curso
+  (ADS-17-TAGS): Cuenta · Resumen → auditoría → «Recorrido de la medición» (`lib/ads/trace/`): estado por etapa (probado a
+  mano, detectado por un control o «sin comprobar»), simulador de escenarios que no lee ni envía nada y evidencia a mano
+  de Tag Assistant, limpiada de datos personales y solo en pantalla.
 - **Qué mirar:** que un contacto de prueba llegue a Google Ads y al CRM con su identificador; banner y modo de
   consentimiento en la web.
 - **Límite:** la herramienta nunca envía un formulario de prueba (crea un contacto en el CRM del cliente: línea roja).
@@ -137,10 +145,17 @@ Abreviaturas de pantallas (rutas en `docs/ads/ARQUITECTURA-INFORMACION-ADS.md` �
 - **Recomendar:** revisar la integración formulario → CRM antes que la campaña. **Riesgo:** R0.
 
 #### T11 · Medir el retraso de cualificación del CRM
-- **Estado:** falta. La investigación (§5.4) pide una curva por acción del CRM (lead cualificado, venta); el código solo
-  mide la curva de las acciones de Google Ads.
-- **Hoy, manual:** no evaluar la tasa de cualificación de las últimas semanas como definitiva; mirarla por cohortes del
-  mes del lead en Leads. **Riesgo:** R0.
+- **Estado:** en curso, solo diagnóstico. Antes faltaba; la investigación (§5.4) pide una curva por acción del CRM (lead
+  cualificado, venta). **Dónde:** Leads → cliente → cohortes del CRM (`lib/ads/cohorts/`, ADS-17-CRM): por mes del lead,
+  cualificados y ventas con su curva de madurez y los meses inmaduros marcados. Necesita leads marcados y el cliente
+  autorizado.
+- **Fuentes alternativas (ninguna activa con un cliente real):** las marcas de Leads (lo que hay hoy); oportunidades de
+  GoHighLevel en solo lectura, un CSV anonimizado o datos simulados (`lib/ads/opportunities/`, apagado por defecto y sin
+  pantalla montada); y eventos de etapa de los workflows nativos de GoHighLevel (`lib/ads/stages/`, ruta apagada y sin
+  almacén todavía). Ver §4 bis.
+- **Límite:** GoHighLevel da la etapa ACTUAL y cuándo entró en ella, no el historial: una etapa anterior solo tiene cota
+  («antes de…»). Con menos de 10 eventos de fecha exacta no hay curva.
+- **Recomendar:** no evaluar la tasa de cualificación de las últimas semanas como definitiva. **Riesgo:** R0.
 
 ### C. Horario (dayparting)
 
@@ -151,7 +166,9 @@ Abreviaturas de pantallas (rutas en `docs/ads/ARQUITECTURA-INFORMACION-ADS.md` �
 - **Qué mirar:** franjas con gasto sostenido y sin conversiones; diferencias entre días laborables y fin de semana.
 - **Honestidad del dato:** una celda no vista es «sin datos», no 0; el CPL sin conversiones es «sin conversiones».
   La matriz describe, no recomienda.
-- **Límite:** mezcla todas las acciones de conversión (llamada y formulario juntos) y no separa dispositivo. Ver §4.
+- **Límite:** la matriz mezcla todas las acciones de conversión (llamada y formulario juntos) y no separa dispositivo.
+  En curso (ADS-17-DATOS18): debajo, llamadas y formularios por franja desde un CSV de Google Ads que se abre en el
+  navegador (no se sube ni se guarda), contrastado con lo guardado (`lib/ads/breakdown/hour-action.ts`). Ver §4.
 - **Evidencia:** pocas conversiones por celda no permiten afirmar nada; agrupar en franjas antes de concluir.
 
 #### T13 · Madrugada con gasto y sin ninguna conversión
@@ -198,6 +215,8 @@ Abreviaturas de pantallas (rutas en `docs/ads/ARQUITECTURA-INFORMACION-ADS.md` �
 - **Recomendar:** programar solo para excluir franjas con evidencia (T13) o por la capacidad de atención del cliente.
   Una franja de T13 bis no basta por sí sola: primero se valida en otro periodo.
   **Riesgo:** R2. **Vuelta atrás:** restaurar la programación anterior (apuntarla antes de cambiarla).
+- **En curso (ADS-17-EXEC):** Planificación → «Ensayar un cambio» enseña la programación de antes y de después, los pasos
+  para hacerlo a mano y cómo volver (`prepareRevert`). Es un ensayo: no escribe en Google Ads.
 
 ### D. Subasta y cuota
 
@@ -225,7 +244,10 @@ Abreviaturas de pantallas (rutas en `docs/ads/ARQUITECTURA-INFORMACION-ADS.md` �
 - **Riesgo:** R2. **Vuelta atrás:** si el CPL pasa del máximo en 28 días, volver al tope anterior.
 
 #### T19 · Informe de subastas
-- **Estado:** manual. La API no lo devuelve (investigación §9.2). **Dónde:** Google Ads → Estadísticas de subastas.
+- **Estado:** manual en origen: la API no lo devuelve (investigación §9.2). En curso (ADS-17-SUBASTAUI): Cuenta · Resumen
+  → Visibilidad → «Competidores en la subasta»; se descarga el CSV en Google Ads → Estadísticas de subastas y se abre ahí.
+  Se lee en el navegador (`lib/ads/lab/auctions.ts`), sin servidor, sin red y sin guardar.
+- **Límite:** las cifras «< 10 %» se quedan como tal; un CSV es una ventana de fechas, no una serie.
 - **Recomendar:** mirarlo al revisar marca (T25) y ante una subida de CPC sin causa propia. **Riesgo:** R0.
 
 #### T20 · Contar con los cambios de Google antes de culpar al mercado
@@ -269,8 +291,9 @@ Abreviaturas de pantallas (rutas en `docs/ads/ARQUITECTURA-INFORMACION-ADS.md` �
 
 #### T26 · Estructura ni demasiado partida ni demasiado junta
 - **Estado:** solo diagnóstico, parcial. **Dónde:** Planificación → EST-03: campañas pequeñas (menos de 15 conversiones en
-  la ventana) que podrían juntarse. La mezcla de servicios de valor distinto queda «sin comprobar»: falta la economía por
-  servicio del acuerdo.
+  la ventana) que podrían juntarse. La mezcla de servicios de valor distinto queda «sin comprobar» en la revisión: falta
+  la economía por servicio del acuerdo. En curso (ADS-17-LAB): rentabilidad por servicio y topes de CPL por servicio en el
+  laboratorio (`lib/ads/lab/service-economics.ts`), con acciones pero sin panel montado.
 - **Riesgo:** R3 (cambia lo que aprende la puja). **Comprobar:** CPL y volumen 2 ciclos después.
 
 #### T27 · Gasto que Google esconde y términos en tendencia
@@ -295,15 +318,22 @@ Abreviaturas de pantallas (rutas en `docs/ads/ARQUITECTURA-INFORMACION-ADS.md` �
   legal hecha, cliente autorizado, sector no sensible, encendido por super_admin, credencial aparte, acción válida y la
   confirmación de que el CRM no sube a la misma acción. Este documento no acredita ninguna subida real.
 - **Límites conocidos (investigación §9.3):** no se pueden retirar conversiones; un registro malo puede tumbar el lote.
+- **Una sola fuente de subida por cliente y acción:** o la acción nativa «Google AdWords» de un workflow de GoHighLevel,
+  o la cola de Brain; nunca las dos (Google la contaría dos veces). Comparativa en `docs/ads/ALTA-GHL-ADS.md` §3. Hoy no
+  se activa ninguna: cualquier subida real es línea roja.
 - **Riesgo:** R3. **Comprobar:** conciliación fila a fila. **Vuelta atrás:** no hay retirada; se corrige el valor.
 
 #### T31 · Leads totales del negocio como árbitro
 - **Estado:** implementado en parte (NEG-06 con leads de formulario de todas las fuentes; el CRM no trae llamadas ni
-  WhatsApp). **Recomendar:** si Google sube y los leads totales no, sospechar canibalización (T33, T25).
+  WhatsApp). En curso: en las cohortes del CRM, llamadas y WhatsApp por mes se pegan como texto agregado (se valida y no
+  se guarda). Con el reparto de formularios de GoHighLevel (ADS-17-GHL), el núcleo sigue guardando todos los envíos y
+  solo los asignados entran en Ads, así que el árbitro no pierde los demás. **Recomendar:** si Google sube y los leads
+  totales no, sospechar canibalización (T33, T25).
 
 #### T32 · Tasa de cierre vigilada
-- **Estado:** implementado si el CRM informa ventas (NEG-04, trimestre frente al anterior). Si cae y la mezcla de términos
-  no cambió, la causa es comercial: hablar con el cliente, no tocar la campaña. **Riesgo:** RC.
+- **Estado:** implementado si el CRM informa ventas (NEG-04, trimestre frente al anterior). En curso: tasa de cierre de
+  las oportunidades de GoHighLevel o del CSV (`closeRateView`, sin pantalla montada). Si cae y la mezcla de términos no
+  cambió, la causa es comercial: hablar con el cliente, no tocar la campaña. **Riesgo:** RC.
 
 ### G. Performance Max y automatismos de Google
 
@@ -328,7 +358,9 @@ Abreviaturas de pantallas (rutas en `docs/ads/ARQUITECTURA-INFORMACION-ADS.md` �
 ### H. Dispositivo, zona y página
 
 #### T36 · Dispositivo con lead caro
-- **Estado:** solo diagnóstico. **Dónde:** Planificación → PUJ-07 (dispositivo); Porqué → por dispositivo y red.
+- **Estado:** solo diagnóstico. **Dónde:** Planificación → PUJ-07 (dispositivo); Porqué → por dispositivo y red. En
+  curso (ADS-17-DATOS18): Datos → «Por campaña» → tabla por dispositivo con filtro de red, cobertura, regla de evidencia
+  y CSV (`lib/ads/breakdown/device.ts`). Describe; no propone ajuste.
 - **Evidencia (regla actual):** ≥ 10 conversiones en el dispositivo y en el resto, intervalos de la tasa sin solaparse y
   CPA > 1,5 × el del resto.
 - **Recomendar:** preferir un objetivo de CPA distinto por dispositivo antes que el −100 %. **Riesgo:** R2.
@@ -346,8 +378,14 @@ Abreviaturas de pantallas (rutas en `docs/ads/ARQUITECTURA-INFORMACION-ADS.md` �
   el cambio de web es del cliente o de su web (RC).
 
 #### T39 · Embudo después del clic y clics sin sesión
-- **Estado:** LAN-07 falta (necesita sesiones y formularios de GA4 por página; el núcleo solo da totales diarios por
-  canal). PRO-10 solo diagnóstico: días con clics de Ads muy por encima de las sesiones de pago (al menos 14 días con datos).
+- **Estado:** LAN-07 en curso, solo diagnóstico (ADS-17-GA4; antes faltaba). **Dónde:** Planificación (vista `margen`),
+  dentro de la revisión. Por página de destino, clics de Ads frente a sesiones de Búsqueda de pago de GA4 y `form_start`
+  y `form_submit` por separado, 90 días (`lib/ads/funnel/`). Usa la propiedad de Analytics de la ficha del cliente y el
+  `runReport` de la fuente de métricas del núcleo; si no está, «sin comprobar». Apagado en poco volumen. Sin uso con una
+  propiedad real. PRO-10 solo diagnóstico: días con clics de Ads muy por encima de las sesiones de pago (al menos 14 días
+  con datos).
+- **Límite:** depende de la medición mejorada de GA4 (`form_start`/`form_submit`); un formulario incrustado de un tercero
+  puede no lanzarlos. Páginas con menos de 10 sesiones van a «otras».
 - **Recomendar:** ante picos de clics sin sesión, revisar tráfico inválido en Google Ads. **Riesgo:** R0.
 
 ### I. Anuncios
@@ -365,6 +403,8 @@ Abreviaturas de pantallas (rutas en `docs/ads/ARQUITECTURA-INFORMACION-ADS.md` �
 - **Estado:** manual y aparcado (ANU-03). En la mayoría de cuentas locales no hay volumen: mejor no testar que testar mal.
 - **Si hay volumen (investigación §5.6):** conversiones por impresión, horizonte fijado antes, nunca parar al primer «95 %»
   mirado a diario. El único A/B limpio es un experimento de campaña (T49).
+- **En curso (ADS-17-LAB):** el laboratorio diseña y evalúa pruebas de anuncios con horizonte fijado antes
+  (`lib/ads/lab/experiments.ts`); sin panel montado.
 
 ### J. Puja
 
@@ -404,6 +444,9 @@ Abreviaturas de pantallas (rutas en `docs/ads/ARQUITECTURA-INFORMACION-ADS.md` �
 #### T48 · Prueba por semanas alternas (marca, socios, remarketing)
 - **Estado:** manual (la guía está en CUO-06). Encender y apagar por semanas completas, 4-8 semanas, midiendo leads totales
   del CRM, clics orgánicos y llamadas desde la ficha. Con menos de unos 10 leads por semana, «no concluyente».
+- **En curso (ADS-17-LAB):** registro de la prueba con calendario alterno, semanas apuntadas y veredicto (comparación de
+  Poisson), guardado por cliente en `ads_plan_data` (tipo «lab_experimentos»). El encendido y apagado sigue siendo a mano.
+  Acciones listas; panel sin montar.
 
 #### T49 · Experimento dentro de la cuenta
 - **Estado:** implementado (`createExperiment`, `lib/ads/plan.ts`): mitad de las campañas al azar con semilla
@@ -412,7 +455,8 @@ Abreviaturas de pantallas (rutas en `docs/ads/ARQUITECTURA-INFORMACION-ADS.md` �
 - **Límite:** lo aplicado en las tratadas se hace a mano en Google Ads.
 
 #### T50 · Experimentos de campaña de Google
-- **Estado:** manual. Útiles para estrategia de puja, AI Max o concordancias en cuentas con volumen.
+- **Estado:** manual. Útiles para estrategia de puja, AI Max o concordancias en cuentas con volumen. En curso: el
+  laboratorio registra el diseño y apunta los resultados; el cuerpo para la API es solo vista previa (`sendable: false`).
 
 #### T51 · Evaluar lo aplicado contra su predicción
 - **Estado:** implementado. **Dónde:** Aprendizaje; Planificación (elemento «Aplicado: …»). Las propuestas R2/R3 llevan
@@ -468,13 +512,37 @@ requiere su decisión (protocolo de `CLAUDE.md`) antes de construirse.
 | T21 | «Preparar» → «Confirmar» negativas | Términos | edit, con escrituras encendidas por admin | Sí, con confirmación | Existe, apagado por defecto |
 | T45 | «Pausar campaña…» / reanudar | Hallazgo | edit, con escrituras encendidas por admin | Sí, con confirmación | Existe, apagado por defecto |
 | T12 | CSV de la matriz por horas | Datos → por horas | view | No | Existe en la rama |
-| T12, T13 | Separar la matriz por acción (llamada / formulario) | Datos → por horas | view | No | Falta |
-| T36 | Matriz o tabla por dispositivo en Datos | Datos | view | No | Falta (hoy solo Porqué y PUJ-07) |
-| T11 | Curva de cualificación del CRM por cohorte | Leads | view | No | Falta |
-| T19 | Subir o pegar el informe de subastas | Cuenta · Resumen | edit | No | Falta (la API no lo da) |
-| T39 | Embudo por página con GA4 | Planificación | view | No | Falta (fuente del núcleo) |
-| T15 | Apuntar la programación anterior antes de cambiarla | Planificación | edit | No | Falta (hoy se apunta fuera) |
-| T48, T50 | Registrar una prueba manual con fechas y métrica | Planificación / Aprendizaje | edit | No | Falta |
+| T12, T13 | Llamadas y formularios por franja (CSV abierto en el navegador) | Datos → por horas | view | No | En curso (sin guardar el CSV) |
+| T36 | Tabla por dispositivo con CSV | Datos → por campaña | view | No | En curso |
+| T11 | Cohortes del CRM y curva de madurez | Leads → cliente | view | No | En curso |
+| T11, T31, T32 | Oportunidades de GoHighLevel, CSV anonimizado o simulación | Leads → cliente | view | No | En curso, apagado y sin pantalla montada |
+| T31 | Pegar llamadas y WhatsApp agregados por mes | Leads → cliente | view | No | En curso (se valida, no se guarda) |
+| T19 | Abrir el CSV del informe de subastas | Cuenta · Resumen → Visibilidad | view | No | En curso (solo en el navegador) |
+| T39 | Embudo por página con GA4 | Planificación | view | No | En curso («sin comprobar» sin la fuente) |
+| T04, T06 | Recorrido de la medición y evidencia de Tag Assistant | Cuenta · Resumen → auditoría | view | No | En curso (solo en pantalla) |
+| T15 y otras 13 | «Ensayar» un cambio: antes, después y vuelta atrás | Planificación (`margen`, `dinero`) | edit | No (transporte vivo bloqueado) | En curso |
+| T48, T50, T42, T26 | Registrar una prueba manual con fechas, métrica y veredicto; rentabilidad por servicio | Laboratorio | view / edit | No (vista previa) | En curso, acciones sin panel montado |
+| Todas | «Manual de técnicas» con evidencia de la revisión | Planificación | view | No | En curso |
+| Leads | Reparto formulario → cuenta de GoHighLevel | Leads → cliente | admin (guardar), edit (actualizar) | No | En curso |
+| T11, T30 | Etapas nativas de GoHighLevel por workflow o Marketplace | — (ruta de recepción) | firma o secreto por cliente | No | En curso, apagado y sin almacén |
+
+## 4 bis. Fuentes preparadas, alternativas y límites (ADS-17)
+
+Nada de esta sección está en uso con un cliente real ni ha pasado la revisión de Codex. Cada fuente es opcional: si no
+está, la técnica dice «sin comprobar» y sigue la anterior.
+
+| Dato | Fuente preparada | Alternativas | Límites y lo no verificado |
+|---|---|---|---|
+| Qué formulario va a qué cuenta | Reparto en Leads → cliente (`lib/ads/ghl/`), sobre la conexión de GoHighLevel del núcleo | Sin reparto: Ads ingiere como antes (todos los formularios, campaña por evidencia) | Paginación de `/forms/` > 50 sin verificar; los asignados que desaparecen siguen valiendo para envíos antiguos |
+| Etapas del CRM | Workflows nativos de GoHighLevel → ruta `/api/ads/ghl/events` (firma Ed25519 de Marketplace o secreto por cliente, del que solo se guarda el hash; migración 0115) | Lectura de oportunidades (token, permiso de oportunidades); CSV anonimizado; marcas manuales en Leads; simulación | Ruta apagada (`ADS_GHL_EVENTS_ENABLED`); falta `lib/ads/stages/store.ts`; con Marketplace la hora es la de recepción; firma byte a byte, campos de `OpportunityStatusUpdate` y coste del webhook según plan, sin verificar |
+| Embudo por página | GA4 `runReport` de la fuente del núcleo y la propiedad de la ficha | PRO-10 (totales diarios); simulación | Depende de la medición mejorada; sin uso con una propiedad real |
+| Subastas | CSV de Google Ads abierto en el navegador | Mirarlo en Google Ads | No se guarda; la API no lo da |
+| Llamadas y WhatsApp | Texto agregado pegado en cohortes | — | No se guarda; sin dato por lead |
+| Subida offline | Cola de Brain (`lead-upload.ts`, apagada) | Acción «Google AdWords» del workflow de GoHighLevel | Una sola fuente por acción; ninguna activa; subir es línea roja |
+| Cambio en Google Ads | Ensayo y pasos manuales | Las dos escrituras del paquete C (apagadas) | Transporte vivo bloqueado; formas de operación v26 sin verificar |
+
+Guía de alta paso a paso: `docs/ads/ALTA-GHL-ADS.md` (su §4 aún dice que el webhook no existe en la copia; está
+desactualizado en eso: la recepción y el modelo existen, el almacén no).
 
 ## 5. Lo que este manual no afirma
 
@@ -483,7 +551,9 @@ requiere su decisión (protocolo de `CLAUDE.md`) antes de construirse.
   pruebas y de la revisión visual son de la simulación, provisionales.
 - Porcentajes de mejora: los únicos que aparecen son las predicciones y vueltas atrás que fija hoy el código.
 - Nombres exactos de campos de la API marcados «verificar en v26» en el código.
-- Lo que está en cambios sin confirmar de esta rama (Planificación, avisos y términos de ADS-17) hasta que Codex lo revise.
+- Lo que está en cambios sin confirmar de esta rama (Planificación, avisos, términos, integraciones con GoHighLevel y GA4,
+  medición, ensayo de ejecución y laboratorio de ADS-17) hasta que Codex lo revise.
+- Que ninguna subcuenta de GoHighLevel, propiedad de GA4 o cuenta de Google Ads real haya pasado por las piezas «en curso».
 
 ## 6. Fuentes
 
@@ -500,6 +570,16 @@ atribuye a cada enlace un dato concreto):
 - https://support.google.com/google-ads/answer/2472708?hl=es
 - https://support.google.com/google-ads/answer/1722022?hl=es
 - https://support.google.com/google-ads/answer/6318747?hl=es
+
+**Ayuda oficial de GoHighLevel** (citada en `docs/ads/ALTA-GHL-ADS.md` y en `lib/ads/stages/webhook.ts`; no releída en
+esta sesión):
+
+- Disparador «Pipeline Stage Changed»: https://help.gohighlevel.com/support/solutions/articles/155000002493-workflow-trigger-pipeline-stage-changed
+- Acción «Google AdWords» de un workflow: https://help.gohighlevel.com/support/solutions/articles/155000003368-workflow-action-google-adwords
+- Webhooks de Marketplace y firma: https://marketplace.gohighlevel.com/docs/webhook/WebhookIntegrationGuide/
+
+**GA4:** el embudo usa la Data API v1beta (`runReport`) y los eventos de la medición mejorada `form_start` y
+`form_submit`; la documentación de Google no se ha releído en esta sesión.
 
 Antes de aplicar una técnica a una cuenta concreta, contrasta con la página oficial vigente lo que dependa del
 comportamiento de Google (programación con Smart Bidding, exclusiones de datos, experimentos, cuota de impresiones).

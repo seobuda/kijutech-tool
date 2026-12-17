@@ -6,7 +6,7 @@
 // solo puede ver, ve sin botones. Nada escribe en Google Ads.
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { CircleCheck, ClipboardCopy, Eye, FlaskConical, PenLine, RefreshCw, TriangleAlert } from 'lucide-react';
+import { BookOpen, CircleCheck, ClipboardCopy, Eye, FlaskConical, PenLine, RefreshCw, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/page';
@@ -17,6 +17,7 @@ import { SECTOR_OPTIONS, sectorKeyFromText, sectorLabel } from '@/lib/ads/sector
 import { day, money } from '@/lib/ads/format';
 import { humanizeStoredChange } from '@/lib/ads/glossary';
 import { canExperiment, canRespond, needsConsult, responseGroups, responseOptions, statusOf } from './plan-rows';
+import { GuidanceView } from './guidance-view';
 
 type Msg = { ok: boolean; text: string } | null;
 
@@ -215,8 +216,10 @@ export function PlanHeaderActions({ v, canEdit, showQuarterly = false }: { v: Pl
   const { pending, msg, run } = useAction();
   const [copied, setCopied] = useState(false);
   const [ask, setAsk] = useState(false);
+  // ADS-17-GUIA: el manual de técnicas, plegado; al abrirlo, la barra ocupa la fila entera (la lista necesita ancho).
+  const [guide, setGuide] = useState(false);
   return (
-    <div className="space-y-2">
+    <div className={guide ? 'w-full space-y-2' : 'space-y-2'}>
       <div className="flex flex-wrap gap-2">
         {canEdit && (
           <Button type="button" size="sm" variant={v.review ? 'outline' : 'default'} disabled={pending || ask} onClick={() => (v.review ? setAsk(true) : run(() => runAdsPlanNowAction(v.account.id)))}>
@@ -245,7 +248,11 @@ export function PlanHeaderActions({ v, canEdit, showQuarterly = false }: { v: Pl
             <ClipboardCopy aria-hidden /> {copied ? 'Copiada' : 'Copiar revisión trimestral'}
           </Button>
         )}
+        <Button type="button" size="sm" variant={guide ? 'default' : 'outline'} aria-expanded={guide} onClick={() => setGuide(!guide)}>
+          <BookOpen aria-hidden /> {guide ? 'Ocultar el manual' : 'Manual de técnicas'}
+        </Button>
       </div>
+      {guide && <GuidanceView v={v} />}
       {ask && (
         <div role="group" aria-label="Confirmar rehacer la revisión" className="space-y-2 rounded-lg border bg-muted/40 p-3 text-sm">
           <p>¿Rehacer la revisión de planificación? Se vuelven a pedir los datos y las respuestas ya dadas se conservan.</p>

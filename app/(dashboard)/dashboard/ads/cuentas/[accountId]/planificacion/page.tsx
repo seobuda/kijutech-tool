@@ -5,6 +5,7 @@ import { planView } from '@/lib/ads/plan-views';
 import { parseVista, PLAN_VISTAS, planHref } from '@/lib/ads/vistas';
 import { ViewTabs, type ViewTab } from '../../../view-tabs';
 import { PlanBar, planVistaCounts, PlanVistaView } from './plan-view';
+import { ExecutionSection } from './execution-section';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,6 +39,8 @@ export default async function AdsPlanPage({ params, searchParams }: { params: Pr
       {/* ADS-17-PLAN: la nota de seguridad va en la línea de la barra (una fila menos antes de las decisiones). */}
       <PlanBar key={vista} v={v} canEdit={canEdit} vista={vista} />
       <ViewTabs tabs={tabs} active={vista} label="Vistas de la planificación" />
+      {/* ADS-17-EXECUI: ensayo plegado donde se deciden presupuesto, puja y horario. Solo quien edita; sin efectos. */}
+      {canEdit && (vista === 'margen' || vista === 'dinero') && <ExecutionSection tenantId={user.tenantId} accountId={v.account.id} />}
       <PlanVistaView v={v} canEdit={canEdit} vista={vista} />
     </PageContainer>
   );

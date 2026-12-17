@@ -4,9 +4,9 @@ import 'server-only';
 // (MED-05, MED-15) y purga. Diseño: docs/ads/DISENO-TECNICO-ADS.md «Paso leads». Funciones internas: quien las llama ya
 // comprobó el permiso. Nada de aquí envía nada a un cliente: la lista se ENTREGA al núcleo cuando una persona pulsa
 // «Enviar», y el núcleo aplica su política de aprobación.
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql, type SQL } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { adsAccounts, adsCampaigns, adsLandingUrls, adsLeadClients, adsLeadLinks, adsLeadLists, adsLeadSettings, adsLeadUploads, clientLeads, clients, type AdsLeadClientRow, type AdsLeadSettingsRow } from '@/lib/db/schema';
+import { adsAccounts, adsGhlStageEvents, adsLandingUrls, adsLeadClients, adsLeadLinks, adsLeadLists, adsLeadSettings, adsLeadUploads, clientLeads, clients, type AdsLeadClientRow, type AdsLeadSettingsRow } from '@/lib/db/schema';
 import { decrypt, encrypt } from '@/lib/ai/encryption';
 import { maskSecret } from '@/lib/auth/mask';
 import { createClientMessage } from '@/lib/core/comms';
@@ -14,6 +14,9 @@ import type { NewLeadClick } from '@/lib/core/capabilities';
 import { safeFetcher, type Fetcher } from '@/lib/core/crawler';
 import { keyHint, parseServiceAccountKey, type ServiceAccountKey } from '@/lib/ads/rules';
 import { LEAD_CAPTURE_MARKERS } from '@/lib/ads/lead-capture-script';
+import { adsGhlIngest } from '@/lib/ads/ghl/store';
+import { decideIngest } from '@/lib/ads/ghl/rules';
+import type { StageSyncDeps, StageSyncReport } from '@/lib/ads/stages/sync';
 import {
   clickLeak,
   clickPlatform,
@@ -26,7 +29,6 @@ import {
   LIST_MAX,
   mondayOf,
   parseListReply,
-  resolveCampaign,
   RETENTION,
   testClickCode,
   weeklyListDraft,
@@ -169,21 +171,22 @@ export async function adsLeadSink(tenantId: string, clientId: string, leads: New
   const testSeen = leads.some((l) => l.gclid && l.gclid.toUpperCase().startsWith(testCode));
   if (testSeen && client && !client.captureVerifiedAt && gate.quality) await upsertLeadClient(tenantId, clientId, { captureVerifiedAt: new Date() });
   if (!gate.quality) return;
-  const accounts = await clientAccounts(tenantId, clientId);
-  const camps = accounts.length ? await db.select({ accountId: adsCampaigns.accountId, nativeId: adsCampaigns.nativeId, name: adsCampaigns.name }).from(adsCampaigns).where(inArray(adsCampaigns.accountId, accounts.map((a) => a.id))) : [];
+  // ADS-17-GHL: con reparto de formularios, solo entran los formularios asignados (los demás se quedan en client_leads del
+  // núcleo, que no se toca) y la cuenta sale del reparto. Sin reparto, el comportamiento de siempre (decideIngest «todos»).
+  const { cfg, accounts, campaigns } = await adsGhlIngest(tenantId, clientId);
   const months = settings?.retentionMonths ?? RETENTION.default;
-  const rows = leads.map((l) => {
-    const camp = resolveCampaign(l.utm, camps);
-    const accountId = camp ? (camps.find((c) => c.nativeId === camp.nativeId)?.accountId ?? null) : accounts.length === 1 ? accounts[0].id : null;
+  const decided = leads.map((l) => ({ l, d: decideIngest({ formId: l.formId, channel: l.channel, gclid: l.gclid, gbraid: l.gbraid, wbraid: l.wbraid, utm: l.utm }, cfg, accounts, campaigns) })).filter((x) => x.d.ingest);
+  if (!decided.length) return;
+  const rows = decided.map(({ l, d }) => {
     const keepIds = gate.capture && l.consent === 'granted';
     const isTest = isTestClick(l.gclid);
     return {
       tenantId,
       clientId,
       leadId: l.leadId,
-      accountId,
-      campaignNativeId: camp?.nativeId ?? null,
-      campaignBy: camp?.by ?? null,
+      accountId: d.accountId,
+      campaignNativeId: d.campaignNativeId,
+      campaignBy: d.campaignBy,
       platform: clickPlatform(l),
       hasClickId: Boolean(l.gclid || l.gbraid || l.wbraid || l.msclkid || l.fbclid),
       gclid: keepIds ? l.gclid : null,
@@ -447,8 +450,61 @@ export async function checkCaptureLandings(tenantId: string, clientId: string, f
 
 // --- Supresión y purga (L.4; auditoría Opus, puntos 8, 9 y 11) ---------------------------------------------------------
 
-/** Borra el enlace de un lead (supresión a petición). Lo ya subido a Google no se puede retirar: queda anotado. */
-export async function suppressLink(tenantId: string, linkId: string, by: string): Promise<{ uploaded: boolean }> {
+/**
+ * ADS-17-RETENTION: almacén de etapas cargado bajo demanda. stages/store.ts importa SUPPRESSED de este archivo; un import
+ * estático cerraría el ciclo al cargar el módulo.
+ */
+const stageStore = () => import('@/lib/ads/stages/store');
+const STAGE_CHUNK = 500;
+
+/**
+ * Borra los eventos de etapa de unos enlaces de lead Y los de las mismas oportunidades que no tienen enlace (lead_link_id
+ * es ON DELETE SET NULL; un evento «sin_envio», «ambiguo» o ya desenlazado de la misma persona tampoco se queda). Siempre
+ * acotado a la cuenta y al cliente de cada oportunidad. Se llama ANTES de borrar los enlaces.
+ */
+async function deleteStageEventsForLinks(tenantId: string, linkIds: string[]): Promise<number> {
+  let deleted = 0;
+  const ids = [...new Set(linkIds.filter(isUuid))];
+  for (let i = 0; i < ids.length; i += STAGE_CHUNK) {
+    const chunk = ids.slice(i, i + STAGE_CHUNK);
+    const opps = await db
+      .selectDistinct({ clientId: adsGhlStageEvents.clientId, opp: adsGhlStageEvents.opportunityKey })
+      .from(adsGhlStageEvents)
+      .where(and(eq(adsGhlStageEvents.tenantId, tenantId), inArray(adsGhlStageEvents.leadLinkId, chunk)));
+    const byClient = new Map<string, string[]>();
+    for (const o of opps) byClient.set(o.clientId, [...(byClient.get(o.clientId) ?? []), o.opp]);
+    const related: SQL[] = [inArray(adsGhlStageEvents.leadLinkId, chunk)];
+    for (const [clientId, keys] of byClient) related.push(and(eq(adsGhlStageEvents.clientId, clientId), inArray(adsGhlStageEvents.opportunityKey, keys)) as SQL);
+    const r = await db
+      .delete(adsGhlStageEvents)
+      .where(and(eq(adsGhlStageEvents.tenantId, tenantId), or(...related)))
+      .returning({ id: adsGhlStageEvents.id });
+    deleted += r.length;
+  }
+  return deleted;
+}
+
+/** Eventos de etapa de un cliente: por el almacén de etapas; si el cliente ya no es de la cuenta, borrado acotado directo. */
+async function deleteClientStages(tenantId: string, clientId: string): Promise<number> {
+  const { deleteClientStageEvents, AdsStageError } = await stageStore();
+  try {
+    return (await deleteClientStageEvents(tenantId, clientId)).deleted;
+  } catch (e) {
+    if (!(e instanceof AdsStageError)) throw e;
+    if (!isUuid(clientId)) return 0;
+    const r = await db
+      .delete(adsGhlStageEvents)
+      .where(and(eq(adsGhlStageEvents.tenantId, tenantId), eq(adsGhlStageEvents.clientId, clientId)))
+      .returning({ id: adsGhlStageEvents.id });
+    return r.length;
+  }
+}
+
+/**
+ * Borra el enlace de un lead (supresión a petición). Lo ya subido a Google no se puede retirar: queda anotado. También
+ * borra sus eventos de etapa (ADS-17-RETENTION), incluidos los de la misma oportunidad que quedaron sin enlace.
+ */
+export async function suppressLink(tenantId: string, linkId: string, by: string): Promise<{ uploaded: boolean; stageEvents: number }> {
   if (!isUuid(linkId)) throw new AdsLeadError('Lead no encontrado.');
   const ups = await db.select({ id: adsLeadUploads.id, status: adsLeadUploads.status }).from(adsLeadUploads).where(and(eq(adsLeadUploads.tenantId, tenantId), eq(adsLeadUploads.linkId, linkId)));
   const uploaded = ups.some((u) => ['enviada', 'confirmada', 'desconocido'].includes(u.status));
@@ -461,31 +517,80 @@ export async function suppressLink(tenantId: string, linkId: string, by: string)
     .where(and(eq(adsLeadLinks.tenantId, tenantId), eq(adsLeadLinks.id, linkId)))
     .returning({ id: adsLeadLinks.id });
   if (!del.length) throw new AdsLeadError('Lead no encontrado.');
-  return { uploaded };
+  // Después de la lápida: la ingesta de etapas ya rechaza el lead suprimido, así que no entra nada nuevo entre medias.
+  const stageEvents = await deleteStageEventsForLinks(tenantId, [linkId]);
+  return { uploaded, stageEvents };
 }
 
-/** Borra todos los datos de leads de un cliente en este módulo (enlaces y listas). No toca el CRM ni el núcleo. */
-export async function deleteClientLeadData(tenantId: string, clientId: string): Promise<{ links: number; lists: number }> {
+/**
+ * Borra todos los datos de leads de un cliente en este módulo (eventos de etapa, enlaces y listas). No toca el CRM, el
+ * núcleo, los embudos ni el secreto del workflow. Los eventos van primero: al borrar el enlace quedarían sin él.
+ */
+export async function deleteClientLeadData(tenantId: string, clientId: string): Promise<{ links: number; lists: number; stageEvents: number }> {
+  const stageEvents = await deleteClientStages(tenantId, clientId);
   const links = await db.delete(adsLeadLinks).where(and(eq(adsLeadLinks.tenantId, tenantId), eq(adsLeadLinks.clientId, clientId))).returning({ id: adsLeadLinks.id });
   const lists = await db.delete(adsLeadLists).where(and(eq(adsLeadLists.tenantId, tenantId), eq(adsLeadLists.clientId, clientId))).returning({ id: adsLeadLists.id });
-  return { links: links.length, lists: lists.length };
+  return { links: links.length, lists: lists.length, stageEvents };
 }
 
-/** Purga diaria: enlaces caducados, clientes con la autorización retirada hace > 30 días (salvo retención anotada) y textos de respuesta. */
-export async function purgeLeadData(tenantId: string, now = new Date()): Promise<{ expired: number; revoked: number; replies: number }> {
-  const expired = await db.delete(adsLeadLinks).where(and(eq(adsLeadLinks.tenantId, tenantId), lte(adsLeadLinks.expiresAt, now))).returning({ id: adsLeadLinks.id });
+export type LeadPurgeResult = {
+  expired: number;
+  revoked: number;
+  replies: number;
+  /** Eventos de etapa borrados: de enlaces caducados o revocados, y la purga propia del almacén de etapas. */
+  stages: { linked: number; expired: number; unauthorized: number; suppressed: number };
+  /**
+   * ADS-17-SYNC: conciliación de eventos de etapa pendientes con su lead (una pasada, tras la purga). Solo conteos.
+   * Ausente si está apagada o no hay clientes candidatos; 'error' si falló: la purga ya está hecha y no se ve afectada.
+   */
+  stageLinks?: StageSyncReport | 'error';
+};
+
+/** ADS-17-SYNC: conciliación periódica cargada bajo demanda (stages/sync.ts importa de este archivo). */
+const stageSync = () => import('@/lib/ads/stages/sync');
+
+/**
+ * Purga diaria: enlaces caducados, clientes con la autorización retirada hace > 30 días (salvo retención anotada), textos
+ * de respuesta y eventos de etapa (ADS-17-RETENTION: los de esos enlaces y purgeStageEvents del almacén de etapas).
+ */
+export async function purgeLeadData(tenantId: string, now = new Date(), opts: { stageLinks?: StageSyncDeps } = {}): Promise<LeadPurgeResult> {
+  const expiredIds = (await db.select({ id: adsLeadLinks.id }).from(adsLeadLinks).where(and(eq(adsLeadLinks.tenantId, tenantId), lte(adsLeadLinks.expiresAt, now)))).map((r) => r.id);
+  let linked = await deleteStageEventsForLinks(tenantId, expiredIds);
+  const expired: { id: string }[] = [];
+  for (let i = 0; i < expiredIds.length; i += STAGE_CHUNK) {
+    expired.push(...(await db.delete(adsLeadLinks).where(and(eq(adsLeadLinks.tenantId, tenantId), inArray(adsLeadLinks.id, expiredIds.slice(i, i + STAGE_CHUNK)), lte(adsLeadLinks.expiresAt, now))).returning({ id: adsLeadLinks.id })));
+  }
   const revokedClients = await db
     .select({ clientId: adsLeadClients.clientId })
     .from(adsLeadClients)
     .where(and(eq(adsLeadClients.tenantId, tenantId), eq(adsLeadClients.authorized, false), isNotNull(adsLeadClients.revokedAt), lte(adsLeadClients.revokedAt, new Date(now.getTime() - REVOKE_PURGE_DAYS * 86_400_000)), isNull(adsLeadClients.purgeHoldNote)));
   let revoked = 0;
-  for (const c of revokedClients) revoked += (await deleteClientLeadData(tenantId, c.clientId)).links;
+  for (const c of revokedClients) {
+    const d = await deleteClientLeadData(tenantId, c.clientId);
+    revoked += d.links;
+    linked += d.stageEvents;
+  }
   const replies = await db
     .update(adsLeadLists)
     .set({ replyText: null, updatedAt: now })
     .where(and(eq(adsLeadLists.tenantId, tenantId), isNotNull(adsLeadLists.replyText), lte(adsLeadLists.repliedAt, new Date(now.getTime() - REPLY_KEEP_DAYS * 86_400_000))))
     .returning({ id: adsLeadLists.id });
-  return { expired: expired.length, revoked, replies: replies.length };
+  // Al final: la purga de leads ya ha terminado si la de etapas falla (el planificador registra el error del paso).
+  const { purgeStageEvents } = await stageStore();
+  const st = await purgeStageEvents(tenantId, now);
+  const result: LeadPurgeResult = { expired: expired.length, revoked, replies: replies.length, stages: { linked, ...st } };
+  // ADS-17-SYNC: una sola pasada al día, después de purgar (no se enlazan eventos que se iban a borrar). Apagada salvo
+  // ADS_GHL_EVENTS_ENABLED=1; GoHighLevel solo se lee. Si falla, la purga ya hecha se devuelve igual.
+  try {
+    const { syncStageLinks } = await stageSync();
+    const sync = await syncStageLinks(tenantId, now, { mode: 'aplicar', ...opts.stageLinks });
+    // Apagada o sin clientes candidatos no deja rastro en el resultado (mismo resultado que antes de ADS-17-SYNC).
+    if (sync.state !== 'apagado' && sync.clients.candidates > 0) result.stageLinks = sync;
+  } catch (e) {
+    console.error('[ads/leads] fallo en la conciliación de etapas', e instanceof Error ? e.name : 'desconocido');
+    result.stageLinks = 'error';
+  }
+  return result;
 }
 
 // --- Lecturas para las pantallas --------------------------------------------------------------------------------------

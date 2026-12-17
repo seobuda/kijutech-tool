@@ -393,6 +393,29 @@ export type MetricSource = {
   search?: (tenantId: string, source: string, property: string, q: SearchQuery) => Promise<SearchRow[]>;
   /** Estado de una URL en el buscador (último rastreo, indexación). null si la fuente no lo ofrece. */
   inspectUrl?: (tenantId: string, source: string, property: string, url: string) => Promise<UrlInspection | null>;
+  /**
+   * Informe agregado acotado de Analytics (ADS-17, 17 dic 2026). Opcional: misma autenticación y mismo tenant que
+   * fetchDaily; solo lectura. La fuente solo acepta dimensiones y métricas de su lista autorizada (sin datos personales)
+   * y rechaza todo lo demás; no es una consulta libre. Sin esta función, quien la necesite dice «sin comprobar».
+   */
+  runReport?: (tenantId: string, source: 'ga4', property: string, request: MetricReportRequest) => Promise<MetricReportResponse>;
+};
+/** Petición de un informe agregado (subconjunto de GA4 Data API v1beta). Tipos neutros: el núcleo no sabe de quién la pide. */
+export type MetricReportRequest = {
+  dateRanges: { startDate: string; endDate: string }[];
+  dimensions: { name: string }[];
+  metrics: { name: string }[];
+  dimensionFilter?: Record<string, unknown>;
+  orderBys?: Record<string, unknown>[];
+  limit: number;
+  offset: number;
+  keepEmptyRows?: boolean;
+};
+/** Respuesta ya reducida por la fuente: filas, total y avisos de calidad (todo opcional porque llega de fuera). */
+export type MetricReportResponse = {
+  rows?: { dimensionValues?: { value?: string }[]; metricValues?: { value?: string }[] }[];
+  rowCount?: number;
+  metadata?: { dataLossFromOtherRow?: boolean; subjectToThresholding?: boolean; samplingMetadatas?: unknown[]; emptyReason?: string };
 };
 export type SearchDimension = 'date' | 'query' | 'page' | 'device' | 'country';
 export type SearchQuery = {

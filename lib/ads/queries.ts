@@ -101,7 +101,29 @@ export const CRITICAL_VARIANT_KEYS = ['campaign_daily', 'conversion_daily', 'cam
 export type CriticalKey = (typeof CRITICAL_VARIANT_KEYS)[number];
 export const CAMPAIGN_DATES_VARIANTS: CampaignDatesVariant[] = ['date', 'date_time'];
 
-export type AdsQuery = { key: QueryKey; gaql: string; params: Record<string, string | number> };
+/**
+ * ADS-17-TRANSQA (17 dic 2026): lecturas de la foto de la cuenta del motor de ejecución (lib/ads/transport/snapshot.ts).
+ * Son SOLO LECTURA (`searchStream` vía `runQuery`) y cuentan en el cupo como lecturas previas a una escritura. Van en
+ * una familia aparte de `QueryKey` a propósito: `QueryKey` es el conjunto que la sonda de compatibilidad (compat.ts,
+ * `Record<QueryKey, …>`) y el simulador recorren; estas lecturas no tienen respuesta simulada (con la conexión simulada
+ * no hay foto en vivo) y no entran en la sonda. `server.ts` comprueba en tipos que coinciden con `SnapshotQuery['key']`.
+ */
+export const EXEC_SNAPSHOT_QUERY_KEYS = [
+  'exec_snapshot_customer',
+  'exec_snapshot_campaigns',
+  'exec_snapshot_budgets',
+  'exec_snapshot_criteria',
+  'exec_snapshot_adGroups',
+  'exec_snapshot_conversionActions'
+] as const;
+export type ExecSnapshotQueryKey = (typeof EXEC_SNAPSHOT_QUERY_KEYS)[number];
+/** Toda clave que puede llevar una consulta GAQL de lectura: las de la sonda (`QueryKey`) y las de la foto del motor. */
+export type AdsQueryKey = QueryKey | ExecSnapshotQueryKey;
+
+const EXEC_SNAPSHOT_KEY_SET: ReadonlySet<string> = new Set(EXEC_SNAPSHOT_QUERY_KEYS);
+export const isExecSnapshotQueryKey = (key: unknown): key is ExecSnapshotQueryKey => typeof key === 'string' && EXEC_SNAPSHOT_KEY_SET.has(key);
+
+export type AdsQuery = { key: AdsQueryKey; gaql: string; params: Record<string, string | number> };
 /** Una fila de la API tal cual (objeto JSON anidado). */
 export type ApiRow = Record<string, unknown>;
 
@@ -120,6 +142,16 @@ export const planq = (key: PlanQueryKey, gaql: string, params: Record<string, st
 export const diagq = (key: DiagQueryKey, gaql: string, params: Record<string, string | number> = {}): AdsQuery => q(key, gaql, params);
 /** Constructor para las consultas del rendimiento por grupo, palabra y anuncio (rediseño E6), en detail-queries.ts. */
 export const detailq = (key: DetailQueryKey, gaql: string, params: Record<string, string | number> = {}): AdsQuery => q(key, gaql, params);
+/**
+ * Constructor para las lecturas de la foto del motor (ADS-17-TRANSQA), que viven en transport/snapshot.ts. Solo lectura:
+ * rechaza una clave que no esté registrada y un texto que no sea un SELECT (nunca una mutación disfrazada), sin parámetros.
+ */
+export const execq = (key: ExecSnapshotQueryKey, gaql: string): AdsQuery => {
+  if (!isExecSnapshotQueryKey(key)) throw new Error('Clave de consulta de la foto no registrada');
+  const text = typeof gaql === 'string' ? gaql.replace(/\s+/g, ' ').trim() : '';
+  if (!/^SELECT\s/i.test(text) || /;/.test(text)) throw new Error('La foto solo admite una consulta de lectura (SELECT)');
+  return { key, gaql: text, params: {} };
+};
 const assertYmd = (v: string) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new Error(`Fecha no válida para GAQL: ${v}`);
   return v;
