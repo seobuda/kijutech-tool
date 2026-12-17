@@ -67,10 +67,12 @@ async function main(){
       res.setHeader('Set-Cookie',clearPkceCookie(false));
       const result=await completeOAuth(tenant,user,code,verifier);
       if(!['ok','ok-cambio'].includes(result.code))return message('Google no completó la autorización. Revisa los permisos.');
-      const report=trialReport(await inspectPausedAccount(tenant,trial,trial,''));
+      const inspection=await inspectPausedAccount(tenant,trial,trial,'');
+      const report=trialReport(inspection);
       if(!report)return message('Acceso OAuth concedido. No se pudo verificar el aislamiento. Escrituras bloqueadas.');
       connected=true;
-      message(`Campañas pausadas verificadas · ${report.campaigns}. Las ${report.protected} operaciones están bloqueadas sobre originales. Solo ${report.candidates} se pueden considerar para ensayos en copias aisladas. Sin cambios.`,200);
+      const note=inspection?.plannedResources===3?'Borrador local sin enviar · presupuesto independiente de 1 €/día, campaña y grupo pausados, sin anuncios.':'Sin borrador compatible.';
+      message(`Campañas pausadas verificadas · ${report.campaigns}. Las ${report.protected} operaciones están bloqueadas sobre originales. Solo ${report.candidates} se pueden considerar para ensayos en copias aisladas. ${note} Sin cambios.`,200);
     }catch{message('No se pudo completar la comprobación. Escrituras bloqueadas.',502)}
     finally{busy=false}
   });

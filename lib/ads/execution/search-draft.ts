@@ -1,4 +1,5 @@
 // Borradores simulados de mutateOperations para Google Ads REST. Sin transporte, I/O ni credenciales.
+import { trialPreflight, type TrialScope } from '@/lib/ads/execution/trial';
 export type Match = 'EXACT' | 'PHRASE' | 'BROAD';
 export type SearchInput = {
   customerId: string; campaignId?: string; adGroupId?: string; criterionId?: string; keepCriterionId?: string;
@@ -41,6 +42,22 @@ function bidMicros(x: SearchInput, dir: -1 | 0 | 1): string {
 }
 
 export function searchDraft(op: number, x: SearchInput): Record<string, unknown>[] {
+  return buildSearch(op, x, false);
+}
+
+// Solo simulación. El grupo debe proceder de la relectura independiente de la copia.
+export function trialSearchDraft(op: number, x: SearchInput, scope: TrialScope, verifiedGroup: string, now: number): Op[] {
+  const reason = trialPreflight(op, scope, now);
+  if (reason) fail(reason);
+  if (![13, 14, 15, 19, 20, 21, 40, 41, 45].includes(op) || !isId(verifiedGroup) ||
+      x.customerId !== scope.customer || x.campaignId !== scope.targetId || x.adGroupId !== verifiedGroup)
+    fail('fuera de la copia verificada');
+  if ([13, 14, 15, 19, 21].includes(op) && (!Array.isArray(x.positives) || !Array.isArray(x.negatives)))
+    fail('falta el inventario de palabras clave');
+  return buildSearch(op, x, true);
+}
+
+function buildSearch(op: number, x: SearchInput, trial: boolean): Op[] {
   if (!Number.isInteger(op) || !SUPPORTED.has(op)) fail(`operación ${op} no soportada`);
   if (!x || typeof x.customerId !== 'string' || !/^\d{10}$/.test(x.customerId)) fail('customerId inválido');
   const c = `customers/${x.customerId}`;
@@ -50,8 +67,8 @@ export function searchDraft(op: number, x: SearchInput): Record<string, unknown>
   const pause = (k: unknown): Op => ({ adGroupCriterionOperation: { update: { resourceName: agCrit(k), status: 'PAUSED' }, updateMask: 'status' } });
   const own = (x.ownListIds ?? []).filter(isId);
   if (op >= 12 && op <= 16) {
-    const list = id(x.listId, 'listId');
-    if (!own.includes(list)) fail('la lista compartida no es propia del piloto');
+    const list = trial ? null : id(x.listId, 'listId');
+    if (list !== null && !own.includes(list)) fail('la lista compartida no es propia del piloto');
     const m: Match = op === 13 || op === 15 ? 'EXACT' : op === 16 ? (x.matchType as Match) : 'PHRASE';
     if (m !== 'EXACT' && m !== 'PHRASE') return fail('concordancia negativa no permitida');
     const terms = cleanTerms(x, 1, op === 16 ? 25 : op === 12 ? 10 : 1);
@@ -60,6 +77,9 @@ export function searchDraft(op: number, x: SearchInput): Record<string, unknown>
       if (existing.has(t)) fail(`negativa ya existente: ${t}`);
       if ((x.positives ?? []).some(p => blocks(t, m, p))) fail(`la negativa "${t}" bloquea una positiva activa`);
     }
+    if (trial) return terms.map(text => ({ campaignCriterionOperation: { create: {
+      campaign: camp(), negative: true, keyword: { text, matchType: m }
+    } } }));
     return terms.map(text => ({ sharedCriterionOperation: { create: { sharedSet: `${c}/sharedSets/${list}`, keyword: { text, matchType: m } } } }));
   }
   if (op === 17 || op === 18) {
@@ -74,7 +94,7 @@ export function searchDraft(op: number, x: SearchInput): Record<string, unknown>
       const [text] = cleanTerms(x, 1, 1), m = x.matchType;
       if (m !== 'EXACT' && m !== 'PHRASE') return fail('concordancia positiva no permitida');
       if ((x.negatives ?? []).some(n => blocks(norm(n), 'PHRASE', text))) fail('la positiva está bloqueada por una negativa');
-      const create: Op = { adGroupCriterionOperation: { create: { adGroup: ag(), status: 'ENABLED', keyword: { text, matchType: m } } } };
+      const create: Op = { adGroupCriterionOperation: { create: { adGroup: ag(), status: trial ? 'PAUSED' : 'ENABLED', keyword: { text, matchType: m } } } };
       if (op === 19) return [create];
       if (!isMatch(x.currentMatchType) || STRICT[m] <= STRICT[x.currentMatchType]) fail('la nueva concordancia no es más restrictiva');
       return [create, pause(x.criterionId)];

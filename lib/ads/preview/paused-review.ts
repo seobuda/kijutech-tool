@@ -1,4 +1,6 @@
 import 'server-only';
+import { randomBytes } from 'node:crypto';
+import { pausedPlan } from '@/lib/ads/execution/trial-plan';
 import { connectionFor } from '@/lib/ads/settings';
 import { runQuery } from '@/lib/ads/client';
 import { Q } from '@/lib/ads/queries';
@@ -9,7 +11,8 @@ import cases from '@/lib/ads/execution/cases.json';
 // Lectura técnica interna. Nunca recibe una lista de copias desde el navegador.
 // No se infiere que una campaña sea desechable por su nombre ni por estar pausada.
 export async function inspectPausedAccount(tenantId:string,customer:string,sourceCustomer:string,targetId:string){
-  const allowedCustomer=trialTarget({trial:process.env.ADS_TRIAL_CUSTOMER,analysis:process.env.ADS_ANALYSIS_CUSTOMER},customer);
+  const analysis=process.env.ADS_ANALYSIS_CUSTOMER;
+  const allowedCustomer=trialTarget({trial:process.env.ADS_TRIAL_CUSTOMER,analysis},customer);
   if(!tenantId||!allowedCustomer||sourceCustomer!==customer)return null;
   const {conn}=await connectionFor(tenantId);
   if(!conn||conn.tenantId!==tenantId||conn.mode==='sim')return null;
@@ -28,7 +31,10 @@ export async function inspectPausedAccount(tenantId:string,customer:string,sourc
   if(now<checkedAt||now-checkedAt>60000)return null;
   // Sin procedencia registrada por Brain, ninguna de las campañas existentes es una copia.
   const isolatedIds:string[]=[];
-  return {count:campaigns.length,checks:cases.map(({id})=>({id,reason:trialPreflight(id,{
+  // El coste del borrador solo está definido en EUR. No devolver identificadores al navegador.
+  const draft=analysis&&entity.currencyCode==='EUR'?pausedPlan({trial:allowedCustomer,analysis},
+    {customer,campaigns,checkedAt},'Brain-LAB-'+randomBytes(12).toString('hex'),now):null;
+  return {count:campaigns.length,plannedResources:draft?.mutateOperations.length??0,checks:cases.map(({id})=>({id,reason:trialPreflight(id,{
     allowedCustomer,customer,sourceCustomer,targetId,campaigns,isolatedIds,checkedAt
   },now)}))};
 }

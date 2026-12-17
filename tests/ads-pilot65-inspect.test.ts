@@ -26,8 +26,18 @@ describe('inspectTestAccount', () => {
     queue(customer(C,false,false),[{campaign:{id:'123',status:'PAUSED'}}]);
     const report=await inspectPausedAccount(T,C,C,'123');
     expect(report?.checks).toHaveLength(65);
+    expect(report?.plannedResources).toBe(0);
     expect(report?.checks.every(c=>!!c.reason)).toBe(true);
     expect(runQuery.mock.calls.map(c=>c[1])).toEqual([C,C]);
+  });
+  it('prepara tres recursos solo en euros, sin devolver identificadores ni pedir escrituras',async()=>{
+    vi.stubEnv('ADS_TRIAL_CUSTOMER',C);
+    const row={...customer(C,false,false)[0].customer,currencyCode:'EUR'};
+    queue([{customer:row}],[{campaign:{id:'787878',status:'PAUSED'}}]);
+    const report=await inspectPausedAccount(T,C,C,'');
+    expect(report?.plannedResources).toBe(3);
+    expect(JSON.stringify(report)).not.toContain('787878');
+    expect(runQuery).toHaveBeenCalledTimes(2);
   });
   it('bloquea toda la cuenta si hay otra campaña activa',async()=>{
     vi.stubEnv('ADS_TRIAL_CUSTOMER',C);
