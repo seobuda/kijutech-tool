@@ -302,6 +302,11 @@ def serve(job):
 
 
 def launch(job):
+    with canal.opus_slot("taller") as record:
+        return _launch(job, record)
+
+
+def _launch(job, record):
     exe = shutil.which('claude')
     require(exe, 'Claude Code no disponible')
     config = dict(mcpServers={'f0': dict(command=PY[0], args=[
@@ -312,7 +317,7 @@ def launch(job):
            '--mcp-config', json.dumps(config),
            '--allowedTools', 'mcp__f0__leer,mcp__f0__editar,mcp__f0__probar',
            '--permission-mode', 'dontAsk', '--disable-slash-commands', '--no-session-persistence',
-           '--max-turns', '12', '-p']
+           '--max-turns', '12', '--output-format', 'json', '-p']
     job.folder.parent.mkdir(parents=True, exist_ok=True)
     lock = job.folder.parent / 'activo'
     lock.touch(exist_ok=False)
@@ -330,9 +335,12 @@ def launch(job):
                 finally:
                     proxy.shutdown()
                     print('Conexiones a Anthropic', proxy.allowed, 'rechazadas', proxy.denied)
+                if canal.quota_error(r.stdout):
+                    canal.switch('codex')
+                    raise RuntimeError('Límite de Claude. Continúa con Codex.')
                 require(proxy.allowed and not proxy.denied and not r.returncode,
                         'Intercambio interrumpido. Revisar la rama local')
-                print('Respuesta de Claude (sin autoridad)\n' + canal.clean(r.stdout)[:1200])
+                print('Respuesta de Claude (sin autoridad)\n' + canal.clean(canal.opus_result(r.stdout, record))[:1200])
                 path = job.folder / 'resultado'
                 require(path.is_file() and json.loads(path.read_text())['ok'],
                         'Sin prueba superada. Revisar el borrador local')

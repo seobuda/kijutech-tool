@@ -1,5 +1,9 @@
 """F0. Consultas de texto con los clientes locales, sin cargar el repositorio."""
 import os
+import json
+from datetime import datetime, timezone
+from contextlib import contextmanager, nullcontext
+import uuid
 from pathlib import Path
 import select
 import re
@@ -65,7 +69,7 @@ def configure_proxy(proxy, env):
 
 
 # MODELOS-001. Codex coordina, encarga y verifica con un perfil ligero. Luna queda solo para
-# pruebas sintéticas de comunicación. El trabajo pesado nunca se ejecuta en Codex.
+# pruebas sintéticas de comunicación. Codex también implementa y corrige.
 CODEX_PROFILES = {
     'sintetico': ('gpt-6-luna', 'low'),
     'estratega': ('gpt-6-astra', 'low'),
@@ -87,7 +91,7 @@ MAX_PROMPT_CHARS = 32_000
 def codex_options(task):
     # La responsabilidad la fija el llamador local antes de leer el mensaje.
     if task in HEAVY_TASKS:
-        raise ValueError('Trabajo pesado reservado a Claude Code con Opus')
+        task = 'coordinacion'
     model, effort = CODEX_PROFILES[CODEX_RESPONSIBILITIES[task]]
     return ['-m', model, '-c', f'model_reasoning_effort="{effort}"',
             '-c', 'service_tier="default"']
@@ -108,7 +112,100 @@ def route(role, task):
     raise ValueError('Cliente desconocido')
 
 
+USAGE = Path.home() / '.kiju-brain' / 'opus'
+
+
+def mode():
+    try:
+        value = (USAGE / 'modo').read_text(encoding='ascii').strip()
+    except (OSError, UnicodeError):
+        return 'codex'
+    return 'claude' if value == 'claude' else 'codex'
+
+
+def switch(value):
+    if value not in ('codex', 'claude'):
+        raise ValueError('Modo desconocido')
+    USAGE.mkdir(parents=True, exist_ok=True)
+    tmp = USAGE / uuid.uuid4().hex
+    try:
+        tmp.write_text(value, encoding='ascii')
+        tmp.replace(USAGE / 'modo')
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def quota_error(raw):
+    try:
+        data = json.loads(raw)
+    except (ValueError, TypeError):
+        return False
+    if not isinstance(data, dict) or data.get('is_error') is not True:
+        return False
+    return (data.get('api_error_status') == 429 or data.get('error') == 'rate_limit' or
+            data.get('subtype') in ('rate_limit_error', 'usage_limit_reached') or
+            str(data.get('result', '')).lower().startswith(("you've hit your limit", "you’ve hit your limit",
+                                                            'weekly limit reached', 'session limit reached')))
+
+
+def take_case():
+    return os.environ.pop('BRAIN_OPUS_CASE', '')
+
+
+@contextmanager
+def opus_slot(purpose):
+    # Se exige un ID de incidencia explícito. Nunca lo deducimos de mensajes.
+    if mode() != 'claude':
+        raise RuntimeError('Claude desactivado. Codex tiene el relevo.')
+    key = take_case() or ({'sala': 'SALA-LOCAL', 'taller': 'TALLER-LOCAL'}.get(purpose, ''))
+    if not re.fullmatch(r'[A-Z][A-Z0-9-]{1,39}', key):
+        raise RuntimeError('Claude desactivado por defecto. Continúa con Codex. Falta un bloqueo identificado.')
+    USAGE.mkdir(parents=True, exist_ok=True)
+    lock = USAGE / 'activo'
+    try:
+        lock.mkdir()
+    except FileExistsError:
+        raise RuntimeError('Opus ocupado. Comprueba el proceso registrado antes de recuperar un cierre anómalo.')
+    record = dict(case=key, purpose=purpose, pid=os.getpid(), tokens=None)
+    def log(event):
+        with (USAGE / 'uso.jsonl').open('a', encoding='utf8') as f:
+            print(json.dumps(dict(record, event=event, at=datetime.now(timezone.utc).isoformat())), file=f)
+    try:
+        if mode() != 'claude':
+            raise RuntimeError('Codex tiene el relevo')
+        log('inicio')
+        try:
+            yield record
+        except BaseException:
+            log('interrumpido')
+            raise
+        else:
+            log('fin')
+    finally:
+        lock.rmdir()
+
+
+def opus_result(raw, record):
+    data = json.loads(raw)
+    if not isinstance(data, dict):
+        raise RuntimeError('Formato de respuesta inesperado')
+    usage = data.get('usage')
+    if isinstance(usage, dict):
+        record['tokens'] = {k: usage[k] for k in ('input_tokens', 'output_tokens',
+                            'cache_creation_input_tokens', 'cache_read_input_tokens')
+                            if type(usage.get(k)) is int and usage[k] >= 0} or None
+    if data.get('is_error') or not isinstance(data.get('result'), str):
+        raise RuntimeError('Sin respuesta válida de Claude')
+    return data['result']
+
+
 def ask(role, prompt, *, task='consulta'):
+    route(role, task)
+    with opus_slot(task) if role == 'claude' else nullcontext() as record:
+        return _ask(role, prompt, task=task, record=record)
+
+
+def _ask(role, prompt, *, task, record):
     if role not in ('claude', 'codex'):
         raise ValueError('Cliente desconocido')
     if not prompt.strip() or len(prompt) > MAX_PROMPT_CHARS:
@@ -121,9 +218,17 @@ def ask(role, prompt, *, task='consulta'):
     with tempfile.TemporaryDirectory() as work, Proxy(('127.0.0.1', 0), Tunnel) as proxy:
         output = Path(work) / 'respuesta.txt'
         if role == 'claude':
+            folder = USAGE / ('caso-' + record['case'])
+            folder.mkdir(exist_ok=True)
+            work = str(folder)
+            marker = folder / 'session'
+            if marker.exists():
+                session = ['--resume', str(uuid.UUID(marker.read_text()))]
+            else:
+                session = ['--session-id', str(uuid.uuid4())]
             configure_proxy(proxy, env)
             cmd = [exe, *options, '--safe-mode', '--tools', '', '--strict-mcp-config',
-                   '--no-session-persistence', '--disable-slash-commands', '-p']
+                   *session, '--output-format', 'json', '--disable-slash-commands', '-p']
         else:
             cmd = [exe, *options, '-a', 'never', 'exec', '--ignore-user-config', '--ephemeral',
                    '--skip-git-repo-check', '--sandbox', 'read-only', '--disable', 'shell_tool',
@@ -135,11 +240,19 @@ def ask(role, prompt, *, task='consulta'):
             if role == 'claude':
                 proxy.shutdown()
                 print(f'Proxy de Claude · conexiones a Anthropic {proxy.allowed} · rechazos o errores {proxy.denied}')
+        if role == 'claude' and quota_error(result.stdout):
+            switch('codex')
+            raise RuntimeError('Límite de Claude. Continúa con Codex sin reintentar.')
         if result.returncode:
             raise RuntimeError(f'{role} terminó con código {result.returncode}. Comprueba acceso y sesión.')
         if role == 'claude' and (not proxy.allowed or proxy.denied):
             raise RuntimeError('No se pudo verificar el recorrido del proxy. Intercambio detenido.')
-        answer = clean(result.stdout if role == 'claude' else output.read_text(encoding='utf8'))
-        if not answer or len(answer) > 4000:
+        if role == 'claude':
+            answer = clean(opus_result(result.stdout, record))
+            if session[0] == '--session-id':
+                marker.write_text(session[1])
+        else:
+            answer = clean(output.read_text(encoding='utf8'))
+        if not answer or len(answer) > (32000 if role == 'claude' and task in HEAVY_TASKS else 4000):
             raise RuntimeError('Respuesta vacía o demasiado larga. Intercambio detenido.')
         return answer

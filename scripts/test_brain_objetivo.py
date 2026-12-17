@@ -34,6 +34,7 @@ REPLY = "Entrega simulada de Claude Code: criterios cubiertos con prueba de regr
 
 class Objetivo(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.object(obj.canal, "mode", return_value="codex"))
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
@@ -124,7 +125,10 @@ class Objetivo(unittest.TestCase):
         self.prepare()
         out = self.nxt(self.run_cli("estado", "OBJ-1"))
         self.assertIn("lanzar OBJ-1 --intento 1", out)
-        self.assertIn("--model opus una sola vez", out)
+        with patch.object(obj.canal, "mode", return_value="claude"):
+            self.assertIn("brain_apoyo.py", self.nxt(self.run_cli("estado", "OBJ-1")))
+        self.assertIn("implementa con Codex", out)
+        self.assertNotIn("--model opus", out)
         self.assertIn("leer OBJ-1 --intento 1", out)
         self.assertIn("no hay actividad", out)
         out = self.nxt(self.run_cli("lanzar", "OBJ-1", "--intento", "1"))

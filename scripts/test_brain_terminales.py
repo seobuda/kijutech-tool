@@ -298,25 +298,65 @@ class Canal(unittest.TestCase):
         self.assertEqual(luna, ['prueba'])
         self.assertEqual({e for _, e in brain_canal.CODEX_PROFILES.values()}, {'low'})
 
-    def test_heavy_work_never_runs_in_codex(self):
-        from brain_canal import ask, codex_options, HEAVY_TASKS
-        self.assertEqual(HEAVY_TASKS, {'desarrollo', 'investigacion', 'depuracion', 'correccion'})
-        with patch('brain_canal.shutil.which', return_value='codex'), \
-                patch('brain_canal.subprocess.run') as run:
-            for task in HEAVY_TASKS:
-                with self.assertRaisesRegex(ValueError, 'Opus'):
-                    codex_options(task)
-                with self.assertRaisesRegex(ValueError, 'Opus'):
-                    ask('codex', 'prueba ficticia', task=task)
+    def test_codex_default(self):
+        import brain_canal as c
+        for task in ('desarrollo', 'investigacion', 'depuracion', 'correccion'):
+            self.assertEqual(c.codex_options(task), c.codex_options('coordinacion'))
+        with patch.object(c, 'mode', return_value='codex'), patch.object(c.subprocess, 'run') as run:
+            with self.assertRaisesRegex(RuntimeError, 'desactivado'):
+                c.ask('claude', 'prueba')
+            with self.assertRaisesRegex(RuntimeError, 'desactivado'):
+                brain_nativo.launch(False)
             run.assert_not_called()
 
+    def test_opus_lock_usage_and_resume(self):
+        import brain_canal as c
+        with tempfile.TemporaryDirectory() as folder, patch.object(c, 'USAGE', Path(folder)), \
+                patch.object(c, 'take_case', return_value='TEST-1'), \
+                patch.object(c.shutil, 'which', return_value='claude'), \
+                patch.object(c, 'configure_proxy'), patch.object(c, 'Proxy') as proxy, \
+                patch.object(c.subprocess, 'run') as run:
+            self.assertEqual(c.mode(), 'codex')
+            with self.assertRaises(RuntimeError):
+                c.ask('claude', 'prueba')
+            run.assert_not_called()
+            c.switch('claude')
+            with c.opus_slot('consulta'):
+                with self.assertRaisesRegex(RuntimeError, 'ocupado'):
+                    c.ask('claude', 'prueba')
+                run.assert_not_called()
+            server = proxy.return_value.__enter__.return_value
+            server.allowed, server.denied = 1, 0
+            run.return_value.returncode = 0
+            run.return_value.stdout = json.dumps(dict(result='privado', usage=dict(input_tokens=42, text='secreto')))
+            for flag in ('--session-id', '--resume'):
+                self.assertEqual(c.ask('claude', 'reservado'), 'privado')
+                cmd = run.call_args.args[0]
+                self.assertIn(flag, cmd)
+                if flag == '--session-id':
+                    first = cmd[cmd.index(flag) + 1]
+                self.assertEqual(first, cmd[cmd.index(flag) + 1])
+            raw = (Path(folder) / 'uso.jsonl').read_text()
+            self.assertNotRegex(raw, 'secreto|privado|reservado')
+            self.assertEqual(json.loads(raw.splitlines()[-1])['tokens'], {'input_tokens': 42})
+
+            run.return_value.stdout = json.dumps(dict(is_error=True, api_error_status=429))
+            with self.assertRaisesRegex(RuntimeError, 'Límite'):
+                c.ask('claude', 'prueba')
+            self.assertEqual(c.mode(), 'codex')
+            with self.assertRaises(RuntimeError):
+                c.ask('claude', 'prueba')
+            self.assertEqual(run.call_count, 3)
+
     def test_claude_always_opus_explicit(self):
+        import brain_canal
         from brain_canal import ask, claude_options, HEAVY_TASKS
         for task in HEAVY_TASKS | {'prueba', 'consulta'}:
             self.assertEqual(claude_options(task), ['--model', 'opus'])
         # El proxy local se abre en 127.0.0.1. El lanzamiento simulado no conecta con nadie.
-        with patch('brain_canal.shutil.which', return_value='claude'), \
+        with tempfile.TemporaryDirectory() as folder, patch('brain_canal.USAGE', Path(folder)), patch('brain_canal.take_case', return_value='TEST-1'), patch('brain_canal.shutil.which', return_value='claude'), \
                 patch('brain_canal.subprocess.run') as run, patch('builtins.print'):
+            brain_canal.switch('claude')
             run.return_value.returncode = 1
             with self.assertRaisesRegex(RuntimeError, 'código 1'):
                 ask('claude', 'prueba ficticia', task='depuracion')

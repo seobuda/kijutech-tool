@@ -19,6 +19,7 @@ import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import brain
+import brain_canal as canal
 
 STATES = ("activo", "pausado", "bloqueado", "cancelado", "completado")
 ACCIONES = ("abrir", "aceptar", "corregir", "bloquear", "pausar", "cancelar", "reanudar", "lanzar", "fallo")
@@ -264,14 +265,16 @@ def next_action(obj):
                     ENC, modo, key, i, brain.sha("HEAD"),
                     ", motivo de la corrección" if modo == "correccion" else "", obj["rama"], key) + sigue)
     if respuesta is None and obj["fases"][n]["lanzado"] != i:
+        accion = ("agrupa el trabajo para Opus con el mismo ID mediante brain_apoyo.py"
+                  if canal.mode() == "claude" else "implementa con Codex en esta sesión")
         return (head + "2) Pedido %s preparado sobre %s. Comprueba antes que no hay actividad: ninguna sesión "
-                "de Claude abierta en la rama %s, sin commits nuevos sobre esa base y árbol limpio. Si la hay, "
+                "de otro ejecutor abierta en la rama %s, sin commits nuevos sobre esa base y árbol limpio. Si la hay, "
                 "espera y no relances. Si no, reserva el lanzamiento con %s lanzar %s --intento %d y, solo si "
-                "queda registrado, ejecuta Claude Code con --model opus una sola vez entregándole como dato el "
+                f"queda registrado, {accion}. Usa como dato el "
                 "pedido de %s leer %s --intento %d." % (
                     prefix, pedido["base"][:10], obj["rama"], OBJ, key, i, ENC, key, i) + sigue)
     if respuesta is None:
-        return (head + "3) %s ya lanzado. No relances ni repitas el trabajo. Si Claude confirmó la entrega con "
+        return (head + "3) %s ya lanzado. No relances ni repitas el trabajo. Si Codex completó el trabajo con "
                 "commit en la rama, regístrala con su resumen real: %s respuesta %s --intento %d --sha "
                 "<SHA completo entregado> --texto \"<resumen de la entrega>\". Si terminó sin entrega, no "
                 "inventes respuesta: %s fallo %s --intento %d --motivo \"…\" (no consume el intento)." % (
@@ -354,7 +357,7 @@ def cmd_lanzar(opt):
     if fase["lanzado"] == obj["intento"]:
         raise ValueError("%s ya se lanzó. No se repite: registra la respuesta real o el fallo" % prefix)
     fase["lanzado"] = obj["intento"]
-    log(obj, "lanzar", prefix + " · Claude Code --model opus")
+    log(obj, "lanzar", prefix + " · " + canal.mode())
     save(obj, obj["rev"])
     report(obj, "LANZAMIENTO RESERVADO")
 
@@ -486,7 +489,7 @@ def main(argv=None):
     p = subs.add_parser("estado", help="Solo lectura. Sin ID lista los objetivos")
     p.add_argument("id", nargs="?")
     p.add_argument("--historial", action="store_true")
-    p = subs.add_parser("lanzar", help="Reserva el único lanzamiento de Opus del intento vigente")
+    p = subs.add_parser("lanzar", help="Reserva el trabajo local de Codex del intento vigente")
     p.add_argument("id")
     p.add_argument("--intento", type=int, required=True)
     p = subs.add_parser("fallo", help="Lanzamiento terminado sin entrega. No consume el intento")
