@@ -9,7 +9,12 @@ const links:Record<string,number[]> = {
   redes_prioridad_baja:[27,28], palabras_desde_organico:[19], ampliar_zona:[10]
 };
 
-export function relatedActions(key:unknown){
+export function relatedActions(key:unknown,entity=''){
+  if(key==='ajuste_dispositivo'){
+    const [campaign,device]=entity.split(':');
+    if(!/^\d+$/.test(campaign)) return [];
+    return cases.filter(c=>c.id===(device==='MOBILE'?24:device==='TABLET'?26:0)).map(({id,title,check,guard})=>({id,title,check,guard}));
+  }
   if(typeof key!=='string'||!Object.hasOwn(links,key)) return [];
   return cases.filter(c=>links[key].includes(c.id)).map(({id,title,check,guard})=>({id,title,check,guard}));
 }

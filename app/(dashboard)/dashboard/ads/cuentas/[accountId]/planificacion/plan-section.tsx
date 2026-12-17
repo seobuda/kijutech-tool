@@ -181,6 +181,7 @@ export function ItemDetail({ i, canEdit, className }: { i: PlanItemView; canEdit
               ))}
             </div>
           )}
+          {canEdit && i.measurementIssue && <p className="text-sm font-medium text-destructive">Medición en revisión. No apliques cambios.</p>}
           {i.todo.length > 0 && (
             <div className="rounded-lg bg-muted/50 px-3 py-2">
               <p className="text-xs font-medium">Qué hacer (a mano en Google Ads o con quien toque)</p>
@@ -196,6 +197,7 @@ export function ItemDetail({ i, canEdit, className }: { i: PlanItemView; canEdit
               <summary className="cursor-pointer font-medium">Qué comprobar en Google Ads</summary>
               {i.operations.map(op => <div key={op.id} className="mt-2 space-y-1">
                 <p className="font-medium">{op.title}</p>
+                {op.context&&<p className="text-muted-foreground">{op.context}</p>}
                 <p>{op.guard}</p>
                 <p className="text-muted-foreground">{op.check}</p>
               </div>)}

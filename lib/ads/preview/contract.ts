@@ -111,6 +111,7 @@ export type RehearsalProposal = {
 
 /** Lo que recibe la pantalla al pintarse. Serializable tal cual. */
 export type RehearsalBundle = {
+  checks?: import('@/lib/ads/plan-views').PlanView['checks'];
   source: RehearsalSource;
   /** La cuenta es simulada (no es un cliente real), aunque la fuente sea «real». */
   simulatedAccount: boolean;

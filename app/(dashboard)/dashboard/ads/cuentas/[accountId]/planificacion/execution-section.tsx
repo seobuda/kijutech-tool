@@ -1,6 +1,7 @@
 // Google Ads · Planificación · ensayo de cambios (ADS-17-EXECUI, 17 dic 2026). Bloque plegado de servidor: lee la foto
 // guardada de ESA cuenta de la organización (sin llamar a Google) y el ejemplo ficticio, y pasa al cliente solo el paquete
 // público (referencias opacas, sin ids ni customerId). Si la lectura falla, la página sigue y queda el ejemplo.
+import type { PlanView } from '@/lib/ads/plan-views';
 import { Fold } from '@/app/(dashboard)/dashboard/ads/fold';
 import { buildRehearsal } from '@/lib/ads/preview/build';
 import { exampleAccount } from '@/lib/ads/preview/example';
@@ -25,7 +26,7 @@ export function ExecutionFold({ accountId, real, example }: { accountId: string;
   );
 }
 
-export async function ExecutionSection({ tenantId, accountId }: { tenantId: string; accountId: string }) {
+export async function ExecutionSection({ tenantId, accountId, checks }: { tenantId: string; accountId: string; checks?:PlanView['checks'] }) {
   const example = buildRehearsal(exampleAccount()).bundle;
   let real: RehearsalBundle;
   try {
@@ -37,7 +38,7 @@ export async function ExecutionSection({ tenantId, accountId }: { tenantId: stri
   }
   const saved = real.simulatedAccount ? await exerciseProgress(accountId).catch(()=>null) : null;
   return <>
-    <ExecutionFold accountId={accountId} real={real} example={example} />
+    <ExecutionFold accountId={accountId} real={{...real,checks:real.simulatedAccount?null:checks}} example={example} />
     <Fold id="practica" block title="Practicar optimizaciones" summary="65 casos ficticios · sin conexión con Google Ads">
       <Pilot65 key={accountId} rows={trainingCases()} saved={saved} save={saved ? exerciseStep.bind(null,accountId) : undefined} />
     </Fold>

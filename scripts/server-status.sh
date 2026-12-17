@@ -4,6 +4,7 @@
 #
 #   bash scripts/server-status.sh          resumen: versión, contenedores, web, Telegram, copias, cron, disco, errores
 #   bash scripts/server-status.sh --logs   además, las últimas 60 líneas del log de la app
+#   bash scripts/server-status.sh --ads-cobertura  solo recuentos de cuentas y cobertura de Ads
 #   bash scripts/server-status.sh --tablas además, la lista de tablas de la base (solo lectura)
 #   bash scripts/server-status.sh --errores [palabra]  además, los últimos 25 fallos del registro de errores (cuenta real),
 #                                                    con su mensaje; con palabra (letras, números, guion bajo), solo las zonas que la contienen
@@ -15,6 +16,8 @@ LOGS=0
 ERRS=0
 [[ "${1:-}" == "--logs" ]] && LOGS=1
 # 3 dic 2026: lista de tablas de la base (solo lectura), para comparar con las que crean las migraciones.
+ADS=0
+[[ "${1:-}" == "--ads-cobertura" ]] && ADS=1
 TABLAS=0
 [[ "${1:-}" == "--tablas" ]] && TABLAS=1
 FILTER=""
@@ -24,9 +27,23 @@ if [[ "${1:-}" == "--errores" ]]; then
   [[ -z "$FILTER" || "$FILTER" =~ ^[A-Za-z0-9_]+$ ]] || { echo "✗ Filtro no válido: solo letras, números y guion bajo" >&2; exit 2; }
 fi
 
-ssh -i "$KEY" -o BatchMode=yes "$HOST" "LOGS=$LOGS ERRS=$ERRS FILTER=$FILTER TABLAS=$TABLAS bash -s" <<'REMOTE'
+ssh -i "$KEY" -o BatchMode=yes "$HOST" "LOGS=$LOGS ERRS=$ERRS FILTER=$FILTER TABLAS=$TABLAS ADS=$ADS bash -s" <<'REMOTE'
 cd /opt/kijutech
 q() { docker exec kijutech_db psql -U kijutech -d kijutech_db -tAc "$1" 2>/dev/null; }
+if [ "$ADS" = 1 ]; then
+  docker exec -i kijutech_db psql -X -v ON_ERROR_STOP=1 -U kijutech -d kijutech_db <<'SQL'
+BEGIN READ ONLY;
+SET LOCAL statement_timeout = '8s';
+SELECT is_test AS prueba, count(*) AS cuentas, count(*) FILTER (WHERE tracked) AS seguidas,
+       count(*) FILTER (WHERE client_id IS NOT NULL) AS vinculadas
+FROM ads_accounts WHERE NOT simulated AND platform='google' GROUP BY is_test;
+SELECT count(DISTINCT h.account_id) AS con_horas, count(*) AS filas, max(h.day) AS ultima_fecha
+FROM ads_hourly_campaign h JOIN ads_accounts a ON a.id=h.account_id AND a.tenant_id=h.tenant_id
+WHERE NOT a.simulated AND NOT a.is_test AND a.tracked AND h.day >= current_date-100;
+ROLLBACK;
+SQL
+  exit $?
+fi
 echo "== Versión"
 echo "  desplegada: $(cat DEPLOYED 2>/dev/null || echo '¿?')   anterior: $(cat DEPLOYED.previous 2>/dev/null || echo '—')"
 if docker image inspect kijutech-app:previous >/dev/null 2>&1; then

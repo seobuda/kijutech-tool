@@ -1,4 +1,7 @@
 import 'server-only';
+import { accountObservations,coverage } from '@/lib/ads/preview/observations';
+import { nightContext } from '@/lib/ads/execution/night-context';
+import { money as formatAmount } from '@/lib/ads/format';
 import { relatedActions } from '@/lib/ads/execution/guidance';
 
 // Módulo Google Ads · datos de las pantallas de planificación y aprendizaje (paso 10 y paso final). Funciones internas (no
@@ -29,7 +32,8 @@ export type PlanItemView = {
   title: string;
   lines: string[];
   todo: string[];
-  operations?: ReturnType<typeof relatedActions>;
+  measurementIssue?: boolean;
+  operations?: (ReturnType<typeof relatedActions>[number] & {context?:string})[];
   exposure: number | null;
   currency: string | null;
   prediction: PlanPrediction | null;
@@ -47,6 +51,7 @@ export type PlanItemView = {
 };
 
 export type PlanView = {
+  checks?: {options: ReturnType<typeof coverage>; measurementIssue:boolean} | null;
   account: { id: string; name: string; simulated: boolean; currency: string | null };
   review: { id: string; createdAt: string; createdBy: string | null; readAt: string | null; readBy: string | null; periodFrom: string; periodTo: string } | null;
   summary: PlanSummary | null;
@@ -64,7 +69,7 @@ export type PlanView = {
 
 const str = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
 
-export async function planView(tenantId: string, accountId: string): Promise<PlanView | null> {
+export async function planView(tenantId: string, accountId: string, includeEvidence=false): Promise<PlanView | null> {
   if (!/^[0-9a-f-]{36}$/i.test(accountId)) return null;
   const acc = await getAccount(tenantId, accountId);
   if (!acc) return null;
@@ -73,9 +78,19 @@ export async function planView(tenantId: string, accountId: string): Promise<Pla
   const rows = review ? await ps.listItems(tenantId, review.id) : [];
   const ids = [...new Set([...rows.map((r) => r.respondedBy), review?.createdBy, review?.readBy].filter((x): x is number => typeof x === 'number'))];
   const names = new Map(ids.length ? (await db.select({ id: users.id, name: users.name, email: users.email }).from(users).where(inArray(users.id, ids))).map((u) => [u.id, u.name || u.email]) : []);
+  const planData = await ps.planDataRows(tenantId, accountId);
+  const segments=planData.find(d=>d.kind==='segmentos'&&d.ok&&d.syncedAt.getTime()<=Date.now()&&
+    d.syncedAt.getTime()>=Date.now()-7*86400000&&d.dataFrom&&d.dataTo);
+  const source = includeEvidence && !acc.simulated
+    ? await accountObservations(tenantId,accountId).catch(()=>null) : null;
+  const observed=source?coverage(source.rows):[];
   const items: PlanItemView[] = rows.map((r) => {
     const ev = (r.evidence ?? {}) as Record<string, unknown>;
     const data = (ev.data ?? {}) as Record<string, unknown>;
+    const ids=str(ev.campaignNativeIds);
+    const night=source&&ev.actionKey==='programacion_horaria'&&ids.length===1&&segments
+      ? nightContext(segments.data,ids[0]) : null;
+    const nightDetail=night&&segments?`Campaña · ${segments.dataFrom} a ${segments.dataTo} · 00–07 h · ${night.clicks} clics · ${formatAmount(night.cost,acc.currency)} · ${night.conversions>0?'Hay conversiones. Revisa la propuesta.':'Contrasta los formularios antes de excluir.'}`:null;
     return {
       id: r.id,
       capability: r.capability,
@@ -87,7 +102,11 @@ export async function planView(tenantId: string, accountId: string): Promise<Pla
       title: r.title,
       lines: str(ev.lines),
       todo: str(ev.todo),
-      operations: r.status === 'mal' && r.kind === 'propuesta' ? relatedActions(ev.actionKey) : [],
+      measurementIssue: source?.measurementIssue && r.kind==='propuesta',
+      operations: r.status === 'mal' && r.kind === 'propuesta' && !r.response && !r.appliedAt ? relatedActions(ev.actionKey,r.entityKey).map(op=>({
+        ...op,context:!includeEvidence||acc.simulated?undefined:!source?'Datos de la cuenta no disponibles.':
+          nightDetail || observed.find(x=>x.id===op.id)?.observations.map(o=>'Cuenta · '+o.detail).join(' · ') || 'Sin datos recientes para contrastar la propuesta.'
+      })) : [],
       exposure: r.exposure === null ? null : Number(r.exposure),
       currency: r.currency,
       prediction: (r.prediction as PlanPrediction | null) ?? null,
@@ -105,7 +124,6 @@ export async function planView(tenantId: string, accountId: string): Promise<Pla
     };
   });
   const pa = await ps.getPlanAccount(tenantId, accountId);
-  const planData = await ps.planDataRows(tenantId, accountId);
   const ads = (planData.find((d) => d.kind === 'anuncios' && d.ok)?.data ?? []) as AdRow[];
   const summary = (review?.summary ?? null) as PlanSummary | null;
   const leads = summary?.leadsMonth ?? 0;
@@ -113,6 +131,7 @@ export async function planView(tenantId: string, accountId: string): Promise<Pla
   const experiments = await ps.listExperiments(tenantId, accountId);
   const camps = await ps.campaignsOf(tenantId, accountId);
   return {
+    checks:source?{options:observed,measurementIssue:source.measurementIssue}:null,
     account: { id: acc.id, name: acc.name ?? acc.customerId, simulated: acc.simulated, currency: acc.currency },
     review: review ? { id: review.id, createdAt: review.createdAt.toISOString(), createdBy: review.createdBy ? (names.get(review.createdBy) ?? null) : null, readAt: review.readAt?.toISOString() ?? null, readBy: review.readBy ? (names.get(review.readBy) ?? null) : null, periodFrom: review.periodFrom, periodTo: review.periodTo } : null,
     summary,

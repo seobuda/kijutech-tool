@@ -104,6 +104,9 @@ export function ExecutionRehearsal({ accountId, real, example }: { accountId: st
   const [source, setSource] = useState<RehearsalSource>(real.unavailable ? 'ejemplo' : 'real');
   const bundle = source === 'real' ? real : example;
   const firstTechnique = (b: RehearsalBundle, proposalRef: string) => b.proposals.find((p) => p.ref === proposalRef)?.techniques[0] ?? b.techniques[0] ?? 'T15';
+  const [operation,setOperation]=useState('');
+  const context=source==='real' && !real.simulatedAccount ? real.checks : null;
+  const check=context?.options.find(o=>String(o.id)===operation);
   const [proposalRef, setProposalRef] = useState('');
   const [technique, setTechnique] = useState<RehearsalTechnique>(firstTechnique(bundle, ''));
   const [campaignRef, setCampaignRef] = useState(bundle.campaigns[0]?.ref ?? '');
@@ -132,7 +135,7 @@ export function ExecutionRehearsal({ accountId, real, example }: { accountId: st
     const wanted = next.technique ?? (reset ? undefined : technique);
     const t = wanted && allowed.includes(wanted) ? wanted : firstTechnique(b, pRef);
     const cRef = next.campaignRef ?? (reset ? (p?.campaignRefs[0] ?? b.campaigns[0]?.ref ?? '') : campaignRef);
-    if (next.source) setSource(next.source);
+    if (next.source) { setSource(next.source); setOperation(''); }
     setProposalRef(pRef);
     setTechnique(t);
     setCampaignRef(cRef);
@@ -166,6 +169,28 @@ export function ExecutionRehearsal({ accountId, real, example }: { accountId: st
         </span>
       </div>
 
+      {source==='real'&&!real.simulatedAccount&&(
+        <details className="space-y-2 text-sm">
+          <summary className="cursor-pointer font-medium">Consultar datos por operación</summary>
+          {context ? <>
+            <label className="block">Operación
+              <select className="mt-1 block w-full min-w-0 max-w-full rounded-md border bg-background p-2" value={operation} onChange={e=>setOperation(e.target.value)}>
+                <option value="">Elige una operación</option>
+                {context.options.map(o=><option key={o.id} value={o.id}>{o.id} · {o.title}</option>)}
+              </select>
+            </label>
+            {check&&<div aria-live="polite" className="space-y-1">
+              {context.measurementIssue&&<p className="font-medium text-destructive">Medición en revisión. No apliques cambios.</p>}
+              <p>{check.observations.length?'Datos disponibles · '+check.observations.map(o=>o.detail).join(' · '):'Sin datos recientes para esta operación.'}</p>
+              <details key={check.id}>
+                <summary className="cursor-pointer">Guía general de comprobación</summary>
+                <p>{check.guard}</p>
+                <p className="text-muted-foreground">{check.check}</p>
+              </details>
+            </div>}
+          </>:<p>Datos de la cuenta no disponibles.</p>}
+        </details>
+      )}
       {unavailable ? (
         <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">{unavailable} Prueba con el ejemplo ficticio.</p>
       ) : (

@@ -2,7 +2,9 @@ import {randomUUID} from 'node:crypto';
 import {and,eq,inArray} from 'drizzle-orm';
 import {describe,it,expect,afterAll,beforeAll} from 'vitest';
 import {db} from '@/lib/db/drizzle';
-import {adsAccounts,clients,adsPilotExercises} from '@/lib/db/schema';
+import {accountObservations,coverage,sources} from '@/lib/ads/preview/observations';
+import {aggregateHours} from '@/lib/ads/execution/hours-observed';
+import {adsAccounts,clients,adsPilotExercises,adsCampaigns,adsHourlyCampaign,adsPlanData} from '@/lib/db/schema';
 import {exerciseProgress,exerciseStep} from '@/lib/ads/preview/exercise-actions';
 import {createFixtures,cleanupFixtures,loginAs,type Fixtures} from './fixtures';
 
@@ -17,7 +19,7 @@ describe.skipIf(process.env.ADS17_ISOLATED_DB!=='1')('Registro de prácticas PPC
     const [row]=await db.insert(clients).values({tenantId,name:'Ejemplo PPC'}).returning();
     client=row.id;
     await db.insert(adsAccounts).values([account,other].map((id,i)=>({
-      id,tenantId,clientId:client,simulated:i===0,customerId:String(8900040000+i)
+      id,tenantId,clientId:client,timeZone:'Europe/Madrid',simulated:i===0,customerId:String(8900040000+i)
     })));
   });
   afterAll(async()=>{
@@ -26,6 +28,26 @@ describe.skipIf(process.env.ADS17_ISOLATED_DB!=='1')('Registro de prácticas PPC
     await db.delete(adsAccounts).where(inArray(adsAccounts.id,[account,other]));
     if(client) await db.delete(clients).where(eq(clients.id,client));
     await cleanupFixtures();
+  });
+  it('separa la cobertura de una cuenta de los datos de entrenamiento',async()=>{
+    const tenantId=fx.kijutechTenantId, accountId=other, now=new Date('2026-03-04T10:00:00Z');
+    expect(await accountObservations(tenantId,account,now)).toBeNull();
+    expect(await accountObservations(randomUUID(),accountId,now)).toBeNull();
+    const [camp]=await db.insert(adsCampaigns).values({tenantId,accountId,nativeId:'123',status:'ENABLED'}).returning();
+    const hour={tenantId,accountId,campaignId:camp.id,day:'2026-03-02',hour:6,impressions:12,clicks:2,cost:'1.01',conversions:'0'};
+    await db.insert(adsHourlyCampaign).values([hour,{...hour,hour:7},{...hour,day:'2026-03-04'}]);
+    await db.insert(adsPlanData).values([{accountId,tenantId,kind:'segmentos',ok:true,syncedAt:now,data:[{a:1}]},
+      {accountId,tenantId,kind:'palabras',ok:true,syncedAt:new Date('2026-01-01'),data:[{a:1}]}]);
+    const read=await accountObservations(tenantId,accountId,now);
+    expect(read?.rows.map(r=>r.source)).toEqual(['hours','segments']);
+    expect(read?.rows[0].detail).toContain('1/90 días observados · 2 clics');
+    expect(JSON.stringify(read)).not.toContain(accountId);
+    expect(coverage(read!.rows).find(c=>c.id===65)?.observations).toEqual([]);
+    expect(new Set(Object.values(sources).flat()).size).toBe(65);
+    const total=aggregateHours([hour,{...hour,hour:7}],hour.day,hour.day);
+    expect(total.week[0].spend).toBe(2.02);
+    expect(()=>aggregateHours([hour,hour],hour.day,hour.day)).toThrow();
+    expect(()=>aggregateHours([{...hour,conversions:null}],hour.day,hour.day)).toThrow();
   });
   it('rechaza acceso ajeno, lector, cuenta no simulada y función de dirección',async()=>{
     for(const user of [null,fx.users.lector,fx.users.otraCuenta]){

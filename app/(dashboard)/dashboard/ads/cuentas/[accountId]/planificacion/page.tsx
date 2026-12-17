@@ -19,7 +19,8 @@ export default async function AdsPlanPage({ params, searchParams }: { params: Pr
   const user = await requirePagePermission('view');
   const { accountId } = await params;
   const vista = parseVista(PLAN_VISTAS, (await searchParams)?.vista);
-  const [v, canEdit] = await Promise.all([planView(user.tenantId, accountId), checkPermission('edit').then((r) => r.ok)]);
+  const canEdit = (await checkPermission('edit')).ok;
+  const v = await planView(user.tenantId, accountId, canEdit && (vista === 'margen' || vista === 'dinero'));
   if (!v) notFound();
   const counts = planVistaCounts(v);
   const dataFailed = v.data.some((d) => !d.ok);
@@ -40,7 +41,7 @@ export default async function AdsPlanPage({ params, searchParams }: { params: Pr
       <PlanBar key={vista} v={v} canEdit={canEdit} vista={vista} />
       <ViewTabs tabs={tabs} active={vista} label="Vistas de la planificación" />
       {/* ADS-17-EXECUI: ensayo plegado donde se deciden presupuesto, puja y horario. Solo quien edita; sin efectos. */}
-      {canEdit && (vista === 'margen' || vista === 'dinero') && <ExecutionSection tenantId={user.tenantId} accountId={v.account.id} />}
+      {canEdit && (vista === 'margen' || vista === 'dinero') && <ExecutionSection tenantId={user.tenantId} accountId={v.account.id} checks={v.checks} />}
       <PlanVistaView v={v} canEdit={canEdit} vista={vista} />
     </PageContainer>
   );
