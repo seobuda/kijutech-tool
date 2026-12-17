@@ -246,6 +246,8 @@ def control(opt):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     subs=parser.add_subparsers(dest="cmd", required=True)
+    modes = subs.add_parser("modo", help="Selector local sin llamadas a modelos")
+    modes.add_argument("valor", choices=["codex","claude","estado"], nargs="?", default="estado")
     overview = subs.add_parser("estado",help="Revisa main, rama y cambios locales")
     overview.add_argument("--desde")
     overview.add_argument("--periodo",choices=["entrega","diaria","semanal","mensual"])
@@ -261,6 +263,14 @@ def main():
             a.add_argument("--evidencia",required=True)
             a.add_argument("--confirmo",help="Solo Enric y para esta versión de riesgo alto")
     opt=parser.parse_args()
+    if opt.cmd in ("modo","estado"):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import brain_canal as canal
+        if opt.cmd == "modo" and opt.valor != "estado":
+            canal.switch(opt.valor)
+        print("Ejecutor de Brain ·", canal.mode(), "· Opus activo" if (canal.USAGE / "activo").exists() else "")
+        if opt.cmd == "modo":
+            return 0
     if opt.cmd=="indice":
         check_docs()
     elif opt.cmd=="estado":

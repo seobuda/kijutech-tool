@@ -17,6 +17,9 @@ class Taller(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
+        self.enterContext(patch.object(t.canal, 'USAGE', self.root / 'usage'))
+        self.enterContext(patch('brain_canal.take_case', return_value='TEST-1'))
+        t.canal.switch('claude')
         self.repo, self.wt = self.root / 'repo', self.root / 'copia'
         self.repo.mkdir()
         self.git('init', '-q', '-b', 'main')

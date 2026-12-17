@@ -50,6 +50,12 @@ def command(role, room, test=False):
 
 
 def launch(test):
+    from brain_canal import opus_slot
+    with opus_slot("sala"):
+        return _launch(test)
+
+
+def _launch(test):
     with tempfile.TemporaryDirectory(prefix='brain-f0-') as tmp, Proxy(('127.0.0.1', 0), Tunnel) as proxy:
         room = Path(tmp) / 'sala.sqlite'
         db = brain_mcp.connect(room)
