@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { StageEvent } from './model';
+import type { StageEvent } from '@/lib/ads/stages/model';
 
 // Sin transporte. El llamante aporta la atribución ya verificada contra el formulario.
 type Scope = { tenant: string; client: string; customer: string; locationId: string; pipelineId: string; form: string };

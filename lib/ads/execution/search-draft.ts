@@ -49,7 +49,7 @@ export function searchDraft(op: number, x: SearchInput): Record<string, unknown>
 export function trialSearchDraft(op: number, x: SearchInput, scope: TrialScope, verifiedGroup: string, now: number): Op[] {
   const reason = trialPreflight(op, scope, now);
   if (reason) fail(reason);
-  if (![13, 14, 15, 19, 20, 21, 40, 41, 45].includes(op) || !isId(verifiedGroup) ||
+  if (![13, 14, 15, 19, 20, 21, 29, 30, 40, 41, 45].includes(op) || !isId(verifiedGroup) ||
       x.customerId !== scope.customer || x.campaignId !== scope.targetId || x.adGroupId !== verifiedGroup)
     fail('fuera de la copia verificada');
   if ([13, 14, 15, 19, 21].includes(op) && (!Array.isArray(x.positives) || !Array.isArray(x.negatives)))

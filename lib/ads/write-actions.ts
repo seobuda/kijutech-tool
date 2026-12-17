@@ -13,6 +13,7 @@ import { revalidatePath } from 'next/cache';
 import { requirePermission } from '@/lib/auth/permissions';
 import { publicError } from '@/lib/errors';
 import { AdsApiError } from '@/lib/ads/client';
+import { planTrial } from '@/lib/ads/writes';
 import { createWritePlan, getPlan, setPlanStatus, type SavedPlan } from '@/lib/ads/write-confirm';
 import { AdsWriteError, discardPauseProposal, executeConfirmed, planNegatives, planPause, planResume, planUndo, removeWriteCredentials, saveWriteCredentials, saveWriteSettings, setAccountWrites, type WriteSettingsInput } from '@/lib/ads/writes';
 
@@ -28,6 +29,15 @@ const refresh = (accountId?: string | null) => {
 };
 
 // --- Paso 1: preparar el plan (no escribe nada en Google Ads) ---------------------------------------------------------------
+
+export async function prepareAdsTrialAction(accountId:string,create=false):Promise<Ok<{plan:SavedPlan}>> {
+  try {
+    const user=await requirePermission('edit');
+    if(!isId(accountId))return {ok:false,error:'Cuenta inválida.'};
+    const p=await planTrial(user.tenantId,user,accountId,undefined,create===true);
+    return {ok:true,plan:await createWritePlan(user.tenantId,user.id,p)};
+  } catch(e) {return fail(e,'No se pudo preparar la validación.');}
+}
 
 /** «Aplicar en Google Ads…» las negativas aprobadas de UNA cuenta: devuelve el plan para que la persona lo revise. */
 export async function prepareAdsNegativesAction(ids: string[]): Promise<Ok<{ plan: SavedPlan }>> {

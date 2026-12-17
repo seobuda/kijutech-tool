@@ -1,0 +1,66 @@
+import { isDeepStrictEqual } from 'node:util';
+import { pausedPlan } from '@/lib/ads/execution/trial-plan';
+
+const plain = (v: unknown): v is Record<string, unknown> => {
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) return false;
+  const p = Object.getPrototypeOf(v);
+  return p === Object.prototype || p === null;
+};
+
+function jsonSafe(v: unknown, seen = new Set<object>(), depth = 0): boolean {
+  if (depth > 32) return false;
+  if (v === null || typeof v === 'string' || typeof v === 'boolean') return true;
+  if (typeof v === 'number') return Number.isFinite(v);
+  if (typeof v !== 'object' || seen.has(v)) return false;
+  if (!Array.isArray(v) && !plain(v)) return false;
+  if (Object.getOwnPropertySymbols(v).length) return false;
+  seen.add(v);
+  const names = Object.getOwnPropertyNames(v).filter(k => !(Array.isArray(v) && k === 'length'));
+  if (Array.isArray(v) && names.length !== v.length) return false;
+  for (const k of names) {
+    const d = Object.getOwnPropertyDescriptor(v, k);
+    if (!d || !('value' in d) || !d.enumerable || !jsonSafe(d.value, seen, depth + 1)) return false;
+  }
+  seen.delete(v);
+  return true;
+}
+
+const exactKeys = (o: Record<string, unknown>, keys: string[]) =>
+  Object.getOwnPropertyNames(o).length === keys.length && keys.every(k => Object.prototype.hasOwnProperty.call(o, k));
+
+export function trialReceipt(customer:string, body:unknown) {
+  if(!/^[0-9]{10}$/.test(customer)||!plain(body)||!jsonSafe(body)||!exactKeys(body,['mutateOperationResponses']))return null;
+  const rows=body.mutateOperationResponses;
+  if(!Array.isArray(rows)||rows.length!==3)return null;
+  const ids:string[]=[];
+  for(const [i,key] of ['campaignBudget','campaign','adGroup'].entries()){
+    const row=rows[i], field=key+'Result';
+    if(!plain(row)||!exactKeys(row,[field])) return null;
+    const result=row[field];
+    if(!plain(result)||!exactKeys(result,['resourceName'])||typeof result.resourceName!=='string')return null;
+    const id=result.resourceName.split('/').pop();
+    if(!id||!/^[1-9]\d{0,18}$/.test(id)||result.resourceName!=='customers/'+customer+'/'+key+'s/'+id)return null;
+    ids.push(id);
+  }
+  return {budget:ids[0],campaign:ids[1],group:ids[2]};
+}
+
+export function checkTrialBatch(customer: string, operations: unknown, config: { trial?: string; analysis?: string }, context: unknown, now: number): string | null {
+  try {
+    if (typeof customer !== 'string' || !Number.isFinite(now)) return 'Entrada inválida';
+    if (!plain(config) || typeof config.trial !== 'string' || typeof config.analysis !== 'string') return 'Configuración incompleta';
+    if (config.trial === config.analysis) return 'Cuenta de prueba y de análisis iguales';
+    if (customer !== config.trial) return 'Cliente distinto de la cuenta de prueba';
+    if (!jsonSafe(operations) || !Array.isArray(operations) || !jsonSafe(context)) return 'Datos no JSON';
+    if (!plain(context) || !exactKeys(context, ['before', 'label', 'currency'])) return 'Contexto inválido';
+    const { before, label, currency } = context;
+    if (currency !== 'EUR' || typeof label !== 'string') return 'Contexto inválido';
+    if (!plain(before) || !exactKeys(before, ['customer', 'campaigns', 'checkedAt']) || before.customer !== customer) return 'Estado previo de otra cuenta';
+    const plan = pausedPlan({ trial: config.trial, analysis: config.analysis }, before as Parameters<typeof pausedPlan>[1], label, now);
+    const expected = plan?.mutateOperations;
+    if (!Array.isArray(expected)) return 'Plan no reproducible';
+    return isDeepStrictEqual(operations, expected) ? null : 'Operaciones distintas del plan';
+  } catch {
+    return 'Comprobación fallida';
+  }
+}

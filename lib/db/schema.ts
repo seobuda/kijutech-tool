@@ -7233,8 +7233,9 @@ export const adsWriteLog = pgTable(
   (table) => [
     index('ads_write_log_account_idx').on(table.tenantId, table.accountId, table.createdAt),
     uniqueIndex('ads_write_log_one_inflight').on(table.accountId, table.lane).where(sql`${table.status} = 'enviando'`),
-    check('ads_write_log_origin_check', sql`${table.origin} IN ('negativas', 'deshacer', 'pausa_emergencia', 'reanudar')`),
-    check('ads_write_log_lane_check', sql`${table.lane} IN ('negativas', 'pausa')`),
+    uniqueIndex('ads_trial_once').on(table.accountId).where(sql`${table.lane}='lab' AND ${table.status} IN ('enviando','incierta','aplicada')`),
+    check('ads_write_log_origin_check', sql`${table.origin} IN ('negativas', 'deshacer', 'pausa_emergencia', 'reanudar', 'alta_lab')`),
+    check('ads_write_log_lane_check', sql`${table.lane} IN ('negativas', 'pausa', 'lab')`),
     check('ads_write_log_status_check', sql`${table.status} IN ('enviando', 'aplicada', 'fallida', 'incierta', 'simulada')`)
   ]
 );
@@ -8410,7 +8411,7 @@ export const adsWriteConfirmations = pgTable(
   },
   (table) => [
     index('ads_write_confirmations_tenant_idx').on(table.tenantId, table.status, table.createdAt),
-    check('ads_write_confirmations_kind_check', sql`${table.kind} IN ('negativas', 'deshacer', 'pausar', 'reanudar')`),
+    check('ads_write_confirmations_kind_check', sql`${table.kind} IN ('negativas', 'deshacer', 'pausar', 'reanudar', 'laboratorio', 'alta_lab')`),
     check('ads_write_confirmations_status_check', sql`${table.status} IN ('pendiente', 'consumida', 'anulada', 'caducada')`)
   ]
 );
@@ -8623,7 +8624,7 @@ export const adsPilotExercises = pgTable('ads_pilot_exercises', {
   operation: integer('operation').notNull(),
   revision: integer('revision').notNull(),
   fingerprint: varchar('fingerprint',{length:64}).notNull(),
-  exercise: jsonb('exercise').$type<import('@/lib/ads/execution/training').Run>().notNull(),
+  exercise: jsonb('exercise').$type<import('@/lib/core/ads-training-types').Run>().notNull(),
   updatedAt: timestamp('updated_at').notNull().defaultNow()
 }, t=>[
   unique('ads_pilot_exercises_revision').on(t.tenantId,t.accountId,t.userId,t.operation,t.revision),

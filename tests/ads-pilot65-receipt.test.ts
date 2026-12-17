@@ -1,6 +1,7 @@
+import { DAYS_OF_WEEK } from '@/lib/ads/execution/contract';
 import { describe, expect, it } from 'vitest';
 import { verifiedCopy } from '@/lib/ads/execution/trial-receipt';
-import { pausedPlan,reconcileTrial,previewTrialSearch } from '@/lib/ads/execution/trial-plan';
+import { previewTrialOperation,pausedPlan,reconcileTrial,previewTrialSearch } from '@/lib/ads/execution/trial-plan';
 
 type Rec = Record<string, unknown>;
 const C = '1234567890', L = `Brain-LAB-${'a1'.repeat(12)}`, B = '123', K = '456', G = '789', O = ['111', '222'];
@@ -79,4 +80,33 @@ describe('verifiedCopy', () => {
     for (const s of [null, [], { ...snap(), extra: {} }, hostile]) expect(() => run({ s })).not.toThrow();
     for (const s of [null, [], { ...snap(), extra: {} }, hostile]) expect(run({ s })).toBeNull();
   });
+});
+it('previsualiza solo candidatos de prueba, en validateOnly y sin activar ni compartir', () => {
+  const CANDIDATES = new Set([1, 2, 3, 6, 7, 8, 9, 10, 11, 13, 14, 15, 19, 20, 21, 24, 25, 26, 27, 28, 29, 30, 40, 41, 45, 47, 57]);
+  type In = Parameters<typeof previewTrialOperation>[1];
+  const schedule = (op: number) => op === 6
+    ? DAYS_OF_WEEK.map(day => ({ day, start: 0, end: 24, bidModifier: 0.8 }))
+    : DAYS_OF_WEEK.filter(day => op !== 3 || day !== 'SUNDAY').map(day => ({ day, start: 7, end: 24 }));
+  const input = (op: number, o: Partial<In> = {}):In => ({
+    customerId: C, campaignId: K, adGroupId: G, manualCpc: true, criterionId: '33', geoTargetId: '5',
+    bidModifier: op === 24 ? 0.8 : 1.15, device: op === 24 ? 'MOBILE' : op === 25 ? 'DESKTOP' : 'TABLET', desiredSchedule: schedule(op),
+    terms: ['prueba'], matchType: 'EXACT', currentMatchType: 'BROAD', positives: [], negatives: [], placement: 'demo.example', appCategoryId: '8',
+    currentBid: 1, newBid: op === 41 ? 0.9 : 1.1, humanReviewed: true, adId: '3', enabledAdIds: ['1', '2', '3'],
+    headlines: ['Técnico de prueba', 'Atención rápida', 'Presupuesto claro'], descriptions: ['Servicio de prueba en zona demo.', 'Revisión sin compromiso.'],
+    allowedHosts: ['demo.example'], finalUrl: 'https://demo.example/nueva', currentUrl: 'https://demo.example/old', ...o,
+  });
+  for (let op = 1; op <= 65; op++) {
+    const out = previewTrialOperation(op, input(op), cfg, before, after, L, results(), snap(), 3000);
+    if (!CANDIDATES.has(op)) { expect(out, `op ${op}`).toBeNull(); continue; }
+    expect(out, `op ${op}`).not.toBeNull();
+    expect(out!.validateOnly).toBe(true);
+    expect(out!.partialFailure).toBe(false);
+    expect(Array.isArray(out!.mutateOperations) && out!.mutateOperations.length > 0).toBe(true);
+    const json = JSON.stringify(out);
+    expect(json, `op ${op}`).not.toContain('ENABLED');
+    expect(json.toLowerCase(), `op ${op}`).not.toContain('sharedset');
+  }
+  expect(previewTrialOperation(13, input(13, { customerId: '2345678901' } as Partial<In>), cfg, before, after, L, results(), snap(), 3000)).toBeNull();
+  expect(previewTrialOperation(13, input(13), cfg, before, after, L, [], snap(), 3000)).toBeNull();
+  expect(previewTrialOperation(13, input(13), cfg, before, after, L, results(), null, 3000)).toBeNull();
 });

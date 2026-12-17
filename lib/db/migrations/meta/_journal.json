@@ -813,6 +813,20 @@
       "when": 1800060200000,
       "tag": "0117_ads_pilot_training",
       "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1800060300000,
+      "tag": "0118_ads_trial_ticket",
+      "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1800060400000,
+      "tag": "0119_ads_trial_create",
+      "breakpoints": true
     }
   ]
 }

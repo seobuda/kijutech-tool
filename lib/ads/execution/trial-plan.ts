@@ -3,6 +3,8 @@ import { trialPreflight } from '@/lib/ads/execution/trial';
 import { verifiedCopy } from '@/lib/ads/execution/trial-receipt';
 import cases from '@/lib/ads/execution/cases.json';
 import { trialSearchDraft, type SearchInput } from '@/lib/ads/execution/search-draft';
+import { targeting, type Target } from '@/lib/ads/execution/target-draft';
+import { adDraft, type AdInput } from '@/lib/ads/execution/ad-draft';
 
 type Account = {trial:string;analysis:string};
 type Campaign = {id:string;status:string};
@@ -20,7 +22,11 @@ function usable(config:Account,inventory:Inventory,now:number) {
 // Borrador sin transporte. No duplicar anuncios, audiencias, páginas o recursos del cliente.
 export function pausedPlan(config:Account,before:Inventory,label:string,now:number) {
   if(!usable(config,before,now)||typeof label!=='string'||!/^Brain-LAB-[a-f0-9]{24}$/.test(label))return null;
-  const prefix='customers/'+before.customer;
+  return trialTemplate(before.customer,label);
+}
+
+export function trialTemplate(customer:string,label:string) {
+  const prefix='customers/'+customer;
   const budget=prefix+'/campaignBudgets/-1',campaign=prefix+'/campaigns/-2';
   return {validateOnly:true,partialFailure:false,mutateOperations:[
     {campaignBudgetOperation:{create:{resourceName:budget,explicitlyShared:false,
@@ -59,5 +65,24 @@ export function previewTrialSearch(op:number,input:SearchInput,...args:Parameter
   const trial=checkedTrial(...args);
   if(!trial)return null;
   const mutateOperations=trialSearchDraft(op,input,trial.scope,trial.copy.group,trial.now);
+  return {validateOnly:true,partialFailure:false,mutateOperations};
+}
+
+// Solo para previsualizar. La pertenencia de criterios, URL y anuncios se debe releer
+// antes de habilitar una escritura. Los 38 casos fuera de alcance nunca generan lote.
+export function previewTrialOperation(op:number,input:SearchInput & AdInput & Partial<Target>,
+  ...args:Parameters<typeof checkedTrial>){
+  const trial=checkedTrial(...args);
+  if(!trial||trialPreflight(op,trial.scope,trial.now))return null;
+  const {copy}=trial;
+  if(input.customerId!==copy.customer||input.campaignId!==copy.campaign||input.adGroupId!==copy.group)return null;
+  let mutateOperations:Record<string,unknown>[];
+  if(op<=11||(op>=24&&op<=28)){
+    mutateOperations=targeting(op,{...input,campaignId:copy.campaign,manualCpc:true});
+  }else if(op===47||op===57){
+    mutateOperations=adDraft(op,input);
+  }else{
+    mutateOperations=trialSearchDraft(op,input,trial.scope,copy.group,trial.now);
+  }
   return {validateOnly:true,partialFailure:false,mutateOperations};
 }

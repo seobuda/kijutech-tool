@@ -267,6 +267,82 @@ describe('Google Ads · escritura con la base de datos (modo simulado; desde el 
     expect(await db.select().from(opsCardVerifications).where(eq(opsCardVerifications.tenantId, tid))).toEqual([]);
   });
 
+  it('laboratorio: solo confirma quien preparó, relee las campañas y registra el alta simulada',async()=>{
+    const w=await import('@/lib/ads/writes');
+    const client=await import('@/lib/ads/client');
+    const cid='9990000002',account=await accountId(cid);
+    const samples=[{campaign:{id:'10',name:'Ejemplo',status:'PAUSED'}}];
+    const query=vi.spyOn(client,'runQuery').mockImplementation(async(_conn,id,q)=>{
+      if(id!==cid)throw Error('Otra cuenta');
+      if(q.key==='customer')return [{customer:{id,status:'ENABLED',currencyCode:'EUR',manager:false,testAccount:false}}];
+      if(q.key==='campaigns')return samples;
+      throw Error('Consulta inesperada');
+    });
+    vi.stubEnv('BASE_URL','http://127.0.0.1:3217');
+    vi.stubEnv('ADS_TRIAL_TENANT',tid);
+    vi.stubEnv('ADS_ANALYSIS_CUSTOMER','9990000001');
+    vi.stubEnv('ADS_TRIAL_CUSTOMER',cid);
+    try {
+      const make=async()=>createWritePlan(tid,user.id,await w.planTrial(tid,user,account,undefined,true));
+      const first=await make();
+      await expect(w.executeConfirmed(tid,other,first.ticketId)).rejects.toThrow(/persona/);
+      samples[0].campaign.id='11';
+      await expect(w.executeConfirmed(tid,user,first.ticketId)).rejects.toThrow(/inventario/);
+      samples[0].campaign.status='ENABLED';
+      await expect(make()).rejects.toThrow(/pausa/);
+      samples[0].campaign.status='PAUSED';
+      const second=await make();
+      const result=await w.executeConfirmed(tid,user,second.ticketId);
+      expect(result.writeId).toBeTruthy();
+      const [row]=await db.select().from(adsWriteLog).where(eq(adsWriteLog.id,result.writeId!));
+      expect(row).toMatchObject({status:'simulada',lane:'lab',origin:'alta_lab',confirmedBy:user.id,confirmationId:second.ticketId});
+      await expect(w.executeConfirmed(tid,user,second.ticketId)).rejects.toThrow(/pendiente/);
+    } finally {query.mockRestore();vi.unstubAllEnvs();}
+  });
+
+  it('laboratorio: el billete valida una sola vez, nunca aplica y no sirve en otra cuenta',async()=>{
+    const {connectionFor}=await import('@/lib/ads/settings');
+    const {runMutate,consumeWriteTicket}=await import('@/lib/ads/client');
+    const {trialTemplate}=await import('@/lib/ads/execution/trial-plan');
+    const {conn}=await connectionFor(tid);
+    const customer='9990000002',label='Brain-LAB-'+'a'.repeat(24);
+    const operations=trialTemplate(customer,label).mutateOperations;
+    const before={customer,campaigns:[{id:'123',status:'PAUSED'}],checkedAt:Date.now()};
+    const context={before,label,currency:'EUR'};
+    const plan=await createWritePlan(tid,user.id,{kind:'laboratorio',accountId:await accountId(customer),
+      customerId:customer,operations,summary:'Prueba',lines:[],context});
+    expect(plan.validationOnly).toBe(true);
+    const proof=await consumeWriteTicket(conn!,plan.ticketId,customer,operations);
+    const base={validateOnly:true,countUsage:vi.fn(async()=>3),budget:100};
+    vi.stubEnv('BASE_URL','http://127.0.0.1:3217');
+    vi.stubEnv('ADS_TRIAL_TENANT',tid);
+    vi.stubEnv('ADS_ANALYSIS_CUSTOMER','9990000001');
+    vi.stubEnv('ADS_TRIAL_CUSTOMER','9990000003');
+    try {
+      await expect(runMutate(conn!,null,customer,operations,proof,base)).rejects.toMatchObject({code:'bloqueada'});
+      vi.stubEnv('ADS_TRIAL_CUSTOMER',customer);
+      await expect(runMutate(conn!,null,customer,operations,proof,{...base,validateOnly:false})).rejects.toMatchObject({code:'bloqueada'});
+      expect(base.countUsage).not.toHaveBeenCalled();
+      await expect(runMutate(conn!,null,customer,operations,proof,base)).resolves.toMatchObject({simulated:true});
+      await expect(runMutate(conn!,null,customer,operations,proof,base)).rejects.toMatchObject({code:'bloqueada'});
+      expect(base.countUsage).toHaveBeenCalledTimes(1);
+      const create=await createWritePlan(tid,user.id,{kind:'alta_lab',accountId:await accountId(customer),
+        customerId:customer,operations,summary:'Alta',lines:[],context});
+      expect(create.validationOnly).toBe(false);
+      const second=await consumeWriteTicket(conn!,create.ticketId,customer,operations);
+      const apply={...base,validateOnly:false};
+      await expect(runMutate(conn!,null,customer,operations,second,apply)).rejects.toMatchObject({code:'bloqueada'});
+      await runMutate(conn!,null,customer,operations,second,base);
+      await expect(runMutate(conn!,null,customer,operations,second,apply)).resolves.toMatchObject({simulated:true});
+      await expect(runMutate(conn!,null,customer,operations,second,apply)).rejects.toMatchObject({code:'bloqueada'});
+      const failed=await createWritePlan(tid,user.id,{kind:'alta_lab',accountId:await accountId(customer),
+        customerId:customer,operations,summary:'Alta',lines:[],context});
+      const third=await consumeWriteTicket(conn!,failed.ticketId,customer,operations);
+      await expect(runMutate(conn!,null,customer,operations,third,{...base,budget:0})).rejects.toMatchObject({code:'cupo_propio'});
+      await expect(runMutate(conn!,null,customer,operations,third,apply)).rejects.toMatchObject({code:'bloqueada'});
+    } finally {vi.unstubAllEnvs();}
+  });
+
   it('el cliente no deja salir un mutate sin una prueba fabricada al gastar un billete válido', async () => {
     const { connectionFor } = await import('@/lib/ads/settings');
     const { runMutate, consumeWriteTicket } = await import('@/lib/ads/client');

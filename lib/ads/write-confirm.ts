@@ -16,9 +16,9 @@ import { db } from '@/lib/db/drizzle';
 import { adsWriteConfirmations, type AdsWriteConfirmationRow } from '@/lib/db/schema';
 import { opsHash, PLAN_TTL_MINUTES, type MutateOperation } from '@/lib/ads/write-rules';
 
-export type WritePlanKind = 'negativas' | 'deshacer' | 'pausar' | 'reanudar';
+export type WritePlanKind = 'negativas' | 'deshacer' | 'pausar' | 'reanudar' | 'laboratorio' | 'alta_lab';
 export type WritePlanInput = { kind: WritePlanKind; accountId: string; customerId: string; operations: MutateOperation[]; summary: string; lines: string[]; context: Record<string, unknown> };
-export type SavedPlan = { ticketId: string; summary: string; lines: string[]; expiresAt: string; operations: number };
+export type SavedPlan = { ticketId: string; summary: string; lines: string[]; expiresAt: string; operations: number; validationOnly?:boolean };
 
 /** «Aplicar»: guarda el plan que la persona va a ver. Anula los pendientes que esa persona tuviera en la misma cuenta. */
 export async function createWritePlan(tenantId: string, userId: number, plan: WritePlanInput, now = new Date()): Promise<SavedPlan> {
@@ -27,7 +27,9 @@ export async function createWritePlan(tenantId: string, userId: number, plan: Wr
     .update(adsWriteConfirmations)
     .set({ status: 'anulada' })
     .where(and(eq(adsWriteConfirmations.tenantId, tenantId), eq(adsWriteConfirmations.userId, userId), eq(adsWriteConfirmations.accountId, plan.accountId), eq(adsWriteConfirmations.status, 'pendiente')));
-  const expiresAt = new Date(now.getTime() + PLAN_TTL_MINUTES * 60_000);
+  const expiresAt = new Date(plan.kind==='laboratorio'||plan.kind==='alta_lab'
+    ? Math.min(now.getTime(), Number((plan.context.before as {checkedAt:number}).checkedAt))+60_000
+    : now.getTime() + PLAN_TTL_MINUTES * 60_000);
   const [row] = await db
     .insert(adsWriteConfirmations)
     .values({
@@ -45,7 +47,7 @@ export async function createWritePlan(tenantId: string, userId: number, plan: Wr
       expiresAt
     })
     .returning({ id: adsWriteConfirmations.id });
-  return { ticketId: row.id, summary: plan.summary, lines: plan.lines.slice(0, 200), expiresAt: expiresAt.toISOString(), operations: plan.operations.length };
+  return { ticketId: row.id, summary: plan.summary, lines: plan.lines.slice(0, 200), expiresAt: expiresAt.toISOString(), operations: plan.operations.length, validationOnly:plan.kind==='laboratorio' };
 }
 
 export async function getPlan(tenantId: string, id: string): Promise<AdsWriteConfirmationRow | null> {

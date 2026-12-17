@@ -13,7 +13,7 @@ import { adsWriteConfirmations } from '@/lib/db/schema';
  * Gasta el billete: UN solo UPDATE atómico. Solo vale para esa cuenta, esas operaciones exactas (huella), sin caducar y
  * sin haberse gastado. Devuelve quién confirmó, o null si no vale.
  */
-export async function consumeConfirmation(tenantId: string, ticketId: string, customerId: string, hash: string, now = new Date()): Promise<{ userId: number } | null> {
+export async function consumeConfirmation(tenantId: string, ticketId: string, customerId: string, hash: string, now = new Date()) {
   if (!/^[0-9a-f-]{36}$/i.test(ticketId)) return null;
   const rows = await db
     .update(adsWriteConfirmations)
@@ -30,6 +30,6 @@ export async function consumeConfirmation(tenantId: string, ticketId: string, cu
         sql`${adsWriteConfirmations.userId} IS NOT NULL`
       )
     )
-    .returning({ userId: adsWriteConfirmations.userId });
-  return rows[0] ? { userId: rows[0].userId } : null;
+    .returning({ userId: adsWriteConfirmations.userId, kind: adsWriteConfirmations.kind, context: adsWriteConfirmations.context });
+  return rows[0] ?? null;
 }

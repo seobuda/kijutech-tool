@@ -16,6 +16,7 @@ import { discardAdsPauseProposalAction, prepareAdsPauseAction, prepareAdsResumeA
 import type { WritesAdminView } from '@/lib/ads/writes';
 import { when } from '@/lib/ads/format';
 import { PlanBox, PlanFlash, useWritePlan } from '../write-plan';
+import { prepareAdsTrialAction } from '@/lib/ads/write-actions';
 
 type Msg = { ok: boolean; text: string } | null;
 const fmtWhen = (iso: string) => when(iso);
@@ -86,7 +87,12 @@ export function EscriturasView({ view, simulated, canManage }: { view: WritesAdm
           </span>
         </p>
 
-        {flow.plan && <PlanBox plan={flow.plan} pending={flow.pending} onConfirm={flow.confirm} onCancel={flow.cancel} />}
+        {view.trialAccountId && !flow.plan && <Button size="sm" variant="outline" disabled={busy}
+          onClick={()=>flow.prepare(()=>prepareAdsTrialAction(view.trialAccountId!))}>Preparar prueba sin aplicar cambios</Button>}
+        {view.trialAccountId && !flow.plan && <Button size="sm" variant="outline" disabled={busy}
+          onClick={()=>flow.prepare(()=>prepareAdsTrialAction(view.trialAccountId!,true))}>Preparar alta de campaña pausada</Button>}
+        {flow.plan && <PlanBox plan={flow.plan} pending={flow.pending} onConfirm={flow.confirm} onCancel={flow.cancel}
+          confirmLabel={flow.plan.validationOnly?'Confirmar solo la validación':undefined} />}
         <PlanFlash msg={flow.msg} />
 
         <div id="propuestas" className="space-y-2 scroll-mt-4">

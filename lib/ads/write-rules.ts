@@ -5,6 +5,8 @@
 //  - Qué campañas pausar por página caída y cuándo reanudarlas (`pausePlan`, `resumeVerdict`, `firewallSuspect`).
 // Nada de aquí habla con Google ni con la base de datos.
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import { trialTemplate } from '@/lib/ads/execution/trial-plan';
 import { negativeBlocks, normTerm } from '@/lib/ads/term-rules';
 
 // --- Lista blanca de escrituras ---------------------------------------------------------------------------------------
@@ -38,6 +40,12 @@ export function checkMutateOperations(customerId: string, operations: unknown): 
   if (!/^\d{10}$/.test(customerId)) return 'cuenta no válida';
   if (!Array.isArray(operations) || !operations.length) return 'sin operaciones';
   if (operations.length > MAX_OPS_PER_REQUEST) return `demasiadas operaciones (${operations.length})`;
+  // Única excepción estructural. El transporte además exige billete específico y cuenta local.
+  if (operations[0]?.campaignBudgetOperation) {
+    const name=operations[1]?.campaignOperation?.create?.name;
+    return typeof name==='string' && /^Brain-LAB-[a-f0-9]{24}$/.test(name) &&
+      isDeepStrictEqual(operations, trialTemplate(customerId,name).mutateOperations) ? null : 'alta de laboratorio no permitida';
+  }
   const own = (re: string) => new RegExp(`^customers/${customerId}/${re}$`);
   const sharedSet = own('sharedSets/-?\\d+');
   const tempSet = own('sharedSets/-\\d+');

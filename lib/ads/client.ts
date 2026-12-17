@@ -23,6 +23,7 @@ import type { AdsQuery, ApiRow } from '@/lib/ads/queries';
 import { admitUsage, getUsage, markOAuthStatus, recordDeferred, recordUsageError, rememberLoginRoute } from '@/lib/ads/store';
 import { classCap, KIND_CLASS, kindForQuery, rejectionMessage, type QuotaClass, type QuotaKind } from '@/lib/ads/quota';
 import { consumeConfirmation } from '@/lib/ads/write-ticket';
+import { checkTrialBatch, trialReceipt } from '@/lib/ads/trial-channel';
 import { reportError } from '@/lib/core/errors';
 import { telegramOutbound } from '@/lib/core/capabilities';
 
@@ -492,6 +493,9 @@ class WriteProof {
   ) {}
 }
 const PROOFS = new WeakSet<WriteProof>();
+const TRIALS = new WeakMap<WriteProof, unknown>();
+const TRIAL_CREATE = new WeakSet<WriteProof>();
+const TRIAL_VALIDATED = new WeakSet<WriteProof>();
 export type AdsWriteProof = WriteProof;
 
 async function blockedWrite(conn: AdsConnection, customerId: string, why: string): Promise<never> {
@@ -510,6 +514,8 @@ export async function consumeWriteTicket(conn: AdsConnection, ticketId: string, 
   if (!r) return blockedWrite(conn, customerId, 'no hay una confirmación válida de una persona para exactamente estos cambios (no existe, caducó, ya se usó o es para otros cambios)');
   const p = new WriteProof(conn.tenantId, String(ticketId), customerId, hash, r.userId);
   PROOFS.add(p);
+  if (r.kind === 'laboratorio'||r.kind==='alta_lab') TRIALS.set(p, r.context);
+  if (r.kind==='alta_lab') TRIAL_CREATE.add(p);
   return p;
 }
 
@@ -523,13 +529,28 @@ export async function runMutate(
   proof: AdsWriteProof,
   opts: { validateOnly: boolean; signal?: AbortSignal; now?: Date; countUsage: (n: number) => Promise<number>; budget: number }
 ): Promise<MutateResult> {
+  // Congelar la petición por valor antes de cualquier espera de cuota o de red.
+  operations = structuredClone(operations);
+  const validateOnly = opts.validateOnly;
   const refused = checkMutateOperations(customerId, operations);
   if (refused) throw new AdsApiError('consulta', `Escritura no permitida por la herramienta: ${refused}.`);
   if (!(proof instanceof WriteProof) || !PROOFS.has(proof)) return blockedWrite(conn, customerId, 'sin la prueba de confirmación de una persona');
   if (proof.tenantId !== conn.tenantId || proof.customerId !== customerId) return blockedWrite(conn, customerId, 'la confirmación es de otra cuenta');
   if (proof.hash !== opsHash(operations)) return blockedWrite(conn, customerId, 'los cambios no son los que la persona confirmó');
   if (proof.used) return blockedWrite(conn, customerId, 'la confirmación ya se usó');
-  if (opts.validateOnly) {
+  const lab = TRIALS.has(proof);
+  if (!lab && process.env.ADS_TRIAL_TENANT && process.env.ADS_TRIAL_TENANT===conn.tenantId)
+    return blockedWrite(conn,customerId,'el laboratorio no admite escrituras sobre campañas originales');
+  if (lab !== Boolean(operations[0].campaignBudgetOperation)) return blockedWrite(conn, customerId, 'tipo de confirmación incorrecto');
+  if (lab) {
+    const reason = checkTrialBatch(customerId, operations, {
+      trial:process.env.ADS_TRIAL_CUSTOMER, analysis:process.env.ADS_ANALYSIS_CUSTOMER
+    }, TRIALS.get(proof), Date.now());
+    const create=TRIAL_CREATE.has(proof) && TRIAL_VALIDATED.has(proof) && validateOnly===false;
+    if (reason || (validateOnly!==true&&!create) || process.env.ADS_TRIAL_TENANT !== conn.tenantId ||
+        process.env.BASE_URL !== 'http://127.0.0.1:3217') return blockedWrite(conn,customerId,reason ?? 'solo validación local');
+  }
+  if (validateOnly) {
     if (proof.validated) return blockedWrite(conn, customerId, 'la validación ya se hizo con esta confirmación');
     proof.markValidated();
   } else proof.markUsed(); // gastada ANTES del bucle de reintentos: nunca sirve para una segunda escritura
@@ -540,13 +561,15 @@ export async function runMutate(
     const used = await opts.countUsage(operations.length);
     if (used > opts.budget) throw new AdsApiError('cupo_propio', `Se ha llegado al tope propio de ${opts.budget} operaciones al día: la escritura no se ha hecho.`);
     try {
-      if (conn.mode === 'sim') return { results: simMutate(customerId, operations, opts.validateOnly), simulated: true };
-      return { results: await callMutate(conn, writeKey, customerId, operations, opts.validateOnly, proof, opts.signal), simulated: false };
+      const results=conn.mode==='sim' ? (lab ? [] : simMutate(customerId,operations,validateOnly))
+        : await callMutate(conn,writeKey,customerId,operations,validateOnly,proof,opts.signal);
+      if(lab&&validateOnly) TRIAL_VALIDATED.add(proof);
+      return {results,simulated:conn.mode==='sim'};
     } catch (e) {
       const err = e instanceof AdsApiError ? e : new AdsApiError('red', 'Fallo de red al hablar con Google Ads.');
       await recordUsageError(conn.tenantId, day, err.message).catch(() => undefined);
-      const safeRetry = err.code === 'ritmo' || (opts.validateOnly && err.code === 'red');
-      if (!safeRetry || attempt >= 3 || opts.signal?.aborted) throw err;
+      const safeRetry = err.code === 'ritmo' || (validateOnly && err.code === 'red');
+      if (lab || !safeRetry || attempt >= 3 || opts.signal?.aborted) throw err;
       await sleep(err.retryAfterMs ?? Math.min(30_000, 2000 * 2 ** (attempt - 1)));
     }
   }
@@ -554,6 +577,10 @@ export async function runMutate(
 
 async function callMutate(conn: AdsConnection, writeKey: ServiceAccountKey | null, customerId: string, mutateOperations: MutateOperation[], validateOnly: boolean, proof: WriteProof, signal?: AbortSignal): Promise<{ resourceName: string }[]> {
   const token = await authorization(conn, conn.mode === 'oauth' ? null : writeKey, signal);
+  // El cupo y la renovación OAuth también consumen tiempo de la confirmación.
+  if(TRIALS.has(proof) && checkTrialBatch(customerId,mutateOperations,{
+    trial:process.env.ADS_TRIAL_CUSTOMER,analysis:process.env.ADS_ANALYSIS_CUSTOMER
+  },TRIALS.get(proof),Date.now()))throw new AdsApiError('bloqueada','La comprobación de laboratorio ha caducado.');
   let res: Response;
   try {
     res = await adsFetch(
@@ -569,6 +596,10 @@ async function callMutate(conn: AdsConnection, writeKey: ServiceAccountKey | nul
   if (!res.ok) {
     if (res.status === 401 && writeKey) forgetAdsToken(writeKey);
     throw translateApiError(res.status, body);
+  }
+  if(TRIALS.has(proof)){
+    if(!body || typeof body!=='object'||Array.isArray(body)||'partialFailureError' in body||
+       (!validateOnly&&!trialReceipt(customerId,body))) throw new AdsApiError('red','Respuesta de laboratorio no verificable.');
   }
   return parseMutateResponse(body);
 }
