@@ -217,7 +217,8 @@ export function CampaignTable({ rows, currency, filename }: { rows: CampaignTabl
   const csvRows: CsvValue[][] = sorted.map((r) => [r.name, r.nativeId, CHANNEL[r.channel ?? ''] ?? r.channel, STATUS[r.status ?? ''] ?? r.status, r.m?.cost, r.m?.impressions, r.m?.clicks, r.m?.ctr, r.m?.cpc, r.m?.conversions, r.m?.convRate, r.m?.cpl, r.m?.share, r.m?.budgetLost, r.m?.rankLost]);
   return (
     <div className="space-y-2">
-      <div className="flex justify-end">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-muted-foreground">La cuota y las pérdidas de cuota solo se muestran para Búsqueda.</p>
         <CsvButton filename={filename} headers={['Campaña', 'Id', 'Tipo', 'Estado', 'Gasto', 'Impresiones', 'Clics', 'CTR', 'CPC', 'Conversiones', 'Tasa de conversión', 'CPL', 'Cuota de impresiones', 'Perdida por presupuesto', 'Perdida por ranking']} rows={csvRows} decimals={[0, 0, 0, 0, 2, 0, 0, 4, 2, 2, 4, 2, 4, 4, 4]} />
       </div>
       <div className={TABLE_BOX}>
@@ -250,7 +251,7 @@ export function CampaignTable({ rows, currency, filename }: { rows: CampaignTabl
                 </th>
                 {COLS.slice(1).map((c) => (
                   <td key={c.key} className="px-3 py-1.5 text-right tabular-nums">
-                    {r.m ? ((c.key === 'share' || c.key === 'budgetLost' || c.key === 'rankLost') && r.channel !== 'SEARCH' ? <span className="text-muted-foreground" title="Google solo da la cuota de las campañas de Búsqueda">{NONE}</span> : f(c.key as MetricKey)(r.m[c.key as MetricKey])) : NONE}
+                    {r.m ? ((c.key === 'share' || c.key === 'budgetLost' || c.key === 'rankLost') && r.channel !== 'SEARCH' ? <span className="text-muted-foreground">{NONE}</span> : f(c.key as MetricKey)(r.m[c.key as MetricKey])) : NONE}
                   </td>
                 ))}
               </tr>

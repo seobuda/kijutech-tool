@@ -283,7 +283,7 @@ function FichaFacts({ accountId, ficha, canEdit }: { accountId: string; ficha: N
           <li key={f.fact} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
             <span className="min-w-0">
               <span className="font-medium">{f.label}</span>
-              <span className="block truncate text-xs text-muted-foreground" title={f.value}>
+              <span className="block [overflow-wrap:anywhere] text-xs text-muted-foreground">
                 {f.value || 'vacío en la ficha'}
               </span>
             </span>

@@ -32,6 +32,9 @@ import {
   type Diagnosis
 } from '@/lib/ads/diagnosis';
 
+import { ruleCalls, ruleLeadDelivery, ruleLaunch } from '@/lib/ads/signal-rules';
+import { camp, crm, days, input, series, TODAY as signalDate, YESTERDAY } from './ads-senales-fixture';
+
 const T = DEFAULT_THRESHOLDS;
 const TODAY = '2026-03-11'; // miércoles, fuera de periodos especiales
 
@@ -213,7 +216,31 @@ const factCase = (d: Diagnosis, kind: string) => ({
   explained: !d.wouldAlert && ((top(d)?.kind === 'hecho' && top(d).confidence === 'alta') || (d.status === 'sin_anomalia' && d.causes.length === 0))
 });
 
+// Se parte del dato de origen. La regla debe producir el hallazgo que luego explica el árbol.
+function signalCase(n: number, name: string, key: string, kind: string, evaluate: () => ReturnType<typeof ruleCalls>): Case {
+  return { n, name, run: () => {
+    const found = evaluate().findings.find(f => f.causeKey === key);
+    expect(found?.kind).toBe(kind);
+    const d = diagnose(build({ facts: [fact(found!.kind, found!.title)] }));
+    expect(d.facts[0]?.title).toBe(found!.title);
+    return { d, ...factCase(d, kind) };
+  } };
+}
+
 const CASES: Case[] = [
+  signalCase(2, 'Ads cuenta formularios que no aparecen en el CRM', 'entrega:acc:google', 'lead_no_llega', () =>
+    ruleLeadDelivery(input({ ...series(() => 4, () => 1), crm: crm(day => {
+      const paid = day >= addDays(YESTERDAY, -6) ? 0 : 4;
+      return {day, total: paid + 2, paid, google: paid};
+    }) }))),
+  signalCase(4, 'llamadas perdidas en horario comercial', 'llamadas_perdidas:acc', 'llamadas', () =>
+    ruleCalls(input({ ...series(() => 3, () => 2), calls: { ok: true, error: null, syncedAt: null, from: null, to: YESTERDAY,
+      rows: days(14).map(day => ({ day, hour: 10, campaignNativeId: '1', status: 'perdida', n: 2, long: 0, durSum: 0 })) } }))),
+  signalCase(11, 'campaña nueva sin impresiones', 'lanzamiento:acc:9:arranque', 'lanzamiento', () =>
+    ruleLaunch(input({ ...series(() => 2, () => 0), campaigns: [camp('1'), camp('9', { startDate: addDays(signalDate, -4) })] }))),
+  signalCase(13, 'revisar número de seguimiento cuando cesan llamadas y siguen los formularios', 'llamadas_cero:acc', 'llamadas', () =>
+    ruleCalls(input({ ...series(() => 3, day => day >= addDays(YESTERDAY, -6) ? 0 : 3),
+      calls: { ok: true, error: null, syncedAt: null, from: null, to: YESTERDAY, rows: [] } }))),
   {
     n: 1,
     name: 'el formulario se rompe de verdad (no envía)',
@@ -346,11 +373,7 @@ const CASES: Case[] = [
 
 /** Casos que dependen de datos que todavía no existen: se dicen, no se falsean. */
 const PENDING: { n: number; name: string; why: string }[] = [
-  { n: 2, name: 'el formulario envía pero el lead no llega al CRM ni al correo', why: 'MED-02 necesita el CRM conectado (paso 5 y paquete D)' },
-  { n: 4, name: 'el cliente deja de coger el teléfono', why: 'LLA-01 y NEG-03 necesitan el detalle de llamadas y el CRM' },
-  { n: 11, name: 'lanzamiento de campaña nueva que no arranca', why: 'EST-11 es el hallazgo 14 (paso 5); el árbol ya lo acepta como hecho' },
   { n: 12, name: 'otra campaña del propio cliente o de la agencia anterior', why: 'EST-12 necesita el informe de subastas o los anuncios rastreados (DataForSEO)' },
-  { n: 13, name: 'número de seguimiento de llamadas caducado', why: 'LLA-03 necesita el detalle de llamadas' },
   { n: 14, name: 'formularios de Google que nadie descarga', why: 'MED-13 necesita los formularios de clientes potenciales' },
   { n: 15, name: 'redirección nueva que borra el identificador de clic', why: 'MED-15 necesita la web rastreada (historial de la web del SEO)' },
   { n: 16, name: 'leads baratos que no cualifican tras abrir amplia o AI Max', why: 'LEAD-02 necesita las etapas del CRM' },
@@ -378,9 +401,9 @@ describe('Google Ads · examen del motor de diagnóstico (4.8, 27 casos)', () =>
     const explained = [...results.values()].filter((r) => r.explained).length;
     expect(detected).toBe(CASES.length);
     expect(explained).toBe(CASES.length);
-    // Hoy: 16 de 27 detectados y explicados; el aprobado de 4.8 (≥ 25 y ≥ 21) necesita CRM, llamadas y web.
+    // Hoy: 20 de 27 detectados y explicados; el aprobado de 4.8 (≥ 25 y ≥ 21) necesita CRM, llamadas y web.
     expect(CASES.length + PENDING.length).toBe(27);
-    expect(CASES.length).toBeLessThan(25);
+    expect(CASES.length).toBeGreaterThanOrEqual(20);
   });
 });
 

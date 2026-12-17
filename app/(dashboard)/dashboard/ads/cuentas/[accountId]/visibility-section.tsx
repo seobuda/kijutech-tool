@@ -51,8 +51,8 @@ function Weeks({ weeks }: { weeks: (number | null)[] }) {
     <div className="mt-2 flex items-end gap-1" aria-label="Cuota de las últimas 8 semanas, de la más antigua a la más reciente">
       {weeks.map((w, i) => (
         <span key={i} className="flex w-6 flex-col items-center text-[10px] text-muted-foreground">
-          <span className="w-4 rounded-sm bg-success/70" style={{ height: `${w === null ? 2 : Math.max(2, Math.round(w * 0.3))}px` }} title={w === null ? 'sin cifra' : `${w} %`} />
-          {w === null ? '—' : w}
+          <span className="w-4 rounded-sm bg-success/70" style={{ height: `${w === null ? 2 : Math.max(2, Math.round(w * 0.3))}px` }} aria-hidden="true" />
+          {w === null ? <span aria-label="Sin cifra">—</span> : <>{w}<span className="sr-only"> %</span></>}
         </span>
       ))}
     </div>

@@ -60,9 +60,9 @@ describe('Google Ads · patrones de interfaz que se pueden comprobar hoy', () =>
     expect(total, `dónde: ${where.join(', ')}`).toBeLessThanOrEqual(31);
   });
 
-  it('explicaciones en «title» sobre elementos HTML no crecen: usa Explain (AP-09, hoy 7)', () => {
+  it('explicaciones en «title» sobre elementos HTML se sustituyen por alternativas accesibles (AP-09)', () => {
     const { total, where } = count(/<[a-z][a-z0-9]*\b[^<>]*?\stitle=/g);
-    expect(total, `dónde: ${where.join(', ')}`).toBeLessThanOrEqual(7);
+    expect(total, `dónde: ${where.join(', ')}`).toBe(0);
   });
 
   it('ningún formateador local en cuentas/[accountId] (piloto, P14 y V4)', () => {
@@ -76,7 +76,6 @@ describe('Google Ads · patrones de interfaz que se pueden comprobar hoy', () =>
     expect(ficha).not.toMatch(/\(\$\{p\.health\}\)|\{c\.resourceType\b|c\.operation\.toLowerCase\(\)/);
     expect(readFileSync(join(ROOT, 'lib', 'ads', 'account-header.ts'), 'utf8')).toContain('HEALTH_LABEL[p.health]');
   });
-  it.todo('ninguna explicación solo en «title» en las pantallas de Ads (P17): cuando se arreglen los 7, este trinquete pasa a cero');
 });
 
 // Tanda 2 del recorte de texto (12 dic 2026, docs/diseno/PLAN-RECORTE-ADS-2026-12-12.md): trinquetes de lo que ya se

@@ -294,12 +294,12 @@ function DaysView({ v, slug }: { v: DatosView; slug: string }) {
                   Día
                 </th>
                 {DAY_COLS.map((k) => (
-                  <th key={k} scope="col" className="px-3 py-2 text-right font-medium" title={HINT[k]}>
-                    {SHORT[k] ?? METRIC_LABEL[k]}
+                  <th key={k} scope="col" className="px-3 py-2 text-right font-medium">
+                    {HINT[k] ? <Explain label={SHORT[k] ?? METRIC_LABEL[k]}>{HINT[k]}</Explain> : SHORT[k] ?? METRIC_LABEL[k]}
                   </th>
                 ))}
-                <th scope="col" className="px-3 py-2 text-right font-medium" title="Conversiones contadas el día en que ocurrieron (no el del clic)">
-                  Conv. día conv.
+                <th scope="col" className="px-3 py-2 text-right font-medium">
+                  <Explain label="Conv. día conv.">Conversiones agrupadas por la fecha en que ocurrieron.</Explain>
                 </th>
                 <th scope="col" className="px-3 py-2 text-left font-medium">
                   Marcas
@@ -485,9 +485,9 @@ function ConversionsView({ v, slug }: { v: DatosView; slug: string }) {
                       {fmtDay(r.day)} {r.status !== 'completo' && <Badge tone={STATUS_TONE[r.status] ?? 'neutral'}>{DAY_STATUS_LABEL[r.status]}</Badge>}
                     </th>
                     {r.cells.map((c, i) => (
-                      <td key={i} className="px-3 py-1.5 text-right tabular-nums" title={c.late ? 'Esta acción llega con retraso: este día aún puede cambiar.' : undefined}>
+                      <td key={i} className="px-3 py-1.5 text-right tabular-nums">
                         {c.value === null ? NONE : num(c.value, 1)}
-                        {c.late ? '*' : ''}
+                        {c.late && <><span aria-hidden>*</span><span className="sr-only"> Cifra provisional</span></>}
                       </td>
                     ))}
                   </tr>

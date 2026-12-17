@@ -27,7 +27,8 @@ const fmtNum = (v: number | null) => (v === null ? '—' : num(v, v < 1 ? 3 : 1)
 
 function Check3({ v, label }: { v: boolean | null; label: string }) {
   return (
-    <span className="inline-flex items-center gap-0.5" title={v === null ? `${label}: no se puede medir` : `${label}: ${v ? 'encaja' : 'no encaja'}`}>
+    <span className="inline-flex items-center gap-0.5">
+      <span className="sr-only">{v === null ? 'Sin datos para evaluar ' : v ? 'Encaja ' : 'No encaja '}</span>
       {v === null ? <Minus className="size-3 text-muted-foreground" aria-hidden /> : v ? <Check className="size-3 text-success" aria-hidden /> : <X className="size-3 text-destructive" aria-hidden />}
       {label}
     </span>
