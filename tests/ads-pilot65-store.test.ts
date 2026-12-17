@@ -4,6 +4,9 @@ import {describe,it,expect,afterAll,beforeAll} from 'vitest';
 import {db} from '@/lib/db/drizzle';
 import {accountObservations,coverage,sources} from '@/lib/ads/preview/observations';
 import {aggregateHours} from '@/lib/ads/execution/hours-observed';
+import {adsDailyCoverage,adsDailyCampaign} from '@/lib/db/schema';
+import {weekdayReview} from '@/lib/ads/execution/weekdays';
+import {addDays} from '@/lib/ads/rules';
 import {adsAccounts,clients,adsPilotExercises,adsCampaigns,adsHourlyCampaign,adsPlanData} from '@/lib/db/schema';
 import {exerciseProgress,exerciseStep} from '@/lib/ads/preview/exercise-actions';
 import {createFixtures,cleanupFixtures,loginAs,type Fixtures} from './fixtures';
@@ -48,6 +51,36 @@ describe.skipIf(process.env.ADS17_ISOLATED_DB!=='1')('Registro de prácticas PPC
     expect(total.week[0].spend).toBe(2.02);
     expect(()=>aggregateHours([hour,hour],hour.day,hour.day)).toThrow();
     expect(()=>aggregateHours([{...hour,conversions:null}],hour.day,hour.day)).toThrow();
+    await db.update(adsCampaigns).set({status:'PAUSED'}).where(eq(adsCampaigns.id,camp.id));
+  });
+  it('contrasta semanas completas y distingue el informe de 90 días del latido',async()=>{
+    const tenantId=fx.kijutechTenantId,accountId=other,now=new Date('2026-09-10T10:00:00Z');
+    const [camp]=await db.insert(adsCampaigns).values({tenantId,accountId,nativeId:'456',status:'ENABLED'}).returning();
+    const end='2026-09-03';
+    const dates=Array.from({length:84},(_,i)=>addDays(end,-i));
+    const daily=dates.map((day,i)=>({tenantId,accountId,campaignId:camp.id,day,clicks:10,impressions:100,
+      cost:i%7===0?'10.00':'1.00',conversions:'1'}));
+    expect(weekdayReview(daily,dates,end,true)?.filter(x=>x.flag).map(x=>x.weekday)).toEqual([4]);
+    expect(weekdayReview(daily,dates,end,false)?.some(x=>x.flag)).toBe(false);
+    expect(weekdayReview([...daily,daily[0]],dates,end,true)).toBeNull();
+    expect(weekdayReview([{...daily[0],conversions:null}],dates,end,true)).toBeNull();
+    await db.insert(adsDailyCampaign).values(daily);
+    const covered=dates.map(day=>({tenantId,accountId,day,complete:true}));
+    await db.insert(adsDailyCoverage).values(covered.slice(1));
+    const read=async()=>coverage((await accountObservations(tenantId,accountId,now))!.rows);
+    expect((await read())[2].observations).toHaveLength(0);
+    await db.insert(adsDailyCoverage).values(covered[0]);
+    const data=[{campaignNativeId:camp.nativeId,device:'MOBILE',dayOfWeek:'MONDAY',hour:4,clicks:22,cost:12,conversions:3}];
+    const snapshot={ok:true,syncedAt:now,data,dataFrom:addDays(end,-89),dataTo:end};
+    await db.insert(adsPlanData).values({...snapshot,tenantId,accountId,kind:'segmentos'})
+      .onConflictDoUpdate({target:[adsPlanData.accountId,adsPlanData.kind],set:snapshot});
+    const checks=await read();
+    expect(checks[2].observations[0].detail).toContain('jueves 10.00');
+    expect(checks[0].observations[0].detail).toContain('22 clics');
+    expect(checks[0].observations[0].detail).toContain('No se cumple');
+    expect(checks[23].observations[0].detail).toContain('Móvil');
+    expect(checks[24].observations.some(x=>x.source==='mobile')).toBe(false);
+    expect(checks[1].observations.some(x=>x.source==='night')).toBe(false);
   });
   it('rechaza acceso ajeno, lector, cuenta no simulada y función de dirección',async()=>{
     for(const user of [null,fx.users.lector,fx.users.otraCuenta]){

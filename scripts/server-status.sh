@@ -5,6 +5,7 @@
 #   bash scripts/server-status.sh          resumen: versión, contenedores, web, Telegram, copias, cron, disco, errores
 #   bash scripts/server-status.sh --logs   además, las últimas 60 líneas del log de la app
 #   bash scripts/server-status.sh --ads-cobertura  solo recuentos de cuentas y cobertura de Ads
+#   bash scripts/server-status.sh --ads-resumen nombre_normalizado  agregados de una sola cuenta
 #   bash scripts/server-status.sh --tablas además, la lista de tablas de la base (solo lectura)
 #   bash scripts/server-status.sh --errores [palabra]  además, los últimos 25 fallos del registro de errores (cuenta real),
 #                                                    con su mensaje; con palabra (letras, números, guion bajo), solo las zonas que la contienen
@@ -21,6 +22,11 @@ ADS=0
 TABLAS=0
 [[ "${1:-}" == "--tablas" ]] && TABLAS=1
 FILTER=""
+if [[ "${1:-}" == "--ads-resumen" ]]; then
+  FILTER="${2:-}"
+  [[ "$FILTER" =~ ^[a-z0-9]{5,60}$ ]] || exit 2
+  ADS=2
+fi
 if [[ "${1:-}" == "--errores" ]]; then
   ERRS=1
   FILTER="${2:-}"
@@ -30,6 +36,85 @@ fi
 ssh -i "$KEY" -o BatchMode=yes "$HOST" "LOGS=$LOGS ERRS=$ERRS FILTER=$FILTER TABLAS=$TABLAS ADS=$ADS bash -s" <<'REMOTE'
 cd /opt/kijutech
 q() { docker exec kijutech_db psql -U kijutech -d kijutech_db -tAc "$1" 2>/dev/null; }
+if [ "$ADS" = 2 ]; then
+  docker exec -i kijutech_db psql -X -v ON_ERROR_STOP=1 -v needle="$FILTER" -U kijutech -d kijutech_db <<'SQL'
+BEGIN READ ONLY;
+SET LOCAL statement_timeout = '8s';
+SELECT d.name,d.status,d.manager,d.is_test,d.seen_at,
+ (SELECT max(seen_at) FROM ads_oauth_discovery WHERE tenant_id=t.id AND NOT simulated) AS ultimo_listado,
+ EXISTS(SELECT 1 FROM client_assets WHERE tenant_id=t.id AND kind='google_ads'
+ AND regexp_replace(value,'[^0-9]','','g')=:'needle') AS en_ficha
+FROM tenants t LEFT JOIN ads_oauth_discovery d ON d.tenant_id=t.id AND NOT d.simulated AND d.customer_id=:'needle'
+WHERE t.slug='kijutech' AND :'needle' ~ '^[0-9]{10}$';
+SELECT s.history_months, j.cursor->>'done' AS terminado,j.consecutive_failures AS fallos,
+ min(v.day) FILTER (WHERE v.complete) AS desde,
+ max(v.day) FILTER (WHERE v.complete) AS hasta,
+ count(*) FILTER (WHERE v.complete AND v.day >= (now() AT TIME ZONE a.time_zone)::date-90) AS completos_90
+FROM tenants t JOIN ads_accounts a ON a.tenant_id=t.id
+JOIN ads_settings s ON s.tenant_id=t.id
+LEFT JOIN ads_sync_state j ON j.tenant_id=t.id AND j.account_id=a.id AND j.source='historico'
+LEFT JOIN ads_daily_coverage v ON v.tenant_id=t.id AND v.account_id=a.id AND v.day < (now() AT TIME ZONE a.time_zone)::date
+WHERE t.slug='kijutech' AND a.customer_id=:'needle' AND a.platform='google' AND NOT a.simulated AND NOT a.is_test
+GROUP BY s.history_months,j.cursor->>'done',j.consecutive_failures;
+WITH target AS (
+ SELECT a.id,a.tenant_id,a.time_zone FROM ads_accounts a JOIN tenants t ON t.id=a.tenant_id
+ WHERE t.slug='kijutech' AND a.tracked AND NOT a.is_test AND NOT a.simulated AND a.platform='google'
+ AND regexp_replace(lower(a.name),'[^a-z0-9]','','g')=:'needle'
+), data AS (
+ SELECT d.day,d.cost,d.conversions,d.clicks FROM target a JOIN ads_daily_campaign d
+ ON d.tenant_id=a.tenant_id AND d.account_id=a.id JOIN ads_campaigns c
+ ON c.tenant_id=a.tenant_id AND c.account_id=a.id AND c.id=d.campaign_id AND c.status='ENABLED'
+ WHERE (SELECT count(*) FROM target)=1 AND d.day BETWEEN (now() AT TIME ZONE a.time_zone)::date-90
+ AND (now() AT TIME ZONE a.time_zone)::date-7
+)
+SELECT extract(isodow FROM day) AS dia,count(distinct day) AS dias,sum(clicks) AS clics,
+ sum(cost) AS coste,sum(conversions) AS conv FROM data GROUP BY 1 ORDER BY 1;
+SELECT p.kind,p.data_from,p.data_to,p.ok,jsonb_array_length(p.data) AS filas
+ FROM ads_plan_data p JOIN ads_accounts a ON a.id=p.account_id AND p.tenant_id=a.tenant_id
+ JOIN tenants t ON t.id=a.tenant_id WHERE t.slug='kijutech' AND a.tracked AND a.platform='google'
+ AND NOT a.is_test AND NOT a.simulated AND regexp_replace(lower(a.name),'[^a-z0-9]','','g')=:'needle'
+ AND jsonb_typeof(p.data)='array' ORDER BY p.kind;
+SELECT p.data_from,p.data_to,CASE WHEN (r->>'hour')::int<7 THEN '00-07' ELSE '07-24' END AS franja,
+ sum((r->>'clicks')::int) AS clics,round(sum((r->>'cost')::numeric),2) AS coste,
+ round(sum((r->>'conversions')::numeric),2) AS conv
+ FROM ads_plan_data p JOIN ads_accounts a ON a.id=p.account_id AND p.tenant_id=a.tenant_id
+ JOIN tenants t ON t.id=a.tenant_id CROSS JOIN LATERAL jsonb_array_elements(p.data) r
+ JOIN ads_campaigns c ON c.native_id=r->>'campaignNativeId' AND c.account_id=p.account_id AND c.tenant_id=p.tenant_id
+ WHERE t.slug='kijutech' AND a.tracked AND a.platform='google' AND c.status='ENABLED'
+ AND NOT a.is_test AND NOT a.simulated AND regexp_replace(lower(a.name),'[^a-z0-9]','','g')=:'needle'
+ AND p.kind='segmentos' AND p.ok AND (r->>'hour')::int BETWEEN 0 AND 23 GROUP BY 1,2,3;
+WITH matches AS (
+ SELECT a.*, count(*) OVER () AS n FROM ads_accounts a JOIN tenants t ON t.id=a.tenant_id
+ WHERE t.slug='kijutech' AND NOT a.simulated AND NOT a.is_test AND a.platform='google'
+ AND CASE WHEN :'needle' ~ '^[0-9]{10}$' THEN a.customer_id=:'needle' ELSE
+ strpos(regexp_replace(lower(a.name),'[^a-z0-9]','','g'), :'needle')>0
+ OR EXISTS (SELECT 1 FROM clients x WHERE x.tenant_id=a.tenant_id AND x.id=a.client_id
+ AND strpos(regexp_replace(lower(x.name),'[^a-z0-9]','','g'), :'needle')>0) END
+), scope AS (SELECT * FROM matches WHERE n=1)
+SELECT a.name,a.tracked,a.currency,a.status,a.time_zone,c.*,d.*,h.*
+FROM scope a
+CROSS JOIN LATERAL (
+ SELECT count(*) AS total,count(*) FILTER(WHERE status='ENABLED') AS activas,
+ count(*) FILTER(WHERE status='PAUSED') AS pausadas,max(last_seen_at) AS vista
+ FROM ads_campaigns WHERE tenant_id=a.tenant_id AND account_id=a.id
+) c
+CROSS JOIN LATERAL (
+ SELECT min(day) AS inicio,max(day) AS fin,count(distinct day) AS dias,sum(clicks) AS clics,
+ sum(cost) AS coste,sum(conversions) AS conv
+ FROM ads_daily_campaign WHERE tenant_id=a.tenant_id AND account_id=a.id
+ AND day>=current_date-90 AND day<current_date
+) d
+LEFT JOIN LATERAL (
+ SELECT (r.hour/4)*4 AS desde,count(distinct r.day) AS dias_h,sum(r.clicks) AS clicks_h,
+ sum(r.cost) AS coste_h,sum(r.conversions) AS conv_h
+ FROM ads_hourly_campaign r JOIN ads_campaigns k ON k.id=r.campaign_id AND k.tenant_id=r.tenant_id AND k.account_id=r.account_id
+ WHERE r.tenant_id=a.tenant_id AND r.account_id=a.id AND k.status='ENABLED'
+ AND r.day>=current_date-90 AND r.day<current_date GROUP BY 1
+) h ON true ORDER BY h.desde;
+ROLLBACK;
+SQL
+  exit $?
+fi
 if [ "$ADS" = 1 ]; then
   docker exec -i kijutech_db psql -X -v ON_ERROR_STOP=1 -U kijutech -d kijutech_db <<'SQL'
 BEGIN READ ONLY;

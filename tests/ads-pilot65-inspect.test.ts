@@ -6,6 +6,8 @@ vi.mock('@/lib/ads/settings', () => ({ connectionFor }));
 vi.mock('@/lib/ads/client', () => ({ runQuery }));
 
 import { inspectTestAccount } from '@/lib/ads/preview/test-account';
+import { inspectPausedAccount } from '@/lib/ads/preview/paused-review';
+import { afterEach } from 'vitest';
 
 const T = 'tenant-demo', M = '1234567890', C = '2345678901', O = '3456789012';
 const conn = { tenantId: T, mode: 'oauth' };
@@ -14,6 +16,24 @@ const child = (id: string, testAccount = true) => ({ customerClient: { id, manag
 const queue = (...pages: unknown[][]) => pages.forEach(p => runQuery.mockResolvedValueOnce(p));
 
 describe('inspectTestAccount', () => {
+  afterEach(()=>vi.unstubAllEnvs());
+  it('no consulta otra cuenta y no trata una campaña original pausada como copia',async()=>{
+    vi.stubEnv('ADS_TRIAL_CUSTOMER',C);
+    for (const [target,source] of [[O,O],[C,O]]) {
+      expect(await inspectPausedAccount(T,target,source,'123')).toBeNull();
+    }
+    expect(runQuery).not.toHaveBeenCalled();
+    queue(customer(C,false,false),[{campaign:{id:'123',status:'PAUSED'}}]);
+    const report=await inspectPausedAccount(T,C,C,'123');
+    expect(report?.checks).toHaveLength(65);
+    expect(report?.checks.every(c=>!!c.reason)).toBe(true);
+    expect(runQuery.mock.calls.map(c=>c[1])).toEqual([C,C]);
+  });
+  it('bloquea toda la cuenta si hay otra campaña activa',async()=>{
+    vi.stubEnv('ADS_TRIAL_CUSTOMER',C);
+    queue(customer(C,false,false),[{campaign:{id:'123',status:'PAUSED'}},{campaign:{id:'456',status:'ENABLED'}}]);
+    expect(await inspectPausedAccount(T,C,C,'123')).toBeNull();
+  });
   beforeEach(() => {
     vi.resetAllMocks();
     connectionFor.mockResolvedValue({ conn });

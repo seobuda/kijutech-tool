@@ -1,18 +1,21 @@
 import 'server-only';
 import { and,eq,gte,lte,gt,sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { adsAccounts as accounts,adsCampaigns as campaigns,adsHourlyCampaign as hours,adsLeadLinks as leads,
+import { adsDailyCoverage as control,adsAccounts as accounts,adsCampaigns as campaigns,adsHourlyCampaign as hours,adsLeadLinks as leads,
   adsGhlStageEvents as events,adsGhlStageConfigs as configs,adsLandingUrls as urls,adsTermProposals as terms,adsTermBatches as batches,
   adsConversionActions as goals,adsFindings as findings,adsDailyCampaign as daily,adsBudgets as budgets,
   adsPlanData as plan, adsAuditData as audit } from '@/lib/db/schema';
 import { aggregateHours } from '@/lib/ads/execution/hours-observed';
+import { weekdayReview } from '@/lib/ads/execution/weekdays';
+import { segmentSummary } from '@/lib/ads/execution/segment-summary';
 import { zonedDay,addDays } from '@/lib/ads/rules';
 import cases from '@/lib/ads/execution/cases.json';
 
 // Solo cobertura. Ningún recuento confirma por sí solo un diagnóstico ni concede permisos.
 export const sources = {
-  hours:[1,2,3,4,5,6], geo:[7,8,9,10,11,12], terms:[12,13,14,15,16,17,18,19,21,23],
-  keywords:[19,20,21,22,40,41,45], segments:[1,2,3,6,24,25,26], networks:[27,28,29,30,31],
+  mobile:[24],desktop:[25],tablet:[26],costlyHours:[2,6],
+  weekdays:[3],night:[1],hours:[1,2,4,5,6], geo:[7,8,9,10,11,12], terms:[12,13,14,15,16,17,18,19,21,23],
+  keywords:[19,20,21,22,40,41,45], segments:[1,2,6,24,25,26], networks:[27,28,29,30,31],
   subscriptions:[32], budgets:[33,34,35,36,37,38,39], daily:[33,34,35,36,37,38,39,40,41,42,43,44,45],
   ads:[46,47,48,49,53], assets:[4,48,49,50,51,52], pages:[54,55,56,57,58],
   goals:[59,60,61,62,63,64,65], leads:[1,5,39,55,56,59,60,62,63,64,65], stages:[62,63,64,65]
@@ -25,7 +28,7 @@ export function coverage(rows:Observation[]){
 
 // Solo para la vista de edición. No devuelve nombres, identificadores, URLs ni contenido del CRM.
 export async function accountObservations(tenantId:string,accountId:string,now=new Date()){
-  const [scope]=await db.select({client:accounts.clientId,tz:accounts.timeZone}).from(accounts).where(and(
+  const [scope]=await db.select({client:accounts.clientId,tz:accounts.timeZone,currency:accounts.currency}).from(accounts).where(and(
     eq(accounts.tenantId,tenantId),eq(accounts.id,accountId),eq(accounts.platform,'google'),
     eq(accounts.tracked,true),eq(accounts.simulated,false),eq(accounts.isTest,false)));
   if(!scope?.client||!scope.tz) return null;
@@ -34,6 +37,55 @@ export async function accountObservations(tenantId:string,accountId:string,now=n
   const common=(t:{tenantId:import('drizzle-orm/pg-core').AnyPgColumn;accountId:import('drizzle-orm/pg-core').AnyPgColumn})=>and(eq(t.tenantId,tenantId),eq(t.accountId,accountId));
   const rows:Observation[]=[];
   const add=(source:Source,count:number,detail:string)=>{if(count>0)rows.push({source,count,detail})};
+  // Doce semanas completas. Excluimos los seis últimos días cerrados por atribución tardía.
+  const until=addDays(today,-7);
+  const complete=await db.select({day:control.day}).from(control).where(and(common(control),
+    eq(control.complete,true),gte(control.day,start),lte(control.day,until)));
+  const active=await db.select({native:campaigns.nativeId}).from(campaigns).where(and(common(campaigns),
+    eq(campaigns.platform,'google'),eq(campaigns.status,'ENABLED')));
+  if(complete.length===84&&active.length===1){
+    const stats=await db.select({campaign:daily.campaignId,day:daily.day,clicks:daily.clicks,cost:daily.cost,conversions:daily.conversions})
+      .from(daily).innerJoin(campaigns,and(common(campaigns),eq(campaigns.id,daily.campaignId),eq(campaigns.status,'ENABLED'),
+        eq(campaigns.platform,'google'))).where(and(common(daily),eq(daily.platform,'google'),gte(daily.day,start),lte(daily.day,until)));
+    const groups=new Map<string,typeof stats>();
+    for(const row of stats){const group=groups.get(row.campaign)??[];group.push(row);groups.set(row.campaign,group)}
+    for(const group of groups.values()){
+      if(group.length<42)continue;
+      const review=weekdayReview(group,complete.map(r=>r.day),until,false);
+      if(!review)continue;
+      const total=review.reduce((sum,r)=>sum+r.spend,0),conv=review.reduce((sum,r)=>sum+r.conversions,0);
+      if(conv<=0)continue;
+      const avg=total/conv;
+      const high=review.filter(r=>r.clicks>=5&&r.conversions>0&&r.spend/r.conversions>2*avg);
+      if(high.length)add('weekdays',high.length,`12 semanas · CPA medio ${avg.toFixed(2)} ${scope.currency??''} · `+
+        high.map(r=>['domingo','lunes','martes','miércoles','jueves','viernes','sábado'][r.weekday]+' '+(r.spend/r.conversions).toFixed(2)).join(', ')+
+        ' · Contrasta la medición y los leads antes de excluir días.');
+    }
+  }
+  const [snapshot]=await db.select({data:plan.data,from:plan.dataFrom,to:plan.dataTo}).from(plan).where(and(
+    common(plan),eq(plan.kind,'segmentos'),eq(plan.ok,true),gte(plan.syncedAt,recent),lte(plan.syncedAt,now),
+    gte(plan.dataTo,addDays(today,-7)),lte(plan.dataTo,end)));
+  if(snapshot?.to&&snapshot.from===addDays(snapshot.to,-89)){
+    // Esta vista no incluye identidad de campaña. Evitar extrapolar datos de una a otra.
+    const report=active.length===1?segmentSummary(snapshot.data,active[0].native):null;
+    if(report){
+      const nights=report.hours.filter(h=>h.hour<7);
+      const sum=nights.reduce((s,n)=>({clicks:s.clicks+n.clicks,cost:s.cost+n.spend,conversions:s.conversions+n.conversions}),
+        {clicks:0,cost:0,conversions:0});
+      const metrics=(x:typeof report.total)=>`${x.clicks} clics · ${x.spend.toFixed(2)} ${scope.currency??''} · ${x.conversions.toFixed(2)} conversiones`;
+      add('night',nights.length,`00–07 h · ${snapshot.from} a ${snapshot.to} · ${metrics({...sum,spend:sum.cost})}`+
+        (sum.conversions>0?' · Hay conversiones. No se cumple el criterio de exclusión.':''));
+      for(const [device,key,label] of [['MOBILE','mobile','Móvil'],['DESKTOP','desktop','Ordenador'],['TABLET','tablet','Tablet']] as const){
+        const row=report.devices.find(d=>d.device===device);
+        if(row)add(key,1,`${label} · 90 días · ${metrics(row)}`);
+      }
+      const t=report.total;
+      const high=report.hours.filter(h=>t.clicks>0&&h.clicks>=20&&h.spend/h.clicks>1.5*t.spend/t.clicks&&
+        h.conversions/h.clicks<0.5*t.conversions/t.clicks);
+      if(high.length)add('costlyHours',high.length,'Horas de coste alto y baja conversión · '+high.map(h=>h.hour+' h').join(', ')+
+        ' · Revisa el horario de atención y la estrategia de puja.');
+    }
+  }
   const hr=await db.select({campaign:hours.campaignId,day:hours.day,hour:hours.hour,clicks:hours.clicks,cost:hours.cost,conversions:hours.conversions})
     .from(hours).innerJoin(campaigns,and(eq(hours.campaignId,campaigns.id),eq(campaigns.tenantId,tenantId),eq(campaigns.accountId,accountId),eq(campaigns.status,'ENABLED')))
     .where(and(common(hours),gte(hours.day,start),lte(hours.day,end)));
