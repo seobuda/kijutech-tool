@@ -26,7 +26,7 @@ import { signOut } from '@/app/(login)/actions';
 import type { SafeUser } from '@/lib/db/queries';
 import { ACCOUNT_LINKS, activeChild, breadcrumbs, isActive, visibleActions, visibleNav, type NavGroup, type NavItem } from './nav';
 import { CommandPalette } from './command-palette';
-import { useCrumbLabel } from './crumb-label';
+import { useCrumbState } from './crumb-label';
 import { useRoles } from './use-roles';
 import { GuideProvider, useGuide } from '@/components/guia/guide';
 
@@ -337,8 +337,8 @@ function UserMenu({ collapsed }: { collapsed?: boolean }) {
 // --- Migas ---------------------------------------------------------------------
 
 function Breadcrumbs({ pathname }: { pathname: string }) {
-  const named = useCrumbLabel(pathname);
-  const crumbs = breadcrumbs(pathname).map((c, i, all) => (named && i === all.length - 1 ? { ...c, label: named } : c));
+  const named = useCrumbState(pathname);
+  const crumbs = breadcrumbs(pathname, named).map((c, i, all) => (named && !named.account && i === all.length - 1 ? { ...c, label: named.label } : c));
   return (
     <ol className="flex min-w-0 items-center gap-1 text-sm" aria-label="Estás aquí">
       {crumbs.map((c, i) => {
@@ -348,7 +348,9 @@ function Breadcrumbs({ pathname }: { pathname: string }) {
             {i > 0 && <ChevronRight className="size-3.5 shrink-0 text-muted-foreground/60" aria-hidden />}
             {last ? (
               <span className="truncate font-medium text-foreground" aria-current="page">
-                {c.label}
+                {named?.account && named.label !== c.label ? (
+                  <><span className="sm:hidden">{named.label}</span><span className="hidden sm:inline">{c.label}</span></>
+                ) : c.label}
               </span>
             ) : (
               <Link href={c.href} className="truncate text-muted-foreground transition-colors hover:text-foreground">

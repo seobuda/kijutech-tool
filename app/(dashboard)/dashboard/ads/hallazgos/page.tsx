@@ -1,3 +1,4 @@
+import { EvidenceForm } from './evidence-form';
 import Link from 'next/link';
 import { ArrowLeft, BellOff, CalendarDays, CircleCheck, Gauge, Inbox, Megaphone, Stethoscope, Target } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -165,6 +166,7 @@ export default async function AdsShadowPage() {
 
           <Section title="Calendario del diagnóstico" description="Lo que el árbol consulta antes de culpar a la cuenta: cambios de Google (GOO-04), festivos y cierres del cliente (no son caídas de verdad) y lo que cambió en su negocio o en otros canales (DIA-07).">
             <div className="space-y-4">
+              {canEdit && <EvidenceForm canSave={isAdmin} accounts={view.accounts} simulated={view.simulatedMode} />}
               {canEdit && <EventForm accounts={view.accounts} />}
               <div>
                 <h3 className="mb-1 flex items-center gap-1.5 text-sm font-semibold">
@@ -180,7 +182,7 @@ export default async function AdsShadowPage() {
                           <Badge tone="outline">{KIND_LABEL[e.kind] ?? e.kind}</Badge> {fmtDay(e.day)}
                           {e.endDay ? ` → ${fmtDay(e.endDay)}` : ''} · {e.title} <span className="text-xs text-muted-foreground">({e.accountName ?? 'toda la agencia'}{e.by ? ` · ${e.by}` : ''})</span>
                         </span>
-                        {canEdit && <RemoveEventButton id={e.id} />}
+                        {canEdit && (!e.hasEvidence || isAdmin) && <RemoveEventButton id={e.id} />}
                       </li>
                     ))}
                   </ul>

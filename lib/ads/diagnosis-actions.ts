@@ -4,9 +4,10 @@
 // puntuar un diagnóstico y apuntar cosas en el calendario es «edit»; encender el hallazgo 13, diagnosticar ahora y
 // aplicar el umbral que propone la calibración es «admin». Ninguna escribe en Google Ads.
 import { revalidatePath } from 'next/cache';
-import { requirePermission } from '@/lib/auth/permissions';
+import { checkPermission, requirePermission } from '@/lib/auth/permissions';
 import { publicError } from '@/lib/errors';
-import { isYmd } from '@/lib/ads/rules';
+import { checkEvidence, readPacket } from '@/lib/ads/diagnostic-evidence';
+import { isYmd, zonedParts } from '@/lib/ads/rules';
 import { AdsSettingsError, saveAlertSettings } from '@/lib/ads/settings';
 import { getAccount, getSettingsRow } from '@/lib/ads/store';
 import * as ds from '@/lib/ads/diagnosis-store';
@@ -69,7 +70,7 @@ export async function addAdsDiagEventAction(input: { accountId?: string | null; 
 export async function removeAdsDiagEventAction(id: string): Promise<Ok> {
   try {
     const user = await requirePermission('edit');
-    if (!(await ds.deleteEvent(user.tenantId, String(id ?? '')))) return { ok: false, error: 'Esa entrada ya no existe.' };
+    if (!(await ds.deleteEvent(user.tenantId, String(id ?? ''), (await checkPermission('admin')).ok))) return { ok: false, error: 'Esa entrada ya no existe.' };
     refresh();
     return { ok: true };
   } catch (e) {
@@ -116,5 +117,27 @@ export async function applyAdsDiagCalibrationAction(): Promise<Ok<{ message: str
     return { ok: true, message: `Umbral aplicado: α = ${p.alfa} y z = ${p.z}. La próxima calibración lo tomará como el actual.` };
   } catch (e) {
     return fail(e, 'No se pudo aplicar el umbral');
+  }
+}
+
+/** El archivo aporta contadores, nunca permisos ni la cuenta de destino. */
+export async function saveAdsEvidenceAction(accountId: string, raw: string): Promise<Ok<{ message: string }>> {
+  try {
+    const user = await requirePermission('admin');
+    const acc = await getAccount(user.tenantId, accountId);
+    const settings = await getSettingsRow(user.tenantId);
+    if (!acc?.tracked || !settings || settings.authMode === 'none' || acc.simulated !== (settings.authMode === 'sim'))
+      return {ok:false, error:'Cuenta no disponible en este modo.'};
+    const today = zonedParts(new Date(), acc.timeZone || 'Europe/Madrid').date;
+    const packet = readPacket(raw, acc.id, acc.simulated, today);
+    if (!packet) return {ok:false, error:'Comprueba cuenta, modo, formato y fecha de los últimos siete días.'};
+    const {day, evidence} = packet;
+    const hit = checkEvidence(evidence);
+    await ds.insertEvent({tenantId:user.tenantId, accountId:acc.id, day, kind:'otro', evidence,
+      title: hit?.title ?? 'Contraste sin indicios suficientes', createdBy:user.id});
+    refresh();
+    return {ok:true, message:'Guardado para el próximo diagnóstico. Puedes quitarlo del calendario.'};
+  } catch (e) {
+    return fail(e, 'No se pudo guardar el contraste');
   }
 }

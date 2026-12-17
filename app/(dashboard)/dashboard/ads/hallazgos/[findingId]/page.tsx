@@ -1,3 +1,4 @@
+import { CrumbLabel } from '@/components/app-shell/crumb-label';
 import Link from 'next/link';
 import { SAFETY_NOTE } from '@/lib/ads/glossary';
 import { notFound } from 'next/navigation';
@@ -47,6 +48,7 @@ export default async function AdsFindingPage({ params }: { params: Promise<{ fin
   const title = f?.title ?? d?.title ?? 'Hallazgo';
   return (
     <PageContainer className="space-y-6">
+      <CrumbLabel label={title} />
       <PageHeader
         icon={Stethoscope}
         title={title}
@@ -283,8 +285,8 @@ export default async function AdsFindingPage({ params }: { params: Promise<{ fin
           )}
           <ul className="flex flex-wrap gap-2">
             {view.links.map((l) => (
-              <li key={l.url}>
-                <Button asChild size="sm" variant="outline">
+              <li key={l.url} className="min-w-0 max-w-full">
+                <Button asChild size="sm" variant="outline" className="h-auto min-h-9 max-w-full whitespace-normal py-2 text-left">
                   <a href={l.url} target="_blank" rel="noreferrer">
                     <ExternalLink aria-hidden /> {l.label}
                   </a>

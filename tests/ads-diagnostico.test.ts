@@ -2,7 +2,7 @@
 //  - Estadística: binomial negativa (5.1), z robusto (5.5), madurez (5.4), LMDI (4.3), calendario (9.5) y lo obsoleto
 //    (APR-08).
 //  - Examen del motor (4.8): los 27 casos con su criterio de aprobado. Los que dependen de datos que aún no existen (CRM,
-//    llamadas, web, formularios de Google, subastas) quedan como PENDIENTES, sin falsearlos.
+//    llamadas, web, formularios de Google y subastas) se prueban con evidencia sintética.
 //  - Con la base de datos real (cuenta de prueba propia que se borra al terminar): modo simulado con los escenarios del
 //    paso 6, sombra (sin hallazgo 13), puntuación, interruptor y calibración.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -32,6 +32,7 @@ import {
   type Diagnosis
 } from '@/lib/ads/diagnosis';
 
+import { checkEvidence, evidenceSchema, readPacket, type Evidence } from '@/lib/ads/diagnostic-evidence';
 import { ruleCalls, ruleLeadDelivery, ruleLaunch } from '@/lib/ads/signal-rules';
 import { camp, crm, days, input, series, TODAY as signalDate, YESTERDAY } from './ads-senales-fixture';
 
@@ -371,16 +372,55 @@ const CASES: Case[] = [
   }
 ];
 
-/** Casos que dependen de datos que todavía no existen: se dicen, no se falsean. */
-const PENDING: { n: number; name: string; why: string }[] = [
-  { n: 12, name: 'otra campaña del propio cliente o de la agencia anterior', why: 'EST-12 necesita el informe de subastas o los anuncios rastreados (DataForSEO)' },
-  { n: 14, name: 'formularios de Google que nadie descarga', why: 'MED-13 necesita los formularios de clientes potenciales' },
-  { n: 15, name: 'redirección nueva que borra el identificador de clic', why: 'MED-15 necesita la web rastreada (historial de la web del SEO)' },
-  { n: 16, name: 'leads baratos que no cualifican tras abrir amplia o AI Max', why: 'LEAD-02 necesita las etapas del CRM' },
-  { n: 17, name: 'cambio de formulario con el CRM vivo', why: 'sin el CRM no se puede contrastar (hoy cae en el caso 1: «medición o formulario»)' },
-  { n: 22, name: 'etiqueta duplicada (doble conteo)', why: 'MED-04 (paso 8) necesita el registro de cambios de la web' },
-  { n: 23, name: 'spam', why: 'LEAD-03 necesita el contenido o la etapa del lead en el CRM' }
+const external: [number, Evidence, RegExp, Partial<Evidence>][] = [
+  [12,{type:'auction',owner:'former_agency',otherAccount:true,matchedAds:3,overlappingDays:4},/competencia entre cuentas/,{owner:'unknown'}],
+  [14,{type:'google_form',submissions:8,downloaded:0,delivered:0,oldestPendingHours:26,deliveryChecked:true},/sin recoger/,{delivered:8}],
+  [15,{type:'redirect',probes:3,arrivedWithId:0,passedBefore:true,newRedirect:true,consentGranted:true},/identificador de clic/,{consentGranted:false}],
+  [16,{type:'quality',change:'ai_max',before:{leads:50,qualified:30,spendCents:50000},after:{leads:60,qualified:10,spendCents:45000},mature:true,comparable:true},/menos cualificados/,{mature:false}],
+  [17,{type:'form_change',changed:true,received:12,matchedAds:9,counted:0,lagElapsed:true},/sin medirlos/,{lagElapsed:false}],
+  [22,{type:'tag',deployment:true,distinctSubmissions:4,repeatedSameAction:3,counted:7,deduplicated:false},/doble conteo/,{deduplicated:true}],
+  [23,{type:'spam',reviewed:40,confirmedSpam:16,baselineReviewed:50,baselineSpam:5},/spam confirmado/,{confirmedSpam:2}]
 ];
+const eventFor = (evidence:unknown):DiagEvent => ({day:TODAY,endDay:null,kind:'otro',title:'Contraste',measuredForLeads:false,scope:'cuenta',evidence});
+for (const [n,evidence,expected,negative] of external) {
+  CASES.push({n,name:expected.source,run:() => {
+    const d = diagnose(build({events:[eventFor(evidence)]}));
+    return {d, detected:d.status === 'anotado' && !d.wouldAlert && expected.test(d.title),
+      explained:expected.test(d.causes[0]?.label ?? '') && !!d.causes[0]?.evidence.length && d.lines.haria.length > 20 &&
+        d.confidence === ([12,16].includes(n) ? 'posible' : 'media')};
+  }});
+  it('sin falsa alarma en el control negativo ' + n, () => {
+    const neutral = {...evidence,...negative};
+    expect(checkEvidence(evidenceSchema.parse(neutral))).toBeNull();
+    for (const e of [eventFor(neutral),{...eventFor(evidence),day:addDays(TODAY,-7)}, {...eventFor(evidence),scope:'agencia' as const}]) {
+      expect(diagnose(build({events:[e]})).status).toBe('sin_anomalia');
+    }
+  });
+}
+it('el último contraste válido sustituye al anterior y las métricas caídas impiden concluir', () => {
+  const [,evidence,,negative] = external[1];
+  const events = [eventFor(evidence), eventFor({...evidence, ...negative})];
+  events[0].day = addDays(TODAY,-1);
+  expect(diagnose(build({events})).status).toBe('sin_anomalia');
+  const stale = diagnose(build({events:[eventFor(evidence)],health:{metricas:'caida',estructura:'sana',cambios:'sana'}}));
+  expect(stale.status).toBe('no_comprobado');
+  expect(stale.causes).toEqual([]);
+});
+it('rechaza otras cuentas, entornos, fechas y datos personales, y conserva el diagnóstico de métricas', () => {
+  const id = '12345678-1234-4123-a123-123456789012';
+  const evidence = external[6][1];
+  const p = {accountId:id,simulated:true,day:TODAY,evidence};
+  const parse = (over:object) => readPacket(JSON.stringify({...p,...over}),id,true,TODAY);
+  expect(parse({})).toEqual(p);
+  for (const patch of [{accountId:id.replace('1','2')},{simulated:false},{day:'2026-02-31'},{day:addDays(TODAY,1)},
+      {evidence:{...evidence,email:'test@example.invalid'}},{evidence:{...evidence,confirmedSpam:50}}]) expect(parse(patch)).toBeNull();
+  const a = build({mod: day => since(8)(day) ? {form:0} : {}});
+  const base = diagnose(a);
+  const updated = diagnose({...a,events:[eventFor(evidence)]});
+  expect(updated.causes).toEqual(base.causes);
+  expect(updated.wouldAlert).toBe(base.wouldAlert);
+  expect(updated.observations.join(' ')).toContain('spam confirmado');
+});
 
 describe('Google Ads · examen del motor de diagnóstico (4.8, 27 casos)', () => {
   const results = new Map<number, { detected: boolean; explained: boolean }>();
@@ -392,18 +432,16 @@ describe('Google Ads · examen del motor de diagnóstico (4.8, 27 casos)', () =>
       expect(r.explained, JSON.stringify({ status: r.d.status, reason: r.d.reason, causes: r.d.causes.map((x) => [x.kind, x.confidence, x.label]), lines: r.d.lines })).toBe(true);
     });
   }
-  for (const p of PENDING) it.todo(`caso ${p.n} (pendiente): ${p.name} — ${p.why}`);
 
-  it('recuento: los 27 casos están, y el criterio de aprobado solo se alcanzará con los pendientes', () => {
-    const all = [...CASES.map((c) => c.n), ...PENDING.map((p) => p.n)].sort((x, y) => x - y);
+
+  it('recuento: 27 casos únicos con detección y explicación', () => {
+    const all = CASES.map((c) => c.n).sort((x, y) => x - y);
     expect(all).toEqual(Array.from({ length: 27 }, (_, i) => i + 1));
     const detected = [...results.values()].filter((r) => r.detected).length;
     const explained = [...results.values()].filter((r) => r.explained).length;
     expect(detected).toBe(CASES.length);
     expect(explained).toBe(CASES.length);
-    // Hoy: 20 de 27 detectados y explicados; el aprobado de 4.8 (≥ 25 y ≥ 21) necesita CRM, llamadas y web.
-    expect(CASES.length + PENDING.length).toBe(27);
-    expect(CASES.length).toBeGreaterThanOrEqual(20);
+    expect(CASES).toHaveLength(27);
   });
 });
 
@@ -520,6 +558,11 @@ describe('Google Ads · diagnóstico con la base de datos (modo simulado)', () =
     await syncSchedules(tid);
     await evaluateAll(tid, { mode: 'todas', now });
 
+    const store = await import('@/lib/ads/diagnosis-store');
+    const target = await accountId('9990000001');
+    const eventId = await store.insertEvent({tenantId:tid, accountId:target, kind:'otro',
+      day:'2026-12-01', title:'Contraste', evidence:external[6][1], createdBy:userId});
+    expect(await store.deleteEvent(tid,eventId)).toBe(false);
     const r = await runDiagnosis(tid, { force: true, calibrate: true, now });
     expect(r.accounts).toBe(5);
     expect(r.calibrated).toBe(true);
@@ -531,6 +574,9 @@ describe('Google Ads · diagnóstico con la base de datos (modo simulado)', () =
     const diag = (c: string) => rows.find((x) => x.accountId === ids.get(c))!.diagnosis as unknown as Diagnosis;
     // Clínica: competidor (confianza media como máximo). Abogados: bajada de presupuesto de la agencia.
     const cl = diag('9990000001');
+    expect(cl.observations.join(' ')).toContain('spam confirmado');
+    expect(diag('9990000002').observations.join(' ')).not.toContain('spam confirmado');
+    expect(await store.deleteEvent(tid,eventId,true)).toBe(true);
     // En la fecha fija la clínica es la cuenta que avisa (sin hechos abiertos que la tapen); si no, revisar la fecha.
     expect(cl.wouldAlert, 'clínica: ' + JSON.stringify({ s: cl.status, k: cl.kpi, facts: cl.facts })).toBe(true);
     expect(cl.kpi, JSON.stringify(cl.causes.map((x) => [x.kind, x.confidence]))).not.toBeNull();

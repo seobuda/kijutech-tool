@@ -36,7 +36,7 @@ export type DiagnosisListItem = {
   myScore: string | null;
   findingId: string | null;
 };
-export type EventView = { id: string; accountId: string | null; accountName: string | null; kind: string; day: string; endDay: string | null; title: string; measuredForLeads: boolean; by: string | null };
+export type EventView = { hasEvidence?: boolean; id: string; accountId: string | null; accountName: string | null; kind: string; day: string; endDay: string | null; title: string; measuredForLeads: boolean; by: string | null };
 
 export type ShadowView = {
   enabled: boolean;
@@ -125,7 +125,7 @@ export async function shadowView(tenantId: string, userId: number, now: Date = n
     stats,
     ready: { ok: reasons.length === 0, reasons },
     items,
-    events: events.map((e) => ({ id: e.id, accountId: e.accountId, accountName: e.accountName, kind: e.kind, day: e.day, endDay: e.endDay, title: e.title, measuredForLeads: e.measuredForLeads, by: e.userName })),
+    events: events.map((e) => ({ hasEvidence: !!e.evidence, id: e.id, accountId: e.accountId, accountName: e.accountName, kind: e.kind, day: e.day, endDay: e.endDay, title: e.title, measuredForLeads: e.measuredForLeads, by: e.userName })),
     platform: PLATFORM_CHANGES,
     accounts,
     thresholds: { alfa: t.diagAlfa, z: t.diagZ }

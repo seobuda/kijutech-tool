@@ -162,7 +162,15 @@ export async function holidayRegionFor(tenantId: string, acc: { id: string; clie
  */
 export async function calendarFor(tenantId: string, acc: { id: string; customerId: string; simulated: boolean; clientId?: string | null }, from: string, to: string, coreFrom: string = from): Promise<DiagEvent[]> {
   const events: DiagEvent[] = [];
-  for (const e of await eventsFor(tenantId, acc.id, from, to)) events.push({ day: e.day, endDay: e.endDay, kind: e.kind as DiagEvent['kind'], title: e.title, measuredForLeads: e.measuredForLeads, scope: e.accountId ? 'cuenta' : 'agencia' });
+  const rows = await eventsFor(tenantId, acc.id, from, to);
+  // Solo ordenamos los contrastes. Conservamos la prioridad original de festivos y cierres.
+  const checks = rows.filter(e => e.accountId === acc.id && e.evidence)
+    .sort((a,b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id.localeCompare(a.id));
+  for (const e of [...rows.filter(row => !row.evidence), ...checks]) {
+    events.push({ day:e.day, endDay:e.endDay, kind:e.kind as DiagEvent['kind'], title:e.title,
+      measuredForLeads:e.measuredForLeads, scope:e.accountId ? 'cuenta' : 'agencia',
+      ...(e.evidence ? { evidence:e.evidence } : {}) });
+  }
   for (const e of await externalEvents(tenantId, coreFrom, to).catch(() => [])) {
     if (e.kind === 'festivo') events.push({ day: e.date, endDay: e.endDate, kind: 'festivo', title: e.title, measuredForLeads: false, scope: 'agencia' });
     else if (e.kind === 'google') events.push({ day: e.date, endDay: e.endDate, kind: 'google', title: e.title, measuredForLeads: false, scope: 'agencia' });
@@ -198,9 +206,9 @@ export async function insertEvent(values: typeof adsDiagEvents.$inferInsert): Pr
   const [r] = await db.insert(adsDiagEvents).values(values).returning({ id: adsDiagEvents.id });
   return r.id;
 }
-export async function deleteEvent(tenantId: string, id: string): Promise<boolean> {
+export async function deleteEvent(tenantId: string, id: string, allowEvidence = false): Promise<boolean> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return false;
-  const r = await db.delete(adsDiagEvents).where(and(eq(adsDiagEvents.tenantId, tenantId), eq(adsDiagEvents.id, id))).returning({ id: adsDiagEvents.id });
+  const r = await db.delete(adsDiagEvents).where(and(eq(adsDiagEvents.tenantId, tenantId), eq(adsDiagEvents.id, id), allowEvidence ? undefined : isNull(adsDiagEvents.evidence))).returning({ id: adsDiagEvents.id });
   return r.length > 0;
 }
 

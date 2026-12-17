@@ -35,5 +35,5 @@ export function AccountCrumb({ name }: { name: string }) {
       router.refresh();
     }
   }, [pathname, router]);
-  return <CrumbLabel label={accountCrumbLabel(name, pathname)} />;
+  return <CrumbLabel label={accountCrumbLabel(name, pathname)} account={name} />;
 }

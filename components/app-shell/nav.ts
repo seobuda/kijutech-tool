@@ -380,7 +380,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   'content-plan': 'Plan de contenido'
 };
 
-export function breadcrumbs(pathname: string): { href: string; label: string }[] {
+export function breadcrumbs(pathname: string, named?: {label: string; account?: string} | null): { href: string; label: string }[] {
   const tab = OPERACIONES_TABS.find((t) => t.href === pathname);
   const parts = pathname.split('/').filter(Boolean);
   const out: { href: string; label: string }[] = [];
@@ -398,6 +398,11 @@ export function breadcrumbs(pathname: string): { href: string; label: string }[]
     }
     const tabHit = OPERACIONES_TABS.find((t) => t.href === acc);
     const label = tabHit && acc !== '/dashboard/operaciones' ? tabHit.label : (acc.startsWith('/dashboard/ads/') ? ADS_SEGMENT_LABELS[p] : undefined) ?? SEGMENT_LABELS[p];
+    if (/^\/dashboard\/ads\/(cuentas|hallazgos)\/[^/]+$/.test(acc)) {
+      const account = acc.startsWith('/dashboard/ads/cuentas/');
+      out.push({href:acc, label:account ? named?.account || 'Cuenta' : named?.label || 'Hallazgo'});
+      continue;
+    }
     // Identificadores (uuid, números): se muestran abreviados.
     out.push({ href: acc, label: label ?? (/^[0-9a-f-]{8,}$/i.test(p) || /^\d+$/.test(p) ? 'Detalle' : decodeURIComponent(p)) });
   }

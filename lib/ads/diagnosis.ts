@@ -13,6 +13,7 @@
 // contraste) → confianza alta / media / posible / baja, o «no concluyente» con la siguiente comprobación guiada.
 import { addDays, daysBetween, type SourceHealth } from '@/lib/ads/rules';
 import { estimateK, money } from '@/lib/ads/finding-rules';
+import { checkEvidence, evidenceSchema, type Evidence } from '@/lib/ads/diagnostic-evidence';
 import { mentionsObsolete, PLATFORM_CHANGES, specialPeriod } from '@/lib/ads/diagnosis-calendar';
 import { biddingKind, pujObservations } from '@/lib/ads/bidding-status';
 import type { Thresholds } from '@/lib/ads/thresholds';
@@ -51,7 +52,7 @@ export type DiagChange = {
 };
 export type DiagStatusDay = { campaign: string; day: string; biddingStatus: string | null; primaryStatus: string | null; reasons: string[] };
 export type DiagEventKind = 'plataforma' | 'festivo' | 'cierre' | 'marketing' | 'precio' | 'otro' | 'google';
-export type DiagEvent = { day: string; endDay: string | null; kind: DiagEventKind; title: string; measuredForLeads: boolean; onlyTargetBidding?: boolean; scope: 'cuenta' | 'agencia' };
+export type DiagEvent = { evidence?: unknown; day: string; endDay: string | null; kind: DiagEventKind; title: string; measuredForLeads: boolean; onlyTargetBidding?: boolean; scope: 'cuenta' | 'agencia' };
 /** Hallazgo abierto de otra regla (hechos duros y medición): el árbol lo usa como hecho, no lo recalcula. */
 export type DiagFact = { kind: string; title: string; campaignNativeId: string | null; since: string; /** Mejora D1: «media» si es una medición rota en nivel sospecha (no es un hecho firme). */ confidence?: 'alta' | 'media' };
 /** Mejora D1: una medición rota en nivel «sospecha» entra en el árbol con confianza «media», no como hecho firme. */
@@ -645,6 +646,32 @@ const capConf = (c: Confidence, cap: Confidence): Confidence => (CONF_RANK[c] < 
  * «sin comprobar» (caso 27: nunca «todo bien» ni «formulario roto»).
  */
 export function diagnose(a: DiagInput): Diagnosis {
+  const d = diagnoseMetrics(a);
+  if (d.status === 'no_comprobado' || a.health.metricas !== 'sana') return d;
+  // Los contrastes se anotan en sombra. No desplazan un diagnóstico activo ni generan avisos.
+  const seen = new Set<Evidence['type']>();
+  for (const e of [...a.events].sort((x,y) => y.day.localeCompare(x.day))) {
+    if (!e.evidence || e.scope !== 'cuenta' || e.kind !== 'otro' || e.day > a.today || e.day < addDays(a.today,-6)) continue;
+    const parsed = evidenceSchema.safeParse(e.evidence);
+    if (!parsed.success || seen.has(parsed.data.type)) continue;
+    seen.add(parsed.data.type);
+    const hit = checkEvidence(parsed.data);
+    if (!hit) continue;
+    d.observations.push(hit.title + '. ' + hit.detail + ' ' + hit.next);
+    if (d.status !== 'sin_anomalia' || d.reason || d.wouldAlert || d.facts.length) continue;
+    d.status = 'anotado';
+    d.title = a.name + ' · ' + hit.title;
+    d.reason = 'Contraste con datos aportados para la cuenta';
+    d.startDay = e.day;
+    d.confidence = hit.confidence;
+    d.lines = { que: hit.title, porQue: hit.detail, creo: d.reason, haria: hit.next };
+    d.causes.push({kind:'externa', label:hit.title, confidence:hit.confidence, evidence:[hit.detail],
+      explains:null, day:e.day, checks:{date:null,magnitude:null,contrast:null}, campaignNativeIds:[], step:3});
+  }
+  return d;
+}
+
+function diagnoseMetrics(a: DiagInput): Diagnosis {
   const t = a.t;
   const src: DiagSourceFlags = { searchConsole: false, crm: false, calls: false, ga4: false, webChanges: false, auctions: false, segments: false, ...(a.sources ?? {}) };
   const series = buildSeries(a);

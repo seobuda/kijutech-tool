@@ -7991,6 +7991,7 @@ export const adsDiagEvents = pgTable(
     day: date('day').notNull(),
     endDay: date('end_day'),
     title: varchar('title', { length: 300 }).notNull(),
+    evidence: jsonb('evidence'),
     measuredForLeads: boolean('measured_for_leads').notNull().default(false),
     createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at').notNull().defaultNow()

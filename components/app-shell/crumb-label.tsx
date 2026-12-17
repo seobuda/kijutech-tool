@@ -6,7 +6,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { usePathname } from 'next/navigation';
 
-type State = { path: string; label: string } | null;
+type State = { path: string; label: string; account?: string } | null;
 let state: State = null;
 const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
@@ -15,10 +15,10 @@ const subscribe = (f: () => void) => {
   return () => subs.delete(f);
 };
 
-export function CrumbLabel({ label }: { label: string }) {
+export function CrumbLabel({ label, account }: { label: string; account?: string }) {
   const pathname = usePathname();
   useEffect(() => {
-    state = { path: pathname, label };
+    state = { path: pathname, label, account };
     emit();
     return () => {
       if (state?.path === pathname) {
@@ -26,12 +26,16 @@ export function CrumbLabel({ label }: { label: string }) {
         emit();
       }
     };
-  }, [pathname, label]);
+  }, [pathname, label, account]);
   return null;
 }
 
 /** Nombre puesto por la página para esta ruta, o null. */
-export function useCrumbLabel(pathname: string): string | null {
+export function useCrumbState(pathname: string): State {
   const s = useSyncExternalStore(subscribe, () => state, () => null);
-  return s && s.path === pathname ? s.label : null;
+  return s && s.path === pathname ? s : null;
+}
+
+export function useCrumbLabel(pathname: string): string | null {
+  return useCrumbState(pathname)?.label ?? null;
 }

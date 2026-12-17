@@ -173,9 +173,22 @@ describe('Google Ads · migas', () => {
     for (const [path, label] of Object.entries(expected)) expect(breadcrumbs(path).at(-1)?.label, path).toBe(label);
   });
 
-  // Sigue pendiente (diseño v2 §3.4): la miga intermedia de la cuenta o del hallazgo dice «Detalle»; la última miga ya
-  // nombra la cuenta (CrumbLabel). Quitarla exige tocar crumb-label.tsx y app-shell.tsx, compartidos y no aprobados.
-  it.todo('ninguna miga de una ruta de cuenta o de hallazgo dice «Detalle»: nombra la cuenta o el hallazgo — armazón compartido, decisión 4 de Enric (P2)');
+  it('los enlaces externos del hallazgo admiten varias líneas en móvil', () => {
+    const source = readFileSync(join(ADS, 'hallazgos', '[findingId]', 'page.tsx'), 'utf8');
+    expect(source.slice(source.indexOf('view.links.map'))).toMatch(/max-w-full whitespace-normal/);
+  });
+  it('nombra la cuenta intermedia sin repetirla en la pestaña y enlaza su resumen', () => {
+    const path = BASE + '/cuentas/' + UUID;
+    const named = { account:'Clínica Sol', label:'Clínica Sol · Datos' };
+    expect(breadcrumbs(path + '/datos', named).slice(-2)).toEqual([
+      {href:path, label:'Clínica Sol'}, {href:path + '/datos',label:'Datos'}
+    ]);
+    expect(breadcrumbs(path).at(-1)?.label).toBe('Cuenta');
+    const finding = BASE + '/hallazgos/' + UUID;
+    expect(breadcrumbs(finding).at(-1)?.label).toBe('Hallazgo');
+    expect(breadcrumbs(finding,{label:'Pérdida de clics'}).at(-1)?.label).toBe('Pérdida de clics');
+    expect(breadcrumbs('/dashboard/clientes/' + UUID).at(-1)?.label).toBe('Detalle');
+  });
 });
 
 describe('Google Ads · contexto de cuenta (piloto PA-PRES-01)', () => {
