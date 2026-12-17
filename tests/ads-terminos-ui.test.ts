@@ -419,14 +419,42 @@ describe('ADS-17 · Términos: confirmación segura al aprobar', () => {
 
   it('los errores no se ocultan: la ruta de error sigue mostrando el texto del servidor', async () => {
     const { readFileSync } = await import('node:fs');
-    const src = readFileSync('app/(dashboard)/dashboard/ads/cuentas/[accountId]/terminos/term-batch.tsx', 'utf8');
-    expect(src).toContain('else setMsg({ ok: false, text: r.error });');
-    // Las tres aprobaciones (fila, elegidas y grupo) usan la confirmación propia; la fila y el grupo, también en revisión.
-    expect(src).toContain("decisionNote(1, review), undefined, true)");
-    expect(src).toMatch(/approvedNote\(ids\.length\),[\s\S]{0,120}true\s*\)/);
-    expect(src).toContain('(r) => decisionNote(r.ids.length, reviewGroup(g)), (r) => undo.start(r.ids), true)');
-    // Ninguna llamada de aprobar se queda sin texto propio (antes, «Mantener» caía en el del servidor).
-    expect(src).not.toMatch(/run\(\(\) => decideAdsTermsAction\(\[p\.id\], 'aprobada'\)\)/);
+    const { resolve } = await import('node:path');
+    const file = resolve(process.cwd(), 'app/(dashboard)/dashboard/ads/cuentas/[accountId]/terminos/term-batch.tsx');
+    // Sin depender del formato: se quitan comentarios y se compactan espacios, saltos (CRLF incluidos) y comas finales.
+    const src = readFileSync(file, 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/(^|[^:])\/\/.*$/gm, '$1')
+      .replace(/\s+/g, ' ')
+      .replace(/,\s*([)}\]])/g, '$1')
+      .replace(/\s*([(){}\[\],;:])\s*/g, '$1');
+    // Cada llamada completa a run(...), con paréntesis equilibrados.
+    const runCalls: string[] = [];
+    for (let i = src.indexOf('run('); i !== -1; i = src.indexOf('run(', i + 1)) {
+      if (/[\w.$]/.test(src[i - 1] ?? '')) continue;
+      let depth = 0;
+      for (let j = i + 3; j < src.length; j++) {
+        if (src[j] === '(') depth++;
+        else if (src[j] === ')' && --depth === 0) {
+          runCalls.push(src.slice(i, j + 1));
+          break;
+        }
+      }
+    }
+    // Errores: la rama sin éxito muestra r.error tal cual, sin pasar por okFlash ni por un texto propio.
+    expect(src).toMatch(/else ?\{?setMsg\(\{ok:false,text:r\.error\}\)/);
+    expect(src).not.toMatch(/ok:false,text:okFlash/);
+    // Las tres aprobaciones (fila, elegidas y grupo) usan la confirmación propia, con `own` = true como último argumento.
+    const approvals = runCalls.filter((c) => /decideAdsTermsAction\([^)]*'aprobada'\)|approveAdsTermGroupAction\(/.test(c));
+    expect(approvals).toHaveLength(3);
+    for (const c of approvals) {
+      expect(c).toMatch(/(decisionNote|approvedNote)\(/);
+      expect(c).toMatch(/,true\)$/);
+    }
+    // La fila y el grupo distinguen revisión («Mantener»); las elegidas, aprobación.
+    expect(approvals.some((c) => /\[p\.id\]/.test(c) && /decisionNote\(1,review\)/.test(c))).toBe(true);
+    expect(approvals.some((c) => /approveAdsTermGroupAction\(/.test(c) && /decisionNote\([^)]*reviewGroup\(g\)\)/.test(c))).toBe(true);
+    expect(approvals.some((c) => /decideAdsTermsAction\(ids,'aprobada'\)/.test(c) && /approvedNote\(ids\.length\)/.test(c))).toBe(true);
   });
 
   it('«Mantener» una negativa ya aplicada: «se mantiene», en singular o plural, sin copiar, pegar ni aplicar', () => {
