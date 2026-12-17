@@ -328,8 +328,16 @@ describe('matriz por horas · fuente', () => {
   });
   it('sin ?dia= la matriz va arriba y el día plegado; con ?dia= explícito, al revés', () => {
     expect(page).toMatch(/const diaExplicit = v\.vista === 'horas' && typeof q\.dia === 'string' && v\.hourly\?\.day === q\.dia/);
-    expect(page).toMatch(/diaExplicit \? \(\s*<>\s*<HoursView v=\{v\} slug=\{slug\} link=\{link\} \/>\s*<HourMatrixSection [^>]*folded \/>/);
-    expect(page).toMatch(/\) : \(\s*<>\s*<HourMatrixSection v=\{v\} hm=\{hm\} slug=\{slug\} link=\{link\} \/>\s*<HoursView [^>]*folded \/>/);
+    // Orden estricto en cada rama: la primera pieza va desplegada y la otra, plegada, después. Entre ambas se toleran otras
+    // secciones autocerradas (p. ej. llamadas y formularios, ADS-17-DATOS18) y props nuevas, pero no un cambio de orden.
+    const between = String.raw`(?:\s*<[A-Z]\w*[^>]*\/>)*\s*`;
+    const open = (props: string) => String.raw`(?![^>]*\bfolded\b)${props}[^>]*\/>`;
+    expect(page).toMatch(
+      new RegExp(String.raw`diaExplicit \? \(\s*<>\s*<HoursView ` + open(String.raw`(?=[^>]*\bv=\{v\})(?=[^>]*\blink=\{link\})`) + between + String.raw`<HourMatrixSection (?=[^>]*\bhm=\{hm\})[^>]*\bfolded \/>`)
+    );
+    expect(page).toMatch(
+      new RegExp(String.raw`\) : \(\s*<>\s*<HourMatrixSection ` + open(String.raw`(?=[^>]*\bv=\{v\})(?=[^>]*\bhm=\{hm\})(?=[^>]*\blink=\{link\})`) + between + String.raw`<HoursView (?=[^>]*\bv=\{v\})[^>]*\bfolded \/>`)
+    );
     // El día solo se arrastra en los enlaces si llegó explícito (si no, cambiar de pestaña lo volvería «explícito»).
     expect(page).toContain("dia: over.dia !== undefined ? over.dia : diaExplicit ? (v.hourly?.day ?? null) : null");
     // En el móvil, «Por horas» cabe sin desplazar las pestañas: etiqueta corta en conversiones.

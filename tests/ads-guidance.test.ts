@@ -344,12 +344,21 @@ describe('filtros y recuentos', () => {
 describe('la lógica de la guía es pura y no amplía nada', () => {
   const dir = join(ROOT, 'lib', 'ads', 'guidance');
   const files = readdirSync(dir).filter((f) => f.endsWith('.ts'));
+  // Lista exacta: los módulos hermanos de la guía (por alias obligatorio) y la única dependencia pura (vistas).
+  const PURE_IMPORTS = new Set([
+    '@/lib/ads/guidance/catalog',
+    '@/lib/ads/guidance/links',
+    '@/lib/ads/guidance/evaluate',
+    '@/lib/ads/vistas'
+  ]);
 
   it('sin base de datos, servidor, red, secretos ni escrituras', () => {
     for (const f of files) {
       const src = readFileSync(join(dir, f), 'utf8');
-      const imports = [...src.matchAll(/from '([^']+)'/g)].map((m) => m[1]);
-      for (const i of imports) expect(i === '@/lib/ads/vistas' || i.startsWith('./'), `${f} importa ${i}`).toBe(true);
+      const imports = [...src.matchAll(/from\s+['"]([^'"]+)['"]/g)].map((m) => m[1]);
+      for (const i of imports) expect(PURE_IMPORTS.has(i), `${f} importa ${i}`).toBe(true);
+      // Sin imports de efecto, dinámicos ni require que esquiven la lista.
+      expect(src, f).not.toMatch(/^\s*import\s+['"]|import\(|require\(/m);
       expect(src, f).not.toMatch(/process\.env|fetch\(|'use server'|server-only/);
     }
   });

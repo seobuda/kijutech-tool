@@ -409,7 +409,22 @@ describe('desgloses · fuente', () => {
     expect(data).not.toMatch(/runQuery|lib\/ads\/client|\.insert\(|\.update\(|\.delete\(/);
     expect(pure).not.toMatch(/server-only|lib\/db|fetch\(/);
     // El índice no arrastra el módulo de servidor al navegador.
-    expect(src(BREAKDOWN, 'index.ts')).toMatch(/export type \{ DeviceBreakdownData, HourActionContext \} from '\.\/data'/);
+    // Ruta relativa o alias (norma de arquitectura): lo que importa es que sea `export type`, nunca un export de valor.
+    const index = src(BREAKDOWN, 'index.ts');
+    expect(index).toMatch(/export type \{ DeviceBreakdownData, HourActionContext \} from '(?:\.\/|@\/lib\/ads\/breakdown\/)data'/);
+    expect(index).not.toMatch(/export \{[^}]*\} from '(?:\.\/|@\/lib\/ads\/breakdown\/)data'/);
+    expect(index).not.toMatch(/export \* from '(?:\.\/|@\/lib\/ads\/breakdown\/)data'/);
+  });
+
+  it('la página pasa a cada desglose su lectura: dispositivo en «Por campaña» y llamadas en ambas ramas de «Por horas»', () => {
+    expect(page).toMatch(/const dev: DeviceBreakdownData \| null \| 'error' = v\.vista === 'campanas' \? await deviceBreakdownData\(user\.tenantId, v\.accountId, scope\)/);
+    expect(page).toMatch(/const hac: HourActionContext \| null \| 'error' = v\.vista === 'horas' \? await hourActionContext\(user\.tenantId, v\.accountId, scope\)/);
+    expect(page).toMatch(/<CampaignsView [^>]*\/>\s*<DeviceSection v=\{v\} dev=\{dev\} slug=\{slug\} \/>/);
+    expect([...page.matchAll(/<HourActionSection v=\{v\} hac=\{hac\} slug=\{slug\} \/>/g)]).toHaveLength(2);
+    expect(page).toMatch(/function DeviceSection\(\{ v, dev, slug \}: \{ v: DatosView; dev: DeviceBreakdownData \| null \| 'error'; slug: string \}\)/);
+    expect(page).toMatch(/function HourActionSection\(\{ v, hac, slug \}: \{ v: DatosView; hac: HourActionContext \| null \| 'error'; slug: string \}\)/);
+    // La página importa las lecturas del módulo de servidor, no del índice compartido con el cliente.
+    expect(page).toContain("from '@/lib/ads/breakdown/data'");
   });
 
   it('el CSV se lee en el navegador: sin acciones de servidor, sin fetch y sin errores técnicos al cliente', () => {
