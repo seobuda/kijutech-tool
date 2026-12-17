@@ -196,3 +196,14 @@ Detectado en el código de otros encargos (no corregido aquí):
      subcuenta);
    - los campos v26 del ensayo de ejecución;
    - GA4 con una propiedad real.
+
+## Relevo local del 17 de diciembre
+
+Producción y origin/main verificados en f65e084d durante la publicación. El alcance publicado termina en el panel del piloto. Las integraciones están en codex/ads-departamento-17. El selector MODELOS-002 está en 1b472a37. Consultar el modo antes de delegar y revisar el registro Git. No reabrir encargos antiguos al recuperar cuota.
+
+- 917a1465 contiene store, la ruta de eventos, las 54 técnicas, el laboratorio y la selección por ID. Los embudos se importan de cada subcuenta y se eligen por cliente y pipeline. Clase, visita y propuesta son ejemplos. La conciliación pasa por purgeLeadData y syncStageLinks.
+- 539f0bc9 pasó el mapa y 231 archivos de Vitest en Docker con dos bases desechables, sin credenciales. 3650 pruebas correctas, dos omitidas y trece pendientes. La migración 0115 se probó solo en bases temporales. 39678db3 pasó TypeScript tras incorporar el selector.
+- En el cambio 40b20033 se validaron 152 pruebas dirigidas de seis archivos. Cuatro nuevos escenarios unen reglas reales y diagnóstico con datos sintéticos. Se eliminaron siete ayudas dependientes del ratón. La revisión de navegador anterior a estos retoques fue en simulación. No equivale a una comprobación con cuentas reales.
+- No atribuir automáticamente una venta ni inferir etapas intermedias. No activar la recepción de eventos, subir conversiones, publicar ni enviar avisos. Requisitos y límites en [alta GHL](../ads/ALTA-GHL-ADS.md).
+- Siguen abiertos siete casos del examen histórico del diagnóstico. Contrastar propiedad de dominios, lectura de formularios nativos, redirecciones, calidad después de cambios de concordancia, historial de formularios, doble etiquetado y spam. La existencia de datos parciales o informes independientes no certifica por sí sola el origen de una anomalía. Queda aparte el nombre de la miga intermedia del armazón compartido, fuera del permiso de esa revisión.
+- TypeScript sin errores en 40b20033. La suite completa anterior corresponde a 539f0bc9. El relevo no implica aprobación de producción.

@@ -195,7 +195,7 @@ correo o un teléfono. Sirve para medir, no para subir: sin `gclid` no hay subid
   `/forms/` por encima de 50; si Private Integrations ofrece ambos permisos en todos los planes.
 - Eventos firmados sin `webhookId`: un reenvío tardío de una etapa antigua puede guardarse otra vez.
 - `client_leads` no guarda la subcuenta: el envío exacto se busca en todo el cliente (ids de envío únicos, sin comprobar).
-- La conciliación de enlaces (`lib/ads/stages/reconcile.ts`) no tiene quien la llame fuera de las pruebas.
+- La conciliación de enlaces (`lib/ads/stages/reconcile.ts`) se invoca desde syncStageLinks durante el mantenimiento de leads. Requiere activación y autorización.
 - Ventana de subida offline de Google y comportamiento con `gbraid`/`wbraid`: según la documentación de Google, sin probar.
 - Un cambio de etapa en HighLevel exige actualizar el embudo en Brain y el filtro del workflow.
 - Con consentimiento `denied` o ausente no se sube nada, venga de donde venga.
