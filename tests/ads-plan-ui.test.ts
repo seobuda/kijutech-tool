@@ -274,7 +274,7 @@ it('la recomendación distingue práctica de cambio y oculta el enlace real sin 
   const render=(canEdit:boolean,id:number,over:Partial<PlanItemView>={},simulated=false)=>renderToStaticMarkup(createElement(ItemDetail,{simulated,
     canEdit,i:item(1,{operations:[{id,title:'Horario',guard:'Comprobar',check:'Verificar',practiceHref:`/dashboard/ads/cuentas/${ACC}/planificacion?vista=margen&practica=${id}#practica`}],...over})
   }));
-  expect(render(true,1)).toContain('operacion=1#cambios');
+  expect(render(true,1)).toContain('operacion=1&amp;propuesta=00000000-0000-4000-8000-000000000001#cambios');
   expect(render(true,1)).toContain('practica=1#practica');
   expect(render(false,1)).not.toContain('#cambios');
   expect(render(true,1,{},true)).not.toContain('#cambios');

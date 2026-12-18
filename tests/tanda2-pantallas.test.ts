@@ -83,7 +83,7 @@ describe('Ads: historial de cambios en castellano (guion de Revisión, línea de
     expect(humanizeStoredChange('Cambio en campaña por x el 8 dic')).toBe('Cambio en campaña por x el 8 dic');
   });
   it('Planificación y la auditoría pasan esos textos por humanizeStoredChange', () => {
-    expect(src('app/(dashboard)/dashboard/ads/cuentas/[accountId]/planificacion/plan-section.tsx')).toContain('Aplicado: {humanizeStoredChange(i.appliedEvent)}.');
+    expect(src('app/(dashboard)/dashboard/ads/cuentas/[accountId]/planificacion/plan-section.tsx')).toContain('Cambio detectado en Google Ads · {humanizeStoredChange(i.appliedEvent)}.');
     expect(src('app/(dashboard)/dashboard/ads/cuentas/[accountId]/audit-section.tsx')).toContain('{i.regressionCause ? humanizeStoredChange(i.regressionCause) : null}');
   });
   it('los sitios que pintaban la API usan el glosario', () => {
@@ -91,7 +91,7 @@ describe('Ads: historial de cambios en castellano (guion de Revisión, línea de
     expect(src('app/(dashboard)/dashboard/ads/cuentas/[accountId]/revision-view.tsx')).toContain('{changeFieldsText(c.fields, 4)}');
     expect(src('lib/ads/finding-rules.ts')).toMatch(/hizo un cambio que puede explicarlo: \$\{what\.charAt\(0\)\.toLowerCase\(\)\}/);
     expect(src('lib/ads/diagnosis.ts')).toMatch(/Historial: \$\{changeRowText\(c\.resourceType, c\.operation, c\.changedFields, 4\)\}/);
-    expect(src('lib/ads/plan.ts')).toMatch(/ev = `\$\{changeLabel\(hit\.resourceType, null\)\} por /);
+    expect(src('lib/ads/plan.ts')).toContain("const appliedAt = it.response === 'hecho' ? it.respondedAt : null;");
     expect(src('lib/ads/pause-proposals.ts')).toContain('${esc(changeLabel(c.resourceType, c.operation))}');
   });
   it('ningún texto compuesto pinta resourceType o changedFields en crudo', () => {

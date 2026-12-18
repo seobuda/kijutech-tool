@@ -85,7 +85,7 @@ describe('variables de entorno de producción (D7)', () => {
     const { readFileSync, readdirSync, statSync } = await import('node:fs');
     const { join } = await import('node:path');
     const ONLY_DEV = new Set(['NEXT_RUNTIME', 'SEED_ADMIN_EMAIL', 'SEED_ADMIN_PASSWORD', 'OPS_SIMULATE_FAILURE', 'OPS_DEV_REMINDER_MINUTES', 'NODE_ENV', 'OPS_TEST_EMAIL',
-      'ADS_TRIAL_TENANT', 'ADS_TRIAL_OPERATOR', 'ADS_TRIAL_CUSTOMER', 'ADS_ANALYSIS_CUSTOMER']);
+      'ADS_TRIAL_TENANT', 'ADS_TRIAL_OPERATOR', 'ADS_TRIAL_CUSTOMER', 'ADS_ANALYSIS_CUSTOMER', 'ADS_PAUSED_AD_CHECK']);
     const used = new Set<string>();
     const walk = (dir: string) => {
       for (const f of readdirSync(dir)) {
