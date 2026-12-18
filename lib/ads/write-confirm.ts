@@ -16,7 +16,7 @@ import { db } from '@/lib/db/drizzle';
 import { adsWriteConfirmations, type AdsWriteConfirmationRow } from '@/lib/db/schema';
 import { opsHash, PLAN_TTL_MINUTES, type MutateOperation } from '@/lib/ads/write-rules';
 
-export type WritePlanKind = 'negativas' | 'deshacer' | 'pausar' | 'reanudar' | 'laboratorio' | 'alta_lab';
+export type WritePlanKind = 'negativas' | 'deshacer' | 'pausar' | 'reanudar' | 'laboratorio' | 'alta_lab' | 'crear_prueba' | 'retirar_prueba';
 export type WritePlanInput = { kind: WritePlanKind; accountId: string; customerId: string; operations: MutateOperation[]; summary: string; lines: string[]; context: Record<string, unknown> };
 export type SavedPlan = { ticketId: string; summary: string; lines: string[]; expiresAt: string; operations: number; validationOnly?:boolean };
 
@@ -27,7 +27,7 @@ export async function createWritePlan(tenantId: string, userId: number, plan: Wr
     .update(adsWriteConfirmations)
     .set({ status: 'anulada' })
     .where(and(eq(adsWriteConfirmations.tenantId, tenantId), eq(adsWriteConfirmations.userId, userId), eq(adsWriteConfirmations.accountId, plan.accountId), eq(adsWriteConfirmations.status, 'pendiente')));
-  const expiresAt = new Date(plan.kind==='laboratorio'||plan.kind==='alta_lab'
+  const expiresAt = new Date(plan.kind==='laboratorio'||plan.kind==='alta_lab'||plan.kind==='crear_prueba'||plan.kind==='retirar_prueba'
     ? Math.min(now.getTime(), Number((plan.context.before as {checkedAt:number}).checkedAt))+60_000
     : now.getTime() + PLAN_TTL_MINUTES * 60_000);
   const [row] = await db

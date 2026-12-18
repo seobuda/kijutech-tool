@@ -24,6 +24,7 @@ import { admitUsage, getUsage, markOAuthStatus, recordDeferred, recordUsageError
 import { classCap, KIND_CLASS, kindForQuery, rejectionMessage, type QuotaClass, type QuotaKind } from '@/lib/ads/quota';
 import { consumeConfirmation } from '@/lib/ads/write-ticket';
 import { checkTrialBatch, trialReceipt, exactTrialChecks } from '@/lib/ads/trial-channel';
+import { fixtureReceipt } from '@/lib/ads/execution/trial-fixtures';
 import { reportError } from '@/lib/core/errors';
 import { telegramOutbound } from '@/lib/core/capabilities';
 
@@ -495,6 +496,7 @@ class WriteProof {
 const PROOFS = new WeakSet<WriteProof>();
 const TRIALS = new WeakMap<WriteProof, unknown>();
 const TRIAL_CREATE = new WeakSet<WriteProof>();
+const FIXTURES = new WeakMap<WriteProof,'crear_prueba'|'retirar_prueba'>();
 const TRIAL_VALIDATED = new WeakSet<WriteProof>();
 export type AdsWriteProof = WriteProof;
 
@@ -516,6 +518,10 @@ export async function consumeWriteTicket(conn: AdsConnection, ticketId: string, 
   PROOFS.add(p);
   if (r.kind === 'laboratorio'||r.kind==='alta_lab') TRIALS.set(p, r.context);
   if (r.kind==='alta_lab') TRIAL_CREATE.add(p);
+  if(r.kind==='crear_prueba'||r.kind==='retirar_prueba'){
+    TRIALS.set(p,r.context);
+    FIXTURES.set(p,r.kind);
+  }
   return p;
 }
 
@@ -532,7 +538,8 @@ export async function runMutate(
   // Congelar la petición por valor antes de cualquier espera de cuota o de red.
   operations = structuredClone(operations);
   const validateOnly = opts.validateOnly;
-  const refused = checkMutateOperations(customerId, operations);
+  const fixture = FIXTURES.get(proof);
+  const refused = checkMutateOperations(customerId, operations, fixture);
   if (refused) throw new AdsApiError('consulta', `Escritura no permitida por la herramienta: ${refused}.`);
   if (!(proof instanceof WriteProof) || !PROOFS.has(proof)) return blockedWrite(conn, customerId, 'sin la prueba de confirmación de una persona');
   if (proof.tenantId !== conn.tenantId || proof.customerId !== customerId) return blockedWrite(conn, customerId, 'la confirmación es de otra cuenta');
@@ -542,14 +549,14 @@ export async function runMutate(
   if (!lab && process.env.ADS_TRIAL_TENANT && process.env.ADS_TRIAL_TENANT===conn.tenantId)
     return blockedWrite(conn,customerId,'el laboratorio no admite escrituras sobre campañas originales');
   const checks=exactTrialChecks(customerId,operations);
-  if (lab !== (checks||Boolean(operations[0].campaignBudgetOperation)) ||
+  if (lab !== (checks||Boolean(fixture)||Boolean(operations[0].campaignBudgetOperation)) ||
       (checks&&(validateOnly!==true||TRIAL_CREATE.has(proof))))
     return blockedWrite(conn, customerId, 'tipo de confirmación incorrecto');
   if (lab) {
     const reason = checkTrialBatch(customerId, operations, {
       trial:process.env.ADS_TRIAL_CUSTOMER, analysis:process.env.ADS_ANALYSIS_CUSTOMER
     }, TRIALS.get(proof), Date.now());
-    const create=TRIAL_CREATE.has(proof) && TRIAL_VALIDATED.has(proof) && validateOnly===false;
+    const create=(TRIAL_CREATE.has(proof)||Boolean(fixture)) && TRIAL_VALIDATED.has(proof) && validateOnly===false;
     if (reason || (validateOnly!==true&&!create) || process.env.ADS_TRIAL_TENANT !== conn.tenantId ||
         process.env.BASE_URL !== 'http://127.0.0.1:3217') return blockedWrite(conn,customerId,reason ?? 'solo validación local');
   }
@@ -601,6 +608,13 @@ async function callMutate(conn: AdsConnection, writeKey: ServiceAccountKey | nul
     throw translateApiError(res.status, body);
   }
   if(TRIALS.has(proof)){
+    if(FIXTURES.has(proof)&&!validateOnly){
+      const {copy}=TRIALS.get(proof) as {copy:{campaign:string;group:string;fixture:{names:string[]}}};
+      const names=fixtureReceipt(customerId,copy.campaign,copy.group,body);
+      if(!names||(FIXTURES.get(proof)==='retirar_prueba'&&opsHash(names)!==opsHash(copy.fixture.names)))
+        throw new AdsApiError('red','Recibo del ensayo no verificable.');
+      return names.map(resourceName=>({resourceName}));
+    }
     if(!body || typeof body!=='object'||Array.isArray(body)||'partialFailureError' in body||
        (!validateOnly&&!trialReceipt(customerId,body))) throw new AdsApiError('red','Respuesta de laboratorio no verificable.');
   }

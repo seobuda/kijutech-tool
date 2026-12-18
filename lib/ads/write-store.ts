@@ -105,6 +105,12 @@ export async function trialCreationProof(tenantId: string, accountId: string, co
   return proof ?? null;
 }
 
+export async function fixtureLog(tenantId:string,accountId:string){
+  const w=adsWriteLog;
+  return db.select().from(w).where(and(eq(w.tenantId,tenantId),eq(w.accountId,accountId),
+    eq(w.lane,'ensayo'),inArray(w.status,['enviando','incierta','aplicada']),eq(w.simulated,false)));
+}
+
 export type WriteLogView = AdsWriteLogRow & { requestedByName: string | null };
 export async function listWrites(tenantId: string, opts: { accountId?: string; limit?: number } = {}): Promise<WriteLogView[]> {
   const rows = await db

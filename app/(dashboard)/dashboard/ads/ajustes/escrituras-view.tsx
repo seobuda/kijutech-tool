@@ -93,6 +93,14 @@ export function EscriturasView({ view, simulated, canManage }: { view: WritesAdm
           onClick={()=>flow.prepare(()=>prepareAdsTrialAction(view.trialAccountId!,false,'devices'))}>Preparar validación de dispositivos</Button>}
         {view.trialAccountId && view.trialCreated && !flow.plan && <Button size="sm" variant="outline" disabled={busy}
           onClick={()=>flow.prepare(()=>prepareAdsTrialAction(view.trialAccountId!,false,'coverage'))}>Preparar validación de horarios, zonas y pujas</Button>}
+        {view.trialAccountId && view.fixtureAction==='retirar_prueba' && !flow.plan &&
+          <Button size="sm" variant="outline" disabled={busy} onClick={()=>flow.prepare(()=>prepareAdsTrialAction(view.trialAccountId!,false,'verify'))}>
+            Preparar validación de los recursos de prueba
+          </Button>}
+        {view.trialAccountId && view.trialCreated && view.fixtureAction && !flow.plan &&
+          <Button size="sm" disabled={busy} onClick={()=>flow.prepare(()=>prepareAdsTrialAction(view.trialAccountId!,false,view.fixtureAction!))}>
+            {view.fixtureAction==='crear_prueba'?'Preparar alta de 4 recursos de prueba':'Preparar retirada de 4 recursos de prueba'}
+          </Button>}
         {view.trialAccountId && !view.trialCreated && !flow.plan && <Button size="sm" variant="outline" disabled={busy}
           onClick={()=>flow.prepare(()=>prepareAdsTrialAction(view.trialAccountId!))}>Preparar prueba sin aplicar cambios</Button>}
         {view.trialAccountId && !view.trialCreated && !flow.plan && <Button size="sm" variant="outline" disabled={busy}

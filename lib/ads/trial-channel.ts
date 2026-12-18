@@ -3,10 +3,33 @@ import { pausedPlan } from '@/lib/ads/execution/trial-plan';
 import { trialChecks } from '@/lib/ads/execution/trial-checks';
 import { deviceChecks } from '@/lib/ads/execution/trial-devices';
 import { coverageChecks } from '@/lib/ads/execution/trial-coverage';
+import { fixtureOps } from '@/lib/ads/execution/trial-fixtures';
+import { fixtureChecks } from '@/lib/ads/execution/trial-fixture-checks';
+
+export function fixtureKind(customer:string,ops:unknown){
+  try{
+    if(!Array.isArray(ops)||ops.length!==4)return null;
+    const remove=typeof ops[0].campaignCriterionOperation.remove==='string';
+    const c=ops[0].campaignCriterionOperation,g=ops[2].adGroupCriterionOperation;
+    const campaign=remove?c.remove.split('/').pop().split('~')[0]:c.create.campaign.split('/').pop();
+    const group=remove?g.remove.split('/').pop().split('~')[0]:g.create.adGroup.split('/').pop();
+    const tag=remove?'000000000000':g.create.keyword.text.split(' ')[2];
+    const names=remove?ops.map((o,i)=>(i<2?o.campaignCriterionOperation:o.adGroupCriterionOperation).remove):undefined;
+    if(!isDeepStrictEqual(ops,fixtureOps(customer,campaign,group,tag,names)))return null;
+    return remove?'retirar_prueba':'crear_prueba';
+  }catch{return null;}
+}
 
 export function exactTrialChecks(customer:string, operations:unknown):boolean {
   try {
     if(!Array.isArray(operations))return false;
+    if(operations.length===5){
+      const names=[operations[0].campaignCriterionOperation.remove,operations[1].campaignCriterionOperation.update.resourceName,
+        operations[2].adGroupCriterionOperation.update.resourceName,operations[4].adGroupCriterionOperation.update.resourceName];
+      const campaign=names[0].split('/').pop().split('~')[0],group=names[2].split('/').pop().split('~')[0];
+      const tag=operations[3].adGroupCriterionOperation.create.keyword.text.split(' ')[2];
+      return isDeepStrictEqual(operations,fixtureChecks(customer,campaign,group,tag,names));
+    }
     if(operations.length===3){
       const refs=operations.map(op=>op.campaignCriterionOperation.update.resourceName.split('/').pop().split('~'));
       return isDeepStrictEqual(operations,deviceChecks(customer,refs[0][0],refs.map(r=>r[1])));
@@ -88,7 +111,9 @@ export function checkTrialBatch(customer: string, operations: unknown, config: {
       if(!plain(copy))return 'Copia no verificable';
       const devices=Object.hasOwn(copy,'devices');
       const coverage=copy.coverage===true;
+      const fixture=Object.hasOwn(copy,'fixture');
       const keys=['campaign','group','writeId'];
+      if(fixture)keys.push('fixture');
       if(devices)keys.push('devices');
       if(coverage)keys.push('coverage');
       if((coverage&&!devices)||!exactKeys(copy,keys)||
@@ -96,6 +121,14 @@ export function checkTrialBatch(customer: string, operations: unknown, config: {
          typeof copy.campaign!=='string'||typeof copy.group!=='string'||
          !Array.isArray(before.campaigns)||!before.campaigns.some(c=>c.id===copy.campaign))
         return 'Copia no verificable';
+      if(fixture){
+        const f=copy.fixture;
+        if(devices||coverage||!plain(f)||!exactKeys(f,['tag','names'])||typeof f.tag!=='string'||
+          f.tag!==label.slice(-12)||!Array.isArray(f.names)||![0,4].includes(f.names.length))return 'Ensayo inválido';
+        const expected=operations.length===5?fixtureChecks(customer,copy.campaign,copy.group,f.tag,f.names):
+          fixtureOps(customer,copy.campaign,copy.group,f.tag,f.names.length?f.names:undefined);
+        return isDeepStrictEqual(operations,expected)?null:'Recursos de ensayo distintos';
+      }
       let batch=devices?deviceChecks(customer,copy.campaign,copy.devices as string[]):trialChecks(customer,copy.campaign,copy.group);
       if(coverage)batch=coverageChecks(customer,copy.campaign,copy.group);
       return isDeepStrictEqual(operations,batch)?null:'Pruebas distintas del plan';

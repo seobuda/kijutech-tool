@@ -364,6 +364,25 @@ describe('Google Ads · escritura con la base de datos (modo simulado; desde el 
       const fourth=await consumeWriteTicket(conn!,checkPlan.ticketId,customer,checks);
       await expect(runMutate(conn!,null,customer,checks,fourth,base)).resolves.toMatchObject({simulated:true});
       await expect(runMutate(conn!,null,customer,checks,fourth,apply)).rejects.toMatchObject({code:'bloqueada'});
+      const {fixtureOps}=await import('@/lib/ads/execution/trial-fixtures');
+      const {fixtureChecks}=await import('@/lib/ads/execution/trial-fixture-checks');
+      const tag=label.slice(-12);
+      const resources=['campaignCriteria/123~1','campaignCriteria/123~2','adGroupCriteria/45~3','adGroupCriteria/45~4']
+        .map(n=>'customers/'+customer+'/'+n);
+      for(const kind of ['crear_prueba','laboratorio','retirar_prueba'] as const){
+        const names=kind==='crear_prueba'?[]:resources;
+        const ops=kind==='laboratorio'?fixtureChecks(customer,'123','45',tag,names):
+          fixtureOps(customer,'123','45',tag,names.length?names:undefined);
+        const ticket=await createWritePlan(tid,user.id,{kind,accountId:await accountId(customer),
+          customerId:customer,operations:ops,summary:'Ciclo de ensayo',lines:[],context:{...context,
+            copy:{campaign:'123',group:'45',writeId:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',fixture:{tag,names}}}});
+        expect(ticket.validationOnly).toBe(kind==='laboratorio');
+        const p=await consumeWriteTicket(conn!,ticket.ticketId,customer,ops);
+        await expect(runMutate(conn!,null,customer,ops,p,apply)).rejects.toMatchObject({code:'bloqueada'});
+        await expect(runMutate(conn!,null,customer,ops,p,base)).resolves.toMatchObject({simulated:true});
+        if(kind!=='laboratorio')await expect(runMutate(conn!,null,customer,ops,p,apply)).resolves.toMatchObject({simulated:true});
+        await expect(runMutate(conn!,null,customer,ops,p,apply)).rejects.toMatchObject({code:'bloqueada'});
+      }
     } finally {vi.unstubAllEnvs();}
   });
 

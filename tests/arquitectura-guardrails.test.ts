@@ -194,7 +194,8 @@ describe('barreras de arquitectura: Google Ads', () => {
     expect(src).not.toMatch(/uploadClickConversions|uploadCallConversions|uploadConversionAdjustments|offlineUserDataJobs|userLists/);
     const endpoints = [...src.matchAll(/\/([A-Za-z]+):mutate/g)].map((m) => m[1]);
     expect([...new Set(endpoints)]).toEqual(['googleAds']);
-    expect(src).toMatch(/const refused = checkMutateOperations\(customerId, operations\);\s*if \(refused\) throw/);
+    // El tipo de ensayo solo se obtiene de la prueba interna creada al consumir el billete.
+    expect(src).toMatch(/const fixture = FIXTURES\.get\(proof\);\s*const refused = checkMutateOperations\(customerId, operations, fixture\);\s*if \(refused\) throw/);
     // Nadie más llama a runMutate que el módulo de escrituras.
     const callers = appCode()
       .filter((f) => rel(f) !== ADS_CLIENT && /\brunMutate\(/.test(read(f)))

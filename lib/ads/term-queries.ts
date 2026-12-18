@@ -14,6 +14,15 @@ const assertYmd = (v: string) => {
 const between = (from: string, to: string) => `segments.date BETWEEN '${assertYmd(from)}' AND '${assertYmd(to)}'`;
 
 export const TQ = {
+  trialKeywords: (campaign:string,group:string):AdsQuery=>{
+    if(![campaign,group].every(id=>typeof id==='string'&&/^[1-9]\d{0,18}$/.test(id)))throw Error('Ámbito de ensayo inválido');
+    return termq('terms_keywords',
+      `SELECT campaign.id, ad_group.id, ad_group_criterion.resource_name, ad_group_criterion.criterion_id,
+       ad_group_criterion.keyword.text, ad_group_criterion.keyword.match_type, ad_group_criterion.status,
+       ad_group_criterion.cpc_bid_micros, ad_group_criterion.negative FROM ad_group_criterion
+       WHERE campaign.id = ${campaign} AND ad_group.id = ${group} AND ad_group_criterion.type = 'KEYWORD'
+       AND ad_group_criterion.status != 'REMOVED'`);
+  },
   daily: (from: string, to: string): AdsQuery =>
     termq(
       'terms_daily',

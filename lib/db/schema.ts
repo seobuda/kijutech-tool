@@ -7234,8 +7234,9 @@ export const adsWriteLog = pgTable(
     index('ads_write_log_account_idx').on(table.tenantId, table.accountId, table.createdAt),
     uniqueIndex('ads_write_log_one_inflight').on(table.accountId, table.lane).where(sql`${table.status} = 'enviando'`),
     uniqueIndex('ads_trial_once').on(table.accountId).where(sql`${table.lane}='lab' AND ${table.status} IN ('enviando','incierta','aplicada')`),
-    check('ads_write_log_origin_check', sql`${table.origin} IN ('negativas', 'deshacer', 'pausa_emergencia', 'reanudar', 'alta_lab')`),
-    check('ads_write_log_lane_check', sql`${table.lane} IN ('negativas', 'pausa', 'lab')`),
+    uniqueIndex('ads_fixture_once').on(table.accountId,table.origin).where(sql`${table.lane}='ensayo' AND ${table.status} IN ('enviando','incierta','aplicada')`),
+    check('ads_write_log_origin_check', sql`${table.origin} IN ('negativas', 'deshacer', 'pausa_emergencia', 'reanudar', 'alta_lab', 'crear_prueba', 'retirar_prueba')`),
+    check('ads_write_log_lane_check', sql`${table.lane} IN ('negativas', 'pausa', 'lab', 'ensayo')`),
     check('ads_write_log_status_check', sql`${table.status} IN ('enviando', 'aplicada', 'fallida', 'incierta', 'simulada')`)
   ]
 );
@@ -8411,7 +8412,7 @@ export const adsWriteConfirmations = pgTable(
   },
   (table) => [
     index('ads_write_confirmations_tenant_idx').on(table.tenantId, table.status, table.createdAt),
-    check('ads_write_confirmations_kind_check', sql`${table.kind} IN ('negativas', 'deshacer', 'pausar', 'reanudar', 'laboratorio', 'alta_lab')`),
+    check('ads_write_confirmations_kind_check', sql`${table.kind} IN ('negativas', 'deshacer', 'pausar', 'reanudar', 'laboratorio', 'alta_lab', 'crear_prueba', 'retirar_prueba')`),
     check('ads_write_confirmations_status_check', sql`${table.status} IN ('pendiente', 'consumida', 'anulada', 'caducada')`)
   ]
 );

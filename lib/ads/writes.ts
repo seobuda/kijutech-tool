@@ -23,6 +23,9 @@ import { AdsApiError, consumeWriteTicket, forgetAdsToken, runMutate, runQuery, t
 import { connectionFor } from '@/lib/ads/settings';
 import { randomBytes } from 'node:crypto';
 import { Q, execq } from '@/lib/ads/queries';
+import { fixtureOps } from '@/lib/ads/execution/trial-fixtures';
+import { fixtureChecks } from '@/lib/ads/execution/trial-fixture-checks';
+import { fixtureInventory } from '@/lib/ads/execution/trial-inventory';
 import { SNAPSHOT_GAQL } from '@/lib/ads/transport/snapshot';
 import { trialReadback } from '@/lib/ads/execution/trial-readback';
 import { trialChecks } from '@/lib/ads/execution/trial-checks';
@@ -211,6 +214,10 @@ async function confirmedMutate(ctx: Ctx, plan: AdsWriteConfirmationRow, ops: Mut
   const budget = reserve ? reserveBudget(ctx.conn) : ctx.conn.dailyOpsBudget;
   const base = { now, countUsage: usage(ctx.conn.tenantId, now), budget };
   await runMutate(ctx.conn, ctx.key, ctx.acc.customerId, ops, proof, { ...base, validateOnly: true });
+  if(plan.kind==='crear_prueba'||plan.kind==='retirar_prueba'){
+    // Durante la validación externa el usuario puede haber editado la cuenta.
+    await verifyFixtureScope(ctx,plan);
+  }
   return runMutate(ctx.conn, ctx.key, ctx.acc.customerId, ops, proof, { ...base, validateOnly: false });
 }
 
@@ -222,8 +229,47 @@ async function ensureWriter(tenantId: string, user: Who): Promise<void> {
 export type PlanOpts = { now?: Date; fetcher?: Fetcher; probe?: Probe };
 type Plan = WritePlanInput & { ctx: Ctx };
 
+type FixtureAction='crear_prueba'|'retirar_prueba';
+type FixtureCopy={campaign:string;group:string;writeId:string;fixture:{tag:string;names:string[]}};
+
+async function verifyFixtureScope(ctx:Ctx,plan:AdsWriteConfirmationRow){
+  const {tenantId,accountId,customerId}=plan;
+  const copy=plan.context.copy as FixtureCopy;
+  const receipt=await ws.trialReceipt(tenantId,accountId);
+  if(!receipt||receipt.id!==copy.writeId||receipt.resources.campaign!=='customers/'+customerId+'/campaigns/'+copy.campaign||
+     receipt.resources.group!=='customers/'+customerId+'/adGroups/'+copy.group)
+    throw new AdsWriteError('Ha cambiado el recibo de la copia.');
+  const {campaign,group,budget}=receipt.resources;
+  const original=(plan.context.before as {campaigns:{id:string}[]}).campaigns.map(c=>c.id).filter(id=>id!==copy.campaign);
+  const names=await readFixtures(ctx,copy.campaign,copy.group,copy.fixture.tag);
+  const q=SNAPSHOT_GAQL.adGroups([copy.campaign]);
+  const groups=await runQuery(ctx.conn,customerId,execq(q.key,q.gaql));
+  const budgets=await runQuery(ctx.conn,customerId,Q.budgets());
+  const live=await runQuery(ctx.conn,customerId,Q.campaigns());
+  if(opsHash(names)!==opsHash(copy.fixture.names)||
+     !trialReadback(customerId,String(plan.context.label),original,{campaign,group,budget},live,groups,budgets))
+    throw new AdsWriteError('La copia ha cambiado durante la validación. Escritura cancelada.');
+}
+
+async function readFixtures(ctx:Ctx,campaign:string,group:string,tag:string){
+  const customer=ctx.acc.customerId;
+  fixtureOps(customer,campaign,group,tag);
+  const q=SNAPSHOT_GAQL.criteria([campaign]);
+  const rows=await runQuery(ctx.conn,customer,execq(q.key,q.gaql));
+  readDeviceIds(rows,customer,campaign);
+  const locations=rows.filter(r=>(r.campaignCriterion as Record<string,unknown>).type==='LOCATION');
+  if(rows.length!==locations.length+3)throw new AdsWriteError('La programación de la copia ha cambiado.');
+  const keywords=await runQuery(ctx.conn,customer,TQ.trialKeywords(campaign,group));
+  const ads=await runQuery(ctx.conn,customer,Q.adPolicies());
+  if(ads.some(r=>(r.campaign as Record<string,unknown>).id===campaign))
+    throw new AdsWriteError('La copia contiene anuncios. Ensayo bloqueado.');
+  const names=fixtureInventory(customer,campaign,group,tag,locations,keywords);
+  if(!names)throw new AdsWriteError('El inventario no coincide con los cuatro recursos de prueba.');
+  return names;
+}
+
 export async function planTrial(tenantId:string,user:Who,accountId:string,
-  label='Brain-LAB-'+randomBytes(12).toString('hex'),create=false,checks:boolean|'devices'|'coverage'=false):Promise<Plan> {
+  label='Brain-LAB-'+randomBytes(12).toString('hex'),create=false,checks:boolean|'devices'|'coverage'|'verify'|FixtureAction=false):Promise<Plan> {
   await ensureWriter(tenantId,user);
   if(process.env.BASE_URL!=='http://127.0.0.1:3217'||process.env.ADS_TRIAL_TENANT!==tenantId)
     throw new AdsWriteError('El laboratorio local está desactivado.');
@@ -267,6 +313,41 @@ export async function planTrial(tenantId:string,user:Who,accountId:string,
     if(!trialReadback(customerId,name,ids,{campaign,group,budget},live,groups,budgets)||
        !pausedPlan({trial:config.trial,analysis:config.analysis},before,name,Date.now()))
       throw new AdsWriteError('El alta ya no coincide con la cuenta. Pruebas bloqueadas.');
+    if(checks==='crear_prueba'||checks==='retirar_prueba'||checks==='verify'){
+      const remove=checks!=='crear_prueba';
+      const log=await ws.fixtureLog(tenantId,accountId);
+      const tag=name.slice(-12);
+      const names=await readFixtures(ctx,campaignId,groupId,tag);
+      if(remove){
+        const source=log[0];
+        if(log.length!==1||source.origin!=='crear_prueba'||!source.confirmationId||names.length!==4||
+           opsHash(source.responses.map(r=>r.resourceName))!==opsHash(names))
+          throw new AdsWriteError('Falta el recibo exacto de los recursos que se retirarían.');
+        const origin=await getPlan(tenantId,source.confirmationId);
+        if(!origin||origin.kind!=='crear_prueba'||origin.writeId!==source.id||origin.status!=='consumida'||
+          origin.userId!==source.confirmedBy||origin.customerId!==customerId||origin.accountId!==accountId||
+          origin.opsHash!==opsHash(fixtureOps(customerId,campaignId,groupId,tag)))
+          throw new AdsWriteError('No se pudo contrastar el alta de los cuatro recursos.');
+      }else{
+        if(log.length||names.length)throw new AdsWriteError('El ensayo ya existe o está pendiente de revisión.');
+        if(!verifiedCountries(parsePlanGeoNames(await runQuery(ctx.conn,customerId,PQ.geoNames(['2724','2620'])))))
+          throw new AdsWriteError('No se pudieron comprobar las dos ubicaciones.');
+      }
+      if(checks==='verify')return {ctx,kind:'laboratorio',accountId,customerId,
+        operations:fixtureChecks(customerId,campaignId,groupId,tag,names),
+        context:{before,label:name,currency:'EUR',copy:{campaign:campaignId,group:groupId,writeId:write.id,fixture:{tag,names}}},
+        summary:'Validar cinco cambios sin aplicarlos · '+formatCustomerId(customerId),
+        lines:[name,'Retirar España y ajustar la puja en Portugal un −10 %.',
+          'Comprobar pausa, concordancia exacta y CPC de 0,09 € en las palabras de prueba.',
+          'Las palabras ya están pausadas. Esta prueba solo valida la solicitud.']};
+      return {ctx,kind:checks,accountId,customerId,operations:fixtureOps(customerId,campaignId,groupId,tag,remove?names:undefined),
+        context:{before,label:name,currency:'EUR',copy:{campaign:campaignId,group:groupId,writeId:write.id,fixture:{tag,names}}},
+        summary:(remove?'Retirar':'Crear')+' cuatro recursos en Google Ads · '+formatCustomerId(customerId),
+        lines:[name,'Ubicaciones de la campaña pausada: España y Portugal.',
+          'Palabras de frase en pausa a 0,10 €: “ensayo brain '+tag+' uno” y “ensayo brain '+tag+' dos”.',
+          remove?'Se retirarán únicamente los cuatro recursos del recibo.':'Es una escritura real. La retirada requiere otra confirmación.',
+          'Sin anuncios ni activación de la campaña o del grupo.']};
+    }
     if(checks==='devices'||checks==='coverage'){
       const q=SNAPSHOT_GAQL.criteria([campaignId]);
       const rows=await runQuery(ctx.conn,customerId,execq(q.key,q.gaql));
@@ -525,9 +606,10 @@ async function replan(tenantId: string, user: Who, plan: AdsWriteConfirmationRow
   if (plan.kind === 'negativas') return planNegatives(tenantId, user, c.proposalIds ?? [], opts);
   if (plan.kind === 'deshacer') return planUndo(tenantId, user, String(c.writeId ?? ''), opts);
   if (plan.kind === 'pausar') return planPause(tenantId, user, String(c.proposalId ?? ''), opts);
-  if (plan.kind === 'laboratorio'||plan.kind==='alta_lab') {
+  if (plan.kind === 'laboratorio'||plan.kind==='alta_lab'||plan.kind==='crear_prueba'||plan.kind==='retirar_prueba') {
     const copy=plan.context.copy as {coverage?:boolean}|undefined;
-    const checks=copy?.coverage===true?'coverage':copy&&Object.hasOwn(copy,'devices')?'devices':Object.hasOwn(plan.context,'copy');
+    const checks=plan.kind==='crear_prueba'||plan.kind==='retirar_prueba'?plan.kind:
+      copy&&Object.hasOwn(copy,'fixture')?'verify':copy?.coverage===true?'coverage':copy&&Object.hasOwn(copy,'devices')?'devices':Object.hasOwn(plan.context,'copy');
     const fresh=await planTrial(tenantId,user,plan.accountId,String(plan.context.label),plan.kind==='alta_lab',checks);
     if(plan.context.copy && opsHash(plan.context.copy)!==opsHash(fresh.context.copy))
       throw new AdsWriteError('Ha cambiado el recibo del laboratorio.');
@@ -553,7 +635,7 @@ export async function executeConfirmed(tenantId: string, user: Who, ticketId: st
   if (plan.userId !== user.id) throw new AdsWriteError('Solo la persona que preparó el plan puede confirmarlo.');
   if (plan.expiresAt.getTime() <= now.getTime()) {
     await setPlanStatus(tenantId, plan.id, 'caducada');
-    throw new AdsWriteError(plan.kind==='laboratorio'||plan.kind==='alta_lab'?'Han pasado 60 segundos. Vuelve a comprobar la cuenta.':'Han pasado más de 10 minutos desde que preparaste el plan: vuelve a pulsar «Aplicar» para revisarlo otra vez.');
+    throw new AdsWriteError(['laboratorio','alta_lab','crear_prueba','retirar_prueba'].includes(plan.kind)?'Han pasado 60 segundos. Vuelve a comprobar la cuenta.':'Han pasado más de 10 minutos desde que preparaste el plan: vuelve a pulsar «Aplicar» para revisarlo otra vez.');
   }
   let fresh: Plan;
   try {
@@ -562,12 +644,36 @@ export async function executeConfirmed(tenantId: string, user: Who, ticketId: st
     await setPlanStatus(tenantId, plan.id, 'anulada');
     throw e;
   }
-  if (fresh.accountId !== plan.accountId || fresh.customerId !== plan.customerId || opsHash(fresh.operations) !== plan.opsHash) {
+  if (fresh.kind !== plan.kind || fresh.accountId !== plan.accountId || fresh.customerId !== plan.customerId || opsHash(fresh.operations) !== plan.opsHash) {
     await setPlanStatus(tenantId, plan.id, 'anulada');
     throw new AdsWriteError('Algo ha cambiado en la cuenta desde que preparaste el plan: no se ha escrito nada. Vuelve a revisarlo.');
   }
   const ops = plan.operations as MutateOperation[];
   const ctx = fresh.ctx;
+  if(plan.kind==='crear_prueba'||plan.kind==='retirar_prueba'){
+    const remove=plan.kind==='retirar_prueba';
+    const copy=fresh.context.copy as FixtureCopy;
+    const writeId=await ws.claimWrite({tenantId,accountId:ctx.acc.id,origin:plan.kind,lane:'ensayo',
+      simulated:ctx.conn.mode==='sim',summary:fresh.summary,requests:[{service:'googleAds',operations:ops}],
+      operations:ops.length,...fromConfirmation(plan,user),approval:process.env.ADS_TRIAL_OPERATOR==='codex'
+        ?'ADS-65 · Codex por delegación expresa de Enric · solo recursos de ensayo en copia pausada'
+        :'Ensayo confirmado por '+who(user)});
+    if(!writeId)throw new AdsWriteError('Ensayo ya registrado. No se repite.');
+    await linkPlanWrite(tenantId,plan.id,writeId);
+    let response:Awaited<ReturnType<typeof confirmedMutate>>;
+    try {response=await confirmedMutate(ctx,plan,ops,now);}
+    catch(e){return failWrite(tenantId,writeId,e,'gestionar recursos del ensayo');}
+    if(response.simulated){
+      await ws.finishWrite(tenantId,writeId,{status:'simulada'});
+      return {message:'Ensayo simulado.',writeId};
+    }
+    await ws.finishWrite(tenantId,writeId,{status:'incierta',responses:response.results});
+    const names=await readFixtures(ctx,copy.campaign,copy.group,copy.fixture.tag);
+    if(opsHash(names)!==opsHash(remove?[]:response.results.map(r=>r.resourceName)))
+      throw new AdsWriteError('La relectura no coincide. No repitas el cambio.');
+    await ws.finishWrite(tenantId,writeId,{status:'aplicada'});
+    return {message:remove?'Retirada de los cuatro recursos verificada.':'Dos ubicaciones y dos palabras en pausa verificadas.',writeId};
+  }
   if(plan.kind==='alta_lab'){
     const writeId=await ws.claimWrite({tenantId,accountId:ctx.acc.id,origin:'alta_lab',lane:'lab',
       simulated:ctx.conn.mode==='sim',summary:fresh.summary,requests:[{service:'googleAds',operations:ops}],
@@ -783,6 +889,7 @@ export type PauseProposalItem = { id: string; kind: 'pausar' | 'reanudar'; accou
 export type WritesAdminView = {
   trialResult?:Awaited<ReturnType<typeof ws.lastTrialValidation>>;
   trialCreated?:boolean;
+  fixtureAction?:FixtureAction;
   trialAccountId?:string;
   settings: PublicWriteSettings;
   connectionKind: 'oauth' | 'service_account' | 'sim' | 'none';
@@ -809,8 +916,11 @@ export async function writesAdminView(tenantId: string, userId?: number): Promis
     s?.writesEnabled && userId && s.writerUserIds.includes(userId)
     ? accs.find(a=>sw.get(a.id)?.enabled && trialTarget({trial:process.env.ADS_TRIAL_CUSTOMER,analysis:process.env.ADS_ANALYSIS_CUSTOMER},a.customerId))
     : undefined;
+  const fixtures=trial?await ws.fixtureLog(tenantId,trial.id):[];
   return {
     trialAccountId:trial?.id,
+    fixtureAction:!trial?undefined:!fixtures.length?'crear_prueba':
+      fixtures.length===1&&fixtures[0].origin==='crear_prueba'&&fixtures[0].responses.length===4?'retirar_prueba':undefined,
     trialResult:trial ? await ws.lastTrialValidation(tenantId,trial.id) : null,
     trialCreated:trial ? Boolean(await ws.trialReceipt(tenantId,trial.id)) : false,
     settings: publicWriteSettings(s),

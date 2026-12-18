@@ -53,3 +53,7 @@ Antes de publicar, [el procedimiento técnico](DESPLIEGUE.md) contrasta la versi
 ## Qué conservar
 
 Mantener decisiones profesionales verificables, enlaces a pruebas autorizadas y resultados observados. No incluir salarios, problemas personales, secretos, mensajes privados ni datos individuales de clientes en el índice, registros o pruebas. Revisar la prioridad si una funcionalidad ya disponible no se usa o aumenta la carga de dirección.
+
+### Excepción temporal ADS-65 · 18 de diciembre de 2026
+
+Enric delegó en Codex los pasos del ensayo de desarrollo en Chrome tras aprobar los cuatro recursos y su retirada. Solo en el panel local de la copia Brain-LAB pausada, sin anuncios. Se mantienen los billetes por operación, límites, recibos, relectura y registro del operador delegado. Las campañas originales solo aportan histórico. No autoriza activar, publicar ni extender la delegación a la operativa ordinaria. Termina con el ensayo.
