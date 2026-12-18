@@ -5,8 +5,17 @@ import { connectionFor } from '@/lib/ads/settings';
 import { AdsApiError,runQuery } from '@/lib/ads/client';
 import { Q,execq } from '@/lib/ads/queries';
 import { DQX } from '@/lib/ads/detail-queries';
+import { PQ,parseSegments } from '@/lib/ads/plan-queries';
+import { segmentSummary } from '@/lib/ads/execution/segment-summary';
+import { nightContext } from '@/lib/ads/execution/night-context';
 import { addDays,zonedDay } from '@/lib/ads/rules';
 import { trialEvidence } from '@/lib/ads/execution/trial-evidence';
+import { trialSignals } from '@/lib/ads/execution/trial-signals';
+import { trialReceipt,trialCreationProof } from '@/lib/ads/write-store';
+import { opsHash } from '@/lib/ads/write-rules';
+import { trialReadback } from '@/lib/ads/execution/trial-readback';
+import { trialPreflight } from '@/lib/ads/execution/trial';
+import cases from '@/lib/ads/execution/cases.json';
 import { trialTarget } from '@/lib/ads/execution/trial-target';
 import { SNAPSHOT_GAQL as S, type SnapshotQuery, SnapshotError, budgetIdsFromCampaignRows,parseSnapshot } from '@/lib/ads/transport/snapshot';
 import { upsertAccount,updateAccount } from '@/lib/ads/store';
@@ -29,6 +38,7 @@ async function inspect(){
   const c=identity[0]?.customer as Record<string,unknown>;
   if(identity.length!==1||c?.id!==trial||c.manager!==false||c.testAccount!==false||c.status!=='ENABLED'||c.currencyCode!=='EUR')throw Error();
   const customer=await read(S.customer());
+  const checkedAt=Date.now();
   const campaigns=await read(S.campaigns());
   if(!campaigns.length||campaigns.some(r=>(r.campaign as Record<string,unknown>)?.status!=='PAUSED'))throw Error();
   const budgets=await read(S.budgets(budgetIdsFromCampaignRows(trial,campaigns)));
@@ -42,12 +52,58 @@ async function inspect(){
   const {account}=await upsertAccount(tenant.id,{customerId:trial,name:'Laboratorio Ads',currency:snapshot.currency,
     timeZone:typeof c.timeZone==='string'?c.timeZone:null,status:'ENABLED',isTest:false,simulated:false});
   await updateAccount(tenant.id,account.id,{tracked:true});
+  step='receipt';
+  const write=await trialReceipt(tenant.id,account.id);
+  if(write){
+    if(!write.confirmationId)throw Error();
+    const receipt=await trialCreationProof(tenant.id,account.id,write.confirmationId);
+    if(!receipt||receipt.customerId!==trial||receipt.writeId!==write.id||
+      receipt.userId!==write.confirmedBy||opsHash(receipt.operations)!==receipt.opsHash)throw Error();
+    const originals=(receipt.context.before as {campaigns:{id:string}[]}).campaigns.map(x=>x.id);
+    const {campaign,group,budget}=write.resources;
+    const targetId=campaign.split('/').pop()!;
+    const groups=adGroups.filter(r=>(r.adGroup as Record<string,unknown>).campaign===campaign);
+    const refs=await runQuery(conn,trial,Q.budgets());
+    if(!trialReadback(trial,String(receipt.context.label),originals,{campaign,group,budget},campaigns,groups,refs))throw Error();
+    step='preflight';
+    const scope={allowedCustomer:trial,customer:trial,sourceCustomer:trial,checkedAt,
+      campaigns:snapshot.campaigns,targetId,isolatedIds:[targetId]};
+    const now=Date.now();
+    if(now-checkedAt>60_000 || cases.length!==65 || new Set(cases.map(c=>c.id)).size!==65)throw Error();
+    const previews=cases.filter(({id})=>trialPreflight(id,scope,now)===null);
+    if(!previews.length||originals.some(id=>cases.some(c=>!trialPreflight(c.id,{...scope,targetId:id},now))))throw Error();
+    console.log({verifiedPausedCopy:true,originalsProtected:originals.length,checksPerTarget:cases.length,
+      eligibleForPreview:previews.length,excluded:cases.length-previews.length});
+  }
   if(typeof c.timeZone!=='string')throw Error();
   const to=addDays(zonedDay(new Date(),c.timeZone),-1),from=addDays(to,-89);
   step='segments';
   const segments=await runQuery(conn,trial,DQX.segmentDaily(from,to));
   const evidence=trialEvidence(segments,snapshot.campaigns.map(c=>c.id),from,to);
   if(!evidence)throw Error();
+  step='hours';
+  const rawHours=await runQuery(conn,trial,PQ.segments(from,to,'pausedTrial'));
+  const hours=parseSegments(rawHours,'micros');
+  if(hours.some(h=>!evidence.some(c=>c.id===h.campaignNativeId)))throw Error();
+  const compared=evidence.map(c=>{
+    const hourly=segmentSummary(hours,c.id);
+    if(!hourly)return {matched:false,night:false};
+    const t=hourly.total;
+    const matched=t.clicks===c.clicks&&Math.round(t.spend*1e6)===Math.round(c.spend*1e6)
+      &&Math.abs(t.conversions-c.conversions)<0.001;
+    return {matched,night:matched&&nightContext(hours,c.id)!==null};
+  });
+  console.log({hourlyMatched:compared.filter(x=>x.matched).length,
+    hourlyUnverified:compared.filter(x=>!x.matched).length,withNightRows:compared.filter(x=>x.night).length});
+  const reports=evidence.flatMap(c=>{
+    const settings=snapshot.campaigns.find(x=>x.id===c.id);
+    if(!settings)throw Error();
+    const report=trialSignals(c,settings);
+    return report?[report]:[];
+  });
+  console.log({searchCampaigns:reports.length,withoutMeasurementAudit:reports.filter(r=>!r.reliable).length,
+    networksUnder30Days:reports.reduce((n,r)=>n+r.networksUnder30Days,0),
+    historicalCandidates:reports.reduce((n,r)=>n+r.historicalCandidates.length,0)});
   console.log({from,to,withHistory:evidence.length,days:evidence.map(c=>c.days),
     byDevice:evidence.reduce((sum,c)=>sum+c.devices.length,0),
     byNetwork:evidence.reduce((sum,c)=>sum+c.networks.length,0)});

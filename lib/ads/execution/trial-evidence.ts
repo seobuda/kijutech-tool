@@ -1,5 +1,5 @@
-type Agg = { clicks: number; micros: number; conv: number };
-type Part = { key: string; clicks: number; spend: number; conversions: number };
+type Agg = { days: Set<string>; clicks: number; micros: number; conv: number };
+type Part = { days: number; key: string; clicks: number; spend: number; conversions: number };
 export type CampaignEvidence = { id: string; days: number; clicks: number; spend: number; conversions: number; devices: Part[]; networks: Part[] };
 
 const NID = /^[1-9]\d{0,18}$/, INT = /^(0|[1-9]\d*)$/, KEY = /^[A-Z][A-Z0-9_]{0,39}$/, DAY_MS = 86_400_000, M = 1_000_000;
@@ -21,14 +21,14 @@ const int = (v: unknown): number | null => {
   const n = Number(v);
   return Number.isSafeInteger(n) ? n : null;
 };
-const add = (map: Map<string, Agg>, k: string, c: number, m: number, v: number): boolean => {
-  const a = map.get(k) ?? { clicks: 0, micros: 0, conv: 0 };
-  a.clicks += c; a.micros += m; a.conv += v;
+const add = (map: Map<string, Agg>, k: string, day: string, c: number, m: number, v: number): boolean => {
+  const a = map.get(k) ?? { days: new Set<string>(), clicks: 0, micros: 0, conv: 0 };
+  a.days.add(day); a.clicks += c; a.micros += m; a.conv += v;
   map.set(k, a);
   return [a.clicks, a.micros, a.conv].every(Number.isSafeInteger);
 };
 const parts = (map: Map<string, Agg>): Part[] => [...map.entries()].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
-  .map(([key, a]) => ({ key, clicks: a.clicks, spend: a.micros / M, conversions: a.conv / M }));
+  .map(([key, a]) => ({ key, days: a.days.size, clicks: a.clicks, spend: a.micros / M, conversions: a.conv / M }));
 
 export function trialEvidence(rows: unknown, ids: string[], from: string, to: string): CampaignEvidence[] | null {
   try {
@@ -36,7 +36,7 @@ export function trialEvidence(rows: unknown, ids: string[], from: string, to: st
     const f = date(from), t = date(to);
     if (f === null || t === null || (t - f) / DAY_MS !== 89 || !Array.isArray(rows)) return null;
     const seen = new Set<string>();
-    const state = new Map<string, { total: Map<string, Agg>; devices: Map<string, Agg>; networks: Map<string, Agg>; days: Set<string> }>();
+    const state = new Map<string, { total: Map<string, Agg>; devices: Map<string, Agg>; networks: Map<string, Agg> }>();
     for (const r of rows) {
       const c = own(r, 'campaign'), s = own(r, 'segments'), m = own(r, 'metrics');
       const id = own(c, 'id'), day = own(s, 'date'), device = own(s, 'device'), network = own(s, 'adNetworkType');
@@ -52,14 +52,14 @@ export function trialEvidence(rows: unknown, ids: string[], from: string, to: st
       const key = `${id}|${day}|${device}|${network}`;
       if (seen.has(key)) return null;
       seen.add(key);
-      const st = state.get(id) ?? { total: new Map(), devices: new Map(), networks: new Map(), days: new Set<string>() };
+      const st = state.get(id) ?? { total: new Map(), devices: new Map(), networks: new Map() };
       state.set(id, st);
-      if (impressions > 0) st.days.add(day);
-      if (!add(st.total, '', clicks, micros, conv) || !add(st.devices, device, clicks, micros, conv) || !add(st.networks, network, clicks, micros, conv)) return null;
+      if (!impressions) return null;
+      if (!add(st.total, '', day, clicks, micros, conv) || !add(st.devices, device, day, clicks, micros, conv) || !add(st.networks, network, day, clicks, micros, conv)) return null;
     }
     return ids.filter(id => state.has(id)).map(id => {
       const st = state.get(id)!, a = st.total.get('')!;
-      return { id, days: st.days.size, clicks: a.clicks, spend: a.micros / M, conversions: a.conv / M, devices: parts(st.devices), networks: parts(st.networks) };
+      return { id, days: a.days.size, clicks: a.clicks, spend: a.micros / M, conversions: a.conv / M, devices: parts(st.devices), networks: parts(st.networks) };
     });
   } catch {
     return null;

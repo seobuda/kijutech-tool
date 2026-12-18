@@ -77,12 +77,12 @@ export const PQ = {
        AND ad_group_criterion.status = 'ENABLED' AND campaign.status = 'ENABLED'`
     ),
   /** Dispositivo, día de la semana y hora de 90 días por campaña (PUJ-07). */
-  segments: (from: string, to: string): AdsQuery =>
+  segments: (from: string, to: string, scope: 'enabled' | 'pausedTrial' = 'enabled'): AdsQuery =>
     planq(
       'plan_segments',
       `SELECT campaign.id, segments.device, segments.day_of_week, segments.hour, metrics.clicks, metrics.cost_micros, metrics.conversions
-       FROM campaign WHERE ${between(from, to)} AND campaign.status = 'ENABLED'`,
-      { from, to }
+       FROM campaign WHERE ${between(from, to)} AND campaign.status = '${scope === 'pausedTrial' ? 'PAUSED' : 'ENABLED'}'`,
+      scope === 'pausedTrial' ? { from, to, scope } : { from, to }
     ),
   /** [no verificado en v26] Coste y conversiones por ciudad de la persona, 90 días (ESC-06). */
   geo: (from: string, to: string): AdsQuery =>
@@ -292,10 +292,18 @@ export function parseAudiences(rows: ApiRow[]): AudienceRow[] {
 }
 
 export type SegmentRow = { campaignNativeId: string; device: string | null; dayOfWeek: string | null; hour: number | null; clicks: number; cost: number; conversions: number };
-export function parseSegments(rows: ApiRow[]): SegmentRow[] {
+export function parseSegments(rows: ApiRow[], precision: 'cents' | 'micros' = 'cents'): SegmentRow[] {
   return rows.map((r) => {
     const s = obj(r.segments);
     const x = m(r);
+    if (precision === 'micros') {
+      const {costMicros, clicks, conversions} = obj(r.metrics);
+      if (typeof costMicros !== 'string' || typeof clicks !== 'string' || typeof conversions !== 'number' ||
+          !/^\d+$/.test(costMicros) || !/^\d+$/.test(clicks) || !Number.isSafeInteger(Number(costMicros)) ||
+          !Number.isSafeInteger(Number(clicks)) || !Number.isFinite(conversions) || conversions < 0)
+        throw new Error('Métricas horarias incompletas para conciliar');
+      x.cost = Number(costMicros) / 1_000_000;
+    }
     return { campaignNativeId: idOf(r.campaign), device: str(s.device), dayOfWeek: str(s.dayOfWeek), hour: num(s.hour), clicks: x.clicks, cost: x.cost, conversions: x.conversions };
   });
 }

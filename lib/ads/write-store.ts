@@ -94,6 +94,17 @@ export async function trialReceipt(tenantId: string, accountId: string) {
   return rows.length === 1 ? rows[0] : null;
 }
 
+// Lectura del comprobante consumido. No expone planes pendientes al informe.
+export async function trialCreationProof(tenantId: string, accountId: string, confirmationId: string) {
+  const c = adsWriteConfirmations;
+  const [proof] = await db.select({
+    customerId:c.customerId, writeId:c.writeId, userId:c.userId,
+    operations:c.operations, opsHash:c.opsHash, context:c.context,
+  }).from(c).where(and(eq(c.tenantId,tenantId), eq(c.accountId,accountId),
+    eq(c.id,confirmationId), eq(c.kind,'alta_lab'), eq(c.status,'consumida'))).limit(1);
+  return proof ?? null;
+}
+
 export type WriteLogView = AdsWriteLogRow & { requestedByName: string | null };
 export async function listWrites(tenantId: string, opts: { accountId?: string; limit?: number } = {}): Promise<WriteLogView[]> {
   const rows = await db
