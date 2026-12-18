@@ -94,6 +94,11 @@ export function EscriturasView({ view, simulated, canManage }: { view: WritesAdm
           onClick={()=>flow.prepare(()=>prepareAdsTrialAction(view.trialAccountId!,false,'devices'))}>Preparar validación de dispositivos</Button>}
         {view.trialAccountId && view.trialCreated && !flow.plan && <Button size="sm" variant="outline" disabled={busy}
           onClick={()=>flow.prepare(()=>prepareAdsTrialAction(view.trialAccountId!,false,'coverage'))}>Preparar validación de horarios, zonas y pujas</Button>}
+        {view.trialAccountId && view.trialCreated && !flow.plan && (['placement','apps'] as const).map(kind=>
+          <Button key={kind} size="sm" variant="outline" disabled={busy}
+            onClick={()=>flow.prepare(()=>prepareAdsTrialAction(view.trialAccountId!,false,kind))}>
+            Validar exclusión de {kind==='placement'?'emplazamiento':'aplicaciones'} sin aplicar
+          </Button>)}
         {view.trialAccountId && view.fixtureAction==='retirar_prueba' && !flow.plan &&
           <Button size="sm" variant="outline" disabled={busy} onClick={()=>flow.prepare(()=>prepareAdsTrialAction(view.trialAccountId!,false,'verify'))}>
             Preparar validación de los recursos de prueba

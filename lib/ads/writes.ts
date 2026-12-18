@@ -30,6 +30,7 @@ import { SNAPSHOT_GAQL } from '@/lib/ads/transport/snapshot';
 import { trialReadback } from '@/lib/ads/execution/trial-readback';
 import { trialChecks } from '@/lib/ads/execution/trial-checks';
 import { readDeviceIds,deviceChecks } from '@/lib/ads/execution/trial-devices';
+import { exclusionCheck } from '@/lib/ads/execution/trial-exclusions';
 import { coverageChecks,verifiedCountries } from '@/lib/ads/execution/trial-coverage';
 import { PQ,parsePlanGeoNames } from '@/lib/ads/plan-queries';
 import { pausedPlan } from '@/lib/ads/execution/trial-plan';
@@ -269,7 +270,7 @@ async function readFixtures(ctx:Ctx,campaign:string,group:string,tag:string){
 }
 
 export async function planTrial(tenantId:string,user:Who,accountId:string,
-  label='Brain-LAB-'+randomBytes(12).toString('hex'),create=false,checks:boolean|'devices'|'coverage'|'verify'|FixtureAction=false):Promise<Plan> {
+  label='Brain-LAB-'+randomBytes(12).toString('hex'),create=false,checks:boolean|'devices'|'coverage'|'placement'|'apps'|'verify'|FixtureAction=false):Promise<Plan> {
   await ensureWriter(tenantId,user);
   if(process.env.BASE_URL!=='http://127.0.0.1:3217'||process.env.ADS_TRIAL_TENANT!==tenantId)
     throw new AdsWriteError('El laboratorio local está desactivado.');
@@ -347,6 +348,13 @@ export async function planTrial(tenantId:string,user:Who,accountId:string,
           'Palabras de frase en pausa a 0,10 €: “ensayo brain '+tag+' uno” y “ensayo brain '+tag+' dos”.',
           remove?'Se retirarán únicamente los cuatro recursos del recibo.':'Es una escritura real. La retirada requiere otra confirmación.',
           'Sin anuncios ni activación de la campaña o del grupo.']};
+    }
+    if(checks==='placement'||checks==='apps'){
+      const target=checks==='placement'?'el dominio example.org':'la categoría de aplicaciones 8';
+      return {ctx,kind:'laboratorio',accountId,customerId,operations:exclusionCheck(customerId,campaignId,checks),
+        context:{before,label:name,currency:'EUR',copy:{campaign:campaignId,group:groupId,writeId:write.id,exclusion:checks}},
+        summary:'Validar la exclusión de '+target+' · '+formatCustomerId(customerId),
+        lines:[name,'Solo se comprueba la compatibilidad. No se aplica la exclusión ni se activa ninguna red.']};
     }
     if(checks==='devices'||checks==='coverage'){
       const q=SNAPSHOT_GAQL.criteria([campaignId]);
@@ -607,9 +615,9 @@ async function replan(tenantId: string, user: Who, plan: AdsWriteConfirmationRow
   if (plan.kind === 'deshacer') return planUndo(tenantId, user, String(c.writeId ?? ''), opts);
   if (plan.kind === 'pausar') return planPause(tenantId, user, String(c.proposalId ?? ''), opts);
   if (plan.kind === 'laboratorio'||plan.kind==='alta_lab'||plan.kind==='crear_prueba'||plan.kind==='retirar_prueba') {
-    const copy=plan.context.copy as {coverage?:boolean}|undefined;
+    const copy=plan.context.copy as {coverage?:boolean;exclusion?:'apps'|'placement'}|undefined;
     const checks=plan.kind==='crear_prueba'||plan.kind==='retirar_prueba'?plan.kind:
-      copy&&Object.hasOwn(copy,'fixture')?'verify':copy?.coverage===true?'coverage':copy&&Object.hasOwn(copy,'devices')?'devices':Object.hasOwn(plan.context,'copy');
+      copy&&Object.hasOwn(copy,'fixture')?'verify':copy?.exclusion==='placement'||copy?.exclusion==='apps'?copy.exclusion:copy?.coverage===true?'coverage':copy&&Object.hasOwn(copy,'devices')?'devices':Object.hasOwn(plan.context,'copy');
     const fresh=await planTrial(tenantId,user,plan.accountId,String(plan.context.label),plan.kind==='alta_lab',checks);
     if(plan.context.copy && opsHash(plan.context.copy)!==opsHash(fresh.context.copy))
       throw new AdsWriteError('Ha cambiado el recibo del laboratorio.');

@@ -84,3 +84,8 @@ Para los otros nueve borradores de la copia hay dependencias concretas.
 | 63 | Importar ventas cerradas | Medición y CRM: afecta a toda la cuenta | Bloquear si los valores importados no coinciden con la muestra validada del CRM |
 | 64 | Mapear una etapa del embudo | Medición y CRM: afecta a toda la cuenta | Bloquear si el nombre de etapa no existe en la configuración del CRM del cliente |
 | 65 | Ajustar objetivos por calidad de lead | Guía humana | Bloquear si los valores no han sido aprobados por el cliente y documentados |
+## Ampliación local posterior a 7105fb95
+
+Las prácticas 29 y 30 disponen de validaciones separadas en el laboratorio local. El dominio de ejemplo y la categoría 8 son fijos. Solo se permite validateOnly. El resultado de Google sigue pendiente. No se debe interpretar la compatibilidad técnica como prueba de ahorro ni de entrega en Display.
+
+ADS-65, fases 107 a 110. Codex integró las acciones, la confirmación y los controles. Opus aportó las plantillas y las pruebas de contrato. TypeScript y 377 pruebas en Docker pasaron, con revisión independiente favorable. La sesión de Windows bloqueada impidió completar las comprobaciones en Chrome. Sin escrituras nuevas. Para reanudar, verificar primero la copia y el registro de los cuatro recursos antes de preparar ningún lote.

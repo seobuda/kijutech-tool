@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { pausedPlan } from '@/lib/ads/execution/trial-plan';
 import { trialChecks } from '@/lib/ads/execution/trial-checks';
 import { deviceChecks } from '@/lib/ads/execution/trial-devices';
+import { exclusionCheck } from '@/lib/ads/execution/trial-exclusions';
 import { coverageChecks } from '@/lib/ads/execution/trial-coverage';
 import { fixtureOps } from '@/lib/ads/execution/trial-fixtures';
 import { fixtureChecks } from '@/lib/ads/execution/trial-fixture-checks';
@@ -23,6 +24,10 @@ export function fixtureKind(customer:string,ops:unknown){
 export function exactTrialChecks(customer:string, operations:unknown):boolean {
   try {
     if(!Array.isArray(operations))return false;
+    if(operations.length===1){
+      const create=operations[0].campaignCriterionOperation.create;
+      return isDeepStrictEqual(operations,exclusionCheck(customer,create.campaign.split('/').pop(),create.placement?'placement':'apps'));
+    }
     if(operations.length===5){
       const names=[operations[0].campaignCriterionOperation.remove,operations[1].campaignCriterionOperation.update.resourceName,
         operations[2].adGroupCriterionOperation.update.resourceName,operations[4].adGroupCriterionOperation.update.resourceName];
@@ -113,6 +118,8 @@ export function checkTrialBatch(customer: string, operations: unknown, config: {
       const coverage=copy.coverage===true;
       const fixture=Object.hasOwn(copy,'fixture');
       const keys=['campaign','group','writeId'];
+      const exclusion=copy.exclusion;
+      if(exclusion==='placement'||exclusion==='apps')keys.push('exclusion');
       if(fixture)keys.push('fixture');
       if(devices)keys.push('devices');
       if(coverage)keys.push('coverage');
@@ -121,6 +128,10 @@ export function checkTrialBatch(customer: string, operations: unknown, config: {
          typeof copy.campaign!=='string'||typeof copy.group!=='string'||
          !Array.isArray(before.campaigns)||!before.campaigns.some(c=>c.id===copy.campaign))
         return 'Copia no verificable';
+      if(exclusion==='placement'||exclusion==='apps'){
+        if(devices||coverage||fixture)return 'Lotes incompatibles';
+        return isDeepStrictEqual(operations,exclusionCheck(customer,copy.campaign,exclusion))?null:'Exclusión distinta';
+      }
       if(fixture){
         const f=copy.fixture;
         if(devices||coverage||!plain(f)||!exactKeys(f,['tag','names'])||typeof f.tag!=='string'||
