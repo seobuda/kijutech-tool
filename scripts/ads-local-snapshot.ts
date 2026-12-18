@@ -12,6 +12,7 @@ import { segmentSummary } from '@/lib/ads/execution/segment-summary';
 import { nightContext } from '@/lib/ads/execution/night-context';
 import { addDays,zonedDay } from '@/lib/ads/rules';
 import { trialEvidence } from '@/lib/ads/execution/trial-evidence';
+import { historicalReplay } from '@/lib/ads/execution/historical-replay';
 import { trialSignals } from '@/lib/ads/execution/trial-signals';
 import { readDeviceIds,deviceChecks } from '@/lib/ads/execution/trial-devices';
 import { trialReceipt,trialCreationProof } from '@/lib/ads/write-store';
@@ -99,6 +100,10 @@ async function inspect(){
   const segments=await runQuery(conn,trial,DQX.segmentDaily(from,to));
   const evidence=trialEvidence(segments,snapshot.campaigns.map(c=>c.id),from,to);
   if(!evidence)throw Error();
+  const replay=historicalReplay(segments,snapshot.campaigns.map(c=>c.id),from,to);
+  if(!replay)throw Error();
+  console.log({observedCPA:replay.filter(r=>r.cutoff).map(r=>[r.before?.days,r.after?.days,r.comparison]),
+    noComparison:replay.filter(r=>!r.cutoff).length});
   step='hours';
   const rawHours=await runQuery(conn,trial,PQ.segments(from,to,'pausedTrial'));
   const hours=parseSegments(rawHours,'micros');
@@ -109,7 +114,10 @@ async function inspect(){
     const t=hourly.total;
     const matched=t.clicks===c.clicks&&Math.round(t.spend*1e6)===Math.round(c.spend*1e6)
       &&Math.abs(t.conversions-c.conversions)<0.001;
-    return {matched,night:matched&&nightContext(hours,c.id)!==null};
+    const night=matched?nightContext(hours,c.id):null;
+    if(night&&t.spend>0)console.log({nightSpendPercent:Math.round(night.cost/t.spend*10000)/100,
+      nightClicks:night.clicks,nightConversions:night.conversions});
+    return {matched,night:night!==null};
   });
   console.log({hourlyMatched:compared.filter(x=>x.matched).length,
     hourlyUnverified:compared.filter(x=>!x.matched).length,withNightRows:compared.filter(x=>x.night).length});
