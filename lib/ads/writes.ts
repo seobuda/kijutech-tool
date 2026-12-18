@@ -350,10 +350,10 @@ export async function planTrial(tenantId:string,user:Who,accountId:string,
           'Sin anuncios ni activación de la campaña o del grupo.']};
     }
     if(checks==='placement'||checks==='apps'){
-      const target=checks==='placement'?'el dominio example.org':'la categoría de aplicaciones 8';
+      const target=checks==='placement'?'del dominio example.org':'de la categoría Juegos (60008)';
       return {ctx,kind:'laboratorio',accountId,customerId,operations:exclusionCheck(customerId,campaignId,checks),
         context:{before,label:name,currency:'EUR',copy:{campaign:campaignId,group:groupId,writeId:write.id,exclusion:checks}},
-        summary:'Validar la exclusión de '+target+' · '+formatCustomerId(customerId),
+        summary:'Validar la exclusión '+target+' · '+formatCustomerId(customerId),
         lines:[name,'Solo se comprueba la compatibilidad. No se aplica la exclusión ni se activa ninguna red.']};
     }
     if(checks==='devices'||checks==='coverage'){

@@ -90,7 +90,7 @@ it('previsualiza solo candidatos de prueba, en validateOnly y sin activar ni com
   const input = (op: number, o: Partial<In> = {}):In => ({
     customerId: C, campaignId: K, adGroupId: G, manualCpc: true, criterionId: '33', geoTargetId: '5',
     bidModifier: op === 24 ? 0.8 : 1.15, device: op === 24 ? 'MOBILE' : op === 25 ? 'DESKTOP' : 'TABLET', desiredSchedule: schedule(op),
-    terms: ['prueba'], matchType: 'EXACT', currentMatchType: 'BROAD', positives: [], negatives: [], placement: 'demo.example', appCategoryId: '8',
+    terms: ['prueba'], matchType: 'EXACT', currentMatchType: 'BROAD', positives: [], negatives: [], placement: 'demo.example', appCategoryId: '60008',
     currentBid: 1, newBid: op === 41 ? 0.9 : 1.1, humanReviewed: true, adId: '3', enabledAdIds: ['1', '2', '3'],
     headlines: ['Técnico de prueba', 'Atención rápida', 'Presupuesto claro'], descriptions: ['Servicio de prueba en zona demo.', 'Revisión sin compromiso.'],
     allowedHosts: ['demo.example'], finalUrl: 'https://demo.example/nueva', currentUrl: 'https://demo.example/old', ...o,
@@ -106,6 +106,14 @@ it('previsualiza solo candidatos de prueba, en validateOnly y sin activar ni com
     expect(json, `op ${op}`).not.toContain('ENABLED');
     expect(json.toLowerCase(), `op ${op}`).not.toContain('sharedset');
   }
+  // Sin anuncios de referencia o sin URL revisada el laboratorio solo puede simular.
+  const adPreview=(op:47|57,overrides:Partial<In>)=>previewTrialOperation(op,input(op,overrides),cfg,before,after,L,results(),snap(),3000);
+  expect(()=>adPreview(47,{enabledAdIds:[]})).toThrow(/no está activo/);
+  expect(()=>adPreview(47,{enabledAdIds:['2','3']})).toThrow(/menos de dos/);
+  expect(()=>adPreview(57,{currentUrl:undefined})).toThrow(/actual desconocida/);
+  expect(()=>adPreview(57,{humanReviewed:false})).toThrow(/revisión humana/);
+  expect(()=>adPreview(57,{finalUrl:'https://otro.example/nueva'})).toThrow();
+  expect(adPreview(57,{})?.mutateOperations).toMatchObject([{adGroupAdOperation:{create:{status:'PAUSED'}}}]);
   expect(previewTrialOperation(13, input(13, { customerId: '2345678901' } as Partial<In>), cfg, before, after, L, results(), snap(), 3000)).toBeNull();
   expect(previewTrialOperation(13, input(13), cfg, before, after, L, [], snap(), 3000)).toBeNull();
   expect(previewTrialOperation(13, input(13), cfg, before, after, L, results(), null, 3000)).toBeNull();

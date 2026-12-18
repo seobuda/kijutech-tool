@@ -7,7 +7,7 @@ export function exclusionCheck(customer: string, campaign: string, kind: 'placem
   if (kind !== 'placement' && kind !== 'apps') throw new Error('Entrada inválida');
   const target = kind === 'placement'
     ? { placement: { url: 'example.org' } }
-    : { mobileAppCategory: { mobileAppCategoryConstant: 'mobileAppCategoryConstants/8' } };
+    : { mobileAppCategory: { mobileAppCategoryConstant: 'mobileAppCategoryConstants/60008' } };
   return [{
     campaignCriterionOperation: {
       create: { campaign: `customers/${customer}/campaigns/${campaign}`, negative: true, ...target },

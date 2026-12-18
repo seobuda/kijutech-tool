@@ -60,7 +60,7 @@ const COLUMNS: Record<PerfLevel, PerfColumn[]> = {
 };
 const ASK_LEVELS: PerfLevel[] = ['campanas', 'grupos', 'palabras', 'anuncios'];
 
-export default async function AdsPerfPage({ params, searchParams }: { params: Promise<{ accountId: string }>; searchParams: Promise<{ nivel?: string } & RawPeriodQuery> }) {
+export default async function AdsPerfPage({ params, searchParams }: { params: Promise<{ accountId: string }>; searchParams: Promise<{ nivel?: string; revisar?: string } & RawPeriodQuery> }) {
   const user = await requirePagePermission('view');
   const { accountId } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(accountId)) notFound();
@@ -87,6 +87,18 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
         </nav>
       </div>
       <PeriodPicker period={v.period} today={v.today ?? v.to} compare={false} />
+
+      {sp.revisar==='ranking' && level==='palabras' && <aside className="rounded-lg border p-3 text-sm">
+        <h3 className="font-semibold">Pérdida de visibilidad por ranking</h3>
+        <p>Empieza por las palabras con más gasto. Compara su calidad, coste y conversiones. Una calidad baja invita a revisar el anuncio y la página de destino antes de subir la puja.</p>
+        {canEdit && <Link className="mr-3 inline-block py-2 font-medium text-brand underline" href={`/dashboard/ads/cuentas/${accountId}/planificacion?vista=dinero&practica=45#practica`}>Simular ajuste de puja</Link>}
+        <Link className="text-brand underline" href={withPeriod(`/dashboard/ads/cuentas/${accountId}`,pq)}>Volver al resumen</Link>
+      </aside>}
+      {sp.revisar==='presupuesto' && level==='campanas' && <aside className="rounded-lg border p-3 text-sm">
+        <h3 className="font-semibold">Pérdida de visibilidad por presupuesto</h3>
+        <p>Localiza las campañas que pierden búsquedas por presupuesto. Comprueba la medición y el coste por lead frente al objetivo antes de plantear un aumento.</p>
+        <Link className="text-brand underline" href={`/dashboard/ads/cuentas/${accountId}/planificacion?vista=dinero`}>Revisar escenarios en Planificación</Link>
+      </aside>}
 
       {v.state === 'sin_descargar' ? (
         <p className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">

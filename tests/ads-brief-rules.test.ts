@@ -29,16 +29,26 @@ describe('Ads · resumen del periodo', () => {
   });
   it('medición rota: lo dice primero y no presume de leads', () => {
     const b = periodBrief({ ...base, measurementOk: false });
-    expect(b[0].kind).toBe('mal');
+    expect(b[0]).toMatchObject({kind:'mal',review:'medicion'});
+    for (const cpl of [null, 100]) {
+      const bad=periodBrief({...base,measurementOk:false,cur:{...base.cur,cpl,conversions:0}});
+      expect(bad.some(l=>l.review==='conversiones'||l.review==='cpl')).toBe(false);
+    }
     expect(b.some((l) => l.kind === 'bien')).toBe(false);
   });
   it('sin gasto: no inventa nada', () => {
     expect(periodBrief({ ...base, cur: { ...base.cur, cost: 0 }, topFinding: null })).toEqual([{ kind: 'nota', text: 'Sin gasto en el periodo: no hay rendimiento que resumir.' }]);
   });
-  it('gasto sin conversiones y pérdida por presupuesto: propone presupuesto solo si el CPL no va mal', () => {
+  it('gasto sin conversiones y pérdida por presupuesto: diagnostica sin proponer aumentos', () => {
     const b = periodBrief({ ...base, cur: { ...base.cur, conversions: 0, cpl: null, budgetLost: 0.4, rankLost: 0.1 }, topFinding: null });
     expect(b.find((l) => l.kind === 'mal')?.text).toMatch(/gastados sin ninguna conversión/);
-    expect(b.find((l) => l.kind === 'accion')?.text).toMatch(/subir presupuesto/);
+    expect(b.map(l=>l.review)).toEqual(['conversiones','presupuesto']);
+    expect(b.some(l=>l.text.includes('subir presupuesto'))).toBe(false);
+  });
+  it('prioriza el ranking y mantiene el enlace del hallazgo incluso sin objetivo',()=>{
+    const b=periodBrief({...base,target:null,cur:{...base.cur,budgetLost:0.23}});
+    expect(b.find(l=>l.kind==='mal')?.review).toBe('ranking');
+    expect(b.at(-1)?.href).toBe('/x');
   });
 });
 
@@ -47,7 +57,7 @@ describe('Ads · resumen del periodo · correcciones del revisor', () => {
     expect(periodBrief({ ...base, cur: { ...base.cur, cost: null }, topFinding: null })[0].text).toMatch(/Sin datos suficientes/);
     expect(periodBrief({ ...base, withheld: true })[0].text).not.toMatch(/frente al periodo anterior/);
     const b = periodBrief({ ...base, cur: { ...base.cur, share: 0.9001, rankLost: 0.25 }, topFinding: null });
-    expect(b.find((l) => /Sale en/.test(l.text))?.text).toMatch(/más del 90 %/);
+    expect(b.find((l) => /Apareces en/.test(l.text))?.text).toMatch(/más del 90 %/);
     expect(periodBrief({ ...base, cur: { ...base.cur, cpl: null } })[0].text).not.toMatch(/—/);
   });
 });

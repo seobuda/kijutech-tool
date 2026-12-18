@@ -212,7 +212,7 @@ export function HacerView({ due=[],view, decideTotal, proposals, canApprove, min
                 const ap = f.accountId ? lotApply?.byAccount.get(f.accountId) : undefined;
                 return (
                   <li key={f.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5">
-                    <span className="min-w-0 flex-1">
+                    <span className="min-w-0 flex-[1_1_14rem] [overflow-wrap:anywhere]">
                       <ListFilter className="mr-1 inline size-3.5 text-muted-foreground" aria-hidden />
                       {f.title}
                       {ap && <LotStage approved={ap.approved} pending={ap.pending} />}
@@ -231,7 +231,7 @@ export function HacerView({ due=[],view, decideTotal, proposals, canApprove, min
               })}
               {applyExtra.map((a) => (
                 <li key={a.batchId} className="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5" data-testid="lote-por-aplicar">
-                  <span className="min-w-0 flex-1">
+                  <span className="min-w-0 flex-[1_1_14rem] [overflow-wrap:anywhere]">
                     <ListFilter className="mr-1 inline size-3.5 text-muted-foreground" aria-hidden />
                     {a.accountName ?? 'Cuenta sin nombre'}: aprobadas sin aplicar
                     <LotStage approved={a.approved} pending={a.pending} />

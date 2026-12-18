@@ -14,9 +14,27 @@ import { Panel } from '../../_ui/panel';
 export type WatchRule = { rule: string; label: string; outcome: string; reason: string | null; at: string };
 type Level = 'mal' | 'sin_comprobar' | 'bien';
 
+const TOPIC: Record<string,string> = {
+  cuenta_no_sirve: 'Estado de la cuenta',
+  rechazo_con_gasto: 'Aprobación de anuncios',
+  landing_caida: 'Páginas de destino',
+  campana_parada_desbocada: 'Estado y gasto de campañas',
+  lead_no_llega: 'Entrega de leads al cliente',
+  pausado_aportaba: 'Elementos pausados y cierres',
+  llamadas: 'Llamadas recibidas',
+  ritmo_gasto: 'Ritmo de gasto',
+  termino_come_gasto: 'Términos de búsqueda nuevos',
+  lote_terminos: 'Lote de términos de búsqueda',
+  cambio_ajeno: 'Cambios externos en la cuenta',
+  medicion_rota: 'Medición de conversiones',
+  caida_leads: 'Volumen de leads y CPL',
+  lanzamiento: 'Campañas en lanzamiento',
+  fuente_sin_datos: 'Fuente de datos del panel',
+};
+
 const LEVEL_OF = (outcome: string): Level => (outcome === 'hallazgo' ? 'mal' : outcome === 'ok' ? 'bien' : 'sin_comprobar');
 const ORDER: Record<Level, number> = { mal: 0, sin_comprobar: 1, bien: 2 };
-const WORD: Record<Level, string> = { mal: 'con problema', sin_comprobar: 'sin comprobar', bien: 'bien' };
+const WORD: Record<Level, string> = { mal: 'con problema', sin_comprobar: 'sin comprobar', bien: 'sin incidencias' };
 // «Sin comprobar» en gris (PA-06, tanda 2 del recorte): es un estado sin dato, no un aviso. El naranja queda para «nuestras descargas fallan».
 const TEXT: Record<Level, string> = { mal: 'text-destructive', sin_comprobar: 'text-muted-foreground', bien: 'text-success' };
 const DOT: Record<Level, string> = { mal: 'bg-destructive', sin_comprobar: 'bg-muted-foreground/60', bien: 'bg-success' };
@@ -49,7 +67,7 @@ function Donut({ counts, total }: { counts: Record<Level, number>; total: number
       return arc;
     });
   return (
-    <svg viewBox="0 0 80 80" className="size-24 shrink-0" role="img" aria-label={`${total} ${total === 1 ? 'comprobación' : 'comprobaciones'}: ${counts.mal} con problema, ${counts.sin_comprobar} sin comprobar y ${counts.bien} bien`}>
+    <svg viewBox="0 0 80 80" className="size-24 shrink-0" role="img" aria-label={`${total} ${total === 1 ? 'comprobación' : 'comprobaciones'}: ${counts.mal} con problema, ${counts.sin_comprobar} sin comprobar y ${counts.bien} sin incidencias`}>
       <circle cx="40" cy="40" r={R} fill="none" strokeWidth="10" className="stroke-muted" />
       {arcs.map((a) => (
         <circle key={a.l} cx="40" cy="40" r={R} fill="none" strokeWidth="10" stroke="currentColor" className={TEXT[a.l]} strokeDasharray={`${Math.max(0, a.len - (arcs.length > 1 ? 1.5 : 0))} ${C}`} strokeDashoffset={-a.offset} transform="rotate(-90 40 40)" />
@@ -66,8 +84,8 @@ function Row({ r }: { r: WatchRule & { level: Level } }) {
     <li className="flex items-start gap-2 py-1.5 text-sm">
       <span className="mt-0.5 shrink-0">{ICON[r.level]}</span>
       <span className="min-w-0 flex-1">
-        <span className={cn(r.level === 'mal' && 'font-medium')}>{r.label}</span>
-        <span className={cn('ml-1.5 text-xs', TEXT[r.level])}>{WORD[r.level]}</span>
+        <span className={cn(r.level === 'mal' && 'font-medium')}>{Object.hasOwn(TOPIC,r.rule) ? TOPIC[r.rule] : r.label}</span>
+        {' '}<span className={cn('inline-block whitespace-nowrap text-xs', TEXT[r.level])}>{WORD[r.level]}</span>
         {r.reason && r.level !== 'bien' && <span className="block text-xs text-muted-foreground">{r.reason}</span>}
       </span>
       <span className="shrink-0 text-xs text-muted-foreground">{when(r.at)}</span>

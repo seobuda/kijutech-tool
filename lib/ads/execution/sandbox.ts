@@ -65,7 +65,7 @@ export function demoDraft(id:number) {
       const batch = Array.from({length:8},(_,i)=>String(i+1));
       return searchDraft(id,{...base,terms:terms[id],keepCriterionId:'4',listId:'6',ownListIds:id===18?[]:['6'],
         criterionIds:id===17?batch:['3'],batchCriterionIds:batch,humanApproved:true,matchType:'PHRASE',currentMatchType:'BROAD',
-        positives:['reparar caldera'],negatives:[],placement:'juegos-demo.example',appCategoryId:'8',
+        positives:['reparar caldera'],negatives:[],placement:'juegos-demo.example',appCategoryId:'60008',
         currentBid:id===41?1.5:1,newBid:id===45?1.1:1.2});
     }
     if (id>=33 && id<=39) {

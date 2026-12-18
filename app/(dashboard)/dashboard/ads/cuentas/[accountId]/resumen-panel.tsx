@@ -899,8 +899,9 @@ export function ResumenPanel({ d, p }: { d: AccountDetail; p: ResumenPanelData |
             <PacePanel row={d.row} accountId={id} currency={cur} />
           </div>
         </div>
-        <div>
-          <SectionLabel>Qué ha cambiado</SectionLabel>
+        <details className="rounded-xl border bg-card p-3">
+          <summary className="cursor-pointer font-semibold">Qué ha cambiado</summary>
+          <div className="mt-3">
           <div className="space-y-4">
             <CampaignChangesCard w={p.why} accountId={id} currency={cur} per={per} />
             <div className="grid gap-4 md:grid-cols-2">
@@ -908,15 +909,18 @@ export function ResumenPanel({ d, p }: { d: AccountDetail; p: ResumenPanelData |
               <ChangesCard groups={p.changes} accountId={id} per={per} />
             </div>
           </div>
-        </div>
-        <div>
-          <SectionLabel>Por dispositivo y red</SectionLabel>
+          </div>
+        </details>
+        <details className="rounded-xl border bg-card p-3">
+          <summary className="cursor-pointer font-semibold">Por dispositivo y red</summary>
+          <div className="mt-3">
           <div className="grid gap-4 md:grid-cols-2">
             <DevicesCard s={p.segments} accountId={id} currency={cur} per={per} />
             <NetworksCard s={p.segments} accountId={id} currency={cur} per={per} />
             <PmaxChannelsCard x={p.pmax} accountId={id} currency={cur} per={per} className="md:col-span-2" />
           </div>
-        </div>
+          </div>
+        </details>
       </div>
       <div className="min-w-0">
         <SectionLabel>Salud de la cuenta</SectionLabel>

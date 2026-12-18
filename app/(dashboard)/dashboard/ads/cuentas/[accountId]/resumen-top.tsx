@@ -45,6 +45,7 @@ export function ResumenTop({ d, v, period: asked, today }: { d: AccountDetail; v
   const immature = v ? Math.max(0, v.days.length - 2) : undefined;
   const live = d.findings.filter((f) => f.status === 'abierto');
   const top = live[0] ?? null;
+  const openCount = live.length + d.findings.filter(f=>f.status==='silenciado').length;
   const target = r?.target ?? null;
   const brief = periodBrief({
     currency: cur,
@@ -67,6 +68,13 @@ export function ResumenTop({ d, v, period: asked, today }: { d: AccountDetail; v
   const whyHref = (m: 'conversiones' | 'cpl') => withPeriod(`/dashboard/ads/cuentas/${a.id}/porque?m=${m}&p=30`, periodParams(per));
   const period = v ? (v.period.preset ? `${v.period.days} días cerrados frente a los ${v.period.days} anteriores` : `${dayRange(v.period.from, v.period.to)} frente a ${v.period.days === 1 ? 'el día anterior' : `los ${v.period.days} días anteriores`}`) : null;
 
+  const reviewLinks = {
+    ranking: [withPeriod(`/dashboard/ads/cuentas/${a.id}/rendimiento?nivel=palabras&revisar=ranking`, periodParams(per)), 'Revisar pujas y calidad'],
+    presupuesto: [withPeriod(`/dashboard/ads/cuentas/${a.id}/rendimiento?revisar=presupuesto`, periodParams(per)), 'Revisar presupuesto'],
+    conversiones: [whyHref('conversiones'), 'Investigar conversiones'],
+    cpl: [whyHref('cpl'), 'Investigar el coste por lead'],
+    medicion: ['#medicion', 'Comprobar medición']
+  } as const;
   return (
     <div className="space-y-4">
       {/* Selector de fechas (4 dic 2026): manda en la tira de cifras, el gráfico y las tarjetas del panel de debajo. */}
@@ -87,17 +95,16 @@ export function ResumenTop({ d, v, period: asked, today }: { d: AccountDetail; v
                   {l.text}
                 </Link>
               ) : (
-                <span>{l.text}</span>
+                <span>{l.text}{l.review && <Link className="mt-1 block w-fit rounded-md border px-2 py-1.5 font-medium text-brand hover:bg-muted" href={reviewLinks[l.review][0]}>{reviewLinks[l.review][1]} →</Link>}</span>
               )}
             </li>
           ))}
         </ul>
-        {live.length > 1 && (
+        {openCount > 0 && (
           <p className="mt-3 text-xs text-muted-foreground">
-            {/* El mismo recuento que la pestaña y «Hallazgos abiertos (N)»: abiertos y silenciados. */}
-            {d.findings.filter((f) => f.status === 'abierto' || f.status === 'silenciado').length} hallazgos abiertos ·{' '}
+            {openCount} {openCount===1?'hallazgo abierto':'hallazgos abiertos'} ·{' '}
             <Link href="#hallazgos" className="text-brand hover:underline">
-              ver
+              Revisar hallazgos
             </Link>
           </p>
         )}

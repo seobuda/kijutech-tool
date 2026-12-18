@@ -26,7 +26,7 @@ describe('Ads · vigilancia de la cuenta', () => {
   it('pinta el donut con su texto, tres a la vista y el resto desplegable; el color nunca va solo', () => {
     const html = renderToStaticMarkup(createElement(WatchPanel, { rules }));
     expect(html).toContain('Vigilancia de la cuenta');
-    expect(html).toContain('5 comprobaciones: 1 con problema, 1 sin comprobar y 3 bien');
+    expect(html).toContain('5 comprobaciones: 1 con problema, 1 sin comprobar y 3 sin incidencias');
     expect(html).toContain('id="reglas"');
     expect(WATCH_VISIBLE).toBe(3);
     expect(html).toContain('Ver las 5 comprobaciones');
@@ -34,6 +34,12 @@ describe('Ads · vigilancia de la cuenta', () => {
     expect(html.indexOf('Medición rota')).toBeLessThan(html.indexOf('<details'));
     expect(html).toContain('con problema');
     expect(html).toContain('sin comprobar');
+  });
+  it('expresa el objeto comprobado sin presentar una avería como positiva',()=>{
+    const html=renderToStaticMarkup(createElement(WatchPanel,{rules:[{rule:'cuenta_no_sirve',label:'La cuenta no puede servir',outcome:'ok',at,reason:null}]}));
+    expect(html).toContain('Estado de la cuenta');
+    expect(html).toContain('sin incidencias');
+    expect(html).not.toContain('no puede servir');
   });
   it('sin evaluar todavía lo dice', () => {
     expect(renderToStaticMarkup(createElement(WatchPanel, { rules: [] }))).toContain('Aún sin evaluar');

@@ -21,7 +21,7 @@ export type BriefInput = {
   withheld?: boolean;
 };
 
-export type BriefLine = { kind: 'bien' | 'mal' | 'accion' | 'nota'; text: string; href?: string };
+export type BriefLine = { kind: 'bien' | 'mal' | 'accion' | 'nota'; text: string; href?: string; review?: 'ranking'|'presupuesto'|'cpl'|'conversiones'|'medicion' };
 
 const TARGET_LABEL = { acordado: 'objetivo acordado', provisional: 'objetivo provisional', linea_base: 'su línea base' } as const;
 
@@ -29,11 +29,11 @@ export function periodBrief(i: BriefInput): BriefLine[] {
   const out: BriefLine[] = [];
   const m = (v: number | null) => formatMetric('money', v, i.currency);
   if (i.measurementOk === false) {
-    out.push({ kind: 'mal', text: 'La medición de conversiones no es fiable ahora mismo: las cifras de leads y CPL pueden estar mal.' });
+    out.push({ kind: 'mal', review: 'medicion', text: 'La medición de conversiones no es fiable ahora mismo: las cifras de leads y CPL pueden estar mal.' });
   }
   if (i.cur.cost == null) {
     // Sin dato no es «sin gasto»: no se afirma nada (revisor, 2 dic 2026).
-    out.push({ kind: 'nota', text: 'Sin datos suficientes de los últimos 30 días para resumir la cuenta.' });
+    out.push({ kind: 'nota', text: 'Sin datos suficientes del periodo elegido para resumir la cuenta.' });
     if (i.topFinding) out.push({ kind: 'accion', text: i.topFinding.title, href: i.topFinding.href });
     return out;
   }
@@ -55,25 +55,28 @@ export function periodBrief(i: BriefInput): BriefLine[] {
   if (good.length && i.measurementOk !== false) out.push({ kind: 'bien', text: capital(good.join(', ')) + '.' });
 
   // 2. Lo que falla (lo más caro primero).
-  if (tTone === 'bad' && i.target) {
-    out.push({ kind: 'mal', text: `El CPL (${m(i.cur.cpl)}) está por encima de ${TARGET_LABEL[i.target.kind]} (${m(i.target.value)})${cpl && cpl.tone === 'bad' && !cpl.normal ? ` y ha subido un ${deltaText(cpl).replace('+', '')}` : ''}.` });
-  } else if (cpl && cpl.tone === 'bad' && !cpl.normal) {
-    out.push({ kind: 'mal', text: `El CPL ha subido un ${deltaText(cpl).replace('+', '')} (${m(i.prev?.cpl ?? null)} → ${m(i.cur.cpl)}).` });
-  } else if (i.cur.conversions === 0) {
-    out.push({ kind: 'mal', text: `${m(i.cur.cost)} gastados sin ninguna conversión en el periodo.` });
+  if (i.measurementOk !== false && tTone === 'bad' && i.target) {
+    out.push({ kind: 'mal', review: 'cpl', text: `El CPL (${m(i.cur.cpl)}) está por encima de ${TARGET_LABEL[i.target.kind]} (${m(i.target.value)})${cpl && cpl.tone === 'bad' && !cpl.normal ? ` y ha subido un ${deltaText(cpl).replace('+', '')}` : ''}.` });
+  } else if (i.measurementOk !== false && cpl && cpl.tone === 'bad' && !cpl.normal) {
+    out.push({ kind: 'mal', review: 'cpl', text: `El CPL ha subido un ${deltaText(cpl).replace('+', '')} (${m(i.prev?.cpl ?? null)} → ${m(i.cur.cpl)}).` });
+  } else if (i.measurementOk !== false && i.cur.conversions === 0) {
+    out.push({ kind: 'mal', review: 'conversiones', text: `${m(i.cur.cost)} gastados sin ninguna conversión en el periodo.` });
   }
   // La cuota explica el porqué de la visibilidad: se cita la pérdida más grande si es relevante.
   const lb = i.cur.budgetLost ?? 0;
   const lr = i.cur.rankLost ?? 0;
   if (Math.max(lb, lr) >= 0.2 && i.cur.share != null) {
-    const why = lb >= lr ? 'por presupuesto (se acaba antes de tiempo)' : 'por ranking (puja o calidad insuficientes)';
-    out.push({ kind: 'mal', text: `Sale en el ${formatMetric('share', i.cur.share)} de las búsquedas posibles; pierde el ${formatMetric('ratio', Math.max(lb, lr))} ${why}.` });
+    const why = lb >= lr ? 'por presupuesto (se acaba antes de tiempo)' : 'por ranking';
+    out.push({ kind: 'mal', review: lb >= lr ? 'presupuesto' : 'ranking', text: `Apareces en el ${formatMetric('share', i.cur.share)} de las búsquedas posibles. Se pierde el ${formatMetric('ratio', Math.max(lb, lr))} ${why}.` });
   }
 
   // 3. La acción principal.
   if (i.topFinding) out.push({ kind: 'accion', text: i.topFinding.title, href: i.topFinding.href });
-  else if (lb >= 0.2 && tTone !== 'bad') out.push({ kind: 'accion', text: 'Valorar subir presupuesto: se pierden búsquedas por presupuesto y el CPL está dentro de lo previsto.' });
-  else if (lr >= 0.3) out.push({ kind: 'accion', text: 'Revisar pujas y nivel de calidad de las palabras con más gasto: se pierden búsquedas por ranking.' });
+  else if (i.cur.share == null && Math.max(lb,lr)>=0.2) {
+    out.push(lb>=lr
+      ? {kind:'accion', review:'presupuesto', text:'Se pierden búsquedas por presupuesto.'}
+      : {kind:'accion', review:'ranking', text:'Se pierden búsquedas por ranking.'});
+  }
 
   if (!out.length) out.push({ kind: 'nota', text: 'Sin cambios destacables en el periodo.' });
   return out.slice(0, 4);

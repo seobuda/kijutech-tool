@@ -35,7 +35,7 @@ export type FindingKind =
 
 /** Número de la lista cerrada (investigación 7.1) y texto corto para la pantalla. */
 export const KIND_INFO: Record<FindingKind, { n: number; label: string }> = {
-  cuenta_no_sirve: { n: 1, label: 'La cuenta no puede servir' },
+  cuenta_no_sirve: { n: 1, label: 'Publicación de anuncios bloqueada' },
   rechazo_con_gasto: { n: 2, label: 'Anuncio rechazado con gasto' },
   landing_caida: { n: 3, label: 'Página de destino caída con gasto' },
   campana_parada_desbocada: { n: 4, label: 'Campaña parada o gasto desbocado' },

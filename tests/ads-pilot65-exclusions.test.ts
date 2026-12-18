@@ -12,7 +12,7 @@ const ops = (kind: Kind, campaign = '13'): Ops => exclusionCheck(config.trial, c
 const alter = (kind: Kind, from: string, to: string): Ops => { const s = JSON.stringify(ops(kind)); expect(s).toContain(from); return JSON.parse(s.replace(from, to)) as Ops; };
 const check = (o: Ops, c: unknown, now = 101) => checkTrialBatch(config.trial, o, config, c, now);
 const KINDS: Kind[] = ['placement', 'apps'];
-const TARGET: Record<Kind, Record<string, unknown>> = { placement: { placement: { url: 'example.org' } }, apps: { mobileAppCategory: { mobileAppCategoryConstant: 'mobileAppCategoryConstants/8' } } };
+const TARGET: Record<Kind, Record<string, unknown>> = { placement: { placement: { url: 'example.org' } }, apps: { mobileAppCategory: { mobileAppCategoryConstant: 'mobileAppCategoryConstants/60008' } } };
 
 describe('exclusiones de prueba', () => {
   it.each(KINDS)('%s genera una única negativa y pasa el canal', kind => {
@@ -22,7 +22,7 @@ describe('exclusiones de prueba', () => {
   });
   it.each(KINDS)('%s rechaza alteraciones, mezcla de tipo y duplicados', kind => {
     const bad: Ops[] = [alter(kind, '"negative":true', '"negative":false'), [...ops(kind), ...ops(kind)], [],
-      kind === 'placement' ? alter(kind, 'example.org', 'example.com') : alter(kind, 'mobileAppCategoryConstants/8', 'mobileAppCategoryConstants/9')];
+      kind === 'placement' ? alter(kind, 'example.org', 'example.com') : alter(kind, 'mobileAppCategoryConstants/60008', 'mobileAppCategoryConstants/8')];
     expect(check(ops(kind === 'placement' ? 'apps' : 'placement'),ctx(kind))).toEqual(expect.any(String));
     for (const o of bad) { expect(exactTrialChecks(config.trial, o)).toBe(false); expect(check(o, ctx(kind))).toEqual(expect.any(String)); }
   });

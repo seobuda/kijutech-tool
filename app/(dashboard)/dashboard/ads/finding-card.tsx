@@ -36,7 +36,7 @@ const SEVERITY_ICON = { alta: TriangleAlert, media: CircleAlert, baja: Info } as
 function SeverityBadge({ f }: { f: FindingView }) {
   const Icon = SEVERITY_ICON[f.severity as keyof typeof SEVERITY_ICON] ?? Info;
   return (
-    <Badge tone={SEVERITY_TONE[f.severity as keyof typeof SEVERITY_TONE] ?? 'neutral'}>
+    <Badge className="max-w-full whitespace-normal text-left [overflow-wrap:anywhere]" tone={SEVERITY_TONE[f.severity as keyof typeof SEVERITY_TONE] ?? 'neutral'}>
       <Icon className="size-3.5" aria-hidden />
       <span className="sr-only">gravedad {SEVERITY_WORD[f.severity] ?? f.severity}: </span>
       {f.kindLabel}
@@ -162,8 +162,8 @@ export function FindingCard({
           {/* F8: «sin comprobar no es bien» y la tarea propuesta, también con la tarjeta plegada. */}
           {f.uncheckedSince && live && <UncheckedBadge>sin comprobar</UncheckedBadge>}
           {proposal && live && <Badge tone="info">tarea propuesta</Badge>}
-          <span className="min-w-0 flex-1 font-medium text-pretty">{f.title}</span>
-          <span className="text-xs text-muted-foreground">
+          <span className="min-w-0 basis-full font-medium text-pretty [overflow-wrap:anywhere] sm:flex-[1_1_16rem]">{f.title}</span>
+          <span className="min-w-0 max-w-full text-xs text-muted-foreground [overflow-wrap:anywhere]">
             {[showAccount ? f.accountName : null, f.campaignName, f.exposure !== null ? `${money(f.exposure, f.currency)}/día en riesgo` : null, f.daysOpen === 0 ? 'abierto hoy' : `${f.daysOpen} día${f.daysOpen > 1 ? 's' : ''}`].filter(Boolean).join(' · ')}
           </span>
         </button>

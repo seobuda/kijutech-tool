@@ -236,6 +236,8 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
         </div>
       )}
 
+      {!ready && (canEdit||isAdmin) && <RequestInbox rows={requests} admin={isAdmin}/>}
+
       {!coverage.configured ? (
         <EmptyState
           icon={Megaphone}

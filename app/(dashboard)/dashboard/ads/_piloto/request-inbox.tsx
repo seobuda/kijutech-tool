@@ -8,7 +8,7 @@ export function RequestInbox({rows,admin}:{rows:Awaited<ReturnType<typeof review
   if(!rows.length)return null;
   const open=rows.filter(r=>!r.closed).length;
   return <details className="rounded-xl border bg-card p-3" id="revisiones-internas">
-    <summary className="cursor-pointer font-medium">Revisiones de administración · {open} pendientes · {rows.length-open} cerradas</summary>
+    <summary className="cursor-pointer font-medium">Revisiones de administración · {open} {open===1?'pendiente':'pendientes'} · {rows.length-open} {rows.length-open===1?'cerrada':'cerradas'}</summary>
     <ul className="max-h-96 divide-y overflow-auto">
       {rows.map(r=>{
         const root='/dashboard/ads/cuentas/'+r.account;
