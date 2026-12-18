@@ -25,6 +25,7 @@ import { randomBytes } from 'node:crypto';
 import { Q, execq } from '@/lib/ads/queries';
 import { SNAPSHOT_GAQL } from '@/lib/ads/transport/snapshot';
 import { trialReadback } from '@/lib/ads/execution/trial-readback';
+import { trialChecks } from '@/lib/ads/execution/trial-checks';
 import { pausedPlan } from '@/lib/ads/execution/trial-plan';
 import { trialTarget } from '@/lib/ads/execution/trial-target';
 import { trialDate } from '@/lib/ads/execution/trial-date';
@@ -219,7 +220,7 @@ export type PlanOpts = { now?: Date; fetcher?: Fetcher; probe?: Probe };
 type Plan = WritePlanInput & { ctx: Ctx };
 
 export async function planTrial(tenantId:string,user:Who,accountId:string,
-  label='Brain-LAB-'+randomBytes(12).toString('hex'),create=false):Promise<Plan> {
+  label='Brain-LAB-'+randomBytes(12).toString('hex'),create=false,checks=false):Promise<Plan> {
   await ensureWriter(tenantId,user);
   if(process.env.BASE_URL!=='http://127.0.0.1:3217'||process.env.ADS_TRIAL_TENANT!==tenantId)
     throw new AdsWriteError('El laboratorio local está desactivado.');
@@ -238,12 +239,39 @@ export async function planTrial(tenantId:string,user:Who,accountId:string,
   const c=rows[0]?.customer as Record<string,unknown>|undefined;
   if(rows.length!==1||c?.id!==customerId||c.currencyCode!=='EUR'||c.manager!==false||
      c.testAccount!==false||c.status!=='ENABLED') throw new AdsWriteError('Cuenta sin verificar.');
-  const campaigns=(await runQuery(ctx.conn,customerId,Q.campaigns())).map(row=>{
+  const live=await runQuery(ctx.conn,customerId,Q.campaigns());
+  const campaigns=live.map(row=>{
     const campaign=row.campaign as Record<string,unknown>;
-    if(campaign?.name===label) throw new AdsWriteError('El nombre del laboratorio ya existe.');
+    if(!checks&&campaign?.name===label) throw new AdsWriteError('El nombre del laboratorio ya existe.');
     return {id:typeof campaign?.id==='string'?campaign.id:'',status:campaign?.status as string};
   }).sort((a,b)=>a.id.localeCompare(b.id));
   const before={customer:customerId,campaigns,checkedAt};
+  if(checks){
+    if(create)throw new AdsWriteError('No se puede crear y probar en el mismo plan.');
+    const write=await ws.trialReceipt(tenantId,accountId);
+    if(!write?.confirmationId) throw new AdsWriteError('No hay un alta verificada.');
+    const receipt=await getPlan(tenantId,write.confirmationId);
+    if(!receipt||receipt.kind!=='alta_lab'||receipt.status!=='consumida'||receipt.writeId!==write.id||
+       receipt.accountId!==accountId||receipt.customerId!==customerId||receipt.userId!==write.confirmedBy||
+       opsHash(receipt.operations)!==receipt.opsHash)throw new AdsWriteError('No se pudo verificar el recibo del alta.');
+    const {campaign,group,budget}=write.resources;
+    const campaignId=campaign.split('/').pop()!,groupId=group.split('/').pop()!;
+    const query=SNAPSHOT_GAQL.adGroups([campaignId]);
+    const groups=await runQuery(ctx.conn,customerId,execq(query.key,query.gaql));
+    const budgets=await runQuery(ctx.conn,customerId,Q.budgets());
+    const ids=(receipt.context.before as {campaigns:{id:string}[]}).campaigns.map(c=>c.id);
+    const name=String(receipt.context.label);
+    if(!trialReadback(customerId,name,ids,{campaign,group,budget},live,groups,budgets)||
+       !pausedPlan({trial:config.trial,analysis:config.analysis},before,name,Date.now()))
+      throw new AdsWriteError('El alta ya no coincide con la cuenta. Pruebas bloqueadas.');
+    return {ctx,kind:'laboratorio',accountId,customerId,operations:trialChecks(customerId,campaignId,groupId),
+      context:{before,label:name,currency:'EUR',copy:{campaign:campaignId,group:groupId,writeId:write.id}},
+      summary:'Validar 13 cambios sin aplicarlos · '+formatCustomerId(customerId),
+      lines:[name,'Horario de 07:00 a 24:00 los siete días.',
+        'Negativas de campaña: [curso demo gratuito], “formacion demo” y [empleo demo].',
+        'Palabra clave pausada [servicio demo]. CPC del grupo de 0,10 € a 0,09 €.',
+        'Presencia física, sin socios de búsqueda ni Display. Solo validación.']};
+  }
   const draft=pausedPlan({trial:config.trial,analysis:config.analysis},before,label,Date.now());
   if(!draft) throw new AdsWriteError('No se han podido verificar todas las campañas en pausa.');
   return {ctx,kind:create?'alta_lab':'laboratorio',accountId,customerId,operations:draft.mutateOperations,
@@ -472,7 +500,9 @@ async function replan(tenantId: string, user: Who, plan: AdsWriteConfirmationRow
   if (plan.kind === 'deshacer') return planUndo(tenantId, user, String(c.writeId ?? ''), opts);
   if (plan.kind === 'pausar') return planPause(tenantId, user, String(c.proposalId ?? ''), opts);
   if (plan.kind === 'laboratorio'||plan.kind==='alta_lab') {
-    const fresh=await planTrial(tenantId,user,plan.accountId,String(plan.context.label),plan.kind==='alta_lab');
+    const fresh=await planTrial(tenantId,user,plan.accountId,String(plan.context.label),plan.kind==='alta_lab',Object.hasOwn(plan.context,'copy'));
+    if(plan.context.copy && opsHash(plan.context.copy)!==opsHash(fresh.context.copy))
+      throw new AdsWriteError('Ha cambiado el recibo del laboratorio.');
     const previous=plan.context.before as {campaigns:unknown};
     const current=fresh.context.before as {campaigns:unknown};
     if(opsHash(previous.campaigns)!==opsHash(current.campaigns))
@@ -538,7 +568,12 @@ export async function executeConfirmed(tenantId: string, user: Who, ticketId: st
   if (plan.kind === 'laboratorio') {
     const proof=await consumeWriteTicket(ctx.conn,plan.id,ctx.acc.customerId,ops);
     const result=await runMutate(ctx.conn,ctx.key,ctx.acc.customerId,ops,proof,
-      {validateOnly:true,now,countUsage:usage(tenantId,now),budget:ctx.conn.dailyOpsBudget});
+      {validateOnly:true,now,countUsage:usage(tenantId,now),budget:ctx.conn.dailyOpsBudget}).catch(async e=>{
+        await ws.recordTrialResult(tenantId,plan.id,'sin_verificar').catch(()=>undefined);
+        throw e;
+      });
+    if(!await ws.recordTrialResult(tenantId,plan.id,result.simulated?'simulada':'validada'))
+      throw new AdsWriteError('No se pudo conservar el resultado de la validación. No se ha aplicado el plan.');
     return {message:result.simulated?'Simulación local terminada.':'Google Ads validó el plan sin aplicar cambios.',writeId:null};
   }
   if (plan.kind === 'negativas') return executeNegatives(tenantId, user, plan, ops, fresh, now);
@@ -718,6 +753,8 @@ export async function accountWriteView(tenantId: string, accountId: string, user
 
 export type PauseProposalItem = { id: string; kind: 'pausar' | 'reanudar'; accountName: string; campaign: string; urls: string[]; reason: string; createdAt: string; legacy: boolean };
 export type WritesAdminView = {
+  trialResult?:Awaited<ReturnType<typeof ws.lastTrialValidation>>;
+  trialCreated?:boolean;
   trialAccountId?:string;
   settings: PublicWriteSettings;
   connectionKind: 'oauth' | 'service_account' | 'sim' | 'none';
@@ -746,6 +783,8 @@ export async function writesAdminView(tenantId: string, userId?: number): Promis
     : undefined;
   return {
     trialAccountId:trial?.id,
+    trialResult:trial ? await ws.lastTrialValidation(tenantId,trial.id) : null,
+    trialCreated:trial ? Boolean(await ws.trialReceipt(tenantId,trial.id)) : false,
     settings: publicWriteSettings(s),
     connectionKind: sim ? 'sim' : oauth ? 'oauth' : readRow?.credentialsEncrypted ? 'service_account' : 'none',
     writerEmail: sim ? null : oauth ? (readRow?.oauthEmail ?? null) : (s?.writeCredentialsEmail ?? null),

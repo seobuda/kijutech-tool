@@ -7,6 +7,7 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { trialTemplate } from '@/lib/ads/execution/trial-plan';
+import { exactTrialChecks } from '@/lib/ads/trial-channel';
 import { negativeBlocks, normTerm } from '@/lib/ads/term-rules';
 
 // --- Lista blanca de escrituras ---------------------------------------------------------------------------------------
@@ -40,7 +41,8 @@ export function checkMutateOperations(customerId: string, operations: unknown): 
   if (!/^\d{10}$/.test(customerId)) return 'cuenta no válida';
   if (!Array.isArray(operations) || !operations.length) return 'sin operaciones';
   if (operations.length > MAX_OPS_PER_REQUEST) return `demasiadas operaciones (${operations.length})`;
-  // Única excepción estructural. El transporte además exige billete específico y cuenta local.
+  // El cliente exige billete y cuenta local. El lote de criterios solo admite validación.
+  if(exactTrialChecks(customerId,operations))return null;
   if (operations[0]?.campaignBudgetOperation) {
     const name=operations[1]?.campaignOperation?.create?.name;
     return typeof name==='string' && /^Brain-LAB-[a-f0-9]{24}$/.test(name) &&

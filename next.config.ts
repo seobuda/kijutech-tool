@@ -22,6 +22,9 @@ const securityHeaders = [
 // Next.js 16: `experimental.ppr` y `clientSegmentCache` ya no existen
 // (PPR pasó a Cache Components, que no usamos). Se retiran sin sustituto.
 const nextConfig: NextConfig = {
+  // El laboratorio escucha dentro de Docker, pero Chrome accede por la interfaz local.
+  ...(process.env.ADS_TRIAL_TENANT && process.env.BASE_URL === 'http://127.0.0.1:3217'
+    ? { allowedDevOrigins: ['127.0.0.1'] } : {}),
   poweredByHeader: false,
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];

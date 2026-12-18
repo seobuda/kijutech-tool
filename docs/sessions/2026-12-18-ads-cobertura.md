@@ -1,0 +1,75 @@
+# Pruebas de Google Ads · 18 de diciembre
+
+Las 65 prácticas tienen ejemplos ficticios. El alta pausada se comprobó por separado. Ninguna fila acredita un cambio aplicado ni un ahorro. Los 27 borradores admitidos se limitan a recursos aislados. Hay 8 guías humanas y 30 exclusiones adicionales.
+
+El lote de 13 instrucciones reproduce formas de cambio de nueve prácticas. Siete instrucciones forman un único horario y una agrupa presencia y redes. No verifica que existan motivos para recomendar esos cambios. Las condiciones de la última columna son las de los ejemplos, pendientes de contrastar con cada cliente.
+
+[Doce funciones y sus límites](2026-12-17-ads-65.md#doce-funciones-y-sus-límites)
+
+| Nº | Práctica | Alcance del ensayo | Precaución del ejemplo |
+|---:|---|---|---|
+| 1 | Excluir franja de madrugada | Lote de validación | Bloquear si llegan formularios, faltan datos maduros o hay horarios pendientes de revisión |
+| 2 | Excluir franja horaria cara | Solo borrador | Bloquear si la franja excluida coincide con el horario de atención declarado por el cliente |
+| 3 | Excluir día de la semana | Solo borrador | Bloquear si el día excluido es el único con servicio de urgencias configurado |
+| 4 | Ajustar horario de recurso de llamada | Guía humana | Bloquear si el horario de atención del cliente no está registrado en la ficha del piloto |
+| 5 | Alinear horario con atención al cliente | Horario de atención: requiere confirmación del cliente | Bloquear si la campaña incluye conversiones de formulario válidas fuera de horario |
+| 6 | Ajustar puja por franja horaria | Solo borrador | Bloquear si el ajuste supera ±20% o la estrategia es automatizada sin ajustes horarios |
+| 7 | Segmentar solo presencia física | Lote de validación | Bloquear si la campaña es de turismo o reservas a distancia marcada como excepción |
+| 8 | Retirar localidad segmentada | Solo borrador | Bloquear si la localidad retirada es la única segmentada de la campaña |
+| 9 | Excluir zona geográfica | Solo borrador | Bloquear si la zona excluida se solapa con una zona segmentada activa |
+| 10 | Añadir zona geográfica | Solo borrador | Bloquear si la zona nueva no figura en el área de servicio confirmada por el cliente |
+| 11 | Ajustar puja geográfica | Solo borrador | Bloquear si el ajuste supera ±20% o ya hubo ajuste geográfico en los últimos 14 días |
+| 12 | Añadir negativas geográficas | Negativas geográficas compartidas: afectan fuera de la copia | Bloquear si la negativa coincide con una ubicación segmentada de la campaña |
+| 13 | Añadir negativa de concordancia exacta | Lote de validación | Bloquear si la negativa bloquearía alguna palabra clave positiva activa |
+| 14 | Añadir negativa de concordancia de frase | Lote de validación | Bloquear si alguna positiva activa contiene la palabra "curso" |
+| 15 | Excluir un término con gasto repentino | Lote de validación | Bloquear si el término tiene alguna conversión registrada en los últimos 30 días |
+| 16 | Aplicar lote de negativas | Listas de negativas compartidas: afectan fuera de la copia | Bloquear si el lote supera 25 términos o alguno choca con positivas activas |
+| 17 | Deshacer negativas propias | Listas de negativas compartidas: afectan fuera de la copia | Bloquear si alguna negativa del lote no fue creada por el piloto según el historial |
+| 18 | Retirar negativa ajena | Listas de negativas compartidas: afectan fuera de la copia | Bloquear siempre sin aprobación humana explícita del responsable de la cuenta |
+| 19 | Añadir palabra clave positiva | Lote de validación | Bloquear si la palabra ya existe en otro grupo o figura como negativa |
+| 20 | Pausar palabra clave | Solo borrador | Bloquear si es la única palabra activa del grupo de anuncios |
+| 21 | Restringir concordancia | Solo borrador | Bloquear si la estrategia es automatizada y lleva <14 días tras el último cambio |
+| 22 | Consolidar palabras duplicadas | Consolidar duplicadas: requiere revisión entre grupos | Bloquear si las instancias tienen URL final o concordancia distinta |
+| 23 | Separar campaña de marca | Guía humana | Bloquear si la campaña nueva no tiene presupuesto asignado aprobado |
+| 24 | Reducir puja en móvil | Solo borrador | Bloquear si la campaña usa estrategia sin ajustes de dispositivo o el recurso de llamada es principal |
+| 25 | Subir puja en escritorio | Solo borrador | Bloquear si el ajuste supera +20% o la campaña ya está limitada por presupuesto |
+| 26 | Excluir tablet | Solo borrador | Bloquear si tablet es el único dispositivo con conversiones en algún grupo |
+| 27 | Quitar socios de búsqueda | Lote de validación | Bloquear si la campaña es de PMax o no admite cambiar redes |
+| 28 | Quitar Red de Display | Lote de validación | Bloquear si la campaña es de Display o Demand Gen por diseño |
+| 29 | Excluir emplazamiento | Solo borrador | Bloquear si el emplazamiento es la web propia del cliente o un socio declarado |
+| 30 | Excluir aplicaciones móviles | Solo borrador | Bloquear si la campaña es de promoción de app |
+| 31 | Excluir marca en PMax | Guía humana | Bloquear si no existe campaña de búsqueda de marca activa que cubra esas búsquedas |
+| 32 | Desactivar recomendaciones automáticas | Guía humana | Bloquear si el cliente pidió mantener alguna recomendación automática por escrito |
+| 33 | Subir presupuesto limitado | Presupuestos: compromiso económico fuera de la prueba | Bloquear si el cambio supera +20% o el gasto mensual previsto excede el tope del cliente |
+| 34 | Reducir presupuesto de campaña cara | Presupuestos: compromiso económico fuera de la prueba | Bloquear si el cambio supera -20% o hay campaña estacional activa marcada por el cliente |
+| 35 | Redistribuir presupuesto | Presupuestos: compromiso económico fuera de la prueba | Bloquear si el total cambia o alguna campaña varía más de ±20% |
+| 36 | Frenar sobregasto | Presupuestos: compromiso económico fuera de la prueba | Bloquear si la reducción supera -20% o el cliente fijó gasto mínimo mensual |
+| 37 | Corregir infraejecución | Presupuestos: compromiso económico fuera de la prueba | Bloquear si no hay demanda o se supera la inversión acordada |
+| 38 | Escalar campaña rentable | Presupuestos: compromiso económico fuera de la prueba | Bloquear si hubo otro aumento en los últimos 14 días o se supera el tope mensual |
+| 39 | Reducir inversión por agenda llena | Presupuestos: compromiso económico fuera de la prueba | Bloquear si no hay confirmación del cliente de agenda llena con fecha de revisión |
+| 40 | Subir CPC máximo de grupo | Solo borrador | Bloquear si el cambio supera +20% o la campaña usa puja automatizada |
+| 41 | Bajar CPC máximo de grupo | Lote de validación | Bloquear si el cambio supera -20% o el grupo está en prueba activa |
+| 42 | Subir CPA objetivo | CPA objetivo: depende de puja automatizada y datos reales | Bloquear si el cambio supera +20% o la estrategia está en fase de aprendizaje |
+| 43 | Bajar CPA objetivo | CPA objetivo: depende de puja automatizada y datos reales | Bloquear si el cambio supera -20% o hubo otro cambio de objetivo en 14 días |
+| 44 | Cambiar estrategia de puja | Guía humana | Bloquear si la acción de conversión principal no está verificada como fiable |
+| 45 | Ajustar puja de palabra clave | Solo borrador | Bloquear si la palabra varía más de ±20% respecto al CPC del grupo |
+| 46 | Corregir anuncio rechazado | Anuncios y recursos: requieren revisión editorial y de políticas | Bloquear si el motivo de rechazo afecta a la URL o a la política del sector |
+| 47 | Pausar anuncio perdedor | Solo borrador | Bloquear si al pausar quedan menos de dos anuncios activos en el grupo |
+| 48 | Sustituir titular | Anuncios y recursos: requieren revisión editorial y de políticas | Bloquear si el titular nuevo no está aprobado en la ficha de mensajes del cliente |
+| 49 | Mejorar descripción | Anuncios y recursos: requieren revisión editorial y de políticas | Bloquear si la oferta o garantía no está confirmada por el cliente |
+| 50 | Añadir enlaces de sitio | Anuncios y recursos: requieren revisión editorial y de políticas | Bloquear si alguna URL nueva devuelve error o redirige a otra página |
+| 51 | Añadir textos destacados | Anuncios y recursos: requieren revisión editorial y de políticas | Bloquear si algún destacado no está confirmado en la ficha del cliente |
+| 52 | Retirar recursos caducados | Anuncios y recursos: requieren revisión editorial y de políticas | Bloquear si la promoción tiene fecha de fin futura en la ficha del cliente |
+| 53 | Probar variante de anuncio | Anuncios y recursos: requieren revisión editorial y de políticas | Bloquear si ya hay un experimento activo en la misma campaña |
+| 54 | Pausar por web caída | Pausar o reanudar: cambia el estado de servicio real | Bloquear si la caída no se confirma con una segunda comprobación independiente |
+| 55 | Reanudar tras recuperar web | Pausar o reanudar: cambia el estado de servicio real | Bloquear si la pausa no la hizo el piloto o hay pausa manual del cliente |
+| 56 | Pausar por formulario roto | Pausar o reanudar: cambia el estado de servicio real | Bloquear si no se ha hecho envío de prueba fallido documentado |
+| 57 | Cambiar URL final | Solo borrador | Bloquear si la URL nueva no devuelve 200 o no contiene la oferta del anuncio |
+| 58 | Probar nueva landing | Guía humana | Bloquear si la landing nueva no tiene la etiqueta de conversión instalada |
+| 59 | Corregir conversiones duplicadas | Guía humana | Bloquear si no se identifica qué etiqueta es la original y válida |
+| 60 | Reemplazar señal de conversión débil | Medición y CRM: afecta a toda la cuenta | Bloquear si la acción nueva no ha registrado datos en los últimos 7 días |
+| 61 | Excluir periodo de datos rotos | Medición y CRM: afecta a toda la cuenta | Bloquear si el periodo excluido supera 14 días o es posterior a hoy |
+| 62 | Importar leads cualificados | Medición y CRM: afecta a toda la cuenta | Bloquear si la importación de prueba falla o falta GCLID en los registros |
+| 63 | Importar ventas cerradas | Medición y CRM: afecta a toda la cuenta | Bloquear si los valores importados no coinciden con la muestra validada del CRM |
+| 64 | Mapear una etapa del embudo | Medición y CRM: afecta a toda la cuenta | Bloquear si el nombre de etapa no existe en la configuración del CRM del cliente |
+| 65 | Ajustar objetivos por calidad de lead | Guía humana | Bloquear si los valores no han sido aprobados por el cliente y documentados |

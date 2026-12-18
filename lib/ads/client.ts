@@ -23,7 +23,7 @@ import type { AdsQuery, ApiRow } from '@/lib/ads/queries';
 import { admitUsage, getUsage, markOAuthStatus, recordDeferred, recordUsageError, rememberLoginRoute } from '@/lib/ads/store';
 import { classCap, KIND_CLASS, kindForQuery, rejectionMessage, type QuotaClass, type QuotaKind } from '@/lib/ads/quota';
 import { consumeConfirmation } from '@/lib/ads/write-ticket';
-import { checkTrialBatch, trialReceipt } from '@/lib/ads/trial-channel';
+import { checkTrialBatch, trialReceipt, exactTrialChecks } from '@/lib/ads/trial-channel';
 import { reportError } from '@/lib/core/errors';
 import { telegramOutbound } from '@/lib/core/capabilities';
 
@@ -541,7 +541,10 @@ export async function runMutate(
   const lab = TRIALS.has(proof);
   if (!lab && process.env.ADS_TRIAL_TENANT && process.env.ADS_TRIAL_TENANT===conn.tenantId)
     return blockedWrite(conn,customerId,'el laboratorio no admite escrituras sobre campañas originales');
-  if (lab !== Boolean(operations[0].campaignBudgetOperation)) return blockedWrite(conn, customerId, 'tipo de confirmación incorrecto');
+  const checks=exactTrialChecks(customerId,operations);
+  if (lab !== (checks||Boolean(operations[0].campaignBudgetOperation)) ||
+      (checks&&(validateOnly!==true||TRIAL_CREATE.has(proof))))
+    return blockedWrite(conn, customerId, 'tipo de confirmación incorrecto');
   if (lab) {
     const reason = checkTrialBatch(customerId, operations, {
       trial:process.env.ADS_TRIAL_CUSTOMER, analysis:process.env.ADS_ANALYSIS_CUSTOMER

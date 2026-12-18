@@ -87,13 +87,18 @@ export function EscriturasView({ view, simulated, canManage }: { view: WritesAdm
           </span>
         </p>
 
-        {view.trialAccountId && !flow.plan && <Button size="sm" variant="outline" disabled={busy}
+        {view.trialAccountId && view.trialCreated && !flow.plan && <Button size="sm" variant="outline" disabled={busy}
+          onClick={()=>flow.prepare(()=>prepareAdsTrialAction(view.trialAccountId!,false,true))}>Preparar 13 cambios sin aplicarlos</Button>}
+        {view.trialAccountId && !view.trialCreated && !flow.plan && <Button size="sm" variant="outline" disabled={busy}
           onClick={()=>flow.prepare(()=>prepareAdsTrialAction(view.trialAccountId!))}>Preparar prueba sin aplicar cambios</Button>}
-        {view.trialAccountId && !flow.plan && <Button size="sm" variant="outline" disabled={busy}
+        {view.trialAccountId && !view.trialCreated && !flow.plan && <Button size="sm" variant="outline" disabled={busy}
           onClick={()=>flow.prepare(()=>prepareAdsTrialAction(view.trialAccountId!,true))}>Preparar alta de campaña pausada</Button>}
         {flow.plan && <PlanBox plan={flow.plan} pending={flow.pending} onConfirm={flow.confirm} onCancel={flow.cancel}
           confirmLabel={flow.plan.validationOnly?'Confirmar solo la validación':undefined} />}
         <PlanFlash msg={flow.msg} />
+        {view.trialResult && !flow.plan && !flow.msg && <p className="text-sm text-muted-foreground">
+          {fmtWhen(view.trialResult.at)} · {view.trialResult.summary} · {view.trialResult.result==='validada'?'Google aceptó la validación':view.trialResult.result==='simulada'?'Simulación':'Sin verificar'}
+        </p>}
 
         <div id="propuestas" className="space-y-2 scroll-mt-4">
           <p className="font-medium">Propuestas de la herramienta</p>

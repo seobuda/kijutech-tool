@@ -30,11 +30,11 @@ const refresh = (accountId?: string | null) => {
 
 // --- Paso 1: preparar el plan (no escribe nada en Google Ads) ---------------------------------------------------------------
 
-export async function prepareAdsTrialAction(accountId:string,create=false):Promise<Ok<{plan:SavedPlan}>> {
+export async function prepareAdsTrialAction(accountId:string,create=false,checks=false):Promise<Ok<{plan:SavedPlan}>> {
   try {
     const user=await requirePermission('edit');
     if(!isId(accountId))return {ok:false,error:'Cuenta inválida.'};
-    const p=await planTrial(user.tenantId,user,accountId,undefined,create===true);
+    const p=await planTrial(user.tenantId,user,accountId,undefined,create===true,checks===true);
     return {ok:true,plan:await createWritePlan(user.tenantId,user.id,p)};
   } catch(e) {return fail(e,'No se pudo preparar la validación.');}
 }

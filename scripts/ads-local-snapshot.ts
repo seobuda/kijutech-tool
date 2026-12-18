@@ -4,6 +4,9 @@ import { tenants } from '@/lib/db/schema';
 import { connectionFor } from '@/lib/ads/settings';
 import { AdsApiError,runQuery } from '@/lib/ads/client';
 import { Q,execq } from '@/lib/ads/queries';
+import { DQX } from '@/lib/ads/detail-queries';
+import { addDays,zonedDay } from '@/lib/ads/rules';
+import { trialEvidence } from '@/lib/ads/execution/trial-evidence';
 import { trialTarget } from '@/lib/ads/execution/trial-target';
 import { SNAPSHOT_GAQL as S, type SnapshotQuery, SnapshotError, budgetIdsFromCampaignRows,parseSnapshot } from '@/lib/ads/transport/snapshot';
 import { upsertAccount,updateAccount } from '@/lib/ads/store';
@@ -39,6 +42,15 @@ async function inspect(){
   const {account}=await upsertAccount(tenant.id,{customerId:trial,name:'Laboratorio Ads',currency:snapshot.currency,
     timeZone:typeof c.timeZone==='string'?c.timeZone:null,status:'ENABLED',isTest:false,simulated:false});
   await updateAccount(tenant.id,account.id,{tracked:true});
+  if(typeof c.timeZone!=='string')throw Error();
+  const to=addDays(zonedDay(new Date(),c.timeZone),-1),from=addDays(to,-89);
+  step='segments';
+  const segments=await runQuery(conn,trial,DQX.segmentDaily(from,to));
+  const evidence=trialEvidence(segments,snapshot.campaigns.map(c=>c.id),from,to);
+  if(!evidence)throw Error();
+  console.log({from,to,withHistory:evidence.length,days:evidence.map(c=>c.days),
+    byDevice:evidence.reduce((sum,c)=>sum+c.devices.length,0),
+    byNetwork:evidence.reduce((sum,c)=>sum+c.networks.length,0)});
   console.log({paused:snapshot.campaigns.length,budgets:snapshot.budgets.length,criteria:criteria.length,
     groups:snapshot.adGroups.length,conversionActions:snapshot.conversionActions.length});
 }

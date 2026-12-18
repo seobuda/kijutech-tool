@@ -3,7 +3,7 @@
 // Google Ads · plan de escritura y su confirmación (30 nov 2026). Toda escritura en Google Ads va en dos pasos de la misma
 // persona: «Preparar» (el servidor lee lo de ahora, pasa las barreras y guarda el plan; aquí se enseña en palabras) y
 // «Confirmar» (el servidor lo vuelve a comprobar y, si nada ha cambiado, escribe exactamente eso). «Cancelar» lo anula.
-import { useState, useTransition } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { CircleCheck, ShieldCheck, TriangleAlert, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -64,7 +64,16 @@ export function useWritePlan() {
 
 /** El plan tal y como se va a escribir, con «Confirmar» y «Cancelar». */
 export function PlanBox({ plan, pending, onConfirm, onCancel, confirmLabel = 'Confirmar y escribir en Google Ads' }: { plan: SavedPlan; pending: boolean; onConfirm: () => void; onCancel: () => void; confirmLabel?: string }) {
-  const until = new Date(plan.expiresAt).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid' });
+  const until = new Date(plan.expiresAt).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second:'2-digit', timeZone: 'Europe/Madrid' });
+  const [expired,setExpired]=useState(false);
+  useEffect(()=>{
+    const remaining=Date.parse(plan.expiresAt)-Date.now();
+    setExpired(!Number.isFinite(remaining)||remaining<=0);
+    if(remaining>0){
+      const timer=setTimeout(()=>setExpired(true),remaining);
+      return ()=>clearTimeout(timer);
+    }
+  },[plan.ticketId,plan.expiresAt]);
   return (
     <div role="group" aria-label="Revisar y confirmar el cambio" className="space-y-2 rounded-lg border bg-warning-soft p-3 text-sm">
       <p className="flex items-start gap-1.5 font-medium">
@@ -77,15 +86,17 @@ export function PlanBox({ plan, pending, onConfirm, onCancel, confirmLabel = 'Co
           ))}
         </ul>
       )}
-      <p className="text-xs text-muted-foreground">
-        Todavía no se ha cambiado nada. Al confirmar, la herramienta vuelve a comprobarlo todo y, si algo ha cambiado en la cuenta, no escribe. Este plan vale hasta las {until} y solo lo puedes confirmar tú.
+      <p role="status" className="text-xs text-muted-foreground">
+        {expired&&!pending?'Este plan ha caducado. Ciérralo y prepara otro con los datos actuales.':
+          plan.validationOnly ? `Solo tú puedes confirmar hasta las ${until}. Google comprobará el plan sin aplicarlo.` :
+          `Solo tú puedes confirmar hasta las ${until}. Si cambia la cuenta, Brain bloqueará la escritura.`}
       </p>
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" disabled={pending} onClick={onConfirm}>
+        <Button size="sm" disabled={pending||expired} onClick={onConfirm}>
           <ShieldCheck aria-hidden /> {confirmLabel}
         </Button>
         <Button size="sm" variant="outline" disabled={pending} onClick={onCancel}>
-          <X aria-hidden /> Cancelar
+          <X aria-hidden /> {expired?'Cerrar':'Cancelar'}
         </Button>
       </div>
     </div>

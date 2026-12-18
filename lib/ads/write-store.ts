@@ -8,6 +8,25 @@ import { adsAccounts, adsCampaigns, adsChangeEvents, adsDailyCampaign, adsEmerge
 
 // --- Ajustes e interruptores --------------------------------------------------------------------------------------------
 
+// Consumir el billete no demuestra que Google haya aceptado la validación.
+export async function recordTrialResult(tenantId:string,id:string,result:'validada'|'simulada'|'sin_verificar'){
+  const c=adsWriteConfirmations;
+  const updated=await db.update(c).set({context:sql`${c.context} || jsonb_build_object('validationResult', ${result}::text)`})
+    .where(and(eq(c.tenantId,tenantId),eq(c.id,id),eq(c.kind,'laboratorio'),eq(c.status,'consumida'),
+      sql`${c.consumedAt} IS NOT NULL AND NOT (${c.context} ? 'validationResult')`))
+    .returning({id:c.id});
+  return updated.length===1;
+}
+
+export async function lastTrialValidation(tenantId:string,accountId:string){
+  const c=adsWriteConfirmations;
+  const [last]=await db.select({summary:c.summary,at:c.consumedAt,result:sql<string>`${c.context}->>'validationResult'`})
+    .from(c).where(and(eq(c.tenantId,tenantId),eq(c.accountId,accountId),eq(c.kind,'laboratorio'),
+      eq(c.status,'consumida'))).orderBy(desc(c.consumedAt)).limit(1);
+  if(!last?.at||!last.result)return null;
+  return {summary:last.summary,at:last.at.toISOString(),result:last.result};
+}
+
 export async function getWriteSettings(tenantId: string): Promise<AdsWriteSettingsRow | null> {
   const [r] = await db.select().from(adsWriteSettings).where(eq(adsWriteSettings.tenantId, tenantId)).limit(1);
   return r ?? null;
@@ -63,6 +82,16 @@ export async function finishWrite(tenantId: string, id: string, patch: Partial<t
 export async function getWrite(tenantId: string, id: string): Promise<AdsWriteLogRow | null> {
   const [r] = await db.select().from(adsWriteLog).where(and(eq(adsWriteLog.tenantId, tenantId), eq(adsWriteLog.id, id))).limit(1);
   return r ?? null;
+}
+
+// El recibo puede ser anterior a la página de historial visible.
+export async function trialReceipt(tenantId: string, accountId: string) {
+  const w = adsWriteLog;
+  const rows = await db.select().from(w).where(and(
+    eq(w.tenantId, tenantId), eq(w.accountId, accountId), eq(w.lane, 'lab'),
+    eq(w.origin, 'alta_lab'), eq(w.status, 'aplicada'), eq(w.simulated, false)
+  )).limit(2);
+  return rows.length === 1 ? rows[0] : null;
 }
 
 export type WriteLogView = AdsWriteLogRow & { requestedByName: string | null };

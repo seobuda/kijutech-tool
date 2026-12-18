@@ -1,5 +1,15 @@
 import { isDeepStrictEqual } from 'node:util';
 import { pausedPlan } from '@/lib/ads/execution/trial-plan';
+import { trialChecks } from '@/lib/ads/execution/trial-checks';
+
+export function exactTrialChecks(customer:string, operations:unknown):boolean {
+  try {
+    if(!Array.isArray(operations)||operations.length!==13)return false;
+    const campaign=operations[0]?.campaignCriterionOperation?.create?.campaign.split('/').pop();
+    const group=operations[10]?.adGroupCriterionOperation?.create?.adGroup.split('/').pop();
+    return isDeepStrictEqual(operations,trialChecks(customer,campaign,group));
+  } catch {return false;}
+}
 
 const plain = (v: unknown): v is Record<string, unknown> => {
   if (v === null || typeof v !== 'object' || Array.isArray(v)) return false;
@@ -52,13 +62,24 @@ export function checkTrialBatch(customer: string, operations: unknown, config: {
     if (config.trial === config.analysis) return 'Cuenta de prueba y de análisis iguales';
     if (customer !== config.trial) return 'Cliente distinto de la cuenta de prueba';
     if (!jsonSafe(operations) || !Array.isArray(operations) || !jsonSafe(context)) return 'Datos no JSON';
-    if (!plain(context) || !exactKeys(context, ['before', 'label', 'currency'])) return 'Contexto inválido';
+    if (!plain(context)) return 'Contexto inválido';
+    const checks=Object.hasOwn(context,'copy');
+    if(!exactKeys(context,checks?['before','label','currency','copy']:['before','label','currency']))return 'Contexto inválido';
     const { before, label, currency } = context;
     if (currency !== 'EUR' || typeof label !== 'string') return 'Contexto inválido';
     if (!plain(before) || !exactKeys(before, ['customer', 'campaigns', 'checkedAt']) || before.customer !== customer) return 'Estado previo de otra cuenta';
     const plan = pausedPlan({ trial: config.trial, analysis: config.analysis }, before as Parameters<typeof pausedPlan>[1], label, now);
     const expected = plan?.mutateOperations;
     if (!Array.isArray(expected)) return 'Plan no reproducible';
+    if(checks){
+      const copy=context.copy;
+      if(!plain(copy)||!exactKeys(copy,['campaign','group','writeId'])||
+         typeof copy.writeId!=='string'||!/^[a-f0-9-]{36}$/i.test(copy.writeId)||
+         typeof copy.campaign!=='string'||typeof copy.group!=='string'||
+         !Array.isArray(before.campaigns)||!before.campaigns.some(c=>c.id===copy.campaign))
+        return 'Copia no verificable';
+      return isDeepStrictEqual(operations,trialChecks(customer,copy.campaign,copy.group))?null:'Pruebas distintas del plan';
+    }
     return isDeepStrictEqual(operations, expected) ? null : 'Operaciones distintas del plan';
   } catch {
     return 'Comprobación fallida';

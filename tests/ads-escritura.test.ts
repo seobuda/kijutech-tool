@@ -297,6 +297,22 @@ describe('Google Ads · escritura con la base de datos (modo simulado; desde el 
       const [row]=await db.select().from(adsWriteLog).where(eq(adsWriteLog.id,result.writeId!));
       expect(row).toMatchObject({status:'simulada',lane:'lab',origin:'alta_lab',confirmedBy:user.id,confirmationId:second.ticketId});
       await expect(w.executeConfirmed(tid,user,second.ticketId)).rejects.toThrow(/pendiente/);
+      const store=await import('@/lib/ads/write-store');
+      const validation=await createWritePlan(tid,user.id,await w.planTrial(tid,user,account));
+      expect(await store.recordTrialResult(tid,validation.ticketId,'validada')).toBe(false);
+      await w.executeConfirmed(tid,user,validation.ticketId);
+      expect(await store.lastTrialValidation(tid,account)).toMatchObject({result:'simulada'});
+      expect(await store.recordTrialResult(tid,validation.ticketId,'validada')).toBe(false);
+      expect(await store.recordTrialResult(tid,second.ticketId,'validada')).toBe(false);
+      expect(await store.trialReceipt(tid,account)).toBeNull();
+      const fixture=eq(adsWriteLog.id,row.id);
+      try {
+        await db.update(adsWriteLog).set({status:'aplicada',simulated:false}).where(fixture);
+        expect((await store.trialReceipt(tid,account))?.id).toBe(row.id);
+        expect(await store.trialReceipt('00000000-0000-0000-0000-000000000000',account)).toBeNull();
+      } finally {
+        await db.update(adsWriteLog).set({status:row.status,simulated:row.simulated}).where(fixture);
+      }
     } finally {query.mockRestore();vi.unstubAllEnvs();}
   });
 
@@ -340,6 +356,14 @@ describe('Google Ads · escritura con la base de datos (modo simulado; desde el 
       const third=await consumeWriteTicket(conn!,failed.ticketId,customer,operations);
       await expect(runMutate(conn!,null,customer,operations,third,{...base,budget:0})).rejects.toMatchObject({code:'cupo_propio'});
       await expect(runMutate(conn!,null,customer,operations,third,apply)).rejects.toMatchObject({code:'bloqueada'});
+      const {trialChecks}=await import('@/lib/ads/execution/trial-checks');
+      const checks=trialChecks(customer,'123','45');
+      const checkPlan=await createWritePlan(tid,user.id,{kind:'laboratorio',accountId:await accountId(customer),
+        customerId:customer,operations:checks,summary:'Validación',lines:[],context:{...context,
+          copy:{campaign:'123',group:'45',writeId:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'}}});
+      const fourth=await consumeWriteTicket(conn!,checkPlan.ticketId,customer,checks);
+      await expect(runMutate(conn!,null,customer,checks,fourth,base)).resolves.toMatchObject({simulated:true});
+      await expect(runMutate(conn!,null,customer,checks,fourth,apply)).rejects.toMatchObject({code:'bloqueada'});
     } finally {vi.unstubAllEnvs();}
   });
 
