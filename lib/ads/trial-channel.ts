@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { pausedPlan } from '@/lib/ads/execution/trial-plan';
 import { trialChecks } from '@/lib/ads/execution/trial-checks';
 import { deviceChecks } from '@/lib/ads/execution/trial-devices';
+import { coverageChecks } from '@/lib/ads/execution/trial-coverage';
 
 export function exactTrialChecks(customer:string, operations:unknown):boolean {
   try {
@@ -9,6 +10,11 @@ export function exactTrialChecks(customer:string, operations:unknown):boolean {
     if(operations.length===3){
       const refs=operations.map(op=>op.campaignCriterionOperation.update.resourceName.split('/').pop().split('~'));
       return isDeepStrictEqual(operations,deviceChecks(customer,refs[0][0],refs.map(r=>r[1])));
+    }
+    if(operations.length===21){
+      const campaign=operations[0].campaignCriterionOperation.create.campaign.split('/').pop();
+      const group=operations[20].adGroupOperation.update.resourceName.split('/').pop();
+      return isDeepStrictEqual(operations,coverageChecks(customer,campaign,group));
     }
     if(operations.length!==13)return false;
     const campaign=operations[0]?.campaignCriterionOperation?.create?.campaign.split('/').pop();
@@ -81,12 +87,17 @@ export function checkTrialBatch(customer: string, operations: unknown, config: {
       const copy=context.copy;
       if(!plain(copy))return 'Copia no verificable';
       const devices=Object.hasOwn(copy,'devices');
-      if(!exactKeys(copy,devices?['campaign','group','writeId','devices']:['campaign','group','writeId'])||
+      const coverage=copy.coverage===true;
+      const keys=['campaign','group','writeId'];
+      if(devices)keys.push('devices');
+      if(coverage)keys.push('coverage');
+      if((coverage&&!devices)||!exactKeys(copy,keys)||
          typeof copy.writeId!=='string'||!/^[a-f0-9-]{36}$/i.test(copy.writeId)||
          typeof copy.campaign!=='string'||typeof copy.group!=='string'||
          !Array.isArray(before.campaigns)||!before.campaigns.some(c=>c.id===copy.campaign))
         return 'Copia no verificable';
-      const batch=devices?deviceChecks(customer,copy.campaign,copy.devices as string[]):trialChecks(customer,copy.campaign,copy.group);
+      let batch=devices?deviceChecks(customer,copy.campaign,copy.devices as string[]):trialChecks(customer,copy.campaign,copy.group);
+      if(coverage)batch=coverageChecks(customer,copy.campaign,copy.group);
       return isDeepStrictEqual(operations,batch)?null:'Pruebas distintas del plan';
     }
     return isDeepStrictEqual(operations, expected) ? null : 'Operaciones distintas del plan';

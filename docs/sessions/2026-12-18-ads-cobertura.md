@@ -4,20 +4,31 @@ Las 65 prácticas tienen ejemplos ficticios. El alta pausada se comprobó por se
 
 Google aceptó en modo de validación las 13 instrucciones sin aplicarlas. El lote reproduce formas de cambio de nueve prácticas. Siete instrucciones forman un único horario y una agrupa presencia y redes. No verifica que existan motivos para recomendar esos cambios. Las condiciones de la última columna son las de los ejemplos, pendientes de contrastar con cada cliente.
 
+Google aceptó también el lote de dispositivos (24 a 26). Se comprobaron los tres criterios originales en la copia después de validar. Las repeticiones del mismo lote cuentan una sola vez.
+
+Google aceptó las 21 instrucciones de horarios, zonas y pujas (2, 3, 6, 9, 10 y 40). En total, 18 técnicas tienen ejemplos de cambios aceptados en modo de validación. Ninguna de las 18 se aplicó. La relectura de la copia devuelve cero palabras positivas, anuncios y ubicaciones.
+
+Para los otros nueve borradores de la copia hay dependencias concretas.
+
+- 8 y 11 necesitan ubicaciones ya creadas. Una validación de alta no las crea.
+- 20, 21 y 45 necesitan criterios de palabra clave existentes en el grupo de ensayo. El alta de palabra solo se validó.
+- 29 y 30 requieren comprobar compatibilidad de emplazamientos y aplicaciones. No se ha habilitado otra red ni se han utilizado exclusiones compartidas.
+- 47 y 57 necesitan anuncios y una URL revisada. La copia se creó sin anuncios. No activar anuncios para superar la comprobación.
+
 [Doce funciones y sus límites](2026-12-17-ads-65.md#doce-funciones-y-sus-límites)
 
 | Nº | Práctica | Alcance del ensayo | Precaución del ejemplo |
 |---:|---|---|---|
 | 1 | Excluir franja de madrugada | Forma validada en lote | Bloquear si llegan formularios, faltan datos maduros o hay horarios pendientes de revisión |
-| 2 | Excluir franja horaria cara | Solo borrador | Bloquear si la franja excluida coincide con el horario de atención declarado por el cliente |
-| 3 | Excluir día de la semana | Solo borrador | Bloquear si el día excluido es el único con servicio de urgencias configurado |
+| 2 | Excluir franja horaria cara | Forma validada en lote | Bloquear si la franja excluida coincide con el horario de atención declarado por el cliente |
+| 3 | Excluir día de la semana | Forma validada en lote | Bloquear si el día excluido es el único con servicio de urgencias configurado |
 | 4 | Ajustar horario de recurso de llamada | Guía humana | Bloquear si el horario de atención del cliente no está registrado en la ficha del piloto |
 | 5 | Alinear horario con atención al cliente | Horario de atención: requiere confirmación del cliente | Bloquear si la campaña incluye conversiones de formulario válidas fuera de horario |
-| 6 | Ajustar puja por franja horaria | Solo borrador | Bloquear si el ajuste supera ±20% o la estrategia es automatizada sin ajustes horarios |
+| 6 | Ajustar puja por franja horaria | Forma validada en lote | Bloquear si el ajuste supera ±20% o la estrategia es automatizada sin ajustes horarios |
 | 7 | Segmentar solo presencia física | Forma validada en lote | Bloquear si la campaña es de turismo o reservas a distancia marcada como excepción |
 | 8 | Retirar localidad segmentada | Solo borrador | Bloquear si la localidad retirada es la única segmentada de la campaña |
-| 9 | Excluir zona geográfica | Solo borrador | Bloquear si la zona excluida se solapa con una zona segmentada activa |
-| 10 | Añadir zona geográfica | Solo borrador | Bloquear si la zona nueva no figura en el área de servicio confirmada por el cliente |
+| 9 | Excluir zona geográfica | Forma validada en lote | Bloquear si la zona excluida se solapa con una zona segmentada activa |
+| 10 | Añadir zona geográfica | Forma validada en lote | Bloquear si la zona nueva no figura en el área de servicio confirmada por el cliente |
 | 11 | Ajustar puja geográfica | Solo borrador | Bloquear si el ajuste supera ±20% o ya hubo ajuste geográfico en los últimos 14 días |
 | 12 | Añadir negativas geográficas | Negativas geográficas compartidas: afectan fuera de la copia | Bloquear si la negativa coincide con una ubicación segmentada de la campaña |
 | 13 | Añadir negativa de concordancia exacta | Forma validada en lote | Bloquear si la negativa bloquearía alguna palabra clave positiva activa |
@@ -31,9 +42,9 @@ Google aceptó en modo de validación las 13 instrucciones sin aplicarlas. El lo
 | 21 | Restringir concordancia | Solo borrador | Bloquear si la estrategia es automatizada y lleva <14 días tras el último cambio |
 | 22 | Consolidar palabras duplicadas | Consolidar duplicadas: requiere revisión entre grupos | Bloquear si las instancias tienen URL final o concordancia distinta |
 | 23 | Separar campaña de marca | Guía humana | Bloquear si la campaña nueva no tiene presupuesto asignado aprobado |
-| 24 | Reducir puja en móvil | Criterios comprobados, pendiente de validación | Bloquear si la campaña usa estrategia sin ajustes de dispositivo o el recurso de llamada es principal |
-| 25 | Subir puja en escritorio | Criterios comprobados, pendiente de validación | Bloquear si el ajuste supera +20% o la campaña ya está limitada por presupuesto |
-| 26 | Excluir tablet | Criterios comprobados, pendiente de validación | Bloquear si tablet es el único dispositivo con conversiones en algún grupo |
+| 24 | Reducir puja en móvil | Validación aceptada por Google, sin aplicación | Bloquear si la campaña usa estrategia sin ajustes de dispositivo o el recurso de llamada es principal |
+| 25 | Subir puja en escritorio | Validación aceptada por Google, sin aplicación | Bloquear si el ajuste supera +20% o la campaña ya está limitada por presupuesto |
+| 26 | Excluir tablet | Validación aceptada por Google, sin aplicación | Bloquear si tablet es el único dispositivo con conversiones en algún grupo |
 | 27 | Quitar socios de búsqueda | Forma validada en lote | Bloquear si la campaña es de PMax o no admite cambiar redes |
 | 28 | Quitar Red de Display | Forma validada en lote | Bloquear si la campaña es de Display o Demand Gen por diseño |
 | 29 | Excluir emplazamiento | Solo borrador | Bloquear si el emplazamiento es la web propia del cliente o un socio declarado |
@@ -47,7 +58,7 @@ Google aceptó en modo de validación las 13 instrucciones sin aplicarlas. El lo
 | 37 | Corregir infraejecución | Presupuestos: compromiso económico fuera de la prueba | Bloquear si no hay demanda o se supera la inversión acordada |
 | 38 | Escalar campaña rentable | Presupuestos: compromiso económico fuera de la prueba | Bloquear si hubo otro aumento en los últimos 14 días o se supera el tope mensual |
 | 39 | Reducir inversión por agenda llena | Presupuestos: compromiso económico fuera de la prueba | Bloquear si no hay confirmación del cliente de agenda llena con fecha de revisión |
-| 40 | Subir CPC máximo de grupo | Solo borrador | Bloquear si el cambio supera +20% o la campaña usa puja automatizada |
+| 40 | Subir CPC máximo de grupo | Forma validada en lote | Bloquear si el cambio supera +20% o la campaña usa puja automatizada |
 | 41 | Bajar CPC máximo de grupo | Forma validada en lote | Bloquear si el cambio supera -20% o el grupo está en prueba activa |
 | 42 | Subir CPA objetivo | CPA objetivo: depende de puja automatizada y datos reales | Bloquear si el cambio supera +20% o la estrategia está en fase de aprendizaje |
 | 43 | Bajar CPA objetivo | CPA objetivo: depende de puja automatizada y datos reales | Bloquear si el cambio supera -20% o hubo otro cambio de objetivo en 14 días |

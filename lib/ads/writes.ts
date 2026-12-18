@@ -27,6 +27,8 @@ import { SNAPSHOT_GAQL } from '@/lib/ads/transport/snapshot';
 import { trialReadback } from '@/lib/ads/execution/trial-readback';
 import { trialChecks } from '@/lib/ads/execution/trial-checks';
 import { readDeviceIds,deviceChecks } from '@/lib/ads/execution/trial-devices';
+import { coverageChecks,verifiedCountries } from '@/lib/ads/execution/trial-coverage';
+import { PQ,parsePlanGeoNames } from '@/lib/ads/plan-queries';
 import { pausedPlan } from '@/lib/ads/execution/trial-plan';
 import { trialTarget } from '@/lib/ads/execution/trial-target';
 import { trialDate } from '@/lib/ads/execution/trial-date';
@@ -221,7 +223,7 @@ export type PlanOpts = { now?: Date; fetcher?: Fetcher; probe?: Probe };
 type Plan = WritePlanInput & { ctx: Ctx };
 
 export async function planTrial(tenantId:string,user:Who,accountId:string,
-  label='Brain-LAB-'+randomBytes(12).toString('hex'),create=false,checks:boolean|'devices'=false):Promise<Plan> {
+  label='Brain-LAB-'+randomBytes(12).toString('hex'),create=false,checks:boolean|'devices'|'coverage'=false):Promise<Plan> {
   await ensureWriter(tenantId,user);
   if(process.env.BASE_URL!=='http://127.0.0.1:3217'||process.env.ADS_TRIAL_TENANT!==tenantId)
     throw new AdsWriteError('El laboratorio local está desactivado.');
@@ -265,12 +267,23 @@ export async function planTrial(tenantId:string,user:Who,accountId:string,
     if(!trialReadback(customerId,name,ids,{campaign,group,budget},live,groups,budgets)||
        !pausedPlan({trial:config.trial,analysis:config.analysis},before,name,Date.now()))
       throw new AdsWriteError('El alta ya no coincide con la cuenta. Pruebas bloqueadas.');
-    if(checks==='devices'){
+    if(checks==='devices'||checks==='coverage'){
       const q=SNAPSHOT_GAQL.criteria([campaignId]);
       const rows=await runQuery(ctx.conn,customerId,execq(q.key,q.gaql));
       let devices:string[];
       try { devices=readDeviceIds(rows,customerId,campaignId); }
       catch { throw new AdsWriteError('No se han verificado los tres dispositivos con su puja inicial.'); }
+      if(checks==='coverage'){
+        if(rows.length!==3)throw new AdsWriteError('La copia ya tiene segmentación adicional.');
+        const countries=parsePlanGeoNames(await runQuery(ctx.conn,customerId,PQ.geoNames(['2724','2620'])));
+        if(!verifiedCountries(countries))throw new AdsWriteError('No se han verificado las ubicaciones del ensayo.');
+        return {ctx,kind:'laboratorio',accountId,customerId,operations:coverageChecks(customerId,campaignId,groupId),
+          context:{before,label:name,currency:'EUR',copy:{campaign:campaignId,group:groupId,writeId:write.id,devices,coverage:true}},
+          summary:'Validar horarios, zonas y pujas sin aplicarlos · '+formatCustomerId(customerId),
+          lines:[name,'Lunes a sábado excepto de 14 a 17 h. Domingo excluido. Puja −20 % de 20 a 24 h.',
+            'Incluir España, excluir Portugal y subir el CPC del grupo de 0,10 € a 0,11 €.',
+            'Ejemplos de prueba. Google solo comprobará la compatibilidad de las 21 instrucciones.']};
+      }
       return {ctx,kind:'laboratorio',accountId,customerId,operations:deviceChecks(customerId,campaignId,devices),
         context:{before,label:name,currency:'EUR',copy:{campaign:campaignId,group:groupId,writeId:write.id,devices}},
         summary:'Validar ajustes por dispositivo sin aplicarlos · '+formatCustomerId(customerId),
@@ -513,7 +526,8 @@ async function replan(tenantId: string, user: Who, plan: AdsWriteConfirmationRow
   if (plan.kind === 'deshacer') return planUndo(tenantId, user, String(c.writeId ?? ''), opts);
   if (plan.kind === 'pausar') return planPause(tenantId, user, String(c.proposalId ?? ''), opts);
   if (plan.kind === 'laboratorio'||plan.kind==='alta_lab') {
-    const checks=plan.context.copy && Object.hasOwn(plan.context.copy,'devices')?'devices':Object.hasOwn(plan.context,'copy');
+    const copy=plan.context.copy as {coverage?:boolean}|undefined;
+    const checks=copy?.coverage===true?'coverage':copy&&Object.hasOwn(copy,'devices')?'devices':Object.hasOwn(plan.context,'copy');
     const fresh=await planTrial(tenantId,user,plan.accountId,String(plan.context.label),plan.kind==='alta_lab',checks);
     if(plan.context.copy && opsHash(plan.context.copy)!==opsHash(fresh.context.copy))
       throw new AdsWriteError('Ha cambiado el recibo del laboratorio.');

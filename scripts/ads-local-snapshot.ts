@@ -3,9 +3,10 @@ import { db } from '@/lib/db/drizzle';
 import { tenants } from '@/lib/db/schema';
 import { connectionFor } from '@/lib/ads/settings';
 import { AdsApiError,runQuery } from '@/lib/ads/client';
-import { Q,execq } from '@/lib/ads/queries';
+import { Q,execq,termq } from '@/lib/ads/queries';
 import { DQX } from '@/lib/ads/detail-queries';
-import { PQ,parseSegments } from '@/lib/ads/plan-queries';
+import { PQ,parseSegments,parsePlanGeoNames } from '@/lib/ads/plan-queries';
+import { verifiedCountries } from '@/lib/ads/execution/trial-coverage';
 import { segmentSummary } from '@/lib/ads/execution/segment-summary';
 import { nightContext } from '@/lib/ads/execution/night-context';
 import { addDays,zonedDay } from '@/lib/ads/rules';
@@ -79,6 +80,22 @@ async function inspect(){
     const own=criteria.filter(r=>(r.campaign as Record<string,unknown>).id===targetId);
     const ids=readDeviceIds(own,trial,targetId);
     console.log({devicePreviews:deviceChecks(trial,targetId,ids).length});
+    step='countries';
+    const countries=parsePlanGeoNames(await runQuery(conn,trial,PQ.geoNames(['2724','2620'])));
+    console.log({coverageReady:own.length===3&&verifiedCountries(countries)});
+    step='inventory';
+    const groupId=group.split('/').pop()!;
+    if(![targetId,groupId].every(v=>/^[1-9]\d{0,18}$/.test(v)))throw Error();
+    const keywords=await runQuery(conn,trial,termq('terms_keywords',
+      `SELECT campaign.id, ad_group.id, ad_group_criterion.criterion_id, ad_group_criterion.status
+       FROM ad_group_criterion WHERE campaign.id = ${targetId} AND ad_group.id = ${groupId}
+       AND campaign.status = 'PAUSED' AND ad_group.status = 'PAUSED'
+       AND ad_group_criterion.type = 'KEYWORD' AND ad_group_criterion.negative = FALSE
+       AND ad_group_criterion.status != 'REMOVED'`));
+    const ads=(await runQuery(conn,trial,Q.adPolicies())).filter(r=>
+      (r.campaign as Record<string,unknown>).id===targetId && (r.adGroup as Record<string,unknown>).id===groupId);
+    console.log({copyKeywords:keywords.length,copyAds:ads.length,
+      copyLocations:own.filter(r=>(r.campaignCriterion as Record<string,unknown>).type==='LOCATION').length});
   }
   if(typeof c.timeZone!=='string')throw Error();
   const to=addDays(zonedDay(new Date(),c.timeZone),-1),from=addDays(to,-89);
