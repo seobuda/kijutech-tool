@@ -1,6 +1,6 @@
 // Módulo Google Ads · cálculos puros del paso 1 (sin base de datos ni red; se prueban en tests/ads.test.ts).
 // Diseño: docs/ads/DISENO-TECNICO-ADS.md v2 (§3.1 cobertura, §4 descarga, §5 MED-00).
-import { createHash } from 'node:crypto';
+
 
 // --- Identificadores ------------------------------------------------------------------------------------------------
 
@@ -254,17 +254,6 @@ export function normalizeLandingUrl(raw: string): string | null {
   } catch {
     return null;
   }
-}
-
-// --- Versiones de configuración ---------------------------------------------------------------------------------------
-
-function stable(v: unknown): unknown {
-  if (Array.isArray(v)) return v.map(stable);
-  if (v && typeof v === 'object') return Object.fromEntries(Object.keys(v as Record<string, unknown>).sort().map((k) => [k, stable((v as Record<string, unknown>)[k])]));
-  return v;
-}
-export function snapshotHash(snapshot: unknown): string {
-  return createHash('sha256').update(JSON.stringify(stable(snapshot))).digest('hex');
 }
 
 // --- Clave de la cuenta de servicio (R5 menor 8) ----------------------------------------------------------------------

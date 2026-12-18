@@ -32,7 +32,8 @@ import {
   // Lote 5A (D5): cuota de impresiones de la ventana entera.
   adsCampaignShare
 } from '@/lib/db/schema';
-import { addDays, EXPECTED_MINUTES, snapshotHash, type AdsSource } from '@/lib/ads/rules';
+import { snapshotHash } from '@/lib/ads/snapshot-hash';
+import { addDays, EXPECTED_MINUTES, type AdsSource } from '@/lib/ads/rules';
 import { readByKind, type QuotaClass, type QuotaKind, type UsageByKind } from '@/lib/ads/quota';
 import type { AdGroupPolicy, BudgetInfo, CampaignDates, CampaignInfo, CampaignShareRow, CampaignTargets, CampaignStub, ConversionActionInfo, DailyCampaignRow, DailyConversionRow, HourlyRow, ScheduleSlot, StatusRow } from '@/lib/ads/queries';
 import type { ShareSnapshot } from '@/lib/ads/share';
