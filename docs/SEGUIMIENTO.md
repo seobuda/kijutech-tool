@@ -4,7 +4,7 @@ Punto de partida del 15 de diciembre de 2026. Para cada encargo, una fila abiert
 
 | ID | Estado inicial y responsable | Próxima comprobación |
 |---|---|---|
-| [ADS-65](sessions/2026-12-18-ads-cierre.md) | 7105fb95 publicado con 119 migraciones. En local, jornada, integración de GoHighLevel por cuenta, lecturas a petición, revisiones internas e informes. Migración 0121 solo en laboratorio. | OAuth y retirada verificados. [25 prácticas validadas](sessions/2026-12-18-ads-cobertura.md). Pendientes 47 y 57 con anuncios reales, resultados y [límites de cierre](sessions/2026-12-18-ads-cierre.md). |
+| [ADS-65](sessions/2026-12-18-ads-cierre.md) | 7105fb95 publicado con 119 migraciones. En local, jornada, integración de GoHighLevel por cuenta, lecturas a petición, revisiones internas e informes. Migración 0121 solo en laboratorio. | OAuth y retirada verificados. [27 prácticas validadas](sessions/2026-12-18-ads-cobertura.md). 47 y 57 aceptadas sin aplicar. Pendientes resultados y [límites de cierre](sessions/2026-12-18-ads-cierre.md). |
 | [MODELOS-003](sessions/2026-12-17-reparto.md) | Selector 50-50 por fases integrado en main local en 7416866d. | Integrar el registro en las demás copias al actualizar la rama. |
 | F0 | [Integración local y dos consolas](sessions/2026-12-16-11-f0-consolas.md). Probados el intercambio directo y la corrección supervisada. | Sin publicar. Consultar la validación del SHA de `main` en el registro local. F0-001 sobre `240b7aa` conserva su estado histórico. |
 | OPS-01 | Enric, por decidir. **Decisión de negocio**, fuera del cierre técnico. | Confirmar quién ejecuta las actualizaciones de plugins y qué clientes cubre antes de la siguiente ronda. No duplicar avisos. |

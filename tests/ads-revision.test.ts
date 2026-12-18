@@ -221,6 +221,13 @@ describe('Google Ads · margen, riesgo de baja, registro de valor y textos', () 
       asks: ['Arreglar el formulario (te lo pedimos el 2026-11-10).']
     };
     const t = clientReportText(r);
+    const empty = clientReportText({...r, close:{...r.close, complete:false, missingDays:30, spend:0, conversions:0, cpl:null}});
+    expect(empty.body).toContain('Faltan los datos de todo el mes');
+    expect(empty.body).not.toMatch(/0 citas con 0 EUR|funcionado con normalidad/);
+    const partial = clientReportText({...r, close:{...r.close, complete:false, missingDays:1}});
+    expect(partial.body).toContain('Resultado provisional');
+    expect(partial.body).not.toContain('Dentro del objetivo');
+    expect(clientReportText({...r,measurementBroken:true}).body).not.toContain('Dentro del objetivo');
     for (const b of ['1. OBJETIVO', '2. DE DÓNDE', '3. QUÉ HEMOS HECHO', '4. QUÉ HEMOS VISTO', '5. QUÉ ESPERAMOS', '6. LO QUE NECESITAMOS']) expect(t.body).toContain(b);
     expect(t.body).toMatch(/cada cita cueste como mucho 40 EUR/);
     expect(t.body).toMatch(/marca.*defensa/);

@@ -1,3 +1,4 @@
+import { adCheckScope,exactAdChecks } from '@/lib/ads/paused-ad-check';
 import { isDeepStrictEqual } from 'node:util';
 import { pausedPlan } from '@/lib/ads/execution/trial-plan';
 import { trialChecks } from '@/lib/ads/execution/trial-checks';
@@ -23,6 +24,7 @@ export function fixtureKind(customer:string,ops:unknown){
 
 export function exactTrialChecks(customer:string, operations:unknown):boolean {
   try {
+    if(exactAdChecks(customer,operations))return true;
     if(!Array.isArray(operations))return false;
     if(operations.length===1){
       const create=operations[0].campaignCriterionOperation.create;
@@ -100,6 +102,15 @@ export function checkTrialBatch(customer: string, operations: unknown, config: {
     if (typeof customer !== 'string' || !Number.isFinite(now)) return 'Entrada inválida';
     if (!plain(config) || typeof config.trial !== 'string' || typeof config.analysis !== 'string') return 'Configuración incompleta';
     if (config.trial === config.analysis) return 'Cuenta de prueba y de análisis iguales';
+    if(customer===config.analysis && exactAdChecks(customer,operations)){
+      const s=adCheckScope(customer);
+      if(!s||!plain(context)||!plain(context.before)||context.label!=='paused-ads'||context.currency!=='EUR'||
+         context.before.customer!==customer||!isDeepStrictEqual(context.enabled,s.enabled)||
+         !Array.isArray(context.before.campaigns)||!context.before.campaigns.some(c=>plain(c)&&c.id===s.campaign&&c.status==='PAUSED')||
+         typeof context.before.checkedAt!=='number'||!Number.isFinite(context.before.checkedAt)||
+         now<context.before.checkedAt||now-context.before.checkedAt>60000)return 'Inventario caducado o no válido';
+      return null;
+    }
     if (customer !== config.trial) return 'Cliente distinto de la cuenta de prueba';
     if (!jsonSafe(operations) || !Array.isArray(operations) || !jsonSafe(context)) return 'Datos no JSON';
     if (!plain(context)) return 'Contexto inválido';

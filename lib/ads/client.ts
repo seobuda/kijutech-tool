@@ -538,6 +538,10 @@ export async function runMutate(
   // Congelar la petición por valor antes de cualquier espera de cuota o de red.
   operations = structuredClone(operations);
   const validateOnly = opts.validateOnly;
+  // El ensayo sobre anuncios originales nunca puede pasar al envío real.
+  if (operations.some(op => op && Object.hasOwn(op, 'adGroupAdOperation')) &&
+      (validateOnly !== true || !TRIALS.has(proof) || TRIAL_CREATE.has(proof) || FIXTURES.has(proof)))
+    throw new AdsApiError('bloqueada', 'Los anuncios solo admiten la validación del ensayo confirmado.');
   const fixture = FIXTURES.get(proof);
   const refused = checkMutateOperations(customerId, operations, fixture);
   if (refused) throw new AdsApiError('consulta', `Escritura no permitida por la herramienta: ${refused}.`);

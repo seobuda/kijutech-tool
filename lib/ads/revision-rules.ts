@@ -516,7 +516,7 @@ export function valueLog(x: ValueInput): { lines: string[]; facts: number } {
   if (x.auditFixed.length) lines.push(`Corregido de la auditoría de higiene: ${x.auditFixed.slice(0, 5).join('; ')}${x.auditFixed.length > 5 ? ` y ${x.auditFixed.length - 5} más` : ''}.`);
   if (x.agencyChanges) lines.push(`${x.agencyChanges} cambio(s) hechos por la agencia en la cuenta.`);
   if (x.minutes) lines.push(`Tiempo registrado en la cuenta: ${Math.round(x.minutes / 6) / 10} h.`);
-  if (!lines.length) lines.push('Sin incidencias ni cambios registrados este mes: vigilancia sin novedad.');
+  if (!lines.length) lines.push('No hay cambios ni incidencias registrados este mes.');
   return { lines, facts };
 }
 
@@ -556,10 +556,12 @@ export function clientReportText(r: ReportInput): { subject: string; body: strin
   if (r.goal?.kind === 'acordado' && r.goal.cpl) L.push(`- Lo pactado: que cada ${w.slice(0, -1) || 'contacto'} cueste como mucho ${money(r.goal.cpl, r.currency)}${r.goal.budget ? `, con ${money(r.goal.budget, r.currency)} al mes en anuncios` : ''}.`);
   else if (r.goal?.cpl) L.push(`- Aún no tenemos un objetivo pactado contigo: comparamos con lo que costaba cada contacto antes (${money(r.goal.cpl, r.currency)}). Nos gustaría fijarlo juntos.`);
   else L.push('- Aún no tenemos un objetivo pactado contigo. Nos gustaría fijarlo juntos.');
-  L.push(`- Este mes: ${n1(r.close.conversions)} ${w} con ${money(r.close.spend, r.currency)} invertidos${r.close.cpl !== null ? ` (${money(r.close.cpl, r.currency)} cada uno)` : ''}${r.prevMonth ? `; el mes anterior, ${n1(r.prevMonth.conversions)} con ${money(r.prevMonth.spend, r.currency)}` : ''}.`);
-  if (r.goal?.cpl && r.close.cpl !== null) L.push(`- ${r.close.cpl <= r.goal.cpl ? 'Dentro del objetivo.' : `Por encima del objetivo (${pct(r.close.cpl / r.goal.cpl - 1)}).`}`);
-  if (r.measurementBroken) L.push('- Ojo: este mes la medición de contactos ha fallado algunos días; las cifras no son del todo fiables y lo estamos corrigiendo.');
-  if (!r.close.complete && r.close.missingDays) L.push(`- Faltan ${r.close.missingDays} día(s) por confirmar en los datos de Google: las cifras pueden moverse un poco.`);
+  const noData = !r.close.complete && r.close.missingDays >= daysInMonth(r.month);
+  if (noData) L.push('- Faltan los datos de todo el mes. Aún no podemos confirmar la inversión ni los contactos.');
+  else L.push(`- ${r.close.complete ? 'Este mes' : 'Resultado provisional'}: ${n1(r.close.conversions)} ${w} con ${money(r.close.spend, r.currency)} invertidos${r.close.cpl !== null ? ` (${money(r.close.cpl, r.currency)} cada uno)` : ''}${r.prevMonth ? `; el mes anterior, ${n1(r.prevMonth.conversions)} con ${money(r.prevMonth.spend, r.currency)}` : ''}.`);
+  if (r.close.complete && !r.measurementBroken && r.goal?.cpl && r.close.cpl !== null) L.push(`- ${r.close.cpl <= r.goal.cpl ? 'Dentro del objetivo.' : `Por encima del objetivo (${pct(r.close.cpl / r.goal.cpl - 1)}).`}`);
+  if (r.measurementBroken) L.push('- La medición de contactos falló algunos días. El coste por contacto puede ser impreciso.');
+  if (!noData && !r.close.complete && r.close.missingDays) L.push(`- Faltan ${r.close.missingDays} día(s) por confirmar en los datos de Google: las cifras pueden moverse un poco.`);
   L.push('', '2. DE DÓNDE VIENEN LOS CONTACTOS');
   if (r.split.termsAvailable) {
     L.push(`- Búsquedas que no nombran tu marca (clientes nuevos): ${n1(r.split.nonBrand.conversions)} ${w} con ${money(r.split.nonBrand.cost, r.currency)}.`);
@@ -570,7 +572,7 @@ export function clientReportText(r: ReportInput): { subject: string; body: strin
   for (const v of r.value.slice(0, 8)) L.push(`- ${v}`);
   L.push('', '4. QUÉ HEMOS VISTO FUERA DE LOS ANUNCIOS');
   if (r.outside.length) for (const o of r.outside.slice(0, 5)) L.push(`- ${o}`);
-  else L.push('- Nada que destacar: la web y la medición han funcionado con normalidad.');
+  else L.push('- No hay otras incidencias registradas en este apartado.');
   L.push('', '5. QUÉ ESPERAMOS EL MES QUE VIENE');
   if (r.forecast && r.forecast.p50 !== null) L.push(`- Con el presupuesto actual, entre ${r.forecast.p10} y ${r.forecast.p90} ${w} en ${monthLabel(r.forecast.month)} (lo más probable, unos ${r.forecast.p50}). Es un rango, no una promesa: con estos volúmenes un mes puede variar bastante.`);
   else L.push('- Aún no hay datos suficientes para dar un rango fiable del mes que viene.');

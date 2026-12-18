@@ -1,6 +1,6 @@
 # Pruebas de Google Ads · 18 de diciembre
 
-Las 65 prácticas tienen ejemplos ficticios. El alta pausada se comprobó por separado. Ninguna fila acredita un cambio aplicado ni un ahorro. Los 27 borradores admitidos se limitan a recursos aislados. Hay 8 guías humanas y 30 exclusiones adicionales.
+Las 65 prácticas tienen ejemplos ficticios. El alta pausada se comprobó por separado. Ninguna fila acredita un cambio aplicado ni un ahorro. 25 ejemplos se validaron en la copia y dos en una campaña original pausada. Hay 8 guías humanas y 30 exclusiones adicionales.
 
 Google aceptó en modo de validación las 13 instrucciones sin aplicarlas. El lote reproduce formas de cambio de nueve prácticas. Siete instrucciones forman un único horario y una agrupa presencia y redes. No verifica que existan motivos para recomendar esos cambios. Las condiciones de la última columna son las de los ejemplos, pendientes de contrastar con cada cliente.
 
@@ -14,10 +14,10 @@ Tras recuperar OAuth del laboratorio se verificó la misma copia pausada y se pr
 
 Se crearon en la copia dos ubicaciones y dos palabras de frase pausadas. Google aceptó cinco instrucciones en modo de validación (8, 11, 20, 21 y 45). La 20 comprueba una petición de pausa sobre una palabra ya pausada. La 21 comprueba el alta exacta, sin retirar la palabra anterior. Solo se retiraron los cuatro recursos del recibo. La lectura posterior encontró cuatro campañas pausadas, tres originales protegidas y cero ubicaciones, palabras y anuncios en la copia. El registro conserva un alta de copia, un alta de recursos y una retirada aplicadas.
 
-Van 25 prácticas con ejemplos aceptados por la API, 2 solo en simulación, 8 guías humanas y 30 exclusiones. Las 25 validaciones no acreditan aplicación, eficacia ni disponibilidad de 25 botones de ejecución general. Las otras dos requieren condiciones distintas.
+Van 27 prácticas con ejemplos aceptados por la API, 8 guías humanas y 30 exclusiones. Las 27 validaciones no acreditan aplicación, eficacia ni disponibilidad de 27 botones de ejecución general.
 
 - 47 exige tres anuncios habilitados en el mismo grupo para que queden al menos dos. No se crearon ni activaron anuncios para forzar esa condición.
-- 57 genera una variante pausada. Requiere texto revisado, URL actual y nueva distinta con dominio autorizado. Falta un caso con oferta y destino comprobados.
+- 57 genera una variante pausada. Requiere texto revisado, URL actual y nueva distinta con dominio autorizado. La página de la escuela devolvió HTTP 200 y ofrecía la primera clase gratuita.
 
 [Doce funciones y sus límites](2026-12-17-ads-65.md#doce-funciones-y-sus-límites)
 
@@ -69,7 +69,7 @@ Van 25 prácticas con ejemplos aceptados por la API, 2 solo en simulación, 8 gu
 | 44 | Cambiar estrategia de puja | Guía humana | Bloquear si la acción de conversión principal no está verificada como fiable |
 | 45 | Ajustar puja de palabra clave | Forma validada en laboratorio | Bloquear si la palabra varía más de ±20% respecto al CPC del grupo |
 | 46 | Corregir anuncio rechazado | Anuncios y recursos: requieren revisión editorial y de políticas | Bloquear si el motivo de rechazo afecta a la URL o a la política del sector |
-| 47 | Pausar anuncio perdedor | Solo borrador | Bloquear si al pausar quedan menos de dos anuncios activos en el grupo |
+| 47 | Pausar anuncio perdedor | Pausa validada por Google, sin aplicación ni diagnóstico de rendimiento | Bloquear si al pausar quedan menos de dos anuncios activos en el grupo |
 | 48 | Sustituir titular | Anuncios y recursos: requieren revisión editorial y de políticas | Bloquear si el titular nuevo no está aprobado en la ficha de mensajes del cliente |
 | 49 | Mejorar descripción | Anuncios y recursos: requieren revisión editorial y de políticas | Bloquear si la oferta o garantía no está confirmada por el cliente |
 | 50 | Añadir enlaces de sitio | Anuncios y recursos: requieren revisión editorial y de políticas | Bloquear si alguna URL nueva devuelve error o redirige a otra página |
@@ -79,7 +79,7 @@ Van 25 prácticas con ejemplos aceptados por la API, 2 solo en simulación, 8 gu
 | 54 | Pausar por web caída | Pausar o reanudar: cambia el estado de servicio real | Bloquear si la caída no se confirma con una segunda comprobación independiente |
 | 55 | Reanudar tras recuperar web | Pausar o reanudar: cambia el estado de servicio real | Bloquear si la pausa no la hizo el piloto o hay pausa manual del cliente |
 | 56 | Pausar por formulario roto | Pausar o reanudar: cambia el estado de servicio real | Bloquear si no se ha hecho envío de prueba fallido documentado |
-| 57 | Cambiar URL final | Solo borrador | Bloquear si la URL nueva no devuelve 200 o no contiene la oferta del anuncio |
+| 57 | Cambiar URL final | Variante pausada validada por Google, sin aplicación | Bloquear si la URL nueva no devuelve 200 o no contiene la oferta del anuncio |
 | 58 | Probar nueva landing | Guía humana | Bloquear si la landing nueva no tiene la etiqueta de conversión instalada |
 | 59 | Corregir conversiones duplicadas | Guía humana | Bloquear si no se identifica qué etiqueta es la original y válida |
 | 60 | Reemplazar señal de conversión débil | Medición y CRM: afecta a toda la cuenta | Bloquear si la acción nueva no ha registrado datos en los últimos 7 días |

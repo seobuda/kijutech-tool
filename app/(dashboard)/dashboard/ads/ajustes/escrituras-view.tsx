@@ -87,6 +87,8 @@ export function EscriturasView({ view, simulated, canManage }: { view: WritesAdm
           </span>
         </p>
 
+        {view.pausedAdsId && !flow.plan && <Button size="sm" variant="outline" disabled={busy}
+          onClick={()=>flow.prepare(()=>prepareAdsTrialAction(view.pausedAdsId!,false,'pausedAds'))}>Validar anuncios de campaña pausada (47 y 57)</Button>}
         {view.trialAccountId && !flow.plan && <p><strong>Brain-LAB · {view.accounts.find(a=>a.id===view.trialAccountId)?.customerIdLabel}</strong> · Validar no aplica cambios. Confirmar un alta o una retirada modifica la cuenta real.</p>}
         {view.trialAccountId && view.trialCreated && !flow.plan && <Button size="sm" variant="outline" disabled={busy}
           onClick={()=>flow.prepare(()=>prepareAdsTrialAction(view.trialAccountId!,false,true))}>Preparar 13 cambios sin aplicarlos</Button>}

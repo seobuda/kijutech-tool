@@ -16,6 +16,16 @@ export function ViewSelect({label, value, options}: {
   const control = useRef<HTMLSelectElement>(null);
   const targetOption = options.find(o=>o.href===leaving);
   useEffect(()=>setLeaving(null),[value]);
+  useEffect(()=>{
+    if(!leaving) return;
+    const resetIfClean = () => {
+      if(!document.querySelector(`[${SIN_GUARDAR_ATTR}]`)) setLeaving(null);
+    };
+    const observer = new MutationObserver(resetIfClean);
+    observer.observe(document.body,{subtree:true,attributes:true,attributeFilter:[SIN_GUARDAR_ATTR],childList:true});
+    resetIfClean();
+    return ()=>observer.disconnect();
+  },[leaving]);
   const navigate = (href:string) => {
     setLeaving(null);
     start(()=>router.push(href,{scroll:false}));

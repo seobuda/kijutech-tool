@@ -30,11 +30,11 @@ const refresh = (accountId?: string | null) => {
 
 // --- Paso 1: preparar el plan (no escribe nada en Google Ads) ---------------------------------------------------------------
 
-export async function prepareAdsTrialAction(accountId:string,create=false,checks:boolean|'devices'|'coverage'|'apps'|'placement'|'crear_prueba'|'retirar_prueba'|'verify'=false):Promise<Ok<{plan:SavedPlan}>> {
+export async function prepareAdsTrialAction(accountId:string,create=false,checks:boolean|'devices'|'coverage'|'apps'|'placement'|'crear_prueba'|'retirar_prueba'|'verify'|'pausedAds'=false):Promise<Ok<{plan:SavedPlan}>> {
   try {
     const user=await requirePermission('edit');
     if(!isId(accountId))return {ok:false,error:'Cuenta inválida.'};
-    if(typeof create!=='boolean'||(typeof checks!=='boolean'&&!['devices','coverage','apps','placement','crear_prueba','retirar_prueba','verify'].includes(checks)))
+    if(typeof create!=='boolean'||(typeof checks!=='boolean'&&!['devices','coverage','apps','placement','crear_prueba','retirar_prueba','verify','pausedAds'].includes(checks)))
       return {ok:false,error:'Tipo de ensayo desconocido.'};
     const p=await planTrial(user.tenantId,user,accountId,undefined,create,checks);
     return {ok:true,plan:await createWritePlan(user.tenantId,user.id,p)};

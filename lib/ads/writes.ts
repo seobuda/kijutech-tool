@@ -34,6 +34,7 @@ import { exclusionCheck } from '@/lib/ads/execution/trial-exclusions';
 import { coverageChecks,verifiedCountries } from '@/lib/ads/execution/trial-coverage';
 import { PQ,parsePlanGeoNames } from '@/lib/ads/plan-queries';
 import { pausedPlan } from '@/lib/ads/execution/trial-plan';
+import { adCheckScope,adChecks,adInventory } from '@/lib/ads/paused-ad-check';
 import { trialTarget } from '@/lib/ads/execution/trial-target';
 import { trialDate } from '@/lib/ads/execution/trial-date';
 import { fichaFor } from '@/lib/ads/audit';
@@ -270,7 +271,7 @@ async function readFixtures(ctx:Ctx,campaign:string,group:string,tag:string){
 }
 
 export async function planTrial(tenantId:string,user:Who,accountId:string,
-  label='Brain-LAB-'+randomBytes(12).toString('hex'),create=false,checks:boolean|'devices'|'coverage'|'placement'|'apps'|'verify'|FixtureAction=false):Promise<Plan> {
+  label='Brain-LAB-'+randomBytes(12).toString('hex'),create=false,checks:boolean|'devices'|'coverage'|'placement'|'apps'|'verify'|FixtureAction|'pausedAds'=false):Promise<Plan> {
   await ensureWriter(tenantId,user);
   if(process.env.BASE_URL!=='http://127.0.0.1:3217'||process.env.ADS_TRIAL_TENANT!==tenantId)
     throw new AdsWriteError('El laboratorio local está desactivado.');
@@ -282,7 +283,8 @@ export async function planTrial(tenantId:string,user:Who,accountId:string,
   }
   const {customerId}=ctx.acc;
   const config={trial:process.env.ADS_TRIAL_CUSTOMER,analysis:process.env.ADS_ANALYSIS_CUSTOMER};
-  if(!config.trial||!config.analysis||!trialTarget(config,customerId))
+  const scope=checks==='pausedAds'?adCheckScope(customerId):null;
+  if(!config.trial||!config.analysis||(checks==='pausedAds'?(!scope||create||ctx.acc.simulated):!trialTarget(config,customerId)))
     throw new AdsWriteError('La cuenta no pertenece al laboratorio.');
   const checkedAt=Date.now();
   const rows=await runQuery(ctx.conn,customerId,Q.customer());
@@ -296,6 +298,19 @@ export async function planTrial(tenantId:string,user:Who,accountId:string,
     return {id:typeof campaign?.id==='string'?campaign.id:'',status:campaign?.status as string};
   }).sort((a,b)=>a.id.localeCompare(b.id));
   const before={customer:customerId,campaigns,checkedAt};
+  if(scope){
+    const campaign=live.find(x=>(x.campaign as {id:string}).id===scope.campaign)?.campaign as {name:string;status:string}|undefined;
+    if(campaign?.status!=='PAUSED')throw new AdsWriteError('La campaña debe estar pausada.');
+    const rows=await runQuery(ctx.conn,customerId,execq('exec_snapshot_adGroups',
+      `SELECT campaign.id, campaign.status, ad_group.id, ad_group_ad.status, ad_group_ad.ad.id, ad_group_ad.ad.type, ad_group_ad.ad.final_urls FROM ad_group_ad WHERE campaign.id = ${scope.campaign} AND ad_group.id = ${scope.group} AND campaign.status = 'PAUSED' AND ad_group_ad.status = 'ENABLED'`));
+    const enabled=adInventory(scope,rows);
+    return {ctx,kind:'laboratorio',accountId,customerId,operations:adChecks(scope,enabled),
+      context:{before,label:'paused-ads',currency:'EUR',enabled},
+      summary:'Solo validar anuncios · '+formatCustomerId(customerId),
+      lines:[campaign.name+' · pausada · grupo '+scope.group,'47 · Simular pausa del anuncio '+scope.pause+' (ensayo, sin diagnóstico de rendimiento).',
+        '57 · Variante pausada a partir de '+scope.source,scope.currentUrl+' → '+scope.finalUrl,...scope.headlines,...scope.descriptions,
+        'Google comprobará las dos operaciones sin modificar la cuenta.']};
+  }
   if(checks){
     if(create)throw new AdsWriteError('No se puede crear y probar en el mismo plan.');
     const write=await ws.trialReceipt(tenantId,accountId);
@@ -616,7 +631,7 @@ async function replan(tenantId: string, user: Who, plan: AdsWriteConfirmationRow
   if (plan.kind === 'pausar') return planPause(tenantId, user, String(c.proposalId ?? ''), opts);
   if (plan.kind === 'laboratorio'||plan.kind==='alta_lab'||plan.kind==='crear_prueba'||plan.kind==='retirar_prueba') {
     const copy=plan.context.copy as {coverage?:boolean;exclusion?:'apps'|'placement'}|undefined;
-    const checks=plan.kind==='crear_prueba'||plan.kind==='retirar_prueba'?plan.kind:
+    const checks=plan.context.label==="paused-ads"?"pausedAds":plan.kind==='crear_prueba'||plan.kind==='retirar_prueba'?plan.kind:
       copy&&Object.hasOwn(copy,'fixture')?'verify':copy?.exclusion==='placement'||copy?.exclusion==='apps'?copy.exclusion:copy?.coverage===true?'coverage':copy&&Object.hasOwn(copy,'devices')?'devices':Object.hasOwn(plan.context,'copy');
     const fresh=await planTrial(tenantId,user,plan.accountId,String(plan.context.label),plan.kind==='alta_lab',checks);
     if(plan.context.copy && opsHash(plan.context.copy)!==opsHash(fresh.context.copy))
@@ -898,6 +913,7 @@ export type WritesAdminView = {
   trialResult?:Awaited<ReturnType<typeof ws.lastTrialValidation>>;
   trialCreated?:boolean;
   fixtureAction?:FixtureAction;
+  pausedAdsId?:string;
   trialAccountId?:string;
   settings: PublicWriteSettings;
   connectionKind: 'oauth' | 'service_account' | 'sim' | 'none';
@@ -926,6 +942,8 @@ export async function writesAdminView(tenantId: string, userId?: number): Promis
     : undefined;
   const fixtures=trial?await ws.fixtureLog(tenantId,trial.id):[];
   return {
+    pausedAdsId:process.env.ADS_TRIAL_TENANT===tenantId&&s?.writesEnabled&&userId&&s.writerUserIds.includes(userId)
+      ?accs.find(a=>!a.simulated&&sw.get(a.id)?.enabled&&adCheckScope(a.customerId))?.id:undefined,
     trialAccountId:trial?.id,
     fixtureAction:!trial?undefined:!fixtures.length?'crear_prueba':
       fixtures.length===1&&fixtures[0].origin==='crear_prueba'&&fixtures[0].responses.length===4?'retirar_prueba':undefined,

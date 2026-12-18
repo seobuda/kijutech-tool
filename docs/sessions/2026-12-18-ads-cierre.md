@@ -6,7 +6,7 @@ Base 319484a8. Última publicación comprobada 7105fb95. Un caso del catálogo n
 |---|---|---|
 | Jornada dentro de Ads | Un piloto sin administración resuelve, escala y revisa sin ir a otra sección | Solicitudes internas y revisión de informe en local. Revisión de vínculo verificada con editor y administración. Falta observar una jornada real |
 | Recomendaciones | Cada detección enlaza una actuación pertinente o explica por qué requiere revisión | 15 prácticas distintas enlazables desde Planificación. Sin equiparar catálogo y reglas |
-| API | Registrar aceptación, rechazo o incompatibilidad en cada operación aplicable | 25 ejemplos aceptados sin aplicar. 47 y 57 simuladas |
+| API | Registrar aceptación, rechazo o incompatibilidad en cada operación aplicable | 27 ejemplos aceptados sin aplicar, incluidos 47 y 57 |
 | Ejecución | Cambio autorizado, relectura, reversión o vía manual y comprobante | Alta y retirada verificadas para cuatro recursos en la copia pausada |
 | Resultado | Comprobar el cambio y su efecto a 1, 7, 14 y 30 días | Ventanas implementadas para resultados seguidos. Faltan observaciones |
 | Aprendizaje | El junior recupera sus decisiones, motivos y efectos sin mezclar ejemplos con clientes | Parcial |
@@ -56,7 +56,7 @@ En local, Resumen vacío de 30 días con altura de ventana 900 pasó de 2152 a 2
 | Prioridad | Pruebas sobre casos simulados. Falta calibración con una jornada del equipo. |
 | Explicación | Acceso contextual a ranking, presupuesto, CPL y medición. La subida de presupuesto deja de sugerirse sin base. |
 | Vista previa | Verificada en el panel para la copia. |
-| Borradores | 65 prácticas, de ellas 27 elegibles para el canal de laboratorio y 25 con ejemplos validados por Google. |
+| Borradores | 65 prácticas, de ellas 27 elegibles para el canal de laboratorio y 27 con ejemplos validados por Google. |
 | Permisos | Editor y administración probados. El segundo conserva la decisión de cierre. |
 | Límites | Presupuestos y redistribución comprobados en simulación. No se alteró presupuesto real. |
 | Relectura | Cuenta, recibos y ausencia de recursos temporales contrastados con Google. |
@@ -65,4 +65,14 @@ En local, Resumen vacío de 30 días con altura de ventana 900 pasó de 2152 a 2
 | Seguimiento | Ventanas implementadas. Sin observaciones reales a 1, 7, 14 y 30 días en campañas activas en este ensayo. |
 | Aprendizaje | Ejemplos segregados. Sin ventas reales de GHL durante el ensayo. |
 
-Verificación final de esta entrega en Docker. 2394 pruebas superadas en 138 archivos de Ads y arquitectura. TypeScript y mapa visual correctos. La primera pasada detectó un diálogo nativo nuevo en el selector y se sustituyó por un aviso en línea con opciones de conservar o descartar la edición. Se verificó el cambio de mes sin edición en el navegador. Falta repetir con una edición pendiente. Revisión estática de código y segunda vuelta de UX sin bloqueos en los casos revisados.
+Verificación final de esta entrega en Docker. 2394 pruebas superadas en 138 archivos de Ads y arquitectura. TypeScript y mapa visual correctos. La primera pasada detectó un diálogo nativo nuevo en el selector y se sustituyó por un aviso en línea con opciones de conservar o descartar la edición. Se verificó el cambio de mes sin edición en el navegador. La repetición con edición pendiente figura al final. Revisión estática de código y segunda vuelta de UX sin bloqueos en los casos revisados.
+
+### ADS-65 · Validación de anuncios en campaña pausada
+
+El 18/12/2026 a las 14:12:23 UTC Google aceptó el lote confirmado desde Brain local contra la cuenta real. El recibo consumido contiene dos operaciones y resultado validada. Cero escrituras en esa cuenta. La 47 simula una pausa de prueba sobre un anuncio sin clics. La 57 prepara otra URL en el mismo dominio con 13 titulares y 4 descripciones existentes. Se omitieron dos titulares con el carácter ª. La relectura encontró la campaña pausada, tres anuncios habilitados y uno pausado, todos con la URL original. El operador recuperó su rol admin y se apagó el interruptor local de la cuenta. No se publicó la entrega.
+
+### Informe y controles posteriores
+
+Comprobado en navegador local con un asunto ficticio. Seguir editando conservó noviembre y su texto. Al devolver el asunto al valor original desapareció el aviso. Descartar y cambiar abrió octubre en Informe al cliente sin arrastrar la edición. No hubo guardado ni envío. El informe de un mes sin datos dejó de presentar ceros como hechos y de dar por buena la medición sin evidencia.
+
+En copia limpia del índice, 2383 pruebas superadas y 12 reservadas a base aislada. La prueba concurrente de revisión requería la tabla de 0121, ausente en la base de desarrollo. Repetición en base aislada con 0121 y la última corrección del informe, 58 de 58, incluidas las 13 restantes. Cobertura agregada de 2396 pruebas, sin sumar duplicados. TypeScript de los archivos afectados y mapa correctos. La entrega permanece local.
