@@ -71,3 +71,27 @@ describe('cabeceras de seguridad', () => {
     expect((await get('/sign-in')).headers.get('x-powered-by')).toBeNull();
   });
 });
+
+// El servidor por defecto puede contener la versión anterior al probar un git archive.
+// Los controles HTTP nuevos se ejecutan contra la vista previa del candidato.
+if (process.env.TEST_BASE_URL) describe('Brain público y alta restringida', () => {
+  it.each(['/login', '/register', '/sign-up'])('%s mantiene el acceso centralizado', async path => {
+    const res = await get(path);
+    expect([307,308]).toContain(res.status);
+    expect(new URL(res.headers.get('location')!, BASE).pathname).toBe('/sign-in');
+  });
+  it.each(['/sign-in','/brain','/privacidad','/condiciones'])('%s enlaza ambos documentos sin sesión', async path => {
+    const res = await get(path);
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toMatch(/<footer[\s\S]*href="\/privacidad"[\s\S]*href="\/condiciones"[\s\S]*<\/footer>/);
+    if (path !== '/sign-in') {
+      expect(html).toContain('Google Ads');
+      expect(html).not.toContain('type="password"');
+    }
+    if (path === '/privacidad' || path === '/condiciones') {
+      expect(html).toContain('mailto:hola@kijutech.com');
+      expect(html).toContain('Enrique Eduardo Tabilo Lopez');
+    }
+  });
+});

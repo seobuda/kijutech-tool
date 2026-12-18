@@ -32,6 +32,8 @@ const nextConfig: NextConfig = {
   // El registro público y los precios ya no existen: cualquier enlace viejo va al inicio de sesión.
   async redirects() {
     return [
+      { source: '/login', destination: '/sign-in', permanent: false },
+      { source: '/register', destination: '/sign-in', permanent: false },
       { source: '/sign-up', destination: '/sign-in', permanent: false },
       { source: '/pricing', destination: '/sign-in', permanent: false }
     ];

@@ -2,6 +2,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { roles, userRoles, users } from '@/lib/db/schema';
 import { requirePagePermission } from '@/lib/auth/permissions';
+import { LegalFooter } from '@/components/legal-footer';
 import { CrearUsuarioForm } from './crear-usuario-form';
 
 export const dynamic = 'force-dynamic';
@@ -53,6 +54,7 @@ export default async function UsuariosPage() {
       <div className="space-y-3">
         <h2 className="text-base font-medium">Nuevo usuario</h2>
         <CrearUsuarioForm />
+        <LegalFooter />
       </div>
     </section>
   );

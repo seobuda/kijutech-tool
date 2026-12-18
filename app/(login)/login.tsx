@@ -1,5 +1,6 @@
 'use client';
 
+import { LegalFooter } from '@/components/legal-footer';
 import { useActionState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -139,6 +140,7 @@ export function Login() {
           <p className="mt-8 text-center text-xs text-muted-foreground">
             ¿No tienes cuenta? Las cuentas las crea el administrador.
           </p>
+          <LegalFooter />
         </div>
       </main>
     </div>
