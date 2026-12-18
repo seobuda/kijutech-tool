@@ -27,6 +27,7 @@ import { SNAPSHOT_GAQL } from '@/lib/ads/transport/snapshot';
 import { trialReadback } from '@/lib/ads/execution/trial-readback';
 import { pausedPlan } from '@/lib/ads/execution/trial-plan';
 import { trialTarget } from '@/lib/ads/execution/trial-target';
+import { trialDate } from '@/lib/ads/execution/trial-date';
 import { fichaFor } from '@/lib/ads/audit';
 import { classifyLanding } from '@/lib/ads/finding-rules';
 import { formatCustomerId, keyHint, pacificDay, parseServiceAccountKey, type ServiceAccountKey } from '@/lib/ads/rules';
@@ -223,6 +224,11 @@ export async function planTrial(tenantId:string,user:Who,accountId:string,
   if(process.env.BASE_URL!=='http://127.0.0.1:3217'||process.env.ADS_TRIAL_TENANT!==tenantId)
     throw new AdsWriteError('El laboratorio local está desactivado.');
   const ctx=await writeContext(tenantId,accountId,null);
+  if(!ctx.acc.simulated){
+    const sw=(await ws.writeAccounts(tenantId)).get(accountId);
+    const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Madrid'}).format(new Date());
+    if(!sw?.enabled||!trialDate(sw.clientNotifiedOn,today))throw new AdsWriteError('Falta una fecha válida de aviso al cliente.');
+  }
   const {customerId}=ctx.acc;
   const config={trial:process.env.ADS_TRIAL_CUSTOMER,analysis:process.env.ADS_ANALYSIS_CUSTOMER};
   if(!config.trial||!config.analysis||!trialTarget(config,customerId))
