@@ -42,7 +42,7 @@ import {
   type DailyIn,
   type FindingDraft
 } from '@/lib/ads/finding-rules';
-import { addDays, SOURCES, zonedParts, type AdsSource, type SourceHealth } from '@/lib/ads/rules';
+import { addDays, dayClosed, SOURCES, zonedParts, type AdsSource, type SourceHealth } from '@/lib/ads/rules';
 import { mergeThresholds } from '@/lib/ads/thresholds';
 
 const TODAY = '2026-11-25'; // miércoles
@@ -440,9 +440,9 @@ describe('ads paso 2: evaluación completa en modo simulado (base de datos real,
     const [t] = await db.select().from(tenants).where(eq(tenants.slug, SLUG));
     if (t) await db.delete(tenants).where(eq(tenants.id, t.id));
   };
-  // Antes de las 04:00 de Madrid el día de ayer aún no está cerrado (+3 h): las reglas con ventana dicen «sin comprobar».
-  const madridHour = zonedParts(new Date(), 'Europe/Madrid').hour;
-  const dayReady = madridHour >= 4;
+  // El cierre depende de las horas transcurridas desde medianoche, también en cambios de hora.
+  const nowMadrid = new Date();
+  const dayReady = dayClosed(addDays(zonedParts(nowMadrid, 'Europe/Madrid').date, -1), 'Europe/Madrid', nowMadrid);
 
   beforeAll(async () => {
     await cleanup();
@@ -525,7 +525,7 @@ describe('ads paso 2: evaluación completa en modo simulado (base de datos real,
     const { evaluateAccount } = await import('@/lib/ads/findings');
     const fsx = await import('@/lib/ads/findings-store');
     const acc5 = await accountId('9990000005');
-    // Reloj y estado fijados: antes de las 04:00 de Madrid «medicion_rota» sale «sin comprobar» (ayer aún no está cerrado)
+    // Reloj y estado fijados: antes del cierre diario «medicion_rota» sale «sin comprobar» (ayer aún no está cerrado)
     // y una regla sin comprobar se repite en cada pasada a propósito; la prueba fallaba de madrugada (29 nov, 00:30).
     // Se deja su última evaluación como firme en t0 y se evalúa un segundo después, sin depender de la hora real.
     const t0 = new Date();
