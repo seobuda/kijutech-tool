@@ -4,7 +4,7 @@ Punto de partida del 15 de diciembre de 2026. Para cada encargo, una fila abiert
 
 | ID | Estado inicial y responsable | Próxima comprobación |
 |---|---|---|
-| [ADS-65](sessions/2026-12-18-ads-jornada.md) | 7105fb95 publicado con 119 migraciones. Jornada del piloto, medición temprana, supervisión e historial aislado en local. | Restablecer OAuth de Brain-LAB y verificar el recibo. Pendientes navegador, compatibilidad real y observación de resultados. [Cobertura por operación](sessions/2026-12-18-ads-cobertura.md). |
+| [ADS-65](sessions/2026-12-18-ads-cierre.md) | 7105fb95 publicado con 119 migraciones. Jornada del piloto e integración contextual de GoHighLevel en local. | Verificar [criterios de cierre](sessions/2026-12-18-ads-cierre.md), OAuth de Brain-LAB, recibo y [cobertura por operación](sessions/2026-12-18-ads-cobertura.md). |
 | [MODELOS-003](sessions/2026-12-17-reparto.md) | Selector 50-50 por fases integrado en main local en 7416866d. | Integrar el registro en las demás copias al actualizar la rama. |
 | F0 | [Integración local y dos consolas](sessions/2026-12-16-11-f0-consolas.md). Probados el intercambio directo y la corrección supervisada. | Sin publicar. Consultar la validación del SHA de `main` en el registro local. F0-001 sobre `240b7aa` conserva su estado histórico. |
 | OPS-01 | Enric, por decidir. **Decisión de negocio**, fuera del cierre técnico. | Confirmar quién ejecuta las actualizaciones de plugins y qué clientes cubre antes de la siguiente ronda. No duplicar avisos. |

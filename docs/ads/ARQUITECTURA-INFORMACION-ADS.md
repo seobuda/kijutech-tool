@@ -45,6 +45,7 @@ la primera, segunda y tercera columna.
 | `/dashboard/ads/cuentas/[accountId]/planificacion` | sub-pestaña | Cartera › Planificación | gestora, dueño | ¿Dónde hay margen y qué le argumento al cliente? (5 vistas: §2 bis) |
 | `/dashboard/ads/cuentas/[accountId]/mes` | sub-pestaña | Cartera › Mes e informe | gestora | ¿Cómo cerró el mes y qué le cuento al cliente? (2 vistas: §2 bis) |
 | `/dashboard/ads/cuentas/[accountId]/acuerdo` | sub-pestaña | Cartera › Acuerdo | dueño, gestora | ¿Cuál es el CPL máximo y el presupuesto pactados? |
+| `/dashboard/ads/cuentas/[accountId]/integraciones` | hija | Cartera › Resumen | gestor, administración | ¿Qué formularios de GoHighLevel corresponden a esta cuenta? |
 | `/dashboard/ads/leads` | pestaña | Leads | gestora, admin | ¿Qué contactos acaban siendo clientes? ¿Se pierde el identificador de clic? |
 | `/dashboard/ads/leads/[clientId]` | hija | Leads | gestora, admin | Leads, listas y calidad de un cliente |
 | `/dashboard/ads/leads/guia` | hija | Leads | gestora | Cómo instalar y comprobar la captura del identificador de clic |

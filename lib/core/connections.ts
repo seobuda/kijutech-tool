@@ -75,13 +75,18 @@ export async function deleteConnection(tenantId: string, clientId: string, kind:
   await db.delete(clientConnections).where(and(eq(clientConnections.tenantId, tenantId), eq(clientConnections.clientId, clientId), eq(clientConnections.kind, kind)));
 }
 
-async function save(tenantId: string, clientId: string, kind: 'wordpress' | 'gohighlevel', v: { baseUrl: string | null; externalId: string | null; username: string | null; secret: string; detail: Record<string, unknown>; by: string }) {
+async function save(tenantId: string, clientId: string, kind: 'wordpress' | 'gohighlevel', v: { baseUrl: string | null; externalId: string | null; username: string | null; secret: string; detail: Record<string, unknown>; by: string }, createOnly = false) {
   const { encrypted, iv } = encrypt(v.secret);
   const values = { baseUrl: v.baseUrl, externalId: v.externalId, username: v.username, secretEncrypted: encrypted, secretIv: iv, status: 'ok', detail: v.detail, lastOkAt: new Date(), lastError: null, updatedAt: new Date() };
-  await db
+  const insert = db
     .insert(clientConnections)
-    .values({ tenantId, clientId, kind, createdBy: v.by.slice(0, 120), ...values })
-    .onConflictDoUpdate({ target: [clientConnections.tenantId, clientConnections.clientId, clientConnections.kind], set: values });
+    .values({ tenantId, clientId, kind, createdBy: v.by.slice(0, 120), ...values });
+  if (createOnly) {
+    const [saved] = await insert.onConflictDoNothing().returning({ id: clientConnections.id });
+    if (!saved) throw new ConnectionError('Ya existe una conexión. Recarga la página.');
+    return;
+  }
+  await insert.onConflictDoUpdate({ target: [clientConnections.tenantId, clientConnections.clientId, clientConnections.kind], set: values });
 }
 
 async function markError(id: string, msg: string) {
@@ -199,11 +204,12 @@ async function ghlGet<T>(token: string, path: string): Promise<T> {
   }
 }
 
-export async function connectGoHighLevel(tenantId: string, clientId: string, input: { locationId: string; token: string | null }, by: string): Promise<{ forms: number }> {
+export async function connectGoHighLevel(tenantId: string, clientId: string, input: { locationId: string; token: string | null }, by: string, initial?: { consumer:string; routes: Record<string,FormRoute> }): Promise<{ forms: number }> {
   if (!(await ownClient(tenantId, clientId))) throw new ConnectionError('Cliente no encontrado.');
   const locationId = input.locationId.trim();
   if (!/^[A-Za-z0-9]{8,40}$/.test(locationId)) throw new ConnectionError('El ID de la subcuenta no es válido (GoHighLevel → Ajustes → Perfil de empresa).');
   const prev = await getConn(tenantId, clientId, 'gohighlevel');
+  if (initial && prev) throw new ConnectionError('Ya existe una conexión. Recarga la página.');
   let token = input.token?.trim() || null;
   if (!token) {
     if (!prev || prev.externalId !== locationId) throw new ConnectionError('Escribe el token de la integración privada.');
@@ -213,7 +219,14 @@ export async function connectGoHighLevel(tenantId: string, clientId: string, inp
   // ADS-17-GHL: al rotar el token de la MISMA subcuenta se conserva el reparto de formularios; con otra subcuenta se
   // descarta (sus formularios ya no son los de antes).
   const keepRouting = prev && prev.externalId === locationId && prev.detail?.formRouting ? { formRouting: prev.detail.formRouting } : {};
-  await save(tenantId, clientId, 'gohighlevel', { baseUrl: null, externalId: locationId, username: null, secret: token, detail: { forms: forms.forms, formsTruncated: forms.truncated, ...keepRouting }, by });
+  let routing = keepRouting;
+  if (initial) {
+    const clean = cleanFormRoutes(initial.routes, new Set(forms.forms.map(f=>f.id)), new Set());
+    if (!ROUTING_CONSUMER.test(initial.consumer) || !clean.ok || !Object.keys(clean.routes).length)
+      throw new ConnectionError('Comprueba el ID del formulario en la subcuenta. No se guardó la conexión.');
+    routing = { formRouting: { [initial.consumer]: { version:1, updatedAt:new Date().toISOString(), updatedBy:by.slice(0,120), routes:clean.routes } } };
+  }
+  await save(tenantId, clientId, 'gohighlevel', { baseUrl: null, externalId: locationId, username: null, secret: token, detail: { forms: forms.forms, formsTruncated: forms.truncated, ...routing }, by }, !!initial);
   // ADS-17-GHL: con otra subcuenta, la fecha de la última descarga era de la anterior; se reinicia para que la nueva baje
   // sus 35 días y no herede la ventana (el punto de control ya se descartó al reescribir `detail`).
   if (prev && prev.externalId !== locationId) {

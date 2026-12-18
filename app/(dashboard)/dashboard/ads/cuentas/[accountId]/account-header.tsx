@@ -73,6 +73,7 @@ export function AccountHeaderView({ h, canEdit }: { h: HeaderData; canEdit: bool
               <UserRoundCheck className="mr-0.5 inline size-3.5" aria-hidden />
               Leads del cliente
             </Link>
+            {!h.simulated && <Link className="underline-offset-2 hover:underline" href={`/dashboard/ads/cuentas/${h.id}/integraciones`}>Integraciones</Link>}
           </>
         )}
         <span aria-hidden>·</span>

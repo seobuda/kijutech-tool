@@ -146,6 +146,20 @@ describe('GoHighLevel multiformulario en Ads (base de datos)', () => {
     expect(v.forms.filter((f) => f.mapped).map((f) => f.id)).toEqual(['ghlform0', 'ghlform1']);
   });
 
+  it('alta contextual con filtro desde la primera lectura y sin sustituir la conexión de otro servicio', async () => {
+    const create = (id:string) => connectGoHighLevel(tA,cA2,{locationId:LOCATION,token:TOKEN},'prueba',{
+      consumer:'ads',routes:{[id]:{a:accOther,c:null}}
+    });
+    await expect(create('desconocido')).rejects.toThrow();
+    expect((await getAdsGhlView(tA,cA2)).state).toBe('desconectado');
+    await create('ghlform0');
+    await expect(create('ghlform1')).rejects.toThrow();
+    const view = await getAdsGhlView(tA,cA2);
+    expect(view.version).toBe(1);
+    expect(view.forms.filter(f=>f.mapped).map(f=>[f.id,f.accountId])).toEqual([['ghlform0',accOther]]);
+    await deleteConnection(tA,cA2,'gohighlevel');
+  });
+
   it('la descarga guarda TODOS los envíos en el núcleo, Ads solo los asignados, y no pisa el reparto', async () => {
     ghlSubs = [
       sub('s-asig-pago', 'ghlform0', { gclid: 'Cj0KCQ_sintetico1' }),

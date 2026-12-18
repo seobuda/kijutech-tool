@@ -207,8 +207,8 @@ describe('Google Ads · contexto de cuenta (piloto PA-PRES-01)', () => {
     expect(layout).toMatch(/<Suspense fallback=\{<AccountHeaderSkeleton \/>\}>/);
     const header = readFileSync(join(ACCOUNT_DIR, 'account-header.tsx'), 'utf8');
     for (const piece of ['<h1', '<AccountIdCopy', '{h.gads.label}', '<AccountCrumb']) expect(header, piece).toContain(piece);
-    // Las seis pantallas (y la hija «¿por qué?» del Resumen, E4) cuelgan del mismo layout.
-    expect(accountPages().map(([r]) => r.slice(ACCOUNT_ROOT.length) || '/').sort()).toEqual(['/', '/acuerdo', '/datos', '/mes', '/planificacion', '/porque', '/rendimiento', '/terminos']);
+    expect(header).toContain('/integraciones');
+    expect(accountPages().map(([r]) => r.slice(ACCOUNT_ROOT.length) || '/').sort()).toEqual(['/', '/acuerdo', '/datos', '/integraciones', '/mes', '/planificacion', '/porque', '/rendimiento', '/terminos']);
   });
 
   it('la cabecera vive en el layout y en ningún otro sitio: ninguna página de la cuenta lleva PageHeader, CrumbLabel ni «Volver a la cuenta» (P11, CA6)', () => {

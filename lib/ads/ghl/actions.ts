@@ -7,6 +7,10 @@
 //  - admin: guardar el reparto de formularios (cambia qué leads entran en Ads; igual que los interruptores de leads).
 // Nunca devuelven el token, el id de la subcuenta ni datos de contactos. Ninguna escribe en Google Ads ni en GoHighLevel.
 import { revalidatePath } from 'next/cache';
+import { getAccount } from '@/lib/ads/store';
+import { mergeAccountForms } from '@/lib/ads/ghl/account-scope';
+import { connectGoHighLevel, ConnectionError } from '@/lib/core/connections';
+import { ADS_GHL_CONSUMER, mappingsToRoutes } from '@/lib/ads/ghl/rules';
 import { requirePermission } from '@/lib/auth/permissions';
 import { publicError } from '@/lib/errors';
 import { AdsGhlError, getAdsGhlView, refreshAdsGhlForms, saveAdsGhlMappings, simulateAdsGhl, type AdsGhlView } from '@/lib/ads/ghl/store';
@@ -19,6 +23,41 @@ const fail = (e: unknown, fallback: string): { ok: false; error: string; errors?
 const who = (u: { name: string | null; email: string }) => (u.name || u.email).slice(0, 120);
 /** Tope del cuerpo que acepta el simulador (envíos sintéticos pegados desde la pantalla). */
 const SIM_MAX_BYTES = 300_000;
+
+export async function connectAccountFormsAction(accountId:string, clientId:string, locationId:string, token:string, formId:string):Promise<Ok> {
+  try {
+    const user = await requirePermission('admin');
+    const account = UUID.test(accountId) && await getAccount(user.tenantId, accountId);
+    if (!account || account.simulated || !clientId || account.clientId !== clientId || !formId.trim() || !token.trim())
+      return {ok:false,error:'Comprueba la cuenta y los datos de conexión.'};
+    await connectGoHighLevel(user.tenantId,clientId,{locationId,token},who(user),{
+      consumer:ADS_GHL_CONSUMER, routes:mappingsToRoutes([{formId:formId.trim(),accountId:account.id, campaignNativeId:null}])
+    });
+    revalidatePath(`/dashboard/ads/cuentas/${accountId}/integraciones`);
+    return {ok:true};
+  } catch(e) {
+    return {ok:false,error:e instanceof ConnectionError ? e.userMessage : 'No se pudo confirmar la conexión. Recarga antes de repetir.'};
+  }
+}
+
+export async function saveAccountFormsAction(accountId: string, clientId: string, version: number, selected: unknown): Promise<Ok> {
+  try {
+    const user = await requirePermission('admin');
+    const account = UUID.test(accountId) && await getAccount(user.tenantId, accountId);
+    if (!account || account.simulated || !clientId || account.clientId !== clientId) return { ok:false, error:'Cuenta no disponible.' };
+    const view = await getAdsGhlView(user.tenantId, clientId);
+    if (view.version !== version || view.connection.status !== 'ok' || view.orphanMappings.length || view.connection.formsTruncated)
+      return { ok:false, error:'Actualiza los formularios y revisa el reparto del cliente antes de guardar.' };
+    let rows;
+    try { rows = mergeAccountForms(view.forms, account.id, selected); }
+    catch { return { ok:false, error:'Revisa los formularios. Alguno ya no está disponible para esta cuenta.' }; }
+    if (!rows.length) return { ok:false, error:'Quitar el último filtro afectaría a todo el cliente. Revisa el reparto en Leads.' };
+    await saveAdsGhlMappings(user.tenantId, clientId, rows, version, who(user));
+    revalidatePath(`/dashboard/ads/leads/${clientId}`);
+    revalidatePath(`/dashboard/ads/cuentas/${accountId}/integraciones`);
+    return { ok:true };
+  } catch (e) { return fail(e, 'No se pudo guardar el reparto.'); }
+}
 
 export async function getAdsGhlConfigAction(clientId: string): Promise<Ok<{ view: AdsGhlView }>> {
   try {

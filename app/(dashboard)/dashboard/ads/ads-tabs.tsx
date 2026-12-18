@@ -68,7 +68,7 @@ export function AdsAccountTabs({ accountId }: { accountId: string }) {
   const withDates = new Set(['Resumen', 'Rendimiento', 'Datos']);
   const tabs: Tab[] = [
     // El «¿por qué?» de una cifra cuelga del Resumen (no es una pestaña, §9): mantiene «Resumen» marcado.
-    { href: root, label: 'Resumen', icon: LayoutDashboard, active: (p) => p === root || under(p, `${root}/porque`) },
+    { href: root, label: 'Resumen', icon: LayoutDashboard, active: (p) => p === root || under(p, `${root}/porque`) || under(p, `${root}/integraciones`) },
     // Rediseño E7: la mesa de trabajo por campaña, grupo, palabra clave y anuncio.
     { href: `${root}/rendimiento`, label: 'Rendimiento', icon: BarChart3, active: (p) => under(p, `${root}/rendimiento`) },
     { href: `${root}/datos`, label: 'Datos', icon: Table2, active: (p) => under(p, `${root}/datos`) },

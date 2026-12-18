@@ -46,7 +46,7 @@ export const INGEST_REASON_LABEL: Record<IngestReason, string> = {
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const CAMPAIGN_ID = /^\d{5,20}$/;
+export const CAMPAIGN_ID = /^\d{5,20}$/;
 
 // --- Reparto: ida y vuelta con el núcleo ------------------------------------------------------------------------------
 

@@ -40,6 +40,7 @@ vi.mock('@/lib/ads/ghl/store', () => {
 });
 
 import * as store from '@/lib/ads/ghl/store';
+import { connectAccountFormsAction, saveAccountFormsAction } from '@/lib/ads/ghl/actions';
 import { getAdsGhlConfigAction, refreshAdsGhlFormsAction, saveAdsGhlMappingsAction, simulateAdsGhlDeliveriesAction } from '@/lib/ads/ghl/actions';
 
 const CID = '44444444-4444-4444-8444-444444444444';
@@ -51,6 +52,13 @@ beforeEach(() => {
 });
 
 describe('acciones de GoHighLevel en Ads: permisos', () => {
+  it('el piloto sin administración no conecta ni reasigna', async () => {
+    h.allowed.add('edit');
+    expect((await connectAccountFormsAction(CID,CID,'','','')).ok).toBe(false);
+    expect((await saveAccountFormsAction(CID,CID,1,[])).ok).toBe(false);
+    expect(h.asked).toEqual(['admin','admin']);
+    expect(store.getAdsGhlView).not.toHaveBeenCalled();
+  });
   it('cada acción pide su nivel: ver, editar (leer formularios) y administrar (guardar)', async () => {
     await getAdsGhlConfigAction(CID);
     await simulateAdsGhlDeliveriesAction(CID);
