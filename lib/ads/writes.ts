@@ -36,6 +36,7 @@ import { PQ,parsePlanGeoNames } from '@/lib/ads/plan-queries';
 import { pausedPlan } from '@/lib/ads/execution/trial-plan';
 import { buildPpc,ppcInput,protectedCampaign } from '@/lib/ads/ppc-plan';
 import { readPpc,resolvePpcName } from '@/lib/ads/ppc-read';
+import { classCap } from '@/lib/ads/quota';
 import { verifiedPpc } from '@/lib/ads/ppc-verify';
 import type { PpcInventory } from '@/lib/ads/ppc-types';
 import { adCheckScope,adChecks,adInventory } from '@/lib/ads/paused-ad-check';
@@ -667,6 +668,7 @@ export async function executeConfirmed(tenantId: string, user: Who, ticketId: st
   if (plan.userId !== user.id) throw new AdsWriteError('Solo la persona que preparó el plan puede confirmarlo.');
   if (plan.expiresAt.getTime() <= now.getTime()) {
     await setPlanStatus(tenantId, plan.id, 'caducada');
+    if(plan.kind==='ppc')throw new AdsWriteError('Han pasado 2 minutos. Vuelve a preparar el cambio para comprobar los datos actuales.');
     throw new AdsWriteError(['laboratorio','alta_lab','crear_prueba','retirar_prueba'].includes(plan.kind)?'Han pasado 60 segundos. Vuelve a comprobar la cuenta.':'Han pasado más de 10 minutos desde que preparaste el plan: vuelve a pulsar «Aplicar» para revisarlo otra vez.');
   }
   let fresh: Plan;
@@ -682,7 +684,7 @@ export async function executeConfirmed(tenantId: string, user: Who, ticketId: st
   }
   const ops = plan.operations as MutateOperation[];
   const ctx = fresh.ctx;
-  if(plan.kind==='ppc')return applyPpc(tenantId,user,plan,fresh,ops,now);
+  if(plan.kind==='ppc')return applyPpc(tenantId,user,plan,fresh,ops);
   if(plan.kind==='crear_prueba'||plan.kind==='retirar_prueba'){
     const remove=plan.kind==='retirar_prueba';
     const copy=fresh.context.copy as FixtureCopy;
@@ -1028,7 +1030,7 @@ export async function planPpc(tenantId:string,user:Who,accountId:string,raw:unkn
     context:{input,inventoryHash:opsHash(inventory),resolved}};
 }
 
-async function applyPpc(tenantId:string,user:Who,plan:AdsWriteConfirmationRow,fresh:Plan,ops:MutateOperation[],now:Date){
+async function applyPpc(tenantId:string,user:Who,plan:AdsWriteConfirmationRow,fresh:Plan,ops:MutateOperation[]){
   const {ctx,inventory}=fresh;
   if(!inventory)throw new AdsWriteError('Falta el inventario verificado.');
   const input=ppcInput.parse(plan.context.input);
@@ -1040,13 +1042,25 @@ async function applyPpc(tenantId:string,user:Who,plan:AdsWriteConfirmationRow,fr
   try{
     await linkPlanWrite(tenantId,plan.id,writeId);
     const proof=await consumeWriteTicket(ctx.conn,plan.id,ctx.acc.customerId,ops,inventory);
-    const base={countUsage:usage(tenantId,now),budget:ctx.conn.dailyOpsBudget};
+    // readPpc hace hasta nueve consultas por campaña. Antes de validar se necesita
+    // otra lectura del plan, una posible consulta adicional y las dos mutaciones.
+    const readback=9;
+    const extra=[9,10,15,30].includes(input.op)?1:0;
+    const charge=(budget:number,margin:number)=>async(n:number)=>{
+      const used=await ws.admitPpcUsage(tenantId,pacificDay(new Date()),n,classCap(budget,'diaria')-margin);
+      if(used===null)throw new AdsApiError('cupo_propio','Falta cupo para aplicar y comprobar el cambio. Espera al reinicio del cupo y prepara una propuesta nueva.');
+      return used;
+    };
+    const budget=ctx.conn.dailyOpsBudget;
+    const base={countUsage:charge(budget,2*readback+extra+ops.length),budget};
     await runMutate(ctx.conn,ctx.key,ctx.acc.customerId,ops,proof,{...base,validateOnly:true});
     const latest=await replan(tenantId,user,plan,{});
     if(opsHash(latest.operations)!==plan.opsHash||latest.customerId!==plan.customerId||plan.expiresAt.getTime()<=Date.now())
       throw new AdsWriteError('La propuesta ha cambiado o ha caducado. Vuelve a revisarla.');
+    const currentBudget=Math.min(budget,latest.ctx.conn.dailyOpsBudget);
     sent=true;
-    const result=await runMutate(latest.ctx.conn,latest.ctx.key,plan.customerId,ops,proof,{...base,validateOnly:false});
+    const result=await runMutate(latest.ctx.conn,latest.ctx.key,plan.customerId,ops,proof,{
+      budget:currentBudget,countUsage:charge(currentBudget,readback),validateOnly:false});
     accepted=true;
     if(result.simulated)throw new Error('Respuesta simulada inesperada');
     await ws.finishWrite(tenantId,writeId,{status:'enviando',responses:result.results});

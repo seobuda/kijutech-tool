@@ -61,6 +61,19 @@ export async function bumpUsageBy(tenantId: string, day: string, n: number): Pro
   return Number([...rows][0]?.operations ?? 0);
 }
 
+// Comprueba el margen y carga solo las operaciones que van a enviarse, en la misma sentencia.
+// El margen no bloquea a otros procesos. Si consumen mientras Google responde, sigue vigente la conciliación.
+export async function admitPpcUsage(tenantId:string, day:string, n:number, limit:number):Promise<number|null>{
+  if(!Number.isSafeInteger(n)||n<1||!Number.isSafeInteger(limit)||n>limit)return null;
+  const rows=await db.execute<{operations:number}>(sql`
+    INSERT INTO ads_api_usage (tenant_id, day, operations, updated_at) VALUES (${tenantId}, ${day}, ${n}, now())
+    ON CONFLICT (tenant_id, day) DO UPDATE SET operations = ads_api_usage.operations + EXCLUDED.operations, updated_at = now()
+    WHERE ads_api_usage.operations + EXCLUDED.operations <= ${limit}
+    RETURNING operations`);
+  const row=[...rows][0];
+  return row ? Number(row.operations) : null;
+}
+
 /** Personas de la cuenta (solo id y nombre: para elegir quién puede escribir). */
 export async function tenantPeople(tenantId: string): Promise<{ id: number; name: string }[]> {
   const rows = await db.select({ id: users.id, name: users.name, email: users.email }).from(users).where(and(eq(users.tenantId, tenantId), isNull(users.deletedAt)));

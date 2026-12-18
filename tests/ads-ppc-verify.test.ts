@@ -134,7 +134,7 @@ describe.skipIf(process.env.ADS17_ISOLATED_DB!=='1')('PPC con billete y base ais
     vi.spyOn(api,'runQuery').mockResolvedValue([{metrics:{clicks:'2',conversions:0}}]);
     vi.spyOn(pages,'safeFetcher').mockResolvedValue({status:200,contentType:'text/html',body:'html',location:null,xRobots:null,ms:1,bytes:4});
     const prepare=async()=>createWritePlan(tid,uid,await planPpc(tid,person(),account,input));
-    return {calls,prepare,a,input};
+    return {calls,prepare,a,input,conn};
   }
   it.each([...PPC_IDS])('operación %i valida, aplica una vez y verifica',async op=>{
     const {calls,prepare}=mock(op);
@@ -144,6 +144,56 @@ describe.skipIf(process.env.ADS17_ISOLATED_DB!=='1')('PPC con billete y base ais
     expect((await ws.getWrite(tid,done.writeId!))?.status).toBe('aplicada');
     await expect(executeConfirmed(tid,person(),ticketId)).rejects.toThrow();
     expect(calls).toEqual([true,false]);
+  });
+  it('no envía ni la validación si no queda margen para verificar',async()=>{
+    const {calls,prepare,conn}=mock(27);
+    const {ticketId}=await prepare();
+    conn.dailyOpsBudget=20;
+    await expect(executeConfirmed(tid,person(),ticketId)).rejects.toThrow(/Falta cupo/);
+    expect(calls).toEqual([]);
+    expect(await ws.uncertainPpc(tid,account)).toBe(false);
+  });
+  it('un consumo concurrente después de validar frena el envío sin dejarlo incierto',async()=>{
+    const {calls,prepare}=mock(27);
+    const {ticketId}=await prepare();
+    vi.spyOn(ws,'admitPpcUsage').mockResolvedValueOnce(1).mockResolvedValueOnce(null);
+    await expect(executeConfirmed(tid,person(),ticketId)).rejects.toThrow(/Falta cupo/);
+    expect(calls).toEqual([true]);
+    expect(await ws.uncertainPpc(tid,account)).toBe(false);
+  });
+  it('dos solicitudes concurrentes no superan el límite ni cobran los intentos rechazados',async()=>{
+    const charge=(n:number)=>ws.admitPpcUsage(tid,'2020-01-01',n,10);
+    expect(await charge(11)).toBeNull();
+    expect((await Promise.all([charge(6),charge(6)])).sort()).toEqual([6,null]);
+    expect(await charge(4)).toBe(10);
+    expect(await charge(1)).toBeNull();
+  });
+  it('caduca a los dos minutos sin enviar nada a Google',async()=>{
+    const {calls,prepare}=mock(27);
+    const plan=await prepare();
+    await expect(executeConfirmed(tid,person(),plan.ticketId,{now:new Date(plan.expiresAt)})).rejects.toThrow(/2 minutos/);
+    expect(calls).toEqual([]);
+  });
+  it('bloquea un cambio si se retira al editor después de preparar',async()=>{
+    const {calls,prepare}=mock(27);
+    const plan=await prepare();
+    await ws.upsertWriteSettings(tid,{writerUserIds:[]});
+    try{
+      await expect(executeConfirmed(tid,person(),plan.ticketId)).rejects.toThrow(/lista de personas/);
+      expect(calls).toEqual([]);
+    }finally{await ws.upsertWriteSettings(tid,{writerUserIds:[uid]});}
+  });
+  it.each([[],[{metrics:{clicks:'0',conversions:0}}],[{metrics:{clicks:'8',conversions:1}}]].map(rows=>({rows})))('rechaza negativas sin evidencia reciente de clics sin conversión ($rows)',async({rows})=>{
+    const {calls,prepare}=mock(15);
+    vi.mocked(api.runQuery).mockResolvedValue(rows);
+    await expect(prepare()).rejects.toThrow(/30 días/);
+    expect(calls).toEqual([]);
+  });
+  it('impide proponer cambios en DYM Vilanova aunque esté pausada',async()=>{
+    const {calls,prepare,a}=mock(27);
+    a.campaigns[0].name='DYM Vilanova';
+    await expect(prepare()).rejects.toThrow(/protegida/i);
+    expect(calls).toEqual([]);
   });
   it('cancela el billete si cambia la cuenta o falta la revisión',async()=>{
     const {calls,a,input,prepare}=mock(27);
