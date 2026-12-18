@@ -1,4 +1,5 @@
 import 'server-only';
+import { prioritize } from '@/lib/ads/pilot-priority';
 
 // Módulo Google Ads · datos de las pantallas del paso 2 (Hoy, Cartera y Cuenta). Funciones internas (no se exportan desde
 // 'use server'): quien las llama ya comprobó el permiso. Sin llamadas a Google: todo sale de lo guardado. Las cifras van
@@ -226,11 +227,11 @@ export async function todayView(tenantId: string, now: Date = new Date(), shared
     unchecked: { accounts: blind.size, lines: [...blind].flatMap(([id, l]) => l.slice(0, 3).map((x) => `${names.get(id) ?? id} · ${x}`)).slice(0, 12) },
     afterClick: { total: tracked.size, lead: checkedBy('lead_no_llega'), calls: checkedBy('llamadas') },
     freshness: freshnessOf(accounts, coverage, now),
-    urgent,
-    decide: { decisions: back(cut.decisions), fyi: back(cut.fyi), below: back(cut.below) },
+    urgent:prioritize(urgent),
+    decide: { decisions: prioritize(back(cut.decisions)), fyi: prioritize(back(cut.fyi)), below: prioritize(back(cut.below)) },
     waiting,
-    overdue,
-    following,
+    overdue:prioritize(overdue),
+    following:prioritize(following),
     technical,
     lots
   };

@@ -1,4 +1,5 @@
 import 'server-only';
+import { refreshPilotSignals } from '@/lib/ads/pilot-early-store';
 
 // Módulo Google Ads · planificación y aprendizaje (paso 10 y paso final; diseño «Paso planificacion»). SOLO LECTURA de
 // Google Ads: todo sale como propuesta para aplicarla a mano; las únicas escrituras aprobadas (paquete C) las construye
@@ -362,7 +363,7 @@ export async function buildPlanInput(tenantId: string, acc: AdsAccount, now: Dat
   const ref = refs.find((r) => r.sectorKey === sectorKey && r.campaignType === 'SEARCH') ?? null;
   const own = await ownAgg(acc, campaigns, today);
   const peersState = ((await store.getSettingsRow(tenantId))?.state as { planSectorCounts?: Record<string, number> } | undefined)?.planSectorCounts ?? {};
-  const outcomes = await ps.listOutcomes(tenantId);
+  const outcomes = await ps.measuredHistory(tenantId,acc.simulated,now);
   return {
     accountId: acc.id,
     name: acc.name ?? acc.customerId,
@@ -683,6 +684,9 @@ export async function runPlanningAll(tenantId: string, opts: { now?: Date; fresh
 export async function learningPass(tenantId: string, now = new Date()): Promise<{ evaluated: number; noData: number; experiments: number }> {
   const r = await evaluateDue(tenantId, now);
   const experiments = await closeExperiments(tenantId, now);
+  const settings=await store.getSettingsRow(tenantId);
+  if(settings?.syncEnabled && settings.authMode!=='none')
+    await refreshPilotSignals(tenantId,settings.authMode==='sim',now);
   return { ...r, experiments };
 }
 

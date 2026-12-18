@@ -1,3 +1,9 @@
+import { refreshPilotSignals } from '@/lib/ads/pilot-early-store';
+import { listOutcomes,measuredHistory } from '@/lib/ads/plan-store';
+import { reviewQueue } from '@/lib/ads/pilot-reviews';
+import { pilotChecks } from '@/lib/ads/pilot-checks-store';
+import { recordPilotReview } from '@/app/(dashboard)/dashboard/ads/_piloto/review-actions';
+import { adsOutcomes,clientLeads,adsLeadSettings,adsLeadClients,adsLeadLinks } from '@/lib/db/schema';
 import {randomUUID} from 'node:crypto';
 import {and,eq,inArray} from 'drizzle-orm';
 import {describe,it,expect,afterAll,beforeAll} from 'vitest';
@@ -69,7 +75,48 @@ describe.skipIf(process.env.ADS17_ISOLATED_DB!=='1')('Registro de prácticas PPC
     await db.insert(adsDailyCoverage).values(covered.slice(1));
     const read=async()=>coverage((await accountObservations(tenantId,accountId,now))!.rows);
     expect((await read())[2].observations).toHaveLength(0);
+    const scope={tenantId,id:accountId,timeZone:'Europe/Madrid',tracked:true,simulated:false,clientId:client};
+    const item={id:randomUUID(),tenantId,accountId,sourceKind:'plan',campaignNativeIds:['456'],appliedOn:addDays(end,-30)};
+    expect((await pilotChecks(scope,[item],now)).get(item.id)?.at(-1)?.state).toBe('sin_datos');
     await db.insert(adsDailyCoverage).values(covered[0]);
+    const measured=(await pilotChecks(scope,[item],now)).get(item.id);
+    expect(measured?.at(-1)?.state).toBe('estable');
+    expect(measured?.at(-1)?.business).toBeUndefined();
+    await db.insert(adsOutcomes).values({...item,sourceId:randomUUID(),capability:'A',actionKey:'ensayo',risk:'R2',
+      title:'Coste',prediction:{},evalOn:'2026-09-20',status:'esperando'});
+    const target=and(eq(adsDailyCampaign.accountId,accountId),eq(adsDailyCampaign.campaignId,camp.id),eq(adsDailyCampaign.day,end));
+    await db.update(adsDailyCampaign).set({cost:'120'}).where(target);
+    await refreshPilotSignals(tenantId,true,now);
+    expect((await reviewQueue(tenantId,[accountId],now)).due).toHaveLength(0);
+    await refreshPilotSignals(tenantId,false,now);
+    expect((await reviewQueue(tenantId,[accountId],now)).due[0]?.reason).toBe('coste');
+    expect((await reviewQueue(tenantId,[accountId],new Date(+now+48*3600000))).due).toHaveLength(0);
+    await db.update(adsDailyCampaign).set({cost:'10'}).where(target);
+    await refreshPilotSignals(tenantId,false,now);
+    expect((await reviewQueue(tenantId,[accountId],now)).pending).toHaveLength(1);
+    await db.delete(adsOutcomes).where(eq(adsOutcomes.id,item.id));
+    const submittedAt=new Date('2026-09-01T10:00:00Z');
+    const contacts=await db.insert(clientLeads).values(Array.from({length:15},()=>({
+      tenantId,clientId:client,provider:'gohighlevel',externalId:randomUUID(),submittedAt
+    }))).returning();
+    await db.insert(adsLeadLinks).values(contacts.map((lead,i)=>({
+      tenantId,clientId:client,accountId,leadId:lead.id,platform:'google',campaignNativeId:i===10?'123':'456',
+      consent:i===11?'denied':'granted',submittedAt,stage:i===0?'venta':'cualificado',
+      expiresAt:i===12?submittedAt:new Date('2026-12-01'),isTest:i===13,stageSource:i===14?'suprimid':null
+    })));
+    await db.insert(adsLeadClients).values({tenantId,clientId:client,authorized:true,sensitive:false});
+    const [setting]=await db.select().from(adsLeadSettings).where(eq(adsLeadSettings.tenantId,tenantId));
+    await db.insert(adsLeadSettings).values({tenantId,legalDone:true}).onConflictDoUpdate({target:adsLeadSettings.tenantId,set:{legalDone:true}});
+    try{
+      const data=(await pilotChecks(scope,[item],now)).get(item.id)?.at(-1);
+      expect(data?.business).toMatchObject({total:10,qualified:10,sales:1,limited:false});
+      expect(data?.business?.cpq).toBeGreaterThan(0);
+      expect((await pilotChecks({...scope,simulated:true},[item],now)).get(item.id)?.at(-1)?.business).toBeUndefined();
+    } finally {
+      if(setting)await db.update(adsLeadSettings).set({legalDone:setting.legalDone}).where(eq(adsLeadSettings.tenantId,tenantId));
+      else await db.delete(adsLeadSettings).where(eq(adsLeadSettings.tenantId,tenantId));
+    }
+    expect((await pilotChecks(scope,[{...item,campaignNativeIds:['999']}],now)).size).toBe(0);
     const data=[{campaignNativeId:camp.nativeId,device:'MOBILE',dayOfWeek:'MONDAY',hour:4,clicks:22,cost:12,conversions:3}];
     const snapshot={ok:true,syncedAt:now,data,dataFrom:addDays(end,-89),dataTo:end};
     await db.insert(adsPlanData).values({...snapshot,tenantId,accountId,kind:'segmentos'})
@@ -116,5 +163,45 @@ describe.skipIf(process.env.ADS17_ISOLATED_DB!=='1')('Registro de prácticas PPC
     await loginAs(fx.users.admin);
     expect(await exerciseProgress(account)).toEqual({});
     expect(await db.select().from(adsPilotExercises).where(eq(adsPilotExercises.accountId,account))).toHaveLength(7);
+  });
+  it('separa fechas, cuentas, notas y permisos sin modificar el resultado medido',async()=>{
+    const tenantId=fx.kijutechTenantId,now=new Date('2026-03-04T10:00:00Z');
+    const base={tenantId,accountId:account,sourceKind:'plan',capability:'A',actionKey:'ensayo',risk:'R2',
+      title:'Práctica',prediction:{},appliedOn:'2026-02-01',evalOn:'2026-03-03'};
+    const [bad]=await db.insert(adsOutcomes).values([
+      {...base,sourceId:randomUUID(),status:'evaluado',verdict:'perjudico',evaluatedAt:now,measured:{note:'Original'}},
+      {...base,sourceId:randomUUID(),status:'esperando'},
+      {...base,sourceId:randomUUID(),status:'esperando',evalOn:'2026-03-06'},
+      {...base,sourceId:randomUUID(),status:'sin_datos'}
+    ]).returning();
+    expect(await measuredHistory(tenantId,false,now)).toHaveLength(0);
+    expect(await measuredHistory(tenantId,true,now)).toHaveLength(1);
+    expect(await measuredHistory(tenantId,true,new Date(now.getTime()-1))).toHaveLength(0);
+    expect(await measuredHistory(tenantId,true,new Date('2027-03-05'))).toHaveLength(0);
+    expect((await listOutcomes(tenantId,account,bad.id))[0].id).toBe(bad.id);
+    expect(await listOutcomes(tenantId,other,bad.id)).toHaveLength(0);
+    const read=()=>reviewQueue(tenantId,[account],now);
+    expect((await read()).due.map(r=>r.reason).sort()).toEqual(['perjudico','retraso','sin_datos']);
+    expect((await read()).pending).toHaveLength(1);
+    expect(await reviewQueue(fx.otherTenantId,[account],now)).toEqual({due:[],pending:[]});
+    expect(await reviewQueue(tenantId,[other],now)).toEqual({due:[],pending:[]});
+    const note='Revisar el coste con el responsable';
+    const submit=()=>recordPilotReview(account,bad.id,'perjudico',note);
+    for(const user of [null,fx.users.lector,fx.users.otraCuenta,fx.users.editor]){
+      await loginAs(user);
+      expect(await submit()).toBe(false);
+    }
+    await loginAs(fx.users.admin);
+    expect(await recordPilotReview(other,bad.id,'perjudico',note)).toBe(false);
+    expect(await recordPilotReview(account,bad.id,'sin_datos',note)).toBe(false);
+    expect(await recordPilotReview(account,bad.id,'perjudico','ok')).toBe(false);
+    expect((await Promise.all([submit(),submit()])).filter(Boolean)).toHaveLength(1);
+    expect((await read()).due).toHaveLength(2);
+    const [stored]=await db.select().from(adsOutcomes).where(eq(adsOutcomes.id,bad.id));
+    expect(stored.measured).toMatchObject({note:'Original',pilotReview:{note,userId:fx.users.admin.id}});
+    expect(stored.verdict).toBe('perjudico');
+    const acc={id:account,tenantId,timeZone:'Europe/Madrid'};
+    expect((await pilotChecks(acc,[bad],now)).size).toBe(0);
+    expect((await pilotChecks({...acc,id:other},[bad],now)).size).toBe(0);
   });
 });

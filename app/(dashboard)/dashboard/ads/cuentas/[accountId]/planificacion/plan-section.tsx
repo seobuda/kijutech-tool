@@ -5,6 +5,7 @@
 // anuncio a petición; ajustes de la cuenta (calidad del lead, capacidades de volumen, sector, motivos de negocio). Quien
 // solo puede ver, ve sin botones. Nada escribe en Google Ads.
 import { useState, useTransition } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { BookOpen, CircleCheck, ClipboardCopy, Eye, FlaskConical, PenLine, RefreshCw, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -200,6 +201,7 @@ export function ItemDetail({ i, canEdit, className }: { i: PlanItemView; canEdit
                 {op.context&&<p className="text-muted-foreground">{op.context}</p>}
                 <p>{op.guard}</p>
                 <p className="text-muted-foreground">{op.check}</p>
+                {op.practiceHref && <Link className="inline-flex min-h-8 items-center underline" href={op.practiceHref}>Practicar con ejemplo</Link>}
               </div>)}
             </details>
           )}

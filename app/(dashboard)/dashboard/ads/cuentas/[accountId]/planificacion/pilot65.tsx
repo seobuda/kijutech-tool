@@ -13,17 +13,18 @@ const norm=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLower
 const field='rounded-md border bg-background px-2 py-1.5 text-sm min-w-0';
 const states={pendiente:'Pendiente',preparada:'Revisar',comprobar:'Por verificar',seguimiento:'Seguimiento',incidencia:'Incidencia',revertida:'Restaurada',cerrada:'Evaluada',descartada:'Descartada'};
 
-export function Pilot65({rows,saved,save}:{rows:TrainingCase[];saved?:Progress|null;
+export function Pilot65({rows,saved,save,initial}:{initial?:number;rows:TrainingCase[];saved?:Progress|null;
   save?:(id:number,revision:number,step:string,scenario:string)=>ReturnType<typeof exerciseStep>}) {
   const [progress,setProgress]=useState<Progress>(saved??{});
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [runs,setRuns]=useState<Record<number,Run>>({});
-  const [selected,select]=useState(1);
+  const first=Math.max(0,rows.findIndex(r=>r.id===initial));
+  const [selected,select]=useState(rows[first]?.id??1);
   const [query,search]=useState('');
   const [area,filter]=useState('');
   const [status,show]=useState('');
-  const [page,go]=useState(0);
+  const [page,go]=useState(Math.floor(first/6));
   const [scenario,setScenario]=useState({id:0,value:'estable'});
   const [notice,announce]=useState('');
   const state=(c:TrainingCase)=>progress[c.id]?.run??runs[c.id]??start(c);

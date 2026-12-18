@@ -6,6 +6,7 @@ import 'server-only';
 import { and, asc, desc, eq, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import {
+  adsAccounts,
   adsAuditData,
   adsAuditItems,
   adsAudits,
@@ -361,12 +362,22 @@ export async function updateOutcome(tenantId: string, id: string, patch: Partial
   await db.update(adsOutcomes).set(patch).where(and(eq(adsOutcomes.tenantId, tenantId), eq(adsOutcomes.id, id)));
 }
 
-export async function listOutcomes(tenantId: string, accountId?: string): Promise<AdsOutcomeRow[]> {
+// No mezclar prácticas con cuentas reales ni recortar la memoria al límite de la tabla de pantalla.
+export async function measuredHistory(tenantId:string, simulated:boolean, now:Date){
+  const o=adsOutcomes,a=adsAccounts;
+  return db.select({actionKey:o.actionKey,verdict:o.verdict,evaluatedAt:o.evaluatedAt}).from(o)
+    .innerJoin(a,and(eq(a.tenantId,o.tenantId),eq(a.id,o.accountId)))
+    .where(and(eq(o.tenantId,tenantId),eq(a.simulated,simulated),eq(a.tracked,true),eq(o.status,'evaluado'),
+      gte(o.evaluatedAt,new Date(now.getTime()-365*86400000)),lte(o.evaluatedAt,now)));
+}
+
+export async function listOutcomes(tenantId: string, accountId?: string, selected?:string): Promise<AdsOutcomeRow[]> {
   return db
     .select()
     .from(adsOutcomes)
     .where(accountId ? and(eq(adsOutcomes.tenantId, tenantId), eq(adsOutcomes.accountId, accountId)) : eq(adsOutcomes.tenantId, tenantId))
-    .orderBy(desc(adsOutcomes.appliedOn))
+    .orderBy(...(accountId && selected && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(selected)
+      ? [desc(eq(adsOutcomes.id,selected))] : []),desc(adsOutcomes.appliedOn),desc(adsOutcomes.id))
     .limit(500);
 }
 

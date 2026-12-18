@@ -26,7 +26,7 @@ export function ExecutionFold({ accountId, real, example }: { accountId: string;
   );
 }
 
-export async function ExecutionSection({ tenantId, accountId, checks }: { tenantId: string; accountId: string; checks?:PlanView['checks'] }) {
+export async function ExecutionSection({ tenantId, accountId, checks,practice }: { practice?:number; tenantId: string; accountId: string; checks?:PlanView['checks'] }) {
   const example = buildRehearsal(exampleAccount()).bundle;
   let real: RehearsalBundle;
   try {
@@ -39,8 +39,8 @@ export async function ExecutionSection({ tenantId, accountId, checks }: { tenant
   const saved = real.simulatedAccount ? await exerciseProgress(accountId).catch(()=>null) : null;
   return <>
     <ExecutionFold accountId={accountId} real={{...real,checks:real.simulatedAccount?null:checks}} example={example} />
-    <Fold id="practica" block title="Practicar optimizaciones" summary="65 casos ficticios · sin conexión con Google Ads">
-      <Pilot65 key={accountId} rows={trainingCases()} saved={saved} save={saved ? exerciseStep.bind(null,accountId) : undefined} />
+    <Fold key={practice??0} initiallyOpen={practice!==undefined} id="practica" block title="Practicar optimizaciones" summary="65 casos ficticios · sin conexión con Google Ads">
+      <Pilot65 initial={practice} key={accountId} rows={trainingCases()} saved={saved} save={saved ? exerciseStep.bind(null,accountId) : undefined} />
     </Fold>
   </>;
 }

@@ -1,3 +1,6 @@
+import { exceptions } from '@/lib/ads/pilot-supervision';
+import { reviewQueue } from '@/lib/ads/pilot-reviews';
+import { attentionReason } from '@/lib/ads/pilot-priority';
 import Link from 'next/link';
 import { Activity, CircleDashed, Megaphone, UserRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -113,7 +116,11 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
     lotRows = lotsFailed ? [] : mineLots(lotRows, { canEdit, isPilot: isPilotMine, mineAccounts });
   }
   const lotsError = lotsFailed;
-  const incomplete = pilotError || lotsError;
+  const reviews=ready && pilot && (!mine || isPilotMine)
+    ? await reviewQueue(user.tenantId,accounts.filter(a=>a.tracked).map(a=>a.id)).catch(()=>null)
+    : {due:[],pending:[]};
+  const due=reviews?.due??[], pending=reviews?.pending??[];
+  const incomplete = pilotError || lotsError || !reviews;
   // Sin duplicar: las propuestas que el piloto decide como tarjeta salen solo en su tarjeta (todas las páginas son
   // alcanzables, así que se quitan todas).
   const proposals = pilot?.moved.size ? allProposals.filter((p) => !pilot.moved.has(p.id)) : allProposals;
@@ -122,6 +129,8 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
   const extraLots = lotApply?.extra.length ?? 0;
   // B1 (Fable, tanda 4): con «Solo lo mío» las tareas por aprobar (que son de todos) no cuentan ni se pintan.
   const counts = todayCounts(view, mine ? 0 : proposals.length);
+  counts.vencido+=due.length;
+  counts.seguimiento+=pending.length;
   // Un solo recuento para titular, pestaña, franja y «Ir a»: lo del piloto y los lotes por aplicar son pendiente (nunca
   // «nada pendiente» en verde) y una lectura fallida no da verde.
   const headline = todayHeadline(counts, {
@@ -131,6 +140,7 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
     mine: Boolean(mine),
     blindRules: view.unchecked.accounts,
     canApprove,
+    reviews:due.length,
     extraPending: pilotTotal + extraLots,
     incomplete
   });
@@ -164,15 +174,17 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
   const row = (band: TodayBand) => (f: FindingView): BandejaItem => ({
     id: f.id,
     title: f.title,
-    meta: [f.accountName, f.exposure !== null ? `${money(f.exposure, f.currency)}/día en riesgo` : null, f.daysOpen === 0 ? 'hoy' : `${f.daysOpen} d`].filter(Boolean).join(' · '),
+    meta: [f.accountName, f.exposure !== null && !f.uncheckedSince ? `${money(f.exposure, f.currency)}/día en riesgo` : attentionReason(f), f.daysOpen === 0 ? 'hoy' : `${f.daysOpen} d`].filter(Boolean).join(' · '),
     severity: f.severity,
     band,
     bandLabel: TODAY_BAND_LABEL[band]
   });
+  const reviewAccounts=new Set(due.map(r=>r.accountId)).size;
   const bandejaItems: BandejaItem[] = bandeja
     ? [
         ...view.urgent.map(row('urgente')),
         ...view.overdue.map(row('vencido')),
+        ...(due.length?[{id:'revision-resultados',title:due.length===1?'Un resultado por revisar':`${due.length} resultados por revisar`,meta:reviewAccounts===1?due[0].account:`${reviewAccounts} cuentas`,severity:'media',band:'vencido',bandLabel:'Revisar',anchor:'revision-resultados'}]:[]),
         ...[...view.decide.decisions, ...view.decide.fyi, ...view.decide.below].map(row('por_decidir')),
         ...(pilotTotal ? [{ id: 'piloto', title: `Piloto: ${pilotLabel(pilot!.counts)}`, meta: '', severity: 'media', band: 'tareas', bandLabel: TODAY_BAND_LABEL.tareas, anchor: 'tareas' }] : []),
         ...(proposals.length && !mine ? [{ id: 'tareas', title: `${proposals.length} tarea${proposals.length === 1 ? '' : 's'} por aprobar`, meta: '', severity: 'media', band: 'tareas', bandLabel: TODAY_BAND_LABEL.tareas, anchor: 'tareas' }] : []),
@@ -189,13 +201,17 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
     <PilotInbox cards={pilot.cards} verifications={pilot.verifications} counts={pilot.counts} unassigned={pilot.unassigned} isAdmin={isAdmin} pages={pilot.pages} nav={{ mio, detalle }} />
   ) : undefined;
   const lotsNotice = lotsError ? <LoadError what="los lotes con negativas aprobadas sin aplicar" retryHref={retryHref} testId="ads-lotes-error" /> : undefined;
+  const supervision=isAdmin&&!mio ? portfolio ? exceptions([
+    ...view.urgent,...view.overdue,...view.decide.decisions,...view.decide.below,...view.lots,...view.following,...view.waiting
+  ],portfolio.rows) : null : undefined;
   const tabs = visibleVistas(HOY_VISTAS, isAdmin).map((v) => ({
     key: v.key,
     label: v.label,
     href: hoyHref(v.key, { mio, detalle }),
     // Con una lectura fallida y nada más, «Por hacer» no enseña un 0 que no se sabe.
-    count: v.key === 'hacer' ? (incomplete && tabCounts.hacer === 0 ? null : tabCounts.hacer) : v.key === 'espera' ? tabCounts.espera : v.key === 'tecnico' ? tabCounts.tecnico : null,
-    warn: (v.key === 'hacer' && (counts.urgente > 0 || incomplete)) || (v.key === 'tecnico' && tabCounts.tecnico > 0)
+    count: v.key === 'hacer' ? (incomplete && tabCounts.hacer === 0 ? null : tabCounts.hacer) : v.key === 'espera' ? (reviews && !pilotError ? tabCounts.espera:null) : v.key === 'tecnico' ? tabCounts.tecnico : null,
+    note:v.key==='actividad' && supervision?.length ? `${supervision.length} por supervisar`:null,
+    warn: (v.key==='actividad' && Boolean(supervision?.length)) || (v.key === 'hacer' && (counts.urgente > 0 || incomplete)) || (v.key === 'tecnico' && tabCounts.tecnico > 0)
   }));
 
   const actions = (
@@ -273,6 +289,7 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
           {/* I5: tras responder, «Ver» y «Deshacer» aunque la tarjeta se haya ido a «En espera». Hijo directo del
               contenedor de la página (no dentro del bloque de pestañas): un elemento sticky solo se pega mientras su
               contenedor está en pantalla (segunda vuelta del auditor UX, S1). */}
+          {ready && !reviews && <LoadError what="los resultados de Ads" retryHref={hoyHref(vista,{mio,detalle})} testId="ads-revisiones-error" />}
           {ready && <MovedNotice key={vista} esperaHref={hoyHref('espera', { mio, detalle })} />}
 
           {ready && vista === 'hacer' && (
@@ -281,15 +298,15 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
                 // Una sola lista (Enric, 12 dic): la tira de avance encima y las bandas de siempre debajo.
                 <div className="space-y-5">
                   <BandejaAvance items={bandejaItems} reviewedToday={reviewedToday} remaining={tabCounts.hacer} />
-                  <HacerView view={view} decideTotal={counts.por_decidir} proposals={proposals} canApprove={canApprove} mine={Boolean(mine)} total={tabCounts.hacer} waiting={tabCounts.espera} ctx={ctx} pilot={pilotNode} lotApply={lotApply} lotsNotice={lotsNotice} incomplete={incomplete} />
+                  <HacerView due={due} view={view} decideTotal={counts.por_decidir} proposals={proposals} canApprove={canApprove} mine={Boolean(mine)} total={tabCounts.hacer} waiting={tabCounts.espera} ctx={ctx} pilot={pilotNode} lotApply={lotApply} lotsNotice={lotsNotice} incomplete={incomplete} />
                 </div>
               ) : (
-                <HacerView view={view} decideTotal={counts.por_decidir} proposals={proposals} canApprove={canApprove} mine={Boolean(mine)} total={tabCounts.hacer} waiting={tabCounts.espera} ctx={ctx} pilot={pilotNode} lotApply={lotApply} lotsNotice={lotsNotice} incomplete={incomplete} />
+                <HacerView due={due} view={view} decideTotal={counts.por_decidir} proposals={proposals} canApprove={canApprove} mine={Boolean(mine)} total={tabCounts.hacer} waiting={tabCounts.espera} ctx={ctx} pilot={pilotNode} lotApply={lotApply} lotsNotice={lotsNotice} incomplete={incomplete} />
               )}
             </FlashScope>
           )}
-          {ready && vista === 'espera' && <EsperaView waiting={view.waiting} following={view.following} ctx={ctx} />}
-          {ready && vista === 'actividad' && <ActividadView changes={changes} diag={diag} mio={mio} />}
+          {ready && vista === 'espera' && <EsperaView incomplete={!reviews||pilotError} pending={pending} waiting={view.waiting} following={view.following} ctx={ctx} />}
+          {ready && vista === 'actividad' && <ActividadView supervision={supervision} changes={changes} diag={diag} mio={mio} />}
           {ready && vista === 'tecnico' && isAdmin && <TecnicoView coverage={coverage} technical={view.technical} ctx={ctx} />}
 
           {/* 5C (U19): las palabras de esta pantalla, una para cada cosa. P13: la nota de seguridad, primera línea. */}

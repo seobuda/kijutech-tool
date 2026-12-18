@@ -1,4 +1,6 @@
 import 'server-only';
+import { pilotChecks } from '@/lib/ads/pilot-checks-store';
+import type { BusinessPoint } from '@/lib/ads/pilot-checks-store';
 import { accountObservations,coverage } from '@/lib/ads/preview/observations';
 import { nightContext } from '@/lib/ads/execution/night-context';
 import { money as formatAmount } from '@/lib/ads/format';
@@ -33,7 +35,7 @@ export type PlanItemView = {
   lines: string[];
   todo: string[];
   measurementIssue?: boolean;
-  operations?: (ReturnType<typeof relatedActions>[number] & {context?:string})[];
+  operations?: (ReturnType<typeof relatedActions>[number] & {practiceHref?:string; context?:string})[];
   exposure: number | null;
   currency: string | null;
   prediction: PlanPrediction | null;
@@ -52,7 +54,7 @@ export type PlanItemView = {
 
 export type PlanView = {
   checks?: {options: ReturnType<typeof coverage>; measurementIssue:boolean} | null;
-  account: { id: string; name: string; simulated: boolean; currency: string | null };
+  account: { id: string; clientId?:string|null; name: string; simulated: boolean; currency: string | null };
   review: { id: string; createdAt: string; createdBy: string | null; readAt: string | null; readBy: string | null; periodFrom: string; periodTo: string } | null;
   summary: PlanSummary | null;
   items: PlanItemView[];
@@ -63,13 +65,14 @@ export type PlanView = {
   adGroups: { id: string; name: string }[];
   campaigns: { id: string; name: string }[];
   data: { kind: string; ok: boolean; error: string | null; syncedAt: string }[];
-  outcomes: { id: string; title: string; capability: string; appliedOn: string; evalOn: string; status: string; verdict: string | null; note: string | null }[];
+  checksFailed?:boolean; reviewer?:boolean;
+  outcomes: { scope?:number; reviewNote?:string; points?:BusinessPoint[]; id: string; title: string; capability: string; appliedOn: string; evalOn: string; status: string; verdict: string | null; note: string | null }[];
   experiments: { id: string; title: string; status: string; treated: string[]; control: string[]; startsOn: string; endsOn: string; verdict: string | null; note: string | null }[];
 };
 
 const str = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
 
-export async function planView(tenantId: string, accountId: string, includeEvidence=false): Promise<PlanView | null> {
+export async function planView(tenantId: string, accountId: string, includeEvidence=false, includeChecks=false,reviewer=false,selected?:string): Promise<PlanView | null> {
   if (!/^[0-9a-f-]{36}$/i.test(accountId)) return null;
   const acc = await getAccount(tenantId, accountId);
   if (!acc) return null;
@@ -104,7 +107,7 @@ export async function planView(tenantId: string, accountId: string, includeEvide
       todo: str(ev.todo),
       measurementIssue: source?.measurementIssue && r.kind==='propuesta',
       operations: r.status === 'mal' && r.kind === 'propuesta' && !r.response && !r.appliedAt ? relatedActions(ev.actionKey,r.entityKey).map(op=>({
-        ...op,context:!includeEvidence||acc.simulated?undefined:!source?'Datos de la cuenta no disponibles.':
+        ...op,practiceHref:`/dashboard/ads/cuentas/${acc.id}/planificacion?vista=${r.section==='dinero'?'dinero':'margen'}&practica=${op.id}#practica`,context:!includeEvidence||acc.simulated?undefined:!source?'Datos de la cuenta no disponibles.':
           nightDetail || observed.find(x=>x.id===op.id)?.observations.map(o=>'Cuenta · '+o.detail).join(' · ') || 'Sin datos recientes para contrastar la propuesta.'
       })) : [],
       exposure: r.exposure === null ? null : Number(r.exposure),
@@ -127,12 +130,14 @@ export async function planView(tenantId: string, accountId: string, includeEvide
   const ads = (planData.find((d) => d.kind === 'anuncios' && d.ok)?.data ?? []) as AdRow[];
   const summary = (review?.summary ?? null) as PlanSummary | null;
   const leads = summary?.leadsMonth ?? 0;
-  const outcomes = await ps.listOutcomes(tenantId, accountId);
+  const outcomes = await ps.listOutcomes(tenantId, accountId,selected);
+  const points=includeChecks ? await pilotChecks(acc,outcomes).catch(()=>null) : undefined;
   const experiments = await ps.listExperiments(tenantId, accountId);
   const camps = await ps.campaignsOf(tenantId, accountId);
   return {
     checks:source?{options:observed,measurementIssue:source.measurementIssue}:null,
-    account: { id: acc.id, name: acc.name ?? acc.customerId, simulated: acc.simulated, currency: acc.currency },
+    checksFailed:points===null,reviewer,
+    account: { id: acc.id, clientId:acc.clientId, name: acc.name ?? acc.customerId, simulated: acc.simulated, currency: acc.currency },
     review: review ? { id: review.id, createdAt: review.createdAt.toISOString(), createdBy: review.createdBy ? (names.get(review.createdBy) ?? null) : null, readAt: review.readAt?.toISOString() ?? null, readBy: review.readBy ? (names.get(review.readBy) ?? null) : null, periodFrom: review.periodFrom, periodTo: review.periodTo } : null,
     summary,
     items,
@@ -143,7 +148,7 @@ export async function planView(tenantId: string, accountId: string, includeEvide
     adGroups: [...new Map(ads.map((a) => [a.adGroupNativeId, { id: a.adGroupNativeId, name: a.adGroupName ?? a.adGroupNativeId }])).values()],
     campaigns: camps.filter((c) => c.status === 'ENABLED').map((c) => ({ id: c.nativeId, name: c.name ?? c.nativeId })),
     data: planData.filter((d) => d.kind in PLAN_DATA_KINDS).map((d) => ({ kind: d.kind, ok: d.ok, error: d.error, syncedAt: d.syncedAt.toISOString() })),
-    outcomes: outcomes.map((o) => ({ id: o.id, title: o.title, capability: o.capability, appliedOn: o.appliedOn, evalOn: o.evalOn, status: o.status, verdict: o.verdict, note: ((o.measured ?? {}) as { note?: string }).note ?? null })),
+    outcomes: outcomes.map((o) => ({ scope:o.campaignNativeIds.length, reviewNote:reviewer ? (o.measured?.pilotReview as {note?:string}|undefined)?.note : undefined, points:points?.get(o.id), id: o.id, title: o.title, capability: o.capability, appliedOn: o.appliedOn, evalOn: o.evalOn, status: o.status, verdict: o.verdict, note: ((o.measured ?? {}) as { note?: string }).note ?? null })),
     experiments: experiments.map((e) => ({ id: e.id, title: e.title, status: e.status, treated: e.treated, control: e.control, startsOn: e.startsOn, endsOn: e.endsOn, verdict: ((e.result ?? {}) as { verdict?: string }).verdict ?? null, note: ((e.result ?? {}) as { note?: string }).note ?? null }))
   };
 }
@@ -167,7 +172,7 @@ export async function agencyView(tenantId: string, isAdmin: boolean, now: Date =
   const accounts = await listAccounts(tenantId, { trackedOnly: true, simulated });
   const accName = new Map(accounts.map((a) => [a.id, a.name ?? a.customerId]));
   const outcomes = (await ps.listOutcomes(tenantId)).filter((o) => accName.has(o.accountId));
-  const mem = learningMemory(outcomes.map((o) => ({ actionKey: o.actionKey, verdict: o.verdict, evaluatedAt: o.evaluatedAt })), now);
+  const mem = learningMemory(await ps.measuredHistory(tenantId,simulated,now), now);
   const refs = await ps.listSectorReference(tenantId, simulated);
   let profitability: AgencyView['profitability'] = null;
   if (isAdmin) {

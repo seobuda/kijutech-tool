@@ -1,3 +1,6 @@
+import type { ReviewRow } from '@/lib/ads/pilot-reviews';
+import type { Exception } from '@/lib/ads/pilot-supervision';
+import { planHref,resumenHref } from '@/lib/ads/vistas';
 // Google Ads · Hoy · las cuatro vistas (piloto PA-PRES-01, 1 dic 2026; lib/ads/vistas.ts):
 //  - «Por hacer» (por defecto): Urgente · Vencido · Por decidir · Tareas por aprobar · Lotes (≤ 5 bloques). Desde
 //    ADS-17-HOY, «tareas» lleva también lo del piloto de Ads y «lotes» lo aprobado sin aplicar (sin bloques nuevos).
@@ -15,7 +18,7 @@ import type { FindingView, TodayView } from '@/lib/ads/views';
 import type { TaskProposalView } from '@/lib/ads/avisos-views';
 import type { LotApply } from '@/lib/ads/pilot-inbox';
 import { changeLabel, HEALTH_LABEL as HEALTH_WORD, SHADOW } from '@/lib/ads/glossary';
-import { when } from '@/lib/ads/format';
+import { when,day } from '@/lib/ads/format';
 import { hoyHref } from '@/lib/ads/vistas';
 import { technicalAccountCount } from '@/lib/ads/hoy-cartera';
 import { Block } from './block';
@@ -61,7 +64,20 @@ const What = ({ children }: { children: React.ReactNode }) => <Explain label="qu
 
 // --- Por hacer ----------------------------------------------------------------------------------------------------------
 
+function Reviews({rows}:{rows:ReviewRow[]}){
+  const labels={coste:'Revisar CPA provisional',zona:'Revisar zona horaria',perjudico:'Resultado desfavorable',sin_datos:'Faltan datos',retraso:'Medición vencida',esperando:'Medición prevista'};
+  return <ul className="max-h-72 divide-y overflow-y-auto text-sm">
+    {rows.map(r=><li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+      <div className="min-w-0 break-words"><strong>{r.simulated?'Simulación · ':''}{r.account}</strong> · {r.title}
+        <p className="text-xs text-muted-foreground">{labels[r.reason]} · {day(r.date)}</p>
+      </div>
+      <Link className="font-medium underline" href={planHref(r.accountId,'resultados')+'&resultado='+r.id+'#resultado-'+r.id}>Revisar resultado</Link>
+    </li>)}
+  </ul>;
+}
+
 export type HacerData = {
+  due?:ReviewRow[];
   view: Pick<TodayView, 'urgent' | 'overdue' | 'decide' | 'lots' | 'evaluatedAt'>;
   /** Por decidir: total (con los plegados de menor prioridad). */
   decideTotal: number;
@@ -86,7 +102,7 @@ export type HacerData = {
   incomplete?: boolean;
 };
 
-export function HacerView({ view, decideTotal, proposals, canApprove, mine, total, waiting, ctx, pilot, lotApply, lotsNotice, incomplete }: HacerData) {
+export function HacerView({ due=[],view, decideTotal, proposals, canApprove, mine, total, waiting, ctx, pilot, lotApply, lotsNotice, incomplete }: HacerData) {
   const urgentCard = cardOf(ctx, URGENTE_COMPACTO, false, true);
   const overdueCard = cardOf(ctx, URGENTE_COMPACTO, false, view.urgent.length === 0);
   const decisionCard = cardOf(ctx, DECIDIR_COMPACTO);
@@ -137,10 +153,11 @@ export function HacerView({ view, decideTotal, proposals, canApprove, mine, tota
         </Block>
       )}
 
-      {view.overdue.length > 0 && (
+      {view.overdue.length + due.length > 0 && (
         <Block id="vencido">
-          <Section title={`Vencido (${view.overdue.length})`} actions={<span className="flex flex-wrap items-center gap-3">{urgentRows && view.urgent.length === 0 && toggleAll('vencido')}<What>Se esperaba, pospuso o dio por hecho, y la fecha ya pasó sin que desaparezca: decide de nuevo.</What></span>}>
+          <Section title={`${due.length?"Por revisar":"Vencido"} (${view.overdue.length+due.length})`} actions={<span className="flex flex-wrap items-center gap-3">{urgentRows && view.urgent.length === 0 && toggleAll('vencido')}<What>Revisa plazos vencidos, resultados desfavorables o mediciones incompletas.</What></span>}>
             <div className="space-y-2">{view.overdue.map((f, i) => overdueCard(f, i))}</div>
+            {due.length>0 && <div id="revision-resultados" className="scroll-mt-24"><Reviews rows={due}/></div>}
           </Section>
         </Block>
       )}
@@ -255,9 +272,9 @@ function ApplyButton({ accountId, n, canEdit }: { accountId: string; n: number; 
 
 // --- En espera ----------------------------------------------------------------------------------------------------------
 
-export function EsperaView({ waiting, following, ctx }: { waiting: FindingView[]; following: FindingView[]; ctx: CardCtx }) {
+export function EsperaView({ incomplete=false,pending=[],waiting, following, ctx }: { incomplete?:boolean;pending?:ReviewRow[];waiting: FindingView[]; following: FindingView[]; ctx: CardCtx }) {
   const card = cardOf(ctx, true, true);
-  if (!waiting.length && !following.length) return <BackToHacer text="Nada esperando a terceros ni pendiente de confirmar." mio={ctx.mio} />;
+  if (!pending.length && !waiting.length && !following.length) return incomplete?null:<BackToHacer text="Nada esperando a terceros ni pendiente de confirmar." mio={ctx.mio} />;
   return (
     <>
       {waiting.length > 0 && (
@@ -267,10 +284,11 @@ export function EsperaView({ waiting, following, ctx }: { waiting: FindingView[]
           </Section>
         </Block>
       )}
-      {following.length > 0 && (
+      {following.length + pending.length > 0 && (
         <Block id="seguimiento">
-          <Section title={`En seguimiento (${following.length})`} actions={<What>Dados por arreglados pendientes de confirmar, pospuestos y «ya lo sabía».</What>}>
+          <Section title={`En seguimiento (${following.length + pending.length})`} actions={<What>Dados por arreglados pendientes de confirmar, pospuestos y «ya lo sabía».</What>}>
             <div className="space-y-2">{following.map(card)}</div>
+            {pending.length>0 && <Reviews rows={pending}/>}
           </Section>
         </Block>
       )}
@@ -286,10 +304,25 @@ export function diagText(diag: NonNullable<DiagBadge>): string {
   return diag.wouldAlert ? `${diag.wouldAlert} caída${diag.wouldAlert > 1 ? 's' : ''} en 14 días · ${diag.pending ? `${diag.pending} por puntuar` : 'todas puntuadas'}` : 'Sin caídas en 14 días';
 }
 
-export function ActividadView({ changes, diag, mio }: { changes: TodayView['changes']; diag: DiagBadge; mio: boolean }) {
-  if (!changes.length && !diag) return <BackToHacer text="Sin cambios recientes en las cuentas." mio={mio} />;
+export function ActividadView({ supervision,changes, diag, mio }: { supervision?:Exception[]|null; changes: TodayView['changes']; diag: DiagBadge; mio: boolean }) {
+  if (supervision!==null && !supervision?.length && !changes.length && !diag) return <BackToHacer text="Sin cambios recientes en las cuentas." mio={mio} />;
   return (
     <>
+      {supervision===null && <p role="alert">No se pudo comprobar la cartera. Recarga para reintentar.</p>}
+      {supervision && supervision.length>0 && (
+        <Block id="supervision">
+          <Section title={`Por supervisar (${supervision.length})`} actions={<What>Prioridad alta sin respuesta durante 24 horas, decisiones sin motivo, aplazamientos agotados y cuentas pendientes de revisión.</What>}>
+            <ul className="max-h-72 divide-y overflow-auto text-sm">
+              {supervision.map(e=><li className="flex flex-wrap items-center justify-between gap-2 py-2" key={e.findingId??e.accountId}>
+                <span className="min-w-0 break-words"><strong>{e.account}</strong> · {e.title}
+                  {e.findingId && <span className="block text-xs text-muted-foreground">{{urgente:'Sin respuesta',motivo:'Falta motivo',aplazada:'Aplazamientos agotados',revision:'Revisar'}[e.kind]}</span>}
+                </span>
+                <Link className="underline" href={e.findingId?`/dashboard/ads/hallazgos/${e.findingId}`:resumenHref(e.accountId,'revision')}>{e.findingId?'Abrir hallazgo':'Revisar cuenta'}</Link>
+              </li>)}
+            </ul>
+          </Section>
+        </Block>
+      )}
       {changes.length > 0 && (
         <Block id="cambios">
           <Section title={`Últimos cambios en las cuentas (${changes.length})`} actions={<What>Del historial de cambios de Google Ads, con quién los hizo.</What>}>

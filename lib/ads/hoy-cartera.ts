@@ -86,16 +86,16 @@ export function todayCounts(v: TodayCountsInput, proposals: number): Record<Toda
  */
 export function todayHeadline(
   c: Record<TodayBand, number>,
-  cov: { checked: number; total: number; evaluated: boolean; mine?: boolean; blindRules?: number; canApprove?: boolean; extraPending?: number; incomplete?: boolean } = { checked: 1, total: 1, evaluated: true }
+  cov: { checked: number; total: number; evaluated: boolean; mine?: boolean; blindRules?: number; canApprove?: boolean; extraPending?: number; reviews?:number; incomplete?: boolean } = { checked: 1, total: 1, evaluated: true }
 ): { tone: 'danger' | 'warning' | 'success'; text: string; bands: { band: TodayBand; count: number; label: string }[] } {
   const waitApproval = cov.canApprove === false;
-  const bands = TODAY_ORDER.filter((b) => c[b] > 0 && b !== 'seguimiento').map((b) => ({ band: b, count: c[b], label: `${c[b]} ${bandWord(b, c[b], waitApproval)}` }));
+  const bands = TODAY_ORDER.filter((b) => c[b] > 0 && b !== 'seguimiento').map((b) => ({ band: b, count: c[b], label: `${c[b]} ${b==='vencido' && cov.reviews ? 'por revisar':bandWord(b, c[b], waitApproval)}` }));
   const extra = (cov.extraPending ?? 0) > 0;
   const pending = c.vencido + c.por_decidir + (waitApproval ? 0 : c.tareas) + c.lotes > 0 || extra;
   // «Cero frente a sin dato»: sin evaluación o con cuentas sin comprobar, «nada pendiente» nunca sale en verde.
   const blind = !cov.evaluated || cov.checked < cov.total;
   const tone = c.urgente > 0 ? 'danger' : pending || blind || cov.mine || cov.incomplete ? 'warning' : 'success';
-  const rest = c.vencido > 0 ? `Empieza por lo vencido (${c.vencido}).` : '';
+  const rest = cov.reviews ? `Pendientes de revisión (${c.vencido}).` : c.vencido > 0 ? `Empieza por lo vencido (${c.vencido}).` : '';
   let text: string;
   if (c.urgente > 0) text = cov.mine ? `${c.urgente} urgente${c.urgente > 1 ? 's' : ''} tuyo${c.urgente > 1 ? 's' : ''}: empieza por ahí.` : `${c.urgente} urgente${c.urgente > 1 ? 's' : ''}: empieza por ahí.`;
   else if (!cov.evaluated) text = 'Reglas aún sin evaluar: todavía no se sabe si hay hallazgos.';

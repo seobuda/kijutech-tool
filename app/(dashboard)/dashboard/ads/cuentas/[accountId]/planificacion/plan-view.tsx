@@ -13,6 +13,7 @@
 // antes que el contexto; la siguiente acción se pinta como control (abre el detalle, no ejecuta nada) y el riesgo alto
 // pide consultar antes; sin fechas AAAA-MM-DD.
 import Link from 'next/link';
+import { ReviewNote } from '../../../_piloto/review-note';
 import type React from 'react';
 import { ChevronDown, LineChart } from 'lucide-react';
 import { Badge, EmptyState } from '@/components/ui/page';
@@ -340,10 +341,11 @@ function ResultadosView({ v, canEdit }: { v: PlanView; canEdit: boolean }) {
     <div className="space-y-6">
       <Block id="aplicado">
         <Section title="Lo aplicado y su resultado" description="Cada propuesta R2/R3 aplicada, su predicción previa frente a lo medido al cerrar la ventana, con el mejor control disponible.">
+          {v.checksFailed && <p role="alert">No se pudieron leer los controles de coste. Recarga para reintentar.</p>}
           {v.outcomes.length ? (
             <ul className="-mx-5 -mt-5 divide-y text-sm">
               {v.outcomes.map((o) => (
-                <li key={o.id} className="px-5 py-2">
+                <li key={o.id} id={`resultado-${o.id}`} className="scroll-mt-24 px-5 py-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span>{o.title}</span>
                     <Badge tone={o.verdict === 'funciono' ? 'success' : o.verdict === 'perjudico' ? 'danger' : 'neutral'}>{o.verdict ? (VERDICT_LABEL[o.verdict] ?? o.verdict) : o.status === 'sin_datos' ? 'sin datos' : `se mide el ${day(o.evalOn)}`}</Badge>
@@ -351,6 +353,28 @@ function ResultadosView({ v, canEdit }: { v: PlanView; canEdit: boolean }) {
                   <div className="text-xs text-muted-foreground">
                     Aplicado el {day(o.appliedOn)}. {o.note ?? ''}
                   </div>
+                  {o.verdict==='perjudico' && <p className="text-sm font-medium">Revisa el cambio y valora revertirlo con el responsable.</p>}
+                  {v.reviewer && (o.reviewNote ? <p className="break-words text-sm">Revisión · {o.reviewNote}</p> :
+                    o.verdict==='perjudico'||o.status==='sin_datos' ? <ReviewNote accountId={v.account.id} id={o.id} reason={o.verdict==='perjudico'?'perjudico':'sin_datos'}/> : null)}
+                  {o.points?.length ? <details className="my-1 text-sm">
+                    <summary className="cursor-pointer font-medium">{o.points.filter(p=>p.state!=='futuro').at(-1)?.state==='revisar'?'Revisar coste por conversión':'Controles de coste'}</summary>
+                    <p className="text-xs text-muted-foreground">CPA de {o.scope===0?'toda la cuenta':o.scope===1?'una campaña':o.scope+' campañas'}. La comparación no demuestra la causa. Puede haber conversiones tardías.</p>
+                    {o.points.map(p=><div key={p.day} className="flex flex-wrap justify-between gap-2 border-b py-1">
+                      <span>Día {p.day} · {day(p.date)}</span>
+                      {p.state!=='futuro' && p.state!=='sin_datos' && <span>{p.before===null?'Sin conversiones':money(p.before,v.account.currency)} → {p.after===null?'Sin conversiones':money(p.after,v.account.currency)}</span>}
+                      <span>{{futuro:'Pendiente',sin_datos:'Sin cobertura',observacion:'Muestra limitada',revisar:'Revisar',estable:'Sin alerta'}[p.state]}</span>
+                    </div>)}
+                    <p className="text-xs">Revisa subidas desde el 20 % o gasto similar sin conversiones. Contrasta el embudo.</p>
+                    {o.points.some(p=>p.business) ? <details className="my-2">
+                      <summary className="cursor-pointer">Calidad tras el cambio</summary>
+                      <p className="text-xs">Contactos atribuidos con consentimiento. Las ventas pueden llegar más tarde.</p>
+                      {o.points.map(({business:b,day:n})=>b && <p key={n} className="py-1">
+                        Día {n} · {b.total} leads · {b.qualified} cualificados · {b.sales} ventas registradas
+                        <br/>{b.limited?'Muestra limitada':<>Por cualificado {money(b.cpq,v.account.currency)} · Por venta {money(b.cps,v.account.currency)}</>}
+                      </p>)}
+                    </details>:<p className="text-xs text-muted-foreground">Calidad comercial sin comprobar</p>}
+                    {v.account.clientId && !v.account.simulated && <Link className="underline" href={`/dashboard/ads/leads/${v.account.clientId}?vista=embudo`}>Ver embudo</Link>}
+                  </details>:null}
                 </li>
               ))}
             </ul>

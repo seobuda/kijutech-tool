@@ -11,7 +11,8 @@ export function Fold({
   summary,
   children,
   block,
-  className
+  className,
+  initiallyOpen
 }: {
   id?: string;
   title: ReactNode;
@@ -21,9 +22,10 @@ export function Fold({
   /** Si el plegado es un bloque de primer nivel de la vista (y no la evidencia dentro de otro bloque). */
   block?: boolean;
   className?: string;
+  initiallyOpen?: boolean;
 }) {
   return (
-    <details id={id} data-plegado="" data-bloque={block ? (id ?? '') : undefined} className={cn('group scroll-mt-32 rounded-xl border bg-card shadow-xs', className)}>
+    <details open={initiallyOpen} id={id} data-plegado="" data-bloque={block ? (id ?? '') : undefined} className={cn('group scroll-mt-32 rounded-xl border bg-card shadow-xs', className)}>
       <summary className="flex cursor-pointer list-none items-start justify-between gap-3 px-5 py-3 [&::-webkit-details-marker]:hidden">
         <span>
           <span className="block text-[15px] font-semibold">{title}</span>
