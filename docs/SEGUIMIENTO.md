@@ -77,3 +77,5 @@ En una revisión sin novedades no generar un informe repetido. Una fuente inacce
 Leer los tres hilos privados por ID estable y validar autor y fecha local. Una tarea reutilizada no es una entrega. Un comentario válido de la noche dominicana puede caer en el día siguiente de Madrid. Probar fin de semana, ausencias, edición tardía, paginación, bloqueo y error parcial. Una avería no equivale a un cierre ausente. El cálculo debe funcionar sin Telegram configurado y sin depender de la entrada de hoy. El planificador actual recorre organizaciones con configuración de Telegram. Probar desde el inicio del planificador, no solo el resumen aislado. No duplicar el parte existente.
 
 Antes de F2, comprobar el alcance de [mis tareas](../lib/operaciones/my-tasks.ts) frente a [la consulta conversacional](../lib/agentes/team.ts). Usar ID estable, fecha local y tareas autorizadas. No extender permisos por enlazar una ficha.
+
+ADS-65 · [Ejecución supervisada de 27 operaciones](sessions/2026-12-18-ads-ppc.md). Publicación sujeta al registro de versión. Permiso por cuenta desactivado inicialmente.

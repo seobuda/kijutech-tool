@@ -1,3 +1,4 @@
+import { PpcPanel } from './ppc-panel';
 import { getPilots } from '@/lib/operaciones/cabina';
 import { pilotAccess } from '@/lib/ads/pilot-inbox';
 import { roleAllows } from '@/lib/auth/permissions';
@@ -18,7 +19,7 @@ export const dynamic = 'force-dynamic';
 // Tanda 2 del piloto PA-PRES-01 (3 dic 2026): cinco vistas con `?vista=` (`PLAN_VISTAS`); la presentación vive en
 // `plan-view.tsx`. Aquí, los datos, la barra común de la revisión y las pestañas con su recuento de cosas que mirar.
 // «Ver la planificación completa» (Revisión, punto 5) no lleva `vista=` y cae en «Margen».
-export default async function AdsPlanPage({ params, searchParams }: { params: Promise<{ accountId: string }>; searchParams?: Promise<{ vista?: string | string[]; resultado?:string; practica?:string }> }) {
+export default async function AdsPlanPage({ params, searchParams }: { params: Promise<{ accountId: string }>; searchParams?: Promise<{ vista?: string | string[]; resultado?:string; practica?:string; propuesta?:string; operacion?:string }> }) {
   const user = await requirePagePermission('view');
   const { accountId } = await params;
   const vista = parseVista(PLAN_VISTAS, (await searchParams)?.vista);
@@ -26,11 +27,15 @@ export default async function AdsPlanPage({ params, searchParams }: { params: Pr
   const canEdit=auth.ok;
   const raw=(await searchParams)?.practica;
   const practice=typeof raw==='string' && /^(?:[1-9]|[1-5][0-9]|6[0-5])$/.test(raw)?Number(raw):undefined;
+  const requested=(await searchParams)?.operacion;
+  const operation=typeof requested==='string' && /^[1-9]\d?$/.test(requested)?Number(requested):0;
   const reviewer=vista==='resultados' && auth.ok && pilotAccess({
     userId:user.id,canEdit,isAdmin:roleAllows(auth.roles,'admin'),mine:false,slot:(await getPilots(user.tenantId)).ads
   }).show;
   const v = await planView(user.tenantId, accountId, canEdit && (vista === 'margen' || vista === 'dinero'), vista === 'resultados',reviewer,vista==='resultados'?(await searchParams)?.resultado:undefined);
   if (!v) notFound();
+  const proposal=(await searchParams)?.propuesta;
+  const source=proposal && canEdit ? v.items.find(i=>i.id===proposal && !i.changedSincePlan && !i.response && !i.measurementIssue && !i.blockedUntil && i.operations?.some(o=>o.id===operation)):undefined;
   const counts = planVistaCounts(v);
   const dataFailed = v.data.some((d) => !d.ok);
   const tabs: ViewTab[] = PLAN_VISTAS.map((x) => ({
@@ -49,6 +54,9 @@ export default async function AdsPlanPage({ params, searchParams }: { params: Pr
       {/* ADS-17-PLAN: la nota de seguridad va en la línea de la barra (una fila menos antes de las decisiones). */}
       <PlanBar key={vista} v={v} canEdit={canEdit} vista={vista} />
       <ViewTabs tabs={tabs} active={vista} label="Vistas de la planificación" />
+      {canEdit && (vista === 'margen' || vista === 'dinero') && (
+        <PpcPanel key={`${v.account.id}:${vista}:${operation}:${source?.id}`} source={source && {title:source.title,lines:source.lines}} accountId={v.account.id} name={v.account.name} simulated={v.account.simulated} initial={operation} />
+      )}
       {/* ADS-17-EXECUI: ensayo plegado donde se deciden presupuesto, puja y horario. Solo quien edita; sin efectos. */}
       {canEdit && (vista === 'margen' || vista === 'dinero') && <ExecutionSection practice={practice} tenantId={user.tenantId} accountId={v.account.id} checks={v.checks} />}
       <PlanVistaView v={v} canEdit={canEdit} vista={vista} />

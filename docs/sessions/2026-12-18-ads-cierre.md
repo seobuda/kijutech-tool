@@ -76,3 +76,5 @@ El 18/12/2026 a las 14:12:23 UTC Google aceptó el lote confirmado desde Brain l
 Comprobado en navegador local con un asunto ficticio. Seguir editando conservó noviembre y su texto. Al devolver el asunto al valor original desapareció el aviso. Descartar y cambiar abrió octubre en Informe al cliente sin arrastrar la edición. No hubo guardado ni envío. El informe de un mes sin datos dejó de presentar ceros como hechos y de dar por buena la medición sin evidencia.
 
 En copia limpia del índice, 2383 pruebas superadas y 12 reservadas a base aislada. La prueba concurrente de revisión requería la tabla de 0121, ausente en la base de desarrollo. Repetición en base aislada con 0121 y la última corrección del informe, 58 de 58, incluidas las 13 restantes. Cobertura agregada de 2396 pruebas, sin sumar duplicados. TypeScript de los archivos afectados y mapa correctos. La entrega permanece local.
+
+Actualización posterior · [Canal de las 27 operaciones](2026-12-18-ads-ppc.md). La disponibilidad en producción se comprueba por versión desplegada y permiso de cuenta.

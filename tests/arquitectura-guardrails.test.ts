@@ -195,7 +195,9 @@ describe('barreras de arquitectura: Google Ads', () => {
     const endpoints = [...src.matchAll(/\/([A-Za-z]+):mutate/g)].map((m) => m[1]);
     expect([...new Set(endpoints)]).toEqual(['googleAds']);
     // El tipo de ensayo solo se obtiene de la prueba interna creada al consumir el billete.
-    expect(src).toMatch(/const fixture = FIXTURES\.get\(proof\);\s*const refused = checkMutateOperations\(customerId, operations, fixture\);\s*if \(refused\) throw/);
+    expect(src).toMatch(/const fixture = FIXTURES\.get\(proof\);\s*const refused = checkMutateOperations\(customerId, operations, fixture, ppc\);\s*if \(refused\) throw/);
+    expect(src).toContain('const ppc=PPC.get(proof)');
+    expect(src).toContain('!PPC_VALIDATED.has(proof)');
     // Nadie más llama a runMutate que el módulo de escrituras.
     const callers = appCode()
       .filter((f) => rel(f) !== ADS_CLIENT && /\brunMutate\(/.test(read(f)))
@@ -297,7 +299,7 @@ describe('barreras de arquitectura: Google Ads', () => {
     expect(importersOf('lib/ads/write-ticket.ts')).toEqual(['lib/ads/client.ts']);
     // write-plan.tsx solo importa el TIPO del plan (para pintarlo).
     expect(importersOf('lib/ads/write-confirm.ts')).toEqual(['app/(dashboard)/dashboard/ads/write-plan.tsx', 'lib/ads/write-actions.ts', 'lib/ads/writes.ts']);
-    expect(importersOf('lib/ads/write-actions.ts')).toEqual(['app/(dashboard)/dashboard/ads/ajustes/escrituras-view.tsx', 'app/(dashboard)/dashboard/ads/cuentas/[accountId]/terminos/apply-section.tsx', 'app/(dashboard)/dashboard/ads/write-plan.tsx']);
+    expect(importersOf('lib/ads/write-actions.ts')).toEqual(['app/(dashboard)/dashboard/ads/ajustes/escrituras-view.tsx', 'app/(dashboard)/dashboard/ads/cuentas/[accountId]/planificacion/ppc-panel.tsx', 'app/(dashboard)/dashboard/ads/cuentas/[accountId]/terminos/apply-section.tsx', 'app/(dashboard)/dashboard/ads/write-plan.tsx']);
     // Las pantallas que leen la vista de escrituras (y sus tipos) y las acciones; nadie más.
     expect(importersOf('lib/ads/writes.ts')).toEqual([
       'app/(dashboard)/dashboard/ads/ajustes/escrituras-view.tsx',

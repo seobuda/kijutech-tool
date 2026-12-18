@@ -43,7 +43,15 @@ function CopyPrep({ text }: { text: string }) {
   );
 }
 
-function Row({ r }: { r: GuideRow }) {
+const change: Record<string, [number,string]> = {
+  T13: [1,'Excluir madrugada'], T18: [40,'Ajustar CPC del grupo'],
+  T21: [13,'Añadir negativa'], T22: [15,'Excluir término'],
+  T35: [27,'Revisar socios de búsqueda'], T36: [24,'Revisar puja móvil'], T37: [7,'Revisar presencia'],
+  T38: [57,'Preparar variante']
+};
+
+function Row({ r, accountId }: { r: GuideRow; accountId?:string }) {
+  const operation=change[r.id];
   return (
     <li className="border-b last:border-b-0">
       <details>
@@ -115,6 +123,10 @@ function Row({ r }: { r: GuideRow }) {
             </div>
           </dl>
           {r.manual && <p className="rounded-lg bg-muted/50 px-3 py-2 text-xs">Fuera de la herramienta: {r.manual}</p>}
+          {accountId && operation && <Link className="mr-3 inline-block py-2 font-medium text-brand underline"
+            href={`/dashboard/ads/cuentas/${accountId}/planificacion?vista=dinero&operacion=${operation[0]}#cambios`}>
+            {operation[1]}…
+          </Link>}
           <CopyPrep text={r.prep} />
         </div>
       </details>
@@ -123,7 +135,7 @@ function Row({ r }: { r: GuideRow }) {
 }
 
 /** Guía del manual, plegable desde la barra común de Planificación. Sin revisión, las reglas salen «sin revisión». */
-export function GuidanceView({ v }: { v: PlanView }) {
+export function GuidanceView({ v, canEdit=false }: { v: PlanView; canEdit?:boolean }) {
   const rows = useMemo(() => buildGuidance({ accountId: v.account.id, hasReview: !!v.review, items: v.items }), [v.account.id, v.review, v.items]);
   const counts = guidanceCounts(rows);
   const [filter, setFilter] = useState<GuideFilter>(counts.mirar > 0 ? 'mirar' : 'todas');
@@ -133,7 +145,7 @@ export function GuidanceView({ v }: { v: PlanView }) {
   return (
     <section aria-label="Manual de técnicas" className="space-y-2 rounded-lg border p-3 text-sm">
       <p className="text-xs text-muted-foreground">
-        {`${counts.total} técnicas · ${counts.mirar} a mirar · ${counts.conEvidencia} con evidencia · ${counts.manual} a mano o en otro panel. Todo se aplica a mano.`}
+        {`${counts.total} técnicas · ${counts.mirar} a mirar · ${counts.conEvidencia} con evidencia · ${counts.manual} a mano o en otro panel.`}
       </p>
       <div className="flex flex-wrap items-end gap-2">
         <label className="flex min-w-48 flex-1 flex-col gap-1 text-xs">
@@ -172,7 +184,7 @@ export function GuidanceView({ v }: { v: PlanView }) {
           </div>
           <ul aria-label="Técnicas del manual">
             {shown.map((r) => (
-              <Row key={r.id} r={r} />
+              <Row key={r.id} r={r} accountId={canEdit && !v.account.simulated?v.account.id:undefined} />
             ))}
           </ul>
         </div>

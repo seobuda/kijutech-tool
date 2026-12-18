@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { PageContainer } from '@/components/ui/page';
 import { ViewSelect } from '../../../_ui/view-select';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
+import { getAccount } from '@/lib/ads/store';
 import { perfView } from '@/lib/ads/perf-views';
 import { parsePerfQuery, perfHref, PERF_LEVEL_LABEL, PERF_LEVELS, type PerfLevel } from '@/lib/ads/perf-rules';
 import { METRICS } from '@/lib/ads/metric-rules';
@@ -71,6 +72,7 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
   if (!v || !v.period) notFound();
   const pq = periodParams(v.period);
   const canEdit = (await checkPermission('edit')).ok;
+  const realRanking=canEdit && sp.revisar==='ranking' && level==='palabras' && (await getAccount(user.tenantId,accountId))?.simulated===false;
   const backfillable = canEdit && Boolean(v.coverageFrom) && (level === 'grupos' || level === 'palabras' || level === 'anuncios');
 
   return (
@@ -92,6 +94,7 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
         <h3 className="font-semibold">Pérdida de visibilidad por ranking</h3>
         <p>Empieza por las palabras con más gasto. Compara su calidad, coste y conversiones. Una calidad baja invita a revisar el anuncio y la página de destino antes de subir la puja.</p>
         {canEdit && <Link className="mr-3 inline-block py-2 font-medium text-brand underline" href={`/dashboard/ads/cuentas/${accountId}/planificacion?vista=dinero&practica=45#practica`}>Simular ajuste de puja</Link>}
+        {realRanking && <Link className="mr-3 inline-block py-2 font-medium text-brand underline" href={`/dashboard/ads/cuentas/${accountId}/planificacion?vista=dinero&operacion=45#cambios`}>Revisar puja en Google Ads</Link>}
         <Link className="text-brand underline" href={withPeriod(`/dashboard/ads/cuentas/${accountId}`,pq)}>Volver al resumen</Link>
       </aside>}
       {sp.revisar==='presupuesto' && level==='campanas' && <aside className="rounded-lg border p-3 text-sm">

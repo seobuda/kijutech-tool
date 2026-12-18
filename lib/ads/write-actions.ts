@@ -13,7 +13,9 @@ import { revalidatePath } from 'next/cache';
 import { requirePermission } from '@/lib/auth/permissions';
 import { publicError } from '@/lib/errors';
 import { AdsApiError } from '@/lib/ads/client';
-import { planTrial } from '@/lib/ads/writes';
+import { resolvePpcRecord } from '@/lib/ads/write-store';
+import type { PpcInput,PpcInventory } from '@/lib/ads/ppc-types';
+import { loadPpc,planPpc,setPpcEnabled,planTrial } from '@/lib/ads/writes';
 import { createWritePlan, getPlan, setPlanStatus, type SavedPlan } from '@/lib/ads/write-confirm';
 import { AdsWriteError, discardPauseProposal, executeConfirmed, planNegatives, planPause, planResume, planUndo, removeWriteCredentials, saveWriteCredentials, saveWriteSettings, setAccountWrites, type WriteSettingsInput } from '@/lib/ads/writes';
 
@@ -189,4 +191,44 @@ export async function setAdsAccountWritesAction(accountId: string, enabled: bool
   } catch (e) {
     return fail(e, 'No se pudo cambiar la cuenta');
   }
+}
+
+export async function loadPpcAction(accountId:string,campaignId?:string):Promise<Ok<{data:PpcInventory}>>{
+  try{
+    const user=await requirePermission('edit');
+    if(!isId(accountId))return {ok:false,error:'Cuenta inválida.'};
+    const {inventory}=await loadPpc(user.tenantId,user,accountId,campaignId);
+    return {ok:true,data:inventory};
+  }catch(e){return fail(e,'No se pudo verificar el inventario de Google Ads. Revisa las campañas y la conexión.');}
+}
+
+export async function preparePpcAction(accountId:string,input:PpcInput):Promise<Ok<{plan:SavedPlan}>>{
+  try{
+    const user=await requirePermission('edit');
+    if(!isId(accountId))return {ok:false,error:'Cuenta inválida.'};
+    const proposal=await planPpc(user.tenantId,user,accountId,input);
+    return {ok:true,plan:await createWritePlan(user.tenantId,user.id,proposal)};
+  }catch(e){return fail(e,'No se pudo preparar el cambio. Vuelve a consultar la campaña.');}
+}
+
+export async function setPpcEnabledAction(accountId:string,enabled:boolean):Promise<Ok>{
+  try{
+    const user=await requirePermission('users');
+    if(!isId(accountId)||typeof enabled!=='boolean')return {ok:false,error:'Permiso inválido.'};
+    await setPpcEnabled(user.tenantId,user,accountId,enabled);
+    refresh(accountId);
+    return {ok:true};
+  }catch(e){return fail(e,'No se pudo actualizar el permiso de optimización.');}
+}
+
+export async function resolvePpcAction(writeId:string,applied:boolean,evidence:string):Promise<Ok>{
+  try{
+    const user=await requirePermission('users');
+    if(!isId(writeId)||typeof applied!=='boolean'||typeof evidence!=='string'||evidence.trim().length<12||evidence.length>400)
+      return {ok:false,error:'Indica cómo comprobaste el resultado en Google Ads.'};
+    const account=await resolvePpcRecord(user.tenantId,writeId,user.id,applied,evidence.trim());
+    if(!account)return {ok:false,error:'No hay una comprobación pendiente con ese identificador.'};
+    refresh(account);
+    return {ok:true};
+  }catch(e){return fail(e,'No se pudo registrar la revisión manual.');}
 }

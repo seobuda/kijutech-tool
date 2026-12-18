@@ -7,6 +7,7 @@ import { RequestReview } from '../../../_piloto/review-request';
 // solo puede ver, ve sin botones. Nada escribe en Google Ads.
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
+import { PPC_IDS } from '@/lib/ads/ppc-types';
 import { useRouter } from 'next/navigation';
 import { BookOpen, CircleCheck, ClipboardCopy, Eye, FlaskConical, PenLine, RefreshCw, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -116,7 +117,7 @@ function Responses({ i }: { i: PlanItemView }) {
   );
 }
 
-export function ItemCard({ i, canEdit, compact = false }: { i: PlanItemView; canEdit: boolean; compact?: boolean }) {
+export function ItemCard({ i, canEdit, compact = false, simulated=true }: { simulated?:boolean; i: PlanItemView; canEdit: boolean; compact?: boolean }) {
   const [open, setOpen] = useState(!compact);
   return (
     <article className="rounded-xl border bg-card p-4 text-sm">
@@ -142,7 +143,7 @@ export function ItemCard({ i, canEdit, compact = false }: { i: PlanItemView; can
           )}
         </div>
       </header>
-      {open && <ItemDetail i={i} canEdit={canEdit} className="mt-2" />}
+      {open && <ItemDetail simulated={simulated} i={i} canEdit={canEdit} className="mt-2" />}
     </article>
   );
 }
@@ -151,7 +152,7 @@ export function ItemCard({ i, canEdit, compact = false }: { i: PlanItemView; can
  * Detalle de un elemento (evidencia, borrador, qué hacer, predicción, respuesta dada y respuestas). Lo comparten la
  * tarjeta (`ItemCard`, en la Revisión del Resumen) y la fila desplegable de la lista de Planificación.
  */
-export function ItemDetail({ i, canEdit, className }: { i: PlanItemView; canEdit: boolean; className?: string }) {
+export function ItemDetail({ i, canEdit, className, simulated=true }: { simulated?:boolean; i: PlanItemView; canEdit: boolean; className?: string }) {
   return (
         <div className={`space-y-2 ${className ?? ''}`}>
           {needsConsult(i) && (
@@ -187,7 +188,7 @@ export function ItemDetail({ i, canEdit, className }: { i: PlanItemView; canEdit
           {i.changedSincePlan && <p role="note" className="text-sm font-medium text-warning-strong">Hay cambios posteriores al análisis. Comprueba el historial antes de actuar. Si ya se hizo, regístralo. Si no, rehace la revisión.</p>}
           {!i.changedSincePlan && i.todo.length > 0 && (
             <div className="rounded-lg bg-muted/50 px-3 py-2">
-              <p className="text-xs font-medium">Qué hacer (a mano en Google Ads o con quien toque)</p>
+              <p className="text-xs font-medium">Qué hacer</p>
               <ul className="list-disc pl-5 text-xs">
                 {i.todo.map((t, k) => (
                   <li key={k}>{t}</li>
@@ -203,6 +204,9 @@ export function ItemDetail({ i, canEdit, className }: { i: PlanItemView; canEdit
                 {op.context&&<p className="text-muted-foreground">{op.context}</p>}
                 <p>{op.guard}</p>
                 <p className="text-muted-foreground">{op.check}</p>
+                {!simulated && !i.changedSincePlan && !i.measurementIssue && !i.blockedUntil && !i.response && op.practiceHref && PPC_IDS.some(n=>n===op.id) &&
+                  <><p>Comprueba la campaña y los datos actuales antes de elegir el cambio.</p><Link className="mr-3 inline-flex min-h-10 items-center font-medium text-brand underline"
+                    href={op.practiceHref.replace(`&practica=${op.id}#practica`,`&operacion=${op.id}&propuesta=${encodeURIComponent(i.id)}#cambios`)}>Revisar cambio</Link></>}
                 {op.practiceHref && <Link className="inline-flex min-h-8 items-center underline" href={op.practiceHref}>Practicar con ejemplo</Link>}
               </div>)}
             </details>
@@ -272,7 +276,7 @@ export function PlanHeaderActions({ v, canEdit, showQuarterly = false }: { v: Pl
           <BookOpen aria-hidden /> {guide ? 'Ocultar el manual' : 'Manual de técnicas'}
         </Button>
       </div>
-      {guide && <GuidanceView v={v} />}
+      {guide && <GuidanceView v={v} canEdit={canEdit} />}
       {ask && (
         <div role="group" aria-label="Confirmar rehacer la revisión" className="space-y-2 rounded-lg border bg-muted/40 p-3 text-sm">
           <p>¿Rehacer la revisión de planificación? Se vuelven a pedir los datos y las respuestas ya dadas se conservan.</p>

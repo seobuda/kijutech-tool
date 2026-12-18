@@ -15,6 +15,7 @@ import type { PlanItemView, PlanView } from '@/lib/ads/plan-views';
 import { PLAN_RESPONSES, PLAN_RESPONSE_LABEL } from '@/lib/ads/plan-labels';
 import { emptyAgreement } from '@/lib/ads/revision-rules';
 import { canExperiment, canRespond, impactOf, isPending, nextStep, responseGroups, responseOptions, riskOf, sortRows } from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/planificacion/plan-rows';
+import { ItemDetail } from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/planificacion/plan-section';
 import { PlanBar, PlanVistaView } from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/planificacion/plan-view';
 import { AGREEMENT_GROUPS, groupOfField, groupsWithMissing, missingAgreementFields } from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/acuerdo/agreement-check';
 import { AgreementFormView } from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/acuerdo/agreement-form';
@@ -267,4 +268,17 @@ describe('ADS-17-PLAN · Mes: cierre a la vista, lo demás plegado', () => {
     expect(historySummary([f(true), f(false), f(null)])).toBe('Previsiones anteriores (3) · 1 de 2 dentro del rango');
     expect(historySummary([f(null)])).toBe('Previsiones anteriores (1)');
   });
+});
+
+it('la recomendación distingue práctica de cambio y oculta el enlace real sin permisos o con incidencias',()=>{
+  const render=(canEdit:boolean,id:number,over:Partial<PlanItemView>={},simulated=false)=>renderToStaticMarkup(createElement(ItemDetail,{simulated,
+    canEdit,i:item(1,{operations:[{id,title:'Horario',guard:'Comprobar',check:'Verificar',practiceHref:`/dashboard/ads/cuentas/${ACC}/planificacion?vista=margen&practica=${id}#practica`}],...over})
+  }));
+  expect(render(true,1)).toContain('operacion=1#cambios');
+  expect(render(true,1)).toContain('practica=1#practica');
+  expect(render(false,1)).not.toContain('#cambios');
+  expect(render(true,1,{},true)).not.toContain('#cambios');
+  expect(render(true,4)).not.toContain('#cambios');
+  expect(render(true,1,{measurementIssue:true})).not.toContain('#cambios');
+  expect(render(true,1,{changedSincePlan:true})).not.toContain('#cambios');
 });

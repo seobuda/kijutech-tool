@@ -841,6 +841,13 @@
       "when": 1800060600000,
       "tag": "0121_ads_review_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 122,
+      "version": "7",
+      "when": 1800060660000,
+      "tag": "0122_ads_ppc",
+      "breakpoints": true
     }
   ]
 }

@@ -616,8 +616,8 @@ describe('Google Ads · cada vista se pinta con admin, editor y lector (CA3) y s
         if (vista.key === 'dinero' && reviewed) expect(got.html).toContain(`/dashboard/ads/cuentas/${acc}/rendimiento?nivel=palabras`);
         html += got.html;
       }
-      // Salvaguardas de la barra con cualquier rol: todo se aplica a mano y nada cambia en Google Ads sin una persona.
-      expect(html, `${v!.account.name}: «Todo se aplica a mano»`).toContain('Todo se aplica a mano.');
+      // Salvaguardas de la barra con cualquier rol: nada cambia en Google Ads sin una persona.
+      expect(html, v!.account.name).not.toContain('Todo se aplica a mano.');
       expect(html, `${v!.account.name}: nota de seguridad`).toContain(SAFETY_NOTE);
       expect(hasButton(html, 'Ejecutar'), `${v!.account.name}: Planificación no ejecuta nada en Google Ads`).toBe(false);
       // Riesgo alto pendiente (en los datos simulados): control «Consultar antes de aplicar» y aviso en el detalle.

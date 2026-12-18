@@ -4,6 +4,8 @@
 //  - Las barreras de las negativas con un clic (`negativeConflicts`, `checkApplyRequest`).
 //  - Qué campañas pausar por página caída y cuándo reanudarlas (`pausePlan`, `resumeVerdict`, `firewallSuspect`).
 // Nada de aquí habla con Google ni con la base de datos.
+import { buildPpc } from '@/lib/ads/ppc-plan';
+import type { PpcInventory } from '@/lib/ads/ppc-types';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { trialTemplate } from '@/lib/ads/execution/trial-plan';
@@ -37,10 +39,16 @@ export function keywordTextOk(text: unknown): boolean {
  * EXACT/PHRASE en una lista, quitar una negativa de una lista, y pausar o reanudar una campaña (solo el estado).
  * Nada más: ni pujas, ni presupuestos, ni anuncios, ni conversiones, ni accesos.
  */
-export function checkMutateOperations(customerId: string, operations: unknown, fixture?:'crear_prueba'|'retirar_prueba'): string | null {
+export function checkMutateOperations(customerId: string, operations: unknown, fixture?:'crear_prueba'|'retirar_prueba', ppc?:{input:unknown;inventory:PpcInventory;resolved:string}): string | null {
   if (!/^\d{10}$/.test(customerId)) return 'cuenta no válida';
   if (!Array.isArray(operations) || !operations.length) return 'sin operaciones';
   if (operations.length > MAX_OPS_PER_REQUEST) return `demasiadas operaciones (${operations.length})`;
+  if(ppc){
+    try{
+      const expected=buildPpc(customerId,ppc.input,ppc.inventory,ppc.resolved);
+      return isDeepStrictEqual(operations,expected.operations)?null:'La operación no coincide con la propuesta verificada.';
+    }catch{return 'Propuesta de optimización no válida.';}
+  }
   // El cliente exige billete y cuenta local. El lote de criterios solo admite validación.
   if(fixture)return fixtureKind(customerId,operations)===fixture?null:'Ensayo no permitido';
   if(exactTrialChecks(customerId,operations))return null;

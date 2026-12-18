@@ -110,7 +110,7 @@ export function RevisionView({ d, canEdit, audit, signals, script, margin, visib
             {margin?.top.length ? (
               <div className="space-y-3">
                 {margin.top.map((i) => (
-                  <PlanItemCard key={i.id} i={i} canEdit={canEdit} compact />
+                  <PlanItemCard simulated={d.simulatedMode} key={i.id} i={i} canEdit={canEdit} compact />
                 ))}
               </div>
             ) : (

@@ -1,7 +1,7 @@
 // Google Ads · Planificación como lista compacta (ADS-17-PLAN, 17 dic 2026). Reglas puras de cada fila: impacto, riesgo,
 // estado y siguiente acción, y qué respuestas admite (agrupadas en registrar hecho, aplazar y descartar). Sin React ni
 // base de datos: las usan `plan-view.tsx` y `plan-section.tsx`, y las prueba `tests/ads-plan-ui.test.ts`.
-// No hay ninguna ejecución en Google Ads desde Planificación: todo se aplica a mano, así que no hay grupo «ejecutar».
+// Las respuestas de una fila solo registran una decisión. La ejecución requiere un plan separado y confirmación.
 import type { PlanResponse } from '@/lib/ads/plan-labels';
 import type { PlanItemView } from '@/lib/ads/plan-views';
 import { day } from '@/lib/ads/format';

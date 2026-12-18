@@ -57,6 +57,11 @@ export function trialSearchDraft(op: number, x: SearchInput, scope: TrialScope, 
   return buildSearch(op, x, true);
 }
 
+export function campaignNegative(op:number,x:SearchInput) {
+  if (![13,14,15].includes(op) || !Array.isArray(x.positives) || !Array.isArray(x.negatives)) fail('Falta el inventario de palabras');
+  return buildSearch(op,x,true);
+}
+
 function buildSearch(op: number, x: SearchInput, trial: boolean): Op[] {
   if (!Number.isInteger(op) || !SUPPORTED.has(op)) fail(`operación ${op} no soportada`);
   if (!x || typeof x.customerId !== 'string' || !/^\d{10}$/.test(x.customerId)) fail('customerId inválido');

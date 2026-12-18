@@ -34,6 +34,10 @@ import { exclusionCheck } from '@/lib/ads/execution/trial-exclusions';
 import { coverageChecks,verifiedCountries } from '@/lib/ads/execution/trial-coverage';
 import { PQ,parsePlanGeoNames } from '@/lib/ads/plan-queries';
 import { pausedPlan } from '@/lib/ads/execution/trial-plan';
+import { buildPpc,ppcInput,protectedCampaign } from '@/lib/ads/ppc-plan';
+import { readPpc,resolvePpcName } from '@/lib/ads/ppc-read';
+import { verifiedPpc } from '@/lib/ads/ppc-verify';
+import type { PpcInventory } from '@/lib/ads/ppc-types';
 import { adCheckScope,adChecks,adInventory } from '@/lib/ads/paused-ad-check';
 import { trialTarget } from '@/lib/ads/execution/trial-target';
 import { trialDate } from '@/lib/ads/execution/trial-date';
@@ -229,7 +233,7 @@ async function ensureWriter(tenantId: string, user: Who): Promise<void> {
 }
 
 export type PlanOpts = { now?: Date; fetcher?: Fetcher; probe?: Probe };
-type Plan = WritePlanInput & { ctx: Ctx };
+type Plan = WritePlanInput & { ctx: Ctx; inventory?:PpcInventory };
 
 type FixtureAction='crear_prueba'|'retirar_prueba';
 type FixtureCopy={campaign:string;group:string;writeId:string;fixture:{tag:string;names:string[]}};
@@ -626,6 +630,11 @@ export async function discardPauseProposal(tenantId: string, user: Who, proposal
 
 async function replan(tenantId: string, user: Who, plan: AdsWriteConfirmationRow, opts: PlanOpts): Promise<Plan> {
   const c = plan.context as { proposalIds?: string[]; writeId?: string; proposalId?: string | null; pauseId?: string | null };
+  if(plan.kind==='ppc'){
+    const next=await planPpc(tenantId,user,plan.accountId,plan.context.input);
+    if(opsHash(plan.context)!==opsHash(next.context)) throw new AdsWriteError('Han cambiado los datos. Vuelve a revisar la propuesta.');
+    return next;
+  }
   if (plan.kind === 'negativas') return planNegatives(tenantId, user, c.proposalIds ?? [], opts);
   if (plan.kind === 'deshacer') return planUndo(tenantId, user, String(c.writeId ?? ''), opts);
   if (plan.kind === 'pausar') return planPause(tenantId, user, String(c.proposalId ?? ''), opts);
@@ -673,6 +682,7 @@ export async function executeConfirmed(tenantId: string, user: Who, ticketId: st
   }
   const ops = plan.operations as MutateOperation[];
   const ctx = fresh.ctx;
+  if(plan.kind==='ppc')return applyPpc(tenantId,user,plan,fresh,ops,now);
   if(plan.kind==='crear_prueba'||plan.kind==='retirar_prueba'){
     const remove=plan.kind==='retirar_prueba';
     const copy=fresh.context.copy as FixtureCopy;
@@ -895,8 +905,8 @@ async function executeResume(tenantId: string, user: Who, plan: AdsWriteConfirma
 
 // --- Vistas (sin secretos) ------------------------------------------------------------------------------------------------
 
-export type WriteLogItem = { id: string; accountId: string; origin: string; status: string; simulated: boolean; summary: string; approval: string; error: string | null; requestedBy: string | null; createdAt: string; undoneAt: string | null; proposalIds: string[]; canUndo: boolean };
-const item = (w: ws.WriteLogView): WriteLogItem => ({ id: w.id, accountId: w.accountId, origin: w.origin, status: w.status, simulated: w.simulated, summary: w.summary, approval: w.approval, error: w.error, requestedBy: w.requestedByName, createdAt: w.createdAt.toISOString(), undoneAt: w.undoneAt?.toISOString() ?? null, proposalIds: w.proposalIds, canUndo: w.origin === 'negativas' && (w.status === 'aplicada' || w.status === 'simulada') && !w.undoneAt });
+export type WriteLogItem = { ppcLines?:string[]; id: string; accountId: string; origin: string; status: string; simulated: boolean; summary: string; approval: string; error: string | null; requestedBy: string | null; createdAt: string; undoneAt: string | null; proposalIds: string[]; canUndo: boolean };
+const item = (w: ws.WriteLogView): WriteLogItem => ({ ppcLines:w.ppcLines,id: w.id, accountId: w.accountId, origin: w.origin, status: w.status, simulated: w.simulated, summary: w.summary, approval: w.approval, error: w.error, requestedBy: w.requestedByName, createdAt: w.createdAt.toISOString(), undoneAt: w.undoneAt?.toISOString() ?? null, proposalIds: w.proposalIds, canUndo: w.origin === 'negativas' && (w.status === 'aplicada' || w.status === 'simulada') && !w.undoneAt });
 
 export type AccountWriteView = { enabled: boolean; settings: { maxNegativesPerClick: number }; canWrite: boolean; reason: string | null; writes: WriteLogItem[] };
 
@@ -919,7 +929,7 @@ export type WritesAdminView = {
   connectionKind: 'oauth' | 'service_account' | 'sim' | 'none';
   writerEmail: string | null;
   canWrite: boolean;
-  accounts: { id: string; name: string; customerIdLabel: string; simulated: boolean; enabled: boolean; clientNotifiedOn: string | null }[];
+  accounts: { id: string; name: string; customerIdLabel: string; simulated: boolean; enabled: boolean; ppcEnabled?:boolean; clientNotifiedOn: string | null }[];
   proposals: PauseProposalItem[];
   pauses: { id: string; accountName: string; campaign: string; status: string; pausedAt: string; urls: string[]; reason: string | null }[];
   writes: WriteLogItem[];
@@ -953,7 +963,7 @@ export async function writesAdminView(tenantId: string, userId?: number): Promis
     connectionKind: sim ? 'sim' : oauth ? 'oauth' : readRow?.credentialsEncrypted ? 'service_account' : 'none',
     writerEmail: sim ? null : oauth ? (readRow?.oauthEmail ?? null) : (s?.writeCredentialsEmail ?? null),
     canWrite: userId !== undefined && Boolean(s?.writerUserIds.includes(userId)),
-    accounts: accs.map((a) => ({ id: a.id, name: a.name ?? formatCustomerId(a.customerId), customerIdLabel: formatCustomerId(a.customerId), simulated: a.simulated, enabled: Boolean(sw.get(a.id)?.enabled), clientNotifiedOn: sw.get(a.id)?.clientNotifiedOn ?? null })),
+    accounts: accs.map((a) => ({ id: a.id, name: a.name ?? formatCustomerId(a.customerId), customerIdLabel: formatCustomerId(a.customerId), simulated: a.simulated, enabled: Boolean(sw.get(a.id)?.enabled), ppcEnabled:Boolean(sw.get(a.id)?.ppcEnabled), clientNotifiedOn: sw.get(a.id)?.clientNotifiedOn ?? null })),
     proposals: (await ws.openPauseProposals(tenantId))
       .filter((p) => names.has(p.accountId))
       .map((p) => ({ id: p.id, kind: p.kind as 'pausar' | 'reanudar', accountName: names.get(p.accountId) ?? '', campaign: p.campaignName ?? p.campaignNativeId, urls: p.urls, reason: p.reason, createdAt: p.createdAt.toISOString(), legacy: p.kind === 'reanudar' && /versión anterior/.test(p.reason) })),
@@ -961,4 +971,95 @@ export async function writesAdminView(tenantId: string, userId?: number): Promis
     writes: (await ws.listWrites(tenantId, { limit: 30 })).map(item),
     users
   };
+}
+
+async function ppcAccess(tenantId:string,accountId:string,requireEnabled:boolean){
+  if(process.env.ADS_TRIAL_TENANT===tenantId)throw new AdsWriteError('El laboratorio no admite cambios en campañas originales.');
+  const ctx=await writeContext(tenantId,accountId,null);
+  if(!ctx.acc.tracked||ctx.acc.simulated||ctx.conn.mode==='sim')throw new AdsWriteError('Selecciona una cuenta real seguida. Para practicar usa el simulador.');
+  const permission=(await ws.writeAccounts(tenantId)).get(accountId);
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Madrid'}).format(new Date());
+  if(!permission?.enabled||!trialDate(permission.clientNotifiedOn,today))throw new AdsWriteError('Falta el aviso al cliente o la fecha no es válida.');
+  if(requireEnabled&&!permission.ppcEnabled)throw new AdsWriteError('Pide al superadministrador que habilite Optimización para esta cuenta en Ajustes de Ads.');
+  return ctx;
+}
+export async function setPpcEnabled(tenantId:string,user:Who,accountId:string,enabled:boolean){
+  if(enabled)await ppcAccess(tenantId,accountId,false);
+  if(!await ws.setPpcPermission(tenantId,accountId,enabled,user.id))throw new AdsWriteError('Revisa el permiso de escritura de esta cuenta.');
+}
+export async function loadPpc(tenantId:string,user:Who,accountId:string,campaignId?:string){
+  await ensureWriter(tenantId,user);
+  const ctx=await ppcAccess(tenantId,accountId,true);
+  if(await ws.uncertainPpc(tenantId,accountId))throw new AdsWriteError('Hay un cambio pendiente de verificación. Pide al superadministrador que revise esta cuenta en Ajustes de Ads → Avanzado → Registro de escrituras.');
+  const inventory=await readPpc(ctx.conn,ctx.acc.customerId,campaignId);
+  inventory.campaigns=inventory.campaigns.filter(c=>!protectedCampaign(c));
+  if(campaignId&&!inventory.campaigns.length)throw new AdsWriteError('Esta campaña está protegida.');
+  return {ctx,inventory};
+}
+export async function planPpc(tenantId:string,user:Who,accountId:string,raw:unknown):Promise<Plan>{
+  const parsed=ppcInput.safeParse(raw);
+  if(!parsed.success)throw new AdsWriteError('Revisa la operación, el recurso y el motivo del cambio.');
+  const input=parsed.data;
+  if(!input.reviewed)throw new AdsWriteError('Antes de continuar, comprueba los requisitos de la operación.');
+  const {ctx,inventory}=await loadPpc(tenantId,user,accountId,input.campaignId);
+  const {customerId}=ctx.acc;
+  const constant=input.op===30?input.appCategoryId:input.geoId;
+  const resolved=[9,10,30].includes(input.op)&&constant?await resolvePpcName(ctx.conn,customerId,input.op,constant):'';
+  if([13,14,15].includes(input.op)&&!ctx.settings.negativesEnabled)throw new AdsWriteError('Las negativas están desactivadas en Ajustes.');
+  let draft;
+  try{draft=buildPpc(customerId,input,inventory,resolved);}
+  catch(e){throw new AdsWriteError(e instanceof Error?e.message:'No se pudo preparar el cambio.');}
+  if(input.op===15){
+    // buildPpc ya ha restringido la entrada a palabras, números y espacios.
+    const term=input.term!.trim().toLowerCase().replace(/\s+/g,' ');
+    if(!/^[a-z0-9áéíóúüñç ]+$/.test(term))throw new AdsWriteError('Término inválido.');
+    const rows=await runQuery(ctx.conn,customerId,execq('exec_snapshot_criteria',
+      `SELECT search_term_view.search_term,metrics.clicks,metrics.conversions FROM search_term_view WHERE campaign.id = ${input.campaignId} AND segments.date DURING LAST_30_DAYS AND search_term_view.search_term = '${term}' LIMIT 5001`));
+    if(!rows.length||rows.length>5000||rows.some(row=>Number((row.metrics as {conversions?:number})?.conversions)!==0)||
+      !rows.some(row=>Number((row.metrics as {clicks?:string})?.clicks)>0))
+      throw new AdsWriteError('Se necesitan clics comprobados y cero conversiones del término en los últimos 30 días.');
+  }
+  if(input.op===57){
+    const landing=await safeFetcher(input.url!);
+    if(landing.error||landing.status!==200||!landing.contentType?.includes('text/html'))throw new AdsWriteError('La nueva página debe responder directamente con HTML y estado 200.');
+  }
+  return {kind:'ppc',ctx,accountId,customerId,inventory,operations:draft.operations,
+    summary:draft.summary,lines:[ctx.acc.name??customerId,...draft.lines],
+    context:{input,inventoryHash:opsHash(inventory),resolved}};
+}
+
+async function applyPpc(tenantId:string,user:Who,plan:AdsWriteConfirmationRow,fresh:Plan,ops:MutateOperation[],now:Date){
+  const {ctx,inventory}=fresh;
+  if(!inventory)throw new AdsWriteError('Falta el inventario verificado.');
+  const input=ppcInput.parse(plan.context.input);
+  const writeId=await ws.claimWrite({tenantId,accountId:ctx.acc.id,origin:'ppc',lane:'ppc',simulated:false,
+    summary:fresh.summary.slice(0,300),requests:[{service:'googleAds',operations:ops}],operations:ops.length,
+    ...fromConfirmation(plan,user),approval:('Confirmado por '+who(user)+' · '+input.reason).slice(0,300)});
+  if(!writeId)throw new AdsWriteError('Ya se está procesando un cambio o ya usaste esta confirmación.');
+  let sent=false,accepted=false;
+  try{
+    await linkPlanWrite(tenantId,plan.id,writeId);
+    const proof=await consumeWriteTicket(ctx.conn,plan.id,ctx.acc.customerId,ops,inventory);
+    const base={countUsage:usage(tenantId,now),budget:ctx.conn.dailyOpsBudget};
+    await runMutate(ctx.conn,ctx.key,ctx.acc.customerId,ops,proof,{...base,validateOnly:true});
+    const latest=await replan(tenantId,user,plan,{});
+    if(opsHash(latest.operations)!==plan.opsHash||latest.customerId!==plan.customerId||plan.expiresAt.getTime()<=Date.now())
+      throw new AdsWriteError('La propuesta ha cambiado o ha caducado. Vuelve a revisarla.');
+    sent=true;
+    const result=await runMutate(latest.ctx.conn,latest.ctx.key,plan.customerId,ops,proof,{...base,validateOnly:false});
+    accepted=true;
+    if(result.simulated)throw new Error('Respuesta simulada inesperada');
+    await ws.finishWrite(tenantId,writeId,{status:'enviando',responses:result.results});
+    const after=await readPpc(latest.ctx.conn,plan.customerId,input.campaignId);
+    if(!verifiedPpc(input,inventory,after,ops,result.results.map(r=>r.resourceName)))throw new Error('La relectura no coincide con el recibo.');
+    await ws.finishWrite(tenantId,writeId,{status:'aplicada'});
+    return {writeId,message:'Cambio verificado en Google Ads. Comprueba el resultado en la campaña '+inventory.campaigns[0].name+'.'};
+  }catch(e){
+    if(!sent||(!accepted&&e instanceof AdsApiError&&!['red','desconocido'].includes(e.code))){
+      await ws.finishWrite(tenantId,writeId,{status:'fallida',error:errMsg(e).slice(0,1000)});
+      throw new AdsWriteError('No se aplicó ningún cambio. '+(e instanceof AdsApiError||e instanceof AdsWriteError?e.message:'Revisa la propuesta.'));
+    }
+    await ws.finishWrite(tenantId,writeId,{status:'incierta',error:errMsg(e).slice(0,1000)});
+    throw new AdsWriteError('Resultado sin verificar. No repitas el cambio. Pide al superadministrador que compruebe '+fresh.summary+' en Google Ads y en Ajustes → Avanzado → Registro de escrituras.');
+  }
 }

@@ -39,16 +39,16 @@ export async function upsertWriteSettings(tenantId: string, patch: Partial<typeo
     .onConflictDoUpdate({ target: adsWriteSettings.tenantId, set: { ...patch, updatedAt: new Date() } });
 }
 
-export async function writeAccounts(tenantId: string): Promise<Map<string, { enabled: boolean; clientNotifiedOn: string | null }>> {
+export async function writeAccounts(tenantId: string): Promise<Map<string, { enabled: boolean; ppcEnabled:boolean; clientNotifiedOn: string | null }>> {
   const rows = await db.select().from(adsWriteAccounts).where(eq(adsWriteAccounts.tenantId, tenantId));
-  return new Map(rows.map((r) => [r.accountId, { enabled: r.enabled, clientNotifiedOn: r.clientNotifiedOn }]));
+  return new Map(rows.map((r) => [r.accountId, { enabled: r.enabled, ppcEnabled:r.ppcEnabled, clientNotifiedOn: r.clientNotifiedOn }]));
 }
 
 export async function setWriteAccount(tenantId: string, accountId: string, patch: { enabled: boolean; clientNotifiedOn: string | null; updatedBy: number }): Promise<void> {
   await db
     .insert(adsWriteAccounts)
     .values({ tenantId, accountId, ...patch, updatedAt: new Date() })
-    .onConflictDoUpdate({ target: adsWriteAccounts.accountId, set: { ...patch, updatedAt: new Date() } });
+    .onConflictDoUpdate({ target: adsWriteAccounts.accountId, set: { ...patch, ppcEnabled:false, updatedAt: new Date() } });
 }
 
 /** Cupo: suma N operaciones del día del Pacífico (las escrituras cuentan por operación). */
@@ -111,16 +111,19 @@ export async function fixtureLog(tenantId:string,accountId:string){
     eq(w.lane,'ensayo'),inArray(w.status,['enviando','incierta','aplicada']),eq(w.simulated,false)));
 }
 
-export type WriteLogView = AdsWriteLogRow & { requestedByName: string | null };
+export type WriteLogView = AdsWriteLogRow & { ppcLines?:string[]; requestedByName: string | null };
 export async function listWrites(tenantId: string, opts: { accountId?: string; limit?: number } = {}): Promise<WriteLogView[]> {
   const rows = await db
-    .select({ w: adsWriteLog, who: sql<string | null>`coalesce(${users.name}, ${users.email})` })
+    .select({ w: adsWriteLog, lines:adsWriteConfirmations.lines, who: sql<string | null>`coalesce(${users.name}, ${users.email})` })
     .from(adsWriteLog)
     .leftJoin(users, eq(users.id, adsWriteLog.requestedBy))
+    .leftJoin(adsWriteConfirmations,and(eq(adsWriteConfirmations.id,adsWriteLog.confirmationId),
+      eq(adsWriteConfirmations.tenantId,tenantId),eq(adsWriteConfirmations.accountId,adsWriteLog.accountId),
+      eq(adsWriteConfirmations.kind,'ppc')))
     .where(and(eq(adsWriteLog.tenantId, tenantId), opts.accountId ? eq(adsWriteLog.accountId, opts.accountId) : undefined))
-    .orderBy(desc(adsWriteLog.createdAt))
+    .orderBy(desc(sql`case when ${adsWriteLog.lane}='ppc' and ${adsWriteLog.status}='incierta' then 1 else 0 end`),desc(adsWriteLog.createdAt))
     .limit(opts.limit ?? 50);
-  return rows.map((r) => ({ ...r.w, requestedByName: r.who }));
+  return rows.map((r) => ({ ...r.w, ppcLines:r.lines??undefined, requestedByName: r.who }));
 }
 
 /** Una escritura que lleva > 10 min «enviando» (el proceso murió a mitad) pasa a «incierta»: no se reintenta sola. */
@@ -313,4 +316,28 @@ export async function expireOldPlans(tenantId: string, now = new Date()): Promis
     .where(and(eq(adsWriteConfirmations.tenantId, tenantId), eq(adsWriteConfirmations.status, 'pendiente'), lt(adsWriteConfirmations.expiresAt, now)))
     .returning({ id: adsWriteConfirmations.id });
   return rows.length;
+}
+
+export async function setPpcPermission(tenantId:string,accountId:string,enabled:boolean,updatedBy:number){
+  const a=adsWriteAccounts;
+  const rows=await db.update(a).set({ppcEnabled:enabled,updatedBy,updatedAt:new Date()})
+    .where(and(eq(a.tenantId,tenantId),eq(a.accountId,accountId),enabled?eq(a.enabled,true):undefined))
+    .returning({id:a.accountId});
+  return rows.length===1;
+}
+export async function uncertainPpc(tenantId:string,accountId:string){
+  const w=adsWriteLog;
+  const rows=await db.select({id:w.id}).from(w).where(and(eq(w.tenantId,tenantId),eq(w.accountId,accountId),eq(w.lane,'ppc'),eq(w.status,'incierta'))).limit(1);
+  return rows.length>0;
+}
+
+/** La conciliación solo registra una comprobación en Google. Nunca reenvía la petición. */
+export async function resolvePpcRecord(tenantId:string,id:string,userId:number,applied:boolean,evidence:string){
+  const w=adsWriteLog;
+  const stamp='Revisión manual por '+userId+' · '+new Date().toISOString()+' · '+(applied?'aplicada':'no aplicada')+' · '+evidence;
+  const rows=await db.update(w).set({status:applied?'aplicada':'fallida',
+    error:sql`concat_ws(E'\\n', ${w.error}, ${stamp}::text)`,finishedAt:new Date()})
+    .where(and(eq(w.tenantId,tenantId),eq(w.id,id),eq(w.status,'incierta'),eq(w.origin,'ppc'),eq(w.lane,'ppc'),eq(w.simulated,false)))
+    .returning({accountId:w.accountId});
+  return rows[0]?.accountId;
 }

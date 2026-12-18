@@ -10,7 +10,7 @@ export type AdInput = {
 type Op = Record<string, unknown>;
 
 const SUPPORTED = new Set([46, 47, 48, 49, 50, 51, 52, 53, 57]);
-const TEXT = /^[A-Za-z0-9ÁÉÍÓÚÜÑÇáéíóúüñç¿?¡.,:;%€+\-\/() ]+$/;
+const TEXT = /^[A-Za-z0-9ÁÉÍÓÚÜÑÇáéíóúüñçªº¿?¡.,:;%€+\-\/() ]+$/;
 const URL_RE = /^https:\/\/([a-z0-9-]+(?:\.[a-z0-9-]+)+)(\/[A-Za-z0-9\-._~\/]*)?(\?[A-Za-z0-9=&_\-]*)?$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const isId = (s: unknown): s is string => typeof s === 'string' && /^[1-9]\d{0,18}$/.test(s);

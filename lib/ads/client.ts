@@ -493,6 +493,8 @@ class WriteProof {
     readonly userId: number
   ) {}
 }
+const PPC = new WeakMap<WriteProof,NonNullable<Parameters<typeof checkMutateOperations>[3]>>();
+const PPC_VALIDATED = new WeakSet<WriteProof>();
 const PROOFS = new WeakSet<WriteProof>();
 const TRIALS = new WeakMap<WriteProof, unknown>();
 const TRIAL_CREATE = new WeakSet<WriteProof>();
@@ -510,11 +512,16 @@ async function blockedWrite(conn: AdsConnection, customerId: string, why: string
  * Gasta el billete (UNA vez, antes y fuera de los reintentos) y devuelve la prueba para `runMutate`. Solo vale si existe,
  * es de esta cuenta, de estas operaciones exactas, no ha caducado y no se ha usado.
  */
-export async function consumeWriteTicket(conn: AdsConnection, ticketId: string, customerId: string, operations: MutateOperation[]): Promise<AdsWriteProof> {
+export async function consumeWriteTicket(conn: AdsConnection, ticketId: string, customerId: string, operations: MutateOperation[], inventory?:import('@/lib/ads/ppc-types').PpcInventory): Promise<AdsWriteProof> {
   const hash = opsHash(operations);
   const r = await consumeConfirmation(conn.tenantId, String(ticketId ?? ''), customerId, hash);
   if (!r) return blockedWrite(conn, customerId, 'no hay una confirmación válida de una persona para exactamente estos cambios (no existe, caducó, ya se usó o es para otros cambios)');
   const p = new WriteProof(conn.tenantId, String(ticketId), customerId, hash, r.userId);
+  if(r.kind==='ppc'){
+    if(!inventory||opsHash(inventory)!==r.context.inventoryHash||typeof r.context.resolved!=='string')
+      throw new AdsApiError('bloqueada','Inventario de optimización distinto del confirmado.');
+    PPC.set(p,structuredClone({inventory,input:r.context.input,resolved:r.context.resolved}));
+  }
   PROOFS.add(p);
   if (r.kind === 'laboratorio'||r.kind==='alta_lab') TRIALS.set(p, r.context);
   if (r.kind==='alta_lab') TRIAL_CREATE.add(p);
@@ -539,11 +546,14 @@ export async function runMutate(
   operations = structuredClone(operations);
   const validateOnly = opts.validateOnly;
   // El ensayo sobre anuncios originales nunca puede pasar al envío real.
-  if (operations.some(op => op && Object.hasOwn(op, 'adGroupAdOperation')) &&
+  const ppc=PPC.get(proof);
+  if(ppc && (typeof validateOnly!=='boolean'||(!validateOnly&&!PPC_VALIDATED.has(proof))))
+    throw new AdsApiError('bloqueada','Primero valida el cambio en Google Ads.');
+  if (!ppc && Array.isArray(operations) && operations.some(op => op && Object.hasOwn(op, 'adGroupAdOperation')) &&
       (validateOnly !== true || !TRIALS.has(proof) || TRIAL_CREATE.has(proof) || FIXTURES.has(proof)))
     throw new AdsApiError('bloqueada', 'Los anuncios solo admiten la validación del ensayo confirmado.');
   const fixture = FIXTURES.get(proof);
-  const refused = checkMutateOperations(customerId, operations, fixture);
+  const refused = checkMutateOperations(customerId, operations, fixture, ppc);
   if (refused) throw new AdsApiError('consulta', `Escritura no permitida por la herramienta: ${refused}.`);
   if (!(proof instanceof WriteProof) || !PROOFS.has(proof)) return blockedWrite(conn, customerId, 'sin la prueba de confirmación de una persona');
   if (proof.tenantId !== conn.tenantId || proof.customerId !== customerId) return blockedWrite(conn, customerId, 'la confirmación es de otra cuenta');
@@ -552,7 +562,7 @@ export async function runMutate(
   const lab = TRIALS.has(proof);
   if (!lab && process.env.ADS_TRIAL_TENANT && process.env.ADS_TRIAL_TENANT===conn.tenantId)
     return blockedWrite(conn,customerId,'el laboratorio no admite escrituras sobre campañas originales');
-  const checks=exactTrialChecks(customerId,operations);
+  const checks=!ppc&&exactTrialChecks(customerId,operations);
   if (lab !== (checks||Boolean(fixture)||Boolean(operations[0].campaignBudgetOperation)) ||
       (checks&&(validateOnly!==true||TRIAL_CREATE.has(proof))))
     return blockedWrite(conn, customerId, 'tipo de confirmación incorrecto');
@@ -577,13 +587,14 @@ export async function runMutate(
     try {
       const results=conn.mode==='sim' ? (lab ? [] : simMutate(customerId,operations,validateOnly))
         : await callMutate(conn,writeKey,customerId,operations,validateOnly,proof,opts.signal);
+      if(ppc&&validateOnly) PPC_VALIDATED.add(proof);
       if(lab&&validateOnly) TRIAL_VALIDATED.add(proof);
       return {results,simulated:conn.mode==='sim'};
     } catch (e) {
       const err = e instanceof AdsApiError ? e : new AdsApiError('red', 'Fallo de red al hablar con Google Ads.');
       await recordUsageError(conn.tenantId, day, err.message).catch(() => undefined);
       const safeRetry = err.code === 'ritmo' || (validateOnly && err.code === 'red');
-      if (lab || !safeRetry || attempt >= 3 || opts.signal?.aborted) throw err;
+      if (lab || ppc || !safeRetry || attempt >= 3 || opts.signal?.aborted) throw err;
       await sleep(err.retryAfterMs ?? Math.min(30_000, 2000 * 2 ** (attempt - 1)));
     }
   }
@@ -611,6 +622,9 @@ async function callMutate(conn: AdsConnection, writeKey: ServiceAccountKey | nul
     if (res.status === 401 && writeKey) forgetAdsToken(writeKey);
     throw translateApiError(res.status, body);
   }
+  if(PPC.has(proof)&&(!body||typeof body!=='object'||Array.isArray(body)||'partialFailureError' in body||
+    (!validateOnly&&(!Array.isArray(body.mutateOperationResponses)||body.mutateOperationResponses.length!==mutateOperations.length))))
+    throw new AdsApiError('red','Respuesta de optimización incompleta.');
   if(TRIALS.has(proof)){
     if(FIXTURES.has(proof)&&!validateOnly){
       const {copy}=TRIALS.get(proof) as {copy:{campaign:string;group:string;fixture:{names:string[]}}};

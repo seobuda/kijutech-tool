@@ -16,7 +16,7 @@ import { discardAdsPauseProposalAction, prepareAdsPauseAction, prepareAdsResumeA
 import type { WritesAdminView } from '@/lib/ads/writes';
 import { when } from '@/lib/ads/format';
 import { PlanBox, PlanFlash, useWritePlan } from '../write-plan';
-import { prepareAdsTrialAction } from '@/lib/ads/write-actions';
+import { prepareAdsTrialAction, resolvePpcAction, setPpcEnabledAction } from '@/lib/ads/write-actions';
 
 type Msg = { ok: boolean; text: string } | null;
 const fmtWhen = (iso: string) => when(iso);
@@ -32,12 +32,57 @@ function Flash({ msg }: { msg: Msg }) {
   );
 }
 
+function ResolvePpc({writeId,account}:{writeId:string;account:string}) {
+  const router=useRouter();
+  const [pending,start]=useTransition();
+  const [msg,setMsg]=useState<Msg>(null);
+  if(msg?.ok)return <Flash msg={msg}/>;
+  return <details className="mt-2 text-sm">
+    <summary className="cursor-pointer font-medium text-brand">Verificar resultado · {account}</summary>
+    <form className="mt-2 space-y-2" onSubmit={e=>{
+      e.preventDefault();
+      if(pending)return;
+      const fields=new FormData(e.currentTarget);
+      const outcome=fields.get('outcome');
+      const evidence=String(fields.get('evidence')??'').trim();
+      if((outcome!=='yes'&&outcome!=='no')||!fields.has('checked')||evidence.length<12||evidence.length>400){
+        setMsg({ok:false,text:'Indica el resultado y añade entre 12 y 400 caracteres de evidencia.'});
+        return;
+      }
+      start(async()=>{
+        try{
+          const r=await resolvePpcAction(writeId,outcome==='yes',evidence);
+          setMsg(r.ok?{ok:true,text:'Resultado registrado sin repetir el cambio.'}:{ok:false,text:r.error});
+          if(r.ok)router.refresh();
+        }catch{setMsg({ok:false,text:'No pudimos comprobar el registro. Recarga antes de continuar.'})}
+      });
+    }}>
+      <fieldset className="space-y-2" disabled={pending}>
+        <legend className="font-medium">¿Qué muestra el historial de Google Ads?</legend>
+        <p>Si hay dudas o el cambio es parcial, déjalo pendiente.</p>
+        <label className="block"><input type="radio" name="outcome" value="yes" required/> Se aplicó el cambio completo</label>
+        <label className="block"><input type="radio" name="outcome" value="no" required/> No se aplicó ningún cambio</label>
+        <label className="block">Evidencia (12 a 400 caracteres)
+          <Input name="evidence" required minLength={12} maxLength={400} placeholder="Fecha, recurso y resultado observado"/>
+        </label>
+        <label className="block"><input type="checkbox" name="checked" required/> He comprobado la cuenta y el cambio en Google Ads.</label>
+        <Button type="submit" variant="outline" size="sm">Registrar resultado</Button>
+        <p>Solo actualiza el registro de Brain. No repite la operación.</p>
+      </fieldset>
+      <Flash msg={msg}/>
+    </form>
+  </details>;
+}
+
 export function EscriturasView({ view, simulated, canManage }: { view: WritesAdminView; simulated: boolean; canManage: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<Msg>(null);
   const flow = useWritePlan();
+  const uncertain=view.writes.filter(w=>w.status==='incierta').length;
+  const latest=view.writes.reduce((date,w)=>w.createdAt>date?w.createdAt:date,'');
   const s = view.settings;
+  const [enableFor, setEnableFor] = useState<string|null>(null);
   const [key, setKey] = useState('');
   const [limits, setLimits] = useState({ maxNegativesPerClick: String(s.maxNegativesPerClick), maxPausesPerDay: String(s.maxPausesPerDay), controlUrl: s.controlUrl });
   const [writers, setWriters] = useState<number[]>(s.writerUserIds);
@@ -76,7 +121,7 @@ export function EscriturasView({ view, simulated, canManage }: { view: WritesAdm
   return (
     <Section
       title="Escrituras en Google Ads"
-      description="Gestiona las negativas y las pausas o reanudaciones por caída de la página de destino. Todo apagado por defecto."
+      description="Elige quién puede confirmar cambios, en qué cuentas y con qué límites."
     >
       <div className="space-y-5 text-sm">
         <p className="flex items-start gap-1.5 rounded-lg border bg-muted/40 px-3 py-2">
@@ -246,7 +291,7 @@ export function EscriturasView({ view, simulated, canManage }: { view: WritesAdm
 
         <div className="space-y-2">
           <p className="font-medium">5. Cuentas en las que se puede escribir</p>
-          <p className="text-xs text-muted-foreground">Antes de encender una cuenta, avisa al cliente de que existen las negativas y la pausa por página caída (siempre confirmadas por una persona), y apunta la fecha.</p>
+          <p className="text-xs text-muted-foreground">Antes de encender una cuenta, avisa al cliente de los cambios permitidos y apunta la fecha. Cada cambio requiere confirmación.</p>
           {view.accounts.length ? (
             <ul className="divide-y rounded-lg border">
               {view.accounts.map((a) => (
@@ -259,7 +304,21 @@ export function EscriturasView({ view, simulated, canManage }: { view: WritesAdm
                     <Button size="sm" variant="outline" disabled={pending || lock} onClick={() => act(() => setAdsAccountWritesAction(a.id, !a.enabled, dates[a.id] || null), a.enabled ? 'Cuenta apagada.' : 'Cuenta encendida.')}>
                       {a.enabled ? 'Apagar' : 'Encender'}
                     </Button>
+                    {a.enabled && (lock ? <span>Optimización {a.ppcEnabled?'permitida':'desactivada'}</span> :
+                      <Button type="button" size="sm" variant="outline" disabled={pending||enableFor===a.id}
+                        aria-label={`${a.ppcEnabled?'Desactivar':'Permitir'} optimización en ${a.name}`}
+                        onClick={()=>a.ppcEnabled?act(()=>setPpcEnabledAction(a.id,false),'Optimización desactivada.'):setEnableFor(a.id)}>
+                        {a.ppcEnabled?'Desactivar optimización':'Permitir optimización…'}
+                      </Button>)}
                   </span>
+                  {!lock && a.enabled && !a.ppcEnabled && enableFor===a.id && (
+                    <div className="flex w-full flex-wrap items-center gap-3 bg-warning-soft p-3">
+                      <p className="basis-full">En {a.name}, las personas autorizadas podrán cambiar pujas, segmentación, palabras y anuncios tras confirmar cada operación.</p>
+                      <Button size="sm" type="button" disabled={pending}
+                        onClick={()=>act(()=>setPpcEnabledAction(a.id,true),'Optimización permitida.',()=>setEnableFor(null))}>Permitir optimización</Button>
+                      <Button size="sm" type="button" variant="outline" disabled={pending} onClick={()=>setEnableFor(null)}>Cancelar</Button>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
@@ -288,7 +347,7 @@ export function EscriturasView({ view, simulated, canManage }: { view: WritesAdm
 
         <details className="space-y-2">
           <summary className="flex cursor-pointer items-center gap-1.5 font-medium">
-            <PenLine className="size-4" aria-hidden /> Registro de escrituras <span className="font-normal text-muted-foreground">· {view.writes.length ? `${view.writes.length} · la última ${fmtWhen(view.writes[0].createdAt)}` : 'ninguna'}</span>
+            <PenLine className="size-4" aria-hidden /> Registro de escrituras {uncertain>0&&<Badge tone="warning">{uncertain} por verificar</Badge>} <span className="font-normal text-muted-foreground">· {view.writes.length ? `${view.writes.length} · la última ${fmtWhen(latest)}` : 'ninguna'}</span>
           </summary>
           {view.writes.length ? (
             <ul className="mt-2 max-h-80 divide-y overflow-auto rounded-lg border text-xs">
@@ -298,6 +357,15 @@ export function EscriturasView({ view, simulated, canManage }: { view: WritesAdm
                   {w.simulated ? ' (simulada)' : ''}
                   {w.undoneAt ? ` · deshecha ${fmtWhen(w.undoneAt)}` : ''}
                   <span className="block text-muted-foreground">{w.approval}{w.error ? ` · ${w.error}` : ''}</span>
+                  {w.origin==='ppc' && !!w.ppcLines?.length && <details className="mt-2 text-sm">
+                    <summary className="cursor-pointer font-medium">Cambio y comprobación posterior</summary>
+                    <ul className="list-disc space-y-1 px-5 py-2 [overflow-wrap:anywhere]">
+                      {w.ppcLines.map((line,n)=><li key={n}>{line}</li>)}
+                    </ul>
+                  </details>}
+                  {canManage && w.origin==='ppc' && w.status==='incierta' && !w.simulated && (
+                    <ResolvePpc writeId={w.id} account={view.accounts.find(a=>a.id===w.accountId)?.name??'Cuenta del registro'}/>
+                  )}
                 </li>
               ))}
             </ul>
