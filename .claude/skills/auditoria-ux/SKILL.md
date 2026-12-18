@@ -39,6 +39,13 @@ Lo que te cuenten del porqué del diseño no rebaja un hallazgo.
 7. **Reutilización y coherencia**: piezas comunes, `lib/ads/format.ts`, `lib/ads/glossary.ts`, solo tokens.
 8. **Accesibilidad desde el código**: `scope`, `aria-current`, `aria-sort`, etiquetas en controles, nada solo en `title`.
 
+### Densidad y confianza del piloto
+
+- En la primera pantalla identifica la cuenta, el intervalo efectivo, la cobertura de datos, la decisión y el siguiente paso. Si dos niveles discrepan sobre un cambio pendiente o ejecutado, clasifícalo como defecto alto.
+- Una elección entre muchos valores se presenta como un control con la selección activa. Ejemplos habituales son las fechas, el mes y el nivel de desglose. Abre las alternativas a petición. Conserva visibles la comparación activa, los filtros que afectan al resultado, los errores y los riesgos. Dos opciones frecuentes pueden permanecer visibles si facilitan comparar. Distingue filtros de navegación.
+- Comprueba que cambiar solo un filtro conserva la cuenta, vista y demás filtros compatibles. Prueba volver atrás, teclado, foco, rango personalizado y fechas límite. Comprueba carga, fallo y datos incompletos sin confundir la última descarga con la última fecha cubierta ni con una acción confirmada.
+- Mide a 390, 1024 y 1440 px cuántos controles y tarjetas aparecen antes de la primera decisión y cuánto hay que desplazarse para resolverla. Señala repeticiones y detalles secundarios que desplazan la acción. Documenta qué sigue visible al plegarlos, con evidencia de la vista inicial y expandida.
+
 ## 3. Clase y gravedad
 
 Clase: **D** demostrado (con `archivo:línea` o con la medición) · **H** hipótesis · **E** preferencia estética ·

@@ -156,7 +156,7 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     when: 'Al terminar cada descarga de métricas, latido o páginas (encolada, una abierta por cuenta); «Evaluar ahora» en Ajustes. La MCC entera (hallazgo 15 de agencia) y, desde el lote 3.5 (B4), la regla 15 de cada cuenta seguida (evaluateSourceHealth: sin red ni cola, solo el estado de las descargas), cada hora desde el planificador «google ads»: si los procesos de una cuenta se paran, «nuestra fuente sin datos» sale igual.',
     ai: 'Nada.',
     code: 'Una causa = un hallazgo vivo (índice único); cada aparición nueva es un episodio. Precedencia 15 > 1 > 4 > 3 > 2 > 5 > 12 > 8/6/11/7/14: lo inferior sobre la misma cuenta o campaña queda como evidencia del superior. Solo se resuelve si la regla se evaluó con fuentes sanas y ya no lo ve; con «sin comprobar» queda «sin comprobar desde…». Un descarte vigente no reabre la causa; un silencio vencido vuelve como «vencido». Las cuentas simuladas se evalúan (para Hoy) pero nunca avisan.',
-    tables: ['ads_findings', 'ads_rule_runs', 'ads_goals']
+    tables: ['ads_findings', 'ads_rule_runs', 'ads_goals', 'ads_review_requests']
   },
   {
     id: 'ads-avisos',

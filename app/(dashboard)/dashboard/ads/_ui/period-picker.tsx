@@ -8,8 +8,8 @@
 // se marca y la barra lleva `aria-busy`. Siempre a la vista, en texto, las fechas exactas y con qué se compara.
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useState, useTransition, type FormEvent, type MouseEvent } from 'react';
-import { CalendarDays } from 'lucide-react';
+import { useEffect, useRef, useState, useTransition, type FormEvent, type MouseEvent } from 'react';
+import { CalendarDays, ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { dayRange } from '@/lib/ads/format';
@@ -37,6 +37,12 @@ export function PeriodPicker({
   note?: React.ReactNode;
   className?: string;
 }) {
+  const picker = useRef<HTMLDetailsElement>(null);
+  const close = () => {
+    if (!picker.current?.open) return;
+    picker.current.open = false;
+    picker.current.querySelector('summary')?.focus();
+  };
   const path = usePathname() ?? '';
   const search = useSearchParams();
   const router = useRouter();
@@ -60,6 +66,7 @@ export function PeriodPicker({
   };
   const keep = period.compare ? {} : { comparar: '0' };
   const go = (href: string, key: string) => {
+    close();
     setClicked(key);
     start(() => router.push(href, { scroll: false }));
   };
@@ -74,64 +81,64 @@ export function PeriodPicker({
     go(hrefFor({ desde: from <= to ? from : to, hasta: from <= to ? to : from, ...keep }), 'custom');
   };
   const shown = pending && clicked ? clicked : period.key;
-  const pill = (active: boolean) => cn('rounded-md border px-2.5 py-1 whitespace-nowrap', active ? 'border-brand bg-brand/10 font-medium' : 'bg-card hover:bg-muted');
+  const pill = (active: boolean) => cn('rounded-md border px-2.5 py-2 whitespace-nowrap', active ? 'border-brand bg-brand/10 font-medium' : 'bg-card hover:bg-muted');
   const current = period.key === 'custom' ? { desde: period.from, hasta: period.to } : { p: period.key };
+
+  const comparisonHref = hrefFor({ ...current, ...(period.compare ? { comparar: '0' } : {}) });
 
   return (
     <div className={cn('space-y-2 text-sm', className)} aria-busy={pending || undefined}>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <nav aria-label="Periodo" className="flex flex-wrap items-center gap-1">
-          <CalendarDays className="mr-1 size-4 text-muted-foreground" aria-hidden />
-          {PERIOD_OPTIONS.map((o) => {
-            const href = hrefFor({ p: o.key, ...keep });
-            return (
-              <Link key={o.key} href={href} scroll={false} title={o.label} aria-current={shown === o.key ? 'true' : undefined} onClick={(e) => onLink(e, href, o.key)} className={cn(pill(shown === o.key), 'tabular-nums')}>
-                {o.short}
-              </Link>
-            );
-          })}
-          <button type="button" aria-expanded={open} aria-controls="periodo-a-mano" aria-current={shown === 'custom' ? 'true' : undefined} onClick={() => setOpen((v) => !v)} className={pill(shown === 'custom')}>
-            Personalizado
-          </button>
-        </nav>
-        <p className={cn('text-sm', pending && 'opacity-60')}>
-          <strong className="font-semibold">{dayRange(period.from, period.to)}</strong>{' '}
-          <span className="text-muted-foreground">
-            · {period.days} día{period.days === 1 ? '' : 's'}
-            {compare && (period.compare ? ` · frente a ${dayRange(period.prevFrom, period.prevTo)}` : ' · sin comparar')}
-            {note ? <> · {note}</> : null}
-          </span>
-          {compare && (
-            <>
-              {' '}
-              <Link
-                href={hrefFor({ ...current, ...(period.compare ? { comparar: '0' } : {}) })}
-                scroll={false}
-                onClick={(e) => onLink(e, hrefFor({ ...current, ...(period.compare ? { comparar: '0' } : {}) }), period.key)}
-                className="text-xs text-brand underline-offset-2 hover:underline"
-              >
-                {period.compare ? 'No comparar' : 'Comparar con el periodo anterior'}
-              </Link>
-            </>
+      <div className="flex flex-wrap items-center gap-2">
+        <details ref={picker} className="max-w-full" onKeyDown={e=>{if(e.key==='Escape') close()}}>
+          <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-lg border bg-card px-3 hover:bg-muted focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+            <CalendarDays className="size-4 shrink-0" aria-hidden />
+            <span className="sr-only">Cambiar periodo, </span>
+            <span className="font-medium tabular-nums">{dayRange(period.from, period.to)}</span>
+            <ChevronDown className="size-4 shrink-0" aria-hidden />
+          </summary>
+          <div className="mt-2 space-y-2 rounded-xl border bg-card p-2">
+            <nav aria-label="Periodo" className="flex flex-wrap items-center gap-1">
+              {PERIOD_OPTIONS.map((o) => {
+                const href = hrefFor({ p: o.key, ...keep });
+                return (
+                  <Link key={o.key} href={href} scroll={false} title={o.label} aria-current={shown === o.key ? 'true' : undefined} onClick={(e) => onLink(e, href, o.key)} className={cn(pill(shown === o.key), 'tabular-nums')}>
+                    {o.short}
+                  </Link>
+                );
+              })}
+              <button type="button" aria-expanded={open} aria-controls="periodo-a-mano" aria-current={shown === 'custom' ? 'true' : undefined} onClick={() => setOpen((v) => !v)} className={pill(shown === 'custom')}>
+                Personalizado
+              </button>
+            </nav>
+          {open && (
+            <form id="periodo-a-mano" onSubmit={onSubmit} className="flex flex-wrap items-end gap-3 rounded-xl border bg-card p-3">
+              <label className="grid gap-1">
+                <span className="text-xs text-muted-foreground">Desde</span>
+                <input type="date" required value={from} max={today} onChange={(e) => setFrom(e.target.value)} className="h-9 rounded-md border bg-background px-2" />
+              </label>
+              <label className="grid gap-1">
+                <span className="text-xs text-muted-foreground">Hasta</span>
+                <input type="date" required value={to} max={today} onChange={(e) => setTo(e.target.value)} className="h-9 rounded-md border bg-background px-2" />
+              </label>
+              <Button type="submit" size="sm" disabled={pending}>
+                {pending && clicked === 'custom' ? 'Cargando…' : 'Aplicar'}
+              </Button>
+              <p className="w-full text-xs text-muted-foreground">Los «últimos N días» y «este mes» acaban ayer, como en Google Ads. Con fechas a mano se puede incluir hoy (sale marcado «en curso»). Como mucho, 400 días.</p>
+            </form>
           )}
-        </p>
+          {compare && <Link className="inline-block p-2 text-sm text-brand underline"
+            href={comparisonHref} scroll={false}
+            onClick={e=>onLink(e, comparisonHref, period.key)}>
+            {period.compare ? 'No comparar' : 'Comparar con el periodo anterior'}
+          </Link>}
+          </div>
+        </details>
+        <span className="text-xs text-muted-foreground" role="status">
+          {pending ? 'Cargando…' : <>{period.days} día{period.days === 1 ? '' : 's'}
+            {compare && (period.compare ? ` · frente a ${dayRange(period.prevFrom, period.prevTo)}` : ' · sin comparar')}</>}
+        </span>
+        {note}
       </div>
-      {open && (
-        <form id="periodo-a-mano" onSubmit={onSubmit} className="flex flex-wrap items-end gap-3 rounded-xl border bg-card p-3">
-          <label className="grid gap-1">
-            <span className="text-xs text-muted-foreground">Desde</span>
-            <input type="date" required value={from} max={today} onChange={(e) => setFrom(e.target.value)} className="h-9 rounded-md border bg-background px-2" />
-          </label>
-          <label className="grid gap-1">
-            <span className="text-xs text-muted-foreground">Hasta</span>
-            <input type="date" required value={to} max={today} onChange={(e) => setTo(e.target.value)} className="h-9 rounded-md border bg-background px-2" />
-          </label>
-          <Button type="submit" size="sm" disabled={pending}>
-            {pending && clicked === 'custom' ? 'Cargando…' : 'Aplicar'}
-          </Button>
-          <p className="w-full text-xs text-muted-foreground">Los «últimos N días» y «este mes» acaban ayer, como en Google Ads. Con fechas a mano se puede incluir hoy (sale marcado «en curso»). Como mucho, 400 días.</p>
-        </form>
-      )}
       {period.notice && <p className="text-sm text-warning-strong">{period.notice}</p>}
     </div>
   );

@@ -48,7 +48,7 @@ export function riskOf(i: PlanItemView): { label: string; tone: Tone } {
 }
 
 /** Riesgo alto: se consulta antes de aplicarlo (en las reglas, «R3: con Enric»). */
-export const needsConsult = (i: PlanItemView) => i.risk === 'R3' && canRespond(i) && !i.response && !i.appliedAt;
+export const needsConsult = (i: PlanItemView) => i.risk === 'R3' && canRespond(i) && !i.response;
 
 export function statusOf(s: string): { label: string; tone: Tone } {
   if (s === 'mal') return { label: 'a mirar', tone: 'danger' };
@@ -67,7 +67,7 @@ export function statusOf(s: string): { label: string; tone: Tone } {
 export function nextStep(i: PlanItemView): { label: string; tone: Tone; decide: boolean } {
   const done = (label: string, tone: Tone) => ({ label, tone, decide: false });
   const todo = (label: string, tone: Tone) => ({ label, tone, decide: true });
-  if (i.appliedAt) return done('Aplicado: se mide solo', 'success');
+  if (!i.response && (i.changedSincePlan || i.appliedAt)) return todo('Revisar historial', 'warning');
   if (i.response === 'mas_tarde') return done('Aplazado', 'neutral');
   if (i.response === 'hecho' || i.response === 'aprobado') return done(i.response === 'hecho' ? 'Registrado como hecho' : 'Borrador aprobado', 'success');
   if (i.response) return done('Descartado con motivo', 'neutral');
@@ -84,7 +84,7 @@ export function nextStep(i: PlanItemView): { label: string; tone: Tone; decide: 
 }
 
 /** ¿Sigue pendiente de una decisión? (sin responder, sin aplicar y con algo que decidir). */
-export const isPending = (i: PlanItemView) => !i.response && !i.appliedAt && canRespond(i);
+export const isPending = (i: PlanItemView) => !i.response && canRespond(i);
 
 /**
  * Orden de la lista: lo pendiente primero; dentro, lo que está mal y con más dinero expuesto; el resto, en el orden de la

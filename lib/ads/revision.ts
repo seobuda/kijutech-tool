@@ -613,14 +613,15 @@ export async function refreshNow(tenantId: string, accountId: string, now: Date 
  * Si el informe estaba en aprobación y quien aprueba lo rechazó (o falló el envío), vuelve a borrador para corregirlo y
  * reenviarlo. Lo aprobado o enviado sigue en «en_aprobacion» (ya no se toca desde aquí).
  */
-export async function syncReportStatus<T extends { id: string; tenantId: string; status: string; messageId: string | null; data: unknown }>(tenantId: string, r: T): Promise<T & { messageStatus: string | null }> {
+export async function syncReportStatus<T extends { id: string; tenantId: string; status: string; messageId: string | null; data: unknown; clientId:string|null; accountId:string; month:string }>(tenantId: string, r: T): Promise<T & { messageStatus: string | null }> {
   if (r.status !== 'en_aprobacion' || !r.messageId) return { ...r, messageStatus: null };
-  const ms = await rs.messageStatus(tenantId, r.messageId);
+  const message = await rs.reportMessage(tenantId,r.messageId,r.clientId,r.accountId,r.month);
+  const ms = message?.status ?? null;
   if (ms === 'rechazado' || ms === 'fallido' || ms === null) {
     await rs.updateReport(tenantId, r.id, { status: 'borrador', data: { ...((r.data ?? {}) as Record<string, unknown>), lastMessageStatus: ms ?? 'borrado' } });
     return { ...r, status: 'borrador', messageStatus: ms ?? 'borrado' };
   }
-  return { ...r, messageStatus: ms };
+  return { ...r, ...(ms==='enviado'||ms==='aprobado'?message?.content:{}), messageStatus: ms };
 }
 
 /** Guardar el borrador del informe editado por una persona. */
@@ -632,7 +633,7 @@ export async function saveReportDraft(tenantId: string, user: Who, accountId: st
   if (s.length < 3 || b.length < 20) throw new AdsRevisionError('Falta el asunto o el texto del informe.');
   const r0 = await rs.getReport(tenantId, accountId, month);
   const r = r0 ? await syncReportStatus(tenantId, r0) : null;
-  if (r && r.status === 'en_aprobacion') throw new AdsRevisionError(r.messageStatus === 'pendiente_aprobacion' ? 'Ese informe ya está pendiente de aprobación: corrígelo o recházalo desde «Para ti».' : 'Ese informe ya se aprobó.');
+  if (r && r.status === 'en_aprobacion') throw new AdsRevisionError(r.messageStatus === 'pendiente_aprobacion' ? 'Ese informe ya está pendiente de aprobación: administración puede revisarlo aquí o en «Para ti».' : 'Ese informe ya se aprobó.');
   if (r) await rs.updateReport(tenantId, r.id, { subject: s, body: b, edited: true, editedBy: user.id, editedAt: now, status: 'borrador' });
   else await rs.upsertReportDraft({ tenantId, accountId, clientId: acc.clientId, month, subject: s, body: b, edited: true, editedBy: user.id, editedAt: now });
 }
@@ -652,7 +653,7 @@ export async function sendReportToApproval(tenantId: string, user: Who, accountI
   const res = await createClientMessage({ tenantId, clientId: acc.clientId, kind: 'informes', subject: r.subject, body: r.body, author: { kind: 'persona', name: user.name || user.email, userId: user.id }, dedupeKey: `ads-informe:${accountId}:${month}:${attempt}`, forceApproval: true });
   if (!res.ok && res.reason !== 'duplicado') throw new AdsRevisionError(res.detail);
   await rs.updateReport(tenantId, r.id, { status: 'en_aprobacion', messageId: res.ok ? res.id : r.messageId, sentToApprovalAt: now, sentBy: user.id, data: { ...(r.data as Record<string, unknown>), attempts: attempt } });
-  return { message: res.ok ? `Informe pendiente de aprobación para ${res.recipients.length} destinatario(s). Lo aprueba (o corrige) el responsable en «Para ti»; hasta entonces no sale nada.` : 'Ya estaba creado en las comunicaciones del cliente.' };
+  return { message: res.ok ? `Informe pendiente de aprobación para ${res.recipients.length} destinatario(s). Administración puede revisarlo aquí o en «Para ti».` : 'Ya estaba creado en las comunicaciones del cliente.' };
 }
 
 /** Aviso proactivo al cliente (INF-04) desde un hallazgo de algo suyo roto: borrador con aprobación forzada. */

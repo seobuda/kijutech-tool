@@ -39,7 +39,7 @@ import { EXPERT_KEEP_DAYS, purgeExpertQuestions } from '@/lib/ads/expert';
 import { registerAdsAgentTools } from '@/lib/ads/plan-tool';
 import { runDiagnosis } from '@/lib/ads/diagnostics';
 import { patchSettingsState } from '@/lib/ads/findings-store';
-import { getSettingsRow, POLICY_KEEP_DAYS, purgePolicyDays } from '@/lib/ads/store';
+import { getAccount, getSettingsRow, POLICY_KEEP_DAYS, purgePolicyDays } from '@/lib/ads/store';
 import { DELIVERY_KEEP_DAYS, purgeDeliveries } from '@/lib/ads/avisos-store';
 import { adsPurgeOn } from '@/lib/ads/dia-cero';
 import { addDays, zonedParts } from '@/lib/ads/rules';
@@ -77,7 +77,26 @@ export function registerAdsCapabilities(): void {
       await enqueueJob({ tenantId, kind: ADS_JOB.evaluar, payload: { accountId }, scopeType: 'cuenta', scopeId: accountId, priority: 5, dedupeKey: `${ADS_JOB.evaluar}:${accountId}` }).catch(() => undefined);
     }
   };
-  registerJobKind({ kind: ADS_JOB.sincronizar, timeoutS: 300, maxConcurrent: 2, maxAttempts: 3, run: async (ctx, p) => summary(await thenEvaluate(ctx.tenantId, accountOf(p), () => syncMetrics(ctx.tenantId, accountOf(p), { signal: ctx.signal, heartbeat: ctx.heartbeat, quota: manualQuota(p) }))) });
+  registerJobKind({ kind: ADS_JOB.sincronizar, timeoutS: 300, maxConcurrent: 2, maxAttempts: 3, run: async (ctx, p) => {
+    const id=accountOf(p), tenantId=ctx.tenantId;
+    const opts={signal:ctx.signal,heartbeat:ctx.heartbeat,quota:manualQuota(p)};
+    if(p.checkAccount===true){
+      const [settings,account]=await Promise.all([getSettingsRow(tenantId),getAccount(tenantId,id)]);
+      if(p.manual!==true || !settings?.syncEnabled || !account?.tracked || account.simulated!==p.simulated ||
+        account.simulated!==(settings.authMode==='sim'))return {skipped:'Cuenta o conexión modificada.'};
+      const changes=await syncChanges(tenantId,id,{...opts,noFollowUp:true});
+      if('skipped' in changes)return summary(changes);
+      await closeByHistory(tenantId,id).catch(()=>0);
+      const structure=await syncStructure(tenantId,id,opts);
+      if('skipped' in structure)return summary(structure);
+      const metrics=await syncMetrics(tenantId,id,opts);
+      if('skipped' in metrics)return summary(metrics);
+      const checked=await evaluateAccount(tenantId,id,{mode:'todas'});
+      if('skipped' in checked)return summary(checked);
+      return {checkedAccount:true, rules:checked.evaluated.length};
+    }
+    return summary(await thenEvaluate(tenantId,id,()=>syncMetrics(tenantId,id,opts)));
+  }});
   // Paso 4: tras el historial de cambios, las negativas del lote que ya aparecen en él quedan «aplicadas» (sin red).
   registerJobKind({
     kind: ADS_JOB.cambios,

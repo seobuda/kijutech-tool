@@ -41,8 +41,8 @@ import { safeFetcher } from '@/lib/core/crawler';
 import { extractMain, extractPage } from '@/lib/core/crawl-extract';
 import { reportError } from '@/lib/core/errors';
 import type { AdsAccount } from '@/lib/db/schema';
-import { changeLabel } from '@/lib/ads/glossary';
-import { day as dayEs } from '@/lib/ads/format';
+
+
 
 const DEFAULT_TZ = 'Europe/Madrid';
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -447,32 +447,13 @@ export async function computeSectorReference(tenantId: string, simulated: boolea
 
 // --- 4. Aprendizaje: propuestas aplicadas y su evaluación (APR-02) -------------------------------------------------
 
-const RESOURCE_FOR_ACTION: Record<string, RegExp> = {
-  bajar_presupuesto_capacidad: /BUDGET/,
-  redistribuir_presupuesto: /BUDGET/,
-  estrategia_menos_exigente: /CAMPAIGN$|BIDDING_STRATEGY/,
-  pasar_a_conversiones: /CAMPAIGN$|BIDDING_STRATEGY/,
-  objetivo_realista: /CAMPAIGN$|BIDDING_STRATEGY/,
-  ajuste_dispositivo: /CRITERION/,
-  programacion_horaria: /CRITERION|ASSET/,
-  // ADS-17-HORAS: solo para propuestas antiguas ya guardadas. Hoy las franjas son «Revisar» (revisar_franja_horaria):
-  // sin predicción, no generan resultado por medir ni orden de ajuste.
-  ajuste_franja_horaria: /CRITERION/,
-  subir_tope_cpc: /BIDDING_STRATEGY/,
-  marca_cuota_tope: /CAMPAIGN$|BIDDING_STRATEGY/,
-  redes_prioridad_baja: /CAMPAIGN$/,
-  pausar_palabra: /AD_GROUP_CRITERION/,
-  exactas_desde_pmax: /AD_GROUP_CRITERION/,
-  cartera_comun: /CAMPAIGN$|BIDDING_STRATEGY/
-};
-
 /** Alta de un resultado por medir: la predicción aprobada, el día que se aplicó y cuándo se evalúa. */
 async function registerOutcome(tenantId: string, v: { accountId: string; sourceKind: 'plan' | 'auditoria' | 'terminos' | 'experimento'; sourceId: string; capability: string; actionKey: string; risk: string; title: string; campaignNativeIds: string[]; prediction: Record<string, unknown>; appliedOn: string; windowDays: number }): Promise<boolean> {
   return ps.insertOutcome({ tenantId, ...v, title: v.title.slice(0, 300), actionKey: v.actionKey.slice(0, 60), capability: v.capability.slice(0, 16), evalOn: addDays(v.appliedOn, v.windowDays + 3), status: 'esperando' });
 }
 
 /**
- * Propuestas R2/R3 aplicadas: las de planificación (respondidas «hecho» o vistas en el historial de cambios de la agencia
+ * Propuestas R2/R3 aplicadas: las de planificación (confirmadas por el piloto como «hecho»
  * sobre las campañas afectadas), los controles de la auditoría respondidos «hecho» con su predicción y las negativas R2
  * del lote aplicadas. Cada una queda como resultado por medir (una sola vez).
  */
@@ -482,22 +463,12 @@ export async function collectApplied(tenantId: string, acc: AdsAccount, now: Dat
   let n = 0;
   const review = await ps.currentReview(tenantId, acc.id);
   if (review) {
-    const changes = (await ps.changesSince(acc.id, new Date(review.createdAt.getTime() - 86_400_000))).filter((c) => c.actorClass === 'agencia');
+
     for (const it of await ps.listItems(tenantId, review.id)) {
       if (it.kind !== 'propuesta' || (it.risk !== 'R2' && it.risk !== 'R3') || !it.prediction) continue;
-      let appliedAt = it.appliedAt;
-      let ev = it.appliedEvent;
+      const appliedAt = it.response === 'hecho' ? it.respondedAt : null;
+
       const camps = ((it.evidence as { campaignNativeIds?: string[] }).campaignNativeIds ?? []).map(String);
-      if (!appliedAt) {
-        const re = RESOURCE_FOR_ACTION[((it.evidence as { actionKey?: string }).actionKey ?? '') as string];
-        // Solo con campañas concretas: sin ellas, cualquier cambio de la agencia «aplicaría» la propuesta (revisor, 5).
-        const hit = re && camps.length ? changes.find((c) => c.changeAt > it.createdAt && c.campaignNativeId && camps.includes(c.campaignNativeId) && re.test(c.resourceType ?? '')) : null;
-        if (hit) {
-          appliedAt = hit.changeAt;
-          ev = `${changeLabel(hit.resourceType, null)} por ${hit.userEmail ?? 'la agencia'} el ${dayEs(hit.changeAt.toISOString().slice(0, 10))}`.slice(0, 300);
-          await ps.updateItem(tenantId, it.id, { appliedAt, appliedEvent: ev });
-        } else if (it.response === 'hecho' && it.respondedAt) appliedAt = it.respondedAt;
-      }
       if (!appliedAt) continue;
       const pred = it.prediction as { ventanaDias?: number };
       const actionKey = ((it.evidence as { actionKey?: string }).actionKey ?? it.capability).toString();

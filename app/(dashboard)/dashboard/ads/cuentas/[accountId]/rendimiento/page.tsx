@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PageContainer } from '@/components/ui/page';
-import { cn } from '@/lib/utils';
+import { ViewSelect } from '../../../_ui/view-select';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { perfView } from '@/lib/ads/perf-views';
 import { parsePerfQuery, perfHref, PERF_LEVEL_LABEL, PERF_LEVELS, type PerfLevel } from '@/lib/ads/perf-rules';
@@ -78,11 +78,9 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
       <h2 className="sr-only">Rendimiento · {PERF_LEVEL_LABEL[level]}</h2>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm">
         <nav aria-label="Nivel" className="flex flex-wrap gap-1">
-          {PERF_LEVELS.map((l) => (
-            <Link key={l} href={withPeriod(perfHref(accountId, l, 30), pq)} aria-current={l === level ? 'page' : undefined} className={cn('rounded-md border px-2.5 py-1', l === level ? 'border-brand bg-brand/10 font-medium' : 'hover:bg-muted')}>
-              {PERF_LEVEL_LABEL[l]}
-            </Link>
-          ))}
+          <ViewSelect label="Nivel" value={level} options={PERF_LEVELS.map(l=>({
+            value:l, label:PERF_LEVEL_LABEL[l], href:withPeriod(perfHref(accountId, l, 30), pq)
+          }))}/>
           <Link href={withPeriod(datosHref(accountId), pq)} className="rounded-md border border-dashed px-2.5 py-1 text-muted-foreground hover:bg-muted hover:text-foreground">
             Por días →
           </Link>

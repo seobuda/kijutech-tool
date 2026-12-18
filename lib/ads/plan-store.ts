@@ -189,6 +189,14 @@ export async function campaignsOf(tenantId: string, accountId: string): Promise<
   return camps.map((c) => ({ nativeId: c.nativeId, name: c.name, status: c.status, channelType: c.channelType, biddingStrategyType: c.biddingStrategyType, biddingStrategyNativeId: c.biddingStrategyNativeId, targetCpa: numOrNull(c.targetCpa), ...extras.get(c.nativeId)! }));
 }
 
+/** Última modificación por campaña sin traer correos ni valores de los cambios al panel. */
+export async function changedCampaigns(tenantId:string,accountId:string,since:Date){
+  const c=adsChangeEvents;
+  const rows=await db.select({id:c.campaignNativeId,at:sql<Date>`max(${c.changeAt})`.mapWith(c.changeAt)})
+    .from(c).where(and(eq(c.tenantId,tenantId),eq(c.accountId,accountId),gte(c.changeAt,since))).groupBy(c.campaignNativeId);
+  return new Map(rows.map(r=>[r.id,r.at]));
+}
+
 export async function changesSince(accountId: string, since: Date): Promise<PlanBase['changes']> {
   const rows = await db.select().from(adsChangeEvents).where(and(eq(adsChangeEvents.accountId, accountId), gte(adsChangeEvents.changeAt, since)));
   return rows.map((c) => ({ changeAt: c.changeAt, userEmail: c.userEmail, actorClass: c.actorClass, resourceType: c.resourceType, campaignNativeId: c.campaignNativeId, changedFields: c.changedFields ?? [], oldValue: c.oldValue ?? null, newValue: c.newValue ?? null }));

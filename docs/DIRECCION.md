@@ -57,3 +57,5 @@ Mantener decisiones profesionales verificables, enlaces a pruebas autorizadas y 
 ### Excepción temporal ADS-65 · 18 de diciembre de 2026
 
 Enric delegó en Codex los pasos del ensayo de desarrollo en Chrome tras aprobar los cuatro recursos y su retirada. Solo en el panel local de la copia Brain-LAB pausada, sin anuncios. Se mantienen los billetes por operación, límites, recibos, relectura y registro del operador delegado. Las campañas originales solo aportan histórico. No autoriza activar, publicar ni extender la delegación a la operativa ordinaria. Termina con el ensayo.
+
+Actualización del mismo día para ADS-65. Enric amplió las pruebas a entrenadorpersonaloriol, incluida una activación temporal solo si la prueba la necesita. En CentrosDym permite validar datos de la activa y ensayar en pausadas manteniéndolas pausadas. Se prioriza la copia Brain-LAB. Se mantienen los controles de usuario, alcance y confirmación de Brain. No hay autorización nueva para publicar esta entrega. Primero completar el circuito técnico. Al final revisar el departamento completo desde la perspectiva del piloto.

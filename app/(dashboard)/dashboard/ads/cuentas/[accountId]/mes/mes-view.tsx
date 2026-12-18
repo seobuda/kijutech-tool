@@ -42,13 +42,21 @@ export function originSummary(v: MonthView): string {
 }
 
 /** Estado del cierre y del informe en pocas palabras, para las pestañas de vista y sus avisos. */
+function reportLabel(v:MonthView) {
+  switch(v.report.messageStatus) {
+    case 'enviado': return 'enviado';
+    case 'aprobado': return 'aprobado';
+    default: return 'pendiente de aprobación';
+  }
+}
+
 export function mesTabNotes(v: MonthView): { cierre: string; cierreWarn: boolean; informe: string } {
   const closed = v.stored?.status === 'cerrado';
   return {
     cierre: closed ? 'cerrado' : 'sin cerrar',
     // El mes terminó y nadie lo ha cerrado: es lo único que pide atención aquí.
     cierreWarn: v.finished && !closed,
-    informe: !v.finished ? 'mes en curso' : v.report.status === 'en_aprobacion' ? 'pendiente de aprobación' : v.report.status === 'sin_guardar' ? 'vista previa' : 'borrador'
+    informe: !v.finished ? 'mes en curso' : v.report.status === 'en_aprobacion' ? reportLabel(v) : v.report.status === 'sin_guardar' ? 'vista previa' : 'borrador'
   };
 }
 
@@ -166,7 +174,7 @@ function CierreView({ v, canEdit }: { v: MonthView; canEdit: boolean }) {
   );
 }
 
-function InformeView({ v, canEdit }: { v: MonthView; canEdit: boolean }) {
+function InformeView({ v, canEdit, approval }: { v: MonthView; canEdit: boolean; approval?: React.ReactNode }) {
   const cur = v.currency;
   const canSend = !v.simulated && v.hasClient;
   const cannotSend = v.simulated ? 'Cuenta simulada: el informe es de muestra y no se envía a nadie; puedes copiarlo.' : !v.hasClient ? 'La cuenta no tiene cliente vinculado: no hay a quién enviarlo.' : null;
@@ -175,14 +183,13 @@ function InformeView({ v, canEdit }: { v: MonthView; canEdit: boolean }) {
       <Block id="informe">
         <Section
           title="Informe para el cliente"
-          description="Una página, seis bloques. Es un borrador: «Pasar a aprobación» lo deja en «Para ti» y no sale hasta que alguien lo apruebe. La herramienta no envía nada al cliente por su cuenta."
-          actions={<Badge tone={v.report.status === 'en_aprobacion' ? 'info' : v.report.edited ? 'brand' : 'neutral'}>{v.report.status === 'en_aprobacion' ? 'pendiente de aprobación' : v.report.status === 'sin_guardar' ? 'vista previa' : v.report.edited ? 'borrador editado' : 'borrador automático'}</Badge>}
+          description="Administración puede revisar el borrador aquí o en «Para ti». Solo «Enviar» autoriza el correo al cliente."
+          actions={<Badge tone={v.report.status === 'en_aprobacion' ? 'info' : v.report.edited ? 'brand' : 'neutral'}>{v.report.status === 'en_aprobacion' ? reportLabel(v) : v.report.status === 'sin_guardar' ? 'vista previa' : v.report.edited ? 'borrador editado' : 'borrador automático'}</Badge>}
         >
           {v.report.messageStatus && v.report.status === 'borrador' && (
             <p role="status" className="mb-3 text-sm text-warning-strong">El envío anterior se {v.report.messageStatus === 'rechazado' ? 'rechazó' : v.report.messageStatus === 'fallido' ? 'perdió por un fallo del envío' : 'borró'}: corrígelo y vuelve a pasarlo a aprobación.</p>
           )}
-          {v.report.status === 'en_aprobacion' && v.report.messageStatus && v.report.messageStatus !== 'pendiente_aprobacion' && <p className="mb-3 text-sm text-success">Aprobado{v.report.messageStatus === 'enviado' ? ' y enviado' : ''}.</p>}
-          {!v.finished ? (
+          {approval ?? (!v.finished ? (
             <EmptyState icon={CalendarRange} title="El mes está en curso" description="El informe se prepara el día 1 del mes siguiente. Elige un mes terminado arriba para verlo." className="py-8" />
           ) : v.report.body ? (
             canEdit ? (
@@ -192,7 +199,7 @@ function InformeView({ v, canEdit }: { v: MonthView; canEdit: boolean }) {
             )
           ) : (
             <EmptyState icon={CalendarRange} title="Sin informe" description="No hay datos de ese mes." className="py-8" />
-          )}
+          ))}
         </Section>
       </Block>
 
@@ -239,6 +246,6 @@ function InformeView({ v, canEdit }: { v: MonthView; canEdit: boolean }) {
   );
 }
 
-export function MesView({ v, canEdit, vista }: { v: MonthView; canEdit: boolean; vista: MesVista }) {
-  return <div className="space-y-6">{vista === 'informe' ? <InformeView v={v} canEdit={canEdit} /> : <CierreView v={v} canEdit={canEdit} />}</div>;
+export function MesView({ v, canEdit, vista, approval }: { v: MonthView; canEdit: boolean; vista: MesVista; approval?: React.ReactNode }) {
+  return <div className="space-y-6">{vista === 'informe' ? <InformeView v={v} canEdit={canEdit} approval={approval} /> : <CierreView v={v} canEdit={canEdit} />}</div>;
 }

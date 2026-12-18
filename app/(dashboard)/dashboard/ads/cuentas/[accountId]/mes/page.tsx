@@ -1,6 +1,8 @@
-import Link from 'next/link';
+import { ViewSelect } from '../../../_ui/view-select';
 import { notFound } from 'next/navigation';
-import { Button } from '@/components/ui/button';
+import { pendingReportDecision } from '@/lib/ads/revision-store';
+import { MessageDecisionCard } from '@/app/(dashboard)/dashboard/para-ti/decision-cards';
+import { approveReport, rejectReport } from './decision-actions';
 import { PageContainer } from '@/components/ui/page';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { monthView } from '@/lib/ads/revision-views';
@@ -28,6 +30,9 @@ export default async function AdsMonthPage({ params, searchParams }: { params: P
   const canEdit = (await checkPermission('edit')).ok;
   const v = await monthView(user.tenantId, accountId, mes);
   if (!v) notFound();
+  const review = vista==='informe' && v.report.status==='en_aprobacion' && v.report.messageStatus==='pendiente_aprobacion'
+    && !v.simulated && (await checkPermission('admin')).ok;
+  const decision = review ? await pendingReportDecision(user.tenantId,v.accountId,v.month).catch(()=>null) : null;
   // El mes solo va en la dirección si el usuario eligió uno (sin él, la pantalla abre el último mes terminado).
   const chosen = mes ? v.month : null;
   const notes = mesTabNotes(v);
@@ -43,19 +48,18 @@ export default async function AdsMonthPage({ params, searchParams }: { params: P
         Mes e informe · {v.monthLabel} · {MES_VISTAS.find((x) => x.key === vista)?.label}
       </h2>
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <nav aria-label="Elegir mes" className="flex flex-wrap gap-1.5">
-          {v.months.map((m) => (
-            <Button key={m.value} asChild size="sm" variant={m.value === v.month ? 'default' : 'outline'}>
-              <Link href={mesHref(v.accountId, vista, m.value)} aria-current={m.value === v.month ? 'page' : undefined}>
-                {m.label}
-              </Link>
-            </Button>
-          ))}
-        </nav>
+        <ViewSelect label="Mes" value={v.month} options={v.months.map(m=>({
+          value:m.value, label:m.label, href:mesHref(v.accountId, vista, m.value)
+        }))}/>
         {canEdit && <RefreshButton accountId={v.accountId} />}
       </div>
       <ViewTabs tabs={tabs} active={vista} label="Vistas del mes e informe" />
-      <MesView v={v} canEdit={canEdit} vista={vista} />
+      <MesView v={v} canEdit={canEdit} vista={vista} approval={review ? decision
+        ? <ul><MessageDecisionCard key={decision.fingerprint} c={decision}
+            approveAction={approveReport.bind(null,v.accountId,v.month,decision.fingerprint)}
+            rejectAction={rejectReport.bind(null,v.accountId,v.month,decision.fingerprint)}/></ul>
+        : <p role="alert">No se pudo verificar el informe o sus destinatarios. Revisa la vinculación y los contactos del cliente antes de aprobar.</p>
+        : undefined} />
     </PageContainer>
   );
 }

@@ -214,6 +214,7 @@ export async function monthView(tenantId: string, accountId: string, monthParam:
   const month = isMonth(monthParam) && monthParam <= cur ? monthParam : prevMonth(d.today);
   const months: { value: string; label: string }[] = [];
   for (let m = cur, i = 0; i < 13; i++, m = prevMonth(m)) months.push({ value: m, label: `${monthLabel(m)}${m === cur ? ' (en curso)' : ''}` });
+  if (!months.some(m=>m.value===month)) months.push({value:month,label:monthLabel(month)});
   const computed = await computeMonth(tenantId, d, month, now);
   const stored = await rs.getClose(tenantId, acc.id, month);
   const fcRows = await rs.listForecasts(tenantId, acc.id, 13);

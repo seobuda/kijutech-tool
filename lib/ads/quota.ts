@@ -220,7 +220,7 @@ export type DayForecast = {
   regime: number;
   /** Lo que falta por gastar hoy del régimen estimado (proporcional a lo que queda de día) más lo ya gastado. */
   projected: number;
-  /** A este ritmo (lo gastado / la parte del día que ha pasado). null en la primera hora (poco fiable). */
+  /** Ritmo de vigilancia más las operaciones no recurrentes ya consumidas. */
   atThisPace: number | null;
   verdict: 'holgado' | 'justo' | 'no_cabe';
   /** Lo que queda para la vigilancia aunque lo diario llegue a su techo. */
@@ -237,8 +237,17 @@ export function forecastDay(input: { now: Date; budget: number; used: number; by
   const byClass = { vigilancia: classTotal(input.byKind, 'vigilancia'), diaria: classTotal(input.byKind, 'diaria'), fondo: classTotal(input.byKind, 'fondo') };
   const classified = byClass.vigilancia + byClass.diaria + byClass.fondo;
   const regime = input.trackedAccounts * REGIME_TOTAL_PER_ACCOUNT;
-  const projected = Math.round(input.used + regime * (1 - elapsed));
-  const atThisPace = elapsed >= 1 / 24 ? Math.round(input.used / elapsed) : null;
+  // Las pasadas diarias se concentran tras el reinicio. Descontar lo ya consumido por tipo,
+  // sin restar nunca más que la previsión restante de dicho tipo.
+  let remaining=regime*(1-elapsed);
+  for(const kind of Object.keys(REGIME_PER_ACCOUNT) as QuotaKind[]){
+    if(KIND_CLASS[kind]!=='diaria')continue;
+    const planned=(REGIME_PER_ACCOUNT[kind]??0)*input.trackedAccounts;
+    const actual=input.byKind.diaria?.[kind]??0;
+    remaining-=Math.min(planned*(1-elapsed),Math.max(0,actual-planned*elapsed));
+  }
+  const projected = Math.round(input.used + Math.max(0,remaining));
+  const atThisPace = elapsed >= 1 / 24 ? Math.round(input.used + byClass.vigilancia*(1-elapsed)/elapsed) : null;
   const caps = { vigilancia: classCap(input.budget, 'vigilancia'), diaria: classCap(input.budget, 'diaria'), fondo: classCap(input.budget, 'fondo') };
   const worst = Math.max(projected, atThisPace ?? 0);
   return {

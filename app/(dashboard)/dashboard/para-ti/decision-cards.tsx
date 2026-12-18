@@ -112,7 +112,9 @@ export function ToolDecisionCard({ c }: { c: ToolCard }) {
 // Correo a un cliente que ha preparado el equipo o un agente (cimientos, 23 nov 2026): enviar, corregir o descartar.
 export type MessageCard = { id: string; clientName: string; kind: string; subject: string; body: string; author: string; to: string[]; wait: string };
 
-export function MessageDecisionCard({ c }: { c: MessageCard }) {
+export function MessageDecisionCard({ c, approveAction=approveClientMessageAction, rejectAction=rejectClientMessageAction }: {
+  c: MessageCard; approveAction?:typeof approveClientMessageAction; rejectAction?:typeof rejectClientMessageAction
+}) {
   const { run, pending, msg } = useRun();
   const [editing, setEditing] = useState(false);
   const [subject, setSubject] = useState(c.subject);
@@ -131,7 +133,7 @@ export function MessageDecisionCard({ c }: { c: MessageCard }) {
       </div>
       <p className="text-xs text-muted-foreground">Para: {c.to.join(', ')}</p>
       {editing ? (
-        <div className="space-y-2">
+        <div className="space-y-2" data-sin-guardar={changed ? '' : undefined}>
           <label className="sr-only" htmlFor={`sub-${c.id}`}>
             Asunto
           </label>
@@ -152,7 +154,7 @@ export function MessageDecisionCard({ c }: { c: MessageCard }) {
           size="sm"
           className={brandBtn}
           disabled={pending || (editing && (!subject.trim() || !body.trim()))}
-          onClick={() => run(() => approveClientMessageAction(c.id, changed ? { subject, body } : undefined), `Correo a ${c.clientName} aprobado: sale en un momento`)}
+          onClick={() => run(() => approveAction(c.id, changed ? { subject, body } : undefined), `Correo a ${c.clientName} aprobado: sale en un momento`)}
         >
           <Send aria-hidden />
           {changed ? 'Enviar mi versión' : 'Enviar'}
@@ -167,7 +169,7 @@ export function MessageDecisionCard({ c }: { c: MessageCard }) {
             Cancelar corrección
           </Button>
         )}
-        <Button size="sm" variant="ghost" className="text-muted-foreground" disabled={pending} onClick={() => run(() => rejectClientMessageAction(c.id), `Correo a ${c.clientName} descartado`)}>
+        <Button size="sm" variant="ghost" className="text-muted-foreground" disabled={pending} onClick={() => run(() => rejectAction(c.id), `Correo a ${c.clientName} descartado`)}>
           <X aria-hidden />
           Descartar
         </Button>

@@ -51,9 +51,9 @@ function CupoSection({ quota }: { quota: QuotaView }) {
   const pct = (v: number) => `${Math.min(100, Math.round((v / Math.max(1, f.budget)) * 100))} %`;
   const verdict =
     f.verdict === 'no_cabe'
-      ? { tone: 'danger' as const, text: 'No cabe: a este ritmo se pasa del tope y lo de fondo y lo diario se aplazarán. Sube el tope (si el acceso lo permite) o sigue menos cuentas.' }
+      ? { tone: 'danger' as const, text: 'Riesgo de superar el tope. Revisa los aplazamientos y el nivel de acceso de Google antes de cambiar el límite.' }
       : f.verdict === 'justo'
-        ? { tone: 'warning' as const, text: 'Justo: lo diario llegará a su techo y parte se aplazará a mañana. La vigilancia sigue teniendo su reserva.' }
+        ? { tone: 'warning' as const, text: 'Las tareas diarias podrían aplazarse. La vigilancia conserva su reserva.' }
         : { tone: 'success' as const, text: 'Holgado: cabe todo lo previsto.' };
   const perAccount = quota.tracked ? Math.round(f.used / quota.tracked) : null;
   return (
@@ -74,8 +74,8 @@ function CupoSection({ quota }: { quota: QuotaView }) {
           <div className="text-xs text-muted-foreground">Previsión del día (estimación)</div>
           <div className="text-2xl font-semibold tabular-nums">{n(f.projected)}</div>
           <div className="text-xs text-muted-foreground">
-            Lo gastado más el régimen estimado de las cuentas seguidas para lo que queda de día ({n(f.regime)} al día en total).
-            {f.atThisPace !== null && <> A este ritmo: {n(f.atThisPace)}.</>}
+            Consumo actual más las lecturas previstas, descontando las pasadas diarias ya realizadas.
+            {f.atThisPace !== null && <> Si solo continúa la vigilancia al ritmo actual, {n(f.atThisPace)} en total.</>}
           </div>
         </div>
         <div className="space-y-1">

@@ -5,6 +5,7 @@ import { accountObservations,coverage } from '@/lib/ads/preview/observations';
 import { nightContext } from '@/lib/ads/execution/night-context';
 import { money as formatAmount } from '@/lib/ads/format';
 import { relatedActions } from '@/lib/ads/execution/guidance';
+import { reviewGuide } from '@/lib/ads/execution/review-guide';
 
 // Módulo Google Ads · datos de las pantallas de planificación y aprendizaje (paso 10 y paso final). Funciones internas (no
 // se exportan desde 'use server'): quien las llama ya comprobó el permiso. Sin llamadas a Google. La cuota de agencia
@@ -35,6 +36,8 @@ export type PlanItemView = {
   lines: string[];
   todo: string[];
   measurementIssue?: boolean;
+  reviewGuide?: string;
+  changedSincePlan?: boolean;
   operations?: (ReturnType<typeof relatedActions>[number] & {practiceHref?:string; context?:string})[];
   exposure: number | null;
   currency: string | null;
@@ -79,6 +82,7 @@ export async function planView(tenantId: string, accountId: string, includeEvide
   const t = thresholdsOf(await getSettingsRow(tenantId));
   const review = await ps.currentReview(tenantId, accountId);
   const rows = review ? await ps.listItems(tenantId, review.id) : [];
+  const changes = review ? await ps.changedCampaigns(tenantId,accountId,review.createdAt) : new Map<string|null,Date>();
   const ids = [...new Set([...rows.map((r) => r.respondedBy), review?.createdBy, review?.readBy].filter((x): x is number => typeof x === 'number'))];
   const names = new Map(ids.length ? (await db.select({ id: users.id, name: users.name, email: users.email }).from(users).where(inArray(users.id, ids))).map((u) => [u.id, u.name || u.email]) : []);
   const planData = await ps.planDataRows(tenantId, accountId);
@@ -91,6 +95,10 @@ export async function planView(tenantId: string, accountId: string, includeEvide
     const ev = (r.evidence ?? {}) as Record<string, unknown>;
     const data = (ev.data ?? {}) as Record<string, unknown>;
     const ids=str(ev.campaignNativeIds);
+    const changedSincePlan=r.kind==='propuesta' && !r.response && (!!r.appliedAt ||
+      (changes.get(null)?.getTime()??0)>r.createdAt.getTime() ||
+      ids.some(id=>(changes.get(id)?.getTime()??0)>r.createdAt.getTime()) ||
+      (!ids.length && [...changes.values()].some(at=>at>r.createdAt)));
     const night=source&&ev.actionKey==='programacion_horaria'&&ids.length===1&&segments
       ? nightContext(segments.data,ids[0]) : null;
     const nightDetail=night&&segments?`Campaña · ${segments.dataFrom} a ${segments.dataTo} · 00–07 h · ${night.clicks} clics · ${formatAmount(night.cost,acc.currency)} · ${night.conversions>0?'Hay conversiones. Revisa la propuesta.':'Contrasta los formularios antes de excluir.'}`:null;
@@ -106,7 +114,9 @@ export async function planView(tenantId: string, accountId: string, includeEvide
       lines: str(ev.lines),
       todo: str(ev.todo),
       measurementIssue: source?.measurementIssue && r.kind==='propuesta',
-      operations: r.status === 'mal' && r.kind === 'propuesta' && !r.response && !r.appliedAt ? relatedActions(ev.actionKey,r.entityKey).map(op=>({
+      changedSincePlan,
+      reviewGuide: r.status==='mal' && r.kind==='propuesta' && !r.response ? reviewGuide(ev.actionKey) : undefined,
+      operations: r.status === 'mal' && r.kind === 'propuesta' && !r.response && !changedSincePlan ? relatedActions(ev.actionKey,r.entityKey).map(op=>({
         ...op,practiceHref:`/dashboard/ads/cuentas/${acc.id}/planificacion?vista=${r.section==='dinero'?'dinero':'margen'}&practica=${op.id}#practica`,context:!includeEvidence||acc.simulated?undefined:!source?'Datos de la cuenta no disponibles.':
           nightDetail || observed.find(x=>x.id===op.id)?.observations.map(o=>'Cuenta · '+o.detail).join(' · ') || 'Sin datos recientes para contrastar la propuesta.'
       })) : [],

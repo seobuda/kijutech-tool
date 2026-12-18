@@ -11,6 +11,7 @@ import { day } from '@/lib/ads/format';
 import { resumenHref } from '@/lib/ads/vistas';
 import { AccountIdCopy } from '../../account-id-copy';
 import { AccountCrumb } from './account-crumb';
+import { CheckAccount } from './check-account';
 
 /** Servidor: lee los datos y pinta la cabecera. Quien la monta (el layout) ya comprobó el permiso de lectura. */
 export async function AccountHeader({ tenantId, accountId, canEdit }: { tenantId: string; accountId: string; canEdit: boolean }) {
@@ -48,7 +49,7 @@ export function AccountHeaderView({ h, canEdit }: { h: HeaderData; canEdit: bool
           </Button>
         )}
       </div>
-      <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
         <span>
           Cliente:{' '}
           {h.clientId && h.clientName ? (
@@ -73,10 +74,10 @@ export function AccountHeaderView({ h, canEdit }: { h: HeaderData; canEdit: bool
               <UserRoundCheck className="mr-0.5 inline size-3.5" aria-hidden />
               Leads del cliente
             </Link>
-            {!h.simulated && <Link className="underline-offset-2 hover:underline" href={`/dashboard/ads/cuentas/${h.id}/integraciones`}>Integraciones</Link>}
           </>
         )}
         <span aria-hidden>·</span>
+        {!h.simulated && <><Link className="underline-offset-2 hover:underline" href={`/dashboard/ads/cuentas/${h.id}/integraciones`}>Integraciones</Link><span aria-hidden>·</span></>}
         {h.stateFailed ? (
           <span className="inline-flex items-center gap-1 font-medium text-warning-strong">
             <TriangleAlert className="size-3.5" aria-hidden />
@@ -85,6 +86,12 @@ export function AccountHeaderView({ h, canEdit }: { h: HeaderData; canEdit: bool
         ) : (
           <span>{h.freshness}</span>
         )}
+        {!!h.readings?.length && <details className="text-sm">
+          <summary className="cursor-pointer underline">Últimas lecturas</summary>
+          <ul className="my-1">{h.readings.map(line=><li key={line}>{line}</li>)}</ul>
+          <p>Hora de Madrid. Google puede tardar en reflejar un cambio. La fecha de cobertura corresponde a días completos.</p>
+        </details>}
+        {canEdit && <CheckAccount key={h.id} accountId={h.id}/>}
         {!h.stateFailed && <span aria-hidden>·</span>}
         {h.stateFailed ? null : h.reviewOverdue ? (
           <Link href={resumenHref(h.id, 'revision')} className="inline-flex items-center gap-1 font-medium text-warning-strong underline-offset-2 hover:underline">
@@ -97,7 +104,7 @@ export function AccountHeaderView({ h, canEdit }: { h: HeaderData; canEdit: bool
             Próxima revisión: {h.nextReview ? day(h.nextReview) : 'sin fecha'}
           </span>
         )}
-      </p>
+      </div>
       {h.unchecked.length > 0 && (
         <p role="status" className="flex items-start gap-1.5 text-xs text-warning-strong">
           <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />

@@ -6575,6 +6575,24 @@ export const adsRuleRuns = pgTable(
   (table) => [unique('ads_rule_runs_unique').on(table.tenantId, table.scopeKey, table.rule), check('ads_rule_runs_outcome_check', sql`${table.outcome} IN ('ok', 'hallazgo', 'no_comprobado')`)]
 );
 
+export const adsReviewRequests = pgTable('ads_review_requests', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull().references(()=>tenants.id,{onDelete:'cascade'}),
+  accountId: uuid('account_id').notNull().references(()=>adsAccounts.id,{onDelete:'cascade'}),
+  kind: varchar('kind',{length:12}).notNull(),
+  sourceId: uuid('source_id').notNull(),
+  title: text('title').notNull(),
+  note: text('note').notNull(),
+  requestedBy: integer('requested_by').references(()=>users.id,{onDelete:'set null'}),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  outcome: text('outcome'),
+  resolvedBy: integer('resolved_by').references(()=>users.id,{onDelete:'set null'}),
+  resolvedAt: timestamp('resolved_at')
+},t=>[
+  uniqueIndex('ads_review_open').on(t.tenantId,t.kind,t.sourceId).where(sql`${t.resolvedAt} IS NULL`),
+  index('ads_review_inbox').on(t.tenantId,t.resolvedAt,t.createdAt)
+]);
+
 export const adsAccountReviews = pgTable(
   'ads_account_reviews',
   {

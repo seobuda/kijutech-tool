@@ -1,4 +1,5 @@
 'use client';
+import { RequestReview } from '../../../_piloto/review-request';
 
 // Google Ads · Planificación de una cuenta (paso 10 y paso final). Elementos de la revisión por sección del guion, con su
 // evidencia, «qué hacer» (a mano en Google Ads), la predicción si es R2/R3 y las respuestas del gestor; borradores de
@@ -128,7 +129,7 @@ export function ItemCard({ i, canEdit, compact = false }: { i: PlanItemView; can
             </span>
             {i.blockedUntil && <Badge tone="warning">manos quietas hasta el {day(i.blockedUntil)}</Badge>}
             {i.responseLabel && <Badge tone="outline">{i.responseLabel}</Badge>}
-            {i.appliedAt && <Badge tone="success">visto en el historial</Badge>}
+            {!i.response && (i.changedSincePlan || i.appliedAt) && <Badge tone="warning">Revisar historial</Badge>}
           </div>
           <h4 className="mt-1 font-medium">{i.title}</h4>
         </div>
@@ -183,7 +184,8 @@ export function ItemDetail({ i, canEdit, className }: { i: PlanItemView; canEdit
             </div>
           )}
           {canEdit && i.measurementIssue && <p className="text-sm font-medium text-destructive">Medición en revisión. No apliques cambios.</p>}
-          {i.todo.length > 0 && (
+          {i.changedSincePlan && <p role="note" className="text-sm font-medium text-warning-strong">Hay cambios posteriores al análisis. Comprueba el historial antes de actuar. Si ya se hizo, regístralo. Si no, rehace la revisión.</p>}
+          {!i.changedSincePlan && i.todo.length > 0 && (
             <div className="rounded-lg bg-muted/50 px-3 py-2">
               <p className="text-xs font-medium">Qué hacer (a mano en Google Ads o con quien toque)</p>
               <ul className="list-disc pl-5 text-xs">
@@ -205,6 +207,10 @@ export function ItemDetail({ i, canEdit, className }: { i: PlanItemView; canEdit
               </div>)}
             </details>
           )}
+          {canEdit && i.reviewGuide && <>
+            {!i.changedSincePlan && !i.operations?.length && <p className="text-sm">{i.reviewGuide}</p>}
+            <RequestReview kind="plan" sourceId={i.id}/>
+          </>}
           {i.prediction && (
             <div className="rounded-lg border border-dashed px-3 py-2 text-xs">
               <p className="font-medium">Predicción previa ({i.prediction.ventanaDias} días)</p>
@@ -215,7 +221,7 @@ export function ItemDetail({ i, canEdit, className }: { i: PlanItemView; canEdit
             </div>
           )}
           {i.responseReason && <p className="text-xs text-muted-foreground">Motivo: {i.responseReason}{i.respondedBy ? ` (${i.respondedBy})` : ''}</p>}
-          {i.appliedEvent && <p className="text-xs text-muted-foreground">Aplicado: {humanizeStoredChange(i.appliedEvent)}.</p>}
+          {i.appliedEvent && <p className="text-xs text-muted-foreground">Cambio detectado en Google Ads · {humanizeStoredChange(i.appliedEvent)}.</p>}
           {canEdit && canRespond(i) && <Responses i={i} />}
         </div>
   );

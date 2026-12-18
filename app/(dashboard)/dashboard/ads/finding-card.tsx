@@ -1,4 +1,5 @@
 'use client';
+import { RequestReview } from './_piloto/review-request';
 
 // Un hallazgo de Google Ads con su evidencia, los días que lleva abierto y las respuestas del gestor (investigación 7.4).
 // Las respuestas que lo necesitan piden motivo, fecha o días antes de guardar; después se dice qué pasa con el hallazgo
@@ -188,6 +189,7 @@ export function FindingCard({
             {f.status === 'descartado' && <Badge tone="neutral">Descartado</Badge>}
             {f.status === 'silenciado' && !f.overdue && f.silencedUntil && <Badge tone="neutral">Silenciado hasta el {fmtDay(f.silencedUntil)}</Badge>}
             {f.uncheckedSince && live && <UncheckedBadge>sin comprobar desde {fmtDay(f.uncheckedSince)}</UncheckedBadge>}
+            {live && !f.uncheckedSince && <span className="text-xs text-muted-foreground">Detectado por última vez el {fmtDate(f.lastSeenAt)}</span>}
           </div>
           <h3 className="text-sm font-semibold text-pretty">{f.title}</h3>
           {showAccount && (f.accountName || f.campaignName) && (
@@ -300,6 +302,7 @@ export function FindingCard({
         </div>
       )}
 
+      {canEdit && live && f.accountId && <RequestReview kind="hallazgo" sourceId={f.id} pause={f.kind==='landing_caida'}/>}
       {canEdit && live && (
         <div className="mt-3 space-y-2">
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Responder al hallazgo">

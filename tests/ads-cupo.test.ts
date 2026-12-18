@@ -48,6 +48,16 @@ describe('ads 3A: clases de cupo (puro)', () => {
     expect(readByKind({ vigilancia: { latido: 3, raro: 9 }, otra: { x: 1 }, aplazadas: { historico: '2' } })).toEqual({ vigilancia: { latido: 3 }, aplazadas: { historico: 2 } });
   });
 
+  it('no extrapola la auditoría de la mañana como si se repitiera cada hora',()=>{
+    const now=new Date('2026-12-18T10:00:00Z');
+    const f=forecastDay({now,budget:2500,used:890,trackedAccounts:29,
+      byKind:{vigilancia:{latido:79},diaria:{auditoria:342,planificacion:210,terminos:86,repaso:57,senales:38,estructura:12},fondo:{sonda:66}}});
+    expect(f.atThisPace).toBe(1759);
+    expect(f.projected).toBeGreaterThanOrEqual(f.used);
+    expect(f.projected).toBeLessThan(2500);
+    expect(f.verdict).toBe('justo');
+  });
+
   it('previsión del día: holgado, justo y no cabe (estimación con el régimen de las cuentas seguidas)', () => {
     const now = new Date('2026-11-29T20:00:00Z'); // 12:00 del Pacífico: medio día de cupo
     const f = (used: number, tracked: number) => forecastDay({ now, budget: 2500, used, byKind: { vigilancia: { latido: used } }, trackedAccounts: tracked });

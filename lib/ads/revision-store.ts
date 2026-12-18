@@ -1,4 +1,5 @@
 import 'server-only';
+import { createHash } from 'node:crypto';
 
 // Google Ads · paso 7: lectura y escritura de las tablas de la revisión (sin lógica de negocio). Cierre de mes,
 // previsiones, informes al cliente, pendientes del cliente, minutos por cuenta y versiones del acuerdo de objetivos.
@@ -18,6 +19,8 @@ import {
   adsMonthCloses,
   adsTimeLog,
   clientMessages,
+  clientContacts,
+  clients,
   users,
   type AdsClientPendingRow,
   type AdsClientReportRow,
@@ -127,10 +130,32 @@ export async function reportsByAccounts(tenantId: string, accountIds: string[], 
   return db.select().from(adsClientReports).where(and(eq(adsClientReports.tenantId, tenantId), inArray(adsClientReports.accountId, accountIds), eq(adsClientReports.month, month)));
 }
 
+/** Solo para la vista de administración. La vinculación puede haber cambiado desde el borrador. */
+export async function pendingReportDecision(tenantId:string,accountId:string,month:string){
+  const m=clientMessages, r=adsClientReports, a=adsAccounts;
+  const [row]=await db.select({id:m.id,clientId:m.clientId,clientName:clients.name,subject:m.subject,body:m.bodyText,
+    author:m.authorName,created:m.createdAt,ids:m.toContactIds,cc:m.ccContactIds,key:m.dedupeKey})
+    .from(r).innerJoin(a,eq(a.id,r.accountId)).innerJoin(m,eq(r.messageId,m.id)).innerJoin(clients,eq(clients.id,m.clientId))
+    .where(and(eq(r.tenantId,tenantId),eq(a.tenantId,tenantId),eq(m.tenantId,tenantId),eq(clients.tenantId,tenantId),
+      eq(a.id,accountId),eq(a.simulated,false),eq(a.clientId,m.clientId),eq(r.clientId,m.clientId),eq(r.month,month),
+      eq(r.status,'en_aprobacion'),eq(m.status,'pendiente_aprobacion'),eq(m.kind,'informes'))).limit(1);
+  if(!row || !row.key.startsWith(`ads-informe:${accountId}:${month}:`) || !row.ids.length || row.cc.length)return null;
+  const contacts=await db.select({id:clientContacts.id,name:clientContacts.name,email:clientContacts.email})
+    .from(clientContacts).where(and(eq(clientContacts.tenantId,tenantId),eq(clientContacts.clientId,row.clientId),
+      eq(clientContacts.active,true),inArray(clientContacts.id,row.ids)));
+  if(contacts.length!==row.ids.length || contacts.some(c=>!c.email))return null;
+  contacts.sort((x,y)=>x.id.localeCompare(y.id));
+  const fingerprint=createHash('sha256').update(JSON.stringify([row.id,row.clientId,row.subject,row.body,contacts])).digest('hex');
+  return {fingerprint,id:row.id,clientName:row.clientName,subject:row.subject,body:row.body,author:row.author,kind:'Informe de Ads',
+    wait:Math.max(0,Math.floor((Date.now()-row.created.getTime())/60000))+' min',to:contacts.map(c=>c.name+' <'+c.email+'>')};
+}
+
 /** Estado del mensaje del núcleo al que pasó un informe (para volver a borrador si lo rechazan). */
-export async function messageStatus(tenantId: string, messageId: string): Promise<string | null> {
-  const [r] = await db.select({ s: clientMessages.status }).from(clientMessages).where(and(eq(clientMessages.id, messageId), eq(clientMessages.tenantId, tenantId))).limit(1);
-  return r?.s ?? null;
+export async function reportMessage(tenantId: string, messageId: string, clientId:string | null, accountId:string, month:string) {
+  const [r] = await db.select({ status: clientMessages.status, subject:clientMessages.subject, body:clientMessages.bodyText, key:clientMessages.dedupeKey, clientId:clientMessages.clientId, kind:clientMessages.kind }).from(clientMessages).where(and(eq(clientMessages.id, messageId), eq(clientMessages.tenantId, tenantId))).limit(1);
+  if (!r) return null;
+  const matches=clientId && r.clientId===clientId && r.kind==='informes' && r.key.startsWith(`ads-informe:${accountId}:${month}:`);
+  return {status:r.status,content:matches?{body:r.body,subject:r.subject}:{}};
 }
 
 // --- Pendientes del cliente -------------------------------------------------------------------------------------------

@@ -27,6 +27,8 @@ import { FlashScope } from '@/components/ui/flash';
 import { approvedUnappliedLots, mergeLotApply, parsePilotPage, pilotHref, pilotLabel, withPilotBands, type LotApply } from '@/lib/ads/pilot-inbox';
 import { loadPilot, type PilotResult } from './_piloto/pilot-data';
 import { LoadError, PilotInbox } from './_piloto/pilot-inbox';
+import { reviewInbox } from '@/lib/ads/review-requests';
+import { RequestInbox } from './_piloto/request-inbox';
 
 export const dynamic = 'force-dynamic';
 
@@ -120,7 +122,9 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
     ? await reviewQueue(user.tenantId,accounts.filter(a=>a.tracked).map(a=>a.id)).catch(()=>null)
     : {due:[],pending:[]};
   const due=reviews?.due??[], pending=reviews?.pending??[];
-  const incomplete = pilotError || lotsError || !reviews;
+  const requests = canEdit || isAdmin ? await reviewInbox(user,isAdmin&&!mine).catch(()=>null) : [];
+  const requestCount = isAdmin ? requests?.filter(r=>!r.closed).length ?? 0 : 0;
+  const incomplete = !requests || pilotError || lotsError || !reviews;
   // Sin duplicar: las propuestas que el piloto decide como tarjeta salen solo en su tarjeta (todas las páginas son
   // alcanzables, así que se quitan todas).
   const proposals = pilot?.moved.size ? allProposals.filter((p) => !pilot.moved.has(p.id)) : allProposals;
@@ -141,13 +145,13 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
     blindRules: view.unchecked.accounts,
     canApprove,
     reviews:due.length,
-    extraPending: pilotTotal + extraLots,
+    extraPending: pilotTotal + extraLots + requestCount,
     incomplete
   });
   const technicalAccounts = technicalAccountCount(view.technical);
   const baseTabs = hoyTabCounts(counts, { mine: Boolean(mine), technical: technicalAccounts });
   // «Por hacer» cuenta también lo del piloto y los lotes que solo esperan aplicarse (lo mismo que pinta la vista).
-  const tabCounts = { ...baseTabs, hacer: baseTabs.hacer + pilotTotal + extraLots };
+  const tabCounts = { ...baseTabs, hacer: baseTabs.hacer + pilotTotal + extraLots + requestCount };
   const ctx: CardCtx = { canEdit, proposed: mine ? [] : proposals.map((p) => p.findingId), mio, detalle };
   // «Ir a» (I1): solo en «Por hacer» y con dos bandas o más de esa vista. El piloto va en la banda «tareas».
   const jump = withPilotBands(
@@ -284,6 +288,7 @@ export default async function AdsHomePage({ searchParams }: { searchParams?: Pro
           {ready && (
             <div className="space-y-2">
               <ViewTabs tabs={tabs} active={vista} label="Vistas de Hoy" />
+              {(canEdit||isAdmin) && vista==='hacer' && <RequestInbox rows={requests} admin={isAdmin}/>}
             </div>
           )}
           {/* I5: tras responder, «Ver» y «Deshacer» aunque la tarjeta se haya ido a «En espera». Hijo directo del

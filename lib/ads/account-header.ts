@@ -20,6 +20,7 @@ export type AccountHeaderView = {
   clientName: string | null;
   /** «Datos completos hasta el 28 nov · última descarga hoy 06:30» (fuente: métricas, como Hoy y Cartera). */
   freshness: string | null;
+  readings?: string[];
   nextReview: string | null;
   reviewOverdue: boolean;
   /** Fuentes sin comprobar ahora mismo, con su estado en palabras («métricas atrasada»). Vacío si está comprobada. */
@@ -31,7 +32,7 @@ export type AccountHeaderView = {
 };
 
 /** Parte de estado (cartera de 125 días). Puede fallar sin tumbar la identidad. */
-type HeaderState = Pick<AccountHeaderView, 'freshness' | 'nextReview' | 'reviewOverdue' | 'unchecked'>;
+type HeaderState = Pick<AccountHeaderView, 'freshness' | 'readings' | 'nextReview' | 'reviewOverdue' | 'unchecked'>;
 
 /**
  * Dos pasos (supervisión F5): la identidad (nombre, número, simulada, cliente) sale de la lista de cuentas; el estado, de la
@@ -76,6 +77,10 @@ async function headerState(tenantId: string, accountId: string, lastCoverage: st
   const metricas = coverage?.sources.find((x) => x.source === 'metricas')?.lastOkAt ?? null;
   return {
     freshness: dataFreshness({ lastComplete: [lastCoverage], lastDownloads: [metricas] }, now).text,
+    readings:coverage?.sources.map(s=>{
+      const time=s.lastOkAt?new Date(s.lastOkAt).toLocaleString('es-ES',{timeZone:'Europe/Madrid',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'sin lectura';
+      return s.label+' · '+time+(s.lastError?' · última consulta incompleta':'');
+    }),
     nextReview: row?.nextReview ?? null,
     reviewOverdue: row?.reviewOverdue ?? false,
     unchecked: coverage && !coverage.checked ? coverage.problems.map((p) => `${p.label} ${HEALTH_LABEL[p.health] ?? p.health}`) : []

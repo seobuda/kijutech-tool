@@ -102,7 +102,9 @@ describe('ADS-17-PLAN · reglas de cada fila de Planificación', () => {
     expect(nextStep(item(1, { response: 'mas_tarde' })).label).toBe('Aplazado');
     expect(nextStep(item(1, { response: 'hecho' })).label).toBe('Registrado como hecho');
     expect(nextStep(item(1, { response: 'no_aplica' })).label).toBe('Descartado con motivo');
-    expect(nextStep(item(1, { appliedAt: '2026-12-10T00:00:00Z' })).label).toBe('Aplicado: se mide solo');
+    expect(nextStep(item(1, { appliedAt: '2026-12-10T00:00:00Z' })).label).toBe('Revisar historial');
+    expect(nextStep(item(1, { changedSincePlan: true }))).toMatchObject({ label: 'Revisar historial', decide: true });
+    expect(isPending(item(1, { appliedAt: '2026-12-10T00:00:00Z' }))).toBe(true);
     expect(nextStep(item(1, { status: 'bien' })).label).toBe('Nada');
     expect(nextStep(item(1, { status: 'no_comprobado' })).label).toBe('Faltan datos');
     // Ninguna siguiente acción promete ejecutar en Google Ads.

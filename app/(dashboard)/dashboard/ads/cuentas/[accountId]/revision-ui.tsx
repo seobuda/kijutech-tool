@@ -505,7 +505,7 @@ export function ReportEditor({ accountId, month, subject, body, status, canSend,
             title={dirty ? 'Guarda antes los cambios' : (cannotSend ?? undefined)}
             onClick={() =>
               start(async () => {
-                if (!confirm('El informe quedará pendiente de aprobación en «Para ti». No se envía hasta que alguien lo apruebe. ¿Seguir?')) return;
+                if (!confirm('Administración podrá revisar el informe aquí y en «Para ti». No se enviará hasta su aprobación. ¿Seguir?')) return;
                 const r = await sendAdsReportAction(accountId, month);
                 setMsg(r.ok ? { ok: true, text: r.message } : { ok: false, text: r.error });
                 if (r.ok) router.refresh();

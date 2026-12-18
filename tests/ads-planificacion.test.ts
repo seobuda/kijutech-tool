@@ -394,6 +394,16 @@ describe('Google Ads · planificación con la base de datos (modo simulado, sin 
     // «Hecho» a la propuesta R2 de capacidad de Abogados → resultado por medir; al evaluarlo sin datos, «sin datos».
     const abog = await accountId('9990000003');
     const neg = (await itemsOf('9990000003')).find((i) => i.capability === 'NEG-02' && i.risk === 'R2')!;
+    const {adsChangeEvents}=await import('@/lib/db/schema');
+    const {planView}=await import('@/lib/ads/plan-views');
+    const campaignNativeId=(neg.evidence.campaignNativeIds as string[])[0];
+    const changeAt=new Date(Math.max(Date.now(),neg.createdAt.getTime()+1000));
+    await db.insert(adsChangeEvents).values({tenantId:tid,accountId:abog,campaignNativeId,
+      eventResourceName:'test:otro-presupuesto',changeAt,changeAtLocal:'2026-12-18 10:00:00',
+      actorClass:'agencia',resourceType:'CAMPAIGN_BUDGET',operation:'UPDATE'});
+    await collectApplied(tid,(await store.getAccount(tid,abog))!,new Date());
+    expect(await db.select().from(adsOutcomes).where(eq(adsOutcomes.sourceId,neg.id))).toHaveLength(0);
+    expect((await planView(tid,abog))?.items.find(i=>i.id===neg.id)).toMatchObject({changedSincePlan:true,operations:[]});
     await expect(respondToPlanItem(tid, who, neg.id, 'no_aplica', null)).rejects.toThrow(/motivo/);
     expect((await respondToPlanItem(tid, who, neg.id, 'hecho', null)).message).toMatch(/predicción/);
     const acc = (await store.getAccount(tid, abog))!;
