@@ -24,7 +24,8 @@ export function Pilot65({rows,saved,save}:{rows:TrainingCase[];saved?:Progress|n
   const [area,filter]=useState('');
   const [status,show]=useState('');
   const [page,go]=useState(0);
-  const [result,setResult]=useState('estable');
+  const [scenario,setScenario]=useState({id:0,value:'estable'});
+  const [notice,announce]=useState('');
   const state=(c:TrainingCase)=>progress[c.id]?.run??runs[c.id]??start(c);
   const visible=rows.filter(c=>(!area||group(c.id)===area)&&(!status||state(c).phase===status)&&
     norm([c.id,c.title,c.reason,group(c.id)].join(' ')).includes(norm(query.trim())));
@@ -32,6 +33,12 @@ export function Pilot65({rows,saved,save}:{rows:TrainingCase[];saved?:Progress|n
   const index=Math.min(page,pages-1);
   const slice=visible.slice(index*6,index*6+6);
   const c=slice.find(item=>item.id===selected)??slice[0];
+  const result=scenario.id===c?.id?scenario.value:'estable';
+  function setResult(value:string){setScenario({id:c.id,value})}
+  function changed(next:Run){
+    if(status && next.phase!==status) announce('El caso '+c.id+' ha cambiado de estado y ha salido del filtro.');
+    else announce('');
+  }
   const r=c?state(c):null;
   const stats=summarize(rows.map(state));
   async function act(event:Event|{type:'reiniciar'}){
@@ -41,14 +48,15 @@ export function Pilot65({rows,saved,save}:{rows:TrainingCase[];saved?:Progress|n
       setError('');
       try{
         const response=await save(c.id,progress[c.id]?.revision??0,event.type,result);
-        if(response.ok) setProgress(old=>({...old,[c.id]:response.data}));
+        if(response.ok){changed(response.data.run);setProgress(old=>({...old,[c.id]:response.data}))}
         else setError(response.error);
       }catch{setError('No se pudo confirmar el paso. Recarga antes de repetirlo.')}
       finally{setBusy(false)}
       return;
     }
-    if(event.type==='reiniciar'){setRuns(old=>({...old,[c.id]:start(c)}));return}
-    setRuns(old=>({...old,[c.id]:advance(c,old[c.id]??start(c),event)}));
+    const next=event.type==='reiniciar'?start(c):advance(c,state(c),event);
+    changed(next);
+    setRuns(old=>({...old,[c.id]:next}));
   }
   function review(day:number){
     const before={spend:day*50,qualified:day*2,leads:day*4,days:day,mature:day>=7};
@@ -56,6 +64,7 @@ export function Pilot65({rows,saved,save}:{rows:TrainingCase[];saved?:Progress|n
     act({type:'revisar',day,before,after});
   }
   return <div className="space-y-3 text-sm">
+    <p role="status">{notice}</p>
     <p className="text-muted-foreground">Simulación · Datos ficticios. {save?'Progreso guardado en tu cuenta de pruebas.':'El progreso se borra al salir.'}</p>
     <div className="flex flex-wrap gap-2">
       <input type="search" aria-label="Buscar operación" className={field+' basis-48 flex-1'} placeholder="Buscar acción o número" value={query} onChange={e=>{search(e.target.value);go(0)}}/>
@@ -70,7 +79,7 @@ export function Pilot65({rows,saved,save}:{rows:TrainingCase[];saved?:Progress|n
       <div>
         <div className="divide-y rounded-lg border">
           {slice.map(item=><button type="button" key={item.id} aria-pressed={item===c}
-            onClick={()=>{select(item.id);setError('');setResult('estable')}} className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left hover:bg-muted aria-pressed:bg-muted aria-pressed:font-semibold">
+            onClick={()=>{select(item.id);setError('');announce('');setScenario({id:item.id,value:'estable'})}} className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left hover:bg-muted aria-pressed:bg-muted aria-pressed:font-semibold">
             <span>{item.id} · {item.title}</span>
             <span className="text-xs text-muted-foreground">{states[state(item).phase]}</span>
           </button>)}

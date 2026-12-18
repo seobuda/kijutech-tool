@@ -76,17 +76,18 @@ export function EscriturasView({ view, simulated, canManage }: { view: WritesAdm
   return (
     <Section
       title="Escrituras en Google Ads"
-      description="Lo único que la herramienta puede cambiar en cuentas reales (aprobado por Enric el 29 nov): negativas aprobadas (en listas «[Kijutech] Negativas») y pausar o reanudar una campaña cuya página está caída. Desde el 30 nov, NADA se cambia sin que una persona lo prepare y lo confirme: la herramienta solo propone, y la IA y las tareas automáticas nunca escriben. Todo apagado por defecto."
+      description="Gestiona las negativas y las pausas o reanudaciones por caída de la página de destino. Todo apagado por defecto."
     >
       <div className="space-y-5 text-sm">
         <p className="flex items-start gap-1.5 rounded-lg border bg-muted/40 px-3 py-2">
           <Lock className="mt-0.5 size-4 shrink-0" aria-hidden />
           <span>
-            Cada cambio va en dos pasos de la misma persona: <strong>preparar</strong> (ves exactamente qué se va a escribir) y <strong>confirmar</strong> (se comprueba otra vez y se escribe eso, una sola vez). Un intento de escribir sin esa confirmación se bloquea y avisa a Enric.
+            Revisa cada cambio antes de confirmarlo. Solo puede confirmarlo quien lo preparó, una vez.
             {lock && ' Los interruptores, límites, personas y cuentas solo los cambia el superadministrador.'}
           </span>
         </p>
 
+        {view.trialAccountId && !flow.plan && <p><strong>Brain-LAB · {view.accounts.find(a=>a.id===view.trialAccountId)?.customerIdLabel}</strong> · Validar no aplica cambios. Confirmar un alta o una retirada modifica la cuenta real.</p>}
         {view.trialAccountId && view.trialCreated && !flow.plan && <Button size="sm" variant="outline" disabled={busy}
           onClick={()=>flow.prepare(()=>prepareAdsTrialAction(view.trialAccountId!,false,true))}>Preparar 13 cambios sin aplicarlos</Button>}
         {view.trialAccountId && view.trialCreated && !flow.plan && <Button size="sm" variant="outline" disabled={busy}

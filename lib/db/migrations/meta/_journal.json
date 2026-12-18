@@ -827,6 +827,13 @@
       "when": 1800060400000,
       "tag": "0119_ads_trial_create",
       "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "7",
+      "when": 1800060500000,
+      "tag": "0120_ads_trial_fixtures",
+      "breakpoints": true
     }
   ]
 }
