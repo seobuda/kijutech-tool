@@ -16,8 +16,7 @@ function publicRun(run:Run):Run{
   return run.snapshot ? {...run,snapshot:{value:run.snapshot.value}} : run;
 }
 
-async function context(accountId:string){
-  const auth=await checkPermission('edit');
+async function context(accountId:string,auth:Awaited<ReturnType<typeof checkPermission>>){
   if(!auth.ok || typeof accountId!=='string' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(accountId)) return null;
   const {tenantId,id:userId}=auth.user;
   const where=and(eq(adsAccounts.id,accountId),eq(adsAccounts.tenantId,tenantId),eq(adsAccounts.simulated,true));
@@ -33,7 +32,7 @@ async function context(accountId:string){
 }
 
 export async function exerciseProgress(accountId:string):Promise<Progress|null>{
-  const ctx=await context(accountId);
+  const ctx=await context(accountId,await checkPermission('edit'));
   if(!ctx) return null;
   const rows=await db.selectDistinctOn([ledger.operation]).from(ledger).where(ctx.filter).orderBy(ledger.operation,desc(ledger.revision));
   return Object.fromEntries(rows.map(row=>[row.operation,{revision:row.revision,run:publicRun(row.exercise)}]));
@@ -45,7 +44,7 @@ export async function exerciseStep(accountId:string,id:number,revision:number,st
   if(!Number.isInteger(id)||id<1||id>65||!Number.isSafeInteger(revision)||revision<0||
      !['guiar','preparar','descartar','confirmar','verificar','incidencia','revertir','revisar','reiniciar'].includes(step)||
      !['estable','mejora','empeora'].includes(scenario)) return {ok:false,error:'Petición no válida.'};
-  const ctx=await context(accountId);
+  const ctx=await context(accountId,await checkPermission('edit'));
   if(!ctx) return {ok:false,error:'Solo cuentas simuladas con permiso de edición.'};
   const c=trainingCases().find(x=>x.id===id)!;
   if(!c.count || !c.detected) return {ok:false,error:'Revisa la guía manual.'};
