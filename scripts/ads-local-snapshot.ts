@@ -11,6 +11,7 @@ import { nightContext } from '@/lib/ads/execution/night-context';
 import { addDays,zonedDay } from '@/lib/ads/rules';
 import { trialEvidence } from '@/lib/ads/execution/trial-evidence';
 import { trialSignals } from '@/lib/ads/execution/trial-signals';
+import { readDeviceIds,deviceChecks } from '@/lib/ads/execution/trial-devices';
 import { trialReceipt,trialCreationProof } from '@/lib/ads/write-store';
 import { opsHash } from '@/lib/ads/write-rules';
 import { trialReadback } from '@/lib/ads/execution/trial-readback';
@@ -74,6 +75,10 @@ async function inspect(){
     if(!previews.length||originals.some(id=>cases.some(c=>!trialPreflight(c.id,{...scope,targetId:id},now))))throw Error();
     console.log({verifiedPausedCopy:true,originalsProtected:originals.length,checksPerTarget:cases.length,
       eligibleForPreview:previews.length,excluded:cases.length-previews.length});
+    step='devices';
+    const own=criteria.filter(r=>(r.campaign as Record<string,unknown>).id===targetId);
+    const ids=readDeviceIds(own,trial,targetId);
+    console.log({devicePreviews:deviceChecks(trial,targetId,ids).length});
   }
   if(typeof c.timeZone!=='string')throw Error();
   const to=addDays(zonedDay(new Date(),c.timeZone),-1),from=addDays(to,-89);

@@ -31,9 +31,9 @@ Google aceptó en modo de validación las 13 instrucciones sin aplicarlas. El lo
 | 21 | Restringir concordancia | Solo borrador | Bloquear si la estrategia es automatizada y lleva <14 días tras el último cambio |
 | 22 | Consolidar palabras duplicadas | Consolidar duplicadas: requiere revisión entre grupos | Bloquear si las instancias tienen URL final o concordancia distinta |
 | 23 | Separar campaña de marca | Guía humana | Bloquear si la campaña nueva no tiene presupuesto asignado aprobado |
-| 24 | Reducir puja en móvil | Solo borrador | Bloquear si la campaña usa estrategia sin ajustes de dispositivo o el recurso de llamada es principal |
-| 25 | Subir puja en escritorio | Solo borrador | Bloquear si el ajuste supera +20% o la campaña ya está limitada por presupuesto |
-| 26 | Excluir tablet | Solo borrador | Bloquear si tablet es el único dispositivo con conversiones en algún grupo |
+| 24 | Reducir puja en móvil | Criterios comprobados, pendiente de validación | Bloquear si la campaña usa estrategia sin ajustes de dispositivo o el recurso de llamada es principal |
+| 25 | Subir puja en escritorio | Criterios comprobados, pendiente de validación | Bloquear si el ajuste supera +20% o la campaña ya está limitada por presupuesto |
+| 26 | Excluir tablet | Criterios comprobados, pendiente de validación | Bloquear si tablet es el único dispositivo con conversiones en algún grupo |
 | 27 | Quitar socios de búsqueda | Forma validada en lote | Bloquear si la campaña es de PMax o no admite cambiar redes |
 | 28 | Quitar Red de Display | Forma validada en lote | Bloquear si la campaña es de Display o Demand Gen por diseño |
 | 29 | Excluir emplazamiento | Solo borrador | Bloquear si el emplazamiento es la web propia del cliente o un socio declarado |

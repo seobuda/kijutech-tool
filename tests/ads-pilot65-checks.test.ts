@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { checkTrialBatch, exactTrialChecks } from '@/lib/ads/trial-channel';
 import { trialChecks } from '@/lib/ads/execution/trial-checks';
+import { deviceChecks,readDeviceIds } from '@/lib/ads/execution/trial-devices';
 import { checkMutateOperations } from '@/lib/ads/write-rules';
 
 type Ops = Record<string, unknown>[];
@@ -16,6 +17,27 @@ const rejected = (o: Ops, c: unknown = ctx(), now = 101) => {
 };
 
 describe('lote de comprobaciones de prueba', () => {
+  it('solo permite tres ajustes en la copia y con los criterios releídos',()=>{
+    const rows=['TABLET','MOBILE','DESKTOP'].map((type,i)=>({campaign:{id:'13'},campaignCriterion:{
+      type:'DEVICE',status:'ENABLED',negative:false,device:{type},criterionId:String(101+i),
+      resourceName:'customers/'+config.trial+'/campaignCriteria/13~'+(101+i)}}));
+    const devices=readDeviceIds(rows,config.trial,'13');
+    expect(devices).toEqual(['102','103','101']);
+    const context={...ctx(),copy:{...ctx().copy,devices}};
+    const batch=deviceChecks(config.trial,'13',devices);
+    expect(exactTrialChecks(config.trial,batch)).toBe(true);
+    expect(checkTrialBatch(config.trial,batch,config,context,101)).toBeNull();
+    expect(checkTrialBatch(config.trial,batch,config,ctx(),101)).toBeTruthy();
+    expect(checkTrialBatch(config.trial,batch,config,context,60101)).toBeTruthy();
+    expect(checkTrialBatch(config.trial,deviceChecks(config.trial,'12',devices),config,context,101)).toBeTruthy();
+    expect(checkTrialBatch(config.trial,deviceChecks(config.trial,'13',[...devices].reverse()),config,context,101)).toBeTruthy();
+    expect(()=>readDeviceIds(rows,config.analysis,'13')).toThrow();
+    expect(()=>readDeviceIds([...rows,rows[0]],config.trial,'13')).toThrow();
+    expect(()=>readDeviceIds(rows.slice(1),config.trial,'13')).toThrow();
+    expect(()=>readDeviceIds(rows.map(r=>({...r,campaignCriterion:{...r.campaignCriterion,bidModifier:0.8}})),config.trial,'13')).toThrow();
+    expect(()=>deviceChecks(config.trial,'13',['1','1','2'])).toThrow();
+    rejected(JSON.parse(JSON.stringify(batch).replace('0.9','0.8')),context);
+  });
   it('acepta solo el lote exacto de 13 operaciones sin ENABLED', () => {
     const o = ops();
     expect(o).toHaveLength(13);

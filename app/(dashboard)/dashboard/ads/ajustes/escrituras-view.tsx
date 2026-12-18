@@ -89,6 +89,8 @@ export function EscriturasView({ view, simulated, canManage }: { view: WritesAdm
 
         {view.trialAccountId && view.trialCreated && !flow.plan && <Button size="sm" variant="outline" disabled={busy}
           onClick={()=>flow.prepare(()=>prepareAdsTrialAction(view.trialAccountId!,false,true))}>Preparar 13 cambios sin aplicarlos</Button>}
+        {view.trialAccountId && view.trialCreated && !flow.plan && <Button size="sm" variant="outline" disabled={busy}
+          onClick={()=>flow.prepare(()=>prepareAdsTrialAction(view.trialAccountId!,false,'devices'))}>Preparar validación de dispositivos</Button>}
         {view.trialAccountId && !view.trialCreated && !flow.plan && <Button size="sm" variant="outline" disabled={busy}
           onClick={()=>flow.prepare(()=>prepareAdsTrialAction(view.trialAccountId!))}>Preparar prueba sin aplicar cambios</Button>}
         {view.trialAccountId && !view.trialCreated && !flow.plan && <Button size="sm" variant="outline" disabled={busy}
