@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { spendWithoutConversions } from '@/lib/ads/opportunities';
+import { spendWithoutConversions } from '@/lib/ads/ppc-opportunities';
 import { notFound } from 'next/navigation';
 import { PageContainer } from '@/components/ui/page';
 import { ViewSelect } from '../../../_ui/view-select';

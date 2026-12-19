@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { opportunities, spendWithoutConversions } from '@/lib/ads/opportunities';
+import { opportunities, spendWithoutConversions } from '@/lib/ads/ppc-opportunities';
 import type { PlanItemView } from '@/lib/ads/plan-views';
 
 const item = {kind:'propuesta',status:'mal', operations:[{id:1, practiceHref:'/practice'}]} as PlanItemView;

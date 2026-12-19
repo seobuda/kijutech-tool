@@ -10,7 +10,7 @@ import { scriptView } from '@/lib/ads/revision-views';
 import { listCloses } from '@/lib/ads/revision-store';
 import { reviewTriggers } from '@/lib/ads/revision-rules';
 import { PlanChange } from '../../ppc-context';
-import { opportunities } from '@/lib/ads/opportunities';
+import { opportunities } from '@/lib/ads/ppc-opportunities';
 import { planView, marginView } from '@/lib/ads/plan-views';
 import { visibilityView } from '@/lib/ads/share-views';
 import { SIM_AGREEMENTS } from '@/lib/ads/sim';
