@@ -63,7 +63,8 @@ export type PlanQueryKey =
   | 'plan_geo'
   | 'plan_geo_names'
   | 'plan_landing'
-  | 'plan_bid_caps';
+  | 'plan_bid_caps'
+  | 'plan_placements';
 
 export type DiagQueryKey = 'diag_conversion_lag';
 export type DetailQueryKey = 'detail_ad_group_daily' | 'detail_keyword_daily' | 'detail_ad_daily' | 'detail_ad_group_window' | 'detail_keyword_window' | 'detail_segment_daily' | 'detail_auction_insights';

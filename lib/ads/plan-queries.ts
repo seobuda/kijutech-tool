@@ -13,6 +13,14 @@ const assertYmd = (v: string) => {
 const between = (from: string, to: string) => `segments.date BETWEEN '${assertYmd(from)}' AND '${assertYmd(to)}'`;
 
 export const PQ = {
+  placements: (from: string, to: string): AdsQuery =>
+    planq('plan_placements',
+      `SELECT campaign.id, detail_placement_view.placement_type, detail_placement_view.group_placement_target_url,
+       metrics.clicks, metrics.cost_micros, metrics.conversions
+       FROM detail_placement_view WHERE campaign.status = 'ENABLED'
+       AND campaign.advertising_channel_type IN ('DISPLAY', 'VIDEO')
+       AND detail_placement_view.placement_type IN ('WEBSITE', 'MOBILE_APPLICATION')
+       AND ${between(from, to)}`, { from, to }),
   /** [no verificado en v26] Simulaciones de presupuesto y de CPA objetivo por campaña (puntos con coste y conversiones). */
   simulations: (): AdsQuery =>
     planq(
@@ -344,4 +352,60 @@ export function parseBidCaps(rows: ApiRow[]): BidCapRow[] {
       return { strategyNativeId: String(b.id ?? ''), name: str(b.name), type: str(b.type), cpcCeiling: ceil };
     })
     .filter((b) => b.strategyNativeId);
+}
+
+export type PlacementRow = {
+  campaign: string; kind: 'app' | 'placement'; target: string; clicks: number; spend: number; conversions: number;
+};
+
+export function placementHost(raw: string): string {
+  try {
+    const url = new URL(raw.includes('://') ? raw : 'https://' + raw);
+    if (!/^https?:$/.test(url.protocol) || url.username || url.password) return '';
+    const host = url.hostname.replace(/^www\./, '').replace(/\.$/, '');
+    return /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(host) ? host : '';
+  } catch { return ''; }
+}
+
+function storeId(raw: string): string {
+  try {
+    const u = new URL(raw.includes('://') ? raw : 'https://' + raw);
+    if (u.hostname === 'play.google.com') {
+      const id = u.searchParams.get('id') ?? '';
+      if (/^[a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)+$/.test(id)) return 'Android ' + id;
+    }
+    if (['apps.apple.com', 'itunes.apple.com'].includes(u.hostname)) {
+      const id = u.pathname.match(/\/id(\d+)\/?$/)?.[1];
+      if (id) return 'iOS ' + id;
+    }
+  } catch { /* Formato no reconocido. */ }
+  return '';
+}
+
+// Una misma web o app puede aparecer en varios grupos. Conservar también conversiones sin clic.
+export function parsePlacements(rows: ApiRow[]): PlacementRow[] {
+  const sums = new Map<string, PlacementRow>();
+  const invalid = new Set<string>();
+  for (const row of rows) {
+    const view = obj(row.detailPlacementView), metrics = obj(row.metrics);
+    const campaign = String(obj(row.campaign).id ?? '');
+    const kind = view.placementType === 'WEBSITE' ? 'placement' : view.placementType === 'MOBILE_APPLICATION' ? 'app' : null;
+    const raw = String(view.groupPlacementTargetUrl ?? '');
+    const target = kind === 'placement' ? placementHost(raw) : storeId(raw);
+    if (!kind || !target || !/^\d+$/.test(campaign)) continue;
+    const key = [campaign, kind, target].join(':');
+    const values = [metrics.clicks, metrics.costMicros, metrics.conversions];
+    if (!values.every(v => (typeof v === 'number' || (typeof v === 'string' && v.trim())) && Number.isFinite(Number(v)) && Number(v) >= 0)) {
+      invalid.add(key);
+      continue;
+    }
+    const sum = sums.get(key) ?? { campaign, kind, target, clicks: 0, spend: 0, conversions: 0 };
+    sum.clicks += Number(metrics.clicks);
+    sum.spend += Number(metrics.costMicros);
+    sum.conversions += Number(metrics.conversions);
+    sums.set(key, sum);
+  }
+  for (const key of invalid) sums.delete(key);
+  return [...sums.values()].filter(r => r.clicks >= 20 && r.spend > 0 && !r.conversions)
+    .map(r => ({ ...r, spend: r.spend / 1e6 })).sort((a,b) => b.spend - a.spend);
 }

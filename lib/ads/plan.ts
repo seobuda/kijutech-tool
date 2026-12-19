@@ -13,9 +13,9 @@ import { refreshPilotSignals } from '@/lib/ads/pilot-early-store';
 //  3. Aprendizaje: las propuestas R2/R3 aplicadas (de aquí, de la auditoría y de términos) se evalúan al cerrar su ventana
 //     contra su predicción, con el mejor control disponible (APR-02); experimentos dentro de una cuenta (APR-03);
 //     referencia del sector solo en celdas con 3 o más cuentas (APR-04/05).
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clientAssets } from '@/lib/db/schema';
+import { adsCampaigns, clientAssets } from '@/lib/db/schema';
 import { AdsApiError, runQuery, type AdsConnection } from '@/lib/ads/client';
 import { connectionFor } from '@/lib/ads/settings';
 import { thresholdsOf } from '@/lib/ads/findings';
@@ -30,7 +30,7 @@ import { termRules } from '@/lib/ads/term-store';
 import { normTerm } from '@/lib/ads/term-rules';
 import { isByHand } from '@/lib/ads/term-labels';
 import { provisionalGoal, REVIEW_DAYS, REVIEW_DAYS_NO_LEVEL } from '@/lib/ads/finding-rules';
-import { PQ, parseAds, parseAssetCoverage, parseAssetPerf, parseAudiences, parseBidCaps, parseGeo, parseKeywordPerf, parseLandingPerf, parsePlanGeoNames, parseQuality, parseSegments, parseSimulations, pickSimulations, type AdRow, type AssetPerfRow, type QualityRow, type SimulationRow } from '@/lib/ads/plan-queries';
+import { PQ, parsePlacements, parseAds, parseAssetCoverage, parseAssetPerf, parseAudiences, parseBidCaps, parseGeo, parseKeywordPerf, parseLandingPerf, parsePlanGeoNames, parseQuality, parseSegments, parseSimulations, pickSimulations, type AdRow, type AssetPerfRow, type QualityRow, type SimulationRow } from '@/lib/ads/plan-queries';
 import { runPlan, type CampaignIn, type PlanInput, type PlanItemDraft, type PlanSummary } from '@/lib/ads/plan-rules';
 import { HOUR_RULES } from '@/lib/ads/hour-opportunities';
 import { SIM_GA4_PROPERTY, fetchFunnel, reportRunnerOf, simGa4ReportRunner } from '@/lib/ads/funnel';
@@ -68,6 +68,7 @@ export const PLAN_DATA_KINDS = {
   segmentos: { days: 7, ads: true },
   zonas: { days: 7, ads: true },
   paginas: { days: 7, ads: true },
+  emplazamientos: { days: 7, ads: true },
   topes: { days: 7, ads: true },
   ga4: { days: 7, ads: false },
   gsc: { days: 7, ads: false },
@@ -102,7 +103,8 @@ const ADS_FETCHERS: Partial<Record<PlanDataKind, (run: Run, p: { from30: string;
     return { rows, names: ids.length ? parsePlanGeoNames(await run(PQ.geoNames(ids))) : [] };
   },
   paginas: async (run, p) => parseLandingPerf(await run(PQ.landing(p.from90, p.to))),
-  topes: async (run) => parseBidCaps(await run(PQ.bidCaps()))
+  topes: async (run) => parseBidCaps(await run(PQ.bidCaps())),
+  emplazamientos: async (run, p) => parsePlacements(await run(PQ.placements(p.from30, p.to)))
 };
 
 /** Pide los grupos de Google Ads que tocan. Un error solo marca su grupo; el cupo agotado para lo que queda. */
@@ -119,8 +121,19 @@ export async function refreshPlanData(tenantId: string, acc: AdsAccount, conn: A
     const l = last.get(kind);
     if (!ctx.all && !planDataDue(kind, l ? { ok: l.ok, syncedAt: l.syncedAt } : null, now)) continue;
     try {
-      const data = await fn(run, p);
-      await ps.savePlanData(tenantId, acc.id, kind, { ok: true, from: kind === 'calidad' || kind === 'recursos_rendimiento' ? p.from30 : p.from90, to: p.to, data }, now);
+      let range = p;
+      if (kind === 'emplazamientos') {
+        if (acc.simulated || acc.isTest || !acc.tracked || acc.platform !== 'google' || acc.status !== 'ENABLED' || acc.tenantId !== tenantId) continue;
+        const c = adsCampaigns;
+        const [eligible] = await db.select({ id: c.id }).from(c).where(and(eq(c.tenantId, tenantId),
+          eq(c.accountId, acc.id), eq(c.status, 'ENABLED'), inArray(c.channelType, ['DISPLAY', 'VIDEO']))).limit(1);
+        if (!eligible) continue;
+        // Margen de siete días completos para las conversiones tardías.
+        range = { ...p, from30: addDays(today, -37), to: addDays(today, -8) };
+      }
+      const data = await fn(run, range);
+      const short = kind === 'calidad' || kind === 'recursos_rendimiento' || kind === 'emplazamientos';
+      await ps.savePlanData(tenantId, acc.id, kind, { ok: true, from: short ? range.from30 : range.from90, to: range.to, data }, now);
       fetched.push(kind);
       // Guardados secundarios (archivo diario, etiquetas) con su propio control (2 dic 2026): si fallan, el dato principal
       // ya guardado sigue valiendo para las reglas. Antes un fallo aquí marcaba el grupo entero como «sin datos».

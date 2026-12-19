@@ -205,6 +205,7 @@ export function planSimRows(ctx: SimPlanCtx, query: AdsQuery): ApiRow[] | null {
       if (ctx.id === '9990000001') rows.push({ landingPageView: { unexpandedFinalUrl: 'https://sim1.example/blog/cuidados-implantes' }, metrics: { clicks: '160', costMicros: micros(300), conversions: 0 } });
       return rows;
     }
+    case 'plan_placements': return [];
     case 'plan_bid_caps':
       return ctx.id === '9990000004' ? [{ biddingStrategy: { id: '4440001', name: 'CPA objetivo reformas', type: 'TARGET_CPA', targetCpa: { cpcBidCeilingMicros: micros(0.9) } } }] : [];
     default:

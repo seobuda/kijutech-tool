@@ -107,6 +107,7 @@ const PROBES: Record<QueryKey, ProbeDef[]> = {
   plan_geo: [{ family: 'PQ', affects: 'coste por ciudad', build: (c) => PQ.geo(c.from, c.to) }],
   plan_geo_names: [{ family: 'PQ', affects: 'nombres de las ciudades', build: () => PQ.geoNames(['2724']) }],
   plan_landing: [{ family: 'PQ', affects: 'páginas de destino de 90 días', build: (c) => PQ.landing(c.from, c.to) }],
+  plan_placements: [{ family: 'PQ', affects: 'emplazamientos de Display y vídeo', build: (c) => PQ.placements(c.from, c.to) }],
   plan_bid_caps: [{ family: 'PQ', affects: 'topes de CPC de cartera', build: () => PQ.bidCaps() }],
   // Rediseño E6 (RQ = rendimiento por pieza): aisladas; si una falla, solo falta ese nivel en la mesa de trabajo.
   detail_ad_group_daily: [{ family: 'RQ', affects: 'el rendimiento diario por grupo de anuncios', build: (c) => DQX.adGroupDaily(c.from, c.to) }],
