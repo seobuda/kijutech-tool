@@ -115,7 +115,7 @@ export const ACCOUNT_PROCESSES: { key: string; every: number; label: string; clo
 
 /** `noFollowUp`: no encolar la estructura tras un cambio estructural (la descarga completa ya la hace en la misma pasada;
  *  así un trabajador en marcha no la repite con su propio reloj mientras se descarga con uno fijo, paso 5). */
-export type SyncCtx = { now?: Date; signal?: AbortSignal; heartbeat?: () => Promise<void>; noFollowUp?: boolean; quota?: QuotaOpts };
+export type SyncCtx = { progress?:(step:import('@/lib/ads/refresh-steps').RefreshStep)=>Promise<void>; now?: Date; signal?: AbortSignal; heartbeat?: () => Promise<void>; noFollowUp?: boolean; quota?: QuotaOpts };
 
 /** Opciones de runQuery con la clase de cupo que traiga el contexto (lote 3A). */
 const qopts = (ctx: SyncCtx) => ({ now: ctx.now, signal: ctx.signal, ...(ctx.quota ?? {}) });
@@ -373,12 +373,14 @@ export async function syncStructure(tenantId: string, accountId: string, ctx: Sy
     for (const a of actions) await store.saveConfigVersion(tenantId, accountId, 'accion_conversion', a.resourceName, { ...a });
     await ctx.heartbeat?.();
 
+    await ctx.progress?.('policies');
     const policies = parseAdPolicies(await run(Q.adPolicies()), await run(Q.keywordPolicies()));
     await store.upsertPolicyDaily(tenantId, accountId, today, policies, ids);
 
     // URL de destino con gasto en los 7 días cerrados (la campaña no tiene URL final: van por anuncio y expandidas).
     const from = addDays(today, -7);
     const to = addDays(today, -1);
+    await ctx.progress?.('pages');
     const pages = parseLandingPages(await run(Q.landingPages(from, to)), await run(Q.expandedLandingPages(from, to)));
     const byUrl = new Map<string, { urlNormalized: string; url: string; origins: Set<string>; campaigns: Set<string>; cost: number; clicks: number }>();
     for (const p of pages) {
@@ -526,8 +528,8 @@ export function detailRange(today: string, lastOkTo: string | null | undefined):
  */
 export async function snapshotDetail(tenantId: string, acc: AdsAccount, conn: AdsConnection, today: string, ctx: SyncCtx = {}): Promise<{ saved: number; errors: Record<string, string> } | { skipped: string }> {
   const cursor = (((await store.getSyncState(tenantId, acc.id, 'metricas'))?.cursor ?? {}) as { detail?: { day?: string; since?: string | null; segmentSince?: string | null; lastOk?: Partial<Record<DetailLevel, string>> } }).detail;
-  if (cursor?.day === today) return { skipped: 'ya intentada hoy' };
-  if (zonedParts(ctx.now ?? new Date(), tzOf(acc)).hour < SHARE_SNAPSHOT_FROM_HOUR) return { skipped: 'se hace en la pasada de mediodía' };
+  if (!ctx.progress && cursor?.day === today) return { skipped: 'ya intentada hoy' };
+  if (!ctx.progress && zonedParts(ctx.now ?? new Date(), tzOf(acc)).hour < SHARE_SNAPSHOT_FROM_HOUR) return { skipped: 'se hace en la pasada de mediodía' };
   const errors: Record<string, string> = {};
   const lastOk: Partial<Record<DetailLevel, string>> = { ...(cursor?.lastOk ?? {}) };
   let saved = 0;
@@ -552,6 +554,7 @@ export async function snapshotDetail(tenantId: string, acc: AdsAccount, conn: Ad
     ['anuncio', DQX.adDaily]
   ] as const;
   for (const [level, build] of levels) {
+    await ctx.progress?.(level);
     const { from, to } = detailRange(today, lastOk[level]);
     const ok = await step(level, async () => {
       const { facts, entities } = parseDetailDaily(level, await runQuery(conn, acc.customerId, build(from, to), qopts(ctx)));
@@ -563,6 +566,7 @@ export async function snapshotDetail(tenantId: string, acc: AdsAccount, conn: Ad
       if (!since || from < since) since = from;
     }
   }
+  await ctx.progress?.('segments');
   // Bloque 3 (3 dic): campaña × dispositivo × red (una consulta), aislada como los demás niveles.
   {
     const r = lastOk.segmento ? detailRange(today, lastOk.segmento) : { from: addDays(today, -SEGMENT_FIRST_DAYS), to: addDays(today, -1) };
@@ -579,7 +583,7 @@ export async function snapshotDetail(tenantId: string, acc: AdsAccount, conn: Ad
   await step('ventana_palabra', async () => detailStore.saveDetailWindow(tenantId, acc.id, today, 30, wFrom, to, parseDetailWindow('palabra', await runQuery(conn, acc.customerId, DQX.keywordWindow(wFrom, to, 30), qopts(ctx)))));
   // `since`: el primer día con algún nivel descargado (la mesa de trabajo sabe así si ya hay datos).
   try {
-    await store.mergeSyncCursor(tenantId, acc.id, 'metricas', { detail: { day: today, ok: Object.keys(errors).length === 0, since, segmentSince, lastOk, errors } });
+    await store.mergeSyncCursor(tenantId, acc.id, 'metricas', { detail: { day: ctx.progress ? cursor?.day : today, ok: Object.keys(errors).length === 0, since, segmentSince, lastOk, errors } });
   } catch (e) {
     reportError({ source: 'ads', area: 'metricas', tenantId, message: 'Google Ads: no se pudo anotar la descarga de grupos, palabras y anuncios', error: e, severity: 'error' });
   }
@@ -648,11 +652,12 @@ export async function syncMetrics(tenantId: string, accountId: string, ctx: Sync
     // Lote 5A (D5): la foto diaria de la cuota de 7 y 30 días, aislada (nunca tumba las métricas).
     await snapshotShare(tenantId, acc, conn, today, ctx);
     // Rediseño E6: grupos, palabras y anuncios, aislado (nunca tumba las métricas; ni un error interno).
-    await snapshotDetail(tenantId, acc, conn, today, ctx).catch((e) => reportError({ source: 'ads', area: 'metricas', tenantId, message: 'Google Ads: error interno en grupos, palabras y anuncios', error: e, severity: 'error' }));
+    const detail=await snapshotDetail(tenantId, acc, conn, today, ctx).catch((e) => reportError({ source: 'ads', area: 'metricas', tenantId, message: 'Google Ads: error interno en grupos, palabras y anuncios', error: e, severity: 'error' }));
     const lastComplete = r.complete.sort().pop() ?? null;
     // Lote 3A: tres pasadas al día (la noche deja un hueco de 11,5 h): la fuente se da por atrasada a las 16 h, no a las 12.
     await store.markSyncOk(tenantId, accountId, 'metricas', { lastDataDate: lastComplete, expectedEveryMinutes: METRICS_EXPECTED_MINUTES });
-    return { rows: r.rows, completeDays: r.complete.length, campaignsWithStatus: status.length };
+    const partial=!!ctx.progress && (!detail || !('errors' in detail) || Object.keys(detail.errors).length>0);
+    return { rows: r.rows, completeDays: r.complete.length, campaignsWithStatus: status.length,...(partial?{partial:true}:{}) };
   });
 }
 

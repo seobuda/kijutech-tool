@@ -75,7 +75,7 @@ const isQuota = (e: unknown) => e instanceof AdsApiError && (e.code === 'cupo_di
 export type TermSyncSummary = { accountId: string; from: string; to: string; rows: number; pmax: number | string; keywords: number | string; matchSource: string; applied: number; batch: string | null; finding9: string };
 
 /** Descarga de términos de una cuenta y lo que va detrás (cierre, hallazgo 9 y lote si toca). */
-export async function syncTerms(tenantId: string, accountId: string, opts: { now?: Date; signal?: AbortSignal; forceBatch?: boolean } = {}): Promise<TermSyncSummary | { skipped: string }> {
+export async function syncTerms(tenantId: string, accountId: string, opts: { now?: Date; signal?: AbortSignal; forceBatch?: boolean; readOnlyRefresh?:boolean; quota?:import('@/lib/ads/client').QuotaOpts } = {}): Promise<TermSyncSummary | { skipped: string }> {
   const now = opts.now ?? new Date();
   const { conn, reason, row } = await connectionFor(tenantId);
   if (!conn) return { skipped: reason ?? 'Google Ads no está configurado' };
@@ -87,7 +87,7 @@ export async function syncTerms(tenantId: string, accountId: string, opts: { now
   const state = await ts.termAccount(tenantId, acc.id);
   const to = addDays(today, -1);
   const from = state?.lastDataDate ? addDays(state.lastDataDate, -3) : addDays(today, -FIRST_DAYS);
-  const run = (q: Parameters<typeof runQuery>[2]) => runQuery(conn, acc.customerId, q, { now, signal: opts.signal });
+  const run = (q: Parameters<typeof runQuery>[2]) => runQuery(conn, acc.customerId, q, { now, signal: opts.signal,...opts.quota });
   await ts.patchTermAccount(tenantId, acc.id, { lastAttemptAt: now });
   let rows = 0;
   try {
@@ -132,6 +132,8 @@ export async function syncTerms(tenantId: string, accountId: string, opts: { now
   await ts.purgeTermDays(tenantId, acc.id, addDays(today, -KEEP_DAYS));
   await ts.patchTermAccount(tenantId, acc.id, { lastOkAt: now, lastError: null, consecutiveFailures: 0, lastDataDate: to, historyFrom: state?.historyFrom ?? from, extraOkAt: extraOk, extraErrors: extraErr });
 
+  // Una visita no genera lotes, llamadas a IA ni avisos de términos.
+  if(opts.readOnlyRefresh)return {accountId:acc.id,from,to,rows,pmax,keywords,matchSource,applied:0,batch:null,finding9:'sin evaluación'};
   const applied = await closeByHistory(tenantId, acc.id, now);
   const f9 = await evaluateNewTerms(tenantId, acc, now);
   let batch: string | null = null;

@@ -4,7 +4,8 @@ Punto de partida del 15 de diciembre de 2026. Para cada encargo, una fila abiert
 
 | ID | Estado inicial y responsable | Próxima comprobación |
 |---|---|---|
-| [ADS-65](sessions/2026-12-19-ads-panel-y-portada.md) | Entrega local sobre 932cf93d. Portada pública, recomendaciones contextuales, 59 operaciones de panel y seis con flujos específicos. | Validar y autorizar el candidato conjunto. Pendiente aceptación de Google en cuentas reales. [Histórico](sessions/2026-12-18-ads-cierre.md). |
+| [ADS-ENTRADA](sessions/2026-12-19-ads-entrada.md) | Codex, validado en local sobre 740b4827. | Pendiente de publicación y comprobación con Google. |
+| [ADS-65](sessions/2026-12-19-ads-panel-y-portada.md) | Publicado en 740b4827. Portada pública, recomendaciones contextuales, 59 operaciones de panel y seis con flujos específicos. | Pendiente aceptación de Google en cuentas reales. [Histórico](sessions/2026-12-18-ads-cierre.md). |
 | [MODELOS-003](sessions/2026-12-17-reparto.md) | Selector 50-50 por fases integrado en main local en 7416866d. | Integrar el registro en las demás copias al actualizar la rama. |
 | F0 | [Integración local y dos consolas](sessions/2026-12-16-11-f0-consolas.md). Probados el intercambio directo y la corrección supervisada. | Sin publicar. Consultar la validación del SHA de `main` en el registro local. F0-001 sobre `240b7aa` conserva su estado histórico. |
 | OPS-01 | Enric, por decidir. **Decisión de negocio**, fuera del cierre técnico. | Confirmar quién ejecuta las actualizaciones de plugins y qué clientes cubre antes de la siguiente ronda. No duplicar avisos. |

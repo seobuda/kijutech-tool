@@ -11,6 +11,8 @@ import { registerClientLimitsProvider } from '@/lib/core/capabilities';
 //  - Comprobación de Salud del sistema (MED-00).
 // Todo es lectura de Google Ads.
 import { registerHealthCheck, registerReportSection, registerRetention, registerScheduled, registerSmokeRoutes } from '@/lib/core/capabilities';
+import { recordStep } from '@/lib/ads/account-refresh';
+import type { RefreshStep } from '@/lib/ads/refresh-steps';
 import { enqueueJob, registerJobKind, registerProcess } from '@/lib/core/jobs';
 import type { QuotaOpts } from '@/lib/ads/client';
 
@@ -84,16 +86,33 @@ export function registerAdsCapabilities(): void {
       const [settings,account]=await Promise.all([getSettingsRow(tenantId),getAccount(tenantId,id)]);
       if(p.manual!==true || !settings?.syncEnabled || !account?.tracked || account.simulated!==p.simulated ||
         account.simulated!==(settings.authMode==='sim'))return {skipped:'Cuenta o conexión modificada.'};
-      const changes=await syncChanges(tenantId,id,{...opts,noFollowUp:true});
+      const progress=async (step:RefreshStep)=>{
+        ctx.signal.throwIfAborted();
+        await recordStep(tenantId,ctx.job.id,step);
+      };
+      const refresh={...opts,progress,quota:p.entry===true?{cls:'fondo' as const}:opts.quota};
+      await progress('changes');
+      const changes=await syncChanges(tenantId,id,{...refresh,noFollowUp:true});
       if('skipped' in changes)return summary(changes);
       await closeByHistory(tenantId,id).catch(()=>0);
-      const structure=await syncStructure(tenantId,id,opts);
+      await progress('campaigns');
+      const structure=await syncStructure(tenantId,id,refresh);
       if('skipped' in structure)return summary(structure);
-      const metrics=await syncMetrics(tenantId,id,opts);
+      await progress('metrics');
+      const metrics=await syncMetrics(tenantId,id,refresh);
       if('skipped' in metrics)return summary(metrics);
+      await progress('keywords');
+      const terms=await syncTerms(tenantId,id,{signal:ctx.signal,readOnlyRefresh:true,quota:refresh.quota});
+      const incomplete:RefreshStep[]=[];
+      if('partial' in metrics&&metrics.partial)incomplete.push('segments');
+      if('skipped' in terms||typeof terms.keywords!=='number'||typeof terms.pmax!=='number')incomplete.push('keywords');
+      await progress('today');
+      const hourly=await syncHourly(tenantId,id,{...refresh,force:true});
+      if('skipped' in hourly)incomplete.push('today');
+      await progress('review');
       const checked=await evaluateAccount(tenantId,id,{mode:'todas'});
       if('skipped' in checked)return summary(checked);
-      return {checkedAccount:true, rules:checked.evaluated.length};
+      return {checkedAccount:true, rules:checked.evaluated.length,incomplete,termsTo:'to' in terms?terms.to:null};
     }
     return summary(await thenEvaluate(tenantId,id,()=>syncMetrics(tenantId,id,opts)));
   }});
