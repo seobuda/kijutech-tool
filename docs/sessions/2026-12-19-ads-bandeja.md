@@ -1,0 +1,8 @@
+# ADS-BANDEJA · Oportunidades de cuenta
+Base local 845d3c06. El Resumen sustituye la lista exclusiva de propuestas por una tarjeta de tres filas con filtro, paginación, detalle y origen. Las secciones originales conservan sus acciones. Sin nuevas llamadas a Google, cambios de permisos ni migraciones.
+
+Se combinan planificación, tareas y evidencias negativas, vigilancia abierta, auditoría pendiente, recomendaciones de Google agrupadas por tipo, lote abierto de términos, rendimiento del periodo, caídas de campaña, horarios, calidad, destinos, llamadas, formularios y CRM. Los datos pueden tener periodos distintos. Una observación disponible por sí sola no demuestra una oportunidad. Ver [inventario](../ads/COBERTURA-OPORTUNIDADES.md). Los casos de práctica y la cobertura están separados del contador.
+
+Opus aportó el agregador y la tarjeta por el canal aislado. Codex integró las fuentes, revisó el código y verificó los resultados con agentes de apoyo. Se conserva el editor con confirmación humana. Una revisión abierta bloquea cambios de filtro y página. Revisión de código y tres rondas de UX, última aprobada.
+
+Docker con datos ficticios, mapa, pruebas de seguridad y Ads, TypeScript del módulo y dependencias. Tarjeta aislada con siete filas y editor simulado, 315 px de alto a 1280 y 493 px en segunda página a 390 sin desplazamiento lateral. Verificados filtros, evidencia, bloqueo de paginación y recarga. Pendiente comprobar la vista integrada en producción con perfil editor y datos reales sin aplicar cambios. No modifica la cadencia de Planificación ni convierte el catálogo en 65 detectores.

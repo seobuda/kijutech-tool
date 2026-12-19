@@ -44,3 +44,8 @@ it('conserva el periodo para investigar ranking y gasto sin conversiones',()=>{
     expect(link).toContain('hasta='+pq.hasta);
   }
 });
+
+it('identifica un fallo parcial aunque el resto de señales esté disponible',async()=>{
+  const {missingSignals}=await import('@/lib/ads/opportunity-sources');
+  expect(missingSignals({calls:{ok:false},leadForms:{ok:true}} as Inputs[4])).toEqual(['llamadas']);
+});

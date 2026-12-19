@@ -69,6 +69,12 @@ export function manualSources(d: AccountDetail, p: ResumenPanelData | null, dato
     add({id:'calls',source:'Llamadas',title:'Llamadas sin atender',detail:signals.calls.missed14+' de '+signals.calls.n14+' llamadas perdidas.',
       priority:1,period:'14 días',href:review('despues-del-clic'),action:'Revisar llamadas'});
   }
+  for(const f of signals?.forms??[]){
+    if(f.status!=='sin_formulario'||open.some(x=>x.kind==='landing_caida' && [x.title,...x.lines].some(t=>t.includes(f.url))))continue;
+    add({id:'form:'+f.url,source:'Formularios',title:'Comprueba el formulario de destino',
+      detail:'No se detectó un formulario en '+f.url+'. Confirma si la página recibe contactos por otro canal.',
+      href:review('despues-del-clic'),action:'Revisar página',priority:1,period:day(f.checkedAt)});
+  }
   if (signals?.crm?.connected && signals.crm.lastError) {
     add({id:'crm',source:'CRM',title:'Revisar la conexión del CRM',detail:'La sincronización registró un error.',
       priority:0,href:review('despues-del-clic'),action:'Revisar conexión'});
@@ -111,4 +117,9 @@ export function manualSources(d: AccountDetail, p: ResumenPanelData | null, dato
     }
   }
   return [...rows.values()];
+}
+
+export function missingSignals(signals:AccountSignalsView|null){
+  if(!signals) return ['señales'];
+  return [signals.calls?.ok===false && 'llamadas',signals.leadForms?.ok===false && 'formularios'].filter(Boolean);
 }

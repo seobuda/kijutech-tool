@@ -30,7 +30,9 @@ function dedupeManual(manual: readonly ManualRow[]): ManualRow[] {
   const keys = new Set<string>();
   const out: ManualRow[] = [];
   for (const row of manual) {
-    const key = `${row.source}\u0000${row.detail}\u0000${normTitle(row.title)}\u0000${normHref(row.href)}`;
+    const key = JSON.stringify([row.source,row.detail,normTitle(row.title),normHref(row.href),
+      row.period,row.context?.campaignId,row.context?.allowed,row.context?.suggestion,
+      /^(campaign|finding|landing):/.test(row.id)?row.id:null]);
     const identity = JSON.stringify([row.source,row.id]);
     if (ids.has(identity) || keys.has(key)) continue;
     ids.add(identity);

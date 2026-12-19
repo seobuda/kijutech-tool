@@ -184,6 +184,18 @@ export async function deleteTermRule(tenantId: string, id: string): Promise<bool
 
 // --- Lotes y propuestas -------------------------------------------------------------------------------------------------
 
+// Resumen: solo el recuento del lote abierto de esta cuenta, sin textos ni datos de otras cuentas.
+export async function pendingTermBatch(tenantId:string, accountId:string) {
+  const b=adsTermBatches, t=adsTermProposals;
+  const [row]=await db.select({periodFrom:b.periodFrom,periodTo:b.periodTo,
+    pending:sql<number>`count(${t.id})::int`}).from(b)
+    .leftJoin(t,and(eq(t.batchId,b.id),eq(t.tenantId,tenantId),eq(t.accountId,accountId),
+      eq(t.decision,'pendiente'),isNull(t.appliedAt)))
+    .where(and(eq(b.tenantId,tenantId),eq(b.accountId,accountId),eq(b.status,'abierto')))
+    .groupBy(b.id).orderBy(desc(b.createdAt)).limit(1);
+  return row??null;
+}
+
 export async function openBatch(tenantId: string, accountId: string): Promise<AdsTermBatchRow | null> {
   const [r] = await db.select().from(adsTermBatches).where(and(eq(adsTermBatches.tenantId, tenantId), eq(adsTermBatches.accountId, accountId), eq(adsTermBatches.status, 'abierto'))).orderBy(desc(adsTermBatches.createdAt)).limit(1);
   return r ?? null;

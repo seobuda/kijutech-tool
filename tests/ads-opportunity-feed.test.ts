@@ -81,3 +81,9 @@ it('incluye evidencias, tareas, horarios y búsquedas sin convertir la disponibi
   expect(extraReviews(plan,'/a',3).map(r=>r.id)).toEqual(['batch','1','2','costlyHours']);
   expect(extraReviews(null,'/a',0)).toEqual([]);
 });
+
+it('mantiene entidades y periodos distintos con el mismo título',()=>{
+  const rows=['1','2','3'].map((id)=>manual({id,title:'Zona',href:'/zonas',
+    period:id==='3'?'enero':'marzo',context:{campaignId:id==='1'?'1':'2',allowed:[7]}}));
+  expect(buildFeed([],'ok',rows)).toHaveLength(3);
+});
