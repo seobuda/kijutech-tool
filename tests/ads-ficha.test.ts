@@ -126,8 +126,20 @@ describe('Google Ads · ficha de cuenta (U7, U11, U12; piloto PA-PRES-01)', () =
     expect(page).not.toContain('aria-label="Índice');
     expect(page).toContain('parseVista(RESUMEN_VISTAS');
     expect(page).toContain('<OpenFoldOnHash key={vista}');
-    const estadoBranch = page.slice(page.indexOf("if (vista === 'estado')"), page.indexOf('} else {'));
-    for (const heavy of ['auditView(', 'marginView(', 'scriptView(', 'accountSignalsView(']) expect(estadoBranch, heavy).not.toContain(heavy);
+    const start = page.indexOf("if (vista === 'estado')");
+    const end = page.indexOf('} else {', start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const estadoBranch = page.slice(start, end);
+    for (const heavy of ['marginView(', 'scriptView(']) expect(estadoBranch, heavy).not.toContain(heavy);
+    // La tarjeta reúne las fuentes de Revisión únicamente para editores fuera de simulación.
+    expect(estadoBranch).toMatch(/const showOpportunities\s*=\s*canEdit\s*&&\s*!d\.simulatedMode\s*&&\s*!d\.account\.simulated\s*;/);
+    for (const source of ['auditView', 'accountSignalsView', 'planView', 'pendingTermBatch', 'detectAccount']) {
+      const calls = estadoBranch.match(new RegExp('\\b' + source + '\\s*\\(', 'g'));
+      expect(calls, source).toHaveLength(1);
+      expect(estadoBranch).toMatch(new RegExp('showOpportunities\\s*\\?\\s*(?:await\\s+)?' + source + '\\(user\\.tenantId,\\s*' + (source === 'detectAccount' ? 'd,' : 'accountId[,)]')));
+    }
+    expect(estadoBranch).toMatch(/showOpportunities\s*&&\s*<AccountOpportunities\b/);
   });
   it('todo plegado lleva su resumen (CA11)', () => {
     for (const src of [estado, revision]) {
