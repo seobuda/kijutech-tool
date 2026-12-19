@@ -13,6 +13,7 @@ export type ManualRow = {
   action: string;
   priority: number;
   period?: string;
+  ops?: number[];
   context?: {allowed:number[];campaignId?:string;suggestion?:string};
 };
 

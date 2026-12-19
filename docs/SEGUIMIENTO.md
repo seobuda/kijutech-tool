@@ -4,6 +4,7 @@ Punto de partida del 15 de diciembre de 2026. Para cada encargo, una fila abiert
 
 | ID | Estado inicial y responsable | Próxima comprobación |
 |---|---|---|
+| [ADS-DETECTA](sessions/2026-12-19-ads-detecta.md) | Detección para revisar en otros 33 casos. | Contrastar tras publicar con el perfil junior y la descarga de emplazamientos. |
 | [ADS-BANDEJA](sessions/2026-12-19-ads-bandeja.md) | Tarjeta única de oportunidades probada en local. | Publicación y comprobación con el perfil junior pendientes. |
 | [ADS-OPORTUNIDADES](sessions/2026-12-19-ads-oportunidades.md) | Preparación desde Resumen y filtro en Rendimiento. | Contrastar producción con Enric y Junior QA tras publicar. |
 | [ADS-ENTRADA](sessions/2026-12-19-ads-entrada.md) | Codex, validado en local sobre 740b4827. | Pendiente de publicación y comprobación con Google. |

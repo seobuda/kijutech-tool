@@ -14,8 +14,9 @@ const routes: Record<number,string> = {
   62: 'CRM · leads', 63: 'CRM · ventas', 64: 'CRM · etapas'
 };
 
-export function OpportunityCoverage({plan,href}:{plan:PlanView|null;href:string}) {
+export function OpportunityCoverage({plan,href,flagged=new Set<number>()}:{flagged?:Set<number>;plan:PlanView|null;href:string}) {
   const available = new Set(plan?.checks?.options.filter(o=>o.observations.length).map(o=>o.id));
+  for(const id of flagged)available.add(id);
   const known = Boolean(plan?.checks);
   return (
     <div className="space-y-2 py-2 text-sm">
@@ -39,7 +40,7 @@ export function OpportunityCoverage({plan,href}:{plan:PlanView|null;href:string}
                     <div className="min-w-0 flex-1 basis-44">
                       <p>{title}</p>
                       <p className="text-muted-foreground">
-                        {known ? (available.has(id) ? 'Con datos' : 'Sin datos recientes') : 'Sin comprobar'}
+                        {flagged.has(id)?'Para revisar':known ? (available.has(id) ? 'Con datos' : 'Sin datos recientes') : 'Sin comprobar'}
                         {' · '}{editor.has(id) ? 'Editor PPC' : routes[id]}
                       </p>
                     </div>

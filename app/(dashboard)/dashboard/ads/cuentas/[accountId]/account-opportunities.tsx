@@ -1,3 +1,6 @@
+import { mergeReviews } from '@/lib/ads/detect-merge';
+import type { Detection } from '@/lib/ads/detect-types';
+import cases from '@/lib/ads/execution/cases.json';
 import Link from 'next/link';
 import { dayRange } from '@/lib/ads/format';
 import { resumenHref } from '@/lib/ads/vistas';
@@ -15,7 +18,8 @@ function go(href:string,label:string){
   return <Link prefetch={false} className={linkStyle} href={href}>{label}</Link>;
 }
 
-export function AccountOpportunities({sources,plan,batch}:{
+export function AccountOpportunities({sources,plan,batch,detected}:{
+  detected?:{rows:Detection[];missing:string[]};
   sources: Sources; plan: PlanView|null; batch: {pending:number;periodFrom:string;periodTo:string}|null|undefined;
 }){
   const [d,p,datos,audit,signals]=sources;
@@ -24,7 +28,8 @@ export function AccountOpportunities({sources,plan,batch}:{
   const href=base+'/planificacion';
   const measurement:Measurement=d.row?.measurement==='rota'||plan?.checks?.measurementIssue
     ? 'broken':plan?.checks&&d.row?.measurement==='sana'?'ok':'unknown';
-  const manual=[...manualSources(...sources),...extraReviews(plan,base,batch?.pending??0)];
+  const manual=mergeReviews([...manualSources(...sources),...extraReviews(plan,base,batch?.pending??0)],detected?.rows??[]);
+  const flagged=new Set(manual.flatMap(r=>r.ops??[]));
   const feed=buildFeed(plan?.items??[],measurement,manual);
   const reviewPeriod=plan?.review?dayRange(plan.review.periodFrom,plan.review.periodTo):undefined;
   const rows=feed.map((entry):CardRow=>{
@@ -35,8 +40,9 @@ export function AccountOpportunities({sources,plan,batch}:{
       const original=go(r.href,r.action);
       return {id:'m:'+r.id,source:r.source,title:r.title,
         period:r.id==='batch'&&batch?dayRange(batch.periodFrom,batch.periodTo):r.period,
-        state:prepare?'ready':ctx||r.priority===0?'review':'manual',
+        state:prepare?'ready':ctx||r.ops?.length||r.priority===0?'review':'manual',
         details:<div className="space-y-2"><p>{r.detail}</p>
+          {!!r.ops?.length&&<p className="text-muted-foreground">Para revisar · {cases.filter(c=>r.ops?.includes(c.id)).map(c=>c.title).join(' · ')}</p>}
           {ctx && measurement!=='ok' && <p>Comprueba la medición antes de preparar cambios.</p>}
           {prepare && original}</div>,
         action:prepare&&ctx&&plan?<PpcContext account={plan.account} label="Preparar mejora"
@@ -64,6 +70,7 @@ export function AccountOpportunities({sources,plan,batch}:{
         go('#medicion','Ver medición'):go(destination,changed?'Rehacer revisión':'Ver pasos')}</div>};
   });
   const missing=[
+    ...(detected?.missing??[]),
     !plan?.review&&'planificación', !audit?.audit&&'auditoría', ...missingSignals(signals),
     !datos&&'rendimiento', !p&&'panel',batch===undefined&&'términos',
     p&&p.recommendations?.state!=='ok'&&'recomendaciones de Google',
@@ -76,6 +83,6 @@ export function AccountOpportunities({sources,plan,batch}:{
         {reviewPeriod&&<span>Planificación · {reviewPeriod}</span>}
         {go(href,'Abrir planificación')}
       </div>
-      <OpportunityCoverage plan={plan} href={href}/>
+      <OpportunityCoverage flagged={flagged} plan={plan} href={href}/>
     </>}/>;
 }

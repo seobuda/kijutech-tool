@@ -1,6 +1,7 @@
 import type { Detection } from '@/lib/ads/detect-types';
 import { addDays, zonedParts } from '@/lib/ads/rules';
 import { dayRange } from '@/lib/ads/format';
+import {effectiveDetailSince} from '@/lib/ads/perf-rules';
 import { sql } from 'drizzle-orm';
 
 type Metric = {cost:number;conv:number;clicks:number;impr:number};
@@ -95,13 +96,17 @@ export function perfCandidates(rows:PerfEvidence[],account:string,from:string,to
 // Cuatro semanas con siete días de margen de atribución. No cargar consultas ni creatividades.
 export async function detectPerf(tenantId:string,accountId:string,now:Date):Promise<Detection[]>{
   const {db}=await import('@/lib/db/drizzle');
-  const {getAccount}=await import('@/lib/ads/store');
+  const {getAccount,getSyncState}=await import('@/lib/ads/store');
   const {latestGoal}=await import('@/lib/ads/findings-store');
   const a=await getAccount(tenantId,accountId);
   if(!a?.tracked||a.simulated||a.isTest||a.status!=='ENABLED'||a.platform!=='google'||!a.timeZone||!a.currency)return [];
   const today=zonedParts(now,a.timeZone).date,from=addDays(today,-35),to=addDays(today,-8);
   const goal=a.clientId?await latestGoal(tenantId,a.clientId):null;
   const target=goal?.kind==='acordado'&&goal.validFrom<=from?Number(goal.cplMax):null;
+  const cursor=((await getSyncState(tenantId,accountId,'metricas'))?.cursor??{}) as {
+    detail?:{since?:string|null;segmentSince?:string|null;lastOk?:Record<string,string>};backfillSince?:string|null};
+  const since=effectiveDetailSince(cursor)??cursor.detail?.since;
+  const complete=(level:string,start=since)=>!!start&&start<=from&&(cursor.detail?.lastOk?.[level]??'')>=to;
   const scope=sql`x.tenant_id=${tenantId} and x.account_id=${accountId} and x.day between ${from} and ${to}`;
   const result=await db.execute<PerfEvidence>(sql`
     with camps as (
@@ -112,15 +117,17 @@ export async function detectPerf(tenantId:string,accountId:string,now:Date):Prom
           and window_days=30 and snapshot_day between ${addDays(today,-7)} and ${today}
         order by snapshot_day desc limit 1
       ) s on true
-      where c.tenant_id=${tenantId} and c.account_id=${accountId} and c.channel_type='SEARCH' and c.status='ENABLED'
+      where c.tenant_id=${tenantId} and c.account_id=${accountId} and (select count(*) from ads_daily_coverage v where v.tenant_id=c.tenant_id and v.account_id=c.account_id
+          and v.day between ${from} and ${to} and v.complete)=28
+        and c.channel_type='SEARCH' and c.status='ENABLED'
         and c.last_seen_at between ${new Date(+now-7*86400000).toISOString()}::timestamptz and ${now.toISOString()}::timestamptz
     ), facts as (
       select c.native_id campaign,'campanas' level,'' grp,'' entity,x.day,x.cost,x.conversions,x.clicks,x.impressions
         from ads_daily_campaign x join camps c on x.campaign_id=c.id where ${scope}
-      union all select campaign_native_id,'dispositivos','','DESKTOP',day,cost,conversions,clicks,impressions from ads_daily_segment x where ${scope} and device='DESKTOP'
-      union all select campaign_native_id,'grupos',ad_group_native_id,'',day,cost,conversions,clicks,impressions from ads_daily_ad_group x where ${scope}
-      union all select campaign_native_id,'palabras',ad_group_native_id,criterion_id,day,cost,conversions,clicks,impressions from ads_daily_keyword x where ${scope}
-      union all select campaign_native_id,'anuncios',ad_group_native_id,ad_id,day,cost,conversions,clicks,impressions from ads_daily_ad x where ${scope}
+      union all select campaign_native_id,'dispositivos','','DESKTOP',day,cost,conversions,clicks,impressions from ads_daily_segment x where ${scope} and ${complete('segmento',cursor.detail?.segmentSince??null)}::boolean and device='DESKTOP'
+      union all select campaign_native_id,'grupos',ad_group_native_id,'',day,cost,conversions,clicks,impressions from ads_daily_ad_group x where ${scope} and ${complete('grupo')}::boolean
+      union all select campaign_native_id,'palabras',ad_group_native_id,criterion_id,day,cost,conversions,clicks,impressions from ads_daily_keyword x where ${scope} and ${complete('palabra')}::boolean
+      union all select campaign_native_id,'anuncios',ad_group_native_id,ad_id,day,cost,conversions,clicks,impressions from ads_daily_ad x where ${scope} and ${complete('anuncio')}::boolean
     ), agg as (
       select campaign,level,grp,entity,(day-${from}::date)/7 week,count(distinct day)::int days,
         sum(cost)::float8 cost,sum(conversions)::float8 conv,sum(clicks)::float8 clicks,sum(impressions)::float8 impr

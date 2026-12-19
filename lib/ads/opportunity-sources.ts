@@ -1,3 +1,4 @@
+import { attention } from '@/lib/ads/detect-schedule';
 import type { ManualRow } from '@/lib/ads/opportunity-feed';
 import type { AccountDetail } from '@/lib/ads/views';
 import type { AuditView } from '@/lib/ads/audit-views';
@@ -26,12 +27,15 @@ export function manualSources(d: AccountDetail, p: ResumenPanelData | null, dato
     return age>=0 && age<=REC_STALE_DAYS*86400000 && d.changes.every(c=>Date.parse(c.at)<=time);
   };
   const open = d.findings.filter(f => f.status === 'abierto' && f.accountId === account);
+  const calls=signals?.calls;
+  const age=Date.parse(p?.now??'')-Date.parse(calls?.syncedAt??'');
+  const gaps=calls?.ok&&age>=0&&age<=7*86400000?attention(calls.bands??[]):'';
   const reported = (kind: string) => d.findings.some(f => f.accountId === account &&
     (f.status === 'abierto' || f.status === 'silenciado') && f.kind === kind);
   for (const f of open) {
     const change=current(f.lastSeenAt)?findingChange(f):null;
     add({id:'finding:'+f.id, context:change??undefined, source:f.kind==='termino_come_gasto'?'Términos':'Vigilancia',
-      title:f.title, detail:f.lines[0] || f.kindLabel, href:'/dashboard/ads/hallazgos/'+f.id,
+      title:f.title, detail:(f.lines[0] || f.kindLabel)+(f.kind==='llamadas'?gaps:''),ops:f.kind==='llamadas'&&gaps?[5]:undefined, href:'/dashboard/ads/hallazgos/'+f.id,
       action:'Ver hallazgo', period:day(f.lastSeenAt), priority:f.severity==='alta'?0:f.severity==='media'?1:2});
   }
   if (audit) {
@@ -66,7 +70,7 @@ export function manualSources(d: AccountDetail, p: ResumenPanelData | null, dato
     }
   }
   if (signals?.calls?.ok && signals.calls.missed14>0 && !reported('llamadas')) {
-    add({id:'calls',source:'Llamadas',title:'Llamadas sin atender',detail:signals.calls.missed14+' de '+signals.calls.n14+' llamadas perdidas.',
+    add({id:'calls',source:'Llamadas',title:'Llamadas sin atender',detail:signals.calls.missed14+' de '+signals.calls.n14+' llamadas perdidas.'+gaps,ops:gaps?[5]:undefined,
       priority:1,period:'14 días',href:review('despues-del-clic'),action:'Revisar llamadas'});
   }
   for(const f of signals?.forms??[]){

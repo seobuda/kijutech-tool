@@ -70,7 +70,7 @@ export function commercialReviews(accountId:string,clientId:string|null,d:Data):
 }
 
 export async function detectCommercial(tenantId:string,accountId:string,now:Date,signals?:AccountSignalsView|null):Promise<Detection[]>{
-  const [account]=await db.select({clientId:a.clientId}).from(a).where(and(eq(a.tenantId,tenantId),eq(a.id,accountId),eq(a.tracked,true),eq(a.platform,'google'),eq(a.simulated,false),eq(a.isTest,false)));
+  const [account]=await db.select({clientId:a.clientId}).from(a).where(and(eq(a.tenantId,tenantId),eq(a.id,accountId),eq(a.tracked,true),eq(a.status,'ENABLED'),eq(a.platform,'google'),eq(a.simulated,false),eq(a.isTest,false)));
   if(!account)return [];
   const {clientId}=account;
   const since=(days:number)=>new Date(+now-days*86400000);
@@ -85,14 +85,18 @@ export async function detectCommercial(tenantId:string,accountId:string,now:Date
   ]);
   let funnel:Data['funnel']=null;
   if(clientId&&gate[0]){
+    const pending=(kind:'venta'|'cualificado')=>sql<number>`count(*) filter(where ${l.hasClickId} and ${l.stageAt} <= ${now.toISOString()}
+      and not exists(select 1 from ${u} where ${u.tenantId}=${l.tenantId} and ${u.linkId}=${l.id} and ${u.kind}=${kind}
+        and ${u.status} not in ('rechazada_validacion','sin_consentimiento','filtrada_spam','error'))
+      and (${kind}::text='cualificado' or (${l.value}>0 and ${l.currency} is not null)))::int`;
     const groups=await db.select({campaign:l.campaignNativeId,stage:l.stage,n:sql<number>`count(*)::int`,
-      pending:sql<number>`count(*) filter(where ${l.hasClickId} and ${l.stageAt} <= ${now.toISOString()} and (${l.stage}<>'venta' or (${l.value}>0 and ${l.currency} is not null)) and not exists(select 1 from ${u} where ${u.tenantId}=${l.tenantId} and ${u.linkId}=${l.id} and ${u.kind}=${l.stage}))::int`})
+      qualified:pending('cualificado'),sales:pending('venta')})
       .from(l).where(and(eq(l.tenantId,tenantId),eq(l.clientId,clientId),eq(l.accountId,accountId),eq(l.isTest,false),eq(l.platform,'google'),eq(l.consent,'granted'),gt(l.expiresAt,now),gte(l.submittedAt,since(90)),lte(l.submittedAt,now))).groupBy(l.campaignNativeId,l.stage);
     const rates=new Map<string,{n:number;q:number}>();
     let qualified=0,sales=0;
     for(const g of groups){
-      if(g.stage==='cualificado')qualified+=g.pending;
-      if(g.stage==='venta')sales+=g.pending;
+      if(g.stage==='cualificado'||g.stage==='venta')qualified+=g.qualified;
+      if(g.stage==='venta')sales+=g.sales;
       if(!g.campaign||g.stage==='nuevo')continue;
       const v=rates.get(g.campaign)??{n:0,q:0};
       v.n+=g.n;

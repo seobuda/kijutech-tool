@@ -2,6 +2,8 @@
 
 Se cuentan 65 casos de práctica y 59 operaciones del editor PPC. Las cifras del catálogo no representan mejoras detectadas en una cuenta. Entre las cuatro vías de asociación de recomendaciones hay 32 operaciones distintas, con solapamientos. Las filas de rendimiento dan acceso a otras 13. El resto exige revisar el contexto o usar otro flujo.
 
+La tabla identifica accesos a la **preparación**. Además, [la detección en Resumen](../sessions/2026-12-19-ads-detecta.md) busca señales para revisar los otros 33 casos. Algunas dependen de lotes, autorizaciones o datos de terceros. Un caso sin evidencia no se propone por completar el catálogo.
+
 ## Cómo interpretar las vías
 
 - **Plan** vincula una propuesta de Planificación a opciones de cambio según su clave y, en dispositivos, la entidad. Son 15 operaciones distintas. Ver `lib/ads/plan-rules.ts`, `plan-views.ts` y `execution/guidance.ts`.

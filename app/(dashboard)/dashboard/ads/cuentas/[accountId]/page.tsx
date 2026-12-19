@@ -1,3 +1,4 @@
+import { detectAccount } from '@/lib/ads/detect-account';
 import { notFound } from 'next/navigation';
 import { PageContainer } from '@/components/ui/page';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
@@ -81,11 +82,14 @@ export default async function AdsAccountPage({ params, searchParams }: { params:
       showOpportunities ? accountSignalsView(user.tenantId,accountId,now).catch(()=>null) : null,
       showOpportunities ? pendingTermBatch(user.tenantId,accountId).catch(()=>undefined) : null
     ]);
+    const detected=showOpportunities?await detectAccount(user.tenantId,d,now,
+      d.row?.measurement==='sana'&&!!suggestions?.checks&&!suggestions.checks.measurementIssue,signals)
+      .catch(()=>({rows:[],missing:['detección adicional']})):undefined;
     const triggers = d.goal ? reviewTriggers({ kind: d.goal.kind, validFrom: d.goal.validFrom }, today, closes.map((c) => ({ month: c.month, verdict: c.verdict, stage: c.stage }))) : [];
     body = (
       <>
         <ResumenTop d={d} v={datos} period={parsePeriod({ ...pq, comparar: undefined }, today)} today={today} />
-        {showOpportunities && <AccountOpportunities sources={[d,panel,datos,audit,signals,pq]} plan={suggestions} batch={batch}/>}
+        {showOpportunities && <AccountOpportunities sources={[d,panel,datos,audit,signals,pq]} plan={suggestions} batch={batch} detected={detected}/>}
         <ResumenPanel canEdit={canEdit} d={d} p={panel} />
         <EstadoView d={d} canEdit={canEdit} visibility={visibility} golden={golden} triggers={triggers} sampleAgreement={!d.goal && d.account.simulated && Boolean(SIM_AGREEMENTS[d.account.customerId])} />
       </>

@@ -34,7 +34,7 @@ export async function detectSchedule(tenantId:string,accountId:string,now:Date,m
   const covered=await db.select({day:v.day}).from(v).where(and(eq(v.tenantId,tenantId),eq(v.accountId,accountId),
     eq(v.complete,true),gte(v.day,from),lte(v.day,to)));
   if(covered.length!==84)return out;
-  const rows=await db.select({id:c.id,native:c.nativeId,name:c.name,strategy:c.biddingStrategyType,
+  const rows=await db.select({id:c.id,native:c.nativeId,name:sql<string>`coalesce(${c.name},${c.nativeId})`,strategy:c.biddingStrategyType,
     day:d.day,clicks:d.clicks,cost:d.cost,conversions:d.conversions}).from(c)
     .innerJoin(d,and(eq(c.id,d.campaignId),eq(c.accountId,d.accountId),eq(c.tenantId,d.tenantId)))
     .where(and(eq(c.tenantId,tenantId),eq(c.accountId,accountId),eq(c.platform,'google'),eq(c.status,'ENABLED'),
