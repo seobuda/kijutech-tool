@@ -4,7 +4,8 @@ import { CalendarDays, Clock, Table2, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge, EmptyState, PageContainer, StatCard } from '@/components/ui/page';
 import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
-import { requirePagePermission } from '@/lib/auth/permissions';
+import { PpcContext } from '../../../ppc-context';
+import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { datosView, type DatosView } from '@/lib/ads/datos-views';
 import type React from 'react';
 import { changeActorLabel, DAY_STATUS_LABEL, datosHref, HOURLY_KEEP_DAYS, METRIC_LABEL, type DatosQuery, type DatosVista, type Delta, type DayRow, type MetricKey } from '@/lib/ads/datos';
@@ -112,6 +113,13 @@ export default async function AdsDatosPage({ params, searchParams }: { params: P
   const hac: HourActionContext | null | 'error' = v.vista === 'horas' ? await hourActionContext(user.tenantId, v.accountId, scope).catch(fail('llamadas y formularios')) : null;
   // ADS-17-DATOS: un `?dia=` válido en la URL (los avisos enlazan así) pone el detalle de ese día arriba; sin él, la matriz
   // del periodo va primero y el día queda plegado. Solo se arrastra `dia` en los enlaces si llegó explícito.
+  const matrix = hm && hm!=='error' ? hm.matrix : null;
+  const segments = dev && dev!=='error' && !dev.campaignUnknown && dev.facts.length ? dev.coverage : null;
+  const options = matrix?.total && !matrix.daysOutside && matrix.daysSeen===matrix.days && !matrix.daysPartial &&
+    !matrix.includesToday && !matrix.total.convMissing ? [1,2,3,4,5,6] :
+    segments?.matches && !segments.error && segments.daysWithData===segments.days ? [24,25,26,27,28] :
+    v.vista==='conversiones' && v.byAction?.columns.length ? [59,60,61,65] : [];
+  const canReview = options.length>0 && !v.totals.daysGap && !v.simulated && !v.campaignUnknown && (await checkPermission('edit')).ok;
   const diaExplicit = v.vista === 'horas' && typeof q.dia === 'string' && v.hourly?.day === q.dia;
   const p = v.period;
   // Selector de fechas (4 dic 2026): «este mes» y «mes pasado» viajan como `p`, igual que los «últimos N días».
@@ -178,6 +186,14 @@ export default async function AdsDatosPage({ params, searchParams }: { params: P
       </div>
 
       <ViewTabs tabs={VISTAS.map((t) => ({ key: t.key, label: t.label, href: link({ vista: t.key }) }))} active={v.vista} label="Vistas de los datos" />
+
+      {canReview && v.totals.m && <PpcContext account={{id:v.accountId,name:v.accountName,simulated:v.simulated}}
+        allowed={options} campaignId={v.campaign??undefined}
+        label={matrix?'Revisar horarios y pujas':segments?'Revisar dispositivos y redes':'Revisar objetivos de conversión'}
+        source={{title:v.campaignName??v.accountName,lines:[
+          `${dayRange(p.from,p.to)} · ${v.totals.m.clicks} clics · ${money(v.totals.m.cost,v.currency)} · ${v.totals.m.conversions} conversiones`,
+          matrix?'Contrasta cada franja con las llamadas y los formularios antes de excluirla.':segments?'Comprueba el gasto y las conversiones de cada dispositivo y red.':'Contrasta las acciones con el embudo del cliente.'
+        ]}}/>}
 
       {v.vista === 'dias' && <DaysView v={v} slug={slug} />}
       {v.vista === 'campanas' && (

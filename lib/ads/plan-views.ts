@@ -43,6 +43,7 @@ export type PlanItemView = {
   currency: string | null;
   prediction: PlanPrediction | null;
   blockedUntil: string | null;
+  campaignId?: string;
   campaignCount: number;
   response: string | null;
   responseLabel: string | null;
@@ -104,6 +105,7 @@ export async function planView(tenantId: string, accountId: string, includeEvide
     const nightDetail=night&&segments?`Campaña · ${segments.dataFrom} a ${segments.dataTo} · 00–07 h · ${night.clicks} clics · ${formatAmount(night.cost,acc.currency)} · ${night.conversions>0?'Hay conversiones. Revisa la propuesta.':'Contrasta los formularios antes de excluir.'}`:null;
     return {
       id: r.id,
+      campaignId: ids.length===1 && /^\d+$/.test(ids[0]) ? ids[0] : undefined,
       capability: r.capability,
       capLabel: CAP_LABEL[r.capability] ?? r.capability,
       section: r.section,

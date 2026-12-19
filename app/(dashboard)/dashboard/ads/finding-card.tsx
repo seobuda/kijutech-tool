@@ -1,4 +1,6 @@
 'use client';
+import { PpcContext } from './ppc-context';
+import { findingChange } from '@/lib/ads/ppc-context';
 import { RequestReview } from './_piloto/review-request';
 
 // Un hallazgo de Google Ads con su evidencia, los días que lleva abierto y las respuestas del gestor (investigación 7.4).
@@ -110,6 +112,7 @@ export function FindingCard({
     return () => window.removeEventListener(OPEN_FINDING_EVENT, onOpen);
   }, [f.id]);
   const guide = FINDING_GUIDE[f.kind as FindingKind] ?? null;
+  const change = canEdit ? findingChange(f) : null;
   const live = f.status === 'abierto' || f.status === 'silenciado';
   const option = OPTIONS.find((o) => o.key === open);
   // Revisor: una cuenta simulada no existe en Google Ads: sin enlace.
@@ -302,6 +305,8 @@ export function FindingCard({
         </div>
       )}
 
+      {change && f.accountId && <PpcContext account={{id:f.accountId,name:f.accountName??f.customerId??f.accountId,simulated:f.simulated}}
+        {...change} source={{title:f.title,lines:[...f.lines, `Última comprobación · ${fmtDate(f.lastSeenAt)}`]}}/>}
       {canEdit && live && f.accountId && <RequestReview kind="hallazgo" sourceId={f.id} pause={f.kind==='landing_caida'}/>}
       {canEdit && live && (
         <div className="mt-3 space-y-2">

@@ -99,7 +99,7 @@ export function RevisionView({ d, canEdit, audit, signals, script, margin, visib
 
       <Block id="dinero">
         <Section title="4 · ¿Dónde se va el dinero sin resultado?">
-          <AuditSection accountId={a.id} view={audit} canEdit={canEdit} />
+          <AuditSection account={{id:a.id,name:a.name??a.customerIdLabel,simulated:d.simulatedMode||a.simulated}} accountId={a.id} view={audit} canEdit={canEdit} />
         </Section>
       </Block>
 
@@ -110,7 +110,7 @@ export function RevisionView({ d, canEdit, audit, signals, script, margin, visib
             {margin?.top.length ? (
               <div className="space-y-3">
                 {margin.top.map((i) => (
-                  <PlanItemCard simulated={d.simulatedMode} key={i.id} i={i} canEdit={canEdit} compact />
+                  <PlanItemCard account={{id:a.id,name:a.name??a.customerIdLabel,simulated:a.simulated,currency:a.currency}} simulated={d.simulatedMode} key={i.id} i={i} canEdit={canEdit} compact />
                 ))}
               </div>
             ) : (

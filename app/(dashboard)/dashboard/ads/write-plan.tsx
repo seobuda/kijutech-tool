@@ -44,7 +44,7 @@ export function useWritePlan() {
     if (!plan) return;
     const id = plan.ticketId;
     start(async () => {
-      const r = await confirmAdsWriteAction(id);
+      const r = await confirmAdsWriteAction(id).catch(()=>({ok:false as const,error:'No se recibió el resultado. No repitas el cambio. Comprueba el registro de escrituras.'}));
       setPlan(null);
       setMsg(r.ok ? { ok: true, text: r.message } : { ok: false, text: r.error });
       router.refresh();

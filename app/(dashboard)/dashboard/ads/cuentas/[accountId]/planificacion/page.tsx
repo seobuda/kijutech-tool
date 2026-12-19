@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { PpcPanel } from './ppc-panel';
 import { getPilots } from '@/lib/operaciones/cabina';
 import { pilotAccess } from '@/lib/ads/pilot-inbox';
@@ -55,7 +56,22 @@ export default async function AdsPlanPage({ params, searchParams }: { params: Pr
       <PlanBar key={vista} v={v} canEdit={canEdit} vista={vista} />
       <ViewTabs tabs={tabs} active={vista} label="Vistas de la planificación" />
       {canEdit && (vista === 'margen' || vista === 'dinero') && (
-        <PpcPanel key={`${v.account.id}:${vista}:${operation}:${source?.id}`} source={source && {title:source.title,lines:source.lines}} accountId={v.account.id} name={v.account.name} simulated={v.account.simulated} initial={operation} />
+        proposal && !source ? <p role="status" className="text-sm text-warning-strong">La propuesta ya no está disponible. Actualiza la revisión antes de continuar.</p> :
+        <PpcPanel key={`${v.account.id}:${vista}:${operation}:${source?.id}`} campaignId={source?.campaignId} allowed={source?[operation]:undefined} source={source && {title:source.title,lines:source.lines}} accountId={v.account.id} name={v.account.name} simulated={v.account.simulated} initial={operation} />
+      )}
+      {canEdit && !v.account.simulated && (vista==='margen' || vista==='dinero') && (
+        <details className="text-sm">
+          <summary className="cursor-pointer font-medium">Negativas aplicadas, incidencias web y conversiones del CRM</summary>
+          <ul className="mt-2 space-y-2">
+            <li><Link className="underline" href={`/dashboard/ads/cuentas/${accountId}/terminos?vista=lote#aplicar`}>Revisar el historial y deshacer negativas propias</Link></li>
+            <li>{auth.ok && roleAllows(auth.roles,'admin') ? <Link className="underline" href="/dashboard/ads/ajustes?vista=avanzado#propuestas">Revisar propuestas de pausa o reanudación por caída de la web</Link> :
+              'Si la web falla, pide al responsable que revise la pausa desde el hallazgo de la cuenta. Solo administración puede confirmar la pausa o la reanudación.'}</li>
+            {v.account.clientId ? <>
+              <li><Link className="underline" href={`/dashboard/ads/leads/${v.account.clientId}?vista=seguimiento`}>Comprobar leads cualificados, ventas y su envío a Google</Link></li>
+              <li><Link className="underline" href={`/dashboard/ads/leads/${v.account.clientId}?vista=embudo`}>Revisar las etapas del embudo del cliente</Link></li>
+            </> : <li>Vincula la cuenta a un cliente para revisar su embudo y sus conversiones.</li>}
+          </ul>
+        </details>
       )}
       {/* ADS-17-EXECUI: ensayo plegado donde se deciden presupuesto, puja y horario. Solo quien edita; sin efectos. */}
       {canEdit && (vista === 'margen' || vista === 'dinero') && <ExecutionSection practice={practice} tenantId={user.tenantId} accountId={v.account.id} checks={v.checks} />}

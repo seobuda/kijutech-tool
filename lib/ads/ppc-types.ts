@@ -1,8 +1,12 @@
 import type { Day,Slot } from '@/lib/ads/execution/target-draft';
 import type { Match } from '@/lib/ads/execution/search-draft';
 
-export const PPC_IDS = [1,2,3,6,7,8,9,10,11,13,14,15,19,20,21,24,25,26,27,28,29,30,40,41,45,47,57] as const;
+export const ORIGINAL_PPC_IDS = [1,2,3,6,7,8,9,10,11,13,14,15,19,20,21,24,25,26,27,28,29,30,40,41,45,47,57] as const;
+export const MORE_PPC_IDS = [4,5,12,16,18,22,23,31,32,33,34,35,36,37,38,39,42,43,44,46,48,49,50,51,52,53,56,58,59,60,61,65] as const;
+export const PPC_IDS = [...ORIGINAL_PPC_IDS,...MORE_PPC_IDS].sort((a,b)=>a-b);
 export type PpcInput = {
+  amount?:number;cap?:number;second?:string;ceiling?:number;evidence?:string;reviewDate?:string;
+  start?:string;end?:string;terms?:string[];target?:string;index?:number;headline?:string;description?:string;
   op:number; campaignId:string; groupId?:string; criterionId?:string; adId?:string;
   day?:Day; from?:number; to?:number; pct?:number; geoId?:string;
   term?:string; match?:'EXACT'|'PHRASE'; placement?:string; appCategoryId?:string;
@@ -10,12 +14,26 @@ export type PpcInput = {
 };
 export type PpcInventory = {
   customerId?:string;
+  today?:string;
+  money?:Awaited<ReturnType<typeof import('@/lib/ads/ppc-money-read').readMoney>>;
+  assets?:{id:string;type:string;text:string;url?:string;end?:string;slots?:Slot[];phone?:string;country?:string;action?:string;reporting?:string}[];
+  pausedSubs?:string[];subs?:string[];
+  brands?:{id:string;name:string;excluded:boolean;criterion?:string}[];
+  search?:{id:string;name:string}[];
+  actions?:{id:string;name:string;category:string;origin:string;primary:boolean;counting:string;recent:number}[];
+  goals?:{category:string;origin:string;biddable:boolean}[];
+  outages?:{id:string;start:string;end:string;exact?:boolean}[];
+  experiment?:boolean;
+  arms?:{resourceName:string;experiment:string;control:boolean;trafficSplit:number;campaigns:string[]}[];
+  experiments?:{resourceName:string;name:string;status:string;type:string}[];
+  channel?:string;
+  brandWords?:{groupId:string;id:string;text:string;bid:number}[];
   exclusions?:{id:string;kind:string;value:string;match?:string}[];
   campaigns:{id:string;name:string;status:'ENABLED'|'PAUSED';manualCpc:boolean;presence:boolean;partners:boolean;display:boolean}[];
   groups:{id:string;name:string;bid:number;status:string}[];
-  keywords:{id:string;groupId:string;text:string;match:Match;bid:number;status:string}[];
+  keywords:{id:string;groupId:string;text:string;urls?:string[];match:Match;bid:number;status:string}[];
   negatives:string[];
-  ads:{id:string;groupId:string;status:string;url:string;headlines:string[];descriptions:string[]}[];
+  ads:{id:string;groupId:string;status:string;url:string;headlines:string[];descriptions:string[];rejected?:boolean}[];
   locations:{id:string;geoId:string;name:string;negative:boolean;modifier:number}[];
   devices:{id:string;device:string;modifier:number}[];
   schedule:(Slot & {criterionId:string})[];

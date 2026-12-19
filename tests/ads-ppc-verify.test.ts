@@ -1,6 +1,6 @@
 import {it,expect} from 'vitest';
 import {verifiedPpc} from '@/lib/ads/ppc-verify';
-import {type PpcInventory,type PpcInput,PPC_IDS} from '@/lib/ads/ppc-types';
+import {type PpcInventory,type PpcInput,ORIGINAL_PPC_IDS as PPC_IDS} from '@/lib/ads/ppc-types';
 import {buildPpc} from '@/lib/ads/ppc-plan';
 import {type Slot} from '@/lib/ads/execution/target-draft';
 
@@ -88,6 +88,7 @@ import {describe,vi,beforeAll,afterAll,afterEach} from 'vitest';
 import {eq} from 'drizzle-orm';
 import {db} from '@/lib/db/drizzle';
 import {tenants,users,adsAccounts} from '@/lib/db/schema';
+import * as permissions from '@/lib/auth/permissions';
 import * as ws from '@/lib/ads/write-store';
 import * as settings from '@/lib/ads/settings';
 import * as reader from '@/lib/ads/ppc-read';
@@ -114,7 +115,10 @@ describe.skipIf(process.env.ADS17_ISOLATED_DB!=='1')('PPC con billete y base ais
   afterAll(async()=>{if(tid)await db.delete(tenants).where(eq(tenants.id,tid));});
   afterEach(()=>{vi.unstubAllGlobals();vi.restoreAllMocks();});
   function mock(op:number,mode='ok'){
-    const {a,b,input,resources,operations}=fixture(op);
+    const {a,b,input,resources,operations}=MORE_PPC_IDS.some(n=>n===op)?(()=>{
+      const {a,b,x,r}=moreFixture(op);return {a,b,input:x,resources:r,operations:buildPpc(customerId,x,a).operations};
+    })():fixture(op);
+    vi.spyOn(permissions,'getTenantRoleNames').mockResolvedValue(mode==='editor'?['editor']:['super_admin']);
     const calls:boolean[]=[];
     const conn:api.AdsConnection={tenantId:tid,mode:'oauth',key:null,apiVersion:'v26',developerToken:'test',
       mccId:customerId,dailyOpsBudget:20000,oauth:api.oauthHandle({email:null,clientId:'test',clientSecret:'test',refreshToken:'test'})};
@@ -136,7 +140,12 @@ describe.skipIf(process.env.ADS17_ISOLATED_DB!=='1')('PPC con billete y base ais
     const prepare=async()=>createWritePlan(tid,uid,await planPpc(tid,person(),account,input));
     return {calls,prepare,a,input,conn};
   }
-  it.each([...PPC_IDS])('operación %i valida, aplica una vez y verifica',async op=>{
+  it.each([18,32,59,60])('un editor no puede preparar la operación %i reservada',async op=>{
+    const {calls,prepare}=mock(op,'editor');
+    await expect(prepare()).rejects.toThrow(/superadministrador/);
+    expect(calls).toEqual([]);
+  });
+  it.each([...PPC_IDS,...MORE_PPC_IDS])('operación %i valida, aplica una vez y verifica',async op=>{
     const {calls,prepare}=mock(op);
     const {ticketId}=await prepare();
     expect(calls).toEqual([]);
@@ -219,4 +228,104 @@ describe.skipIf(process.env.ADS17_ISOLATED_DB!=='1')('PPC con billete y base ais
     expect(await ws.uncertainPpc(tid,account)).toBe(false);
     expect(calls).toEqual([true,false]);
   });
+});
+
+import {MORE_PPC_IDS} from '@/lib/ads/ppc-types';
+function moreFixture(op:number){
+ const a=before(),x:PpcInput={op,campaignId,reason:'Ensayo ficticio',reviewed:true,evidence:'Aprobado en prueba ficticia',groupId,criterionId,adId,from:9,to:17,reviewDate:'2027-01-01',start:'2026-12-01',end:'2026-12-03',terms:['otra','tercera'],amount:[34,36,39,43].includes(op)?9:11,cap:10000,ceiling:15,second:'8',target:'7',headline:'Nuevo titular',description:'Nueva descripción',index:0,url:'https://example.org/b'};
+ a.today='2026-12-19';
+ const state={id:'1',name:'Campaña',budgetId:'11',status:'PAUSED',daily:10,shared:false,portfolio:false,learning:false,strategy:op===44?'MANUAL_CPC':'TARGET_CPA',cpa:10};
+ a.money={all:[state,{...state,name:'Otra',id:'8',budgetId:'12'}],spent:40,days:12,conversions:{'1':38}};
+ a.assets=[{id:'7',type:op===4?'CALL':'CALLOUT',text:'Antiguo',phone:'123456789',country:'ES',end:'2026-01-01'}];
+ a.keywords[0].urls=['https://example.org/a'];
+ a.keywords.push({...a.keywords[0],id:'8'});
+ a.ads[0].rejected=true;a.experiment=false;a.experiments=[];a.arms=[];
+ a.exclusions=[{id:'3',kind:'KEYWORD',value:'antigua',match:'EXACT'}];
+ a.brands=[{id:'7',name:'Marca',excluded:false}];a.search=[{id:'8',name:'Marca'}];a.subs=['ADD_KEYWORD'];
+ a.actions=['7','8'].map(id=>({id,name:'Conversión '+id,primary:id==='7',category:'QUALIFIED_LEAD',origin:'WEBSITE',counting:'MANY_PER_CLICK',recent:4}));
+ a.goals=[{category:'QUALIFIED_LEAD',origin:'WEBSITE',biddable:false}];a.outages=[];
+ const b=structuredClone(a);let r:string[]=[];
+ if(op===5){
+   const days:Slot['day'][]=['MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY'];
+   b.schedule=days.map((day,i)=>({day,start:9,end:17,criterionId:String(20+i)}));r=b.schedule.map(t=>criteria+t.criterionId);
+ }else if([12,16].includes(op)){
+   for(const [i,value] of x.terms!.entries()){const id=String(i+10);b.exclusions!.push({id,kind:'KEYWORD',value,match:op===12?'PHRASE':'EXACT'});r.push(criteria+id)}
+ }else if(op===18){b.exclusions=[];r=[criteria+'3']}
+ else if(op===22){x.target='2~8';b.keywords[0].status='PAUSED';r=[keywords+'3']}
+ else if(op===23){
+   x.target='DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING';r=[root+'/campaignBudgets/99',root+'/campaigns/66'];
+   x.bid=0.1;b.brandWords=x.terms!.map((text,i)=>({text,groupId:'55',id:String(i+10),bid:0.1}));
+   r.push(root+'/adGroups/55',...b.brandWords.map(w=>root+'/adGroupCriteria/55~'+w.id));
+   b.money!.all.push({...state,id:'66',budgetId:'99',daily:11,strategy:'MANUAL_CPC',name:'Marca · Campaña · 1'});
+ }else if(op===31){a.channel='PERFORMANCE_MAX';b.brands![0].excluded=true;b.brands![0].criterion='55';r=[criteria+'55']}
+ else if(op===32){x.target='ADD_KEYWORD';b.subs=[];b.pausedSubs=['ADD_KEYWORD'];r=[root+'/recommendationSubscriptions/ADD_KEYWORD']}
+ else if(op>=33&&op<=39){
+   b.money!.all[0].daily=x.amount!;r=[root+'/campaignBudgets/11'];
+   if(op===35){b.money!.all[1].daily=9;r.push(root+'/campaignBudgets/12')}
+ }else if([42,43,44].includes(op)){
+   b.money!.all[0].cpa=x.amount!;if(op===44){b.money!.all[0].strategy='MAXIMIZE_CONVERSIONS';b.campaigns[0].manualCpc=false}r=[campaign];
+ }else if([46,48,49,53,58].includes(op)){
+   const ad=structuredClone(a.ads[0]);ad.id='98';ad.status='PAUSED';
+   if([46,48,53].includes(op))ad.headlines[0]=x.headline!;
+   if([46,49,53].includes(op))ad.descriptions[0]=x.description!;
+   if(op===58)ad.url=x.url!;
+   b.ads.push(ad);r=[ads+'98'];
+   if(op===53||op===58){
+     const experiment=root+'/experiments/99';
+     b.experiments=[{resourceName:experiment,name:'Brain '+(op===53?'anuncio':'página')+' 1 4 2026-12-19',type:'SEARCH_CUSTOM',status:'SETUP'}];
+     b.arms=[true,false].map((control,i)=>({experiment,control,resourceName:root+'/experimentArms/99~'+(i+1),trafficSplit:50,campaigns:control?[campaign]:[]}));
+     r.push(experiment,...b.arms.map(y=>y.resourceName));
+   }
+ }else if([4,50,51].includes(op)){
+   const type=op===4?'CALL':op===50?'SITELINK':'CALLOUT';
+   r=[root+'/assets/88',root+'/campaignAssets/1~88~'+type];
+   if(op===4){
+     const days:Slot['day'][]=['MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY'];
+     b.assets=[{...a.assets[0],id:'88',slots:days.map(day=>({day,start:9,end:17}))}];r.push(root+'/campaignAssets/1~7~CALL');
+   }else b.assets!.push({id:'88',type,text:x.headline!,url:x.url});
+ }else if(op===52){b.assets=[];r=[root+'/campaignAssets/1~7~CALLOUT']}
+ else if(op===56){a.campaigns[0].status='ENABLED';r=[campaign]}
+ else if(op===59){b.actions![0].counting='ONE_PER_CLICK';r=[root+'/conversionActions/7']}
+ else if(op===60){b.actions![0].primary=false;b.actions![1].primary=true;r=['8','7'].map(id=>root+'/conversionActions/'+id)}
+ else if(op===61){b.outages=[{id:'88',start:x.start!,end:x.end!,exact:true}];r=[root+'/biddingDataExclusions/88']}
+ else if(op===65){x.target='QUALIFIED_LEAD~WEBSITE';b.goals![0].biddable=true;r=[root+'/campaignConversionGoals/1~'+x.target]}
+ return {a,b,x,r};
+}
+it.each([...MORE_PPC_IDS])('operación %i · exige revisión, recibo exacto y relectura',op=>{
+ const {a,b,x,r}=moreFixture(op);
+ const {operations}=buildPpc(customerId,x,a);
+ expect(verifiedPpc(x,a,b,operations,r)).toBe(true);
+ expect(verifiedPpc(x,a,a,operations,r)).toBe(false);
+ expect(verifiedPpc(x,a,b,operations,r.map(t=>t.replace(customerId,'9999999999')))).toBe(false);
+ expect(()=>buildPpc(customerId,{...x,reviewed:false},a)).toThrow();
+ expect(()=>buildPpc(customerId,{...x,evidence:''},a)).toThrow();
+});
+
+it('no ignora gasto activo sin proyección diaria ni admite un CPA fraccionado en estrategia',()=>{
+ const {a,x}=moreFixture(33);
+ Object.assign(a.money!.all[1],{dailyBudget:false,status:'ENABLED'});
+ expect(()=>buildPpc(customerId,x,a)).toThrow(/sin presupuesto diario/);
+ const y=moreFixture(44);
+ expect(()=>buildPpc(customerId,{...y.x,amount:10.00999999},y.a)).toThrow();
+});
+
+it.each([53,58])('el ensayo %i no se programa y se comprueba el reparto antes de darlo por bueno',op=>{
+ const {a,b,x,r}=moreFixture(op);
+ const {operations}=buildPpc(customerId,x,a);
+ expect(JSON.stringify(operations)).not.toContain('ENABLED');
+ b.arms![1].trafficSplit=10;
+ expect(verifiedPpc(x,a,b,operations,r)).toBe(false);
+ a.experiment=true;
+ expect(()=>buildPpc(customerId,x,a)).toThrow(/experimentos/);
+});
+it('la campaña de marca se crea con grupo y palabras pausados, sin anuncios',()=>{
+ const {a,b,x,r}=moreFixture(23);
+ const {operations}=buildPpc(customerId,x,a);
+ expect(JSON.stringify(operations)).not.toMatch(/ENABLED|adGroupAdOperation/);
+ b.brandWords![0].bid=20;
+ expect(verifiedPpc(x,a,b,operations,r)).toBe(false);
+});
+it.each([32,59,60])('alcance explícito de toda la cuenta al confirmar %i',op=>{
+ const {a,x}=moreFixture(op);
+ expect(buildPpc(customerId,x,a).lines[0]).toMatch(/toda la cuenta/);
 });

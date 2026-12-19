@@ -1,5 +1,6 @@
 import {z} from 'zod';
-import {PPC_IDS,type PpcInventory} from '@/lib/ads/ppc-types';
+import {morePlan} from '@/lib/ads/ppc-more-plan';
+import {MORE_PPC_IDS,PPC_IDS,type PpcInventory} from '@/lib/ads/ppc-types';
 import {changeSlots} from '@/lib/ads/ppc-slots';
 import {targeting,type Target} from '@/lib/ads/execution/target-draft';
 import {searchDraft,campaignNegative} from '@/lib/ads/execution/search-draft';
@@ -9,6 +10,13 @@ import cases from '@/lib/ads/execution/cases.json';
 const id=z.string().regex(/^[1-9]\d{0,18}$/);
 const hour=z.number().int().min(0).max(24);
 export const ppcInput=z.object({
+  amount:z.number().positive().max(1000000).optional(),cap:z.number().positive().max(10000000).optional(),
+  ceiling:z.number().positive().max(1000000).optional(),second:id.optional(),
+  evidence:z.string().trim().min(12).max(300).regex(/^[^\r\n]+$/).optional(),
+  reviewDate:z.string().date().optional(),start:z.string().date().optional(),end:z.string().date().optional(),
+  terms:z.array(z.string().trim().min(1).max(80)).min(1).max(25).optional(),
+  target:z.string().trim().min(1).max(100).optional(),index:z.number().int().min(0).max(14).optional(),
+  headline:z.string().trim().min(1).max(30).optional(),description:z.string().trim().min(1).max(90).optional(),
   op:z.number().int().refine(n=>PPC_IDS.some(i=>i===n)), campaignId:id,
   groupId:id.optional(),criterionId:id.optional(),adId:id.optional(),
   day:z.enum(['MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY','SUNDAY']).optional(),
@@ -45,9 +53,19 @@ export function buildPpc(customerId:string,raw:unknown,v:PpcInventory,resolved='
   const finish=(operations:Record<string,unknown>[],description:string)=>{
     check(operations.length>0&&operations.length<=84);
     const title=op===57?'Crear variante pausada con otra URL':op===47?'Pausar anuncio':spec.title;
-    const verify=[24,25].includes(op)?'Comprueba el nuevo ajuste en Dispositivos.':op===57?'Comprueba el destino de la variante pausada. El original se conserva.':spec.check;
+    const verify=op===23?'Comprueba el presupuesto y la campaña en pausa. Revisa las palabras de marca antes de excluirlas en las campañas genéricas.':
+      [53,58].includes(op)?'Revisa el borrador, los dos grupos de prueba y la medición. Sigue sin tráfico.':
+      [24,25].includes(op)?'Comprueba el nuevo ajuste en Dispositivos.':op===57?'Comprueba el destino de la variante pausada. El original se conserva.':spec.check;
+    if([32,59,60].includes(op)){
+      return {input,operations,summary:title+' · Toda la cuenta '+customerId,lines:['Afecta a toda la cuenta, incluidas otras campañas.',...lines.slice(1),description,'Después: '+verify]};
+    }
     return {input,operations,summary:title+' · '+c.name+' · '+customerId,lines:[...lines,description,'Después: '+verify]};
   };
+  if(MORE_PPC_IDS.some(n=>n===op)){
+    const plan=morePlan(customerId,input,v,protectedCampaign);
+    lines.push('Comprobación: '+input.evidence);
+    return finish(plan.operations,plan.description);
+  }
   if([1,2,3,6].includes(op)){
     const desiredSchedule=changeSlots(op,v.schedule,day!,from!,to!,pct!);
     const date=day?labels[days.indexOf(day)]:'';

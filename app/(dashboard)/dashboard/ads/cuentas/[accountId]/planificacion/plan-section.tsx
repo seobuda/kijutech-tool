@@ -4,10 +4,10 @@ import { RequestReview } from '../../../_piloto/review-request';
 // Google Ads · Planificación de una cuenta (paso 10 y paso final). Elementos de la revisión por sección del guion, con su
 // evidencia, «qué hacer» (a mano en Google Ads), la predicción si es R2/R3 y las respuestas del gestor; borradores de
 // anuncio a petición; ajustes de la cuenta (calidad del lead, capacidades de volumen, sector, motivos de negocio). Quien
-// solo puede ver, ve sin botones. Nada escribe en Google Ads.
+// solo puede ver, ve sin botones. Los cambios reales solo se preparan en el panel de revisión.
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
-import { PPC_IDS } from '@/lib/ads/ppc-types';
+import { PlanChange } from '../../../ppc-context';
 import { useRouter } from 'next/navigation';
 import { BookOpen, CircleCheck, ClipboardCopy, Eye, FlaskConical, PenLine, RefreshCw, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -56,8 +56,7 @@ export function StatusBadge({ s }: { s: string }) {
 
 /**
  * Respuestas de un elemento (ADS-17-PLAN): agrupadas en «Registrar como hecho» (aplicado a mano o borrador aprobado),
- * «Aplazar» y «Descartar» (con motivo), y «Probar en la mitad» donde la regla lo permite. No hay «Ejecutar»: desde
- * Planificación nada se aplica en Google Ads. Se resalta la respuesta ya dada.
+ * «Aplazar» y «Descartar» (con motivo), y «Probar en la mitad» donde la regla lo permite. Estas respuestas solo registran una decisión. Se resalta la respuesta ya dada.
  */
 function Responses({ i }: { i: PlanItemView }) {
   const { pending, msg, run } = useAction();
@@ -117,7 +116,7 @@ function Responses({ i }: { i: PlanItemView }) {
   );
 }
 
-export function ItemCard({ i, canEdit, compact = false, simulated=true }: { simulated?:boolean; i: PlanItemView; canEdit: boolean; compact?: boolean }) {
+export function ItemCard({ i, canEdit, compact = false, simulated=true, account }: { account?:PlanView['account']; simulated?:boolean; i: PlanItemView; canEdit: boolean; compact?: boolean }) {
   const [open, setOpen] = useState(!compact);
   return (
     <article className="rounded-xl border bg-card p-4 text-sm">
@@ -143,7 +142,7 @@ export function ItemCard({ i, canEdit, compact = false, simulated=true }: { simu
           )}
         </div>
       </header>
-      {open && <ItemDetail simulated={simulated} i={i} canEdit={canEdit} className="mt-2" />}
+      {open && <ItemDetail account={account} simulated={simulated} i={i} canEdit={canEdit} className="mt-2" />}
     </article>
   );
 }
@@ -152,12 +151,12 @@ export function ItemCard({ i, canEdit, compact = false, simulated=true }: { simu
  * Detalle de un elemento (evidencia, borrador, qué hacer, predicción, respuesta dada y respuestas). Lo comparten la
  * tarjeta (`ItemCard`, en la Revisión del Resumen) y la fila desplegable de la lista de Planificación.
  */
-export function ItemDetail({ i, canEdit, className, simulated=true }: { simulated?:boolean; i: PlanItemView; canEdit: boolean; className?: string }) {
+export function ItemDetail({ i, canEdit, className, simulated=true, account }: { account?:PlanView['account']; simulated?:boolean; i: PlanItemView; canEdit: boolean; className?: string }) {
   return (
         <div className={`space-y-2 ${className ?? ''}`}>
           {needsConsult(i) && (
             <p role="note" className="flex items-start gap-1.5 font-medium text-destructive">
-              <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /> Riesgo alto: consúltalo antes de aplicarlo a mano.
+              <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /> Riesgo alto: consúltalo antes de aplicar el cambio.
             </p>
           )}
           {i.lines.length > 0 && (
@@ -196,6 +195,7 @@ export function ItemDetail({ i, canEdit, className, simulated=true }: { simulate
               </ul>
             </div>
           )}
+          {canEdit && account && !simulated && <PlanChange account={account} item={i} />}
           {canEdit && !!i.operations?.length && (
             <details className="text-sm">
               <summary className="cursor-pointer font-medium">Qué comprobar en Google Ads</summary>
@@ -204,9 +204,6 @@ export function ItemDetail({ i, canEdit, className, simulated=true }: { simulate
                 {op.context&&<p className="text-muted-foreground">{op.context}</p>}
                 <p>{op.guard}</p>
                 <p className="text-muted-foreground">{op.check}</p>
-                {!simulated && !i.changedSincePlan && !i.measurementIssue && !i.blockedUntil && !i.response && op.practiceHref && PPC_IDS.some(n=>n===op.id) &&
-                  <><p>Comprueba la campaña y los datos actuales antes de elegir el cambio.</p><Link className="mr-3 inline-flex min-h-10 items-center font-medium text-brand underline"
-                    href={op.practiceHref.replace(`&practica=${op.id}#practica`,`&operacion=${op.id}&propuesta=${encodeURIComponent(i.id)}#cambios`)}>Revisar cambio</Link></>}
                 {op.practiceHref && <Link className="inline-flex min-h-8 items-center underline" href={op.practiceHref}>Practicar con ejemplo</Link>}
               </div>)}
             </details>

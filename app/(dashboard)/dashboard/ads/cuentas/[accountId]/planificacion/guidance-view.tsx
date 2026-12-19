@@ -3,9 +3,10 @@
 // Google Ads · Planificación: guía operativa del manual (ADS-17-GUIA, 17 dic 2026). Las 54 técnicas de
 // docs/ads/OPTIMIZACION-PPC.md como lista compacta y filtrable, no como tarjetas: cada fila dice si la revisión vigente
 // trae evidencia, y al abrirla, los pasos, los enlaces internos y la preparación manual para copiar. Solo usa los
-// elementos que la pantalla ya recibe. Nada escribe en Google Ads; los botones solo copian o enlazan.
+// elementos que la pantalla ya recibe. La revisión de un cambio se ofrece solo cuando existe una propuesta compatible.
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
+import { PlanChange } from '../../../ppc-context';
 import { ChevronDown, ClipboardCopy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -43,15 +44,7 @@ function CopyPrep({ text }: { text: string }) {
   );
 }
 
-const change: Record<string, [number,string]> = {
-  T13: [1,'Excluir madrugada'], T18: [40,'Ajustar CPC del grupo'],
-  T21: [13,'Añadir negativa'], T22: [15,'Excluir término'],
-  T35: [27,'Revisar socios de búsqueda'], T36: [24,'Revisar puja móvil'], T37: [7,'Revisar presencia'],
-  T38: [57,'Preparar variante']
-};
-
-function Row({ r, accountId }: { r: GuideRow; accountId?:string }) {
-  const operation=change[r.id];
+function Row({ r, plan }: { r: GuideRow; plan?:PlanView }) {
   return (
     <li className="border-b last:border-b-0">
       <details>
@@ -123,10 +116,10 @@ function Row({ r, accountId }: { r: GuideRow; accountId?:string }) {
             </div>
           </dl>
           {r.manual && <p className="rounded-lg bg-muted/50 px-3 py-2 text-xs">Fuera de la herramienta: {r.manual}</p>}
-          {accountId && operation && <Link className="mr-3 inline-block py-2 font-medium text-brand underline"
-            href={`/dashboard/ads/cuentas/${accountId}/planificacion?vista=dinero&operacion=${operation[0]}#cambios`}>
-            {operation[1]}…
-          </Link>}
+          {plan && r.evidence.map(e=>{
+            const item = plan.items.find(i=>i.id===e.itemId);
+            return item && <PlanChange key={item.id} account={plan.account} item={item}/>;
+          })}
           <CopyPrep text={r.prep} />
         </div>
       </details>
@@ -184,7 +177,7 @@ export function GuidanceView({ v, canEdit=false }: { v: PlanView; canEdit?:boole
           </div>
           <ul aria-label="Técnicas del manual">
             {shown.map((r) => (
-              <Row key={r.id} r={r} accountId={canEdit && !v.account.simulated?v.account.id:undefined} />
+              <Row key={r.id} r={r} plan={canEdit && !v.account.simulated?v:undefined} />
             ))}
           </ul>
         </div>

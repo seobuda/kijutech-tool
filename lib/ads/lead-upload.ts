@@ -17,7 +17,7 @@ import type { AdsLeadClientRow } from '@/lib/db/schema';
 const FINAL = ['enviada', 'confirmada', 'desconocido', 'simulada', 'pendiente'];
 const DEFAULT_CLICK_WINDOW = 30;
 
-async function actionByResource(accountId: string, resource: string | null): Promise<(ActionForUpload & { attrs: Record<string, unknown> }) | null> {
+export async function actionByResource(accountId: string, resource: string | null): Promise<(ActionForUpload & { attrs: Record<string, unknown> }) | null> {
   if (!resource) return null;
   const [a] = await db
     .select({ resourceName: adsConversionActions.resourceName, nativeId: adsConversionActions.nativeId, name: adsConversionActions.name, type: adsConversionActions.type, status: adsConversionActions.status, primaryForGoal: adsConversionActions.primaryForGoal, ownerCustomerId: adsConversionActions.ownerCustomerId, attrs: adsConversionActions.attrs })

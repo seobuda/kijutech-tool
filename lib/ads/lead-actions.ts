@@ -28,7 +28,7 @@ import {
   checkCaptureLandings
 } from '@/lib/ads/lead-store';
 import { closePlanStep, markChangeDone, refreshPlan, sendNotice } from '@/lib/ads/lead-measure';
-import { runUploads } from '@/lib/ads/lead-upload';
+import { prepareLeadBatch, sendLeadBatch, type LeadPreview, type LeadScope } from '@/lib/ads/lead-manual';
 import { mondayOf, isStage, isInvalidReason, type LeadStage, type InvalidReason } from '@/lib/ads/lead-rules';
 import { ensureScheduleIfMissing } from '@/lib/core/jobs';
 
@@ -321,14 +321,24 @@ export async function deleteClientLeadDataAction(clientId: string): Promise<Ok<{
   }
 }
 
-export async function runLeadUploadsNowAction(): Promise<Ok<{ sent: number; rejected: number; skipped: string[] }>> {
+export async function prepareLeadUploadAction(scope:LeadScope):Promise<Ok<{plan:LeadPreview}>>{
   try {
     const user = await requirePermission('admin');
-    const r = await runUploads(user.tenantId);
-    refresh();
-    return { ok: true, sent: r.sent, rejected: r.rejected, skipped: r.skipped.slice(0, 5) };
-  } catch (e) {
-    return fail(e, 'No se pudo subir');
+    return {ok:true,plan:await prepareLeadBatch(user,scope)};
+  } catch(e) {
+    return fail(e,'No se pudo preparar la importación');
+  }
+}
+
+export async function runLeadUploadsNowAction(plan?:LeadPreview):Promise<Ok<{sent:number}>> {
+  try {
+    const user = await requirePermission('admin');
+    if(!plan) return {ok:false,error:'Prepara una importación para un solo cliente, cuenta y tipo de conversión.'};
+    const sent=await sendLeadBatch(user,plan);
+    refresh(plan.clientId);
+    return {ok:true,sent};
+  } catch(e){
+    return fail(e,'No se pudo verificar el envío. Comprueba el registro antes de continuar');
   }
 }
 

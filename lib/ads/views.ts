@@ -66,10 +66,13 @@ export type FindingView = {
   reopened: { at: string; by: string; undid: string | null }[];
   /** Pestaña «Datos» de la cuenta con las fechas y la campaña de la evidencia (null: hallazgo de toda la agencia). */
   datosHref: string | null;
+  campaignNativeId?: string;
+  spendingSpike?: boolean;
+  searchTerm?: string;
 };
 
 function toView(f: fs.FindingListRow, responses: fs.ResponseRow[], now: Date): FindingView {
-  const ev = (f.evidence ?? {}) as { lines?: string[]; related?: string[]; fyi?: boolean; vencido?: boolean; reopened?: { at?: string; by?: string; undid?: string | null }[] };
+  const ev = (f.evidence ?? {}) as { campaignNativeId?:unknown; data?:{display?:unknown}; lines?: string[]; related?: string[]; fyi?: boolean; vencido?: boolean; reopened?: { at?: string; by?: string; undid?: string | null }[] };
   const mine = responses.filter((r) => r.findingId === f.id);
   const last = mine[mine.length - 1]?.response ?? null;
   const info = KIND_INFO[f.kind as FindingKind];
@@ -86,6 +89,9 @@ function toView(f: fs.FindingListRow, responses: fs.ResponseRow[], now: Date): F
     accountName: f.accountName,
     customerId: f.customerId,
     campaignName: f.campaignName,
+    campaignNativeId: typeof ev.campaignNativeId==='string' && /^\d+$/.test(ev.campaignNativeId) ? ev.campaignNativeId : undefined,
+    spendingSpike: f.kind==='campana_parada_desbocada' && /^desbocada(dia|mes)?:/.test(f.causeKey),
+    searchTerm: f.kind==='termino_come_gasto' && typeof ev.data?.display==='string' ? ev.data.display : undefined,
     simulated: Boolean(f.simulated),
     channel: f.channel,
     recipient: f.recipient,

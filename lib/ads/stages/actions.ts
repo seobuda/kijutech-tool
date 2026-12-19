@@ -17,12 +17,16 @@
 // GoHighLevel ni en Google Ads, cambia la marca de un lead o activa la subida offline.
 import { revalidatePath } from 'next/cache';
 import { requirePermission } from '@/lib/auth/permissions';
+import { listGhlPipelines } from '@/lib/ads/stages/pipelines';
+import { STAGE_LIMITS } from '@/lib/ads/stages/model';
 import { publicError } from '@/lib/errors';
 import {
   AdsStageError,
   deleteClientStageEvents,
   deleteStageConfig,
   getStageView,
+  normalizeStageConfig,
+  enableGateErrors,
   revokeStageSecret,
   rotateStageSecret,
   saveStageConfig,
@@ -100,7 +104,25 @@ export async function saveAdsStageConfigAction(clientId: string, config: unknown
     const user = await requirePermission('admin');
     if (!validClient(clientId)) return NOT_FOUND;
     if (tooBig(config)) return { ok: false, error: 'Configuración demasiado grande' };
-    const r = await saveStageConfig(user.tenantId, clientId, config, Number(expectedVersion), who(user));
+    const parsed=normalizeStageConfig(config);
+    if(!parsed.ok) return {ok:false,error:parsed.errors[0],errors:parsed.errors};
+    const cfg=parsed.config;
+    // Se puede desconectar sin acceso al CRM. Para activar, comprueba los identificadores y el orden en la subcuenta.
+    if(cfg.enabled){
+      const view=await getStageView(user.tenantId,clientId);
+      const issues=enableGateErrors(cfg,{connected:view.connection.connected,authorized:view.authorized});
+      if(issues.length) return {ok:false,error:issues[0],errors:issues};
+      const current=await listGhlPipelines(user.tenantId,clientId);
+      if(!current.ok) return current;
+      const pipe=current.pipelines.find(p=>p.id===cfg.pipelineId);
+      let last=-1;
+      for(const step of cfg.steps){
+        const index=pipe?.steps.findIndex(s=>s.id===step.id && s.label.slice(0,STAGE_LIMITS.maxLabelLength).trim()===step.label)??-1;
+        if(index<=last) return {ok:false,error:'El embudo o sus etapas no coinciden con GoHighLevel. Vuelve a leerlos y revisa la selección.'};
+        last=index;
+      }
+    }
+    const r = await saveStageConfig(user.tenantId, clientId, cfg, Number(expectedVersion), who(user));
     refresh(clientId);
     return { ok: true, ...r };
   } catch (e) {

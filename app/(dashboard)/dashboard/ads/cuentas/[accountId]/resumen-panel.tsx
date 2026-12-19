@@ -10,6 +10,8 @@
 // dice «No se pudo cargar», sin tumbar a las demás; sin datos, lo dice (nunca un cero falso). El color nunca va solo
 // (siempre cifra o palabra), los gráficos son barras CSS con `aria-label` y las cifras salen de lib/ads/format.ts.
 import Link from 'next/link';
+import { googleChange } from '@/lib/ads/ppc-context';
+import { PpcContext } from '../../ppc-context';
 import { ArrowDownRight, ArrowUpRight, Minus, TriangleAlert } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { AccountDetail } from '@/lib/ads/views';
@@ -26,6 +28,7 @@ import {
   paceCard,
   pmaxChannels,
   recommendationsCard,
+  recLabel,
   qualityCard,
   panelWords,
   quickIdeas,
@@ -630,12 +633,12 @@ export function AuditPanel({ a, accountId }: { a: PanelAudit | null; accountId: 
  * Recomendaciones de Google: el nivel de optimización en grande (dejando claro qué mide) y las pendientes cribadas con el
  * criterio de la auditoría. Es la última foto semanal: no depende del periodo del selector de fechas.
  */
-export function RecommendationsPanel({ r, accountId, now }: { r: PanelRecommendations | null; accountId: string; /** Momento de la carga (ISO). */ now: string }) {
+export function RecommendationsPanel({ r, accountId, now, account }: { account?:{id:string;name:string;simulated:boolean}; r: PanelRecommendations | null; accountId: string; /** Momento de la carga (ISO). */ now: string }) {
   const c = r?.state === 'ok' ? recommendationsCard(r, now) : null;
   return (
     <Panel
       title="Recomendaciones de Google"
-      help="El nivel de optimización de Google mide cuánto se siguen sus recomendaciones, no el rendimiento. Debajo, las pendientes cribadas: higiene (aplicar a mano), gasto (descartar con motivo) y otras. Foto semanal."
+      help="El nivel de optimización de Google mide cuánto se siguen sus recomendaciones, no el rendimiento. Debajo, las pendientes cribadas: higiene (revisar antes de aplicar), gasto (descartar con motivo) y otras. Foto semanal."
       footer={{ href: resumenHref(accountId, 'revision', 'dinero'), label: 'Ver el cribado en la auditoría' }}
     >
       {!r ? (
@@ -668,7 +671,7 @@ export function RecommendationsPanel({ r, accountId, now }: { r: PanelRecommenda
                   <li key={g.key}>
                     <p className="flex items-baseline justify-between gap-3">
                       <span className="font-medium">
-                        {g.title} <span className="text-xs font-normal text-muted-foreground">· {g.hint}</span>
+                        {g.title} <span className="text-xs font-normal text-muted-foreground">· {account && g.key==='util'?'revisar antes de aplicar':g.hint}</span>
                       </span>
                       <span className="shrink-0 font-semibold tabular-nums">{num(g.total, 0)}</span>
                     </p>
@@ -679,7 +682,14 @@ export function RecommendationsPanel({ r, accountId, now }: { r: PanelRecommenda
                         {/* Recorte del 12 dic (R7): un tipo sin traducción no enseña la constante de Google; se suma en «Otros tipos». */}
                         {g.types.filter((t) => !RAW_CODE.test(t.label)).slice(0, PANEL_REC_ROWS).map((t) => (
                           <li key={t.label} className="flex items-baseline justify-between gap-3 text-muted-foreground">
-                            <span className="min-w-0 break-words">{t.label}</span>
+                            <div className="min-w-0 break-words">{t.label}
+                              {account && !c.stale && g.key==='util' && <PpcContext account={account}
+                                allowed={r.types.filter(x=>x.n>0 && recLabel(x.type)===t.label).flatMap(x=>googleChange(x.type))}
+                                label="Revisar propuesta" source={{title:t.label,lines:[
+                                  `Google Ads · ${day(r.at)} · ${t.n} pendientes en la cuenta`,
+                                  'Google solo indica el tipo de recomendación. Verifica la campaña y el recurso antes de preparar tu cambio.'
+                                ]}}/>}
+                            </div>
                             <span className="shrink-0 text-xs tabular-nums">{num(t.n, 0)}</span>
                           </li>
                         ))}
@@ -877,7 +887,7 @@ export function IdeasPanel({ k, q, accountId, currency, per }: { k: PanelKeyword
 
 // --- El panel ------------------------------------------------------------------------------------------------------------
 
-export function ResumenPanel({ d, p }: { d: AccountDetail; p: ResumenPanelData | null }) {
+export function ResumenPanel({ d, p, canEdit=false }: { canEdit?:boolean; d: AccountDetail; p: ResumenPanelData | null }) {
   const id = d.account.id;
   const cur = p?.currency ?? d.row?.currency ?? d.account.currency;
   if (!p) return <p className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">No se ha podido cargar el panel de la cuenta. Recarga la página.</p>;
@@ -926,7 +936,7 @@ export function ResumenPanel({ d, p }: { d: AccountDetail; p: ResumenPanelData |
         <SectionLabel>Salud de la cuenta</SectionLabel>
         <div className="space-y-4">
           <AuditPanel a={p.audit} accountId={id} />
-          <RecommendationsPanel r={p.recommendations} accountId={id} now={p.now} />
+          <RecommendationsPanel account={canEdit && !d.simulatedMode && !d.account.simulated ? {id,name:d.account.name??d.account.customerIdLabel,simulated:false}:undefined} r={p.recommendations} accountId={id} now={p.now} />
           <QualityPanel q={p.quality} accountId={id} />
           <LandingPanel rows={p.landings} accountId={id} currency={cur} now={p.now} />
           <IdeasPanel k={p.keywords} q={p.quality} accountId={id} currency={cur} per={per} />

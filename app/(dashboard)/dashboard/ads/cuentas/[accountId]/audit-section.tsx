@@ -1,4 +1,8 @@
 'use client';
+import { PpcContext } from '../../ppc-context';
+import { auditChange } from '@/lib/ads/ppc-context';
+type ChangeAccount = {id:string;name:string;simulated:boolean};
+
 
 // Google Ads · Cuenta · paso 4 del guion de revisión: «¿Dónde se va el dinero sin resultado?» (auditoría de higiene, paso 3;
 // diseño §13.7). Los 3 primeros controles en «mal» con su evidencia, qué hacer (a mano en Google Ads), la predicción si
@@ -96,7 +100,8 @@ function Responses({ i }: { i: AuditItemView }) {
   );
 }
 
-function ItemCard({ i, canEdit, compact = false }: { i: AuditItemView; canEdit: boolean; compact?: boolean }) {
+function ItemCard({ i, canEdit, compact = false, account }: { account?:ChangeAccount; i: AuditItemView; canEdit: boolean; compact?: boolean }) {
+  const options = canEdit && account ? auditChange(i) : null;
   const [open, setOpen] = useState(!compact);
   return (
     <article className="rounded-xl border bg-card p-4 text-sm">
@@ -174,6 +179,8 @@ function ItemCard({ i, canEdit, compact = false }: { i: AuditItemView; canEdit: 
               {i.response === 'hecho' && i.status === 'mal' ? ' · la vigilancia aún lo ve mal' : ''}
             </p>
           )}
+          {options && account && <PpcContext account={account} allowed={options} label="Revisar cambio"
+            source={{title:i.title,lines:[...i.lines,'Contrasta el control con la configuración actual antes de elegir la campaña.']}}/>}
           {canEdit && (i.status === 'mal' || i.control === 'propiedad_accesos') && <Responses i={i} />}
           <details className="text-xs text-muted-foreground">
             <summary className="cursor-pointer">Detalles técnicos</summary>
@@ -315,7 +322,7 @@ function FichaFacts({ accountId, ficha, canEdit }: { accountId: string; ficha: N
   );
 }
 
-export function AuditSection({ accountId, view, canEdit }: { accountId: string; view: AuditView; canEdit: boolean }) {
+export function AuditSection({ accountId, view, canEdit, account }: { account?:ChangeAccount; accountId: string; view: AuditView; canEdit: boolean }) {
   const a = view.audit;
   if (!a) {
     return (
@@ -364,7 +371,7 @@ export function AuditSection({ accountId, view, canEdit }: { accountId: string; 
       {view.top.length ? (
         <div className="space-y-3">
           {view.top.map((i) => (
-            <ItemCard key={i.id} i={i} canEdit={canEdit} />
+            <ItemCard account={account} key={i.id} i={i} canEdit={canEdit} />
           ))}
         </div>
       ) : (
@@ -379,7 +386,7 @@ export function AuditSection({ accountId, view, canEdit }: { accountId: string; 
             <section key={t} className="space-y-2">
               <h4 className="text-sm font-semibold">{TANDA_LABEL[t]}</h4>
               {list.map((i) => (
-                <ItemCard key={i.id} i={i} canEdit={canEdit} compact />
+                <ItemCard account={account} key={i.id} i={i} canEdit={canEdit} compact />
               ))}
             </section>
           ))}

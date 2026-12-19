@@ -103,6 +103,7 @@ export async function perfView(tenantId: string, accountId: string, q: { level: 
           s,
           row: {
             id: c.nativeId,
+            channel: c.channel,
             name: c.name ?? c.nativeId,
             href: datosHref(accountId, { ...(period && !period.preset ? (period.key === 'custom' ? { from, to } : { preset: period.key as 'mes' | 'mes_pasado' }) : { preset: days }), campaign: c.nativeId }),
             sub: [labelOf(STATUS_LABEL, c.status), c.channel === 'SEARCH' ? 'Búsqueda' : c.channel === 'PERFORMANCE_MAX' ? 'Máximo rendimiento' : c.channel].filter(Boolean).join(' · '),
@@ -142,7 +143,7 @@ export async function perfView(tenantId: string, accountId: string, q: { level: 
     const list = rows.map((r) => {
       const t = info.get(r.k);
       const motive = t?.motive && t.motive in MOTIVE_INFO ? MOTIVE_INFO[t.motive as TermMotive].label : null;
-      return { s: sums(r), row: { id: r.k, name: r.term ?? r.k, sub: [t?.excluded ? 'ya negativizado' : null, t?.protected ? 'protegido' : null, motive ? `posible negativa: ${motive}` : null].filter(Boolean).join(' · '), ...metricsOf(sums(r)) } as PerfViewRow };
+      return { s: sums(r), row: { id: r.k, excluded:Number(!!t?.excluded), protected:Number(!!t?.protected), negativeCandidate:Number(!!motive), name: r.term ?? r.k, sub: [t?.excluded ? 'ya negativizado' : null, t?.protected ? 'protegido' : null, motive ? `posible negativa: ${motive}` : null].filter(Boolean).join(' · '), ...metricsOf(sums(r)) } as PerfViewRow };
     });
     return {
       ...base,
@@ -243,6 +244,7 @@ export async function perfView(tenantId: string, accountId: string, q: { level: 
     const where = [campName.get(a.campaignNativeId) ?? a.campaignNativeId, level !== 'grupo' ? (groupName.get(a.adGroupNativeId) ?? a.adGroupNativeId) : null].filter(Boolean).join(' › ');
     const row: PerfViewRow = {
       id: k,
+      campaignId: a.campaignNativeId,
       name: (level === 'grupo' ? e?.name : level === 'palabra' ? e?.name : (e?.name ?? `Anuncio ${a.entityId}`)) ?? (level === 'grupo' ? `Grupo ${a.adGroupNativeId}` : a.entityId),
       sub: [where, labelOf(STATUS_LABEL, e?.status)].filter(Boolean).join(' · '),
       ...metricsOf(a.s)

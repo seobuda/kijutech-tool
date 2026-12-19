@@ -193,11 +193,13 @@ export async function setAdsAccountWritesAction(accountId: string, enabled: bool
   }
 }
 
-export async function loadPpcAction(accountId:string,campaignId?:string):Promise<Ok<{data:PpcInventory}>>{
+export async function loadPpcAction(accountId:string,campaignId?:string,op=0):Promise<Ok<{data:PpcInventory}>>{
   try{
     const user=await requirePermission('edit');
     if(!isId(accountId))return {ok:false,error:'Cuenta inválida.'};
-    const {inventory}=await loadPpc(user.tenantId,user,accountId,campaignId);
+    if([18,32,59,60].includes(op))await requirePermission('users');
+    const {inventory}=await loadPpc(user.tenantId,user,accountId,campaignId,op);
+    if(inventory.assets)inventory.assets=inventory.assets.map(({phone,country,action,reporting,...safe})=>safe);
     return {ok:true,data:inventory};
   }catch(e){return fail(e,'No se pudo verificar el inventario de Google Ads. Revisa las campañas y la conexión.');}
 }

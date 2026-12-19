@@ -216,7 +216,7 @@ export function StageConfigEditor({
   extra,
   simulating = false
 }: {
-  pipeline: Pick<StagePipelineOption, 'id' | 'name' | 'stages'>;
+  pipeline: Pick<StagePipelineOption, 'id' | 'name' | 'stages'> & Partial<Pick<StagePipelineOption,'saved'>>;
   draft: StageDraft;
   canSave: boolean;
   saveBlockedReason: string | null;
@@ -261,9 +261,12 @@ export function StageConfigEditor({
       )}
       <div className="flex flex-wrap items-center gap-2" data-stage-editor-actions={simulating ? 'simulando' : 'real'}>
         {!simulating && (
-          <Button size="sm" disabled={!canSave || blocked || pending} onClick={onSave}>
-            Guardar etapas
-          </Button>
+          <ConfirmInline key={JSON.stringify([cfg,pipeline.saved?.version])}
+            label="Guardar etapas" pending={pending} disabled={!canSave || blocked} tone="default"
+            warning={cfg.enabled
+              ? `Guardar y activar «${pipeline.name}» con ${cfg.steps.length} etapas. Comprobaremos el embudo en GoHighLevel. No se envían conversiones a Google.`
+              : `Guardar «${pipeline.name}» con la recepción de eventos desactivada.`}
+            confirmText="Confirmar y guardar" onConfirm={()=>onSave?.()}/>
         )}
         {onSimulate && (
           <Button size="sm" variant="outline" disabled={pending || !validCfg(cfg)} onClick={onSimulate}>

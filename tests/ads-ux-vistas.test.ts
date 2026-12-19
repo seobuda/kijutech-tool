@@ -624,7 +624,7 @@ describe('Google Ads · cada vista se pinta con admin, editor y lector (CA3) y s
       // (Un borrador, un argumento o lo bloqueado tienen su propia siguiente acción; el aviso del detalle sale igual.)
       for (const item of v!.items.filter((i) => reviewed && needsConsult(i) && Object.values(PLAN_VISTA_SECTIONS).some((s) => s.includes(i.section)))) {
         const row = rowHtml(html, item.id);
-        expect(row, `${item.title}: aviso de riesgo alto`).toContain('Riesgo alto: consúltalo antes de aplicarlo a mano.');
+        expect(row, `${item.title}: aviso de riesgo alto`).toContain('Riesgo alto: consúltalo antes de aplicar el cambio.');
         expect(hasButton(row, 'Probar en la mitad'), `${item.title}: el riesgo alto no se prueba en la mitad`).toBe(false);
         if (item.blockedUntil || item.kind === 'borrador' || item.kind === 'argumento') continue;
         expect(nextStep(item)).toMatchObject({ label: 'Consultar antes de aplicar', decide: true });
@@ -650,7 +650,7 @@ describe('Google Ads · cada vista se pinta con admin, editor y lector (CA3) y s
         expect(got.st.blocks).toEqual(EXPECTED.margen);
         const row = rowHtml(got.html, forced.id);
         expect(row).toContain('Consultar antes de aplicar');
-        expect(row).toContain('Riesgo alto: consúltalo antes de aplicarlo a mano.');
+        expect(row).toContain('Riesgo alto: consúltalo antes de aplicar el cambio.');
         expect(hasButton(row, 'Probar en la mitad'), 'el riesgo alto no se prueba en la mitad').toBe(false);
         expect(hasButton(row, 'Ejecutar')).toBe(false);
         const rowResponses = responses.filter((l) => hasButton(row, l));

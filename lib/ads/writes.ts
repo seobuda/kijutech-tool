@@ -989,11 +989,11 @@ export async function setPpcEnabled(tenantId:string,user:Who,accountId:string,en
   if(enabled)await ppcAccess(tenantId,accountId,false);
   if(!await ws.setPpcPermission(tenantId,accountId,enabled,user.id))throw new AdsWriteError('Revisa el permiso de escritura de esta cuenta.');
 }
-export async function loadPpc(tenantId:string,user:Who,accountId:string,campaignId?:string){
+export async function loadPpc(tenantId:string,user:Who,accountId:string,campaignId?:string,op=0){
   await ensureWriter(tenantId,user);
   const ctx=await ppcAccess(tenantId,accountId,true);
   if(await ws.uncertainPpc(tenantId,accountId))throw new AdsWriteError('Hay un cambio pendiente de verificación. Pide al superadministrador que revise esta cuenta en Ajustes de Ads → Avanzado → Registro de escrituras.');
-  const inventory=await readPpc(ctx.conn,ctx.acc.customerId,campaignId);
+  const inventory=await readPpc(ctx.conn,ctx.acc.customerId,campaignId,op);
   inventory.campaigns=inventory.campaigns.filter(c=>!protectedCampaign(c));
   if(campaignId&&!inventory.campaigns.length)throw new AdsWriteError('Esta campaña está protegida.');
   return {ctx,inventory};
@@ -1003,11 +1003,15 @@ export async function planPpc(tenantId:string,user:Who,accountId:string,raw:unkn
   if(!parsed.success)throw new AdsWriteError('Revisa la operación, el recurso y el motivo del cambio.');
   const input=parsed.data;
   if(!input.reviewed)throw new AdsWriteError('Antes de continuar, comprueba los requisitos de la operación.');
-  const {ctx,inventory}=await loadPpc(tenantId,user,accountId,input.campaignId);
+  if([18,32,59,60].includes(input.op)){
+    const {roleAllows,getTenantRoleNames}=await import('@/lib/auth/permissions');
+    if(!roleAllows(await getTenantRoleNames(user.id),'users'))throw new AdsWriteError('Este cambio requiere confirmación del superadministrador.');
+  }
+  const {ctx,inventory}=await loadPpc(tenantId,user,accountId,input.campaignId,input.op);
   const {customerId}=ctx.acc;
   const constant=input.op===30?input.appCategoryId:input.geoId;
   const resolved=[9,10,30].includes(input.op)&&constant?await resolvePpcName(ctx.conn,customerId,input.op,constant):'';
-  if([13,14,15].includes(input.op)&&!ctx.settings.negativesEnabled)throw new AdsWriteError('Las negativas están desactivadas en Ajustes.');
+  if([12,13,14,15,16,18].includes(input.op)&&!ctx.settings.negativesEnabled)throw new AdsWriteError('Las negativas están desactivadas en Ajustes.');
   let draft;
   try{draft=buildPpc(customerId,input,inventory,resolved);}
   catch(e){throw new AdsWriteError(e instanceof Error?e.message:'No se pudo preparar el cambio.');}
@@ -1021,7 +1025,7 @@ export async function planPpc(tenantId:string,user:Who,accountId:string,raw:unkn
       !rows.some(row=>Number((row.metrics as {clicks?:string})?.clicks)>0))
       throw new AdsWriteError('Se necesitan clics comprobados y cero conversiones del término en los últimos 30 días.');
   }
-  if(input.op===57){
+  if([50,57,58].includes(input.op)){
     const landing=await safeFetcher(input.url!);
     if(landing.error||landing.status!==200||!landing.contentType?.includes('text/html'))throw new AdsWriteError('La nueva página debe responder directamente con HTML y estado 200.');
   }
@@ -1044,7 +1048,7 @@ async function applyPpc(tenantId:string,user:Who,plan:AdsWriteConfirmationRow,fr
     const proof=await consumeWriteTicket(ctx.conn,plan.id,ctx.acc.customerId,ops,inventory);
     // readPpc hace hasta nueve consultas por campaña. Antes de validar se necesita
     // otra lectura del plan, una posible consulta adicional y las dos mutaciones.
-    const readback=9;
+    const readback=[4,23,31,32,33,34,35,36,37,38,39,42,43,44,50,51,52,53,58,59,60,61,65].includes(input.op)?13:9;
     const extra=[9,10,15,30].includes(input.op)?1:0;
     const charge=(budget:number,margin:number)=>async(n:number)=>{
       const used=await ws.admitPpcUsage(tenantId,pacificDay(new Date()),n,classCap(budget,'diaria')-margin);
@@ -1064,9 +1068,10 @@ async function applyPpc(tenantId:string,user:Who,plan:AdsWriteConfirmationRow,fr
     accepted=true;
     if(result.simulated)throw new Error('Respuesta simulada inesperada');
     await ws.finishWrite(tenantId,writeId,{status:'enviando',responses:result.results});
-    const after=await readPpc(latest.ctx.conn,plan.customerId,input.campaignId);
+    const after=await readPpc(latest.ctx.conn,plan.customerId,input.campaignId,input.op);
     if(!verifiedPpc(input,inventory,after,ops,result.results.map(r=>r.resourceName)))throw new Error('La relectura no coincide con el recibo.');
     await ws.finishWrite(tenantId,writeId,{status:'aplicada'});
+    if([32,59,60].includes(input.op))return {writeId,message:'Cambio verificado en toda la cuenta '+plan.customerId+'. Revisa la configuración de Google Ads.'};
     return {writeId,message:'Cambio verificado en Google Ads. Comprueba el resultado en la campaña '+inventory.campaigns[0].name+'.'};
   }catch(e){
     if(!sent||(!accepted&&e instanceof AdsApiError&&!['red','desconocido'].includes(e.code))){

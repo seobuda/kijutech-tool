@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PageContainer } from '@/components/ui/page';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
@@ -8,7 +9,9 @@ import { zonedParts } from '@/lib/ads/rules';
 import { scriptView } from '@/lib/ads/revision-views';
 import { listCloses } from '@/lib/ads/revision-store';
 import { reviewTriggers } from '@/lib/ads/revision-rules';
-import { marginView } from '@/lib/ads/plan-views';
+import { PlanChange } from '../../ppc-context';
+import { PPC_IDS } from '@/lib/ads/ppc-types';
+import { planView, marginView } from '@/lib/ads/plan-views';
 import { visibilityView } from '@/lib/ads/share-views';
 import { SIM_AGREEMENTS } from '@/lib/ads/sim';
 import { day } from '@/lib/ads/format';
@@ -65,7 +68,7 @@ export default async function AdsAccountPage({ params, searchParams }: { params:
     // Rediseño E3: la parte de arriba (en pocas palabras, cifras de 30 días, día a día) lee lo mismo que Datos. Si falla,
     // no sale y el resto de la vista sigue (nunca tumba la ficha).
     // Panel de la cuenta (4 dic): las tarjetas bajo el gráfico. Cada lectura va aislada dentro de `resumenPanel`.
-    const [visibility, golden, closes, datos, panel] = await Promise.all([
+    const [visibility, golden, closes, datos, panel, suggestions] = await Promise.all([
       visibilityView(user.tenantId, accountId, now),
       listGoldenCases(user.tenantId, { accountId, limit: 20 }),
       d.goal ? listCloses(user.tenantId, accountId, 3) : Promise.resolve([]),
@@ -76,13 +79,29 @@ export default async function AdsAccountPage({ params, searchParams }: { params:
       resumenPanel(user.tenantId, accountId, now, chosen ? pq : undefined).catch((e) => {
         console.error('[ads] resumen: panel de la cuenta:', e instanceof Error ? e.message : e);
         return null;
-      })
+      }),
+      canEdit && !d.simulatedMode && !d.account.simulated && d.row?.measurement!=='rota'
+        ? planView(user.tenantId,accountId,true).catch(()=>null) : null
     ]);
+    const proposals = suggestions?.checks && !suggestions.checks.measurementIssue ? suggestions.items.filter(i =>
+      !i.changedSincePlan && !i.blockedUntil && !i.response && !i.appliedAt && i.kind==='propuesta' && i.status==='mal' &&
+      i.operations?.some(op=>PPC_IDS.some(n=>n===op.id))) : [];
     const triggers = d.goal ? reviewTriggers({ kind: d.goal.kind, validFrom: d.goal.validFrom }, today, closes.map((c) => ({ month: c.month, verdict: c.verdict, stage: c.stage }))) : [];
     body = (
       <>
         <ResumenTop d={d} v={datos} period={parsePeriod({ ...pq, comparar: undefined }, today)} today={today} />
-        <ResumenPanel d={d} p={panel} />
+        {suggestions?.review && proposals.length>0 && <section className="space-y-2 rounded-xl border bg-card p-4 text-sm">
+          <h3 className="font-semibold">Cambios propuestos por Brain</h3>
+          <p className="text-xs text-muted-foreground">Última revisión · del {day(suggestions.review.periodFrom)} al {day(suggestions.review.periodTo)} · independiente del filtro de fechas</p>
+          {proposals.slice(0,3).map(i=><div key={i.id} className="border-t pt-2">
+            <h4 className="font-medium">{i.title}</h4>
+            {i.lines[0] && <p className="text-muted-foreground">{i.lines[0]}</p>}
+            {i.risk==='R3' && <p className="text-warning-strong">Consulta al responsable antes de aplicar.</p>}
+            <PlanChange account={suggestions.account} item={i}/>
+          </div>)}
+          {proposals.length>3 && <Link className="underline" href={`/dashboard/ads/cuentas/${accountId}/planificacion`}>Ver la revisión completa ({proposals.length} propuestas)</Link>}
+        </section>}
+        <ResumenPanel canEdit={canEdit} d={d} p={panel} />
         <EstadoView d={d} canEdit={canEdit} visibility={visibility} golden={golden} triggers={triggers} sampleAgreement={!d.goal && d.account.simulated && Boolean(SIM_AGREEMENTS[d.account.customerId])} />
       </>
     );

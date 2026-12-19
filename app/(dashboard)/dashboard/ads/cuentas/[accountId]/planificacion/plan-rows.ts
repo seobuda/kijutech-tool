@@ -61,7 +61,7 @@ export function statusOf(s: string): { label: string; tone: Tone } {
 /**
  * Siguiente acción de la fila, en pocas palabras (siempre visible). Lo ya respondido dice cómo quedó; lo bloqueado, hasta
  * cuándo; lo pendiente, qué toca según el riesgo: alto se consulta antes, medio se aplica a mano y se mide, bajo se aplica
- * a mano. Nunca promete ejecutar: desde Planificación nada se aplica en Google Ads. `decide` marca las filas con una
+ * a mano. La decisión y el cambio en Google Ads se revisan por separado. `decide` marca las filas con una
  * decisión pendiente (la fila se pinta como control).
  */
 export function nextStep(i: PlanItemView): { label: string; tone: Tone; decide: boolean } {
@@ -78,6 +78,8 @@ export function nextStep(i: PlanItemView): { label: string; tone: Tone; decide: 
   if (i.kind === 'borrador') return todo('Revisar el borrador', 'warning');
   if (i.risk === 'RC' || i.kind === 'argumento') return todo('Hablarlo con el cliente', 'info');
   if (needsConsult(i)) return todo('Consultar antes de aplicar', 'danger');
+  if (i.measurementIssue) return todo('Revisar medición', 'warning');
+  if (i.status === 'mal' && i.operations?.length) return todo('Revisar cambio', 'outline');
   if (i.status === 'mal' && i.todo.length) return i.risk === 'R2' ? todo('Aplicar a mano y medir', 'warning') : todo('Aplicar a mano', 'outline');
   if (i.status === 'mal') return todo('Revisar', 'danger');
   return canRespond(i) ? todo('Leer y decidir', 'neutral') : done('Leer', 'neutral');

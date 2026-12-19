@@ -814,7 +814,7 @@ describe('Ads · panel de la cuenta · carga y página', () => {
     const src = read('app', '(dashboard)', 'dashboard', 'ads', 'cuentas', '[accountId]', 'page.tsx');
     expect(src).toContain('resumenPanel(user.tenantId, accountId, now, chosen ? pq : undefined).catch(');
     const top = src.indexOf('<ResumenTop d={d} v={datos} ');
-    const panel = src.indexOf('<ResumenPanel d={d} p={panel} />');
+    const panel = src.indexOf('<ResumenPanel canEdit={canEdit} d={d} p={panel} />');
     const estado = src.indexOf('<EstadoView ');
     expect(top).toBeGreaterThan(-1);
     expect(panel).toBeGreaterThan(top);

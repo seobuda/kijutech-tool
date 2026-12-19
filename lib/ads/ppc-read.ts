@@ -1,4 +1,5 @@
 import 'server-only';
+import { readAdditional } from '@/lib/ads/ppc-more-read';
 import { z } from 'zod';
 import { runQuery, type AdsConnection } from '@/lib/ads/client';
 import { execq, type ExecSnapshotQueryKey } from '@/lib/ads/queries';
@@ -50,7 +51,7 @@ export async function resolvePpcName(conn:AdsConnection,customer:string,op:numbe
   return rows[0]?.mobileAppCategoryConstant.name??fail();
 }
 
-export async function readPpc(conn:AdsConnection,customer:string,campaignId?:string):Promise<PpcInventory>{
+export async function readPpc(conn:AdsConnection,customer:string,campaignId?:string,op=0):Promise<PpcInventory>{
   const read=reader(conn,customer);
   if(campaignId!==undefined)ensure(id.safeParse(campaignId).success);
   const root='customers/'+customer;
@@ -61,6 +62,16 @@ export async function readPpc(conn:AdsConnection,customer:string,campaignId?:str
   const data:PpcInventory={customerId:customer,exclusions:[],currency:account.customer.currencyCode,timeZone:account.customer.timeZone,
     campaigns:[],groups:[],keywords:[],negatives:[],ads:[],locations:[],devices:[],schedule:[],placements:[],appCategories:[]};
   const where=campaignId?' AND campaign.id = '+campaignId:'';
+  if(op===31){
+    const pm=await read('exec_snapshot_campaigns',`SELECT campaign.id,campaign.resource_name,campaign.status,campaign.name FROM campaign WHERE campaign.advertising_channel_type='PERFORMANCE_MAX' AND campaign.status IN ('ENABLED','PAUSED')`+where,z.object({campaign:z.object({id,resourceName:label,status,name:label})}),campaignId?1:500);
+    data.channel='PERFORMANCE_MAX';
+    data.campaigns=pm.map(({campaign:c})=>{
+      ensure(c.resourceName===root+'/campaigns/'+c.id&&(!campaignId||c.id===campaignId));
+      return {...c,manualCpc:false,presence:false,partners:false,display:false};
+    });
+    if(campaignId){ensure(pm.length===1);await readAdditional(conn,customer,campaignId,op,data);}
+    return data;
+  }
   const list=await read('exec_snapshot_campaigns',
     `SELECT campaign.id,campaign.resource_name,campaign.status,campaign.name,campaign.advertising_channel_type,
      campaign.bidding_strategy_type,campaign.geo_target_type_setting.positive_geo_target_type,
@@ -78,6 +89,8 @@ export async function readPpc(conn:AdsConnection,customer:string,campaignId?:str
   data.campaigns.sort((a,b)=>a.id.localeCompare(b.id));
   if(!campaignId)return data;
   ensure(list.length===1);
+  if(op!==0)await readAdditional(conn,customer,campaignId,op,data);
+  if([23,32,33,34,35,36,37,38,39,42,43,44,56,59,60,61,65].includes(op))return data;
   const campaign=z.object({resourceName:z.literal(root+'/campaigns/'+campaignId)});
   const groups=await read('exec_snapshot_adGroups',
     "SELECT campaign.resource_name,ad_group.id,ad_group.resource_name,ad_group.status,ad_group.name,ad_group.cpc_bid_micros FROM ad_group WHERE ad_group.status != 'REMOVED'"+where,
@@ -91,28 +104,28 @@ export async function readPpc(conn:AdsConnection,customer:string,campaignId?:str
   const adGroup=z.object({id:id.refine(v=>groupIds.has(v))});
   const kw=await read('exec_snapshot_criteria',
     `SELECT campaign.resource_name, ad_group.id,ad_group_criterion.resource_name,ad_group_criterion.criterion_id,
-     ad_group_criterion.negative,ad_group_criterion.status,ad_group_criterion.cpc_bid_micros,
+     ad_group_criterion.final_urls,ad_group_criterion.negative,ad_group_criterion.status,ad_group_criterion.cpc_bid_micros,
      ad_group_criterion.keyword.text,ad_group_criterion.keyword.match_type
      FROM ad_group_criterion WHERE ad_group_criterion.type='KEYWORD' AND ad_group_criterion.status!='REMOVED' AND ad_group.status!='REMOVED'`+where,
-    z.object({campaign,adGroup,adGroupCriterion:z.object({resourceName:label,criterionId:id,negative:z.boolean(),status,cpcBidMicros:bid,
+    z.object({campaign,adGroup,adGroupCriterion:z.object({resourceName:label,criterionId:id,finalUrls:z.array(label).optional(),negative:z.boolean(),status,cpcBidMicros:bid,
       keyword:z.object({text:label,matchType:z.enum(['PHRASE','BROAD','EXACT'])})})}));
   unique(kw.map(r=>r.adGroupCriterion.resourceName));
   for(const {adGroup:g,adGroupCriterion:k} of kw){
     ensure(k.resourceName===root+'/adGroupCriteria/'+g.id+'~'+k.criterionId);
     if(k.negative)data.negatives.push(k.keyword.text);
-    else data.keywords.push({id:k.criterionId,groupId:g.id,text:k.keyword.text,match:k.keyword.matchType,bid:k.cpcBidMicros,status:k.status});
+    else data.keywords.push({id:k.criterionId,groupId:g.id,text:k.keyword.text,...(k.finalUrls?{urls:k.finalUrls}:{}),match:k.keyword.matchType,bid:k.cpcBidMicros,status:k.status});
   }
   const textAssets=z.array(z.object({text:label})).transform(xs=>xs.map(x=>x.text));
   const ads=await read('exec_snapshot_adGroups',
-    `SELECT campaign.resource_name,ad_group.id,ad_group_ad.resource_name,ad_group_ad.status,ad_group_ad.ad.id,ad_group_ad.ad.final_urls,
+    `SELECT campaign.resource_name,ad_group.id,ad_group_ad.resource_name,ad_group_ad.status,ad_group_ad.ad.id,ad_group_ad.ad.final_urls,ad_group_ad.policy_summary.approval_status,ad_group_ad.policy_summary.policy_topic_entries,
      ad_group_ad.ad.responsive_search_ad.headlines,ad_group_ad.ad.responsive_search_ad.descriptions
      FROM ad_group_ad WHERE ad_group_ad.ad.type='RESPONSIVE_SEARCH_AD' AND ad_group_ad.status!='REMOVED' AND ad_group.status!='REMOVED'`+where,
-    z.object({campaign,adGroup,adGroupAd:z.object({resourceName:label,status,ad:z.object({id,finalUrls:z.array(label).length(1),
+    z.object({campaign,adGroup,adGroupAd:z.object({resourceName:label,status,policySummary:z.object({approvalStatus:label.optional(),policyTopicEntries:z.array(z.object({topic:label})).optional()}).optional(),ad:z.object({id,finalUrls:z.array(label).length(1),
       responsiveSearchAd:z.object({headlines:textAssets,descriptions:textAssets})})})}));
   unique(ads.map(r=>r.adGroupAd.resourceName));
   for(const {adGroup:g,adGroupAd:a} of ads){
     ensure(a.resourceName===root+'/adGroupAds/'+g.id+'~'+a.ad.id);
-    data.ads.push({id:a.ad.id,groupId:g.id,status:a.status,url:a.ad.finalUrls[0],...a.ad.responsiveSearchAd});
+    data.ads.push({id:a.ad.id,groupId:g.id,status:a.status,url:a.ad.finalUrls[0],...(a.policySummary?.approvalStatus==='DISAPPROVED'&&a.policySummary.policyTopicEntries?.length&&a.policySummary.policyTopicEntries.every(t=>/^(?:CAPITALIZATION|PUNCTUATION_AND_SYMBOLS|EXCESSIVE_CAPITALIZATION|REPETITION|EDITORIAL|SPELLING_AND_GRAMMAR)$/.test(t.topic))?{rejected:true}:{}),...a.ad.responsiveSearchAd});
   }
   const criteria=await read('exec_snapshot_criteria',
     `SELECT campaign.resource_name,campaign_criterion.resource_name,campaign_criterion.criterion_id,campaign_criterion.type,

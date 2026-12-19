@@ -5,7 +5,11 @@
 // columna, fila de totales (los ratios llegan ya recalculados, nunca sumados), color solo en resultados frente al objetivo y
 // en el nivel de calidad, con un signo además del color. La primera celda es un enlace (teclado y lector de pantalla), no
 // un clic en la fila. CSV con el exportador común (neutraliza fórmulas, lib/ads/datos-csv.ts).
-import { useMemo, useState } from 'react';
+import { PpcContext } from '../ppc-context';
+import { rowChange } from '@/lib/ads/ppc-context';
+import type { PerfLevel } from '@/lib/ads/perf-rules';
+import { money } from '@/lib/ads/format';
+import { useMemo, useState, useRef } from 'react';
 import Link from 'next/link';
 import { ArrowDown, ArrowUp, Download, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -43,6 +47,7 @@ export function PerfTable({
   maxRows = 200,
   empty = 'No hay datos en este periodo.',
   askLevel,
+  changes,
   className
 }: {
   columns: PerfColumn[];
@@ -59,8 +64,13 @@ export function PerfTable({
   empty?: React.ReactNode;
   /** E9c: con nivel, cada fila lleva «preguntar a la IA por esta fila» (abre el panel de la cuenta con la fila elegida). */
   askLevel?: ExpertLevel;
+  changes?: {account:{id:string;name:string;simulated:boolean}; level:PerfLevel; period:string};
   className?: string;
 }) {
+  const [review,setReview] = useState<{id:string;seq:number}>();
+  const row = review && rows.find(r=>r.id===review.id);
+  const resource = changes && row && rowChange(changes.level,row);
+  const changeRef = useRef<HTMLDivElement>(null);
   const askAbout = (r: PerfRow) => {
     if (!askLevel) return;
     const detail: ExpertAskEventDetail = { level: askLevel, rowId: r.id, name: String(r.name ?? r.id) };
@@ -116,6 +126,13 @@ export function PerfTable({
           </button>
         </div>
       )}
+      <div ref={changeRef} tabIndex={-1} className="scroll-mt-24 focus:outline-none">
+        {changes && row && resource && <PpcContext key={review?.seq} initiallyOpen label={`Revisar cambio · ${row.name}`}
+          {...resource} account={changes.account} source={{title:String(row.name),lines:[
+            String(row.sub??''), `${changes.period} · ${row.clicks} clics · ${money(Number(row.cost),currency??null)} · ${row.conversions} conversiones`,
+            resource.campaignId?'Revisión manual. Comprueba el estado actual y el objetivo antes de cambiar nada.':'Cifras de la cuenta. Comprueba a qué campaña corresponde antes de elegirla.'
+          ].filter(Boolean)}}/>}
+      </div>
       <div className="max-h-[70vh] overflow-auto rounded-lg border">
         <table className="w-full border-separate border-spacing-0 text-sm">
           <thead className="sticky top-0 z-20 bg-muted">
@@ -177,6 +194,15 @@ export function PerfTable({
                         </Link>
                       ) : (
                         value(c, r)
+                      )}
+                      {i===0 && changes && rowChange(changes.level,r) && (
+                        <button type="button" className="ml-2 min-h-8 text-xs font-medium text-brand underline"
+                          aria-label={`Revisar cambio · ${r.name}`} onClick={()=>{
+                            if(!document.dispatchEvent(new Event('ads:before-change',{cancelable:true})))return;
+                            document.dispatchEvent(new Event('ads:open-change'));
+                            setReview(prev=>({id:r.id,seq:(prev?.seq??0)+1}));
+                            requestAnimationFrame(()=>{changeRef.current?.focus();changeRef.current?.scrollIntoView({block:'start'});});
+                          }}>Revisar cambio</button>
                       )}
                       {i === 0 && askLevel && (
                         <button type="button" onClick={() => askAbout(r)} className="ml-1.5 inline-flex rounded p-0.5 align-middle text-brand opacity-60 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100" aria-label={`Preguntar a la IA por ${String(r.name ?? r.id)}`} title="Preguntar a la IA por esta fila">

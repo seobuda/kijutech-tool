@@ -563,7 +563,7 @@ export async function runMutate(
   if (!lab && process.env.ADS_TRIAL_TENANT && process.env.ADS_TRIAL_TENANT===conn.tenantId)
     return blockedWrite(conn,customerId,'el laboratorio no admite escrituras sobre campañas originales');
   const checks=!ppc&&exactTrialChecks(customerId,operations);
-  if (lab !== (checks||Boolean(fixture)||Boolean(operations[0].campaignBudgetOperation)) ||
+  if (lab !== (checks||Boolean(fixture)||(!ppc&&Boolean(operations[0].campaignBudgetOperation))) ||
       (checks&&(validateOnly!==true||TRIAL_CREATE.has(proof))))
     return blockedWrite(conn, customerId, 'tipo de confirmación incorrecto');
   if (lab) {

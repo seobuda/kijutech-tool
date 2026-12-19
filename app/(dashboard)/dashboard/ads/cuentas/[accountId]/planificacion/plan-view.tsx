@@ -93,7 +93,7 @@ function Cell({ label, className, children }: { label: string; className?: strin
   );
 }
 
-function PlanRow({ i, canEdit, simulated }: { simulated:boolean; i: PlanItemView; canEdit: boolean }) {
+function PlanRow({ i, canEdit, simulated, account }: { account:PlanView['account']; simulated:boolean; i: PlanItemView; canEdit: boolean }) {
   const imp = impactOf(i);
   const risk = riskOf(i);
   const st = statusOf(i.status);
@@ -130,14 +130,14 @@ function PlanRow({ i, canEdit, simulated }: { simulated:boolean; i: PlanItemView
           </Cell>
         </summary>
         <div className="border-t bg-muted/20 px-3 py-3 text-sm">
-          <ItemDetail simulated={simulated} i={i} canEdit={canEdit} />
+          <ItemDetail account={account} simulated={simulated} i={i} canEdit={canEdit} />
         </div>
       </details>
     </li>
   );
 }
 
-function PlanList({ items, canEdit, label, simulated }: { simulated:boolean; items: PlanItemView[]; canEdit: boolean; label: string }) {
+function PlanList({ items, canEdit, label, simulated, account }: { account:PlanView['account']; simulated:boolean; items: PlanItemView[]; canEdit: boolean; label: string }) {
   return (
     <div className="max-h-[70vh] overflow-auto rounded-lg border">
       <div aria-hidden className={`sticky top-0 z-10 hidden bg-muted px-3 py-2 text-xs font-medium text-muted-foreground ${COLS}`}>
@@ -149,7 +149,7 @@ function PlanList({ items, canEdit, label, simulated }: { simulated:boolean; ite
       </div>
       <ul aria-label={label}>
         {sortRows(items).map((i) => (
-          <PlanRow simulated={simulated} key={i.id} i={i} canEdit={canEdit} />
+          <PlanRow account={account} simulated={simulated} key={i.id} i={i} canEdit={canEdit} />
         ))}
       </ul>
     </div>
@@ -166,12 +166,12 @@ function SectionBlock({ v, canEdit, sectionKey }: { v: PlanView; canEdit: boolea
   return (
     <Block id={`sec-${sec.key}`}>
       <Section title={sec.label} description={sec.description} summary={list.length ? `${pending} por decidir · ${main.length} que mirar · ${list.length} revisados` : undefined}>
-        {main.length ? <PlanList simulated={v.account.simulated} items={main} canEdit={canEdit} label={`Que mirar: ${sec.label}`} /> : <p className="text-sm text-muted-foreground">Nada que mirar aquí.</p>}
+        {main.length ? <PlanList account={v.account} simulated={v.account.simulated} items={main} canEdit={canEdit} label={`Que mirar: ${sec.label}`} /> : <p className="text-sm text-muted-foreground">Nada que mirar aquí.</p>}
         {rest.length > 0 && (
           <details className="mt-3">
             <summary className="cursor-pointer text-sm text-muted-foreground">Resto revisado ({rest.length}): bien, información o sin comprobar</summary>
             <div className="mt-3">
-              <PlanList simulated={v.account.simulated} items={rest} canEdit={canEdit} label={`Resto de lo revisado: ${sec.label}`} />
+              <PlanList account={v.account} simulated={v.account.simulated} items={rest} canEdit={canEdit} label={`Resto de lo revisado: ${sec.label}`} />
             </div>
           </details>
         )}

@@ -72,7 +72,8 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
   if (!v || !v.period) notFound();
   const pq = periodParams(v.period);
   const canEdit = (await checkPermission('edit')).ok;
-  const realRanking=canEdit && sp.revisar==='ranking' && level==='palabras' && (await getAccount(user.tenantId,accountId))?.simulated===false;
+  const account = canEdit && v.state==='ok' && !v.coverageFrom && !v.lastDay && !v.levelError
+    ? await getAccount(user.tenantId,accountId) : null;
   const backfillable = canEdit && Boolean(v.coverageFrom) && (level === 'grupos' || level === 'palabras' || level === 'anuncios');
 
   return (
@@ -94,7 +95,7 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
         <h3 className="font-semibold">Pérdida de visibilidad por ranking</h3>
         <p>Empieza por las palabras con más gasto. Compara su calidad, coste y conversiones. Una calidad baja invita a revisar el anuncio y la página de destino antes de subir la puja.</p>
         {canEdit && <Link className="mr-3 inline-block py-2 font-medium text-brand underline" href={`/dashboard/ads/cuentas/${accountId}/planificacion?vista=dinero&practica=45#practica`}>Simular ajuste de puja</Link>}
-        {realRanking && <Link className="mr-3 inline-block py-2 font-medium text-brand underline" href={`/dashboard/ads/cuentas/${accountId}/planificacion?vista=dinero&operacion=45#cambios`}>Revisar puja en Google Ads</Link>}
+        {account?.simulated===false && <p>En la fila de la palabra, abre «Revisar cambio» para comprobar la puja y el grupo.</p>}
         <Link className="text-brand underline" href={withPeriod(`/dashboard/ads/cuentas/${accountId}`,pq)}>Volver al resumen</Link>
       </aside>}
       {sp.revisar==='presupuesto' && level==='campanas' && <aside className="rounded-lg border p-3 text-sm">
@@ -145,6 +146,8 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
           bodyClassName="px-0 pb-0 sm:px-4 sm:pb-4"
         >
           <PerfTable
+            key={`${accountId}:${level}:${v.from}:${v.to}`}
+            changes={account?.simulated===false ? {account:{id:accountId,name:account.name??account.customerId,simulated:false},level,period:`${day(v.from)} – ${day(v.to)}`}:undefined}
             columns={COLUMNS[level]}
             rows={v.rows}
             totals={v.totals}

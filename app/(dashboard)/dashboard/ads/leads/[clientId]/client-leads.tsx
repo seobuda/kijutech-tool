@@ -15,8 +15,12 @@ import { Switch } from '@/components/ui/switch';
 import { Badge, EmptyState } from '@/components/ui/page';
 import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { INVALID_LABEL, INVALID_REASONS, LEAD_STAGES, STAGE_LABEL, weeklyListPlain, type InvalidReason, type LeadStage } from '@/lib/ads/lead-rules';
+import { money as formatAmount } from '@/lib/ads/format';
+import type { LeadPreview } from '@/lib/ads/lead-manual';
 import type { ClientLeadsView, ListView } from '@/lib/ads/lead-views';
 import {
+  prepareLeadUploadAction,
+  runLeadUploadsNowAction,
   confirmLeadListAction,
   deleteClientLeadDataAction,
   discardLeadListAction,
@@ -495,6 +499,58 @@ function LeadRow({ l, canEdit, isAdmin, pending, run, msg }: { l: ClientLeadsVie
   );
 }
 
+function ManualUpload({view,disabled}:{view:ClientLeadsView;disabled:boolean}){
+  const [kind,setKind]=useState<LeadPreview['kind']>('cualificado');
+  const [plan,setPlan]=useState<LeadPreview|null>(null);
+  const [note,setNote]=useState('');
+  const [pending,start]=useTransition();
+  const router=useRouter();
+  const accountId=view.switches.uploadAccountId;
+  const readiness=view.uploads?.readiness;
+  if(!accountId || !view.isAdmin || view.simulated || !readiness || readiness.reason) return null;
+  const action=readiness.actions[kind];
+  const busy=pending||disabled;
+  const prepare=()=>start(async()=>{
+    setNote('');
+    try {
+      const r=await prepareLeadUploadAction({clientId:view.client.id,accountId,kind});
+      if(r.ok) setPlan(r.plan);
+      else setNote(r.error);
+    } catch { setNote('No se pudo preparar el envío.'); }
+  });
+  const sendConfirmed=(p:LeadPreview)=>start(async()=>{
+    setPlan(null);
+    try {
+      const r=await runLeadUploadsNowAction(p);
+      setNote(r.ok?`Se enviaron ${r.sent} conversiones. Pendientes de confirmación de Google. Comprueba el estado del lote antes de repetir.`:r.error);
+    } catch { setNote('No se pudo verificar el resultado. Revisa Google antes de continuar. No repitas el envío.'); }
+    router.refresh();
+  });
+  return <section className="space-y-2 rounded-lg border p-3">
+    <h4 className="font-medium">Importación manual de esta cuenta</h4>
+    <div className="flex flex-wrap items-center gap-2">
+      <select aria-label="Tipo de conversión" value={kind} className="rounded-md border bg-background p-2" disabled={busy}
+        onChange={e=>{setKind(e.target.value as LeadPreview['kind']);setPlan(null);setNote('')}}>
+        <option value="cualificado">Leads cualificados</option>
+        <option value="venta">Ventas cerradas</option>
+      </select>
+      {!plan && <Button size="sm" variant="outline" disabled={busy||!action||!!action.problem} onClick={prepare}>Preparar importación</Button>}
+    </div>
+    {!action || action.problem ? <p>{action?.problem??'Falta la acción de conversión de este tipo.'}</p> :
+      plan && plan.resource===action.resource && <div className="space-y-2">
+        <p>{view.client.name} · Google Ads {plan.customerId} · {plan.action}</p>
+        <p>{plan.count} conversiones · {Object.entries(plan.amounts).map(([currency,value])=>formatAmount(value,currency,{decimals:2})).join(' · ')} · {plan.excluded} pendientes sin los requisitos</p>
+        {plan.remaining>0 && <p>Quedarán {plan.remaining} conversiones para otro lote.</p>}
+        <p className="text-warning-strong">Google validará el lote antes de importarlo. El envío es irreversible. Tienes 60 segundos para confirmar.</p>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" disabled={busy} onClick={()=>sendConfirmed(plan)}>Confirmar y enviar {kind==='venta'?'ventas':'leads cualificados'}</Button>
+          <Button size="sm" variant="outline" disabled={busy} onClick={()=>setPlan(null)}>Cancelar</Button>
+        </div>
+      </div>}
+    <p role="status">{pending?'Comprobando el lote…':note}</p>
+  </section>;
+}
+
 function UploadSection({ view, isSuper, pending, run, msg }: { view: ClientLeadsView; isSuper: boolean; pending: boolean; run: Run; msg: Msg }) {
   const u = view.uploads!;
   const sw = view.switches;
@@ -551,6 +607,8 @@ function UploadSection({ view, isSuper, pending, run, msg }: { view: ClientLeads
           </Button>
         </div>
         <FlashAt msg={msg} at="subida" />
+        {account && account===sw.uploadAccountId && aq===(sw.actionQualified??'') && aSale===(sw.actionSale??'') &&
+          <ManualUpload key={JSON.stringify([id,account,aq,aSale,sw.primaryConfirmedAt,sw.nativeOffConfirmed,sw.uploadEnabled])} view={view} disabled={pending}/>}
         <p className="text-xs text-muted-foreground">
           Estado: {Object.keys(u.counts).length ? Object.entries(u.counts).map(([k, n]) => `${k} ${n}`).join(' · ') : 'nada subido todavía'}.
         </p>

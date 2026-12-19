@@ -17,7 +17,7 @@ import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import type { LeadsOverview } from '@/lib/ads/lead-views';
 import type { PlanView } from '@/lib/ads/lead-measure';
 import type { MeasIssue } from '@/lib/ads/lead-rules';
-import { runLeadUploadsNowAction, saveLeadValuesAction, saveLeadsDmKeyAction, setLeadsLegalAction } from '@/lib/ads/lead-actions';
+import { saveLeadValuesAction, saveLeadsDmKeyAction, setLeadsLegalAction } from '@/lib/ads/lead-actions';
 import { day } from '@/lib/ads/format';
 import { FlashAt, PlanPanel, QualityPanel, SimBanner, pct, type Msg } from './leads-ui';
 
@@ -155,11 +155,7 @@ export function LeadsOverviewView({ view, plan, canEdit, isAdmin, isSuper }: { v
                 </div>
               </>
             )}
-            {isAdmin && (
-              <Button size="sm" variant="outline" disabled={pending || !view.legal.done} onClick={() => run(() => runLeadUploadsNowAction(), 'Subida ejecutada: mira el estado en cada cliente.', 'credencial')}>
-                Subir ahora (solo clientes con todo encendido)
-              </Button>
-            )}
+            {isAdmin && <p className="text-sm text-muted-foreground">Para importar conversiones, abre el cliente y elige «Seguimiento». Allí puedes revisar una cuenta y un tipo de conversión cada vez.</p>}
             <FlashAt msg={msg} at="credencial" />
           </div>
 

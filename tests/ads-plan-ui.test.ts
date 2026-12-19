@@ -205,7 +205,7 @@ describe('ADS-17-PLAN · Margen: las decisiones antes que el contexto', () => {
   it('la siguiente acción es un control por fila, distinta según el riesgo, y el alto avisa de consultar', () => {
     expect(html).toContain('Aplicar a mano<');
     expect(html).toContain('Consultar antes de aplicar');
-    expect(html).toContain('Riesgo alto: consúltalo antes de aplicarlo a mano.');
+    expect(html).toContain('Riesgo alto: consúltalo antes de aplicar el cambio.');
     expect(html.match(/inline-flex h-7 max-w-full items-center/g)?.length).toBe(2);
     // El control abre el detalle (el propio summary); no hay un botón que simule ejecutar.
     expect(hasButton(html, 'Aplicar a mano')).toBe(false);
@@ -271,14 +271,15 @@ describe('ADS-17-PLAN · Mes: cierre a la vista, lo demás plegado', () => {
 });
 
 it('la recomendación distingue práctica de cambio y oculta el enlace real sin permisos o con incidencias',()=>{
-  const render=(canEdit:boolean,id:number,over:Partial<PlanItemView>={},simulated=false)=>renderToStaticMarkup(createElement(ItemDetail,{simulated,
-    canEdit,i:item(1,{operations:[{id,title:'Horario',guard:'Comprobar',check:'Verificar',practiceHref:`/dashboard/ads/cuentas/${ACC}/planificacion?vista=margen&practica=${id}#practica`}],...over})
+  const render=(canEdit:boolean,id:number,over:Partial<PlanItemView>={},simulated=false)=>renderToStaticMarkup(createElement(ItemDetail,{simulated,account:{id:ACC,name:'Cuenta',simulated,currency:'EUR'},
+    canEdit,i:item(1,{kind:'propuesta',operations:[{id,title:'Horario',guard:'Comprobar',check:'Verificar',practiceHref:`/dashboard/ads/cuentas/${ACC}/planificacion?vista=margen&practica=${id}#practica`}],...over})
   }));
-  expect(render(true,1)).toContain('operacion=1&amp;propuesta=00000000-0000-4000-8000-000000000001#cambios');
+  expect(render(true,1)).toContain('Revisar cambio · Horario');
   expect(render(true,1)).toContain('practica=1#practica');
-  expect(render(false,1)).not.toContain('#cambios');
-  expect(render(true,1,{},true)).not.toContain('#cambios');
-  expect(render(true,4)).not.toContain('#cambios');
-  expect(render(true,1,{measurementIssue:true})).not.toContain('#cambios');
-  expect(render(true,1,{changedSincePlan:true})).not.toContain('#cambios');
+  expect(render(false,1)).not.toContain('Revisar cambio · Horario');
+  expect(render(true,1,{},true)).not.toContain('Revisar cambio · Horario');
+  expect(render(true,4)).toContain('Revisar cambio · Horario');
+  expect(render(true,17)).not.toContain('Revisar cambio · Horario');
+  expect(render(true,1,{measurementIssue:true})).not.toContain('Revisar cambio · Horario');
+  expect(render(true,1,{changedSincePlan:true})).not.toContain('Revisar cambio · Horario');
 });

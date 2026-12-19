@@ -375,7 +375,7 @@ describe('barreras de arquitectura: Data Manager API', () => {
 
   it('solo la subida de leads usa el cliente de la Data Manager API', () => {
     const fallos = appCode()
-      .filter((f) => ![DM_CLIENT, 'lib/ads/lead-upload.ts'].includes(rel(f)) && /from '@\/lib\/ads\/datamanager'/.test(read(f)))
+      .filter((f) => ![DM_CLIENT, 'lib/ads/lead-upload.ts', 'lib/ads/lead-manual.ts'].includes(rel(f)) && /from '@\/lib\/ads\/datamanager'/.test(read(f)))
       .map(rel);
     expect(fallos).toEqual([]);
   });
