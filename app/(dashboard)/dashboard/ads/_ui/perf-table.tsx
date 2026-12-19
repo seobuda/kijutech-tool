@@ -196,13 +196,13 @@ export function PerfTable({
                         value(c, r)
                       )}
                       {i===0 && changes && rowChange(changes.level,r) && (
-                        <button type="button" className="ml-2 min-h-8 text-xs font-medium text-brand underline"
-                          aria-label={`Revisar cambio · ${r.name}`} onClick={()=>{
+                        <button type="button" className="ml-2 min-h-8 rounded-md border px-2 text-xs font-medium text-brand hover:bg-accent"
+                          aria-label={`Preparar cambio · ${r.name}`} onClick={()=>{
                             if(!document.dispatchEvent(new Event('ads:before-change',{cancelable:true})))return;
                             document.dispatchEvent(new Event('ads:open-change'));
                             setReview(prev=>({id:r.id,seq:(prev?.seq??0)+1}));
                             requestAnimationFrame(()=>{changeRef.current?.focus();changeRef.current?.scrollIntoView({block:'start'});});
-                          }}>Revisar cambio</button>
+                          }}>Preparar cambio</button>
                       )}
                       {i === 0 && askLevel && (
                         <button type="button" onClick={() => askAbout(r)} className="ml-1.5 inline-flex rounded p-0.5 align-middle text-brand opacity-60 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100" aria-label={`Preguntar a la IA por ${String(r.name ?? r.id)}`} title="Preguntar a la IA por esta fila">

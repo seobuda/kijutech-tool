@@ -274,12 +274,12 @@ it('la recomendación distingue práctica de cambio y oculta el enlace real sin 
   const render=(canEdit:boolean,id:number,over:Partial<PlanItemView>={},simulated=false)=>renderToStaticMarkup(createElement(ItemDetail,{simulated,account:{id:ACC,name:'Cuenta',simulated,currency:'EUR'},
     canEdit,i:item(1,{kind:'propuesta',operations:[{id,title:'Horario',guard:'Comprobar',check:'Verificar',practiceHref:`/dashboard/ads/cuentas/${ACC}/planificacion?vista=margen&practica=${id}#practica`}],...over})
   }));
-  expect(render(true,1)).toContain('Revisar cambio · Horario');
+  expect(render(true,1)).toContain('Preparar mejora · Horario');
   expect(render(true,1)).toContain('practica=1#practica');
-  expect(render(false,1)).not.toContain('Revisar cambio · Horario');
-  expect(render(true,1,{},true)).not.toContain('Revisar cambio · Horario');
-  expect(render(true,4)).toContain('Revisar cambio · Horario');
-  expect(render(true,17)).not.toContain('Revisar cambio · Horario');
-  expect(render(true,1,{measurementIssue:true})).not.toContain('Revisar cambio · Horario');
-  expect(render(true,1,{changedSincePlan:true})).not.toContain('Revisar cambio · Horario');
+  expect(render(false,1)).not.toContain('Preparar mejora · Horario');
+  expect(render(true,1,{},true)).not.toContain('Preparar mejora · Horario');
+  expect(render(true,4)).toContain('Preparar mejora · Horario');
+  expect(render(true,17)).not.toContain('Preparar mejora · Horario');
+  expect(render(true,1,{measurementIssue:true})).not.toContain('Preparar mejora · Horario');
+  expect(render(true,1,{changedSincePlan:true})).not.toContain('Preparar mejora · Horario');
 });

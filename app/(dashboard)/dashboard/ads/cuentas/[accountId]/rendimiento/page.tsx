@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { spendWithoutConversions } from '@/lib/ads/opportunities';
 import { notFound } from 'next/navigation';
 import { PageContainer } from '@/components/ui/page';
 import { ViewSelect } from '../../../_ui/view-select';
@@ -74,6 +75,7 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
   const canEdit = (await checkPermission('edit')).ok;
   const account = canEdit && v.state==='ok' && !v.coverageFrom && !v.lastDay && !v.levelError
     ? await getAccount(user.tenantId,accountId) : null;
+  const wasted = level==='palabras' && sp.revisar==='gasto';
   const backfillable = canEdit && Boolean(v.coverageFrom) && (level === 'grupos' || level === 'palabras' || level === 'anuncios');
 
   return (
@@ -91,11 +93,18 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
       </div>
       <PeriodPicker period={v.period} today={v.today ?? v.to} compare={false} />
 
+      {wasted && <aside className="rounded-lg border p-3 text-sm">
+        <h3 className="font-medium">Palabras con gasto y cero conversiones</h3>
+        <p>Comprueba los clics y el plazo de conversión antes de decidir si conviene pausar una palabra.</p>
+        <Link className="text-brand underline" href={withPeriod(perfHref(accountId,'palabras',30),pq)}>Ver todas las palabras</Link>
+      </aside>}
+      {canEdit && (v.lastDay || v.coverageFrom || v.levelError) && <p className="text-sm">
+        Los cambios por fila están bloqueados hasta completar los datos del periodo. <a className="font-medium text-brand underline" href="#actualizar-cuenta">Ir a comprobar cambios</a>
+      </p>}
       {sp.revisar==='ranking' && level==='palabras' && <aside className="rounded-lg border p-3 text-sm">
         <h3 className="font-semibold">Pérdida de visibilidad por ranking</h3>
         <p>Empieza por las palabras con más gasto. Compara su calidad, coste y conversiones. Una calidad baja invita a revisar el anuncio y la página de destino antes de subir la puja.</p>
-        {canEdit && <Link className="mr-3 inline-block py-2 font-medium text-brand underline" href={`/dashboard/ads/cuentas/${accountId}/planificacion?vista=dinero&practica=45#practica`}>Simular ajuste de puja</Link>}
-        {account?.simulated===false && <p>En la fila de la palabra, abre «Revisar cambio» para comprobar la puja y el grupo.</p>}
+        {account?.simulated===false && <p>En la palabra que quieras revisar, pulsa «Preparar cambio» para comprobar la puja y el grupo.</p>}
         <Link className="text-brand underline" href={withPeriod(`/dashboard/ads/cuentas/${accountId}`,pq)}>Volver al resumen</Link>
       </aside>}
       {sp.revisar==='presupuesto' && level==='campanas' && <aside className="rounded-lg border p-3 text-sm">
@@ -146,17 +155,17 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
           bodyClassName="px-0 pb-0 sm:px-4 sm:pb-4"
         >
           <PerfTable
-            key={`${accountId}:${level}:${v.from}:${v.to}`}
+            key={`${accountId}:${level}:${v.from}:${v.to}:${wasted}`}
             changes={account?.simulated===false ? {account:{id:accountId,name:account.name??account.customerId,simulated:false},level,period:`${day(v.from)} – ${day(v.to)}`}:undefined}
             columns={COLUMNS[level]}
-            rows={v.rows}
-            totals={v.totals}
+            rows={wasted ? spendWithoutConversions(v.rows) : v.rows}
+            totals={wasted ? null : v.totals}
             currency={v.currency}
             target={v.target}
             defaultSort={{ key: 'cost', dir: 'desc' }}
             csvName={`rendimiento-${level}-${v.from}-${v.to}`}
             askLevel={ASK_LEVELS.includes(level) ? (level as 'campanas' | 'grupos' | 'palabras' | 'anuncios') : undefined}
-            empty={level === 'campanas' ? 'Ninguna campaña con impresiones en este periodo.' : 'Nada con impresiones en este periodo.'}
+            empty={wasted ? 'No hay palabras con gasto y cero conversiones en los datos disponibles.' : level === 'campanas' ? 'Ninguna campaña con impresiones en este periodo.' : 'Nada con impresiones en este periodo.'}
           />
         </Panel>
         </>

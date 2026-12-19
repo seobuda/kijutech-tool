@@ -4,6 +4,7 @@ Punto de partida del 15 de diciembre de 2026. Para cada encargo, una fila abiert
 
 | ID | Estado inicial y responsable | Próxima comprobación |
 |---|---|---|
+| [ADS-OPORTUNIDADES](sessions/2026-12-19-ads-oportunidades.md) | Preparación desde Resumen y filtro en Rendimiento. | Contrastar producción con Enric y Junior QA tras publicar. |
 | [ADS-ENTRADA](sessions/2026-12-19-ads-entrada.md) | Codex, validado en local sobre 740b4827. | Pendiente de publicación y comprobación con Google. |
 | [ADS-65](sessions/2026-12-19-ads-panel-y-portada.md) | Publicado en 740b4827. Portada pública, recomendaciones contextuales, 59 operaciones de panel y seis con flujos específicos. | Pendiente aceptación de Google en cuentas reales. [Histórico](sessions/2026-12-18-ads-cierre.md). |
 | [MODELOS-003](sessions/2026-12-17-reparto.md) | Selector 50-50 por fases integrado en main local en 7416866d. | Integrar el registro en las demás copias al actualizar la rama. |

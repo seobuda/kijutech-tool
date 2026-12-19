@@ -115,7 +115,7 @@ export async function planView(tenantId: string, accountId: string, includeEvide
       title: r.title,
       lines: str(ev.lines),
       todo: str(ev.todo),
-      measurementIssue: source?.measurementIssue && r.kind==='propuesta',
+      measurementIssue: includeEvidence && !acc.simulated && (!source || source.measurementIssue) && r.kind==='propuesta',
       changedSincePlan,
       reviewGuide: r.status==='mal' && r.kind==='propuesta' && !r.response ? reviewGuide(ev.actionKey) : undefined,
       operations: r.status === 'mal' && r.kind === 'propuesta' && !r.response && !changedSincePlan ? relatedActions(ev.actionKey,r.entityKey).map(op=>({
@@ -216,7 +216,7 @@ export async function agencyView(tenantId: string, isAdmin: boolean, now: Date =
 
 /** «5 · ¿Dónde hay margen?» del expediente de la cuenta: los 3 primeros y si hay revisión. */
 export async function marginView(tenantId: string, accountId: string): Promise<{ reviewAt: string | null; reviewReadAt: string | null; top: PlanItemView[]; lights: PlanSummary['lights'] | null; counts: PlanView['counts'] } | null> {
-  const v = await planView(tenantId, accountId);
+  const v = await planView(tenantId, accountId, true);
   if (!v) return null;
   return { reviewAt: v.review?.createdAt ?? null, reviewReadAt: v.review?.readAt ?? null, top: v.top, lights: v.summary?.lights ?? null, counts: v.counts };
 }

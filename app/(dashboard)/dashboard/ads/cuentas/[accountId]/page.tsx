@@ -10,7 +10,7 @@ import { scriptView } from '@/lib/ads/revision-views';
 import { listCloses } from '@/lib/ads/revision-store';
 import { reviewTriggers } from '@/lib/ads/revision-rules';
 import { PlanChange } from '../../ppc-context';
-import { PPC_IDS } from '@/lib/ads/ppc-types';
+import { opportunities } from '@/lib/ads/opportunities';
 import { planView, marginView } from '@/lib/ads/plan-views';
 import { visibilityView } from '@/lib/ads/share-views';
 import { SIM_AGREEMENTS } from '@/lib/ads/sim';
@@ -80,26 +80,49 @@ export default async function AdsAccountPage({ params, searchParams }: { params:
         console.error('[ads] resumen: panel de la cuenta:', e instanceof Error ? e.message : e);
         return null;
       }),
-      canEdit && !d.simulatedMode && !d.account.simulated && d.row?.measurement!=='rota'
+      canEdit && !d.simulatedMode && !d.account.simulated
         ? planView(user.tenantId,accountId,true).catch(()=>null) : null
     ]);
-    const proposals = suggestions?.checks && !suggestions.checks.measurementIssue ? suggestions.items.filter(i =>
-      !i.changedSincePlan && !i.blockedUntil && !i.response && !i.appliedAt && i.kind==='propuesta' && i.status==='mal' &&
-      i.operations?.some(op=>PPC_IDS.some(n=>n===op.id))) : [];
+    const plan = `/dashboard/ads/cuentas/${accountId}/planificacion`;
+    const measurement = d.row?.measurement==='rota' || suggestions?.checks?.measurementIssue
+      ? 'broken' : suggestions?.checks && d.row?.measurement==='sana' ? 'ok' : 'unknown';
+    const proposals = opportunities(suggestions?.items ?? [], measurement);
+    const ready = proposals.filter(p=>!p.reason).length;
+    const renderOpportunity = ({item:i,reason}: (typeof proposals)[number]) => (
+      <div key={i.id} className="space-y-1 border-t pt-2">
+        <h4 className="font-medium">{i.title}</h4>
+        {i.lines[0] && <p className="text-muted-foreground">{i.lines[0]}</p>}
+        {i.risk==='R3' && <p className="text-warning-strong">Consulta al responsable antes de aplicar.</p>}
+        {i.changedSincePlan && measurement!=='ok' && <p>También hay cambios posteriores al análisis. Rehaz la revisión antes de actuar.</p>}
+        {reason ? <>
+          <p className="text-warning-strong">{reason}</p>
+          <Link className="inline-flex min-h-9 items-center rounded-md border px-3 font-medium"
+            href={measurement!=='ok' ? (d.row ? '#medicion' : plan+'?vista=margen') : `${plan}?vista=${i.section==='dinero'?'dinero':'margen'}`}>
+            {measurement!=='ok' ? 'Ver medición' : i.changedSincePlan ? 'Ir a rehacer la revisión' : 'Ver pasos en Planificación'}
+          </Link>
+          {i.changedSincePlan && <Link className="ml-2 inline-flex min-h-9 items-center text-brand underline" href={resumenHref(accountId,'revision')+'#cambios'}>Ver historial</Link>}
+        </> : suggestions && <PlanChange account={suggestions.account} item={i}/>}
+      </div>
+    );
     const triggers = d.goal ? reviewTriggers({ kind: d.goal.kind, validFrom: d.goal.validFrom }, today, closes.map((c) => ({ month: c.month, verdict: c.verdict, stage: c.stage }))) : [];
     body = (
       <>
         <ResumenTop d={d} v={datos} period={parsePeriod({ ...pq, comparar: undefined }, today)} today={today} />
-        {suggestions?.review && proposals.length>0 && <section className="space-y-2 rounded-xl border bg-card p-4 text-sm">
-          <h3 className="font-semibold">Cambios propuestos por Brain</h3>
-          <p className="text-xs text-muted-foreground">Última revisión · del {day(suggestions.review.periodFrom)} al {day(suggestions.review.periodTo)} · independiente del filtro de fechas</p>
-          {proposals.slice(0,3).map(i=><div key={i.id} className="border-t pt-2">
-            <h4 className="font-medium">{i.title}</h4>
-            {i.lines[0] && <p className="text-muted-foreground">{i.lines[0]}</p>}
-            {i.risk==='R3' && <p className="text-warning-strong">Consulta al responsable antes de aplicar.</p>}
-            <PlanChange account={suggestions.account} item={i}/>
-          </div>)}
-          {proposals.length>3 && <Link className="underline" href={`/dashboard/ads/cuentas/${accountId}/planificacion`}>Ver la revisión completa ({proposals.length} propuestas)</Link>}
+        {canEdit && !d.simulatedMode && !d.account.simulated && <section className="space-y-2 rounded-xl border bg-card p-4 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-semibold">Oportunidades de mejora</h3>
+            <Link className="text-brand underline" href={plan}>Abrir planificación</Link>
+          </div>
+          {!suggestions ? <p>No se pudo cargar la revisión. Vuelve a abrir la cuenta.</p>
+            : !suggestions.review ? <p>En Planificación, pulsa «Hacer la revisión ahora» para buscar mejoras.</p>
+            : <>
+              <p className="text-xs text-muted-foreground">Análisis del {day(suggestions.review.periodFrom)} al {day(suggestions.review.periodTo)} · {ready} para preparar · {proposals.length-ready} por revisar</p>
+              {!proposals.length && <p>No quedan propuestas pendientes en esta revisión.</p>}
+              {proposals.slice(0,3).map(renderOpportunity)}
+              {proposals.length>3 && <details><summary className="cursor-pointer">Ver otras {proposals.length-3} oportunidades</summary>
+                {proposals.slice(3).map(renderOpportunity)}
+              </details>}
+            </>}
         </section>}
         <ResumenPanel canEdit={canEdit} d={d} p={panel} />
         <EstadoView d={d} canEdit={canEdit} visibility={visibility} golden={golden} triggers={triggers} sampleAgreement={!d.goal && d.account.simulated && Boolean(SIM_AGREEMENTS[d.account.customerId])} />

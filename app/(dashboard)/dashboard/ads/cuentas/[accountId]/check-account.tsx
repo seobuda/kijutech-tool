@@ -62,7 +62,7 @@ export function CheckAccount({ accountId }: { accountId: string }) {
 
   return (
     <span className="inline-flex max-w-full flex-wrap items-center gap-2 text-sm">
-      <button type="button" onClick={onClick} disabled={busy} aria-busy={busy}
+      <button id="actualizar-cuenta" type="button" onClick={onClick} disabled={busy} aria-busy={busy}
           className="rounded border px-2 py-0.5 disabled:opacity-60">
           {busy&&<LoaderCircle aria-hidden className="mr-1 inline size-4 motion-safe:animate-spin"/>}{label}
       </button>

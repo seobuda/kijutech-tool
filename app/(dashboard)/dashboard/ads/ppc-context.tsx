@@ -38,7 +38,7 @@ export function PpcContext({account,label,allowed,source,initiallyOpen,...resour
   },[open]);
   if(account.simulated!==false || !ids.length) return null;
   return <div className="min-w-0 text-sm">
-    <button type="button" className="inline-flex min-h-10 items-center text-left font-medium text-brand underline underline-offset-2"
+    <button type="button" className="inline-flex min-h-10 items-center rounded-md bg-primary px-3 text-left font-medium text-primary-foreground hover:bg-primary/90"
       aria-expanded={open} aria-controls={open?id:undefined} onClick={()=>{
         if(!document.dispatchEvent(new Event('ads:before-change',{cancelable:true})))return;
         document.dispatchEvent(new Event('ads:open-change'));
@@ -55,7 +55,7 @@ export function PlanChange({account,item,filter}:{account:Account;item:PlanItemV
     item.kind!=='propuesta' || item.status!=='mal') return null;
   const ops = item.operations?.filter(op=>op.practiceHref && PPC_IDS.some(n=>n===op.id) && (!filter || filter.includes(op.id)));
   if(!ops?.length) return null;
-  return <PpcContext account={account} label={ops.length===1?'Revisar cambio · '+ops[0].title:'Revisar opciones de cambio'}
+  return <PpcContext account={account} label={ops.length===1?'Preparar mejora · '+ops[0].title:'Preparar mejora · Elegir opción'}
     allowed={ops.map(op=>op.id)} campaignId={item.campaignId}
     source={{title:item.title,lines:[...item.lines,...new Set(ops.flatMap(op=>op.context?[op.context]:[]))]}}/>;
 }

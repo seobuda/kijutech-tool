@@ -869,6 +869,7 @@ export function IdeasPanel({ k, q, accountId, currency, per }: { k: PanelKeyword
               <li key={i.key} className="text-sm leading-snug">
                 <p>
                   {i.text}
+                  {i.key==='gasto_sin_conversiones' && i.pct>0 && <Link className="block py-1 font-medium text-brand underline" href={withPeriod(perfHref(accountId,'palabras',30)+'&revisar=gasto',per?.q)}>Revisar palabras sin conversiones</Link>}
                   {i.weak && <span className="text-xs text-muted-foreground"> Pocos datos todavía: tómalo como pista.</span>}
                 </p>
                 <div className="mt-1.5 flex items-center gap-2">
