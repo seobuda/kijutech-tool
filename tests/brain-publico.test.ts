@@ -30,3 +30,13 @@ describe('Páginas públicas de Brain', () => {
     }
   });
 });
+import HomePage from '@/app/(dashboard)/page';
+
+it('la raíz muestra Brain sin redirigir y separa los ejemplos, lo actual y lo previsto', () => {
+  const html = renderToStaticMarkup(createElement(HomePage));
+  for (const text of ['Google Ads', 'Google OAuth', 'Datos ficticios', 'En desarrollo', 'usuarios autorizados', 'mailto:hola@kijutech.com']) expect(html).toContain(text);
+  for (const path of ['/sign-in','/privacidad','/condiciones','/brain']) expect(html).toContain('href="'+path+'"');
+  expect(html).not.toContain('/sign-up');
+  expect(html).not.toContain('<form');
+  for (const [,anchor] of html.matchAll(/href="#([^"]+)"/g)) expect(html).toContain('id="'+anchor+'"');
+});
