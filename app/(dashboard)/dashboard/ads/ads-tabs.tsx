@@ -5,7 +5,7 @@
 // los sigue comprobando cada página en el servidor; «Ajustes» se enseña solo a un administrador porque su página lo exige.
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { BarChart3, BookOpenCheck, Briefcase, CalendarRange, Compass, Handshake, Inbox, LayoutDashboard, ListFilter, Settings2, Table2, UserRoundCheck } from 'lucide-react';
+import { SlidersHorizontal, BarChart3, BookOpenCheck, Briefcase, CalendarRange, Compass, Handshake, Inbox, LayoutDashboard, ListFilter, Settings2, Table2, UserRoundCheck } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { hasPeriod, periodQuery, withPeriod } from '@/lib/ads/periodo';
 import { TabRowFrame, useTabRow } from './view-tabs';
@@ -65,10 +65,11 @@ export function AdsAccountTabs({ accountId }: { accountId: string }) {
   const search = useSearchParams();
   const raw = { p: search?.get('p') ?? undefined, desde: search?.get('desde') ?? undefined, hasta: search?.get('hasta') ?? undefined, comparar: search?.get('comparar') ?? undefined };
   const pq = hasPeriod(raw) ? periodQuery(raw) : null;
-  const withDates = new Set(['Resumen', 'Rendimiento', 'Datos']);
+  const withDates = new Set(['Resumen', 'Optimización', 'Rendimiento', 'Datos']);
   const tabs: Tab[] = [
     // El «¿por qué?» de una cifra cuelga del Resumen (no es una pestaña, §9): mantiene «Resumen» marcado.
     { href: root, label: 'Resumen', icon: LayoutDashboard, active: (p) => p === root || under(p, `${root}/porque`) || under(p, `${root}/integraciones`) },
+    { href: `${root}/optimizacion`, label: 'Optimización', icon: SlidersHorizontal, active: (p) => under(p, `${root}/optimizacion`) },
     // Rediseño E7: la mesa de trabajo por campaña, grupo, palabra clave y anuncio.
     { href: `${root}/rendimiento`, label: 'Rendimiento', icon: BarChart3, active: (p) => under(p, `${root}/rendimiento`) },
     { href: `${root}/datos`, label: 'Datos', icon: Table2, active: (p) => under(p, `${root}/datos`) },

@@ -85,7 +85,7 @@ export function planDestination(plan:string,section:string){
 }
 
 // Las observaciones de disponibilidad del catálogo no implican una mejora.
-// Solo las dos comparaciones que ya han superado los umbrales de rendimiento.
+// Los días se evalúan solo en el detector adaptativo.
 export function extraReviews(plan:import('@/lib/ads/plan-views').PlanView|null,base:string,pending:number):ManualRow[]{
   const rows:ManualRow[]=[];
   if(pending>0) rows.push({id:'batch',source:'Términos',title:'Revisar el lote de búsquedas',
@@ -101,8 +101,8 @@ export function extraReviews(plan:import('@/lib/ads/plan-views').PlanView|null,b
   for(const o of plan.checks?.options??[]){
     for(const obs of o.observations){
       const hourly=obs.source==='costlyHours';
-      if(!(hourly && o.id===2 || obs.source==='weekdays' && o.id===3) || obs.count<=0)continue;
-      rows.push({id:obs.source,source:'Horarios',title:hourly?'Horas caras con baja conversión':'Días con coste por conversión elevado',
+      if(!hourly || o.id!==2 || obs.count<=0)continue;
+      rows.push({id:obs.source,ops:[2],source:'Horarios',title:'Horas caras con baja conversión',
         detail:obs.detail,priority:1,href:base+'/datos?vista=horas',action:'Ver horarios'});
     }
   }

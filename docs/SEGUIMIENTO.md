@@ -4,8 +4,8 @@ Punto de partida del 15 de diciembre de 2026. Para cada encargo, una fila abiert
 
 | ID | Estado inicial y responsable | Próxima comprobación |
 |---|---|---|
-| [ADS-DETECTA](sessions/2026-12-19-ads-detecta.md) | Detección para revisar en otros 33 casos. | Contrastar tras publicar con el perfil junior y la descarga de emplazamientos. |
-| [ADS-BANDEJA](sessions/2026-12-19-ads-bandeja.md) | Tarjeta única de oportunidades probada en local. | Publicación y comprobación con el perfil junior pendientes. |
+| [ADS-OPT-CENTRO](sessions/2026-12-20-ads-opt-centro.md) | Centro de optimización. | Validar tras despliegue con cinco perfiles simulados. |
+| [ADS-DETECTA](sessions/2026-12-19-ads-detecta.md) y [ADS-BANDEJA](sessions/2026-12-19-ads-bandeja.md) | Publicados en e5bf5ae6. Junior QA vio 18 entradas, incluidas las externas. | Comprobar separación en el centro nuevo. |
 | [ADS-OPORTUNIDADES](sessions/2026-12-19-ads-oportunidades.md) | Preparación desde Resumen y filtro en Rendimiento. | Contrastar producción con Enric y Junior QA tras publicar. |
 | [ADS-ENTRADA](sessions/2026-12-19-ads-entrada.md) | Codex, validado en local sobre 740b4827. | Pendiente de publicación y comprobación con Google. |
 | [ADS-65](sessions/2026-12-19-ads-panel-y-portada.md) | Publicado en 740b4827. Portada pública, recomendaciones contextuales, 59 operaciones de panel y seis con flujos específicos. | Pendiente aceptación de Google en cuentas reales. [Histórico](sessions/2026-12-18-ads-cierre.md). |

@@ -4,6 +4,8 @@ Se cuentan 65 casos de práctica y 59 operaciones del editor PPC. Las cifras del
 
 La tabla identifica accesos a la **preparación**. Además, [la detección en Resumen](../sessions/2026-12-19-ads-detecta.md) busca señales para revisar los otros 33 casos. Algunas dependen de lotes, autorizaciones o datos de terceros. Un caso sin evidencia no se propone por completar el catálogo.
 
+**Optimización.** Google indica solo compatibilidad con la tarjeta externa. Nunca se suma a las propuestas propias. Las técnicas 48, 49 y 51 tienen además detección independiente de revisión con recursos de la cuenta. Ver [ADS-OPT-CENTRO](../sessions/2026-12-20-ads-opt-centro.md).
+
 ## Cómo interpretar las vías
 
 - **Plan** vincula una propuesta de Planificación a opciones de cambio según su clave y, en dispositivos, la entidad. Son 15 operaciones distintas. Ver `lib/ads/plan-rules.ts`, `plan-views.ts` y `execution/guidance.ts`.

@@ -53,7 +53,10 @@ export async function accountRefresh(tenantId:string,accountId:string,request:bo
     }
     if(!request)return result('Sin actualización manual registrada.');
     // Margen estimado. Cada consulta vuelve a comprobar el límite de forma atómica en admitUsage.
-    if(usage.operations+40>classCap(settings.dailyOpsBudget,auto?'fondo':'diaria'))return result('Actualización aplazada por límite de cupo. Se mantiene la reserva de vigilancia.');
+    const cap=classCap(settings.dailyOpsBudget,auto?'fondo':'diaria');
+    if(usage.operations+40>cap)return result('Actualización aplazada por el límite interno de Brain. '+
+      usage.operations.toLocaleString('es-ES')+' operaciones usadas entre todas las cuentas. '+
+      (auto&&usage.operations+40<=classCap(settings.dailyOpsBudget,'diaria')?'Puedes pulsar «Comprobar cambios».':'Se reserva cupo para vigilancia.'));
     const [busy]=await tx.select({id:jobs.id}).from(jobs).where(and(eq(jobs.tenantId,tenantId),eq(jobs.scopeId,account.id),
       inArray(jobs.kind,[ADS_JOB.sincronizar,ADS_JOB.estructura,ADS_JOB.cambios,ADS_JOB.terminos,ADS_JOB.latido]),inArray(jobs.status,['pendiente','en_curso']),
       sql`${jobs.runAt} <= now()`)).limit(1);

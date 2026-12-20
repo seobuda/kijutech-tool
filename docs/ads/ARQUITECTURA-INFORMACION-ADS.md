@@ -19,7 +19,7 @@ informe `docs/ads/INFORME-FASE1-PRODUCT-ARCHITECT.md`. Código de referencia: `m
 ## 1. Estructura en una frase
 
 Una entrada en el menú lateral (**Clientes → Google Ads**, `components/app-shell/nav.ts`), cinco pestañas de módulo y,
-dentro de una cuenta, siete sub-pestañas (`ads-tabs.tsx`). **Todo cuelga de la cuenta**: campaña, landing, anuncio y
+dentro de una cuenta, ocho sub-pestañas (`ads-tabs.tsx`). **Todo cuelga de la cuenta**: campaña, landing, anuncio y
 palabra clave no tienen pantalla propia; aparecen como secciones o como hallazgos (decisión AI-03).
 
 ## 2. Mapa de rutas (comprobado por prueba)
@@ -39,6 +39,7 @@ la primera, segunda y tercera columna.
 | `/dashboard/ads/cuentas` | redirección | Cartera | — | Lleva a Cartera (lo enlazan las migas) |
 | `/dashboard/ads/cuentas/[accountId]` | sub-pestaña | Cartera › Resumen | gestora | ¿Cómo está esta cuenta y qué hago en ella? Y el día de revisión, el guion de 7 puntos (2 vistas: §2 bis) |
 | `/dashboard/ads/cuentas/[accountId]/porque` | hija | Cartera › Resumen | gestora, dueño | ¿Qué ha movido las conversiones o el CPL frente al periodo anterior, y en qué campaña miro? (E4 del rediseño) |
+| `/dashboard/ads/cuentas/[accountId]/optimizacion` | sub-pestaña | Cartera › Optimización | gestora | ¿Qué oportunidades propias hay, qué técnicas puedo revisar y cómo evolucionan los cambios? |
 | `/dashboard/ads/cuentas/[accountId]/rendimiento` | sub-pestaña | Cartera › Rendimiento | gestora | ¿Qué campaña, grupo, palabra clave o anuncio rinde y cuál no? (E7 del rediseño: la mesa de trabajo) |
 | `/dashboard/ads/cuentas/[accountId]/datos` | sub-pestaña | Cartera › Datos | gestora | ¿Es verdad lo que dice el hallazgo? ¿Qué pasó tal día? |
 | `/dashboard/ads/cuentas/[accountId]/terminos` | sub-pestaña | Cartera › Términos | gestora | ¿Qué búsquedas excluyo esta semana? (3 vistas: §2 bis) |
@@ -88,7 +89,7 @@ todas» (`detalle=1`) viajan con las pestañas de vista. **Sin validar en navega
   cobertura). Enlaces de fuera (`/dashboard/ads`, `/dashboard/ads#tareas` de «Para ti», Telegram) caen en `hacer`.
 - **Cabecera persistente de la cuenta** (`cuentas/[accountId]/layout.tsx` → `account-header.tsx`): nombre, número copiable,
   nivel, «Simulada», «Abrir Google Ads» (nunca en simuladas), cliente, leads, frescura de métricas, próxima revisión (vencida
-  → vista `revision`) y «Sin comprobar», en las siete sub-pestañas. Las sub-pantallas no llevan cabecera propia ni «Volver».
+  → vista `revision`) y «Sin comprobar», en las ocho sub-pestañas. Las sub-pantallas no llevan cabecera propia ni «Volver».
   Última miga: «{cuenta} · {pestaña}».
 - **Anclas del índice antiguo del Resumen** (`LEGACY_ANCHORS`): `hallazgos`, `campanas`, `acuerdo`, `reglas` → `estado`;
   `guion`, `dinero`, `margen`, `visibilidad`, `despues-del-clic`, `cierre`, `cambios` → `revision`. Una que llega a la otra
@@ -149,7 +150,7 @@ Clientes → Google Ads                                  (menú lateral)
 │  ├─ Hallazgo               (marca «Hoy»)
 │  └─ Diagnóstico de caídas  (ruta /hallazgos; marca «Hoy»)
 ├─ Cartera        tabla de cuentas + resumen de la semana
-│  └─ Cuenta      siete sub-pestañas: Resumen · Rendimiento · Datos · Términos · Planificación · Mes e informe · Acuerdo
+│  └─ Cuenta      ocho sub-pestañas: Resumen · Optimización · Rendimiento · Datos · Términos · Planificación · Mes e informe · Acuerdo
 ├─ Leads          por CLIENTE, no por cuenta (AI-02)
 │  ├─ Cliente
 │  └─ Guía
@@ -170,7 +171,7 @@ cuenta y vistas de Datos) más los botones de periodo; en Resumen, cuatro más u
 | Entidad | Datos | Pantalla | Nota |
 |---|---|---|---|
 | Cliente | `clients` (núcleo), `ads_clients`, `ads_lead_clients` | Leads va por cliente; Cartera enseña cliente y nivel | El acuerdo es del cliente, no de la cuenta |
-| Cuenta | `ads_accounts` | Cartera y ficha con siete sub-pestañas | Unidad de navegación |
+| Cuenta | `ads_accounts` | Cartera y ficha con ocho sub-pestañas | Unidad de navegación |
 | Campaña | `ads_campaigns`, `ads_daily_campaign`, `ads_hourly_campaign`… | Dos tablas: Resumen → «Campañas» y Datos → «Por campaña» (P6) | Sin pantalla propia |
 | Término de búsqueda | `ads_terms`, `ads_term_*` | Sub-pestaña Términos | — |
 | Landing | `ads_landing_urls` (`lib/ads/landing.ts`) | Resumen → «Después del clic» y como hallazgos | Sin superficie propia (P8) |

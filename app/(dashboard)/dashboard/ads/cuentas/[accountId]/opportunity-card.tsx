@@ -43,11 +43,16 @@ export function OpportunityCard({
   rows,
   notice,
   coverage,
+  compact,
+  pageSize=PAGE_SIZE,
 }: {
   rows: CardRow[];
   notice: string;
   coverage: ReactNode;
+  compact?:ReactNode;
+  pageSize?:number;
 }) {
+  const isCompact=!!compact;
   const card = useRef<HTMLElement>(null);
   const [warning,setWarning]=useState('');
   const titleId = useId();
@@ -78,12 +83,14 @@ export function OpportunityCard({
     [rows, activeFilter],
   );
 
-  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   // Evita páginas vacías si los datos se reducen.
   const current = Math.min(page, pageCount - 1);
-  const visible = filtered.slice(current * PAGE_SIZE, current * PAGE_SIZE + PAGE_SIZE);
+  const visible = filtered.slice(current * pageSize, current * pageSize + pageSize);
 
   useEffect(()=>{
+    if(isCompact)return;
     const params=new URLSearchParams(location.search);
     const saved=params.get('oportunidades');
     if(saved) setFilter(saved);
@@ -92,7 +99,7 @@ export function OpportunityCard({
     const clear=()=>setWarning('');
     document.addEventListener('ads:open-change',clear);
     return ()=>document.removeEventListener('ads:open-change',clear);
-  },[]);
+  },[isCompact]);
   const navigate=(value:string,index:number)=>{
     // El panel se desmontaría al cambiar la lista. Requiere cierre explícito incluso tras la respuesta.
     const editor=card.current?.querySelector<HTMLButtonElement>('button[aria-expanded="true"]');
@@ -128,7 +135,7 @@ export function OpportunityCard({
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 id={titleId} className="text-sm font-semibold [overflow-wrap:anywhere]">
-            Oportunidades de mejora
+            Oportunidades de mejora · Brain
           </h2>
           {(rows.length > 0 || !notice) && <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label="Recuento por estado">
             {STATES.map((s) => (
@@ -139,7 +146,7 @@ export function OpportunityCard({
           </ul>}
         </div>
 
-        {rows.length > 0 && (
+        {compact || rows.length > 0 && (
           <div className="flex min-w-0 max-w-full flex-col gap-1">
             <label htmlFor={selectId} className="sr-only">
               Filtrar
@@ -227,7 +234,7 @@ export function OpportunityCard({
             ))}
           </ul>
 
-          {pageCount > 1 && (
+          {!compact && pageCount > 1 && (
             <nav
               aria-label="Paginación de oportunidades"
               className="mt-1 flex flex-wrap items-center justify-between gap-2 text-sm"
@@ -256,10 +263,10 @@ export function OpportunityCard({
         </>
       )}
 
-      <details className="mt-2 border-t pt-2 text-sm">
+      {coverage && <details className="mt-2 border-t pt-2 text-sm">
         <summary className="cursor-pointer text-muted-foreground">Cobertura del análisis</summary>
         <div className="mt-2 min-w-0 [overflow-wrap:anywhere]">{coverage}</div>
-      </details>
+      </details>}
     </section>
   );
 }

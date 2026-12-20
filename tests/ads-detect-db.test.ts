@@ -30,9 +30,9 @@ it.skipIf(process.env.ADS17_ISOLATED_DB!=='1')('consulta el esquema aislado sin 
   const days=Array.from({length:84},(_,i)=>({...scope,day:addDays(today,i-90),complete:true}));
   await db.insert(adsDailyCampaign).values(days.map(({day},i)=>({...scope,day,campaignId:camp.id,
     cost:'20.00',clicks:20,impressions:200,conversions:i%7?'2':'0'})));
-  await db.insert(adsDailyCoverage).values(days.slice(1));
+  await db.insert(adsDailyCoverage).values(days.slice(0,-1));
   expect(await detectSchedule(t.id,a.id,now,true,30)).toEqual([]);
-  await db.insert(adsDailyCoverage).values(days[0]);
+  await db.insert(adsDailyCoverage).values(days[83]);
   expect(await detectSchedule(t.id,a.id,now,true,30)).toMatchObject([{ops:[3]}]);
   expect(await detectSchedule(t.id,a.id,now,false,30)).toEqual([]);
   expect(await detectSchedule(crypto.randomUUID(),a.id,now,true,30)).toEqual([]);

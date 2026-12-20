@@ -1,3 +1,4 @@
+import {analyzeDays,dayEvidence,rangeIssue,type WindowDays} from '@/lib/ads/adaptive-days';
 import { and,eq,gte,lte,sql } from 'drizzle-orm';
 import { weekdayReview } from '@/lib/ads/execution/weekdays';
 import { diagnose } from '@/lib/ads/execution/detection';
@@ -23,23 +24,25 @@ export function attention(bands:{label:string;n:number;missed:number}[]){
     gaps.map(b=>b.label+' · '+b.missed+' de '+b.n+' sin atender').join(', ')+'.':'';
 }
 
-export async function detectSchedule(tenantId:string,accountId:string,now:Date,measurementOk:boolean,cplMax?:number){
+export type DayReport={name:string;period:string;issue?:string;details:string[]};
+export async function detectSchedule(tenantId:string,accountId:string,now:Date,measurementOk:boolean,cplMax?:number,explore?:{range:WindowDays;reports:DayReport[]},validFrom?:string){
   const out:Detection[]=[];
   if(!measurementOk)return out;
   const {db}=await import('@/lib/db/drizzle');
   const {adsAccounts:a,adsDailyCoverage:v,adsDailyCampaign:d,adsHourlyCampaign:h,adsCampaigns:c}=await import('@/lib/db/schema');
   const [account]=await db.select().from(a).where(and(eq(a.tenantId,tenantId),eq(a.id,accountId)));
   if(!account?.tracked||account.platform!=='google'||account.status!=='ENABLED'||account.simulated||account.isTest||!account.timeZone||!account.currency)return out;
-  const today=zonedDay(now,account.timeZone),from=addDays(today,-90),to=addDays(today,-7);
+  const today=zonedDay(now,account.timeZone),from=explore?.range.from??addDays(today,-90),to=explore?.range.to??addDays(today,-7);
+  if(rangeIssue({from,to},today))return out;
   const covered=await db.select({day:v.day}).from(v).where(and(eq(v.tenantId,tenantId),eq(v.accountId,accountId),
     eq(v.complete,true),gte(v.day,from),lte(v.day,to)));
-  if(covered.length!==84)return out;
+  const dates=new Set(covered.map(r=>r.day));
   const rows=await db.select({id:c.id,native:c.nativeId,name:sql<string>`coalesce(${c.name},${c.nativeId})`,strategy:c.biddingStrategyType,
     day:d.day,clicks:d.clicks,cost:d.cost,conversions:d.conversions}).from(c)
     .innerJoin(d,and(eq(c.id,d.campaignId),eq(c.accountId,d.accountId),eq(c.tenantId,d.tenantId)))
     .where(and(eq(c.tenantId,tenantId),eq(c.accountId,accountId),eq(c.platform,'google'),eq(c.status,'ENABLED'),
       eq(c.channelType,'SEARCH'),gte(c.lastSeenAt,new Date(+now-7*86400000)),gte(d.day,from),lte(d.day,to)));
-  const hours=rows.some(r=>r.strategy==='MANUAL_CPC')?await db.select({id:h.campaignId,hour:h.hour,
+  const hours=!explore&&dates.size===84&&rows.some(r=>r.strategy==='MANUAL_CPC')?await db.select({id:h.campaignId,hour:h.hour,
     clicks:sql<number>`sum(${h.clicks})`.mapWith(Number),spend:sql<number>`sum(${h.cost})`.mapWith(Number),
     conversions:sql<number|null>`case when count(*)=count(${h.conversions}) then sum(${h.conversions}) end`.mapWith(Number)})
     .from(h).where(and(eq(h.tenantId,tenantId),eq(h.accountId,accountId),gte(h.day,from),lte(h.day,to)))
@@ -51,16 +54,23 @@ export async function detectSchedule(tenantId:string,accountId:string,now:Date,m
   }
   for(const group of byCampaign.values()){
     const r=group[0];
+    const result=analyzeDays(group,dates,today,measurementOk,cplMax,explore?.range,validFrom);
+    const period=dayRange(result.from,result.to);
+    const details=result.hits.map(hit=>dayEvidence(hit,account.currency!));
+    if(explore){
+      explore.reports.push({name:r.name,period,issue:result.issue,details});
+      continue;
+    }
+    if(details.length)out.push({source:'Horarios',priority:1,period,action:'Ver horarios',
+      href:'/dashboard/ads/cuentas/'+accountId+'/datos?vista=horas&campana='+encodeURIComponent(r.native)+'&desde='+result.from+'&hasta='+result.to,
+      id:'days-'+r.id,ops:[3],title:r.name+' · Días con coste elevado',
+      detail:details.join(' ')+' Comprueba los contactos y el servicio de urgencias antes de excluir días.'});
     if(group.filter(g=>g.clicks>0).length<42)continue;
     const days=weekdayReview(group,covered.map(v=>v.day),to,measurementOk,cplMax);
     if(!days)continue;
     const spend=days.reduce((s,d)=>s+d.spend,0),conv=days.reduce((s,d)=>s+d.conversions,0);
     const common={source:'Horarios',priority:1,period:dayRange(from,to),action:'Ver horarios',
       href:'/dashboard/ads/cuentas/'+accountId+'/datos?vista=horas&campana='+encodeURIComponent(r.native)+'&desde='+from+'&hasta='+to};
-    const flagged=days.filter(d=>d.flag);
-    if(flagged.length)out.push({...common,id:'days-'+r.id,ops:[3],title:r.name+' · Días con coste elevado',
-      detail:flagged.map(d=>['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'][d.weekday]+
-        ' · '+d.spend.toFixed(2)+' '+account.currency+' y '+d.conversions+' conversiones').join('. ')+'. Comprueba los leads y el servicio de urgencias antes de excluir días.'});
     const bids=bidHours(hours.filter(h=>h.id===r.id),days.reduce((s,d)=>s+d.clicks,0),spend,conv,r.strategy==='MANUAL_CPC',measurementOk);
     if(bids.length)out.push({...common,id:'bids-'+r.id,ops:[6],title:r.name+' · Revisa la puja por hora',
       detail:'Coste por conversión medio de '+(spend/conv).toFixed(2)+' '+account.currency+'. '+

@@ -98,7 +98,7 @@ describe('Ads · selector de fechas · las pantallas usan el mismo', () => {
     expect(picker).toContain('PERIOD_OPTIONS.map');
     expect(picker).toContain('type="date"');
     const tabs = read('ads-tabs.tsx');
-    expect(tabs).toContain("new Set(['Resumen', 'Rendimiento', 'Datos'])");
+    expect(tabs).toContain("new Set(['Resumen', 'Optimización', 'Rendimiento', 'Datos'])");
     expect(tabs).toContain('withPeriod(t.href, pq)');
   });
 });

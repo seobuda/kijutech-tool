@@ -8,8 +8,8 @@ import { periodBrief } from '@/lib/ads/brief-rules';
 import { day, dayRange } from '@/lib/ads/format';
 import { withPeriod, type PeriodQuery } from '@/lib/ads/periodo';
 import { resumenHref } from '@/lib/ads/vistas';
-import { findingChange, auditChange, googleChange } from '@/lib/ads/ppc-context';
-import { campaignChanges, REC_STALE_DAYS, recLabel, landingCard, panelWords, quickIdeas, recommendationsCard, type ResumenPanelData } from '@/lib/ads/resumen-panel-rules';
+import { findingChange, auditChange } from '@/lib/ads/ppc-context';
+import { campaignChanges, REC_STALE_DAYS, landingCard, panelWords, quickIdeas, type ResumenPanelData } from '@/lib/ads/resumen-panel-rules';
 
 // Solo lecturas ya autorizadas para esta cuenta. Ninguna señal manual concede permiso de escritura.
 export function manualSources(d: AccountDetail, p: ResumenPanelData | null, datos: DatosView | null,
@@ -91,17 +91,6 @@ export function manualSources(d: AccountDetail, p: ResumenPanelData | null, dato
         add({id:'campaign:'+c.id,source:'Campañas',title:'Menos conversiones en «'+c.name+'»',
           detail:c.convChange.text+' · '+why.periodLabel,priority:1,
           href:withPeriod(root+'/porque?m=conversiones',pq),action:'Investigar caída'});
-      }
-    }
-    const r=p.recommendations;
-    if (r?.state==='ok') {
-      const card=recommendationsCard(r,p.now);
-      for (const g of card.groups) for (const t of g.types) {
-        const allowed = current(r.at) && !card.stale
-          ? [...new Set(r.types.filter(x=>x.n>0 && recLabel(x.type)===t.label).flatMap(x=>googleChange(x.type)))] : [];
-        add({context:allowed.length?{allowed}:undefined,id:'google:'+g.key+':'+t.label,source:'Google Ads',title:t.label,
-          detail:(card.stale?'Comprueba si sigue vigente. ':'')+g.title+' · '+g.hint+' ('+t.n+')',
-          href:review('dinero'),action:'Ver auditoría',period:day(r.at),priority:2});
       }
     }
     const k=p.keywords;

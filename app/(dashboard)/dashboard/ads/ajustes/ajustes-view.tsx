@@ -547,7 +547,7 @@ export function AjustesView({ settings, accounts, clients, quota, part = 'conexi
           <div className="space-y-1.5">
             <Label htmlFor="ads-budget">Tope de operaciones al día</Label>
             <Input id="ads-budget" type="number" min={100} max={15000} value={budget} onChange={(e) => setBudget(e.target.value)} />
-            <p className="text-xs text-muted-foreground">El acceso Explorer da 2.880 al día (estimación: unas {n(quota.activation.regime)} por cuenta seguida y día). Mira el cupo de hoy más abajo.</p>
+            <p className="text-xs text-muted-foreground">Basic permite 15.000 operaciones al día y Explorer, 2.880. El tope se comparte entre cuentas. Previsión por cuenta · {n(quota.activation.regime)}.</p>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="ads-months">Meses de histórico</Label>

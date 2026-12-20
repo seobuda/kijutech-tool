@@ -14,17 +14,17 @@ const audit={items:[control,{...control,id:'done',response:'hecho'},{...control,
 
 it('combina fuentes, agrupa equivalentes y deja confirmaciones fuera del editor',()=>{
   const rows=manualSources(account,panel,null,audit,null,{});
-  expect(rows).toHaveLength(4);
+  expect(rows).toHaveLength(3);
   expect(rows.find(x=>x.id==='finding:a')?.context).toMatchObject({allowed:[15],campaignId:'18',suggestion:'ejemplo'});
   expect(rows.find(x=>x.id==='audit:q')?.context?.allowed).toEqual([27]);
   expect(rows.find(x=>x.id==='audit:unknown')?.context).toBeUndefined();
-  expect(rows.find(x=>x.source==='Google Ads')?.context?.allowed).toEqual([50]);
+  expect(rows.some(x=>x.source==='Google Ads'||x.id.startsWith('google:'))).toBe(false);
 });
 it('mantiene la revisión manual si faltan fechas, hay cambios, simulación o datos antiguos',()=>{
   for (const [d,p] of [[account,{...panel,now:'2026-05-01'}],[account,{...panel,now:'?'}],
     [{...account,simulatedMode:true},panel],[{...account,changes:[{at:'2026-03-10T02:00:00Z'}]},panel]] as unknown as [Inputs[0],Inputs[1]][]) {
     const rows=manualSources(d,p,null,audit,null,{});
-    expect(rows.length).toBe(4);
+    expect(rows.length).toBe(3);
     expect(rows.some(x=>x.context)).toBe(false);
   }
   expect(manualSources(account,null,null,null,null,{})[0].context).toBeUndefined();
