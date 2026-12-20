@@ -86,3 +86,10 @@ it('explica el bloqueo en la propia tarjeta con o sin nota, sin saltar de págin
   expect(html).not.toContain('href=');
   expect(render(h(MeasurementHelp,{}))).toContain('responsable de medición');
 });
+
+it('una técnica bloqueada muestra la ayuda sin perder su filtro',()=>{
+  const rows=catalogue([],null,'unknown','/a','/a/optimizacion',true);
+  const html=render(h(TechniqueExplorer,{rows,measurementNote:'Diagnóstico de muestra'}));
+  expect(html).toContain('Diagnóstico de muestra');
+  expect(html).not.toContain('href="/a#medicion"');
+});

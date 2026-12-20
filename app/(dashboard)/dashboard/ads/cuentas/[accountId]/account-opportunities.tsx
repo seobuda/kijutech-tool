@@ -39,6 +39,7 @@ export function AccountOpportunities({sources,plan,batch,detected,mode='summary'
   const needsSource=!d.row||d.row.measurement==='sana'&&measurement!=='ok';
   const measurementHref=needsSource?href:compact?'#medicion':base+'#medicion';
   const measureLabel=needsSource?'Revisar planificación':'Ver medición';
+  const measurementControl=needsSource ? go(href,measureLabel) : <MeasurementHelp note={d.row?.measurementNote} />;
   const full=withPeriod(centre,sources[5]);
   const techniques=withPeriod(centre+'?vista=tecnicas'+(saved?'&'+saved:''),sources[5]);
   const feed=buildFeed(plan?.items??[],measurement,manual);
@@ -48,7 +49,7 @@ export function AccountOpportunities({sources,plan,batch,detected,mode='summary'
       const r=entry.row;
       const ctx=contextForTechnique(r.context,technique);
       const prepare=ctx && ctx.allowed.some(id=>PPC_IDS.some(n=>n===id)) && plan && measurement==='ok';
-      const original=go(r.href==='#medicion'?measurementHref:r.href,r.action);
+      const original=r.href==='#medicion'?measurementControl:go(r.href,r.action);
       return {id:'m:'+r.id,source:r.source,title:r.title,
         period:r.id==='batch'&&batch?dayRange(batch.periodFrom,batch.periodTo):r.period,
         state:prepare?'ready':ctx||r.ops?.length||r.priority===0?'review':'manual',
@@ -80,7 +81,7 @@ export function AccountOpportunities({sources,plan,batch,detected,mode='summary'
         {reason&&!measurementBlocked&&<p className="max-w-64 text-sm text-muted-foreground">{reason}</p>}
         {i.risk==='R3'&&<p className="text-sm text-warning-strong">Consulta al responsable antes de aplicar.</p>}
         {!reason&&plan?<PlanChange account={plan.account} item={i} filter={technique?[technique]:undefined}/>:measurementBlocked&&d.row?
-        go(measurementHref,measureLabel):go(destination,changed?'Rehacer revisión':'Ver pasos')}</div>};
+        measurementControl:go(destination,changed?'Rehacer revisión':'Ver pasos')}</div>};
   });
   const missing=[
     ...(detected?.missing??[]),
@@ -91,14 +92,14 @@ export function AccountOpportunities({sources,plan,batch,detected,mode='summary'
   const notice=missing.length?'Revisión parcial. Faltan datos de '+missing.join(', ')+'.':'';
   const diagnostic=measurement!=='ok'?<div className="flex flex-wrap items-center gap-2 text-sm text-warning-strong">
     <span>{!d.row?'Falta la evaluación de la cuenta.':needsSource?'Planificación no ha confirmado la medición. Revisa sus datos.':measurement==='broken'?'Revisa las conversiones antes de preparar cambios.':'Preparación bloqueada hasta verificar las conversiones.'}</span>
-    {needsSource ? go(measurementHref,measureLabel) : <MeasurementHelp note={d.row?.measurementNote} />}
+    {measurementControl}
   </div>:null;
   if(mode==='techniques'){
     const list=catalogue(feed,plan,measurement,base,centre,!!missing.length,detected?.campaigns);
     return <>
       {diagnostic}
       {notice&&<p role="note" className="text-sm">{notice}</p>}
-      <TechniqueExplorer initial={saved} rows={list.map(r=>({...r,action:r.href===base+'#medicion'?measureLabel:r.action,href:r.href===base+'#medicion'?measurementHref:r.href.startsWith(centre+'?tecnica=')?withPeriod(r.href,sources[5]):r.href}))}/>
+      <TechniqueExplorer measurementNote={d.row?.measurementNote} initial={saved} rows={list.map(r=>({...r,action:r.href===base+'#medicion'?measureLabel:r.action,href:r.href===base+'#medicion'?measurementHref:r.href.startsWith(centre+'?tecnica=')?withPeriod(r.href,sources[5]):r.href}))}/>
     </>;
   }
   return <div className="space-y-2">

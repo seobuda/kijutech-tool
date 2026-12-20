@@ -1,3 +1,4 @@
+import { MeasurementHelp } from '../measurement-help';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requirePagePermission,checkPermission } from '@/lib/auth/permissions';
@@ -99,7 +100,7 @@ export default async function Optimization({params,searchParams}:{params:Promise
           <button className="min-h-10 rounded-md border px-4 font-medium text-brand">Analizar periodo</button>
         </form>
         <p className="text-muted-foreground">Esta consulta no modifica las recomendaciones automáticas ni las campañas.</p>
-        {asked&&(issue?<p role="status">{issue} <Link href={d.row&&d.row.measurement!=='sana'?base+'#medicion':base+'/planificacion'} className={link}>Revisar datos</Link></p>:
+        {asked&&(issue?<div role="status">{issue} {!rangeIssue(range,today) && (d.row && d.row.measurement!=='sana' ? <MeasurementHelp note={d.row.measurementNote}/> : <Link href={base+'/planificacion'} className={link}>Revisar datos</Link>)}</div>:
           reports.map((r,i)=><div className="border-t pt-3" key={i}><strong>{r.name} · {r.period}</strong>
             <p>{r.issue||r.details.join(' ')||'Sin señales con la muestra disponible.'}</p></div>))}
         {asked&&!issue&&(!d.goal?.cplMax||d.goal.kind!=='acordado'||d.goal.validFrom>range.from)&&<p>Sin coste máximo acordado para todo el periodo, se omiten los días sin conversiones.</p>}

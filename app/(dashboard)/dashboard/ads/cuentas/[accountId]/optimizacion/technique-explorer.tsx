@@ -1,5 +1,6 @@
 'use client';
 
+import { MeasurementHelp } from '../measurement-help';
 import Link from 'next/link';
 import { useId, useMemo, useState } from 'react';
 
@@ -11,7 +12,7 @@ const SIGNAL = new Set<TechniqueStatus>(['Revisar', 'Preparar']);
 const norm = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 type Stats = { total: number; signals: number; applicable: number; covered: number };
 
-export function TechniqueExplorer({ rows,initial='' }: { rows: TechniqueRow[];initial?:string }) {
+export function TechniqueExplorer({ rows,measurementNote,initial='' }: { rows: TechniqueRow[];measurementNote?:string|null;initial?:string }) {
   const saved=new URLSearchParams(initial);
   const [query, setQuery] = useState(saved.get('buscar')??'');
   const [status, setStatus] = useState<TechniqueStatus | ''>(STATUSES.find(s=>s===saved.get('estado'))??'');
@@ -131,7 +132,7 @@ export function TechniqueExplorer({ rows,initial='' }: { rows: TechniqueRow[];in
 
                     <Link prefetch={false} href={r.practice} className="inline-flex min-h-9 items-center text-sm text-brand underline">Practicar con un ejemplo ficticio</Link>
                   </details>
-                    <Link prefetch={false} href={route(r.href)} className="inline-flex min-h-9 items-center text-sm font-medium text-brand underline">{r.action}</Link>
+                    {r.href.endsWith('#medicion') ? <MeasurementHelp note={measurementNote} /> : <Link prefetch={false} href={route(r.href)} className="inline-flex min-h-9 items-center text-sm font-medium text-brand underline">{r.action}</Link>}
                 </td>
                 <td className="px-3 py-2">
                   <span className={`whitespace-nowrap rounded border px-2 py-0.5 text-sm ${SIGNAL.has(r.status) ? 'text-brand border-current' : 'text-muted-foreground'}`}>{r.status}</span>
