@@ -1,3 +1,4 @@
+import { MeasurementHelp } from './measurement-help';
 import type {ActiveCampaign} from '@/lib/ads/detect-creative';
 import { mergeReviews } from '@/lib/ads/detect-merge';
 import type { Detection } from '@/lib/ads/detect-types';
@@ -90,7 +91,7 @@ export function AccountOpportunities({sources,plan,batch,detected,mode='summary'
   const notice=missing.length?'Revisión parcial. Faltan datos de '+missing.join(', ')+'.':'';
   const diagnostic=measurement!=='ok'?<div className="flex flex-wrap items-center gap-2 text-sm text-warning-strong">
     <span>{!d.row?'Falta la evaluación de la cuenta.':needsSource?'Planificación no ha confirmado la medición. Revisa sus datos.':measurement==='broken'?'Revisa las conversiones antes de preparar cambios.':'Preparación bloqueada hasta verificar las conversiones.'}</span>
-    {go(measurementHref,measureLabel)}
+    {needsSource ? go(measurementHref,measureLabel) : <MeasurementHelp note={d.row?.measurementNote} />}
   </div>:null;
   if(mode==='techniques'){
     const list=catalogue(feed,plan,measurement,base,centre,!!missing.length,detected?.campaigns);

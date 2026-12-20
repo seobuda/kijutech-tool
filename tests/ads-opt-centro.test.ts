@@ -1,3 +1,4 @@
+import {MeasurementHelp} from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/measurement-help';
 import {it,expect} from 'vitest';
 import {createElement as h} from 'react';
 import {renderToStaticMarkup as render} from 'react-dom/server';
@@ -76,4 +77,12 @@ it('no atribuye cobertura de ventas por tener objetivos activos ni de emplazamie
   const plan={checks:{options:[{id:63,observations:[{source:'goals'}]},{id:29,observations:[{source:'networks'}]}]}} as unknown as PlanView;
   const rows=catalogue([],plan,'ok','/a','/b',false);
   for(const id of [63,29])expect(rows.find(r=>r.id===id)).toMatchObject({covered:false,status:'Faltan datos'});
+});
+
+it('explica el bloqueo en la propia tarjeta con o sin nota, sin saltar de página',()=>{
+  const html=render(h(MeasurementHelp,{note:'Muestra <insuficiente>'}));
+  expect(html).toContain('<summary');
+  expect(html).toContain('Muestra &lt;insuficiente&gt;');
+  expect(html).not.toContain('href=');
+  expect(render(h(MeasurementHelp,{}))).toContain('responsable de medición');
 });
