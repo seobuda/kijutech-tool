@@ -4,7 +4,7 @@ Punto de partida del 15 de diciembre de 2026. Para cada encargo, una fila abiert
 
 | ID | Estado inicial y responsable | Próxima comprobación |
 |---|---|---|
-| [ADS-V2-PERMISOS](sessions/2026-12-21-ads-v2.md) | Rama `codex/ads-v2`, base `af9886ae`. Patch de Opus 5.5 aplicado por Codex; 93 tests específicos, tipos, mapa y revisión aprobados. Docker ampliado a 6 GB con autorización. | Suite global: 4161 pruebas pasan; fallos en tres archivos reproducidos también en la base original. Pendiente resolver o acordar tratamiento separado. Rediseño y decisiones abiertos. Sin publicar. |
+| [ADS-V2-PERMISOS](sessions/2026-12-21-ads-v2.md) | Rama `codex/ads-v2`, Opus 5.5 implementa y Codex revisa. Permisos admin y fallos previos corregidos. Cobertura conjunta: 4260 pruebas aprobadas; una evaluación de IA real no ejecutada. Tipos, mapa y revisión aprobados. | Continúa pendiente el rediseño y las decisiones de la sección 11. La tarea técnica no cierra la fase 2. Sin publicar. |
 | [ADS-OPT-CENTRO](sessions/2026-12-20-ads-opt-centro.md) | Centro de optimización. | Validar tras despliegue con cinco perfiles simulados. |
 | [ADS-DETECTA](sessions/2026-12-19-ads-detecta.md) y [ADS-BANDEJA](sessions/2026-12-19-ads-bandeja.md) | Publicados en e5bf5ae6. Junior QA vio 18 entradas, incluidas las externas. | Comprobar separación en el centro nuevo. |
 | [ADS-OPORTUNIDADES](sessions/2026-12-19-ads-oportunidades.md) | Preparación desde Resumen y filtro en Rendimiento. | Contrastar producción con Enric y Junior QA tras publicar. |

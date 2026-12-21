@@ -1,6 +1,6 @@
 # ESTADO — kijutech-tool
 
-> **21 dic 2026 · Ads v2, permisos de escritura en desarrollo local.** [Sesión](sessions/2026-12-21-ads-v2.md). En `codex/ads-v2`, patch de Opus 5.5 aplicado y revisado por Codex: admin al preparar y confirmar, conservando billetes y barreras superiores. Pasan 93 pruebas específicas, tipos y revisión independiente. Docker ampliado a 6 GB con autorización. La suite global conserva fallos en tres archivos, reproducidos en la base original. Sin publicación ni cierre de la fase 2.
+> **21 dic 2026 · Ads v2, permisos y bloqueos validados en local.** [Sesión](sessions/2026-12-21-ads-v2.md). En `codex/ads-v2`, Opus 5.5 implementa y Codex revisa: admin al preparar y confirmar, conservando billetes y barreras superiores. Corregida la fecha agregada de avisos y aisladas las fixtures que fallaban. Cobertura conjunta: 4260 pruebas aprobadas; una evaluación de IA real no ejecutada. Tipos, mapa y revisión aprobados. Docker ampliado a 6 GB con autorización. Sin publicación ni cierre de la fase 2.
 
 > **20 dic 2026 · [Centro de optimización de Ads](sessions/2026-12-20-ads-opt-centro.md).** La rama separa sugerencias externas, prioridades, catálogo, comparación de días y resultados. El registro de Brain indica la versión desplegada.
 

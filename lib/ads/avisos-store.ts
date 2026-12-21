@@ -108,7 +108,8 @@ export async function telegramInterruptionsToday(tenantId: string, day: string):
 /** Último envío agrupado de cada destino por un canal en las últimas 24 h (A1: Telegram cada 2 h; A6: correo). */
 export async function lastGroupedAt(tenantId: string, channel: 'telegram' | 'email', now: Date): Promise<Map<string, Date>> {
   const rows = await db
-    .select({ target: adsAlertDeliveries.target, at: sql<Date>`max(${adsAlertDeliveries.createdAt})` })
+    // mapWith: el máximo se decodifica como la columna (timestamp sin zona = UTC), no con la zona del proceso.
+    .select({ target: adsAlertDeliveries.target, at: sql<Date>`max(${adsAlertDeliveries.createdAt})`.mapWith(adsAlertDeliveries.createdAt) })
     .from(adsAlertDeliveries)
     .where(and(eq(adsAlertDeliveries.tenantId, tenantId), eq(adsAlertDeliveries.channel, channel), eq(adsAlertDeliveries.sort, 'agrupado'), gte(adsAlertDeliveries.createdAt, new Date(now.getTime() - 86_400_000))))
     .groupBy(adsAlertDeliveries.target);

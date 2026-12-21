@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { and, eq, like } from 'drizzle-orm';
+import { and, eq, inArray, like } from 'drizzle-orm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import InformesPage from '@/app/(dashboard)/dashboard/operaciones/informes/page';
 import { savePrivateBriefAction } from '@/app/(dashboard)/dashboard/operaciones/informes/private-brief-actions';
@@ -95,7 +95,12 @@ describe.skipIf(process.env.F1_ISOLATED_DB !== '1')('F1 · cola y parte en base 
     vi.stubGlobal('fetch', fetchFake);
     registerPrivateBrief();
     expect(await tickSchedules()).toBe(0);
-    const [adminRole, readerRole] = await db.insert(roles).values([{ name: 'admin' }, { name: 'lector' }]).returning();
+    // Reutiliza los roles que ya crean las migraciones; solo inserta los que falten (sin tocar los existentes).
+    await db.insert(roles).values([{ name: 'admin' }, { name: 'lector' }]).onConflictDoNothing({ target: roles.name });
+    const roleRows = await db.select().from(roles).where(inArray(roles.name, ['admin', 'lector']));
+    const adminRole = roleRows.find((r) => r.name === 'admin');
+    const readerRole = roleRows.find((r) => r.name === 'lector');
+    if (!adminRole || !readerRole) throw new Error('Faltan los roles admin o lector en la base aislada.');
     const [admin, reader, otherAdmin] = await db.insert(users).values([
       { tenantId: tenant.id, email: 'f1-admin@example.test', passwordHash: 'solo-fixture' },
       { tenantId: tenant.id, email: 'f1-lector@example.test', passwordHash: 'solo-fixture' },
@@ -182,6 +187,9 @@ describe.skipIf(process.env.F1_ISOLATED_DB !== '1')('F1 · cola y parte en base 
     expect((await getPrivateBrief(tenant.id))?.rows.map(({ personId }) => personId)).toEqual(['102', '103']);
     await savePrivateBriefConfig(tenant.id, { enabled: false, sources });
     expect(await getPrivateBrief(tenant.id)).toBeNull();
-    expect((await db.select().from(jobSchedules)).map(({ enabled }) => enabled)).toEqual([false]);
+    // Solo la programación de ESTE tenant y proceso: exactamente una fila y desactivada (las de otras organizaciones no cuentan).
+    expect((await db.select().from(jobSchedules).where(and(
+      eq(jobSchedules.tenantId, tenant.id), eq(jobSchedules.processKey, PRIVATE_BRIEF_PROCESS),
+    ))).map(({ enabled }) => enabled)).toEqual([false]);
   });
 });

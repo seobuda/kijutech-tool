@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq, like } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { opsTeamAvatars, opsTeamProfiles } from '@/lib/db/schema';
+import { agtDepartments, opsTeamAvatars, opsTeamProfiles } from '@/lib/db/schema';
 import { cleanupFixtures, createFixtures, loginAs, PREFIX, type Fixtures } from './fixtures';
 import { parseAvatar, sniffMime, AVATAR_MAX_BYTES } from '@/lib/equipo/avatar-rules';
 import { activityOf, decisionText, getActivityToday, hueOf, initialsOf, webEventText, workEventText, type ActivityItem } from '@/lib/equipo/team';
@@ -53,8 +53,16 @@ describe('Organigrama: iniciales, color y actividad', () => {
 describe('Equipo: permisos de fotos y departamentos', () => {
   let fx: Fixtures;
   let profileId: string;
+  // Departamento propio de la prueba: clave exclusiva; al limpiar se borra SOLO esta fila.
+  const DEP = `zz_prueba_${crypto.randomUUID().slice(0, 8)}`;
+  let depId: string | null = null;
   beforeAll(async () => {
     fx = await createFixtures();
+    const [d] = await db
+      .insert(agtDepartments)
+      .values({ tenantId: fx.kijutechTenantId, key: DEP, name: `${PREFIX}departamento` })
+      .returning({ id: agtDepartments.id });
+    depId = d.id;
     const [p] = await db
       .insert(opsTeamProfiles)
       .values({ tenantId: fx.kijutechTenantId, name: `${PREFIX}persona`, clickupUserId: `${PREFIX}cu`, userId: fx.users.lector.id })
@@ -64,13 +72,14 @@ describe('Equipo: permisos de fotos y departamentos', () => {
   afterAll(async () => {
     await loginAs(null);
     await db.delete(opsTeamProfiles).where(and(eq(opsTeamProfiles.tenantId, fx.kijutechTenantId), like(opsTeamProfiles.name, `${PREFIX}%`)));
+    if (depId) await db.delete(agtDepartments).where(and(eq(agtDepartments.id, depId), eq(agtDepartments.tenantId, fx.kijutechTenantId), eq(agtDepartments.key, DEP)));
     await cleanupFixtures();
   });
 
   it('un editor no puede cambiar la foto de otra persona ni su departamento', async () => {
     await loginAs(fx.users.editor);
     expect((await setAvatar('persona', profileId, pngUrl)).ok).toBe(false);
-    expect((await setPersonDepartment(profileId, 'operaciones')).ok).toBe(false);
+    expect((await setPersonDepartment(profileId, DEP)).ok).toBe(false);
   });
 
   it('la propia persona sí puede cambiar su foto (aunque sea lector), pero no la de un agente', async () => {
@@ -94,9 +103,9 @@ describe('Equipo: permisos de fotos y departamentos', () => {
   it('admin cambia el departamento (y rechaza uno que no existe) y quita la foto', async () => {
     await loginAs(fx.users.admin);
     expect((await setPersonDepartment(profileId, 'no_existe')).ok).toBe(false);
-    expect((await setPersonDepartment(profileId, 'operaciones')).ok).toBe(true);
+    expect((await setPersonDepartment(profileId, DEP)).ok).toBe(true);
     const [p] = await db.select({ d: opsTeamProfiles.departmentKey }).from(opsTeamProfiles).where(eq(opsTeamProfiles.id, profileId));
-    expect(p.d).toBe('operaciones');
+    expect(p.d).toBe(DEP);
     expect((await removeAvatar('persona', profileId)).ok).toBe(true);
     expect(await db.select().from(opsTeamAvatars).where(eq(opsTeamAvatars.profileId, profileId))).toHaveLength(0);
   });

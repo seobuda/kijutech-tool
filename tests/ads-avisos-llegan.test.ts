@@ -8,7 +8,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { adsAccounts, adsFindings, adsSettings, clients, tenants } from '@/lib/db/schema';
+import { adsAccounts, adsAlertDeliveries, adsFindings, adsSettings, clients, tenants } from '@/lib/db/schema';
 import {
   moduleButtons,
   registerWorkSource,
@@ -323,6 +323,41 @@ describe('Avisos que llegan bien con la base de datos (salidas falsas)', () => {
     expect(newMails).toHaveLength(1);
     expect(newMails[0].subject).toMatch(/Página de destino caída/);
   }, 60_000);
+
+  it('lastGroupedAt devuelve el instante exacto guardado, aislado por organización, canal, tipo y destino', async () => {
+    const { lastGroupedAt } = await import('@/lib/ads/avisos-store');
+    const now = new Date();
+    const ago = (min: number) => new Date(now.getTime() - min * 60_000 - 123);
+    const [T, T2, T3] = [0, 1, 2].map(() => `p:prueba-lga-${crypto.randomUUID()}`);
+    const row = (tenantId: string, target: string, channel: 'email' | 'telegram', sort: 'agrupado' | 'interrupcion', createdAt: Date) => ({
+      tenantId,
+      findingId: null,
+      target,
+      channel,
+      sort,
+      key: `prueba:lga:${crypto.randomUUID()}`,
+      day: now.toISOString().slice(0, 10),
+      status: 'enviado' as const,
+      attempts: 0,
+      createdAt
+    });
+    await db.insert(adsAlertDeliveries).values([
+      row(tid, T, 'email', 'agrupado', ago(40)),
+      row(tid, T, 'email', 'agrupado', ago(10)), // el último correo agrupado de T en tid
+      row(tid, T, 'telegram', 'agrupado', ago(1)), // otro canal
+      row(tid, T, 'email', 'interrupcion', ago(2)), // otro tipo: no cuenta
+      row(tid2, T, 'email', 'agrupado', ago(3)), // otra organización
+      row(tid, T2, 'email', 'agrupado', ago(90)), // otro destino
+      row(tid, T3, 'email', 'agrupado', ago(25 * 60)) // fuera de las 24 h
+    ]);
+    const mail = await lastGroupedAt(tid, 'email', now);
+    expect(mail.get(T)?.getTime()).toBe(ago(10).getTime());
+    expect(mail.get(T2)?.getTime()).toBe(ago(90).getTime());
+    expect(mail.has(T3)).toBe(false);
+    expect((await lastGroupedAt(tid, 'telegram', now)).get(T)?.getTime()).toBe(ago(1).getTime());
+    expect((await lastGroupedAt(tid2, 'email', now)).get(T)?.getTime()).toBe(ago(3).getTime());
+    expect((await lastGroupedAt(tid2, 'email', now)).has(T2)).toBe(false);
+  });
 
   it('el parte del dueño sale aunque no haya hallazgos del parte, con el estado de la herramienta', async () => {
     const parte = tg.filter((x) => x.tenantId === tid && x.key.startsWith('ads:parte:dueno:'));

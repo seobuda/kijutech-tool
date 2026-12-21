@@ -4,7 +4,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { and, eq, like, sql } from 'drizzle-orm';
+import { and, eq, inArray, like, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import {
   clientContacts,
@@ -16,8 +16,12 @@ import {
   opsTelegramConfig,
   opsTelegramMembers,
   projects,
+  roles as rolesTable,
   seoKwClusterKeywords,
-  seoKwClusters
+  seoKwClusters,
+  tenants as tenantsTable,
+  userRoles as userRolesTable,
+  users as usersTable
 } from '@/lib/db/schema';
 import { cleanupFixtures, createFixtures, loginAs, PREFIX, type Fixtures } from './fixtures';
 import { AUTOMATIONS, DEF, previewHtml, renderPreview, validateTemplate } from '@/lib/operaciones/automations';
@@ -217,28 +221,63 @@ describe('M1: webhook de Telegram con BASE_URL y secreto rotatorio', () => {
 
 // =====================================================================================================================
 describe('A2: un admin que no es el dueño no puede convertirse en el dueño', () => {
+  // Autocontenida (ADS-V2-PERMISOS intento 2): tenant NUEVO con usuarios propios, conexión de ClickUp FICTICIA (la guarda
+  // solo lee la fila, no descifra ni llama a ClickUp) y miembro de Telegram ficticio. No toca datos reales. Sombrea el `fx`
+  // global solo dentro de A2.
+  let fx: { tenantId: string; users: { admin: { id: number }; super_admin: { id: number } } };
+  const RUN = crypto.randomUUID().slice(0, 8);
+  const made = { tenantId: null as string | null, userIds: [] as number[] };
   let ownerCu: string;
   let ownerProfile: typeof opsTeamProfiles.$inferSelect;
   let ownerMember: typeof opsTelegramMembers.$inferSelect | undefined;
 
   beforeAll(async () => {
-    const [conn] = await db.select().from(opsClickupConnections).where(eq(opsClickupConnections.tenantId, fx.kijutechTenantId)).limit(1);
-    ownerCu = conn!.meClickupId!;
-    [ownerProfile] = await db.select().from(opsTeamProfiles).where(and(eq(opsTeamProfiles.tenantId, fx.kijutechTenantId), eq(opsTeamProfiles.clickupUserId, ownerCu))).limit(1);
-    [ownerMember] = await db.select().from(opsTelegramMembers).where(and(eq(opsTelegramMembers.tenantId, fx.kijutechTenantId), eq(opsTelegramMembers.clickupUserId, ownerCu))).limit(1);
+    const [t] = await db.insert(tenantsTable).values({ name: `${PREFIX}a2-${RUN}`, slug: `${PREFIX}a2-${RUN}` }).returning({ id: tenantsTable.id });
+    made.tenantId = t.id;
+    const roleRows = await db.select({ id: rolesTable.id, name: rolesTable.name }).from(rolesTable).where(inArray(rolesTable.name, ['admin', 'super_admin']));
+    const roleId = (n: string) => {
+      const r = roleRows.find((x) => x.name === n);
+      if (!r) throw new Error(`Falta el rol ${n} en la base migrada.`);
+      return r.id;
+    };
+    // Hash inutilizable para entrar con contraseña: loginAs solo firma la sesión con su huella.
+    const mk = async (role: 'admin' | 'super_admin') => {
+      const [u] = await db
+        .insert(usersTable)
+        .values({ tenantId: t.id, name: `${PREFIX}a2-${role}`, email: `${PREFIX}a2-${role}-${RUN}@example.test`, passwordHash: `fixture-a2-sin-contrasena-${RUN}`, role })
+        .returning({ id: usersTable.id });
+      made.userIds.push(u.id);
+      await db.insert(userRolesTable).values({ userId: u.id, roleId: roleId(role) });
+      return { id: u.id };
+    };
+    fx = { tenantId: t.id, users: { admin: await mk('admin'), super_admin: await mk('super_admin') } };
+    ownerCu = `${PREFIX}cu-dueno-${RUN}`.slice(0, 50);
+    await db.insert(opsClickupConnections).values({ tenantId: t.id, apiKeyEncrypted: 'no-valido', apiKeyIv: 'no-valido', meClickupId: ownerCu, meUsername: 'Dueño ficticio' });
+    // El dueño (usuario del token) es el super_admin; el admin es OTRA persona.
+    [ownerProfile] = await db.insert(opsTeamProfiles).values({ tenantId: t.id, name: `${PREFIX}dueno-${RUN}`, clickupUserId: ownerCu, userId: fx.users.super_admin.id }).returning();
+    [ownerMember] = await db
+      .insert(opsTelegramMembers)
+      .values({ tenantId: t.id, clickupUserId: ownerCu, username: 'Dueño ficticio', linkCode: `a2-${crypto.randomUUID().slice(0, 30)}`, telegramChatId: -1, telegramUsername: 'dueno_ficticio', linkedAt: new Date() })
+      .returning();
+    expect(fx.users.admin.id).not.toBe(fx.users.super_admin.id);
   });
 
   afterAll(async () => {
-    // Si una guarda fallara, se devuelve lo del dueño a como estaba (nunca se deja la base local tocada).
-    await db.update(opsTeamProfiles).set({ userId: ownerProfile.userId, clickupUserId: ownerProfile.clickupUserId }).where(eq(opsTeamProfiles.id, ownerProfile.id));
-    if (ownerMember) await db.update(opsTelegramMembers).set({ linkCode: ownerMember.linkCode, telegramChatId: ownerMember.telegramChatId, telegramUsername: ownerMember.telegramUsername, linkedAt: ownerMember.linkedAt }).where(eq(opsTelegramMembers.id, ownerMember.id));
-    await db.delete(opsNotifications).where(and(eq(opsNotifications.tenantId, fx.kijutechTenantId), like(opsNotifications.dedupeKey, `seguridad:dueno:%:${fx.users.admin.id}:%`)));
-    await db.delete(opsRequestEvents).where(and(eq(opsRequestEvents.tenantId, fx.kijutechTenantId), eq(opsRequestEvents.eventType, 'seguridad'), sql`${opsRequestEvents.payload}->>'userId' = ${String(fx.users.admin.id)}`));
+    // Limpia SOLO lo creado aquí, también si el montaje se quedó a medias.
+    await loginAs(null);
+    const tid = made.tenantId;
+    if (made.userIds.length) await db.delete(userRolesTable).where(inArray(userRolesTable.userId, made.userIds));
+    if (tid) {
+      await db.delete(opsNotifications).where(eq(opsNotifications.tenantId, tid));
+      await db.delete(opsRequestEvents).where(eq(opsRequestEvents.tenantId, tid));
+    }
+    if (made.userIds.length) await db.delete(usersTable).where(inArray(usersTable.id, made.userIds));
+    if (tid) await db.delete(tenantsTable).where(eq(tenantsTable.id, tid));
   });
 
   const deniedEvents = async (accion: string) =>
-    db.select().from(opsRequestEvents).where(and(eq(opsRequestEvents.tenantId, fx.kijutechTenantId), eq(opsRequestEvents.eventType, 'seguridad'), sql`${opsRequestEvents.payload}->>'accion' = ${accion}`, sql`${opsRequestEvents.payload}->>'userId' = ${String(fx.users.admin.id)}`, sql`${opsRequestEvents.payload}->>'permitido' = 'false'`));
-  const notices = async (accion: string) => db.select().from(opsNotifications).where(and(eq(opsNotifications.tenantId, fx.kijutechTenantId), like(opsNotifications.dedupeKey, `seguridad:dueno:${accion}:${fx.users.admin.id}:%`)));
+    db.select().from(opsRequestEvents).where(and(eq(opsRequestEvents.tenantId, fx.tenantId), eq(opsRequestEvents.eventType, 'seguridad'), sql`${opsRequestEvents.payload}->>'accion' = ${accion}`, sql`${opsRequestEvents.payload}->>'userId' = ${String(fx.users.admin.id)}`, sql`${opsRequestEvents.payload}->>'permitido' = 'false'`));
+  const notices = async (accion: string) => db.select().from(opsNotifications).where(and(eq(opsNotifications.tenantId, fx.tenantId), like(opsNotifications.dedupeKey, `seguridad:dueno:${accion}:${fx.users.admin.id}:%`)));
 
   it('la cuenta tiene dueño (token de ClickUp con su ficha) para poder probarlo', () => {
     expect(ownerCu).toBeTruthy();
@@ -246,8 +285,8 @@ describe('A2: un admin que no es el dueño no puede convertirse en el dueño', (
   });
 
   it('el admin es «admin» pero no puede tocar lo del dueño; un super_admin sí', async () => {
-    expect(await canTouchOwner({ id: fx.users.admin.id, tenantId: fx.kijutechTenantId })).toBe(false);
-    expect(await canTouchOwner({ id: fx.users.super_admin.id, tenantId: fx.kijutechTenantId })).toBe(true);
+    expect(await canTouchOwner({ id: fx.users.admin.id, tenantId: fx.tenantId })).toBe(false);
+    expect(await canTouchOwner({ id: fx.users.super_admin.id, tenantId: fx.tenantId })).toBe(true);
   });
 
   it('1) enlazar su usuario a la ficha del dueño: denegado, registrado y con aviso al dueño', async () => {
@@ -264,7 +303,7 @@ describe('A2: un admin que no es el dueño no puede convertirse en el dueño', (
     expect(call![0].payload.toOwner).toBe(true);
     expect(call![0].forClickupUserId).toBe(ownerMember?.clickupUserId ?? null);
     // Con el bot configurado en la cuenta queda la fila; sin bot (base local) no se encola nada.
-    const hasBot = (await db.select().from(opsTelegramConfig).where(eq(opsTelegramConfig.tenantId, fx.kijutechTenantId))).length > 0;
+    const hasBot = (await db.select().from(opsTelegramConfig).where(eq(opsTelegramConfig.tenantId, fx.tenantId))).length > 0;
     expect((await notices('ficha_usuario_web')).length).toBe(hasBot ? 1 : 0);
   });
 
