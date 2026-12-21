@@ -52,6 +52,10 @@ Antes de publicar, [el procedimiento técnico](DESPLIEGUE.md) contrasta la versi
 
 ## Qué conservar
 
+### Google Ads v2 · 21 de diciembre de 2026
+
+Enric aprueba continuar desde la fase 0: Codex planifica y revisa; Claude Opus 5.5 implementa. Se conserva el circuito de escritura en Google Ads con confirmación humana, reservado al responsable (`admin` o superior), sin retirar las demás barreras ni ampliar permisos que hoy requieren `super_admin`. Se pueden adelantar las dependencias del plan para construir en orden correcto. Las causas no demostradas siguen siendo hipótesis; no se convierten en hechos por copiar un diseño. Ninguna función se elimina. El visto bueno es de desarrollo, no de publicación ni de ejecución en cuentas reales. Las restantes decisiones de la sección 11 siguen pendientes. Evidencia y límites en [la sesión v2](sessions/2026-12-21-ads-v2.md).
+
 Mantener decisiones profesionales verificables, enlaces a pruebas autorizadas y resultados observados. No incluir salarios, problemas personales, secretos, mensajes privados ni datos individuales de clientes en el índice, registros o pruebas. Revisar la prioridad si una funcionalidad ya disponible no se usa o aumenta la carga de dirección.
 
 ### Excepción temporal ADS-65 · 18 de diciembre de 2026

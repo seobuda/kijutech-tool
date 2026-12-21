@@ -1,8 +1,8 @@
 import 'server-only';
 // Módulo Google Ads · motor de ejecución (ADS-17-EXEC). Confirmación humana con caducidad e idempotencia.
 //
-// - Solo una PERSONA con permiso de edición (admin si el riesgo es R3) emite un billete, y solo para una vista previa en
-//   modo «api», reciente y de su misma organización.
+// - Solo una PERSONA con permiso de edición Y de administrador (cualquier riesgo, ADS-V2-PERMISOS) emite un billete, y
+//   solo para una vista previa en modo «api», reciente y de su misma organización.
 // - El billete vale para ESA vista previa (huella), esas operaciones exactas, ese ámbito completo, durante
 //   `EXEC_TICKET_TTL_MINUTES`, y se gasta una vez (el almacén lo gasta de forma atómica).
 // - La clave de idempotencia sale del ámbito y de las operaciones: repetir el mismo cambio devuelve el resultado guardado
@@ -43,6 +43,7 @@ export function actorProblem(actor: ExecActor | null | undefined, scope: ExecSco
   if (actor.tenantId !== scope.tenantId) return 'Ese cambio es de otra organización.';
   if (!actor.permissions?.edit) return 'Hace falta permiso de edición.';
   if ((risk === 'R3' || risk === 'RC') && !actor.permissions.admin) return 'Un cambio de riesgo alto lo confirma un administrador.';
+  if (!actor.permissions.admin) return 'Solo un responsable (administrador) puede confirmar cambios en Google Ads.';
   return null;
 }
 

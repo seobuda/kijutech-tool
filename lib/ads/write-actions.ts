@@ -4,7 +4,8 @@
 // diseño «Conexión OAuth y bloqueo de escrituras»). Todas comprueban el permiso en el servidor antes de hacer nada.
 //  - Cada escritura va en dos pasos de la MISMA persona: «Preparar» (arma el plan con lo de ahora, lo guarda y la pantalla
 //    lo enseña en palabras) y «Confirmar» (rehace el plan, y si sale igual gasta el billete y escribe lo guardado).
-//    Requisitos: permiso «edit» + estar en la lista de personas que pueden escribir (lo comprueba writes.ts).
+//    Requisitos (ADS-V2-PERMISOS): permiso «admin» (responsable; super_admin por jerarquía) + estar en la lista de
+//    personas que pueden escribir (lo comprueba writes.ts). Confirmar vuelve a pedir «admin» con el rol de AHORA.
 //  - Este es el ÚNICO archivo que crea planes (`createWritePlan`): barrera en tests/arquitectura-guardrails.test.ts. La IA,
 //    el bot, el planificador y los avisos no pueden crear uno.
 //  - Interruptores, límites, personas que pueden escribir, credencial de escritura e interruptor por cuenta: solo
@@ -34,7 +35,7 @@ const refresh = (accountId?: string | null) => {
 
 export async function prepareAdsTrialAction(accountId:string,create=false,checks:boolean|'devices'|'coverage'|'apps'|'placement'|'crear_prueba'|'retirar_prueba'|'verify'|'pausedAds'=false):Promise<Ok<{plan:SavedPlan}>> {
   try {
-    const user=await requirePermission('edit');
+    const user=await requirePermission('admin');
     if(!isId(accountId))return {ok:false,error:'Cuenta inválida.'};
     if(typeof create!=='boolean'||(typeof checks!=='boolean'&&!['devices','coverage','apps','placement','crear_prueba','retirar_prueba','verify','pausedAds'].includes(checks)))
       return {ok:false,error:'Tipo de ensayo desconocido.'};
@@ -46,7 +47,7 @@ export async function prepareAdsTrialAction(accountId:string,create=false,checks
 /** «Aplicar en Google Ads…» las negativas aprobadas de UNA cuenta: devuelve el plan para que la persona lo revise. */
 export async function prepareAdsNegativesAction(ids: string[]): Promise<Ok<{ plan: SavedPlan }>> {
   try {
-    const user = await requirePermission('edit');
+    const user = await requirePermission('admin');
     const list = (Array.isArray(ids) ? ids : []).map(String).filter(isId);
     if (!list.length) return { ok: false, error: 'No hay negativas elegidas.' };
     const p = await planNegatives(user.tenantId, user, list);
@@ -59,7 +60,7 @@ export async function prepareAdsNegativesAction(ids: string[]): Promise<Ok<{ pla
 /** «Deshacer…» una aplicación de la herramienta: plan para quitar exactamente lo que creó. */
 export async function prepareAdsUndoAction(writeId: string): Promise<Ok<{ plan: SavedPlan }>> {
   try {
-    const user = await requirePermission('edit');
+    const user = await requirePermission('admin');
     if (!isId(writeId)) return { ok: false, error: 'Esa aplicación no existe.' };
     const p = await planUndo(user.tenantId, user, String(writeId));
     return { ok: true, plan: await createWritePlan(user.tenantId, user.id, p) };
@@ -71,7 +72,7 @@ export async function prepareAdsUndoAction(writeId: string): Promise<Ok<{ plan: 
 /** «Pausar campaña…» desde una propuesta de la herramienta (comprueba otra vez que la página sigue caída). */
 export async function prepareAdsPauseAction(proposalId: string): Promise<Ok<{ plan: SavedPlan }>> {
   try {
-    const user = await requirePermission('edit');
+    const user = await requirePermission('admin');
     if (!isId(proposalId)) return { ok: false, error: 'Esa propuesta no existe.' };
     const p = await planPause(user.tenantId, user, String(proposalId));
     return { ok: true, plan: await createWritePlan(user.tenantId, user.id, p) };
@@ -84,7 +85,7 @@ export async function prepareAdsPauseAction(proposalId: string): Promise<Ok<{ pl
 /** «Reanudar…» desde una propuesta o desde una pausa activa de la herramienta. */
 export async function prepareAdsResumeAction(target: { proposalId?: string; pauseId?: string }): Promise<Ok<{ plan: SavedPlan }>> {
   try {
-    const user = await requirePermission('edit');
+    const user = await requirePermission('admin');
     const t = target && typeof target === 'object' ? target : {};
     const clean = isId(t.proposalId) ? { proposalId: String(t.proposalId) } : isId(t.pauseId) ? { pauseId: String(t.pauseId) } : null;
     if (!clean) return { ok: false, error: 'Esa pausa no existe.' };
@@ -100,7 +101,7 @@ export async function prepareAdsResumeAction(target: { proposalId?: string; paus
 
 export async function confirmAdsWriteAction(ticketId: string): Promise<Ok<{ message: string }>> {
   try {
-    const user = await requirePermission('edit');
+    const user = await requirePermission('admin');
     if (!isId(ticketId)) return { ok: false, error: 'Ese plan no existe.' };
     const plan = await getPlan(user.tenantId, String(ticketId));
     const r = await executeConfirmed(user.tenantId, user, String(ticketId));
@@ -206,7 +207,7 @@ export async function loadPpcAction(accountId:string,campaignId?:string,op=0):Pr
 
 export async function preparePpcAction(accountId:string,input:PpcInput):Promise<Ok<{plan:SavedPlan}>>{
   try{
-    const user=await requirePermission('edit');
+    const user=await requirePermission('admin');
     if(!isId(accountId))return {ok:false,error:'Cuenta inválida.'};
     const proposal=await planPpc(user.tenantId,user,accountId,input);
     return {ok:true,plan:await createWritePlan(user.tenantId,user.id,proposal)};
