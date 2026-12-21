@@ -9,6 +9,11 @@ import 'server-only';
 // Paso 5 (MED-18 y MED-16, diseño §15.3): una vez al día (cada hora si la última falló; avisa a los 3 fallos) se lee el formulario de la
 // página, SIN ENVIAR NADA: si existe, a dónde envía, qué campos tiene (su huella) y si el nombre de su destino se resuelve
 // (DNS; al destino no se le pide nada: un GET a un receptor de formularios podría tomarse como un envío).
+//
+// D1 · R9 (21 dic 2026): en cuentas de tipo «tienda» NO se busca formulario (ni detección ni DNS del destino, tampoco en el
+// arranque simulado). La página se sigue pidiendo igual (caída, redirecciones) y se siguen leyendo las etiquetas. Se guarda
+// `formStatus: 'no_comprobable'` con `formSummary.reason = 'no_aplica_por_tipo'`, sin borrar huellas ni fechas históricas.
+// Contactos y sin tipo (null) siguen como antes; si la cuenta vuelve a contactos, la prueba toca enseguida.
 import { safeFetcher, type Fetcher } from '@/lib/core/crawler';
 import { normalizeUrl } from '@/lib/core/crawl-extract';
 import { resolvesPublic } from '@/lib/core/net';
@@ -24,6 +29,9 @@ import type { adsLandingUrls } from '@/lib/db/schema';
 
 export const LANDING_MIN_GAP_MS = 10 * 60_000;
 
+/** Motivo en `formSummary.reason` cuando no se busca formulario por el tipo de cuenta (tienda). */
+export const FORM_REASON_NOT_APPLICABLE = 'no_aplica_por_tipo';
+
 /** Página simulada (nunca sale a internet). `past`: cómo era antes del escenario del paso 5 (formulario aún presente). */
 const simFetcherAt =
   (past: boolean): Fetcher =>
@@ -33,6 +41,10 @@ const simFetcherAt =
   };
 
 type LandingRow = typeof adsLandingUrls.$inferSelect;
+
+const prevSummary = (u: LandingRow): Record<string, unknown> => (u.formSummary as Record<string, unknown> | null) ?? {};
+/** ¿La última pasada no buscó formulario por ser tienda? */
+const markedNotApplicable = (u: LandingRow): boolean => prevSummary(u).reason === FORM_REASON_NOT_APPLICABLE;
 
 /** HTML de la página siguiendo hasta 3 redirecciones (cada salto pasa otra vez por el filtro de direcciones públicas). */
 async function pageHtml(fetcher: Fetcher, url: string, first: Awaited<ReturnType<Fetcher>>): Promise<{ html: string | null; finalUrl: string }> {
@@ -73,11 +85,26 @@ async function checkForm(u: LandingRow, fetcher: Fetcher, first: Awaited<ReturnT
   await updateLanding(u.id, {
     formStatus: det.status,
     formFingerprint: det.fingerprint ?? u.formFingerprint,
+    // Resumen nuevo: un resultado real limpia el marcador `reason: 'no_aplica_por_tipo'` de una etapa como tienda.
     formSummary: { ...det.summary, endpointOk, finalUrl: finalUrl !== u.url ? finalUrl.slice(0, 500) : null, tags },
     formCheckedAt: now,
     ...(det.status === 'con_formulario' && endpointOk ? { formSeenAt: now } : {}),
     ...(changed ? { formChangedAt: now } : {}),
     formFailures: det.status === 'no_comprobable' ? u.formFailures : failed ? u.formFailures + 1 : 0
+  });
+}
+
+/** D1 · R9: pasada de una tienda. Mismo GET seguro y mismas redirecciones; solo etiquetas, sin buscar formulario ni DNS.
+ *  Conserva huella, formSeenAt, formChangedAt y el resto del resumen anterior; cambia estado, motivo y etiquetas. */
+async function checkStorePage(u: LandingRow, fetcher: Fetcher, first: Awaited<ReturnType<Fetcher>>, now: Date, checkUrl: string): Promise<void> {
+  const { html } = await pageHtml(fetcher, checkUrl, first);
+  const tags = updateTagHistory(readTagHistory(u.formSummary as Record<string, unknown> | null), extractTagIds(html), now);
+  await updateLanding(u.id, {
+    formStatus: 'no_comprobable',
+    formSummary: { ...prevSummary(u), reason: FORM_REASON_NOT_APPLICABLE, tags },
+    // Cadencia de las etiquetas (una vez al día); en una tienda no hay fallos actuales de formulario.
+    formCheckedAt: now,
+    formFailures: 0
   });
 }
 
@@ -88,6 +115,13 @@ export async function checkLandings(tenantId: string, accountId: string, opts: {
   const local = zonedParts(now, acc.timeZone || 'Europe/Madrid');
   if (!opts.force && (local.hour < SERVICE_HOURS.from || local.hour >= SERVICE_HOURS.to)) return { checked: 0, down: 0, forms: 0, skipped: 'fuera del horario de servicio de la cuenta' };
   const fetcher = acc.simulated ? simFetcherAt(false) : (opts.fetcher ?? safeFetcher);
+  const isStore = acc.accountType === 'tienda';
+  // Tienda: se pasa enseguida a «no aplica» si aún no estaba marcada; luego, cadencia diaria de etiquetas.
+  // Contactos/null: como siempre, pero si venía marcada como tienda, la prueba del formulario toca ya (sin esperar un día).
+  const pageDue = (u: LandingRow): boolean =>
+    isStore
+      ? !markedNotApplicable(u) || formCheckDue({ formCheckedAt: u.formCheckedAt, formFailures: 0 }, now)
+      : markedNotApplicable(u) || formCheckDue({ formCheckedAt: u.formCheckedAt, formFailures: u.formFailures }, now);
   let checked = 0;
   let down = 0;
   let forms = 0;
@@ -103,7 +137,10 @@ export async function checkLandings(tenantId: string, accountId: string, opts: {
         for (const u of rows) {
           // D1: misma regla que la comprobación real; la no comprobable se marca en el bucle de abajo.
           const target = checkableLandingUrl(u.url);
-          if (target.ok) await checkForm(u, f, await f(target.url), at, true, target.url);
+          if (!target.ok) continue;
+          // D1 · R9: en tiendas tampoco aquí se busca formulario (sí se reproduce el pasado de las etiquetas).
+          if (isStore) await checkStorePage(u, f, await f(target.url), at, target.url);
+          else await checkForm(u, f, await f(target.url), at, true, target.url);
         }
         rows = await landingToCheck(accountId);
       }
@@ -122,9 +159,13 @@ export async function checkLandings(tenantId: string, accountId: string, opts: {
       checked++;
       if (verdict === 'ok') {
         await updateLanding(u.id, { lastCheckAt: now, lastCheckStatus: label, lastCheckOk: true, consecutiveFailures: 0 });
-        if (formCheckDue({ formCheckedAt: u.formCheckedAt, formFailures: u.formFailures }, now)) {
-          await checkForm(u, fetcher, r, now, acc.simulated, target.url);
-          forms++;
+        if (pageDue(u)) {
+          if (isStore) {
+            await checkStorePage(u, fetcher, r, now, target.url);
+          } else {
+            await checkForm(u, fetcher, r, now, acc.simulated, target.url);
+            forms++;
+          }
         }
       } else if (verdict === 'no_comprobable') {
         await updateLanding(u.id, { lastCheckAt: now, lastCheckStatus: `${label} (no comprobable)`.slice(0, 40), lastCheckOk: null, consecutiveFailures: 0 });

@@ -385,6 +385,7 @@ async function historyInput(tenantId: string, acc: AdsAccount, now: Date, t: Acc
     name: acc.name ?? acc.customerId,
     status: acc.status,
     currency: acc.currency,
+    accountType: acc.accountType ?? null,
     today,
     hour: 10,
     now,

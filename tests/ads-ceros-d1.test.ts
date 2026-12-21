@@ -148,12 +148,12 @@ describe('mejora D1: medición rota con dos niveles', () => {
 
   it('sospecha con el formulario cambiado o con la prueba del formulario fallando', () => {
     const landing: LandingIn = { url: 'https://x.es/a', urlNormalized: 'https://x.es/a', cost7d: 70, clicks7d: 30, lastCheckAt: null, lastCheckStatus: '200', lastCheckOk: true, consecutiveFailures: 0, campaignNativeIds: ['1'] };
-    const changed = ruleMeasurementBroken(input({ ...s(4), landing: [{ ...landing, formChangedAt: new Date(`${addDays(YESTERDAY, -3)}T10:00:00Z`) }] }));
+    const changed = ruleMeasurementBroken(input({ ...s(4), accountType: 'contactos', landing: [{ ...landing, formChangedAt: new Date(`${addDays(YESTERDAY, -3)}T10:00:00Z`) }] }));
     expect(changed.findings[0]?.data.secondSignals).toEqual(['formulario_cambiado']);
-    const failing = ruleMeasurementBroken(input({ ...s(4), landing: [{ ...landing, formStatus: 'sin_formulario', formFailures: 2 }] }));
+    const failing = ruleMeasurementBroken(input({ ...s(4), accountType: 'contactos', landing: [{ ...landing, formStatus: 'sin_formulario', formFailures: 2 }] }));
     expect(failing.findings[0]?.data.secondSignals).toEqual(['prueba_formulario']);
     // Un fallo suelto de la prueba no es señal.
-    expect(ruleMeasurementBroken(input({ ...s(4), landing: [{ ...landing, formStatus: 'sin_formulario', formFailures: 1 }] })).findings).toEqual([]);
+    expect(ruleMeasurementBroken(input({ ...s(4), accountType: 'contactos', landing: [{ ...landing, formStatus: 'sin_formulario', formFailures: 1 }] })).findings).toEqual([]);
   });
 
   it('por encima del umbral de sospecha no avisa aunque haya segunda señal', () => {

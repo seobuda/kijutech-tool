@@ -23,6 +23,7 @@ import { calendarFor } from '@/lib/ads/diagnosis-store';
 import { commonCauseEligible, commonCauseGroups, commonCauseKey, commonCauseThreshold } from '@/lib/ads/avisos-rules';
 import { holdForCommonCause, releaseCommonCause } from '@/lib/ads/avisos-store';
 import { KIND_INFO } from '@/lib/ads/finding-rules';
+import { isFormOnlyFinding } from '@/lib/ads/form-finding-applicability';
 import type { AdsAccount, AdsSettingsRow, AdsSyncStateRow } from '@/lib/db/schema';
 
 const DEFAULT_TZ = 'Europe/Madrid';
@@ -79,6 +80,7 @@ export async function buildAccountInput(tenantId: string, acc: AdsAccount, now: 
     name: acc.name ?? acc.customerId,
     status: acc.status,
     currency: acc.currency,
+    accountType: acc.accountType ?? null,
     today,
     hour: local.hour,
     now,
@@ -120,19 +122,33 @@ export async function applyRuleResults(tenantId: string, acc: AdsAccount | null,
   const live = await fs.liveFindings(tenantId, accountId);
   const campaignIds = accountId ? await fs.campaignInternalIds(accountId) : new Map<string, string>();
   const drafts = [...results.values()].flatMap((r) => r.findings);
+  // D1 · R9: en una tienda, los hallazgos vivos que tratan SOLO del formulario se resuelven («no_aplica_por_tipo») aunque
+  // su regla no se haya evaluado o haya salido «sin comprobar», salvo que haya ahora un borrador de la misma causa.
+  // Mientras tanto no cuentan como superiores en la precedencia.
+  const draftCauses = new Set(drafts.map((d) => d.causeKey));
+  const notApplicable = acc?.accountType === 'tienda' && accountId ? live.filter((f) => isFormOnlyFinding(f, accountId) && !draftCauses.has(f.causeKey)) : [];
+  const notApplicableIds = new Set(notApplicable.map((f) => f.id));
   // Los superiores ya abiertos (de reglas que esta vez no se evaluaron) también mandan.
   // (Los de reglas evaluadas ahora no cuentan: su estado de hoy son los borradores.)
-  const openHigher = live.filter((f) => f.status === 'abierto' && !results.has(f.kind as FindingKind)).map((f) => ({ kind: f.kind as FindingKind, scope: f.scope, campaignNativeId: ((f.evidence as { campaignNativeId?: string }).campaignNativeId ?? null) as string | null, causeKey: f.causeKey }));
+  const openHigher = live.filter((f) => f.status === 'abierto' && !results.has(f.kind as FindingKind) && !notApplicableIds.has(f.id)).map((f) => ({ kind: f.kind as FindingKind, scope: f.scope, campaignNativeId: ((f.evidence as { campaignNativeId?: string }).campaignNativeId ?? null) as string | null, causeKey: f.causeKey }));
   const { emit, suppressed } = applyPrecedence(drafts, openHigher);
   const byCause = new Map(live.map((f) => [f.causeKey, f]));
   const stats = { opened: 0, updated: 0, resolved: 0, suppressed: 0 };
 
   const touch = async (f: fs.FindingRow, d: FindingDraft, extra: Record<string, unknown> = {}) => {
     const expired = f.status === 'silenciado' && f.silencedUntil && f.silencedUntil < now;
+    const prevEv = (f.evidence ?? {}) as { reopened?: unknown; accountTypeHistory?: unknown };
     await fs.updateFinding(tenantId, f.id, {
       title: d.title.slice(0, 300),
-      // U3: el rastro de reaperturas («quién y cuándo») sobrevive al refresco de la evidencia.
-      evidence: { ...evidenceOf(d), ...extra, ...(expired ? { vencido: true } : {}), ...(Array.isArray((f.evidence as { reopened?: unknown })?.reopened) ? { reopened: (f.evidence as { reopened: unknown[] }).reopened } : {}) },
+      // U3: el rastro de reaperturas («quién y cuándo») sobrevive al refresco de la evidencia; D1 · R9: también el
+      // historial de adaptaciones por tipo de cuenta.
+      evidence: {
+        ...evidenceOf(d),
+        ...extra,
+        ...(expired ? { vencido: true } : {}),
+        ...(Array.isArray(prevEv.reopened) ? { reopened: prevEv.reopened } : {}),
+        ...(Array.isArray(prevEv.accountTypeHistory) ? { accountTypeHistory: prevEv.accountTypeHistory } : {})
+      },
       exposure: d.exposure === null ? null : d.exposure.toFixed(2),
       severity: d.severity,
       channel: d.channel,
@@ -184,7 +200,12 @@ export async function applyRuleResults(tenantId: string, acc: AdsAccount | null,
   }
   // Resolver: solo lo de reglas evaluadas con resultado firme («ok» o «hallazgo») que ya no aparece.
   const seen = new Set(drafts.map((d) => d.causeKey));
+  // D1 · R9: los de formulario en una tienda, con escritura condicionada a que la fila siga como se leyó.
+  if (accountId) {
+    for (const f of notApplicable) if (await fs.resolveFindingIfUnchanged(tenantId, accountId, f, now)) stats.resolved++;
+  }
   for (const f of live) {
+    if (notApplicableIds.has(f.id)) continue;
     const r = results.get(f.kind as FindingKind);
     if (!r) continue;
     if (r.outcome === 'no_comprobado' || r.uncheckedCauses?.includes(f.causeKey)) {
@@ -194,6 +215,14 @@ export async function applyRuleResults(tenantId: string, acc: AdsAccount | null,
     if (!seen.has(f.causeKey)) {
       await fs.updateFinding(tenantId, f.id, { status: 'resuelto', resolvedAt: now, lastCheckedAt: now });
       stats.resolved++;
+    }
+  }
+  // D1 · R9: en una tienda, los avisos vivos que siguen hablando del formulario (CRM, medición mixta, suprimidos cuyo texto
+  // no se refrescó) se adaptan sobre la fila recargada, para no pisar lo escrito arriba. Solo presentación: no cierra nada
+  // (los exclusivos de formulario con borrador vigente quedan como están) y no cuenta en `resolved`.
+  if (acc?.accountType === 'tienda' && accountId) {
+    for (const f of await fs.liveFindings(tenantId, accountId)) {
+      if (!isFormOnlyFinding(f, accountId)) await fs.adaptFindingForStoreIfUnchanged(tenantId, accountId, f, now);
     }
   }
   return stats;

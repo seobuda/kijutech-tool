@@ -4,7 +4,8 @@ Punto de partida del 15 de diciembre de 2026. Para cada encargo, una fila abiert
 
 | ID | Estado inicial y responsable | Próxima comprobación |
 |---|---|---|
-| [ADS-V2-D1-URL](sessions/2026-12-21-ads-v2-d1.md) | Fase 1 en curso: URL comprobable separada de original e historial. Opus 5.5 implementa, Codex revisa. 142 pruebas, tipos, mapa y revisión aprobados. | Siguiente: tipo explícito por cuenta para no exigir formularios a tiendas. No cierra D1 ni fase 1. |
+| [ADS-V2-D1-TIPO](sessions/2026-12-21-ads-v2-d1.md) | Tipo explícito, exclusión de formularios en tiendas y conservación de avisos CRM/etiquetas validados en local. 313 pruebas únicas, tipos, mapa y revisión aprobados. Opus 5.5 implementa, Codex revisa. | Continúa D2: contrato único de fechas maduras. Alta y comprobación real pendientes; no cierra D1 ni fase 1. |
+| [ADS-V2-D1-URL](sessions/2026-12-21-ads-v2-d1.md) | URL comprobable separada de original e historial. 142 pruebas, tipos, mapa y revisión aprobados en b9abf46. | Integración con tipo de cuenta en ADS-V2-D1-TIPO. Sin publicar. |
 | [ADS-V2-PERMISOS](sessions/2026-12-21-ads-v2.md) | Rama `codex/ads-v2`, Opus 5.5 implementa y Codex revisa. Permisos admin y fallos previos corregidos. Cobertura conjunta: 4260 pruebas aprobadas; una evaluación de IA real no ejecutada. Tipos, mapa y revisión aprobados. | Continúa pendiente el rediseño y las decisiones de la sección 11. La tarea técnica no cierra la fase 2. Sin publicar. |
 | [ADS-OPT-CENTRO](sessions/2026-12-20-ads-opt-centro.md) | Centro de optimización. | Validar tras despliegue con cinco perfiles simulados. |
 | [ADS-DETECTA](sessions/2026-12-19-ads-detecta.md) y [ADS-BANDEJA](sessions/2026-12-19-ads-bandeja.md) | Publicados en e5bf5ae6. Junior QA vio 18 entradas, incluidas las externas. | Comprobar separación en el centro nuevo. |

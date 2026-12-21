@@ -237,8 +237,11 @@ async function quality(tenantId: string, accountId: string): Promise<PanelQualit
   return { day: last.day, rows: rows.map((r) => ({ qs: r.qs, impressions: n(r.impressions), predictedCtr: r.predictedCtr, creative: r.creative, postClick: r.postClick })) };
 }
 
-/** Las URL con gasto que vigila la comprobación de páginas de destino (lib/ads/landing.ts), con su último resultado. */
-async function landings(tenantId: string, accountId: string): Promise<PanelLanding[]> {
+/** Las URL con gasto que vigila la comprobación de páginas de destino (lib/ads/landing.ts), con su último resultado.
+ *  D1 · R9 (solo vista, la BD no cambia): en tiendas no hay formulario que enseñar (no comprobable, 0 fallos, destino sin
+ *  dato). Sin tipo y sin formulario visto antes, la ausencia y los fallos no cuentan como evidencia; un formulario visto
+ *  ahora se respeta. Contactos, como siempre. Las páginas (caída, estado, fallos de carga) no cambian. */
+async function landings(tenantId: string, accountId: string, accountType: 'contactos' | 'tienda' | null): Promise<PanelLanding[]> {
   const rows = await db
     .select({
       url: adsLandingUrls.url,
@@ -249,7 +252,8 @@ async function landings(tenantId: string, accountId: string): Promise<PanelLandi
       consecutiveFailures: adsLandingUrls.consecutiveFailures,
       formStatus: adsLandingUrls.formStatus,
       formFailures: adsLandingUrls.formFailures,
-      formSummary: adsLandingUrls.formSummary
+      formSummary: adsLandingUrls.formSummary,
+      formSeenAt: adsLandingUrls.formSeenAt
     })
     .from(adsLandingUrls)
     .where(and(eq(adsLandingUrls.tenantId, tenantId), eq(adsLandingUrls.accountId, accountId), sql`${adsLandingUrls.cost7d} > 0`))
@@ -257,7 +261,12 @@ async function landings(tenantId: string, accountId: string): Promise<PanelLandi
     .limit(200);
   return rows.map((r) => {
     const endpoint = (r.formSummary ?? {}).endpointOk;
-    return { url: r.url, cost7d: n(r.cost7d), checkedAt: r.lastCheckAt?.toISOString() ?? null, ok: r.lastCheckOk, status: r.lastCheckStatus, failures: r.consecutiveFailures, formStatus: r.formStatus, formFailures: r.formFailures, endpointOk: typeof endpoint === 'boolean' ? endpoint : null };
+    const page = { url: r.url, cost7d: n(r.cost7d), checkedAt: r.lastCheckAt?.toISOString() ?? null, ok: r.lastCheckOk, status: r.lastCheckStatus, failures: r.consecutiveFailures };
+    if (accountType === 'tienda') return { ...page, formStatus: 'no_comprobable', formFailures: 0, endpointOk: null };
+    if (accountType !== 'contactos' && !r.formSeenAt) {
+      return { ...page, formStatus: r.formStatus === 'con_formulario' ? r.formStatus : 'no_comprobable', formFailures: 0, endpointOk: null };
+    }
+    return { ...page, formStatus: r.formStatus, formFailures: r.formFailures, endpointOk: typeof endpoint === 'boolean' ? endpoint : null };
   });
 }
 
@@ -284,7 +293,7 @@ export async function resumenPanel(tenantId: string, accountId: string, now: Dat
     safe('cambios en la cuenta', changes(tenantId, accountId, now, chosen ? range : undefined)),
     safe('auditoría', audit(tenantId, accountId)),
     safe('nivel de calidad', quality(tenantId, accountId)),
-    safe('páginas de destino', landings(tenantId, accountId)),
+    safe('páginas de destino', landings(tenantId, accountId, acc?.accountType ?? null)),
     safe('recomendaciones de Google', recommendations(tenantId, accountId))
   ]);
   return { accountId, period, now: now.toISOString(), currency: acc?.currency ?? null, keywords: kw, segments: seg, why: w, changes: ch, audit: au, quality: qs, landings: lan, recommendations: rec, pmax: px };

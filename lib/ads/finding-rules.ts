@@ -187,6 +187,9 @@ export type AccountInput = {
   name: string;
   status: string | null;
   currency: string | null;
+  /** R9 · D1: tipo de cuenta elegido por una persona. undefined (consumidor parcial) = null = desconocido; nunca «contactos».
+   *  En «tienda» no hay avisos de formulario; en desconocido solo cuenta la evidencia de formulario si antes se vio uno. */
+  accountType?: 'contactos' | 'tienda' | null;
   /** Fecha, hora (0-23) y día de la semana (0 = domingo) de ahora en la zona de la cuenta. */
   today: string;
   hour: number;
@@ -1038,11 +1041,13 @@ export function ruleLandingDown(a: AccountInput): RuleResult {
   }
   // Paso 5 (MED-18): el formulario de una página con gasto que lo tenía y ya no lo tiene (o envía a una dirección que no
   // existe), visto en tres comprobaciones con al menos una hora entre ellas. Sin envío: solo se lee la página (diseño §15.3).
+  // D1 · R9: en una tienda no se busca formulario; las páginas caídas (arriba) sí siguen avisando.
+  const formRulesApply = a.accountType !== 'tienda';
   const down = new Set(findings.map((f) => (f.data as { url?: string }).url));
   for (const l of spending) {
     // Tres comprobaciones seguidas con al menos una hora entre ellas (un formulario que se pinta con JavaScript o una página
     // de desafío anti-bot no deben avisar a la primera; revisor, 29 nov).
-    if (down.has(l.url) || !l.formSeenAt || (l.formFailures ?? 0) < 3) continue;
+    if (!formRulesApply || down.has(l.url) || !l.formSeenAt || (l.formFailures ?? 0) < 3) continue;
     const s = l.formSummary ?? {};
     const gone = l.formStatus === 'sin_formulario';
     const badEndpoint = l.formStatus === 'con_formulario' && s.endpointOk === false;
@@ -1662,13 +1667,27 @@ export function isCallAction(x: Pick<ActionIn, 'category' | 'type' | 'name'>): b
 }
 
 /**
+ * D1 · R9: ¿cuenta la evidencia de formulario de esta página? Tienda: nunca. Contactos: siempre (controles de siempre).
+ * Desconocido (null o undefined): solo si alguna vez se vio un formulario en ella (no se afirma una pérdida sin visto previo).
+ */
+export function formEvidenceEligible(a: Pick<AccountInput, 'accountType'>, l: { formSeenAt?: Date | null }): boolean {
+  if (a.accountType === 'tienda') return false;
+  if (a.accountType === 'contactos') return true;
+  return Boolean(l.formSeenAt);
+}
+
+/**
  * MED-03 firma (a), MED-16 y MED-18 en la evidencia de la medición rota: qué dice el CRM de esos mismos días (si sigue
  * recibiendo leads de anuncios, falla la etiqueta y no la entrega), si el formulario de alguna página con gasto cambió
  * entonces y si la prueba sin envío deja de verlo. `second`: las que cuentan como segunda señal para la sospecha (D1).
+ * R9: en tiendas no hay señales ni mensajes de formulario; el CRM y las etiquetas desaparecidas siguen contando.
  */
-export function measurementSignals(a: Pick<AccountInput, 'crm' | 'landing'>, from: string, to: string): { lines: string[]; second: string[] } {
+export function measurementSignals(a: Pick<AccountInput, 'crm' | 'landing' | 'accountType'>, from: string, to: string): { lines: string[]; second: string[] } {
   const out: string[] = [];
   const second: string[] = [];
+  const store = a.accountType === 'tienda';
+  // Sin tipo y sin ningún formulario visto antes: tampoco se sugiere el formulario como causa.
+  const noFormEvidence = !store && a.accountType !== 'contactos' && !a.landing.some((l) => Boolean(l.formSeenAt));
   const crm = a.crm;
   if (crm && crm.health === 'sana' && crm.completeThrough && crm.dataFrom && crm.dataFrom <= from) {
     const until = crm.completeThrough < to ? crm.completeThrough : to;
@@ -1683,17 +1702,32 @@ export function measurementSignals(a: Pick<AccountInput, 'crm' | 'landing'>, fro
       if (paid > 0) {
         out.push(`En esos días el CRM sí recibió ${paid} lead${paid > 1 ? 's' : ''} de anuncios de Google: falla la etiqueta de conversión, no la entrega (firma a).`);
         second.push('crm');
-      } else if (all > 0) out.push(`El CRM recibió ${all} lead${all > 1 ? 's' : ''} en esos días, ninguno de anuncios: mira también la entrega (hallazgo 5) y los UTM.`);
-      else out.push('El CRM tampoco recibió ningún lead en esos días: puede ser el formulario o la entrega (hallazgo 5).');
+      } else if (all > 0)
+        out.push(
+          store
+            ? `El CRM recibió ${all} lead${all > 1 ? 's' : ''} en esos días, ninguno de anuncios: mira los UTM.`
+            : `El CRM recibió ${all} lead${all > 1 ? 's' : ''} en esos días, ninguno de anuncios: mira también la entrega (hallazgo 5) y los UTM.`
+        );
+      else
+        out.push(
+          store
+            ? 'El CRM tampoco recibió ningún lead en esos días.'
+            : noFormEvidence
+              ? 'El CRM tampoco recibió ningún lead en esos días: mira la entrega (hallazgo 5).'
+              : 'El CRM tampoco recibió ningún lead en esos días: puede ser el formulario o la entrega (hallazgo 5).'
+        );
     }
   } else out.push('Sin CRM con datos al día: no se puede saber si es la etiqueta o la entrega del lead.');
-  const changed = a.landing.filter((l) => l.cost7d > 0 && l.formChangedAt && l.formChangedAt.toISOString().slice(0, 10) >= addDays(from, -2));
+  // D1 · R9: solo evidencia elegible (tienda nunca; desconocido solo con formulario visto antes).
+  const changed = store ? [] : a.landing.filter((l) => l.cost7d > 0 && l.formChangedAt && formEvidenceEligible(a, l) && l.formChangedAt.toISOString().slice(0, 10) >= addDays(from, -2));
   if (changed.length) {
     out.push(`El formulario de ${changed.length === 1 ? changed[0].urlNormalized.replace(/^https?:\/\//, '').slice(0, 60) : `${changed.length} páginas con gasto`} cambió el ${changed[0].formChangedAt!.toISOString().slice(0, 10)}: es la causa nº 1 de una medición rota (MED-16).`);
     second.push('formulario_cambiado');
   }
   // La prueba sin envío deja de ver el formulario o su destino no existe (dos comprobaciones seguidas al menos).
-  const failing = a.landing.filter((l) => l.cost7d > 0 && (l.formFailures ?? 0) >= 2 && (l.formStatus === 'sin_formulario' || (l.formStatus === 'con_formulario' && (l.formSummary ?? {}).endpointOk === false)));
+  const failing = store
+    ? []
+    : a.landing.filter((l) => l.cost7d > 0 && formEvidenceEligible(a, l) && (l.formFailures ?? 0) >= 2 && (l.formStatus === 'sin_formulario' || (l.formStatus === 'con_formulario' && (l.formSummary ?? {}).endpointOk === false)));
   if (failing.length) {
     out.push(`La prueba sin envío falla en ${failing.length === 1 ? failing[0].urlNormalized.replace(/^https?:\/\//, '').slice(0, 60) : `${failing.length} páginas con gasto`}: no encuentra el formulario o su destino no existe (MED-18).`);
     second.push('prueba_formulario');
@@ -1710,7 +1744,7 @@ export function measurementSignals(a: Pick<AccountInput, 'crm' | 'landing'>, fro
 }
 
 /** Las líneas de evidencia de `measurementSignals` (se mantiene por compatibilidad). */
-export function measurementCrossCheck(a: Pick<AccountInput, 'crm' | 'landing'>, from: string, to: string): string[] {
+export function measurementCrossCheck(a: Pick<AccountInput, 'crm' | 'landing' | 'accountType'>, from: string, to: string): string[] {
   return measurementSignals(a, from, to).lines;
 }
 

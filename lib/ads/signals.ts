@@ -353,10 +353,27 @@ export async function accountSignalsView(tenantId: string, accountId: string, no
     leadForms: leadForms
       ? { ok: leadForms.ok, error: leadForms.error, n30: leadForms.rows.reduce((s, r) => s + r.n, 0), n7: leadForms.rows.filter((r) => r.day >= addDays(today, -7)).reduce((s, r) => s + r.n, 0) }
       : null,
-    forms: landing.map((l) => {
-      const s = (l.formSummary ?? {}) as { providers?: string[]; fields?: number; tel?: boolean };
-      return { url: l.urlNormalized, status: l.formStatus, checkedAt: l.formCheckedAt?.toISOString() ?? null, seenAt: l.formSeenAt?.toISOString() ?? null, changedAt: l.formChangedAt?.toISOString() ?? null, providers: s.providers ?? [], fields: s.fields ?? 0, tel: Boolean(s.tel), failures: l.formFailures };
-    }),
+    // D1 · R9: una tienda no tiene formulario que enseñar (la sección solo se pinta con filas). Sin tipo y sin formulario
+    // visto antes, la ausencia, los fallos y los cambios de huella no cuentan como evidencia; un formulario visto ahora se
+    // respeta. Contactos (y sin tipo con formulario visto antes) conservan sus observaciones históricas. La BD no cambia.
+    forms:
+      acc.accountType === 'tienda'
+        ? []
+        : landing.map((l) => {
+            const s = (l.formSummary ?? {}) as { providers?: string[]; fields?: number; tel?: boolean };
+            const eligible = acc.accountType === 'contactos' || Boolean(l.formSeenAt);
+            return {
+              url: l.urlNormalized,
+              status: eligible || l.formStatus === 'con_formulario' ? l.formStatus : l.formStatus ? 'no_comprobable' : null,
+              checkedAt: l.formCheckedAt?.toISOString() ?? null,
+              seenAt: l.formSeenAt?.toISOString() ?? null,
+              changedAt: eligible ? (l.formChangedAt?.toISOString() ?? null) : null,
+              providers: s.providers ?? [],
+              fields: s.fields ?? 0,
+              tel: Boolean(s.tel),
+              failures: eligible ? l.formFailures : 0
+            };
+          }),
     closures: closures.map((c) => ({ ...c, active: c.startsOn <= today && today <= c.endsOn, past: c.endsOn < today })),
     golden
   };

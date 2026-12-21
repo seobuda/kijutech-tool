@@ -3,7 +3,7 @@ import 'server-only';
 // Módulo Google Ads · vincular una cuenta con su cliente y seguirla o no (funciones internas; quien llama ya comprobó el
 // permiso «admin»). Las usan las acciones de siempre de Ajustes (`linkAdsAccountAction`, `setAdsAccountTrackedAction`) y
 // el alta en bloque (11 dic 2026), así que hacerlo a mano o en bloque da el mismo resultado. Nada escribe en Google Ads.
-import { closeAccountFindings } from '@/lib/ads/findings-store';
+import { closeAccountFindings, resolveNotApplicableFormFindings } from '@/lib/ads/findings-store';
 import { clientBelongs, getAccount, updateAccount } from '@/lib/ads/store';
 import { syncSchedules } from '@/lib/ads/sync';
 
@@ -51,11 +51,22 @@ export async function setTracked(tenantId: string, accountId: string, tracked: b
  * Fijar el tipo de cuenta (o dejarlo sin elegir con null). Interna: quien llama ya comprobó el permiso. Acepta `unknown`
  * porque el valor llegará de un formulario; cualquier cosa distinta de 'contactos', 'tienda' o null se rechaza (también
  * undefined). Nunca se deduce: solo se guarda lo que una persona eligió.
+ * D1 · R9: al pasar a «tienda» se resuelven («no_aplica_por_tipo») los hallazgos vivos que tratan SOLO del formulario.
+ * Sin reevaluar, sin Google y sin avisos. Si alguno no se pudo resolver, no se devuelve ok (el tipo sí queda guardado).
  */
 export async function setAccountType(tenantId: string, accountId: string, accountType: unknown): Promise<SetupResult> {
   if (accountType !== null && !isAccountType(accountType)) return { ok: false, error: 'Tipo de cuenta no válido: elige Contactos o Tienda online.' };
   const acc = await getAccount(tenantId, String(accountId ?? ''));
   if (!acc) return { ok: false, error: 'Esa cuenta no existe.' };
   await updateAccount(tenantId, acc.id, { accountType });
+  if (accountType === 'tienda') {
+    const partial = 'Tipo guardado, pero no se pudieron cerrar todos los avisos de formulario de esta cuenta: se cerrarán en la próxima evaluación.';
+    try {
+      const { pending } = await resolveNotApplicableFormFindings(tenantId, acc.id, new Date());
+      if (pending > 0) return { ok: false, error: partial };
+    } catch {
+      return { ok: false, error: partial };
+    }
+  }
   return { ok: true };
 }

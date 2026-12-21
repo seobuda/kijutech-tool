@@ -26,6 +26,7 @@ import {
   users
 } from '@/lib/db/schema';
 import type { ActionIn, BudgetIn, CampaignIn, ChangeIn, ConversionIn, DailyIn, HourlyIn, LandingIn, PolicyIn } from '@/lib/ads/finding-rules';
+import { isFormOnlyFinding, storeFindingPresentation, withNotApplicableEvidence } from '@/lib/ads/form-finding-applicability';
 import type { BiddingDay } from '@/lib/ads/bidding-status';
 
 const n = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
@@ -159,6 +160,72 @@ export async function insertFinding(values: typeof adsFindings.$inferInsert): Pr
 
 export async function updateFinding(tenantId: string, id: string, patch: Partial<typeof adsFindings.$inferInsert>): Promise<void> {
   await db.update(adsFindings).set(patch).where(and(eq(adsFindings.tenantId, tenantId), eq(adsFindings.id, id)));
+}
+
+/**
+ * D1 · R9: resolver por tipo de cuenta («no_aplica_por_tipo») una fila viva SOLO si sigue exactamente como se leyó (mismo
+ * tenant, cuenta, causa, estado y evidencia): una evaluación simultánea que la haya tocado no se pisa. Conserva la
+ * evidencia original y añade `notApplicable`. No borra el episodio. Devuelve si se resolvió.
+ */
+const tsParam = (d: Date | null | undefined) => (d ? d.toISOString() : null);
+
+/** D1 · R9: la fila sigue viva y como se leyó (estado, evidencia, lastSeenAt, lastCheckedAt) y la cuenta es tienda AHORA. */
+function unchangedStoreRow(tenantId: string, accountId: string, f: FindingRow) {
+  return and(
+    eq(adsFindings.tenantId, tenantId),
+    eq(adsFindings.accountId, accountId),
+    eq(adsFindings.id, f.id),
+    eq(adsFindings.causeKey, f.causeKey),
+    eq(adsFindings.status, f.status),
+    inArray(adsFindings.status, ['abierto', 'silenciado']),
+    sql`${adsFindings.evidence} = ${JSON.stringify(f.evidence)}::jsonb`,
+    // Precisión de milisegundos (la de Date): una evaluación con la misma evidencia pero otra fecha no se pisa.
+    sql`date_trunc('milliseconds', ${adsFindings.lastSeenAt}) IS NOT DISTINCT FROM ${tsParam(f.lastSeenAt)}::timestamp`,
+    sql`date_trunc('milliseconds', ${adsFindings.lastCheckedAt}) IS NOT DISTINCT FROM ${tsParam(f.lastCheckedAt)}::timestamp`,
+    sql`EXISTS (SELECT 1 FROM ${adsAccounts} WHERE ${adsAccounts.tenantId} = ${tenantId} AND ${adsAccounts.id} = ${accountId} AND ${adsAccounts.accountType} = 'tienda')`
+  );
+}
+
+export async function resolveFindingIfUnchanged(tenantId: string, accountId: string, f: FindingRow, now: Date): Promise<boolean> {
+  const rows = await db
+    .update(adsFindings)
+    .set({ status: 'resuelto', resolvedAt: now, lastCheckedAt: now, evidence: withNotApplicableEvidence(f.evidence, now) as (typeof adsFindings.$inferInsert)['evidence'] })
+    .where(unchangedStoreRow(tenantId, accountId, f))
+    .returning({ id: adsFindings.id });
+  return rows.length > 0;
+}
+
+/**
+ * D1 · R9: adapta la presentación de un aviso vivo a una tienda (storeFindingPresentation) sin cerrarlo: solo título y
+ * evidencia, con los mismos guardas que el cierre. Devuelve si se escribió.
+ */
+export async function adaptFindingForStoreIfUnchanged(tenantId: string, accountId: string, f: FindingRow, now: Date): Promise<boolean> {
+  const p = storeFindingPresentation(f, accountId, now);
+  if (!p) return false;
+  const rows = await db
+    .update(adsFindings)
+    .set({ title: p.title, evidence: p.evidence as (typeof adsFindings.$inferInsert)['evidence'] })
+    .where(unchangedStoreRow(tenantId, accountId, f))
+    .returning({ id: adsFindings.id });
+  return rows.length > 0;
+}
+
+/**
+ * D1 · R9: al marcar una cuenta como tienda, resuelve sus hallazgos vivos que tratan SOLO del formulario (predicado puro
+ * de form-finding-applicability) y adapta la presentación de los demás que hablan del formulario (CRM, medición mixta).
+ * Sin reevaluar nada ni salir a la red. `pending`: los que siguen vivos y aún por cerrar o adaptar (p. ej. porque una
+ * evaluación los tocó a la vez); quien llama no debe dar el cambio por completo si hay alguno.
+ */
+export async function resolveNotApplicableFormFindings(tenantId: string, accountId: string, now: Date): Promise<{ resolved: number; adapted: number; pending: number }> {
+  let resolved = 0;
+  let adapted = 0;
+  for (const f of await liveFindings(tenantId, accountId)) {
+    if (isFormOnlyFinding(f, accountId)) {
+      if (await resolveFindingIfUnchanged(tenantId, accountId, f, now)) resolved++;
+    } else if (await adaptFindingForStoreIfUnchanged(tenantId, accountId, f, now)) adapted++;
+  }
+  const pending = (await liveFindings(tenantId, accountId)).filter((f) => isFormOnlyFinding(f, accountId) || storeFindingPresentation(f, accountId, now) !== null).length;
+  return { resolved, adapted, pending };
 }
 
 /** U3: ¿hay otro hallazgo vivo con la misma causa? (el índice único solo deja uno vivo por causa). */

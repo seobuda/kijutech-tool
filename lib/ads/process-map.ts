@@ -124,7 +124,7 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     lane: 'Vigilar',
     name: 'Páginas de destino con gasto',
     description:
-      'Trabajo «ads.landing»: comprueba las 20 URL de destino con más gasto en 7 días mediante el rastreador seguro. D1 separa el destino comprobable de la URL original: quita seguimiento identificado y no pide direcciones con marcas irresolubles (no comprobable, nunca caída). La URL guardada y su identidad histórica se conservan. Caída = DNS, TLS, conexión, 404, 410 o 5xx; 403/429 = no comprobable. Las cuentas simuladas nunca salen a internet.',
+      'Trabajo «ads.landing»: comprueba las 20 URL de destino con más gasto en 7 días mediante el rastreador seguro. D1 separa el destino comprobable de la URL original: quita seguimiento identificado y no pide direcciones con marcas irresolubles (no comprobable, nunca caída). La URL guardada y su identidad histórica se conservan. En tiendas comprueba la página y las etiquetas, sin buscar formulario ni resolver su destino. Sin tipo explícito, una ausencia de formulario solo sirve como evidencia si antes se vio uno. Caída = DNS, TLS, conexión, 404, 410 o 5xx; 403/429 = no comprobable. Las cuentas simuladas nunca salen a internet.',
     status: 'built',
     file: 'lib/ads/landing.ts',
     when: 'Cada hora por cuenta, de 07:00 a 23:00 de la zona de la cuenta; al terminar encola la evaluación.',

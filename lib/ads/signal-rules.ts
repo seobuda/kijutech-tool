@@ -124,6 +124,11 @@ export function weekdayMeans(days: string[], value: (d: string) => number, fallb
  *    de Google que llegan al CRM, con la proporción de sus 8 semanas anteriores. Prueba de recuento (Poisson), no un
  *    cociente fijo: con pocos leads, 12 frente a 10 no es señal.
  * «Ads < CRM» no es este hallazgo: es consentimiento o etiqueta y se dice en el motivo.
+ * R9 · D1: en tiendas se conserva todo lo que se basa en datos (CRM, conversiones guardadas de Google Ads, estadística y
+ * conciliación). Solo se quitan las inferencias sobre un formulario físico ausente o roto: el latido usa un título y una
+ * recomendación neutros (CRM e integración), `data.branch: 'crm'` y el mismo causeKey (mismo episodio).
+ * Lo mismo en una cuenta sin tipo cuando ninguna de sus páginas ha tenido nunca un formulario visto: no se afirma nada
+ * sobre un formulario que no consta. Solo cambian textos y rama; estadística, datos y conciliación son los mismos.
  */
 export function ruleLeadDelivery(a: AccountInput): RuleResult {
   const crm = a.crm;
@@ -141,6 +146,9 @@ export function ruleLeadDelivery(a: AccountInput): RuleResult {
   const ads = (d: string) => adsForms.get(d) ?? 0;
   const findings: FindingDraft[] = [];
   const notes: string[] = [];
+  const store = a.accountType === 'tienda';
+  // Textos neutros (CRM e integración): tienda siempre; sin tipo, si no hay ningún formulario visto antes.
+  const neutral = store || (a.accountType !== 'contactos' && !a.landing.some((l) => Boolean(l.formSeenAt)));
   // Causas que esta vez no se pudieron afirmar: su hallazgo vivo no se resuelve a ciegas (revisor, 29 nov).
   const unchecked: string[] = [];
 
@@ -174,7 +182,11 @@ export function ruleLeadDelivery(a: AccountInput): RuleResult {
         adsRun += ads(d);
       }
       const formsOk = forms.length > 0 && adsRun >= 1;
-      const formChecks = a.landing.filter((l) => l.cost7d > 0 && l.formStatus);
+      // D1 · R9: solo evidencia de formulario elegible. Tienda: ninguna. Desconocido: solo con formulario visto antes.
+      // «No comprobable» no es un formulario visto ni una ausencia.
+      const formChecks = store
+        ? []
+        : a.landing.filter((l) => l.cost7d > 0 && l.formStatus && l.formStatus !== 'no_comprobable' && (a.accountType === 'contactos' || Boolean(l.formSeenAt)));
       const noForm = formChecks.filter((l) => l.formStatus === 'sin_formulario');
       findings.push(
         draft({
@@ -184,18 +196,29 @@ export function ruleLeadDelivery(a: AccountInput): RuleResult {
           causeKey: `entrega:${a.accountId}:latido`,
           channel: 'interrupcion',
           severity: 'alta',
-          title: formsOk ? `El lead no llega: Google Ads contó ${Math.round(adsRun)} formulario${adsRun >= 2 ? 's' : ''} y al CRM no ha llegado ninguno en ${run} días` : `Ni el CRM ni Google Ads reciben formularios desde el ${fmtDay(runFrom)}: el formulario o la web pueden estar rotos`,
+          title: neutral
+            ? `El CRM no recibe ningún lead desde el ${fmtDay(runFrom)} (${run} días seguidos)`
+            : formsOk
+              ? `El lead no llega: Google Ads contó ${Math.round(adsRun)} formulario${adsRun >= 2 ? 's' : ''} y al CRM no ha llegado ninguno en ${run} días`
+              : `Ni el CRM ni Google Ads reciben formularios desde el ${fmtDay(runFrom)}: el formulario o la web pueden estar rotos`,
           lines: [
             `Ningún lead de ningún canal (anuncios, orgánico, directo) en el CRM del ${runFrom} al ${through}.`,
             `Lo normal en sus 8 semanas anteriores: ${rate.toFixed(1)} al día (${expectedRun.toFixed(1)} esperados en estos ${run} días según su día de la semana); probabilidad de ${run} días a cero en una web sana: ${pctText(p0)} (binomial negativa día a día, ${kText(ki)}).`,
-            formsOk
-              ? 'Firma (b), entrega: el formulario envía (Google lo cuenta) pero el lead no llega. Mira primero el webhook o la integración con el CRM y el correo de avisos (spam): es un lead pagado que el cliente no ha visto.'
-              : forms.length
-                ? `Firma (c): Google Ads tampoco contó formularios${adsCovered ? '' : ' (faltan días completos de Google Ads)'}. Prueba el formulario tú mismo y mira las llamadas: si también caen, es la web.`
-                : 'La cuenta no mide formularios en Google Ads: no se puede separar entrega de formulario roto. Prueba el formulario tú mismo.',
+            ...(neutral
+              ? [
+                  ...(forms.length ? [`Google Ads contó ${Math.round(adsRun)} conversiones de contacto en esos días${adsCovered ? '' : ' (faltan días completos de Google Ads)'}.`] : []),
+                  'Revisa la conexión con el CRM (integración o webhook) y el correo de avisos (spam) antes de tocar las campañas.'
+                ]
+              : [
+                  formsOk
+                    ? 'Firma (b), entrega: el formulario envía (Google lo cuenta) pero el lead no llega. Mira primero el webhook o la integración con el CRM y el correo de avisos (spam): es un lead pagado que el cliente no ha visto.'
+                    : forms.length
+                      ? `Firma (c): Google Ads tampoco contó formularios${adsCovered ? '' : ' (faltan días completos de Google Ads)'}. Prueba el formulario tú mismo y mira las llamadas: si también caen, es la web.`
+                      : 'La cuenta no mide formularios en Google Ads: no se puede separar entrega de formulario roto. Prueba el formulario tú mismo.'
+                ]),
             ...(noForm.length ? [`La prueba sin envío no encuentra formulario en ${noForm.length} página${noForm.length > 1 ? 's' : ''} con gasto (mira «página de destino caída»).`] : formChecks.length ? ['La prueba sin envío ve el formulario en las páginas con gasto: carga, pero eso no dice si envía.'] : [])
           ],
-          data: { branch: formsOk ? 'entrega' : 'formulario', run, runFrom, through, rate: round2(rate), expected: round2(expectedRun), p0, k: round2(ki.k), kSource: ki.source, adsRun },
+          data: { branch: neutral ? 'crm' : formsOk ? 'entrega' : 'formulario', run, runFrom, through, rate: round2(rate), expected: round2(expectedRun), p0, k: round2(ki.k), kSource: ki.source, adsRun },
           exposure: null,
           confidence: run >= 3 ? 'alta' : 'media'
         })

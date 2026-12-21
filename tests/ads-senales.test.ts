@@ -34,7 +34,7 @@ describe('ads paso 5: el lead no llega (MED-17, MED-02, firmas b y c)', () => {
 
   it('firma (b): Google cuenta formularios y al CRM no llega ninguno de ningún canal → interrupción', () => {
     const broken = addDays(YESTERDAY, -3);
-    const r = ruleLeadDelivery(input({ ...steady, crm: crm((d) => (d >= broken ? { day: d, total: 0, paid: 0, google: 0 } : { day: d, total: 4, paid: 3, google: 3 })) }));
+    const r = ruleLeadDelivery(input({ ...steady, accountType: 'contactos', crm: crm((d) => (d >= broken ? { day: d, total: 0, paid: 0, google: 0 } : { day: d, total: 4, paid: 3, google: 3 })) }));
     expect(r.outcome).toBe('hallazgo');
     expect(r.findings[0]).toMatchObject({ kind: 'lead_no_llega', channel: 'interrupcion', causeKey: 'entrega:acc:latido' });
     expect(r.findings[0].data.branch).toBe('entrega');
@@ -44,7 +44,7 @@ describe('ads paso 5: el lead no llega (MED-17, MED-02, firmas b y c)', () => {
   it('firma (c): ni Google ni el CRM reciben formularios → formulario o web', () => {
     const broken = addDays(YESTERDAY, -3);
     const s = series((d) => (d >= broken ? 0 : 3), () => 2);
-    const r = ruleLeadDelivery(input({ ...s, crm: crm((d) => (d >= broken ? { day: d, total: 0, paid: 0, google: 0 } : { day: d, total: 4, paid: 3, google: 3 })) }));
+    const r = ruleLeadDelivery(input({ ...s, accountType: 'contactos', crm: crm((d) => (d >= broken ? { day: d, total: 0, paid: 0, google: 0 } : { day: d, total: 4, paid: 3, google: 3 })) }));
     expect(r.findings[0].data.branch).toBe('formulario');
     expect(r.findings[0].lines.join(' ')).toMatch(/Firma \(c\)/);
   });

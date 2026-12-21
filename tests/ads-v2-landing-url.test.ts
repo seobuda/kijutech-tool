@@ -6,7 +6,9 @@ const h = vi.hoisted(() => ({
   updates: [] as { id: string; patch: Record<string, unknown> }[],
   safeFetcher: vi.fn(),
   resolvesPublic: vi.fn(async () => true),
-  simLandingHtml: vi.fn((_url: string, _past: boolean) => '<html><body><form action="/enviar" method="post"><input name="email"><button type="submit">Enviar</button></form></body></html>')
+  simLandingHtml: vi.fn((_url: string, _past: boolean) => '<html><body><form action="/enviar" method="post"><input name="email"><button type="submit">Enviar</button></form></body></html>'),
+  // Espía sobre la detección REAL (se le pone la implementación original en el mock de form-check).
+  detectForms: vi.fn()
 }));
 
 vi.mock('server-only', () => ({}));
@@ -18,9 +20,15 @@ vi.mock('@/lib/ads/store', () => ({ getAccount: vi.fn(async () => h.account), ma
 vi.mock('@/lib/core/crawler', () => ({ safeFetcher: h.safeFetcher }));
 vi.mock('@/lib/core/net', () => ({ resolvesPublic: h.resolvesPublic }));
 vi.mock('@/lib/ads/sim', () => ({ simLandingHtml: h.simLandingHtml }));
+vi.mock('@/lib/ads/form-check', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/lib/ads/form-check')>();
+  h.detectForms.mockImplementation(real.detectForms);
+  return { ...real, detectForms: h.detectForms };
+});
 
 import { checkableLandingUrl } from '@/lib/ads/landing-url';
-import { checkLandings } from '@/lib/ads/landing';
+import { checkLandings, FORM_REASON_NOT_APPLICABLE } from '@/lib/ads/landing';
+import { extractTagIds, readTagHistory, updateTagHistory } from '@/lib/ads/tag-check';
 
 type LandingRow = Awaited<ReturnType<typeof import('@/lib/ads/findings-store').landingToCheck>>[number];
 const NOW = new Date('2026-12-21T11:00:00Z');
@@ -170,5 +178,156 @@ describe('checkLandings con URL comprobable (D1)', () => {
     for (const [u] of h.simLandingHtml.mock.calls) expect(u).toBe('https://shop.example/p?lang=es');
     expect(out.checked).toBe(1);
     expect(h.updates.filter((x) => x.id === 'l2').map((x) => x.patch.formStatus)).toEqual(['no_comprobable']);
+  });
+});
+
+describe('checkLandings según el tipo de cuenta (D1 · R9)', () => {
+  // Formulario con destino EXTERNO: en contactos obliga a resolver su DNS; en tienda no debe mirarse.
+  const EXT_FORM_HTML =
+    '<html><head><script async src="https://www.googletagmanager.com/gtm.js?id=GTM-ABC123"></script></head><body><form action="https://forms.external.example/submit" method="post"><input name="nombre"><input name="email" type="email"><button type="submit">Enviar</button></form></body></html>';
+  const HOUR = 3_600_000;
+  const SEEN = new Date('2026-12-01T10:00:00Z');
+  const CHANGED = new Date('2026-12-05T10:00:00Z');
+  const formPatches = (id?: string) => h.updates.filter((x) => 'formSummary' in x.patch && (!id || x.id === id)).map((x) => x.patch);
+  const summaryOf = (p: Record<string, unknown>) => p.formSummary as Record<string, unknown>;
+
+  beforeEach(() => {
+    h.updates.length = 0;
+    h.rows = [];
+    h.account = { id: 'acc1', simulated: false, timeZone: 'Europe/Madrid', accountType: 'tienda' };
+    h.safeFetcher.mockReset();
+    h.resolvesPublic.mockClear();
+    h.simLandingHtml.mockClear();
+    h.detectForms.mockClear();
+  });
+
+  it('tienda: pide la página y lee etiquetas, pero no detecta formulario ni resuelve DNS, y conserva la historia', async () => {
+    const oldSummary = { forms: 1, fields: 2, providers: [], actionHosts: ['forms.external.example'], tel: false, endpointOk: true, finalUrl: null };
+    h.rows = [row({ formStatus: 'sin_formulario', formFingerprint: 'fp-hist', formSeenAt: SEEN, formChangedAt: CHANGED, formFailures: 3, formSummary: oldSummary })];
+    const fetcher = vi.fn(async () => res(200, EXT_FORM_HTML));
+    const out = await checkLandings('t1', 'acc1', { fetcher, now: NOW, force: true });
+    expect(out).toEqual({ checked: 1, down: 0, forms: 0 });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher).toHaveBeenCalledWith('https://shop.example/promo');
+    expect(h.safeFetcher).not.toHaveBeenCalled();
+    expect(h.detectForms).not.toHaveBeenCalled();
+    expect(h.resolvesPublic).not.toHaveBeenCalled();
+    expect(h.updates.find((x) => x.patch.lastCheckOk === true)).toBeDefined();
+    const [p] = formPatches();
+    expect(p).toMatchObject({ formStatus: 'no_comprobable', formFailures: 0, formCheckedAt: NOW });
+    for (const k of ['formFingerprint', 'formSeenAt', 'formChangedAt', 'url', 'urlNormalized']) expect(p).not.toHaveProperty(k);
+    const s = summaryOf(p);
+    expect(s.reason).toBe(FORM_REASON_NOT_APPLICABLE);
+    expect(s).toMatchObject(oldSummary);
+    expect(JSON.stringify(s.tags)).toContain('GTM-ABC123');
+  });
+
+  it('tienda simulada: el arranque nunca detecta formulario ni sale a la red, pero sí reproduce etiquetas', async () => {
+    h.account = { id: 'acc1', simulated: true, timeZone: 'Europe/Madrid', accountType: 'tienda' };
+    h.rows = [row({ url: 'https://shop.example/p' })];
+    const original = h.simLandingHtml.getMockImplementation()!;
+    h.simLandingHtml.mockImplementation(() => EXT_FORM_HTML);
+    try {
+      const fetcher = vi.fn();
+      const out = await checkLandings('t1', 'acc1', { fetcher, now: NOW, force: true });
+      expect(out).toMatchObject({ checked: 1, forms: 0 });
+      expect(fetcher).not.toHaveBeenCalled();
+      expect(h.safeFetcher).not.toHaveBeenCalled();
+      expect(h.resolvesPublic).not.toHaveBeenCalled();
+      expect(h.detectForms).not.toHaveBeenCalled();
+      expect(h.simLandingHtml).toHaveBeenCalled();
+      const ps = formPatches();
+      expect(ps.length).toBeGreaterThan(1);
+      expect(ps.some((p) => (p.formCheckedAt as Date).getTime() < NOW.getTime())).toBe(true);
+      for (const p of ps) {
+        expect(p.formStatus).toBe('no_comprobable');
+        expect(summaryOf(p).reason).toBe(FORM_REASON_NOT_APPLICABLE);
+        expect(JSON.stringify(summaryOf(p).tags)).toContain('GTM-ABC123');
+      }
+    } finally {
+      h.simLandingHtml.mockImplementation(original);
+    }
+  });
+
+  it('tienda: un 404 real en segunda lectura a ≥10 min sigue siendo página caída', async () => {
+    h.rows = [row({ lastCheckOk: false, consecutiveFailures: 1, lastCheckAt: new Date(NOW.getTime() - 11 * 60_000) })];
+    const fetcher = vi.fn(async () => res(404));
+    const out = await checkLandings('t1', 'acc1', { fetcher, now: NOW, force: true });
+    expect(out).toEqual({ checked: 1, down: 1, forms: 0 });
+    expect(h.updates[0].patch).toMatchObject({ lastCheckOk: false, consecutiveFailures: 2 });
+    expect(h.detectForms).not.toHaveBeenCalled();
+  });
+
+  it.each([['contactos'], [null]])('tipo %s: detecta el formulario y resuelve el DNS del destino externo como antes', async (accountType) => {
+    h.account = { id: 'acc1', simulated: false, timeZone: 'Europe/Madrid', accountType };
+    h.rows = [row()];
+    const fetcher = vi.fn(async () => res(200, EXT_FORM_HTML));
+    const out = await checkLandings('t1', 'acc1', { fetcher, now: NOW, force: true });
+    expect(out).toEqual({ checked: 1, down: 0, forms: 1 });
+    expect(h.detectForms).toHaveBeenCalled();
+    expect(h.resolvesPublic).toHaveBeenCalledWith('https://forms.external.example/');
+    const [p] = formPatches();
+    expect(p).toMatchObject({ formStatus: 'con_formulario', formSeenAt: NOW, formFailures: 0 });
+    expect(summaryOf(p)).not.toHaveProperty('reason');
+    expect(summaryOf(p)).toMatchObject({ endpointOk: true, actionHosts: ['forms.external.example'] });
+  });
+
+  it('de tienda a contactos: el marcador obliga a comprobar ya aunque la última pasada sea reciente, y se limpia', async () => {
+    h.account = { id: 'acc1', simulated: false, timeZone: 'Europe/Madrid', accountType: 'contactos' };
+    const recent = new Date(NOW.getTime() - HOUR);
+    h.rows = [
+      row({ id: 'marcada', formStatus: 'no_comprobable', formCheckedAt: recent, formSummary: { reason: FORM_REASON_NOT_APPLICABLE } }),
+      row({ id: 'normal', url: 'https://shop.example/otra', formStatus: 'con_formulario', formCheckedAt: recent, formSummary: { forms: 1 } })
+    ];
+    const fetcher = vi.fn(async () => res(200, EXT_FORM_HTML));
+    const out = await checkLandings('t1', 'acc1', { fetcher, now: NOW, force: true });
+    expect(out).toMatchObject({ checked: 2, forms: 1 });
+    const [p] = formPatches('marcada');
+    expect(p.formStatus).toBe('con_formulario');
+    expect(summaryOf(p)).not.toHaveProperty('reason');
+    // Sin marcador, la cadencia de siempre: comprobada hace una hora sin fallos, no toca.
+    expect(formPatches('normal')).toHaveLength(0);
+  });
+
+  it('de contactos a tienda: se marca enseguida aunque la última prueba sea reciente y deja de contar fallos', async () => {
+    const seenHtml = 'fp-contactos';
+    h.rows = [row({ formStatus: 'sin_formulario', formFailures: 3, formCheckedAt: new Date(NOW.getTime() - HOUR), formSeenAt: SEEN, formFingerprint: seenHtml, formSummary: { forms: 0, actionHosts: [] } })];
+    const fetcher = vi.fn(async () => res(200, EXT_FORM_HTML));
+    const out = await checkLandings('t1', 'acc1', { fetcher, now: NOW, force: true });
+    expect(out.forms).toBe(0);
+    expect(h.detectForms).not.toHaveBeenCalled();
+    const [p] = formPatches();
+    expect(p).toMatchObject({ formStatus: 'no_comprobable', formFailures: 0, formCheckedAt: NOW });
+    expect(summaryOf(p).reason).toBe(FORM_REASON_NOT_APPLICABLE);
+    expect(p).not.toHaveProperty('formSeenAt');
+    expect(p).not.toHaveProperty('formFingerprint');
+  });
+
+  it('tienda ya marcada: cadencia diaria de etiquetas (reciente no repite; pasado el día, sí) y la página se pide igual', async () => {
+    const marked = { reason: FORM_REASON_NOT_APPLICABLE };
+    h.rows = [
+      row({ id: 'reciente', formStatus: 'no_comprobable', formCheckedAt: new Date(NOW.getTime() - HOUR), formSummary: marked }),
+      row({ id: 'vieja', url: 'https://shop.example/otra', formStatus: 'no_comprobable', formCheckedAt: new Date(NOW.getTime() - 21 * HOUR), formSummary: marked })
+    ];
+    const fetcher = vi.fn(async () => res(200, EXT_FORM_HTML));
+    const out = await checkLandings('t1', 'acc1', { fetcher, now: NOW, force: true });
+    expect(out).toEqual({ checked: 2, down: 0, forms: 0 });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(formPatches('reciente')).toHaveLength(0);
+    expect(formPatches('vieja')).toHaveLength(1);
+    expect(h.detectForms).not.toHaveBeenCalled();
+  });
+
+  it('tienda sin HTML que leer: conserva el historial de etiquetas y el resto del resumen', async () => {
+    const tags = updateTagHistory(readTagHistory(null), extractTagIds(EXT_FORM_HTML), new Date(NOW.getTime() - 9 * 24 * HOUR));
+    h.rows = [row({ formStatus: 'no_comprobable', formSummary: { reason: FORM_REASON_NOT_APPLICABLE, forms: 1, actionHosts: ['forms.external.example'], tags } })];
+    const fetcher = vi.fn(async () => res(200, null));
+    const out = await checkLandings('t1', 'acc1', { fetcher, now: NOW, force: true });
+    expect(out).toEqual({ checked: 1, down: 0, forms: 0 });
+    expect(h.detectForms).not.toHaveBeenCalled();
+    const [p] = formPatches();
+    const s = summaryOf(p);
+    expect(s).toMatchObject({ reason: FORM_REASON_NOT_APPLICABLE, forms: 1, actionHosts: ['forms.external.example'] });
+    expect(JSON.stringify(s.tags)).toContain('GTM-ABC123');
   });
 });

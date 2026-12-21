@@ -70,14 +70,17 @@ export function commercialReviews(accountId:string,clientId:string|null,d:Data):
 }
 
 export async function detectCommercial(tenantId:string,accountId:string,now:Date,signals?:AccountSignalsView|null):Promise<Detection[]>{
-  const [account]=await db.select({clientId:a.clientId}).from(a).where(and(eq(a.tenantId,tenantId),eq(a.id,accountId),eq(a.tracked,true),eq(a.status,'ENABLED'),eq(a.platform,'google'),eq(a.simulated,false),eq(a.isTest,false)));
+  const [account]=await db.select({clientId:a.clientId,accountType:a.accountType}).from(a).where(and(eq(a.tenantId,tenantId),eq(a.id,accountId),eq(a.tracked,true),eq(a.status,'ENABLED'),eq(a.platform,'google'),eq(a.simulated,false),eq(a.isTest,false)));
   if(!account)return [];
   const {clientId}=account;
+  // D1 · R9: fallos de formulario solo como evidencia elegible. Tienda: nunca. Contactos: como siempre. Sin tipo: solo si
+  // antes se vio un formulario en esa página. Las páginas caídas (broken) no dependen del tipo.
+  const formEligible=account.accountType==='tienda'?sql`false`:account.accountType==='contactos'?sql`true`:sql`${w.formSeenAt} is not null`;
   const since=(days:number)=>new Date(+now-days*86400000);
   const [pauses,pages,weak,snapshot,gate]=await Promise.all([
     db.select({kind:p.kind,campaign:p.campaignNativeId}).from(p).where(and(eq(p.tenantId,tenantId),eq(p.accountId,accountId),eq(p.status,'abierta'),lte(p.createdAt,now))),
     db.select({broken:sql<number>`count(*) filter(where ${w.lastCheckOk}=false and ${w.consecutiveFailures}>=2 and ${w.lastCheckAt} between ${since(1).toISOString()} and ${now.toISOString()})::int`,
-      failed:sql<number>`count(*) filter(where ${w.formFailures}>=2 and ${w.formCheckedAt} between ${since(7).toISOString()} and ${now.toISOString()} and (${w.formStatus}='sin_formulario' or (${w.formStatus}='con_formulario' and ${w.formSummary}->>'endpointOk'='false')))::int`})
+      failed:sql<number>`count(*) filter(where ${formEligible} and ${w.formFailures}>=2 and ${w.formCheckedAt} between ${since(7).toISOString()} and ${now.toISOString()} and (${w.formStatus}='sin_formulario' or (${w.formStatus}='con_formulario' and ${w.formSummary}->>'endpointOk'='false')))::int`})
       .from(w).where(and(eq(w.tenantId,tenantId),eq(w.accountId,accountId),gt(w.cost7d,'0'),gte(w.lastSeenAt,since(7)),lte(w.lastSeenAt,now))),
     db.select({n:sql<number>`count(*)::int`}).from(c).where(and(eq(c.tenantId,tenantId),eq(c.accountId,accountId),eq(c.status,'ENABLED'),eq(c.primaryForGoal,true),eq(c.category,'PAGE_VIEW'),gte(c.lastSeenAt,since(7)),lte(c.lastSeenAt,now))),
     db.select({data:pd.data}).from(pd).where(and(eq(pd.tenantId,tenantId),eq(pd.accountId,accountId),eq(pd.kind,'paginas'),eq(pd.ok,true),gte(pd.syncedAt,since(7)),lte(pd.syncedAt,now))),
