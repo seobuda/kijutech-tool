@@ -1,7 +1,6 @@
 """F0. Consultas de texto con los clientes locales, sin cargar el repositorio."""
 import os
 import json
-from datetime import datetime, timezone
 from contextlib import contextmanager, nullcontext
 import uuid
 from pathlib import Path
@@ -13,6 +12,8 @@ from socketserver import StreamRequestHandler, ThreadingTCPServer
 import subprocess
 import tempfile
 import threading
+
+import brain_reservas as reservas
 
 
 class Tunnel(StreamRequestHandler):
@@ -81,7 +82,7 @@ CODEX_RESPONSIBILITIES = {
     'revision': 'estratega',
 }
 # Claude Code usa Opus explícito en cada lanzamiento, aunque no exista configuración local.
-CLAUDE_MODEL = 'opus'
+CLAUDE_MODEL = 'claude-opus-5-6'
 CLAUDE_TASKS = frozenset({'prueba', 'consulta', 'desarrollo', 'investigacion', 'depuracion', 'correccion'})
 HEAVY_TASKS = frozenset({'desarrollo', 'investigacion', 'depuracion', 'correccion'})
 TURN_TIMEOUT_SECONDS = 100
@@ -171,37 +172,33 @@ def take_case():
 
 
 @contextmanager
-def opus_slot(purpose, phase=None):
+def opus_slot(purpose, phase=None, scope=None):
     # Se exige un ID de incidencia explícito. Nunca lo deducimos de mensajes.
     profile = mode()
     if not opus_allowed(profile, purpose, phase):
         raise RuntimeError('Claude desactivado. Codex tiene el relevo.')
     key = take_case() or ({'sala': 'SALA-LOCAL', 'taller': 'TALLER-LOCAL'}.get(purpose, ''))
-    if not re.fullmatch(r'[A-Z][A-Z0-9-]{1,39}', key):
+    if not reservas.CASE_ID.fullmatch(key):
         raise RuntimeError('Claude desactivado por defecto. Continúa con Codex. Falta un bloqueo identificado.')
-    USAGE.mkdir(parents=True, exist_ok=True)
-    lock = USAGE / 'activo'
-    try:
-        lock.mkdir()
-    except FileExistsError:
-        raise RuntimeError('Opus ocupado. Comprueba el proceso registrado antes de recuperar un cierre anómalo.')
     record = dict(case=key, purpose=purpose, profile=profile, phase=phase, pid=os.getpid(), tokens=None)
-    def log(event):
-        with (USAGE / 'uso.jsonl').open('a', encoding='utf8') as f:
-            print(json.dumps(dict(record, event=event, at=datetime.now(timezone.utc).isoformat())), file=f)
-    try:
+    if scope is not None:
+        record.update(scope)
+    # Sin alcance la reserva es exclusiva. Cualquier fallo de registro la libera al salir.
+    with reservas.reserve(USAGE, record, scope):
         if mode() != profile:
             raise RuntimeError('Codex tiene el relevo')
-        log('inicio')
+        reservas.event(USAGE, record, 'inicio')
         try:
             yield record
         except BaseException:
-            log('interrumpido')
+            try:
+                reservas.event(USAGE, record, 'interrumpido')
+            except reservas.ReservaError:
+                # No ocultar el error original de la llamada.
+                print('No se pudo registrar la interrupción')
             raise
         else:
-            log('fin')
-    finally:
-        lock.rmdir()
+            reservas.event(USAGE, record, 'fin')
 
 
 def opus_result(raw, record):
@@ -213,14 +210,22 @@ def opus_result(raw, record):
         record['tokens'] = {k: usage[k] for k in ('input_tokens', 'output_tokens',
                             'cache_creation_input_tokens', 'cache_read_input_tokens')
                             if type(usage.get(k)) is int and usage[k] >= 0} or None
+    # Modelo efectivo según el cliente. Si falta o no es reconocible, no se afirma ninguno.
+    models = data.get('modelUsage')
+    if isinstance(models, dict):
+        names = sorted(k for k in models if re.fullmatch(r'claude-[a-z0-9.@-]{1,80}(\[1m\])?', k))
+        if names:
+            record['models'] = names[:8]
     if data.get('is_error') or not isinstance(data.get('result'), str):
         raise RuntimeError('Sin respuesta válida de Claude')
     return data['result']
 
 
-def ask(role, prompt, *, task='consulta', phase=None):
+def ask(role, prompt, *, task='consulta', phase=None, scope=None):
     route(role, task)
-    with opus_slot(task, phase) if role == 'claude' else nullcontext() as record:
+    if scope is not None and role != 'claude':
+        raise ValueError('El alcance solo se aplica a Claude')
+    with opus_slot(task, phase, scope=scope) if role == 'claude' else nullcontext() as record:
         return _ask(role, prompt, task=task, record=record)
 
 
@@ -237,7 +242,7 @@ def _ask(role, prompt, *, task, record):
     with tempfile.TemporaryDirectory() as work, Proxy(('127.0.0.1', 0), Tunnel) as proxy:
         output = Path(work) / 'respuesta.txt'
         if role == 'claude':
-            folder = USAGE / ('caso-' + record['case'])
+            folder = USAGE / record['session_key']
             folder.mkdir(exist_ok=True)
             work = str(folder)
             marker = folder / 'session'
@@ -253,6 +258,12 @@ def _ask(role, prompt, *, task, record):
                    '--skip-git-repo-check', '--sandbox', 'read-only', '--disable', 'shell_tool',
                    '-o', str(output), '-']
         try:
+            if role == 'claude':
+                # Otra llamada pudo agotar la cuota o el usuario cambiar el modo.
+                current = mode()
+                if current != record['profile'] or not opus_allowed(
+                        current, record['purpose'], record['phase']):
+                    raise RuntimeError('Codex tiene el relevo')
             result = subprocess.run(cmd, input=prompt, text=True, encoding='utf8', errors='replace',
                                     capture_output=True, env=env, cwd=work, timeout=TURN_TIMEOUT_SECONDS)
         finally:

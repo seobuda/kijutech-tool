@@ -374,7 +374,7 @@ class Canal(unittest.TestCase):
         import brain_canal
         from brain_canal import ask, claude_options, HEAVY_TASKS
         for task in HEAVY_TASKS | {'prueba', 'consulta'}:
-            self.assertEqual(claude_options(task), ['--model', 'opus'])
+            self.assertEqual(claude_options(task), ['--model', 'claude-opus-5-6'])
         # El proxy local se abre en 127.0.0.1. El lanzamiento simulado no conecta con nadie.
         with tempfile.TemporaryDirectory() as folder, patch('brain_canal.USAGE', Path(folder)), patch('brain_canal.take_case', return_value='TEST-1'), patch('brain_canal.shutil.which', return_value='claude'), \
                 patch('brain_canal.subprocess.run') as run, patch('builtins.print'):
@@ -384,7 +384,7 @@ class Canal(unittest.TestCase):
                 ask('claude', 'prueba ficticia', task='depuracion')
             run.assert_called_once()
             cmd = run.call_args.args[0]
-            self.assertEqual(cmd[cmd.index('--model') + 1], 'opus')
+            self.assertEqual(cmd[cmd.index('--model') + 1], 'claude-opus-5-6')
             self.assertEqual(cmd.count('--model'), 1)
             self.assertNotIn('-m', cmd)
             self.assertIn('--safe-mode', cmd)
@@ -392,7 +392,7 @@ class Canal(unittest.TestCase):
         with patch('shutil.which', return_value='claude'):
             for test in (True, False):
                 cmd = brain_nativo.command('claude', Path('sala'), test)
-                self.assertEqual(cmd[cmd.index('--model') + 1], 'opus')
+                self.assertEqual(cmd[cmd.index('--model') + 1], 'claude-opus-5-6')
                 self.assertIn('--restricted', cmd)
 
     def test_cycle_routes_by_role_without_fallback(self):

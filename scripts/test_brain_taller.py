@@ -145,7 +145,7 @@ class Taller(unittest.TestCase):
                 t.launch(self.job)
         self.assertEqual(len(launched), 1)
         cmd = launched[0]
-        self.assertEqual(cmd[cmd.index('--model') + 1], 'opus')
+        self.assertEqual(cmd[cmd.index('--model') + 1], 'claude-opus-5-6')
         self.assertEqual(cmd.count('--model'), 1)
         self.assertIn('--restricted', cmd)
         self.assertEqual(cmd[cmd.index('--max-turns') + 1], '12')

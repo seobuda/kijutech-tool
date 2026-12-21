@@ -234,7 +234,7 @@ def verify(jobkey, reviewed):
     with tempfile.TemporaryDirectory() as work:
         scripts = Path(work) / 'scripts'
         scripts.mkdir()
-        for name in ('brain.py', 'brain_canal.py', 'brain_vigila.py', 'brain_terminales.py',
+        for name in ('brain.py', 'brain_canal.py', 'brain_reservas.py', 'brain_vigila.py', 'brain_terminales.py',
                      'brain_nativo.py', 'brain_ciclo.py', 'brain_mcp.py', tests):
             src = texts[name] if name in texts else brain.git('show', req['base'] + ':scripts/' + name)
             (scripts / name).write_bytes(src.encode())
