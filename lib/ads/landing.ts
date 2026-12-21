@@ -18,6 +18,7 @@ import { extractTagIds, readTagHistory, updateTagHistory } from '@/lib/ads/tag-c
 import { SERVICE_HOURS, zonedParts } from '@/lib/ads/rules';
 import { landingToCheck, updateLanding } from '@/lib/ads/findings-store';
 import { simLandingHtml } from '@/lib/ads/sim';
+import { checkableLandingUrl } from '@/lib/ads/landing-url';
 import { getAccount, markSyncFail, markSyncOk } from '@/lib/ads/store';
 import type { adsLandingUrls } from '@/lib/db/schema';
 
@@ -46,9 +47,10 @@ async function pageHtml(fetcher: Fetcher, url: string, first: Awaited<ReturnType
   return { html: r.status >= 200 && r.status < 300 ? r.body : null, finalUrl: current };
 }
 
-/** Prueba del formulario de una página (sin envío) y su guardado. */
-async function checkForm(u: LandingRow, fetcher: Fetcher, first: Awaited<ReturnType<Fetcher>>, now: Date, simulated: boolean): Promise<void> {
-  const { html, finalUrl } = await pageHtml(fetcher, u.url, first);
+/** Prueba del formulario de una página (sin envío) y su guardado. `checkUrl`: la dirección comprobable que se pidió (D1),
+ *  base de redirecciones relativas y de la detección; `u.url` (la persistida) no cambia. */
+async function checkForm(u: LandingRow, fetcher: Fetcher, first: Awaited<ReturnType<Fetcher>>, now: Date, simulated: boolean, checkUrl: string): Promise<void> {
+  const { html, finalUrl } = await pageHtml(fetcher, checkUrl, first);
   const det = detectForms(html, finalUrl);
   const pageHost = (() => {
     try {
@@ -98,19 +100,30 @@ export async function checkLandings(tenantId: string, accountId: string, opts: {
       for (const [ms, past] of [[8 * 24 * 3_600_000, true], [26 * 3_600_000, true], [2 * FORM_FAIL_GAP_MS, false], [FORM_FAIL_GAP_MS, false]] as const) {
         const at = new Date(now.getTime() - ms);
         const f = simFetcherAt(past);
-        for (const u of rows) await checkForm(u, f, await f(u.url), at, true);
+        for (const u of rows) {
+          // D1: misma regla que la comprobación real; la no comprobable se marca en el bucle de abajo.
+          const target = checkableLandingUrl(u.url);
+          if (target.ok) await checkForm(u, f, await f(target.url), at, true, target.url);
+        }
         rows = await landingToCheck(accountId);
       }
     }
     for (const u of rows) {
-      const r = await fetcher(u.url);
+      // D1: se pide la dirección comprobable (sin marcas de Google). Si no la hay, no se pide nada (no cuenta como
+      // comprobada) y la ausencia antigua de formulario deja de valer como evidencia actual (sin borrar formSeenAt ni huellas).
+      const target = checkableLandingUrl(u.url);
+      if (!target.ok) {
+        await updateLanding(u.id, { lastCheckAt: now, lastCheckStatus: `no comprobable: ${target.reason}`.slice(0, 40), lastCheckOk: null, consecutiveFailures: 0, formStatus: 'no_comprobable' });
+        continue;
+      }
+      const r = await fetcher(target.url);
       const verdict = classifyLanding({ status: r.status, error: r.error ?? null });
       const label = r.status ? String(r.status) : (r.error ?? 'error de red').slice(0, 30);
       checked++;
       if (verdict === 'ok') {
         await updateLanding(u.id, { lastCheckAt: now, lastCheckStatus: label, lastCheckOk: true, consecutiveFailures: 0 });
         if (formCheckDue({ formCheckedAt: u.formCheckedAt, formFailures: u.formFailures }, now)) {
-          await checkForm(u, fetcher, r, now, acc.simulated);
+          await checkForm(u, fetcher, r, now, acc.simulated, target.url);
           forms++;
         }
       } else if (verdict === 'no_comprobable') {

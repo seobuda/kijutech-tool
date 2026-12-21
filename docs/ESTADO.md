@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **21 dic 2026 · Ads v2, fase 1 en curso.** [D1](sessions/2026-12-21-ads-v2-d1.md): la comprobación prepara una URL sin seguimiento resoluble, conserva el original y marca las macros desconocidas como no comprobables. 142 pruebas, tipos, mapa y revisión aprobados en local. Pendiente el tipo explícito de cuenta y la exclusión de formularios en tiendas. Sin publicación ni cierre de la fase 1.
+
 > **21 dic 2026 · Ads v2, permisos y bloqueos validados en local.** [Sesión](sessions/2026-12-21-ads-v2.md). En `codex/ads-v2`, Opus 5.5 implementa y Codex revisa: admin al preparar y confirmar, conservando billetes y barreras superiores. Corregida la fecha agregada de avisos y aisladas las fixtures que fallaban. Cobertura conjunta: 4260 pruebas aprobadas; una evaluación de IA real no ejecutada. Tipos, mapa y revisión aprobados. Docker ampliado a 6 GB con autorización. Sin publicación ni cierre de la fase 2.
 
 > **20 dic 2026 · [Centro de optimización de Ads](sessions/2026-12-20-ads-opt-centro.md).** La rama separa sugerencias externas, prioridades, catálogo, comparación de días y resultados. El registro de Brain indica la versión desplegada.
