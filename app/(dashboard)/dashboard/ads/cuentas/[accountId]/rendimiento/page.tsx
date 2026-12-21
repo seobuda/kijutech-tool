@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { spendWithoutConversions } from '@/lib/ads/ppc-opportunities';
 import { notFound } from 'next/navigation';
-import { PageContainer } from '@/components/ui/page';
+import { EmptyState, PageContainer } from '@/components/ui/page';
 import { ViewSelect } from '../../../_ui/view-select';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { getAccount } from '@/lib/ads/store';
@@ -11,7 +11,7 @@ import { METRICS } from '@/lib/ads/metric-rules';
 import { day, money } from '@/lib/ads/format';
 import { datosHref } from '@/lib/ads/datos';
 import { periodParams, periodQuery, withPeriod, type RawPeriodQuery } from '@/lib/ads/periodo';
-import { PeriodPicker } from '../../../_ui/period-picker';
+import { OpenPeriodPicker, PeriodPicker } from '../../../_ui/period-picker';
 import { Panel } from '../../../_ui/panel';
 import { PerfTable, type PerfColumn } from '../../../_ui/perf-table';
 import { BackfillButton } from './backfill-button';
@@ -22,6 +22,7 @@ export const dynamic = 'force-dynamic';
 // palabras clave, anuncios) con lo de cada día sumado en el periodo y, aparte, lo no sumable de la foto de 30 días de Google
 // (cuota, parte superior, primera posición y perdida por ranking). Ordenable por cualquier columna, con totales y CSV. Solo el
 // CPL se colorea (frente al CPL máximo del acuerdo) y el nivel de calidad por tramos. Solo lectura, sin llamadas a Google.
+// R2 / D2: las sumas son del periodo maduro (lib/ads/periodo.ts). La foto de 30 días de Google no sigue esa regla: «prov.».
 
 const base: PerfColumn[] = [
   { key: 'impressions', label: 'Impr.', help: METRICS.impressions.help, kind: 'int' },
@@ -34,11 +35,11 @@ const base: PerfColumn[] = [
   { key: 'cpl', label: 'CPL', help: METRICS.cpl.help, kind: 'money', tone: 'cplVsTarget' }
 ];
 const shares = (budget: boolean): PerfColumn[] => [
-  { key: 'is', label: 'Cuota (30 d)', help: `${METRICS.impressionShare.help} Foto de los últimos 30 días de Google (no se puede sumar por días).`, kind: 'share' },
-  { key: 'top', label: '% sup. (30 d)', help: METRICS.topPct.help, kind: 'share' },
-  { key: 'absTop', label: '% 1.ª (30 d)', help: METRICS.absTopPct.help, kind: 'share' },
-  { key: 'rankLost', label: 'Perd. ranking (30 d)', help: METRICS.lostRank.help, kind: 'share' },
-  ...(budget ? [{ key: 'budgetLost', label: 'Perd. presup. (30 d)', help: METRICS.lostBudget.help, kind: 'share' } as PerfColumn] : [])
+  { key: 'is', label: 'Cuota (30 d, prov.)', help: `${METRICS.impressionShare.help} Foto de los últimos 30 días de Google (no se puede sumar por días).`, kind: 'share' },
+  { key: 'top', label: '% sup. (30 d, prov.)', help: METRICS.topPct.help, kind: 'share' },
+  { key: 'absTop', label: '% 1.ª (30 d, prov.)', help: METRICS.absTopPct.help, kind: 'share' },
+  { key: 'rankLost', label: 'Perd. ranking (30 d, prov.)', help: METRICS.lostRank.help, kind: 'share' },
+  ...(budget ? [{ key: 'budgetLost', label: 'Perd. presup. (30 d, prov.)', help: METRICS.lostBudget.help, kind: 'share' } as PerfColumn] : [])
 ];
 const COLUMNS: Record<PerfLevel, PerfColumn[]> = {
   campanas: [{ key: 'name', label: 'Campaña', hrefKey: 'href', subKey: 'sub', minWidth: 220 }, ...base, ...shares(true)],
@@ -69,17 +70,16 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
   const sp = await searchParams;
   const { level } = parsePerfQuery({ nivel: sp.nivel });
   // Selector de fechas (4 dic 2026): últimos N días, este mes, mes pasado o fechas a mano (lib/ads/periodo.ts).
-  const v = await perfView(user.tenantId, accountId, { level, days: 30, period: { ...periodQuery(sp, 30), comparar: undefined } });
-  if (!v || !v.period) notFound();
-  const pq = periodParams(v.period);
-  const canEdit = (await checkPermission('edit')).ok;
-  const account = canEdit && v.state==='ok' && !v.coverageFrom && !v.lastDay && !v.levelError
-    ? await getAccount(user.tenantId,accountId) : null;
-  const wasted = level==='palabras' && sp.revisar==='gasto';
-  const backfillable = canEdit && Boolean(v.coverageFrom) && (level === 'grupos' || level === 'palabras' || level === 'anuncios');
-
-  return (
-    <PageContainer className="space-y-4">
+  const v = await perfView(user.tenantId, accountId, { level, days: 30, period: periodQuery(sp, 30) });
+  if (!v) notFound();
+  // `perfView` da siempre `maturity`; `period` solo cubre las vistas hechas a mano, donde es opcional.
+  const requested = v.maturity?.requested ?? (v.state === 'pendiente' ? null : v.period);
+  if (!requested) notFound();
+  // Los enlaces llevan lo pedido, no el recorte: cada pantalla aplica la misma regla de fechas.
+  const pq = v.maturity?.query ?? periodParams(requested);
+  const today = v.state === 'pendiente' ? v.today : (v.today ?? v.to);
+  const header = (
+    <>
       <h2 className="sr-only">Rendimiento · {PERF_LEVEL_LABEL[level]}</h2>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm">
         <nav aria-label="Nivel" className="flex flex-wrap gap-1">
@@ -91,7 +91,32 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
           </Link>
         </nav>
       </div>
-      <PeriodPicker period={v.period} today={v.today ?? v.to} compare={false} />
+      <PeriodPicker period={requested} maturity={v.maturity} today={today} compare={false} />
+    </>
+  );
+
+  if (v.state === 'pendiente') {
+    return (
+      <PageContainer className="space-y-4">
+        {header}
+        <EmptyState
+          title="Sin días maduros"
+          description="El periodo elegido aún no incluye días maduros."
+          action={<OpenPeriodPicker />}
+        />
+      </PageContainer>
+    );
+  }
+
+  const canEdit = (await checkPermission('edit')).ok;
+  const account = canEdit && v.state==='ok' && !v.coverageFrom && !v.lastDay && !v.levelError
+    ? await getAccount(user.tenantId,accountId) : null;
+  const wasted = level==='palabras' && sp.revisar==='gasto';
+  const backfillable = canEdit && Boolean(v.coverageFrom) && (level === 'grupos' || level === 'palabras' || level === 'anuncios');
+
+  return (
+    <PageContainer className="space-y-4">
+      {header}
 
       {wasted && <aside className="rounded-lg border p-3 text-sm">
         <h3 className="font-medium">Palabras con gasto y cero conversiones</h3>
@@ -143,12 +168,12 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
         )}
         <Panel
           title={PERF_LEVEL_LABEL[level]}
-          help="Cada fila suma los días del periodo; los porcentajes se recalculan de las sumas. Las columnas «(30 d)» son la foto de los últimos 30 días que da Google, porque no se pueden sumar por días. Pulsa una cabecera para ordenar."
+          help="Cada fila suma los días del periodo; los porcentajes se recalculan de las sumas. Las columnas «prov.» son la foto de 30 días de Google. No siguen el periodo elegido. Pulsa una cabecera para ordenar."
           action={
             <span className="text-xs text-muted-foreground">
               {day(v.from)} – {day(v.to)}
               {v.target ? ` · CPL máximo ${money(v.target, v.currency)}` : ' · sin CPL máximo pactado'}
-              {v.shareDay ? ` · cuotas del ${day(v.shareDay)}` : ''}
+              {v.shareDay ? ` · cuotas prov. del ${day(v.shareDay)}` : ''}
               {v.qsDay ? ` · nivel de calidad del ${day(v.qsDay)}` : ''}
             </span>
           }

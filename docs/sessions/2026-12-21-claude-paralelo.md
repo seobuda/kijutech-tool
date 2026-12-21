@@ -29,4 +29,14 @@ Codex verificó 120 pruebas administrativas, todas aprobadas sin omisiones, incl
 
 Revisor independiente: aprobado producto, integración y pruebas. Mapa de la aplicación aprobado (136 pasos, sin procesos de producto nuevos); índice 106 referencias y diff sin errores de formato. Los 17 ensayos del registro de objetivos también pasaron, incluidos en la batería administrativa. No se acredita la terminación de descendientes de una CLI real ante timeout; el canal mantiene su ejecución síncrona y el comportamiento anterior de cancelación.
 
-Pendiente: dos encargos Claude reales concurrentes y su revisión. La fase 1 técnica queda validada; no se cierra la fase 2 ni D2 de Ads con estas pruebas.
+## Ensayo real y reparto comprobados
+
+Coordinador implementado en c293212d6b2ff3659ea6d1e105508ed97739522b. Se ejecutaron las subtareas `perf` y `picker` del objetivo ADS-V2-D2-FECHAS con reservas disjuntas, sesiones independientes y aplicación secuencial de los parches por Codex. Ambas devolvieron `modelUsage: claude-opus-5-6`.
+
+El registro local acredita un par de entregas reales concurrentes: `perf` desde 23:12:41.685927 hasta 23:12:46.777096 UTC; `picker` desde 23:12:41.692230 hasta 23:12:46.777132 UTC del 21 de diciembre. El intervalo común supera cinco segundos. No se afirma una mejora porcentual del tiempo total a partir de esta muestra. Un encargo más grande del selector agotó el límite de 100 segundos; se dividió en entregas pequeñas, manteniendo el límite y la misma subtarea.
+
+Resultado útil: consultas maduras en Rendimiento, conservación del periodo solicitado, estado pendiente sin cifras inventadas y selector con rótulos maduros/provisionales. Los parches se revisaron contra su ámbito antes de aplicarlos. Las dos entregas suman 168 pruebas aprobadas (153 de fechas, selector y regresiones; 15 contra la base aislada), TypeScript y mapa aprobados. Ocho archivos de producto/pruebas/mapa coinciden por SHA-256 entre el repositorio y Docker. Revisor independiente aprueba la integración técnica.
+
+También pasaron 89 pruebas de seguridad y permisos de escritura en Docker. Total de esta integración: 257 pruebas de producto, además de las 120 administrativas del coordinador; no equivale a una suite global de Brain.
+
+Se cierra el objetivo de coordinación: dos agentes efectivos, máximo dos, sin archivos compartidos. Esto NO cierra D2 ni la fase 1 del rediseño. La revisión visual de Ads está pendiente: el único navegador conectado rechazó `file://` de la fixture local por política de URL. No se intentó eludir el bloqueo con otro navegador o transporte. El HTML estático de las pruebas no acredita interacción ni apariencia real; las comprobaciones visuales quedan abiertas.

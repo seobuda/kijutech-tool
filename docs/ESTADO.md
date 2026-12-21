@@ -1,6 +1,6 @@
 # ESTADO — kijutech-tool
 
-> **21 dic 2026 · Coordinación Claude en paralelo.** [Reservas](sessions/2026-12-21-claude-paralelo.md): máximo dos Opus 5.6 con archivos disjuntos y sesiones separadas. Canal seguro y llamadas antiguas exclusivas conservados. 120 pruebas administrativas sin omisiones y revisión independiente aprobadas. Pendiente ensayo real con dos encargos Ads; sin publicación.
+> **21 dic 2026 · Coordinación Claude en paralelo comprobada.** [Reservas](sessions/2026-12-21-claude-paralelo.md): dos Opus 5.6 reales simultáneos con archivos disjuntos y sesiones separadas. Canal seguro y llamadas antiguas exclusivas conservados. 120 pruebas administrativas sin omisiones y revisión independiente aprobadas. Las entregas de Rendimiento y selector pasan 168 pruebas, tipos y mapa; D2 sigue abierto por otros consumidores y revisión visual pendiente. Sin publicación.
 
 > **21 dic 2026 · Ads v2, contrato D2 validado en local.** `maturePeriod` conserva el periodo solicitado y calcula una ventana madura común, con estado pendiente si no hay días elegibles. 100 pruebas, TypeScript, mapa y revisión independiente aprobados. Los consumidores todavía no lo utilizan: D2 y la fase 1 del rediseño siguen abiertos.
 

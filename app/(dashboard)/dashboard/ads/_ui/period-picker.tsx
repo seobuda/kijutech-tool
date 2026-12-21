@@ -6,6 +6,8 @@
 // pantalla (vista, nivel, campaña…), así que el periodo se puede enlazar y viaja entre las pestañas de la cuenta.
 // Las opciones rápidas son enlaces de verdad (valen con clic central); mientras llega la pantalla, la opción pulsada ya
 // se marca y la barra lleva `aria-busy`. Siempre a la vista, en texto, las fechas exactas y con qué se compara.
+// Con `maturity` (R2 / D2), opciones, fechas y enlaces siguen lo pedido, y el texto dice qué días cuentan las cifras. Sin
+// ella, la pantalla aún no sigue la regla y el texto lleva «prov.».
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition, type FormEvent, type MouseEvent } from 'react';
@@ -13,13 +15,31 @@ import { CalendarDays, ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { dayRange } from '@/lib/ads/format';
-import { PERIOD_OPTIONS, PERIOD_PARAMS, type PeriodQuery } from '@/lib/ads/periodo';
+import { matureComparisonLabel, maturePeriodLabel, PROVISIONAL_LABEL } from '@/lib/ads/period-labels';
+import { PERIOD_OPTIONS, PERIOD_PARAMS, periodName, type MaturePeriod, type PeriodQuery } from '@/lib/ads/periodo';
 import type { Period } from '@/lib/ads/datos';
 
 export type PickerPeriod = Pick<Period, 'key' | 'from' | 'to' | 'days' | 'compare' | 'prevFrom' | 'prevTo' | 'notice'>;
 
+/** Botón «Cambiar periodo» para otras partes de la pantalla: abre el selector y lleva el foco a él, en un solo clic. */
+export function OpenPeriodPicker() {
+  const openPicker = () => {
+    const summary = document.getElementById('periodo-selector');
+    const details = summary?.closest('details');
+    if (!summary || !(details instanceof HTMLDetailsElement)) return;
+    details.open = true;
+    summary.focus();
+  };
+  return (
+    <button type="button" className="text-sm font-medium text-brand underline" onClick={openPicker}>
+      Cambiar periodo
+    </button>
+  );
+}
+
 export function PeriodPicker({
-  period,
+  period: legacyPeriod,
+  maturity,
   today,
   compare = true,
   drop = [],
@@ -27,6 +47,8 @@ export function PeriodPicker({
   className
 }: {
   period: PickerPeriod;
+  /** Periodo pedido y maduro (`maturePeriod`), solo si las cifras de la pantalla ya siguen la regla. */
+  maturity?: MaturePeriod;
   /** Hoy en la zona de la cuenta (tope de las fechas a mano). */
   today: string;
   /** ¿La pantalla compara con el periodo anterior? (si no, no se ofrece ni se nombra). */
@@ -37,6 +59,8 @@ export function PeriodPicker({
   note?: React.ReactNode;
   className?: string;
 }) {
+  // Lo que se elige es siempre lo pedido, aunque la pantalla pase en `period` el periodo efectivo.
+  const period: PickerPeriod = maturity?.requested ?? legacyPeriod;
   const picker = useRef<HTMLDetailsElement>(null);
   const close = () => {
     if (!picker.current?.open) return;
@@ -86,14 +110,19 @@ export function PeriodPicker({
 
   const comparisonHref = hrefFor({ ...current, ...(period.compare ? { comparar: '0' } : {}) });
 
+  // Sin días maduros no hay con qué comparar: no se nombra ninguna comparación.
+  const matureText = maturity
+    ? [maturePeriodLabel(maturity), compare && maturity.effective ? (matureComparisonLabel(maturity) ?? 'sin comparar') : null].filter(Boolean).join(' · ')
+    : null;
+
   return (
     <div className={cn('space-y-2 text-sm', className)} aria-busy={pending || undefined}>
       <div className="flex flex-wrap items-center gap-2">
         <details ref={picker} className="max-w-full" onKeyDown={e=>{if(e.key==='Escape') close()}}>
-          <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-lg border bg-card px-3 hover:bg-muted focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+          <summary id="periodo-selector" className="flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-lg border bg-card px-3 hover:bg-muted focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
             <CalendarDays className="size-4 shrink-0" aria-hidden />
             <span className="sr-only">Cambiar periodo, </span>
-            <span className="font-medium tabular-nums">{dayRange(period.from, period.to)}</span>
+            <span className="font-medium tabular-nums">{maturity ? periodName(period) : dayRange(period.from, period.to)}</span>
             <ChevronDown className="size-4 shrink-0" aria-hidden />
           </summary>
           <div className="mt-2 space-y-2 rounded-xl border bg-card p-2">
@@ -123,7 +152,11 @@ export function PeriodPicker({
               <Button type="submit" size="sm" disabled={pending}>
                 {pending && clicked === 'custom' ? 'Cargando…' : 'Aplicar'}
               </Button>
-              <p className="w-full text-xs text-muted-foreground">Los «últimos N días» y «este mes» acaban ayer, como en Google Ads. Con fechas a mano se puede incluir hoy (sale marcado «en curso»). Como mucho, 400 días.</p>
+              <p className="w-full text-xs text-muted-foreground">
+                {maturity
+                  ? 'Puedes elegir hasta 400 días. Las cifras excluyen hoy y los dos últimos días cerrados.'
+                  : 'Los «últimos N días» y «este mes» acaban ayer, como en Google Ads. Con fechas a mano se puede incluir hoy (sale marcado «en curso»). Como mucho, 400 días.'}
+              </p>
             </form>
           )}
           {compare && <Link className="inline-block p-2 text-sm text-brand underline"
@@ -134,8 +167,9 @@ export function PeriodPicker({
           </div>
         </details>
         <span className="text-xs text-muted-foreground" role="status">
-          {pending ? 'Cargando…' : <>{period.days} día{period.days === 1 ? '' : 's'}
-            {compare && (period.compare ? ` · frente a ${dayRange(period.prevFrom, period.prevTo)}` : ' · sin comparar')}</>}
+          {pending ? 'Cargando…' : matureText ?? <>{period.days} día{period.days === 1 ? '' : 's'}
+            {compare && (period.compare ? ` · frente a ${dayRange(period.prevFrom, period.prevTo)}` : ' · sin comparar')}
+            {` · ${PROVISIONAL_LABEL}`}</>}
         </span>
         {note}
       </div>

@@ -858,7 +858,7 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     lane: 'Descargar',
     name: 'Rendimiento por grupo, palabra clave y anuncio (rediseño E6)',
     description:
-      'Los datos de la mesa de trabajo de Eury: impresiones, clics, coste, conversiones y valor de cada grupo de anuncios, palabra clave y anuncio, día a día; el nombre, el texto, la concordancia, el estado, la eficacia y la URL de cada pieza; y una foto diaria de 30 días de lo que no se puede sumar (cuota, parte superior, primera posición y perdida por ranking) por grupo y por palabra. La perdida por presupuesto solo existe por campaña.',
+      'Los datos de la mesa de trabajo de Eury: impresiones, clics, coste, conversiones y valor de cada grupo de anuncios, palabra clave y anuncio, día a día; el nombre, el texto, la concordancia, el estado, la eficacia y la URL de cada pieza; y una foto diaria de 30 días de lo que no se puede sumar (cuota, parte superior, primera posición y perdida por ranking) por grupo y por palabra. La perdida por presupuesto solo existe por campaña.\n\nLectura: Rendimiento usa maturePeriod para sumar solo hasta hoy menos tres días; el selector y los enlaces conservan el periodo pedido; sin días maduros no consulta estadísticas. La foto de cuotas30d sigue separada y es provisional. D2 en otras vistas sigue pendiente.',
     status: 'built',
     file: 'lib/ads/sync.ts',
     when: 'Dentro de la pasada de métricas, una vez al día (en la de las 13:00, como la foto de la cuota): la primera vez, los últimos 30 días cerrados; después, los últimos 4 (las conversiones tardías llegan en esos días).',

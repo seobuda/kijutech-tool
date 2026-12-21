@@ -1,6 +1,7 @@
 import 'server-only';
 // Módulo Google Ads · rediseño E7 (2 dic 2026; docs/ads/REDISENO-ADS.md §5 y §9): la mesa de trabajo «Rendimiento».
-// Una tabla por nivel (campañas, grupos, palabras clave, anuncios) para los últimos 7, 14, 30 o 90 días cerrados, con lo
+// Una tabla por nivel (campañas, grupos, palabras clave, anuncios) para los últimos 7, 14, 30 o 90 días maduros (R2 / D2:
+// sin hoy ni los 2 últimos días cerrados, que aún reciben leads; la regla vive en `maturePeriod`, lib/ads/periodo.ts), con lo
 // sumable del periodo y, aparte, lo no sumable de la foto de 30 días de Google (cuota, parte superior, primera posición,
 // perdida por ranking y, en campañas, por presupuesto). Solo lectura y sin llamadas a Google.
 import { and, desc, eq, gte, inArray, lte, max, sql } from 'drizzle-orm';
@@ -9,8 +10,8 @@ import { adsAccounts, adsCampaignShare, adsCampaigns, adsDailyAd, adsDailyAdGrou
 import { segmentLabel } from '@/lib/ads/why-dims';
 import { MOTIVE_INFO, type TermMotive } from '@/lib/ads/term-labels';
 import { addDays, zonedParts } from '@/lib/ads/rules';
-import { datosHref, parsePeriod, type Period } from '@/lib/ads/datos';
-import type { PeriodQuery } from '@/lib/ads/periodo';
+import { datosHref, type Period } from '@/lib/ads/datos';
+import { maturePeriod, withPeriod, type MaturePeriod, type PeriodQuery } from '@/lib/ads/periodo';
 import { latestGoal } from '@/lib/ads/findings-store';
 import { getSyncState } from '@/lib/ads/store';
 import { effectiveDetailSince } from '@/lib/ads/perf-rules';
@@ -23,8 +24,10 @@ export type PerfView = {
   target: number | null;
   level: PerfLevel;
   days: number;
-  /** El periodo del selector de fechas, si la pantalla lo pidió así (null: «últimos N días» de siempre). */
+  /** El periodo maduro que se mide, si la pantalla lo pidió con el selector de fechas (null: «últimos N días»). */
   period?: Period | null;
+  /** R2 / D2: lo pedido y lo que cuenta de verdad. `perfView` lo da siempre; opcional solo por las vistas hechas a mano. */
+  maturity?: MaturePeriod;
   /** Hoy en la zona de la cuenta. */
   today?: string;
   from: string;
@@ -47,6 +50,19 @@ export type PerfView = {
   note?: string | null;
 };
 
+/** R2 / D2: la cuenta existe, pero el periodo pedido aún no tiene ningún día maduro. Sin fechas efectivas ni cifras. */
+export type PendingPerfView = {
+  accountId: string;
+  currency: string | null;
+  level: PerfLevel;
+  /** Hoy en la zona de la cuenta. */
+  today: string;
+  /** Distingue esta salida de `PerfView`, que nunca vale «pendiente». */
+  state: 'pendiente';
+  /** Lo pedido (`requested`, `query`) y el primer día en que habrá cifras (`readyOn`); `effective` es null. */
+  maturity: MaturePeriod;
+};
+
 const n = (v: unknown) => {
   const x = Number(v);
   return Number.isFinite(x) ? x : 0;
@@ -67,19 +83,27 @@ const metricsOf = (s: PerfSums) => {
 /** Términos de búsqueda: los de más gasto del periodo (una cuenta grande tiene miles). */
 export const TERM_ROWS = 500;
 
-export async function perfView(tenantId: string, accountId: string, q: { level: PerfLevel; days: number; /** Selector de fechas (4 dic 2026): manda sobre `days`. */ period?: PeriodQuery }, now: Date = new Date()): Promise<PerfView | null> {
+/**
+ * La tabla de un nivel con cifras maduras (R2 / D2). null: la cuenta no existe en este tenant. `PendingPerfView`: existe,
+ * pero el periodo elegido aún no incluye días maduros. Sin `period`, los últimos `days` días siempre tienen días maduros,
+ * así que quien llama así no tiene que tratar el caso pendiente.
+ */
+export function perfView(tenantId: string, accountId: string, q: { level: PerfLevel; days: number; period?: undefined }, now?: Date): Promise<PerfView | null>;
+export function perfView(tenantId: string, accountId: string, q: { level: PerfLevel; days: number; period?: PeriodQuery }, now?: Date): Promise<PerfView | PendingPerfView | null>;
+export async function perfView(tenantId: string, accountId: string, q: { level: PerfLevel; days: number; /** Selector de fechas (4 dic 2026): manda sobre `days`. */ period?: PeriodQuery }, now: Date = new Date()): Promise<PerfView | PendingPerfView | null> {
   const [acc] = await db.select().from(adsAccounts).where(and(eq(adsAccounts.tenantId, tenantId), eq(adsAccounts.id, accountId)));
   if (!acc) return null;
   const today = zonedParts(now, acc.timeZone ?? 'Europe/Madrid').date;
-  const period: Period | null = q.period ? parsePeriod(q.period, today) : null;
-  const to = period?.to ?? addDays(today, -1);
-  const from = period?.from ?? addDays(today, -q.days);
-  const days = period?.days ?? q.days;
+  const maturity = maturePeriod(q.period, today, q.days);
+  // Sin días maduros se sale aquí: ni métricas, ni cuotas, ni detalles, ni fechas inventadas.
+  if (!maturity.effective) return { accountId, currency: acc.currency, level: q.level, today, state: 'pendiente', maturity };
+  const { from, to, days } = maturity.effective;
+  const period: Period | null = q.period ? maturity.effective : null;
   const goal = acc.clientId ? await latestGoal(tenantId, acc.clientId) : null;
   const target = goal?.cplMax ? Number(goal.cplMax) : null;
   const camps = await db.select({ id: adsCampaigns.id, nativeId: adsCampaigns.nativeId, name: adsCampaigns.name, channel: adsCampaigns.channelType, status: adsCampaigns.status }).from(adsCampaigns).where(and(eq(adsCampaigns.tenantId, tenantId), eq(adsCampaigns.accountId, accountId)));
   const campName = new Map(camps.map((c) => [c.nativeId, c.name ?? c.nativeId]));
-  const base = { accountId, currency: acc.currency, target, level: q.level, days, period, today, from, to, coverageFrom: null, lastDay: null, levelError: null, qsDay: null };
+  const base = { accountId, currency: acc.currency, target, level: q.level, days, period, maturity, today, from, to, coverageFrom: null, lastDay: null, levelError: null, qsDay: null };
   const totalsOf = (rows: { s: PerfSums }[]) => (rows.length ? ({ id: 'total', ...metricsOf(rows.reduce((t, r) => addPerf(t, r.s), ZERO_PERF)) } as PerfViewRow) : null);
 
   if (q.level === 'campanas') {
@@ -105,7 +129,7 @@ export async function perfView(tenantId: string, accountId: string, q: { level: 
             id: c.nativeId,
             channel: c.channel,
             name: c.name ?? c.nativeId,
-            href: datosHref(accountId, { ...(period && !period.preset ? (period.key === 'custom' ? { from, to } : { preset: period.key as 'mes' | 'mes_pasado' }) : { preset: days }), campaign: c.nativeId }),
+            href: withPeriod(datosHref(accountId, { campaign: c.nativeId }), maturity.query),
             sub: [labelOf(STATUS_LABEL, c.status), c.channel === 'SEARCH' ? 'Búsqueda' : c.channel === 'PERFORMANCE_MAX' ? 'Máximo rendimiento' : c.channel].filter(Boolean).join(' · '),
             ...metricsOf(s),
             is: shareNum(sh?.impressionShare),
