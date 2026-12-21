@@ -6042,6 +6042,9 @@ export const adsAccounts = pgTable(
     // 30 nov 2026 (0098): desde qué MCC se entra (cabecera login-customer-id) y las rutas alternativas, por orden.
     loginCustomerId: varchar('login_customer_id', { length: 10 }),
     loginRoutes: jsonb('login_routes').$type<string[]>().notNull().default([]),
+    // 21 dic 2026 (0123): tipo de cuenta (R9). Lo elige una persona al dar de alta; null = sin elegir. Sin valor por
+    // defecto ni deducción por nombre, cliente o Google. La sincronización (upsertAccount) no lo escribe nunca.
+    accountType: varchar('account_type', { length: 10 }).$type<'contactos' | 'tienda'>(),
     firstSeenAt: timestamp('first_seen_at').notNull().defaultNow(),
     lastSeenAt: timestamp('last_seen_at').notNull().defaultNow(),
     createdAt: timestamp('created_at').notNull().defaultNow(),
@@ -6051,7 +6054,8 @@ export const adsAccounts = pgTable(
     unique('ads_accounts_customer_unique').on(table.tenantId, table.platform, table.customerId),
     index('ads_accounts_tenant_idx').on(table.tenantId, table.tracked),
     index('ads_accounts_client_idx').on(table.clientId),
-    check('ads_accounts_linked_by_check', sql`${table.linkedBy} IS NULL OR ${table.linkedBy} IN ('ficha', 'manual')`)
+    check('ads_accounts_linked_by_check', sql`${table.linkedBy} IS NULL OR ${table.linkedBy} IN ('ficha', 'manual')`),
+    check('ads_accounts_account_type_check', sql`${table.accountType} IS NULL OR ${table.accountType} IN ('contactos', 'tienda')`)
   ]
 );
 export type AdsAccount = typeof adsAccounts.$inferSelect;

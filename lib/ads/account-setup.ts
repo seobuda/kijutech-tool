@@ -9,6 +9,14 @@ import { syncSchedules } from '@/lib/ads/sync';
 
 export type SetupResult = { ok: true } | { ok: false; error: string };
 
+/** Tipo de cuenta (R9): «Que le contacten» = contactos; «Vender en su tienda online» = tienda. null = sin elegir. */
+export type AccountType = 'contactos' | 'tienda';
+const ACCOUNT_TYPES: readonly AccountType[] = ['contactos', 'tienda'];
+
+export function isAccountType(v: unknown): v is AccountType {
+  return typeof v === 'string' && (ACCOUNT_TYPES as readonly string[]).includes(v);
+}
+
 /** Vincular a mano una cuenta con su cliente (o desvincularla con null). Las simuladas nunca se vinculan. */
 export async function linkAccount(tenantId: string, accountId: string, clientId: string | null): Promise<SetupResult> {
   const acc = await getAccount(tenantId, String(accountId ?? ''));
@@ -36,5 +44,18 @@ export async function setTracked(tenantId: string, accountId: string, tracked: b
   // Paso 2: lo vivo de una cuenta que se deja de seguir se cierra (nadie lo va a comprobar).
   if (!tracked) await closeAccountFindings(tenantId, acc.id, new Date());
   if (opts.schedule !== false) await syncSchedules(tenantId);
+  return { ok: true };
+}
+
+/**
+ * Fijar el tipo de cuenta (o dejarlo sin elegir con null). Interna: quien llama ya comprobó el permiso. Acepta `unknown`
+ * porque el valor llegará de un formulario; cualquier cosa distinta de 'contactos', 'tienda' o null se rechaza (también
+ * undefined). Nunca se deduce: solo se guarda lo que una persona eligió.
+ */
+export async function setAccountType(tenantId: string, accountId: string, accountType: unknown): Promise<SetupResult> {
+  if (accountType !== null && !isAccountType(accountType)) return { ok: false, error: 'Tipo de cuenta no válido: elige Contactos o Tienda online.' };
+  const acc = await getAccount(tenantId, String(accountId ?? ''));
+  if (!acc) return { ok: false, error: 'Esa cuenta no existe.' };
+  await updateAccount(tenantId, acc.id, { accountType });
   return { ok: true };
 }

@@ -848,6 +848,13 @@
       "when": 1800060660000,
       "tag": "0122_ads_ppc",
       "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "7",
+      "when": 1800060720000,
+      "tag": "0123_ads_account_type",
+      "breakpoints": true
     }
   ]
 }

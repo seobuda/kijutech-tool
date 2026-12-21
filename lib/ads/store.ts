@@ -176,7 +176,7 @@ export async function upsertAccount(
   return { account: row, created: true };
 }
 
-export async function updateAccount(tenantId: string, id: string, patch: Partial<Pick<AdsAccount, 'clientId' | 'linkedBy' | 'linkNote' | 'tracked' | 'autoTagging' | 'currency' | 'timeZone' | 'status' | 'name'>>): Promise<void> {
+export async function updateAccount(tenantId: string, id: string, patch: Partial<Pick<AdsAccount, 'clientId' | 'linkedBy' | 'linkNote' | 'tracked' | 'autoTagging' | 'currency' | 'timeZone' | 'status' | 'name' | 'accountType'>>): Promise<void> {
   await db.update(adsAccounts).set({ ...patch, updatedAt: new Date() }).where(and(eq(adsAccounts.tenantId, tenantId), eq(adsAccounts.id, id)));
 }
 
