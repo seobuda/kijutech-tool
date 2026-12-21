@@ -7,8 +7,13 @@
 // Parámetros: `p` = 7, 14, 30 o 90 (últimos N días cerrados, acaban ayer), `mes` (del día 1 a ayer) o `mes_pasado`
 // (el mes natural anterior entero); o `desde` y `hasta` (fechas a mano, pueden incluir hoy). `comparar=0` quita la
 // comparación con el periodo anterior, que es siempre el de la misma duración justo antes.
-import { DATOS_MONTH_KEYS, DATOS_PRESETS, isYmd, type Period, type PeriodKey } from '@/lib/ads/datos';
+//
+// R2 / D2 (fase 1, 21 dic 2026): `maturePeriod` da, además del periodo pedido, el periodo de cifras maduras (sin hoy ni
+// los 2 últimos días cerrados, que aún reciben leads). Las pantallas se migran en la fase siguiente; mientras tanto
+// `parsePeriod` y las funciones de arriba siguen igual.
+import { DATOS_MONTH_KEYS, DATOS_PRESETS, isYmd, parsePeriod, type Period, type PeriodKey } from '@/lib/ads/datos';
 import { dayRange } from '@/lib/ads/format';
+import { addDays, daysBetween } from '@/lib/ads/rules';
 
 export type PeriodQuery = { p?: string; desde?: string; hasta?: string; comparar?: string };
 /** Lo que llega de `searchParams` (un parámetro repetido llega como lista: se toma el primero). */
@@ -83,4 +88,73 @@ export function periodPhrase(period: Pick<Period, 'key' | 'from' | 'to' | 'days'
   if (period.key === 'mes_pasado') return 'el mes pasado';
   if (period.key === 'custom') return `el periodo ${dayRange(period.from, period.to)}`;
   return `los últimos ${period.days} días`;
+}
+
+// --- Cifras maduras (R2) -----------------------------------------------------------------------------------------------
+
+/** Días cerrados que aún reciben leads o ventas y no cuentan (además de hoy, que está abierto). */
+export const IMMATURE_DAYS = 2;
+
+export type MaturePeriodStatus = 'ready' | 'pending';
+
+export type MaturePeriod = {
+  /** Fecha local de la cuenta que usó el que llama (no el reloj del servidor). */
+  today: string;
+  /** El periodo tal como se pidió (cálculo de siempre, `parsePeriod`), con su aviso si se corrigió algo. */
+  requested: Period;
+  /** El periodo con cifras maduras, con su comparación de la misma duración justo antes; null si aún no hay ningún día. */
+  effective: Period | null;
+  /** Los parámetros de la URL de lo pedido (no del recorte): al día siguiente la misma URL sigue significando lo mismo. */
+  query: PeriodQuery;
+  /** Último día que cuenta: hoy − 1 − IMMATURE_DAYS. */
+  latestMatureDay: string;
+  immatureDays: number;
+  status: MaturePeriodStatus;
+  /** «Últimos N días»: mantiene los N días, desplazados hacia atrás hasta `latestMatureDay`. */
+  rolling: boolean;
+  /** Mes o fechas a mano: se conserva el inicio y el final se ha recortado a `latestMatureDay`. */
+  trimmed: boolean;
+  /** Los días pedidos que se dejan fuera por no estar maduros (incluye hoy si se pidió); null si no se deja ninguno. */
+  excluded: { from: string; to: string } | null;
+  /** Si está pendiente: el primer día (fecha local) en que el inicio pedido ya estará maduro. */
+  readyOn: string | null;
+};
+
+/** El mismo periodo con otras fechas y su anterior de la misma duración justo antes (conserva opción, comparar y aviso). */
+function withDates(base: Period, from: string, to: string): Period {
+  const days = daysBetween(from, to) + 1;
+  const prevTo = addDays(from, -1);
+  return { ...base, from, to, days, prevFrom: addDays(prevTo, -(days - 1)), prevTo };
+}
+
+/**
+ * Periodo pedido y periodo de cifras maduras. `today` es el día local de la cuenta, ya calculado por el que llama con su
+ * zona horaria; si no es una fecha válida se lanza RangeError. `defaultDays` es el periodo de partida de la pantalla
+ * (7, 14, 30 o 90; otro valor vale 30).
+ *
+ * - «Últimos N días»: los mismos N días, acabando en `latestMatureDay` (hoy 21 dic, p=30 → 19 nov a 18 dic).
+ * - Meses y fechas a mano: se conserva el inicio y el final se recorta a `latestMatureDay` si lo pasa. Unas fechas ya
+ *   maduras no se tocan. Si el inicio aún no está maduro, `effective` es null y el estado «pending» (no se inventan
+ *   fechas ni se da un cero).
+ * - La comparación es siempre la de la duración efectiva justo antes; `comparar=0` se respeta.
+ */
+export function maturePeriod(q: RawPeriodQuery | null | undefined, today: string, defaultDays: number = PERIOD_DEFAULT_DAYS): MaturePeriod {
+  if (!isYmd(today)) throw new RangeError(`maturePeriod: «today» no es una fecha AAAA-MM-DD válida (${String(today)}).`);
+  const fallback = (DATOS_PRESETS as readonly number[]).includes(defaultDays) ? defaultDays : PERIOD_DEFAULT_DAYS;
+  const requested = parsePeriod(periodQuery(q, fallback), today);
+  const query = periodParams(requested);
+  const latestMatureDay = addDays(today, -1 - IMMATURE_DAYS);
+  const excluded = requested.to > latestMatureDay ? { from: requested.from > latestMatureDay ? requested.from : addDays(latestMatureDay, 1), to: requested.to } : null;
+  const base = { today, requested, query, latestMatureDay, immatureDays: IMMATURE_DAYS, excluded };
+
+  if (requested.preset !== null) {
+    const effective = withDates(requested, addDays(latestMatureDay, -(requested.days - 1)), latestMatureDay);
+    return { ...base, effective, status: 'ready', rolling: true, trimmed: false, readyOn: null };
+  }
+  if (requested.from > latestMatureDay) {
+    return { ...base, effective: null, status: 'pending', rolling: false, trimmed: false, readyOn: addDays(requested.from, 1 + IMMATURE_DAYS) };
+  }
+  const trimmed = requested.to > latestMatureDay;
+  const effective = trimmed ? withDates(requested, requested.from, latestMatureDay) : requested;
+  return { ...base, effective, status: 'ready', rolling: false, trimmed, readyOn: null };
 }
