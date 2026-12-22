@@ -48,10 +48,12 @@ const numOrNull = (v: unknown) => (v === null || v === undefined || Number.isNaN
 
 /** Lote 5A: lo que la planificación sabe de más de cada campaña (objetivo no sabido, presupuesto y foto de cuota de 30 días). */
 type CampaignExtras5A = { targetsUnknown: boolean; budgetAmount: number | null; share30: ShareSnapshot | null };
-async function campaignExtras5A(tenantId: string, accountId: string, camps: { nativeId: string; budgetNativeId: string | null; attrs: unknown; lastSeenAt: Date | null }[]): Promise<Map<string, CampaignExtras5A>> {
+/** Extremos exactos (inclusive) de la foto de cuota. Sin rango se conserva la lectura heredada: la última foto de 30 días, sea cual sea su fecha. */
+type ShareRange = { from: string; to: string };
+async function campaignExtras5A(tenantId: string, accountId: string, camps: { nativeId: string; budgetNativeId: string | null; attrs: unknown; lastSeenAt: Date | null }[], range?: ShareRange): Promise<Map<string, CampaignExtras5A>> {
   const buds = await db.select({ nativeId: adsBudgets.nativeId, amount: adsBudgets.amount, period: adsBudgets.period }).from(adsBudgets).where(and(eq(adsBudgets.tenantId, tenantId), eq(adsBudgets.accountId, accountId)));
   const daily = new Map(buds.filter((b) => b.period !== 'CUSTOM_PERIOD').map((b) => [b.nativeId, numOrNull(b.amount)]));
-  const share = await latestShareSnapshots(tenantId, accountId, 30);
+  const share = await latestShareSnapshots(tenantId, accountId, 30, range);
   return new Map(camps.map((c) => [c.nativeId, { targetsUnknown: (c.attrs as Record<string, unknown> | null)?.targetsUnknown === true || c.lastSeenAt === null, budgetAmount: c.budgetNativeId ? (daily.get(c.budgetNativeId) ?? null) : null, share30: share.get(c.nativeId) ?? null }]));
 }
 
@@ -151,25 +153,29 @@ const extNum = (e: Record<string, unknown> | null, k: string) => {
   return typeof v === 'number' ? v : typeof v === 'string' && v !== '' && !Number.isNaN(Number(v)) ? Number(v) : null;
 };
 
-export async function loadPlanBase(tenantId: string, accountId: string, from: string, changesSince: Date): Promise<PlanBase> {
+/**
+ * `shareRange` solo acota la foto de cuota; `from` y `changesSince` siguen mandando en el histórico y en los cambios.
+ * R2/D2 pendiente: las llamadas que no pasan `shareRange` aún no están migradas a la regla de fechas maduras.
+ */
+export async function loadPlanBase(tenantId: string, accountId: string, from: string, changesSince: Date, shareRange?: ShareRange): Promise<PlanBase> {
   const camps = await db.select().from(adsCampaigns).where(and(eq(adsCampaigns.tenantId, tenantId), eq(adsCampaigns.accountId, accountId)));
   const nativeOf = new Map(camps.map((c) => [c.id, c.nativeId]));
   const daily = await db
     .select({ campaignId: adsDailyCampaign.campaignId, day: adsDailyCampaign.day, cost: adsDailyCampaign.cost, impressions: adsDailyCampaign.impressions, clicks: adsDailyCampaign.clicks, conversions: adsDailyCampaign.conversions, ext: adsDailyCampaign.ext })
     .from(adsDailyCampaign)
-    .where(and(eq(adsDailyCampaign.accountId, accountId), gte(adsDailyCampaign.day, from)));
-  const cov = await db.select({ day: adsDailyCoverage.day }).from(adsDailyCoverage).where(and(eq(adsDailyCoverage.accountId, accountId), gte(adsDailyCoverage.day, from), eq(adsDailyCoverage.complete, true)));
+    .where(and(eq(adsDailyCampaign.tenantId, tenantId), eq(adsDailyCampaign.accountId, accountId), gte(adsDailyCampaign.day, from)));
+  const cov = await db.select({ day: adsDailyCoverage.day }).from(adsDailyCoverage).where(and(eq(adsDailyCoverage.tenantId, tenantId), eq(adsDailyCoverage.accountId, accountId), gte(adsDailyCoverage.day, from), eq(adsDailyCoverage.complete, true)));
   const history = await db
     .select({ day: adsDailyCampaign.day, clicks: sql<string>`sum(${adsDailyCampaign.clicks})`, conversions: sql<string>`sum(${adsDailyCampaign.conversions})` })
     .from(adsDailyCampaign)
-    .where(eq(adsDailyCampaign.accountId, accountId))
+    .where(and(eq(adsDailyCampaign.tenantId, tenantId), eq(adsDailyCampaign.accountId, accountId)))
     .groupBy(adsDailyCampaign.day);
-  const changes = await db.select().from(adsChangeEvents).where(and(eq(adsChangeEvents.accountId, accountId), gte(adsChangeEvents.changeAt, changesSince)));
+  const changes = await db.select().from(adsChangeEvents).where(and(eq(adsChangeEvents.tenantId, tenantId), eq(adsChangeEvents.accountId, accountId), gte(adsChangeEvents.changeAt, changesSince)));
   const learning = await db
     .select({ campaignId: adsCampaignStatusDaily.campaignId, day: adsCampaignStatusDaily.day, biddingStatus: adsCampaignStatusDaily.biddingStatus })
     .from(adsCampaignStatusDaily)
-    .where(and(eq(adsCampaignStatusDaily.accountId, accountId), gte(adsCampaignStatusDaily.day, from)));
-  const extras = await campaignExtras5A(tenantId, accountId, camps);
+    .where(and(eq(adsCampaignStatusDaily.tenantId, tenantId), eq(adsCampaignStatusDaily.accountId, accountId), gte(adsCampaignStatusDaily.day, from)));
+  const extras = await campaignExtras5A(tenantId, accountId, camps, shareRange);
   return {
     campaigns: camps.map((c) => ({ nativeId: c.nativeId, name: c.name, status: c.status, channelType: c.channelType, biddingStrategyType: c.biddingStrategyType, biddingStrategyNativeId: c.biddingStrategyNativeId, targetCpa: numOrNull(c.targetCpa), ...extras.get(c.nativeId)! })),
     daily: daily.map((d) => {
@@ -183,9 +189,10 @@ export async function loadPlanBase(tenantId: string, accountId: string, from: st
   };
 }
 
-export async function campaignsOf(tenantId: string, accountId: string): Promise<PlanBase['campaigns']> {
+/** R2/D2 pendiente: las llamadas sin `shareRange` conservan la última foto disponible y aún no están migradas a fechas maduras. */
+export async function campaignsOf(tenantId: string, accountId: string, shareRange?: ShareRange): Promise<PlanBase['campaigns']> {
   const camps = await db.select().from(adsCampaigns).where(and(eq(adsCampaigns.tenantId, tenantId), eq(adsCampaigns.accountId, accountId)));
-  const extras = await campaignExtras5A(tenantId, accountId, camps);
+  const extras = await campaignExtras5A(tenantId, accountId, camps, shareRange);
   return camps.map((c) => ({ nativeId: c.nativeId, name: c.name, status: c.status, channelType: c.channelType, biddingStrategyType: c.biddingStrategyType, biddingStrategyNativeId: c.biddingStrategyNativeId, targetCpa: numOrNull(c.targetCpa), ...extras.get(c.nativeId)! }));
 }
 

@@ -300,7 +300,7 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/ads/plan-rules.ts',
     when: 'Cuando toca por el nivel del cliente o con «Hacer la revisión ahora» / «Rehacer».',
     ai: 'Ninguna: las cifras las calcula el código (6.1).',
-    code: 'Reglas puras en lib/ads/plan-rules.ts y estadística en lib/ads/plan-stats.ts (curva Conv = a·gasto^b, LMDI con ruido por factor, CUSUM, Wilson). Capacidades «de volumen» apagadas con menos de 15 leads al mes salvo que se enciendan por cuenta. Las R2/R3 llevan predicción con efecto numérico y esperan si la campaña está en «manos quietas». Umbrales «Planificación» editables en Ajustes.',
+    code: 'Reglas puras en lib/ads/plan-rules.ts y estadística en lib/ads/plan-stats.ts (curva Conv = a·gasto^b, LMDI con ruido por factor, CUSUM, Wilson). Ads v2 D2: ventanas comparables hasta el último día maduro común, conservando su duración; cuota y métricas de los mismos extremos. Evaluaciones ancladas a eventos esperan la madurez sin desplazar el evento. Carga de históricos y cobertura filtrada por tenant. Capacidades «de volumen» apagadas con menos de 15 leads al mes salvo que se enciendan por cuenta. Las R2/R3 llevan predicción con efecto numérico y esperan si la campaña está en «manos quietas». Umbrales «Planificación» editables en Ajustes.',
     tables: ['ads_plan_reviews', 'ads_plan_items', 'ads_plan_data', 'ads_campaigns', 'ads_daily_campaign', 'ads_change_events', 'ads_goals', 'ads_findings', 'ads_rule_runs', 'ads_audit_items', 'ads_term_daily']
   },
   {
@@ -515,7 +515,7 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/ads/revision-views.ts',
     when: 'Al abrir la cuenta o Cartera; el resumen semanal, con el informe semanal de Operaciones.',
     ai: 'Nada.',
-    code: 'Pendientes del cliente (7.7) en su tabla; minutos por cuenta con «Marcar revisada» o «Registrar» (horas por cuenta, AGE-01). U14: «Marcar revisada» (casilla marcada por defecto) da también por leídas la auditoría vigente y la revisión de planificación abierta si no lo estaban (markReadOnReview); las ya leídas conservan quién y cuándo. Permisos: ver con «view»; anotar, cerrar, registrar y pasar a aprobación con «edit».',
+    code: 'Ads v2 D2: guion con métricas de 7/30 días maduros y cuota del mismo intervalo; diagnóstico mensual compara dos ventanas maduras de 30 días. Mes/Informe y resumen de semana calendario siguen pendientes de migración. Pendientes del cliente (7.7) en su tabla; minutos por cuenta con «Marcar revisada» o «Registrar» (horas por cuenta, AGE-01). U14: «Marcar revisada» (casilla marcada por defecto) da también por leídas la auditoría vigente y la revisión de planificación abierta si no lo estaban (markReadOnReview); las ya leídas conservan quién y cuándo. Permisos: ver con «view»; anotar, cerrar, registrar y pasar a aprobación con «edit».',
     tables: ['ads_client_pendings', 'ads_time_log', 'ads_account_reviews', 'ads_campaign_status_daily', 'ads_change_events', 'ads_audits', 'ads_plan_reviews']
   },
   // --- Escritura acotada (paquete C, 29 nov 2026; diseño «Paso escritura») ---------------------------------------------

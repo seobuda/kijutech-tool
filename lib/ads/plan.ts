@@ -21,6 +21,7 @@ import { connectionFor } from '@/lib/ads/settings';
 import { thresholdsOf } from '@/lib/ads/findings';
 import { fichaFor } from '@/lib/ads/audit';
 import { addDays, zonedParts } from '@/lib/ads/rules';
+import { maturePeriod } from '@/lib/ads/periodo';
 import { SIM_FICHAS, simPlanContext } from '@/lib/ads/sim';
 import { SIM_PLAN_PROFILE, SIM_SECTOR_PEERS, simGa4, simGsc, simLandingText, simSpeed } from '@/lib/ads/sim-plan';
 import * as store from '@/lib/ads/store';
@@ -349,9 +350,12 @@ async function cplOf(tenantId: string, acc: AdsAccount, today: string): Promise<
 export async function buildPlanInput(tenantId: string, acc: AdsAccount, now: Date): Promise<PlanInput> {
   const tz = acc.timeZone || DEFAULT_TZ;
   const today = zonedParts(now, tz).date;
+  // R2/D2: la foto de cuota usa los 30 días maduros de la cuenta. El histórico (200 días) y los cambios (40 días) no se mueven.
+  const matureShare30 = maturePeriod({ p: '30' }, today).effective;
+  if (!matureShare30) throw new Error('buildPlanInput: no se pudo calcular el periodo maduro de 30 días');
   const settings = await store.getSettingsRow(tenantId);
   const t = thresholdsOf(settings);
-  const base = await ps.loadPlanBase(tenantId, acc.id, addDays(today, -200), new Date(now.getTime() - 40 * 86_400_000));
+  const base = await ps.loadPlanBase(tenantId, acc.id, addDays(today, -200), new Date(now.getTime() - 40 * 86_400_000), { from: matureShare30.from, to: matureShare30.to });
   // ADS-17-HORAS: la ventana horaria llega hasta 90 + 14 días atrás (desglose de hasta 14 días de antigüedad); los 40 días
   // de `changes` no la cubren. Se lee aparte (con 2 días de margen por el huso) para no alterar las demás reglas. No hay
   // registro de cobertura de la sincronización de cambios: `coveredFrom` queda null y las franjas lo dicen como límite.

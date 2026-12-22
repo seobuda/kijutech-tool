@@ -5,6 +5,7 @@
 // 2) salvo que se enciendan por cuenta. Las propuestas R2 y R3 llevan su predicción previa (APR-01) con un efecto numérico
 // esperado para poder evaluarlas después (APR-02).
 import { addDays } from '@/lib/ads/rules';
+import { maturePeriod } from '@/lib/ads/periodo';
 import { normTerm } from '@/lib/ads/term-rules';
 import type { Prediction } from '@/lib/ads/audit-rules';
 import type { Thresholds } from '@/lib/ads/thresholds';
@@ -229,21 +230,30 @@ export function totals(daily: DailyIn[], from: string, to: string, filter?: (d: 
   return t;
 }
 const yesterday = (a: PlanInput) => addDays(a.today, -1);
-/** Últimos días con conversiones ya maduras (5.4): se deja fuera la última semana… solo los 3 últimos días. */
-const matureTo = (a: PlanInput) => addDays(a.today, -4);
+/** R2: último día maduro, el mismo final que la ventana de 30 días (sin los 2 últimos días). */
+const matureTo = (a: PlanInput) => matureWindow30(a).to;
+/** R2: los 30 días maduros comunes a todas las pantallas (sin los 2 últimos días). Coste, leads y cuota usan este mismo intervalo. */
+function matureWindow30(a: Pick<PlanInput, 'today'>): { from: string; to: string } {
+  const period = maturePeriod({ p: '30' }, a.today).effective;
+  // Un periodo móvil siempre está listo; si dejara de estarlo, mejor fallar que devolver un 0 que parezca un dato.
+  if (!period) throw new Error('plan-rules: el periodo maduro de 30 días no está disponible');
+  return { from: period.from, to: period.to };
+}
 
 export function leadsMonth(a: Pick<PlanInput, 'daily' | 'today'>): number {
-  return round(totals(a.daily, addDays(a.today, -30), addDays(a.today, -1)).conversions, 1);
+  const { from, to } = matureWindow30(a);
+  return round(totals(a.daily, from, to).conversions, 1);
 }
 const campaignName = (a: PlanInput, id: string | null) => a.campaigns.find((c) => c.nativeId === id)?.name ?? `campaña ${id}`;
 const isSmart = (s: string | null) => ['MAXIMIZE_CONVERSIONS', 'TARGET_CPA', 'MAXIMIZE_CONVERSION_VALUE', 'TARGET_ROAS'].includes(s ?? '');
 const hasTarget = (c: CampaignIn) => c.targetCpa !== null || ['TARGET_CPA', 'TARGET_ROAS'].includes(c.biddingStrategyType ?? '');
 /** Lote 5A: true/false si se sabe; null si el objetivo no se pudo leer (y la estrategia no lo dice por sí misma). */
 const targetState = (c: CampaignIn): boolean | null => (hasTarget(c) ? true : c.targetsUnknown ? null : false);
-/** Lote 5A (D5): cuota de 30 días cerrados de una campaña: la foto de Google si es reciente, si no la de los días ponderada por elegibles. */
+/** Cuota de 30 días maduros: fotografía del rango exacto o agregado diario ponderado por elegibles. */
 export function campaignShare30(a: Pick<PlanInput, 'daily' | 'today'>, c: CampaignIn): ShareWindow | null {
-  const from = addDays(a.today, -30);
-  const to = addDays(a.today, -1);
+  // R2: foto de Google solo si sus extremos son exactamente los de los 30 días maduros; si no, agregado diario
+  // ponderado de esos mismos 30 días. Quien carga `share30` debe pedir la foto con ese rango.
+  const { from, to } = matureWindow30(a);
   return bestShare(c.share30 ?? null, a.daily.filter((d) => d.campaignNativeId === c.nativeId), from, to);
 }
 const live = (a: PlanInput) => a.campaigns.filter((c) => c.status === 'ENABLED');
@@ -284,7 +294,8 @@ function memoryLine(a: PlanInput, actionKey: string): string | null {
 // --- 0. Semáforo de escalado (ESC-03, NEG-02) ---------------------------------------------------------------------------
 
 export function leadsPerWeek(a: Pick<PlanInput, 'daily' | 'today'>): number {
-  return round(totals(a.daily, addDays(a.today, -28), addDays(a.today, -1)).conversions / 4, 1);
+  const { to } = matureWindow30(a);
+  return round(totals(a.daily, addDays(to, -27), to).conversions / 4, 1);
 }
 
 export function scalingLights(a: PlanInput): Lights {
@@ -336,8 +347,8 @@ export function campaignCurves(sims: SimulationRow[] | null): Map<string, Curve>
  */
 export function accountCurve(a: PlanInput): { curve: Curve | null; note: string } {
   const nb = nonBrand(a);
-  const from = addDays(a.today, -30);
-  const to = yesterday(a);
+  // R2: 30 días maduros para los pesos de los simuladores; el histórico de 26 semanas termina en ese mismo corte maduro.
+  const { from, to } = matureWindow30(a);
   const curves = campaignCurves(a.data.simulaciones?.ok ? (a.data.simulaciones.rows ?? []) : []);
   const spendBy = new Map<string, Totals>();
   for (const c of nb) spendBy.set(c, totals(a.daily, from, to, (d) => d.campaignNativeId === c));
@@ -352,7 +363,7 @@ export function accountCurve(a: PlanInput): { curve: Curve | null; note: string 
   }
   const weeks: { cost: number; conversions: number }[] = [];
   for (let w = 0; w < 26; w++) {
-    const to7 = addDays(a.today, -4 - 7 * w);
+    const to7 = addDays(matureTo(a), -7 * w);
     const t = totals(a.daily, addDays(to7, -6), to7, (d) => nb.has(d.campaignNativeId));
     if (t.cost > 0) weeks.push({ cost: t.cost, conversions: t.conversions });
   }
@@ -393,8 +404,7 @@ export type PlanSummary = {
  * caros). null si no hay cuota o no se pierde nada por presupuesto.
  */
 export function budgetBound(a: PlanInput): (BudgetHeadroom & { text: string; campaigns: number }) | null {
-  const from = addDays(a.today, -30);
-  const to = yesterday(a);
+  const { from, to } = matureWindow30(a);
   const camps = live(a).filter((c) => c.channelType === 'SEARCH' && !c.brand);
   // Coste y leads solo de las campañas que entran en la cuota combinada (con elegibles): mismo universo (revisor).
   const used = camps.map((c) => ({ c, w: campaignShare30(a, c) })).filter((x): x is { c: CampaignIn; w: ShareWindow } => x.w !== null && x.w.eligible !== null && x.w.eligible > 0 && x.w.is !== null);
@@ -417,6 +427,7 @@ export function budgetBound(a: PlanInput): (BudgetHeadroom & { text: string; cam
  */
 export function budgetChangeEvidence(a: PlanInput): string[] {
   const nb = nonBrand(a);
+  const matureEnd = matureWindow30(a).to;
   const out: string[] = [];
   const seen = new Set<string>();
   for (const c of [...a.changes].sort((x, y) => x.changeAt.getTime() - y.changeAt.getTime())) {
@@ -426,7 +437,7 @@ export function budgetChangeEvidence(a: PlanInput): string[] {
     if (before === null || after === null || before <= 0) continue;
     const ch = after / before - 1;
     if (Math.abs(ch) < 0.2 || seen.has(c.day)) continue;
-    if (addDays(c.day, 14) > yesterday(a)) continue; // aún no hay 14 días después
+    if (addDays(c.day, 14) > matureEnd) continue; // aún no hay 14 días maduros después
     seen.add(c.day);
     const pre = totals(a.daily, addDays(c.day, -14), addDays(c.day, -1), (d) => nb.has(d.campaignNativeId));
     const post = totals(a.daily, addDays(c.day, 1), addDays(c.day, 14), (d) => nb.has(d.campaignNativeId));
@@ -537,8 +548,7 @@ function capacityGate(a: PlanInput, ctx: Ctx): PlanItemDraft[] {
 
 /** CUO-02 · cuota perdida por presupuesto: redistribuir dentro del contrato o argumento para el cliente. */
 function budgetLostShare(a: PlanInput, ctx: Ctx): PlanItemDraft[] {
-  const from = addDays(a.today, -30);
-  const to = yesterday(a);
+  const { from, to } = matureWindow30(a);
   const out: PlanItemDraft[] = [];
   for (const c of live(a).filter((x) => x.channelType === 'SEARCH' && !x.brand)) {
     // Lote 5A (D5): la cifra de Google de 30 días o la de los días ponderada por las ELEGIBLES (antes, por las conseguidas,
@@ -616,8 +626,7 @@ function marginalSplit(a: PlanInput, ctx: Ctx): PlanItemDraft[] {
 
 /** PUJ-02 · estrategia coherente con el volumen (por cuenta y cartera, no por campaña). */
 function strategyVolume(a: PlanInput): PlanItemDraft[] {
-  const from = addDays(a.today, -30);
-  const to = yesterday(a);
+  const { from, to } = matureWindow30(a);
   const lm = leadsMonth(a);
   if (lm < 15) return [item('PUJ-02', 'margen', 'evidencia', 'info', `Contexto: ${lm} conversiones al mes en toda la cuenta`, { lines: ['Con menos de 15 al mes: maximizar conversiones sin objetivo o cartera común. No es una alerta, es contexto.'] })];
   const out: PlanItemDraft[] = [];
@@ -644,7 +653,8 @@ function strategyVolume(a: PlanInput): PlanItemDraft[] {
       );
     }
     for (const c of cs.filter((x) => x.biddingStrategyType === 'TARGET_SPEND' || x.biddingStrategyType === 'MAXIMIZE_CLICKS')) {
-      const t = totals(a.daily, addDays(a.today, -60), to, (d) => d.campaignNativeId === c.nativeId);
+      // R2: 60 días maduros, con el mismo final que la ventana de 30.
+      const t = totals(a.daily, addDays(to, -59), to, (d) => d.campaignNativeId === c.nativeId);
       if (c.brand || t.conversions <= 0 || a.daily.filter((d) => d.campaignNativeId === c.nativeId).length < 30) continue;
       out.push(item('PUJ-02', 'margen', 'propuesta', 'mal', `«${c.name}» puja a clics teniendo conversiones medidas`, { risk: 'R3', entityKey: c.nativeId, campaignNativeIds: [c.nativeId], lines: [`${round(t.conversions, 1)} conversiones en 60 días.`], todo: ['Pasar a maximizar conversiones (sin objetivo al principio).'], prediction: predict('Pujar a conversiones con conversiones medidas baja el coste por lead.', 'CPL', { metric: 'cpl', low: -0.2, high: 0 }, 'Si el CPL sube más de un 20 % en 28 días, volver a clics.', 28, a), actionKey: 'pasar_a_conversiones', priority: 5 }));
     }
@@ -656,6 +666,8 @@ function strategyVolume(a: PlanInput): PlanItemDraft[] {
 function unrealTarget(a: PlanInput): PlanItemDraft[] {
   const out: PlanItemDraft[] = [];
   const to = matureTo(a);
+  // R2: el resultado de un cambio solo se admite cuando su ventana posterior ya es madura; las ventanas siguen ancladas al cambio.
+  const matureEnd = matureWindow30(a).to;
   for (const c of live(a).filter((x) => x.targetCpa !== null && x.targetCpa > 0)) {
     const t = totals(a.daily, addDays(to, -89), to, (d) => d.campaignNativeId === c.nativeId);
     const cpa = t.conversions >= 5 ? t.cost / t.conversions : null;
@@ -668,7 +680,7 @@ function unrealTarget(a: PlanInput): PlanItemDraft[] {
     if (!cid) continue;
     const before = totals(a.daily, addDays(ch.day, -14), addDays(ch.day, -1), (d) => d.campaignNativeId === cid);
     const after = totals(a.daily, addDays(ch.day, 7), addDays(ch.day, 14), (d) => d.campaignNativeId === cid);
-    if (addDays(ch.day, 14) > yesterday(a) || before.clicks < 20 || after.clicks < 10) continue;
+    if (addDays(ch.day, 14) > matureEnd || before.clicks < 20 || after.clicks < 10) continue;
     const cpcUp = after.cost / after.clicks / (before.cost / before.clicks) - 1;
     const convDown = (after.conversions / 8) / Math.max(0.01, before.conversions / 14) - 1;
     if (cpcUp > 0.15 && convDown < -0.2) out.push(item('PUJ-04', 'margen', 'propuesta', 'mal', `«${campaignName(a, cid)}»: tras cambiar el objetivo el ${ch.day}, CPC ${signed(cpcUp)} y conversiones ${signed(convDown)}`, { risk: 'R3', entityKey: `${cid}:${ch.day}`, campaignNativeIds: [cid], lines: [`Cambio de ${ch.userEmail ?? 'alguien'} (${ch.actorClass}).`], todo: ['Volver al objetivo anterior o aplicar la receta de Rooijmans (objetivo que el negocio acepta, tope de CPC, pasos de 10-20 %).'], prediction: predict('Deshacer un objetivo irreal recupera conversiones.', 'Conversiones', { metric: 'conversiones', low: 0, high: 0.3 }, 'Si no se recuperan en 28 días, revisar con Enric.', 28, a), actionKey: 'objetivo_realista', priority: 6 }));
@@ -799,7 +811,7 @@ function dataExclusion(a: PlanInput): PlanItemDraft[] {
 /** PUJ-10 · CPC anómalo y topes de cartera que impiden entrar en subastas. */
 function cpcAnomaly(a: PlanInput): PlanItemDraft[] {
   const out: PlanItemDraft[] = [];
-  const to = yesterday(a);
+  const { to } = matureWindow30(a);
   for (const c of live(a)) {
     const last = totals(a.daily, addDays(to, -6), to, (d) => d.campaignNativeId === c.nativeId);
     if (last.clicks < 10 || last.cost < 7 * a.t.sueloMoneda) continue;
@@ -832,8 +844,7 @@ function brandRules(a: PlanInput): PlanItemDraft[] {
   const brandCamps = live(a).filter((c) => c.brand);
   if (!brandCamps.length) return [fine('CUO-06', 'margen', 'Sin campaña de marca', ['La marca dentro de lo genérico la mira la auditoría (paso 3).'])];
   const out: PlanItemDraft[] = [];
-  const from = addDays(a.today, -30);
-  const to = yesterday(a);
+  const { from, to } = matureWindow30(a);
   for (const c of brandCamps) {
     const t = totals(a.daily, from, to, (d) => d.campaignNativeId === c.nativeId);
     if (isSmart(c.biddingStrategyType))
@@ -1024,7 +1035,8 @@ function weakAssets(a: PlanInput, now: Date): PlanItemDraft[] {
 /** ANU-04 · CTR en caída (7 días frente a 30), excluyendo campañas que cambiaron de puja. */
 function ctrDrop(a: PlanInput): PlanItemDraft[] {
   const out: PlanItemDraft[] = [];
-  const to = yesterday(a);
+  const { to } = matureWindow30(a);
+  // Los cambios de puja son eventos operativos: se miran hasta hoy, sin el corte de madurez.
   const bidChanged = new Set(a.changes.filter((c) => c.changedFields.some((f) => /bidding|target_?cpa|target_?roas/i.test(f)) && c.day >= addDays(a.today, -30)).map((c) => c.campaignNativeId));
   for (const c of live(a)) {
     if (bidChanged.has(c.nativeId)) continue;
@@ -1210,8 +1222,7 @@ function slowDrift(a: PlanInput): PlanItemDraft[] {
 
 /** EST-03 · demasiado partida o demasiado junta (con la excepción del motivo de negocio). */
 function structure(a: PlanInput): PlanItemDraft[] {
-  const from = addDays(a.today, -30);
-  const to = yesterday(a);
+  const { from, to } = matureWindow30(a);
   const groups = new Map<string, CampaignIn[]>();
   for (const c of live(a).filter((x) => !x.brand)) {
     const k = `${c.biddingStrategyType ?? '—'}|${c.targetCpa ?? ''}`;
@@ -1363,7 +1374,9 @@ function withinDirectives(a: PlanInput): PlanItemDraft[] {
   // Sin rango en la estrategia no hay nada que comprobar (revisor): no se pinta un «bien» vacío.
   if (!d || (d.adsBudgetMin === null && d.adsBudgetMax === null)) return [];
   // El rango es del cliente: se compara con el gasto de TODAS sus cuentas si se conoce; si no, con el de esta.
-  const spend = d.clientSpend30d ?? totals(a.daily, addDays(a.today, -30), yesterday(a), () => true).cost;
+  // R2: solo el gasto de esta cuenta usa aquí los 30 días maduros; `clientSpend30d` llega calculado de fuera y no se da por maduro.
+  const range30 = matureWindow30(a);
+  const spend = d.clientSpend30d ?? totals(a.daily, range30.from, range30.to, () => true).cost;
   const lines = [`Estrategia ${d.quarter}: presupuesto de ${d.adsBudgetMin === null ? '—' : money(d.adsBudgetMin, a.currency)} a ${d.adsBudgetMax === null ? '—' : money(d.adsBudgetMax, a.currency)} al mes; ${d.clientSpend30d != null ? 'el cliente' : 'esta cuenta'} ha gastado ${money(spend, a.currency)} en 30 días.`];
   if (d.noHacer.length) lines.push(`No hacer: ${d.noHacer.slice(0, 6).join(' · ')}.`);
   const out = (d.adsBudgetMax !== null && spend > d.adsBudgetMax * 1.05) || (d.adsBudgetMin !== null && spend < d.adsBudgetMin * 0.8);
@@ -1458,9 +1471,12 @@ function benchmark(a: PlanInput, ctx: Ctx, apr05On: boolean): PlanItemDraft[] {
 // --- 3. Revisión trimestral (PLAN-05): el código calcula, el texto sale con guion fijo -------------------------------
 
 export function quarterlyText(a: PlanInput, s: Omit<PlanSummary, 'quarterly'>, items: PlanItemDraft[], outcomes: { title: string; verdict: string | null; note: string | null }[]): string {
-  const q = totals(a.daily, addDays(a.today, -90), yesterday(a), (d) => nonBrand(a).has(d.campaignNativeId));
+  // R2: 90 días maduros, los mismos en las cifras y en el rótulo; `a.today` sigue siendo la fecha real de la revisión.
+  const { to } = matureWindow30(a);
+  const from = addDays(to, -89);
+  const q = totals(a.daily, from, to, (d) => nonBrand(a).has(d.campaignNativeId));
   const lines: string[] = [];
-  lines.push(`Revisión trimestral · ${a.name} · ${a.today} (90 días cerrados: ${addDays(a.today, -90)} a ${yesterday(a)})`, '');
+  lines.push(`Revisión trimestral · ${a.name} · ${a.today} (90 días cerrados: ${from} a ${to})`, '');
   lines.push('1. Objetivo frente a resultado');
   lines.push(`   Gasto (sin marca) ${money(q.cost, a.currency)}; ${round(q.conversions, 1)} conversiones; CPL ${q.conversions ? money(q.cost / q.conversions, a.currency) : '—'} frente a ${a.cpl.value ? `${money(a.cpl.value, a.currency)} (${a.cpl.note})` : `sin CPL máximo (${a.cpl.note})`}. Marca aparte: ${money(s.brandSpend30, a.currency)} en 30 días.`);
   lines.push('2. Previsión frente a resultado');
@@ -1515,7 +1531,8 @@ type Ctx = {
 
 function buildCtx(a: PlanInput): Ctx {
   const nb = nonBrand(a);
-  const t30 = totals(a.daily, addDays(a.today, -30), yesterday(a), (d) => nb.has(d.campaignNativeId));
+  const range30 = matureWindow30(a);
+  const t30 = totals(a.daily, range30.from, range30.to, (d) => nb.has(d.campaignNativeId));
   const fitted = accountCurve(a);
   // Lote 5A (D12): la curva del histórico semanal mide la temporada, no el presupuesto (gasto y leads suben y bajan juntos con
   // la demanda, y las semanas a cero se descartan): no da escenarios con cifra de leads. Solo los simuladores de Google.
@@ -1527,7 +1544,7 @@ function buildCtx(a: PlanInput): Ctx {
   const ccurves = campaignCurves(a.data.simulaciones?.ok ? (a.data.simulaciones.rows ?? []) : []);
   const alloc = marginalAllocation(
     [...ccurves].filter(([id]) => nb.has(id)).map(([id, c]) => {
-      const t = totals(a.daily, addDays(a.today, -30), yesterday(a), (d) => d.campaignNativeId === id);
+      const t = totals(a.daily, range30.from, range30.to, (d) => d.campaignNativeId === id);
       return { id, name: campaignName(a, id), spend: t.cost, leads: t.conversions, b: c.b, leadValue: null };
     })
   );
@@ -1563,11 +1580,13 @@ function buildCtx(a: PlanInput): Ctx {
   );
   const own = a.sector.own;
   const ownBench = own && own.clicks > 0 ? { cpc: own.cost / own.clicks, ctr: own.impressions ? own.clicks / own.impressions : null, cr: own.conversions / own.clicks, cpl: own.conversions ? own.cost / own.conversions : null } : null;
-  const accT = totals(a.daily, addDays(a.today, -90), yesterday(a), (d) => nb.has(d.campaignNativeId));
+  // R2: cuenta y campañas comparan los mismos 90 días maduros.
+  const from90 = addDays(range30.to, -89);
+  const accT = totals(a.daily, from90, range30.to, (d) => nb.has(d.campaignNativeId));
   const hier = live(a)
     .filter((c) => !c.brand && c.channelType === 'SEARCH')
     .map((c) => {
-      const t = totals(a.daily, addDays(a.today, -90), yesterday(a), (d) => d.campaignNativeId === c.nativeId);
+      const t = totals(a.daily, from90, range30.to, (d) => d.campaignNativeId === c.nativeId);
       const h = hierarchicalRate({ clicks: t.clicks, conversions: t.conversions }, { clicks: accT.clicks, conversions: accT.conversions }, a.sector.cell?.prior ?? null);
       return { name: c.name ?? c.nativeId, clicks: t.clicks, conv: t.conversions, rate: h.campaign, account: h.account };
     })
@@ -1659,7 +1678,8 @@ export function runPlan(a: PlanInput, outcomes: { title: string; verdict: string
     const mem = it.prediction ? memoryLine(a, it.actionKey) : null;
     if (mem) it.lines.push(mem);
   }
-  const brandSpend30 = totals(a.daily, addDays(a.today, -30), yesterday(a), (d) => a.campaigns.find((c) => c.nativeId === d.campaignNativeId)?.brand === true).cost;
+  const brandRange30 = matureWindow30(a);
+  const brandSpend30 = totals(a.daily, brandRange30.from, brandRange30.to, (d) => a.campaigns.find((c) => c.nativeId === d.campaignNativeId)?.brand === true).cost;
   const base: Omit<PlanSummary, 'quarterly'> = {
     leadsMonth: leadsMonth(a),
     leadsWeek: leadsPerWeek(a),

@@ -11,7 +11,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { adsAccounts, adsOutcomes, adsPlanData, adsPlanItems, adsSimulationDaily, adsPlanReviews, adsSectorReference, aiJobs, tenants } from '@/lib/db/schema';
 import { betaPrior, budgetScenarios, cusumDrift, decomposeKpi, evaluateOutcome, fitPowerCurve, hierarchicalRate, learningMemory, marginalAllocation, sectorCells, seasonalIndex, splitHalves, wilson } from '@/lib/ads/plan-stats';
-import { campaignCurves, handsOff, leadsMonth, lowVolumeOff, marginTop, numericLeaf, regulatedSector, runPlan, scalingLights, textIssues, type PlanInput } from '@/lib/ads/plan-rules';
+import { budgetChangeEvidence, campaignCurves, handsOff, leadsMonth, leadsPerWeek, lowVolumeOff, marginTop, numericLeaf, regulatedSector, runPlan, scalingLights, textIssues, type PlanInput } from '@/lib/ads/plan-rules';
 import { parseAudiences, parseSimulations, pickSimulations, PQ, type SimulationRow } from '@/lib/ads/plan-queries';
 import { checkDraft, parseDraft, simDraft } from '@/lib/ads/plan-ai';
 import { drafterEvalCases, gradeDraft } from '@/lib/ads/plan-evals';
@@ -69,6 +69,92 @@ function baseInput(x: Partial<PlanInput> = {}): PlanInput {
   };
 }
 const slot = <T,>(rows: T) => ({ ok: true, error: null, syncedAt: new Date(), rows });
+
+describe('R2 · cifras maduras: 30 días sin los 2 últimos', () => {
+  const CENTINELA = 99999;
+  const hace = (dias: number) => addDays(TODAY, -dias);
+
+  /** Pone el centinela en coste y conversiones de las dos campañas esos días. */
+  const conCentinela = (daily: PlanInput['daily'], dias: string[]): PlanInput['daily'] =>
+    daily.map((d) => (dias.includes(d.day) ? { ...d, cost: CENTINELA, conversions: CENTINELA } : d));
+
+  /** Filas de hoy para las dos campañas, copiadas de las de ayer. */
+  const conHoy = (daily: PlanInput['daily']): PlanInput['daily'] => [
+    ...daily,
+    ...daily.filter((d) => d.day === hace(1)).map((d) => ({ ...d, day: TODAY }))
+  ];
+
+  const esperaCifrasEstables = (input: PlanInput) => {
+    expect(leadsMonth(input)).toBeCloseTo(45, 6);
+    expect(leadsPerWeek(input)).toBeCloseTo(10.5, 6);
+    const { summary } = runPlan(input);
+    expect(summary.spend30).toBeCloseTo(1800, 6);
+    expect(summary.cpl30).toBeCloseTo(40, 6);
+    expect(summary.leadsMonth).toBeCloseTo(45, 6);
+  };
+
+  it('con datos estables da las cifras de 30 días y la media semanal', () => {
+    esperaCifrasEstables(baseInput());
+  });
+
+  it('hoy y los 2 últimos días no mueven ninguna cifra', () => {
+    const inmaduros = [TODAY, hace(1), hace(2)];
+    const daily = conCentinela(conHoy(baseInput().daily), inmaduros);
+    // 3 días × 2 campañas: el centinela está puesto de verdad.
+    expect(daily.filter((d) => d.cost === CENTINELA && d.conversions === CENTINELA)).toHaveLength(6);
+    esperaCifrasEstables(baseInput({ daily }));
+  });
+
+  it('cuentan los dos extremos (hoy-32 y hoy-3) y nada de fuera', () => {
+    const daily = conCentinela(baseInput().daily, [hace(33), hace(2)]).map((d) => {
+      if (d.campaignNativeId !== '1') return d;
+      if (d.day === hace(32)) return { ...d, conversions: 11 }; // 1 + 10
+      if (d.day === hace(3)) return { ...d, conversions: 21 }; // 1 + 20
+      return d;
+    });
+    const input = baseInput({ daily });
+    expect(leadsMonth(input)).toBeCloseTo(75, 6);
+    expect(runPlan(input).summary.leadsMonth).toBeCloseTo(75, 6);
+    // La semana media usa 28 días (hoy-30 a hoy-3): hoy-32 queda fuera.
+    expect(leadsPerWeek(input)).toBeCloseTo((42 + 20) / 4, 6);
+  });
+
+  it('el CPA real de 90 días (PUJ-04) incluye hoy-3 y deja fuera hoy-2', () => {
+    const base = baseInput();
+    // Objetivo de 10 frente a un CPA real de 40 en la campaña 1.
+    const campaigns = base.campaigns.map((c) => (c.nativeId === '1' ? { ...c, targetCpa: 10 } : c));
+    const conPico = (dia: string) => base.daily.map((d) => (d.campaignNativeId === '1' && d.day === dia ? { ...d, conversions: 10000 } : d));
+    const alerta = (daily: PlanInput['daily']) => runPlan(baseInput({ campaigns, daily })).items.some((i) => i.capability === 'PUJ-04' && i.status === 'mal');
+
+    expect(alerta(base.daily)).toBe(true);
+    expect(alerta(conPico(hace(3)))).toBe(false); // último día maduro: cuenta y hunde el CPA real
+    expect(alerta(conPico(hace(2)))).toBe(true); // aún inmaduro: no cuenta
+  });
+
+  it('un cambio de presupuesto espera a tener 14 días maduros después', () => {
+    const dia = hace(16); // sus 14 días posteriores acaban en hoy-2, aún inmaduro
+    const changes: PlanInput['changes'] = [
+      {
+        day: dia,
+        changeAt: new Date(`${dia}T12:00:00Z`),
+        resourceType: 'CAMPAIGN_BUDGET',
+        changedFields: ['amount_micros'],
+        oldValue: { campaignBudget: { amountMicros: '40000000' } },
+        newValue: { campaignBudget: { amountMicros: '60000000' } },
+        actorClass: 'agencia',
+        campaignNativeId: null,
+        userEmail: 'g@example.test'
+      }
+    ];
+    expect(budgetChangeEvidence(baseInput({ changes }))).toEqual([]);
+
+    // Un día después, con el mismo evento y el mismo histórico, ese último día ya es maduro.
+    const manana = addDays(TODAY, 1);
+    const lineas = budgetChangeEvidence(baseInput({ changes, today: manana, now: new Date(`${manana}T10:00:00Z`) }));
+    expect(lineas).toHaveLength(1);
+    expect(lineas[0]).toContain(dia);
+  });
+});
 
 describe('Google Ads · planificación: estadística pura', () => {
   it('Wilson: 2 en 40 da 1,4 % a 16,5 % (5.3)', () => {

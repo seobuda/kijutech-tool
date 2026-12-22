@@ -91,7 +91,7 @@ describe.skipIf(process.env.ADS17_ISOLATED_DB !== '1')('ADS V2 · cuota de impre
     schema = await import('@/lib/db/schema');
     ({ perfView } = await import('@/lib/ads/perf-views'));
     ({ portfolioShares } = await import('@/lib/ads/share-views'));
-    const { tenants, adsAccounts, adsCampaigns, adsDailyCampaign, adsCampaignShare } = schema;
+    const { tenants, adsAccounts, adsCampaigns, adsDailyCampaign, adsCampaignShare, adsDailyCoverage } = schema;
 
     for (const id of [tenantA, tenantB]) {
       await db.insert(tenants).values({ id, name: `Prueba cuota ${id.slice(0, 8)}`, slug: `test-share-views-${id}` });
@@ -115,7 +115,14 @@ describe.skipIf(process.env.ADS17_ISOLATED_DB !== '1')('ADS V2 · cuota de impre
       daily(accountA, campaignA, '2026-12-20', IMMATURE),
       daily(accountLa, campaignLa, '2026-12-17', DAILY),
       // El 18 dic ya es maduro en Madrid, pero no en Los Ángeles.
-      daily(accountLa, campaignLa, '2026-12-18', IMMATURE)
+      daily(accountLa, campaignLa, '2026-12-18', IMMATURE),
+      // Fila de otro tenant sobre la misma cuenta: nunca debe leerse desde el tenant A.
+      { ...daily(accountA, campaignA, '2026-12-10', IMMATURE), tenantId: tenantB, conversions: '5000' }
+    ]);
+    await db.insert(adsDailyCoverage).values([
+      { tenantId: tenantA, accountId: accountA, day: '2026-12-18', complete: true, syncedAt: new Date() },
+      // Cobertura de otro tenant: no puede dar por cubierto el día 10 en el tenant A.
+      { tenantId: tenantB, accountId: accountA, day: '2026-12-10', complete: true, syncedAt: new Date() }
     ]);
     await db.insert(adsCampaignShare).values([
       photo(accountA, '2026-12-20', '2026-11-19', '2026-12-18', EXACT),
@@ -185,5 +192,34 @@ describe.skipIf(process.env.ADS17_ISOLATED_DB !== '1')('ADS V2 · cuota de impre
   it('otro tenant no obtiene la cuenta ni su cuota de cartera', async () => {
     expect(await perfView(tenantB, accountA, { level: 'campanas', days: 30 }, NOW)).toBeNull();
     expect(await portfolioShares(tenantB, [accountA], NOW)).toEqual({});
+  });
+
+  it('la base del plan usa la foto de la ventana pedida, no la más reciente', async () => {
+    const { loadPlanBase } = await import('@/lib/ads/plan-store');
+    const base = await loadPlanBase(tenantA, accountA, '2026-11-01', new Date('2026-11-01T00:00:00Z'), {
+      from: '2026-11-19',
+      to: '2026-12-18'
+    });
+    expect(base.campaigns).toHaveLength(1);
+    expect(base.campaigns[0].share30).toMatchObject({ is: EXACT, snapshotDay: '2026-12-20' });
+  });
+
+  it('la base del plan no mezcla días ni cobertura de otro tenant', async () => {
+    const { loadPlanBase } = await import('@/lib/ads/plan-store');
+    const base = await loadPlanBase(tenantA, accountA, '2026-11-01', new Date('2026-11-01T00:00:00Z'), {
+      from: '2026-11-19',
+      to: '2026-12-18'
+    });
+    const days = [...base.daily.map((d) => d.day), ...base.history.map((d) => d.day)];
+    const conversions = [
+      ...base.daily.map((d) => Number(d.conversions)),
+      ...base.history.map((d) => Number(d.conversions))
+    ];
+    // Los datos propios sí están: la ausencia de los ajenos no se debe a una lectura vacía.
+    expect(days).toContain('2026-12-18');
+    expect(days).not.toContain('2026-12-10');
+    expect(conversions).not.toContain(5000);
+    expect(base.covered.has('2026-12-18')).toBe(true);
+    expect(base.covered.has('2026-12-10')).toBe(false);
   });
 });

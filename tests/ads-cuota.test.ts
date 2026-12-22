@@ -90,7 +90,7 @@ describe('ads 5A · D5: la cuota se agrega por impresiones elegibles (valores a 
     expect(windowShare([A], '2026-11-05', '2026-11-06')).toBeNull();
   });
 
-  it('la foto de Google manda si es reciente; si es vieja, se agregan los días', () => {
+  it('la foto de Google manda si sus extremos son exactos; si no, se agregan los días', () => {
     const snap: ShareSnapshot = { campaignNativeId: '1', snapshotDay: TODAY, windowDays: 30, from: addDays(TODAY, -30), to: addDays(TODAY, -1), impressions: 1000, clicks: 50, is: 0.62, budgetLost: 0.25, rankLost: 0.13, top: 0.5, absTop: 0.2, exact: 0.7, clickShare: 0.55 };
     const days = [{ day: addDays(TODAY, -2), impressions: 100, is: 0.5, budgetLost: 0.1, rankLost: 0.4 }];
     expect(bestShare(snap, days, addDays(TODAY, -30), addDays(TODAY, -1))).toMatchObject({ source: 'google', is: 0.62, budgetLost: 0.25 });
@@ -291,9 +291,20 @@ describe('ads 5A · planificación con la cuota bien agregada', () => {
   });
 
   it('la foto de Google de 30 días manda sobre los días', () => {
-    const snap: ShareSnapshot = { campaignNativeId: '1', snapshotDay: TODAY, windowDays: 30, from: addDays(TODAY, -30), to: addDays(TODAY, -1), impressions: 24000, clicks: 600, is: 0.5, budgetLost: 0.34, rankLost: 0.16, top: 0.5, absTop: 0.2, exact: 0.6, clickShare: 0.45 };
+    const from = addDays(TODAY, -32);
+    const to = addDays(TODAY, -3);
+    const snap: ShareSnapshot = { campaignNativeId: '1', snapshotDay: TODAY, windowDays: 30, from, to, impressions: 24000, clicks: 600, is: 0.5, budgetLost: 0.34, rankLost: 0.16, top: 0.5, absTop: 0.2, exact: 0.6, clickShare: 0.45 };
     const a = planInput({ campaigns: [{ ...planInput().campaigns[0], share30: snap }] });
+    expect(campaignShare30(a, a.campaigns[0])).toMatchObject({ source: 'google', from, to, budgetLost: 0.34 });
     expect(runPlan(a).items.find((i) => i.capability === 'CUO-02' && i.entityKey === '1')!.title).toMatch(/1 de cada 3 búsquedas/);
+
+    // La misma foto con los extremos antiguos no vale: mandan los días, que solo pierden 0,02 por presupuesto.
+    const old: ShareSnapshot = { ...snap, from: addDays(TODAY, -30), to: addDays(TODAY, -1) };
+    const b = planInput({ campaigns: [{ ...planInput().campaigns[0], share30: old }] });
+    const byDays = campaignShare30(b, b.campaigns[0]);
+    expect(byDays).toMatchObject({ source: 'dias' });
+    expect(byDays!.budgetLost).toBeCloseTo(0.02, 5);
+    expect(runPlan(b).items.find((i) => i.capability === 'CUO-02' && i.entityKey === '1')).toBeUndefined();
   });
 
   it('D12: con solo el histórico semanal, ni escenarios con cifra ni coste del lead de más; sí la cota y los cambios reales', () => {

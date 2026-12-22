@@ -5,6 +5,7 @@ import 'server-only';
 // navegador si quien mira es administrador (2.2: el gestor ve la banda de presupuesto, no la cuota).
 import * as fs from '@/lib/ads/findings-store';
 import * as rs from '@/lib/ads/revision-store';
+import { maturePeriod } from '@/lib/ads/periodo';
 import { addDays } from '@/lib/ads/rules';
 import { changeRowText } from '@/lib/ads/glossary';
 import { clientNames, getAccount, latestShareSnapshots, shareDays } from '@/lib/ads/store';
@@ -35,6 +36,14 @@ import { asksFor, churnFor, computeMonth, loadAccountData, parseAgreementForm, s
 
 const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number.isFinite(Number(v)) ? Number(v) : null);
 const n1 = (v: number) => (Math.round(v * 10) / 10).toLocaleString('es-ES', { maximumFractionDigits: 1 });
+
+// R2 (D2): ventana madura única, sin los días que aún reciben contactos. Una ventana móvil siempre tiene fechas; si
+// faltan, se avisa con un error en vez de enseñar un cero falso.
+function matureRange(key: '30' | '7', today: string): NonNullable<ReturnType<typeof maturePeriod>['effective']> {
+  const { effective } = maturePeriod({ p: key }, today);
+  if (!effective) throw new Error(`Periodo maduro sin fechas: ${key} (${today})`);
+  return effective;
+}
 
 // --- Guion de revisión (pantalla Cuenta) ------------------------------------------------------------------------------
 
@@ -67,7 +76,9 @@ export async function scriptView(tenantId: string, accountId: string, detail: Ac
   for (const c of changes) byActor[c.actorClass] = (byActor[c.actorClass] ?? 0) + 1;
   // Margen (punto 5): campañas limitadas por presupuesto con CPL dentro del objetivo; puerta de medición y capacidad.
   const status = await rs.latestStatus(tenantId, acc.id);
-  const days30 = await rs.campaignDays(tenantId, acc.id, addDays(d.today, -30), addDays(d.today, -1));
+  const mature30 = matureRange('30', d.today);
+  const mature7 = matureRange('7', d.today);
+  const days30 = await rs.campaignDays(tenantId, acc.id, mature30.from, mature30.to);
   const byCamp = new Map<string, { name: string | null; cost: number; conv: number }>();
   for (const r of days30) {
     const c = byCamp.get(r.campaignNativeId) ?? byCamp.set(r.campaignNativeId, { name: r.name, cost: 0, conv: 0 }).get(r.campaignNativeId)!;
@@ -76,9 +87,12 @@ export async function scriptView(tenantId: string, accountId: string, detail: Ac
   }
   // Lote 5A (D5): la pérdida por presupuesto ya no es la media simple de los días: la cifra de Google de 30 días o la de los
   // días ponderada por las impresiones elegibles (la misma que la planificación).
-  const [snap30, shareRows] = await Promise.all([latestShareSnapshots(tenantId, acc.id, 30), shareDays(tenantId, acc.id, addDays(d.today, -30), addDays(d.today, -1))]);
-  const lostOf = (id: string) => bestShare(snap30.get(id) ?? null, shareRows.filter((r) => r.campaignNativeId === id), addDays(d.today, -30), addDays(d.today, -1))?.budgetLost ?? null;
-  const conv7 = d.daily.filter((x) => x.day >= addDays(d.today, -7) && x.day < d.today).reduce((s, x) => s + x.conversions, 0);
+  const [snap30, shareRows] = await Promise.all([
+    latestShareSnapshots(tenantId, acc.id, 30, { from: mature30.from, to: mature30.to }),
+    shareDays(tenantId, acc.id, mature30.from, mature30.to)
+  ]);
+  const lostOf = (id: string) => bestShare(snap30.get(id) ?? null, shareRows.filter((r) => r.campaignNativeId === id), mature30.from, mature30.to)?.budgetLost ?? null;
+  const conv7 = d.daily.filter((x) => x.day >= mature7.from && x.day <= mature7.to).reduce((s, x) => s + x.conversions, 0);
   const margin = marginItems({
     campaigns: [...byCamp].map(([id, c]) => ({ nativeId: id, name: c.name, limitedByBudget: (status.get(id)?.reasons ?? []).some((r) => r.includes('BUDGET')), budgetLostShare: lostOf(id), cost30: c.cost, conv30: c.conv })),
     targetCpl: detail.row?.target?.value ?? null,
@@ -228,17 +242,17 @@ export async function monthView(tenantId: string, accountId: string, monthParam:
   const items = audit ? await listItems(tenantId, audit.id) : [];
   const mal = items.filter((i) => i.status === 'mal' && !i.response).sort((a, b) => num(b.exposure)! - num(a.exposure)!).slice(0, 3);
   const live = await fs.listFindings(tenantId, { accountId: acc.id });
-  const yesterday = addDays(d.today, -1);
-  const s30 = d.daily.filter((x) => x.day >= addDays(d.today, -30) && x.day <= yesterday).reduce((s, x) => s + x.conversions, 0);
-  const p30 = d.daily.filter((x) => x.day >= addDays(d.today, -60) && x.day <= addDays(d.today, -31)).reduce((s, x) => s + x.conversions, 0);
+  const mature30 = matureRange('30', d.today);
+  const s30 = d.daily.filter((x) => x.day >= mature30.from && x.day <= mature30.to).reduce((s, x) => s + x.conversions, 0);
+  const p30 = d.daily.filter((x) => x.day >= mature30.prevFrom && x.day <= mature30.prevTo).reduce((s, x) => s + x.conversions, 0);
   const diag: string[] = [];
   if (p30 >= 5 && s30 < p30 * 0.8) {
     if (live.some((f) => f.kind === 'landing_caida')) diag.push('Una página de la web a la que llevan los anuncios ha fallado: los clics llegaban y no podían contactar.');
     // Mejora D9: solo la rama de cero explica una caída; la inflada es lo contrario (contactos contados de más).
     if (live.some((f) => f.kind === 'medicion_rota' && !isInflatedMeasurement(f))) diag.push('Los contactos de la web han dejado de registrarse bien: puede que haya más contactos de los que vemos.');
-    const sp30 = d.daily.filter((x) => x.day >= addDays(d.today, -30) && x.day <= yesterday).reduce((s, x) => s + x.cost, 0);
-    const spP = d.daily.filter((x) => x.day >= addDays(d.today, -60) && x.day <= addDays(d.today, -31)).reduce((s, x) => s + x.cost, 0);
-    if (spP > 0 && sp30 < spP * 0.85) diag.push(`Se ha invertido menos que el mes anterior (${money(sp30, acc.currency)} frente a ${money(spP, acc.currency)}).`);
+    const sp30 = d.daily.filter((x) => x.day >= mature30.from && x.day <= mature30.to).reduce((s, x) => s + x.cost, 0);
+    const spP = d.daily.filter((x) => x.day >= mature30.prevFrom && x.day <= mature30.prevTo).reduce((s, x) => s + x.cost, 0);
+    if (spP > 0 && sp30 < spP * 0.85) diag.push(`Se ha invertido menos que en los 30 días anteriores (${money(sp30, acc.currency)} frente a ${money(spP, acc.currency)}).`);
     if (computed.next.ok && Number((computed.next.inputs as Record<string, unknown>).season ?? 1) < 0.9) diag.push('Por las fechas, suele ser una época de menos demanda en este negocio.');
     if (!diag.length) diag.push(`Han bajado de ${n1(p30)} a ${n1(s30)} en 30 días sin una causa clara en la cuenta: lo estamos analizando (el diagnóstico con el porqué llega en el paso 6).`);
   }
