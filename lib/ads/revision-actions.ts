@@ -1,8 +1,8 @@
 'use server';
 
 // Google Ads · paso 7: acciones de la revisión (guion, acuerdo de objetivos, cierre de mes, informe al cliente, avisos,
-// pendientes del cliente y minutos por cuenta). Todas comprueban el permiso de edición en el servidor; la cuota de agencia
-// del acuerdo solo la cambia un administrador. Nada escribe en Google Ads y nada sale hacia un cliente: el informe y los
+// pendientes del cliente y minutos por cuenta). Todas comprueban el permiso en el servidor: edición, salvo pactar el acuerdo y
+// cerrar el mes, que son del responsable. Nada escribe en Google Ads y nada sale hacia un cliente: el informe y los
 // avisos quedan pendientes de aprobación en las comunicaciones del núcleo.
 import { revalidatePath } from 'next/cache';
 import { checkPermission, requirePermission } from '@/lib/auth/permissions';
@@ -22,14 +22,21 @@ const refresh = (accountId?: string) => {
     revalidatePath(`/dashboard/ads/cuentas/${accountId}`);
     revalidatePath(`/dashboard/ads/cuentas/${accountId}/acuerdo`);
     revalidatePath(`/dashboard/ads/cuentas/${accountId}/mes`);
+    revalidatePath(`/dashboard/ads/cuentas/${accountId}/informe`);
+    revalidatePath(`/dashboard/ads/cuentas/${accountId}/objetivo`);
   }
 };
+/**
+ * Ads v2: pactar el objetivo y cerrar el mes no se deshacen y son del responsable. El reparto es PROVISIONAL (§11.4): si
+ * Enric lo cambia, se cambia aquí y en los botones de Mes y Objetivo.
+ */
+const PACTAR_Y_CERRAR = 'admin' as const;
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
 
 /** Guardar una versión nueva del acuerdo de objetivos (NEG-01). La cuota de agencia solo la cambia un administrador. */
 export async function saveAdsAgreementAction(accountId: string, form: unknown, reason: string | null): Promise<Ok<{ version: number; cplMax: number }>> {
   try {
-    const user = await requirePermission('edit');
+    const user = await requirePermission(PACTAR_Y_CERRAR);
     const isAdmin = (await checkPermission('admin')).ok;
     if (JSON.stringify(form ?? null).length > 40_000) return { ok: false, error: 'El formulario es demasiado grande.' };
     const r = await saveAgreement(user.tenantId, user, str(accountId, 40), form, { isAdmin, reason: reason === null ? null : str(reason, 300) });
@@ -43,7 +50,7 @@ export async function saveAdsAgreementAction(accountId: string, form: unknown, r
 /** «Cerrar el mes» (INF-07): congela el cierre con la factura opcional y una nota. */
 export async function closeAdsMonthAction(accountId: string, month: string, invoice: number | null, notes: string | null): Promise<Ok<{ message: string }>> {
   try {
-    const user = await requirePermission('edit');
+    const user = await requirePermission(PACTAR_Y_CERRAR);
     const r = await closeMonthFinal(user.tenantId, user, str(accountId, 40), str(month, 10), { invoice: invoice === null || invoice === undefined ? null : Number(invoice), notes: notes === null ? null : str(notes, 500) });
     refresh(String(accountId));
     return { ok: true, ...r };

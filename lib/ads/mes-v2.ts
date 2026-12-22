@@ -1,0 +1,54 @@
+// Google Ads v2 · Mes y presupuesto: reglas de lectura. Puro. Las cifras llegan ya maduras (R2) de `closeMonth`.
+import { daysInMonth } from '@/lib/ads/finding-rules';
+import type { CloseCalc } from '@/lib/ads/revision-rules';
+
+export type Prevision = { mes: string; ok: boolean; bajo: number | null; probable: number | null; alto: number | null; gasto: number | null; motivo: string | null; temporada: number };
+
+/** Con menos de una semana madura o días sin descargar no se proyecta: engañaría más que ayudar. */
+export const DIAS_MINIMOS_RITMO = 7;
+export function ritmoDelMes(c: CloseCalc): number | null {
+  if (c.status !== 'ready' || !c.complete) return null;
+  if (c.monthMature) return c.conversions;
+  return c.elapsed >= DIAS_MINIMOS_RITMO ? (c.conversions / c.elapsed) * daysInMonth(c.month) : null;
+}
+
+export type Lectura = { texto: string; tono: 'bien' | 'ojo' | 'neutro' };
+export function lecturaGasto(c: CloseCalc): Lectura {
+  if (c.status !== 'ready' || !c.reference) return { texto: 'Sin presupuesto de referencia: no se puede comparar.', tono: 'neutro' };
+  if (!c.complete) return { texto: 'Faltan días por descargar: la cifra puede cambiar.', tono: 'neutro' };
+  if (c.verdict === 'en_banda') return { texto: 'Normal: no hay que tocar presupuestos.', tono: 'bien' };
+  return { texto: c.verdict === 'por_encima' ? 'Por encima de lo previsto: díselo a tu responsable.' : 'Por debajo de lo previsto: mira si alguna campaña se ha parado.', tono: 'ojo' };
+}
+export function lecturaResultado(ritmo: number | null, p: Prevision, acabado = false): Lectura | null {
+  if (ritmo === null || !p.ok || p.bajo === null || p.alto === null || p.probable === null) return null;
+  if (ritmo < p.bajo) return { texto: acabado ? 'Quedó por debajo del rango.' : 'Vas por debajo del rango: mira «Por qué».', tono: 'ojo' };
+  if (ritmo > p.alto) return { texto: acabado ? 'Quedó por encima del rango.' : 'Vas por encima del rango.', tono: 'bien' };
+  if (acabado) return { texto: 'Dentro de lo esperado.', tono: 'bien' };
+  return ritmo >= p.probable ? { texto: 'Vas por encima.', tono: 'bien' } : { texto: 'Algo por debajo, pero dentro de lo normal.', tono: 'neutro' };
+}
+
+/** Posiciones (0-100) de la barra de rango. */
+export function barraRango(p: Prevision, ritmo: number | null): { desde: number; hasta: number; probable: number; ritmo: number | null } | null {
+  if (!p.ok || p.bajo === null || p.alto === null || p.probable === null) return null;
+  const tope = Math.max(p.alto, ritmo ?? 0, 1) * 1.1;
+  const pos = (n: number) => Math.round((Math.min(n, tope) / tope) * 1000) / 10;
+  return { desde: pos(p.bajo), hasta: pos(p.alto), probable: pos(p.probable), ritmo: ritmo === null ? null : pos(ritmo) };
+}
+
+/** La época del año solo se nombra si se nota (un 10 % o más) y sale del historial de la propia cuenta. */
+export function epoca(p: Prevision): { flojo: boolean; porcentaje: number } | null {
+  const dif = Math.round((p.temporada - 1) * 100);
+  return !p.ok || Math.abs(dif) < 10 ? null : { flojo: dif < 0, porcentaje: Math.abs(dif) };
+}
+
+export type FacturaLeida = { estado: 'vacia' | 'ilegible' | 'coincide' | 'difiere'; diferencia: number };
+/** La factura cuadra si se aparta menos de un 1 % (redondeos y ajustes de Google). */
+export function leeFactura(texto: string, importe: number | null, gasto: number | null): FacturaLeida {
+  if (!texto.trim()) return { estado: 'vacia', diferencia: 0 };
+  if (importe === null || gasto === null) return { estado: 'ilegible', diferencia: 0 };
+  const diferencia = Math.round((importe - gasto) * 100) / 100;
+  return { estado: Math.abs(diferencia) <= Math.max(1, gasto * 0.01) ? 'coincide' : 'difiere', diferencia };
+}
+
+export type Margen = { medicion: boolean | null; coste: boolean; capacidad: boolean };
+export const faltanParaInvertir = (m: Margen): number => [m.coste, m.capacidad].filter((x) => !x).length;
