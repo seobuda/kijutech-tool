@@ -11,7 +11,7 @@ Estás tocando interfaz. Vale para todas las áreas; en Google Ads manda además
 
 1. **Texto visible**: skill `contenido-interfaz`. **Aspecto**: skill `diseno-visual`.
 2. **Flujos**: «Regla de UX mínima» de `CLAUDE.md` (crear, editar, eliminar, vacío, volver, guardar).
-3. **Antes de fusionar, siempre**: skill `auditoria-ux` (agente `auditor-ux`) con el rango exacto, la lista de archivos y los
-   criterios, sin el razonamiento del diseño. Sin su visto bueno registrado (`auditado-ux`), `deploy.sh` no despliega.
+3. **Antes de fusionar, siempre, también en cambios menores**: skill `auditoria-ux` (agente `auditor-ux`) con el diff del rango
+   exacto guardado en un archivo temporal (el auditor no ejecuta comandos), la lista de archivos y los criterios, sin el razonamiento del diseño. Sin su visto bueno registrado (`auditado-ux`), `deploy.sh` no despliega.
 4. Si el auditor propone una línea `/design …`, enséñasela a Enric: solo una persona puede activar esa skill.
 5. Cambio medio o mayor: además, `revision-visual` en el navegador, o decir qué no se pudo ver.

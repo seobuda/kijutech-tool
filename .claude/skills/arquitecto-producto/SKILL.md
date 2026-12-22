@@ -77,7 +77,7 @@ de hallazgo y la sección «Después del clic» de la ficha. Sin inventario se p
 
 | Tamaño | Ejemplos | Qué se hace |
 |---|---|---|
-| **Menor** | Un texto, el orden de una lista, una columna | Lista de salida: Regla de UX mínima + lista de control de `PATRONES-UI-ADS.md`. Sin agentes ni paso 0 completo |
+| **Menor** | Un texto, el orden de una lista, una columna | Lista de salida: Regla de UX mínima + lista de control de `PATRONES-UI-ADS.md`. Sin paso 0 completo ni arquitecto. Antes de fusionar, `auditor-ux`, como en todo cambio de diseño (vale una auditoría por tanda) |
 | **Medio** | Una sección nueva en una pantalla existente, un filtro, un estado nuevo | Paso 0 + ubicación (alternativas) + criterios. Al terminar, `auditor-ux` |
 | **Mayor** | Pantalla o pestaña nueva, cambio de navegación, reorganizar varias pantallas, sistema de avisos | Todo: paso 0, tres alternativas de ubicación, flujo, boceto, criterios, revisión del agente `arquitecto-producto` (Fable) **antes** de construir, `auditor-ux` después y supervisión final de Fable |
 

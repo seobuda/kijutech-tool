@@ -21,7 +21,7 @@ VERDICTS = ("aprobar", "aprobar-con-cambios", "bloquear")
 # Los mensajes de Telegram y los correos quedan fuera: no son pantallas.
 UI = re.compile(r"(app/(?!api/).+|components/.+|public/.+|components\.json|modules/.+/manifest\.json|.+\.(css|tsx)"
                 r"|(postcss|tailwind)\.config\..+"
-                r"|lib/(.+/)?[^/]*(view|label|glossary|format|text|guide|nav|metric-rules)[^/]*\.ts)")
+                r"|lib/(.+/)?([^/]+-)?(views?|labels?|glossary|format|text|guide|guidance|nav|metric-rules)(-[^/]+)?\.ts)")
 # Papeles de cierre que se commitean después de revisar y no cambian el producto.
 CLOSING = re.compile(r"docs/sessions/.+\.md|docs/ESTADO\.md")
 GOVERNANCE = {"AGENTS.md", "CLAUDE.md", "docs/DIRECCION.md", "docs/DESPLIEGUE.md",
@@ -113,8 +113,39 @@ def accepted(rows, kind):
     return False
 
 
-def touches_ui(files):
-    return any(UI.fullmatch(f) for f in files)
+def screen_modules(ref):
+    """Archivos de lib/ que alguna pantalla importa (pestañas, títulos, catálogos…), también a través de un índice que los
+    reexporta. Los `import type` de una línea no pintan."""
+    def uses(pattern, spec):
+        p = sp.run(["git", "--no-optional-locks", "-C", str(ROOT), "grep", "-zE", pattern, ref, "--", spec],
+                   capture_output=True, encoding="utf-8", errors="replace")
+        if p.returncode > 1:
+            raise ValueError(p.stderr.strip() or "Consulta Git fallida")
+        for row in p.stdout.splitlines():
+            name, line = row.split("\0", 1)
+            if not re.match(r"\s*(import|export) type ", line):
+                for mod in re.findall(r"['\"]@/(lib/[^'\"]+)['\"]", line):
+                    yield name.split(":", 1)[1], {mod, mod + ".ts", mod + "/index.ts"}
+
+    found = set()
+    for _, mods in uses("['\"]@/lib/[^'\"]+['\"]", "*.tsx"):
+        found |= mods
+    exports = list(uses("^export .* from ['\"]@/lib/", "lib/*.ts"))
+    size = -1
+    while size != len(found):
+        size = len(found)
+        for name, mods in exports:
+            if name in found:
+                found |= mods
+    return found
+
+
+def touches_ui(files, *refs):
+    """Se miran la base y el objetivo: quitar una pantalla también es cambiar el diseño."""
+    if any(UI.fullmatch(f) for f in files):
+        return True
+    lib = {f for f in files if f.startswith("lib/") and not f.startswith("lib/db/")}
+    return bool(lib) and any(lib & screen_modules(ref) for ref in refs)
 
 
 def reviewer_model(kind, target):
@@ -137,7 +168,9 @@ def assess(a, b, declared, migrate, data):
     if not ancestor(a, b):
         raise ValueError("Base ajena o historial divergente. Reconciliar antes de validar")
     # La autorización de Enric es siempre para el SHA exacto: nunca se hereda.
-    rows = [r for r in data if (r["base"], r["migracion"]) == (a, migrate)
+    # Una devolución vale para los dos modos, con o sin migración: el defecto es del producto.
+    rows = [r for r in data if r["base"] == a
+            and (r["migracion"] == migrate or r["evento"] in ("corregir", "revisado"))
             and (r["objetivo"] == b or (r["evento"] != "autorizado" and same_product(r["objetivo"], b)))]
     delta = paths(a, b)
     level = max([risk(delta, declared, migrate)] + [r["riesgo"] for r in rows], key=LEVELS.index)
@@ -149,7 +182,7 @@ def assess(a, b, declared, migrate, data):
     pending = any(r["evento"] in ("corregir", "revisado") for r in rows)
     if not validation and (level != "bajo" or pending):
         missing.append("revisión de código (agente revisor-codigo → validado)")
-    if touches_ui(delta) and not accepted(rows, "auditado-ux"):
+    if touches_ui(delta, a, b) and not accepted(rows, "auditado-ux"):
         missing.append("auditoría de diseño (agente auditor-ux → auditado-ux)")
     reviewed = not missing
     if level == "alto" and not accepted(rows, "autorizado"):
@@ -282,6 +315,7 @@ def control(opt):
         print("PENDIENTE:",", ".join(res["falta"]))
         if not res["revisado"]:
             print("Alcance exacto para los agentes: git diff",a,b)
+            print("auditor-ux no ejecuta comandos: guarda ese diff en un archivo temporal y pásale la ruta.")
         return 2
     print("Control de revisión conforme. Siguen vigentes las pruebas y restricciones del proyecto.")
     return 0

@@ -22,9 +22,9 @@ Estás tocando una pantalla del módulo Google Ads. Esto orienta; no sustituye a
    tabla en el mismo cambio: `tests/ads-ux-navegacion.test.ts` lo comprueba.
 6. **Cómo se construye**: `docs/ads/PATRONES-UI-ADS.md`. Piezas de `components/ui/` y de esta carpeta antes que copias;
    formato de `lib/ads/format.ts`; palabras de `lib/ads/glossary.ts`; solo tokens de color.
-7. **Antes de fusionar un cambio medio o mayor**: skill `revision-visual` (capturas y medición en navegador, o declarar qué
-   no se pudo ver) y skill `auditoria-ux` (subagente aislado, con la lista de archivos, los criterios y las mediciones,
-   sin el razonamiento del diseño), además de `revisor-codigo`.
+7. **Antes de fusionar cualquier cambio, también menor**: skill `auditoria-ux` (subagente aislado, con el diff en un archivo,
+   la lista de archivos, los criterios y las mediciones, sin el razonamiento del diseño), además de `revisor-codigo`. Si es
+   medio o mayor, antes la skill `revision-visual` (capturas y medición en navegador, o declarar qué no se pudo ver).
 8. **No toques** sin aprobación de Enric: `components/` compartidos, `app/globals.css`, `components/app-shell/nav.ts`,
    otros módulos, dependencias ni Docker.
 

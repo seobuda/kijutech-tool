@@ -146,7 +146,7 @@ documento o memoria dice otra cosa, manda esta. El modelo efectivo de cada agent
 - El documento de sesión anota qué modelo construyó, cuál revisó, sobre qué commit y el veredicto.
 - **Lo que lo hace cumplir**: `deploy.sh` llama a `scripts/brain.py control`, que no deja publicar sin `validado`
   (`revisor-codigo`) ni, si cambia interfaz de cualquier área, sin `auditado-ux` (`auditor-ux`). Los dos agentes reciben el
-  rango exacto que imprime ese control. Pasos en [Despliegue](docs/DESPLIEGUE.md). `tests/protocolo-revision.test.ts` falla si
+  rango exacto que imprime ese control; a `auditor-ux`, que no ejecuta comandos, se le pasa el diff guardado en un archivo temporal. Pasos en [Despliegue](docs/DESPLIEGUE.md). `tests/protocolo-revision.test.ts` falla si
   esta tabla y los archivos de los agentes no coinciden.
 - `/design` (maquetas) solo la puede activar Enric. Si `auditor-ux` propone una línea `/design …`, enséñasela tal cual.
 

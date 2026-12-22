@@ -116,8 +116,37 @@ class Fixture(unittest.TestCase):
                   "components/ui/card.tsx","lib/ads/glossary.ts","lib/seo/format.ts","lib/ads/hoy-views.ts",
                   "modules/seo/manifest.json","app/share/[token]/page.tsx"]:
             self.assertTrue(brain.touches_ui([f]),f)
-        for f in ["app/api/x/route.ts","lib/db/schema.ts","lib/ads/sync.ts","docs/ESTADO.md","scripts/deploy.sh"]:
+        for f in ["app/api/x/route.ts","lib/db/schema.ts","lib/ads/sync.ts","lib/agentes/context.ts","lib/ads/review.ts","docs/ESTADO.md","scripts/deploy.sh"]:
             self.assertFalse(brain.touches_ui([f]),f)
+
+    def test_lib_used_by_a_screen_counts_as_design(self):
+        page = self.root/"app"/"panel.tsx"
+        page.parent.mkdir()
+        page.write_text("import {\n  TABS\n} from '@/lib/ads/vistas';\nimport type { X } from '@/lib/ads/tipos';\n",encoding="utf-8")
+        self.git("add",".")
+        self.git("commit","-qm","Pantalla")
+        base = self.git("rev-parse","HEAD")
+        quiet = self.commit("lib/ads/tipos.ts")
+        self.check("validado",a=base,b=quiet)
+        self.assertEqual(self.check(a=base,b=quiet,level="medio"),2)  # lib/ads es alto: falta Enric
+        self.assertFalse(brain.touches_ui(["lib/ads/tipos.ts"],base,quiet))
+        tabs = self.commit("lib/ads/vistas.ts")
+        self.assertTrue(brain.touches_ui(["lib/ads/vistas.ts"],base,tabs))
+        # A través de un índice que lo reexporta.
+        (self.root/"lib"/"ads"/"vistas.ts").write_text("export { A } from '@/lib/ads/catalogo';\n",encoding="utf-8")
+        self.git("commit","-qam","Índice")
+        self.assertTrue(brain.touches_ui(["lib/ads/catalogo.ts"],self.git("rev-parse","HEAD")))
+        # Si el mismo rango deja de usarlo, cuenta igual por la base.
+        page.write_text("export {};\n",encoding="utf-8")
+        self.git("commit","-qam","Quitar pestañas")
+        self.assertTrue(brain.touches_ui(["lib/ads/vistas.ts"],tabs,self.git("rev-parse","HEAD")))
+
+    def test_rejection_applies_with_and_without_migration(self):
+        self.check("validado",migrate=True)
+        self.check("autorizado",migrate=True,confirm=self.target)
+        self.assertEqual(self.check(migrate=True),0)
+        self.check("corregir")
+        self.assertEqual(self.check(migrate=True),2)
 
     def test_review_records_model_and_rejects_block_or_builder(self):
         for verdict in ("bloquear",None):
