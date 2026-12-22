@@ -12,7 +12,7 @@ import { adsDailyKeyword, adsDailySegment, adsDetailEntity } from '@/lib/db/sche
 import { whyMovers, type WhyCampaign, type WhyMetric, type WhyMover, type WhyTotals } from '@/lib/ads/why-rules';
 
 /** Sin datos de los dos periodos: desde cuándo cubre la descarga y hacia qué día se podrá comparar con este periodo. */
-export type WhyDim = { available: true; helped: WhyMover[]; hurt: WhyMover[] } | { available: false; since: string | null; readyOn: string | null };
+export type WhyDim = { available: true; helped: WhyMover[]; hurt: WhyMover[]; /** Todos, con sus cifras de los dos periodos (v2: barras de antes y ahora). */ items: WhyCampaign[] } | { available: false; since: string | null; readyOn: string | null };
 type Range = { from: string; to: string };
 
 export const DEVICE_LABEL: Record<string, string> = { MOBILE: 'Móvil', DESKTOP: 'Ordenador', TABLET: 'Tableta', CONNECTED_TV: 'Televisión', OTHER: 'Otros' };
@@ -71,7 +71,7 @@ export async function whyDimensions(tenantId: string, accountId: string, metric:
       const [device, network] = k.split('|');
       return { id: k, name: segmentLabel(device, network), before: before.has(k) ? totals(before.get(k)!) : null, after: after.has(k) ? totals(after.get(k)!) : null };
     });
-    segment = { available: true, ...whyMovers(metric, items, { cplBefore: cplOf(b), currency }) };
+    segment = { available: true, items, ...whyMovers(metric, items, { cplBefore: cplOf(b), currency }) };
   }
 
   let keyword: WhyDim = { available: false, since: kwSt.since, readyOn: kwSt.readyOn };
@@ -82,7 +82,7 @@ export async function whyDimensions(tenantId: string, accountId: string, metric:
     const after = new Map(a.map((r) => [key(r), r]));
     const before = new Map(b.map((r) => [key(r), r]));
     const items: WhyCampaign[] = [...new Set([...after.keys(), ...before.keys()])].map((k) => ({ id: k, name: names.get(k) ?? `Palabra ${k.split('|')[1]}`, before: before.has(k) ? totals(before.get(k)!) : null, after: after.has(k) ? totals(after.get(k)!) : null }));
-    keyword = { available: true, ...whyMovers(metric, items, { cplBefore: cplOf(b), currency }) };
+    keyword = { available: true, items, ...whyMovers(metric, items, { cplBefore: cplOf(b), currency }) };
   }
   return { segment, keyword };
 }
