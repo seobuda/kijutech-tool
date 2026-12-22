@@ -484,7 +484,7 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     lane: 'Vigilar',
     name: 'Cierre de mes, previsión y registro de valor (INF-07, PLAN-01, ESC-05, AGE-04)',
     description:
-      'Una vez al día (tarea del planificador «google ads», desde las 07:00 de Madrid): desde el día −5, cierre previo del mes en curso con la proyección y la previsión del mes siguiente; desde el día 1, cierre final del mes pasado (cuadre frente a lo pactado y su banda, CPL, días sin confirmar) con la propuesta de presupuestos diarios del mes siguiente (R2, a mano), el registro de valor y el borrador del informe; el error de cada previsión pasada se publica. Las previsiones que faltan de los 6 meses anteriores se reconstruyen con los datos de antes de cada mes y su gasto real, marcadas «reconstruida». Riesgo de baja (AGE-02) con señales sencillas.',
+      'Una vez al día (tarea del planificador «google ads», desde las 07:00 de Madrid): cifras del mes natural hasta el último día maduro de la cuenta. Sin días maduros, cifras pendientes; mes terminado y mes maduro no son lo mismo. Cierre definitivo, borrador automático del informe y puntuación de previsión esperan madurez y cobertura descargada completas. Conserva proyección, propuesta de presupuestos diarios, registro de valor y previsiones reconstruidas de los seis meses anteriores marcadas como tales. Riesgo de baja (AGE-02) con señales sencillas.',
     status: 'built',
     file: 'lib/ads/revision-rules.ts',
     when: 'Cada día a partir de las 07:00 de Madrid (y con «Recalcular ahora» en la pantalla del mes). Un mes «cerrado» por una persona ya no se recalcula.',
@@ -500,9 +500,9 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
       'Pantalla «Mes e informe» de la cuenta: el informe del mes en una página y seis bloques (objetivo pactado frente a resultado; contactos sin marca aparte de los de marca y «automático sin desglose» de Performance Max y AI Max; qué hicimos y qué efecto tuvo; qué vimos fuera de los anuncios; previsión del mes próximo con el error de la anterior; lo que necesitamos de ti). Es un borrador: se edita, se copia y «Pasar a aprobación» lo crea en las comunicaciones del cliente con aprobación forzada (lo aprueba una persona en «Para ti»); la herramienta no envía nada sola. Desde el guion, el aviso al cliente de algo suyo roto (página caída, medición rota, cuenta sin servir) sigue el mismo camino. Ficha de reunión para copiar antes de cada llamada, con la respuesta sin jerga a «¿por qué han bajado los leads?».',
     status: 'built',
     file: 'lib/ads/revision-views.ts',
-    when: 'El borrador se genera el día 1 del mes siguiente (no pisa lo editado ni lo que ya pasó a aprobación); el aviso y la ficha, al abrir la cuenta o el mes.',
+    when: 'El borrador automático se genera cuando el mes ha terminado, todos sus días han madurado y están descargados. No pisa lo editado ni lo que ya pasó a aprobación; el aviso y la ficha, al abrir la cuenta o el mes.',
     ai: 'Nada: textos por código. La redacción con IA no se ha puesto (decisión del paso 7: el código ya da las cifras y una persona revisa todo).',
-    code: 'createClientMessage del núcleo con forceApproval y clave única ads-informe:<cuenta>:<mes> o ads-aviso:<hallazgo>:<episodio>. Sin contacto que reciba «informes» o «avisos», lo dice y no crea nada. Nunca cuota de impresiones ni CTR en el informe. Cuentas simuladas: solo copiar.',
+    code: 'createClientMessage con forceApproval y clave única por intento. Ads registra report-message-guard mediante la capacidad común: tenant, vínculo, cliente, cuenta y mes se comprueban antes de aprobar y antes de enviar o reintentar, también desde Para ti y Telegram. La lectura de un fallo conserva la aprobación; guardar una corrección reabre el borrador y bloquea los siguientes intentos antiguos. Comparación de versión al guardar/vincular y recuperación de mensajes duplicados sin reutilizar otro texto. Sin contacto no crea nada; cuentas simuladas: solo copiar. Nunca cuota ni CTR en el informe.',
     tables: ['ads_client_reports', 'ads_client_pendings', 'client_messages', 'client_contacts']
   },
   {
@@ -515,7 +515,7 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/ads/revision-views.ts',
     when: 'Al abrir la cuenta o Cartera; el resumen semanal, con el informe semanal de Operaciones.',
     ai: 'Nada.',
-    code: 'Ads v2 D2: guion con métricas de 7/30 días maduros y cuota del mismo intervalo; diagnóstico mensual compara dos ventanas maduras de 30 días. Mes/Informe y resumen de semana calendario siguen pendientes de migración. Pendientes del cliente (7.7) en su tabla; minutos por cuenta con «Marcar revisada» o «Registrar» (horas por cuenta, AGE-01). U14: «Marcar revisada» (casilla marcada por defecto) da también por leídas la auditoría vigente y la revisión de planificación abierta si no lo estaban (markReadOnReview); las ya leídas conservan quién y cuándo. Permisos: ver con «view»; anotar, cerrar, registrar y pasar a aprobación con «edit».',
+    code: 'Ads v2 D2: guion con métricas de 7/30 días maduros y cuota del mismo intervalo; diagnóstico mensual compara dos ventanas maduras de 30 días. Mes/Informe usa madurez y cobertura del mes natural; el resumen de semana calendario sigue pendiente de migración. Pendientes del cliente (7.7) en su tabla; minutos por cuenta con «Marcar revisada» o «Registrar» (horas por cuenta, AGE-01). U14: «Marcar revisada» (casilla marcada por defecto) da también por leídas la auditoría vigente y la revisión de planificación abierta si no lo estaban (markReadOnReview); las ya leídas conservan quién y cuándo. Permisos: ver con «view»; anotar, cerrar, registrar y pasar a aprobación con «edit».',
     tables: ['ads_client_pendings', 'ads_time_log', 'ads_account_reviews', 'ads_campaign_status_daily', 'ads_change_events', 'ads_audits', 'ads_plan_reviews']
   },
   // --- Escritura acotada (paquete C, 29 nov 2026; diseño «Paso escritura») ---------------------------------------------
@@ -876,7 +876,7 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/ads/share.ts',
     when: 'Al hacer la revisión de planificación, al abrir la ficha de la cuenta y en cada evaluación de las reglas.',
     ai: 'Nada (son cálculos).',
-    code: 'windowShare, bestShare, combineShares y usableShare (puras, con pruebas a mano). latestShareSnapshots filtra el rango antes de escoger la última foto; Rendimiento, Visibilidad y su cuota de cartera usan fechas maduras por zona de cuenta. Planificación y guion de revisión aún requieren migrar sus ventanas solicitadas. La regla de presupuesto agotado (budgetLostShare7) recibe la cuota cruda y pesa los días «menos del 10 %» con sus elegibles mínimas: la pérdida es un suelo (tanda 6, R5). «¿Tiene objetivo de CPA?» queda «no se sabe» si su consulta aislada falló sin valor anterior: el «por diseño» de la regla y de la planificación no se afirma.',
+    code: 'windowShare, bestShare, combineShares y usableShare (puras, con pruebas a mano). latestShareSnapshots filtra el rango antes de escoger la última foto; Rendimiento, Visibilidad y su cuota de cartera usan fechas maduras por zona de cuenta. Las entradas maduras de Planificación y del guion ya coinciden; quedan productores estadísticos auxiliares y la cuota SQL de detectPerf por migrar. La regla de presupuesto agotado (budgetLostShare7) recibe la cuota cruda y pesa los días «menos del 10 %» con sus elegibles mínimas: la pérdida es un suelo (tanda 6, R5). «¿Tiene objetivo de CPA?» queda «no se sabe» si su consulta aislada falló sin valor anterior: el «por diseño» de la regla y de la planificación no se afirma.',
     tables: ['ads_campaign_share', 'ads_daily_campaign', 'ads_campaigns']
   },
   {

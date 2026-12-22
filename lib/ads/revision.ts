@@ -61,6 +61,7 @@ import { adsBudgets, adsCampaigns, type AdsAccount } from '@/lib/db/schema';
 import { and, eq } from 'drizzle-orm';
 import { daysInMonth } from '@/lib/ads/finding-rules';
 import { isInflatedMeasurement } from '@/lib/ads/medicion-rama';
+import { isFinalizableClose, monthCloseBlockReason } from '@/lib/ads/month-status';
 
 export class AdsRevisionError extends Error {
   constructor(public readonly userMessage: string) {
@@ -325,11 +326,15 @@ export function forecastFor(d: AccountData, target: string, opts: { asOf?: strin
 
 // --- Reparto marca / sin marca / automático (INF-03 bloque 2) ---------------------------------------------------------
 
-export type SplitResult = { nonBrand: { cost: number; conversions: number }; brand: { cost: number; conversions: number }; automatic: { cost: number; conversions: number }; termsAvailable: boolean; automaticNames: string[]; note: string | null };
+export type SplitResultReady = { status: 'ready'; effective: { from: string; to: string }; nonBrand: { cost: number; conversions: number }; brand: { cost: number; conversions: number }; automatic: { cost: number; conversions: number }; termsAvailable: boolean; automaticNames: string[]; note: string | null };
+export type SplitResult = SplitResultReady | { status: 'pending'; effective: null; nonBrand: null; brand: null; automatic: null; termsAvailable: false; automaticNames: string[]; note: string };
 
 export async function splitFor(tenantId: string, d: AccountData, month: string, now: Date): Promise<SplitResult> {
-  const to = monthEnd(month) < d.today ? monthEnd(month) : addDays(d.today, -1);
-  const camps = await rs.campaignDays(tenantId, d.acc.id, month, to);
+  const close = closeFor(d, month);
+  if (close.status === 'pending') return { status: 'pending', effective: null, nonBrand: null, brand: null, automatic: null, termsAvailable: false, automaticNames: [], note: 'Aún no hay días maduros en este mes.' };
+  const { from, to } = close.effective;
+  const dates = { status: 'ready' as const, effective: close.effective };
+  const camps = await rs.campaignDays(tenantId, d.acc.id, from, to);
   const aiMax = new Set<string>();
   for (const r of await auditDataRows(tenantId, d.acc.id)) {
     if (r.kind !== 'automatizacion' || !r.ok || !Array.isArray(r.data)) continue;
@@ -341,12 +346,12 @@ export async function splitFor(tenantId: string, d: AccountData, month: string, 
   const search = sum(camps.filter((c) => !auto.has(c.campaignNativeId)));
   const names = [...new Set(camps.filter((c) => auto.has(c.campaignNativeId)).map((c) => c.name ?? c.campaignNativeId))];
   const ficha = await fichaFor(tenantId, d.acc, now);
-  const terms = (await termRows(tenantId, d.acc.id, month)).filter((t) => t.day <= to && t.source === 'busqueda' && !auto.has(t.campaignNativeId));
+  const terms = (await termRows(tenantId, d.acc.id, from)).filter((t) => t.day >= from && t.day <= to && t.source === 'busqueda' && !auto.has(t.campaignNativeId));
   if (!ficha || !ficha.brands.length || !terms.length) {
-    return { nonBrand: search, brand: { cost: 0, conversions: 0 }, automatic, termsAvailable: false, automaticNames: names, note: !ficha ? 'la cuenta no tiene ficha (no se sabe cuál es la marca)' : !terms.length ? 'no hay términos de búsqueda descargados de este mes' : 'la ficha no tiene marca' };
+    return { ...dates, nonBrand: search, brand: { cost: 0, conversions: 0 }, automatic, termsAvailable: false, automaticNames: names, note: !ficha ? 'la cuenta no tiene ficha (no se sabe cuál es la marca)' : !terms.length ? 'no hay términos de búsqueda descargados de este periodo' : 'la ficha no tiene marca' };
   }
   const brand = sum(terms.filter((t) => classifyTerm(t.termNorm, ficha.brands, []) === 'marca'));
-  return { nonBrand: { cost: round2(Math.max(0, search.cost - brand.cost)), conversions: round2(Math.max(0, search.conversions - brand.conversions)) }, brand, automatic, termsAvailable: true, automaticNames: names, note: null };
+  return { ...dates, nonBrand: { cost: round2(Math.max(0, search.cost - brand.cost)), conversions: round2(Math.max(0, search.conversions - brand.conversions)) }, brand, automatic, termsAvailable: true, automaticNames: names, note: null };
 }
 
 // --- Registro de valor, lo de fuera de la cuenta y lo que se pide al cliente ------------------------------------------
@@ -408,6 +413,7 @@ export async function asksFor(tenantId: string, d: AccountData): Promise<{ lines
 export type MonthComputed = {
   month: string;
   close: CloseCalc;
+  blockedReason: string | null;
   targetCpl: { value: number; kind: 'acordado' | 'provisional' | 'linea_base' } | null;
   proposal: ReturnType<typeof budgetProposal>;
   next: Forecast;
@@ -432,7 +438,7 @@ export async function computeMonth(tenantId: string, d: AccountData, month: stri
   const runs = await fs.listRuleRuns(tenantId, d.acc.id);
   const measurementBroken = runs.some((r) => r.rule === 'medicion_rota' && r.outcome === 'hallazgo');
   let report: MonthComputed['report'] = null;
-  if (close.stage === 'final') {
+  if (isFinalizableClose(close) && split.status === 'ready') {
     const pm = prevMonth(month);
     const prev = d.daily.filter((x) => x.day >= pm && x.day <= monthEnd(pm));
     const stored = await rs.getForecast(tenantId, d.acc.id, month);
@@ -454,7 +460,7 @@ export async function computeMonth(tenantId: string, d: AccountData, month: stri
       asks: asks.lines
     });
   }
-  return { month, close, targetCpl, proposal, next, split, value, asks, report, measurementBroken };
+  return { month, close, blockedReason: monthCloseBlockReason(close), targetCpl, proposal, next, split, value, asks, report, measurementBroken };
 }
 
 /** Nombre del cliente para el informe (la ficha; en simulado, el nombre de la cuenta sin «SIM ·»). */
@@ -466,6 +472,7 @@ async function clientNameOf(tenantId: string, acc: AdsAccount, now: Date): Promi
 // --- Rutina diaria (desde la tarea del planificador «google ads», una vez al día) -------------------------------------
 
 function closeValues(tenantId: string, d: AccountData, m: MonthComputed) {
+  if (m.close.status === 'pending') throw new AdsRevisionError('Aún no hay días maduros en este mes.');
   return {
     tenantId,
     accountId: d.acc.id,
@@ -529,15 +536,17 @@ export async function refreshAccount(tenantId: string, acc: AdsAccount, now: Dat
   for (const f of await rs.listForecasts(tenantId, acc.id, 12)) {
     if (f.month >= cur || f.scoredAt) continue;
     const c = closeFor(d, f.month);
-    if (!c.complete) continue;
+    if (!isFinalizableClose(c)) continue;
     const s = scoreForecast({ p10: num(f.p10), p50: num(f.p50), p90: num(f.p90) }, c.conversions);
     await rs.scoreForecastRow(tenantId, f.id, { actual: c.conversions.toFixed(4), actualSpend: c.spend.toFixed(2), errorPct: s.errorPct === null ? null : s.errorPct.toFixed(4), inRange: s.inRange });
   }
   // Mes pasado: cierre final e informe (borrador; no pisa lo editado ni lo que ya pasó a aprobación).
   if (d.daily.some((x) => x.day >= prev)) {
     const m = await computeMonth(tenantId, d, prev, now);
-    await rs.upsertClose(closeValues(tenantId, d, m));
-    closes++;
+    if (m.close.status === 'ready') {
+      await rs.upsertClose(closeValues(tenantId, d, m));
+      closes++;
+    }
     if (m.report) {
       await rs.upsertReportDraft({ tenantId, accountId: acc.id, clientId: acc.clientId, month: prev, subject: m.report.subject.slice(0, 300), body: m.report.body, data: { close: m.close, split: m.split, forecast: m.next } as unknown as Record<string, unknown> });
       reports++;
@@ -547,8 +556,10 @@ export async function refreshAccount(tenantId: string, acc: AdsAccount, now: Dat
   const dim = daysInMonth(d.today);
   if (Number(d.today.slice(8, 10)) >= dim - 5) {
     const m = await computeMonth(tenantId, d, cur, now);
-    await rs.upsertClose(closeValues(tenantId, d, m));
-    closes++;
+    if (m.close.status === 'ready') {
+      await rs.upsertClose(closeValues(tenantId, d, m));
+      closes++;
+    }
     if (m.next.ok && !(await rs.getForecast(tenantId, acc.id, m.next.month))) {
       await storeForecast(tenantId, acc.id, m.next);
       forecasts++;
@@ -586,12 +597,12 @@ export async function closeMonthFinal(tenantId: string, user: Who, accountId: st
   if (!isMonth(month)) throw new AdsRevisionError('Mes no válido.');
   const acc = await accountOr(tenantId, accountId);
   const d = await loadAccountData(tenantId, acc, now);
-  if (monthEnd(month) >= d.today) throw new AdsRevisionError('El mes aún no ha terminado: se cierra a partir del día 1 del siguiente.');
+  if (monthEnd(month) >= d.today) throw new AdsRevisionError('El mes aún no ha terminado.');
   const existing = await rs.getClose(tenantId, accountId, month);
   if (existing?.status === 'cerrado') throw new AdsRevisionError('Ese mes ya está cerrado.');
   const m = await computeMonth(tenantId, d, month, now);
   // No se congela un mes con días sin confirmar (descarga atrasada o Google aún corrigiendo): quedaría mal para siempre.
-  if (!m.close.complete) throw new AdsRevisionError(`Faltan ${m.close.missingDays} día(s) del mes por confirmar en los datos de Google: espera a que la descarga los complete para cerrarlo.`);
+  if (!isFinalizableClose(m.close)) throw new AdsRevisionError(m.blockedReason ?? 'El mes aún no tiene todos sus datos maduros y descargados.');
   await rs.upsertClose(closeValues(tenantId, d, m));
   const row = await rs.getClose(tenantId, accountId, month);
   if (!row) throw new AdsRevisionError('No se pudo guardar el cierre.');
@@ -610,18 +621,23 @@ export async function refreshNow(tenantId: string, accountId: string, now: Date 
 }
 
 /**
- * Si el informe estaba en aprobación y quien aprueba lo rechazó (o falló el envío), vuelve a borrador para corregirlo y
- * reenviarlo. Lo aprobado o enviado sigue en «en_aprobacion» (ya no se toca desde aquí).
+ * Un rechazo o un mensaje desaparecido reabre el borrador. Un fallo de envío conserva la aprobación para que la cola
+ * pueda reintentarlo; solo guardar expresamente una corrección reabre el borrador e invalida el mensaje anterior.
  */
 export async function syncReportStatus<T extends { id: string; tenantId: string; status: string; messageId: string | null; data: unknown; clientId:string|null; accountId:string; month:string }>(tenantId: string, r: T): Promise<T & { messageStatus: string | null }> {
-  if (r.status !== 'en_aprobacion' || !r.messageId) return { ...r, messageStatus: null };
+  if (r.status !== 'en_aprobacion') return { ...r, messageStatus: null };
+  if (!r.messageId) {
+    await rs.updateReport(tenantId, r.id, { status: 'borrador' });
+    return { ...r, status: 'borrador', messageStatus: 'borrado' };
+  }
   const message = await rs.reportMessage(tenantId,r.messageId,r.clientId,r.accountId,r.month);
   const ms = message?.status ?? null;
-  if (ms === 'rechazado' || ms === 'fallido' || ms === null) {
-    await rs.updateReport(tenantId, r.id, { status: 'borrador', data: { ...((r.data ?? {}) as Record<string, unknown>), lastMessageStatus: ms ?? 'borrado' } });
-    return { ...r, status: 'borrador', messageStatus: ms ?? 'borrado' };
+  if (ms === 'rechazado' || ms === null) {
+    const data = { ...((r.data ?? {}) as Record<string, unknown>), lastMessageStatus: ms ?? 'borrado' };
+    await rs.updateReport(tenantId, r.id, { status: 'borrador', data });
+    return { ...r, status: 'borrador', data, messageStatus: ms ?? 'borrado' };
   }
-  return { ...r, ...(ms==='enviado'||ms==='aprobado'?message?.content:{}), messageStatus: ms };
+  return { ...r, ...(ms==='enviado'||ms==='aprobado'||ms==='fallido'?message?.content:{}), messageStatus: ms };
 }
 
 /** Guardar el borrador del informe editado por una persona. */
@@ -633,9 +649,21 @@ export async function saveReportDraft(tenantId: string, user: Who, accountId: st
   if (s.length < 3 || b.length < 20) throw new AdsRevisionError('Falta el asunto o el texto del informe.');
   const r0 = await rs.getReport(tenantId, accountId, month);
   const r = r0 ? await syncReportStatus(tenantId, r0) : null;
-  if (r && r.status === 'en_aprobacion') throw new AdsRevisionError(r.messageStatus === 'pendiente_aprobacion' ? 'Ese informe ya está pendiente de aprobación: administración puede revisarlo aquí o en «Para ti».' : 'Ese informe ya se aprobó.');
-  if (r) await rs.updateReport(tenantId, r.id, { subject: s, body: b, edited: true, editedBy: user.id, editedAt: now, status: 'borrador' });
+  if (r && r.status === 'en_aprobacion' && r.messageStatus !== 'fallido') throw new AdsRevisionError(r.messageStatus === 'pendiente_aprobacion' ? 'Ese informe ya está pendiente de aprobación: administración puede revisarlo aquí o en «Para ti».' : 'Ese informe ya se aprobó.');
+  if (r && r0) {
+    const saved = await rs.updateReportIfUnchanged(tenantId, { ...r0, status: r.status, data: r.data }, { clientId: acc.clientId, subject: s, body: b, edited: true, editedBy: user.id, editedAt: now, status: 'borrador' });
+    if (!saved) throw new AdsRevisionError('El informe ha cambiado mientras lo revisabas. Recarga antes de guardar.');
+  }
   else await rs.upsertReportDraft({ tenantId, accountId, clientId: acc.clientId, month, subject: s, body: b, edited: true, editedBy: user.id, editedAt: now });
+}
+
+/** Comprueba las cifras antes de crear o aprobar un informe; no modifica el borrador. */
+export async function assertReportMonthReady(tenantId: string, accountId: string, month: string, now: Date = new Date()): Promise<void> {
+  if (!isMonth(month)) throw new AdsRevisionError('Mes no válido.');
+  const acc = await accountOr(tenantId, accountId);
+  const d = await loadAccountData(tenantId, acc, now);
+  const close = closeFor(d, month);
+  if (!isFinalizableClose(close)) throw new AdsRevisionError(monthCloseBlockReason(close) ?? 'El mes aún no tiene todos sus datos maduros y descargados.');
 }
 
 /** «Pasar a aprobación»: el informe entra en las comunicaciones del núcleo con aprobación forzada. No sale solo. */
@@ -648,11 +676,29 @@ export async function sendReportToApproval(tenantId: string, user: Who, accountI
   if (!r0) throw new AdsRevisionError('Aún no hay borrador de ese mes: pulsa «Recalcular» o guárdalo primero.');
   const r = await syncReportStatus(tenantId, r0);
   if (r.status === 'en_aprobacion') return { message: 'Ya estaba pendiente de aprobación.' };
+  if (r.clientId !== acc.clientId) throw new AdsRevisionError('La cuenta ha cambiado de cliente. Revisa y guarda el borrador antes de pasarlo a aprobación.');
+  await assertReportMonthReady(tenantId, accountId, month, now);
   // Cada intento lleva su clave: si el anterior se rechazó, el informe corregido puede volver a aprobación.
   const attempt = Number((r.data as Record<string, unknown>)?.attempts ?? 0) + 1;
-  const res = await createClientMessage({ tenantId, clientId: acc.clientId, kind: 'informes', subject: r.subject, body: r.body, author: { kind: 'persona', name: user.name || user.email, userId: user.id }, dedupeKey: `ads-informe:${accountId}:${month}:${attempt}`, forceApproval: true });
+  const key = `ads-informe:${accountId}:${month}:${attempt}`;
+  const create = (dedupeKey: string) => createClientMessage({ tenantId, clientId: acc.clientId!, kind: 'informes', subject: r.subject, body: r.body, author: { kind: 'persona', name: user.name || user.email, userId: user.id }, dedupeKey, forceApproval: true });
+  let res = await create(key);
   if (!res.ok && res.reason !== 'duplicado') throw new AdsRevisionError(res.detail);
-  await rs.updateReport(tenantId, r.id, { status: 'en_aprobacion', messageId: res.ok ? res.id : r.messageId, sentToApprovalAt: now, sentBy: user.id, data: { ...(r.data as Record<string, unknown>), attempts: attempt } });
+  let messageId = res.ok ? res.id : await rs.matchingPendingReportMessage(tenantId, key, acc.clientId, r.subject, r.body);
+  // Una edición concurrente puede dejar ocupada la clave por un mensaje huérfano de otro texto.
+  // No lo reutilizamos: una clave nueva permite recuperar el borrador; solo el ganador del CAS queda vinculado.
+  if (!messageId) {
+    res = await create(`${key}:${crypto.randomUUID()}`);
+    if (!res.ok) throw new AdsRevisionError(res.detail);
+    messageId = res.id;
+  }
+  if (!messageId) throw new AdsRevisionError('El mensaje anterior ya cambió. Recarga y revisa el informe antes de continuar.');
+  const linked = await rs.updateReportIfUnchanged(tenantId, { ...r0, status: r.status, data: r.data }, { status: 'en_aprobacion', messageId, sentToApprovalAt: now, sentBy: user.id, data: { ...(r.data as Record<string, unknown>), attempts: attempt } });
+  if (!linked) {
+    const latest = await rs.getReport(tenantId, accountId, month);
+    if (latest?.status === 'en_aprobacion' && latest.messageId === messageId) return { message: 'Ya estaba pendiente de aprobación.' };
+    throw new AdsRevisionError('El informe ha cambiado mientras se preparaba. Recarga antes de continuar.');
+  }
   return { message: res.ok ? `Informe pendiente de aprobación para ${res.recipients.length} destinatario(s). Administración puede revisarlo aquí o en «Para ti».` : 'Ya estaba creado en las comunicaciones del cliente.' };
 }
 

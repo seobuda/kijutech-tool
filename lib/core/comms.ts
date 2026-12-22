@@ -10,7 +10,7 @@ import 'server-only';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { clientContactSubscriptions, clientContacts, clientMessages, clients, tenants, type ClientMessage } from '@/lib/db/schema';
-import { clientReplyListeners, commsApprovalNotifier, mailSender, registerApprovalSource } from '@/lib/core/capabilities';
+import { clientMessageBlocker, clientReplyListeners, commsApprovalNotifier, mailSender, registerApprovalSource } from '@/lib/core/capabilities';
 import { enqueueJob, registerJobKind } from '@/lib/core/jobs';
 import { COMMS_KINDS, mustApprove, needsApproval, ourThreadKeys, recipientsFor, threadKeyFor, type CommsKind, type ContactForRouting, type SubscriptionKind } from '@/lib/core/comms-rules';
 
@@ -146,6 +146,14 @@ export type DecisionResult = { ok: true } | { ok: false; error: string };
 
 /** Aprueba (y, si se corrige, sustituye el texto) un mensaje pendiente. Solo pasa si sigue pendiente. */
 export async function approveClientMessage(tenantId: string, id: string, by: string, corrected?: { subject?: string; body?: string }): Promise<DecisionResult> {
+  const [current] = await db
+    .select({ id: clientMessages.id, status: clientMessages.status })
+    .from(clientMessages)
+    .where(and(eq(clientMessages.id, id), eq(clientMessages.tenantId, tenantId)))
+    .limit(1);
+  if (current?.status !== 'pendiente_aprobacion') return { ok: false, error: 'Este mensaje ya no está pendiente' };
+  const blocked = await clientMessageBlocker(tenantId, id, 'approve');
+  if (blocked) return { ok: false, error: blocked };
   const set: Partial<ClientMessage> = { status: 'aprobado', decidedBy: by.slice(0, 255), decidedAt: new Date(), updatedAt: new Date() };
   if (corrected?.subject?.trim()) set.subject = corrected.subject.trim().slice(0, 300);
   if (corrected?.body?.trim()) set.bodyText = corrected.body.trim().slice(0, 20000);
@@ -250,6 +258,9 @@ export async function sendApprovedMessage(tenantId: string, id: string): Promise
   if (!m) return { sent: false, detail: 'no existe' };
   if (m.status === 'enviado') return { sent: false, detail: 'ya enviado' };
   if (m.status !== 'aprobado' && m.status !== 'fallido') return { sent: false, detail: `estado ${m.status}` };
+  // Se comprueba en cada intento; al lanzar, la cola conserva el trabajo y lo reintenta.
+  const blocked = await clientMessageBlocker(tenantId, id, 'send');
+  if (blocked) throw new Error(blocked);
   const sender = mailSender();
   if (!sender) throw new Error('No hay buzón conectado para enviar correos a clientes');
   const people = await db

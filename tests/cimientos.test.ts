@@ -319,13 +319,32 @@ describe('cola de trabajos (base de datos)', () => {
   });
 });
 
+import { clientMessageBlocker, registerClientMessageGuard, type ClientMessageGuard } from '@/lib/core/capabilities';
+
 describe('comunicaciones con clientes (base de datos)', () => {
   const sent: { to: string[]; subject: string; messageId: string }[] = [];
   const notified: string[] = [];
   const replies: string[] = [];
   let dueno = '';
   let marketing = '';
+  // Este fixture no carga el arranque de la app: registra su propia guarda, que permite todo.
+  const setGuard = (fn: ClientMessageGuard) => registerClientMessageGuard('test.comms', fn);
+  const allowAll: ClientMessageGuard = async () => null;
+  const pendingMessage = async (subject: string): Promise<string> => {
+    await setContactSubscriptions(T, marketing, ['preguntas']);
+    const r = await createClientMessage({ tenantId: T, clientId: CLIENT, kind: 'preguntas', subject, body: 'Texto original', author: { kind: 'agente', name: 'SEO', agentKey: 'seo' } });
+    if (!r.ok) throw new Error(`no se pudo crear el mensaje de prueba: ${r.reason}`);
+    expect(r.status).toBe('pendiente_aprobacion');
+    return r.id;
+  };
+  const readMessage = async (id: string) => {
+    const [m] = await db.select().from(clientMessages).where(and(eq(clientMessages.tenantId, T), eq(clientMessages.id, id)));
+    return m;
+  };
+  const sendJobs = (id: string) => db.select().from(jobs).where(and(eq(jobs.tenantId, T), eq(jobs.dedupeKey, `comms.send:${id}`)));
+  const sendError = (id: string): Promise<unknown> => sendApprovedMessage(T, id).then(() => null, (e: unknown) => e);
   beforeAll(async () => {
+    setGuard(allowAll);
     registerMailSender({
       send: async (_t, m) => {
         sent.push({ to: m.to.map((x) => x.email), subject: m.subject, messageId: m.messageId });
@@ -386,6 +405,120 @@ describe('comunicaciones con clientes (base de datos)', () => {
     const r4 = await createClientMessage({ tenantId: T, clientId: CLIENT, kind: 'informes', subject: 'Informe 4', body: 'Texto', author: { kind: 'agente', name: 'A', agentKey: 'seo' } });
     expect(r4.ok && r4.status).toBe('pendiente_aprobacion');
     await db.update(clients).set({ commsApproval: 'heredar' }).where(eq(clients.id, CLIENT));
+  });
+
+  it('guarda que deniega al aprobar: no cambia nada ni encola, y un mensaje ajeno sigue su curso', async () => {
+    const blocked = await pendingMessage('Guarda: bloqueado');
+    const other = await pendingMessage('Guarda: ajeno');
+    const calls: string[] = [];
+    setGuard(async (tenantId, messageId, phase) => {
+      calls.push(`${tenantId}:${messageId}:${phase}`);
+      return messageId === blocked ? 'Falta la revisión del responsable' : null;
+    });
+    try {
+      const r = await approveClientMessage(T, blocked, 'Enric', { body: 'Texto cambiado' });
+      expect(r.ok).toBe(false);
+      expect(JSON.stringify(r)).toContain('Falta la revisión del responsable');
+      expect(calls).toContain(`${T}:${blocked}:approve`);
+      const m = await readMessage(blocked);
+      expect(m.status).toBe('pendiente_aprobacion');
+      expect(m.bodyText).toBe('Texto original');
+      expect(await sendJobs(blocked)).toHaveLength(0);
+
+      const before = sent.length;
+      expect((await approveClientMessage(T, other, 'Enric')).ok).toBe(true);
+      expect(await sendJobs(other)).toHaveLength(1);
+      expect((await sendApprovedMessage(T, other)).sent).toBe(true);
+      expect(calls).toContain(`${T}:${other}:send`);
+      expect(sent).toHaveLength(before + 1);
+    } finally {
+      setGuard(allowAll);
+    }
+  });
+
+  it('guarda que falla al aprobar: bloquea con un error genérico, sin filtrar el detalle', async () => {
+    const id = await pendingMessage('Guarda: excepción al aprobar');
+    setGuard(async () => {
+      throw new Error('detalle-interno-secreto');
+    });
+    try {
+      const reason = await clientMessageBlocker(T, id, 'approve');
+      expect(reason).toBeTruthy();
+      expect(reason).not.toContain('detalle-interno-secreto');
+      const r = await approveClientMessage(T, id, 'Enric', { body: 'Texto cambiado' });
+      expect(r.ok).toBe(false);
+      expect(JSON.stringify(r)).not.toContain('detalle-interno-secreto');
+      const m = await readMessage(id);
+      expect(m.status).toBe('pendiente_aprobacion');
+      expect(m.bodyText).toBe('Texto original');
+      expect(await sendJobs(id)).toHaveLength(0);
+    } finally {
+      setGuard(allowAll);
+    }
+  });
+
+  it('guarda al enviar y al reintentar: no sale y el trabajo recibe el error; ya enviado, no se consulta', async () => {
+    const id = await pendingMessage('Guarda: envío');
+    expect((await approveClientMessage(T, id, 'Enric')).ok).toBe(true);
+    const before = sent.length;
+    try {
+      for (const status of ['aprobado', 'fallido'] as const) {
+        await db.update(clientMessages).set({ status }).where(and(eq(clientMessages.tenantId, T), eq(clientMessages.id, id)));
+        setGuard(async (_t, _id, phase) => (phase === 'send' ? 'El informe ha cambiado desde la revisión' : null));
+        const denied = await sendError(id);
+        expect(denied).toBeInstanceOf(Error);
+        expect(String(denied)).toContain('El informe ha cambiado desde la revisión');
+        expect((await readMessage(id)).status).not.toBe('enviado');
+
+        await db.update(clientMessages).set({ status }).where(and(eq(clientMessages.tenantId, T), eq(clientMessages.id, id)));
+        setGuard(async () => {
+          throw new Error('detalle-interno-secreto');
+        });
+        const failed = await sendError(id);
+        expect(failed).toBeInstanceOf(Error);
+        expect(String(failed)).not.toContain('detalle-interno-secreto');
+        const m = await readMessage(id);
+        expect(m.status).not.toBe('enviado');
+        expect(JSON.stringify(m)).not.toContain('detalle-interno-secreto');
+        expect(sent).toHaveLength(before);
+      }
+
+      // Cuando la guarda vuelve a permitir, el reintento sale una sola vez.
+      setGuard(allowAll);
+      expect((await sendApprovedMessage(T, id)).sent).toBe(true);
+      expect(sent).toHaveLength(before + 1);
+
+      // Ya enviado: idempotente, sin consultar la guarda.
+      let consulted = 0;
+      setGuard(async () => {
+        consulted += 1;
+        return 'no debería consultarse';
+      });
+      expect((await sendApprovedMessage(T, id)).sent).toBe(false);
+      expect(consulted).toBe(0);
+      expect((await readMessage(id)).status).toBe('enviado');
+      expect(sent).toHaveLength(before + 1);
+    } finally {
+      setGuard(allowAll);
+    }
+  });
+
+  it('sin guardas registradas, bloquea en lugar de permitir en silencio', async () => {
+    const id = await pendingMessage('Guarda: registro vacío');
+    const registry = (globalThis as typeof globalThis & { __kijuClientMessageGuards?: Map<string, ClientMessageGuard> }).__kijuClientMessageGuards;
+    if (!registry) throw new Error('falta el registro de guardas');
+    const saved = [...registry.entries()];
+    registry.clear();
+    try {
+      expect(await clientMessageBlocker(T, id, 'approve')).toBeTruthy();
+      expect(await clientMessageBlocker(T, id, 'send')).toBeTruthy();
+      expect((await approveClientMessage(T, id, 'Enric')).ok).toBe(false);
+      expect((await readMessage(id)).status).toBe('pendiente_aprobacion');
+      expect(await sendJobs(id)).toHaveLength(0);
+    } finally {
+      registry.clear();
+      for (const [key, fn] of saved) registry.set(key, fn);
+    }
   });
 });
 

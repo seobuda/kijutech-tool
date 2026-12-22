@@ -125,6 +125,59 @@ export async function upsertReportDraft(values: typeof adsClientReports.$inferIn
 export async function updateReport(tenantId: string, id: string, patch: Partial<typeof adsClientReports.$inferInsert>): Promise<void> {
   await db.update(adsClientReports).set(patch).where(and(eq(adsClientReports.id, id), eq(adsClientReports.tenantId, tenantId)));
 }
+/** Guarda solo si el informe sigue tal como se leyó. Devuelve false si otra persona u otro clic lo cambió antes. */
+export async function updateReportIfUnchanged(
+  tenantId: string,
+  original: AdsClientReportRow,
+  patch: Partial<typeof adsClientReports.$inferInsert>
+): Promise<boolean> {
+  const rows = await db
+    .update(adsClientReports)
+    .set(patch)
+    .where(
+      and(
+        eq(adsClientReports.tenantId, tenantId),
+        eq(adsClientReports.id, original.id),
+        eq(adsClientReports.status, original.status),
+        original.subject === null ? isNull(adsClientReports.subject) : eq(adsClientReports.subject, original.subject),
+        original.body === null ? isNull(adsClientReports.body) : eq(adsClientReports.body, original.body),
+        original.clientId === null ? isNull(adsClientReports.clientId) : eq(adsClientReports.clientId, original.clientId),
+        original.messageId === null ? isNull(adsClientReports.messageId) : eq(adsClientReports.messageId, original.messageId),
+        original.editedAt === null ? isNull(adsClientReports.editedAt) : eq(adsClientReports.editedAt, original.editedAt),
+        // El paso por text evita que el driver vuelva a serializar como JSON un parámetro que ya lo es.
+        original.data === null
+          ? isNull(adsClientReports.data)
+          : sql`${adsClientReports.data} = ${JSON.stringify(original.data)}::text::jsonb`
+      )
+    )
+    .returning({ id: adsClientReports.id });
+  return rows.length > 0;
+}
+/** Mensaje ya creado antes de una caída. Solo vale si sigue pendiente y su contenido es idéntico. */
+export async function matchingPendingReportMessage(
+  tenantId: string,
+  key: string,
+  clientId: string,
+  subject: string,
+  body: string
+): Promise<string | null> {
+  const [r] = await db
+    .select({ id: clientMessages.id })
+    .from(clientMessages)
+    .where(
+      and(
+        eq(clientMessages.tenantId, tenantId),
+        eq(clientMessages.dedupeKey, key),
+        eq(clientMessages.clientId, clientId),
+        eq(clientMessages.kind, 'informes'),
+        eq(clientMessages.status, 'pendiente_aprobacion'),
+        eq(clientMessages.subject, subject),
+        eq(clientMessages.bodyText, body)
+      )
+    )
+    .limit(1);
+  return r?.id ?? null;
+}
 export async function reportsByAccounts(tenantId: string, accountIds: string[], month: string): Promise<AdsClientReportRow[]> {
   if (!accountIds.length) return [];
   return db.select().from(adsClientReports).where(and(eq(adsClientReports.tenantId, tenantId), inArray(adsClientReports.accountId, accountIds), eq(adsClientReports.month, month)));

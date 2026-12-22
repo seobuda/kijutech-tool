@@ -10,7 +10,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { adsAccounts, adsClientReports, adsForecasts, adsGoals, adsMonthCloses, clientMessages, clients, tenants } from '@/lib/db/schema';
+import { adsAccounts, adsClientReports, adsDailyCoverage, adsForecasts, adsGoals, adsMonthCloses, clientMessages, clients, tenants } from '@/lib/db/schema';
 import { previousMonthMadrid, settledNow } from './ads-reloj';
 import {
   agreementCpl,
@@ -90,16 +90,37 @@ describe('Google Ads · cierre de mes (INF-07)', () => {
   const covered = new Set(daily.map((d) => d.day));
   it('previo (mes en curso): proyección y banda ±10 % sin acuerdo', () => {
     const c = closeMonth({ month: '2026-11-01', today: '2026-11-26', daily, covered, reference: { amount: 1000, mode: 'presupuestos' }, band: null });
+    expect(c.status).toBe('ready');
     expect(c.stage).toBe('previo');
-    expect(c.spend).toBe(1000);
+    expect(c.calendarFinished).toBe(false);
+    expect(c.monthMature).toBe(false);
+    expect(c.effective).toEqual({ from: '2026-11-01', to: '2026-11-23' });
+    expect(c.spend).toBe(920);
     expect(c.projection).toBe(1200);
     expect(c.band).toEqual({ min: 900, max: 1100 });
     expect(c.verdict).toBe('por_encima');
     expect(c.complete).toBe(true);
   });
-  it('final (mes terminado): días sin confirmar y banda del acuerdo', () => {
+  it('previo (mes terminado en el calendario, aún sin madurar): sigue siendo parcial', () => {
     const c = closeMonth({ month: '2026-11-01', today: '2026-12-02', daily, covered, reference: { amount: 1100, mode: 'acuerdo' }, band: { min: 1000, max: 1300 } });
+    expect(c.status).toBe('ready');
+    expect(c.stage).toBe('previo');
+    expect(c.calendarFinished).toBe(true);
+    expect(c.monthMature).toBe(false);
+    expect(c.effective).toEqual({ from: '2026-11-01', to: '2026-11-29' });
+    // 28 días con 40 €; el 29 es maduro pero no está descargado.
+    expect(c.spend).toBe(1120);
+    expect(c.missingDays).toBe(1);
+    expect(c.complete).toBe(false);
+    expect(c.projection).toBeCloseTo(1158.62, 2);
+  });
+  it('final (mes terminado): días sin confirmar y banda del acuerdo', () => {
+    const c = closeMonth({ month: '2026-11-01', today: '2026-12-03', daily, covered, reference: { amount: 1100, mode: 'acuerdo' }, band: { min: 1000, max: 1300 } });
+    expect(c.status).toBe('ready');
     expect(c.stage).toBe('final');
+    expect(c.calendarFinished).toBe(true);
+    expect(c.monthMature).toBe(true);
+    expect(c.effective).toEqual({ from: '2026-11-01', to: '2026-11-30' });
     expect(c.spend).toBe(1120);
     expect(c.missingDays).toBe(2);
     expect(c.complete).toBe(false);
@@ -354,8 +375,12 @@ describe('Google Ads · revisión con la base de datos (modo simulado y una cuen
     // Un gestor (no administrador) no cambia la cuota: se conserva la anterior (ninguna).
     expect((g2.agreement as Record<string, unknown>).agencyFeeMonthly).toBeNull();
     // Informe: sin contacto que reciba «informes», no se crea ningún mensaje.
+    // Mes sintético descargado sin actividad: la barrera de madurez permite llegar a la de destinatarios.
+    const reportNow = new Date('2026-12-03T12:00:00Z');
+    await db.insert(adsDailyCoverage).values(days('2026-10-01', 31, () => ({ cost: 0, conversions: 0 }))
+      .map(({ day }) => ({ tenantId: tid, accountId: acc.id, day, complete: true, syncedAt: reportNow })));
     await saveReportDraft(tid, user, acc.id, '2026-10-01', 'Cliente: resumen', 'Texto de prueba del informe del mes, suficientemente largo.');
-    await expect(sendReportToApproval(tid, user, acc.id, '2026-10-01')).rejects.toThrow(/contacto/);
+    await expect(sendReportToApproval(tid, user, acc.id, '2026-10-01', reportNow)).rejects.toThrow(/contacto/);
     expect(await db.select().from(clientMessages).where(eq(clientMessages.clientId, client.id))).toHaveLength(0);
   }, 60_000);
 });

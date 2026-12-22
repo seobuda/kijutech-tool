@@ -757,6 +757,7 @@ export type ClientReply = { tenantId: string; inboundId: string; clientId: strin
 const GM2 = globalThis as unknown as {
   __kijuMailSender?: MailSender;
   __kijuCommsNotifier?: CommsApprovalNotifier;
+  __kijuClientMessageGuards?: Map<string, ClientMessageGuard>;
   __kijuReplyListeners?: Map<string, (r: ClientReply & { messageId: string; projectId: string | null; kind: string }) => Promise<void>>;
 };
 export function registerMailSender(s: MailSender): void {
@@ -783,6 +784,31 @@ export function registerClientReplyListener(key: string, fn: (r: ClientReply & {
 }
 export function clientReplyListeners(): ((r: ClientReply & { messageId: string; projectId: string | null; kind: string }) => Promise<void>)[] {
   return [...(GM2.__kijuReplyListeners?.values() ?? [])];
+}
+/**
+ * Un módulo puede impedir que se apruebe o se envíe un mensaje a un cliente (p. ej. Ads, con el informe del mes).
+ * Devuelve el motivo del bloqueo, o null si no pone reparos. Lee el mensaje guardado, nunca parámetros de la web.
+ */
+export type ClientMessageGuard = (tenantId: string, messageId: string, phase: 'approve' | 'send') => Promise<string | null>;
+export function registerClientMessageGuard(key: string, fn: ClientMessageGuard): void {
+  (GM2.__kijuClientMessageGuards ??= new Map()).set(key, fn);
+}
+/** Primer motivo de bloqueo, o null si todas las guardas lo permiten. Sin guardas registradas, o si una falla, bloquea. */
+export async function clientMessageBlocker(tenantId: string, messageId: string, phase: 'approve' | 'send'): Promise<string | null> {
+  const guards = GM2.__kijuClientMessageGuards;
+  if (!guards?.size) return 'Brain todavía no ha terminado de iniciarse y no puede comprobar este mensaje. Inténtalo de nuevo en unos minutos.';
+  const failed = 'No se ha podido comprobar si este mensaje puede salir. Inténtalo de nuevo en unos minutos.';
+  for (const [key, guard] of guards) {
+    try {
+      const reason = await guard(tenantId, messageId, phase);
+      if (reason !== null) return reason.trim() || failed;
+    } catch {
+      // Sin el detalle del error: puede llevar datos del cliente.
+      console.error(`[comms] la guarda ${key} ha fallado (${phase})`);
+      return failed;
+    }
+  }
+  return null;
 }
 
 // --- Lo que sabe un departamento de los proyectos de un cliente (Hito 2 SEO, 24 nov 2026) ----------------------------

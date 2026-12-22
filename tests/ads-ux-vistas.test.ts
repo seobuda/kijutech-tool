@@ -19,7 +19,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { adsAccounts, tenants } from '@/lib/db/schema';
+import { adsAccounts, adsClientReports, tenants } from '@/lib/db/schema';
 import { HOY_VISTAS, LEGACY_ANCHORS, MES_VISTAS, PANTALLAS_CON_VISTAS, PLAN_VISTAS, PLAN_VISTA_SECTIONS, RESUMEN_VISTAS, SIN_GUARDAR_ATTR, TERMINOS_VISTAS, frenaPorSinGuardar, hoyHref, mesHref, parseVista, planHref, resumenHref, terminosHref, visibleVistas } from '@/lib/ads/vistas';
 import { PLAN_RESPONSE_LABEL, PLAN_SECTIONS } from '@/lib/ads/plan-labels';
 import { TermBatch } from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/terminos/term-batch';
@@ -263,6 +263,102 @@ describe('Google Ads · cada vista se pinta con admin, editor y lector (CA3) y s
     const [acc] = await db.insert(adsAccounts).values({ tenantId: tidEmpty, customerId: '9994449901', name: 'Vistas vacía', simulated: true, tracked: true }).returning();
     emptyAccount = acc.id;
   }, 240_000);
+
+  // 2 de enero de 2027: enero no tiene días maduros y diciembre ha terminado, pero aún recibe leads.
+  const NOW_INMADURO = new Date('2027-01-02T12:00:00Z');
+  const CERO_LEADS = /(?:^|[^\d.,])0(?:,0+)? leads\b/i;
+  const mesInmaduro = async (month: string) => {
+    const { monthView } = await import('@/lib/ads/revision-views');
+    const v = await monthView(tidEmpty, emptyAccount, month, NOW_INMADURO);
+    if (!v) throw new Error(`monthView no devolvió la cuenta de prueba (${month})`);
+    return v;
+  };
+  const textoDe = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;|\s+/g, ' ').trim();
+  const botonesDe = (html: string) =>
+    (html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? []).map((b) => ({
+      text: textoDe(b),
+      disabled: /^<button\b[^>]*\sdisabled=""/.test(b)
+    }));
+  /** HTML completo del elemento con ese id, hasta su etiqueta de cierre. */
+  const bloqueConId = (html: string, id: string) => {
+    const open = new RegExp(`<([a-z][a-z0-9]*)\\b[^>]*\\sid="${id}"[^>]*>`).exec(html);
+    if (!open) throw new Error(`No hay ningún bloque con id="${id}"`);
+    const tags = new RegExp(`<(/?)${open[1]}\\b[^>]*>`, 'g');
+    tags.lastIndex = open.index;
+    let depth = 0;
+    for (let m = tags.exec(html); m; m = tags.exec(html)) {
+      depth += m[1] ? -1 : 1;
+      if (depth === 0) return html.slice(open.index, tags.lastIndex);
+    }
+    throw new Error(`El bloque con id="${id}" no se cierra`);
+  };
+
+  it('mes sin días maduros: conserva la previsión y marca el origen como pendiente, no como 0 leads', async () => {
+    const v = await mesInmaduro('2027-01-01');
+    expect(v.finished).toBe(false);
+    expect(v.computed.blockedReason).toBeTruthy();
+
+    const cierre = textoDe(renderToStaticMarkup(createElement(MesView, { v, canEdit: true, vista: 'cierre' })));
+    expect(cierre).toContain('Cifras pendientes');
+    expect(cierre).toContain('Aún no hay días maduros en este mes.');
+    expect(cierre).toContain('Previsión del mes');
+    expect(cierre).not.toMatch(CERO_LEADS);
+
+    const informe = renderToStaticMarkup(createElement(MesView, { v, canEdit: true, vista: 'informe' }));
+    const origen = textoDe(bloqueConId(informe, 'origen'));
+    expect(origen).toContain('Origen pendiente');
+    expect(origen).not.toMatch(CERO_LEADS);
+    expect(textoDe(informe)).not.toMatch(CERO_LEADS);
+  });
+
+  it('mes terminado pero inmaduro: el cierre se monta con Cerrar desactivado y sin aviso en la pestaña', async () => {
+    const v = await mesInmaduro('2026-12-01');
+    expect(v.finished).toBe(true);
+    expect(v.computed.blockedReason).toBeTruthy();
+    expect(mesTabNotes(v).cierreWarn).toBeFalsy();
+
+    const html = renderToStaticMarkup(createElement(MesView, { v, canEdit: true, vista: 'cierre' }));
+    const cerrar = botonesDe(html).filter((b) => /cerrar/i.test(b.text));
+    expect(cerrar.length).toBeGreaterThan(0);
+    expect(cerrar.every((b) => b.disabled)).toBe(true);
+  });
+
+  it('borrador manual con el periodo pendiente: visible y copiable, sin poder pasarlo a aprobación; el lector no tiene acciones', async () => {
+    const subject = 'Asunto manual de enero para la prueba';
+    const body = 'Texto manual del informe escrito antes de tener cifras maduras.';
+    const [fila] = await db
+      .insert(adsClientReports)
+      .values({ tenantId: tidEmpty, accountId: emptyAccount, month: '2027-01-01', subject, body, edited: true })
+      .returning();
+    try {
+      const v = await mesInmaduro('2027-01-01');
+      expect(v.computed.blockedReason).toBeTruthy();
+      expect(v.report).toMatchObject({ id: fila.id, subject, body, edited: true, sentAt: null });
+
+      const editor = renderToStaticMarkup(createElement(MesView, { v, canEdit: true, vista: 'informe' }));
+      expect(editor).toContain(subject);
+      expect(editor).toContain(body);
+      const botones = botonesDe(editor);
+      expect(botones.some((b) => /copiar/i.test(b.text) && !b.disabled)).toBe(true);
+      const pasar = botones.filter((b) => /pasar a aprobación/i.test(b.text));
+      expect(pasar).toHaveLength(1);
+      expect(pasar[0].disabled).toBe(true);
+
+      // El lector puede copiar, pero no guardar, cerrar ni pasar a aprobación.
+      for (const vista of ['cierre', 'informe'] as const) {
+        const lector = renderToStaticMarkup(createElement(MesView, { v, canEdit: false, vista }));
+        const acciones = botonesDe(lector).filter((b) => /guardar|cerrar|pasar a aprobación/i.test(b.text));
+        expect(acciones, vista).toEqual([]);
+      }
+
+      // Leer y pintar no cambia el borrador guardado.
+      const [despues] = await db.select().from(adsClientReports).where(eq(adsClientReports.id, fila.id));
+      expect(despues).toEqual(fila);
+    } finally {
+      await db.delete(adsClientReports).where(eq(adsClientReports.id, fila.id));
+    }
+  });
+
   afterAll(async () => {
     await cleanup();
     if (report.length) console.log(`[vistas] recuento por vista (bloques · h2 visibles · h3 · cifras destacadas · plegados de evidencia · por bloque: sub-apartados h3 y plegados a cualquier profundidad):\n${report.join('\n')}`);

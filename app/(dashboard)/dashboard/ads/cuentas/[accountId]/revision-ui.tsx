@@ -408,8 +408,12 @@ export function RefreshButton({ accountId }: { accountId: string }) {
   );
 }
 
-/** INF-07: cerrar un mes terminado, con la factura (opcional) para cuadrar y una nota. */
-export function CloseMonthForm({ accountId, month, spend, currency }: { accountId: string; month: string; spend: number; currency: string | null }) {
+/**
+ * INF-07: cerrar un mes terminado, con la factura (opcional) para cuadrar y una nota.
+ * R2: con `blockedReason` (mes en curso, inmaduro o con descargas pendientes) no se puede cerrar, pero la factura y la
+ * nota se siguen pudiendo escribir y no se pierden cuando el mes pasa a estar listo.
+ */
+export function CloseMonthForm({ accountId, month, spend, currency, blockedReason = null }: { accountId: string; month: string; spend: number | null; currency: string | null; blockedReason?: string | null }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [invoice, setInvoice] = useState('');
@@ -428,6 +432,8 @@ export function CloseMonthForm({ accountId, month, spend, currency }: { accountI
       data-sin-guardar={unsaved ? '' : undefined}
       onSubmit={(e) => {
         e.preventDefault();
+        // El botón ya está desactivado; esto cubre cualquier otro envío del formulario, antes de confirmar o llamar al servidor.
+        if (pending || blockedReason) return;
         start(async () => {
           if (invoice.trim() && invoiceNum === null) return setMsg({ ok: false, text: 'No se entiende el importe de la factura (p. ej. 1.500,25).' });
           // U21 (tanda 6): cerrar el mes no tiene vuelta atrás, y se dice antes de confirmar.
@@ -444,7 +450,7 @@ export function CloseMonthForm({ accountId, month, spend, currency }: { accountI
       <div className="grid gap-2 sm:grid-cols-[12rem_1fr]">
         <label className="flex flex-col gap-1 text-sm">
           Factura de Google (opcional)
-          <Input value={invoice} onChange={(e) => setInvoice(e.target.value.replace(/[^0-9.,]/g, ''))} inputMode="decimal" placeholder={`${formatEs(spend, 2, 2)} ${currency ?? ''}`} />
+          <Input value={invoice} onChange={(e) => setInvoice(e.target.value.replace(/[^0-9.,]/g, ''))} inputMode="decimal" placeholder={spend === null ? 'Importe de la factura' : `${formatEs(spend, 2, 2)} ${currency ?? ''}`} />
           {invoice.trim() !== '' && <span className={invoiceNum === null ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}>{invoiceNum === null ? 'No se entiende la cifra (p. ej. 1.500,25)' : esEcho(invoiceNum, 'money', currency)}</span>}
         </label>
         <label className="flex flex-col gap-1 text-sm">
@@ -452,9 +458,14 @@ export function CloseMonthForm({ accountId, month, spend, currency }: { accountI
           <Input value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} placeholder="p. ej. el cliente pidió compensar en el mes siguiente" />
         </label>
       </div>
-      <Button type="submit" size="sm" disabled={pending}>
+      <Button type="submit" size="sm" disabled={pending || !!blockedReason}>
         <Lock aria-hidden /> Cerrar el mes
       </Button>
+      {blockedReason && (
+        <p role="status" className="text-sm">
+          Todavía no se puede cerrar: {blockedReason}
+        </p>
+      )}
       <p className="text-xs text-muted-foreground">No se puede reabrir: comprueba la factura antes de cerrar.</p>
       <Flash msg={msg} />
     </form>
@@ -462,14 +473,14 @@ export function CloseMonthForm({ accountId, month, spend, currency }: { accountI
 }
 
 /** INF-03: borrador del informe al cliente. Guardar (se marca «editado»: el recálculo ya no lo pisa) y pasar a aprobación. */
-export function ReportEditor({ accountId, month, subject, body, status, canSend, cannotSend }: { accountId: string; month: string; subject: string; body: string; status: string; canSend: boolean; cannotSend: string | null }) {
+export function ReportEditor({ accountId, month, subject, body, status, canSend, cannotSend, failedDelivery = false }: { accountId: string; month: string; subject: string; body: string; status: string; canSend: boolean; cannotSend: string | null; failedDelivery?: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [s, setS] = useState(subject);
   const [b, setB] = useState(body);
   const [msg, setMsg] = useState<Msg>(null);
   const dirty = s !== subject || b !== body;
-  const locked = status === 'en_aprobacion';
+  const locked = status === 'en_aprobacion' && !failedDelivery;
   // U21 (tanda 6): aviso del navegador al salir con el informe editado sin guardar.
   useBeforeUnload(dirty && !locked);
   return (
@@ -486,7 +497,7 @@ export function ReportEditor({ accountId, month, subject, body, status, canSend,
           <Button
             size="sm"
             variant="outline"
-            disabled={pending || (!dirty && status !== 'sin_guardar')}
+            disabled={pending || (!dirty && status !== 'sin_guardar' && !failedDelivery)}
             onClick={() =>
               start(async () => {
                 const r = await saveAdsReportAction(accountId, month, s, b);
@@ -501,7 +512,7 @@ export function ReportEditor({ accountId, month, subject, body, status, canSend,
         {!locked && (
           <Button
             size="sm"
-            disabled={pending || dirty || !canSend || status === 'sin_guardar'}
+            disabled={pending || dirty || !canSend || status === 'sin_guardar' || failedDelivery}
             title={dirty ? 'Guarda antes los cambios' : (cannotSend ?? undefined)}
             onClick={() =>
               start(async () => {
@@ -516,7 +527,7 @@ export function ReportEditor({ accountId, month, subject, body, status, canSend,
           </Button>
         )}
       </div>
-      {status === 'sin_guardar' && <p className="text-xs text-muted-foreground">Vista previa sin guardar: el borrador se guarda solo el día 1 del mes siguiente, o pulsa «Guardar borrador» (o «Recalcular ahora»).</p>}
+      {status === 'sin_guardar' && <p className="text-xs text-muted-foreground">Vista previa sin guardar: el borrador automático solo se crea cuando los datos del mes están maduros y completos. Si quieres conservar este texto, pulsa «Guardar borrador».</p>}
       {!canSend && cannotSend && <p className="text-xs text-muted-foreground">{cannotSend}</p>}
       <Flash msg={msg} />
     </div>

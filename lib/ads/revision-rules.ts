@@ -6,10 +6,11 @@
 //  - INF-02/03/04/08: textos (resumen de la semana, informe mensual, aviso al cliente y ficha de reunión), todo por
 //    código y sin IA: son borradores que revisa y envía una persona.
 // Todo en la moneda de la cuenta. Nada de esto escribe en Google Ads.
-// Sin importaciones (salvo lib/ads/medicion-rama.ts, que tampoco tiene): el formulario del acuerdo lo usa también en el
-// navegador (cálculo en vivo del CPL máximo), y lib/ads/rules.ts usa node:crypto. Las tres utilidades de fechas son las
-// mismas que allí.
+// Solo importa módulos puros (lib/ads/medicion-rama.ts y lib/ads/periodo.ts, la regla común de cifras maduras): el
+// formulario del acuerdo usa este archivo también en el navegador (cálculo en vivo del CPL máximo). Las tres utilidades
+// de fechas son las mismas que en lib/ads/rules.ts.
 import { isInflatedMeasurement, isTentativeMeasurement } from '@/lib/ads/medicion-rama';
+import { maturePeriod } from '@/lib/ads/periodo';
 function addDays(ymd: string, n: number): string {
   const d = new Date(`${ymd}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + n);
@@ -215,13 +216,24 @@ export function reviewTriggers(goal: { kind: string; validFrom: string } | null,
 export type DayRow = { day: string; cost: number; conversions: number; clicks?: number };
 export type BudgetRow = { nativeId: string; name: string | null; amount: number | null; period: string | null; status: string | null; campaigns: string[]; shared: boolean };
 
-export type CloseCalc = {
+type CloseCalcBase = {
   month: string;
+  /** 'final' solo cuando todos los días del mes están maduros; la cobertura va aparte, en `complete`. */
   stage: 'previo' | 'final';
-  spend: number;
-  projection: number;
   reference: { amount: number; mode: 'acuerdo' | 'presupuestos' } | null;
   band: { min: number; max: number } | null;
+  /** El mes ya terminó en el calendario de la cuenta (puede tener aún días sin madurar). */
+  calendarFinished: boolean;
+  /** El último día del mes ya está maduro. */
+  monthMature: boolean;
+};
+
+/** Hay al menos un día maduro: todas las cifras son solo de `effective`. */
+export type CloseCalcReady = CloseCalcBase & {
+  status: 'ready';
+  effective: { from: string; to: string };
+  spend: number;
+  projection: number;
   deviation: number | null;
   verdict: 'en_banda' | 'por_encima' | 'por_debajo' | 'sin_referencia';
   conversions: number;
@@ -231,40 +243,84 @@ export type CloseCalc = {
   elapsed: number;
 };
 
+/** Ningún día del mes está maduro todavía. No significa que falte una descarga. */
+export type CloseCalcPending = CloseCalcBase & {
+  status: 'pending';
+  effective: null;
+  spend: null;
+  projection: null;
+  deviation: null;
+  verdict: 'sin_referencia';
+  conversions: null;
+  cpl: null;
+  complete: false;
+  missingDays: 0;
+  elapsed: 0;
+};
+
+export type CloseCalc = CloseCalcReady | CloseCalcPending;
+
 /**
- * Cuadre del mes: gasto hasta ayer (o del mes entero si ya terminó), proyección, referencia (lo pactado o la suma de
- * presupuestos) y banda (mínimo-máximo del acuerdo; sin ellos, ±10 % de la referencia, como la regla 8).
+ * Cuadre del mes: gasto hasta el último día maduro (o del mes entero si ya ha madurado), proyección, referencia (lo
+ * pactado o la suma de presupuestos) y banda (mínimo-máximo del acuerdo; sin ellos, ±10 % de la referencia, como la
+ * regla 8). Si el mes terminó pero sus últimos días aún no están maduros, sigue siendo 'previo' y se proyecta.
+ * Dar el mes por definitivo exige status 'ready', calendarFinished, monthMature y complete.
  */
 export function closeMonth(x: { month: string; today: string; daily: DayRow[]; covered: Set<string>; reference: { amount: number; mode: 'acuerdo' | 'presupuestos' } | null; band: { min: number | null; max: number | null } | null; tolerance?: number }): CloseCalc {
   const first = x.month;
   const last = monthEnd(first);
-  const finished = x.today > last;
-  const through = finished ? last : addDays(x.today, -1);
+  const mature = maturePeriod({ desde: first, hasta: last }, x.today);
+  const monthMature = last <= mature.latestMatureDay;
+  const tol = x.tolerance ?? 0.1;
+  const ref = x.reference;
+  let band: CloseCalcBase['band'] = null;
+  if (ref) band = { min: round2(x.band?.min ?? ref.amount * (1 - tol)), max: round2(x.band?.max ?? ref.amount * (1 + tol)) };
+  const base: CloseCalcBase = {
+    month: first,
+    stage: monthMature ? 'final' : 'previo',
+    reference: ref,
+    band,
+    calendarFinished: x.today > last,
+    monthMature
+  };
+  // La comparación con `first` es necesaria: en un mes futuro, el periodo pedido se recorta y dejaría de ser este mes.
+  if (mature.status === 'pending' || first > mature.latestMatureDay) {
+    return {
+      ...base,
+      status: 'pending',
+      effective: null,
+      spend: null,
+      projection: null,
+      deviation: null,
+      verdict: 'sin_referencia',
+      conversions: null,
+      cpl: null,
+      complete: false,
+      missingDays: 0,
+      elapsed: 0
+    };
+  }
+  const through = monthMature ? last : mature.latestMatureDay;
   const inMonth = x.daily.filter((d) => d.day >= first && d.day <= through);
   const spend = round2(inMonth.reduce((s, d) => s + d.cost, 0));
   const conversions = Math.round(inMonth.reduce((s, d) => s + d.conversions, 0) * 100) / 100;
-  const elapsed = through < first ? 0 : daysBetween(first, through) + 1;
+  const elapsed = daysBetween(first, through) + 1;
   let missing = 0;
   for (let d = first; d <= through; d = addDays(d, 1)) if (!x.covered.has(d)) missing++;
   const total = daysInMonth(first);
-  const projection = finished ? spend : elapsed > 0 ? round2((spend / elapsed) * total) : 0;
-  const tol = x.tolerance ?? 0.1;
-  const ref = x.reference;
-  let band: CloseCalc['band'] = null;
-  if (ref) band = { min: round2(x.band?.min ?? ref.amount * (1 - tol)), max: round2(x.band?.max ?? ref.amount * (1 + tol)) };
-  const verdict: CloseCalc['verdict'] = !ref || !band || elapsed === 0 ? 'sin_referencia' : projection > band.max ? 'por_encima' : projection < band.min ? 'por_debajo' : 'en_banda';
+  const projection = monthMature ? spend : round2((spend / elapsed) * total);
+  const verdict: CloseCalcReady['verdict'] = !ref || !band ? 'sin_referencia' : projection > band.max ? 'por_encima' : projection < band.min ? 'por_debajo' : 'en_banda';
   return {
-    month: first,
-    stage: finished ? 'final' : 'previo',
+    ...base,
+    status: 'ready',
+    effective: { from: first, to: through },
     spend,
     projection,
-    reference: ref,
-    band,
-    deviation: ref && elapsed > 0 ? Math.round((projection / ref.amount - 1) * 10000) / 10000 : null,
+    deviation: ref ? Math.round((projection / ref.amount - 1) * 10000) / 10000 : null,
     verdict,
     conversions,
     cpl: conversions > 0 ? round2(spend / conversions) : null,
-    complete: missing === 0 && elapsed > 0,
+    complete: missing === 0,
     missingDays: missing,
     elapsed
   };

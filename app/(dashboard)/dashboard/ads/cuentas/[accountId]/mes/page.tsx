@@ -31,8 +31,10 @@ export default async function AdsMonthPage({ params, searchParams }: { params: P
   const v = await monthView(user.tenantId, accountId, mes);
   if (!v) notFound();
   const review = vista==='informe' && v.report.status==='en_aprobacion' && v.report.messageStatus==='pendiente_aprobacion'
-    && !v.simulated && (await checkPermission('admin')).ok;
-  const decision = review ? await pendingReportDecision(user.tenantId,v.accountId,v.month).catch(()=>null) : null;
+    && !v.computed.blockedReason && !v.simulated && (await checkPermission('admin')).ok;
+  // R2: con el mes sin madurar o incompleto el informe se puede leer, pero no se ofrece aprobarlo (el servidor lo vuelve a comprobar).
+  const blockedReason = v.computed.blockedReason;
+  const decision = review && !blockedReason ? await pendingReportDecision(user.tenantId,v.accountId,v.month).catch(()=>null) : null;
   // El mes solo va en la dirección si el usuario eligió uno (sin él, la pantalla abre el último mes terminado).
   const chosen = mes ? v.month : null;
   const notes = mesTabNotes(v);

@@ -3,6 +3,9 @@
 // propio contenedor de la aplicación, sin servicios adicionales.
 export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
+    // Validar el entorno aislado antes de importar módulos con efectos, incluido el registro de errores.
+    const { backgroundWorkers } = await import('./lib/core/runtime-mode');
+    const workers = backgroundWorkers(process.env);
     // Registro central de errores (17 nov 2026): lo que se escribe con console.error/console.warn y las promesas
     // rechazadas sin capturar quedan también en la base (sys_error_*), no solo en `docker logs`.
     const { captureConsole, reportProcessError } = await import('./lib/core/errors');
@@ -15,12 +18,11 @@ export async function register() {
     wireApp();
     // Cimientos (23 nov 2026): APP_ROLE=web solo atiende la web y el bot; APP_ROLE=worker solo corre la cola de
     // trabajos (contenedor aparte en producción); sin APP_ROLE (local, un solo contenedor) hace las dos cosas.
-    const role = process.env.APP_ROLE ?? '';
-    if (role !== 'worker') {
+    if (workers.telegram) {
       const { startTelegramWorkers } = await import('./lib/operaciones/telegram-worker');
       startTelegramWorkers();
     }
-    if (role !== 'web') {
+    if (workers.queue) {
       const { startWorker } = await import('./lib/core/jobs');
       startWorker();
     }
@@ -29,7 +31,8 @@ export async function register() {
 
 // Errores de las peticiones (páginas, acciones del servidor, rutas de API): al registro central con su ruta.
 export async function onRequestError(err: unknown, request: { path?: string; method?: string; headers?: Record<string, string | string[] | undefined> }, context: { routerKind?: string; routePath?: string; routeType?: string }) {
-  if (process.env.NEXT_RUNTIME !== 'nodejs') return;
-  const { reportRequestError } = await import('./lib/core/errors');
-  reportRequestError(err, request, context);
+  if (process.env.NEXT_RUNTIME === 'nodejs') {
+    const { reportRequestError } = await import('./lib/core/errors');
+    reportRequestError(err, request, context);
+  }
 }

@@ -1,4 +1,7 @@
 import type { NextConfig } from 'next';
+import { backgroundWorkers } from './lib/core/runtime-mode';
+
+const { preview: isolatedPreview } = backgroundWorkers(process.env);
 
 // Cabeceras de seguridad básicas para todas las rutas.
 // - No se fija script-src: Next.js usa scripts en línea y una CSP con nonce exige un montaje
@@ -23,7 +26,7 @@ const securityHeaders = [
 // (PPR pasó a Cache Components, que no usamos). Se retiran sin sustituto.
 const nextConfig: NextConfig = {
   // El laboratorio escucha dentro de Docker, pero Chrome accede por la interfaz local.
-  ...(process.env.ADS_TRIAL_TENANT && process.env.BASE_URL === 'http://127.0.0.1:3217'
+  ...((process.env.ADS_TRIAL_TENANT && process.env.BASE_URL === 'http://127.0.0.1:3217') || isolatedPreview
     ? { allowedDevOrigins: ['127.0.0.1'] } : {}),
   poweredByHeader: false,
   async headers() {

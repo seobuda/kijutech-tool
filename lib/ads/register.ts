@@ -1,6 +1,7 @@
 import 'server-only';
 import { adsClientLimits } from '@/lib/ads/client-limits';
-import { registerClientLimitsProvider } from '@/lib/core/capabilities';
+import { adsReportMessageBlocker } from '@/lib/ads/report-message-guard';
+import { registerClientLimitsProvider, registerClientMessageGuard } from '@/lib/core/capabilities';
 
 // Módulo Google Ads: alta en el núcleo al arrancar (lo llama wireApp() en la web y en el trabajador).
 //  - Tipos de trabajo de la cola (ads.descubrir, ads.estructura, ads.sincronizar, ads.cambios, ads.latido, ads.historico)
@@ -65,6 +66,8 @@ export const ADS_PAUSE_TASK = 'ads pausa de emergencia';
 
 let done = false;
 export function registerAdsCapabilities(): void {
+  // Antes del retorno temprano: volver a registrar la misma clave es inocuo y refresca la guarda del registro global.
+  registerClientMessageGuard('ads.month', adsReportMessageBlocker);
   if (done) return;
   done = true;
 
