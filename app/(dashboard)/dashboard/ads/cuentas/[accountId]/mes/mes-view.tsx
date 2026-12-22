@@ -66,13 +66,90 @@ export function mesTabNotes(v: MonthView): { cierre: string; cierreWarn: boolean
   };
 }
 
+/** Propuesta de presupuestos diarios del mes siguiente (también en la pantalla v2, plegada). */
+export function PropuestaPresupuestos({ v }: { v: MonthView }) {
+  const p = v.computed.proposal;
+  const cur = v.currency;
+  return (
+            <div>
+              <h3 className="mb-1 font-semibold">Propuesta de presupuestos diarios para {fmtMonth(p.month)} (se aplica a mano en Google Ads)</h3>
+              {p.lines.length ? (
+                <ul className="divide-y rounded-lg border">
+                  {p.lines.map((l) => (
+                    <li key={l.nativeId} className="flex flex-wrap justify-between gap-2 px-3 py-1.5">
+                      <span>
+                        {l.name ?? l.nativeId}
+                        {l.shared && <Badge tone="info">compartido</Badge>} <span className="text-xs text-muted-foreground">{l.campaigns.slice(0, 3).join(', ')}</span>
+                      </span>
+                      <span>
+                        {money(l.current, cur)}/día → <strong>{money(l.proposed, cur)}/día</strong>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {/* ADS-17-PLAN: las notas de cómo se calculó la propuesta, plegadas (la decisión es la tabla de arriba). */}
+              {p.notes.length > 0 && (
+                <details open={p.lines.length === 0 || undefined} className="mt-1 text-xs text-muted-foreground">
+                  <summary className="cursor-pointer hover:text-foreground">Cómo se calculó ({p.notes.length})</summary>
+                  <ul className="mt-1 list-disc pl-5">
+                    {p.notes.map((n, i) => (
+                      <li key={i}>{n}</li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </div>
+  );
+}
+
+/** Previsión del mes siguiente e historial con su error publicado (también en la pantalla v2, plegada). */
+export function PrevisionYError({ v }: { v: MonthView }) {
+  const p = v.computed.proposal;
+  const cur = v.currency;
+  return (
+          <div className="space-y-2 text-sm">
+            {v.computed.next.ok ? (
+              <p>
+                <LineChart className="mr-1 inline size-4 text-muted-foreground" aria-hidden />
+                {fmtMonth(p.month)}: entre <strong>{v.computed.next.p10}</strong> y <strong>{v.computed.next.p90}</strong> leads (lo más probable {v.computed.next.p50}) con {money(v.computed.next.spendPlanned, cur)}.
+                <span className="block text-xs text-muted-foreground">{v.computed.next.note}</span>
+              </p>
+            ) : (
+              <p className="text-muted-foreground">{v.computed.next.note}</p>
+            )}
+            {v.forecastHistory.length ? (
+              <details className="text-sm">
+                <summary className="cursor-pointer text-muted-foreground hover:text-foreground">{historySummary(v.forecastHistory)}</summary>
+              <ul className="mt-2 divide-y">
+                {v.forecastHistory.map((f) => (
+                  <li key={f.month} className="flex flex-wrap justify-between gap-2 py-1">
+                    <span>
+                      {f.label}
+                      {f.retro && <Badge tone="neutral">reconstruida</Badge>}
+                    </span>
+                    <span className="text-xs">
+                      {range(f.p10, f.p90)} (lo más probable {f.p50 === null ? NONE : num(f.p50, 0)}) · real {f.actual === null ? 'pendiente' : n1(f.actual)}{' '}
+                      {f.inRange !== null && <Badge tone={f.inRange ? 'success' : 'warning'}>{f.inRange ? 'dentro' : 'fuera'}</Badge>}
+                      {f.errorPct !== null && ` ${f.errorPct >= 0 ? '+' : ''}${pct(f.errorPct)}`}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              </details>
+            ) : (
+              <EmptyState icon={LineChart} title="Sin previsiones guardadas" description="Se guardan solas cada día (o con «Recalcular ahora»)." className="py-6" />
+            )}
+          </div>
+  );
+}
+
 function CierreView({ v, canEdit }: { v: MonthView; canEdit: boolean }) {
   const c = v.computed.close;
   const cur = v.currency;
   const blockedReason = v.computed.blockedReason;
   // Sin cifras maduras no hay veredicto.
   const verdict = (c.status === 'ready' ? VERDICT[c.verdict] : undefined) ?? VERDICT.sin_referencia;
-  const p = v.computed.proposal;
   return (
     <>
       <Block id="cifras">
@@ -121,83 +198,39 @@ function CierreView({ v, canEdit }: { v: MonthView; canEdit: boolean }) {
             ) : (
               <p className="text-muted-foreground">El mes está en curso: se cierra cuando termine y sus datos estén completos y maduros. En los cinco últimos días se guarda solo el cuadre previo.</p>
             )}
-            <div>
-              <h3 className="mb-1 font-semibold">Propuesta de presupuestos diarios para {fmtMonth(p.month)} (se aplica a mano en Google Ads)</h3>
-              {p.lines.length ? (
-                <ul className="divide-y rounded-lg border">
-                  {p.lines.map((l) => (
-                    <li key={l.nativeId} className="flex flex-wrap justify-between gap-2 px-3 py-1.5">
-                      <span>
-                        {l.name ?? l.nativeId}
-                        {l.shared && <Badge tone="info">compartido</Badge>} <span className="text-xs text-muted-foreground">{l.campaigns.slice(0, 3).join(', ')}</span>
-                      </span>
-                      <span>
-                        {money(l.current, cur)}/día → <strong>{money(l.proposed, cur)}/día</strong>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              {/* ADS-17-PLAN: las notas de cómo se calculó la propuesta, plegadas (la decisión es la tabla de arriba). */}
-              {p.notes.length > 0 && (
-                <details open={p.lines.length === 0 || undefined} className="mt-1 text-xs text-muted-foreground">
-                  <summary className="cursor-pointer hover:text-foreground">Cómo se calculó ({p.notes.length})</summary>
-                  <ul className="mt-1 list-disc pl-5">
-                    {p.notes.map((n, i) => (
-                      <li key={i}>{n}</li>
-                    ))}
-                  </ul>
-                </details>
-              )}
-            </div>
+            <PropuestaPresupuestos v={v} />
           </div>
         </Section>
       </Block>
 
       <Block id="prevision">
         <Section title="Previsión y su error" description="Siempre un rango probable: 8 de cada 10 veces el mes cae dentro. Cada mes se compara con lo que pasó y el error se publica, también en el informe.">
-          <div className="space-y-2 text-sm">
-            {v.computed.next.ok ? (
-              <p>
-                <LineChart className="mr-1 inline size-4 text-muted-foreground" aria-hidden />
-                {fmtMonth(p.month)}: entre <strong>{v.computed.next.p10}</strong> y <strong>{v.computed.next.p90}</strong> leads (lo más probable {v.computed.next.p50}) con {money(v.computed.next.spendPlanned, cur)}.
-                <span className="block text-xs text-muted-foreground">{v.computed.next.note}</span>
-              </p>
-            ) : (
-              <p className="text-muted-foreground">{v.computed.next.note}</p>
-            )}
-            {v.forecastHistory.length ? (
-              <details className="text-sm">
-                <summary className="cursor-pointer text-muted-foreground hover:text-foreground">{historySummary(v.forecastHistory)}</summary>
-              <ul className="mt-2 divide-y">
-                {v.forecastHistory.map((f) => (
-                  <li key={f.month} className="flex flex-wrap justify-between gap-2 py-1">
-                    <span>
-                      {f.label}
-                      {f.retro && <Badge tone="neutral">reconstruida</Badge>}
-                    </span>
-                    <span className="text-xs">
-                      {range(f.p10, f.p90)} (lo más probable {f.p50 === null ? NONE : num(f.p50, 0)}) · real {f.actual === null ? 'pendiente' : n1(f.actual)}{' '}
-                      {f.inRange !== null && <Badge tone={f.inRange ? 'success' : 'warning'}>{f.inRange ? 'dentro' : 'fuera'}</Badge>}
-                      {f.errorPct !== null && ` ${f.errorPct >= 0 ? '+' : ''}${pct(f.errorPct)}`}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              </details>
-            ) : (
-              <EmptyState icon={LineChart} title="Sin previsiones guardadas" description="Se guardan solas cada día (o con «Recalcular ahora»)." className="py-6" />
-            )}
-          </div>
+          <PrevisionYError v={v} />
         </Section>
       </Block>
     </>
   );
 }
 
-function InformeView({ v, canEdit, approval }: { v: MonthView; canEdit: boolean; approval?: React.ReactNode }) {
+/** De dónde vienen los leads, con el gasto de cada origen (también en el informe v2, plegado). */
+export function OrigenLeads({ v }: { v: MonthView }) {
   const cur = v.currency;
   const split = v.computed.split;
+  return split.status === 'pending' ? (
+          <EmptyState icon={CalendarRange} title="Origen pendiente" description={split.note} className="py-6" />
+        ) : (
+          <>
+            <p className="mb-3 text-xs text-muted-foreground">{effectiveLabel(split.effective)}. Marca y automático sin desglose (Performance Max, AI Max) van aparte: no está demostrado que sean leads nuevos.</p>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <StatCard label="Sin marca (captación)" value={n1(split.nonBrand.conversions)} hint={money(split.nonBrand.cost, cur)} />
+              <StatCard label="Marca" value={split.termsAvailable ? n1(split.brand.conversions) : NONE} hint={split.termsAvailable ? money(split.brand.cost, cur) : `No separable: ${split.note}`} />
+              <StatCard label="Automático sin desglose" value={n1(split.automatic.conversions)} hint={`${money(split.automatic.cost, cur)}${split.automaticNames.length ? ` · ${split.automaticNames.slice(0, 2).join(', ')}` : ''}`} />
+            </div>
+          </>
+        );
+}
+
+function InformeView({ v, canEdit, approval }: { v: MonthView; canEdit: boolean; approval?: React.ReactNode }) {
   const blockedReason = v.computed.blockedReason;
   const canSend = !v.simulated && v.hasClient && !blockedReason;
   const cannotSend = v.simulated ? 'Cuenta simulada: el informe es de muestra y no se envía a nadie; puedes copiarlo.' : !v.hasClient ? 'La cuenta no tiene cliente vinculado: no hay a quién enviarlo.' : blockedReason;
@@ -265,18 +298,7 @@ function InformeView({ v, canEdit, approval }: { v: MonthView; canEdit: boolean;
       </Fold>
 
       <Fold id="origen" block title="De dónde vienen los leads" summary={originSummary(v)}>
-        {split.status === 'pending' ? (
-          <EmptyState icon={CalendarRange} title="Origen pendiente" description={split.note} className="py-6" />
-        ) : (
-          <>
-            <p className="mb-3 text-xs text-muted-foreground">{effectiveLabel(split.effective)}. Marca y automático sin desglose (Performance Max, AI Max) van aparte: no está demostrado que sean leads nuevos.</p>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <StatCard label="Sin marca (captación)" value={n1(split.nonBrand.conversions)} hint={money(split.nonBrand.cost, cur)} />
-              <StatCard label="Marca" value={split.termsAvailable ? n1(split.brand.conversions) : NONE} hint={split.termsAvailable ? money(split.brand.cost, cur) : `No separable: ${split.note}`} />
-              <StatCard label="Automático sin desglose" value={n1(split.automatic.conversions)} hint={`${money(split.automatic.cost, cur)}${split.automaticNames.length ? ` · ${split.automaticNames.slice(0, 2).join(', ')}` : ''}`} />
-            </div>
-          </>
-        )}
+        <OrigenLeads v={v} />
       </Fold>
     </>
   );
