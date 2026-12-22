@@ -1,192 +1,235 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowDownRight, ArrowUpRight, CircleAlert, Lightbulb } from 'lucide-react';
-import { cn } from '@/lib/utils';
-import { PageContainer } from '@/components/ui/page';
 import { requirePagePermission } from '@/lib/auth/permissions';
+import { accountViewsCached } from '@/lib/ads/views';
 import { whyData } from '@/lib/ads/why-data';
 import { whyDimensions, type WhyDim } from '@/lib/ads/why-dims';
-import { day as fmtDay } from '@/lib/ads/format';
-import { periodQuery, withPeriod, type PeriodQuery, type RawPeriodQuery } from '@/lib/ads/periodo';
+import { WHY_METRICS, type WhyCampaign, type WhyMetric } from '@/lib/ads/why-rules';
+import { barras, cambioTexto, cuantas, diasConCambios, factores, lectura, palabras, quien, quienCambio, repartoCambios, type AntesAhora } from '@/lib/ads/cuenta-v2';
+import { anoPasado, cambiosPeriodo, diasRecientes } from '@/lib/ads/cuenta-v2-datos';
+import { day, money, num, when } from '@/lib/ads/format';
+import { matureComparisonLabel, maturePeriodLabel } from '@/lib/ads/period-labels';
+import { periodQuery, withPeriod, type RawPeriodQuery } from '@/lib/ads/periodo';
 import { OpenPeriodPicker, PeriodPicker } from '../../../_ui/period-picker';
-import { WHY_METRICS, type WhyMetric } from '@/lib/ads/why-rules';
-import { formatMetric } from '@/lib/ads/metric-rules';
-import { NONE } from '@/lib/ads/format';
-import { Panel } from '../../../_ui/panel';
+import { boton, Caja, ChipConfianza, Pantalla, Titulo, TituloSeccion, Vacio } from '../../../_ui/v2';
+import { Fold } from '../../../fold';
+import { enlace } from '../resumen-piezas';
+import { Barras, DiaADia, Multiplicacion, type DiaBarra } from './porque-piezas';
 
 export const dynamic = 'force-dynamic';
 
-// Rediseño Ads · E4 (docs/ads/REDISENO-ADS.md §9): el «¿por qué?» de una cifra de resultado. No es una pestaña: se llega
-// desde el enlace «¿Por qué?» de la cifra con la pregunta ya hecha. Usa solo lo que ya descargamos (campaña × día): la
-// cadena de causas (lib/ads/why-rules.ts, sobre la descomposición del motor) y qué campañas sumaron o restaron.
-// Solo lectura: permiso «view» como el Resumen.
-const METRIC_LABEL: Record<WhyMetric, string> = { conversiones: 'Conversiones', cpl: 'CPL' };
+const DIAS = 13;
+const cae = (que: string) => (e: unknown) => {
+  console.error(`[ads] ¿por qué? · ${que}:`, e instanceof Error ? e.message : e);
+  return null;
+};
+const antesAhora = (items: readonly WhyCampaign[]): AntesAhora[] => items.map((x) => ({ id: x.id, nombre: x.name, antes: x.before?.conversions ?? 0, ahora: x.after?.conversions ?? 0 }));
 
+// Google Ads v2 · Por qué cambian los resultados (ESPECIFICACION §5.11; Porque.dc.html). La carga es la de siempre
+// (whyData): tres factores que se multiplican, dónde está el cambio, el día a día y quién tocó qué. `?m=cpl` explica el
+// coste. Solo lectura y solo datos guardados.
 export default async function AdsWhyPage({ params, searchParams }: { params: Promise<{ accountId: string }>; searchParams: Promise<{ m?: string } & RawPeriodQuery> }) {
   const user = await requirePagePermission('view');
   const { accountId } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(accountId)) notFound();
   const sp = await searchParams;
   const metric: WhyMetric = WHY_METRICS.includes(sp.m as WhyMetric) ? (sp.m as WhyMetric) : 'conversiones';
-  // Selector de fechas (4 dic 2026): el mismo de las demás pantallas, también al respetar `comparar=0`.
-  const data = await whyData(user.tenantId, accountId, metric, 30, new Date(), periodQuery(sp, 30));
+  const now = new Date();
+  const [data, cuentas] = await Promise.all([whyData(user.tenantId, accountId, metric, 30, now, periodQuery(sp, 30)), accountViewsCached(user.tenantId)]);
   if (!data) notFound();
-  const { cur, prev, gap, view, periodLabel, maturity } = data;
+  const { cur, maturity, view, gap } = data;
   const ready = data.status === 'ready' ? data : null;
-  // Bloque 3 (3 dic): también por dispositivo y red y por palabra clave (si hay datos de los dos periodos). Un fallo aquí
-  // no tumba la página: se enseña lo de campañas.
-  const dims = ready?.view
-    ? await whyDimensions(user.tenantId, accountId, metric, { from: ready.cur.period.from, to: ready.cur.period.to }, { from: ready.cur.period.prevFrom, to: ready.cur.period.prevTo }, cur.currency).catch((e) => {
-        console.error('[ads] ¿por qué? por dispositivo y palabra:', e instanceof Error ? e.message : e);
-        return null;
-      })
-    : null;
+  const tipo = cuentas.find((x) => x.id === accountId)?.accountType ?? null;
+  const p = palabras(tipo);
+  const los = tipo === 'contactos' ? 'los leads' : tipo === 'tienda' ? 'las ventas' : 'las conversiones';
+  const rango = ready ? { from: ready.cur.period.from, to: ready.cur.period.to } : null;
+  const [dims, recientes, antiguo, cambios] = await Promise.all([
+    ready?.view ? whyDimensions(user.tenantId, accountId, metric, rango!, { from: ready.cur.period.prevFrom, to: ready.cur.period.prevTo }, cur.currency).catch(cae('dispositivos')) : null,
+    ready && ready.cur.period.to === maturity.latestMatureDay ? diasRecientes(user.tenantId, accountId, cur.today).catch(cae('últimos días')) : null,
+    rango ? anoPasado(user.tenantId, accountId, rango).catch(cae('año pasado')) : null,
+    rango ? cambiosPeriodo(user.tenantId, accountId, rango).catch(cae('cambios')) : null
+  ]);
+  const base = `/dashboard/ads/cuentas/${accountId}`;
   // Los enlaces llevan lo pedido, no el recorte: cada pantalla aplica la misma regla de días maduros.
-  const href = (m: WhyMetric) => withPeriod(`/dashboard/ads/cuentas/${accountId}/porque?m=${m}`, maturity.query);
+  const con = (ruta: string) => withPeriod(`${base}${ruta}`, maturity.query);
+  const cpl = metric === 'cpl';
 
   return (
-    <PageContainer className="space-y-4">
-      <h2 className="text-lg font-semibold">{view?.question ?? `¿Qué ha movido ${metric === 'cpl' ? 'el CPL' : 'las conversiones'}${ready ? ` en ${periodLabel}` : ''}?`}</h2>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-        <nav aria-label="Cifra" className="flex gap-1">
-          {WHY_METRICS.map((m) => (
-            <Link key={m} href={href(m)} aria-current={m === metric ? 'page' : undefined} className={cn('rounded-md border px-2.5 py-1', m === metric ? 'border-brand bg-brand/10 font-medium' : 'hover:bg-muted')}>
-              {METRIC_LABEL[m]}
-            </Link>
-          ))}
-        </nav>
-      </div>
-      <PeriodPicker period={maturity.requested} maturity={maturity} today={cur.today} compare />
+    <Pantalla>
+      <Titulo
+        contexto={[cur.accountName, maturePeriodLabel(maturity), matureComparisonLabel(maturity)].filter(Boolean).join(' · ')}
+        acciones={
+          <>
+            <Link href={withPeriod(`${base}/porque${cpl ? '' : '?m=cpl'}`, maturity.query)} className={boton('borde')}>{cpl ? `Ver por qué cambian ${los}` : `Ver el ${p.coste.toLowerCase()}`}</Link>
+            <PeriodPicker period={maturity.requested} maturity={maturity} today={cur.today} compare className="[&_span[role=status]]:sr-only" />
+          </>
+        }
+      >
+        {cpl ? `Por qué cambia el ${p.coste.toLowerCase()}` : `Por qué cambian ${los}`}
+      </Titulo>
 
       {!view ? (
-        <div className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">
-          {!ready ? (
-            <>
-              {periodLabel}. <OpenPeriodPicker />{' '}
-            </>
-          ) : !ready.cur.period.compare
-            ? 'Comparación desactivada. '
-            : gap
-            ? 'Hay días sin datos o en curso en uno de los dos periodos: la comparación saldría falseada. '
-            : 'No hay cifras de los dos periodos para comparar. '}
-          <Link href={withPeriod(`/dashboard/ads/cuentas/${accountId}/datos`, maturity.query)} className="text-brand hover:underline">
-            Ver los días en Datos
-          </Link>
+        <Vacio titulo={!ready ? 'Aún no hay días que cuenten en este periodo' : !ready.cur.period.compare ? 'La comparación está quitada' : gap ? 'Faltan días por descargar' : 'No hay cifras de los dos periodos'} accion={!ready || !ready.cur.period.compare ? <OpenPeriodPicker /> : <Link href={con('/datos')} className={enlace}>Ver los días →</Link>}>
+          {!ready ? `Los 2 últimos días todavía reciben ${p.muchas}. Elige un periodo más largo.` : !ready.cur.period.compare ? 'Sin periodo anterior no se puede decir qué ha cambiado.' : 'La comparación saldría falseada. Brain los descarga solo.'}
+        </Vacio>
+      ) : (
+        <Factores view={view} tipo={tipo} cpl={cpl} moneda={cur.currency} />
+      )}
+
+      {ready && view && (
+        <div className="grid gap-3 md:grid-cols-2">
+          <Caja>
+            <h2 className="mb-4 font-semibold">Qué campaña</h2>
+            <Campanas ready={ready} href={(id) => con(`/datos?campana=${encodeURIComponent(id)}`)} vacio={`Ninguna campaña tiene ${p.muchas} en estos periodos.`} />
+          </Caja>
+          <Caja>
+            <h2 className="mb-4 font-semibold">Dónde se vieron los anuncios</h2>
+            <Dimension dim={dims?.segment ?? null} vacio={`Ningún sitio tiene ${p.muchas} en estos periodos.`} />
+          </Caja>
         </div>
-      ) : (
-        <>
-          <Panel title="Lo que ha pasado" help="El resultado y la cadena de cifras que lo producen. Solo se marca un eslabón si su cambio es mayor que el ruido normal para estos volúmenes.">
-            <p className="mb-3 text-base font-medium">{view.headline}</p>
-            <ol className="divide-y rounded-lg border">
-              {view.chain.map((l, i) => (
-                <li key={l.key} className={cn('grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-0.5 px-3 py-2 text-sm sm:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))]', i === 0 && 'bg-muted/40 font-medium')}>
-                  <span>
-                    {i > 0 && <span className="text-muted-foreground">× </span>}
-                    {l.label}
-                    <span className="block text-xs font-normal text-muted-foreground">{l.help}</span>
-                  </span>
-                  <span className="hidden tabular-nums text-muted-foreground sm:block">{formatMetric(l.kind, l.before, cur.currency)}</span>
-                  <span className="hidden tabular-nums sm:block">{formatMetric(l.kind, l.after, cur.currency)}</span>
-                  <span className={cn('text-right tabular-nums', l.significant ? 'font-medium' : 'text-muted-foreground')}>
-                    {l.change ?? NONE}
-                    {i > 0 && <span className="block text-xs font-normal">{l.significant ? 'pesa en el cambio' : 'dentro de lo normal'}</span>}
-                  </span>
-                </li>
-              ))}
-            </ol>
-            <p className="mt-2 text-xs text-muted-foreground">Columnas: antes · ahora · cambio (en puntos para los porcentajes).</p>
-          </Panel>
-
-          <Panel title="Por qué" icon={<Lightbulb />} help="Escrito por reglas a partir de la cadena de arriba, sin IA: si una causa no supera el ruido, se dice.">
-            <ul className="space-y-2 text-sm leading-snug">
-              {view.reading.map((t, i) => (
-                <li key={i} className={cn(i === 0 && 'font-medium')}>
-                  {t}
-                </li>
-              ))}
-            </ul>
-            {/* Revisor (E4): las conversiones de los últimos días aún pueden llegar (retraso de atribución). */}
-            <p className="mt-3 flex items-start gap-2 text-xs text-muted-foreground">
-              <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-              Se dejan fuera los 2 últimos días: sus conversiones aún pueden llegar (retraso de atribución) y parecerían una caída que no es.
-            </p>
-            {view.caveat && (
-              <p className="mt-3 flex items-start gap-2 text-xs text-muted-foreground">
-                <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-                {view.caveat}
-              </p>
-            )}
-          </Panel>
-
-          {prev ? (
-            <div className="grid gap-4 md:grid-cols-2">
-              <Movers title="Lo que más ayudó" icon={<ArrowUpRight className="text-success" />} rows={view.helped} accountId={accountId} query={maturity.query} empty="Ninguna campaña mejora de forma visible." />
-              <Movers title="Lo que más restó" icon={<ArrowDownRight className="text-destructive" />} rows={view.hurt} accountId={accountId} query={maturity.query} empty="Ninguna campaña empeora de forma visible." />
-            </div>
-          ) : (
-            <p className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">No se ha podido leer el periodo anterior por campaña: falta el reparto entre campañas.</p>
-          )}
-          {dims && (
-            <div className="grid gap-4 md:grid-cols-2">
-              <DimPanel title="Por dispositivo y red" dim={dims.segment} help="Móvil, ordenador y tableta en la Búsqueda de Google y sus socios. Lo que más cambió entre los dos periodos." />
-              <DimPanel title="Por palabra clave" dim={dims.keyword} help="Las palabras clave que más sumaron o restaron entre los dos periodos." />
-            </div>
-          )}
-        </>
       )}
-    </PageContainer>
+
+      {ready && <Dias ready={ready} recientes={recientes ?? []} muchas={p.muchas} href={con('/datos')} />}
+      {ready && <Cambios ready={ready} cambios={cambios} />}
+
+      {ready && (
+        <Caja tono="duda" className="py-4 text-sm">
+          <p>
+            <strong>Frente al mismo periodo del año pasado:</strong>{' '}
+            {antiguo && ready.cur.totals.m && !ready.cur.totals.daysGap
+              ? `${cuantas(antiguo.resultados, p)} y ${money(antiguo.gasto, cur.currency)} de gasto entonces; ahora ${num(ready.cur.totals.m.conversions)} y ${money(ready.cur.totals.m.cost, cur.currency)}. Ayuda a ver si el cambio es normal para la época.`
+              : 'sin datos. Brain todavía no guarda esos días completos de esta cuenta.'}
+          </p>
+        </Caja>
+      )}
+
+      {view && (
+        <Fold title="Más detalle" summary="Por palabra clave y las cifras completas de siempre.">
+          <div className="flex flex-col gap-4">
+            <div>
+              <h3 className="mb-3 text-sm font-semibold">Por palabra clave</h3>
+              <Dimension dim={dims?.keyword ?? null} vacio={`Ninguna palabra clave tiene ${p.muchas} en estos periodos.`} />
+            </div>
+            {view.caveat && <p className="text-sm text-muted-foreground">{view.caveat}</p>}
+          </div>
+        </Fold>
+      )}
+      <nav aria-label="Datos completos" className="flex flex-wrap items-center gap-x-5 text-sm">
+        <span className="text-muted-foreground">Datos completos:</span>
+        <Link href={con('/datos')} className={enlace}>Por días y CSV</Link>
+        <Link href={con('/datos?vista=campanas')} className={enlace}>Por campaña</Link>
+        <Link href={con('/datos?vista=conversiones')} className={enlace}>Por conversión</Link>
+        <Link href={con('/datos?vista=horas')} className={enlace}>Por horas</Link>
+        <Link href={con('/optimizacion?vista=periodo')} className={enlace}>Comparar días</Link>
+      </nav>
+    </Pantalla>
   );
 }
 
-// Revisor (bloque 2): Datos con el MISMO periodo que el análisis, para no tener dos cifras. Viaja lo pedido: Datos aplica
-// la misma regla de días maduros y, al volver, la selección se conserva.
-function Movers({ title, icon, rows, accountId, query, empty }: { title: string; icon: React.ReactNode; rows: { id: string; name: string; text: string }[]; accountId: string; query: PeriodQuery; empty: string }) {
+type Ready = Extract<NonNullable<Awaited<ReturnType<typeof whyData>>>, { status: 'ready' }>;
+type Tipo = 'contactos' | 'tienda' | null;
+
+function Factores({ view, tipo, cpl, moneda }: { view: NonNullable<Ready['view']>; tipo: Tipo; cpl: boolean; moneda: string | null }) {
+  const p = palabras(tipo);
+  const fs = factores(view.chain, p, moneda);
+  const [r] = view.chain;
+  const l = lectura(view, p);
+  const fmt = (v: number | null) => (v === null ? `sin ${p.muchas}` : cpl ? money(v, moneda) : num(v));
+  const CUANTAS = ['', 'una cosa', 'dos cosas', 'tres cosas', 'cuatro cosas'];
   return (
-    <Panel title={title} icon={icon} help="Por campaña, frente al periodo anterior. Abre la campaña en Datos para ver sus días.">
-      {rows.length ? (
-        <ul className="divide-y text-sm">
-          {rows.map((r) => (
-            <li key={r.id} className="py-2">
-              <Link href={withPeriod(`/dashboard/ads/cuentas/${accountId}/datos?campana=${encodeURIComponent(r.id)}`, query)} className="font-medium text-brand hover:underline">
-                {r.name}
-              </Link>
-              <span className="block text-xs tabular-nums text-muted-foreground">{r.text}</span>
-            </li>
+    <Caja className="flex flex-col gap-4">
+      <TituloSeccion>{cpl ? `El ${p.coste.toLowerCase()} sale de dos cosas` : `${tipo === 'contactos' ? 'Los' : 'Las'} ${p.muchas} salen de multiplicar ${CUANTAS[fs.length] ?? 'varias cosas'}`}</TituloSeccion>
+      {cpl ? (
+        <ul className="grid gap-2 sm:grid-cols-3">
+          {[...fs.map((f) => ({ k: f.clave, a: f.etiqueta, b: f.ahora, c: f.nota })), { k: 'r', a: p.coste, b: fmt(r.after), c: cambioTexto(r.before, r.after, fmt) }].map((x) => (
+            <li key={x.k} className="rounded-lg bg-secondary/50 px-3.5 py-3"><span className="block text-sm text-muted-foreground">{x.a}</span><strong className="block text-xl tabular-nums">{x.b}</strong><span className="text-sm text-muted-foreground">{x.c}</span></li>
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-muted-foreground">{empty}</p>
+        <Multiplicacion factores={fs} resultado={{ etiqueta: p.Muchas, valor: fmt(r.after), nota: cambioTexto(r.before, r.after, fmt, (r.before ?? 0) >= 10), tono: r.good === null ? 'neutro' : r.good ? 'bien' : 'mal' }} />
       )}
-    </Panel>
+      <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        <ChipConfianza valor={l.confianza} />
+        <span className="min-w-0 flex-1 basis-60"><strong>Lectura:</strong> {l.texto}</span>
+      </p>
+    </Caja>
   );
 }
 
-function DimPanel({ title, dim, help }: { title: string; dim: WhyDim; help: string }) {
+function Campanas({ ready, href, vacio }: { ready: Ready; href: (id: string) => string; vacio: string }) {
+  if (!ready.prev) return <p className="text-sm text-muted-foreground">No se ha podido leer el periodo anterior por campaña.</p>;
+  const m = new Map<string, AntesAhora>();
+  for (const [clave, v] of [['antes', ready.prev], ['ahora', ready.cur]] as const) {
+    for (const c of v.byCampaign ?? []) m.set(c.nativeId, { ...(m.get(c.nativeId) ?? { id: c.nativeId, nombre: c.name, antes: 0, ahora: 0 }), [clave]: c.m?.conversions ?? 0 });
+  }
+  const { filas, resto } = barras([...m.values()]);
+  if (!filas.length) return <p className="text-sm text-muted-foreground">{vacio}</p>;
   return (
-    <Panel title={title} help={help}>
-      {!dim.available ? (
-        <p className="text-sm text-muted-foreground">
-          {!dim.since
-            ? 'Todavía no hay datos: se descargan una vez al día, en la pasada de mediodía.'
-            : dim.readyOn
-              ? `Hay datos desde el ${fmtDay(dim.since)}: con este periodo se podrá comparar hacia el ${fmtDay(dim.readyOn)}. Con menos días puede estar ya.`
-              : 'La última descarga se quedó atrás: se compara cuando se ponga al día (pasada de mediodía).'}
-        </p>
-      ) : dim.helped.length + dim.hurt.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Nada cambia de forma visible.</p>
+    <>
+      <Barras filas={filas} enlace={(f) => <Link href={href(f.id)} className="underline-offset-4 hover:underline">{f.nombre}</Link>} />
+      {resto > 0 && <p className="mt-2 text-sm text-muted-foreground">Y {num(resto)} más, en los datos por campaña.</p>}
+    </>
+  );
+}
+
+function Dimension({ dim, vacio }: { dim: WhyDim | null; vacio: string }) {
+  if (!dim) return <p className="text-sm text-muted-foreground">No se ha podido cargar. Es un fallo de Brain, no de la cuenta.</p>;
+  if (!dim.available) return <p className="text-sm text-muted-foreground">Sin datos de los dos periodos.{dim.since ? ` Brain los guarda desde el ${day(dim.since)}.` : ''}{dim.readyOn ? ` Se podrá comparar hacia el ${day(dim.readyOn)}.` : ''}</p>;
+  const { filas } = barras(antesAhora(dim.items));
+  return filas.length ? <Barras filas={filas} /> : <p className="text-sm text-muted-foreground">{vacio}</p>;
+}
+
+function Dias({ ready, recientes, muchas, href }: { ready: Ready; recientes: Awaited<ReturnType<typeof diasRecientes>>; muchas: string; href: string }) {
+  const dias: DiaBarra[] = [
+    ...ready.cur.days.slice(-(DIAS - recientes.length)).map((d) => ({ day: d.day, gasto: d.m?.cost ?? null, resultados: d.m?.conversions ?? null, cuenta: true, cambios: d.changes.length > 0 })),
+    ...recientes.map((d) => ({ ...d, cuenta: false, cambios: false }))
+  ];
+  if (!dias.length) return null;
+  return (
+    <Caja>
+      <div className="mb-3"><TituloSeccion accion={<Link href={href} className={enlace}>{day(dias[0].day)} → {day(dias[dias.length - 1].day)} · ver todos</Link>}>Día a día · gasto y {muchas}</TituloSeccion></div>
+      <DiaADia dias={dias} moneda={ready.cur.currency} muchas={muchas} />
+    </Caja>
+  );
+}
+
+function Cambios({ ready, cambios }: { ready: Ready; cambios: Awaited<ReturnType<typeof cambiosPeriodo>> | null }) {
+  const dias = diasConCambios(ready.cur.days);
+  const todos = (cambios ?? []).map((c) => ({ actor: c.actor, n: 1 }));
+  return (
+    <section className="flex flex-col gap-3">
+      <TituloSeccion>Qué cambió y quién lo hizo</TituloSeccion>
+      {!ready.cur.changesKnown ? (
+        <p className="text-sm text-muted-foreground">No se ha podido leer el historial de cambios. Es un fallo de Brain, no de la cuenta.</p>
+      ) : dias.length ? (
+        <ol className="divide-y rounded-xl border bg-card text-sm">
+          {dias.slice(0, 5).map((d) => {
+            const que = [...new Set((cambios ?? []).filter((c) => c.at.slice(0, 10) === d.day).map((c) => c.texto))].slice(0, 2);
+            return (
+              <li key={d.day} className="grid gap-x-4 px-5 py-3.5 sm:grid-cols-[5rem_1fr]">
+                <span className="font-semibold tabular-nums">{day(d.day)}</span>
+                <span>
+                  {d.cambios.length > 0 && <strong className="block font-semibold">{quienCambio(d.cambios)}</strong>}
+                  {d.eventos.map((e) => <strong key={e} className="block font-semibold">{e}</strong>)}
+                  {que.length > 0 && <span className="block text-muted-foreground">{que.join(' · ')}</span>}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
       ) : (
-        <ul className="divide-y text-sm">
-          {[...dim.helped.map((r) => ({ r, up: true })), ...dim.hurt.map((r) => ({ r, up: false }))].map(({ r, up }) => (
-            <li key={r.id} className="flex items-start gap-2 py-2">
-              {up ? <ArrowUpRight className="mt-0.5 size-4 shrink-0 text-success" aria-label="ayudó" /> : <ArrowDownRight className="mt-0.5 size-4 shrink-0 text-destructive" aria-label="restó" />}
-              <span className="min-w-0">
-                <span className="font-medium">{r.name}</span>
-                <span className="block text-xs tabular-nums text-muted-foreground">{r.text}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
+        <Vacio titulo="Nadie ha tocado la cuenta en este periodo">Tampoco hay festivos que puedan explicar el cambio.</Vacio>
       )}
-    </Panel>
+      {todos.length > 0 && (
+        <Fold title={`Ver los ${num(todos.length)} cambios del periodo`} summary={repartoCambios(todos)}>
+          <ul className="divide-y text-sm">
+            {cambios!.slice(0, 200).map((c, i) => (
+              <li key={i} className="flex flex-wrap justify-between gap-x-4 py-2"><span>{c.texto}</span><span className="text-muted-foreground">{when(c.at)} · {quien(c.actor)}</span></li>
+            ))}
+          </ul>
+          {todos.length > 200 && <p className="pt-3 text-sm text-muted-foreground">Se enseñan los 200 más recientes.</p>}
+        </Fold>
+      )}
+    </section>
   );
 }

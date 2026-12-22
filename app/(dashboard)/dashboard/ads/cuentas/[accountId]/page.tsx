@@ -1,114 +1,232 @@
-import { detectAccount } from '@/lib/ads/detect-account';
-import { notFound } from 'next/navigation';
-import { PageContainer } from '@/components/ui/page';
-import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
+import Link from 'next/link';
+import { notFound, redirect } from 'next/navigation';
+import { requirePagePermission } from '@/lib/auth/permissions';
 import { accountDetail } from '@/lib/ads/views';
 import { auditView } from '@/lib/ads/audit-views';
-import { accountSignalsView, listGoldenCases } from '@/lib/ads/signals';
-import { zonedParts } from '@/lib/ads/rules';
-import { scriptView } from '@/lib/ads/revision-views';
-import { listCloses } from '@/lib/ads/revision-store';
-import { reviewTriggers } from '@/lib/ads/revision-rules';
-import { AccountOpportunities } from './account-opportunities';
-import { pendingTermBatch } from '@/lib/ads/term-store';
-import { planView, marginView } from '@/lib/ads/plan-views';
-import { visibilityView } from '@/lib/ads/share-views';
-import { SIM_AGREEMENTS } from '@/lib/ads/sim';
-import { day } from '@/lib/ads/format';
-import { parseVista, resumenHref, RESUMEN_VISTAS } from '@/lib/ads/vistas';
-import { ViewTabs } from '../../view-tabs';
-import { OpenFoldOnHash } from './account-actions';
-import { EstadoView } from './estado-view';
-import { ResumenTop } from './resumen-top';
-import { ResumenPanel } from './resumen-panel';
-import { resumenPanel } from '@/lib/ads/resumen-panel';
-import { datosView } from '@/lib/ads/datos-views';
-import { parsePeriod } from '@/lib/ads/datos';
+import { cambioTexto, cuantas, factores, lectura, palabras, ritmoResultados, veredicto } from '@/lib/ads/cuenta-v2';
+import { mesResumen, origenResultados, terminosPeriodo } from '@/lib/ads/cuenta-v2-datos';
+import { day, money, month, num, pct } from '@/lib/ads/format';
+import { adsDeepLink } from '@/lib/ads/links';
+import { maturePeriodLabel } from '@/lib/ads/period-labels';
 import { hasPeriod, periodQuery, withPeriod, type RawPeriodQuery } from '@/lib/ads/periodo';
-import { RevisionView } from './revision-view';
+import { zonedParts } from '@/lib/ads/rules';
+import { cargaTablero } from '@/lib/ads/tareas-datos';
+import { deCuenta } from '@/lib/ads/tareas-v2';
+import { whyData } from '@/lib/ads/why-data';
+import { destinationHref, resolveLegacy } from '../../_navigation/destinations';
+import { PeriodPicker } from '../../_ui/period-picker';
+import { boton, Caja, ChipConfianza, Cifra, Cifras, Fallo, Pantalla, Titulo, TituloSeccion, Vacio } from '../../_ui/v2';
+import { AnclasAnteriores } from './anclas-anteriores';
+import { ResumenAnterior } from './resumen-anterior';
+import { BarraMes, BarraOrigen, enlace, FactoresLinea, FilaDuda, FilaTarea, Tarjeta } from './resumen-piezas';
 
 export const dynamic = 'force-dynamic';
 
-const TZ = 'Europe/Madrid';
+type Q = { vista?: string } & RawPeriodQuery;
+const cae = (que: string) => (e: unknown) => {
+  console.error(`[ads] resumen · ${que}:`, e instanceof Error ? e.message : e);
+  return null;
+};
 
-// Google Ads · Cuenta · Resumen (diseño §2 y §7; U7, U12, U14, U16; piloto PA-PRES-01 del 1 dic 2026). Dos vistas con
-// `?vista=` (lib/ads/vistas.ts), cada una con su pregunta y solo sus datos:
-//  - «Estado» (por defecto): cifras y acuerdo, hallazgos abiertos, campañas (las reglas van arriba, en «Vigilancia de la cuenta»).
-//    Desde el 4 dic lleva en medio el «panel de la cuenta» (resumen-panel.tsx; docs/ads/REFERENCIA-PANEL-2026-12-04.md).
-//  - «Revisión»: el guion de 7 puntos el día de la revisión (1-3, 4 auditoría, 5 margen, 6 después del clic, 6 y 7 cierre).
-// Volver a la tira única de antes es pintar las dos vistas seguidas (reversible). Las anclas del índice antiguo llevan a su
-// vista (OpenFoldOnHash). La cabecera de la cuenta vive en el layout. Sin llamadas a Google.
-export default async function AdsAccountPage({ params, searchParams }: { params: Promise<{ accountId: string }>; searchParams?: Promise<{ vista?: string } & RawPeriodQuery> }) {
+// Google Ads v2 · Resumen de la cuenta (ESPECIFICACION §5.9; Resumen.dc.html): cómo va, qué hacer primero y de dónde vienen
+// los resultados. El veredicto sale del «¿por qué?» (whyData) y solo dice cifras; lo demás va como «Probable». El Resumen de
+// antes sigue entero en `?vista=estado`. Solo lectura y solo datos guardados.
+export default async function AdsAccountPage({ params, searchParams }: { params: Promise<{ accountId: string }>; searchParams?: Promise<Q> }) {
   const user = await requirePagePermission('view');
   const { accountId } = await params;
-  // Supervisión F11: un identificador mal formado da «no encontrada», no un error de la consulta (la misma regla que el layout).
   if (!/^[0-9a-f-]{36}$/i.test(accountId)) notFound();
   const sp = await searchParams;
-  const vista = parseVista(RESUMEN_VISTAS, sp?.vista);
-  // Selector de fechas (4 dic 2026): el periodo de la URL manda en la tira de cifras, el gráfico y las tarjetas del panel.
-  // Sin periodo en la URL, los últimos 30 días de siempre (y el panel se carga como antes).
-  const pq = periodQuery(sp, 30);
-  const chosen = hasPeriod(sp);
-  const [d, canEdit] = await Promise.all([accountDetail(user.tenantId, accountId), checkPermission('edit').then((r) => r.ok)]);
-  if (!d) notFound();
-  const now = new Date();
-  const today = zonedParts(now, TZ).date;
-  const live = d.findings.filter((f) => f.status === 'abierto' || f.status === 'silenciado').length;
-  const next = d.row?.nextReview ?? null;
-  const overdue = d.row?.reviewOverdue ?? false;
-  const tabs = [
-    { key: 'estado', label: 'Estado', href: chosen ? withPeriod(resumenHref(accountId, 'estado'), pq) : resumenHref(accountId, 'estado'), count: live },
-    { key: 'revision', label: 'Revisión', href: resumenHref(accountId, 'revision'), note: overdue ? (next ? `vencida, tocaba el ${day(next)}` : 'nunca revisada') : next ? `toca el ${day(next)}` : null, warn: overdue }
-  ];
-
-  let body: React.ReactNode;
-  if (vista === 'estado') {
-    // Las fuentes son independientes y solo usan datos guardados. La tarjeta respeta el permiso de edición.
-    const showOpportunities=canEdit && !d.simulatedMode && !d.account.simulated;
-    const [visibility, golden, closes, datos, panel, suggestions, audit, signals, batch] = await Promise.all([
-      visibilityView(user.tenantId, accountId, now),
-      listGoldenCases(user.tenantId, { accountId, limit: 20 }),
-      d.goal ? listCloses(user.tenantId, accountId, 3) : Promise.resolve([]),
-      datosView(user.tenantId, accountId, pq, now).catch((e) => {
-        console.error('[ads] resumen: datos del periodo:', e instanceof Error ? e.message : e);
-        return null;
-      }),
-      // `comparar=0` sin periodo elegido también se respeta, sin fijar fechas a los cambios de la cuenta.
-      resumenPanel(user.tenantId, accountId, now, chosen ? pq : pq.comparar === '0' ? { comparar: '0' } : undefined).catch((e) => {
-        console.error('[ads] resumen: panel de la cuenta:', e instanceof Error ? e.message : e);
-        return null;
-      }),
-      showOpportunities ? planView(user.tenantId,accountId,true).catch(()=>null) : null,
-      showOpportunities ? auditView(user.tenantId,accountId,now).catch(()=>null) : null,
-      showOpportunities ? accountSignalsView(user.tenantId,accountId,now).catch(()=>null) : null,
-      showOpportunities ? pendingTermBatch(user.tenantId,accountId).catch(()=>undefined) : null
-    ]);
-    const detected=showOpportunities?await detectAccount(user.tenantId,d,now,
-      d.row?.measurement==='sana'&&!!suggestions?.checks&&!suggestions.checks.measurementIssue,signals)
-      .catch(()=>({rows:[],missing:['detección adicional']})):undefined;
-    const triggers = d.goal ? reviewTriggers({ kind: d.goal.kind, validFrom: d.goal.validFrom }, today, closes.map((c) => ({ month: c.month, verdict: c.verdict, stage: c.stage }))) : [];
-    // El selector va con el «hoy» de la cuenta, como sus cifras; `today` (agencia) es para lo operativo.
-    const accountToday = zonedParts(now, d.account.timeZone || TZ).date;
-    body = (
-      <>
-        <ResumenTop d={d} v={datos} period={parsePeriod(pq, accountToday)} today={accountToday} />
-        {showOpportunities && <AccountOpportunities sources={[d,panel,datos,audit,signals,pq]} plan={suggestions} batch={batch} detected={detected}/>}
-        <ResumenPanel canEdit={canEdit} d={d} p={panel} />
-        <EstadoView d={d} canEdit={canEdit} visibility={visibility} golden={golden} triggers={triggers} sampleAgreement={!d.goal && d.account.simulated && Boolean(SIM_AGREEMENTS[d.account.customerId])} />
-      </>
-    );
-  } else {
-    const [audit, signals, margin, visibility, script] = await Promise.all([auditView(user.tenantId, accountId), accountSignalsView(user.tenantId, accountId), marginView(user.tenantId, accountId), visibilityView(user.tenantId, accountId, now), scriptView(user.tenantId, accountId, d)]);
-    if (!audit || !signals || !script) notFound();
-    body = <RevisionView d={d} canEdit={canEdit} audit={audit} signals={signals} script={script} margin={margin} visibility={visibility} today={today} />;
+  const base = `/dashboard/ads/cuentas/${accountId}`;
+  if (sp?.vista) {
+    const search = new URLSearchParams(Object.entries(sp).flatMap(([k, v]) => (v === undefined ? [] : [[k, Array.isArray(v) ? v[0] : v]]))).toString();
+    const viejo = resolveLegacy({ pathname: base, search });
+    if (viejo.status === 'mapped') redirect(destinationHref(viejo.target, viejo.context));
+    if (sp.vista === 'estado') return <ResumenAnterior params={params} searchParams={searchParams} />;
   }
+  const pq = periodQuery(sp, 30);
+  const now = new Date();
+  const [d, why, tablero, audit] = await Promise.all([
+    accountDetail(user.tenantId, accountId),
+    whyData(user.tenantId, accountId, 'conversiones', 30, now, pq).catch(cae('por qué')),
+    cargaTablero(user.tenantId).catch(cae('tareas')),
+    auditView(user.tenantId, accountId, now).catch(cae('revisión completa'))
+  ]);
+  if (!d) notFound();
+  const a = d.account;
+  const nombre = a.name ?? a.customerIdLabel;
+  const p = palabras(a.accountType);
+  const ready = why?.status === 'ready' ? why : null;
+  const hoy = zonedParts(now, a.timeZone || 'Europe/Madrid').date;
+  const terminos = ready ? await terminosPeriodo(user.tenantId, accountId, ready.cur.period, now).catch(cae('búsquedas')) : null;
+  const [origen, mes] = await Promise.all([
+    ready && !ready.cur.totals.daysGap ? origenResultados(user.tenantId, accountId, ready.cur.period, terminos).catch(cae('origen')) : null,
+    mesResumen(user.tenantId, accountId, hoy).catch(cae('mes'))
+  ]);
+  const con = (ruta: string) => withPeriod(`${base}${ruta}`, hasPeriod(sp) ? pq : null);
+  const r = d.row;
+  const google = adsDeepLink({ customerId: a.customerId });
+  const target = r?.target ?? null;
+  const pactado = target?.kind === 'acordado' ? target.value : null;
 
   return (
-    <PageContainer className="space-y-4">
-      <OpenFoldOnHash key={vista} accountId={accountId} vista={vista} />
-      <h2 className="sr-only">Resumen de la cuenta · {RESUMEN_VISTAS.find((v) => v.key === vista)?.label}</h2>
-      <ViewTabs tabs={tabs} active={vista} label="Vistas del resumen de la cuenta" />
-      {body}
-    </PageContainer>
+    <Pantalla>
+      <AnclasAnteriores base={base} />
+      <Titulo
+        contexto={<>{nombre} · {p.tipo}{why ? ` · ${maturePeriodLabel(why.maturity)}` : ''}</>}
+        acciones={
+          <>
+            <a href={google.url} target="_blank" rel="noreferrer noopener" className={boton('principal')} aria-describedby="comprobar-cuenta">Abrir en Google Ads</a>
+            {why && <PeriodPicker period={why.maturity.requested} maturity={why.maturity} today={hoy} compare className="[&_span[role=status]]:sr-only" />}
+          </>
+        }
+        bajada={google.deep ? undefined : <span id="comprobar-cuenta" className="text-sm">En Google Ads, comprueba que arriba pone {google.checkAccount}.</span>}
+      >
+        ¿Cómo va {nombre}?
+      </Titulo>
+
+      {pactado === null && (
+        <Caja className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+          <p>
+            <strong>Sin objetivo fiable.</strong>{' '}
+            {target ? `Mientras tanto, ${target.kind === 'linea_base' ? 'su media de 90 días' : 'un objetivo provisional'} (${money(target.value, a.currency)} por ${p.una}) sirve solo como orientación.` : 'Tampoco hay historia suficiente para dar una orientación.'}
+          </p>
+          <Link href={`${base}/objetivo`} className={boton('secundario')}>Objetivo rápido · 2 min</Link>
+        </Caja>
+      )}
+
+      <Veredicto why={why} tipo={a.accountType} href={con('/porque')} reintentar={con('')} mes={mes} />
+      {ready && <CifrasCuenta why={ready} tipo={a.accountType} pactado={pactado} ritmo={r ? { ratio: r.paceRatio, banda: r.paceBand, pendiente: r.pacePending } : null} />}
+
+      <Tareas tablero={tablero?.tablero ?? null} accountId={accountId} base={base} />
+
+      {origen && origen.total >= 0.05 && (
+        <Caja className="flex flex-col gap-3">
+          <TituloSeccion accion={<span className="text-sm text-muted-foreground">{cuantas(origen.total, p)} en el periodo</span>}>De dónde vienen {a.accountType === null ? 'las conversiones' : a.accountType === 'tienda' ? 'las ventas' : 'los leads'}</TituloSeccion>
+          <BarraOrigen tramos={origen.tramos} />
+          <p className="text-sm text-muted-foreground">
+            {origen.sinMarcaPorque ? `No se separa lo que lleva el nombre de la marca. ${origen.sinMarcaPorque}` : origen.tramos.some((t) => t.clave === 'marca') ? 'Quien busca la marca ya la conocía. El trabajo de verdad está en lo que llega sin marca.' : null}{' '}
+            <Link href={con('/campanas')} className="font-medium text-brand underline underline-offset-4">Ver campañas</Link>
+          </p>
+        </Caja>
+      )}
+
+      <div className="grid gap-3 md:grid-cols-2">
+        <Tarjeta etiqueta={`Este mes · ${month(hoy)}`} valor={r && (r.spentMonth > 0 || mes?.enCurso) ? `${money(r.spentMonth, a.currency)} gastados${mes?.enCurso ? ` · ${cuantas(mes.enCurso.resultados, p)}` : ''}` : 'sin datos'} href={`${base}/mes`} accion="Ver el mes →">
+          {r?.reference && <BarraMes gastado={r.spentMonth} previsto={r.reference.amount} />}
+          <p>{r && r.paceRatio !== null && !r.pacePending ? `Acabará en unos ${money(r.projection, a.currency)}${r.reference ? ` (previsto ${money(r.reference.amount, a.currency)})` : ''}.` : 'Todavía no se puede decir cómo acabará.'}</p>
+        </Tarjeta>
+        <Tarjeta etiqueta="Revisión quincenal" valor={!r?.lastReview ? 'Nunca se ha hecho' : r.reviewOverdue ? 'Toca hacerla' : `Al día · próxima el ${day(r.nextReview)}`} tono={!r?.lastReview || r.reviewOverdue ? 'aviso' : 'bien'} href={`${base}/revision`} accion={r && !r.reviewOverdue ? 'Ver la revisión →' : 'Empezar la revisión →'}>
+          <p>{r?.lastReview ? `Última: ${day(r.lastReview.at)}. ` : ''}4 preguntas, unos 15 minutos.</p>
+        </Tarjeta>
+        <Tarjeta etiqueta="Medición" {...MEDICION[r?.measurement ?? 'sin_evaluar'](p.muchas)}>
+          {r?.measurementNote && r.measurement !== 'sana' && <p>{r.measurementNote}</p>}
+          {a.accountType === null && <p>Falta elegir el tipo de cuenta: contactos o tienda online.</p>}
+        </Tarjeta>
+        <Tarjeta etiqueta={`Revisión completa de Brain${audit?.audit ? ` · ${day(audit.audit.createdAt)}` : ''}`} valor={audit?.audit ? `${num(audit.counts.bien)} de ${num(audit.items.length)} comprobaciones bien` : audit ? 'Todavía no se ha hecho' : 'No se ha podido cargar'} href={`${base}/revision#comprobaciones`} accion={audit?.audit ? 'Ver las comprobaciones →' : undefined}>
+          {audit?.audit && audit.counts.noComprobado > 0 && <p>{num(audit.counts.noComprobado)} sin comprobar: no cuentan como bien.</p>}
+        </Tarjeta>
+      </div>
+
+      <nav aria-label="Todo lo demás de la cuenta" className="flex flex-wrap items-center gap-x-5 text-sm">
+        <span className="text-muted-foreground">Todo lo demás:</span>
+        <Link href={withPeriod(`${base}?vista=estado`, hasPeriod(sp) ? pq : null)} className={enlace}>Resumen completo de antes</Link>
+        <Link href={con('/datos')} className={enlace}>Datos por días y CSV</Link>
+        <Link href={`${base}/integraciones`} className={enlace}>Integraciones</Link>
+      </nav>
+    </Pantalla>
+  );
+}
+
+const MEDICION: Record<'rota' | 'sana' | 'sin_datos' | 'no_comprobado' | 'sin_evaluar', (que: string) => { valor: string; tono?: 'bien' | 'mal' | 'aviso' }> = {
+  sana: (q) => ({ valor: `✓ Siguen llegando ${q} como siempre`, tono: 'bien' }),
+  rota: () => ({ valor: '! Hay que comprobar la medición', tono: 'mal' }),
+  sin_datos: () => ({ valor: 'Faltan datos para saberlo' }),
+  no_comprobado: () => ({ valor: 'Sin comprobar' }),
+  sin_evaluar: () => ({ valor: 'Sin comprobar' })
+};
+
+type Why = Awaited<ReturnType<typeof whyData>>;
+type Tipo = 'contactos' | 'tienda' | null;
+
+function Veredicto({ why, tipo, href, reintentar, mes }: { why: Why; tipo: Tipo; href: string; reintentar: string; mes: Awaited<ReturnType<typeof mesResumen>> | null }) {
+  if (!why) return <Fallo que="las cifras de la cuenta" href={reintentar} />;
+  const p = palabras(tipo);
+  if (why.status === 'pending') return <Vacio titulo="Aún no hay días que cuenten en este periodo">Los 2 últimos días todavía reciben {p.muchas}. Elige un periodo más largo.</Vacio>;
+  const { cur, prev, view, gap } = why;
+  if (gap || !cur.totals.m) return <Vacio titulo="Faltan días por descargar" accion={<Link href={href} className={enlace}>Ver qué días faltan →</Link>}>Con días sin datos, la comparación saldría falseada. Brain los descarga solo.</Vacio>;
+  const antes = view ? (cur.prevTotals?.m?.conversions ?? null) : null;
+  const nombres = new Map([...(prev?.byCampaign ?? []), ...(cur.byCampaign ?? [])].map((c) => [c.nativeId, c.name]));
+  const de = (v: typeof cur | null, id: string) => v?.byCampaign?.find((c) => c.nativeId === id)?.m?.conversions ?? 0;
+  const campanas = prev ? [...nombres].map(([id, nombre]) => ({ id, nombre, antes: de(prev, id), ahora: de(cur, id) })) : [];
+  const frase = veredicto(antes, cur.totals.m.conversions, campanas, tipo);
+  const l = view ? lectura(view, p) : null;
+  const ritmo = ritmoResultados(mes?.enCurso ?? null);
+  return (
+    <Caja aria-label="Veredicto" className="flex flex-col gap-4">
+      <div>
+        <ChipConfianza valor="confirmado">Confirmado con datos</ChipConfianza>
+        <p className="mt-2 text-xl font-semibold text-pretty">{frase}</p>
+      </div>
+      {l && (
+        <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-base">
+          <ChipConfianza valor={l.confianza} />
+          <span className="min-w-0 flex-1 basis-60">
+            {l.texto}
+            {ritmo !== null && mes?.previstos != null && ` Para este mes, Brain esperaba ${num(mes.previstos, 0)} ${p.muchas} y el ritmo apunta a ${num(ritmo, 0)}.`}
+          </span>
+        </p>
+      )}
+      {view && <FactoresLinea factores={factores(view.chain, p, cur.currency)} />}
+      <Link href={href} className={`${enlace} self-start`}>Ver el porqué completo →</Link>
+    </Caja>
+  );
+}
+
+function CifrasCuenta({ why, tipo, pactado, ritmo }: { why: Extract<NonNullable<Why>, { status: 'ready' }>; tipo: Tipo; pactado: number | null; ritmo: { ratio: number | null; banda: number; pendiente: boolean } | null }) {
+  const p = palabras(tipo);
+  const { cur } = why;
+  // Con días sin descargar una suma sería parcial: hueco, no cifra.
+  const m = cur.totals.daysGap > 0 ? null : cur.totals.m;
+  const b = why.view ? (cur.prevTotals?.m ?? null) : null;
+  const eur = (v: number) => money(v, cur.currency);
+  const desvio = ritmo && ritmo.ratio !== null && !ritmo.pendiente ? ritmo.ratio - 1 : null;
+  const enRitmo = desvio !== null && Math.abs(desvio) <= ritmo!.banda;
+  const signo = desvio !== null ? `${desvio > 0 ? '+' : desvio < 0 ? '−' : ''}${pct(Math.abs(desvio))}` : '';
+  const tono = (antes: number | null | undefined, ahora: number | null | undefined, subirEsBueno: boolean) => (antes == null || ahora == null || Math.abs(ahora - antes) < 0.05 ? 'neutro' : ahora > antes === subirEsBueno ? 'bien' : 'mal');
+  return (
+    <Cifras>
+      <Cifra etiqueta="Gasto" valor={m ? eur(m.cost) : 'sin datos'} sinDato={!m} tono={desvio === null ? 'neutro' : enRitmo ? 'bien' : 'mal'} nota={desvio === null ? 'Ritmo del mes sin confirmar' : enRitmo ? `● Mes en ritmo (${signo})` : `Mes ${desvio > 0 ? 'por encima' : 'por debajo'} de lo previsto (${signo})`} />
+      <Cifra etiqueta={p.Muchas} valor={m ? num(m.conversions) : 'sin datos'} sinDato={!m} tono={tono(b?.conversions, m?.conversions, true)} nota={b && m ? cambioTexto(b.conversions, m.conversions, undefined, b.conversions >= 10) : undefined} />
+      <Cifra etiqueta={p.coste} valor={m?.cpl == null ? (m ? `sin ${p.muchas}` : 'sin datos') : eur(m.cpl)} sinDato={m?.cpl == null}
+        tono={pactado !== null && m?.cpl != null ? (m.cpl <= pactado ? 'bien' : 'mal') : tono(b?.cpl, m?.cpl, false)}
+        nota={pactado !== null ? `objetivo pactado ${eur(pactado)}` : b?.cpl != null ? `antes ${eur(b.cpl)}` : undefined} />
+      {tipo === 'tienda' ? (
+        m && m.value > 0 ? (
+          <Cifra etiqueta="Ingresos por anuncios" valor={eur(m.value)} nota={m.cost > 0 ? `${num(m.value / m.cost, 1)} veces lo gastado` : undefined} />
+        ) : (
+          <Cifra etiqueta="Ingresos por anuncios" valor="sin datos" sinDato nota="Brain aún no lee el importe de cada venta" />
+        )
+      ) : (
+        <Cifra etiqueta={p.porClic} valor={m?.convRate == null ? 'sin datos' : num(m.convRate * 100)} sinDato={m?.convRate == null} tono={tono(b?.convRate == null ? null : b.convRate * 100, m?.convRate == null ? null : m.convRate * 100, true)} nota={b?.convRate != null ? `antes ${num(b.convRate * 100)}` : undefined} />
+      )}
+    </Cifras>
+  );
+}
+
+function Tareas({ tablero, accountId, base }: { tablero: Awaited<ReturnType<typeof cargaTablero>>['tablero'] | null; accountId: string; base: string }) {
+  if (!tablero) return <Fallo que="las tareas" href={base} />;
+  const hacer = deCuenta(tablero.hacer, accountId);
+  const duda = deCuenta(tablero.duda, accountId);
+  const a = (id: string) => `${base}/tareas#${encodeURIComponent(id)}`;
+  return (
+    <section className="flex flex-col gap-2.5">
+      <TituloSeccion accion={hacer.length > 0 ? <Link href={`${base}/tareas`} className={enlace}>{hacer.length === 1 ? 'Ver la tarea →' : `Ver las ${num(hacer.length)} tareas →`}</Link> : undefined}>Lo primero que hay que hacer</TituloSeccion>
+      {hacer.length > 0 ? (
+        <ol className="flex flex-col gap-2.5">{hacer.slice(0, 3).map((t, i) => <FilaTarea key={t.id} t={t} n={i + 1} href={a(t.id)} />)}</ol>
+      ) : (
+        <Vacio titulo="Hoy no hay tareas en esta cuenta">Brain avisará aquí si encuentra algo.</Vacio>
+      )}
+      {duda.length > 0 && <FilaDuda t={duda[0]} mas={duda.length - 1} href={a(duda[0].id)} />}
+    </section>
   );
 }
