@@ -18,7 +18,9 @@ Las referencias están en `.claude/skills/contenido-interfaz/referencia/`.
 ## 1. Para quién se escribe
 
 **La lectora por defecto es experta en PPC** (Eury: gestora de Google Ads; Enric: dueño). Conoce CPL, CPA, cuota de
-impresiones, nivel de calidad y PMax. Es nueva en la herramienta, no en el oficio. Consecuencias:
+impresiones, nivel de calidad y PMax. Es nueva en la herramienta, no en el oficio. **Fuera de Ads, la lectora es quien usa esa
+pantalla** (Operaciones y Equipo: todo el equipo; SEO y webs: quien lleva el proyecto; páginas públicas: un cliente, sin
+jerga): cambia el vocabulario que se da por sabido, no los presupuestos. Consecuencias:
 
 - La jerga del oficio va **sin explicar en pantalla**. Si hace falta matiz (cómo calculamos algo), va al «(?)».
 - Lo didáctico («por qué importa», «qué hacer» genérico) **no se repite cada vez**: se pliega o va al detalle.

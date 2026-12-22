@@ -32,7 +32,9 @@ Los desarrollos ya existentes de SEO, Ads y Director de cuenta siguen su curso a
 
 ## Quién decide sobre el software
 
-Claude mantiene sus controles de arquitectura, agente revisor, pruebas, UX y reversión. Codex dirige el alcance autorizado y verifica el resultado sobre una versión identificable.
+**PROTOCOLO-REVISION, decisión de Enric del 22 de diciembre de 2026.** Se trabaja solo con Claude: construye Opus y revisan otros modelos, según la tabla «Quién construye y quién revisa» de [CLAUDE.md](../CLAUDE.md). Sustituye a MODELOS-002 y MODELOS-003 y al papel de Codex como validador, aquí y en Seguimiento. Todo cambio de diseño, en cualquier área, pasa por `auditor-ux`. Motivo: que quien construye no se audite a sí mismo y que la revisión no se pueda olvidar. Los párrafos siguientes sobre Codex se conservan como histórico. Detalle en la [sesión](sessions/2026-12-22-23-protocolo-revision.md).
+
+Claude mantiene sus controles de arquitectura, agentes revisores, pruebas, UX y reversión sobre una versión identificable.
 
 [MODELOS-003](sessions/2026-12-17-reparto.md) amplía el selector con 50-50. Organiza el trabajo en pares de fases de esfuerzo comparable. Codex asume la primera y Opus apoya la segunda. Se conserva el responsable al corregir salvo cambio de modo. La cuota y los permisos tienen prioridad.
 
@@ -42,9 +44,9 @@ Objetivos completos ([AUTONOMIA-001](sessions/2026-12-16-autonomia-001.md)), dec
 
 | Riesgo | Criterio y revisión |
 |---|---|
-| Bajo | Ayuda o documentación informativa sin cambios operativos. Controles normales de Claude y muestra posterior de Codex. Evitar despliegues innecesarios. |
-| Medio | Funcionalidad interna reversible o automatización sin efectos externos. Revisión independiente de Codex antes de producción. |
-| Alto | Datos reales, dinero, autenticación, permisos, acciones externas, migraciones, instrucciones de autoridad y publicación. Codex valida y Enric autoriza expresamente la versión y sus efectos. |
+| Bajo | Ayuda o documentación informativa sin cambios operativos. Controles normales de Claude. Evitar despliegues innecesarios. |
+| Medio | Funcionalidad interna reversible o automatización sin efectos externos. Revisión de `revisor-codigo` y, si cambia interfaz, de `auditor-ux`, antes de producción. |
+| Alto | Datos reales, dinero, autenticación, permisos, acciones externas, migraciones, instrucciones de autoridad y publicación. Las mismas revisiones y, además, Enric autoriza expresamente la versión y sus efectos. |
 
 Propón el riesgo antes de delegar. En caso de duda, usa el superior. El comprobador solo aplica mínimos por rutas. El código de interfaz cuenta al menos como medio aunque sea pequeño. Si el efecto lo exige, registrar un riesgo mayor. Una etiqueta no permite reducir el mínimo ni levantar una prohibición anterior.
 

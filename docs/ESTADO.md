@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **22 dic 2026 · [Protocolo de revisión](sessions/2026-12-22-23-protocolo-revision.md).** El despliegue exige la revisión de código de `revisor-codigo` y, si cambia interfaz de cualquier área, la de `auditor-ux`. Reparto de modelos en `CLAUDE.md`. Se trabaja solo con Claude.
+
 > **20 dic 2026 · [Centro de optimización de Ads](sessions/2026-12-20-ads-opt-centro.md).** La rama separa sugerencias externas, prioridades, catálogo, comparación de días y resultados. El registro de Brain indica la versión desplegada.
 
 > **17 dic 2026 · ADS-17, departamento de Ads (cambios locales).** [Sesión](sessions/2026-12-17-ads-piloto.md). En la rama `codex/ads-departamento-17`, el piloto de Ads entra en Hoy, Datos muestra una matriz por horas y PUJ-07 señala franjas horarias a revisar (exploratorio). Planificación, Términos y otras pantallas pasan a listas compactas. Los avisos de términos llevan a Términos (§6.131). Después, en la misma rama ([sesión de integraciones](sessions/2026-12-17-ads-integraciones.md)): reparto de formularios de GoHighLevel, recepción de etapas nativas (apagada, firma Ed25519 o secreto por cliente guardado en hash; migración aditiva 0115 con tres tablas), oportunidades del CRM, cohortes, embudo con GA4, recorrido de la medición, desgloses de Datos, CSV de subastas, guía del manual, ensayo de ejecución simulado y laboratorio. Ninguna escritura nueva en Google Ads ni en GoHighLevel; nada usado con un cliente real. Pendiente: pruebas en Docker, revisión de Codex y publicación.
@@ -2265,7 +2267,8 @@ de la información (demasiadas secciones apiladas en vertical en la entrada al m
   en `referencia/` (principios, tablas, formularios y navegación, redacción, gráficas y fuentes con repo, SHA y licencia).
   **Ninguna skill externa instalada** (decisión 1): su conocimiento se reescribió citando la fuente.
 - **Agentes** `.claude/agents/arquitecto-producto.md` (`model: fable`, esfuerzo alto, precarga la skill) y `auditor-ux.md`
-  (`model: opus`, contexto limpio, disciplina de `revisor-codigo`). Los dos solo con Read, Grep y Glob.
+  (nació con `model: opus`; hoy `fable`, contexto limpio, disciplina de `revisor-codigo`). Los dos solo con Read, Grep y Glob.
+  Reparto de modelos vigente: `CLAUDE.md`, tabla «Quién construye y quién revisa».
 - **Regla por ruta** `.claude/rules/ads-ui.md` (`paths` a `app/(dashboard)/dashboard/ads/**`): orientación al tocar pantallas
   de Ads. Que se cargue de verdad con la carpeta entre paréntesis está **sin verificar** (se comprueba en una sesión nueva).
 - **Documentos** en `docs/ads/`: `PRODUCTO-ADS.md` (para quién y para qué), `ARQUITECTURA-INFORMACION-ADS.md` (mapa de rutas
@@ -3545,7 +3548,8 @@ añadiría más de 40 000 tokens fijos y entre 6 y 8 procesos por herramienta.
   aditivas, desplegar por tandas) y solo para ante las líneas rojas: migraciones destructivas, efectos hacia fuera con clientes
   o dinero, login y sesión, borrar datos reales, Docker y dependencias.
 - **`CLAUDE.md`, «Decisiones de diseño»:** protocolo de decisión con 3 puntos de vista expertos, 3 alternativas, auditoría
-  independiente con Opus 5.5 en esfuerzo alto y revisor de código.
+  independiente (entonces con Opus 5.5; desde el 11 dic, siempre otro modelo que el constructor) y revisor de código.
+  Reparto vigente desde el 22 dic: `CLAUDE.md`, tabla «Quién construye y quién revisa».
 - **`.claude/agents/revisor-codigo.md`:** revisor del diff antes de fusionar (criterio adaptado de ECC, reglas nuestras).
 - **`.claude/settings.json`:** reglas `deny` (claves SSH, AWS y `.pem`, `ssh`/`scp`/`nc` directos, `--no-verify`,
   `ANTHROPIC_BASE_URL`). Enric quitó las preguntas de `deploy.sh --migrate` y `db:migrate`.

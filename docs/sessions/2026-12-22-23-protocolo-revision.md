@@ -1,0 +1,51 @@
+# Protocolo de revisión: un solo reparto y un despliegue que lo exige
+**Fecha:** 2026-12-22  
+**Rama:** fix/protocolo-revision (desde `main` af9886ae)  
+**Commit:** pendiente de rellenar al cerrar
+
+**ID:** PROTOCOLO-REVISION. Riesgo alto (instrucciones de autoridad y `scripts/deploy.sh`): publicar exige la autorización de Enric.
+
+## Qué pidió Enric
+Construye siempre Opus 5.6; el código lo revisa Sonnet 5.6; Fable 5.2 se queda donde estaba. Las reglas, en un solo sitio y sin
+que se puedan saltar. `auditor-ux` en cualquier cambio de diseño de cualquier área, y que active la skill `/design`.
+
+## Qué se construyó
+- `CLAUDE.md`: tabla «Quién construye y quién revisa», único sitio del reparto, y lo que lo hace cumplir.
+- `scripts/brain.py`: el control que ya usaba `deploy.sh` pide `validado` (`revisor-codigo`) y, si cambia interfaz, el evento
+  nuevo `auditado-ux` (`auditor-ux`). Exige `--veredicto`, rechaza BLOQUEAR y anota el modelo del agente en ese commit.
+- `scripts/deploy.sh`: prueba el control antes de fiarse de él.
+- `scripts/test_brain.py`: seis pruebas nuevas. `tests/protocolo-revision.test.ts`: la tabla y los agentes coinciden.
+- `.claude/agents/revisor-codigo.md`: Sonnet 5.6 fijado, rango exacto y ningún visto bueno a un diff vacío.
+- `.claude/agents/auditor-ux.md`, `.claude/skills/auditoria-ux`, `.claude/skills/contenido-interfaz`: valen para toda la plataforma.
+- `.claude/rules/interfaz.md`: recuerda la auditoría al tocar cualquier pantalla.
+- `AGENTS.md`, `docs/DIRECCION.md`, `docs/DESPLIEGUE.md`, `docs/SEGUIMIENTO.md`, `docs/ESTADO.md`: Codex deja de ser el validador.
+
+## Migraciones aplicadas
+Ninguna.
+
+## Decisiones técnicas tomadas en auto mode
+**Puntos de vista:** arquitectura (una sola puerta, sin registros paralelos), seguridad (qué demuestra de verdad el registro) y
+uso diario (que revisar no obligue a repetir todo tras cada fusión).
+
+**Alternativas:** A, solo instrucciones: es lo que ya fallaba. B, marcas nuevas en la carpeta personal: duplica el registro
+existente. **C, ampliar `brain.py`: elegida.** D, un hook que bloquee `git merge`: frágil, y `settings.json` solo lo cambia Enric.
+
+**Auditoría (Fable 5.2): vale con cambios.** Aplicado: rango exacto y diff vacío sin veredicto; modelo leído del agente y no
+tecleado; filas antiguas legibles pero sin valor de aceptación; interfaz también en `.ts` de navegación, etiquetas y glosarios; la
+revisión se conserva tras fusionar solo si el producto es idéntico; auditoría válida fuera de Ads.
+No aplicado: un recibo escrito por un hook (toca `settings.json`) y fijar la versión de Fable (Enric pidió dejarlo como está).
+
+**`/design`:** existe, dibuja maquetas y Claude Code impide que la active un modelo. El auditor propone la línea lista para pegar
+y Enric la lanza.
+
+**Límite conocido:** el registro es una declaración local. Evita olvidos, no demuestra que el agente se ejecutó.
+
+## Qué verificar manualmente
+- Antes de publicar, `python -I -X utf8 scripts/brain.py control <producción> <main>` debe decir PENDIENTE sin las revisiones.
+- En la siguiente rama que toque una pantalla fuera de Ads, que se lance `auditor-ux`.
+
+## Pendientes detectados
+- Opcional, de Enric: que `settings.json` pregunte siempre ante `brain.py registrar … autorizado`.
+- Las ramas antiguas llevan un `brain.py` que no conoce `auditado-ux`: hay que ponerlas al día con `main` antes de usar el control.
+- `arquitecto-producto` sigue siendo solo de Google Ads.
+- Mapa Visual: sin cambios, porque no cambia ningún proceso, tabla, tarea ni prompt de la aplicación.

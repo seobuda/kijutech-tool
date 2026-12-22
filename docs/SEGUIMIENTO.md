@@ -4,6 +4,7 @@ Punto de partida del 15 de diciembre de 2026. Para cada encargo, una fila abiert
 
 | ID | Estado inicial y responsable | Próxima comprobación |
 |---|---|---|
+| [PROTOCOLO-REVISION](sessions/2026-12-22-23-protocolo-revision.md) | Claude. Control de revisión ampliado en `fix/protocolo-revision`. Riesgo alto. | Autorización de Enric para publicar. |
 | [ADS-OPT-CENTRO](sessions/2026-12-20-ads-opt-centro.md) | Centro de optimización. | Validar tras despliegue con cinco perfiles simulados. |
 | [ADS-DETECTA](sessions/2026-12-19-ads-detecta.md) y [ADS-BANDEJA](sessions/2026-12-19-ads-bandeja.md) | Publicados en e5bf5ae6. Junior QA vio 18 entradas, incluidas las externas. | Comprobar separación en el centro nuevo. |
 | [ADS-OPORTUNIDADES](sessions/2026-12-19-ads-oportunidades.md) | Preparación desde Resumen y filtro en Rendimiento. | Contrastar producción con Enric y Junior QA tras publicar. |
@@ -40,6 +41,8 @@ En la raíz del proyecto, ejecuta `python -I -X utf8 scripts/brain.py estado`. C
 Si no existe un registro, conservar «sin evidencia». Los registros son locales al repositorio Git y compartidos entre sus worktrees. No viajan a otros clones. Guarda el veredicto no confidencial y la referencia técnica en la sesión. En otro equipo reconstruye la historia con esas referencias y revalida la versión antes de publicar. Una sesión puede contener varias entregas y una entrega puede abarcar varias sesiones.
 
 ## Delegar sin copiar conversaciones
+
+Desde el 22 de diciembre se trabaja solo con Claude ([PROTOCOLO-REVISION](sessions/2026-12-22-23-protocolo-revision.md)). Donde esta página dice que Codex revisa o dictamina, lo hacen `revisor-codigo` y `auditor-ux`.
 
 1. Codex selecciona un trabajo autorizado y redacta el ID, objetivo observable, versión base, límites, caminos relevantes, criterios numerados, pruebas, reversión y entregable. Revisa si ya existe un componente útil o trabajo en curso con ese ID.
 2. En la copia y rama correctas, usa [el asistente de entrega](../scripts/encargo-claude.py). Por defecto muestra una vista previa. El texto se entrega literalmente. Sin credenciales, correos completos, datos de clientes ni archivos adicionales. Usa un resumen breve y rutas relativas. Si hay una sesión activa de Claude en la misma rama, no abras otra para modificarla.

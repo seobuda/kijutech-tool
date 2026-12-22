@@ -1,0 +1,32 @@
+// Protocolo de revisión (Enric, 22 dic 2026): quien construye nunca se audita a sí mismo y el reparto vive en un solo sitio,
+// la tabla «Quién construye y quién revisa» de CLAUDE.md. Aquí se comprueba que los agentes dicen lo mismo que la tabla y que
+// el despliegue sigue exigiendo las revisiones. La lógica del control se prueba en scripts/test_brain.py.
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const read = (file: string) => readFileSync(join(process.cwd(), file), 'utf8');
+
+/** Filas de la tabla con agente propio: | `nombre` | Modelo (`identificador`) | `.claude/agents/nombre.md` | cuándo | */
+const rows = [...read('CLAUDE.md').matchAll(/^\| `([a-z-]+)` \| [^|]*\(`([^`]+)`\) \| `(\.claude\/agents\/[a-z-]+\.md)` \|/gm)].map(
+  ([, name, model, file]) => ({ name, model, file })
+);
+
+describe('Protocolo de revisión', () => {
+  it('la tabla de CLAUDE.md cubre todos los agentes del proyecto', () => {
+    const agents = readdirSync(join(process.cwd(), '.claude', 'agents')).filter((f) => f.endsWith('.md'));
+    expect(rows.map((r) => r.file).sort()).toEqual(agents.map((f) => `.claude/agents/${f}`).sort());
+  });
+
+  it.each(rows)('$name usa el modelo de la tabla ($model) y nunca el del constructor', ({ name, model, file }) => {
+    const head = read(file).match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] ?? '';
+    expect(head.match(/^name:\s*(\S+)/m)?.[1]).toBe(name);
+    expect(head.match(/^model:\s*(\S+)/m)?.[1]).toBe(model);
+    expect(model).not.toMatch(/opus|inherit/i);
+  });
+
+  it('el despliegue pasa el control de revisión y el control conoce a los dos revisores', () => {
+    expect(read('scripts/deploy.sh')).toContain('scripts/brain.py control "$BASE_SHA" "$MAIN_SHA"');
+    expect(read('scripts/brain.py')).toContain('{"validado": "revisor-codigo", "auditado-ux": "auditor-ux"}');
+  });
+});
