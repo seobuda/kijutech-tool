@@ -4,6 +4,7 @@ Punto de partida del 15 de diciembre de 2026. Para cada encargo, una fila abiert
 
 | ID | Estado inicial y responsable | Próxima comprobación |
 |---|---|---|
+| [ADS-V2-N1](sessions/2026-12-22-ads-v2-navegacion.md) | Catálogo de nueve entradas globales y once de cuenta preparado; seis pruebas y revisión aprobadas. | Validación global y mapa antes de aceptar. Destinos, datos e integración visual pendientes; no hay menú v2 activo. |
 | [CLAUDE-PARALELO](sessions/2026-12-21-claude-paralelo.md) | Completado en local: dos Opus 5.6 reales simultáneos, archivos disjuntos y sesiones separadas. 120 pruebas administrativas y revisión aprobadas. | Mantener ID y subtarea en correcciones; sin publicación. |
 | [CLAUDE-TRES](sessions/2026-12-22-claude-tres.md) | Coordinador corregido en 2314fa16 y tres Opus 5.6 simultáneos acreditados. Pruebas administrativas y revisión aprobadas. | Cierre registrado sobre 040bb2b0; sin publicación. |
 | [ADS-V2-D2-FECHAS](sessions/2026-12-22-ads-v2-mes.md) | Mes/Informe maduro y controles comunes implementados: 4.412 pruebas globales aprobadas/183 omitidas, 12 aisladas y tipos aprobados. Entorno de navegador real aislado preparado con 101 pruebas de arranque aprobadas. | Validar navegador y resto de D2. El bloqueo antiguo del proxy está resuelto; no cierra el rediseño ni autoriza publicar. |
