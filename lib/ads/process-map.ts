@@ -450,6 +450,20 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     code: 'Sin llamadas a Google para pintarse (todo sale de lo guardado), salvo «Probar conexión» (1 operación). Las cifras en la moneda de cada cuenta, sin sumar monedas. Hoy reutiliza la carga común de bandeja, salud y cifras (`hoyScreenData`). Ads v2 D2: Resumen, Datos, Rendimiento, Cartera, la franja de Hoy y Por qué comparten `maturePeriod`: excluyen hoy y los dos últimos días cerrados, conservando el periodo solicitado y comparar=0. Cada cuenta resuelve también los meses con su día local (`carteraMaturity`). Sin días maduros no se consultan estadísticas ni se inventan ceros; los totales parciales indican cuentas pendientes, y no se dibuja una serie conjunta con rangos distintos. Cambios, calidad, páginas y horas operativas conservan su fecha propia. El resto de ventanas y productores sigue en migración; no acredita todo D2. Permisos: ver con «view».',
     tables: ['ads_accounts', 'ads_settings', 'ads_change_events', 'ads_findings', 'ads_rule_runs', 'ads_account_reviews']
   },
+  // --- Ads v2 (23 dic 2026): menú lateral, modelo único de tarea y pantallas nuevas ---------------------------------------
+  {
+    id: 'ads-v2-tareas',
+    lane: 'Ver',
+    name: 'Ads v2: tareas, menú y pantallas por pregunta',
+    description:
+      'El módulo se recorre por un menú lateral con dos modos (toda la agencia o una cuenta) en vez de pestañas. Mi día, Tarea, Cambios por revisar, Todas las cuentas, Búsquedas, Medición, Practicar, Equipo y Añadir una cuenta; y por cuenta: Resumen, Qué hacer, Por qué, Campañas, Búsquedas, Mes, Informe, Revisión y Objetivo. Los avisos se convierten en tareas: una por causa (también entre cuentas del mismo cliente), con su confianza (confirmado, probable, por comprobar), quién puede hacerla y las pruebas. Lo dudoso va aparte y no cuenta como tarea. Las direcciones antiguas llevan a la pantalla nueva con sus filtros.',
+    status: 'built',
+    file: 'lib/ads/tareas-v2.ts',
+    when: 'Al abrir cualquier pantalla de Google Ads. Los contadores del menú se piden aparte (/api/ads/menu) y se refrescan cada 5 minutos.',
+    ai: 'Nada.',
+    code: 'Reglas puras: perfil por tipo de aviso, orden (medición, parado, ritmo, gasto sin resultado, ahorro) y agrupación por causa. Las pantallas y los contadores leen el mismo tablero (lib/ads/tareas-datos.ts). Provisionales hasta que Enric decida: reparto de niveles, mínimo de clics por familia y previsión del mes.',
+    tables: ['ads_findings', 'ads_accounts', 'ads_finding_responses', 'ads_review_requests']
+  },
   // --- Lote 5C «Un solo idioma» (29 nov 2026) ---------------------------------------------------------------------------
   {
     id: 'ads-idioma',

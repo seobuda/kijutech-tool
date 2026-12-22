@@ -93,7 +93,7 @@ export default async function MiDiaPage({ searchParams }: { searchParams?: Promi
         <div className="flex flex-wrap items-end gap-4">
           <Link href={mio ? '/dashboard/ads' : '/dashboard/ads?mio=1'} className={boton(mio ? 'secundario' : 'borde')}>{mio ? 'Ver las de todos' : 'Solo lo mío'}</Link>
           {hechas !== null && total > 0 && (
-            <div className="w-64 max-w-full text-sm">
+            <div className="w-72 max-w-full text-sm whitespace-nowrap">
               <p className="flex justify-between gap-3">
                 <span className="text-muted-foreground">{mio ? 'Tu progreso de hoy' : 'Progreso de hoy'}</span>
                 <span><strong className="tabular-nums">{hechas} de {total}</strong>{minutos > 0 && <span className="text-muted-foreground"> · unos {minutos} min</span>}</span>

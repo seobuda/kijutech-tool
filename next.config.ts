@@ -38,7 +38,14 @@ const nextConfig: NextConfig = {
       { source: '/login', destination: '/sign-in', permanent: false },
       { source: '/register', destination: '/sign-in', permanent: false },
       { source: '/sign-up', destination: '/sign-in', permanent: false },
-      { source: '/pricing', destination: '/sign-in', permanent: false }
+      { source: '/pricing', destination: '/sign-in', permanent: false },
+      // Google Ads v2 (23 dic 2026): los enlaces ya repartidos (avisos, correos, marcadores) abren la pantalla nueva con sus filtros.
+      { source: '/dashboard/ads/cartera', destination: '/dashboard/ads/cuentas', permanent: false },
+      { source: '/dashboard/ads/leads', destination: '/dashboard/ads/medicion', permanent: false },
+      { source: '/dashboard/ads/ajustes/cuentas', destination: '/dashboard/ads/alta', permanent: false },
+      { source: '/dashboard/ads/cuentas/:accountId/terminos', destination: '/dashboard/ads/cuentas/:accountId/busquedas', permanent: false },
+      { source: '/dashboard/ads/cuentas/:accountId/rendimiento', destination: '/dashboard/ads/cuentas/:accountId/campanas', permanent: false },
+      { source: '/dashboard/ads/cuentas/:accountId/acuerdo', destination: '/dashboard/ads/cuentas/:accountId/objetivo', permanent: false }
     ];
   }
 };

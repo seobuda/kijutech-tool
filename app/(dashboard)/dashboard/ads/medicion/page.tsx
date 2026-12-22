@@ -5,7 +5,6 @@ import { planView } from '@/lib/ads/lead-measure';
 import { medicionDatos } from '@/lib/ads/medicion-datos';
 import { Fold } from '../fold';
 import { LeadsOverviewView } from '../leads/leads-overview';
-import { PlanPanel } from '../leads/leads-ui';
 import { Caja, Fallo, Pantalla, Titulo, TituloSeccion, boton } from '../_ui/v2';
 import { Contadores, CuentanBien, EnDuda } from './tablas';
 
@@ -22,7 +21,7 @@ export default async function MedicionPage() {
     checkPermission('admin').then((r) => r.ok),
     checkPermission('users').then((r) => r.ok)
   ]);
-  const leads = isAdmin ? await leadsOverview(user.tenantId) : null;
+  const leads = await leadsOverview(user.tenantId);
   return (
     <Pantalla>
       <Titulo bajada="¿Se cuentan bien los leads y las ventas de cada cuenta? Si no se cuentan, Google decide a ciegas y todo lo demás falla. Por eso esto va antes que cualquier otra mejora.">Medición</Titulo>
@@ -35,11 +34,6 @@ export default async function MedicionPage() {
       ) : (
         <Fallo que="las cuentas" href="/dashboard/ads/medicion" />
       )}
-      {!isAdmin && (plan.rows.length > 0 || plan.standing.length > 0) && (
-        <Fold id="arreglos" title="Arreglar lo que se cuenta, paso a paso" summary={`${plan.rows.length} pasos en el plan`}>
-          <PlanPanel rows={plan.rows} standing={plan.standing} canEdit={canEdit} />
-        </Fold>
-      )}
       <Caja tono="duda" aria-labelledby="crm">
         <TituloSeccion><span id="crm">Saber qué leads acaban siendo clientes</span></TituloSeccion>
         <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
@@ -48,7 +42,7 @@ export default async function MedicionPage() {
         </p>
       </Caja>
       {leads && (
-        <Fold id="responsable" title="Clientes, permisos y plan de medición" summary="Solo responsable: clientes autorizados, plan de arreglos, consulta legal, credencial y valores.">
+        <Fold id="responsable" title="Clientes, permisos y plan de medición" summary="Listas de cada cliente y plan de arreglos. Permisos, consulta legal y valores: solo responsable.">
           <div className="mb-4 flex justify-end">
             <Link href="/dashboard/ads/leads/guia" className={boton('borde')}>Guía de instalación</Link>
           </div>

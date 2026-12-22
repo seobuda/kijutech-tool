@@ -13,7 +13,7 @@ export default async function AdsAccountLayout({ children, params }: { children:
   return (
     <>
       {id && (
-        <div className="mx-auto w-full max-w-[1140px] px-4 lg:px-10">
+        <div className="w-full max-w-[1240px] px-4 lg:px-10">
           <Suspense fallback={null}>
             <AccountHeaderTop tenantId={user.tenantId} accountId={id} />
           </Suspense>
@@ -25,7 +25,7 @@ export default async function AdsAccountLayout({ children, params }: { children:
       )}
       {children}
       {id && (
-        <div className="mx-auto w-full max-w-[1140px] px-4 pb-16 lg:px-10">
+        <div className="w-full max-w-[1240px] px-4 pb-16 lg:px-10">
           <Suspense fallback={<AccountHeaderSkeleton />}>
             <AccountHeader tenantId={user.tenantId} accountId={id} canEdit={canEdit} />
           </Suspense>

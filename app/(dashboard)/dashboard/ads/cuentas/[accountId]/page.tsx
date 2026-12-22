@@ -217,16 +217,16 @@ function Tareas({ tablero, accountId, base }: { tablero: Awaited<ReturnType<type
   if (!tablero) return <Fallo que="las tareas" href={base} />;
   const hacer = deCuenta(tablero.hacer, accountId);
   const duda = deCuenta(tablero.duda, accountId);
-  const a = (id: string) => `${base}/tareas#${encodeURIComponent(id)}`;
+  const a = (avisoIds: string[]) => `/dashboard/ads/hallazgos/${avisoIds[0]}`;
   return (
     <section className="flex flex-col gap-2.5">
       <TituloSeccion accion={hacer.length > 0 ? <Link href={`${base}/tareas`} className={enlace}>{hacer.length === 1 ? 'Ver la tarea →' : `Ver las ${num(hacer.length)} tareas →`}</Link> : undefined}>Lo primero que hay que hacer</TituloSeccion>
       {hacer.length > 0 ? (
-        <ol className="flex flex-col gap-2.5">{hacer.slice(0, 3).map((t, i) => <FilaTarea key={t.id} t={t} n={i + 1} href={a(t.id)} />)}</ol>
+        <ol className="flex flex-col gap-2.5">{hacer.slice(0, 3).map((t, i) => <FilaTarea key={t.id} t={t} n={i + 1} href={a(t.avisoIds)} />)}</ol>
       ) : (
         <Vacio titulo="Hoy no hay tareas en esta cuenta">Brain avisará aquí si encuentra algo.</Vacio>
       )}
-      {duda.length > 0 && <FilaDuda t={duda[0]} mas={duda.length - 1} href={a(duda[0].id)} />}
+      {duda.length > 0 && <FilaDuda t={duda[0]} mas={duda.length - 1} href={a(duda[0].avisoIds)} />}
     </section>
   );
 }

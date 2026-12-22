@@ -30,6 +30,10 @@ marca su fila de «Pendiente» como hecha con la fecha y el commit.
 | L16 | Ayudas «(?)» de 40 palabras como mucho; errores de carga en una frase con qué hacer («No se pudo cargar. Recarga la página.»), sin «el resto de la página sigue». | Ayudas de 50 a 95 palabras; la frase de consuelo se repetía en cada tarjeta. | Hoy, Resumen y Cartera | Tanda 2 |
 | L17 | Un bloque secundario largo nace plegado y dice en su título cuánto hay dentro («· 3 con novedades · 1 con riesgo de baja»). | El resumen semanal duplicaba la prosa de la Cartera. | Cartera: resumen de la semana | Tanda 2 |
 | L18 | Una frase que crece con los datos (lista de nombres) se cambia por un recuento y, como mucho, cinco nombres «y N más», solo los que no se ven ya en otra parte. | Una frase de 78 palabras con todas las cuentas con riesgo. | Cartera: resumen de la semana | Tanda 2 |
+| L19 | Navegar por preguntas del trabajo («¿qué hago hoy?», «¿por qué cambia?») en un menú lateral, no por tipos de dato en pestañas. | Había que saber en qué pestaña vivía cada cosa. | Todo Google Ads | Ads v2 (23 dic) |
+| L20 | Cada aviso dice cuánto se fía Brain de él (Confirmado, Probable, Por comprobar), con sus pruebas. Lo dudoso va aparte y no suma como trabajo. | Las alarmas falsas se leían como hechos. | Mi día, Tarea, Qué hacer | Ads v2 (23 dic) |
+| L21 | Una causa, una tarea: el mismo problema en varias cuentas se enseña una vez. | Se repetía cuenta por cuenta. | Mi día, Todas las cuentas | Ads v2 (23 dic) |
+| L22 | Todos los contadores salen de la misma lista que pinta la pantalla. | El número del menú y el de la pantalla no coincidían. | Menú, Mi día, Cambios | Ads v2 (23 dic) |
 
 ## Pendiente en el resto de la herramienta
 
