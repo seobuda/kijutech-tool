@@ -197,7 +197,7 @@ export function repartoCambios(cs: readonly { actor: string; n: number }[]): str
 /** Días con algo que contar, del más nuevo al más viejo. Las actualizaciones del buscador de Google no salen (§5.11). */
 export function diasConCambios<D extends { day: string; events: { kind: string; title: string }[]; changes: { actor: string; n: number }[] }>(days: readonly D[]): { day: string; cambios: { actor: string; n: number }[]; eventos: string[] }[] {
   return days
-    .map((d) => ({ day: d.day, cambios: d.changes, eventos: d.events.filter((e) => e.kind !== 'google').map((e) => (e.kind === 'festivo' ? `Festivo: ${e.title}` : e.title)) }))
+    .map((d) => ({ day: d.day, cambios: d.changes, eventos: d.events.filter((e) => e.kind !== 'google').map((e) => (e.kind === 'festivo' ? `Festivo: ${e.title.replace(/ \(festivo.*$/, '')}` : e.title)) }))
     .filter((d) => d.cambios.length || d.eventos.length)
     .reverse();
 }

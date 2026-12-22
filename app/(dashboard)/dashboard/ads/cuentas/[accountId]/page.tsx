@@ -111,7 +111,7 @@ export default async function AdsAccountPage({ params, searchParams }: { params:
       )}
 
       <div className="grid gap-3 md:grid-cols-2">
-        <Tarjeta etiqueta={`Este mes · ${month(hoy)}`} valor={r ? `${money(r.spentMonth, a.currency)} gastados${mes?.enCurso ? ` · ${cuantas(mes.enCurso.resultados, p)}` : ''}` : 'sin datos'} href={`${base}/mes`} accion="Ver el mes →">
+        <Tarjeta etiqueta={`Este mes · ${month(hoy)}`} valor={r && (r.spentMonth > 0 || mes?.enCurso) ? `${money(r.spentMonth, a.currency)} gastados${mes?.enCurso ? ` · ${cuantas(mes.enCurso.resultados, p)}` : ''}` : 'sin datos'} href={`${base}/mes`} accion="Ver el mes →">
           {r?.reference && <BarraMes gastado={r.spentMonth} previsto={r.reference.amount} />}
           <p>{r && r.paceRatio !== null && !r.pacePending ? `Acabará en unos ${money(r.projection, a.currency)}${r.reference ? ` (previsto ${money(r.reference.amount, a.currency)})` : ''}.` : 'Todavía no se puede decir cómo acabará.'}</p>
         </Tarjeta>
