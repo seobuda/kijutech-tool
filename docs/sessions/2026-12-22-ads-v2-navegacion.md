@@ -6,11 +6,15 @@ ADS-V2-N1, rama `codex/ads-v2`, base `feb306e7b64eb8fde491965ab1f90c84dd5124b8`.
 
 Nueve entradas globales y once de cuenta, con los grupos, orden y textos especificados. «Cambios por revisar» conserva entrada propia. Las tres entradas globales y dos de cuenta del grupo Responsable requieren admin. Los contadores son claves tipadas, sin cifras de ejemplo. La identidad distingue contactos, tienda y tipo desconocido; el texto «Por qué» no infiere el tipo.
 
-Archivos: `_navigation/types.ts`, `_navigation/catalog.ts` y `tests/ads-v2-nav-catalog.test.ts`. Seis pruebas puras aprobadas en Docker. Revisión independiente aprobada sin hallazgos sobre estos tres archivos. Mapa: 136 pasos aprobados; índice: 110 referencias. Global: 4.580 aprobadas, dos fallos de patrones UX del incremento D2 y 216 omitidas. Se registra como avance sin aceptar la fase hasta corregir esos fallos. No acredita UI, datos de contadores ni autorización de servidor.
+Archivos: `_navigation/types.ts`, `_navigation/catalog.ts` y `tests/ads-v2-nav-catalog.test.ts`. Seis pruebas puras aprobadas en Docker. Revisión independiente aprobada sin hallazgos sobre estos tres archivos. Mapa: 136 pasos aprobados; índice: 110 referencias. Global: 4.580 aprobadas, dos fallos de patrones UX del incremento D2 y 216 omitidas. Ambos fallos se corrigieron en D2 con 49 pruebas de regresión aprobadas. Aceptada fase 1 sobre `b2ea19a4`, solo por sus criterios de catálogo. No acredita UI, datos de contadores ni autorización de servidor ni el cierre global de D2.
 
 ## Fase 2: destinos y estado
 
-En preparación. Conservación del periodo solicitado, comparación desactivada, mes y filtro propio; resolución canónica y matriz legacy sin redirecciones activas. La revisión de propuestas detectó parámetros de periodo y mes incompatibles con el código real: se devuelven a Opus antes de aplicarlas. Los destinos requieren funciones equivalentes comprobadas y las rutas ambiguas conservan el acceso original.
+Integradas propuestas corregidas de Opus: conservación del periodo solicitado, comparación desactivada, mes y filtro propio; resolución canónica y matriz legacy sin redirecciones activas. La revisión detectó parámetros de periodo y mes incompatibles: ahora se reutiliza el contrato `p`, `comparar=0` y `mes=AAAA-MM-01`. Se conserva la búsqueda y ancla originales para el futuro adaptador. Cambiar de cuenta no arrastra IDs de campañas ni otras entidades.
+
+Los destinos requieren funciones equivalentes comprobadas y las rutas ambiguas conservan el acceso original. `mapped` describe una correspondencia futura, no una redirección activa. Planificación con contexto operativo necesita adaptador; el hallazgo global no inventa la cuenta. Se retiró una ruta de hallazgos de cuenta que no existe. La validación del segmento de cuenta no acredita UUID, existencia ni tenant: siguen siendo responsabilidad del loader protegido.
+
+89 pruebas del conjunto N1 aprobadas en Docker y revisión independiente aprobada. Sin errores demostrados de contexto, rol o activación. TypeScript salida 0, mapa de 136 pasos e índice de 110 referencias aprobados. Validación global pendiente antes de aceptación; el contrato sigue sin montarse en layouts.
 
 ## Arquitectura y límites
 
