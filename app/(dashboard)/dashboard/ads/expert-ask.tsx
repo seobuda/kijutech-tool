@@ -13,14 +13,14 @@ import { ChevronDown, Loader2, Send, ShieldCheck, Sparkles, X } from 'lucide-rea
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { cn } from '@/lib/utils';
 import { askAdsExpertAction, adsExpertHistoryAction, adsExpertQuestionAction } from '@/lib/ads/expert-actions';
-import { EXPERT_ASK_EVENT, questionsFor, sectionFromPath, type ExpertAskEventDetail, type ExpertSection } from '@/lib/ads/expert-questions';
+import { EXPERT_ASK_EVENT, EXPERT_OPEN_EVENT, questionsFor, sectionFromPath, type ExpertAskEventDetail, type ExpertSection } from '@/lib/ads/expert-questions';
 import type { ExpertQuestionView } from '@/lib/ads/expert';
 
 const SECTION_LABEL: Record<string, string> = { resumen: 'Resumen', rendimiento: 'Rendimiento', terminos: 'Términos', hoy: 'Hoy', cartera: 'Cartera', datos: 'Datos', planificacion: 'Planificación', ficha: 'la cuenta' };
 const POLL_MS = 1500;
 const POLL_MAX = 60; // 90 segundos
 
-export function ExpertAsk({ accountId, accountName, section: fixed, compact, listenRows }: { accountId: string; accountName?: string | null; section?: ExpertSection; compact?: boolean; listenRows?: boolean }) {
+export function ExpertAsk({ accountId, accountName, section: fixed, compact, listenRows, hideTrigger }: { accountId: string; accountName?: string | null; section?: ExpertSection; compact?: boolean; listenRows?: boolean; hideTrigger?: boolean }) {
   const path = usePathname() ?? '';
   const sp = useSearchParams();
   const section = fixed ?? sectionFromPath(path);
@@ -76,8 +76,13 @@ export function ExpertAsk({ accountId, accountName, section: fixed, compact, lis
       setOpen(true);
       requestAnimationFrame(() => inputRef.current?.focus());
     };
+    const openPanel = () => setOpen(true);
     window.addEventListener(EXPERT_ASK_EVENT, on);
-    return () => window.removeEventListener(EXPERT_ASK_EVENT, on);
+    window.addEventListener(EXPERT_OPEN_EVENT, openPanel);
+    return () => {
+      window.removeEventListener(EXPERT_ASK_EVENT, on);
+      window.removeEventListener(EXPERT_OPEN_EVENT, openPanel);
+    };
   }, [listenRows]);
 
   const giveUp = (id: string, msg: string) => setItems((cur) => (cur ?? []).map((q) => (q.id === id && q.status === 'pendiente' ? { ...q, status: 'error', answer: msg } : q)));
@@ -124,7 +129,7 @@ export function ExpertAsk({ accountId, accountName, section: fixed, compact, lis
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={setOpen}>
-      <DialogPrimitive.Trigger asChild>
+      {!hideTrigger && <DialogPrimitive.Trigger asChild>
         {compact ? (
           <button type="button" className="-my-1 inline-flex items-center gap-1 py-1 text-brand underline-offset-2 hover:underline" aria-label={`Preguntar a la IA sobre ${accountName ?? 'esta cuenta'}`}>
             <Sparkles className="size-3" aria-hidden />
@@ -136,7 +141,7 @@ export function ExpertAsk({ accountId, accountName, section: fixed, compact, lis
             Pregunta a la IA
           </button>
         )}
-      </DialogPrimitive.Trigger>
+      </DialogPrimitive.Trigger>}
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-foreground/30" />
         <DialogPrimitive.Content className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l bg-background shadow-xl focus:outline-none">

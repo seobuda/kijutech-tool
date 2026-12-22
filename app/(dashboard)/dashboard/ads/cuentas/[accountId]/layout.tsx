@@ -1,6 +1,5 @@
 import { Suspense } from 'react';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
-import { AdsAccountTabs } from '../../ads-tabs';
 import { AccountHeader, AccountHeaderSkeleton } from './account-header';
 import { ExpertAsk } from '../../expert-ask';
 
@@ -20,15 +19,10 @@ export default async function AdsAccountLayout({ children, params }: { children:
           <Suspense fallback={<AccountHeaderSkeleton />}>
             <AccountHeader tenantId={user.tenantId} accountId={id} canEdit={canEdit} />
           </Suspense>
-          {/* E9c (2 dic): «Pregunta a la IA» junto a las sub-pestañas, en todas las secciones de la cuenta. */}
-          <div className="flex items-end gap-2">
-            <div className="min-w-0 flex-1">
-              <AdsAccountTabs accountId={id} />
-            </div>
-            <Suspense fallback={null}>
-              <ExpertAsk accountId={id} listenRows />
-            </Suspense>
-          </div>
+          {/* El botón está en el pie del menú de la cuenta; aquí solo vive el panel. */}
+          <Suspense fallback={null}>
+            <ExpertAsk accountId={id} listenRows hideTrigger />
+          </Suspense>
         </div>
       )}
       {children}

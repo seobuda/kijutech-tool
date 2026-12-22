@@ -87,6 +87,8 @@ export function parseExpertContext(input: { section?: unknown; days?: unknown; l
 
 /** Evento del navegador para abrir «Pregunta a la IA» desde otra pieza (p. ej. una fila de Rendimiento). */
 export const EXPERT_ASK_EVENT = 'ads-expert-ask';
+/** Abre el panel de la cuenta desde el pie del menú. */
+export const EXPERT_OPEN_EVENT = 'ads-expert-open';
 export type ExpertAskEventDetail = { level: ExpertLevel; rowId: string; name: string };
 
 /** Sección de la cuenta según la ruta (el botón vive en el marco de la cuenta y sabe dónde está). */

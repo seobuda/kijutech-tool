@@ -149,7 +149,7 @@ export function AdsSidebar(props: AdsSidebarProps) {
   return (
     <aside
       aria-label="Menú de Google Ads"
-      className={`${styles.root} flex w-full flex-col gap-4 border-b border-[var(--ads-border)] bg-[var(--ads-bg)] px-3.5 py-5 text-sm text-[var(--ads-text)] md:sticky md:top-0 md:h-dvh md:w-60 md:shrink-0 md:overflow-y-auto md:border-r md:border-b-0`}
+      className={`${styles.root} flex w-full flex-col gap-4 border-b border-[var(--ads-border)] bg-[var(--ads-bg)] px-3.5 py-5 text-sm text-[var(--ads-text)] md:sticky md:top-14 md:h-[calc(100dvh-3.5rem)] md:w-60 md:shrink-0 md:overflow-y-auto md:border-r md:border-b-0`}
     >
       {isAccount ? (
         <>

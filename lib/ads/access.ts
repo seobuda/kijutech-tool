@@ -32,6 +32,8 @@ export type AdsAccountView = {
   cost30: number;
   lastCoverage: string | null;
   timeZone: string | null;
+  /** Tipo elegido a mano al dar de alta la cuenta; null = sin elegir (nunca se deduce). */
+  accountType: 'contactos' | 'tienda' | null;
 };
 
 export async function accountViews(tenantId: string): Promise<AdsAccountView[]> {
@@ -63,7 +65,8 @@ export async function accountViews(tenantId: string): Promise<AdsAccountView[]> 
       lastDay: t?.lastDay ?? null,
       cost30: t?.cost30 ?? 0,
       lastCoverage: t?.lastCoverage ?? null,
-      timeZone: a.timeZone
+      timeZone: a.timeZone,
+      accountType: a.accountType ?? null
     };
   });
 }
