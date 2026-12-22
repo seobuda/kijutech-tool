@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
@@ -13,8 +13,8 @@ vi.mock('server-only', () => ({}));
  */
 // Lunes 21 a la 01:30 en Madrid; todavía domingo 20 en Los Ángeles.
 const NOW = new Date('2026-12-21T00:30:00Z');
-// Del 1 de noviembre al 20 de diciembre de 2026.
-const DAYS = Array.from({ length: 50 }, (_, i) => new Date(Date.UTC(2026, 10, 1 + i)).toISOString().slice(0, 10));
+// Ochenta días para cubrir también la comparación 30/30 del riesgo de baja.
+const DAYS = Array.from({ length: 80 }, (_, i) => new Date(Date.UTC(2026, 9, 2 + i)).toISOString().slice(0, 10));
 
 const MADRID = {
   timeZone: 'Europe/Madrid',
@@ -196,6 +196,29 @@ describe.skipIf(process.env.ADS17_ISOLATED_DB !== '1')('Semana en servidor (base
     const account = await readWeek(await seed(MADRID, { uncovered: ['2026-12-19', '2026-12-20'] }));
 
     expect(account).toMatchObject({ cost: 50, conversions: 15, prevConversions: 10 });
+    expect(account.churnStatsPending).toBe(false);
+  });
+
+  it('propaga el riesgo pendiente si falta un día antiguo aunque las dos semanas estén completas', async () => {
+    const fixture = await seed(MADRID, { uncovered: ['2026-11-01'] });
+    const account = await readWeek(fixture);
+    expect(account).toMatchObject({ cost: 50, conversions: 15, prevConversions: 10, churnStatsPending: true });
+    const { weeklyAccountText } = await import('@/lib/ads/revision-rules');
+    expect(weeklyAccountText({ ...account, conversions: 10, prevConversions: 10, openFindings: 0, urgent: 0, overduePendings: 0, changes: { agencia: 0, cliente: 0, google: 0 }, churn: 'verde' })).toContain('Riesgo de baja por completar');
+  });
+
+  it('el riesgo ignora conversiones inmaduras que invertirían la tendencia', async () => {
+    const fixture = await seed(MADRID);
+    const table = schema.adsDailyCampaign;
+    const own = and(eq(table.tenantId, fixture.tenantId), eq(table.accountId, fixture.accountId));
+    await db.update(table).set({ conversions: '1' }).where(own);
+    await db.update(table).set({ conversions: '0' }).where(and(own, inArray(table.day, DAYS.filter(day => day >= '2026-11-19' && day <= '2026-12-18'))));
+    await db.update(table).set({ conversions: '999' }).where(and(own, inArray(table.day, ['2026-12-19', '2026-12-20'])));
+    const [acc] = await db.select().from(schema.adsAccounts).where(eq(schema.adsAccounts.id, fixture.accountId));
+    const data = await revision.loadAccountData(fixture.tenantId, acc, NOW, 100);
+    const risk = await revision.churnFor(fixture.tenantId, data, NOW);
+    expect(risk.statsPending).toBe(false);
+    expect(risk.signals.map(signal => signal.key)).toContain('leads_bajan');
   });
 
   it('un hueco el día 18 afecta a Madrid, pero no a Los Ángeles, donde aún no ha madurado', async () => {

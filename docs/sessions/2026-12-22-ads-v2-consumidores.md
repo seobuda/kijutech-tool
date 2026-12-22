@@ -29,3 +29,11 @@ El preview sufrió falta de memoria al compilar a la vez que TypeScript; el serv
 ## Pendiente antes de aceptar
 
 Repetir navegador para huecos de Campañas, texto de ritmo y nuevos informes sin objetivo; comprobar cuotas y paquetes expertos sin métricas completas; validar el snapshot final y actualizar el registro con commit real. D2 sigue abierto. Navegación v2, las 19 pantallas y lista §9 global siguen pendientes. No se ha publicado ni verificado producción.
+
+## Fase 3: guion, riesgo y ficha de reunión
+
+Sobre `07049d848121a8a98739053562b4a94601e179ca`, fase 2 aceptada por igualdad de cifras y cobertura comprobadas. Fase 3/intento 3 reservado. Se integran propuestas Opus revisadas: guion mensual maduro con cifra nula si faltan días, riesgo 30/30 con cobertura y estado pendiente propagado al resumen semanal, margen bloqueado ante datos parciales y diagnóstico de reunión desconocido cuando no hay dos periodos completos. El verde no oculta una evaluación pendiente. Ritmo operativo de Cartera y guion rotulado provisional. No cambia la elección de previsión D3.
+
+Codex corrigió firmas, helper de cobertura omitido, propiedad mensual duplicada, tono del indicador y texto vacío que afirmaba normalidad. Las pruebas de reunión usan las ventanas móviles reales, no los meses del cierre. Evidencia: 50 pruebas funcionales y 39 del paquete aislado aprobadas (incluyen 16 puras repetidas entre paquetes); TypeScript salida 0 para el incremento de producción. Se añadió después el control positivo de margen, aprobado en el paquete aislado final. Centinelas inmaduros de 999 conversiones no invierten la señal madura. Revisor independiente aprueba el código; los dos controles adicionales solicitados también pasan. Queda comprobación visual y contraste final de consumidores antes de aceptar fase 3.
+
+El usuario solicita volver al navegador interno. `open_in_codex` acepta la apertura de localhost y devuelve `queued`; no acredita navegación ni sesión iniciada. En esta sesión no está expuesta la herramienta de interacción del navegador interno tras el reinicio. Chrome se pudo abrir, pero se respeta la preferencia actual por el interno. El preview está activo cuando no corre TypeScript/global, con red externa cerrada. Esta limitación no detiene los incrementos independientes de navegación.

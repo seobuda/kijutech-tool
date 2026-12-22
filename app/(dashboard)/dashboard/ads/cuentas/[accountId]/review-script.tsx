@@ -10,7 +10,7 @@ import { MEASUREMENT_TITLE } from '@/lib/ads/glossary';
 import { cplCell, cplText } from '@/lib/ads/cpl-display';
 import type { ScriptView } from '@/lib/ads/revision-views';
 import { AddPendingForm, CloseReviewForm, NoticeDraft, PendingButtons } from './revision-ui';
-import { money as fmtMoney, when as fmtWhen } from '@/lib/ads/format';
+import { day as fmtDay, money as fmtMoney, when as fmtWhen } from '@/lib/ads/format';
 
 const money = (v: number | null | undefined, cur: string | null) => fmtMoney(v, cur);
 const when = (iso: string) => fmtWhen(iso);
@@ -76,6 +76,8 @@ export function ScriptTop({ s, d }: { s: ScriptView; d: AccountDetail }) {
                   </Badge>
                 </>
               )}
+              {' '}
+              <Badge tone="neutral">prov.</Badge> <span className="text-xs text-muted-foreground">incluye días aún no maduros</span>
             </p>
             <p>
               CPL 30 días:{' '}
@@ -94,11 +96,16 @@ export function ScriptTop({ s, d }: { s: ScriptView; d: AccountDetail }) {
             </p>
             {s.forecast && s.forecast.p50 !== null ? (
               <p className="text-xs text-muted-foreground">
-                Previsión del mes: {s.forecast.p10}-{s.forecast.p90} leads (lo más probable {s.forecast.p50}){s.forecast.retro ? ', reconstruida' : ''}; llevamos {s.monthConv}.
+                Previsión del mes completo: {s.forecast.p10}-{s.forecast.p90} leads (lo más probable {s.forecast.p50}){s.forecast.retro ? ', reconstruida' : ''}.
               </p>
             ) : (
               <p className="text-xs text-muted-foreground">Sin previsión para este mes (se hace sola desde el día −5 del anterior).</p>
             )}
+            <p className="text-xs text-muted-foreground">
+              {s.monthConv !== null && s.monthPeriod
+                ? `Leads realizados del ${fmtDay(s.monthPeriod.from)} al ${fmtDay(s.monthPeriod.to)}, sin los 2 últimos días: ${s.monthConv.toLocaleString('es-ES', { maximumFractionDigits: 1 })}.`
+                : 'Leads realizados: Datos maduros pendientes.'}
+            </p>
           </>
         ) : (
           <p className="text-muted-foreground">Sin datos de la cuenta todavía.</p>
@@ -214,13 +221,14 @@ export function ScriptBottom({ s, d, canEdit, levelLabel, unread }: { s: ScriptV
 
       <Point n={7} title="Cerrar la revisión" icon={FileText}>
         <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={s.churn.level === 'rojo' ? 'danger' : s.churn.level === 'ambar' ? 'warning' : 'success'}>Riesgo de baja: {s.churn.label}</Badge>
+          <Badge tone={s.churn.level === 'rojo' ? 'danger' : s.churn.level === 'ambar' ? 'warning' : s.churn.statsPending ? 'neutral' : 'success'}>Riesgo de baja: {s.churn.level === 'verde' && s.churn.statsPending ? 'pendiente de datos' : s.churn.label}</Badge>
           {s.churn.signals.map((x) => (
             <span key={x.key} className="text-xs text-muted-foreground">
               · {x.label}
             </span>
           ))}
         </div>
+        {s.churn.statsPending && <p className="text-xs text-muted-foreground">Datos maduros pendientes: el riesgo puede no reflejar todas las señales.</p>}
         {d.row && (
           <p>
             {d.row.lastReview ? `Última: ${when(d.row.lastReview.at)}${d.row.lastReview.by ? ` por ${d.row.lastReview.by}` : ''}.` : 'Nunca revisada.'} {d.row.nextReview ? `Próxima: ${d.row.nextReview}.` : ''} {d.row.reviewOverdue && <Badge tone="warning">toca revisar</Badge>}

@@ -765,8 +765,15 @@ export async function logTime(tenantId: string, user: Who, accountId: string, mi
 // --- Riesgo de baja (AGE-02) y resumen de la semana (INF-02) -----------------------------------------------------------
 
 export async function churnFor(tenantId: string, d: AccountData, now: Date): Promise<ReturnType<typeof churnRisk>> {
-  const yesterday = addDays(d.today, -1);
-  const sum = (from: string, to: string) => d.daily.filter((x) => x.day >= from && x.day <= to).reduce((s, x) => s + x.conversions, 0);
+  // Solo los leads usan días maduros; cambios, peticiones e informe siguen hasta hoy.
+  const effective = maturePeriod({ p: '30' }, d.today).effective;
+  // Un solo día sin cobertura deja la cifra en `null`: no hay cero confirmado.
+  const sum = (from: string, to: string): number | null => {
+    for (let day = from; day <= to; day = addDays(day, 1)) {
+      if (!d.covered.has(day)) return null;
+    }
+    return d.daily.filter((x) => x.day >= from && x.day <= to).reduce((s, x) => s + x.conversions, 0);
+  };
   const changes = await rs.changesBetween(tenantId, d.acc.id, new Date(now.getTime() - 90 * 86_400_000), now);
   const since30 = new Date(now.getTime() - 30 * 86_400_000);
   const recent = changes.filter((c) => c.changeAt >= since30);
@@ -777,8 +784,8 @@ export async function churnFor(tenantId: string, d: AccountData, now: Date): Pro
   const rep = await rs.getReport(tenantId, d.acc.id, prevMonth(d.today));
   return churnRisk({
     closes: closes.map((c) => ({ month: c.month, stage: c.stage, cpl: num(c.cpl), targetCpl: c.targetKind === 'linea_base' ? null : num(c.targetCpl) })),
-    conv30: sum(addDays(d.today, -30), yesterday),
-    convPrev30: sum(addDays(d.today, -60), addDays(d.today, -31)),
+    conv30: effective === null ? null : sum(effective.from, effective.to),
+    convPrev30: effective === null ? null : sum(effective.prevFrom, effective.prevTo),
     clientBudgetChanges30: recent.filter((c) => c.actorClass === 'cliente' && (c.resourceType ?? '').includes('BUDGET')).length,
     newUsers30: newUsers,
     overduePendings: pendings.filter((p) => p.dueOn && p.dueOn < d.today).length,
@@ -833,7 +840,8 @@ export async function weekData(tenantId: string, now: Date = new Date(), simulat
       openFindings: live.length,
       urgent: live.filter((f) => f.channel === 'interrupcion' && f.status === 'abierto').length,
       overduePendings: pend.filter((p) => p.dueOn && p.dueOn < d.today).length,
-      churn: churn.level
+      churn: churn.level,
+      churnStatsPending: churn.statsPending
     });
   }
   const w = weeklyLines(out);

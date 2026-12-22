@@ -499,8 +499,11 @@ export function forecastErrorLine(f: { month: string; p10: number | null; p50: n
 // --- Guion punto 5: ¿dónde hay margen? (versión del paso 7; los escenarios con curva llegan en el paso 10) --------------
 
 export type MarginCampaign = { nativeId: string; name: string | null; limitedByBudget: boolean; budgetLostShare: number | null; cost30: number; conv30: number };
-export function marginItems(x: { campaigns: MarginCampaign[]; targetCpl: number | null; measurement: string; capacityPerWeek: number | null; leadsPerWeek: number; currency: string | null }): { blocked: string | null; items: { name: string; line: string }[] } {
+/** `campaigns` o `leadsPerWeek` a null: periodo sin leer por completo (distinto de una lista vacía o de cero leads). */
+export function marginItems(x: { campaigns: MarginCampaign[] | null; targetCpl: number | null; measurement: string; capacityPerWeek: number | null; leadsPerWeek: number | null; currency: string | null }): { blocked: string | null; items: { name: string; line: string }[] } {
   if (x.measurement === 'rota') return { blocked: 'La medición está rota: no se propone escalar nada hasta arreglarla (semáforo ESC-03).', items: [] };
+  if (x.campaigns === null) return { blocked: 'Faltan días por leer en los últimos 30 días, sin los 2 últimos: no se propone subir nada hasta completarlos.', items: [] };
+  if (x.leadsPerWeek === null) return { blocked: 'Faltan días por leer en los últimos 7 días, sin los 2 últimos: no se puede comprobar la capacidad del cliente ni proponer subidas.', items: [] };
   if (x.capacityPerWeek !== null && x.capacityPerWeek > 0 && x.leadsPerWeek >= x.capacityPerWeek) return { blocked: `El cliente está a su capacidad (${n1(x.leadsPerWeek)} leads/semana frente a ${x.capacityPerWeek} que puede atender): no subir; si acaso, bajar o pausar el servicio lleno (NEG-02).`, items: [] };
   const items = x.campaigns
     .filter((c) => c.limitedByBudget && c.conv30 > 0 && (x.targetCpl === null || c.cost30 / c.conv30 <= x.targetCpl))
@@ -518,25 +521,29 @@ export function marginItems(x: { campaigns: MarginCampaign[]; targetCpl: number 
 export type ChurnSignal = { key: string; label: string };
 export function churnRisk(x: {
   closes: { month: string; stage: string; cpl: number | null; targetCpl: number | null }[];
-  conv30: number;
-  convPrev30: number;
+  /** `null` = falta cobertura de algún día; `0` = cero real. */
+  conv30: number | null;
+  convPrev30: number | null;
   clientBudgetChanges30: number;
   newUsers30: string[];
   overduePendings: number;
   reportUnsentDays: number | null;
-}): { level: 'verde' | 'ambar' | 'rojo'; signals: ChurnSignal[] } {
+}): { level: 'verde' | 'ambar' | 'rojo'; signals: ChurnSignal[]; statsPending: boolean } {
   const s: ChurnSignal[] = [];
+  const { conv30, convPrev30 } = x;
+  // Con cifras pendientes, `level` solo refleja las demás señales: «verde» no confirma que no haya riesgo.
+  const statsPending = conv30 === null || convPrev30 === null;
   const finals = x.closes.filter((c) => c.stage === 'final').sort((a, b) => (a.month < b.month ? 1 : -1)).slice(0, 2);
   const cplOver = finals.length === 2 && finals.every((c) => c.cpl !== null && c.targetCpl !== null && c.cpl > c.targetCpl);
   if (cplOver) s.push({ key: 'cpl_alto_2m', label: 'CPL por encima del objetivo dos meses seguidos' });
-  const down = x.convPrev30 >= 5 && x.conv30 < 0.7 * x.convPrev30;
-  if (down) s.push({ key: 'leads_bajan', label: `Leads a la baja (${n1(x.conv30)} en 30 días frente a ${n1(x.convPrev30)} los 30 anteriores)` });
+  const down = conv30 !== null && convPrev30 !== null && convPrev30 >= 5 && conv30 < 0.7 * convPrev30;
+  if (down) s.push({ key: 'leads_bajan', label: `Leads a la baja (${n1(conv30)} en 30 días frente a ${n1(convPrev30)} los 30 anteriores)` });
   if (x.clientBudgetChanges30 > 0) s.push({ key: 'presupuesto_cliente', label: `El cliente ha tocado presupuestos (${x.clientBudgetChanges30} cambio(s) en 30 días)` });
   if (x.newUsers30.length) s.push({ key: 'usuario_nuevo', label: `Usuario nuevo en la cuenta: ${x.newUsers30.slice(0, 2).join(', ')}` });
   if (x.overduePendings > 0) s.push({ key: 'cliente_no_contesta', label: `${x.overduePendings} petición(es) al cliente vencida(s) sin respuesta` });
   if (x.reportUnsentDays !== null && x.reportUnsentDays > 10) s.push({ key: 'informe_sin_enviar', label: `Informe del mes pasado sin pasar a envío (${x.reportUnsentDays} días)` });
   const level = s.length >= 3 || (cplOver && down) ? 'rojo' : s.length ? 'ambar' : 'verde';
-  return { level, signals: s };
+  return { level, signals: s, statsPending };
 }
 export const CHURN_LABEL = { verde: 'sin señales', ambar: 'vigilar', rojo: 'riesgo de baja' } as const;
 
@@ -696,7 +703,8 @@ export function meetingSheet(x: {
   worked: string[];
   askedNotDone: string[];
   propose: string[];
-  diagnosis: string[];
+  /** null: comparación pendiente; []: sin explicación concluyente. */
+  diagnosis: string[] | null;
 }): string {
   const block = (t: string, l: string[], empty: string) => [t, ...(l.length ? l.slice(0, 6).map((v) => `- ${v}`) : [`- ${empty}`]), ''];
   return [
@@ -710,7 +718,13 @@ export function meetingSheet(x: {
     ...block('QUÉ FUNCIONÓ', x.worked, 'Nada concluyente todavía.'),
     ...block('QUÉ LE PEDIMOS Y NO HA HECHO', x.askedNotDone, 'Nada pendiente.'),
     ...block('QUÉ PROPONEMOS', x.propose, 'Seguir igual.'),
-    ...block('SI PREGUNTA «¿POR QUÉ HAN BAJADO LOS LEADS?» (versión cliente, sin jerga)', x.diagnosis, 'Los leads están en su rango habitual; no vemos una caída que explicar.')
+    ...block(
+      'SI PREGUNTA «¿POR QUÉ HAN BAJADO LOS LEADS?» (versión cliente, sin jerga)',
+      x.diagnosis ?? [],
+      x.diagnosis === null
+        ? 'Pendiente: faltan datos de los últimos 30 días o de los 30 anteriores, y sin los dos periodos completos no se pueden comparar.'
+        : 'No hay una explicación concluyente que añadir.'
+    )
   ].join('\n');
 }
 
@@ -733,6 +747,8 @@ export type WeekAccount = {
   urgent: number;
   overduePendings: number;
   churn: 'verde' | 'ambar' | 'rojo';
+  /** Faltan leads de los 60 días maduros que compara el riesgo de baja: `churn` es parcial. */
+  churnStatsPending?: boolean;
 };
 
 /** « del 14 al 18 dic», « del 28 nov al 2 dic» o « el 14 dic». Lee el texto de la fecha, sin zona horaria. */
@@ -759,6 +775,7 @@ export function weeklyAccountText(a: WeekAccount): string | null {
   const bits: string[] = [];
   if (a.urgent) bits.push(`${a.urgent} urgente(s)`);
   if (a.churn === 'rojo') bits.push('riesgo de baja');
+  if (a.churnStatsPending) bits.push('Riesgo de baja por completar: faltan leads de los 60 días que se comparan');
   if (a.prevConversions === null) {
     bits.push(`Comparación pendiente${prevPeriod ? `: faltan los leads${prevPeriod}` : ''}`);
   } else if (a.conversions !== null && a.prevConversions >= 3) {

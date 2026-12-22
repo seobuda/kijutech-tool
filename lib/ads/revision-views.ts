@@ -45,6 +45,22 @@ function matureRange(key: '30' | '7', today: string): NonNullable<ReturnType<typ
   return effective;
 }
 
+// R2 (D2): leads del mes solo con días maduros y con todos los días cargados. Sin madurez o con huecos no hay cifra
+// (null); un periodo completo sin leads es un 0 válido.
+function coveredRange(d: AccountData, from: string, to: string): boolean {
+  for (let day = from; day <= to; day = addDays(day, 1)) if (!d.covered.has(day)) return false;
+  return true;
+}
+
+function matureMonth(d: AccountData): Pick<ScriptView, 'monthConv' | 'monthPeriod'> {
+  const { effective } = maturePeriod({ p: 'mes' }, d.today);
+  if (!effective) return { monthConv: null, monthPeriod: null };
+  const { from, to } = effective;
+  if (!coveredRange(d, from, to)) return { monthConv: null, monthPeriod: { from, to } };
+  const monthConv = d.daily.filter((x) => x.day >= from && x.day <= to).reduce((s, x) => s + x.conversions, 0);
+  return { monthConv, monthPeriod: { from, to } };
+}
+
 // --- Guion de revisión (pantalla Cuenta) ------------------------------------------------------------------------------
 
 export type ScriptView = {
@@ -53,7 +69,9 @@ export type ScriptView = {
   goal: { kind: string | null; source: string | null; cplMax: number | null; budgetUsual: number | null; budgetMin: number | null; budgetMax: number | null; capacityPerWeek: number | null; quality: string | null; validFrom: string | null; version: number | null; agreedBy: string | null; outcome: string | null };
   triggers: { key: string; label: string }[];
   forecast: { month: string; p10: number | null; p50: number | null; p90: number | null; note: string | null; retro: boolean } | null;
-  monthConv: number;
+  /** Leads del mes en días maduros; null si aún no hay días maduros o falta alguno por cargar. */
+  monthConv: number | null;
+  monthPeriod: { from: string; to: string } | null;
   sinceReview: { since: string; total: number; byActor: Record<string, number>; lines: { at: string; actor: string; text: string }[] };
   margin: ReturnType<typeof marginItems>;
   thirdParties: { pendings: { id: string; kind: string; title: string; askedOn: string; dueOn: string | null; overdue: boolean; askedTo: string | null }[]; waiting: { id: string; title: string; response: string; until: string | null }[] };
@@ -93,12 +111,17 @@ export async function scriptView(tenantId: string, accountId: string, detail: Ac
   ]);
   const lostOf = (id: string) => bestShare(snap30.get(id) ?? null, shareRows.filter((r) => r.campaignNativeId === id), mature30.from, mature30.to)?.budgetLost ?? null;
   const conv7 = d.daily.filter((x) => x.day >= mature7.from && x.day <= mature7.to).reduce((s, x) => s + x.conversions, 0);
+  // R2: con días sin leer no se propone margen; un cero leído sigue siendo un cero.
+  const marginCovered30 = coveredRange(d, mature30.from, mature30.to);
+  const marginCovered7 = coveredRange(d, mature7.from, mature7.to);
   const margin = marginItems({
-    campaigns: [...byCamp].map(([id, c]) => ({ nativeId: id, name: c.name, limitedByBudget: (status.get(id)?.reasons ?? []).some((r) => r.includes('BUDGET')), budgetLostShare: lostOf(id), cost30: c.cost, conv30: c.conv })),
+    campaigns: marginCovered30
+      ? [...byCamp].map(([id, c]) => ({ nativeId: id, name: c.name, limitedByBudget: (status.get(id)?.reasons ?? []).some((r) => r.includes('BUDGET')), budgetLostShare: lostOf(id), cost30: c.cost, conv30: c.conv }))
+      : null,
     targetCpl: detail.row?.target?.value ?? null,
     measurement: detail.row?.measurement ?? 'sin_evaluar',
     capacityPerWeek: d.goal.capacityPerWeek,
-    leadsPerWeek: conv7,
+    leadsPerWeek: marginCovered7 ? conv7 : null,
     currency: acc.currency
   });
   const asks = await asksFor(tenantId, d);
@@ -114,13 +137,15 @@ export async function scriptView(tenantId: string, accountId: string, detail: Ac
       const t = clientNoticeText({ clientName: name, kind: f.kind, title: f.title, lines: f.lines, confidence: f.confidence })!;
       return { findingId: f.id, kind: f.kind, title: f.title, subject: t.subject, body: t.body };
     });
+  const { monthConv, monthPeriod } = matureMonth(d);
   return {
     simulated: acc.simulated,
     currency: acc.currency,
+    monthConv,
+    monthPeriod,
     goal: { kind: d.goal.kind, source: d.goal.source, cplMax: d.goal.cplMax, budgetUsual: d.goal.budgetUsual, budgetMin: d.goal.budgetMin, budgetMax: d.goal.budgetMax, capacityPerWeek: d.goal.capacityPerWeek, quality: d.goal.quality, validFrom: d.goal.validFrom, version: d.goal.version, agreedBy: d.goal.agreedBy, outcome: d.goal.form?.outcome ?? null },
     triggers: reviewTriggers(d.goal.kind && d.goal.validFrom ? { kind: d.goal.kind, validFrom: d.goal.validFrom } : null, d.today, closes.map((c) => ({ month: c.month, verdict: c.verdict, stage: c.stage }))),
     forecast: fc ? { month: fc.month, p10: num(fc.p10), p50: num(fc.p50), p90: num(fc.p90), note: fc.note, retro: Boolean((fc.inputs as Record<string, unknown>)?.retro) } : null,
-    monthConv: Math.round(d.daily.filter((x) => x.day >= cur && x.day < d.today).reduce((s, x) => s + x.conversions, 0) * 10) / 10,
     sinceReview: {
       since: since.toISOString(),
       total: changes.length,
@@ -244,10 +269,12 @@ export async function monthView(tenantId: string, accountId: string, monthParam:
   const mal = items.filter((i) => i.status === 'mal' && !i.response).sort((a, b) => num(b.exposure)! - num(a.exposure)!).slice(0, 3);
   const live = await fs.listFindings(tenantId, { accountId: acc.id });
   const mature30 = matureRange('30', d.today);
-  const s30 = d.daily.filter((x) => x.day >= mature30.from && x.day <= mature30.to).reduce((s, x) => s + x.conversions, 0);
-  const p30 = d.daily.filter((x) => x.day >= mature30.prevFrom && x.day <= mature30.prevTo).reduce((s, x) => s + x.conversions, 0);
+  // R2: la caída y sus causas solo se calculan con los dos periodos leídos por completo.
+  const diagCovered = coveredRange(d, mature30.from, mature30.to) && coveredRange(d, mature30.prevFrom, mature30.prevTo);
+  const s30 = diagCovered ? d.daily.filter((x) => x.day >= mature30.from && x.day <= mature30.to).reduce((s, x) => s + x.conversions, 0) : null;
+  const p30 = diagCovered ? d.daily.filter((x) => x.day >= mature30.prevFrom && x.day <= mature30.prevTo).reduce((s, x) => s + x.conversions, 0) : null;
   const diag: string[] = [];
-  if (p30 >= 5 && s30 < p30 * 0.8) {
+  if (s30 !== null && p30 !== null && p30 >= 5 && s30 < p30 * 0.8) {
     if (live.some((f) => f.kind === 'landing_caida')) diag.push('Una página de la web a la que llevan los anuncios ha fallado: los clics llegaban y no podían contactar.');
     // Mejora D9: solo la rama de cero explica una caída; la inflada es lo contrario (contactos contados de más).
     if (live.some((f) => f.kind === 'medicion_rota' && !isInflatedMeasurement(f))) diag.push('Los contactos de la web han dejado de registrarse bien: puede que haya más contactos de los que vemos.');
@@ -286,7 +313,7 @@ export async function monthView(tenantId: string, accountId: string, monthParam:
       ...mal.map((i) => `${CONTROL_INFO[i.control as AuditControl]?.label ?? i.control}: ${i.title}`),
       ...(computed.proposal.lines.length ? [`Presupuestos de ${monthLabel(computed.proposal.month)}: ${computed.proposal.lines.map((l) => `${l.name ?? l.nativeId} ${money(l.proposed, acc.currency)}/día`).join(', ')}`] : [])
     ],
-    diagnosis: diag
+    diagnosis: diagCovered ? diag : null
   });
   return {
     accountId: acc.id,
