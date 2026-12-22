@@ -16,7 +16,7 @@ Si no recibes la lista de archivos (con el diff o el rango de SHA), dilo en la p
 identificar y **no des veredicto**: una auditoría sin alcance no vale para publicar.
 
 **Vale para cualquier área** (Ads, SEO, Operaciones, Clientes, Agentes, Equipo, Sistema, componentes comunes, páginas
-públicas). Se juzga **lo que cambia el rango**. Un defecto que ya estaba antes es clase O, no bloquea y se propone para
+públicas). Si el rango no cambia nada que se vea (solo lógica o datos), dilo con lo que has comprobado y aprueba. Se juzga **lo que cambia el rango**. Un defecto que ya estaba antes es clase O, no bloquea y se propone para
 `docs/diseno/APLICAR-AL-RESTO.md`.
 
 ## 1. Qué lees

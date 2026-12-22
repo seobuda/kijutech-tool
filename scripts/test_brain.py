@@ -38,7 +38,7 @@ class Fixture(unittest.TestCase):
         self.agent("revisor-codigo","claude-sonnet-5-6")
         self.agent("auditor-ux","fable")
         self.base = self.commit("README.md")
-        self.target = self.commit("lib/ejemplo.ts")
+        self.target = self.commit("tests/ejemplo.ts")
 
     def agent(self,name,model):
         f = self.root/".claude"/"agents"/(name+".md")
@@ -113,33 +113,11 @@ class Fixture(unittest.TestCase):
 
     def test_what_counts_as_design(self):
         for f in ["app/globals.css","app/(dashboard)/dashboard/operaciones/x.tsx","components/app-shell/nav.ts",
-                  "components/ui/card.tsx","lib/ads/glossary.ts","lib/seo/format.ts","lib/ads/hoy-views.ts",
+                  "components/ui/card.tsx","lib/ads/glossary.ts","lib/seo/format.ts","lib/ads/vistas.ts","lib/ads/lab/experiments.ts",
                   "modules/seo/manifest.json","app/share/[token]/page.tsx"]:
             self.assertTrue(brain.touches_ui([f]),f)
-        for f in ["app/api/x/route.ts","lib/db/schema.ts","lib/ads/sync.ts","lib/agentes/context.ts","lib/ads/review.ts","docs/ESTADO.md","scripts/deploy.sh"]:
+        for f in ["app/api/x/route.ts","lib/db/schema.ts","lib/db/migrations/0001.sql","tests/x.test.ts","docs/ESTADO.md","scripts/deploy.sh"]:
             self.assertFalse(brain.touches_ui([f]),f)
-
-    def test_lib_used_by_a_screen_counts_as_design(self):
-        page = self.root/"app"/"panel.tsx"
-        page.parent.mkdir()
-        page.write_text("import {\n  TABS\n} from '@/lib/ads/vistas';\nimport type { X } from '@/lib/ads/tipos';\n",encoding="utf-8")
-        self.git("add",".")
-        self.git("commit","-qm","Pantalla")
-        base = self.git("rev-parse","HEAD")
-        quiet = self.commit("lib/ads/tipos.ts")
-        self.check("validado",a=base,b=quiet)
-        self.assertEqual(self.check(a=base,b=quiet,level="medio"),2)  # lib/ads es alto: falta Enric
-        self.assertFalse(brain.touches_ui(["lib/ads/tipos.ts"],base,quiet))
-        tabs = self.commit("lib/ads/vistas.ts")
-        self.assertTrue(brain.touches_ui(["lib/ads/vistas.ts"],base,tabs))
-        # A través de un índice que lo reexporta.
-        (self.root/"lib"/"ads"/"vistas.ts").write_text("export { A } from '@/lib/ads/catalogo';\n",encoding="utf-8")
-        self.git("commit","-qam","Índice")
-        self.assertTrue(brain.touches_ui(["lib/ads/catalogo.ts"],self.git("rev-parse","HEAD")))
-        # Si el mismo rango deja de usarlo, cuenta igual por la base.
-        page.write_text("export {};\n",encoding="utf-8")
-        self.git("commit","-qam","Quitar pestañas")
-        self.assertTrue(brain.touches_ui(["lib/ads/vistas.ts"],tabs,self.git("rev-parse","HEAD")))
 
     def test_rejection_applies_with_and_without_migration(self):
         self.check("validado",migrate=True)
@@ -156,7 +134,7 @@ class Fixture(unittest.TestCase):
         self.assertEqual(brain.history()[-1]["modelo"],"claude-sonnet-5-6")
         for model in ("claude-opus-5-6","inherit",""):
             self.agent("revisor-codigo",model)
-            t = self.commit("lib/otro.ts")
+            t = self.commit("tests/otro.ts")
             with self.assertRaises(ValueError):
                 self.check("validado",b=t)
 
@@ -170,7 +148,7 @@ class Fixture(unittest.TestCase):
 
     def test_review_survives_merge_and_closing_docs_only(self):
         self.git("switch","-c","feature")
-        reviewed = self.commit("lib/nuevo.ts")
+        reviewed = self.commit("tests/nuevo.ts")
         self.check("validado",b=reviewed)
         self.commit("docs/sessions/cierre.md")
         self.git("switch","main")
@@ -180,7 +158,7 @@ class Fixture(unittest.TestCase):
         self.check("corregir",b=reviewed)
         self.assertEqual(self.check(b=merged),2)
         self.check("validado",b=merged)
-        self.assertEqual(self.check(b=self.commit("lib/colado.ts")),2)
+        self.assertEqual(self.check(b=self.commit("tests/colado.ts")),2)
 
     def test_enric_authorization_is_never_inherited(self):
         t = self.commit("scripts/x.sh")
