@@ -497,16 +497,19 @@ export async function snapshotShare(tenantId: string, acc: AdsAccount, conn: Ads
   }
 }
 
-/** Rediseño E6: días que se piden la primera vez y, después, cada día (las conversiones tardías llegan en esos días). */
-export const DETAIL_FIRST_DAYS = 30;
+/**
+ * Rediseño E6: días que se piden la primera vez y, después, cada día (las conversiones tardías llegan en esos días).
+ * R2 (cifras maduras): 32 hasta ayer = 30 días maduros + los 2 últimos, que aún reciben conversiones y no se comparan.
+ */
+export const DETAIL_FIRST_DAYS = 32;
 export const DETAIL_REFRESH_DAYS = 4;
 type DetailLevel = 'grupo' | 'palabra' | 'anuncio' | 'segmento';
 /** Bloque 3 (3 dic): campaña × dispositivo × red, la primera vez 92 días (para comparar 30 días con los 30 anteriores ya). */
 export const SEGMENT_FIRST_DAYS = 92;
 
 /**
- * Rediseño E6: tramo que pide un nivel. Sin éxito previo, los últimos 30 días; con él, desde 3 días antes del último día
- * bueno (rellena los huecos si el nivel falló unos días) o los últimos 4, lo que empiece antes, y nunca más de 30.
+ * Rediseño E6: tramo que pide un nivel. Sin éxito previo, los últimos 32 días; con él, desde 3 días antes del último día
+ * bueno (rellena los huecos si el nivel falló unos días) o los últimos 4, lo que empiece antes, y nunca más de 32.
  */
 export function detailRange(today: string, lastOkTo: string | null | undefined): { from: string; to: string } {
   const to = addDays(today, -1);
@@ -520,14 +523,16 @@ export function detailRange(today: string, lastOkTo: string | null | undefined):
 
 /**
  * Rediseño E6 (docs/ads/REDISENO-ADS.md §9): rendimiento por grupo, palabra y anuncio, una vez al día por cuenta en la
- * pasada de mediodía (como la cuota; también la primera vez, para que la carga inicial de 30 días no caiga en la pasada de la
- * mañana). Cada nivel pide su tramo (detailRange) y recuerda su último día bueno. Más la foto de 30 días de lo no sumable
- * por grupo y por palabra. Cinco operaciones al día por cuenta, clase de cupo «diaria», tipo «detalle». TODO va aislado
+ * pasada de mediodía (como la cuota; también la primera vez, para que la carga inicial de 32 días no caiga en la pasada de la
+ * mañana). Cada nivel pide su tramo (detailRange) y recuerda su último día bueno. Las cuentas sin la marca
+ * `matureWindowDays` = 32 vuelven a pedir los 32 días en los tres niveles hasta que los tres salgan bien en una misma
+ * pasada (si alguno falla, se reintenta al día siguiente). Más la foto de 30 días (provisional) de lo no sumable
+ * por grupo y por palabra. Seis operaciones al día por cuenta, clase de cupo «diaria», tipo «detalle». TODO va aislado
  * (revisor E6): un error de Google se anota; un error interno (base de datos, traductor) se registra en el panel de errores
  * y también se anota; nunca tumba las métricas.
  */
 export async function snapshotDetail(tenantId: string, acc: AdsAccount, conn: AdsConnection, today: string, ctx: SyncCtx = {}): Promise<{ saved: number; errors: Record<string, string> } | { skipped: string }> {
-  const cursor = (((await store.getSyncState(tenantId, acc.id, 'metricas'))?.cursor ?? {}) as { detail?: { day?: string; since?: string | null; segmentSince?: string | null; lastOk?: Partial<Record<DetailLevel, string>> } }).detail;
+  const cursor = (((await store.getSyncState(tenantId, acc.id, 'metricas'))?.cursor ?? {}) as { detail?: { day?: string; since?: string | null; segmentSince?: string | null; matureWindowDays?: number; lastOk?: Partial<Record<DetailLevel, string>> } }).detail;
   if (!ctx.progress && cursor?.day === today) return { skipped: 'ya intentada hoy' };
   if (!ctx.progress && zonedParts(ctx.now ?? new Date(), tzOf(acc)).hour < SHARE_SNAPSHOT_FROM_HOUR) return { skipped: 'se hace en la pasada de mediodía' };
   const errors: Record<string, string> = {};
@@ -535,6 +540,8 @@ export async function snapshotDetail(tenantId: string, acc: AdsAccount, conn: Ad
   let saved = 0;
   let since = cursor?.since ?? null;
   let segmentSince = cursor?.segmentSince ?? null;
+  let matureWindowDays = cursor?.matureWindowDays;
+  const needsMatureLoad = matureWindowDays !== DETAIL_FIRST_DAYS;
   const step = async (name: string, fn: () => Promise<number>): Promise<boolean> => {
     try {
       saved += await fn();
@@ -553,9 +560,10 @@ export async function snapshotDetail(tenantId: string, acc: AdsAccount, conn: Ad
     ['palabra', DQX.keywordDaily],
     ['anuncio', DQX.adDaily]
   ] as const;
+  const okFroms: string[] = [];
   for (const [level, build] of levels) {
     await ctx.progress?.(level);
-    const { from, to } = detailRange(today, lastOk[level]);
+    const { from, to } = detailRange(today, needsMatureLoad ? null : lastOk[level]);
     const ok = await step(level, async () => {
       const { facts, entities } = parseDetailDaily(level, await runQuery(conn, acc.customerId, build(from, to), qopts(ctx)));
       await detailStore.upsertDetailEntities(tenantId, acc.id, entities);
@@ -563,8 +571,15 @@ export async function snapshotDetail(tenantId: string, acc: AdsAccount, conn: Ad
     });
     if (ok) {
       lastOk[level] = to;
-      if (!since || from < since) since = from;
+      okFroms.push(from);
     }
+  }
+  // R2: la cobertura común y la marca solo avanzan si los tres niveles han salido bien en esta pasada. El segmento y las
+  // ventanas llevan su propio estado y no la frenan.
+  if (okFroms.length === levels.length) {
+    const commonFrom = okFroms.reduce((a, b) => (a > b ? a : b));
+    if (!since || commonFrom < since) since = commonFrom;
+    matureWindowDays = DETAIL_FIRST_DAYS;
   }
   await ctx.progress?.('segments');
   // Bloque 3 (3 dic): campaña × dispositivo × red (una consulta), aislada como los demás niveles.
@@ -581,9 +596,10 @@ export async function snapshotDetail(tenantId: string, acc: AdsAccount, conn: Ad
   const wFrom = addDays(today, -30);
   await step('ventana_grupo', async () => detailStore.saveDetailWindow(tenantId, acc.id, today, 30, wFrom, to, parseDetailWindow('grupo', await runQuery(conn, acc.customerId, DQX.adGroupWindow(wFrom, to, 30), qopts(ctx)))));
   await step('ventana_palabra', async () => detailStore.saveDetailWindow(tenantId, acc.id, today, 30, wFrom, to, parseDetailWindow('palabra', await runQuery(conn, acc.customerId, DQX.keywordWindow(wFrom, to, 30), qopts(ctx)))));
-  // `since`: el primer día con algún nivel descargado (la mesa de trabajo sabe así si ya hay datos).
+  // `since`: desde cuándo hay cobertura común de grupo, palabra y anuncio. Sigue a null si la primera carga queda a medias,
+  // aunque algún nivel ya tenga datos (su último día bueno está en `lastOk`).
   try {
-    await store.mergeSyncCursor(tenantId, acc.id, 'metricas', { detail: { day: ctx.progress ? cursor?.day : today, ok: Object.keys(errors).length === 0, since, segmentSince, lastOk, errors } });
+    await store.mergeSyncCursor(tenantId, acc.id, 'metricas', { detail: { day: ctx.progress ? cursor?.day : today, ok: Object.keys(errors).length === 0, since, segmentSince, matureWindowDays, lastOk, errors } });
   } catch (e) {
     reportError({ source: 'ads', area: 'metricas', tenantId, message: 'Google Ads: no se pudo anotar la descarga de grupos, palabras y anuncios', error: e, severity: 'error' });
   }

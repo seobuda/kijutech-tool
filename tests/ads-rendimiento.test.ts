@@ -85,10 +85,10 @@ describe('Ads E7 · la mesa de trabajo con la cuenta simulada (base de datos rea
     const sum = groups.rows.reduce((s, r) => s + Number(r.cost), 0);
     expect(Math.abs(sum - Number(groups.totals!.cost))).toBeLessThan(0.05);
     expect(groups.shareDay).toBe(zonedParts(noon, 'Europe/Madrid').date);
-    // La descarga trae 30 días cerrados (desde hoy − 30) y los 30 días maduros empiezan dos antes (hoy − 32): la vista avisa
-    // de esos dos días sin descargar en vez de callarlos. Ampliar la descarga es de la fase 3.
+    // La primera descarga trae 32 días (desde hoy − 32), justo donde empiezan los 30 días maduros: el periodo está cubierto
+    // entero y la vista no tiene nada que avisar.
     const localToday = zonedParts(noon, 'Europe/Madrid').date;
-    expect(groups.coverageFrom).toBe(addDays(localToday, -30));
+    expect(groups.coverageFrom).toBeNull();
     expect(groups.from).toBe(addDays(localToday, -32));
     // Revisor E7: con 90 días, avisa desde cuándo hay datos (no suma en silencio solo los descargados).
     const g90 = (await perfView(tid, acc.id, { level: 'grupos', days: 90 }, noon))!;

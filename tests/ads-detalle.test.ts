@@ -6,7 +6,7 @@
 //    de tipo «detalle»; al volver a descargar se sustituye el tramo entero.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { adsApiUsage, adsDailyAd, adsDailyAdGroup, adsDailyCampaign, adsDailyKeyword, adsDetailEntity, adsDetailWindow, tenants } from '@/lib/db/schema';
@@ -55,12 +55,12 @@ describe('Ads E6 · traducción de las filas de Google', () => {
 });
 
 describe('Ads E6 · tramo de cada nivel (revisor: rellena los huecos)', () => {
-  it('sin éxito previo, 30 días; al día, los 4 últimos; tras fallar 10 días, desde 3 antes del último bueno; nunca más de 30', async () => {
+  it('sin éxito previo, 32 días; al día, los 4 últimos; tras fallar 10 días, desde 3 antes del último bueno; nunca más de 32', async () => {
     const { detailRange } = await import('@/lib/ads/sync');
-    expect(detailRange('2026-12-02', null)).toEqual({ from: '2026-11-02', to: '2026-12-01' });
+    expect(detailRange('2026-12-02', null)).toEqual({ from: '2026-10-31', to: '2026-12-01' });
     expect(detailRange('2026-12-02', '2026-12-01')).toEqual({ from: '2026-11-28', to: '2026-12-01' });
     expect(detailRange('2026-12-02', '2026-11-21')).toEqual({ from: '2026-11-18', to: '2026-12-01' });
-    expect(detailRange('2026-12-02', '2026-09-01')).toEqual({ from: '2026-11-02', to: '2026-12-01' });
+    expect(detailRange('2026-12-02', '2026-09-01')).toEqual({ from: '2026-10-31', to: '2026-12-01' });
   });
 });
 
@@ -104,7 +104,7 @@ describe('Ads E6 · descarga diaria (simulado, base de datos real)', () => {
   });
   afterAll(cleanup);
 
-  it('dentro de las métricas, una vez al día: 30 días la primera vez, 6 operaciones «detalle» (con dispositivo y red); cuadra con la campaña', async () => {
+  it('dentro de las métricas, una vez al día: 32 días la primera vez, 6 operaciones «detalle» (con dispositivo y red); cuadra con la campaña', async () => {
     const store = await import('@/lib/ads/store');
     const { syncStructure, syncMetrics } = await import('@/lib/ads/sync');
     const acc = (await store.listAccounts(tid))[0];
@@ -116,7 +116,7 @@ describe('Ads E6 · descarga diaria (simulado, base de datos real)', () => {
     expect(await usage()).toBe(6);
     const groups = await db.select().from(adsDailyAdGroup).where(eq(adsDailyAdGroup.accountId, acc.id));
     expect(groups.length).toBeGreaterThan(0);
-    expect(groups.every((g) => g.day >= addDays(day, -30) && g.day <= addDays(day, -1))).toBe(true);
+    expect(groups.every((g) => g.day >= addDays(day, -32) && g.day <= addDays(day, -1))).toBe(true);
     expect((await db.select().from(adsDailyKeyword).where(eq(adsDailyKeyword.accountId, acc.id))).length).toBeGreaterThan(0);
     expect((await db.select().from(adsDailyAd).where(eq(adsDailyAd.accountId, acc.id))).length).toBeGreaterThan(0);
     const ents = await db.select().from(adsDetailEntity).where(eq(adsDetailEntity.accountId, acc.id));
@@ -131,7 +131,7 @@ describe('Ads E6 · descarga diaria (simulado, base de datos real)', () => {
     const campCost = camp.reduce((s, r) => s + Number(r.cost), 0);
     const groupCost = groups.filter((g) => g.day === d).reduce((s, g) => s + Number(g.cost), 0);
     if (campCost > 0) expect(Math.abs(groupCost - campCost) / campCost).toBeLessThan(0.35); // PMax no tiene grupos
-    expect((await store.getSyncState(tid, acc.id, 'metricas'))?.cursor).toMatchObject({ detail: { day, ok: true, since: addDays(day, -30) } });
+    expect((await store.getSyncState(tid, acc.id, 'metricas'))?.cursor).toMatchObject({ detail: { day, ok: true, since: addDays(day, -32), matureWindowDays: 32 } });
     // Segunda pasada del mismo día: no repite.
     await syncMetrics(tid, acc.id, { now: new Date(noon.getTime() + 3_600_000) });
     expect(await usage()).toBe(6);
@@ -151,8 +151,91 @@ describe('Ads E6 · descarga diaria (simulado, base de datos real)', () => {
     expect(r).toMatchObject({ errors: {} });
     const ghost = await db.select().from(adsDailyAdGroup).where(and(eq(adsDailyAdGroup.accountId, acc.id), eq(adsDailyAdGroup.adGroupNativeId, 'fantasma')));
     expect(ghost).toEqual([]);
-    expect((await store.getSyncState(tid, acc.id, 'metricas'))?.cursor).toMatchObject({ detail: { day: tomorrow, since: addDays(today, -30), lastOk: { grupo: today, palabra: today, anuncio: today } } });
+    expect((await store.getSyncState(tid, acc.id, 'metricas'))?.cursor).toMatchObject({ detail: { day: tomorrow, since: addDays(today, -32), matureWindowDays: 32, lastOk: { grupo: today, palabra: today, anuncio: today } } });
   }, 60_000);
+
+  it('cuenta antigua sin la marca de 32 días: un fallo parcial no marca ni amplía; al salir bien los tres niveles, recupera 32 y vuelve al refresco corto', async () => {
+    const store = await import('@/lib/ads/store');
+    const client = await import('@/lib/ads/client');
+    const { snapshotDetail } = await import('@/lib/ads/sync');
+    const { connectionFor } = await import('@/lib/ads/settings');
+    const acc = (await store.listAccounts(tid))[0];
+    const { conn } = await connectionFor(tid);
+    type Detail = { day?: string; ok?: boolean; since?: string | null; matureWindowDays?: number; lastOk?: Record<string, string> };
+    const readDetail = async (): Promise<Detail> => ((await store.getSyncState(tid, acc.id, 'metricas'))?.cursor as { detail?: Detail } | undefined)?.detail ?? {};
+
+    // Días posteriores a los de las pruebas anteriores, para que no se salten por «ya intentada hoy».
+    const today = zonedParts(new Date(), 'Europe/Madrid').date;
+    const failDay = addDays(today, 2);
+    const okDay = addDays(today, 3);
+    const nextDay = addDays(today, 4);
+
+    // Cursor como el de antes de la regla: sin marca y con una cobertura más corta. El resto de propiedades se conserva.
+    const { matureWindowDays: _marca, ...previous } = await readDetail();
+    const oldSince = addDays(today, -10);
+    await store.mergeSyncCursor(tid, acc.id, 'metricas', { detail: { ...previous, since: oldSince } });
+    const before = await readDetail();
+    expect(before.matureWindowDays).toBeUndefined();
+    expect(before).toMatchObject({ since: oldSince, lastOk: { grupo: today, palabra: today, anuncio: today } });
+
+    const keywordKey = DQX.keywordDaily(today, today).key;
+    let failKeyword = false;
+    let now = new Date();
+    let calls: unknown[] = [];
+    const spy = vi.spyOn(client, 'runQuery').mockImplementation(async (_conn, customerId, query) => {
+      calls.push(query);
+      if (failKeyword && query.key === keywordKey) throw new Error('fallo simulado en palabras');
+      return simQuery(customerId, query, now);
+    });
+    const run = async (day: string) => {
+      calls = [];
+      now = new Date(`${day}T12:30:00Z`);
+      return snapshotDetail(tid, acc, conn!, day, { now });
+    };
+    const levelQueries = (from: string, to: string) => [DQX.adGroupDaily(from, to), DQX.keywordDaily(from, to), DQX.adDaily(from, to)];
+
+    try {
+      // 1) Falla «palabra»: los tres niveles piden 32 días, pero ni marca ni cobertura común avanzan.
+      failKeyword = true;
+      const failed = await run(failDay);
+      expect(failed).toHaveProperty('errors.palabra');
+      expect(calls).toHaveLength(6);
+      expect(calls.slice(0, 3)).toEqual(levelQueries(addDays(failDay, -32), addDays(failDay, -1)));
+      const afterFail = await readDetail();
+      expect(afterFail.matureWindowDays).toBeUndefined();
+      expect(afterFail).toMatchObject({
+        day: failDay,
+        ok: false,
+        since: oldSince,
+        lastOk: { grupo: addDays(failDay, -1), palabra: today, anuncio: addDays(failDay, -1) }
+      });
+
+      // 2) Al día siguiente salen bien los tres: se vuelven a pedir los 32 días en todos, también en los que ya habían ido bien.
+      failKeyword = false;
+      const recovered = await run(okDay);
+      expect(recovered).toMatchObject({ errors: {} });
+      expect(calls).toHaveLength(6);
+      expect(calls.slice(0, 3)).toEqual(levelQueries(addDays(okDay, -32), addDays(okDay, -1)));
+      const okTo = addDays(okDay, -1);
+      expect(await readDetail()).toMatchObject({
+        day: okDay,
+        ok: true,
+        since: addDays(okDay, -32),
+        matureWindowDays: 32,
+        lastOk: { grupo: okTo, palabra: okTo, anuncio: okTo }
+      });
+
+      // 3) Con la marca, refresco normal. El último día bueno es anteayer: 3 días antes de él es hoy − 5 (detailRange toma
+      // lo que empiece antes entre eso y los 4 últimos días).
+      const refreshed = await run(nextDay);
+      expect(refreshed).toMatchObject({ errors: {} });
+      expect(calls).toHaveLength(6);
+      expect(calls.slice(0, 3)).toEqual(levelQueries(addDays(nextDay, -5), addDays(nextDay, -1)));
+      expect(await readDetail()).toMatchObject({ day: nextDay, ok: true, since: addDays(okDay, -32), matureWindowDays: 32 });
+    } finally {
+      spy.mockRestore();
+    }
+  }, 120_000);
 });
 
 describe('Ads · bloque 3: 90 días bajo petición', () => {

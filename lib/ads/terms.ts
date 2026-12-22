@@ -3,7 +3,8 @@ import 'server-only';
 // Módulo Google Ads · lote de términos (paso 4; diseño §14 con los cambios de la auditoría de §14.12). SOLO LECTURA de
 // Google Ads: nada de aquí escribe en ninguna cuenta. Aplicar negativas con un clic es la decisión 9 de Enric (pendiente).
 //
-//  1. Descarga (trabajo «ads.terminos», 24 h por cuenta): términos por día (90 días la primera vez; después desde 3 días
+//  1. Descarga (trabajo «ads.terminos», 24 h por cuenta): términos por día (92 días cerrados la primera vez, o si el
+//     histórico guardado no llega a tanto: 90 maduros más los 2 últimos, que aún reciben leads; después desde 3 días
 //     antes del último dato), los de PMax y el origen del emparejamiento (aislados) y las palabras clave activas.
 //  2. Cierre automático: una negativa del lote que aparece en el historial de cambios queda «aplicada».
 //  3. Hallazgo 9 (control diario): un término nuevo que se lleva una parte grande del gasto del día sin convertir.
@@ -55,7 +56,8 @@ export function termFindingUrl(baseUrl: string | null | undefined, f: { kind: st
 
 const DEFAULT_TZ = 'Europe/Madrid';
 const KEYWORDS_KIND = 'palabras_clave';
-const FIRST_DAYS = 90;
+/** Días cerrados de la primera descarga: 90 maduros más los 2 últimos, que se guardan aunque aún reciban leads. */
+const FIRST_DAYS = 92;
 const KEEP_DAYS = 400;
 const WINDOW_DAYS = 30;
 
@@ -72,6 +74,19 @@ const isQuota = (e: unknown) => e instanceof AdsApiError && (e.code === 'cupo_di
 
 // --- 1. Descarga --------------------------------------------------------------------------------------------------------
 
+/**
+ * Días que pide la descarga de términos (fechas AAAA-MM-DD, ambas incluidas), siempre hasta ayer. Lo normal es refrescar
+ * desde 3 días antes del último dato. Si el histórico guardado no cubre los 92 días cerrados (cuenta nueva o descargada
+ * con la ventana antigua de 90), se amplía hasta ahí. Una recuperación más larga, tras muchos días de fallos, no se recorta.
+ */
+export function termDownloadRange(today: string, state?: { lastDataDate?: string | null; historyFrom?: string | null } | null): { from: string; to: string } {
+  const to = addDays(today, -1);
+  const floor = addDays(today, -FIRST_DAYS);
+  const refresh = state?.lastDataDate ? addDays(state.lastDataDate, -3) : floor;
+  const shortHistory = !state?.historyFrom || state.historyFrom > floor;
+  return { from: shortHistory && floor < refresh ? floor : refresh, to };
+}
+
 export type TermSyncSummary = { accountId: string; from: string; to: string; rows: number; pmax: number | string; keywords: number | string; matchSource: string; applied: number; batch: string | null; finding9: string };
 
 /** Descarga de términos de una cuenta y lo que va detrás (cierre, hallazgo 9 y lote si toca). */
@@ -85,8 +100,7 @@ export async function syncTerms(tenantId: string, accountId: string, opts: { now
   if (acc.simulated !== (row?.authMode === 'sim')) return { skipped: 'cuenta de otro modo (simulado o real)' };
   const today = todayOf(acc, now);
   const state = await ts.termAccount(tenantId, acc.id);
-  const to = addDays(today, -1);
-  const from = state?.lastDataDate ? addDays(state.lastDataDate, -3) : addDays(today, -FIRST_DAYS);
+  const { from, to } = termDownloadRange(today, state);
   const run = (q: Parameters<typeof runQuery>[2]) => runQuery(conn, acc.customerId, q, { now, signal: opts.signal,...opts.quota });
   await ts.patchTermAccount(tenantId, acc.id, { lastAttemptAt: now });
   let rows = 0;
@@ -113,7 +127,14 @@ export async function syncTerms(tenantId: string, accountId: string, opts: { now
       return `error: ${extraErr[key]}`;
     }
   };
-  const pmax = await isolated('pmax', async () => ts.replaceTermDays(tenantId, acc.id, 'pmax', from, to, parseTermsPmax(await run(TQ.pmax(from, to)))));
+  // PMax tiene su propia cobertura: sin un éxito conocido, o con un error pendiente, vuelve a pedir los 92 días aunque la
+  // descarga principal ya solo necesite el refresco corto.
+  const pmaxPending = !state?.extraOkAt?.pmax || Boolean(state?.extraErrors?.pmax);
+  const pmaxFloor = addDays(today, -FIRST_DAYS);
+  const pmaxFrom = pmaxPending && pmaxFloor < from ? pmaxFloor : from;
+  const pmax = await isolated('pmax', async () => ts.replaceTermDays(tenantId, acc.id, 'pmax', pmaxFrom, to, parseTermsPmax(await run(TQ.pmax(pmaxFrom, to)))));
+  // Sin cupo no hay error de Google, pero el tramo sigue sin descargar: se anota para que el próximo intento pida los 92 días.
+  if (pmax === 'cupo') extraErr.pmax = 'Cupo agotado: descarga de PMax pendiente.';
   const keywords = await isolated('palabras', async () => {
     const list = parseKeywords(await run(TQ.keywords()));
     await saveAuditData(tenantId, acc.id, KEYWORDS_KIND, { ok: true, from: null, to: null, data: list }, now);
@@ -130,7 +151,9 @@ export async function syncTerms(tenantId: string, accountId: string, opts: { now
     matchSource = typeof r === 'number' ? `${r} términos` : r;
   }
   await ts.purgeTermDays(tenantId, acc.id, addDays(today, -KEEP_DAYS));
-  await ts.patchTermAccount(tenantId, acc.id, { lastOkAt: now, lastError: null, consecutiveFailures: 0, lastDataDate: to, historyFrom: state?.historyFrom ?? from, extraOkAt: extraOk, extraErrors: extraErr });
+  // Solo se llega aquí si la descarga principal ha ido bien: un fallo o el cupo no amplían el histórico declarado.
+  const historyFrom = state?.historyFrom && state.historyFrom < from ? state.historyFrom : from;
+  await ts.patchTermAccount(tenantId, acc.id, { lastOkAt: now, lastError: null, consecutiveFailures: 0, lastDataDate: to, historyFrom, extraOkAt: extraOk, extraErrors: extraErr });
 
   // Una visita no genera lotes, llamadas a IA ni avisos de términos.
   if(opts.readOnlyRefresh)return {accountId:acc.id,from,to,rows,pmax,keywords,matchSource,applied:0,batch:null,finding9:'sin evaluación'};
