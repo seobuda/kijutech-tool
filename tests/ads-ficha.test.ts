@@ -72,19 +72,13 @@ describe('Google Ads · «Marcar revisada» da por leídas auditoría y planific
 });
 
 describe('Google Ads · navegación, carga y error del módulo (U16, U17)', () => {
-  it('pestañas del módulo: Hoy · Cartera · Leads · Aprendizaje y Ajustes solo para admin', () => {
-    const tabs = read('ads-tabs.tsx');
-    for (const label of ["'Hoy'", "'Cartera'", "'Leads'", "'Aprendizaje'", "'Ajustes'"]) expect(tabs).toContain(`label: ${label}`);
-    expect(tabs).toMatch(/if \(isAdmin\) tabs\.push\(\{ href: `\$\{BASE\}\/ajustes`/);
+  it('el marco monta el menú lateral y decide en el servidor si se enseñan las entradas de responsable', () => {
     const layout = read('layout.tsx');
+    expect(layout).toContain("requirePagePermission('view')");
     expect(layout).toContain("checkPermission('admin')");
-    expect(layout).toContain('<AdsModuleTabs');
-  });
-  it('sub-pestañas de la cuenta: Resumen · Términos · Planificación · Mes · Acuerdo', () => {
-    const tabs = read('ads-tabs.tsx');
-    for (const p of ['/terminos', '/planificacion', '/mes', '/acuerdo']) expect(tabs).toContain(`\${root}${p}`);
-    expect(tabs).toContain("label: 'Resumen'");
-    expect(read('cuentas', '[accountId]', 'layout.tsx')).toContain('<AdsAccountTabs');
+    expect(layout).toContain('<AdsNavShell');
+    // Al navegador solo va lo mínimo de cada cuenta: ni notas de vínculo ni cliente.
+    expect(layout).not.toMatch(/linkNote|linkedBy|clientId/);
   });
   it('carga con esqueleto y error con «Reintentar» que vuelve a pedir los datos', () => {
     expect(read('loading.tsx')).toContain('aria-busy');

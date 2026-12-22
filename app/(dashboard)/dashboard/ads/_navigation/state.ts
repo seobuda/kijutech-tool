@@ -172,3 +172,20 @@ export function accountSwitchTarget(
   if (!isValidAccountId(nextAccountId)) return null
   return { scope: 'account', id: current.activeId, accountId: nextAccountId }
 }
+
+const PARENTS: readonly (readonly [prefix: RegExp, id: NavId])[] = [
+  [/^\/dashboard\/ads\/hallazgos(\/|$)/, 'dia'],
+  [/^\/dashboard\/ads\/cartera(\/|$)/, 'cuentas'],
+  [/^\/dashboard\/ads\/leads(\/|$)/, 'medicion'],
+  [/^\/dashboard\/ads\/aprendizaje(\/|$)/, 'equipo'],
+  [/^\/dashboard\/ads\/ajustes(\/|$)/, 'ajustes'],
+  [/^\/dashboard\/ads\/cuentas\/[^/]+\/optimizacion(\/|$)/, 'tareas'],
+  [/^\/dashboard\/ads\/cuentas\/[^/]+\/planificacion(\/|$)/, 'tecnicas'],
+]
+
+/** Entrada que se ilumina: la propia o, en pantallas hijas y rutas antiguas sin destino único, la de la que cuelgan. */
+export function litEntry(state: NavigationState, pathname: string): NavId | null {
+  if (state.resolution.activeId) return state.resolution.activeId
+  const parent = PARENTS.find(([re]) => re.test(pathname))?.[1]
+  return parent && state.groups.some((g) => g.items.some((i) => i.id === parent)) ? parent : null
+}

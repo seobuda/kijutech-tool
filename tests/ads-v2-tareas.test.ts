@@ -1,0 +1,63 @@
+// Google Ads v2 · modelo único de tarea: confianza, nivel, orden, agrupación por causa y reparto entre pantallas. Puro.
+import { describe, expect, it } from 'vitest';
+import { KIND_INFO } from '@/lib/ads/finding-rules';
+import { PERFIL, deCuenta, estadoCuenta, tablero, type AvisoIn, type BandejasIn, type CuentaIn } from '@/lib/ads/tareas-v2';
+
+let n = 0;
+const aviso = (o: Partial<AvisoIn>): AvisoIn => ({
+  id: `f${++n}`, kind: 'ritmo_gasto', title: `Aviso ${n}`, lines: [], accountId: 'a1', accountName: 'Uno', campaignName: null, exposure: null,
+  currency: 'EUR', confidence: 'alta', daysOpen: 1, uncheckedSince: null, severity: 'media', fyi: false, simulated: false, ...o
+});
+const vista = (o: Partial<BandejasIn>): BandejasIn => ({ urgent: [], overdue: [], decide: { decisions: [], fyi: [], below: [] }, waiting: [], following: [], technical: [], lots: [], ...o });
+const cuentas: CuentaIn[] = [
+  { id: 'a1', clientId: 'c1', clientName: 'Grupo' }, { id: 'a2', clientId: 'c1', clientName: 'Grupo' }, { id: 'a3', clientId: 'c2', clientName: 'Otro' }, { id: 'a4', clientId: null, clientName: null }
+];
+
+describe('Ads v2 · tareas', () => {
+  it('todo tipo de aviso tiene perfil', () => {
+    for (const k of Object.keys(KIND_INFO) as (keyof typeof PERFIL)[]) expect(PERFIL[k], k).toBeTruthy();
+  });
+
+  it('ordena por medición, parado, ritmo, gasto sin resultado y ahorro, no por dinero (R3)', () => {
+    const t = tablero(vista({ urgent: [aviso({ kind: 'termino_come_gasto', exposure: 900 }), aviso({ kind: 'ritmo_gasto', exposure: 500 }), aviso({ kind: 'pausado_aportaba', exposure: 1 }), aviso({ kind: 'medicion_rota' })] }), cuentas);
+    expect(t.hacer.map((x) => x.kind)).toEqual(['medicion_rota', 'pausado_aportaba', 'ritmo_gasto', 'termino_come_gasto']);
+  });
+
+  it('una causa, una tarea: une la medición de las cuentas del mismo cliente y dice que la causa común no está confirmada (R4)', () => {
+    const t = tablero(vista({ urgent: ['a1', 'a2', 'a3'].map((accountId) => aviso({ kind: 'medicion_rota', accountId })) }), cuentas);
+    expect(t.hacer).toHaveLength(2);
+    const grupo = t.hacer.find((x) => x.accountIds.length === 2)!;
+    expect(grupo.accountId).toBeNull();
+    expect(grupo.avisoIds).toHaveLength(2);
+    expect(grupo.pruebas.some((p) => !p.confirmada)).toBe(true);
+    expect(deCuenta(t.hacer, 'a2')).toEqual([grupo]);
+  });
+
+  it('no une campañas distintas ni cuentas sin cliente', () => {
+    const t = tablero(vista({ urgent: [aviso({ kind: 'pausado_aportaba', campaignName: 'A' }), aviso({ kind: 'pausado_aportaba', campaignName: 'B' }), aviso({ kind: 'medicion_rota', accountId: 'a4' }), aviso({ kind: 'medicion_rota', accountId: 'a3' })] }), cuentas);
+    expect(t.hacer).toHaveLength(4);
+  });
+
+  it('cada asunto está en una sola pantalla', () => {
+    const t = tablero(vista({
+      urgent: [aviso({ kind: 'landing_caida' }), aviso({ kind: 'cambio_ajeno' })], decide: { decisions: [aviso({})], fyi: [aviso({ kind: 'llamadas', fyi: true })], below: [aviso({ kind: 'caida_leads', uncheckedSince: '2026-12-21' })] },
+      waiting: [aviso({ kind: 'medicion_rota' })], technical: [aviso({ kind: 'fuente_sin_datos' })], lots: [aviso({ kind: 'lote_terminos' })]
+    }), cuentas);
+    expect(Object.fromEntries(Object.entries(t).map(([k, v]) => [k, v.length]))).toEqual({ hacer: 1, duda: 3, espera: 1, cambios: 1, busquedas: 1, tecnico: 1 });
+  });
+
+  it('sin datos del día queda por comprobar, sin importe y a la espera de Brain (R1, D8)', () => {
+    const [x] = tablero(vista({ urgent: [aviso({ uncheckedSince: '2026-12-21', exposure: 50 })] }), cuentas).duda;
+    expect(x).toMatchObject({ confianza: 'por_comprobar', esperaDatos: true, impacto: null });
+  });
+
+  it('no suma monedas distintas', () => {
+    const [x] = tablero(vista({ urgent: [aviso({ exposure: 5 }), aviso({ exposure: 5, currency: 'USD' })] }), cuentas).hacer;
+    expect(x.impacto).toBeNull();
+  });
+
+  it('el estado de la cuenta sale de sus tareas (R7)', () => {
+    const t = tablero(vista({ urgent: [aviso({ accountId: 'a1' }), aviso({ kind: 'landing_caida', accountId: 'a3' })] }), cuentas);
+    expect(['a1', 'a3', 'a4'].map((a) => estadoCuenta(t, a).estado)).toEqual(['con_tarea', 'por_comprobar', 'sin_novedad']);
+  });
+});

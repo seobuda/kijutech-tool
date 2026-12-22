@@ -30,28 +30,41 @@ esa ruta (pestaña del módulo y, en una cuenta, `›` sub-pestaña). Si cambias
 la primera, segunda y tercera columna.
 
 <!-- mapa-rutas:inicio -->
-| Ruta | Tipo | Pestaña marcada | Para quién | Pregunta que responde |
+| Ruta | Tipo | Entrada marcada | Para quién | Pregunta que responde |
 |---|---|---|---|---|
-| `/dashboard/ads` | pestaña | Hoy | gestora, dueño | ¿Qué pide atención ahora, en qué orden, y de cuándo son los datos? (4 vistas: §2 bis) |
-| `/dashboard/ads/hallazgos` | hija | Hoy | dueño | ¿El diagnóstico de caídas acierta lo bastante para encenderlo? (se titula «Diagnóstico de caídas: en pruebas»; ver P4) |
-| `/dashboard/ads/hallazgos/[findingId]` | hija | Hoy | gestora | ¿Por qué pasa, qué se descartó, qué no se pudo mirar? |
-| `/dashboard/ads/cartera` | pestaña | Cartera | gestora, dueño | ¿Cómo va cada cuenta de un vistazo y cuál abro primero? |
-| `/dashboard/ads/cuentas` | redirección | Cartera | — | Lleva a Cartera (lo enlazan las migas) |
-| `/dashboard/ads/cuentas/[accountId]` | sub-pestaña | Cartera › Resumen | gestora | ¿Cómo está esta cuenta y qué hago en ella? Y el día de revisión, el guion de 7 puntos (2 vistas: §2 bis) |
-| `/dashboard/ads/cuentas/[accountId]/porque` | hija | Cartera › Resumen | gestora, dueño | ¿Qué ha movido las conversiones o el CPL frente al periodo anterior, y en qué campaña miro? (E4 del rediseño) |
-| `/dashboard/ads/cuentas/[accountId]/optimizacion` | sub-pestaña | Cartera › Optimización | gestora | ¿Qué oportunidades propias hay, qué técnicas puedo revisar y cómo evolucionan los cambios? |
-| `/dashboard/ads/cuentas/[accountId]/rendimiento` | sub-pestaña | Cartera › Rendimiento | gestora | ¿Qué campaña, grupo, palabra clave o anuncio rinde y cuál no? (E7 del rediseño: la mesa de trabajo) |
-| `/dashboard/ads/cuentas/[accountId]/datos` | sub-pestaña | Cartera › Datos | gestora | ¿Es verdad lo que dice el hallazgo? ¿Qué pasó tal día? |
-| `/dashboard/ads/cuentas/[accountId]/terminos` | sub-pestaña | Cartera › Términos | gestora | ¿Qué búsquedas excluyo esta semana? (3 vistas: §2 bis) |
-| `/dashboard/ads/cuentas/[accountId]/planificacion` | sub-pestaña | Cartera › Planificación | gestora, dueño | ¿Dónde hay margen y qué le argumento al cliente? (5 vistas: §2 bis) |
-| `/dashboard/ads/cuentas/[accountId]/mes` | sub-pestaña | Cartera › Mes e informe | gestora | ¿Cómo cerró el mes y qué le cuento al cliente? (2 vistas: §2 bis) |
-| `/dashboard/ads/cuentas/[accountId]/acuerdo` | sub-pestaña | Cartera › Acuerdo | dueño, gestora | ¿Cuál es el CPL máximo y el presupuesto pactados? |
-| `/dashboard/ads/cuentas/[accountId]/integraciones` | hija | Cartera › Resumen | gestor, administración | ¿Qué formularios de GoHighLevel corresponden a esta cuenta? |
-| `/dashboard/ads/leads` | pestaña | Leads | gestora, admin | ¿Qué contactos acaban siendo clientes? ¿Se pierde el identificador de clic? |
-| `/dashboard/ads/leads/[clientId]` | hija | Leads | gestora, admin | Leads, listas y calidad de un cliente |
-| `/dashboard/ads/leads/guia` | hija | Leads | gestora | Cómo instalar y comprobar la captura del identificador de clic |
-| `/dashboard/ads/aprendizaje` | pestaña | Aprendizaje | dueño | ¿Qué avisos sirven y qué acciones funcionaron? |
-| `/dashboard/ads/ajustes` | pestaña | Ajustes | admin | Conexión, descarga, cuentas, umbrales, escrituras y casos de oro |
+| `/dashboard/ads` | menú | Mi día | gestora, dueño | ¿Qué hago hoy, en qué orden y con qué pruebas? |
+| `/dashboard/ads/cambios` | menú | Cambios por revisar | gestora | ¿Estos cambios que no hicimos nosotros estaban previstos? |
+| `/dashboard/ads/cuentas` | menú | Todas las cuentas | gestora, dueño | ¿Qué cuenta necesita trabajo? |
+| `/dashboard/ads/busquedas` | menú | Búsquedas | gestora | ¿Qué familias de búsquedas decido en toda la cartera? |
+| `/dashboard/ads/medicion` | menú | Medición | gestora | ¿En qué cuentas me puedo fiar de los resultados? |
+| `/dashboard/ads/practicar` | menú | Practicar y mi progreso | gestora | ¿Qué practico y qué puedo hacer ya sola? |
+| `/dashboard/ads/equipo` | menú | Equipo y avisos | admin | ¿Aciertan los avisos y quién necesita ayuda? |
+| `/dashboard/ads/alta` | menú | Añadir una cuenta | admin | ¿Qué falta para empezar a vigilar una cuenta? |
+| `/dashboard/ads/ajustes` | menú | Ajustes | admin | Conexión, descarga, cuentas, umbrales, escrituras y casos de oro |
+| `/dashboard/ads/cuentas/[accountId]` | menú de cuenta | Resumen | gestora | ¿Cómo va esta cuenta y qué es lo primero? |
+| `/dashboard/ads/cuentas/[accountId]/tareas` | menú de cuenta | Qué hacer | gestora | ¿Qué tareas tiene esta cuenta? |
+| `/dashboard/ads/cuentas/[accountId]/porque` | menú de cuenta | Por qué cambian los resultados | gestora, dueño | ¿Qué ha movido los resultados y dónde miro? |
+| `/dashboard/ads/cuentas/[accountId]/campanas` | menú de cuenta | Campañas | gestora | ¿Qué campaña rinde y cuál no? |
+| `/dashboard/ads/cuentas/[accountId]/busquedas` | menú de cuenta | Búsquedas | gestora | ¿Qué búsquedas excluyo y con qué pruebas? |
+| `/dashboard/ads/cuentas/[accountId]/mes` | menú de cuenta | Mes y presupuesto | gestora | ¿Cómo va a acabar el mes? |
+| `/dashboard/ads/cuentas/[accountId]/informe` | menú de cuenta | Informe al cliente | gestora | ¿Qué le cuento al cliente? |
+| `/dashboard/ads/cuentas/[accountId]/revision` | menú de cuenta | Revisión quincenal | gestora | ¿Qué repaso y cómo cierro la revisión? |
+| `/dashboard/ads/cuentas/[accountId]/objetivo` | menú de cuenta | Objetivo | gestora, admin | ¿Cuánto puede costar cada resultado? |
+| `/dashboard/ads/cuentas/[accountId]/tecnicas` | menú de cuenta | Técnicas y ensayos | admin | ¿Qué técnicas y pruebas hay en marcha? |
+| `/dashboard/ads/cuentas/[accountId]/integraciones` | menú de cuenta | Integraciones | admin | ¿Qué formularios de GoHighLevel corresponden a esta cuenta? |
+| `/dashboard/ads/hallazgos` | hija | Mi día | dueño | ¿El diagnóstico de caídas acierta lo bastante para encenderlo? (se titula «Diagnóstico de caídas: en pruebas»; ver P4) |
+| `/dashboard/ads/hallazgos/[findingId]` | hija | Mi día | gestora | ¿Por qué pasa, qué se descartó, qué no se pudo mirar? |
+| `/dashboard/ads/cartera` | anterior | Todas las cuentas | gestora, dueño | ¿Cómo va cada cuenta de un vistazo y cuál abro primero? |
+| `/dashboard/ads/cuentas/[accountId]/optimizacion` | anterior | Qué hacer | gestora | ¿Qué oportunidades propias hay, qué técnicas puedo revisar y cómo evolucionan los cambios? |
+| `/dashboard/ads/cuentas/[accountId]/rendimiento` | anterior | Campañas | gestora | ¿Qué campaña, grupo, palabra clave o anuncio rinde y cuál no? (E7 del rediseño: la mesa de trabajo) |
+| `/dashboard/ads/cuentas/[accountId]/datos` | anterior | Por qué cambian los resultados | gestora | ¿Es verdad lo que dice el hallazgo? ¿Qué pasó tal día? |
+| `/dashboard/ads/cuentas/[accountId]/terminos` | anterior | Búsquedas | gestora | ¿Qué búsquedas excluyo esta semana? (3 vistas: §2 bis) |
+| `/dashboard/ads/cuentas/[accountId]/planificacion` | anterior | Técnicas y ensayos | gestora, dueño | ¿Dónde hay margen y qué le argumento al cliente? (5 vistas: §2 bis) |
+| `/dashboard/ads/cuentas/[accountId]/acuerdo` | anterior | Objetivo | dueño, gestora | ¿Cuál es el CPL máximo y el presupuesto pactados? |
+| `/dashboard/ads/leads` | anterior | Medición | gestora, admin | ¿Qué contactos acaban siendo clientes? ¿Se pierde el identificador de clic? |
+| `/dashboard/ads/leads/[clientId]` | hija | Medición | gestora, admin | Leads, listas y calidad de un cliente |
+| `/dashboard/ads/leads/guia` | hija | Medición | gestora | Cómo instalar y comprobar la captura del identificador de clic |
+| `/dashboard/ads/aprendizaje` | anterior | Equipo y avisos | dueño | ¿Qué avisos sirven y qué acciones funcionaron? |
 | `/dashboard/ads/ajustes/conexion` | hija | Ajustes | super_admin | Conectar con Google (OAuth) y elegir cuentas |
 | `/dashboard/ads/ajustes/avisos` | hija | Ajustes | admin | Quién recibe cada aviso, por qué canal, y las tareas |
 | `/dashboard/ads/ajustes/previa` | hija | Ajustes | admin | Qué avisos habrían salido (puerta del interruptor) |

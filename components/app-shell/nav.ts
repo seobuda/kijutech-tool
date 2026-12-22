@@ -295,7 +295,7 @@ export function isActive(item: NavItem, pathname: string): boolean {
 
 // Migas: título legible de cada tramo conocido de la ruta.
 // Rediseño Ads E7: tramos de Google Ads cuyo nombre choca con el de otro módulo («rendimiento» es «Rendimiento web» fuera de Ads).
-const ADS_SEGMENT_LABELS: Record<string, string> = { optimizacion: 'Optimización', rendimiento: 'Rendimiento' };
+const ADS_SEGMENT_LABELS: Record<string, string> = { optimizacion: 'Optimización', rendimiento: 'Rendimiento', cambios: 'Cambios por revisar', cuentas: 'Todas las cuentas', busquedas: 'Búsquedas', medicion: 'Medición', practicar: 'Practicar y mi progreso', equipo: 'Equipo y avisos', alta: 'Añadir una cuenta', hallazgos: 'Tarea', tareas: 'Qué hacer', porque: 'Por qué cambia', campanas: 'Campañas', mes: 'Mes', informe: 'Informe', revision: 'Revisión', objetivo: 'Objetivo', tecnicas: 'Vistas técnicas', integraciones: 'Integraciones' };
 const SEGMENT_LABELS: Record<string, string> = {
   dashboard: 'Inicio',
   operaciones: 'Día a día',

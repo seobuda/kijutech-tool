@@ -2,6 +2,7 @@
 // encima de las seis sub-pestañas: quién es la cuenta, de cuándo son los datos y cuándo toca revisarla, en todas. No es
 // fija al hacer scroll (a 720 px de alto ocuparía una cuarta parte). Si su consulta falla, se registra y no se pinta: la
 // cabecera nunca tumba la página. Una cuenta inexistente tampoco la pinta (la página da «no encontrada»).
+import { cache } from 'react';
 import Link from 'next/link';
 import { CalendarClock, ExternalLink, IdCard, Megaphone, TriangleAlert, UserRoundCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -13,11 +14,40 @@ import { AccountIdCopy } from '../../account-id-copy';
 import { AccountCrumb } from './account-crumb';
 import { CheckAccount } from './check-account';
 
+// Ads v2 (22 dic 2026): cada pantalla lleva su propio título, así que lo que identifica a la cuenta va en el menú y sus datos
+// (número, cliente, frescura, «Abrir Google Ads», comprobar ahora) plegados al pie. Arriba solo queda lo que puede engañar:
+// las fuentes sin comprobar. Las dos partes comparten una lectura.
+const headerData = cache(accountHeaderView);
+
+/** Servidor: miga y aviso de fuentes sin comprobar, encima de cada pantalla de la cuenta. Nunca tumba la página. */
+export async function AccountHeaderTop({ tenantId, accountId }: { tenantId: string; accountId: string }) {
+  const data = await headerData(tenantId, accountId).catch(() => null);
+  if (!data) return null;
+  return (
+    <>
+      <AccountCrumb name={data.name} />
+      <UncheckedNotice unchecked={data.unchecked} />
+    </>
+  );
+}
+
+function UncheckedNotice({ unchecked }: { unchecked: string[] }) {
+  if (!unchecked.length) return null;
+  return (
+    <p role="status" className="mt-6 flex items-start gap-1.5 text-sm text-warning-strong">
+      <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+      <span>
+        <strong>Sin comprobar ahora mismo:</strong> {unchecked.join(', ')}. Lo que ves puede estar atrasado.
+      </span>
+    </p>
+  );
+}
+
 /** Servidor: lee los datos y pinta la cabecera. Quien la monta (el layout) ya comprobó el permiso de lectura. */
 export async function AccountHeader({ tenantId, accountId, canEdit }: { tenantId: string; accountId: string; canEdit: boolean }) {
   let data: HeaderData | null = null;
   try {
-    data = await accountHeaderView(tenantId, accountId);
+    data = await headerData(tenantId, accountId);
   } catch (e) {
     console.error('[ads] cabecera de la cuenta:', e);
     return null;
@@ -29,13 +59,14 @@ export async function AccountHeader({ tenantId, accountId, canEdit }: { tenantId
 /** Presentación pura (la usan el layout y las pruebas de vistas). */
 export function AccountHeaderView({ h, canEdit }: { h: HeaderData; canEdit: boolean }) {
   return (
-    <header data-cabecera-cuenta="" className="space-y-1.5 pb-3">
-      <AccountCrumb name={h.name} />
+    <details data-cabecera-cuenta="" className="rounded-xl border px-4 py-3">
+      <summary className="cursor-pointer text-sm font-semibold">Datos de la cuenta</summary>
+      <div className="space-y-2 pt-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <h1 className="flex min-w-0 items-center gap-2 text-xl font-semibold tracking-tight">
-          <Megaphone className="size-5 shrink-0 text-brand" aria-hidden />
+        <span className="flex min-w-0 items-center gap-2 font-semibold">
+          <Megaphone className="size-4 shrink-0 text-brand" aria-hidden />
           <span className="truncate">{h.name}</span>
-        </h1>
+        </span>
         <AccountIdCopy label={h.customerIdLabel} />
         {h.level && <Badge tone="outline">nivel {h.level}</Badge>}
         {h.simulated && <Badge tone="warning">Simulada</Badge>}
@@ -105,24 +136,14 @@ export function AccountHeaderView({ h, canEdit }: { h: HeaderData; canEdit: bool
           </span>
         )}
       </div>
-      {h.unchecked.length > 0 && (
-        <p role="status" className="flex items-start gap-1.5 text-xs text-warning-strong">
-          <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-          <span>
-            <strong>Sin comprobar ahora mismo:</strong> {h.unchecked.join(', ')}. Lo que ves puede estar atrasado.
-          </span>
-        </p>
-      )}
-    </header>
+      </div>
+    </details>
   );
 }
 
 /** Esqueleto de la misma altura, mientras llega la cabecera (las pestañas salen al instante). */
 export function AccountHeaderSkeleton() {
   return (
-    <div className="animate-pulse space-y-2 pb-3" aria-busy="true" aria-label="Cargando la cabecera de la cuenta">
-      <div className="h-8 w-80 max-w-full rounded bg-muted" />
-      <div className="h-4 w-[36rem] max-w-full rounded bg-muted" />
-    </div>
+    <div className="h-12 animate-pulse rounded-xl bg-muted" aria-busy="true" aria-label="Cargando los datos de la cuenta" />
   );
 }

@@ -1,15 +1,18 @@
 // Product Architect · fase A (1 dic 2026): el mapa de navegación de Google Ads se comprueba contra el código.
 //  - La tabla de rutas de docs/ads/ARQUITECTURA-INFORMACION-ADS.md coincide con las páginas reales de
 //    app/(dashboard)/dashboard/ads (ni rutas sin documentar ni documentadas que ya no existen).
-//  - Cada pestaña y sub-pestaña de ads-tabs.tsx apunta a una ruta que existe.
-//  - La «pestaña marcada» que declara el mapa es la que se ilumina según las reglas `active` de ads-tabs.tsx.
-//  - El tipo declarado (pestaña, sub-pestaña, hija, redirección) cuadra con el código.
+//  - Ads v2 (22 dic 2026): cada entrada del menú lateral apunta a una ruta que existe, y la entrada que declara el mapa es la
+//    que ilumina el estado real de la navegación. El tipo (menú, menú de cuenta, hija, anterior) cuadra con el catálogo.
 //  - Migas: todo tramo nuevo de Ads tiene nombre; los siete tramos pendientes y «Detalle» esperan al piloto (decisión 8).
 // Lee el código fuente y afirma, al estilo de tests/ads-ficha.test.ts. Sin base de datos.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { breadcrumbs } from '@/components/app-shell/nav';
+import { ACCOUNT_NAV_GROUPS, GLOBAL_NAV_GROUPS, getNavLabel } from '@/app/(dashboard)/dashboard/ads/_navigation/catalog';
+import { canonicalPath } from '@/app/(dashboard)/dashboard/ads/_navigation/destinations';
+import { buildNavigationState, litEntry } from '@/app/(dashboard)/dashboard/ads/_navigation/state';
+import type { NavTarget } from '@/app/(dashboard)/dashboard/ads/_navigation/types';
 
 const ROOT = process.cwd();
 const ADS = join(ROOT, 'app', '(dashboard)', 'dashboard', 'ads');
@@ -17,8 +20,7 @@ const BASE = '/dashboard/ads';
 const ACCOUNT_ROOT = `${BASE}/cuentas/[accountId]`;
 const DOC = join(ROOT, 'docs', 'ads', 'ARQUITECTURA-INFORMACION-ADS.md');
 
-type DocRow = { route: string; type: string; tab: string; subTab: string | null };
-type Tab = { label: string; href: string; exact: boolean; prefixes: string[] };
+type DocRow = { route: string; type: string; tab: string };
 
 function pageRoutes(): Map<string, string> {
   const out = new Map<string, string>();
@@ -46,50 +48,39 @@ function docRows(): DocRow[] {
   for (const line of text.slice(start, end).split(/\r?\n/)) {
     const m = line.match(/^\|\s*`([^`]+)`\s*\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|/);
     if (!m) continue;
-    const [tab, subTab] = m[3].split('›').map((s) => s.trim());
-    rows.push({ route: m[1].trim(), type: m[2].trim(), tab, subTab: subTab ?? null });
+    rows.push({ route: m[1].trim(), type: m[2].trim(), tab: m[3].trim() });
   }
   return rows;
 }
 
-/** Lee las pestañas de ads-tabs.tsx: etiqueta, destino y sus reglas `active` (igualdad exacta y prefijos `under`). */
-function parseTabs(fn: 'AdsModuleTabs' | 'AdsAccountTabs'): Tab[] {
-  const src = readFileSync(join(ADS, 'ads-tabs.tsx'), 'utf8');
-  const from = src.indexOf(`export function ${fn}`);
-  expect(from, `no encuentro ${fn} en ads-tabs.tsx`).toBeGreaterThan(-1);
-  const next = src.indexOf('export function', from + 10);
-  const body = src.slice(from, next === -1 ? undefined : next);
-  const base = fn === 'AdsModuleTabs' ? BASE : ACCOUNT_ROOT;
-  const expand = (s: string) => s.replace(/\$\{(BASE|root)\}/g, base);
-  const tabs: Tab[] = [];
-  // Cada pestaña va en una línea; la regla `active` termina en la llave que cierra el objeto (las de `${BASE}` van seguidas
-  // de «/» o de comilla invertida, no de coma, paréntesis o fin de línea).
-  const re = /\{\s*href:\s*(BASE|root|`[^`]+`)\s*,\s*label:\s*'([^']+)'[^}\n]*?active:\s*\(p\)\s*=>\s*(.*?)\s*\}(?=\s*[,)\r\n]|\s*$)/g;
-  for (const m of body.matchAll(re)) {
-    const href = m[1] === 'BASE' || m[1] === 'root' ? base : expand(m[1].slice(1, -1));
-    const active = m[3];
-    tabs.push({
-      label: m[2],
-      href,
-      exact: /p\s*===\s*(BASE|root)\b/.test(active),
-      prefixes: [...active.matchAll(/under\(p,\s*`([^`]+)`\)/g)].map((x) => expand(x[1]))
-    });
-  }
-  return tabs;
-}
-
-const isActive = (t: Tab, route: string) =>
-  (t.exact && route === t.href) || t.prefixes.some((p) => route === p || route.startsWith(`${p}/`));
+const UID = '00000000-0000-4000-8000-000000000000';
+/** Entradas del menú lateral con su ruta: del catálogo y de los destinos reales, no de una copia. */
+const entries = (groups: typeof GLOBAL_NAV_GROUPS, scope: 'global' | 'account') =>
+  groups.flatMap((g) =>
+    g.items.map((i) => ({
+      id: i.id,
+      admin: i.permission === 'admin',
+      label: getNavLabel(i.id, null) ?? 'Por qué cambian los resultados',
+      route: canonicalPath((scope === 'global' ? { scope, id: i.id } : { scope, id: i.id, accountId: UID }) as NavTarget).replace(UID, '[accountId]')
+    }))
+  );
+const litLabel = (route: string): string | null => {
+  const pathname = route.replace(/\[[^\]]+\]/g, UID);
+  const state = buildNavigationState({ location: { pathname, search: '' }, permissions: { status: 'ready', canView: true, isAdmin: true }, account: { status: 'loading' }, badges: {} });
+  const id = litEntry(state, pathname);
+  return id ? (getNavLabel(id, null) ?? 'Por qué cambian los resultados') : null;
+};
 
 describe('Google Ads · el mapa de rutas del documento coincide con el código', () => {
   const pages = pageRoutes();
   const rows = docRows();
-  const moduleTabs = parseTabs('AdsModuleTabs');
-  const accountTabs = parseTabs('AdsAccountTabs');
+  const menu = entries(GLOBAL_NAV_GROUPS, 'global');
+  const accountMenu = entries(ACCOUNT_NAV_GROUPS, 'account');
 
-  it('lee las pestañas de ads-tabs.tsx (cinco del módulo y ocho de la cuenta: Rendimiento entra con la E7)', () => {
-    expect(moduleTabs.map((t) => t.label)).toEqual(['Hoy', 'Cartera', 'Leads', 'Aprendizaje', 'Ajustes']);
-    expect(accountTabs.map((t) => t.label)).toEqual(['Resumen', 'Optimización', 'Rendimiento', 'Datos', 'Términos', 'Planificación', 'Mes e informe', 'Acuerdo']);
+  it('el menú tiene las entradas del diseño, y las de responsable van marcadas como de administrador', () => {
+    expect(menu.map((t) => t.label)).toEqual(['Mi día', 'Cambios por revisar', 'Todas las cuentas', 'Búsquedas', 'Medición', 'Practicar y mi progreso', 'Equipo y avisos', 'Añadir una cuenta', 'Ajustes']);
+    expect(accountMenu.map((t) => t.label)).toEqual(['Resumen', 'Qué hacer', 'Por qué cambian los resultados', 'Campañas', 'Búsquedas', 'Mes y presupuesto', 'Informe al cliente', 'Revisión quincenal', 'Objetivo', 'Técnicas y ensayos', 'Integraciones']);
+    expect([...menu, ...accountMenu].filter((t) => t.admin).map((t) => t.id)).toEqual(['equipo', 'alta', 'ajustes', 'tecnicas', 'integraciones']);
   });
 
   it('cada página de app/(dashboard)/dashboard/ads está en la tabla y cada fila de la tabla es una página', () => {
@@ -102,39 +93,20 @@ describe('Google Ads · el mapa de rutas del documento coincide con el código',
     expect(rows.length, 'una fila repetida en la tabla').toBe(documented.size);
   });
 
-  it('cada pestaña y sub-pestaña apunta a una ruta que existe', () => {
-    for (const t of [...moduleTabs, ...accountTabs]) {
-      expect(pages.has(t.href), `la pestaña «${t.label}» apunta a ${t.href}, que no tiene page.tsx`).toBe(true);
-    }
+  it('cada entrada del menú apunta a una ruta que existe', () => {
+    for (const t of [...menu, ...accountMenu]) expect(pages.has(t.route), `«${t.label}» apunta a ${t.route}, que no tiene page.tsx`).toBe(true);
   });
 
-  it('la pestaña marcada que declara el documento es la que se ilumina según ads-tabs.tsx', () => {
-    for (const r of rows) {
-      const lit = moduleTabs.filter((t) => isActive(t, r.route)).map((t) => t.label);
-      expect(lit, `${r.route}: se iluminan ${JSON.stringify(lit)} y el documento dice «${r.tab}»`).toEqual([r.tab]);
-      const inAccount = r.route === ACCOUNT_ROOT || r.route.startsWith(`${ACCOUNT_ROOT}/`);
-      const sub = inAccount ? accountTabs.filter((t) => isActive(t, r.route)).map((t) => t.label) : [];
-      expect(sub, `${r.route}: sub-pestaña iluminada ${JSON.stringify(sub)} y el documento dice «${r.subTab ?? '—'}»`).toEqual(
-        r.subTab ? [r.subTab] : []
-      );
-    }
+  it('la entrada marcada que declara el documento es la que ilumina el menú', () => {
+    for (const r of rows) expect(litLabel(r.route), `${r.route}: el documento dice «${r.tab}»`).toBe(r.tab);
   });
 
-  it('el tipo declarado cuadra con el código', () => {
-    const moduleHrefs = new Set(moduleTabs.map((t) => t.href));
-    const accountHrefs = new Set(accountTabs.map((t) => t.href));
+  it('el tipo declarado cuadra con el menú', () => {
+    const top = new Set(menu.map((t) => t.route));
+    const inAccount = new Set(accountMenu.map((t) => t.route));
     for (const r of rows) {
-      const file = pages.get(r.route);
-      if (!file) continue; // ya lo señala la prueba de arriba
-      const src = readFileSync(file, 'utf8');
-      const expected = moduleHrefs.has(r.route)
-        ? 'pestaña'
-        : accountHrefs.has(r.route)
-          ? 'sub-pestaña'
-          : /\bredirect\(/.test(src) && !/<PageHeader\b/.test(src)
-            ? 'redirección'
-            : 'hija';
-      expect(r.type, `${r.route}`).toBe(expected);
+      const allowed = top.has(r.route) ? ['menú'] : inAccount.has(r.route) ? ['menú de cuenta'] : ['hija', 'anterior'];
+      expect(allowed, r.route).toContain(r.type);
     }
   });
 });
@@ -163,7 +135,7 @@ describe('Google Ads · migas', () => {
   it('los siete tramos del piloto (datos, hallazgos, avisos, conexion, dia-cero, previa, guia) tienen nombre de miga (P2, decisión 8)', () => {
     const expected: Record<string, string> = {
       [`${BASE}/cuentas/${UUID}/datos`]: 'Datos',
-      [`${BASE}/hallazgos`]: 'Hallazgos',
+      [`${BASE}/hallazgos`]: 'Tarea',
       [`${BASE}/ajustes/avisos`]: 'Avisos y tareas',
       [`${BASE}/ajustes/conexion`]: 'Conexión con Google',
       [`${BASE}/ajustes/dia-cero`]: 'Día de la cuenta real',
@@ -199,16 +171,18 @@ describe('Google Ads · contexto de cuenta (piloto PA-PRES-01)', () => {
     expect(existsSync(DOC)).toBe(true);
   });
 
-  it('las siete sub-pestañas de la cuenta muestran nombre, número copiable y «Abrir Google Ads» de la cuenta (P1, CA6)', () => {
+  it('toda pantalla de cuenta lleva sus datos (número copiable, «Abrir Google Ads», cliente) y avisa arriba de lo no comprobado (P1, CA6)', () => {
     const layout = readFileSync(join(ACCOUNT_DIR, 'layout.tsx'), 'utf8');
-    expect(layout).toContain('<AccountHeader');
     expect(layout).toContain("requirePagePermission('view')");
-    expect(layout.indexOf('<AccountHeader')).toBeLessThan(layout.indexOf('<AdsAccountTabs'));
+    expect(layout.indexOf('<AccountHeaderTop')).toBeGreaterThan(-1);
+    expect(layout.indexOf('<AccountHeaderTop')).toBeLessThan(layout.indexOf('{children}'));
+    expect(layout.indexOf('<AccountHeader ')).toBeGreaterThan(layout.indexOf('{children}'));
     expect(layout).toMatch(/<Suspense fallback=\{<AccountHeaderSkeleton \/>\}>/);
     const header = readFileSync(join(ACCOUNT_DIR, 'account-header.tsx'), 'utf8');
-    for (const piece of ['<h1', '<AccountIdCopy', '{h.gads.label}', '<AccountCrumb']) expect(header, piece).toContain(piece);
+    for (const piece of ['<AccountIdCopy', '{h.gads.label}', '<AccountCrumb', '<UncheckedNotice']) expect(header, piece).toContain(piece);
+    // El título es de cada pantalla: dos <h1> romperían la lectura con lector de pantalla.
+    expect(header).not.toContain('<h1');
     expect(header).toContain('/integraciones');
-    expect(accountPages().map(([r]) => r.slice(ACCOUNT_ROOT.length) || '/').sort()).toEqual(['/', '/acuerdo', '/datos', '/integraciones', '/mes', '/optimizacion', '/planificacion', '/porque', '/rendimiento', '/terminos']);
   });
 
   it('la cabecera vive en el layout y en ningún otro sitio: ninguna página de la cuenta lleva PageHeader, CrumbLabel ni «Volver a la cuenta» (P11, CA6)', () => {
@@ -226,15 +200,13 @@ describe('Google Ads · contexto de cuenta (piloto PA-PRES-01)', () => {
     expect(readFileSync(join(ACCOUNT_DIR, 'planificacion', 'page.tsx'), 'utf8')).not.toContain('href="/dashboard/ads/aprendizaje"');
   });
 
-  it('las etiquetas de la última miga (TAB_LABEL) son las de las sub-pestañas de ads-tabs.tsx (supervisión F12)', () => {
-    const tabs = readFileSync(join(ADS, 'ads-tabs.tsx'), 'utf8');
+  it('la última miga (TAB_LABEL) nombra todas las secciones de la cuenta', () => {
     const crumb = readFileSync(join(ACCOUNT_DIR, 'account-crumb.tsx'), 'utf8');
     const map = crumb.match(/TAB_LABEL: Record<string, string> = \{([^}]*)\}/)?.[1] ?? '';
-    const pairs = [...map.matchAll(/(\w+): '([^']+)'/g)].map((m) => [m[1], m[2]] as const);
-    expect(pairs.length).toBe(7);
-    for (const [seg, label] of pairs) {
-      expect(tabs, `«${label}» no es una etiqueta de ads-tabs.tsx`).toContain(`label: '${label}'`);
-      expect(tabs, `la pestaña «${label}» no apunta a /${seg}`).toContain(`\${root}/${seg}`);
+    const named = new Set([...map.matchAll(/(\w+): '([^']+)'/g)].map((m) => m[1]));
+    for (const [route] of accountPages()) {
+      const seg = route.slice(ACCOUNT_ROOT.length + 1).split('/')[0];
+      if (seg) expect(named.has(seg), `/${seg} no tiene nombre en TAB_LABEL`).toBe(true);
     }
   });
 

@@ -557,7 +557,7 @@ describe('Google Ads · cada vista se pinta con admin, editor y lector (CA3) y s
     });
     expect(failing?.stateFailed).toBe(true);
     const broken = check(`cabecera sin estado (${role})`, createElement(AccountHeaderView, { h: failing!, canEdit: r.canEdit }));
-    expect(broken.html).toContain('<h1');
+    expect(broken.html).toContain('data-cabecera-cuenta');
     expect(broken.html).toContain(failing!.customerIdLabel);
     expect(broken.html).toContain('Simulada');
     expect(broken.html).toContain('No se pudo cargar el estado de la cuenta');

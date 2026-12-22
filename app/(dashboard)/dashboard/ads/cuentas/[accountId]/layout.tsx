@@ -1,12 +1,10 @@
 import { Suspense } from 'react';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
-import { AccountHeader, AccountHeaderSkeleton } from './account-header';
+import { AccountHeader, AccountHeaderSkeleton, AccountHeaderTop } from './account-header';
 import { ExpertAsk } from '../../expert-ask';
 
-// Google Ads · marco de una cuenta (U16; piloto PA-PRES-01, 1 dic 2026). Encima de las sub-pestañas (Resumen · Datos ·
-// Términos · Planificación · Mes e informe · Acuerdo), la cabecera persistente de la cuenta: nombre, número copiable, nivel,
-// «Abrir Google Ads», cliente, frescura y próxima revisión, en las seis. La cabecera llega en <Suspense> (las pestañas
-// salen al instante) y nunca tumba la página. Cada página sigue comprobando su permiso y que la cuenta exista.
+// Google Ads v2 · marco de una cuenta: arriba, la miga y lo que esté sin comprobar; al pie, los datos de la cuenta plegados.
+// Las dos partes llegan en <Suspense> y nunca tumban la página. Cada página comprueba su permiso y que la cuenta exista.
 export default async function AdsAccountLayout({ children, params }: { children: React.ReactNode; params: Promise<{ accountId: string }> }) {
   const user = await requirePagePermission('view');
   const { accountId } = await params;
@@ -15,9 +13,9 @@ export default async function AdsAccountLayout({ children, params }: { children:
   return (
     <>
       {id && (
-        <div className="mx-auto w-full max-w-[1400px] px-4 pt-3 lg:px-8">
-          <Suspense fallback={<AccountHeaderSkeleton />}>
-            <AccountHeader tenantId={user.tenantId} accountId={id} canEdit={canEdit} />
+        <div className="mx-auto w-full max-w-[1140px] px-4 lg:px-10">
+          <Suspense fallback={null}>
+            <AccountHeaderTop tenantId={user.tenantId} accountId={id} />
           </Suspense>
           {/* El botón está en el pie del menú de la cuenta; aquí solo vive el panel. */}
           <Suspense fallback={null}>
@@ -26,6 +24,13 @@ export default async function AdsAccountLayout({ children, params }: { children:
         </div>
       )}
       {children}
+      {id && (
+        <div className="mx-auto w-full max-w-[1140px] px-4 pb-16 lg:px-10">
+          <Suspense fallback={<AccountHeaderSkeleton />}>
+            <AccountHeader tenantId={user.tenantId} accountId={id} canEdit={canEdit} />
+          </Suspense>
+        </div>
+      )}
     </>
   );
 }

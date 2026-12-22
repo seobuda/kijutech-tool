@@ -1,5 +1,6 @@
 // Módulo Google Ads · selector de fechas común (4 dic 2026): el periodo de la URL (lib/ads/periodo.ts y `parsePeriod` de
 // lib/ads/datos.ts) y que las pantallas con cifras de un periodo usan el mismo selector. Puro: sin base de datos.
+import { destinationHref, navigationContext } from '@/app/(dashboard)/dashboard/ads/_navigation/destinations';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -91,14 +92,14 @@ describe('Ads · selector de fechas · las pantallas usan el mismo', () => {
     }
   });
 
-  it('el selector solo cambia la URL (ni acciones de servidor ni almacenamiento) y las pestañas llevan el periodo', () => {
+  it('el selector solo cambia la URL (ni acciones de servidor ni almacenamiento) y el menú de la cuenta lleva el periodo', () => {
     const picker = read('_ui', 'period-picker.tsx');
     expect(picker.startsWith("'use client';")).toBe(true);
     expect(picker).not.toMatch(/localStorage|sessionStorage|'use server'|fetch\(/);
     expect(picker).toContain('PERIOD_OPTIONS.map');
     expect(picker).toContain('type="date"');
-    const tabs = read('ads-tabs.tsx');
-    expect(tabs).toContain("new Set(['Resumen', 'Optimización', 'Rendimiento', 'Datos'])");
-    expect(tabs).toContain('withPeriod(t.href, pq)');
+    const context = navigationContext('?p=7&comparar=0');
+    for (const id of ['resumen', 'campanas', 'porque'] as const) expect(destinationHref({ scope: 'account', id, accountId: 'a1' }, context), id).toContain('p=7');
+    expect(destinationHref({ scope: 'account', id: 'objetivo', accountId: 'a1' }, context)).not.toContain('p=7');
   });
 });

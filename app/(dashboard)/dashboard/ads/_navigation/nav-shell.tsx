@@ -13,7 +13,7 @@ import { AccountSwitcher } from './account-switcher'
 import { ACCOUNT_NAV_GROUPS, GLOBAL_NAV_GROUPS } from './catalog'
 import { destinationHref } from './destinations'
 import { AdsSidebar } from './sidebar'
-import { accountSwitchTarget, buildNavigationState } from './state'
+import { accountSwitchTarget, buildNavigationState, litEntry } from './state'
 import styles from './ads-theme.module.css'
 import type { AccountNavId, GlobalNavId, NavAccount, NavBadgeKey, NavDatum, NavId, NavigationStateInput } from './types'
 
@@ -56,7 +56,8 @@ export function AdsNavShell({ accounts, isAdmin, matureDay, children }: Props) {
     else if (error && (key === 'todayTasks' || key === 'accountTasks')) badges[key] = { status: 'error' }
     else if (isLoading && key === 'accountTasks') badges[key] = { status: 'loading' }
   }
-  const state = buildNavigationState({ location, permissions, account, badges })
+  const built = buildNavigationState({ location, permissions, account, badges })
+  const state = { ...built, resolution: { ...built.resolution, activeId: litEntry(built, pathname) } }
 
   const hrefs = {} as Record<NavId, string>
   for (const id of globalIds) hrefs[id] = destinationHref({ scope: 'global', id }, place.context)
