@@ -318,7 +318,11 @@ describe('matriz por horas · fuente', () => {
   const pure = readFileSync(join(ROOT, 'lib', 'ads', 'hour-matrix.ts'), 'utf8');
   it('la página exige el permiso «view» y solo lee la matriz en «Por horas»', () => {
     expect(page).toMatch(/requirePagePermission\('view'\)/);
-    expect(page).toMatch(/v\.vista === 'horas'\s*\?\s*await hourMatrixView\(user\.tenantId, v\.accountId/);
+    // R2: además de la vista, hacen falta días maduros, y se lee el periodo maduro (nunca el pedido).
+    expect(page).toMatch(/const scope = ready \? \{ from: ready\.period\.from, to: ready\.period\.to,/);
+    expect(page).toMatch(
+      /(?:scope|ready) && (?:v|ready)\.vista === 'horas'\s*\?\s*await hourMatrixView\(user\.tenantId, (?:v|ready)\.accountId, (?:scope\)|\{ from: ready\.period\.from, to: ready\.period\.to,)/
+    );
   });
   it('la lectura es server-only, por tenant y cuenta, y no llama a Google ni escribe', () => {
     expect(data.startsWith("import 'server-only';")).toBe(true);
@@ -332,12 +336,15 @@ describe('matriz por horas · fuente', () => {
     // secciones autocerradas (p. ej. llamadas y formularios, ADS-17-DATOS18) y props nuevas, pero no un cambio de orden.
     const between = String.raw`(?:\s*<[A-Z]\w*[^>]*\/>)*\s*`;
     const open = (props: string) => String.raw`(?![^>]*\bfolded\b)${props}[^>]*\/>`;
+    // Las dos ramas solo existen con días maduros, y todas sus piezas reciben los datos ya comprobados (`ready`).
     expect(page).toMatch(
-      new RegExp(String.raw`diaExplicit \? \(\s*<>\s*<HoursView ` + open(String.raw`(?=[^>]*\bv=\{v\})(?=[^>]*\blink=\{link\})`) + between + String.raw`<HourMatrixSection (?=[^>]*\bhm=\{hm\})[^>]*\bfolded \/>`)
+      new RegExp(String.raw`ready\?\.vista === 'horas' &&\s*\(diaExplicit \? \(\s*<>\s*<HoursView ` + open(String.raw`(?=[^>]*\bv=\{ready\})(?=[^>]*\blink=\{link\})`) + between + String.raw`<HourMatrixSection (?=[^>]*\bv=\{ready\})(?=[^>]*\bhm=\{hm\})[^>]*\bfolded \/>`)
     );
     expect(page).toMatch(
-      new RegExp(String.raw`\) : \(\s*<>\s*<HourMatrixSection ` + open(String.raw`(?=[^>]*\bv=\{v\})(?=[^>]*\bhm=\{hm\})(?=[^>]*\blink=\{link\})`) + between + String.raw`<HoursView (?=[^>]*\bv=\{v\})[^>]*\bfolded \/>`)
+      new RegExp(String.raw`\) : \(\s*<>\s*<HourMatrixSection ` + open(String.raw`(?=[^>]*\bv=\{ready\})(?=[^>]*\bhm=\{hm\})(?=[^>]*\blink=\{link\})`) + between + String.raw`<HoursView (?=[^>]*\bv=\{ready\})[^>]*\bfolded \/>`)
     );
+    // Sin días maduros, el detalle de un día sigue a la vista y desplegado: es observación operativa.
+    expect(page).toMatch(/v\.hourly && \(?\s*<HoursView (?![^>]*\bfolded\b)(?=[^>]*\bv=\{v\})[^>]*\/>/);
     // El día solo se arrastra en los enlaces si llegó explícito (si no, cambiar de pestaña lo volvería «explícito»).
     expect(page).toContain("dia: over.dia !== undefined ? over.dia : diaExplicit ? (v.hourly?.day ?? null) : null");
     // En el móvil, «Por horas» cabe sin desplazar las pestañas: etiqueta corta en conversiones.

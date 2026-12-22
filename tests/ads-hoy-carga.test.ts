@@ -67,7 +67,7 @@ describe('Google Ads · Hoy: lecturas comunes compartidas y zona horaria de cada
     expect(after.queries).toBeLessThan(before.queries);
   }, 120_000);
 
-  it('una cuenta de Santo Domingo, de madrugada en Madrid: sus 7 días son los de su propio «hoy», sin días que falten', async () => {
+  it('una cuenta de Santo Domingo, de madrugada en Madrid: sus 7 días maduros son los de su propio «hoy», sin días que falten', async () => {
     const { hoyScreenData } = await import('@/lib/ads/views');
     const { zonedParts, addDays } = await import('@/lib/ads/rules');
     const real = new Date();
@@ -82,20 +82,28 @@ describe('Google Ads · Hoy: lecturas comunes compartidas y zona horaria de cada
     try {
       const { week } = await hoyScreenData(tid, now);
       expect(week).not.toBeNull();
-      // Su periodo: los 7 días que acaban en SU ayer (uno antes que el de la agencia).
-      const to = addDays(sdToday, -1);
-      const from = addDays(to, -6);
+      // Su periodo: 7 días maduros, sin SU hoy ni los 2 últimos días cerrados (de hoy − 9 a hoy − 3), y los 7 anteriores.
+      // Las fechas se calculan aquí a mano, sin el helper del producto.
+      const maduros = (today: string) => ({ from: addDays(today, -9), to: addDays(today, -3), prevFrom: addDays(today, -16), prevTo: addDays(today, -10) });
+      const { from, to } = maduros(sdToday);
       const [sum] = await db
         .select({ cost: sql<string>`coalesce(sum(${adsDailyCampaign.cost}), 0)` })
         .from(adsDailyCampaign)
-        .where(and(eq(adsDailyCampaign.accountId, sd.id), gte(adsDailyCampaign.day, from), lte(adsDailyCampaign.day, to)));
+        .where(and(eq(adsDailyCampaign.tenantId, tid), eq(adsDailyCampaign.accountId, sd.id), gte(adsDailyCampaign.day, from), lte(adsDailyCampaign.day, to)));
       const p = week!.periods[sd.id];
-      expect(p.gapCur, 'su ayer está completo: no falta ningún día').toBe(0);
+      expect(p.status).toBe('ready');
+      expect(p.maturity?.effective).toMatchObject({ ...maduros(sdToday), days: 7 });
+      expect(p.gapCur, 'sus 7 días maduros están completos: no falta ninguno').toBe(0);
+      expect(p.gapPrev, 'los 7 anteriores también').toBe(0);
       expect(p.cur!.cost).toBeCloseTo(Number(sum.cost), 1);
-      // Las demás cuentas (Madrid) siguen con el periodo de la agencia.
+      // Las demás cuentas (Madrid) usan el «hoy» de Madrid: su periodo va un día por delante y ya no hay rango común.
+      expect(week!.range).toBeNull();
       const { carteraPeriod, carteraPeriodOf } = await import('@/lib/ads/cartera-periodo');
       const plain = await carteraPeriod(tid, carteraPeriodOf({ p: '7' }, now), accs.filter((a) => a.id !== sd.id).map((a) => ({ id: a.id, currency: a.currency })), now);
-      for (const a of accs.filter((x) => x.id !== sd.id)) expect(week!.periods[a.id], a.name ?? a.id).toEqual(plain.periods[a.id]);
+      for (const a of accs.filter((x) => x.id !== sd.id)) {
+        expect(week!.periods[a.id], a.name ?? a.id).toEqual(plain.periods[a.id]);
+        expect(week!.periods[a.id].maturity?.effective, a.name ?? a.id).toMatchObject({ ...maduros(madridToday), days: 7 });
+      }
     } finally {
       await db.update(adsAccounts).set({ timeZone: sd.timeZone }).where(eq(adsAccounts.id, sd.id));
     }

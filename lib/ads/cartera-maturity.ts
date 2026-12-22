@@ -1,8 +1,8 @@
-import { maturePeriod } from './periodo';
-import type { MaturePeriod, RawPeriodQuery } from './periodo';
-import type { Period } from './datos';
+import { maturePeriod } from '@/lib/ads/periodo';
+import type { MaturePeriod, RawPeriodQuery } from '@/lib/ads/periodo';
+import type { Period } from '@/lib/ads/datos';
 // Solo tipo: no crea dependencia en ejecución con la cartera.
-import type { CarteraRange } from './cartera-rules';
+import type { CarteraRange } from '@/lib/ads/cartera-rules';
 
 /**
  * - `empty`: no hay cuentas.

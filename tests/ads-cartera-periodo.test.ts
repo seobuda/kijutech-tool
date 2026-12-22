@@ -319,7 +319,7 @@ describe('Ads · Cartera · panel de la cartera (pintado)', () => {
 
   it('honestidad: con una cuenta sin datos no se compara y se dice; la que falta no cuenta como 0', () => {
     const html = render();
-    expect(html).toContain('· 1 sin cifras');
+    expect(html).toContain('EUR</strong> · Total parcial · 2 de 3 cuentas con cifras');
     expect(html).toContain('sin comparación: 1 con días sin datos');
     expect(html).toContain('1 cuenta sin comparar');
     // La tira en dólares sí se compara (su única cuenta tiene los dos periodos completos).
@@ -372,7 +372,7 @@ describe('Ads · Cartera · tabla con las cifras del periodo (pintado)', () => {
     expect(html).toContain('Total en EUR');
     expect(html).toContain('Total en USD');
     expect(html).toContain('Las monedas no se suman entre sí.');
-    expect(html).toContain('3 cuentas · 1 sin cifras');
+    expect(html).toContain('Total parcial · 2 de 3 cuentas con cifras · 1 con días sin datos');
     expect(html).toContain('href="/dashboard/ads/cuentas/A?p=7"');
     expect(html).toContain('href="/dashboard/ads/cuentas/A/rendimiento?p=7"');
   });
@@ -508,7 +508,8 @@ describe('Ads · Cartera y Hoy · las páginas y la carga (código fuente)', () 
     const page = read(...ADS, 'cartera', 'page.tsx');
     expect(page).toContain("requirePagePermission('view')");
     expect(page).toContain('periodQuery(sp, 30)');
-    expect(page).toContain('<PeriodPicker period={period} today={today}');
+    // R2: el selector enseña lo pedido; el rótulo de cifras maduras sale de todas las cuentas (`periodContext`).
+    expect(page).toContain('<PeriodPicker period={period} periodContext={mature?.context} today={today}');
     expect(page).toContain('<CarteraPanel rows={rows} figures={figures} period={period} today={today} />');
     expect(page).toMatch(/carteraPeriod\([\s\S]*?\)\.catch\(/);
     expect(page).toContain('id="cuentas"');
@@ -542,11 +543,14 @@ describe('Ads · Cartera y Hoy · las páginas y la carga (código fuente)', () 
     const load = read('lib', 'ads', 'cartera-periodo.ts');
     expect(load.startsWith("import 'server-only';")).toBe(true);
     expect(load).not.toContain("'use server'");
-    expect(load).toContain('eq(adsDailyCampaign.tenantId, tenantId), inArray(adsDailyCampaign.accountId, ids)');
-    expect(load).toContain('eq(adsDailyCoverage.tenantId, tenantId), inArray(adsDailyCoverage.accountId, ids)');
+    // R2: solo se consultan las cuentas con días maduros.
+    expect(load).toContain('const readyIds = Array.from(maturity.readyRanges.keys());');
+    expect(load).toContain('eq(adsDailyCampaign.tenantId, tenantId), inArray(adsDailyCampaign.accountId, readyIds)');
+    expect(load).toContain('eq(adsDailyCoverage.tenantId, tenantId), inArray(adsDailyCoverage.accountId, readyIds)');
     expect(load).toContain('eq(adsDailyCoverage.complete, true)');
     expect(load).toContain('.groupBy(adsDailyCampaign.accountId, adsDailyCampaign.day)');
-    expect(load.match(/\.from\(/g)?.length).toBe(2);
+    // Dos consultas y ninguna más (`Array.from` no es una consulta).
+    expect(load.match(/(?<!\bArray)\.from\(/g)?.length).toBe(2);
     expect(load).not.toMatch(/googleAds|anthropic|openai|fetch\(/i);
     const rules = read('lib', 'ads', 'cartera-rules.ts');
     expect(rules).not.toMatch(/server-only|@\/lib\/db\//);
