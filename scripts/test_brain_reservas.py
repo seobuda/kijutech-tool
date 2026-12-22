@@ -1,4 +1,4 @@
-"""Reservas y canal con dos agentes. Sin red: solo repositorios temporales."""
+"""Reservas y canal con tres agentes. Sin red: solo repositorios temporales."""
 from contextlib import closing
 import json
 import multiprocessing
@@ -154,12 +154,15 @@ class ScopeTests(Base):
 
 
 class ReservationTests(Base):
-    def test_two_disjoint_and_third_rejected(self):
-        one, two, three = (self.scope(name) for name in ('a.py', 'b.py', 'c.py'))
+    def test_three_disjoint_and_fourth_rejected(self):
+        one, two, three, four = (self.scope(name) for name in ('a.py', 'b.py', 'c.py', 'd.py'))
         with self.reserve('UNO-1', one):
             with self.reserve('DOS-2', two):
-                self.assertEqual(len(self.tokens()), 2)
-                self.rejected('TRES-3', three)
+                with self.reserve('TRES-3', three):
+                    self.assertEqual(len(self.tokens()), 3)
+                    self.rejected('CUATRO-4', four)
+                with self.reserve('CUATRO-4', four):
+                    self.assertEqual(len(self.tokens()), 3)
             self.assertTrue(self.guard.exists())
             with self.reserve('TRES-3', three):
                 pass
@@ -277,13 +280,13 @@ class ProcessTests(Base):
         self.assertFalse(process.is_alive(), 'El proceso no termino')
         self.assertEqual(process.exitcode, code)
 
-    def test_two_processes_and_third_rejected(self):
+    def test_three_processes_and_fourth_rejected(self):
         workers = [self.start(hold_worker, self.usage, case, self.scope(name), None,
                               self.go, self.out)
-                   for case, name in (('UNO-1', 'a.py'), ('DOS-2', 'b.py'))]
+                   for case, name in (('UNO-1', 'a.py'), ('DOS-2', 'b.py'), ('TRES-3', 'c.py'))]
         results = [self.out.get(timeout=WAIT) for _ in workers]
-        self.assertEqual([item[1] for item in results], ['ok', 'ok'], results)
-        self.rejected('TRES-3', self.scope('c.py'))
+        self.assertEqual([item[1] for item in results], ['ok', 'ok', 'ok'], results)
+        self.rejected('CUATRO-4', self.scope('d.py'))
         rows = self.sql('SELECT objetivo, pid FROM reservas')
         self.assertEqual(set(rows), {(case, pid) for case, _, pid in results})
         self.go.set()
@@ -292,6 +295,7 @@ class ProcessTests(Base):
         lines = (self.usage / r.LOG_NAME).read_text('utf-8').splitlines()
         events = sorted((item['case'], item['event']) for item in map(json.loads, lines))
         self.assertEqual(events, [('DOS-2', 'fin'), ('DOS-2', 'inicio'),
+                                  ('TRES-3', 'fin'), ('TRES-3', 'inicio'),
                                   ('UNO-1', 'fin'), ('UNO-1', 'inicio')])
         self.assert_free()
 

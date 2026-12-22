@@ -32,6 +32,8 @@ Los desarrollos ya existentes de SEO, Ads y Director de cuenta siguen su curso a
 
 ## Quién decide sobre el software
 
+**CLAUDE-TRES · 22 de diciembre de 2026.** Enric pide resolver el bloqueo del coordinador y trabajar con tres Claude más Codex en paralelo. Se autoriza un máximo de tres reservas globales disjuntas, manteniendo exclusión para llamadas sin ámbito. Codex puede implementar la corrección del coordinador y trabajo independiente, además de integrar y validar Ads. Esta decisión sustituye el máximo de dos de CLAUDE-PARALELO. Para autenticar el canal se añade únicamente `platform.claude.com:443`, destino oficial de renovación OAuth, junto a `api.anthropic.com:443`; continúan proxy, rechazo de otros destinos, herramientas vacías, restricciones MCP y relevo por cuota. Sin ampliar acceso a clientes ni autorización de publicación. Evidencia en [la sesión](sessions/2026-12-22-claude-tres.md).
+
 **CLAUDE-PARALELO · 21 de diciembre de 2026.** Enric autoriza dos encargos simultáneos de Claude Opus 5.6 por el canal oficial, con sesiones independientes y archivos asignados sin solapamiento. Esta decisión sustituye únicamente la prohibición de paralelismo de MODELOS-002 y la selección anterior de Opus 5.5 para Ads v2. Máximo dos reservas globales; las llamadas sin ámbito declarado siguen siendo exclusivas. Codex integra y valida las propuestas, sin ampliar herramientas, permisos, presupuesto contratado ni autoridad sobre datos reales. Detalle y evidencia en [la sesión](sessions/2026-12-21-claude-paralelo.md).
 
 Claude mantiene sus controles de arquitectura, agente revisor, pruebas, UX y reversión. Codex dirige el alcance autorizado y verifica el resultado sobre una versión identificable.

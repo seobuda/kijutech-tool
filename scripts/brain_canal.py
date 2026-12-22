@@ -15,12 +15,19 @@ import threading
 
 import brain_reservas as reservas
 
+# Destinos exactos documentados por Claude Code. La renovación OAuth también
+# usa platform.claude.com para cuentas claude.ai; no es tráfico opcional.
+PROXY_TARGETS = {
+    b'api.anthropic.com:443': ('api.anthropic.com', 443),
+    b'platform.claude.com:443': ('platform.claude.com', 443),
+}
 
 class Tunnel(StreamRequestHandler):
     def handle(self):
         self.connection.settimeout(10)
         request = self.rfile.readline(2048).split()
-        if len(request) != 3 or request[:2] != [b'CONNECT', b'api.anthropic.com:443']:
+        target = PROXY_TARGETS.get(request[1]) if len(request) == 3 else None
+        if target is None or request[0] != b'CONNECT' or request[2] not in (b'HTTP/1.0', b'HTTP/1.1'):
             if len(request) > 1 and re.fullmatch(rb'[a-z0-9.-]+:443', request[1]):
                 print('Destino bloqueado', request[1].decode())
             self.server.denied += 1
@@ -31,7 +38,7 @@ class Tunnel(StreamRequestHandler):
                 break
         else:
             return
-        with socket.create_connection(('api.anthropic.com', 443), 12) as remote:
+        with socket.create_connection(target, 12) as remote:
             self.server.allowed += 1
             self.wfile.write(b'HTTP/1.1 200 OK\r\n\r\n')
             peers = [self.connection, remote]

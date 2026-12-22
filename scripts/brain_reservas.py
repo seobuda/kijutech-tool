@@ -1,4 +1,4 @@
-"""Reservas locales para hasta dos agentes Claude con archivos disjuntos.
+"""Reservas locales para hasta tres agentes Claude con archivos disjuntos.
 
 SQLite arbitra en transacciones cortas, nunca durante la llamada de red. El
 directorio USAGE/activo existe mientras haya alguna reserva y bloquea las CLI
@@ -19,7 +19,7 @@ import subprocess
 import unicodedata
 import uuid
 
-MAX_ACTIVE = 2
+MAX_ACTIVE = 3
 DB_TIMEOUT = 10
 GIT_TIMEOUT = 10
 DB_NAME = "reservas.sqlite"
