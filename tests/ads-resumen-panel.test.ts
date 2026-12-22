@@ -909,8 +909,9 @@ describe('Ads · panel de la cuenta · carga y página', () => {
     expect(src).not.toMatch(/from '@\/lib\/db|drizzle/);
   });
 
+  // Ads v2 (22 dic 2026): ese Resumen vive entero en `resumen-anterior.tsx` (se abre con `?vista=estado`).
   it('la página carga el panel con lo demás de «Estado» y lo pinta entre la parte de arriba y la vista', () => {
-    const src = read('app', '(dashboard)', 'dashboard', 'ads', 'cuentas', '[accountId]', 'page.tsx');
+    const src = read('app', '(dashboard)', 'dashboard', 'ads', 'cuentas', '[accountId]', 'resumen-anterior.tsx');
     expect(src).toContain("resumenPanel(user.tenantId, accountId, now, chosen ? pq : pq.comparar === '0' ? { comparar: '0' } : undefined).catch(");
     const top = src.indexOf('<ResumenTop d={d} v={datos} ');
     const panel = src.indexOf('<ResumenPanel canEdit={canEdit} d={d} p={panel} />');
