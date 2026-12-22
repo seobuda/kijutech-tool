@@ -417,12 +417,15 @@ describe('desgloses · fuente', () => {
   });
 
   it('la página pasa a cada desglose su lectura: dispositivo en «Por campaña» y llamadas en ambas ramas de «Por horas»', () => {
-    expect(page).toMatch(/const dev: DeviceBreakdownData \| null \| 'error' = v\.vista === 'campanas' \? await deviceBreakdownData\(user\.tenantId, v\.accountId, scope\)/);
-    expect(page).toMatch(/const hac: HourActionContext \| null \| 'error' = v\.vista === 'horas' \? await hourActionContext\(user\.tenantId, v\.accountId, scope\)/);
-    expect(page).toMatch(/<CampaignsView [^>]*\/>\s*<DeviceSection v=\{v\} dev=\{dev\} slug=\{slug\} \/>/);
-    expect([...page.matchAll(/<HourActionSection v=\{v\} hac=\{hac\} slug=\{slug\} \/>/g)]).toHaveLength(2);
-    expect(page).toMatch(/function DeviceSection\(\{ v, dev, slug \}: \{ v: DatosView; dev: DeviceBreakdownData \| null \| 'error'; slug: string \}\)/);
-    expect(page).toMatch(/function HourActionSection\(\{ v, hac, slug \}: \{ v: DatosView; hac: HourActionContext \| null \| 'error'; slug: string \}\)/);
+    // R2: los desgloses solo se leen con días maduros, y con las fechas efectivas (no las pedidas).
+    expect(page).toContain("const ready: DatosReady | null = v.status === 'ready' ? v : null;");
+    expect(page).toContain('const scope = ready ? { from: ready.period.from, to: ready.period.to, campaign: ready.campaign } : null;');
+    expect(page).toMatch(/const dev: DeviceBreakdownData \| null \| 'error' = scope && v\.vista === 'campanas' \? await deviceBreakdownData\(user\.tenantId, v\.accountId, scope\)/);
+    expect(page).toMatch(/const hac: HourActionContext \| null \| 'error' = scope && v\.vista === 'horas' \? await hourActionContext\(user\.tenantId, v\.accountId, scope\)/);
+    expect(page).toMatch(/<CampaignsView [^>]*\/>\s*<DeviceSection v=\{ready\} dev=\{dev\} slug=\{slug\} \/>/);
+    expect([...page.matchAll(/<HourActionSection v=\{ready\} hac=\{hac\} slug=\{slug\} \/>/g)]).toHaveLength(2);
+    expect(page).toMatch(/function DeviceSection\(\{ v, dev, slug \}: \{ v: DatosReady; dev: DeviceBreakdownData \| null \| 'error'; slug: string \}\)/);
+    expect(page).toMatch(/function HourActionSection\(\{ v, hac, slug \}: \{ v: DatosReady; hac: HourActionContext \| null \| 'error'; slug: string \}\)/);
     // La página importa las lecturas del módulo de servidor, no del índice compartido con el cliente.
     expect(page).toContain("from '@/lib/ads/breakdown/data'");
   });

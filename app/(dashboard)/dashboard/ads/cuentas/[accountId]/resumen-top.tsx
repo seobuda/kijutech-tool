@@ -12,10 +12,10 @@ import { cplCell, cplText } from '@/lib/ads/cpl-display';
 import { money } from '@/lib/ads/format';
 import { METRICS, targetTone } from '@/lib/ads/metric-rules';
 import { periodBrief, type BriefLine } from '@/lib/ads/brief-rules';
-import { datosHref, type Period } from '@/lib/ads/datos';
+import type { Period } from '@/lib/ads/datos';
 import { periodParams, withPeriod } from '@/lib/ads/periodo';
-import { dayRange } from '@/lib/ads/format';
-import { PeriodPicker } from '../../_ui/period-picker';
+import { NO_MATURE_DAYS_LABEL } from '@/lib/ads/period-labels';
+import { OpenPeriodPicker, PeriodPicker } from '../../_ui/period-picker';
 import { MetricCard, MetricStrip } from '../../_ui/metric-card';
 import { WatchPanel } from './watch-panel';
 import { Panel } from '../../_ui/panel';
@@ -29,20 +29,24 @@ const LINE_ICON: Record<BriefLine['kind'], React.ReactNode> = {
 };
 
 export function ResumenTop({ d, v, period: asked, today }: { d: AccountDetail; v: DatosView | null; /** El periodo pedido (selector de fechas, 4 dic 2026): vale aunque las cifras no se hayan podido leer. */ period: Period; today: string }) {
-  const per = v?.period ?? asked;
+  // Lo pedido manda en el selector y en los enlaces; las cifras solo existen con días maduros (`ready`). `v` null = no se
+  // pudieron leer; pendiente = el periodo aún no tiene días maduros.
+  const per = v?.maturity.requested ?? asked;
+  const query = v?.maturity.query ?? periodParams(asked);
+  const ready = v?.status === 'ready' ? v : null;
   const usual = per.key === '30';
   const a = d.account;
   const r = d.row;
   const cur = v?.currency ?? a.currency;
-  const t = v?.totals.m ?? null;
-  const p = v?.prevTotals?.m ?? null;
+  const t = ready?.totals.m ?? null;
+  const p = ready?.prevTotals?.m ?? null;
+  // Sin comparación pedida, las tarjetas no la nombran (undefined); pedida y sin dato, lo dicen (null).
+  const prev = (value: number | null | undefined) => (ready?.period.compare ? (value ?? null) : undefined);
   // Con días sin datos o en curso en cualquiera de los dos periodos no se compara NINGUNA cifra (revisor: antes solo las
   // sumables), ni en las tarjetas ni en las frases.
-  const gap = Boolean(v && (v.totals.daysGap > 0 || (v.prevTotals?.daysGap ?? 0) > 0));
+  const gap = Boolean(ready && (ready.totals.daysGap > 0 || (ready.prevTotals?.daysGap ?? 0) > 0));
   const withheld = (_k: string) => gap;
-  const series = (k: 'cost' | 'conversions' | 'cpl' | 'convRate' | 'ctr' | 'share' | 'clicks' | 'cpc') => v?.days.map((x) => (x.m ? (x.m[k] ?? null) : null)) ?? [];
-  // Los 2 últimos días aún pueden recibir conversiones (retraso): se dibujan punteados.
-  const immature = v ? Math.max(0, v.days.length - 2) : undefined;
+  const series = (k: 'cost' | 'conversions' | 'cpl' | 'convRate' | 'ctr' | 'share' | 'clicks' | 'cpc') => ready?.days.map((x) => (x.m ? (x.m[k] ?? null) : null)) ?? [];
   const live = d.findings.filter((f) => f.status === 'abierto');
   const top = live[0] ?? null;
   const openCount = live.length + d.findings.filter(f=>f.status==='silenciado').length;
@@ -60,31 +64,38 @@ export function ResumenTop({ d, v, period: asked, today }: { d: AccountDetail; v
   // Misma ventana que la tira (30 días cerrados de Datos), conservando si la cuenta está comprobada (revisor).
   const cplDisplay = r && t ? cplText(cplCell({ checked: r.checked, cpl30: t.cpl, cost30: t.cost, conv30: t.conversions, target: r.target }), (x) => money(x, cur)) : null;
   const cplTone = cplDisplay?.tone === 'danger' ? 'bad' : target ? targetTone(t?.cpl ?? null, target.value, 'max') : 'none';
-  const chart: ChartDay[] = (v?.days ?? []).map((x, i) => {
-    const prev = v?.prevDays?.[i] ?? null;
+  const chart: ChartDay[] = (ready?.days ?? []).map((x, i) => {
+    const prev = ready?.prevDays?.[i] ?? null;
     return { day: x.day, v: x.m, prevDay: prev?.day ?? null, p: prev?.m ?? null, marked: x.events.length > 0 || x.changes.length > 0 };
   });
   // E4: el «¿por qué?» de las cifras de resultado, con la pregunta ya hecha (no es una pestaña).
-  const whyHref = (m: 'conversiones' | 'cpl') => withPeriod(`/dashboard/ads/cuentas/${a.id}/porque?m=${m}&p=30`, periodParams(per));
-  const period = v ? (v.period.preset ? `${v.period.days} días cerrados frente a los ${v.period.days} anteriores` : `${dayRange(v.period.from, v.period.to)} frente a ${v.period.days === 1 ? 'el día anterior' : `los ${v.period.days} días anteriores`}`) : null;
+  const whyHref = (m: 'conversiones' | 'cpl') => withPeriod(`/dashboard/ads/cuentas/${a.id}/porque?m=${m}`, query);
 
   const reviewLinks = {
-    ranking: [withPeriod(`/dashboard/ads/cuentas/${a.id}/rendimiento?nivel=palabras&revisar=ranking`, periodParams(per)), 'Revisar pujas y calidad'],
-    presupuesto: [withPeriod(`/dashboard/ads/cuentas/${a.id}/rendimiento?revisar=presupuesto`, periodParams(per)), 'Revisar presupuesto'],
+    ranking: [withPeriod(`/dashboard/ads/cuentas/${a.id}/rendimiento?nivel=palabras&revisar=ranking`, query), 'Revisar pujas y calidad'],
+    presupuesto: [withPeriod(`/dashboard/ads/cuentas/${a.id}/rendimiento?revisar=presupuesto`, query), 'Revisar presupuesto'],
     conversiones: [whyHref('conversiones'), 'Investigar conversiones'],
     cpl: [whyHref('cpl'), 'Investigar el coste por lead'],
     medicion: ['#medicion', 'Comprobar medición']
   } as const;
+  // Los hallazgos no dependen del periodo: su enlace sigue también sin días maduros.
+  const findingsLine = openCount > 0 && (
+    <p className="mt-3 text-xs text-muted-foreground">
+      {openCount} {openCount===1?'hallazgo abierto':'hallazgos abiertos'} ·{' '}
+      <Link href="#hallazgos" className="text-brand hover:underline">
+        Revisar hallazgos
+      </Link>
+    </p>
+  );
   return (
     <div className="space-y-4">
       {/* Selector de fechas (4 dic 2026): manda en la tira de cifras, el gráfico y las tarjetas del panel de debajo. */}
-      <PeriodPicker period={per} today={today} compare={false} />
+      <PeriodPicker period={per} maturity={v?.maturity} today={v?.today ?? today} />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-      {v ? (
+      {ready ? (
       <Panel
         title="En pocas palabras"
         help="Lo que va bien, lo que falla y qué hacer, calculado con las cifras de la cuenta (sin inventar nada: si falta un dato, no se afirma)."
-        action={period && <span className="text-xs text-muted-foreground">{period}</span>}
       >
         <ul className="space-y-2">
           {brief.map((l, i) => (
@@ -100,15 +111,15 @@ export function ResumenTop({ d, v, period: asked, today }: { d: AccountDetail; v
             </li>
           ))}
         </ul>
-        {openCount > 0 && (
-          <p className="mt-3 text-xs text-muted-foreground">
-            {openCount} {openCount===1?'hallazgo abierto':'hallazgos abiertos'} ·{' '}
-            <Link href="#hallazgos" className="text-brand hover:underline">
-              Revisar hallazgos
-            </Link>
-          </p>
-        )}
+        {findingsLine}
       </Panel>
+      ) : v ? (
+        <div className="self-start rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">
+          <p className="font-medium text-foreground">{NO_MATURE_DAYS_LABEL}</p>
+          <p className="mb-2">El periodo elegido aún no incluye días maduros.</p>
+          <OpenPeriodPicker />
+          {findingsLine}
+        </div>
       ) : (
         <p className="self-start rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">No se pudieron leer las cifras del periodo. Recarga la página.</p>
       )}
@@ -116,42 +127,41 @@ export function ResumenTop({ d, v, period: asked, today }: { d: AccountDetail; v
       <WatchPanel rules={d.rules} />
       </div>
 
-      {v && t ? (
+      {t ? (
         <MetricStrip cols={8}>
-          <MetricCard def={METRICS.cost} value={t.cost} prev={p?.cost ?? null} withheld={withheld('cost')} series={series('cost')} currency={cur} />
-          <MetricCard def={METRICS.conversions} value={t.conversions} prev={p?.conversions ?? null} withheld={withheld('conversions')} series={series('conversions')} immatureFrom={immature} why={whyHref('conversiones')} />
+          <MetricCard def={METRICS.cost} value={t.cost} prev={prev(p?.cost)} withheld={withheld('cost')} series={series('cost')} currency={cur} />
+          <MetricCard def={METRICS.conversions} value={t.conversions} prev={prev(p?.conversions)} withheld={withheld('conversions')} series={series('conversions')} why={whyHref('conversiones')} />
           <MetricCard
             def={METRICS.cpl}
             value={t.cpl}
-            prev={p?.cpl ?? null}
+            prev={prev(p?.cpl)}
             base={p?.conversions ?? null}
             withheld={withheld('cpl')}
             series={series('cpl')}
-            immatureFrom={immature}
             currency={cur}
             why={whyHref('cpl')}
             valueText={t.cpl == null && cplDisplay ? cplDisplay.text : undefined}
             valueTone={cplTone}
             target={target ? `${target.kind === 'linea_base' ? 'línea base' : target.kind === 'provisional' ? 'objetivo provisional' : 'objetivo'} ${money(target.value, cur)}` : 'sin objetivo'}
           />
-          <MetricCard def={METRICS.convRate} value={t.convRate} prev={p?.convRate ?? null} base={p?.clicks ?? null} withheld={withheld('convRate')} series={series('convRate')} immatureFrom={immature} />
+          <MetricCard def={METRICS.convRate} value={t.convRate} prev={prev(p?.convRate)} base={p?.clicks ?? null} withheld={withheld('convRate')} series={series('convRate')} />
           {/* 4 dic (panel de la cuenta): clics y CPC medio, de diagnóstico (neutros, sin color). */}
-          <MetricCard def={METRICS.clicks} value={t.clicks} prev={p?.clicks ?? null} withheld={withheld('clicks')} series={series('clicks')} />
-          <MetricCard def={METRICS.cpc} value={t.cpc} prev={p?.cpc ?? null} withheld={withheld('cpc')} series={series('cpc')} currency={cur} />
-          <MetricCard def={METRICS.ctr} value={t.ctr} prev={p?.ctr ?? null} withheld={withheld('ctr')} series={series('ctr')} />
-          <MetricCard def={METRICS.impressionShare} value={t.share} prev={p?.share ?? null} withheld={withheld('share')} note={t.budgetLost != null || t.rankLost != null ? 'ver «Sale en» más abajo' : undefined} />
+          <MetricCard def={METRICS.clicks} value={t.clicks} prev={prev(p?.clicks)} withheld={withheld('clicks')} series={series('clicks')} />
+          <MetricCard def={METRICS.cpc} value={t.cpc} prev={prev(p?.cpc)} withheld={withheld('cpc')} series={series('cpc')} currency={cur} />
+          <MetricCard def={METRICS.ctr} value={t.ctr} prev={prev(p?.ctr)} withheld={withheld('ctr')} series={series('ctr')} />
+          <MetricCard def={METRICS.impressionShare} value={t.share} prev={prev(p?.share)} withheld={withheld('share')} note={t.budgetLost != null || t.rankLost != null ? 'ver «Sale en» más abajo' : undefined} />
         </MetricStrip>
-      ) : (
+      ) : ready ? (
         <p className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">Aún no hay cifras {usual ? 'de los últimos 30 días' : 'del periodo elegido'} para esta cuenta.</p>
-      )}
+      ) : null}
 
-      {v && chart.some((c) => c.v) && (
+      {ready && chart.some((c) => c.v) && (
         <Panel
           title="Día a día"
           help="Elige la cifra arriba. La línea fina es el mismo día del periodo anterior; los puntos marcados son días con cambios en la cuenta o festivos."
-          footer={{ href: datosHref(a.id, per.key === 'custom' ? { from: per.from, to: per.to } : { preset: per.preset ?? (per.key as 'mes' | 'mes_pasado') }), label: 'Abrir en Datos' }}
+          footer={{ href: withPeriod(`/dashboard/ads/cuentas/${a.id}/datos`, query), label: 'Abrir en Datos' }}
         >
-          <DailyChart days={chart} currency={cur} compare />
+          <DailyChart days={chart} currency={cur} compare={ready.period.compare} />
         </Panel>
       )}
     </div>

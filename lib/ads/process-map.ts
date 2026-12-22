@@ -447,7 +447,7 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/ads/views.ts',
     when: 'Al abrirlas.',
     ai: 'Nada.',
-    code: 'Sin llamadas a Google para pintarse (todo sale de lo guardado), salvo «Probar conexión» (1 operación). Las cifras en la moneda de cada cuenta, sin sumar monedas. Desde el 10 dic 2026: Hoy lee una sola vez lo común de la bandeja, la salud de la cartera y las cifras de 7 días (`hoyScreenData`: 40 → 24 consultas con la cuenta simulada), y en los «últimos N días» del periodo de la Cartera y de Hoy cada cuenta usa su propio «hoy» según su zona horaria (`accountRanges`). Permisos: ver con «view».',
+    code: 'Sin llamadas a Google para pintarse (todo sale de lo guardado), salvo «Probar conexión» (1 operación). Las cifras en la moneda de cada cuenta, sin sumar monedas. Hoy reutiliza la carga común de bandeja, salud y cifras (`hoyScreenData`). Ads v2 D2: Resumen, Datos, Rendimiento, Cartera, la franja de Hoy y Por qué comparten `maturePeriod`: excluyen hoy y los dos últimos días cerrados, conservando el periodo solicitado y comparar=0. Cada cuenta resuelve también los meses con su día local (`carteraMaturity`). Sin días maduros no se consultan estadísticas ni se inventan ceros; los totales parciales indican cuentas pendientes, y no se dibuja una serie conjunta con rangos distintos. Cambios, calidad, páginas y horas operativas conservan su fecha propia. El resto de ventanas y productores sigue en migración; no acredita todo D2. Permisos: ver con «view».',
     tables: ['ads_accounts', 'ads_settings', 'ads_change_events', 'ads_findings', 'ads_rule_runs', 'ads_account_reviews']
   },
   // --- Lote 5C «Un solo idioma» (29 nov 2026) ---------------------------------------------------------------------------

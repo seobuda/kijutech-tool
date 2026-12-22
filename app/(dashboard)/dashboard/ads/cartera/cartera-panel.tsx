@@ -23,22 +23,32 @@ type SeriesKey = 'cost' | 'conversions' | 'cpl' | 'convRate' | 'clicks' | 'cpc' 
 
 /** La tira de cifras de una moneda: totales del periodo frente al anterior. */
 // Tanda 2: «las monedas no se suman» se dice una vez, al pie de la tabla; la tira ya no lo repite por moneda.
-export function CarteraStrip({ t, compare, immature }: { t: CurrencyTotal; compare: boolean; /** El periodo acaba ayer o después: los 2 últimos días aún reciben conversiones. */ immature: boolean }) {
+export function CarteraStrip({ t, compare, immature }: { t: CurrencyTotal; compare: boolean; /** Solo cifras sin la regla de madurez: la serie llega a los 2 últimos días, que aún reciben conversiones. */ immature: boolean }) {
   const c = t.cur;
   const p = t.prev;
   const prev = (v: number | null | undefined) => (compare ? (v ?? null) : undefined);
   const series = (k: SeriesKey) => t.series.map((d) => (d.m ? (d.m[k] ?? null) : null));
   const cut = immature ? Math.max(0, t.series.length - 2) : undefined;
   const missing = t.accounts - t.withData;
+  // Dos motivos distintos: un día que aún no ha madurado no es una descarga que falta.
+  const reasons = [
+    t.pendingAccounts > 0 ? `${t.pendingAccounts} sin días maduros` : null,
+    t.gapAccounts > 0 ? `${t.gapAccounts} con días sin datos` : null
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const partial = c !== null && (missing > 0 || t.gapAccounts > 0);
   return (
     <div className="space-y-1.5">
       <p className="text-xs text-muted-foreground">
-        <strong className="font-semibold text-foreground">{t.currency}</strong> · {t.accounts} cuenta{t.accounts === 1 ? '' : 's'}
-        {missing > 0 ? ` · ${missing} sin cifras` : ''}
-        {compare && t.gap && c ? (
-          <span className="text-warning-strong">
+        <strong className="font-semibold text-foreground">{t.currency}</strong> · {partial ? `Total parcial · ${t.withData} de ` : ''}
+        {t.accounts} cuenta{t.accounts === 1 ? '' : 's'}
+        {partial ? ' con cifras' : ''}
+        {reasons ? (
+          <span className={t.gapAccounts > 0 ? 'text-warning-strong' : undefined}>
             {' '}
-            · sin comparación: {t.gapAccounts} con días sin datos
+            · {compare && t.gap && c ? 'sin comparación: ' : ''}
+            {reasons}
           </span>
         ) : null}
       </p>
@@ -53,6 +63,8 @@ export function CarteraStrip({ t, compare, immature }: { t: CurrencyTotal; compa
           <MetricCard def={METRICS.ctr} value={c.ctr} prev={prev(p?.ctr)} withheld={t.gap} series={series('ctr')} />
           <MetricCard def={METRICS.impressions} value={c.impressions} prev={prev(p?.impressions)} withheld={t.gap} series={series('impressions')} />
         </MetricStrip>
+      ) : t.pendingAccounts > 0 && t.pendingAccounts === t.accounts ? (
+        <p className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">Sin días maduros en este periodo para las cuentas en {t.currency}.</p>
       ) : (
         <p className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">Aún no hay cifras de este periodo para las cuentas en {t.currency}: faltan días por descargar.</p>
       )}
@@ -80,8 +92,9 @@ export function CarteraPanel({ rows, figures, period, today }: { rows: Portfolio
   const health = healthSummary(rows);
   const pace = paceSummary(rows);
   const movers = figures ? accountMovers(rows.map((r) => ({ id: r.accountId, name: r.name })), figures.periods) : null;
-  // Los 2 últimos días aún pueden recibir conversiones: punteados solo si el periodo llega hasta ellos.
-  const immature = period.to >= addDays(today, -2);
+  // Los 2 últimos días aún pueden recibir conversiones: punteados solo si las cifras llegan hasta ellos. Las que siguen la
+  // regla de madurez ya no los incluyen, aunque el periodo pedido sí.
+  const immature = !figures?.maturity && period.to >= addDays(today, -2);
   const account = (id: string) => withPeriod(`/dashboard/ads/cuentas/${id}`, pq);
   return (
     <section aria-label="Panel de la cartera" className="space-y-4">
@@ -115,14 +128,14 @@ export function CarteraPanel({ rows, figures, period, today }: { rows: Portfolio
         <Panel
           title="Qué cuentas han cambiado más"
           icon={<TrendingUp />}
-          help="Mayor cambio de conversiones frente al periodo anterior. Con menos de 10 antes, en unidades. Sin las cuentas con días sin datos."
+          help="Mayor cambio de conversiones frente al periodo anterior. Con menos de 10 antes, en unidades. Sin las cuentas que no se pueden comparar."
         >
           {!movers ? (
             <p className="text-sm text-muted-foreground">No se pudo cargar.</p>
           ) : !period.compare ? (
             <p className="text-sm text-muted-foreground">Comparación quitada: actívala en el selector de fechas.</p>
           ) : movers.comparable === 0 ? (
-            <p className="text-sm text-muted-foreground">Ninguna cuenta comparable: todas con días sin datos.</p>
+            <p className="text-sm text-muted-foreground">Ninguna cuenta comparable en este periodo.</p>
           ) : movers.items.length === 0 ? (
             <p className="text-sm text-muted-foreground">Sin cambios de conversiones.</p>
           ) : (
@@ -142,7 +155,7 @@ export function CarteraPanel({ rows, figures, period, today }: { rows: Portfolio
           )}
           {movers && period.compare && movers.skipped > 0 && movers.comparable > 0 && (
             <p className="mt-2 text-xs text-muted-foreground">
-              {movers.skipped} cuenta{movers.skipped === 1 ? '' : 's'} sin comparar (días sin datos o en curso).
+              {movers.skipped} cuenta{movers.skipped === 1 ? '' : 's'} sin comparar.
             </p>
           )}
         </Panel>

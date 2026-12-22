@@ -9,7 +9,9 @@
 // Comprobación después de responder (como checkDraft): referencias desconocidas o un dígito fuera de una referencia
 // marcan la respuesta «sin verificar».
 
-export const EXPERT_PACKAGE_VERSION = 1;
+// Versión 2 (D2 · cifras maduras): el «¿por qué?» usa solo días maduros y tiene un estado propio, «Sin días maduros»,
+// distinto de que falten datos. Cambia el contenido del paquete: lo evaluado con la versión 1 no vale para esta.
+export const EXPERT_PACKAGE_VERSION = 2;
 
 export type ExpertFact = { ref: string; label: string; text: string };
 export type ExpertName = { ref: string; text: string };

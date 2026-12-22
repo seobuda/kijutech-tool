@@ -18,7 +18,8 @@ import type { AccountDetail } from '@/lib/ads/views';
 import { day, money, num, plural, when } from '@/lib/ads/format';
 import { formatMetric, qsTone, TONE_TEXT, type Tone } from '@/lib/ads/metric-rules';
 import { perfHref } from '@/lib/ads/perf-rules';
-import { withPeriod } from '@/lib/ads/periodo';
+import { withPeriod, type PeriodQuery } from '@/lib/ads/periodo';
+import { NO_MATURE_DAYS_LABEL } from '@/lib/ads/period-labels';
 import { mesHref, resumenHref } from '@/lib/ads/vistas';
 import {
   auditCard,
@@ -849,19 +850,24 @@ export function LandingPanel({ rows, accountId, currency, now }: { rows: PanelLa
   );
 }
 
-export function IdeasPanel({ k, q, accountId, currency, per }: { k: PanelKeywords | null; /** La misma foto que la tarjeta «Nivel de calidad». */ q: PanelQuality | null; accountId: string; currency: string | null; /** Periodo del selector de fechas (sin él, los últimos 30 días). */ per?: PanelRange | null }) {
-  const pw = panelWords(per);
-  const ideas = quickIdeas({ keywords: k?.state === 'ok' ? k.rows : null, quality: q, currency, since: k?.coverageFrom ?? null, within: pw.within });
+export function IdeasPanel({ k, q, accountId, currency, per, pending = false, query }: { k: PanelKeywords | null; /** La misma foto que la tarjeta «Nivel de calidad». */ q: PanelQuality | null; accountId: string; currency: string | null; /** Periodo de las cifras (sin él, los últimos 30 días). */ per?: PanelRange | null; /** Sin días maduros: solo se usa la foto de calidad. */ pending?: boolean; /** Lo pedido en el selector, para los enlaces (sin él, el de `per`). */ query?: PeriodQuery }) {
+  const pw = pending ? null : panelWords(per);
+  const linkQuery = query ?? per?.q;
+  const ideas = quickIdeas({ keywords: !pending && k?.state === 'ok' ? k.rows : null, quality: q, currency, since: k?.coverageFrom ?? null, within: pw?.within ?? 'en el periodo' });
   return (
     <Panel
       title="Ideas rápidas"
-      help={`Datos sueltos de las palabras clave de ${pw.last} y de la última foto del nivel de calidad, calculados por reglas (sin IA). Solo se dice lo que hay datos para afirmar, y con pocos clics o poco gasto no se colorea; son pistas de dónde mirar, no conclusiones.`}
-      footer={{ href: withPeriod(perfHref(accountId, 'palabras', 30), per?.q), label: 'Ver palabras clave en Rendimiento' }}
+      help={
+        pw
+          ? `Datos sueltos de las palabras clave de ${pw.last} y de la última foto del nivel de calidad, calculados por reglas (sin IA). Solo se dice lo que hay datos para afirmar, y con pocos clics o poco gasto no se colorea; son pistas de dónde mirar, no conclusiones.`
+          : 'Datos sueltos de la última foto del nivel de calidad, calculados por reglas (sin IA). Son pistas de dónde mirar, no conclusiones.'
+      }
+      footer={{ href: withPeriod(perfHref(accountId, 'palabras', 30), linkQuery), label: 'Ver palabras clave en Rendimiento' }}
     >
       {!k && !q ? (
         <Unavailable />
       ) : ideas.length === 0 ? (
-        <Empty>{k?.state === 'ok' ? 'Aún sin datos suficientes de palabras clave para afirmar nada.' : 'Aún sin datos: las ideas salen de las palabras clave y de su nivel de calidad, que todavía no se han descargado o no existen en esta cuenta.'}</Empty>
+        <Empty>{pending ? 'Sin pistas de calidad disponibles.' : k?.state === 'ok' ? 'Aún sin datos suficientes de palabras clave para afirmar nada.' : 'Aún sin datos: las ideas salen de las palabras clave y de su nivel de calidad, que todavía no se han descargado o no existen en esta cuenta.'}</Empty>
       ) : (
         <>
           <ul className="space-y-3">
@@ -869,7 +875,7 @@ export function IdeasPanel({ k, q, accountId, currency, per }: { k: PanelKeyword
               <li key={i.key} className="text-sm leading-snug">
                 <p>
                   {i.text}
-                  {i.key==='gasto_sin_conversiones' && i.pct>0 && <Link className="block py-1 font-medium text-brand underline" href={withPeriod(perfHref(accountId,'palabras',30)+'&revisar=gasto',per?.q)}>Revisar palabras sin conversiones</Link>}
+                  {i.key==='gasto_sin_conversiones' && i.pct>0 && <Link className="block py-1 font-medium text-brand underline" href={withPeriod(perfHref(accountId,'palabras',30)+'&revisar=gasto',linkQuery)}>Revisar palabras sin conversiones</Link>}
                   {i.weak && <span className="text-xs text-muted-foreground"> Pocos datos todavía: tómalo como pista.</span>}
                 </p>
                 <div className="mt-1.5 flex items-center gap-2">
@@ -879,7 +885,7 @@ export function IdeasPanel({ k, q, accountId, currency, per }: { k: PanelKeyword
               </li>
             ))}
           </ul>
-          {!k && <Note>No se pudieron cargar las palabras clave: solo sale lo del nivel de calidad.</Note>}
+          {!k && !pending && <Note>No se pudieron cargar las palabras clave: solo sale lo del nivel de calidad.</Note>}
         </>
       )}
     </Panel>
@@ -888,12 +894,20 @@ export function IdeasPanel({ k, q, accountId, currency, per }: { k: PanelKeyword
 
 // --- El panel ------------------------------------------------------------------------------------------------------------
 
+/** Etiqueta neutral en lugar de unas tarjetas que no aplican (no es un error ni falta de datos; ResumenTop ya lo explica). */
+function StateLabel({ children }: { children: React.ReactNode }) {
+  return <p className="self-start rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">{children}</p>;
+}
+
 export function ResumenPanel({ d, p, canEdit=false }: { canEdit?:boolean; d: AccountDetail; p: ResumenPanelData | null }) {
   const id = d.account.id;
   const cur = p?.currency ?? d.row?.currency ?? d.account.currency;
   if (!p) return <p className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">No se ha podido cargar el panel de la cuenta. Recarga la página.</p>;
-  const per = p.period ?? null;
-  const fresh = freshnessLine(p);
+  // Las estadísticas solo con días maduros; lo operativo (ritmo, cambios, salud) se enseña siempre.
+  const ready = p.status === 'ready' ? p : null;
+  const per = ready?.period ?? null;
+  const fresh = ready ? freshnessLine(ready) : null;
+  const noComparison = !ready ? NO_MATURE_DAYS_LABEL : !p.maturity.requested.compare ? 'Comparación desactivada' : null;
   return (
     <div className="space-y-2">
     {fresh && (
@@ -906,7 +920,7 @@ export function ResumenPanel({ d, p, canEdit=false }: { canEdit?:boolean; d: Acc
         <div>
           <SectionLabel>Dónde se va el dinero</SectionLabel>
           <div className="grid gap-4 md:grid-cols-2">
-            <KeywordsCard k={p.keywords} accountId={id} currency={cur} per={per} />
+            {ready ? <KeywordsCard k={ready.keywords} accountId={id} currency={cur} per={per} /> : <StateLabel>{NO_MATURE_DAYS_LABEL}</StateLabel>}
             <PacePanel row={d.row} accountId={id} currency={cur} />
           </div>
         </div>
@@ -914,10 +928,11 @@ export function ResumenPanel({ d, p, canEdit=false }: { canEdit?:boolean; d: Acc
           <summary className="cursor-pointer font-semibold">Qué ha cambiado</summary>
           <div className="mt-3">
           <div className="space-y-4">
-            <CampaignChangesCard w={p.why} accountId={id} currency={cur} per={per} />
+            {noComparison ? <StateLabel>{noComparison}</StateLabel> : <CampaignChangesCard w={p.why} accountId={id} currency={cur} per={per} />}
             <div className="grid gap-4 md:grid-cols-2">
-              <WhyMiniCard w={p.why} accountId={id} currency={cur} per={per} />
-              <ChangesCard groups={p.changes} accountId={id} per={per} />
+              {!noComparison && <WhyMiniCard w={p.why} accountId={id} currency={cur} per={per} />}
+              {/* Los cambios se cuentan en las fechas pedidas, sin recortar: su rótulo también. */}
+              <ChangesCard groups={p.changes} accountId={id} per={p.changesPeriod} />
             </div>
           </div>
           </div>
@@ -925,11 +940,15 @@ export function ResumenPanel({ d, p, canEdit=false }: { canEdit?:boolean; d: Acc
         <details className="rounded-xl border bg-card p-3">
           <summary className="cursor-pointer font-semibold">Por dispositivo y red</summary>
           <div className="mt-3">
-          <div className="grid gap-4 md:grid-cols-2">
-            <DevicesCard s={p.segments} accountId={id} currency={cur} per={per} />
-            <NetworksCard s={p.segments} accountId={id} currency={cur} per={per} />
-            <PmaxChannelsCard x={p.pmax} accountId={id} currency={cur} per={per} className="md:col-span-2" />
-          </div>
+          {ready ? (
+            <div className="grid gap-4 md:grid-cols-2">
+              <DevicesCard s={ready.segments} accountId={id} currency={cur} per={per} />
+              <NetworksCard s={ready.segments} accountId={id} currency={cur} per={per} />
+              <PmaxChannelsCard x={ready.pmax} accountId={id} currency={cur} per={per} className="md:col-span-2" />
+            </div>
+          ) : (
+            <StateLabel>{NO_MATURE_DAYS_LABEL}</StateLabel>
+          )}
           </div>
         </details>
       </div>
@@ -940,7 +959,7 @@ export function ResumenPanel({ d, p, canEdit=false }: { canEdit?:boolean; d: Acc
           <RecommendationsPanel account={canEdit && !d.simulatedMode && !d.account.simulated ? {id,name:d.account.name??d.account.customerIdLabel,simulated:false}:undefined} r={p.recommendations} accountId={id} now={p.now} />
           <QualityPanel q={p.quality} accountId={id} />
           <LandingPanel rows={p.landings} accountId={id} currency={cur} now={p.now} />
-          <IdeasPanel k={p.keywords} q={p.quality} accountId={id} currency={cur} per={per} />
+          <IdeasPanel k={p.keywords} q={p.quality} accountId={id} currency={cur} per={per} pending={!ready} query={p.maturity.query} />
         </div>
       </div>
     </div>

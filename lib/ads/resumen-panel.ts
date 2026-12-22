@@ -20,24 +20,21 @@ import { currentAudit, listItems } from '@/lib/ads/audit-store';
 import { auditCounts } from '@/lib/ads/audit-views';
 import { effectiveDetailSince } from '@/lib/ads/perf-rules';
 import { addDays, zonedParts } from '@/lib/ads/rules';
-import { parsePeriod } from '@/lib/ads/datos';
-import { periodParams, type PeriodQuery } from '@/lib/ads/periodo';
+import { hasPeriod, maturePeriod, type PeriodQuery } from '@/lib/ads/periodo';
 import { getAccount, getSyncState } from '@/lib/ads/store';
 import { whyData } from '@/lib/ads/why-data';
 import { DEVICE_LABEL, NETWORK_LABEL } from '@/lib/ads/why-dims';
-import { topKeywords, type PanelAudit, type PanelCampaign, type PanelChangeGroup, type PanelKeyword, type PanelKeywords, type PanelLanding, type PanelPmax, type PanelQuality, type PanelRecommendations, type PanelSegments, type PanelRange, type PanelWhy, type ResumenPanelData } from '@/lib/ads/resumen-panel-rules';
+import { topKeywords, type PanelAudit, type PanelCampaign, type PanelChangeGroup, type PanelKeyword, type PanelKeywords, type PanelLanding, type PanelPmax, type PanelQuality, type PanelRecommendations, type PanelSegments, type PanelRange, type PanelWhy, type ResumenPanelBase, type ResumenPanelData } from '@/lib/ads/resumen-panel-rules';
 
 /**
- * Días de cada tarjeta. OJO, no todas miran la misma ventana:
- *  - palabras clave, dispositivos y redes, e ideas rápidas: los últimos 30 días CERRADOS (hasta ayer), como la tira de cifras;
- *  - campañas frente al periodo anterior y mini «¿por qué?»: 30 días que acaban 2 días antes (hoy − 3), como la página
- *    «¿por qué?», porque los 2 últimos días aún reciben conversiones. La tarjeta escribe siempre su periodo exacto;
- *  - cambios en la cuenta: los últimos 30 días naturales hasta ahora.
- * Con el selector de fechas (4 dic 2026) la página pasa su periodo: palabras clave, dispositivos y redes usan esas fechas
- * exactas; las campañas y el mini «¿por qué?», las mismas recortando solo los 2 últimos días si las pisan (lib/ads/why-data.ts);
- * y los cambios, los días del periodo en la hora de la cuenta. Auditoría, nivel de calidad y páginas de destino son la
- * última foto: no dependen del periodo. Tampoco las recomendaciones de Google (la foto semanal de la auditoría); los
- * canales de Máximo rendimiento sí usan el periodo, como dispositivos y redes.
+ * Días de cada tarjeta:
+ *  - estadísticas (palabras clave, dispositivos y redes, canales de Máximo rendimiento, ideas rápidas, campañas frente al
+ *    periodo anterior y mini «¿por qué?»): todas el mismo periodo maduro (`maturePeriod`, sin los 2 últimos días). Sin
+ *    selector de fechas, 30 días. Si lo pedido aún no tiene días maduros, no se consultan;
+ *  - cambios en la cuenta: observación operativa, sin recortar. Los días pedidos en la hora de la cuenta o, sin selector,
+ *    los últimos 30 días hasta ahora;
+ *  - auditoría, nivel de calidad, páginas de destino y recomendaciones de Google: la última foto guardada; no dependen del
+ *    periodo. Las cifras que llevan dentro esas fotos aún no siguen la regla (provisionales, pendiente de la fase 3).
  */
 export const PANEL_DAYS = 30;
 
@@ -161,8 +158,8 @@ async function pmax(tenantId: string, accountId: string, r: Range, cursor: Detai
 async function why(tenantId: string, accountId: string, now: Date, periodQ?: PeriodQuery): Promise<PanelWhy | null> {
   const w = await whyData(tenantId, accountId, 'conversiones', PANEL_DAYS, now, periodQ);
   if (!w) return null;
-  // Periodo demasiado reciente: sin campañas ni cadena (la tarjeta dice el motivo con su rótulo), nunca cifras de otro día.
-  if (w.tooRecent) return { periodLabel: w.periodLabel, gap: true, hasPrev: false, campaigns: [], chain: null, headline: null };
+  // Sin días maduros: sin campañas ni cadena (la tarjeta dice el motivo con su rótulo), nunca cifras de otro día.
+  if (w.status === 'pending') return { periodLabel: w.periodLabel, gap: true, hasPrev: false, campaigns: [], chain: null, headline: null };
   const period = (m: { cost: number; conversions: number } | null | undefined) => (m ? { cost: m.cost, conversions: m.conversions } : null);
   const before = new Map((w.prev?.byCampaign ?? []).map((c) => [c.nativeId, c]));
   const after = new Map((w.cur.byCampaign ?? []).map((c) => [c.nativeId, c]));
@@ -280,21 +277,29 @@ export async function resumenPanel(tenantId: string, accountId: string, now: Dat
     safe('cuenta', getAccount(tenantId, accountId)),
     safe('cursor de la descarga', getSyncState(tenantId, accountId, 'metricas').then((s) => ({ cursor: (s?.cursor ?? {}) as DetailCursor })))
   ]);
-  const today = zonedParts(now, acc?.timeZone || 'Europe/Madrid').date;
-  const chosen = periodQ ? parsePeriod(periodQ, today) : null;
-  const range: Range = chosen ? { from: chosen.from, to: chosen.to } : { from: addDays(today, -PANEL_DAYS), to: addDays(today, -1) };
-  const period: PanelRange | null = chosen ? { key: chosen.key, from: chosen.from, to: chosen.to, days: chosen.days, q: periodParams(chosen) } : null;
+  // Sin la cuenta no se sabe su zona horaria ni, por tanto, qué días están maduros: no se inventa (quien llama lo recoge).
+  if (!acc) throw new Error('No se pudo leer la cuenta para cargar el panel.');
+  const today = zonedParts(now, acc.timeZone || 'Europe/Madrid').date;
+  const maturity = maturePeriod(periodQ, today, PANEL_DAYS);
+  const { requested, query } = maturity;
+  const effective = maturity.status === 'ready' ? maturity.effective : null;
+  const range: Range | null = effective ? { from: effective.from, to: effective.to } : null;
+  // Solo un periodo elegido cambia la ventana de los cambios; desactivar la comparación (`comparar=0` suelto) no.
+  const changesPeriod: PanelRange | null = hasPeriod(periodQ) ? { key: requested.key, from: requested.from, to: requested.to, days: requested.days, q: query, mature: false } : null;
   // Sin cursor no se sabe qué cubre el detalle: esas tres tarjetas dicen «No se pudo cargar» en vez de afirmar a medias.
   const [kw, seg, px, w, ch, au, qs, lan, rec] = await Promise.all([
-    safe('palabras clave', cur ? keywords(tenantId, accountId, range, cur.cursor) : Promise.resolve(null)),
-    safe('dispositivos y redes', cur ? segments(tenantId, accountId, range, cur.cursor) : Promise.resolve(null)),
-    safe('canales de Máximo rendimiento', cur ? pmax(tenantId, accountId, range, cur.cursor) : Promise.resolve(null)),
-    safe('cambio por campaña y «¿por qué?»', why(tenantId, accountId, now, periodQ)),
-    safe('cambios en la cuenta', changes(tenantId, accountId, now, chosen ? range : undefined)),
+    safe('palabras clave', cur && range ? keywords(tenantId, accountId, range, cur.cursor) : Promise.resolve(null)),
+    safe('dispositivos y redes', cur && range ? segments(tenantId, accountId, range, cur.cursor) : Promise.resolve(null)),
+    safe('canales de Máximo rendimiento', cur && range ? pmax(tenantId, accountId, range, cur.cursor) : Promise.resolve(null)),
+    safe('cambio por campaña y «¿por qué?»', why(tenantId, accountId, now, query)),
+    safe('cambios en la cuenta', changes(tenantId, accountId, now, changesPeriod ? { from: changesPeriod.from, to: changesPeriod.to } : undefined)),
     safe('auditoría', audit(tenantId, accountId)),
     safe('nivel de calidad', quality(tenantId, accountId)),
-    safe('páginas de destino', landings(tenantId, accountId, acc?.accountType ?? null)),
+    safe('páginas de destino', landings(tenantId, accountId, acc.accountType ?? null)),
     safe('recomendaciones de Google', recommendations(tenantId, accountId))
   ]);
-  return { accountId, period, now: now.toISOString(), currency: acc?.currency ?? null, keywords: kw, segments: seg, why: w, changes: ch, audit: au, quality: qs, landings: lan, recommendations: rec, pmax: px };
+  const base: ResumenPanelBase = { accountId, now: now.toISOString(), currency: acc.currency ?? null, maturity, changesPeriod, why: w, changes: ch, audit: au, quality: qs, landings: lan, recommendations: rec };
+  if (!effective) return { ...base, status: 'pending', period: null, keywords: null, segments: null, pmax: null };
+  const period: PanelRange = { key: effective.key, from: effective.from, to: effective.to, days: effective.days, q: query, mature: true };
+  return { ...base, status: 'ready', period, keywords: kw, segments: seg, pmax: px };
 }

@@ -8,8 +8,10 @@ import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { portfolioView } from '@/lib/ads/views';
 import { portfolioShares } from '@/lib/ads/share-views';
 import { carteraPeriod, carteraPeriodOf, carteraToday } from '@/lib/ads/cartera-periodo';
+import type { CarteraMaturity } from '@/lib/ads/cartera-maturity';
 import { periodShort } from '@/lib/ads/cartera-rules';
 import { dayRange } from '@/lib/ads/format';
+import { matureComparisonLabel, maturePeriodLabel, PROVISIONAL_LABEL } from '@/lib/ads/period-labels';
 import { periodParams, periodQuery, type RawPeriodQuery } from '@/lib/ads/periodo';
 import { PeriodPicker } from '../_ui/period-picker';
 import { CarteraPanel } from './cartera-panel';
@@ -17,6 +19,25 @@ import { CarteraTable } from './cartera-table';
 import { WeekSummary } from './week-summary';
 
 export const dynamic = 'force-dynamic';
+
+/**
+ * Cómo se rotula el periodo maduro de la cartera: sale de TODAS las cuentas, no de la fecha de la agencia (que puede estar
+ * pendiente cuando las cuentas ya no lo están). `range` son las fechas para la tabla.
+ */
+function maturityLabels(maturity: CarteraMaturity | undefined): { context: { label: string; comparison: string | null }; range: string } | null {
+  if (!maturity || maturity.status === 'empty') return null;
+  if (maturity.status === 'pending') return { context: { label: 'Sin días maduros', comparison: null }, range: 'Sin días maduros' };
+  const common = maturity.commonEffective;
+  // Con periodo común, todas las cuentas se rotulan igual: vale la primera.
+  const first = common ? Array.from(maturity.accounts.values())[0] : undefined;
+  if (common && first) {
+    return {
+      context: { label: maturePeriodLabel(first), comparison: matureComparisonLabel(first) ?? 'sin comparar' },
+      range: dayRange(common.from, common.to)
+    };
+  }
+  return { context: { label: 'Cifras maduras por cuenta, sin los 2 últimos días', comparison: null }, range: 'Fechas por cuenta' };
+}
 
 // Google Ads · Cartera (paso 2; diseño §7; panel del 4 dic 2026). Pregunta: «¿cómo va la cartera y cada cuenta en este
 // periodo?». Arriba, el selector de fechas común (de partida, los últimos 30 días frente a los 30 anteriores); debajo, el
@@ -49,6 +70,8 @@ export default async function AdsCarteraPage({ searchParams }: { searchParams?: 
       return {};
     })
   ]);
+  // Si la carga de cifras falló no hay regla que rotular: el periodo se queda como provisional.
+  const mature = maturityLabels(figures?.maturity);
   return (
     <PageContainer className="space-y-6">
       <PageHeader
@@ -72,15 +95,15 @@ export default async function AdsCarteraPage({ searchParams }: { searchParams?: 
       ) : (
         <>
           {/* Selector de fechas común (4 dic 2026): manda en la tira de cifras, en «Qué cuentas han cambiado más» y en las
-              columnas de cifras de la tabla. */}
-          <PeriodPicker period={period} today={today} />
+              columnas de cifras de la tabla. Elige lo pedido (fecha de la agencia); cada cuenta lo resuelve con su «hoy». */}
+          <PeriodPicker period={period} periodContext={mature?.context} today={today} />
           <CarteraPanel rows={rows} figures={figures} period={period} today={today} />
           <div id="cuentas" className="scroll-mt-24">
             <Section
               title={`${rows.length} cuenta${rows.length > 1 ? 's' : ''}`}
-              description={`${coverage.headline} Las cifras son del periodo elegido; el resto de columnas, de hoy. «Sale en»: cuota de impresiones de Búsqueda, 30 días.`}
+              description={`${coverage.headline} Las cifras son del periodo elegido; el resto de columnas, de hoy. «Sale en»: cuota de impresiones de Búsqueda, 30 días · ${PROVISIONAL_LABEL}`}
             >
-              <CarteraTable rows={rows} shares={shares} periods={figures?.periods ?? null} period={{ label: periodShort(period), range: dayRange(period.from, period.to), compare: period.compare, q: periodParams(period) }} />
+              <CarteraTable rows={rows} shares={shares} periods={figures?.periods ?? null} period={{ label: periodShort(period), range: mature?.range ?? `${dayRange(period.from, period.to)} · ${PROVISIONAL_LABEL}`, compare: period.compare, q: periodParams(period) }} />
             </Section>
           </div>
         </>

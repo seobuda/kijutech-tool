@@ -87,7 +87,7 @@ export function AccountOpportunities({sources,plan,batch,detected,mode='summary'
     ...(detected?.missing??[]),
     !plan?.review&&'planificación', !audit?.audit&&'auditoría', ...missingSignals(signals),
     !datos&&'rendimiento', !p&&'panel',batch===undefined&&'términos',
-    p&&(!p.keywords||p.keywords.state==='sin_descargar')&&'palabras clave'
+    p?.status==='ready'&&(!p.keywords||p.keywords.state==='sin_descargar')&&'palabras clave'
   ].filter(Boolean);
   const notice=missing.length?'Revisión parcial. Faltan datos de '+missing.join(', ')+'.':'';
   const diagnostic=measurement!=='ok'?<div className="flex flex-wrap items-center gap-2 text-sm text-warning-strong">

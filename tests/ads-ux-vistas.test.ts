@@ -341,6 +341,7 @@ describe('Google Ads · cada vista se pinta con admin, editor y lector (CA3) y s
       for (const [tenant, acc] of [...accountIds.map((a) => [tid, a] as const), [tidEmpty, emptyAccount] as const]) {
         const d = await accountDetail(tenant, acc);
         const p = await resumenPanel(tenant, acc, new Date());
+        expect(p.status, acc).toBe('ready'); // los últimos 30 días siempre tienen días maduros
         for (const k of ['keywords', 'segments', 'why', 'changes', 'audit', 'quality', 'landings', 'recommendations', 'pmax'] as const) expect(p[k], `${acc}: ${k}`).not.toBeNull();
         const html = renderToStaticMarkup(createElement(ResumenPanel, { d: d!, p }));
         // Doce tarjetas, y una más si la cuenta tiene campañas de Máximo rendimiento (sin ellas, «canales» es una línea).
@@ -348,25 +349,20 @@ describe('Google Ads · cada vista se pinta con admin, editor y lector (CA3) y s
         expect(html).not.toContain('No se pudo cargar');
       }
       expect(errors.mock.calls.filter((c) => String(c[0]).includes('panel de la cuenta'))).toEqual([]);
-      // Aislamiento: con el tenant equivocado no sale ni una fila de la cuenta (el «¿por qué?» da null; lo demás, vacío).
-      const other = await resumenPanel(tidEmpty, accountIds[0], new Date());
-      expect(other.keywords).toMatchObject({ state: 'sin_descargar', rows: [] });
-      expect(other.segments).toMatchObject({ state: 'sin_descargar', rows: [] });
-      expect(other.why).toBeNull();
-      expect(other.audit).toEqual({ date: null, counts: { bien: 0, mal: 0, confirmar: 0, noComprobado: 0, regressed: 0 }, top: [] });
-      expect(other.changes).toEqual([]);
-      expect(other.quality).toEqual({ day: null, rows: [] });
-      expect(other.landings).toEqual([]);
-      expect(other.recommendations).toEqual({ state: 'sin_descargar' });
-      expect(other.pmax).toMatchObject({ state: 'sin_pmax', campaigns: 0, rows: [] });
+      // Aislamiento: con el tenant equivocado no hay panel, ni siquiera vacío: falla con un error genérico que no dice nada
+      // de la cuenta.
+      const other = resumenPanel(tidEmpty, accountIds[0], new Date());
+      await expect(other).rejects.toThrow(/cuenta/i);
+      await expect(other).rejects.not.toThrow(accountIds[0]);
     } finally {
       errors.mockRestore();
     }
   }, 120_000);
 
   // Panel de la cartera (4 dic 2026): las dos consultas agrupadas de verdad contra la base.
-  it('Cartera y Hoy · cifras del periodo: la carga responde, cuadra con la fila de 30 días de la Cartera, se pinta, y otro tenant no ve nada', async () => {
+  it('Cartera y Hoy · cifras del periodo: la carga responde, cuadra con los Datos de cada cuenta, se pinta, y otro tenant no ve nada', async () => {
     const { portfolioView } = await import('@/lib/ads/views');
+    const { datosView } = await import('@/lib/ads/datos-views');
     const { carteraPeriod, carteraPeriodOf, carteraToday } = await import('@/lib/ads/cartera-periodo');
     const { healthSummary } = await import('@/lib/ads/cartera-rules');
     const { CarteraPanel } = await import('@/app/(dashboard)/dashboard/ads/cartera/cartera-panel');
@@ -375,32 +371,44 @@ describe('Google Ads · cada vista se pinta con admin, editor y lector (CA3) y s
     const now = new Date();
     const { rows } = await portfolioView(tid, now);
     const period = carteraPeriodOf({ p: '30' }, now);
-    const fig = await carteraPeriod(tid, period);
+    const fig = await carteraPeriod(tid, period, undefined, now);
     expect(Object.keys(fig.periods).sort()).toEqual([...accountIds].sort());
     expect(fig.totals.map((t) => t.currency)).toEqual(['EUR']);
     expect(fig.totals[0].accounts).toBe(accountIds.length);
     expect(fig.totals[0].cur!.cost).toBeGreaterThan(0);
     expect(fig.totals[0].series).toHaveLength(30);
-    // Los mismos 30 días cerrados que la fila de la Cartera (las cuentas simuladas van en la hora de Madrid).
+    // R2: una misma cuenta y periodo dan la misma cifra en la Cartera y en su pestaña Datos (mismos días maduros).
     for (const r of rows) {
       const p = fig.periods[r.accountId];
+      const v = await datosView(tid, r.accountId, { p: '30' }, now);
+      if (!v || v.status !== 'ready') throw new Error(`${r.name}: Datos no tiene cifras maduras de los últimos 30 días`);
+      expect(p.status, `${r.name}: estado`).toBe('ready');
+      const { from, to, prevFrom, prevTo } = v.period;
+      expect(p.maturity?.effective, `${r.name}: fechas`).toMatchObject({ from, to, prevFrom, prevTo });
+      expect(fig.range, `${r.name}: rango común`).toMatchObject({ from, to, prevFrom, prevTo });
+      expect(v.totals.daysNotComplete, `${r.name}: días sin cobertura completa`).toBe(p.gapCur);
       if (p.cur) {
-        expect(p.cur.cost, `${r.name}: gasto`).toBeCloseTo(r.cost30, 1);
-        expect(p.cur.conversions, `${r.name}: conversiones`).toBeCloseTo(r.conv30, 1);
-      } else expect(r.cost30, `${r.name}: sin cifra no es 0 con gasto`).toBe(0);
+        if (!v.totals.m) throw new Error(`${r.name}: la Cartera tiene cifra y Datos no`);
+        expect(p.cur.cost, `${r.name}: gasto`).toBeCloseTo(v.totals.m.cost, 1);
+        expect(p.cur.conversions, `${r.name}: conversiones`).toBeCloseTo(v.totals.m.conversions, 1);
+      } else {
+        expect(p.gapCur, `${r.name}: sin cifra solo con días sin cobertura`).toBeGreaterThan(0);
+        expect(v.totals.m?.cost ?? 0, `${r.name}: sin cifra no es 0 con gasto`).toBe(0);
+      }
     }
     // El total es la suma de sus cuentas, y el CPL sale de las sumas.
     const sumCost = rows.reduce((s, r) => s + (fig.periods[r.accountId].cur?.cost ?? 0), 0);
     expect(fig.totals[0].cur!.cost).toBeCloseTo(sumCost, 1);
     // Con la lista de cuentas que ya tiene la página sale lo mismo que buscándolas.
-    const same = await carteraPeriod(tid, period, rows.map((r) => ({ id: r.accountId, currency: r.currency })));
+    const same = await carteraPeriod(tid, period, rows.map((r) => ({ id: r.accountId, currency: r.currency })), now);
     expect(same.totals[0].cur).toEqual(fig.totals[0].cur);
     // Aislamiento: con el tenant equivocado no sale ni una fila ni un día cubierto de esas cuentas.
-    const other = await carteraPeriod(tidEmpty, period, accountIds.map((id) => ({ id, currency: 'EUR' })));
+    const other = await carteraPeriod(tidEmpty, period, accountIds.map((id) => ({ id, currency: 'EUR' })), now);
     for (const id of accountIds) expect(other.periods[id]).toMatchObject({ cur: null, prev: null, gapCur: 30, gapPrev: 30 });
     expect(other.totals.every((t) => t.cur === null && t.prev === null)).toBe(true);
+    for (const id of accountIds) expect(await datosView(tidEmpty, id, { p: '30' }, now)).toBeNull();
     // Cuenta sin descargar nada: no tiene cifra (nunca 0).
-    const empty = await carteraPeriod(tidEmpty, period);
+    const empty = await carteraPeriod(tidEmpty, period, undefined, now);
     expect(Object.keys(empty.periods)).toEqual([emptyAccount]);
     expect(empty.periods[emptyAccount].cur).toBeNull();
     // Se pinta con los datos de verdad: el panel de la Cartera y la franja de Hoy (7 días).

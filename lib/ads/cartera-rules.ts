@@ -10,11 +10,13 @@
 //  - Con días sin datos o en curso en alguno de los dos periodos no se compara (ni el total ni la cuenta).
 //  - Con menos de 10 conversiones antes, el cambio va en unidades y no en porcentaje (misma regla que `campaignChanges`).
 import { accountHealth, HEALTH_ORDER, type Health, type HealthLevel } from '@/lib/ads/cartera-health';
+// Solo tipo: cartera-maturity también toma tipos de aquí y no debe haber ciclo en ejecución.
+import type { CarteraMaturity } from '@/lib/ads/cartera-maturity';
 import { daysOf, parsePeriod, type PeriodKey } from '@/lib/ads/datos';
 import { dayRange, num } from '@/lib/ads/format';
 import { METRICS, type Tone } from '@/lib/ads/metric-rules';
 import { addPerf, derivePerf, ZERO_PERF, type PerfDerived, type PerfSums } from '@/lib/ads/perf-rules';
-import { PERIOD_OPTIONS } from '@/lib/ads/periodo';
+import { PERIOD_OPTIONS, type MaturePeriod } from '@/lib/ads/periodo';
 import { percentShares, periodChange, type PeriodChange } from '@/lib/ads/resumen-panel-rules';
 import type { PortfolioRow } from '@/lib/ads/views';
 
@@ -36,6 +38,10 @@ export type CarteraAccountPeriod = {
   /** Días del periodo (y del anterior) sin cobertura completa: sin datos, a medias o en curso. */
   gapCur: number;
   gapPrev: number;
+  /** `pending`: lo pedido aún no tiene ningún día maduro en esta cuenta. No es un hueco de datos. */
+  status?: 'ready' | 'pending';
+  /** El periodo maduro propio de la cuenta (solo con `matureCarteraFigures`). */
+  maturity?: MaturePeriod;
 };
 
 export type CarteraSeriesDay = { day: string; m: PerfDerived | null };
@@ -46,18 +52,24 @@ export type CurrencyTotal = {
   withData: number;
   cur: PerfDerived | null;
   prev: PerfDerived | null;
-  /** Cuentas con algún día sin datos o en curso en cualquiera de los dos periodos: si hay alguna, no se compara. */
+  /** Cuentas con algún día sin datos o en curso en cualquiera de los periodos consultados: si hay alguna, no se compara. */
   gapAccounts: number;
+  /** Cuentas sin ningún día maduro todavía. Cuentan en `accounts`, pero no en `gapAccounts`. */
+  pendingAccounts: number;
+  /** El total no es comparable: hay cuentas con huecos o pendientes. */
   gap: boolean;
   /** Serie diaria del total (para los mini gráficos); solo la lleva lo que calcula la carga. */
   series: CarteraSeriesDay[];
 };
 
 export type CarteraFigures = {
-  range: CarteraRange;
+  /** El periodo de todas las cuentas; null si no comparten uno (cada una lleva el suyo en `periods[id].maturity`). */
+  range: CarteraRange | null;
   periods: Record<string, CarteraAccountPeriod>;
   /** Un total por moneda; primero la de más cuentas. */
   totals: CurrencyTotal[];
+  /** Solo con `matureCarteraFigures`. */
+  maturity?: CarteraMaturity;
 };
 
 // --- El periodo de cada cuenta en su zona horaria (deuda del 4 dic, arreglada el 10 dic 2026) -------------------------------
@@ -151,25 +163,42 @@ const addDerived = (a: PerfSums | null, b: PerfDerived | null): PerfSums | null 
 /**
  * Totales por moneda de las cuentas dadas (las de la tabla tras filtrar, o toda la cartera). Sin serie diaria (la añade
  * `carteraFigures`). Orden: la moneda con más cuentas primero; a igualdad, la de más gasto y luego por nombre.
+ * Con cuentas pendientes no hay total anterior: compararía grupos de cuentas distintos.
  */
 export function currencyTotals(accounts: CarteraAccountRef[], periods: Record<string, CarteraAccountPeriod>): CurrencyTotal[] {
-  const by = new Map<string, { accounts: number; withData: number; cur: PerfSums | null; prev: PerfSums | null; gapAccounts: number }>();
+  const by = new Map<string, { accounts: number; withData: number; cur: PerfSums | null; prev: PerfSums | null; gapAccounts: number; pendingAccounts: number }>();
   for (const a of accounts) {
     const k = currencyKey(a.currency);
-    const g = by.get(k) ?? by.set(k, { accounts: 0, withData: 0, cur: null, prev: null, gapAccounts: 0 }).get(k)!;
+    const g = by.get(k) ?? by.set(k, { accounts: 0, withData: 0, cur: null, prev: null, gapAccounts: 0, pendingAccounts: 0 }).get(k)!;
     const p = periods[a.id];
     g.accounts++;
     if (!p) {
       g.gapAccounts++;
       continue;
     }
+    if (p.status === 'pending') {
+      g.pendingAccounts++;
+      continue;
+    }
+    // Sin comparación pedida, el periodo anterior no se consulta: que falte no es un hueco.
+    const compared = p.maturity?.effective?.compare ?? true;
     if (p.cur) g.withData++;
     g.cur = addDerived(g.cur, p.cur);
-    g.prev = addDerived(g.prev, p.prev);
-    if (p.gapCur > 0 || p.gapPrev > 0 || !p.cur || !p.prev) g.gapAccounts++;
+    if (compared) g.prev = addDerived(g.prev, p.prev);
+    if (p.gapCur > 0 || !p.cur || (compared && (p.gapPrev > 0 || !p.prev))) g.gapAccounts++;
   }
   return [...by.entries()]
-    .map(([currency, g]) => ({ currency, accounts: g.accounts, withData: g.withData, cur: g.cur ? derivePerf(g.cur) : null, prev: g.prev ? derivePerf(g.prev) : null, gapAccounts: g.gapAccounts, gap: g.gapAccounts > 0, series: [] as CarteraSeriesDay[] }))
+    .map(([currency, g]) => ({
+      currency,
+      accounts: g.accounts,
+      withData: g.withData,
+      cur: g.cur ? derivePerf(g.cur) : null,
+      prev: g.prev && g.pendingAccounts === 0 ? derivePerf(g.prev) : null,
+      gapAccounts: g.gapAccounts,
+      pendingAccounts: g.pendingAccounts,
+      gap: g.gapAccounts > 0 || g.pendingAccounts > 0,
+      series: [] as CarteraSeriesDay[]
+    }))
     .sort((a, b) => b.accounts - a.accounts || (b.cur?.cost ?? 0) - (a.cur?.cost ?? 0) || a.currency.localeCompare(b.currency));
 }
 
@@ -210,6 +239,52 @@ export function carteraFigures(accounts: CarteraAccountRef[], rows: CarteraDaily
     series: dailySeries(accounts.filter((a) => currencyKey(a.currency) === t.currency).map((a) => a.id), rows, covered, range.from, range.to, ranges)
   }));
   return { range, periods, totals };
+}
+
+/** El rango de un grupo si todas sus cuentas están listas y comparten fechas; si no, null. */
+function sharedRange(accountIds: string[], ranges: CarteraAccountRanges): CarteraRange | null {
+  const first = ranges.get(accountIds[0]);
+  if (!first) return null;
+  const same = accountIds.every((id) => {
+    const r = ranges.get(id);
+    return r !== undefined && r.from === first.from && r.to === first.to;
+  });
+  return same ? first : null;
+}
+
+/**
+ * Como `carteraFigures`, con la regla de cifras maduras: cada cuenta usa su propio periodo y las pendientes se quedan sin
+ * cifra ni rango. Una cuenta que no está en `maturity` tampoco recibe periodo: en los totales cuenta como hueco.
+ */
+export function matureCarteraFigures(accounts: CarteraAccountRef[], rows: CarteraDailyRow[], covered: Map<string, Set<string>>, maturity: CarteraMaturity): CarteraFigures {
+  const { readyRanges } = maturity;
+  const readyIds = accounts.map((a) => a.id).filter((id) => readyRanges.has(id));
+  const firstRange = readyRanges.get(readyIds[0]);
+  // `firstRange` solo cumple la firma: todas las cuentas de `readyIds` tienen su rango en `readyRanges`.
+  const figures = firstRange ? accountPeriods(readyIds, rows, covered, firstRange, readyRanges) : {};
+
+  const periods: Record<string, CarteraAccountPeriod> = {};
+  for (const { id } of accounts) {
+    const own = maturity.accounts.get(id);
+    if (!own) continue;
+    const p = figures[id];
+    if (!p) {
+      periods[id] = { accountId: id, cur: null, prev: null, gapCur: 0, gapPrev: 0, status: 'pending', maturity: own };
+    } else if (own.effective?.compare) {
+      periods[id] = { ...p, status: 'ready', maturity: own };
+    } else {
+      periods[id] = { ...p, prev: null, gapPrev: 0, status: 'ready', maturity: own };
+    }
+  }
+
+  const totals = currencyTotals(accounts, periods).map((t) => {
+    const ids = accounts.filter((a) => currencyKey(a.currency) === t.currency).map((a) => a.id);
+    // Con cuentas pendientes o con fechas distintas, la serie dibujaría una caída falsa: se deja vacía.
+    const shared = sharedRange(ids, readyRanges);
+    return { ...t, series: shared ? dailySeries(ids, rows, covered, shared.from, shared.to, readyRanges) : [] };
+  });
+
+  return { range: maturity.commonEffective, periods, totals, maturity };
 }
 
 // --- Qué cuentas han cambiado más ------------------------------------------------------------------------------------------

@@ -135,4 +135,75 @@ describe('PeriodPicker', () => {
     expect(out.all).not.toContain('frente a');
     expect(out.link('Mes pasado').url.search).toBe('?p=mes_pasado');
   });
+
+  describe('con periodContext (Todas las cuentas: cada cuenta con su «hoy»)', () => {
+    // Rótulos ficticios: aquí se prueba que el selector los respeta, no cómo los redacta la cartera.
+    const LABEL = 'Días maduros de cada cuenta';
+    const COMPARISON = 'cada cuenta frente a su periodo anterior';
+
+    /** Como Cartera: lo pedido y el rótulo agregado, con o sin la madurez de la agencia (Madrid). */
+    function renderCartera(q: PeriodQuery, comparison: string | null, extra: Partial<Props> = {}, today = TODAY) {
+      return render({ period: maturePeriod(q, today).requested, periodContext: { label: LABEL, comparison }, today, ...extra });
+    }
+
+    it('Madrid sin días maduros y Tokio con ellos: manda el rótulo agregado y se sigue eligiendo este mes', () => {
+      nav.search = 'p=mes&vista=cliente';
+      const instant = new Date('2026-12-03T16:00:00Z');
+      const localDay = (timeZone: string) => new Intl.DateTimeFormat('sv-SE', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(instant);
+      const madridDay = localDay('Europe/Madrid');
+      const madrid = maturePeriod({ p: 'mes' }, madridDay);
+      const tokyo = maturePeriod({ p: 'mes' }, localDay('Asia/Tokyo'));
+      expect(madrid).toMatchObject({ status: 'pending', effective: null });
+      expect(tokyo).toMatchObject({ status: 'ready', effective: { from: '2026-12-01', to: '2026-12-01' } });
+
+      for (const maturity of [madrid, undefined]) {
+        const out = renderCartera({ p: 'mes' }, COMPARISON, { maturity }, madridDay);
+        expect(out.status).toBe(`${LABEL} · ${COMPARISON}`);
+        expect(out.all).not.toContain('Sin días maduros');
+        expect(out.all).not.toContain('prov.');
+        expect(out.all).not.toContain(dayRange(madrid.requested.prevFrom, madrid.requested.prevTo));
+        expect(out.summary).toBe('Cambiar periodo, Este mes');
+        expect(Object.fromEntries(out.link('Mes pasado').url.searchParams)).toEqual({ p: 'mes_pasado', vista: 'cliente' });
+        expect(Object.fromEntries(out.link('No comparar').url.searchParams)).toEqual({ p: 'mes', comparar: '0', vista: 'cliente' });
+      }
+    });
+
+    it('fechas a mano: campos, título y enlaces guardan lo pedido aunque el rótulo sea otro', () => {
+      nav.search = 'desde=2026-12-01&hasta=2026-12-20';
+      const out = renderCartera({ desde: '2026-12-01', hasta: '2026-12-20' }, COMPARISON);
+      expect(out.dates).toEqual(['2026-12-01', '2026-12-20']);
+      expect(out.summary).toContain(dayRange('2026-12-01', '2026-12-20'));
+      expect(out.status).toBe(`${LABEL} · ${COMPARISON}`);
+      expect(out.all).toContain('Las cifras excluyen hoy y los dos últimos días cerrados.');
+      expect(Object.fromEntries(out.link('No comparar').url.searchParams)).toEqual({ desde: '2026-12-01', hasta: '2026-12-20', comparar: '0' });
+    });
+
+    it('sin comparación en el contexto: no se inventa un periodo anterior, aunque la agencia sí lo tenga', () => {
+      const maturity = maturePeriod({ p: '30' }, TODAY);
+      expect(maturity.effective?.compare).toBe(true);
+      for (const m of [maturity, undefined]) {
+        const out = renderCartera({ p: '30' }, null, { maturity: m });
+        expect(out.status).toBe(LABEL);
+        expect(out.all).not.toContain('frente a');
+      }
+    });
+
+    it.each([{ comparison: COMPARISON }, { comparison: null }])('comparar=0 dice «sin comparar» con comparación de contexto $comparison', ({ comparison }) => {
+      nav.search = 'p=mes&comparar=0';
+      const out = renderCartera({ p: 'mes', comparar: '0' }, comparison);
+      expect(out.status).toBe(`${LABEL} · sin comparar`);
+      expect(out.all).not.toContain(COMPARISON);
+      expect(out.link('Mes pasado').url.search).toBe('?p=mes_pasado&comparar=0');
+      expect(out.link('Comparar con el periodo anterior').url.search).toBe('?p=mes');
+    });
+
+    it('compare=false: no enseña la comparación del contexto ni ofrece comparar', () => {
+      for (const q of [{ p: '30' }, { p: '30', comparar: '0' }]) {
+        const out = renderCartera(q, COMPARISON, { compare: false });
+        expect(out.status).toBe(LABEL);
+        expect(out.labels).toHaveLength(6);
+        expect(out.all).not.toMatch(/comparar|frente a/i);
+      }
+    });
+  });
 });

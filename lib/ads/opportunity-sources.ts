@@ -50,7 +50,7 @@ export function manualSources(d: AccountDetail, p: ResumenPanelData | null, dato
     for (const i of p.audit.top) add({id:'audit:'+i.id, source:'Auditoría', title:i.label,
       detail:i.title, href:review('dinero'),action:'Ver auditoría',period:day(p.audit.date),priority:1});
   }
-  if (datos?.accountId === account && datos.totals.m) {
+  if (datos?.accountId === account && datos.status === 'ready' && datos.totals.m) {
     const m=datos.totals.m;
     const brief=periodBrief({currency:datos.currency,cur:m,prev:datos.prevTotals?.m ?? null,
       target:d.row?.target ?? null,topFinding:null,measurementOk:d.row?.measurement==='rota'?false:d.row?.measurement==='sana'?true:null,
@@ -93,9 +93,10 @@ export function manualSources(d: AccountDetail, p: ResumenPanelData | null, dato
           href:withPeriod(root+'/porque?m=conversiones',pq),action:'Investigar caída'});
       }
     }
-    const k=p.keywords;
+    // Sin días maduros no hay palabras clave que valorar: quedan las ideas de la última foto de calidad.
+    const k=p.status==='ready'?p.keywords:null;
     for (const i of quickIdeas({keywords:k?.state==='ok'?k.rows:null,quality:p.quality,
-      currency:p.currency,since:k?.coverageFrom,within:panelWords(p.period).within})) {
+      currency:p.currency,since:k?.coverageFrom,within:p.status==='ready'?panelWords(p.period).within:'en el periodo'})) {
       if (i.key==='convierten' || i.pct<=0) continue;
       const quality=i.key==='calidad_baja';
       add({id:'idea:'+i.key,source:'Palabras clave',title:quality?'Nivel de calidad bajo':'Palabras sin conversiones',

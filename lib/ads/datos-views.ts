@@ -13,6 +13,7 @@ import { calendarFor } from '@/lib/ads/diagnosis-store';
 import { addDays, formatCustomerId, zonedParts } from '@/lib/ads/rules';
 import type { ShareDayRow } from '@/lib/ads/share';
 import { HOURLY_LAG_HOURS } from '@/lib/ads/findings';
+import { maturePeriod, type MaturePeriod } from '@/lib/ads/periodo';
 import {
   actionPivot,
   buildDays,
@@ -22,7 +23,6 @@ import {
   HOURLY_KEEP_DAYS,
   isYmd,
   hourlyDay,
-  parsePeriod,
   totalsOf,
   type ActionPivot,
   type CampaignRow,
@@ -38,14 +38,16 @@ import {
   type Totals
 } from '@/lib/ads/datos';
 
-export type DatosView = {
+/** Lo que se sabe siempre, haya o no días maduros en el periodo pedido. */
+export type DatosBase = {
   accountId: string;
   accountName: string;
   customerIdLabel: string;
   currency: string | null;
   simulated: boolean;
   today: string;
-  period: Period;
+  /** Regla de fechas (R2): lo pedido, lo que cuenta y los días que se dejan fuera por no estar maduros. */
+  maturity: MaturePeriod;
   vista: DatosVista;
   campaigns: { nativeId: string; name: string; channel: string | null; removed: boolean }[];
   /** Campaña elegida (nativeId) o null = todas. */
@@ -53,6 +55,14 @@ export type DatosView = {
   campaignName: string | null;
   /** La campaña pedida no existe en esta cuenta (se enseñan todas). */
   campaignUnknown: boolean;
+  /** Observación operativa de un día: no sigue la regla de días maduros, también se lee con el periodo pendiente. */
+  hourly: { day: string; minDay: string; state: HourlyState; daily: { cost: number; clicks: number; impressions: number } | null } | null;
+};
+
+export type DatosReady = DatosBase & {
+  status: 'ready';
+  /** El periodo maduro (`maturity.effective`): el de todas las cifras de abajo. */
+  period: Period;
   days: DayRow[];
   totals: Totals;
   prevDays: DayRow[] | null;
@@ -63,8 +73,25 @@ export type DatosView = {
   changesKnown: boolean;
   byCampaign: CampaignRow[] | null;
   byAction: ActionPivot | null;
-  hourly: { day: string; minDay: string; state: HourlyState; daily: { cost: number; clicks: number; impressions: number } | null } | null;
 };
+
+/** Aún no hay ningún día maduro en lo pedido (ver `maturity.readyOn`): sin intervalo y sin cifras, no ceros. */
+export type DatosPending = DatosBase & {
+  status: 'pending';
+  period: null;
+  days: DayRow[];
+  totals: null;
+  prevDays: null;
+  prevTotals: null;
+  deltas: null;
+  /** No se han consultado. */
+  eventsKnown: false;
+  changesKnown: false;
+  byCampaign: null;
+  byAction: null;
+};
+
+export type DatosView = DatosReady | DatosPending;
 
 const num = (v: unknown) => {
   const x = typeof v === 'number' ? v : typeof v === 'string' && v !== '' ? Number(v) : NaN;
@@ -91,9 +118,8 @@ export async function datosView(tenantId: string, accountId: string, q: DatosQue
   if (!acc) return null;
   const tz = acc.timeZone || 'Europe/Madrid';
   const today = zonedParts(now, tz).date;
-  const period = parsePeriod(q, today);
+  const maturity = maturePeriod(q, today, 14);
   const vista: DatosVista = (DATOS_VIEWS as readonly string[]).includes(q.vista ?? '') ? (q.vista as DatosVista) : 'dias';
-  const loadFrom = period.compare ? period.prevFrom : period.from;
 
   const camps = await db
     .select({ id: adsCampaigns.id, nativeId: adsCampaigns.nativeId, name: adsCampaigns.name, channelType: adsCampaigns.channelType, status: adsCampaigns.status })
@@ -106,6 +132,82 @@ export async function datosView(tenantId: string, accountId: string, q: DatosQue
   const searchIds = camps.filter((c) => c.channelType === 'SEARCH' && (!chosen || c.id === chosen.id)).map((c) => c.id);
   const nativeOf = new Map(camps.map((c) => [c.id, c.nativeId]));
   const base = (from: string, to: string) => and(eq(adsDailyCampaign.tenantId, tenantId), eq(adsDailyCampaign.accountId, accountId), gte(adsDailyCampaign.day, from), lte(adsDailyCampaign.day, to), campFilter);
+
+  // Observación operativa de un día concreto: por defecto, el final de lo pedido (no el del periodo maduro).
+  const loadHourly = async (): Promise<DatosBase['hourly']> => {
+    const requestedTo = maturity.requested.to;
+    const minDay = addDays(today, -HOURLY_KEEP_DAYS);
+    const day = isYmd(q.dia) && q.dia >= minDay && q.dia <= today ? q.dia : requestedTo >= minDay ? requestedTo : addDays(today, -1);
+    const hFilter = chosen ? eq(adsHourlyCampaign.campaignId, chosen.id) : undefined;
+    const [rows, [first], [last], [daily]] = await Promise.all([
+      db
+        .select({
+          hour: adsHourlyCampaign.hour,
+          impressions: sql<string>`coalesce(sum(${adsHourlyCampaign.impressions}), 0)`,
+          clicks: sql<string>`coalesce(sum(${adsHourlyCampaign.clicks}), 0)`,
+          cost: sql<string>`coalesce(sum(${adsHourlyCampaign.cost}), 0)`,
+          conversions: sql<string>`coalesce(sum(${adsHourlyCampaign.conversions}), 0)`
+        })
+        .from(adsHourlyCampaign)
+        .where(and(eq(adsHourlyCampaign.tenantId, tenantId), eq(adsHourlyCampaign.accountId, accountId), eq(adsHourlyCampaign.day, day), hFilter))
+        .groupBy(adsHourlyCampaign.hour),
+      db
+        .select({ day: sql<string | null>`min(${adsHourlyCampaign.day})::text` })
+        .from(adsHourlyCampaign)
+        .where(and(eq(adsHourlyCampaign.tenantId, tenantId), eq(adsHourlyCampaign.accountId, accountId))),
+      db
+        .select({ at: sql<string | null>`extract(epoch from max(${adsHourlyCampaign.syncedAt}) AT TIME ZONE 'UTC')::text` })
+        .from(adsHourlyCampaign)
+        .where(and(eq(adsHourlyCampaign.tenantId, tenantId), eq(adsHourlyCampaign.accountId, accountId), eq(adsHourlyCampaign.day, day))),
+      db.select(SUMS).from(adsDailyCampaign).where(base(day, day))
+    ]);
+    // synced_at es «timestamp» sin zona guardado en UTC: se lee como segundos para no depender de la zona del proceso (revisor).
+    const lastAt = last?.at ? new Date(Number(last.at) * 1000) : null;
+    // La última descarga de ese día, en la hora de la cuenta. Si se hizo ya al día siguiente (no pasa: el latido solo pide
+    // hoy), el día se da por completo.
+    const lastSyncHour = lastAt ? (zonedParts(lastAt, tz).date > day ? 24 + HOURLY_LAG_HOURS : zonedParts(lastAt, tz).hour) : null;
+    const state = hourlyDay(
+      rows.map((r) => ({ hour: Number(r.hour), impressions: num(r.impressions), clicks: num(r.clicks), cost: num(r.cost), conversions: num(r.conversions) })),
+      { day, today, lastSyncHour, lagHours: HOURLY_LAG_HOURS, firstHourlyDay: first?.day ?? null }
+    );
+    const ds = daily ? toSums(daily) : null;
+    return { day, minDay, state, daily: ds && (ds.impressions > 0 || ds.cost > 0) ? { cost: ds.cost, clicks: ds.clicks, impressions: ds.impressions } : null };
+  };
+
+  const common: DatosBase = {
+    accountId: acc.id,
+    accountName: acc.name ?? formatCustomerId(acc.customerId),
+    customerIdLabel: formatCustomerId(acc.customerId),
+    currency: acc.currency,
+    simulated: acc.simulated,
+    today,
+    maturity,
+    vista,
+    campaigns: camps.map((c) => ({ nativeId: c.nativeId, name: c.name ?? c.nativeId, channel: c.channelType, removed: c.status === 'REMOVED' })),
+    campaign: chosen?.nativeId ?? null,
+    campaignName: chosen ? (chosen.name ?? chosen.nativeId) : null,
+    campaignUnknown: Boolean(wanted && !chosen),
+    hourly: vista === 'horas' ? await loadHourly() : null
+  };
+
+  const period = maturity.effective;
+  if (maturity.status === 'pending' || !period) {
+    return {
+      ...common,
+      status: 'pending',
+      period: null,
+      days: [],
+      totals: null,
+      prevDays: null,
+      prevTotals: null,
+      deltas: null,
+      eventsKnown: false,
+      changesKnown: false,
+      byCampaign: null,
+      byAction: null
+    };
+  }
+  const loadFrom = period.compare ? period.prevFrom : period.from;
 
   const [byDay, shareRaw, cov, events, changes, offDays] = await Promise.all([
     db.select({ day: adsDailyCampaign.day, ...SUMS }).from(adsDailyCampaign).where(base(loadFrom, period.to)).groupBy(adsDailyCampaign.day),
@@ -221,59 +323,10 @@ export async function datosView(tenantId: string, accountId: string, q: DatosQue
     );
   }
 
-  let hourly: DatosView['hourly'] = null;
-  if (vista === 'horas') {
-    const minDay = addDays(today, -HOURLY_KEEP_DAYS);
-    const day = isYmd(q.dia) && q.dia >= minDay && q.dia <= today ? q.dia : period.to >= minDay ? period.to : addDays(today, -1);
-    const hFilter = chosen ? eq(adsHourlyCampaign.campaignId, chosen.id) : undefined;
-    const [rows, [first], [last], [daily]] = await Promise.all([
-      db
-        .select({
-          hour: adsHourlyCampaign.hour,
-          impressions: sql<string>`coalesce(sum(${adsHourlyCampaign.impressions}), 0)`,
-          clicks: sql<string>`coalesce(sum(${adsHourlyCampaign.clicks}), 0)`,
-          cost: sql<string>`coalesce(sum(${adsHourlyCampaign.cost}), 0)`,
-          conversions: sql<string>`coalesce(sum(${adsHourlyCampaign.conversions}), 0)`
-        })
-        .from(adsHourlyCampaign)
-        .where(and(eq(adsHourlyCampaign.tenantId, tenantId), eq(adsHourlyCampaign.accountId, accountId), eq(adsHourlyCampaign.day, day), hFilter))
-        .groupBy(adsHourlyCampaign.hour),
-      db
-        .select({ day: sql<string | null>`min(${adsHourlyCampaign.day})::text` })
-        .from(adsHourlyCampaign)
-        .where(and(eq(adsHourlyCampaign.tenantId, tenantId), eq(adsHourlyCampaign.accountId, accountId))),
-      db
-        .select({ at: sql<string | null>`extract(epoch from max(${adsHourlyCampaign.syncedAt}) AT TIME ZONE 'UTC')::text` })
-        .from(adsHourlyCampaign)
-        .where(and(eq(adsHourlyCampaign.tenantId, tenantId), eq(adsHourlyCampaign.accountId, accountId), eq(adsHourlyCampaign.day, day))),
-      db.select(SUMS).from(adsDailyCampaign).where(base(day, day))
-    ]);
-    // synced_at es «timestamp» sin zona guardado en UTC: se lee como segundos para no depender de la zona del proceso (revisor).
-    const lastAt = last?.at ? new Date(Number(last.at) * 1000) : null;
-    // La última descarga de ese día, en la hora de la cuenta. Si se hizo ya al día siguiente (no pasa: el latido solo pide
-    // hoy), el día se da por completo.
-    const lastSyncHour = lastAt ? (zonedParts(lastAt, tz).date > day ? 24 + HOURLY_LAG_HOURS : zonedParts(lastAt, tz).hour) : null;
-    const state = hourlyDay(
-      rows.map((r) => ({ hour: Number(r.hour), impressions: num(r.impressions), clicks: num(r.clicks), cost: num(r.cost), conversions: num(r.conversions) })),
-      { day, today, lastSyncHour, lagHours: HOURLY_LAG_HOURS, firstHourlyDay: first?.day ?? null }
-    );
-    const ds = daily ? toSums(daily) : null;
-    hourly = { day, minDay, state, daily: ds && (ds.impressions > 0 || ds.cost > 0) ? { cost: ds.cost, clicks: ds.clicks, impressions: ds.impressions } : null };
-  }
-
   return {
-    accountId: acc.id,
-    accountName: acc.name ?? formatCustomerId(acc.customerId),
-    customerIdLabel: formatCustomerId(acc.customerId),
-    currency: acc.currency,
-    simulated: acc.simulated,
-    today,
+    ...common,
+    status: 'ready',
     period,
-    vista,
-    campaigns: camps.map((c) => ({ nativeId: c.nativeId, name: c.name ?? c.nativeId, channel: c.channelType, removed: c.status === 'REMOVED' })),
-    campaign: chosen?.nativeId ?? null,
-    campaignName: chosen ? (chosen.name ?? chosen.nativeId) : null,
-    campaignUnknown: Boolean(wanted && !chosen),
     days,
     totals,
     prevDays,
@@ -282,7 +335,6 @@ export async function datosView(tenantId: string, accountId: string, q: DatosQue
     eventsKnown: events !== null,
     changesKnown: changes !== null,
     byCampaign,
-    byAction,
-    hourly
+    byAction
   };
 }

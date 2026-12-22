@@ -33,9 +33,12 @@ import {
   type PanelLanding,
   type PanelPmax,
   type PanelPmaxRow,
+  type PanelRange,
   type PanelRecommendations,
-  type ResumenPanelData
+  type ResumenPanelData,
+  type ResumenPanelReady
 } from '@/lib/ads/resumen-panel-rules';
+import { maturePeriod, type MaturePeriod, type RawPeriodQuery } from '@/lib/ads/periodo';
 import {
   AuditPanel,
   CampaignChangesCard,
@@ -386,11 +389,25 @@ describe('Ads · panel de la cuenta · reglas puras', () => {
 
 const ROW = { spentMonth: 300, projection: 1150, reference: { amount: 1000, mode: 'acuerdo' }, paceRatio: 1.15, paceComplete: true, pacePending: false, currency: 'EUR' } as unknown as NonNullable<AccountDetail['row']>;
 const DETAIL = { account: { id: ID, currency: 'EUR' }, row: ROW } as unknown as AccountDetail;
-const FULL: ResumenPanelData = {
+
+const maturityOf = (q: RawPeriodQuery): MaturePeriod => maturePeriod(q, NOW.slice(0, 10));
+/** El periodo de las cifras: fechas maduras, con los parámetros de lo pedido para los enlaces. */
+function effectiveRange(m: MaturePeriod): PanelRange {
+  if (!m.effective) throw new Error('Este periodo no tiene días maduros');
+  return { key: m.requested.key, from: m.effective.from, to: m.effective.to, days: m.effective.days, q: m.query, mature: true };
+}
+// Visto el 3 dic: del 1 al 30 de noviembre.
+const MATURITY = maturityOf({ p: '30' });
+
+const FULL: ResumenPanelReady = {
+  status: 'ready',
+  maturity: MATURITY,
+  period: effectiveRange(MATURITY),
+  changesPeriod: null,
   accountId: ID,
   now: NOW,
   currency: 'EUR',
-  keywords: { state: 'ok', rows: KEYWORDS, from: '2026-11-04', to: '2026-12-03', coverageFrom: null, lastDay: null },
+  keywords: { state: 'ok', rows: KEYWORDS, from: '2026-11-01', to: '2026-11-30', coverageFrom: null, lastDay: null },
   segments: {
     state: 'ok',
     coverageFrom: null,
@@ -455,6 +472,84 @@ const FULL: ResumenPanelData = {
 const REC_OK = FULL.recommendations as Extract<PanelRecommendations, { state: 'ok' }>;
 const PMAX_OK = FULL.pmax as PanelPmax;
 
+describe('Ads · panel de la cuenta · cifras maduras', () => {
+  it('mes en curso el 3 dic, sin días maduros: lo dice y conserva lo operativo', () => {
+    const maturity = maturityOf({ p: 'mes' });
+    expect(maturity.status).toBe('pending');
+    const pending: ResumenPanelData = {
+      ...FULL,
+      status: 'pending',
+      maturity,
+      period: null,
+      keywords: null,
+      segments: null,
+      pmax: null,
+      why: { periodLabel: '', gap: true, hasPrev: false, campaigns: [], chain: null, headline: null }
+    };
+    const t = text(render(createElement(ResumenPanel, { d: DETAIL, p: pending })));
+
+    expect(t.match(/Sin días maduros/g)?.length).toBe(3);
+    // Pendiente no es ni una descarga que falta ni un fallo de carga.
+    for (const wrong of [
+      'No se pudo cargar',
+      'No se pudieron cargar las palabras clave',
+      'Aún no se han descargado las palabras clave',
+      'Aún no se ha descargado el detalle por dispositivo y red',
+      'No se compara: hay días sin datos'
+    ]) expect(t).not.toContain(wrong);
+    // Ritmo, cambios, auditoría, recomendaciones, calidad y páginas no dependen del periodo.
+    for (const kept of [
+      'Ritmo del mes',
+      '+15 % · por encima de lo acordado',
+      'Cambios en la cuenta',
+      '9 cambios en 30 días',
+      'Auditoría',
+      '7 de 13 controles bien',
+      '6 recomendaciones pendientes, cribadas',
+      'Nivel de calidad',
+      '5,6 de 10 · normal',
+      '1 con problema de 2 comprobadas',
+      'Ideas rápidas',
+      '1 de 2 palabras con nota tiene un nivel de calidad de 3 o menos'
+    ]) expect(t).toContain(kept);
+    // Sin cifras del periodo no hay ideas sobre el gasto de las palabras clave.
+    expect(t).not.toContain('palabras clave con gasto');
+  });
+
+  it('comparar=0: una sola etiqueta en lugar de las dos tarjetas que comparan', () => {
+    const maturity = maturityOf({ p: '30', comparar: '0' });
+    const noCompare: ResumenPanelReady = { ...FULL, maturity, period: effectiveRange(maturity) };
+    const html = render(createElement(ResumenPanel, { d: DETAIL, p: noCompare }));
+    const t = text(html);
+
+    expect(t.match(/Comparación desactivada/g)?.length).toBe(1);
+    expect(t).not.toContain('Campañas: cambio frente al periodo anterior');
+    expect(t).not.toContain('¿Por qué han cambiado las conversiones?');
+    for (const kept of ['Palabras clave que más gastan', 'Ritmo del mes', '9 cambios en 30 días', '7 de 13 controles bien', '5,6 de 10 · normal', 'Ideas rápidas']) expect(t).toContain(kept);
+    const base = `/dashboard/ads/cuentas/${ID}`;
+    expect(html).toContain(`href="${base}/rendimiento?nivel=palabras&amp;p=30&amp;comparar=0"`);
+    expect(html).toContain(`href="${base}/rendimiento?nivel=dispositivos&amp;p=30&amp;comparar=0"`);
+  });
+
+  it('fechas a mano hasta hoy: las cifras acaban el 30 nov, pero los cambios se rotulan con lo pedido', () => {
+    const maturity = maturityOf({ desde: '2026-11-10', hasta: '2026-12-03' });
+    const { key, from, to, days } = maturity.requested;
+    const custom: ResumenPanelReady = {
+      ...FULL,
+      maturity,
+      period: effectiveRange(maturity),
+      changesPeriod: { key, from, to, days, q: maturity.query },
+      changes: []
+    };
+    expect(custom.period).toMatchObject({ from: '2026-11-10', to: '2026-11-30' });
+
+    const html = render(createElement(ResumenPanel, { d: DETAIL, p: custom }));
+    const card = text(html.match(/<section[\s\S]*?<\/section>/g)?.find((s) => text(s).includes('Cambios en la cuenta')) ?? '');
+    expect(card).toMatch(/no tiene ningún cambio en [^.]*10 nov[^.]*3 dic/);
+    expect(card).not.toContain('30 nov');
+  });
+});
+
 describe('Ads · panel de la cuenta · tarjetas', () => {
   it('con datos: los tres bloques con su rótulo, las trece tarjetas y cada una con enlace a su detalle', () => {
     const html = render(createElement(ResumenPanel, { d: DETAIL, p: FULL }));
@@ -474,10 +569,10 @@ describe('Ads · panel de la cuenta · tarjetas', () => {
     expect(html).toContain('aria-label="Reparto de las conversiones de Máximo rendimiento: Búsqueda de Google 75 %, Display 25 %"');
     // Auditoría y recomendaciones enlazan al mismo sitio de Revisión; dispositivos, redes y canales, a «Dispositivos y redes».
     expect(html.match(/\?vista=revision#dinero"/g)?.length).toBe(2);
-    expect(html.match(/rendimiento\?nivel=dispositivos"/g)?.length).toBe(3);
+    expect(html.match(/rendimiento\?nivel=dispositivos&amp;p=30"/g)?.length).toBe(3);
     // Enlaces de detalle.
     const base = `/dashboard/ads/cuentas/${ID}`;
-    for (const href of [`${base}/rendimiento?nivel=palabras`, `${base}/rendimiento?nivel=dispositivos`, `${base}/porque?m=conversiones&amp;p=30`, `${base}?vista=revision#cambios`, `${base}?vista=revision#dinero`, `${base}/mes`, `${base}#reglas`]) expect(html).toContain(`href="${href}"`);
+    for (const href of [`${base}/rendimiento?nivel=palabras&amp;p=30`, `${base}/rendimiento?nivel=dispositivos&amp;p=30`, `${base}/porque?m=conversiones&amp;p=30`, `${base}?vista=revision#cambios`, `${base}?vista=revision#dinero`, `${base}/mes`, `${base}#reglas`]) expect(html).toContain(`href="${href}"`);
     expect(t).toContain('Ver tabla completa');
     // Campañas y mini «¿por qué?» enlazan a la misma ventana (dos enlaces) y escriben su periodo exacto.
     expect(html.match(/porque\?m=conversiones&amp;p=30"/g)?.length).toBe(2);
@@ -501,7 +596,7 @@ describe('Ads · panel de la cuenta · tarjetas', () => {
     expect(t).toContain('1 con problema de 2 comprobadas');
     expect(t).toContain('clinica.example/implantes');
     expect(t).toContain('no responde (404)');
-    expect(t).toContain('3 de 6 palabras clave con gasto han traído conversiones en 30 días.');
+    expect(t).toContain('3 de 6 palabras clave con gasto han traído conversiones en el periodo.');
     expect(t).toContain('1 de 2 palabras con nota tiene un nivel de calidad de 3 o menos (foto del 3 dic).');
     expect(t).toContain('Última comprobación: hoy');
     expect(t).not.toContain('hace más de 24 h');
@@ -544,10 +639,14 @@ describe('Ads · panel de la cuenta · tarjetas', () => {
 
   it('sin datos, cada tarjeta lo dice (ni ceros falsos ni barras vacías)', () => {
     const empty: ResumenPanelData = {
+      status: 'ready',
+      maturity: MATURITY,
+      period: effectiveRange(MATURITY),
+      changesPeriod: null,
       accountId: ID,
       now: NOW,
       currency: 'EUR',
-      keywords: { state: 'sin_descargar', rows: [], from: '2026-11-04', to: '2026-12-03', coverageFrom: null, lastDay: null },
+      keywords: { state: 'sin_descargar', rows: [], from: '2026-11-01', to: '2026-11-30', coverageFrom: null, lastDay: null },
       segments: { state: 'sin_descargar', rows: [], coverageFrom: null, lastDay: null },
       why: { periodLabel: 'los 30 días hasta el 1 dic frente a los 30 anteriores', gap: true, hasPrev: true, campaigns: [], chain: null, headline: null },
       changes: [],
@@ -770,7 +869,7 @@ describe('Ads · panel de la cuenta · carga y página', () => {
     // Google y canales de Máximo rendimiento), cada una dentro de `safe` (su .catch con console.error y null).
     expect(src.match(/^\s+safe\('/gm)?.length).toBe(11);
     expect(src).toContain("safe('recomendaciones de Google', recommendations(tenantId, accountId))");
-    expect(src).toContain("safe('canales de Máximo rendimiento', cur ? pmax(tenantId, accountId, range, cur.cursor) : Promise.resolve(null))");
+    expect(src).toContain("safe('canales de Máximo rendimiento', cur && range ? pmax(tenantId, accountId, range, cur.cursor) : Promise.resolve(null))");
     expect(src.match(/await Promise\.all\(\[/g)?.length).toBe(2);
     expect(src).toMatch(/return p\.catch\(\(e\) => \{\s*console\.error\(/);
     // Cada consulta propia lleva las dos condiciones.
@@ -812,7 +911,7 @@ describe('Ads · panel de la cuenta · carga y página', () => {
 
   it('la página carga el panel con lo demás de «Estado» y lo pinta entre la parte de arriba y la vista', () => {
     const src = read('app', '(dashboard)', 'dashboard', 'ads', 'cuentas', '[accountId]', 'page.tsx');
-    expect(src).toContain('resumenPanel(user.tenantId, accountId, now, chosen ? pq : undefined).catch(');
+    expect(src).toContain("resumenPanel(user.tenantId, accountId, now, chosen ? pq : pq.comparar === '0' ? { comparar: '0' } : undefined).catch(");
     const top = src.indexOf('<ResumenTop d={d} v={datos} ');
     const panel = src.indexOf('<ResumenPanel canEdit={canEdit} d={d} p={panel} />');
     const estado = src.indexOf('<EstadoView ');

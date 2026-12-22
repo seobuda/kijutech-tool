@@ -22,11 +22,11 @@ import type { PortfolioRow } from '@/lib/ads/views';
 import type { PortfolioShare } from '@/lib/ads/share-views';
 import { checkedCount, cplCell, cplSortValue, cplText } from '@/lib/ads/cpl-display';
 import { activeFilters, carteraFromQuery, carteraToQuery, EMPTY_FILTER, filterPortfolio, TEXT_SORT_KEYS, type CarteraFilter, type CarteraSort, type CarteraSortKey } from '@/lib/ads/hoy-cartera';
-import { day, money as fmtMoney, NONE, num } from '@/lib/ads/format';
+import { day, dayRange, money as fmtMoney, NONE, num } from '@/lib/ads/format';
 import { resumenHref } from '@/lib/ads/vistas';
 import { MEASUREMENT_LABEL, UNCHECKED } from '@/lib/ads/glossary';
 import { HEALTH_ORDER } from '@/lib/ads/cartera-health';
-import { currencyTotals, portfolioHealth, type CarteraAccountPeriod } from '@/lib/ads/cartera-rules';
+import { currencyTotals, portfolioHealth, type CarteraAccountPeriod, type CurrencyTotal } from '@/lib/ads/cartera-rules';
 import { formatMetric, METRICS, targetTone, TONE_MARK, TONE_TEXT } from '@/lib/ads/metric-rules';
 import { PERIOD_PARAMS, withPeriod, type PeriodQuery } from '@/lib/ads/periodo';
 import { periodChange } from '@/lib/ads/resumen-panel-rules';
@@ -45,6 +45,9 @@ const DOT = HEALTH_DOT;
 /** Lo que la tabla necesita saber del periodo elegido: su rótulo, sus fechas, si se compara y sus parámetros de la URL. */
 export type CarteraTablePeriod = { label: string; range: string; compare: boolean; q: PeriodQuery };
 type Periods = Record<string, CarteraAccountPeriod> | null;
+
+/** ¿Al total de una moneda le falta algo? Cuentas sin cifra, sin días maduros o con días sin datos. */
+const isPartial = (t: CurrencyTotal) => t.withData < t.accounts || t.pendingAccounts > 0 || t.gapAccounts > 0;
 
 /** El CPL del periodo con las reglas de siempre («sin leads · 800 € gastados» es lo peor; sin comprobar, «—»). */
 const periodCpl = (r: PortfolioRow, p: CarteraAccountPeriod | undefined) => (p?.cur ? cplCell({ checked: r.checked, cpl30: p.cur.cpl, cost30: p.cur.cost, conv30: p.cur.conversions, target: r.target }) : null);
@@ -261,6 +264,8 @@ export function CarteraTable({
             // Cifras del periodo elegido: sin cifra es «—», nunca 0; con días sin datos o en curso, se dice y no se compara.
             const p = periods?.[r.accountId];
             const cur = p?.cur ?? null;
+            // Las fechas que de verdad cuentan en esta cuenta: dependen de su zona horaria.
+            const effective = p?.status === 'ready' ? (p.maturity?.effective ?? null) : null;
             const cplOf = periodCpl(r, p);
             const cpl = cplOf ? cplText(cplOf, fmt) : { text: NONE, tone: 'muted' as const, note: null };
             const spent = checkedCount(r.spentMonth, r.checked, fmt);
@@ -306,7 +311,10 @@ export function CarteraTable({
                 </td>
                 <td className="border-l px-3 py-2.5 text-right tabular-nums">
                   {cur ? fmt(cur.cost) : NONE}
-                  {periods && !cur && <div className="text-xs text-warning-strong">sin datos del periodo</div>}
+                  {effective && <div className="whitespace-nowrap text-xs text-muted-foreground">{dayRange(effective.from, effective.to)}</div>}
+                  {/* Pendiente no es un fallo de descarga: lo pedido aún no tiene ningún día maduro. */}
+                  {p?.status === 'pending' && <div className="text-xs text-muted-foreground">Sin días maduros</div>}
+                  {periods && !cur && p?.status !== 'pending' && <div className="text-xs text-warning-strong">sin datos del periodo</div>}
                   {cur && p && p.gapCur > 0 && <div className="text-xs text-warning-strong">{p.gapCur === 1 ? 'falta 1 día' : `faltan ${p.gapCur} días`}</div>}
                 </td>
                 <td className="px-3 py-2.5 text-right tabular-nums">{formatMetric('int', cur?.impressions)}</td>
@@ -431,11 +439,14 @@ export function CarteraTable({
                 <th scope="row" className="sticky left-0 z-10 border-r bg-muted px-3 py-2.5 text-left font-medium">
                   Total en {t.currency}
                   <div className="text-xs font-normal text-muted-foreground">
-                    {t.accounts} cuenta{t.accounts === 1 ? '' : 's'}
-                    {nFilters > 0 ? ' (las filtradas)' : ''}
-                    {t.withData < t.accounts ? ` · ${t.accounts - t.withData} sin cifras` : ''}
                     {/* Revisor (4 dic): lo mismo que avisa la tira de cifras de arriba. */}
-                    {t.gapAccounts > 0 ? ` · ${t.gapAccounts} con días sin datos: el total es parcial` : ''}
+                    {isPartial(t) && t.cur ? 'Total parcial · ' : ''}
+                    {isPartial(t) ? `${t.withData} de ` : ''}
+                    {t.accounts} cuenta{t.accounts === 1 ? '' : 's'}
+                    {isPartial(t) ? ' con cifras' : ''}
+                    {nFilters > 0 ? ' (las filtradas)' : ''}
+                    {t.pendingAccounts > 0 ? ` · ${t.pendingAccounts} sin días maduros` : ''}
+                    {t.gapAccounts > 0 ? ` · ${t.gapAccounts} con días sin datos` : ''}
                   </div>
                 </th>
                 <td colSpan={2} className="px-3 py-2.5 text-xs font-normal text-muted-foreground">

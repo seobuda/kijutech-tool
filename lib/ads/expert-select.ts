@@ -6,6 +6,7 @@ import { PackageBuilder, type ExpertPackage } from '@/lib/ads/expert-package';
 import type { ExpertContext, ExpertViewKey } from '@/lib/ads/expert-questions';
 import { formatMetric } from '@/lib/ads/metric-rules';
 import { perfHref } from '@/lib/ads/perf-rules';
+import { withPeriod } from '@/lib/ads/periodo';
 import type { PerfView, PerfViewRow } from '@/lib/ads/perf-views';
 import type { WhyData } from '@/lib/ads/why-data';
 import type { FindingGuide } from '@/lib/ads/finding-guide';
@@ -187,9 +188,19 @@ export function perfExpertPackage(view: ExpertViewKey, v: PerfView, m: ExpertMet
 /** «¿Por qué?» de conversiones o CPL: la cadena de causas, la lectura por reglas y qué campañas sumaron o restaron. */
 export function whyExpertPackage(metric: 'conversiones' | 'cpl', d: WhyData | null, m: ExpertMeta): ExpertPackage {
   const b = base(metric === 'cpl' ? '¿Por qué ha cambiado el CPL?' : '¿Por qué han cambiado las conversiones?', m);
-  const href = `/dashboard/ads/cuentas/${m.accountId}/porque?m=${metric}&p=${d?.days ?? 30}`;
+  const page = `/dashboard/ads/cuentas/${m.accountId}/porque?m=${metric}`;
+  const href = d ? withPeriod(page, d.maturity.query) : `${page}&p=30`;
+  if (d?.status === 'pending') {
+    return b.block('Sin días maduros', null, [], 'El periodo elegido aún no incluye días maduros.').link('Ver el «¿por qué?»', href).build();
+  }
   if (!d?.view) {
-    return b.block('Comparación de periodos', d?.periodLabel ?? null, [], d?.gap ? 'Hay días sin datos o en curso en uno de los dos periodos: la comparación saldría falseada.' : 'No hay cifras de los dos periodos para comparar.').link('Ver el «¿por qué?»', href).build();
+    const reason =
+      d && !d.cur.period.compare
+        ? 'Comparación desactivada: se ha elegido ver el periodo sin compararlo con el anterior.'
+        : d?.gap
+          ? 'Hay días sin datos o en curso en uno de los dos periodos: la comparación saldría falseada.'
+          : 'No hay cifras de los dos periodos para comparar.';
+    return b.block('Comparación de periodos', d?.periodLabel ?? null, [], reason).link('Ver el «¿por qué?»', href).build();
   }
   const v = d.view;
   const cur = d.cur.currency;

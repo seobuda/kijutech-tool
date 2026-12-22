@@ -6,13 +6,13 @@ import { Badge, EmptyState, PageContainer, StatCard } from '@/components/ui/page
 import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { PpcContext } from '../../../ppc-context';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
-import { datosView, type DatosView } from '@/lib/ads/datos-views';
+import { datosView, type DatosBase, type DatosReady } from '@/lib/ads/datos-views';
 import type React from 'react';
 import { changeActorLabel, DAY_STATUS_LABEL, datosHref, HOURLY_KEEP_DAYS, METRIC_LABEL, type DatosQuery, type DatosVista, type Delta, type DayRow, type MetricKey } from '@/lib/ads/datos';
 import { HOURLY_CONV_CSV_SUFFIX, HOURLY_CONV_PROVISIONAL, hourMatrixEmptyReason, type HourMatrixEmpty } from '@/lib/ads/hour-matrix';
 import { lostShort, shareShort, type CsvValue } from '@/lib/ads/datos-csv';
 import { day as fmtDay, dayRange, money, NONE, num, pct } from '@/lib/ads/format';
-import { PeriodPicker } from '../../../_ui/period-picker';
+import { OpenPeriodPicker, PeriodPicker } from '../../../_ui/period-picker';
 import { CampaignTable, CsvButton, DailyChart, HourMatrixGrid, type CampaignTableRow, type ChartDay } from './datos-ui';
 import { hourMatrixView, type HourMatrixView } from './hour-matrix-data';
 import { STICKY_COL, STICKY_HEAD, TABLE_BOX } from './table-styles';
@@ -93,24 +93,27 @@ export default async function AdsDatosPage({ params, searchParams }: { params: P
   const q = await searchParams;
   const v = await datosView(user.tenantId, accountId, q);
   if (!v) notFound();
+  // R2: las cifras del periodo solo existen con días maduros. Sin ellos quedan la cabecera, los filtros y la observación
+  // operativa de un día («Por horas»); no se consulta ni se propone nada con las fechas pedidas.
+  const ready: DatosReady | null = v.status === 'ready' ? v : null;
   // ADS-17-DATOS: la matriz del periodo solo se lee en «Por horas» (de ads_hourly_campaign, sin llamar a Google). Si falla,
   // se dice en la sección y el resto de la pantalla sigue.
   const hm: HourMatrixView | null | 'error' =
-    v.vista === 'horas'
-      ? await hourMatrixView(user.tenantId, v.accountId, { from: v.period.from, to: v.period.to, campaign: v.campaign }).catch((e) => {
+    ready && ready.vista === 'horas'
+      ? await hourMatrixView(user.tenantId, ready.accountId, { from: ready.period.from, to: ready.period.to, campaign: ready.campaign }).catch((e) => {
           console.error('[ads] datos · matriz por horas:', e instanceof Error ? e.message : e);
           return 'error' as const;
         })
       : null;
   // ADS-17-DATOS18: dispositivo (en «Por campaña») y contexto de llamadas y formularios (en «Por horas»). Solo lo guardado,
   // por tenant y cuenta; si una lectura falla, su sección lo dice y el resto sigue.
-  const scope = { from: v.period.from, to: v.period.to, campaign: v.campaign };
+  const scope = ready ? { from: ready.period.from, to: ready.period.to, campaign: ready.campaign } : null;
   const fail = (what: string) => (e: unknown) => {
     console.error(`[ads] datos · ${what}:`, e instanceof Error ? e.message : e);
     return 'error' as const;
   };
-  const dev: DeviceBreakdownData | null | 'error' = v.vista === 'campanas' ? await deviceBreakdownData(user.tenantId, v.accountId, scope).catch(fail('dispositivo')) : null;
-  const hac: HourActionContext | null | 'error' = v.vista === 'horas' ? await hourActionContext(user.tenantId, v.accountId, scope).catch(fail('llamadas y formularios')) : null;
+  const dev: DeviceBreakdownData | null | 'error' = scope && v.vista === 'campanas' ? await deviceBreakdownData(user.tenantId, v.accountId, scope).catch(fail('dispositivo')) : null;
+  const hac: HourActionContext | null | 'error' = scope && v.vista === 'horas' ? await hourActionContext(user.tenantId, v.accountId, scope).catch(fail('llamadas y formularios')) : null;
   // ADS-17-DATOS: un `?dia=` válido en la URL (los avisos enlazan así) pone el detalle de ese día arriba; sin él, la matriz
   // del periodo va primero y el día queda plegado. Solo se arrastra `dia` en los enlaces si llegó explícito.
   const matrix = hm && hm!=='error' ? hm.matrix : null;
@@ -118,10 +121,11 @@ export default async function AdsDatosPage({ params, searchParams }: { params: P
   const options = matrix?.total && !matrix.daysOutside && matrix.daysSeen===matrix.days && !matrix.daysPartial &&
     !matrix.includesToday && !matrix.total.convMissing ? [1,2,3,4,5,6] :
     segments?.matches && !segments.error && segments.daysWithData===segments.days ? [24,25,26,27,28] :
-    v.vista==='conversiones' && v.byAction?.columns.length ? [59,60,61,65] : [];
-  const canReview = options.length>0 && !v.totals.daysGap && !v.simulated && !v.campaignUnknown && (await checkPermission('edit')).ok;
+    ready?.vista==='conversiones' && ready.byAction?.columns.length ? [59,60,61,65] : [];
+  const canReview = ready !== null && options.length>0 && !ready.totals.daysGap && !ready.simulated && !ready.campaignUnknown && (await checkPermission('edit')).ok;
   const diaExplicit = v.vista === 'horas' && typeof q.dia === 'string' && v.hourly?.day === q.dia;
-  const p = v.period;
+  // Lo pedido, no el recorte: selector, enlaces y formularios conservan el significado de la URL.
+  const p = v.maturity.requested;
   // Selector de fechas (4 dic 2026): «este mes» y «mes pasado» viajan como `p`, igual que los «últimos N días».
   const custom = p.key === 'custom';
   const quick = p.preset ?? (p.key === 'custom' ? null : (p.key as 'mes' | 'mes_pasado'));
@@ -135,7 +139,9 @@ export default async function AdsDatosPage({ params, searchParams }: { params: P
       compare: over.compare ?? p.compare,
       dia: over.dia !== undefined ? over.dia : diaExplicit ? (v.hourly?.day ?? null) : null
     });
-  const slug = `${v.customerIdLabel.replace(/\D/g, '')}_${p.from}_${p.to}${v.campaign ? `_${v.campaign}` : ''}`;
+  // Los CSV del periodo llevan las fechas que cuentan; el de un día (HoursView) solo usa el número de cuenta y su día.
+  const customerDigits = v.customerIdLabel.replace(/\D/g, '');
+  const slug = ready ? `${customerDigits}_${ready.period.from}_${ready.period.to}${ready.campaign ? `_${ready.campaign}` : ''}` : customerDigits;
 
   return (
     <PageContainer className="space-y-6">
@@ -148,7 +154,7 @@ export default async function AdsDatosPage({ params, searchParams }: { params: P
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           {/* 4 dic 2026: el selector de fechas común (el mismo del Resumen, Rendimiento y «¿por qué?»). */}
-          <PeriodPicker period={p} today={v.today} note={v.campaignName ? `campaña «${v.campaignName}»` : 'todas las campañas'} />
+          <PeriodPicker period={p} maturity={v.maturity} today={v.today} note={v.campaignName ? `campaña «${v.campaignName}»` : 'todas las campañas'} />
         </div>
         {v.campaignUnknown && <p className="text-sm text-warning-strong">Esa campaña no está en esta cuenta: se enseñan todas.</p>}
         <details className="text-sm" open={Boolean(v.campaignUnknown)}>
@@ -187,34 +193,44 @@ export default async function AdsDatosPage({ params, searchParams }: { params: P
 
       <ViewTabs tabs={VISTAS.map((t) => ({ key: t.key, label: t.label, href: link({ vista: t.key }) }))} active={v.vista} label="Vistas de los datos" />
 
-      {canReview && v.totals.m && <PpcContext account={{id:v.accountId,name:v.accountName,simulated:v.simulated}}
+      {canReview && ready && ready.totals.m && <PpcContext account={{id:v.accountId,name:v.accountName,simulated:v.simulated}}
         allowed={options} campaignId={v.campaign??undefined}
         label={matrix?'Revisar horarios y pujas':segments?'Revisar dispositivos y redes':'Revisar objetivos de conversión'}
         source={{title:v.campaignName??v.accountName,lines:[
-          `${dayRange(p.from,p.to)} · ${v.totals.m.clicks} clics · ${money(v.totals.m.cost,v.currency)} · ${v.totals.m.conversions} conversiones`,
+          `${dayRange(ready.period.from,ready.period.to)} · ${ready.totals.m.clicks} clics · ${money(ready.totals.m.cost,v.currency)} · ${ready.totals.m.conversions} conversiones`,
           matrix?'Contrasta cada franja con las llamadas y los formularios antes de excluirla.':segments?'Comprueba el gasto y las conversiones de cada dispositivo y red.':'Contrasta las acciones con el embudo del cliente.'
         ]}}/>}
 
-      {v.vista === 'dias' && <DaysView v={v} slug={slug} />}
-      {v.vista === 'campanas' && (
+      {/* Sin días maduros, el detalle de un día sigue disponible: es observación operativa, no una cifra del periodo. */}
+      {!ready && v.vista === 'horas' && v.hourly && <HoursView v={v} slug={slug} link={link} />}
+      {!ready && (
+        <EmptyState
+          title="Sin días maduros"
+          description="El periodo elegido aún no incluye días maduros."
+          action={<OpenPeriodPicker />}
+        />
+      )}
+
+      {ready?.vista === 'dias' && <DaysView v={ready} slug={slug} />}
+      {ready?.vista === 'campanas' && (
         <>
-          <CampaignsView v={v} slug={slug} link={link} />
-          <DeviceSection v={v} dev={dev} slug={slug} />
+          <CampaignsView v={ready} slug={slug} link={link} />
+          <DeviceSection v={ready} dev={dev} slug={slug} />
         </>
       )}
-      {v.vista === 'conversiones' && <ConversionsView v={v} slug={slug} />}
-      {v.vista === 'horas' &&
+      {ready?.vista === 'conversiones' && <ConversionsView v={ready} slug={slug} />}
+      {ready?.vista === 'horas' &&
         (diaExplicit ? (
           <>
-            <HoursView v={v} slug={slug} link={link} />
-            <HourMatrixSection v={v} hm={hm} slug={slug} link={link} folded />
-            <HourActionSection v={v} hac={hac} slug={slug} />
+            <HoursView v={ready} slug={slug} link={link} />
+            <HourMatrixSection v={ready} hm={hm} slug={slug} link={link} folded />
+            <HourActionSection v={ready} hac={hac} slug={slug} />
           </>
         ) : (
           <>
-            <HourMatrixSection v={v} hm={hm} slug={slug} link={link} />
-            <HourActionSection v={v} hac={hac} slug={slug} />
-            <HoursView v={v} slug={slug} link={link} folded />
+            <HourMatrixSection v={ready} hm={hm} slug={slug} link={link} />
+            <HourActionSection v={ready} hac={hac} slug={slug} />
+            <HoursView v={ready} slug={slug} link={link} folded />
           </>
         ))}
     </PageContainer>
@@ -235,7 +251,7 @@ const HINT: Partial<Record<MetricKey, string>> = {
 };
 const DECIMALS: Partial<Record<MetricKey, number>> = { impressions: 0, clicks: 0, ctr: 4, convRate: 4, share: 4, budgetLost: 4, rankLost: 4 };
 
-function DaysView({ v, slug }: { v: DatosView; slug: string }) {
+function DaysView({ v, slug }: { v: DatosReady; slug: string }) {
   const cur = v.currency;
   const t = v.totals;
   // Piloto PA-PRES-01 (§3.6): 4 cifras destacadas y las otras 7 en una tira secundaria siempre visible (no plegada: un
@@ -379,7 +395,7 @@ function DaysView({ v, slug }: { v: DatosView; slug: string }) {
 
 // --- Por campaña -----------------------------------------------------------------------------------------------------------
 
-function CampaignsView({ v, slug, link }: { v: DatosView; slug: string; link: (o: { vista?: DatosVista; campaign?: string | null }) => string }) {
+function CampaignsView({ v, slug, link }: { v: DatosReady; slug: string; link: (o: { vista?: DatosVista; campaign?: string | null }) => string }) {
   const rows: CampaignTableRow[] = (v.byCampaign ?? []).map((r) => ({ nativeId: r.nativeId, name: r.name, channel: r.channel, status: r.status, href: link({ vista: 'dias', campaign: r.nativeId }), m: r.m }));
   return (
     <Section title="Por campaña" description={`${dayRange(v.period.from, v.period.to)}. Todas las campañas de la cuenta (el filtro de campaña no se aplica aquí). Pulsa una columna para ordenar y un nombre para verla por días.`}>
@@ -395,7 +411,7 @@ function CampaignsView({ v, slug, link }: { v: DatosView; slug: string; link: (o
 
 // --- Por dispositivo (ADS-17-DATOS18, T36) -----------------------------------------------------------------------------------
 
-function DeviceSection({ v, dev, slug }: { v: DatosView; dev: DeviceBreakdownData | null | 'error'; slug: string }) {
+function DeviceSection({ v, dev, slug }: { v: DatosReady; dev: DeviceBreakdownData | null | 'error'; slug: string }) {
   const title = 'Por dispositivo';
   const scope = v.campaignName ? `campaña «${v.campaignName}»` : 'todas las campañas';
   if (dev === 'error' || dev === null)
@@ -442,7 +458,7 @@ function DeviceSection({ v, dev, slug }: { v: DatosView; dev: DeviceBreakdownDat
 
 // --- Por acción de conversión ----------------------------------------------------------------------------------------------
 
-function ConversionsView({ v, slug }: { v: DatosView; slug: string }) {
+function ConversionsView({ v, slug }: { v: DatosReady; slug: string }) {
   const pv = v.byAction!;
   const headers = ['Día', 'Estado', ...pv.columns.map((c) => `${c.name} (${c.primary ? 'principal' : 'secundaria'})`)];
   const csvRows: CsvValue[][] = pv.rows.map((r) => [r.day, DAY_STATUS_LABEL[r.status], ...r.cells.map((c) => c.value)]);
@@ -576,7 +592,7 @@ function emptyText(e: HourMatrixEmpty): { title: string; description: string; to
   }
 }
 
-function HourMatrixSection({ v, hm, slug, link, folded }: { v: DatosView; hm: HourMatrixView | null | 'error'; slug: string; link: (o: { dia?: string | null }) => string; folded?: boolean }) {
+function HourMatrixSection({ v, hm, slug, link, folded }: { v: DatosReady; hm: HourMatrixView | null | 'error'; slug: string; link: (o: { dia?: string | null }) => string; folded?: boolean }) {
   const title = 'Semana × hora';
   const scope = v.campaignName ? `campaña «${v.campaignName}»` : 'todas las campañas';
   if (hm === 'error' || hm === null) {
@@ -641,7 +657,7 @@ function HourMatrixSection({ v, hm, slug, link, folded }: { v: DatosView; hm: Ho
 
 // --- Por horas: llamadas y formularios (ADS-17-DATOS18, T12/T13) ------------------------------------------------------------
 
-function HourActionSection({ v, hac, slug }: { v: DatosView; hac: HourActionContext | null | 'error'; slug: string }) {
+function HourActionSection({ v, hac, slug }: { v: DatosReady; hac: HourActionContext | null | 'error'; slug: string }) {
   const title = 'Llamadas y formularios por hora';
   const scope = v.campaignName ? `campaña «${v.campaignName}»` : 'todas las campañas';
   // Plegada: es una lectura de apoyo que necesita un archivo; la matriz sigue siendo lo primero.
@@ -658,8 +674,9 @@ function HourActionSection({ v, hac, slug }: { v: DatosView; hac: HourActionCont
 
 // --- Por horas -------------------------------------------------------------------------------------------------------------
 
-function HoursView({ v, slug, link, folded }: { v: DatosView; slug: string; link: (o: { vista?: DatosVista; dia?: string | null }) => string; folded?: boolean }) {
+function HoursView({ v, slug, link, folded }: { v: DatosBase; slug: string; link: (o: { vista?: DatosVista; dia?: string | null }) => string; folded?: boolean }) {
   const h = v.hourly!;
+  const requested = v.maturity.requested;
   const st = h.state;
   const cur = v.currency;
   return (
@@ -673,16 +690,16 @@ function HoursView({ v, slug, link, folded }: { v: DatosView; slug: string; link
       <div className="space-y-3">
         <form method="get" className="flex flex-wrap items-end gap-3 text-sm">
           <input type="hidden" name="vista" value="horas" />
-          {v.period.key === 'custom' ? (
+          {requested.key === 'custom' ? (
             <>
-              <input type="hidden" name="desde" value={v.period.from} />
-              <input type="hidden" name="hasta" value={v.period.to} />
+              <input type="hidden" name="desde" value={requested.from} />
+              <input type="hidden" name="hasta" value={requested.to} />
             </>
           ) : (
-            <input type="hidden" name="p" value={v.period.key} />
+            <input type="hidden" name="p" value={requested.key} />
           )}
           {v.campaign && <input type="hidden" name="campana" value={v.campaign} />}
-          {!v.period.compare && <input type="hidden" name="comparar" value="0" />}
+          {!requested.compare && <input type="hidden" name="comparar" value="0" />}
           <label className="grid gap-1">
             <span className="text-xs text-muted-foreground">Día</span>
             <input type="date" name="dia" defaultValue={h.day} min={h.minDay} max={v.today} className="h-9 rounded-md border bg-background px-2" />

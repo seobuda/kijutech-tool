@@ -18,6 +18,7 @@ import type { CoverageSummary } from '@/lib/ads/health';
 import { coverageLine, evaluatedLine, type TodayBand } from '@/lib/ads/hoy-cartera';
 import { HEALTH_HELP, HEALTH_LABEL as HEALTH_WORD, ownSourcesDownText, SHADOW } from '@/lib/ads/glossary';
 import { dayRange } from '@/lib/ads/format';
+import { maturePeriodLabel, PROVISIONAL_LABEL } from '@/lib/ads/period-labels';
 import { METRICS } from '@/lib/ads/metric-rules';
 import { hoyHref } from '@/lib/ads/vistas';
 import type { CarteraFigures, HealthSummary } from '@/lib/ads/cartera-rules';
@@ -28,6 +29,25 @@ import { HEALTH_DOT, HealthAttention, HealthSplit } from './_ui/health-split';
 
 const HEALTH_LABEL = HEALTH_WORD as Record<'sana' | 'atrasada' | 'caida' | 'sin_datos', string>;
 const HEADLINE_TONE = { danger: 'border-destructive/40 bg-destructive-soft', warning: 'border-warning-strong/30 bg-warning-soft', success: 'bg-success-soft' } as const;
+
+const accountsText = (n: number) => `${n} cuenta${n === 1 ? '' : 's'}`;
+
+/** Por qué un total no se compara: cuentas sin días maduros (normal) y cuentas con días sin datos (falta descarga). */
+const gapReasons = (t: CarteraFigures['totals'][number]) =>
+  [t.pendingAccounts > 0 ? `${accountsText(t.pendingAccounts)} sin días maduros` : null, t.gapAccounts > 0 ? `${accountsText(t.gapAccounts)} con días sin datos` : null].filter(Boolean).join(' · ');
+
+/** Las fechas de las cifras de 7 días. Sin un rango común no se enseña ninguno: cada cuenta tiene el suyo. */
+function weekRangeText(week: CarteraFigures): string | null {
+  if (week.range) {
+    const range = dayRange(week.range.from, week.range.to);
+    if (!week.maturity) return `${range} · ${PROVISIONAL_LABEL}`;
+    // Con rango común, todas las cuentas se rotulan igual: vale la primera.
+    const first = Array.from(week.maturity.accounts.values())[0];
+    return first ? maturePeriodLabel(first) : range;
+  }
+  if (!week.maturity || week.maturity.status === 'empty') return null;
+  return week.maturity.status === 'pending' ? 'Sin días maduros' : 'Cifras maduras por cuenta, sin los 2 últimos días';
+}
 
 export type HoyFranjaProps = {
   headline: { tone: 'danger' | 'warning' | 'success'; text: string };
@@ -98,6 +118,10 @@ export function HoyFranja({ headline, hacer, bands, view, coverage, hasAccounts,
     </details>
   );
   const manyCurrencies = (week?.totals.length ?? 0) > 1;
+  const weekRange = week ? weekRangeText(week) : null;
+  // Lo que hay que avisar de las monedas plegadas: huecos de datos o, si no, cuentas sin días maduros.
+  const foldedGaps = week?.totals.slice(1).some((t) => t.gapAccounts > 0) ?? false;
+  const foldedPending = week?.totals.slice(1).some((t) => t.pendingAccounts > 0) ?? false;
   // La cuenta que más atención pide (ya vienen de peor a mejor).
   const worst = health?.ranked[0] ?? null;
   // Las tres cifras de 7 días de una moneda (gasto, conversiones y CPL), sin comparar si hay días sin datos.
@@ -115,11 +139,12 @@ export function HoyFranja({ headline, hacer, bands, view, coverage, hasAccounts,
           <FigureRow def={METRICS.cpl} value={t.cur.cpl} prev={t.prev?.cpl ?? null} base={t.prev?.conversions ?? null} withheld={t.gap} currency={t.currency} />
         </dl>
       ) : (
-        <p className="text-sm text-muted-foreground">Sin cifras de estos días: faltan por descargar.</p>
+        <p className="text-sm text-muted-foreground">{t.pendingAccounts > 0 && t.pendingAccounts === t.accounts ? 'Sin días maduros.' : 'Sin cifras de estos días: faltan por descargar.'}</p>
       )}
       {t.cur && t.gap && (
-        <p className="mt-1 text-xs text-warning-strong">
-          Sin comparación: {t.gapAccounts} cuenta{t.gapAccounts === 1 ? '' : 's'} con días sin datos
+        <p className={cn('mt-1 text-xs', t.gapAccounts > 0 ? 'text-warning-strong' : 'text-muted-foreground')}>
+          {t.withData < t.accounts ? `Total parcial: ${t.withData} de ${accountsText(t.accounts)} con cifras. ` : ''}
+          Sin comparación: {gapReasons(t)}
         </p>
       )}
     </div>
@@ -261,8 +286,8 @@ export function HoyFranja({ headline, hacer, bands, view, coverage, hasAccounts,
           <Panel
             title="Últimos 7 días"
             icon={<CalendarRange />}
-            help="7 días cerrados frente a los 7 anteriores. CPL = gasto ÷ conversiones de la cartera. Sin comparación si alguna cuenta tiene días sin datos."
-            action={week ? <span className="text-xs text-muted-foreground">{dayRange(week.range.from, week.range.to)}</span> : undefined}
+            help="7 días maduros frente a los 7 anteriores: sin hoy ni los 2 últimos días cerrados, que aún reciben conversiones. CPL = gasto ÷ conversiones de la cartera. Sin comparación si alguna cuenta tiene días sin datos o aún no tiene días maduros."
+            action={weekRange ? <span className="text-xs text-muted-foreground">{weekRange}</span> : undefined}
             footer={{ href: '/dashboard/ads/cartera?p=7', label: 'Ver en la Cartera' }}
           >
             {!week ? (
@@ -278,9 +303,9 @@ export function HoyFranja({ headline, hacer, bands, view, coverage, hasAccounts,
                 {figuresOf(week.totals[0])}
                 {manyCurrencies && (
                   <details className="text-xs text-muted-foreground">
-                    <summary className={cn('cursor-pointer', week.totals.slice(1).some((t) => t.gap || !t.cur) && 'font-medium text-warning-strong')}>
+                    <summary className={cn('cursor-pointer', foldedGaps && 'font-medium text-warning-strong')}>
                       Las monedas no se suman entre sí. Ver {week.totals.length - 1} más
-                      {week.totals.slice(1).some((t) => t.gap || !t.cur) ? ' (con huecos)' : ''}
+                      {foldedGaps ? ' (con huecos)' : foldedPending ? ' (con cuentas sin días maduros)' : ''}
                     </summary>
                     <div className="mt-2 space-y-3">{week.totals.slice(1).map(figuresOf)}</div>
                   </details>

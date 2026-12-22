@@ -7,9 +7,8 @@ import { requirePagePermission } from '@/lib/auth/permissions';
 import { whyData } from '@/lib/ads/why-data';
 import { whyDimensions, type WhyDim } from '@/lib/ads/why-dims';
 import { day as fmtDay } from '@/lib/ads/format';
-import { datosHref, parsePeriod } from '@/lib/ads/datos';
-import { periodParams, periodQuery, withPeriod, type RawPeriodQuery } from '@/lib/ads/periodo';
-import { PeriodPicker } from '../../../_ui/period-picker';
+import { periodQuery, withPeriod, type PeriodQuery, type RawPeriodQuery } from '@/lib/ads/periodo';
+import { OpenPeriodPicker, PeriodPicker } from '../../../_ui/period-picker';
 import { WHY_METRICS, type WhyMetric } from '@/lib/ads/why-rules';
 import { formatMetric } from '@/lib/ads/metric-rules';
 import { NONE } from '@/lib/ads/format';
@@ -29,27 +28,25 @@ export default async function AdsWhyPage({ params, searchParams }: { params: Pro
   if (!/^[0-9a-f-]{36}$/i.test(accountId)) notFound();
   const sp = await searchParams;
   const metric: WhyMetric = WHY_METRICS.includes(sp.m as WhyMetric) ? (sp.m as WhyMetric) : 'conversiones';
-  // Selector de fechas (4 dic 2026): el mismo de las demás pantallas. La comparación es la razón de ser de esta página,
-  // así que `comparar=0` no se aplica aquí.
-  const pq = { ...periodQuery(sp, 30), comparar: undefined };
-  const data = await whyData(user.tenantId, accountId, metric, 30, new Date(), pq);
+  // Selector de fechas (4 dic 2026): el mismo de las demás pantallas, también al respetar `comparar=0`.
+  const data = await whyData(user.tenantId, accountId, metric, 30, new Date(), periodQuery(sp, 30));
   if (!data) notFound();
-  const { cur, prev, gap, view, periodLabel, tooRecent } = data;
+  const { cur, prev, gap, view, periodLabel, maturity } = data;
+  const ready = data.status === 'ready' ? data : null;
   // Bloque 3 (3 dic): también por dispositivo y red y por palabra clave (si hay datos de los dos periodos). Un fallo aquí
   // no tumba la página: se enseña lo de campañas.
-  const dims = view
-    ? await whyDimensions(user.tenantId, accountId, metric, { from: cur.period.from, to: cur.period.to }, { from: cur.period.prevFrom, to: cur.period.prevTo }, cur.currency).catch((e) => {
+  const dims = ready?.view
+    ? await whyDimensions(user.tenantId, accountId, metric, { from: ready.cur.period.from, to: ready.cur.period.to }, { from: ready.cur.period.prevFrom, to: ready.cur.period.prevTo }, cur.currency).catch((e) => {
         console.error('[ads] ¿por qué? por dispositivo y palabra:', e instanceof Error ? e.message : e);
         return null;
       })
     : null;
-  // El selector enseña lo pedido; las fechas que de verdad se comparan (sin los 2 últimos días) las dice el titular.
-  const asked = parsePeriod(pq, cur.today);
-  const href = (m: WhyMetric) => withPeriod(`/dashboard/ads/cuentas/${accountId}/porque?m=${m}`, periodParams(asked));
+  // Los enlaces llevan lo pedido, no el recorte: cada pantalla aplica la misma regla de días maduros.
+  const href = (m: WhyMetric) => withPeriod(`/dashboard/ads/cuentas/${accountId}/porque?m=${m}`, maturity.query);
 
   return (
     <PageContainer className="space-y-4">
-      <h2 className="text-lg font-semibold">{view?.question ?? `¿Qué ha movido ${metric === 'cpl' ? 'el CPL' : 'las conversiones'} en ${periodLabel}?`}</h2>
+      <h2 className="text-lg font-semibold">{view?.question ?? `¿Qué ha movido ${metric === 'cpl' ? 'el CPL' : 'las conversiones'}${ready ? ` en ${periodLabel}` : ''}?`}</h2>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         <nav aria-label="Cifra" className="flex gap-1">
           {WHY_METRICS.map((m) => (
@@ -59,24 +56,23 @@ export default async function AdsWhyPage({ params, searchParams }: { params: Pro
           ))}
         </nav>
       </div>
-      <PeriodPicker
-        period={tooRecent ? { ...asked, compare: true } : { ...asked, from: cur.period.from, to: cur.period.to, days: cur.period.days, prevFrom: cur.period.prevFrom, prevTo: cur.period.prevTo, compare: true }}
-        today={cur.today}
-        compare={false}
-        note={tooRecent ? 'demasiado reciente para explicarlo' : `frente a ${fmtDay(cur.period.prevFrom)} → ${fmtDay(cur.period.prevTo)} · sin los 2 últimos días, que aún reciben conversiones`}
-      />
+      <PeriodPicker period={maturity.requested} maturity={maturity} today={cur.today} compare />
 
       {!view ? (
-        <p className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">
-          {tooRecent
-            ? 'El periodo elegido solo tiene días de los 2 últimos, que aún reciben conversiones: todavía no se puede explicar qué ha cambiado. Elige un periodo más largo o vuelve en un par de días. '
+        <div className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">
+          {!ready ? (
+            <>
+              {periodLabel}. <OpenPeriodPicker />{' '}
+            </>
+          ) : !ready.cur.period.compare
+            ? 'Comparación desactivada. '
             : gap
             ? 'Hay días sin datos o en curso en uno de los dos periodos: la comparación saldría falseada. '
             : 'No hay cifras de los dos periodos para comparar. '}
-          <Link href={datosHref(accountId, tooRecent ? { from: asked.from, to: asked.to } : { from: cur.period.from, to: cur.period.to })} className="text-brand hover:underline">
+          <Link href={withPeriod(`/dashboard/ads/cuentas/${accountId}/datos`, maturity.query)} className="text-brand hover:underline">
             Ver los días en Datos
           </Link>
-        </p>
+        </div>
       ) : (
         <>
           <Panel title="Lo que ha pasado" help="El resultado y la cadena de cifras que lo producen. Solo se marca un eslabón si su cambio es mayor que el ruido normal para estos volúmenes.">
@@ -124,8 +120,8 @@ export default async function AdsWhyPage({ params, searchParams }: { params: Pro
 
           {prev ? (
             <div className="grid gap-4 md:grid-cols-2">
-              <Movers title="Lo que más ayudó" icon={<ArrowUpRight className="text-success" />} rows={view.helped} accountId={accountId} period={cur.period} empty="Ninguna campaña mejora de forma visible." />
-              <Movers title="Lo que más restó" icon={<ArrowDownRight className="text-destructive" />} rows={view.hurt} accountId={accountId} period={cur.period} empty="Ninguna campaña empeora de forma visible." />
+              <Movers title="Lo que más ayudó" icon={<ArrowUpRight className="text-success" />} rows={view.helped} accountId={accountId} query={maturity.query} empty="Ninguna campaña mejora de forma visible." />
+              <Movers title="Lo que más restó" icon={<ArrowDownRight className="text-destructive" />} rows={view.hurt} accountId={accountId} query={maturity.query} empty="Ninguna campaña empeora de forma visible." />
             </div>
           ) : (
             <p className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">No se ha podido leer el periodo anterior por campaña: falta el reparto entre campañas.</p>
@@ -142,15 +138,16 @@ export default async function AdsWhyPage({ params, searchParams }: { params: Pro
   );
 }
 
-// Revisor (bloque 2): Datos con el MISMO periodo que el análisis (sin los 2 días inmaduros), para no tener dos cifras.
-function Movers({ title, icon, rows, accountId, period, empty }: { title: string; icon: React.ReactNode; rows: { id: string; name: string; text: string }[]; accountId: string; period: { from: string; to: string }; empty: string }) {
+// Revisor (bloque 2): Datos con el MISMO periodo que el análisis, para no tener dos cifras. Viaja lo pedido: Datos aplica
+// la misma regla de días maduros y, al volver, la selección se conserva.
+function Movers({ title, icon, rows, accountId, query, empty }: { title: string; icon: React.ReactNode; rows: { id: string; name: string; text: string }[]; accountId: string; query: PeriodQuery; empty: string }) {
   return (
     <Panel title={title} icon={icon} help="Por campaña, frente al periodo anterior. Abre la campaña en Datos para ver sus días.">
       {rows.length ? (
         <ul className="divide-y text-sm">
           {rows.map((r) => (
             <li key={r.id} className="py-2">
-              <Link href={datosHref(accountId, { from: period.from, to: period.to, campaign: r.id, compare: true })} className="font-medium text-brand hover:underline">
+              <Link href={withPeriod(`/dashboard/ads/cuentas/${accountId}/datos?campana=${encodeURIComponent(r.id)}`, query)} className="font-medium text-brand hover:underline">
                 {r.name}
               </Link>
               <span className="block text-xs tabular-nums text-muted-foreground">{r.text}</span>

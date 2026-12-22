@@ -1,14 +1,63 @@
 // Rediseño Ads · E9a (2 dic 2026; docs/ads/REDISENO-ADS.md §10.3): catálogo de preguntas, paquete por referencias y vistas
 // del experto. Sin IA ni base.
 import { describe, expect, it } from 'vitest';
-import { PackageBuilder, packagePrompt, renderAnswer, templateAnswer, type ExpertPackage } from '@/lib/ads/expert-package';
+import { EXPERT_PACKAGE_VERSION, PackageBuilder, packagePrompt, renderAnswer, templateAnswer, type ExpertPackage } from '@/lib/ads/expert-package';
 import { EXPERT_QUESTIONS, parseExpertContext, questionsFor, routeCandidates } from '@/lib/ads/expert-questions';
 import { findingsExpertPackage, perfExpertPackage, selectHighCpl, selectNoConversion, termsExpertPackage, whyExpertPackage } from '@/lib/ads/expert-select';
 import type { PerfView, PerfViewRow } from '@/lib/ads/perf-views';
-import type { WhyData } from '@/lib/ads/why-data';
+import type { Totals } from '@/lib/ads/datos';
+import type { DatosReady } from '@/lib/ads/datos-views';
+import { matureComparisonLabel, maturePeriodLabel } from '@/lib/ads/period-labels';
+import { maturePeriod, type MaturePeriod, type RawPeriodQuery } from '@/lib/ads/periodo';
+import type { WhyPending, WhyReady } from '@/lib/ads/why-data';
 
 const meta = { accountName: 'CentrosDym', accountId: '00000000-0000-0000-0000-000000000001', currency: 'EUR' };
 const ctx = parseExpertContext({ section: 'rendimiento', days: 30 });
+
+// Fecha fija: el último día maduro es el 30 de noviembre.
+const WHY_TODAY = '2026-12-03';
+// `whyExpertPackage` solo lee la moneda, el periodo y `view`: las estadísticas van vacías a propósito, porque aquí se prueba
+// una explicación escrita a mano.
+const NO_STATS: Totals = { m: null, daysWithData: 0, daysNotComplete: 0, daysGap: 0, days: 0 };
+
+const datosBase = (maturity: MaturePeriod) => ({
+  accountId: meta.accountId, accountName: meta.accountName, customerIdLabel: '000-000-0000', currency: meta.currency, simulated: true,
+  today: WHY_TODAY, maturity, vista: 'campanas' as const, campaigns: [], campaign: null, campaignName: null, campaignUnknown: false, hourly: null
+});
+
+const datosReady = (maturity: MaturePeriod): DatosReady => {
+  const period = maturity.effective;
+  if (!period) throw new Error('El periodo de ejemplo no tiene días maduros');
+  return {
+    ...datosBase(maturity),
+    status: 'ready', period, days: [], totals: NO_STATS, prevDays: period.compare ? [] : null, prevTotals: period.compare ? NO_STATS : null, deltas: null,
+    eventsKnown: true, changesKnown: true, byCampaign: [], byAction: null
+  };
+};
+
+const whyReady = (q: RawPeriodQuery, view: WhyReady['view']): WhyReady => {
+  const maturity = maturePeriod(q, WHY_TODAY);
+  const cur = datosReady(maturity);
+  const { compare, prevFrom, prevTo, days } = cur.period;
+  return {
+    status: 'ready', maturity, cur, days, view, gap: false, tooRecent: false,
+    prev: compare ? datosReady(maturePeriod({ desde: prevFrom, hasta: prevTo, comparar: '0' }, WHY_TODAY)) : null,
+    periodLabel: [maturePeriodLabel(maturity), matureComparisonLabel(maturity)].filter(Boolean).join(', ')
+  };
+};
+
+const whyPending = (q: RawPeriodQuery): WhyPending => {
+  const maturity = maturePeriod(q, WHY_TODAY);
+  if (maturity.status !== 'pending') throw new Error('El periodo de ejemplo ya tiene días maduros');
+  return {
+    status: 'pending', maturity, prev: null, days: 0, periodLabel: maturePeriodLabel(maturity), gap: false, view: null, tooRecent: true,
+    cur: {
+      ...datosBase(maturity),
+      status: 'pending', period: null, days: [], totals: null, prevDays: null, prevTotals: null, deltas: null,
+      eventsKnown: false, changesKnown: false, byCampaign: null, byAction: null
+    }
+  };
+};
 
 /** Ningún texto fijo del paquete lleva dígitos fuera de una referencia (si no, el modelo podría copiarlos sin verificar). */
 function noRawDigits(p: ExpertPackage) {
@@ -140,17 +189,42 @@ describe('Ads E9a · vistas', () => {
   });
   it('«¿por qué?» sin periodos comparables lo dice; con datos, cadena y lectura por referencia', () => {
     expect(whyExpertPackage('cpl', null, meta).blocks[0].missing).toMatch(/No hay cifras/);
-    const d = {
-      days: 30, periodLabel: 'los últimos 30 días cerrados frente a los 30 anteriores', gap: false, prev: {} as WhyData['prev'], cur: { currency: 'EUR' } as WhyData['cur'],
-      view: {
+    const d = whyReady({ p: '30' }, {
         question: 'q', headline: 'h', caveat: null,
         chain: [{ key: 'cpl', label: 'CPL', kind: 'money', before: 20, after: 25, change: '+25 %', significant: true, good: false, help: '' }, { key: 'cr', label: 'tasa de conversión', kind: 'ratio', before: 0.1, after: 0.08, change: '−2 p.', significant: true, good: false, help: '' }],
         reading: ['La tasa de conversión baja 2 puntos.'], helped: [], hurt: [{ id: '1', name: 'Fisio', diff: -3, text: '−3 conversiones' }]
-      }
-    } as unknown as WhyData;
+    });
     const p = whyExpertPackage('cpl', d, meta);
     expect(p.facts.map((f) => f.text)).toContain('La tasa de conversión baja 2 puntos.');
     expect(templateAnswer(p)).toContain('Fisio restó: −3 conversiones');
+  });
+  it('«¿por qué?» con fechas a mano aún sin días maduros: lo dice sin cifras y no lo confunde con datos que faltan', () => {
+    const p = whyExpertPackage('conversiones', whyPending({ desde: '2026-12-02', hasta: '2026-12-03' }), meta);
+    expect(p.blocks).toHaveLength(1);
+    expect(p.blocks[0].title).toBe('Sin días maduros');
+    expect(p.blocks[0].missing).toMatch(/aún no incluye días maduros/);
+    expect(p.facts).toEqual([]);
+    noRawDigits(p);
+    const all = JSON.stringify(p);
+    expect(all).not.toMatch(/No hay cifras|días sin datos|Comparación desactivada/);
+    // El enlace conserva las fechas pedidas.
+    expect(all).toContain('desde=2026-12-02');
+    expect(all).toContain('hasta=2026-12-03');
+  });
+  it('«¿por qué?» con comparar=0: comparación desactivada, sin cifras, y el enlace conserva lo pedido', () => {
+    const p = whyExpertPackage('cpl', whyReady({ desde: '2026-11-10', hasta: '2026-11-20', comparar: '0' }, null), meta);
+    expect(p.blocks).toHaveLength(1);
+    expect(p.blocks[0].missing).toMatch(/^Comparación desactivada/);
+    expect(p.facts).toEqual([]);
+    const all = JSON.stringify(p);
+    expect(all).not.toMatch(/No hay cifras|días sin datos|Sin días maduros/);
+    for (const param of ['desde=2026-11-10', 'hasta=2026-11-20', 'comparar=0']) expect(all).toContain(param);
+  });
+  it('«¿por qué?» que no se pudo leer: sigue diciendo que no hay cifras, no que esté pendiente', () => {
+    const p = whyExpertPackage('conversiones', null, meta);
+    expect(p.blocks[0].missing).toMatch(/No hay cifras/);
+    expect(p.facts).toEqual([]);
+    expect(JSON.stringify(p)).not.toMatch(/Sin días maduros|Comparación desactivada/);
   });
 });
 
@@ -186,7 +260,8 @@ describe('Ads E9b · examen del experto', async () => {
   const { expertEvalCases, gradeExpert } = await import('@/lib/ads/expert-evals');
   const cases = expertEvalCases();
   it('los casos van atados a la versión del paquete', () => {
-    expect(cases.every((c) => c.key.endsWith('_v1'))).toBe(true);
+    expect(cases.length).toBeGreaterThan(0);
+    expect(cases.every((c) => c.key.endsWith(`_v${EXPERT_PACKAGE_VERSION}`))).toBe(true);
   });
   it('una respuesta con cifras a mano suspende la crítica; una con referencias la aprueba', () => {
     const c = cases[0];

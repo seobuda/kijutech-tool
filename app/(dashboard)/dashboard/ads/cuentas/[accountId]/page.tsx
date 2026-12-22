@@ -69,11 +69,12 @@ export default async function AdsAccountPage({ params, searchParams }: { params:
       visibilityView(user.tenantId, accountId, now),
       listGoldenCases(user.tenantId, { accountId, limit: 20 }),
       d.goal ? listCloses(user.tenantId, accountId, 3) : Promise.resolve([]),
-      datosView(user.tenantId, accountId, { ...pq, comparar: undefined }, now).catch((e) => {
+      datosView(user.tenantId, accountId, pq, now).catch((e) => {
         console.error('[ads] resumen: datos del periodo:', e instanceof Error ? e.message : e);
         return null;
       }),
-      resumenPanel(user.tenantId, accountId, now, chosen ? pq : undefined).catch((e) => {
+      // `comparar=0` sin periodo elegido también se respeta, sin fijar fechas a los cambios de la cuenta.
+      resumenPanel(user.tenantId, accountId, now, chosen ? pq : pq.comparar === '0' ? { comparar: '0' } : undefined).catch((e) => {
         console.error('[ads] resumen: panel de la cuenta:', e instanceof Error ? e.message : e);
         return null;
       }),
@@ -86,9 +87,11 @@ export default async function AdsAccountPage({ params, searchParams }: { params:
       d.row?.measurement==='sana'&&!!suggestions?.checks&&!suggestions.checks.measurementIssue,signals)
       .catch(()=>({rows:[],missing:['detección adicional']})):undefined;
     const triggers = d.goal ? reviewTriggers({ kind: d.goal.kind, validFrom: d.goal.validFrom }, today, closes.map((c) => ({ month: c.month, verdict: c.verdict, stage: c.stage }))) : [];
+    // El selector va con el «hoy» de la cuenta, como sus cifras; `today` (agencia) es para lo operativo.
+    const accountToday = zonedParts(now, d.account.timeZone || TZ).date;
     body = (
       <>
-        <ResumenTop d={d} v={datos} period={parsePeriod({ ...pq, comparar: undefined }, today)} today={today} />
+        <ResumenTop d={d} v={datos} period={parsePeriod(pq, accountToday)} today={accountToday} />
         {showOpportunities && <AccountOpportunities sources={[d,panel,datos,audit,signals,pq]} plan={suggestions} batch={batch} detected={detected}/>}
         <ResumenPanel canEdit={canEdit} d={d} p={panel} />
         <EstadoView d={d} canEdit={canEdit} visibility={visibility} golden={golden} triggers={triggers} sampleAgreement={!d.goal && d.account.simulated && Boolean(SIM_AGREEMENTS[d.account.customerId])} />

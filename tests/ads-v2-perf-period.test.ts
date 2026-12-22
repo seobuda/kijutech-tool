@@ -1,10 +1,12 @@
-// ADS V2 · R2 / D2: Rendimiento mide solo días maduros (sin hoy ni los 2 últimos días cerrados). Base real y aislada, sin red.
+// ADS V2 · R2 / D2: solo se miden días maduros (sin hoy ni los 2 últimos días cerrados), y Datos (la lectura que usa
+// ResumenTop), Rendimiento, Todas las cuentas y Por qué dan la misma cifra. Base real y aislada, sin red.
 // Solo corre con ADS17_ISOLATED_DB=1 y una base kiju_f1_test_*. Datos ficticios; borra solo los tenants que crea.
-// Pendiente (fuera de este archivo): la igualdad de cifras con Resumen, Todas las cuentas y Por qué, cuando estén migradas.
+// Las tarjetas secundarias de ResumenPanel se comprueban en ads-v2-panel-maturity.test.ts.
 import { randomUUID } from 'node:crypto';
 import { inArray } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PERF_LEVELS } from '@/lib/ads/perf-rules';
+import type { DatosQuery } from '@/lib/ads/datos';
 import type { PeriodQuery } from '@/lib/ads/periodo';
 
 vi.mock('server-only', () => ({}));
@@ -13,11 +15,22 @@ const NOW = new Date('2026-12-21T12:00:00Z');
 const SENTINEL = 999;
 const NATIVE_ID = '700001';
 
+/** Todos los días entre dos fechas, ambas incluidas. */
+const daysOf = (from: string, to: string) => {
+  const out: string[] = [];
+  for (let t = Date.parse(`${from}T00:00:00Z`); t <= Date.parse(`${to}T00:00:00Z`); t += 86_400_000) out.push(new Date(t).toISOString().slice(0, 10));
+  return out;
+};
+
 describe.skipIf(process.env.ADS17_ISOLATED_DB !== '1')('ADS V2 · periodo maduro en Rendimiento', () => {
   // Se cargan después de comprobar la base: nada se conecta antes.
   let db: (typeof import('@/lib/db/drizzle'))['db'];
   let schema: typeof import('@/lib/db/schema');
   let perfView: (typeof import('@/lib/ads/perf-views'))['perfView'];
+  let datosView: (typeof import('@/lib/ads/datos-views'))['datosView'];
+  let whyData: (typeof import('@/lib/ads/why-data'))['whyData'];
+  let carteraPeriod: (typeof import('@/lib/ads/cartera-periodo'))['carteraPeriod'];
+  let carteraPeriodOf: (typeof import('@/lib/ads/cartera-periodo'))['carteraPeriodOf'];
 
   const tenantA = randomUUID();
   const tenantB = randomUUID();
@@ -43,6 +56,30 @@ describe.skipIf(process.env.ADS17_ISOLATED_DB !== '1')('ADS V2 · periodo maduro
     return v;
   }
 
+  async function datosReady(q: DatosQuery, accountId = accountA, now = NOW) {
+    const v = await datosView(tenantA, accountId, q, now);
+    if (v?.status !== 'ready') throw new Error('Se esperaban Datos con cifras.');
+    return v;
+  }
+
+  async function whyReady(q: PeriodQuery, accountId = accountA, now = NOW) {
+    const w = await whyData(tenantA, accountId, 'conversiones', 30, now, q);
+    if (w?.status !== 'ready') throw new Error('Se esperaba un «¿por qué?» con cifras.');
+    return w;
+  }
+
+  const accountRef = (id: string, timeZone = 'Europe/Madrid') => ({ id, currency: 'EUR', timeZone });
+
+  /** Cuántas consultas `select` hace una lectura (las consultas son reales: solo se cuentan). */
+  async function countSelects<T>(run: () => Promise<T>) {
+    const select = vi.spyOn(db, 'select');
+    select.mockClear();
+    const value = await run();
+    const selects = select.mock.calls.length;
+    select.mockRestore();
+    return { value, selects };
+  }
+
   beforeAll(async () => {
     const url = process.env.POSTGRES_URL;
     if (!url || !/^\/kiju_f1_test_[a-z0-9_]+$/.test(new URL(url).pathname)) {
@@ -51,7 +88,10 @@ describe.skipIf(process.env.ADS17_ISOLATED_DB !== '1')('ADS V2 · periodo maduro
     ({ db } = await import('@/lib/db/drizzle'));
     schema = await import('@/lib/db/schema');
     ({ perfView } = await import('@/lib/ads/perf-views'));
-    const { tenants, adsAccounts, adsCampaigns, adsDailyCampaign } = schema;
+    ({ datosView } = await import('@/lib/ads/datos-views'));
+    ({ whyData } = await import('@/lib/ads/why-data'));
+    ({ carteraPeriod, carteraPeriodOf } = await import('@/lib/ads/cartera-periodo'));
+    const { tenants, adsAccounts, adsCampaigns, adsDailyCampaign, adsDailyCoverage, adsHourlyCampaign } = schema;
 
     for (const id of [tenantA, tenantB]) {
       await db.insert(tenants).values({ id, name: `Prueba periodo ${id.slice(0, 8)}`, slug: `test-perf-period-${id}` });
@@ -82,6 +122,15 @@ describe.skipIf(process.env.ADS17_ISOLATED_DB !== '1')('ADS V2 · periodo maduro
       // Misma cuenta y campaña, otro tenant: solo la deja fuera el filtro por tenant de las métricas.
       daily(tenantB, accountA, campaignA, '2026-12-10', 5000)
     ]);
+    // Los dos periodos de 30 días de cada cuenta, descargados enteros: sin huecos, la comparación es válida.
+    const syncedAt = new Date('2026-12-21T12:00:00Z');
+    await db.insert(adsDailyCoverage).values([
+      ...daysOf('2026-10-20', '2026-12-18').map((day) => ({ tenantId: tenantA, accountId: accountA, day, complete: true, syncedAt })),
+      ...daysOf('2026-10-19', '2026-12-17').map((day) => ({ tenantId: tenantA, accountId: accountLa, day, complete: true, syncedAt }))
+    ]);
+    await db.insert(adsHourlyCampaign).values({
+      tenantId: tenantA, accountId: accountA, campaignId: campaignA, day: '2026-12-21', hour: 10, impressions: 50, clicks: 4, cost: '4.00', conversions: '3', syncedAt
+    });
   });
 
   beforeEach(() => {
@@ -189,5 +238,121 @@ describe.skipIf(process.env.ADS17_ISOLATED_DB !== '1')('ADS V2 · periodo maduro
     expect(la).toMatchObject({ today: '2026-12-20', from: '2026-11-18', to: '2026-12-17' });
     expect(madrid.totals?.conversions).toBe(58);
     expect(la.totals?.conversions).toBe(5);
+  });
+
+  it('Datos/ResumenTop, Rendimiento, Todas las cuentas y Por qué dan 72 → 58 (−19 %)', async () => {
+    const q = { p: '30' };
+    const range = { from: '2026-11-19', to: '2026-12-18' };
+    const previous = { prevFrom: '2026-10-20', prevTo: '2026-11-18' };
+
+    const datos = await datosReady(q);
+    const perf = await ready(q);
+    const perfPrev = await ready({ desde: previous.prevFrom, hasta: previous.prevTo });
+    const cartera = (await carteraPeriod(tenantA, carteraPeriodOf(q, NOW), [accountRef(accountA)], NOW)).periods[accountA];
+    const why = await whyReady(q);
+
+    expect(datos.period).toMatchObject({ ...range, ...previous, days: 30 });
+    expect(perf).toMatchObject(range);
+    expect(cartera).toMatchObject({ status: 'ready', maturity: { effective: { ...range, ...previous } } });
+    expect(why.cur.period).toMatchObject({ ...range, ...previous });
+    expect(why.prev?.period).toMatchObject({ from: previous.prevFrom, to: previous.prevTo });
+    expect(why.gap).toBe(false);
+    expect(why.view?.chain[0]).toMatchObject({ before: 72, after: 58 });
+
+    const pairs = {
+      datos: [datos.prevTotals?.m?.conversions, datos.totals.m?.conversions],
+      rendimiento: [perfPrev.totals?.conversions, perf.totals?.conversions],
+      cartera: [cartera.prev?.conversions, cartera.cur?.conversions],
+      porque: [why.prev?.totals.m?.conversions, why.cur.totals.m?.conversions]
+    };
+    for (const [reader, [before, after]] of Object.entries(pairs)) {
+      expect([before, after], reader).toEqual([72, 58]);
+      expect(Math.round((Number(after) / Number(before) - 1) * 100), reader).toBe(-19);
+    }
+  });
+
+  it('fechas a mano sin comparar: los tres lectores recortan al 18, conservan lo pedido y no dan periodo anterior', async () => {
+    const q = { desde: '2026-12-10', hasta: '2026-12-20', comparar: '0' };
+    const maturity = { trimmed: true, query: q, requested: { to: '2026-12-20', compare: false }, effective: { from: '2026-12-10', to: '2026-12-18' } };
+
+    const datos = await datosReady({ ...q, vista: 'campanas' });
+    expect(datos).toMatchObject({ maturity, prevDays: null, prevTotals: null, deltas: null });
+    expect(datos.totals.m?.conversions).toBe(38);
+
+    const cartera = (await carteraPeriod(tenantA, carteraPeriodOf(q, NOW), [accountRef(accountA)], NOW)).periods[accountA];
+    expect(cartera).toMatchObject({ status: 'ready', maturity, prev: null });
+    expect(cartera.cur?.conversions).toBe(38);
+
+    // Por qué hace las mismas consultas que una sola lectura de Datos: no pide el periodo anterior.
+    const single = await countSelects(() => datosReady({ ...q, vista: 'campanas' }));
+    const why = await countSelects(() => whyReady(q));
+    expect(why.value).toMatchObject({ maturity, prev: null, view: null, gap: false });
+    expect(why.value.cur.totals.m?.conversions).toBe(38);
+    expect(why.selects).toBe(single.selects);
+  });
+
+  it.each(['2026-12-01', '2026-12-02', '2026-12-03'])('este mes el %s: pendiente y sin consultar estadísticas', async (today) => {
+    const now = new Date(`${today}T12:00:00Z`);
+    const q = { p: 'mes' };
+    const maturity = { status: 'pending', effective: null, readyOn: '2026-12-04' };
+
+    // Solo la cuenta y sus campañas, en cualquier vista del periodo.
+    for (const vista of ['dias', 'campanas', 'conversiones']) {
+      const datos = await countSelects(() => datosView(tenantA, accountA, { ...q, vista }, now));
+      expect(datos.value).toMatchObject({ status: 'pending', today, maturity, period: null, totals: null, prevTotals: null, byCampaign: null, byAction: null, hourly: null });
+      expect(datos.value?.days).toEqual([]);
+      expect(datos.value?.campaigns).toHaveLength(1);
+      expect(datos.selects).toBe(2);
+    }
+
+    const why = await countSelects(() => whyData(tenantA, accountA, 'conversiones', 30, now, q));
+    expect(why.value).toMatchObject({ status: 'pending', maturity, cur: { status: 'pending', period: null, totals: null }, prev: null, view: null, gap: false });
+    expect(why.selects).toBe(2);
+
+    const accounts = [accountRef(accountA), accountRef(accountLa, 'America/Los_Angeles')];
+    const cartera = await countSelects(async () => carteraPeriod(tenantA, carteraPeriodOf(q, now), accounts, now));
+    for (const { id } of accounts) expect(cartera.value.periods[id]).toMatchObject({ status: 'pending', maturity, cur: null, prev: null });
+    expect(cartera.selects).toBe(0);
+  });
+
+  it('Por horas sigue enseñando el día de hoy aunque el periodo esté pendiente', async () => {
+    const { value: v, selects } = await countSelects(() =>
+      datosView(tenantA, accountA, { desde: '2026-12-19', hasta: '2026-12-21', dia: '2026-12-21', vista: 'horas' }, NOW)
+    );
+    expect(v).toMatchObject({ status: 'pending', period: null, totals: null });
+    // `daily` es el contraste operativo de ese mismo día, no una cifra del periodo.
+    expect(v?.hourly).toMatchObject({ day: '2026-12-21', daily: { cost: 10, clicks: 10, impressions: 100 } });
+    const state = v?.hourly?.state;
+    if (!state?.ok) throw new Error('Se esperaba el detalle por horas.');
+    expect(state.rows.find((r) => r.hour === 10)?.m).toMatchObject({ cost: 4, conversions: 3 });
+    // Cuenta, campañas y las 4 del día (horas, primer día, última descarga y contraste): ninguna del periodo.
+    expect(selects).toBe(6);
+  });
+
+  it('Datos, Por qué y Todas las cuentas no dan cifras de una cuenta inexistente o de otro tenant', async () => {
+    for (const q of [{ p: '30' }, { desde: '2026-12-19', hasta: '2026-12-21' }]) {
+      for (const [tenantId, accountId] of [[tenantA, randomUUID()], [tenantA, accountB], [tenantB, accountA]]) {
+        expect(await datosView(tenantId, accountId, q, NOW)).toBeNull();
+        expect(await whyData(tenantId, accountId, 'conversiones', 30, NOW, q)).toBeNull();
+      }
+      // Aunque se le pase una cuenta ajena, puede devolver sus fechas, pero nunca sus cifras.
+      const figures = await carteraPeriod(tenantA, carteraPeriodOf(q, NOW), [accountRef(accountB)], NOW);
+      expect(figures.periods[accountB]?.cur ?? null).toBeNull();
+      expect(figures.periods[accountB]?.prev ?? null).toBeNull();
+      expect(JSON.stringify(figures)).not.toContain('5000');
+    }
+  });
+
+  it('Los Ángeles: mismo corte local y misma cifra en Datos, Por qué y Todas las cuentas', async () => {
+    const now = new Date('2026-12-21T00:30:00Z');
+    const q = { p: '30' };
+    const range = { from: '2026-11-18', to: '2026-12-17' };
+    const datos = await datosReady(q, accountLa, now);
+    const why = await whyReady(q, accountLa, now);
+    const cartera = (await carteraPeriod(tenantA, carteraPeriodOf(q, now), [accountRef(accountLa, 'America/Los_Angeles')], now)).periods[accountLa];
+    expect(datos).toMatchObject({ today: '2026-12-20', period: range });
+    expect(why.cur).toMatchObject({ today: '2026-12-20', period: range });
+    expect(cartera).toMatchObject({ status: 'ready', maturity: { today: '2026-12-20', effective: range } });
+    expect([datos.totals.m?.conversions, why.cur.totals.m?.conversions, cartera.cur?.conversions]).toEqual([5, 5, 5]);
   });
 });

@@ -10,6 +10,7 @@ import { day, money, num } from '@/lib/ads/format';
 import { changeLabel } from '@/lib/ads/glossary';
 import { PMAX_MIXED_SHARE, recGroup, type RecGroup } from '@/lib/ads/audit-rules';
 import { deltaText, METRICS, type Tone } from '@/lib/ads/metric-rules';
+import type { MaturePeriod } from '@/lib/ads/periodo';
 import type { WhyLink } from '@/lib/ads/why-rules';
 
 // --- Datos que llegan de la carga (lib/ads/resumen-panel.ts) -------------------------------------------------------------
@@ -70,36 +71,67 @@ export type PanelPmaxRow = { network: string; label: string | null; cost: number
 /** «sin_pmax»: la cuenta no tiene campañas de Máximo rendimiento; «sin_descargar»: aún no hay detalle por red. */
 export type PanelPmax = { state: 'ok' | 'sin_descargar' | 'sin_pmax'; campaigns: number; rows: PanelPmaxRow[]; coverageFrom: string | null; lastDay: string | null };
 
-/** Todo lo que pinta el panel. Cada pieza es null si su lectura falló («No se pudo cargar»): las demás se pintan. */
-/** El periodo del selector de fechas con el que se cargó el panel (4 dic 2026). Sin él, los 30 días de siempre. */
-export type PanelRange = { key: string; from: string; to: string; days: number; q: { p?: string; desde?: string; hasta?: string; comparar?: string } };
+/**
+ * Las fechas de una tarjeta. `q` es siempre lo pedido en el selector (para los enlaces), no el recorte.
+ * `mature`: true = periodo de cifras maduras (R2), que puede no coincidir con lo pedido; false = las fechas pedidas tal cual.
+ */
+export type PanelRange = { key: string; from: string; to: string; days: number; q: { p?: string; desde?: string; hasta?: string; comparar?: string }; mature?: boolean };
 
 /** Cómo nombran las tarjetas su periodo: «en los últimos 30 días», «9 cambios en 30 días», «no cubre los 30 días». */
 export function panelWords(p?: PanelRange | null): { last: string; within: string; all: string } {
   if (!p) return { last: 'los últimos 30 días', within: 'en 30 días', all: 'los 30 días' };
+  // Cifras maduras: fechas exactas. «Este mes» o «los últimos 30 días» afirmarían días que se han dejado fuera.
+  if (p.mature) {
+    return {
+      last: p.from === p.to ? `el ${day(p.from)}` : `el periodo del ${day(p.from)} al ${day(p.to)}`,
+      within: 'en el periodo',
+      all: p.days === 1 ? 'el único día maduro' : `los ${p.days} días maduros`
+    };
+  }
   if (p.key === 'mes') return { last: 'este mes', within: 'este mes', all: 'todo el mes' };
   if (p.key === 'mes_pasado') return { last: 'el mes pasado', within: 'el mes pasado', all: 'todo el mes pasado' };
   if (p.key === 'custom') return { last: p.from === p.to ? `el ${day(p.from)}` : `el periodo del ${day(p.from)} al ${day(p.to)}`, within: 'en el periodo', all: 'todo el periodo' };
   return { last: `los últimos ${p.days} días`, within: `en ${p.days} días`, all: `los ${p.days} días` };
 }
 
-export type ResumenPanelData = {
+/** Lo que se carga siempre, haya o no días maduros. Cada pieza es null si su lectura falló («No se pudo cargar»). */
+export type ResumenPanelBase = {
   accountId: string;
-  /** Periodo elegido en el selector de fechas (ausente o null: los últimos 30 días). */
-  period?: PanelRange | null;
   /** Momento de la carga (ISO): para decir de cuándo es la última comprobación de las páginas de destino. */
   now: string;
   currency: string | null;
-  keywords: PanelKeywords | null;
-  segments: PanelSegments | null;
+  /** Regla de fechas (R2): lo pedido, lo que cuenta y los días que se dejan fuera. */
+  maturity: MaturePeriod;
+  /** Los cambios son operativos: las fechas pedidas, sin recortar. null = los últimos 30 días hasta ahora. */
+  changesPeriod: PanelRange | null;
   why: PanelWhy | null;
   changes: PanelChangeGroup[] | null;
   audit: PanelAudit | null;
   quality: PanelQuality | null;
   landings: PanelLanding[] | null;
   recommendations: PanelRecommendations | null;
+};
+
+export type ResumenPanelReady = ResumenPanelBase & {
+  status: 'ready';
+  /** El periodo maduro: el de palabras clave, dispositivos y redes, y Máximo rendimiento. */
+  period: PanelRange;
+  keywords: PanelKeywords | null;
+  segments: PanelSegments | null;
   pmax: PanelPmax | null;
 };
+
+/** Lo pedido aún no tiene días maduros: estas tarjetas no se han consultado (null aquí no es un fallo de lectura). */
+export type ResumenPanelPending = ResumenPanelBase & {
+  status: 'pending';
+  period: null;
+  keywords: null;
+  segments: null;
+  pmax: null;
+};
+
+/** Todo lo que pinta el panel. */
+export type ResumenPanelData = ResumenPanelReady | ResumenPanelPending;
 
 // --- Utilidades ----------------------------------------------------------------------------------------------------------
 

@@ -26,6 +26,7 @@ import {
   type Sums
 } from '@/lib/ads/datos';
 import { csvCell, shareShort, sortByMetric, toCsv } from '@/lib/ads/datos-csv';
+import type { DatosReady, DatosView } from '@/lib/ads/datos-views';
 import { SHARE_FLOOR } from '@/lib/ads/share';
 import { addDays, zonedParts } from '@/lib/ads/rules';
 
@@ -35,6 +36,12 @@ const close = (a: number | null | undefined, b: number, eps = 1e-6) => {
   expect(Math.abs((a as number) - b)).toBeLessThan(eps);
 };
 const S = (o: Partial<Sums>): Sums => ({ ...ZERO_SUMS, ...o });
+
+/** La carga tiene que traer cifras maduras: si no hay vista o está pendiente, la prueba falla aquí y lo dice. */
+function assertReady(v: DatosView | null): asserts v is DatosReady {
+  if (!v) throw new Error('datosView no devolvió nada');
+  if (v.status !== 'ready') throw new Error(`Se esperaban cifras maduras y la vista está en «${v.status}»`);
+}
 
 describe('Datos · periodo de la URL', () => {
   it('sin nada: los últimos 14 días cerrados (acaban ayer) y el periodo anterior de la misma duración', () => {
@@ -311,7 +318,8 @@ describe('Datos · lecturas con la base en modo simulado', () => {
   it('por días: el total cuadra con la suma directa; el anterior también; otra cuenta (otro tenant) no ve nada', async () => {
     const { datosView } = await import('@/lib/ads/datos-views');
     const acc = await account('9990000002');
-    const v = (await datosView(tid, acc.id, { p: '30' }))!;
+    const v = await datosView(tid, acc.id, { p: '30' });
+    assertReady(v);
     expect(v.days).toHaveLength(30);
     const [direct] = await db
       .select({ cost: sql<string>`coalesce(sum(${adsDailyCampaign.cost}), 0)`, clicks: sql<string>`coalesce(sum(${adsDailyCampaign.clicks}), 0)` })
@@ -334,7 +342,8 @@ describe('Datos · lecturas con la base en modo simulado', () => {
     const noneDay = addDays(first.d, -2);
     await db.insert(adsDailyCoverage).values({ tenantId: tid, accountId: acc.id, day: zeroDay, complete: true }).onConflictDoNothing();
     await db.delete(adsDailyCoverage).where(and(eq(adsDailyCoverage.accountId, acc.id), eq(adsDailyCoverage.day, noneDay)));
-    const v = (await datosView(tid, acc.id, { desde: noneDay, hasta: first.d, comparar: '0' }))!;
+    const v = await datosView(tid, acc.id, { desde: noneDay, hasta: first.d, comparar: '0' });
+    assertReady(v);
     const by = Object.fromEntries(v.days.map((d) => [d.day, d]));
     expect(by[noneDay]).toMatchObject({ status: 'sin_datos', m: null });
     expect(by[zeroDay]).toMatchObject({ status: 'completo', m: { cost: 0, clicks: 0 } });
@@ -346,7 +355,8 @@ describe('Datos · lecturas con la base en modo simulado', () => {
   it('filtro de campaña, vista por campaña ordenable y vista por acción (principal y secundaria)', async () => {
     const { datosView } = await import('@/lib/ads/datos-views');
     const acc = await account('9990000002');
-    const all = (await datosView(tid, acc.id, { p: '14', vista: 'campanas' }))!;
+    const all = await datosView(tid, acc.id, { p: '14', vista: 'campanas' });
+    assertReady(all);
     expect(all.byCampaign!.length).toBeGreaterThanOrEqual(2);
     close(
       all.byCampaign!.reduce((s, r) => s + (r.m?.cost ?? 0), 0),
@@ -354,13 +364,16 @@ describe('Datos · lecturas con la base en modo simulado', () => {
       0.05
     );
     const one = all.byCampaign!.find((r) => r.m && r.m.cost > 0)!;
-    const f = (await datosView(tid, acc.id, { p: '14', campana: one.nativeId }))!;
+    const f = await datosView(tid, acc.id, { p: '14', campana: one.nativeId });
+    assertReady(f);
     expect(f.campaign).toBe(one.nativeId);
     close(f.totals.m!.cost, one.m!.cost, 0.01);
-    const unknown = (await datosView(tid, acc.id, { p: '14', campana: '000' }))!;
+    const unknown = await datosView(tid, acc.id, { p: '14', campana: '000' });
+    assertReady(unknown);
     expect(unknown).toMatchObject({ campaign: null, campaignUnknown: true });
 
-    const conv = (await datosView(tid, acc.id, { p: '30', vista: 'conversiones' }))!;
+    const conv = await datosView(tid, acc.id, { p: '30', vista: 'conversiones' });
+    assertReady(conv);
     const names = conv.byAction!.columns.map((c) => [c.name, c.primary]);
     expect(names).toContainEqual(['Formulario de contacto', true]);
     expect(conv.byAction!.rows).toHaveLength(30);
@@ -399,11 +412,13 @@ describe('Datos · lecturas con la base en modo simulado', () => {
     await db.insert(adsChangeEvents).values(
       (['google', 'herramienta', 'desconocido', 'herramienta'] as const).map((actorClass, i) => ({ tenantId: tid, accountId: acc.id, eventResourceName: `prueba-datos/${i}`, changeAt: new Date(`${day}T10:0${i}:00Z`), changeAtLocal: `${day} 11:0${i}:00.000`, actorClass }))
     );
-    const v = (await datosView(tid, acc.id, { desde: addDays(day, -1), hasta: addDays(day, 1), comparar: '0' }))!;
+    const v = await datosView(tid, acc.id, { desde: addDays(day, -1), hasta: addDays(day, 1), comparar: '0' });
+    assertReady(v);
     const marks = v.days.find((d) => d.day === day)!.changes;
     expect(marks).toEqual(expect.arrayContaining([{ actor: 'google', n: 1 }, { actor: 'herramienta', n: 2 }, { actor: 'desconocido', n: 1 }]));
     // Tasa de conversión y pérdidas también en la tabla de campañas y en los totales.
-    const camp = (await datosView(tid, acc.id, { p: '30', vista: 'campanas' }))!;
+    const camp = await datosView(tid, acc.id, { p: '30', vista: 'campanas' });
+    assertReady(camp);
     const search = camp.byCampaign!.find((r) => r.channel === 'SEARCH' && r.m && r.m.clicks > 0)!;
     close(search.m!.convRate, search.m!.conversions / search.m!.clicks);
     expect(search.m).toHaveProperty('budgetLost');

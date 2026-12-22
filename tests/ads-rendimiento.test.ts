@@ -8,7 +8,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { tenants } from '@/lib/db/schema';
 import { addPerf, derivePerf, labelOf, MATCH_LABEL, parsePerfQuery, perfHref, shareNum, STRENGTH_LABEL, ZERO_PERF } from '@/lib/ads/perf-rules';
-import { zonedParts } from '@/lib/ads/rules';
+import { addDays, zonedParts } from '@/lib/ads/rules';
 
 describe('Ads E7 · reglas de la mesa de trabajo', () => {
   it('los ratios se recalculan de las sumas: dos filas con CTR 10 % y 1 % no dan 5,5 %', () => {
@@ -85,7 +85,11 @@ describe('Ads E7 · la mesa de trabajo con la cuenta simulada (base de datos rea
     const sum = groups.rows.reduce((s, r) => s + Number(r.cost), 0);
     expect(Math.abs(sum - Number(groups.totals!.cost))).toBeLessThan(0.05);
     expect(groups.shareDay).toBe(zonedParts(noon, 'Europe/Madrid').date);
-    expect(groups.coverageFrom).toBeNull(); // 30 días pedidos, 30 descargados
+    // La descarga trae 30 días cerrados (desde hoy − 30) y los 30 días maduros empiezan dos antes (hoy − 32): la vista avisa
+    // de esos dos días sin descargar en vez de callarlos. Ampliar la descarga es de la fase 3.
+    const localToday = zonedParts(noon, 'Europe/Madrid').date;
+    expect(groups.coverageFrom).toBe(addDays(localToday, -30));
+    expect(groups.from).toBe(addDays(localToday, -32));
     // Revisor E7: con 90 días, avisa desde cuándo hay datos (no suma en silencio solo los descargados).
     const g90 = (await perfView(tid, acc.id, { level: 'grupos', days: 90 }, noon))!;
     expect(g90.coverageFrom).not.toBeNull();

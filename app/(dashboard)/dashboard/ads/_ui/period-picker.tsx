@@ -40,6 +40,7 @@ export function OpenPeriodPicker() {
 export function PeriodPicker({
   period: legacyPeriod,
   maturity,
+  periodContext,
   today,
   compare = true,
   drop = [],
@@ -49,6 +50,8 @@ export function PeriodPicker({
   period: PickerPeriod;
   /** Periodo pedido y maduro (`maturePeriod`), solo si las cifras de la pantalla ya siguen la regla. */
   maturity?: MaturePeriod;
+  /** Rótulo de cifras maduras de varias cuentas, cada una con su «hoy». Solo presentación: manda sobre el de `maturity`. */
+  periodContext?: { label: string; comparison: string | null };
   /** Hoy en la zona de la cuenta (tope de las fechas a mano). */
   today: string;
   /** ¿La pantalla compara con el periodo anterior? (si no, no se ofrece ni se nombra). */
@@ -110,10 +113,13 @@ export function PeriodPicker({
 
   const comparisonHref = hrefFor({ ...current, ...(period.compare ? { comparar: '0' } : {}) });
 
-  // Sin días maduros no hay con qué comparar: no se nombra ninguna comparación.
-  const matureText = maturity
-    ? [maturePeriodLabel(maturity), compare && maturity.effective ? (matureComparisonLabel(maturity) ?? 'sin comparar') : null].filter(Boolean).join(' · ')
-    : null;
+  // Sin días maduros no hay con qué comparar: no se nombra ninguna comparación. Con varias cuentas, «sin comparar» es lo
+  // elegido en el selector y manda sobre la comparación que traiga el contexto.
+  const matureText = periodContext
+    ? [periodContext.label, compare ? (period.compare ? periodContext.comparison : 'sin comparar') : null].filter(Boolean).join(' · ')
+    : maturity
+      ? [maturePeriodLabel(maturity), compare && maturity.effective ? (matureComparisonLabel(maturity) ?? 'sin comparar') : null].filter(Boolean).join(' · ')
+      : null;
 
   return (
     <div className={cn('space-y-2 text-sm', className)} aria-busy={pending || undefined}>
@@ -122,7 +128,7 @@ export function PeriodPicker({
           <summary id="periodo-selector" className="flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-lg border bg-card px-3 hover:bg-muted focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
             <CalendarDays className="size-4 shrink-0" aria-hidden />
             <span className="sr-only">Cambiar periodo, </span>
-            <span className="font-medium tabular-nums">{maturity ? periodName(period) : dayRange(period.from, period.to)}</span>
+            <span className="font-medium tabular-nums">{maturity || periodContext ? periodName(period) : dayRange(period.from, period.to)}</span>
             <ChevronDown className="size-4 shrink-0" aria-hidden />
           </summary>
           <div className="mt-2 space-y-2 rounded-xl border bg-card p-2">
@@ -153,7 +159,7 @@ export function PeriodPicker({
                 {pending && clicked === 'custom' ? 'Cargando…' : 'Aplicar'}
               </Button>
               <p className="w-full text-xs text-muted-foreground">
-                {maturity
+                {maturity || periodContext
                   ? 'Puedes elegir hasta 400 días. Las cifras excluyen hoy y los dos últimos días cerrados.'
                   : 'Los «últimos N días» y «este mes» acaban ayer, como en Google Ads. Con fechas a mano se puede incluir hoy (sale marcado «en curso»). Como mucho, 400 días.'}
               </p>
