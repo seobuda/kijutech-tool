@@ -1,0 +1,34 @@
+import 'server-only';
+// Google Ads v2 · carga del Objetivo. El acuerdo es el de siempre (`agreementView`); aquí se añade el tipo de cuenta, cuánto
+// cuesta ahora cada resultado y su media de 90 días. Quien llama ya comprobó el permiso. Sin llamadas a Google.
+import { dailyTotalsByAccount } from '@/lib/ads/findings-store';
+import type { TipoCuenta } from '@/lib/ads/palabras-tipo';
+import { maturePeriod } from '@/lib/ads/periodo';
+import { zonedParts } from '@/lib/ads/rules';
+import { agreementView, type AgreementView } from '@/lib/ads/revision-views';
+import { getAccount } from '@/lib/ads/store';
+import { cargaTablero } from '@/lib/ads/tareas-datos';
+import { provisionales } from '@/lib/ads/objetivo-rapido';
+
+export type ObjetivoDatos = {
+  vista: AgreementView; tipo: TipoCuenta;
+  /** Coste por resultado de los últimos 30 y 90 días maduros; null si no hubo ninguno. */
+  ahora: number | null; media90: number | null;
+  provisionales: { total: number; incumplen: number } | null;
+};
+
+export async function objetivoDatos(tenantId: string, accountId: string, isAdmin: boolean, now = new Date()): Promise<ObjetivoDatos | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(accountId)) return null;
+  const acc = await getAccount(tenantId, accountId);
+  if (!acc) return null;
+  const p = maturePeriod({ p: '90' }, zonedParts(now, acc.timeZone || 'Europe/Madrid').date).effective;
+  const [vista, t, dias] = await Promise.all([
+    agreementView(tenantId, accountId, isAdmin, now),
+    cargaTablero(tenantId),
+    p ? dailyTotalsByAccount([acc.id], p.from, p.to, tenantId) : []
+  ]);
+  if (!vista) return null;
+  const [coste, n] = dias.reduce(([c, k], d) => [c + d.cost, k + d.conversions], [0, 0]);
+  const filas = t.portfolio?.rows ?? [];
+  return { vista, tipo: acc.accountType ?? null, ahora: filas.find((r) => r.accountId === accountId)?.cpl30 ?? null, media90: n > 0 ? coste / n : null, provisionales: provisionales(filas) };
+}

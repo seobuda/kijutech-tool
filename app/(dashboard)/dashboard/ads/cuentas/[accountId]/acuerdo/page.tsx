@@ -1,22 +1,21 @@
 import { notFound } from 'next/navigation';
-import { History } from 'lucide-react';
-import { Badge, EmptyState, PageContainer } from '@/components/ui/page';
+import { Badge, PageContainer } from '@/components/ui/page';
 import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { agreementView } from '@/lib/ads/revision-views';
 import { AgreementFormView } from './agreement-form';
+import { VersionesAcuerdo } from './versiones';
 import { day, money as fmtMoney } from '@/lib/ads/format';
 import { OUTCOME_LABEL } from '@/lib/ads/revision-rules';
 
 export const dynamic = 'force-dynamic';
 
-const QUALITY: Record<string, string> = { crm: 'medido en CRM', cliente: 'declarado por el cliente', sector: 'supuesto de sector' };
 const money = (v: number | null | undefined, cur: string | null) => fmtMoney(v, cur, { decimals: 2 });
 const when = (iso: string) => day(iso, { year: true });
 
 // Google Ads · acuerdo de objetivos por cliente (NEG-01; paso 7). Formulario con versiones: la fórmula del CPL máximo, la
 // banda de presupuesto, la capacidad, el calendario comercial, las reglas del cliente, la calidad de cada dato y quién lo
-// pactó. Ver: `view`. Guardar: `edit` (la cuota de agencia, solo `admin`).
+// pactó. Ver: `view`. Preparar un borrador: `edit`. Pactar: `admin` (Ads v2, provisional).
 export default async function AdsAgreementPage({ params }: { params: Promise<{ accountId: string }> }) {
   const user = await requirePagePermission('view');
   const { accountId } = await params;
@@ -89,35 +88,13 @@ export default async function AdsAgreementPage({ params }: { params: Promise<{ a
         }
       >
         {canEdit ? (
-          <AgreementFormView accountId={v.accountId} initial={v.form} currency={v.currency} leadsPerMonth={v.leadsPerMonth} canSave={v.canSave} cannotSave={v.cannotSave} feeHidden={v.feeHidden} needsReason={v.versions.length > 0} storedCplMax={v.breakdown.cplMax} collapsed={v.hasCurrent} />
+          <AgreementFormView accountId={v.accountId} initial={v.form} currency={v.currency} leadsPerMonth={v.leadsPerMonth} canSave={v.canSave && isAdmin} cannotSave={v.cannotSave ?? (isAdmin ? null : 'Pactarlo lo hace tu responsable.')} feeHidden={v.feeHidden} needsReason={v.versions.length > 0} storedCplMax={v.breakdown.cplMax} collapsed={v.hasCurrent} />
         ) : (
           <p className="text-sm text-muted-foreground">Hace falta permiso de edición para cambiar el acuerdo. CPL máximo vigente: {money(v.breakdown.cplMax, v.currency)}.</p>
         )}
       </Section>
       <Section title="Versiones" description="Cada cambio del acuerdo, con quién lo pactó, cuándo y por qué.">
-        {v.versions.length ? (
-          <ul className="-m-5 divide-y text-sm">
-            {v.versions.map((x) => (
-              <li key={x.version} className="flex flex-wrap items-start justify-between gap-2 px-5 py-2">
-                <span>
-                  <Badge tone={x.kind === 'acordado' ? 'success' : 'warning'}>
-                    v{x.version} · {x.kind}
-                  </Badge>{' '}
-                  CPL {money(x.cplMax, v.currency)}
-                  {x.quality ? ` (${QUALITY[x.quality] ?? x.quality})` : ''} · {money(x.budgetUsual, v.currency)}/mes
-                  {x.reason && <span className="block text-xs text-muted-foreground">Motivo: {x.reason}</span>}
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  desde {x.validFrom}
-                  {x.agreedBy ? ` · ${x.agreedBy}` : ''} · guardada el {when(x.createdAt)}
-                  {x.creator ? ` por ${x.creator}` : ''}
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <EmptyState icon={History} title="Sin versiones guardadas" description={v.simulated ? 'Las cuentas simuladas no guardan acuerdos.' : 'La primera versión aparecerá aquí al guardar el acuerdo.'} className="py-8" />
-        )}
+        <VersionesAcuerdo v={v} />
       </Section>
     </PageContainer>
   );
