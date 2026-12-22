@@ -192,6 +192,26 @@ describe.skipIf(process.env.ADS17_ISOLATED_DB !== '1')('Guion con cifras maduras
     expect(script.margin.items).toEqual([expect.objectContaining({ name: CAMPAIGN })]);
   });
 
+  it('la ficha mensual no publica sumas si falta un día del intervalo', async () => {
+    const s = await seed({ from: '2026-10-01', to: '2026-12-20', holes: ['2026-11-15'] });
+    const line = (await novemberAt(s)).meeting.split('\n').find((value) => value.startsWith('Este mes:'));
+    expect(line).toContain('cifras pendientes, cobertura incompleta');
+    expect(line).toContain('2026-11-01 al 2026-11-30');
+    expect(line).not.toMatch(/€|CPL|leads|proyección/);
+    await setDays(s, daysBetween('2026-11-01', '2026-11-30'), '33', '7');
+    expect((await novemberAt(s)).meeting.split('\n').find((value) => value.startsWith('Este mes:'))).toBe(line);
+  });
+
+  it('la ficha mensual sí publica un cero con todos los días cubiertos', async () => {
+    const s = await seed({ from: '2026-10-01', to: '2026-12-20' });
+    await setDays(s, daysBetween('2026-11-01', '2026-11-30'), '0', '0');
+    const line = (await novemberAt(s)).meeting.split('\n').find((value) => value.startsWith('Este mes:'));
+    expect(line).toContain('datos del 2026-11-01 al 2026-11-30');
+    expect(line).toContain('0 leads');
+    expect(line).toContain('0');
+    expect(line).not.toContain('pendientes');
+  });
+
   it.each([
     ['actual', '2026-12-01'],
     ['anterior', '2026-11-01']

@@ -291,6 +291,8 @@ export async function monthView(tenantId: string, accountId: string, monthParam:
   let monthLine: string;
   if (close.status === 'pending') {
     monthLine = `${monthLabel(month)}: aún no hay días maduros`;
+  } else if (!close.complete) {
+    monthLine = `${monthLabel(month)}: cifras pendientes, cobertura incompleta del ${close.effective.from} al ${close.effective.to}`;
   } else {
     const wholeMonth = close.calendarFinished && close.monthMature && close.complete;
     const dates = `${wholeMonth ? 'datos' : 'parcial, datos'} del ${close.effective.from} al ${close.effective.to}`;

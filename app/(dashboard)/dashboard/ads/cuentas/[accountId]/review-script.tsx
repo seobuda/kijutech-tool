@@ -10,7 +10,7 @@ import { MEASUREMENT_TITLE } from '@/lib/ads/glossary';
 import { cplCell, cplText } from '@/lib/ads/cpl-display';
 import type { ScriptView } from '@/lib/ads/revision-views';
 import { AddPendingForm, CloseReviewForm, NoticeDraft, PendingButtons } from './revision-ui';
-import { day as fmtDay, money as fmtMoney, when as fmtWhen } from '@/lib/ads/format';
+import { day as fmtDay, money as fmtMoney, num as fmtNum, when as fmtWhen } from '@/lib/ads/format';
 
 const money = (v: number | null | undefined, cur: string | null) => fmtMoney(v, cur);
 const when = (iso: string) => fmtWhen(iso);
@@ -103,7 +103,7 @@ export function ScriptTop({ s, d }: { s: ScriptView; d: AccountDetail }) {
             )}
             <p className="text-xs text-muted-foreground">
               {s.monthConv !== null && s.monthPeriod
-                ? `Leads realizados del ${fmtDay(s.monthPeriod.from)} al ${fmtDay(s.monthPeriod.to)}, sin los 2 últimos días: ${s.monthConv.toLocaleString('es-ES', { maximumFractionDigits: 1 })}.`
+                ? `Leads realizados del ${fmtDay(s.monthPeriod.from)} al ${fmtDay(s.monthPeriod.to)}, sin los 2 últimos días: ${fmtNum(s.monthConv)}.`
                 : 'Leads realizados: Datos maduros pendientes.'}
             </p>
           </>
