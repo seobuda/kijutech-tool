@@ -97,13 +97,13 @@ No construyas nada fuera de lo que se confirme explícitamente — es fácil der
 ## Reglas de autonomía (26 nov 2026, actualizadas para la fase 0 el 15 dic)
 
 Claude termina el trabajo autorizado sin pedir permisos redundantes. Respeta las restricciones del encargo, de Enric y de este repositorio. Los permisos técnicos no implican autoridad para publicar.
-Codex dirige los criterios de aceptación y la comprobación independiente según [Dirección](docs/DIRECCION.md). Una consulta de solo lectura y un encargo local se quedan dentro de su alcance.
+La comprobación independiente la hacen los agentes de la tabla «Quién construye y quién revisa» (más abajo), no Codex, según [Dirección](docs/DIRECCION.md). Una consulta de solo lectura y un encargo local se quedan dentro de su alcance.
 
 **Dentro del encargo aprobado y sus límites de riesgo, Claude avanza sin repetir consultas.**
 - Código, pantallas, rutas, ramas, commits, pruebas, Mapa Visual, `docs/ESTADO.md` y documentos de sesión.
 - **Preparación de migraciones aditivas**: tablas nuevas, columnas nuevas (con valor por defecto o anulables), índices, datos de semilla y
   prompts nuevos. No rompen el código anterior, así que la vuelta atrás del código sigue funcionando.
-- Para integrar una entrega autorizada respeta los controles anteriores a main y los del riesgo más alto. Bajo admite muestra posterior de Codex. Medio requiere su validación antes de publicar. Alto exige además autorización expresa de Enric. No firmes en nombre de ninguno de ellos.
+- Para integrar una entrega autorizada respeta los controles anteriores a main y los del riesgo más alto. Medio y alto requieren la revisión registrada de `revisor-codigo`. Cualquier cambio de diseño, la de `auditor-ux`. Alto exige además autorización expresa de Enric. No registres una revisión que no se ha hecho ni firmes en nombre de Enric.
   Publica por tandas solo cuando corresponda según [Despliegue](docs/DESPLIEGUE.md). Los comandos manuales no son una excepción. Sin migración, si la verificación falla el script vuelve
   solo a la versión anterior. **Con `--migrate` no vuelve solo** (la base ya cambió): como las migraciones son aditivas, Claude
   ejecuta `bash scripts/rollback.sh` (vuelve el código; las tablas o columnas nuevas no molestan al código anterior) y avisa a
@@ -127,14 +127,37 @@ Codex dirige los criterios de aceptación y la comprobación independiente segú
    plan ya aprobado que las nombre.
 
 Las líneas rojas y las restricciones del encargo se conservan aunque una herramienta permita la acción. No ejecutes una migración o un despliegue de alto riesgo por tu cuenta.
+
+**Quién construye y quién revisa** (Enric, 22 dic 2026). Esta tabla es el único sitio donde se decide el reparto; si otro
+documento o memoria dice otra cosa, manda esta. El modelo efectivo de cada agente está en la cabecera de su archivo:
+
+| Papel | Modelo | Dónde se fija | Cuándo |
+|---|---|---|---|
+| Constructor (sesión principal) | Opus 5.6 | `/model` | Siempre |
+| `revisor-codigo` | Sonnet 5.6 (`claude-sonnet-5-6`) | `.claude/agents/revisor-codigo.md` | Antes de cada fusión en `main` |
+| `auditor-ux` | Fable 5.2 (`fable`) | `.claude/agents/auditor-ux.md` | Antes de fusionar cualquier cambio de diseño, en cualquier área de la plataforma |
+| `arquitecto-producto` | Fable 5.2 (`fable`) | `.claude/agents/arquitecto-producto.md` | Antes de construir cambios mayores de Ads |
+| Auditoría del protocolo de decisión | Fable 5.2 (`model: fable` en la llamada) | «Decisiones de diseño», paso 4 | Antes de ejecutar una decisión no trivial |
+
+- Quien construye nunca se audita a sí mismo: ningún revisor usa el modelo del constructor. Si la sesión principal no es
+  Opus, Claude lo avisa antes de construir.
+- Al lanzar los tres agentes con nombre **no se pasa `model`**: el de la llamada pisa el de su archivo.
+- Si un revisor no está disponible, se dice y no se fusiona; no se sustituye en silencio.
+- El documento de sesión anota qué modelo construyó, cuál revisó, sobre qué commit y el veredicto.
+- **Lo que lo hace cumplir**: `deploy.sh` llama a `scripts/brain.py control`, que no deja publicar sin `validado`
+  (`revisor-codigo`) ni, si cambia interfaz de cualquier área, sin `auditado-ux` (`auditor-ux`). Los dos agentes reciben el
+  rango exacto que imprime ese control; a `auditor-ux`, que no ejecuta comandos, se le pasa el diff guardado en un archivo temporal. Pasos en [Despliegue](docs/DESPLIEGUE.md). `tests/protocolo-revision.test.ts` falla si
+  esta tabla y los archivos de los agentes no coinciden.
+- `/design` (maquetas) solo la puede activar Enric. Si `auditor-ux` propone una línea `/design …`, enséñasela tal cual.
+
 **Controles que sustituyen la revisión manual** (obligatorios antes de cada fusión en `main`):
 - Pruebas (`pnpm test` en el contenedor) y `node scripts/check-architecture-map.js`. Sobre el commit exacto que se sube los
   pasa `bash scripts/test-commit.sh` (deja una marca de 24 h) o, si ese commit no tiene marca, `deploy.sh` (con
   `--repetir-pruebas` siempre). `deploy.sh` además pasa las pruebas simuladas en producción. La vuelta automática solo aplica sin migración.
 - **Revisor de código** (`.claude/agents/revisor-codigo.md`) sobre el diff de la rama. Un hallazgo grave se arregla antes de
   fusionar; si no se puede, se apunta en el documento de sesión y se avisa a Enric.
-- **Auditor de UX** (`.claude/agents/auditor-ux.md`) si la rama cambia pantallas de Google Ads
-  (`app/(dashboard)/dashboard/ads/**`), con la lista de archivos y los criterios de aceptación, sin el razonamiento del
+- **Auditor de UX** (`.claude/agents/auditor-ux.md`) si la rama cambia el diseño de cualquier área de la
+  plataforma (Ads, SEO, Operaciones, Clientes, Agentes, componentes comunes, páginas públicas…), con la lista de archivos y los criterios de aceptación, sin el razonamiento del
   diseño. Un hallazgo demostrado de gravedad alta se arregla antes de fusionar; una preferencia estética nunca bloquea.
 - Después de cada despliegue, Claude le cuenta a Enric qué ha cambiado, el resultado de la verificación y cómo deshacerlo
   (`bash scripts/rollback.sh`; producción en solo lectura con `bash scripts/server-status.sh`). No hay SSH libre al servidor:
@@ -476,7 +499,7 @@ ellos decide solo, sin esperar a Enric (salvo las líneas rojas de «Reglas de a
 3. **Escribe la decisión como hipótesis** y cuestiónala tres veces desde ángulos distintos (¿cumple el objetivo final?;
    ¿qué coste o riesgo oculto tiene a semanas vista?; ¿hay algo que ya tenemos y no usamos?).
 4. **Auditoría independiente con un modelo distinto del que hizo el trabajo** (regla de Enric, 11 dic 2026: auditar con el
-   mismo modelo comparte sus puntos ciegos). Si construye Opus, audita Fable 5.2 (`model: fable`) o Sonnet; nunca Opus.
+   mismo modelo comparte sus puntos ciegos): el de la tabla «Quién construye y quién revisa» de «Reglas de autonomía».
    Lanza un subagente (herramienta Agent, esfuerzo alto) al que se le da el problema, las alternativas y los ficheros relevantes, y se le pide que busque fallos
    en la decisión, no que la confirme. Si encuentra un fallo serio, vuelve al paso 1. Cuando la decisión se traduce en
    código, pasa además el revisor de código (`.claude/agents/revisor-codigo.md`) sobre el diff.

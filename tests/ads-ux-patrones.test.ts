@@ -160,13 +160,12 @@ describe('Product Architect · definición de los agentes, la skill y la regla',
   };
 
   it.each([
-    ['.claude/agents/arquitecto-producto.md', 'arquitecto-producto', 'fable'],
-    // 12 dic 2026: el auditor pasa a Fable (regla de Enric del 11 dic: lo que construye Opus lo audita otro modelo).
-    ['.claude/agents/auditor-ux.md', 'auditor-ux', 'fable']
-  ])('%s: solo lee (Read, Grep, Glob), modelo fijado y sin memoria propia', (file, name, model) => {
+    // El modelo de cada agente lo comprueba tests/protocolo-revision.test.ts contra la tabla de CLAUDE.md.
+    ['.claude/agents/arquitecto-producto.md', 'arquitecto-producto'],
+    ['.claude/agents/auditor-ux.md', 'auditor-ux']
+  ])('%s: solo lee (Read, Grep, Glob) y sin memoria propia', (file, name) => {
     const fm = frontmatter(file);
     expect(fm.name).toBe(name);
-    expect(fm.model).toBe(model);
     expect(fm.description?.length ?? 0).toBeGreaterThan(80);
     const tools = (fm.tools ?? '').split(',').map((t) => t.trim()).filter(Boolean);
     expect(tools.length, 'sin «tools» el agente heredaría todas las herramientas').toBeGreaterThan(0);

@@ -35,8 +35,16 @@ class Fixture(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
         self.git("init","-b","main")
+        self.agent("revisor-codigo","claude-sonnet-5-6")
+        self.agent("auditor-ux","fable")
         self.base = self.commit("README.md")
-        self.target = self.commit("lib/ejemplo.ts")
+        self.target = self.commit("tests/ejemplo.ts")
+
+    def agent(self,name,model):
+        f = self.root/".claude"/"agents"/(name+".md")
+        f.parent.mkdir(exist_ok=True,parents=True)
+        f.write_text("---\nname: "+name+"\nmodel: "+model+"\n---\n",encoding="utf-8")
+        self.git("add","--",".claude/agents/"+name+".md")
 
     def git(self,*args):
         return sp.check_output(["git","-C",str(self.root),"-c","user.name=Prueba F0",
@@ -51,8 +59,8 @@ class Fixture(unittest.TestCase):
         self.git("commit","-qm","Entrega simulada")
         return self.git("rev-parse","HEAD")
 
-    def check(self,event=None,a=None,b=None,migrate=False,level="bajo",confirm=None):
-        opts=SimpleNamespace(base=a or self.base, objetivo=b or self.target,
+    def check(self,event=None,a=None,b=None,migrate=False,level="bajo",confirm=None,verdict="aprobar"):
+        opts=SimpleNamespace(base=a or self.base, objetivo=b or self.target, veredicto=verdict,
                              migracion=migrate,riesgo=level,cmd="registrar" if event else "control",
                              evento=event,confirmo=confirm,evidencia="Caso ficticio")
         with redirect_stdout(io.StringIO()):
@@ -92,6 +100,72 @@ class Fixture(unittest.TestCase):
         self.assertEqual(self.check(),0)
         self.check("corregir")
         self.assertEqual(self.check(),2)
+
+    def test_design_change_in_any_area_requires_ux_audit(self):
+        t = self.commit("app/(dashboard)/dashboard/seo/page.tsx")
+        self.check("validado",b=t)
+        self.assertEqual(self.check(b=t),2)
+        self.check("auditado-ux",b=t)
+        self.assertEqual(self.check(b=t),0)
+        self.check("corregir",b=t)
+        self.check("validado",b=t)
+        self.assertEqual(self.check(b=t),2)
+
+    def test_what_counts_as_design(self):
+        for f in ["app/globals.css","app/(dashboard)/dashboard/operaciones/x.tsx","components/app-shell/nav.ts",
+                  "components/ui/card.tsx","lib/ads/glossary.ts","lib/seo/format.ts","lib/ads/vistas.ts","lib/ads/lab/experiments.ts",
+                  "modules/seo/manifest.json","app/share/[token]/page.tsx"]:
+            self.assertTrue(brain.touches_ui([f]),f)
+        for f in ["app/api/x/route.ts","lib/db/schema.ts","lib/db/migrations/0001.sql","tests/x.test.ts","docs/ESTADO.md","scripts/deploy.sh"]:
+            self.assertFalse(brain.touches_ui([f]),f)
+
+    def test_rejection_applies_with_and_without_migration(self):
+        self.check("validado",migrate=True)
+        self.check("autorizado",migrate=True,confirm=self.target)
+        self.assertEqual(self.check(migrate=True),0)
+        self.check("corregir")
+        self.assertEqual(self.check(migrate=True),2)
+
+    def test_review_records_model_and_rejects_block_or_builder(self):
+        for verdict in ("bloquear",None):
+            with self.assertRaises(ValueError):
+                self.check("validado",verdict=verdict)
+        self.check("validado")
+        self.assertEqual(brain.history()[-1]["modelo"],"claude-sonnet-5-6")
+        for model in ("claude-opus-5-6","inherit",""):
+            self.agent("revisor-codigo",model)
+            t = self.commit("tests/otro.ts")
+            with self.assertRaises(ValueError):
+                self.check("validado",b=t)
+
+    def test_old_record_without_model_is_read_but_not_enough(self):
+        self.check("validado")
+        path = next(brain.registry().glob("*.json"))
+        row = json.loads(path.read_text(encoding="utf-8"))
+        del row["modelo"]
+        path.write_text(json.dumps(row),encoding="utf-8")
+        self.assertEqual(self.check(),2)
+
+    def test_review_survives_merge_and_closing_docs_only(self):
+        self.git("switch","-c","feature")
+        reviewed = self.commit("tests/nuevo.ts")
+        self.check("validado",b=reviewed)
+        self.commit("docs/sessions/cierre.md")
+        self.git("switch","main")
+        self.git("merge","--no-ff","feature","-m","Fusión")
+        merged = self.git("rev-parse","HEAD")
+        self.assertEqual(self.check(b=merged),0)
+        self.check("corregir",b=reviewed)
+        self.assertEqual(self.check(b=merged),2)
+        self.check("validado",b=merged)
+        self.assertEqual(self.check(b=self.commit("tests/colado.ts")),2)
+
+    def test_enric_authorization_is_never_inherited(self):
+        t = self.commit("scripts/x.sh")
+        self.check("validado",b=t)
+        self.check("autorizado",b=t,confirm=t)
+        self.assertEqual(self.check(b=t),0)
+        self.assertEqual(self.check(b=self.commit("docs/sessions/x.md")),2)
 
     def test_manual_high_requires_separate_enric(self):
         self.check("validado",level="alto")
@@ -253,6 +327,7 @@ class Fixture(unittest.TestCase):
         self.assertIn('"$(current_base)" == "$MAIN_SHA"', s)
         self.assertIn('BRAIN_OPTS+=(--migracion)',s)
         self.assertLess(s.index("\ncheck_review\n"), s.index('MARK='))
+        self.assertLess(s.index("scripts/test_brain.py"), s.index("\ncheck_review\n"))
         guard = s[s.index('check_upload() {'):].split('\n}', 1)[0]
         self.assertIn('observed="$(current_base)"', guard)
         self.assertIn('if [[ "$observed" != "$BASE_SHA" ]]', guard)

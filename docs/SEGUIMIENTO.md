@@ -4,6 +4,7 @@ Punto de partida del 15 de diciembre de 2026. Para cada encargo, una fila abiert
 
 | ID | Estado inicial y responsable | Próxima comprobación |
 |---|---|---|
+| [PROTOCOLO-REVISION](sessions/2026-12-22-23-protocolo-revision.md) | Claude. Control de revisión ampliado en `fix/protocolo-revision`. Riesgo alto. | Autorización de Enric para publicar. |
 | [ADS-V2-N1](sessions/2026-12-22-ads-v2-navegacion.md) | Contrato puro completado en 2a31e23e: catálogo, destinos y estado. 89 pruebas, tipos, mapa y revisión aprobados; global 4.665 aprobadas/218 omitidas. | No acredita destinos activados, datos D12 ni navegación visual. |
 | [ADS-V2-N2](sessions/2026-12-22-ads-v2-lateral.md) | Lateral, selector y barra de 60 px implementados; 46 pruebas de componentes, 106 de regresión, tipos y revisión aprobados. Inter local responde por HTTP. | Global N2 y navegador pendientes. Lateral aún sin montar: necesita D12 y equivalencia funcional de destinos. |
 | [CLAUDE-PARALELO](sessions/2026-12-21-claude-paralelo.md) | Completado en local: dos Opus 5.6 reales simultáneos, archivos disjuntos y sesiones separadas. 120 pruebas administrativas y revisión aprobadas. | Mantener ID y subtarea en correcciones; sin publicación. |
@@ -48,6 +49,8 @@ En la raíz del proyecto, ejecuta `python -I -X utf8 scripts/brain.py estado`. C
 Si no existe un registro, conservar «sin evidencia». Los registros son locales al repositorio Git y compartidos entre sus worktrees. No viajan a otros clones. Guarda el veredicto no confidencial y la referencia técnica en la sesión. En otro equipo reconstruye la historia con esas referencias y revalida la versión antes de publicar. Una sesión puede contener varias entregas y una entrega puede abarcar varias sesiones.
 
 ## Delegar sin copiar conversaciones
+
+Desde el 22 de diciembre se trabaja solo con Claude ([PROTOCOLO-REVISION](sessions/2026-12-22-23-protocolo-revision.md)). Donde esta página dice que Codex revisa o dictamina, lo hacen `revisor-codigo` y `auditor-ux`.
 
 1. Codex selecciona un trabajo autorizado y redacta el ID, objetivo observable, versión base, límites, caminos relevantes, criterios numerados, pruebas, reversión y entregable. Revisa si ya existe un componente útil o trabajo en curso con ese ID.
 2. En la copia y rama correctas, usa [el asistente de entrega](../scripts/encargo-claude.py). Por defecto muestra una vista previa. El texto se entrega literalmente. Sin credenciales, correos completos, datos de clientes ni archivos adicionales. Usa un resumen breve y rutas relativas. Si hay una sesión activa de Claude en la misma rama, no abras otra para modificarla.

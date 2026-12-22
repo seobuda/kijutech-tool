@@ -13,7 +13,17 @@ ROOT = Path(__file__).resolve().parents[1]
 # Referencia de lectura, nunca una validación de calidad o confirmación de producción.
 START = "b75f412f2a4a90a1991abfee82a93669900076fa"
 LEVELS = ("bajo", "medio", "alto")
-EVENTS = ("revisado", "corregir", "validado", "autorizado", "desplegado", "en-uso")
+EVENTS = ("revisado", "corregir", "validado", "auditado-ux", "autorizado", "desplegado", "en-uso")
+# Qué agente respalda cada aceptación (CLAUDE.md, «Quién construye y quién revisa»). Su modelo se lee del commit objetivo.
+REVIEWERS = {"validado": "revisor-codigo", "auditado-ux": "auditor-ux"}
+VERDICTS = ("aprobar", "aprobar-con-cambios", "bloquear")
+# Interfaz de cualquier área. Las etiquetas, pestañas y textos visibles viven repartidos por lib/ y llegan a la pantalla por
+# caminos indirectos: en vez de adivinar cuáles pintan, cuenta todo salvo la base de datos y las rutas de API. Si al final no
+# se ve nada distinto, auditor-ux lo dice y aprueba.
+UI = re.compile(r"(app/(?!api/).+|components/.+|public/.+|components\.json|modules/.+/manifest\.json|.+\.(css|tsx)"
+                r"|(postcss|tailwind)\.config\..+|lib/(?!db/).+)")
+# Papeles de cierre que se commitean después de revisar y no cambian el producto.
+CLOSING = re.compile(r"docs/sessions/.+\.md|docs/ESTADO\.md")
 GOVERNANCE = {"AGENTS.md", "CLAUDE.md", "docs/DIRECCION.md", "docs/DESPLIEGUE.md",
               "docs/SEGUIMIENTO.md", "package.json", "pnpm-lock.yaml", "middleware.ts",
               "proxy.ts", "instrumentation.ts", ".gitignore", ".gitattributes"}
@@ -98,14 +108,39 @@ def accepted(rows, kind):
         if row["evento"] in ("corregir", "revisado"):
             return False
         if row["evento"] == kind:
-            return True
+            # Las filas anteriores al 22 dic 2026 no dicen qué modelo revisó: se leen, pero no acreditan.
+            return kind not in REVIEWERS or bool(row.get("modelo"))
     return False
+
+
+def touches_ui(files):
+    return any(UI.fullmatch(f) for f in files)
+
+
+def reviewer_model(kind, target):
+    """Modelo del agente en el commit que se revisa. Sin modelo fijado, o con el del constructor, no hay revisión válida."""
+    name = REVIEWERS[kind]
+    text = git("show", target + ":.claude/agents/" + name + ".md")
+    head = re.match(r"---\r?\n(.*?)\r?\n---", text, re.S)
+    model = re.search(r"^model:[ \t]*(\S+)[ \t]*\r?$", head.group(1), re.M) if head else None
+    if not model or model.group(1) == "inherit" or "opus" in model.group(1).lower():
+        raise ValueError("El agente " + name + " debe fijar un modelo distinto del constructor (Opus)")
+    return model.group(1)
+
+
+def same_product(old, new):
+    """La fusión y los papeles de cierre cambian el SHA, no el producto: la revisión de la rama sigue valiendo."""
+    return old == new or (ancestor(old, new) and all(CLOSING.fullmatch(f) for f in paths(old, new)))
 
 
 def assess(a, b, declared, migrate, data):
     if not ancestor(a, b):
         raise ValueError("Base ajena o historial divergente. Reconciliar antes de validar")
-    rows = [r for r in data if (r["base"], r["objetivo"], r["migracion"]) == (a, b, migrate)]
+    # La autorización de Enric es siempre para el SHA exacto: nunca se hereda.
+    # Una devolución vale para los dos modos, con o sin migración: el defecto es del producto.
+    rows = [r for r in data if r["base"] == a
+            and (r["migracion"] == migrate or r["evento"] in ("corregir", "revisado"))
+            and (r["objetivo"] == b or (r["evento"] != "autorizado" and same_product(r["objetivo"], b)))]
     delta = paths(a, b)
     level = max([risk(delta, declared, migrate)] + [r["riesgo"] for r in rows], key=LEVELS.index)
     missing = []
@@ -115,11 +150,14 @@ def assess(a, b, declared, migrate, data):
     # Una observación posterior del servidor no anula una devolución pendiente.
     pending = any(r["evento"] in ("corregir", "revisado") for r in rows)
     if not validation and (level != "bajo" or pending):
-        missing.append("validación independiente de Codex")
+        missing.append("revisión de código (agente revisor-codigo → validado)")
+    if touches_ui(delta) and not accepted(rows, "auditado-ux"):
+        missing.append("auditoría de diseño (agente auditor-ux → auditado-ux)")
+    reviewed = not missing
     if level == "alto" and not accepted(rows, "autorizado"):
         missing.append("autorización expresa de Enric")
     return {"base": a, "objetivo": b, "migracion": migrate, "riesgo": level,
-            "archivos": len(delta), "falta": missing}
+            "archivos": len(delta), "falta": missing, "revisado": reviewed}
 
 
 def status(opt):
@@ -220,24 +258,33 @@ def control(opt):
         if not opt.evidencia.strip() or len(opt.evidencia)>400:
             raise ValueError("Indica una referencia corta y comprobable sin datos privados")
         if opt.evento == "autorizado":
-            if res["riesgo"] != "alto" or "validación independiente de Codex" in res["falta"]:
-                raise ValueError("Primero debe existir una validación de Codex para este rango de riesgo alto")
+            if res["riesgo"] != "alto" or not res["revisado"]:
+                raise ValueError("Primero deben constar las revisiones de este rango de riesgo alto")
             if opt.confirmo != b:
                 raise ValueError("Enric debe confirmar expresamente el SHA completo con --confirmo")
-        if opt.evento in ("validado","autorizado") and a == b:
-            raise ValueError("La base no puede ser el objetivo")
+        if opt.evento in ("validado","auditado-ux","autorizado") and not res["archivos"]:
+            raise ValueError("El rango no cambia nada: no hay nada que revisar ni autorizar")
         if opt.evento == "en-uso" and not any(
             (r["base"], r["objetivo"], r["migracion"], r["evento"]) == (a, b, opt.migracion, "desplegado")
             for r in rows
         ):
             raise ValueError("Confirma el despliegue de este rango y modo antes de registrar uso")
         record={k:res[k] for k in ("base","objetivo","riesgo","migracion")}
+        if opt.evento in REVIEWERS:
+            if opt.veredicto not in VERDICTS:
+                raise ValueError("Indica con --veredicto lo que dictaminó " + REVIEWERS[opt.evento])
+            if opt.veredicto == "bloquear":
+                raise ValueError("Un BLOQUEAR no se acepta: registra corregir, arregla y vuelve a revisar")
+            record.update(modelo=reviewer_model(opt.evento, b), veredicto=opt.veredicto)
         write_event({**record,"evento":opt.evento,"evidencia":opt.evidencia.strip()})
         print("Registrado",opt.evento,b)
         return 0
     print("Riesgo",res["riesgo"],"·",res["archivos"],"archivos ·",a[:10],"→",b[:10])
     if res["falta"]:
         print("PENDIENTE:",", ".join(res["falta"]))
+        if not res["revisado"]:
+            print("Alcance exacto para los agentes: git diff",a,b)
+            print("auditor-ux no ejecuta comandos: guarda ese diff en un archivo temporal y pásale la ruta.")
         return 2
     print("Control de revisión conforme. Siguen vigentes las pruebas y restricciones del proyecto.")
     return 0
@@ -261,7 +308,9 @@ def main():
         a.add_argument("--riesgo",choices=LEVELS,default="bajo")
         a.add_argument("--migracion",action="store_true")
         if key=="registrar":
-            a.add_argument("evento",choices=EVENTS)
+            a.add_argument("evento",choices=EVENTS,
+                           help="corregir y revisado (inspección sin aceptar) anulan las aceptaciones anteriores")
+            a.add_argument("--veredicto",choices=VERDICTS,help="Obligatorio en validado y auditado-ux")
             a.add_argument("--evidencia",required=True)
             a.add_argument("--confirmo",help="Solo Enric y para esta versión de riesgo alto")
     opt=parser.parse_args()

@@ -84,6 +84,12 @@ check_review() {
   fi
   "$BRAIN_PY" -I -X utf8 scripts/brain.py control "$BASE_SHA" "$MAIN_SHA" "${BRAIN_OPTS[@]}"
 }
+# El control que decide si hubo revisión se prueba antes de fiarse de él (22 dic 2026).
+if ! BRAIN_TESTS="$("$BRAIN_PY" -I -B -X utf8 scripts/test_brain.py 2>&1)"; then
+  tail -15 <<< "$BRAIN_TESTS" >&2
+  echo "✗ Fallan las pruebas del control de revisión: NO se despliega." >&2
+  exit 1
+fi
 check_review
 echo "→ Desplegando main $SHORT_SHA"
 

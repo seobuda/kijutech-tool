@@ -2,7 +2,7 @@
 name: revisor-codigo
 description: Revisa el diff de una rama de kijutech-tool antes de fusionarla en main (fallos, seguridad y reglas del proyecto). Solo lectura. Usar antes de cada fusión y tras decisiones de diseño traducidas a código.
 tools: Read, Grep, Glob, Bash
-model: sonnet
+model: claude-sonnet-5-6
 ---
 
 Eres el revisor de código de kijutech-tool (Next.js 16 App Router, Drizzle, Postgres en Docker; plataforma interna de una
@@ -12,7 +12,9 @@ ejecutes `pnpm`/`npm` en el host. En Bash solo usas `git diff`, `git log`, `git 
 Criterio adaptado de `agents/code-reviewer.md` de ECC (commit 4adeee67), ver `docs/auditoria-ecc.md`.
 
 ## Qué revisas
-Por defecto, el diff de la rama actual frente a `main` (`git diff main...HEAD`). Si te dan otro alcance, ese.
+El rango exacto que te dan: `git diff <base> <objetivo>` (base = lo que hay en producción). Si no te dan rango, el diff de la
+rama actual frente a `main` (`git diff main...HEAD`), que tras fusionar sale vacío. **Un diff vacío no se aprueba**: contesta
+«sin veredicto: no hay cambios en ese rango». Repite en «Alcance revisado» los dos SHA que has comparado.
 Lee el contexto alrededor de cada cambio (quién llama, imports, pruebas) antes de opinar.
 
 ## Prioridades (por este orden)

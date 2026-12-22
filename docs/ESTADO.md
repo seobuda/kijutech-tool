@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **22 dic 2026 · [Protocolo de revisión](sessions/2026-12-22-23-protocolo-revision.md).** El despliegue exige la revisión de código de `revisor-codigo` y, si cambia interfaz de cualquier área, la de `auditor-ux`. Reparto de modelos en `CLAUDE.md`. Se trabaja solo con Claude.
+
 > **22 dic 2026 · Navegación v2.** [N1](sessions/2026-12-22-ads-v2-navegacion.md) completado como contrato puro: 89 pruebas, tipos, revisión y global de 4.665 aprobadas/218 omitidas. [N2](sessions/2026-12-22-ads-v2-lateral.md) prepara lateral y selector, barra general de 60 px, tema oscuro encapsulado e Inter local. 46 pruebas de componentes y patrones aprobadas. El lateral no está montado; D12, equivalencia de destinos y navegador siguen pendientes. No se cierra §9 ni se publica.
 
 > **22 dic 2026 · Ads v2 en desarrollo local.** [Consumidores D2](sessions/2026-12-22-ads-v2-consumidores.md): ventanas maduras y cobertura extendidas a planificación, informes, semana y guion. Incremento anterior con 4.560 pruebas globales aprobadas; guion posterior con pruebas específicas aprobadas y revisión visual pendiente. [Navegación N1](sessions/2026-12-22-ads-v2-navegacion.md): catálogo puro de nueve entradas globales y once de cuenta, sin activar UI ni rutas. Las 19 pantallas y §9 global siguen abiertas. Sin publicación.
@@ -2277,7 +2279,8 @@ de la información (demasiadas secciones apiladas en vertical en la entrada al m
   en `referencia/` (principios, tablas, formularios y navegación, redacción, gráficas y fuentes con repo, SHA y licencia).
   **Ninguna skill externa instalada** (decisión 1): su conocimiento se reescribió citando la fuente.
 - **Agentes** `.claude/agents/arquitecto-producto.md` (`model: fable`, esfuerzo alto, precarga la skill) y `auditor-ux.md`
-  (`model: opus`, contexto limpio, disciplina de `revisor-codigo`). Los dos solo con Read, Grep y Glob.
+  (nació con `model: opus`; hoy `fable`, contexto limpio, disciplina de `revisor-codigo`). Los dos solo con Read, Grep y Glob.
+  Reparto de modelos vigente: `CLAUDE.md`, tabla «Quién construye y quién revisa».
 - **Regla por ruta** `.claude/rules/ads-ui.md` (`paths` a `app/(dashboard)/dashboard/ads/**`): orientación al tocar pantallas
   de Ads. Que se cargue de verdad con la carpeta entre paréntesis está **sin verificar** (se comprueba en una sesión nueva).
 - **Documentos** en `docs/ads/`: `PRODUCTO-ADS.md` (para quién y para qué), `ARQUITECTURA-INFORMACION-ADS.md` (mapa de rutas
@@ -3557,7 +3560,8 @@ añadiría más de 40 000 tokens fijos y entre 6 y 8 procesos por herramienta.
   aditivas, desplegar por tandas) y solo para ante las líneas rojas: migraciones destructivas, efectos hacia fuera con clientes
   o dinero, login y sesión, borrar datos reales, Docker y dependencias.
 - **`CLAUDE.md`, «Decisiones de diseño»:** protocolo de decisión con 3 puntos de vista expertos, 3 alternativas, auditoría
-  independiente con Opus 5.5 en esfuerzo alto y revisor de código.
+  independiente (entonces con Opus 5.5; desde el 11 dic, siempre otro modelo que el constructor) y revisor de código.
+  Reparto vigente desde el 22 dic: `CLAUDE.md`, tabla «Quién construye y quién revisa».
 - **`.claude/agents/revisor-codigo.md`:** revisor del diff antes de fusionar (criterio adaptado de ECC, reglas nuestras).
 - **`.claude/settings.json`:** reglas `deny` (claves SSH, AWS y `.pem`, `ssh`/`scp`/`nc` directos, `--no-verify`,
   `ANTHROPIC_BASE_URL`). Enric quitó las preguntas de `deploy.sh --migrate` y `db:migrate`.
