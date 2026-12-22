@@ -2,18 +2,20 @@ import 'server-only';
 // Módulo Google Ads · rediseño E7 (2 dic 2026; docs/ads/REDISENO-ADS.md §5 y §9): la mesa de trabajo «Rendimiento».
 // Una tabla por nivel (campañas, grupos, palabras clave, anuncios) para los últimos 7, 14, 30 o 90 días maduros (R2 / D2:
 // sin hoy ni los 2 últimos días cerrados, que aún reciben leads; la regla vive en `maturePeriod`, lib/ads/periodo.ts), con lo
-// sumable del periodo y, aparte, lo no sumable de la foto de 30 días de Google (cuota, parte superior, primera posición,
-// perdida por ranking y, en campañas, por presupuesto). Solo lectura y sin llamadas a Google.
+// sumable del periodo y, aparte, lo no sumable (cuota, parte superior, primera posición, perdida por ranking y, en campañas,
+// por presupuesto), siempre del mismo periodo efectivo: foto de Google con esos extremos exactos o, solo en campañas,
+// agregación diaria. Sin ninguna de las dos, null. Solo lectura y sin llamadas a Google.
 import { and, desc, eq, gte, inArray, lte, max, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { adsAccounts, adsCampaignShare, adsCampaigns, adsDailyAd, adsDailyAdGroup, adsDailyCampaign, adsDailyKeyword, adsDailySegment, adsDetailEntity, adsDetailWindow, adsQualityDaily, adsTermDaily, adsTerms } from '@/lib/db/schema';
+import { adsAccounts, adsCampaigns, adsDailyAd, adsDailyAdGroup, adsDailyCampaign, adsDailyKeyword, adsDailySegment, adsDetailEntity, adsDetailWindow, adsQualityDaily, adsTermDaily, adsTerms } from '@/lib/db/schema';
 import { segmentLabel } from '@/lib/ads/why-dims';
 import { MOTIVE_INFO, type TermMotive } from '@/lib/ads/term-labels';
 import { addDays, zonedParts } from '@/lib/ads/rules';
 import { datosHref, type Period } from '@/lib/ads/datos';
 import { maturePeriod, withPeriod, type MaturePeriod, type PeriodQuery } from '@/lib/ads/periodo';
 import { latestGoal } from '@/lib/ads/findings-store';
-import { getSyncState } from '@/lib/ads/store';
+import { bestShare } from '@/lib/ads/share';
+import { getSyncState, latestShareSnapshots, shareDays } from '@/lib/ads/store';
 import { effectiveDetailSince } from '@/lib/ads/perf-rules';
 import { AD_TYPE_LABEL, addPerf, derivePerf, labelOf, MATCH_LABEL, shareNum, STATUS_LABEL, STRENGTH_LABEL, ZERO_PERF, type PerfLevel, type PerfSums } from '@/lib/ads/perf-rules';
 
@@ -36,7 +38,8 @@ export type PerfView = {
   state: 'ok' | 'sin_descargar' | 'solo_pmax';
   rows: PerfViewRow[];
   totals: PerfViewRow | null;
-  /** Día de la foto de 30 días de las cuotas (null: aún no hay). */
+  /** Día de la foto de cuotas más reciente entre las usadas, todas con los extremos exactos from/to. null: no se ha usado
+   *  ninguna foto (en campañas puede haber cuotas igualmente, agregadas de los días del periodo). */
   shareDay: string | null;
   /** Revisor E7: grupos, palabras y anuncios solo existen desde su primera descarga (30 días como mucho). Si el periodo pedido
    *  empieza antes, el primer día con datos; si el nivel se quedó atrás, su último día bueno. null = cubre el periodo. */
@@ -112,9 +115,21 @@ export async function perfView(tenantId: string, accountId: string, q: { level: 
       .from(adsDailyCampaign)
       .where(and(eq(adsDailyCampaign.tenantId, tenantId), eq(adsDailyCampaign.accountId, accountId), gte(adsDailyCampaign.day, from), lte(adsDailyCampaign.day, to)))
       .groupBy(adsDailyCampaign.campaignId);
-    const [snap] = await db.select({ day: max(adsCampaignShare.snapshotDay) }).from(adsCampaignShare).where(and(eq(adsCampaignShare.tenantId, tenantId), eq(adsCampaignShare.accountId, accountId), eq(adsCampaignShare.windowDays, 30)));
-    const shares = snap?.day ? await db.select().from(adsCampaignShare).where(and(eq(adsCampaignShare.tenantId, tenantId), eq(adsCampaignShare.accountId, accountId), eq(adsCampaignShare.windowDays, 30), eq(adsCampaignShare.snapshotDay, snap.day))) : [];
-    const shareBy = new Map(shares.map((s) => [s.campaignNativeId, s]));
+    // Cuotas del periodo efectivo from/to: la foto de Google (solo existe de 7 y 30 días) si sus extremos son exactamente esos;
+    // si no, la agregación diaria del periodo, ponderada por impresiones elegibles y con cobertura suficiente (`bestShare`).
+    // Sin cuota válida queda null, nunca 0 ni la foto de otras fechas.
+    const photoDays: 7 | 30 | null = days === 7 ? 7 : days === 30 ? 30 : null;
+    const [snapshots, dailyShares] = await Promise.all([
+      photoDays ? latestShareSnapshots(tenantId, accountId, photoDays, { from, to }) : null,
+      shareDays(tenantId, accountId, from, to)
+    ]);
+    const dailyBy = new Map<string, typeof dailyShares>();
+    for (const d of dailyShares) {
+      const own = dailyBy.get(d.campaignNativeId);
+      if (own) own.push(d);
+      else dailyBy.set(d.campaignNativeId, [d]);
+    }
+    const shareBy = new Map(camps.map((c) => [c.nativeId, bestShare(snapshots?.get(c.nativeId) ?? null, dailyBy.get(c.nativeId) ?? [], from, to)]));
     const byId = new Map(camps.map((c) => [c.id, c]));
     const list = rows
       .map((r) => {
@@ -132,16 +147,21 @@ export async function perfView(tenantId: string, accountId: string, q: { level: 
             href: withPeriod(datosHref(accountId, { campaign: c.nativeId }), maturity.query),
             sub: [labelOf(STATUS_LABEL, c.status), c.channel === 'SEARCH' ? 'Búsqueda' : c.channel === 'PERFORMANCE_MAX' ? 'Máximo rendimiento' : c.channel].filter(Boolean).join(' · '),
             ...metricsOf(s),
-            is: shareNum(sh?.impressionShare),
-            top: shareNum(sh?.topShare),
-            absTop: shareNum(sh?.absTopShare),
+            is: shareNum(sh?.is),
+            top: shareNum(sh?.top),
+            absTop: shareNum(sh?.absTop),
             rankLost: shareNum(sh?.rankLost),
             budgetLost: shareNum(sh?.budgetLost)
           } as PerfViewRow
         };
       })
       .filter((x): x is NonNullable<typeof x> => Boolean(x));
-    return { ...base, state: 'ok', rows: list.map((x) => x.row), totals: totalsOf(list), shareDay: snap?.day ?? null };
+    // Solo se anuncia foto si alguna campaña visible la usa; con todas agregadas por días, shareDay es null.
+    const photoDay = list.reduce<string | null>((latest, { row }) => {
+      const day = shareBy.get(row.id)?.source === 'google' ? snapshots?.get(row.id)?.snapshotDay : null;
+      return day && (!latest || day > latest) ? day : latest;
+    }, null);
+    return { ...base, state: 'ok', rows: list.map((x) => x.row), totals: totalsOf(list), shareDay: photoDay };
   }
 
   // Bloque 3 (3 dic): términos de búsqueda (lo que descarga Términos, por término normalizado) y dispositivos y redes.
@@ -212,9 +232,16 @@ export async function perfView(tenantId: string, accountId: string, q: { level: 
   let shareDay: string | null = null;
   const windowBy = new Map<string, typeof adsDetailWindow.$inferSelect>();
   if (level !== 'anuncio') {
-    const [snap] = await db.select({ day: max(adsDetailWindow.snapshotDay) }).from(adsDetailWindow).where(and(eq(adsDetailWindow.tenantId, tenantId), eq(adsDetailWindow.accountId, accountId), eq(adsDetailWindow.level, level), eq(adsDetailWindow.windowDays, 30)));
-    shareDay = snap?.day ?? null;
-    if (shareDay) for (const w of await db.select().from(adsDetailWindow).where(and(eq(adsDetailWindow.tenantId, tenantId), eq(adsDetailWindow.accountId, accountId), eq(adsDetailWindow.level, level), eq(adsDetailWindow.windowDays, 30), eq(adsDetailWindow.snapshotDay, shareDay)))) windowBy.set(`${w.adGroupNativeId}|${w.entityId}`, w);
+    // Cuotas del periodo efectivo from/to: solo la foto de Google con esos extremos exactos. Aquí no hay agregación diaria de
+    // reserva porque no se guardan denominadores diarios de grupos ni palabras: sin foto exacta, las cuotas quedan null.
+    const exactWindow = and(eq(adsDetailWindow.tenantId, tenantId), eq(adsDetailWindow.accountId, accountId), eq(adsDetailWindow.level, level), eq(adsDetailWindow.windowDays, days), eq(adsDetailWindow.windowFrom, from), eq(adsDetailWindow.windowTo, to));
+    const [snap] = await db.select({ day: max(adsDetailWindow.snapshotDay) }).from(adsDetailWindow).where(exactWindow);
+    if (snap?.day) {
+      const photoRows = await db.select().from(adsDetailWindow).where(and(exactWindow, eq(adsDetailWindow.snapshotDay, snap.day)));
+      for (const w of photoRows) windowBy.set(`${w.adGroupNativeId}|${w.entityId}`, w);
+      // Una foto sin ninguna cuota no se anuncia.
+      if (photoRows.some((w) => [w.impressionShare, w.topShare, w.absTopShare, w.rankLost].some((v) => v != null))) shareDay = snap.day;
+    }
   }
   const shareCols = (k: string) => {
     const w = windowBy.get(k);

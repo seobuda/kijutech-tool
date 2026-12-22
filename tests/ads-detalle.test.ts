@@ -125,6 +125,9 @@ describe('Ads E6 · descarga diaria (simulado, base de datos real)', () => {
     const win = await db.select().from(adsDetailWindow).where(eq(adsDetailWindow.accountId, acc.id));
     expect(new Set(win.map((w) => w.level))).toEqual(new Set(['grupo', 'palabra']));
     expect(win.every((w) => w.snapshotDay === day && w.windowDays === 30)).toBe(true);
+    // R2: grupos y palabras usan la misma ventana madura de 30 días; el día de la foto sigue siendo el real.
+    expect(win.map((w) => [w.windowFrom, w.windowTo])).toEqual(win.map(() => [addDays(day, -32), addDays(day, -3)]));
+    expect(win.every((w) => addDays(w.windowFrom, w.windowDays - 1) === w.windowTo)).toBe(true);
     // Cuadra con la campaña: coste de un día cerrado.
     const d = addDays(day, -2);
     const camp = await db.select().from(adsDailyCampaign).where(and(eq(adsDailyCampaign.accountId, acc.id), eq(adsDailyCampaign.day, d)));

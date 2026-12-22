@@ -187,12 +187,12 @@ export function snapshotWindow(s: ShareSnapshot): ShareWindow {
 }
 
 /**
- * La mejor cuota de una campaña para una ventana: la foto de Google si es reciente (su ventana acaba como mucho 3 días antes
- * de `to`), si no, la agregada de los días. null si no hay ninguna.
+ * La mejor cuota de una campaña para una ventana: la foto de Google solo si cubre exactamente `from`–`to`; si no, la agregada
+ * de los días. null si no hay ninguna. Una foto de otras fechas no se acepta: mezclaría periodos distintos (R2).
  */
 export function bestShare(snapshot: ShareSnapshot | null | undefined, days: ShareDayRow[], from: string, to: string): ShareWindow | null {
   // Una foto sin cuota (Google no la dio para la ventana) no tapa lo que sí digan los días (revisor).
-  if (snapshot && snapshot.to >= addDays(to, -3) && snapshot.is !== null) return snapshotWindow(snapshot);
+  if (snapshot && snapshot.from === from && snapshot.to === to && snapshot.is !== null) return snapshotWindow(snapshot);
   return windowShare(days, from, to);
 }
 

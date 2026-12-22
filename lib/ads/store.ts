@@ -806,13 +806,17 @@ export async function saveCampaignShare(tenantId: string, accountId: string, sna
   return values.length;
 }
 
-/** La última foto de cada campaña para una ventana (7 o 30 días). */
-export async function latestShareSnapshots(tenantId: string, accountId: string, windowDays: 7 | 30): Promise<Map<string, ShareSnapshot>> {
+/**
+ * La última foto de cada campaña para una ventana (7 o 30 días). Con `range`, la última de esas fechas exactas: se filtra antes
+ * del DISTINCT ON para que una foto posterior de otra ventana no la tape. Sin `range`, la más reciente (consumidores sin migrar).
+ */
+export async function latestShareSnapshots(tenantId: string, accountId: string, windowDays: 7 | 30, range?: { from: string; to: string }): Promise<Map<string, ShareSnapshot>> {
+  const rangeFilter = range ? sql`AND window_from = ${range.from}::date AND window_to = ${range.to}::date` : sql``;
   const rows = await db.execute<{ campaign_native_id: string; snapshot_day: string; window_days: number; window_from: string; window_to: string; impressions: number; clicks: number; impression_share: string | null; budget_lost: string | null; rank_lost: string | null; top_share: string | null; abs_top_share: string | null; exact_match_share: string | null; click_share: string | null }>(sql`
     SELECT DISTINCT ON (campaign_native_id) campaign_native_id, snapshot_day::text, window_days, window_from::text, window_to::text, impressions, clicks,
       impression_share, budget_lost, rank_lost, top_share, abs_top_share, exact_match_share, click_share
     FROM ${adsCampaignShare}
-    WHERE tenant_id = ${tenantId} AND account_id = ${accountId} AND window_days = ${windowDays}
+    WHERE tenant_id = ${tenantId} AND account_id = ${accountId} AND window_days = ${windowDays} ${rangeFilter}
     ORDER BY campaign_native_id, snapshot_day DESC`);
   return new Map(
     [...rows].map((r) => [

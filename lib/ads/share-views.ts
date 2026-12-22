@@ -4,10 +4,11 @@ import 'server-only';
 // docs/ads/REVISION-FABLE-29NOV.md G1 y F3 de REVISION-FABLE-TANDA4.md). Función interna: quien la llama ya comprobó el
 // permiso (la página, con `requirePagePermission('view')`). Sin llamadas a Google: lee la foto diaria de la cuota
 // (`ads_campaign_share`) y los días guardados. Nada sensible: cifras de campañas de la propia cuenta.
-import { and, eq, gte, inArray } from 'drizzle-orm';
+import { and, eq, gte, inArray, lte, or } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { adsCampaignShare, adsCampaigns, adsDailyCampaign } from '@/lib/db/schema';
 import { addDays, zonedParts } from '@/lib/ads/rules';
+import { maturePeriod } from '@/lib/ads/periodo';
 import { coverageRows, getAccount, getSyncState, latestShareSnapshots, listAccounts, shareDays } from '@/lib/ads/store';
 import * as ps from '@/lib/ads/plan-store';
 import { latestGoal } from '@/lib/ads/findings-store';
@@ -45,10 +46,10 @@ export type VisibilityView = {
   currency: string | null;
   simulated: boolean;
   today: string;
-  /** Días cerrados de las ventanas y si están completos (cero frente a sin dato). */
+  /** Días maduros de las ventanas (sin los 2 últimos cerrados) y cuántos faltan (cero frente a sin dato). */
   window7: { from: string; to: string; missing: number };
   window30: { from: string; to: string; missing: number };
-  /** Última foto de Google y si falló la última vez (la cuota se calcula entonces de los días). */
+  /** Última foto de Google usada (rango maduro exacto) y si falló la última vez (la cuota se calcula entonces de los días). */
   snapshotDay: string | null;
   snapshotError: string | null;
   cplMax: number | null;
@@ -62,20 +63,34 @@ export type VisibilityView = {
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
+type MatureRange = { from: string; to: string };
+
+/** Ventana móvil madura. Una ventana de 7 o 30 días siempre es válida: si no lo fuera, se falla, nunca se usa otra regla. */
+function matureRange(days: 7 | 30, today: string): MatureRange {
+  const { effective } = maturePeriod({ p: String(days) }, today, days);
+  if (!effective) throw new Error(`[ads] cuota · sin periodo maduro de ${days} días para ${today}`);
+  return { from: effective.from, to: effective.to };
+}
+
 export async function visibilityView(tenantId: string, accountId: string, now: Date = new Date()): Promise<VisibilityView | null> {
   const acc = await getAccount(tenantId, accountId);
   if (!acc) return null;
   const today = zonedParts(now, acc.timeZone || 'Europe/Madrid').date;
-  const yesterday = addDays(today, -1);
-  const from30 = addDays(today, -30);
-  const from7 = addDays(today, -7);
-  const from56 = addDays(today, -56);
+  const range30 = matureRange(30, today);
+  const range7 = matureRange(7, today);
+  const matureTo = range30.to;
+  const from30 = range30.from;
+  const from7 = range7.from;
+  // 8 semanas consecutivas de 7 días que terminan en el último día maduro.
+  const from56 = addDays(matureTo, -55);
+  // Observación operativa: los cambios propios se miran hasta hoy, no hasta el último día maduro.
   const from14 = addDays(today, -14);
-  const [camps, snap7, days, cov, metricas, review, qNow, qBefore, changeRows, ficha] = await Promise.all([
+  const [camps, snap30, snap7, days, cov, metricas, review, qNow, qBefore, changeRows, ficha] = await Promise.all([
     ps.campaignsOf(tenantId, accountId),
-    latestShareSnapshots(tenantId, accountId, 7),
-    shareDays(tenantId, accountId, from56, yesterday),
-    coverageRows(accountId, from30, yesterday),
+    latestShareSnapshots(tenantId, accountId, 30, range30),
+    latestShareSnapshots(tenantId, accountId, 7, range7),
+    shareDays(tenantId, accountId, from56, matureTo),
+    coverageRows(accountId, from30, matureTo),
     getSyncState(tenantId, accountId, 'metricas'),
     ps.currentReview(tenantId, accountId),
     ps.qualityByCampaignOn(accountId, today),
@@ -98,7 +113,7 @@ export async function visibilityView(tenantId: string, accountId: string, now: D
   const complete = new Set(cov.filter((c) => c.complete).map((c) => c.day));
   const missing = (from: string) => {
     let n = 0;
-    for (let d = from; d <= yesterday; d = addDays(d, 1)) if (!complete.has(d)) n++;
+    for (let d = from; d <= matureTo; d = addDays(d, 1)) if (!complete.has(d)) n++;
     return n;
   };
   const goal = acc.clientId ? await latestGoal(tenantId, acc.clientId) : null;
@@ -108,13 +123,13 @@ export async function visibilityView(tenantId: string, accountId: string, now: D
 
   const byCamp = new Map<string, typeof days>();
   for (const d of days) (byCamp.get(d.campaignNativeId) ?? byCamp.set(d.campaignNativeId, []).get(d.campaignNativeId)!).push(d);
-  const sum = (rows: typeof days, from: string, f: (d: (typeof days)[number]) => number) => rows.filter((d) => d.day >= from && d.day <= yesterday).reduce((s, d) => s + f(d), 0);
+  const sum = (rows: typeof days, from: string, f: (d: (typeof days)[number]) => number) => rows.filter((d) => d.day >= from && d.day <= matureTo).reduce((s, d) => s + f(d), 0);
 
   const live = camps.filter((c) => c.status !== 'REMOVED');
   const table: CampaignRowView[] = live
     .map((c) => {
       const rows = byCamp.get(c.nativeId) ?? [];
-      const w = c.channelType === 'SEARCH' ? bestShare(c.share30, rows, from30, yesterday) : null;
+      const w = c.channelType === 'SEARCH' ? bestShare(snap30.get(c.nativeId) ?? null, rows, from30, matureTo) : null;
       return {
         nativeId: c.nativeId,
         name: c.name ?? c.nativeId,
@@ -132,13 +147,16 @@ export async function visibilityView(tenantId: string, accountId: string, now: D
 
   const search = live.filter((c) => c.channelType === 'SEARCH' && c.status === 'ENABLED');
   const windows: ShareWindow[] = [];
+  const usedSnapshotDays: string[] = [];
   const campaigns: VisibilityCampaign[] = search.map((c) => {
     const rows = byCamp.get(c.nativeId) ?? [];
-    const w30 = bestShare(c.share30, rows, from30, yesterday);
+    const s30 = snap30.get(c.nativeId) ?? null;
+    const w30 = bestShare(s30, rows, from30, matureTo);
     if (w30) windows.push(w30);
+    if (s30 && w30?.source === 'google') usedSnapshotDays.push(s30.snapshotDay);
     const s7 = snap7.get(c.nativeId);
-    const w7 = bestShare(s7 ?? null, rows, from7, yesterday);
-    const weeks = weeklyShares(rows, today);
+    const w7 = bestShare(s7 ?? null, rows, from7, matureTo);
+    const weeks = weeklyShares(rows, addDays(matureTo, 1));
     const brand = isBrandName(c.name, brands, isBrandCampaign);
     const reading = shareReading({
       name: c.name ?? c.nativeId,
@@ -156,7 +174,7 @@ export async function visibilityView(tenantId: string, accountId: string, now: D
       qualityNow: qNow.get(c.nativeId) ?? null,
       qualityBefore: qBefore.get(c.nativeId) ?? null
     });
-    const full = c.share30 && w30?.source === 'google' ? snapshotWindow(c.share30) : w30;
+    const full = s30 && w30?.source === 'google' ? snapshotWindow(s30) : w30;
     return {
       nativeId: c.nativeId,
       name: c.name ?? c.nativeId,
@@ -173,15 +191,15 @@ export async function visibilityView(tenantId: string, accountId: string, now: D
   const all = combineShares(windows);
   // Fable (tanda 5 §1): las campañas sin cifra (p. ej. «menos del 10 %» de los días) no entran en la de la cuenta: se dice.
   const partial = all && all.campaigns < search.length ? ` (con ${all.campaigns} de ${search.length} campañas de Búsqueda: las demás no tienen cifra)` : '';
-  const accountShare = all && all.is !== null ? { sentence: shareSentence({ is: all.is, budgetLost: all.budgetLost, rankLost: all.rankLost, top: null, impressions: all.impressions, eligible: all.eligible, source: 'dias', from: from30, to: yesterday }, 'cuenta').replace(/\.$/, `${partial}.`), is: all.is, budgetLost: all.budgetLost, rankLost: all.rankLost, campaigns: all.campaigns, searchTotal: search.length } : null;
+  const accountShare = all && all.is !== null ? { sentence: shareSentence({ is: all.is, budgetLost: all.budgetLost, rankLost: all.rankLost, top: null, impressions: all.impressions, eligible: all.eligible, source: 'dias', from: from30, to: matureTo }, 'cuenta').replace(/\.$/, `${partial}.`), is: all.is, budgetLost: all.budgetLost, rankLost: all.rankLost, campaigns: all.campaigns, searchTotal: search.length } : null;
   return {
     accountId,
     currency: acc.currency,
     simulated: acc.simulated,
     today,
-    window7: { from: from7, to: yesterday, missing: missing(from7) },
-    window30: { from: from30, to: yesterday, missing: missing(from30) },
-    snapshotDay: [...search].map((c) => c.share30?.snapshotDay ?? null).filter((x): x is string => Boolean(x)).sort().pop() ?? null,
+    window7: { from: from7, to: matureTo, missing: missing(from7) },
+    window30: { from: from30, to: matureTo, missing: missing(from30) },
+    snapshotDay: usedSnapshotDays.sort().pop() ?? null,
     snapshotError: shareCursor && shareCursor.ok === false ? (shareCursor.error ?? 'sin detalle') : null,
     cplMax,
     account: accountShare,
@@ -212,8 +230,8 @@ const dec = (v: string | null) => (v === null || v === undefined ? null : Number
 
 /**
  * «Sale en» de cada cuenta de la Cartera (tanda 6.2). Tres consultas para todas las cuentas a la vez (campañas de Búsqueda
- * activas, fotos de Google de 30 días de la última semana y días de 30 días), sin llamadas a Google. Función interna: la
- * página ya comprobó el permiso. Cuentas sin Búsqueda: «sin Búsqueda» (Google solo da la cuota ahí), nunca un cero.
+ * activas, fotos de Google de los 30 días maduros exactos de cada cuenta y sus días), sin llamadas a Google. Función interna:
+ * la página ya comprobó el permiso. Cuentas sin Búsqueda: «sin Búsqueda» (Google solo da la cuota ahí), nunca un cero.
  */
 export async function portfolioShares(tenantId: string, accountIds: string[], now: Date = new Date()): Promise<Record<string, PortfolioShare>> {
   if (!accountIds.length) return {};
@@ -222,6 +240,12 @@ export async function portfolioShares(tenantId: string, accountIds: string[], no
   if (!accs.length) return {};
   const todayOf = new Map(accs.map((a) => [a.id, zonedParts(now, a.timeZone || 'Europe/Madrid').date]));
   const minToday = [...todayOf.values()].sort()[0];
+  // Cada cuenta tiene su rango maduro según su zona horaria; los días se leen una vez, del menor inicio al mayor fin.
+  const rangeOf = new Map<string, MatureRange>(accs.map((a) => [a.id, matureRange(30, todayOf.get(a.id)!)]));
+  const ranges = [...rangeOf.values()];
+  const minFrom = ranges.map((r) => r.from).sort()[0];
+  const maxTo = ranges.map((r) => r.to).sort()[ranges.length - 1];
+  const exactRanges = or(...[...rangeOf].map(([id, r]) => and(eq(adsCampaignShare.accountId, id), eq(adsCampaignShare.windowFrom, r.from), eq(adsCampaignShare.windowTo, r.to))));
   const accIds = accs.map((a) => a.id);
   const [camps, snaps, days] = await Promise.all([
     db
@@ -231,16 +255,19 @@ export async function portfolioShares(tenantId: string, accountIds: string[], no
     db
       .select()
       .from(adsCampaignShare)
-      .where(and(eq(adsCampaignShare.tenantId, tenantId), inArray(adsCampaignShare.accountId, accIds), eq(adsCampaignShare.windowDays, 30), gte(adsCampaignShare.snapshotDay, addDays(minToday, -7)))),
+      .where(and(eq(adsCampaignShare.tenantId, tenantId), inArray(adsCampaignShare.accountId, accIds), eq(adsCampaignShare.windowDays, 30), gte(adsCampaignShare.snapshotDay, addDays(minToday, -7)), exactRanges)),
     db
       .select({ accountId: adsDailyCampaign.accountId, nativeId: adsCampaigns.nativeId, day: adsDailyCampaign.day, impressions: adsDailyCampaign.impressions, ext: adsDailyCampaign.ext })
       .from(adsDailyCampaign)
       .innerJoin(adsCampaigns, eq(adsCampaigns.id, adsDailyCampaign.campaignId))
-      .where(and(eq(adsDailyCampaign.tenantId, tenantId), inArray(adsDailyCampaign.accountId, accIds), gte(adsDailyCampaign.day, addDays(minToday, -31)), eq(adsCampaigns.channelType, 'SEARCH'), eq(adsCampaigns.status, 'ENABLED')))
+      .where(and(eq(adsDailyCampaign.tenantId, tenantId), inArray(adsDailyCampaign.accountId, accIds), gte(adsDailyCampaign.day, minFrom), lte(adsDailyCampaign.day, maxTo), eq(adsCampaigns.channelType, 'SEARCH'), eq(adsCampaigns.status, 'ENABLED')))
   ]);
   const key = (a: string, c: string) => `${a}|${c}`;
   const latest = new Map<string, ShareSnapshot>();
   for (const r of snaps) {
+    // Solo fotos del rango exacto antes de elegir la última: una más nueva de otro rango no tapa a la buena.
+    const range = rangeOf.get(r.accountId);
+    if (!range || r.windowFrom !== range.from || r.windowTo !== range.to) continue;
     const k = key(r.accountId, r.campaignNativeId);
     const prev = latest.get(k);
     if (prev && prev.snapshotDay >= r.snapshotDay) continue;
@@ -258,23 +285,21 @@ export async function portfolioShares(tenantId: string, accountIds: string[], no
   }
   const out: Record<string, PortfolioShare> = {};
   for (const a of accs) {
-    const today = todayOf.get(a.id)!;
-    const yesterday = addDays(today, -1);
-    const from30 = addDays(today, -30);
+    const { from: from30, to: matureTo } = rangeOf.get(a.id)!;
     const mine = camps.filter((c) => c.accountId === a.id);
     if (!mine.length) {
       out[a.id] = { is: null, text: 'sin Búsqueda', budgetLost: null, rankLost: null, withFigure: 0, search: 0, note: 'No tiene campañas de Búsqueda activas: Google solo da la cuota de impresiones en Búsqueda.' };
       continue;
     }
-    const windows = mine.map((c) => bestShare(latest.get(key(a.id, c.nativeId)) ?? null, rowsOf.get(key(a.id, c.nativeId)) ?? [], from30, yesterday)).filter((w): w is ShareWindow => w !== null);
+    const windows = mine.map((c) => bestShare(latest.get(key(a.id, c.nativeId)) ?? null, rowsOf.get(key(a.id, c.nativeId)) ?? [], from30, matureTo)).filter((w): w is ShareWindow => w !== null);
     const all = combineShares(windows);
     if (!all || all.is === null) {
       out[a.id] = { is: null, text: 'sin cifra', budgetLost: null, rankLost: null, withFigure: 0, search: mine.length, note: 'Ninguna campaña de Búsqueda tiene cuota de 30 días utilizable (poco volumen o «menos del 10 %» casi todos los días).' };
       continue;
     }
     const part = all.campaigns < mine.length ? ` Con ${all.campaigns} de ${mine.length} campañas de Búsqueda: las demás no tienen cifra.` : '';
-    const sentence = shareSentence({ is: all.is, budgetLost: all.budgetLost, rankLost: all.rankLost, top: null, impressions: all.impressions, eligible: all.eligible, source: 'dias', from: from30, to: yesterday }, 'cuenta');
-    out[a.id] = { is: all.is, text: formatShare(all.is), budgetLost: all.budgetLost, rankLost: all.rankLost, withFigure: all.campaigns, search: mine.length, note: `Últimos 30 días cerrados. ${sentence}${part}` };
+    const sentence = shareSentence({ is: all.is, budgetLost: all.budgetLost, rankLost: all.rankLost, top: null, impressions: all.impressions, eligible: all.eligible, source: 'dias', from: from30, to: matureTo }, 'cuenta');
+    out[a.id] = { is: all.is, text: formatShare(all.is), budgetLost: all.budgetLost, rankLost: all.rankLost, withFigure: all.campaigns, search: mine.length, note: `Últimos 30 días maduros, sin los 2 últimos días cerrados. ${sentence}${part}` };
   }
   return out;
 }

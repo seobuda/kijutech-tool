@@ -19,10 +19,11 @@ import { BackfillButton } from './backfill-button';
 export const dynamic = 'force-dynamic';
 
 // Rediseño Ads · E7 (docs/ads/REDISENO-ADS.md §5 y §9): la mesa de trabajo de Eury. Una tabla por nivel (campañas, grupos,
-// palabras clave, anuncios) con lo de cada día sumado en el periodo y, aparte, lo no sumable de la foto de 30 días de Google
+// palabras clave, anuncios) con lo de cada día sumado en el periodo y, aparte, las cuotas de ese mismo periodo
 // (cuota, parte superior, primera posición y perdida por ranking). Ordenable por cualquier columna, con totales y CSV. Solo el
 // CPL se colorea (frente al CPL máximo del acuerdo) y el nivel de calidad por tramos. Solo lectura, sin llamadas a Google.
-// R2 / D2: las sumas son del periodo maduro (lib/ads/periodo.ts). La foto de 30 días de Google no sigue esa regla: «prov.».
+// R2 / D2: sumas y cuotas son del mismo periodo maduro (lib/ads/periodo.ts). Campañas: foto exacta de Google o estimación con
+// los datos diarios. Grupos y palabras: solo foto exacta de 30 días. Sin fuente para el periodo, la cuota queda sin dato.
 
 const base: PerfColumn[] = [
   { key: 'impressions', label: 'Impr.', help: METRICS.impressions.help, kind: 'int' },
@@ -35,12 +36,18 @@ const base: PerfColumn[] = [
   { key: 'cpl', label: 'CPL', help: METRICS.cpl.help, kind: 'money', tone: 'cplVsTarget' }
 ];
 const shares = (budget: boolean): PerfColumn[] => [
-  { key: 'is', label: 'Cuota (30 d, prov.)', help: `${METRICS.impressionShare.help} Foto de los últimos 30 días de Google (no se puede sumar por días).`, kind: 'share' },
-  { key: 'top', label: '% sup. (30 d, prov.)', help: METRICS.topPct.help, kind: 'share' },
-  { key: 'absTop', label: '% 1.ª (30 d, prov.)', help: METRICS.absTopPct.help, kind: 'share' },
-  { key: 'rankLost', label: 'Perd. ranking (30 d, prov.)', help: METRICS.lostRank.help, kind: 'share' },
-  ...(budget ? [{ key: 'budgetLost', label: 'Perd. presup. (30 d, prov.)', help: METRICS.lostBudget.help, kind: 'share' } as PerfColumn] : [])
+  { key: 'is', label: 'Cuota', help: `${METRICS.impressionShare.help} Es la del periodo; un guion indica que no está disponible.`, kind: 'share' },
+  { key: 'top', label: '% sup.', help: METRICS.topPct.help, kind: 'share' },
+  { key: 'absTop', label: '% 1.ª', help: METRICS.absTopPct.help, kind: 'share' },
+  { key: 'rankLost', label: 'Perd. ranking', help: METRICS.lostRank.help, kind: 'share' },
+  ...(budget ? [{ key: 'budgetLost', label: 'Perd. presup.', help: METRICS.lostBudget.help, kind: 'share' } as PerfColumn] : [])
 ];
+// Ayuda de las cuotas: solo en los niveles que tienen esas columnas.
+const SHARE_HELP: Partial<Record<PerfLevel, string>> = {
+  campanas: ' Las cuotas son del mismo periodo: foto exacta de Google o estimación con los datos diarios. Un guion indica que no están disponibles.',
+  grupos: ' Las cuotas son del mismo periodo y solo salen si hay foto exacta de Google de 30 días. Un guion indica que no están disponibles.',
+  palabras: ' Las cuotas son del mismo periodo y solo salen si hay foto exacta de Google de 30 días. Un guion indica que no están disponibles.'
+};
 const COLUMNS: Record<PerfLevel, PerfColumn[]> = {
   campanas: [{ key: 'name', label: 'Campaña', hrefKey: 'href', subKey: 'sub', minWidth: 220 }, ...base, ...shares(true)],
   grupos: [{ key: 'name', label: 'Grupo de anuncios', subKey: 'sub', minWidth: 220 }, ...base, ...shares(false)],
@@ -146,7 +153,7 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
               ? 'Los términos de búsqueda se descargan con el lote de Términos (una vez a la semana): todavía no hay ninguno de esta cuenta. Mientras tanto, las campañas sí están.'
               : level === 'dispositivos'
                 ? 'Dispositivos y redes se descargan una vez al día, en la pasada de mediodía (la primera trae 92 días): vuelve después de esa pasada. Mientras tanto, las campañas sí están.'
-                : 'Los grupos, las palabras clave y los anuncios se descargan una vez al día, en la pasada de mediodía. La primera trae los últimos 30 días: vuelve después de esa pasada. Mientras tanto, las campañas sí están.'}
+                : 'Los grupos, las palabras clave y los anuncios se descargan una vez al día, en la pasada de mediodía. La primera trae los últimos 32 días: vuelve después de esa pasada. Mientras tanto, las campañas sí están.'}
         </p>
       ) : v.state === 'solo_pmax' ? (
         <p className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">
@@ -168,12 +175,12 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
         )}
         <Panel
           title={PERF_LEVEL_LABEL[level]}
-          help="Cada fila suma los días del periodo; los porcentajes se recalculan de las sumas. Las columnas «prov.» son la foto de 30 días de Google. No siguen el periodo elegido. Pulsa una cabecera para ordenar."
+          help={`Cada fila suma los días del periodo; CTR y tasa de conversión se recalculan de las sumas.${SHARE_HELP[level] ?? ''} Pulsa una cabecera para ordenar.`}
           action={
             <span className="text-xs text-muted-foreground">
               {day(v.from)} – {day(v.to)}
               {v.target ? ` · CPL máximo ${money(v.target, v.currency)}` : ' · sin CPL máximo pactado'}
-              {v.shareDay ? ` · cuotas prov. del ${day(v.shareDay)}` : ''}
+              {v.shareDay ? ` · foto de cuotas descargada el ${day(v.shareDay)}` : ''}
               {v.qsDay ? ` · nivel de calidad del ${day(v.qsDay)}` : ''}
             </span>
           }

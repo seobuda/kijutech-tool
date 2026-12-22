@@ -7,8 +7,9 @@
 //  - Simulador: la foto de la ventana cuadra con la agregación de los días; la consulta nueva está en la sonda.
 //  - Base de datos (cuenta de prueba propia que se borra al terminar): la foto diaria dentro de las métricas, una vez al día,
 //    la ficha con la visibilidad y la tabla de campañas, y «objetivo no sabido» en la foto de las reglas.
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { adsApiUsage, adsCampaignShare, adsCampaigns, tenants } from '@/lib/db/schema';
 import {
@@ -403,6 +404,13 @@ describe('ads 5A · foto diaria, ficha y foto de las reglas (simulado, base de d
     expect(rows.filter((r) => r.windowDays === 30).map((r) => r.campaignNativeId).sort()).toEqual(['3300001', '3300002']);
     expect(rows.filter((r) => r.windowDays === 7)).toHaveLength(2);
     expect(rows.every((r) => r.snapshotDay === day)).toBe(true);
+    // R2: la ventana es madura (sin los 2 últimos días cerrados); el día de la foto sigue siendo el real.
+    for (const days of [7, 30]) {
+      const win = rows.filter((r) => r.windowDays === days);
+      expect(win.map((r) => [r.windowFrom, r.windowTo])).toEqual(win.map(() => [addDays(day, -(days + 2)), addDays(day, -3)]));
+      // Duración exacta, con los dos extremos incluidos.
+      expect(win.every((r) => addDays(r.windowFrom, days - 1) === r.windowTo)).toBe(true);
+    }
     const usage = async () => readByKind((await db.select().from(adsApiUsage).where(and(eq(adsApiUsage.tenantId, tid), eq(adsApiUsage.day, pacificDay(noon)))))[0]?.byKind).diaria?.cuota ?? 0;
     expect(await usage()).toBe(4); // principal + las tres cuotas aparte, por ventana
     expect(rows.find((r) => r.windowDays === 30)?.clickShare).not.toBeNull();
@@ -434,6 +442,49 @@ describe('ads 5A · foto diaria, ficha y foto de las reglas (simulado, base de d
     expect(ps[acc.id].text).toMatch(/ %$/);
     expect(await portfolioShares(tid, [])).toEqual({});
   }, 120_000);
+
+  it('latestShareSnapshots: con rango exacto elige la foto que coincide aunque haya otra más nueva, y respeta el tenant', async () => {
+    const store = await import('@/lib/ads/store');
+    const acc = (await store.listAccounts(tid))[0];
+    // Fechas propias, lejos de las fotos que deja la descarga simulada.
+    const exact = { from: '2020-01-01', to: '2020-01-30' };
+    const oldDay = '2020-02-02';
+    const newer = { from: '2020-01-08', to: '2020-02-06' };
+    const newDay = '2020-02-09';
+    const base = { tenantId: tid, accountId: acc.id, campaignNativeId: '3300001', windowDays: 30, clicks: 10 };
+    const read = async (tenantId: string, range: { from: string; to: string }, days: 7 | 30 = 30) =>
+      [...(await store.latestShareSnapshots(tenantId, acc.id, days, range)).values()];
+    try {
+      await db.insert(adsCampaignShare).values([
+        { ...base, snapshotDay: oldDay, windowFrom: exact.from, windowTo: exact.to, impressions: 100, impressionShare: '0.2' },
+        { ...base, snapshotDay: newDay, windowFrom: newer.from, windowTo: newer.to, impressions: 200, impressionShare: '0.4' }
+      ]);
+
+      // El filtro va antes del DISTINCT: si fuera después, la foto nueva taparía a la exacta y saldría vacío.
+      const found = await read(tid, exact);
+      expect(found).toHaveLength(1);
+      expect(found[0]).toMatchObject({ from: exact.from, to: exact.to, snapshotDay: oldDay, is: 0.2 });
+
+      const foundNewer = await read(tid, newer);
+      expect(foundNewer).toHaveLength(1);
+      expect(foundNewer[0]).toMatchObject({ from: newer.from, to: newer.to, snapshotDay: newDay, is: 0.4 });
+
+      // Otro tenant no ve nada, aunque conozca el id de la cuenta.
+      expect(await read(randomUUID(), exact)).toEqual([]);
+
+      // Tienen que coincidir los dos extremos y la duración.
+      expect(await read(tid, { from: addDays(exact.from, 1), to: exact.to })).toEqual([]);
+      expect(await read(tid, { from: exact.from, to: addDays(exact.to, 1) })).toEqual([]);
+      expect(await read(tid, exact, 7)).toEqual([]);
+    } finally {
+      // Solo las filas creadas aquí.
+      await db.delete(adsCampaignShare).where(and(
+        eq(adsCampaignShare.tenantId, tid),
+        eq(adsCampaignShare.accountId, acc.id),
+        inArray(adsCampaignShare.snapshotDay, [oldDay, newDay])
+      ));
+    }
+  });
 
   it('objetivo no sabido: la foto de las reglas deja `hasTarget` sin definir (no «sin objetivo»)', async () => {
     const store = await import('@/lib/ads/store');

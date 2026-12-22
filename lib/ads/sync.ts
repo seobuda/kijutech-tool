@@ -21,6 +21,7 @@ import 'server-only';
 //  - consultas críticas con versión mínima de respaldo (sin cuotas ni conversiones por fecha de conversión);
 //  - la sonda de compatibilidad es un trabajo propio (lib/ads/compat.ts), no va dentro de «descubrir».
 import { addDays, classifyActor, coverageVerdict, gaqlDateTime, historyChunks, localToUtc, normalizeCustomerId, normalizeLandingUrl, pacificDay, SERVICE_HOURS, zonedParts, type AdsSource } from '@/lib/ads/rules';
+import { maturePeriod } from '@/lib/ads/periodo';
 import {
   CAMPAIGN_DATES_VARIANTS,
   followableAccounts,
@@ -454,8 +455,19 @@ async function pullRange(tenantId: string, acc: AdsAccount, conn: AdsConnection,
 export const SHARE_SNAPSHOT_FROM_HOUR = 12;
 
 /**
- * Lote 5A (D5): la cuota de impresiones de las ventanas de 7 y 30 días cerrados, tal y como la da Google (dos operaciones
- * al día por cuenta, clase de cupo «diaria», tipo «cuota»). Una vez al día. Aislada: si Google rechaza la consulta, se queda
+ * Regla única de fechas (R2/D2): ventana madura de N días completos, sin los 2 últimos días cerrados (termina en hoy-3).
+ * Con 7 y 30 días siempre debería existir; si no, es un fallo del código y no se piden fechas inventadas a Google.
+ */
+function matureWindow(days: 7 | 30, today: string) {
+  const period = maturePeriod({ p: String(days) }, today).effective;
+  if (!period) throw new Error(`Sin periodo maduro de ${days} días para ${today}`);
+  return period;
+}
+
+/**
+ * Lote 5A (D5): la cuota de impresiones de las ventanas maduras de 7 y 30 días (hasta hoy-3), tal y como la da Google (dos
+ * operaciones al día por cuenta, clase de cupo «diaria», tipo «cuota»). La foto se guarda con el día de hoy y con las fechas
+ * reales de su ventana; las fotos anteriores conservan las suyas. Una vez al día. Aislada: si Google rechaza la consulta, se queda
  * sin cupo o falla la red, se anota en el cursor de «métricas» y las pantallas agregan la cuota de los días (ponderada por
  * las elegibles). Un error interno sí sube (es un fallo del código).
  */
@@ -470,8 +482,7 @@ export async function snapshotShare(tenantId: string, acc: AdsAccount, conn: Ads
   let extraError: string | null = null;
   try {
     for (const days of [7, 30] as const) {
-      const from = addDays(today, -days);
-      const to = addDays(today, -1);
+      const { from, to } = matureWindow(days, today);
       const rows = parseCampaignShareWindow(await runQuery(conn, acc.customerId, Q.campaignShareWindow(from, to, days), qopts(ctx)));
       // Las tres cuotas menos probadas, aparte: si fallan (o no cabe en el cupo), la cifra principal se guarda sin ellas.
       if (rows.length && !extraError) {
@@ -526,7 +537,7 @@ export function detailRange(today: string, lastOkTo: string | null | undefined):
  * pasada de mediodía (como la cuota; también la primera vez, para que la carga inicial de 32 días no caiga en la pasada de la
  * mañana). Cada nivel pide su tramo (detailRange) y recuerda su último día bueno. Las cuentas sin la marca
  * `matureWindowDays` = 32 vuelven a pedir los 32 días en los tres niveles hasta que los tres salgan bien en una misma
- * pasada (si alguno falla, se reintenta al día siguiente). Más la foto de 30 días (provisional) de lo no sumable
+ * pasada (si alguno falla, se reintenta al día siguiente). Más la foto madura de 30 días (hasta hoy-3) de lo no sumable
  * por grupo y por palabra. Seis operaciones al día por cuenta, clase de cupo «diaria», tipo «detalle». TODO va aislado
  * (revisor E6): un error de Google se anota; un error interno (base de datos, traductor) se registra en el panel de errores
  * y también se anota; nunca tumba las métricas.
@@ -592,10 +603,15 @@ export async function snapshotDetail(tenantId: string, acc: AdsAccount, conn: Ad
       if (!segmentSince || r.from < segmentSince) segmentSince = r.from;
     }
   }
-  const to = addDays(today, -1);
-  const wFrom = addDays(today, -30);
-  await step('ventana_grupo', async () => detailStore.saveDetailWindow(tenantId, acc.id, today, 30, wFrom, to, parseDetailWindow('grupo', await runQuery(conn, acc.customerId, DQX.adGroupWindow(wFrom, to, 30), qopts(ctx)))));
-  await step('ventana_palabra', async () => detailStore.saveDetailWindow(tenantId, acc.id, today, 30, wFrom, to, parseDetailWindow('palabra', await runQuery(conn, acc.customerId, DQX.keywordWindow(wFrom, to, 30), qopts(ctx)))));
+  // La ventana se calcula dentro de cada paso: si faltara el periodo, el fallo queda aislado y anotado como los demás.
+  await step('ventana_grupo', async () => {
+    const { from, to } = matureWindow(30, today);
+    return detailStore.saveDetailWindow(tenantId, acc.id, today, 30, from, to, parseDetailWindow('grupo', await runQuery(conn, acc.customerId, DQX.adGroupWindow(from, to, 30), qopts(ctx))));
+  });
+  await step('ventana_palabra', async () => {
+    const { from, to } = matureWindow(30, today);
+    return detailStore.saveDetailWindow(tenantId, acc.id, today, 30, from, to, parseDetailWindow('palabra', await runQuery(conn, acc.customerId, DQX.keywordWindow(from, to, 30), qopts(ctx))));
+  });
   // `since`: desde cuándo hay cobertura común de grupo, palabra y anuncio. Sigue a null si la primera carga queda a medias,
   // aunque algún nivel ya tenga datos (su último día bueno está en `lastOk`).
   try {
