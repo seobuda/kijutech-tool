@@ -14,7 +14,7 @@ Integradas propuestas corregidas de Opus: conservación del periodo solicitado, 
 
 Los destinos requieren funciones equivalentes comprobadas y las rutas ambiguas conservan el acceso original. `mapped` describe una correspondencia futura, no una redirección activa. Planificación con contexto operativo necesita adaptador; el hallazgo global no inventa la cuenta. Se retiró una ruta de hallazgos de cuenta que no existe. La validación del segmento de cuenta no acredita UUID, existencia ni tenant: siguen siendo responsabilidad del loader protegido.
 
-89 pruebas del conjunto N1 aprobadas en Docker y revisión independiente aprobada. Sin errores demostrados de contexto, rol o activación. TypeScript salida 0, mapa de 136 pasos e índice de 110 referencias aprobados. Validación global pendiente antes de aceptación; el contrato sigue sin montarse en layouts.
+89 pruebas del conjunto N1 aprobadas en Docker y revisión independiente aprobada. Sin errores demostrados de contexto, rol o activación. TypeScript salida 0, mapa de 136 pasos e índice de 110 referencias aprobados. Global final: **4.665 aprobadas y 218 omitidas**, salida 0, 383,63 segundos. Evidencia `ads-v2-n1-global-final.log`. Fase 2 aceptada sobre `2a31e23e`; el contrato sigue sin montarse en layouts y no acredita la navegación visual.
 
 ## Arquitectura y límites
 

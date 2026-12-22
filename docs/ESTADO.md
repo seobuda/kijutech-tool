@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **22 dic 2026 · Navegación v2.** [N1](sessions/2026-12-22-ads-v2-navegacion.md) completado como contrato puro: 89 pruebas, tipos, revisión y global de 4.665 aprobadas/218 omitidas. [N2](sessions/2026-12-22-ads-v2-lateral.md) prepara lateral y selector, barra general de 60 px, tema oscuro encapsulado e Inter local. 46 pruebas de componentes y patrones aprobadas. El lateral no está montado; D12, equivalencia de destinos y navegador siguen pendientes. No se cierra §9 ni se publica.
+
 > **22 dic 2026 · Ads v2 en desarrollo local.** [Consumidores D2](sessions/2026-12-22-ads-v2-consumidores.md): ventanas maduras y cobertura extendidas a planificación, informes, semana y guion. Incremento anterior con 4.560 pruebas globales aprobadas; guion posterior con pruebas específicas aprobadas y revisión visual pendiente. [Navegación N1](sessions/2026-12-22-ads-v2-navegacion.md): catálogo puro de nueve entradas globales y once de cuenta, sin activar UI ni rutas. Las 19 pantallas y §9 global siguen abiertas. Sin publicación.
 
 > **21 dic 2026 · Coordinación Claude en paralelo comprobada.** [Reservas](sessions/2026-12-21-claude-paralelo.md): dos Opus 5.6 reales simultáneos con archivos disjuntos y sesiones separadas. Canal seguro y llamadas antiguas exclusivas conservados. 120 pruebas administrativas sin omisiones y revisión independiente aprobadas. Las entregas de Rendimiento y selector pasan 168 pruebas, tipos y mapa; D2 sigue abierto por otros consumidores y revisión visual pendiente. Sin publicación.

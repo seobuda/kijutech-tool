@@ -26,6 +26,8 @@ import { signOut } from '@/app/(login)/actions';
 import type { SafeUser } from '@/lib/db/queries';
 import { ACCOUNT_LINKS, activeChild, breadcrumbs, isActive, visibleActions, visibleNav, type NavGroup, type NavItem } from './nav';
 import { CommandPalette } from './command-palette';
+import { AdsRail, isAdsPath } from './ads-rail';
+import adsStyles from './ads-shell.module.css';
 import { useCrumbState } from './crumb-label';
 import { useRoles } from './use-roles';
 import { GuideProvider, useGuide } from '@/components/guia/guide';
@@ -62,10 +64,14 @@ export function useTheme(): [Theme, (t: Theme) => void] {
 
 // --- Marca ----------------------------------------------------------------------
 
-function Logo({ collapsed }: { collapsed?: boolean }) {
+function Logo({ collapsed, compactAds }: { collapsed?: boolean; compactAds?: boolean }) {
   return (
-    <Link href="/dashboard" className="flex items-center gap-2.5 px-1 group" aria-label="Kijutech, inicio">
-      <span className="relative grid size-8 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-brand to-[oklch(0.6_0.2_25)] text-brand-foreground shadow-sm ring-1 ring-black/5">
+    <Link
+      href="/dashboard"
+      className={cn('flex items-center gap-2.5 px-1 group', compactAds && 'min-h-11 min-w-11 justify-center')}
+      aria-label="Kijutech, inicio"
+    >
+      <span className={cn('relative grid size-8 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-brand to-[oklch(0.6_0.2_25)] text-brand-foreground shadow-sm ring-1 ring-black/5', compactAds && 'bg-none bg-brand shadow-none ring-0')}>
         <span className="text-[15px] font-bold tracking-tight">K</span>
       </span>
       {!collapsed && (
@@ -200,14 +206,15 @@ function NavLink({
 
 // --- Botón «＋ Nuevo» ------------------------------------------------------------
 
-function NewMenu({ actions, collapsed, onNavigate }: { actions: NavItem[]; collapsed?: boolean; onNavigate?: () => void }) {
+function NewMenu({ actions, collapsed, compactAds, onNavigate }: { actions: NavItem[]; collapsed?: boolean; compactAds?: boolean; onNavigate?: () => void }) {
   if (actions.length === 0) return null;
   return (
     <DM.Root>
       <DM.Trigger
         className={cn(
           'flex h-9 w-full items-center gap-2 rounded-lg bg-brand px-2.5 text-sm font-medium text-white shadow-xs transition-colors hover:bg-brand/90 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
-          collapsed && 'justify-center px-0'
+          collapsed && 'justify-center px-0',
+          compactAds && 'h-11 text-brand-foreground'
         )}
         aria-label="Crear algo nuevo"
         data-testid="nuevo-menu"
@@ -221,7 +228,10 @@ function NewMenu({ actions, collapsed, onNavigate }: { actions: NavItem[]; colla
           side={collapsed ? 'right' : 'bottom'}
           align="start"
           sideOffset={6}
-          className="z-50 min-w-56 rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-lg data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95"
+          className={cn(
+            'z-50 min-w-56 rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-lg data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
+            compactAds && cn(adsStyles.mode, adsStyles.touchTargets)
+          )}
         >
           {actions.map((a) => (
             <DM.Item key={a.href} asChild>
@@ -243,7 +253,7 @@ function NewMenu({ actions, collapsed, onNavigate }: { actions: NavItem[]; colla
 
 // --- Menú de usuario ---------------------------------------------------------
 
-function UserMenu({ collapsed }: { collapsed?: boolean }) {
+function UserMenu({ collapsed, compactAds }: { collapsed?: boolean; compactAds?: boolean }) {
   const { data: user } = useSWR<SafeUser | null>('/api/user', fetcher);
   const router = useRouter();
   const [theme, setTheme] = useTheme();
@@ -264,9 +274,11 @@ function UserMenu({ collapsed }: { collapsed?: boolean }) {
   return (
     <DM.Root>
       <DM.Trigger
+        aria-label={compactAds ? 'Menú de usuario' : undefined}
         className={cn(
           'flex w-full items-center gap-2.5 rounded-lg p-1.5 text-left transition-colors hover:bg-sidebar-accent outline-none focus-visible:ring-2 focus-visible:ring-ring',
-          collapsed && 'justify-center'
+          collapsed && 'justify-center',
+          compactAds && 'min-h-11'
         )}
       >
         <span className="grid size-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-muted to-secondary text-xs font-semibold text-foreground ring-1 ring-border">
@@ -284,7 +296,10 @@ function UserMenu({ collapsed }: { collapsed?: boolean }) {
           side="top"
           align="start"
           sideOffset={8}
-          className="z-50 min-w-60 rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-lg data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95"
+          className={cn(
+            'z-50 min-w-60 rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-lg data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
+            compactAds && cn(adsStyles.mode, adsStyles.touchTargets)
+          )}
         >
           <div className="px-2 py-1.5 text-xs text-muted-foreground">Tema</div>
           <div className="mb-1 grid grid-cols-3 gap-1 px-1">
@@ -336,7 +351,7 @@ function UserMenu({ collapsed }: { collapsed?: boolean }) {
 
 // --- Migas ---------------------------------------------------------------------
 
-function Breadcrumbs({ pathname }: { pathname: string }) {
+function Breadcrumbs({ pathname, compactAds }: { pathname: string; compactAds?: boolean }) {
   const named = useCrumbState(pathname);
   const crumbs = breadcrumbs(pathname, named).map((c, i, all) => (named && !named.account && i === all.length - 1 ? { ...c, label: named.label } : c));
   return (
@@ -353,7 +368,7 @@ function Breadcrumbs({ pathname }: { pathname: string }) {
                 ) : c.label}
               </span>
             ) : (
-              <Link href={c.href} className="truncate text-muted-foreground transition-colors hover:text-foreground">
+              <Link href={c.href} className={cn('truncate text-muted-foreground transition-colors hover:text-foreground', compactAds && 'inline-flex min-h-11 items-center')}>
                 {c.label}
               </Link>
             )}
@@ -366,21 +381,21 @@ function Breadcrumbs({ pathname }: { pathname: string }) {
 
 // --- Ayuda (siempre a mano) --------------------------------------------------------
 
-function HelpMenu({ pageLabel, onSearch }: { pageLabel: string; onSearch: () => void }) {
+function HelpMenu({ pageLabel, onSearch, compactAds }: { pageLabel: string; onSearch: () => void; compactAds?: boolean }) {
   const { start } = useGuide();
   const item = 'flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-accent';
   return (
     <DM.Root>
       <DM.Trigger
         data-tour="ayuda"
-        className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className={cn('inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring', compactAds && 'h-11')}
         aria-label="Ayuda"
       >
         <CircleHelp className="size-[18px]" aria-hidden />
         <span className="hidden sm:inline">Ayuda</span>
       </DM.Trigger>
       <DM.Portal>
-        <DM.Content align="end" sideOffset={6} className="z-50 min-w-64 rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-lg">
+        <DM.Content align="end" sideOffset={6} className={cn('z-50 min-w-64 rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-lg', compactAds && cn(adsStyles.mode, adsStyles.touchTargets))}>
           <DM.Item className={item} onSelect={() => start()}>
             <Compass className="size-4 text-muted-foreground" aria-hidden />
             Ver la guía de la herramienta
@@ -428,7 +443,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     mq.addEventListener('change', on);
     return () => mq.removeEventListener('change', on);
   }, []);
-  const collapsed = userCollapsed || narrow;
+  // En Ads se fuerza la tira sin alterar la preferencia guardada.
+  const adsMode = isAdsPath(pathname);
+  const collapsed = adsMode || userCollapsed || narrow;
   const [mobileOpen, setMobileOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
@@ -467,7 +484,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <GuideProvider isAdmin={roles.isAdmin}>
-    <div id="app-root" className="flex min-h-[100dvh] w-full bg-background">
+    <div id="app-root" className={cn('flex min-h-[100dvh] w-full bg-background', adsMode && adsStyles.mode)}>
       <a
         href="#contenido"
         className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-card focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-lg focus:ring-2 focus:ring-ring"
@@ -478,19 +495,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <aside
         className={cn(
           'sticky top-0 hidden h-[100dvh] shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-[width] duration-200 ease-out md:flex',
-          collapsed ? 'w-[68px]' : 'w-64'
+          adsMode ? 'w-[60px]' : collapsed ? 'w-[68px]' : 'w-64'
         )}
       >
         <div className={cn('flex h-16 items-center px-4', collapsed && 'justify-center px-0')}>
-          <Logo collapsed={collapsed} />
+          <Logo collapsed={collapsed} compactAds={adsMode} />
         </div>
-        <div className="px-3 pb-3">
+        <div className={cn('px-3 pb-3', adsMode && 'px-[7px]')}>
           <button
             type="button"
             onClick={() => setPaletteOpen(true)}
             className={cn(
               'flex h-9 w-full items-center gap-2 rounded-lg border bg-card px-2.5 text-sm text-muted-foreground shadow-xs transition-colors hover:border-foreground/20 hover:text-foreground',
-              collapsed && 'justify-center px-0'
+              collapsed && 'justify-center px-0',
+              adsMode && 'h-11'
             )}
             aria-label="Buscar (Ctrl+K)"
             data-tour="buscar"
@@ -504,18 +522,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             )}
           </button>
           <div className="mt-2">
-            <NewMenu actions={actions} collapsed={collapsed} />
+            <NewMenu actions={actions} collapsed={collapsed} compactAds={adsMode} />
           </div>
         </div>
-        <div className="flex-1 overflow-y-auto px-3 py-2">
-          <NavList groups={groups} pathname={pathname} collapsed={collapsed} count={paraTi} />
-        </div>
-        <div className="flex flex-col gap-1 border-t border-sidebar-border p-3">
-          <UserMenu collapsed={collapsed} />
+        {adsMode ? (
+          <AdsRail groups={groups} pathname={pathname} count={paraTi} />
+        ) : (
+          <div className="flex-1 overflow-y-auto px-3 py-2">
+            <NavList groups={groups} pathname={pathname} collapsed={collapsed} count={paraTi} />
+          </div>
+        )}
+        <div className={cn('flex flex-col gap-1 border-t border-sidebar-border p-3', adsMode && 'px-[7px]')}>
+          <UserMenu collapsed={collapsed} compactAds={adsMode} />
           <button
             type="button"
             onClick={toggleCollapsed}
-            hidden={narrow}
+            hidden={narrow || adsMode}
             className="flex h-8 items-center justify-center gap-2 rounded-lg text-xs text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
             aria-label={collapsed ? 'Expandir menú' : 'Contraer menú'}
           >
@@ -529,22 +551,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <DialogPrimitive.Root open={mobileOpen} onOpenChange={setMobileOpen}>
         <DialogPrimitive.Portal>
           <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm data-[state=open]:animate-in data-[state=open]:fade-in-0 md:hidden" />
-          <DialogPrimitive.Content className="fixed inset-y-0 left-0 z-50 flex w-72 flex-col bg-sidebar shadow-lg data-[state=open]:animate-in data-[state=open]:slide-in-from-left md:hidden">
+          <DialogPrimitive.Content className={cn('fixed inset-y-0 left-0 z-50 flex w-72 flex-col bg-sidebar shadow-lg data-[state=open]:animate-in data-[state=open]:slide-in-from-left md:hidden', adsMode && cn(adsStyles.mode, adsStyles.touchTargets))}>
             <DialogPrimitive.Title className="sr-only">Menú</DialogPrimitive.Title>
             <div className="flex h-16 items-center justify-between px-4">
-              <Logo />
-              <DialogPrimitive.Close className="rounded-lg p-2 text-muted-foreground hover:bg-sidebar-accent" aria-label="Cerrar menú">
+              <Logo compactAds={adsMode} />
+              <DialogPrimitive.Close className={cn('rounded-lg p-2 text-muted-foreground hover:bg-sidebar-accent', adsMode && 'min-h-11 min-w-11')} aria-label="Cerrar menú">
                 <X className="size-5" />
               </DialogPrimitive.Close>
             </div>
             <div className="px-3 pb-2">
-              <NewMenu actions={actions} onNavigate={() => setMobileOpen(false)} />
+              <NewMenu actions={actions} compactAds={adsMode} onNavigate={() => setMobileOpen(false)} />
             </div>
             <div className="flex-1 overflow-y-auto px-3 py-2">
               <NavList groups={groups} pathname={pathname} onNavigate={() => setMobileOpen(false)} count={paraTi} />
             </div>
             <div className="border-t border-sidebar-border p-3">
-              <UserMenu />
+              <UserMenu compactAds={adsMode} />
             </div>
           </DialogPrimitive.Content>
         </DialogPrimitive.Portal>
@@ -556,18 +578,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <button
             type="button"
             onClick={() => setMobileOpen(true)}
-            className="-ml-1 rounded-lg p-2 text-muted-foreground hover:bg-accent md:hidden"
+            className={cn('-ml-1 rounded-lg p-2 text-muted-foreground hover:bg-accent md:hidden', adsMode && 'min-h-11 min-w-11')}
             aria-label="Abrir menú"
           >
             <Menu className="size-5" />
           </button>
-          <Breadcrumbs pathname={pathname} />
+          <Breadcrumbs pathname={pathname} compactAds={adsMode} />
           <div className="ml-auto flex items-center gap-1">
-            <HelpMenu pageLabel={pageLabel} onSearch={() => setPaletteOpen(true)} />
+            <HelpMenu pageLabel={pageLabel} onSearch={() => setPaletteOpen(true)} compactAds={adsMode} />
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
-              className="rounded-lg p-2 text-muted-foreground hover:bg-accent md:hidden"
+              className={cn('rounded-lg p-2 text-muted-foreground hover:bg-accent md:hidden', adsMode && 'min-h-11 min-w-11')}
               aria-label="Buscar"
             >
               <Search className="size-5" />
@@ -578,7 +600,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <main id="contenido" tabIndex={-1} className="flex-1 animate-fade-up focus:outline-none">{children}</main>
       </div>
 
-      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} groups={groups} roles={roles} />
+      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} groups={groups} roles={roles} className={adsMode ? cn(adsStyles.mode, adsStyles.touchTargets) : undefined} />
     </div>
     </GuideProvider>
   );
