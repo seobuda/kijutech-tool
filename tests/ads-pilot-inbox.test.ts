@@ -525,7 +525,7 @@ describe('ADS-17-HOY · barreras sobre el código', () => {
     expect(data).not.toMatch(/CARD_LIMIT|cards\.slice\(0,/);
     expect(data).toContain("kind: 'error'");
     expect(data).toContain('pilotPage(cards.length');
-    const page = readFileSync(join(ADS, 'page.tsx'), 'utf8');
+    const page = readFileSync(join(ADS, 'hoy-anterior.tsx'), 'utf8');
     // Un fallo ya no se convierte en «nada» ni en una lista vacía.
     expect(page).not.toMatch(/return null;\s*\}\)\s*:\s*Promise\.resolve\(null\)/);
     expect(page).not.toContain('return noLots;');
@@ -539,7 +539,7 @@ describe('ADS-17-HOY · barreras sobre el código', () => {
     expect(data).toContain('{ readOnly: true }');
     expect(data).toContain('[ADS_PILOT_FAMILY]');
     expect(data).not.toMatch(/sweepVerifications|decideAsPilot|submitVerification\b|savePilots/);
-    const page = readFileSync(join(ADS, 'page.tsx'), 'utf8');
+    const page = readFileSync(join(ADS, 'hoy-anterior.tsx'), 'utf8');
     expect(page).not.toContain('sweepVerifications');
     expect(page).toContain('loadPilot(user, { isAdmin, canEdit');
     // Las tarjetas y verificaciones son las de Para ti / Mi cabina (sus acciones comprueban permiso y familia).

@@ -1,4 +1,4 @@
-import AdsHomePage from '../page';
+import AdsHomePage from '../hoy-anterior';
 export const dynamic = 'force-dynamic';
 type Q = Record<string, string | undefined>;
 export default async function CambiosPage({ searchParams }: { searchParams?: Promise<Q> }) {
