@@ -419,8 +419,7 @@ export async function evaluateCommonCause(tenantId: string, now: Date = new Date
 
 async function recentlySpent(tenantId: string, accountId: string, now: Date): Promise<boolean> {
   const from = addDays(now.toISOString().slice(0, 10), -14);
-  const rows = await fs.dailyTotalsByAccount([accountId], from, now.toISOString().slice(0, 10));
-  void tenantId;
+  const rows = await fs.dailyTotalsByAccount([accountId], from, now.toISOString().slice(0, 10), tenantId);
   return rows.some((r) => r.cost > 0);
 }
 

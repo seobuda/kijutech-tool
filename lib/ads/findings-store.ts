@@ -374,12 +374,13 @@ export async function insertGoal(values: typeof adsGoals.$inferInsert): Promise<
 
 // --- Datos diarios de las cuentas de un cliente (objetivo provisional) ------------------------------------------------
 
-export async function dailyTotalsByAccount(accountIds: string[], from: string, to: string): Promise<{ accountId: string; day: string; cost: number; conversions: number; clicks: number }[]> {
+/** Filtra por `tenantId` además de por cuenta: una fila de otro tenant con el mismo id de cuenta no entra en las cifras. */
+export async function dailyTotalsByAccount(accountIds: string[], from: string, to: string, tenantId: string): Promise<{ accountId: string; day: string; cost: number; conversions: number; clicks: number }[]> {
   if (!accountIds.length) return [];
   const rows = await db
     .select({ accountId: adsDailyCampaign.accountId, day: adsDailyCampaign.day, cost: sql<string>`sum(${adsDailyCampaign.cost})`, conversions: sql<string>`sum(coalesce(${adsDailyCampaign.conversions}, 0))`, clicks: sql<string>`sum(${adsDailyCampaign.clicks})` })
     .from(adsDailyCampaign)
-    .where(and(inArray(adsDailyCampaign.accountId, accountIds), gte(adsDailyCampaign.day, from), lte(adsDailyCampaign.day, to)))
+    .where(and(eq(adsDailyCampaign.tenantId, tenantId), inArray(adsDailyCampaign.accountId, accountIds), gte(adsDailyCampaign.day, from), lte(adsDailyCampaign.day, to)))
     .groupBy(adsDailyCampaign.accountId, adsDailyCampaign.day);
   return rows.map((r) => ({ accountId: r.accountId, day: r.day, cost: n(r.cost), conversions: n(r.conversions), clicks: n(r.clicks) }));
 }
@@ -389,14 +390,14 @@ export async function accountsOfClient(tenantId: string, clientId: string): Prom
   return db.select().from(adsAccounts).where(and(eq(adsAccounts.tenantId, tenantId), eq(adsAccounts.clientId, clientId)));
 }
 
-/** Coberturas de una lista de cuentas en un tramo (días completos). */
-export async function coveredDaysByAccount(accountIds: string[], from: string, to: string): Promise<Map<string, Set<string>>> {
+/** Coberturas de una lista de cuentas del tenant en un tramo (días completos). */
+export async function coveredDaysByAccount(accountIds: string[], from: string, to: string, tenantId: string): Promise<Map<string, Set<string>>> {
   const out = new Map<string, Set<string>>();
   if (!accountIds.length) return out;
   const rows = await db
     .select({ accountId: adsDailyCoverage.accountId, day: adsDailyCoverage.day })
     .from(adsDailyCoverage)
-    .where(and(inArray(adsDailyCoverage.accountId, accountIds), gte(adsDailyCoverage.day, from), lte(adsDailyCoverage.day, to), eq(adsDailyCoverage.complete, true)));
+    .where(and(eq(adsDailyCoverage.tenantId, tenantId), inArray(adsDailyCoverage.accountId, accountIds), gte(adsDailyCoverage.day, from), lte(adsDailyCoverage.day, to), eq(adsDailyCoverage.complete, true)));
   for (const r of rows) (out.get(r.accountId) ?? out.set(r.accountId, new Set()).get(r.accountId)!).add(r.day);
   return out;
 }

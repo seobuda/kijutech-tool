@@ -3,7 +3,7 @@
 // Solo corre con ADS17_ISOLATED_DB=1 y una base kiju_f1_test_*. Datos ficticios; borra solo los tenants que crea.
 // Las tarjetas secundarias de ResumenPanel se comprueban en ads-v2-panel-maturity.test.ts.
 import { randomUUID } from 'node:crypto';
-import { inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PERF_LEVELS } from '@/lib/ads/perf-rules';
 import type { DatosQuery } from '@/lib/ads/datos';
@@ -354,5 +354,75 @@ describe.skipIf(process.env.ADS17_ISOLATED_DB !== '1')('ADS V2 · periodo maduro
     expect(why.cur).toMatchObject({ today: '2026-12-20', period: range });
     expect(cartera).toMatchObject({ status: 'ready', maturity: { today: '2026-12-20', effective: range } });
     expect([datos.totals.m?.conversions, why.cur.totals.m?.conversions, cartera.cur?.conversions]).toEqual([5, 5, 5]);
+  });
+
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+
+  /** Las filas de «Todas las cuentas» para una sola cuenta. */
+  async function portfolioRows(tenantId: string, accountId: string, now = NOW) {
+    const { portfolioView } = await import('@/lib/ads/views');
+    return (await portfolioView(tenantId, now, accountId)).rows;
+  }
+
+  it('Todas las cuentas: 30 y 7 días maduros, línea base de los 90 anteriores y gasto del mes operativo', async () => {
+    const rows = await portfolioRows(tenantA, accountA);
+    expect(rows).toHaveLength(1);
+    const row = rows[0];
+    // La semana anterior (5–11 dic) está cubierta: es un cero real, aunque el 19 y el 20 no tengan cobertura.
+    expect(row).toMatchObject({ cost30: 20, conv30: 58, cpl30: round2(20 / 58), conv7: 38, conv7Prev: 0 });
+    // De los 90 días anteriores (21 ago – 18 nov) solo hay datos del 18 nov.
+    expect(row.target).toMatchObject({ kind: 'linea_base', value: round2(10 / 72) });
+    // El gasto del mes no espera a que maduren los leads: 18, 19, 20 y 21 dic.
+    expect(row.spentMonth).toBe(40);
+
+    const datos = await datosReady({ p: '30' });
+    const cartera = (await carteraPeriod(tenantA, carteraPeriodOf({ p: '30' }, NOW), [accountRef(accountA)], NOW)).periods[accountA];
+    expect(cartera).toMatchObject({ status: 'ready', maturity: { effective: { from: '2026-11-19', to: '2026-12-18' } } });
+    expect([datos.totals.m?.conversions, cartera.cur?.conversions]).toEqual([row.conv30, row.conv30]);
+    expect([datos.totals.m?.cost, cartera.cur?.cost]).toEqual([row.cost30, row.cost30]);
+  });
+
+  it('Todas las cuentas: otro tenant no ve la cuenta ni suma sus métricas', async () => {
+    const { adsDailyCampaign } = schema;
+    const foreign = await db.select().from(adsDailyCampaign)
+      .where(and(eq(adsDailyCampaign.tenantId, tenantB), eq(adsDailyCampaign.accountId, accountA)));
+    // La fila ajena existe y cae dentro de los 30 días y de la semana anterior.
+    expect(foreign.map((r) => [r.day, Number(r.conversions)])).toEqual([['2026-12-10', 5000]]);
+
+    expect(await portfolioRows(tenantB, accountA)).toEqual([]);
+    const [row] = await portfolioRows(tenantA, accountA);
+    expect(row).toMatchObject({ cost30: 20, conv30: 58, conv7Prev: 0, spentMonth: 40 });
+  });
+
+  it('Todas las cuentas: la cobertura de otro tenant no da por descargada la semana anterior', async () => {
+    const { adsDailyCoverage } = schema;
+    const day = '2026-12-10';
+    const coverageOf = (tenantId: string) =>
+      and(eq(adsDailyCoverage.tenantId, tenantId), eq(adsDailyCoverage.accountId, accountA), eq(adsDailyCoverage.day, day));
+    const saved = await db.select().from(adsDailyCoverage).where(coverageOf(tenantA));
+    expect(saved).toHaveLength(1);
+    expect((await portfolioRows(tenantA, accountA))[0].conv7Prev).toBe(0);
+
+    try {
+      // Solo cabe una fila por cuenta y día: la ajena ocupa el sitio de la propia.
+      await db.delete(adsDailyCoverage).where(coverageOf(tenantA));
+      await db.insert(adsDailyCoverage).values({ tenantId: tenantB, accountId: accountA, day, complete: true, syncedAt: NOW });
+      const [row] = await portfolioRows(tenantA, accountA);
+      expect(row.conv7Prev).toBeNull();
+      expect(row.conv7).toBe(38);
+    } finally {
+      await db.delete(adsDailyCoverage).where(coverageOf(tenantB));
+      // Si la fila propia no llegó a borrarse, no hay nada que restaurar.
+      await db.insert(adsDailyCoverage).values(saved).onConflictDoNothing();
+    }
+
+    expect(await db.select().from(adsDailyCoverage).where(coverageOf(tenantA))).toEqual(saved);
+    expect((await portfolioRows(tenantA, accountA))[0].conv7Prev).toBe(0);
+  });
+
+  it('Todas las cuentas: Los Ángeles corta por su día local', async () => {
+    // 01:00 UTC del 21 son las 17:00 del 20 en Los Ángeles: el último día maduro es el 17, no el 18.
+    const [row] = await portfolioRows(tenantA, accountLa, new Date('2026-12-21T01:00:00Z'));
+    expect(row).toMatchObject({ cost30: 10, conv30: 5, conv7: 5 });
   });
 });

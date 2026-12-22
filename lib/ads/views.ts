@@ -18,11 +18,22 @@ import { addDays, zonedParts } from '@/lib/ads/rules';
 import { getSettingsRow, lastChangeEvents } from '@/lib/ads/store';
 import { auditStatusByAccount } from '@/lib/ads/audit-store';
 import { dataFreshness, type DataFreshness } from '@/lib/ads/hoy-cartera';
-import { findingDatosHref } from '@/lib/ads/datos';
+import { findingDatosHref, type Period } from '@/lib/ads/datos';
+import { maturePeriod } from '@/lib/ads/periodo';
 import { carteraPeriod, carteraPeriodOf } from '@/lib/ads/cartera-periodo';
 import type { CarteraFigures } from '@/lib/ads/cartera-rules';
 
 const DEFAULT_TZ = 'Europe/Madrid';
+
+/**
+ * Los últimos 7 o 30 días maduros (R2: sin hoy ni los 2 últimos días cerrados) y los anteriores, con el «hoy» de la cuenta.
+ * Una ventana móvil siempre tiene días maduros; si algún día no fuera así, falla en vez de inventar un rango.
+ */
+function matureWindow(p: '7' | '30', today: string): Period {
+  const { effective } = maturePeriod({ p }, today);
+  if (!effective) throw new Error(`[ads] sin días maduros en los últimos ${p} días (hoy: ${today})`);
+  return effective;
+}
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
 // --- Hallazgos ---------------------------------------------------------------------------------------------------------
@@ -268,13 +279,15 @@ export type PortfolioRow = {
   paceComplete: boolean;
   /** B1: el ritmo no se afirma (cambio de presupuesto con menos de 3 días completos detrás). */
   pacePending: boolean;
+  /** R2: `cpl30`, `cost30` y `conv30` son de los 30 días maduros (de −32 a −3), los mismos que «30 días» en la ficha. */
   cpl30: number | null;
   /** U4: gasto de los mismos 30 días del CPL (para «sin leads · 800 € gastados»). */
   cost30: number;
   conv30: number;
   target: { value: number; kind: 'acordado' | 'provisional' | 'linea_base' } | null;
+  /** R2: conversiones de los 7 días maduros (de −9 a −3). */
   conv7: number;
-  /** 5C (F4 de Fable): conversiones de los 7 días anteriores (de −14 a −8); `null` si alguno de los 14 últimos días no está completo. */
+  /** 5C (F4 de Fable): conversiones de los 7 días anteriores (de −16 a −10); `null` si alguno de esos 14 días maduros no está completo. */
   conv7Prev: number | null;
   /** 5C (F4): gasto y conversiones de ayer; `null` si ayer aún no está completo (nunca un 0 que no es). */
   yesterday: { cost: number; conv: number } | null;
@@ -306,8 +319,8 @@ export async function portfolioView(tenantId: string, now: Date = new Date(), on
   const minToday = zonedParts(now, DEFAULT_TZ).date;
   // 10 dic 2026: las lecturas son independientes entre sí; van en paralelo (antes, una detrás de otra).
   const [daily, covered, budgets, camps, goals, runs, findings, changes, budgetChanges, reviews, audits] = await Promise.all([
-    fs.dailyTotalsByAccount(ids, addDays(minToday, -125), addDays(minToday, 1)),
-    fs.coveredDaysByAccount(ids, addDays(minToday, -125), addDays(minToday, 1)),
+    fs.dailyTotalsByAccount(ids, addDays(minToday, -125), addDays(minToday, 1), tenantId),
+    fs.coveredDaysByAccount(ids, addDays(minToday, -125), addDays(minToday, 1), tenantId),
     ids.length ? db.select().from(adsBudgets).where(and(eq(adsBudgets.tenantId, tenantId), inArray(adsBudgets.accountId, ids))) : Promise.resolve([]),
     ids.length ? db.select().from(adsCampaigns).where(and(eq(adsCampaigns.tenantId, tenantId), inArray(adsCampaigns.accountId, ids))) : Promise.resolve([]),
     fs.latestGoals(tenantId),
@@ -338,10 +351,16 @@ export async function portfolioView(tenantId: string, now: Date = new Date(), on
       changes: budgetChanges.get(a.id) ?? []
     }, (d) => zonedParts(d, tz).date);
     const sum = (from: string, to: string, f: 'cost' | 'conversions') => mine.filter((d) => d.day >= from && d.day <= to).reduce((s, d) => s + d[f], 0);
-    const cost30 = sum(addDays(today, -30), yesterday, 'cost');
-    const conv30 = sum(addDays(today, -30), yesterday, 'conversions');
-    const costBase = sum(addDays(today, -120), addDays(today, -31), 'cost');
-    const convBase = sum(addDays(today, -120), addDays(today, -31), 'conversions');
+    // R2: las cifras de 30 y 7 días salen solo de días maduros. El mes (ritmo y gasto) y «ayer» siguen hasta hoy o ayer.
+    const month = matureWindow('30', today);
+    const week = matureWindow('7', today);
+    const cost30 = sum(month.from, month.to, 'cost');
+    const conv30 = sum(month.from, month.to, 'conversions');
+    // La línea base son los 90 días justo antes de esos 30: no se solapan. Empieza en −122, dentro de los 125 días leídos.
+    const baseFrom = addDays(month.from, -90);
+    const baseTo = addDays(month.from, -1);
+    const costBase = sum(baseFrom, baseTo, 'cost');
+    const convBase = sum(baseFrom, baseTo, 'conversions');
     const target: PortfolioRow['target'] = goal?.cplMax ? { value: Number(goal.cplMax), kind: goal.kind as 'acordado' | 'provisional' } : convBase > 0 ? { value: round2(costBase / convBase), kind: 'linea_base' } : null;
     const m = runs.find((r) => r.accountId === a.id && r.rule === 'medicion_rota');
     const measurement: Measurement = !m ? 'sin_evaluar' : m.outcome === 'hallazgo' ? 'rota' : m.outcome === 'no_comprobado' ? 'no_comprobado' : m.reason?.startsWith('sin datos para afirmar') ? 'sin_datos' : 'sana';
@@ -372,9 +391,10 @@ export async function portfolioView(tenantId: string, now: Date = new Date(), on
       cost30: round2(cost30),
       conv30: round2(conv30),
       target,
-      conv7: round2(sum(addDays(today, -7), yesterday, 'conversions')),
-      // Revisor: los 14 días completos (la semana actual también), para no comparar una semana a medias.
-      conv7Prev: Array.from({ length: 14 }, (_, i) => i + 1).every((n) => cov.has(addDays(today, -n))) ? round2(sum(addDays(today, -14), addDays(today, -8), 'conversions')) : null,
+      conv7: round2(sum(week.from, week.to, 'conversions')),
+      // Revisor: los 14 días maduros completos (los 7 actuales también), para no comparar una semana a medias. Los días
+      // recientes que quedan fuera no se exigen.
+      conv7Prev: Array.from({ length: 14 }, (_, i) => addDays(week.prevFrom, i)).every((d) => cov.has(d)) ? round2(sum(week.prevFrom, week.prevTo, 'conversions')) : null,
       yesterday: cov.has(yesterday) ? { cost: round2(sum(yesterday, yesterday, 'cost')), conv: round2(sum(yesterday, yesterday, 'conversions')) } : null,
       measurement,
       measurementNote: m?.reason ?? null,

@@ -341,7 +341,7 @@ async function cplOf(tenantId: string, acc: AdsAccount, today: string): Promise<
   if (goal?.cplMax && Number(goal.cplMax) > 0) return { value: Number(goal.cplMax), source: goal.kind, note: goal.kind === 'acordado' ? 'objetivo acordado' : 'objetivo provisional (supuesto)', goal };
   const sim = acc.simulated ? SIM_PLAN_PROFILE[acc.customerId] : null;
   if (sim?.cplMax) return { value: sim.cplMax, source: 'simulado', note: 'acuerdo simulado', goal: null };
-  const g = provisionalGoal(await fs.dailyTotalsByAccount([acc.id], addDays(today, -110), today), today);
+  const g = provisionalGoal(await fs.dailyTotalsByAccount([acc.id], addDays(today, -110), today, tenantId), today);
   if (g.ok) return { value: g.cpl, source: 'linea_base', note: 'línea base de la cuenta (90 días), sin objetivo de negocio', goal: null };
   return { value: null, source: null, note: g.error, goal: null };
 }

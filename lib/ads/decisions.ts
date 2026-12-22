@@ -220,10 +220,10 @@ export async function provisionalGoalPreview(tenantId: string, clientId: string,
   // Sin los 90 días descargados y completos (histórico aún bajando, huecos), el supuesto quedaría congelado y sesgado.
   const winTo = addDays(t, -8);
   const winFrom = addDays(winTo, -89);
-  const cov = await fs.coveredDaysByAccount(accounts.map((a) => a.id), winFrom, winTo);
+  const cov = await fs.coveredDaysByAccount(accounts.map((a) => a.id), winFrom, winTo, tenantId);
   const short = accounts.filter((a) => (cov.get(a.id)?.size ?? 0) < 85);
   if (short.length) return { ok: false, error: `Faltan días descargados y completos de los 90 que se usan (${short.map((a) => a.name ?? a.customerId).join(', ')}): espera a que termine el histórico.` };
-  const rows = await fs.dailyTotalsByAccount(accounts.map((a) => a.id), addDays(t, -100), t);
+  const rows = await fs.dailyTotalsByAccount(accounts.map((a) => a.id), addDays(t, -100), t, tenantId);
   const g = provisionalGoal(rows, t);
   if (!g.ok) return { ok: false, error: g.error };
   return { ok: true, clientId, cpl: g.cpl, monthly: g.monthly, conversions: g.conversions, cost: g.cost, from: g.from, to: g.to, accounts: accounts.length, currency: currencies[0] ?? null };

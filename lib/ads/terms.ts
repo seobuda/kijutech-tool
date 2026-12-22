@@ -219,7 +219,7 @@ type Cpl = { value: number | null; source: Calibration['cplSource']; note: strin
 async function cplOf(tenantId: string, acc: AdsAccount, today: string): Promise<Cpl> {
   const goal = acc.clientId ? await fs.latestGoal(tenantId, acc.clientId) : null;
   if (goal?.cplMax && Number(goal.cplMax) > 0) return { value: Number(goal.cplMax), source: goal.kind === 'acordado' ? 'acordado' : 'provisional', note: goal.kind === 'acordado' ? 'objetivo acordado' : 'objetivo provisional (supuesto)' };
-  const rows = await fs.dailyTotalsByAccount([acc.id], addDays(today, -110), today);
+  const rows = await fs.dailyTotalsByAccount([acc.id], addDays(today, -110), today, tenantId);
   const g = provisionalGoal(rows, today);
   if (g.ok) return { value: g.cpl, source: 'linea_base', note: 'línea base de la cuenta (90 días), sin objetivo de negocio' };
   return { value: null, source: null, note: g.error };
@@ -283,7 +283,7 @@ export async function evaluateNewTerms(tenantId: string, acc: AdsAccount, now = 
   const daily = await ts.campaignDaily(tenantId, acc.id, addDays(today, -4));
   const accountCost = new Map<string, number>();
   for (const d of daily) accountCost.set(d.day, (accountCost.get(d.day) ?? 0) + d.cost);
-  const covered = (await fs.coveredDaysByAccount([acc.id], addDays(today, -4), today)).get(acc.id) ?? new Set<string>();
+  const covered = (await fs.coveredDaysByAccount([acc.id], addDays(today, -4), today, tenantId)).get(acc.id) ?? new Set<string>();
   const { ficha, protegidos } = await termFicha(tenantId, acc, now);
   const cpl = await cplOf(tenantId, acc, today);
   const recent = aggregateTerms(rows, { from: addDays(today, -3), to: addDays(today, -1) }, today);
@@ -416,7 +416,7 @@ export async function buildBatch(tenantId: string, accountId: string, opts: { no
   // Lote anterior abierto: lo aprobado sin aplicar pasa al nuevo (con su decisión); el anterior queda sustituido. Todo en
   // una transacción con candado por cuenta (revisor, importante 3): o se hace entero o no se hace, y dos lotes a la vez no.
   const summary = summarize(classes, aggs, drafts, built, cpl, gate, jr, wanted.length, simRun, simHigh, measurement, c, st, campaigns);
-  summary.hidden = hiddenSpend(await ts.campaignDaily(tenantId, acc.id, win.from), rows, (await fs.coveredDaysByAccount([acc.id], win.from, win.to)).get(acc.id) ?? new Set(), win);
+  summary.hidden = hiddenSpend(await ts.campaignDaily(tenantId, acc.id, win.from), rows, (await fs.coveredDaysByAccount([acc.id], win.from, win.to, tenantId)).get(acc.id) ?? new Set(), win);
   if (!kw.known) summary.blocked.unshift({ text: 'frases y fragmentos', campaign: 'todas', by: 'sin palabras clave activas al día: solo se proponen exactas' });
   const reviewOn = (m: number | null) => (m ? addDays(today, Math.round(m * 30.4)) : null);
   const committed = await ts.commitBatch(tenantId, acc.id, { tenantId, accountId: acc.id, createdAt: now, createdBy: opts.userId ?? null, periodFrom: win.from, periodTo: win.to, status: 'abierto', summary: summary as unknown as Record<string, unknown>, calibration: c as unknown as Record<string, unknown> }, now, (batchId, carried) => {

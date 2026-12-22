@@ -211,7 +211,7 @@ export async function saveAgreement(tenantId: string, user: Who, accountId: stri
   const accounts = (await fs.accountsOfClient(tenantId, acc.clientId)).filter((a) => !a.simulated);
   const currencies = [...new Set(accounts.map((a) => a.currency).filter(Boolean))];
   if (currencies.length > 1) throw new AdsRevisionError(`Las cuentas de este cliente usan monedas distintas (${currencies.join(', ')}): el acuerdo no puede tener una sola cifra.`);
-  const daily = await fs.dailyTotalsByAccount(accounts.map((a) => a.id), addDays(today, -100), today);
+  const daily = await fs.dailyTotalsByAccount(accounts.map((a) => a.id), addDays(today, -100), today, tenantId);
   const byDay = new Map<string, number>();
   for (const d of daily) byDay.set(d.day, (byDay.get(d.day) ?? 0) + d.conversions);
   const lpm = leadsPerMonthOf([...byDay].map(([day, conversions]) => ({ day, conversions })), today);
@@ -257,8 +257,8 @@ export type AccountData = {
 export async function loadAccountData(tenantId: string, acc: AdsAccount, now: Date, historyDays = 800): Promise<AccountData> {
   const today = todayOf(acc, now);
   const from = addDays(today, -historyDays);
-  const daily = (await fs.dailyTotalsByAccount([acc.id], from, today)).map((d) => ({ day: d.day, cost: d.cost, conversions: d.conversions, clicks: d.clicks }));
-  const covered = (await fs.coveredDaysByAccount([acc.id], from, today)).get(acc.id) ?? new Set<string>();
+  const daily = (await fs.dailyTotalsByAccount([acc.id], from, today, tenantId)).map((d) => ({ day: d.day, cost: d.cost, conversions: d.conversions, clicks: d.clicks }));
+  const covered = (await fs.coveredDaysByAccount([acc.id], from, today, tenantId)).get(acc.id) ?? new Set<string>();
   const camps = await db.select().from(adsCampaigns).where(and(eq(adsCampaigns.tenantId, tenantId), eq(adsCampaigns.accountId, acc.id)));
   const buds = await db.select().from(adsBudgets).where(and(eq(adsBudgets.tenantId, tenantId), eq(adsBudgets.accountId, acc.id)));
   const budgets: BudgetRow[] = buds.map((b) => {

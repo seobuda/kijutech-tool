@@ -1,9 +1,10 @@
 import { and, eq, gte, isNull, lte, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Detection } from '@/lib/ads/detect-types';
-import { addDays, zonedDay } from '@/lib/ads/rules';
+import { zonedDay } from '@/lib/ads/rules';
 import { normTerm } from '@/lib/ads/term-rules';
 import { dayRange } from '@/lib/ads/format';
+import { maturePeriod, withPeriod } from '@/lib/ads/periodo';
 
 type BatchEvidence = {
   exact:number; phrase:number; approved:number; own:number; period:string;
@@ -40,7 +41,7 @@ export async function detectTerms(tenantId:string,accountId:string,now:Date):Pro
   const [account]=await db.select({tz:a.timeZone,client:a.clientId}).from(a).where(and(eq(a.tenantId,tenantId),eq(a.id,accountId),
     eq(a.platform,'google'),eq(a.tracked,true),eq(a.simulated,false),eq(a.isTest,false),eq(a.status,'ENABLED')));
   if(!account?.tz)return [];
-  const today=zonedDay(now,account.tz), from=addDays(today,-30), to=addDays(today,-1);
+  const today=zonedDay(now,account.tz);
   const rows:Detection[]=[];
   const b=await openBatch(tenantId,accountId);
   if(b && b.createdAt<=now && b.periodTo<=today){
@@ -64,6 +65,10 @@ export async function detectTerms(tenantId:string,accountId:string,now:Date):Pro
     rows.push(...termReviews(accountId,{...counts,own:reviews.n,period:dayRange(b.periodFrom,b.periodTo)}));
   }
   if(!account.client)return rows;
+  // R2: la evidencia estadística solo usa días maduros. Sin periodo efectivo no se inventan fechas.
+  const {effective}=maturePeriod({p:'30'},today);
+  if(!effective)return rows;
+  const {from,to}=effective;
   const terms=await db.select({term:t.termNorm,clicks:sql<number>`sum(${t.clicks})::int`,
     cost:sql<number>`sum(${t.cost})::float8`}).from(t).innerJoin(c,and(eq(c.accountId,accountId),eq(c.tenantId,tenantId),
     eq(c.nativeId,t.campaignNativeId),eq(c.channelType,'PERFORMANCE_MAX'),eq(c.status,'ENABLED')))
@@ -72,7 +77,8 @@ export async function detectTerms(tenantId:string,accountId:string,now:Date):Pro
   if(terms.length){
     const {loadClientFicha}=await import('@/lib/ads/audit-store');
     const f=await loadClientFicha(tenantId,account.client);
-    if(f)rows.push(...brandReview(accountId,[f.name,...f.aliases],terms,dayRange(from,to)));
+    if(f)rows.push(...brandReview(accountId,[f.name,...f.aliases],terms,dayRange(from,to)+', sin los 2 últimos días')
+      .map(r=>({...r,href:withPeriod(r.href,{desde:from,hasta:to})})));
   }
   return rows;
 }
