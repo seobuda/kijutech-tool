@@ -1,7 +1,7 @@
 # Protocolo de revisión: un solo reparto y un despliegue que lo exige
 **Fecha:** 2026-12-22  
 **Rama:** fix/protocolo-revision (desde `main` af9886ae)  
-**Commit:** pendiente de rellenar al cerrar
+**Commit:** 1a9666c6
 
 **ID:** PROTOCOLO-REVISION. Riesgo alto (instrucciones de autoridad y `scripts/deploy.sh`): publicar exige la autorización de Enric.
 
@@ -42,6 +42,9 @@ títulos de `lib/` (`lib/ads/vistas.ts`, `lib/operaciones/automations.ts`). Los 
 **Segunda vuelta sobre 2b2cc5a2: BLOQUEAR.** Seguir las importaciones dejaba fuera los índices de varias líneas y los textos que
 pasan por otro módulo. Se abandona adivinar: todo `lib/` cuenta como interfaz salvo `lib/db/`, y `app/` salvo `app/api/`. Coste
 aceptado: una tanda sin cambios visibles también pasa por `auditor-ux`, que lo dice y aprueba.
+
+**Tercera vuelta sobre 1a9666c6: APROBAR, sin hallazgos** (Sonnet 5.6). Construyó Opus 5.6. Batería completa y Mapa Visual
+correctos sobre ese mismo commit.
 
 **`/design`:** existe, dibuja maquetas y Claude Code impide que la active un modelo. El auditor propone la línea lista para pegar
 y Enric la lanza.
