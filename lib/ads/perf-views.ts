@@ -13,7 +13,7 @@ import { MOTIVE_INFO, type TermMotive } from '@/lib/ads/term-labels';
 import { addDays, zonedParts } from '@/lib/ads/rules';
 import { datosHref, type Period } from '@/lib/ads/datos';
 import { maturePeriod, withPeriod, type MaturePeriod, type PeriodQuery } from '@/lib/ads/periodo';
-import { latestGoal } from '@/lib/ads/findings-store';
+import { coveredDaysByAccount, latestGoal } from '@/lib/ads/findings-store';
 import { bestShare } from '@/lib/ads/share';
 import { getSyncState, latestShareSnapshots, shareDays } from '@/lib/ads/store';
 import { effectiveDetailSince } from '@/lib/ads/perf-rules';
@@ -51,6 +51,9 @@ export type PerfView = {
   qsDay: string | null;
   /** Bloque 3: aviso propio del nivel (p. ej. «se muestran los 500 términos de más gasto de 2.300»). */
   note?: string | null;
+  /** R2 / D2: días del periodo efectivo descargados por completo. De momento solo en campañas. Si `complete` es false, las
+   *  cifras de las filas y `totals` son null (nunca una suma parcial); las cuotas conservan su propia evidencia. */
+  coverage?: { complete: boolean; coveredDays: number; expectedDays: number };
 };
 
 /** R2 / D2: la cuenta existe, pero el periodo pedido aún no tiene ningún día maduro. Sin fechas efectivas ni cifras. */
@@ -82,6 +85,20 @@ const metricsOf = (s: PerfSums) => {
   const d = derivePerf(s);
   return { impressions: d.impressions, clicks: d.clicks, ctr: d.ctr, cpc: d.cpc, cost: d.cost, conversions: d.conversions, convRate: d.convRate, cpl: d.cpl };
 };
+/** Las mismas columnas que `metricsOf`, sin dato: el periodo tiene días sin descargar. */
+const NO_METRICS: Record<keyof ReturnType<typeof metricsOf>, null> = { impressions: null, clicks: null, ctr: null, cpc: null, cost: null, conversions: null, convRate: null, cpl: null };
+
+/** Cobertura del periodo, comprobada día a día para esta cuenta y este tenant. */
+async function periodCoverage(tenantId: string, accountId: string, from: string, to: string): Promise<NonNullable<PerfView['coverage']>> {
+  const covered = (await coveredDaysByAccount([accountId], from, to, tenantId)).get(accountId);
+  let expectedDays = 0;
+  let coveredDays = 0;
+  for (let day = from; day <= to; day = addDays(day, 1)) {
+    expectedDays += 1;
+    if (covered?.has(day)) coveredDays += 1;
+  }
+  return { complete: expectedDays > 0 && coveredDays === expectedDays, coveredDays, expectedDays };
+}
 
 /** Términos de búsqueda: los de más gasto del periodo (una cuenta grande tiene miles). */
 export const TERM_ROWS = 500;
@@ -110,6 +127,7 @@ export async function perfView(tenantId: string, accountId: string, q: { level: 
   const totalsOf = (rows: { s: PerfSums }[]) => (rows.length ? ({ id: 'total', ...metricsOf(rows.reduce((t, r) => addPerf(t, r.s), ZERO_PERF)) } as PerfViewRow) : null);
 
   if (q.level === 'campanas') {
+    const coverage = await periodCoverage(tenantId, accountId, from, to);
     const rows = await db
       .select({ campaignId: adsDailyCampaign.campaignId, ...sumCols(adsDailyCampaign) })
       .from(adsDailyCampaign)
@@ -131,37 +149,42 @@ export async function perfView(tenantId: string, accountId: string, q: { level: 
     }
     const shareBy = new Map(camps.map((c) => [c.nativeId, bestShare(snapshots?.get(c.nativeId) ?? null, dailyBy.get(c.nativeId) ?? [], from, to)]));
     const byId = new Map(camps.map((c) => [c.id, c]));
-    const list = rows
-      .map((r) => {
-        const c = byId.get(r.campaignId);
-        if (!c) return null;
-        const s = sums(r);
-        if (s.impressions === 0 && s.cost === 0) return null;
-        const sh = shareBy.get(c.nativeId);
-        return {
-          s,
-          row: {
-            id: c.nativeId,
-            channel: c.channel,
-            name: c.name ?? c.nativeId,
-            href: withPeriod(datosHref(accountId, { campaign: c.nativeId }), maturity.query),
-            sub: [labelOf(STATUS_LABEL, c.status), c.channel === 'SEARCH' ? 'Búsqueda' : c.channel === 'PERFORMANCE_MAX' ? 'Máximo rendimiento' : c.channel].filter(Boolean).join(' · '),
-            ...metricsOf(s),
-            is: shareNum(sh?.is),
-            top: shareNum(sh?.top),
-            absTop: shareNum(sh?.absTop),
-            rankLost: shareNum(sh?.rankLost),
-            budgetLost: shareNum(sh?.budgetLost)
-          } as PerfViewRow
-        };
-      })
-      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+    // Con cobertura completa, las campañas con actividad. Con huecos no se sabe cuáles la tuvieron: se listan todas las
+    // inventariadas, sin cifras.
+    const entries: { c: (typeof camps)[number]; s: PerfSums | null }[] = coverage.complete
+      ? rows.flatMap((r) => {
+          const c = byId.get(r.campaignId);
+          const s = sums(r);
+          return c && (s.impressions !== 0 || s.cost !== 0) ? [{ c, s }] : [];
+        })
+      : camps.map((c) => ({ c, s: null }));
+    const list = entries.map(({ c, s }) => {
+      const sh = shareBy.get(c.nativeId);
+      const row: PerfViewRow = {
+        id: c.nativeId,
+        channel: c.channel,
+        name: c.name ?? c.nativeId,
+        href: withPeriod(datosHref(accountId, { campaign: c.nativeId }), maturity.query),
+        sub: [labelOf(STATUS_LABEL, c.status), c.channel === 'SEARCH' ? 'Búsqueda' : c.channel === 'PERFORMANCE_MAX' ? 'Máximo rendimiento' : c.channel].filter(Boolean).join(' · '),
+        ...(s ? metricsOf(s) : NO_METRICS),
+        is: shareNum(sh?.is),
+        top: shareNum(sh?.top),
+        absTop: shareNum(sh?.absTop),
+        rankLost: shareNum(sh?.rankLost),
+        budgetLost: shareNum(sh?.budgetLost)
+      };
+      return { row };
+    });
+    // Periodo cubierto y sin actividad: cero real. Con huecos: null.
+    const totals: PerfViewRow | null = coverage.complete
+      ? { id: 'total', ...metricsOf(entries.reduce<PerfSums>((t, { s }) => (s ? addPerf(t, s) : t), ZERO_PERF)) }
+      : null;
     // Solo se anuncia foto si alguna campaña visible la usa; con todas agregadas por días, shareDay es null.
     const photoDay = list.reduce<string | null>((latest, { row }) => {
       const day = shareBy.get(row.id)?.source === 'google' ? snapshots?.get(row.id)?.snapshotDay : null;
       return day && (!latest || day > latest) ? day : latest;
     }, null);
-    return { ...base, state: 'ok', rows: list.map((x) => x.row), totals: totalsOf(list), shareDay: photoDay };
+    return { ...base, state: 'ok', rows: list.map((x) => x.row), totals, shareDay: photoDay, coverage };
   }
 
   // Bloque 3 (3 dic): términos de búsqueda (lo que descarga Términos, por término normalizado) y dispositivos y redes.

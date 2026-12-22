@@ -116,7 +116,9 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
   }
 
   const canEdit = (await checkPermission('edit')).ok;
-  const account = canEdit && v.state==='ok' && !v.coverageFrom && !v.lastDay && !v.levelError
+  // Faltan días del periodo: las métricas llegan vacías y no se preparan cambios sobre ellas.
+  const incomplete = v.coverage?.complete === false;
+  const account = canEdit && v.state==='ok' && !v.coverageFrom && !v.lastDay && !v.levelError && !incomplete
     ? await getAccount(user.tenantId,accountId) : null;
   const wasted = level==='palabras' && sp.revisar==='gasto';
   const backfillable = canEdit && Boolean(v.coverageFrom) && (level === 'grupos' || level === 'palabras' || level === 'anuncios');
@@ -125,12 +127,17 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
     <PageContainer className="space-y-4">
       {header}
 
+      {v.coverage?.complete === false && (
+        <p role="status" className="rounded-xl border bg-warning-soft px-4 py-3 text-sm text-warning-strong">
+          Datos pendientes: {v.coverage.coveredDays} de {v.coverage.expectedDays} días completos.
+        </p>
+      )}
       {wasted && <aside className="rounded-lg border p-3 text-sm">
         <h3 className="font-medium">Palabras con gasto y cero conversiones</h3>
         <p>Comprueba los clics y el plazo de conversión antes de decidir si conviene pausar una palabra.</p>
         <Link className="text-brand underline" href={withPeriod(perfHref(accountId,'palabras',30),pq)}>Ver todas las palabras</Link>
       </aside>}
-      {canEdit && (v.lastDay || v.coverageFrom || v.levelError) && <p className="text-sm">
+      {canEdit && (v.lastDay || v.coverageFrom || v.levelError || incomplete) && <p className="text-sm">
         Los cambios por fila están bloqueados hasta completar los datos del periodo. <a className="font-medium text-brand underline" href="#actualizar-cuenta">Ir a comprobar cambios</a>
       </p>}
       {sp.revisar==='ranking' && level==='palabras' && <aside className="rounded-lg border p-3 text-sm">
@@ -175,7 +182,7 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
         )}
         <Panel
           title={PERF_LEVEL_LABEL[level]}
-          help={`Cada fila suma los días del periodo; CTR y tasa de conversión se recalculan de las sumas.${SHARE_HELP[level] ?? ''} Pulsa una cabecera para ordenar.`}
+          help={`${incomplete ? 'Faltan días del periodo: las métricas sin datos completos quedan vacías, sin sumas parciales.' : 'Cada fila suma los días del periodo; CTR y tasa de conversión se recalculan de las sumas.'}${SHARE_HELP[level] ?? ''} Pulsa una cabecera para ordenar.`}
           action={
             <span className="text-xs text-muted-foreground">
               {day(v.from)} – {day(v.to)}
@@ -190,14 +197,14 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
             key={`${accountId}:${level}:${v.from}:${v.to}:${wasted}`}
             changes={account?.simulated===false ? {account:{id:accountId,name:account.name??account.customerId,simulated:false},level,period:`${day(v.from)} – ${day(v.to)}`}:undefined}
             columns={COLUMNS[level]}
-            rows={wasted ? spendWithoutConversions(v.rows) : v.rows}
-            totals={wasted ? null : v.totals}
+            rows={wasted ? (incomplete ? [] : spendWithoutConversions(v.rows)) : v.rows}
+            totals={wasted || incomplete ? null : v.totals}
             currency={v.currency}
             target={v.target}
             defaultSort={{ key: 'cost', dir: 'desc' }}
             csvName={`rendimiento-${level}-${v.from}-${v.to}`}
             askLevel={ASK_LEVELS.includes(level) ? (level as 'campanas' | 'grupos' | 'palabras' | 'anuncios') : undefined}
-            empty={wasted ? 'No hay palabras con gasto y cero conversiones en los datos disponibles.' : level === 'campanas' ? 'Ninguna campaña con impresiones en este periodo.' : 'Nada con impresiones en este periodo.'}
+            empty={wasted ? (incomplete ? 'No se puede valorar gasto sin conversiones hasta completar datos.' : 'No hay palabras con gasto y cero conversiones en los datos disponibles.') : level === 'campanas' ? 'Ninguna campaña con impresiones en este periodo.' : 'Nada con impresiones en este periodo.'}
           />
         </Panel>
         </>

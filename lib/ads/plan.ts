@@ -112,7 +112,11 @@ const ADS_FETCHERS: Partial<Record<PlanDataKind, (run: Run, p: { from30: string;
 export async function refreshPlanData(tenantId: string, acc: AdsAccount, conn: AdsConnection, ctx: { now?: Date; signal?: AbortSignal; all?: boolean } = {}): Promise<{ fetched: string[]; failed: string[]; skipped: string | null }> {
   const now = ctx.now ?? new Date();
   const today = zonedParts(now, acc.timeZone || DEFAULT_TZ).date;
-  const p = { from30: addDays(today, -30), from90: addDays(today, -90), to: addDays(today, -1) };
+  // R2: días completos sin los 2 últimos (aún reciben conversiones), con la regla única de periodo.ts.
+  const mature30 = maturePeriod({ p: '30' }, today).effective;
+  const mature90 = maturePeriod({ p: '90' }, today).effective;
+  if (!mature30 || !mature90) throw new AdsPlanError('No se pudo calcular el periodo maduro de la planificación.');
+  const p = { from30: mature30.from, from90: mature90.from, to: mature90.to };
   const last = new Map((await ps.planDataRows(tenantId, acc.id)).map((r) => [r.kind, r]));
   // Lote 3A: «Rehacer» (todo de nuevo) es aplazable: clase de cupo «fondo»; lo que toca por cadencia, «diaria».
   const run: Run = (q) => runQuery(conn, acc.customerId, q, { now, signal: ctx.signal, ...(ctx.all ? { cls: 'fondo' as const } : {}) });
@@ -134,7 +138,10 @@ export async function refreshPlanData(tenantId: string, acc: AdsAccount, conn: A
       }
       const data = await fn(run, range);
       const short = kind === 'calidad' || kind === 'recursos_rendimiento' || kind === 'emplazamientos';
-      await ps.savePlanData(tenantId, acc.id, kind, { ok: true, from: short ? range.from30 : range.from90, to: range.to, data }, now);
+      const long = kind === 'palabras' || kind === 'segmentos' || kind === 'zonas' || kind === 'paginas';
+      // Las fotografías (simulaciones, anuncios, cobertura, audiencias, topes) no tienen ventana: se guardan sin rango.
+      const from = short ? range.from30 : long ? range.from90 : null;
+      await ps.savePlanData(tenantId, acc.id, kind, { ok: true, ...(from ? { from, to: range.to } : {}), data }, now);
       fetched.push(kind);
       // Guardados secundarios (archivo diario, etiquetas) con su propio control (2 dic 2026): si fallan, el dato principal
       // ya guardado sigue valiendo para las reglas. Antes un fallo aquí marcaba el grupo entero como «sin datos».
@@ -202,6 +209,15 @@ async function fetchLandingText(url: string): Promise<{ title: string | null; h1
 /** Analytics, Search Console, velocidad, texto de las páginas y sintonía (semanales; simulados en modo simulado). */
 export async function refreshExternal(tenantId: string, acc: AdsAccount, now: Date, capUsd: number, all = false): Promise<string[]> {
   const today = zonedParts(now, acc.timeZone || DEFAULT_TZ).date;
+  // R2: misma regla madura que refreshPlanData; las tres ventanas terminan el mismo día.
+  const mature30 = maturePeriod({ p: '30' }, today).effective;
+  const mature90 = maturePeriod({ p: '90' }, today).effective;
+  if (!mature30 || !mature90) throw new AdsPlanError('No se pudo calcular el periodo maduro de la planificación.');
+  // «p» solo admite 7/14/30/90: los 28 días de Analytics se piden como fechas propias con el mismo último día maduro.
+  const mature28 = maturePeriod({ desde: addDays(mature30.to, -27), hasta: mature30.to }, today).effective;
+  if (!mature28) throw new AdsPlanError('No se pudo calcular el periodo maduro de Analytics.');
+  // Ventana real de cada fuente, también en simulación. Velocidad y textos son fotografías: se guardan sin rango.
+  const windows: Partial<Record<PlanDataKind, { from: string; to: string }>> = { ga4: mature28, gsc: mature90, embudo: mature90, sintonia: mature30 };
   const last = new Map((await ps.planDataRows(tenantId, acc.id)).map((r) => [r.kind, r]));
   const due = (k: PlanDataKind) => all || planDataDue(k, last.get(k) ? { ok: last.get(k)!.ok, syncedAt: last.get(k)!.syncedAt } : null, now);
   const done: string[] = [];
@@ -210,15 +226,16 @@ export async function refreshExternal(tenantId: string, acc: AdsAccount, now: Da
     if (!due(k)) return;
     try {
       const r = await fn();
-      await ps.savePlanData(tenantId, acc.id, k, r.ok ? { ok: true, from: addDays(today, -90), to: addDays(today, -1), data: r.data } : { ok: false, error: r.error }, now);
+      const w = windows[k];
+      await ps.savePlanData(tenantId, acc.id, k, r.ok ? { ok: true, ...(w ? { from: w.from, to: w.to } : {}), data: r.data } : { ok: false, error: r.error }, now);
     } catch (e) {
       reportError({ source: 'ads', area: 'planificacion', tenantId, message: `Google Ads: error interno en la fuente «${k}» de planificación`, error: e, severity: 'aviso' });
       await ps.savePlanData(tenantId, acc.id, k, { ok: false, error: 'Error interno (detalle en el registro de errores).' }, now);
     }
     done.push(k);
   };
-  const from28 = addDays(today, -28);
-  const to = addDays(today, -1);
+  const from28 = mature28.from;
+  const to = mature28.to;
   await save('ga4', async () => {
     if (sim) return { ok: true, data: simGa4(sim, from28, to) };
     if (!acc.clientId) return { ok: false, error: 'la cuenta no tiene cliente vinculado' };
@@ -240,7 +257,7 @@ export async function refreshExternal(tenantId: string, acc: AdsAccount, now: Da
     if (!src?.search || !value || !(await src.isConnected(tenantId))) return { ok: false, error: 'sin Search Console conectado en la ficha del cliente' };
     const prop = src.normalize('gsc', value);
     if (!prop) return { ok: false, error: 'la propiedad de Search Console de la ficha no es válida' };
-    const rows = await src.search(tenantId, 'gsc', prop, { from: addDays(today, -92), to: addDays(today, -3), dimensions: ['query'], limit: 500 });
+    const rows = await src.search(tenantId, 'gsc', prop, { from: mature90.from, to: mature90.to, dimensions: ['query'], limit: 500 });
     return { ok: true, data: rows.map((r) => ({ query: String(r.keys[0] ?? '').slice(0, 200), clicks: r.clicks, impressions: r.impressions, position: r.position })) };
   });
   const urls = sim ? [] : await topLandingUrls(acc.id, 5);
@@ -269,7 +286,7 @@ export async function refreshExternal(tenantId: string, acc: AdsAccount, now: Da
   // lectura y solo la propiedad de la ficha de ESTE cliente y tenant. Sin la función de informes en la fuente del núcleo
   // queda «sin comprobar»; los datos se guardan ya saneados (rutas sin dominio ni parámetros).
   await save('embudo', async () => {
-    const from90 = addDays(today, -90);
+    const from90 = mature90.from;
     if (sim) {
       const list = (await ps.planDataRows(tenantId, acc.id)).find((r) => r.kind === 'paginas' && r.ok)?.data;
       const pages = Array.isArray(list) ? (list as { url: string; clicks: number; conversions: number }[]) : [];
@@ -292,7 +309,7 @@ export async function refreshExternal(tenantId: string, acc: AdsAccount, now: Da
     const ads = (rows.find((r) => r.kind === 'anuncios' && r.ok)?.data ?? null) as AdRow[] | null;
     const texts = (rows.find((r) => r.kind === 'textos_landing' && r.ok)?.data ?? null) as { url: string; ok: boolean; text: string }[] | null;
     if (!ads || !texts) return { ok: false, error: 'faltan los anuncios o el texto de las páginas' };
-    const { terms } = await ps.termsFor(tenantId, acc.id, addDays(today, -30), to);
+    const { terms } = await ps.termsFor(tenantId, acc.id, mature30.from, mature30.to);
     const adText = new Map<string, { text: string; url: string | null }>();
     for (const a of ads) if (!adText.has(a.adGroupNativeId)) adText.set(a.adGroupNativeId, { text: [...a.headlines, ...a.descriptions].join('. '), url: a.finalUrls[0] ?? null });
     const landing = new Map(texts.filter((t) => t.ok).map((t) => [t.url, t.text]));
@@ -353,6 +370,9 @@ export async function buildPlanInput(tenantId: string, acc: AdsAccount, now: Dat
   // R2/D2: la foto de cuota usa los 30 días maduros de la cuenta. El histórico (200 días) y los cambios (40 días) no se mueven.
   const matureShare30 = maturePeriod({ p: '30' }, today).effective;
   if (!matureShare30) throw new Error('buildPlanInput: no se pudo calcular el periodo maduro de 30 días');
+  // R2/D2: términos y agregado propio usan los 90 días maduros, en la fecha local de la cuenta.
+  const mature90 = maturePeriod({ p: '90' }, today).effective;
+  if (!mature90) throw new Error('buildPlanInput: no se pudo calcular el periodo maduro de 90 días');
   const settings = await store.getSettingsRow(tenantId);
   const t = thresholdsOf(settings);
   const base = await ps.loadPlanBase(tenantId, acc.id, addDays(today, -200), new Date(now.getTime() - 40 * 86_400_000), { from: matureShare30.from, to: matureShare30.to });
@@ -373,12 +393,26 @@ export async function buildPlanInput(tenantId: string, acc: AdsAccount, now: Dat
   for (const r of await ps.planDataRows(tenantId, acc.id)) (data as Record<string, unknown>)[r.kind] = { ok: r.ok, error: r.error, syncedAt: r.syncedAt, rows: r.ok ? r.data : null };
   const tuning = (data as Record<string, unknown>).sintonia as { ok: boolean; rows: PlanInput['tuning'] } | undefined;
   delete (data as Record<string, unknown>).sintonia;
-  const terms = await ps.termsFor(tenantId, acc.id, addDays(today, -90), addDays(today, -1));
+  const terms = await ps.termsFor(tenantId, acc.id, mature90.from, mature90.to);
   const extras = await ps.auditExtras(tenantId, acc.id);
   const sectorKey = pa?.sectorKey ?? (simProf?.sectorKey ?? sectorKeyOf(f?.sector));
   const refs = await ps.listSectorReference(tenantId, acc.simulated);
-  const ref = refs.find((r) => r.sectorKey === sectorKey && r.campaignType === 'SEARCH') ?? null;
-  const own = await ownAgg(acc, campaigns, today);
+  const refCandidate = refs.find((r) => r.sectorKey === sectorKey && r.campaignType === 'SEARCH') ?? null;
+  // R2/D2: la referencia solo sirve si su periodo guardado ya es maduro en la fecha local de la cuenta, sin recortes ni
+  // normalización. Si no lo es, no hay celda ni comparación con ella.
+  const refPeriod = refCandidate?.periodFrom && refCandidate.periodTo
+    ? maturePeriod({ desde: refCandidate.periodFrom, hasta: refCandidate.periodTo }, today)
+    : null;
+  const refRequested = refPeriod?.requested ?? null;
+  const refEffective = refPeriod?.effective ?? null;
+  const ref = refCandidate && refRequested && refEffective
+    && refRequested.from === refCandidate.periodFrom && refRequested.to === refCandidate.periodTo
+    && refEffective.from === refCandidate.periodFrom && refEffective.to === refCandidate.periodTo
+    ? refCandidate
+    : null;
+  // Con referencia válida, lo propio se mide en su mismo periodo exacto; sin ella, en los 90 días maduros de la cuenta.
+  const ownRange = ref && refEffective ? refEffective : mature90;
+  const own = await ownAgg(acc, campaigns, today, { from: ownRange.from, to: ownRange.to });
   const peersState = ((await store.getSettingsRow(tenantId))?.state as { planSectorCounts?: Record<string, number> } | undefined)?.planSectorCounts ?? {};
   const outcomes = await ps.measuredHistory(tenantId,acc.simulated,now);
   return {
@@ -422,9 +456,12 @@ export async function buildPlanInput(tenantId: string, acc: AdsAccount, now: Dat
   };
 }
 
-async function ownAgg(acc: AdsAccount, campaigns: CampaignIn[], today: string): Promise<AccountAgg | null> {
+/** Agregado propio de Búsqueda sin marca. Sin `range`, usa los 90 días maduros contados desde `today`. */
+async function ownAgg(acc: AdsAccount, campaigns: CampaignIn[], today: string, range?: { from: string; to: string }): Promise<AccountAgg | null> {
+  const period = range ?? maturePeriod({ p: '90' }, today).effective;
+  if (!period) throw new Error('ownAgg: no se pudo calcular el periodo maduro de 90 días');
   const brand = new Set(campaigns.filter((c) => c.brand).map((c) => c.nativeId));
-  const rows = (await ps.campaignTotals(acc.id, addDays(today, -90), addDays(today, -1))).filter((r) => r.channelType === 'SEARCH' && !brand.has(r.nativeId));
+  const rows = (await ps.campaignTotals(acc.id, period.from, period.to)).filter((r) => r.channelType === 'SEARCH' && !brand.has(r.nativeId));
   if (!rows.length) return null;
   const s = rows.reduce((x, r) => ({ impressions: x.impressions + r.impressions, clicks: x.clicks + r.clicks, cost: x.cost + r.cost, conversions: x.conversions + r.conversions }), { impressions: 0, clicks: 0, cost: 0, conversions: 0 });
   return { accountKey: acc.id, sector: '', campaignType: 'SEARCH', ...s };
@@ -437,13 +474,27 @@ export async function computeSectorReference(tenantId: string, simulated: boolea
   const today = zonedParts(now, DEFAULT_TZ).date;
   const aggs: AccountAgg[] = [];
   const counts: Record<string, number> = {};
+  const eligible: Array<{
+    acc: Awaited<ReturnType<typeof store.listAccounts>>[number];
+    key: string;
+    camps: Parameters<typeof ownAgg>[1];
+  }> = [];
+  // Fecha local más temprana entre la agencia y las cuentas elegibles: así el intervalo es maduro en todas.
+  let earliestToday = today;
   for (const acc of await store.listAccounts(tenantId, { trackedOnly: true, simulated })) {
     const pa = await ps.getPlanAccount(tenantId, acc.id);
     const f = await fichaFor(tenantId, acc, now);
     const key = pa?.sectorKey ?? (acc.simulated ? SIM_PLAN_PROFILE[acc.customerId]?.sectorKey : null) ?? sectorKeyOf(f?.sector);
     if (!key) continue;
     const camps = (await ps.campaignsOf(tenantId, acc.id)).map((c) => ({ ...c, brand: isBrandCampaign(c.name, f?.brands ?? []) }));
-    const own = await ownAgg(acc, camps, today);
+    const localToday = zonedParts(now, acc.timeZone || DEFAULT_TZ).date;
+    if (localToday < earliestToday) earliestToday = localToday;
+    eligible.push({ acc, key, camps });
+  }
+  const range = maturePeriod({ p: '90' }, earliestToday).effective;
+  if (!range) throw new AdsPlanError('No se pudo calcular el periodo maduro del sector.');
+  for (const { acc, key, camps } of eligible) {
+    const own = await ownAgg(acc, camps, today, range);
     if (!own || own.clicks <= 0) continue;
     aggs.push({ ...own, sector: key });
     counts[`${simulated ? 'sim' : 'real'}:${key}`] = (counts[`${simulated ? 'sim' : 'real'}:${key}`] ?? 0) + 1;
@@ -456,7 +507,7 @@ export async function computeSectorReference(tenantId: string, simulated: boolea
   await ps.replaceSectorReference(
     tenantId,
     simulated,
-    cells.map((c) => ({ sectorKey: c.sector.slice(0, 40), campaignType: c.campaignType.slice(0, 24), nAccounts: c.nAccounts, periodFrom: addDays(today, -90), periodTo: addDays(today, -1), medians: c.medians, prior: c.prior ?? {}, computedAt: now }))
+    cells.map((c) => ({ sectorKey: c.sector.slice(0, 40), campaignType: c.campaignType.slice(0, 24), nAccounts: c.nAccounts, periodFrom: range.from, periodTo: range.to, medians: c.medians, prior: c.prior ?? {}, computedAt: now }))
   );
   await fs.patchSettingsState(tenantId, { planSectorCounts: counts, planSectorAt: now.toISOString() });
   return { cells: cells.length, accounts: aggs.length };
@@ -652,9 +703,12 @@ export async function runPlanning(tenantId: string, accountId: string, opts: { n
   if (!opts.fresh && current && !reviewDue(current.createdAt, level, now)) return { accountId: acc.id, reviewId: current.id, created: false, fetched: pulled.fetched, failed: pulled.failed, external, applied, items: 0 };
 
   const input = await buildPlanInput(tenantId, acc, now);
+  // R2/D2: la revisión guarda el mismo periodo maduro de 30 días que usa buildPlanInput (misma fecha local).
+  const reviewPeriod = maturePeriod({ p: '30' }, input.today).effective;
+  if (!reviewPeriod) throw new Error('runPlanning: no se pudo calcular el periodo maduro de 30 días');
   const outcomes = (await ps.listOutcomes(tenantId, acc.id)).map((o) => ({ title: o.title, verdict: o.verdict, note: ((o.measured ?? {}) as { note?: string }).note ?? null }));
   const { items, summary } = runPlan(input, outcomes);
-  const reviewId = await ps.createReview({ tenantId, accountId: acc.id, createdAt: now, createdBy: opts.userId ?? null, periodFrom: addDays(input.today, -30), periodTo: addDays(input.today, -1), status: 'abierta', summary: summary as unknown as Record<string, unknown> }, items.map(toRow(tenantId, acc.id, acc.currency)));
+  const reviewId = await ps.createReview({ tenantId, accountId: acc.id, createdAt: now, createdBy: opts.userId ?? null, periodFrom: reviewPeriod.from, periodTo: reviewPeriod.to, status: 'abierta', summary: summary as unknown as Record<string, unknown> }, items.map(toRow(tenantId, acc.id, acc.currency)));
   await ps.patchPlanAccount(tenantId, acc.id, { lastReviewAt: now, nextReviewOn: addDays(input.today, level ? (REVIEW_DAYS[level] ?? REVIEW_DAYS_NO_LEVEL) : REVIEW_DAYS_NO_LEVEL) });
   return { accountId: acc.id, reviewId, created: true, fetched: pulled.fetched, failed: pulled.failed, external, applied, items: items.length };
 }

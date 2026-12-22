@@ -11,6 +11,7 @@ import { KIND_INFO, monthReference, type FindingKind } from '@/lib/ads/finding-r
 import * as fs from '@/lib/ads/findings-store';
 import * as rs from '@/lib/ads/revision-store';
 import { addDays, daysBetween, zonedParts } from '@/lib/ads/rules';
+import { maturePeriod } from '@/lib/ads/periodo';
 import { getAccount, getSettingsRow } from '@/lib/ads/store';
 import { classifyTerm } from '@/lib/ads/audit-rules';
 import { auditDataRows, currentAudit, listItems, updateAudit } from '@/lib/ads/audit-store';
@@ -439,8 +440,8 @@ export async function computeMonth(tenantId: string, d: AccountData, month: stri
   const measurementBroken = runs.some((r) => r.rule === 'medicion_rota' && r.outcome === 'hallazgo');
   let report: MonthComputed['report'] = null;
   if (isFinalizableClose(close) && split.status === 'ready') {
-    const pm = prevMonth(month);
-    const prev = d.daily.filter((x) => x.day >= pm && x.day <= monthEnd(pm));
+    // Solo se compara con un mes anterior maduro y con cobertura completa; sin actividad es un 0 real.
+    const prevClose = closeFor(d, prevMonth(month));
     const stored = await rs.getForecast(tenantId, d.acc.id, month);
     const errLine = stored ? forecastErrorLine({ month, p10: num(stored.p10), p50: num(stored.p50), p90: num(stored.p90), actual: close.conversions, ...scoreForecast({ p10: num(stored.p10), p50: num(stored.p50), p90: num(stored.p90) }, close.conversions) }) : null;
     report = clientReportText({
@@ -450,7 +451,7 @@ export async function computeMonth(tenantId: string, d: AccountData, month: stri
       currency: d.acc.currency,
       goal: targetCpl ? { kind: targetCpl.kind, cpl: targetCpl.value, budget: d.goal.budgetUsual, outcome: d.goal.form?.outcome ?? null } : null,
       close: { spend: close.spend, conversions: close.conversions, cpl: close.cpl, complete: close.complete, missingDays: close.missingDays, verdict: close.verdict },
-      prevMonth: prev.length ? { conversions: round2(prev.reduce((s, x) => s + x.conversions, 0)), spend: round2(prev.reduce((s, x) => s + x.cost, 0)) } : null,
+      prevMonth: isFinalizableClose(prevClose) ? { conversions: round2(prevClose.conversions), spend: round2(prevClose.spend) } : null,
       measurementBroken,
       split,
       value: value.lines,
@@ -798,7 +799,24 @@ export async function weekData(tenantId: string, now: Date = new Date(), simulat
   for (const acc of accounts) {
     // La semana y el riesgo de baja solo miran 90 días: no hace falta el histórico entero.
     const d = await loadAccountData(tenantId, acc, now, 100);
-    const sum = (a: string, b: string, f: 'cost' | 'conversions') => d.daily.filter((x) => x.day >= a && x.day <= b).reduce((s, x) => s + x[f], 0);
+    // Solo coste y conversiones usan días maduros según la fecha local de la cuenta;
+    // cambios, incidencias y peticiones siguen con la semana natural (from/to).
+    const effective = maturePeriod({ desde: from, hasta: to }, d.today).effective;
+    if (!effective) throw new Error(`Sin días maduros en la semana ${from} a ${to} para la cuenta ${acc.id}`);
+    // Se compara con los mismos días de la semana anterior, no con el tramo contiguo.
+    const statsPeriod = {
+      from: effective.from,
+      to: effective.to,
+      prevFrom: addDays(effective.from, -7),
+      prevTo: addDays(effective.to, -7)
+    };
+    // Sin cobertura no hay cero confirmado, aunque existan filas parciales.
+    const sum = (a: string, b: string, f: 'cost' | 'conversions'): number | null => {
+      for (let day = a; day <= b; day = addDays(day, 1)) {
+        if (!d.covered.has(day)) return null;
+      }
+      return round2(d.daily.filter((x) => x.day >= a && x.day <= b).reduce((s, x) => s + x[f], 0));
+    };
     const ch = await rs.changesBetween(tenantId, acc.id, new Date(`${from}T00:00:00Z`), new Date(`${to}T23:59:59Z`));
     const live = await fs.listFindings(tenantId, { accountId: acc.id });
     const churn = await churnFor(tenantId, d, now);
@@ -807,9 +825,10 @@ export async function weekData(tenantId: string, now: Date = new Date(), simulat
       accountId: acc.id,
       name: acc.name ?? acc.customerId,
       currency: acc.currency,
-      cost: round2(sum(from, to, 'cost')),
-      conversions: round2(sum(from, to, 'conversions')),
-      prevConversions: round2(sum(addDays(from, -7), addDays(to, -7), 'conversions')),
+      statsPeriod,
+      cost: sum(statsPeriod.from, statsPeriod.to, 'cost'),
+      conversions: sum(statsPeriod.from, statsPeriod.to, 'conversions'),
+      prevConversions: sum(statsPeriod.prevFrom, statsPeriod.prevTo, 'conversions'),
       changes: { agencia: ch.filter((c) => c.actorClass === 'agencia').length, cliente: ch.filter((c) => c.actorClass === 'cliente').length, google: ch.filter((c) => c.actorClass === 'google').length },
       openFindings: live.length,
       urgent: live.filter((f) => f.channel === 'interrupcion' && f.status === 'abierto').length,

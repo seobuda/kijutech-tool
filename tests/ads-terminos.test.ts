@@ -205,7 +205,7 @@ describe('Google Ads · lote de términos con la base de datos (modo simulado, s
   it('un lote por cuenta, con motivos, cierre por historial, hallazgos 9 y 10, y sin gastar IA', async () => {
     const { saveCredentials, saveGeneral } = await import('@/lib/ads/settings');
     const { runFullSync, syncSchedules } = await import('@/lib/ads/sync');
-    const { syncTerms } = await import('@/lib/ads/terms');
+    const { syncTerms, buildBatch } = await import('@/lib/ads/terms');
     await saveCredentials(tid, 'SIM', 'prueba');
     // Descarga sin encender la descarga: así el planificador de la app local (con la imagen anterior y la misma base)
     // no recoge trabajos de esta cuenta de prueba mientras corre la prueba (causa de fallos intermitentes).
@@ -228,7 +228,8 @@ describe('Google Ads · lote de términos con la base de datos (modo simulado, s
     const bcn = fonta.find((p) => p.text === 'barcelona' && p.matchType === 'PHRASE');
     expect(bcn?.appliedAt).toBeTruthy();
     expect(bcn?.appliedByEmail).toBe('gestor@kijutech.com');
-    expect(fonta.some((p) => p.motive === 'no_ofrece' && p.text === 'electricista')).toBe(true);
+    // R2: «electricista urgente madrid» solo tiene datos de ayer y anteayer; aún no son maduros y no generan propuesta.
+    expect(fonta.some((p) => p.text.includes('electricista') || p.termNorms.includes('electricista urgente madrid'))).toBe(false);
     expect(fonta.some((p) => p.motive === 'empleo_curso' && p.text === 'curso')).toBe(true);
     // Lo de la marca y lo excluido por Google nunca se propone.
     expect(fonta.some((p) => /fontaneria rapida|fontanero gratis/.test(p.text))).toBe(false);
@@ -245,9 +246,16 @@ describe('Google Ads · lote de términos con la base de datos (modo simulado, s
     expect((await of('9990000003')).some((p) => p.termNorms.some((t) => t.includes('primera consulta gratuita') || t.includes('salario impagado')))).toBe(false);
     expect(ref.some((p) => p.motive === 'ngrama' && p.text === 'ikea' && p.risk === 'R2')).toBe(true);
     // Hallazgo 9 en Fontanería («electricista urgente madrid») y hallazgo 10 en las cuentas con algo por decidir.
+    // El hallazgo 9 es observación operativa: se conserva aunque el término todavía no entre en el lote maduro.
     const f = await db.select().from(adsFindings).where(eq(adsFindings.tenantId, tid));
     expect(f.some((x) => x.kind === 'termino_come_gasto' && x.title.includes('electricista'))).toBe(true);
     expect(f.filter((x) => x.kind === 'lote_terminos' && x.status === 'abierto').length).toBeGreaterThan(0);
+    // Control positivo de R2: tres días después, con los mismos datos guardados (sin nueva descarga), el término ya es maduro.
+    const maduro = await buildBatch(tid, await accountId('9990000002'), { now: new Date(Date.now() + 3 * 86_400_000) });
+    const maduroId = 'batchId' in maduro ? maduro.batchId : undefined;
+    if (!maduroId) throw new Error(`No se reconstruyó el lote maduro de Fontanería: ${JSON.stringify(maduro)}`);
+    const fontaMadura = await db.select().from(adsTermProposals).where(and(eq(adsTermProposals.tenantId, tid), eq(adsTermProposals.batchId, maduroId)));
+    expect(fontaMadura.some((p) => p.motive === 'no_ofrece' && p.termNorms.includes('electricista urgente madrid'))).toBe(true);
     // Ni un céntimo de IA: el modo simulado no llama a ningún modelo.
     expect((await db.select().from(aiJobs).where(and(eq(aiJobs.tenantId, tid), sql`${aiJobs.function} LIKE 'ads\\_%'`))).length).toBe(0);
   });

@@ -167,7 +167,7 @@ describe('Google Ads · escritura con la base de datos (modo simulado; desde el 
   it('negativas: apagado por defecto, barreras en el servidor, preparar y confirmar, deshacer, sin salir a internet', async () => {
     const { saveCredentials, saveGeneral } = await import('@/lib/ads/settings');
     const { runFullSync, syncSchedules } = await import('@/lib/ads/sync');
-    const { syncTerms, decideProposals, addTermListValue, removeTermListValue } = await import('@/lib/ads/terms');
+    const { syncTerms, buildBatch, decideProposals, addTermListValue, removeTermListValue } = await import('@/lib/ads/terms');
     const w = await import('@/lib/ads/writes');
     await saveCredentials(tid, 'SIM', 'prueba');
     // Descarga sin encender la descarga: así el planificador de la app local (con la imagen anterior y la misma base)
@@ -178,14 +178,21 @@ describe('Google Ads · escritura con la base de datos (modo simulado; desde el 
     await syncSchedules(tid);
     const fonta = await accountId('9990000002');
     const abog = await accountId('9990000003');
-    for (const a of [fonta, abog]) await syncTerms(tid, a, { forceBatch: true });
+    // Esta prueba necesita evidencia madura sin envejecer las lecturas de palabras clave.
+    for (const a of [fonta, abog]) {
+      await syncTerms(tid, a, { forceBatch: true });
+      if (a === fonta) await db.execute(sql`UPDATE ads_term_daily SET day = day - 3 WHERE tenant_id = ${tid} AND account_id = ${fonta} AND term_norm = 'electricista urgente madrid'`);
+      // Solo el lote de esta cuenta en el tenant de prueba: se sustituye por el de evidencia madura.
+      await db.delete(adsTermBatches).where(and(eq(adsTermBatches.tenantId, tid), eq(adsTermBatches.accountId, a)));
+      expect(await buildBatch(tid, a)).toHaveProperty('batchId');
+    }
     const open = async (a: string) => {
       const [b] = await db.select().from(adsTermBatches).where(and(eq(adsTermBatches.tenantId, tid), eq(adsTermBatches.accountId, a), eq(adsTermBatches.status, 'abierto')));
       return db.select().from(adsTermProposals).where(eq(adsTermProposals.batchId, b.id));
     };
     const fp = (await open(fonta)).filter((p) => p.kind === 'negativa' && !p.appliedAt);
-    const target = fp.find((p) => p.text === 'electricista') ?? fp[0];
-    expect(target).toBeTruthy();
+    const target = fp.find((p) => p.text === 'electricista')!;
+    expect(target).toMatchObject({ text: 'electricista', risk: 'R1', matchType: 'PHRASE' });
     fetchSpy.mockClear();
 
     // Apagado por defecto (todo se comprueba al preparar, en el servidor).
@@ -201,7 +208,8 @@ describe('Google Ads · escritura con la base de datos (modo simulado; desde el 
     await w.setAccountWrites(tid, fonta, true, null, user);
 
     // Más de una cuenta por cambio.
-    const ap = (await open(abog)).find((p) => p.kind === 'negativa' && !p.appliedAt)!;
+    const ap = (await open(abog)).find((p) => p.kind === 'negativa' && !p.appliedAt && p.risk === 'R1')!;
+    expect(ap).toMatchObject({ accountId: abog, risk: 'R1' });
     await decideProposals(tid, { id: user.id }, [ap.id], 'aprobada', null);
     await expect(w.planNegatives(tid, user, [target.id, ap.id])).rejects.toThrow(/más de una cuenta/);
 
@@ -271,6 +279,9 @@ describe('Google Ads · escritura con la base de datos (modo simulado; desde el 
     const w=await import('@/lib/ads/writes');
     const client=await import('@/lib/ads/client');
     const cid='9990000002',account=await accountId(cid);
+    // Precondiciones propias: no dependen de que la prueba de negativas haya llegado a encender los interruptores.
+    await w.saveWriteSettings(tid,{writerUserIds:[user.id,other.id].filter(Boolean),writesEnabled:true,negativesEnabled:true},user);
+    await w.setAccountWrites(tid,account,true,null,user);
     const samples=[{campaign:{id:'10',name:'Ejemplo',status:'PAUSED'}}];
     const query=vi.spyOn(client,'runQuery').mockImplementation(async(_conn,id,q)=>{
       if(id!==cid)throw Error('Otra cuenta');

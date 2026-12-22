@@ -34,6 +34,7 @@ export async function WeekSummary({ tenantId }: { tenantId: string }) {
       </summary>
       <div className="border-t px-5 py-3">
         <p className="mb-2 text-xs text-muted-foreground">Riesgo de baja: CPL alto dos meses, leads a la baja, presupuesto tocado por el cliente, usuario nuevo, peticiones vencidas o informe sin enviar.</p>
+        <p className="mb-2 text-xs text-muted-foreground">Incidencias, cambios y peticiones: de la semana indicada. Cifras de cada cuenta: solo días maduros (sin los 2 últimos días, que aún reciben leads), comparados con los mismos días de la semana anterior.</p>
         {rows.length ? (
           <ul className="-mx-5 divide-y text-sm">
             {rows.map((a) => (

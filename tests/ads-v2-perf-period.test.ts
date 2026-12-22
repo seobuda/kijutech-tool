@@ -153,12 +153,19 @@ describe.skipIf(process.env.ADS17_ISOLATED_DB !== '1')('ADS V2 · periodo maduro
     { p: '7', from: '2026-12-12', days: 7, conversions: 38 },
     { p: '14', from: '2026-12-05', days: 14, conversions: 38 },
     { p: '30', from: '2026-11-19', days: 30, conversions: 58 },
-    { p: '90', from: '2026-09-20', days: 90, conversions: 130 }
+    { p: '90', from: '2026-09-20', days: 90, conversions: null }
   ])('últimos $p días: conserva la duración y acaba el 18 dic', async ({ p, from, days, conversions }) => {
     const v = await ready({ p });
     expect(v).toMatchObject({ state: 'ok', today: '2026-12-21', from, to: '2026-12-18', days });
     expect(v.period).toMatchObject({ key: p, from, to: '2026-12-18' });
-    expect(v.totals?.conversions).toBe(conversions);
+    if (conversions === null) {
+      // La semilla solo confirma 60 días: las 130 conversiones presentes no son el total de 90 días.
+      expect(v.coverage).toEqual({ complete: false, coveredDays: 60, expectedDays: 90 });
+      expect(v.totals).toBeNull();
+      expect(v.rows[0].conversions).toBeNull();
+    } else {
+      expect(v.totals?.conversions).toBe(conversions);
+    }
   });
 
   it('sin periodo aplica la misma regla y da la misma cifra', async () => {
@@ -218,7 +225,7 @@ describe.skipIf(process.env.ADS17_ISOLATED_DB !== '1')('ADS V2 · periodo maduro
 
   it('el día 4 este mes ya tiene su primer día maduro', async () => {
     const v = await ready({ p: 'mes' }, accountA, new Date('2026-12-04T12:00:00Z'));
-    expect(v).toMatchObject({ state: 'ok', from: '2026-12-01', to: '2026-12-01', days: 1, rows: [], totals: null });
+    expect(v).toMatchObject({ state: 'ok', from: '2026-12-01', to: '2026-12-01', days: 1, rows: [], totals: { cost: 0, conversions: 0 }, coverage: { complete: true, coveredDays: 1, expectedDays: 1 } });
   });
 
   it('una cuenta inexistente o de otro tenant da null, también con un periodo pendiente', async () => {

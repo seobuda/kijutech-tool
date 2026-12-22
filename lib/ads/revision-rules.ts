@@ -606,16 +606,20 @@ const leadWord = (g: ReportInput['goal']) => (g?.outcome === 'citas' ? 'citas' :
 export function clientReportText(r: ReportInput): { subject: string; body: string } {
   const L: string[] = [];
   const w = leadWord(r.goal);
+  const unit = w.slice(0, -1);
+  // R7: solo un objetivo pactado permite decir si se cumple; lo provisional y la línea base son referencia.
+  const agreedCpl = r.goal?.kind === 'acordado' && r.goal.cpl ? r.goal.cpl : null;
   const ml = monthLabel(r.month);
   L.push('Hola,', '', `Este es el resumen de ${ml} de la publicidad en Google de ${r.clientName}.`, '');
   L.push('1. OBJETIVO Y RESULTADO');
   if (r.goal?.kind === 'acordado' && r.goal.cpl) L.push(`- Lo pactado: que cada ${w.slice(0, -1) || 'contacto'} cueste como mucho ${money(r.goal.cpl, r.currency)}${r.goal.budget ? `, con ${money(r.goal.budget, r.currency)} al mes en anuncios` : ''}.`);
-  else if (r.goal?.cpl) L.push(`- Aún no tenemos un objetivo pactado contigo: comparamos con lo que costaba cada contacto antes (${money(r.goal.cpl, r.currency)}). Nos gustaría fijarlo juntos.`);
+  else if (r.goal?.cpl) L.push(`- Aún no tenemos un objetivo pactado contigo. Solo como referencia, no como objetivo: ${r.goal.kind === 'linea_base' ? `lo que costaba cada ${unit} antes` : `la estimación provisional por ${unit}`} (${money(r.goal.cpl, r.currency)}). Nos gustaría fijarlo juntos.`);
   else L.push('- Aún no tenemos un objetivo pactado contigo. Nos gustaría fijarlo juntos.');
   const noData = !r.close.complete && r.close.missingDays >= daysInMonth(r.month);
   if (noData) L.push('- Faltan los datos de todo el mes. Aún no podemos confirmar la inversión ni los contactos.');
   else L.push(`- ${r.close.complete ? 'Este mes' : 'Resultado provisional'}: ${n1(r.close.conversions)} ${w} con ${money(r.close.spend, r.currency)} invertidos${r.close.cpl !== null ? ` (${money(r.close.cpl, r.currency)} cada uno)` : ''}${r.prevMonth ? `; el mes anterior, ${n1(r.prevMonth.conversions)} con ${money(r.prevMonth.spend, r.currency)}` : ''}.`);
-  if (r.close.complete && !r.measurementBroken && r.goal?.cpl && r.close.cpl !== null) L.push(`- ${r.close.cpl <= r.goal.cpl ? 'Dentro del objetivo.' : `Por encima del objetivo (${pct(r.close.cpl / r.goal.cpl - 1)}).`}`);
+  if (agreedCpl === null) L.push(`- Sin objetivo fiable: aún no podemos valorar el coste por ${unit} contra un objetivo pactado.`);
+  else if (r.close.complete && !r.measurementBroken && r.close.cpl !== null) L.push(`- ${r.close.cpl <= agreedCpl ? 'Dentro del objetivo.' : `Por encima del objetivo (${pct(r.close.cpl / agreedCpl - 1)}).`}`);
   if (r.measurementBroken) L.push('- La medición de contactos falló algunos días. El coste por contacto puede ser impreciso.');
   if (!noData && !r.close.complete && r.close.missingDays) L.push(`- Faltan ${r.close.missingDays} día(s) por confirmar en los datos de Google: las cifras pueden moverse un poco.`);
   L.push('', '2. DE DÓNDE VIENEN LOS CONTACTOS');
@@ -712,23 +716,70 @@ export function meetingSheet(x: {
 
 // --- INF-02: resumen de la semana ------------------------------------------------------------------------------------
 
-export type WeekAccount = { name: string; currency: string | null; cost: number; conversions: number; prevConversions: number; changes: { agencia: number; cliente: number; google: number }; openFindings: number; urgent: number; overduePendings: number; churn: 'verde' | 'ambar' | 'rojo' };
+export type WeekAccount = {
+  name: string;
+  currency: string | null;
+  /** `null` = dato pendiente o desconocido; `0` = cero real, ya medido. No son intercambiables. */
+  cost: number | null;
+  conversions: number | null;
+  prevConversions: number | null;
+  /**
+   * Días maduros (AAAA-MM-DD, ambos incluidos) de `cost`/`conversions` y de `prevConversions`. Solo fecha esas cifras:
+   * cambios, hallazgos y peticiones siguen siendo de la semana de calendario. Sin él, el texto no rotula fechas.
+   */
+  statsPeriod?: { from: string; to: string; prevFrom: string; prevTo: string };
+  changes: { agencia: number; cliente: number; google: number };
+  openFindings: number;
+  urgent: number;
+  overduePendings: number;
+  churn: 'verde' | 'ambar' | 'rojo';
+};
+
+/** « del 14 al 18 dic», « del 28 nov al 2 dic» o « el 14 dic». Lee el texto de la fecha, sin zona horaria. */
+function weekStatsRange(from: string, to: string): string {
+  const months = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  const day = (d: string) => String(Number(d.slice(8, 10)));
+  const dayMonth = (d: string) => `${day(d)} ${months[Number(d.slice(5, 7)) - 1]}`;
+  if (from === to) return ` el ${dayMonth(to)}`;
+  const sameMonth = from.slice(0, 7) === to.slice(0, 7);
+  return ` del ${sameMonth ? day(from) : dayMonth(from)} al ${dayMonth(to)}`;
+}
+
 /**
  * Lo que dice el resumen de UNA cuenta («800 €, 4 leads · 1 urgente(s) · …»), sin el nombre; `null` si no tiene novedad.
  * La pantalla lo usa por cuenta (P3 de la revisión del 29 nov: antes casaba la línea por prefijo del nombre y dos cuentas
  * con el mismo prefijo se mezclaban).
+ * Con `statsPeriod`, las cifras y su comparación dicen de qué días son.
+ * Si falta una cifra (`null`), lo dice («Datos pendientes», «Comparación pendiente») y nunca devuelve `null`: una cuenta
+ * con datos desconocidos no es una cuenta sin novedad.
  */
 export function weeklyAccountText(a: WeekAccount): string | null {
+  const period = a.statsPeriod ? weekStatsRange(a.statsPeriod.from, a.statsPeriod.to) : '';
+  const prevPeriod = a.statsPeriod ? weekStatsRange(a.statsPeriod.prevFrom, a.statsPeriod.prevTo) : '';
   const bits: string[] = [];
   if (a.urgent) bits.push(`${a.urgent} urgente(s)`);
   if (a.churn === 'rojo') bits.push('riesgo de baja');
-  const delta = a.prevConversions >= 3 ? a.conversions / a.prevConversions - 1 : null;
-  if (delta !== null && Math.abs(delta) >= 0.3) bits.push(`leads ${pct(delta)} (${n1(a.conversions)} frente a ${n1(a.prevConversions)})`);
+  if (a.prevConversions === null) {
+    bits.push(`Comparación pendiente${prevPeriod ? `: faltan los leads${prevPeriod}` : ''}`);
+  } else if (a.conversions !== null && a.prevConversions >= 3) {
+    const delta = a.conversions / a.prevConversions - 1;
+    if (Math.abs(delta) >= 0.3) bits.push(`leads ${pct(delta)} (${n1(a.conversions)} frente a ${n1(a.prevConversions)}${prevPeriod})`);
+  }
   if (a.changes.cliente || a.changes.google) bits.push(`cambios ajenos: ${[a.changes.cliente ? `${a.changes.cliente} del cliente` : '', a.changes.google ? `${a.changes.google} de Google` : ''].filter(Boolean).join(', ')}`);
   if (a.overduePendings) bits.push(`${a.overduePendings} petición(es) al cliente vencida(s)`);
   if (a.openFindings && !a.urgent) bits.push(`${a.openFindings} hallazgo(s) abiertos`);
-  if (!bits.length) return null;
-  return `${money(a.cost, a.currency)}, ${n1(a.conversions)} leads · ${bits.join(' · ')}`;
+  let head: string;
+  if (a.cost === null && a.conversions === null) {
+    head = `Datos pendientes${period}`;
+  } else if (a.conversions === null) {
+    head = `Datos pendientes de leads${period}${a.cost === null ? '' : ` (gasto: ${money(a.cost, a.currency)})`}`;
+  } else if (a.cost === null) {
+    head = `Datos pendientes de gasto${period} (${n1(a.conversions)} leads)`;
+  } else {
+    if (!bits.length) return null;
+    head = `${money(a.cost, a.currency)}, ${n1(a.conversions)} leads${period}`;
+  }
+  return [head, ...bits].join(' · ');
 }
 
 /** Solo las cuentas con algo que decir; el resto, en una línea («N cuentas sin novedad»). */

@@ -16,7 +16,7 @@ import { parseAudiences, parseSimulations, pickSimulations, PQ, type SimulationR
 import { checkDraft, parseDraft, simDraft } from '@/lib/ads/plan-ai';
 import { drafterEvalCases, gradeDraft } from '@/lib/ads/plan-evals';
 import { DEFAULT_THRESHOLDS } from '@/lib/ads/thresholds';
-import { addDays } from '@/lib/ads/rules';
+import { addDays, zonedParts } from '@/lib/ads/rules';
 
 const T = DEFAULT_THRESHOLDS;
 const TODAY = '2026-11-29';
@@ -415,8 +415,18 @@ describe('Google Ads · planificación con la base de datos (modo simulado, sin 
     for (const c of ['9990000001', '9990000002', '9990000003', '9990000004', '9990000005']) await syncTerms(tid, await accountId(c), { forceBatch: true });
     await runAuditAll(tid);
     await evaluateAll(tid, { mode: 'todas' });
-    const r = await runPlanningAll(tid, { fresh: true });
+    const planningNow = new Date();
+    const r = await runPlanningAll(tid, { fresh: true, now: planningNow });
     expect(r.filter((x) => 'created' in x && x.created)).toHaveLength(5);
+    const matureTo = addDays(zonedParts(planningNow, 'Europe/Madrid').date, -3);
+    const data = await db.select().from(adsPlanData).where(eq(adsPlanData.tenantId, tid));
+    for (const [kind, days] of [['ga4', 28], ['gsc', 90], ['palabras', 90], ['recursos_rendimiento', 30]] as const) {
+      const rows = data.filter(x => x.kind === kind && x.ok);
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows.every(x => x.dataFrom === addDays(matureTo, 1-days) && x.dataTo === matureTo)).toBe(true);
+    }
+    const reviews = await db.select().from(adsPlanReviews).where(eq(adsPlanReviews.tenantId, tid));
+    expect(reviews.every(x => x.periodFrom === addDays(matureTo, -29) && x.periodTo === matureTo)).toBe(true);
 
     const clinic = await itemsOf('9990000001');
     expect(has(clinic, 'ANU-06', /sin dolor|superlativo/)).toBe(true);
@@ -451,6 +461,7 @@ describe('Google Ads · planificación con la base de datos (modo simulado, sin 
     const cells = await db.select().from(adsSectorReference).where(eq(adsSectorReference.tenantId, tid));
     expect(cells.map((c) => c.sectorKey).sort()).toEqual(['dental', 'fontaneria']);
     expect(cells.every((c) => c.nAccounts >= 3 && c.simulated)).toBe(true);
+    expect(cells.every(c => c.periodFrom === addDays(matureTo, -89) && c.periodTo === matureTo)).toBe(true);
     expect(has(clinic, 'APR-04', /cuentas del sector/, 'info')).toBe(true);
     expect(abog.some((i) => i.capability === 'APR-04' && /Sin benchmark/.test(i.title))).toBe(true);
     // Simulaciones (2 dic 2026): el simulador devuelve TARGET_CPA en UNIFORM y SCALING, como Google; el grupo queda bien
@@ -520,5 +531,86 @@ describe('Google Ads · planificación con la base de datos (modo simulado, sin 
     const text = await askAccount(tid, 'Abogados');
     expect(text).toMatch(/SIMULADA/);
     expect(text).toMatch(/\d{4}-\d{2}-\d{2}/);
+  }, 300_000);
+
+  it('la referencia del sector y la cifra propia usan el mismo periodo maduro aunque haya zonas horarias distintas', async () => {
+    const { buildPlanInput, computeSectorReference } = await import('@/lib/ads/plan');
+    const ps = await import('@/lib/ads/plan-store');
+    const store = await import('@/lib/ads/store');
+    const clinicId = await accountId('9990000001');
+    const fontaId = await accountId('9990000002');
+    const [fontaBefore] = await db.select().from(adsAccounts).where(eq(adsAccounts.id, fontaId));
+    const today = zonedParts(new Date(), 'Europe/Madrid').date;
+    // A esta hora Madrid ya está en «today» y Los Ángeles sigue en el día anterior.
+    const now = new Date(`${today}T00:30:00Z`);
+    expect(zonedParts(now, 'Europe/Madrid').date).toBe(today);
+    expect(zonedParts(now, 'America/Los_Angeles').date).toBe(addDays(today, -1));
+
+    // El simulador da un coste constante por día: sin centinelas, dos ventanas desplazadas sumarían lo mismo.
+    const sentinelLocal = addDays(today, -3); // solo entra en los 90 días locales de la clínica
+    const sentinelRef = addDays(today, -4); // último día de la referencia común
+    const { adsCampaigns, adsDailyCampaign } = await import('@/lib/db/schema');
+    let sentinelCampaignId: string | null = null;
+    try {
+      const [sentinel] = await db.insert(adsCampaigns).values({ tenantId: tid, accountId: clinicId,
+        nativeId: '99123456789', name: 'Control de fechas', channelType: 'SEARCH', status: 'ENABLED' }).returning();
+      sentinelCampaignId = sentinel.id;
+      await db.insert(adsDailyCampaign).values([
+        { tenantId: tid, accountId: clinicId, campaignId: sentinel.id, day: sentinelLocal, cost: '123.00', clicks: 10, impressions: 100, conversions: '1' },
+        { tenantId: tid, accountId: clinicId, campaignId: sentinel.id, day: sentinelRef, cost: '456.00', clicks: 10, impressions: 100, conversions: '1' },
+      ]);
+      await db.update(adsAccounts).set({ timeZone: 'America/Los_Angeles' }).where(eq(adsAccounts.id, fontaId));
+      await computeSectorReference(tid, true, now);
+
+      // Manda la cuenta más atrasada: todas las referencias comparten su último día maduro.
+      const refTo = addDays(today, -4);
+      const refFrom = addDays(refTo, -89);
+      const refs = await db.select().from(adsSectorReference).where(eq(adsSectorReference.tenantId, tid));
+      expect(refs.length).toBeGreaterThan(0);
+      expect(refs.every((r) => r.periodFrom === refFrom && r.periodTo === refTo)).toBe(true);
+      const dental = refs.find((r) => r.sectorKey === 'dental')!;
+      expect(dental).toBeDefined();
+
+      const clinic = (await store.getAccount(tid, clinicId))!;
+      const input = await buildPlanInput(tid, clinic, now);
+      const brandIds = new Set(input.campaigns.filter((c) => c.brand).map((c) => c.nativeId));
+      const costBetween = async (from: string, to: string) =>
+        (await ps.campaignTotals(clinicId, from, to))
+          .filter((c) => c.channelType === 'SEARCH' && !brandIds.has(c.nativeId))
+          .reduce((total, c) => total + c.cost, 0);
+
+      const refCost = await costBetween(refFrom, refTo);
+      expect(refCost).toBeGreaterThan(0);
+      expect(input.sector.cell).not.toBeNull();
+      expect(input.sector.own).not.toBeNull();
+      expect(input.sector.own!.cost).toBeCloseTo(refCost, 2);
+      // Control: con los 90 días locales de la clínica (hasta hoy − 3) saldría otra cifra.
+      const localTo = addDays(today, -3);
+      const localCost = await costBetween(addDays(localTo, -89), localTo);
+      expect(Math.abs(localCost - refCost)).toBeGreaterThan(0.01);
+
+      // Referencia antigua: la cifra propia se calcula en el periodo guardado, no en el de hoy.
+      const oldFrom = addDays(refFrom, -7);
+      const oldTo = addDays(refTo, -7);
+      await db.update(adsSectorReference).set({ periodFrom: oldFrom, periodTo: oldTo }).where(eq(adsSectorReference.id, dental.id));
+      const oldCost = await costBetween(oldFrom, oldTo);
+      expect(Math.abs(oldCost - refCost)).toBeGreaterThan(0.01);
+      const oldInput = await buildPlanInput(tid, clinic, now);
+      expect(oldInput.sector.own).not.toBeNull();
+      expect(oldInput.sector.own!.cost).toBeCloseTo(oldCost, 2);
+
+      // Referencia inmadura: incluye días que aún reciben leads, así que no se usa.
+      const immatureTo = addDays(today, -1);
+      await db.update(adsSectorReference).set({ periodFrom: addDays(immatureTo, -89), periodTo: immatureTo }).where(eq(adsSectorReference.id, dental.id));
+      const immatureInput = await buildPlanInput(tid, clinic, now);
+      expect(immatureInput.sector.cell).toBeNull();
+    } finally {
+      if (sentinelCampaignId) {
+        await db.delete(adsDailyCampaign).where(and(eq(adsDailyCampaign.tenantId, tid), eq(adsDailyCampaign.campaignId, sentinelCampaignId)));
+        await db.delete(adsCampaigns).where(and(eq(adsCampaigns.tenantId, tid), eq(adsCampaigns.id, sentinelCampaignId)));
+      }
+      await db.update(adsAccounts).set({ timeZone: fontaBefore.timeZone }).where(eq(adsAccounts.id, fontaId));
+      await computeSectorReference(tid, true, new Date());
+    }
   }, 300_000);
 });

@@ -179,7 +179,13 @@ export function CarteraPanel({ rows, figures, period, today }: { rows: Portfolio
           </ul>
           <div className="mt-3 border-t pt-3">
             {pace.out.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Ninguna cuenta se sale de la banda este mes.</p>
+              <p className="text-sm text-muted-foreground">
+                {pace.counts.sin_afirmar === 0
+                  ? 'Ninguna cuenta se sale de la banda este mes.'
+                  : pace.counts.dentro === 0
+                    ? 'No hay datos suficientes para valorar el ritmo del mes.'
+                    : 'Las cuentas con datos suficientes están dentro de la banda.'}
+              </p>
             ) : (
               <ol className="space-y-1.5 text-sm">
                 {pace.out.slice(0, 5).map((o) => (

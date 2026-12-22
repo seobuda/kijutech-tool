@@ -11,10 +11,12 @@ vi.mock('server-only', () => ({}));
  */
 const NOV = '2026-11-01';
 const DEC = '2026-12-01';
+const OCT = '2026-10-01';
 const DAY_1 = new Date('2026-12-01T10:00:00Z');
 const DAY_2 = new Date('2026-12-02T10:00:00Z');
 const DAY_3 = new Date('2026-12-03T10:00:00Z');
 const NOVEMBER = Array.from({ length: 30 }, (_, i) => `2026-11-${String(i + 1).padStart(2, '0')}`);
+const OCTOBER = Array.from({ length: 31 }, (_, i) => `2026-10-${String(i + 1).padStart(2, '0')}`);
 
 describe.skipIf(process.env.ADS17_ISOLATED_DB !== '1')('Mes y presupuesto en servidor (base aislada)', () => {
   let db: typeof import('@/lib/db/drizzle')['db'];
@@ -93,6 +95,12 @@ describe.skipIf(process.env.ADS17_ISOLATED_DB !== '1')('Mes y presupuesto en ser
       .update(t)
       .set({ cost, conversions })
       .where(and(eq(t.tenantId, acc.tenantId), eq(t.accountId, acc.id), inArray(t.day, days)));
+  }
+
+  async function coverDays(acc: AdsAccount, days: string[]) {
+    await db
+      .insert(schema.adsDailyCoverage)
+      .values(days.map((day) => ({ tenantId: acc.tenantId, accountId: acc.id, day, complete: true, syncedAt: DAY_1 })));
   }
 
   beforeAll(async () => {
@@ -227,6 +235,60 @@ describe.skipIf(process.env.ADS17_ISOLATED_DB !== '1')('Mes y presupuesto en ser
       invoiceAmount: closed.invoiceAmount,
       notes: closed.notes
     });
+  });
+
+  it('compara con el mes anterior solo cuando su cobertura es completa', async () => {
+    const { tenantId, acc } = await seed();
+    const c = schema.adsCampaigns;
+    const [campaign] = await db
+      .select({ id: c.id })
+      .from(c)
+      .where(and(eq(c.tenantId, tenantId), eq(c.accountId, acc.id)));
+    // 11 días de octubre: 737 conversiones y 913 € en total, cifras que no salen de noviembre.
+    const partial = OCTOBER.slice(9, 20);
+    await db.insert(schema.adsDailyCampaign).values(
+      partial.map((day) => ({
+        tenantId,
+        accountId: acc.id,
+        campaignId: campaign.id,
+        day,
+        impressions: 1000,
+        clicks: 100,
+        cost: '83',
+        conversions: '67',
+        conversionsValue: '0'
+      }))
+    );
+    await coverDays(acc, partial);
+
+    const withGaps = await monthAt(tenantId, acc, NOV, DAY_3);
+    expect(withGaps.report).not.toBeNull();
+    expect(JSON.stringify(withGaps.report)).not.toContain('737');
+    expect(JSON.stringify(withGaps.report)).not.toContain('913');
+    expect(withGaps.report?.body).not.toContain('; el mes anterior,');
+
+    await coverDays(acc, OCTOBER.filter((day) => !partial.includes(day)));
+    const covered = await monthAt(tenantId, acc, NOV, DAY_3);
+    expect(covered.report).not.toBeNull();
+    expect(JSON.stringify(covered.report)).toContain('737');
+    expect(JSON.stringify(covered.report)).toContain('913');
+  });
+
+  it('trata como 0 real el mes anterior completo y sin métricas', async () => {
+    const { tenantId, acc } = await seed();
+    await coverDays(acc, OCTOBER.slice(0, -1));
+    const withGap = await monthAt(tenantId, acc, NOV, DAY_3);
+    expect(withGap.report).not.toBeNull();
+
+    await coverDays(acc, OCTOBER.slice(-1));
+    const previous = await monthAt(tenantId, acc, OCT, DAY_3);
+    expect(previous.close).toMatchObject({ complete: true, spend: 0, conversions: 0 });
+
+    // Lo único que cambia es la cobertura del 31 de octubre: el informe pasa a incluir la comparación con 0.
+    const covered = await monthAt(tenantId, acc, NOV, DAY_3);
+    expect(covered.report).not.toBeNull();
+    expect(covered.report).not.toEqual(withGap.report);
+    expect(covered.report?.body).toContain('; el mes anterior, 0 con 0 EUR');
   });
 
   it('exige tenant propio, madurez y cobertura antes de dar el informe por listo', async () => {

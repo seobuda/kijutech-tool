@@ -2,6 +2,7 @@ import type { Detection } from '@/lib/ads/detect-types';
 import { addDays, zonedParts } from '@/lib/ads/rules';
 import { dayRange } from '@/lib/ads/format';
 import {effectiveDetailSince} from '@/lib/ads/perf-rules';
+import { windowShare } from '@/lib/ads/share';
 import { sql } from 'drizzle-orm';
 
 type Metric = {cost:number;conv:number;clicks:number;impr:number};
@@ -9,6 +10,8 @@ export type PerfEvidence = Metric & {
   campaign:string; name:string; strategy:string|null; tcpa:number|null; lost:number|null; rank:number|null;
   level:'campanas'|'grupos'|'anuncios'|'palabras'|'dispositivos';
   grp:string; entity:string; label:string; match:string|null; week:number; days:number;
+  /** De dónde sale `lost`: la foto de Google de estas fechas o la cuota agregada de los días. */
+  lostSource?:'google'|'dias';
 };
 const sum=(list:Metric[])=>list.reduce((a,b)=>({cost:a.cost+b.cost,conv:a.conv+b.conv,clicks:a.clicks+b.clicks,impr:a.impr+b.impr}),{cost:0,conv:0,clicks:0,impr:0});
 const cpa=(m:Metric)=>m.conv>0?m.cost/m.conv:Infinity;
@@ -40,7 +43,7 @@ export function perfCandidates(rows:PerfEvidence[],account:string,from:string,to
       if(avg<limit && lost>.2 || cheap && lost>0){
         const scale=cheap&&Math.max(...weeks.map(cpa))<=1.35*Math.min(...weeks.map(cpa));
         const ops=[...(avg<limit&&lost>.2?[33]:[]),...(scale&&lost>0?[38]:[])];
-        if(ops.length)add(ops,c,'Revisar margen de inversión','CPA '+money(avg)+' frente al máximo '+money(limit)+' y '+Math.round(lost*100)+' % de cuota perdida por presupuesto (30 días). Comprueba capacidad, límites y calidad de los contactos.');
+        if(ops.length)add(ops,c,'Revisar margen de inversión','CPA '+money(avg)+' frente al máximo '+money(limit)+' y '+Math.round(lost*100)+' % de cuota perdida por presupuesto (estas cuatro semanas)'+(c.lostSource==='dias'?', calculada con los datos de cada día':'')+'. Comprueba capacidad, límites y calidad de los contactos.');
       }
       if(weeks.slice(1).every(w=>cpa(w)>1.5*limit)&&cpa(weeks[3])>=cpa(weeks[1]))
         add([34],c,'Revisar inversión cara','Tres semanas por encima de 1,5 veces el máximo de '+money(limit)+'. Última semana '+money(cpa(weeks[3]))+' por conversión. Contrasta los cambios recientes.');
@@ -96,7 +99,7 @@ export function perfCandidates(rows:PerfEvidence[],account:string,from:string,to
 // Cuatro semanas con siete días de margen de atribución. No cargar consultas ni creatividades.
 export async function detectPerf(tenantId:string,accountId:string,now:Date):Promise<Detection[]>{
   const {db}=await import('@/lib/db/drizzle');
-  const {getAccount,getSyncState}=await import('@/lib/ads/store');
+  const {getAccount,getSyncState,shareDays}=await import('@/lib/ads/store');
   const {latestGoal}=await import('@/lib/ads/findings-store');
   const a=await getAccount(tenantId,accountId);
   if(!a?.tracked||a.simulated||a.isTest||a.status!=='ENABLED'||a.platform!=='google'||!a.timeZone||!a.currency)return [];
@@ -114,7 +117,8 @@ export async function detectPerf(tenantId:string,accountId:string,now:Date):Prom
       from ads_campaigns c left join lateral (
         select budget_lost,rank_lost from ads_campaign_share
         where tenant_id=c.tenant_id and account_id=c.account_id and campaign_native_id=c.native_id
-          and window_days=30 and snapshot_day between ${addDays(today,-7)} and ${today}
+          and window_from=${from}::date and window_to=${to}::date
+          and snapshot_day between ${addDays(today,-7)} and ${today}
         order by snapshot_day desc limit 1
       ) s on true
       where c.tenant_id=${tenantId} and c.account_id=${accountId} and (select count(*) from ads_daily_coverage v where v.tenant_id=c.tenant_id and v.account_id=c.account_id
@@ -142,5 +146,15 @@ export async function detectPerf(tenantId:string,accountId:string,now:Date):Prom
     where t.grp='' or (e.status='ENABLED' and e.updated_at>=${addDays(today,-7)}::date)
     order by campaign,grp,entity,week
   `);
-  return perfCandidates(Array.from(result),accountId,from,to,target,a.currency);
+  const evidence=Array.from(result);
+  // Sin foto exacta de estas fechas, la cuota sale de los días. Si no hay cobertura suficiente, queda null.
+  const daily=evidence.some(r=>r.lost===null||r.rank===null)?await shareDays(tenantId,accountId,from,to):[];
+  const shares=new Map([...group(daily,r=>r.campaignNativeId)].map(([campaign,days])=>[campaign,windowShare(days,from,to)] as const));
+  const rows=evidence.map((r):PerfEvidence=>{
+    const share=shares.get(r.campaign);
+    const lost=r.lost??share?.budgetLost??null;
+    return {...r,lost,rank:r.rank??share?.rankLost??null,
+      lostSource:lost===null?undefined:r.lost===null?'dias':'google'};
+  });
+  return perfCandidates(rows,accountId,from,to,target,a.currency);
 }

@@ -29,6 +29,7 @@ import { BY_HAND_PREFIX, isByHand, MOTIVE_INFO, type TermMotive } from '@/lib/ad
 import { reportError } from '@/lib/core/errors';
 import { inflightProposalIds, ourResources } from '@/lib/ads/write-store';
 import { terminosHref } from '@/lib/ads/vistas';
+import { maturePeriod } from '@/lib/ads/periodo';
 import type { AdsAccount } from '@/lib/db/schema';
 
 // --- Dónde se trabaja un hallazgo de términos (ADS-17-AVISOS) -------------------------------------------------------------
@@ -336,7 +337,10 @@ export async function buildBatch(tenantId: string, accountId: string, opts: { no
   const st = await ts.termAccount(tenantId, acc.id);
   if (!st?.lastOkAt) return { skipped: 'todavía no se han descargado los términos de esta cuenta' };
   const today = todayOf(acc, now);
-  const win = { from: addDays(today, -WINDOW_DAYS), to: addDays(today, -1) };
+  const mature = maturePeriod({ p: String(WINDOW_DAYS) }, today).effective;
+  if (!mature) return { skipped: 'no hay un periodo maduro que analizar' };
+  const win = { from: mature.from, to: mature.to };
+  // El histórico completo conserva también la protección de conversiones recientes.
   const rows = await ts.termRows(tenantId, acc.id);
   const aggs = aggregateTerms(rows, win, today);
   const { ficha, noOfrece, protegidos } = await termFicha(tenantId, acc, now);
