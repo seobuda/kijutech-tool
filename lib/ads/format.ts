@@ -70,6 +70,12 @@ export function day(v: string | Date | null | undefined, opts: { year?: boolean 
   return d.toLocaleDateString('es-ES', { timeZone: ymd ? 'UTC' : TZ, day: 'numeric', month: 'short', ...(opts.year ? { year: 'numeric' } : {}) });
 }
 
+/** La fecha de hoy escrita entera: «Lunes, 21 de diciembre» (hora de Madrid). */
+export function fullDay(d: Date): string {
+  const t = d.toLocaleDateString('es-ES', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' });
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
 /** Un mes AAAA-MM o AAAA-MM-DD: «diciembre de 2026». */
 export function month(v: string | null | undefined): string {
   if (!v || !/^\d{4}-\d{2}/.test(v)) return NONE;

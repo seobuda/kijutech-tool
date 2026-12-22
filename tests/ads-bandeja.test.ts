@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const ADS = join(process.cwd(), 'app/(dashboard)/dashboard/ads');
-const page = readFileSync(join(ADS, 'page.tsx'), 'utf8');
+const page = readFileSync(join(ADS, 'hoy-anterior.tsx'), 'utf8');
 const card = readFileSync(join(ADS, 'finding-card.tsx'), 'utf8');
 const views = readFileSync(join(ADS, 'hoy-views.tsx'), 'utf8');
 const index = readFileSync(join(ADS, 'bandeja-index.tsx'), 'utf8');

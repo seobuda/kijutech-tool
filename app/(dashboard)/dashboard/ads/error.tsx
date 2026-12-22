@@ -38,7 +38,7 @@ export default function AdsError({ error, reset }: { error: Error & { digest?: s
             <RefreshCw aria-hidden /> {pending ? 'Reintentando…' : 'Reintentar'}
           </Button>
           <Button size="sm" variant="outline" asChild>
-            <Link href="/dashboard/ads">Ir a Hoy</Link>
+            <Link href="/dashboard/ads">Ir a Mi día</Link>
           </Button>
         </div>
       </div>

@@ -50,7 +50,7 @@ describe('tras aprobar la última: el lote sigue pendiente en la franja', () => 
 });
 
 describe('cableado de la página Hoy', () => {
-  const src = readFileSync(join(process.cwd(), 'app/(dashboard)/dashboard/ads/page.tsx'), 'utf8');
+  const src = readFileSync(join(process.cwd(), 'app/(dashboard)/dashboard/ads/hoy-anterior.tsx'), 'utf8');
   it('con «Solo lo mío» se leen los lotes si puede editar y se filtran a sus cuentas', () => {
     expect(src).toMatch(/ready && \(!mine \|\| canEdit\)/);
     expect(src).toMatch(/mineLots\(lotRows, \{ canEdit, isPilot: isPilotMine, mineAccounts \}\)/);

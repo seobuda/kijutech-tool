@@ -421,7 +421,7 @@ describe('Google Ads · cada vista se pinta con admin, editor y lector (CA3) y s
   }, 120_000);
 
   it('la vista técnica solo se pinta con administración (página) y «tecnico» sin serlo cae en «Por hacer»', () => {
-    const page = readFileSync(join(process.cwd(), 'app', '(dashboard)', 'dashboard', 'ads', 'page.tsx'), 'utf8');
+    const page = readFileSync(join(process.cwd(), 'app', '(dashboard)', 'dashboard', 'ads', 'hoy-anterior.tsx'), 'utf8');
     expect(page).toContain("vista === 'tecnico' && isAdmin && <TecnicoView");
     expect(page).toContain('parseVista(HOY_VISTAS, sp.vista, { isAdmin })');
     expect(parseVista(HOY_VISTAS, 'tecnico', { isAdmin: false })).toBe('hacer');

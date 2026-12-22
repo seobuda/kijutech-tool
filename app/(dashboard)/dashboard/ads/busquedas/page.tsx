@@ -1,2 +1,2 @@
-export { default } from '../page';
+export { default } from '../hoy-anterior';
 export const dynamic = 'force-dynamic';
