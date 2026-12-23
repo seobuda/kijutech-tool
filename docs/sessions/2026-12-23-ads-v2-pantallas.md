@@ -52,6 +52,8 @@ Construye Opus 5.6. Los fallos se arreglan antes de pedir otra vuelta.
 
 **Pruebas sobre `bd2a6ab7`:** 4.876 bien, 218 omitidas, 0 fallos; 14 aisladas del mes; tipos sin errores; Mapa Visual correcto (sin cambios de proceso); compilación de producción correcta.
 
+**Al pasar las pruebas oficiales tras fusionar:** la primera pasada falló porque la base local no tenía la migración `0123` (copia en `backups/backup_pre_ads_account_type_20261223.sql` y aplicada). La segunda dejó un fallo en `tests/ads-v2-pantallas-a.test.ts`: cogía «el primer» aviso de cambios sin fijar cuál, y a veces era el de Google. Ahora busca el que siembra. Solo cambia la prueba; el dictamen de ese cambio queda en el registro de `brain.py`.
+
 **Navegador, con datos inventados:** 45 páginas de Ads sin error como responsable; repaso como editor y como lector; móvil de 398 px sin desbordes; responder y deshacer, con el contador del menú.
 
 ## Incidente en la vista previa

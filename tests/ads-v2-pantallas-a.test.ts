@@ -112,7 +112,8 @@ describe('Google Ads v2 · las cinco pantallas se pintan', () => {
     Object.assign(m, { rol: 'admin' });
     m.user.tenantId = tid;
     const { cambiosDe } = await import('@/lib/ads/cambios-datos');
-    const [f] = await db.select().from(adsFindings).where(and(eq(adsFindings.tenantId, tid), eq(adsFindings.kind, 'cambio_ajeno')));
+    // El aviso que siembra esta prueba: el simulado trae otro de Google en otra cuenta y la base no garantiza el orden.
+    const [f] = await db.select().from(adsFindings).where(and(eq(adsFindings.tenantId, tid), eq(adsFindings.causeKey, 'cambio:prueba')));
     const ev = (await db.select().from(adsChangeEvents).where(and(eq(adsChangeEvents.tenantId, tid), eq(adsChangeEvents.accountId, f.accountId!), eq(adsChangeEvents.actorClass, 'cliente'))))[0];
     const a = async (dias: number) => {
       await db.update(adsChangeEvents).set({ changeAt: new Date(f.lastSeenAt.getTime() - dias * 86_400_000) }).where(eq(adsChangeEvents.id, ev.id));
