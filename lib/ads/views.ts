@@ -1,4 +1,5 @@
 import 'server-only';
+import { landingDe, type Landing } from '@/lib/ads/tareas-v2';
 import { prioritize } from '@/lib/ads/pilot-priority';
 
 // Módulo Google Ads · datos de las pantallas del paso 2 (Hoy, Cartera y Cuenta). Funciones internas (no se exportan desde
@@ -80,6 +81,8 @@ export type FindingView = {
   campaignNativeId?: string;
   spendingSpike?: boolean;
   searchTerm?: string;
+  /** Solo en `landing_caida`: si falla la página o su formulario, y en qué dirección. */
+  landing?: Landing | null;
 };
 
 function toView(f: fs.FindingListRow, responses: fs.ResponseRow[], now: Date): FindingView {
@@ -102,6 +105,7 @@ function toView(f: fs.FindingListRow, responses: fs.ResponseRow[], now: Date): F
     campaignName: f.campaignName,
     campaignNativeId: typeof ev.campaignNativeId==='string' && /^\d+$/.test(ev.campaignNativeId) ? ev.campaignNativeId : undefined,
     spendingSpike: f.kind==='campana_parada_desbocada' && /^desbocada(dia|mes)?:/.test(f.causeKey),
+    landing: landingDe(f.kind, f.causeKey),
     searchTerm: f.kind==='termino_come_gasto' && typeof ev.data?.display==='string' ? ev.data.display : undefined,
     simulated: Boolean(f.simulated),
     channel: f.channel,

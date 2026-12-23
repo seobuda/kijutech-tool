@@ -24,10 +24,10 @@ function Boton({ children, onClick, tipo = 'secundario', pending }: { children: 
 export type Abrir = { href: string; texto: string };
 type Panel = { tipo: 'respuesta'; key: ResponseKey } | { tipo: 'ayuda'; nota: string } | { tipo: 'otras' } | null;
 
-export function TareaRespuestas({ t, abrir, esAdmin, conAyuda }: { t: Pick<Tarea, 'avisoIds' | 'kind' | 'titulo' | 'nivel' | 'confianza' | 'accountIds'>; abrir?: Abrir | null; esAdmin: boolean; /** Falso si ya se pidió ayuda para esta tarea. */ conAyuda?: boolean }) {
+export function TareaRespuestas({ t, abrir, esAdmin, conAyuda }: { t: Pick<Tarea, 'avisoIds' | 'kind' | 'titulo' | 'nivel' | 'confianza' | 'accountIds' | 'subcausa' | 'comprobaciones'>; abrir?: Abrir | null; esAdmin: boolean; /** Falso si ya se pidió ayuda para esta tarea. */ conAyuda?: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const rapida = t.confianza === 'por_comprobar' ? comprobacionRapida(t.kind) : null;
+  const rapida = t.confianza === 'por_comprobar' ? comprobacionRapida(t) : null;
   const [real, setReal] = useState(false);
   const [panel, setPanel] = useState<Panel>(null);
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null);
@@ -35,7 +35,7 @@ export function TareaRespuestas({ t, abrir, esAdmin, conAyuda }: { t: Pick<Tarea
   // Una revisión se registra sobre una cuenta: los avisos de toda la agencia no la tienen.
   const ayuda = conAyuda !== false && !esAdmin && t.accountIds.length > 0;
 
-  const responde = (key: ResponseKey, input: { reason?: string; until?: string; days?: number } = {}) =>
+  const responde = (key: ResponseKey, input: { reason?: string; until?: string; days?: number; rapida?: boolean } = {}) =>
     start(async () => {
       const r = await respondTareaAction(t.avisoIds, key, input);
       if (r.ok) setPanel(null);
@@ -64,11 +64,12 @@ export function TareaRespuestas({ t, abrir, esAdmin, conAyuda }: { t: Pick<Tarea
 
   return (
     <div className="space-y-3">
+      {rapida?.pregunta && !real && <p className="text-sm font-medium">{rapida.pregunta}</p>}
       <div className="flex flex-wrap gap-2.5" role="group" aria-label="Responder a la tarea">
         {enlace}
         {rapida && !real ? (
           <>
-            <Boton pending={pending} onClick={() => responde('no_es_problema', { reason: rapida.motivo })}>{rapida.falsa}</Boton>
+            <Boton pending={pending} onClick={() => responde('no_es_problema', { rapida: true })}>{rapida.falsa}</Boton>
             <Boton pending={pending} onClick={() => { setMsg(null); setPanel(null); setReal(true); }}>{rapida.real}</Boton>
             {ayuda && <Boton pending={pending} tipo="borde" onClick={() => pide()}>No estoy seguro</Boton>}
             {!ayuda && otras}
@@ -82,7 +83,7 @@ export function TareaRespuestas({ t, abrir, esAdmin, conAyuda }: { t: Pick<Tarea
           <>
             <Boton pending={pending} onClick={() => elige('hecho')}>Ya está arreglado</Boton>
             <Boton pending={pending} onClick={() => elige('esperando_cliente')}>Esperando al cliente</Boton>
-            {ayuda && t.kind === 'landing_caida' && real && <Boton pending={pending} tipo="borde" onClick={() => pide('Propongo pausar la campaña: he comprobado que la página no carga.')}>Pedir pausa a mi responsable</Boton>}
+            {ayuda && rapida?.pausa && real && <Boton pending={pending} tipo="borde" onClick={() => pide(rapida.pausa)}>Pedir pausa a mi responsable</Boton>}
             {ayuda && <Boton pending={pending} tipo="borde" onClick={() => pide()}>Pedir ayuda</Boton>}
             {otras}
           </>
@@ -96,7 +97,7 @@ export function TareaRespuestas({ t, abrir, esAdmin, conAyuda }: { t: Pick<Tarea
       )}
       {panel?.tipo === 'otras' && (
         <ul className="space-y-2 rounded-lg border p-3" aria-label="Otras respuestas">
-          {RESPONSE_OPTIONS.filter((o) => o.key !== 'hecho' && o.key !== 'esperando_cliente' && permitidaEnGrupo(o.key, varios)).map((o) => (
+          {RESPONSE_OPTIONS.filter((o) => o.key !== 'hecho' && o.key !== 'esperando_cliente' && permitidaEnGrupo(o.key, { ...t, avisos: varios })).map((o) => (
             <li key={o.key} className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <button type="button" disabled={pending} onClick={() => elige(o.key)} className={boton('borde', 'min-w-52')}>{o.label}</button>
               <span className="min-w-0 flex-[1_1_16rem] text-sm text-muted-foreground">{o.hint}</span>
@@ -216,13 +217,38 @@ export function TareaUnClic({ t, respuesta, motivo, children, tipo = 'secundario
   );
 }
 
-/** «No lo sé: preguntar» en una fila: abre el texto para el responsable, sin salir de la lista. */
-export function TareaPregunta({ t, children }: { t: Pick<Tarea, 'avisoIds'>; children: string }) {
+/**
+ * «No lo sé: preguntar» en una fila, sin salir de la lista. El equipo escribe a su responsable. Quien administra es el
+ * responsable: pregunta al cliente por su vía y aquí deja la tarea en «Esperando respuesta» hasta una fecha.
+ */
+export function TareaPregunta({ t, esAdmin, children }: { t: Pick<Tarea, 'avisoIds'>; esAdmin?: boolean; children: string }) {
   const router = useRouter();
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
   const [abierto, setAbierto] = useState(false);
   const [hecho, setHecho] = useState<string | null>(null);
   if (hecho) return <p role="status" className="text-sm text-success">{hecho}</p>;
   if (!abierto) return <button type="button" className={boton('principal')} onClick={() => setAbierto(true)}>{children}</button>;
+  if (esAdmin)
+    return (
+      <div className="w-full space-y-2">
+        <p className="text-sm">Pregúntaselo tú al cliente: Brain no le escribe. La tarea queda en «Esperando respuesta» de Mi día.</p>
+        <FormRespuesta
+          opcion="esperando_cliente"
+          pending={pending}
+          onCancel={() => setAbierto(false)}
+          onSend={(i) =>
+            start(async () => {
+              const r = await respondTareaAction(t.avisoIds, 'esperando_cliente', i);
+              setError(r.ok ? null : r.mensaje);
+              if (r.ok) setHecho(r.mensaje);
+              if (r.guardados.length) router.refresh();
+            })
+          }
+        />
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      </div>
+    );
   return (
     <div className="w-full">
       <FormAyuda inicial="" avisoId={t.avisoIds[0]} varios={t.avisoIds.length > 1} onCancel={() => setAbierto(false)} onDone={(m) => { setHecho(m); router.refresh(); }} />

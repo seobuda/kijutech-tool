@@ -1,7 +1,7 @@
 // Google Ads v2 · modelo único de tarea: confianza, nivel, orden, agrupación por causa y reparto entre pantallas. Puro.
 import { describe, expect, it } from 'vitest';
 import { KIND_INFO } from '@/lib/ads/finding-rules';
-import { PERFIL, deCuenta, estadoCuenta, tablero, type AvisoIn, type BandejasIn, type CuentaIn } from '@/lib/ads/tareas-v2';
+import { PERFIL, deCuenta, estadoCuenta, hechasDe, landingDe, sinTareas, tablero, type AvisoIn, type BandejasIn, type CuentaIn } from '@/lib/ads/tareas-v2';
 
 let n = 0;
 const aviso = (o: Partial<AvisoIn>): AvisoIn => ({
@@ -59,5 +59,34 @@ describe('Ads v2 · tareas', () => {
   it('el estado de la cuenta sale de sus tareas (R7)', () => {
     const t = tablero(vista({ urgent: [aviso({ accountId: 'a1' }), aviso({ kind: 'landing_caida', accountId: 'a3' })] }), cuentas);
     expect(['a1', 'a3', 'a4'].map((a) => estadoCuenta(t, a).estado)).toEqual(['con_tarea', 'por_comprobar', 'sin_novedad']);
+  });
+
+  it('página caída y formulario perdido son dos tareas, y cada una dice cuántas direcciones hay que mirar', () => {
+    const l = (tipo: 'pagina' | 'formulario', direccion: string) => aviso({ kind: 'landing_caida', landing: { tipo, direccion } });
+    const { duda } = tablero(vista({ urgent: [l('pagina', 'a.test'), l('pagina', 'b.test'), l('formulario', 'c.test')] }), cuentas);
+    expect(duda.map((x) => [x.subcausa, x.comprobaciones]).sort()).toEqual([['formulario', 1], ['pagina', 2]]);
+    expect(duda.find((x) => x.subcausa === 'formulario')!.pasos.join()).toContain('formulario');
+    expect(tablero(vista({ urgent: [{ ...l('pagina', 'a.test'), accountId: 'a1' }, { ...l('pagina', 'a.test'), accountId: 'a2' }] }), cuentas).duda).toMatchObject([{ comprobaciones: 1 }]);
+  });
+
+  it('la causa sale de la clave; una clave que no encaja no se adivina', () => {
+    expect(landingDe('landing_caida', 'landing:c1:https://a.test/x:1')).toEqual({ tipo: 'pagina', direccion: 'https://a.test/x:1' });
+    expect(landingDe('landing_caida', 'formulario:c1:a.test')?.tipo).toBe('formulario');
+    expect(landingDe('landing_caida', 'otra')).toBeNull();
+    expect(landingDe('medicion_rota', 'landing:c1:a.test')).toBeNull();
+  });
+
+  it('progreso: cuenta como las pendientes; lo que sigue en la lista no es también hecho y las dudas no cuentan', () => {
+    const hecho = aviso({ kind: 'medicion_rota', accountId: 'a1' }), otro = aviso({ kind: 'medicion_rota', accountId: 'a2' });
+    expect(hechasDe([hecho, otro], cuentas, [])).toBe(1);
+    expect(hechasDe([hecho], cuentas, tablero(vista({ urgent: [hecho] }), cuentas).hacer)).toBe(0);
+    expect(hechasDe([hecho], cuentas, tablero(vista({ urgent: [aviso({ kind: 'medicion_rota', accountId: 'a1' }), otro] }), cuentas).hacer)).toBe(0);
+    expect(hechasDe([aviso({ kind: 'landing_caida' }), aviso({ kind: 'cambio_ajeno' }), aviso({ fyi: true })], cuentas, [])).toBe(0);
+  });
+
+  it('solo dice que está comprobada si Brain la sigue y la ha comprobado', () => {
+    expect(sinTareas(false, true)).toContain('no sigue esta cuenta');
+    expect(sinTareas(true, false)).toContain('no ha podido comprobarla');
+    expect(sinTareas(true, true)).toContain('la ha comprobado');
   });
 });

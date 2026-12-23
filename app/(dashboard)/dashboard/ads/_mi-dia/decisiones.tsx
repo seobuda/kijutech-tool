@@ -66,6 +66,10 @@ export async function cargaDecisiones(user: Parameters<typeof canApproveAdsTasks
 }
 export type Decisiones = Awaited<ReturnType<typeof cargaDecisiones>>;
 
+/** ¿Hay algo que espere a una persona, o algo que no se ha podido leer? Decide si se enseña cuando no hay cuentas ni descarga. */
+export const hayDecisiones = (d: Decisiones): boolean =>
+  Boolean(d.requests?.some((r) => !r.closed) || d.proposals.length || d.pilot?.counts.total || d.lotRows?.length || d.reviews?.due.length || d.fallos.length || d.pilotError);
+
 export function DecisionesPlegadas({ d, c, o }: { d: Decisiones; c: Carga; o: Opciones }) {
   const lotes = mergeLotApply(d.lotRows ?? [], []);
   const abiertas = d.requests?.filter((r) => !r.closed).length ?? 0;

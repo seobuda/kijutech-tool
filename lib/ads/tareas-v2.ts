@@ -43,7 +43,20 @@ export type AvisoIn = {
   id: string; kind: string; title: string; lines: string[]; accountId: string | null; accountName: string | null;
   campaignName: string | null; exposure: number | null; currency: string | null; confidence: string | null; daysOpen: number;
   uncheckedSince: string | null; spendingSpike?: boolean; severity: string; fyi: boolean; simulated: boolean;
+  /** Solo en `landing_caida`. */
+  landing?: Landing | null;
 };
+/** Un aviso «Página de destino caída» son dos causas: la página no carga, o carga y le falta el formulario. */
+export type Landing = { tipo: 'pagina' | 'formulario'; direccion: string };
+/** De la clave de la causa (`landing:<cuenta>:<dirección>` o `formulario:<cuenta>:<dirección>`). Si no encaja, null: no se sabe. */
+export function landingDe(kind: string, causeKey: string): Landing | null {
+  const m = kind === 'landing_caida' ? /^(landing|formulario):[^:]+:(.+)$/.exec(causeKey) : null;
+  return m ? { tipo: m[1] === 'landing' ? 'pagina' : 'formulario', direccion: m[2] } : null;
+}
+/** Cosas distintas que hay que mirar para dar por buena una tarea: direcciones en las páginas; en lo demás, avisos. */
+export function comprobacionesDe(avisos: readonly { id: string; kind: string; landing?: Landing | null }[]): number {
+  return new Set(avisos.map((a) => (a.landing ? `${a.landing.tipo}:${a.landing.direccion}` : a.id))).size;
+}
 export type CuentaIn = { id: string; clientId: string | null; clientName: string | null };
 
 export type Tarea = {
@@ -67,6 +80,10 @@ export type Tarea = {
   accountIds: string[];
   /** Avisos que agrupa; las respuestas se dan sobre ellos con el motor de siempre. */
   avisoIds: string[];
+  /** Qué falla en `landing_caida`; null en los demás tipos o si no se sabe. */
+  subcausa?: Landing['tipo'] | null;
+  /** Cosas distintas que comprobar (ver `comprobacionesDe`). Con más de una no hay respuesta de un clic para todas. */
+  comprobaciones?: number;
   /** En su unidad natural. Sin «dinero en riesgo» si no está confirmado (R3). */
   impacto: { valor: string; texto: string } | null;
   dias: number;
@@ -94,12 +111,24 @@ export function bandejaDe(a: AvisoIn, origen: 'abierto' | 'espera' | 'tecnico'):
   return 'hacer';
 }
 
-function agrupa(avisos: AvisoIn[], cuentas: ReadonlyMap<string, CuentaIn>, bandeja: Bandeja): Tarea[] {
+/** Los pasos de una página que carga pero ha perdido el formulario no son los de una página caída. */
+const GUIA_FORMULARIO = {
+  why: 'Se está pagando por clics que llegan a una página donde el formulario no está o no envía: el visitante no puede dejar sus datos.',
+  steps: [
+    'Abre la página en el navegador y en el móvil y busca el formulario.',
+    'Envía una prueba y comprueba que llega al CRM o al correo del cliente.',
+    'Si no está o no envía, avisa a quien lleva la web con la dirección y la hora de la prueba.'
+  ]
+};
+const tipoDe = (a: AvisoIn) => (a.landing?.tipo === 'formulario' ? `${a.kind}:formulario` : a.kind);
+
+/** Avisos → tareas, con una sola causa por tarea. */
+export function agrupa(avisos: AvisoIn[], cuentas: ReadonlyMap<string, CuentaIn>, bandeja: Bandeja): Tarea[] {
   const grupos = new Map<string, AvisoIn[]>();
   for (const a of avisos) {
     // Campañas distintas en pausa son causas distintas; páginas caídas o medición de una cuenta, la misma.
     const propia = ['pausado_aportaba', 'campana_parada_desbocada', 'lanzamiento', 'termino_come_gasto', 'cambio_ajeno'].includes(a.kind);
-    const key = `${a.kind}:${a.accountId ?? 'agencia'}${propia ? `:${a.campaignName ?? a.id}` : ''}`;
+    const key = `${tipoDe(a)}:${a.accountId ?? 'agencia'}${propia ? `:${a.campaignName ?? a.id}` : ''}`;
     grupos.set(key, [...(grupos.get(key) ?? []), a]);
   }
   // Entre cuentas del mismo cliente solo se unen los avisos que pueden tener una causa común (la medición y la web).
@@ -107,7 +136,9 @@ function agrupa(avisos: AvisoIn[], cuentas: ReadonlyMap<string, CuentaIn>, bande
   const porCliente = new Map<string, string[]>();
   for (const [key, list] of grupos) {
     const c = list[0].accountId ? cuentas.get(list[0].accountId) : undefined;
-    if (c?.clientId && COMUN.has(list[0].kind)) porCliente.set(`${list[0].kind}:grupo:${c.clientId}`, [...(porCliente.get(`${list[0].kind}:grupo:${c.clientId}`) ?? []), key]);
+    if (!c?.clientId || !COMUN.has(list[0].kind)) continue;
+    const grupo = `${tipoDe(list[0])}:grupo:${c.clientId}`;
+    porCliente.set(grupo, [...(porCliente.get(grupo) ?? []), key]);
   }
   for (const [key, partes] of porCliente) {
     if (partes.length < 2) continue;
@@ -123,7 +154,7 @@ function tareaDe(id: string, list: AvisoIn[], cuentas: ReadonlyMap<string, Cuent
   const accountIds = [...new Set(list.map((a) => a.accountId).filter((x): x is string => Boolean(x)))];
   const varias = accountIds.length > 1;
   const cliente = first.accountId ? cuentas.get(first.accountId)?.clientName : null;
-  const guia = FINDING_GUIDE[first.kind as FindingKind];
+  const guia = first.landing?.tipo === 'formulario' ? GUIA_FORMULARIO : FINDING_GUIDE[first.kind as FindingKind];
   const esperaDatos = list.every((a) => Boolean(a.uncheckedSince));
   const confianza: Confianza = list.some((a) => a.uncheckedSince) ? 'por_comprobar' : perfil.confianza;
   const lineas = varias ? list.map((a) => `${a.accountName ?? 'Cuenta'}: ${a.title}`) : list.length > 1 ? list.map((a) => a.title) : first.lines;
@@ -137,7 +168,7 @@ function tareaDe(id: string, list: AvisoIn[], cuentas: ReadonlyMap<string, Cuent
     porQue: guia?.why ?? '', pasos: guia?.steps ?? [], pruebas, confianza,
     nivel: perfil.nivel, prioridad: perfil.prioridad, minutos: perfil.minutos,
     accountId: varias ? null : first.accountId, ambito: varias ? (cliente ?? 'Varias cuentas') : (first.accountName ?? 'Toda la agencia'),
-    accountIds, avisoIds: list.map((a) => a.id),
+    accountIds, avisoIds: list.map((a) => a.id), subcausa: first.landing?.tipo ?? null, comprobaciones: comprobacionesDe(list),
     impacto: varias
       ? { valor: String(accountIds.length), texto: 'cuentas afectadas' }
       : confianza !== 'por_comprobar' && exposicion > 0 && mismaMoneda ? { valor: euros(exposicion, first.currency), texto: 'al día' } : null,
@@ -145,13 +176,24 @@ function tareaDe(id: string, list: AvisoIn[], cuentas: ReadonlyMap<string, Cuent
   };
 }
 
+/**
+ * Tareas de «hacer» que se han respondido hoy, contadas igual que las pendientes. Lo deshecho o respondido a medias sigue
+ * en la lista: no cuenta también como hecho.
+ */
+export function hechasDe(respondidos: readonly AvisoIn[], cuentas: readonly CuentaIn[], hacer: readonly Tarea[]): number {
+  const pendiente = new Set(hacer.flatMap((t) => t.avisoIds));
+  const causas = new Set(hacer.flatMap((t) => [t.id, ...t.accountIds.filter(() => t.id.includes(':grupo:')).map((id) => `${t.id.split(':grupo:')[0]}:${id}`)]));
+  const suyos = respondidos.filter((a) => bandejaDe(a, 'abierto') === 'hacer');
+  return agrupa(suyos, new Map(cuentas.map((c) => [c.id, c])), 'hacer').filter((t) => !causas.has(t.id) && !t.avisoIds.some((id) => pendiente.has(id))).length;
+}
+
 export type Tablero = Record<Bandeja, Tarea[]>;
 export type BandejasIn<A extends AvisoIn = AvisoIn> = {
   urgent: A[]; overdue: A[]; decide: { decisions: A[]; fyi: A[]; below: A[] }; waiting: A[]; following: A[]; technical: A[]; lots: A[];
 };
 
-/** Orden de R3 y, dentro del grupo, por cuentas afectadas, importe y antigüedad. */
-export function ordena(a: Tarea & { peso?: number }, b: Tarea & { peso?: number }): number {
+/** Orden de R3 y, dentro del grupo, por cuentas afectadas y antigüedad. El importe no ordena: hay monedas distintas y avisos sin importe. */
+export function ordena(a: Tarea, b: Tarea): number {
   return a.prioridad - b.prioridad || b.accountIds.length - a.accountIds.length || b.dias - a.dias || a.titulo.localeCompare(b.titulo, 'es');
 }
 
@@ -177,4 +219,10 @@ export function estadoCuenta(t: Pick<Tablero, 'hacer' | 'duda'>, accountId: stri
   if (hacer.length) return { estado: hacer.every((x) => x.confianza === 'por_comprobar') ? 'por_comprobar' : 'con_tarea', tareas: hacer.length, principal: hacer[0] };
   const duda = deCuenta(t.duda, accountId);
   return duda.length ? { estado: 'por_comprobar', tareas: 0, principal: duda[0] } : { estado: 'sin_novedad', tareas: 0, principal: null };
+}
+
+/** Por qué una cuenta no tiene tareas. Solo se dice que está bien si Brain la sigue y la ha comprobado hoy (R1). */
+export function sinTareas(seguida: boolean, comprobada: boolean): string {
+  if (!seguida) return 'Brain no sigue esta cuenta, así que no la comprueba ni sabe si está bien.';
+  return comprobada ? 'Brain la ha comprobado y no ha visto nada que hacer.' : 'Brain no ha podido comprobarla hoy, así que no sabe si está bien.';
 }

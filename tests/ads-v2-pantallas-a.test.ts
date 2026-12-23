@@ -24,11 +24,20 @@ vi.mock('next/link', async () => {
 });
 
 import { db } from '@/lib/db/drizzle';
-import { adsAccounts, adsChangeEvents, adsFindings, tenants } from '@/lib/db/schema';
+import { adsAccounts, adsChangeEvents, adsFindings, adsSettings, tenants, users } from '@/lib/db/schema';
 
 const SLUGS = ['prueba-ads-v2-a', 'prueba-ads-v2-a-vacia'];
 let tid = '', vacio = '', cuenta = '', hallazgo = '';
-const limpia = async () => { for (const s of SLUGS) await db.delete(tenants).where(eq(tenants.slug, s)); };
+const limpia = async () => {
+  for (const s of SLUGS) {
+    const [t] = await db.select({ id: tenants.id }).from(tenants).where(eq(tenants.slug, s));
+    if (!t) continue;
+    // Las peticiones caen con su cuenta y dejan borrar a quien las pidió.
+    await db.delete(adsAccounts).where(eq(adsAccounts.tenantId, t.id));
+    await db.delete(users).where(eq(users.tenantId, t.id));
+    await db.delete(tenants).where(eq(tenants.id, t.id));
+  }
+};
 
 async function pinta(el: ReactElement): Promise<string> {
   const { renderToReadableStream } = await import('react-dom/server.edge' as string);
@@ -98,6 +107,43 @@ describe('Google Ads v2 · las cinco pantallas se pintan', () => {
     expect(await P.cuentas()).toContain('Aún no hay cuentas');
     expect(await P.cambios()).toContain('No hay cambios por revisar');
     expect((await P.dia()).length).toBeGreaterThan(500);
+  }, 60_000);
+  it('Cambios: mira los días del ajuste del inquilino y, si falla la lectura, no enseña recuentos', async () => {
+    Object.assign(m, { rol: 'admin' });
+    m.user.tenantId = tid;
+    const { cambiosDe } = await import('@/lib/ads/cambios-datos');
+    const [f] = await db.select().from(adsFindings).where(and(eq(adsFindings.tenantId, tid), eq(adsFindings.kind, 'cambio_ajeno')));
+    const ev = (await db.select().from(adsChangeEvents).where(and(eq(adsChangeEvents.tenantId, tid), eq(adsChangeEvents.accountId, f.accountId!), eq(adsChangeEvents.actorClass, 'cliente'))))[0];
+    const a = async (dias: number) => {
+      await db.update(adsChangeEvents).set({ changeAt: new Date(f.lastSeenAt.getTime() - dias * 86_400_000) }).where(eq(adsChangeEvents.id, ev.id));
+      return (await cambiosDe(tid, [f.id]))[f.id].eventos.filter((e) => e.changeAt.getTime() === f.lastSeenAt.getTime() - dias * 86_400_000).length;
+    };
+    expect(await a(6)).toBe(1);
+    expect(await a(10)).toBe(0);
+    const [s] = await db.select().from(adsSettings).where(eq(adsSettings.tenantId, tid));
+    await db.update(adsSettings).set({ state: { ...s.state, thresholds: { cambioDias: 20 } } as typeof s.state }).where(eq(adsSettings.tenantId, tid));
+    expect(await a(10)).toBe(1);
+    const datos = await import('@/lib/ads/cambios-datos');
+    const espia = vi.spyOn(datos, 'cambiosDe').mockRejectedValue(new Error('fallo simulado'));
+    const consola = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const h = await P.cambios({ ver: 'google' });
+    espia.mockRestore(); consola.mockRestore();
+    expect(h).not.toMatch(/Con efecto posible|Ningún cambio de este tipo/);
+    expect(h).toContain('El cliente cambió el presupuesto');
+  }, 60_000);
+  it('Mi día sin cuentas ni descarga sigue enseñando las peticiones de ayuda', async () => {
+    const [u] = await db.insert(users).values({ tenantId: vacio, name: 'Eva', email: `eva-${vacio}@prueba.test`, passwordHash: 'x' }).returning();
+    const [acc] = await db.insert(adsAccounts).values({ tenantId: vacio, customerId: '9994449902', name: 'Se deja de seguir', simulated: false, tracked: true }).returning();
+    await db.update(adsSettings).set({ authMode: 'none' }).where(eq(adsSettings.tenantId, vacio));
+    Object.assign(m, { rol: 'edit' });
+    m.user = { ...m.user, id: u.id, tenantId: vacio };
+    const { id: _id, ...fila } = (await db.select().from(adsFindings).where(eq(adsFindings.id, hallazgo)))[0];
+    const [f] = await db.insert(adsFindings).values({ ...fila, tenantId: vacio, accountId: acc.id, campaignId: null }).returning();
+    const { createRequest } = await import('@/lib/ads/review-requests');
+    expect(await createRequest({ ...m.user }, 'hallazgo', f.id, 'No sé si esto es normal en la cuenta.')).toBe('created');
+    await db.update(adsAccounts).set({ tracked: false }).where(eq(adsAccounts.id, acc.id));
+    expect(await P.dia()).toContain('lo tiene tu responsable');
+    m.user = { ...m.user, id: 0 };
   }, 60_000);
   it('un enlace antiguo con ?vista= lleva a su sitio nuevo', async () => {
     m.user.tenantId = tid;
