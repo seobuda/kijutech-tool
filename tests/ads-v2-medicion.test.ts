@@ -27,7 +27,7 @@ describe('Medición v2: clasificación', () => {
     const m = calcula([fila('a', { conv30: 0 }), fila('b', { measurement: 'rota' })], [tarea('ritmo_gasto', ['a']), tarea('medicion_rota', ['b'])]);
     expect(m.malas.map((f) => [f.id, f.estado])).toEqual([['b', 'no'], ['a', 'comprobar']]);
     expect(m.malas[0]).toMatchObject({ resumen: 'Aviso medicion_rota', tarea: { posicion: 2 } });
-    expect(calcula([fila('b', { measurement: 'rota' })]).malas[0].resumen).toBe('Hay un fallo al contar');
+    expect(calcula([fila('b', { measurement: 'rota' })]).malas[0].resumen).toBe('Puede haber un fallo al contar');
     // Una tarea que no es de medición no se enlaza como si lo fuera.
     expect(m.malas[1].tarea).toBeNull();
   });

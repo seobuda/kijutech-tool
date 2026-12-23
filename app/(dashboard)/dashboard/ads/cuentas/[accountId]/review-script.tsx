@@ -42,7 +42,7 @@ export function ScriptTop({ s, d }: { s: ScriptView; d: AccountDetail }) {
           <p className="text-muted-foreground">Sin datos de la cuenta todavía.</p>
         ) : r.measurement === 'rota' ? (
           <p>
-            <Badge tone="danger">Rota</Badge> {r.measurementNote ?? ''} {measurementFinding && <a className="underline" href={resumenHref(d.account.id, 'estado', 'hallazgos')}>Ver el hallazgo</a>}
+            <Badge tone="danger">Rota</Badge> {measurementFinding && <a className="underline" href={resumenHref(d.account.id, 'estado', 'hallazgos')}>Ver el hallazgo</a>}
           </p>
         ) : r.measurement === 'sana' ? (
           <p>

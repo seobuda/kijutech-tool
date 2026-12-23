@@ -75,7 +75,7 @@ export function medicionV2(filas: readonly FilaIn[], tablero: Pick<Tablero, 'hac
     malas.set(id, {
       id, nombre: grupo ? `${tarea.ambito} · ${r.name}` : r.name, estado: rota ? 'no' : 'comprobar',
       // Con la medición rota, la nota de la regla habla de lo que no pudo probar en otras acciones: manda la tarea.
-      resumen: rota ? (tarea?.titulo ?? 'Hay un fallo al contar') : gastaSinNada && !grupo ? `${money(r.cost30, r.currency)} gastados y 0 ${unidad(tipo)} en 30 días` : (tarea?.titulo ?? ''),
+      resumen: rota ? (tarea?.titulo ?? 'Puede haber un fallo al contar') : gastaSinNada && !grupo ? `${money(r.cost30, r.currency)} gastados y 0 ${unidad(tipo)} en 30 días` : (tarea?.titulo ?? ''),
       accountIds: [r.accountId], simulada: r.simulated, tarea: tarea ? { posicion, titulo: tarea.titulo } : null
     });
   }

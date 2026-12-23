@@ -382,7 +382,7 @@ export function CarteraTable({
                 </td>
                 <td className="px-3 py-2.5">
                   <Badge tone={meas.tone}>{meas.label}</Badge>
-                  <Explain>{r.measurementNote ? `${meas.why} ${r.measurementNote}` : meas.why}</Explain>
+                  <Explain>{r.measurementNote && r.measurement !== 'rota' ? `${meas.why} ${r.measurementNote}` : meas.why}</Explain>
                 </td>
                 <td className="px-3 py-2.5 text-right tabular-nums">
                   {r.openFindings === 0 ? (

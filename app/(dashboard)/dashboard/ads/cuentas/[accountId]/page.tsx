@@ -192,13 +192,13 @@ function CifrasCuenta({ why, tipo, pactado, ritmo }: { why: Extract<NonNullable<
   const desvio = ritmo && ritmo.ratio !== null && !ritmo.pendiente ? ritmo.ratio - 1 : null;
   const enRitmo = desvio !== null && Math.abs(desvio) <= ritmo!.banda;
   const signo = desvio !== null ? `${desvio > 0 ? '+' : desvio < 0 ? '−' : ''}${pct(Math.abs(desvio))}` : '';
-  const tono = (antes: number | null | undefined, ahora: number | null | undefined, subirEsBueno: boolean) => (antes == null || ahora == null || Math.abs(ahora - antes) < 0.05 ? 'neutro' : ahora > antes === subirEsBueno ? 'bien' : 'mal');
+  const tono = (antes: number | null | undefined, ahora: number | null | undefined, subirEsBueno: boolean, fmt: (v: number) => string = (v) => num(v)) => (antes == null || ahora == null || fmt(antes) === fmt(ahora) ? 'neutro' : ahora > antes === subirEsBueno ? 'bien' : 'mal');
   return (
     <Cifras>
       <Cifra etiqueta="Gasto" valor={m ? eur(m.cost) : 'sin datos'} sinDato={!m} tono={desvio === null ? 'neutro' : enRitmo ? 'bien' : 'mal'} nota={desvio === null ? 'Ritmo del mes sin confirmar' : enRitmo ? `● Mes en ritmo (${signo})` : `Mes ${desvio > 0 ? 'por encima' : 'por debajo'} de lo previsto (${signo})`} />
       <Cifra etiqueta={p.Muchas} valor={m ? num(m.conversions) : 'sin datos'} sinDato={!m} tono={tono(b?.conversions, m?.conversions, true)} nota={b && m ? cambioTexto(b.conversions, m.conversions, undefined, b.conversions >= 10) : undefined} />
       <Cifra etiqueta={p.coste} valor={m?.cpl == null ? (m ? `sin ${p.muchas}` : 'sin datos') : eur(m.cpl)} sinDato={m?.cpl == null}
-        tono={pactado !== null && m?.cpl != null ? (m.cpl <= pactado ? 'bien' : 'mal') : tono(b?.cpl, m?.cpl, false)}
+        tono={pactado !== null && m?.cpl != null ? (m.cpl <= pactado ? 'bien' : 'mal') : tono(b?.cpl, m?.cpl, false, eur)}
         nota={pactado !== null ? `objetivo pactado ${eur(pactado)}` : b?.cpl != null ? `antes ${eur(b.cpl)}` : undefined} />
       {tipo === 'tienda' ? (
         m && m.value > 0 ? (

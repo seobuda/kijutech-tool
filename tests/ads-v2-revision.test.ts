@@ -11,7 +11,7 @@ describe('Ads v2 · Revisión · lo que contesta Brain', () => {
     expect(pasoMedicion({ estado: 'sana', nota: null, diasCon: 10, dias: 13 }, 'tienda')).toMatchObject({ contestado: true, confianza: 'confirmado' });
     expect(pasoMedicion({ estado: 'sin_datos', nota: 'sin datos para afirmar: no hay acciones', diasCon: 3, dias: 13 }, null).respuestas[0].detalle).toBe('Sin datos para afirmar: no hay acciones. 3 de los últimos 13 días que cuentan tuvieron alguna.');
     // Rota: la nota habla de otras acciones y no explica la rotura.
-    expect(pasoMedicion({ estado: 'rota', nota: 'sin datos para afirmar: Lead form', diasCon: null, dias: 0 }, 'contactos').respuestas[0].detalle).toBe('Hay un fallo al contar leads: está en «Qué hacer».');
+    expect(pasoMedicion({ estado: 'rota', nota: 'sin datos para afirmar: Lead form', diasCon: null, dias: 0 }, 'contactos').respuestas[0].detalle).toBe('Puede haber un fallo al contar leads: compruébalo antes de seguir.');
     for (const estado of ['rota', 'sin_datos', 'no_comprobado', 'sin_evaluar'] as const) expect(pasoMedicion({ estado, nota: null, diasCon: null, dias: 0 }, 'tienda').contestado).toBe(false);
   });
   it('sin objetivo pactado no juzga el coste: solo orienta', () => {
