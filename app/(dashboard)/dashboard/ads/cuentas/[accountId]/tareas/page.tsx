@@ -12,7 +12,7 @@ import { reglasEnLinea } from '@/lib/ads/reglas-cliente';
 import { reviewInbox } from '@/lib/ads/review-requests';
 import { direccionesDe } from '@/lib/ads/tarea-contexto';
 import { cargaTablero } from '@/lib/ads/tareas-datos';
-import { deCuenta } from '@/lib/ads/tareas-v2';
+import { deCuenta, sinTareas } from '@/lib/ads/tareas-v2';
 import { accountDetail, type FindingView } from '@/lib/ads/views';
 import { Fold } from '../../../fold';
 import { abrirDe } from '../../../_mi-dia/abrir';
@@ -74,7 +74,7 @@ export default async function QueHacerPage({ params, searchParams }: { params: P
         </ListaYPanel>
       ) : (
         <Vacio titulo="No hay tareas en esta cuenta" accion={<Link href="/dashboard/ads" className={boton('secundario')}>Volver a Mi día</Link>}>
-          {cuenta && !full.coverage.accounts.find((a) => a.accountId === accountId)?.checked ? 'Brain no ha podido comprobarla hoy, así que no sabe si está bien.' : 'Brain la ha comprobado y no ha visto nada que hacer.'}
+          {sinTareas(Boolean(cuenta), Boolean(full.coverage.accounts.find((a) => a.accountId === accountId)?.checked))}
         </Vacio>
       )}
 

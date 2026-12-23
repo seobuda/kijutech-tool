@@ -4,13 +4,13 @@ import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { cargaTablero } from '@/lib/ads/tareas-datos';
 import { bajadaCartera } from '@/lib/ads/cartera-aviso';
 import { carteraPeriod, carteraPeriodOf } from '@/lib/ads/cartera-periodo';
-import { direccionesDe, respondidasHoy } from '@/lib/ads/tarea-contexto';
+import { direccionesDe, respondidosHoy } from '@/lib/ads/tarea-contexto';
 import { day, fullDay, plural } from '@/lib/ads/format';
-import type { Tarea } from '@/lib/ads/tareas-v2';
+import { hechasDe, type Tarea } from '@/lib/ads/tareas-v2';
 import { destinationHref, resolveLegacy } from './_navigation/destinations';
 import { AccountIdCopy } from './account-id-copy';
 import { abrirDe } from './_mi-dia/abrir';
-import { cargaDecisiones, DecisionesPlegadas } from './_mi-dia/decisiones';
+import { cargaDecisiones, DecisionesPlegadas, hayDecisiones } from './_mi-dia/decisiones';
 import { AbreAncla, TareaAviso, TareaRespuestas } from './_ui/tarea-respuestas';
 import { TareaVista } from './_ui/tarea';
 import { Aviso, boton, Caja, ChipConfianza, Pantalla, Titulo, TituloSeccion, Vacio } from './_ui/v2';
@@ -48,6 +48,8 @@ export default async function MiDiaPage({ searchParams }: { searchParams?: Promi
     <Titulo contexto={<span className="font-semibold text-brand">{fullDay(now)}</span>} bajada={bajada} acciones={derecha}>Mi día</Titulo>
   );
 
+  const opciones = { isAdmin, canEdit, mio, pa: sp.pa, pv: sp.pv };
+  const { hacer, duda, espera } = tablero;
   const hayTareas = tablero.hacer.length + tablero.duda.length + tablero.espera.length > 0;
   // Con la descarga apagada, lo que ya había por hacer sigue por hacer: se enseña con aviso. Solo sin tareas sale el vacío.
   if (!coverage.configured || !accounts.length || (!coverage.syncEnabled && !hayTareas)) {
@@ -56,22 +58,30 @@ export default async function MiDiaPage({ searchParams }: { searchParams?: Promi
       : !coverage.syncEnabled
         ? ['La descarga está apagada', 'Mientras esté apagada, Brain no comprueba ninguna cuenta.', '/dashboard/ads/ajustes', 'Activar la descarga']
         : ['Aún no hay cuentas', 'La primera descarga tarda unos minutos.', '/dashboard/ads/ajustes/conexion', 'Revisar la conexión'];
+    // Lo que espera a una persona no depende de la descarga: una petición de ayuda o una tarea por aprobar se ve igual.
+    const d = await cargaDecisiones(user, carga, opciones);
+    const pedidas = isAdmin ? [] : (d.requests ?? []).filter((r) => !r.closed);
     return (
       <Pantalla>
         {cabecera('Aquí verás qué hacer hoy, por orden.')}
         <Vacio titulo={titulo} accion={isAdmin ? <Link href={href} className={boton('principal')}>{cta}</Link> : undefined}>
           {texto} {!isAdmin && 'Lo hace un administrador.'}
         </Vacio>
+        {pedidas.length > 0 && (
+          <Caja id="esperando" className="scroll-mt-24">
+            <TituloSeccion>Esperando respuesta · {pedidas.length}</TituloSeccion>
+            <ul className="mt-2 divide-y text-sm">{pedidas.map((r) => <Pedida key={r.id} r={r} />)}</ul>
+          </Caja>
+        )}
+        {hayDecisiones(d) && <DecisionesPlegadas d={d} c={carga} o={opciones} />}
       </Pantalla>
     );
   }
 
-  const opciones = { isAdmin, canEdit, mio, pa: sp.pa, pv: sp.pv };
-  const { hacer, duda, espera } = tablero;
   const primera = hacer[0];
   const seguidas = accounts.filter((a) => a.tracked);
-  const [hechas, cifras, decisiones, direcciones] = await Promise.all([
-    aislada('progreso', respondidasHoy(user.tenantId, mio ? user.id : undefined)),
+  const [respondidos, cifras, decisiones, direcciones] = await Promise.all([
+    aislada('progreso', respondidosHoy(user.tenantId, mio ? user.id : undefined)),
     aislada('cifras de 30 días', carteraPeriod(user.tenantId, carteraPeriodOf({ p: '30' }, now), seguidas.map((a) => ({ id: a.id, currency: a.currency, timeZone: a.timeZone })), now)),
     cargaDecisiones(user, carga, opciones),
     aislada('dirección de la página', direccionesDe(user.tenantId, primera?.avisoIds ?? []))
@@ -82,6 +92,7 @@ export default async function MiDiaPage({ searchParams }: { searchParams?: Promi
   const pedida = (t: Tarea) => pedidas.some((r) => r.kind === 'hallazgo' && t.avisoIds.includes(r.source));
   const cuenta = primera?.accountId ? accounts.find((a) => a.id === primera.accountId) : undefined;
   const abrir = primera ? abrirDe(primera, direcciones ?? {}, cuenta?.customerId) : null;
+  const hechas = respondidos && hechasDe(respondidos, accounts, hacer);
   const total = (hechas ?? 0) + hacer.length;
   const avisos = new Map([...view.waiting, ...view.following].map((f) => [f.id, f]));
 
@@ -89,7 +100,7 @@ export default async function MiDiaPage({ searchParams }: { searchParams?: Promi
     <Pantalla>
       <AbreAncla />
       {cabecera(
-        hacer.length ? `${plural(hacer.length, 'tarea')}, ${hacer.length === 1 ? 'la que' : 'ordenadas por lo que'} más leads y dinero le cuesta al cliente.` : 'Ninguna tarea pendiente ahora mismo.',
+        hacer.length ? `${plural(hacer.length, 'tarea')}, ${hacer.length === 1 ? 'por la que empezar.' : 'por orden: antes la medición y lo que está parado, al final los ahorros pequeños.'}` : 'Ninguna tarea pendiente ahora mismo.',
         <div className="flex flex-wrap items-end gap-4">
           <Link href={mio ? '/dashboard/ads' : '/dashboard/ads?mio=1'} className={boton(mio ? 'secundario' : 'borde')}>{mio ? 'Ver las de todos' : 'Solo lo mío'}</Link>
           {hechas !== null && total > 0 && (
@@ -185,12 +196,7 @@ export default async function MiDiaPage({ searchParams }: { searchParams?: Promi
             <p className="mt-1.5 text-sm text-muted-foreground">Aquí verás lo que has preguntado al cliente o a tu responsable, con quién lo tiene y desde cuándo.</p>
           ) : (
             <ul className="mt-2 max-h-96 divide-y overflow-y-auto text-sm">
-              {!isAdmin && pedidas.map((r) => (
-                <li key={r.id} className="py-2.5">
-                  <Link href={r.kind === 'hallazgo' ? `/dashboard/ads/hallazgos/${r.source}` : `/dashboard/ads/cuentas/${r.account}`} className="font-medium hover:underline">{r.title}</Link>
-                  <p className="text-muted-foreground">{r.name} · lo tiene tu responsable · desde el {day(r.created)}</p>
-                </li>
-              ))}
+              {!isAdmin && pedidas.map((r) => <Pedida key={r.id} r={r} />)}
               {espera.map((t) => {
                 const f = t.avisoIds.map((id) => avisos.get(id)).find(Boolean);
                 const u = f?.responses[f.responses.length - 1];
@@ -215,5 +221,14 @@ export default async function MiDiaPage({ searchParams }: { searchParams?: Promi
 
       <DecisionesPlegadas d={decisiones} c={carga} o={opciones} />
     </Pantalla>
+  );
+}
+
+function Pedida({ r }: { r: NonNullable<Awaited<ReturnType<typeof cargaDecisiones>>['requests']>[number] }) {
+  return (
+    <li className="py-2.5">
+      <Link href={r.kind === 'hallazgo' ? `/dashboard/ads/hallazgos/${r.source}` : `/dashboard/ads/cuentas/${r.account}`} className="font-medium hover:underline">{r.title}</Link>
+      <p className="text-muted-foreground">{r.name} · lo tiene tu responsable · desde el {day(r.created)}</p>
+    </li>
   );
 }

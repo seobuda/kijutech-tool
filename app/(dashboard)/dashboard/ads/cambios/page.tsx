@@ -37,8 +37,9 @@ export default async function CambiosPage({ searchParams }: { searchParams?: Pro
   const de = (t: Tarea): CambioInfo | undefined => t.avisoIds.map((id) => info?.[id]).find(Boolean);
   const con = (f: FiltroCambios) => todos.filter((t) => pasaFiltro(de(t), f));
   const efecto = con('efecto');
+  // Si no se ha podido leer quién hizo cada cambio, no hay filtros ni recuentos: se enseñan todos.
   // De partida, los que pueden tener efecto; si no hay ninguno (o no se sabe), todos.
-  const filtro = filtroDe(sp.ver) ?? (efecto.length ? 'efecto' : 'todos');
+  const filtro = info ? (filtroDe(sp.ver) ?? (efecto.length ? 'efecto' : 'todos')) : 'todos';
   const lista = con(filtro);
   const resto = filtro === 'efecto' ? todos.length - efecto.length : 0;
   // Una campaña en pausa que traía leads es una tarea de Mi día: aquí solo se dice dónde está (R4).
@@ -57,7 +58,7 @@ export default async function CambiosPage({ searchParams }: { searchParams?: Pro
       )}
       <TareaAviso />
       {!info && <Fallo que="quién hizo cada cambio" href="/dashboard/ads/cambios" />}
-      {todos.length > 0 && (
+      {info && todos.length > 0 && (
         <nav aria-label="Filtrar los cambios" className="flex flex-wrap gap-2">
           {chips.map(([k, texto]) => (
             <Link key={k} href={`/dashboard/ads/cambios?ver=${k}`} aria-current={k === filtro ? 'true' : undefined} className={boton(k === filtro ? 'secundario' : 'borde', 'rounded-full')}>{texto}</Link>
@@ -83,10 +84,8 @@ export default async function CambiosPage({ searchParams }: { searchParams?: Pro
                       )}
                       {canEdit && !visto && (pedida ? (
                         <p className="text-sm text-info">Preguntado: lo tiene tu responsable.</p>
-                      ) : isAdmin ? (
-                        <Link href={`/dashboard/ads/hallazgos/${t.avisoIds[0]}`} className={boton('principal')}>No lo sé: preguntar</Link>
                       ) : (
-                        <TareaPregunta t={t}>No lo sé: preguntar</TareaPregunta>
+                        <TareaPregunta t={t} esAdmin={isAdmin}>No lo sé: preguntar</TareaPregunta>
                       ))}
                     </div>
                   }

@@ -6,9 +6,10 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const m = vi.hoisted(() => ({ requirePermission: vi.fn(), respondToFinding: vi.fn(), reopenFinding: vi.fn(), Err: class extends Error { constructor(public userMessage: string) { super(userMessage); } } }));
+const m = vi.hoisted(() => ({ requirePermission: vi.fn(), respondToFinding: vi.fn(), reopenFinding: vi.fn(), avisosGuardados: vi.fn(), Err: class extends Error { constructor(public userMessage: string) { super(userMessage); } } }));
 vi.mock('@/lib/auth/permissions', () => ({ PermissionError: class extends Error {}, requirePermission: m.requirePermission, checkPermission: vi.fn(), requirePagePermission: vi.fn() }));
 vi.mock('@/lib/ads/decisions', () => ({ respondToFinding: m.respondToFinding, reopenFinding: m.reopenFinding, AdsDecisionError: m.Err }));
+vi.mock('@/lib/ads/tarea-contexto', () => ({ avisosGuardados: m.avisosGuardados }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock('@/app/(dashboard)/dashboard/ads/_piloto/request-actions', () => ({ requestReview: vi.fn(), resolveReview: vi.fn() }));
@@ -27,13 +28,14 @@ import type { FindingView } from '@/lib/ads/views';
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const tarea = (o: Partial<Tarea> = {}): Tarea => ({
   id: 't', kind: 'landing_caida', bandeja: 'hacer', titulo: 'Una página no carga', porQue: 'Se pagan clics que no llegan.', pruebas: [{ texto: 'Falla dos veces.', confirmada: true }], pasos: ['Abre la página.'],
-  confianza: 'por_comprobar', nivel: 'tu', prioridad: 2, minutos: 1, accountId: id(9), ambito: 'Cuenta Uno', accountIds: [id(9)], avisoIds: [id(1)], impacto: null, dias: 3, esperaDatos: false, simulada: false, ...o
+  confianza: 'por_comprobar', nivel: 'tu', prioridad: 2, minutos: 1, accountId: id(9), ambito: 'Cuenta Uno', accountIds: [id(9)], avisoIds: [id(1)], impacto: null, dias: 3, esperaDatos: false, simulada: false, subcausa: 'pagina', comprobaciones: 1, ...o
 });
 const aviso = (o: Partial<FindingView> = {}) => ({ id: id(1), status: 'abierto', overdue: false, responses: [], reopened: [], lastSeenAt: '2026-12-01T10:00:00Z', silencedUntil: null, ...o }) as unknown as FindingView;
 const html = (el: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(el);
 
 beforeEach(() => {
   vi.clearAllMocks();
+  m.avisosGuardados.mockImplementation(async (_t: string, ids: string[]) => ids.map((x) => ({ id: x, kind: 'ritmo_gasto', landing: null })));
   m.requirePermission.mockResolvedValue({ id: 1, tenantId: 'k', name: 'Ana', email: 'a@k' });
 });
 
@@ -70,6 +72,29 @@ describe('responder una tarea que agrupa avisos', () => {
     m.respondToFinding.mockRejectedValue(new Error('Failed query: select * from ads_findings'));
     expect((await respondTareaAction([id(1)], 'hecho')).mensaje).not.toContain('ads_findings');
   });
+  const pagina = (n: number, direccion: string, tipo: 'pagina' | 'formulario' = 'pagina') => ({ id: id(n), kind: 'landing_caida', landing: { tipo, direccion } });
+  it('una falsa alarma no descarta direcciones que nadie ha abierto, tampoco si se salta el botón', async () => {
+    m.avisosGuardados.mockResolvedValue([pagina(1, 'a.test'), pagina(2, 'b.test')]);
+    for (const input of [{ rapida: true }, { reason: 'La he mirado y va bien.' }]) expect((await respondTareaAction([id(1), id(2)], 'no_es_problema', input)).ok).toBe(false);
+    m.avisosGuardados.mockResolvedValue([pagina(1, 'a.test'), pagina(2, 'a.test', 'formulario')]);
+    expect((await respondTareaAction([id(1), id(2)], 'no_es_problema', { rapida: true })).ok).toBe(false);
+    expect(m.respondToFinding).not.toHaveBeenCalled();
+  });
+  it('el motivo de un clic lo pone el servidor según lo que falla', async () => {
+    m.respondToFinding.mockResolvedValue({ message: 'Descartado.' });
+    m.avisosGuardados.mockResolvedValue([pagina(1, 'a.test', 'formulario')]);
+    expect((await respondTareaAction([id(1)], 'no_es_problema', { rapida: true, reason: 'la página carga bien' })).ok).toBe(true);
+    expect(m.respondToFinding.mock.calls[0][4].reason).toBe('Comprobado a mano: el formulario está en la página y envía.');
+    m.avisosGuardados.mockResolvedValue([{ id: id(1), kind: 'landing_caida', landing: null }]);
+    expect((await respondTareaAction([id(1)], 'no_es_problema', { rapida: true })).ok).toBe(false);
+  });
+  it('demasiados avisos: se rechaza y se dice, no se responde a una parte', async () => {
+    const muchos = Array.from({ length: 201 }, (_, i) => id(i + 1));
+    for (const r of [await respondTareaAction(muchos, 'hecho'), await reabrirTareaAction(muchos)]) expect(r).toMatchObject({ ok: false, guardados: [], mensaje: expect.stringContaining('201 avisos') });
+    expect(m.respondToFinding).not.toHaveBeenCalled();
+    m.respondToFinding.mockResolvedValue({ message: 'Anotado.' });
+    expect((await respondTareaAction(muchos.slice(0, 60), 'hecho')).guardados).toHaveLength(60);
+  });
   it('limpia los identificadores', () => {
     expect(limpiaAvisos([id(1), id(1), 'x', null, 3])).toEqual([id(1)]);
     expect(limpiaAvisos('x')).toEqual([]);
@@ -84,8 +109,8 @@ describe('qué se ofrece en cada tarea', () => {
     expect(verboTarea({ nivel: 'tu', confianza: 'probable' })).toBe('Ver');
   });
   it('la falsa alarma de un clic solo existe donde basta con mirar', () => {
-    expect(comprobacionRapida('landing_caida')?.falsa).toBe('Sí carga: falsa alarma');
-    expect(comprobacionRapida('pausado_aportaba')).toBeNull();
+    expect(comprobacionRapida(tarea())?.falsa).toBe('Sí carga: falsa alarma');
+    expect(comprobacionRapida(tarea({ kind: 'pausado_aportaba' }))).toBeNull();
   });
   it('la marca de Google solo se menciona si la dirección la lleva', () => {
     expect(dudasDe(tarea()).join()).not.toContain('marca de Google');
@@ -116,6 +141,14 @@ describe('pintar una tarea', () => {
     const h = panel();
     for (const x of ['1 · Qué ve Brain', '2 · Por qué puede ser una falsa alarma', '3 · Compruébalo tú', '4 · Qué pasa después', 'Sí carga: falsa alarma', 'No carga: es real', 'No estoy seguro']) expect(h).toContain(x);
     expect(h).not.toContain('pausa propuesta');
+  });
+  it('panel: varias direcciones no se cierran con un clic; un formulario pregunta por el formulario', () => {
+    const varias = panel({ t: tarea({ avisoIds: [id(1), id(2)], comprobaciones: 2 }) });
+    expect(varias).not.toContain('falsa alarma</button>');
+    expect(varias).toContain('uno a uno');
+    const form = panel({ t: tarea({ subcausa: 'formulario' }) });
+    expect(form).toContain('¿El formulario está y envía?');
+    expect(form).not.toContain('Sí carga');
   });
   it('panel: quien solo mira no ve botones y administración ve la pausa propuesta', () => {
     const lector = panel({ canEdit: false });
