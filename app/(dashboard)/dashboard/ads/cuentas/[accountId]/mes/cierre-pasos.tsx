@@ -8,7 +8,7 @@ import { useState, useTransition, type ReactNode } from 'react';
 import { closeAdsMonthAction } from '@/lib/ads/revision-actions';
 import { parseEsNumber } from '@/lib/ads/es-number';
 import { day, money } from '@/lib/ads/format';
-import { leeFactura } from '@/lib/ads/mes-v2';
+import { leeFactura, puedeCerrar } from '@/lib/ads/mes-v2';
 import { ChipNivel, boton } from '../../../_ui/v2';
 
 type Props = {
@@ -40,13 +40,16 @@ export function CierrePasos(p: Props) {
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null);
   const importe = parseEsNumber(factura);
   const lee = leeFactura(factura, importe, p.gasto);
-  const cerrar = () =>
+  const sePuede = puedeCerrar(p.bloqueo, lee);
+  const cerrar = () => {
+    if (!sePuede) return;
     start(async () => {
       const r = await closeAdsMonthAction(p.accountId, p.month, importe, nota || null);
       setMsg(r.ok ? { ok: true, texto: r.message } : { ok: false, texto: r.error });
       setConfirma(false);
       if (r.ok) router.refresh();
     });
+  };
   const sinGuardar = !p.cerrado && !msg?.ok && (factura.trim() !== '' || nota.trim() !== '');
   const { cerrado } = p;
   return (
@@ -94,7 +97,7 @@ export function CierrePasos(p: Props) {
             <>
               <ChipNivel valor="responsable" />
               {p.isAdmin ? (
-                <button type="button" className={boton('secundario')} disabled={pendiente || !!p.bloqueo || confirma || lee.estado === 'ilegible'} onClick={() => setConfirma(true)}>Cerrar el mes</button>
+                <button type="button" className={boton('secundario')} disabled={pendiente || confirma || !sePuede} onClick={() => setConfirma(true)}>Cerrar el mes</button>
               ) : (
                 p.canEdit && <Link href={p.informe.href} className={boton('secundario')}>Pasar a mi responsable</Link>
               )}
@@ -102,13 +105,13 @@ export function CierrePasos(p: Props) {
           )}
           pie={confirma && !cerrado && (
             <div className="mt-3 space-y-3 rounded-lg border border-warning/50 bg-warning-soft p-3 text-sm">
-              <p><strong>¿Cerrar {p.mes}?</strong> Las cifras quedan fijas{importe !== null ? `, con la factura de ${money(importe, p.moneda)}` : ', sin factura'}. No se puede deshacer.</p>
+              <p><strong>¿Cerrar {p.mes}?</strong> Las cifras quedan fijas{lee.estado === 'ilegible' ? '. Corrige antes el importe de la factura' : importe !== null ? `, con la factura de ${money(importe, p.moneda)}` : ', sin factura'}. No se puede deshacer.</p>
               <label className="block">
                 Nota (opcional)
                 <input className={`${CAMPO} mt-1 w-full`} maxLength={500} value={nota} onChange={(e) => setNota(e.target.value)} />
               </label>
               <div className="flex flex-wrap gap-2">
-                <button type="button" className={boton('principal')} disabled={pendiente} onClick={cerrar}>{pendiente ? 'Cerrando…' : 'Sí, cerrar el mes'}</button>
+                <button type="button" className={boton('principal')} disabled={pendiente || !sePuede} onClick={cerrar}>{pendiente ? 'Cerrando…' : 'Sí, cerrar el mes'}</button>
                 <button type="button" className={boton('borde')} disabled={pendiente} onClick={() => setConfirma(false)}>Cancelar</button>
               </div>
             </div>

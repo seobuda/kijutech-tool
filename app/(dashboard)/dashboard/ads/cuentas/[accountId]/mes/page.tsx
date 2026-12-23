@@ -14,8 +14,8 @@ export const dynamic = 'force-dynamic';
 type P = { params: Promise<{ accountId: string }>; searchParams: Promise<{ mes?: string | string[]; vista?: string | string[] }> };
 
 // Google Ads v2 · Mes y presupuesto (Mes.dc.html): cómo va el mes, si se puede invertir más y los tres pasos del cierre.
-// La previsión sale de un solo sitio (`lib/ads/prevision-mes.ts`, D3 provisional). La pantalla anterior, entera, está en
-// `mes-anterior.tsx`; sus piezas de consulta van aquí plegadas. Los enlaces viejos con `?vista=informe` abren el informe.
+// La previsión sale de un solo sitio (`lib/ads/prevision-mes.ts`, D3 provisional). Las piezas de
+// consulta de la pantalla anterior van aquí plegadas. Los enlaces viejos con `?vista=informe` abren el informe.
 export default async function MesPage({ params, searchParams }: P) {
   const user = await requirePagePermission('view');
   const [{ accountId }, sp] = await Promise.all([params, searchParams]);

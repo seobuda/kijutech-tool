@@ -238,8 +238,8 @@ export type MonthView = {
   months: { value: string; label: string }[];
   finished: boolean;
   computed: MonthComputed;
-  /** `spend` es la cifra congelada al guardar el cierre: es la que se compara con la factura. */
-  stored: { status: string; stage: string; closedAt: string | null; closedBy: number | null; spend: number | null; invoice: number | null; notes: string | null } | null;
+  /** Cifras congeladas al guardar el cierre: con el mes cerrado son las que se enseñan y se comparan con la factura. */
+  stored: { status: string; stage: string; closedAt: string | null; closedBy: number | null; spend: number | null; invoice: number | null; notes: string | null; projection: number | null; conversions: number; cpl: number | null; deviation: number | null; verdict: string | null; referenceAmount: number | null; referenceMode: string | null; targetCpl: number | null; targetKind: string | null } | null;
   forecastThis: { p10: number | null; p50: number | null; p90: number | null; note: string | null; actual: number | null; errorLine: string | null; retro: boolean } | null;
   forecastHistory: { month: string; label: string; p10: number | null; p50: number | null; p90: number | null; actual: number | null; inRange: boolean | null; errorPct: number | null; retro: boolean; line: string | null }[];
   report: { id: string | null; status: string; subject: string; body: string; edited: boolean; generatedAt: string | null; sentAt: string | null; messageStatus: string | null };
@@ -328,7 +328,7 @@ export async function monthView(tenantId: string, accountId: string, monthParam:
     months,
     finished: close.calendarFinished,
     computed,
-    stored: stored ? { status: stored.status, stage: stored.stage, closedAt: stored.closedAt?.toISOString() ?? null, closedBy: stored.closedBy, spend: num(stored.spend), invoice: num(stored.invoiceAmount), notes: stored.notes } : null,
+    stored: stored ? { status: stored.status, stage: stored.stage, closedAt: stored.closedAt?.toISOString() ?? null, closedBy: stored.closedBy, spend: num(stored.spend), invoice: num(stored.invoiceAmount), notes: stored.notes, projection: num(stored.projection), conversions: num(stored.conversions) ?? 0, cpl: num(stored.cpl), deviation: num(stored.deviation), verdict: stored.verdict, referenceAmount: num(stored.referenceAmount), referenceMode: stored.referenceMode, targetCpl: num(stored.targetCpl), targetKind: stored.targetKind } : null,
     forecastThis: fc ? { p10: num(fc.p10), p50: num(fc.p50), p90: num(fc.p90), note: fc.note, actual: num(fc.actual), retro: retro(fc), errorLine: forecastErrorLine({ month: fc.month, p10: num(fc.p10), p50: num(fc.p50), p90: num(fc.p90), actual: num(fc.actual), errorPct: num(fc.errorPct), inRange: fc.inRange }) } : null,
     forecastHistory: fcRows.map((f) => ({ month: f.month, label: monthLabel(f.month), p10: num(f.p10), p50: num(f.p50), p90: num(f.p90), actual: num(f.actual), inRange: f.inRange, errorPct: num(f.errorPct), retro: retro(f), line: forecastErrorLine({ month: f.month, p10: num(f.p10), p50: num(f.p50), p90: num(f.p90), actual: num(f.actual), errorPct: num(f.errorPct), inRange: f.inRange }) })),
     report: rep

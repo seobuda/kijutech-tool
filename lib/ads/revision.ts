@@ -191,11 +191,13 @@ export async function goalInfo(tenantId: string, acc: AdsAccount, today: string,
   };
 }
 
+const OBJETIVO_CAMBIADO = 'El objetivo ha cambiado mientras lo preparabas. Recarga la página antes de pactar.';
+
 /**
  * Guardar una versión nueva del acuerdo (NEG-01). El CPL máximo sale de la fórmula, nunca se escribe a mano. La cuota de
  * agencia solo la ve y la cambia un administrador: si guarda otra persona, se conserva la de la versión anterior.
  */
-export async function saveAgreement(tenantId: string, user: Who, accountId: string, input: unknown, opts: { isAdmin: boolean; reason: string | null }, now: Date = new Date()): Promise<{ version: number; cplMax: number }> {
+export async function saveAgreement(tenantId: string, user: Who, accountId: string, input: unknown, opts: { isAdmin: boolean; reason: string | null; baseVersion?: number | null }, now: Date = new Date()): Promise<{ version: number; cplMax: number }> {
   const acc = await getAccount(tenantId, accountId);
   if (!acc) throw new AdsRevisionError('Esa cuenta no existe.');
   if (acc.simulated) throw new AdsRevisionError('Las cuentas simuladas no tienen cliente: su acuerdo es de muestra y no se guarda.');
@@ -206,6 +208,8 @@ export async function saveAgreement(tenantId: string, user: Who, accountId: stri
   const problem = agreementProblem(form);
   if (problem) throw new AdsRevisionError(problem);
   const prev = await fs.latestGoal(tenantId, acc.clientId);
+  // `baseVersion`: la versión que veía quien pacta. Si otra persona pactó mientras tanto, no se pisa.
+  if (opts.baseVersion !== undefined && opts.baseVersion !== (prev?.version ?? null)) throw new AdsRevisionError(OBJETIVO_CAMBIADO);
   const prevForm = prev ? parseAgreementForm(prev.agreement, today) : null;
   if (!opts.isAdmin) form.agencyFeeMonthly = prevForm?.agencyFeeMonthly ?? null;
   const reason = (opts.reason ?? '').replace(/\s+/g, ' ').trim().slice(0, 300);
@@ -239,7 +243,8 @@ export async function saveAgreement(tenantId: string, user: Who, accountId: stri
     agreement: form as unknown as Record<string, unknown>,
     changeReason: prev ? reason : 'Primer acuerdo',
     createdBy: user.id
-  });
+  }, opts.baseVersion);
+  if (version === null) throw new AdsRevisionError(OBJETIVO_CAMBIADO);
   return { version, cplMax: cpl.cplMax };
 }
 
@@ -609,7 +614,9 @@ export async function closeMonthFinal(tenantId: string, user: Who, accountId: st
   if (!row) throw new AdsRevisionError('No se pudo guardar el cierre.');
   const invoice = input.invoice === null ? null : Number(input.invoice);
   if (invoice !== null && (!Number.isFinite(invoice) || invoice < 0 || invoice > 10_000_000)) throw new AdsRevisionError('El importe de la factura no es válido.');
-  await rs.updateClose(tenantId, row.id, { status: 'cerrado', closedBy: user.id, closedAt: now, invoiceAmount: invoice === null ? null : invoice.toFixed(2), notes: (input.notes ?? '').trim().slice(0, 500) || null });
+  // Las cifras se fijan en la misma orden que cierra; si otra persona cerró antes, su factura y su nota no se pisan.
+  const closed = await rs.closeIfDraft(tenantId, row.id, { ...closeValues(tenantId, d, m), status: 'cerrado', closedBy: user.id, closedAt: now, invoiceAmount: invoice === null ? null : invoice.toFixed(2), notes: (input.notes ?? '').trim().slice(0, 500) || null });
+  if (!closed) throw new AdsRevisionError('Ese mes ya está cerrado.');
   const diff = invoice !== null ? invoice - m.close.spend : null;
   return { message: `Mes cerrado: ${money(m.close.spend, acc.currency)} de gasto${m.close.reference ? ` frente a ${money(m.close.reference.amount, acc.currency)} pactados` : ''}${diff !== null && Math.abs(diff) > 1 ? `; la factura difiere en ${money(diff, acc.currency)}, revisa ajustes o crédito de Google` : ''}.` };
 }

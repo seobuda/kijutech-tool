@@ -1,6 +1,7 @@
 // Google Ads v2 · Mes y presupuesto: reglas de lectura. Puro. Las cifras llegan ya maduras (R2) de `closeMonth`.
 import { daysInMonth } from '@/lib/ads/finding-rules';
-import type { CloseCalc } from '@/lib/ads/revision-rules';
+import { monthEnd, type CloseCalc, type CloseCalcReady } from '@/lib/ads/revision-rules';
+import type { MonthView } from '@/lib/ads/revision-views';
 
 export type Prevision = { mes: string; ok: boolean; bajo: number | null; probable: number | null; alto: number | null; gasto: number | null; motivo: string | null; temporada: number };
 
@@ -48,6 +49,23 @@ export function leeFactura(texto: string, importe: number | null, gasto: number 
   if (importe === null || gasto === null) return { estado: 'ilegible', diferencia: 0 };
   const diferencia = Math.round((importe - gasto) * 100) / 100;
   return { estado: Math.abs(diferencia) <= Math.max(1, gasto * 0.01) ? 'coincide' : 'difiere', diferencia };
+}
+
+/** Cerrar es confirmar cifras: ni con el mes a medias ni con una factura escrita que no se entiende. */
+export const puedeCerrar = (bloqueo: string | null, factura: FacturaLeida): boolean => !bloqueo && factura.estado !== 'ilegible';
+
+/** Con el mes cerrado mandan las cifras que se fijaron, aunque Google las corrija después. Sin cerrar, `v` tal cual. */
+export function cierreFijado(v: MonthView): MonthView {
+  const s = v.stored;
+  if (s?.status !== 'cerrado' || s.spend === null) return v;
+  const reference = s.referenceAmount === null ? null : { amount: s.referenceAmount, mode: s.referenceMode === 'acuerdo' ? ('acuerdo' as const) : ('presupuestos' as const) };
+  const close: CloseCalcReady = {
+    ...v.computed.close, status: 'ready', stage: 'final', calendarFinished: true, monthMature: true, complete: true, missingDays: 0, reference,
+    effective: { from: v.month, to: monthEnd(v.month) }, elapsed: daysInMonth(v.month),
+    spend: s.spend, projection: s.projection ?? s.spend, conversions: s.conversions, cpl: s.cpl, deviation: s.deviation, verdict: (s.verdict ?? 'sin_referencia') as CloseCalcReady['verdict']
+  };
+  const targetCpl = s.targetCpl === null ? null : { value: s.targetCpl, kind: (s.targetKind ?? 'provisional') as NonNullable<MonthView['computed']['targetCpl']>['kind'] };
+  return { ...v, computed: { ...v.computed, close, targetCpl } };
 }
 
 export type Margen = { medicion: boolean | null; coste: boolean; capacidad: boolean };

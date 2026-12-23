@@ -232,7 +232,7 @@ describe('ADS-17-PLAN · Acuerdo con grupos plegables', () => {
   });
 
   it('con acuerdo vigente los grupos arrancan cerrados; sin él, abiertos; el guardado va en barra fija', () => {
-    const props = { accountId: ACC, initial: emptyAgreement('2026-12-17'), currency: 'EUR', leadsPerMonth: 10, canSave: true, cannotSave: null, feeHidden: true, needsReason: true, storedCplMax: 40 };
+    const props = { accountId: ACC, initial: emptyAgreement('2026-12-17'), currency: 'EUR', leadsPerMonth: 10, canSave: true, cannotSave: null, feeHidden: true, needsReason: true, baseVersion: 1, storedCplMax: 40 };
     const closed = renderToStaticMarkup(createElement(AgreementFormView, { ...props, collapsed: true }));
     const open = renderToStaticMarkup(createElement(AgreementFormView, { ...props, collapsed: false }));
     expect(closed.match(/<details class="group rounded-lg border">/g)?.length).toBe(AGREEMENT_GROUPS.length);

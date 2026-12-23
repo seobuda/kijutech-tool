@@ -81,6 +81,17 @@ describe('Informe v2: pantalla y permisos', () => {
     for (const t of ['Antes de pasarlo', 'Pasar a mi responsable', 'Guardar borrador', 'Ficha para la reunión', 'Brain no manda nada al cliente por su cuenta', 'Usar el texto largo de Brain']) expect(texto).toContain(t);
     expect(html).toContain('Escribe aquí 2 o 3 cosas');
   });
+  it('con el envío fallido no se puede volver a pasar el mismo texto', async () => {
+    const { createElement } = await import('react');
+    const { Editor } = await import('@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/informe/editor');
+    const editor = (envioFallido: boolean) => pinta(createElement(Editor, {
+      accountId: cuenta.id, month: mes, cliente: 'Negocio Inventado', datos: null, inicial: { asunto: 'Asunto', partes: null, texto: 'Texto aprobado.' }, anotaciones: [], automatico: null,
+      canEdit: true, guardado: true, noSePuede: null, envioFallido, reunion: ''
+    }));
+    expect((await editor(true)).html).toMatch(/<button[^>]*disabled=""[^>]*>Pasar a mi responsable/);
+    expect((await editor(true)).texto).toContain('El envío falló. Corrige el texto para volver a pasarlo.');
+    expect((await editor(false)).texto).not.toContain('El envío falló');
+  });
   it('quien solo mira no puede editar ni pasar', async () => {
     await loginAs(fx.users.lector);
     const { texto } = await abre();

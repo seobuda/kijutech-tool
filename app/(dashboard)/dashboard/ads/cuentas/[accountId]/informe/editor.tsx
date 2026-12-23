@@ -16,6 +16,8 @@ type Props = {
   accountId: string; month: string; cliente: string | null; datos: DatosInforme | null;
   inicial: { asunto: string; partes: Partes | null; texto: string };
   anotaciones: string[]; automatico: string | null; canEdit: boolean; guardado: boolean; noSePuede: string | null; reunion: string;
+  /** El texto aprobado no llegó a salir: reintentarlo es del responsable; aquí solo se puede pasar una corrección. */
+  envioFallido: boolean;
 };
 
 const LISTA = ['Las cifras coinciden con la factura de Google', 'He escrito qué hicimos, con mis palabras', 'No queda ninguna palabra técnica', 'No promete nada que no sepamos cumplir'] as const;
@@ -53,7 +55,7 @@ export function Editor(p: Props) {
   }, [sinGuardar]);
   const tecnicas = palabrasTecnicas(`${asunto}\n${cuerpo}`);
   const sinEscribir = porPartes && !partes.hicimos.trim();
-  const falta = p.noSePuede ?? (sinEscribir ? 'Falta escribir qué hicimos este mes.' : marcas.every(Boolean) ? null : 'Marca las cuatro casillas para poder pasarlo.');
+  const falta = p.noSePuede ?? (p.envioFallido && !cambiado ? 'El envío falló. Corrige el texto para volver a pasarlo.' : sinEscribir ? 'Falta escribir qué hicimos este mes.' : marcas.every(Boolean) ? null : 'Marca las cuatro casillas para poder pasarlo.');
   const pon = (campo: keyof Partes) => (v: string) => setPartes((x) => x && { ...x, [campo]: v });
   const guardar = async () => {
     const r = await saveAdsReportAction(p.accountId, p.month, asunto, cuerpo);

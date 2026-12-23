@@ -28,6 +28,7 @@ export default async function ObjetivoPage({ params }: { params: Promise<{ accou
   if (!d) notFound();
   const { vista: v, tipo } = d;
   const w = palabras(tipo);
+  const version = v.versions[0]?.version ?? null;
   const pactado = v.hasCurrent && v.currentKind === 'acordado';
   const estado = pactado ? `máximo pactado: ${money(v.breakdown.cplMax, v.currency)}` : v.currentKind === 'provisional' ? 'objetivo provisional, sin pactar' : 'sin objetivo pactado';
   const contexto = [v.accountName, tipo ? TIPO[tipo] : 'tipo sin elegir', estado].join(' · ');
@@ -48,7 +49,7 @@ export default async function ObjetivoPage({ params }: { params: Promise<{ accou
       ) : (
         <Rapido
           accountId={accountId} cuenta={v.accountName} tipo={tipo} base={v.form} inicial={respuestasDe(v.form, tipo)} moneda={v.currency} leadsPorMes={v.leadsPerMonth}
-          canEdit={canEdit} isAdmin={isAdmin} noSePuede={v.cannotSave} necesitaMotivo={v.versions.length > 0} completo={pactado && respuestasDe(v.form, tipo) === null}
+          canEdit={canEdit} isAdmin={isAdmin} noSePuede={v.cannotSave} necesitaMotivo={v.versions.length > 0} hoy={d.hoy} version={version} completo={pactado && respuestasDe(v.form, tipo) === null}
           ahora={d.ahora} media90={d.media90}
           lateral={
             <>
@@ -77,7 +78,7 @@ export default async function ObjetivoPage({ params }: { params: Promise<{ accou
         <Fold id="completo" title="Acuerdo completo" summary="Varios servicios, presupuesto, capacidad, calendario y reglas del cliente">
           <AgreementFormView
             accountId={v.accountId} initial={v.form} currency={v.currency} leadsPerMonth={v.leadsPerMonth} canSave={v.canSave && isAdmin}
-            cannotSave={v.cannotSave ?? (isAdmin ? null : 'Pactarlo lo hace tu responsable.')} feeHidden={v.feeHidden} needsReason={v.versions.length > 0} storedCplMax={v.breakdown.cplMax} collapsed
+            cannotSave={v.cannotSave ?? (isAdmin ? null : 'Pactarlo lo hace tu responsable.')} feeHidden={v.feeHidden} needsReason={v.versions.length > 0} baseVersion={version} storedCplMax={v.breakdown.cplMax} collapsed
           />
         </Fold>
       )}

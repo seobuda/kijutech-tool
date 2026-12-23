@@ -34,12 +34,12 @@ const PACTAR_Y_CERRAR = 'admin' as const;
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
 
 /** Guardar una versión nueva del acuerdo de objetivos (NEG-01). La cuota de agencia solo la cambia un administrador. */
-export async function saveAdsAgreementAction(accountId: string, form: unknown, reason: string | null): Promise<Ok<{ version: number; cplMax: number }>> {
+export async function saveAdsAgreementAction(accountId: string, form: unknown, reason: string | null, baseVersion?: number | null): Promise<Ok<{ version: number; cplMax: number }>> {
   try {
     const user = await requirePermission(PACTAR_Y_CERRAR);
     const isAdmin = (await checkPermission('admin')).ok;
     if (JSON.stringify(form ?? null).length > 40_000) return { ok: false, error: 'El formulario es demasiado grande.' };
-    const r = await saveAgreement(user.tenantId, user, str(accountId, 40), form, { isAdmin, reason: reason === null ? null : str(reason, 300) });
+    const r = await saveAgreement(user.tenantId, user, str(accountId, 40), form, { isAdmin, reason: reason === null ? null : str(reason, 300), baseVersion: baseVersion == null ? baseVersion : Number(baseVersion) });
     refresh(String(accountId));
     return { ok: true, ...r };
   } catch (e) {

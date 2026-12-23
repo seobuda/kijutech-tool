@@ -43,11 +43,12 @@ export async function goalVersions(tenantId: string, clientId: string): Promise<
   return rows.map((r) => ({ ...r.g, creator: r.creator }));
 }
 
-/** Nueva versión con el siguiente número (dentro de una transacción con bloqueo para no repetir número). */
-export async function insertGoalVersion(values: Omit<typeof adsGoals.$inferInsert, 'version'>): Promise<number> {
+/** Nueva versión con el siguiente número (con bloqueo para no repetirlo). Con `base`, `null` si esa ya no es la última. */
+export async function insertGoalVersion(values: Omit<typeof adsGoals.$inferInsert, 'version'>, base?: number | null): Promise<number | null> {
   return db.transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`ads_goals:${values.clientId}`}))`);
     const [last] = await tx.select({ v: sql<number>`coalesce(max(${adsGoals.version}), 0)` }).from(adsGoals).where(eq(adsGoals.clientId, values.clientId));
+    if (base !== undefined && (base ?? 0) !== Number(last?.v ?? 0)) return null;
     const version = Number(last?.v ?? 0) + 1;
     await tx.insert(adsGoals).values({ ...values, version });
     return version;
@@ -75,8 +76,10 @@ export async function upsertClose(values: typeof adsMonthCloses.$inferInsert): P
     .values(values)
     .onConflictDoUpdate({ target: [adsMonthCloses.accountId, adsMonthCloses.month], set: { ...patch, updatedAt: new Date() }, setWhere: sql`${adsMonthCloses.status} = 'borrador'` });
 }
-export async function updateClose(tenantId: string, id: string, patch: Partial<typeof adsMonthCloses.$inferInsert>): Promise<void> {
-  await db.update(adsMonthCloses).set({ ...patch, updatedAt: new Date() }).where(and(eq(adsMonthCloses.id, id), eq(adsMonthCloses.tenantId, tenantId)));
+/** Cierra solo si sigue en borrador; `false` si otra persona lo cerró antes. */
+export async function closeIfDraft(tenantId: string, id: string, patch: Partial<typeof adsMonthCloses.$inferInsert>): Promise<boolean> {
+  const r = await db.update(adsMonthCloses).set({ ...patch, updatedAt: new Date() }).where(and(eq(adsMonthCloses.id, id), eq(adsMonthCloses.tenantId, tenantId), eq(adsMonthCloses.status, 'borrador'))).returning({ id: adsMonthCloses.id });
+  return r.length > 0;
 }
 export async function getCloseById(tenantId: string, id: string): Promise<AdsMonthCloseRow | null> {
   const [r] = await db.select().from(adsMonthCloses).where(and(eq(adsMonthCloses.id, id), eq(adsMonthCloses.tenantId, tenantId))).limit(1);

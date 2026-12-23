@@ -12,6 +12,8 @@ import { provisionales } from '@/lib/ads/objetivo-rapido';
 
 export type ObjetivoDatos = {
   vista: AgreementView; tipo: TipoCuenta;
+  /** Fecha de hoy en la zona de la cuenta. */
+  hoy: string;
   /** Coste por resultado de los últimos 30 y 90 días maduros; null si no hubo ninguno. */
   ahora: number | null; media90: number | null;
   provisionales: { total: number; incumplen: number } | null;
@@ -21,7 +23,8 @@ export async function objetivoDatos(tenantId: string, accountId: string, isAdmin
   if (!/^[0-9a-f-]{36}$/i.test(accountId)) return null;
   const acc = await getAccount(tenantId, accountId);
   if (!acc) return null;
-  const p = maturePeriod({ p: '90' }, zonedParts(now, acc.timeZone || 'Europe/Madrid').date).effective;
+  const hoy = zonedParts(now, acc.timeZone || 'Europe/Madrid').date;
+  const p = maturePeriod({ p: '90' }, hoy).effective;
   const [vista, t, dias] = await Promise.all([
     agreementView(tenantId, accountId, isAdmin, now),
     cargaTablero(tenantId),
@@ -30,5 +33,5 @@ export async function objetivoDatos(tenantId: string, accountId: string, isAdmin
   if (!vista) return null;
   const [coste, n] = dias.reduce(([c, k], d) => [c + d.cost, k + d.conversions], [0, 0]);
   const filas = t.portfolio?.rows ?? [];
-  return { vista, tipo: acc.accountType ?? null, ahora: filas.find((r) => r.accountId === accountId)?.cpl30 ?? null, media90: n > 0 ? coste / n : null, provisionales: provisionales(filas) };
+  return { vista, hoy, tipo: acc.accountType ?? null, ahora: filas.find((r) => r.accountId === accountId)?.cpl30 ?? null, media90: n > 0 ? coste / n : null, provisionales: provisionales(filas) };
 }

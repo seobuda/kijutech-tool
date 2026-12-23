@@ -17,6 +17,8 @@ import { draftKey, parseDraft, type AgreementDraft } from '../acuerdo/agreement-
 type Props = {
   accountId: string; cuenta: string; tipo: TipoObjetivo; base: AgreementForm; inicial: Respuestas | null; moneda: string | null; leadsPorMes: number | null;
   canEdit: boolean; isAdmin: boolean; noSePuede: string | null; necesitaMotivo: boolean;
+  /** Hoy en la zona de la cuenta, y la versión sobre la que se pacta (null si es la primera). */
+  hoy: string; version: number | null;
   /** Hay un acuerdo con varios servicios o márgenes: pactar aquí lo sustituiría por uno sencillo. */
   completo: boolean;
   ahora: number | null; media90: number | null; lateral: ReactNode;
@@ -33,13 +35,15 @@ export function Rapido(p: Props) {
   const [con, setCon] = useState(p.base.agreedWith);
   const [presupuesto, setPresupuesto] = useState(toEsInput(p.base.budgetUsual));
   const [motivo, setMotivo] = useState('');
+  // Es la de las respuestas que hay en pantalla: no cambia al refrescar, solo al pactar desde aquí.
+  const [version, setVersion] = useState(p.version);
   const [pactando, setPactando] = useState(false);
   const [borrador, setBorrador] = useState<AgreementDraft | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null);
   const w = palabras(p.tipo);
   const r: Respuestas = { uno: parseEsNumber(t.uno), dos: parseEsNumber(t.dos), parte: parseEsNumber(t.parte), fuente };
   const { valor, error } = maximo(p.base, p.tipo, r, p.leadsPorMes);
-  const form = (): AgreementForm => ({ ...acuerdoRapido(p.base, p.tipo, r), agreedWith: con.trim(), budgetUsual: parseEsNumber(presupuesto) });
+  const form = (): AgreementForm => ({ ...acuerdoRapido(p.base, p.tipo, r, p.hoy), agreedWith: con.trim(), budgetUsual: parseEsNumber(presupuesto) });
 
   useEffect(() => {
     try {
@@ -139,10 +143,11 @@ export function Rapido(p: Props) {
                   e.preventDefault();
                   if (faltaPactar) return;
                   start(async () => {
-                    const x = await saveAdsAgreementAction(p.accountId, form(), p.necesitaMotivo ? motivo : null);
+                    const x = await saveAdsAgreementAction(p.accountId, form(), p.necesitaMotivo ? motivo : null, version);
                     if (!x.ok) return setMsg({ ok: false, texto: x.error });
                     try { window.localStorage.removeItem(draftKey(p.accountId)); } catch { /* sin borrador que quitar */ }
                     setMsg({ ok: true, texto: `Pactado: ${money(x.cplMax, p.moneda, { decimals: 2 })} como máximo por ${w.uno}.` });
+                    setVersion(x.version);
                     setPactando(false);
                     router.refresh();
                   });
