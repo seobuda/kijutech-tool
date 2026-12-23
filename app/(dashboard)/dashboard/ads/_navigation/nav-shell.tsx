@@ -105,7 +105,7 @@ export function AdsNavShell({ accounts, isAdmin, matureDay, children }: Props) {
           <Dialog.Content className={`${styles.root} fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 space-y-4 rounded-xl border border-[var(--ads-hover)] bg-[var(--ads-surface)] p-5 text-sm text-[var(--ads-text)]`}>
             <Dialog.Title className="text-lg font-bold text-[var(--ads-strong)]">Pedir ayuda a tu responsable</Dialog.Title>
             <Dialog.Description className="text-[var(--ads-muted)]">
-              Abre la tarea que te atasca y pulsa «Pedir ayuda». Así le llega con sus pruebas y con lo que has visto.
+              Abre la tarea que te atasca y pulsa «Pedir ayuda», «No estoy seguro» o «Preguntar a mi responsable». Así le llega con sus pruebas y con lo que has visto.
             </Dialog.Description>
             <div className="flex flex-wrap gap-2">
               <Link href={place.accountId ? hrefs.tareas : hrefs.dia} onClick={() => setHelping(false)} className="inline-flex min-h-11 items-center rounded-lg bg-[var(--ads-accent)] px-4 font-semibold text-[var(--ads-ink)]">

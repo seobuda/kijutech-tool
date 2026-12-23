@@ -1,3 +1,4 @@
+import { Titulo } from '../../../_ui/v2';
 import Link from 'next/link';
 import { PpcPanel } from './ppc-panel';
 import { getPilots } from '@/lib/operaciones/cabina';
@@ -51,7 +52,7 @@ export default async function AdsPlanPage({ params, searchParams }: { params: Pr
     <PageContainer className="space-y-3">
       {/* Piloto PA-PRES-01: la cabecera de la cuenta (layout) dice qué cuenta es y si es simulada; volver, las sub-pestañas;
           «Aprendizaje de la agencia», la pestaña del módulo. Aquí, solo la nota de seguridad. */}
-      <h2 className="sr-only">Planificación · {PLAN_VISTAS.find((x) => x.key === vista)?.label}</h2>
+      <Titulo>Técnicas y ensayos</Titulo>
       {/* ADS-17-PLAN: la nota de seguridad va en la línea de la barra (una fila menos antes de las decisiones). */}
       <PlanBar key={vista} v={v} canEdit={canEdit} vista={vista} />
       <ViewTabs tabs={tabs} active={vista} label="Vistas de la planificación" />

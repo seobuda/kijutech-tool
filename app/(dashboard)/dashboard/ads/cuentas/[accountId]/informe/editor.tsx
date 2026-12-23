@@ -15,7 +15,7 @@ import { CopyButton } from '../revision-ui';
 type Props = {
   accountId: string; month: string; cliente: string | null; datos: DatosInforme | null;
   inicial: { asunto: string; partes: Partes | null; texto: string };
-  anotaciones: string[]; automatico: string | null; canEdit: boolean; guardado: boolean; noSePuede: string | null; reunion: string;
+  anotaciones: string[]; automatico: string | null; canEdit: boolean; esResponsable?: boolean; guardado: boolean; noSePuede: string | null; reunion: string;
   /** El texto aprobado no llegó a salir: reintentarlo es del responsable; aquí solo se puede pasar una corrección. */
   envioFallido: boolean;
 };
@@ -142,11 +142,11 @@ export function Editor(p: Props) {
                   router.refresh();
                 })}
               >
-                Pasar a mi responsable
+                {p.esResponsable ? 'Dejarlo listo para aprobar' : 'Pasar a mi responsable'}
               </button>
               <button type="button" className={boton('borde')} disabled={pendiente || (!cambiado && p.guardado)} onClick={() => start(async () => { if (await guardar()) { setMsg({ ok: true, texto: 'Borrador guardado.' }); router.refresh(); } })}>Guardar borrador</button>
             </div>
-            <p id="falta" className="mt-2 text-sm text-muted-foreground">{falta ?? 'No se envía: lo verá tu responsable y decidirá.'}</p>
+            <p id="falta" className="mt-2 text-sm text-muted-foreground">{falta ?? (p.esResponsable ? 'No se envía todavía: después lo apruebas tú.' : 'No se envía: lo verá tu responsable y decidirá.')}</p>
             {msg && <p role={msg.ok ? 'status' : 'alert'} className={cn('mt-2 text-sm', msg.ok ? 'text-success' : 'text-destructive')}>{msg.texto}</p>}
           </Caja>
         )}

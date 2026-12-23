@@ -1,3 +1,4 @@
+import { Titulo } from '../../../_ui/v2';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { CalendarDays, Clock, Table2, TriangleAlert } from 'lucide-react';
@@ -146,7 +147,7 @@ export default async function AdsDatosPage({ params, searchParams }: { params: P
   return (
     <PageContainer className="space-y-6">
       {/* Piloto PA-PRES-01: la cabecera de la cuenta (layout) dice qué cuenta es y si es simulada. */}
-      <h2 className="sr-only">Datos de la cuenta</h2>
+      <Titulo>Datos de la cuenta</Titulo>
 
       {/* Piloto PA-PRES-01 (§3.6 del diseño v2): el periodo es una barra, no una sección. Siempre a la vista, en texto, las
           fechas, la campaña y la comparación (I7: «Ver estos datos» llega con su periodo a la vista y sin formulario abierto).

@@ -1,3 +1,4 @@
+import { Titulo } from '../../../_ui/v2';
 import { MeasurementHelp } from '../measurement-help';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -50,7 +51,7 @@ export default async function Optimization({params,searchParams}:{params:Promise
   }
   const tabs=views.map(([key,label])=>({key,label,href:withPeriod(centre+'?vista='+key+(key==='tecnicas'&&saved.size?'&'+saved.toString():''),hasPeriod(sp)?pq:null)}));
   const active=tabs.find(v=>v.key===sp.vista)?.key??'pendientes';
-  const heading=<ViewTabs tabs={tabs} active={active} label="Optimización de la cuenta"/>;
+  const heading=<><Titulo>Optimización de la cuenta</Titulo><ViewTabs tabs={tabs} active={active} label="Optimización de la cuenta"/></>;
   if(active==='resultados'){
     const v=await planView(t,accountId,false,true).catch(()=>null);
     return <PageContainer className="space-y-4">{heading}

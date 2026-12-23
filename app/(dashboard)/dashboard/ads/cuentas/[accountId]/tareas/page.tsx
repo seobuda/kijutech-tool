@@ -12,6 +12,7 @@ import { reglasEnLinea } from '@/lib/ads/reglas-cliente';
 import { reviewInbox } from '@/lib/ads/review-requests';
 import { direccionesDe } from '@/lib/ads/tarea-contexto';
 import { cargaTablero } from '@/lib/ads/tareas-datos';
+import { hrefTarea } from '@/lib/ads/tarea-respuesta';
 import { deCuenta, sinTareas } from '@/lib/ads/tareas-v2';
 import { accountDetail, type FindingView } from '@/lib/ads/views';
 import { Fold } from '../../../fold';
@@ -33,7 +34,7 @@ const aislada = <T,>(que: string, p: Promise<T>): Promise<T | null> =>
 
 // Google Ads v2 · Qué hacer de una cuenta (ESPECIFICACION 5.2 y 5.10): las tareas de Mi día que la afectan, lo que espera
 // respuesta, lo hecho con su resultado medido y, plegadas, las oportunidades de la antigua Optimización. Sin llamadas a Google.
-export default async function QueHacerPage({ params, searchParams }: { params: Promise<{ accountId: string }>; searchParams: Promise<RawPeriodQuery> }) {
+export default async function QueHacerPage({ params, searchParams }: { params: Promise<{ accountId: string }>; searchParams: Promise<RawPeriodQuery & { aviso?: string }> }) {
   const user = await requirePagePermission('view');
   const { accountId } = await params;
   if (!/^[a-f0-9-]{36}$/i.test(accountId)) notFound();
@@ -42,7 +43,8 @@ export default async function QueHacerPage({ params, searchParams }: { params: P
   if (!d) notFound();
   const { tablero, view, full } = carga;
   const [hacer, duda, espera] = (['hacer', 'duda', 'espera'] as const).map((b) => deCuenta(tablero[b], accountId));
-  const abierta = hacer[0] ?? duda[0] ?? null;
+  const elegida = typeof sp.aviso === 'string' ? [...hacer, ...duda].find((x) => x.avisoIds.includes(sp.aviso!)) : undefined;
+  const abierta = elegida ?? hacer[0] ?? duda[0] ?? null;
   const cuenta = full.accounts.find((a) => a.id === accountId);
   const [goal, plan, direcciones, requests] = await Promise.all([
     cuenta?.clientId ? aislada('reglas del cliente', latestGoal(t, cuenta.clientId)) : null,
@@ -70,8 +72,9 @@ export default async function QueHacerPage({ params, searchParams }: { params: P
       {simulada && <Aviso titulo="SIMULADO.">Cuenta y cifras inventadas; nada de esto es real.</Aviso>}
       <TareaAviso />
       {abierta ? (
-        <ListaYPanel hacer={hacer} duda={duda} activa={abierta.id} sinAmbito>
+        <ListaYPanel hacer={hacer} duda={duda} activa={abierta.id} sinAmbito enCuenta={`${base}/tareas`}>
           <PanelTarea key={abierta.id} t={abierta} avisos={avisos} abrir={abrirDe(abierta, direcciones ?? {}, cuenta?.customerId)} marcaGoogle={abierta.avisoIds.some((id) => direcciones?.[id]?.marcaGoogle)} canEdit={canEdit} isAdmin={isAdmin} ayudaPedida={pedida ? { desde: pedida.created } : null} />
+          <p className="mt-3 text-sm"><Link href={`${hrefTarea(abierta)}#avisos`} className="font-medium text-brand underline underline-offset-2">Datos, respuestas anteriores y preparar un cambio</Link></p>
         </ListaYPanel>
       ) : (
         <Vacio titulo={comprobada ? 'No hay tareas en esta cuenta' : 'Todavía no se sabe si hay tareas'} accion={<Link href="/dashboard/ads" className={boton('secundario')}>Volver a Mi día</Link>}>

@@ -19,43 +19,43 @@ export const FINDING_GUIDE: Record<FindingKind, FindingGuide> = {
     why: 'Un grupo con gasto y sin ningún anuncio aprobado deja de captar justo donde más se invierte; Google tampoco aprende.',
     steps: [
       'En Google Ads → Anuncios, filtra por «Rechazado» y abre el motivo de la política.',
-      'Corrige el texto o la URL (o pide la revisión si crees que es un error) y comprueba que queda al menos un anuncio aprobado por grupo.',
+      'Corrige el texto o la dirección, o pide la revisión si crees que es un error. Cada grupo debe quedar con al menos un anuncio aprobado.',
       'Si afecta a una palabra clave, revisa si el término está prohibido en el sector y quítala o cambia su concordancia.'
     ]
   },
   landing_caida: {
-    why: 'Se está pagando por clics que llegan a una página que no carga: dinero perdido y, además, Google baja la calidad del anuncio.',
+    why: 'Si la página no carga, se paga por clics que no sirven. Google también puede bajar la calidad del anuncio.',
     steps: [
       'Abre la URL en el navegador y en el móvil para confirmar el fallo.',
-      'Avisa a quien lleva la web (o al cliente) con la URL y el error; mientras tanto, valora pausar la campaña o cambiar la URL final.',
+      'Si no carga, avisa a quien lleva la web con la dirección y el error. No toques la campaña: pausarla lo decide tu responsable.',
       'Cuando vuelva, comprueba que el formulario envía y que llega el lead.'
     ]
   },
   campana_parada_desbocada: {
-    why: 'Una campaña que deja de salir corta los leads de golpe; una que gasta muy por encima de lo normal sin convertir se come el presupuesto del mes.',
+    why: 'Una campaña que deja de salir corta los leads de golpe. Una que gasta muy por encima de lo normal se come el presupuesto del mes.',
     steps: [
       'En Google Ads → Campañas, mira el estado y la columna «Estado» de la estrategia de puja (limitada, aprendiendo).',
       'Si está parada: revisa presupuesto agotado, programación horaria, aprobaciones y facturación.',
-      'Si está desbocada: mira el historial de cambios del día y los términos de búsqueda de hoy; baja el presupuesto o pausa si no hay explicación.'
+      'Si está desbocada: mira el historial de cambios y las búsquedas de hoy. Si no hay explicación, propón a tu responsable bajar el presupuesto o pausarla.'
     ]
   },
   lead_no_llega: {
-    why: 'Google cuenta formularios pero el cliente no los recibe: para él, los anuncios «no funcionan» aunque las cifras digan lo contrario.',
+    why: 'Si los formularios que cuenta Google no le llegan al cliente, para él los anuncios no funcionan.',
     steps: [
       'Haz una prueba: rellena el formulario de la web y comprueba si llega al CRM o al correo del cliente.',
       'Si no llega, avisa a quien lleva la web o el CRM con la hora de la prueba.',
-      'Pregunta al cliente si ha recibido leads estos días por otra vía (teléfono, WhatsApp) para no dar por perdidos los que sí llegaron.'
+      'Pregunta al cliente si ha recibido leads estos días por otra vía, como el teléfono o WhatsApp.'
     ]
   },
   pausado_aportaba: {
-    why: 'Algo pausado traía una parte importante de los leads; si nadie lo decidió a propósito, se está perdiendo negocio sin darse cuenta.',
+    why: 'Algo pausado traía una parte importante de los leads. Si nadie lo decidió a propósito, se está perdiendo negocio.',
     steps: [
       'Mira en el historial de cambios quién lo pausó y cuándo.',
-      'Si fue por error o ya no hay motivo, reactívalo; si fue el cliente, confirma con él si quiere mantenerlo así.'
+      'Si fue el cliente, confirma con él si quiere mantenerlo así. Si fue por error, tu responsable decide si se reactiva.'
     ]
   },
   llamadas: {
-    why: 'En negocio local muchas ventas entran por teléfono: si las llamadas caen a cero o nadie las coge, se pierden los clientes más calientes.',
+    why: 'En un negocio local muchas ventas entran por teléfono. Si nadie contesta, se pierden los clientes más decididos.',
     steps: [
       'Llama al número del anuncio y comprueba que suena y que contesta alguien.',
       'Revisa en Google Ads que el recurso de llamada y el número de desvío siguen activos y bien medidos.',
@@ -63,23 +63,23 @@ export const FINDING_GUIDE: Record<FindingKind, FindingGuide> = {
     ]
   },
   ritmo_gasto: {
-    why: 'Si el gasto va muy por encima, el presupuesto se acaba antes de fin de mes; si va muy por debajo, se dejan leads sin captar con el dinero acordado.',
+    why: 'Si el gasto va muy por encima, el presupuesto se acaba antes de fin de mes. Si va muy por debajo, se quedan resultados sin conseguir.',
     steps: [
-      'Compara el gasto del mes con lo acordado (pestaña Acuerdo) y la proyección.',
-      'Ajusta los presupuestos diarios de las campañas para cerrar el mes en lo pactado.',
+      'Compara el gasto del mes con lo acordado, en «Mes y presupuesto».',
+      'Prepara los presupuestos diarios que cierran el mes en lo pactado y que los revise tu responsable.',
       'Si se agota antes de las 14:00, valora subir presupuesto en la campaña que mejor convierte antes que en las demás.'
     ]
   },
   termino_come_gasto: {
     why: 'Una búsqueda nueva que no tiene que ver con el negocio puede llevarse buena parte del gasto del día sin traer ni un lead.',
     steps: [
-      'Mira el término en la pestaña Términos y decide si encaja con lo que vende el cliente.',
-      'Si no encaja, añádelo como negativa (exacta o de frase) en la campaña o en la lista de negativas.'
+      'Mira la búsqueda en «Búsquedas» y decide si encaja con lo que vende el cliente.',
+      'Si no encaja, propón excluirla. La exclusión la confirma tu responsable.'
     ]
   },
   lote_terminos: {
     why: 'Revisar los términos cada semana evita pagar por búsquedas que nunca convierten y descubre búsquedas buenas que aún no son palabra clave.',
-    steps: ['Abre el lote en la pestaña Términos y decide grupo a grupo: aprobar como negativa, proteger o dejar en observación.']
+    steps: ['Abre «Búsquedas» y decide familia a familia: excluirla o dejarla como está.']
   },
   cambio_ajeno: {
     why: 'Alguien que no es la agencia (el cliente, Google o una automatización) ha cambiado algo con gasto: puede explicar un cambio de resultados.',
@@ -94,12 +94,12 @@ export const FINDING_GUIDE: Record<FindingKind, FindingGuide> = {
     steps: [
       'Haz una conversión de prueba (formulario o llamada) y comprueba en Google Ads → Conversiones que aparece en las próximas horas.',
       'Revisa la etiqueta en la web (Tag Assistant) y si alguien ha cambiado la web o el formulario hace poco.',
-      'Hasta que esté arreglada, no saques conclusiones de CPL ni toques pujas.'
+      'Hasta que esté arreglada, no saques conclusiones del coste por lead ni toques pujas.'
     ]
   },
   caida_leads: {
-    why: 'Los leads han caído o el CPL ha subido más de lo normal; el diagnóstico propone la causa más probable con su evidencia.',
-    steps: ['Abre el hallazgo y lee la causa y la evidencia; comprueba en Google Ads lo que dice «Lo que no he podido mirar».', 'Actúa sobre la causa (no sobre el síntoma) y anota qué hiciste.']
+    why: 'Los leads han caído o el coste por lead ha subido más de lo normal. El diagnóstico propone la causa más probable y sus pruebas.',
+    steps: ['Lee la causa y sus pruebas. Comprueba en Google Ads lo que Brain dice que no ha podido mirar.', 'Actúa sobre la causa (no sobre el síntoma) y anota qué hiciste.']
   },
   lanzamiento: {
     why: 'Una campaña nueva que no arranca en sus primeros días no aprende y retrasa los resultados que espera el cliente.',

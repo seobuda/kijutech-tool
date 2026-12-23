@@ -11,7 +11,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { CrumbLabel } from '@/components/app-shell/crumb-label';
 
 /** Las etiquetas de las sub-pestañas (las mismas que `label:` en ads-tabs.tsx; una prueba lo comprueba). */
-export const TAB_LABEL: Record<string, string> = { optimizacion: 'Optimización', rendimiento: 'Rendimiento', datos: 'Datos', terminos: 'Términos', planificacion: 'Planificación', mes: 'Mes', acuerdo: 'Acuerdo', tareas: 'Qué hacer', porque: 'Por qué cambia', campanas: 'Campañas', busquedas: 'Búsquedas', informe: 'Informe', revision: 'Revisión', objetivo: 'Objetivo', tecnicas: 'Vistas técnicas', integraciones: 'Integraciones' };
+export const TAB_LABEL: Record<string, string> = { optimizacion: 'Optimización', rendimiento: 'Rendimiento', datos: 'Datos', terminos: 'Términos', planificacion: 'Planificación', mes: 'Mes', acuerdo: 'Acuerdo', tareas: 'Qué hacer', porque: 'Por qué cambia', campanas: 'Campañas', busquedas: 'Búsquedas', informe: 'Informe', revision: 'Revisión', objetivo: 'Objetivo', tecnicas: 'Técnicas y ensayos', integraciones: 'Integraciones' };
 const STALE_MS = 10 * 60_000;
 
 /** «{cuenta} · {pestaña}» a partir de la ruta (solo «{cuenta}» en el Resumen). Puro, para las pruebas. */

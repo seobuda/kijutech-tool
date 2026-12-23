@@ -25,15 +25,15 @@ export function CabeceraQueHacer({ contexto, base, hacer, espera, hecho }: { con
   );
 }
 
-export function ListaYPanel({ hacer, duda, activa, children, sinAmbito }: { hacer: Tarea[]; duda: Tarea[]; activa: string | null; children: ReactNode; sinAmbito?: boolean }) {
+export function ListaYPanel({ hacer, duda, activa, children, sinAmbito, enCuenta }: { enCuenta?: string; hacer: Tarea[]; duda: Tarea[]; activa: string | null; children: ReactNode; sinAmbito?: boolean }) {
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
       <nav aria-label="Tareas" className="order-2 space-y-2.5 lg:order-1">
-        {hacer.length ? hacer.map((t, i) => <TareaVista key={t.id} t={t} modo="lista" numero={i + 1} activa={t.id === activa} sinAmbito={sinAmbito} />) : <p className="text-sm text-muted-foreground">Nada por hacer.</p>}
+        {hacer.length ? hacer.map((t, i) => <TareaVista key={t.id} t={t} modo="lista" numero={i + 1} activa={t.id === activa} sinAmbito={sinAmbito} enCuenta={enCuenta} />) : <p className="text-sm text-muted-foreground">Nada por hacer.</p>}
         {duda.length > 0 && (
           <>
             <h2 className="pt-2 text-sm font-semibold text-muted-foreground">En duda</h2>
-            {duda.map((t) => <TareaVista key={t.id} t={t} modo="lista" activa={t.id === activa} sinAmbito={sinAmbito} />)}
+            {duda.map((t) => <TareaVista key={t.id} t={t} modo="lista" activa={t.id === activa} sinAmbito={sinAmbito} enCuenta={enCuenta} />)}
           </>
         )}
       </nav>

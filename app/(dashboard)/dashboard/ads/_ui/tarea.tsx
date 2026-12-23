@@ -56,8 +56,8 @@ const Numero = ({ n, foco }: { n: number; foco?: boolean }) => (
   </span>
 );
 
-export function TareaVista({ t, modo, numero, acciones, activa, sinAmbito }: { t: Tarea; modo: 'foco' | 'fila' | 'duda' | 'lista'; numero?: number; acciones?: ReactNode; activa?: boolean; sinAmbito?: boolean }) {
-  const href = hrefTarea(t);
+export function TareaVista({ t, modo, numero, acciones, activa, sinAmbito, enCuenta, esResponsable }: { esResponsable?: boolean; /** «Qué hacer» de la cuenta: la tarea se abre allí, sin salir de su menú. */ enCuenta?: string; t: Tarea; modo: 'foco' | 'fila' | 'duda' | 'lista'; numero?: number; acciones?: ReactNode; activa?: boolean; sinAmbito?: boolean }) {
+  const href = enCuenta ? `${enCuenta}?aviso=${t.avisoIds[0]}` : hrefTarea(t);
   const detalle = t.pruebas.find((p) => p.texto !== t.titulo)?.texto;
 
   if (modo === 'lista')
@@ -103,7 +103,7 @@ export function TareaVista({ t, modo, numero, acciones, activa, sinAmbito }: { t
       </Caja>
     );
 
-  const verbo = verboTarea(t);
+  const verbo = verboTarea(t, esResponsable);
   const lado = t.esperaDatos ? (
     <p className="text-sm text-muted-foreground">Brain lo mira solo cuando lleguen los datos</p>
   ) : (

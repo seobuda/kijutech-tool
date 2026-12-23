@@ -100,7 +100,7 @@ export async function InformePantalla({ tenantId, accountId, pedido }: { tenantI
         <Editor
           key={`${v.month}:${r.generatedAt ?? ''}:${r.status}`}
           accountId={v.accountId} month={v.month} cliente={d.cuenta.cliente} datos={datos} inicial={inicial}
-          anotaciones={v.computed.value.lines} automatico={r.edited ? null : r.body || null} canEdit={canEdit && !enRevision} guardado={guardado} noSePuede={noSePuede}
+          anotaciones={v.computed.value.lines} automatico={r.edited ? null : r.body || null} canEdit={canEdit && !enRevision} esResponsable={isAdmin} guardado={guardado} noSePuede={noSePuede}
           envioFallido={r.status === 'en_aprobacion' && r.messageStatus === 'fallido'}
           reunion={v.meeting}
         />

@@ -113,7 +113,7 @@ export function bandejaDe(a: AvisoIn, origen: 'abierto' | 'espera' | 'tecnico'):
 
 /** Los pasos de una página que carga pero ha perdido el formulario no son los de una página caída. */
 const GUIA_FORMULARIO = {
-  why: 'Se está pagando por clics que llegan a una página donde el formulario no está o no envía: el visitante no puede dejar sus datos.',
+  why: 'Si el formulario no está o no envía, el visitante no puede dejar sus datos y ese clic se pierde.',
   steps: [
     'Abre la página en el navegador y en el móvil y busca el formulario.',
     'Envía una prueba y comprueba que llega al CRM o al correo del cliente.',
@@ -165,13 +165,14 @@ function tareaDe(id: string, list: AvisoIn[], cuentas: ReadonlyMap<string, Cuent
   const mismaMoneda = new Set(list.map((a) => a.currency)).size === 1;
   return {
     id, kind: first.kind, bandeja, titulo: varias ? `${accountIds.length} cuentas con el mismo aviso: ${first.title}` : first.title,
-    porQue: guia?.why ?? '', pasos: guia?.steps ?? [], pruebas, confianza,
+    // R1: si los datos son de otro día no se afirma lo que supondría el aviso; solo se dice que falta comprobarlo.
+    porQue: confianza === 'por_comprobar' && perfil.confianza !== 'por_comprobar' ? 'Brain lo vio antes, pero hoy no ha podido comprobarlo.' : guia?.why ?? '', pasos: guia?.steps ?? [], pruebas, confianza,
     nivel: perfil.nivel, prioridad: perfil.prioridad, minutos: perfil.minutos,
     accountId: varias ? null : first.accountId, ambito: varias ? (cliente ?? 'Varias cuentas') : (first.accountName ?? 'Toda la agencia'),
     accountIds, avisoIds: list.map((a) => a.id), subcausa: first.landing?.tipo ?? null, comprobaciones: comprobacionesDe(list),
     impacto: varias
       ? { valor: String(accountIds.length), texto: 'cuentas afectadas' }
-      : confianza !== 'por_comprobar' && exposicion > 0 && mismaMoneda ? { valor: euros(exposicion, first.currency), texto: 'al día' } : null,
+      : confianza !== 'por_comprobar' && exposicion > 0 && mismaMoneda ? { valor: euros(exposicion, first.currency), texto: 'de gasto al día' } : null,
     dias: Math.max(...list.map((a) => a.daysOpen)), esperaDatos, simulada: list.some((a) => a.simulated)
   };
 }

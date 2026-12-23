@@ -89,6 +89,7 @@ export function FamiliaAcciones({ accountId, ids, nombre, propuestas, recomendad
           {puedeExcluir && recomendado !== 'excluir' && <button type="button" disabled={ocupado} onClick={() => setPide(true)} className={boton('borde')}>Excluir de todas formas</button>}
         </div>
       )}
+      {!esAdmin && recomendado === 'excluir' && <p className="text-sm text-muted-foreground">Si estás de acuerdo con excluirla, déjala aquí: tu responsable la ve en su lista y la confirma.</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     </div>
   );

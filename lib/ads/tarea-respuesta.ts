@@ -3,8 +3,8 @@
 import { comprobacionesDe, type Landing, type Tarea } from '@/lib/ads/tareas-v2';
 
 /** Verbo del botón de una fila, según quién puede hacerla y lo segura que está Brain. */
-export function verboTarea(t: Pick<Tarea, 'nivel' | 'confianza'>): 'Preguntar' | 'Comprobar' | 'Empezar' | 'Ver' {
-  if (t.nivel === 'responsable') return 'Preguntar';
+export function verboTarea(t: Pick<Tarea, 'nivel' | 'confianza'>, esResponsable = false): 'Preguntar' | 'Decidir' | 'Comprobar' | 'Empezar' | 'Ver' {
+  if (t.nivel === 'responsable') return esResponsable ? 'Decidir' : 'Preguntar';
   if (t.confianza === 'por_comprobar') return 'Comprobar';
   return t.nivel === 'revision' ? 'Empezar' : 'Ver';
 }

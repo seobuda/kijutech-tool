@@ -120,7 +120,7 @@ export default async function AdsTareaPage({ params }: { params: Promise<{ findi
 
       {bandeja === 'cambios' && <p className="text-sm text-muted-foreground">Este aviso se revisa en <Link href="/dashboard/ads/cambios" className="font-medium text-brand underline underline-offset-2">Cambios por revisar</Link>.</p>}
       {d && (
-        <Fold title="El diagnóstico completo" summary={`${plural2(d.causes.length)} · ${d.coverage.checked} de ${d.coverage.total} comprobaciones hechas`} initiallyOpen>
+        <Fold title="El diagnóstico completo" summary={`${plural2(d.causes.length)} · ${d.coverage.checked} de ${d.coverage.total} comprobaciones hechas`}>
           <Diagnostico view={view} canEdit={canEdit} />
         </Fold>
       )}

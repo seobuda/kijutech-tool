@@ -15,9 +15,9 @@ export default async function Integrations({ params }: { params: Promise<{ accou
   if (!account.clientId) {
     const admin = (await checkPermission('admin')).ok;
     return <section className="mx-auto max-w-4xl space-y-3 p-4">
-      <h2 className="text-xl font-semibold">Integraciones · GoHighLevel</h2>
+      <h1 className="text-3xl font-bold">Integraciones · GoHighLevel</h1>
       <p>Para elegir formularios, administración debe vincular esta cuenta con la ficha del cliente.</p>
-      {admin ? <Link className="underline" href="/dashboard/ads/ajustes/cuentas">Vincular cliente en Ajustes de Ads</Link>
+      {admin ? <Link className="underline" href={`/dashboard/ads/alta?cuenta=${account.id}`}>Vincular el cliente</Link>
         : account.tracked && (await checkPermission('edit')).ok && <RequestReview kind="vinculo" sourceId={account.id}/>}
       <Link className="block text-sm underline" href={`/dashboard/ads/cuentas/${account.id}`}>Volver al resumen</Link>
     </section>;
@@ -25,9 +25,9 @@ export default async function Integrations({ params }: { params: Promise<{ accou
   const clientId = account.clientId;
   const [config, admin, edit] = await Promise.all([getAdsGhlConfigAction(clientId),checkPermission('admin'),checkPermission('edit')]);
   const view = config.ok ? config.view : null;
-  return <main className="mx-auto max-w-4xl space-y-4 p-4">
+  return <div className="mx-auto max-w-4xl space-y-4 p-4">
     <Link className="text-sm underline" href={`/dashboard/ads/cuentas/${account.id}`}>Volver al resumen</Link>
-    <h2 className="text-xl font-semibold">Integraciones · GoHighLevel</h2>
+    <h1 className="text-3xl font-bold">Integraciones · GoHighLevel</h1>
     {view && view.accounts.some(a=>a.id===account.id)
       ? <AccountForms key={JSON.stringify([account.id,clientId,view.version,view.forms,view.connection.status])}
           accountId={account.id} clientId={clientId} admin={admin.ok} edit={edit.ok}
@@ -37,5 +37,5 @@ export default async function Integrations({ params }: { params: Promise<{ accou
       : <p role="alert">{config.ok ? 'Cuenta no disponible.' : config.error}</p>}
     {view && !view.connection.status && !admin.ok && edit.ok && account.tracked && <RequestReview kind="vinculo" sourceId={account.id}/>}
     <Link className="inline-block text-sm underline" href={`/dashboard/ads/leads/${clientId}?vista=formularios`}>Ver reparto del cliente y simular envíos</Link>
-  </main>;
+  </div>;
 }

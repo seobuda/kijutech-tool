@@ -104,6 +104,7 @@ describe('responder una tarea que agrupa avisos', () => {
 describe('qué se ofrece en cada tarea', () => {
   it('el verbo sale del nivel y la confianza', () => {
     expect(verboTarea({ nivel: 'responsable', confianza: 'confirmado' })).toBe('Preguntar');
+    expect(verboTarea({ nivel: 'responsable', confianza: 'confirmado' }, true)).toBe('Decidir');
     expect(verboTarea({ nivel: 'tu', confianza: 'por_comprobar' })).toBe('Comprobar');
     expect(verboTarea({ nivel: 'revision', confianza: 'confirmado' })).toBe('Empezar');
     expect(verboTarea({ nivel: 'tu', confianza: 'probable' })).toBe('Ver');

@@ -65,7 +65,7 @@ export default async function MiDiaPage({ searchParams }: { searchParams?: Promi
       <Pantalla>
         {cabecera('Aquí verás qué hacer hoy, por orden.')}
         <Vacio titulo={titulo} accion={isAdmin ? <Link href={href} className={boton('principal')}>{cta}</Link> : undefined}>
-          {texto} {!isAdmin && 'Lo hace un administrador.'}
+          {texto} {!isAdmin && 'Lo hace tu responsable.'}
         </Vacio>
         {pedidas.length > 0 && (
           <Caja id="esperando" className="scroll-mt-24">
@@ -116,7 +116,7 @@ export default async function MiDiaPage({ searchParams }: { searchParams?: Promi
       )}
 
       {coverage.mode === 'sim' && <Aviso titulo="SIMULADO.">Cuentas y cifras inventadas; no generan avisos.</Aviso>}
-      {!coverage.syncEnabled && <Aviso titulo="La descarga está apagada.">Brain no comprueba nada nuevo: estas tareas son de la última comprobación. {isAdmin ? <Link href="/dashboard/ads/ajustes" className="font-medium text-brand underline underline-offset-2">Activar la descarga</Link> : 'La activa un administrador.'}</Aviso>}
+      {!coverage.syncEnabled && <Aviso titulo="La descarga está apagada.">Brain no comprueba nada nuevo: estas tareas son de la última comprobación. {isAdmin ? <Link href="/dashboard/ads/ajustes" className="font-medium text-brand underline underline-offset-2">Activar la descarga</Link> : 'La activa tu responsable.'}</Aviso>}
       {mine && (
         <p role="status" className="text-sm text-muted-foreground">
           <strong className="text-foreground">Solo lo tuyo{mine.name ? ` (${mine.name})` : ''}.</strong>{' '}
@@ -157,11 +157,11 @@ export default async function MiDiaPage({ searchParams }: { searchParams?: Promi
                 </div>
               }
             />
-            {hacer.slice(1, A_LA_VISTA).map((t, i) => <TareaVista key={t.id} t={t} modo="fila" numero={i + 2} />)}
+            {hacer.slice(1, A_LA_VISTA).map((t, i) => <TareaVista key={t.id} t={t} modo="fila" esResponsable={isAdmin} numero={i + 2} />)}
             {hacer.length > A_LA_VISTA && (
               <details className="group">
                 <summary className={boton('borde')}>Ver las otras {hacer.length - A_LA_VISTA} tareas</summary>
-                <div className="mt-3 space-y-3">{hacer.slice(A_LA_VISTA).map((t, i) => <TareaVista key={t.id} t={t} modo="fila" numero={i + 1 + A_LA_VISTA} />)}</div>
+                <div className="mt-3 space-y-3">{hacer.slice(A_LA_VISTA).map((t, i) => <TareaVista key={t.id} t={t} modo="fila" esResponsable={isAdmin} numero={i + 1 + A_LA_VISTA} />)}</div>
               </details>
             )}
           </section>
@@ -213,7 +213,7 @@ export default async function MiDiaPage({ searchParams }: { searchParams?: Promi
         <Caja>
           <TituloSeccion>¿Has terminado?</TituloSeccion>
           <p className="mt-1.5 text-sm text-muted-foreground">
-            Practica 10 minutos con un caso real ya resuelto.{' '}
+            Practica 10 minutos con un caso inventado, sin riesgo.{' '}
             <Link href="/dashboard/ads/practicar" className="font-medium text-brand underline underline-offset-2">Abrir un caso</Link>
           </p>
         </Caja>

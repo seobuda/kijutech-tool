@@ -1,3 +1,4 @@
+import { hrefTarea } from '@/lib/ads/tarea-respuesta';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { requirePagePermission } from '@/lib/auth/permissions';
@@ -96,7 +97,7 @@ export default async function EquipoPage() {
                 <Fila key={x.id}>
                   <span className="min-w-0 flex-1"><b>{x.ambito}</b><span className="block text-muted-foreground">{x.titulo}</span></span>
                   {x.nivel === 'responsable'
-                    ? <Link className={boton('secundario')} href={x.accountId ? `/dashboard/ads/cuentas/${x.accountId}/tareas` : '/dashboard/ads'}>Responder</Link>
+                    ? <Link className={boton('secundario')} href={hrefTarea(x)}>Responder</Link>
                     : <span className="text-muted-foreground">La prepara el junior</span>}
                 </Fila>
               ))}
