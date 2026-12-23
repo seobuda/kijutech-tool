@@ -21,7 +21,9 @@ export default async function MedicionPage() {
     checkPermission('admin').then((r) => r.ok),
     checkPermission('users').then((r) => r.ok)
   ]);
-  const leads = await leadsOverview(user.tenantId);
+  const overview = await leadsOverview(user.tenantId);
+  // Lo legal y la credencial son del responsable: a los demás no les llegan ni como datos de la página.
+  const leads = overview && !isAdmin ? { ...overview, legal: { ...overview.legal, by: null, at: null, note: null }, dmKeyHint: null } : overview;
   return (
     <Pantalla>
       <Titulo bajada="¿Se cuentan bien los leads y las ventas de cada cuenta? Si no se cuentan, Google decide a ciegas y todo lo demás falla. Por eso esto va antes que cualquier otra mejora.">Medición</Titulo>

@@ -7,7 +7,7 @@ import { CONFIANZA_LABEL, NIVEL_LABEL, type Confianza, type Nivel } from '@/lib/
 
 /** Marco de pantalla: ancho de lectura del diseño y 20 px entre bloques. */
 export function Pantalla({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn('flex w-full max-w-[1240px] flex-col gap-5 px-4 pt-8 pb-16 lg:px-10', className)}>{children}</div>;
+  return <div className={cn('mx-auto flex w-full max-w-[1240px] flex-col gap-5 px-4 pt-8 pb-16 lg:px-10', className)}>{children}</div>;
 }
 
 export function Titulo({ contexto, children, bajada, acciones }: { contexto?: ReactNode; children: ReactNode; bajada?: ReactNode; acciones?: ReactNode }) {

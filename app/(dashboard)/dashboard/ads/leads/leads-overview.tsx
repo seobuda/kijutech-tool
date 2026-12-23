@@ -38,12 +38,12 @@ export function LeadsOverviewView({ view, plan, canEdit, isAdmin, isSuper }: { v
   return (
     <div className="space-y-6">
       {view.simulated && <SimBanner text="Google Ads está en modo simulado: la demostración de abajo usa datos inventados. Los clientes de la tabla son los reales con cuenta de Google Ads o GoHighLevel." />}
-      <p role="status" className={view.legal.done ? 'flex items-center gap-1.5 text-sm text-muted-foreground' : 'flex items-center gap-1.5 text-sm text-warning-strong'}>
+      {isAdmin && <p role="status" className={view.legal.done ? 'flex items-center gap-1.5 text-sm text-muted-foreground' : 'flex items-center gap-1.5 text-sm text-warning-strong'}>
         <ShieldCheck className="size-4 shrink-0" aria-hidden />
         {view.legal.done
           ? `Consulta legal hecha${view.legal.at ? ` el ${day(view.legal.at)}` : ''}: cada cliente se activa por separado.`
           : 'Consulta legal sin hacer: todo está apagado (no se guarda ni se sube nada). La marca un super_admin en «Configuración (administración)», al final.'}
-      </p>
+      </p>}
 
       <Section
         title="Clientes"
@@ -109,7 +109,7 @@ export function LeadsOverviewView({ view, plan, canEdit, isAdmin, isSuper }: { v
       )}
 
       {/* U28: lo de administración, plegado al final (abierto mientras la consulta legal no esté hecha y lo vea un super_admin). */}
-      <details className="rounded-xl border bg-card shadow-xs" open={!view.legal.done && isSuper}>
+      {isAdmin && <details className="rounded-xl border bg-card shadow-xs" open={!view.legal.done && isSuper}>
         <summary className="flex cursor-pointer items-center gap-2 px-5 py-4 text-[15px] font-semibold">
           <Settings className="size-4 text-muted-foreground" aria-hidden /> Configuración (administración)
           <span className="text-sm font-normal text-muted-foreground">· consulta legal, credencial de subida y valores</span>
@@ -188,7 +188,7 @@ export function LeadsOverviewView({ view, plan, canEdit, isAdmin, isSuper }: { v
             </div>
           )}
         </div>
-      </details>
+      </details>}
     </div>
   );
 }
