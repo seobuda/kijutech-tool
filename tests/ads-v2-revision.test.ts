@@ -9,6 +9,7 @@ const base: DineroIn = { proyeccion: 3703, previsto: 3666, ratio: 1.01, banda: 0
 describe('Ads v2 · Revisión · lo que contesta Brain', () => {
   it('la medición solo se da por buena si está sana', () => {
     expect(pasoMedicion({ estado: 'sana', nota: null, diasCon: 10, dias: 13 }, 'tienda')).toMatchObject({ contestado: true, confianza: 'confirmado' });
+    expect(pasoMedicion({ estado: 'sin_datos', nota: 'sin datos para afirmar: no hay acciones', diasCon: 3, dias: 13 }, null).respuestas[0].detalle).toBe('Sin datos para afirmar: no hay acciones. 3 de los últimos 13 días que cuentan tuvieron alguna.');
     for (const estado of ['rota', 'sin_datos', 'no_comprobado', 'sin_evaluar'] as const) expect(pasoMedicion({ estado, nota: null, diasCon: null, dias: 0 }, 'tienda').contestado).toBe(false);
   });
   it('sin objetivo pactado no juzga el coste: solo orienta', () => {

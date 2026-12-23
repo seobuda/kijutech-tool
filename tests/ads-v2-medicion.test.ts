@@ -27,6 +27,8 @@ describe('Medición v2: clasificación', () => {
     const m = calcula([fila('a', { conv30: 0 }), fila('b', { measurement: 'rota', measurementNote: '9 días a cero' })], [tarea('ritmo_gasto', ['a']), tarea('medicion_rota', ['b'])]);
     expect(m.malas.map((f) => [f.id, f.estado])).toEqual([['b', 'no'], ['a', 'comprobar']]);
     expect(m.malas[0]).toMatchObject({ resumen: '9 días a cero', tarea: { posicion: 2 } });
+    // «No» no se explica con lo que la regla no pudo afirmar de otra acción: manda el título de la tarea.
+    expect(calcula([fila('b', { measurement: 'rota', measurementNote: 'sin datos para afirmar: Lead form' })], [tarea('medicion_rota', ['b'])]).malas[0].resumen).toBe('Aviso medicion_rota');
     // Una tarea que no es de medición no se enlaza como si lo fuera.
     expect(m.malas[1].tarea).toBeNull();
   });

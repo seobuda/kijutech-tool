@@ -39,9 +39,10 @@ export function cambio(antes: number | null, ahora: number | null): Cambio | nul
 /** «▼ 19 % · antes 72». El símbolo y el texto dicen lo mismo que el color. */
 export function cambioTexto(antes: number | null, ahora: number | null, fmt: (v: number) => string = (v) => num(v), conPct = true): string {
   const c = cambio(antes, ahora);
-  if (!c || antes === null) return 'sin datos de antes';
-  if (c.dir === 'igual') return `igual que antes (${fmt(antes)})`;
-  const flecha = c.dir === 'sube' ? '▲' : '▼';
+  if (!c || antes === null || ahora === null) return 'sin datos de antes';
+  // «Igual» es que se lea la misma cifra. Un margen fijo no vale: las tasas van en tanto por uno (0,064 → 0,038 es una caída).
+  if (fmt(antes) === fmt(ahora)) return `igual que antes (${fmt(antes)})`;
+  const flecha = ahora > antes ? '▲' : '▼';
   return conPct && c.pct !== null && Math.abs(c.pct) >= 0.005 ? `${flecha} ${pct(Math.abs(c.pct))} · antes ${fmt(antes)}` : `${flecha} antes ${fmt(antes)}`;
 }
 

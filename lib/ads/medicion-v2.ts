@@ -27,6 +27,8 @@ export function queSeCuenta(acciones: readonly AccionIn[] | undefined): string |
   return nombres.length > 2 ? `${nombres.slice(0, 2).join(', ')} y ${nombres.length - 2} más` : nombres.join(' y ');
 }
 
+/** Lo que la regla no pudo afirmar de otra acción no explica por qué esta cuenta no cuenta bien: ahí manda la tarea. */
+const notaUtil = (n: string | null) => (n && !/^sin datos para afirmar/i.test(n) ? n : null);
 const unidad = (tipo: TipoCuenta): string => palabras(tipo).varios;
 
 export type FilaMala = { id: string; nombre: string; estado: 'no' | 'comprobar'; resumen: string; accountIds: string[]; simulada: boolean; tarea: { posicion: number | null; titulo: string } | null };
@@ -74,7 +76,7 @@ export function medicionV2(filas: readonly FilaIn[], tablero: Pick<Tablero, 'hac
     const posicion = tarea ? tablero.hacer.indexOf(tarea) + 1 || null : null;
     malas.set(id, {
       id, nombre: grupo ? `${tarea.ambito} · ${r.name}` : r.name, estado: rota ? 'no' : 'comprobar',
-      resumen: rota ? (r.measurementNote ?? tarea?.titulo ?? 'Han dejado de contarse') : gastaSinNada && !grupo ? `${money(r.cost30, r.currency)} gastados y 0 ${unidad(tipo)} en 30 días` : (tarea?.titulo ?? ''),
+      resumen: rota ? (notaUtil(r.measurementNote) ?? tarea?.titulo ?? 'Han dejado de contarse') : gastaSinNada && !grupo ? `${money(r.cost30, r.currency)} gastados y 0 ${unidad(tipo)} en 30 días` : (tarea?.titulo ?? ''),
       accountIds: [r.accountId], simulada: r.simulated, tarea: tarea ? { posicion, titulo: tarea.titulo } : null
     });
   }

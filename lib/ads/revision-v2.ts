@@ -8,12 +8,15 @@ export type Respuesta = { texto: string; tono: 'bien' | 'mal' | 'aviso'; detalle
 export type PasoBrain = { contestado: boolean; confianza: Confianza; respuestas: Respuesta[] };
 
 export type MedicionIn = { estado: 'rota' | 'sana' | 'sin_datos' | 'no_comprobado' | 'sin_evaluar'; nota: string | null; diasCon: number | null; dias: number };
+/** Las notas de las reglas vienen en minúscula y sin punto: sueltas en la pantalla se pegarían a la frase siguiente. */
+const frase = (t: string | null) => (t?.trim() ? `${t.trim()[0].toUpperCase()}${t.trim().slice(1).replace(/[.\s]+$/, '')}.` : null);
+
 export function pasoMedicion(m: MedicionIn, tipo: TipoCuenta): PasoBrain {
   const p = palabras(tipo);
   const como = m.diasCon === null ? '' : `${num(m.diasCon)} de los últimos ${num(m.dias)} días que cuentan tuvieron alguna.`;
   if (m.estado === 'sana') return { contestado: true, confianza: 'confirmado', respuestas: [{ texto: 'Sí.', tono: 'bien', detalle: `Siguen llegando ${p.muchas} como siempre. ${como}`.trim() }] };
-  if (m.estado === 'rota') return { contestado: false, confianza: 'por_comprobar', respuestas: [{ texto: 'Puede que no.', tono: 'mal', detalle: [m.nota, como].filter(Boolean).join(' ') }] };
-  return { contestado: false, confianza: 'por_comprobar', respuestas: [{ texto: 'Brain no lo sabe.', tono: 'aviso', detalle: [m.nota ?? 'La medición está sin comprobar.', como].filter(Boolean).join(' ') }] };
+  if (m.estado === 'rota') return { contestado: false, confianza: 'por_comprobar', respuestas: [{ texto: 'Puede que no.', tono: 'mal', detalle: [frase(m.nota), como].filter(Boolean).join(' ') }] };
+  return { contestado: false, confianza: 'por_comprobar', respuestas: [{ texto: 'Brain no lo sabe.', tono: 'aviso', detalle: [frase(m.nota) ?? 'La medición está sin comprobar.', como].filter(Boolean).join(' ') }] };
 }
 
 export type DineroIn = { proyeccion: number | null; previsto: number | null; ratio: number | null; banda: number; pendiente: boolean; coste: number | null; objetivo: { valor: number; pactado: boolean } | null };

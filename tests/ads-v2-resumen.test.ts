@@ -47,6 +47,13 @@ describe('Ads v2 · Resumen · factores y lectura (R1)', () => {
     expect(f.find((x) => x.clave === 'cr')?.etiqueta).toBe('De cada 100 clics, compran');
     expect(lectura(v, palabras('tienda'))).toEqual({ texto: 'Lo que más pesa: de cada 100 clics salen menos ventas.', confianza: 'probable' });
   });
+  it('una tasa que cambia nunca dice «igual que antes» (producción, 24 dic: de 6,4 a 3,8)', () => {
+    const f = factores(ver(t(100_000, 6300, 403), t(100_000, 5800, 220)).chain, palabras(null), 'EUR');
+    expect(f.find((x) => x.clave === 'cr')?.nota).toBe('▼ antes 6,4 · lo que más pesa');
+    expect(f.find((x) => x.clave === 'ctr')?.nota).toMatch(/^▼ antes 6,3/);
+    expect(cambioTexto(0.02, 0.05, (v) => `${v} €`)).toBe('▲ 150 % · antes 0.02 €');
+    expect(cambioTexto(30, 30)).toBe('igual que antes (30)');
+  });
   it('si nada supera el ruido, lo dice', () => {
     expect(lectura(ver(t(1000, 50, 3), t(1010, 51, 2)), palabras('contactos')).confianza).toBe('por_comprobar');
   });

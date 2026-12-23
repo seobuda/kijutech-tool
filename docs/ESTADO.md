@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **23 dic 2026, 23:24 · Google Ads v2 EN PRODUCCIÓN** (`23fd7882`, 122 migraciones, `0123` aditiva). Recorrido con las 29 cuentas reales, solo mirando: 11 pantallas de agencia y 319 de cuenta sin errores. [Cierre y tres textos corregidos después](sessions/2026-12-24-00-ads-v2-produccion.md).
+
 > **23 dic 2026 · [Google Ads v2, las 19 pantallas](sessions/2026-12-23-ads-v2-pantallas.md).** Rama `codex/ads-v2`: menú por contexto, un solo modelo de tarea y pantallas nuevas de agencia y de cuenta. Las direcciones antiguas redirigen. Cerrar el mes, pactar el objetivo y anotar la exclusión de una familia piden `admin`. Trae la migración aditiva `0123_ads_account_type.sql`. Sin desplegar: falta la autorización registrada de Enric. El registro de Brain indica la versión desplegada.
 
 > **22 dic 2026 · [Protocolo de revisión](sessions/2026-12-22-23-protocolo-revision.md).** El despliegue exige la revisión de código de `revisor-codigo` y, si cambia interfaz de cualquier área, la de `auditor-ux`. Reparto de modelos en `CLAUDE.md`. Se trabaja solo con Claude.
