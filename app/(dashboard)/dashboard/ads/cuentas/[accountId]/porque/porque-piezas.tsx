@@ -67,7 +67,7 @@ export function DiaADia({ dias, moneda, muchas }: { dias: DiaBarra[]; moneda: st
   const ultimos = dias.filter((d) => !d.cuenta).map((d) => day(d.day));
   return (
     <>
-      <div className="overflow-x-auto" role="region" aria-label={`Gasto y ${muchas} por día`} tabIndex={0}>
+      <div className="relative overflow-x-auto" role="region" aria-label={`Gasto y ${muchas} por día`} tabIndex={0}>
         <ol className="flex min-w-[36rem] gap-3">
           {dias.map((d) => (
             <li key={d.day} className="flex flex-1 flex-col items-center gap-1 text-xs">

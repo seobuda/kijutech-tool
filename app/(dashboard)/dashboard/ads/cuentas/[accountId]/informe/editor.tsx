@@ -71,9 +71,9 @@ export function Editor(p: Props) {
         <div className="space-y-2">
           <div className="flex flex-wrap items-baseline gap-x-2 text-sm text-background/70">
             <span>Para: {p.cliente ?? 'sin cliente'} ·</span>
-            <label className="flex min-w-0 flex-1 items-baseline gap-1.5">
+            <label className="flex min-w-0 flex-1 basis-60 items-baseline gap-1.5">
               Asunto:
-              <input className="min-w-40 flex-1 border-b border-dashed border-background/40 bg-transparent text-background read-only:border-transparent focus-visible:outline-2 focus-visible:outline-ring" maxLength={300} value={asunto} readOnly={!p.canEdit} onChange={(e) => setAsunto(e.target.value)} />
+              <input className="min-w-0 flex-1 border-b border-dashed border-background/40 bg-transparent text-background read-only:border-transparent focus-visible:outline-2 focus-visible:outline-ring" maxLength={300} value={asunto} readOnly={!p.canEdit} onChange={(e) => setAsunto(e.target.value)} />
             </label>
           </div>
           {porPartes && <p className="text-xl leading-snug font-bold text-pretty">{frase(datos)}</p>}

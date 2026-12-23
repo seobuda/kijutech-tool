@@ -16,7 +16,7 @@ import { askAdsExpertAction, adsExpertHistoryAction, adsExpertQuestionAction } f
 import { EXPERT_ASK_EVENT, EXPERT_OPEN_EVENT, questionsFor, sectionFromPath, type ExpertAskEventDetail, type ExpertSection } from '@/lib/ads/expert-questions';
 import type { ExpertQuestionView } from '@/lib/ads/expert';
 
-const SECTION_LABEL: Record<string, string> = { resumen: 'Resumen', rendimiento: 'Rendimiento', terminos: 'Términos', hoy: 'Hoy', cartera: 'Cartera', datos: 'Datos', planificacion: 'Planificación', ficha: 'la cuenta' };
+const SECTION_LABEL: Record<string, string> = { resumen: 'Resumen', rendimiento: 'Rendimiento', terminos: 'Términos', hoy: 'Mi día', cartera: 'Cartera', datos: 'Datos', planificacion: 'Planificación', ficha: 'la cuenta' };
 const POLL_MS = 1500;
 const POLL_MAX = 60; // 90 segundos
 

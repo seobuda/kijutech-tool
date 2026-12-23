@@ -568,7 +568,7 @@ const DEFS: Def[] = [
     accept: 'La mayoría de los hallazgos con respuesta; cada tipo necesita al menos 5 para poder juzgarlo.',
     owner: 'enric',
     auto: true,
-    link: { href: '/dashboard/ads', label: 'Hoy' },
+    link: { href: '/dashboard/ads', label: 'Mi día' },
     eval: (f) => {
       if (!f.shadow) return { status: 'pendiente', detail: ['No se pueden leer las respuestas de Hoy ahora mismo.'] };
       const rows = f.shadow.filter((r) => r.n > 0);

@@ -128,6 +128,7 @@ import { updateAdsClosureAction } from '@/lib/ads/actions';
 import { previewAdsAlertsSwitchOnAction } from '@/lib/ads/actions';
 // Google Ads · alta en bloque de las cuentas (11 dic 2026): de administración.
 import { applyAdsBulkSetupAction } from '@/lib/ads/alta-actions';
+import { setAdsAccountTypeAction } from '@/lib/ads/alta-cuenta-actions';
 import { updateAdsPendingAction } from '@/lib/ads/revision-actions';
 import { applyPatchAction, checkWebSiteAction, createWebSiteAction, deleteWebSiteAction, deleteWebTokenAction, listBackupsAction, previewPatchAction, provisionWebSiteAction, readPageSchemaAction, restoreBackupAction, rotateConnectorAction, saveWebSettingsAction, saveWebTokenAction, testConnectorAction, testWebTokenAction, updateWebSiteAction } from '@/lib/web/actions';
 import { webSites } from '@/lib/db/schema';
@@ -541,6 +542,7 @@ const ACCIONES_EDITOR: [string, () => unknown][] = [
   ['markAdsAuditReadAction (Google Ads: auditoría leída)', () => markAdsAuditReadAction(ZERO)],
   ['runAdsAuditNowAction (Google Ads: pasar la auditoría)', () => runAdsAuditNowAction(ZERO)],
   // Google Ads (paso 4): lote de términos (decidir, aprobar el grupo, listas de la cuenta y crear el lote), de edición.
+  ['setAdsAccountTypeAction (Google Ads: tipo de cuenta)', () => setAdsAccountTypeAction(ZERO, 'tienda')],
   ['decideAdsTermsAction (Google Ads: decidir términos)', () => decideAdsTermsAction([ZERO], 'aprobada')],
   ['approveAdsTermGroupAction (Google Ads: aprobar grupo de términos)', () => approveAdsTermGroupAction(ZERO, 'fuera_zona')],
   ['markAdsTermsPastedAction (Google Ads: marcar negativas pegadas a mano)', () => markAdsTermsPastedAction(ZERO)],

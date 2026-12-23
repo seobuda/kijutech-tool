@@ -3,7 +3,7 @@
 import * as React from 'react'
 import Link from 'next/link'
 import styles from './ads-theme.module.css'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, ChevronDown } from 'lucide-react'
 import { getNavDefinition, getNavLabel } from './catalog'
 import type { NavBadgeKey, NavDatum, NavId, NavigationState } from './types'
 
@@ -145,12 +145,33 @@ export function AdsSidebar(props: AdsSidebarProps) {
   const baseId = React.useId()
   const isAccount = state.resolution.mode === 'account'
   const account = state.account.status === 'ready' ? state.account.value : null
+  // En móvil el menú va plegado: si no, ocupa toda la primera pantalla y el trabajo queda debajo.
+  const [open, setOpen] = React.useState(false)
+  const activeId = state.resolution.activeId
+  const here = activeId ? getNavLabel(activeId, account?.accountType ?? null) : null
 
   return (
     <aside
       aria-label="Menú de Google Ads"
-      className={`${styles.root} flex w-full flex-col gap-4 border-b border-[var(--ads-border)] bg-[var(--ads-bg)] px-3.5 py-5 text-sm text-[var(--ads-text)] md:sticky md:top-14 md:h-[calc(100dvh-3.5rem)] md:w-60 md:shrink-0 md:overflow-y-auto md:border-r md:border-b-0`}
+      className={`${styles.root} flex w-full flex-col gap-4 border-b border-[var(--ads-border)] bg-[var(--ads-bg)] px-3.5 py-3 text-sm text-[var(--ads-text)] md:sticky md:top-14 md:h-[calc(100dvh-3.5rem)] md:w-60 md:shrink-0 md:overflow-y-auto md:border-r md:border-b-0 md:py-5`}
     >
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={`${baseId}-menu`}
+        onClick={() => setOpen((v) => !v)}
+        className={`${BUTTON} flex items-center justify-between gap-2 text-left md:hidden`}
+      >
+        <span className="min-w-0 truncate">{['Menú', isAccount ? account?.name : null, here].filter(Boolean).join(' · ')}</span>
+        <ChevronDown aria-hidden="true" className={`size-4 shrink-0 ${open ? 'rotate-180' : ''}`} />
+      </button>
+      <div
+        id={`${baseId}-menu`}
+        onClick={(e) => {
+          if ((e.target as HTMLElement).closest('a')) setOpen(false)
+        }}
+        className={`${open ? 'flex' : 'hidden'} flex-1 flex-col gap-4 md:flex`}
+      >
       {isAccount ? (
         <>
           <Link
@@ -214,6 +235,7 @@ export function AdsSidebar(props: AdsSidebarProps) {
           Pedir ayuda a mi responsable
         </button>
       </footer>
+      </div>
     </aside>
   )
 }

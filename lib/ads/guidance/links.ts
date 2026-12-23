@@ -7,7 +7,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isAccountId = (id: unknown): id is string => typeof id === 'string' && UUID.test(id);
 
 export const TARGET_LABEL: Record<GuideTarget, string> = {
-  hoy: 'Hoy',
+  hoy: 'Mi día',
   hallazgos: 'Diagnóstico de caídas',
   resumen: 'Resumen',
   revision: 'Resumen · Revisión',
