@@ -11,8 +11,8 @@ export const FINDING_GUIDE: Record<FindingKind, FindingGuide> = {
     why: 'Si la cuenta no puede mostrar anuncios, no entra ningún lead: cada hora parada es negocio perdido para el cliente.',
     steps: [
       'Abre la cuenta en Google Ads y mira el aviso rojo de arriba (facturación, verificación del anunciante o suspensión).',
-      'Si es un pago rechazado o una tarjeta caducada, avisa hoy al cliente: solo él puede cambiar el método de pago.',
-      'Si es una suspensión o una verificación, sigue el enlace del aviso y anota en la herramienta la fecha en que lo pides.'
+      'Si es un pago rechazado o una tarjeta caducada, hay que avisar hoy al cliente: solo él puede cambiar el método de pago.',
+      'Si es una suspensión o una verificación, se resuelve desde el enlace del aviso. Anota la fecha en que se pide.'
     ]
   },
   rechazo_con_gasto: {
@@ -26,8 +26,8 @@ export const FINDING_GUIDE: Record<FindingKind, FindingGuide> = {
   landing_caida: {
     why: 'Si la página no carga, se paga por clics que no sirven. Google también puede bajar la calidad del anuncio.',
     steps: [
-      'Abre la URL en el navegador y en el móvil para confirmar el fallo.',
-      'Si no carga, avisa a quien lleva la web con la dirección y el error. No toques la campaña: pausarla lo decide tu responsable.',
+      'Abre la dirección en el navegador y en el móvil para confirmar el fallo.',
+      'Si no carga, avisa a quien lleva la web con la dirección y el error. No toques la campaña: pausarla lo decide el responsable.',
       'Cuando vuelva, comprueba que el formulario envía y que llega el lead.'
     ]
   },
@@ -36,7 +36,7 @@ export const FINDING_GUIDE: Record<FindingKind, FindingGuide> = {
     steps: [
       'En Google Ads → Campañas, mira el estado y la columna «Estado» de la estrategia de puja (limitada, aprendiendo).',
       'Si está parada: revisa presupuesto agotado, programación horaria, aprobaciones y facturación.',
-      'Si está desbocada: mira el historial de cambios y las búsquedas de hoy. Si no hay explicación, propón a tu responsable bajar el presupuesto o pausarla.'
+      'Si está desbocada: mira el historial de cambios y las búsquedas de hoy. Si no hay explicación, propón al responsable bajar el presupuesto o pausarla.'
     ]
   },
   lead_no_llega: {
@@ -51,7 +51,7 @@ export const FINDING_GUIDE: Record<FindingKind, FindingGuide> = {
     why: 'Algo pausado traía una parte importante de los leads. Si nadie lo decidió a propósito, se está perdiendo negocio.',
     steps: [
       'Mira en el historial de cambios quién lo pausó y cuándo.',
-      'Si fue el cliente, confirma con él si quiere mantenerlo así. Si fue por error, tu responsable decide si se reactiva.'
+      'Si fue por error, el responsable decide si se reactiva. Si fue el cliente, hay que confirmar con él si quiere mantenerlo así.'
     ]
   },
   llamadas: {
@@ -66,7 +66,7 @@ export const FINDING_GUIDE: Record<FindingKind, FindingGuide> = {
     why: 'Si el gasto va muy por encima, el presupuesto se acaba antes de fin de mes. Si va muy por debajo, se quedan resultados sin conseguir.',
     steps: [
       'Compara el gasto del mes con lo acordado, en «Mes y presupuesto».',
-      'Prepara los presupuestos diarios que cierran el mes en lo pactado y que los revise tu responsable.',
+      'Prepara los presupuestos diarios que cierran el mes en lo pactado y que los revise el responsable.',
       'Si se agota antes de las 14:00, valora subir presupuesto en la campaña que mejor convierte antes que en las demás.'
     ]
   },
@@ -74,11 +74,11 @@ export const FINDING_GUIDE: Record<FindingKind, FindingGuide> = {
     why: 'Una búsqueda nueva que no tiene que ver con el negocio puede llevarse buena parte del gasto del día sin traer ni un lead.',
     steps: [
       'Mira la búsqueda en «Búsquedas» y decide si encaja con lo que vende el cliente.',
-      'Si no encaja, propón excluirla. La exclusión la confirma tu responsable.'
+      'Si no encaja, propón excluirla. La exclusión la confirmal responsable.'
     ]
   },
   lote_terminos: {
-    why: 'Revisar los términos cada semana evita pagar por búsquedas que nunca convierten y descubre búsquedas buenas que aún no son palabra clave.',
+    why: 'Revisar las búsquedas cada semana evita pagar por las que nunca convierten y descubre las buenas que aún no son palabra clave.',
     steps: ['Abre «Búsquedas» y decide familia a familia: excluirla o dejarla como está.']
   },
   cambio_ajeno: {
@@ -109,7 +109,7 @@ export const FINDING_GUIDE: Record<FindingKind, FindingGuide> = {
     ]
   },
   fuente_sin_datos: {
-    why: 'Es un problema nuestro, no de la cuenta: sin datos al día, la herramienta no puede vigilarla.',
+    why: 'Es un problema nuestro, no de la cuenta: sin datos al día, Brain no puede vigilarla.',
     steps: ['Avisa a Enric (Ajustes → Avanzado o el chat de Sistema). No saques conclusiones de esta cuenta hasta que vuelvan los datos.']
   }
 };

@@ -1,3 +1,4 @@
+import { CrumbLabel } from '@/components/app-shell/crumb-label';
 import { Titulo } from '../../../_ui/v2';
 import Link from 'next/link';
 import { PpcPanel } from './ppc-panel';
@@ -52,7 +53,8 @@ export default async function AdsPlanPage({ params, searchParams }: { params: Pr
     <PageContainer className="space-y-3">
       {/* Piloto PA-PRES-01: la cabecera de la cuenta (layout) dice qué cuenta es y si es simulada; volver, las sub-pestañas;
           «Aprendizaje de la agencia», la pestaña del módulo. Aquí, solo la nota de seguridad. */}
-      <Titulo>Técnicas y ensayos</Titulo>
+      <Titulo>{vista === 'resultados' ? 'Cambios y su resultado' : 'Técnicas y ensayos'}</Titulo>
+      <CrumbLabel label={vista === 'resultados' ? 'Cambios y su resultado' : 'Técnicas y ensayos'} />
       {/* ADS-17-PLAN: la nota de seguridad va en la línea de la barra (una fila menos antes de las decisiones). */}
       <PlanBar key={vista} v={v} canEdit={canEdit} vista={vista} />
       <ViewTabs tabs={tabs} active={vista} label="Vistas de la planificación" />

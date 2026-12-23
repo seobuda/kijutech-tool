@@ -1,3 +1,4 @@
+import { Titulo } from '../../../_ui/v2';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
@@ -15,8 +16,8 @@ export default async function Integrations({ params }: { params: Promise<{ accou
   if (!account.clientId) {
     const admin = (await checkPermission('admin')).ok;
     return <section className="mx-auto max-w-4xl space-y-3 p-4">
-      <h1 className="text-3xl font-bold">Integraciones · GoHighLevel</h1>
-      <p>Para elegir formularios, administración debe vincular esta cuenta con la ficha del cliente.</p>
+      <Titulo>Integraciones · GoHighLevel</Titulo>
+      <p>Para elegir formularios, la cuenta tiene que estar vinculada a la ficha del cliente.</p>
       {admin ? <Link className="underline" href={`/dashboard/ads/alta?cuenta=${account.id}`}>Vincular el cliente</Link>
         : account.tracked && (await checkPermission('edit')).ok && <RequestReview kind="vinculo" sourceId={account.id}/>}
       <Link className="block text-sm underline" href={`/dashboard/ads/cuentas/${account.id}`}>Volver al resumen</Link>
@@ -27,7 +28,7 @@ export default async function Integrations({ params }: { params: Promise<{ accou
   const view = config.ok ? config.view : null;
   return <div className="mx-auto max-w-4xl space-y-4 p-4">
     <Link className="text-sm underline" href={`/dashboard/ads/cuentas/${account.id}`}>Volver al resumen</Link>
-    <h1 className="text-3xl font-bold">Integraciones · GoHighLevel</h1>
+    <Titulo>Integraciones · GoHighLevel</Titulo>
     {view && view.accounts.some(a=>a.id===account.id)
       ? <AccountForms key={JSON.stringify([account.id,clientId,view.version,view.forms,view.connection.status])}
           accountId={account.id} clientId={clientId} admin={admin.ok} edit={edit.ok}

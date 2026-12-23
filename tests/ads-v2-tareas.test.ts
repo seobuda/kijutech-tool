@@ -1,7 +1,7 @@
 // Google Ads v2 · modelo único de tarea: confianza, nivel, orden, agrupación por causa y reparto entre pantallas. Puro.
 import { describe, expect, it } from 'vitest';
 import { KIND_INFO } from '@/lib/ads/finding-rules';
-import { PERFIL, deCuenta, estadoCuenta, hechasDe, landingDe, sinTareas, tablero, type AvisoIn, type BandejasIn, type CuentaIn } from '@/lib/ads/tareas-v2';
+import { PERFIL, deCuenta, estadoCuenta, hechasDe, importeDe, landingDe, sinTareas, tablero, type AvisoIn, type BandejasIn, type CuentaIn } from '@/lib/ads/tareas-v2';
 
 let n = 0;
 const aviso = (o: Partial<AvisoIn>): AvisoIn => ({
@@ -51,8 +51,20 @@ describe('Ads v2 · tareas', () => {
     expect(x).toMatchObject({ confianza: 'por_comprobar', esperaDatos: true, impacto: null });
   });
 
+  it('cada importe dice lo que mide: un desvío del mes nunca sale como gasto diario', () => {
+    const rotulo = (kind: string, causeKey: string) => tablero(vista({ urgent: [aviso({ kind, exposure: 1880, importe: importeDe(kind, causeKey) })] }), cuentas).hacer[0].impacto?.texto ?? null;
+    expect(rotulo('ritmo_gasto', 'ritmo:a1')).toBe('de desvío este mes');
+    expect(rotulo('campana_parada_desbocada', 'desbocadames:a1:9')).toBe('de más este mes');
+    expect(rotulo('campana_parada_desbocada', 'desbocadadia:a1:9')).toBe('de más en un día');
+    expect(rotulo('campana_parada_desbocada', 'desbocada:a1:9')).toBe('de más en un día');
+    expect(rotulo('rechazo_con_gasto', 'rechazo:a1:9')).toBe('de gasto al día');
+    expect(rotulo('termino_come_gasto', 'termino:a1:x')).toBeNull();
+    const mezcla = tablero(vista({ urgent: [aviso({ exposure: 5, importe: 'gasto_dia' }), aviso({ exposure: 5, importe: 'desvio_mes' })] }), cuentas).hacer;
+    expect(mezcla[0].impacto).toBeNull();
+  });
+
   it('no suma monedas distintas', () => {
-    const [x] = tablero(vista({ urgent: [aviso({ exposure: 5 }), aviso({ exposure: 5, currency: 'USD' })] }), cuentas).hacer;
+    const [x] = tablero(vista({ urgent: [aviso({ exposure: 5, importe: 'desvio_mes' }), aviso({ exposure: 5, importe: 'desvio_mes', currency: 'USD' })] }), cuentas).hacer;
     expect(x.impacto).toBeNull();
   });
 

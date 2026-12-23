@@ -113,7 +113,7 @@ async function Importante({ tenantId, accountId, p, tipo, moneda, t, r, excluida
       </div>
       <AvisosFamilias>
       <section id="familias" className="flex scroll-mt-32 flex-col gap-3">
-        <TituloSeccion>Familias para decidir{f ? ` · ${num(decidir.length)}` : ''}</TituloSeccion>
+        <TituloSeccion nota={canEdit && !esAdmin && decidir.length > 0 ? 'Si estás de acuerdo con excluir una, déjala aquí: la confirma tu responsable.' : undefined}>Familias para decidir{f ? ` · ${num(decidir.length)}` : ''}</TituloSeccion>
         {!f ? <Fallo que="las familias" href={`/dashboard/ads/cuentas/${accountId}/busquedas`} /> : decidir.length === 0 ? <Vacio titulo="No hay ninguna familia para decidir">Brain avisará aquí cuando una sume clics suficientes.</Vacio> : decidir.slice(0, 5).map(({ x }) => tarjeta(x))}
         {decidir.length > 5 && <Fold title={`Otras ${num(decidir.length - 5)} familias`} summary="Las que menos gastan."><div className="flex flex-col gap-3">{decidir.slice(5).map(({ x }) => tarjeta(x))}</div></Fold>}
       </section>

@@ -81,7 +81,7 @@ export function TareaRespuestas({ t, abrir, esAdmin, conAyuda }: { t: Pick<Tarea
           </>
         ) : (
           <>
-            <Boton pending={pending} onClick={() => elige('hecho')}>Ya está arreglado</Boton>
+            <Boton pending={pending} onClick={() => elige('hecho')}>{t.confianza === 'por_comprobar' && !real ? 'Comprobado: ya funciona' : 'Ya está arreglado'}</Boton>
             <Boton pending={pending} onClick={() => elige('esperando_cliente')}>Esperando al cliente</Boton>
             {ayuda && rapida?.pausa && real && <Boton pending={pending} tipo="borde" onClick={() => pide(rapida.pausa)}>Pedir pausa a mi responsable</Boton>}
             {ayuda && <Boton pending={pending} tipo="borde" onClick={() => pide()}>Pedir ayuda</Boton>}

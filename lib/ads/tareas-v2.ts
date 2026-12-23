@@ -43,9 +43,20 @@ export type AvisoIn = {
   id: string; kind: string; title: string; lines: string[]; accountId: string | null; accountName: string | null;
   campaignName: string | null; exposure: number | null; currency: string | null; confidence: string | null; daysOpen: number;
   uncheckedSince: string | null; spendingSpike?: boolean; severity: string; fyi: boolean; simulated: boolean;
+  /** Qué mide `exposure` (ver `importeDe`). null o sin dato: no se enseña, porque no se sabe qué es. */
+  importe?: Importe | null;
   /** Solo en `landing_caida`. */
   landing?: Landing | null;
 };
+/** Lo que mide el importe de un aviso. Cada regla mide una cosa: un desvío del mes rotulado «al día» sería una cifra falsa. */
+export type Importe = 'gasto_dia' | 'exceso_dia' | 'exceso_mes' | 'desvio_mes';
+export const IMPORTE_LABEL: Record<Importe, string> = { gasto_dia: 'de gasto al día', exceso_dia: 'de más en un día', exceso_mes: 'de más este mes', desvio_mes: 'de desvío este mes' };
+export function importeDe(kind: string, causeKey: string): Importe | null {
+  if (kind === 'landing_caida' || kind === 'rechazo_con_gasto') return 'gasto_dia';
+  if (kind === 'ritmo_gasto') return 'desvio_mes';
+  if (kind !== 'campana_parada_desbocada') return null;
+  return causeKey.startsWith('desbocadames:') ? 'exceso_mes' : /^desbocada(dia)?:/.test(causeKey) ? 'exceso_dia' : null;
+}
 /** Un aviso «Página de destino caída» son dos causas: la página no carga, o carga y le falta el formulario. */
 export type Landing = { tipo: 'pagina' | 'formulario'; direccion: string };
 /** De la clave de la causa (`landing:<cuenta>:<dirección>` o `formulario:<cuenta>:<dirección>`). Si no encaja, null: no se sabe. */
@@ -162,7 +173,8 @@ function tareaDe(id: string, list: AvisoIn[], cuentas: ReadonlyMap<string, Cuent
   if (varias) pruebas.push({ texto: 'Sin confirmar: que en todas las cuentas sea la misma causa.', confirmada: false });
   if (esperaDatos) pruebas.push({ texto: 'Sin confirmar: faltan datos del día en Brain.', confirmada: false });
   const exposicion = list.reduce((s, a) => s + (a.exposure ?? 0), 0);
-  const mismaMoneda = new Set(list.map((a) => a.currency)).size === 1;
+  // Solo se suma lo que está en la misma moneda y mide lo mismo.
+  const sumable = new Set(list.map((a) => `${a.currency}:${a.importe ?? ''}`)).size === 1;
   return {
     id, kind: first.kind, bandeja, titulo: varias ? `${accountIds.length} cuentas con el mismo aviso: ${first.title}` : first.title,
     // R1: si los datos son de otro día no se afirma lo que supondría el aviso; solo se dice que falta comprobarlo.
@@ -171,8 +183,8 @@ function tareaDe(id: string, list: AvisoIn[], cuentas: ReadonlyMap<string, Cuent
     accountId: varias ? null : first.accountId, ambito: varias ? (cliente ?? 'Varias cuentas') : (first.accountName ?? 'Toda la agencia'),
     accountIds, avisoIds: list.map((a) => a.id), subcausa: first.landing?.tipo ?? null, comprobaciones: comprobacionesDe(list),
     impacto: varias
-      ? { valor: String(accountIds.length), texto: 'cuentas afectadas' }
-      : confianza !== 'por_comprobar' && exposicion > 0 && mismaMoneda ? { valor: euros(exposicion, first.currency), texto: 'de gasto al día' } : null,
+      ? { valor: String(accountIds.length), texto: 'cuentas con este aviso' }
+      : confianza !== 'por_comprobar' && exposicion > 0 && sumable && first.importe ? { valor: euros(exposicion, first.currency), texto: IMPORTE_LABEL[first.importe] } : null,
     dias: Math.max(...list.map((a) => a.daysOpen)), esperaDatos, simulada: list.some((a) => a.simulated)
   };
 }

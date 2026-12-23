@@ -183,7 +183,7 @@ export function Cierre({ d, canEdit, isAdmin }: { d: MesDatos; canEdit: boolean;
             etiqueta={w.coste}
             valor={c.cpl === null ? 'Sin datos' : money(c.cpl, d.cuenta.moneda)}
             nota={parcial ?? (c.cpl === null ? `hubo 0 ${w.varios}` : objetivo ? `${money(c.cpl, d.cuenta.moneda) === money(objetivo.value, d.cuenta.moneda) ? 'igual' : c.cpl < objetivo.value ? 'mejor' : 'peor'} que ${contra} (${money(objetivo.value, d.cuenta.moneda)})` : 'sin nada con lo que comparar')}
-            tono={parcial || c.cpl === null || !objetivo || objetivo.kind === 'provisional' ? 'neutro' : c.cpl <= objetivo.value ? 'bien' : 'ojo'}
+            tono={parcial || c.cpl === null || !objetivo || objetivo.kind === 'provisional' ? 'neutro' : c.cpl <= objetivo.value || money(c.cpl, d.cuenta.moneda) === money(objetivo.value, d.cuenta.moneda) ? 'bien' : 'ojo'}
           />
         </dl>
       )}

@@ -217,7 +217,7 @@ function Tareas({ comprobada, tablero, accountId, base }: { comprobada: boolean;
   if (!tablero) return <Fallo que="las tareas" href={base} />;
   const hacer = deCuenta(tablero.hacer, accountId);
   const duda = deCuenta(tablero.duda, accountId);
-  const a = (avisoIds: string[]) => `/dashboard/ads/hallazgos/${avisoIds[0]}`;
+  const a = (avisoIds: string[]) => `${base}/tareas?aviso=${avisoIds[0]}`;
   return (
     <section className="flex flex-col gap-2.5">
       <TituloSeccion accion={hacer.length > 0 ? <Link href={`${base}/tareas`} className={enlace}>{hacer.length === 1 ? 'Ver la tarea →' : `Ver las ${num(hacer.length)} tareas →`}</Link> : undefined}>Lo primero que hay que hacer</TituloSeccion>

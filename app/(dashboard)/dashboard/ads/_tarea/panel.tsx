@@ -35,6 +35,8 @@ export function PanelTarea({ t, avisos, abrir, marcaGoogle, canEdit, isAdmin, ay
   const vistas = t.pruebas.filter((p) => p.confirmada);
   const dudas = [...new Set([...t.pruebas.filter((p) => !p.confirmada).map((p) => p.texto), ...dudasDe(t, { marcaGoogle })])];
   const rapida = t.confianza === 'por_comprobar' ? comprobacionRapida(t) : null;
+  // Una sospecha se comprueba, aunque no haya respuesta de un clic (varias direcciones, faltan datos).
+  const porComprobar = t.confianza === 'por_comprobar';
   const visto = avisos.map((f) => f.lastSeenAt).sort().at(-1);
   const ultima = avisos.flatMap((f) => f.responses.map((r) => ({ ...r, hasta: f.silencedUntil }))).sort((a, b) => a.at.localeCompare(b.at)).at(-1);
   const resuelta = avisos.length > 0 && avisos.every((f) => f.status === 'resuelto');
@@ -68,7 +70,7 @@ export function PanelTarea({ t, avisos, abrir, marcaGoogle, canEdit, isAdmin, ay
       )}
 
       {abierta ? (
-        <Bloque foco titulo={rapida ? '3 · Compruébalo tú' : t.nivel === 'responsable' && !isAdmin ? '3 · Pregunta antes de tocar nada' : '3 · Arréglalo'}>
+        <Bloque foco titulo={porComprobar ? '3 · Compruébalo tú' : t.nivel === 'responsable' && !isAdmin ? '3 · Pregunta antes de tocar nada' : '3 · Arréglalo'}>
           <TareaPasos t={t} />
           {n > 1 && t.confianza === 'por_comprobar' && !rapida && <p className="text-sm text-muted-foreground">Son {n} avisos distintos. Si uno es falsa alarma, descártalo en <Link href={`${hrefTarea(t)}#avisos`} className="underline underline-offset-2">«Los {n} avisos, uno a uno»</Link>.</p>}
           {ayudaPedida && <p className="text-sm text-info">Ya has pedido ayuda: la tiene tu responsable desde el {day(ayudaPedida.desde)}.</p>}
@@ -94,7 +96,7 @@ export function PanelTarea({ t, avisos, abrir, marcaGoogle, canEdit, isAdmin, ay
         <Bloque titulo="4 · Qué pasa después">
           <div className="grid gap-4 text-sm sm:grid-cols-2">
             <div>
-              <h4 className="font-semibold">{rapida ? 'Si es falsa alarma' : 'Si ya está arreglado'}</h4>
+              <h4 className="font-semibold">{rapida ? 'Si es falsa alarma' : porComprobar ? 'Si ya funciona' : 'Si ya está arreglado'}</h4>
               <p className="text-muted-foreground">
                 {rapida
                   ? `${n > 1 ? `Se cierran los ${n} avisos` : 'Se cierra el aviso'} y deja de contar como tarea. Brain no vuelve a avisar de esta causa en 90 días.`
@@ -109,7 +111,7 @@ export function PanelTarea({ t, avisos, abrir, marcaGoogle, canEdit, isAdmin, ay
         </Bloque>
       )}
       {abierta && canEdit && !isAdmin && t.accountIds.length > 0 && !ayudaPedida && (
-        <p className="text-sm text-muted-foreground">¿Atascado? «{rapida ? 'No estoy seguro' : t.nivel === 'responsable' ? 'Preguntar a mi responsable' : 'Pedir ayuda'}» le manda esta tarea con lo que has visto. La verás en «Esperando respuesta», en Mi día.</p>
+        <p className="text-sm text-muted-foreground">¿Atascado? Pide ayuda: tu responsable recibe esta tarea con lo que has visto. La verás en «Esperando respuesta», en Mi día.</p>
       )}
     </Caja>
   );

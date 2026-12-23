@@ -43,7 +43,7 @@ export default async function QueHacerPage({ params, searchParams }: { params: P
   if (!d) notFound();
   const { tablero, view, full } = carga;
   const [hacer, duda, espera] = (['hacer', 'duda', 'espera'] as const).map((b) => deCuenta(tablero[b], accountId));
-  const elegida = typeof sp.aviso === 'string' ? [...hacer, ...duda].find((x) => x.avisoIds.includes(sp.aviso!)) : undefined;
+  const elegida = typeof sp.aviso === 'string' ? [...hacer, ...duda, ...espera].find((x) => x.avisoIds.includes(sp.aviso!)) : undefined;
   const abierta = elegida ?? hacer[0] ?? duda[0] ?? null;
   const cuenta = full.accounts.find((a) => a.id === accountId);
   const [goal, plan, direcciones, requests] = await Promise.all([
@@ -52,7 +52,7 @@ export default async function QueHacerPage({ params, searchParams }: { params: P
     abierta ? aislada('dirección de la página', direccionesDe(t, abierta.avisoIds)) : null,
     canEdit ? aislada('peticiones de ayuda', reviewInbox(user, false)) : []
   ]);
-  const vivos = new Map<string, FindingView>([...view.urgent, ...view.overdue, ...view.decide.decisions, ...view.decide.fyi, ...view.decide.below].map((x) => [x.id, x]));
+  const vivos = new Map<string, FindingView>([...view.urgent, ...view.overdue, ...view.decide.decisions, ...view.decide.fyi, ...view.decide.below, ...view.waiting, ...view.following].map((x) => [x.id, x]));
   const avisos = abierta ? abierta.avisoIds.map((id) => vivos.get(id)).filter((x): x is FindingView => Boolean(x)) : [];
   const pedida = abierta ? (requests ?? []).find((r) => !r.closed && r.kind === 'hallazgo' && abierta.avisoIds.includes(r.source)) : undefined;
   const base = `/dashboard/ads/cuentas/${accountId}`;
@@ -84,7 +84,7 @@ export default async function QueHacerPage({ params, searchParams }: { params: P
 
       <Caja id="esperando" className="scroll-mt-24">
         <TituloSeccion nota="Vuelven solas a la lista si llega la fecha y siguen igual.">Esperando · {espera.length}</TituloSeccion>
-        {espera.length ? <div className="mt-2 divide-y">{espera.map((x) => <TareaVista key={x.id} t={x} modo="duda" sinAmbito acciones={<Link href={`/dashboard/ads/hallazgos/${x.avisoIds[0]}`} className={boton('borde')}>Ver</Link>} />)}</div> : <p className="mt-1.5 text-sm text-muted-foreground">Nada esperando al cliente ni al equipo.</p>}
+        {espera.length ? <div className="mt-2 divide-y">{espera.map((x) => <TareaVista key={x.id} t={x} modo="duda" sinAmbito enCuenta={`${base}/tareas`} acciones={<Link href={`${base}/tareas?aviso=${x.avisoIds[0]}`} className={boton('borde')}>Ver</Link>} />)}</div> : <p className="mt-1.5 text-sm text-muted-foreground">Nada esperando al cliente ni al equipo.</p>}
       </Caja>
 
       <Caja id="hecho" className="scroll-mt-24">
