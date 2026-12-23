@@ -23,6 +23,7 @@ import { CabeceraQueHacer, ListaYPanel } from '../../_tarea/marco';
 import { PanelTarea } from '../../_tarea/panel';
 import { TareaAviso } from '../../_ui/tarea-respuestas';
 import { Aviso, boton, Pantalla, Titulo } from '../../_ui/v2';
+import { OpenFoldOnHash } from '../../cuentas/[accountId]/account-actions';
 import { Diagnostico } from './diagnostico';
 
 export const dynamic = 'force-dynamic';
@@ -100,6 +101,8 @@ export default async function AdsTareaPage({ params }: { params: Promise<{ findi
   return (
     <Pantalla>
       <CrumbLabel label={t.titulo} />
+      {/* Quien llega con #avisos (historial, preparar un cambio) lo encuentra abierto. */}
+      <OpenFoldOnHash accountId={unaCuenta ?? ''} vista="estado" />
       <CabeceraQueHacer
         contexto={
           <>

@@ -468,7 +468,8 @@ describe('comunicaciones con clientes (base de datos)', () => {
         const denied = await sendError(id);
         expect(denied).toBeInstanceOf(Error);
         expect(String(denied)).toContain('El informe ha cambiado desde la revisión');
-        expect((await readMessage(id)).status).not.toBe('enviado');
+        // Queda como fallido y con su motivo: así se puede corregir y volver a aprobar.
+        expect(await readMessage(id)).toMatchObject({ status: 'fallido', lastError: 'El informe ha cambiado desde la revisión' });
 
         await db.update(clientMessages).set({ status }).where(and(eq(clientMessages.tenantId, T), eq(clientMessages.id, id)));
         setGuard(async () => {

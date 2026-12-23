@@ -116,6 +116,7 @@ export function PpcPanel({accountId,name,initial,simulated,source,embedded,allow
     {(embedded||op===initial) && source && <aside className="text-sm"><strong>Propuesta · {source.title}</strong>{source.lines.map((l,k)=><p key={k}>{l}</p>)}</aside>}
     <div className="space-y-3 break-words text-sm [overflow-wrap:anywhere]">
       <p className="font-semibold">{name}{inventory?.customerId && <span className="ml-2 text-sm font-normal text-muted-foreground">{inventory.customerId}</span>}</p>
+      <p className="text-muted-foreground">Preparar y aplicar un cambio lo hace el responsable.</p>
       <PlanFlash msg={flow.msg}/>
       {reading && <p role="status">Comprobando la cuenta…</p>}
       {flow.pending && <p role="status">{flow.plan?'Esperando respuesta de Google Ads…':'Preparando el cambio…'}</p>}

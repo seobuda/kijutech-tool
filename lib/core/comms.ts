@@ -260,7 +260,11 @@ export async function sendApprovedMessage(tenantId: string, id: string): Promise
   if (m.status !== 'aprobado' && m.status !== 'fallido') return { sent: false, detail: `estado ${m.status}` };
   // Se comprueba en cada intento; al lanzar, la cola conserva el trabajo y lo reintenta.
   const blocked = await clientMessageBlocker(tenantId, id, 'send');
-  if (blocked) throw new Error(blocked);
+  if (blocked) {
+    // Sin esto, agotados los intentos quedaba «aprobado» para siempre, sin motivo a la vista y sin poder corregirlo.
+    await db.update(clientMessages).set({ status: 'fallido', lastError: blocked.slice(0, 1000), updatedAt: new Date() }).where(and(eq(clientMessages.id, id), eq(clientMessages.tenantId, tenantId), inArray(clientMessages.status, ['aprobado', 'fallido'])));
+    throw new Error(blocked);
+  }
   const sender = mailSender();
   if (!sender) throw new Error('No hay buzón conectado para enviar correos a clientes');
   const people = await db

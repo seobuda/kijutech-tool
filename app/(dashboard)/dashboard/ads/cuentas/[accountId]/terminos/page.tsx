@@ -27,13 +27,15 @@ export default async function AdsTermsPage({ params, searchParams }: { params: P
   const vista = parseVista(TERMINOS_VISTAS, sp?.vista);
   // Montada dentro de Búsquedas (Ads v2): allí las vistas ya son sus propios enlaces y estas pestañas sobran.
   const dentro = sp?.dentro === '1';
-  const [view, canEdit] = await Promise.all([termBatchView(user.tenantId, accountId), checkPermission('edit').then((r) => r.ok)]);
+  const [view, canEdit, isAdmin] = await Promise.all([termBatchView(user.tenantId, accountId), checkPermission('edit').then((r) => r.ok), checkPermission('admin').then((r) => r.ok)]);
   if (!view) notFound();
   let apply: React.ReactNode = null;
   let applyInfo: ApplyInfo | undefined;
   if (vista === 'lote' && view.batch) {
     // Escritura (paquete C, decisión 9): aplicar lo aprobado con un clic y deshacer. Solo se pide en la vista que lo pinta.
-    const write = await accountWriteView(user.tenantId, view.account.id, user.id);
+    const escritura = await accountWriteView(user.tenantId, view.account.id, user.id);
+    // Preparar, aplicar y deshacer piden administración en el servidor: a quien no lo es no se le ofrece un botón que falla.
+    const write = isAdmin ? escritura : { ...escritura, canWrite: false, reason: 'lo aplica tu responsable' };
     // Mejora D7/D8: las de riesgo R2 (frases que a veces venden, cola larga del juez, n-gramas) se pegan a mano.
     const approved = view.groups.flatMap((g) => g.proposals).filter((p) => p.kind === 'negativa' && p.decision === 'aprobada' && !p.appliedAt);
     const approvedIds = approved.filter((p) => p.risk !== 'R2' && p.risk !== 'R3').map((p) => p.id);

@@ -1,3 +1,4 @@
+import { OpenFoldOnHash } from '../account-actions';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { cn } from '@/lib/utils';
@@ -244,10 +245,11 @@ async function Lote({ tenantId, accountId, vista }: { tenantId: string; accountI
   if (!view) return <Fallo que="el lote de búsquedas" href={`/dashboard/ads/cuentas/${accountId}/busquedas`} />;
   const listas = view.output.count;
   return (
-    <div id="aplicar" className="scroll-mt-32">
+    <div id="lote" className="scroll-mt-32">
       <Fold title={PLEGADO[vista].titulo} summary={listas > 0 ? `${plural(listas, 'exclusión anotada', 'exclusiones anotadas')} sin aplicar.` : view.source.lastError ? 'La última descarga falló: mira el estado.' : PLEGADO[vista].resumen} initiallyOpen={vista === 'lote' && listas > 0}>
         <AdsTermsPage params={Promise.resolve({ accountId })} searchParams={Promise.resolve({ vista, dentro: '1' })} />
       </Fold>
+      <OpenFoldOnHash accountId={accountId} vista="estado" />
     </div>
   );
 }
