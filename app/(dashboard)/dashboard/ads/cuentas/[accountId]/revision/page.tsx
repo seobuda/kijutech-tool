@@ -85,7 +85,7 @@ export default async function RevisionPage({ params }: { params: Promise<{ accou
         <CloseReviewForm accountId={accountId} suggestedNext={d.suggestedNextReview} levelLabel={nivel} unread={{ audit: Boolean(audit?.audit && !audit.audit.readAt), plan: Boolean(margin?.reviewAt && !margin.reviewReadAt) }} />
       </RevisionPasos>
       <Fold id="comprobaciones" title="La revisión completa de Brain" summary={`${audit?.audit ? `${plural(audit.items.length, 'comprobación', 'comprobaciones')}, ` : ''}historial de cambios, margen, visibilidad, después del clic y pendientes de terceros.`}>
-        {audit && signals && script ? <RevisionView d={d} canEdit={canEdit} audit={audit} signals={signals} script={script} margin={margin} visibility={visibility} today={today} /> : <Fallo que="la revisión completa" href={`${base}/revision`} />}
+        {audit && signals && script ? <RevisionView d={d} canEdit={canEdit} audit={audit} signals={signals} script={script} margin={margin} visibility={visibility} today={today} cierreFuera /> : <Fallo que="la revisión completa" href={`${base}/revision`} />}
       </Fold>
     </Pantalla>
   );

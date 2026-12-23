@@ -1,24 +1,24 @@
 import 'server-only';
 // Google Ads v2 · cargas de Búsquedas (de una cuenta y de todas). Consultas agrupadas: el número de lecturas no crece con el
 // número de cuentas. Quien llama ya comprobó el permiso. Sin llamadas a Google ni a la IA.
-import { and, desc, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { adsAccounts, adsCampaigns, adsDailyCampaign, adsTermAccounts, adsTermBatches, adsTermDaily, adsTermProposals, adsTerms } from '@/lib/db/schema';
 import { fichaFor } from '@/lib/ads/audit';
 import { classifyTerm } from '@/lib/ads/audit-rules';
-import { familias, palabraDe, plano, sinResultado, MIN_GASTO_BUSQUEDA, type BusquedaIn, type Familia, type PropuestaIn } from '@/lib/ads/familias';
+import { familias, palabraDe, plano, porMoneda, sinResultado, MAX_SIN_RESULTADO, MIN_GASTO_BUSQUEDA, type BusquedaIn, type Familia, type PropuestaIn } from '@/lib/ads/familias';
 
 const n = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 type Rango = { from: string; to: string };
 
 /** Lo pendiente de decidir de los lotes abiertos, de una cuenta o de todas las seguidas. */
-async function pendientes(tenantId: string, accountId?: string): Promise<PropuestaIn[]> {
+async function pendientes(tenantId: string, accountId?: string, ids?: string[]): Promise<PropuestaIn[]> {
   const rows = await db
     .select({ id: adsTermProposals.id, accountId: adsTermProposals.accountId, motive: adsTermProposals.motive, text: adsTermProposals.text, evidence: adsTermProposals.evidence, normas: adsTermProposals.termNorms, gasto: adsTermProposals.cost })
     .from(adsTermProposals)
     .innerJoin(adsTermBatches, eq(adsTermBatches.id, adsTermProposals.batchId))
     .innerJoin(adsAccounts, eq(adsAccounts.id, adsTermProposals.accountId))
-    .where(and(eq(adsTermProposals.tenantId, tenantId), eq(adsTermBatches.tenantId, tenantId), eq(adsTermBatches.status, 'abierto'), eq(adsTermProposals.kind, 'negativa'), eq(adsTermProposals.decision, 'pendiente'), isNull(adsTermProposals.appliedAt), accountId ? eq(adsTermProposals.accountId, accountId) : eq(adsAccounts.tracked, true)));
+    .where(and(eq(adsTermProposals.tenantId, tenantId), eq(adsTermBatches.tenantId, tenantId), eq(adsTermBatches.status, 'abierto'), eq(adsTermProposals.kind, 'negativa'), eq(adsTermProposals.decision, 'pendiente'), isNull(adsTermProposals.appliedAt), ids ? inArray(adsTermProposals.id, ids) : undefined, accountId ? eq(adsTermProposals.accountId, accountId) : eq(adsAccounts.tracked, true)));
   return rows.map((r) => ({ id: r.id, accountId: r.accountId, motive: r.motive, text: r.text, reason: String((r.evidence as { reason?: unknown } | null)?.reason ?? ''), normas: r.normas ?? [], gasto: n(r.gasto) }));
 }
 
@@ -72,15 +72,20 @@ export async function familiasCuenta(tenantId: string, accountId: string, r: Ran
   return { familias: familias(ps, b), medias: m.get(accountId)! };
 }
 
-export type DineroSinResultado = { accountId: string; cuantas: number; gasto: number; propuesto: number };
-export type FamiliasCartera = { familias: Familia[]; medias: Map<string, Medias>; dinero: DineroSinResultado | null; sinBusquedas: string[] };
+/** Las familias de unas propuestas concretas, con todas sus búsquedas: lo que el servidor mira antes de anotar una exclusión. */
+export async function familiasDePropuestas(tenantId: string, accountId: string, ids: string[], r: Rango): Promise<Familia[]> {
+  const ps = await pendientes(tenantId, accountId, ids);
+  return familias(ps, await busquedasDe(tenantId, ps, r));
+}
+
+export type DineroSinResultado = { moneda: string | null; accountId: string; cuantas: number; gasto: number; propuesto: number };
+export type FamiliasCartera = { familias: Familia[]; medias: Map<string, Medias>; /** Una por moneda, con la moneda de más cuentas primero. */ dinero: DineroSinResultado[]; sinBusquedas: string[] };
 
 export async function familiasCartera(tenantId: string, r: Rango, now: Date = new Date()): Promise<FamiliasCartera> {
   const ps = await pendientes(tenantId);
   const ids = [...new Set(ps.map((p) => p.accountId))];
   const [b, medias, dinero, sin] = await Promise.all([busquedasDe(tenantId, ps, r), mediasDe(tenantId, ids, r), dondeEstaElDinero(tenantId, r, now), sinDescargar(tenantId)]);
-  const propuesto = dinero ? ps.filter((p) => p.accountId === dinero.accountId).reduce((s, p) => s + p.gasto, 0) : 0;
-  return { familias: familias(ps, b), medias, dinero: dinero && { ...dinero, propuesto }, sinBusquedas: sin };
+  return { familias: familias(ps, b), medias, dinero: dinero.map((x) => ({ ...x, propuesto: ps.filter((p) => p.accountId === x.accountId).reduce((s, p) => s + p.gasto, 0) })), sinBusquedas: sin };
 }
 
 async function sinDescargar(tenantId: string): Promise<string[]> {
@@ -92,33 +97,38 @@ async function sinDescargar(tenantId: string): Promise<string[]> {
   return rows.map((x) => x.id);
 }
 
-/** La cuenta cuyas búsquedas generales gastan más sin un solo resultado. La marca y la competencia salen de su ficha. */
-async function dondeEstaElDinero(tenantId: string, r: Rango, now: Date): Promise<Omit<DineroSinResultado, 'propuesto'> | null> {
-  const gasto = sql<string>`sum(${adsTermDaily.cost})`;
-  const rows = await db
-    .select({ accountId: adsTermDaily.accountId, norm: adsTermDaily.termNorm, texto: sql<string>`min(${adsTermDaily.term})`, clics: sql<string>`sum(${adsTermDaily.clicks})`, gasto })
+/** Por moneda, la cuenta cuyas búsquedas generales gastan más sin un solo resultado. Marca y competencia salen de su ficha. */
+async function dondeEstaElDinero(tenantId: string, r: Rango, now: Date): Promise<Omit<DineroSinResultado, 'propuesto'>[]> {
+  // Las 20 de más gasto de CADA cuenta: un tope común se podría llenar con las de una sola moneda (o una sola cuenta).
+  const q = db
+    .select({
+      accountId: adsTermDaily.accountId, norm: adsTermDaily.termNorm, texto: sql<string>`min(${adsTermDaily.term})`.as('texto'), clics: sql<string>`sum(${adsTermDaily.clicks})`.as('clics'), gasto: sql<string>`sum(${adsTermDaily.cost})`.as('gasto'),
+      puesto: sql<number>`row_number() over (partition by ${adsTermDaily.accountId} order by sum(${adsTermDaily.cost}) desc)`.as('puesto')
+    })
     .from(adsTermDaily)
     .innerJoin(adsAccounts, and(eq(adsAccounts.id, adsTermDaily.accountId), eq(adsAccounts.tracked, true)))
     .leftJoin(adsTerms, and(eq(adsTerms.accountId, adsTermDaily.accountId), eq(adsTerms.termNorm, adsTermDaily.termNorm)))
     .where(and(eq(adsTermDaily.tenantId, tenantId), eq(adsTermDaily.source, 'busqueda'), gte(adsTermDaily.day, r.from), lte(adsTermDaily.day, r.to), sql`coalesce(${adsTerms.excluded}, false) = false`))
     .groupBy(adsTermDaily.accountId, adsTermDaily.termNorm)
     .having(sql`sum(${adsTermDaily.conversions}) < 0.05 and sum(${adsTermDaily.cost}) >= ${MIN_GASTO_BUSQUEDA}`)
-    .orderBy(desc(gasto))
-    .limit(400);
+    .as('q');
+  const [rows, cuentas] = await Promise.all([db.select().from(q).where(lte(q.puesto, 20)).orderBy(q.accountId, q.puesto), db.select().from(adsAccounts).where(and(eq(adsAccounts.tenantId, tenantId), eq(adsAccounts.tracked, true)))]);
   const por = new Map<string, BusquedaIn[]>();
   for (const x of rows) por.set(x.accountId, [...(por.get(x.accountId) ?? []), { norm: x.norm, texto: x.texto, clics: n(x.clics), gasto: n(x.gasto), resultados: 0 }]);
-  // Solo las tres candidatas con más gasto necesitan su ficha (tope fijo: no crece con la cartera).
-  const total = (xs: BusquedaIn[]) => xs.slice(0, 5).reduce((s, x) => s + x.gasto, 0);
-  const top = [...por].sort((a, b) => total(b[1]) - total(a[1])).slice(0, 3);
-  if (!top.length) return null;
-  const cuentas = await db.select().from(adsAccounts).where(and(eq(adsAccounts.tenantId, tenantId), inArray(adsAccounts.id, top.map(([id]) => id))));
-  const vistas = await Promise.all(
-    top.map(async ([id, lista]) => {
-      const ficha = await fichaFor(tenantId, cuentas.find((c) => c.id === id)!, now);
-      const xs = sinResultado(lista.map((x) => ({ ...x, clase: classifyTerm(x.norm, ficha?.brands ?? [], ficha?.competitors ?? []) })), new Set());
-      return { accountId: id, cuantas: xs.length, gasto: xs.reduce((s, x) => s + x.gasto, 0) };
+  const total = (id: string) => (por.get(id) ?? []).slice(0, MAX_SIN_RESULTADO).reduce((s, x) => s + x.gasto, 0);
+  const mejores = await Promise.all(
+    porMoneda(cuentas, (c) => c.currency).map(async ({ moneda, lista }) => {
+      // Solo las tres candidatas con más gasto de cada moneda necesitan su ficha: no crece con la cartera.
+      const top = lista.filter((c) => por.has(c.id)).sort((a, b) => total(b.id) - total(a.id)).slice(0, 3);
+      const vistas = await Promise.all(
+        top.map(async (c) => {
+          const ficha = await fichaFor(tenantId, c, now);
+          const xs = sinResultado(por.get(c.id)!.map((x) => ({ ...x, clase: classifyTerm(x.norm, ficha?.brands ?? [], ficha?.competitors ?? []) })), new Set());
+          return { moneda, accountId: c.id, cuantas: xs.length, gasto: xs.reduce((s, x) => s + x.gasto, 0) };
+        })
+      );
+      return vistas.filter((x) => x.cuantas > 0).sort((a, b) => b.gasto - a.gasto).slice(0, 1);
     })
   );
-  const [mejor] = vistas.filter((x) => x.cuantas > 0).sort((a, b) => b.gasto - a.gasto);
-  return mejor ?? null;
+  return mejores.flat();
 }

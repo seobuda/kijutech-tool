@@ -20,10 +20,13 @@ export const dynamic = 'force-dynamic';
 // Tanda 2 del piloto (3 dic 2026): tres vistas con `?vista=` (`TERMINOS_VISTAS`): «Lote» (por defecto: los enlaces de Hoy,
 // de los hallazgos y del chat no llevan `vista=` y caen aquí), «Explorar» y «Listas y estado». Encima de las pestañas, una
 // línea con de cuándo es el lote; un error de la descarga se ve en esa línea y en la pestaña, esté donde esté el usuario.
-export default async function AdsTermsPage({ params, searchParams }: { params: Promise<{ accountId: string }>; searchParams?: Promise<{ vista?: string | string[] }> }) {
+export default async function AdsTermsPage({ params, searchParams }: { params: Promise<{ accountId: string }>; searchParams?: Promise<{ vista?: string | string[]; dentro?: string | string[] }> }) {
   const user = await requirePagePermission('view');
   const { accountId } = await params;
-  const vista = parseVista(TERMINOS_VISTAS, (await searchParams)?.vista);
+  const sp = await searchParams;
+  const vista = parseVista(TERMINOS_VISTAS, sp?.vista);
+  // Montada dentro de Búsquedas (Ads v2): allí las vistas ya son sus propios enlaces y estas pestañas sobran.
+  const dentro = sp?.dentro === '1';
   const [view, canEdit] = await Promise.all([termBatchView(user.tenantId, accountId), checkPermission('edit').then((r) => r.ok)]);
   if (!view) notFound();
   let apply: React.ReactNode = null;
@@ -75,7 +78,7 @@ export default async function AdsTermsPage({ params, searchParams }: { params: P
           </>
         )}
       </p>
-      <ViewTabs tabs={tabs} active={vista} label="Vistas del lote de términos" />
+      {!dentro && <ViewTabs tabs={tabs} active={vista} label="Vistas del lote de términos" />}
       <TermBatch view={view} canEdit={canEdit} vista={vista} apply={apply} applyInfo={applyInfo} />
     </PageContainer>
   );

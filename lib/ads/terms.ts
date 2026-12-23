@@ -604,6 +604,22 @@ export async function decideProposals(tenantId: string, user: Who, ids: string[]
   return { message: msg, batchId: batch.id };
 }
 
+/** Deshacer una decisión: vuelve a pendiente y reabre el lote si se cerró al decidir. SOLO ANOTA: no escribe en Google Ads. */
+export async function undoDecision(tenantId: string, ids: string[], now = new Date()): Promise<{ accountId: string }> {
+  const list = await ts.proposalsByIds(tenantId, [...new Set(ids)].slice(0, 5000));
+  if (!list.length) throw new AdsTermError('Esas propuestas no existen.');
+  if (new Set(list.map((p) => p.batchId)).size !== 1) throw new AdsTermError('Las propuestas son de lotes distintos.');
+  const { batchId, accountId } = list[0];
+  const applying = await inflightProposalIds(tenantId, [accountId]);
+  if (list.some((p) => applying.has(p.id))) throw new AdsTermError('Alguna se está aplicando en Google Ads ahora mismo: espera un momento.');
+  const r = await ts.undoDecisionInBatch(tenantId, accountId, batchId, list.map((p) => p.id));
+  if (r.reason === 'no_vigente') throw new AdsTermError('Ya hay un lote más reciente: esta decisión no se puede deshacer.');
+  if (r.reason === 'nada') throw new AdsTermError('Ya están aplicadas en Google Ads: no cambian.');
+  const acc = await store.getAccount(tenantId, accountId);
+  if (acc) await refreshLotFinding(tenantId, acc, now);
+  return { accountId };
+}
+
 /**
  * Lote 6A (U13): «Marcar como pegadas a mano». Lo aprobado y sin aplicar del lote (negativas, también las que solo se pegan
  * a mano) queda «aplicada» con la fecha y quien lo marca, para que el lote no se quede abierto para siempre cuando el

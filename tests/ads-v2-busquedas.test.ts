@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { palabras } from '@/lib/ads/cuenta-v2';
-import { familias, juicio, MIN_CLICS_FAMILIA, palabraDe, queSignifica, sinResultado, type BusquedaIn, type PropuestaIn } from '@/lib/ads/familias';
+import { daResultados, porMoneda, familias, juicio, MIN_CLICS_FAMILIA, palabraDe, queSignifica, sinResultado, type BusquedaIn, type PropuestaIn } from '@/lib/ads/familias';
 
 const p = palabras('tienda');
 const b = (texto: string, clics: number, gasto: number, resultados = 0): BusquedaIn => ({ norm: texto, texto, clics, gasto, resultados });
@@ -65,9 +65,21 @@ describe('Ads v2 · Búsquedas · permisos', () => {
     }
   });
   it('excluir solo se ofrece a administración, con confirmación, y ningún botón aprueba varias familias', () => {
-    expect(botones.match(/esAdmin && recomendado/g)).toHaveLength(2);
-    expect(botones.match(/decidir\('aprobada'\)/g)).toHaveLength(1);
-    expect(todas).not.toMatch(/approveAdsTermGroupAction|decideAdsTermsAction/);
+    expect(botones).toContain('const puedeExcluir = esAdmin && !da;');
+    expect(botones.match(/\{puedeExcluir && recomendado/g)).toHaveLength(2);
+    expect(botones.match(/decidir\('excluir'\)/g)).toHaveLength(1);
+    for (const src of [botones, todas, cuenta]) expect(src).not.toMatch(/approveAdsTermGroupAction|decideAdsTermsAction/);
+  });
+  it('el aviso con «Deshacer» vive en la página, fuera de la tarjeta que desaparece', () => {
+    for (const src of [cuenta, todas]) expect(src).toMatch(/<AvisosFamilias>[\s\S]*<\/AvisosFamilias>/);
+    expect(botones.slice(botones.indexOf('export function FamiliaAcciones'))).not.toContain('Deshacer');
+  });
+  it('monedas distintas no se mezclan ni se ordenan juntas', () => {
+    const g = porMoneda([{ m: 'USD', n: 9 }, { m: 'EUR', n: 5 }, { m: null, n: 7 }, { m: 'EUR', n: 1 }], (x) => x.m);
+    expect(g.map((x) => [x.moneda, x.lista.map((y) => y.n)])).toEqual([['EUR', [5, 1]], [null, [7]], ['USD', [9]]]);
+  });
+  it('medio resultado ya cuenta como que la familia da resultados', () => {
+    expect([0, 0.49, 0.5, 1].map((resultados) => daResultados({ resultados }))).toEqual([false, false, true, true]);
   });
   it('escribir en Google Ads pide administración en el servidor', () => {
     const w = readFileSync(join(process.cwd(), 'lib', 'ads', 'write-actions.ts'), 'utf8');

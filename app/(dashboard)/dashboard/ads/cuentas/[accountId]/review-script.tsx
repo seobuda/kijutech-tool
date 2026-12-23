@@ -170,7 +170,7 @@ export function ScriptMargin({ s }: { s: ScriptView }) {
   );
 }
 
-export function ScriptBottom({ s, d, canEdit, levelLabel, unread }: { s: ScriptView; d: AccountDetail; canEdit: boolean; levelLabel: string; unread: { audit: boolean; plan: boolean } }) {
+export function ScriptBottom({ s, d, canEdit, levelLabel, unread, cierreFuera = false }: { s: ScriptView; d: AccountDetail; canEdit: boolean; /** El formulario de cierre ya está en otra parte de la pantalla (Revisión v2: tras los 4 pasos). */ cierreFuera?: boolean; levelLabel: string; unread: { audit: boolean; plan: boolean } }) {
   const a = d.account;
   const canSend = !a.simulated && Boolean(a.clientId);
   const cannotSend = a.simulated ? 'Cuenta simulada: el aviso es de muestra y no se envía a nadie.' : !a.clientId ? 'La cuenta no tiene cliente vinculado.' : null;
@@ -235,7 +235,7 @@ export function ScriptBottom({ s, d, canEdit, levelLabel, unread }: { s: ScriptV
             <span className="text-xs text-muted-foreground"> · Este mes: {Math.round(s.minutesMonth / 6) / 10} h registradas.</span>
           </p>
         )}
-        {canEdit ? <CloseReviewForm accountId={a.id} suggestedNext={d.suggestedNextReview} levelLabel={levelLabel} unread={unread} /> : <p className="text-xs text-muted-foreground">Hace falta permiso de edición para marcarla revisada.</p>}
+        {cierreFuera ? <p className="text-sm text-muted-foreground">Se termina arriba, al completar los 4 pasos.</p> : canEdit ? <CloseReviewForm accountId={a.id} suggestedNext={d.suggestedNextReview} levelLabel={levelLabel} unread={unread} /> : <p className="text-xs text-muted-foreground">Hace falta permiso de edición para marcarla revisada.</p>}
         {d.reviews.length > 0 && (
           <details>
             <summary className="cursor-pointer text-xs text-muted-foreground">Revisiones anteriores ({d.reviews.length})</summary>
