@@ -49,19 +49,20 @@ describe('tras aprobar la última: el lote sigue pendiente en la franja', () => 
   });
 });
 
-describe('cableado de la página Hoy', () => {
-  const src = readFileSync(join(process.cwd(), 'app/(dashboard)/dashboard/ads/hoy-anterior.tsx'), 'utf8');
+describe('cableado de Mi día (lo que decide una persona)', () => {
+  const src = readFileSync(join(process.cwd(), 'app/(dashboard)/dashboard/ads/_mi-dia/decisiones.tsx'), 'utf8');
   it('con «Solo lo mío» se leen los lotes si puede editar y se filtran a sus cuentas', () => {
-    expect(src).toMatch(/ready && \(!mine \|\| canEdit\)/);
-    expect(src).toMatch(/mineLots\(lotRows, \{ canEdit, isPilot: isPilotMine, mineAccounts \}\)/);
+    expect(src).toMatch(/!mine \|\| o\.canEdit \? aislada\('lotes por aplicar'/);
+    expect(src).toMatch(/mineLots\(lotRows, \{ canEdit: o\.canEdit, isPilot: esPiloto, mineAccounts: cuentas \}\)/);
     expect(src).toMatch(/kind: 'lote_terminos'/);
   });
-  it('lotApply ya no se apaga con «Solo lo mío» y la franja lo cuenta', () => {
+  it('lotApply ya no se apaga con «Solo lo mío» y el resumen lo cuenta', () => {
     expect(src).not.toMatch(/const lotApply = mine \? undefined/);
-    expect(src).toMatch(/extraPending: pilotTotal \+ extraLots/);
+    expect(src).toMatch(/const pendiente = d\.proposals\.length \+ piloto \+ lotes\.extra\.length \+ due\.length;/);
+    expect(src).toContain("lotes.extra.length > 0 && `${plural(lotes.extra.length, 'lote')} por aplicar`");
   });
   it('un fallo del reparto no da un cero: se avisa con «Reintentar»', () => {
-    expect(src).toMatch(/lotsFailed = true/);
-    expect(src).toMatch(/const lotsError = lotsFailed/);
+    expect(src).toContain("!lotRows && 'los lotes por aplicar'");
+    expect(src).toMatch(/d\.fallos\.length > 0 && <LoadError/);
   });
 });

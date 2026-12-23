@@ -2,7 +2,7 @@
 
 // Marco de Google Ads v2: menú lateral con sus dos modos, selector de cuenta y ayuda. La lista de cuentas llega del servidor,
 // ya filtrada por tenant; los contadores se piden aparte para no retrasar la página (D12: una sola fuente, tareas-datos.ts).
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import useSWR from 'swr'
@@ -46,6 +46,12 @@ export function AdsNavShell({ accounts, isAdmin, matureDay, children }: Props) {
     fetcher,
     { refreshInterval: 300_000, dedupingInterval: 10_000 },
   )
+  // Al responder una tarea la página se refresca y `accounts` llega nuevo: los contadores se vuelven a pedir con ella.
+  const first = useRef(true)
+  useEffect(() => {
+    if (first.current) first.current = false
+    else void mutate()
+  }, [accounts, mutate])
 
   const found = accounts?.find((a) => a.id === place.accountId)
   const account: NavDatum<NavAccount> = accounts === null ? { status: 'error' } : found ? { status: 'ready', value: found } : { status: 'unavailable' }

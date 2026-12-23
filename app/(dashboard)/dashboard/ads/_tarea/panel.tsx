@@ -70,7 +70,7 @@ export function PanelTarea({ t, avisos, abrir, marcaGoogle, canEdit, isAdmin, ay
       {abierta ? (
         <Bloque foco titulo={rapida ? '3 · Compruébalo tú' : t.nivel === 'responsable' && !isAdmin ? '3 · Pregunta antes de tocar nada' : '3 · Arréglalo'}>
           <TareaPasos t={t} />
-          {n > 1 && t.confianza === 'por_comprobar' && !rapida && <p className="text-sm text-muted-foreground">Son {n} avisos distintos. Si uno es falsa alarma, descártalo en <Link href={hrefTarea(t)} className="underline underline-offset-2">«Los {n} avisos, uno a uno»</Link>.</p>}
+          {n > 1 && t.confianza === 'por_comprobar' && !rapida && <p className="text-sm text-muted-foreground">Son {n} avisos distintos. Si uno es falsa alarma, descártalo en <Link href={`${hrefTarea(t)}#avisos`} className="underline underline-offset-2">«Los {n} avisos, uno a uno»</Link>.</p>}
           {ayudaPedida && <p className="text-sm text-info">Ya has pedido ayuda: la tiene tu responsable desde el {day(ayudaPedida.desde)}.</p>}
           {canEdit ? <TareaRespuestas t={t} abrir={abrir} esAdmin={isAdmin} conAyuda={!ayudaPedida} /> : <p className="text-sm text-muted-foreground">Solo puedes mirar: responder necesita permiso de edición.</p>}
           {abrir?.comprobar && <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">En Google Ads, comprueba que estás en la cuenta <AccountIdCopy label={abrir.comprobar} /></p>}

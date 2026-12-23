@@ -57,6 +57,7 @@ export default async function QueHacerPage({ params, searchParams }: { params: P
   const resultados = plan?.outcomes ?? [];
   const simulada = d.simulatedMode || d.account.simulated;
 
+  const comprobada = Boolean(full.coverage.accounts.find((a) => a.accountId === accountId)?.checked);
   return (
     <Pantalla>
       <CabeceraQueHacer
@@ -73,8 +74,8 @@ export default async function QueHacerPage({ params, searchParams }: { params: P
           <PanelTarea key={abierta.id} t={abierta} avisos={avisos} abrir={abrirDe(abierta, direcciones ?? {}, cuenta?.customerId)} marcaGoogle={abierta.avisoIds.some((id) => direcciones?.[id]?.marcaGoogle)} canEdit={canEdit} isAdmin={isAdmin} ayudaPedida={pedida ? { desde: pedida.created } : null} />
         </ListaYPanel>
       ) : (
-        <Vacio titulo="No hay tareas en esta cuenta" accion={<Link href="/dashboard/ads" className={boton('secundario')}>Volver a Mi día</Link>}>
-          {sinTareas(Boolean(cuenta), Boolean(full.coverage.accounts.find((a) => a.accountId === accountId)?.checked))}
+        <Vacio titulo={comprobada ? 'No hay tareas en esta cuenta' : 'Todavía no se sabe si hay tareas'} accion={<Link href="/dashboard/ads" className={boton('secundario')}>Volver a Mi día</Link>}>
+          {sinTareas(Boolean(cuenta), comprobada)}
         </Vacio>
       )}
 

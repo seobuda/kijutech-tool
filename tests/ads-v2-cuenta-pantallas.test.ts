@@ -26,6 +26,7 @@ const hoy = zonedParts(new Date(), 'Europe/Madrid').date;
 let llena = '';
 let vacia = '';
 let dolares = '';
+let estrena = '';
 let lote = '';
 const ids = { vende: '', cae: '' };
 
@@ -70,6 +71,10 @@ beforeAll(async () => {
   const [bd] = await db.insert(adsTermBatches).values({ tenantId: t.id, accountId: dolares, periodFrom: addDays(hoy, -32), periodTo: addDays(hoy, -3), summary: RESUMEN }).returning();
   lote = bd.id;
   ids.cae = (await db.insert(adsTermProposals).values({ ...p, batchId: bd.id, accountId: dolares, campaignNativeId: '88', currency: 'USD', motive: 'gratis', text: 'gratis', termNorms: ['semillas gratis'], cost: '50', clicks: 60, evidence: { reason: 'busca algo gratis («gratis»)' } }).returning())[0].id;
+  estrena = await cuenta('9990009914', 'Cuenta que estrena', 'contactos', null);
+  const [ce] = await db.insert(adsCampaigns).values({ tenantId: t.id, accountId: estrena, nativeId: '89', name: 'Campaña nueva', channelType: 'SEARCH', status: 'ENABLED' }).returning();
+  await db.insert(adsDailyCampaign).values(dias.map((day, i) => ({ tenantId: t.id, accountId: estrena, campaignId: ce.id, day, impressions: 1000, clicks: 40, cost: '30', conversions: i < 31 ? '2' : '0' })));
+  await db.insert(adsDailyCoverage).values(dias.map((day) => ({ tenantId: t.id, accountId: estrena, day, complete: true })));
 }, 60_000);
 afterAll(cleanup);
 
@@ -151,6 +156,10 @@ describe('Ads v2 · pantallas de cuenta con base de datos', () => {
     for (const x of ['Lo que más restó', 'Campaña cara', 'Cada clic cuesta más.']) expect(html).toContain(x);
     expect(html).toMatch(/gasto [^<]+ → [^<]+ · leads /);
     expect(html).not.toMatch(/· conversiones /);
+  }, 60_000);
+  it('Por qué, explicando el coste, no se cae si el periodo anterior tiene 0 resultados', async () => {
+    expect(await abre(await PAGINAS[1][1](), estrena, { m: 'cpl' })).toContain('No se puede repartir el cambio');
+    expect(await abre(await PAGINAS[1][1](), estrena)).toContain('Lectura:');
   }, 60_000);
   it('Resumen: sin comprobar no dice «hoy no hay tareas»', async () => {
     const html = await abre(await PAGINAS[0][1](), vacia);

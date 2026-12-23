@@ -90,7 +90,7 @@ export const FINDING_GUIDE: Record<FindingKind, FindingGuide> = {
     ]
   },
   medicion_rota: {
-    why: 'Si la conversión deja de contarse (o cuenta de más), Google puja a ciegas y todas las demás cifras de la cuenta dejan de ser fiables.',
+    why: 'Si la conversión no se cuenta bien, Google puja a ciegas. Tampoco te puedes fiar de las demás cifras de la cuenta.',
     steps: [
       'Haz una conversión de prueba (formulario o llamada) y comprueba en Google Ads → Conversiones que aparece en las próximas horas.',
       'Revisa la etiqueta en la web (Tag Assistant) y si alguien ha cambiado la web o el formulario hace poco.',

@@ -524,19 +524,20 @@ describe('Ads · Cartera y Hoy · las páginas y la carga (código fuente)', () 
     expect(table).toContain('withPeriod(`/dashboard/ads/cuentas/${r.accountId}`, pq)');
   });
 
-  it('Hoy no lleva selector de fechas; la salud y las cifras de 7 días van en paralelo y aisladas', () => {
+  it('Mi día no lleva selector de fechas; la salud y las cifras van en paralelo y aisladas', () => {
     const page = read(...ADS, 'page.tsx');
     expect(page).not.toContain('PeriodPicker');
     expect(page).toContain("requirePagePermission('view')");
-    expect(page).toContain('<HoyFranja');
-    // 10 dic 2026: la página pide las tres cosas con `hoyScreenData` (lecturas comunes compartidas), en paralelo con los
-    // permisos; dentro, la salud y las cifras de 7 días siguen aisladas con su `.catch`.
-    expect(page).toContain('hoyScreenData(user.tenantId)');
+    // Las lecturas comunes (bandeja, salud y 7 días) llegan compartidas por `hoyScreenData`, la misma fuente que el menú.
+    expect(page).toContain('cargaTablero(user.tenantId');
+    expect(read('lib', 'ads', 'tareas-datos.ts')).toContain('hoyScreenData(tenantId)');
+    expect(page).toMatch(/Promise\.all\(\[[\s\S]*?aislada\('cifras de 30 días', carteraPeriod\(/);
     const views = read('lib', 'ads', 'views.ts');
     expect(views).toMatch(/portfolioView\(tenantId, now, undefined, base\)\.catch\(/);
     expect(views).toMatch(/carteraPeriod\(tenantId, carteraPeriodOf\(\{ p: '7' \}, now\)[\s\S]*?\.catch\(/);
-    // Lo de siempre sigue: las cuatro vistas, «Solo lo mío», la bandeja y el glosario.
-    for (const piece of ['<ViewTabs tabs={tabs} active={vista} label="Vistas de Hoy" />', 'Solo lo mío', '<BandejaAvance', 'Palabras de esta pantalla']) expect(page).toContain(piece);
+    // Lo de siempre sigue: «Solo lo mío», el avance del día, lo que decide una persona y el glosario.
+    for (const piece of ['Solo lo mío', '<progress', '<DecisionesPlegadas']) expect(page).toContain(piece);
+    expect(read(...ADS, '_mi-dia', 'decisiones.tsx')).toContain('Palabras de esta pantalla');
   });
 
   it('la carga es de servidor, filtra por tenant en las dos consultas, agrupa (no va cuenta a cuenta) y no llama a Google ni a la IA', () => {

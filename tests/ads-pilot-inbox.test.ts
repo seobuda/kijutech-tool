@@ -525,12 +525,11 @@ describe('ADS-17-HOY · barreras sobre el código', () => {
     expect(data).not.toMatch(/CARD_LIMIT|cards\.slice\(0,/);
     expect(data).toContain("kind: 'error'");
     expect(data).toContain('pilotPage(cards.length');
-    const page = readFileSync(join(ADS, 'hoy-anterior.tsx'), 'utf8');
-    // Un fallo ya no se convierte en «nada» ni en una lista vacía.
-    expect(page).not.toMatch(/return null;\s*\}\)\s*:\s*Promise\.resolve\(null\)/);
-    expect(page).not.toContain('return noLots;');
-    expect(page).toContain('extraPending: pilotTotal + extraLots');
-    expect(page).toContain('incomplete');
+    const page = readFileSync(join(ADS, '_mi-dia', 'decisiones.tsx'), 'utf8');
+    // Un fallo ya no se convierte en «nada» ni en una lista vacía: se dice en el resumen y en el sitio, con «Reintentar».
+    expect(page).toContain("?? (o.canEdit ? { kind: 'error' } : { kind: 'hidden' })");
+    expect(page).toContain('const pendiente = d.proposals.length + piloto + lotes.extra.length + due.length;');
+    expect(page).toContain("(d.fallos.length > 0 || d.pilotError) && 'algo no se ha podido cargar'");
     expect(page).toContain('<LoadError');
   });
 
@@ -539,9 +538,9 @@ describe('ADS-17-HOY · barreras sobre el código', () => {
     expect(data).toContain('{ readOnly: true }');
     expect(data).toContain('[ADS_PILOT_FAMILY]');
     expect(data).not.toMatch(/sweepVerifications|decideAsPilot|submitVerification\b|savePilots/);
-    const page = readFileSync(join(ADS, 'hoy-anterior.tsx'), 'utf8');
+    const page = readFileSync(join(ADS, '_mi-dia', 'decisiones.tsx'), 'utf8');
     expect(page).not.toContain('sweepVerifications');
-    expect(page).toContain('loadPilot(user, { isAdmin, canEdit');
+    expect(page).toContain('loadPilot(user, { isAdmin: o.isAdmin, canEdit: o.canEdit');
     // Las tarjetas y verificaciones son las de Para ti / Mi cabina (sus acciones comprueban permiso y familia).
     const inbox = src('app', '(dashboard)', 'dashboard', 'ads', '_piloto', 'pilot-inbox.tsx');
     expect(inbox).toContain("from '@/app/(dashboard)/dashboard/para-ti/action-card'");

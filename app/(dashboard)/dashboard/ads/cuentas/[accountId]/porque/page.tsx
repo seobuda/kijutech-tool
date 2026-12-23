@@ -142,6 +142,9 @@ function Factores({ view, tipo, cpl, moneda }: { view: NonNullable<Ready['view']
   const fs = factores(view.chain, p, moneda);
   const [r] = view.chain;
   const l = lectura(view, p);
+  // Sin cifras en el periodo anterior no hay lectura del coste: se dice el motivo (`caveat`), que es lo único que se sabe.
+  const coste = view.reading.at(0) ?? view.caveat;
+  const lee = cpl && coste ? conPalabras(coste, p) : l.texto;
   const fmt = (v: number | null) => (v === null ? `sin ${p.muchas}` : cpl ? money(v, moneda) : num(v));
   const CUANTAS = ['', 'una cosa', 'dos cosas', 'tres cosas', 'cuatro cosas'];
   return (
@@ -158,7 +161,7 @@ function Factores({ view, tipo, cpl, moneda }: { view: NonNullable<Ready['view']
       )}
       <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
         <ChipConfianza valor={l.confianza} />
-        <span className="min-w-0 flex-1 basis-60"><strong>Lectura:</strong> {cpl ? conPalabras(view.reading[0], p) : l.texto}</span>
+        <span className="min-w-0 flex-1 basis-60"><strong>Lectura:</strong> {lee}</span>
       </p>
       {cpl && view.reading.length > 1 && <ul className="list-disc pl-5 text-sm text-muted-foreground">{view.reading.slice(1).map((t) => <li key={t}>{conPalabras(t, p)}</li>)}</ul>}
     </Caja>

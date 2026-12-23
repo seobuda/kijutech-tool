@@ -118,6 +118,12 @@ describe('Google Ads · ficha de cuenta (U7, U11, U12; piloto PA-PRES-01)', () =
   });
   it('sin índice de anclas; cada vista pide solo sus datos; el ancla antigua abre su vista', () => {
     expect(page).not.toContain('aria-label="Índice');
+    // Ads v2: el Resumen completo de siempre vive en resumen-anterior.tsx y se abre con ?vista=.
+    expect(page).toContain('<ResumenAnterior');
+    return resumenAnterior(read('cuentas', '[accountId]', 'resumen-anterior.tsx'));
+  });
+  const resumenAnterior = (page: string) => {
+    expect(page).not.toContain('aria-label="Índice');
     expect(page).toContain('parseVista(RESUMEN_VISTAS');
     expect(page).toContain('<OpenFoldOnHash key={vista}');
     const start = page.indexOf("if (vista === 'estado')");
@@ -134,7 +140,7 @@ describe('Google Ads · ficha de cuenta (U7, U11, U12; piloto PA-PRES-01)', () =
       expect(estadoBranch).toMatch(new RegExp('showOpportunities\\s*\\?\\s*(?:await\\s+)?' + source + '\\(user\\.tenantId,\\s*' + (source === 'detectAccount' ? 'd,' : 'accountId[,)]')));
     }
     expect(estadoBranch).toMatch(/showOpportunities\s*&&\s*<AccountOpportunities\b/);
-  });
+  };
   it('todo plegado lleva su resumen (CA11)', () => {
     for (const src of [estado, revision]) {
       for (const m of src.matchAll(/<Fold[\s\S]*?>/g)) expect(m[0], m[0]).toContain('summary=');

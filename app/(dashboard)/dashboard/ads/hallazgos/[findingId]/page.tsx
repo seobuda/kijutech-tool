@@ -124,7 +124,7 @@ export default async function AdsTareaPage({ params }: { params: Promise<{ findi
           <Diagnostico view={view} canEdit={canEdit} />
         </Fold>
       )}
-      <Fold title={otros.length ? `Los ${otros.length + 1} avisos, uno a uno` : 'El aviso con su historial'} summary="Datos, respuestas anteriores, preparar un cambio y preguntar a la IA">
+      <Fold id="avisos" initiallyOpen={otros.length > 0} title={otros.length ? `Los ${otros.length + 1} avisos, uno a uno` : 'El aviso con su historial'} summary="Datos, respuestas anteriores, preparar un cambio y preguntar a la IA">
         <div className="space-y-3">
           <FindingCard f={f} canEdit={canEdit} guideOpen />
           {otros.map((x) => <FindingCard key={x.id} f={x} canEdit={canEdit} compact />)}

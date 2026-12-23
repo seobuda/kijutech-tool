@@ -40,7 +40,7 @@ export function FamiliaTarjeta({ f, medias, tipo, moneda, cuenta, canEdit, esAdm
       <FamiliaAcciones accountId={f.accountId} ids={f.ids} nombre={nombreFamilia(f)} propuestas={f.propuestas} recomendado={j.valor === 'excluir' ? 'excluir' : j.valor === 'no_excluir' ? 'dejar' : null} da={daResultados(f)} canEdit={canEdit} esAdmin={esAdmin} aplicarHref={aplicarHref} />
       {f.lista.length > 0 && (
         <details className="text-sm">
-          <summary className="flex min-h-11 cursor-pointer items-center font-medium text-brand underline underline-offset-4">Ver las {num(Math.min(f.lista.length, 100))} búsquedas{f.lista.length > 100 ? ` con más clics de ${num(f.lista.length)}` : ''}</summary>
+          <summary className="flex min-h-11 cursor-pointer items-center font-medium text-brand underline underline-offset-4">{f.lista.length === 1 ? 'Ver la búsqueda' : `Ver las ${num(Math.min(f.lista.length, 100))} búsquedas`}{f.lista.length > 100 ? ` con más clics de ${num(f.lista.length)}` : ''}</summary>
           <ul className="divide-y">
             {f.lista.slice(0, 100).map((b) => (
               <li key={b.norm} className="flex flex-wrap justify-between gap-x-4 py-2"><span>{b.texto}</span><span className={cn('tabular-nums', b.resultados < 0.05 && 'text-muted-foreground')}>{plural(b.clics, 'clic')} · {money(b.gasto, moneda)}{b.resultados >= 0.05 ? ` · ${cuantas(b.resultados, p)}` : ''}</span></li>

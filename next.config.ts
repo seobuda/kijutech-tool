@@ -44,6 +44,7 @@ const nextConfig: NextConfig = {
       { source: '/dashboard/ads/leads', destination: '/dashboard/ads/medicion', permanent: false },
       { source: '/dashboard/ads/ajustes/cuentas', destination: '/dashboard/ads/alta', permanent: false },
       { source: '/dashboard/ads/cuentas/:accountId/terminos', destination: '/dashboard/ads/cuentas/:accountId/busquedas', permanent: false },
+      { source: '/dashboard/ads/cuentas/:accountId/rendimiento', has: [{ type: 'query', key: 'nivel', value: 'terminos' }], destination: '/dashboard/ads/cuentas/:accountId/busquedas', permanent: false },
       { source: '/dashboard/ads/cuentas/:accountId/rendimiento', destination: '/dashboard/ads/cuentas/:accountId/campanas', permanent: false },
       { source: '/dashboard/ads/cuentas/:accountId/acuerdo', destination: '/dashboard/ads/cuentas/:accountId/objetivo', permanent: false }
     ];
