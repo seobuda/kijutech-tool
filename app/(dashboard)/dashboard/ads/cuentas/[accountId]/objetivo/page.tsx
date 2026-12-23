@@ -39,6 +39,7 @@ export default async function ObjetivoPage({ params }: { params: Promise<{ accou
       </Titulo>
       {v.simulated && <Aviso titulo="Cuenta simulada.">Puedes probar el cálculo, pero no se guarda.</Aviso>}
       {pactado && v.triggers.length > 0 && <Aviso titulo="Toca revisar el objetivo.">{v.triggers.map((t) => t.label).join(' ')}</Aviso>}
+      {d.otroTipo.length > 0 && <Aviso titulo="Este objetivo es de todo el cliente.">También se compararía con él {d.otroTipo.join(', ')}, que {d.otroTipo.length === 1 ? 'es' : 'son'} de otro tipo. Un coste por venta no sirve para medir contactos, ni al revés.</Aviso>}
       {tipo === null ? (
         <Vacio
           titulo="Primero hay que decir qué quiere conseguir esta cuenta"
@@ -49,7 +50,7 @@ export default async function ObjetivoPage({ params }: { params: Promise<{ accou
       ) : (
         <Rapido
           accountId={accountId} cuenta={v.accountName} tipo={tipo} base={v.form} inicial={respuestasDe(v.form, tipo)} moneda={v.currency} leadsPorMes={v.leadsPerMonth}
-          canEdit={canEdit} isAdmin={isAdmin} noSePuede={v.cannotSave} necesitaMotivo={v.versions.length > 0} hoy={d.hoy} version={version} completo={pactado && respuestasDe(v.form, tipo) === null}
+          canEdit={canEdit} isAdmin={isAdmin} noSePuede={v.cannotSave} necesitaMotivo={v.versions.length > 0} hoy={d.hoy} cuotaOculta={v.feeHidden} version={version} completo={pactado && respuestasDe(v.form, tipo) === null}
           ahora={d.ahora} media90={d.media90}
           lateral={
             <>

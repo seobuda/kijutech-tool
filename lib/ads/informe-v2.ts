@@ -25,7 +25,10 @@ export type Partes = { hicimos: string; esperamos: string; necesitamos: string }
 export function frase(d: DatosInforme): string {
   const v = voz(d.tipo);
   const n = Number.isInteger(d.resultados) ? num(d.resultados) : `${v.unos} ${num(d.resultados, 0)}`;
-  const base = d.resultados > 0 && d.coste !== null
+  // Google reparte conversiones en decimales: «unos 0 contactos» no dice nada.
+  const base = d.resultados > 0 && d.resultados < 1
+    ? `En ${d.mes} invertiste ${money(d.gasto, d.moneda)} y no llegó ni ${v.uno === 'venta' ? 'una venta entera' : `un ${v.uno} entero`}: Google reparte ${v.uno === 'venta' ? 'cada venta' : `cada ${v.uno}`} entre varios anuncios.`
+    : d.resultados > 0 && d.coste !== null
     ? `En ${d.mes} invertiste ${money(d.gasto, d.moneda)} y conseguiste ${n} ${d.resultados === 1 ? v.uno : v.varios}, a ${money(d.coste, d.moneda)} ${v.cada}.`
     : `En ${d.mes} invertiste ${money(d.gasto, d.moneda)} y no llegó ${v.ninguno}.`;
   const extra: string[] = [];

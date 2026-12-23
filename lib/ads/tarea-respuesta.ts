@@ -73,11 +73,11 @@ export function limpiaAvisos(ids: unknown): string[] {
 const DE_COMPROBAR = new Set(['landing_caida', 'medicion_rota', 'lead_no_llega', 'llamadas']);
 /**
  * Respuestas que valen para la tarea entera. Con varios avisos no se crea una tarea de ClickUp por cada uno, y «No es un
- * problema» (calla 90 días) no se da de golpe a varias direcciones o mediciones: se responde en el aviso concreto.
+ * problema» (calla 90 días) o «El cliente lo quiere así» (un año) no se dan de golpe a varias direcciones o mediciones: se responden en el aviso concreto.
  */
 export function permitidaEnGrupo(respuesta: string, t: Comprobable & { avisos: number }): boolean {
   if (respuesta === 'encargar') return t.avisos <= 1;
-  return respuesta !== 'no_es_problema' || t.avisos <= 1 || t.comprobaciones === 1 || !DE_COMPROBAR.has(t.kind);
+  return (respuesta !== 'no_es_problema' && respuesta !== 'cliente_lo_quiere') || t.avisos <= 1 || t.comprobaciones === 1 || !DE_COMPROBAR.has(t.kind);
 }
 
 /** Lo que el servidor sabe de los avisos que va a responder: se decide con esto, no con lo que diga el navegador. */

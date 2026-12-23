@@ -138,7 +138,7 @@ export function veredicto(antes: number | null, ahora: number | null, campanas: 
 
 // --- El mes ------------------------------------------------------------------------------------------------------------
 
-export type MesEnCurso = { resultados: number; diasMaduros: number; diasMes: number } | null;
+export type MesEnCurso = { resultados: number; diasMaduros: number; diasMes: number; /** Último día maduro: los resultados llegan hasta ahí, el gasto hasta hoy. */ hasta: string } | null;
 /** A este ritmo, cuántas acabarán siendo. Regla de tres sobre días maduros; null con menos de 7 (no dice nada). */
 export function ritmoResultados(m: MesEnCurso): number | null {
   if (!m || m.diasMaduros < 7) return null;

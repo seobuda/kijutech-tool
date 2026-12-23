@@ -40,6 +40,8 @@ describe('Informe v2: texto', () => {
   });
   it('sin resultados no divide ni inventa', () => {
     expect(frase(datos({ resultados: 0, coste: null }))).toContain('no llegó ninguna venta');
+    expect(frase(datos({ resultados: 0.3, coste: 1000 }))).toMatch(/no llegó ni una venta entera/);
+    expect(frase(datos({ resultados: 0.3, coste: 1000 }))).not.toMatch(/unas 0|1\.?000 € cada/);
     expect(componInforme(datos({ resultados: 0, coste: null }), partesIniciales(datos()))).toContain('Sin datos');
   });
   it('«Qué hicimos» empieza vacío y no promete sin previsión', () => {

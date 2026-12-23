@@ -24,10 +24,12 @@ function datosDe(d: MesDatos): DatosInforme | null {
   const c = v.computed.close;
   if (c.status !== 'ready' || v.computed.blockedReason) return null;
   const s = v.computed.split;
+  // Con el mes cerrado el total queda fijado, pero Google puede corregir después el reparto: si ya no suma lo mismo, no se enseña.
+  const cuadra = s.status === 'ready' && Math.abs(s.nonBrand.conversions + s.brand.conversions + s.automatic.conversions - c.conversions) < 0.5;
   return {
     tipo: d.cuenta.tipo, mes: v.monthLabel.split(' de ')[0], mesSiguiente: monthLabel(nextMonth(v.month)).split(' de ')[0], cliente: d.cuenta.cliente ?? d.cuenta.nombre, moneda: d.cuenta.moneda,
     gasto: c.spend, resultados: c.conversions, coste: c.cpl, referencia: v.computed.targetCpl, medicionRota: v.computed.measurementBroken,
-    origen: s.status === 'ready' && s.termsAvailable ? { nuevos: s.nonBrand.conversions, marca: s.brand.conversions, automatica: s.automatic.conversions } : null,
+    origen: s.status === 'ready' && s.termsAvailable && (v.stored?.status !== 'cerrado' || cuadra) ? { nuevos: s.nonBrand.conversions, marca: s.brand.conversions, automatica: s.automatic.conversions } : null,
     prevision: d.previsionSiguiente, pendientes: v.computed.asks.lines
   };
 }

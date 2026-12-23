@@ -298,7 +298,7 @@ export async function monthView(tenantId: string, accountId: string, monthParam:
     const dates = `${wholeMonth ? 'datos' : 'parcial, datos'} del ${close.effective.from} al ${close.effective.to}`;
     const cplText = close.cpl !== null ? `, CPL ${money(close.cpl, acc.currency)}` : '';
     const projectionText = !close.calendarFinished && close.projection !== null ? ` (mes en curso; proyección ${money(close.projection, acc.currency)})` : '';
-    monthLine = `${monthLabel(month)} (${dates}): ${money(close.spend, acc.currency)}, ${n1(close.conversions)} leads${cplText}${projectionText}`;
+    monthLine = `${monthLabel(month)} (${dates}): ${money(close.spend, acc.currency)}, ${n1(close.conversions)} ${acc.accountType === 'tienda' ? 'ventas' : 'leads'}${cplText}${projectionText}`;
   }
   const meeting = meetingSheet({
     clientName: name,

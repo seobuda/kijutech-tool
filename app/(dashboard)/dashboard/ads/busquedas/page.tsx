@@ -65,7 +65,7 @@ export default async function BusquedasTodasPage() {
           ))}
           <AvisosFamilias>
           <section className="flex flex-col gap-3">
-            <TituloSeccion nota={canEdit && !esAdmin && decidir.length > 0 ? 'Si estás de acuerdo con excluir una, déjala aquí: la confirma tu responsable.' : undefined}>Familias para decidir · {num(decidir.length)}</TituloSeccion>
+            <TituloSeccion nota={canEdit && !esAdmin && decidir.length > 0 ? 'Si estás de acuerdo con excluir una, no pulses nada: la confirma tu responsable.' : undefined}>Familias para decidir · {num(decidir.length)}</TituloSeccion>
             {decidir.length === 0 && <Vacio titulo="Ninguna familia tiene pruebas suficientes" accion={<Link href="/dashboard/ads/cuentas" className={boton('secundario')}>Ver todas las cuentas</Link>}>Brain las enseñará aquí cuando sumen clics.</Vacio>}
             {grupos.map((g) => <Grupo key={g.moneda ?? 'sin'} titulo={grupos.length > 1 ? `Cuentas en ${g.moneda ?? 'moneda sin identificar'}` : null} grandes={g.lista.filter((x) => x.j.valor !== 'por_comprobar').map((x) => (compacta: boolean) => tarjeta(x, compacta))} menores={g.lista.filter((x) => x.j.valor === 'por_comprobar').map((x) => () => tarjeta(x, true))} />)}
           </section>

@@ -17,6 +17,7 @@ export type Lectura = { texto: string; tono: 'bien' | 'ojo' | 'neutro' };
 export function lecturaGasto(c: CloseCalc): Lectura {
   if (c.status !== 'ready' || !c.reference) return { texto: 'Sin presupuesto de referencia: no se puede comparar.', tono: 'neutro' };
   if (!c.complete) return { texto: 'Faltan días por descargar: la cifra puede cambiar.', tono: 'neutro' };
+  if (!c.monthMature && c.elapsed < DIAS_MINIMOS_RITMO) return { texto: 'Aún es pronto: con menos de una semana de datos no se puede saber cómo acabará.', tono: 'neutro' };
   if (c.verdict === 'en_banda') return { texto: 'Normal: no hay que tocar presupuestos.', tono: 'bien' };
   return { texto: c.verdict === 'por_encima' ? 'Por encima de lo previsto: díselo a tu responsable.' : 'Por debajo de lo previsto: mira si alguna campaña se ha parado.', tono: 'ojo' };
 }

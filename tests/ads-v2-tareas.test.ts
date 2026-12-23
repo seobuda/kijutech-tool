@@ -1,5 +1,6 @@
 // Google Ads v2 · modelo único de tarea: confianza, nivel, orden, agrupación por causa y reparto entre pantallas. Puro.
 import { describe, expect, it } from 'vitest';
+import { permitidaEnGrupo } from '@/lib/ads/tarea-respuesta';
 import { KIND_INFO } from '@/lib/ads/finding-rules';
 import { PERFIL, deCuenta, estadoCuenta, hechasDe, importeDe, landingDe, sinTareas, tablero, type AvisoIn, type BandejasIn, type CuentaIn } from '@/lib/ads/tareas-v2';
 
@@ -61,6 +62,16 @@ describe('Ads v2 · tareas', () => {
     expect(rotulo('termino_come_gasto', 'termino:a1:x')).toBeNull();
     const mezcla = tablero(vista({ urgent: [aviso({ exposure: 5, importe: 'gasto_dia' }), aviso({ exposure: 5, importe: 'desvio_mes' })] }), cuentas).hacer;
     expect(mezcla[0].impacto).toBeNull();
+  });
+
+  it('el exceso de hoy y el del peor día no se suman', () => {
+    const [x] = tablero(vista({ urgent: [30, 50].map((exposure) => aviso({ kind: 'campana_parada_desbocada', campaignName: 'A', spendingSpike: true, exposure, importe: 'exceso_dia' })) }), cuentas).hacer;
+    expect(x.impacto?.valor).toMatch(/^50/);
+  });
+
+  it('varias páginas sin comprobar no se callan de golpe', () => {
+    const t = { kind: 'landing_caida', subcausa: 'pagina' as const, comprobaciones: 2, avisos: 2 };
+    expect(['no_es_problema', 'cliente_lo_quiere', 'esperando_cliente'].map((r) => permitidaEnGrupo(r, t))).toEqual([false, false, true]);
   });
 
   it('no suma monedas distintas', () => {

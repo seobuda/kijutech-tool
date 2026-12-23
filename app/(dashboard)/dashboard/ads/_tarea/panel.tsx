@@ -70,7 +70,7 @@ export function PanelTarea({ t, avisos, abrir, marcaGoogle, canEdit, isAdmin, ay
       )}
 
       {abierta ? (
-        <Bloque foco titulo={porComprobar ? '3 · Compruébalo tú' : t.nivel === 'responsable' && !isAdmin ? '3 · Pregunta antes de tocar nada' : '3 · Arréglalo'}>
+        <Bloque foco titulo={t.nivel === 'responsable' && !isAdmin ? '3 · Pregunta antes de tocar nada' : porComprobar ? '3 · Compruébalo tú' : '3 · Arréglalo'}>
           <TareaPasos t={t} />
           {n > 1 && t.confianza === 'por_comprobar' && !rapida && <p className="text-sm text-muted-foreground">Son {n} avisos distintos. Si uno es falsa alarma, descártalo en <Link href={`${hrefTarea(t)}#avisos`} className="underline underline-offset-2">«Los {n} avisos, uno a uno»</Link>.</p>}
           {ayudaPedida && <p className="text-sm text-info">Ya has pedido ayuda: la tiene tu responsable desde el {day(ayudaPedida.desde)}.</p>}

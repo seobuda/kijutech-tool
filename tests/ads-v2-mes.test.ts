@@ -40,6 +40,8 @@ describe('Mes v2: lectura de las cifras', () => {
     expect(lecturaGasto(cierre('2026-10-20', { faltan: ['2026-10-05'] })).tono).toBe('neutro');
     expect(lecturaGasto(cierre('2026-10-20'))).toEqual({ texto: 'Normal: no hay que tocar presupuestos.', tono: 'bien' });
     expect(lecturaGasto(cierre('2026-10-20', { coste: 30 })).tono).toBe('ojo');
+    // Un solo día flojo no permite decir que una campaña se ha parado.
+    expect(lecturaGasto(cierre('2026-10-04', { coste: 1 }))).toMatchObject({ tono: 'neutro', texto: expect.stringContaining('pronto') });
   });
   it('compara el ritmo con el rango, no solo con lo más probable', () => {
     expect(lecturaResultado(45, prev())!.texto).toBe('Vas por encima.');

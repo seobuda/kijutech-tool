@@ -74,7 +74,7 @@ export const FINDING_GUIDE: Record<FindingKind, FindingGuide> = {
     why: 'Una búsqueda nueva que no tiene que ver con el negocio puede llevarse buena parte del gasto del día sin traer ni un lead.',
     steps: [
       'Mira la búsqueda en «Búsquedas» y decide si encaja con lo que vende el cliente.',
-      'Si no encaja, propón excluirla. La exclusión la confirmal responsable.'
+      'Si no encaja, propón excluirla. La exclusión la confirma el responsable.'
     ]
   },
   lote_terminos: {

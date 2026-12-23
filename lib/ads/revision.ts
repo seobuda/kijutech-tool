@@ -454,6 +454,7 @@ export async function computeMonth(tenantId: string, d: AccountData, month: stri
       accountName: d.acc.name ?? d.acc.customerId,
       month,
       currency: d.acc.currency,
+      tienda: d.acc.accountType === 'tienda',
       goal: targetCpl ? { kind: targetCpl.kind, cpl: targetCpl.value, budget: d.goal.budgetUsual, outcome: d.goal.form?.outcome ?? null } : null,
       close: { spend: close.spend, conversions: close.conversions, cpl: close.cpl, complete: close.complete, missingDays: close.missingDays, verdict: close.verdict },
       prevMonth: isFinalizableClose(prevClose) ? { conversions: round2(prevClose.conversions), spend: round2(prevClose.spend) } : null,
@@ -838,6 +839,7 @@ export async function weekData(tenantId: string, now: Date = new Date(), simulat
     out.push({
       accountId: acc.id,
       name: acc.name ?? acc.customerId,
+      tienda: acc.accountType === 'tienda',
       currency: acc.currency,
       statsPeriod,
       cost: sum(statsPeriod.from, statsPeriod.to, 'cost'),

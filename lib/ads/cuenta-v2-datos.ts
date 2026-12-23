@@ -11,7 +11,10 @@ import { redCampana, tramos, type MesEnCurso, type Tramo } from '@/lib/ads/cuent
 import { coveredDaysByAccount, dailyTotalsByAccount } from '@/lib/ads/findings-store';
 import { changeRowText } from '@/lib/ads/glossary';
 import { maturePeriod } from '@/lib/ads/periodo';
+import { previsionDelMes } from '@/lib/ads/prevision-mes';
+import { loadAccountData } from '@/lib/ads/revision';
 import { addDays, daysBetween } from '@/lib/ads/rules';
+import { getAccount } from '@/lib/ads/store';
 import * as rs from '@/lib/ads/revision-store';
 import * as ts from '@/lib/ads/term-store';
 
@@ -69,19 +72,20 @@ export async function origenResultados(tenantId: string, accountId: string, r: R
 }
 
 export type MesResumen = { mes: string; enCurso: MesEnCurso; previstos: number | null };
-/** El mes en curso con días maduros y la previsión de resultados que Brain guardó a primeros de mes. */
+/** El mes en curso con días maduros y la misma previsión que enseña la pantalla Mes (`previsionDelMes`). */
 export async function mesResumen(tenantId: string, accountId: string, today: string): Promise<MesResumen> {
   const mes = `${today.slice(0, 8)}01`;
   const ef = maturePeriod({ p: 'mes' }, today).effective;
-  const fc = await rs.getForecast(tenantId, accountId, mes);
-  const previstos = fc?.p50 == null ? null : n(fc.p50);
+  const cuenta = await getAccount(tenantId, accountId);
+  const fc = cuenta ? previsionDelMes(await loadAccountData(tenantId, cuenta, new Date()), mes) : null;
+  const previstos = fc?.ok ? fc.probable : null;
   if (!ef) return { mes, enCurso: null, previstos };
   const [dias, cubiertos] = await Promise.all([dailyTotalsByAccount([accountId], ef.from, ef.to, tenantId), coveredDaysByAccount([accountId], ef.from, ef.to, tenantId)]);
   const maduros = daysBetween(ef.from, ef.to) + 1;
   // Un día sin descargar no es un cero: sin todos los días no se da la cifra del mes.
   if ((cubiertos.get(accountId)?.size ?? 0) < maduros) return { mes, enCurso: null, previstos };
   const diasMes = new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)).getUTCDate();
-  return { mes, enCurso: { resultados: dias.reduce((s, d) => s + d.conversions, 0), diasMaduros: maduros, diasMes }, previstos };
+  return { mes, enCurso: { resultados: dias.reduce((s, d) => s + d.conversions, 0), diasMaduros: maduros, diasMes, hasta: ef.to }, previstos };
 }
 
 export type DiaCifras = { day: string; gasto: number | null; resultados: number | null };

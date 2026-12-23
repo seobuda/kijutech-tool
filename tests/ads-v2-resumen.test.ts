@@ -59,8 +59,8 @@ describe('Ads v2 · Resumen · origen y mes', () => {
     expect(tramos({ busqueda: 5, marca: 9, pmax: 0, otras: 0 })).toEqual([{ clave: 'marca', etiqueta: 'Marca', valor: 5 }]);
   });
   it('el ritmo del mes no se da con menos de 7 días', () => {
-    expect(ritmoResultados({ resultados: 5, diasMaduros: 6, diasMes: 30 })).toBeNull();
-    expect(ritmoResultados({ resultados: 29, diasMaduros: 18, diasMes: 31 })).toBeCloseTo(49.9, 1);
+    expect(ritmoResultados({ resultados: 5, diasMaduros: 6, diasMes: 30, hasta: '2026-12-06' })).toBeNull();
+    expect(ritmoResultados({ resultados: 29, diasMaduros: 18, diasMes: 31, hasta: '2026-12-18' })).toBeCloseTo(49.9, 1);
   });
 });
 

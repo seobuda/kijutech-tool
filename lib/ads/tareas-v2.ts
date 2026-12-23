@@ -172,7 +172,8 @@ function tareaDe(id: string, list: AvisoIn[], cuentas: ReadonlyMap<string, Cuent
   const pruebas = (lineas.length ? lineas : [first.title]).map((texto) => ({ texto, confirmada: true }));
   if (varias) pruebas.push({ texto: 'Sin confirmar: que en todas las cuentas sea la misma causa.', confirmada: false });
   if (esperaDatos) pruebas.push({ texto: 'Sin confirmar: faltan datos del día en Brain.', confirmada: false });
-  const exposicion = list.reduce((s, a) => s + (a.exposure ?? 0), 0);
+  // El exceso de hoy y el del peor día no se suman: son días distintos y el rótulo dice «en un día».
+  const exposicion = first.importe === 'exceso_dia' ? (first.exposure ?? 0) : list.reduce((s, a) => s + (a.exposure ?? 0), 0);
   // Solo se suma lo que está en la misma moneda y mide lo mismo.
   const sumable = new Set(list.map((a) => `${a.currency}:${a.importe ?? ''}`)).size === 1;
   return {
