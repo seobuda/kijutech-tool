@@ -52,6 +52,8 @@ describe('Equipo: pantalla', () => {
     const a = await cuentaFicticia(fx.tenantId, { nombre: 'Tienda Inventada', tipo: 'tienda' });
     const [f] = await db.insert(adsFindings).values({ tenantId: fx.tenantId, accountId: a.id, kind: 'medicion_rota', causeKey: `prueba:${randomUUID()}`, title: 'Aviso ficticio respondido', severity: 'alta', channel: 'interrupcion', status: 'resuelto' }).returning();
     await db.insert(adsFindingResponses).values({ tenantId: fx.tenantId, findingId: f.id, userId: fx.users.editor.id, response: 'hecho' });
+    const [d] = await db.insert(adsFindings).values({ tenantId: fx.tenantId, accountId: a.id, kind: 'llamadas', causeKey: `prueba:${randomUUID()}`, title: 'Aviso ficticio deshecho', severity: 'alta', channel: 'interrupcion', status: 'abierto' }).returning();
+    await db.insert(adsFindingResponses).values({ tenantId: fx.tenantId, findingId: d.id, userId: fx.users.editor.id, response: 'no_es_problema' });
   });
   afterAll(async () => { await loginAs(null); await fx.borrar(); await otra.borrar(); });
   const abre = async () => pinta((await import('@/app/(dashboard)/dashboard/ads/equipo/page')).default());
@@ -67,6 +69,11 @@ describe('Equipo: pantalla', () => {
     const { texto } = await abre();
     for (const t of ['Objetivos pactados 0 de 1', 'Hoy pasará por ti', 'Aviso ficticio respondido', 'Prueba editor', 'Calidad de los avisos', 'Cliente de Tienda Inventada', 'Por supervisar', 'Avisos útiles y propuestas de umbral', 'Descargas y conexión con Google', 'Preguntas a la IA', 'Horas y rentabilidad por cuenta']) expect(texto).toContain(t);
     expect(texto).not.toMatch(/no ha podido cargar/);
+  });
+  it('lo que se respondió y se deshizo sigue abierto: no sale como hecho', async () => {
+    const { hechoHoy } = await import('@/lib/ads/equipo-datos');
+    const titulos = (await hechoHoy(fx.tenantId, false)).map((h) => h.titulo);
+    expect(titulos).toEqual(['Aviso ficticio respondido']);
   });
   it('otra agencia no ve nada de esta', async () => {
     await loginAs(otra.users.admin);
