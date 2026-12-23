@@ -13,7 +13,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 type Fila = Parameters<typeof medicionV2>[0][number];
-const fila = (id: string, o: Partial<Fila> = {}): Fila => ({ accountId: id, name: `Cuenta ${id}`, simulated: false, currency: 'EUR', measurement: 'sana', measurementNote: null, cost30: 100, conv30: 10, conv7: 5, conv7Prev: 5, ...o });
+const fila = (id: string, o: Partial<Fila> = {}): Fila => ({ accountId: id, name: `Cuenta ${id}`, simulated: false, currency: 'EUR', measurement: 'sana', cost30: 100, conv30: 10, conv7: 5, conv7Prev: 5, ...o });
 const tarea = (kind: string, accountIds: string[]): Tarea => ({ id: `${kind}:${accountIds[0]}`, kind, bandeja: 'hacer', titulo: `Aviso ${kind}`, porQue: '', pruebas: [], pasos: [], confianza: 'por_comprobar', nivel: 'tu', prioridad: 1, minutos: 5, accountId: accountIds[0], ambito: 'Grupo ficticio', accountIds, avisoIds: [], impacto: null, dias: 1, esperaDatos: false, simulada: false });
 const calcula = (filas: Fila[], hacer: Tarea[] = [], tipos: [string, 'contactos' | 'tienda' | null][] = [], valores: [string, number][] = []) => medicionV2(filas, { hacer, duda: [] }, new Map(tipos), new Map(valores));
 
@@ -24,11 +24,10 @@ describe('Medición v2: clasificación', () => {
     expect(m.cuentas).toEqual({ no: 0, duda: 2, bien: 1 });
   });
   it('lo roto va primero, con su puesto en Mi día', () => {
-    const m = calcula([fila('a', { conv30: 0 }), fila('b', { measurement: 'rota', measurementNote: '9 días a cero' })], [tarea('ritmo_gasto', ['a']), tarea('medicion_rota', ['b'])]);
+    const m = calcula([fila('a', { conv30: 0 }), fila('b', { measurement: 'rota' })], [tarea('ritmo_gasto', ['a']), tarea('medicion_rota', ['b'])]);
     expect(m.malas.map((f) => [f.id, f.estado])).toEqual([['b', 'no'], ['a', 'comprobar']]);
-    expect(m.malas[0]).toMatchObject({ resumen: '9 días a cero', tarea: { posicion: 2 } });
-    // «No» no se explica con lo que la regla no pudo afirmar de otra acción: manda el título de la tarea.
-    expect(calcula([fila('b', { measurement: 'rota', measurementNote: 'sin datos para afirmar: Lead form' })], [tarea('medicion_rota', ['b'])]).malas[0].resumen).toBe('Aviso medicion_rota');
+    expect(m.malas[0]).toMatchObject({ resumen: 'Aviso medicion_rota', tarea: { posicion: 2 } });
+    expect(calcula([fila('b', { measurement: 'rota' })]).malas[0].resumen).toBe('Hay un fallo al contar');
     // Una tarea que no es de medición no se enlaza como si lo fuera.
     expect(m.malas[1].tarea).toBeNull();
   });

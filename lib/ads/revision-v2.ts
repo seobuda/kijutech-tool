@@ -15,7 +15,7 @@ export function pasoMedicion(m: MedicionIn, tipo: TipoCuenta): PasoBrain {
   const p = palabras(tipo);
   const como = m.diasCon === null ? '' : `${num(m.diasCon)} de los últimos ${num(m.dias)} días que cuentan tuvieron alguna.`;
   if (m.estado === 'sana') return { contestado: true, confianza: 'confirmado', respuestas: [{ texto: 'Sí.', tono: 'bien', detalle: `Siguen llegando ${p.muchas} como siempre. ${como}`.trim() }] };
-  if (m.estado === 'rota') return { contestado: false, confianza: 'por_comprobar', respuestas: [{ texto: 'Puede que no.', tono: 'mal', detalle: [frase(m.nota), como].filter(Boolean).join(' ') }] };
+  if (m.estado === 'rota') return { contestado: false, confianza: 'por_comprobar', respuestas: [{ texto: 'Puede que no.', tono: 'mal', detalle: [`Hay un fallo al contar ${p.muchas}: está en «Qué hacer».`, como].filter(Boolean).join(' ') }] };
   return { contestado: false, confianza: 'por_comprobar', respuestas: [{ texto: 'Brain no lo sabe.', tono: 'aviso', detalle: [frase(m.nota) ?? 'La medición está sin comprobar.', como].filter(Boolean).join(' ') }] };
 }
 

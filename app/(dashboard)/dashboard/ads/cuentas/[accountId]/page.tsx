@@ -119,7 +119,7 @@ export default async function AdsAccountPage({ params, searchParams }: { params:
           <p>{r?.lastReview ? `Última: ${day(r.lastReview.at)}. ` : ''}4 preguntas, unos 15 minutos.</p>
         </Tarjeta>
         <Tarjeta etiqueta="Medición" {...MEDICION[r?.measurement ?? 'sin_evaluar'](p.muchas)}>
-          {r?.measurementNote && r.measurement !== 'sana' && <p>{r.measurementNote}</p>}
+          {r?.measurementNote && r.measurement !== 'sana' && r.measurement !== 'rota' && <p>{r.measurementNote}</p>}
           {a.accountType === null && <p>Falta elegir el tipo de cuenta: contactos o tienda online.</p>}
         </Tarjeta>
         <Tarjeta etiqueta={`Revisión completa de Brain${audit?.audit ? ` · ${day(audit.audit.createdAt)}` : ''}`} valor={audit?.audit ? `${num(audit.counts.bien)} de ${num(audit.items.length)} comprobaciones bien` : audit ? 'Todavía no se ha hecho' : 'No se ha podido cargar'} href={`${base}/revision#comprobaciones`} accion={audit?.audit ? 'Ver las comprobaciones →' : undefined}>

@@ -6,7 +6,7 @@ import type { Tablero, Tarea } from '@/lib/ads/tareas-v2';
 import { palabras, type TipoCuenta } from '@/lib/ads/palabras-tipo';
 
 export type { TipoCuenta } from '@/lib/ads/palabras-tipo';
-type FilaIn = Pick<PortfolioRow, 'accountId' | 'name' | 'simulated' | 'currency' | 'measurement' | 'measurementNote' | 'cost30' | 'conv30' | 'conv7' | 'conv7Prev'>;
+type FilaIn = Pick<PortfolioRow, 'accountId' | 'name' | 'simulated' | 'currency' | 'measurement' | 'cost30' | 'conv30' | 'conv7' | 'conv7Prev'>;
 export type AccionIn = { category: string | null; status: string | null; primary: boolean | null; include: boolean | null };
 
 /** Avisos que hablan de si se cuenta (R3, grupo 1). */
@@ -27,8 +27,6 @@ export function queSeCuenta(acciones: readonly AccionIn[] | undefined): string |
   return nombres.length > 2 ? `${nombres.slice(0, 2).join(', ')} y ${nombres.length - 2} más` : nombres.join(' y ');
 }
 
-/** Lo que la regla no pudo afirmar de otra acción no explica por qué esta cuenta no cuenta bien: ahí manda la tarea. */
-const notaUtil = (n: string | null) => (n && !/^sin datos para afirmar/i.test(n) ? n : null);
 const unidad = (tipo: TipoCuenta): string => palabras(tipo).varios;
 
 export type FilaMala = { id: string; nombre: string; estado: 'no' | 'comprobar'; resumen: string; accountIds: string[]; simulada: boolean; tarea: { posicion: number | null; titulo: string } | null };
@@ -76,7 +74,8 @@ export function medicionV2(filas: readonly FilaIn[], tablero: Pick<Tablero, 'hac
     const posicion = tarea ? tablero.hacer.indexOf(tarea) + 1 || null : null;
     malas.set(id, {
       id, nombre: grupo ? `${tarea.ambito} · ${r.name}` : r.name, estado: rota ? 'no' : 'comprobar',
-      resumen: rota ? (notaUtil(r.measurementNote) ?? tarea?.titulo ?? 'Han dejado de contarse') : gastaSinNada && !grupo ? `${money(r.cost30, r.currency)} gastados y 0 ${unidad(tipo)} en 30 días` : (tarea?.titulo ?? ''),
+      // Con la medición rota, la nota de la regla habla de lo que no pudo probar en otras acciones: manda la tarea.
+      resumen: rota ? (tarea?.titulo ?? 'Hay un fallo al contar') : gastaSinNada && !grupo ? `${money(r.cost30, r.currency)} gastados y 0 ${unidad(tipo)} en 30 días` : (tarea?.titulo ?? ''),
       accountIds: [r.accountId], simulada: r.simulated, tarea: tarea ? { posicion, titulo: tarea.titulo } : null
     });
   }
