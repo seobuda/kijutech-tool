@@ -109,6 +109,7 @@ export function AgreementFormView({
   cannotSave,
   feeHidden,
   needsReason,
+  baseVersion,
   storedCplMax,
   collapsed = false
 }: {
@@ -120,6 +121,8 @@ export function AgreementFormView({
   cannotSave: string | null;
   feeHidden: boolean;
   needsReason: boolean;
+  /** Versión sobre la que se edita (null si es la primera): el servidor no deja pisar otra más nueva. */
+  baseVersion: number | null;
   storedCplMax: number | null;
   /** Con un acuerdo vigente, los grupos arrancan cerrados (la página ya enseña la lectura compacta). */
   collapsed?: boolean;
@@ -127,6 +130,8 @@ export function AgreementFormView({
   const router = useRouter();
   const [pending, start] = useTransition();
   const [f, setF] = useState<AgreementForm>(initial);
+  // Es la de los campos que hay en pantalla: no cambia al refrescar, solo al pactar desde aquí.
+  const [version, setVersion] = useState(baseVersion);
   const [reason, setReason] = useState('');
   const [msg, setMsg] = useState<Msg>(null);
   // U20 (tanda 6): borrador (en este navegador; no crea versión ni cambia el acuerdo vigente) frente a «Pactar y activar».
@@ -220,8 +225,9 @@ export function AgreementFormView({
           return;
         }
         start(async () => {
-          const r = await saveAdsAgreementAction(accountId, f, needsReason ? reason : null);
+          const r = await saveAdsAgreementAction(accountId, f, needsReason ? reason : null, version);
           if (r.ok) {
+            setVersion(r.version);
             setMsg({ ok: true, text: `Acuerdo pactado y activo como versión ${r.version}. CPL máximo de medios: ${money(r.cplMax, currency)}. Desde ahora, Cartera y las reglas lo usan en lugar del provisional.` });
             setReason('');
             setTried(false);

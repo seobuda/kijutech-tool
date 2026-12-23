@@ -7,12 +7,12 @@ import { monthStart, nextMonth, prevMonth } from '@/lib/ads/revision-rules';
 import { monthView, type MonthView } from '@/lib/ads/revision-views';
 import { previsionDelMes } from '@/lib/ads/prevision-mes';
 import { cargaTablero } from '@/lib/ads/tareas-datos';
-import type { Margen, Prevision } from '@/lib/ads/mes-v2';
+import { cierreFijado, type Margen, type Prevision } from '@/lib/ads/mes-v2';
 import type { TipoCuenta } from '@/lib/ads/palabras-tipo';
 
 export type MesDatos = {
   cuenta: { id: string; nombre: string; cliente: string | null; tipo: TipoCuenta; moneda: string | null };
-  /** Mes que se mira. */
+  /** Mes que se mira. Si está cerrado, con las cifras que se fijaron al cerrarlo. */
   mes: MonthView;
   prevision: Prevision;
   /** Mes que toca cerrar: el elegido si ya acabó; si no, el anterior. */
@@ -42,9 +42,9 @@ export async function mesDatos(tenantId: string, accountId: string, pedido: stri
   const fila = t.portfolio?.rows.find((r) => r.accountId === accountId);
   return {
     cuenta: { id: acc.id, nombre: acc.name ?? acc.customerId, cliente: t.full.accounts.find((a) => a.id === accountId)?.clientName ?? null, tipo: acc.accountType ?? null, moneda: acc.currency },
-    mes: vista,
+    mes: cierreFijado(vista),
     prevision: previsionDelMes(d, mes),
-    cierre: cierre ?? vista,
+    cierre: cierreFijado(cierre ?? vista),
     previsionCierre: previsionDelMes(d, mesCierre),
     previsionSiguiente: previsionDelMes(d, nextMonth(mesCierre)),
     margen: {

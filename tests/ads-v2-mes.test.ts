@@ -1,7 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { barraRango, epoca, leeFactura, lecturaGasto, lecturaResultado, ritmoDelMes, type Prevision } from '@/lib/ads/mes-v2';
+import { barraRango, epoca, leeFactura, lecturaGasto, lecturaResultado, puedeCerrar, ritmoDelMes, type Prevision } from '@/lib/ads/mes-v2';
 import { closeMonth, monthEnd, prevMonth } from '@/lib/ads/revision-rules';
 import { addDays } from '@/lib/ads/rules';
+import { createElement } from 'react';
+import { and, eq } from 'drizzle-orm';
+import { db } from '@/lib/db/drizzle';
+import { adsDailyCampaign, adsDailyCoverage, adsMonthCloses } from '@/lib/db/schema';
+import { mesDatos } from '@/lib/ads/mes-datos';
 import { loginAs } from './fixtures';
 import { agenciaFicticia, cuentaFicticia, pinta, type FixtureV2 } from './ads-v2-fixture';
 
@@ -57,6 +62,12 @@ describe('Mes v2: lectura de las cifras', () => {
     expect(leeFactura('x', null, 100).estado).toBe('ilegible');
     expect(leeFactura('100,50', 100.5, 100).estado).toBe('coincide');
     expect(leeFactura('150', 150, 100)).toEqual({ estado: 'difiere', diferencia: 50 });
+  });
+  it('no deja confirmar el cierre con una factura que no se entiende ni con el mes a medias', () => {
+    expect(puedeCerrar(null, leeFactura('1.2.3,', null, 100))).toBe(false);
+    expect(puedeCerrar('Faltan días.', leeFactura('100', 100, 100))).toBe(false);
+    expect(puedeCerrar(null, leeFactura('', null, 100))).toBe(true);
+    expect(puedeCerrar(null, leeFactura('150', 150, 100))).toBe(true);
   });
 });
 
@@ -127,6 +138,59 @@ describe('Mes v2: pantalla, permisos y cierre', () => {
     await loginAs(otra.users.admin);
     expect((await closeAdsMonthAction(tienda.id, anterior, null, null)).ok).toBe(false);
   });
+  const cierra = async (d: NonNullable<Awaited<ReturnType<typeof mesDatos>>>, o: { canEdit?: boolean; isAdmin?: boolean } = {}) => {
+    const { Cierre } = await import('@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/mes/bloques');
+    return pinta(createElement(Cierre, { d, canEdit: o.canEdit ?? true, isAdmin: o.isAdmin ?? true }));
+  };
+  const SIN_JUICIO = /dentro de lo que|fuera de lo que|sobre lo previsto|mejor que|peor que/;
+  it('acabado pero sin madurar: cifras parciales, sin comparar, sin cotejar la factura y sin poder cerrar', async () => {
+    // Día 1 del mes siguiente: los últimos días del mes aún no han madurado.
+    const d = (await mesDatos(fx.tenantId, tienda.id, null, new Date(`${hoy.slice(0, 7)}-01T12:00:00Z`)))!;
+    expect(d.cierre.finished).toBe(true);
+    expect(d.cierre.computed.blockedReason).toMatch(/madurar/);
+    const { texto, html } = await cierra(d);
+    expect(texto.match(/parcial, hasta el/g)).toHaveLength(3);
+    expect(texto).not.toMatch(SIN_JUICIO);
+    expect(texto).toContain('coincide con el gasto del mes');
+    expect(texto).not.toContain('Importe de la factura');
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Cerrar el mes/);
+    const { VaAsi } = await import('@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/mes/bloques');
+    const va = (await pinta(createElement(VaAsi, { d: { ...d, mes: d.cierre } }))).texto;
+    expect(va).toMatch(/, de momento/);
+    expect(va).toMatch(/Gastado hasta el/);
+    expect(va).not.toMatch(/fue así/);
+    // Quien solo mira no tiene nada que pulsar.
+    expect((await cierra(d, { canEdit: false, isAdmin: false })).html).not.toMatch(/<button|Pasar a mi responsable/);
+  });
+  it('con días sin descargar también son parciales, y lo dice', async () => {
+    const dia = and(eq(adsDailyCoverage.accountId, tienda.id), eq(adsDailyCoverage.day, addDays(anterior, 4)));
+    await db.update(adsDailyCoverage).set({ complete: false }).where(dia);
+    try {
+      const d = (await mesDatos(fx.tenantId, tienda.id, null))!;
+      expect(d.cierre.computed.blockedReason).not.toBeNull();
+      const { texto } = await cierra(d);
+      expect(texto).toMatch(/con 1 día sin descargar/);
+      expect(texto).not.toMatch(SIN_JUICIO);
+      expect(texto).not.toContain('Importe de la factura');
+    } finally {
+      await db.update(adsDailyCoverage).set({ complete: true }).where(dia);
+    }
+  });
+  it('sin ningún día maduro no enseña ceros', async () => {
+    const vacia = await cuentaFicticia(fx.tenantId, { nombre: 'Cuenta Vacía', tipo: 'contactos', dias: 0 });
+    const { texto } = await cierra((await mesDatos(fx.tenantId, vacia.id, null))!);
+    expect(texto).not.toMatch(/(?:^|[^\d.,])0 leads/);
+    expect(texto).not.toContain('Importe de la factura');
+  });
+  it('la barra del gasto solo es verde cuando la lectura es buena', async () => {
+    const { VaAsi } = await import('@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/mes/bloques');
+    const d = (await mesDatos(fx.tenantId, tienda.id, prevMonth(anterior)))!;
+    const barra = async (close: ReturnType<typeof cierre>) =>
+      (await pinta(createElement(VaAsi, { d: { ...d, mes: { ...d.mes, computed: { ...d.mes.computed, close } } } }))).html.match(/rounded-full (bg-[a-z-]+)" style="width/)?.[1];
+    expect(await barra(cierre('2026-10-20'))).toBe('bg-success');
+    expect(await barra(cierre('2026-10-20', { coste: 30 }))).toBe('bg-warning');
+    expect(await barra(cierre('2026-10-20', { faltan: ['2026-10-05'] }))).toBe('bg-muted-foreground');
+  });
   it('cerrado por el responsable, la pantalla lo refleja', async () => {
     // Los tres primeros días del mes el anterior aún no está maduro: entonces el servidor no deja cerrar.
     const maduro = addDays(hoy, -3) >= monthEnd(anterior);
@@ -139,5 +203,28 @@ describe('Mes v2: pantalla, permisos y cierre', () => {
     expect(texto).not.toMatch(/está sin cerrar/);
     expect(texto).toContain('2 de 3 pasos');
     expect(texto).toContain('Nota ficticia');
+  });
+  it('con el mes cerrado manda lo que se fijó, y un segundo cierre no pisa el primero', async () => {
+    // Dos meses atrás: siempre está maduro, se ejecute el día que se ejecute.
+    const mes = prevMonth(anterior);
+    const { closeAdsMonthAction } = await import('@/lib/ads/revision-actions');
+    const { closeIfDraft } = await import('@/lib/ads/revision-store');
+    await loginAs(fx.users.admin);
+    expect((await closeAdsMonthAction(tienda.id, mes, 300, 'Primera nota')).ok).toBe(true);
+    const fila = async () => (await db.select().from(adsMonthCloses).where(and(eq(adsMonthCloses.accountId, tienda.id), eq(adsMonthCloses.month, mes))))[0];
+    const fijado = await fila();
+    // Google corrige un día después del cierre.
+    await db.update(adsDailyCampaign).set({ cost: '5000', conversions: '900' }).where(and(eq(adsDailyCampaign.accountId, tienda.id), eq(adsDailyCampaign.day, addDays(mes, 9))));
+    const d = (await mesDatos(fx.tenantId, tienda.id, mes))!;
+    for (const v of [d.mes, d.cierre]) expect(v.computed.close).toMatchObject({ spend: Number(fijado.spend), conversions: Number(fijado.conversions), cpl: Number(fijado.cpl) });
+    const { texto } = await abre(tienda.id, { mes });
+    const gasto = Number(fijado.spend).toLocaleString('es-ES');
+    expect(texto).toContain(`Gastado: ${gasto}`);
+    expect(texto).toContain(`coincide con ${gasto}`);
+    expect(texto).not.toMatch(/5\.\d{3}/);
+    // Otra persona llega tarde: no cambia ni la factura ni la nota.
+    expect((await closeAdsMonthAction(tienda.id, mes, 999, 'Segunda nota')).ok).toBe(false);
+    expect(await closeIfDraft(fx.tenantId, fijado.id, { status: 'cerrado', notes: 'Segunda nota' })).toBe(false);
+    expect(await fila()).toEqual(fijado);
   });
 });

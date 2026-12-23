@@ -88,7 +88,7 @@ export default async function AdsAgreementPage({ params }: { params: Promise<{ a
         }
       >
         {canEdit ? (
-          <AgreementFormView accountId={v.accountId} initial={v.form} currency={v.currency} leadsPerMonth={v.leadsPerMonth} canSave={v.canSave && isAdmin} cannotSave={v.cannotSave ?? (isAdmin ? null : 'Pactarlo lo hace tu responsable.')} feeHidden={v.feeHidden} needsReason={v.versions.length > 0} storedCplMax={v.breakdown.cplMax} collapsed={v.hasCurrent} />
+          <AgreementFormView accountId={v.accountId} initial={v.form} currency={v.currency} leadsPerMonth={v.leadsPerMonth} canSave={v.canSave && isAdmin} cannotSave={v.cannotSave ?? (isAdmin ? null : 'Pactarlo lo hace tu responsable.')} feeHidden={v.feeHidden} needsReason={v.versions.length > 0} baseVersion={current?.version ?? null} storedCplMax={v.breakdown.cplMax} collapsed={v.hasCurrent} />
         ) : (
           <p className="text-sm text-muted-foreground">Hace falta permiso de edición para cambiar el acuerdo. CPL máximo vigente: {money(v.breakdown.cplMax, v.currency)}.</p>
         )}

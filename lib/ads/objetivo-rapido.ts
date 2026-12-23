@@ -39,12 +39,17 @@ export function problemaRespuesta(tipo: TipoObjetivo, clave: Pregunta['clave'], 
   return v > 0 && v <= 10 ? null : 'Tiene que estar entre 0 y 10.';
 }
 
-export function acuerdoRapido(base: AgreementForm, tipo: TipoObjetivo, r: Respuestas): AgreementForm {
+/** Lo que compra el cliente según el tipo: es lo único que saben preguntar las tres respuestas. */
+const COMPRA: Record<TipoObjetivo, AgreementForm['outcome']> = { tienda: 'ventas', contactos: 'leads' };
+
+/** `hoy` es la fecha de la cuenta: un pacto nuevo empieza hoy, nunca en la fecha del acuerdo que sustituye. */
+export function acuerdoRapido(base: AgreementForm, tipo: TipoObjetivo, r: Respuestas, hoy: string): AgreementForm {
   const s = base.services[0];
   const calidad = { ticket: r.fuente, margin: r.fuente, closeRate: r.fuente, recurrence: r.fuente };
   return {
     ...base,
-    outcome: tipo === 'tienda' ? 'ventas' : 'leads',
+    agreedOn: hoy,
+    outcome: COMPRA[tipo],
     leadType: 'bruto',
     services: [{ name: s?.name.trim() || 'General', ticket: r.uno, margin: 1, closeRate: tipo === 'tienda' ? 1 : r.dos === null ? null : r.dos / 10, recurrence: tipo === 'tienda' ? r.dos : 1, share: null, capacityPerWeek: s?.capacityPerWeek ?? null, quality: calidad }],
     investShare: r.parte === null ? null : r.parte / 100,
@@ -52,9 +57,10 @@ export function acuerdoRapido(base: AgreementForm, tipo: TipoObjetivo, r: Respue
   };
 }
 
-/** Recupera las tres respuestas de un acuerdo hecho así; de uno completo (varios servicios o margen propio), `null`. */
+/** Las tres respuestas de un acuerdo hecho así; de uno completo (varios servicios, margen propio, citas o leads cualificados), `null`. */
 export function respuestasDe(f: AgreementForm, tipo: TipoObjetivo): Respuestas | null {
   const s = f.services[0];
+  if (f.outcome !== COMPRA[tipo] || f.leadType !== 'bruto') return null;
   if (!s || f.services.length !== 1 || s.margin !== 1 || (tipo === 'tienda' ? s.closeRate !== 1 : (s.recurrence ?? 1) !== 1)) return null;
   const r2 = (n: number) => Math.round(n * 100) / 100;
   const dos = tipo === 'tienda' ? s.recurrence : s.closeRate === null ? null : r2(s.closeRate * 10);
@@ -64,7 +70,7 @@ export function respuestasDe(f: AgreementForm, tipo: TipoObjetivo): Respuestas |
 /** Coste máximo con las tres respuestas; `null` mientras falte alguna o no valga. */
 export function maximo(base: AgreementForm, tipo: TipoObjetivo, r: Respuestas, leadsPorMes: number | null): { valor: number | null; error: string | null } {
   if (r.uno === null || r.dos === null || r.parte === null || (['uno', 'dos', 'parte'] as const).some((k) => problemaRespuesta(tipo, k, r[k]))) return { valor: null, error: null };
-  const c = agreementCpl(acuerdoRapido(base, tipo, r), leadsPorMes);
+  const c = agreementCpl(acuerdoRapido(base, tipo, r, base.agreedOn), leadsPorMes);
   return { valor: c.cplMax, error: c.ok ? null : c.error };
 }
 

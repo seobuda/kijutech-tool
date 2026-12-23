@@ -1,7 +1,7 @@
 // Google Ads v2 · Mes y presupuesto: los bloques del diseño (Mes.dc.html). Sin estado; el cierre con formulario va aparte.
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
-import { day, money, num, pct } from '@/lib/ads/format';
+import { day, money, num, pct, plural } from '@/lib/ads/format';
 import type { MesDatos } from '@/lib/ads/mes-datos';
 import { barraRango, epoca, faltanParaInvertir, lecturaGasto, lecturaResultado, ritmoDelMes, type Lectura } from '@/lib/ads/mes-v2';
 import { palabras } from '@/lib/ads/palabras-tipo';
@@ -9,6 +9,7 @@ import { Caja, TituloSeccion, Vacio, boton } from '../../../_ui/v2';
 import { CierrePasos } from './cierre-pasos';
 
 const COLOR: Record<Lectura['tono'], string> = { bien: 'text-success', ojo: 'text-warning-strong', neutro: 'text-muted-foreground' };
+const BARRA: Record<Lectura['tono'], string> = { bien: 'bg-success', ojo: 'bg-warning', neutro: 'bg-muted-foreground' };
 /** «Noviembre», sin el año. */
 export const nombreMes = (label: string): string => {
   const m = label.split(' de ')[0];
@@ -34,7 +35,8 @@ export function VaAsi({ d }: { d: MesDatos }) {
   const c = d.mes.computed.close;
   const w = palabras(d.cuenta.tipo);
   const mes = nombreMes(d.mes.monthLabel);
-  const titulo = d.mes.finished ? `${mes} fue así` : `${mes} va así`;
+  const aMedias = d.mes.finished && d.mes.stored?.status !== 'cerrado' && d.mes.computed.blockedReason !== null;
+  const titulo = aMedias ? `${mes}, de momento` : d.mes.finished ? `${mes} fue así` : `${mes} va así`;
   if (c.status !== 'ready') {
     return (
       <Caja aria-label={titulo}>
@@ -57,11 +59,11 @@ export function VaAsi({ d }: { d: MesDatos }) {
         <div className="space-y-1.5 text-sm">
           <h3 className="font-semibold">Gasto</h3>
           <p className="flex justify-between gap-3 text-muted-foreground">
-            <span>Gastado: <b className="text-foreground tabular-nums">{money(c.spend, d.cuenta.moneda)}</b></span>
+            <span>{aMedias ? `Gastado hasta el ${day(c.effective.to)}` : 'Gastado'}: <b className="text-foreground tabular-nums">{money(c.spend, d.cuenta.moneda)}</b></span>
             <span>{c.reference ? `Previsto: ${money(c.reference.amount, d.cuenta.moneda)}` : 'Sin presupuesto previsto'}</span>
           </p>
           <div role="img" aria-label={parte === null ? 'Sin presupuesto con el que comparar' : `Gastado el ${parte} % de lo previsto`} className={cn('h-2.5 overflow-hidden rounded-full', parte === null ? 'border border-dashed border-input' : 'bg-secondary')}>
-            {parte !== null && <div className={cn('h-full rounded-full', gasto.tono === 'ojo' ? 'bg-warning' : 'bg-success')} style={{ width: `${parte}%` }} />}
+            {parte !== null && <div className={cn('h-full rounded-full', BARRA[gasto.tono])} style={{ width: `${parte}%` }} />}
           </div>
           <p>
             {!c.monthMature && c.complete && <>Acabará en unos <b className="tabular-nums">{money(c.projection, d.cuenta.moneda)}</b>{c.deviation !== null && ` (${signo(c.deviation)})`}. </>}
@@ -162,7 +164,10 @@ export function Cierre({ d, canEdit, isAdmin }: { d: MesDatos; canEdit: boolean;
   if (!v.finished) return null;
   const cerrado = v.stored?.status === 'cerrado';
   const objetivo = v.computed.targetCpl;
-  const lectura = c.status === 'ready' && c.complete ? lecturaResultado(c.conversions, p, true) : null;
+  // Mes acabado pero sin madurar o con descargas pendientes: cifras parciales. Se rotulan así, sin compararlas ni cotejarlas.
+  const bloqueo = cerrado ? null : v.computed.blockedReason;
+  const parcial = bloqueo && c.status === 'ready' ? `parcial, hasta el ${day(c.effective.to)}${c.missingDays ? `, con ${plural(c.missingDays, 'día', 'días')} sin descargar` : ''}` : null;
+  const lectura = c.status === 'ready' && !bloqueo ? lecturaResultado(c.conversions, p, true) : null;
   const dentro = c.status === 'ready' && p.bajo !== null && p.alto !== null && c.conversions >= p.bajo && c.conversions <= p.alto;
   const informeListo = v.report.status === 'en_aprobacion';
   const pasos = Number(cerrado && v.stored?.invoice != null) + Number(informeListo) + Number(cerrado);
@@ -172,18 +177,18 @@ export function Cierre({ d, canEdit, isAdmin }: { d: MesDatos; canEdit: boolean;
       <TituloSeccion accion={<span className="text-sm text-muted-foreground">{pasos} de 3 pasos</span>}><span id="cierre-titulo">Cierre de {mes}</span></TituloSeccion>
       {c.status === 'ready' && (
         <dl className="mt-3 grid gap-3 sm:grid-cols-3">
-          <Cifra3 etiqueta="Gasto" valor={money(c.spend, d.cuenta.moneda)} nota={c.deviation === null ? 'sin presupuesto con el que comparar' : `${signo(c.deviation)} sobre lo previsto`} tono={c.verdict === 'en_banda' ? 'bien' : c.verdict === 'sin_referencia' ? 'neutro' : 'ojo'} />
-          <Cifra3 etiqueta={w.Varios} valor={num(c.conversions)} nota={lectura ? `${dentro ? 'dentro' : 'fuera'} de lo que Brain esperaba (${num(p.bajo, 0)}–${num(p.alto, 0)})` : 'sin previsión con la que comparar'} tono={lectura?.tono ?? 'neutro'} />
+          <Cifra3 etiqueta="Gasto" valor={money(c.spend, d.cuenta.moneda)} nota={parcial ?? (c.deviation === null ? 'sin presupuesto con el que comparar' : `${signo(c.deviation)} sobre lo previsto`)} tono={parcial ? 'neutro' : c.verdict === 'en_banda' ? 'bien' : c.verdict === 'sin_referencia' ? 'neutro' : 'ojo'} />
+          <Cifra3 etiqueta={w.Varios} valor={num(c.conversions)} nota={parcial ?? (lectura ? `${dentro ? 'dentro' : 'fuera'} de lo que Brain esperaba (${num(p.bajo, 0)}–${num(p.alto, 0)})` : 'sin previsión con la que comparar')} tono={lectura?.tono ?? 'neutro'} />
           <Cifra3
             etiqueta={w.coste}
             valor={c.cpl === null ? 'Sin datos' : money(c.cpl, d.cuenta.moneda)}
-            nota={c.cpl === null ? `hubo 0 ${w.varios}` : objetivo ? `${c.cpl <= objetivo.value ? 'mejor' : 'peor'} que ${contra} (${money(objetivo.value, d.cuenta.moneda)})` : 'sin nada con lo que comparar'}
-            tono={c.cpl === null || !objetivo || objetivo.kind === 'provisional' ? 'neutro' : c.cpl <= objetivo.value ? 'bien' : 'ojo'}
+            nota={parcial ?? (c.cpl === null ? `hubo 0 ${w.varios}` : objetivo ? `${c.cpl <= objetivo.value ? 'mejor' : 'peor'} que ${contra} (${money(objetivo.value, d.cuenta.moneda)})` : 'sin nada con lo que comparar')}
+            tono={parcial || c.cpl === null || !objetivo || objetivo.kind === 'provisional' ? 'neutro' : c.cpl <= objetivo.value ? 'bien' : 'ojo'}
           />
         </dl>
       )}
       <CierrePasos
-        accountId={d.cuenta.id} month={v.month} mes={mes} gasto={c.spend} moneda={d.cuenta.moneda} bloqueo={v.computed.blockedReason} canEdit={canEdit} isAdmin={isAdmin}
+        accountId={d.cuenta.id} month={v.month} mes={mes} gasto={bloqueo ? null : c.spend} moneda={d.cuenta.moneda} bloqueo={bloqueo} canEdit={canEdit} isAdmin={isAdmin}
         cerrado={cerrado ? { el: v.stored?.closedAt ?? null, factura: v.stored?.invoice ?? null, nota: v.stored?.notes ?? null } : null}
         informe={{ href: `/dashboard/ads/cuentas/${d.cuenta.id}/informe?mes=${v.month}`, estado: !informeListo ? 'pendiente' : v.report.messageStatus === 'enviado' ? 'enviado' : 'en_revision' }}
       />
