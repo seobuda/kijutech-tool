@@ -39,9 +39,10 @@ export type RevisionData = {
   visibility: VisibilityView | null;
   /** Día de hoy (AAAA-MM-DD, Madrid) para «Después del clic». */
   today: string;
+  cierreFuera?: boolean;
 };
 
-export function RevisionView({ d, canEdit, audit, signals, script, margin, visibility, today }: RevisionData) {
+export function RevisionView({ d, canEdit, audit, signals, script, margin, visibility, today, cierreFuera }: RevisionData) {
   const a = d.account;
   const live = d.findings.filter((f) => f.status === 'abierto' || f.status === 'silenciado');
   const levelLabel = a.level ? `nivel ${a.level}: cada ${REVIEW_DAYS[a.level]} días` : `sin nivel: cada ${REVIEW_DAYS_NO_LEVEL} días`;
@@ -139,7 +140,7 @@ export function RevisionView({ d, canEdit, audit, signals, script, margin, visib
 
       <Block id="cierre">
         <Section title="6 y 7 · Terceros y cierre">
-          <ScriptBottom s={script} d={d} canEdit={canEdit} levelLabel={levelLabel} unread={unread} />
+          <ScriptBottom s={script} d={d} canEdit={canEdit} levelLabel={levelLabel} unread={unread} cierreFuera={cierreFuera} />
         </Section>
       </Block>
     </div>

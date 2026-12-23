@@ -97,7 +97,7 @@ export default async function AdsAccountPage({ params, searchParams }: { params:
       <Veredicto why={why} tipo={a.accountType} href={con('/porque')} reintentar={con('')} mes={mes} />
       {ready && <CifrasCuenta why={ready} tipo={a.accountType} pactado={pactado} ritmo={r ? { ratio: r.paceRatio, banda: r.paceBand, pendiente: r.pacePending } : null} />}
 
-      <Tareas tablero={tablero?.tablero ?? null} accountId={accountId} base={base} />
+      <Tareas comprobada={d.coverage?.checked ?? false} tablero={tablero?.tablero ?? null} accountId={accountId} base={base} />
 
       {origen && origen.total >= 0.05 && (
         <Caja className="flex flex-col gap-3">
@@ -213,7 +213,7 @@ function CifrasCuenta({ why, tipo, pactado, ritmo }: { why: Extract<NonNullable<
   );
 }
 
-function Tareas({ tablero, accountId, base }: { tablero: Awaited<ReturnType<typeof cargaTablero>>['tablero'] | null; accountId: string; base: string }) {
+function Tareas({ comprobada, tablero, accountId, base }: { comprobada: boolean; tablero: Awaited<ReturnType<typeof cargaTablero>>['tablero'] | null; accountId: string; base: string }) {
   if (!tablero) return <Fallo que="las tareas" href={base} />;
   const hacer = deCuenta(tablero.hacer, accountId);
   const duda = deCuenta(tablero.duda, accountId);
@@ -224,7 +224,7 @@ function Tareas({ tablero, accountId, base }: { tablero: Awaited<ReturnType<type
       {hacer.length > 0 ? (
         <ol className="flex flex-col gap-2.5">{hacer.slice(0, 3).map((t, i) => <FilaTarea key={t.id} t={t} n={i + 1} href={a(t.avisoIds)} />)}</ol>
       ) : (
-        <Vacio titulo="Hoy no hay tareas en esta cuenta">Brain avisará aquí si encuentra algo.</Vacio>
+        <Vacio titulo={comprobada ? 'Hoy no hay tareas en esta cuenta' : 'Sin comprobar: no se sabe si hay algo que hacer'}>{comprobada ? 'Brain la ha comprobado y no ha visto nada que hacer.' : 'Brain no ha podido comprobar esta cuenta. Que no salgan tareas no quiere decir que esté bien.'}</Vacio>
       )}
       {duda.length > 0 && <FilaDuda t={duda[0]} mas={duda.length - 1} href={a(duda[0].avisoIds)} />}
     </section>

@@ -11,8 +11,9 @@ const quien = vi.hoisted(() => ({ tenantId: '', id: 0, nivel: 'view' as 'view' |
 vi.mock('@/lib/auth/permissions', async (original) => {
   const orden = ['view', 'edit', 'admin', 'users'];
   const puede = (p: string) => orden.indexOf(p) <= orden.indexOf(quien.nivel);
-  return { ...(await original<object>()), requirePagePermission: async () => ({ id: quien.id, tenantId: quien.tenantId, name: 'Prueba' }), checkPermission: async (p: string) => ({ ok: puede(p) }) };
+  return { ...(await original<object>()), requirePagePermission: async () => ({ id: quien.id, tenantId: quien.tenantId, name: 'Prueba' }), checkPermission: async (p: string) => ({ ok: puede(p) }), requirePermission: async (p: string) => { if (!puede(p)) throw new Error('Sin permiso'); return { id: quien.id, tenantId: quien.tenantId }; } };
 });
+vi.mock('next/cache', async (original) => ({ ...(await original<object>()), revalidatePath: () => {} }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh() {}, replace() {}, push() {} }), usePathname: () => '/', useSearchParams: () => new URLSearchParams(),
   notFound: () => { throw new Error('NOT_FOUND'); }, redirect: (u: string) => { throw new Error(`REDIRECT ${u}`); }
@@ -24,6 +25,9 @@ const SLUG = 'prueba-ads-v2-cuenta';
 const hoy = zonedParts(new Date(), 'Europe/Madrid').date;
 let llena = '';
 let vacia = '';
+let dolares = '';
+let lote = '';
+const ids = { vende: '', cae: '' };
 
 const cleanup = async () => {
   const [t] = await db.select({ id: tenants.id }).from(tenants).where(eq(tenants.slug, SLUG));
@@ -38,7 +42,7 @@ beforeAll(async () => {
   const [u] = await db.insert(users).values({ tenantId: t.id, email: `v2-${Date.now()}@pruebas.kijutech.invalid`, passwordHash: 'x', name: 'Prueba' }).returning();
   quien.id = u.id;
   const [cli] = await db.insert(clients).values({ tenantId: t.id, name: 'Marcanis' }).returning();
-  const cuenta = async (customerId: string, name: string, accountType: 'tienda' | null, clientId: string | null) => (await db.insert(adsAccounts).values({ tenantId: t.id, clientId, customerId, name, tracked: true, currency: 'EUR', accountType }).returning())[0].id;
+  const cuenta = async (customerId: string, name: string, accountType: 'tienda' | 'contactos' | null, clientId: string | null, currency = 'EUR') => (await db.insert(adsAccounts).values({ tenantId: t.id, clientId, customerId, name, tracked: true, currency, accountType }).returning())[0].id;
   llena = await cuenta('9990009911', 'Tienda de prueba', 'tienda', cli.id);
   vacia = await cuenta('9990009912', 'Cuenta vacía', null, null);
   const [c] = await db.insert(adsCampaigns).values({ tenantId: t.id, accountId: llena, nativeId: '77', name: 'Búsqueda de prueba', channelType: 'SEARCH', status: 'ENABLED' }).returning();
@@ -51,10 +55,21 @@ beforeAll(async () => {
   await db.insert(adsTerms).values({ tenantId: t.id, accountId: llena, termNorm: 'pienso ya excluido', excluded: true });
   const [b] = await db.insert(adsTermBatches).values({ tenantId: t.id, accountId: llena, periodFrom: addDays(hoy, -32), periodTo: addDays(hoy, -3), summary: RESUMEN }).returning();
   const p = { tenantId: t.id, batchId: b.id, accountId: llena, matchType: 'PHRASE', campaignNativeId: '77', currency: 'EUR' };
-  await db.insert(adsTermProposals).values([
+  const puestas = await db.insert(adsTermProposals).values([
     { ...p, motive: 'gratis', text: 'casera', termNorms: ['casera con diarrea'], cost: '0.39', clicks: 11, evidence: { reason: 'busca algo gratis o casero («casera»)' } },
     { ...p, motive: 'no_ofrece', text: '100%_gratis', termNorms: ['100%_gratis'], cost: '1', clicks: 3, evidence: { reason: '«100%_gratis» está en la lista de lo que no ofrece' } }
-  ]);
+  ]).returning({ id: adsTermProposals.id });
+  ids.vende = (await db.select({ id: adsTermProposals.id, text: adsTermProposals.text }).from(adsTermProposals).where(eq(adsTermProposals.batchId, b.id))).find((x) => x.text === 'casera')!.id;
+  expect(puestas).toHaveLength(2);
+  // Otra moneda: el coste se dobla en el último mes y una familia con clics de sobra no da nada. Su lote solo tiene esa propuesta.
+  dolares = await cuenta('9990009913', 'Cuenta en dólares', 'contactos', null, 'USD');
+  const [cd] = await db.insert(adsCampaigns).values({ tenantId: t.id, accountId: dolares, nativeId: '88', name: 'Campaña cara', channelType: 'SEARCH', status: 'ENABLED' }).returning();
+  await db.insert(adsDailyCampaign).values(dias.map((day, i) => ({ tenantId: t.id, accountId: dolares, campaignId: cd.id, day, impressions: 1000, clicks: 40, cost: i < 31 ? '60' : '30', conversions: '2' })));
+  await db.insert(adsDailyCoverage).values(dias.map((day) => ({ tenantId: t.id, accountId: dolares, day, complete: true })));
+  await db.insert(adsTermDaily).values([['semillas gratis', 60, '50'], ['semillas grandes', 70, '90']].map(([term, clicks, cost]) => ({ tenantId: t.id, accountId: dolares, campaignNativeId: '88', term: String(term), termNorm: String(term), day: d, clicks: Number(clicks), cost: String(cost), conversions: '0' })));
+  const [bd] = await db.insert(adsTermBatches).values({ tenantId: t.id, accountId: dolares, periodFrom: addDays(hoy, -32), periodTo: addDays(hoy, -3), summary: RESUMEN }).returning();
+  lote = bd.id;
+  ids.cae = (await db.insert(adsTermProposals).values({ ...p, batchId: bd.id, accountId: dolares, campaignNativeId: '88', currency: 'USD', motive: 'gratis', text: 'gratis', termNorms: ['semillas gratis'], cost: '50', clicks: 60, evidence: { reason: 'busca algo gratis («gratis»)' } }).returning())[0].id;
 }, 60_000);
 afterAll(cleanup);
 
@@ -109,7 +124,11 @@ describe('Ads v2 · pantallas de cuenta con base de datos', () => {
     expect(editor).toContain('Dejar como está');
     expect(editor).not.toContain('Excluir de todas formas');
     quien.nivel = 'admin';
-    expect(await abre(mod, llena)).toContain('Excluir de todas formas');
+    // Vende 1: ni siquiera administración puede anotar su exclusión.
+    const admin = await abre(mod, llena);
+    expect(admin).toContain('Dejar como está');
+    expect(admin).not.toMatch(/Excluir de todas formas|>Excluir /);
+    expect(await abre(mod, dolares)).toMatch(/>Excluir /);
     quien.nivel = 'view';
     for (const vista of ['todas', 'excluidas', 'explorar', 'listas', 'lote']) expect(await abre(mod, llena, { vista })).toContain('Búsquedas');
     expect(await abre(mod, llena, { vista: 'excluidas' })).toContain('pienso ya excluido');
@@ -120,6 +139,58 @@ describe('Ads v2 · pantallas de cuenta con base de datos', () => {
     expect(html).toContain('En Tienda de prueba, 1 búsqueda general suma');
     expect(html).toContain('Recomendado: no excluir');
     expect(html).toContain('Sin búsquedas descargadas');
+  }, 60_000);
+  it('Búsquedas de todas: cada moneda va en su grupo y tiene su propia cuenta destacada', async () => {
+    const mod = await import('@/app/(dashboard)/dashboard/ads/busquedas/page');
+    const html = await pinta(createElement(mod.default as never));
+    for (const x of ['En Tienda de prueba, ', 'En Cuenta en dólares, ', 'Cuentas en EUR', 'Cuentas en USD']) expect(html).toContain(x);
+  }, 60_000);
+  it('Por qué, explicando el coste: enseña qué lo encarece, con gasto y leads, y no barras de resultados', async () => {
+    const mod = await PAGINAS[1][1]();
+    const html = await abre(mod, dolares, { m: 'cpl' });
+    for (const x of ['Lo que más restó', 'Campaña cara', 'Cada clic cuesta más.']) expect(html).toContain(x);
+    expect(html).toMatch(/gasto [^<]+ → [^<]+ · leads /);
+    expect(html).not.toMatch(/· conversiones /);
+  }, 60_000);
+  it('Resumen: sin comprobar no dice «hoy no hay tareas»', async () => {
+    const html = await abre(await PAGINAS[0][1](), vacia);
+    expect(html).toContain('Sin comprobar: no se sabe si hay algo que hacer');
+    expect(html).not.toContain('Hoy no hay tareas');
+  }, 60_000);
+  it('Revisión: un solo formulario de cierre, detrás de los 4 pasos', async () => {
+    quien.nivel = 'edit';
+    const html = await abre(await PAGINAS[4][1](), llena);
+    quien.nivel = 'view';
+    expect(html).toContain('Se termina arriba, al completar los 4 pasos.');
+  }, 60_000);
+  it('Búsquedas: el lote plegado no repite las pestañas antiguas; su pantalla propia sí las tiene', async () => {
+    expect(await abre(await PAGINAS[3][1](), llena, { vista: 'lote' })).not.toContain('Vistas del lote de términos');
+    expect(await abre(await import('@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/terminos/page'), llena)).toContain('Vistas del lote de términos');
+  }, 60_000);
+  it('decidir una familia: el servidor no excluye la que vende ni acepta a quien no administra, y deshacer reabre el lote', async () => {
+    const { decidirFamiliaAction, deshacerFamiliaAction } = await import('@/lib/ads/familia-actions');
+    const ver = async (id: string) => (await db.select().from(adsTermProposals).where(eq(adsTermProposals.id, id)))[0].decision;
+    const estado = async () => (await db.select().from(adsTermBatches).where(eq(adsTermBatches.id, lote)))[0].status;
+    quien.nivel = 'admin';
+    expect(await decidirFamiliaAction(llena, [ids.vende], 'excluir')).toMatchObject({ ok: false, error: expect.stringContaining('No se excluye') });
+    expect(await ver(ids.vende)).toBe('pendiente');
+    quien.nivel = 'edit';
+    expect((await decidirFamiliaAction(dolares, [ids.cae], 'excluir')).ok).toBe(false);
+    expect(await ver(ids.cae)).toBe('pendiente');
+    expect(await decidirFamiliaAction(dolares, [ids.cae], 'dejar')).toEqual({ ok: true });
+    expect([await ver(ids.cae), await estado()]).toEqual(['excluida', 'cerrado']);
+    expect(await deshacerFamiliaAction([ids.cae])).toEqual({ ok: true });
+    expect([await ver(ids.cae), await estado()]).toEqual(['pendiente', 'abierto']);
+    quien.nivel = 'admin';
+    expect(await decidirFamiliaAction(dolares, [ids.cae], 'excluir')).toEqual({ ok: true });
+    expect(await ver(ids.cae)).toBe('aprobada');
+    // Con un lote más nuevo ya no se reabre el anterior.
+    await db.update(adsTermBatches).set({ status: 'cerrado' }).where(eq(adsTermBatches.id, lote));
+    const [nuevo] = await db.insert(adsTermBatches).values({ tenantId: quien.tenantId, accountId: dolares, periodFrom: addDays(hoy, -32), periodTo: addDays(hoy, -3), summary: RESUMEN }).returning();
+    expect((await deshacerFamiliaAction([ids.cae])).ok).toBe(false);
+    expect(await ver(ids.cae)).toBe('aprobada');
+    await db.delete(adsTermBatches).where(eq(adsTermBatches.id, nuevo.id));
+    quien.nivel = 'view';
   }, 60_000);
   it('Resumen: una vista antigua lleva a su sitio', async () => {
     const mod = await PAGINAS[0][1]();

@@ -64,11 +64,14 @@ export function familias(propuestas: readonly PropuestaIn[], busquedas: Readonly
     .sort((a, b) => b.gasto - a.gasto);
 }
 
+/** Medio resultado o más: excluirla quitaría leads o ventas, así que no se ofrece (ni lo acepta el servidor). */
+export const daResultados = (f: Pick<Familia, 'resultados'>): boolean => f.resultados >= 0.5;
+
 export type Juicio = { valor: 'no_excluir' | 'excluir' | 'por_comprobar' | 'sin_pruebas'; confianza: Confianza; chip: string; texto: string };
 
 /** Qué recomienda Brain y por qué. Nunca «Confirmado: excluir»: la decisión la toma una persona. */
 export function juicio(f: Pick<Familia, 'motive' | 'clics' | 'gasto' | 'resultados' | 'principal'>, media: number | null, p: Palabras, moneda: string | null): Juicio {
-  if (f.resultados >= 0.5) {
+  if (daResultados(f)) {
     const cada = f.gasto / f.resultados;
     const barata = media === null || cada <= media * 1.5;
     const pr = f.principal;
@@ -101,4 +104,11 @@ export function queSignifica(b: BusquedaIn, antes: readonly BusquedaIn[], m: { c
   const esperado = b.clics / m.clicsPorResultado;
   if (esperado < 1) return `Con ${num(b.clics)} clics aún no se sabe nada.`;
   return `Lo normal serían ${num(esperado, 0)} ${Math.round(esperado) === 1 ? p.una : p.muchas}. Mira el anuncio y la página a la que lleva.`;
+}
+
+/** Separa por moneda: importes de monedas distintas no se suman, ni se comparan, ni se ordenan juntos. Primero la que más tiene. */
+export function porMoneda<T>(xs: readonly T[], moneda: (x: T) => string | null): { moneda: string | null; lista: T[] }[] {
+  const g = new Map<string | null, T[]>();
+  for (const x of xs) g.set(moneda(x), [...(g.get(moneda(x)) ?? []), x]);
+  return [...g].map(([m, lista]) => ({ moneda: m, lista })).sort((a, b) => b.lista.length - a.lista.length || String(a.moneda).localeCompare(String(b.moneda)));
 }

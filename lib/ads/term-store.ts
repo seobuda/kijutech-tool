@@ -328,6 +328,26 @@ export async function unmarkByHandInBatch(tenantId: string, accountId: string, b
 }
 
 /**
+ * Deshacer una decisión recién tomada, todo o nada y con el candado de la cuenta (como `unmarkByHandInBatch`): lo decidido y
+ * sin aplicar vuelve a «pendiente» y, si el lote se había cerrado solo al decidirlo, se reabre. Solo en el último lote.
+ */
+export async function undoDecisionInBatch(tenantId: string, accountId: string, batchId: string, ids: string[]): Promise<{ ids: string[]; reason: 'no_vigente' | 'nada' | null }> {
+  return db.transaction(async (tx) => {
+    await lockAccount(tx, accountId);
+    const [last] = await tx.select().from(adsTermBatches).where(and(eq(adsTermBatches.tenantId, tenantId), eq(adsTermBatches.accountId, accountId))).orderBy(desc(adsTermBatches.createdAt)).limit(1);
+    if (!last || last.id !== batchId || (last.status !== 'abierto' && last.status !== 'cerrado')) return { ids: [], reason: 'no_vigente' as const };
+    const rows = await tx
+      .update(adsTermProposals)
+      .set({ decision: 'pendiente', decidedBy: null, decidedAt: null, decisionReason: null })
+      .where(and(eq(adsTermProposals.tenantId, tenantId), eq(adsTermProposals.batchId, batchId), inArray(adsTermProposals.id, ids), isNull(adsTermProposals.appliedAt)))
+      .returning({ id: adsTermProposals.id });
+    if (!rows.length) return { ids: [], reason: 'nada' as const };
+    if (last.status === 'cerrado') await tx.update(adsTermBatches).set({ status: 'abierto', closedAt: null }).where(and(eq(adsTermBatches.tenantId, tenantId), eq(adsTermBatches.id, batchId)));
+    return { ids: rows.map((r) => r.id), reason: null };
+  });
+}
+
+/**
  * Modelo operativo M1, tanda 2 (13 dic 2026): las negativas seguras (riesgo R1, de campaña y sin aplicar) aún pendientes
  * de cada lote abierto, con su cuenta, para la tarjeta del piloto de Ads. Las cuentas simuladas no salen.
  */

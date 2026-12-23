@@ -1,11 +1,12 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { cn } from '@/lib/utils';
 import { requirePagePermission } from '@/lib/auth/permissions';
 import { accountViewsCached } from '@/lib/ads/views';
 import { whyData } from '@/lib/ads/why-data';
 import { whyDimensions, type WhyDim } from '@/lib/ads/why-dims';
-import { WHY_METRICS, type WhyCampaign, type WhyMetric } from '@/lib/ads/why-rules';
-import { barras, cambioTexto, cuantas, diasConCambios, factores, lectura, palabras, quien, quienCambio, repartoCambios, type AntesAhora } from '@/lib/ads/cuenta-v2';
+import { WHY_METRICS, type WhyCampaign, type WhyMetric, type WhyMover } from '@/lib/ads/why-rules';
+import { barras, cambioTexto, conPalabras, cuantas, diasConCambios, factores, lectura, palabras, quien, quienCambio, repartoCambios, type AntesAhora, type Palabras } from '@/lib/ads/cuenta-v2';
 import { anoPasado, cambiosPeriodo, diasRecientes } from '@/lib/ads/cuenta-v2-datos';
 import { day, money, num, when } from '@/lib/ads/format';
 import { matureComparisonLabel, maturePeriodLabel } from '@/lib/ads/period-labels';
@@ -80,11 +81,11 @@ export default async function AdsWhyPage({ params, searchParams }: { params: Pro
         <div className="grid gap-3 md:grid-cols-2">
           <Caja>
             <h2 className="mb-4 font-semibold">Qué campaña</h2>
-            <Campanas ready={ready} href={(id) => con(`/datos?campana=${encodeURIComponent(id)}`)} vacio={`Ninguna campaña tiene ${p.muchas} en estos periodos.`} />
+            {cpl ? <Aportes m={view} p={p} href={(id) => con(`/datos?campana=${encodeURIComponent(id)}`)} /> : <Campanas ready={ready} href={(id) => con(`/datos?campana=${encodeURIComponent(id)}`)} vacio={`Ninguna campaña tiene ${p.muchas} en estos periodos.`} />}
           </Caja>
           <Caja>
             <h2 className="mb-4 font-semibold">Dónde se vieron los anuncios</h2>
-            <Dimension dim={dims?.segment ?? null} vacio={`Ningún sitio tiene ${p.muchas} en estos periodos.`} />
+            <Dimension dim={dims?.segment ?? null} coste={cpl ? p : null} vacio={`Ningún sitio tiene ${p.muchas} en estos periodos.`} />
           </Caja>
         </div>
       )}
@@ -108,8 +109,15 @@ export default async function AdsWhyPage({ params, searchParams }: { params: Pro
           <div className="flex flex-col gap-4">
             <div>
               <h3 className="mb-3 text-sm font-semibold">Por palabra clave</h3>
-              <Dimension dim={dims?.keyword ?? null} vacio={`Ninguna palabra clave tiene ${p.muchas} en estos periodos.`} />
+              <Dimension dim={dims?.keyword ?? null} coste={cpl ? p : null} vacio={`Ninguna palabra clave tiene ${p.muchas} en estos periodos.`} />
             </div>
+            {!cpl && (
+              <div>
+                <h3 className="mb-3 text-sm font-semibold">Lectura completa</h3>
+                <ul className="mb-4 list-disc pl-5 text-sm">{view.reading.map((t) => <li key={t}>{conPalabras(t, p)}</li>)}</ul>
+                <Aportes m={view} p={p} href={(id) => con(`/datos?campana=${encodeURIComponent(id)}`)} />
+              </div>
+            )}
             {view.caveat && <p className="text-sm text-muted-foreground">{view.caveat}</p>}
           </div>
         </Fold>
@@ -150,8 +158,9 @@ function Factores({ view, tipo, cpl, moneda }: { view: NonNullable<Ready['view']
       )}
       <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
         <ChipConfianza valor={l.confianza} />
-        <span className="min-w-0 flex-1 basis-60"><strong>Lectura:</strong> {l.texto}</span>
+        <span className="min-w-0 flex-1 basis-60"><strong>Lectura:</strong> {cpl ? conPalabras(view.reading[0], p) : l.texto}</span>
       </p>
+      {cpl && view.reading.length > 1 && <ul className="list-disc pl-5 text-sm text-muted-foreground">{view.reading.slice(1).map((t) => <li key={t}>{conPalabras(t, p)}</li>)}</ul>}
     </Caja>
   );
 }
@@ -172,9 +181,33 @@ function Campanas({ ready, href, vacio }: { ready: Ready; href: (id: string) => 
   );
 }
 
-function Dimension({ dim, vacio }: { dim: WhyDim | null; vacio: string }) {
+/** Lo que abarata y lo que encarece cada resultado, con el gasto y los resultados de antes y de ahora. */
+function Aportes({ m, p, href }: { m: { helped: WhyMover[]; hurt: WhyMover[] }; p: Palabras; href?: (id: string) => string }) {
+  if (m.helped.length + m.hurt.length === 0) return <p className="text-sm text-muted-foreground">Nada cambia de forma visible.</p>;
+  return (
+    <div className="flex flex-col gap-4">
+      {([['Lo que más ayudó', m.helped, 'text-success', '▲'], ['Lo que más restó', m.hurt, 'text-destructive', '▼']] as const).filter(([, xs]) => xs.length > 0).map(([titulo, xs, tono, signo]) => (
+        <div key={titulo}>
+          <h3 className={cn('text-sm font-semibold', tono)}><span aria-hidden>{signo}</span> {titulo}</h3>
+          <ul className="divide-y text-sm">
+            {xs.map((x) => (
+              <li key={x.id} className="py-2">
+                {href ? <Link href={href(x.id)} className="font-medium underline-offset-4 hover:underline">{x.name}</Link> : <span className="font-medium">{x.name}</span>}
+                <span className="block text-muted-foreground tabular-nums">{conPalabras(x.text, p)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** `coste`: explicando el coste, cada fila dice cuánto lo abarata o lo encarece; si no, resultados de antes y de ahora. */
+function Dimension({ dim, vacio, coste }: { dim: WhyDim | null; vacio: string; coste: Palabras | null }) {
   if (!dim) return <p className="text-sm text-muted-foreground">No se ha podido cargar. Es un fallo de Brain, no de la cuenta.</p>;
   if (!dim.available) return <p className="text-sm text-muted-foreground">Sin datos de los dos periodos.{dim.since ? ` Brain los guarda desde el ${day(dim.since)}.` : ''}{dim.readyOn ? ` Se podrá comparar hacia el ${day(dim.readyOn)}.` : ''}</p>;
+  if (coste) return <Aportes m={dim} p={coste} />;
   const { filas } = barras(antesAhora(dim.items));
   return filas.length ? <Barras filas={filas} /> : <p className="text-sm text-muted-foreground">{vacio}</p>;
 }

@@ -2,7 +2,7 @@
 // usan Búsquedas de la cuenta y Búsquedas de todas las cuentas.
 import { cn } from '@/lib/utils';
 import { cuantas, palabras, type TipoCuenta } from '@/lib/ads/cuenta-v2';
-import { juicio, type Familia } from '@/lib/ads/familias';
+import { daResultados, juicio, type Familia } from '@/lib/ads/familias';
 import type { Medias } from '@/lib/ads/familias-datos';
 import { money, num, plural } from '@/lib/ads/format';
 import { MOTIVE_INFO, type TermMotive } from '@/lib/ads/term-labels';
@@ -37,7 +37,7 @@ export function FamiliaTarjeta({ f, medias, tipo, moneda, cuenta, canEdit, esAdm
           ))}
         </dl>
       )}
-      <FamiliaAcciones ids={f.ids} nombre={nombreFamilia(f)} propuestas={f.propuestas} recomendado={j.valor === 'excluir' ? 'excluir' : j.valor === 'no_excluir' ? 'dejar' : null} canEdit={canEdit} esAdmin={esAdmin} aplicarHref={aplicarHref} />
+      <FamiliaAcciones accountId={f.accountId} ids={f.ids} nombre={nombreFamilia(f)} propuestas={f.propuestas} recomendado={j.valor === 'excluir' ? 'excluir' : j.valor === 'no_excluir' ? 'dejar' : null} da={daResultados(f)} canEdit={canEdit} esAdmin={esAdmin} aplicarHref={aplicarHref} />
       {f.lista.length > 0 && (
         <details className="text-sm">
           <summary className="flex min-h-11 cursor-pointer items-center font-medium text-brand underline underline-offset-4">Ver las {num(Math.min(f.lista.length, 100))} búsquedas{f.lista.length > 100 ? ` con más clics de ${num(f.lista.length)}` : ''}</summary>

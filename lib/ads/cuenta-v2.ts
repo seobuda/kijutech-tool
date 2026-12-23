@@ -167,6 +167,10 @@ export function tramos(x: { busqueda: number; marca: number | null; pmax: number
   return todos.filter((t) => t.valor >= 0.05);
 }
 
+/** Los textos de `whyExplain` hablan de «conversiones» y «contactos»: aquí, con la palabra del tipo de cuenta. */
+export const conPalabras = (t: string, p: Palabras): string =>
+  t.replace(/cuántos dejan el contacto/g, `cuántos acaban en ${p.una}`).replace(/ahora ninguna/g, 'ahora 0').replace(/\b(conversiones|contactos)\b/g, p.muchas);
+
 // --- Por qué: barras de antes y ahora, y quién cambió qué ----------------------------------------------------------------
 
 /** Las que más cuentan, de mayor a menor; lo que no llega a medio resultado en ninguno de los dos periodos no se pinta. */

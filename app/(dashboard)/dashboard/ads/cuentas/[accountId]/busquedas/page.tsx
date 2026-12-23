@@ -5,7 +5,7 @@ import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { accountViewsCached } from '@/lib/ads/views';
 import { cuantas, palabras, type Palabras, type TipoCuenta } from '@/lib/ads/cuenta-v2';
 import { terminosPeriodo, type Termino, type TerminosPeriodo } from '@/lib/ads/cuenta-v2-datos';
-import { juicio, queSignifica, sinResultado } from '@/lib/ads/familias';
+import { juicio, MIN_GASTO_BUSQUEDA, queSignifica, sinResultado } from '@/lib/ads/familias';
 import { excluidasDe, familiasCuenta, type Excluida, type Medias } from '@/lib/ads/familias-datos';
 import { day, money, num, plural } from '@/lib/ads/format';
 import { METRICS } from '@/lib/ads/metric-rules';
@@ -21,6 +21,7 @@ import { PerfTable } from '../../../_ui/perf-table';
 import { Aviso, Caja, ChipConfianza, ChipNivel, Fallo, Pantalla, Tabla, Titulo, TituloSeccion, Vacio } from '../../../_ui/v2';
 import { Fold } from '../../../fold';
 import AdsTermsPage from '../terminos/page';
+import { AvisosFamilias } from './familia-acciones';
 import { FamiliaTarjeta } from './familia-tarjeta';
 
 export const dynamic = 'force-dynamic';
@@ -109,11 +110,13 @@ async function Importante({ tenantId, accountId, p, tipo, moneda, t, r, excluida
         <Marca t={t} medias={medias} p={p} moneda={moneda} />
         <Competencia t={t} p={p} moneda={moneda} />
       </div>
+      <AvisosFamilias>
       <section id="familias" className="flex scroll-mt-32 flex-col gap-3">
         <TituloSeccion>Familias para decidir{f ? ` · ${num(decidir.length)}` : ''}</TituloSeccion>
         {!f ? <Fallo que="las familias" href={`/dashboard/ads/cuentas/${accountId}/busquedas`} /> : decidir.length === 0 ? <Vacio titulo="No hay ninguna familia para decidir">Brain avisará aquí cuando una sume clics suficientes.</Vacio> : decidir.slice(0, 5).map(({ x }) => tarjeta(x))}
         {decidir.length > 5 && <Fold title={`Otras ${num(decidir.length - 5)} familias`} summary="Las que menos gastan."><div className="flex flex-col gap-3">{decidir.slice(5).map(({ x }) => tarjeta(x))}</div></Fold>}
       </section>
+      </AvisosFamilias>
       {espera.length > 0 && (
         <Caja tono="duda" className="py-4 text-sm"><strong>Sin pruebas todavía · {plural(espera.reduce((s, { x }) => s + x.propuestas, 0), 'búsqueda')}.</strong> Brain espera a tener más clics antes de pedirte nada.</Caja>
       )}
@@ -127,7 +130,7 @@ function SinResultado({ lista, medias, p, moneda }: { lista: Termino[]; medias: 
     <section className="flex flex-col gap-2.5">
       <TituloSeccion accion={lista.length > 0 ? <span className="flex gap-1.5"><ChipConfianza valor="confirmado" /><ChipNivel valor="responsable">Decide tu responsable</ChipNivel></span> : undefined}>Lo que más gasta sin {p.muchas}</TituloSeccion>
       {lista.length === 0 ? (
-        <Vacio titulo={`Ninguna búsqueda general gasta de más sin ${p.muchas}`}>Se miran las que pasan de 5 € en el periodo.</Vacio>
+        <Vacio titulo={`Ninguna búsqueda general gasta de más sin ${p.muchas}`}>Se miran las que pasan de {money(MIN_GASTO_BUSQUEDA, moneda)} en el periodo.</Vacio>
       ) : (
         <>
           <Tabla etiqueta={`Búsquedas que más gastan sin ${p.muchas}`} minimo="min-w-[680px]" columnas={[{ texto: 'Búsqueda' }, { texto: 'Clics', derecha: true }, { texto: 'Gasto', derecha: true }, { texto: p.Muchas, derecha: true }, { texto: 'Qué significa', ancho: 'w-2/5' }]}>
@@ -243,7 +246,7 @@ async function Lote({ tenantId, accountId, vista }: { tenantId: string; accountI
   return (
     <div id="aplicar" className="scroll-mt-32">
       <Fold title={PLEGADO[vista].titulo} summary={listas > 0 ? `${plural(listas, 'exclusión anotada', 'exclusiones anotadas')} sin aplicar.` : view.source.lastError ? 'La última descarga falló: mira el estado.' : PLEGADO[vista].resumen} initiallyOpen={vista === 'lote' && listas > 0}>
-        <AdsTermsPage params={Promise.resolve({ accountId })} searchParams={Promise.resolve({ vista })} />
+        <AdsTermsPage params={Promise.resolve({ accountId })} searchParams={Promise.resolve({ vista, dentro: '1' })} />
       </Fold>
     </div>
   );
