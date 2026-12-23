@@ -2,7 +2,7 @@
 
 **Fecha:** 2026-12-23
 **Rama:** `codex/ads-v2`
-**Commit:** PENDIENTE_HASH
+**Commit:** bd2a6ab7
 
 ## Qué se construyó
 
@@ -43,7 +43,16 @@ Construye Opus 5.6. Los fallos se arreglan antes de pedir otra vuelta.
 | `revisor-codigo` (Sonnet 5.6) | `d79fb191` | BLOQUEAR: un fallo alto en «Por qué cambia» con cero resultados previos. Arreglado en `95bf0ef3` |
 | `auditor-ux` (Fable 5.2) | `d79fb191` | BLOQUEAR: una sospecha contada como hecho. Arreglado en la tanda siguiente |
 
-PENDIENTE_REVISION_FINAL
+| `revisor-codigo` | `eac3cd6a` | APROBAR CON CAMBIOS; hechos |
+| `auditor-ux` | `eac3cd6a` | BLOQUEAR: un desvío del mes salía como «gasto al día». Arreglado en `61d8f758` |
+| `revisor-codigo`, tareas y familias | `61d8f758` | APROBAR CON CAMBIOS; hechos salvo dos apuntados |
+| `revisor-codigo`, cálculos | `61d8f758` | APROBAR CON CAMBIOS; hechos |
+| `revisor-codigo`, dictamen final | `af9886ae..bd2a6ab7` | APROBAR CON CAMBIOS; lo que queda, en pendientes |
+| `auditor-ux`, dictamen final | `bd2a6ab7` | APROBAR |
+
+**Pruebas sobre `bd2a6ab7`:** 4.876 bien, 218 omitidas, 0 fallos; 14 aisladas del mes; tipos sin errores; Mapa Visual correcto (sin cambios de proceso); compilación de producción correcta.
+
+**Navegador, con datos inventados:** 45 páginas de Ads sin error como responsable; repaso como editor y como lector; móvil de 398 px sin desbordes; responder y deshacer, con el contador del menú.
 
 ## Incidente en la vista previa
 
@@ -60,6 +69,20 @@ Al servir la versión compilada quité el modo aislado y arrancó el proceso de 
 
 ## Pendientes detectados
 
+De Enric:
+
+- Etiqueta «Vistas técnicas» en `components/app-shell/nav.ts`: el menú y el título dicen «Técnicas y ensayos». Ese archivo pide su aprobación. La rama ya le añadió los nombres de las pantallas nuevas (`a328465c`); también tiene que darlo por bueno.
+- Las decisiones provisionales de arriba.
+
+De la siguiente tanda:
+
+- Un objetivo se pacta por cliente. Si tiene una tienda y una cuenta de contactos, solo se avisa; la comparación sigue.
+- Mes: con menos de una semana dice «aún es pronto», pero sigue enseñando la proyección.
+- Textos de tienda: «leads» en las señales de baja y «cada uno» en el informe.
+- La copia del objetivo dice que falta restar la cuota aunque no la haya.
+- Un aviso de página caída se cierra si su dirección deja de ser comprobable.
+- Rendimiento: si falla un nivel de la descarga, los demás dicen «sin descargar» sin motivo.
+- La bandeja «Para ti» (versión anterior) rotula todos los importes como «al día».
 - Pasar un objetivo, un cierre o un alta al responsable exige ampliar una restricción de la base. Hoy Objetivo ofrece copiar el texto.
 - `decideAdsTermsAction` y `approveAdsTermGroupAction` piden `edit`. Ya era así en producción y solo anotan.
 - `hoy-franja.tsx` y `bandeja-index.tsx` se quedan sin pantalla que los use.
