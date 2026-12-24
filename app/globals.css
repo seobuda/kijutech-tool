@@ -95,7 +95,7 @@
   --info-soft: oklch(0.29 0.05 250);
   --destructive: oklch(0.68 0.19 25);
   --destructive-foreground: oklch(0.99 0 0);
-  --destructive-soft: oklch(0.3 0.06 25);
+  --destructive-soft: oklch(0.285 0.06 25); /* 24 dic 2026: el texto rojo encima llega a 4,5:1 (antes 4,43) */
 
   --border: oklch(0.3 0.011 265);
   --input: oklch(0.33 0.012 265);

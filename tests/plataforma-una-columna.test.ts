@@ -211,6 +211,9 @@ describe('una sola columna y un solo tema · el código', () => {
   it('f) el armazón se monta una sola vez, en el marco del panel', () => {
     expect(ARCHIVOS.flatMap(({ file, src }) => armazon(src).map(() => file)), `AppShell solo se pinta en ${PANEL}. ${REGLA}`).toEqual([PANEL]);
   });
+  it('f2) la página «no encontrada» del panel existe y conserva la columna (sin ella se pinta la general, sin menú)', () => {
+    expect(ARCHIVOS.some((a) => a.file === 'app/(dashboard)/dashboard/not-found.tsx')).toBe(true);
+  });
   it('g) ninguna sección tiene su propia columna de navegación', () => {
     const vistas = infracciones(columnaPropia, [ARMAZON]);
     const de = (file: string) => vistas.some((v) => v.startsWith(`${file}: `));

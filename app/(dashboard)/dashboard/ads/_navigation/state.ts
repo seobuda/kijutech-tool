@@ -153,11 +153,16 @@ function redact(res: NavigationResolution, permissions: NavPermissions): Navigat
   }
 }
 
+/** Una cuenta simulada no tiene integraciones: su página responde «no encontrada». */
+export const hasSection = (id: NavId, account: { simulated: boolean }): boolean => id !== 'integraciones' || !account.simulated
+
 export function buildNavigationState(input: NavigationStateInput): NavigationState {
   const resolution = redact(resolveNavigation(input.location), input.permissions)
+  const { account } = input
+  const groups = visibleNavigation(resolution.mode, input.permissions)
   return {
     resolution,
-    groups: visibleNavigation(resolution.mode, input.permissions),
+    groups: account.status === 'ready' ? groups.map((g) => ({ ...g, items: g.items.filter((i) => hasSection(i.id, account.value)) })).filter((g) => g.items.length > 0) : groups,
     account: input.account,
     badges: input.badges,
   }

@@ -15,7 +15,7 @@ import { AccountTabs } from './account-tabs'
 import { DataLine } from './data-line'
 import { destinationHref } from './destinations'
 import { HelpDialog } from './help-dialog'
-import { accountSwitchTarget, buildNavigationState } from './state'
+import { accountSwitchTarget, buildNavigationState, hasSection } from './state'
 import type { AccountNavId, NavAccount, NavBadgeKey, NavDatum, NavigationStateInput } from './types'
 
 type Props = { accounts: readonly NavAccount[] | null; isAdmin: boolean; children: ReactNode }
@@ -80,7 +80,9 @@ export function AdsNavShell({ accounts, isAdmin, children }: Props) {
   const accountHref = (id: AccountNavId, of: string) => destinationHref({ scope: 'account', id, accountId: of }, place.context)
 
   function changeAccount(id: string) {
-    const target = accountSwitchTarget(place, id) ?? { scope: 'account' as const, id: 'resumen' as const, accountId: id }
+    const next = accounts?.find((a) => a.id === id)
+    const same = accountSwitchTarget(place, id)
+    const target = same && (!next || hasSection(same.id, next)) ? same : { scope: 'account' as const, id: 'resumen' as const, accountId: id }
     router.push(destinationHref(target, place.context))
   }
 

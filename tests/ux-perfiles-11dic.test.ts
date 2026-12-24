@@ -130,6 +130,13 @@ describe('Foco del teclado y contador urgente (24 dic 2026)', () => {
   });
 });
 
+describe('Texto de estado sobre su fondo suave en oscuro (24 dic 2026)', () => {
+  const css = src('app/globals.css');
+  it.each(['success', 'destructive', 'info'])('--%s llega a 4,5:1', (name) => {
+    expect(contrast(darkToken(css, name), darkToken(css, `${name}-soft`))).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
 describe('H-04: colores de estado con contraste AA en el tema claro', () => {
   const css = src('app/globals.css');
   const WHITE = [1, 0, 0];

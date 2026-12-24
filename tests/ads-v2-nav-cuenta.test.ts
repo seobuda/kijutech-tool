@@ -74,6 +74,10 @@ describe('Google Ads · pestañas de una cuenta', () => {
     expect(equipo.html.match(/w-px/g)).toHaveLength(1)
   })
 
+  it('una cuenta simulada no enseña Integraciones, que ahí no existe', () => {
+    expect(shell(ROOT, { accounts: [{ ...cuenta, simulated: true }] }).tabs.map((t) => t.label)).toEqual([...VISTA, 'Técnicas y ensayos'])
+  })
+
   it('los enlaces conservan el periodo y el mes solo donde se usan', () => {
     const { tabs } = shell(`${ROOT}/campanas`, { search: 'p=7&mes=2026-11-01&campana=77' })
     const href = Object.fromEntries(tabs.map((t) => [t.label, t.href]))
