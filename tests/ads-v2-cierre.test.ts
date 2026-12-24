@@ -4,11 +4,12 @@
 import { describe, expect, it } from 'vitest';
 import { closeAt, dueClose, dueStatus, lastConvDay, markOf, quietAfterClose } from '@/lib/ads/cierre-rules';
 import { addDays } from '@/lib/ads/rules';
-import { accountSilence, applyPrecedence, inflationTest, ruleMeasurementBroken, usualPace, type AccountInput } from '@/lib/ads/finding-rules';
+import { accountSilence, applyPrecedence, inflationTest, ruleMeasurementBroken, silenceBroken, usualPace, type AccountInput, type FindingDraft } from '@/lib/ads/finding-rules';
 import { ruleCalls, ruleLaunch, ruleLeadDelivery } from '@/lib/ads/signal-rules';
 import { commonCauseEligible, deliveryKey } from '@/lib/ads/avisos-rules';
 import { dailyDue } from '@/lib/ads/findings';
 import { levelOf, replayAccount, replayDefs } from '@/lib/ads/replay';
+import { foto } from './ads-racha-fixture';
 import { CALL, FORM, TODAY, YESTERDAY, camp, crm, days, input, series } from './ads-senales-fixture';
 
 const TZ = 'Europe/Madrid';
@@ -152,6 +153,41 @@ describe('la cuenta lleva demasiados días sin conversiones', () => {
     const { emit, suppressed } = applyPrecedence([...lead, ...med]);
     expect(emit.map((f) => f.kind)).toEqual(['medicion_rota']);
     expect(suppressed.map((x) => x.draft.kind)).toEqual(['lead_no_llega']);
+  });
+
+  it('una página caída en toda la cuenta no la tapa: va dentro como causa probable; una cuenta que no sirve, sí', () => {
+    const [r] = racha(cuenta(1, 8));
+    const otro = (kind: FindingDraft['kind'], title: string): FindingDraft => ({ ...r, kind, title, causeKey: `${kind}:acc`, data: {} });
+    const caida = applyPrecedence([r, otro('landing_caida', 'La página x.es no carga')]);
+    expect(caida.emit.map((f) => f.kind)).toEqual(['medicion_rota', 'landing_caida']);
+    expect(caida.emit[0].lines[1]).toBe('Causa probable: La página x.es no carga.');
+    expect(applyPrecedence([r], [otro('landing_caida', 'La página x.es no carga')]).emit[0].lines[1]).toMatch(/^Causa probable/);
+    expect(applyPrecedence([r, otro('cuenta_no_sirve', 'Suspendida')]).emit.map((f) => f.kind)).toEqual(['cuenta_no_sirve']);
+  });
+
+  it('si se queda en el panel, no tapa «el lead no llega»', () => {
+    const [r] = racha(cuenta(1, 8));
+    const lead: FindingDraft = { ...r, kind: 'lead_no_llega', causeKey: 'entrega:acc:latido', data: {} };
+    const panel: FindingDraft = { ...r, channel: 'parte', data: { ...r.data, reachable: false } };
+    expect(applyPrecedence([panel, lead]).emit.map((f) => f.kind)).toEqual(['lead_no_llega']);
+    expect(applyPrecedence([lead], [panel]).emit.map((f) => f.kind)).toEqual(['lead_no_llega']);
+    expect(applyPrecedence([lead], [r]).emit).toEqual([]);
+  });
+
+  it('con poco volumen, la primera conversión la termina y la siguiente racha vuelve a contar', () => {
+    // Una cada 3 días; 20 días a cero, una conversión suelta (6 oct) y otros 30 días a cero.
+    const conv = (d: string) => (d === '2026-10-06' || (d < '2026-09-16' && Date.parse(d) / 86_400_000 % 3 === 0) ? 1 : 0);
+    const [primera] = racha(foto('acc', '2026-10-06', conv));
+    expect(primera).toMatchObject({ causeKey: 'medicion:acc:cuenta', channel: 'interrupcion' });
+    // Dos días después ya no hay base para probar nada, pero se sabe que la racha terminó.
+    const r = ruleMeasurementBroken(foto('acc', '2026-10-09', conv));
+    expect(r.findings.filter((f) => f.data.silence)).toEqual([]);
+    expect(r.uncheckedCauses).toContain('medicion:acc:cuenta');
+    expect(silenceBroken(primera.data, r.lastConversionDay)).toBe(true);
+    expect(silenceBroken(primera.data, ruleMeasurementBroken(foto('acc', '2026-10-06', (d) => (d === '2026-10-06' ? 0 : conv(d)))).lastConversionDay)).toBe(false);
+    const dia = (d: Date) => d.toISOString().slice(0, 10);
+    const t = replayAccount(foto('acc', '2026-11-06', conv), replayDefs(dia).filter((d) => d.kind === 'medicion_rota'), '2026-09-20', '2026-11-05', dia).rules.medicion_rota!;
+    expect(t).toMatchObject({ episodes: 2, interrupciones: 2 });
   });
 
   it('festivos: no cuentan como día esperado', () => {

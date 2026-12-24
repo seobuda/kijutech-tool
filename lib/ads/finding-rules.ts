@@ -97,14 +97,21 @@ export type FindingDraft = {
   data: Record<string, unknown>;
   exposure: number | null;
   confidence: 'alta' | 'media' | 'baja';
+  /**
+   * Causas que este hallazgo sustituye (la cuenta entera a cero, en vez de cada acción): la fila viva de una de ellas pasa
+   * a ser la suya, con su tarea. `since`: primer día del problema nuevo; un descarte o un silencio anterior no lo tapa
+   * (null: es la misma serie, valen todos).
+   */
+  absorbs?: { keys: string[]; since: string | null };
 };
 
 /**
  * `uncheckedCauses`: causas que esta vez no se pudieron comprobar dentro de una regla que sí se evaluó (p. ej. una acción
  * con clics fuera de banda): su hallazgo vivo no se resuelve, queda «sin comprobar desde…» (revisor, 28 nov).
  */
-/** `missingDays`: días sin completar que impidieron comprobar la regla entera o alguna de sus causas (lib/ads/espera-ayer.ts). */
-export type RuleResult = { outcome: Outcome; reason: string | null; findings: FindingDraft[]; dataThrough: string | null; uncheckedCauses?: string[]; missingDays?: string[] };
+/** `missingDays`: días sin completar que impidieron comprobar la regla entera o alguna de sus causas (lib/ads/espera-ayer.ts).
+ *  `lastConversionDay`: último día con alguna conversión principal (medición): cierra la racha de la cuenta (`silenceBroken`). */
+export type RuleResult = { outcome: Outcome; reason: string | null; findings: FindingDraft[]; dataThrough: string | null; uncheckedCauses?: string[]; missingDays?: string[]; lastConversionDay?: string };
 
 export type ScheduleSlot = { day: string; startHour: number; startMinute: number; endHour: number; endMinute: number };
 export type CampaignIn = {
@@ -1201,6 +1208,8 @@ function convertedAfter(a: Pick<AccountInput, 'today'>, conv: (day: string) => n
   for (let d = addDays(end, 1); d <= a.today; d = addDays(d, 1)) if (conv(d) > 0) return true;
   return false;
 }
+/** Lo mismo, contando también ese día. */
+const convertedSince = (a: Pick<AccountInput, 'today'>, conv: (day: string) => number, day: string): boolean => convertedAfter(a, conv, addDays(day, -1));
 
 /**
  * Días seguidos a cero hasta el último día maduro (solo días cubiertos: uno sin cubrir corta la racha), su base de 8
@@ -1250,6 +1259,12 @@ export const SILENCE_ALFA = 0.01;
 export const SILENCE_REACH_DAYS = 21;
 /** Base de las cuentas con pocas conversiones: 26 semanas, si están descargadas. */
 export const SILENCE_BASE_DAYS = 182;
+
+/** ¿Ha convertido la cuenta desde que empezó esa racha? Entonces ha terminado, se pueda probar o no la siguiente. */
+export function silenceBroken(data: unknown, lastConversionDay: string | undefined): boolean {
+  const d = (data ?? {}) as { silence?: unknown; from?: unknown };
+  return d.silence === true && typeof d.from === 'string' && Boolean(lastConversionDay) && lastConversionDay! >= d.from;
+}
 
 export type Silence =
   | { status: 'nada' }
@@ -1456,9 +1471,20 @@ const dec1 = (v: number) => v.toFixed(1).replace('.', ',');
  *
  * 24 dic 2026: (1) las conversiones de ayer no cuentan hasta las 15:00 de la cuenta (`convDay`): se evalúa con el último día
  * maduro. (2) Antes que nada, la cuenta entera sin ninguna conversión (`accountSilence`): es la única rama que interrumpe y,
- * si salta, sustituye a las de cada acción (una causa, una tarea).
+ * si salta, sustituye a las de cada acción (una causa, una tarea). Su clave es siempre la de la cuenta (`absorbs` lleva las
+ * de las acciones) y termina con la primera conversión (`lastConversionDay`), aunque con tan pocas ya no se pueda probar nada.
  */
 export function ruleMeasurementBroken(a: AccountInput): RuleResult {
+  const counted = countedActions(a);
+  const ids = new Set(counted.map((x) => x.resourceName));
+  let lastConversionDay: string | undefined;
+  for (const c of a.conversions) if (c.conversionsByConvDate > 0 && c.day <= a.today && ids.has(c.conversionAction) && c.day > (lastConversionDay ?? '')) lastConversionDay = c.day;
+  return { ...measurementResult(a, counted), ...(lastConversionDay ? { lastConversionDay } : {}) };
+}
+
+const countedActions = (a: AccountInput) => a.actions.filter((x) => x.primaryForGoal && x.includeInConversions !== false && x.status !== 'REMOVED');
+
+function measurementResult(a: AccountInput, counted: ActionIn[]): RuleResult {
   const yesterday = addDays(a.today, -1);
   const last = convDay(a);
   if (!a.covered.has(last)) return { outcome: 'no_comprobado', reason: `${last === yesterday ? 'ayer' : 'el día'} (${last}) aún no está completo`, findings: [], dataThrough: null, missingDays: [last] };
@@ -1466,7 +1492,6 @@ export function ruleMeasurementBroken(a: AccountInput): RuleResult {
   for (const d of a.daily) clicksByDay.set(d.day, (clicksByDay.get(d.day) ?? 0) + d.clicks);
   const clicksOn = (day: string) => clicksByDay.get(day) ?? 0;
   // Las acciones de llamada las mira la regla 7 (LLA-03, paso 5) con su propio cruce con los formularios.
-  const counted = a.actions.filter((x) => x.primaryForGoal && x.includeInConversions !== false && x.status !== 'REMOVED');
   const primary = counted.filter((x) => !isCallAction(x));
   const convIdx = new Map<string, number>();
   for (const c of a.conversions) convIdx.set(`${c.conversionAction}|${c.day}`, (convIdx.get(`${c.conversionAction}|${c.day}`) ?? 0) + c.conversionsByConvDate);
@@ -1486,10 +1511,6 @@ export function ruleMeasurementBroken(a: AccountInput): RuleResult {
   const sumAll = (day: string) => counted.reduce((s, act) => s + (convIdx.get(`${act.resourceName}|${day}`) ?? 0), 0);
   const lagAll = Math.max(0, ...counted.map(lagOf));
   const silence: Silence = counted.length && !counted.some(isBatchUpload) ? accountSilence(a, sumAll, clicksOn, lagAll) : { status: 'nada' };
-  // Con una sola acción que ya se prueba sola es la misma serie: la misma causa, para no abrir otra tarea.
-  let soleBase = 0;
-  if (silence.status === 'racha' && counted.length === 1) for (let d = addDays(silence.from, -56); d < silence.from; d = addDays(d, 1)) if (a.covered.has(d)) soleBase += sumAll(d);
-  const silenceKey = soleBase >= a.t.medicionMinConversiones ? `medicion:${a.accountId}:${counted[0].resourceName}`.slice(0, 300) : wholeKey;
   if (silence.status === 'racha') {
     const z = silence;
     const noun = convNoun(a, counted);
@@ -1501,7 +1522,8 @@ export function ruleMeasurementBroken(a: AccountInput): RuleResult {
         kind: 'medicion_rota',
         scope: 'cuenta',
         campaignNativeId: null,
-        causeKey: silenceKey,
+        causeKey: wholeKey,
+        absorbs: { keys: counted.map((x) => `medicion:${a.accountId}:${x.resourceName}`.slice(0, 300)), since: counted.length === 1 ? null : z.from },
         channel: z.reachable ? 'interrupcion' : 'parte',
         severity: z.reachable ? 'alta' : 'media',
         title: `${a.name} lleva ${z.days} días sin ${noun.many} (${usualPace(z.everyDays, noun.one)})`,
@@ -1518,7 +1540,7 @@ export function ruleMeasurementBroken(a: AccountInput): RuleResult {
           ...signals.lines,
           'Haz una conversión de prueba antes de tocar pujas o presupuestos.'
         ],
-        data: { branch: 'cero', silence: true, level: firm ? 'alarma' : 'racha', action: null, actions: counted.map((x) => x.resourceName), run: z.days, everyDays: round2(z.everyDays), mu: round2(z.mu), p0: z.p0, k: round2(z.ki.k), kSource: z.ki.source, baseDays: z.base, clicks: z.clicks, rate: z.rate, secondSignals: signals.second, ...(lagAll ? { lagDays: lagAll } : {}), ...(z.highClicks ? { highClicks: true } : {}) },
+        data: { branch: 'cero', silence: true, level: firm ? 'alarma' : 'racha', action: null, actions: counted.map((x) => x.resourceName), from: z.from, to: z.to, reachable: z.reachable, run: z.days, everyDays: round2(z.everyDays), mu: round2(z.mu), p0: z.p0, k: round2(z.ki.k), kSource: z.ki.source, baseDays: z.base, clicks: z.clicks, rate: z.rate, secondSignals: signals.second, ...(lagAll ? { lagDays: lagAll } : {}), ...(z.highClicks ? { highClicks: true } : {}) },
         exposure: null,
         confidence: firm ? 'alta' : 'media'
       })
@@ -1583,7 +1605,8 @@ export function ruleMeasurementBroken(a: AccountInput): RuleResult {
     const z = zeroRunTest(a, conv, clicksOn, a.t.medicionMinConversiones, lagOf(act));
     if (z.status === 'pocos') {
       thin.push(`${label} (${Math.round(z.convBase)} en 8 semanas)`);
-      unchecked.push(causeKey);
+      // Pocos datos para afirmar un cero, pero si acaba de convertir es seguro que no está a cero: se puede cerrar.
+      if (!convertedSince(a, conv, last)) unchecked.push(causeKey);
     } else if (z.status === 'fuera_banda') {
       offBand.push(label);
       unchecked.push(causeKey);
@@ -1607,7 +1630,7 @@ export function ruleMeasurementBroken(a: AccountInput): RuleResult {
     const z = zeroRunTest(a, sum, clicksOn, a.t.medicionMinConversionesCuenta, Math.max(0, ...primary.map(lagOf)));
     if (z.status === 'pocos') {
       wholeThin = true;
-      unchecked.push(wholeKey);
+      if (!convertedSince(a, sum, last)) unchecked.push(wholeKey);
     } else if (z.status === 'fuera_banda') {
       wholeOffBand = true;
       unchecked.push(wholeKey);
@@ -1622,7 +1645,7 @@ export function ruleMeasurementBroken(a: AccountInput): RuleResult {
   }
 
   // Clics hundidos: no se sabe si la cuenta sigue a cero; su aviso vivo no se cierra a ciegas.
-  if (silence.status === 'fuera_banda' && counted.length > 1 && !unchecked.includes(wholeKey)) unchecked.push(wholeKey);
+  if (silence.status === 'fuera_banda' && !unchecked.includes(wholeKey)) unchecked.push(wholeKey);
 
   // Mejora D9: la otra mitad, conversiones de más (cola superior). Misma estructura: alarma, o sospecha con segunda señal.
   const inflated = measurementInflated(a, primary, convIdx, clicksOn, unchecked);
@@ -2614,16 +2637,25 @@ export function applyBiddingContext(r: RuleResult, a: AccountInput): RuleResult 
  * Precedencia (§6.2): un hallazgo de rango inferior no se emite sobre la misma cuenta (si el superior es de cuenta o de
  * agencia) o la misma campaña mientras haya uno superior. Devuelve los que se emiten y, aparte, los que quedan como
  * evidencia del superior.
+ *
+ * La cuenta sin conversiones, cuando avisa (`silence` e interrupción), va por delante de «el lead no llega» (ya dice lo que
+ * recibió el CRM) y solo la tapan una fuente caída o una cuenta que no sirve: lo demás de la cuenta (una página caída) no
+ * avisa por Telegram, así que va dentro como causa probable. Si se queda en el panel, tiene el rango normal de la medición.
  */
-export function applyPrecedence(drafts: FindingDraft[], openHigher: { kind: FindingKind; scope: string; campaignNativeId: string | null; causeKey: string }[] = []): { emit: FindingDraft[]; suppressed: { draft: FindingDraft; by: string }[] } {
-  // La cuenta sin conversiones va por delante de «el lead no llega»: ya dice lo que recibió el CRM y es la que avisa.
-  const rank = (h: { kind: FindingKind; data?: Record<string, unknown> }) => (h.data?.silence === true ? PRECEDENCE.lead_no_llega - 0.1 : PRECEDENCE[h.kind]);
-  const all: { kind: FindingKind; scope: string; campaignNativeId: string | null; causeKey: string; data?: Record<string, unknown> }[] = [...drafts.map((d) => ({ kind: d.kind, scope: d.scope, campaignNativeId: d.campaignNativeId, causeKey: d.causeKey, data: d.data })), ...openHigher];
+export type HigherOpen = { kind: FindingKind; scope: string; campaignNativeId: string | null; causeKey: string; channel?: string; title?: string; data?: Record<string, unknown> };
+const isAlertingSilence = (h: Pick<HigherOpen, 'data' | 'channel'>) => h.data?.silence === true && h.channel === 'interrupcion';
+export function applyPrecedence(drafts: FindingDraft[], openHigher: HigherOpen[] = []): { emit: FindingDraft[]; suppressed: { draft: FindingDraft; by: string }[] } {
+  const rank = (h: HigherOpen) => (isAlertingSilence(h) ? PRECEDENCE.lead_no_llega - 0.1 : PRECEDENCE[h.kind]);
+  const all: HigherOpen[] = [...drafts, ...openHigher];
   const emit: FindingDraft[] = [];
   const suppressed: { draft: FindingDraft; by: string }[] = [];
   for (const d of drafts) {
-    const by = all.find((h) => rank(h) < rank(d) && (h.scope !== 'campana' || (d.campaignNativeId !== null && h.campaignNativeId === d.campaignNativeId)));
+    const higher = all.filter((h) => rank(h) < rank(d) && (h.scope !== 'campana' || (d.campaignNativeId !== null && h.campaignNativeId === d.campaignNativeId)));
+    const alerting = isAlertingSilence(d);
+    const by = alerting ? higher.find((h) => PRECEDENCE[h.kind] <= PRECEDENCE.cuenta_no_sirve) : higher[0];
     if (by) suppressed.push({ draft: d, by: by.causeKey });
+    // Segunda línea: el mensaje de Telegram lleva solo las cuatro primeras.
+    else if (alerting && higher.length) emit.push({ ...d, lines: [...d.lines.slice(0, 1), ...higher.filter((h) => h.title).slice(0, 2).map((h) => `Causa probable: ${h.title}.`), ...d.lines.slice(1)] });
     else emit.push(d);
   }
   return { emit, suppressed };

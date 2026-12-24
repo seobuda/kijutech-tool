@@ -55,6 +55,11 @@ describe('E3 · al encender solo sale lo nuevo', () => {
     expect(b.keep.map((f) => f.id).sort()).toEqual(['comun', 'hecho-nuevo']);
     expect(b.mark.map((f) => f.id).sort()).toEqual(['estadistico-nuevo', 'hecho-viejo', 'miembro-retenido', 'silenciado']);
     expect(b.oldUrgent.map((f) => f.id)).toEqual(['hecho-viejo']);
+    // Un tipo que no avisa a nadie ni sale ahora ni se nombra en el mensaje.
+    const c = switchOnBacklog(rows, NOW, (k) => k === 'landing_caida');
+    expect(c.keep.map((f) => f.id)).toEqual(['comun']);
+    expect(c.oldUrgent).toEqual([]);
+    expect(c.mark.map((f) => f.id)).toContain('hecho-nuevo');
   });
 
   it('el mensaje al dueño cuenta lo que queda en Hoy y nombra los urgentes antiguos uno a uno', () => {
@@ -71,13 +76,17 @@ describe('Reparto: sin fila y «Nada»', () => {
   const people = new Map<string, PersonLite>();
   const ctx = { people, owner: { name: 'Enric', clickupUserId: 'cu-owner', email: 'e@kijutech.com', telegramLinked: true, userId: 1 }, gestorClickupId: null };
 
-  it('sin fila: hechos, lanzamiento y técnico al dueño; los estadísticos, a nadie (solo en Hoy)', () => {
-    for (const k of ['cuenta_no_sirve', 'rechazo_con_gasto', 'landing_caida', 'campana_parada_desbocada', 'lanzamiento', 'fuente_sin_datos']) {
+  it('sin fila: los cinco casos aprobados y el técnico al dueño; lo demás, a nadie (solo en Hoy)', () => {
+    for (const k of ['cuenta_no_sirve', 'rechazo_con_gasto', 'campana_parada_desbocada', 'medicion_rota', 'fuente_sin_datos']) {
       expect(routesFor(k, []), k).toEqual([{ target: 'dueno', channels: { telegram: true, email: false } }]);
       expect(isMutedKind(k, []), k).toBe(false);
     }
-    expect(routesFor('ritmo_gasto', [])).toEqual([]);
-    expect(isMutedKind('ritmo_gasto', [])).toBe(true);
+    for (const k of ['landing_caida', 'lanzamiento', 'lead_no_llega', 'llamadas', 'ritmo_gasto', 'cambio_ajeno', 'caida_leads']) {
+      expect(routesFor(k, []), k).toEqual([]);
+      expect(isMutedKind(k, []), k).toBe(true);
+    }
+    // Si un administrador lo marca, avisa.
+    expect(resolveRecipients('landing_caida', [{ kind: 'landing_caida', target: 'dueno', channels: 'telegram' }], ctx).recipients).toHaveLength(1);
     expect(resolveRecipients('ritmo_gasto', [], ctx)).toEqual({ recipients: [], fellBack: false, problems: [], muted: true });
   });
 
@@ -97,8 +106,8 @@ describe('Reparto: sin fila y «Nada»', () => {
   });
 
   it('la vista previa cuenta lo callado aparte (no es «perdido»)', () => {
-    const p = previewDeliveries([{ accountId: 'A', days: 30, rules: { ritmo_gasto: { interrupciones: 2, parte: 1 }, landing_caida: { interrupciones: 1, parte: 0 } } }], (kind) => resolveRecipients(kind, [], ctx));
-    expect(p.muted).toBe(3);
+    const p = previewDeliveries([{ accountId: 'A', days: 30, rules: { ritmo_gasto: { interrupciones: 2, parte: 1 }, landing_caida: { interrupciones: 1, parte: 0 }, rechazo_con_gasto: { interrupciones: 1, parte: 0 } } }], (kind) => resolveRecipients(kind, [], ctx));
+    expect(p.muted).toBe(4);
     expect(p.lost).toBe(0);
     expect(p.people[0].total.interrupciones).toBe(1);
   });
@@ -168,7 +177,7 @@ describe('E1 · el cero de verdad con una campaña pausada o reactivada', () => 
 
 // --- E4 ------------------------------------------------------------------------------------------------------------------
 describe('E4 · la causa común tiene final', () => {
-  const f = (acc: string, hoursAgo: number) => ({ kind: 'medicion_rota', causeKey: `medicion:${acc}:x`, accountId: acc, episodeStartedAt: new Date(NOW.getTime() - hoursAgo * H), confidence: 'alta', evidence: {} });
+  const f = (acc: string, hoursAgo: number) => ({ kind: 'medicion_rota', causeKey: `medicion:${acc}:x`, accountId: acc, episodeStartedAt: new Date(NOW.getTime() - hoursAgo * H), confidence: 'alta', evidence: { data: { silence: true, reachable: true } } });
 
   it('con un común abierto, lo que empieza más de 24 h después ya no se junta', () => {
     const open = new Map([['medicion_rota', new Date(NOW.getTime() - 30 * H)]]);

@@ -50,7 +50,7 @@ describe('Avisos y tareas · a quién va cada aviso', () => {
   ]);
   const ctx = { people, owner, gestorClickupId: null as string | null };
 
-  it('sin reparto, todo al dueño por Telegram (como antes)', () => {
+  it('sin reparto, la cuenta que no sirve va al dueño por Telegram', () => {
     expect(routesFor('cuenta_no_sirve', [])).toEqual([{ target: 'dueno', channels: { telegram: true, email: false } }]);
     const r = resolveRecipients('cuenta_no_sirve', [], ctx);
     expect(r.fellBack).toBe(false);
@@ -80,12 +80,12 @@ describe('Avisos y tareas · a quién va cada aviso', () => {
     expect(tgOnly.recipients).toEqual([expect.objectContaining({ target: 'dueno', channels: { telegram: true, email: false } })]);
   });
 
-  // feature/ads-final-avisos2: «Nada» en todas las casillas calla un tipo estadístico (solo en Hoy); un hecho, el
-  // lanzamiento o el técnico nunca se callan: caen al dueño (regla dura).
+  // «Nada» en todas las casillas calla un tipo (solo en Hoy), salvo la cuenta que no sirve, el rechazo con gasto y el
+  // técnico, que caen al dueño (regla dura).
   it('todas las casillas vacías: el estadístico se calla; el hecho cae al dueño', () => {
     const r = resolveRecipients('cambio_ajeno', [{ kind: 'cambio_ajeno', target: 'dueno', channels: '' }], ctx);
     expect(r).toMatchObject({ recipients: [], fellBack: false, muted: true });
-    const h = resolveRecipients('landing_caida', [{ kind: 'landing_caida', target: 'dueno', channels: '' }], ctx);
+    const h = resolveRecipients('rechazo_con_gasto', [{ kind: 'rechazo_con_gasto', target: 'dueno', channels: '' }], ctx);
     expect(h.fellBack).toBe(true);
     expect(h.recipients[0].target).toBe('dueno');
   });

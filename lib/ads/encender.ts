@@ -16,6 +16,7 @@ import { telegramOutbound } from '@/lib/core/capabilities';
 import { KIND_INFO, type FindingKind } from '@/lib/ads/finding-rules';
 import { findingUrl, isMutedKind, KIND_GROUPS, switchOnBacklog, switchOnLines, type BacklogRow } from '@/lib/ads/avisos-rules';
 import { routingContext } from '@/lib/ads/avisos';
+import { loadRouting } from '@/lib/ads/avisos-store';
 import { previewView } from '@/lib/ads/previa';
 import { usefulByKind } from '@/lib/ads/usefulness';
 
@@ -37,7 +38,7 @@ async function backlogRows(tenantId: string, q: typeof db = db): Promise<Row[]> 
 
 export type SwitchOnPreview = {
   backlog: { marked: number; kept: number; oldUrgent: { accountName: string | null; title: string }[] };
-  /** Tipos que avisarán (no están en «Nada») y a quién; los protegidos sin reparto, al dueño. */
+  /** Tipos que avisarán (no están en «Nada») y a quién; sin reparto, los de `TELEGRAM_KINDS` al dueño. */
   kinds: { kind: string; label: string; to: string; ready: 'listo' | 'no_listo' | 'sin_datos'; readyText: string }[];
   muted: string[];
   /** Interrupciones al mes por persona, de la última repetición de 90 días (null sin repetición). */
@@ -47,8 +48,8 @@ export type SwitchOnPreview = {
 
 /** Lo que enseña el diálogo antes de encender (no cambia nada). */
 export async function switchOnPreview(tenantId: string, now: Date = new Date()): Promise<SwitchOnPreview> {
-  const b = switchOnBacklog(await backlogRows(tenantId), now);
   const ctx = await routingContext(tenantId);
+  const b = switchOnBacklog(await backlogRows(tenantId), now, (k) => isMutedKind(k, ctx.cfg.routes));
   const useful = await usefulByKind(tenantId, now).catch(() => null);
   const kinds: SwitchOnPreview['kinds'] = [];
   const muted: string[] = [];
@@ -85,6 +86,7 @@ export type SwitchOnResult = { switched: boolean; marked: number; kept: number; 
  * mismo día también avisa).
  */
 export async function switchAlertsOn(tenantId: string, by: string, now: Date = new Date()): Promise<SwitchOnResult> {
+  const { routes } = await loadRouting(tenantId);
   const r = await db.transaction(async (tx) => {
     const flipped = await tx
       .update(adsSettings)
@@ -93,7 +95,7 @@ export async function switchAlertsOn(tenantId: string, by: string, now: Date = n
       .returning({ tenantId: adsSettings.tenantId });
     if (!flipped.length) return null;
     const rows = (await backlogRows(tenantId, tx as unknown as typeof db)).filter((f) => f.firstSeenAt <= now);
-    const b = switchOnBacklog(rows, now);
+    const b = switchOnBacklog(rows, now, (k) => isMutedKind(k, routes));
     if (b.mark.length) await tx.update(adsFindings).set({ notifyState: 'sombra', notifiedAt: now }).where(and(eq(adsFindings.tenantId, tenantId), inArray(adsFindings.id, b.mark.map((f) => f.id)), lte(adsFindings.firstSeenAt, now)));
     return b;
   });

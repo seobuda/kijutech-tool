@@ -163,7 +163,7 @@ describe('mejora D1: medición rota con dos niveles', () => {
 
   it('p < α: alarma como antes (confianza alta desde 3 días), con o sin segunda señal', () => {
     const r = ruleMeasurementBroken(input(s(7)));
-    expect(r.findings[0]).toMatchObject({ causeKey: KEY, confidence: 'alta' });
+    expect(r.findings[0]).toMatchObject({ causeKey: 'medicion:acc:cuenta', confidence: 'alta' });
     expect(r.findings[0].title).toBe('Cuenta lleva 7 días sin leads (lo normal es uno al día)');
     expect(r.findings[0].channel).toBe('interrupcion');
     expect(r.findings[0].data.level).toBe('alarma');

@@ -12,7 +12,7 @@ import 'server-only';
 // y el diagnóstico (tiene su propia calibración). Lo que se repite con límites: el estado de las campañas y los
 // presupuestos se reconstruyen con el historial de cambios guardado; el CRM se lee 130 días; las llamadas, 70.
 import { addDays, SOURCES, zonedParts, type AdsSource, type SourceHealth } from '@/lib/ads/rules';
-import { applyPrecedence, budgetChangeDays, KIND_INFO, runRule, type AccountInput, type Channel, type ChangeIn, type FindingKind, type RuleDef, type RuleResult } from '@/lib/ads/finding-rules';
+import { applyPrecedence, silenceBroken, budgetChangeDays, KIND_INFO, runRule, type AccountInput, type Channel, type ChangeIn, type FindingKind, type RuleDef, type RuleResult } from '@/lib/ads/finding-rules';
 import { allRuleDefs } from '@/lib/ads/signal-rules';
 import * as fs from '@/lib/ads/findings-store';
 import { HISTORY_DAYS, thresholdsOf } from '@/lib/ads/findings';
@@ -203,7 +203,7 @@ function* replaySteps(h: AccountInput, defs: RuleDef[], from: string, to: string
   const rules: Partial<Record<FindingKind, RuleTally>> = {};
   for (const d of defs) rules[d.kind] = emptyTally();
   // Por causa viva: su regla y el canal con el que salió (B1: si escala del parte a interrupción, esa interrupción cuenta).
-  const alive = new Map<string, { kind: FindingKind; channel: Channel }>();
+  const alive = new Map<string, { kind: FindingKind; channel: Channel; data: Record<string, unknown> }>();
   let days = 0;
   for (let day = from; day <= to; day = addDays(day, 1)) {
     days++;
@@ -225,8 +225,17 @@ function* replaySteps(h: AccountInput, defs: RuleDef[], from: string, to: string
     }
     const drafts = [...results.values()].flatMap((r) => r.findings);
     const { emit, suppressed } = applyPrecedence(drafts);
+    // Como en findings.ts: una conversión termina la racha de la cuenta, y la racha sustituye a los de cada acción.
+    for (const [cause, x] of [...alive]) if (silenceBroken(x.data, results.get(x.kind)?.lastConversionDay)) alive.delete(cause);
+    for (const d of drafts) {
+      const old = d.absorbs && !alive.has(d.causeKey) ? d.absorbs.keys.find((k) => alive.has(k)) : undefined;
+      if (!old) continue;
+      alive.set(d.causeKey, { ...alive.get(old)!, data: d.data });
+      alive.delete(old);
+    }
     for (const d of emit) {
       const prev = alive.get(d.causeKey);
+      if (prev) prev.data = d.data;
       if (prev) {
         // B1 (revisión de la tanda 3): un hallazgo vivo que pasa del parte a interrupción (p. ej. sospecha → alarma de la
         // regla 12) interrumpe en la vida real (`touch` le cambia el canal y `pendingInterruptions` lo recoge): cuenta como
@@ -244,7 +253,7 @@ function* replaySteps(h: AccountInput, defs: RuleDef[], from: string, to: string
         }
         continue;
       }
-      alive.set(d.causeKey, { kind: d.kind, channel: d.channel });
+      alive.set(d.causeKey, { kind: d.kind, channel: d.channel, data: d.data });
       const t = rules[d.kind];
       if (!t) continue;
       t.episodes++;

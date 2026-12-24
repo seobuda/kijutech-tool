@@ -14,7 +14,7 @@ import 'server-only';
 //      abrir esa causa. Un silencio vencido vuelve a «abierto» (vencido) si la regla lo sigue viendo.
 //   5. De medianoche a la descarga de las 06:30 ayer aún no está: se conserva la última evaluación (lib/ads/espera-ayer.ts).
 import { addDays, CORE_SOURCES, SOURCES, sourceHealth, zonedParts, type AdsSource, type SourceHealth } from '@/lib/ads/rules';
-import { applyPrecedence, mergeThresholds, runRule, ruleAccountCannotServe, ruleSourceHealth, type AccountInput, type FindingDraft, type FindingKind, type RuleResult } from '@/lib/ads/finding-rules';
+import { applyPrecedence, mergeThresholds, runRule, ruleAccountCannotServe, ruleSourceHealth, silenceBroken, type AccountInput, type FindingDraft, type FindingKind, type RuleResult } from '@/lib/ads/finding-rules';
 import * as fs from '@/lib/ads/findings-store';
 import { getSettingsRow, listAccounts, listSyncStates } from '@/lib/ads/store';
 import { recentRegressions } from '@/lib/ads/audit-store';
@@ -22,7 +22,7 @@ import { allRuleDefs } from '@/lib/ads/signal-rules';
 import { loadCalls, loadClosures, loadCrm, loadLeadForms } from '@/lib/ads/signals';
 import { calendarFor } from '@/lib/ads/diagnosis-store';
 import { commonCauseEligible, commonCauseGroups, commonCauseKey, commonCauseThreshold } from '@/lib/ads/avisos-rules';
-import { holdForCommonCause, releaseCommonCause } from '@/lib/ads/avisos-store';
+import { holdForCommonCause, proposalFindingIds, releaseCommonCause, setProposalCause } from '@/lib/ads/avisos-store';
 import { KIND_INFO } from '@/lib/ads/finding-rules';
 import { CONV_MATURE_HOUR, lastConvDay } from '@/lib/ads/cierre-rules';
 import { esperandoAyer, trasEsperar } from '@/lib/ads/espera-ayer';
@@ -128,7 +128,16 @@ export function dailyDue(last: Pick<fs.RuleRunRow, 'outcome' | 'evaluatedAt'> | 
  *  causas sin mirar solo esperan los datos de ayer; sus hallazgos no se resuelven ni pasan a «sin comprobar». */
 export async function applyRuleResults(tenantId: string, acc: AdsAccount | null, results: Map<FindingKind, RuleResult>, now: Date, parciales: ReadonlySet<FindingKind> = new Set()): Promise<Pick<EvalSummary, 'opened' | 'updated' | 'resolved' | 'suppressed'>> {
   const accountId = acc?.id ?? null;
-  const live = await fs.liveFindings(tenantId, accountId);
+  const allLive = await fs.liveFindings(tenantId, accountId);
+  const stats = { opened: 0, updated: 0, resolved: 0, suppressed: 0 };
+  // La racha sin conversiones termina con la primera conversión, aunque la regla ya no pueda probar nada (con poco volumen
+  // su causa queda «sin comprobar»): se cierra aquí y la siguiente racha es otro episodio, que vuelve a avisar.
+  const recovered = allLive.filter((f) => silenceBroken((f.evidence as { data?: unknown }).data, results.get(f.kind as FindingKind)?.lastConversionDay));
+  for (const f of recovered) {
+    await fs.updateFinding(tenantId, f.id, { status: 'resuelto', resolvedAt: now, lastCheckedAt: now });
+    stats.resolved++;
+  }
+  const live = allLive.filter((f) => !recovered.includes(f));
   const campaignIds = accountId ? await fs.campaignInternalIds(accountId) : new Map<string, string>();
   const drafts = [...results.values()].flatMap((r) => r.findings);
   // D1 · R9: en una tienda, los hallazgos vivos que tratan SOLO del formulario se resuelven («no_aplica_por_tipo») aunque
@@ -139,10 +148,10 @@ export async function applyRuleResults(tenantId: string, acc: AdsAccount | null,
   const notApplicableIds = new Set(notApplicable.map((f) => f.id));
   // Los superiores ya abiertos (de reglas que esta vez no se evaluaron) también mandan.
   // (Los de reglas evaluadas ahora no cuentan: su estado de hoy son los borradores.)
-  const openHigher = live.filter((f) => f.status === 'abierto' && !results.has(f.kind as FindingKind) && !notApplicableIds.has(f.id)).map((f) => ({ kind: f.kind as FindingKind, scope: f.scope, campaignNativeId: ((f.evidence as { campaignNativeId?: string }).campaignNativeId ?? null) as string | null, causeKey: f.causeKey }));
+  const openHigher = live.filter((f) => f.status === 'abierto' && !results.has(f.kind as FindingKind) && !notApplicableIds.has(f.id)).map((f) => ({ kind: f.kind as FindingKind, scope: f.scope, campaignNativeId: ((f.evidence as { campaignNativeId?: string }).campaignNativeId ?? null) as string | null, causeKey: f.causeKey, channel: f.channel, title: f.title, data: (f.evidence as { data?: Record<string, unknown> }).data }));
   const { emit, suppressed } = applyPrecedence(drafts, openHigher);
+  await adoptAbsorbed(tenantId, drafts, live, notApplicableIds);
   const byCause = new Map(live.map((f) => [f.causeKey, f]));
-  const stats = { opened: 0, updated: 0, resolved: 0, suppressed: 0 };
 
   const touch = async (f: fs.FindingRow, d: FindingDraft, extra: Record<string, unknown> = {}) => {
     const expired = f.status === 'silenciado' && f.silencedUntil && f.silencedUntil < now;
@@ -178,6 +187,7 @@ export async function applyRuleResults(tenantId: string, acc: AdsAccount | null,
       continue;
     }
     if (await fs.activeDiscard(tenantId, d.causeKey, now)) continue;
+    if (d.absorbs && (await fs.activeDiscardSince(tenantId, d.absorbs.keys, now, d.absorbs.since))) continue;
     const id = await fs.insertFinding({
       tenantId,
       accountId,
@@ -235,6 +245,37 @@ export async function applyRuleResults(tenantId: string, acc: AdsAccount | null,
     }
   }
   return stats;
+}
+
+/**
+ * Una racha = una tarea: si un hallazgo sustituye a otros (`absorbs`) y el suyo aún no existe, la fila viva de uno de ellos
+ * pasa a ser la suya (mismo id, episodio, tarea y respuestas); mejor la que ya tiene tarea y, si no, la más antigua. Las
+ * demás se resuelven solas (su causa ya no aparece). Un silencio se conserva solo si se pidió con el problema nuevo ya en
+ * marcha. Cambia `live` en el sitio.
+ */
+async function adoptAbsorbed(tenantId: string, drafts: FindingDraft[], live: fs.FindingRow[], skip: ReadonlySet<string>): Promise<void> {
+  for (const d of drafts) {
+    if (!d.absorbs || live.some((f) => f.causeKey === d.causeKey)) continue;
+    const cand = live.filter((f) => d.absorbs!.keys.includes(f.causeKey) && !skip.has(f.id));
+    if (!cand.length) continue;
+    const since = d.absorbs.since;
+    const ids = cand.map((f) => f.id);
+    const tasks = await proposalFindingIds(tenantId, ids);
+    const answers = await fs.responsesFor(tenantId, ids);
+    const silencedNow = (f: fs.FindingRow) => f.status === 'silenciado' && (since === null || answers.some((r) => r.findingId === f.id && r.createdAt.toISOString().slice(0, 10) >= since));
+    const [f] = [...cand].sort((x, y) => Number(tasks.has(y.id)) - Number(tasks.has(x.id)) || Number(silencedNow(y)) - Number(silencedNow(x)) || x.episodeStartedAt.getTime() - y.episodeStartedAt.getTime());
+    const ev = (f.evidence ?? {}) as { data?: Record<string, unknown> };
+    const patch = {
+      causeKey: d.causeKey,
+      evidence: { ...ev, data: { ...ev.data, silence: d.data.silence, from: d.data.from } },
+      // Lo que solo estaba en el parte aún no ha interrumpido a nadie.
+      ...(f.channel === 'interrupcion' ? {} : { notifyState: null, notifiedAt: null }),
+      ...(f.status === 'silenciado' && !cand.some(silencedNow) ? { status: 'abierto', silencedUntil: null } : {})
+    };
+    await fs.updateFinding(tenantId, f.id, patch);
+    await setProposalCause(tenantId, f.id, d.causeKey);
+    live[live.indexOf(f)] = { ...f, ...patch };
+  }
 }
 
 function evidenceOf(d: FindingDraft): Record<string, unknown> {

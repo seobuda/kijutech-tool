@@ -227,6 +227,11 @@ export async function proposalOfFinding(tenantId: string, findingId: string): Pr
   return r ?? null;
 }
 
+/** El hallazgo de esa tarea cambió de causa (la racha de la cuenta sustituye a la de una acción): su tarea va con él. */
+export async function setProposalCause(tenantId: string, findingId: string, causeKey: string): Promise<void> {
+  await db.update(adsTaskProposals).set({ causeKey }).where(and(eq(adsTaskProposals.tenantId, tenantId), eq(adsTaskProposals.findingId, findingId)));
+}
+
 export async function proposalFindingIds(tenantId: string, findingIds: string[]): Promise<Set<string>> {
   if (!findingIds.length) return new Set();
   const rows = await db.select({ f: adsTaskProposals.findingId }).from(adsTaskProposals).where(and(eq(adsTaskProposals.tenantId, tenantId), inArray(adsTaskProposals.findingId, findingIds)));

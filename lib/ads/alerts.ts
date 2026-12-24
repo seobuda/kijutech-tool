@@ -7,8 +7,8 @@ import 'server-only';
 //    a nadie. Dos excepciones, solo al dueño (R6): «nuestra fuente sin datos» (15) por el bot de Sistema y el parte de la
 //    mañana con el estado de la herramienta. Las cuentas simuladas nunca avisan.
 //  - Reparto (Google Ads → Ajustes → Avisos y tareas): cada tipo a quien toque (dueño, gestor de la cuenta o una persona)
-//    y por su canal. Sin reparto, los hechos, el lanzamiento y el técnico al dueño por Telegram; los estadísticos, solo en
-//    Hoy. Un tipo en «Nada» se queda en Hoy (los protegidos nunca se callan). Un aviso con destinatario que no lo puede
+//    y por su canal. Sin reparto, al dueño por Telegram solo lo aprobado por Enric (`TELEGRAM_KINDS`) y el técnico; lo demás,
+//    solo en Hoy. Un tipo en «Nada» se queda en Hoy (los protegidos nunca se callan). Un aviso con destinatario que no lo puede
 //    recibir va al dueño. Al encender, lo acumulado en sombra no sale (lib/ads/encender.ts).
 //  - Telegram solo por la cola de avisos del núcleo (notifyOwner / notifyMember); correo por teamMail. Nunca directo. Estado
 //    por persona y canal en ads_alert_deliveries (clave con el hash de la causa y el episodio).
@@ -399,7 +399,7 @@ async function runPartes(
       todo.push(ch);
     }
     if (!todo.length) continue;
-    const html = await parteHtml(tenantId, now, target, r.name, items, { ...o, muted: target === 'dueno' ? muted : 0 }, local.weekday);
+    const html = await parteHtml(tenantId, now, target, r.name, items, { ...o, muted: target === 'dueno' ? muted : 0, silent: (k) => isMutedKind(k, ctx.cfg.routes) }, local.weekday);
     for (const ch of todo) {
       const key = keys[ch];
       const prev = await deliveryExists(tenantId, key);
@@ -414,7 +414,7 @@ async function runPartes(
   return any;
 }
 
-async function parteHtml(tenantId: string, now: Date, target: PersonTarget, name: string, items: FindingListRow[], o: { shadow: boolean; blind: { rules: number; accounts: number }; muted?: number }, weekday: number): Promise<string> {
+async function parteHtml(tenantId: string, now: Date, target: PersonTarget, name: string, items: FindingListRow[], o: { shadow: boolean; blind: { rules: number; accounts: number }; muted?: number; silent?: (kind: string) => boolean }, weekday: number): Promise<string> {
   const owner = target === 'dueno';
   const cut = morningCut(items.map((f) => ({ id: f.id, severity: f.severity, firstSeenAt: f.firstSeenAt, exposure: f.exposure === null ? null : Number(f.exposure), fyi: Boolean((f.evidence as { fyi?: boolean }).fyi), accountName: f.accountName, title: f.title })));
   // B3 (revisión de la tanda 3): si el estado no se puede calcular, el parte lo dice (nunca sale sin la línea en silencio).
@@ -423,7 +423,7 @@ async function parteHtml(tenantId: string, now: Date, target: PersonTarget, name
   const shadowLine =
     owner && o.shadow
       ? await listFindings(tenantId, { includeClosedDays: 2 })
-          .then((rows) => shadowCountsLine(rows.filter((f) => !f.simulated), now))
+          .then((rows) => shadowCountsLine(rows.filter((f) => !f.simulated).map((f) => (o.silent?.(f.kind) ? { ...f, channel: 'parte' } : f)), now))
           .catch(() => null)
       : null;
   const url = baseUrl() ? `${baseUrl().replace(/\/+$/, '')}/dashboard/ads` : null;
@@ -441,7 +441,7 @@ async function parteHtml(tenantId: string, now: Date, target: PersonTarget, name
     o.shadow ? '\n<i>Modo sombra: los hallazgos no se envían; están en Google Ads → Hoy.</i>' : '',
     shadowLine ? esc(shadowLine) : '',
     !o.shadow && !items.length ? (o.muted ? '\nNada que decidir en lo que te llega.' : '\nHoy no hay nada que decidir.') : '',
-    o.muted ? `${o.muted} hallazgo${o.muted === 1 ? '' : 's'} abierto${o.muted === 1 ? '' : 's'} de tipos en «Nada» en Avisos y tareas: solo en Google Ads → Hoy.` : '',
+    o.muted ? `${o.muted} hallazgo${o.muted === 1 ? '' : 's'} abierto${o.muted === 1 ? '' : 's'} de tipos que no avisan (Avisos y tareas): solo en Google Ads → Hoy.` : '',
     cut.decisions.length ? `\n<b>Por decidir</b>\n${cut.decisions.map(line).join('\n')}` : '',
     cut.fyi.length ? `\n<b>Para que lo sepas</b>\n${cut.fyi.map(line).join('\n')}` : '',
     cut.below.length ? `\n${cut.below.length} más por debajo del corte.` : '',
