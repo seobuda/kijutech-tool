@@ -64,6 +64,8 @@ Enric aprueba continuar desde la fase 0: Codex planifica y revisa; Claude Opus 5
 
 Enric confirma seguir fielmente el rediseño entregado, conservando «Cambios por revisar» como sección y «Solo lo mío» como filtro en Mi día (sección 11, puntos 7 y 8 resueltos). Continuar el plan y preguntar únicamente ante una contradicción real que requiera su decisión; no reabrir elecciones ya expresadas ni sustituir la UX por preferencias técnicas. Los requisitos incompletos no se rellenan con cifras de muestra.
 
+**Cambio del 24 de diciembre de 2026 (Enric).** Una sola columna izquierda y un solo tema en toda la plataforma. En esto la regla manda sobre el rediseño v2: Google Ads es una entrada propia de la columna global, visible también para el lector, con sus secciones debajo; los apartados de una cuenta van en pestañas. La columna se puede abrir siempre, a cualquier ancho. El informe al cliente se ve como el resto de tarjetas. Detalle en [CLAUDE.md](../CLAUDE.md).
+
 Mantener decisiones profesionales verificables, enlaces a pruebas autorizadas y resultados observados. No incluir salarios, problemas personales, secretos, mensajes privados ni datos individuales de clientes en el índice, registros o pruebas. Revisar la prioridad si una funcionalidad ya disponible no se usa o aumenta la carga de dirección.
 
 ### Excepción temporal ADS-65 · 18 de diciembre de 2026
