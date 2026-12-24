@@ -34,8 +34,10 @@ import {
   fingerprint,
   guessSeverity,
   isActionProbe,
+  isMalformedFormProbe,
   isNoise,
   isStaleActionMessage,
+  MALFORMED_FORM_TITLE,
   PROBE_TITLE,
   normalizeMessage,
   parseConsoleArgs,
@@ -372,6 +374,11 @@ export function reportRequestError(
 ): void {
   const digest = (err as { digest?: string } | null)?.digest;
   if (typeof digest === 'string' && /^NEXT_(REDIRECT|NOT_FOUND|HTTP_ERROR_FALLBACK)/.test(digest)) return;
+  // Formulario sin separador: solo lo manda un escáner. Grupo fijo de sistema que cuenta, sin aviso ni diagnóstico.
+  if (isMalformedFormProbe(messageOf(err).message, request.headers?.['content-type'])) {
+    report({ message: MALFORMED_FORM_TITLE, source: 'sistema', area: 'sondeos de seguridad', severity: 'aviso', path: request.path ?? null, context: { method: request.method } }, null);
+    return;
+  }
   // La cuenta sale de la cookie de la propia petición (Next pasa sus cabeceras); si no viniera, del almacén de la petición.
   const session = sessionFromCookieHeader(request.headers?.cookie) ?? currentRequestSession();
   report(

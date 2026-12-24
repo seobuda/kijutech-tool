@@ -4,7 +4,7 @@ import 'server-only';
 //   - atiende los mensajes libres de Telegram y correo del dueño (agente principal);
 //   - publica sus herramientas: trabajos de subagentes e integraciones (DataForSEO, Clarity, Google);
 //   - programa los trabajos de los subagentes en el planificador.
-import { registerAssetDirectory, registerMetricSource, registerRetention, registerSerpSource, registerSpeedSource, registerBusinessSource, registerScheduled, registerTools, setAgentChat, setAgentJobCreator, setInboundHandler, type AgentTool, type ToolContext } from '@/lib/core/capabilities';
+import { registerAssetDirectory, registerMetricSource, registerRetention, registerSerpSource, registerSpeedSource, registerBusinessSource, registerHealthCheck, registerScheduled, registerTools, setAgentChat, setAgentJobCreator, setInboundHandler, type AgentTool, type ToolContext } from '@/lib/core/capabilities';
 import { and, eq, lt } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { agtMessages, aiJobs } from '@/lib/db/schema';
@@ -35,6 +35,7 @@ import {
   dataForSeoLinkNewLost,
   dataForSeoReferringDomains,
   dataForSeoBusinessInfo,
+  dataForSeoHealth,
   cruxField,
   pageSpeedLab,
   effectivePageSpeedKey,
@@ -271,6 +272,7 @@ export function registerAgentesCapabilities(): void {
   if (done) return;
   done = true;
   registerTools(AGENTES_TOOLS);
+  registerHealthCheck('dataforseo', dataForSeoHealth); // 24 dic 2026: «sin saldo» es un estado visible, no un error que suma
   registerLearning(); // agencia, fase 3 (11 dic 2026): correcciones, reglas, memoria; todo apagado por defecto
   registerGoals(); // agencia, fase 4 (11 dic 2026): objetivos, órdenes y tablero; apagado por defecto (agencia_objetivos)
   registerTeamCapabilities(); // 20 nov 2026: jefe de Operaciones (dudas del equipo): herramientas, botones x:tq e informe

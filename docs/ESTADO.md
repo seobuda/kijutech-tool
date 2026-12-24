@@ -957,6 +957,15 @@ Diseño aprobado: `docs/DISENO-TECNICO-HITO2.md`. El proyecto tiene una pestaña
 
 **Integración Google Places (25 nov, rama `feature/places-integracion`, sin migración).** Nuevo proveedor `places` en `lib/agentes/integrations.ts`: clave de API de «Places API (New)», cifrada en `agt_integrations`. Al guardarla se prueba con `testPlaces`, que pide solo el id de una ficha de ejemplo. Servirá para la nota, el número de reseñas y las últimas reseñas de la competencia; la descarga todavía no está hecha.
 
+### 6.132 Errores del panel, segunda revisión (24 dic 2026, rama `fix/ads-24dic-permisos`, sin migración, SIN validar ni publicar)
+
+- **DataForSEO sin saldo:** deja de ir al registro de errores (sumaba uno cada 6 h y podía pedir diagnóstico). Es un solo aviso en Operaciones → Salud (`dataForSeoHealth`) y en Integraciones, y se cierra con la primera llamada buena. Unas credenciales no válidas siguen siendo un error.
+- **Cola de trabajos:** los trabajos cerrados por un proveedor en pausa se cuentan aparte y no abren aviso en Salud. `server-status.sh` dice qué tipo de trabajo falló.
+- **Pestaña con la versión anterior:** la barra «Hay una versión nueva · Recargar» sale también cuando la pantalla captura el fallo de su acción; la página de error ofrece recargar y no lo informa como fallo. No recarga sola, para no perder lo escrito.
+- **Embeddings de Gemini:** con el límite diario, la ronda siguiente espera a que se renueve el cupo en vez de gastar las seis en el mismo día. Si no se calculó ninguno por un límite, ahora también se programa.
+- **Escáneres:** un formulario «multipart» sin separador va a un grupo fijo de aviso. Se decide por la cabecera, no solo por el texto.
+- **No verificado:** la hora de renovación del cupo de Gemini y qué trabajo falló en producción el 24 dic.
+
 ### 6.131 Google Ads: ADS-17, departamento de Ads (17 dic 2026, rama `codex/ads-departamento-17`, migración aditiva 0115 en la segunda parte, cambios locales SIN validar ni publicar)
 
 Detalle en `docs/sessions/2026-12-17-ads-piloto.md`; dónde va cada cosa, `docs/ads/ARQUITECTURA-INFORMACION-ADS.md` (AI-11).

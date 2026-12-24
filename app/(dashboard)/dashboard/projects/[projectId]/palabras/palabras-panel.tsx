@@ -243,7 +243,7 @@ export function PalabrasPanel({
                 </li>
                 {Number(r?.pendingEmbeddings ?? 0) > 0 && (
                   <li>
-                    <span className="font-medium text-foreground">Aún por palabras:</span> el proveedor de embeddings limitó el uso; se completa solo en unas horas.
+                    <span className="font-medium text-foreground">Aún por palabras:</span> el proveedor de embeddings limitó el uso; se completa solo en unas horas o al día siguiente.
                   </li>
                 )}
               </ul>

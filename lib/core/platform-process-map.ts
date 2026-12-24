@@ -24,7 +24,7 @@ export const PLATAFORMA_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/core/jobs.ts',
     when: 'El trabajador da una vuelta cada 2 s (al instante si hay trabajo): recupera los caídos, convierte los procesos vencidos y ejecuta hasta 3 a la vez (WORKER_SLOTS).',
     ai: 'Nada.',
-    code: 'Reclamación atómica (FOR UPDATE SKIP LOCKED): varios trabajadores no se pisan. Latido cada 15 s; un trabajo sin latido 90 s vuelve a la cola. Reintentos con espera 1, 4, 9… min. Concurrencia máxima por tipo. Una clave evita dos trabajos abiertos iguales. Un proceso que falla se espacia (×2, tope 24 h). Salud avisa si hay trabajos esperando más de 30 min (trabajador parado). La limpieza semanal borra los terminados.',
+    code: 'Reclamación atómica (FOR UPDATE SKIP LOCKED): varios trabajadores no se pisan. Latido cada 15 s; un trabajo sin latido 90 s vuelve a la cola. Reintentos con espera 1, 4, 9… min. Concurrencia máxima por tipo. Una clave evita dos trabajos abiertos iguales. Un proceso que falla se espacia (×2, tope 24 h). Salud avisa si hay trabajos esperando más de 30 min (trabajador parado) o fallidos en 24 h; los cerrados por un proveedor en pausa se cuentan aparte y no abren aviso (24 dic 2026). La limpieza semanal borra los terminados.',
     tables: ['jobs', 'job_schedules']
   },
   {

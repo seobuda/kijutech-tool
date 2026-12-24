@@ -122,6 +122,17 @@ export function isActionProbe(message: string): boolean {
 }
 
 /**
+ * Formulario malformado de un escáner (24 dic 2026): dice «multipart/form-data» sin el separador (`boundary`), que un
+ * navegador pone siempre. Se decide por la cabecera de la petición, no solo por el texto: con separador, no poder leer
+ * el formulario sería un fallo real y se guarda como siempre.
+ */
+export const MALFORMED_FORM_TITLE = 'Formulario malformado de un escáner de internet, rechazado (multipart sin separador)';
+export function isMalformedFormProbe(message: string, contentType: string | string[] | undefined): boolean {
+  const type = Array.isArray(contentType) ? contentType.join(',') : contentType ?? '';
+  return /^\s*multipart\/form-data/i.test(type) && !/boundary\s*=/i.test(type) && /FormData|boundary/i.test(message);
+}
+
+/**
  * Desfase de versión (2 dic 2026): una pestaña abierta con la versión anterior llama a una Server Action que ya no existe
  * tras un despliegue. Es esperable unos minutos; se guarda como aviso con su zona para no confundirlo con un fallo.
  */

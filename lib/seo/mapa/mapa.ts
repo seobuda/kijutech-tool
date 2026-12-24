@@ -15,11 +15,11 @@ import { gscPropertiesForProject } from '@/lib/core/gsc';
 import { syncFindings } from '@/lib/core/findings';
 import { enqueueJob, hasPendingJobWithPrefix, registerJobKind } from '@/lib/core/jobs';
 import { getEmbeddingConfig } from '@/lib/ai/gateway';
-import { embedTexts } from '@/lib/ai/clustering/layers/1-embeddings';
+import { embedTexts, GeminiRateLimitError } from '@/lib/ai/clustering/layers/1-embeddings';
 import { assertBudget } from '@/lib/ai/budget';
 import { brandTokens } from '@/lib/seo/expediente/rules';
 import { MAPA_KINDS } from '@/lib/seo/salud/kinds';
-import { anonymousShare, buildTopics, cannibalization, lexicalGroups, opportunities, queryHash, queryStats, seasonality, topicGain, topicValue, type MonthRow, type QueryPageRow, type ValueContext, type WeekRow } from '@/lib/seo/mapa/rules';
+import { anonymousShare, buildTopics, cannibalization, followUpAt, lexicalGroups, opportunities, queryHash, queryStats, seasonality, topicGain, topicValue, type MonthRow, type QueryPageRow, type ValueContext, type WeekRow } from '@/lib/seo/mapa/rules';
 
 export const MAPA_SOURCE = 'seo.mapa:gsc';
 const MAX_EMBED = 1500;
@@ -40,7 +40,8 @@ export const MAX_EMBED_ROUNDS = 6;
 const isRateLimit = (e: unknown) => /\b429\b|quota|rate.?limit|RESOURCE_EXHAUSTED/i.test(e instanceof Error ? e.message : String(e));
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-type SemanticResult = { groups: string[][]; embedded: number; pending: number };
+/** `groups` null: no hay vectores suficientes para agrupar por significado (se agrupa por palabras). `daily`: cortó el límite diario. */
+type SemanticResult = { groups: string[][] | null; embedded: number; pending: number; daily: boolean };
 
 /**
  * Agrupa por parecido con embeddings (guardados por texto y modelo); null si no hay embeddings disponibles.
@@ -108,13 +109,19 @@ async function semanticGroups(tenantId: string, queries: string[], round = 0): P
       lastError instanceof Error ? lastError.message.slice(0, 200) : lastError ?? 'tiempo agotado'
     );
   }
-  if (withVec.length < 3) return null;
+  const daily = lastError instanceof GeminiRateLimitError && lastError.limit.kind === 'diario';
+  if (withVec.length < 3) {
+    // Sin avance por un límite o por tiempo, también queda pendiente (24 dic 2026): antes se devolvía null y, aunque el
+    // aviso decía «se reintenta más tarde», no se programaba nada. Con otro fallo (clave mala, tope de gasto) no se insiste.
+    const retry = without.length > 0 && (lastError === null || isRateLimit(lastError));
+    return retry ? { groups: null, embedded, pending: without.length, daily } : null;
+  }
   const labels = new HDBSCAN({ minClusterSize: 3, minSamples: 2 }).fit(withVec.map((q) => have.get(queryHash(q))!));
   const by = new Map<number, string[]>();
   const noise: string[] = [];
   labels.forEach((l: number, i: number) => (l === -1 ? noise.push(withVec[i]) : by.set(l, [...(by.get(l) ?? []), withVec[i]])));
   // El ruido de HDBSCAN, lo que aún no tiene vector y lo que no cupo en el tope se agrupan por palabras.
-  return { groups: [...by.values(), ...lexicalGroups([...noise, ...without, ...queries.slice(MAX_EMBED)])], embedded, pending: without.length };
+  return { groups: [...by.values(), ...lexicalGroups([...noise, ...without, ...queries.slice(MAX_EMBED)])], embedded, pending: without.length, daily };
 }
 
 export type MapaResult = {
@@ -186,8 +193,9 @@ export async function buildKeywordMap(tenantId: string, projectId: string, round
   const stats = queryStats(qp);
   const pool = stats.filter((s) => !s.dominant).map((s) => s.query);
   const sem = await semanticGroups(tenantId, pool, round);
+  const semGroups = sem?.groups ?? null;
   const brand = brandTokens([p.clientName ?? '', ...((p.aliases as string[] | null) ?? [])]);
-  const topics = buildTopics(stats, { brandTokens: brand, similar: sem ? () => sem.groups : undefined });
+  const topics = buildTopics(stats, { brandTokens: brand, similar: semGroups ? () => semGroups : undefined });
 
   // Valor de negocio, oportunidad y temporada de cada tema.
   const ctx = await valueContext(tenantId, projectId, p.clientId, p.offerings);
@@ -291,13 +299,14 @@ export async function buildKeywordMap(tenantId: string, projectId: string, round
   const anon = anonymousShare(Number(tot?.clicks ?? 0), Number(tot?.query_clicks ?? 0));
   // El plan se rehace siempre: las oportunidades nuevas entran y las resueltas caducan.
   await enqueueJob({ tenantId, kind: 'seo.plan.regenerate', payload: { projectId }, scopeType: 'proyecto', scopeId: projectId, priority: 5, dedupeKey: `seo.plan:${projectId}` });
-  // Quedan consultas sin vector (límite del proveedor): otra pasada en una hora, que parte de la caché. Clave propia,
+  // Quedan consultas sin vector (límite del proveedor): otra pasada (en una hora o, si es el límite diario, al renovarse
+  // el cupo: followUpAt), que parte de la caché. Clave propia,
   // porque la ejecución actual sigue «en curso» y ocupa la clave normal.
   // Una sola cadena (2 dic 2026): si ya hay una ronda de seguimiento esperando (p. ej. esta ejecución la lanzó Demanda
   // mientras la cadena seguía), no se abre otra que gaste la misma cuota. La clave sigue llevando la ronda: la ejecución
   // actual está «en curso» y ocupa la suya, así que la siguiente necesita otra.
   if (sem?.pending && round < MAX_EMBED_ROUNDS && !(await hasPendingJobWithPrefix(tenantId, `seo.mapa:${projectId}:seguimiento:`))) {
-    await enqueueJob({ tenantId, kind: 'seo.mapa.build', payload: { projectId, round: round + 1 }, scopeType: 'proyecto', scopeId: projectId, priority: 7, runAt: new Date(Date.now() + 60 * 60_000), dedupeKey: `seo.mapa:${projectId}:seguimiento:${round + 1}` });
+    await enqueueJob({ tenantId, kind: 'seo.mapa.build', payload: { projectId, round: round + 1 }, scopeType: 'proyecto', scopeId: projectId, priority: 7, runAt: followUpAt(sem.daily, new Date()), dedupeKey: `seo.mapa:${projectId}:seguimiento:${round + 1}` });
   }
   return {
     topics: Math.min(topics.length, 500),
@@ -310,7 +319,7 @@ export async function buildKeywordMap(tenantId: string, projectId: string, round
     gainPerMonth: opps.reduce((s3, o) => s3 + o.gain, 0),
     hasValueData: ctx.services.length > 0,
     anonymousPct: anon !== null ? Math.round(anon * 100) : null,
-    grouping: sem ? 'embeddings' : 'palabras',
+    grouping: semGroups ? 'embeddings' : 'palabras',
     embedded: sem?.embedded ?? 0,
     pendingEmbeddings: sem?.pending ?? 0
   };

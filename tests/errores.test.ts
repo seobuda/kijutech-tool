@@ -5,7 +5,7 @@ import { eq, inArray } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { sysErrorEvents, sysErrorGroups, tenants } from '@/lib/db/schema';
 import { setAgentJobCreator } from '@/lib/core/capabilities';
-import { alertMessage, cleanDiagnosis, fingerprint, guessSeverity, isActionProbe, isNoise, isStaleActionMessage, normalizeMessage, parseConsoleArgs, safeContext, scrub } from '@/lib/core/error-rules';
+import { alertMessage, cleanDiagnosis, fingerprint, guessSeverity, isActionProbe, isMalformedFormProbe, isNoise, MALFORMED_FORM_TITLE, isStaleActionMessage, normalizeMessage, parseConsoleArgs, safeContext, scrub } from '@/lib/core/error-rules';
 import {
   captureConsole,
   cleanErrorSettings,
@@ -18,6 +18,7 @@ import {
   errorStats,
   reportError,
   reportProcessError,
+  reportRequestError,
   PROCESS_ECHO_MS,
   requestDiagnosis,
   runErrorHousekeeping,
@@ -38,6 +39,14 @@ describe('errores: reglas', () => {
     expect(isActionProbe('Error cualquiera')).toBe(false);
     expect(isStaleActionMessage('Failed to find Server Action "40267ec67a23dc2cca68c6cb71fb684dd22b3a0bfd". This request might be from an older or newer deployment.')).toBe(true);
     expect(isStaleActionMessage('Failed to find Server Action "x". This request might be from an older or newer deployment.')).toBe(false);
+  });
+
+  it('formulario malformado: solo cuenta como sondeo si a la cabecera le falta el separador (24 dic 2026)', () => {
+    const msg = 'Failed to parse body as FormData.';
+    expect(isMalformedFormProbe(msg, 'multipart/form-data')).toBe(true);
+    expect(isMalformedFormProbe(msg, 'multipart/form-data; boundary=----WebKitFormBoundaryX')).toBe(false);
+    expect(isMalformedFormProbe(msg, undefined)).toBe(false);
+    expect(isMalformedFormProbe('relation "x" does not exist', 'multipart/form-data')).toBe(false);
   });
 
   it('quita secretos antes de guardar', () => {
@@ -223,6 +232,24 @@ describe('errores: con la base', () => {
     expect(gs).toHaveLength(1);
     expect(gs[0]).toMatchObject({ source: 'sistema', severity: 'aviso', tenantId: null });
     expect(gs[0].occurrences - before).toBe(2);
+    if (!before) await db.delete(sysErrorGroups).where(eq(sysErrorGroups.id, gs[0].id));
+  });
+
+  it('un formulario sin separador va a su grupo fijo de aviso; con separador sigue siendo un error', async () => {
+    const groups = () => db.select().from(sysErrorGroups).where(eq(sysErrorGroups.title, MALFORMED_FORM_TITLE));
+    const before = (await groups())[0]?.occurrences ?? 0;
+    const ctx = { routePath: '/prueba-formulario', routeType: 'render' };
+    reportRequestError(new TypeError('Failed to parse body as FormData.'), { path: '/x', method: 'POST', headers: { 'content-type': 'multipart/form-data' } }, ctx);
+    reportRequestError(new TypeError('Failed to parse body as FormData.'), { path: '/x', method: 'POST', headers: { 'content-type': 'multipart/form-data; boundary=abc' } }, ctx);
+    await flushErrors();
+    const gs = await groups();
+    expect(gs).toHaveLength(1);
+    expect(gs[0]).toMatchObject({ source: 'sistema', area: 'sondeos de seguridad', severity: 'aviso', tenantId: null });
+    expect(gs[0].occurrences - before).toBe(1);
+    const real = await db.select().from(sysErrorGroups).where(eq(sysErrorGroups.area, 'render /prueba-formulario'));
+    expect(real).toHaveLength(1);
+    expect(real[0].severity).toBe('error');
+    await db.delete(sysErrorGroups).where(eq(sysErrorGroups.id, real[0].id));
     if (!before) await db.delete(sysErrorGroups).where(eq(sysErrorGroups.id, gs[0].id));
   });
 

@@ -244,6 +244,20 @@ export function anonymousShare(totalClicks: number, queryClicks: number): number
   return Math.max(0, Math.min(1, 1 - queryClicks / totalClicks));
 }
 
+/**
+ * Cuándo repetir las búsquedas que se quedaron sin vector (24 dic 2026). Límite por minuto o tiempo agotado: en una hora.
+ * Límite DIARIO de Gemini: al renovarse el cupo (medianoche del Pacífico, según su documentación; sin verificar aquí) más
+ * 15 min. Antes también se repetía cada hora y las 6 rondas podían gastarse el mismo día sin avanzar.
+ */
+export function followUpAt(daily: boolean, now: Date): Date {
+  const HOUR = 3_600_000;
+  if (!daily) return new Date(now.getTime() + HOUR);
+  const pacificHour = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Los_Angeles', hour: '2-digit', hourCycle: 'h23' });
+  let t = Math.floor(now.getTime() / HOUR) * HOUR + HOUR;
+  while (Number(pacificHour.format(new Date(t))) !== 0) t += HOUR;
+  return new Date(t + 15 * 60_000);
+}
+
 // --- Oportunidades, valor y temporada (26 nov 2026) ------------------------------------------------------------------
 
 /** CTR orgánico esperado por posición (aproximado y prudente; con resúmenes de IA en la búsqueda suele ser menor). */
