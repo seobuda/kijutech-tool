@@ -549,19 +549,18 @@ describe('Google Ads · cada vista se pinta con admin, editor y lector (CA3) y s
       const h = await accountHeaderView(tenant, acc);
       expect(h).not.toBeNull();
       const header = check(`cabecera (${h!.name}, ${role})`, createElement(AccountHeaderView, { h: h!, canEdit: r.canEdit }));
-      expect(header.html).toContain(h!.customerIdLabel);
+      // Nombre, número y «Simulada» van en la barra de la cuenta (tests/ads-v2-nav-cuenta.test.ts), no repetidos al pie.
+      expect(header.html).not.toContain(h!.customerIdLabel);
       expect(header.html, 'cuenta simulada: sin «Abrir Google Ads»').not.toContain('Abrir Google Ads');
       expect(header.st.blocks).toEqual([]);
     }
-    // Supervisión F5: si falla la parte de estado, la cabecera pinta la identidad y lo dice.
+    // Supervisión F5: si falla la parte de estado, la cabecera se pinta igual y lo dice.
     const failing = await accountHeaderView(tid, accountIds[0], new Date(), async () => {
       throw new Error('fallo simulado del estado');
     });
     expect(failing?.stateFailed).toBe(true);
     const broken = check(`cabecera sin estado (${role})`, createElement(AccountHeaderView, { h: failing!, canEdit: r.canEdit }));
     expect(broken.html).toContain('data-cabecera-cuenta');
-    expect(broken.html).toContain(failing!.customerIdLabel);
-    expect(broken.html).toContain('Simulada');
     expect(broken.html).toContain('No se pudo cargar el estado de la cuenta');
   }, 180_000);
 

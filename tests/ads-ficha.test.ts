@@ -72,7 +72,7 @@ describe('Google Ads · «Marcar revisada» da por leídas auditoría y planific
 });
 
 describe('Google Ads · navegación, carga y error del módulo (U16, U17)', () => {
-  it('el marco monta el menú lateral y decide en el servidor si se enseñan las entradas de responsable', () => {
+  it('el marco decide en el servidor si se enseñan las pestañas de responsable', () => {
     const layout = read('layout.tsx');
     expect(layout).toContain("requirePagePermission('view')");
     expect(layout).toContain("checkPermission('admin')");
@@ -160,9 +160,11 @@ describe('Google Ads · ficha de cuenta (U7, U11, U12; piloto PA-PRES-01)', () =
     expect(headerData).toContain("x.source === 'metricas'");
     expect(header).toContain('{h.freshness}');
   });
-  it('F1: «Abrir Google Ads» y el número copiable en la cabecera, salvo el enlace en cuentas simuladas (CA7)', () => {
+  it('F1: «Abrir Google Ads» y el número copiable en la barra de la cuenta, salvo el enlace en cuentas simuladas (CA7)', () => {
     expect(headerData).toMatch(/account\.simulated \? null : adsDeepLink\(/);
-    expect(header).toContain('<AccountIdCopy label={h.customerIdLabel} />');
+    expect(read('_navigation', 'account-bar.tsx')).toContain('<AccountIdCopy label={account.value.customerIdLabel} compact />');
+    // El enlace lleva el número a la vista: Google puede abrir la última cuenta usada.
+    expect(header).toMatch(/\{h\.gads\.label\} <span[^>]*>\{h\.customerIdLabel\}/);
     expect(header).toMatch(/\{h\.gads && \(/);
   });
   it('la cabecera pasa las fuentes sin comprobar por problemsText, sin claves internas en crudo (P14)', () => {

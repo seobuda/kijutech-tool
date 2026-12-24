@@ -1,8 +1,8 @@
 // Product Architect · fase A (1 dic 2026): el mapa de navegación de Google Ads se comprueba contra el código.
 //  - La tabla de rutas de docs/ads/ARQUITECTURA-INFORMACION-ADS.md coincide con las páginas reales de
 //    app/(dashboard)/dashboard/ads (ni rutas sin documentar ni documentadas que ya no existen).
-//  - Ads v2 (22 dic 2026): cada entrada del menú lateral apunta a una ruta que existe, y la entrada que declara el mapa es la
-//    que ilumina el estado real de la navegación. El tipo (menú, menú de cuenta, hija, anterior) cuadra con el catálogo.
+//  - Ads v2 (22 dic 2026): cada sección de la columna y cada pestaña de cuenta apunta a una ruta que existe, y la que declara el mapa es la
+//    que ilumina el estado real de la navegación. El tipo (menú, pestaña de cuenta, hija, anterior) cuadra con el catálogo.
 //  - Migas: todo tramo nuevo de Ads tiene nombre; los siete tramos pendientes y «Detalle» esperan al piloto (decisión 8).
 // Lee el código fuente y afirma, al estilo de tests/ads-ficha.test.ts. Sin base de datos.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -56,13 +56,13 @@ function docRows(): DocRow[] {
 }
 
 const UID = '00000000-0000-4000-8000-000000000000';
-/** Entradas del menú lateral con su ruta: del catálogo y de los destinos reales, no de una copia. */
+/** Secciones de la columna y pestañas de cuenta con su ruta: del catálogo y de los destinos reales, no de una copia. */
 const entries = (groups: typeof GLOBAL_NAV_GROUPS, scope: 'global' | 'account') =>
   groups.flatMap((g) =>
     g.items.map((i) => ({
       id: i.id,
       admin: i.permission === 'admin',
-      label: getNavLabel(i.id, null) ?? 'Por qué cambian los resultados',
+      label: getNavLabel(i.id),
       route: canonicalPath((scope === 'global' ? { scope, id: i.id } : { scope, id: i.id, accountId: UID }) as NavTarget).replace(UID, '[accountId]')
     }))
   );
@@ -70,7 +70,7 @@ const litLabel = (route: string): string | null => {
   const pathname = route.replace(/\[[^\]]+\]/g, UID);
   const state = buildNavigationState({ location: { pathname, search: '' }, permissions: { status: 'ready', canView: true, isAdmin: true }, account: { status: 'loading' }, badges: {} });
   const id = litEntry(state, pathname);
-  return id ? (getNavLabel(id, null) ?? 'Por qué cambian los resultados') : null;
+  return id ? getNavLabel(id) : null;
 };
 
 describe('Google Ads · el mapa de rutas del documento coincide con el código', () => {
@@ -81,7 +81,7 @@ describe('Google Ads · el mapa de rutas del documento coincide con el código',
 
   it('el menú tiene las entradas del diseño, y las de responsable van marcadas como de administrador', () => {
     expect(menu.map((t) => t.label)).toEqual(['Mi día', 'Cambios por revisar', 'Todas las cuentas', 'Búsquedas', 'Medición', 'Practicar y mi progreso', 'Equipo y avisos', 'Añadir una cuenta', 'Ajustes']);
-    expect(accountMenu.map((t) => t.label)).toEqual(['Resumen', 'Qué hacer', 'Por qué cambian los resultados', 'Campañas', 'Búsquedas', 'Mes y presupuesto', 'Informe al cliente', 'Revisión quincenal', 'Objetivo', 'Técnicas y ensayos', 'Integraciones']);
+    expect(accountMenu.map((t) => t.label)).toEqual(['Resumen', 'Qué hacer', 'Por qué cambia', 'Campañas', 'Búsquedas', 'Mes', 'Informe', 'Revisión', 'Objetivo', 'Técnicas y ensayos', 'Integraciones']);
     expect([...menu, ...accountMenu].filter((t) => t.admin).map((t) => t.id)).toEqual(['equipo', 'alta', 'ajustes', 'tecnicas', 'integraciones']);
   });
 
@@ -107,7 +107,7 @@ describe('Google Ads · el mapa de rutas del documento coincide con el código',
     const top = new Set(menu.map((t) => t.route));
     const inAccount = new Set(accountMenu.map((t) => t.route));
     for (const r of rows) {
-      const allowed = top.has(r.route) ? ['menú'] : inAccount.has(r.route) ? ['menú de cuenta'] : ['hija', 'anterior'];
+      const allowed = top.has(r.route) ? ['menú'] : inAccount.has(r.route) ? ['pestaña de cuenta'] : ['hija', 'anterior'];
       expect(allowed, r.route).toContain(r.type);
     }
   });
@@ -147,31 +147,22 @@ describe('Google Ads · migas', () => {
     for (const [path, label] of Object.entries(expected)) expect(breadcrumbs(path).at(-1)?.label, path).toBe(label);
   });
 
-  it('menú, migas y cabecera llaman igual a cada tramo, salvo las formas cortas ya decididas', () => {
+  it('menú, pestañas, migas y cabecera llaman igual a cada tramo', () => {
     const miga = (path: string) => breadcrumbs(path).at(-1)?.label;
     // Miga y cabecera de la cuenta: sin excepciones.
     for (const [seg, label] of Object.entries(TAB_LABEL)) expect(miga(`${BASE}/cuentas/${UUID}/${seg}`), seg).toBe(label);
-    // Menú frente a miga. La miga abrevia a propósito; «porque» depende en el menú del tipo de cuenta.
-    const distintas: Record<string, [string | null, string | undefined]> = {};
+    // Columna y pestañas frente a miga: sin excepciones.
     for (const [groups, scope] of [[GLOBAL_NAV_GROUPS, 'global'], [ACCOUNT_NAV_GROUPS, 'account']] as const) {
       for (const { id } of groups.flatMap((g) => g.items)) {
         // La raíz no tiene tramo propio: su miga es «Google Ads» o el nombre de la cuenta.
         if (id === 'dia' || id === 'resumen') continue;
-        const menu = getNavLabel(id, null);
-        const label = miga(canonicalPath((scope === 'global' ? { scope, id } : { scope, id, accountId: UUID }) as NavTarget));
-        if (menu !== label) distintas[id] = [menu, label];
+        expect(miga(canonicalPath((scope === 'global' ? { scope, id } : { scope, id, accountId: UUID }) as NavTarget)), id).toBe(getNavLabel(id));
       }
     }
-    expect(distintas).toEqual({
-      porque: [null, 'Por qué cambia'],
-      mes: ['Mes y presupuesto', 'Mes'],
-      informe: ['Informe al cliente', 'Informe'],
-      revision: ['Revisión quincenal', 'Revisión']
-    });
   });
 
   it('«Técnicas y ensayos» se llama igual en su dirección y en la antigua, que abre la misma página (24 dic 2026)', () => {
-    const nombre = getNavLabel('tecnicas', null);
+    const nombre = getNavLabel('tecnicas');
     expect(nombre).toBe('Técnicas y ensayos');
     for (const seg of ['tecnicas', 'planificacion']) {
       const path = `${BASE}/cuentas/${UUID}/${seg}`;
@@ -222,7 +213,12 @@ describe('Google Ads · contexto de cuenta (piloto PA-PRES-01)', () => {
     expect(layout.indexOf('<AccountHeader ')).toBeGreaterThan(layout.indexOf('{children}'));
     expect(layout).toMatch(/<Suspense fallback=\{<AccountHeaderSkeleton \/>\}>/);
     const header = readFileSync(join(ACCOUNT_DIR, 'account-header.tsx'), 'utf8');
-    for (const piece of ['<AccountIdCopy', '{h.gads.label}', '<AccountCrumb', '<UncheckedNotice']) expect(header, piece).toContain(piece);
+    for (const piece of ['{h.gads.label}', '{h.customerIdLabel}', '<AccountCrumb', '<UncheckedNotice']) expect(header, piece).toContain(piece);
+    // Nombre, tipo, «Simulada» y número copiable van una sola vez, en la barra que el marco del módulo pone en toda cuenta.
+    const bar = readFileSync(join(ADS, '_navigation', 'account-bar.tsx'), 'utf8');
+    for (const piece of ['<AccountIdCopy', 'account.value.name', 'Simulada', 'Tipo pendiente']) expect(bar, piece).toContain(piece);
+    expect(readFileSync(join(ADS, '_navigation', 'nav-shell.tsx'), 'utf8')).toContain('<AccountBar');
+    expect(header).not.toMatch(/<AccountIdCopy|\{h\.name\}|>Simulada</);
     // El título es de cada pantalla: dos <h1> romperían la lectura con lector de pantalla.
     expect(header).not.toContain('<h1');
     expect(header).toContain('/integraciones');
