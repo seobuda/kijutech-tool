@@ -205,7 +205,7 @@ export function PerfTable({
                           }}>Preparar cambio</button>
                       )}
                       {i === 0 && askLevel && (
-                        <button type="button" onClick={() => askAbout(r)} className="ml-1.5 inline-flex rounded p-0.5 align-middle text-brand opacity-60 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100" aria-label={`Preguntar a la IA por ${String(r.name ?? r.id)}`} title="Preguntar a la IA por esta fila">
+                        <button type="button" onClick={() => askAbout(r)} className="ml-1.5 inline-flex rounded p-0.5 align-middle text-brand opacity-80 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100" aria-label={`Preguntar a la IA por ${String(r.name ?? r.id)}`} title="Preguntar a la IA por esta fila">
                           <Sparkles className="size-3.5" aria-hidden />
                         </button>
                       )}

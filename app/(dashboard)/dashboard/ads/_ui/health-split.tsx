@@ -7,14 +7,14 @@ import type { HealthLevel } from '@/lib/ads/cartera-health';
 import { HEALTH_LEVELS, HEALTH_WORD, type HealthSummary } from '@/lib/ads/cartera-rules';
 
 /** Punto de color de cada nivel de salud (también lo usa la tabla de la Cartera). */
-export const HEALTH_DOT: Record<HealthLevel, string> = { mal: 'bg-destructive', sin_comprobar: 'bg-muted-foreground/40', vigilar: 'bg-warning-strong', bien: 'bg-success' };
+export const HEALTH_DOT: Record<HealthLevel, string> = { mal: 'bg-destructive', sin_comprobar: 'bg-muted-foreground/80', vigilar: 'bg-warning-strong', bien: 'bg-success' };
 
 export function HealthSplit({ summary, className }: { summary: HealthSummary; className?: string }) {
   const { counts, pct, total } = summary;
   const label = `Salud de ${total} cuenta${total === 1 ? '' : 's'}: ${HEALTH_LEVELS.map((l) => `${counts[l]} ${HEALTH_WORD[l]}`).join(', ')}`;
   return (
     <div className={cn('space-y-2', className)}>
-      <div role="img" aria-label={label} className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted">
+      <div role="img" aria-label={label} className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-muted">
         {HEALTH_LEVELS.map((l) => (pct[l] > 0 ? <span key={l} className={cn('h-full', HEALTH_DOT[l])} style={{ width: `${pct[l]}%` }} /> : null))}
       </div>
       <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">

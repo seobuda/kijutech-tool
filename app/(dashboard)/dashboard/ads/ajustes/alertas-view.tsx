@@ -243,7 +243,7 @@ function SwitchOnConfirm({ p, pending, onCancel, onConfirm }: { p: SwitchOnPrevi
   const notReady = p.kinds.filter((k) => k.ready === 'no_listo');
   const noData = p.kinds.filter((k) => k.ready === 'sin_datos');
   return (
-    <div role="alertdialog" aria-labelledby="encender-titulo" className="space-y-3 rounded-lg border border-warning bg-warning-soft p-4 text-sm">
+    <div role="alertdialog" aria-labelledby="encender-titulo" className="space-y-3 rounded-lg border border-warning-strong/70 bg-warning-soft p-4 text-sm">
       <p id="encender-titulo" className="font-medium">
         Antes de encender: se encienden todos los tipos que no estén en «Nada» en Avisos y tareas.
       </p>

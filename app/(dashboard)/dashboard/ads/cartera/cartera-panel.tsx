@@ -84,7 +84,7 @@ function MoverChange({ m }: { m: AccountMover }) {
 }
 
 const PACE_WORD: Record<PaceState, string> = { dentro: 'dentro de la banda', encima: 'por encima', debajo: 'por debajo', sin_afirmar: 'sin afirmar' };
-const PACE_DOT: Record<PaceState, string> = { dentro: 'bg-success', encima: 'bg-warning-strong', debajo: 'bg-warning-strong', sin_afirmar: 'bg-muted-foreground/40' };
+const PACE_DOT: Record<PaceState, string> = { dentro: 'bg-success', encima: 'bg-warning-strong', debajo: 'bg-warning-strong', sin_afirmar: 'bg-muted-foreground/80' };
 const PACE_MARK: Record<PaceState, string> = { dentro: '✓', encima: '▲', debajo: '▼', sin_afirmar: '?' };
 
 export function CarteraPanel({ rows, figures, period, today }: { rows: PortfolioRow[]; /** null: no se pudieron leer las cifras del periodo. */ figures: CarteraFigures | null; period: Period; today: string }) {

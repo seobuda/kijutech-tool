@@ -45,7 +45,7 @@ export function Barras({ filas, enlace }: { filas: AntesAhora[]; enlace?: (f: An
           <li key={f.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 text-sm sm:grid-cols-[minmax(0,9rem)_minmax(0,1fr)_auto]">
             <span className="break-words">{enlace ? enlace(f) : f.nombre}</span>
             <span aria-hidden className="order-last col-span-2 flex flex-col gap-0.5 sm:order-none sm:col-span-1">
-              {barra(f.antes, 'bg-muted-foreground/60')}
+              {barra(f.antes, 'bg-muted-foreground/80')}
               {barra(f.ahora, 'bg-brand')}
             </span>
             <span className={cn('text-right font-semibold tabular-nums', f.antes >= 10 && f.ahora < f.antes * 0.8 && 'text-destructive')}>{num(f.antes)} → {num(f.ahora)}</span>
@@ -53,7 +53,7 @@ export function Barras({ filas, enlace }: { filas: AntesAhora[]; enlace?: (f: An
         ))}
       </ul>
       <p aria-hidden className="mt-4 flex gap-4 text-xs text-muted-foreground">
-        <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-muted-foreground/60" />antes</span>
+        <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-muted-foreground/80" />antes</span>
         <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-brand" />ahora</span>
       </p>
     </>
@@ -74,7 +74,7 @@ export function DiaADia({ dias, moneda, muchas }: { dias: DiaBarra[]; moneda: st
               <span className="sr-only">{day(d.day)}: {d.sinCerrar ? 'sin cerrar' : <>gasto {d.gasto === null ? 'sin datos' : money(d.gasto, moneda)}, {muchas} {d.resultados === null ? 'sin datos' : num(d.resultados)}</>}{d.cambios ? ', hubo cambios' : ''}{d.cuenta ? '' : ', aún no cuenta'}</span>
               <span aria-hidden className="flex h-36 w-full flex-col items-center justify-end gap-1">
                 <span className={cn('font-semibold tabular-nums', !d.cuenta || d.resultados === null ? 'text-muted-foreground' : d.resultados > 0 ? 'text-success' : 'text-destructive')}>{d.sinCerrar ? '…' : d.resultados === null ? 's/d' : num(d.resultados)}</span>
-                <span className={cn('w-full max-w-9 rounded-t', d.cuenta && d.gasto !== null ? 'bg-muted-foreground/40' : 'border border-b-0 border-dashed border-input')} style={{ height: `${Math.max(3, ((d.gasto ?? 0) / max) * 80)}%` }} />
+                <span className={cn('w-full max-w-9 rounded-t', d.cuenta && d.gasto !== null ? 'bg-muted-foreground/80' : 'border border-b-0 border-dashed border-muted-foreground/80')} style={{ height: `${Math.max(3, ((d.gasto ?? 0) / max) * 80)}%` }} />
               </span>
               <span aria-hidden className="w-full border-t pt-1.5 text-center text-muted-foreground tabular-nums">{day(d.day)}</span>
               <span aria-hidden className={cn('size-1.5 rounded-full', d.cambios && 'bg-brand')} />
@@ -83,9 +83,9 @@ export function DiaADia({ dias, moneda, muchas }: { dias: DiaBarra[]; moneda: st
         </ol>
       </div>
       <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
-        <span className="flex items-center gap-1.5"><span aria-hidden className="size-2.5 rounded-sm bg-muted-foreground/40" />gasto del día</span>
+        <span className="flex items-center gap-1.5"><span aria-hidden className="size-2.5 rounded-sm bg-muted-foreground/80" />gasto del día</span>
         <span>el número de arriba son {muchas}</span>
-        {ultimos.length > 0 && <span className="flex items-center gap-1.5"><span aria-hidden className="size-2.5 border border-dashed border-input" />{ultimos.join(' y ')}: aún pueden llegar {muchas}, no cuentan</span>}
+        {ultimos.length > 0 && <span className="flex items-center gap-1.5"><span aria-hidden className="size-2.5 border border-dashed border-muted-foreground/80" />{ultimos.join(' y ')}: aún pueden llegar {muchas}, no cuentan</span>}
         <span className="flex items-center gap-1.5"><span aria-hidden className="size-1.5 rounded-full bg-brand" />hubo cambios</span>
       </p>
     </>

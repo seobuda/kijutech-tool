@@ -58,8 +58,8 @@ export const PANEL_LANDING_ROWS = 3;
 export const PANEL_REC_ROWS = 4;
 
 const TONE_BG: Record<Tone, string> = { good: 'bg-success', warn: 'bg-warning-strong', bad: 'bg-destructive', neutral: 'bg-brand', none: 'bg-brand' };
-// Tramos de las barras apiladas: los tokens de gráfico del tema (claro y oscuro). El mismo tramo, el mismo color en las dos barras.
-const PART_BG = ['bg-chart-1', 'bg-chart-2', 'bg-chart-3', 'bg-chart-4', 'bg-chart-5'];
+// Tramos de las barras apiladas: colores del tema que llegan a 3:1 en claro y en oscuro (chart-1 y chart-4 no llegan en claro). El mismo tramo, el mismo color en las dos barras.
+const PART_BG = ['bg-brand', 'bg-chart-2', 'bg-chart-3', 'bg-warning-strong', 'bg-chart-5'];
 
 // --- Piezas comunes ------------------------------------------------------------------------------------------------------
 
@@ -86,7 +86,7 @@ function Bar({ pct, label, tone = 'neutral', className }: { pct: number; label: 
 /** Barra apilada: cada tramo con su color de gráfico; el reparto va en el texto alternativo y en la leyenda. */
 function StackedBar({ parts, label, colors = PART_BG }: { parts: { label: string; pct: number }[]; label: string; colors?: string[] }) {
   return (
-    <div role="img" aria-label={`${label}: ${parts.map((p) => `${p.label} ${p.pct} %`).join(', ')}`} className="flex h-2.5 w-full overflow-hidden rounded-full bg-muted">
+    <div role="img" aria-label={`${label}: ${parts.map((p) => `${p.label} ${p.pct} %`).join(', ')}`} className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-muted">
       {parts.map((p, i) => (p.pct > 0 ? <span key={`${i}-${p.label}`} className={cn('h-full', colors[i % colors.length])} style={{ width: `${p.pct}%` }} /> : null))}
     </div>
   );
@@ -216,7 +216,7 @@ export function PacePanel({ row, accountId, currency }: { row: AccountDetail['ro
               aria-label={`Gastado ${p.spentBar} % de ${refWord}; la proyección llega al ${p.projectedBar} %${p.deviation && p.over ? ' o más' : ''}`}
               className="relative mt-3 h-2.5 w-full overflow-hidden rounded-full bg-muted"
             >
-              <div className="absolute inset-y-0 left-0 bg-brand/30" style={{ width: `${p.projectedBar}%` }} />
+              <div className="absolute inset-y-0 left-0 rounded-full border border-brand bg-brand/30" style={{ width: `${p.projectedBar}%` }} />
               <div className="absolute inset-y-0 left-0 rounded-full bg-brand" style={{ width: `${p.spentBar}%` }} />
             </div>
           )}

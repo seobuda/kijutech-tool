@@ -27,7 +27,7 @@ const remember = (id: string | null) => {
   }
 };
 
-const DOT: Record<string, string> = { alta: 'bg-destructive', media: 'bg-warning-strong', baja: 'bg-muted-foreground/50' };
+const DOT: Record<string, string> = { alta: 'bg-destructive', media: 'bg-warning-strong', baja: 'bg-muted-foreground/80' };
 
 /** Elegir, recordar y avanzar: lo comparten la lista lateral (`BandejaIndex`) y la tira de avance (`BandejaAvance`). */
 function useBandeja(items: BandejaItem[]) {

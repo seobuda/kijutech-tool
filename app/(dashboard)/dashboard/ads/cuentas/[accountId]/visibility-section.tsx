@@ -21,10 +21,10 @@ function Bar({ c }: { c: VisibilityCampaign }) {
   if (!b) return null;
   return (
     <div className="mt-2">
-      <div className="flex h-3 w-full overflow-hidden rounded-full bg-muted" role="img" aria-label={`Sale en ${b.shown} de cada 100; ${b.budget} perdidas por presupuesto; ${b.rank} por ranking${b.approx ? ' (aproximado)' : ''}`}>
+      <div className="flex h-3 w-full gap-0.5 overflow-hidden rounded-full bg-muted" role="img" aria-label={`Sale en ${b.shown} de cada 100; ${b.budget} perdidas por presupuesto; ${b.rank} por ranking${b.approx ? ' (aproximado)' : ''}`}>
         <span className="h-full bg-success" style={{ width: `${b.shown}%` }} />
-        <span className="h-full bg-warning" style={{ width: `${b.budget}%` }} />
-        <span className="h-full bg-muted-foreground/40" style={{ width: `${b.rank}%` }} />
+        <span className="h-full bg-warning-strong" style={{ width: `${b.budget}%` }} />
+        <span className="h-full bg-muted-foreground/80" style={{ width: `${b.rank}%` }} />
       </div>
       <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
         <span>
@@ -32,11 +32,11 @@ function Bar({ c }: { c: VisibilityCampaign }) {
           Sale: {b.shown}
         </span>
         <span>
-          <span className="mr-1 inline-block size-2 rounded-full bg-warning" aria-hidden />
+          <span className="mr-1 inline-block size-2 rounded-full bg-warning-strong" aria-hidden />
           Sin presupuesto: {b.budget}
         </span>
         <span>
-          <span className="mr-1 inline-block size-2 rounded-full bg-muted-foreground/40" aria-hidden />
+          <span className="mr-1 inline-block size-2 rounded-full bg-muted-foreground/80" aria-hidden />
           Por ranking: {b.rank}
         </span>
         {b.approx && <span>(aproximado: Google solo dice «menos del 10 %» o «más del 90 %», o no da la pérdida por presupuesto)</span>}

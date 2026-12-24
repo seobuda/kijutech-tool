@@ -126,7 +126,7 @@ export function DailyChart({ days, currency, compare }: { days: ChartDay[]; curr
           </span>
           {hasPrev && (
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-4 border-t-2 border-dashed border-muted-foreground/60" />
+              <span className="w-4 border-t-2 border-dashed border-muted-foreground/80" />
               Periodo anterior
             </span>
           )}
@@ -150,10 +150,10 @@ export function DailyChart({ days, currency, compare }: { days: ChartDay[]; curr
           {[0.25, 0.5, 0.75].map((g) => (
             <line key={g} x1="0" x2="100" y1={100 - g * 100} y2={100 - g * 100} stroke="var(--border)" strokeOpacity="0.6" strokeWidth="1" vectorEffect="non-scaling-stroke" />
           ))}
-          {pts.map((p, i) => (p.marked ? <line key={`m${i}`} x1={x(i)} x2={x(i)} y1="0" y2="100" stroke="var(--brand)" strokeOpacity="0.5" strokeWidth="1" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" /> : null))}
-          {hasPrev && <path d={path('prev')} fill="none" stroke="var(--muted-foreground)" strokeOpacity="0.55" strokeWidth="1.5" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />}
+          {pts.map((p, i) => (p.marked ? <line key={`m${i}`} x1={x(i)} x2={x(i)} y1="0" y2="100" stroke="var(--brand)" strokeOpacity="0.75" strokeWidth="1" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" /> : null))}
+          {hasPrev && <path d={path('prev')} fill="none" stroke="var(--muted-foreground)" strokeOpacity="0.8" strokeWidth="1.5" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />}
           <path d={path('value')} fill="none" stroke="var(--chart-2)" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
-          {hover !== null && <line x1={x(hover)} x2={x(hover)} y1="0" y2="100" stroke="var(--foreground)" strokeOpacity="0.25" strokeWidth="1" vectorEffect="non-scaling-stroke" />}
+          {hover !== null && <line x1={x(hover)} x2={x(hover)} y1="0" y2="100" stroke="var(--foreground)" strokeOpacity="0.5" strokeWidth="1" vectorEffect="non-scaling-stroke" />}
           <line x1="0" x2="100" y1="100" y2="100" stroke="var(--border)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
         </svg>
         {h && h.value !== null && <span className="pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-card bg-[var(--chart-2)]" style={{ left: `${x(hover!)}%`, top: `${y(h.value)}%` }} />}
