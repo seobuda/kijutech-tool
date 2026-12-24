@@ -12,6 +12,7 @@ import type { GoldenCaseView } from '@/lib/ads/signals';
 import { day, money } from '@/lib/ads/format';
 import { MEASUREMENT_TITLE } from '@/lib/ads/glossary';
 import { resumenHref } from '@/lib/ads/vistas';
+import { notaMedicion } from './measurement-help';
 import { watchSummary } from './watch-panel';
 import { FindingCard } from '../../finding-card';
 import { GoldenCasesList } from '../../golden-cases';
@@ -56,7 +57,7 @@ export function EstadoView({ d, canEdit, visibility, golden, triggers, sampleAgr
             <div id="medicion" className="scroll-mt-32 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border bg-card px-4 py-2.5 text-sm shadow-xs">
               <span className="text-muted-foreground">Medición:</span>
               <Badge tone={r.measurement === 'rota' ? 'danger' : r.measurement === 'sana' ? 'success' : 'neutral'}>{MEASUREMENT_TITLE[r.measurement] ?? MEASUREMENT_TITLE.no_comprobado}</Badge>
-              {r.measurementNote && <span className="text-muted-foreground">{r.measurementNote}</span>}
+              {notaMedicion(r) && <span className="text-muted-foreground">{notaMedicion(r)}</span>}
             </div>
           )}
           {/* El acuerdo, en una línea (antes era una sección que duplicaba la pestaña Acuerdo). */}

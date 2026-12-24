@@ -58,6 +58,9 @@ export function importeDe(kind: string, causeKey: string): Importe | null {
   if (kind !== 'campana_parada_desbocada') return null;
   return causeKey.startsWith('desbocadames:') ? 'exceso_mes' : /^desbocada(dia)?:/.test(causeKey) ? 'exceso_dia' : null;
 }
+/** El importe ya formateado con su rótulo. Solo el gasto medio de un día se dice «/día»; si no se sabe qué mide, va sin unidad. */
+export const importeTexto = (dinero: string, importe: Importe | null | undefined): string =>
+  importe === 'gasto_dia' ? `${dinero}/día en riesgo` : importe ? `${dinero} ${IMPORTE_LABEL[importe]}` : `${dinero} en riesgo`;
 /** Un aviso «Página de destino caída» son dos causas: la página no carga, o carga y le falta el formulario. */
 export type Landing = { tipo: 'pagina' | 'formulario'; direccion: string };
 /** De la clave de la causa (`landing:<cuenta>:<dirección>` o `formulario:<cuenta>:<dirección>`). Si no encaja, null: no se sabe. */

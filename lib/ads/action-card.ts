@@ -4,6 +4,7 @@
 import type { ActionCard } from '@/lib/core/capabilities';
 import { guiaDe } from '@/lib/ads/finding-guide';
 import { KIND_INFO, type FindingKind } from '@/lib/ads/finding-rules';
+import { importeDe, importeTexto } from '@/lib/ads/tareas-v2';
 import type { TipoCuenta } from '@/lib/ads/palabras-tipo';
 
 export const ADS_TASK_TYPE = 'ads.tarea';
@@ -41,6 +42,8 @@ export function adsTaskCard(i: AdsCardInput): ActionCard {
   const guide = guiaDe(i.kind, i.accountType);
   const label = KIND_INFO[i.kind as FindingKind]?.label ?? null;
   const conf = i.confidence === 'alta' || i.confidence === 'media' || i.confidence === 'baja' ? i.confidence : 'media';
+  // Sin la clave de la causa: en «campaña desbocada» (un día o el mes) no se sabe qué mide y el importe va sin unidad.
+  const importe = importeDe(i.kind, '');
   const missing: string[] = [];
   if (i.uncheckedSince) missing.push(`No se ha podido comprobar la cuenta desde el ${i.uncheckedSince.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', timeZone: 'Europe/Madrid' })}.`);
   if (conf !== 'alta' && !missing.length) missing.push('La evidencia es parcial: confírmalo en Google Ads antes de dar la tarea por buena.');
@@ -50,7 +53,7 @@ export function adsTaskCard(i: AdsCardInput): ActionCard {
     taskType: ADS_TASK_TYPE,
     problem: i.title,
     solution: ['Tarea ClickUp', i.listId ? null : 'sin lista', i.assigneeName, i.dueDate ? day(i.dueDate) : null].filter(Boolean).join(' · '),
-    impact: i.exposure !== null && i.exposure > 0 ? { text: `${money(i.exposure, i.currency)}/día en riesgo`, eur: i.exposure } : null,
+    impact: i.exposure !== null && i.exposure > 0 ? { text: importeTexto(money(i.exposure, i.currency), importe), eur: i.exposure } : null,
     confidence: {
       level: i.uncheckedSince ? 'baja' : conf,
       ...(missing.length ? { missing } : {}),
@@ -70,7 +73,7 @@ export function adsTaskCard(i: AdsCardInput): ActionCard {
     // Modelo operativo §6.1: resultado esperado y cómo se mide. Crear la tarea no toca la cuenta: riesgo bajo.
     expected:
       i.exposure !== null && i.exposure > 0
-        ? `Dejar de arriesgar ${money(i.exposure, i.currency)}/día: el hallazgo desaparece en la siguiente lectura de la cuenta.`
+        ? `Dejar de arriesgar ${money(i.exposure, i.currency)}${importe === 'gasto_dia' ? '/día' : ''}: el hallazgo desaparece en la siguiente lectura de la cuenta.`
         : 'Que el hallazgo desaparezca en la siguiente lectura de la cuenta.',
     measure: 'La vigilancia vuelve a leer la cuenta cada día y cierra el hallazgo cuando ya no lo detecta.',
     risk: 'bajo'

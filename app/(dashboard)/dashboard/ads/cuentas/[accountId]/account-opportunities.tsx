@@ -1,4 +1,4 @@
-import { MeasurementHelp } from './measurement-help';
+import { MeasurementHelp, notaMedicion } from './measurement-help';
 import type {ActiveCampaign} from '@/lib/ads/detect-creative';
 import { mergeReviews } from '@/lib/ads/detect-merge';
 import type { Detection } from '@/lib/ads/detect-types';
@@ -39,7 +39,7 @@ export function AccountOpportunities({sources,plan,batch,detected,mode='summary'
   const needsSource=!d.row||d.row.measurement==='sana'&&measurement!=='ok';
   const measurementHref=needsSource?href:compact?'#medicion':base+'#medicion';
   const measureLabel=needsSource?'Revisar planificación':'Ver medición';
-  const measurementControl=needsSource ? go(href,measureLabel) : <MeasurementHelp note={d.row?.measurementNote} />;
+  const measurementControl=needsSource ? go(href,measureLabel) : <MeasurementHelp note={notaMedicion(d.row)} />;
   const full=withPeriod(centre,sources[5]);
   const techniques=withPeriod(centre+'?vista=tecnicas'+(saved?'&'+saved:''),sources[5]);
   const feed=buildFeed(plan?.items??[],measurement,manual);
@@ -99,7 +99,7 @@ export function AccountOpportunities({sources,plan,batch,detected,mode='summary'
     return <>
       {diagnostic}
       {notice&&<p role="note" className="text-sm">{notice}</p>}
-      <TechniqueExplorer measurementNote={d.row?.measurementNote} initial={saved} rows={list.map(r=>({...r,action:r.href===base+'#medicion'?measureLabel:r.action,href:r.href===base+'#medicion'?measurementHref:r.href.startsWith(centre+'?tecnica=')?withPeriod(r.href,sources[5]):r.href}))}/>
+      <TechniqueExplorer measurementNote={notaMedicion(d.row)} initial={saved} rows={list.map(r=>({...r,action:r.href===base+'#medicion'?measureLabel:r.action,href:r.href===base+'#medicion'?measurementHref:r.href.startsWith(centre+'?tecnica=')?withPeriod(r.href,sources[5]):r.href}))}/>
     </>;
   }
   return <div className="space-y-2">

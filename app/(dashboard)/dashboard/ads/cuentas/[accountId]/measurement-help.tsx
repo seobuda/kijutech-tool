@@ -1,3 +1,7 @@
+/** Con la medición rota la nota habla de otras acciones («sin datos para afirmar»), no del fallo: no se enseña. */
+export const notaMedicion = (r: { measurement: string; measurementNote: string | null } | null | undefined): string | null =>
+  r && r.measurement !== 'rota' ? r.measurementNote : null;
+
 export function MeasurementHelp({ note }: { note?: string | null }) {
   return (
     <details className="min-w-0 max-w-full">
