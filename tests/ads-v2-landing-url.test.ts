@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   rows: [] as Record<string, unknown>[],
+  recheck: vi.fn(async (..._a: unknown[]) => [] as Record<string, unknown>[]),
   account: null as Record<string, unknown> | null,
   updates: [] as { id: string; patch: Record<string, unknown> }[],
   safeFetcher: vi.fn(),
@@ -14,6 +15,7 @@ const h = vi.hoisted(() => ({
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/ads/findings-store', () => ({
   landingToCheck: vi.fn(async () => h.rows),
+  downLandingsToRecheck: h.recheck,
   updateLanding: vi.fn(async (id: string, patch: Record<string, unknown>) => void h.updates.push({ id, patch }))
 }));
 vi.mock('@/lib/ads/store', () => ({ getAccount: vi.fn(async () => h.account), markSyncOk: vi.fn(async () => undefined), markSyncFail: vi.fn(async () => undefined) }));
@@ -172,6 +174,16 @@ describe('checkLandings con URL comprobable (D1)', () => {
     h.updates.length = 0;
     expect(await checkLandings('t1', 'acc1', { fetcher: vi.fn(async () => res(404)), now: NOW, force: true })).toMatchObject({ checked: 1, down: 1 });
     expect(h.updates[0].patch).toMatchObject({ lastCheckOk: false, consecutiveFailures: 6 });
+  });
+
+  it('una caída con aviso vivo fuera de las de más gasto se vuelve a pedir una vez y puede ponerse sana', async () => {
+    h.rows = [row({ id: 'top', formCheckedAt: NOW })];
+    h.recheck.mockResolvedValueOnce([row({ id: 'vieja', url: 'https://shop.example/vieja', lastCheckOk: false, consecutiveFailures: 9, lastCheckAt: new Date(NOW.getTime() - 86_400_000), formCheckedAt: NOW })]);
+    const fetcher = vi.fn(async (_u: string) => res(200, FORM_HTML));
+    expect(await checkLandings('t1', 'acc1', { fetcher, now: NOW, force: true })).toMatchObject({ checked: 2, down: 0 });
+    expect(h.recheck).toHaveBeenLastCalledWith('t1', 'acc1', ['top']);
+    expect(fetcher.mock.calls.map((c) => c[0])).toEqual(['https://shop.example/promo', 'https://shop.example/vieja']);
+    expect(h.updates.find((x) => x.id === 'vieja')!.patch).toMatchObject({ lastCheckOk: true, consecutiveFailures: 0 });
   });
 
   it('cortafuegos o página sin HTML no la vuelven caída', async () => {

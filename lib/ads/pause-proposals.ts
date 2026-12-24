@@ -19,6 +19,7 @@ import { runQuery, type AdsConnection } from '@/lib/ads/client';
 import { connectionFor } from '@/lib/ads/settings';
 import { sourceHealthFor } from '@/lib/ads/health';
 import { classifyLanding } from '@/lib/ads/finding-rules';
+import { checkableLandingUrl } from '@/lib/ads/landing-url';
 import { addDays, gaqlDateTime, normalizeLandingUrl, zonedParts } from '@/lib/ads/rules';
 import { SIM_WRITE_EMAIL } from '@/lib/ads/sim';
 import * as store from '@/lib/ads/store';
@@ -46,7 +47,12 @@ export const browserProbe: Probe = async (url) => {
  */
 export async function simPageCheckers(accountId: string): Promise<{ fetcher: Fetcher; probe: Probe }> {
   const landings = await ws.landingsOf(accountId);
-  const down = (url: string) => landings.some((l) => (l.url === url || l.urlNormalized === normalizeLandingUrl(url)) && l.lastCheckOk === false);
+  // Se pide la dirección sin marcas de Google: se busca también por ella.
+  const clean = (raw: string) => {
+    const c = checkableLandingUrl(raw);
+    return c.ok ? c.url : null;
+  };
+  const down = (url: string) => landings.some((l) => (l.url === url || clean(l.url) === url || l.urlNormalized === normalizeLandingUrl(url)) && l.lastCheckOk === false);
   return {
     fetcher: async (url) => (down(url) ? { status: 503, location: null, contentType: 'text/html', xRobots: null, body: 'Service unavailable', bytes: 19, ms: 1 } : { status: 200, location: null, contentType: 'text/html', xRobots: null, body: null, bytes: 0, ms: 1 }),
     probe: async (url) => (down(url) ? { status: 503, body: 'Service unavailable' } : { status: 200, body: null })
@@ -154,12 +160,12 @@ export async function proposeEmergencyPauses(tenantId: string, opts: { now?: Dat
     const openHere = await ws.openPauseProposals(tenantId, { accountId: acc.id, kind: 'pausar' });
     for (const o of openHere) blocked.add(o.campaignNativeId);
     const picks = pausePlan(lite, await ws.campaignsWithSpend(tenantId, acc.id, addDays(today, -1), today), now, blocked);
-    // Propuesta abierta cuya página ya no está caída: caduca (la página volvió antes de que nadie confirmara).
+    // Propuesta abierta cuyas páginas ya no constan todas como caídas (volvieron o ya no se pueden comprobar): caduca.
     const all = pausePlan(lite, await ws.campaignsWithSpend(tenantId, acc.id, addDays(today, -1), today), now, new Set());
     const stillDown = new Set(all.map((x) => x.campaign.nativeId));
     for (const o of openHere) {
       if (!stillDown.has(o.campaignNativeId)) {
-        await ws.closePauseProposal(tenantId, o.id, { status: 'caducada', closedReason: 'la página volvió antes de confirmar la pausa' }, now);
+        await ws.closePauseProposal(tenantId, o.id, { status: 'caducada', closedReason: 'ya no consta que todas sus páginas sigan caídas' }, now);
         out.expired++;
       }
     }
@@ -190,14 +196,21 @@ async function proposeOne(tenantId: string, conn: AdsConnection, acc: AdsAccount
   const stored = new Map(lite.map((l) => [l.urlNormalized, l]));
   const cur = currentUrlsAllDown(current, stored, o.now);
   if (!cur.ok) return false;
-  const evidence: { url: string; now: string; probe: string }[] = [];
-  for (const u of current.slice(0, 5)) {
+  // Sin marcas de Google. Una dirección no comprobable nunca cuenta como caída: con una sola, no se propone pausar.
+  const targets: { stored: (typeof lite)[number]; url: string }[] = [];
+  for (const u of current) {
     const s = stored.get(u)!;
-    const again = await o.fetcher(s.url);
+    const t = checkableLandingUrl(s.url);
+    if (!t.ok) return false;
+    targets.push({ stored: s, url: t.url });
+  }
+  const evidence: { url: string; now: string; probe: string }[] = [];
+  for (const { stored: s, url } of targets.slice(0, 5)) {
+    const again = await o.fetcher(url);
     if (classifyLanding({ status: again.status, error: again.error ?? null }) !== 'caida') return false;
-    const pr = await o.probe(s.url);
+    const pr = await o.probe(url);
     if (probeVerdict(s, pr) !== 'caida') return false;
-    evidence.push({ url: s.url, now: again.status ? String(again.status) : (again.error ?? 'error').slice(0, 60), probe: pr.status ? String(pr.status) : (pr.error ?? 'error').slice(0, 60) });
+    evidence.push({ url, now: again.status ? String(again.status) : (again.error ?? 'error').slice(0, 60), probe: pr.status ? String(pr.status) : (pr.error ?? 'error').slice(0, 60) });
   }
   const live = parseLiveCampaigns(await run(WQ.campaigns([c.nativeId])))[0];
   if (!live || live.status !== 'ENABLED') return false;
@@ -226,8 +239,14 @@ async function checkResume(tenantId: string, conn: AdsConnection, settings: AdsW
   let v = resumeVerdict({ pausedAt: p.pausedAt, now, okChecks, urlIds: p.landingIds, liveStatus: live?.status ?? null, touchedBy });
   if (v.action === 'reanudar') {
     for (const l of landings) {
-      const again = await o.fetcher(l.url);
-      const pr = await o.probe(l.url);
+      // Una dirección no comprobable nunca cuenta como recuperada: se espera.
+      const t = checkableLandingUrl(l.url);
+      if (!t.ok) {
+        v = { action: 'esperar', reason: 'la dirección no se puede comprobar' };
+        break;
+      }
+      const again = await o.fetcher(t.url);
+      const pr = await o.probe(t.url);
       if (classifyLanding({ status: again.status, error: again.error ?? null }) !== 'ok' || !(pr.status >= 200 && pr.status < 400)) v = { action: 'esperar', reason: 'en el momento la página aún falla' };
     }
   }

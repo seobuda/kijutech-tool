@@ -3,7 +3,7 @@ import 'server-only';
 // Módulo Google Ads · lectura y escritura de lo del paso 2 (sin lógica de negocio): la foto de una cuenta para evaluar sus
 // reglas, hallazgos (ads_findings), respuestas del gestor, resultado de cada regla (ads_rule_runs), revisiones de cuenta,
 // objetivos (ads_goals) y la parte del estado de ajustes que usan los avisos. Todo filtrado por tenant_id.
-import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, lte, notInArray, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import {
   adsAccountReviews,
@@ -446,6 +446,33 @@ export async function landingToCheck(accountId: string, limit = 20): Promise<(ty
     .from(adsLandingUrls)
     .where(and(eq(adsLandingUrls.accountId, accountId), sql`${adsLandingUrls.cost7d} > 0`))
     .orderBy(desc(adsLandingUrls.cost7d))
+    .limit(limit);
+}
+
+/** Tope de páginas caídas que se vuelven a pedir en cada pasada, además de las de más gasto. */
+export const LANDING_RECHECK_MAX = 5;
+
+/**
+ * Páginas dadas por caídas con su aviso vivo que ya no entran entre las de más gasto (`exclude`): sin volver a pedirlas, el
+ * aviso no se cerraría nunca. Primero la que lleva más sin comprobarse, para que con más de `limit` roten. Sin gasto en 7
+ * días no hace falta: la regla ya cierra el aviso. La clave es la de `ruleLandingDown` (cortada a 300).
+ */
+export async function downLandingsToRecheck(tenantId: string, accountId: string, exclude: string[], limit = LANDING_RECHECK_MAX): Promise<(typeof adsLandingUrls.$inferSelect)[]> {
+  return db
+    .select()
+    .from(adsLandingUrls)
+    .where(
+      and(
+        eq(adsLandingUrls.tenantId, tenantId),
+        eq(adsLandingUrls.accountId, accountId),
+        eq(adsLandingUrls.lastCheckOk, false),
+        sql`${adsLandingUrls.cost7d} > 0`,
+        exclude.length ? notInArray(adsLandingUrls.id, exclude) : undefined,
+        sql`exists (select 1 from ${adsFindings} where ${adsFindings.tenantId} = ${tenantId} and ${adsFindings.accountId} = ${accountId} and ${adsFindings.kind} = 'landing_caida'
+          and ${adsFindings.status} in ('abierto', 'silenciado') and ${adsFindings.causeKey} = left('landing:' || ${adsLandingUrls.accountId}::text || ':' || ${adsLandingUrls.urlNormalized}, 300))`
+      )
+    )
+    .orderBy(sql`${adsLandingUrls.lastCheckAt} asc nulls first`)
     .limit(limit);
 }
 
