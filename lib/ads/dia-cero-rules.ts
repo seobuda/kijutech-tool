@@ -94,8 +94,8 @@ export type DayZeroFacts = {
   shadow: { kind: string; label: string; n: number; decided: number; useful: number; noise: number; sinRespuesta: number }[] | null;
 };
 
-/** Cupo diario del nivel Explorer del token de desarrollador [supuesto, como en settings.ts]. */
-export const EXPLORER_OPS = 2880;
+/** Cupo diario del nivel Basic de la API (concedido; lo enseña la consola de Google, 24 dic 2026). */
+export const BASIC_OPS = 15_000;
 /** Primera pasada aceptable por cuenta, sin el histórico (plan §4, paso 6) y coste en régimen (paso 8). [criterio sin medir] */
 export const FIRST_PASS_MAX_PER_ACCOUNT = 60;
 export const REGIME_OK_MAX_PER_ACCOUNT = 90;
@@ -151,18 +151,17 @@ const DEFS: Def[] = [
     id: 'basic',
     phase: 'antes',
     n: '1',
-    title: 'Nivel de acceso Basic a la API de Google Ads pedido (del proyecto de Google Cloud o del token, según lo que muestre Google)',
-    accept: 'Pedido el nivel Basic donde Google lo muestre. Si no ha llegado, se conecta igual, pero el paso de ampliar cuentas se queda en 5.',
+    title: 'Nivel de acceso Basic a la API de Google Ads',
+    accept: 'El nivel Basic concedido y el tope propio de Ajustes acorde (13.500 como máximo).',
     owner: 'enric',
     auto: false,
     link: null,
     eval: (f) => ({
       status: 'pendiente',
       detail: [
-        'Sin verificar cuál de las dos vale: la investigación dice que desde el 9 sep 2026 el nivel de acceso es del proyecto de Google Cloud y el token de desarrollador ya no hace falta; el plan hablaba del token.',
-        'Qué comprobar: en la consola de Google Cloud del proyecto, qué nivel de acceso tiene la API de Google Ads; y si la MCC aún enseña el «Centro de API» con un token, qué nivel tiene ese token. Se pide Basic (verificación de marca) donde aparezca.',
+        'Nivel Basic concedido (24 dic 2026). Para comprobarlo: consola de Google Cloud del proyecto, API de Google Ads, nivel de acceso.',
         'El nivel no se puede leer desde aquí. ' + (f.hasDeveloperToken ? 'Hay un token de desarrollador guardado (opcional: solo se usa si Google aún lo pide).' : 'No hay token de desarrollador guardado (es opcional: solo hace falta si Google aún lo pide).'),
-        `Con el nivel Explorer el cupo es de unas ${formatEs(EXPLORER_OPS)} operaciones al día (confirmado por Google el 1 dic 2026); el tope propio está en ${formatEs(f.switches.opsBudget)}.`
+        `Con el nivel Basic, Google permite ${formatEs(BASIC_OPS)} operaciones al día; el tope propio está en ${formatEs(f.switches.opsBudget)}.`
       ]
     })
   },
@@ -270,7 +269,7 @@ const DEFS: Def[] = [
         s.pauseEnabled && 'la pausa de emergencia está encendida',
         s.diagnosisEnabled && 'el hallazgo «caída de leads con su porqué» está encendido (debería ir en sombra)',
         s.autoTasks > 0 && `${plural(s.autoTasks, 'tipo de aviso crea', 'tipos de aviso crean')} tareas automáticas`,
-        s.opsBudget > 2500 && `el tope propio está en ${formatEs(s.opsBudget)}`
+        s.opsBudget > 13_500 && `el tope propio está en ${formatEs(s.opsBudget)}`
       ].filter((x): x is string => Boolean(x));
       if (!bad.length) return { status: 'ok', detail: ['Avisos, escrituras, negativas y pausa apagados; diagnóstico en sombra; ninguna tarea automática; tope propio en ' + formatEs(s.opsBudget) + '.'] };
       // Fable D4: pasado el día 0 (repetición real hecha), encender cosas es lo previsto; lo vigila «Cuándo se enciende cada cosa».
@@ -435,12 +434,12 @@ const DEFS: Def[] = [
     id: 'historico',
     phase: 'dia0',
     n: '7',
-    title: 'Histórico de 180 días',
+    title: 'Histórico de 14 meses',
     accept: 'Completo en menos de una hora; el resto (hasta 37 meses) sigue en segundo plano.',
     owner: 'herramienta',
     auto: false,
     link: { href: `${AJ}?vista=descarga#conexion`, label: 'Cupo' },
-    eval: (f) => ({ status: 'pendiente', detail: [f.historyPending ? `${plural(f.historyPending, 'cuenta seguida tiene', 'cuentas seguidas tienen')} histórico antiguo por bajar (normal: va en segundo plano).` : 'Histórico completo en todas las cuentas seguidas.', 'Marca este paso cuando la ficha de cada cuenta enseñe sus 180 días.'] })
+    eval: (f) => ({ status: 'pendiente', detail: [f.historyPending ? `${plural(f.historyPending, 'cuenta seguida tiene', 'cuentas seguidas tienen')} histórico antiguo por bajar (normal: va en segundo plano).` : 'Histórico completo en todas las cuentas seguidas.', 'Marca este paso cuando la ficha de cada cuenta enseñe sus 14 meses.'] })
   },
   // --- Días 1 a 3 ---
   {
@@ -536,7 +535,7 @@ const DEFS: Def[] = [
     phase: 'dias3a7',
     n: '18',
     title: 'Añadir 5 cuentas y, a las 24 h, proyectar el cupo a 25',
-    accept: `Proyección (operaciones por cuenta, sin histórico ni sonda, × ${EXPAND_TARGET_ACCOUNTS}) por debajo del ${Math.round(EXPAND_MAX_SHARE * 100)} % del cupo (unas ${formatEs(Math.round(EXPLORER_OPS * EXPAND_MAX_SHARE))} con Explorer). Si no: bajar las métricas a 3 pasadas o esperar a Basic.`,
+    accept: `Proyección (operaciones por cuenta, sin histórico ni sonda, × ${EXPAND_TARGET_ACCOUNTS}) por debajo del ${Math.round(EXPAND_MAX_SHARE * 100)} % del tope propio de Ajustes (con Basic, Google da ${formatEs(BASIC_OPS)}). Si no: subir el tope propio o seguir menos cuentas.`,
     owner: 'enric_claude',
     auto: true,
     link: { href: `${AJ}?vista=descarga#conexion`, label: 'Cupo' },
@@ -545,13 +544,13 @@ const DEFS: Def[] = [
       if (!f.accounts.tracked || u.yesterdayRegimeOps === null) return { status: 'pendiente', detail: ['Aún no hay un día de cupo completo con cuentas seguidas.'] };
       const per = u.yesterdayRegimeOps / f.accounts.tracked;
       const proj = Math.round(per * EXPAND_TARGET_ACCOUNTS);
-      const cap = Math.round(EXPLORER_OPS * EXPAND_MAX_SHARE);
+      const cap = Math.round(Math.min(BASIC_OPS, f.switches.opsBudget) * EXPAND_MAX_SHARE);
       const d = [
-        `Con ${plural(f.accounts.tracked, 'cuenta seguida', 'cuentas seguidas')}: unas ${Math.round(per)} operaciones por cuenta ayer (sin histórico ni sonda); proyección a ${EXPAND_TARGET_ACCOUNTS}: ${formatEs(proj)}. Límite para seguir: ${formatEs(cap)} [supuesto: cupo Explorer; con Basic hay más margen].`,
+        `Con ${plural(f.accounts.tracked, 'cuenta seguida', 'cuentas seguidas')}: unas ${Math.round(per)} operaciones por cuenta ayer (sin histórico ni sonda); proyección a ${EXPAND_TARGET_ACCOUNTS}: ${formatEs(proj)}. Límite para seguir: ${formatEs(cap)} (del tope propio de ${formatEs(f.switches.opsBudget)}).`,
         'Si añadiste cuentas hoy, la cifra buena es la de mañana (la de ayer se hizo con menos cuentas).'
       ];
       if (f.simulated) return { status: 'simulado', detail: d };
-      if (proj >= cap) return { status: 'revisar', detail: ['No sigas ampliando: baja las métricas a 3 pasadas o espera al nivel Basic.', ...d] };
+      if (proj >= cap) return { status: 'revisar', detail: ['No sigas ampliando: sube antes el tope propio en Ajustes (13.500 como máximo).', ...d] };
       if (f.accounts.tracked <= 2) return { status: 'pendiente', detail: ['Aún no se han añadido las 5 cuentas: añádelas y vuelve a mirar a las 24 h.', ...d] };
       return { status: 'ok', detail: d };
     }

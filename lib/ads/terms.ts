@@ -340,9 +340,16 @@ export async function buildBatch(tenantId: string, accountId: string, opts: { no
   const mature = maturePeriod({ p: String(WINDOW_DAYS) }, today).effective;
   if (!mature) return { skipped: 'no hay un periodo maduro que analizar' };
   const win = { from: mature.from, to: mature.to };
-  // El histórico completo conserva también la protección de conversiones recientes.
-  const rows = await ts.termRows(tenantId, acc.id);
+  // Desde lo que descargó el propio lote; conserva también la protección de conversiones recientes. Los meses anteriores que trae
+  // el relleno de fondo (lib/ads/backfill.ts) no entran en la estadística ni en el juez: solo suman sus conversiones, que protegen.
+  const rows = await ts.termRows(tenantId, acc.id, st.historyFrom ?? undefined);
   const aggs = aggregateTerms(rows, win, today);
+  if (st.historyFrom) {
+    for (const [term, conv] of await ts.termConversionsBefore(tenantId, acc.id, st.historyFrom)) {
+      const a = aggs.get(term);
+      if (a) a.life.conv += conv;
+    }
+  }
   const { ficha, noOfrece, protegidos } = await termFicha(tenantId, acc, now);
   const cpl = await cplOf(tenantId, acc, today);
   const measurement = await measurementGate(tenantId, acc.id);

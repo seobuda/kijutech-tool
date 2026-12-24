@@ -36,17 +36,17 @@ export async function replaceDetailFacts(tenantId: string, accountId: string, le
   const inRange = facts.filter((f) => f.day >= from && f.day <= to);
   await db.transaction(async (tx) => {
     if (level === 'grupo') {
-      await tx.delete(adsDailyAdGroup).where(and(eq(adsDailyAdGroup.accountId, accountId), gte(adsDailyAdGroup.day, from), lte(adsDailyAdGroup.day, to)));
+      await tx.delete(adsDailyAdGroup).where(and(eq(adsDailyAdGroup.tenantId, tenantId), eq(adsDailyAdGroup.accountId, accountId), gte(adsDailyAdGroup.day, from), lte(adsDailyAdGroup.day, to)));
       for (const part of chunk(inRange.map(base))) await tx.insert(adsDailyAdGroup).values(part);
     } else if (level === 'palabra') {
-      await tx.delete(adsDailyKeyword).where(and(eq(adsDailyKeyword.accountId, accountId), gte(adsDailyKeyword.day, from), lte(adsDailyKeyword.day, to)));
+      await tx.delete(adsDailyKeyword).where(and(eq(adsDailyKeyword.tenantId, tenantId), eq(adsDailyKeyword.accountId, accountId), gte(adsDailyKeyword.day, from), lte(adsDailyKeyword.day, to)));
       for (const part of chunk(inRange.map((f) => ({ ...base(f), criterionId: f.entityId.slice(0, 24) })))) await tx.insert(adsDailyKeyword).values(part);
     } else {
-      await tx.delete(adsDailyAd).where(and(eq(adsDailyAd.accountId, accountId), gte(adsDailyAd.day, from), lte(adsDailyAd.day, to)));
+      await tx.delete(adsDailyAd).where(and(eq(adsDailyAd.tenantId, tenantId), eq(adsDailyAd.accountId, accountId), gte(adsDailyAd.day, from), lte(adsDailyAd.day, to)));
       for (const part of chunk(inRange.map((f) => ({ ...base(f), adId: f.entityId.slice(0, 24) })))) await tx.insert(adsDailyAd).values(part);
     }
     const t = TABLE[level];
-    await tx.delete(t).where(and(eq(t.accountId, accountId), lt(t.day, addDays(to, -DETAIL_KEEP_DAYS))));
+    await tx.delete(t).where(and(eq(t.tenantId, tenantId), eq(t.accountId, accountId), lt(t.day, addDays(to, -DETAIL_KEEP_DAYS))));
   });
   return inRange.length;
 }

@@ -323,12 +323,12 @@ export function keyHint(key: ServiceAccountKey, mask: (v: string) => string | nu
 
 // --- Cupo -------------------------------------------------------------------------------------------------------------
 
-/** «5s», «1.5s» o {seconds} (retryDelay de Google) → milisegundos, con tope de 60 s. */
-export function retryDelayMs(v: unknown): number | null {
+/** «5s», «1.5s» o {seconds} (retryDelay de Google) → milisegundos, con tope de 60 s (o el que se pida: el cupo del día puede dar horas). */
+export function retryDelayMs(v: unknown, max = 60_000): number | null {
   if (typeof v === 'string') {
     const m = v.match(/^(\d+(?:\.\d+)?)s$/);
-    return m ? Math.min(60_000, Math.round(Number(m[1]) * 1000)) : null;
+    return m ? Math.min(max, Math.round(Number(m[1]) * 1000)) : null;
   }
-  if (v && typeof v === 'object' && 'seconds' in v) return Math.min(60_000, Number((v as { seconds: unknown }).seconds) * 1000 || 0) || null;
+  if (v && typeof v === 'object' && 'seconds' in v) return Math.min(max, Number((v as { seconds: unknown }).seconds) * 1000 || 0) || null;
   return null;
 }

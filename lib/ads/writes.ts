@@ -436,7 +436,7 @@ export async function planNegatives(tenantId: string, user: Who, proposalIds: st
   if (!st?.lastOkAt || now.getTime() - st.lastOkAt.getTime() > 3 * 86_400_000) throw new AdsWriteError('Los términos de esta cuenta no se han descargado bien en 3 días: no se puede comprobar que ninguna negativa toque algo protegido.');
 
   // «Nunca un término protegido», recalculado ahora (no lo que pintó la pantalla).
-  const run = (q: Parameters<typeof runQuery>[2]) => runQuery(ctx.conn, ctx.acc.customerId, q, { now });
+  const run = (q: Parameters<typeof runQuery>[2]) => runQuery(ctx.conn, ctx.acc.customerId, q, { now, person: true });
   const ficha = await fichaFor(tenantId, ctx.acc, now);
   const rules = await ts.termRules(tenantId, ctx.acc.id);
   let keywords: Map<string, string[]> | null = null;
@@ -530,7 +530,7 @@ export async function planUndo(tenantId: string, user: Who, writeId: string, opt
   if (w.status !== 'aplicada' && w.status !== 'simulada') throw new AdsWriteError('Solo se deshace una aplicación que salió bien (una «incierta» se revisa en la cuenta).');
   const ctx = await writeContext(tenantId, w.accountId, 'negativas');
   const created = w.proposalIds.map((id) => ({ id, res: w.resources[id] })).filter((x) => x.res);
-  const run = (q: Parameters<typeof runQuery>[2]) => runQuery(ctx.conn, ctx.acc.customerId, q, { now });
+  const run = (q: Parameters<typeof runQuery>[2]) => runQuery(ctx.conn, ctx.acc.customerId, q, { now, person: true });
   const still = created.length ? new Set(parseExisting(await run(WQ.sharedCriteria(ctx.acc.customerId, created.map((x) => x.res))), 'sharedCriterion').map((x) => x.resourceName)) : new Set<string>();
   const toRemove = created.filter((x) => still.has(x.res));
   const ops: MutateOperation[] = toRemove.map((x) => ({ sharedCriterionOperation: { remove: x.res } }));
@@ -563,7 +563,7 @@ export async function planPause(tenantId: string, user: Who, proposalId: string,
   if (!prop || prop.kind !== 'pausar' || prop.status !== 'abierta') throw new AdsWriteError('Esa propuesta de pausa ya no está abierta.');
   const ctx = await writeContext(tenantId, prop.accountId, 'pausa');
   const conn = { ...ctx.conn, dailyOpsBudget: reserveBudget(ctx.conn) };
-  const live = parseLiveCampaigns(await runQuery(conn, ctx.acc.customerId, WQ.campaigns([prop.campaignNativeId]), { now }))[0];
+  const live = parseLiveCampaigns(await runQuery(conn, ctx.acc.customerId, WQ.campaigns([prop.campaignNativeId]), { now, person: true }))[0];
   if (!live || live.status !== 'ENABLED') throw new AdsWriteError(`La campaña ya no está activa en Google Ads (${live?.status?.toLowerCase() ?? 'no existe'}): no hace falta pausarla.`);
   const { fetcher, probe } = await pageCheckers(ctx.acc, ctx.conn, opts);
   const evidence: string[] = [];
@@ -608,7 +608,7 @@ export async function planResume(tenantId: string, user: Who, target: { proposal
   const p = (await ws.pausesOf(tenantId, { status: ['activa'] })).find((x) => x.id === pauseId);
   if (!p) throw new AdsWriteError('Esa pausa ya no está activa.');
   const ctx = await writeContext(tenantId, p.accountId, null, { ignoreMaster: true });
-  const live = parseLiveCampaigns(await runQuery({ ...ctx.conn, dailyOpsBudget: reserveBudget(ctx.conn) }, ctx.acc.customerId, WQ.campaigns([p.campaignNativeId]), { now }))[0];
+  const live = parseLiveCampaigns(await runQuery({ ...ctx.conn, dailyOpsBudget: reserveBudget(ctx.conn) }, ctx.acc.customerId, WQ.campaigns([p.campaignNativeId]), { now, person: true }))[0];
   if (live?.status !== 'PAUSED') {
     await ws.updatePause(tenantId, p.id, { status: 'anulada', closedReason: `la campaña ya está ${live?.status?.toLowerCase() ?? 'desaparecida'} en Google Ads` });
     for (const x of (await ws.proposalsOfPause(tenantId, p.id)).filter((x) => x.status === 'abierta')) await ws.closePauseProposal(tenantId, x.id, { status: 'caducada', closedReason: 'la campaña ya no estaba pausada' }, now);

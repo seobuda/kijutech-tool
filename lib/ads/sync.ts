@@ -13,7 +13,7 @@ import 'server-only';
 // Cada fuente deja su estado en ads_sync_state (MED-00).
 //
 // Lote 3A «Cupo y descarga» (29 nov 2026; plan R1, R2, R5, R7 y N4):
-//  - cada consulta lleva su clase de cupo (lib/ads/quota.ts); el histórico de los últimos 180 días baja como «diaria» y el
+//  - cada consulta lleva su clase de cupo (lib/ads/quota.ts); el histórico de los últimos 14 meses baja como «diaria» y el
 //    antiguo como «fondo», con su propio tope de operaciones al día (aplazable: sigue cuando se reinicie el cupo);
 //  - métricas en 3 pasadas por reloj de Madrid (06:30, 13:00 y 19:00) en vez de cada 6 h;
 //  - lo diario pesado (auditoría, términos, señales, planificación y repaso) arranca en la ventana tras el reinicio del cupo;
@@ -56,7 +56,8 @@ import {
 import { AdsApiError, runQuery, runQueryVariants, type AdsConnection, type QuotaOpts } from '@/lib/ads/client';
 import { discoverOAuthAccounts, isOAuthConn } from '@/lib/ads/oauth-discovery';
 import { maybeProbeAfterDiscover, preferredDatesVariant, PROBE_JOB } from '@/lib/ads/compat';
-import { DEFAULT_HISTORY_OPS_PER_DAY, firstRunInQuotaWindow, QUOTA_WINDOW, RECENT_HISTORY_DAYS } from '@/lib/ads/quota';
+import { BACKFILL_OPS_PER_DAY, DEFAULT_HISTORY_OPS_PER_DAY, firstRunInQuotaWindow, historyToEnqueue, QUOTA_WINDOW, RECENT_HISTORY_DAYS } from '@/lib/ads/quota';
+import { esCuentaNueva, quedaUrgente, type CursorMetricas } from '@/lib/ads/backfill-rules';
 import { lastHourWithImpressions, pushLagSample } from '@/lib/ads/hourly-lag';
 import { DQX, parseDetailDaily, parseDetailWindow, parseSegmentDaily } from '@/lib/ads/detail-queries';
 import { effectiveDetailSince } from '@/lib/ads/perf-rules';
@@ -79,6 +80,8 @@ export const ADS_JOB = {
   historico: 'ads.historico',
   // Bloque 3 (3 dic): grupos, palabras y anuncios de 90 días bajo petición (relleno hacia atrás, de fondo).
   detalle90: 'ads.detalle_90',
+  // Relleno de fondo (24 dic): meses anteriores de búsquedas y palabras, y lo que le falta a una cuenta nueva (backfill.ts).
+  relleno: 'ads.relleno',
   // Paso 2: evaluación de las reglas (encolada al terminar métricas, latido y páginas) y comprobación de páginas de destino.
   evaluar: 'ads.evaluar',
   landing: 'ads.landing',
@@ -270,6 +273,10 @@ export async function linkAccountsToClients(tenantId: string): Promise<number> {
 /**
  * Procesos de la cola: la MCC (descubrir) y, por cada cuenta seguida, estructura, métricas, cambios y latido. Las cuentas
  * que se dejan de seguir (o con la descarga apagada) se apagan «por el sistema»; las nuevas encolan su histórico.
+ *
+ * Cuenta nueva (24 dic): el primer día no espera a los horarios. Estructura y cambios salen en minutos, y las búsquedas y la
+ * auditoría tienen una pasada suelta en la primera media hora; su programación diaria sigue en la ventana de siempre. Si no hay
+ * cupo, cada consulta se rechaza por su clase y lo recoge esa programación: la vigilancia de las demás cuentas no lo nota.
  */
 export async function syncSchedules(tenantId: string): Promise<void> {
   const row = await store.getSettingsRow(tenantId);
@@ -283,6 +290,7 @@ export async function syncSchedules(tenantId: string): Promise<void> {
   let usageToday: Awaited<ReturnType<typeof store.getUsage>> | undefined;
   const now = new Date();
   const late: { id: string; okAt: number }[] = [];
+  let relleno: 'ya' | 'nueva' | 'fondo' | null = null;
   for (const acc of await store.listAccounts(tenantId)) {
     // En modo simulado solo se siguen las simuladas; con la credencial real, nunca las simuladas.
     const follow = on && acc.tracked && acc.simulated === simulatedMode;
@@ -294,7 +302,8 @@ export async function syncSchedules(tenantId: string): Promise<void> {
         if (s?.enabled) await disableSchedule(tenantId, p.key, acc.id, true);
         continue;
       }
-      const first = p.window ? firstRunInQuotaWindow(new Date(), stableOffsetMinutes(`${p.key}:${acc.id}`, QUOTA_WINDOW.lengthMinutes)) : new Date(Date.now() + stableOffsetMinutes(`${p.key}:${acc.id}`, Math.min(p.every, 60)) * 60_000);
+      const alta = !existing.has(ADS_JOB.estructura);
+      const first = alta && !p.window ? new Date(Date.now() + (1 + stableOffsetMinutes(`${p.key}:${acc.id}`, 5)) * 60_000) : p.window ? firstRunInQuotaWindow(new Date(), stableOffsetMinutes(`${p.key}:${acc.id}`, QUOTA_WINDOW.lengthMinutes)) : new Date(Date.now() + stableOffsetMinutes(`${p.key}:${acc.id}`, Math.min(p.every, 60)) * 60_000);
       if (!s) await ensureScheduleIfMissing(tenantId, p.key, acc.id, p.every, first);
       else if (!s.enabled && s.lastStatus === 'apagado') await pauseSchedule(tenantId, p.key, acc.id, { enabled: true });
     }
@@ -304,17 +313,37 @@ export async function syncSchedules(tenantId: string): Promise<void> {
       if (!est || (!est.enabled && est.lastStatus === 'apagado')) {
         await enqueueJob({ tenantId, kind: ADS_JOB.sincronizar, payload: { accountId: acc.id }, scopeType: 'cuenta', scopeId: acc.id, priority: 5, dedupeKey: `${ADS_JOB.sincronizar}:${acc.id}:alta` });
       }
+      // Cuenta nueva de verdad (nunca tuvo procesos): marca de alta y primera pasada de búsquedas y auditoría sin esperar a mañana.
+      if (!est) {
+        await store.mergeSyncCursor(tenantId, acc.id, 'metricas', { alta: { desde: now.toISOString() } });
+        for (const [kind, minutos] of [[ADS_JOB.terminos, 5], [ADS_JOB.auditar, 20]] as const) {
+          const runAt = new Date(now.getTime() + (minutos + stableOffsetMinutes(`${kind}:${acc.id}`, 10)) * 60_000);
+          await enqueueJob({ tenantId, kind, payload: { accountId: acc.id, alta: 1 }, scopeType: 'cuenta', scopeId: acc.id, priority: 5, runAt, dedupeKey: `${kind}:${acc.id}:alta` });
+        }
+      }
       // Estructura perdida: solo si su proceso está en marcha (una pausa a mano se respeta) y no hay otra en la cola.
       if (est?.enabled && !(est.pausedUntil && est.pausedUntil > now)) {
         const st = await store.getSyncState(tenantId, acc.id, 'estructura');
         if (structureNeedsRetry(st, now) && !(await store.hasOpenJob(tenantId, ADS_JOB.estructura, acc.id))) late.push({ id: acc.id, okAt: st?.lastOkAt?.getTime() ?? 0 });
       }
       const h = await store.getSyncState(tenantId, acc.id, 'historico');
-      const cur = (h?.cursor ?? {}) as { done?: boolean; months?: number };
-      // Con el tope del histórico antiguo ya gastado hoy, no se encola cada hora para que lo rechacen (revisor, 29 nov).
+      const cur = (h?.cursor ?? {}) as { done?: boolean; months?: number; nextTo?: string; oldest?: string };
+      // Con el tope del histórico antiguo ya gastado hoy, lo antiguo no se encola cada hora para que lo rechacen (revisor, 29 nov).
+      // Lo reciente sale siempre: es la línea base de una cuenta nueva.
       const oldDone = ((usageToday ??= await store.getUsage(tenantId, pacificDay())).byKind.fondo?.historico ?? 0) >= historyOpsPerDay((row?.state ?? {}) as Record<string, unknown>);
-      if ((!cur.done || (row?.historyMonths ?? 37) > (cur.months ?? 0)) && !oldDone) await enqueueHistory(tenantId, acc.id);
+      const tramo = historyToEnqueue(cur, { today: zonedParts(now, tzOf(acc)).date, months: row?.historyMonths ?? 37, oldCapSpent: oldDone });
+      if (tramo) await enqueueHistory(tenantId, acc.id, tramo === 'reciente' ? 6 : 8);
+      // Relleno de fondo: un solo trabajo para toda la agencia (abajo), si a alguna cuenta le queda algo.
+      const m = (await store.getSyncState(tenantId, acc.id, 'metricas'))?.cursor as CursorMetricas | undefined;
+      if (!est) relleno = relleno === 'ya' ? 'ya' : 'nueva';
+      else if (esCuentaNueva(m, now) && quedaUrgente(m?.relleno)) relleno = 'ya';
+      else if (!m?.relleno?.hecho) relleno ??= 'fondo';
     }
+  }
+  // El tope diario del relleno solo frena lo de fondo, no lo que le falta a una cuenta nueva. A las recién dadas de alta se les
+  // deja un cuarto de hora para su primera descarga, de la que depende.
+  if (relleno && !(relleno === 'fondo' && ((usageToday?.byKind.fondo?.relleno ?? 0) >= BACKFILL_OPS_PER_DAY)) && !(await store.hasOpenJob(tenantId, ADS_JOB.relleno, ''))) {
+    await enqueueJob({ tenantId, kind: ADS_JOB.relleno, payload: {}, scopeType: 'cuenta', scopeId: '', priority: relleno === 'fondo' ? 9 : 6, runAt: new Date(now.getTime() + (relleno === 'nueva' ? 15 * 60_000 : 0)), dedupeKey: ADS_JOB.relleno });
   }
   // La más atrasada primero y por delante de lo demás: al reiniciarse el cupo sale antes que lo diario (09:15-12:15).
   for (const [i, { id }] of late.sort((x, y) => x.okAt - y.okAt).entries()) {
@@ -322,10 +351,10 @@ export async function syncSchedules(tenantId: string): Promise<void> {
   }
 }
 
-export async function enqueueHistory(tenantId: string, accountId: string): Promise<void> {
+export async function enqueueHistory(tenantId: string, accountId: string, priority = 8): Promise<void> {
   // Una sola cadena del histórico por cuenta (la continuación lleva otra clave): si hay una abierta, no se encola otra.
   if (await store.hasOpenJob(tenantId, ADS_JOB.historico, accountId)) return;
-  await enqueueJob({ tenantId, kind: ADS_JOB.historico, payload: { accountId }, scopeType: 'cuenta', scopeId: accountId, priority: 8, dedupeKey: `${ADS_JOB.historico}:${accountId}` });
+  await enqueueJob({ tenantId, kind: ADS_JOB.historico, payload: { accountId }, scopeType: 'cuenta', scopeId: accountId, priority, dedupeKey: `${ADS_JOB.historico}:${accountId}` });
 }
 
 /** Encola ya la descarga de todas las cuentas seguidas («Descargar ahora» y la de las 06:30). */
@@ -724,7 +753,7 @@ export async function syncHistoryChunk(tenantId: string, accountId: string, ctx:
       return { done: true, chunks: cursor.chunks ?? 0 };
     }
     const from = addDays(latest, -89) < oldest ? oldest : addDays(latest, -89);
-    // Lote 3A (R2): los 180 días más recientes bajan al momento («diaria»: los necesitan las reglas y la línea base); el
+    // Lote 3A (R2): los 14 meses más recientes bajan al momento («diaria»: los necesitan las reglas y la línea base); el
     // resto, «de fondo» y con su tope de operaciones al día: si no cabe, se aplaza sin mover el cursor.
     const recent = latest > addDays(today, -10 - RECENT_HISTORY_DAYS);
     const quota: QuotaOpts = recent ? { kind: 'historico_reciente' } : { kind: 'historico', kindCap: historyOpsPerDay(settingsState) };

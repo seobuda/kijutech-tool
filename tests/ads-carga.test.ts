@@ -66,7 +66,7 @@ describe('Google Ads · carga con 25 cuentas simuladas', () => {
     const { listFindings, pendingInterruptions } = await import('@/lib/ads/findings-store');
     await saveCredentials(tid, 'SIM', 'prueba');
     // Sin encender la descarga: el trabajador de la app local no recoge trabajos de esta cuenta mientras corre la prueba.
-    await saveGeneral(tid, { syncEnabled: false, historyMonths: 13, dailyOpsBudget: 15_000, historyOpsPerDay: 5_000, agencyEmailDomains: ['kijutech.com'] }, 'prueba');
+    await saveGeneral(tid, { syncEnabled: false, historyMonths: 13, dailyOpsBudget: 13_500, historyOpsPerDay: 5_000, agencyEmailDomains: ['kijutech.com'] }, 'prueba');
 
     const sync = await timed('descarga completa (25 cuentas, 13 meses)', () => runFullSync(tid));
     expect(sync.v.errors).toEqual([]);

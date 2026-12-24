@@ -284,9 +284,11 @@ function observedDay(acc: SimAccount, c: SimCampaign, day: string, now: Date): D
 }
 
 /** Hoy por horas (latido). */
-function hourly(acc: SimAccount, c: SimCampaign, now: Date): { hour: number; m: DayMetrics }[] {
-  const local = zonedParts(now, TZ);
-  const full = fullDay(acc, c, local.date, local.date);
+function hourly(acc: SimAccount, c: SimCampaign, now: Date, day?: string): { hour: number; m: DayMetrics }[] {
+  const z = zonedParts(now, TZ);
+  // Un día pasado (relleno por horas) tiene todas sus horas; hoy, solo las ya transcurridas.
+  const local = day && day < z.date ? { date: day, hour: 23 } : z;
+  const full = fullDay(acc, c, local.date, z.date);
   if (!full) return [];
   const hrs = hoursFor(c);
   const total = hrs.reduce((s, h) => s + HOUR_WEIGHT[h], 0);
@@ -597,6 +599,16 @@ function rowsFor(acc: SimAccount, query: AdsQuery, now: Date): ApiRow[] {
         campaignBudget: { amountMicros: micros(c.daily * 1.2) }
       }));
     case 'campaign_hourly':
+      if (p.from !== undefined)
+        return eachDay(String(p.from), String(p.to)).flatMap((d) =>
+          live.flatMap((c) =>
+            hourly(acc, c, now, d).map(({ hour, m }) => ({
+              campaign: { id: c.id, name: c.name, status: 'ENABLED', advertisingChannelType: channel(c) },
+              segments: { date: d, hour },
+              metrics: { impressions: String(m.impressions), clicks: String(m.clicks), costMicros: micros(m.cost), conversions: m.conv }
+            }))
+          )
+        );
       if (String(p.day) !== today) return [];
       return live.flatMap((c) =>
         hourly(acc, c, now).map(({ hour, m }) => ({

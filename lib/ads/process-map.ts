@@ -78,8 +78,34 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/ads/sync.ts',
     when: 'Una vez por cuenta nueva; cada trabajo baja tramos durante 4 minutos y deja encolada la continuación.',
     ai: 'Nada.',
-    code: 'No se para en un tramo vacío (un cliente de temporada puede tener meses parados). El cursor va en ads_sync_state y solo avanza con el tramo entero. Lote 3A: los últimos 180 días bajan al momento (clase «diaria»); el resto, de fondo y con su tope de operaciones al día (Ajustes, 300 de partida): si no cabe, se aplaza y el tramo cortado se repite entero, sin duplicar filas.',
+    code: 'No se para en un tramo vacío (un cliente de temporada puede tener meses parados). El cursor va en ads_sync_state y solo avanza con el tramo entero. Los últimos 14 meses bajan al momento (clase «diaria») y ese tope nunca los frena; el resto, de fondo y con su tope de operaciones al día (Ajustes, 300 de partida): si no cabe, se aplaza y el tramo cortado se repite entero, sin duplicar filas.',
     tables: ['ads_daily_campaign', 'ads_daily_conversion', 'ads_daily_coverage', 'ads_sync_state']
+  },
+  {
+    id: 'ads-relleno',
+    lane: 'Descargar',
+    name: 'Relleno de fondo: cuenta nueva y meses anteriores',
+    description:
+      'Trabajo «ads.relleno»: en una cuenta recién añadida baja 28 días por horas y 92 de grupos, palabras y anuncios el primer día; en todas, completa hacia atrás 13 meses de búsquedas (también las de Performance Max) y palabras clave, para comparar con el mismo mes del año anterior.',
+    status: 'built',
+    file: 'lib/ads/backfill.ts',
+    when: 'La tarea «google ads» lo encola cada hora si a alguna cuenta le queda algo (a los 15 minutos de añadir una cuenta). Cada vuelta dura 4 minutos como mucho y sigue donde se quedó.',
+    ai: 'Nada: no evalúa reglas, no crea lotes ni avisos y no usa el juez ni embeddings.',
+    code: 'lib/ads/backfill-rules.ts (puro) decide el tramo: hacia atrás, 31 días como mucho y menos si la cuenta tiene muchas filas; si la respuesta pasa de 50.000 filas no se guarda y se parte por la mitad. El cursor va en ads_sync_state (métricas → «relleno») y solo avanza con el tramo guardado, que se sustituye entero: un corte no duplica. Lo urgente de una cuenta nueva usa la clase de cupo «diaria»; lo demás, «fondo» con 300 operaciones al día. Se para en 396 días, por debajo de los 400 que se guardan, y no se reabre. El avance que ve la gestora sale de lib/ads/avance-descarga.ts.',
+    tables: ['ads_hourly_campaign', 'ads_daily_ad_group', 'ads_daily_keyword', 'ads_daily_ad', 'ads_detail_entity', 'ads_term_daily', 'ads_sync_state', 'ads_api_usage'],
+    live: 'ads_relleno'
+  },
+  {
+    id: 'ads-cortacircuitos',
+    lane: 'Descargar',
+    name: 'Cortacircuitos del cupo de Google',
+    description: 'Si Google responde que el cupo del día está agotado, la herramienta deja de llamar un rato en vez de insistir, y después prueba con una sola consulta.',
+    status: 'built',
+    file: 'lib/ads/quota-breaker.ts',
+    when: 'Antes de cada consulta a Google Ads y al recibir un «cupo agotado».',
+    ai: 'Nada.',
+    code: 'Espera 1, 2 y 4 horas (o lo que diga Google), sin pasar del cambio de día del Pacífico; al vencer, un cambio atómico elige la consulta que prueba y le da 10 minutos. Lo aplazado no cuenta como fallo de la fuente. Pausar, reanudar y las negativas que confirma una persona no se frenan. El tope propio de Ajustes llega a 13.500 de las 15.000 de Google.',
+    tables: ['ads_settings', 'ads_api_usage']
   },
   {
     id: 'ads-cambios',

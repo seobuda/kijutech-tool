@@ -42,6 +42,8 @@ export type QuotaKind =
   | 'escritura'
   // Lote 5A (D5): la foto diaria de la cuota de impresiones (2 consultas al día por cuenta).
   | 'cuota'
+  // Relleno de fondo (24 dic 2026): meses antiguos de búsquedas y palabras, y lo que le falta a una cuenta nueva.
+  | 'relleno'
   // Rediseño E6: rendimiento por grupo, palabra y anuncio (5 consultas al día por cuenta).
   | 'detalle';
 
@@ -51,7 +53,7 @@ export const KIND_LABEL: Record<QuotaKind, string> = {
   metricas: 'Métricas',
   cambios: 'Historial de cambios',
   latido: 'Latido horario',
-  historico_reciente: 'Histórico (últimos 180 días)',
+  historico_reciente: 'Histórico (últimos 14 meses)',
   historico: 'Histórico antiguo',
   repaso: 'Repaso de conversiones tardías',
   auditoria: 'Auditoría',
@@ -62,6 +64,7 @@ export const KIND_LABEL: Record<QuotaKind, string> = {
   sonda: 'Sonda de compatibilidad',
   cuota: 'Cuota de impresiones (foto diaria)',
   detalle: 'Grupos, palabras y anuncios (una vez al día)',
+  relleno: 'Relleno de meses anteriores',
   escritura: 'Lecturas de la escritura'
 };
 
@@ -82,6 +85,7 @@ export const KIND_CLASS: Record<QuotaKind, QuotaClass> = {
   diagnostico: 'diaria',
   historico: 'fondo',
   sonda: 'fondo',
+  relleno: 'fondo',
   // Lote 5A: no es vigilancia (la cuota se lee una vez al día y, si no cabe, se agrega de los días): clase diaria.
   cuota: 'diaria',
   // Rediseño E6: no es vigilancia (una vez al día; si no cabe, la mesa de trabajo enseña la última descarga).
@@ -126,8 +130,25 @@ export function classCap(budget: number, cls: QuotaClass): number {
 /** Histórico antiguo: tope propio de operaciones al día (además del techo de fondo). */
 export const DEFAULT_HISTORY_OPS_PER_DAY = 300;
 export const HISTORY_OPS_LIMITS = { min: 30, max: 5000 };
-/** El histórico de los últimos 180 días (lo que necesitan las reglas y la línea base) baja al momento, como «diaria». */
-export const RECENT_HISTORY_DAYS = 180;
+/**
+ * El histórico reciente baja al momento, como «diaria»: 14 meses contando los 10 días que ya trae la descarga de métricas, para
+ * comparar con el mismo mes del año anterior desde el primer día (24 dic 2026, con el nivel Basic; antes, 180 días).
+ */
+export const RECENT_HISTORY_MONTHS = 14;
+export const RECENT_HISTORY_DAYS = 416;
+/** Relleno de fondo: tope propio de operaciones al día (además del techo de fondo). */
+export const BACKFILL_OPS_PER_DAY = 300;
+
+/**
+ * Qué parte del histórico de una cuenta toca encolar. Lo reciente sale SIEMPRE: el tope diario solo frena lo antiguo (antes, con
+ * ese tope gastado por otras cuentas, una cuenta nueva se quedaba sin su línea base hasta el día siguiente).
+ */
+export function historyToEnqueue(cursor: { done?: boolean; months?: number; nextTo?: string; oldest?: string }, opts: { today: string; months: number; oldCapSpent: boolean }): 'reciente' | 'antiguo' | null {
+  if (cursor.done && opts.months <= (cursor.months ?? 0)) return null;
+  const next = cursor.done ? (cursor.oldest ? addDays(cursor.oldest, -1) : undefined) : cursor.nextTo;
+  if ((next ?? addDays(opts.today, -10)) > addDays(opts.today, -10 - RECENT_HISTORY_DAYS)) return 'reciente';
+  return opts.oldCapSpent ? null : 'antiguo';
+}
 
 /** Mensaje del rechazo (siempre dice «tope propio»: así lo reconoce quien lo muestra). */
 export function rejectionMessage(budget: number, cls: QuotaClass, kindCap: { kind: QuotaKind; cap: number } | null): string {
@@ -182,11 +203,11 @@ export const REGIME_PER_ACCOUNT: Partial<Record<QuotaKind, number>> = {
   repaso: 1
 };
 export const REGIME_TOTAL_PER_ACCOUNT = sum(REGIME_PER_ACCOUNT);
-/** Lo que el primer día gasta de más una cuenta recién activada [estimado]: histórico de 180 días, primera auditoría y primera planificación. */
-export const FIRST_DAY_EXTRA: Partial<Record<QuotaKind, number>> = { historico_reciente: 6, auditoria: 7, planificacion: 10 };
+/** Lo que el primer día gasta de más una cuenta recién activada [estimado]: histórico de 14 meses, relleno de 92 días (horas y detalle), primera auditoría y primera planificación. */
+export const FIRST_DAY_EXTRA: Partial<Record<QuotaKind, number>> = { historico_reciente: 15, relleno: 8, auditoria: 7, planificacion: 10 };
 export const FIRST_DAY_EXTRA_TOTAL = sum(FIRST_DAY_EXTRA);
 
-/** Operaciones del histórico antiguo de una cuenta (de los 190 días a `months` meses), en tramos de 90 días × 3 consultas. */
+/** Operaciones del histórico antiguo de una cuenta (de los 14 meses a `months` meses), en tramos de 90 días × 3 consultas. */
 export function oldHistoryOps(months: number): number {
   const days = Math.max(0, Math.round(months * 30.44) - 10 - RECENT_HISTORY_DAYS);
   return Math.ceil(days / 90) * 3;

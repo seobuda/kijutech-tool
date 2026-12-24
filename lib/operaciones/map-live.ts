@@ -107,6 +107,12 @@ export async function getMapLive(tenantId: string): Promise<LiveData> {
     SELECT max(sent_at) FILTER (WHERE dedupe_key LIKE 'report:%' AND status = 'enviado' AND payload->>'skipped' IS NULL) AS last_at,
            count(*) FILTER (WHERE dedupe_key LIKE 'sla:%' AND created_at > now() - interval '7 days')::int AS sla7
     FROM ops_notifications WHERE tenant_id = ${tenantId} AND (dedupe_key LIKE 'report:%' OR dedupe_key LIKE 'sla:%')`)) as unknown as { last_at: Date | null; sla7: number }[];
+  // Relleno de fondo de Google Ads: solo la cola del núcleo (sin tablas del módulo).
+  const [adsFill] = (await db.execute(sql`
+    SELECT max(finished_at) FILTER (WHERE status = 'hecho') AS last_ok,
+           bool_or(status IN ('pendiente', 'en_curso')) AS open,
+           (array_agg(last_error ORDER BY created_at DESC) FILTER (WHERE status = 'fallido'))[1] AS last_error
+    FROM jobs WHERE tenant_id = ${tenantId} AND kind = 'ads.relleno' AND created_at > now() - interval '30 days'`)) as unknown as { last_ok: Date | null; open: boolean | null; last_error: string | null }[];
   const beat = settings.find((s) => s.key === 'worker_heartbeat')?.value ?? '';
   const [reqCount] = await db
     .select({ n: sql<number>`count(*)::int` })
@@ -158,6 +164,12 @@ export async function getMapLive(tenantId: string): Promise<LiveData> {
       note: reports ? `${reports.sla7} recordatorio(s) de plazo en 7 días` : null
     },
     queue: byKind(['new_request', 'daily_summary', 'digest', 'reminder', 'review_request', 'block_alert', 'reply', 'returned']),
+    ads_relleno: {
+      label: 'Última vuelta',
+      at: ms(adsFill?.last_ok),
+      error: adsFill?.last_error ?? null,
+      note: adsFill?.open ? 'Hay una vuelta en la cola o en marcha' : null
+    },
     outbox: {
       label: 'Último cambio enviado a ClickUp',
       at: ms(outbox?.last_ok),

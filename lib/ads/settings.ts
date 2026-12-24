@@ -26,7 +26,8 @@ export class AdsSettingsError extends Error {
   }
 }
 
-export const LIMITS = { dailyOpsBudget: { min: 100, max: 15_000 }, historyMonths: { min: 1, max: 37 }, historyOpsPerDay: HISTORY_OPS_LIMITS };
+/** Tope propio: como mucho 13.500 (el nivel Basic de Google da 15.000 y el resto queda para reintentos, escrituras y desfases del día). */
+export const LIMITS = { dailyOpsBudget: { min: 100, max: 13_500 }, historyMonths: { min: 1, max: 37 }, historyOpsPerDay: HISTORY_OPS_LIMITS };
 const API_VERSIONS = /^v\d{2}$/;
 
 export type PublicAdsSettings = {
@@ -41,7 +42,7 @@ export type PublicAdsSettings = {
   syncEnabled: boolean;
   dailyOpsBudget: number;
   historyMonths: number;
-  /** Lote 3A: operaciones al día que puede gastar el histórico antiguo (más allá de los 180 días recientes). */
+  /** Lote 3A: operaciones al día que puede gastar el histórico antiguo (más allá de los 14 meses recientes). */
   historyOpsPerDay: number;
   alertsEnabled: boolean;
   /** Paso 2: horario y días de los avisos, tope de interrupciones al día y umbrales de las reglas. */

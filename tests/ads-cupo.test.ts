@@ -2,7 +2,7 @@
 // y N4). Todo en modo simulado y con cuentas de prueba propias que se borran al terminar:
 //  - puro: clases y techos, tipo de trabajo por consulta, previsión del día, ventana tras el reinicio del cupo y pasadas de
 //    métricas con los cambios de hora (de Madrid y del Pacífico), tramos del repaso y tiempo máximo por petición;
-//  - el PRIMER DÍA con 25 cuentas en el cupo del nivel Explorer: la vigilancia de la mañana cabe entera y lo aplazable
+//  - el PRIMER DÍA con 25 cuentas y un tope propio de 2.500: la vigilancia de la mañana cabe entera y lo aplazable
 //    (histórico antiguo, un bucle de reintentos) se aplaza;
 //  - un rechazo no cuenta (R8), y el desglose por clase cuadra con el total;
 //  - un corte a mitad del histórico (por su tope) se retoma sin duplicar filas ni repetir tramos hechos;
@@ -71,7 +71,7 @@ describe('ads 3A: clases de cupo (puro)', () => {
     // Régimen por cuenta contado en el código el 24 dic, con el detalle por grupo, palabra y anuncio (antes faltaba).
     expect(REGIME_TOTAL_PER_ACCOUNT).toBeGreaterThanOrEqual(75);
     expect(REGIME_TOTAL_PER_ACCOUNT).toBeLessThanOrEqual(85);
-    expect(activationCost(37)).toMatchObject({ regime: REGIME_TOTAL_PER_ACCOUNT, deferrable: 33 });
+    expect(activationCost(37)).toMatchObject({ regime: REGIME_TOTAL_PER_ACCOUNT, deferrable: 24 });
   });
 
   it('cambio de hora: el día del cupo y la ventana de las 09:15 siguen a la medianoche del Pacífico', () => {
@@ -232,7 +232,7 @@ describe('ads 3A: con el simulador y la base de datos real', () => {
     expect((await store.listAccounts(tid)).find((a) => a.customerId === CID)?.tracked).toBe(true);
   });
 
-  it('PRIMER DÍA con 25 cuentas en el cupo Explorer: la vigilancia de la mañana cabe entera y lo aplazable se aplaza', async () => {
+  it('PRIMER DÍA con 25 cuentas y un tope propio ajustado (2.500): la vigilancia de la mañana cabe entera y lo aplazable se aplaza', async () => {
     // Un día de cupo propio, lejos de los demás (2030-01-15 del Pacífico: de las 09:00 de Madrid a las 09:00 del 16).
     const at = (madrid: string) => new Date(`${madrid}+01:00`);
     const day = pacificDay(at('2030-01-15T10:00:00'));
@@ -253,7 +253,7 @@ describe('ads 3A: con el simulador y la base de datos real', () => {
     const fake = (key: string): AdsQuery => ({ key: key as AdsQuery['key'], gaql: 'SELECT campaign.id FROM campaign', params: {} });
     const D = (from: string) => Q.campaignDaily(from, from);
     const N = 25;
-    // 09:00 · Se activan las 25 cuentas: estructura y los 180 días de histórico (diaria); el antiguo, de fondo con su tope.
+    // 09:00 · Se activan las 25 cuentas: estructura y un primer trozo del histórico (diaria); el antiguo, de fondo con su tope.
     for (let a = 0; a < N; a++) {
       for (let i = 0; i < 12; i++) await ask('2030-01-15T09:05:00', Q.customer());
       for (let i = 0; i < 6; i++) await ask('2030-01-15T09:06:00', D('2029-10-01'), { kind: 'historico_reciente' });
@@ -310,20 +310,21 @@ describe('ads 3A: con el simulador y la base de datos real', () => {
     const today = zonedParts(new Date(), 'Europe/Madrid').date;
     const day = pacificDay();
     await patchSettingsState(tid, { historyOpsPerDay: 4 });
+    await saveGeneral(tid, { historyMonths: 24 }, 'prueba');
     const results: Record<string, unknown>[] = [];
     for (let i = 0; i < 10; i++) {
       const r = (await syncHistoryChunk(tid, accountId)) as Record<string, unknown>;
       results.push(r);
       if (r.done || r.skipped) break;
     }
-    // Dos tramos recientes (diaria), uno antiguo entero (3 de 4) y el siguiente cortado tras su primera consulta.
+    // Cinco tramos recientes (14 meses, diaria), uno antiguo entero (3 de 4) y el siguiente cortado tras su primera consulta.
     const cut = results[results.length - 1];
     expect(cut.skipped).toMatch(/Histórico antiguo: ya ha gastado hoy sus 4 operaciones/);
     let cursor = (await store.getSyncState(tid, accountId, 'historico'))!.cursor as { chunks: number; done?: boolean; oldest: string; nextTo: string };
-    expect(cursor.chunks).toBe(3);
+    expect(cursor.chunks).toBe(6);
     expect(cursor.done).toBe(false);
     let u = await usageOf(day);
-    expect(u.byKind.diaria?.historico_reciente).toBe(6);
+    expect(u.byKind.diaria?.historico_reciente).toBe(15);
     expect(u.byKind.fondo?.historico).toBe(4);
     expect(u.byKind.aplazadas?.historico).toBeGreaterThanOrEqual(1);
     // Se retoma (otro día o con más tope): el tramo cortado se repite entero, los hechos no.
@@ -335,7 +336,7 @@ describe('ads 3A: con el simulador y la base de datos real', () => {
     cursor = (await store.getSyncState(tid, accountId, 'historico'))!.cursor as typeof cursor;
     expect(cursor.done).toBe(true);
     u = await usageOf(day);
-    expect(u.byKind.fondo?.historico).toBe(4 + 3 * (cursor.chunks - 3));
+    expect(u.byKind.fondo?.historico).toBe(4 + 3 * (cursor.chunks - 6));
     // Sin duplicados ni huecos: las filas guardadas son exactamente las que da el simulador para todo el tramo.
     const latest = addDays(today, -10);
     const expected = parseCampaignDaily(simQuery(CID, Q.campaignDaily(cursor.oldest, latest), new Date()));
@@ -454,8 +455,12 @@ describe('ads 3A: con el simulador y la base de datos real', () => {
       }
       // Una cuenta recién seguida tiene su pasada de métricas ya, sin esperar al reloj (revisor).
       expect(await db.select().from(jobs).where(and(eq(jobs.tenantId, tid), eq(jobs.dedupeKey, `${ADS_JOB.sincronizar}:${accountId}:alta`)))).toHaveLength(1);
-      // La estructura no espera a la ventana (la necesita todo lo demás).
-      expect(by.get(ADS_JOB.estructura)!.nextRunAt.getTime()).toBeLessThan(Date.now() + 61 * 60_000);
+      // Cuenta nueva: la estructura y los cambios salen en minutos, y las búsquedas y la auditoría tienen una pasada suelta.
+      for (const k of [ADS_JOB.estructura, ADS_JOB.cambios]) expect(by.get(k)!.nextRunAt.getTime(), k).toBeLessThan(Date.now() + 7 * 60_000);
+      const sueltos = await db.select().from(jobs).where(and(eq(jobs.tenantId, tid), eq(jobs.scopeId, accountId)));
+      for (const k of [ADS_JOB.terminos, ADS_JOB.auditar]) expect(sueltos.find((j) => j.dedupeKey === `${k}:${accountId}:alta`)?.runAt.getTime(), k).toBeLessThan(Date.now() + 31 * 60_000);
+      // Un solo trabajo de relleno para toda la agencia.
+      expect(await db.select().from(jobs).where(and(eq(jobs.tenantId, tid), eq(jobs.kind, ADS_JOB.relleno)))).toHaveLength(1);
       // Estructura perdida (24 dic): en pausa no se pide; en marcha, una sola vez por cuenta y la más atrasada primero.
       const otra = (await store.listAccounts(tid)).find((a) => a.customerId === '9990000004')!.id;
       for (const [id, horas] of [[accountId, 40], [otra, 170]] as const) {
