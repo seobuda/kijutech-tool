@@ -165,7 +165,8 @@ export type TodayView = {
 
 /** U12: último día completo de cada cuenta y la última descarga de métricas que fue bien. */
 function freshnessOf(accounts: { lastCoverage: string | null }[], coverage: CoverageSummary, now: Date): DataFreshness {
-  return dataFreshness({ lastComplete: accounts.map((a) => a.lastCoverage), lastDownloads: coverage.accounts.map((c) => c.sources.find((x) => x.source === 'metricas')?.lastOkAt ?? null) }, now);
+  const metricas = coverage.accounts.map((c) => c.sources.find((x) => x.source === 'metricas'));
+  return { ...dataFreshness({ lastComplete: accounts.map((a) => a.lastCoverage), lastDownloads: metricas.map((x) => x?.lastOkAt ?? null) }, now), metricsOk: metricas.every((x) => x?.health === 'sana') };
 }
 
 // --- Lecturas comunes de Hoy y la Cartera (10 dic 2026, deuda «carga de Hoy») -------------------------------------------

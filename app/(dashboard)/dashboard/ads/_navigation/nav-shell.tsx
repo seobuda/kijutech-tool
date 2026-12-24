@@ -8,7 +8,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import useSWR from 'swr'
 import { Dialog } from 'radix-ui'
 import { EXPERT_OPEN_EVENT } from '@/lib/ads/expert-questions'
-import { day, when } from '@/lib/ads/format'
+import { dataDayText } from '@/lib/ads/format'
 import type { Contadores } from '@/lib/ads/tareas-datos'
 import { AccountSwitcher } from './account-switcher'
 import { ACCOUNT_NAV_GROUPS, GLOBAL_NAV_GROUPS } from './catalog'
@@ -67,9 +67,9 @@ export function AdsNavShell({ accounts, isAdmin, children }: Props) {
   const state = { ...built, resolution: { ...built.resolution, activeId: litEntry(built, pathname) } }
 
   // Lo descargado de verdad, no el último día de las cifras de 7 y 30 días (que dejan fuera 2 a propósito y parecían datos parados).
-  const { hasta, descarga } = data?.datos ?? { hasta: null, descarga: null }
-  const dataDay: NavDatum<string> = hasta
-    ? { status: 'ready', value: `datos hasta el ${day(hasta)}${descarga ? ` · descarga: ${when(descarga)}` : ''}` }
+  const texto = dataDayText(data?.datos)
+  const dataDay: NavDatum<string> = texto
+    ? { status: 'ready', value: texto }
     : data ? { status: 'unavailable' } : { status: error ? 'error' : 'loading' }
 
   const hrefs = {} as Record<NavId, string>

@@ -5,7 +5,7 @@ import { weeklyAccountText, type WeekAccount } from '@/lib/ads/revision-rules';
 import { day, when } from '@/lib/ads/format';
 import { RESPONSE_BUTTON } from '@/lib/ads/glossary';
 import { METRIC_SLOTS } from '@/lib/ads/quota';
-import { addDays, zonedParts } from '@/lib/ads/rules';
+import { addDays, dayClosed, zonedParts } from '@/lib/ads/rules';
 
 // --- Fechas para la gestora (5C: salen de lib/ads/format.ts, el formato común del módulo) --------------------------
 
@@ -24,6 +24,8 @@ export type DataFreshness = {
   behind: number;
   /** Última descarga de métricas que fue bien (ISO) o `null`. */
   lastDownload: string | null;
+  /** ¿Están sanas las métricas de todas las cuentas? Sin definir: no se sabe, y no se promete nada. */
+  metricsOk?: boolean;
   text: string;
 };
 
@@ -45,17 +47,27 @@ export function dataFreshness(input: { lastComplete: (string | null)[]; lastDown
   return { completeUntil, behind, lastDownload, text: parts.join(' · ') };
 }
 
-/** Aviso para las pantallas mientras faltan los datos de ayer en todas las cuentas: hasta qué día llegan y cuándo vienen los
- *  siguientes. `null` si ya están o si aún no hay ningún día completo (eso lo dice cada pantalla). */
-export function avisoSinAyer(f: Pick<DataFreshness, 'completeUntil'>, now: Date = new Date()): { titulo: string; texto: string } | null {
+/**
+ * Aviso para las pantallas mientras faltan datos de ayer: hasta qué día llegan, cuándo vienen los siguientes y cuántas cuentas
+ * van por detrás. `null` si todas tienen ayer, o si aún no hay ningún día completo (eso lo dice cada pantalla). «La última
+ * comprobación» solo se promete mientras se conserva en todas: las condiciones de lib/ads/espera-ayer.ts.
+ */
+export function avisoSinAyer(f: Pick<DataFreshness, 'completeUntil' | 'behind' | 'lastDownload' | 'metricsOk'>, now: Date = new Date()): { titulo: string; texto: string } | null {
+  if (!f.completeUntil) return null;
   const z = zonedParts(now, 'Europe/Madrid');
-  if (!f.completeUntil || f.completeUntil >= addDays(z.date, -1)) return null;
+  const ayer = addDays(z.date, -1);
+  const titulo = `Datos hasta el ${dayEs(f.completeUntil)}.`;
+  const atras = f.behind > 0 ? `${f.behind} cuenta${f.behind > 1 ? 's van' : ' va'} más atrasada${f.behind > 1 ? 's' : ''}: lo dice su ficha.` : null;
+  if (f.completeUntil >= ayer) return atras ? { titulo, texto: atras } : null;
   const hora = (s: (typeof METRIC_SLOTS)[number]) => `${String(s.hour).padStart(2, '0')}:${String(s.minute).padStart(2, '0')}`;
   const siguiente = METRIC_SLOTS.find((s) => s.hour * 60 + s.minute > z.hour * 60 + z.minute);
-  const titulo = `Datos hasta el ${dayEs(f.completeUntil)}.`;
-  // Antes de la primera pasada, y solo si falta un día: es la espera de cada noche y se conserva la última comprobación.
-  if (siguiente === METRIC_SLOTS[0] && f.completeUntil === addDays(z.date, -2)) return { titulo, texto: `Los de ayer llegan con la descarga de las ${hora(siguiente)}. Hasta entonces ves la última comprobación.` };
-  return { titulo, texto: `Los de ayer aún no han llegado. Próxima descarga: ${siguiente ? `hoy a las ${hora(siguiente)}` : `mañana a las ${hora(METRIC_SLOTS[0])}`}.` };
+  const unDia = f.completeUntil === addDays(ayer, -1);
+  const seConserva = unDia && f.metricsOk === true && Boolean(f.lastDownload) && !dayClosed(ayer, 'Europe/Madrid', new Date(f.lastDownload!));
+  const cuando =
+    siguiente === METRIC_SLOTS[0] && unDia
+      ? `Los de ayer llegan con la descarga de las ${hora(siguiente)}.`
+      : `Los de ayer aún no han llegado. Próxima descarga: ${siguiente ? `hoy a las ${hora(siguiente)}` : `mañana a las ${hora(METRIC_SLOTS[0])}`}.`;
+  return { titulo, texto: `${cuando} ${atras ?? (seConserva ? 'Hasta entonces ves la última comprobación.' : 'Lo que depende de ellos sale «sin comprobar».')}` };
 }
 
 // --- U6: Hoy en treinta segundos ------------------------------------------------------------------------------------

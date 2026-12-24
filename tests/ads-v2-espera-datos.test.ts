@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { esperandoAyer, trasEsperar } from '@/lib/ads/espera-ayer';
 import { ruleDefs, runRule, rulePacing, DEFAULT_THRESHOLDS, type AccountInput } from '@/lib/ads/finding-rules';
+import { dataDayText } from '@/lib/ads/format';
 import { avisoSinAyer } from '@/lib/ads/hoy-cartera';
 import { medicionV2 } from '@/lib/ads/medicion-v2';
 import { addDays, sourceHealth, SOURCES, zonedParts, type AdsSource, type SourceHealth } from '@/lib/ads/rules';
@@ -96,23 +97,49 @@ describe('la espera de los datos de ayer', () => {
 });
 
 describe('lo que dice la pantalla', () => {
-  const texto = (hasta: string | null, ahora: Date) => { const a = avisoSinAyer({ completeUntil: hasta }, ahora); return a && `${a.titulo} ${a.texto}`; };
+  type F = Parameters<typeof avisoSinAyer>[0];
+  const texto = (hasta: string | null, ahora: Date, o: Partial<F> = {}) => {
+    const a = avisoSinAyer({ completeUntil: hasta, behind: 0, lastDownload: madrid(AYER, '19:02').toISOString(), metricsOk: true, ...o }, ahora);
+    return a && `${a.titulo} ${a.texto}`;
+  };
+  const PROMESA = 'ves la última comprobación';
   it('de madrugada: hasta qué día llegan y cuándo vienen los de ayer', () => {
     const t = texto('2026-12-22', madrid(HOY, '00:30'))!;
     expect(t).toMatch(/^Datos hasta el 22 dic/);
     expect(t).toContain('Los de ayer llegan con la descarga de las 06:30.');
-    expect(t).toContain('la última comprobación');
+    expect(t).toContain(PROMESA);
   });
-  it('si la pasada falló no promete la de las 06:30, sino la siguiente', () => {
-    expect(texto('2026-12-22', madrid(HOY, '09:45'))).toContain('Próxima descarga: hoy a las 13:00.');
-    expect(texto('2026-12-22', madrid(HOY, '20:00'))).toContain('Próxima descarga: mañana a las 06:30.');
+  it('si la pasada falló dice la siguiente, y la promesa dura lo que dura la espera', () => {
+    const t = texto('2026-12-22', madrid(HOY, '09:45'))!;
+    expect(t).toContain('Próxima descarga: hoy a las 13:00.');
+    expect(t).toContain(PROMESA);
+    const vencida = texto('2026-12-22', madrid(HOY, '11:05'), { metricsOk: false })!;
+    expect(vencida).not.toContain(PROMESA);
+    expect(vencida).toContain('sale «sin comprobar»');
+    expect(texto('2026-12-22', madrid(HOY, '20:00'), { metricsOk: false })).toContain('Próxima descarga: mañana a las 06:30.');
   });
-  it('con días sin datos no habla de última comprobación', () => {
-    expect(texto('2026-12-19', madrid(HOY, '00:30'))).not.toContain('última comprobación');
+  it('no promete nada si la descarga llegó sin ayer, si no se sabe la salud o si faltan más días', () => {
+    expect(texto('2026-12-22', madrid(HOY, '06:40'), { lastDownload: madrid(HOY, '06:32').toISOString() })).not.toContain(PROMESA);
+    expect(texto('2026-12-22', madrid(HOY, '00:30'), { metricsOk: undefined })).not.toContain(PROMESA);
+    expect(texto('2026-12-22', madrid(HOY, '00:30'), { lastDownload: null })).not.toContain(PROMESA);
+    expect(texto('2026-12-19', madrid(HOY, '00:30'))).not.toContain(PROMESA);
   });
-  it('con ayer descargado, o sin ningún día, no hay aviso', () => {
+  it('dice cuántas cuentas van por detrás de la más adelantada', () => {
+    expect(texto(AYER, madrid(HOY, '07:00'), { behind: 1 })).toContain('1 cuenta va más atrasada');
+    const t = texto('2026-12-22', madrid(HOY, '00:30'), { behind: 2 })!;
+    expect(t).toContain('2 cuentas van más atrasadas');
+    expect(t).not.toContain(PROMESA);
+  });
+  it('con ayer descargado en todas, o sin ningún día, no hay aviso', () => {
     expect(texto(AYER, madrid(HOY, '07:00'))).toBeNull();
     expect(texto(null, madrid(HOY, '07:00'))).toBeNull();
+  });
+  it('cabecera del menú: día, cuentas por detrás y hora de la descarga', () => {
+    const descarga = madrid(HOY, '06:34').toISOString();
+    expect(dataDayText({ hasta: AYER, atras: 0, descarga }, madrid(HOY, '10:00'))).toMatch(/^datos hasta el 23 dic\.? · descarga: hoy 0?6:34$/);
+    expect(dataDayText({ hasta: AYER, atras: 2, descarga }, madrid(HOY, '10:00'))).toContain(' · 2 cuentas por detrás · ');
+    expect(dataDayText({ hasta: null, atras: 29, descarga: null })).toBeNull();
+    expect(dataDayText(undefined)).toBeNull();
   });
   it('Medición da el motivo de cada cuenta sin comprobar', () => {
     const fila = (id: string, measurement: 'sin_datos' | 'no_comprobado') => ({ accountId: id, name: id, simulated: false, currency: 'EUR', measurement, cost30: 1, conv30: 1, conv7: 1, conv7Prev: 1 });
