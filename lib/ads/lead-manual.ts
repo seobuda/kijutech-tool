@@ -101,7 +101,7 @@ export async function sendLeadBatch(actor:Actor,plan:LeadPreview){
   if(!check.ok||check.simulated) throw new AdsLeadError('Google no validó el lote. No se ha importado nada.');
   const {conn}=await connectionFor(actor.tenantId);
   if(!conn||conn.mode==='sim')throw changed();
-  const live=await runQuery(conn,first.preview.customerId,Q.conversionActions());
+  const live=await runQuery(conn,first.preview.customerId,Q.conversionActions(),{person:true});
   const actions=z.array(z.object({conversionAction:z.object({resourceName:z.string(),ownerCustomer:z.string().optional(),type:z.string(),status:z.string(),primaryForGoal:z.boolean()})})).parse(live)
     .map(r=>r.conversionAction).filter(a=>a.resourceName===first.preview.resource);
   if(actions.length!==1||actions[0].ownerCustomer!=='customers/'+first.preview.customerId||actions[0].type!=='UPLOAD_CLICKS'||actions[0].status!=='ENABLED'||actions[0].primaryForGoal!==first.primary)

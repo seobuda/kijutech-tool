@@ -89,7 +89,7 @@ it('las conversiones se limitan al propietario y al objetivo de la campaña',asy
  rows.conversion_action=['customers/1111111111',root].map((ownerCustomer,i)=>({conversionAction:{id:String(i+1),name:'Lead',ownerCustomer,category:'QUALIFIED_LEAD',origin:'WEBSITE',primaryForGoal:true,countingType:'ONE_PER_CLICK'}}));
  rows.campaign_conversion_goal=[{campaignConversionGoal:{category:'QUALIFIED_LEAD',origin:'WEBSITE',biddable:false}}];
  const original=run.getMockImplementation()!;
- run.mockImplementation(async(c,id,q)=>q.gaql.startsWith('SELECT segments.conversion_action')?[{segments:{conversionAction:root+'/conversionActions/2'},metrics:{allConversions:3}}]:original(c,id,q));
+ run.mockImplementation(async(c,id,q,o)=>q.gaql.startsWith('SELECT segments.conversion_action')?[{segments:{conversionAction:root+'/conversionActions/2'},metrics:{allConversions:3}}]:original(c,id,q,o));
  const inv=await readPpc(conn,customer,campaign.id,65);
  expect(inv.actions).toMatchObject([{id:'2',recent:3}]);
  expect(run.mock.calls.find(c=>c[2].gaql.includes(' FROM campaign_conversion_goal '))?.[2].gaql).toContain(campaign.resourceName);

@@ -77,6 +77,8 @@ describe('cierre y estado (base de datos)', () => {
     const gastadas = async () => (await getUsage(tid, pacificDay(now))).operations;
     const poner = (operations: number) => db.update(adsApiUsage).set({ operations }).where(and(eq(adsApiUsage.tenantId, tid), eq(adsApiUsage.day, pacificDay(now))));
 
+    // La primera descarga de la cuenta pide además lo que solo se pide una vez: el coste se mide en la segunda.
+    await syncClose(tid, id.madrid, dia, { now });
     const antes = await gastadas();
     expect((await syncClose(tid, id.madrid, dia, { now })).horas).toEqual(expect.any(Number));
     const cuesta = (await gastadas()) - antes;
