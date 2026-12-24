@@ -13,6 +13,7 @@ import {
   channelsText,
   columnPeople,
   KIND_GROUPS,
+  TELEGRAM_KINDS,
   missingParts,
   parseChannels,
   personCan,
@@ -38,7 +39,7 @@ export type AvisosAdminView = {
   shadow: boolean;
   simulated: boolean;
   columns: AvisosColumn[];
-  groups: { key: string; label: string; help: string; kinds: { kind: string; label: string; autoBlocked: string | null; warning: string | null }[] }[];
+  groups: { key: string; label: string; help: string; kinds: { kind: string; label: string; /** Uno de los que van a Telegram de partida. */ urgente: boolean; autoBlocked: string | null; warning: string | null }[] }[];
   routes: Record<string, Record<string, ChannelsText>>;
   parte: Record<string, ChannelsText>;
   tasks: Record<string, { mode: string; assignee: string; dueDays: string }>;
@@ -78,7 +79,7 @@ export async function avisosAdminView(tenantId: string, userId: number): Promise
       const res = resolveRecipients(kind, ctx.cfg.routes, { people: ctx.people, owner: ctx.owner, gestorClickupId: null });
       const viaGestor = routesFor(kind, ctx.cfg.routes).some((r) => r.target === 'gestor' && (r.channels.telegram || r.channels.email));
       const warning = res.muted ? 'En «Nada»: solo en Hoy, no avisa a nadie.' : res.fellBack ? (viaGestor ? 'Solo el gestor: en una cuenta sin responsable del servicio, va al dueño.' : 'Sin destinatario válido: va al dueño por Telegram.') : res.problems.length ? res.problems.join(' · ') : null;
-      return { kind, label: `${KIND_INFO[kind].n}. ${KIND_INFO[kind].label}`, autoBlocked: autoBlockedReason(kind), warning };
+      return { kind, label: `${KIND_INFO[kind].n}. ${KIND_INFO[kind].label}`, urgente: TELEGRAM_KINDS.includes(kind), autoBlocked: autoBlockedReason(kind), warning };
     })
   }));
   const parte: Record<string, ChannelsText> = {};

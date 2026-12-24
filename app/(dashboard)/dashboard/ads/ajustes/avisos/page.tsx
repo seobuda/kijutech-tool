@@ -30,7 +30,7 @@ export default async function AdsAvisosPage() {
         }
       />
       {!view.hasDirectory ? (
-        <EmptyState icon={BellRing} title="El equipo no está disponible" description="No se puede leer el equipo (fichas de Operaciones). Mientras tanto, los avisos siguen yendo al dueño por Telegram." />
+        <EmptyState icon={BellRing} title="El equipo no está disponible" description="No se puede leer el equipo (fichas de Operaciones). Mientras tanto, lo urgente sigue yendo al dueño por Telegram." />
       ) : (
         <AvisosTareasView view={view} />
       )}

@@ -97,6 +97,8 @@ describe('Reparto: sin fila y «Nada»', () => {
     const t = resolveRecipients('fuente_sin_datos', [{ kind: 'fuente_sin_datos', target: 'dueno', channels: '' }], ctx);
     expect(t).toMatchObject({ fellBack: true, recipients: [expect.objectContaining({ target: 'dueno' })] });
     expect(t.problems.join(' ')).toMatch(/no se puede callar/);
+    // La campaña parada o desbocada tampoco: es uno de los avisos que pidió Enric.
+    expect(resolveRecipients('campana_parada_desbocada', [{ kind: 'campana_parada_desbocada', target: 'dueno', channels: '' }], ctx).fellBack).toBe(true);
   });
 
   it('regla dura intacta: con destinatario que no lo puede recibir (gestor sin resolver), va al dueño; sin directorio, igual', () => {

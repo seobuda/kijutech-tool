@@ -45,7 +45,7 @@ export const KIND_GROUPS: { key: 'hechos' | 'estadisticos' | 'tecnicos'; label: 
   {
     key: 'hechos',
     label: 'Hechos',
-    help: 'Pasa o no pasa (1, 2, 3 y, del 4, solo una campaña con cero impresiones de verdad): salen como urgentes y son los únicos que admiten tarea automática. Lo rebajado (festivo, confianza media o al parte) pasa por aprobación.',
+    help: 'Pasa o no pasa (1, 2, 3 y, del 4, solo una campaña con cero impresiones de verdad): son los únicos que admiten tarea automática. Lo rebajado (festivo, confianza media o al parte) pasa por aprobación.',
     kinds: FACT_KINDS
   },
   {
@@ -139,7 +139,7 @@ export type RouteRow = { kind: string; target: string; channels: string };
  */
 export const TELEGRAM_KINDS: FindingKind[] = ['cuenta_no_sirve', 'campana_parada_desbocada', 'rechazo_con_gasto', 'medicion_rota'];
 /** Tipos que nunca se callan: en «Nada» en todas las casillas, van igualmente al dueño (regla dura). */
-export const PROTECTED_KINDS: FindingKind[] = ['cuenta_no_sirve', 'rechazo_con_gasto', ...TECH_KINDS];
+export const PROTECTED_KINDS: FindingKind[] = ['cuenta_no_sirve', 'campana_parada_desbocada', 'rechazo_con_gasto', ...TECH_KINDS];
 export const isProtectedKind = (kind: string): boolean => (PROTECTED_KINDS as string[]).includes(kind);
 
 /** Filas de un tipo. Sin ninguna (reparto nunca guardado): `TELEGRAM_KINDS` y el técnico, al dueño por Telegram; el resto, nada. */

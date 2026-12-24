@@ -106,11 +106,10 @@ export function AvisosTareasView({ view }: { view: AvisosAdminView }) {
       for (const g of view.groups) {
         for (const k of g.kinds) {
           const row: Record<string, Ch> = Object.fromEntries(view.columns.map((c) => [c.target, '' as Ch]));
-          if (g.key === 'hechos') {
+          if (k.urgente) {
             row.gestor = 'telegram';
-            if (owner) row[owner.target] = owner.can.email ? 'email' : '';
-          } else if (g.key === 'estadisticos') row.gestor = 'telegram';
-          else if (owner) row[owner.target] = 'telegram';
+            if (owner) row[owner.target] = 'telegram';
+          } else if (g.key === 'tecnicos' && owner) row[owner.target] = 'telegram';
           next[k.kind] = row;
         }
       }
@@ -221,7 +220,7 @@ export function AvisosTareasView({ view }: { view: AvisosAdminView }) {
         </Section>
       )}
 
-      <Section title="Quién recibe cada aviso" description="De partida, solo lo urgente llega al dueño por Telegram; el resto se queda en el panel. Si la persona elegida no puede recibir el aviso, va al dueño. El correo no cuenta para el tope diario.">
+      <Section title="Quién recibe cada aviso" description="De partida, al dueño por Telegram: cuenta que no sirve, campaña parada o gasto disparado, rechazo con gasto y cuenta sin conversiones. Si la persona elegida no puede recibir el aviso, va al dueño. El correo no cuenta para el tope diario.">
         <div className="mb-4 flex flex-wrap items-end gap-2 text-sm">
           <span className="text-muted-foreground">Copiar todas las casillas de</span>
           <select aria-label="Copiar de" className={`${sel} w-auto`} value={copyFrom} onChange={(e) => setCopyFrom(e.target.value)}>
@@ -247,7 +246,7 @@ export function AvisosTareasView({ view }: { view: AvisosAdminView }) {
           <Button type="button" size="sm" variant="outline" onClick={recommended} disabled={pending}>
             <Wand2 aria-hidden /> Reparto recomendado
           </Button>
-          <span className="basis-full text-xs text-muted-foreground">Recomendado: los hechos al gestor de la cuenta por Telegram y al dueño por correo; los estadísticos y de revisión, al gestor; los técnicos, al dueño por Telegram. No se guarda hasta pulsar «Guardar el reparto».</span>
+          <span className="basis-full text-xs text-muted-foreground">Recomendado: por Telegram, al gestor y al dueño, solo cuenta que no sirve, campaña parada o gasto disparado, rechazo con gasto y cuenta sin conversiones. Lo técnico, al dueño. No se guarda hasta pulsar «Guardar el reparto».</span>
         </div>
         {/* ADS-17-RESTO: ~30 tipos de aviso por persona: altura acotada y la cabecera (las personas) fija al desplazar. */}
         <div className="-mx-5 max-h-[65dvh] overflow-auto border-y">
